@@ -68,7 +68,7 @@ function chonThon(gt: unknown) {
 <template>
   <UPopover v-model:open="mo" :content="{ align: 'end' }">
     <UButton :label="nhan" :icon="bieuTuong('location_on')" :trailing-icon="bieuTuong('keyboard_arrow_down')" color="neutral"
-             variant="subtle" size="sm" class="gtdd-cdb__nut" :aria-label="`${TEN_KHOI}: ${nhan} — bấm để đổi`" />
+             variant="subtle" size="sm" class="gtdd-cdb__nut" :aria-label="`${TEN_KHOI}: ${nhan}`" />
     <template #content>
       <div class="gtdd-cdb">
         <div class="flex items-center gap-1.5 text-sm font-semibold">
@@ -91,7 +91,7 @@ function chonThon(gt: unknown) {
                      :ui="{ content: 'min-w-44' }" :aria-label="NHAN_THON" @update:model-value="chonThon" />
           </div>
         </div>
-        <UAlert v-else color="neutral" variant="subtle" description="Tài khoản chưa được cấp địa bàn nào trên máy chủ trung tâm — báo quản trị viên." />
+        <UAlert v-else color="neutral" variant="subtle" description="Tài khoản chưa được cấp địa bàn nào — báo quản trị viên." />
       </div>
     </template>
   </UPopover>

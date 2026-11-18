@@ -45,10 +45,10 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
       duoc: 0, cau: 'Chưa có hồ sơ chờ chuyển (điện thoại phải bấm Hoàn tất). 1 hồ sơ đang chụp trên điện thoại (chưa Hoàn tất) không chuyển.' })
     const can = ds([hs({ muc: 'kiem' })], { kiem: { dat: 0, kiem: 1, canh_bao: 0, loi: 0 }, chuyen_khi_tich: 1 })
     expect(cauChuyen(can, false).cau).toContain('Còn 1 hồ sơ cần kiểm mã')
-    expect(cauChuyen(can, true)).toEqual({ duoc: 1, cau: 'Chuyển 1 hồ sơ vào OCR (máy thợ chạy Bước 4 cho từng thôn).' })
+    expect(cauChuyen(can, true)).toEqual({ duoc: 1, cau: 'Chuyển 1 hồ sơ vào OCR.' })
     expect(cauChuyen(ds([hs({ muc: 'loi' })], { kiem: { dat: 0, kiem: 0, canh_bao: 0, loi: 1 } }), false).cau).toContain('đều có lỗi')
     expect(cauChuyen(ds([hs(), hs({ id: 2, muc: 'loi' })], { chuyen_ngay: 1 }), false).cau).toBe(
-      'Chuyển 1 hồ sơ vào OCR (máy thợ chạy Bước 4 cho từng thôn); 1 hồ sơ để lại.')
+      'Chuyển 1 hồ sơ vào OCR; 1 hồ sơ để lại.')
     expect(nhanKetQua('trung')).toBe('✗ Trùng — không chuyển')
   })
 
@@ -59,9 +59,9 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
   })
 
   it('câu thu hồi và điện thoại tripod của máy chủ', () => {
-    expect(cauThuHoi(hs())).toBe('Đã thu hồi hồ sơ về Chờ chuyển — sửa / chụp lại rồi chuyển lại.')
+    expect(cauThuHoi(hs())).toBe('Đã thu hồi hồ sơ về Chờ chuyển.')
     expect(cauThuHoi(hs({ chuyen: { thu_hoi: { phien: [{ phien: 'ocr_thon_mot', so_dong: 3 }] } } }))).toBe(
-      'Đã thu hồi về Chờ chuyển; kết quả OCR cũ ở phiên ocr_thon_mot: 3 dòng rà soát đặt Loại bỏ.')
+      'Đã thu hồi về Chờ chuyển; 3 dòng rà soát đặt Loại bỏ.')
     expect(tripodTuMayChu({ san_sang: false, thiet_bi: null, anh: {}, dang_chup: false })).toBeNull()
     const t = tripodTuMayChu({ san_sang: true, thiet_bi: { id: 7, ten: 'Điện thoại giá' }, anh: { rong: 4000, cao: 3000, kieu: 'anh' }, dang_chup: false })
     expect(nhanTripod(t)).toBe('Điện thoại giá · ảnh chụp 4000×3000')

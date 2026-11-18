@@ -70,7 +70,7 @@ export function cauChuyen(ds: DsTt, tich: boolean): { duoc: number; cau: string 
       : 'Mọi hồ sơ chờ chuyển đều có lỗi (xem dấu ✗) — sửa rồi chuyển.' + them }
   }
   const de = cho - duoc
-  return { duoc, cau: `Chuyển ${duoc} hồ sơ vào OCR (máy thợ chạy Bước 4 cho từng thôn)` + (de ? `; ${de} hồ sơ để lại.` : '.') + them }
+  return { duoc, cau: `Chuyển ${duoc} hồ sơ vào OCR` + (de ? `; ${de} hồ sơ để lại.` : '.') + them }
 }
 
 /** Nhãn kết quả chuyển của một hồ sơ. */
@@ -96,7 +96,6 @@ export function goiYMa(h: HoSoTt): string[] {
 /** Câu sau khi thu hồi hồ sơ đã chuyển. */
 export function cauThuHoi(h: HoSoTt | null | undefined): string {
   const ph = h?.chuyen?.thu_hoi?.phien ?? []
-  if (!ph.length) return 'Đã thu hồi hồ sơ về Chờ chuyển — sửa / chụp lại rồi chuyển lại.'
-  return `Đã thu hồi về Chờ chuyển; kết quả OCR cũ ở phiên ${ph.map(p => p.phien).join(', ')}: `
-    + `${ph.reduce((n, p) => n + p.so_dong, 0)} dòng rà soát đặt Loại bỏ.`
+  if (!ph.length) return 'Đã thu hồi hồ sơ về Chờ chuyển.'
+  return `Đã thu hồi về Chờ chuyển; ${ph.reduce((n, p) => n + p.so_dong, 0)} dòng rà soát đặt Loại bỏ.`
 }

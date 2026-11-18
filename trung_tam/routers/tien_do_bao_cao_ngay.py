@@ -304,8 +304,7 @@ def _cau_loi_doc(e):
 
 
 def _cau_file_hong(e):
-    return (f'Không đọc được file báo cáo trên máy chủ ({_cau_loi_doc(e)}) — nhờ quản trị viên đưa lại file báo cáo từ máy quản trị '
-            'lên máy chủ.')
+    return f'Không đọc được file báo cáo trên máy chủ ({_cau_loi_doc(e)}) — báo quản trị viên.'
 
 
 # ------------------------------------------------------------------------------------------------------------ đọc
@@ -373,8 +372,7 @@ def tao_file(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Se
         raise LoiApi(409, DA_CO, 'File báo cáo đã có.')
     thon = ng.danh_sach_thon()
     if not thon:
-        raise LoiApi(422, 'chua_co_thon', f'Chưa có thôn / TDP nào của địa bàn — {ng.cfg.cau_khai_dia_ban("thon")} rồi mở lại trang: '
-                     'file báo cáo sẽ tự tạo theo mẫu.')
+        raise LoiApi(422, 'chua_co_thon', f'Chưa có thôn / TDP nào — {ng.cfg.cau_khai_dia_ban("thon")} rồi mở lại trang.')
     ng.tao_bao_cao(thon)
     nhat_ky.ghi(phien, ai, 'them', 'bao_cao_ngay', id_, sau={'thon': thon}, dia_ban_id=id_)
     return {'thon': thon, 'cau': f'Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: {len(thon)} thôn / TDP ({", ".join(thon)}). Bấm '

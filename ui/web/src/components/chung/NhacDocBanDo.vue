@@ -53,7 +53,7 @@ const hien = computed(() => nhac.value && !dangXem.value && !daXem.value.has(nha
   <div v-if="hien" class="flex flex-col gap-1">
     <UAlert :color="hien.muc" variant="subtle" :description="`Đọc bản đồ xong: ${hien.cau}`" />
     <RouterLink :to="TRANG" class="flex items-center gap-1 text-sm underline">
-      <UIcon :name="bieuTuong('map')" class="size-4" /> Xem kết quả ở Quản trị › Bộ bản đồ
+      <UIcon :name="bieuTuong('map')" class="size-4" /> Xem kết quả
     </RouterLink>
   </div>
 </template>

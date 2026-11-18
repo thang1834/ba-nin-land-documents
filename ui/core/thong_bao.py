@@ -14,8 +14,7 @@ from pathlib import Path
 
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path cho kho.loi)
 
-LOI_CHUNG = ('lỗi chương trình — chụp màn hình gửi quản trị (chi tiết ở cửa sổ đen của chay_giao_dien.bat; chạy ở khay: chuột phải '
-             'biểu tượng → Mở nhật ký)')
+LOI_CHUNG = 'lỗi chương trình — chụp màn hình gửi quản trị'
 _LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(?:Error|Exception|Exit)\b:?\s*')        # "RuntimeError: …" đầu câu
 _KY_THUAT = re.compile(r'Error|Exception|Errno|HTTP|host=|port=|[Rr]etries|timed out|Timeout|Traceback|https?://|\w\(')
 _DANG_NHAP = re.compile(r'(?:chạy|đăng nhập lại):?\s*`?python(?:\.exe)? -X utf8 scripts[\\/]kho_dang_nhap\.py( --kho)?`?')
@@ -101,14 +100,14 @@ def cau_loi(e):
         _ghi(e)
         if e.status == 404:
             return 'không thấy file / thư mục trên kho (đã vào thùng rác hoặc chưa được chia sẻ)'
-        return f'Google Drive báo lỗi (mã {e.status}) — thử lại sau ít phút; lặp lại thì báo quản trị'
+        return f'Google Drive báo lỗi (mã {e.status}), thử lại sau ít phút'
     if isinstance(e, OSError):
         if _co_tieng_viet(_bo_ten_file(e)):           # OSError script tự ném kèm câu tiếng Việt (không tính tên file: thư mục cài có dấu)
             return cau_chuoi(str(e))
         _ghi(e)
         ten = Path(str(e.filename)).name if getattr(e, 'filename', None) else ''
         if isinstance(e, PermissionError) or getattr(e, 'winerror', None) in (32, 33):
-            return f'{ten + ": " if ten else ""}file đang mở ở chương trình khác (Excel?) hoặc máy không cho ghi — đóng file rồi làm lại'
+            return f'{ten + ": " if ten else ""}file đang mở ở chương trình khác, đóng file rồi làm lại'
         if isinstance(e, FileNotFoundError):
             return f'không thấy {ten or "file"}'
         return f'lỗi đọc / ghi {ten}' if ten else 'lỗi đọc / ghi file hoặc mất kết nối mạng — thử lại'

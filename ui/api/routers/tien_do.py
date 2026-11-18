@@ -31,8 +31,7 @@ from api.dich_vu import DichVu, dich_vu
 from api.loi import LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
-CAU_KHO = ('Trang Tiến độ hiện chỉ đọc dữ liệu trên máy (chế độ máy). Chế độ kho Drive chưa hỗ trợ — xem tiến độ trên máy quản trị '
-           'hoặc máy đã kéo dữ liệu về.')
+CAU_KHO = 'Trang Tiến độ chưa dùng được ở chế độ kho Drive — xem trên máy quản trị.'
 LOI = (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile)
 
 
@@ -112,7 +111,7 @@ def theo_thoi_gian(ky: str = Query('tuan'), nc: NC = Depends(nc_doc()), dv: Dich
         if not isinstance(e, LOI):
             traceback.print_exc()
         out.update(so_moc=0, cau_mot_moc='', duong=None, chu_thich_ky='', cot_ky=[], bang_ky=[],
-                   loi_moc=f'Không đọc được mốc chụp trong thư mục tien_do/ của địa bàn: {thong_bao.cau_loi(e)}')
+                   loi_moc=f'Không đọc được mốc chụp tiến độ: {thong_bao.cau_loi(e)}')
     return out
 
 

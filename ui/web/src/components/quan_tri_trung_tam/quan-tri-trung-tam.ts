@@ -182,7 +182,7 @@ export function taoQuanTri() {
     return lam(async () => {
       await trungTam.post(`/api/v1/quan-tri/thiet-bi/${tb.id}/thu-hoi`)
       tt.thietBi = xepThietBi(await trungTam.get<ThietBi[]>('/api/v1/quan-tri/thiet-bi'))
-    }, `Đã thu hồi máy "${tb.ten}" — mọi phiên của máy đó hết hiệu lực ngay.`)
+    }, `Đã thu hồi máy "${tb.ten}".`)
   }
 
   /** Trang nhật ký đầu (them = false) hoặc trang cũ hơn kế tiếp; lọc theo người ở tt.locNguoi. */

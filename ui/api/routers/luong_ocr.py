@@ -338,7 +338,7 @@ def _ghi_so(nc, dv, ham):
                 ban_giao._ghi(p, moi)
             return kq
         except PermissionError:
-            raise LoiApi(423, FILE_DANG_MO, 'Sổ bàn giao (ban_giao/so_ban_giao.xlsx) đang mở trong Excel — đóng file rồi bấm lại.') from None
+            raise LoiApi(423, FILE_DANG_MO, 'Sổ bàn giao đang mở trong Excel — đóng file rồi bấm lại.') from None
         except ValueError as e:
             raise LoiApi(422, LOI_NGHIEP_VU, str(e)) from None
 
@@ -388,8 +388,7 @@ def _khoa_don_vi(don_vi, dv):
     dang = commands.don_vi_cua_viec(s)
     if dang and config.chuan_tdp(dang) == config.chuan_tdp(don_vi):
         so = (commands.viec_thuoc(s) or (None, 4))[1]
-        raise LoiApi(423, DANG_CHAY_VIEC, f'Bước {so} đang chạy cho đơn vị {don_vi} — chờ xong rồi mới tải thêm: script đã liệt kê hồ sơ, '
-                     'file tải vào giữa chừng không được tính.')
+        raise LoiApi(423, DANG_CHAY_VIEC, f'Bước {so} đang chạy cho đơn vị {don_vi} — chờ xong rồi mới tải thêm.')
 
 
 def ket_qua_tai_len(kq, tt):

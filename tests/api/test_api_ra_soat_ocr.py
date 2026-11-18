@@ -91,7 +91,7 @@ def test_chua_co_phien_cau(dia_ban_tam, may):
 def test_chua_co_phien_ban_chi_ra_soat(dia_ban_tam, may, monkeypatch):
     monkeypatch.setattr(config, 'CHI_RA_SOAT', True)
     d = may.get(f'{URL}/phien').json()
-    assert d['cau'].startswith('Chưa có phiên nào ở `') and 'chép thư mục phiên (`dot/<mã phiên>/`' in d['cau'] and d['chi_ra_soat']
+    assert d['cau'].startswith('Chưa có phiên nào — chép thư mục phiên') and d['cau'].endswith('` rồi tải lại trang (F5).') and d['chi_ra_soat']
     # bản chỉ Rà soát không có trang Hỏi đáp: nút ? hiện cả nhóm Trang Rà soát OCR trước bảng phím tắt
     assert d['huong_dan'].startswith('**Rà soát một dòng trên trang Rà soát OCR theo thứ tự nào?** Chọn **Hồ sơ**')
     assert 'Thêm dòng chép' in d['huong_dan'] and d['huong_dan'].endswith(ra_soat.HUONG_DAN_NGAN)
@@ -210,7 +210,7 @@ def test_luu_422_khong_ghi(phien, may, sua, truong):
 def test_id_khong_con_409(phien, may):
     d = _bang(may)
     r = may.post(f'{URL}/luu', json={**_form(d, 'HS1#1'), 'id': 'HS9#1'})
-    assert r.status_code == 409 and r.json()['loi'].startswith('Không lưu được: Không có dòng ID "HS9#1" trong ra_soat.xlsx')     # D.7, D.60
+    assert r.status_code == 409 and r.json()['loi'].startswith('Không lưu được: dòng ID "HS9#1" không còn trong bảng')     # D.7, D.60
 
 
 def test_ngu_canh_lech_409(phien, may, may_khac):

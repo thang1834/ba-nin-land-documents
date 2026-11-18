@@ -262,7 +262,7 @@ def test_file_dua_len_tu_may_quan_tri(tren_may, db, phien, may_khach, vao, app_t
     r = may_khach.get(f'{u}/bao-cao', headers=h)
     assert r.status_code == 422 and r.json()['ma'] == 'file_hong' and 'BadZipFile' not in r.json()['loi']
     assert r.json()['loi'] == ('Không đọc được file báo cáo trên máy chủ (file báo cáo BAO_CAO_CONG_VIEC.xlsx hỏng hoặc rỗng (không phải file '
-                               'Excel đọc được)) — nhờ quản trị viên đưa lại file báo cáo từ máy quản trị lên máy chủ.')
+                               'Excel đọc được)) — báo quản trị viên.')
     assert may_khach.get(f'{u}/trang-thai', headers=h).status_code == 200
     r = may_khach.post(f'{u}/cap-nhat', headers=h)
     assert r.status_code == 422 and r.json()['ma'] == 'file_hong'

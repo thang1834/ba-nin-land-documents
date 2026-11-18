@@ -13,9 +13,9 @@ export const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' } as const
 /** Dòng trạng thái thư mục Bá Nin theo gói mã (vo_app goi_ma.rs `kiem_goi_ma`). */
 export const DONG_GOI = {
   chua_chon: 'chưa chọn thư mục',
-  ma_nguon: 'thư mục mã nguồn — cập nhật bằng git pull',
+  ma_nguon: 'thư mục mã nguồn',
   chua_dang_nhap: 'đăng nhập để kiểm bản mới',
-  chua_phat_hanh: 'máy chủ chưa phát hành bản cho loại gói này',
+  chua_phat_hanh: 'chưa có bản phát hành',
   moi_nhat: 'mới nhất',
   co_ban_moi: 'có bản mới',
 } as const

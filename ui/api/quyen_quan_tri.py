@@ -27,8 +27,8 @@ HEADER = 'X-BaNin-Phien'
 NHO_GIAY = 300
 HAN_HOI = 10
 CHUA_DANG_NHAP = 'Phần quản trị chỉ dùng được trong app Bá Nin, đăng nhập bằng Gmail quản trị viên — mở app rồi đăng nhập lại.'
-KHONG_PHAI_QUAN_TRI = 'Gmail đang đăng nhập app không phải quản trị viên của máy chủ trung tâm — phần quản trị chỉ dành cho quản trị viên.'
-MAT_KET_NOI = 'Không hỏi được máy chủ trung tâm để kiểm quyền quản trị — kiểm mạng rồi thử lại.'
+KHONG_PHAI_QUAN_TRI = 'Phần quản trị chỉ dành cho quản trị viên — Gmail đang đăng nhập không có quyền này.'
+MAT_KET_NOI = 'Không kiểm được quyền quản trị — kiểm mạng rồi thử lại.'
 
 _nho: dict[str, tuple[float, bool]] = {}
 _khoa = threading.Lock()

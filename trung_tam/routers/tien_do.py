@@ -65,8 +65,7 @@ router = APIRouter(prefix='/api/v1')
 BANG_RA_SOAT = 'ra_soat.xlsx'
 COT_B1 = ('Sheet nguồn', 'Tên chủ', 'Thông tin chủ', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)')
 # Gợi ý của hai ô số tả thư mục / file trên máy — bản web nói theo máy chủ (các ô còn lại dùng nguyên câu của bản trên máy)
-GOI_Y_WEB = {'Hồ sơ quét': 'Hồ sơ quét của từng thôn trên máy chủ: hồ sơ đã đưa lên chờ OCR (trang Tiếp nhận hồ sơ, Chạy bước OCR) và hồ '
-                           'sơ đã OCR của phiên thôn',
+GOI_Y_WEB = {'Hồ sơ quét': 'Hồ sơ đã đưa lên chờ OCR và hồ sơ đã OCR của phiên thôn',
              'Đã OCR': 'Hồ sơ đã có kết quả Bước 4 của phiên thôn'}
 
 

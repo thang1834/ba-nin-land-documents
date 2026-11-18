@@ -34,7 +34,7 @@ def _ban(dv, kich_ban):
 def test_cong_che_do_may_va_thanh_vien(dia_ban_tam, app_api, may, dv, monkeypatch):
     r = may.get(f'{URL}/trang-thai')                                              # chế độ máy, máy không có token tài khoản kho (D.49)
     assert r.status_code == 401 and r.json()['ma'] == 'can_dang_nhap_tai_khoan_kho'
-    assert r.json()['loi'].startswith('Máy này đang ở chế độ máy và chưa đăng nhập **tài khoản kho**')
+    assert r.json()['loi'].startswith('Máy này chưa đăng nhập **tài khoản kho**')
     assert 'bấm **Đăng nhập tài khoản kho**' in r.json()['loi'] and '.py' not in r.json()['loi']        # có nút, không bắt gõ lệnh
     assert may.post(f'{URL}/viec-nen/chay-ngay').status_code == 401
 
@@ -230,13 +230,13 @@ def test_yeu_cau_dia_ban(qt, may, dv, kich_ban):
     assert may.post(f'{URL}/yeu-cau-dia-ban/tao-chia-se', json={'id': '../x'}).status_code in (409, 422)
     r = may.post(f'{URL}/yeu-cau-dia-ban/tao-chia-se', json={'id': yc['bac_ninh/cam_ly']['id']})
     assert r.status_code == 200 and r.json()['thong_bao'][0]['cau'].startswith('Đã tạo `bac_ninh/cam_ly` (tên trên Drive "Bắc Ninh/Cẩm Lý") '
-                                                                                f'và cấp cho **{AN}**')
+                                                                                f'và cấp quyền cho **{AN}**')
     assert kg.kk.thong_tin('bac_ninh/cam_ly').ten_drive == 'Cẩm Lý'
     assert {q['email']: q['vai'] for q in chia_se.liet_ke_quyen(kg.kk, 'templates')}[AN] == 'reader'
     r = may.post(f'{URL}/yeu-cau-dia-ban/tao-chia-se', json={'id': yc['bac_ninh/cam_ly']['id']})               # tab thứ hai bấm lại
     assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi'
     r = may.post(f'{URL}/yeu-cau-dia-ban/tu-choi', json={'id': yc['bac_ninh/que_vo']['id']})
-    assert r.json()['thong_bao'][0]['cau'] == f'Đã từ chối yêu cầu `bac_ninh/que_vo` của {BINH}; yêu cầu chuyển sang `da_xu_ly/`.'
+    assert r.json()['thong_bao'][0]['cau'] == f'Đã từ chối yêu cầu `bac_ninh/que_vo` của {BINH}.'
     assert may.post(f'{URL}/yeu-cau-dia-ban/tu-choi', json={'id': yc['bac_ninh/tien_du']['id']}).status_code == 200
     assert yeu_cau.dang_cho(kg.kk, 'dia_ban') == []
     xong = {json.loads(kg.kk.doc_bytes(x.duong_dan))['ma']: json.loads(kg.kk.doc_bytes(x.duong_dan))['ket_qua']

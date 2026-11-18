@@ -27,18 +27,15 @@ from api.loi import DU_LIEU_DOI, LOI_KHO, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
 CAN_DANG_NHAP_TK_KHO = 'can_dang_nhap_tai_khoan_kho'
-CAU_CHUA_CO_TK_KHO = ('Máy này đang ở chế độ máy và chưa đăng nhập **tài khoản kho**. Muốn quản trị kho từ máy này (cấp quyền, duyệt yêu '
-                      'cầu, việc nền cho các máy thành viên dùng kho Drive) thì bấm **Đăng nhập tài khoản kho** bên dưới — Google mở trang '
-                      'đăng nhập trong trình duyệt; đăng nhập bằng tài khoản kho, không phải Gmail riêng.')
-CAU_TK_KHO_HET_HAN = ('Tài khoản kho trên máy này cần đăng nhập lại (phiên đăng nhập Google đã hết hiệu lực — đổi mật khẩu, thu hồi quyền, '
-                      'hoặc quá hạn) — bấm **Đăng nhập tài khoản kho** bên dưới và đăng nhập bằng tài khoản kho.')
+CAU_CHUA_CO_TK_KHO = ('Máy này chưa đăng nhập **tài khoản kho** — bấm **Đăng nhập tài khoản kho** bên dưới (dùng tài khoản kho, '
+                      'không phải Gmail riêng).')
+CAU_TK_KHO_HET_HAN = 'Tài khoản kho trên máy này cần đăng nhập lại — bấm **Đăng nhập tài khoản kho** bên dưới.'
 TUYEN_DANG_NHAP = '/api/quan-tri-kho/dang-nhap-kho'
-CAU_THANH_VIEN = ('Phần **Kho Drive** của trang Quản trị chỉ dùng được ở **máy quản trị** (máy đã đăng nhập tài khoản kho, hoặc Gmail đang đăng nhập chính '
-                  'là tài khoản kho). Máy này là máy thành viên — cần thêm người, địa bàn hay dọn kho thì báo quản trị.')
+CAU_THANH_VIEN = 'Phần **Kho Drive** chỉ dùng được ở **máy quản trị** — máy này là máy thành viên, cần gì thì báo quản trị.'
 NGUON_CHE_DO = {'bien': 'biến môi trường `KHO_BACKEND`', 'cau_hinh': '`data/cau_hinh.json` (khóa `"kho"`)',
                 'mac_dinh': 'mặc định (không đặt gì → `local`)'}
 TEST_USERS = ('App Google đang ở chế độ Testing: thêm {email} vào **Test users** (Google Auth Platform → Audience) trước khi người đó '
-              'đăng nhập; token hết hạn sau 7 ngày thì đăng nhập lại.')
+              'đăng nhập.')
 
 
 def _chi_che_do_kho(request: Request, dv: DichVu = Depends(dich_vu)):
@@ -124,8 +121,7 @@ def trang_thai(nc: NC = Depends(nc_doc()), qt: dict = Depends(quan_tri), dv: Dic
     """Cổng + hai email + câu đầu trang. Việc của trang (nhãn QT.NHAN) lấy ở /api/viec/trang-thai."""
     from core import quan_tri_kho as QT
     return {**qt, 'nhan_viec': list(QT.NHAN.values()), 'dia_ban': nc.dia_ban,
-            'chu_thich': f'Máy quản trị — tài khoản kho **{_tho(qt["kho_email"])}**. Tạo địa bàn mới: nút **Thêm xã / phường** ở mục '
-                         'Xã / phường, hoặc từ yêu cầu của thành viên ở mục Địa bàn & thành viên.'}
+            'chu_thich': f'Máy quản trị — tài khoản kho **{_tho(qt["kho_email"])}**.'}
 
 
 @router.get('/tom-tat')
@@ -189,21 +185,19 @@ def _bo_duoc(ds):
 def viec_nen(nc: NC = Depends(nc_doc()), qt: dict = Depends(quan_tri), dv: DichVu = Depends(dich_vu)):
     """Tab Việc nền: lịch Task Scheduler (chỉ gọi schtasks khi mở tab) + lượt chạy theo lịch gần nhất (log trên máy)."""
     import kho_nhan_so_huu as VN
-    from core import paths, quan_tri_kho as QT
+    from core import quan_tri_kho as QT
     lich = QT.doc_lich(VN.TEN_LICH)
     lc = QT.lan_chay_cuoi(dv.root / 'data' / '_he_thong' / 'kho_nhan_so_huu')
     return {'da_cai': lich is not None, 'mo_ta': QT.mo_ta_lich(VN.TEN_LICH, lich, 'mỗi 10 phút'), 'ten_lich': VN.TEN_LICH,
             'lan_chay_cuoi': None if not lc else {
                 'luc': lc['luc'] or '?', 'loi': lc['loi'], 'dong': lc['dong'],
-                'cau': f'Lần chạy theo lịch gần nhất trên máy này: **{lc["luc"] or "?"}** — {"có lỗi" if lc["loi"] else "không lỗi"} '
-                       f'(`{paths.rel(lc["tep"])}`).'}}
+                'cau': f'Lần chạy theo lịch gần nhất trên máy này: **{lc["luc"] or "?"}** — {"có lỗi" if lc["loi"] else "không lỗi"}.'}}
 
 
 @router.get('/che-do')
 def che_do(nc: NC = Depends(nc_doc()), qt: dict = Depends(quan_tri)):
     import kho
-    return {'che_do': kho.che_do(), 'cau': f'Máy này đang ở chế độ **{kho.che_do()}** — đặt bằng {NGUON_CHE_DO[kho.nguon_che_do()]}. App '
-                                          'không tự đổi biến môi trường.'}
+    return {'che_do': kho.che_do(), 'cau': f'Máy này đang ở chế độ **{kho.che_do()}** — đặt bằng {NGUON_CHE_DO[kho.nguon_che_do()]}.'}
 
 
 # ---------------------------------------------------------------- yêu cầu địa bàn mới
@@ -233,8 +227,7 @@ def tao_chia_se(than: IdYeuCau, nc: NC = Depends(nc_ghi()), qt: dict = Depends(q
         if not d.get('dia_ban'):
             raise LoiApi(422, 'du_lieu_sai', f'Yêu cầu `{ma}` không ghi tên địa bàn — chỉ từ chối được.', truong='id')
         if not nguoi_gui:
-            raise LoiApi(403, 'khong_du_quyen', f'Không xác thực được người gửi yêu cầu `{ma}` (chủ file yêu cầu trên Drive khác tên khai) '
-                         '— chỉ từ chối được.')
+            raise LoiApi(403, 'khong_du_quyen', f'Không xác thực được người gửi yêu cầu `{ma}` — chỉ từ chối được.')
         try:
             kq = kho_ui.ket_noi_quan_tri()
             ma_db, _ = YC.ten_dia_ban(d.get('dia_ban') or '')
@@ -247,7 +240,7 @@ def tao_chia_se(than: IdYeuCau, nc: NC = Depends(nc_ghi()), qt: dict = Depends(q
         finally:
             kho_ui.lam_moi(('yeu_cau_dia_ban_qt',), ('quan_tri_tom_tat',))
     cau = (('Địa bàn đã có từ trước' if da_co else 'Đã tạo') + f' `{_tho(ma_moi)}`' + ('' if da_co else f' (tên trên Drive "{_tho(d.get("dia_ban"))}")')
-           + f' và cấp cho **{_tho(nguoi_gui)}** quyền sửa địa bàn và `_he_thong`, xem `templates`, `chuan`; yêu cầu chuyển sang `da_xu_ly/`.')
+           + f' và cấp quyền cho **{_tho(nguoi_gui)}**.')
     return {'ma': ma_moi, 'da_co': da_co, 'nguoi_gui': nguoi_gui, 'thong_bao': [{'muc': 'success', 'cau': cau}]}
 
 
@@ -266,7 +259,7 @@ def tu_choi(than: IdYeuCau, nc: NC = Depends(nc_ghi()), qt: dict = Depends(quan_
             raise LoiApi(502, LOI_KHO, f'Không từ chối được yêu cầu `{ma}`: {thong_bao.cau_loi(e)}') from None
         finally:
             kho_ui.lam_moi(('yeu_cau_dia_ban_qt',), ('quan_tri_tom_tat',))
-    return {'thong_bao': [{'muc': 'success', 'cau': f'Đã từ chối yêu cầu `{ma}` của {_tho(d.get("tu"))}; yêu cầu chuyển sang `da_xu_ly/`.'}]}
+    return {'thong_bao': [{'muc': 'success', 'cau': f'Đã từ chối yêu cầu `{ma}` của {_tho(d.get("tu"))}.'}]}
 
 
 # ---------------------------------------------------------------- thêm / bỏ người

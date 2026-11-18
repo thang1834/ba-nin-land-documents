@@ -138,7 +138,7 @@ onMounted(async () => {
     datNguCanh(nc, false)
     sanSang.value = true
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Không tới được máy chủ giao diện — kiểm tra cửa sổ chay_giao_dien.bat còn mở rồi tải lại trang (F5).'
+    loi.value = e instanceof LoiApi ? e.loi : 'Không tới được máy chủ giao diện — kiểm chay_giao_dien.bat còn chạy rồi tải lại trang (F5).'
     maLoi.value = e instanceof LoiApi ? e.status : 0
   }
 })
@@ -157,12 +157,12 @@ function taiLai() {
         <ChonDiaBanWeb v-if="coWeb && coODiaBan" />
         <ChonDiaBan v-else-if="coODiaBan" />
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
-                 aria-label="Tìm trang (Ctrl K)" @click="moTim = true">
+                 @click="moTim = true">
           <template #trailing><span class="flex items-center gap-0.5"><UKbd value="meta" size="sm" /><UKbd value="K" size="sm" /></span></template>
         </UButton>
       </header>
       <UAlert v-if="trangThai.banMoi" color="neutral" variant="subtle" icon="material-symbols-light:autorenew"
-              description="Đã có bản giao diện mới trên máy chủ — tải lại trang để dùng bản mới (thao tác đang dở trên trang này chưa lưu sẽ mất).">
+              description="Đã có bản mới — tải lại trang để dùng (thao tác chưa lưu sẽ mất).">
         <template #actions>
           <UButton label="Tải lại trang" color="neutral" variant="outline" size="sm" @click="taiLai" />
         </template>
@@ -189,14 +189,14 @@ function taiLai() {
       <KhungCho v-else-if="!sanSang" kieu="bang" cau="Đang mở giao diện…" />
       <TrangKhongCo v-if="sanSang && khongCoTrang" />
       <UEmpty v-else-if="chuaCoDiaBanWeb" :icon="bieuTuong('add_location_alt')" title="Máy chủ chưa có địa bàn nào"
-              description="Thêm xã / phường đầu tiên ở trang Quản trị rồi quay lại." variant="naked" class="min-h-[60vh]">
+              description="Thêm xã / phường đầu tiên ở trang Quản trị." variant="naked" class="min-h-[60vh]">
         <template #actions>
           <UButton label="Mở trang Quản trị" color="primary" to="/quan_tri/xa" />
         </template>
       </UEmpty>
       <RouterView v-else-if="sanSang" />
     </main>
-    <UModal v-if="coTim" v-model:open="moTim" title="Tìm trang" description="Gõ vài chữ của tên trang rồi Enter"
+    <UModal v-if="coTim" v-model:open="moTim" title="Tìm trang" description="Gõ tên trang rồi Enter"
             :ui="{ content: 'sm:max-w-xl' }">
       <template #content>
         <UCommandPalette :groups="nhomTim" :fuse="TIM" placeholder="Tìm trang…" :icon="bieuTuong('search')" close class="h-96"

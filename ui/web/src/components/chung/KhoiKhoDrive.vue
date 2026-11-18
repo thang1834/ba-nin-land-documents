@@ -50,7 +50,7 @@ const urlDiaBan = computed(() => (tt.value && trangThai.nguCanh?.dia_ban ? tt.va
     <div class="font-semibold">☁ Kho Drive</div>
 
     <template v-if="kho.tt?.dang_cho_dang_nhap">
-      <UAlert color="neutral" variant="subtle" description="Đang chờ bạn đăng nhập Google trong cửa sổ trình duyệt vừa mở…" />
+      <UAlert color="neutral" variant="subtle" description="Đang chờ đăng nhập Google…" />
       <UButton label="Hủy đăng nhập" color="neutral" variant="outline" block :loading="nutHuy.dang.value" @click="nutHuy.chay()" />
     </template>
     <template v-else>
@@ -63,20 +63,20 @@ const urlDiaBan = computed(() => (tt.value && trangThai.nguCanh?.dia_ban ? tt.va
       </template>
 
       <template v-if="chuaDangNhap">
-        <UAlert color="warning" variant="subtle" description="Máy này chưa đăng nhập Gmail của bạn." />
-        <UButton label="Đăng nhập Google" color="primary" block title="Mở trang đăng nhập Google trong trình duyệt; mật khẩu chỉ gõ trên trang của Google"
+        <UAlert color="warning" variant="subtle" description="Chưa đăng nhập Gmail." />
+        <UButton label="Đăng nhập Google" color="primary" block
                  :loading="nutDangNhap.dang.value" @click="nutDangNhap.chay()" />
       </template>
       <template v-else-if="kho.loi">
         <UAlert color="error" variant="subtle" :description="kho.loi" />
-        <UButton label="Đăng nhập lại" color="neutral" variant="outline" block title="Đăng nhập hết hạn (app đang ở chế độ thử: 7 ngày)"
+        <UButton label="Đăng nhập lại" color="neutral" variant="outline" block title="Đăng nhập hết hạn"
                  :loading="nutDangNhap.dang.value" @click="nutDangNhap.chay()" />
       </template>
       <template v-else-if="tt">
         <div class="flex items-center gap-2">
           <span class="min-w-0 flex-1 truncate text-[var(--gtdd-chu-phu)]">Gmail: <strong class="text-[var(--gtdd-chu)]">{{ tt.email }}</strong></span>
           <UButton :icon="bieuTuong('logout')" color="neutral" variant="ghost" size="sm" aria-label="Đăng xuất"
-                   title="Đăng xuất — bỏ đăng nhập Gmail này trên máy này" :disabled="dangChay" :loading="nutDangXuat.dang.value"
+                   :disabled="dangChay" :loading="nutDangXuat.dang.value"
                    @click="nutDangXuat.chay()" />
         </div>
         <div v-for="d in [tt.ca_nhan, tt.kho].filter(Boolean)" :key="d!.chu" class="flex flex-col gap-1">
@@ -92,7 +92,7 @@ const urlDiaBan = computed(() => (tt.value && trangThai.nguCanh?.dia_ban ? tt.va
             <div class="mt-1 flex flex-col gap-1">
               <p v-for="k in tt.khoa" :key="k.ten" class="text-xs"><code>{{ k.ten }}</code> — hết hạn {{ k.het_han }}</p>
               <UButton label="Giải phóng khóa của máy này" color="neutral" variant="outline" size="sm" block
-                       title="Sau khi bấm Dừng hoặc máy treo: bỏ khóa để người khác làm được ngay, khỏi chờ 10 phút"
+                       title="Bỏ khóa để người khác làm được ngay"
                        :disabled="dangChay" :loading="nutGiaiPhong.dang.value" @click="nutGiaiPhong.chay()" />
             </div>
           </template>

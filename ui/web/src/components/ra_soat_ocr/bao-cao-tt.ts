@@ -33,11 +33,11 @@ export const LOAI_VIEC_BAO_CAO = 'bao_cao'
 export const NHIP_HOI_MS = 1500
 /** Việc xuất báo cáo thường xong trong một phút; quá ngần này mà chưa xong thì thôi hỏi (việc vẫn chạy trên máy chủ). */
 export const HAN_CHO_MS = 10 * 60_000
-export const CAU_QUA_HAN = 'Máy chủ chưa xuất xong sau 10 phút — đóng hộp này rồi mở lại sau để xem; báo quản trị viên nếu vẫn chưa có báo cáo.'
+export const CAU_QUA_HAN = 'Chưa xuất xong sau 10 phút — mở lại hộp này sau để xem; vẫn chưa có thì báo quản trị viên.'
 
 export const dangMo = (v: ViecTt | null) => !!v && (v.trang_thai === 'cho' || v.trang_thai === 'dang_lam')
 /** Câu trạng thái của việc đang mở (chờ máy chủ nhận / đang xuất). */
-export const cauViec = (v: ViecTt) => (v.trang_thai === 'cho' ? 'Đang chờ máy chủ nhận việc…' : 'Máy chủ đang xuất báo cáo…')
+export const cauViec = (v: ViecTt) => (v.trang_thai === 'cho' ? 'Đang chờ máy chủ…' : 'Đang xuất báo cáo…')
 
 export const dsBaoCao = (phienId: number) => trungTam.get<BaoCaoTt[]>(`/api/v1/phien-ocr/${phienId}/bao-cao`)
 export const soBanGiao = (diaBanId: number) => trungTam.get<SoBanGiao>(`/api/v1/dia-ban/${diaBanId}/ban-giao`)
@@ -48,9 +48,7 @@ export const taiVe = (id: number) => trungTam.blob(`/api/v1/bao-cao/${id}/tai`)
 export const taiThongBao = (id: number) => trungTam.blob(`/api/v1/bao-cao/${id}/thong-bao`)
 
 // ---- Xuất kèm hồ sơ GCN / GT (17/11/2026 — như ô cùng tên của Bước 5 trên máy; gói là một file ZIP tải ở bảng Báo cáo đã xuất)
-export const HELP_XUAT_HO_SO = 'Kèm file GCN, GT của các hồ sơ có trong báo cáo thành một gói ZIP "<tên báo cáo>_ho_so" — xuất xong tải bằng nút '
-  + 'Hồ sơ ở bảng Báo cáo đã xuất (file gốc trên máy chủ giữ nguyên). Mỗi hồ sơ một thư mục: thư mục con đặt theo mã hồ sơ (ví dụ "AA 123456"). '
-  + 'Chung một thư mục: tên file mở đầu bằng mã hồ sơ, không đè nhau.'
+export const HELP_XUAT_HO_SO = 'Kèm file GCN, GT của hồ sơ trong báo cáo thành một gói ZIP — tải bằng nút Hồ sơ ở bảng Báo cáo đã xuất'
 /** Cỡ ước lượng của gói theo từng Phạm vi (máy chủ tính từ tệp đang giữ của hồ sơ có dòng Đã kiểm). */
 export type UocKem = Record<string, { so_tep: number; co: number }>
 /** Số byte → '512 KB' / '350 MB' / '1,2 GB'. */
@@ -65,18 +63,18 @@ export function uocKem(ds: (UocKem | undefined)[], phamVi: string): { so_tep: nu
   return co.length ? { so_tep: co.reduce((s, u) => s + u.so_tep, 0), co: co.reduce((s, u) => s + u.co, 0) } : null
 }
 export const cauUocKem = (u: { so_tep: number; co: number }) => (u.so_tep
-  ? `Gói hồ sơ ước khoảng ${coHien(u.co)} (${so(u.so_tep)} tệp GCN / GT của hồ sơ có dòng Đã kiểm) — xuất xong tải bằng nút Hồ sơ ở bảng Báo cáo đã xuất.`
-  : 'Máy chủ chưa có tệp GCN / GT nào của các hồ sơ sẽ xuất — báo cáo vẫn xuất, không có gói hồ sơ.')
-export const CAU_KHONG_CO_GOI = 'Đã xuất báo cáo, nhưng không có tệp GCN / GT nào trên máy chủ để xuất kèm.'
+  ? `Gói hồ sơ ước khoảng ${coHien(u.co)} (${so(u.so_tep)} tệp GCN / GT).`
+  : 'Chưa có tệp GCN / GT nào để kèm — báo cáo vẫn xuất, không có gói hồ sơ.')
+export const CAU_KHONG_CO_GOI = 'Đã xuất báo cáo, không có tệp GCN / GT nào để kèm.'
 /** Câu của nhãn cảnh báo cạnh tên báo cáo khi gói hồ sơ không đủ ('' khi đủ). */
-export const cauGoiThieu = (g: HoSoKem) => [g.thieu_tep ? `${so(g.thieu_tep)} tệp không còn trên máy chủ` : '',
-  g.ho_so_khong_tep ? `${so(g.ho_so_khong_tep)} hồ sơ không có tệp GCN / GT` : ''].filter(Boolean).join(' · ')
+export const cauGoiThieu = (g: HoSoKem) => [g.thieu_tep ? `thiếu ${so(g.thieu_tep)} tệp` : '',
+  g.ho_so_khong_tep ? `${so(g.ho_so_khong_tep)} hồ sơ không có tệp` : ''].filter(Boolean).join(' · ')
 /** Xin VÉ TẢI dùng một lần cho gói hồ sơ của báo cáo → liên kết để trình duyệt tải thẳng file ZIP xuống đĩa (dạng luồng, gói nhiều GB
  *  không nằm trong bộ nhớ trang — như Tải ZIP của Chia phiên). */
 export async function veTaiHoSo(id: number): Promise<{ url: string; ten: string }> {
   const ve = await trungTam.post<{ duong: string; ten: string }>(`/api/v1/bao-cao/${id}/ho-so/ve-tai`)
   const p = await layPhien()
-  if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập máy chủ trung tâm — đăng nhập lại rồi bấm nút Hồ sơ lại.')
+  if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập — đăng nhập lại rồi bấm Hồ sơ lại.')
   return { url: p.may_chu + ve.duong, ten: ve.ten }
 }
 

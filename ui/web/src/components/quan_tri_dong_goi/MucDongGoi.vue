@@ -51,12 +51,12 @@ const chuaCommit = ref(false)
 watch(tq, t => { if (t && !t.loai.some(l => l.ma === loai.value)) loai.value = t.loai[0]?.ma ?? '' })
 const coCheDo = computed(() => !!tq.value?.loai.find(l => l.ma === loai.value)?.co_che_do)
 const kemDiaBan = computed(() => loai.value !== 'chi_doi_ten')
-const LUA_DIA_BAN = [{ label: 'Mọi địa bàn trong data', value: 'tat_ca' }, { label: 'Chọn địa bàn', value: 'chon' },
+const LUA_DIA_BAN = [{ label: 'Mọi địa bàn', value: 'tat_ca' }, { label: 'Chọn địa bàn', value: 'chon' },
   { label: 'Không kèm', value: 'khong' }]
 const dangChay = computed(() => !!viec.value?.dang_chay)
 const chan = computed(() => {
   if (dangChay.value) return 'Đang đóng gói.'
-  if (tq.value?.chua_commit && !chuaCommit.value) return 'Thư mục còn sửa chưa commit — commit trước, hoặc bật "Cho dựng khi còn sửa chưa commit".'
+  if (tq.value?.chua_commit && !chuaCommit.value) return 'Còn sửa chưa commit — commit trước hoặc bật "Cho dựng khi còn sửa chưa commit".'
   if (kemDiaBan.value && cachDiaBan.value === 'chon' && !chon.value.length) return 'Chọn ít nhất một địa bàn.'
   return ''
 })
@@ -131,13 +131,13 @@ const COT_GOI: Cot<Goi>[] = [
         <OTruong v-if="coCheDo" nhan="Chế độ của gói">
           <URadioGroup v-model="cheDo" :items="tq.che_do" value-key="ma" label-key="nhan" description-key="mo_ta" :disabled="dangChay" />
         </OTruong>
-        <OTruong v-if="kemDiaBan" nhan="Địa bàn kèm cấu hình" goi-y="Danh sách thôn, mã xã, quy đổi tờ… của địa bàn đi theo gói (bản đóng gói không sửa được). Đổi cấu hình thì dựng lại gói.">
+        <OTruong v-if="kemDiaBan" nhan="Địa bàn kèm cấu hình" goi-y="Đổi cấu hình địa bàn thì phải dựng lại gói.">
           <URadioGroup v-model="cachDiaBan" :items="LUA_DIA_BAN" orientation="horizontal" :disabled="dangChay" />
           <UCheckboxGroup v-if="cachDiaBan === 'chon'" v-model="chon" :items="tq.dia_ban" :disabled="dangChay" class="mt-1" />
-          <span v-if="cachDiaBan === 'chon' && !tq.dia_ban.length" class="text-xs text-[var(--gtdd-chu-phu)]">Chưa có địa bàn nào trong data.</span>
+          <span v-if="cachDiaBan === 'chon' && !tq.dia_ban.length" class="text-xs text-[var(--gtdd-chu-phu)]">Chưa có địa bàn nào.</span>
         </OTruong>
         <div class="flex flex-wrap items-end gap-6">
-          <OTruong nhan="Số lần biên dịch cùng lúc" goi-y="Nhiều hơn thì nhanh hơn nhưng ăn CPU / bộ nhớ hơn; mặc định 4.">
+          <OTruong nhan="Số lần biên dịch cùng lúc" goi-y="Nhiều hơn thì nhanh hơn nhưng nặng máy hơn.">
             <UInputNumber v-model="songSong" :min="1" :max="32" class="w-28" :disabled="dangChay" />
           </OTruong>
           <USwitch v-model="chuaCommit" label="Cho dựng khi còn sửa chưa commit" :disabled="dangChay" />
@@ -145,7 +145,7 @@ const COT_GOI: Cot<Goi>[] = [
         <div class="flex flex-wrap items-center gap-3">
           <UButton label="Đóng gói" :icon="bieuTuong('chay')" :loading="batDau.dang.value" :disabled="!!chan" @click="batDau.chay()" />
           <span v-if="chan && !dangChay" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chan }}</span>
-          <span v-else class="text-sm text-[var(--gtdd-chu-phu)]">Mất khoảng 10–50 phút; các việc khác vẫn chạy được nhưng chậm hơn.</span>
+          <span v-else class="text-sm text-[var(--gtdd-chu-phu)]">Mất khoảng 10–50 phút.</span>
         </div>
       </div>
 
@@ -157,7 +157,7 @@ const COT_GOI: Cot<Goi>[] = [
           <UBadge :label="viec.dang_dung ? 'Đang dừng…' : CHU[viec.trang_thai]" :color="MAU[viec.trang_thai]" variant="subtle" />
           <span class="text-sm text-[var(--gtdd-chu-phu)]">bắt đầu {{ viec.luc }} · {{ thoiGian(viec.da_chay_giay) }}</span>
           <ConfirmPopover v-if="viec.dang_chay" nhan-nut="Dừng" xac-nhan="Xác nhận dừng" :khoa="viec.dang_dung || dung.dang.value"
-                          :hanh-dong="() => dung.chay()" mo-ta="Tắt đóng gói và mọi tiến trình con (biên dịch, test). Không ra file ZIP." />
+                          :hanh-dong="() => dung.chay()" mo-ta="Dừng đóng gói; không ra file ZIP." />
         </div>
         <template v-if="viec.tien_do.n">
           <p class="text-sm">Bước {{ viec.tien_do.i }}/{{ viec.tien_do.n }}: {{ viec.tien_do.cau }}</p>
@@ -174,7 +174,7 @@ const COT_GOI: Cot<Goi>[] = [
         <UButton label="Mở thư mục dist" :icon="bieuTuong('folder_open')" color="neutral" variant="outline" size="sm"
                  :loading="moThuMuc.dang.value" @click="moThuMuc.chay()" />
       </div>
-      <BangDuLieu :cot="COT_GOI" :dong="tq.goi" khoa-dong="ten" :nhan-dong="g => g.ten" trong="Chưa có gói nào trong dist">
+      <BangDuLieu :cot="COT_GOI" :dong="tq.goi" khoa-dong="ten" :nhan-dong="g => g.ten" trong="Chưa có gói nào">
         <template #o-thao_tac="{ dong }">
           <UButton label="Tải về" :icon="bieuTuong('tai')" color="neutral" variant="ghost" size="sm"
                    :href="`${API}/tai/${encodeURIComponent(dong.ten)}`" :download="dong.ten" />

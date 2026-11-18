@@ -113,7 +113,7 @@ const ghi = useHanhDong(async () => {
     chon.value = Object.fromEntries(Object.entries(chon.value).filter(([k]) => con.has(k)))
     kq.value = moi
     hoiGhi.value = false
-    thongBao('Máy chủ vừa khởi động lại nên đã so sánh lại — xem lại rồi bấm Ghi vào bảng chính lần nữa.', 'warning', 10)
+    thongBao('Máy chủ vừa khởi động lại, đã so sánh lại — xem lại rồi bấm Ghi lần nữa.', 'warning', 10)
     return
   }
   hoiGhi.value = false
@@ -186,7 +186,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
 
         <!-- chưa nạp bảng nào: một nút chọn file, chọn xong là nạp và so luôn -->
         <UEmpty v-if="!nap" :icon="bieuTuong('compare_arrows')" title="Chọn bảng rà soát đồng nghiệp gửi về"
-                description="Chọn được nhiều file .xlsx. Chọn xong máy so ngay với bảng chính; chỉ ghi khi bạn bấm Ghi vào bảng chính." variant="naked"
+                description="Chọn được nhiều file; chỉ ghi khi bấm Ghi vào bảng chính." variant="naked"
                 class="py-16">
           <template #actions>
             <Uploader :gui="guiBang" accept=".xlsx" kieu="mot_nut" chinh nhan-nut="Chọn bảng trả về" cau-dang="Đang nạp {n} bảng…" @xong="daNap"
@@ -201,7 +201,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
               <span class="text-sm font-medium">Bảng trả về</span>
               <UBadge :label="String(nap.ban.length)" color="neutral" variant="subtle" size="sm" />
               <span class="flex-1" />
-              <UTooltip text="So lại với bảng chính vừa đọc từ đĩa (khi bảng chính vừa được sửa ở nơi khác)">
+              <UTooltip text="So sánh lại">
                 <UButton label="So sánh lại" :icon="bieuTuong('autorenew')" color="neutral" variant="ghost" size="sm" :loading="soSanh.dang.value"
                          @click="soSanh.chay()" />
               </UTooltip>
@@ -296,7 +296,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
 
             <div v-show="tab === 'xoa'" class="flex flex-col gap-2">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-sm text-[var(--gtdd-chu-phu)]">Dòng có ở bảng chính mà không còn ở bảng trả về</span>
+                <span class="text-sm text-[var(--gtdd-chu-phu)]">Dòng đã xóa ở bảng trả về</span>
                 <span class="flex-1" />
                 <UButton label="Xóa hết" color="neutral" variant="outline" size="sm" :disabled="!kq.xoa.length"
                          @click="chon = datHetXoa(kq, chon, 'xoa')" />
@@ -344,7 +344,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
     <template #body>
       <div class="flex flex-col gap-2 text-sm">
         <p>Sửa <b>{{ tomTat.o }}</b> ô, thêm <b>{{ tomTat.them }}</b> dòng, xóa <b>{{ tomTat.xoa }}</b> dòng trong <b>{{ bang }}</b> của phiên {{ phien }}?</p>
-        <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ nguon.trenTrungTam ? 'Ô người khác vừa sửa trên máy chủ trong lúc gộp được giữ nguyên và báo lại.' : 'Bảng được sao lưu trước khi ghi.' }} Ô đang gõ dở trên form Rà soát của phiên này sẽ nạp lại theo bảng mới.</p>
+        <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ nguon.trenTrungTam ? 'Ô người khác vừa sửa trong lúc gộp được giữ nguyên.' : 'Bảng được sao lưu trước khi ghi.' }} Ô đang gõ dở trên form Rà soát sẽ mất.</p>
       </div>
     </template>
     <template #footer>
