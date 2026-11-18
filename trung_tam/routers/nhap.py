@@ -118,8 +118,6 @@ class SoVao(BaseModel):
 class PhienVao(BaseModel):
     manifest: dict | None = None
     tong_ket: dict | None = None
-    # phiên đơn ĐKĐĐ: {mã hồ sơ: {luc, ro}} lúc hồ sơ vào phiên trên máy (ui/core/don_phien_ddk.vao_phien) — None = không đụng
-    vao_phien: dict[str, dict] | None = Field(default=None, max_length=20000)
 
 
 class BaoCaoMay(BaseModel):
@@ -318,8 +316,6 @@ def phien_ocr(id_: int, ma_phien: str, vao: PhienVao, ai: NguoiHienTai = ADMIN, 
     if cfg.loi_ma_phien(ma_phien) or len(ma_phien) > 120:
         raise LoiApi(422, DU_LIEU_SAI, cfg.loi_ma_phien(ma_phien) or 'Mã phiên dài quá 120 ký tự.', truong='ma_phien')
     po = HS.lay_phien_ocr(phien, db.id, cfg.nfc(ma_phien), vao.manifest, vao.tong_ket)
-    if vao.vao_phien is not None and po.vao_phien != vao.vao_phien:
-        po.vao_phien = vao.vao_phien
     phien.flush()
     return {'id': po.id, 'ma': po.ma}
 

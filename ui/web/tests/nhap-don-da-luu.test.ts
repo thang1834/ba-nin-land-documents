@@ -91,28 +91,6 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(new LoiApi(422, 'x', 'y')).toBeInstanceOf(LoiApi)
   })
 
-  it('napHoSo (18/11/2026): kết quả OCR của hồ sơ quét nạp vào form như ĐƠN MỚI — không thành sửa đơn, ô trống giữ chữ mặc định; chưa sửa thì không hỏi lại', async () => {
-    const g = gia(() => Promise.reject(new Error('không gọi')))
-    const t = taoDon(g.api, { baoDien: vi.fn() })
-    await t.napMacDinh(false)
-    await xa()
-    const diaChi = t.f.dia_chi
-    t.napHoSo({ mau: 'nnN', ho_ten: 'Nguyễn Thị Cúc', cccd: '024157007571', dia_chi: '', dien_thoai: '033.86.75.403',
-      loai: { dat_o: [], nn1: [], nnN: [] }, bang: [{ thua: '101', to: '125', dien_tich: '1016' }, { thua: '84', to: '125', loai_dat: 'LUC' }] })
-    expect(t.sua.value).toBeNull()
-    expect([t.f.mau, t.f.ho_ten, t.f.cccd, t.f.dien_thoai, t.f.dia_chi]).toEqual(['nnN', 'Nguyễn Thị Cúc', '024157007571', '033.86.75.403', diaChi])
-    expect(t.f.bang.map(r => [r.to, r.thua, r.dien_tich, r.loai_dat])).toEqual([['125', '101', '1016', ''], ['125', '84', '', 'LUC']])
-    expect(t.f.loai.dat_o).toEqual(['ONT'])                                  // loại đất mặc định của địa bàn còn nguyên
-    expect(t.daGo()).toBe(false)                                             // chưa sửa gì: bấm hồ sơ khác không hỏi lại
-    t.f.dien_thoai = '0912'
-    expect(t.daGo()).toBe(true)                                              // đã sửa: hỏi lại như đơn đang gõ
-    t.napHoSo({ mau: 'nn1', ho_ten: 'Người Khác' })
-    expect(t.daGo()).toBe(false)
-    t.donMoi()
-    t.f.ho_ten = 'gõ tay'
-    expect(t.daGo()).toBe(true)                                              // Đơn mới: như trước
-  })
-
   it('nhanThua: một thửa → tờ · thửa; nhiều thửa → không ghi gì; thiếu tờ / thửa → mã hồ sơ', () => {
     expect(nhanThua({ ma: 'M', to: '23', thua: '67', so_thua: 1 })).toBe('Tờ 23 · thửa 67')
     expect(nhanThua({ ma: 'M', to: '9', thua: '5', so_thua: 3 })).toBe('')
