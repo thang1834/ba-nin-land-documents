@@ -98,3 +98,22 @@ export function noiDungCsv<T>(cot: Cot<T>[], dong: readonly T[]): string {
   const dau = ['STT', ...cot.map(c => c.nhan)].map(o).join(',')
   return '﻿' + [dau, ...dong.map((d, i) => [i + 1, ...cot.map(c => giaTriCot(d, c))].map(o).join(','))].join('\r\n')
 }
+
+/** Bản nhớ tìm / lọc / trang của bảng (prop `nhoLoc`, sessionStorage — 18/11/2026) → giá trị dùng được: lọc chỉ giữ cột có `loc` (`cotLoc`)
+ *  với giá trị chữ / mảng chữ; trang là số nguyên ≥ 0; cỡ trang phải thuộc CO_TRANG. Hỏng / không có → null. */
+export function docNhoLoc(x: unknown, cotLoc: readonly string[]):
+  { tim: string; loc: { id: string; value: string | string[] }[]; trang: number; coTrang?: number } | null {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null
+  const v = x as Record<string, unknown>
+  const loc = (Array.isArray(v.loc) ? v.loc : []).flatMap((f: unknown): { id: string; value: string | string[] }[] => {
+    const o = f as { id?: unknown; value?: unknown } | null
+    if (!o || typeof o.id !== 'string' || !cotLoc.includes(o.id)) return []
+    const gt = o.value
+    if (typeof gt === 'string' && gt) return [{ id: o.id, value: gt }]
+    if (Array.isArray(gt) && gt.length && gt.every(s => typeof s === 'string')) return [{ id: o.id, value: gt as string[] }]
+    return []
+  })
+  const trang = typeof v.trang === 'number' && Number.isInteger(v.trang) && v.trang >= 0 ? v.trang : 0
+  const coTrang = (CO_TRANG as readonly number[]).includes(v.co_trang as number) ? v.co_trang as number : undefined
+  return { tim: typeof v.tim === 'string' ? v.tim : '', loc, trang, ...(coTrang ? { coTrang } : {}) }
+}

@@ -158,7 +158,16 @@ function xuong(e: PointerEvent) {
   keo = [e.clientX - tx.value, e.clientY - ty.value]
   san.value?.setPointerCapture(e.pointerId)
   dangKeo.value = true
-  goc.value?.focus()
+  if (!dangGoNgoai()) goc.value?.focus()
+}
+/** Đang gõ trong một ô ngoài khung ảnh (form / lưới): kéo ảnh không lấy mất ô đang gõ (18/11/2026 — trước đó kéo ảnh xong gõ số là phóng
+ *  ảnh thay vì gõ vào ô). */
+function dangGoNgoai(): boolean {
+  const a = document.activeElement as HTMLElement | null
+  return !!a && !goc.value?.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')
+}
+function giuO(e: MouseEvent) {
+  if (dangGoNgoai()) e.preventDefault()                // không cho trình duyệt chuyển tiêu điểm khỏi ô đang gõ
 }
 function di(e: PointerEvent) {
   if (keo) { tx.value = e.clientX - keo[0]; ty.value = e.clientY - keo[1] }
@@ -199,7 +208,12 @@ function toiO(cot: string) {
     if (m && moVanBan.value) m.scrollIntoView({ block: 'center' })
   })
 }
-defineExpose({ toiO })
+/** Trang gọi một thao tác của khung ảnh mà không đưa tiêu điểm vào khung (18/11/2026 — phím Alt của Rà soát OCR khi đang gõ trong ô):
+ *  'prev' / 'next' trang, 'in' / 'out' phóng, 'fit' vừa khung, 'rot' xoay. */
+function lam(a: string) {
+  hanhDong[a]?.()
+}
+defineExpose({ toiO, lam })
 
 // dấu trên trang: khung đỏ (bbox) hoặc dải vàng (y); trang xoay tay 90° / 180° / 270° → không vẽ (sửa sai sót nhỏ 180° của bản cũ)
 const dauHien = computed(() => {
@@ -268,7 +282,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
     </div>
     <div v-if="loi" class="gtdd-anh__trong loi">{{ loi }}</div>
     <div v-else-if="!trang.length" class="gtdd-anh__trong">Không có ảnh trang.</div>
-    <div v-show="trang.length && !loi" ref="san" class="gtdd-anh__san" :class="{ keo: dangKeo }" @wheel="lan" @pointerdown="xuong"
+    <div v-show="trang.length && !loi" ref="san" class="gtdd-anh__san" :class="{ keo: dangKeo }" @wheel="lan" @pointerdown="xuong" @mousedown="giuO"
          @pointermove="di" @pointerup="len" @pointercancel="len" @dblclick="dup">
       <div v-if="trangHien" class="hop" :style="{ width: `${coLai[0]}px`, height: `${coLai[1]}px`, transform: `translate(${tx}px,${ty}px) scale(${s})` }">
         <div class="anh" :style="{ width: `${trangHien.w}px`, height: `${trangHien.h}px`, left: `${(coLai[0] - trangHien.w) / 2}px`,
