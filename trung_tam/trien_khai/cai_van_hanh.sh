@@ -107,6 +107,20 @@ OnUnitInactiveSec=2min
 [Install]
 WantedBy=timers.target
 EOF
+# Thư mục "Bá Nin — xem theo hồ sơ" trên Drive (trung_tam/muc_luc_drive.py): như dịch vụ trên, lệnh muc-luc, 15 phút / lần
+sed -e 's/kho tep len Drive, don bo dem/thu muc xem theo ho so tren Drive/' -e 's/kho_drive dong-bo/kho_drive muc-luc/' \
+    /etc/systemd/system/banin-kho-drive.service > /etc/systemd/system/banin-muc-luc.service
+cat > /etc/systemd/system/banin-muc-luc.timer <<'EOF'
+[Unit]
+Description=Ba Nin - thu muc xem theo ho so tren Drive (lich)
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=15min
+
+[Install]
+WantedBy=timers.target
+EOF
 KHO_DRIVE=$(sed -n 's/^TRUNG_TAM_KHO_DRIVE_TOKEN=//p' /etc/banin/trung_tam.env 2>/dev/null || true)
 if [ -n "$KHO_DRIVE" ] && [ -f "$KHO_DRIVE" ]; then
     chgrp banin "$KHO_DRIVE"
@@ -140,8 +154,8 @@ EOF
 systemctl daemon-reload
 systemctl enable -q --now banin-sao-luu.timer banin-thu-khoi-phuc.timer banin-kiem-tra.timer
 if [ -n "$KHO_DRIVE" ]; then
-    systemctl enable -q --now banin-kho-drive.timer
+    systemctl enable -q --now banin-kho-drive.timer banin-muc-luc.timer
 else
-    systemctl disable -q --now banin-kho-drive.timer 2>/dev/null || true
+    systemctl disable -q --now banin-kho-drive.timer banin-muc-luc.timer 2>/dev/null || true
 fi
 echo "cai_van_hanh: xong (${TEN_MIEN:-chưa có tên miền})"
