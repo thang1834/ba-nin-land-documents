@@ -40,7 +40,8 @@ ddk_<thôn>: dòng rà soát Loại bỏ, JSON vào _cu_ — core/go_phien; thư
 - 18/11/2026: GET /da-luu/tep?id=&loai=don|cccd|word — menu chuột phải của từng đơn (Xem PDF đơn / CCCD, Xuất Word (.docx), Xuất PDF);
   nút Xuất file trên hàng nút đã bỏ. Chỉ đọc.
 - 18/11/2026: cột Theo ngày có cả hồ sơ đơn của các phiên ddk_<thôn> (quét / OCR — core/don_phien_ddk: ngày tới rõ từ 17.11 → đúng
-  ngày, còn lại mục "Trước 17.11"); chỉ xem: GET /ho-so-ddk/tep?phien=&ma=&loai=don|cccd trả PDF. In cả ngày chỉ in đơn đã lưu.
+  ngày, còn lại mục "Trước 17.11"); chỉ xem: GET /ho-so-ddk/tep?phien=&ma=&loai=don|cccd|ca trả PDF (ca = đơn nối tiếp CCCD — khung bên phải khi bấm hồ
+  sơ). In cả ngày chỉ in đơn đã lưu.
 """
 
 from datetime import date
@@ -703,21 +704,23 @@ def da_luu(ngay: str = Query('', max_length=10), nc: NC = Depends(nc_doc()), dv:
 
 @router.get('/ho-so-ddk/tep', dependencies=[Depends(_chi_che_do_may)])
 def tep_ho_so_ddk(phien: str = Query(..., max_length=120), ma: str = Query(..., max_length=250),
-                  loai: str = Query(..., pattern='^(don|cccd)$'), nc: NC = Depends(nc_doc())):
+                  loai: str = Query(..., pattern='^(don|cccd|ca)$'), nc: NC = Depends(nc_doc())):
     """PDF đơn ("<…> - GCN.pdf") / CCCD ("<…> - GT.pdf") của một hồ sơ phiên đơn ĐKĐĐ ở cột Theo ngày (18/11/2026) — tra theo mã
-    trong JSON của phiên, không nhận đường dẫn. Phiên không phải ddk_ / không có hồ sơ / tệp → 404. Chỉ đọc."""
+    trong JSON của phiên, không nhận đường dẫn. `ca` (bấm hồ sơ — khung bên phải hiện bản quét gốc): đơn nối tiếp CCCD trong một PDF
+    (thiếu GT thì chỉ đơn — DD.noi_pdf). Phiên không phải ddk_ / không có hồ sơ / tệp → 404. Chỉ đọc."""
     if not phien.startswith(DP.TIEN_TO) or config.loi_ma_phien(phien):
         raise LoiApi(404, 'khong_co', 'Không có phiên đơn này.')
     dot = config.thu_muc_dot(phien, dot_dir=nc.dd['DOT_DIR'])['DOT']
     try:
-        h = next((x for x in DP.quet_phien(dot)[1] if x['ma'] == ma), None) if dot.is_dir() else None
-        f = (h or {}).get('gcn' if loai == 'don' else 'gt')
-        if f is None:
+        h = (next((x for x in DP.quet_phien(dot)[1] if x['ma'] == ma), None) if dot.is_dir() else None) or {}
+        cac = [h.get('gcn'), h.get('gt')] if loai == 'ca' else [h.get('gcn' if loai == 'don' else 'gt')]
+        if cac[0] is None:
             raise LoiApi(404, 'khong_co', 'Hồ sơ này không có file đó — tải lại danh sách.')
-        du_lieu = f.read_bytes()
+        du_lieu = [f.read_bytes() for f in cac if f is not None]
     except OSError as e:
         raise loi_os(e, 'Không đọc được file của hồ sơ') from None
-    return Response(du_lieu, media_type='application/pdf', headers={'Content-Disposition': f"inline; filename*=UTF-8''{quote(f.name)}"})
+    ten = f'{ma} - don va CCCD.pdf' if loai == 'ca' else cac[0].name
+    return Response(DD.noi_pdf(du_lieu), media_type='application/pdf', headers={'Content-Disposition': f"inline; filename*=UTF-8''{quote(ten)}"})
 
 
 @router.get('/ho-so-ddk/form', dependencies=[Depends(_chi_che_do_may)])

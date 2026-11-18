@@ -21,7 +21,8 @@ POST /api/v1/dia-ban/{id}/nhap-don/dung-don         quyền sửa — dựng đ�
                                                     sha256): {ma, thon, thon_ds, mau, ho_ten, so_thua, canh_bao, ngay (ngày in trên
                                                     đơn), tep {don, cccd, chu_ky, truoc, sau} base64}; chi_kiem → chỉ mã + thôn + da_co
                                                     (đơn đã lưu cùng mã — sua_id: đơn đang sửa không tính; thiếu CCCD → nút Bổ sung
-                                                    CCCD; mã đã OCR ở phiên nào → phien_ocr, Lưu bị từ chối); chu_ky (base64) + ngay: ký bù
+                                                    CCCD; mã đã OCR ở phiên nào → phien_ocr, Lưu bị từ chối — trừ tu_ho_so_ocr = hồ sơ
+                                                    OCR vừa nạp cùng mã: tu_ocr {phien}, Lưu thành đơn); chu_ky (base64) + ngay: ký bù
 POST /api/v1/dia-ban/{id}/nhap-don/mo-da-luu        quyền sửa — {id}: nạp một đơn đã lưu (don_dkdd, còn `da_luu`, có ô nhập đã giữ lúc lưu)
                                                     vào form để sửa, khuôn POST /api/nhap-don/da-luu/mo của 8501: {id, ma, thon, mau,
                                                     form, luu_luc, phien, co_chu_ky, ngay_don} + ma_khach, phien_ban (trang gửi lại ở
@@ -67,7 +68,7 @@ from trung_tam.csdl import PHIEN
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.routers import don_mo as DM
-from trung_tam.routers.don_dkdd import cau_hinh_cua, co_gt, cua_toi, ma_da_ocr
+from trung_tam.routers.don_dkdd import cau_hinh_cua, co_gt, cua_toi, ho_so_thanh_don, ma_da_ocr
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -112,6 +113,7 @@ class DungDonWeb(DonWeb):
     chu_ky: str = Field('', max_length=8_000_000)   # ảnh chữ ký (base64): ký bù bằng chữ ký điện thoại gửi máy chủ
     chi_kiem: bool = False                          # chỉ mã + thôn (hộp Lưu lên máy chủ), không dựng PDF
     sua_id: str = Field('', max_length=40)          # đơn đã lưu đang sửa: không tính là đơn trùng mã (da_co của chi_kiem)
+    tu_ho_so_ocr: int | None = Field(None, ge=1)    # đơn mới nạp từ hồ sơ OCR ở cột Theo ngày: lưu được thành đơn (tu_ocr của chi_kiem)
 
 
 # ------------------------------------------------------------------------------------------------------------ dùng chung
@@ -450,8 +452,9 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
         if sd is not None and cua_toi(ai, sd) and co_gt(sd):
             canh_bao = [c for c in canh_bao if c != loi()[1].CANH_BAO_THE]
     if than.chi_kiem:
-        return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'canh_bao': canh_bao,
-                             'da_co': _da_co(phien, ai, db.id, ma, than.sua_id)}, headers=KHONG_LUU)
+        da_co, tu_ocr = _da_co(phien, ai, db.id, ma, than.sua_id, than.tu_ho_so_ocr)
+        return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'canh_bao': canh_bao, 'da_co': da_co, 'tu_ocr': tu_ocr},
+                            headers=KHONG_LUU)
     if not thon:
         raise _sai('thon', 'Chọn thôn của hồ sơ.')
     if than.ngay:
@@ -476,14 +479,16 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
                         headers=KHONG_LUU)
 
 
-def _da_co(phien, ai, db_id, ma, sua_id):
+def _da_co(phien, ai, db_id, ma, sua_id, tu_ho_so=None):
     """Đơn đã lưu (chưa hủy) cùng mã ở địa bàn — hộp Lưu lên máy chủ báo trước (lưu đơn mới trùng mã thì POST /dia-ban/{id}/don từ chối
     409 trung_ma), như `da_co` của POST /api/nhap-don/luu-ho-so/kiem trên máy: {id, thon, ho_ten, ngay (dd/mm/yyyy), co_gt, trang_thai,
     phien_ban}; đơn đó còn `da_luu` mà thiếu CCCD → trang hiện nút Bổ sung CCCD (POST /don/{id}/bo-sung-cccd). sua_id: đơn đã lưu đang
     sửa — chính nó không tính. Không có → None. Đơn đó của NGƯỜI KHÁC (người hỏi không phải quản trị viên — don_dkdd.cua_toi): chỉ trả
     ngày + trạng thái kèm `cua_nguoi_khac` (không id, thôn, họ tên — trang báo trùng mã, không cho bổ sung / sửa). Không có đơn mà mã
     đã OCR ở phiên nào của địa bàn (18/11/2026 — như chuyen.kiem_trung ddk=True trên máy; cả hồ sơ OCR bấm nạp vào form ở cột Theo ngày)
-    → {'id': 0, …, 'trang_thai': 'da_ocr', 'phien_ocr': [mã phiên]} — Lưu sẽ bị từ chối; đơn đang sửa giữ mã cũ thì không tính."""
+    → {'id': 0, …, 'trang_thai': 'da_ocr', 'phien_ocr': [mã phiên]} — Lưu sẽ bị từ chối; đơn đang sửa giữ mã cũ thì không tính. Trừ khi
+    đơn mới nạp từ chính hồ sơ OCR đó (tu_ho_so — don_dkdd.ho_so_thanh_don, 18/11/2026): Lưu được, hồ sơ thành đơn → tu_ocr {'phien'}.
+    → (da_co | None, tu_ocr | None)."""
     config, ingest = TN.loi()[:2]
     khoa = config.khoa_ma_ho_so(ingest.ma_tu_thu_muc(ma) or ma)
     cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == db_id, M.DonDkdd.khoa_ma == khoa, M.DonDkdd.trang_thai != 'huy')
@@ -493,15 +498,17 @@ def _da_co(phien, ai, db_id, ma, sua_id):
     d = phien.execute(cau.order_by(M.DonDkdd.id.desc()).limit(1)).scalar()
     if d is None:
         if sua and phien.execute(select(M.DonDkdd.khoa_ma).where(M.DonDkdd.id == sua, M.DonDkdd.dia_ban_id == db_id)).scalar() == khoa:
-            return None
+            return None, None
         da_ocr = ma_da_ocr(phien, db_id, khoa)
-        return {'id': 0, 'thon': '', 'ho_ten': '', 'ngay': '', 'co_gt': True, 'trang_thai': 'da_ocr', 'phien_ban': 0,
-                'phien_ocr': da_ocr} if da_ocr else None
+        if da_ocr and not sua and ho_so_thanh_don(phien, ai, db_id, tu_ho_so, khoa, da_ocr):
+            return None, {'phien': da_ocr}
+        return ({'id': 0, 'thon': '', 'ho_ten': '', 'ngay': '', 'co_gt': True, 'trang_thai': 'da_ocr', 'phien_ban': 0,
+                 'phien_ocr': da_ocr} if da_ocr else None), None
     if not cua_toi(ai, d):
         return {'id': 0, 'thon': '', 'ho_ten': '', 'ngay': d.ngay_luu.strftime('%d/%m/%Y'), 'co_gt': True, 'trang_thai': d.trang_thai,
-                'phien_ban': 0, 'cua_nguoi_khac': True}
+                'phien_ban': 0, 'cua_nguoi_khac': True}, None
     return {'id': d.id, 'thon': d.thon, 'ho_ten': d.ho_ten, 'ngay': d.ngay_luu.strftime('%d/%m/%Y'), 'co_gt': co_gt(d),
-            'trang_thai': d.trang_thai, 'phien_ban': d.phien_ban}
+            'trang_thai': d.trang_thai, 'phien_ban': d.phien_ban}, None
 
 
 def _tach(pdf_):

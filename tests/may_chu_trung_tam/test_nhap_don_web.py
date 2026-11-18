@@ -765,6 +765,76 @@ def test_luu_tu_choi_ma_da_ocr_o_phien(may_khach, nv, dia_ban, chua_the, phien):
     assert _luu_don(may_khach, nv, dia_ban, ma_khach='web-don-1', phien_ban=don['phien_ban']).status_code == 200
 
 
+def test_luu_don_tu_ho_so_ocr_go_ho_so_khoi_phien(may_khach, nv, vao, dia_ban, kho, the_gia, pdf_gia, phien, monkeypatch):
+    """18/11/2026 (người dùng: "cho phép lưu thiếu cccd, để tôi ký bù"): hồ sơ OCR bấm ở cột Theo ngày nạp vào form rồi Lưu — trang gửi
+    tu_ho_so_ocr = id hồ sơ: cùng mã, phiên ddk_, quản trị viên → lưu thành đơn mới (thiếu CCCD chỉ cảnh báo), hồ sơ gỡ khỏi phiên như
+    _go_ocr (file khỏi hồ sơ quét của thôn, dòng rà soát Loại bỏ + ghi chú, hồ sơ rời phiên). Không id / id hồ sơ khác / mã còn ở phiên
+    GCN / người không phải quản trị viên → vẫn 409 trung_ma; máy thợ đang OCR phiên đó → 409 dang_ocr, chưa ghi gì."""
+    import hashlib
+
+    from sqlalchemy import select
+
+    from trung_tam import ho_so_quet as HQ
+    monkeypatch.setattr(ND.loi()[0], 'tach_pdf', lambda pdf_, so_trang_cuoi=1: (b'%PDF don', b'%PDF gt'))
+    admin = vao('admin@gmail.com', 'admin', thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
+    ma = may_khach.post(_url(dia_ban, 'dung-don'), headers=admin, json={**_don(thua='68'), 'chi_kiem': True}).json()['ma']
+    ma_khac = may_khach.post(_url(dia_ban, 'dung-don'), headers=admin, json={**_don(thua='69'), 'chi_kiem': True}).json()['ma']
+    sha = hashlib.sha256(b'%PDF quet').hexdigest()
+    HQ.ghi(phien, dia_ban.id, 'ddk', 'Một', [(f'{ma}/{ma} - GCN.pdf', sha, 9), (f'{ma_khac}/{ma_khac} - GCN.pdf', sha, 9)])
+    phien.commit()
+    po_id, hs_id = _phien_ddk(phien, dia_ban, ma)
+    _, hs_khac = _phien_ddk(phien, dia_ban, ma_khac)
+
+    def kiem(h, tu):
+        return may_khach.post(_url(dia_ban, 'dung-don'), headers=h, json={**_don(thua='68'), 'chi_kiem': True, 'tu_ho_so_ocr': tu}).json()
+
+    def luu(h, tu, ma_khach='web-tu-ocr'):
+        return _luu_don(may_khach, h, dia_ban, ma_khach=ma_khach, du_lieu={'thua': '68'}, **({'tu_ho_so_ocr': tu} if tu else {}))
+    # hộp Lưu: đúng hồ sơ → không chặn, báo tu_ocr; hồ sơ khác / người không phải quản trị viên → vẫn đã OCR
+    k = kiem(admin, hs_id)
+    assert k['da_co'] is None and k['tu_ocr'] == {'phien': ['ddk_mot']} and any('CCCD' in c for c in k['canh_bao'])
+    assert kiem(admin, hs_khac)['da_co']['trang_thai'] == 'da_ocr' and kiem(admin, None)['tu_ocr'] is None
+    assert kiem(nv, hs_id)['da_co']['trang_thai'] == 'da_ocr'
+    for h, tu in ((admin, None), (admin, hs_khac), (nv, hs_id)):
+        r = luu(h, tu)
+        assert r.status_code == 409 and r.json()['ma'] == 'trung_ma', r.text
+    # mã còn ở một phiên GCN → không phải hồ sơ đơn đơn thuần: vẫn từ chối
+    gcn = M.PhienOcr(dia_ban_id=dia_ban.id, ma='ocr_mot')
+    phien.add(gcn)
+    phien.flush()
+    phien.add(M.HoSo(phien_ocr_id=gcn.id, ma=ma, ket_qua={}))
+    phien.commit()
+    assert luu(admin, hs_id).status_code == 409
+    phien.execute(M.HoSo.__table__.delete().where(M.HoSo.phien_ocr_id == gcn.id))
+    phien.commit()
+    # máy thợ đang OCR phiên đó → 409 dang_ocr, chưa có đơn
+    v = M.Viec(dia_ban_id=dia_ban.id, loai='ocr', khoa_trung='ocr:ddk_mot', trang_thai='dang_lam', tham_so={})
+    phien.add(v)
+    phien.commit()
+    r = luu(admin, hs_id)
+    assert r.status_code == 409 and r.json()['ma'] == 'dang_ocr'
+    v.trang_thai = 'xong'
+    phien.commit()
+    assert phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == dia_ban.id)).first() is None
+    # lưu thành đơn: thiếu CCCD, chưa ký vẫn lưu; hồ sơ rời phiên, dòng rà soát Loại bỏ, file của mã khỏi hồ sơ quét (mã khác giữ)
+    r = luu(admin, hs_id)
+    assert r.status_code == 201, r.text
+    d = r.json()
+    assert d['ma'] == ma and d['trang_thai'] == 'da_luu' and not d['co_gt'] and not d['co_chu_ky']
+    assert d['go_ocr']['tu_ho_so_ocr'] == hs_id and d['go_ocr']['phien'] == [{'phien': 'ddk_mot', 'so_dong': 1}]
+    assert d['go_ocr']['ho_so_quet'] == [{'don_vi': 'Một', 'bo': 1, 'them': 0, 'giu_cua_nguoi_khac': 0}]
+    phien.expire_all()
+    assert phien.get(M.HoSo, hs_id) is None and phien.get(M.HoSo, hs_khac) is not None
+    dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po_id, M.RaSoatDong.ma_ho_so == ma)).scalar_one()
+    assert dong.trang_thai == 'Loại bỏ' and 'Đã chuyển thành đơn ở trang Nhập đơn' in dong.ghi_chu
+    assert [x for x, _ in HQ.doc(phien, dia_ban.id, 'ddk', 'Một').items()] == [f'{ma_khac}/{ma_khac} - GCN.pdf']
+    # từ đây là đơn đã lưu thiếu CCCD: hộp Lưu của đơn cùng mã thấy đơn đó (Bổ sung CCCD), không còn hồ sơ OCR
+    k = kiem(admin, hs_id)
+    assert k['da_co']['id'] == d['id'] and k['da_co']['co_gt'] is False and k['tu_ocr'] is None
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=admin).json()
+    assert [x['ma'] for x in ds['ds']] == [ma] and ma not in [x['ma'] for x in ds['ho_so']]
+
+
 def test_sua_don_khong_doi_duoc_mau(may_khach, nv, dia_ban, chua_the):
     """Như _luu_thay trên máy: đơn đã lưu sửa được nội dung, không chuyển loại đơn (trang khóa ô Mẫu đơn — máy chủ cũng chặn)."""
     mot = may_khach.get(f'/api/v1/don/{chua_the["id"]}', headers=nv).json()
