@@ -6,12 +6,15 @@
 // xuống / lên để chép giá trị ô đó sang các dòng khác. Ô có danh mục là ô chọn gõ được (OChon), ô D là ô lịch.
 // Khác lưới Nhập đơn: hồ sơ có ~30 cột nên lưới cuộn ngang (cột rộng theo px, cột STT + ID ghim trái, tiêu đề ghim trên). Lưới chỉ phát
 // `sua(ID, cột, giá trị)` mỗi lần gõ và `chon(ID, cột)` khi vào ô; bản nháp do trang giữ. Chuột phải vào ô STT / ID của dòng: menu Thêm
-// dòng / Xóa dòng như Excel (phát `them(ID)` / `xoa(ID)` — trang gọi máy chủ; dòng mới vào cuối hồ sơ).
-import { nextTick, ref } from 'vue'
+// dòng / Xóa dòng như Excel (phát `them(ID)` / `xoa([ID…])` — trang gọi máy chủ; dòng mới vào cuối hồ sơ). Chọn nhiều dòng để xóa cùng
+// lúc (18/11/2026, "có thể bôi đen nhiều dòng để xoá cùng lúc"): bấm ô STT / ID chọn dòng, kéo dọc cột STT / ID hoặc Shift + bấm chọn
+// một đoạn, Ctrl / ⌘ + bấm thêm / bỏ một dòng (bang-ho-so.chonKhiBam); dòng chọn tô xanh; chuột phải → Xóa n dòng đã chọn, hoặc phím
+// Delete khi không gõ trong ô. Vào một ô để gõ thì bỏ chọn.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import OChon from '../chung/OChon.vue'
 import { dongTaiY, huongRoiO } from '../nhap_don/bo-cuc'
-import type { DongBang } from './bang-ho-so'
+import { chonKhiBam, type DongBang } from './bang-ho-so'
 
 export interface CotLuoi {
   khoa: string
@@ -28,7 +31,7 @@ const props = defineProps<{
   oCanh: Set<string>             // 'ID|cột' tô cam (dòng cùng thửa khác dòng đầu)
   daSua: Set<string>             // 'ID|cột' khác bảng (chưa Lưu) — tô vàng
 }>()
-const emit = defineEmits<{ sua: [id: string, cot: string, v: string]; chon: [id: string, cot: string]; them: [id: string]; xoa: [id: string] }>()
+const emit = defineEmits<{ sua: [id: string, cot: string, v: string]; chon: [id: string, cot: string]; them: [id: string]; xoa: [ids: string[]] }>()
 
 const COT_TT = '_tt', COT_GC = '_gc'
 function gt(d: DongBang, c: string): string {
@@ -43,6 +46,7 @@ const dien = ref<{ tu: number; den: number; cot: string } | null>(null)
 const dongLuoi = () => [...(bang.value?.tBodies[0]?.rows ?? [])]
 
 function vao(i: number, c: string) {
+  chon.value = []
   oDang.value = { dong: i, cot: c }
   emit('chon', props.dong[i]!.id, c)
 }
@@ -119,12 +123,53 @@ function batDauDien(i: number, c: string, e: PointerEvent) {
   nam.addEventListener('pointercancel', xong)
 }
 const NAM_O = 'Kéo xuống (hoặc lên) để chép ô này sang các dòng khác; Ctrl + D chép ô phía trên'
+// ---- chọn dòng ở ô STT / ID: bấm, kéo, Shift, Ctrl / ⌘ (như số dòng của Excel)
+const chon = ref<string[]>([])
+const daChon = computed(() => new Set(chon.value))
+let neo: number | null = null
+let dangKeo = false
+const ids = () => props.dong.map(d => d.id)
+watch(() => props.dong.map(d => d.id).join('|'), () => {       // dòng đã xóa / sang hồ sơ khác → bỏ khỏi chọn
+  const co = new Set(ids())
+  chon.value = chon.value.filter(x => co.has(x))
+  if (!chon.value.length) neo = null
+})
+function bamDong(e: PointerEvent, i: number) {
+  if (e.button !== 0) return
+  e.preventDefault()                                    // không bôi chữ, không đưa tiêu điểm vào ô
+  ;(document.activeElement as HTMLElement | null)?.blur?.()
+  oDang.value = null
+  const kieu = e.shiftKey ? 'vung' : e.ctrlKey || e.metaKey ? 'doi' : 'mot'
+  ;({ chon: chon.value, neo } = chonKhiBam(ids(), chon.value, neo, i, kieu))
+  dangKeo = kieu !== 'doi'
+}
+function keoQua(i: number) {
+  if (dangKeo) ({ chon: chon.value, neo } = chonKhiBam(ids(), chon.value, neo, i, 'vung'))
+}
+function thaKeo() { dangKeo = false }
+/** Chuột phải vào dòng chưa chọn → chọn riêng dòng đó (như Excel). */
+function chuotPhai(i: number) {
+  if (!daChon.value.has(props.dong[i]!.id)) ({ chon: chon.value, neo } = chonKhiBam(ids(), chon.value, neo, i, 'mot'))
+}
+function phimTrang(e: KeyboardEvent) {
+  if (e.key !== 'Delete' || !chon.value.length || e.ctrlKey || e.metaKey || e.altKey) return
+  const t = e.target as HTMLElement | null
+  if (t?.closest?.('input, textarea, [contenteditable="true"], [role="combobox"], [role="dialog"], [role="menu"]')) return
+  e.preventDefault()
+  emit('xoa', [...chon.value])
+}
+onMounted(() => { window.addEventListener('pointerup', thaKeo); window.addEventListener('keydown', phimTrang) })
+onBeforeUnmount(() => { window.removeEventListener('pointerup', thaKeo); window.removeEventListener('keydown', phimTrang) })
 // menu chuột phải ở ô STT / ID của dòng (như lưới Nhập đơn)
-const GOI_Y_STT = 'Bấm chuột phải để thêm / xóa dòng'
-const mucDong = (d: DongBang) => [
-  { label: 'Thêm dòng (chép cột người, cột thửa trống)', icon: bieuTuong('add'), onSelect: () => emit('them', d.id) },
-  { label: 'Xóa dòng', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => emit('xoa', d.id) },
-]
+const GOI_Y_STT = 'Bấm chọn dòng (kéo / Shift / Ctrl chọn nhiều dòng); chuột phải để thêm / xóa dòng'
+const mucDong = (d: DongBang) => {
+  const nhieu = daChon.value.has(d.id) && chon.value.length > 1
+  return [
+    { label: 'Thêm dòng (chép cột người, cột thửa trống)', icon: bieuTuong('add'), onSelect: () => emit('them', d.id) },
+    { label: nhieu ? `Xóa ${chon.value.length} dòng đã chọn` : 'Xóa dòng', icon: bieuTuong('delete'), color: 'error' as const,
+      onSelect: () => emit('xoa', nhieu ? [...chon.value] : [d.id]) },
+  ]
+}
 </script>
 
 <template>
@@ -141,12 +186,14 @@ const mucDong = (d: DongBang) => [
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(d, i) in dong" :key="d.id">
+        <tr v-for="(d, i) in dong" :key="d.id" :class="{ 'rs-dong-chon': daChon.has(d.id) }">
           <UContextMenu :items="mucDong(d)">
-            <td class="rs-stt" :title="GOI_Y_STT">{{ i + 1 }}</td>
+            <td class="rs-stt rs-dau-dong" :title="GOI_Y_STT" @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)"
+                @contextmenu="chuotPhai(i)">{{ i + 1 }}</td>
           </UContextMenu>
           <UContextMenu :items="mucDong(d)">
-            <td class="rs-id" :title="`${d.id} — ${GOI_Y_STT}`">{{ d.id }}</td>
+            <td class="rs-id rs-dau-dong" :title="`${d.id} — ${GOI_Y_STT}`" @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)"
+                @contextmenu="chuotPhai(i)">{{ d.id }}</td>
           </UContextMenu>
           <td v-for="c in cot" :key="c.khoa" :data-cot="c.khoa"
               :class="{ 'rs-khoa': khoaCot(d, c.khoa), 'rs-da-sua': daSua.has(khoa(d, c.khoa)), 'rs-canh': oCanh.has(khoa(d, c.khoa)),
@@ -195,6 +242,12 @@ const mucDong = (d: DongBang) => [
 .rs-luoi td.rs-canh { background: #ffedd5; box-shadow: inset 0 0 0 1px #f97316; }
 .rs-luoi td.rs-o-dang { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
 .rs-luoi td.rs-se-dien { background: #ededed; box-shadow: inset 0 0 0 1px #8f8f8f; }
+/* dòng đang chọn (để xóa): đầu dòng xanh đậm, các ô xanh nhạt — ô đã sửa / lệch giữ màu vàng / cam */
+.rs-luoi .rs-dau-dong { cursor: pointer; user-select: none; }
+.rs-luoi tr.rs-dong-chon > td { background: #e8f0fe; }
+.rs-luoi tr.rs-dong-chon > td.rs-dau-dong { background: #c7dafc; color: #1e3a8a; }
+.rs-luoi tr.rs-dong-chon > td.rs-da-sua { background: #fef3c7; }
+.rs-luoi tr.rs-dong-chon > td.rs-canh { background: #ffedd5; }
 /* ô vuông kéo để chép (fill handle của Excel) ở góc phải dưới ô đang gõ */
 .rs-luoi .rs-nam { position: absolute; right: -4px; bottom: -4px; z-index: 3; box-sizing: border-box; width: 9px; height: 9px;
   border: 1.5px solid #fff; background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }

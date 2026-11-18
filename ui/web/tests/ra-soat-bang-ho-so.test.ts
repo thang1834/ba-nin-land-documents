@@ -1,6 +1,6 @@
 // Chế độ Bảng của trang Rà soát OCR (18/11/2026): nhóm thửa theo T + U, ô lệch, ⇅ Đồng bộ thửa, trạng thái khi Lưu, dòng mở sau khi lưu.
 import { describe, expect, it } from 'vitest'
-import { boPhanDaGui, cauLech, dongBoThua, dongSauHoSo, khoaThua, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
+import { boPhanDaGui, cauLech, chonKhiBam, dongBoThua, dongSauHoSo, khoaThua, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
 } from '../src/components/ra_soat_ocr/bang-ho-so'
 import type { DongRs } from '../src/components/ra_soat_ocr/ra-soat'
 
@@ -80,5 +80,21 @@ describe('bảng hồ sơ: thêm dòng', () => {
   it('dòng mới chép cột người, để trống tờ / thửa và cột thửa', () => {
     const o = oDongMoi({ H: 'Vũ Văn A', I: '0240', T: '5', U: '120', X: 'Thôn 1', Z: 'ONT', AA: '200', AZ: 'x' })
     expect(o).toEqual({ H: 'Vũ Văn A', I: '0240', T: '', U: '', X: '', Z: '', AA: '', AZ: 'x' })
+  })
+})
+
+describe('bảng hồ sơ: chọn nhiều dòng', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e']
+  it('bấm một dòng → chỉ dòng đó, làm neo', () => {
+    expect(chonKhiBam(ids, ['a', 'c'], 0, 3, 'mot')).toEqual({ chon: ['d'], neo: 3 })
+  })
+  it('Shift / kéo → đoạn từ neo, xuôi hay ngược', () => {
+    expect(chonKhiBam(ids, ['b'], 1, 3, 'vung')).toEqual({ chon: ['b', 'c', 'd'], neo: 1 })
+    expect(chonKhiBam(ids, ['d'], 3, 0, 'vung')).toEqual({ chon: ['a', 'b', 'c', 'd'], neo: 3 })
+    expect(chonKhiBam(ids, [], null, 2, 'vung')).toEqual({ chon: ['c'], neo: 2 })
+  })
+  it('Ctrl → thêm / bỏ một dòng, giữ thứ tự lưới', () => {
+    expect(chonKhiBam(ids, ['d'], 3, 1, 'doi')).toEqual({ chon: ['b', 'd'], neo: 1 })
+    expect(chonKhiBam(ids, ['b', 'd'], 1, 3, 'doi')).toEqual({ chon: ['b'], neo: 3 })
   })
 })

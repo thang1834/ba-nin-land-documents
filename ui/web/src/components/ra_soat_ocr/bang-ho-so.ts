@@ -111,3 +111,21 @@ export function oDongMoi(o: Record<string, string>): Record<string, string> {
   const trong = new Set<string>(['T', 'U', ...COT_THUA])
   return Object.fromEntries(Object.entries(o).map(([c, v]) => [c, trong.has(c) ? '' : v]))
 }
+
+// ---- chọn nhiều dòng để xóa cùng lúc (18/11/2026, người dùng: "có thể bôi đen nhiều dòng để xoá cùng lúc") — như bấm số dòng của
+// Excel: bấm chọn một dòng, Shift + bấm / kéo chọn một đoạn từ dòng neo, Ctrl / ⌘ + bấm thêm / bỏ một dòng.
+export type KieuBam = 'mot' | 'doi' | 'vung'
+/** Chọn sau một lần bấm ô STT / ID dòng `i` của danh sách `ids` (thứ tự lưới). → các ID đã chọn theo thứ tự lưới + dòng neo mới. */
+export function chonKhiBam(ids: string[], chon: string[], neo: number | null, i: number, kieu: KieuBam): { chon: string[]; neo: number } {
+  if (kieu === 'vung' && neo !== null && neo < ids.length) {
+    const [a, b] = neo < i ? [neo, i] : [i, neo]
+    return { chon: ids.slice(a, b + 1), neo }
+  }
+  if (kieu === 'doi') {
+    const co = new Set(chon)
+    if (co.has(ids[i]!)) co.delete(ids[i]!)
+    else co.add(ids[i]!)
+    return { chon: ids.filter(x => co.has(x)), neo: i }
+  }
+  return { chon: [ids[i]!], neo: i }
+}
