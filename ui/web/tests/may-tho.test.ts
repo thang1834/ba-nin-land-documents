@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
+import { cau9Router, cauMayDich, duaZipHoSoQuet, tinhTrangMayTho } from '../src/components/may_tho/may-tho'
 import { cauDaXepOcr, cauLuuDaLam, cauMayDoc, cauTienDo, cauTrangThai, coKetQua, coNhatKy, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO,
   excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0, khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, locOcrLai, luuDaLam, moTa, motViec, nguCanhBuoc1,
   nhatKyViec, noiNhatKy, pdfMoiOcrLai, sauNhatKy, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc0, thanBuoc1,
@@ -75,6 +76,36 @@ describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
     expect([r.daCo, r.viec.id]).toEqual([true, 4])
     datFetch(() => json({ loi: 'Đơn vị chưa có hồ sơ quét.', ma: 'du_lieu_sai' }, 422))
     expect(((await xepOcr(5, ts).catch(e => e)) as LoiApi).loi).toBe('Đơn vị chưa có hồ sơ quét.')
+  })
+
+  it('OCR qua 9router: tên máy / số hồ sơ song song / tự xếp đi kèm việc; dòng máy thợ + 9router của quản trị viên', async () => {
+    const goi = datFetch(duong => (duong.startsWith('/api/v1/may-tho/cua-toi') ? json({ quan_tri: true, may: [], dich: null, cau: 'x' })
+      : json(viec('ocr', 'cho'), 201)))
+    await xepOcr(5, { don_vi: 'Thôn A', loai: 'gcn', ghi_de: false, ke_ca_da_lam: false, ten_may: 'MAY-A', workers: 6, sap_xep: false })
+    expect(goi[0]!.than).toMatchObject({ ten_may: 'MAY-A', workers: 6, sap_xep: false })
+    await tinhTrangMayTho('MAY-A')
+    await tinhTrangMayTho('')
+    expect(goi.slice(1).map(g => g.duong)).toEqual(['/api/v1/may-tho/cua-toi?ten_may=MAY-A', '/api/v1/may-tho/cua-toi'])
+    const m = { id: 2, ten: 'Máy thợ MAY-A', ten_may: 'MAY-A', hoat_dong: true, dung_cuoi_luc: '', may_nay: true, llm: { ok: true, ly_do: '' } }
+    expect(cau9Router(m)).toBe('9router trên máy này: sẵn sàng')
+    expect(cau9Router({ ...m, may_nay: false, llm: { ok: false, ly_do: 'không kết nối được 127.0.0.1:20128' } }))
+      .toBe('9router trên máy thợ Máy thợ MAY-A: không kết nối được (không kết nối được 127.0.0.1:20128)')
+    expect(cau9Router({ ...m, llm: null })).toMatch(/^9router trên máy này: máy thợ chưa báo/)
+    expect(cau9Router(null)).toBe('')
+    const t = { quan_tri: true, may: [m], dich: m, cau: '' }
+    expect(cauMayDich(t, 'MAY-A')).toBe('Máy thợ nhận việc: Máy thợ MAY-A (MAY-A) — máy này')
+    expect(cauMayDich({ ...t, dich: { ...m, may_nay: false } }, '')).toBe('Máy thợ nhận việc: Máy thợ MAY-A (MAY-A) — mở trong app Bá Nin để chọn đúng máy này')
+    expect(cauMayDich({ ...t, dich: null }, '')).toBe('')
+  })
+
+  it('đưa file ZIP hồ sơ quét: gửi nguyên file, đơn vị / loại / tên file qua tham số', async () => {
+    const goi = datFetch(() => json({ don_vi: 'Thôn A', so_tep: 2, them: 2, thay: 0, giu: 0, bo_qua: [], so_bo_qua: 0 }))
+    const f = new File(['PK zip'], 'Thôn A.zip', { type: 'application/zip' })
+    expect((await duaZipHoSoQuet(5, 'gcn', ' Thôn A ', f)).so_tep).toBe(2)
+    expect(goi[0]).toMatchObject({ method: 'PUT', than: 'PK zip' })
+    const u = new URL(goi[0]!.duong, PHIEN.may_chu)
+    expect([u.pathname, u.searchParams.get('don_vi'), u.searchParams.get('loai'), u.searchParams.get('ten')])
+      .toEqual(['/api/v1/dia-ban/5/ho-so-quet/zip', 'Thôn A', 'gcn', 'Thôn A.zip'])
   })
 
   it('Bước 4 như trang trên máy: tình trạng đơn vị, OCR lại hồ sơ chọn, Chỉ tạo lại bảng rà soát', async () => {
@@ -204,6 +235,13 @@ describe('Đổi tên theo mã GCN ở máy thợ', () => {
     const gon = viec('doi_ten_doi', 'xong', { id: 13, tham_so: { ...c }, ket_qua: { rut_gon: ['ke_hoach', 'ket_qua'] } })
     expect(viecCoKeHoach([gon, moi, ...ds], c)?.id).toBe(13)
     expect(viecCoKeHoach([viec('doi_ten_doi', 'xong', { id: 14, tham_so: { ...c }, ket_qua: { rut_gon: ['ket_qua'] } }), ...ds], c)?.id).toBe(6)
+    // thư mục bất kỳ trên máy quản trị viên (duong_dan): không lẫn với thư mục đã khai cùng máy thợ
+    const dd = { may_tho: 3, goc: '', thu_muc: '', duong_dan: 'E:\\Quét\\Thôn B' }
+    const vdd = viec('doi_ten_doc', 'xong', { id: 15, tham_so: { ...dd }, ket_qua: kq })
+    expect(viecCoKeHoach([vdd, ...ds], dd)?.id).toBe(15)
+    expect(viecCoKeHoach([vdd, ...ds], c)?.id).toBe(6)
+    expect(viecCoKeHoach([vdd], { ...dd, duong_dan: 'E:\\Khác' })).toBeNull()
+    expect(moTa(vdd)).toBe('Đọc mã GCN — E:\\Quét\\Thôn B')
   })
 
   it('bảng kế hoạch do máy chủ tính lại theo ô sửa — trình duyệt chỉ gửi ô đã sửa và kiểu tên', async () => {

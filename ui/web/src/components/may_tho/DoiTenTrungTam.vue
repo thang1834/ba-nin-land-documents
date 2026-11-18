@@ -11,6 +11,10 @@
 // đọc giữ ở bộ nhớ đọc mã của máy thợ).
 // 18/11/2026 (nhập nhanh — như trang trên máy, components/doi_ten/nho-sua.ts): ô Mã GCN Enter / ↓ sang ô mã dòng dưới, Shift + Enter / ↑
 // dòng trên; Ctrl / ⌘ + Enter mở hộp xác nhận Đổi tên; ô đã sửa nhớ trong sessionStorage theo thư mục + việc mang kế hoạch (id việc).
+// 18/11/2026 (OCR qua 9router chỉ quản trị viên, trên máy của họ): công tắc "Đối chiếu bằng model OCR" chỉ hiện cho quản trị viên khi máy
+// thợ chọn là của chính họ; quản trị viên chọn được "Thư mục ở: Thư mục trên máy này" — gõ đường dẫn đầy đủ hoặc bấm Chọn thư mục (lệnh
+// chon_thu_muc của app, app chưa có thì chỉ ô gõ), việc nhắm máy thợ của họ trên máy đang mở app (MayThoDich hiện máy thợ + 9router). Người
+// khác chọn thư mục máy thợ đã khai như cũ.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { defineShortcuts } from '@nuxt/ui/composables'
 import { LoiApi } from '../../api/client'
@@ -27,6 +31,9 @@ import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import OTruong from '../chung/OTruong.vue'
 import { cauConSua, cauConSuaDoiDiaBan, cauXacNhanDoi, chiGiuMa, daSua, dongGap, ganSua, NHAN_GAP, nhanViecDoi, TT_MO_GAP, TT_THU_GAP, type SuaDong } from '../doi_ten/sua'
 import { docNhoSua, ghiNhoSua, phimOMa } from '../doi_ten/nho-sua'
+import { chonThuMuc } from '../../api/app-ba-nin'
+import MayThoDich from './MayThoDich.vue'
+import { useMayThoCuaToi } from './may-tho-cua-toi'
 import { anhViec, cauMayDoc, cauTrangThai, dangMo, dsMayDoiTen, dsViec, huyViec, keHoachDoiTen, moTa, motViec, soLuongDoc, viecCoKeHoach, xepDocMa, xepDoiTen, type ChonDoiTen, type DongDoiTen,
   type KeHoachDoiTen, type MayThoDoiTen, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
@@ -54,17 +61,46 @@ const sua = reactive<Record<string, SuaDong>>({})
 const moGapTay = ref<boolean | null>(null)                     // người dùng đã bấm nút "N file đã đúng tên" (null: theo mặc định)
 
 const CA_THU_MUC = '(Cả thư mục)'
+// ---- thư mục bất kỳ trên máy của quản trị viên (máy thợ của họ trên máy đang mở app)
+const { tt: ttMay, tenMay, quanTri, coHopChon } = useMayThoCuaToi()
+const NOI = [{ label: 'Thư mục máy thợ đã khai', value: 'khai' }, { label: 'Thư mục trên máy này', value: 'may_nay' }]
+const noi = ref<'khai' | 'may_nay'>('khai')
+watch(quanTri, q => { if (!q) noi.value = 'khai' })
+const oDuongDan = ref('')                                       // ô đang gõ
+const duongDan = ref('')                                        // đường dẫn đã dùng (Enter / rời ô / Chọn thư mục)
+function apDuongDan() { duongDan.value = oDuongDan.value.trim().replace(/^"(.*)"$/, '$1').trim() }
+async function chonTuHop() {
+  const d = await chonThuMuc()
+  if (d) {
+    oDuongDan.value = d
+    apDuongDan()
+  }
+}
+const mayNay = computed(() => noi.value === 'may_nay')
+/** Máy thợ của thư mục đang chọn (id): máy thợ đích của quản trị viên, hay máy thợ chọn ở ô Máy thợ. */
+const mayDangChon = computed(() => (mayNay.value ? ttMay.value?.dich?.id ?? null : chonMay.value))
+// công tắc Đối chiếu bằng model OCR (gọi 9router): chỉ quản trị viên, chỉ trên máy thợ của chính họ
+const llmHien = computed(() => !!quanTri.value && (mayNay.value || (ttMay.value?.may ?? []).some(m => m.id === chonMay.value)))
+watch(llmHien, h => { if (!h) llm.value = false })
 const mayHien = computed(() => may.value.find(m => m.id === chonMay.value) ?? null)
 const gocHien = computed(() => mayHien.value?.thu_muc.find(t => t.goc === chonGoc.value) ?? null)
 const luaChonMay = computed(() => may.value.map(m => ({ label: m.ten, value: m.id })))
 const luaChonGoc = computed(() => (mayHien.value?.thu_muc ?? []).map(t => ({ label: `${t.goc} (${t.so_pdf} PDF)`, value: t.goc })))
 const luaChonCon = computed(() => [{ label: `${CA_THU_MUC} — ${gocHien.value?.so_pdf ?? 0} PDF`, value: CA_THU_MUC },
   ...(gocHien.value?.con ?? []).map(c => ({ label: `${c.ten} (${c.so_pdf} PDF)`, value: c.ten }))])
-const chon = computed<ChonDoiTen | null>(() => (chonMay.value != null && chonGoc.value
-  ? { may_tho: chonMay.value, goc: chonGoc.value, thu_muc: chonCon.value === CA_THU_MUC ? '' : chonCon.value } : null))
+const chon = computed<ChonDoiTen | null>(() => {
+  if (mayNay.value) {
+    const dich = ttMay.value?.dich
+    return dich && duongDan.value ? { may_tho: dich.id, goc: '', thu_muc: '', duong_dan: duongDan.value } : null
+  }
+  return chonMay.value != null && chonGoc.value
+    ? { may_tho: chonMay.value, goc: chonGoc.value, thu_muc: chonCon.value === CA_THU_MUC ? '' : chonCon.value } : null
+})
 const soPdf = computed(() => (chonCon.value === CA_THU_MUC ? gocHien.value?.so_pdf
   : gocHien.value?.con.find(c => c.ten === chonCon.value)?.so_pdf) ?? 0)
-const tenThuMuc = computed(() => [chon.value?.goc, chon.value?.thu_muc].filter(Boolean).join('/'))
+const tenThuMuc = computed(() => chon.value?.duong_dan || [chon.value?.goc, chon.value?.thu_muc].filter(Boolean).join('/'))
+const tenMayTho = computed(() => (mayNay.value ? ttMay.value?.dich?.ten : mayHien.value?.ten) ?? '')
+const coChon = computed(() => mayNay.value || may.value.length > 0)
 
 async function napMay() {
   dangTai.value = true
@@ -156,16 +192,16 @@ watch(chon, () => { bao.value = []; boSua(); moGapTay.value = null; void napViec
 watch(gcn, () => { chiGiuMa(sua); void napKeHoach() })
 
 // số luồng đọc: theo gợi ý máy thợ báo ở lần đọc trước, tới khi người dùng kéo thanh
-const soLuong = computed(() => soLuongDoc(dsDoiTen.value, chonMay.value))
-const cauMay = computed(() => cauMayDoc(dsDoiTen.value, chonMay.value))
+const soLuong = computed(() => soLuongDoc(dsDoiTen.value, mayDangChon.value))
+const cauMay = computed(() => cauMayDoc(dsDoiTen.value, mayDangChon.value))
 // việc đọc mã đang chờ / đang chạy của đúng thư mục đang chọn (bảng Việc phát danh sách mỗi lượt hỏi — @ds)
 const viecDoc = computed(() => {
   const c = chon.value
   return c ? dsDoiTen.value.find(v => v.loai === 'doi_ten_doc' && dangMo(v) && v.tham_so.may_tho === c.may_tho && v.tham_so.goc === c.goc
-    && (v.tham_so.thu_muc ?? '') === c.thu_muc) ?? null : null
+    && (v.tham_so.thu_muc ?? '') === c.thu_muc && String(v.tham_so.duong_dan ?? '') === (c.duong_dan ?? '')) ?? null : null
 })
 watch(soLuong, s => { songSong.value = songSongTay.value ? Math.max(1, Math.min(songSong.value, s.toiDa)) : s.goiY }, { immediate: true })
-watch(chonMay, () => { songSongTay.value = false })
+watch(mayDangChon, () => { songSongTay.value = false })
 
 let henKh: ReturnType<typeof setTimeout> | undefined
 function suaDong(khoa: string, thay: SuaDong) {
@@ -246,7 +282,8 @@ function daXep(r: { viec: ViecTho; daCo: boolean }) {
 const docMa = useHanhDong(async (docLai = false) => {
   moDocLai.value = false
   bao.value = []
-  daXep(await xepDocMa(props.diaBanId, chon.value!, { llm: llm.value, gcn: gcn.value, song_song: songSong.value, ...(docLai ? { doc_lai: true } : {}) }))
+  daXep(await xepDocMa(props.diaBanId, chon.value!, { llm: llm.value && llmHien.value, gcn: gcn.value, song_song: songSong.value,
+    ...(docLai ? { doc_lai: true } : {}) }))
 })
 const moDocLai = ref(false)
 // ⏹ Dừng = hủy việc đọc mã: máy thợ biết ở lần gia hạn kế (tối đa khoảng một phút) rồi dừng cả cây tiến trình; bộ nhớ đọc mã ghi sau
@@ -332,20 +369,33 @@ const nhatKyDoi = computed(() => {
         <h4 class="text-lg font-semibold">Đổi tên ở máy thợ</h4>
         <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" :loading="dangTai" @click="napMay()" />
       </div>
-      <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
-      <UAlert v-else-if="!dangTai && !may.length" color="warning" variant="subtle"
-              description="Chưa có máy thợ nào có thư mục PDF quét — báo quản trị viên." />
-      <template v-else-if="may.length">
+      <OTruong v-if="quanTri" nhan="Thư mục ở" class="w-72"><USelect v-model="noi" :items="NOI" class="w-full" /></OTruong>
+      <template v-if="mayNay">
         <div class="flex flex-wrap items-end gap-3">
+          <OTruong nhan="Thư mục trên máy này" class="w-[36rem] max-w-full">
+            <UInput v-model="oDuongDan" placeholder="Đường dẫn đầy đủ, ví dụ D:\Quét\Thôn A" class="w-full" aria-label="Thư mục trên máy này"
+                    @keydown.enter="apDuongDan" @blur="apDuongDan" />
+          </OTruong>
+          <UButton v-if="coHopChon" label="Chọn thư mục" :icon="bieuTuong('folder_open')" color="neutral" variant="outline" @click="chonTuHop" />
+        </div>
+        <MayThoDich :tt="ttMay" :ten-may="tenMay" />
+      </template>
+      <template v-else>
+        <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
+        <UAlert v-else-if="!dangTai && !may.length" color="warning" variant="subtle"
+                description="Chưa có máy thợ nào có thư mục PDF quét — báo quản trị viên." />
+        <div v-else-if="may.length" class="flex flex-wrap items-end gap-3">
           <OTruong nhan="Máy thợ" class="w-56"><USelect :model-value="chonMay ?? undefined" :items="luaChonMay" class="w-full" @update:model-value="(v: number) => { chonMay = v }" /></OTruong>
           <OTruong nhan="Thư mục" class="w-80"><USelect v-model="chonGoc" :items="luaChonGoc" class="w-full" /></OTruong>
           <OTruong nhan="Thư mục con" class="w-72"><USelect v-model="chonCon" :items="luaChonCon" class="w-full" /></OTruong>
         </div>
+      </template>
+      <template v-if="coChon">
         <div class="flex flex-wrap items-center gap-4">
           <UTooltip text="Thêm đuôi -GCN, ví dụ CI540241-GCN.pdf">
             <USwitch v-model="gcn" label="Nối -GCN vào tên" />
           </UTooltip>
-          <UTooltip text="Gửi riêng ảnh dòng mã (không có tên, CCCD) cho model OCR đọc lại để so">
+          <UTooltip v-if="llmHien" text="Gửi riêng ảnh dòng mã (không có tên, CCCD) cho model OCR đọc lại để so">
             <USwitch v-model="llm" label="Đối chiếu bằng model OCR" />
           </UTooltip>
           <UButton label="Đọc mã" :icon="bieuTuong('document_scanner')" color="primary" :disabled="!chon || !!viecDoc" :loading="docMa.dang.value" @click="docMa.chay()" />
@@ -379,7 +429,7 @@ const nhatKyDoi = computed(() => {
       </template>
     </section>
 
-    <ViecMayTho v-if="may.length" :dia-ban-id="diaBanId" :loai="['doi_ten_doc', 'doi_ten_doi']" :lan-nap="lanNap" @xong="sauViec"
+    <ViecMayTho v-if="coChon" :dia-ban-id="diaBanId" :loai="['doi_ten_doc', 'doi_ten_doi']" :lan-nap="lanNap" @xong="sauViec"
                 @ds="(d: ViecTho[]) => { dsDoiTen = d }" />
 
     <HopThongBao v-for="(b, i) in bao" :key="i" :muc="b.muc" :cau="''">{{ b.cau }}</HopThongBao>
@@ -438,7 +488,7 @@ const nhatKyDoi = computed(() => {
       </UCollapsible>
     </section>
 
-    <UModal v-model:open="moDoi" :title="viecDoi" :description="`Thư mục ${tenThuMuc} trên máy thợ ${mayHien?.ten ?? ''}`" :ui="{ content: 'max-w-md' }">
+    <UModal v-model:open="moDoi" :title="viecDoi" :description="`Thư mục ${tenThuMuc} trên máy thợ ${tenMayTho}`" :ui="{ content: 'max-w-md' }">
       <template #body>
         <p class="text-sm">{{ cauXacNhanDoi(viecDoi, kh?.so_tach ?? 0) }}</p>
       </template>

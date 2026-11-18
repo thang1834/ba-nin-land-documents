@@ -1,13 +1,15 @@
 """Hàng đợi việc (trung_tam/viec.py) — người dùng xếp / xem / hủy việc; máy làm việc (máy quản trị chạy OCR, đọc DGN — "thợ") nhận việc,
 gia hạn, báo xong / lỗi.
 
-POST /api/v1/dia-ban/{id}/viec         quyền sửa — {loai, tham_so?, phien_ocr_id?, khoa_trung?} → 201; trùng khoa_trung đang mở → 409 da_co
+POST /api/v1/dia-ban/{id}/viec         quyền sửa — {loai, tham_so?, phien_ocr_id?, khoa_trung?} → 201; trùng khoa_trung đang mở → 409 da_co;
+                                       việc gọi 9router (may_tho.dung_llm) / nhắm máy thợ của quản trị viên: chỉ quản trị viên (403)
 GET  /api/v1/dia-ban/{id}/viec         quyền xem — việc của địa bàn, mới nhất trước (?trang_thai=, ?gioi_han= tối đa 200, ?gon=true:
                                        `ket_qua` bỏ các khóa nặng KHOA_NANG — kế hoạch đổi tên, hai nhật ký, kết quả từng file — và ghi tên
                                        khóa đã bỏ vào `ket_qua.rut_gon`; trang hỏi danh sách mỗi 3 giây dùng bản gọn, cần đủ thì đọc một việc)
 GET  /api/v1/viec/{id}                 quyền xem — một việc, `ket_qua` đầy đủ
 POST /api/v1/viec/{id}/huy             quyền sửa — hủy việc đang chờ / đang làm
-POST /api/v1/viec/nhan                 quản trị viên — {loai: [...], dia_ban_id?, giay_thue?} → {viec: {...} | null}
+POST /api/v1/viec/nhan                 quản trị viên — {loai: [...], dia_ban_id?, giay_thue?, may?: {ten_may, ten_may_nb, llm: {ok, ly_do}}}
+                                       → {viec: {...} | null}; `may`: máy thợ báo tên máy + tình trạng 9router (lưu vào thiết bị)
 POST /api/v1/viec/{id}/gia-han         quản trị viên, đúng thiết bị đang giữ — {lan_nhan, giay_thue?, tien_do?, thong_bao?}
 POST /api/v1/viec/{id}/xong            như trên — {lan_nhan, ket_qua?}
 POST /api/v1/viec/{id}/loi             như trên — {lan_nhan, loi, thu_lai?, ket_qua?} (ket_qua: nhật ký để lại khi việc kết thúc ở lỗi)
@@ -21,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from trung_tam import dong_bo, nhat_ky
+from trung_tam import may_tho as MT
 from trung_tam import mo_hinh as M
 from trung_tam import viec as V
 from trung_tam.csdl import PHIEN
@@ -45,10 +48,23 @@ class ViecVao(BaseModel):
     khoa_trung: str | None = Field(default=None, min_length=1, max_length=200)
 
 
+class Llm9Router(BaseModel):
+    ok: bool = False
+    ly_do: str = Field(default='', max_length=300)
+
+
+class MayBao(BaseModel):
+    """Máy thợ tự báo khi hỏi việc (18/11/2026): tên máy (hostname, COMPUTERNAME) + 9router của nó trả lời không (llm_ocr.kiem_ket_noi)."""
+    ten_may: str = Field(default='', max_length=100)
+    ten_may_nb: str = Field(default='', max_length=100)
+    llm: Llm9Router | None = None
+
+
 class NhanVao(BaseModel):
     loai: list[str] = Field(min_length=1, max_length=20)
     dia_ban_id: int | None = None
     giay_thue: int = GIAY_THUE
+    may: MayBao | None = None
 
 
 class GiaHanVao(BaseModel):
@@ -103,6 +119,8 @@ def tao_viec(id_: int, vao: ViecVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLa
         po = phien.get(M.PhienOcr, vao.phien_ocr_id)
         if po is None or po.dia_ban_id != id_:
             raise LoiApi(422, DU_LIEU_SAI, 'Phiên OCR này không thuộc địa bàn.', truong='phien_ocr_id')
+    if MT.dung_llm(vao.loai, vao.tham_so) or {'may_tho_cua', 'duong_dan'} & set(vao.tham_so):
+        MT.kiem_quyen_llm(ai)                   # việc gọi 9router / nhắm máy thợ của quản trị viên: chỉ quản trị viên (như tuyến riêng)
     v = V.tao(phien, ai.nguoi.id, id_, vao.loai, vao.tham_so, vao.phien_ocr_id, vao.khoa_trung)
     _ghi(phien, ai, 'them', v)
     return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
@@ -126,7 +144,9 @@ def danh_sach_viec(id_: int, trang_thai: str = '', gioi_han: int = 50, gon: bool
 def nhan_viec(vao: NhanVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
-    v = V.nhan(phien, ai.thiet_bi.id, vao.loai, vao.dia_ban_id, vao.giay_thue)
+    if vao.may is not None and ai.thiet_bi.loai == 'tho':
+        MT.luu_trang_thai(phien, ai, vao.may.model_dump())
+    v = V.nhan(phien, ai.thiet_bi.id, vao.loai, vao.dia_ban_id, vao.giay_thue, nguoi_dung_id=ai.nguoi.id)
     return dong_bo.tra_loi(phien, lap, 200, {'viec': None if v is None else V.ra_viec(v)})
 
 
