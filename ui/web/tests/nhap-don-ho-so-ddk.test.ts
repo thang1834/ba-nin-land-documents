@@ -1,0 +1,54 @@
+// Hồ sơ phiên đơn ĐKĐĐ ở cột Theo ngày của trang Nhập đơn (18/11/2026 — ho-so-ddk.ts): dòng phụ, chữ rê chuột, nhãn mục ngày (mục gộp
+// "Trước 17.11" lấy nhãn máy chủ gửi).
+import { describe, expect, it } from 'vitest'
+import { cauHoSo, type HoSoDdk, KHOA_TRUOC, nhanMucNgay, nhanPhuHoSo } from '../src/components/nhap_don/ho-so-ddk'
+import { nhanNgay } from '../src/components/tiep_nhan/trung-tam'
+
+const hs = (them: Partial<HoSoDdk> = {}): HoSoDdk => ({
+  id: 'ddk_an_duc/CHUACOGIAY_07519_1_3', ma: 'CHUACOGIAY_07519_1_3', ho_ten: 'NGƯỜI GIẢ', thon: 'An Đức', phien: 'ddk_an_duc', so_thua: 2,
+  luc: '2026-11-17T12:40:00', khoa: '2026-11-17', gio: '12:40', co_don: true, co_gt: true, ...them,
+})
+
+describe('hồ sơ phiên đơn ở cột Theo ngày (ho-so-ddk.ts)', () => {
+  it('dòng phụ: giờ · thôn · số thửa; thiếu CCCD; kết quả tìm ghi ngày thay giờ', () => {
+    expect(nhanPhuHoSo(hs())).toBe('12:40 · An Đức · 2 thửa')
+    expect(nhanPhuHoSo(hs({ gio: '', so_thua: 0, co_gt: false }))).toBe('An Đức · thiếu CCCD')
+    expect(nhanPhuHoSo(hs(), '17.11.26')).toBe('17.11.26 · An Đức · 2 thửa')
+  })
+
+  it('rê chuột: họ tên, mã, phiên, cách mở', () => {
+    expect(cauHoSo(hs())).toBe('NGƯỜI GIẢ\nCHUACOGIAY_07519_1_3\nPhiên ddk_an_duc\nBấm: xem PDF đơn · chuột phải: PDF CCCD, xuất PDF')
+    expect(cauHoSo(hs({ ho_ten: '', co_don: false })).endsWith('Chưa có PDF đơn')).toBe(true)
+  })
+
+  it('nhãn mục ngày: mục gộp theo máy chủ, ngày thường dd.mm.yy', () => {
+    expect(nhanMucNgay({ ngay: KHOA_TRUOC, nhan: 'Trước 17.11' }, nhanNgay)).toBe('Trước 17.11')
+    expect(nhanMucNgay({ ngay: KHOA_TRUOC }, nhanNgay)).toBe('Trước 17.11')
+    expect(nhanMucNgay({ ngay: '2026-11-17' }, nhanNgay)).toBe('17.11.26')
+  })
+})
+
+// 18/11/2026: nút Xuất file trên hàng nút bỏ, xuất / xem từng đơn ở menu chuột phải của cột Theo ngày; nút PDF cuối hàng đơn bỏ;
+// tooltip hàng nút chỉ còn tên nút ("hover vào chỉ hiện là lưu thôi", "hover vào thì hiện đơn mới thôi").
+describe('hàng nút + menu chuột phải của trang Nhập đơn', () => {
+  const nguon = import.meta.glob(['../src/pages/nhap_don.vue', '../src/components/nhap_don/Don*.vue', '../src/components/nhap_don/HangHoSoDdk.vue'],
+    { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+  const trang = nguon['../src/pages/nhap_don.vue']!
+
+  it('không còn nút Xuất file, cụm − % +; tooltip là tên nút ngắn', () => {
+    expect(trang).not.toMatch(/NUT_XUAT|taiWord|taiPdf|zoom_in|zoom_out/)
+    for (const [k, v] of [['NUT_IN', 'In đơn'], ['NUT_LUU', 'Lưu'], ['NUT_MOI', 'Đơn mới'], ['NUT_THU_MUC', 'Mở thư mục'], ['NUT_GIAY', 'Giấy đang xem']]) {
+      expect(trang).toContain(`const ${k} = '${v}'`)
+    }
+    expect(trang).not.toContain('NUT_LUU_TT')
+  })
+
+  it('menu chuột phải có xem / xuất từng đơn; không còn nút PDF cuối hàng đơn', () => {
+    for (const f of ['DonDaLuu.vue', 'DonTrungTam.vue']) {
+      const s = nguon[`../src/components/nhap_don/${f}`]!
+      for (const m of ['MUC_XEM_PDF', 'MUC_XEM_CCCD', 'MUC_XUAT_WORD', 'MUC_XUAT_PDF']) expect(s, `${f} ${m}`).toContain(`label: ${m}`)
+    }
+    expect(nguon['../src/components/nhap_don/DonTrungTam.vue']).not.toMatch(/NUT_PDF|picture_as_pdf'\)" color/)
+    expect(nguon['../src/components/nhap_don/HangHoSoDdk.vue']).toContain('label: MUC_XUAT_PDF')
+  })
+})
