@@ -45,11 +45,11 @@ PUT  /api/v1/dia-ban/{id}/ban-do/dgn          quản trị viên — {bo, tep: [
                                                tệp → 409
 GET  /api/v1/dia-ban/{id}/tep?tien_to=         quyền xem — cây tệp của địa bàn (trung_tam/tep_dia_ban.py)
 GET  /api/v1/dia-ban/{id}/tep/tai?duong=       quyền xem — tải một file của cây tệp
-PUT  /api/v1/dia-ban/{id}/tep-excel?ten=       quyền sửa — thân = file Excel TDP → cây tệp dau_vao/excel/<ten> (đầu vào Bước 1 trên máy thợ,
+PUT  /api/v1/dia-ban/{id}/tep-excel?ten=       quyền sửa — thân = file Excel TDP → cây tệp dau_vao/excel/<ten> (đầu vào Bước 1 trên máy chủ,
                                                trang Chạy bước Excel tải lên); trùng tên thì thay
 POST /api/v1/dia-ban/{id}/buoc-1               quyền sửa — {kieu?, dot, moi?, cu?, da_xu_ly?, da_xu_ly_sheet?, tdp?, loc_chu?, da_lam_dia_ban?,
-                                               da_thay_ghi_de?} → 201 việc `buoc_1` (Bước 1 phân loại / tách theo thôn trên máy thợ); phiên
-                                               đang có việc Bước 1 → 409 da_co; phiên đã có kết quả Bước 1 mà trang chưa cho thấy cảnh báo
+                                               da_thay_ghi_de?} → 201 việc `buoc_1` (Bước 1 phân loại / tách theo thôn — máy làm việc
+                                               của máy chủ chạy ngay, trung_tam/buoc_1.py); phiên đang có việc Bước 1 → 409 da_co; phiên đã có kết quả Bước 1 mà trang chưa cho thấy cảnh báo
                                                (da_thay_ghi_de khác mã phiên) → 409 ghi_de_buoc1 kèm canh_bao
 GET  /api/v1/dia-ban/{id}/buoc-1/ngu-canh?ma=&moi=   quyền xem — mở trang Chạy bước Excel của bản web: phiên Bước 1 trên máy chủ (TDP, bước
                                                đã có), mã phiên gợi ý, danh sách đã làm của địa bàn; `ma`: câu lỗi mã phiên + dòng "TDP … ·
@@ -460,7 +460,7 @@ CO_EXCEL_TOI_DA = 60 * 1024 * 1024
 @router.put('/dia-ban/{id_}/tep-excel')
 async def tai_len_excel(id_: int, ten: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Người dùng (trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm) đưa một file TDP lên cây tệp dau_vao/excel/<ten> của địa bàn — đầu
-    vào Bước 1 chạy ở máy thợ. Trùng tên thì thay."""
+    vào Bước 1 chạy trên máy chủ. Trùng tên thì thay."""
     from trung_tam import nhat_ky
     from trung_tam import tep_dia_ban as TDB
     _dia_ban(phien, id_)

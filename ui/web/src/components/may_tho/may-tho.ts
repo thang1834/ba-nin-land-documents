@@ -1,6 +1,7 @@
 // Việc chạy ở MÁY THỢ qua máy chủ trung tâm (GĐ5 — trung_tam/routers/tho.py, docs/may-chu-trung-tam.md mục 5n): trang xếp việc (OCR Bước 4,
-// Bước 1, Đổi tên theo mã GCN, đọc bản đồ DGN ở trang Quản trị → Bộ bản đồ), máy Windows quản trị đang chạy `python -m trung_tam.tho` nhận làm rồi trả kết quả lên;
-// Bước 2 (thêm thửa vào sổ theo dõi) máy chủ tự xếp khi Bước 1 phân loại xong và tự làm (VIEC_MAY_CHU). Thuần
+// Đổi tên theo mã GCN, đọc bản đồ DGN ở trang Quản trị → Bộ bản đồ), máy Windows quản trị đang chạy `python -m trung_tam.tho` nhận làm rồi trả kết quả lên;
+// Bước 1 (18/11/2026) và Bước 2 (thêm thửa vào sổ theo dõi — máy chủ tự xếp khi Bước 1 phân loại xong) do chính máy chủ chạy ngay
+// (VIEC_MAY_CHU — trung_tam/buoc_1.py, buoc_2.py). Thuần
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
@@ -9,6 +10,7 @@ export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
 export interface ViecTho {
   id: number; loai: string; tham_so: Record<string, unknown>; trang_thai: TrangThaiViec; tien_do: number; thong_bao: string | null
   ket_qua: Record<string, unknown> | null; loi: string | null; qua_han: boolean; tao_luc: string | null; xong_luc: string | null
+  bat_dau_luc?: string | null
 }
 export interface DonViQuet { loai: 'gcn' | 'ddk'; don_vi: string; so_tep: number; so_ho_so: number }
 export interface TepCay { duong: string; sha256: string; co: number; phien_ban: number; sua_luc: string }
@@ -23,7 +25,9 @@ export const NHAN_KIEU_BUOC_1: Record<string, string> = {
 }
 export const NHIP_HOI_MS = 3000
 /** Loại việc do máy làm việc CỦA MÁY CHỦ làm (trung_tam/lam_viec.py), không phải máy thợ. */
-export const VIEC_MAY_CHU = new Set(['buoc_2'])
+export const VIEC_MAY_CHU = new Set(['buoc_1', 'buoc_2'])
+/** Việc của máy chủ có nhật ký gửi dần trong lúc chạy (trung_tam/buoc_1.py) — như việc ở máy thợ. */
+const MAY_CHU_GUI_NHAT_KY = new Set(['buoc_1'])
 
 export const dangMo = (v: ViecTho) => v.trang_thai === 'cho' || v.trang_thai === 'dang_lam'
 
@@ -303,6 +307,10 @@ export function viecBuoc1GanNhat(ds: ViecTho[]): ViecTho | null {
   const v = ds.find(x => x.loai === 'buoc_1' && x.trang_thai !== 'huy')
   return v && !dangMo(v) ? v : null
 }
+/** Việc Bước 1 còn chờ / đang chạy trên máy chủ (cũ nhất trước — máy chủ làm lần lượt) cho khung đang chạy (ViecDangChay.vue). */
+export function viecBuoc1DangChay(ds: ViecTho[]): ViecTho | null {
+  return ds.filter(x => x.loai === 'buoc_1' && dangMo(x)).at(-1) ?? null
+}
 /** Nội dung khung kết quả lần chạy Bước 1 gần nhất (KetQuaBuoc1.vue) — dựng từ `ket_qua` máy chủ đã ghi cho việc. */
 export interface KhungKetQuaBuoc1 {
   muc: 'success' | 'warning' | 'error'
@@ -322,7 +330,7 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
   const ten = moTa(v)
   if (v.trang_thai === 'loi') {
     if (!out.dongLoi.length && v.loi) out.dongLoi = [v.loi]
-    return { ...out, muc: 'error', dong: [], cau: `${ten} — dừng vì lỗi. Dòng lỗi dưới đây và Nhật ký ở bảng việc nói nguyên nhân — sửa rồi xếp lại.` }
+    return { ...out, muc: 'error', dong: [], cau: `${ten} — dừng vì lỗi. Dòng lỗi dưới đây và Nhật ký ở bảng việc nói nguyên nhân — sửa rồi bấm ▶ Chạy Bước 1 lại.` }
   }
   const giay = typeof kq.giay === 'number' ? ` sau ${thoiGian(kq.giay)}` : ''
   const may = kq.may ? ` trên máy ${String(kq.may)}` : ''
@@ -392,10 +400,10 @@ export function noiNhatKy(cu: { nguon: string; dong: DongNhatKy[] }, moi: NhatKy
 }
 /** Số dòng cuối đang xem — gửi làm `sau` ở lần hỏi kế (0 khi chưa có hay nguồn khác). */
 export const sauNhatKy = (x: { dong: DongNhatKy[] }) => (x.dong.length ? x.dong[x.dong.length - 1]!.so : 0)
-/** Việc có nhật ký để xem: máy thợ đang làm (nhật ký gửi dần — máy thợ bản cũ thì hộp báo chưa có), hoặc việc đã có nhật ký cuối. */
+/** Việc có nhật ký để xem: máy thợ / máy chủ (Bước 1) đang làm (nhật ký gửi dần — máy thợ bản cũ thì hộp báo chưa có), hoặc việc đã có nhật ký cuối. */
 export function coNhatKy(v: ViecTho): boolean {
   const k = v.ket_qua ?? {}
-  return (v.trang_thai === 'dang_lam' && !VIEC_MAY_CHU.has(v.loai)) || !!(k.nhat_ky || k.canh_bao || k.nhat_ky_chay)
+  return (v.trang_thai === 'dang_lam' && (!VIEC_MAY_CHU.has(v.loai) || MAY_CHU_GUI_NHAT_KY.has(v.loai))) || !!(k.nhat_ky || k.canh_bao || k.nhat_ky_chay)
 }
 
 // ---------------------------------------------------------------------------------------------- Đổi tên theo mã GCN

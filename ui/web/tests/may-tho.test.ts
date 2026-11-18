@@ -5,7 +5,7 @@ import { cauDaXepOcr, cauLuuDaLam, cauMayDoc, cauTienDo, cauTrangThai, coKetQua,
   excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0, khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, locOcrLai, luuDaLam, moTa, motViec, nguCanhBuoc1,
   nhatKyViec, noiNhatKy, pdfMoiOcrLai, sauNhatKy, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc0, thanBuoc1,
   thoiGian, type NhatKyViec,
-  tinhTrangOcr, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
+  tinhTrangOcr, viecBuoc1DangChay, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
   type ViecTho } from '../src/components/may_tho/may-tho'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
@@ -250,6 +250,7 @@ describe('nhật ký chạy trực tiếp từ máy thợ', () => {
   it('nút Nhật ký: việc máy thợ đang làm, hoặc việc đã có nhật ký cuối; việc của máy chủ đang làm thì không', () => {
     expect(coNhatKy(viec('ocr', 'dang_lam'))).toBe(true)
     expect(coNhatKy(viec('buoc_2', 'dang_lam'))).toBe(false)
+    expect(coNhatKy(viec('buoc_1', 'dang_lam'))).toBe(true)                                // Bước 1 trên máy chủ gửi dần nhật ký
     expect(coNhatKy(viec('ocr', 'cho'))).toBe(false)
     expect(coNhatKy(viec('buoc_1', 'xong', { ket_qua: { nhat_ky: 'x' } }))).toBe(true)
     expect(coNhatKy(viec('buoc_1', 'xong', { ket_qua: {} }))).toBe(false)
@@ -268,6 +269,21 @@ describe('nhật ký chạy trực tiếp từ máy thợ', () => {
     expect(noiNhatKy({ nguon: 'truc_tiep', dong: [] }, tra({ dong: [] })).dong).toEqual([])
     const dai = noiNhatKy({ nguon: 'truc_tiep', dong: Array.from({ length: 1999 }, (_, i) => d(i + 1)) }, tra({ dau: 1, dong: [d(2000), d(2001)] }))
     expect([dai.dong.length, dai.dong[0]!.so]).toEqual([2000, 2])
+  })
+})
+
+describe('Bước 1 chạy ngay trên máy chủ (18/11/2026 — không qua máy thợ)', () => {
+  it('chữ "máy chủ"; khung đang chạy lấy việc Bước 1 còn mở cũ nhất, khung kết quả chỉ khi việc gần nhất đã kết thúc', () => {
+    expect(cauTrangThai(viec('buoc_1', 'cho'))).toBe('Chờ máy chủ nhận')
+    expect(cauTrangThai(viec('buoc_1', 'dang_lam', { thong_bao: 'Máy chủ đang chạy Bước 1' }))).toBe('Đang làm — Máy chủ đang chạy Bước 1')
+    expect(cauTrangThai(viec('buoc_1', 'dang_lam', { qua_han: true }))).toBe('Máy chủ ngừng giữa chừng')
+    expect(cauTrangThai(viec('buoc_1', 'xong', { ket_qua: { giay: 41, buoc_2: { viec_id: 9 } } }))).toBe('Xong trong 41 giây — đã xếp Bước 2 vào sổ theo dõi')
+    const b1 = (trang_thai: ViecTho['trang_thai'], id: number) => viec('buoc_1', trang_thai, { id })
+    expect(viecBuoc1DangChay([b1('cho', 9), b1('dang_lam', 8), b1('xong', 7)])?.id).toBe(8)
+    expect(viecBuoc1DangChay([viec('buoc_2', 'dang_lam', { id: 9 }), b1('xong', 7)])).toBeNull()
+    expect(viecBuoc1GanNhat([b1('cho', 9), b1('xong', 7)])).toBeNull()
+    const loi = khungKetQuaBuoc1(viec('buoc_1', 'loi', { tham_so: { kieu: 'phan_loai', dot: 'p1' }, loi: 'x' }))
+    expect(loi.cau).toBe('Bước 1 — Phân loại · phiên p1 — dừng vì lỗi. Dòng lỗi dưới đây và Nhật ký ở bảng việc nói nguyên nhân — sửa rồi bấm ▶ Chạy Bước 1 lại.')
   })
 })
 
