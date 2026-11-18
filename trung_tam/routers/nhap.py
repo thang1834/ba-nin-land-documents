@@ -30,6 +30,11 @@ PUT  /api/v1/nhap/dia-ban/{id}/tep                 {tep: [{duong, sha256}], ghi_
                                                    ghi_de_bao_cao_ngay)
 PUT  /api/v1/nhap/dia-ban/{id}/ho-so-quet          {loai, don_vi, tep: [{duong, sha256}], bo_khac?} → hồ sơ quét chờ OCR của một đơn vị
                                                    (trung_tam/ho_so_quet.py); tệp chưa có trong kho → 409 thieu_tep
+PUT  /api/v1/nhap/dia-ban/{id}/don                 {don: [{id, rev, ngay_luu, tao_luc, ma, thon, ho_ten, mau, so_thua, trang_thai, form,
+                                                   ky_bu_luc, phien, tep{don, cccd, chu_ky, truoc, sau}}] (tối đa 200), ghi_de?} → sổ đơn
+                                                   của trang Nhập đơn trên máy vào don_dkdd (cột Theo ngày của bản web, 18/11/2026): giữ
+                                                   ngày lưu; đơn vừa sửa ở cả hai phía → giữ bản máy chủ ('giu_may_chu', trừ khi ghi_de);
+                                                   mã trùng đơn khác trên máy chủ → 'trung_ma', không gộp; tệp chưa có → 409 thieu_tep
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa_cu?, to: [...]}]} → thay danh sách bộ (bộ / tờ không còn bị xóa)
 POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac      {theo_bo: {mã bộ: {tờ: sha256}}} → {khac: {mã bộ: [tờ]}}: tờ nào máy chủ chưa có / khác
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/to           {to: [{bo, so_to, sha256, noi_dung (base64 của JSON gọn nén gzip)}]} (tối đa 40 tờ)
@@ -49,7 +54,7 @@ from datetime import date, datetime
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -63,6 +68,7 @@ from trung_tam import nhat_ky, quan_tri
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam import theo_doi as TD
+from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.xac_thuc import ADMIN, NguoiHienTai
@@ -473,6 +479,151 @@ def ho_so_quet(id_: int, vao: HoSoQuetVao, request: Request, ai: NguoiHienTai = 
     if kq['them'] or kq['thay'] or kq['bo']:
         _ghi(phien, ai, 'ho_so_quet', id_, {'loai': vao.loai, 'don_vi': vao.don_vi, **kq})
         dong_bo.phat(phien, 'sua', 'ho_so_quet', id_, id_, {'loai': vao.loai, 'don_vi': vao.don_vi, **kq})
+    return kq
+
+
+class TepDonMay(BaseModel):
+    don: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    cccd: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    chu_ky: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    truoc: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    sau: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+
+
+class DonMay(BaseModel):
+    id: str = Field(pattern=r'^\d{8}_\d{6}_[0-9a-f]{4}$')        # id đơn trong sổ đơn của máy (core/so_don)
+    rev: int = Field(ge=0)
+    ngay_luu: date
+    tao_luc: datetime                                              # giờ lưu lần đầu trên máy (giờ Việt Nam, không múi giờ)
+    ma: str = Field(min_length=1, max_length=60)
+    thon: str = Field(min_length=1, max_length=200)
+    ho_ten: str = Field(default='', max_length=200)
+    mau: str = Field(default='', max_length=10)
+    so_thua: int = Field(default=0, ge=0, le=1000)
+    trang_thai: str = Field(pattern='^(da_luu|da_chuyen|huy)$')
+    form: dict = {}
+    ky_bu_luc: datetime | None = None
+    phien: str = Field(default='', max_length=120)                 # phiên ddk_<thôn> trên máy đã có kết quả của đơn (da_chuyen)
+    tep: TepDonMay = TepDonMay()
+
+
+class LoDonMay(BaseModel):
+    don: list[DonMay] = Field(min_length=1, max_length=200)
+    ghi_de: bool = False
+
+
+def _gio_vn(luc):
+    return luc.replace(tzinfo=SS.GIO_VN) if luc is not None and luc.tzinfo is None else luc
+
+
+def _nguoi_sua_don(phien, d):
+    """(Gmail, lúc) của lần đổi đơn `d` gần nhất ngay trên máy chủ (không phải một lượt đẩy) — câu báo giữ bản máy chủ."""
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'don_dkdd', M.NhatKy.doi_tuong_id == str(d.id), M.NhatKy.hanh_dong != 'day_len')
+                       .order_by(M.NhatKy.id.desc()).limit(1)).scalar()
+    nd = phien.get(M.NguoiDung, nk.nguoi_dung_id) if nk is not None and nk.nguoi_dung_id else None
+    return (nd.email if nd else ''), (nk.luc if nk is not None else d.sua_luc)
+
+
+@router.put('/dia-ban/{id_}/don')
+def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Sổ đơn của trang Nhập đơn trên máy quản trị (data/<địa bàn>/nhap_don/ — core/so_don; day_len.day_so_don) → bảng don_dkdd, để
+    cột Theo ngày của bản web có đủ các ngày như trên máy (18/11/2026). Mỗi đơn trên máy một đơn: ma_khach = 'may_quan_tri:<id trên máy>'
+    (đẩy lại không tạo trùng), GIỮ ngày lưu, giờ lưu, thôn, mã, form ({than, o_nhap, ngay_don} như bản web lưu), ký bù, tệp (PDF đơn +
+    CCCD, ảnh chữ ký / hai mặt thẻ — đã tải vào kho trước, thiếu → 409 thieu_tep), trạng thái: đơn đã ghi vào phiên ddk_<thôn> trên máy
+    → da_chuyen (không chuyển OCR lần nữa trên web), đơn đã xóa trên máy → huy (chưa có trên máy chủ thì bỏ qua). Không người lưu
+    (nguoi_dung_id NULL — sổ trên máy không ghi Gmail): quản trị viên thấy người làm "Máy quản trị". Không tự điền Thông tin chủ (máy
+    quản trị đã điền vào file phân loại của nó, lượt đẩy bản đồ mang lên).
+
+    form['may_quan_tri'] = {id, rev (bản trên máy), phien_ban (bản trên máy chủ lúc đẩy)} — so ba phía khi đẩy lại:
+    - máy không đổi (rev như lần đẩy trước) → không đụng, kể cả khi đơn đã đổi trên máy chủ (ký bù, sửa, hủy, chuyển ở bản web — bản máy
+      chủ thắng, không báo);
+    - máy đã đổi, máy chủ không đổi từ lần đẩy → cập nhật;
+    - cả hai cùng đổi → KHÔNG đè, trả trong 'giu_may_chu' (trừ khi ghi_de); đơn đã chuyển vào OCR TRÊN BẢN WEB (đã có việc OCR) thì không
+      đè cả khi ghi_de.
+    Mã trùng một đơn khác chưa hủy trên máy chủ (làm trên bản web / điện thoại gửi) → không ghi, không gộp, trả trong 'trung_ma'; mã / thôn
+    sai → 'loi'. → {'them', 'sua', 'huy', 'khong_doi', 'bo_qua', 'giu_may_chu': [{ma, nguoi, luc, ly_do}], 'trung_ma': [{ma, ngay, nguon}],
+    'loi': [{ma, cau}]}."""
+    from trung_tam.routers import don_dkdd as DK
+    kho = _kho(request)
+    _dia_ban(phien, id_)
+    tep_gui = {s for v in vao.don for s in v.tep.model_dump().values() if s}
+    thieu = sorted(s for s in tep_gui if not kho.co(s))
+    if thieu:
+        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp của đơn chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+    config, ingest, _, KT, _ = TN.loi()
+    thon_co = set(phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == id_)).scalars())
+    phien.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), {'a': DK.KHOA_DON, 'b': id_ % 2_000_000_000})   # như POST /don: so trùng mã đúng
+    kq = {'them': 0, 'sua': 0, 'huy': 0, 'khong_doi': 0, 'bo_qua': 0, 'giu_may_chu': [], 'trung_ma': [], 'loi': []}
+    tep_id = {}
+    for v in sorted(vao.don, key=lambda x: x.trang_thai != 'huy'):    # đơn đã xóa trước: mã của nó nhả ra cho đơn lưu lại cùng mã
+        ma = ingest.ma_tu_thu_muc(v.ma)
+        thon = ' '.join(v.thon.split())
+        if not ma:
+            kq['loi'].append({'ma': v.ma, 'cau': KT.LOI_MA})
+            continue
+        if thon not in thon_co:
+            kq['loi'].append({'ma': ma, 'cau': f'thôn "{thon}" không có trong danh sách thôn của địa bàn trên máy chủ'})
+            continue
+        ma_khach = DK.MA_KHACH_MAY + v.id
+        d = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ma_khach == ma_khach).with_for_update()).scalar()
+        may = dict((d.form or {}).get('may_quan_tri') or {}) if d is not None else {}
+        if d is None and v.trang_thai == 'huy':
+            kq['bo_qua'] += 1
+            continue
+        if d is not None and may.get('rev') == v.rev:
+            kq['khong_doi'] += 1                                   # máy không đổi từ lần đẩy trước: bản máy chủ (dù đã sửa ở đó) giữ nguyên
+            continue
+        if d is not None and d.phien_ban != may.get('phien_ban'):  # máy đã đổi, máy chủ cũng đã đổi từ lần đẩy trước
+            nguoi, luc = _nguoi_sua_don(phien, d)
+            web_chuyen = d.trang_thai == 'da_chuyen' and bool((d.chuyen or {}).get('viec_id'))
+            if web_chuyen or not vao.ghi_de:
+                kq['giu_may_chu'].append({'ma': d.ma, 'nguoi': nguoi, 'luc': luc.isoformat() if luc else '',
+                                          'ly_do': 'da_chuyen_web' if web_chuyen else 'sua_tren_may_chu'})
+                continue
+        if v.trang_thai != 'huy':
+            trung = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.khoa_ma == config.khoa_ma_ho_so(ma),
+                                                          M.DonDkdd.trang_thai != 'huy', M.DonDkdd.ma_khach != ma_khach).limit(1)).scalar()
+            if trung is not None:
+                kq['trung_ma'].append({'ma': ma, 'ngay': trung.ngay_luu.isoformat(), 'nguon': trung.nguon, 'tu_may': DK.la_don_may(trung)})
+                continue
+        tep = {}
+        for loai, sha in v.tep.model_dump().items():
+            if sha:
+                if sha not in tep_id:
+                    co = kho.mo(sha).stat().st_size
+                    DK._ghi_tai_len(phien, ai, id_, sha, co)
+                    tep_id[sha] = TN.tep_id(phien, sha, co)
+                tep[DK.LOAI_TEP[loai][0]] = tep_id[sha]
+        chuyen = None
+        if v.trang_thai == 'da_chuyen':
+            chuyen = {'luc': _gio_vn(v.tao_luc).isoformat(timespec='seconds'), 'nguon': NGUON_MAY, 'phien': v.phien,
+                      'tep': [{'ten': f'{ma} - {"GCN" if loai == "don" else "GT"}.pdf', 'sha256': v.tep.model_dump()[loai]}
+                              for loai in ('don', 'cccd') if v.tep.model_dump()[loai]]}
+        phien_ban = (d.phien_ban + 1) if d is not None else 1
+        dau = {'may_quan_tri': {'id': v.id, 'rev': v.rev, 'phien_ban': phien_ban}}
+        if v.trang_thai == 'huy':                                  # xóa trên máy: chỉ hủy, giữ nội dung + tệp của đơn trên máy chủ
+            gia_tri = {'trang_thai': 'huy', 'form': {**(d.form or {}), **dau}}
+        else:
+            gia_tri = {'ma': ma, 'khoa_ma': config.khoa_ma_ho_so(ma), 'thon': thon, 'ho_ten': ' '.join(v.ho_ten.split()), 'mau': v.mau,
+                       'so_thua': v.so_thua, 'ngay_luu': v.ngay_luu, 'ky_bu_luc': _gio_vn(v.ky_bu_luc), 'trang_thai': v.trang_thai,
+                       'chuyen': chuyen, 'form': {**v.form, **dau}, **{c: tep.get(c) for c, _, _ in DK.LOAI_TEP.values()}}
+        if d is None:
+            d = M.DonDkdd(dia_ban_id=id_, ma_khach=ma_khach, nguon='may_tinh', nguoi_dung_id=None, thiet_bi_id=ai.thiet_bi.id,
+                          tao_luc=_gio_vn(v.tao_luc), **gia_tri)
+            phien.add(d)
+            phien.flush()
+            kq['them'] += 1
+            loai_su_kien = 'them'
+        else:
+            kq['huy' if v.trang_thai == 'huy' and d.trang_thai != 'huy' else 'sua'] += 1
+            for k, x in gia_tri.items():
+                setattr(d, k, x)
+            d.phien_ban, d.sua_luc = phien_ban, func.now()
+            phien.flush()
+            loai_su_kien = 'sua'
+        nhat_ky.ghi(phien, ai, 'day_len', DK.DOI_TUONG, d.id, sau={'ma': ma, 'thon': thon, 'trang_thai': v.trang_thai, 'may': v.id},
+                    dia_ban_id=id_)
+        DK._phat(phien, loai_su_kien, d)
     return kq
 
 
