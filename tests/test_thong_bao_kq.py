@@ -60,21 +60,38 @@ def test_ten_file_va_khoang():
 def test_du_lieu_dong_chon_mau_va_o():
     r = {'H': 'NGUYỄN VĂN GIẢ', 'J': date(1974, 11, 2), 'I': '012345678901', 'L': 'Thôn C', 'T': '23', 'U': '67', 'X': 'Thôn An Đức',
          'AA': 1250.5, 'Z': 'ONT+CLN', 'AB': 'Nhận chuyển nhượng', '_thoi_han': 'Lâu dài', '_thoi_diem': '1993', '_file_gt': 'x - GT.pdf'}
-    mau, d = TB.du_lieu_dong([r])
+    mau, d, _ = TB.du_lieu_dong([r])
     assert mau == 'dat_o' and d['nam_sinh'] == '1974' and d['dien_tich'] == '1250,5' and d['giay_to'] == ['CCCD']
     assert (d['thua'], d['to'], d['thoi_diem'], d['thoi_han']) == ('67', '23', '1993', 'Lâu dài')
     assert TB.du_lieu_dong([{**r, 'Z': 'LUC', 'AA': 300.0, '_file_gt': ''}])[0] == 'nn1'
-    mau, d = TB.du_lieu_dong([r, {**r, 'U': '68', 'AA': 300.0}])
+    mau, d, _ = TB.du_lieu_dong([r, {**r, 'U': '68', 'AA': 300.0}])
     assert mau == 'nnN' and [t['thua'] for t in d['cac_thua']] == ['67', '68'] and d['cac_thua'][1]['dien_tich'] == '300'
 
 
-def test_gop_moi_thong_bao_mot_trang(dia_ban_tam):
+def test_du_lieu_dong_bu_loai_dat_buoc_1_va_thoi_han():
+    """18/11/2026: Z trống → mã loại đất của thửa (V/W, rồi T/U) trong danh sách Bước 1; thời hạn máy không đọc → như cột AD mẫu báo cáo."""
+    r = {'H': 'A', 'T': '23', 'U': '67', 'V': '152', 'W': '9', 'Z': '', 'AA': 300.0, '_thoi_han': ''}
+    bang = {('152', '9'): 'ONT+CLN', ('23', '68'): 'LUC'}
+    tra = lambda to, thua: bang.get((to, thua), '')  # noqa: E731
+    mau, d, bu = TB.du_lieu_dong([r], tra)
+    assert (mau, d['loai_dat'], d['thoi_han'], bu) == ('dat_o', 'ONT+CLN', 'Lâu dài', 1)
+    mau, d, bu = TB.du_lieu_dong([r, {**r, 'U': '68', 'V': '', 'W': ''}, {**r, 'U': '99', 'V': '', 'W': '', 'Z': 'BHK'}], tra)
+    assert [(t['loai_dat'], t['thoi_han']) for t in d['cac_thua']] == [('ONT+CLN', 'Lâu dài'), ('LUC', TB.HAN_NONG_NGHIEP),
+                                                                         ('BHK', TB.HAN_NONG_NGHIEP)] and bu == 2
+    assert TB.du_lieu_dong([{**r, 'V': '', 'W': ''}], tra)[1]['loai_dat'] == '' and TB.thoi_han_mac_dinh('') == ''
+    assert TB.du_lieu_dong([{**r, '_thoi_han': '-/-'}], tra)[1]['thoi_han'] == '-/-'                 # máy đọc được → giữ
+
+
+def test_gop_moi_thong_bao_bat_dau_trang_le(dia_ban_tam):
+    """18/11/2026 (in hai mặt): mỗi thông báo một section bắt đầu ở trang lẻ — không in vào mặt sau tờ của người khác."""
     DD, _ = TB._core()
     a = DD.tao_thong_bao('nn1', {'ho_ten': 'Người Giả Một', 'thua': '1', 'to': '2'}, {'so': '1'})
     b = DD.tao_thong_bao('nn1', {'ho_ten': 'Người Giả Hai', 'thua': '3', 'to': '4'}, {'so': '2'})
-    g = TB.gop([a, b])
+    c = DD.tao_thong_bao('nn1', {'ho_ten': 'Người Giả Ba', 'thua': '5', 'to': '6'}, {'so': '3'})
+    g = TB.gop([a, b, c])
     xml = g.element.body.xml
-    assert xml.count('w:type="page"') == 1 and xml.count('<w:sectPr') == 1
+    assert xml.count('<w:sectPr') == 3 and xml.count('w:val="oddPage"') == 3 and 'w:type="page"' not in xml
+    assert len(g.sections) == 3 and all(s.page_height == a.sections[0].page_height for s in g.sections)
     chu = '\n'.join(c.text for t in g.tables for r in t.rows for c in r.cells)
     assert 'Số: 1/TB-ĐKĐĐ' in chu and 'Số: 2/TB-ĐKĐĐ' in chu
 
