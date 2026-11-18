@@ -435,11 +435,12 @@ function onDaLuu(ma: string, p: ThuocTinh) {
   void napQc()
 }
 
-// ---- chưa xem được bản đồ (bố cục phẳng cũ, chưa có bộ, chưa có tờ): việc của quản trị viên ở trang Quản trị, mục Bộ bản đồ
+// ---- chưa xem được bản đồ (bố cục phẳng cũ, chưa có bộ, chưa có tờ): việc của quản trị viên ở trang Quản trị, mục Bộ bản đồ — cả khi
+// Nơi làm = Máy chủ trung tâm / bản web (18/11/2026: mục đó đưa .dgn lên máy chủ và xếp đọc ở máy thợ — BoBanDoTrungTam.vue)
 const MUC_QUAN_TRI = '/quan_tri/bo_ban_do'
 const coQuanTri = computed(() => !!trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri'))
-const cauNho = computed(() => (trenTt.value ? 'Quản trị viên đọc bản đồ trên máy của mình rồi đẩy lên máy chủ trung tâm (lệnh day_len) — trang tự hiện tờ.'
-  : coQuanTri.value ? 'Làm ở trang Quản trị, mục Bộ bản đồ.' : 'Nhờ quản trị viên đọc bản đồ của địa bàn rồi tải lại trang.'))
+const cauNho = computed(() => (coQuanTri.value ? 'Làm ở trang Quản trị, mục Bộ bản đồ.'
+  : trenTt.value ? 'Nhờ quản trị viên đọc bản đồ của địa bàn — đọc xong trang tự hiện tờ.' : 'Nhờ quản trị viên đọc bản đồ của địa bàn rồi tải lại trang.'))
 const chuaCo = computed(() => {
   const t = tq.value
   if (!t || coTab.value) return null
@@ -460,7 +461,7 @@ const chuaCo = computed(() => {
       <template v-if="chuaCo">
         <HopThongBao v-if="tq.dang_doc" muc="info" cau="Đang đọc bản đồ — đọc xong trang tự hiện tờ." />
         <UEmpty :icon="bieuTuong('map')" :title="chuaCo.tieu_de" :description="chuaCo.mo_ta" variant="naked">
-          <template v-if="coQuanTri && !trenTt" #actions>
+          <template v-if="coQuanTri" #actions>
             <UButton label="Mở Quản trị › Bộ bản đồ" color="neutral" variant="outline" size="sm" :to="MUC_QUAN_TRI" />
           </template>
         </UEmpty>
