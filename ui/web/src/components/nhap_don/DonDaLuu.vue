@@ -20,6 +20,7 @@ import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import {
   cauReChuot, conThieu, docRongCot, type DongDaLuu, ghiRongCot, kepRongCot, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, nhanKhop,
+  tieuDeXem, type XemPdf,
   nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, type TrangDaLuu,
 } from './da-luu'
 import DoiChieuChu from './DoiChieuChu.vue'
@@ -28,7 +29,7 @@ import { type HoSoDdk, nhanMucNgay } from './ho-so-ddk'
 import { nhanNgay } from '../tiep_nhan/trung-tam'
 
 defineProps<{ dangSua: string }>()
-const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string] }>()
+const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf] }>()
 
 const moDoiChieu = ref(false)
 const KHOA_THU = 'gtdd_nd_da_luu_thu'
@@ -108,22 +109,13 @@ watch(tim, v => {
 })
 const hoSoHien = computed(() => (tim.value.trim() ? ketQuaHoSo.value : d.value?.ho_so ?? []))
 const nhanNgayTim = (khoa: string) => nhanMucNgay({ ngay: khoa }, nhanNgay)
-/** Mở một PDF (đơn / CCCD của đơn đã lưu hay hồ sơ phiên) ở thẻ mới — tải bằng fetch rồi URL blob (tuyến cần header ngữ cảnh). */
-async function moTab(duong: string, tham: Record<string, string>) {
-  const tab = window.open('', '_blank')
-  try {
-    const r = await api.getTho(duong, tham)
-    const url = URL.createObjectURL(await r.blob())
-    if (tab) tab.location.href = url
-    else window.location.assign(url)
-    setTimeout(() => URL.revokeObjectURL(url), 120_000)
-  } catch (e) {
-    tab?.close()
-    thongBao(e instanceof LoiApi ? e.loi : 'Không mở được file.', 'error')
-  }
+/** Xem một PDF (đơn / CCCD của đơn đã lưu hay hồ sơ phiên) ngay trong khung bên phải của trang (18/11/2026 — trước đó mở thẻ mới):
+ *  trang tải bằng fetch (tuyến cần header ngữ cảnh) rồi hiện. */
+function xemTep(tieu_de: string, duong: string, tham: Record<string, string>) {
+  phat('xem', { tieu_de, lay: async () => (await api.getTho(duong, tham)).blob() })
 }
 const TEP_HO_SO = '/api/nhap-don/ho-so-ddk/tep'
-const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => moTab(TEP_HO_SO, { phien: h.phien, ma: h.ma, loai })
+const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => xemTep(tieuDeXem(h.ho_ten, h.ma, loai, true), TEP_HO_SO, { phien: h.phien, ma: h.ma, loai })
 const taiHoSo = (h: HoSoDdk) => taiVeTep(TEP_HO_SO, `${h.ma} - GCN.pdf`, { phien: h.phien, ma: h.ma, loai: 'don' })
 
 function chonNgay(n: string) {
@@ -137,8 +129,8 @@ function chonNgay(n: string) {
 const hoiXoa = ref<DongDaLuu | null>(null)
 const TEP_DON = '/api/nhap-don/da-luu/tep'
 const mucChuotPhai = (r: DongDaLuu) => [
-  { label: MUC_XEM_PDF, icon: bieuTuong('picture_as_pdf'), onSelect: () => { void moTab(TEP_DON, { id: r.id, loai: 'don' }) } },
-  ...(r.co_gt ? [{ label: MUC_XEM_CCCD, icon: bieuTuong('description'), onSelect: () => { void moTab(TEP_DON, { id: r.id, loai: 'cccd' }) } }] : []),
+  { label: MUC_XEM_PDF, icon: bieuTuong('picture_as_pdf'), onSelect: () => { xemTep(tieuDeXem(r.ho_ten, r.ma, 'don'), TEP_DON, { id: r.id, loai: 'don' }) } },
+  ...(r.co_gt ? [{ label: MUC_XEM_CCCD, icon: bieuTuong('description'), onSelect: () => { xemTep(tieuDeXem(r.ho_ten, r.ma, 'cccd'), TEP_DON, { id: r.id, loai: 'cccd' }) } }] : []),
   { label: MUC_XUAT_WORD, icon: bieuTuong('description'), onSelect: () => { void taiVeTep(TEP_DON, 'Don_dang_ky.docx', { id: r.id, loai: 'word' }) } },
   { label: MUC_XUAT_PDF, icon: bieuTuong('tai'), onSelect: () => { void taiVeTep(TEP_DON, `${r.ma} - GCN.pdf`, { id: r.id, loai: 'don' }) } },
   { label: NUT_XOA, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoiXoa.value = r } },
