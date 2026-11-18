@@ -17,10 +17,13 @@
 // thanh bên có Gmail + Đăng xuất. Hết phiên giữa chừng (401 ở bất kỳ lời gọi nào) → về màn đăng nhập.
 // Bản web trong app Bá Nin 0.7.0 (trongAppWeb): phiên do app trao (không sessionStorage); app chưa có phiên → màn đăng nhập của bản web
 // chỉ có nút xin app đăng nhập; có thêm trang Cài đặt (khối App Bá Nin).
-import { computed, onMounted, ref, watch } from 'vue'
+// Bản web có bản mới (api/ban-web.ts — máy chủ trung tâm đã lên bản dựng khác trang đang chạy): thông báo nổi "Có bản mới" không tự
+// tắt, nút Tải lại; tab vừa được hiện lại mà trang không còn việc dở (conViecDo) thì tự tải lại.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
 import { api, LoiApi } from '../../api/client'
+import { banWeb, ganTheoDoiBanWeb } from '../../api/ban-web'
 import { napKho } from '../../api/kho'
 import { themTrangCaiDat } from '../../api/noi-lam'
 import { themTrangQuanTri } from '../../api/quan-tri-goi'
@@ -38,12 +41,14 @@ import ChonDiaBanWeb from './ChonDiaBanWeb.vue'
 import DangNhapWeb from './DangNhapWeb.vue'
 import TaiKhoanWeb from './TaiKhoanWeb.vue'
 import { khongDau } from './chu'
+import { conViecDo } from './hoi-roi-trang'
 import ContextChangedBanner from './ContextChangedBanner.vue'
 import KhungCho from './KhungCho.vue'
 import ThanhBen from './ThanhBen.vue'
 import TrangKhongCo from '../../pages/[...duong_dan].vue'
 
-ganToast(useToast())
+const toast = useToast()
+ganToast(toast)
 const sanSang = ref(false)
 const loi = ref('')
 const maLoi = ref(0)                                         // mã HTTP của lỗi khởi động (0: không tới được máy chủ)
@@ -120,6 +125,16 @@ async function khoiDongBanWeb() {
 watch(() => web.canDangNhap, can => {
   if (can) sanSang.value = false
   else if (coWeb) void khoiDongBanWeb()
+})
+
+// bản web: so mã bản dựng của trang với máy chủ (api/ban-web.ts); có bản mới → thông báo nổi không tự tắt, nút Tải lại
+const thoiTheoDoiBan = coWeb ? ganTheoDoiBanWeb({ conViecDo }) : () => {}
+onBeforeUnmount(thoiTheoDoiBan)
+watch(() => banWeb.moi, moi => {
+  if (!moi) return
+  toast.add({ id: 'ban-web-moi', title: 'Có bản mới', description: 'Tải lại trang để dùng bản mới (thao tác chưa lưu sẽ mất).',
+    icon: 'material-symbols-light:autorenew', duration: 0,
+    actions: [{ label: 'Tải lại', color: 'neutral', variant: 'outline', size: 'sm', onClick: () => taiLai() }] })
 })
 
 onMounted(async () => {
