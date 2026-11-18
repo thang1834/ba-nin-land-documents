@@ -276,7 +276,9 @@ def test_don_tep_luu_luu_lai_trung_ky_bu_in_chuyen(may_khach, nv, dia_ban, phien
     assert v.khoa_trung == 'ocr:ddk_thon_mot'
     assert v.tham_so['loai_ho_so'] == 'ddk' and [t['ten'] for t in v.tham_so['ho_so'][0]['tep']] == ['12345.23.67 - GCN.pdf',
                                                                                                      '12345.23.67 - GT.pdf']
-    assert may_khach.delete(f'/api/v1/don/{d["id"]}?phien_ban=4', headers=nv).json()['ma'] == 'da_chuyen'
+    # hủy đơn đã chuyển (18/11/2026 — như Xóa đơn trên máy): việc OCR còn chờ bỏ đơn ra (hết đơn → hủy việc)
+    h = may_khach.delete(f'/api/v1/don/{d["id"]}?phien_ban=4', headers=nv).json()
+    assert h['trang_thai'] == 'huy' and h['go_ocr']['bo_khoi_viec'] is True
 
 
 def test_don_huy_va_quyen(may_khach, vao, nv, dia_ban):

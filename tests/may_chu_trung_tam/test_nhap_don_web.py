@@ -692,22 +692,149 @@ def test_bo_sung_cccd_cho_don_da_luu_thieu_the(may_khach, nv, xem, dia_ban, chua
     assert may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**_don(), 'chi_kiem': True}).json()['da_co']['co_gt'] is True
 
 
-def test_bo_sung_cccd_tu_choi_don_da_chuyen_va_da_huy(may_khach, nv, dia_ban, chua_the):
+def test_bo_sung_cccd_don_da_chuyen_ve_da_luu_va_tu_choi_don_da_huy(may_khach, nv, dia_ban, chua_the, phien):
+    """18/11/2026: đơn đã chuyển vào OCR vẫn bổ sung CCCD được (trên máy bổ sung được, dòng báo cáo dựng lại theo thẻ) — máy chủ gỡ
+    đơn khỏi việc OCR còn chờ, đơn về Đã lưu để Chuyển vào OCR lại (đọc cả CCCD)."""
     don = chua_the
     khac = _luu_don(may_khach, nv, dia_ban, ma_khach='web-don-2', du_lieu={'thua': '68'}).json()
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
     assert _nap(may_khach, nv, dia_ban, p['id'], 'truoc', _anh()).status_code == 200
     j = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**_don(), 'don_id': p['id'], 'thon': 'Một'}).json()
     sha = _tai_len(may_khach, nv, dia_ban, {x: j['tep'][x] for x in ('cccd', 'truoc')})
-    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don/chuyen', headers=nv, json={'ids': [don['id']]}).status_code == 200
-    r = may_khach.post(f'/api/v1/don/{don["id"]}/bo-sung-cccd', headers=nv, json={'phien_ban': don['phien_ban'] + 1, **sha})
-    assert r.status_code == 409 and r.json()['ma'] == 'da_chuyen' and 'đã chuyển vào OCR' in r.json()['loi']
+    c = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don/chuyen', headers=nv, json={'ids': [don['id']]})
+    assert c.status_code == 200
     k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**_don(), 'chi_kiem': True}).json()
     assert k['da_co']['trang_thai'] == 'da_chuyen'
+    r = may_khach.post(f'/api/v1/don/{don["id"]}/bo-sung-cccd', headers=nv, json={'phien_ban': don['phien_ban'] + 1, **sha})
+    assert r.status_code == 200, r.text
+    assert r.json()['co_gt'] and r.json()['trang_thai'] == 'da_luu' and r.json()['go_ocr']['bo_khoi_viec'] is True
+    phien.expire_all()
+    assert phien.get(M.Viec, c.json()['viec'][0]['id']).trang_thai == 'huy'          # việc chỉ có đơn này → hủy
     assert may_khach.delete(f'/api/v1/don/{khac["id"]}?phien_ban={khac["phien_ban"]}', headers=nv).status_code == 200
     r = may_khach.post(f'/api/v1/don/{khac["id"]}/bo-sung-cccd', headers=nv, json={'phien_ban': khac['phien_ban'] + 1, **sha})
     assert r.status_code == 409 and r.json()['ma'] == 'da_huy'
     assert may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**_don(thua='68'), 'chi_kiem': True}).json()['da_co'] is None   # đơn đã hủy không tính
+
+
+# ------------------------------------------------------------------------------------------------------------ đơn và phiên OCR (18/11/2026)
+def _phien_ddk(phien, db, ma, tep_id=None, thon='Một'):
+    """Kết quả OCR giả của một hồ sơ trong phiên ddk_<thôn> trên máy chủ: bản ghi hồ sơ (+ tệp GCN) và một dòng rà soát Đã kiểm."""
+    cfg = ND.TN.loi()[0]
+    from sqlalchemy import select
+    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == db.id, M.PhienOcr.ma == cfg.phien_ddk_cua(thon))).scalar()
+    if po is None:
+        po = M.PhienOcr(dia_ban_id=db.id, ma=cfg.phien_ddk_cua(thon))
+        phien.add(po)
+        phien.flush()
+    hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua={'documents': [{'file': f'{ma} - GCN.pdf', 'loai': 'GCN', 'sha256': 'cu'}]})
+    phien.add(hs)
+    phien.flush()
+    if tep_id:
+        phien.add(M.HoSoTep(ho_so_id=hs.id, ten=f'{ma} - GCN.pdf', tep_id=tep_id, so_trang=1))
+    phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{ma}#1', ma_ho_so=ma, trang_thai='Đã kiểm'))
+    phien.commit()
+    return po.id, hs.id
+
+
+def _da_ocr_xong(phien, viec_id):
+    """Máy thợ nhận việc OCR của lần chuyển (tệp kèm việc → hồ sơ quét đơn ĐKĐĐ của thôn) rồi chạy xong."""
+    from trung_tam import may_tho as MT
+    v = phien.get(M.Viec, viec_id)
+    MT.chuan_hoa_viec_ocr(phien, v)
+    v.trang_thai = 'xong'
+    phien.commit()
+
+
+def test_luu_tu_choi_ma_da_ocr_o_phien(may_khach, nv, dia_ban, chua_the, phien):
+    """Như chuyen.kiem_trung ddk=True trên máy: mã đã OCR ở một phiên của địa bàn (vd. hồ sơ OCR bấm ở cột Theo ngày nạp vào form) không
+    lưu thành đơn mới được — hộp Lưu báo trước (da_co.phien_ocr), POST /don 409 trung_ma. Đơn đang sửa giữ mã của nó thì không tính."""
+    k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**_don(thua='68'), 'chi_kiem': True}).json()
+    assert k['da_co'] is None
+    _phien_ddk(phien, dia_ban, k['ma'])
+    k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**_don(thua='68'), 'chi_kiem': True}).json()
+    assert k['da_co']['trang_thai'] == 'da_ocr' and k['da_co']['phien_ocr'] == ['ddk_mot'] and k['da_co']['id'] == 0
+    r = _luu_don(may_khach, nv, dia_ban, ma_khach='web-don-ocr', du_lieu={'thua': '68'})
+    assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and f'Mã {k["ma"]} đã OCR ở phiên ddk_mot' in r.json()['loi']
+    # đơn đã lưu đổi sang mã đã OCR → cũng từ chối; giữ mã của nó (dù phiên có hồ sơ cùng mã) → lưu được
+    don = chua_the
+    r = _luu_don(may_khach, nv, dia_ban, ma_khach='web-don-1', phien_ban=don['phien_ban'], du_lieu={'thua': '68'})
+    assert r.status_code == 409 and r.json()['ma'] == 'trung_ma'
+    _phien_ddk(phien, dia_ban, don['ma'])
+    assert may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**_don(), 'chi_kiem': True,
+                                                                       'sua_id': str(don['id'])}).json()['da_co'] is None
+    assert _luu_don(may_khach, nv, dia_ban, ma_khach='web-don-1', phien_ban=don['phien_ban']).status_code == 200
+
+
+def test_sua_don_khong_doi_duoc_mau(may_khach, nv, dia_ban, chua_the):
+    """Như _luu_thay trên máy: đơn đã lưu sửa được nội dung, không chuyển loại đơn (trang khóa ô Mẫu đơn — máy chủ cũng chặn)."""
+    mot = may_khach.get(f'/api/v1/don/{chua_the["id"]}', headers=nv).json()
+    than = {k: mot[k] for k in ('ma_khach', 'ma', 'thon', 'ho_ten', 'so_thua', 'form', 'phien_ban')}
+    tep = {k: v for k, v in mot['tep'].items() if v}
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv, json={**than, 'mau': 'nn1', 'tep': tep})
+    assert r.status_code == 422 and r.json()['truong'] == 'mau' and 'không đổi được loại đơn' in r.json()['loi']
+    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv, json={**than, 'mau': 'dat_o', 'tep': tep}).status_code == 200
+
+
+def test_sua_don_da_chuyen_viec_con_cho_bo_khoi_viec_ve_da_luu(may_khach, nv, dia_ban, chua_the, phien):
+    """Đơn đã chuyển, máy thợ chưa nhận việc: Lưu thay đổi đổi mã → đơn ra khỏi việc OCR (hết đơn thì hủy việc), về Đã lưu để Chuyển lại."""
+    don = chua_the
+    c = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don/chuyen', headers=nv, json={'ids': [don['id']]}).json()
+    mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(don['id'])}).json()
+    assert any('gỡ kết quả OCR cũ' in x for x in mo['canh_bao'])
+    r = _luu_don(may_khach, nv, dia_ban, ma_khach='web-don-1', phien_ban=mo['phien_ban'], du_lieu={'thua': '69'})
+    assert r.status_code == 200, r.text
+    assert r.json()['trang_thai'] == 'da_luu' and r.json()['go_ocr']['bo_khoi_viec'] is True and r.json()['ma'].endswith('69')
+    phien.expire_all()
+    assert phien.get(M.Viec, c['viec'][0]['id']).trang_thai == 'huy'
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()
+    assert ds['tong']['chua_chuyen'] == 1                                            # bấm Chuyển vào OCR lại được
+
+
+def test_huy_va_ky_bu_don_da_chuyen_da_ocr(may_khach, nv, dia_ban, chua_the, phien):
+    """Đơn đã chuyển và đã OCR: ký bù thay "<Mã> - GCN.pdf" ở hồ sơ quét + bản sao trong phiên, dòng rà soát giữ nguyên, đơn vẫn đã chuyển
+    (như core/don_phien.thay_don); Hủy gỡ phần của đơn ở OCR (như Xóa đơn trên máy) — file khỏi hồ sơ quét, hồ sơ khỏi phiên, dòng rà
+    soát Loại bỏ kèm ghi chú — rồi hủy. Máy thợ đang OCR thôn đó → 409, chưa đổi gì."""
+    import hashlib
+    from sqlalchemy import select
+    don = chua_the
+    c = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don/chuyen', headers=nv, json={'ids': [don['id']]}).json()
+    _da_ocr_xong(phien, c['viec'][0]['id'])
+    tep_cu = phien.execute(select(M.DonDkdd.tep_don_id).where(M.DonDkdd.id == don['id'])).scalar_one()
+    po_id, hs_id = _phien_ddk(phien, dia_ban, don['ma'], tep_cu)
+    quet = lambda: sorted(phien.execute(select(M.HoSoQuet.duong, M.Tep.sha256).join(M.Tep, M.Tep.id == M.HoSoQuet.tep_id)  # noqa: E731
+                                        .where(M.HoSoQuet.dia_ban_id == dia_ban.id, M.HoSoQuet.loai == 'ddk')).all())
+    assert [d for d, _ in quet()] == [f'{don["ma"]}/{don["ma"]} - GCN.pdf']
+    # ký bù
+    ky, moi = b'\x89PNG chu ky', b'%PDF don da ky'
+    sha = {'chu_ky': hashlib.sha256(ky).hexdigest(), 'don': hashlib.sha256(moi).hexdigest()}
+    for b, s in ((ky, sha['chu_ky']), (moi, sha['don'])):
+        assert may_khach.put(f'/api/v1/dia-ban/{dia_ban.id}/tep/{s}', headers=nv, content=b).status_code == 200
+    mot = may_khach.get(f'/api/v1/don/{don["id"]}', headers=nv).json()
+    r = may_khach.post(f'/api/v1/don/{don["id"]}/ky-bu', headers=nv, json={'phien_ban': mot['phien_ban'], **sha})
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'da_chuyen', r.text
+    phien.expire_all()
+    assert quet() == [(f'{don["ma"]}/{don["ma"]} - GCN.pdf', sha['don'])]
+    ht = phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs_id)).scalar_one()
+    assert phien.get(M.Tep, ht.tep_id).sha256 == sha['don'] and phien.get(M.HoSo, hs_id).ket_qua['documents'][0]['sha256'] == sha['don']
+    dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po_id)).scalar_one()
+    assert dong.trang_thai == 'Đã kiểm'
+    # máy thợ đang OCR thôn → không hủy được, chưa đổi gì
+    v = M.Viec(dia_ban_id=dia_ban.id, loai='ocr', khoa_trung='ocr:ddk_mot', trang_thai='dang_lam', tham_so={})
+    phien.add(v)
+    phien.commit()
+    r = may_khach.delete(f'/api/v1/don/{don["id"]}?phien_ban={r.json()["phien_ban"]}', headers=nv)
+    assert r.status_code == 409 and r.json()['ma'] == 'dang_ocr'
+    v.trang_thai = 'xong'
+    phien.commit()
+    # hủy
+    pb = may_khach.get(f'/api/v1/don/{don["id"]}', headers=nv).json()['phien_ban']
+    r = may_khach.delete(f'/api/v1/don/{don["id"]}?phien_ban={pb}', headers=nv)
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'huy', r.text
+    assert r.json()['go_ocr']['phien'] == [{'phien': 'ddk_mot', 'so_dong': 1}] and r.json()['go_ocr']['ho_so_quet']['bo'] == 1
+    phien.expire_all()
+    assert quet() == [] and phien.get(M.HoSo, hs_id) is None
+    dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po_id)).scalar_one()
+    assert dong.trang_thai == 'Loại bỏ' and 'đã hủy ở trang Nhập đơn' in dong.ghi_chu
 
 
 # ------------------------------------------------------------------------------------------------------------ dấu phân loại Bước 1
