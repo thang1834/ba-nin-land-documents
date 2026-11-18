@@ -226,6 +226,7 @@ describe('mã nguồn giao diện: bảng', () => {
     '../src/components/chung/ban-do/ban-do-leaflet.ts',   // bảng chú giải nút / phím tắt trong hộp trợ giúp của bản đồ
     '../src/components/tien_do/BaoCaoNgay.vue',           // bản xem trước báo cáo ngày: in đúng mẫu, đã có cột STT
     '../src/pages/nhap_don.vue',                          // lưới thửa của đơn: gõ như Excel, đã có cột STT
+    '../src/components/ra_soat_ocr/LuoiHoSo.vue',         // chế độ Bảng của Rà soát OCR: gõ như Excel (kiểu lưới Nhập đơn), đã có cột STT
   ]
 
   it('không viết UTable / <table> thẳng ngoài bảng dùng chung và các chỗ giữ riêng', () => {
