@@ -533,7 +533,7 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
                     in_ra(f'✗ bản đồ: tờ {so_to} ({b["ten"]}) hỏng — đọc lại tờ ở trang Quản trị, mục Bộ bản đồ')
                     continue
                 sha, nen = BDT.dong_goi_to(tj)
-                goi[(b['ma'], so_to)] = (sha, nen)
+                goi[(b['ma'], so_to)] = (sha, nen, BDT.goc_to(tj))
                 theo_bo.setdefault(b['ma'], {})[so_to] = sha
         khac = thu('bản đồ — tờ', lambda: gui('POST', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/to-khac', json={'theo_bo': theo_bo}))
         tong = {'them': 0, 'sua': 0, 'khong_doi': 0}
@@ -542,8 +542,8 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
             can = [(m, t) for m, ds in khac['khac'].items() for t in ds]
             lo, co_lo = [], 0
             for i, (m, t) in enumerate(can):
-                sha, nen = goi[(m, t)]
-                lo.append({'bo': m, 'so_to': t, 'sha256': sha, 'noi_dung': base64.b64encode(nen).decode('ascii')})
+                sha, nen, goc = goi[(m, t)]
+                lo.append({'bo': m, 'so_to': t, 'sha256': sha, 'noi_dung': base64.b64encode(nen).decode('ascii'), 'goc': goc})
                 co_lo += len(nen)
                 if co_lo >= LO_TO_BYTE or len(lo) >= BDT.NHIEU_TO_TOI_DA or i == len(can) - 1:
                     kq = thu('bản đồ — tờ', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/to', json={'to': lo}))

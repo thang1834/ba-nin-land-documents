@@ -101,7 +101,7 @@ def test_moi_tuyen_khop_giao_dien_tren_may(tren_may_chu, may):
 
     a, b = get('tong-quan'), tren_may('tong-quan')
     assert a['che_do'] == 'trung_tam' and a['dia_ban'] == 't/p'
-    for k in ('bo', 'to', 'xa_cu', 'hai_cap', 'tdp', 'co_buoc_1', 'to_thon'):
+    for k in ('bo', 'to', 'xa_cu', 'hai_cap', 'tdp', 'co_buoc_1', 'to_thon', 'goi_y_bo'):
         assert a[k] == b[k], k
     assert a['bo']['chinh'] == 'xa_moi' and a['to_thon'] == [{'ten': 'Thôn A', 'to': ['1', '25']}, {'ten': 'Thôn B', 'to': ['11']}]
     # một tờ: theo bộ (có / không so sánh, tờ chỉ ở bộ phụ) và tờ 2 cấp (kèm bộ so sánh cùng xã cũ, tờ đánh lại số thửa)
@@ -160,6 +160,9 @@ def test_day_lai_chi_tai_to_doi_bo_va_to_bo_di_bi_xoa(tren_may_chu, ban_do_gia, 
     assert [(b['ma'], b['so_to']) for b in tq['bo']['ds']] == [('nam_gia_o', 1), ('xa_moi', 2), ('bac_gia', 0), ('sau_quy_hoach', 0)]
     assert [f['properties']['chu'] for f in get('to', so_to='1')['chinh']['features']] == ['Chủ Giả Một']        # Bước 1 trước bản vẽ
     assert phien.execute(select(func.count()).select_from(M.ToBanDo)).scalar() == 3
+    # nguồn tờ (.dgn, lúc đọc) đi kèm tờ tải lên — bảng file .dgn của trang Quản trị → Bộ bản đồ trên máy chủ dùng
+    goc = dict(phien.execute(select(M.ToBanDo.so_to, M.ToBanDo.goc)).all())
+    assert goc['1'] == {'nguon': 'DC1.dgn', 'xuat_luc': '2026-10-24T08:00:00', 'sha_nguon': '', 'loi': ''}
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ban_do')).scalars().all()
     assert nk and all(n.nguoi_dung_id for n in nk)
 

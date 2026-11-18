@@ -929,11 +929,13 @@ def doc_nhat_ky_truc_tiep(v, sau=0):
             'tien_do': v.tien_do, 'thong_bao': v.thong_bao}
 
 
-def xep_doc_ban_do(phien, ai, dia_ban, bo, dgn=(), ghi_de=False):
+def xep_doc_ban_do(phien, ai, dia_ban, bo, dgn=(), ghi_de=False, so_to=''):
     """Xếp việc đọc bản đồ của bộ `bo` (xuat_ban_do.py --bo, MicroStation ở máy thợ). .dgn lấy từ cây tệp `dau_vao/ban_do/<bộ>/` (dgn:
-    chỉ các file này, đường dẫn trong thư mục địa bàn; rỗng = mọi .dgn của bộ). Bộ phải có trên máy chủ (danh sách bộ — GĐ4) → Viec."""
+    chỉ các file này, đường dẫn trong thư mục địa bàn; rỗng = mọi .dgn của bộ; so_to: --to của đúng một file — trang Quản trị → Bộ bản đồ
+    đã kiểm). Bộ phải có trên máy chủ (danh sách bộ — GĐ4) → Viec."""
     from trung_tam import tep_dia_ban as TDB
-    if phien.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == dia_ban.id, M.BoBanDo.ma == bo)).scalar() is None:
+    if phien.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == dia_ban.id, M.BoBanDo.ma == bo,
+                                                M.BoBanDo.bo_luc.is_(None))).scalar() is None:
         raise LoiApi(422, DU_LIEU_SAI, f'Chưa có bộ bản đồ "{bo}" trên máy chủ — quản trị viên đẩy danh sách bộ lên trước.', truong='bo')
     co = [d for d in TDB.doc(phien, dia_ban.id, f'dau_vao/ban_do/{bo}/') if d.lower().endswith('.dgn')]
     if dgn:
@@ -943,7 +945,8 @@ def xep_doc_ban_do(phien, ai, dia_ban, bo, dgn=(), ghi_de=False):
     elif not co:
         raise LoiApi(422, 'chua_co_tep', f'Bộ "{bo}" chưa có file .dgn nào trên máy chủ — báo quản trị viên đưa file .dgn của bộ lên trước.',
                      truong='bo')
-    return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_BAN_DO, {'bo': bo, 'dgn': list(dgn or ()), 'ghi_de': bool(ghi_de)}, None, f'ban_do:{bo}')
+    ts = {'bo': bo, 'dgn': list(dgn or ()), 'ghi_de': bool(ghi_de), **({'so_to': str(so_to)} if so_to else {})}
+    return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_BAN_DO, ts, None, f'ban_do:{bo}')
 
 
 def ke_hoach(phien, v):
@@ -957,7 +960,8 @@ def ke_hoach(phien, v):
         dgn = list(ts.get('dgn') or ()) or [d for d in TDB.doc(phien, v.dia_ban_id, f'dau_vao/ban_do/{bo}/') if d.lower().endswith('.dgn')]
         keo = dgn + ([] if ts.get('ghi_de') else [d for d in TDB.doc(phien, v.dia_ban_id, f'ban_do/{bo}/') if d.endswith('.json')
                                                     and '/raw/' not in d])
-        doi_so = ['--bo', bo, '--dgn', *(f'{DAT}/{d}' for d in dgn)] + (['--ghi-de'] if ts.get('ghi_de') else [])
+        doi_so = (['--bo', bo, '--dgn', *(f'{DAT}/{d}' for d in dgn)] + (['--ghi-de'] if ts.get('ghi_de') else [])
+                  + (['--to', str(ts['so_to'])] if ts.get('so_to') else []))
         return {'script': 'xuat_ban_do.py', 'doi_so': doi_so, 'keo': keo, 'day': [f'ban_do/{bo}/'], 'bo_qua': ['*/raw/*', '*.pid']}
     if v.loai != LOAI_BUOC_1:
         raise LoiApi(422, DU_LIEU_SAI, 'Việc này không chạy trên cây tệp.')
@@ -1188,7 +1192,7 @@ def ap_to_ban_do(phien, ai, v, kho, cac_tep):
         try:
             tj = json.loads(kho.mo(sha256).read_text(encoding='utf-8'))
             sha, nen = BDT.dong_goi_to(tj)
-            kq[BDT.ap_to(phien, db, bo, p.stem, sha, nen)] += 1
+            kq[BDT.ap_to(phien, db, bo, p.stem, sha, nen, BDT.goc_to(tj))] += 1
         except (OSError, ValueError, KeyError, TypeError) as e:
             kq['loi'].append(f'tờ {p.stem}: {type(e).__name__}')
     if kq['them'] or kq['sua']:

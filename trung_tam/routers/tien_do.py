@@ -269,7 +269,7 @@ def _hom_nay():
 
 def _duoc_xem(phien, ai):
     """Địa bàn người này được xem (quản trị viên: tất cả), theo mã."""
-    cau = select(M.DiaBan).order_by(M.DiaBan.ma)
+    cau = select(M.DiaBan).where(M.DiaBan.cat_luc.is_(None)).order_by(M.DiaBan.ma)        # địa bàn đã cất: không hiện
     if not ai.la_admin:
         cau = cau.where(M.DiaBan.id.in_(select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id)))
     return phien.execute(cau).scalars().all()

@@ -7,7 +7,8 @@ GET  /api/v1/quan-tri-dia-ban/tong-quan          mọi địa bàn + số liệu
 POST /api/v1/quan-tri-dia-ban/tinh               {ten, cap} — thêm tỉnh chưa có xã (bảng `tinh`)
 PUT  /api/v1/quan-tri-dia-ban/tinh               {tinh, ten, cap} — tên có dấu + chữ cấp cho mọi xã của tỉnh
 POST /api/v1/quan-tri-dia-ban/kiem-ten           {tinh_ma, phuong, ma_xa} — kiểm tên đang gõ trong hộp Thêm xã / phường (không ghi)
-POST /api/v1/quan-tri-dia-ban/tao                cùng thân — tạo địa bàn (đã có thì chỉ trả mã để trang chuyển sang)
+POST /api/v1/quan-tri-dia-ban/tao                cùng thân — tạo địa bàn (đã có thì chỉ trả mã để trang chuyển sang; đã cất thì đưa lại)
+POST /api/v1/quan-tri-dia-ban/cat                {dia_ban} — Cất địa bàn (mềm: không còn trong danh sách, dữ liệu giữ nguyên)
 PUT  /api/v1/quan-tri-dia-ban/xa                 {dia_ban, ten, ma_xa, cap_xa, xa_cu} — hộp Sửa của dòng xã
 GET  /api/v1/quan-tri-dia-ban/thon-moi-xa        bảng thôn của mọi xã
 POST /api/v1/quan-tri-dia-ban/thon/kiem          {dong, them, dia_ban} — kiểm bảng đang sửa (không ghi)
@@ -23,7 +24,8 @@ cùng câu báo, không viết lại phép kiểm. Khi dựng, "ten" và "ma_xa"
 hai nơi khớp nhau. Mỗi lệnh ghi khóa dòng địa bàn (FOR UPDATE): hai quản trị viên lưu cùng lúc thì lần sau ghi đè lần trước — bảng khai
 báo ít người sửa, không dùng phien_ban từng dòng như tuyến /dia-ban, /thon của app.
 
-Khác bản trên máy: không cất địa bàn (máy chủ không có lệnh xóa / cất địa bàn), không tạo trên kho Drive / gửi yêu cầu; số hồ sơ quét đếm
+Khác bản trên máy: Cất địa bàn là cất mềm (cột dia_ban.cat_luc — 18/11/2026; máy dời thư mục sang data/_cu_/), tạo lại xã cùng tên thì
+đưa lại; không tạo trên kho Drive / gửi yêu cầu; số hồ sơ quét đếm
 theo bảng ho_so_quet (thư mục <Mã>/ của từng đơn vị), số phiên theo phien_ocr; gợi ý tên thôn = đơn vị đã có hồ sơ quét."""
 
 import json
@@ -198,7 +200,7 @@ def cap_dia_ban(phien, ds):
 @router.get('/tong-quan')
 def tong_quan(ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     cfg = _loi()[0]
-    ds = phien.execute(select(M.DiaBan).order_by(M.DiaBan.ma)).scalars().all()
+    ds = phien.execute(select(M.DiaBan).where(M.DiaBan.cat_luc.is_(None)).order_by(M.DiaBan.ma)).scalars().all()
     thon = {}
     for id_, to in phien.execute(select(M.Thon.dia_ban_id, M.Thon.to_ban_do)):
         n, s = thon.get(id_, (0, set()))
@@ -225,6 +227,39 @@ def tong_quan(ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
             x['cap_tinh'] = x['cap_tinh'] or cap
         ds_tinh.append({'ma': m, 'ten': (r.ten if r else '') or (xa[0]['ten_tinh'] if xa else cfg.TEN_TINH_CHUAN.get(m, m)), 'cap': cap, 'rieng': bool(r)})
     return {'ds': out, 'tinh': ds_tinh, 'loi': '', 'tren_kho': False}
+
+
+class Cat(BaseModel):
+    dia_ban: str = ''
+
+
+def _dat_cat(phien, ai, db, luc):
+    """Cất (luc = now()) / đưa lại (None) một địa bàn: nhật ký trước / sau + sự kiện 'dia_ban' (ô Địa bàn đang mở đọc lại danh sách)."""
+    from trung_tam import dong_bo
+    from trung_tam.routers.dia_ban import ra_dia_ban
+    truoc = {'cat_luc': db.cat_luc.isoformat() if db.cat_luc else None}
+    db.cat_luc = luc
+    db.phien_ban += 1
+    phien.flush()
+    phien.refresh(db)
+    nhat_ky.ghi(phien, ai, 'cat' if luc is not None else 'dua_lai', 'dia_ban', db.id, truoc=truoc,
+                sau={'cat_luc': db.cat_luc.isoformat() if db.cat_luc else None}, dia_ban_id=db.id)
+    dong_bo.phat(phien, 'sua', 'dia_ban', db.id, db.id, {**ra_dia_ban(db), 'cat': db.cat_luc is not None})
+
+
+@router.post('/cat')
+def cat(than: Cat, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Nút Cất của dòng xã (như POST /api/quan-tri-dia-ban/cat của máy — đổi tên thư mục sang data/_cu_/): cất MỀM — địa bàn không còn
+    trong danh sách địa bàn, ô Địa bàn, Tiến độ, trang Quản trị; mọi dữ liệu (hồ sơ, phiên, sổ, bản đồ, quyền) giữ nguyên. Đưa lại: Thêm
+    xã / phường cùng tên (POST /tao). Đang có việc chờ / chạy ở địa bàn → 423. → {dia_ban}."""
+    from trung_tam import viec as V
+    db = _dia_ban(phien, than.dia_ban, khoa=True)
+    if db.cat_luc is not None:
+        raise LoiApi(404, KHONG_CO, 'Địa bàn này đã cất — tải lại trang.')
+    if phien.execute(select(M.Viec.id).where(M.Viec.dia_ban_id == db.id, M.Viec.trang_thai.in_(V.DANG_MO)).limit(1)).scalar() is not None:
+        raise LoiApi(423, 'dang_chay_viec', 'Địa bàn đang có việc chờ / đang chạy (máy thợ, máy chủ) — chờ xong hoặc hủy việc rồi cất.')
+    _dat_cat(phien, ai, db, func.now())
+    return {'dia_ban': db.ma}
 
 
 # ------------------------------------------------------------------------------------------------------------ Tỉnh / thành phố
@@ -334,8 +369,9 @@ def _kiem_ten(phien, than):
         loi.append(f'Tên "{phuong}" trùng tên thiết bị của Windows — đặt tên khác.')
     du = not loi and bool(co_tinh and cp)
     ma = f'{tinh_ma}/{cp}'
-    da_co = du and phien.execute(select(M.DiaBan.id).where(M.DiaBan.ma == ma)).scalar() is not None
-    return {'tinh': tinh, 'phuong': phuong, 'ma_xa': ma_xa, 'loi': loi, 'ma': ma, 'du': du, 'da_co': da_co, 'ma_tinh': tinh_ma}
+    co = phien.execute(select(M.DiaBan).where(M.DiaBan.ma == ma)).scalar() if du else None
+    return {'tinh': tinh, 'phuong': phuong, 'ma_xa': ma_xa, 'loi': loi, 'ma': ma, 'du': du, 'da_co': co is not None, 'ma_tinh': tinh_ma,
+            'da_cat': bool(co is not None and co.cat_luc is not None)}
 
 
 @router.post('/kiem-ten')
@@ -343,18 +379,24 @@ def kiem(than: TenDiaBan, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     k = _kiem_ten(phien, than)
     cau = ''
     if k['du']:
-        cau = (f'Đã có địa bàn `{k["ma"]}` trên máy chủ — chuyển sang địa bàn này.' if k['da_co'] else
+        cau = (f'Địa bàn `{k["ma"]}` đã cất trên máy chủ — bấm Đưa lại để dùng tiếp (dữ liệu cũ còn nguyên).' if k['da_cat'] else
+               f'Đã có địa bàn `{k["ma"]}` trên máy chủ — chuyển sang địa bàn này.' if k['da_co'] else
                f'Mã địa bàn sẽ tạo: `{k["ma"]}`. Tạo xong thì cấp quyền cho từng người ở mục Người dùng.')
-    return {**k, 'nhanh': 'may', 'chu_thich': cau, 'nut': 'Chuyển sang' if k['da_co'] else 'Tạo địa bàn', 'ghi_de': []}
+    nut = 'Đưa lại' if k['da_cat'] else 'Chuyển sang' if k['da_co'] else 'Tạo địa bàn'
+    return {**k, 'nhanh': 'may', 'chu_thich': cau, 'nut': nut, 'ghi_de': []}
 
 
 @router.post('/tao')
 def tao(than: TenDiaBan, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    """Tạo địa bàn (tên tỉnh theo tỉnh đã chọn). Đã có → không ghi gì, chỉ trả mã (trang chuyển sang địa bàn đó). → {dia_ban, ghi_de}."""
+    """Tạo địa bàn (tên tỉnh theo tỉnh đã chọn). Đã có → không ghi gì, chỉ trả mã (trang chuyển sang địa bàn đó); đã cất → đưa lại
+    (bỏ dấu cất, dữ liệu như lúc cất). → {dia_ban, ghi_de}."""
     k = _kiem_ten(phien, than)
     if not k['du']:
         raise _sai('; '.join(k['loi']) or 'Chọn tỉnh / thành phố và gõ tên phường / xã.', 'ten')
-    if not k['da_co']:
+    if k['da_cat']:
+        db = _dia_ban(phien, k['ma'], khoa=True)
+        _dat_cat(phien, ai, db, None)
+    elif not k['da_co']:
         cfg = _loi()[0]
         ten = [k['tinh'], cfg.ten_don_vi(k['phuong'])]
         QTT.ap_dia_ban(phien, {'ma': k['ma'], 'ten_tinh': ten[0], 'ten_xa': ten[1], 'ma_xa': k['ma_xa'] or None,
@@ -439,7 +481,7 @@ def thon_moi_xa(ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     ho_so = _ho_so(phien)
     return {'xa': [{'ma': db.ma, 'ten_xa': db.ten_xa, 'cap_xa': cfg._cap_dau(_dc(cfg, db).get('xa_moi'), cfg.CAP_XA), 'ten_tinh': db.ten_tinh,
                     'loi': '', **_bang_thon(phien, db, ho_so.get(db.id, {}))}
-                   for db in phien.execute(select(M.DiaBan).order_by(M.DiaBan.ma)).scalars().all()]}
+                   for db in phien.execute(select(M.DiaBan).where(M.DiaBan.cat_luc.is_(None)).order_by(M.DiaBan.ma)).scalars().all()]}
 
 
 def _kiem_thon(phien, than, db):

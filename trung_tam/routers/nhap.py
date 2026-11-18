@@ -193,6 +193,7 @@ class ToVao(BaseModel):
     so_to: str = Field(min_length=1, max_length=30)
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     noi_dung: str
+    goc: dict[str, str] | None = None                  # ban_do.goc_to của JSON đủ (.dgn nguồn, lúc đọc, sha256 .dgn) — day_len từ 18/11/2026
 
 
 class LoToVao(BaseModel):
@@ -721,7 +722,8 @@ def ban_do_to(id_: int, vao: LoToVao, ai: NguoiHienTai = ADMIN, phien: Session =
             noi_dung = base64.b64decode(t.noi_dung, validate=True)
         except (binascii.Error, ValueError):
             raise LoiApi(422, DU_LIEU_SAI, f'Tờ {t.so_to}: nội dung không phải base64.', truong='to') from None
-        kq[BDT.ap_to(phien, db, t.bo, t.so_to, t.sha256, noi_dung)] += 1
+        goc = {k: str((t.goc or {}).get(k) or '')[:300] for k in ('nguon', 'xuat_luc', 'sha_nguon', 'loi')} if t.goc is not None else None
+        kq[BDT.ap_to(phien, db, t.bo, t.so_to, t.sha256, noi_dung, goc)] += 1
     phien.flush()
     if kq['them'] or kq['sua']:
         BDT.bao_doi(phien, ai, db, 'day_len', {'to': kq})

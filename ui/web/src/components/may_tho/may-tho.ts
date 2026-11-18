@@ -456,11 +456,6 @@ export function cauMayDoc(ds: ViecTho[], mayTho: number | null): string {
   return v ? String(v.ket_qua!.cau_may) : ''
 }
 
-// ---------------------------------------------------------------------------------------------- bản đồ DGN
-/** Xếp việc đọc .dgn của bộ ở máy thợ (trang Quản trị → Bộ bản đồ); dgn: đường dẫn trong địa bàn, rỗng = mọi .dgn của bộ. */
-export const xepDocBanDo = (diaBanId: number, bo: string, ghiDe: boolean, dgn: string[] = []) =>
-  xep(`/api/v1/dia-ban/${diaBanId}/ban-do/doc`, { bo, ghi_de: ghiDe, dgn })
-
 /** Lưu Blob về máy với tên cho trước. */
 export function luuVe(b: Blob, ten: string) {
   const a = document.createElement('a')

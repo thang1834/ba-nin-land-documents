@@ -4,7 +4,8 @@
 // (13/11/2026 — trước là Thêm địa bàn; hộp chọn tỉnh đã thêm ở mục Tỉnh / thành phố, gõ tên xã);
 // cột thao tác của mỗi dòng: Sửa (hộp tên xã có dấu + mã xã 5 chữ số — PUT /xa ghi dia_ban.json của xã đó, không cần là địa bàn đang
 // làm; 13/11/2026, người dùng bỏ khung Tên hiển thị và Mã xã của tab Thông tin: "khi edit thông tin xã thì điền mã luôn" — tên tỉnh sửa ở
-// mục Tỉnh / thành phố), Cất (đổi tên thư mục sang data/_cu_/…, không xóa — POST /cat, hỏi lại trước khi làm; chỉ chế độ máy). Không
+// mục Tỉnh / thành phố), Cất (đổi tên thư mục sang data/_cu_/…, không xóa — POST /cat, hỏi lại trước khi làm; chế độ máy, và bản web từ
+// 18/11/2026 — cất mềm trên máy chủ trung tâm). Không
 // có nút Chọn (13/11/2026, người dùng: "bỏ cái action chọn này đi vì ở các page có thể chọn qua select ở góc phải rồi") — đổi địa bàn
 // đang làm ở ô Địa bàn làm việc trên hàng đầu; dòng đang làm có nhãn Đang làm. Tab Thông tin bỏ 13/11/2026: tên + mã vào hộp Sửa, danh
 // sách đã làm về ô Tổng hợp thửa đã xử lý của Bước 1 (người dùng: "Gộp về Bước 1, bỏ ở Quản trị"). Khối Địa chỉ 2 cấp của địa bàn đang
@@ -24,7 +25,9 @@ import { chuTinh, chuXa } from '../chung/cap-don-vi'
 import { tenXa, viecKhai, type DiaBan } from './quan-tri'
 
 defineProps<{ ds: DiaBan[]; loi: string; trenKho: boolean; daNap: boolean; dangChay: boolean }>()
-const coWeb = laWeb()                                   // bản web: máy chủ trung tâm không có lệnh cất địa bàn
+// bản web (18/11/2026): Cất = cất mềm trên máy chủ trung tâm (POST /api/v1/quan-tri-dia-ban/cat) — địa bàn rời mọi danh sách, dữ liệu giữ
+// nguyên; đưa lại bằng Thêm xã / phường cùng tên (nút Đưa lại)
+const coWeb = laWeb()
 const emit = defineEmits<{ doi: []; them: [] }>()
 const nc = computed(() => trangThai.nguCanh)
 
@@ -79,9 +82,15 @@ const moCat = computed({ get: () => !!canCat.value, set: m => { if (!m) canCat.v
 const cat = useHanhDong(async () => {
   const d = canCat.value
   if (!d) return
-  const r = await api.post<NguCanh & { cat_vao: string }>('/api/quan-tri-dia-ban/cat', { dia_ban: d.ma })
-  canCat.value = null
-  datNguCanh(r)
+  if (coWeb) {                                          // máy chủ trung tâm: cất mềm, đọc lại danh sách địa bàn (đang làm thì sang địa bàn khác)
+    await qt.post('/cat', { dia_ban: d.ma })
+    canCat.value = null
+    await apNguCanh(undefined)
+  } else {
+    const r = await api.post<NguCanh & { cat_vao: string }>('/api/quan-tri-dia-ban/cat', { dia_ban: d.ma })
+    canCat.value = null
+    datNguCanh(r)
+  }
   trangThai.canhBaoDoi = ''
   thongBao(`Đã cất địa bàn ${d.ten_xa} (không xóa gì).`, 'success', 10)
   emit('doi')
@@ -125,7 +134,7 @@ const cat = useHanhDong(async () => {
             <UBadge v-if="dong.ma === nc?.dia_ban" label="Đang làm" color="neutral" variant="subtle" />
             <UButton v-if="dong.tren_may" label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
                      :aria-label="`Sửa ${dong.ten_xa}`" @click="moHopSua(dong)" />
-            <UButton v-if="!trenKho && !coWeb && dong.tren_may" label="Cất" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
+            <UButton v-if="!trenKho && dong.tren_may" label="Cất" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
                      :aria-label="`Cất địa bàn ${dong.ten_xa}`" @click="canCat = dong" />
           </div>
         </template>
@@ -161,7 +170,9 @@ const cat = useHanhDong(async () => {
     <UModal v-model:open="moCat" title="Cất địa bàn" :ui="{ content: 'max-w-md' }">
       <template #body>
         <p v-if="canCat" class="text-sm">
-          Cất địa bàn <strong>{{ canCat.ten_xa }}</strong>: địa bàn không còn trong danh sách, dữ liệu được cất sang thư mục cũ (không xóa).
+          <template v-if="coWeb">Cất địa bàn <strong>{{ canCat.ten_xa }}</strong>: địa bàn không còn trong danh sách của mọi người, dữ liệu trên
+            máy chủ giữ nguyên (không xóa). Đưa lại: Thêm xã / phường cùng tên.</template>
+          <template v-else>Cất địa bàn <strong>{{ canCat.ten_xa }}</strong>: địa bàn không còn trong danh sách, dữ liệu được cất sang thư mục cũ (không xóa).</template>
           <template v-if="canCat.ma === nc?.dia_ban"> Đây là địa bàn đang làm: sau khi cất sẽ chuyển sang địa bàn khác.</template>
         </p>
       </template>
