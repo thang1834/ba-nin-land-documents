@@ -40,13 +40,12 @@ CAU_BANG_DOI = 'Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm �
 CAU_BANG_DOI_KHO = 'Bảng đã đổi sau khi nạp (vừa lưu ở tab khác?) — bấm ↻ Đọc lại (thay đổi vẫn còn trên form).'
 CAU_CHUA_CO_BANG = ('Phiên này chưa có bảng rà soát — Bước 4 đang chạy thì chờ xong; không thì chạy Bước 4 chế độ "Chỉ tạo lại bảng rà '
                     'soát" ở trang Chạy bước OCR.')
-CAU_BANG_TRONG = ('Bảng rà soát trống — Bước 4 không ghi dòng nào cho phiên này; xem log Bước 4 (trang Chạy bước OCR → khối Log, hoặc '
-                  'file trong data/_he_thong/log_giao_dien/).')
+CAU_BANG_TRONG = 'Bảng rà soát trống — xem log Bước 4 ở trang Chạy bước OCR.'
 
 
 def cau_loi_kho(e, cai='kho Drive'):
-    return (f'Không đọc được {cai}: {thong_bao.cau_loi(e)} — kiểm mạng rồi bấm ↻ Đọc lại hoặc tải lại trang (F5); hết hạn đăng nhập thì '
-            'bấm "Đăng nhập lại" ở thanh bên.')
+    return (f'Không đọc được {cai}: {thong_bao.cau_loi(e)} — kiểm mạng rồi bấm ↻ Đọc lại; hết hạn đăng nhập thì bấm "Đăng nhập lại" '
+            'ở thanh bên.')
 
 
 def _chu(v):
@@ -222,8 +221,7 @@ def phien(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     out = [{'ma': m, 'xong': bool(x), 'bang': [ra_soat.ten_bang(b) for b in cac_bang(nc, m, bk)]} for m, x, bk in ds]
     cau = ''
     if not out:
-        cau = (f'Chưa có phiên nào ở `{nc.dd["DOT_DIR"]}` — chép thư mục phiên (`dot/<mã phiên>/` của máy chạy Bước 4) vào đây rồi tải '
-               'lại trang (F5).' if config.CHI_RA_SOAT else
+        cau = (f'Chưa có phiên nào — chép thư mục phiên từ máy chạy Bước 4 vào `{nc.dd["DOT_DIR"]}` rồi tải lại trang (F5).' if config.CHI_RA_SOAT else
                'Chưa có phiên Bước 4 nào' + (' có bảng rà soát trên kho' if nc.tren_kho else '') + '. Chạy Bước 4 ở trang Chạy bước OCR.')
     # nút ?: bảng phím tắt; cách làm ở trang Hỏi đáp (nhóm Trang Rà soát OCR) — bản chỉ Rà soát không có trang đó nên ghép nhóm ấy vào đây
     hd = ra_soat.HUONG_DAN_NGAN
@@ -301,8 +299,8 @@ def _luu(than: Luu, nc, dv, them):
         _, rows = doc_bang(dv, nc, ma_phien, h, ten, chi_doc=True)
     goc = _dong_theo_id(rows, than.id)
     if goc is None:
-        raise LoiApi(409, DU_LIEU_DOI, f'Không lưu được: Không có dòng ID "{than.id}" trong {ten} — bấm ↻ Đọc lại rồi sửa lại (thay đổi vẫn '
-                     'còn trên form).')
+        raise LoiApi(409, DU_LIEU_DOI, f'Không lưu được: dòng ID "{than.id}" không còn trong bảng — bấm ↻ Đọc lại rồi sửa lại (thay đổi '
+                     'vẫn còn trên form).')
     la_don = bool(ra_soat.la_dong_don(goc))
     vals, loi_so = gia_tri_form(than.form, goc, la_don)
     # rào đúng thứ tự (D.56): ô diện tích sai → không đổi gì → bảng đã đổi → việc đang chạy
@@ -373,8 +371,8 @@ def bang_con_cho(dv, nc, ma_phien, h, ten):
     t = k.thong_tin(h.duong_dan)
     if t is None or t.id != h.id:
         bo_nho_phien_kho(dv)
-        raise LoiApi(409, DU_LIEU_DOI, f'Không lưu được lên kho: bảng {ten} không còn ở phiên {ma_phien} (máy khác vừa chạy lại Bước 4, '
-                     'bảng cũ đã dời vào _cu_…) — chưa ghi gì; bấm ↻ Đọc lại để mở bảng hiện tại (thay đổi vẫn còn trên form)')
+        raise LoiApi(409, DU_LIEU_DOI, f'Không lưu được lên kho: bảng không còn ở phiên {ma_phien} (máy khác vừa chạy lại Bước 4) — chưa '
+                     'ghi gì; bấm ↻ Đọc lại (thay đổi vẫn còn trên form).')
 
 
 def _xd_json(x):
@@ -456,7 +454,7 @@ def xoa_dong(than: Xoa, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu
         _, rows = doc_bang(dv, nc, ma_phien, h, ten)
         row = _dong_theo_id(rows, than.id)
         if row is None:
-            raise LoiApi(409, DU_LIEU_DOI, f'Không xóa được dòng: Không có dòng ID "{than.id}" trong {ten} — bấm ↻ Đọc lại.')
+            raise LoiApi(409, DU_LIEU_DOI, f'Không xóa được: dòng ID "{than.id}" không còn trong bảng — bấm ↻ Đọc lại.')
         ly_do = ra_soat.ly_do_khong_xoa(rows, row)
         if ly_do:
             raise LoiApi(422, 'khong_duoc_xoa', ly_do)
@@ -533,7 +531,7 @@ def mo_ho_so(than: MoHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich
     ten = dinh_danh.ten_an_toan(ingest.ten_thu_muc_ho_so(' '.join(dinh_danh.nfc(than.ma).split())), 'ma')
     d = config.thu_muc_dot(phien, dot_dir=nc.dd['DOT_DIR'])['HO_SO'] / ten
     if not d.is_dir():
-        raise LoiApi(404, 'khong_co', f'Không thấy thư mục hồ sơ {than.ma} trong phiên {phien} trên máy này (dot/<phiên>/ho_so/): hồ sơ '
-                     'đã dời / xóa, hoặc phiên chép từ máy khác chỉ có bảng rà soát.')
+        raise LoiApi(404, 'khong_co', f'Không thấy thư mục hồ sơ {than.ma} trong phiên {phien} trên máy này (đã dời / xóa, hoặc '
+                     'phiên chép từ máy khác chỉ có bảng rà soát).')
     paths.mo_thu_muc(d)
     return {'cau': f'Đã mở thư mục hồ sơ {than.ma} (phiên {phien}) trong Explorer.'}

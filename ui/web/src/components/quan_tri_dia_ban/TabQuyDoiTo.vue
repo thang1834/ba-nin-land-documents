@@ -62,7 +62,7 @@ async function gui(bang: BangQuyDoi | null) {
   loiLuu.value = ''
   try {
     dat(await qt.put<PhanHoi>('/quy-doi-to', { bang }))
-    thongBao(bang === null ? 'Đã bỏ khai báo bảng quy đổi tờ trong file.' : 'Đã lưu bảng quy đổi tờ.', 'success')
+    thongBao(bang === null ? 'Đã bỏ khai báo bảng quy đổi tờ.' : 'Đã lưu bảng quy đổi tờ.', 'success')
     emit('doi')
   } catch (e) {
     if (e instanceof LoiApi && e.status === 422) loiLuu.value = e.loi
@@ -180,9 +180,8 @@ function luuKhoang() {
               <UFormField label="Tờ đến"><UInput v-model="hop.to_den" class="w-full" /></UFormField>
               <UFormField label="Cộng"><UInput v-model="hop.cong" placeholder="0" class="w-full" /></UFormField>
             </div>
-            <p class="text-xs text-[var(--gtdd-chu-phu)]">Cộng: số cộng thêm vào tờ ghi trên GCN (trong khoảng tờ từ – tờ đến{{ laXaCu ? ' của xã cũ' : '' }}) để ra tờ
-              bản đồ địa chính; 0 = giữ nguyên số.</p>
-            <UFormField v-if="laXaCu" label="Tờ đã đổi số thửa" help="Tờ (số mới) đã đánh lại số thửa sau sáp nhập — trang Bản đồ cảnh báo số thửa có thể lệch.">
+            <p class="text-xs text-[var(--gtdd-chu-phu)]">Cộng: số cộng vào tờ trên GCN để ra tờ bản đồ địa chính; 0 = giữ nguyên.</p>
+            <UFormField v-if="laXaCu" label="Tờ đã đổi số thửa" help="Tờ (số mới) đã đánh lại số thửa sau sáp nhập.">
               <UInput v-model="hop.to_doi_thua" placeholder="226-228, 230" class="w-full" />
             </UFormField>
           </div>

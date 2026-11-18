@@ -13,7 +13,7 @@ import { hoSoCuaDong, tepHoSo, type HoSoDong } from './nguon'
 const props = defineProps<{ dongId: number | null }>()
 const emit = defineEmits<{ dong: [] }>()
 
-const CAU_LOI = 'Không đọc được hồ sơ từ máy chủ trung tâm — thử lại.'
+const CAU_LOI = 'Không đọc được hồ sơ — thử lại.'
 const mo = computed({ get: () => props.dongId !== null, set: (x: boolean) => { if (!x) emit('dong') } })
 const hs = ref<HoSoDong | null>(null)
 const loi = ref('')
@@ -76,20 +76,20 @@ function taiVe() {
 </script>
 
 <template>
-  <UModal v-model:open="mo" :title="hs ? `Hồ sơ ${hs.ma}` : 'Xem hồ sơ'" :description="hs ? `Phiên ${hs.phien}` : 'Hồ sơ của dòng trên máy chủ trung tâm'"
+  <UModal v-model:open="mo" :title="hs ? `Hồ sơ ${hs.ma}` : 'Xem hồ sơ'" :description="hs ? `Phiên ${hs.phien}` : 'Hồ sơ của dòng'"
           :ui="{ content: 'max-w-5xl' }">
     <template #body>
       <div class="flex flex-col gap-3">
         <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loi" />
-        <KhungCho v-else-if="!hs" kieu="chu" :dong="4" cau="Đang đọc hồ sơ trên máy chủ trung tâm…" />
+        <KhungCho v-else-if="!hs" kieu="chu" :dong="4" cau="Đang đọc hồ sơ…" />
         <UAlert v-else-if="!hs.tep.length" color="warning" variant="subtle" :icon="bieuTuong('warning')"
-                description="Hồ sơ này chưa có file PDF nào trên máy chủ trung tâm." />
+                description="Hồ sơ này chưa có file PDF nào." />
         <template v-else>
           <div class="flex flex-wrap items-center gap-2">
             <UTabs v-if="hs.tep.length > 1" v-model="chon" :items="muc" :content="false" size="sm" variant="link" class="min-w-0 flex-1" />
             <span v-else class="min-w-0 flex-1 truncate text-sm font-medium">{{ tepHien?.ten }}</span>
             <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ cauTep }}</span>
-            <UTooltip text="Mở file đang xem ở một thẻ mới của trình duyệt">
+            <UTooltip text="Mở ở thẻ mới">
               <UButton label="Mở ở thẻ mới" :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" size="sm" :to="urlHien || undefined"
                        target="_blank" :disabled="!urlHien" />
             </UTooltip>

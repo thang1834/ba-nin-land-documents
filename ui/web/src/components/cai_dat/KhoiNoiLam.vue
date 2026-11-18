@@ -14,7 +14,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import HopThongBao from '../chung/HopThongBao.vue'
 import KhungCho from '../chung/KhungCho.vue'
 
-const CAU_CHUA_CO_PHIEN = 'Chọn Nơi làm chỉ có trong app Bá Nin đã đăng nhập máy chủ trung tâm — ở đây luôn làm trên máy này.'
+const CAU_CHUA_CO_PHIEN = 'Chỉ chọn được trong app Bá Nin đã đăng nhập; ở đây luôn làm trên máy này.'
 
 const nl = useNoiLam()
 const sanSang = ref(false)
@@ -35,7 +35,7 @@ async function kiemDiaBan() {
   try {
     await nl.napDiaBan()
   } catch (e) {
-    if (lan === lanKiem) loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách địa bàn trên máy chủ trung tâm.'
+    if (lan === lanKiem) loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách địa bàn trên máy chủ.'
   } finally {
     if (lan === lanKiem) dangKiem.value = false
   }
@@ -46,7 +46,7 @@ watch(() => trangThai.nguCanh?.dia_ban, () => { void kiemDiaBan() })
 function doi(v: string) {
   if (!nl.chon(v as NoiLam)) return
   const ten = LUA_CHON_NOI_LAM.find(x => x.value === v)?.label ?? v
-  thongBao(`Nơi làm: ${ten} — áp cho mọi trang.`, 'success')
+  thongBao(`Nơi làm: ${ten}.`, 'success')
   void kiemDiaBan()
 }
 async function thuLai() {
@@ -74,7 +74,7 @@ async function thuLai() {
         </template>
         <p v-else-if="tenDiaBan" class="flex items-center gap-1.5 text-sm text-muted">
           <UIcon :name="bieuTuong('check_circle')" class="size-4" />
-          Địa bàn trên máy chủ: {{ tenDiaBan }} — đổi ở ô Địa bàn làm việc góc phải trên.
+          Địa bàn trên máy chủ: {{ tenDiaBan }}
         </p>
       </template>
     </div>

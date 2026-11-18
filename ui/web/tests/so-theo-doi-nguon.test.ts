@@ -90,7 +90,7 @@ describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
       ['PATCH', '/api/v1/so-theo-doi/7', { phien_ban: 1, thay_doi: { 'Đã thu GCN': 'Đã thu GCN', 'Lý do chưa thu': 'đi vắng' } }],
       ['PATCH', '/api/v1/so-theo-doi/9', { phien_ban: 4, thay_doi: { 'Lý do chưa thu': 'x' } }]])
     expect(kq).toEqual({ ghi_may: 0, ghi: [['12_34', 'Đã thu GCN'], ['12_34', 'Lý do chưa thu']], xung_dot: [], khong_co: ['9_9'], canh_bao: [],
-      cau: 'Đã lưu 1 thửa lên máy chủ trung tâm.' })
+      cau: 'Đã lưu 1 thửa.' })
   })
 
   it('người khác vừa sửa dòng đó: ô họ không đụng tới ghi tiếp lên bản mới, ô họ cũng sửa thì không đè mà báo trùng', async () => {

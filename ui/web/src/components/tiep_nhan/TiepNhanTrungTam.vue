@@ -51,7 +51,7 @@ const khoiChuyen = computed(() => (ds.value ? cauChuyen(ds.value, tich.value) : 
 const coChoChuyen = computed(() => !!ds.value?.ho_so.some(h => CHO.includes(h.trang_thai) || h.trang_thai === 'dang_chup'))
 
 function baoLoi(e: unknown) {
-  const cau = e instanceof LoiApi ? e.loi : 'Máy chủ trung tâm báo lỗi — thử lại.'
+  const cau = e instanceof LoiApi ? e.loi : 'Có lỗi — thử lại.'
   thongBao(cau, 'error')
   if (e instanceof LoiApi && (e.status === 0 || e.status === 401)) emit('loi', cau)
 }
@@ -180,7 +180,7 @@ function luuMa() {
 }
 const doiThon = (thon: string) => ct.value && ghi(() => trungTam.put(`${duong(ct.value!)}/thon`, { thon, rev: ct.value!.rev }))
 const hoanTat = () => ct.value && ghi(() => trungTam.post(`${duong(ct.value!)}/hoan-tat`, { rev: ct.value!.rev }), 'Đã Hoàn tất hồ sơ')
-const moLai = () => ct.value && ghi(() => trungTam.post(`${duong(ct.value!)}/mo-lai`, { rev: ct.value!.rev }), 'Đã mở lại — điện thoại chụp bổ sung được')
+const moLai = () => ct.value && ghi(() => trungTam.post(`${duong(ct.value!)}/mo-lai`, { rev: ct.value!.rev }), 'Đã mở lại để chụp bổ sung')
 const xoay = (d: number) => ct.value && trangXem.value &&
   ghi(() => trungTam.post(`${duong(ct.value!)}/trang/${trangXem.value!.id}/xoay`, { do: d, rev: ct.value!.rev }))
 /** Xem trang `id` của hồ sơ đang chọn (sau khi sửa / chụp: trang vừa đổi chỗ / đổi loại / vừa thêm). */
@@ -240,14 +240,14 @@ async function xongCham(gt: [number, number, number, number] | Diem[]) {
     if (cheDo.value === 'vung') {
       const d = await trungTam.post<{ ma: string; ung_vien: string[] }>(`${duong(h)}/trang/${t.id}/doc-vung`, { vung: gt })
       if (!d.ma) {
-        thongBao('Không đọc được mã trong vùng này — khoanh rộng hơn một chút quanh số phát hành, hoặc gõ mã theo ảnh.', 'warning')
+        thongBao('Không đọc được mã — khoanh rộng hơn hoặc gõ mã theo ảnh.', 'warning')
         return
       }
       oMa.value = d.ma
       daSuaMa.value = true
       cheDo.value = ''
       const khac = d.ung_vien.filter(u => u !== d.ma)
-      thongBao(`Máy đọc trong vùng: ${d.ma}${khac.length ? ` (ứng viên khác: ${khac.join(', ')})` : ''} — đối chiếu ảnh rồi bấm Xác nhận.`, 'success')
+      thongBao(`Đọc được: ${d.ma}${khac.length ? ` (khác: ${khac.join(', ')})` : ''} — đối chiếu ảnh rồi bấm Xác nhận.`, 'success')
     } else {
       cheDo.value = ''
       await nanGoc(gt as Diem[])
@@ -258,7 +258,7 @@ function nanGoc(goc: Diem[] | null) {
   const h = ct.value, t = trangXem.value
   if (!h || !t) return
   return ghi(() => trungTam.post(`${duong(h)}/trang/${t.id}/nan`, { goc, rev: h.rev }),
-    goc ? 'Đã nắn phẳng trang (ảnh gốc vẫn giữ — chuột phải: Lấy lại ảnh gốc)' : 'Đã lấy lại ảnh gốc của trang', t.id)
+    goc ? 'Đã nắn phẳng trang' : 'Đã lấy lại ảnh gốc', t.id)
 }
 
 // Thay trang đang xem / thêm trang bằng file ảnh từ máy tính (JPEG / PNG — máy chủ chuẩn hóa như ảnh điện thoại gửi); nhận cả hồ sơ đã
@@ -308,7 +308,7 @@ function xacNhan() {
   } else if (viec === 'don_anh') {
     void ghi(async () => {
       const d = await trungTam.post<{ ho_so: number; trang: number }>(`/api/v1/dia-ban/${diaBan.value}/tiep-nhan/don-anh`, {})
-      thongBao(d.ho_so ? `Đã dọn ảnh ${d.trang} trang của ${d.ho_so} hồ sơ (PDF đã chuyển + kết quả OCR vẫn giữ)` : 'Không có ảnh cũ nào để dọn', 'success')
+      thongBao(d.ho_so ? `Đã dọn ảnh ${d.trang} trang của ${d.ho_so} hồ sơ` : 'Không có ảnh cũ nào để dọn', 'success')
     })
   }
   else if (viec === 'chuyen' && ds.value) {
@@ -386,7 +386,7 @@ function phimChup(e: KeyboardEvent) {
   if (!p) return
   e.preventDefault()
   if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
-  else if (!chupDuoc.value) thongBao(`Chọn một hồ sơ đang chụp (hoặc bấm Hồ sơ mới) rồi bấm ${p} để chụp.`, 'warning')
+  else if (!chupDuoc.value) thongBao(`Chọn hồ sơ đang chụp (hoặc Hồ sơ mới) rồi bấm ${p}.`, 'warning')
   else void chupTripod(p === 'F9' ? 'GT' : 'GCN')
 }
 
@@ -403,14 +403,14 @@ const nhanTrang = computed(() => {
     <div class="flex flex-wrap items-center gap-3 text-sm">
       <span class="flex items-center gap-1.5">
         <span class="size-2 rounded-full" :class="ketNoi ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-warning)]'" />
-        {{ ketNoi ? 'Đang nhận hồ sơ từ điện thoại qua máy chủ trung tâm' : 'Mất kết nối luồng sự kiện — đang nối lại…' }}
+        {{ ketNoi ? 'Đang nhận hồ sơ từ điện thoại' : 'Mất kết nối — đang nối lại…' }}
       </span>
       <UButton label="Ghép điện thoại" :icon="bieuTuong('smartphone')" color="neutral" variant="outline" size="sm" class="ml-auto" @click="moGhep" />
     </div>
     <!-- chế độ tripod: điện thoại (cùng tài khoản) trên giá đang chờ lệnh chụp -->
     <div v-if="tripod" class="flex flex-wrap items-center gap-2 rounded-md border border-[var(--ui-border)] px-3 py-2 text-sm">
       <UIcon :name="bieuTuong('photo_camera')" class="size-4 text-success" />
-      <span class="truncate" :title="`Điện thoại ở chế độ tripod: ${nhanTripod(tripod)}. F8 chụp GCN, F9 chụp GT vào hồ sơ đang xem.`">Tripod: {{ nhanTripod(tripod) }}</span>
+      <span class="truncate" :title="`${nhanTripod(tripod)} · F8 chụp GCN, F9 chụp GT`">Tripod: {{ nhanTripod(tripod) }}</span>
       <USelect v-model="thonMoi" :items="ds?.thon ?? []" placeholder="Thôn" size="sm" class="ml-auto w-40" />
       <UButton label="Hồ sơ mới" :icon="bieuTuong('add')" size="sm" :disabled="!thonMoi" :loading="dangTao" @click="hoSoMoi" />
     </div>
@@ -453,7 +453,7 @@ const nhanTrang = computed(() => {
           <p class="text-xs text-muted">{{ khoiChuyen.cau }}</p>
         </div>
         <UButton v-if="ds && !ketQuaTim" label="Dọn ảnh cũ…" :icon="bieuTuong('cleaning_services')" color="neutral" variant="ghost" size="xs"
-                 title="Bỏ ảnh từng trang của hồ sơ đã chuyển / đã hủy nhận trước 30 ngày (PDF đã chuyển + kết quả OCR vẫn giữ)"
+                 title="Dọn ảnh hồ sơ cũ hơn 30 ngày"
                  :disabled="dangGhi" @click="hoi = 'don_anh'" />
       </div>
 
@@ -482,16 +482,16 @@ const nhanTrang = computed(() => {
           </div>
           <div v-if="chuaChuyen && (goiY.length || ct.can_kiem)" class="flex flex-wrap items-center gap-1.5 text-xs">
             <template v-if="goiY.length">
-              <span class="text-muted">Máy chủ đọc từ bìa:</span>
+              <span class="text-muted">Mã đọc từ bìa:</span>
               <UButton v-for="m in goiY" :key="m" :label="m" color="neutral" variant="soft" size="xs" class="font-mono" @click="chonGoiY(m)" />
             </template>
             <UButton label="Khoanh vùng mã" :icon="bieuTuong('crop_free')" color="neutral" variant="ghost" size="xs"
-                     title="Kéo một khung quanh số phát hành trên ảnh bìa — máy chủ đọc lại chỉ trong vùng đó" @click="khoanhVungMa" />
+                     title="Khoanh quanh số phát hành" @click="khoanhVungMa" />
           </div>
           <div v-else-if="ct.trang_thai === 'da_chuyen'" class="flex flex-wrap items-center gap-2">
             <p class="font-mono text-2xl">{{ ct.ma }}</p>
             <UButton label="Thu hồi" :icon="bieuTuong('undo')" color="neutral" variant="outline" size="sm" class="ml-auto"
-                     :disabled="dangGhi || !!ct.chuyen?.don_anh" :title="ct.chuyen?.don_anh ? 'Ảnh trang đã dọn — không thu hồi được' : 'Đưa hồ sơ về Chờ chuyển để sửa / chụp lại rồi chuyển lại'"
+                     :disabled="dangGhi || !!ct.chuyen?.don_anh" :title="ct.chuyen?.don_anh ? 'Ảnh đã dọn — không thu hồi được' : 'Đưa về Chờ chuyển'"
                      @click="hoi = 'thu_hoi'" />
           </div>
           <p v-else-if="!chuaChuyen" class="font-mono text-2xl">{{ ct.ma }}</p>
@@ -502,7 +502,7 @@ const nhanTrang = computed(() => {
           <div v-else class="relative flex min-h-80 flex-1 items-center justify-center overflow-hidden rounded bg-[var(--ui-bg-muted)]">
             <UContextMenu v-if="urlAnh" :items="MUC_ANH" :disabled="!chuaChuyen">
               <img :src="urlAnh" :alt="nhanTrang" class="max-h-[60vh] max-w-full object-contain"
-                   :title="chuaChuyen ? 'Bấm chuột phải: khoanh vùng mã, chỉnh 4 góc, xoay, đổi GCN ↔ GT, dời, thay bằng file hoặc xóa trang' : undefined">
+                   :title="chuaChuyen ? 'Chuột phải để sửa trang' : undefined">
             </UContextMenu>
             <span v-else class="text-sm text-muted">{{ trangCt.length ? 'Đang tải ảnh…' : 'Hồ sơ chưa có trang nào' }}</span>
           </div>
@@ -514,12 +514,12 @@ const nhanTrang = computed(() => {
             <span v-if="trangXem?.canh_bao.length" class="text-xs text-warning">{{ trangXem.canh_bao.join(', ') }}</span>
             <span class="ml-auto" />
             <template v-if="chupDuoc">
-              <UButton label="Chụp GCN" :icon="bieuTuong('add_a_photo')" size="sm" :loading="dangChup" :disabled="dangChup" title="Điện thoại tripod chụp một trang GCN (F8)"
+              <UButton label="Chụp GCN" :icon="bieuTuong('add_a_photo')" size="sm" :loading="dangChup" :disabled="dangChup" title="Chụp GCN (F8)"
                        @click="chupTripod('GCN')" />
               <UButton label="Chụp GT" :icon="bieuTuong('add_a_photo')" color="neutral" variant="outline" size="sm" :disabled="dangChup"
-                       title="Điện thoại tripod chụp một trang GT (F9)" @click="chupTripod('GT')" />
+                       title="Chụp GT (F9)" @click="chupTripod('GT')" />
               <UButton v-if="trangXem" label="Chụp lại" color="neutral" variant="ghost" size="sm" :disabled="dangChup"
-                       title="Điện thoại tripod chụp lại trang đang xem (giữ số trang)" @click="chupTripod('GCN', true)" />
+                       title="Chụp lại trang này" @click="chupTripod('GCN', true)" />
             </template>
             <template v-if="chuaChuyen && trangXem">
               <UButton :icon="bieuTuong('rotate_left')" color="neutral" variant="ghost" aria-label="Xoay trái" :disabled="dangGhi" @click="xoay(-90)" />
@@ -552,12 +552,12 @@ const nhanTrang = computed(() => {
 
     <UModal :open="!!hoi" :title="TIEU_DE_HOI[hoi || 'chuyen']" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoi = '' }">
       <template #body>
-        <p v-if="hoi === 'huy' && ct" class="text-sm">Hủy hồ sơ <code>{{ maHien(ct) }}</code> ({{ ct.thon }})? Hồ sơ không còn được chuyển / OCR; ảnh vẫn giữ trên máy chủ.</p>
+        <p v-if="hoi === 'huy' && ct" class="text-sm">Hủy hồ sơ <code>{{ maHien(ct) }}</code> ({{ ct.thon }})? Hồ sơ sẽ không được chuyển / OCR.</p>
         <p v-else-if="hoi === 'xoa_trang'" class="text-sm">Xóa trang {{ nhanTrang }}? Các trang sau dồn số.</p>
         <p v-else-if="hoi === 'thu_hoi' && ct" class="text-sm">Thu hồi hồ sơ <code>{{ maHien(ct) }}</code> về Chờ chuyển? Nếu đã OCR, các dòng rà soát
-          của mã này đặt Loại bỏ và kết quả cũ được gỡ khỏi phiên; sửa / chụp lại xong thì Chuyển lại để OCR lại.</p>
-        <p v-else-if="hoi === 'don_anh'" class="text-sm">Bỏ ảnh từng trang của các hồ sơ đã chuyển / đã hủy nhận trước 30 ngày? PDF đã ghép lúc
-          chuyển và kết quả OCR vẫn giữ; hồ sơ đã dọn ảnh không thu hồi được nữa.</p>
+          của mã này sẽ đặt Loại bỏ.</p>
+        <p v-else-if="hoi === 'don_anh'" class="text-sm">Dọn ảnh trang của hồ sơ đã chuyển / đã hủy hơn 30 ngày? PDF và kết quả OCR
+          vẫn giữ; hồ sơ đã dọn ảnh không thu hồi được nữa.</p>
         <p v-else class="text-sm">{{ khoiChuyen.cau }}</p>
       </template>
       <template #footer>
@@ -568,14 +568,13 @@ const nhanTrang = computed(() => {
       </template>
     </UModal>
 
-    <UModal :open="!!ghep" title="Ghép điện thoại với máy chủ trung tâm" :ui="{ content: 'max-w-sm' }" @update:open="v => { if (!v) ghep = null }">
+    <UModal :open="!!ghep" title="Ghép điện thoại" :ui="{ content: 'max-w-sm' }" @update:open="v => { if (!v) ghep = null }">
       <template #body>
         <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
           <img v-if="ghep.qr && conGiay > 0" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">
           <p v-if="conGiay > 0">Trên điện thoại: Bá Nin Quét → Cài đặt → Máy chủ tiếp nhận Bá Nin → Ghép nối, quét mã này. Mã dùng một lần, còn
             {{ Math.floor(conGiay / 60) }}:{{ String(conGiay % 60).padStart(2, '0') }}.</p>
           <p v-else class="text-warning">Mã đã hết hạn — tạo mã mới.</p>
-          <p class="text-xs text-muted">Điện thoại gửi hồ sơ qua Internet bằng tài khoản của bạn, vào địa bàn đang chọn; không cần cùng Wi-Fi.</p>
         </div>
       </template>
       <template #footer>

@@ -105,13 +105,13 @@ export interface ViecKhai { nhan: string; ngan: string; co: boolean; muc: MaMuc;
 /** Các khai báo của một địa bàn: đã có chưa, khai ở mục nào. Danh sách đã làm là tùy chọn (không tính là thiếu). */
 export function viecKhai(d: DiaBan): ViecKhai[] {
   return [
-    { nhan: 'Mã xã', ngan: 'Mã xã', co: !!d.ma_xa, muc: 'xa', goi_y: d.ma_xa || 'Mã ĐVHC 5 chữ số — vào cột B của báo cáo BIEU 01' },
-    { nhan: 'Địa chỉ 2 cấp', ngan: 'Địa chỉ', co: d.dia_chi_2_cap, muc: 'xa', goi_y: 'Cấp xã và các xã cũ ở hộp Sửa xã — dòng Kính gửi của đơn, cột Q của báo cáo' },
-    { nhan: 'Danh sách thôn', ngan: 'Thôn', co: d.so_thon > 0, muc: 'thon', goi_y: d.so_thon ? `${d.so_thon} thôn` : 'Mỗi thôn một thư mục hồ sơ và một phiên OCR' },
-    { nhan: 'Tờ bản đồ của thôn', ngan: 'Tờ', co: d.so_to > 0, muc: 'to', goi_y: d.so_to ? `${d.so_to} tờ đã gán thôn` : 'Tiến độ, Báo cáo ngày, tách theo thôn dùng bảng tờ này' },
-    { nhan: 'Quy đổi tờ', ngan: 'Quy đổi', co: d.quy_doi_to, muc: 'to', goi_y: 'Tờ ghi trên GCN → tờ bản đồ địa chính (cột V của báo cáo)' },
+    { nhan: 'Mã xã', ngan: 'Mã xã', co: !!d.ma_xa, muc: 'xa', goi_y: d.ma_xa || 'Mã ĐVHC 5 chữ số' },
+    { nhan: 'Địa chỉ 2 cấp', ngan: 'Địa chỉ', co: d.dia_chi_2_cap, muc: 'xa', goi_y: 'Cấp xã và các xã cũ đã sáp nhập' },
+    { nhan: 'Danh sách thôn', ngan: 'Thôn', co: d.so_thon > 0, muc: 'thon', goi_y: d.so_thon ? `${d.so_thon} thôn` : 'Chưa có thôn nào' },
+    { nhan: 'Tờ bản đồ của thôn', ngan: 'Tờ', co: d.so_to > 0, muc: 'to', goi_y: d.so_to ? `${d.so_to} tờ đã gán thôn` : 'Chưa gán tờ cho thôn' },
+    { nhan: 'Quy đổi tờ', ngan: 'Quy đổi', co: d.quy_doi_to, muc: 'to', goi_y: 'Tờ ghi trên GCN → tờ bản đồ địa chính' },
     { nhan: 'Danh sách đã làm', ngan: 'Đã làm', co: !!d.da_lam, muc: 'xa', duong: '/', tuy_chon: true,
-      goi_y: d.da_lam || 'Báo cáo BIEU 01 của hồ sơ đã nhập trước đây — chọn ở ô Tổng hợp thửa đã xử lý của Bước 1' },
+      goi_y: d.da_lam || 'Hồ sơ đã nhập trước đây — chọn ở Bước 1' },
   ]
 }
 

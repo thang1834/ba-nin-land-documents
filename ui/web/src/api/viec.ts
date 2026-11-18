@@ -51,10 +51,8 @@ export const viec = reactive({ tt: null as TrangThaiViec | null, loi: '' })
 /** Số lần hỏi trạng thái liên tiếp không tới được máy chủ thì coi là mất kết nối (1 s / 3 s / 6 s một lần — xem nhip()). */
 export const NHIP_BAO_MAT = 3
 export const CAU_MAT_KET_NOI = 'Mất kết nối với máy chủ — đang thử lại…'
-export const CAU_MAT_KET_NOI_GIAI_THICH = 'Số liệu trên trang đang đứng yên, nút bấm chưa có tác dụng. Kiểm cửa sổ đen hoặc biểu tượng ở '
-  + 'khay của chay_giao_dien.bat còn chạy không; nối lại được thì dải này tự mất.'
-export const CAU_VIEC_NGAT = 'Máy chủ giao diện đã tắt hoặc khởi động lại giữa lúc việc đang chạy nên việc dừng giữa chừng — bấm chạy lại '
-  + 'việc này.'
+export const CAU_MAT_KET_NOI_GIAI_THICH = 'Nút bấm tạm chưa có tác dụng — kiểm chay_giao_dien.bat còn chạy không.'
+export const CAU_VIEC_NGAT = 'Máy chủ giao diện tắt giữa lúc việc đang chạy — chạy lại việc này.'
 
 /** hong: số lần hỏi hỏng liên tiếp; mat: đang hiện dải mất kết nối; viecNgat: nhãn việc vừa bị ngắt ('' = không có, đóng dải thì xóa). */
 export const ketNoi = reactive({ hong: 0, mat: false, viecNgat: '' })

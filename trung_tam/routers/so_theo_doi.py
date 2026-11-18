@@ -95,8 +95,8 @@ def _ho_so_cua_dong(phien, ai, id_):
     if m is None:
         raise LoiApi(404, KHONG_CO, 'Dòng này chưa ghi mã hồ sơ ở cột Hồ sơ GCN/GT hay Đơn ĐKĐĐ.')
     if m['ho_so_id'] is None:
-        raise LoiApi(404, 'chua_co_ho_so', f'Chưa có hồ sơ {m["ma"]} trên máy chủ trung tâm: hồ sơ chưa OCR, hoặc mã gõ tay trong sổ sai — '
-                     'kiểm lại mã ở cột Hồ sơ GCN/GT / Đơn ĐKĐĐ.')
+        raise LoiApi(404, 'chua_co_ho_so', f'Chưa có hồ sơ {m["ma"]} trên máy chủ (chưa OCR, hoặc mã trong sổ sai) — kiểm lại mã ở cột '
+                     'Hồ sơ GCN/GT / Đơn ĐKĐĐ.')
     return m['ma'], m['phien'], m['ho_so_id']
 
 

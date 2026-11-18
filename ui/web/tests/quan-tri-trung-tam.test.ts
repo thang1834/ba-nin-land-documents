@@ -117,7 +117,7 @@ describe('người dùng và quyền', () => {
     _datMoiTruong(async () => { throw new Error('không được gọi') }, null)
     const qt = taoQuanTri()
     expect(await qt.nap()).toBe(false)
-    expect(qt.tt.loi).toContain('Chưa đăng nhập máy chủ trung tâm')
+    expect(qt.tt.loi).toContain('Chưa đăng nhập')
     expect(qt.tt.daNap).toBe(true)
   })
 })

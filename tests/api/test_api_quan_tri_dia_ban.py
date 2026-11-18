@@ -33,10 +33,9 @@ def _hai_dia_ban(cfg, may):
 def test_kiem_ten_may(dia_ban_tam, may):
     d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': ' Bắc  Ninh ', 'phuong': 'Cẩm Lý'}).json()
     assert d['du'] and d['ma'] == 'bac_ninh/cam_ly' and d['nhanh'] == 'may' and d['nut'] == 'Tạo địa bàn' and not d['da_co']
-    assert d['tinh'] == 'Bắc Ninh' and d['chu_thich'] == ('Thư mục sẽ tạo: `data/bac_ninh/cam_ly/dau_vao/` — nơi đặt Excel TDP, PDF '
-                                                          'quét, bản đồ .dgn.')
+    assert d['tinh'] == 'Bắc Ninh' and d['chu_thich'] == 'Sẽ tạo địa bàn `bac_ninh/cam_ly`.'
     d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'T', 'phuong': 'P'}).json()
-    assert d['da_co'] and d['nut'] == 'Chuyển sang' and d['chu_thich'].startswith('Đã có `data/t/p/` — chuyển sang địa bàn này')
+    assert d['da_co'] and d['nut'] == 'Chuyển sang' and d['chu_thich'].startswith('Đã có địa bàn `t/p` — bấm Chuyển sang')
     d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh"; echo x', 'phuong': 'P'}).json()
     assert not d['du'] and d['loi'] == ['Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )']                   # D.25
     d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'A', 'phuong': 'B', 'ma_xa': '123'}).json()
@@ -104,7 +103,7 @@ def test_sua_xa_ten_va_ma_xa(dia_ban_tam, may, may_khac, dv, kich_ban):
     assert (tq['t/p']['ten_xa'], tq['t/p']['ma_xa']) == ('Phường P', '07519')
     f.write_text('{"ma_xa": "0751', encoding='utf-8')                                                             # file hỏng
     r = may.put(f'{URL}/xa', json={'dia_ban': 't/p', 'ten': 'P', 'ma_xa': '01234'})
-    assert r.status_code == 422 and 'không ghi đè file hỏng' in r.json()['loi'] and f.read_text(encoding='utf-8') == '{"ma_xa": "0751'
+    assert r.status_code == 422 and '(file hỏng)' in r.json()['loi'] and f.read_text(encoding='utf-8') == '{"ma_xa": "0751'
     f.write_text('{}', encoding='utf-8')
     _hai_dia_ban(cfg, may)                                                                                       # B1: tab khác vẫn mang t/p
     r = may_khac.put(f'{URL}/xa', json={'dia_ban': 't/p', 'ten': 'P', 'ma_xa': '01234'})
@@ -196,8 +195,7 @@ def test_chuyen_sang_bao_ro_ghi_de_ten_va_ma_xa(dia_ban_tam, may):
     d = may.post('/api/quan-tri-dia-ban/kiem-ten', json=than).json()
     assert d['da_co'] and d['nut'] == 'Chuyển sang'
     assert d['ghi_de'] == ['Tên có dấu đang nhớ "Bắc Ninh › Cẩm Lý" sẽ đổi thành "Bắc Ninh › Cam Ly" — tên này in trên đơn Word và báo cáo.',
-                           'Mã xã đang khai 07519 sẽ đổi thành 07591 — mã này vào cột B báo cáo BIEU 01 và mã hồ sơ '
-                           'CHUACOGIAY_<mã xã>_<tờ>_<thửa>.']
+                           'Mã xã đang khai 07519 sẽ đổi thành 07591 — mã này dùng trong báo cáo BIEU 01 và mã hồ sơ.']
     assert may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý', 'ma_xa': '07519'}).json()['ghi_de'] == []
     assert may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'bac_ninh', 'phuong': 'cam_ly'}).json()['ghi_de'] == []   # gõ đúng mã: không nhớ tên
     r = may.post('/api/quan-tri-dia-ban/tao', json=than)

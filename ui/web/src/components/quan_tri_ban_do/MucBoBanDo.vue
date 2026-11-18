@@ -130,8 +130,8 @@ void napDoc()
 onBeforeUnmount(() => { daRoi = true; if (hen) clearTimeout(hen) })
 watch(() => tq.value?.dang_doc, d => { if (d) void napDoc() })
 
-const canhBaoDung = computed(() => (KHO.value ? 'Dừng đọc; các tờ đã đọc xong vẫn được đẩy lên kho, tờ đang đọc dở phải đọc lại.'
-  : 'Dừng hẳn lần đọc (kể cả MicroStation ngầm); các tờ đã đọc xong vẫn giữ, tờ đang đọc dở phải đọc lại.'))
+const canhBaoDung = computed(() => (KHO.value ? 'Tờ đã đọc xong vẫn lên kho, tờ đang đọc dở phải đọc lại.'
+  : 'Tờ đã đọc xong vẫn giữ, tờ đang đọc dở phải đọc lại.'))
 async function dung() {
   await api.post('/api/viec/dung')
   await capNhatViec()
@@ -144,12 +144,12 @@ const dongDangDoc = computed(() => {
   return `**Đang đọc bộ "${t.ten_bo}"**: ` + (f && f.length ? `${f.length} file — ${f.slice(0, 8).join(', ')}${f.length > 8 ? ' …' : ''}` : 'mọi file của bộ')
 })
 const COT_CHI_TIET: Cot[] = [{ khoa: 'to', nhan: 'Tờ', so: true }, { khoa: 'file', nhan: 'File' }, { khoa: 'thua', nhan: 'Thửa', so: true },
-  { khoa: 'co_so', nhan: 'Có số thửa', so: true }, { khoa: 'to_ghi', nhan: 'Tờ ghi', so: true, goiY: '"Tổng số thửa" ghi dưới khung tờ, lúc lập bản đồ' },
+  { khoa: 'co_so', nhan: 'Có số thửa', so: true }, { khoa: 'to_ghi', nhan: 'Tờ ghi', so: true, goiY: 'Tổng số thửa ghi dưới khung tờ' },
   // Thửa = Tờ ghi − Thiếu số + Số mới + Không số + Trùng (xuat_ban_do.lech_so_ghi)
-  { khoa: 'thieu', nhan: 'Thiếu số', so: true, goiY: 'Số 1…Tờ ghi không có thửa nào: bỏ khi chỉnh lý, nhãn đặt nhờ chưa ghép được, hoặc ranh chưa khép kín' },
-  { khoa: 'so_moi', nhan: 'Số mới', so: true, goiY: 'Số thửa ngoài 1…Tờ ghi, thường cấp khi chỉnh lý' },
-  { khoa: 'khong_so', nhan: 'Không số', so: true, goiY: 'Thửa không có nhãn số thửa (chưa quy chủ)' },
-  { khoa: 'trung', nhan: 'Trùng số', so: true, goiY: 'Thửa dư do một số thửa nằm ở nhiều thửa' },
+  { khoa: 'thieu', nhan: 'Thiếu số', so: true, goiY: 'Số trong 1…Tờ ghi không có thửa nào' },
+  { khoa: 'so_moi', nhan: 'Số mới', so: true, goiY: 'Số thửa ngoài 1…Tờ ghi' },
+  { khoa: 'khong_so', nhan: 'Không số', so: true, goiY: 'Thửa không có nhãn số thửa' },
+  { khoa: 'trung', nhan: 'Trùng số', so: true, goiY: 'Một số thửa nằm ở nhiều thửa' },
   { khoa: 'canh_bao', nhan: 'Cảnh báo', so: true },
   { khoa: 'loi', nhan: 'Lỗi' }]
 
@@ -206,14 +206,14 @@ const datChinh = useHanhDong(async (b: BoTq) => {
 const canBo = ref<BoTq | null>(null)
 const moBo = computed({ get: () => !!canBo.value, set: m => { if (!m) canBo.value = null } })
 const lyDoKhongBo = (b: BoTq) => (KHO.value ? 'Xóa bộ trên kho: làm trên Drive.'
-  : b.ma === chinh.value && dsBo.value.length > 1 ? 'Bộ chính không bỏ được khi còn bộ khác: đặt bộ khác làm bộ chính trước.' : '')
+  : b.ma === chinh.value && dsBo.value.length > 1 ? 'Đặt bộ khác làm bộ chính trước.' : '')
 const boBo = useHanhDong(async () => {
   const b = canBo.value
   if (!b) return
   const kq = await api.del<{ chinh: string | null }>(`${API}/bo`, { ma: b.ma })
   canBo.value = null
   if (maBo.value === b.ma) maBo.value = kq.chinh ?? ''
-  thongBao(`Đã bỏ bộ "${b.ten}" — file .dgn dời sang _cu_.`, 'success', 10)
+  thongBao(`Đã bỏ bộ "${b.ten}".`, 'success', 10)
   doi()
 })
 const docLaiKho = useHanhDong(async () => { await api.post(`${API}/doc-lai-kho`); doi(); await napBang() })
@@ -246,11 +246,9 @@ const taiLen = useHanhDong(async (ds: File[]) => {
 }, { imLang: true })
 watch(tepChon, ds => { if (ds?.length) void taiLen.chay([...ds]) })
 const nhanTai = computed(() => `Tải file .dgn ${KHO.value ? 'lên kho ' : ''}vào bộ "${boDang.value?.ten ?? ''}"`)
-const goiYTai = computed(() => (tq.value?.doc_duoc ? `Chọn là đọc ngay${KHO.value ? ' trên máy này' : ''}; cùng tên thì thay file cũ và đọc lại.`
-  : 'Máy này chỉ lưu file, không đọc; cùng tên thì thay file cũ.'))
-const GOI_Y_SO_TO = 'Bỏ trống = số đầu tiên trong tên file (dc85-4.dgn → 85). Chỉ dùng khi tải lên đúng 1 file, hoặc chọn đúng 1 dòng ở bảng file rồi '
-  + 'bấm "Đọc lại 1 file đã chọn thành tờ N" (tờ thật khác số trong tên file); file đã đọc ra nhiều tờ (file tổng) không nhận số tờ. Ô tự xóa sau '
-  + 'lần đọc đã dùng nó.'
+const goiYTai = computed(() => (tq.value?.doc_duoc ? 'Chọn là đọc ngay; file cùng tên bị thay.'
+  : 'Chỉ lưu file, không đọc; file cùng tên bị thay.'))
+const GOI_Y_SO_TO = 'Bỏ trống = lấy số trong tên file. Chỉ áp khi tải lên hoặc đọc lại đúng 1 file.'
 
 const toTay = computed(() => soToTay(soTo.value, chonFile.value, bang.value?.file ?? []))
 const doc = useHanhDong(async (kieu: 'can_doc' | 'chon' | 'tat_ca') => {
@@ -269,8 +267,7 @@ const doc = useHanhDong(async (kieu: 'can_doc' | 'chon' | 'tat_ca') => {
 }, { imLang: true })
 
 // ---- tờ không rõ nguồn
-const lyDoKhongRo = computed(() => (KHO.value ? 'file .dgn đã đổi tên / không còn trên kho, hoặc tờ đưa lên kho khi chưa ghi nguồn — đọc lại file .dgn của tờ để cập nhật'
-  : 'file .dgn đã bị xóa/đổi tên'))
+const lyDoKhongRo = computed(() => (KHO.value ? 'file .dgn đã đổi tên / không còn trên kho' : 'file .dgn đã bị xóa / đổi tên'))
 const loiXoa = ref('')
 async function xoaKhongRo() {
   loiXoa.value = ''
@@ -301,7 +298,7 @@ const chuyen = useHanhDong(async () => {
 
       <!-- bố cục phẳng cũ: chỉ cảnh báo + nút chuyển -->
       <template v-if="tq.phang">
-        <HopThongBao muc="warning" :cau="`Dữ liệu bản đồ đang nằm phẳng (${tq.phang.so_dgn} file .dgn, ${tq.phang.so_to} tờ). Bản đồ chia theo **bộ** (mỗi xã cũ một bộ) để chồng lớp so sánh. Bấm để chuyển toàn bộ vào bộ &quot;${tq.phang.ten_bo}&quot; (${tq.phang.thu_muc}) — đổi chỗ file, không chép, vài giây.`" />
+        <HopThongBao muc="warning" :cau="`Bản đồ chưa chia bộ (${tq.phang.so_dgn} file .dgn, ${tq.phang.so_to} tờ). Bấm để chuyển toàn bộ vào bộ &quot;${tq.phang.ten_bo}&quot;.`" />
         <div><UButton :label="`Chuyển vào bộ &quot;${tq.phang.ten_bo}&quot;`" color="primary" :loading="chuyen.dang.value" @click="chuyen.chay()" /></div>
       </template>
 
@@ -314,7 +311,7 @@ const chuyen = useHanhDong(async () => {
               <span class="text-sm font-normal text-[var(--gtdd-chu-phu)]">— {{ dsBo.length }} bộ, {{ tongTo }} tờ đã đọc{{ KHO ? ' · trên kho' : '' }}{{ dangDoc ? ' · ĐANG ĐỌC' : '' }}</span>
             </h2>
             <template v-if="KHO">
-              <UTooltip text="Đọc lại bộ, tờ và file .dgn trên kho (tự đọc lại sau 1 phút)">
+              <UTooltip text="Đọc lại kho">
                 <UButton label="Đọc lại kho" :icon="bieuTuong('doc_lai')" color="neutral" variant="outline" size="sm" :loading="docLaiKho.dang.value" @click="docLaiKho.chay()" />
               </UTooltip>
               <UButton v-if="bang?.link" label="Mở trên Drive" :to="bang.link" target="_blank" :icon="bieuTuong('folder_open')" color="neutral" variant="outline" size="sm" />
@@ -325,10 +322,10 @@ const chuyen = useHanhDong(async () => {
                       :lop-dong="b => (b.ma === maBo ? 'gtdd-qt-dang-lam' : '')">
             <template #o-bo="{ dong }">
               <div class="flex items-center gap-2">
-                <span class="gtdd-bbd-mau" :style="{ background: dong.mau }" :title="`Màu viền khi là bộ so sánh: ${dong.mau}`" />
+                <span class="gtdd-bbd-mau" :style="{ background: dong.mau }" :title="`Màu viền: ${dong.mau}`" />
                 <span class="font-medium">{{ dong.ten }}</span>
                 <UBadge v-if="dong.ma === chinh" label="Bộ chính" color="neutral" variant="subtle" size="sm"
-                        title="Bộ chính: tô màu theo Bước 1 và nhận quy chủ ở cách xem Theo bộ của trang Bản đồ" />
+                        title="Bộ tô màu và quy chủ trên trang Bản đồ" />
               </div>
             </template>
             <template #o-xa_cu="{ dong }">
@@ -352,7 +349,7 @@ const chuyen = useHanhDong(async () => {
             </template>
           </BangDuLieu>
           <UEmpty v-else :icon="bieuTuong('map')" title="Chưa có bộ bản đồ nào"
-                  description="Mỗi xã cũ một bộ (ví dụ Cẩm Lý, Vũ Xá). Bấm Thêm bộ rồi tải file .dgn vào bộ." variant="naked" />
+                  description="Bấm Thêm bộ rồi tải file .dgn vào bộ." variant="naked" />
         </section>
 
         <!-- lần đọc bản đồ (của cả địa bàn) -->
@@ -369,14 +366,14 @@ const chuyen = useHanhDong(async () => {
             <HopThongBao v-else muc="info" :cau="`⏳ ${tt.cau} (${tt.da_chay})`" />
           </template>
           <HopThongBao v-else-if="tt.tinh_trang === 'ngam'" muc="warning"
-                       cau="Đang có lần đọc bản đồ ngầm (mở bằng xuat_ban_do_ngam.bat) — nút Đọc / Bỏ / tải .dgn khóa tới khi xong. Tiến độ hiện ở cửa sổ đen của lần đọc đó." />
+                       cau="Đang có lần đọc bản đồ ngầm — chờ xong mới đọc, bỏ bộ hay tải .dgn được." />
           <template v-else-if="tt.tinh_trang === 'xong'">
             <HopThongBao :muc="tt.muc" :cau="(tt.cung_dia_ban ? '' : `Địa bàn ${tt.dia_ban}: `) + (tt.cau ?? '')" />
             <ul v-if="tt.loi?.length" class="list-disc pl-6 text-sm">
               <li v-for="(l, i) in tt.loi" :key="i"><b>{{ l.ten }}</b>: {{ l.ly_do }}<template v-if="l.goi_y"> — <i>cách xử lý:</i> {{ l.goi_y }}</template></li>
             </ul>
             <p v-if="tt.loi_them" class="text-sm text-[var(--gtdd-chu-phu)]">… và {{ tt.loi_them }} lỗi nữa (xem log).</p>
-            <HopThongBao v-if="tt.luu_kho" muc="warning" :cau="`Lưu lên kho: ${tt.luu_kho} — xem log để biết file nào.`" />
+            <HopThongBao v-if="tt.luu_kho" muc="warning" :cau="`Lưu lên kho: ${tt.luu_kho} — xem log.`" />
             <UCollapsible v-if="tt.chi_tiet?.length">
               <UButton :label="`Chi tiết ${tt.chi_tiet.length} tờ`" color="neutral" variant="ghost" :trailing-icon="bieuTuong('mo_rong')" />
               <template #content><BangChiDoc :cot="COT_CHI_TIET" :dong="tt.chi_tiet" :cao="360" ten-csv="chi_tiet_doc_ban_do" /></template>
@@ -408,7 +405,7 @@ const chuyen = useHanhDong(async () => {
             </UFormField>
           </div>
           <p v-if="taiLen.dang.value" class="text-sm">{{ KHO ? 'Đang tải file .dgn lên kho…' : 'Đang lưu file .dgn…' }}</p>
-          <HopThongBao v-if="!tq.doc_duoc" muc="info" :cau="`${tq.ly_do_khong_doc}. Tờ đã đọc vẫn xem và cập nhật được; tải .dgn lên thì chỉ lưu file, đọc ở máy Windows.`" />
+          <HopThongBao v-if="!tq.doc_duoc" muc="info" :cau="`${tq.ly_do_khong_doc}. Tải .dgn lên chỉ lưu file, đọc ở máy Windows.`" />
           <HopThongBao v-if="loiDoc" muc="error" :cau="loiDoc" />
           <HopThongBao v-if="tinDoc" muc="info" :cau="tinDoc" />
 
@@ -423,28 +420,28 @@ const chuyen = useHanhDong(async () => {
                 <template #mo-rong="{ dong }"><p class="px-3 py-1 text-sm whitespace-normal text-[var(--ui-error)]">{{ dong.loi }}</p></template>
               </BangDuLieu>
               <div class="flex flex-wrap items-center gap-2">
-                <UTooltip text="Chưa đọc, cần đọc lại (file mới hơn lần đọc) hoặc lỗi">
+                <UTooltip text="File chưa đọc, đã sửa hoặc lỗi">
                   <UButton :label="`Đọc ${bang.can_doc.length} file cần đọc`" color="primary" :icon="bieuTuong('chay')" :loading="doc.dang.value"
                            :disabled="dangDoc || !bang.can_doc.length || !tq.doc_duoc" @click="doc.chay('can_doc')" />
                 </UTooltip>
-                <UTooltip text="Chọn đúng 1 file: dùng cả ô &quot;Số tờ (tùy chọn)&quot; ở trên nếu đã gõ (trừ file tổng nhiều tờ)">
+                <UTooltip text="Chọn đúng 1 file thì áp cả ô Số tờ">
                   <UButton :label="nhanDocChon(chonFile.length, toTay)" color="neutral" variant="outline" :disabled="dangDoc || !chonFile.length || !tq.doc_duoc" @click="doc.chay('chon')" />
                 </UTooltip>
                 <!-- đứng cạnh nút chính nên dễ bấm nhầm — đọc đè mọi tờ chỉ chạy sau bước xác nhận -->
                 <ConfirmPopover nhan-nut="Đọc lại tất cả" :xac-nhan="`Xác nhận đọc lại ${bang.file.length} file`" :khoa="dangDoc || !tq.doc_duoc"
-                                canh-bao="Đọc lại mọi file của bộ qua MicroStation, ghi đè tờ đã có." :hanh-dong="() => doc.chay('tat_ca')" />
+                                canh-bao="Đọc lại mọi file của bộ, ghi đè tờ đã có." :hanh-dong="() => doc.chay('tat_ca')" />
               </div>
             </template>
             <UEmpty v-else :icon="bieuTuong('inbox')" :title="`Bộ &quot;${bang.ten}&quot; chưa có file .dgn nào${KHO ? ' trên kho' : ''}`"
-                    :description="KHO ? 'Tải lên ở trên.' : `Tải lên ở trên hoặc chép vào ${bang.thu_muc}.`" variant="naked" size="sm" />
+                    description="Tải lên ở trên." variant="naked" size="sm" />
 
             <!-- tờ không rõ nguồn -->
             <template v-if="bang.khong_ro.length">
-              <p class="text-sm"><b>{{ bang.khong_ro.length }} tờ không rõ nguồn</b> ({{ lyDoKhongRo }}, tờ vẫn hiện trên bản đồ):
+              <p class="text-sm"><b>{{ bang.khong_ro.length }} tờ không rõ nguồn</b> ({{ lyDoKhongRo }}):
                 {{ bang.khong_ro.slice(0, 20).map(t => `${t.to} (${t.nguon})`).join(', ') }}{{ bang.khong_ro.length > 20 ? ' …' : '' }}</p>
               <div v-if="!KHO">
                 <ConfirmPopover :nhan-nut="`Xóa ${bang.khong_ro.length} tờ không rõ nguồn`" xac-nhan="Xóa hẳn" :khoa="dangDoc"
-                                mo-ta="Xóa JSON + dữ liệu thô của các tờ này. Không hoàn tác được." :hanh-dong="xoaKhongRo" />
+                                mo-ta="Xóa dữ liệu của các tờ này. Không hoàn tác được." :hanh-dong="xoaKhongRo" />
               </div>
               <HopThongBao v-if="loiXoa" muc="warning" :cau="loiXoa" />
             </template>
@@ -456,8 +453,7 @@ const chuyen = useHanhDong(async () => {
     <UModal v-model:open="moHop" :title="hop?.ma == null ? 'Thêm bộ bản đồ' : `Sửa bộ &quot;${boSua?.ten ?? ''}&quot;`" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div v-if="hop" class="flex flex-col gap-3">
-          <UFormField :label="hop.ma === null ? 'Tên bộ (ví dụ Vũ Xá)' : 'Tên hiển thị của bộ'"
-                      :help="hop.ma === null ? 'Tên thư mục tự đặt theo tên, bỏ dấu: &quot;Vũ Xá&quot; → vu_xa' : 'Thư mục của bộ không đổi tên.'">
+          <UFormField :label="hop.ma === null ? 'Tên bộ (ví dụ Vũ Xá)' : 'Tên hiển thị của bộ'">
             <UInput v-model="hop.ten" class="w-full" />
           </UFormField>
           <UFormField label="Màu viền khi là bộ so sánh">
@@ -469,7 +465,7 @@ const chuyen = useHanhDong(async () => {
             </UPopover>
           </UFormField>
           <UFormField v-if="hop.ma !== null && lcXa.length > 1" label="Thuộc xã cũ"
-                      help="Bộ thuộc xã cũ thì vào cách xem &quot;Tờ 2 cấp&quot; của trang Bản đồ: số tờ của bộ quy đổi sang số tờ sau sáp nhập.">
+                      help="Số tờ của bộ được quy đổi sang tờ sau sáp nhập.">
             <USelect v-model="hop.xa_cu" :items="lcXa" class="w-full" />
           </UFormField>
           <UAlert v-if="loiHop" color="error" variant="subtle" :description="loiHop" />
@@ -486,9 +482,8 @@ const chuyen = useHanhDong(async () => {
     <UModal v-model:open="moBo" title="Bỏ bộ bản đồ" :ui="{ content: 'max-w-md' }">
       <template #body>
         <p v-if="canBo" class="text-sm">
-          Bỏ bộ <strong>{{ canBo.ten }}</strong>: <strong>toàn bộ</strong> file .dgn của bộ được dời sang
-          <code>dau_vao/ban_do/_cu_&lt;giờ&gt;/</code> (không xóa — chép về <code>dau_vao/ban_do/{{ canBo.ma }}/</code> là dùng lại) và
-          {{ canBo.so_to }} tờ đã đọc bị bỏ (đọc lại được từ .dgn).
+          Bỏ bộ <strong>{{ canBo.ten }}</strong>: file .dgn của bộ được cất sang thư mục cũ (không xóa) và {{ canBo.so_to }} tờ đã đọc
+          bị bỏ (đọc lại được từ .dgn).
         </p>
       </template>
       <template #footer>

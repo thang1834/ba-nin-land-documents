@@ -29,8 +29,8 @@ import { baoCaoNgay } from './nguon'
 
 const NHAN = 'Báo cáo ngày'
 const COT_TRIEN_KHAI = ['thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'] as const
-const CHU_TU_DEM = 'Tự đếm từ sổ bàn giao (báo cáo Bước 5 đã đánh dấu bàn giao) — gõ số để nhập tay thay'
-const CANH_BAO_DUNG = 'Dừng giữa chừng: file báo cáo có thể chưa ghi số liệu hôm nay — bấm ▶ Cập nhật hôm nay lại sau.'
+const CHU_TU_DEM = 'Tự đếm từ sổ bàn giao; gõ số để thay'
+const CANH_BAO_DUNG = 'Đã dừng giữa chừng: số liệu hôm nay có thể chưa ghi — bấm ▶ Cập nhật hôm nay lại.'
 
 interface TomTat {
   luc: string; ngay: string; may: string; email: string
@@ -165,7 +165,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
     <template v-else-if="tt">
       <HopThongBao v-if="tt.loi_thon" muc="error" :cau="tt.loi_thon" />
       <HopThongBao v-else-if="!tt.thon.length && !tt.co_file" muc="warning"
-                   :cau="`Chưa có thôn / TDP nào${coWeb ? '' : ' trong thon.json'} của địa bàn — ${cauKhaiThon()} rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.`" />
+                   :cau="`Chưa có thôn / TDP nào — ${cauKhaiThon()} rồi mở lại trang.`" />
       <HopThongBao v-else-if="loiTao" :muc="loiTaoQuyen ? 'warning' : 'error'" :cau="loiTao" />
 
       <template v-if="tt.co_file">
@@ -185,7 +185,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
             <template v-else-if="tt.tom_tat">Lần cập nhật gần nhất: {{ tt.tom_tat.luc }} — máy {{ tt.tom_tat.may
             }}<template v-if="tt.tom_tat.email"> ({{ tt.tom_tat.email }})</template>.</template>
             <template v-else-if="!tt.loi_tom_tat">Chưa cập nhật lần nào.</template>
-            <template v-if="chiXem"> Tài khoản chỉ có quyền xem địa bàn này — không cập nhật, không lưu số nhập tay được.</template>
+            <template v-if="chiXem"> Bạn chỉ có quyền xem địa bàn này.</template>
           </span>
         </div>
         <JobPanel :nhan="NHAN" :canh-bao-dung="CANH_BAO_DUNG" tieu-de-log="Log lần cập nhật" :so-dong-chay="30" :so-dong-xong="60"
@@ -285,7 +285,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                 </tfoot>
               </table>
             </div>
-            <p v-if="bc.chua_cap_nhat" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="File chưa có số liệu — bấm **▶ Cập nhật hôm nay**." /></p>
+            <p v-if="bc.chua_cap_nhat" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Chưa có số liệu — bấm **▶ Cập nhật hôm nay**." /></p>
             <p v-if="bc.ghi_chu" class="text-sm text-[var(--gtdd-chu-phu)]">{{ bc.ghi_chu }}</p>
           </section>
 
@@ -371,10 +371,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
               </table>
             </div>
             <p class="text-sm text-[var(--gtdd-chu-phu)]">
-              <em>Tổng phải làm</em> là số thửa của danh sách phân loại thuộc thôn theo tờ bản đồ; dòng TỔNG CỘNG của cột này là
-              <em>Tổng phân khai 2026–2027</em> của thôn ở bảng trên. Dòng <em>Chưa khớp danh sách phân khai</em> là thửa trên hồ sơ đã thu
-              chưa khớp được với danh sách phân loại (chưa chắc nằm ngoài phân khai — lý do xem bảng Lưu ý bên dưới) — không có Tổng phải làm, không tính vào Còn lại phải làm. Dòng TỔNG CỘNG tính theo số
-              đã lưu trong file. Ô để trống = chưa nhập.
+              Dòng <em>Chưa khớp danh sách phân khai</em> không tính vào Còn lại phải làm (lý do xem bảng Lưu ý bên dưới). Ô trống = chưa nhập.
             </p>
           </section>
 
@@ -385,7 +382,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
             <BangTinh :cot="b.cot" :dong="b.dong" />
           </section>
         </template>
-        <KhungCho v-else :dong="6" cau="Đang đọc file báo cáo…" />
+        <KhungCho v-else :dong="6" cau="Đang đọc báo cáo…" />
       </template>
     </template>
     <KhungCho v-else :dong="6" cau="Đang đọc báo cáo ngày…" />

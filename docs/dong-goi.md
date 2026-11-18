@@ -242,7 +242,7 @@ Ra `dist/BaNin_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin/`.
 
 - Python của gói không có `rapidocr`, `onnxruntime` (mục 1). `PHIEN_BAN.txt` thêm dòng `OCR: không kèm trên máy …` (`dong_goi.DAU_KHONG_KEM_OCR`) → `config.KHONG_KEM_OCR` và `config.KHONG_OCR` bật. Dòng này **không** là dòng loại gói: gói vẫn loại `BaNin` (`trung_tam/goi_ma.loai_goi`).
 - Trang **Chạy bước OCR**: *Trên máy này* chỉ còn Bước 5 (`commands.buoc_cua`); *Máy chủ trung tâm* (chọn Nơi làm ở trang Cài đặt) chạy Bước 4 ở máy thợ như mọi bản.
-- Trang **Đổi tên theo mã GCN** vẫn có (khác bản `--khong-ocr` cũ): *Máy chủ trung tâm* làm ở máy thợ; *Trên máy này* chỉ hiện câu *Gói này không có OCR trên máy — việc đọc mã chạy ở máy chủ trung tâm…* (`KhungNoiLam` `chi-ocr`).
+- Trang **Đổi tên theo mã GCN** vẫn có (khác bản `--khong-ocr` cũ): *Máy chủ trung tâm* làm ở máy thợ; *Trên máy này* chỉ hiện câu *Gói này không có OCR trên máy — vào trang Cài đặt, chọn Nơi làm = Máy chủ trung tâm.* (`KhungNoiLam` `chi-ocr`).
 - Mọi trang khác đầy đủ; phần quản trị theo đăng nhập (mục 1).
 - **Máy đang cài gói loại `BaNin_KhongOCR`** (gói `--khong-ocr` cũ): quản trị phát gói mặc định cho cả loại đó — `phat_hanh_goi.py … --loai BaNin_KhongOCR` — để app của máy đó thấy bản mới; cài xong máy đó thành loại `BaNin`. Máy dùng loại gói nào mà máy chủ không phát thì app 0.5.0 không có chỗ Cập nhật thư mục ([app-windows.md](app-windows.md) mục 5e).
 

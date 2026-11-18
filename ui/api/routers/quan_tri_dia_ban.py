@@ -130,8 +130,7 @@ def ghi_de(k, dv):
         f = config.duong_dan(dv.root, k['ma'])['DIA_BAN_PATH']
         ma_cu = config.doc_ma_xa(f, k['ma'])
         if ma_cu != k['ma_xa']:
-            out.append(f'Mã xã đang khai {ma_cu or "(chưa khai)"} sẽ đổi thành {k["ma_xa"]} — mã này vào cột B báo cáo BIEU 01 và mã hồ sơ '
-                       'CHUACOGIAY_<mã xã>_<tờ>_<thửa>.')
+            out.append(f'Mã xã đang khai {ma_cu or "(chưa khai)"} sẽ đổi thành {k["ma_xa"]} — mã này dùng trong báo cáo BIEU 01 và mã hồ sơ.')
     return out
 
 
@@ -152,8 +151,8 @@ def kiem(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
         k = kiem_ten(than, dv)
         cau = ''
         if k['du']:
-            cau = (f'Đã có `data/{k["ma"]}/` — chuyển sang địa bàn này; tên vừa gõ sẽ hiện ở ô Địa bàn.' if k['da_co'] else
-                   f'Thư mục sẽ tạo: `data/{k["ma"]}/dau_vao/` — nơi đặt Excel TDP, PDF quét, bản đồ .dgn.')
+            cau = (f'Đã có địa bàn `{k["ma"]}` — bấm Chuyển sang để làm việc ở đó.' if k['da_co'] else
+                   f'Sẽ tạo địa bàn `{k["ma"]}`.')
         return {**k, 'nhanh': 'may', 'chu_thich': cau, 'nut': 'Chuyển sang' if k['da_co'] else 'Tạo địa bàn', 'ghi_de': ghi_de(k, dv)}
     dv.kho.can_dang_nhap()
     quan_tri = _la_quan_tri(dv)
@@ -161,15 +160,12 @@ def kiem(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
     email = dv.kho.email()
     if quan_tri:
         return {**k, 'nhanh': 'kho_quan_tri', 'email': email,
-                'chu_thich_dau': 'Máy quản trị: tạo ngay trên kho bằng tài khoản kho, rồi cấp cho các Gmail dưới đây quyền sửa địa bàn và '
-                                 '`_he_thong`, xem `templates`, `chuan`.',
+                'chu_thich_dau': 'Tạo ngay trên kho bằng tài khoản kho và cấp quyền cho các Gmail dưới đây.',
                 'chu_thich': f'Sẽ tạo `{k["ma"]}` — tên trên Drive "{k["tinh"]}/{k["phuong"]}".' if k['du'] and not k['da_co'] else ''}
     cho = next((y for y in kho_ui.yeu_cau_dia_ban_cua_toi() if y.get('ma') == k['ma']), None) if k['du'] else None
     return {**k, 'nhanh': 'kho_thanh_vien', 'email': email,
-            'chu_thich_dau': 'Chế độ kho: địa bàn mới do quản trị tạo trên kho rồi chia sẻ cho Gmail của bạn, app không tự tạo — bấm gửi '
-                             'yêu cầu, quản trị thấy ở trang Quản trị (nhóm Kho Drive).',
-            'yeu_cau_dang_cho': (f'Đã gửi yêu cầu tạo "{cho.get("dia_ban")}" lúc {gio_may(cho.get("luc"))} — đang chờ quản trị. Làm xong '
-                                 'thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.') if cho else '',
+            'chu_thich_dau': 'Địa bàn mới do quản trị tạo trên kho — bấm gửi yêu cầu cho quản trị.',
+            'yeu_cau_dang_cho': (f'Đã gửi yêu cầu tạo "{cho.get("dia_ban")}" lúc {gio_may(cho.get("luc"))} — đang chờ quản trị.') if cho else '',
             'chu_thich': (f'Sẽ gửi quản trị yêu cầu tạo "{k["tinh"]}/{k["phuong"]}" và chia sẻ cho Gmail {email}.'
                           if k['du'] and not k['da_co'] and not cho else '')}
 
@@ -245,8 +241,7 @@ def yeu_cau(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
         except (KhoLoi, ValueError) as e:
             raise LoiApi(502, 'loi_kho', f'Không gửi được yêu cầu ({thong_bao.cau_loi(e)}) — nhắn quản trị tên địa bàn "{ten}" và Gmail '
                          f'{email}.') from None
-        return {'cau': f'Đã gửi quản trị yêu cầu tạo "{ten}" cho Gmail {email}. Quản trị tạo và chia sẻ xong thì địa bàn hiện trong ô '
-                       'Địa bàn sau tối đa 1 phút.'}
+        return {'cau': f'Đã gửi quản trị yêu cầu tạo "{ten}" cho Gmail {email} — tạo xong thì địa bàn hiện ở ô Địa bàn.'}
 
 
 # ---------------------------------------------------------------- hộp Sửa của dòng xã: tên có dấu + mã xã (dia_ban.json)
@@ -536,7 +531,7 @@ def cat(than: Cat, dv: DichVu = Depends(dich_vu)):
     việc thì chuyển sang địa bàn còn lại đầu tiên (không còn → chưa chọn). → ngữ cảnh mới + 'cat_vao'. Đây là lệnh đổi ngữ cảnh, không so
     header cũ."""
     if dv.kho.tren_kho():
-        raise LoiApi(409, CHI_CHE_DO_MAY, 'Chế độ kho: cất địa bàn chỉ làm ở chế độ máy — trên kho thì thu quyền của từng người ở mục Địa bàn & thành viên (nhóm Kho Drive).')
+        raise LoiApi(409, CHI_CHE_DO_MAY, 'Chế độ kho không cất địa bàn — thu quyền từng người ở mục Địa bàn & thành viên.')
     with dv.khoa_nc.ghi():
         dv.viec.can_ranh()
         ds = config.liet_ke_dia_ban(dv.root)
@@ -546,8 +541,8 @@ def cat(than: Cat, dv: DichVu = Depends(dich_vu)):
             so_nen.bo().chay_ngay_het()               # hẹn ghi sổ còn chờ của địa bàn: ghi nốt trước khi dời thư mục
             dich = QT.cat(dv.root, db)
         except OSError as e:
-            raise LoiApi(409, 'khong_cat_duoc', 'Không cất được địa bàn — có file hay thư mục của địa bàn đang mở ở chương trình khác (Excel, '
-                         f'Explorer…)? Đóng rồi làm lại. ({thong_bao.cau_loi(e)})') from None
+            raise LoiApi(409, 'khong_cat_duoc', 'Không cất được địa bàn — đóng file / thư mục của địa bàn đang mở (Excel, Explorer…) rồi '
+                         'làm lại.') from None
         if db == config.DIA_BAN:
             con = [d for d in ds if d != db]
             if con:

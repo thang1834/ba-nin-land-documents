@@ -101,8 +101,8 @@ def canh_bao_thu_muc(dv, p):
         trong = p.is_relative_to((Path(dv.root) / 'data').resolve())
     except (OSError, ValueError):
         trong = False
-    return ('Thư mục này nằm trong thư mục dữ liệu của chương trình — đổi tên file ở đây có thể làm lệch dữ liệu các bước. Thường chỉ đổi '
-            'tên thư mục PDF quét trước khi đưa vào.') if trong else ''
+    return ('Thư mục này nằm trong thư mục dữ liệu của chương trình — đổi tên file ở đây có thể làm lệch dữ liệu các bước.'
+            if trong else '')
 
 
 def doc_kho(dt, p, lan=5):
@@ -354,7 +354,7 @@ def doc(than: Doc, nc: NC = Depends(_ncg), dv: DichVu = Depends(dich_vu)):
     chua_doc = [t for t in tep if not dt._con_dung(t, kho.get(t.name))]
     from ocr import toa_do
     if chua_doc and not toa_do.co_rapidocr():
-        raise LoiApi(409, 'khong_rapidocr', 'Máy này chưa cài bộ đọc chữ RapidOCR nên không đọc được mã — báo quản trị cài rồi mở lại trang.')
+        raise LoiApi(409, 'khong_rapidocr', 'Máy này chưa cài bộ đọc chữ nên không đọc được mã — báo quản trị.')
     llm = than.llm and commands.ket_noi_ocr()[0]
     _, toi_da = dt.goi_y_song_song(dt.cau_hinh_may(), dt.so_viec_doc(chua_doc) or len(tep), dt.doc_toc_do())
     song_song = max(1, min(than.song_song, toi_da))

@@ -109,10 +109,10 @@ describe('BaoCaoTrungTam — hộp Báo cáo Bước 5 trên máy chủ trung t�
     expect(chu()).not.toContain('Gói hồ sơ ước khoảng')                           // mặc định Không xuất: không báo cỡ
     vm.xuatHoSo = 'theo-ho-so'
     await flushPromises()
-    expect(chu()).toContain('Gói hồ sơ ước khoảng 2 MB (3 tệp GCN / GT của hồ sơ có dòng Đã kiểm)')
+    expect(chu()).toContain('Gói hồ sơ ước khoảng 2 MB (3 tệp GCN / GT)')
     vm.phamVi = 'sua-sau-ban-giao'
     await flushPromises()
-    expect(chu()).toContain('Máy chủ chưa có tệp GCN / GT nào của các hồ sơ sẽ xuất')
+    expect(chu()).toContain('Chưa có tệp GCN / GT nào để kèm')
     vm.phamVi = 'tat-ca'
     await flushPromises()
     expect(chu()).toContain('Gói hồ sơ ước khoảng 7 MB (9 tệp')
@@ -121,7 +121,7 @@ describe('BaoCaoTrungTam — hộp Báo cáo Bước 5 trên máy chủ trung t�
     expect(goi.find(g => g.method === 'POST')).toEqual({ duong: '/api/v1/phien-ocr/5/bao-cao', method: 'POST',
       than: { bang: 'ra_soat.xlsx', tach_chua_dat: false, pham_vi: 'tat-ca', xuat_ho_so: 'theo-ho-so' } })
     // báo cáo có gói: nút Hồ sơ cạnh nút Tải về (kèm cỡ), nhãn cảnh báo khi gói thiếu tệp; bấm → xin vé rồi mở liên kết của vé
-    expect(chu()).toContain('gói hồ sơ: 1 tệp không còn trên máy chủ')
+    expect(chu()).toContain('gói hồ sơ: thiếu 1 tệp')
     const nut = document.body.querySelector<HTMLButtonElement>('button[aria-label="Tải gói hồ sơ GCN/GT của BaoCao_a.xlsx"]')!
     expect(nut.textContent).toContain('Hồ sơ (2 MB)')
     const bam: string[] = []

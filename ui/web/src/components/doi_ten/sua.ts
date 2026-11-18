@@ -29,8 +29,8 @@ export function nhanViecDoi(seDoi: number, soTach: number): string {
 
 /** Câu của hộp xác nhận: đổi tên file trên đĩa không có nút hoàn tác. */
 export function cauXacNhanDoi(viecDoi: string, soTach: number): string {
-  return `${viecDoi} trong thư mục này theo bảng trên. Không có nút hoàn tác — tên cũ của từng file ghi trong file nhật ký của lần đổi này.`
-    + (soTach ? ' GCN tách ra là file mới chỉ gồm các trang của GCN đó; file gốc không bị sửa, tách đủ mọi GCN thì được chuyển vào thư mục con _goc.' : '')
+  return `${viecDoi} theo bảng trên? Không hoàn tác được — tên cũ ghi trong nhật ký.`
+    + (soTach ? ' File gốc giữ nguyên, tách đủ GCN thì chuyển vào thư mục con _goc.' : '')
 }
 
 /** Câu hỏi lại khi rời trang mà bảng còn dòng đã sửa chưa đổi tên; không còn dòng nào → '' (đi luôn). */
@@ -47,8 +47,8 @@ export function cauConSuaDoiDiaBan(sua: Record<string, SuaDong>): string {
 
 /** Nút "N file đã đúng tên" trên bảng (gập / mở các dòng dongGap) và chữ gợi ý của nó. */
 export const NHAN_GAP = 'file đã đúng tên'
-export const TT_MO_GAP = 'Các file này không còn gì phải làm — bấm để mở danh sách (mở ra vẫn sửa mã được)'
-export const TT_THU_GAP = 'Bấm để thu các dòng đã đúng tên'
+export const TT_MO_GAP = 'Mở danh sách'
+export const TT_THU_GAP = 'Thu gọn'
 
 /** Tên các dòng gập dưới hàng "N file đã đúng tên" (12/11/2026), theo thứ tự bảng: tình trạng `da_dung` và người dùng CHƯA chạm.
  *  Dòng đã chạm ở lại bảng dù đang là Đã đúng tên — gõ mã ra đúng tên hiện tại thì ô đang gõ không biến mất dưới tay. */

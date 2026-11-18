@@ -28,14 +28,12 @@ LOAI = 'bao_cao_ngay'
 MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 LOI_DOC = (ValueError, OSError, zipfile.BadZipFile, KeyError)       # BadZipFile: xlsx hỏng / 0 byte (07 A.7, B.22)
 SO_TOI_DA = 9_999_999
-CAU_KHO = ('Báo cáo ngày hiện chỉ đọc dữ liệu trên máy (chế độ máy) — như cả trang Tiến độ. Chế độ kho Drive chưa hỗ trợ: dùng '
-           'trên máy quản trị hoặc máy đã kéo dữ liệu về.')
+CAU_KHO = 'Báo cáo ngày chưa dùng được ở chế độ kho Drive — xem trên máy quản trị.'
 
 
 def cau_chua_co_thon():
     """Câu khi địa bàn chưa có thôn nào: cách khai theo bản (config.cau_khai_dia_ban — bản đóng gói không có trang Quản trị địa bàn)."""
-    return ('Chưa có thôn / TDP nào trong thon.json của địa bàn — ' + config.cau_khai_dia_ban('thon')
-            + ' rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.')
+    return 'Chưa có thôn / TDP nào — ' + config.cau_khai_dia_ban('thon') + ' rồi mở lại trang.'
 
 
 CAU_DANG_MO = 'Không ghi được file báo cáo — file đang mở trong Excel? Đóng file rồi lưu lại.'
@@ -99,8 +97,7 @@ def trang_thai(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     try:
         tt = ng.doc_tom_tat()
     except LOI_DOC:                          # file có mà hỏng: không nói "Chưa cập nhật lần nào" (T2-207); không lộ tên lớp lỗi (07 A.1)
-        out['loi_tom_tat'] = (f'Không đọc được {_bc().TEN_TOM_TAT} (file cụt / hỏng) — thông tin lần cập nhật gần nhất không hiện; bấm '
-                              '**▶ Cập nhật hôm nay** để ghi lại.')
+        out['loi_tom_tat'] = 'Không đọc được thông tin lần cập nhật gần nhất — bấm **▶ Cập nhật hôm nay** để ghi lại.'
         tt = None
     if tt:
         out['tom_tat'] = tien_do_hien.tom_tat_bao_cao_ngay(tt)

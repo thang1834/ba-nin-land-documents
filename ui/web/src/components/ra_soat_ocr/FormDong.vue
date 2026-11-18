@@ -63,15 +63,14 @@ const TT = [
   { v: DA, bt: 'check_circle', mau: '#16a34a' },
   { v: LOAI, bt: 'block', mau: '#dc2626' },
 ] as const
-const TOOLTIP_C = 'Tự tính từ mã xã của địa bàn + T + U khi Lưu (sửa T/U là C đổi theo)'
-const TOOLTIP_J = 'Gõ hoặc dán tự do. Ngày viết kiểu nào (15/3/1965, 15-03-1965, 15031965, 1965-03-15) cũng tự thành 15/03/1965; chỉ có năm thì gõ năm (1965); chữ khác giữ nguyên như gõ.'
-const TOOLTIP_THEM = 'Thêm dòng chép: lưu ô đã sửa của dòng này (nếu có) rồi thêm dòng mới chép mọi ô đang hiện trên form (cùng hồ sơ, cùng ảnh, Chưa kiểm) và chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người'
+const TOOLTIP_C = 'Tự tính khi Lưu từ mã xã + T + U'
+const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/mm/yyyy'
 </script>
 
 <template>
   <div class="gtdd-form">
     <UAlert v-for="(x, i) in xungDot" :key="`xd${i}`" color="warning" variant="subtle"
-            :description="`Không lưu &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` — trên Sheet giờ là &quot;${x.hien_tai}&quot;` : ''}${x.moi !== undefined ? `, bạn vừa nhập &quot;${x.moi}&quot;` : ''}. Form đã hiện giá trị trên Sheet — sửa lại nếu cần rồi Lưu.`" />
+            :description="`Không lưu &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` — giờ là &quot;${x.hien_tai}&quot;` : ''}${x.moi !== undefined ? `, bạn nhập &quot;${x.moi}&quot;` : ''}. Form đã theo giá trị hiện có — sửa lại nếu cần rồi Lưu.`" />
     <div v-for="(h, ih) in hang" :key="ih" class="hang" :style="{ gridTemplateColumns: h.luoi }">
       <label v-for="c in h.cot" :key="c" class="o" @focusin="emit('tieu-diem', c)" @click="emit('tieu-diem', c)">
         <span class="nhan">{{ nhan(c) }}</span>
@@ -108,7 +107,7 @@ const TOOLTIP_THEM = 'Thêm dòng chép: lưu ô đã sửa của dòng này (n�
         <UButton :icon="bieuTuong('arrow_forward')" color="neutral" variant="outline" :disabled="dang" aria-label="Lưu và sang dòng kế" block
                  @click="emit('luu', 'ke')" />
       </UTooltip>
-      <UTooltip :text="TOOLTIP_THEM">
+      <UTooltip text="Thêm dòng chép">
         <UButton :icon="bieuTuong('add')" color="neutral" variant="outline" :disabled="dang" aria-label="Thêm dòng chép" block
                  @click="emit('luu', 'them')" />
       </UTooltip>
