@@ -37,6 +37,8 @@ ddk_<thôn>: dòng rà soát Loại bỏ, JSON vào _cu_ — core/go_phien; thư
 - 12/11/2026: mỗi dòng /da-luu, /da-luu/tim kèm 'khop' / 'khong_khop' — số thửa của đơn có / không có trong danh sách phân loại Bước 1
   (cùng nguồn POST /thua; địa bàn chưa có Bước 1 → None). SPA: đơn nhiều thửa chỉ ghi "N thửa" + dòng "a khớp · b không khớp".
 - 14/11/2026: GET /da-luu/in?ngay= — nút In cả ngày: mọi đơn của ngày, mỗi đơn GCN.pdf + GT.pdf đã lưu, ghép một PDF in hai mặt. Chỉ đọc.
+- 18/11/2026: GET /da-luu/tep?id=&loai=don|cccd|word — menu chuột phải của từng đơn (Xem PDF đơn / CCCD, Xuất Word (.docx), Xuất PDF);
+  nút Xuất file trên hàng nút đã bỏ. Chỉ đọc.
 - 18/11/2026: cột Theo ngày có cả hồ sơ đơn của các phiên ddk_<thôn> (quét / OCR — core/don_phien_ddk: ngày tới rõ từ 17.11 → đúng
   ngày, còn lại mục "Trước 17.11"); chỉ xem: GET /ho-so-ddk/tep?phien=&ma=&loai=don|cccd trả PDF. In cả ngày chỉ in đơn đã lưu.
 """
@@ -757,6 +759,36 @@ def in_ca_ngay(ngay: str = Query(..., max_length=10), nc: NC = Depends(nc_doc())
         raise LoiApi(422, 'loi_pdf', f'Có file đơn đã lưu hỏng, chưa ghép được: {thong_bao.cau_loi(e)}') from None
     ten = f'Don_{SD.nhan_ngay(ngay)}_{len(ds) - thieu}_don.pdf'
     return Response(pdf, media_type='application/pdf', headers={'Content-Disposition': f'inline; filename="{ten}"', 'X-GTDD-Thieu': str(thieu)})
+
+
+@router.get('/da-luu/tep', dependencies=[Depends(_chi_che_do_may)])
+def tep_da_luu(id: str = Query(..., max_length=40), loai: str = Query(..., pattern='^(don|cccd|word)$'), nc: NC = Depends(nc_doc())):
+    """Menu chuột phải của một đơn ở cột Theo ngày (18/11/2026 — người dùng: "chuột phải vào từng đơn để xuất file thủ công, bỏ nút xuất
+    file ở trên này đi"; "chuột phải vào đơn để preview đơn"): don / cccd = đúng "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" đã lưu (Xem PDF đơn,
+    Xuất PDF); word = .docx dựng lại từ dữ liệu đã lưu kèm chữ ký + thẻ đã lưu, ngày in trên đơn như lúc lưu (core/ky_bu.ngay_don). Đơn
+    không còn / file không còn → 404. Chỉ đọc."""
+    from ocr import ingest
+    so = so_don_cua(nc)
+    r = _ban_ghi(so, id)
+    ma, mau = r.get('ma') or '', r.get('mau') or ''
+    if loai == 'word':
+        try:
+            d = {**KB._du_lieu(mau, r.get('du_lieu')), 'ngay': KB.ngay_don(r)}
+        except (TypeError, ValueError):
+            raise LoiApi(422, 'khong_co_form', 'Dữ liệu đã lưu của đơn này không đọc được — xem PDF đơn.') from None
+        d = gan_anh(d, {loai_anh: b for loai_anh in SD.TEP_ANH if (b := so.anh(id, loai_anh))})
+        doc = dien(mau, d)
+        return _tai(DD.docx_bytes(doc), DD.MIME_DOCX, DD.ten_file(mau, d), 'Don_dang_ky.docx')
+    tm = _thu_muc_ho_so(ma, r.get('thon') or '', nc.dd)
+    ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
+    f = tm / f'{ten} - {"GCN" if loai == "don" else "GT"}.pdf' if tm else None
+    if f is None or not f.is_file():
+        raise LoiApi(404, 'khong_co', f'Đơn {ma} không còn file {"đơn" if loai == "don" else "CCCD"} trong thư mục hồ sơ.')
+    try:
+        du_lieu = f.read_bytes()
+    except OSError as e:
+        raise loi_os(e, 'Không đọc được file của đơn') from None
+    return Response(du_lieu, media_type='application/pdf', headers={'Content-Disposition': f"inline; filename*=UTF-8''{quote(f.name)}"})
 
 
 @router.get('/da-luu/tim', dependencies=[Depends(_chi_che_do_may)])

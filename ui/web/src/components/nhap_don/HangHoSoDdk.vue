@@ -1,14 +1,17 @@
 <script setup lang="ts">
 // Một hàng hồ sơ phiên đơn ĐKĐĐ ở cột Theo ngày (DonDaLuu.vue trên máy, DonTrungTam.vue máy chủ trung tâm — ho-so-ddk.ts): bấm → mở PDF
-// đơn; chuột phải (phím Menu / Shift + F10): mở PDF đơn / CCCD. Không sửa được ở trang Nhập đơn. Họ tên, mã là dữ liệu: chỉ hiện bằng {{ }}.
+// đơn; chuột phải (phím Menu / Shift + F10): Xem PDF đơn / CCCD, Xuất PDF (tải về). Không sửa được ở trang Nhập đơn. Họ tên, mã là dữ
+// liệu: chỉ hiện bằng {{ }}.
 import { bieuTuong } from '../../bieu-tuong'
-import { CAU_LOAI, cauHoSo, type HoSoDdk, MUC_PDF_CCCD, MUC_PDF_DON, NHAN_LOAI, nhanPhuHoSo } from './ho-so-ddk'
+import { MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF } from './da-luu'
+import { CAU_LOAI, cauHoSo, type HoSoDdk, NHAN_LOAI, nhanPhuHoSo } from './ho-so-ddk'
 
 const props = defineProps<{ h: HoSoDdk; nhanNgay?: string }>()
-const phat = defineEmits<{ mo: [loai: 'don' | 'cccd'] }>()
+const phat = defineEmits<{ mo: [loai: 'don' | 'cccd']; tai: [] }>()
 const muc = () => [
-  ...(props.h.co_don ? [{ label: MUC_PDF_DON, icon: bieuTuong('description'), onSelect: () => phat('mo', 'don') }] : []),
-  ...(props.h.co_gt ? [{ label: MUC_PDF_CCCD, icon: bieuTuong('description'), onSelect: () => phat('mo', 'cccd') }] : []),
+  ...(props.h.co_don ? [{ label: MUC_XEM_PDF, icon: bieuTuong('picture_as_pdf'), onSelect: () => phat('mo', 'don') }] : []),
+  ...(props.h.co_gt ? [{ label: MUC_XEM_CCCD, icon: bieuTuong('description'), onSelect: () => phat('mo', 'cccd') }] : []),
+  ...(props.h.co_don ? [{ label: MUC_XUAT_PDF, icon: bieuTuong('tai'), onSelect: () => phat('tai') }] : []),
 ]
 </script>
 

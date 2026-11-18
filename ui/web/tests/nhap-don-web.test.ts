@@ -11,7 +11,7 @@ import { type MacDinh, type PhienDon, quenDonNho, taoDon } from '../src/componen
 import {
   boSungCccdTt, CAU_BO_SUNG_CHUA_THE, CAU_KY_BU_CHUA_KY, CAU_KY_BU_KHONG_FORM, cauBamDon, cauDaCo, cauInNgay, type DaCoTt, dungDon, duongInNgay,
   goiWeb, kyBuDonTt, luaChonNguoiLam, MOI_NGUOI, thamNguoiLam,
-  napAnhDon, suaDuocDon, taiGiay, thanLuuDon,
+  napAnhDon, suaDuocDon, thanLuuDon,
 } from '../src/components/nhap_don/don-tt'
 
 interface Goi { duong: string; method: string; than: unknown; auth: string }
@@ -194,10 +194,10 @@ describe('Nhập đơn trên bản web', () => {
     expect([suaDuocDon(don('da_luu', 'may_tinh'), true), suaDuocDon(don('da_luu', 'dien_thoai'), true)]).toEqual([true, true])
     expect([suaDuocDon(don('da_luu', 'may_tinh'), false), suaDuocDon(don('da_chuyen', 'may_tinh'), true), suaDuocDon(don('da_chuyen', 'dien_thoai'), true)])
       .toEqual([false, false, false])
-    expect(cauBamDon(don('da_luu', 'may_tinh'), true)).toBe('Bấm để nạp vào form và sửa; chuột phải: mở PDF đơn, CCCD, Ghép chữ ký, Hủy đơn')
-    expect(cauBamDon(don('da_chuyen', 'may_tinh'), true)).toBe('Đơn đã chuyển vào OCR — không sửa được nữa. Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn')
-    expect(cauBamDon(don('da_luu', 'dien_thoai', null), true)).toBe('Đơn điện thoại gửi. Bấm để nạp vào form và sửa; chuột phải: mở PDF đơn, CCCD, Ghép chữ ký, Hủy đơn')
-    expect(cauBamDon(don('da_luu', 'may_tinh'), false)).toBe('Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn')   // trong app: như trước
+    expect(cauBamDon(don('da_luu', 'may_tinh'), true)).toBe('Bấm để nạp vào form và sửa; chuột phải: xem PDF đơn, CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn')
+    expect(cauBamDon(don('da_chuyen', 'may_tinh'), true)).toBe('Đơn đã chuyển vào OCR — không sửa được nữa. Bấm để xem PDF đơn; chuột phải: CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn')
+    expect(cauBamDon(don('da_luu', 'dien_thoai', null), true)).toBe('Đơn điện thoại gửi. Bấm để nạp vào form và sửa; chuột phải: xem PDF đơn, CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn')
+    expect(cauBamDon(don('da_luu', 'may_tinh'), false)).toBe('Bấm để xem PDF đơn; chuột phải: CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn')   // trong app: như trước
   })
 
   it('nạp ảnh (chọn file / Ký trên màn hình) → đơn đang mở trên máy chủ trung tâm, multipart giữ nguyên', async () => {
@@ -211,20 +211,11 @@ describe('Nhập đơn trên bản web', () => {
     await expect(napAnhDon(null, form)).rejects.toMatchObject({ ma: 'chua_dia_ban' })
   })
 
-  it('dựng đơn để lưu và xuất file đi máy chủ trung tâm', async () => {
-    const goi = datFetch(d => (d.endsWith('dung-don')
-      ? json({ ma: 'CHUACOGIAY_1_2_3', thon: 'Một', thon_ds: ['Một'], mau: 'dat_o', ho_ten: 'A', so_thua: 1, canh_bao: [], tep: {} })
-      : new Response(new Blob(['%PDF']), { headers: { 'Content-Disposition': "attachment; filename*=utf-8''Don%20th%E1%BB%AD.pdf" } })))
+  it('dựng đơn để lưu đi máy chủ trung tâm', async () => {
+    const goi = datFetch(() => json({ ma: 'CHUACOGIAY_1_2_3', thon: 'Một', thon_ds: ['Một'], mau: 'dat_o', ho_ten: 'A', so_thua: 1, canh_bao: [], tep: {} }))
     expect((await dungDon(7, { mau: 'dat_o', chi_kiem: true })).ma).toBe('CHUACOGIAY_1_2_3')
-    const tao = vi.fn(() => 'blob:gia')
-    Object.assign(URL, { createObjectURL: tao, revokeObjectURL: vi.fn() })
-    const bam = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
-    await taiGiay('pdf', 7, { mau: 'dat_o' }, 'Don.pdf')
-    expect(goi.map(x => `${x.method} ${x.duong}`)).toEqual(['POST /api/v1/dia-ban/7/nhap-don/dung-don', 'POST /api/v1/dia-ban/7/nhap-don/pdf'])
+    expect(goi.map(x => `${x.method} ${x.duong}`)).toEqual(['POST /api/v1/dia-ban/7/nhap-don/dung-don'])
     expect(goi[0]!.than).toEqual({ mau: 'dat_o', chi_kiem: true })
-    expect(tao).toHaveBeenCalledOnce()
-    expect(bam).toHaveBeenCalledOnce()
-    await expect(taiGiay('word', null, {}, 'Don.docx')).rejects.toMatchObject({ ma: 'chua_dia_ban' })
   })
 
   // ---- 17/11/2026 (lượt hai): ký bù + bổ sung CCCD cho đơn đã lưu trên máy chủ ngay tại máy tính

@@ -1140,3 +1140,26 @@ def test_da_luu_co_ho_so_phien_ddk(du_luu, may, monkeypatch):
     for tham in ({'phien': 'ocr_an_duc', 'ma': h['ma'], 'loai': 'don'}, {'phien': '../x', 'ma': h['ma'], 'loai': 'don'},
                  {'phien': 'ddk_an_duc', 'ma': 'khong_co', 'loai': 'don'}):
         assert may.get(f'{URL}/ho-so-ddk/tep', params=tham).status_code == 404
+
+
+def test_menu_chuot_phai_xem_va_xuat_don_da_luu(du_luu, may, pdf_gia):
+    """18/11/2026 — nút Xuất file trên hàng nút bỏ; menu chuột phải của từng đơn ở cột Theo ngày: Xem PDF đơn / CCCD = đúng file đã lưu,
+    Xuất Word (.docx) = dựng lại từ dữ liệu đã lưu (kèm chữ ký + thẻ đã lưu), Xuất PDF = file đơn đã lưu. Không ghi gì."""
+    a = _du_anh(du_luu, may)
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': a, 'thon': 'Chợ Sa'})
+    assert r.status_code == 200, r.json()
+    id_ = r.json()['da_luu_id']
+    tm = du_luu.DIA_BAN_DIR / 'dau_vao' / 'bieu_mau_da_ky' / 'Chợ Sa' / MA
+    truoc = _anh_chup(du_luu.DIA_BAN_DIR)
+    don = may.get(f'{URL}/da-luu/tep', params={'id': id_, 'loai': 'don'})
+    assert don.status_code == 200 and don.content == (tm / f'{MA} - GCN.pdf').read_bytes()
+    assert may.get(f'{URL}/da-luu/tep', params={'id': id_, 'loai': 'cccd'}).content == (tm / f'{MA} - GT.pdf').read_bytes()
+    w = may.get(f'{URL}/da-luu/tep', params={'id': id_, 'loai': 'word'})
+    assert w.status_code == 200 and w.content[:2] == b'PK' and unquote(w.headers['content-disposition']).endswith('.docx')
+    d = Document(io.BytesIO(w.content))
+    assert 'NGUYỄN VĂN THỬ' in '\n'.join(p.text for p in d.paragraphs).upper() and d.inline_shapes          # chữ ký / thẻ đã lưu
+    assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc                                                            # chỉ đọc
+    assert may.get(f'{URL}/da-luu/tep', params={'id': id_, 'loai': 'x'}).status_code == 422
+    assert may.get(f'{URL}/da-luu/tep', params={'id': '20200101_000000_abcd', 'loai': 'don'}).status_code == 404
+    (tm / f'{MA} - GT.pdf').unlink()
+    assert may.get(f'{URL}/da-luu/tep', params={'id': id_, 'loai': 'cccd'}).status_code == 404

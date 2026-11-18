@@ -4,7 +4,7 @@
 // muộn — logic ở components/nhap_don/don.ts. In đơn: lấy bản xem trước của ĐÚNG trạng thái form lúc bấm rồi mới gọi hộp in trên khung
 // (ND-02). Đổi mẫu giữ ô đã gõ (Q9); đổi địa bàn → đặt lại địa chỉ thôn / mã loại đất theo địa bàn mới và báo (Q9, ND-04).
 // PR #158: Kính gửi / địa danh / ngày theo địa bàn (không ô); ô chọn Mẫu đơn một dòng; giấy tờ (1)(2)(3) một dòng; hàng nút chỉ có biểu
-// tượng (tên ở tooltip): In đơn · Xuất file (Word / PDF) · Lưu vào hồ sơ (khi đủ chữ ký + hai mặt thẻ) ·
+// tượng (tên ở tooltip): In đơn · Xuất file (Word / PDF — bỏ 18/11/2026, nay ở menu chuột phải từng đơn) · Lưu vào hồ sơ ·
 // Mở thư mục (chế độ máy: hồ sơ của đơn đang nhập / các đơn đã lưu) · Đơn mới. Ảnh CCCD + chữ ký điện thoại gửi chỉ hiện trong bản xem trước (máy chủ chèn theo don_id của thân).
 // Bố cục hai khung (port KEO_DOI_JS của PR #158): SplitPane — kéo khe đổi độ rộng, nhấp đúp về chia đôi, nút Đổi chỗ hai khung; lăn
 // chuột trong bản xem trước để phóng to / thu nhỏ (script của don_dang_ky, chỉ đổi hiển thị). 18/11/2026 bỏ cụm nút − % + (người dùng:
@@ -47,7 +47,7 @@ import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
 import {
-  boSungCccdTt, cauDaCo, type DungDon, dungDon, goiWeb, kyBuDonTt, napAnhDon, taiGiay, taiTepLen, taoCauNoi, thanLuuDon,
+  boSungCccdTt, cauDaCo, type DungDon, dungDon, goiWeb, kyBuDonTt, napAnhDon, taiTepLen, taoCauNoi, thanLuuDon,
 } from '../components/nhap_don/don-tt'
 import { laWeb } from '../api/la-web'
 import { trungTam } from '../api/trung-tam'
@@ -69,32 +69,31 @@ import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
   CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dsNam, type Giay, type MaMau, mucMau, NGAY_THANG_NAM, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
 } from '../components/nhap_don/don'
-import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from '../components/tiep_nhan/tripod'
+import { cauDaChup, CAU_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
 import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
 
-// Bản web (GĐ9-3): giấy dựng trên máy chủ trung tâm (don-tt.ts: goiWeb, dungDon, taiGiay, napAnhDon); phiên đơn = đơn đang mở trên máy
+// Bản web (GĐ9-3): giấy dựng trên máy chủ trung tâm (don-tt.ts: goiWeb, dungDon, napAnhDon); phiên đơn = đơn đang mở trên máy
 // chủ — điện thoại ghép gửi ảnh, tripod chụp, ảnh chọn từ file / Ký trên màn hình (hộp Lưu lên máy chủ) đều vào đó, máy chủ xử lý ảnh;
 // không có Lưu vào hồ sơ, Mở thư mục, cột Theo ngày trên máy. Nơi làm luôn = Máy chủ trung tâm, đơn lưu lên máy chủ như trong app.
 const laTrangWeb = laWeb()
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
-const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới (phím Ctrl + P; máy Mac: ⌘ + P)'
-const NUT_XUAT = 'Xuất file — Word hoặc PDF'
-const NUT_LUU = 'Lưu vào hồ sơ — đơn (+ CCCD nếu có) thành hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<thôn>/ và dòng báo cáo Đã kiểm trong phiên ddk_<thôn>'
-const NUT_THU_MUC = 'Mở thư mục — hồ sơ của đơn đang nhập, hoặc thư mục các đơn đã lưu để gửi đi in'
+// 18/11/2026 (người dùng: "hover vào chỉ hiện là lưu thôi", "hover vào thì hiện đơn mới thôi"): tooltip hàng nút chỉ còn tên nút, phím
+// tắt ở kbds; nút Xuất file (Word / PDF) đã bỏ — xuất từng đơn ở menu chuột phải của cột Theo ngày ("chuột phải vào từng đơn để xuất
+// file thủ công, bỏ nút xuất file ở trên này đi").
+const NUT_IN = 'In đơn'
+const PHIM_IN = ['meta', 'P']
+const NUT_LUU = 'Lưu'
+const NUT_THU_MUC = 'Mở thư mục'
 const MUC_HO_SO = 'Hồ sơ của đơn đang nhập'
 const MUC_CAC_DON = 'Các đơn đã lưu'
-const NUT_MOI = 'Đơn mới —xóa thông tin người, thửa, giấy tờ, ảnh CCCD và chữ ký để nhập đơn tiếp theo; giữ mẫu và địa chỉ thôn'
-const NUT_CHUP_TRUOC = 'Chụp mặt trước — điện thoại ở chế độ tripod chụp mặt trước CCCD vào đơn này (phím F8)'
-const NUT_CHUP_SAU = 'Chụp mặt sau — điện thoại ở chế độ tripod chụp mặt sau CCCD vào đơn này (phím F9)'
-const MUC_WORD = 'Word (.docx)'
-const MUC_PDF = 'PDF'
-const MUC_PDF_CCCD = 'PDF (đơn + CCCD)'
+const NUT_MOI = 'Đơn mới'
+const NUT_CHUP_TRUOC = 'Chụp mặt trước'
+const NUT_CHUP_SAU = 'Chụp mặt sau'
 const NUT_DOI = 'Đổi chỗ hai khung'
 const NUT_GHEP_TEN = 'Ghép điện thoại'
-const NUT_GHEP = `${NUT_GHEP_TEN} — mã QR cho Bá Nin Quét: chụp CCCD, ký cho đơn đang nhập, ký bù, gửi lô đơn lên máy chủ`
 // 16/11/2026 (Phụ lục 01): khung xem trước chuyển giữa đơn và Thông báo kết quả đăng ký đất đai — In / Xuất file theo giấy đang xem
 const GIAY_CHON: { label: string; value: Giay }[] = [{ label: 'Đơn đăng ký', value: 'don' }, { label: 'Thông báo kết quả', value: 'tb' }]
-const NUT_GIAY = 'Giấy đang xem, in và xuất file: đơn đăng ký đất đai, hoặc Thông báo kết quả đăng ký đất đai (Ủy ban nhân dân xã gửi người đăng ký) dựng từ cùng các ô của đơn'
+const NUT_GIAY = 'Giấy đang xem'
 const GOI_Y_XAC_NHAN = 'Để trống: thời điểm đăng ký (ngày đơn), thành phần hồ sơ (đơn + giấy tờ nộp kèm), tình trạng tranh chấp: không có — mỗi dòng một ý'
 const GOI_Y_NOI_NHAN = 'Để trống: - Người sử dụng đất; - Lưu: VT.'
 
@@ -186,7 +185,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { clearInterval(henTt); void cauNoi.dong() })
 const CAU_TT_CHUA_DIA_BAN = 'Form nhập đơn dùng mẫu Word và danh sách thôn của địa bàn trên máy này — chọn địa bàn (ô Địa bàn làm việc đầu trang) để nhập đơn; danh sách đơn trên máy chủ ở dưới.'
-const NUT_LUU_TT = 'Lưu lên máy chủ — đơn (+ CCCD nếu có) thành đơn đã lưu trên máy chủ trung tâm (cột Theo ngày bên dưới)'
 const moLuuTt = ref(false)
 const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao' | 'da_co'> | null>(null)
 const thonTt = ref('')
@@ -521,7 +519,7 @@ function chuyenPhim(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', chuyenPhim))
 onBeforeUnmount(() => window.removeEventListener('keydown', chuyenPhim))
 
-// ---- In đơn, Xuất file
+// ---- In đơn
 const inDon = useHanhDong(async () => {
   if (!(await chuanBiIn())) return                // chỉ in bản xem trước của đúng trạng thái form lúc bấm (ND-02)
   await nextTick()
@@ -537,18 +535,6 @@ function phimIn(e: KeyboardEvent) {
 }
 onMounted(() => window.addEventListener('keydown', phimIn))
 onBeforeUnmount(() => window.removeEventListener('keydown', phimIn))
-const moXuat = ref(false)
-const coCccd = computed(() => !!don.tt?.co_cccd)
-const taiWord = useHanhDong(async () => {
-  moXuat.value = false
-  await taiGiay('word', nl.tt.diaBanId, duLieu.value, tenFile.value || 'Don_dang_ky.docx')
-  daXuat.value = true
-})
-const taiPdf = useHanhDong(async () => {
-  moXuat.value = false
-  await taiGiay('pdf', nl.tt.diaBanId, duLieu.value, (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf'))
-  daXuat.value = true
-})
 
 // ---- Mở thư mục (chế độ máy, mở trên máy chạy máy chủ): hồ sơ của đơn đang nhập (gửi cả form — máy chủ tính mã từ tờ / thửa như lúc
 // lưu) hoặc thư mục gốc các đơn đã lưu dau_vao/bieu_mau_da_ky/ (thân không có `don`) để gửi đi in
@@ -955,12 +941,12 @@ const luu = useHanhDong(async () => {
                 <UTabs v-model="giay" :items="GIAY_CHON" :content="false" variant="pill" size="xs" aria-label="Giấy đang xem" />
               </UTooltip>
               <template v-if="tripod">
-                <UTooltip :text="`${NUT_CHUP_TRUOC}. Tripod: ${nhanTripod(tripod)}`">
+                <UTooltip :text="NUT_CHUP_TRUOC" :kbds="['F8']">
                   <UButton label="Chụp mặt trước" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.truoc ? 'neutral' : 'primary'"
                            :variant="don.tt?.anh.truoc ? 'outline' : 'solid'" :loading="matDangChup === 'truoc'" :disabled="chupMat.dang.value"
                            @click="chupMat.chay('truoc')" />
                 </UTooltip>
-                <UTooltip :text="`${NUT_CHUP_SAU}. Tripod: ${nhanTripod(tripod)}`">
+                <UTooltip :text="NUT_CHUP_SAU" :kbds="['F9']">
                   <UButton label="Chụp mặt sau" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.sau ? 'neutral' : 'primary'"
                            :variant="don.tt?.anh.sau ? 'outline' : 'solid'" :loading="matDangChup === 'sau'" :disabled="chupMat.dang.value"
                            @click="chupMat.chay('sau')" />
@@ -969,37 +955,21 @@ const luu = useHanhDong(async () => {
               <span class="flex-1" />
               <!-- 17/11/2026: nút Ghép điện thoại ở đây (trước đó nằm dưới ô tìm của cột đơn — người dùng: "chuyển sang góc phải gần nút
                    đổi chỗ 2 khung"); hộp mã QR vẫn của DonTrungTam -->
-              <UTooltip v-if="trenTt" :text="NUT_GHEP">
+              <UTooltip v-if="trenTt" :text="NUT_GHEP_TEN">
                 <UButton :icon="bieuTuong('smartphone')" color="neutral" variant="ghost" :aria-label="NUT_GHEP_TEN" @click="cotTt?.moGhep()" />
               </UTooltip>
               <UTooltip :text="NUT_DOI">
                 <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" class="nd-doi" :aria-label="NUT_DOI" @click="chia?.doiBen()" />
               </UTooltip>
-              <UTooltip :text="NUT_IN">
+              <UTooltip :text="NUT_IN" :kbds="PHIM_IN">
                 <UButton :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" :loading="inDon.dang.value" :disabled="!html" @click="inDon.chay()" />
               </UTooltip>
-              <UPopover v-model:open="moXuat">
-                <UTooltip :text="NUT_XUAT">
-                  <UButton :icon="bieuTuong('tai')" color="neutral" variant="ghost" :aria-label="NUT_XUAT" :disabled="!html"
-                           :loading="taiWord.dang.value || taiPdf.dang.value" />
-                </UTooltip>
-                <template #content>
-                  <div class="flex w-[220px] flex-col gap-1 p-2">
-                    <UButton :label="MUC_WORD" :icon="bieuTuong('description')" color="neutral" variant="ghost" block class="justify-start"
-                             :title="coCccd && giay === 'don' ? 'File .docx để sửa thêm trong Word — kèm chữ ký và trang CCCD' : 'File .docx để sửa thêm trong Word'"
-                             @click="taiWord.chay()" />
-                    <UButton :label="coCccd && giay === 'don' ? MUC_PDF_CCCD : MUC_PDF" :icon="bieuTuong('picture_as_pdf')" color="neutral" variant="ghost" block
-                             class="justify-start" :title="coCccd && giay === 'don' ? 'Một file PDF khổ A4, giống hệt bản in — đơn + trang CCCD hai mặt' : 'Một file PDF khổ A4, giống hệt bản in'"
-                             @click="taiPdf.chay()" />
-                  </div>
-                </template>
-              </UPopover>
               <UTooltip v-if="md.dien_thoai && !trenTt" :text="NUT_LUU">
                 <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" :aria-label="NUT_LUU" :loading="moHopLuu.dang.value"
                          @click="moHopLuu.chay()" />
               </UTooltip>
-              <UTooltip v-if="trenTt" :text="NUT_LUU_TT">
-                <UButton :icon="bieuTuong('tai_len')" color="neutral" variant="ghost" :aria-label="NUT_LUU_TT" :loading="moHopLuuTt.dang.value"
+              <UTooltip v-if="trenTt" :text="NUT_LUU">
+                <UButton :icon="bieuTuong('tai_len')" color="neutral" variant="ghost" :aria-label="NUT_LUU" :loading="moHopLuuTt.dang.value"
                          @click="moHopLuuTt.chay()" />
               </UTooltip>
               <UPopover v-if="md.dien_thoai && !trenTt" v-model:open="moThuMuc">

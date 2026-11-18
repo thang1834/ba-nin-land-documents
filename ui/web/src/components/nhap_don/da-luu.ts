@@ -16,6 +16,14 @@ export interface TrangDaLuu {
   tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number; ho_so: number }
 }
 
+// ---- Menu chuột phải của từng đơn ở cột Theo ngày (18/11/2026 — người dùng: "chuột phải vào từng đơn để xuất file thủ công, bỏ nút
+// xuất file ở trên này đi"; "chuột phải vào đơn để preview đơn, không hiển thị ở đây"): xem / xuất đúng đơn đó, thay nút Xuất file trên
+// hàng nút và nút PDF cuối hàng đơn. Dùng chung DonDaLuu.vue (trên máy), DonTrungTam.vue (máy chủ trung tâm), HangHoSoDdk.vue.
+export const MUC_XEM_PDF = 'Xem PDF đơn'
+export const MUC_XEM_CCCD = 'Xem PDF CCCD'
+export const MUC_XUAT_WORD = 'Xuất Word (.docx)'
+export const MUC_XUAT_PDF = 'Xuất PDF'
+
 /** Đơn một thửa: "Tờ 23 · thửa 67"; đơn nhiều thửa: '' — không có dòng này (12/11/2026, người dùng: không ghi tờ / thửa đầu vì không
  * ghi đủ được, rồi "không cần hiển thị tổng số thửa" — số thửa đã có ở dòng khớp / không khớp); thiếu tờ / thửa (bản ghi cũ) → mã hồ sơ. */
 export function nhanThua(r: Pick<DongDaLuu, 'ma' | 'to' | 'thua' | 'so_thua'>): string {
