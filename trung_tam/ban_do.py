@@ -111,7 +111,8 @@ def cac_bo(phien, db_id):
     xếp như paths.sap_xep_to; tep = {(mã bộ, tờ): (id, sha256)}."""
     _, _, paths = loi()
     bo, ma_theo_id = {'chinh': None, 'bo': {}}, {}
-    for b in phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db_id).order_by(M.BoBanDo.thu_tu, M.BoBanDo.id)).scalars():
+    for b in phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db_id, M.BoBanDo.bo_luc.is_(None))
+                           .order_by(M.BoBanDo.thu_tu, M.BoBanDo.id)).scalars():
         bo['bo'][b.ma] = {'ten': b.ten, 'mau': b.mau, **({'xa_cu': b.xa_cu} if b.xa_cu is not None else {})}
         ma_theo_id[b.id] = b.ma
         if b.chinh:
@@ -273,7 +274,7 @@ def _can_bo(bo):
 def tong_quan(phien, db):
     """Như GET /api/ban-do/tong-quan của máy chủ giao diện (chế độ 'trung_tam'): bộ + số tờ, danh sách tờ, cách xem 2 cấp, tờ của thôn,
     có Bước 1, kèm `su_kien_id`. Không có phần đọc .dgn (việc của máy quản trị)."""
-    BD, _, paths = loi()
+    BD, config, paths = loi()
     bo, theo_bo, _ = cac_bo(phien, db.id)
     out = {'dia_ban': db.ma, 'che_do': 'trung_tam', 'doc_duoc': False, 'ly_do_khong_doc': '', 'phang': None, 'loi_kho': '', 'dang_doc': None,
            'so_viec_xong': 0}
@@ -290,6 +291,9 @@ def tong_quan(phien, db):
                            for t in paths.sap_xep_to(hc)]} if hc else None,
         'tdp': '', 'co_buoc_1': bool(du_lieu(phien, db.id)['dot']), 'to_thon': to_thon(phien, db.id), 'thu_muc_dgn_chinh': '',
         'tdp_ds': cac_tdp(phien, db.id),                       # ô Thôn / TDP (máy chủ trung tâm): TDP có phiên Bước 1 riêng
+        # hộp Thêm bộ của trang Quản trị → Bộ bản đồ (như máy): tên = xã cũ chưa có bộ nào, màu kế tiếp trong bảng màu
+        'goi_y_bo': {'ten': next((m['ten'] for m in (qd or {}).get('xa_cu', ()) if m['ten'] not in {x['ten'] for x in xa.values() if x}), ''),
+                     'mau': config.BAN_DO_BO_MAU[len(bo['bo']) % len(config.BAN_DO_BO_MAU)]},
         'su_kien_id': dong_bo.id_su_kien_moi_nhat(phien),     # con trỏ: trang nghe sự kiện 'ban_do' (quản trị viên vừa đẩy bản đồ mới)
     })
     return out
@@ -713,8 +717,9 @@ def moi_nhat_theo_cot(nhat_ky):
 # ------------------------------------------------------------------------------------------------------------ ghi (máy quản trị đẩy lên)
 def ap_bo(phien, db, chinh, ds_bo):
     """Thay danh sách bộ của địa bàn: ds_bo = [{'ma', 'ten', 'mau', 'xa_cu'?, 'to': [số tờ máy quản trị đang có]}] theo thứ tự. Bộ không
-    còn → xóa (kèm tờ); tờ không còn trong 'to' → xóa. → {'them', 'sua', 'xoa' (mã bộ), 'xoa_to' (số tờ đã xóa)}."""
-    co_san = {b.ma: b for b in phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db.id)).scalars()}
+    còn → xóa (kèm tờ); tờ không còn trong 'to' → xóa. Chỉ so với các bộ đang dùng: bộ đã bỏ ở trang Quản trị của bản web (bo_luc) giữ
+    nguyên, máy quản trị còn bộ cùng mã thì bộ được tạo lại. → {'them', 'sua', 'xoa' (mã bộ), 'xoa_to' (số tờ đã xóa)}."""
+    co_san = {b.ma: b for b in phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.bo_luc.is_(None))).scalars()}
     kq = {'them': [], 'sua': [], 'xoa': [], 'xoa_to': 0}
     moi = {b['ma'] for b in ds_bo}
     for ma, b in co_san.items():
@@ -746,14 +751,23 @@ def to_khac(phien, db, theo_bo):
     """theo_bo = {mã bộ: {tờ: sha256}} của máy quản trị → {mã bộ: [tờ máy chủ chưa có / sha256 khác]} (bộ chưa có trên máy chủ: mọi tờ)."""
     co = {}
     for ma, so_to, sha in phien.execute(select(M.BoBanDo.ma, M.ToBanDo.so_to, M.ToBanDo.sha256).join(M.ToBanDo, M.ToBanDo.bo_id == M.BoBanDo.id)
-                                         .where(M.BoBanDo.dia_ban_id == db.id)):
+                                         .where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.bo_luc.is_(None))):
         co[(ma, so_to)] = sha
     return {ma: [t for t, sha in ds.items() if co.get((ma, str(t))) != sha] for ma, ds in theo_bo.items()}
 
 
-def ap_to(phien, db, ma_bo, so_to, sha256, noi_dung):
-    """Ghi một tờ (nội dung gzip, đã kiểm sha256). → 'them' | 'sua' | 'khong_doi'. Bộ chưa có → LoiApi 404."""
-    b = phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.ma == ma_bo)).scalar_one_or_none()
+def goc_to(tj):
+    """Nguồn của một tờ trong JSON đủ (xuat_ban_do.py ghi): .dgn đọc ra tờ, lúc đọc, sha256 của .dgn lúc đọc, lỗi đọc → cột to_ban_do.goc (bảng
+    file .dgn của trang Quản trị → Bộ bản đồ tính trạng thái như core.ban_do.danh_sach_dgn). Không nằm trong JSON gọn: sha256 của tờ (máy
+    quản trị so để chỉ tải tờ đổi, app Bá Nin Quét so phien_ban) không đổi."""
+    return {'nguon': str(tj.get('nguon') or ''), 'xuat_luc': str(tj.get('xuat_luc') or ''), 'sha_nguon': str(tj.get('sha_nguon') or ''),
+            'loi': str(tj.get('loi') or '')[:300]}
+
+
+def ap_to(phien, db, ma_bo, so_to, sha256, noi_dung, goc=None):
+    """Ghi một tờ (nội dung gzip, đã kiểm sha256; goc: goc_to của JSON đủ — None = không đổi nguồn đang ghi). → 'them' | 'sua' |
+    'khong_doi'. Bộ chưa có → LoiApi 404."""
+    b = phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.ma == ma_bo, M.BoBanDo.bo_luc.is_(None))).scalar_one_or_none()
     if b is None:
         raise LoiApi(404, 'khong_co', f'Chưa có bộ "{ma_bo}" trên máy chủ — đẩy danh sách bộ trước.')
     try:
@@ -764,11 +778,15 @@ def ap_to(phien, db, ma_bo, so_to, sha256, noi_dung):
         raise LoiApi(422, 'sai_sha256', f'Tờ {so_to}: nội dung không khớp sha256 — đẩy lại.')
     t = phien.execute(select(M.ToBanDo).where(M.ToBanDo.bo_id == b.id, M.ToBanDo.so_to == so_to)).scalar_one_or_none()
     if t is not None and t.sha256 == sha:
+        if goc is not None and t.goc != goc:            # đọc lại ra đúng tờ cũ (vd .dgn đổi tên): nội dung giữ, nguồn theo lần đọc mới
+            t.goc = goc
         return 'khong_doi'
     if t is None:
-        phien.add(M.ToBanDo(bo_id=b.id, so_to=so_to, sha256=sha, noi_dung=noi_dung, so_thua=len(tj['thua'])))
+        phien.add(M.ToBanDo(bo_id=b.id, so_to=so_to, sha256=sha, noi_dung=noi_dung, so_thua=len(tj['thua']), goc=goc))
         return 'them'
     t.sha256, t.noi_dung, t.so_thua, t.sua_luc = sha, noi_dung, len(tj['thua']), func.now()
+    if goc is not None:
+        t.goc = goc
     return 'sua'
 
 

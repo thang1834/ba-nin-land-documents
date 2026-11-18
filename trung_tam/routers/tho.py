@@ -600,7 +600,7 @@ def tai_len_dgn(id_: int, vao: DgnVao, request: Request, ai: NguoiHienTai = ADMI
     from trung_tam import nhat_ky
     from trung_tam import tep_dia_ban as TDB
     _dia_ban(phien, id_)
-    if phien.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == id_, M.BoBanDo.ma == vao.bo)).scalar() is None:
+    if phien.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == id_, M.BoBanDo.ma == vao.bo, M.BoBanDo.bo_luc.is_(None))).scalar() is None:
         raise LoiApi(422, DU_LIEU_SAI, f'Chưa có bộ bản đồ "{vao.bo}" trên máy chủ — quản trị viên đẩy danh sách bộ lên trước.', truong='bo')
     sai = [t.ten for t in vao.tep if not TEN_DGN.fullmatch(t.ten.strip()) or t.ten.strip().startswith('.')]
     if sai:
