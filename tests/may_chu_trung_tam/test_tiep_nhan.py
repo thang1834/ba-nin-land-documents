@@ -527,6 +527,31 @@ def test_don_dang_mo_anh_dien_thoai_ket_qua_may_tinh(may_khach, vao, nv, dia_ban
     assert moi['id'] != m['id']
 
 
+def test_don_dang_mo_qua_24_gio_het_han(may_khach, vao, nv, dia_ban, phien):
+    """Đơn đang mở không đổi quá 24 giờ (rời tab / F5 không đóng): điện thoại không thấy; lần mở đơn kế tiếp (của bất kỳ ai) đóng nó,
+    mở lại đúng id cũ → đơn mới. Đơn còn trong hạn (bản nháp mở lại sau F5) vẫn dùng lại được."""
+    from datetime import timedelta
+    khac = vao('nv3@gmail.com', quyen={dia_ban.id: 'sua'})
+    cu = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv, json={}).json()
+    cua_khac = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=khac, json={}).json()
+    # 23 giờ: còn hạn — mở lại đúng id giữ đơn (bản nháp sau F5)
+    phien.execute(update(M.DonMo).where(M.DonMo.id == cu['id']).values(sua_luc=M.func.now() - timedelta(hours=23)))
+    phien.commit()
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv).json()['id'] == cu['id']
+    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv, json={'id': cu['id']}).json()['id'] == cu['id']
+    # 25 giờ: hết hạn — điện thoại không thấy, chưa ai mở đơn thì dòng vẫn chưa đóng
+    phien.execute(update(M.DonMo).where(M.DonMo.id.in_([cu['id'], cua_khac['id']]))
+                  .values(sua_luc=M.func.now() - timedelta(hours=25)))
+    phien.commit()
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv).json() == {'id': None}
+    assert may_khach.get(f'/api/v1/don-mo/{cu["id"]}', headers=nv).json()['dong'] is False
+    moi = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv, json={'id': cu['id']}).json()
+    assert moi['id'] != cu['id'] and not moi['dong']
+    assert may_khach.get(f'/api/v1/don-mo/{cu["id"]}', headers=nv).json()['dong'] is True
+    assert may_khach.get(f'/api/v1/don-mo/{cua_khac["id"]}', headers=khac).json()['dong'] is True    # đơn bỏ dở của người khác cũng đóng
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv).json()['id'] == moi['id']
+
+
 def test_ky_bu_dien_thoai_chu_ky_cho_may_tinh_ghep(may_khach, nv, dia_ban):
     don = _tai(may_khach, nv, dia_ban.id, _pdf('don may tinh'))
     d = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv, json={
