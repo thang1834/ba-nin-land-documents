@@ -4,14 +4,20 @@
 // 16/11/2026: dòng người khác vừa sửa tự hiện; thửa của phiên Bước 1 vào sổ nhờ Bước 2 máy chủ tự chạy sau Bước 1 phân loại — không có nút;
 // 17/11/2026: cột Mở hồ sơ ở đó là cột Xem hồ sơ — bấm ô Xem là mở hộp xem PDF của hồ sơ trong kho tệp máy chủ, XemHoSo.vue).
 // Lọc / tìm / phân trang 500 dòng ở máy chủ; bảng sửa được theo Mã tờ-thửa (EditableGrid); đệm ô chưa lưu giữ ở trình duyệt theo SHEET
-// (B15) — sống qua lọc, ô Tìm, đổi trang, sổ bị ghi ngoài; mất khi Lưu xong, ↻ Đọc lại hoặc đóng / tải lại tab. Lọc áp trên giá trị ĐÃ
+// (B15) — sống qua lọc, ô Tìm, đổi trang, sổ bị ghi ngoài, F5 (18/11/2026); mất khi Lưu xong, ↻ Đọc lại hoặc đóng tab. Lọc áp trên giá trị ĐÃ
 // LƯU (ô đang sửa không làm dòng rời / vào bộ lọc). Kết quả lần lưu ở lại tới khi sửa tiếp. Nút Lưu nằm trong dải "Còn N thửa chưa
 // lưu" phía TRÊN bảng (Ctrl+Enter / ⌘+Enter = Lưu); ↻ Đọc lại khi còn ô chưa lưu thì hỏi lại trước khi bỏ (12/11/2026).
+// 18/11/2026 (công việc trơn chu hơn): bộ lọc / trang / cột sắp nằm trên địa chỉ (?sheet=&gcn=&don=&tim=&canh_bao=&trang=&sap=&giam=) và
+// nhớ trong phiên của tab — F5, rời trang rồi quay lại vẫn còn; đệm ô chưa lưu nhớ trong phiên của tab theo nơi làm + địa bàn (dem-nho.ts)
+// — F5 / rời trang rồi quay lại thì khôi phục (ô mà sổ đã đổi khác giá trị gốc bỏ), báo "Đã khôi phục n ô chưa lưu"; Ctrl/⌘ S = Lưu
+// (sổ phím tắt chung api/phim-trang.ts — hộp ? liệt kê cả phím của bảng).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
+import { usePhimTrang } from '../api/phim-trang'
 import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
@@ -22,7 +28,9 @@ import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import Paginator from '../components/chung/Paginator.vue'
+import { banDem, boDoiGoc, docDem, khoaDemNho, soO } from '../components/chung/dem-nho'
 import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
+import { cungQuery, docPhien, ghepQuery, ghiPhien, locSangQuery, locTuQuery } from '../components/chung/nho-phien'
 import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
 import { apSuKienDong, doiMaHoSo, nguonMay, taoNguonTrungTam, type Dong, type KetQua, type MoHoSo, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
 
@@ -50,6 +58,59 @@ const nguon = computed(() => (trenTt.value ? nguonTt : nguonMay))
 const sheetHien = computed(() => so.value?.sheet ?? loc.sheet)
 const dem = computed<DemSua>(() => (demTheoSheet[sheetHien.value] ??= {}))
 const soChuaLuu = computed(() => Object.keys(dem.value).length)
+
+// 18/11/2026: bộ lọc / trang / cột sắp ↔ địa chỉ (?…) + nhớ trong phiên của tab. Mở trang: địa chỉ có khóa nào thì theo địa chỉ, không thì
+// theo lần xem trước trong tab (bấm mục Sổ theo dõi ở thanh bên vẫn về đúng chỗ đang xem). Ghi bằng router.replace (không thêm lịch sử);
+// so route.path: lúc rời trang địa chỉ đã là của trang khác, không ghi sang đó.
+const LOC_MAC_DINH = { sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, tim: '', canh_bao: false, trang: 1, sap: '', giam: false }
+type BoLocSo = typeof LOC_MAC_DINH
+const NHO_LOC = 'gtdd_so_loc'
+const route = useRoute()
+const router = useRouter()
+const duongTrang = route.path
+function locHien(): BoLocSo {
+  return { sheet: loc.sheet, gcn: loc.gcn, don: loc.don, tim: loc.tim, canh_bao: loc.canhBao, trang: trang.value,
+    sap: sapTheo.value?.cot ?? '', giam: !!sapTheo.value?.giam }
+}
+function apLoc(x: Partial<BoLocSo>) {
+  if (x.sheet !== undefined) loc.sheet = x.sheet
+  if (x.gcn !== undefined && LOC_NOP.includes(x.gcn)) loc.gcn = x.gcn
+  if (x.don !== undefined && LOC_NOP.includes(x.don)) loc.don = x.don
+  if (x.tim !== undefined) loc.tim = x.tim
+  if (x.canh_bao !== undefined) loc.canhBao = x.canh_bao
+  if (x.trang !== undefined) trang.value = x.trang
+  if (x.sap) sapTheo.value = { cot: x.sap, giam: !!x.giam }
+}
+apLoc(locTuQuery(route.query, LOC_MAC_DINH) ?? locTuQuery(docPhien<Record<string, unknown>>(NHO_LOC), LOC_MAC_DINH) ?? {})
+watch(() => locSangQuery(locHien(), LOC_MAC_DINH), q => {
+  ghiPhien(NHO_LOC, q)
+  if (route.path !== duongTrang) return
+  const moi = ghepQuery(route.query, q, LOC_MAC_DINH)
+  if (!cungQuery(moi, route.query)) void router.replace({ query: moi as Record<string, string> })
+}, { immediate: true })
+
+// 18/11/2026: đệm ô chưa lưu ↔ sessionStorage của tab, theo nơi làm + địa bàn. `ncDem` = ngữ cảnh mà đệm đang mang (null: chưa đọc lại
+// từ bản nhớ — chưa ghi, để lần xóa đệm khi đổi địa bàn không xóa bản nhớ của địa bàn mới trước khi đọc nó).
+let ncDem: string | null = null
+const nhoDuoc = ref(true)                           // trình duyệt chặn lưu: rời trang lại hỏi như cũ (đệm sẽ mất)
+const khoaNc = () => (trenTt.value ? `tt:${nl.tt.diaBanId ?? ''}` : `may:${trangThai.nguCanh?.dia_ban ?? ''}|${trangThai.nguCanh?.tdp ?? ''}`)
+watch(demTheoSheet, () => { if (ncDem !== null) nhoDuoc.value = ghiPhien(khoaDemNho(ncDem), banDem(demTheoSheet)) }, { deep: true })
+function boDem() {
+  ncDem = null
+  for (const k of Object.keys(demTheoSheet)) delete demTheoSheet[k]
+}
+/** Sổ của ngữ cảnh mới vừa đọc xong: đọc lại đệm đã nhớ, bỏ ô của các dòng đang hiện mà sổ đã đổi khác giá trị gốc, báo số ô. */
+function khoiPhucDem(d: TrangSo) {
+  const nc = khoaNc()
+  if (ncDem === nc) return
+  const nho = docDem(docPhien(khoaDemNho(nc)))
+  for (const [s, dm] of Object.entries(nho)) demTheoSheet[s] = dm
+  const bo = nho[d.sheet] ? boDoiGoc(demTheoSheet[d.sheet]!, d.dong, KHOA) : 0
+  ncDem = nc
+  const n = soO(demTheoSheet)
+  if (n) thongBao(`Đã khôi phục ${n} ô chưa lưu${bo ? ` — bỏ ${bo} ô vì sổ đã đổi khác lúc bạn sửa` : ''}`, bo ? 'warning' : 'success')
+  else if (bo) thongBao(`Bỏ ${bo} ô chưa lưu vì sổ đã đổi khác lúc bạn sửa`, 'warning')
+}
 
 // 16/11/2026 — máy chủ trung tâm: nghe luồng sự kiện từ con trỏ của lần đọc đầu. Dòng người khác vừa sửa thay tại chỗ (ô mình đang
 // sửa dở vẫn nằm trong đệm, lúc lưu máy chủ tự gộp theo ô); sổ đổi cả loạt (Bước 2 / Bước 5 vừa chạy) thì đọc lại trang sau 300 ms.
@@ -93,6 +154,7 @@ async function napLai() {
     if (lan !== lanGoi) return                         // đã có yêu cầu mới hơn (gõ Tìm nhanh)
     so.value = d
     batNghe(d)
+    khoiPhucDem(d)
     boTrungSo(demTheoSheet[d.sheet] ??= {}, d.dong, KHOA)        // ô sổ đã mang đúng giá trị đang gõ → rời đệm (D.161)
     trang.value = d.trang
     loc.sheet = d.sheet
@@ -100,6 +162,10 @@ async function napLai() {
     loi.value = ''
   } catch (e) {
     if (lan !== lanGoi) return
+    // sheet / cột sắp lấy từ địa chỉ hay lần xem trước mà sổ không có (sổ khác, địa chỉ gõ tay): bỏ lựa chọn đó rồi đọc lại
+    const truong = e instanceof LoiApi ? e.than.truong : undefined
+    if (truong === 'sap' && sapTheo.value) { sapTheo.value = null; void napLai(); return }
+    if (truong === 'sheet' && loc.sheet) { loc.sheet = ''; return }     // watch bộ lọc đọc lại từ trang 1
     so.value = null
     if (laCong(e)) cong.value = e
     else loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được sổ — tải lại trang (F5).'
@@ -109,20 +175,23 @@ async function napLai() {
 }
 
 // Đổi ngữ cảnh: sổ khác — bỏ đệm (đệm của địa bàn cũ không bao giờ được gửi sang địa bàn mới; máy chủ cũng chặn bằng 409)
+// (18/11/2026: lần chạy đầu khi mở trang giữ sheet / trang lấy từ địa chỉ hay lần xem trước)
 watch(() => trangThai.lanDoiNguCanh, (_m, cu) => {
-  if (cu !== undefined) for (const k of Object.keys(demTheoSheet)) delete demTheoSheet[k]
   tatNghe()
   ketQua.value = null
   loiLuu.value = null
-  loc.sheet = ''                                   // địa bàn mới có thể không có sheet HỒ SƠ OCR: về sheet đầu của sổ mới
-  trang.value = 1
+  if (cu !== undefined) {
+    boDem()                                        // đệm của địa bàn cũ vẫn nằm trong bản nhớ của nó — quay lại địa bàn đó thì khôi phục
+    loc.sheet = ''                                 // địa bàn mới có thể không có sheet HỒ SƠ OCR: về sheet đầu của sổ mới
+    trang.value = 1
+  }
   void napLai()
 }, { immediate: true })
 
 // Đổi nơi làm / địa bàn trên máy chủ: sổ khác hẳn — bỏ đệm, kết quả, bộ lọc sheet, cách sắp
 function sauDoiNoiLam() {
   tatNghe()
-  for (const k of Object.keys(demTheoSheet)) delete demTheoSheet[k]
+  boDem()
   ketQua.value = null
   loiLuu.value = null
   sapTheo.value = null
@@ -236,26 +305,46 @@ const docLai = useHanhDong(async () => {
   await napLai()
 })
 
-// Tải lại / đóng tab khi còn ô chưa lưu: trình duyệt hỏi lại (đệm không nhớ qua lần tải lại)
+// Tải lại / đóng tab khi còn ô chưa lưu: trình duyệt hỏi lại (F5 thì đệm khôi phục từ bản nhớ của tab; đóng tab thì mất)
 const conDem = () => Object.values(demTheoSheet).reduce((n, d) => n + Object.keys(d).length, 0)
 function canhBaoRoi(e: BeforeUnloadEvent) {
   if (conDem()) e.preventDefault()
 }
-// chuyển trang trong ứng dụng khi còn ô chưa lưu: hỏi lại (đệm không giữ khi rời trang)
+// chuyển trang trong ứng dụng khi còn ô chưa lưu: từ 18/11/2026 đệm nhớ trong phiên của tab, quay lại trang là khôi phục — chỉ hỏi lại
+// khi trình duyệt chặn lưu (đệm sẽ mất)
 useHoiRoiTrang(() => {
   const n = conDem()
-  return n ? `Còn ${n} thửa chưa lưu ở Sổ theo dõi — rời trang thì các ô này mất.` : ''
+  return n && !nhoDuoc.value ? `Còn ${n} thửa chưa lưu ở Sổ theo dõi — trình duyệt không cho nhớ, rời trang thì các ô này mất.` : ''
 })
-// 12/11/2026: Ctrl+Enter (⌘+Enter) = Lưu vào sổ theo dõi như trang Rà soát OCR. Nhả ô đang gõ trước để giá trị của nó vào đệm
-// (ô lưới chỉ ghi khi rời ô).
-function phim(e: KeyboardEvent) {
-  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+// 12/11/2026: Ctrl+Enter (⌘+Enter) = Lưu vào sổ theo dõi như trang Rà soát OCR; 18/11/2026 thêm Ctrl/⌘ S (sổ phím chung). Nhả ô đang
+// gõ trước để giá trị của nó vào đệm (ô lưới chỉ ghi khi rời ô).
+function nhaO() {
   const o = document.activeElement
   if (o instanceof HTMLElement && o.closest('.gtdd-luoi')) o.blur()
+}
+function phim(e: KeyboardEvent) {
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+  nhaO()
   if (!soChuaLuu.value || loiGiaTri.value.length) return
   e.preventDefault()
   void luu.chay()
 }
+function luuPhim() {
+  nhaO()
+  if (loiGiaTri.value.length) thongBao('Còn ô sai giá trị — sửa xong mới lưu được.', 'warning')
+  else if (soChuaLuu.value) void luu.chay()
+  else thongBao('Không có ô nào chưa lưu ở sheet này.', 'info', 3)
+}
+usePhimTrang(() => [
+  { nhan: 'Lưu vào sổ theo dõi', kbds: ['meta', 's'], luu: true, chay: luuPhim, icon: bieuTuong('save') },
+  { nhan: 'Lưu vào sổ theo dõi (cũng được)', kbds: ['meta', 'enter'] },
+  { nhan: 'Xuống ô cùng cột ở dòng dưới (hoặc ↓)', kbds: ['enter'], nhom: 'Bảng' },
+  { nhan: 'Lên ô cùng cột ở dòng trên (hoặc ↑)', kbds: ['shift', 'enter'], nhom: 'Bảng' },
+  { nhan: 'Sang ô bên trái (con trỏ ở đầu ô)', kbds: ['arrowleft'], nhom: 'Bảng' },
+  { nhan: 'Sang ô bên phải (con trỏ ở cuối ô)', kbds: ['arrowright'], nhom: 'Bảng' },
+  { nhan: 'Chép ô phía trên xuống ô đang gõ', kbds: ['meta', 'd'], nhom: 'Bảng' },
+  { nhan: 'Dán khối ô chép từ Excel (trải sang phải, xuống dưới)', kbds: ['meta', 'v'], nhom: 'Bảng' },
+])
 onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
 onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen); tatNghe() })
 
@@ -334,7 +423,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
         <UAlert color="warning" variant="subtle" orientation="horizontal"
                 :description="`Còn ${soChuaLuu} thửa chưa lưu: ${dsChuaLuu.slice(0, 10).join(', ')}${dsChuaLuu.length > 10 ? ' …' : ''}`">
           <template #actions>
-            <UTooltip text="Lưu mọi thửa chưa lưu" :kbds="['meta', 'enter']">
+            <UTooltip text="Lưu mọi thửa chưa lưu (Ctrl + Enter cũng được)" :kbds="['meta', 's']">
               <UButton label="Lưu vào sổ theo dõi" color="primary" :loading="luu.dang.value" :disabled="!!loiGiaTri.length" @click="luu.chay()" />
             </UTooltip>
           </template>
