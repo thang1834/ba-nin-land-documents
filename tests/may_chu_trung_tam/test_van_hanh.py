@@ -22,9 +22,19 @@ def test_chon_bo_giu_n_ban_moi_nhat_moi_loai():
     vh = _vh()
     ban = [{'id': f'c{i}', 'name': f'banin-2026-11-{i:02d}_0200.dump', 'properties': {'loai': 'csdl'}} for i in range(1, 6)]
     ban += [{'id': f'h{i}', 'name': f'he_thong-2026-11-{i:02d}_0200.tar.gz', 'properties': {'loai': 'he_thong'}} for i in range(1, 4)]
-    bo = {b['id'] for b in vh.chon_bo(ban, 2)}
+    bo = {b['id'] for b in vh.chon_bo(ban, 2, giu_gio=0)}
     assert bo == {'c1', 'c2', 'c3', 'h1'}
     assert vh.chon_bo(ban, 30) == []
+
+
+def test_chon_bo_sao_luu_moi_gio_giu_gan_day_va_moi_ngay_mot_ban():
+    vh = _vh()
+    ban = [{'id': f'{d}_{h:02d}', 'name': f'banin-2026-11-{d:02d}_{h:02d}05.dump', 'properties': {'loai': 'csdl'}}
+           for d in range(1, 6) for h in range(24)]                        # 5 ngày × 24 giờ
+    giu = {b['id'] for b in ban} - {b['id'] for b in vh.chon_bo(ban, 3, giu_gio=30)}
+    gan_day = {f'5_{h:02d}' for h in range(24)} | {f'4_{h:02d}' for h in range(18, 24)}     # 30 bản mới nhất
+    assert giu == gan_day | {'3_23'}                                          # + bản cuối của ngày thứ ba (ngày 5, 4 đã có bản cuối)
+    assert vh.GIU_GIO == 48 and vh.TUOI_SAO_LUU_GIO <= 3
 
 
 def test_tep_thieu_theo_sha_va_bo_tep_drive_lech_noi_dung(tmp_path):
@@ -58,8 +68,8 @@ def test_danh_gia_sao_luu_theo_tuoi_ban_moi_nhat():
     vh = _vh()
     luc = datetime(2026, 11, 16, 9, 0, tzinfo=timezone.utc)
     assert 'chưa có' in vh.danh_gia_sao_luu({}, luc)
-    assert vh.danh_gia_sao_luu({'xong': True, 'luc': (luc - timedelta(hours=20)).isoformat()}, luc) is None
-    assert '30 giờ' in vh.danh_gia_sao_luu({'xong': True, 'luc': (luc - timedelta(hours=30)).isoformat()}, luc)
+    assert vh.danh_gia_sao_luu({'xong': True, 'luc': (luc - timedelta(hours=2)).isoformat()}, luc) is None
+    assert '5 giờ' in vh.danh_gia_sao_luu({'xong': True, 'luc': (luc - timedelta(hours=5)).isoformat()}, luc)
 
 
 def test_goi_he_thong_khong_mang_token_hay_cau_hinh_bao(tmp_path):

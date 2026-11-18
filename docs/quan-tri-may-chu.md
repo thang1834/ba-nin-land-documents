@@ -52,11 +52,11 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 
 | Thứ | Cách | Giữ |
 |---|---|---|
-| CSDL `banin` | `pg_dump -Fc` mỗi ngày → `csdl/banin-<ngày>_<giờ>.dump`, so sha256 với bản Drive nhận | 30 bản mới nhất (`SAO_LUU_GIU` trong `/etc/banin/van_hanh.env`); cũ hơn vào thùng rác Drive (Drive tự dọn sau 30 ngày) |
+| CSDL `banin` | `pg_dump -Fc` **mỗi giờ** (người dùng chốt 18/11/2026) → `csdl/banin-<ngày>_<giờ>.dump`, so sha256 với bản Drive nhận | mọi bản của 48 lần gần nhất (≈ 2 ngày, `GIU_GIO` trong `van_hanh.py`) + bản cuối của mỗi ngày trong 30 ngày gần nhất (`SAO_LUU_GIU` trong `/etc/banin/van_hanh.env`); bản khác vào thùng rác Drive (Drive tự dọn sau 30 ngày). Mỗi bản ~25 MB (18/11/2026) |
 | Cấu hình | `csdl/he_thong-<ngày>_<giờ>.tar.gz`: `/etc/banin/trung_tam.env`, Caddyfile, file `BAN` của bản mã đang chạy, `/var/lib/banin/ban_app` (bộ cài app máy chủ phát) | như trên |
-| Kho tệp (PDF hồ sơ, báo cáo) | **tăng dần**: tệp trên đĩa tên là sha256 nội dung, không bao giờ đổi — chỉ tải những tệp Drive chưa có (`kho_tep/<sha256>`); tệp trên Drive lệch nội dung thì tải lại. Khi Drive giữ bản gốc (dưới) thì thư mục này **chính là** bản gốc, timer `banin-kho-drive` đã đưa tệp lên trong vòng vài phút — lượt đêm thường không còn gì để tải | mọi tệp, không xóa |
+| Kho tệp (PDF hồ sơ, báo cáo) | **tăng dần**: tệp trên đĩa tên là sha256 nội dung, không bao giờ đổi — chỉ tải những tệp Drive chưa có (`kho_tep/<sha256>`); tệp trên Drive lệch nội dung thì tải lại. Khi Drive giữ bản gốc (dưới) thì thư mục này **chính là** bản gốc, timer `banin-kho-drive` đã đưa tệp lên trong vòng vài phút — lượt sao lưu thường không còn gì để tải | mọi tệp, không xóa |
 
-**Lịch** (systemd timer, giờ Việt Nam): `banin-sao-luu` 02:00 hằng ngày (lỡ giờ vì máy tắt thì chạy khi máy lên); `banin-thu-khoi-phuc` 03:30 Chủ nhật. Lỗi thì báo ngay qua ntfy (mục 4); bản mới nhất quá 26 giờ thì lần tự kiểm kế tiếp cũng báo.
+**Lịch** (systemd timer, giờ Việt Nam): `banin-sao-luu` mỗi giờ, phút 05 (lệch ngẫu nhiên tới 5 phút; lỡ giờ vì máy tắt thì chạy khi máy lên); `banin-thu-khoi-phuc` 03:30 Chủ nhật. Lỗi thì báo ngay qua ntfy (mục 4); bản mới nhất quá 3 giờ thì lần tự kiểm kế tiếp cũng báo.
 
 **Lệnh** (`sudo banin-van-hanh …` = `trung_tam/trien_khai/van_hanh.py` chạy bằng root):
 
@@ -80,11 +80,11 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 
 Khi Drive giữ bản gốc kho tệp: bước 3 bỏ `--kho-tep …`, thay bằng `sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -m trung_tam.kho_drive danh-dau-lai'` — tệp được tải về dần khi có người mở, không phải chờ tải cả kho.
 
-Mất tối đa phần làm trong ngày kể từ 02:00. Bản CSDL dump kèm bảng `alembic_version`: đưa bản mã cũ hơn bản dump lên thì `cap_nhat.sh` không hạ cấu trúc — luôn đưa bản `main` mới nhất.
+Mất tối đa phần làm trong giờ gần nhất (từ lần sao lưu trước). Bản CSDL dump kèm bảng `alembic_version`: đưa bản mã cũ hơn bản dump lên thì `cap_nhat.sh` không hạ cấu trúc — luôn đưa bản `main` mới nhất.
 
 ### Kho tệp: Drive giữ bản gốc, đĩa là bộ đệm
 
-Người dùng chốt 16/11/2026: "dùng Drive làm nơi giữ tệp gốc" ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5d). Tệp kho chỉ có **một bản trên Drive**: cùng thư mục `kho_tep` của bản sao lưu, vừa là bản gốc vừa là bản sao. Đĩa máy chủ giữ tối đa `TRUNG_TAM_KHO_TEP_TRAN_GB` (mặc định 20 GB) tệp dùng gần đây.
+Người dùng chốt 16/11/2026: "dùng Drive làm nơi giữ tệp gốc" ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5d). Tệp kho chỉ có **một bản trên Drive**: cùng thư mục `kho_tep` của bản sao lưu, vừa là bản gốc vừa là bản sao. Đĩa máy chủ chỉ giữ tệp của **việc còn dở** và tệp mở trong 24 giờ qua (người dùng chốt 18/11/2026): bản quét chưa OCR, PDF của hồ sơ còn dòng *Chưa kiểm* (hay chưa có dòng nào trong bảng rà soát), ảnh hồ sơ tiếp nhận chưa chuyển, tệp của đơn đã lưu chưa chuyển, ảnh của đơn đang mở. Tệp khác (hồ sơ đã kiểm hết, bản quét đã OCR, báo cáo…) rời đĩa sau 24 giờ không ai mở — mở lại thì máy chủ tải về từ Drive (lần mở đầu chậm vài giây). Trần `TRUNG_TAM_KHO_TEP_TRAN_GB` (mặc định 20 GB) vẫn giữ làm chốt chặn: tệp việc còn dở vượt trần thì tệp lâu không mở nhất cũng rời đĩa. Đo trên Oracle 18/11/2026: việc còn dở 2.875 tệp / 6,2 GB trong 11 GB của kho.
 
 Cùng token cho máy chủ giữ **bản Google Sheet cố định** của Báo cáo ngày (18/11/2026 — nút Mở trên Google Sheets / Chia sẻ của tab; thư mục `Bá Nin — báo cáo công việc` ở gốc Drive tài khoản kho, mỗi địa bàn một Sheet `Báo cáo công việc — <xã>`; đừng xóa hay đổi `properties` của các Sheet đó — xóa thì lượt sau tạo Sheet mới, link cũ hết dùng — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5t).
 
@@ -101,7 +101,7 @@ Tắt: **trước tiên** tải về mọi tệp đã bị dọn — `sudo banin
 
 | Lệnh | Làm gì |
 |---|---|
-| `python -m trung_tam.kho_drive dong-bo [--tran-gb N]` | Tệp trên đĩa chưa có dấu: Drive đã có đúng nội dung thì chỉ ghi dấu, chưa có thì tải lên (6 tệp một lúc). Rồi dọn bộ đệm quá trần. In một dòng JSON; tệp lỗi để lượt sau |
+| `python -m trung_tam.kho_drive dong-bo [--tran-gb N]` | Tệp trên đĩa chưa có dấu: Drive đã có đúng nội dung thì chỉ ghi dấu, chưa có thì tải lên (6 tệp một lúc). Rồi xóa khỏi đĩa tệp đã có dấu không thuộc việc còn dở mà 24 giờ không ai mở (đọc CSDL; CSDL không trả lời thì bỏ bước này lượt đó), rồi dọn bộ đệm quá trần. In một dòng JSON (`can_giu` = số tệp việc còn dở đang trên đĩa, `xoa_da_xong` = số tệp đã xong vừa dọn); tệp lỗi để lượt sau |
 | `python -m trung_tam.kho_drive danh-dau-lai` | Ghi dấu cho mọi tệp kho đang có trên Drive — dùng khi dựng lại máy chủ thay cho tải cả kho về |
 
 **Báo:** tự kiểm (mục 4) báo khi có tệp nằm trên đĩa quá 1 giờ mà chưa lên Drive. Mất máy trong khoảng đó (tối đa vài phút sau khi tệp được ghi) là mất tệp chưa kịp lên.
@@ -123,7 +123,7 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 - ba dịch vụ `banin-api`, `banin-tho`, `caddy` đang chạy; PostgreSQL nhận kết nối; đơn vị systemd nào hỏng (kể cả lượt sao lưu hỏng);
 - API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày). Tên miền kiểm là dòng `TEN_MIEN=` của `/etc/banin/van_hanh.env` — chỉ một tên (tên chính); đổi tên chính thì `sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh <tên mới>` (ghi đè đúng dòng đó, các dòng khác giữ) hoặc sửa tay dòng đó;
 - đĩa: ≥ 85 % báo, ≥ 95 % báo "SẮP ĐẦY";
-- bản sao lưu mới nhất không cũ quá 26 giờ;
+- bản sao lưu mới nhất không cũ quá 3 giờ;
 - khi Drive giữ bản gốc kho tệp (mục 3): không có tệp nào nằm trên đĩa quá 1 giờ mà chưa lên Drive.
 
 **Báo về đâu** (người dùng chọn 15/11/2026: ntfy + Healthchecks):
