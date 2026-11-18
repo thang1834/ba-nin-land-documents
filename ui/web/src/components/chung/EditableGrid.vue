@@ -113,7 +113,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
   <div class="gtdd-luoi flex flex-col gap-1">
     <div class="flex justify-end">
       <UDropdownMenu :items="menuCot" :content="{ align: 'end' }" :ui="{ content: 'max-h-96 overflow-auto' }">
-        <UTooltip text="Ẩn / hiện cột (chỉ ẩn trên trang, file vẫn đủ cột)">
+        <UTooltip text="Ẩn / hiện cột">
           <UButton :icon="bieuTuong('view_column')" color="neutral" variant="ghost" size="sm" aria-label="Ẩn / hiện cột" />
         </UTooltip>
       </UDropdownMenu>
@@ -136,7 +136,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
         <!-- dòng không có khóa (Mã tờ-thửa trống: dòng gõ tay dưới bảng, GCN chưa có tờ/thửa ở HỒ SƠ OCR) chỉ đọc: đệm theo khóa ''
              sẽ dùng chung cho mọi dòng như vậy và máy chủ từ chối cả lô (11/11/2026) -->
         <UTooltip v-else-if="theoKhoa[c.khoa]?.sua && String(row.original[khoaDong] ?? '') === ''"
-                  text="Dòng không có Mã tờ-thửa — không sửa được trên trang; sửa trong Excel">
+                  text="Không có Mã tờ-thửa — sửa trong Excel">
           <span class="gtdd-o gtdd-o--khoa">{{ row.original[c.khoa] ?? '' }}</span>
         </UTooltip>
         <template v-else-if="theoKhoa[c.khoa]?.sua">

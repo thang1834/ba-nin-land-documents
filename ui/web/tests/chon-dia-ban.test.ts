@@ -50,7 +50,7 @@ describe('ChonDiaBan — ô ở hàng đầu trang', () => {
   it('nút ghi xã · thôn; khung ba dòng Thành phố · Xã · Thôn, chỉ chọn — không nút khai báo, bản người dùng không có liên kết quản trị', async () => {
     const w = await dung([db('bac_ninh/cam_ly', 'Cẩm Lý', 'Thành phố', 'Xã'), db('bac_ninh/viet_yen', 'Việt Yên', 'Thành phố', '')])
     expect(w.find('button').text()).toBe('Cẩm Lý · Hố Trúc')
-    expect(w.find('button').attributes('aria-label')).toBe('Địa bàn làm việc: Cẩm Lý · Hố Trúc — bấm để đổi')
+    expect(w.find('button').attributes('aria-label')).toBe('Địa bàn làm việc: Cẩm Lý · Hố Trúc')
     const khung = await mo(w)
     expect(khung.querySelectorAll('.gtdd-db > .gtdd-db__dong').length).toBe(3)
     expect(chuCap(khung)).toEqual(['Thành phố', 'Xã', 'Thôn'])

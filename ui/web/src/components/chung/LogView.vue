@@ -53,7 +53,7 @@ watch(() => props.dong.length, async () => {
             <span v-for="d in m.g.dong" :key="d.so" class="page" :class="{ err: d.nhom === 'err' || d.nhom === 'page_loi' }">{{ d.chu.trim() }}</span>
           </details>
           <details v-else :open="mo.has(m.khoa)" @toggle="doiMo(m.khoa, $event)">
-            <summary><span :class="m.dau.lop">{{ m.dau.chu.trim() }}</span> <span class="dim">({{ m.con.length }} mục — bấm ▸ để xem)</span></summary>
+            <summary><span :class="m.dau.lop">{{ m.dau.chu.trim() }}</span> <span class="dim">({{ m.con.length }} mục)</span></summary>
             <span v-for="d in m.con" :key="d.so" class="page">{{ d.chu.trim() }}</span>
           </details>
         </template>

@@ -12,9 +12,8 @@ import HopThongBao from '../chung/HopThongBao.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import { boc, type ThongBaoQT, type TomTatQT } from './kieu'
 
-const MO_TA = '**Việc nền máy quản trị** — `scripts/kho_nhan_so_huu.py`, Task Scheduler gọi 10 phút/lần: nhận sở hữu file mọi người '
-  + 'đã đề nghị, làm yêu cầu bỏ đầu ra cũ, siết khóa dòng tiêu đề Google Sheet về tài khoản kho, dọn khóa hết hạn của kho, ghi dung '
-  + 'lượng kho cho mọi máy đọc. Chỉ chạy khi tài khoản Windows này đang đăng nhập máy.'
+const MO_TA = '**Việc nền máy quản trị** chạy 10 phút/lần: nhận sở hữu file mọi người đã đề nghị, dọn khóa hết hạn, ghi dung lượng kho. '
+  + 'Chỉ chạy khi tài khoản Windows này đang đăng nhập máy.'
 
 interface ViecNen {
   da_cai: boolean; mo_ta: string; ten_lich: string
@@ -67,27 +66,26 @@ const COT_FILE = [{ khoa: 'ten', nhan: 'Tên' }, { khoa: 'chu', nhan: 'Chủ' },
         </UCollapsible>
       </template>
       <HopThongBao v-else muc="info"
-                   cau="Chưa có log lịch trên máy này (`data/_he_thong/kho_nhan_so_huu/`) — lịch chưa chạy lần nào, hoặc chưa cài." />
+                   cau="Lịch chưa chạy lần nào, hoặc chưa cài." />
     </template>
     <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ tom.ghi_lan_cuoi }}</p>
     <div class="flex flex-wrap gap-2">
       <ConfirmPopover nhan-nut="▶ Chạy ngay" xac-nhan="Xác nhận" :khoa="khoa" :hanh-dong="lenh('chay-ngay')"
-                      mo-ta="Chạy một lượt việc nền ngay bây giờ bằng tài khoản kho (vài chục giây tới vài phút); log hiện ở đầu trang." />
+                      mo-ta="Chạy một lượt việc nền ngay; log hiện ở đầu trang." />
       <ConfirmPopover nhan-nut="Cài lịch" xac-nhan="Xác nhận" :khoa="khoa" :hanh-dong="lenh('cai-lich')"
-                      mo-ta="Đăng ký Task Scheduler &quot;GTDD kho nhan so huu&quot; chạy 10 phút/lần dưới tài khoản Windows đang đăng nhập (--cai-lich); đã có thì ghi đè." />
+                      mo-ta="Cài lịch chạy việc nền 10 phút/lần; đã có thì ghi đè." />
       <ConfirmPopover nhan-nut="Gỡ lịch" xac-nhan="Xác nhận" :khoa="khoa || !vn?.da_cai" :hanh-dong="lenh('go-lich')"
-                      mo-ta="Gỡ lịch &quot;GTDD kho nhan so huu&quot; (--go-lich): file mới của mọi người sẽ không về kho cho tới khi cài lại." />
+                      mo-ta="Gỡ lịch: file mới của mọi người sẽ không về kho cho tới khi cài lại." />
     </div>
     <hr class="border-[var(--gtdd-vien)]">
-    <p><strong>Dung lượng tài khoản kho</strong> (đo trực tiếp)</p>
+    <p><strong>Dung lượng tài khoản kho</strong></p>
     <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ tom.dung_luong.chu }}</span>
     <UProgress v-if="tom.dung_luong.ty_le !== null" :model-value="Math.round(tom.dung_luong.ty_le * 100)" size="sm" class="max-w-xl" />
     <HopThongBao :muc="tom.dung_luong.muc" :cau="tom.dung_luong.cau" />
     <p><strong>{{ tom.cho_chuyen.so }} file app tạo chưa thuộc kho</strong> (của mọi người)</p>
     <template v-if="tom.cho_chuyen.so">
       <BangChiDoc :cot="COT_NGUOI" :dong="tom.cho_chuyen.theo_nguoi" />
-      <p class="text-xs text-[var(--gtdd-chu-phu)]">Đã đề nghị → lượt việc nền tới nhận về kho. Chưa đề nghị (lần chạy bị ngắt): app của
-        người đó tự đề nghị ở lần chạy bước sau; file tải thẳng trên web Drive thì người tạo phải chuyển sở hữu tay.</p>
+      <p class="text-xs text-[var(--gtdd-chu-phu)]">File tải thẳng lên web Drive thì người tạo phải tự chuyển sở hữu.</p>
       <UCollapsible v-model:open="moTungFile">
         <UButton label="Từng file" color="neutral" variant="ghost" size="sm" :trailing-icon="bieuTuong('mo_rong')" />
         <template #content><BangChiDoc :cot="COT_FILE" :dong="tom.cho_chuyen.tung_file" :cao="360" /></template>

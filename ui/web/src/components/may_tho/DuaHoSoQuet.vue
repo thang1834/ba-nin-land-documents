@@ -46,10 +46,9 @@ function moHop() {
 
 const dua = useHanhDong(async () => {
   try {
-    const { sha, daTai, byteTai } = await taiLenTheoSha(props.diaBanId, tep.value, t => { tien.value = t })
+    const { sha } = await taiLenTheoSha(props.diaBanId, tep.value, t => { tien.value = t })
     const kq = await duaHoSoQuet(props.diaBanId, loai.value, donVi.value, sha)
-    thongBao(`Đã đưa ${tep.value.length} file của ${kq.don_vi} lên máy chủ — thêm ${kq.them}, thay ${kq.thay}, giữ ${kq.giu}; tải ${daTai} file`
-      + ` (${coMB(byteTai)})`, 'success')
+    thongBao(`Đã đưa ${tep.value.length} file của ${kq.don_vi} lên — thêm ${kq.them}, thay ${kq.thay}, giữ ${kq.giu}.`, 'success')
     mo.value = false
     emit('xong')
   } finally {
@@ -60,8 +59,8 @@ const dua = useHanhDong(async () => {
 
 <template>
   <UButton label="Đưa thư mục hồ sơ lên" :icon="bieuTuong('upload')" color="neutral" variant="outline" size="xs" @click="moHop" />
-  <UModal v-model:open="mo" title="Đưa hồ sơ quét lên máy chủ" :dismissible="!dua.dang.value"
-          description="Chọn thư mục của một đơn vị (chứa các thư mục hồ sơ) hoặc từng file PDF / ảnh. Chỉ file máy chủ chưa có mới phải tải lên.">
+  <UModal v-model:open="mo" title="Đưa hồ sơ quét lên" :dismissible="!dua.dang.value"
+          description="Chọn thư mục của một đơn vị hoặc từng file PDF / ảnh.">
     <template #body>
       <div class="flex flex-col gap-4">
         <input ref="oThuMuc" type="file" multiple class="hidden" v-bind="{ webkitdirectory: '' }" aria-label="Chọn thư mục hồ sơ" @change="chon">
@@ -76,7 +75,7 @@ const dua = useHanhDong(async () => {
         </p>
         <p v-else-if="boQua" class="text-sm">Thư mục không có file PDF / ảnh nào.</p>
         <UAlert v-if="quaLon.length" color="error" variant="subtle"
-                :description="`${quaLon.length} file lớn hơn ${coMB(CO_TEP_TOI_DA)}, máy chủ không nhận: ${quaLon.slice(0, 5).map(t => t.duong).join(', ')}`" />
+                :description="`${quaLon.length} file lớn hơn ${coMB(CO_TEP_TOI_DA)}, không đưa lên được: ${quaLon.slice(0, 5).map(t => t.duong).join(', ')}`" />
         <div class="flex flex-wrap items-end gap-3">
           <OTruong nhan="Loại" class="w-48"><USelect v-model="loai" :items="LOAI" class="w-full" :disabled="dua.dang.value" /></OTruong>
           <OTruong nhan="Đơn vị (thôn)" class="w-64"><UInput v-model="donVi" class="w-full" :disabled="dua.dang.value" /></OTruong>

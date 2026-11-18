@@ -16,7 +16,7 @@ const trangDau = computed(() => trangThai.khoiDong?.trang.find(t => t.mac_dinh)?
   <UEmpty v-if="trang" :icon="bieuTuong(trang.bieu_tuong)" :title="trang.tieu_de" variant="naked" class="min-h-[50vh]"
           description="Trang này chưa có trên giao diện — báo người bảo trì." />
   <UError v-else as="section" :icon="bieuTuong('link_off')" :clear="false" class="min-h-[60vh]"
-          :error="{ statusCode: 404, statusMessage: 'Không có trang này', message: `Đường dẫn ${route.path} không có trên giao diện — chọn trang ở thanh bên.` }"
+          :error="{ statusCode: 404, statusMessage: 'Không có trang này', message: 'Chọn trang ở thanh bên.' }"
           :ui="{ statusMessage: 'text-2xl sm:text-3xl', message: 'text-base max-w-2xl' }">
     <template #links>
       <UButton label="Về trang đầu" :icon="bieuTuong('home')" :to="trangDau" color="primary" size="lg" />

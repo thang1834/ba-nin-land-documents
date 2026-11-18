@@ -20,9 +20,9 @@ export interface DiaBanTt { id: number; ma: string; ten_tinh: string; ten_xa: st
 type Tham = Record<string, string | number | boolean | undefined | null>
 type HamInvoke = (lenh: string) => Promise<unknown>
 
-export const MAT_KET_NOI = 'Không kết nối được máy chủ trung tâm — kiểm mạng rồi thử lại.'
+export const MAT_KET_NOI = 'Không kết nối được máy chủ — kiểm mạng rồi thử lại.'
 // app chỉ vào giao diện khi đã đăng nhập — hết phiên giữa chừng thì đăng nhập lại ở trang Cài đặt (khối App Bá Nin, nút Đăng nhập lại)
-export const CHUA_DANG_NHAP = 'Chưa đăng nhập máy chủ trung tâm (hoặc phiên đã hết) — vào trang Cài đặt, bấm Đăng nhập lại.'
+export const CHUA_DANG_NHAP = 'Chưa đăng nhập hoặc hết phiên — vào trang Cài đặt, bấm Đăng nhập lại.'
 
 let fetchHam: typeof fetch = (...a) => fetch(...a)
 let invokeHam: (() => HamInvoke | null) = () =>

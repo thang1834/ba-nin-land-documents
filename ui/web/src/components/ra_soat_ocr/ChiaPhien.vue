@@ -90,7 +90,7 @@ const taiZip = useHanhDong(async (lan: LanChia, n: NguoiChia) => {
   try {
     const v = await props.nguon.taiZip(lan, n)
     moLienKetTai(v.url, v.ten)
-    thongBao(`Đang tải ${v.ten} — xem ở mục tải xuống của trình duyệt`, 'success')
+    thongBao(`Đang tải ${v.ten}`, 'success')
   } finally {
     dangTaiZip.value = ''
   }

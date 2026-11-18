@@ -26,7 +26,7 @@ class KhoaDocGhi:
 
     def _cho(self, dieu_kien, giay):
         if not self._c.wait_for(dieu_kien, timeout=giay):
-            raise LoiApi(423, DANG_KHOA, 'Đang đổi địa bàn / thôn hoặc đang có thao tác khác giữ dữ liệu — chờ vài giây rồi làm lại.')
+            raise LoiApi(423, DANG_KHOA, 'Đang có thao tác khác — chờ vài giây rồi làm lại.')
 
     def mo_doc(self, giay=CHO_GIAY):
         with self._c:

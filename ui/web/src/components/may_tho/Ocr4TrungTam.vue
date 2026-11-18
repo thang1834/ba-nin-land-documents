@@ -25,10 +25,9 @@ import ViecMayTho from './ViecMayTho.vue'
 const props = defineProps<{ diaBanId: number }>()
 
 const CHE_DO4 = [
-  { value: 'moi', label: 'OCR mới', mo_ta: 'Chỉ OCR hồ sơ chưa OCR của đơn vị (đọc bằng AI, tốn hạn mức); dòng mới nối vào bảng rà soát, chỉnh sửa cũ giữ nguyên.' },
-  { value: 'ddk', label: 'OCR đơn ĐKĐĐ (chưa có GCN)', mo_ta: 'Đơn đăng ký đất đai đã ký + CCCD của thửa chưa có GCN, mỗi hồ sơ một thư mục con '
-    + '(nút Đưa thư mục hồ sơ lên, loại Đơn ĐKĐĐ đã ký); máy đọc tờ / thửa trên đơn, đặt mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>, phiên ddk_<thôn> riêng.' },
-  { value: 'tao_lai', label: 'Chỉ tạo lại bảng rà soát', mo_ta: 'Không OCR: dựng bảng rà soát mới từ kết quả đã có của một phiên (bảng hỏng, lỡ xóa).' },
+  { value: 'moi', label: 'OCR mới', mo_ta: 'Chỉ OCR hồ sơ chưa OCR (tốn hạn mức); chỉnh sửa cũ giữ nguyên.' },
+  { value: 'ddk', label: 'OCR đơn ĐKĐĐ (chưa có GCN)', mo_ta: 'Đơn đã ký + CCCD của thửa chưa có GCN, mỗi hồ sơ một thư mục con.' },
+  { value: 'tao_lai', label: 'Chỉ tạo lại bảng rà soát', mo_ta: 'Không OCR: dựng lại bảng rà soát từ kết quả đã có.' },
 ] as const
 type CheDo = (typeof CHE_DO4)[number]['value']
 const HELP_CHE_DO = CHE_DO4.map(c => `${c.label}: ${c.mo_ta}`).join(' · ')
@@ -36,8 +35,7 @@ const luaChonCheDo = CHE_DO4.map(c => ({ label: c.label, value: c.value }))
 // nhãn nút Tùy chọn của hai chế độ (hằng: tests/quet_nhan_vue không đọc chuỗi trong :label="biểu thức")
 const NUT_TUY_CHON = 'Tùy chọn'
 const NUT_TUY_CHON_EP = 'Tùy chọn · ép chạy lại'
-const HELP_OCR_LAI = 'Chỉ các hồ sơ chọn được OCR lại (tốn hạn mức cho chúng): kết quả cũ dời vào _cu_<thời gian>/, dòng cũ chưa rà soát đặt '
-  + 'Loại bỏ, dòng đã rà soát giữ nguyên để so với dòng mới ở trang Rà soát OCR; hồ sơ khác không đụng. Chỉ cho lần xếp OCR này.'
+const HELP_OCR_LAI = 'Chỉ OCR lại hồ sơ chọn (tốn hạn mức): dòng cũ chưa rà soát đặt Loại bỏ, dòng đã rà soát giữ để so.'
 
 // ---- bảng đơn vị có hồ sơ quét trên máy chủ
 const ds = ref<DonViQuet[]>([])
@@ -50,7 +48,7 @@ async function nap() {
     ds.value = await dsDonViQuet(props.diaBanId)
     loi.value = ''
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được hồ sơ quét trên máy chủ.'
+    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được hồ sơ quét — bấm Đọc lại.'
   } finally {
     dangTai.value = false
   }
@@ -108,7 +106,7 @@ async function napTt() {
   } catch (e) {
     if (l !== luotTt) return
     tt.value = null
-    loiTt.value = e instanceof LoiApi ? e.loi : 'Không đọc được hồ sơ của đơn vị trên máy chủ.'
+    loiTt.value = e instanceof LoiApi ? e.loi : 'Không đọc được hồ sơ của đơn vị.'
   }
 }
 watch(() => [props.diaBanId, cheDo.value, donVi.value, epLai.value, keCa.value, ocrLai.value.join(','), lanNap.value], () => {
@@ -121,12 +119,9 @@ const pdfMoiLai = computed(() => pdfMoiOcrLai(tt.value))
 function chonPdfMoi() {
   ocrLai.value = [...new Set([...ocrLai.value, ...pdfMoiLai.value])]
 }
-const phien = computed(() => tt.value?.phien ?? '')
-const helpEp = computed(() => `Dời kết quả OCR cũ của phiên ${phien.value} vào _cu_<thời gian> (kể cả bảng rà soát đã kiểm — bảng cũ vẫn mở được `
-  + 'ở trang Rà soát OCR, không xóa) rồi OCR lại mọi hồ sơ của đơn vị. Tốn hạn mức. Không đụng kết quả Bước 1.')
-const helpEpDdk = computed(() => `Dời kết quả cũ của phiên ${phien.value} vào _cu_<thời gian> (kể cả bảng rà soát đã kiểm — không xóa) rồi OCR `
-  + 'lại mọi hồ sơ đơn của thôn. Tốn hạn mức.')
-const helpKeCa = computed(() => `Mặc định hồ sơ có mã trong danh sách đã làm của địa bàn (${tt.value?.da_lam?.ten ?? ''}) không OCR; tích để OCR cả chúng.`)
+const HELP_EP = 'OCR lại mọi hồ sơ của đơn vị (tốn hạn mức); kết quả và bảng rà soát cũ được cất lại, không xóa.'
+const HELP_EP_DDK = 'OCR lại mọi hồ sơ đơn của thôn (tốn hạn mức); kết quả cũ được cất lại, không xóa.'
+const HELP_KE_CA = 'Tích để OCR cả hồ sơ có trong danh sách đã làm'
 
 // ---- xếp việc
 const xep = useHanhDong(async () => {
@@ -177,9 +172,7 @@ const COT: Cot<DonViQuet>[] = [
         </div>
       </div>
       <p class="text-sm text-[var(--gtdd-chu-phu)]">
-        Hồ sơ quét đã có trên máy chủ (gửi từ trang Tiếp nhận, hoặc nút Đưa thư mục hồ sơ lên). Chọn đơn vị rồi bấm Xếp OCR — máy thợ đang chạy
-        nhận việc, OCR rồi đưa kết quả vào trang <RouterLink to="/ra_soat_ocr" class="underline">Rà soát OCR</RouterLink> (Nơi làm = Máy chủ trung
-        tâm). Bước 5 — báo cáo Excel — làm ở trang <RouterLink to="/ra_soat_ocr" class="underline">Rà soát OCR</RouterLink>, nút Báo cáo Bước 5.
+        Chọn đơn vị rồi bấm Xếp OCR; kết quả và Bước 5 ở trang <RouterLink to="/ra_soat_ocr" class="underline">Rà soát OCR</RouterLink>.
       </p>
 
       <div class="flex flex-wrap items-end gap-3">
@@ -191,7 +184,7 @@ const COT: Cot<DonViQuet>[] = [
             <USelect v-model="donVi" :items="dsDonVi" placeholder="Chọn đơn vị…" class="w-full" />
           </OTruong>
           <UPopover>
-            <UTooltip :text="cheDo === 'moi' ? 'Ép chạy lại, kể cả hồ sơ đã làm, OCR lại hồ sơ chọn, chia cho nhiều máy thợ' : 'Ép chạy lại'">
+            <UTooltip text="Tùy chọn">
               <!-- đang tích Ép chạy lại thì nút nói rõ và tô đậm như trang trên máy -->
               <UButton :label="epLai ? NUT_TUY_CHON_EP : NUT_TUY_CHON" :icon="bieuTuong('tune')"
                        :color="epLai ? 'primary' : 'neutral'" :variant="epLai ? 'solid' : 'outline'" />
@@ -201,20 +194,20 @@ const COT: Cot<DonViQuet>[] = [
                 <div v-if="tt?.co_the_ep" class="flex items-center gap-1">
                   <UCheckbox v-if="cheDo === 'ddk'" v-model="epLai" label="Ép chạy lại: OCR lại tất cả hồ sơ đơn của thôn" />
                   <UCheckbox v-else v-model="epLai" label="Ép chạy lại: OCR lại tất cả hồ sơ của đơn vị" />
-                  <UTooltip :text="cheDo === 'ddk' ? helpEpDdk : helpEp"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
+                  <UTooltip :text="cheDo === 'ddk' ? HELP_EP_DDK : HELP_EP"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
                 </div>
                 <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có kết quả để chạy lại.</p>
                 <template v-if="cheDo === 'moi'">
                   <div v-if="tt?.da_lam?.co" class="flex items-center gap-1">
                     <UCheckbox v-model="keCa" label="Kể cả hồ sơ đã làm (Biểu 1)" />
-                    <UTooltip :text="helpKeCa"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
+                    <UTooltip :text="HELP_KE_CA"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
                   </div>
                   <OTruong v-if="maOcrLai.length && !epLai" nhan="OCR lại hồ sơ chọn" :goi-y="HELP_OCR_LAI">
                     <USelectMenu v-model="ocrLai" :items="maOcrLai" multiple placeholder="Chọn hồ sơ đã OCR…" class="w-full" />
                     <UButton v-if="pdfMoiLai.length" :label="`Chọn ${pdfMoiLai.length} hồ sơ có PDF mới`" color="neutral" variant="link" size="xs"
                              class="px-0" @click="chonPdfMoi" />
                   </OTruong>
-                  <UTooltip text="Hồ sơ chưa OCR chia đều thành lô, mỗi máy thợ đang chạy nhận một lô — nhanh hơn khi có nhiều máy thợ. Ép chạy lại / OCR lại hồ sơ chọn luôn chạy một máy.">
+                  <UTooltip text="Chia đều hồ sơ chưa OCR cho các máy thợ">
                     <div class="flex items-center gap-2 text-sm">
                       <span>Chia cho</span>
                       <UInputNumber v-model="soMay" :min="1" :max="8" class="w-24" :disabled="epLai || ocrLai.length > 0" aria-label="Số máy thợ chia việc" />
@@ -243,27 +236,23 @@ const COT: Cot<DonViQuet>[] = [
       <!-- Chỉ tạo lại bảng rà soát -->
       <template v-if="cheDo === 'tao_lai'">
         <p v-if="dsPhien.length" class="text-sm text-[var(--gtdd-chu-phu)]">
-          Máy thợ dựng bảng rà soát mới (ra_soat_moi_&lt;giờ&gt;.xlsx khi phiên đã có ra_soat.xlsx) từ kết quả đã OCR của phiên — không OCR, không
-          tốn hạn mức; bảng cũ để nguyên, mở ở trang Rà soát OCR.
+          Dựng bảng rà soát mới từ kết quả đã OCR, không tốn hạn mức; bảng cũ để nguyên.
         </p>
-        <UAlert v-else color="neutral" variant="subtle" description="Địa bàn chưa có phiên OCR nào trên máy chủ." />
+        <UAlert v-else color="neutral" variant="subtle" description="Địa bàn chưa có phiên OCR nào." />
       </template>
 
       <!-- OCR đơn ĐKĐĐ -->
       <template v-else-if="cheDo === 'ddk' && tt">
         <UAlert v-if="!tt.ma_xa" color="error" variant="subtle">
           <template #description>
-            Địa bàn chưa khai mã xã — {{ cauKhaiDiaBan('ma_xa') }}
-            (5 chữ số, Cẩm Lý <code>07519</code>). Mã hồ sơ <code>CHUACOGIAY_&lt;mã xã&gt;_&lt;tờ&gt;_&lt;thửa&gt;</code> cần mã này.
+            Địa bàn chưa khai mã xã (5 chữ số) — {{ cauKhaiDiaBan('ma_xa') }}.
           </template>
         </UAlert>
         <p class="text-sm text-[var(--gtdd-chu-phu)]">
-          Mỗi hồ sơ (đơn đã ký + CCCD, PDF hoặc ảnh, tên file tùy ý) là <strong>một thư mục con</strong> của thư mục thôn đưa lên — máy đọc tờ / thửa
-          trên đơn, đổi tên thư mục và file thành <code>CHUACOGIAY_{{ tt.ma_xa || '<mã xã>' }}_&lt;tờ&gt;_&lt;thửa&gt;</code>; kết quả ở phiên
-          <code>{{ tt.phien }}</code>.
+          Mỗi hồ sơ (đơn đã ký + CCCD) là <strong>một thư mục con</strong> của thư mục thôn đưa lên.
         </p>
         <UAlert v-if="tt.so_roi" color="warning" variant="subtle"
-                :description="`${tt.so_roi} file nằm rời ngay trong thư mục thôn (không thuộc hồ sơ nào) sẽ bị bỏ qua: ${(tt.roi ?? []).join(', ')}${(tt.so_roi ?? 0) > 5 ? '…' : ''}`" />
+                :description="`${tt.so_roi} file không thuộc thư mục hồ sơ nào sẽ bị bỏ qua: ${(tt.roi ?? []).join(', ')}${(tt.so_roi ?? 0) > 5 ? '…' : ''}`" />
         <template v-if="tt.co_ho_so">
           <div class="flex flex-wrap gap-2">
             <Metric v-for="o in tt.o_so" :key="o.nhan" :nhan="o.nhan" :gia-tri="o.gia_tri" />
@@ -271,7 +260,7 @@ const COT: Cot<DonViQuet>[] = [
           <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ tt.cau }}</p>
         </template>
         <UAlert v-else color="neutral" variant="subtle" :icon="bieuTuong('folder')"
-                description="Thôn chưa có hồ sơ đơn trên máy chủ — bấm Đưa thư mục hồ sơ lên (loại Đơn ĐKĐĐ đã ký)." />
+                description="Thôn chưa có hồ sơ đơn — bấm Đưa thư mục hồ sơ lên." />
       </template>
 
       <!-- OCR mới -->
@@ -283,11 +272,11 @@ const COT: Cot<DonViQuet>[] = [
           <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ tt.cau }}</p>
         </template>
         <UAlert v-else color="neutral" variant="subtle" :icon="bieuTuong('attach_file')"
-                description="Đơn vị chưa có hồ sơ trên máy chủ — bấm Đưa thư mục hồ sơ lên." />
+                description="Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên." />
       </template>
 
       <BangDuLieu :cot="COT" :dong="ds" :khoa-dong="khoa" :nhan-dong="d => d.don_vi" :dang-tai="dangTai" :co-trang="0" khong-tim
-                  trong="Máy chủ chưa có hồ sơ quét nào chờ OCR của địa bàn này.">
+                  trong="Chưa có hồ sơ quét nào chờ OCR.">
         <template #o-thao_tac="{ dong }">
           <div class="flex justify-end">
             <UButton label="Chọn" color="neutral" size="xs" :variant="dangChon(dong) ? 'solid' : 'outline'"

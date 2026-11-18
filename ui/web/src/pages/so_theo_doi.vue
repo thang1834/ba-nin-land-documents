@@ -47,7 +47,6 @@ const nl = useNoiLam()
 const trenTt = computed(() => nl.tt.noiLam === TRUNG_TAM)
 const nguonTt = taoNguonTrungTam(() => nl.tt.diaBanId)
 const nguon = computed(() => (trenTt.value ? nguonTt : nguonMay))
-const kho = computed(() => so.value?.che_do === 'drive')
 const sheetHien = computed(() => so.value?.sheet ?? loc.sheet)
 const dem = computed<DemSua>(() => (demTheoSheet[sheetHien.value] ??= {}))
 const soChuaLuu = computed(() => Object.keys(dem.value).length)
@@ -166,9 +165,7 @@ useViec(() => { void napLai() })                    // Bước 2 / Bước 5 v�
 // ---------------------------------------------------------------- bảng
 const cot = computed<CotSua[]>(() => {
   if (!so.value) return []
-  const goiYMo = trenTt.value ? 'Bấm để xem bộ hồ sơ của dòng (theo mã ở Hồ sơ GCN/GT hoặc Đơn ĐKĐĐ): file PDF của hồ sơ trên máy chủ trung tâm'
-    : 'Bấm để mở bộ hồ sơ của dòng (theo mã ở Hồ sơ GCN/GT hoặc Đơn ĐKĐĐ): '
-      + (kho.value ? 'thư mục hồ sơ trên Drive' : 'thư mục dot/<phiên>/ho_so/<mã> trong Explorer')
+  const goiYMo = trenTt.value ? 'Bấm để xem hồ sơ của dòng' : 'Bấm để mở thư mục hồ sơ của dòng'
   return [
     // máy chủ trung tâm: cùng cột, tên Xem hồ sơ (hồ sơ nằm trong kho tệp của máy chủ — xem PDF thay vì mở thư mục)
     { khoa: MO, nhan: trenTt.value ? XEM : MO, rieng: true, ghim: true, rong: trenTt.value ? 78 : 70, goiY: goiYMo },
@@ -251,7 +248,6 @@ useHoiRoiTrang(() => {
 })
 // 12/11/2026: Ctrl+Enter (⌘+Enter) = Lưu vào sổ theo dõi như trang Rà soát OCR. Nhả ô đang gõ trước để giá trị của nó vào đệm
 // (ô lưới chỉ ghi khi rời ô).
-const GOI_Y_LUU = 'Ghi mọi thửa chưa lưu vào sổ, kể cả thửa đang bị lọc khuất — phím Ctrl+Enter (máy Mac: ⌘+Enter)'
 function phim(e: KeyboardEvent) {
   if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
   const o = document.activeElement
@@ -263,11 +259,6 @@ function phim(e: KeyboardEvent) {
 onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
 onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen); tatNghe() })
 
-const tooltipDocLai = computed(() => `Đọc lại sổ ${trenTt.value ? 'từ máy chủ trung tâm' : kho.value ? 'trên kho' : 'từ file'}; bỏ các ô chưa lưu`)
-const cauCho = computed(() => trenTt.value ? 'Đang đọc sổ trên máy chủ trung tâm…'
-  : trangThai.khoiDong?.che_do_kho === 'drive' ? 'Đang đọc sổ trên kho…' : 'Đang đọc sổ…')
-// ô bị báo trùng: sổ đang nằm ở đâu (Google Sheet của kho / máy chủ trung tâm)
-const noiSo = computed(() => (trenTt.value ? 'trên máy chủ' : 'trên Sheet'))
 const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: s.nhan, value: s.ma })))
 </script>
 
@@ -275,12 +266,12 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
   <div class="flex flex-col gap-4">
 
     <ONoiLam :nl="nl" :co-loi="!!(loi || cong)" @doi="sauDoiNoiLam" @thu-lai="thuLai">
-      <UBadge v-if="trenTt && nl.tt.diaBanId !== null && matTrucTiep" label="Mất kết nối trực tiếp — đang nối lại" :icon="bieuTuong('doc_lai')"
+      <UBadge v-if="trenTt && nl.tt.diaBanId !== null && matTrucTiep" label="Mất kết nối — đang nối lại" :icon="bieuTuong('doc_lai')"
               color="warning" variant="subtle" />
     </ONoiLam>
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loi" :muc="loi.startsWith('Chưa có sổ') || loi.startsWith('Sổ theo dõi trên kho còn') ? 'warning' : 'error'" :cau="loi" />
-    <KhungCho v-else-if="!so && dangTai" loc :dong="12" :cau="cauCho" />
+    <KhungCho v-else-if="!so && dangTai" loc :dong="12" cau="Đang đọc sổ…" />
 
     <template v-if="so">
       <UAlert v-if="so.canh_bao_cau_truc" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="so.canh_bao_cau_truc" />
@@ -289,7 +280,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
       <div v-if="ketQua" class="flex flex-col gap-2">
         <UAlert v-if="ketQua.cau" color="success" variant="subtle" :icon="bieuTuong('check_circle')" :description="ketQua.cau" />
         <UAlert v-for="(x, i) in ketQua.xung_dot" :key="`xd${i}`" color="warning" variant="subtle"
-                :description="`${x.khoa} — &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` (${noiSo} giờ là &quot;${x.hien_tai}&quot;)` : ''} — không ghi đè, xem lại rồi sửa nếu cần.`" />
+                :description="`${x.khoa} — &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` (giờ là &quot;${x.hien_tai}&quot;)` : ''} — không ghi đè, xem lại rồi sửa nếu cần.`" />
         <UAlert v-if="ketQua.khong_co.length" color="error" variant="subtle"
                 :description="`Không còn trong sổ (ai đó đã xóa dòng?): ${ketQua.khong_co.join(', ')}`" />
         <UAlert v-for="(c, i) in ketQua.canh_bao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
@@ -298,33 +289,33 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
       <!-- hàng lọc -->
       <div class="flex flex-wrap items-end gap-3">
         <label v-if="so.sheets.length > 1" class="flex w-56 flex-col gap-1 text-sm">
-          <UTooltip text="Thửa phân loại = sheet THEO DÕI (bảng phân loại Bước 1); Hồ sơ OCR = sheet HỒ SƠ OCR (thửa có hồ sơ GCN/GT mà bảng phân loại không có — Bước 5 thêm, Ghi chú ghi khác biệt)">
+          <UTooltip text="Hồ sơ OCR: thửa có hồ sơ mà bảng phân loại không có">
             <span>Sheet</span>
           </UTooltip>
           <USelect v-model="loc.sheet" :items="luaChonSheet" class="w-full" />
         </label>
         <label class="flex w-56 flex-col gap-1 text-sm">
-          <UTooltip text="Đã nộp = có mã ở cột Hồ sơ GCN/GT hoặc Đã thu GCN = &quot;Đã thu GCN&quot;"><span>Hồ sơ GCN/GT</span></UTooltip>
+          <UTooltip text="Đã nộp: có mã hồ sơ hoặc đã thu GCN"><span>Hồ sơ GCN/GT</span></UTooltip>
           <USelect v-model="loc.gcn" :items="LOC_NOP" class="w-full" />
         </label>
         <label class="flex w-56 flex-col gap-1 text-sm">
-          <UTooltip text="Đã nộp = có mã ở cột Đơn ĐKĐĐ hoặc Đã thu CCCD = &quot;Đã thu CCCD&quot;"><span>Đơn ĐKĐĐ</span></UTooltip>
+          <UTooltip text="Đã nộp: có mã đơn hoặc đã thu CCCD"><span>Đơn ĐKĐĐ</span></UTooltip>
           <USelect v-model="loc.don" :items="LOC_NOP" class="w-full" />
         </label>
         <label class="flex min-w-[18rem] flex-1 flex-col gap-1 text-sm">
-          <UTooltip text="Mã tờ-thửa, Thông tin chủ, Chủ sử dụng xác minh, mã Hồ sơ GCN/GT hoặc Đơn ĐKĐĐ. Không cần gõ dấu; dấu gộp hay dấu rời đều khớp">
+          <UTooltip text="Không cần gõ dấu">
             <span>Tìm Mã tờ-thửa / chủ / mã hồ sơ</span>
           </UTooltip>
           <UInput v-model="loc.tim" class="w-full" />
         </label>
         <UCheckbox v-model="loc.canhBao" label="Chỉ dòng có cảnh báo" class="pb-2" />
         <div class="ml-auto flex items-center gap-1">
-          <UTooltip v-if="so.link_sheet" :text="`Mở Google Sheet ${so.link_sheet.duong_dan} trên kho (lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet)`">
+          <UTooltip v-if="so.link_sheet" text="Mở Google Sheet">
             <UButton :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" :to="so.link_sheet.url" target="_blank"
                      aria-label="Mở Google Sheet" />
           </UTooltip>
           <UPopover :open="moDocLai" @update:open="bamDocLai">
-            <UTooltip :text="tooltipDocLai">
+            <UTooltip text="Đọc lại sổ (bỏ ô chưa lưu)">
               <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại sổ" />
             </UTooltip>
             <template #content>
@@ -341,9 +332,9 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
            trang, thường ngoài khung nhìn, và cùng một ý "còn N thửa chưa lưu" hiện hai lần), rồi cảnh báo quy tắc, lỗi giá trị -->
       <template v-if="soChuaLuu">
         <UAlert color="warning" variant="subtle" orientation="horizontal"
-                :description="`Còn ${soChuaLuu} thửa chưa lưu: ${dsChuaLuu.slice(0, 10).join(', ')}${dsChuaLuu.length > 10 ? ' …' : ''} — đổi lọc, ô Tìm hay trang vẫn giữ; &quot;↻ Đọc lại&quot; để bỏ.`">
+                :description="`Còn ${soChuaLuu} thửa chưa lưu: ${dsChuaLuu.slice(0, 10).join(', ')}${dsChuaLuu.length > 10 ? ' …' : ''}`">
           <template #actions>
-            <UTooltip :text="GOI_Y_LUU">
+            <UTooltip text="Lưu mọi thửa chưa lưu" :kbds="['meta', 'enter']">
               <UButton label="Lưu vào sổ theo dõi" color="primary" :loading="luu.dang.value" :disabled="!!loiGiaTri.length" @click="luu.chay()" />
             </UTooltip>
           </template>
@@ -358,7 +349,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
         <template #[`o-${MO}`]="{ dong }">
           <template v-if="(dong as Dong)._mo && trenTt">
             <button v-if="(dong as Dong)._mo!.co" type="button" class="gtdd-o-mo" @click="xemHoSo = Number((dong as Dong).id)">Xem</button>
-            <span v-else class="gtdd-o-mo khong" :title="`Chưa có hồ sơ ${(dong as Dong)._mo!.ma} trên máy chủ trung tâm (hồ sơ chưa OCR, hoặc mã gõ tay trong sổ sai)`">Xem</span>
+            <span v-else class="gtdd-o-mo khong" :title="`Chưa có hồ sơ ${(dong as Dong)._mo!.ma} (chưa OCR hoặc mã sai)`">Xem</span>
           </template>
           <template v-else-if="(dong as Dong)._mo">
             <a v-if="(dong as Dong)._mo!.url" :href="(dong as Dong)._mo!.url" target="_blank" rel="noopener noreferrer"

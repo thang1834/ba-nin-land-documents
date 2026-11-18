@@ -188,7 +188,7 @@ def test_che_do_kho_tu_choi_khong_cham_kho(gia, may, dv, monkeypatch, dia_ban_ta
     monkeypatch.setattr(dv.kho, 'trang_thai', cam)
     for m, u in (('get', 'dia-ban'), ('get', 'tong-quan'), ('get', 'theo-thoi-gian'), ('post', 'moc')):
         r = getattr(may, m)(f'{URL}/{u}')
-        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may' and r.json()['loi'].startswith('Trang Tiến độ hiện chỉ đọc'), u
+        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may' and r.json()['loi'].startswith('Trang Tiến độ chưa dùng được'), u
     assert not TD.thu_muc_moc(gia).exists()
 
 
