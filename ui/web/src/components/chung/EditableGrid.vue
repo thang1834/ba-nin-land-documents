@@ -7,6 +7,9 @@
 // Ô thêm của trang (Mở hồ sơ…): cột `rieng: true` + slot `#o-<khóa cột>`.
 // 13/11/2026 (bảng dùng chung — "tất cả table phải có cột stt"): cột STT ghim đầu bảng (`sttDau` = số dòng của các trang trước, trang
 // chia ở máy chủ); bấm tiêu đề cột phát `sap(cột)` — trang gửi lên máy chủ để sắp trên cả sổ, `sapTheo` là cột đang sắp để vẽ mũi tên.
+// 18/11/2026 (chế độ Bảng của Rà soát OCR — thêm, Sổ theo dõi không dùng): ô khóa riêng từng ô (`khoaO`), ô tô cam (`oCanh`), cột ô lịch
+// (`kieu: 'ngay'`), `chon(khóa, cột)` khi ô sửa được nhận tiêu điểm, `day` = cao vừa khối cha. Ô chọn mà giá trị đang có ngoài danh sách
+// thì giá trị đó đứng thêm một mục (trước đây ô hiện trống như chưa chọn).
 import { computed, ref, watch } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
 import { bieuTuong } from '../../bieu-tuong'
@@ -24,6 +27,7 @@ export interface CotSua {
   rieng?: boolean               // ô do trang vẽ (slot #o-<khoa>)
   rong?: number
   goiY?: string                 // tooltip tiêu đề cột
+  kieu?: 'ngay'                 // ô lịch (giá trị yyyy-mm-dd)
 }
 
 type Dong = Record<string, unknown>
@@ -33,9 +37,12 @@ const props = withDefaults(defineProps<{
   oLoi?: Set<string>             // 'khóa|cột' cần tô đỏ (ô bị ghi ngoài của lần Lưu vừa lỗi)
   sttDau?: number                // STT dòng đầu trang = sttDau + 1
   sapTheo?: { cot: string; giam: boolean } | null   // có prop này (kể cả null) thì tiêu đề cột bấm được để sắp
+  khoaO?: Set<string>            // 'khóa|cột' chỉ đọc dù cột sửa được
+  oCanh?: Set<string>            // 'khóa|cột' tô cam (cảnh báo, vẫn sửa được)
+  day?: boolean                  // cao vừa khối cha (bỏ qua `cao`)
 }>(), { cao: 'max(320px, calc(100vh - 292px))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false, oLoi: () => new Set<string>(),
-  sttDau: 0, sapTheo: undefined })
-const emit = defineEmits<{ sua: [khoa: string, cot: string, moi: string, dong: Dong]; sap: [cot: string] }>()
+  sttDau: 0, sapTheo: undefined, khoaO: () => new Set<string>(), oCanh: () => new Set<string>(), day: false })
+const emit = defineEmits<{ sua: [khoa: string, cot: string, moi: string, dong: Dong]; sap: [cot: string]; chon: [khoa: string, cot: string] }>()
 
 function docNho(): Record<string, boolean> | null {
   if (!props.nhoCot) return null
@@ -107,10 +114,15 @@ function phimO(e: KeyboardEvent) {
 }
 
 const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c])))
+const khoaCuaDong = (d: Dong) => String(d[props.khoaDong] ?? '')
+/** Mục của ô chọn: giá trị đang có ngoài danh sách đứng thêm một mục (máy đọc ghi chữ khác danh mục) — ô không hiện trống. */
+function mucChon(ds: string[], hien: string) {
+  return hien && !ds.includes(hien) ? [hien, ...ds] : ds
+}
 </script>
 
 <template>
-  <div class="gtdd-luoi flex flex-col gap-1">
+  <div class="gtdd-luoi flex flex-col gap-1" :class="{ 'gtdd-luoi--day': day }">
     <div class="flex justify-end">
       <UDropdownMenu :items="menuCot" :content="{ align: 'end' }" :ui="{ content: 'max-h-96 overflow-auto' }">
         <UTooltip text="Ẩn / hiện cột">
@@ -120,7 +132,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
     </div>
     <UTable :data="dong" :columns="cotBang" :get-row-id="khoaCua" :virtualize="{ estimateSize: 34, overscan: 8 }" sticky="header"
             :watch-options="{ deep: false }" v-model:column-visibility="hienCot" :column-pinning="ghim" :loading="dangTai"
-            :empty="trong" class="gtdd-luoi__khung" :style="{ height: cao }"
+            :empty="trong" class="gtdd-luoi__khung" :style="day ? undefined : { height: cao }"
             :ui="{ th: 'py-1.5 px-2 text-xs font-medium whitespace-nowrap bg-[var(--gtdd-nen-phu)]', td: 'p-0 text-sm whitespace-nowrap' }">
       <template v-for="c in cot" :key="c.khoa" #[`${c.khoa}-header`]>
         <span class="inline-flex items-center gap-0.5">
@@ -139,18 +151,24 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
                   text="Không có Mã tờ-thửa — sửa trong Excel">
           <span class="gtdd-o gtdd-o--khoa">{{ row.original[c.khoa] ?? '' }}</span>
         </UTooltip>
+        <span v-else-if="theoKhoa[c.khoa]?.sua && khoaO.has(`${khoaCuaDong(row.original)}|${c.khoa}`)" class="gtdd-o gtdd-o--khoa">
+          {{ row.original[c.khoa] ?? '' }}</span>
         <template v-else-if="theoKhoa[c.khoa]?.sua">
           <select v-if="c.luaChon" class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
-                                                    'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"
+                                                    'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`),
+                                                    'gtdd-o--canh': oCanh.has(`${khoaCuaDong(row.original)}|${c.khoa}`) }"
                   :value="giaTriO(dem, String(row.original[khoaDong] ?? ''), row.original, c.khoa)" :aria-label="c.nhan"
-                  @change="datGiaTri(row.original, c.khoa, $event)">
+                  @change="datGiaTri(row.original, c.khoa, $event)" @focus="emit('chon', khoaCuaDong(row.original), c.khoa)">
             <option value="" />
-            <option v-for="x in c.luaChon" :key="x" :value="x">{{ x }}</option>
+            <option v-for="x in mucChon(c.luaChon, giaTriO(dem, khoaCuaDong(row.original), row.original, c.khoa))" :key="x" :value="x">{{ x }}</option>
           </select>
           <input v-else class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
-                                           'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"
+                                           'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`),
+                                           'gtdd-o--canh': oCanh.has(`${khoaCuaDong(row.original)}|${c.khoa}`) }"
+                 :type="c.kieu === 'ngay' ? 'date' : undefined" :min="c.kieu === 'ngay' ? '1800-01-01' : undefined"
+                 :max="c.kieu === 'ngay' ? '2100-12-31' : undefined"
                  :value="giaTriO(dem, String(row.original[khoaDong] ?? ''), row.original, c.khoa)" :aria-label="c.nhan"
-                 @change="datGiaTri(row.original, c.khoa, $event)" @keydown="phimO" />
+                 @change="datGiaTri(row.original, c.khoa, $event)" @keydown="phimO" @focus="emit('chon', khoaCuaDong(row.original), c.khoa)" />
         </template>
         <span v-else class="gtdd-o gtdd-o--khoa">{{ row.original[c.khoa] ?? '' }}</span>
       </template>
@@ -169,4 +187,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
 :deep(.gtdd-o-stt) { padding: 0 8px; text-align: right; color: var(--gtdd-chu-phu); font-variant-numeric: tabular-nums; }
 .gtdd-o--da-sua { background: #fef3c7; }
 .gtdd-o--loi { box-shadow: inset 0 0 0 2px #dc2626; }
+.gtdd-o--canh { background: #ffedd5; box-shadow: inset 0 0 0 1px #f97316; }
+.gtdd-luoi--day { height: 100%; min-height: 0; }
+.gtdd-luoi--day .gtdd-luoi__khung { flex: 1 1 0; min-height: 0; }
 </style>
