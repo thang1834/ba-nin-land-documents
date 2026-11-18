@@ -429,11 +429,12 @@ def luu_bao_cao(phien, kho, noi, cac_po, viec):
     """Báo cáo Bước 5 vừa ghi trong vùng tạm (noi: kết quả dung_vung_tam — thư mục báo cáo, thư mục file kiểm) → kho tệp + bảng
     bao_cao → BaoCao. cac_po một phiên → báo cáo của phiên đó; nhiều phiên → báo cáo gom của địa bàn (phien_ocr_id trống, cac_phien =
     mã các phiên, tên trong sổ bàn giao bao_cao_ocr/<tên> như giao diện trên máy)."""
-    thu_muc = Path(noi['bao_cao'])
-    ds = sorted(thu_muc.glob('BaoCao_ThuThap_OCR_*.xlsx'), key=lambda p: p.stat().st_mtime)
+    cfg, _, _ = SS.loi()
+    ds = sorted((p for p in cfg.file_bao_cao(noi['bao_cao']) if p.name.startswith('BaoCao_ThuThap_OCR_')), key=lambda p: p.stat().st_mtime)
     if not ds:
         raise KhongChayDuoc('Bước 5 chạy xong nhưng không thấy file báo cáo — báo quản trị viên xem nhật ký của việc.')
     f = ds[-1]
+    thu_muc = f.parent                                            # báo cáo gom: bao_cao_ocr/<dd-mm-yyyy>/ (Thông báo, _ho_so cạnh báo cáo)
     try:
         kiem = json.loads((Path(noi['log']) / f'{f.stem}_kiem.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):

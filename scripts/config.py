@@ -426,6 +426,31 @@ def loi_ma_phien(ma_dot):
     return ''
 
 
+# Báo cáo gom cả xã (Bước 5, bao_cao_ocr/): mỗi ngày xuất một thư mục con dd-mm-yyyy (18/11/2026, người dùng: "phần báo cáo này chia
+# theo ngày đi cho dễ nhìn") — báo cáo + thư mục hồ sơ xuất kèm + file Thông báo nằm chung; file kiểm vẫn ở bao_cao_ocr/log/. Báo cáo
+# xuất trước đó nằm thẳng trong bao_cao_ocr/ vẫn đọc được. Tên trong sổ bàn giao vẫn bao_cao_ocr/<tên file> (tên có giờ, không trùng).
+DANG_THU_MUC_NGAY = '%d-%m-%Y'
+RE_THU_MUC_NGAY = re.compile(r'\d{2}-\d{2}-\d{4}')
+
+
+def thu_muc_ngay(goc, luc=None):
+    """goc / <dd-mm-yyyy> của ngày luc (mặc định hôm nay)."""
+    from datetime import datetime
+    return Path(goc) / (luc or datetime.now()).strftime(DANG_THU_MUC_NGAY)
+
+
+def file_bao_cao(goc):
+    """Các file .xlsx thẳng trong goc và trong thư mục ngày dd-mm-yyyy của nó (không vào log/, thư mục _ho_so)."""
+    goc = Path(goc)
+    if not goc.is_dir():
+        return []
+    out = list(goc.glob('*.xlsx'))
+    for d in goc.iterdir():
+        if d.is_dir() and RE_THU_MUC_NGAY.fullmatch(d.name):
+            out += d.glob('*.xlsx')
+    return out
+
+
 def thu_muc_dot(ma_dot, dot_dir=None):
     """Thư mục/file của một đợt dưới DOT_DIR (địa bàn đang chọn) — nơi duy nhất ghép tên đợt vào đường dẫn (mã đợt về NFC như
     đường dẫn logic trên kho). Mã không hợp lệ (loi_ma_phien) → ValueError: kết quả không bao giờ ghi ra ngoài dot/<mã>/."""

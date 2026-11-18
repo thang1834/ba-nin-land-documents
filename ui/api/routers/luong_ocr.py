@@ -245,11 +245,13 @@ def _cac_bao_cao(nc, phien):
         thu_muc = [(Path(dd['BAO_CAO_OCR_DIR']), Path(dd['BAO_CAO_OCR_DIR']) / 'log')]
     out = []
     for tm, log in thu_muc:
-        for f in tm.glob('*.xlsx') if tm.is_dir() else []:
+        # báo cáo gom: cả thư mục ngày bao_cao_ocr/<dd-mm-yyyy>/ (18/11/2026); tên trong sổ bàn giao vẫn bao_cao_ocr/<tên file>
+        for f in (config.file_bao_cao(tm) if gom else tm.glob('*.xlsx') if tm.is_dir() else []):
             if not f.name.startswith(('~$', '_')):
                 k = _kiem_cua(f, log)
                 luc = k.get('thoi_gian') or datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec='seconds')   # thiếu file kiểm: giờ file
-                out.append((f.stat().st_mtime, _BaoCao(f.relative_to(goc).as_posix(), f.name, luc, k, f)))
+                rel = f'bao_cao_ocr/{f.name}' if gom else f.relative_to(goc).as_posix()
+                out.append((f.stat().st_mtime, _BaoCao(rel, f.name, luc, k, f)))
     return [b for _, b in sorted(out, key=lambda x: x[0], reverse=True)]
 
 
