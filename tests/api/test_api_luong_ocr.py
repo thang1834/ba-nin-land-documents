@@ -6,6 +6,7 @@ test_rs_ddk_giao_dien, test_ocr_lai_chua_xong (câu đếm). Chế độ kho: te
 import io
 import json
 import zipfile
+from datetime import date
 
 import pytest
 
@@ -437,6 +438,28 @@ def test_ban_giao_danh_sach_danh_dau_bo(dia_ban_tam, may, monkeypatch):
     monkeypatch.setattr(ban_giao, '_ghi', lambda *a: (_ for _ in ()).throw(PermissionError()))
     r = may.post(f'{URL}/ban-giao', json={'bao_cao': moi})
     assert r.status_code == 423 and 'đang mở trong Excel' in r.json()['loi']
+
+
+def test_bao_cao_gom_thu_muc_ngay(dia_ban_tam, may):
+    """18/11/2026 ("chia theo ngày đi cho dễ nhìn"): báo cáo gom cả xã nằm trong bao_cao_ocr/<dd-mm-yyyy>/ — danh sách có cả báo cáo đó lẫn
+    báo cáo cũ nằm thẳng bao_cao_ocr/, tên trong sổ bàn giao vẫn bao_cao_ocr/<tên file>; log/ và thư mục _ho_so không bị đọc như báo cáo."""
+    import openpyxl
+    cfg = dia_ban_tam
+    for p in ('ocr_thon_a', 'ocr_thon_b'):
+        _da_ocr(cfg, p, f'HS_{p}', {})
+    goc = cfg.BAO_CAO_OCR_DIR
+    ngay = cfg.thu_muc_ngay(goc)
+    for d in (ngay, goc / 'log', ngay / 'BaoCao_moi_ho_so'):
+        d.mkdir(parents=True, exist_ok=True)
+    for f in (ngay / 'BaoCao_moi.xlsx', goc / 'BaoCao_cu.xlsx', goc / 'log' / 'BaoCao_moi_recalc_check.xlsx', ngay / 'BaoCao_moi_ho_so' / 'x.xlsx'):
+        openpyxl.Workbook().save(f)
+    (goc / 'log' / 'BaoCao_moi_kiem.json').write_text(json.dumps({'thoi_gian': '2026-11-18T07:45:00', 'dong': 2, 'ho_so': {
+        'HS1': {'phien': 'ocr_thon_a', 'thon': 'A', 'dong': 2, 'dau': 'x'}}}), encoding='utf-8')
+    assert ngay.name == date.today().strftime('%d-%m-%Y')
+    may.lay_nc()
+    ds = may.get(f'{URL}/bao-cao', params={'phien': 'ocr_thon_a,ocr_thon_b'}).json()['bao_cao']
+    assert sorted(b['bao_cao'] for b in ds) == ['bao_cao_ocr/BaoCao_cu.xlsx', 'bao_cao_ocr/BaoCao_moi.xlsx']
+    assert may.post(f'{URL}/ban-giao', json={'bao_cao': 'bao_cao_ocr/BaoCao_moi.xlsx'}).json()['so_ho_so'] == 1
 
 
 def test_buoc5_pham_vi_ban_giao(thon_bd, may, dv, monkeypatch):

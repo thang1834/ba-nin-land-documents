@@ -91,7 +91,7 @@ def _chay_gia(ma_thoat=0, log='BƯỚC 5 …\n📁 xong', ho_so=None):
         cac_td = [cfg.thu_muc_dot(m, dot_dir=dd['DOT_DIR']) for m in cac]
         dong.update({m: len(review.read_review(td['DOT'] / bang)) for m, td in zip(cac, cac_td)})
         if ma_thoat == 0:
-            bc, nk = (cac_td[0]['BAO_CAO'], cac_td[0]['LOG']) if len(cac) == 1 else (dd['BAO_CAO_OCR_DIR'], dd['BAO_CAO_OCR_DIR'] / 'log')
+            bc, nk = (cac_td[0]['BAO_CAO'], cac_td[0]['LOG']) if len(cac) == 1 else (cfg.thu_muc_ngay(dd['BAO_CAO_OCR_DIR']), dd['BAO_CAO_OCR_DIR'] / 'log')   # gom: thư mục ngày (18/11/2026)
             bc.mkdir(parents=True, exist_ok=True)
             nk.mkdir(parents=True, exist_ok=True)
             (bc / TEN_BC).write_bytes(b'PK-bao-cao-gia')

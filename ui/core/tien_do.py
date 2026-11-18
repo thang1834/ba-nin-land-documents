@@ -154,10 +154,11 @@ def dem_dong_so(cac_dong, thua=None, luc=None):
 
 
 def _bao_cao(thu_muc_bao_cao, thu_muc_log):
-    """Các báo cáo Bước 5 trong một thư mục (bao_cao/ của phiên hoặc bao_cao_ocr/ của địa bàn): [{'file', 'luc', 'dong', 'dat',
-    'chua_kiem'}] theo giờ. Giờ: _kiem.json 'thoi_gian' > giờ trong tên file > mtime; 'dat' None khi không có file kiểm."""
+    """Các báo cáo Bước 5 trong một thư mục (bao_cao/ của phiên hoặc bao_cao_ocr/ của địa bàn — kể cả thư mục ngày dd-mm-yyyy của nó,
+    config.file_bao_cao): [{'file', 'luc', 'dong', 'dat', 'chua_kiem'}] theo giờ. Giờ: _kiem.json 'thoi_gian' > giờ trong tên file > mtime;
+    'dat' None khi không có file kiểm."""
     out = []
-    for f in sorted(Path(thu_muc_bao_cao).glob('*.xlsx')) if Path(thu_muc_bao_cao).is_dir() else []:
+    for f in sorted(config.file_bao_cao(thu_muc_bao_cao)):
         if f.name.startswith(('~$', '_')) or f.stem.endswith('_recalc_check'):
             continue
         k = _json(Path(thu_muc_log) / f'{f.stem}_kiem.json')
@@ -808,6 +809,8 @@ def dau_vet(dia_ban, root=None):
     dd = duong_dan(dia_ban, root)
     import ban_giao
     ds = [dd['THEO_DOI_PATH'], dd['INPUT_HO_SO'], dd['THON_PATH'], dd['BAO_CAO_OCR_DIR'], dd['DOT_DIR'], ban_giao.duong_dan(dd)]   # + sổ bàn giao
+    if dd.get('BAO_CAO_OCR_DIR'):            # báo cáo gom nằm trong thư mục ngày: mỗi lần xuất ghi file kiểm vào bao_cao_ocr/log/
+        ds.append(Path(dd['BAO_CAO_OCR_DIR']) / 'log')
     for d in _thu_muc_con(dd['DOT_DIR']) if dd.get('DOT_DIR') else []:
         ds += [d, d / 'tong_ket.json', d / 'manifest.json', d / 'ra_soat.xlsx', d / 'bao_cao', d / 'log', d / 'phan_loai' / config.PHAN_LOAI_FILE]
     out = []
