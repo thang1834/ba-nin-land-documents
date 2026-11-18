@@ -628,36 +628,66 @@ function themNDong() {
   soThemO.value = String(n)
   if (dong.value) void themLuoi.chay(dong.value._id, n)
 }
-// Xóa: hỏi lại (hộp UModal), dòng có lý do không xóa (dòng máy đọc cuối cùng của hồ sơ…) thì chỉ báo lý do. Xóa dòng đang mở → form sang
-// dòng khác của hồ sơ trong bộ lọc trước (lưới vẫn ở hồ sơ này); hồ sơ không còn dòng nào khác trong bộ lọc → như nút Xóa của form.
-const hoiXoa = ref<DongRs | null>(null)
-const moHoiXoa = computed({ get: () => !!hoiXoa.value, set: (v: boolean) => { if (!v) hoiXoa.value = null } })
-function xoaODong(id: string) {
-  const d = dongHoSo.value.find(r => r._id === id)
-  if (!d) return
-  if (d.ly_do_khong_xoa) { thongBao(d.ly_do_khong_xoa, 'warning', 8); return }
-  hoiXoa.value = d
+// Xóa: hỏi lại (hộp UModal) — một dòng hoặc nhiều dòng đã chọn trong lưới (18/11/2026, "có thể bôi đen nhiều dòng để xoá cùng lúc").
+// Dòng có lý do không xóa (dòng máy đọc cuối cùng của hồ sơ…) bỏ ra, báo lý do. Xóa lần lượt từng dòng bằng lệnh Xóa dòng của form; một
+// dòng lỗi (máy chủ không cho xóa, bảng đã đổi…) → dừng, báo đã xóa x/n. Dòng đang mở bị xóa → form sang dòng khác (không bị xóa) của hồ
+// sơ trong bộ lọc trước, lưới ở lại hồ sơ; hồ sơ không còn dòng nào như vậy → sang hồ sơ kế sau khi xóa.
+const hoiXoa = ref<DongRs[]>([])
+const boQuaXoa = ref<string[]>([])                       // câu lý do của các dòng đã chọn mà không được xóa
+const moHoiXoa = computed({ get: () => hoiXoa.value.length > 0, set: (v: boolean) => { if (!v) hoiXoa.value = [] } })
+function xoaODong(ids: string[]) {
+  const ds = dongHoSo.value.filter(r => ids.includes(r._id))
+  const khong = ds.filter(r => r.ly_do_khong_xoa).map(r => r.ly_do_khong_xoa)
+  const duoc = ds.filter(r => !r.ly_do_khong_xoa)
+  // chọn hết các dòng máy đọc của hồ sơ: dòng máy đọc cuối cùng giữ lại (máy chủ cũng không cho xóa — ui/core/ra_soat.ly_do_khong_xoa)
+  const may = (r: DongRs) => /#[1-9]\d*$/.test(r._id)
+  const mayCon = dongHoSo.value.filter(r => may(r) && !duoc.includes(r))
+  const mayChon = duoc.filter(may)
+  if (mayChon.length && !mayCon.length) {
+    const giu = mayChon[mayChon.length - 1]!
+    duoc.splice(duoc.indexOf(giu), 1)
+    khong.push(`${giu._id} là dòng máy đọc cuối cùng của hồ sơ ${giu._ma_ho_so}: xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay vì xóa.`)
+  }
+  if (!duoc.length) { thongBao(khong.join(' '), 'warning', 8); return }
+  boQuaXoa.value = khong
+  hoiXoa.value = duoc
 }
 const xoaLuoi = useHanhDong(async () => {
-  const d = hoiXoa.value, b = bang.value
-  if (!d || !b) return
+  const ds = [...hoiXoa.value]
+  if (!ds.length || !bang.value) return
   nhaO()
-  if (d._id === dong.value?._id) {
-    const khac = dongHoSo.value.find(r => r._id !== d._id && view.value.some(v => v._id === r._id))
-    if (!khac) {
-      await trongLucGhi(d, xoaThat)
-      hoiXoa.value = null
-      return
-    }
-    curId.value = khac._id
-    await nextTick()
+  const xoaIds = new Set(ds.map(r => r._id))
+  const ma = ds[0]!._ma_ho_so
+  let keId: string | null = null
+  if (dong.value && xoaIds.has(dong.value._id)) {
+    const khac = dongHoSo.value.find(r => !xoaIds.has(r._id) && view.value.some(v => v._id === r._id))
+    if (khac) {
+      curId.value = khac._id
+      await nextTick()
+    } else keId = dongSauHoSo(view.value, ma)
   }
-  const r = await trongLucGhi(d, () => nguon.value.xoa(b, d))
-  hoiXoa.value = null
-  canhBao.value = r.canh_bao
-  thongBao(r.thong_bao, 'success')
+  const canh: string[] = []
+  let xong = 0, loiXoa: unknown = null
+  for (const d of ds) {
+    try {
+      const r = await trongLucGhi(d, () => nguon.value.xoa(bang.value!, d))
+      canh.push(...r.canh_bao)
+      khoNhap.delete(khoaCua(d._id))
+      xong++
+    } catch (e) {
+      loiXoa = e
+      break
+    }
+  }
+  hoiXoa.value = []
+  canhBao.value = canh
+  if (keId) curId.value = keId
   await napBang()
-  khoNhap.delete(khoaCua(d._id))
+  if (loiXoa) {
+    const l = loiXoa instanceof LoiApi ? loiXoa : new LoiApi(0, 'loi_trinh_duyet', 'Lỗi trên trình duyệt — tải lại trang (F5) rồi làm lại.')
+    throw new LoiApi(l.status, l.ma, `Đã xóa ${xong}/${ds.length} dòng; dòng ${ds[xong]!._id} chưa xóa: ${l.loi}`, l.than)
+  }
+  thongBao(ds.length === 1 ? `Đã xóa dòng ${ds[0]!._id}` : `Đã xóa ${ds.length} dòng của hồ sơ ${ma}`, 'success')
 })
 // Lưu cả hồ sơ: từng dòng một qua đúng lệnh Lưu của form (máy chủ trung tâm khóa theo dòng; máy này / kho khóa cả bảng → đọc lại bảng
 // sau mỗi dòng đã ghi để có phiên bản mới). Dòng lỗi giữa chừng: dừng, các dòng đã lưu giữ nguyên, phần chưa lưu còn trong nháp.
@@ -937,14 +967,19 @@ const daLamNhan = computed(() => {
                           :description="`${c} Bấm Đồng bộ thửa để chép từ dòng đầu, hoặc sửa tay.`" />
                   <LuoiHoSo :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" @sua="suaLuoi" @chon="chonO"
                             @them="id => themLuoi.chay(id, 1)" @xoa="xoaODong" />
-                  <UModal v-model:open="moHoiXoa" title="Xóa dòng?" :ui="{ content: 'max-w-md' }">
+                  <UModal v-model:open="moHoiXoa" :title="hoiXoa.length > 1 ? `Xóa ${hoiXoa.length} dòng?` : 'Xóa dòng?'" :ui="{ content: 'max-w-md' }">
                     <template #body>
-                      <div v-if="hoiXoa" class="flex flex-col gap-3 text-sm">
-                        <p>Xóa hẳn dòng <strong>{{ hoiXoa._id }}</strong> — {{ (hoiXoa.H as string) || '(chưa có tên)' }} khỏi bảng rà soát?</p>
-                        <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng / thêm thừa — dòng xóa không vào báo cáo Bước 5; muốn giữ dấu vết thì đặt Loại bỏ. Ô đang gõ dở của dòng này mất theo.</p>
+                      <div v-if="hoiXoa.length" class="flex flex-col gap-3 text-sm">
+                        <p>Xóa hẳn khỏi bảng rà soát:</p>
+                        <ul class="max-h-48 list-disc overflow-auto pl-5">
+                          <li v-for="r in hoiXoa" :key="r._id"><strong>{{ r._id }}</strong> — {{ (r.H as string) || '(chưa có tên)' }}</li>
+                        </ul>
+                        <UAlert v-for="(c, i) in boQuaXoa" :key="`bq${i}`" color="warning" variant="subtle" :description="`Không xóa: ${c}`" />
+                        <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng / thêm thừa — dòng xóa không vào báo cáo Bước 5; muốn giữ dấu vết thì đặt Loại bỏ. Ô đang gõ dở của các dòng này mất theo.</p>
                         <div class="flex justify-end gap-2">
-                          <UButton label="Thôi" color="neutral" variant="ghost" @click="hoiXoa = null" />
-                          <UButton label="Xóa dòng này" color="error" :loading="xoaLuoi.dang.value" @click="xoaLuoi.chay()" />
+                          <UButton label="Thôi" color="neutral" variant="ghost" @click="hoiXoa = []" />
+                          <UButton :label="hoiXoa.length > 1 ? `Xóa ${hoiXoa.length} dòng` : 'Xóa dòng này'" color="error" :loading="xoaLuoi.dang.value"
+                                   @click="xoaLuoi.chay()" />
                         </div>
                       </div>
                     </template>
