@@ -114,13 +114,13 @@ async function doiVai(n: NguoiDung) {
     <UModal v-model:open="moThem" title="Thêm người" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div class="flex flex-col gap-3">
-          <UFormField label="Gmail" help="Người được thêm đăng nhập app bằng đúng Gmail này.">
+          <UFormField label="Gmail">
             <UInput v-model="moi.email" type="email" placeholder="ten@gmail.com" class="w-full" @keydown.enter="them" />
           </UFormField>
           <UFormField label="Họ tên" help="Để trống thì lấy tên trong tài khoản Google.">
             <UInput v-model="moi.hoTen" class="w-full" />
           </UFormField>
-          <UFormField label="Vai" help="Nhân viên cần được cấp quyền từng xã mới làm được; quản trị viên làm được ở mọi xã.">
+          <UFormField label="Vai" help="Nhân viên cần được cấp quyền từng xã.">
             <USelect v-model="moi.vai" :items="CHON_VAI" class="w-full" />
           </UFormField>
           <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />

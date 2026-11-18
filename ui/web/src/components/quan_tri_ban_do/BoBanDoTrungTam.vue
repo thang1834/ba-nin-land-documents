@@ -35,7 +35,7 @@ async function nap() {
     tep.value = t
     loi.value = ''
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được bản đồ trên máy chủ trung tâm.'
+    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được bản đồ trên máy chủ.'
   } finally {
     dangTai.value = false
   }
@@ -108,20 +108,17 @@ function sauViec() {
   <div class="flex flex-col gap-4">
     <section class="gtdd-qt-the">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="font-semibold">Các bộ bản đồ trên máy chủ trung tâm</h2>
+        <h2 class="font-semibold">Các bộ bản đồ</h2>
         <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" :loading="dangTai" @click="nap()" />
       </div>
       <HopThongBao v-if="loi" muc="error" :cau="loi" />
       <BangDuLieu v-else :cot="COT_BO" :dong="dsBo" khoa-dong="ma" :nhan-dong="b => b.ten" :dang-tai="dangTai" :co-trang="0" khong-tim
                   :lop-dong="b => (b.ma === maBo ? 'bg-elevated' : '')" :on-bam="b => { maBo = b.ma }"
-                  trong="Máy chủ chưa có bộ bản đồ nào của địa bàn này — đưa danh sách bộ lên từ máy quản trị." />
+                  trong="Chưa có bộ bản đồ nào — đưa lên từ máy quản trị." />
     </section>
 
     <section v-if="boDang" class="gtdd-qt-the">
-      <h2 class="font-semibold">File .dgn của bộ "{{ boDang.ten }}" trên máy chủ</h2>
-      <p class="text-sm text-muted">
-        MicroStation đọc ở máy thợ (máy Windows quản trị đang chạy máy thợ); tờ đọc xong hiện ở trang Bản đồ cho mọi người.
-      </p>
+      <h2 class="font-semibold">File .dgn của bộ "{{ boDang.ten }}"</h2>
       <div class="flex flex-wrap items-center gap-2">
         <input ref="oDgn" type="file" multiple accept=".dgn" class="hidden" aria-label="Chọn file .dgn" @change="duaLen.chay($event)">
         <UButton label="Đưa file .dgn lên" :icon="bieuTuong('upload')" color="neutral" variant="outline" :loading="duaLen.dang.value"
@@ -129,7 +126,7 @@ function sauViec() {
         <span v-if="tien" class="text-sm text-muted">{{ cauTienDo(tien) }}</span>
       </div>
       <BangDuLieu v-model:chon="chon" :cot="COT_FILE" :dong="fileBo" khoa-dong="ten" :nhan-dong="f => f.ten" :cao="420" :dang-tai="dangTai"
-                  trong="Bộ này chưa có file .dgn nào trên máy chủ — bấm Đưa file .dgn lên." />
+                  trong="Bộ này chưa có file .dgn nào." />
       <div class="flex flex-wrap items-center gap-3">
         <UButton :label="chon.length ? `Đọc ${chon.length} file đã chọn ở máy thợ` : 'Đọc ở máy thợ'" :icon="bieuTuong('chay')" color="primary"
                  :disabled="!fileBo.length" :loading="xep.dang.value" @click="xep.chay()" />

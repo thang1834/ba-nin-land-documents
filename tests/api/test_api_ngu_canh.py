@@ -83,8 +83,8 @@ def test_hai_tab_doi_dia_ban_cheo(dia_ban_tam, app_api, may, may_khac):
     assert may.put('/api/dia-ban/dang-chon', json={'dia_ban': 'bac_ninh/cam_ly'}).status_code == 200
     r = may_khac.post('/api/thu/ghi')
     assert r.status_code == 409 and r.json()['ma'] == 'ngu_canh_doi' and r.json()['loai'] == 'dia_ban'
-    assert r.json()['loi'] == ('Địa bàn vừa được đổi ở tab khác: t/p → Bắc Ninh › Cẩm Lý. Trang đã nạp lại theo địa bàn mới — thao tác '
-                               'vừa bấm KHÔNG được thực hiện; kiểm lại rồi làm lại nếu cần.')
+    assert r.json()['loi'] == ('Địa bàn vừa được đổi ở tab khác: t/p → Bắc Ninh › Cẩm Lý — thao tác vừa bấm KHÔNG được thực hiện; '
+                               'kiểm lại rồi làm lại nếu cần.')
     assert r.json()['ngu_canh']['dia_ban'] == 'bac_ninh/cam_ly'
     assert not (cfg.DATA_ROOT / 'data' / 'bac_ninh' / 'cam_ly' / 'da_ghi.txt').exists()
     assert may_khac.get('/api/thu/doc').status_code == 409                       # đọc cũng không trả dữ liệu B dưới tiêu đề A
@@ -112,7 +112,7 @@ def test_thon_doi_o_tab_khac(dia_ban_tam, app_api, may, may_khac):
     assert r.status_code == 200 and r.json()['tdp'] == 'An Đức' and _cau_hinh(cfg)['tdp'] == {'t/p': 'An Đức'}
     r = may_khac.post('/api/thu/ghi')
     assert r.status_code == 409 and r.json()['loai'] == 'tdp'
-    assert r.json()['loi'].startswith('Thôn / TDP vừa được đổi ở tab khác: (cả xã) → An Đức. Trang đã nạp lại theo thôn mới')
+    assert r.json()['loi'].startswith('Thôn / TDP vừa được đổi ở tab khác: (cả xã) → An Đức — thao tác vừa bấm KHÔNG')
     assert may.post('/api/thu/ghi').status_code == 200
     assert (cfg.DIA_BAN_DIR / 'da_ghi.txt').read_text(encoding='utf-8') == 'An Đức'
     r = may.put('/api/thon/dang-chon', json={'tdp': 'Thôn Lạ'})
@@ -158,7 +158,7 @@ def test_cong_che_do_kho(app_api, may, dv, monkeypatch):
     monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
     monkeypatch.setattr(dv.kho, 'trang_thai', lambda: dict(trang_thai))
     r = may.get('/api/thu/doc')
-    assert r.status_code == 401 and r.json()['ma'] == 'chua_dang_nhap_kho' and r.json()['loi'].startswith('Chế độ kho Drive: đăng nhập')
+    assert r.status_code == 401 and r.json()['ma'] == 'chua_dang_nhap_kho' and r.json()['loi'].startswith('Đăng nhập Gmail')
     trang_thai['da_dang_nhap'] = True
     monkeypatch.setattr(dv.kho, 'ds_dia_ban', lambda: [('khac/xa', True, 'id1')])
     r = may.get('/api/thu/doc')

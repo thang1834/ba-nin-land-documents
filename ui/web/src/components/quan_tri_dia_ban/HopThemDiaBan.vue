@@ -90,7 +90,7 @@ const gui = useHanhDong(async () => {
   <UModal v-model:open="mo" title="Thêm xã / phường" :ui="{ content: 'max-w-md' }">
     <template #body>
       <div class="flex flex-col gap-3">
-        <UAlert v-if="!dsTinh.length" color="neutral" variant="subtle" description="Chưa có tỉnh / thành phố nào — thêm tỉnh ở mục Tỉnh / thành phố trước.">
+        <UAlert v-if="!dsTinh.length" color="neutral" variant="subtle" description="Chưa có tỉnh / thành phố nào — thêm tỉnh trước.">
           <template #actions>
             <UButton label="Mở mục Tỉnh / thành phố" :icon="bieuTuong('location_city')" color="neutral" variant="outline" size="sm"
                      :to="duongMuc('tinh')" @click="mo = false" />
@@ -118,7 +118,7 @@ const gui = useHanhDong(async () => {
         <template v-else-if="kq && nhanh === 'kho_quan_tri'">
           <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="kq.chu_thich_dau ?? ''" /></p>
           <UFormField label="Chia sẻ cho Gmail"
-                      help="Nhiều Gmail cách nhau dấu phẩy. App Google đang ở chế độ thử: Gmail mới phải có trong Test users (Google Auth Platform → Audience) mới đăng nhập được.">
+                      help="Nhiều Gmail cách nhau dấu phẩy. Gmail mới phải có trong Test users của app Google.">
             <UInput v-model="chiaSe" class="w-full" />
           </UFormField>
           <p v-if="kq.chu_thich" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="kq.chu_thich" /></p>

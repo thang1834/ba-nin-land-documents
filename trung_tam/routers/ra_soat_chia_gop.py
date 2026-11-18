@@ -54,9 +54,9 @@ SO_KET_QUA_SO_NHO = 20                 # kết quả so giữ trong bộ nhớ (
 HAN_NAP = timedelta(days=2)            # lần nạp bỏ dở quá hạn này bị dọn ở lần nạp sau
 HAN_VE_GIAY = 120                      # vé tải ZIP: dùng một lần, hết hạn sau ngần này giây
 SO_VE_NHO = 200
-CAU_HET_HAN = 'Lần nạp bảng này không còn (đã ghi xong, hoặc bỏ dở quá 2 ngày) — nạp lại các bảng trả về.'
+CAU_HET_HAN = 'Lần nạp bảng này không còn — nạp lại các bảng trả về.'
 CHUA_SO_SANH = 'chua_so_sanh'
-CAU_CHUA_SO = 'Máy chủ không còn kết quả so sánh của lần nạp này (vừa khởi động lại) — so sánh lại rồi ghi; các bảng đã nạp vẫn còn.'
+CAU_CHUA_SO = 'Kết quả so sánh không còn — bấm So sánh lại rồi ghi.'
 CAU_NGUOI_KHAC = 'vừa được người khác sửa trên máy chủ — giữ giá trị của họ'
 
 
@@ -173,7 +173,7 @@ def _phan_cua_lan_chia(phien, kho, po, ma_chia, phan):
     lan = next((c for c in CG.cac_lan_chia(phien, kho, po) if c['id'] == ma_chia), None)
     ng = next((n for n in (lan or {}).get('nguoi', []) if n.get('ten') == _nfc(phan)), None)
     if lan is None or ng is None or not lan.get('_goc'):
-        raise LoiApi(404, KHONG_CO, 'Không có phần này trong lần chia đó (hoặc bảng lúc chia không còn trên máy chủ) — chia lại.')
+        raise LoiApi(404, KHONG_CO, 'Phần này của lần chia không còn — chia lại.')
     return lan, ng
 
 

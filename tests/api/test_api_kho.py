@@ -88,7 +88,7 @@ def test_dang_nhap_mot_tien_trinh_ket_qua_theo_luot(kg, may, mo_dang_nhap, monke
     assert may.get(f'/api/kho/dang-nhap/{lan}').json()['xong'] is False
     assert may.get('/api/thon/danh-sach').status_code == 200                               # tuyến không qua cổng
     r = may.get('/api/luong-excel/ngu-canh')                                               # tuyến đọc qua cổng, có ở mọi bản
-    assert r.status_code == 401 and r.json()['loi'].startswith('Chế độ kho Drive: đăng nhập Gmail')               # D.49
+    assert r.status_code == 401 and r.json()['loi'].startswith('Đăng nhập Gmail của bạn ở thanh bên')               # D.49
     assert may.post('/api/kho/dang-nhap/huy').json() == {'da_huy': True}
     d = may.get(f'/api/kho/dang-nhap/{lan}').json()
     assert d == {'xong': True, 'thanh_cong': False, 'loi': 'Đăng nhập không xong: đã hủy — bấm "Đăng nhập Google" để làm lại.',
@@ -111,7 +111,7 @@ def test_dang_nhap_mot_tien_trinh_ket_qua_theo_luot(kg, may, mo_dang_nhap, monke
 def test_tom_tat_khoi_kho(kg, may):
     d = may.get('/api/kho/tom-tat').json()
     assert d['email'] == AN and d['ca_nhan']['chu'].startswith('Gmail của bạn: ') and d['kho'] is None and d['khoa'] == []
-    assert d['chu_thich'] == ['Chưa có số liệu dung lượng kho (máy quản trị chưa chạy việc nền).'] and d['chay_do'] == 0
+    assert d['chu_thich'] == ['Chưa có số liệu dung lượng kho.'] and d['chay_do'] == 0
     assert d['drive_url'].startswith('https://drive.google.com/drive/folders/')                                   # D.126
     kg.k.ghi_bytes(f'{DB}/x.json', b'{}')
     dung_luong.ghi_ban_ghi_kho(kg.kk, dung_luong.DungLuong(email=KHO, gioi_han=100 * 1024 ** 3, da_dung=96 * 1024 ** 3,
@@ -131,7 +131,7 @@ def test_tom_tat_ban_ghi_hong_chi_canh_bao(kg, may, monkeypatch):
     monkeypatch.setattr(dung_luong, 'doc_ban_ghi_kho', hong)
     kho_ui.lam_moi()
     d = may.get('/api/kho/tom-tat').json()
-    assert d['email'] == AN and d['canh_bao'][0]['cau'].startswith('Bản ghi dung lượng kho (')                    # D.79
+    assert d['email'] == AN and d['canh_bao'][0]['cau'].startswith('Không đọc được số liệu dung lượng kho')                    # D.79
 
 
 def test_giai_phong_khoa_va_dang_xuat_khoa_khi_chay(kg, may, dv, kich_ban, monkeypatch):
@@ -188,7 +188,7 @@ def test_thanh_vien_gui_yeu_cau(kg, may, dv, kich_ban, monkeypatch):
         dv.viec.runner.stop()
     assert yeu_cau.dang_cho(kg.kk, 'dia_ban') == []
     r = may.post('/api/quan-tri-dia-ban/yeu-cau', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'})
-    assert r.status_code == 200 and r.json()['cau'].startswith(f'Đã gửi quản trị yêu cầu tạo "Bắc Ninh/Cẩm Lý" cho Gmail {AN}.')
+    assert r.status_code == 200 and r.json()['cau'].startswith(f'Đã gửi quản trị yêu cầu tạo "Bắc Ninh/Cẩm Lý" cho Gmail {AN} — ')
     assert may.post('/api/quan-tri-dia-ban/yeu-cau', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).status_code == 200
     assert len(yeu_cau.dang_cho(kg.kk, 'dia_ban')) == 1                                                        # D.23
     assert not (dv.root / 'data' / 'bac_ninh').exists()

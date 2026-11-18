@@ -16,12 +16,12 @@ const COT = [{ khoa: 'khoa', nhan: 'Khóa' }, { khoa: 'may', nhan: 'Máy' }, { k
 
 <template>
   <div class="flex flex-col gap-3 text-sm">
-    <p><MarkdownNhe :cau="`**${tom.so_khoa_con} khóa đang giữ, ${tom.so_khoa_het} khóa hết hạn chưa dọn** (\`_he_thong/khoa/\`). Khóa hết hạn chỉ chủ khóa bỏ được: máy của người đó tự dọn ở lần chạy bước sau, việc nền dọn khóa của kho; muốn người khác làm ngay thì chủ khóa bấm **Giải phóng khóa của máy này** ở thanh bên.`" /></p>
+    <p><MarkdownNhe :cau="`**${tom.so_khoa_con} khóa đang giữ, ${tom.so_khoa_het} khóa hết hạn chưa dọn.** Khóa hết hạn tự dọn ở lần chạy sau; muốn làm ngay thì chủ khóa bấm **Giải phóng khóa của máy này** ở thanh bên.`" /></p>
     <BangChiDoc v-if="tom.khoa.length" :cot="COT" :dong="tom.khoa" />
-    <p v-else class="text-xs text-[var(--gtdd-chu-phu)]">Không có file khóa nào trên kho.</p>
+    <p v-else class="text-xs text-[var(--gtdd-chu-phu)]">Không có khóa nào trên kho.</p>
     <div>
       <ConfirmPopover nhan-nut="Dọn khóa hết hạn" xac-nhan="Xác nhận" :khoa="!tom.so_khoa_het" :hanh-dong="don"
-                      mo-ta="Bỏ vào thùng rác các file khóa đã hết hạn mà tài khoản kho (và Gmail đang đăng nhập máy này) sở hữu — như bước dọn của việc nền nhưng không chờ 1 ngày. Khóa hết hạn của người khác giữ nguyên." />
+                      mo-ta="Bỏ vào thùng rác các khóa hết hạn của tài khoản kho và Gmail máy này; khóa của người khác giữ nguyên." />
     </div>
   </div>
 </template>

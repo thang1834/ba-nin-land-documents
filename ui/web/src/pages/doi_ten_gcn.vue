@@ -106,7 +106,7 @@ function goXong() {
 }
 const chonThuMuc = useHanhDong(async () => {
   const d = await api.post<{ thu_muc: string; khong_mo: boolean }>('/api/doi-ten/chon-thu-muc', { hien: o.value })
-  if (d.khong_mo) bao.value = [{ muc: 'warning', cau: 'Máy này không mở được hộp chọn thư mục — dán đường dẫn thư mục vào ô Thư mục chứa PDF.' }]
+  if (d.khong_mo) bao.value = [{ muc: 'warning', cau: 'Không mở được hộp chọn thư mục — dán đường dẫn vào ô Thư mục chứa PDF.' }]
   else if (d.thu_muc) { o.value = d.thu_muc; await moThuMuc(d.thu_muc) }
 })
 const moExplorer = useHanhDong(() => api.post('/api/doi-ten/mo-thu-muc', { thu_muc: tm.value }))
@@ -133,7 +133,7 @@ function theoDoi() {
 }
 onBeforeUnmount(() => { daRoi = true; clearTimeout(hen) })
 function xongDoc(v: Viec) {
-  bao.value = [...(v.ket_qua.nhat_ky ? [{ muc: 'success' as const, cau: `Nhật ký của lượt đọc này đã ghi vào thư mục: ${v.ket_qua.nhat_ky}.` }] : []),
+  bao.value = [...(v.ket_qua.nhat_ky ? [{ muc: 'success' as const, cau: 'Đã ghi nhật ký lượt đọc vào thư mục.' }] : []),
     ...(v.ket_qua.canh_bao ?? []).map(c => ({ muc: 'warning' as const, cau: c })),
     ...(v.trang_thai === 'loi' ? [{ muc: 'error' as const, cau: v.ket_qua.loi_doc || v.loi }] : [])]
   moNhatKyDoc.value = v.trang_thai !== 'loi'                       // mở sẵn bảng kết quả đọc từng file một lần
@@ -171,11 +171,11 @@ const dsGap = computed(() => new Set(dongGap(kh.value?.bang ?? [], sua)))
 const moGapTay = ref<boolean | null>(null)
 const moGap = computed(() => moGapTay.value ?? (!!kh.value && kh.value.dem.da_dung === kh.value.bang.length))
 // bảng dùng chung (13/11/2026): cột chọn dòng thay ô tick Đổi; ẩn các dòng gập khi chưa mở
-const GOI_Y_DOI = 'Tick dòng sẽ được đổi tên (dòng có ghi trang: GCN sẽ được tách ra file riêng). Dòng Cần kiểm: so ảnh với mã rồi mới tick. Ô này tick / bỏ mọi dòng đang hiện.'
+const GOI_Y_DOI = 'Tick dòng sẽ đổi tên; dòng Cần kiểm: so ảnh với mã trước'
 const COT_BANG: Cot[] = [
-  { khoa: 'ten', nhan: 'Tên hiện tại', goiY: 'File có từ hai GCN thì mỗi GCN một dòng, kèm các trang của GCN đó trong file.' },
-  { khoa: 'anh', nhan: 'Ảnh mã', khongSap: true, goiY: 'Ảnh cắt dòng mã trên trang GCN — bấm để phóng to. Không ra mã thì là ảnh cả trang.' },
-  { khoa: 'ma_may', nhan: 'Mã GCN', goiY: 'Sửa được: gõ mã đúng (ví dụ CI 540241). Sửa mã là đồng ý đổi tên theo mã vừa sửa.' },
+  { khoa: 'ten', nhan: 'Tên hiện tại', goiY: 'File có từ hai GCN: mỗi GCN một dòng' },
+  { khoa: 'anh', nhan: 'Ảnh mã', khongSap: true, goiY: 'Bấm để phóng to' },
+  { khoa: 'ma_may', nhan: 'Mã GCN', goiY: 'Gõ mã đúng để sửa; sửa là đồng ý đổi tên' },
   { khoa: 'tinh_trang', nhan: 'Tình trạng', loc: 'chon' },
   { khoa: 'ghi_chu', nhan: 'Ghi chú' },
 ]
@@ -220,14 +220,14 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 <template>
   <KhungNoiLam chi-ocr>
   <div class="flex flex-col gap-4">
-    <p class="text-sm text-[var(--gtdd-chu-phu)]">Thí điểm. Máy xem mọi trang của từng PDF trong thư mục để tìm bìa GCN (GCN nằm ở đầu, giữa hay cuối file đều được) và đọc số phát hành. File có một GCN: đổi tên cả file thành <b>&lt;Mã&gt;.pdf</b> (ví dụ 061.pdf → CI540241.pdf; bật Nối -GCN vào tên thì CI540241-GCN.pdf), giữ đủ giấy tờ. File có từ hai GCN: mỗi GCN một dòng, bấm nút thì cắt riêng các trang của từng GCN (bìa + mặt trong) thành file &lt;Mã&gt;.pdf; file gốc giữ nguyên nội dung, tách đủ mọi GCN thì chuyển vào thư mục con _goc. Mỗi lượt Đọc mã và mỗi lần bấm Đổi tên / Tách đều ghi một file nhật ký Excel riêng trong chính thư mục đó.</p>
+    <p class="text-sm text-[var(--gtdd-chu-phu)]">Thí điểm. Đọc số phát hành trên bìa GCN của từng PDF rồi đổi tên file thành <b>&lt;Mã&gt;.pdf</b>; file có từ hai GCN thì tách mỗi GCN ra file riêng.</p>
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else>
       <div class="flex items-end gap-2">
         <label class="flex flex-1 flex-col gap-1 text-sm">Thư mục chứa PDF
-          <UInput v-model="o" placeholder="Bấm Chọn thư mục, hoặc dán đường dẫn thư mục vào đây" class="w-full" @change="goXong" @keydown.enter="goXong" />
+          <UInput v-model="o" placeholder="Dán đường dẫn thư mục" class="w-full" @change="goXong" @keydown.enter="goXong" />
         </label>
-        <UTooltip text="Mở hộp chọn thư mục của Windows trên máy này. Không thấy hộp thoại thì nó đang nằm sau cửa sổ trình duyệt — xem thanh tác vụ.">
+        <UTooltip text="Không thấy hộp chọn thì xem thanh tác vụ">
           <UButton label="Chọn thư mục" :icon="bieuTuong('folder_open')" :color="o ? 'neutral' : 'primary'" :variant="o ? 'outline' : 'solid'"
                    :loading="chonThuMuc.dang.value" @click="chonThuMuc.chay()" />
         </UTooltip>
@@ -241,17 +241,17 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
         <!-- 1. đọc mã -->
         <div class="flex flex-wrap items-center gap-4">
           <span class="flex-1"><strong>{{ kh.so_pdf }}</strong> file PDF · đã đọc <strong>{{ kh.da_doc }}</strong></span>
-          <UTooltip text="Tắt: tên mới là <Mã>.pdf, ví dụ CI540241.pdf. Bật: thêm đuôi -GCN, ví dụ CI540241-GCN.pdf. Đổi công tắc thì bảng dưới tính lại theo kiểu tên mới (dấu tick vừa bấm trong bảng bị bỏ, mã đã gõ được giữ).">
+          <UTooltip text="Thêm đuôi -GCN, ví dụ CI540241-GCN.pdf">
             <USwitch v-model="gcn" label="Nối -GCN vào tên" />
           </UTooltip>
-          <UTooltip :text="'Tắt: chỉ máy này đọc mã (RapidOCR, không gửi gì ra ngoài). Bật để so sánh: gửi RIÊNG ảnh cắt dòng mã (chỉ có số sê-ri, không có tên hay số CCCD) cho model OCR đọc lại — trùng nhau thì Chắc, khác nhau thì Cần kiểm và Ghi chú ghi mã model đọc; mã đề xuất vẫn là mã máy đọc. ' + (kh.co_llm ? '' : `Máy này chưa gọi được model OCR (${kh.ly_do_llm}).`)">
+          <UTooltip :text="kh.co_llm ? 'Gửi riêng ảnh dòng mã (không có tên, CCCD) cho model OCR đọc lại để so' : `Chưa gọi được model OCR (${kh.ly_do_llm})`">
             <USwitch v-model="llm" label="Đối chiếu bằng model OCR" :disabled="!kh.co_llm" />
           </UTooltip>
           <UButton label="Mở thư mục" color="neutral" variant="outline" :loading="moExplorer.dang.value" @click="moExplorer.chay()" />
         </div>
         <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="kh.cau_may" /></p>
         <label v-if="kh.toi_da > 1" class="flex max-w-md flex-col gap-2 text-sm"
-               title="Số file được đọc cùng lúc. Mỗi luồng đọc là một tiến trình riêng chiếm khoảng một nhân CPU, nên đây cũng là số nhân CPU trang dùng: 1 luồng thì máy gần như rảnh nhưng đọc chậm; tăng quá số nhân thật thường không nhanh thêm mà chỉ tốn RAM. Số này dùng cho lần bấm Đọc mã kế tiếp.">
+               title="Số file đọc cùng lúc">
           <span>Số luồng đọc song song: <strong>{{ songSong }}</strong></span>
           <USlider v-model="songSong" :min="1" :max="kh.toi_da" :step="1" :disabled="dangDoc" @update:model-value="songSongTay = true" />
         </label>
@@ -260,28 +260,28 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
           <div class="flex items-center gap-3">
             <span class="flex-1 text-sm">{{ viec.tien_do.cau }}</span>
             <UButton label="⏹ Dừng" color="neutral" variant="outline" size="sm" :loading="dungDoc.dang.value" :disabled="viec.trang_thai !== 'dang_chay'"
-                     title="Dừng đọc — các file đã đọc vẫn được nhớ; bấm Đọc mã lại để đọc tiếp phần còn lại" @click="dungDoc.chay()" />
+                     title="Dừng đọc, giữ phần đã đọc" @click="dungDoc.chay()" />
           </div>
           <UProgress :model-value="viec.tien_do.n ? Math.round(1000 * viec.tien_do.i / viec.tien_do.n) / 10 : 0" color="neutral" size="sm" />
           <BangChiDoc v-if="viec.ket_qua.vua_xong?.length" :cot="COT_TRUC_TIEP" :dong="viec.ket_qua.vua_xong" />
         </div>
         <HopThongBao v-else-if="kh.can_doc && !kh.co_rapidocr && kh.dem.chua_doc" muc="error"
-                     cau="Máy này chưa cài bộ đọc chữ RapidOCR nên không đọc được mã — báo quản trị cài rồi mở lại trang." />
+                     cau="Máy này chưa cài bộ đọc chữ — báo quản trị viên cài rồi mở lại trang." />
         <div v-else-if="!kh.can_doc">
           <UPopover>
-            <UTooltip text="Thư mục này đã đọc hết. Đọc lại cả thư mục — để thử số luồng đọc song song khác hay đo lại thời gian.">
+            <UTooltip text="Đọc lại cả thư mục">
               <UButton label="Đọc lại từ đầu" color="neutral" variant="outline" />
             </UTooltip>
             <template #content>
               <div class="flex max-w-sm flex-col gap-3 p-4">
-                <p class="text-sm text-[var(--gtdd-chu-phu)]">Bỏ kết quả máy đọc đã nhớ của {{ kh.so_pdf }} file trong thư mục này rồi cho đọc lại. Không đổi tên file nào; mã bạn đã duyệt khi đổi tên vẫn được giữ.</p>
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">Bỏ kết quả đã đọc của {{ kh.so_pdf }} file rồi đọc lại; không đổi tên file nào.</p>
                 <UButton :label="`Xác nhận đọc lại ${kh.so_pdf} file`" color="primary" :loading="docLai.dang.value" @click="docLai.chay()" />
               </div>
             </template>
           </UPopover>
         </div>
         <div v-else>
-          <UTooltip text="Máy xem mọi trang để tìm bìa GCN: khoảng 1 giây mỗi trang trên máy có card màn hình (máy chỉ có CPU chậm hơn), thêm khoảng 2 giây cho mỗi bìa GCN. Đọc xong file nào nhớ file đó — bấm Dừng hay rời trang giữa chừng thì lần sau đọc tiếp các file còn lại.">
+          <UTooltip text="Dừng giữa chừng thì lần sau đọc tiếp phần còn lại">
             <UButton :label="kh.nut_doc" color="primary" :loading="docMa.dang.value" @click="docMa.chay()" />
           </UTooltip>
         </div>
@@ -347,7 +347,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
                    color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
           <template #content>
             <BangChiDoc :cot="cotNhatKy" :dong="kh.nhat_ky_doi_ten.dong" :cao="400" ten-csv="nhat_ky_doi_ten" />
-            <p class="text-xs text-[var(--gtdd-chu-phu)]">Mỗi lần bấm Đổi tên / Tách ghi một file {{ kh.nhat_ky_doi_ten.tien_to }}_&lt;ngày&gt;_&lt;giờ&gt;.xlsx trong thư mục {{ kh.thu_muc }} (cột File nhật ký); mỗi lượt Đọc mã ghi một file {{ kh.nhat_ky_doi_ten.tien_to_doc }}_&lt;ngày&gt;_&lt;giờ&gt;.xlsx cũng trong thư mục đó.</p>
+            <p class="text-xs text-[var(--gtdd-chu-phu)]">Mỗi lần đổi tên / tách và mỗi lượt Đọc mã đều ghi một file nhật ký Excel trong thư mục này.</p>
           </template>
         </UCollapsible>
       </template>

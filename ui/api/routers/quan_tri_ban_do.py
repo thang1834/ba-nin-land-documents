@@ -483,8 +483,7 @@ def xoa_khong_ro(than: XoaKhongRo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depe
         can_khong_doc(dv)
         ma = kiem_bo(than.ma, cac_bo())
         if ma in BD.MA_HE_THONG:
-            raise LoiApi(422, 'du_lieu_sai', f'Bộ "{ma}" trùng thư mục hệ thống ban_do/{ma}/ (sao lưu / dữ liệu thô) — không xóa tờ từ trang; '
-                         'sửa tay ban_do/bo_ban_do.json')
+            raise LoiApi(422, 'du_lieu_sai', f'Bộ "{ma}" trùng tên thư mục hệ thống — không xóa tờ từ trang này được.')
         tm = thu_muc_bo(nc, ma)
         _, khong_ro = BD.danh_sach_dgn(tm['DGN'], tm['JSON'])
         if len(khong_ro) != than.da_thay:

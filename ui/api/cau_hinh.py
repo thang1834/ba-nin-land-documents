@@ -35,5 +35,4 @@ class ConfigStore:
         try:
             return json.loads(f.read_text(encoding='utf-8'))
         except (OSError, ValueError):
-            raise LoiApi(422, DU_LIEU_SAI, f'Không đọc được {f.name} (file cụt / hỏng) — sửa hoặc xóa file rồi làm lại; '
-                         'chương trình không ghi đè file hỏng.') from None
+            raise LoiApi(422, DU_LIEU_SAI, f'Không đọc được {f.name} (file hỏng) — sửa hoặc xóa file rồi làm lại.') from None

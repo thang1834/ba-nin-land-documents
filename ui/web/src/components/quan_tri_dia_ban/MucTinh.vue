@@ -10,7 +10,6 @@ import { computed, ref } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { LoiApi } from '../../api/client'
-import { laWeb } from '../../api/la-web'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { type NguCanh } from '../../api/trang-thai'
@@ -52,7 +51,7 @@ const them = useHanhDong(async () => {
   try {
     const r = await qt.post<{ ma: string; ten: string; cap: string }>('/tinh', { ten: tenMoi.value, cap: capMoi.value })
     moThem.value = false
-    thongBao(`Đã thêm ${chuTinh(r.cap).toLowerCase()} ${r.ten} — thêm xã / phường ở mục Xã / phường.`, 'success')
+    thongBao(`Đã thêm ${chuTinh(r.cap).toLowerCase()} ${r.ten}.`, 'success')
     emit('doi')
   } catch (e) {
     if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') { loiThem.value = e.loi; return }
@@ -70,7 +69,6 @@ function sua(t: Tinh) {
   cap.value = t.cap
   dangSua.value = t
 }
-const coWeb = laWeb()                                   // bản web: xã nằm trên máy chủ trung tâm, không có "thư mục trên máy"
 const xaTrenMay = computed(() => dangSua.value?.xa.filter(x => x.tren_may) ?? [])
 const daDoi = computed(() => !!dangSua.value && (ten.value.trim() !== dangSua.value.ten || cap.value !== dangSua.value.cap || !!dangSua.value.ten_khac.length))
 const luu = useHanhDong(async () => {
@@ -80,7 +78,7 @@ const luu = useHanhDong(async () => {
   await apNguCanh(r, false)
   dangSua.value = null
   const so = new Set([...r.doi_ten, ...r.doi_cap]).size
-  thongBao(`Đã lưu ${chuTinh(cap.value).toLowerCase()} ${ten.value.trim()}${so ? ` — ghi vào khai báo của ${so} xã / phường` : ''}.`, 'success')
+  thongBao(`Đã lưu ${chuTinh(cap.value).toLowerCase()} ${ten.value.trim()}${so ? ` (${so} xã / phường)` : ''}.`, 'success')
   emit('doi')
 })
 </script>
@@ -119,12 +117,12 @@ const luu = useHanhDong(async () => {
       </template>
     </BangDuLieu>
     <UEmpty v-else :icon="bieuTuong('location_city')" title="Chưa có tỉnh / thành phố nào"
-            description="Bấm Thêm tỉnh / thành phố để thêm tỉnh đầu tiên, rồi thêm xã / phường ở mục Xã / phường." variant="naked" />
+            description="Bấm Thêm tỉnh / thành phố để bắt đầu." variant="naked" />
 
     <UModal v-model:open="moThem" title="Thêm tỉnh / thành phố" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div class="flex flex-col gap-3">
-          <UFormField label="Tên có dấu" help="Hiện ở ô Địa bàn làm việc, tiêu đề tab trình duyệt và báo cáo.">
+          <UFormField label="Tên có dấu">
             <UInput v-model="tenMoi" placeholder="Bắc Ninh" class="w-full" />
           </UFormField>
           <UFormField label="Cấp">
@@ -145,15 +143,15 @@ const luu = useHanhDong(async () => {
     <UModal v-model:open="mo" :title="`Sửa ${dangSua ? chuTinh(dangSua.cap).toLowerCase() + ' ' + dangSua.ten : ''}`" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div v-if="dangSua" class="flex flex-col gap-3">
-          <UFormField label="Tên có dấu" help="Hiện ở ô Địa bàn làm việc, tiêu đề tab trình duyệt và báo cáo. Thư mục dữ liệu không đổi tên.">
+          <UFormField label="Tên có dấu">
             <UInput v-model="ten" class="w-full" />
           </UFormField>
-          <UFormField label="Cấp" help="Xã đã khai Địa chỉ 2 cấp: tỉnh / thành phố trong địa chỉ ghi lại theo cấp và tên này.">
+          <UFormField label="Cấp">
             <USelect v-model="cap" :items="CAP" placeholder="chưa biết" class="w-full" />
           </UFormField>
           <p class="text-sm text-[var(--gtdd-chu-phu)]">
-            <template v-if="xaTrenMay.length">Ghi vào khai báo của {{ xaTrenMay.length }} xã / phường{{ coWeb ? '' : ' có thư mục trên máy' }}: {{ xaTrenMay.map(x => x.ten_xa).join(', ') }}.</template>
-            <template v-else>Tỉnh chưa có xã / phường nào{{ coWeb ? '' : ' trên máy' }} — chỉ lưu tên và cấp của tỉnh.</template>
+            <template v-if="xaTrenMay.length">Ghi vào {{ xaTrenMay.length }} xã / phường: {{ xaTrenMay.map(x => x.ten_xa).join(', ') }}.</template>
+            <template v-else>Tỉnh chưa có xã / phường nào.</template>
           </p>
         </div>
       </template>

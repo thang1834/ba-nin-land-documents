@@ -185,8 +185,7 @@ def test_tai_len_khoa_khi_buoc4_cua_don_vi_dang_chay(thon_bd, may, dv, kich_ban)
         tt = may.get('/api/viec/trang-thai').json()
         assert tt['buoc'] == {'luong': 'ocr', 'so': 4, 'don_vi': 'bích  động'}
         r = _tai_len(may, ('HS1 - GCN.pdf', b'%PDF'))
-        assert r.status_code == 423 and r.json()['loi'] == ('Bước 4 đang chạy cho đơn vị Bích Động — chờ xong rồi mới tải thêm: script đã '
-                                                             'liệt kê hồ sơ, file tải vào giữa chừng không được tính.')
+        assert r.status_code == 423 and r.json()['loi'] == 'Bước 4 đang chạy cho đơn vị Bích Động — chờ xong rồi mới tải thêm.'
         assert not cfg.INPUT_HO_SO.exists() or not any(cfg.INPUT_HO_SO.rglob('*.pdf'))
         assert may.get(f'{URL}/ket-qua').json()['loai'] == 'cua_luong'
     finally:

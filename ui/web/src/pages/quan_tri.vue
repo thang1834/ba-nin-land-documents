@@ -152,7 +152,7 @@ function them() {
       <div class="mt-auto flex flex-col gap-2">
         <!-- chế độ kho: khối đăng nhập / trạng thái Kho Drive (thanh bên của chương trình đang ẩn ở trang này) -->
         <template v-if="cheDoKho"><USeparator /><KhoiKhoDrive /></template>
-        <div v-if="dangChay" class="gtdd-qt__chay" role="status">Đang chạy: {{ v.tt?.nhan }} — chờ xong mới sửa được khai báo.</div>
+        <div v-if="dangChay" class="gtdd-qt__chay" role="status">Đang chạy: {{ v.tt?.nhan }} — chờ xong mới sửa được.</div>
         <USeparator />
         <UButton label="Về chương trình" :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="justify-start" />
       </div>
@@ -186,7 +186,7 @@ function them() {
       </section>
     </template>
     <UEmpty v-if="theoDiaBan && daNap && !nc?.dia_ban" :icon="bieuTuong('add_location_alt')" title="Chưa chọn địa bàn"
-            description="Mục này sửa địa bàn đang làm — thêm hoặc chọn địa bàn ở mục Xã / phường trước." variant="naked">
+            description="Thêm hoặc chọn địa bàn trước." variant="naked">
       <template #actions>
         <UButton label="Mở mục Xã / phường" color="neutral" variant="outline" size="sm" :to="duongMuc('xa')" />
       </template>

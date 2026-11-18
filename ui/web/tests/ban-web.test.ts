@@ -374,7 +374,7 @@ describe('ô Thôn / TDP ở đầu trang của bản web', () => {
     const w = await dung()
     expect(goi).toEqual(['/api/v1/dia-ban/5/thon', '/api/v1/dia-ban/5/thon'])     // lúc dựng (theo địa bàn) + lúc mở khung (như bản trên máy)
     expect(cacO(w)).toHaveLength(3)
-    expect(w.find('button').attributes('aria-label')).toBe('Địa bàn làm việc: Cẩm Lý — bấm để đổi')
+    expect(w.find('button').attributes('aria-label')).toBe('Địa bàn làm việc: Cẩm Lý')
     expect([...document.body.querySelectorAll('.gtdd-db__cap')].map(x => x.textContent)).toEqual(['Thành phố', 'Xã', 'Thôn'])
     expect(cacO(w)[1]!.props('items')).toEqual([{ label: 'Cẩm Lý', value: 'bac_ninh/cam_ly' }, { label: 'Việt Yên', value: 'bac_ninh/viet_yen' }])
     expect(cacO(w)[2]!.props('items')).toEqual([{ label: '(cả xã)', value: '__ca_xa__' }, { label: 'An Đức', value: 'An Đức' },
