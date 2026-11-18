@@ -3,6 +3,10 @@ mục 5d, docs/quan-tri-may-chu.md mục 3).
 
   python -m trung_tam.kho_drive dong-bo [--tran-gb N]
   python -m trung_tam.kho_drive danh-dau-lai
+  python -m trung_tam.kho_drive muc-luc
+
+`muc-luc`: dựng / cập nhật thư mục "Bá Nin — xem theo hồ sơ" trên Drive — lối tắt mang tên thật trỏ vào tệp kho (trung_tam/muc_luc_drive.py,
+timer banin-muc-luc 15 phút / lần).
 
 `danh-dau-lai`: ghi dấu cho mọi tệp kho đang có trên Drive — dựng lại máy chủ từ bản sao lưu (khôi phục CSDL) thì chạy lệnh này thay vì
 tải cả kho về: tệp được tải về dần khi có người mở.
@@ -271,6 +275,7 @@ def main(argv=None):
     d = sub.add_parser('dong-bo', help='đưa tệp mới lên Drive, dọn tệp của việc đã xong, dọn bộ đệm quá trần')
     d.add_argument('--tran-gb', type=float, help=f'trần bộ đệm (GB) — mặc định TRUNG_TAM_KHO_TEP_TRAN_GB, {TRAN_GB_MAC_DINH:g}')
     sub.add_parser('danh-dau-lai', help='ghi dấu cho mọi tệp kho đang có trên Drive (sau khi dựng lại máy chủ)')
+    sub.add_parser('muc-luc', help='dựng / cập nhật thư mục "Bá Nin — xem theo hồ sơ" (lối tắt tên thật) trên Drive')
     a = p.parse_args(argv)
     from trung_tam.cau_hinh import CauHinh
     ch = CauHinh.tu_moi_truong()
@@ -283,6 +288,21 @@ def main(argv=None):
     if a.lenh == 'danh-dau-lai':
         tong, moi = danh_dau_lai(kho, tao_dr)
         print(json.dumps({'tren_drive': tong, 'dau_moi': moi}, ensure_ascii=False), flush=True)
+        return 0
+    if a.lenh == 'muc-luc':
+        from trung_tam import muc_luc_drive as ML
+        from trung_tam.csdl import tao_engine
+        engine = tao_engine(ch.db_url)
+        try:
+            with engine.connect() as kn:
+                cay = ML.cay_mong_muon(kn)
+        finally:
+            engine.dispose()
+        try:
+            kq = ML.dong_bo_muc_luc(tao_dr, kho, cay)
+        except Exception as e:                   # Drive không trả lời: lượt sau làm lại
+            kq = {'loi': [f'{type(e).__name__}: {e}']}
+        print(json.dumps(kq, ensure_ascii=False), flush=True)
         return 0
     tran = (a.tran_gb if a.tran_gb is not None else ch.kho_tep_tran_gb) * 1e9
     giu, loi_csdl = None, []
