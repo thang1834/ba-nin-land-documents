@@ -4,10 +4,11 @@
 // không viền riêng, ô đang gõ viền đậm; Enter / ↓ sang dòng kế cùng cột, Shift+Enter / ↑ dòng trước; ← → sang ô bên cạnh khi con trỏ
 // chữ đã ở mép ô hoặc cả ô đang bôi đen (vào ô bằng phím thì bôi đen cả ô); Ctrl + D chép ô phía trên; ô vuông ở góc ô đang gõ kéo
 // xuống / lên để chép giá trị ô đó sang các dòng khác. Ô có danh mục là ô chọn gõ được (OChon), ô D là ô lịch.
-// Khác lưới Nhập đơn: hồ sơ có ~30 cột nên lưới cuộn ngang (cột rộng theo px, cột STT + ID ghim trái, tiêu đề ghim trên); không thêm /
-// xóa dòng ở đây (dòng là dòng của bảng rà soát — Thêm dòng chép / Xóa dòng ở chế độ Form). Lưới chỉ phát `sua(ID, cột, giá trị)` mỗi
-// lần gõ và `chon(ID, cột)` khi vào ô; bản nháp do trang giữ.
+// Khác lưới Nhập đơn: hồ sơ có ~30 cột nên lưới cuộn ngang (cột rộng theo px, cột STT + ID ghim trái, tiêu đề ghim trên). Lưới chỉ phát
+// `sua(ID, cột, giá trị)` mỗi lần gõ và `chon(ID, cột)` khi vào ô; bản nháp do trang giữ. Chuột phải vào ô STT / ID của dòng: menu Thêm
+// dòng / Xóa dòng như Excel (phát `them(ID)` / `xoa(ID)` — trang gọi máy chủ; dòng mới vào cuối hồ sơ).
 import { nextTick, ref } from 'vue'
+import { bieuTuong } from '../../bieu-tuong'
 import OChon from '../chung/OChon.vue'
 import { dongTaiY, huongRoiO } from '../nhap_don/bo-cuc'
 import type { DongBang } from './bang-ho-so'
@@ -27,7 +28,7 @@ const props = defineProps<{
   oCanh: Set<string>             // 'ID|cột' tô cam (dòng cùng thửa khác dòng đầu)
   daSua: Set<string>             // 'ID|cột' khác bảng (chưa Lưu) — tô vàng
 }>()
-const emit = defineEmits<{ sua: [id: string, cot: string, v: string]; chon: [id: string, cot: string] }>()
+const emit = defineEmits<{ sua: [id: string, cot: string, v: string]; chon: [id: string, cot: string]; them: [id: string]; xoa: [id: string] }>()
 
 const COT_TT = '_tt', COT_GC = '_gc'
 function gt(d: DongBang, c: string): string {
@@ -118,6 +119,12 @@ function batDauDien(i: number, c: string, e: PointerEvent) {
   nam.addEventListener('pointercancel', xong)
 }
 const NAM_O = 'Kéo xuống (hoặc lên) để chép ô này sang các dòng khác; Ctrl + D chép ô phía trên'
+// menu chuột phải ở ô STT / ID của dòng (như lưới Nhập đơn)
+const GOI_Y_STT = 'Bấm chuột phải để thêm / xóa dòng'
+const mucDong = (d: DongBang) => [
+  { label: 'Thêm dòng (chép cột người, cột thửa trống)', icon: bieuTuong('add'), onSelect: () => emit('them', d.id) },
+  { label: 'Xóa dòng', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => emit('xoa', d.id) },
+]
 </script>
 
 <template>
@@ -135,8 +142,12 @@ const NAM_O = 'Kéo xuống (hoặc lên) để chép ô này sang các dòng kh
       </thead>
       <tbody>
         <tr v-for="(d, i) in dong" :key="d.id">
-          <td class="rs-stt">{{ i + 1 }}</td>
-          <td class="rs-id" :title="d.id">{{ d.id }}</td>
+          <UContextMenu :items="mucDong(d)">
+            <td class="rs-stt" :title="GOI_Y_STT">{{ i + 1 }}</td>
+          </UContextMenu>
+          <UContextMenu :items="mucDong(d)">
+            <td class="rs-id" :title="`${d.id} — ${GOI_Y_STT}`">{{ d.id }}</td>
+          </UContextMenu>
           <td v-for="c in cot" :key="c.khoa" :data-cot="c.khoa"
               :class="{ 'rs-khoa': khoaCot(d, c.khoa), 'rs-da-sua': daSua.has(khoa(d, c.khoa)), 'rs-canh': oCanh.has(khoa(d, c.khoa)),
                         'rs-se-dien': seDien(i, c.khoa), 'rs-o-dang': oDang?.dong === i && oDang.cot === c.khoa }"

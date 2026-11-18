@@ -1,6 +1,6 @@
 // Chế độ Bảng của trang Rà soát OCR (18/11/2026): nhóm thửa theo T + U, ô lệch, ⇅ Đồng bộ thửa, trạng thái khi Lưu, dòng mở sau khi lưu.
 import { describe, expect, it } from 'vitest'
-import { boPhanDaGui, cauLech, dongBoThua, dongSauHoSo, khoaThua, nhomThua, oLech, ttKhiLuu, type DongBang,
+import { boPhanDaGui, cauLech, dongBoThua, dongSauHoSo, khoaThua, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
 } from '../src/components/ra_soat_ocr/bang-ho-so'
 import type { DongRs } from '../src/components/ra_soat_ocr/ra-soat'
 
@@ -64,5 +64,21 @@ describe('bảng hồ sơ: lưu', () => {
     const gui = { o: { H: 'A', X: 'Thôn A' }, tt: 'Đã kiểm', gc: '' }
     expect(boPhanDaGui({ o: { H: 'A', X: 'Thôn A' }, tt: 'Chưa kiểm' }, gui)).toBeNull()
     expect(boPhanDaGui({ o: { H: 'AB', X: 'Thôn A' }, gc: 'xem lại' }, gui)).toEqual({ o: { H: 'AB' }, gc: 'xem lại' })
+  })
+})
+
+describe('bảng hồ sơ: thêm dòng', () => {
+  it('số dòng thêm kẹp 1–SO_THEM_MAX', () => {
+    expect(soThem('3')).toBe(3)
+    expect(soThem('')).toBe(1)
+    expect(soThem('0')).toBe(1)
+    expect(soThem('abc')).toBe(1)
+    expect(soThem('2.7')).toBe(2)
+    expect(soThem(String(SO_THEM_MAX + 5))).toBe(SO_THEM_MAX)
+  })
+
+  it('dòng mới chép cột người, để trống tờ / thửa và cột thửa', () => {
+    const o = oDongMoi({ H: 'Vũ Văn A', I: '0240', T: '5', U: '120', X: 'Thôn 1', Z: 'ONT', AA: '200', AZ: 'x' })
+    expect(o).toEqual({ H: 'Vũ Văn A', I: '0240', T: '', U: '', X: '', Z: '', AA: '', AZ: 'x' })
   })
 })

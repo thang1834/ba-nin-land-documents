@@ -34,7 +34,8 @@ import LuoiHoSo, { type CotLuoi } from '../components/ra_soat_ocr/LuoiHoSo.vue'
 import { catNhap, cauRoiTrang, CHUA, chiSoDong, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
   sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, ttTuPhim, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
-import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oLech, ttKhiLuu, type DongBang } from '../components/ra_soat_ocr/bang-ho-so'
+import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
+} from '../components/ra_soat_ocr/bang-ho-so'
 import { apSuKienDong, CHE_DO_TRUNG_TAM, nguonMay, taoNguonTrungTam, type Bang, type DsPhien, type SuKienDong, type XungDot } from '../components/ra_soat_ocr/nguon'
 
 const cong = ref<LoiApi | null>(null)
@@ -571,6 +572,93 @@ function dongBo() {
   for (const [id, c, v] of ds) suaLuoi(id, c, v)
   thongBao(`Đã chép cột thửa từ dòng đầu sang ${new Set(ds.map(([id]) => id)).size} dòng (${ds.length} ô) — bấm Lưu để ghi.`, 'success')
 }
+// Thêm / xóa dòng trong lưới (18/11/2026, người dùng: "ấn chuột phải có thể thêm dòng như excel, cũng như xoá dòng" + "có nút thêm n dòng
+// ở trên như bên phần nhập đơn cho đơn nhiều thửa"). Thêm: lệnh Thêm dòng chép có sẵn gửi đúng giá trị bảng của dòng gốc (không lưu gì
+// của dòng gốc), n lần; máy chủ đặt dòng mới cuối hồ sơ, Chưa kiểm. Nháp của dòng mới = cột người của dòng gốc (cả phần đang gõ dở), tờ /
+// thửa + cột thửa trống (bang-ho-so.oDongMoi) — gõ rồi Lưu. Máy này / kho khóa cả bảng → đọc lại bảng sau mỗi dòng thêm.
+const soThemO = ref('1')
+const NHAN_SO_THEM = `Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–${SO_THEM_MAX})`
+/** Đặt lại nháp form sau khi bảng nạp lại (như sau Lưu bảng): form đang giữ dòng nào thì mở lại dòng đó từ kho. */
+function moLaiNhap() {
+  if (dong.value && !khoaDangNhap) {
+    datNhap(dong.value)
+    khoaDangNhap = khoaNhap.value
+  }
+}
+const themLuoi = useHanhDong(async (tuId: string, nVao: unknown) => {
+  nhaO()
+  const n = soThem(nVao)
+  let b = bang.value
+  const goc0 = b?.dong.find(r => r._id === tuId)
+  if (!b || !goc0) return
+  const mau = oDongMoi(nhapCua(goc0).o)
+  const moi: string[] = []
+  let loiThem: unknown = null
+  for (let k = 0; k < n; k++) {
+    const d = b.dong.find(r => r._id === tuId)
+    try {
+      if (!d) throw new LoiApi(409, 'du_lieu_doi', `dòng ${tuId} không còn trong bảng — bấm ↻ Đọc lại.`)
+      const g = gocCua(d)
+      const r = await trongLucGhi(d, () => nguon.value.luu('them', b!, d, g))
+      if (r.id_moi) moi.push(r.id_moi)
+      if (!trenTrungTam.value) b = await nguon.value.bang(b.phien, b.bang)
+    } catch (e) {
+      loiThem = e
+      break
+    }
+  }
+  catNhapDangMo()
+  khoaDangNhap = ''
+  await napBang()
+  for (const id of moi) {                                  // nháp của dòng mới: cột người chép, cột thửa trống
+    const dm = bang.value?.dong.find(r => r._id === id)
+    if (!dm) continue
+    const g = gocCua(dm)
+    catNhap(khoNhap, khoaCua(id), { o: { ...g.o, ...Object.fromEntries(Object.entries(mau).filter(([c]) => c in g.o)) }, tt: g.tt, gc: g.gc }, g)
+  }
+  moLaiNhap()
+  if (loiThem) {
+    const l = loiThem instanceof LoiApi ? loiThem : new LoiApi(0, 'loi_trinh_duyet', 'Lỗi trên trình duyệt — tải lại trang (F5) rồi làm lại.')
+    throw new LoiApi(l.status, l.ma, `Đã thêm ${moi.length}/${n} dòng; dòng sau chưa thêm được: ${l.loi}`, l.than)
+  }
+  thongBao(`Đã thêm ${moi.length} dòng cuối hồ sơ ${goc0._ma_ho_so} (chép cột người của ${tuId}, tờ / thửa và cột thửa trống) — gõ rồi Lưu.`, 'success')
+})
+function themNDong() {
+  const n = soThem(soThemO.value)
+  soThemO.value = String(n)
+  if (dong.value) void themLuoi.chay(dong.value._id, n)
+}
+// Xóa: hỏi lại (hộp UModal), dòng có lý do không xóa (dòng máy đọc cuối cùng của hồ sơ…) thì chỉ báo lý do. Xóa dòng đang mở → form sang
+// dòng khác của hồ sơ trong bộ lọc trước (lưới vẫn ở hồ sơ này); hồ sơ không còn dòng nào khác trong bộ lọc → như nút Xóa của form.
+const hoiXoa = ref<DongRs | null>(null)
+const moHoiXoa = computed({ get: () => !!hoiXoa.value, set: (v: boolean) => { if (!v) hoiXoa.value = null } })
+function xoaODong(id: string) {
+  const d = dongHoSo.value.find(r => r._id === id)
+  if (!d) return
+  if (d.ly_do_khong_xoa) { thongBao(d.ly_do_khong_xoa, 'warning', 8); return }
+  hoiXoa.value = d
+}
+const xoaLuoi = useHanhDong(async () => {
+  const d = hoiXoa.value, b = bang.value
+  if (!d || !b) return
+  nhaO()
+  if (d._id === dong.value?._id) {
+    const khac = dongHoSo.value.find(r => r._id !== d._id && view.value.some(v => v._id === r._id))
+    if (!khac) {
+      await trongLucGhi(d, xoaThat)
+      hoiXoa.value = null
+      return
+    }
+    curId.value = khac._id
+    await nextTick()
+  }
+  const r = await trongLucGhi(d, () => nguon.value.xoa(b, d))
+  hoiXoa.value = null
+  canhBao.value = r.canh_bao
+  thongBao(r.thong_bao, 'success')
+  await napBang()
+  khoNhap.delete(khoaCua(d._id))
+})
 // Lưu cả hồ sơ: từng dòng một qua đúng lệnh Lưu của form (máy chủ trung tâm khóa theo dòng; máy này / kho khóa cả bảng → đọc lại bảng
 // sau mỗi dòng đã ghi để có phiên bản mới). Dòng lỗi giữa chừng: dừng, các dòng đã lưu giữ nguyên, phần chưa lưu còn trong nháp.
 const luuBang = useHanhDong(async () => {
@@ -613,10 +701,7 @@ const luuBang = useHanhDong(async () => {
   canhBao.value = canh
   await napBang()
   if (!view.value.some(r => r._ma_ho_so === ma) && keId) curId.value = keId      // hồ sơ đã rời bộ lọc → sang hồ sơ kế
-  if (dong.value && !khoaDangNhap) {
-    datNhap(dong.value)
-    khoaDangNhap = khoaNhap.value
-  }
+  moLaiNhap()
   if (loiLuu) {
     const id = gui[xong]?.id ?? ''
     const l = loiLuu instanceof LoiApi ? loiLuu : new LoiApi(0, 'loi_trinh_duyet', 'Lỗi trên trình duyệt — tải lại trang (F5) rồi làm lại.')
@@ -831,6 +916,14 @@ const daLamNhan = computed(() => {
                 <div v-if="laBang" class="flex h-full min-h-0 flex-col gap-2">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="min-w-0 flex-1 truncate text-sm">Hồ sơ <b>{{ dong._ma_ho_so }}</b> · {{ dongHoSo.length }} dòng</span>
+                    <!-- như nút ＋ Thêm dòng + ô số của lưới Nhập đơn: dòng mới chép cột người của dòng đang mở, cột thửa trống (GCN nhiều thửa) -->
+                    <div class="flex items-center gap-1">
+                      <UTooltip :text="`Thêm dòng cuối hồ sơ: chép cột người của dòng ${dong._id}, tờ / thửa và cột thửa để trống`">
+                        <UButton label="＋ Thêm dòng" color="neutral" variant="outline" size="sm" :loading="themLuoi.dang.value" @click="themNDong" />
+                      </UTooltip>
+                      <UInput v-model="soThemO" type="number" min="1" :max="SO_THEM_MAX" size="sm" class="w-16" :aria-label="NHAN_SO_THEM"
+                              :title="NHAN_SO_THEM" @keydown.enter.prevent="themNDong" />
+                    </div>
                     <UTooltip text="Chép các cột thửa từ dòng đầu của mỗi thửa (cùng tờ T + thửa U) sang các dòng cùng thửa">
                       <UButton label="Đồng bộ thửa" :icon="bieuTuong('swap_vert')" color="neutral" variant="outline" size="sm" :disabled="!coNhomThua"
                                @click="dongBo" />
@@ -842,7 +935,20 @@ const daLamNhan = computed(() => {
                   </div>
                   <UAlert v-for="(c, i) in cauLechThua" :key="`lt${i}`" color="warning" variant="subtle" :icon="bieuTuong('warning')"
                           :description="`${c} Bấm Đồng bộ thửa để chép từ dòng đầu, hoặc sửa tay.`" />
-                  <LuoiHoSo :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" @sua="suaLuoi" @chon="chonO" />
+                  <LuoiHoSo :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" @sua="suaLuoi" @chon="chonO"
+                            @them="id => themLuoi.chay(id, 1)" @xoa="xoaODong" />
+                  <UModal v-model:open="moHoiXoa" title="Xóa dòng?" :ui="{ content: 'max-w-md' }">
+                    <template #body>
+                      <div v-if="hoiXoa" class="flex flex-col gap-3 text-sm">
+                        <p>Xóa hẳn dòng <strong>{{ hoiXoa._id }}</strong> — {{ (hoiXoa.H as string) || '(chưa có tên)' }} khỏi bảng rà soát?</p>
+                        <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng / thêm thừa — dòng xóa không vào báo cáo Bước 5; muốn giữ dấu vết thì đặt Loại bỏ. Ô đang gõ dở của dòng này mất theo.</p>
+                        <div class="flex justify-end gap-2">
+                          <UButton label="Thôi" color="neutral" variant="ghost" @click="hoiXoa = null" />
+                          <UButton label="Xóa dòng này" color="error" :loading="xoaLuoi.dang.value" @click="xoaLuoi.chay()" />
+                        </div>
+                      </div>
+                    </template>
+                  </UModal>
                 </div>
                 <div v-else ref="khungForm" class="h-full overflow-auto rounded-xl border border-[var(--gtdd-vien)]">
                   <FormDong v-model:nhap="nhap" :dong="dong" :bo-cuc="dong.la_dong_don ? bang.bo_cuc.don : bang.bo_cuc.thuong" :ten-cot="bang.ten_cot"
