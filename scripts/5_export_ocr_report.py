@@ -27,7 +27,8 @@ Dòng ĐẠT CHUẨN = người kiểm đã đặt "Đã kiểm" VÀ đủ bốn
 
 Báo cáo gom nhiều thôn (02/11/2026): nhiều --dot (--dot ocr_an_duc ocr_cho_sa) hoặc --ca-xa (mọi phiên ocr_<thôn> của thon.json đã
 OCR xong; thôn chưa xong chỉ được liệt kê) → mỗi phiên ghép bảng ra_soat.xlsx của nó, nối dòng; cột ghi chú DoiChieu mở đầu "Thôn: <tên>".
-Ghi ở data/<địa bàn>/bao_cao_ocr/BaoCao_ThuThap_OCR_<xã>_<dd-mm-yyyy>_<HHhMM>.xlsx, file kiểm ở bao_cao_ocr/log/. Chưa chạy trên kho.
+Ghi ở data/<địa bàn>/bao_cao_ocr/<dd-mm-yyyy>/BaoCao_ThuThap_OCR_<xã>_<dd-mm-yyyy>_<HHhMM>.xlsx (mỗi ngày một thư mục, cùng thư mục
+hồ sơ xuất kèm và file Thông báo — 18/11/2026), file kiểm ở bao_cao_ocr/log/. Chưa chạy trên kho.
 Phiên đơn ĐKĐĐ chưa có GCN (dot/ddk_<thôn>, Bước 4 --loai ddk, 05/11/2026): tên báo cáo thêm _ddk; dòng đơn (ocr/don_dkdd.la_dong_ddk) C tính lại
 từ mã xã + T/U của bảng rà soát, V/W trống, AY Loại 5; --xuat-ho-so chép theo cột C của từng dòng (<C>-GCN.pdf = đơn, <C>-GT.pdf = CCCD, khớp
 công thức AX); sổ theo dõi đánh dấu "Đã thu CCCD" + "Đơn ĐKĐĐ" = C + "Phiên ĐKĐĐ" theo T/U.
@@ -674,7 +675,7 @@ def _cong_stats(cac):
 def main():
     parser = argparse.ArgumentParser(description='Bước 5: xuất báo cáo Excel theo mẫu và kiểm công thức; đánh dấu sổ theo dõi')
     parser.add_argument('--dot', '--phien', '--batch-id', dest='cac_dot', action='extend', nargs='+', default=None,
-                        help='Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/')
+                        help='Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/<dd-mm-yyyy>/')
     parser.add_argument('--ca-xa', action='store_true',
                         help='Gom mọi phiên ocr_<thôn> của thon.json đã OCR xong (thôn chưa xong chỉ được liệt kê)')
     parser.add_argument('--kem-ddk', action='store_true',
@@ -880,7 +881,7 @@ def main():
 
     if gom:
         nhan_phien = ', '.join(cac_phien)
-        out_dir = Path(args.out_dir) if args.out_dir else config.BAO_CAO_OCR_DIR
+        out_dir = Path(args.out_dir) if args.out_dir else config.thu_muc_ngay(config.BAO_CAO_OCR_DIR)   # mỗi ngày một thư mục
         log_dir = config.BAO_CAO_OCR_DIR / 'log'
         ten = config.chuan_hoa_ten(config.DIA_BAN.split('/')[-1])         # tên thư mục xã
     else:
