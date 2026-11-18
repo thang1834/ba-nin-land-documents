@@ -27,9 +27,9 @@ export const MUC_XUAT_PDF = 'Xuất PDF'
 /** Một PDF để trang hiện ngay trong khung bên phải (18/11/2026 — người dùng: "click vào đơn thì hiển thị nội dung đơn chứ sao lại mở
  *  trang mới xem pdf ?"): cột Theo ngày phát `xem` với tiêu đề + cách tải (tuyến cần header ngữ cảnh / Authorization nên tải bằng fetch). */
 export interface XemPdf { tieu_de: string; lay: () => Promise<Blob> }
-/** Tiêu đề khung xem PDF: họ tên (không có thì mã) — loại giấy. */
-export function tieuDeXem(ho_ten: string, ma: string, loai: 'don' | 'cccd'): string {
-  return `${ho_ten.trim() || ma} — ${loai === 'don' ? 'PDF đơn' : 'PDF CCCD'}`
+/** Tiêu đề khung xem PDF: họ tên (không có thì mã) — loại giấy. `ca`: bản quét gốc của hồ sơ OCR (đơn nối tiếp CCCD — 18/11/2026). */
+export function tieuDeXem(ho_ten: string, ma: string, loai: 'don' | 'cccd' | 'ca'): string {
+  return `${ho_ten.trim() || ma} — ${{ don: 'PDF đơn', cccd: 'PDF CCCD', ca: 'Đơn quét + CCCD' }[loai]}`
 }
 
 /** Đơn một thửa: "Tờ 23 · thửa 67"; đơn nhiều thửa: '' — không có dòng này (12/11/2026, người dùng: không ghi tờ / thửa đầu vì không

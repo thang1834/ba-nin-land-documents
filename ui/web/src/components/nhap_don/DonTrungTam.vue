@@ -55,7 +55,7 @@ interface DsDon {
 // xemTrongTrang (18/11/2026): trang có khung xem trước → Xem PDF / bấm đơn không sửa được (trong app) thì phát `xem` để trang hiện
 // PDF ở khung bên phải; không có (trang chưa có form) thì mở thẻ mới như trước.
 const props = defineProps<{ nl: NoiLamDung; suaDuoc?: boolean; dangSua?: string; coNutGhep?: boolean; xemTrongTrang?: boolean; hoSoMo?: string }>()
-const emit = defineEmits<{ loi: [string]; mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf]; napHoSo: [r: FormHoSo, id: string] }>()
+const emit = defineEmits<{ loi: [string]; mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf]; napHoSo: [r: FormHoSo, id: string, goc: XemPdf] }>()
 const ds = ref<DsDon | null>(null)
 const ngay = ref('')
 const dangGhi = ref(false)
@@ -243,9 +243,13 @@ function xemTep(tieu_de: string, duong: string) {
   else void moPdf(duong)
 }
 const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => xemTep(tieuDeXem(h.ho_ten, h.ma, loai), `/api/v1/ho-so-ddk/${h.id}/tep/${loai}`)
-/** Bấm một hồ sơ OCR: kết quả đọc đã đổi sang ô nhập → trang nạp vào form như đơn mới. */
+/** Bấm một hồ sơ OCR: kết quả đọc đã đổi sang ô nhập → trang nạp vào form như đơn mới; kèm bản quét gốc (đơn + CCCD — loại `ca`) để
+ *  khung bên phải hiện thay bản xem trước dựng từ form (18/11/2026). */
 async function napHoSo(h: HoSoDdk) {
-  try { emit('napHoSo', await trungTam.get<FormHoSo>(`/api/v1/ho-so-ddk/${h.id}/form`), String(h.id)) } catch (e) { baoLoi(e) }
+  try {
+    emit('napHoSo', await trungTam.get<FormHoSo>(`/api/v1/ho-so-ddk/${h.id}/form`), String(h.id),
+      { tieu_de: tieuDeXem(h.ho_ten, h.ma, 'ca'), lay: () => trungTam.blob(`/api/v1/ho-so-ddk/${h.id}/tep/ca`) })
+  } catch (e) { baoLoi(e) }
 }
 /** Tải một file về máy (tên do máy chủ đặt); lỗi → thông báo. */
 async function taiVeTep(duong: string, ten: string) {

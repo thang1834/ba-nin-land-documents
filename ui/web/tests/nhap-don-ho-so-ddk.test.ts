@@ -62,6 +62,14 @@ describe('xem PDF trong khung bên phải', () => {
   it('tiêu đề khung: họ tên (không có thì mã) — loại giấy', () => {
     expect(tieuDeXem('Nguyễn Văn Giả', 'MA1', 'don')).toBe('Nguyễn Văn Giả — PDF đơn')
     expect(tieuDeXem(' ', 'MA1', 'cccd')).toBe('MA1 — PDF CCCD')
+    expect(tieuDeXem('Nguyễn Văn Giả', 'MA1', 'ca')).toBe('Nguyễn Văn Giả — Đơn quét + CCCD')
+  })
+
+  it('bấm hồ sơ OCR: cột kèm bản quét gốc (loại ca), trang nạp form rồi hiện bản quét ở khung bên phải (18/11/2026)', () => {
+    expect(nguon['../src/components/nhap_don/DonDaLuu.vue']).toContain("loai: 'ca'")
+    expect(nguon['../src/components/nhap_don/DonTrungTam.vue']).toContain('/tep/ca`')
+    const trang = nguon['../src/pages/nhap_don.vue']!
+    expect(trang).toMatch(/function moHoSoOcr\(r: FormHoSo, id: string, goc: XemPdf\)[\s\S]*?napHoSo\(r\.form\)[\s\S]*?void hienPdf\(goc\)/)
   })
 
   it('cột phát xem, trang hiện iframe; cột trên máy không mở thẻ mới', () => {
