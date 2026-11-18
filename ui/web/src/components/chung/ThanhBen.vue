@@ -8,9 +8,9 @@
 // 12/11/2026 — việc chạy lâu thấy được ở mọi trang dù thanh bên thu gọn (api/bao-viec.ts): cuối cột biểu tượng của dải thu gọn có vòng
 // quay khi đang chạy việc (rê chuột: "Đang chạy: <nhãn> (<thời gian>)", bấm sang trang của việc nếu máy chủ xác định được); việc kết
 // thúc lúc đang ở trang khác → thông báo nổi một lần "<nhãn> — xong / đã dừng / có lỗi".
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
-import { baoViecXong, duongDanCuaViec } from '../../api/bao-viec'
+import { computed, watchEffect } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { baoViecXong, duongDanCuaViec, tieuDeKhiChay } from '../../api/bao-viec'
 import { trangThai, type Trang } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
 import { laWeb } from '../../api/la-web'
@@ -24,7 +24,13 @@ const mo = defineModel<boolean>('mo', { default: false })
 const LOGO = 'favicon.svg'
 const coWeb = laWeb()                                    // bản web: Gmail + Đăng xuất thay nhắc Đọc bản đồ của máy
 const route = useRoute()
-const v = useViec(tt => baoViecXong(tt, route.path, trangThai.khoiDong?.trang ?? []))
+const router = useRouter()
+const v = useViec(tt => baoViecXong(tt, route.path, trangThai.khoiDong?.trang ?? [], d => void router.push(d)))
+// 18/11/2026: việc đang chạy → tiêu đề thẻ "⏳ 45% · …" (thấy được tiến độ khi đang ở thẻ khác)
+watchEffect(() => {
+  const goc = trangThai.nguCanh?.tieu_de_tab
+  if (goc) document.title = tieuDeKhiChay(goc, v.tt)
+})
 
 const nhom = computed(() => {
   const out: { ten: string; trang: Trang[] }[] = []

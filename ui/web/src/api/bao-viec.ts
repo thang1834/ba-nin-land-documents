@@ -29,9 +29,18 @@ export function cauViecXong(tt: TrangThaiViec, duongDanHien: string, duongDanVie
   return `${tt.nhan} — ${KET_QUA[tt.ket_qua]}`
 }
 
-/** Gọi khi một việc vừa kết thúc (onXong của useViec): hiện thông báo nổi nếu cần và ghi nhớ đã báo. */
-export function baoViecXong(tt: TrangThaiViec, duongDanHien: string, dsTrang: Trang[]) {
-  const cau = cauViecXong(tt, duongDanHien, duongDanCuaViec(tt, dsTrang))
+/** Gọi khi một việc vừa kết thúc (onXong của useViec): hiện thông báo nổi nếu cần và ghi nhớ đã báo. 18/11/2026: có `moTrang` và biết
+ *  trang của việc → nút Mở trang, thông báo không tự tắt (người rời bàn lúc việc chạy hàng giờ quay lại vẫn thấy). */
+export function baoViecXong(tt: TrangThaiViec, duongDanHien: string, dsTrang: Trang[], moTrang?: (duong: string) => void) {
+  const duong = duongDanCuaViec(tt, dsTrang)
+  const cau = cauViecXong(tt, duongDanHien, duong)
   if (!tt.dang_chay && tt.ket_qua) daBao.add(tt.ma_viec)     // đã xét việc này (kể cả khi không báo vì đang ở trang của nó)
-  if (cau) thongBao(cau, MUC[tt.ket_qua!], 8)
+  if (cau) thongBao(cau, MUC[tt.ket_qua!], 8, duong && moTrang ? [{ label: 'Mở trang', onClick: () => moTrang(duong) }] : [])
+}
+
+/** Tiêu đề thẻ trình duyệt khi có việc đang chạy: "⏳ 45% · <tiêu đề>" (không biết % thì "⏳ <tiêu đề>"); không chạy → tiêu đề gốc. */
+export function tieuDeKhiChay(goc: string, tt: TrangThaiViec | null): string {
+  if (!tt?.dang_chay) return goc
+  const { i, n } = tt.tien_do ?? { i: null, n: null }
+  return i !== null && n ? `⏳ ${Math.floor((i / n) * 100)}% · ${goc}` : `⏳ ${goc}`
 }
