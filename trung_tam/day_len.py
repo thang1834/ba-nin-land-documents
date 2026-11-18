@@ -2,6 +2,7 @@
                                [--ho-so-quet <đơn vị> …] [--moi-ho-so-quet] [--don-ddk <thôn> …] [--go-file-khac] [--tep <đường dẫn> …]
                                [--keo-khai-bao | --ghi-de-khai-bao] [--ghi-de-da-lam] [--ghi-de-so-don] [--ghi-de-bao-cao-ngay]
                                [--goc <thư mục>]
+       python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> --keo-ra-soat (--phien <mã> … | --moi-phien) [--goc <thư mục>]
 
 Chạy ở MÁY QUẢN TRỊ (nơi có thư mục data/): đọc dữ liệu của địa bàn bằng mã dùng chung rồi đẩy lên máy chủ trung tâm qua mạng
 (các tuyến /api/v1/nhap/… — trung_tam/routers/nhap.py). Máy chủ không cần thấy file nào của máy này.
@@ -43,6 +44,11 @@ THÊM ngày máy chủ chưa có (ngày đã có mốc trên máy chủ giữ b�
                    trên bản web thì vẫn không thay)
   --ghi-de-bao-cao-ngay  file Báo cáo ngày đã sửa ở bản web (đẩy bằng --tep bao_cao_ngay): thay bằng bản của máy này
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
+  --keo-ra-soat    CHIỀU NGƯỢC, chỉ kéo về, không đẩy gì (18/11/2026): bảng rà soát đang có trên máy chủ (người kiểm sửa, gộp, Loại bỏ
+                   ở bản web) của các phiên --phien / --moi-phien → file bảng của máy này (bảng chính ghi vào file bảng chính đang có,
+                   tên nào cũng vậy); bản cũ chép sang dot/<phiên>/sao_luu/truoc_keo_may_chu_<ngày giờ>/; file đang mở trong Excel thì
+                   không ghi. Dùng khi báo cáo / Bước 5 / trang Rà soát trên máy cần số mới nhất của bản web. Phần sửa ở máy này từ
+                   lần đẩy trước bị thay (còn trong bản sao lưu).
 
 Khai báo địa bàn sửa được ở hai nơi: file của máy này và trang Quản trị của bản web (máy chủ). Lần đổi gần nhất trên máy chủ là do một
 người sửa ở đó mà bản của máy này khác (tên, mã xã, Địa chỉ 2 cấp, quy đổi tờ, danh sách thôn, tờ của thôn, thôn cũ) → máy chủ GIỮ bản
@@ -71,6 +77,7 @@ import base64
 import json
 import os
 import sys
+from collections import Counter
 from pathlib import Path, PureWindowsPath
 
 from trung_tam import ban_do as BDT
@@ -591,6 +598,65 @@ def keo_khai_bao(gui, goc, ma, in_ra=print):
     in_ra(f'✓ khai báo địa bàn {ma}: đã lấy bản của máy chủ về máy này — {kb["ten_xa"]}, {kb["ten_tinh"]}; {len(ds)} thôn')
 
 
+def _dem_trang_thai(dong):
+    dem = Counter(d.get('_trang_thai') or '' for d in dong)
+    return ', '.join(f'{k} {n}' for k, n in sorted(dem.items())) or 'trống'
+
+
+def keo_ra_soat(gui, goc, ma, cac_phien, in_ra=print):
+    """--keo-ra-soat (18/11/2026): bảng rà soát đang có trên máy chủ (người kiểm sửa / gộp ở bản web) → file bảng của máy này, để báo cáo,
+    Bước 5 và trang Rà soát trên máy dùng đúng bản mới nhất. Bảng chính ghi vào file bảng chính đang có của phiên (tên nào cũng vậy), bảng
+    phụ theo tên. File đang có được chép sang dot/<phiên>/sao_luu/truoc_keo_may_chu_<ngày giờ>/ trước khi ghi; file đang mở trong Excel thì
+    không ghi. Chỉ ghi bảng — hồ sơ, manifest, tổng kết của máy này giữ nguyên. → [(mục, câu lỗi)] các mục không kéo được."""
+    import shutil
+    from datetime import datetime
+    cfg = SS.loi()[0]
+    _, review = RS.loi()
+    from trung_tam import bo_chay
+    hong = []
+    db_id = next((d['id'] for d in gui('GET', '/api/v1/dia-ban') if d['ma'] == ma), None)
+    if db_id is None:
+        in_ra(f'✗ địa bàn {ma}: máy chủ chưa có địa bàn này')
+        return [('địa bàn', 'máy chủ chưa có địa bàn này')]
+    tren_may_chu = {p['ma']: p for p in gui('GET', f'/api/v1/dia-ban/{db_id}/phien-ocr')}
+    dot = Path(cfg.duong_dan(goc, ma)['DOT_DIR'])
+    luc = f'{datetime.now():%Y%m%d_%H%M%S}'
+    for ma_phien in cac_phien:
+        nhan = f'phiên {ma_phien}'
+        po, thu_muc = tren_may_chu.get(ma_phien), dot / ma_phien
+        loi = ('máy chủ chưa có phiên này' if po is None else 'máy chủ chưa có bảng rà soát nào của phiên này' if not po['bang']
+               else 'máy này chưa có thư mục phiên (đồng bộ hồ sơ trước)' if not thu_muc.is_dir() else None)
+        if loi:
+            hong.append((nhan, loi))
+            in_ra(f'✗ {nhan}: {loi}')
+            continue
+        dang_co = {cfg.khoa_bang(f.name): f for f in cfg.cac_bang_ra_soat(thu_muc)}
+        for b in po['bang']:
+            muc = f'{nhan} — bảng {b["ten"]}'
+            tep = dang_co.get(b['ten']) or thu_muc / b['ten']
+            tam = tep.with_name(f'.keo_{tep.name}')
+            try:
+                if (tep.parent / f'~${tep.name}').exists():
+                    raise KhongDayDuoc(f'{tep.name} đang mở trong Excel — đóng file rồi chạy lại')
+                dong = [RS.dong_tu_json(d) for d in gui('GET', f'/api/v1/nhap/phien-ocr/{po["id"]}/bang/{b["ten"]}')['dong']]
+                cu = ''
+                if tep.is_file():
+                    cu = f'; máy này trước đó {_dem_trang_thai(review.read_review(tep, full=True))}'
+                    luu = thu_muc / 'sao_luu' / f'truoc_keo_may_chu_{luc}'
+                    luu.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(tep, luu / tep.name)
+                    cu += f' (bản cũ chép sang {luu})'
+                bo_chay.ghi_tep_bang(tam, dong)
+                os.replace(tam, tep)
+            except (KhongDayDuoc, OSError, SystemExit, ValueError, KeyError) as e:
+                tam.unlink(missing_ok=True)
+                hong.append((muc, str(e)))
+                in_ra(f'✗ {muc}: {e}')
+                continue
+            in_ra(f'✓ {muc} → {tep.name}: {len(dong)} dòng — {_dem_trang_thai(dong)}{cu}')
+    return hong
+
+
 def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print, ban_do=True, ghi_de_khai_bao=False, ghi_de_da_lam=False,
         ghi_de_so_don=False):
     """Đẩy địa bàn `ma` (và các phiên `cac_phien`) từ thư mục dự án `goc` lên máy chủ qua `gui`. → [(mục, câu lỗi)] các mục không đẩy
@@ -750,6 +816,9 @@ def main(argv=None):
                    help='đơn của sổ đơn (trang Nhập đơn) sửa cả ở máy này lẫn trên bản web từ lần đẩy trước: thay bằng bản của máy này')
     p.add_argument('--ghi-de-bao-cao-ngay', action='store_true',
                    help='file Báo cáo ngày đã sửa ở bản web (đẩy bằng --tep bao_cao_ngay): thay bằng bản của máy này')
+    p.add_argument('--keo-ra-soat', action='store_true',
+                   help='CHỈ KÉO VỀ, không đẩy gì: bảng rà soát đang có trên máy chủ (sửa ở bản web) của các phiên --phien / --moi-phien → '
+                        'file bảng của máy này (bản cũ chép sang dot/<phiên>/sao_luu/truoc_keo_may_chu_<ngày giờ>/)')
     p.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
     may_chu = a.may_chu.rstrip('/')
@@ -760,6 +829,16 @@ def main(argv=None):
     goc = Path(a.goc)
     cac_phien = list(dict.fromkeys(a.phien + (cac_phien_co_bang(goc, a.ma) if a.moi_phien else [])))
     gui = tao_gui(may_chu, chuoi)
+    if a.keo_ra_soat:
+        if not cac_phien:
+            raise SystemExit('--keo-ra-soat cần --phien <mã phiên> … hoặc --moi-phien.')
+        try:
+            hong = keo_ra_soat(gui, goc, a.ma, cac_phien)
+        except KhongDayDuoc as e:
+            print(f'✗ bảng rà soát {a.ma}: không lấy được từ máy chủ: {e}')
+            return 1
+        print(f'\nXong: {len(hong)} mục không kéo được.' if hong else '\nXong: đã kéo hết.')
+        return 1 if hong else 0
     if a.keo_khai_bao:
         try:
             keo_khai_bao(gui, goc, a.ma)
