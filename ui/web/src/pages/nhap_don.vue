@@ -64,6 +64,7 @@ import {
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
+import type { XemPdf } from '../components/nhap_don/da-luu'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
@@ -118,6 +119,7 @@ function dongDonMo(id: string) {
   if (laTrangWeb && id) void trungTam.post(`/api/v1/don-mo/${id}/dong`).catch(() => undefined)
 }
 function veDonMoi() {
+  dongPdf()
   const cu = don.id
   donMoi()
   dongDonMo(cu)
@@ -152,6 +154,7 @@ async function thuLaiTt() {
 }
 // Bản web: máy chủ từ chối (đơn vừa chuyển vào OCR, vừa hủy…) → câu của máy chủ (useHanhDong báo), form giữ nguyên, cột nạp lại
 const moDon = useHanhDong(async (id: string) => {
+  dongPdf()
   const cu = don.id
   try {
     if (await moDaLuu(id) && cu !== don.id) dongDonMo(cu)
@@ -519,6 +522,39 @@ function chuyenPhim(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', chuyenPhim))
 onBeforeUnmount(() => window.removeEventListener('keydown', chuyenPhim))
 
+// ---- Xem PDF trong khung bên phải (18/11/2026 — người dùng: "click vào đơn thì hiển thị nội dung đơn chứ sao lại mở trang mới xem pdf
+// ?"): hồ sơ OCR, đơn đã lưu (chuột phải → Xem PDF đơn / CCCD; đơn trên máy chủ không sửa được thì bấm) hiện ở khung xem trước, URL blob
+// thu lại khi đóng / đổi; In = hộp in của trình xem PDF trong khung.
+const NUT_DONG_PDF = 'Đóng'
+const xemPdf = ref<{ tieu_de: string; url: string } | null>(null)
+const khungPdf = ref<HTMLIFrameElement | null>(null)
+let lanXem = 0
+function dongPdf() {
+  lanXem++
+  if (xemPdf.value) URL.revokeObjectURL(xemPdf.value.url)
+  xemPdf.value = null
+}
+async function hienPdf(x: XemPdf) {
+  dongPdf()
+  const l = lanXem
+  try {
+    const url = URL.createObjectURL(await x.lay())
+    if (l !== lanXem) { URL.revokeObjectURL(url); return }
+    xemPdf.value = { tieu_de: x.tieu_de, url }
+  } catch (e) {
+    if (l === lanXem) thongBao(e instanceof LoiApi ? e.loi : 'Không mở được file.', 'error')
+  }
+}
+function inPdf() {
+  try {
+    khungPdf.value?.contentWindow?.focus()
+    khungPdf.value?.contentWindow?.print()
+  } catch {
+    thongBao('Trình duyệt không in được khung PDF — chuột phải vào đơn → Xuất PDF rồi in file.', 'warning')
+  }
+}
+onBeforeUnmount(dongPdf)
+
 // ---- In đơn
 const inDon = useHanhDong(async () => {
   if (!(await chuanBiIn())) return                // chỉ in bản xem trước của đúng trạng thái form lúc bấm (ND-02)
@@ -529,6 +565,11 @@ const inDon = useHanhDong(async () => {
 // 12/11/2026: Ctrl + P (⌘ + P) = nút In đơn — hộp in của trình duyệt mở từ trang chính in cả trang ứng dụng, không phải tờ đơn. Có hộp
 // thoại đang mở hoặc chưa có bản xem trước (nút In đơn đang khóa) thì không nhận, phím về trình duyệt (bo-cuc.ts: laPhimIn).
 function phimIn(e: KeyboardEvent) {
+  if (xemPdf.value && laPhimIn(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))) {
+    e.preventDefault()
+    inPdf()
+    return
+  }
   if (!laPhimIn(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'), !!html.value)) return
   e.preventDefault()
   void inDon.chay()
@@ -722,11 +763,13 @@ const luu = useHanhDong(async () => {
       <HopThongBao v-if="loiXem" muc="error" :cau="''">{{ loiXem }}</HopThongBao>
 
       <div class="nd-khung">
-      <DonDaLuu v-if="md.dien_thoai && !trenTt" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon" />
+      <DonDaLuu v-if="md.dien_thoai && !trenTt" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon"
+                @xem="hienPdf" />
       <!-- Nơi làm = Máy chủ trung tâm (cả bản web): cột trái là đơn đã lưu trên máy chủ theo ngày, Ghép điện thoại, In cả ngày, Chuyển vào OCR,
            ghép chữ ký ký bù chờ — cùng chỗ cột đơn đã lưu của chế độ trên máy (16/11/2026; trước đó là khối dưới form) -->
       <DonTrungTam v-else-if="trenTt && nl.tt.diaBanId != null" ref="cotTt" :nl="nl" :sua-duoc="laTrangWeb" :dang-sua="suaTt?.id ?? ''" :thon="trangThai.nguCanh?.tdp ?? ''"
-                   @loi="(c: string) => loiTt = c" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon" />
+                   xem-trong-trang @loi="(c: string) => loiTt = c" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon"
+                   @xem="hienPdf" />
       <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
@@ -933,7 +976,22 @@ const luu = useHanhDong(async () => {
 
         <!-- ============ khung xem trước: hàng nút biểu tượng + bản xem trước (cao kín khung) -->
         <template #phai>
-        <div class="nd-xem flex h-full flex-col gap-3">
+        <!-- 18/11/2026: PDF của một hồ sơ OCR / đơn đã lưu (bấm ở cột Theo ngày, hoặc chuột phải → Xem PDF …) hiện ngay ở khung này thay
+             bản xem trước của form; Đóng (hay mở đơn khác, Đơn mới) → về bản xem trước -->
+        <div v-if="xemPdf" class="nd-xem flex h-full flex-col gap-3">
+          <div class="nd-nut">
+            <UIcon :name="bieuTuong('picture_as_pdf')" class="size-4 shrink-0" />
+            <span class="min-w-0 flex-1 truncate text-sm" :title="xemPdf.tieu_de">{{ xemPdf.tieu_de }}</span>
+            <UTooltip :text="NUT_IN" :kbds="PHIM_IN">
+              <UButton :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" @click="inPdf" />
+            </UTooltip>
+            <UTooltip :text="NUT_DONG_PDF">
+              <UButton :icon="bieuTuong('dong')" color="neutral" variant="ghost" :aria-label="NUT_DONG_PDF" @click="dongPdf" />
+            </UTooltip>
+          </div>
+          <iframe ref="khungPdf" :src="xemPdf.url" :title="xemPdf.tieu_de" class="nd-pdf min-h-0 w-full flex-1" />
+        </div>
+        <div v-else class="nd-xem flex h-full flex-col gap-3">
           <HopThongBao v-if="loiMau" muc="error" :cau="''">{{ loiMau }}</HopThongBao>
           <template v-else>
             <div class="nd-nut">
@@ -1222,4 +1280,5 @@ const luu = useHanhDong(async () => {
 /* cao 36 px = hàng Mẫu đơn (tab) bên form, để hai hàng đầu hai khung cùng một đường ngang */
 .nd-nut { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; min-height: 36px; background: var(--gtdd-nen); }
 .nd-doi { margin-left: 6px; }
+.nd-pdf { border: 1px solid var(--gtdd-vien); border-radius: 12px; background: #fff; }
 </style>
