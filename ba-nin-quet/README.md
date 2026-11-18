@@ -68,6 +68,21 @@ Chủ đề Tết (iPhone: Cài đặt › Giao diện › Chủ đề; Mac: Cà
 swift scripts/make-icon.swift
 ```
 
+### Dựng bản iPhone không cần Mac
+
+Workflow `.github/workflows/ba-nin-quet-iphone.yml` (18/11/2026) chạy trên máy macOS của GitHub mỗi khi PR sửa `App/iOS/`, dự án
+`SmartDocPhone.xcodeproj` hay `Packages/SmartDocCore/` (hoặc bấm tay ở tab Actions › Bá Nin Quét iPhone › Run workflow): test lõi
+(`swift test`), dựng app iPhone bản Release **không ký**, gói thành `BaNinQuet-iPhone-<commit>.ipa` ở mục Artifacts của lượt chạy
+(giữ 7 ngày). Lỗi dựng thì tải `xcodebuild-log`. Bản này không có `SD_GOOGLE_CLIENT_ID` (đăng nhập Google Drive trên iPhone không
+dùng được); máy chủ trung tâm, bản đồ, quét, làm đơn vẫn chạy.
+
+Cài lên iPhone từ máy Windows (iPhone không nhận app chưa ký, cắm cáp thôi chưa đủ): cài **Apple Devices** (Microsoft Store) cho
+Windows nhận iPhone, rồi **Sideloadly** → cắm cáp, chọn tệp `.ipa`, đăng nhập Apple ID (nên dùng một Apple ID riêng; tài khoản miễn
+phí được), **Start**. Lần đầu trên iPhone: Cài đặt › Quyền riêng tư & Bảo mật › **Chế độ nhà phát triển** bật, và Cài đặt › Cài đặt
+chung › VPN & Quản lý thiết bị › tin cậy Apple ID đó. Apple ID miễn phí: app hết hạn sau **7 ngày** — cài lại bằng Sideloadly (cùng
+Apple ID thì giữ dữ liệu), tối đa 3 app tự ký mỗi máy. Sideloadly có thể đổi mã gói khi mã `com.stephhoang.smartdoc.phone` đã thuộc
+team khác: khi đó là một app riêng, không chung dữ liệu với bản cài từ Mac.
+
 ### Bản Android
 
 Bản chuyển của app iPhone sang Kotlin + Jetpack Compose, ở `App/Android/` (đang làm theo giai đoạn). Xem [App/Android/README.md](App/Android/README.md).

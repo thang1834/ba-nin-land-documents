@@ -1,0 +1,77 @@
+# Bá Nin Quét iPhone trên máy macOS của GitHub (18/11/2026 — người dùng không có máy Mac: "vậy chỉ CI cho bản iphone thôi nhé").
+# Mỗi PR sửa app iPhone hay lõi SmartDocCore: chạy test lõi (`swift test`), dựng app iPhone bản Release KHÔNG KÝ cho máy thật, gói
+# thành `BaNinQuet-iPhone-<commit>.ipa` (tệp đính kèm của lượt chạy, giữ 7 ngày). Cài lên iPhone từ Windows: ký lại bằng Apple ID
+# riêng với Sideloadly — ba-nin-quet/README.md mục "Dựng bản iPhone không cần Mac". Phút máy macOS tính gấp 10 lần phút thường
+# trong hạn mức GitHub Free, nên chỉ chạy khi đổi đúng các thư mục dưới (hay bấm tay ở tab Actions).
+name: Bá Nin Quét iPhone
+
+on:
+  pull_request:
+    paths:
+      - 'ba-nin-quet/App/iOS/**'
+      - 'ba-nin-quet/App/SmartDocPhone.xcodeproj/**'
+      - 'ba-nin-quet/App/Config/PhoneInfo.plist'
+      - 'ba-nin-quet/Packages/SmartDocCore/**'
+      - '.github/workflows/ba-nin-quet-iphone.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ba-nin-quet-iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    name: Test lõi + dựng app iPhone
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # số build = số commit, như scripts/iphone-install.sh
+
+      - name: Chọn Xcode mới nhất của máy
+        run: |
+          xcode=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+          swift --version
+
+      - name: Test lõi SmartDocCore
+        run: swift test --package-path ba-nin-quet/Packages/SmartDocCore
+
+      - name: Dựng app iPhone (Release, không ký)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          number=$(git rev-list --count HEAD)
+          xcodebuild -project ba-nin-quet/App/SmartDocPhone.xcodeproj -scheme SmartDocPhone -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION="$number" MARKETING_VERSION="0.0.$number" \
+            build 2>&1 | tee build/xcodebuild.log | grep -E "error:|warning: .*deprecated|\*\* BUILD" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" build/xcodebuild.log
+
+      - name: Gói .ipa
+        run: |
+          app=$(ls -d build/dd/Build/Products/Release-iphoneos/*.app | head -1)
+          mkdir -p build/ipa/Payload
+          cp -R "$app" build/ipa/Payload/
+          (cd build/ipa && zip -qry "../BaNinQuet-iPhone-${GITHUB_SHA::7}.ipa" Payload)
+          ls -lh build/*.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BaNinQuet-iPhone-${{ github.sha }}
+          path: build/*.ipa
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+          retention-days: 7
