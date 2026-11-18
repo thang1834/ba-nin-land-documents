@@ -152,6 +152,16 @@ def test_buoc5_thong_bao_so_so_va_don_da_luu(dia_ban_tam, monkeypatch, capsys):
     assert 'NGUYỄN VĂN GIẢ, năm sinh: 1974' in chu and 'Sổ hộ khẩu giả' in chu and 'ngày 15/11/2026' in chu
     assert 'giữ số và ngày cũ' in out and '1 hồ sơ lấy thông tin từ đơn đã lưu' in out, out[-1500:]
     assert len(json.loads(TB.duong_dan().read_text(encoding='utf-8'))['cap']) == 1                # không cấp thêm
+    kiem2 = json.loads(next(td['LOG'].glob(f'{next(bc.glob("*.xlsx")).stem}_kiem.json')).read_text(encoding='utf-8'))['thong_bao']
+    assert kiem2['cap'] == [] and kiem2['giu_so'] == [{'nam': 2026, 'so': 7, 'ma': MA, 'ngay': '2026-11-20', 'phien': PHIEN}]   # máy chủ biết số đã giữ
+
+    from trung_tam import bo_chay                                    # máy chủ dựng sổ số từ cap + giu_so, một số chỉ một mục
+
+    class PhienGia:
+        def execute(self, _):
+            return [({'thong_bao': {'cap': [{'nam': 2026, 'so': 7, 'ma': MA}]}},), ({'thong_bao': kiem2},), ({},)]
+    assert bo_chay.so_thong_bao(PhienGia(), 1) == [{'nam': 2026, 'so': 7, 'ma': MA}]
+    assert bo_chay.so_thong_bao(type('P', (), {'execute': lambda s, _: [({'thong_bao': kiem2},)]})(), 1) == kiem2['giu_so']
 
     out, bc = chay('bc3')                                                                          # không cờ: không có thông báo
     assert '[7] Thông báo' not in out and not list(bc.glob('ThongBao_*'))
