@@ -514,12 +514,13 @@ const daLamNhan = computed(() => {
       <UAlert v-if="bang?.canh_bao_phien" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="bang.canh_bao_phien" />
       <UAlert v-for="(c, i) in canhBao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
 
-      <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng (2 : 2 : 3 : 4) -->
-      <div class="grid grid-cols-[2fr_2fr_3fr_4fr] items-end gap-3">
+      <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng (2 : 2 : 3 : 4). 18/11/2026 (người dùng chọn ô Bảng rà soát: "bỏ đi, không cần
+           thiết"): phiên chỉ có một bảng (ra_soat.xlsx — mọi phiên hiện nay) thì không có ô này, hàng còn 2 : 3 : 4 -->
+      <div class="grid items-end gap-3" :class="luaChonBang.length > 1 ? 'grid-cols-[2fr_2fr_3fr_4fr]' : 'grid-cols-[2fr_3fr_4fr]'">
         <label class="flex min-w-0 flex-col gap-1 text-sm">Phiên
           <USelect :model-value="phien" :items="luaChonPhien" class="w-full" @update:model-value="(v: string) => doiPhien(v)" />
         </label>
-        <label class="flex min-w-0 flex-col gap-1 text-sm">Bảng rà soát
+        <label v-if="luaChonBang.length > 1" class="flex min-w-0 flex-col gap-1 text-sm">Bảng rà soát
           <USelect :model-value="bangTen" :items="luaChonBang" class="w-full" @update:model-value="(v: string) => doiBang(v)" />
         </label>
         <label class="flex min-w-0 flex-col gap-1 text-sm">Hồ sơ
