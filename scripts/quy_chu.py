@@ -13,6 +13,9 @@ CAP_NHAT_THUA trên kho, nhật ký là tab _NHAT_KY của Sheet).
 - Chạy lại Bước 1 (dựng lại file từ Excel TDP) gọi ap_dung ngay sau khi ghi file → tên đã quy chủ trên bản đồ không mất.
 - Lưu đơn ở trang Nhập đơn đăng ký (12/11/2026, ui/core/don_chu.py) ghi cùng nhật ký này với Cột "Thông tin chủ": thửa ở sheet cần quy chủ
   chưa điền Thông tin chủ nhận họ tên trên đơn — cùng đường ghi nền, cùng được áp lại khi chạy lại Bước 1.
+- Thửa KHÔNG có trong danh sách phân loại (18/11/2026, người dùng: "cũng cho quy chủ (để dễ nhận diện tên) chứ không thay đổi gì ở danh
+  sách của chúng ta"): tên gõ trên bản đồ ghi vào nhật ký với cột Sheet = NGOAI_DS, chỉ để nhận diện (nhãn, tooltip, tìm theo tên).
+  moi_nhat bỏ các dòng này — không áp vào file phân loại, không vào Tiến độ / Báo cáo ngày / Cần quy chủ; ngoai_danh_sach đọc riêng.
 """
 
 import os
@@ -37,6 +40,7 @@ SHEET = 'NHAT KY'
 COT = ['Thời điểm', 'Máy', 'TDP', 'Phiên', 'Sheet', 'Mã tờ-thửa', 'Cột', 'Cũ', 'Mới']
 COT_SUA = ('Tên chủ', 'Ghi chú', 'Thông tin chủ')   # cột của file phân loại ghi qua nhật ký: hai cột đầu từ bản đồ, cột cuối từ Nhập đơn
 COT_MA = 'Mã tờ-thửa'
+NGOAI_DS = 'Ngoài danh sách phân loại'         # cột Sheet của dòng quy chủ thửa không có trong danh sách phân loại (chỉ để nhận diện)
 CHO_GOM_GIAY = 2.0                             # chờ thêm sau ô sửa đầu để gom các ô sửa liền nhau vào một lần ghi file
 THU_LAI_GIAY = 15.0                            # file phân loại đang mở trong Excel / vừa bị Bước 1 ghi lại → thử lại sau
 
@@ -138,17 +142,31 @@ def moi_nhat(nhat_ky, tdp=None):
     """{Mã tờ-thửa: {cột: giá trị mới nhất, 'Thời điểm': lúc sửa cuối, 'TDP': …, 'Phiên': …}} từ nhật ký. tdp (không None): chỉ dòng
     của TDP đó (so bằng config.chuan_tdp; dòng hay file chưa gắn TDP thì coi là khớp). "Mới nhất" theo cột Thời điểm, không theo thứ tự
     dòng (12/11/2026): mở nhật ký trong Excel, sắp xếp rồi lưu từng làm tên cũ bị áp trở lại. Thời điểm ghi tới giây — hai lần sửa cùng
-    một ô trong một giây thì theo thứ tự dòng."""
+    một ô trong một giây thì theo thứ tự dòng. Dòng của thửa ngoài danh sách phân loại (Sheet = NGOAI_DS) không tính — ngoai_danh_sach."""
     out = {}
     for d in _theo_thoi_diem(nhat_ky):
         ma, cot = d.get(COT_MA), d.get('Cột')
-        if not ma or cot not in COT_SUA:
+        if not ma or cot not in COT_SUA or d.get('Sheet') == NGOAI_DS:
             continue
         if tdp is not None and tdp and d.get('TDP') and config.chuan_tdp(d['TDP']) != config.chuan_tdp(tdp):
             continue
         r = out.setdefault(ma, {})
         r[cot] = d.get('Mới', '')
         r.update({'Thời điểm': d.get('Thời điểm', ''), 'TDP': d.get('TDP', ''), 'Phiên': d.get('Phiên', '')})
+    return out
+
+
+def ngoai_danh_sach(nhat_ky):
+    """{Mã tờ-thửa: {cột: giá trị mới nhất, 'Thời điểm': lúc sửa cuối}} chỉ từ dòng của thửa ngoài danh sách phân loại (Sheet = NGOAI_DS):
+    tên gõ trên bản đồ để nhận diện thửa, không thuộc danh sách phân loại (moi_nhat bỏ các dòng này)."""
+    out = {}
+    for d in _theo_thoi_diem(nhat_ky):
+        ma, cot = d.get(COT_MA), d.get('Cột')
+        if not ma or cot not in COT_SUA or d.get('Sheet') != NGOAI_DS:
+            continue
+        r = out.setdefault(ma, {})
+        r[cot] = d.get('Mới', '')
+        r['Thời điểm'] = d.get('Thời điểm', '')
     return out
 
 

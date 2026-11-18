@@ -13,7 +13,9 @@ export interface GhiNen { cho: number; dang: string; loi: string; xong_luc: stri
 export interface O { chu: string; ghi_chu: string }
 export interface The {
   ma: string; to: string; so_thua: unknown; trang_thai: string; tdp: string; che_do: 'may' | 'kho' | 'trung_tam'; chu_b1: string; sheet: string
-  ly_do: '' | 'tdp_khac' | 'khong_co_trong_phan_loai'; sua_luc: string; phien: string; o: O
+  ly_do: '' | 'tdp_khac'; sua_luc: string; phien: string; o: O
+  /** Thửa không có trong danh sách phân loại Bước 1: vẫn quy chủ được, tên chỉ để nhận diện (không vào danh sách — 18/11/2026). */
+  ngoai_ds?: boolean
   ban_ghi: Record<string, string> | null; ghi_nen: GhiNen | null
   /** Máy chủ trung tâm: người sửa lần cuối trên máy chủ (giá trị đang hiện là của lần sửa đó). */
   sua_boi?: string
