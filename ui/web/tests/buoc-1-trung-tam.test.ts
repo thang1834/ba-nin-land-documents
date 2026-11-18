@@ -1,0 +1,89 @@
+// Trang Chạy bước Excel trên bản web (components/may_tho/Buoc1TrungTam.vue), 18/11/2026: Bước 1 chạy NGAY trên máy chủ, không qua máy thợ —
+// nhãn như trang trên máy (▶ Chạy Bước 1, không còn chữ "máy thợ"); bấm chạy là gửi việc và hiện khung đang chạy ngay; việc Bước 1 đang
+// chạy → khung "Đang chạy … trên máy chủ" + Log (nhật ký máy chủ gửi dần) + ⏹ Dừng, nút chạy khóa; Dừng → hủy việc.
+// Dựng thật bằng plugin Nuxt UI + OverlayProvider; lời gọi máy chủ (may-tho.ts) giả.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { TooltipProvider } from 'reka-ui'
+import ui from '@nuxt/ui/vue-plugin'
+import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
+import Buoc1TrungTam from '../src/components/may_tho/Buoc1TrungTam.vue'
+import * as MT from '../src/components/may_tho/may-tho'
+import type { NguCanhBuoc1, ViecTho } from '../src/components/may_tho/may-tho'
+
+vi.mock('../src/components/may_tho/may-tho', async goc => ({
+  ...(await goc<typeof import('../src/components/may_tho/may-tho')>()),
+  dsTep: vi.fn(), nguCanhBuoc1: vi.fn(), kiemBuoc1: vi.fn(), xepBuoc1: vi.fn(), dsViec: vi.fn(), nhatKyViec: vi.fn(), huyViec: vi.fn(),
+}))
+const gia = vi.mocked(MT)
+
+const TEP = { duong: 'dau_vao/excel/TDP Thôn A.xlsx', sha256: 'a', co: 2048, phien_ban: 1, sua_luc: '2026-11-18T08:00:00+07:00' }
+const NC: NguCanhBuoc1 = {
+  phien: [], ma_phien_goi_y: 'p1', da_lam: { co: false, ten: '', sheet: '', so_ma: 0, so_thua: 0 },
+  phien_chon: { ma: 'p1', loi_ma: '', chu_thich: '', co_buoc_1: false }, tdp: { goi_y: 'Thôn A', lua_chon: ['Thôn A'], mac_dinh: 'Thôn A' },
+}
+const b1 = (trang_thai: ViecTho['trang_thai'], them: Partial<ViecTho> = {}): ViecTho =>
+  ({ id: 9, loai: 'buoc_1', tham_so: { kieu: 'phan_loai', dot: 'p1' }, trang_thai, tien_do: 0, thong_bao: null, ket_qua: null, loi: null,
+    qua_han: false, tao_luc: '2026-11-18T08:00:00+07:00', xong_luc: null, ...them })
+
+const Trang = defineComponent({ render: () => h(Buoc1TrungTam, { diaBanId: 5 }) })
+const Vo = defineComponent({ render: () => h(TooltipProvider, null, () => [h(RouterView), h(OverlayProvider)]) })
+async function dung() {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: Trang }, { path: '/so_theo_doi', component: Trang },
+    { path: '/nhap_don', component: Trang }] })
+  void router.push('/')
+  await router.isReady()
+  const w = mount(Vo, { global: { plugins: [router, ui] }, attachTo: document.body })
+  await cho(() => gia.dsViec.mock.calls.length > 0 && gia.kiemBuoc1.mock.calls.length > 0)
+  await flushPromises()
+  return w
+}
+const nut = (chu: string) => [...document.body.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.trim() === chu)
+async function cho(dk: () => boolean) {
+  await vi.waitFor(() => { if (!dk()) throw new Error('chưa') }, { timeout: 3000 })
+}
+
+beforeEach(() => {
+  gia.dsTep.mockImplementation(async (_id: number, tienTo: string) => (tienTo === MT.THU_MUC_EXCEL ? [TEP] : []))
+  gia.nguCanhBuoc1.mockResolvedValue(NC)
+  gia.kiemBuoc1.mockResolvedValue({ loi: '', truong: '', canh_bao: [], ghi_de: false })
+  gia.dsViec.mockResolvedValue([])
+  gia.nhatKyViec.mockResolvedValue({ nguon: '', tong: 0, dau: 1, dong: [], trang_thai: 'cho', tien_do: 0, thong_bao: '' })
+})
+afterEach(() => { vi.clearAllMocks(); document.body.innerHTML = '' })
+
+describe('Buoc1TrungTam — Bước 1 chạy trên máy chủ', () => {
+  it('nhãn như trang trên máy, không còn máy thợ; bấm ▶ Chạy Bước 1 là gửi việc và hiện khung đang chạy ngay', async () => {
+    gia.xepBuoc1.mockResolvedValue({ viec: b1('cho'), daCo: false })
+    const w = await dung()
+    expect(w.text()).toContain('Bước 1 — Gộp, lọc, phân loại')
+    expect(w.text()).not.toContain('máy thợ')
+    expect(nut('Xếp Bước 1 cho máy thợ')).toBeUndefined()
+    gia.dsViec.mockResolvedValue([b1('cho')])                                        // máy chủ đã ghi việc khi trả lời
+    nut('▶ Chạy Bước 1')!.click()
+    await cho(() => gia.xepBuoc1.mock.calls.length === 1)
+    expect(gia.xepBuoc1.mock.calls[0]![1]).toMatchObject({ kieu: 'phan_loai', dot: 'p1', moi: TEP.duong, tdp: 'Thôn A' })
+    await cho(() => w.text().includes('Đã gửi Bước 1 — Phân loại · phiên p1 — chờ máy chủ bắt đầu chạy'))
+    expect(nut('⏹ Dừng')).toBeDefined()
+    expect(nut('▶ Chạy Bước 1')!.disabled).toBe(true)
+  })
+
+  it('việc Bước 1 đang chạy: câu "Đang chạy … trên máy chủ", Log nhật ký máy chủ gửi dần; ⏹ Dừng → Xác nhận dừng hủy việc', async () => {
+    gia.dsViec.mockResolvedValue([b1('dang_lam', { thong_bao: 'Máy chủ đang chạy Bước 1', bat_dau_luc: new Date().toISOString() })])
+    gia.nhatKyViec.mockResolvedValue({ nguon: 'truc_tiep', tong: 2, dau: 1, trang_thai: 'dang_lam', tien_do: 0, thong_bao: 'Máy chủ đang chạy Bước 1',
+      dong: [{ so: 1, chu: '[BƯỚC 1] Đọc file', lop: 'step' }, { so: 2, chu: '   ✓ dau_vao/excel/TDP Thôn A.xlsx: 2 dòng', lop: 'ok' }] })
+    gia.huyViec.mockResolvedValue(b1('huy'))
+    const w = await dung()
+    await cho(() => w.text().includes('✓ dau_vao/excel/TDP Thôn A.xlsx: 2 dòng'))
+    expect(w.text()).toContain('Đang chạy Bước 1 — Phân loại · phiên p1 trên máy chủ')
+    expect(gia.nhatKyViec).toHaveBeenCalledWith(9, 0)
+    expect(nut('▶ Chạy Bước 1')!.disabled).toBe(true)
+    nut('⏹ Dừng')!.click()
+    await cho(() => !!nut('Xác nhận dừng'))
+    nut('Xác nhận dừng')!.click()
+    await cho(() => gia.huyViec.mock.calls.length === 1)
+    expect(gia.huyViec).toHaveBeenCalledWith(9)
+  })
+})

@@ -12,7 +12,7 @@ from trung_tam import mo_hinh as M
 from .test_ban_do import _thua
 from .test_day_len import kho  # noqa: F401 — fixture dùng chung
 from .test_may_tho import tho_khach  # noqa: F401
-from .test_may_tho_buoc_1 import _dua_dia_ban, goc  # noqa: F401
+from .test_buoc_1 import _dua_dia_ban, goc  # noqa: F401
 
 
 def test_doc_ban_do_tren_may_tho_vao_bang_ban_do(phien, may_khach, vao, goc, kho, tho_khach, tmp_path):

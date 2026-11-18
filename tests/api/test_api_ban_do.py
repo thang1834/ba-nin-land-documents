@@ -223,8 +223,8 @@ def test_quy_chu_hai_thua_hai_tab_lien_nhau(hai_bo, may, may_khac, xep):
 
 
 def test_quy_chu_tu_choi(hai_bo, may, may_khac, dv, xep):
-    """D.1, D.5, D.48, D.55: ngữ cảnh lệch → 409; thiếu header → 422; thửa / ô lạ → 422; thửa không có trong file phân loại → 422; đang
-    khóa → 423 — không dòng nhật ký nào."""
+    """D.1, D.5, D.48, D.55: ngữ cảnh lệch → 409; thiếu header → 422; thửa / ô lạ → 422; đang khóa → 423 — không dòng nhật ký nào. (Thửa
+    không có trong file phân loại: quy chủ được từ 18/11/2026 — test_quy_chu_ngoai_danh_sach.)"""
     goc = {'chu': '', 'ghi_chu': ''}
     _ghi_to(hai_bo, 'sau_quy_hoach', 81, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu=''), _thua(9, 60)])   # 81_9 ngoài Bước 1
     for than in ({'so_to': '81', 'ma': '81_99', 'gia_tri': {'chu': 'x'}, 'goc': goc},
@@ -232,8 +232,6 @@ def test_quy_chu_tu_choi(hai_bo, may, may_khac, dv, xep):
                  {'so_to': '81', 'ma': '81_2', 'gia_tri': {'Xác minh chủ': 'Đã xác minh'}, 'goc': goc}):
         r = may.put(f'{URL}/quy-chu', json=than)
         assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai', than
-    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_9', 'gia_tri': {'chu': 'x'}, 'goc': goc})
-    assert r.status_code == 422 and r.json()['loi'].startswith('Thửa không có trong file phân loại Bước 1')
     r = may.c.put(f'{URL}/quy-chu', headers={'X-GTDD': '1'}, json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'x'}, 'goc': goc})
     assert r.status_code == 422 and r.json()['truong'] == 'ngu_canh'
     with dv.khoa.giu('ban_do:quy_chu:t/p'):
@@ -250,6 +248,33 @@ def test_quy_chu_tu_choi(hai_bo, may, may_khac, dv, xep):
     r = may_khac.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'x'}, 'goc': goc})
     assert r.status_code == 409 and r.json()['ma'] == 'ngu_canh_doi'
     assert not hai_bo.BAN_DO_NHAT_KY.exists() and xep == []
+
+
+def test_quy_chu_ngoai_danh_sach(hai_bo, may, xep):
+    """18/11/2026 (người dùng: thửa "KHÔNG CÓ trong danh sách phân loại cũng cho quy chủ (để dễ nhận diện tên) chứ không thay đổi gì ở danh
+    sách"): thẻ có ô; lưu chỉ thêm dòng nhật ký với Sheet = NGOAI_DS (không xếp ghi file phân loại); nhãn / tìm theo tên thấy tên, trạng
+    thái vẫn "Không có trong danh sách phân loại"; Cần quy chủ, file phân loại, moi_nhat không đổi."""
+    _ghi_to(hai_bo, 'sau_quy_hoach', 81, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu=''), _thua(9, 60, chu='')])   # 81_9 ngoài Bước 1
+    qc_truoc = may.get(f'{URL}/can-quy-chu').json()
+    the = may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_9'}).json()
+    assert the['ngoai_ds'] and not the['ly_do'] and the['o'] == {'chu': '', 'ghi_chu': ''}
+    assert not may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_2'}).json()['ngoai_ds']
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_9', 'gia_tri': {'chu': 'Người Nhận Diện'}, 'goc': the['o']})
+    d = r.json()
+    assert r.status_code == 200 and d['cau'] == 'Đã lưu thửa 81_9' and d['the']['o']['chu'] == 'Người Nhận Diện' and d['the']['ngoai_ds']
+    assert d['thua']['chu'] == 'Người Nhận Diện' and d['thua']['da_cap_nhat'] and d['thua']['trang_thai'] == 'Không có trong danh sách phân loại'
+    assert [(x['Mã tờ-thửa'], x['Sheet'], x['TDP'], x['Phiên'], x['Mới']) for x in _dong_nk(hai_bo)] == [
+        ('81_9', QC.NGOAI_DS, '', '', 'Người Nhận Diện')]
+    assert xep == []                                                                     # không ghi file phân loại
+    assert QC.moi_nhat(_dong_nk(hai_bo)) == {} and QC.ngoai_danh_sach(_dong_nk(hai_bo))['81_9']['Tên chủ'] == 'Người Nhận Diện'
+    kq = QC.ap_dung(BD.duong_dan_gd1('p1'), hai_bo.BAN_DO_NHAT_KY)                       # chạy lại Bước 1 / ghi nền: không áp, không báo thiếu
+    assert kq == {'o': 0, 'thua': 0, 'thieu': []}
+    assert may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_9'}).json()['o']['chu'] == 'Người Nhận Diện'
+    p = {f['properties']['so_thua']: f['properties'] for f in may.get(f'{URL}/to', params={'so_to': '81'}).json()['chinh']['features']}
+    assert p[9]['chu'] == 'Người Nhận Diện' and p[9]['trang_thai'] == 'Không có trong danh sách phân loại'
+    assert may.get(f'{URL}/can-quy-chu').json() == qc_truoc                               # Cần quy chủ không đổi
+    t = may.get(f'{URL}/tim-chu', params={'q': 'nhan dien'}).json()
+    assert [(x['ma'], x['chu'], x['tdp']) for x in t['ds']] == [('81_9', 'Người Nhận Diện', '')]
 
 
 def test_tdp_khac_khong_sua(hai_bo, may, xep, monkeypatch):

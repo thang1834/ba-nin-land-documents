@@ -118,6 +118,8 @@ class SoVao(BaseModel):
 class PhienVao(BaseModel):
     manifest: dict | None = None
     tong_ket: dict | None = None
+    # phiên đơn ĐKĐĐ: {mã hồ sơ: {luc, ro}} lúc hồ sơ vào phiên trên máy (ui/core/don_phien_ddk.vao_phien) — None = không đụng
+    vao_phien: dict[str, dict] | None = Field(default=None, max_length=20000)
 
 
 class BaoCaoMay(BaseModel):
@@ -316,6 +318,8 @@ def phien_ocr(id_: int, ma_phien: str, vao: PhienVao, ai: NguoiHienTai = ADMIN, 
     if cfg.loi_ma_phien(ma_phien) or len(ma_phien) > 120:
         raise LoiApi(422, DU_LIEU_SAI, cfg.loi_ma_phien(ma_phien) or 'Mã phiên dài quá 120 ký tự.', truong='ma_phien')
     po = HS.lay_phien_ocr(phien, db.id, cfg.nfc(ma_phien), vao.manifest, vao.tong_ket)
+    if vao.vao_phien is not None and po.vao_phien != vao.vao_phien:
+        po.vao_phien = vao.vao_phien
     phien.flush()
     return {'id': po.id, 'ma': po.ma}
 
@@ -495,6 +499,7 @@ class DonMay(BaseModel):
     rev: int = Field(ge=0)
     ngay_luu: date
     tao_luc: datetime                                              # giờ lưu lần đầu trên máy (giờ Việt Nam, không múi giờ)
+    gio_ro: bool = True                                            # False: đơn nhập từ máy khác, tao_luc chỉ là giờ đặt sẵn (12:00…)
     ma: str = Field(min_length=1, max_length=60)
     thon: str = Field(min_length=1, max_length=200)
     ho_ten: str = Field(default='', max_length=200)
@@ -534,7 +539,8 @@ def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = ADMIN, 
     (nguoi_dung_id NULL — sổ trên máy không ghi Gmail): quản trị viên thấy người làm "Máy quản trị". Không tự điền Thông tin chủ (máy
     quản trị đã điền vào file phân loại của nó, lượt đẩy bản đồ mang lên).
 
-    form['may_quan_tri'] = {id, rev (bản trên máy), phien_ban (bản trên máy chủ lúc đẩy)} — so ba phía khi đẩy lại:
+    form['may_quan_tri'] = {id, rev (bản trên máy), phien_ban (bản trên máy chủ lúc đẩy), gio_ro (False: đơn nhập từ máy khác, giờ lưu
+    là giờ đặt sẵn — cột Theo ngày không ghi giờ; đổi riêng nhãn này không tính là đổi đơn)} — so ba phía khi đẩy lại:
     - máy không đổi (rev như lần đẩy trước) → không đụng, kể cả khi đơn đã đổi trên máy chủ (ký bù, sửa, hủy, chuyển ở bản web — bản máy
       chủ thắng, không báo);
     - máy đã đổi, máy chủ không đổi từ lần đẩy → cập nhật;
@@ -572,6 +578,8 @@ def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = ADMIN, 
             continue
         if d is not None and may.get('rev') == v.rev:
             kq['khong_doi'] += 1                                   # máy không đổi từ lần đẩy trước: bản máy chủ (dù đã sửa ở đó) giữ nguyên
+            if may.get('gio_ro', True) != v.gio_ro:                # chỉ nhãn giờ (18/11/2026) — không đổi nội dung, không tăng phien_ban
+                d.form = {**(d.form or {}), 'may_quan_tri': {**may, 'gio_ro': v.gio_ro}}
             continue
         if d is not None and d.phien_ban != may.get('phien_ban'):  # máy đã đổi, máy chủ cũng đã đổi từ lần đẩy trước
             nguoi, luc = _nguoi_sua_don(phien, d)
@@ -600,7 +608,7 @@ def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = ADMIN, 
                       'tep': [{'ten': f'{ma} - {"GCN" if loai == "don" else "GT"}.pdf', 'sha256': v.tep.model_dump()[loai]}
                               for loai in ('don', 'cccd') if v.tep.model_dump()[loai]]}
         phien_ban = (d.phien_ban + 1) if d is not None else 1
-        dau = {'may_quan_tri': {'id': v.id, 'rev': v.rev, 'phien_ban': phien_ban}}
+        dau = {'may_quan_tri': {'id': v.id, 'rev': v.rev, 'phien_ban': phien_ban, 'gio_ro': v.gio_ro}}
         if v.trang_thai == 'huy':                                  # xóa trên máy: chỉ hủy, giữ nội dung + tệp của đơn trên máy chủ
             gia_tri = {'trang_thai': 'huy', 'form': {**(d.form or {}), **dau}}
         else:
