@@ -286,7 +286,7 @@ def test_ban_chi_ra_soat_nhan_dia_ban_chi_co_dot(dia_ban_tam, web_gia, runner_ta
         nc = m.lay_nc()
         assert nc['dia_ban'] == 'bac_ninh/cam_ly' and nc['co_o_thon'] is False
         d = m.get('/api/ra-soat/phien').json()
-        assert d['che_do'] == 'local' and d['phien'] == [{'ma': 'ocr_to_1', 'xong': True, 'bang': ['ra_soat.xlsx']}]
+        assert d['che_do'] == 'local' and d['phien'] == [{'ma': 'ocr_to_1', 'ten': 'ocr_to_1', 'xong': True, 'bang': ['ra_soat.xlsx']}]
         bang = m.get('/api/ra-soat/bang', params={'phien': 'ocr_to_1'}).json()
         assert [x['H'] for x in bang['dong']] == ['NGUYEN VAN A']
     finally:
