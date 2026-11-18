@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { cauHoSo, type HoSoDdk, KHOA_TRUOC, nhanMucNgay, nhanPhuHoSo } from '../src/components/nhap_don/ho-so-ddk'
 import { nhanNgay } from '../src/components/tiep_nhan/trung-tam'
+import { tieuDeXem } from '../src/components/nhap_don/da-luu'
 
 const hs = (them: Partial<HoSoDdk> = {}): HoSoDdk => ({
   id: 'ddk_an_duc/CHUACOGIAY_07519_1_3', ma: 'CHUACOGIAY_07519_1_3', ho_ten: 'NGƯỜI GIẢ', thon: 'An Đức', phien: 'ddk_an_duc', so_thua: 2,
@@ -50,5 +51,26 @@ describe('hàng nút + menu chuột phải của trang Nhập đơn', () => {
     }
     expect(nguon['../src/components/nhap_don/DonTrungTam.vue']).not.toMatch(/NUT_PDF|picture_as_pdf'\)" color/)
     expect(nguon['../src/components/nhap_don/HangHoSoDdk.vue']).toContain('label: MUC_XUAT_PDF')
+  })
+})
+
+// 18/11/2026 ("click vào đơn thì hiển thị nội dung đơn chứ sao lại mở trang mới xem pdf ?"): bấm hồ sơ OCR / Xem PDF … hiện PDF ở khung
+// bên phải của trang, không mở thẻ mới
+describe('xem PDF trong khung bên phải', () => {
+  const nguon = import.meta.glob(['../src/pages/nhap_don.vue', '../src/components/nhap_don/DonDaLuu.vue', '../src/components/nhap_don/DonTrungTam.vue'],
+    { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+
+  it('tiêu đề khung: họ tên (không có thì mã) — loại giấy', () => {
+    expect(tieuDeXem('Nguyễn Văn Giả', 'MA1', 'don')).toBe('Nguyễn Văn Giả — PDF đơn')
+    expect(tieuDeXem(' ', 'MA1', 'cccd', true)).toBe('MA1 — PDF CCCD (hồ sơ OCR, chỉ xem)')
+  })
+
+  it('cột phát xem, trang hiện iframe; cột trên máy không mở thẻ mới', () => {
+    expect(nguon['../src/components/nhap_don/DonDaLuu.vue']).not.toContain('window.open')
+    expect(nguon['../src/components/nhap_don/DonDaLuu.vue']).toContain("phat('xem'")
+    expect(nguon['../src/components/nhap_don/DonTrungTam.vue']).toContain("emit('xem'")
+    const trang = nguon['../src/pages/nhap_don.vue']!
+    expect(trang).toMatch(/@xem="hienPdf"[\s\S]*@xem="hienPdf"/)
+    expect(trang).toContain('<iframe ref="khungPdf" :src="xemPdf.url"')
   })
 })
