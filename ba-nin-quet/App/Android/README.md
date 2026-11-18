@@ -199,6 +199,7 @@ Test: `AppUpdateTest` (so số bản như máy chủ, số bản trong tên tệ
 - Phát hành (máy quản trị, từ thư mục dự án chính — `docs/may-chu-trung-tam.md` mục 5k của kho chung): tăng `versionName`, gộp vào `main`, rồi chạy `python trung_tam/trien_khai/phat_hanh_android.py <người>@<máy> --khoa <khóa SSH>`. Script đọc đúng dòng `versionName` đó làm số bản, dựng `assembleRelease` (cần `banin.signing`) và chép `BaNinQuet_<bản>.apk` lên máy chủ; app đã cài thấy bản mới ở lần kiểm kế. Phát lại mà không tăng số bản thì app coi như chưa có gì mới.
 - Luôn ký bằng cùng một khóa phát hành: đổi khóa là Android không cho cài đè, người dùng phải gỡ app (mất lô chưa gửi).
 - Script ghi `sha256`, cỡ và ghi chú (`--ghi-chu "…"`, hiện trong hộp *Có bản mới*) vào `ban.json` của máy chủ. APK phát bằng script cũ (trước 17/11/2026) không có băm: app tải như bản 0.2.0 cho tới lần phát kế tiếp.
+- Đã phát: 0.1.0 (nút trang đầu), 0.2.0 (17/11/2026 — tự cập nhật), 0.3.0 (18/11/2026 — đơn tự gửi lên máy chủ trung tâm khi lưu).
 
 ## Đơn đăng ký đất đai (giai đoạn 3)
 
