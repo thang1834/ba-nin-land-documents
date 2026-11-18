@@ -1,5 +1,6 @@
 // Đơn đã lưu theo ngày của trang Nhập đơn (11/11/2026): kiểu dữ liệu GET /api/nhap-don/da-luu + nhãn một dòng. Tách khỏi DonDaLuu.vue
 // để test không cần Nuxt UI.
+import type { HoSoDdk } from './ho-so-ddk'
 
 /** Một đơn đã Lưu vào hồ sơ (máy chủ: nhap_don._dong_da_luu). to / thua: thửa đầu của đơn; ngay / nhan_ngay chỉ có ở kết quả tìm;
  * khop / khong_khop: số thửa có / không có trong danh sách phân loại Bước 1 (địa bàn chưa có Bước 1 → null). */
@@ -8,10 +9,20 @@ export interface DongDaLuu {
   khop: number | null; khong_khop: number | null
   co_chu_ky: boolean; co_gt: boolean; da_sua: boolean; ngay: string; nhan_ngay: string
 }
+/** ho_so (18/11/2026): hồ sơ phiên đơn ddk_<thôn> của ngày đang xem (ho-so-ddk.ts); ngay / cac_ngay có thể là mục gộp 'truoc'. */
 export interface TrangDaLuu {
   hom_nay: string; ngay: string; nhan_ngay: string; cac_ngay: { ngay: string; nhan: string; so: number }[]; ds: DongDaLuu[]
-  tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number }
+  ho_so: HoSoDdk[]
+  tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number; ho_so: number }
 }
+
+// ---- Menu chuột phải của từng đơn ở cột Theo ngày (18/11/2026 — người dùng: "chuột phải vào từng đơn để xuất file thủ công, bỏ nút
+// xuất file ở trên này đi"; "chuột phải vào đơn để preview đơn, không hiển thị ở đây"): xem / xuất đúng đơn đó, thay nút Xuất file trên
+// hàng nút và nút PDF cuối hàng đơn. Dùng chung DonDaLuu.vue (trên máy), DonTrungTam.vue (máy chủ trung tâm), HangHoSoDdk.vue.
+export const MUC_XEM_PDF = 'Xem PDF đơn'
+export const MUC_XEM_CCCD = 'Xem PDF CCCD'
+export const MUC_XUAT_WORD = 'Xuất Word (.docx)'
+export const MUC_XUAT_PDF = 'Xuất PDF'
 
 /** Đơn một thửa: "Tờ 23 · thửa 67"; đơn nhiều thửa: '' — không có dòng này (12/11/2026, người dùng: không ghi tờ / thửa đầu vì không
  * ghi đủ được, rồi "không cần hiển thị tổng số thửa" — số thửa đã có ở dòng khớp / không khớp); thiếu tờ / thửa (bản ghi cũ) → mã hồ sơ. */
