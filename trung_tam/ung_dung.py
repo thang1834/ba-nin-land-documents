@@ -24,6 +24,8 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.state.nha_may_phien = csdl.tao_nha_may(engine)
     app.state.kho_tep = kho_drive.tao_kho(cau_hinh)
     gan_bo_bat_loi(app)
+    # Mã bản dựng của bản web trên mọi trả lời /api/v1/* (header X-BaNin-Ban-Web — trung_tam/routers/web.py): tab mở bản trước biết có bản mới
+    app.add_middleware(web.GanMaBanWeb)
     # Giới hạn tần suất, chặn thân quá lớn, header bảo mật (trung_tam/bao_mat.py). Gắn TRƯỚC CORS (= nằm trong CORS): trả lời 429 / 413
     # của nó vẫn có header CORS, trang trong app đọc được câu báo.
     app.add_middleware(bao_mat.LopBaoMat)

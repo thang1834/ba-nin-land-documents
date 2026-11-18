@@ -1,0 +1,141 @@
+// Báo có bản mới trên bản web (src/api/ban-web.ts): mã của trang từ thẻ meta máy chủ trung tâm chèn, so với header / GET /api/v1/web/ban,
+// tab hiện lại có bản mới thì tự tải khi không còn việc dở; app trên máy (không có meta) không theo dõi gì.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { _datMoiTruong, trungTam } from '../src/api/trung-tam'
+import { banWeb, ganTheoDoiBanWeb, HEADER_BAN, kiemBanWeb, maBanTrang, META_BAN, NHIP_KIEM_MS, soBanWeb, TUYEN_BAN } from '../src/api/ban-web'
+
+function trang(ma: string | null) {
+  document.head.querySelectorAll(`meta[name="${META_BAN}"]`).forEach(m => m.remove())
+  if (ma !== null) {
+    const m = document.createElement('meta')
+    m.name = META_BAN
+    m.content = ma
+    document.head.appendChild(m)
+  }
+}
+
+/** document giả: meta qua document thật, visibilityState đặt tay, phát visibilitychange bằng `hien()`. */
+function docGia(ma: string | null) {
+  trang(ma)
+  const nghe = new Set<() => void>()
+  const d = {
+    visibilityState: 'hidden',
+    querySelector: (s: string) => document.querySelector(s),
+    addEventListener: (_: string, f: () => void) => { nghe.add(f) },
+    removeEventListener: (_: string, f: () => void) => { nghe.delete(f) },
+    async hien() { d.visibilityState = 'visible'; nghe.forEach(f => f()); await Promise.resolve(); await Promise.resolve() },
+    nghe,
+  }
+  return d
+}
+
+afterEach(() => { trang(null); banWeb.goc = ''; banWeb.moi = '' })
+
+describe('mã bản của bản web', () => {
+  it('đọc mã của trang từ thẻ meta; không có meta → rỗng', () => {
+    trang('885618a2da81')
+    expect(maBanTrang()).toBe('885618a2da81')
+    trang(null)
+    expect(maBanTrang()).toBe('')
+  })
+
+  it('so mã: khác mã của trang → bản mới; trùng, rỗng hay trang không có mã → bỏ qua', () => {
+    expect(soBanWeb('bbb')).toBe(false)                              // trang không có mã (app trên máy 8501)
+    banWeb.goc = 'aaa'
+    expect(soBanWeb('aaa')).toBe(false)
+    expect(soBanWeb(null)).toBe(false)
+    expect(soBanWeb('')).toBe(false)
+    expect(banWeb.moi).toBe('')
+    expect(soBanWeb('bbb')).toBe(true)
+    expect(banWeb.moi).toBe('bbb')
+  })
+
+  it('hỏi GET /api/v1/web/ban cùng nguồn gốc, không dùng bộ đệm; lỗi mạng / máy chủ lỗi → bỏ qua', async () => {
+    banWeb.goc = 'aaa'
+    const f = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) => new Response(JSON.stringify({ ban_web: 'aaa' })))
+    expect(await kiemBanWeb(f as typeof fetch, 'https://banin.id.vn')).toBe(false)
+    expect(f.mock.calls[0]![0]).toBe('https://banin.id.vn' + TUYEN_BAN)
+    expect(f.mock.calls[0]![1]!.cache).toBe('no-store')
+    expect(await kiemBanWeb((async () => new Response('', { status: 503 })) as typeof fetch, '')).toBe(false)
+    expect(await kiemBanWeb((async () => { throw new TypeError('mạng') }) as typeof fetch, '')).toBe(false)
+    expect(banWeb.moi).toBe('')
+    expect(await kiemBanWeb((async () => new Response(JSON.stringify({ ban_web: 'ccc' }))) as typeof fetch, '')).toBe(true)
+    expect(banWeb.moi).toBe('ccc')
+  })
+
+  it('header X-BaNin-Ban-Web của mọi trả lời máy chủ trung tâm (cả trả lời lỗi) được so', async () => {
+    banWeb.goc = 'aaa'
+    _datMoiTruong(async () => new Response(JSON.stringify({ ok: 1 }), { headers: { [HEADER_BAN]: 'aaa' } }),
+      async () => ({ may_chu: 'https://may-chu.example', phien: 'p', ban: '' }))
+    await trungTam.get('/api/v1/dia-ban')
+    expect(banWeb.moi).toBe('')
+    _datMoiTruong(async () => new Response(JSON.stringify({ loi: 'x', ma: 'y' }), { status: 409, headers: { [HEADER_BAN]: 'ddd' } }),
+      async () => ({ may_chu: 'https://may-chu.example', phien: 'p', ban: '' }))
+    await expect(trungTam.get('/api/v1/dia-ban')).rejects.toThrow()
+    expect(banWeb.moi).toBe('ddd')
+  })
+})
+
+describe('theo dõi bản mới', () => {
+  it('app trên máy (không có meta): không nghe, không hẹn', () => {
+    const d = docGia(null)
+    const hen = vi.fn()
+    ganTheoDoiBanWeb({ doc: d, hen, hoi: vi.fn(), taiLai: vi.fn() })
+    expect(d.nghe.size).toBe(0)
+    expect(hen).not.toHaveBeenCalled()
+  })
+
+  it('tab hiện lại: hỏi máy chủ; có bản mới, không còn việc dở → tự tải lại', async () => {
+    const d = docGia('aaa')
+    const taiLai = vi.fn()
+    const hoi = vi.fn(async () => soBanWeb('bbb'))
+    ganTheoDoiBanWeb({ doc: d, hen: () => 0, hoi, taiLai, conViecDo: () => false })
+    expect(banWeb.goc).toBe('aaa')
+    await d.hien()
+    expect(hoi).toHaveBeenCalledTimes(1)
+    expect(taiLai).toHaveBeenCalledTimes(1)
+  })
+
+  it('còn việc dở → chỉ ghi bản mới (vỏ hiện thông báo), không tự tải; không có bản mới → không tải', async () => {
+    const d = docGia('aaa')
+    const taiLai = vi.fn()
+    let co = false
+    ganTheoDoiBanWeb({ doc: d, hen: () => 0, hoi: async () => (co ? soBanWeb('bbb') : false), taiLai, conViecDo: () => true })
+    await d.hien()
+    expect(banWeb.moi).toBe('')
+    co = true
+    await d.hien()
+    expect(banWeb.moi).toBe('bbb')
+    expect(taiLai).not.toHaveBeenCalled()
+  })
+
+  it('đã biết bản mới (từ header) → tab hiện lại thì tải luôn, không hỏi lại; thôi theo dõi → gỡ nghe + hủy hẹn', async () => {
+    const d = docGia('aaa')
+    const taiLai = vi.fn()
+    const hoi = vi.fn(async () => false)
+    const huyHen = vi.fn()
+    const thoi = ganTheoDoiBanWeb({ doc: d, hen: () => 7, huyHen, hoi, taiLai })
+    soBanWeb('bbb')
+    await d.hien()
+    expect(hoi).not.toHaveBeenCalled()
+    expect(taiLai).toHaveBeenCalledTimes(1)
+    thoi()
+    expect(d.nghe.size).toBe(0)
+    expect(huyHen).toHaveBeenCalledWith(7)
+  })
+
+  it('định kỳ NHIP_KIEM_MS: chỉ hỏi khi tab đang hiện và chưa biết bản mới', () => {
+    const d = docGia('aaa')
+    let nhip: () => void = () => {}
+    const hoi = vi.fn(async () => false)
+    ganTheoDoiBanWeb({ doc: d, hen: (f, ms) => { expect(ms).toBe(NHIP_KIEM_MS); nhip = f; return 0 }, hoi, taiLai: vi.fn() })
+    nhip()
+    expect(hoi).not.toHaveBeenCalled()                                // tab ẩn
+    d.visibilityState = 'visible'
+    nhip()
+    expect(hoi).toHaveBeenCalledTimes(1)
+    soBanWeb('bbb')
+    nhip()
+    expect(hoi).toHaveBeenCalledTimes(1)
+  })
+})
