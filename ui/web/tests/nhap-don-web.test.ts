@@ -7,7 +7,9 @@ import { LoiApi } from '../src/api/client'
 import { CHI_TRONG_APP } from '../src/api/la-web'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import { datPhienWeb } from '../src/api/web'
-import { type MacDinh, type PhienDon, quenDonNho, taoDon } from '../src/components/nhap_don/don'
+import {
+  dongDonKhiRoi, HOI_DAY_MS, HOI_DAY_TRONG_MS, HOI_THUA_MS, type MacDinh, nhipHoiPhien, type PhienDon, quenDonNho, taoDon,
+} from '../src/components/nhap_don/don'
 import {
   boSungCccdTt, CAU_BO_SUNG_CHUA_THE, CAU_KY_BU_CHUA_KY, CAU_KY_BU_KHONG_FORM, cauBamDon, cauDaCo, cauInNgay, type DaCoTt, dungDon, duongInNgay,
   goiWeb, kyBuDonTt, luaChonNguoiLam, MOI_NGUOI, thamNguoiLam,
@@ -290,5 +292,38 @@ describe('Nhập đơn trên bản web', () => {
     expect(cauInNgay(false, '')).toBe('In cả ngày — một PDF in hai mặt: đơn rồi CCCD từng đơn')
     expect(cauInNgay(true, '')).toContain('đơn của mọi người')
     expect(cauInNgay(true, 'An')).toContain('đơn của An')
+  })
+
+  it('nhịp hỏi phiên: dày khi đang chờ ảnh (tiêu điểm, chưa đủ ảnh, vừa có động), còn lại thưa; tab ẩn → thôi hỏi', () => {
+    const cho = { an: false, tieuDiem: true, du: false, tuLanDong: 0 }
+    expect(nhipHoiPhien(cho)).toBe(HOI_DAY_MS)
+    expect(nhipHoiPhien({ ...cho, tuLanDong: HOI_DAY_TRONG_MS - 1 })).toBe(HOI_DAY_MS)
+    expect(nhipHoiPhien({ ...cho, tuLanDong: HOI_DAY_TRONG_MS })).toBe(HOI_THUA_MS)        // để yên lâu
+    expect(nhipHoiPhien({ ...cho, du: true })).toBe(HOI_THUA_MS)                          // đủ mặt trước + sau + chữ ký
+    expect(nhipHoiPhien({ ...cho, tieuDiem: false })).toBe(HOI_THUA_MS)                   // cửa sổ khác đang ở trước
+    expect(nhipHoiPhien({ ...cho, an: true })).toBeNull()
+    expect(HOI_THUA_MS).toBeGreaterThanOrEqual(15_000)
+  })
+
+  it('rời / tải lại trang: đóng đơn đang mở bằng fetch keepalive kèm header Authorization; nháp giữ đơn, bộ nhớ đệm, chưa đăng nhập → không đóng', () => {
+    const goi: { url: string; init: RequestInit }[] = []
+    const f = (async (url: string, init: RequestInit) => { goi.push({ url, init }); return new Response(null, { status: 200 }) }) as unknown as typeof fetch
+    const phien = { may_chu: 'https://may.chu', phien: 'phien-web', ban: '' }
+    expect(dongDonKhiRoi({ id: '12', persisted: false, giu: false, phien }, f)).toBe(true)
+    expect(goi).toHaveLength(1)
+    expect(goi[0]!.url).toBe('https://may.chu/api/v1/don-mo/12/dong')
+    expect(goi[0]!.init.method).toBe('POST')
+    expect(goi[0]!.init.keepalive).toBe(true)
+    const h = goi[0]!.init.headers as Record<string, string>
+    expect(h.Authorization).toBe('Bearer phien-web')
+    expect(h['Idempotency-Key']).toBeTruthy()
+    expect('X-BaNin-Ban' in h).toBe(false)
+    dongDonKhiRoi({ id: '13', persisted: false, giu: false, phien: { ...phien, ban: '0.9.0' } }, f)
+    expect((goi[1]!.init.headers as Record<string, string>)['X-BaNin-Ban']).toBe('0.9.0')
+    expect(dongDonKhiRoi({ id: '12', persisted: false, giu: true, phien }, f)).toBe(false)    // đơn mới đã gõ / có ảnh: F5 mở lại nháp
+    expect(dongDonKhiRoi({ id: '12', persisted: true, giu: false, phien }, f)).toBe(false)
+    expect(dongDonKhiRoi({ id: '12', persisted: false, giu: false, phien: null }, f)).toBe(false)
+    expect(dongDonKhiRoi({ id: '', persisted: false, giu: false, phien }, f)).toBe(false)
+    expect(goi).toHaveLength(2)
   })
 })
