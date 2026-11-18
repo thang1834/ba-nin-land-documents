@@ -1,8 +1,8 @@
 // Chế độ Bảng của trang Rà soát OCR (18/11/2026): nhóm thửa theo T + U, ô lệch, ⇅ Đồng bộ thửa, trạng thái khi Lưu, dòng mở sau khi lưu.
 import { describe, expect, it } from 'vitest'
-import { boPhanDaGui, cauLech, chonKhiBam, dongBoThua, dongSauHoSo, khoaThua, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
+import { boPhanDaGui, cauLech, chonKhiBam, danVaoLuoi, dongBoThua, ngayHien, ngayLuu, tsvDong, dongSauHoSo, khoaThua, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
 } from '../src/components/ra_soat_ocr/bang-ho-so'
-import type { DongRs } from '../src/components/ra_soat_ocr/ra-soat'
+import { chuanNgay, type DongRs } from '../src/components/ra_soat_ocr/ra-soat'
 
 const THUA = { V: '', W: '', X: '', AY: '', Z: '', AA: '', AB: '', AE: '', AF: '', AG: '', AJ: '', AK: '', AL: '' }
 function b(id: string, o: Record<string, string>, tt = 'Chưa kiểm'): DongBang {
@@ -96,5 +96,30 @@ describe('bảng hồ sơ: chọn nhiều dòng', () => {
   it('Ctrl → thêm / bỏ một dòng, giữ thứ tự lưới', () => {
     expect(chonKhiBam(ids, ['d'], 3, 1, 'doi')).toEqual({ chon: ['b', 'd'], neo: 1 })
     expect(chonKhiBam(ids, ['b', 'd'], 1, 3, 'doi')).toEqual({ chon: ['b'], neo: 3 })
+  })
+})
+
+describe('lưới gõ như Excel', () => {
+  const ids = ['a', 'b', 'c']
+  const cots = ['C', 'D', 'H', 'I']
+  it('dán khối trải phải / xuống, bỏ ô khóa, không thêm dòng', () => {
+    const khoi = [['x1', 'y1'], ['x2', 'y2'], ['x3', 'y3'], ['x4', 'y4']]
+    expect(danVaoLuoi(khoi, ids, cots, 1, 'H', (id, c) => id === 'c' && c === 'I')).toEqual([
+      ['b', 'H', 'x1'], ['b', 'I', 'y1'], ['c', 'H', 'x2'],
+    ])
+    expect(danVaoLuoi([['1', '2', '3']], ids, cots, 0, 'H', () => false)).toEqual([['a', 'H', '1'], ['a', 'I', '2']])
+    expect(danVaoLuoi(khoi, ids, cots, 0, 'ZZ', () => false)).toEqual([])
+  })
+  it('ô ngày D: hiện dd/mm/yyyy, gõ kiểu nào cũng lưu yyyy-mm-dd', () => {
+    expect(ngayHien('2003-07-30')).toBe('30/07/2003')
+    expect(ngayHien('abc')).toBe('abc')
+    expect(ngayLuu('30072003', chuanNgay)).toBe('2003-07-30')
+    expect(ngayLuu('30/7/2003', chuanNgay)).toBe('2003-07-30')
+    expect(ngayLuu('2003-07-30', chuanNgay)).toBe('2003-07-30')
+    expect(ngayLuu('  ', chuanNgay)).toBe('')
+    expect(ngayLuu('31/02/2003', chuanNgay)).toBeNull()
+  })
+  it('chép dòng ra TSV', () => {
+    expect(tsvDong([['a', 'b\tc'], ['d', 'e\nf']])).toBe('a\tb c\nd\te f')
   })
 })
