@@ -34,7 +34,7 @@ Excel gốc (data/<địa bàn>/dau_vao/excel/)                                 
   → Bước 1 chuẩn hóa khóa tờ_thửa, gộp --moi (ưu tiên)     → giải nén an toàn → kiểm tên file, ghép mã hồ sơ
          với --cu, báo khác biệt; lọc thu hồi; tách UBND         → render trang → xoay thẳng → OCR (GPT qua 9router)
          (Tên chủ → Thông tin chủ); lọc đã xử lý                → trích GT/GCN có nguồn → tách người–thửa
-         (--da-xu-ly); phân loại Đất ở / NN × có/chưa chủ        → ra_soat.xlsx (hàng đỏ / xanh / vàng)
+         (--da-xu-ly); phân loại Đất ở / NN × có/chưa chủ        → Rà soát <thôn>.xlsx (hàng đỏ / xanh / vàng)
   → Bước 2 (tự chạy sau Bước 1) sổ theo dõi từng thửa     → NGƯỜI RÀ SOÁT đối chiếu ảnh, sửa, đặt Đã kiểm/Loại bỏ
          (nhập tay); đơn đăng ký: trang Nhập đơn từng người → Bước 5 sao chép mẫu, điền BIEU 01 (giữ công thức mẫu)
                                                                  Xem lại / DoiChieu → tính lại (LibreOffice) → kiểm
@@ -112,7 +112,7 @@ data/
       phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json; theo_thon/<thôn> phân loại đất.xlsx — Bước 1 chế độ Tách theo thôn; theo_thon_cu/<thôn cũ> phân loại đất.xlsx — chế độ Tách theo thôn cũ; ô Lọc theo chủ: thêm hậu tố " - đã có chủ" / " - cần quy chủ")
       bieu_mau/                 đơn Word của Bước 3 cũ (gỡ 16/11/2026) — phiên cũ còn, để nguyên
       ho_so/<Mã>/               Bước 4: bản sao PDF + <Mã>.json — không lưu ảnh trang từ 07/11/2026 (file tên sai → ho_so/_bo_qua/)
-      manifest.json  tong_ket.json  ra_soat.xlsx
+      manifest.json  tong_ket.json  Rà soát <thôn>.xlsx
       bao_cao/  danh_gia/  log/ (<tên báo cáo>_kiem.json, sao_luu_ra_soat/, gop_ra_soat/<giờ>.json — nhật ký từng lần gộp bảng trả về)
       chia/<mã lần chia>/       Chia phiên Rà soát cho nhiều người (13/11/2026, chế độ máy): goc.xlsx (bảng lúc chia), chia.json, <phiên>__<tên>.zip
   _he_thong/                    log_giao_dien/ (khay.log + khay.1.log + khay.2.log của chế độ khay, loi_giao_dien.log — lỗi không lường trước kèm mã lỗi, xoay vòng 3 file × 1 MB), tiep_nhan/_don/ (phiên đơn của trang Nhập đơn đăng ký: hien_tai.json + <id>/phien.json, truoc.jpg, sau.jpg, chu_ky.png — xóa sau 24 giờ khi mở đơn mới), khay_khong_khoi_dong_cung_windows.txt (người dùng đã tắt Khởi động cùng Windows ở menu khay), tinh_trang/, bao_cao_ngay/ (log lịch báo cáo ngày), ban_do/ (pid xuất ngầm), libreoffice/p<pid>/ (hồ sơ LibreOffice headless riêng của từng tiến trình, xóa khi tiến trình thoát), chuyen_kho/ và keo_ve/ (báo cáo chuyển lên / kéo về kho), kho_nhan_so_huu/ (log việc nền máy quản trị), kho_thu_song/ và kho_thu_sheets/ (kết quả kiểm thử sống — [kho-drive.md](kho-drive.md)) — không theo địa bàn, doi_ten/ (bộ nhớ đọc mã của trang Đổi tên theo mã GCN: <băm đường dẫn>.json, gan_nhat.txt)
@@ -226,7 +226,7 @@ scripts/
   ocr/validate.py           # Ghép GT ↔ GCN (tên, số giấy tờ, đính chính), dựng dòng người–thửa theo quy định nhập cachnhap (05/11/2026), phân loại; V/W từ T/U; nguồn gốc sổ đỏ/hồng; tiêu chí dòng tô vàng
   ocr/dia_chi.py            # Địa chỉ: X giữ như GCN (goc), mã ĐVHC cấp xã (ma_xa — config.doc_ma_xa: dia_ban.json → DIA_CHI_2_CAP → bảng Việt Yên), địa chỉ người SD hiện tại → 2 cấp mới (hai_cap: config.DIA_CHI_2_CAP, bảng tra ở data/templates/reference)
   ocr/toa_do.py             # Tọa độ ô trên ảnh (08/11/2026): khung dòng RapidOCR (PP-OCR, onnxruntime, TÙY CHỌN) → khớp giá trị ô theo loại cột → JSON pages[].khung + _fields_src[cột].bbox 0–1; Bước 4 luồng nền ở tiến trình chính, --toa-do, trang Rà soát tính lười; đường LLM hỏi hộp theo giá trị (hop_llm, --toa-do-llm); GPU khi có onnxruntime-directml (card bất kỳ, gói phát hành) / onnxruntime-gpu (NVIDIA), trần luồng CPU (loai_gpu, co_gpu, luong_toi_da, tien_trinh_toi_da — 10–11/11/2026)
-  ocr/review.py             # Bảng rà soát ra_soat.xlsx: ghi (tô màu hàng đỏ/xanh/vàng, muc_canh_bao), đọc lại (full=True cho web), update_review (ghi lần lượt trong khóa, tên tạm riêng, kiểm mtime lúc nạp)
+  ocr/review.py             # Bảng rà soát (tên file: config.ten_bang_ra_soat — "Rà soát <thôn>.xlsx" / "Đơn ĐKĐĐ <thôn>.xlsx", phiên còn ra_soat.xlsx dùng tiếp; config.bang_ra_soat / cac_bang_ra_soat tìm bảng; máy chủ trung tâm / kho giữ khóa ra_soat.xlsx — config.khoa_bang; đổi tên bảng đã có: scripts/doi_ten_bang_ra_soat.py): ghi (tô màu hàng đỏ/xanh/vàng, muc_canh_bao), đọc lại (full=True cho web), update_review (ghi lần lượt trong khóa, tên tạm riêng, kiểm mtime lúc nạp)
   ocr/excel_report.py       # Điền sheet BIEU 01 của mẫu (giữ 14 cột công thức, BC/BD chỉ khi I là CCCD), thêm DoiChieu, tính lại bằng LibreOffice, kiểm
   xuat_ban_do.py            # Đọc bản đồ địa chính DGN (MicroStation V8i qua COM) → JSON từng tờ cho trang Bản đồ
   xuat_ban_do_ngam.py       # Chạy xuat_ban_do.py như tiến trình ngầm tách rời (--trang-thai, --dung); chế độ kho: qua chay_tren_kho, chỉ file cần đọc

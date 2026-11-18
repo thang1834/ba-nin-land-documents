@@ -63,7 +63,7 @@ def trang_thai_dot(ma_dot):
         out[4] = 'dang'
     bc = [p.stat().st_mtime for p in td['BAO_CAO'].glob('*.xlsx') if not p.name.startswith(('~$', '_'))] if td['BAO_CAO'].is_dir() else []
     if bc:
-        rs = [p.stat().st_mtime for p in td['DOT'].glob('ra_soat*.xlsx')]
+        rs = [p.stat().st_mtime for p in cfg.cac_bang_ra_soat(td['DOT'])]
         out[5] = 'cu' if rs and max(rs) > max(bc) + BAO_CAO_CU_GIAY else 'xong'
     return out
 

@@ -9,7 +9,7 @@ trên máy. Bảng thành Google Sheet như khi các bước chạy trên kho:
   PHAN_LOAI_DAT, LY_DO_CHUA_TAO_*   Drive chuyển xlsx → Sheet rồi chuẩn hóa (kho/chuyen_doi.day_bang; PHAN_LOAI_DAT tên trên Drive
                                     '<phường/xã> phân loại đất' như khi Bước 1 chạy trên kho)
   THEO_DOI_GCN, CAP_NHAT_THUA       như trên + cấu trúc bảng cộng tác (cột người / máy, khóa tiêu đề, _NHAT_KY — Bang.dam_bao_cau_truc)
-  ra_soat*.xlsx của phiên           dựng mới như Bước 4 trên kho, giữ phần người kiểm đã nhập (ocr/review.chuyen_ra_soat_sheets)
+  bảng rà soát của phiên            dựng mới như Bước 4 trên kho (bảng chính tên nào cũng thành ra_soat), giữ phần người kiểm đã nhập (ocr/review.chuyen_ra_soat_sheets)
   BaoCao_ThuThap_OCR_*.xlsx         giữ file xlsx + thêm Google Sheet <tên>_xem để xem
 Tờ bản đồ ban_do/<bộ>/<tờ>.json mang thuộc tính nguồn .dgn / số thửa / lỗi / lúc đọc như khi đọc trên kho (kho/to_ban_do).
 Mỗi bảng đã chuyển có bản xlsx gốc ở <thư mục>/_goc_xlsx/: bằng chứng, và là dấu "đã chuyển" khi chạy lại. Không ghi đè gì trên kho:
@@ -94,7 +94,7 @@ def loai_cua(p):
         return SO
     if len(phan) == 4 and (phan[2], ten) == ('ban_do', config.BAN_DO_CAP_NHAT_FILE):
         return CAP_NHAT
-    if len(phan) == 5 and phan[2] == 'dot' and (ten == 'ra_soat.xlsx' or fnmatch(ten, 'ra_soat_moi_*.xlsx')):
+    if len(phan) == 5 and phan[2] == 'dot' and config.la_bang_ra_soat(ten):
         return RA_SOAT
     if any(fnmatch(p, m) for m in MAU_BANG_B):
         return BANG_B
@@ -122,7 +122,10 @@ def quet_len(goc_data, dia_ban, goc_chung=None):
             if not f.is_file() or bo_qua(f):
                 continue
             p = dd.chuan_duong_dan(f.relative_to(goc).as_posix())
-            out.append(Viec(p, f, loai_cua(p), f.stat().st_size))
+            loai = loai_cua(p)
+            if loai == RA_SOAT:                  # bảng chính tên theo thôn ("Rà soát An Đức.xlsx") → bảng ra_soat của kho (config.khoa_bang)
+                p = f'{dd.cha(p)}/{config.khoa_bang(dd.ten(p))}'
+            out.append(Viec(p, f, loai, f.stat().st_size))
             if not _trong_ban_luu(p) and any(fnmatch(p, m) for m in MAU_XEM):
                 out.append(Viec(f'{dd.cha(p)}/{Path(dd.ten(p)).stem}_xem.xlsx', f, XEM))
     return out

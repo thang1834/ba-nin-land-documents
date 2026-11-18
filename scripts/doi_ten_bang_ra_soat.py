@@ -1,0 +1,69 @@
+"""Đổi tên bảng rà soát của các phiên đã có sang tên theo thôn (18/11/2026 — người dùng: "đổi tên file rà soát theo phiên đi, ví dụ "rà
+soát an đức", "đơn DKDD an đức""; chốt đổi tên file thật).
+
+  data/<tỉnh>/<xã>/dot/<mã phiên>/ra_soat.xlsx  →  "Rà soát <thôn>.xlsx" (phiên ocr_…) / "Đơn ĐKĐĐ <thôn>.xlsx" (phiên ddk_…)
+
+Thôn lấy từ manifest.json ("don_vi") của phiên; phiên không theo thôn (không có don_vi) giữ tên cũ. Bảng phụ ra_soat_moi_<giờ>.xlsx,
+sao lưu trong log/ giữ nguyên. Mọi nơi khác đọc bảng chính qua config.bang_ra_soat (còn ra_soat.xlsx thì dùng nó) nên đổi hay chưa đổi
+đều chạy; máy chủ trung tâm / kho Drive giữ tên ra_soat.xlsx (config.khoa_bang).
+
+Bỏ qua phiên: đã có file tên mới, hoặc bảng đang mở trong Excel (có file khóa "~$ra_soat.xlsx") — đóng Excel rồi chạy lại.
+
+  python -X utf8 scripts/doi_ten_bang_ra_soat.py              # mọi địa bàn trong data/: chỉ in việc sẽ làm
+  python -X utf8 scripts/doi_ten_bang_ra_soat.py --chay       # đổi tên thật
+  python -X utf8 scripts/doi_ten_bang_ra_soat.py --dia-ban bac_ninh/cam_ly --chay
+"""
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import config  # noqa: E402
+
+
+def viec_doi_ten(dot_dir):
+    """[(tệp cũ, tệp mới | None, lý do bỏ qua)] cho mọi phiên dưới dot_dir có ra_soat.xlsx."""
+    out = []
+    for d in sorted(p for p in Path(dot_dir).iterdir() if p.is_dir()) if Path(dot_dir).is_dir() else []:
+        cu = d / config.TEN_BANG_CU
+        if not cu.is_file():
+            continue
+        ten = config.ten_bang_ra_soat(d.name, config.don_vi_phien(d))
+        if ten == config.TEN_BANG_CU:
+            out.append((cu, None, 'phiên không theo thôn (manifest không có don_vi)'))
+        elif (d / ten).exists():
+            out.append((cu, None, f'đã có "{ten}"'))
+        elif (d / f'~${config.TEN_BANG_CU}').exists():
+            out.append((cu, None, 'bảng đang mở trong Excel — đóng rồi chạy lại'))
+        else:
+            out.append((cu, d / ten, ''))
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='Đổi tên ra_soat.xlsx của các phiên sang "Rà soát <thôn>.xlsx" / "Đơn ĐKĐĐ <thôn>.xlsx".')
+    ap.add_argument('--dia-ban', default='', help='mã địa bàn <tỉnh>/<xã> (mặc định mọi địa bàn trong data/)')
+    ap.add_argument('--data-root', default='', help='thư mục data/ (mặc định của dự án)')
+    ap.add_argument('--chay', action='store_true', help='đổi tên thật (không có: chỉ in việc sẽ làm)')
+    a = ap.parse_args(argv)
+    goc = Path(a.data_root) if a.data_root else Path(config.DATA_ROOT)
+    cac_db = [a.dia_ban] if a.dia_ban else sorted(f'{t.name}/{x.name}' for t in goc.iterdir() if t.is_dir() and not t.name.startswith('_')
+                                                     for x in t.iterdir() if (x / 'dot').is_dir())
+    doi = bo = 0
+    for db in cac_db:
+        for cu, moi, ly_do in viec_doi_ten(goc / db / 'dot'):
+            nhan = f'{db}/{cu.parent.name}'
+            if moi is None:
+                bo += 1
+                print(f'  – {nhan}: giữ {cu.name} ({ly_do})')
+                continue
+            if a.chay:
+                cu.rename(moi)
+            doi += 1
+            print(f'  {"✓" if a.chay else "→"} {nhan}: {cu.name} → {moi.name}')
+    print(f'{"Đã đổi" if a.chay else "Sẽ đổi"} {doi} bảng, giữ {bo}.' + ('' if a.chay or not doi else ' Thêm --chay để đổi thật.'))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

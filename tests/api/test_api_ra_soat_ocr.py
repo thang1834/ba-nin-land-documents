@@ -99,7 +99,7 @@ def test_chua_co_phien_ban_chi_ra_soat(dia_ban_tam, may, monkeypatch):
 
 def test_phien_va_bang(phien, may):
     d = may.get(f'{URL}/phien').json()
-    assert d['phien'] == [{'ma': 'dot1', 'xong': True, 'bang': ['ra_soat.xlsx']}] and d['che_do'] == 'local'
+    assert d['phien'] == [{'ma': 'dot1', 'ten': 'dot1', 'xong': True, 'bang': ['ra_soat.xlsx']}] and d['che_do'] == 'local'
     (phien.thu_muc_dot('dot1')['DOT'] / 'tong_ket.json').unlink()
     assert may.get(f'{URL}/phien').json()['phien'][0]['xong'] is False                              # D.84: đuôi "(đang chạy / dở dang)"
     d = _bang(may)
@@ -465,7 +465,7 @@ def bang_kho(kg):
 def test_kho_doc_va_xung_dot_hai_pha(bang_kho, may):
     kg, b, ref = bang_kho
     d = may.get(f'{URL}/phien').json()
-    assert d['che_do'] == 'drive' and d['phien'] == [{'ma': 'p1', 'xong': True, 'bang': ['ra_soat.xlsx']}]
+    assert d['che_do'] == 'drive' and d['phien'] == [{'ma': 'p1', 'ten': 'p1', 'xong': True, 'bang': ['ra_soat.xlsx']}]
     d = _bang(may, 'p1')
     assert [r['_id'] for r in d['dong']] == ['HS1#1', 'HS1#2', 'HS2#1'] and d['da_lam'] is None and d['so_nen'] is None
     # người khác sửa ô H của HS1#1 sau khi mình nạp; mình sửa H + Ghi chú + Đã kiểm

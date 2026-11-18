@@ -13,7 +13,8 @@ import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import type { TrangAnh, ViTriO } from '../chung/ImageViewer.vue'
 import type { DongRs, NhapForm } from './ra-soat'
 
-export interface Phien { ma: string; xong: boolean; bang: string[] }
+/** ten: tên có dấu theo thôn ("Rà soát An Đức", "Đơn ĐKĐĐ An Đức" — config.ten_phien), không có thì hiện mã. */
+export interface Phien { ma: string; ten?: string; xong: boolean; bang: string[] }
 export interface DsPhien { che_do: string; phien: Phien[]; cau: string; chi_ra_soat: boolean; huong_dan: string }
 export interface DaLam { ten: string; canh_bao: string; ma: [string, number[]][]; to_thua: [string, string, string, number][] }
 export interface Bang {
@@ -83,7 +84,7 @@ export const CAU_CHUA_CO_PHIEN = 'Địa bàn này chưa có phiên OCR nào —
 /** Số ảnh trang nhớ dạng URL blob (ảnh cũ nhất bị bỏ trước): đủ cho hồ sơ đang xem + hồ sơ kế tải trước, không phình bộ nhớ. */
 export const SO_ANH_NHO = 120
 
-interface PhienTt { id: number; ma: string; bang: { ten: string }[] }
+interface PhienTt { id: number; ma: string; ten?: string; bang: { ten: string }[] }
 interface BangTt extends Omit<Bang, 'phien' | 'phien_ban' | 'che_do' | 'cau_trong' | 'so_nen'> {
   phien: { id: number; ma: string }; su_kien_id: number; so_nen?: string | null
 }
@@ -112,7 +113,7 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonRaSoat {
       const ds = id === null ? [] : await trungTam.get<PhienTt[]>(`/api/v1/dia-ban/${id}/phien-ocr`)
       idPhien.clear()
       for (const p of ds) idPhien.set(p.ma, p.id)
-      return { che_do: CHE_DO_TRUNG_TAM, phien: ds.map(p => ({ ma: p.ma, xong: true, bang: p.bang.map(b => b.ten) })), cau: CAU_CHUA_CO_PHIEN,
+      return { che_do: CHE_DO_TRUNG_TAM, phien: ds.map(p => ({ ma: p.ma, ten: p.ten, xong: true, bang: p.bang.map(b => b.ten) })), cau: CAU_CHUA_CO_PHIEN,
         chi_ra_soat: false, huong_dan: '' }
     },
     async bang(phien, bang) {

@@ -34,7 +34,7 @@ def _id_cua(ids, ma):
 
 
 def cac_bang(td):
-    return [p for p in [td['RA_SOAT']] + sorted(td['DOT'].glob('ra_soat_moi_*.xlsx')) if p.exists()]
+    return paths.config.cac_bang_ra_soat(td['DOT'])
 
 
 def so_dong_lon_nhat(ma, td):

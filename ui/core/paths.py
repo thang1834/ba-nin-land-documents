@@ -171,14 +171,14 @@ def list_batches():
 
 
 def list_ra_soat(ma_dot):
-    """Các bảng rà soát của một đợt, mới nhất trước (ra_soat.xlsx và ra_soat_moi_*.xlsx)."""
+    """Các bảng rà soát của một đợt, mới nhất trước (bảng chính "Rà soát <thôn>.xlsx" / ra_soat.xlsx và ra_soat_moi_*.xlsx)."""
     if not co_dia_ban():
         return []
     if tren_kho():                                # trên kho: tên bảng (Bước 5 --ra-soat <tên bảng>)
         from core import kho_ui
         return kho_ui.ds_ra_soat(ma_dot)
     d = config.thu_muc_dot(ma_dot)['DOT']
-    return sorted(d.glob('ra_soat*.xlsx'), key=lambda p: p.stat().st_mtime, reverse=True) if d.exists() else []
+    return sorted(config.cac_bang_ra_soat(d), key=lambda p: p.stat().st_mtime, reverse=True)
 
 
 def don_vi_ocr():
