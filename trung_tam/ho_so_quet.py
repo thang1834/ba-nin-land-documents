@@ -7,11 +7,18 @@ trong thư mục đơn vị (như trên máy) + tệp trong kho tệp (sha256).
   thành PDF, dời ảnh đã ghép vào _anh_da_ghep/, đặt mã cho thư mục đơn) → máy thợ gửi phần khác nhau (bỏ / thêm), máy chủ áp bằng `ap_doi`:
   dòng bỏ chỉ xóa khi vẫn trỏ đúng tệp lúc máy thợ dựng (ai đó vừa thay file đó thì giữ), dòng thêm đã có thì thôi."""
 
+import hashlib
+import unicodedata
+import zipfile
 from pathlib import PurePosixPath
 
 from sqlalchemy import delete, select
 
 from trung_tam import mo_hinh as M
+
+CO_ZIP_TOI_DA = 300 * 1024 * 1024           # = bao_mat.TRAN_THAN (thân yêu cầu lớn nhất máy chủ nhận)
+CO_TEP_TRONG_ZIP = 60 * 1024 * 1024         # = routers/don_dkdd.CO_TEP_TOI_DA (một tệp tải lên kho)
+DUOI_HO_SO = ('.pdf', '.jpg', '.jpeg', '.png', '.tif', '.tiff')    # = DUOI_HO_SO của ui/web may-tho.ts (Đưa thư mục hồ sơ lên)
 
 
 def chuan_duong(duong):
@@ -120,3 +127,47 @@ def ap_doi(phien, dia_ban_id, loai, don_vi, bo, them, nguoi_id=None):
         kq['them'] += 1
     phien.flush()
     return kq
+
+
+def giai_nen_zip(zip_path, don_vi, kho):
+    """File .zip hồ sơ quét của một đơn vị (trang Chạy bước OCR của bản web, 18/11/2026) → tệp vào kho tệp. Kiểm bằng lõi Bước 4
+    ingest.check_zip (đường dẫn tuyệt đối, '..', symlink, quá nhiều mục / quá lớn, nghi zip bomb) trước khi đọc mục nào; đường dẫn giữ như
+    trong ZIP (Bước 4 ở máy thợ tự xếp vào <Mã>/ như thư mục đưa lên), bỏ thư mục gốc trùng tên đơn vị (nén cả thư mục "Thôn A"). Chỉ nhận
+    PDF / ảnh (DUOI_HO_SO), mỗi tệp ≤ CO_TEP_TRONG_ZIP; bỏ file ẩn, __MACOSX, ZIP lồng.
+    → {'loi': câu khi cả ZIP bị từ chối, 'tep': [(đường dẫn, sha256, số byte)], 'bo': [{'ten', 'ly_do'}]}."""
+    from trung_tam import so_sach as SS
+    SS.loi()
+    from ocr import ingest
+    try:
+        loi = ingest.check_zip(zip_path)
+    except (zipfile.BadZipFile, OSError, ValueError):
+        return {'loi': 'File ZIP hỏng, không mở được.', 'tep': [], 'bo': []}
+    if loi:
+        return {'loi': 'ZIP bị từ chối: ' + '; '.join(loi[:5]), 'tep': [], 'bo': []}
+    nfc = lambda x: unicodedata.normalize('NFC', x)          # noqa: E731
+    out, bo = [], []
+    with zipfile.ZipFile(zip_path) as z:
+        muc = [(i, t) for i in z.infolist() if not i.is_dir()
+               for t in [nfc(i.filename.replace('\\', '/')).strip('/')]
+               if not any(x.startswith('.') or x == '__MACOSX' for x in t.split('/'))]     # file ẩn, rác của macOS
+        dau = {t.split('/', 1)[0] for _, t in muc}
+        bo_goc = (len(dau) == 1 and all('/' in t for _, t in muc) and next(iter(dau)).casefold() == nfc(don_vi).strip().casefold())
+        for info, t in muc:
+            duong = t.split('/', 1)[1] if bo_goc else t
+            if not duong.lower().endswith(DUOI_HO_SO):
+                bo.append({'ten': t, 'ly_do': 'ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại' if duong.lower().endswith('.zip')
+                           else 'không phải PDF / ảnh'})
+                continue
+            if info.file_size > CO_TEP_TRONG_ZIP:
+                bo.append({'ten': t, 'ly_do': f'lớn hơn {CO_TEP_TRONG_ZIP // (1024 * 1024)} MB'})
+                continue
+            try:
+                duong = chuan_duong(duong)
+            except ValueError:
+                bo.append({'ten': t, 'ly_do': 'đường dẫn không hợp lệ'})
+                continue
+            than = z.read(info)
+            sha = hashlib.sha256(than).hexdigest()
+            co, _ = kho.nhan(sha, [than])
+            out.append((duong, sha, co))
+    return {'loi': '', 'tep': out, 'bo': bo}
