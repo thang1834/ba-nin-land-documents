@@ -34,7 +34,8 @@ import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
-import { docRongCot, ghiRongCot, kepRongCot, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, RONG_COT_MAC_DINH } from './da-luu'
+import { docRongCot, ghiRongCot, kepRongCot, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, RONG_COT_MAC_DINH, tieuDeXem,
+  type XemPdf } from './da-luu'
 import DoiChieuChu from './DoiChieuChu.vue'
 import HangHoSoDdk from './HangHoSoDdk.vue'
 import { type HoSoDdk, nhanMucNgay } from './ho-so-ddk'
@@ -48,8 +49,10 @@ interface DsDon {
   xem_tat_ca?: boolean; nguoi_lam?: NguoiLam[]
 }
 
-const props = defineProps<{ nl: NoiLamDung; suaDuoc?: boolean; dangSua?: string; coNutGhep?: boolean; thon?: string }>()
-const emit = defineEmits<{ loi: [string]; mo: [id: string]; daXoa: [id: string] }>()
+// xemTrongTrang (18/11/2026): trang có khung xem trước → Xem PDF / bấm hồ sơ OCR / bấm đơn không sửa được thì phát `xem` để trang hiện
+// PDF ở khung bên phải; không có (trang chưa có form) thì mở thẻ mới như trước.
+const props = defineProps<{ nl: NoiLamDung; suaDuoc?: boolean; dangSua?: string; coNutGhep?: boolean; thon?: string; xemTrongTrang?: boolean }>()
+const emit = defineEmits<{ loi: [string]; mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf] }>()
 const ds = ref<DsDon | null>(null)
 const ngay = ref('')
 const dangGhi = ref(false)
@@ -144,7 +147,7 @@ const duongPdf = (d: DonTt) => `/api/v1/don/${d.id}/tep/don`
 /** Bấm một đơn: đơn còn sửa được (bản web) → trang nạp vào form; không thì mở PDF đơn như trước. */
 function bamDon(d: DonTt) {
   if (suaDuocDon(d, !!props.suaDuoc)) emit('mo', String(d.id))
-  else if (d.tep.don) void moPdf(duongPdf(d))
+  else if (d.tep.don) xemTep(tieuDeXem(d.ho_ten, d.ma, 'don'), duongPdf(d))
 }
 async function moGhep() {
   try {
@@ -233,7 +236,12 @@ function nhanPhu(d: DonTt): string {
     .filter(Boolean).join(' · ')
 }
 const hoSoHien = computed(() => (tim.value.trim() ? ketQuaHoSo.value : ds.value?.ho_so ?? []))
-const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => moPdf(`/api/v1/ho-so-ddk/${h.id}/tep/${loai}`)
+/** Xem một PDF: trong khung bên phải của trang (xemTrongTrang) hoặc thẻ mới. */
+function xemTep(tieu_de: string, duong: string) {
+  if (props.xemTrongTrang) emit('xem', { tieu_de, lay: () => trungTam.blob(duong) })
+  else void moPdf(duong)
+}
+const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => xemTep(tieuDeXem(h.ho_ten, h.ma, loai, true), `/api/v1/ho-so-ddk/${h.id}/tep/${loai}`)
 /** Tải một file về máy (tên do máy chủ đặt); lỗi → thông báo. */
 async function taiVeTep(duong: string, ten: string) {
   try { await trungTam.taiFile(duong, ten) } catch (e) { baoLoi(e) }
@@ -248,8 +256,8 @@ const cauIn = computed(() => cauInNgay(xemTatCa.value, tenNguoiLoc.value))
 function mucChuotPhai(d: DonTt) {
   return [
     ...(suaDuocDon(d, !!props.suaDuoc) ? [{ label: MUC_SUA, icon: bieuTuong('edit'), onSelect: () => { emit('mo', String(d.id)) } }] : []),
-    ...(d.tep.don ? [{ label: MUC_XEM_PDF, icon: bieuTuong('picture_as_pdf'), onSelect: () => { void moPdf(duongPdf(d)) } }] : []),
-    ...(d.tep.cccd ? [{ label: MUC_XEM_CCCD, icon: bieuTuong('description'), onSelect: () => { void moPdf(`/api/v1/don/${d.id}/tep/cccd`) } }] : []),
+    ...(d.tep.don ? [{ label: MUC_XEM_PDF, icon: bieuTuong('picture_as_pdf'), onSelect: () => { xemTep(tieuDeXem(d.ho_ten, d.ma, 'don'), duongPdf(d)) } }] : []),
+    ...(d.tep.cccd ? [{ label: MUC_XEM_CCCD, icon: bieuTuong('description'), onSelect: () => { xemTep(tieuDeXem(d.ho_ten, d.ma, 'cccd'), `/api/v1/don/${d.id}/tep/cccd`) } }] : []),
     { label: MUC_XUAT_WORD, icon: bieuTuong('description'),
       onSelect: () => { void taiVeTep(`/api/v1/dia-ban/${diaBan.value}/nhap-don/da-luu/${d.id}/word`, 'Don_dang_ky.docx') } },
     ...(d.tep.don ? [{ label: MUC_XUAT_PDF, icon: bieuTuong('tai'), onSelect: () => { void taiVeTep(duongPdf(d), `${d.ma} - GCN.pdf`) } }] : []),
