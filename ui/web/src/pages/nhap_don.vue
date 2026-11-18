@@ -37,10 +37,18 @@
 // CCCD chọn được từ file PDF quét, mã đã có đơn lưu thiếu CCCD → nút Bổ sung CCCD (boSungCccdTt → POST /don/{id}/bo-sung-cccd).
 // 17/11/2026 (lượt ba) — đơn điện thoại gửi cũng sửa được: máy chủ đổi bản ghi của app sang ô nhập (tu_dien_thoai), dải Đơn đã lưu liệt
 // kê câu máy chủ báo (canh_bao); đơn đó chưa ký thì không có Ký bù (chưa có dữ liệu form đã lưu để dựng lại) — ký rồi Lưu lên máy chủ.
+// 18/11/2026 — phím tắt / nhập nhanh (người dùng: "gợi ý cải thiện để công việc thực hiện trơn chu hơn, ví dụ như thêm các Kbd…" → làm
+// cả ba đợt): Ctrl / ⌘ + S hoặc Ctrl / ⌘ + Enter mở hộp Lưu (vẫn qua hộp — nút chính của hộp có sẵn tiêu điểm, Enter là lưu); Alt + N =
+// Đơn mới; Enter ở ô gõ của form sang ô kế (Shift + Enter ô trước — components/nhap_don/phim-nhap.ts); phím của trang khai ở hộp Phím
+// tắt (`?`, api/phim-trang.ts) gồm cả nhóm Lưới thửa và Bản xem trước. Bỏ đơn MỚI đang gõ (Đơn mới, bấm một đơn đã lưu) không còn hộp
+// "Bỏ đơn đang nhập?": bỏ ngay, thông báo có nút Hoàn tác trả lại form + phiên đơn (don.ts: chupBo / hoanTacBo); đơn đã lưu đang sửa
+// vẫn hỏi. Đơn đã lưu đang sửa cũng có bản nháp (don.ts: KHOA_NHAP_SUA) — F5 rồi bấm lại đúng đơn đó thì các ô sửa dở về lại.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { defineShortcuts } from '@nuxt/ui/composables'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
+import { usePhimTrang } from '../api/phim-trang'
 import { thongBao } from '../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
@@ -69,9 +77,10 @@ import type { XemPdf } from '../components/nhap_don/da-luu'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
-  CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, HOI_DAY_MS, type MaMau, mucMau, NGAY_THANG_NAM, nhipHoiPhien,
-  type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
+  type BanBo, CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, HOI_DAY_MS, type MaMau, mucMau, NGAY_THANG_NAM,
+  nhipHoiPhien, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
 } from '../components/nhap_don/don'
+import { enterSangO } from '../components/nhap_don/phim-nhap'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
 import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
 
@@ -101,12 +110,14 @@ const GOI_Y_XAC_NHAN = 'Để trống: thời điểm đăng ký (ngày đơn), 
 const GOI_Y_NOI_NHAN = 'Để trống: - Người sử dụng đất; - Lưu: VT.'
 
 const { cong, md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien, dienDiaChiDong, themDong,
-  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap } = taoDon(laTrangWeb ? goiWeb(() => nl.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? '') : api, {
+  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo } = taoDon(laTrangWeb ? goiWeb(() => nl.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? '') : api, {
   baoDien: cau => thongBao(cau, 'success'),
-  baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
+  baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
+  baoNhapSua: luc => thongBao(`Đã mở lại các ô đang sửa dở của đơn này (lưu tạm lúc ${gioPhut(luc)}) — bấm Thôi sửa nếu muốn bỏ.`, 'info'),
   luonPhien: () => trenTt.value,
 })
-// Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — chỉ đơn mới đang gõ)
+function gioPhut(luc: number) { return new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }
+// Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — đơn mới đang gõ; đơn đã lưu đang sửa ghi nháp riêng theo id)
 let henNhap: ReturnType<typeof setTimeout> | undefined
 watch(() => JSON.stringify(f) + '|' + don.id, () => { clearTimeout(henNhap); henNhap = setTimeout(luuNhap, 600) })
 onBeforeUnmount(() => { clearTimeout(henNhap); luuNhap() })
@@ -116,9 +127,11 @@ onBeforeUnmount(() => { clearTimeout(henNhap); luuNhap() })
 // (closeAutoFocus của hai hộp) chặn việc đó khi form vừa về Đơn mới còn trống; đóng hộp mà form còn chữ (Thôi, Ở lại) thì như thường.
 const ID_HO_TEN = 'nd-ho-ten'
 const vaoHoTen = () => document.getElementById(ID_HO_TEN)?.focus()
-/** Bản web: phiên đơn = đơn đang mở trên máy chủ — rời đơn đó (Đơn mới, Thôi sửa, lưu xong, mở một đơn đã lưu) thì đóng nó. */
+let banBo: { b: BanBo; so: number } | null = null              // đơn mới vừa bỏ, chờ nút Hoàn tác (truocKhiBo)
+/** Bản web: phiên đơn = đơn đang mở trên máy chủ — rời đơn đó (Đơn mới, Thôi sửa, lưu xong, mở một đơn đã lưu) thì đóng nó; trừ đơn
+ *  của bản chụp đang chờ Hoàn tác (banBo — đóng khi bản chụp bị bỏ). */
 function dongDonMo(id: string) {
-  if (laTrangWeb && id) void trungTam.post(`/api/v1/don-mo/${id}/dong`).catch(() => undefined)
+  if (laTrangWeb && id && id !== banBo?.b.don_id) void trungTam.post(`/api/v1/don-mo/${id}/dong`).catch(() => undefined)
 }
 function veDonMoi() {
   dongPdf()
@@ -272,16 +285,52 @@ function khiXoaDon(id: string) {
 // chữ / ảnh (don.daGo) mà chưa in, chưa xuất file bản đang hiện thì hỏi trước; rời trang / tải lại cũng hỏi (như Rà soát OCR, Sổ theo
 // dõi). Lưu vào hồ sơ xong tự về Đơn mới không qua đây. Đã In đơn / Xuất file đúng bản đang hiện (daXuat) thì coi như xong, không hỏi —
 // luồng gõ → in → Đơn mới không thêm bước.
+// 18/11/2026: đơn MỚI đang gõ thì không hỏi nữa — bỏ ngay, thông báo "Đã bỏ đơn đang nhập…" có nút Hoàn tác (thông báo có nút không tự
+// tắt; bản chụp chỉ giữ lần bỏ gần nhất). Hoàn tác khi form đang có chữ của đơn khác thì không đè, báo trước. Đơn đã lưu đang sửa vẫn
+// qua hộp hỏi (trả lại phải nạp lại đơn từ máy chủ).
 const daXuat = ref(false)
 watch(duLieu, () => { daXuat.value = false })
 const conDo = () => daGo() && !daXuat.value
 const NUT_BO = 'Bỏ đơn đang nhập'
 const NUT_O_LAI = 'Ở lại'
+const NUT_HOAN_TAC = 'Hoàn tác'
+const CAU_HOAN_TAC_DANG_GO = 'Form đang có đơn khác chưa lưu — bấm Đơn mới (hoặc lưu đơn này) rồi mới Hoàn tác.'
 const hoiBo = ref<(() => void) | null>(null)
-function truocKhiBo(viec: () => void) {
-  if (conDo()) hoiBo.value = viec
-  else viec()
+let soBo = 0
+/** Bỏ bản chụp đang chờ Hoàn tác; bản web: đóng đơn đang mở của nó trên máy chủ (trừ khi đó lại là đơn đang hiện). */
+function boBanBo() {
+  const cu = banBo
+  banBo = null
+  if (cu && cu.b.don_id !== don.id) dongDonMo(cu.b.don_id)
 }
+async function truocKhiBo(viec: () => unknown) {
+  if (!conDo()) { await viec(); return }
+  if (sua.value) { hoiBo.value = () => { void viec() }; return }
+  boBanBo()
+  const b = chupBo()
+  const so = ++soBo
+  banBo = { b, so }
+  const ten = f.ho_ten.trim()
+  await viec()
+  // việc không đổi form (mở đơn đã lưu bị máy chủ từ chối): không có gì để hoàn tác
+  if (don.id === b.don_id && JSON.stringify(chupForm()) === JSON.stringify(b.form)) {
+    if (banBo?.so === so) banBo = null
+    return
+  }
+  thongBao(ten ? `Đã bỏ đơn đang nhập của ${ten}` : 'Đã bỏ đơn đang nhập', 'info', 8, [{ label: NUT_HOAN_TAC, onClick: () => hoanTac(so) }])
+}
+function hoanTac(so: number) {
+  if (banBo?.so !== so) { thongBao('Chỉ hoàn tác được lần bỏ đơn gần nhất.', 'warning'); return }
+  if (daGo()) { thongBao(CAU_HOAN_TAC_DANG_GO, 'warning'); return }
+  const b = banBo.b
+  banBo = null
+  dongPdf()
+  const cu = don.id
+  hoanTacBo(b)
+  if (cu !== b.don_id) dongDonMo(cu)                 // bản web: đơn đang mở của đơn vừa thay (đơn mới trống / đơn đã lưu vừa mở)
+  void nextTick(vaoHoTen)
+}
+onBeforeUnmount(boBanBo)
 function xacNhanBo() {
   const viec = hoiBo.value
   hoiBo.value = null
@@ -306,6 +355,8 @@ function khiRoiTrang(e: PageTransitionEvent) {
   if (!laTrangWeb) return
   luuNhap()
   dongDonKhiRoi({ id: don.id, persisted: e.persisted, giu: !sua.value && daGo(), phien: phienRoi })
+  // đơn mới vừa bỏ còn chờ Hoàn tác: rời trang là hết hoàn tác được → đóng luôn đơn đang mở của nó
+  if (banBo && banBo.b.don_id !== don.id) dongDonKhiRoi({ id: banBo.b.don_id, persisted: e.persisted, giu: false, phien: phienRoi })
 }
 onMounted(() => window.addEventListener('pagehide', khiRoiTrang))
 onBeforeUnmount(() => window.removeEventListener('pagehide', khiRoiTrang))
@@ -792,6 +843,62 @@ const luu = useHanhDong(async () => {
     await api.taiFilePost('/api/nhap-don/pdf', thanLuu, tenPdf)
   }
 })
+
+// ---- phím tắt (18/11/2026). Ctrl / ⌘ + S (vỏ ứng dụng gọi lệnh `luu` của trang) và Ctrl / ⌘ + Enter mở hộp Lưu như bấm nút Lưu — vẫn
+// qua hộp (chọn thôn, xem cảnh báo), nhưng nút chính của hộp có sẵn tiêu điểm nên Enter là lưu. Alt + N = Đơn mới (cả khi đang gõ trong
+// ô). Có hộp thoại đang mở thì các phím này thôi.
+const hopMo = () => !!document.querySelector('[role="dialog"], [role="alertdialog"]')
+const coForm = computed(() => !!md.value && !cong.value && (!trenTt.value || (nl.tt.diaBanId != null && !loiTt.value)))
+const coLuu = computed(() => coForm.value && (trenTt.value || !!md.value?.dien_thoai))
+function khiPhimForm(e: KeyboardEvent) { enterSangO(e, e.currentTarget as HTMLElement) }
+// coHop: phím của trang thì thôi khi có hộp thoại nào đang mở; lệnh chạy từ vỏ ứng dụng (Ctrl K — hộp Tìm trang còn đang đóng dần,
+// Ctrl / ⌘ + S) chỉ xét hộp của chính trang (hộp Lưu đã mở thì không mở lại)
+const hopTrangMo = () => moLuu.value || moLuuTt.value || !!hoiBo.value || moKy.value
+function moLuuNhanh(coHop = true) {
+  if (!coLuu.value || (coHop ? hopMo() : hopTrangMo())) return
+  if (trenTt.value) void moHopLuuTt.chay()
+  else void moHopLuu.chay()
+}
+function donMoiNhanh(coHop = true) {
+  if (coForm.value && !(coHop ? hopMo() : hopTrangMo())) void truocKhiBo(veDonMoi)
+}
+defineShortcuts({
+  meta_enter: { usingInput: true, handler: () => moLuuNhanh() },
+  alt_n: { usingInput: true, handler: () => donMoiNhanh() },
+})
+// nút chính của hộp Lưu có tiêu điểm khi hộp mở (Enter = Lưu); nút đang khóa (chưa có thôn, mã đã có đơn lưu) → như thường
+const ID_NUT_LUU = 'nd-nut-luu'
+const ID_NUT_LUU_TT = 'nd-nut-luu-tt'
+function vaoNut(id: string, e: Event) {
+  const n = document.getElementById(id) as HTMLButtonElement | null
+  if (!n || n.disabled) return
+  e.preventDefault()
+  n.focus()
+}
+const PHIM_LUU = ['meta', 's']
+const PHIM_MOI = ['alt', 'n']
+usePhimTrang(() => [
+  // Ctrl / ⌘ + S của vỏ ứng dụng gọi `chay` của mục luu (cả khi đang gõ trong ô); Ctrl K cũng chạy mục này
+  ...(coLuu.value ? [{ nhan: 'Lưu (mở hộp Lưu, Enter để lưu)', kbds: ['meta', 'enter'], luu: true, chay: () => moLuuNhanh(false), icon: bieuTuong('save') }] : []),
+  ...(coForm.value ? [
+    { nhan: NUT_IN, kbds: PHIM_IN, chay: () => { if (html.value) void inDon.chay() }, icon: bieuTuong('print') },
+    { nhan: NUT_MOI, kbds: PHIM_MOI, chay: () => donMoiNhanh(false), icon: bieuTuong('note_add') },
+  ] : []),
+  ...(tripod.value ? [
+    { nhan: NUT_CHUP_TRUOC, kbds: ['F8'], chay: () => { void chupMat.chay('truoc') }, icon: bieuTuong('photo_camera') },
+    { nhan: NUT_CHUP_SAU, kbds: ['F9'], chay: () => { void chupMat.chay('sau') }, icon: bieuTuong('photo_camera') },
+  ] : []),
+  { nhan: 'Ô kế tiếp của form', kbds: ['enter'], nhom: 'Form' },
+  { nhan: 'Ô trước của form', kbds: ['shift', 'enter'], nhom: 'Form' },
+  { nhan: 'Dòng dưới, cùng cột (hoặc ↓)', kbds: ['enter'], nhom: 'Lưới thửa' },
+  { nhan: 'Dòng trên, cùng cột (hoặc ↑)', kbds: ['shift', 'enter'], nhom: 'Lưới thửa' },
+  { nhan: 'Ô bên cạnh (con trỏ chữ ở mép ô)', kbds: ['arrowleft', 'arrowright'], nhom: 'Lưới thửa' },
+  { nhan: 'Chép ô phía trên', kbds: ['meta', 'd'], nhom: 'Lưới thửa' },
+  { nhan: 'Dán khối ô chép từ Excel', kbds: ['meta', 'v'], nhom: 'Lưới thửa' },
+  { nhan: 'Enter ở dòng cuối: thêm dòng', kbds: ['enter'], nhom: 'Lưới thửa' },
+  { nhan: 'Trang trước / trang sau', kbds: ['arrowleft', 'arrowright'], nhom: 'Bản xem trước' },
+  { nhan: 'Trang trước / trang sau', kbds: ['pageup', 'pagedown'], nhom: 'Bản xem trước' },
+])
 </script>
 
 <template>
@@ -814,12 +921,12 @@ const luu = useHanhDong(async () => {
       <HopThongBao v-if="loiXem" muc="error" :cau="''">{{ loiXem }}</HopThongBao>
 
       <div class="nd-khung">
-      <DonDaLuu v-if="md.dien_thoai && !trenTt" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon"
+      <DonDaLuu v-if="md.dien_thoai && !trenTt" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="id => truocKhiBo(() => moDon.chay(id))" @da-xoa="khiXoaDon"
                 @xem="hienPdf" />
       <!-- Nơi làm = Máy chủ trung tâm (cả bản web): cột trái là đơn đã lưu trên máy chủ theo ngày, Ghép điện thoại, In cả ngày, Chuyển vào OCR,
            ghép chữ ký ký bù chờ — cùng chỗ cột đơn đã lưu của chế độ trên máy (16/11/2026; trước đó là khối dưới form) -->
       <DonTrungTam v-else-if="trenTt && nl.tt.diaBanId != null" ref="cotTt" :nl="nl" :sua-duoc="laTrangWeb" :dang-sua="suaTt?.id ?? ''"
-                   xem-trong-trang @loi="(c: string) => loiTt = c" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon"
+                   xem-trong-trang @loi="(c: string) => loiTt = c" @mo="id => truocKhiBo(() => moDon.chay(id))" @da-xoa="khiXoaDon"
                    @xem="hienPdf" />
       <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
@@ -831,7 +938,8 @@ const luu = useHanhDong(async () => {
           <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="w-full"
                  :ui="{ list: 'w-fit max-w-full self-center' }" aria-label="Mẫu đơn" :title="sua ? CAU_KHOA_MAU : undefined" />
           <!-- Các ô trong một khung viền, tự cuộn, mép trên / dưới ngang khung xem trước (11/11/2026, người dùng: "đóng khung lại") -->
-          <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
+          <!-- Enter ở ô gõ sang ô kế, Shift + Enter ô trước (18/11/2026 — phim-nhap.ts: ô chọn và lưới nhiều thửa giữ phím của chúng) -->
+          <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto" @keydown="khiPhimForm">
           <div v-if="sua" class="nd-dang-sua">
             <UIcon :name="bieuTuong('edit')" class="size-4 shrink-0" />
             <span v-if="suaTt?.tu_dien_thoai" class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu lên máy chủ</b> để thay đơn cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại đã ghép, rồi bấm <b>Lưu lên máy chủ</b>.</template></span>
@@ -1073,11 +1181,11 @@ const luu = useHanhDong(async () => {
               <UTooltip :text="NUT_IN" :kbds="PHIM_IN">
                 <UButton :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" :loading="inDon.dang.value" :disabled="!html" @click="inDon.chay()" />
               </UTooltip>
-              <UTooltip v-if="md.dien_thoai && !trenTt" :text="NUT_LUU">
+              <UTooltip v-if="md.dien_thoai && !trenTt" :text="NUT_LUU" :kbds="PHIM_LUU">
                 <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" :aria-label="NUT_LUU" :loading="moHopLuu.dang.value"
                          @click="moHopLuu.chay()" />
               </UTooltip>
-              <UTooltip v-if="trenTt" :text="NUT_LUU">
+              <UTooltip v-if="trenTt" :text="NUT_LUU" :kbds="PHIM_LUU">
                 <UButton :icon="bieuTuong('tai_len')" color="neutral" variant="ghost" :aria-label="NUT_LUU" :loading="moHopLuuTt.dang.value"
                          @click="moHopLuuTt.chay()" />
               </UTooltip>
@@ -1096,7 +1204,7 @@ const luu = useHanhDong(async () => {
                   </div>
                 </template>
               </UPopover>
-              <UTooltip :text="NUT_MOI">
+              <UTooltip :text="NUT_MOI" :kbds="PHIM_MOI">
                 <UButton :icon="bieuTuong('note_add')" color="neutral" variant="ghost" :aria-label="NUT_MOI" @click="truocKhiBo(veDonMoi)" />
               </UTooltip>
             </div>
@@ -1110,7 +1218,7 @@ const luu = useHanhDong(async () => {
       </div>
 
       <UModal v-model:open="moLuuTt" :title="suaTt ? TIEU_DE_LUU_SUA_TT : TIEU_DE_LUU_TT" :ui="{ content: 'max-w-md' }"
-              :content="{ onCloseAutoFocus: khiHopDong }">
+              :content="{ onCloseAutoFocus: khiHopDong, onOpenAutoFocus: (e: Event) => vaoNut(ID_NUT_LUU_TT, e) }">
         <template #body>
           <div v-if="kiemTt" class="flex flex-col gap-3 text-sm">
             <p v-if="suaTt">Thay đơn đã lưu <code>{{ suaTt.ma }}</code> (thôn {{ suaTt.thon }})<template v-if="suaTt.ma !== kiemTt.ma || suaTt.thon !== thonTt"> bằng <code>{{ kiemTt.ma }}</code> ở thôn {{ thonTt }}</template> — đơn (+ trang CCCD nếu có) dựng lại theo các ô đang hiện, vẫn nằm ở ngày đã lưu trong cột Theo ngày.</p>
@@ -1143,21 +1251,21 @@ const luu = useHanhDong(async () => {
         <template #footer>
           <div class="flex w-full gap-2">
             <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuuTt = false" />
-            <UButton :label="boSungTt ? NUT_BO_SUNG : suaTt ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center"
+            <UButton :id="ID_NUT_LUU_TT" :label="boSungTt ? NUT_BO_SUNG : suaTt ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center"
                      :loading="luuTt.dang.value || boSungCccd.dang.value" :disabled="!thonTt || (!!daCoTt && !boSungTt)"
                      @click="boSungTt ? boSungCccd.chay() : luuTt.chay()" />
           </div>
         </template>
       </UModal>
 
-      <!-- Hỏi lại trước khi bỏ form đang nhập (bấm đơn khác ở cột Theo ngày, Đơn mới, Thôi sửa) — 12/11/2026 -->
+      <!-- Hỏi lại trước khi bỏ đơn đã lưu đang sửa dở (bấm đơn khác ở cột Theo ngày, Đơn mới, Thôi sửa) — 12/11/2026; từ 18/11/2026 đơn
+           mới đang gõ không qua hộp này nữa (bỏ ngay, thông báo có nút Hoàn tác — truocKhiBo) -->
       <UModal :open="!!hoiBo" title="Bỏ đơn đang nhập?" :ui="{ content: 'max-w-md' }" :content="{ onCloseAutoFocus: khiHopDong }"
-              @update:open="v => { if (!v) hoiBo = null }">
+              @update:open="(v: boolean) => { if (!v) hoiBo = null }">
         <template #body>
           <div class="flex flex-col gap-2 text-sm">
             <p v-if="suaTt">Đơn đã lưu <code>{{ suaTt.ma }}</code> đang sửa dở — các thay đổi chưa bấm <b>Lưu lên máy chủ</b> sẽ mất, đơn đã lưu giữ nguyên như trước.</p>
             <p v-else-if="sua">Đơn đã lưu <code>{{ sua.ma }}</code> đang sửa dở — các thay đổi chưa bấm <b>Lưu vào hồ sơ</b> sẽ mất, hồ sơ đã lưu giữ nguyên như trước.</p>
-            <p v-else>Đơn đang nhập<template v-if="f.ho_ten.trim()"> của <b>{{ f.ho_ten.trim() }}</b></template> chưa lưu vào hồ sơ, chưa in — các ô đã gõ, ảnh CCCD và chữ ký của đơn này sẽ mất.</p>
           </div>
         </template>
         <template #footer>
@@ -1170,7 +1278,7 @@ const luu = useHanhDong(async () => {
 
       <KhungKy v-model:open="moKy" :dang="kyManHinh.dang.value" @xong="anh => kyManHinh.chay(anh)" />
       <UModal v-model:open="moLuu" :title="kiem?.sua ?'Lưu thay đổi vào hồ sơ đơn ĐKĐĐ' : 'Lưu vào hồ sơ đơn ĐKĐĐ'" :ui="{ content: 'max-w-md' }"
-              :content="{ onCloseAutoFocus: khiHopDong }">
+              :content="{ onCloseAutoFocus: khiHopDong, onOpenAutoFocus: (e: Event) => vaoNut(ID_NUT_LUU, e) }">
         <template #body>
           <div v-if="kiem" class="flex flex-col gap-3 text-sm">
             <template v-if="kiem.thieu.length">
@@ -1213,7 +1321,7 @@ const luu = useHanhDong(async () => {
         <template v-if="kiem && !kiem.thieu.length" #footer>
           <div class="flex w-full gap-2">
             <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuu = false" />
-            <UButton :label="boSung ? NUT_BO_SUNG : kiem.sua ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center" :loading="luu.dang.value"
+            <UButton :id="ID_NUT_LUU" :label="boSung ? NUT_BO_SUNG : kiem.sua ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center" :loading="luu.dang.value"
                      :disabled="!thonLuu || (!!kiem.da_co && !boSung)" @click="luu.chay()" />
           </div>
         </template>

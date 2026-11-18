@@ -27,7 +27,8 @@
 // bỏ nút PDF cuối hàng đơn; menu chuột phải thêm Xem PDF đơn / CCCD, Xuất Word (.docx) (GET /dia-ban/{id}/nhap-don/da-luu/{đơn}/word —
 // dựng trên máy chủ từ dữ liệu đã lưu), Xuất PDF (tải "<Mã> - GCN.pdf").
 // 18/11/2026 — Hủy đơn có cả ở đơn đã chuyển vào OCR (như Xóa đơn trên máy): máy chủ gỡ phần của đơn ở OCR (dòng rà soát Loại bỏ) rồi hủy.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+// 18/11/2026 (phím tắt, như cột đơn đã lưu trên máy — phim-cot-don.ts): ↑ ↓ giữa ô tìm và các hàng đơn, Enter mở đơn; `/` vào ô tìm.
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
 import { thongBao } from '../../api/thong-bao'
@@ -37,6 +38,7 @@ import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
 import { docRongCot, ghiRongCot, kepRongCot, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, RONG_COT_MAC_DINH, tieuDeXem,
   type XemPdf } from './da-luu'
 import DoiChieuChu from './DoiChieuChu.vue'
+import { usePhimCotDon } from './phim-cot-don'
 import { blobSangB64, cauBamDon, cauInNgay, type DonTt, duongInNgay, kyBuDonTt, luaChonNguoiLam, MOI_NGUOI, type NguoiLam, suaDuocDon,
   thamNguoiLam } from './don-tt'
 
@@ -178,6 +180,8 @@ function datThu(v: boolean) {
   try { localStorage.setItem(KHOA_THU, v ? '1' : '0') } catch { /* trình duyệt chặn lưu */ }
   window.dispatchEvent(new Event('resize'))               // khung form / xem trước tính lại bề rộng
 }
+const khung = ref<HTMLElement | null>(null)
+const { phimCot } = usePhimCotDon(khung, () => { if (thu.value) datThu(false); return nextTick() })
 const rong = ref(docRongCot())
 function keo(e: PointerEvent) {
   const khe = e.currentTarget as HTMLElement
@@ -260,7 +264,7 @@ function mucChuotPhai(d: DonTt) {
 </script>
 
 <template>
-  <div class="dl-cot" :class="{ thu }" :style="{ '--dl-rong': rong + 'px' }">
+  <div ref="khung" class="dl-cot" :class="{ thu }" :style="{ '--dl-rong': rong + 'px' }" @keydown="phimCot">
     <div v-if="thu" class="dl-ray">
       <UTooltip :text="NUT_MO">
         <UButton :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_MO" @click="datThu(false)" />
@@ -270,7 +274,7 @@ function mucChuotPhai(d: DonTt) {
     <div v-else class="dl-trong">
       <div class="flex items-center gap-1">
         <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm mã, họ tên" aria-label="Tìm đơn trên máy chủ theo mã hoặc họ tên"
-                title="Tìm đơn đã lưu trên máy chủ theo mã hoặc họ tên trên mọi ngày" class="min-w-0 flex-1" />
+                title="Tìm đơn đã lưu trên máy chủ theo mã hoặc họ tên trên mọi ngày" class="dl-tim min-w-0 flex-1" />
         <UTooltip :text="NUT_THU">
           <UButton :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_THU" @click="datThu(true)" />
         </UTooltip>
@@ -337,7 +341,7 @@ function mucChuotPhai(d: DonTt) {
 
     <DoiChieuChu v-if="moDoiChieu && diaBan != null" v-model:open="moDoiChieu" :dia-ban="diaBan" />
 
-    <UModal :open="hoi !== ''" :title="hoi === 'chuyen' ? 'Chuyển đơn vào OCR?' : 'Hủy đơn?'" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoi = '' }">
+    <UModal :open="hoi !== ''" :title="hoi === 'chuyen' ? 'Chuyển đơn vào OCR?' : 'Hủy đơn?'" :ui="{ content: 'max-w-md' }" @update:open="(v: boolean) => { if (!v) hoi = '' }">
       <template #body>
         <p v-if="hoi === 'chuyen'" class="text-sm">Chuyển {{ ds?.tong.chua_chuyen }} đơn đã lưu{{ tenNguoiLoc ? ` của ${tenNguoiLoc}` : '' }} ngày {{ ds ? nhanNgay(ds.ngay) : '' }} vào OCR đơn ĐKĐĐ — máy
           thợ tải đơn về thư mục đơn đã ký của từng thôn rồi chạy Bước 4.</p>
@@ -351,7 +355,7 @@ function mucChuotPhai(d: DonTt) {
         </div>
       </template>
     </UModal>
-    <UModal :open="!!ghep" title="Ghép điện thoại với máy chủ trung tâm" :ui="{ content: 'max-w-sm' }" @update:open="v => { if (!v) ghep = null }">
+    <UModal :open="!!ghep" title="Ghép điện thoại với máy chủ trung tâm" :ui="{ content: 'max-w-sm' }" @update:open="(v: boolean) => { if (!v) ghep = null }">
       <template #body>
         <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
           <img v-if="ghep.qr" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">

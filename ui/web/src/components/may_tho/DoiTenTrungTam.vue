@@ -9,9 +9,13 @@
 // ký đổi tên. Lượt ba 17/11/2026: dòng cần xem lên trên + gập dòng Đã đúng tên (thứ tự `thu_tu` máy thợ trả — lõi thu_tu_bang), tóm tắt
 // nhật ký đọc mã, dòng cấu hình máy thợ, câu cảnh báo sau lượt đọc (lõi canh_bao_doc), khung tiến độ đọc mã + ⏹ Dừng (= hủy việc; phần đã
 // đọc giữ ở bộ nhớ đọc mã của máy thợ).
+// 18/11/2026 (nhập nhanh — như trang trên máy, components/doi_ten/nho-sua.ts): ô Mã GCN Enter / ↓ sang ô mã dòng dưới, Shift + Enter / ↑
+// dòng trên; Ctrl / ⌘ + Enter mở hộp xác nhận Đổi tên; ô đã sửa nhớ trong sessionStorage theo thư mục + việc mang kế hoạch (id việc).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { defineShortcuts } from '@nuxt/ui/composables'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
+import { usePhimTrang } from '../../api/phim-trang'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
@@ -22,6 +26,7 @@ import HopThongBao from '../chung/HopThongBao.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import OTruong from '../chung/OTruong.vue'
 import { cauConSua, cauConSuaDoiDiaBan, cauXacNhanDoi, chiGiuMa, daSua, dongGap, ganSua, NHAN_GAP, nhanViecDoi, TT_MO_GAP, TT_THU_GAP, type SuaDong } from '../doi_ten/sua'
+import { docNhoSua, ghiNhoSua, phimOMa } from '../doi_ten/nho-sua'
 import { anhViec, cauMayDoc, cauTrangThai, dangMo, dsMayDoiTen, dsViec, huyViec, keHoachDoiTen, moTa, motViec, soLuongDoc, viecCoKeHoach, xepDocMa, xepDoiTen, type ChonDoiTen, type DongDoiTen,
   type KeHoachDoiTen, type MayThoDoiTen, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
@@ -119,7 +124,23 @@ async function napViec() {
   if (JSON.stringify(chon.value) !== JSON.stringify(c)) return
   if (v?.id !== viecKh.value?.id) boSua()                       // kế hoạch nền đổi: bỏ các ô đã sửa của kế hoạch trước
   viecKh.value = v
+  noiHien = noiNho(c)
   await napKeHoach()
+  moLaiSua(c)
+}
+// ---- ô đã sửa nhớ theo thư mục + việc mang kế hoạch (18/11/2026 — nho-sua.ts): F5 rồi mở lại đúng thư mục, việc chưa đổi → về lại.
+// noiHien: thư mục của kế hoạch đang hiện (đổi thư mục: các ô bị bỏ — boSua — ghi vào đúng thư mục cũ, không vào thư mục vừa chọn)
+const noiNho = (c: ChonDoiTen) => `may_tho:${props.diaBanId}:${JSON.stringify(c)}`
+let noiHien = ''
+watch(() => JSON.stringify(sua), () => { if (viecKh.value) ghiNhoSua(noiHien, String(viecKh.value.id), sua) })
+function moLaiSua(c: ChonDoiTen) {
+  const v = viecKh.value, k = kh.value
+  if (!v || !k || daSua(sua) || JSON.stringify(chon.value) !== JSON.stringify(c)) return
+  const nho = docNhoSua(noiNho(c), String(v.id), k.bang.map(d => d.khoa))
+  if (!nho) return
+  Object.assign(sua, nho)
+  void napKeHoach()
+  thongBao(`Đã mở lại ${daSua(sua)} dòng đã sửa chưa đổi tên của thư mục này.`, 'info')
 }
 // việc đã xong không đổi nữa: nhớ bản đủ theo id, khỏi đọc lại mỗi lần nạp
 const daDoc = new Map<number, ViecTho>()
@@ -182,6 +203,14 @@ function doiChon(moi: string[]) {
 }
 const viecDoi = computed(() => nhanViecDoi(kh.value?.se_doi ?? 0, kh.value?.so_tach ?? 0))
 const daChamDong = computed(() => daSua(sua))
+// Ctrl / ⌘ + Enter: mở hộp xác nhận Đổi tên (như bấm nút — nút đang khóa thì thôi)
+const coDoi = computed(() => !!viecKh.value && !!kh.value?.se_doi && !dangTinh.value && !viecDoc.value)
+defineShortcuts({ meta_enter: { usingInput: true, handler: () => { if (coDoi.value && !document.querySelector('[role="dialog"]')) moDoi.value = true } } })
+usePhimTrang(() => [
+  ...(coDoi.value ? [{ nhan: viecDoi.value, kbds: ['meta', 'enter'], chay: () => { moDoi.value = true }, icon: bieuTuong('drive_file_rename_outline') }] : []),
+  { nhan: 'Ô mã dòng dưới (hoặc ↓)', kbds: ['enter'], nhom: 'Ô Mã GCN' },
+  { nhan: 'Ô mã dòng trên (hoặc ↑)', kbds: ['shift', 'enter'], nhom: 'Ô Mã GCN' },
+])
 
 // ảnh cắt dòng mã: tải bằng fetch (cần header phiên) rồi dựng URL blob; bỏ khi đổi kế hoạch / rời trang
 const anh = reactive<Record<string, string>>({})
@@ -372,8 +401,8 @@ const nhatKyDoi = computed(() => {
           </UButton>
         </template>
         <template #o-ma_may="{ dong }">
-          <UInput :model-value="maHien(dong)" size="sm" class="w-36" :aria-label="`Mã GCN ${tenDong(dong)}`" :disabled="dong.khoa_tt === 'da_tach'"
-                  @update:model-value="(v: string) => suaDong(dong.khoa, { ma: String(v ?? '') })" />
+          <UInput :model-value="maHien(dong)" size="sm" class="dt-o-ma w-36" :aria-label="`Mã GCN ${tenDong(dong)}`" :disabled="dong.khoa_tt === 'da_tach'"
+                  @update:model-value="(v: string) => suaDong(dong.khoa, { ma: String(v ?? '') })" @keydown="phimOMa" />
         </template>
       </BangDuLieu>
 
@@ -386,8 +415,10 @@ const nhatKyDoi = computed(() => {
           <template #content><BangChiDoc :cot="COT_XEM_TRUOC" :dong="kh.xem_truoc" :cao="360" /></template>
         </UCollapsible>
         <div class="flex items-center gap-3">
-          <UButton :label="viecDoi" :icon="bieuTuong('drive_file_rename_outline')" color="primary" size="lg"
-                   :disabled="!kh.se_doi || dangTinh || !!viecDoc" :loading="doiTen.dang.value" @click="moDoi = true" />
+          <UTooltip :text="viecDoi" :kbds="['meta', 'enter']">
+            <UButton :label="viecDoi" :icon="bieuTuong('drive_file_rename_outline')" color="primary" size="lg"
+                     :disabled="!kh.se_doi || dangTinh || !!viecDoc" :loading="doiTen.dang.value" @click="moDoi = true" />
+          </UTooltip>
           <span v-if="daChamDong" class="text-xs text-[var(--gtdd-chu-phu)]">{{ daChamDong }} dòng đã sửa trên bảng</span>
         </div>
       </div>
