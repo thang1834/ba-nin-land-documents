@@ -9,6 +9,9 @@ PUT    /api/v1/dia-ban/{id}/tep/{sha256}       quyền sửa — thân = nội d
 POST   /api/v1/dia-ban/{id}/don                quyền sửa — lưu đơn {ma_khach, ma, thon, ho_ten, mau, form, so_thua, nguon, tep{…}} → 201
                                                (ma_khach đã có → cập nhật đơn đó, giữ ngày lưu); mã trùng đơn khác → 409 trung_ma;
                                                kèm phien_ban (bản đã đọc — sửa đơn đã lưu trên bản web) mà đơn đã đổi → 409 du_lieu_doi.
+                                               Mã đã OCR ở một phiên của địa bàn (bảng ho_so) → 409 trung_ma "đã OCR ở phiên …" (đơn mới
+                                               hoặc đổi mã). Sửa đơn máy tính đổi mẫu → 422. Đơn đã chuyển vào OCR mà đổi mã / thôn / file
+                                               đơn / CCCD → gỡ phần của đơn ở OCR (dòng rà soát Loại bỏ) rồi về da_luu, trả go_ocr
                                                Đơn điện thoại đã sửa trên máy tính (form có o_nhap; bản ghi app giữ ở form.dien_thoai):
                                                điện thoại gửi lại đúng bản cũ → 200 không ghi gì, bản đã đổi → 409 da_sua_tren_may_tinh
                                                Lưu xong tự điền ô Thông tin chủ còn trống của thửa cần quy chủ (chu_don.dien_chu):
@@ -25,15 +28,17 @@ GET    /api/v1/dia-ban/{id}/don/in?ngay=&nguoi=  quyền xem — In cả ngày: 
 POST   /api/v1/dia-ban/{id}/don/chuyen         quyền sửa — {ngay?, ids?, nguoi?} → đơn đã lưu vào OCR đơn ĐKĐĐ (việc OCR mỗi thôn cho máy thợ)
 GET    /api/v1/don/{id}                        quyền xem — một đơn kèm form
 GET    /api/v1/don/{id}/tep/{loai}             quyền xem — don | cccd (PDF), chu_ky (PNG), truoc | sau (JPEG)
-POST   /api/v1/don/{id}/ky-bu                  quyền sửa — {phien_ban, chu_ky, don}: chữ ký + đơn dựng lại, giữ ngày lưu (xóa chữ ký chờ)
+POST   /api/v1/don/{id}/ky-bu                  quyền sửa — {phien_ban, chu_ky, don}: chữ ký + đơn dựng lại, giữ ngày lưu (xóa chữ ký chờ);
+                                               đơn đã chuyển: GCN.pdf mới thay ở việc OCR / hồ sơ quét / phiên, dòng rà soát giữ nguyên
 POST   /api/v1/don/{id}/bo-sung-cccd           quyền sửa — {phien_ban, cccd, truoc?, sau?}: thêm "<Mã> - GT.pdf" + ảnh thẻ vào đơn đã lưu
-                                               THIẾU CCCD (đơn, ngày lưu giữ nguyên); đã có CCCD 409 da_co_gt, đã chuyển 409 da_chuyen
+                                               THIẾU CCCD (đơn, ngày lưu giữ nguyên); đã có CCCD 409 da_co_gt; đã chuyển → bổ sung rồi gỡ
+                                               phần ở OCR, về da_luu (Chuyển vào OCR lại)
 GET    /api/v1/dia-ban/{id}/don/chua-ky        quyền xem — Ký bù trên điện thoại: đơn làm trên máy tính chưa ký, chưa có chữ ký chờ
                                                (khuôn GET /api/ky-bu của 8510: {ds: [{id, ho_ten, ma, thon, so_thua, ngay}]})
 POST   /api/v1/don/{id}/chu-ky-cho             quyền sửa — multipart anh (PNG / JPEG chữ ký): điện thoại ký bù → chữ ký chờ app máy tính
                                                dựng lại đơn (nút Ghép chữ ký ở trang Nhập đơn) rồi gọi /ky-bu; đơn đã ký 409 da_ky
-DELETE /api/v1/don/{id}?phien_ban=             quyền sửa — hủy đơn (đơn đã chuyển → 409); ô Thông tin chủ đơn đã tự điền trả về giá trị
-                                               trước (tra_chu = số thửa)
+DELETE /api/v1/don/{id}?phien_ban=             quyền sửa — hủy đơn (đơn đã chuyển: gỡ phần của đơn ở OCR trước — go_ocr); ô Thông tin chủ
+                                               đơn đã tự điền trả về giá trị trước (tra_chu = số thửa). Máy thợ đang OCR thôn → 409 dang_ocr
 GET    /api/v1/dia-ban/{id}/cau-hinh-app       quyền xem — cấu hình địa bàn cho app điện thoại làm đơn (tỉnh, xã, mã xã, xã cũ, thôn,
                                                thôn cũ, tờ bản đồ), đúng khuôn GET /api/dia-ban của máy chủ 8510 (config.cau_hinh_app)
 
@@ -65,7 +70,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
 from trung_tam import chu_don, dong_bo, nhat_ky
+from trung_tam import ho_so_quet as HQ
 from trung_tam import mo_hinh as M
+from trung_tam import viec as V
 from trung_tam import ra_soat as RS
 from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN
@@ -315,6 +322,147 @@ def _ghi_tai_len(phien, ai, dia_ban_id, sha256, co):
                   .on_conflict_do_nothing(index_elements=['dia_ban_id', 'tep_id']))
 
 
+# ------------------------------------------------------------------------------------------------------------ đơn và phiên OCR
+# 18/11/2026 — như sổ đơn trên máy (ui/api/routers/nhap_don.py: kiem_trung ddk=True, _luu_thay, xoa_da_luu, core/go_phien):
+# - mã đã OCR ở một phiên của địa bàn (hồ sơ quét / đơn ĐKĐĐ trong bảng ho_so) không lưu thành đơn mới được (409 trung_ma) — bấm hồ sơ
+#   OCR ở cột Theo ngày nạp vào form rồi Lưu cũng bị từ chối như trên máy;
+# - đơn đã chuyển vào OCR mà Lưu thay đổi (đổi mã / thôn / file đơn / CCCD), Bổ sung CCCD hay Hủy: phần của đơn ở OCR được gỡ
+#   (_go_ocr — việc OCR còn chờ thì bỏ đơn khỏi việc; đã OCR thì file bỏ khỏi hồ sơ quét đơn ĐKĐĐ của thôn, kết quả gỡ khỏi phiên:
+#   dòng rà soát Loại bỏ + ghi chú, như Thu hồi của trang Tiếp nhận) rồi đơn về Đã lưu để Chuyển vào OCR lại (Hủy: thành đã hủy). Máy
+#   chủ không tự ghi kết quả đơn vào phiên như máy quản trị (core/don_phien) — Bước 4 trên máy thợ OCR lại đơn đã sửa;
+# - ký bù đơn đã chuyển: thay "<Mã> - GCN.pdf" ở việc còn chờ / hồ sơ quét / bản sao trong phiên, dòng rà soát giữ nguyên (_thay_don_ocr
+#   — như core/don_phien.thay_don trên máy).
+GHI_CHU_SUA = 'Đơn đã sửa ở trang Nhập đơn đăng ký {luc} — chuyển vào OCR lại'
+GHI_CHU_BO_SUNG = 'Đơn bổ sung CCCD ở trang Nhập đơn đăng ký {luc} — chuyển vào OCR lại'
+GHI_CHU_HUY = 'Đơn đã hủy ở trang Nhập đơn đăng ký {luc}'
+
+
+def ma_da_ocr(phien, dia_ban_id, khoa):
+    """Phiên OCR của địa bàn đã có hồ sơ cùng khóa mã (config.khoa_ma_ho_so) → [mã phiên] (rỗng: chưa OCR) — như ho_so_da_ocr mà
+    chuyen.kiem_trung trên máy xét."""
+    config = TN.loi()[0]
+    return sorted({p for ma, p in phien.execute(select(M.HoSo.ma, M.PhienOcr.ma).join(M.PhienOcr, M.PhienOcr.id == M.HoSo.phien_ocr_id)
+                                                 .where(M.PhienOcr.dia_ban_id == dia_ban_id)) if config.khoa_ma_ho_so(ma) == khoa})
+
+
+def cau_da_ocr(ma, cac_phien):
+    return f'Mã {ma} đã OCR ở phiên {", ".join(cac_phien)} — không lưu thành đơn mới được (hồ sơ chụp trùng hoặc đọc sai mã).'
+
+
+def _viec_cho_cua(phien, d):
+    """Việc OCR đơn ĐKĐĐ lần chuyển gần nhất xếp cho đơn mà máy thợ chưa nhận (còn chờ, tệp vẫn nằm trong việc) → Viec | None. Máy thợ
+    đang OCR thôn của đơn → 409 dang_ocr (chưa đổi gì)."""
+    khoa_v = TN.khoa_ocr(d.thon, 'ddk')
+    dang = khoa_v and TN._viec_mo(phien, d.dia_ban_id, khoa_v, khoa_hang=True)
+    if dang and dang.trang_thai == 'dang_lam':
+        raise LoiApi(409, 'dang_ocr', f'Thôn {d.thon} đang chạy OCR đơn ĐKĐĐ — chờ xong rồi làm lại.', thon=[d.thon])
+    vid = (d.chuyen or {}).get('viec_id')
+    v = phien.execute(select(M.Viec).where(M.Viec.id == vid).with_for_update()).scalar() if vid else None
+    return v if v is not None and v.trang_thai == 'cho' and not (v.tham_so or {}).get('don_vi') else None
+
+
+def _phien_ddk_co(phien, d):
+    """Mã các phiên đơn ĐKĐĐ có thể đang giữ kết quả của đơn: phiên ddk_<thôn> của đơn + phiên ddk_ nào có hồ sơ cùng mã."""
+    config = TN.loi()[0]
+    try:
+        cac = {config.phien_ddk_cua(d.thon)}
+    except ValueError:
+        cac = set()
+    return sorted(cac | {p for p in ma_da_ocr(phien, d.dia_ban_id, d.khoa_ma) if p.startswith(config.PHIEN_DDK_TIEN_TO)})
+
+
+def _go_ocr(phien, ai, d, ghi_chu):
+    """Gỡ phần của đơn đã chuyển (da_chuyen) ở OCR — như core/go_phien khi sửa / xóa đơn trên máy và Thu hồi của trang Tiếp nhận
+    (TN.thu_hoi): việc còn chờ thì bỏ đơn khỏi việc (hết đơn thì hủy việc); không thì "<Mã>/…" bỏ khỏi hồ sơ quét đơn ĐKĐĐ của thôn và
+    kết quả gỡ khỏi các phiên ddk_ đang giữ (TN.go_ket_qua_ocr: dòng rà soát Loại bỏ, ghi chú `ghi_chu`). Máy thợ đang OCR thôn → 409
+    dang_ocr, chưa đổi gì. Bên gọi đặt lại trạng thái đơn. → {'luc', 'viec_id', 'bo_khoi_viec'?, 'ho_so_quet'?, 'phien': [...]}."""
+    config = TN.loi()[0]
+    v = _viec_cho_cua(phien, d)
+    luc = datetime.now(TN.GIO_VN)
+    ket = {'luc': luc.isoformat(timespec='seconds'), 'viec_id': (d.chuyen or {}).get('viec_id'), 'phien': []}
+    if v is not None:
+        ts = dict(v.tham_so)
+        ts['ho_so'] = [x for x in ts.get('ho_so') or () if x.get('id') != d.id]
+        if ts['ho_so']:
+            v.tham_so = ts
+            V._phat(phien, v, 'sua')
+        else:
+            V.huy(phien, v.id)
+        ket['bo_khoi_viec'] = True
+        return ket
+    try:
+        don_vi = config.ten_don_vi(d.thon)
+    except ValueError:
+        don_vi = None
+    if don_vi:
+        bo = [(duong, sha) for duong, (sha, _) in HQ.doc(phien, d.dia_ban_id, 'ddk', don_vi).items()
+              if '/' in duong and config.khoa_ma_ho_so(duong.split('/', 1)[0]) == d.khoa_ma]
+        if bo:
+            ket['ho_so_quet'] = HQ.ap_doi(phien, d.dia_ban_id, 'ddk', don_vi, bo, [], ai.nguoi.id)
+            dong_bo.phat(phien, 'sua', 'ho_so_quet', d.dia_ban_id, d.dia_ban_id, {'loai': 'ddk', 'don_vi': don_vi, **ket['ho_so_quet']})
+    lan = {'thoi_gian': ket['luc'], 'go_ho_so': d.ma, 'ly_do': ghi_chu}
+    for p in _phien_ddk_co(phien, d):
+        g = TN.go_ket_qua_ocr(phien, d.dia_ban_id, d.ma, p, ghi_chu, lan)
+        if g:
+            ket['phien'].append(g)
+    return ket
+
+
+def _ve_da_luu(phien, ai, d, ghi_chu):
+    """Đơn đã chuyển → gỡ phần ở OCR (_go_ocr) rồi về Đã lưu (cột Theo ngày tính là chưa chuyển — bấm Chuyển vào OCR lại); `chuyen`
+    giữ lần gỡ + lần chuyển trước."""
+    ket = _go_ocr(phien, ai, d, ghi_chu.format(luc=datetime.now(TN.GIO_VN).strftime('%d/%m/%Y %H:%M')))
+    cu = d.chuyen or {}
+    d.trang_thai, d.chuyen = 'da_luu', {'go': ket, 'truoc': {k: cu.get(k) for k in ('luc', 'viec_id', 'nguon') if k in cu}}
+    nhat_ky.ghi(phien, ai, 'go_ocr', DOI_TUONG, d.id, truoc={'trang_thai': 'da_chuyen', 'chuyen': cu}, sau={'go': ket},
+                dia_ban_id=d.dia_ban_id)
+    return ket
+
+
+def _thay_don_ocr(phien, d, tep_don_id):
+    """Ký bù đơn đã chuyển (như core/don_phien.thay_don trên máy): "<Mã> - GCN.pdf" mới thay ở việc còn chờ, ở hồ sơ quét đơn ĐKĐĐ
+    của thôn và bản sao trong phiên (tệp hồ sơ, sha trong JSON hồ sơ + manifest); dòng rà soát không đổi. Máy thợ đang OCR thôn → 409."""
+    config = TN.loi()[0]
+    t = phien.get(M.Tep, tep_don_id)
+    v = _viec_cho_cua(phien, d)
+    if d.chuyen:
+        tep = [({**x, 'sha256': t.sha256} if str(x.get('ten', '')).lower().endswith(' - gcn.pdf') else x) for x in d.chuyen.get('tep') or ()]
+        d.chuyen = {**d.chuyen, 'tep': tep}
+    if v is not None:
+        ts = dict(v.tham_so)
+        ts['ho_so'] = [({**x, 'tep': d.chuyen['tep']} if x.get('id') == d.id else x) for x in ts.get('ho_so') or ()]
+        v.tham_so = ts
+        V._phat(phien, v, 'sua')
+        return
+    try:
+        don_vi = config.ten_don_vi(d.thon)
+    except ValueError:
+        don_vi = None
+    if don_vi:
+        thay = [(duong, t.sha256, t.co) for duong in HQ.doc(phien, d.dia_ban_id, 'ddk', don_vi)
+                if '/' in duong and config.khoa_ma_ho_so(duong.split('/', 1)[0]) == d.khoa_ma and duong.lower().endswith(' - gcn.pdf')]
+        if thay:
+            HQ.ghi(phien, d.dia_ban_id, 'ddk', don_vi, thay)
+    for p in _phien_ddk_co(phien, d):
+        po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == d.dia_ban_id, M.PhienOcr.ma == p).with_for_update()).scalar()
+        if po is None:
+            continue
+        doi = set()
+        for hs in phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalars():
+            if config.khoa_ma_ho_so(hs.ma) != d.khoa_ma:
+                continue
+            for ht in phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars():
+                if ht.ten.lower().endswith(' - gcn.pdf'):
+                    ht.tep_id = t.id
+                    doi.add(ht.ten)
+            kq = dict(hs.ket_qua or {})
+            kq['documents'] = [({**x, 'sha256': t.sha256} if x.get('file') in doi else x) for x in kq.get('documents') or ()]
+            hs.ket_qua, hs.phien_ban, hs.sua_luc = {**kq, 'ky_bu': datetime.now(TN.GIO_VN).isoformat(timespec='seconds')}, hs.phien_ban + 1, func.now()
+        if doi and isinstance(po.manifest, dict):
+            po.manifest = {**po.manifest, 'files': [({**e, 'sha256': t.sha256, 'kich_thuoc': t.co} if e.get('ten_file') in doi else e)
+                                                    for e in po.manifest.get('files') or ()]}
+
+
 # ------------------------------------------------------------------------------------------------------------ tệp
 @router.post('/dia-ban/{id_}/tep/thieu')
 def tep_thieu(id_: int, vao: DanhSachBam, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
@@ -375,8 +523,14 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
     if trung is not None:
         raise LoiApi(409, 'trung_ma', f'Mã {ma} đã có đơn khác lưu ngày {trung.ngay_luu.strftime("%d/%m/%Y")} ({trung.ho_ten or "chưa có tên"}) '
                                       '— sửa đơn đó thay vì lưu đơn mới.', hien_tai=ra_don(trung))
+    if d is None or khoa != d.khoa_ma:
+        # mã đã OCR ở phiên nào của địa bàn (như chuyen.kiem_trung ddk=True trên máy) — kể cả hồ sơ OCR vừa bấm nạp vào form
+        da_ocr = ma_da_ocr(phien, id_, khoa)
+        if da_ocr:
+            raise LoiApi(409, 'trung_ma', cau_da_ocr(ma, da_ocr), phien=da_ocr)
     gia_tri = {'ma': ma, 'khoa_ma': khoa, 'thon': thon, 'ho_ten': ' '.join(vao.ho_ten.split()), 'mau': vao.mau, 'form': vao.form,
                'so_thua': vao.so_thua, **tep}
+    go_ocr = None
     if d is None:
         d = M.DonDkdd(dia_ban_id=id_, ma_khach=vao.ma_khach, ngay_luu=TN.hom_nay(), nguon=vao.nguon, nguoi_dung_id=ai.nguoi.id,
                       thiet_bi_id=ai.thiet_bi.id, **gia_tri)
@@ -389,11 +543,17 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
     else:
         if not cua_toi(ai, d):
             raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
-        if d.trang_thai == 'huy':                  # đã chuyển vào OCR vẫn sửa được (18/11/2026 — như sổ đơn trên máy), giữ trạng thái
+        if d.trang_thai == 'huy':                  # đã chuyển vào OCR vẫn sửa được (18/11/2026 — như sổ đơn trên máy)
             raise LoiApi(409, 'da_huy', 'Đơn này đã hủy — không lưu đè được.', hien_tai=ra_don(d))
         if vao.phien_ban is not None and vao.phien_ban != d.phien_ban:
             raise LoiApi(409, DU_LIEU_DOI, 'Đơn này vừa được người khác sửa (hoặc vừa ký bù) — chưa lưu; bấm lại đơn ở cột Theo ngày để '
                                            'lấy bản mới rồi sửa lại.', hien_tai=ra_don(d))
+        RS.loi()
+        from core import don_dang_ky as DD
+        if vao.nguon == 'may_tinh' and d.mau in DD.MAU and vao.mau != d.mau:
+            # như _luu_thay trên máy (12/11/2026): đơn đã lưu sửa được nội dung, không chuyển loại đơn — trang khóa ô Mẫu đơn khi sửa
+            raise LoiApi(422, DU_LIEU_SAI, f'Đơn đã lưu là mẫu {DD.nhan_mau(d.mau)} — sửa được nội dung, không đổi được loại đơn. Muốn '
+                                           'đổi loại: hủy đơn này ở cột Theo ngày rồi nhập đơn mới.', truong='mau')
         sua_may_tinh = d.nguon == 'dien_thoai' and isinstance((d.form or {}).get('o_nhap'), dict)
         if vao.nguon == 'dien_thoai' and vao.phien_ban is None and sua_may_tinh:
             # đơn điện thoại đã sửa trên máy tính (bản web, 17/11/2026): điện thoại gửi lại đúng bản đã gửi trước lần sửa đó (gửi lại cả
@@ -410,6 +570,11 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
             # đơn sổ đơn máy quản trị đẩy lên: giữ dấu lần đẩy để lượt đẩy sau (máy không đổi) không đè bản sửa ở đây (routers/nhap.py)
             gia_tri['form'] = {**gia_tri['form'], 'may_quan_tri': d.form['may_quan_tri']}
         truoc = {'ma': d.ma, 'thon': d.thon, 'ho_ten': d.ho_ten}
+        if d.trang_thai == 'da_chuyen' and (khoa != d.khoa_ma or thon != d.thon
+                                            or any(c in gia_tri and gia_tri[c] != getattr(d, c) for c in ('tep_don_id', 'tep_cccd_id'))):
+            # đơn đã chuyển vào OCR mà đổi mã / thôn / file đơn / CCCD (như Lưu thay đổi trên máy gỡ kết quả cũ khỏi phiên): gỡ phần ở
+            # OCR theo mã + thôn CŨ rồi về Đã lưu — Chuyển vào OCR lại. Điện thoại gửi lại đúng tệp cũ: không đổi gì ở OCR.
+            go_ocr = _ve_da_luu(phien, ai, d, GHI_CHU_SUA)
         for k, v in gia_tri.items():
             setattr(d, k, v)
         d.phien_ban, d.sua_luc = d.phien_ban + 1, func.now()
@@ -421,7 +586,7 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
     phien.flush()
     phien.refresh(d)
     return dong_bo.tra_loi(phien, lap, ma_http, {**ra_don(d, _sha_cua(phien, [d]), form=True), 'dien_chu': chu['dien'],
-                                                 'lech_chu': chu['lech']})
+                                                 'lech_chu': chu['lech'], **({'go_ocr': go_ocr} if go_ocr else {})})
 
 
 @router.get('/dia-ban/{id_}/don')
@@ -632,6 +797,8 @@ def ky_bu(id_: int, vao: KyBuVao, request: Request, ai: NguoiHienTai = DANG_NHAP
         raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
     d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, vao.phien_ban, {**tep, 'ky_bu_luc': func.now(), 'chu_ky_cho_tep_id': None,
                                                                 'chu_ky_cho_luc': None, 'chu_ky_cho_boi': ''}, ra_don)
+    if d.trang_thai == 'da_chuyen':
+        _thay_don_ocr(phien, d, tep['tep_don_id'])        # đơn đã ký thay bản chưa ký ở OCR, dòng rà soát giữ nguyên (như trên máy)
     nhat_ky.ghi(phien, ai, 'ky_bu', DOI_TUONG, d.id, sau={'ma': d.ma}, dia_ban_id=d.dia_ban_id)
     _phat(phien, 'sua', d)
     return dong_bo.tra_loi(phien, lap, 200, ra_don(d, _sha_cua(phien, [d])))
@@ -642,8 +809,9 @@ def bo_sung_cccd(id_: int, vao: BoSungCccdVao, request: Request, ai: NguoiHienTa
                  lap: YeuCauLap = KHOA_LAP):
     """Bổ sung CCCD cho đơn đã lưu thiếu thẻ (17/11/2026 — nút Bổ sung CCCD ở hộp Lưu lên máy chủ của bản web, như bo_sung của
     POST /api/nhap-don/luu-ho-so trên máy): chỉ thêm "<Mã> - GT.pdf" + ảnh hai mặt thẻ đã tải lên kho của địa bàn, đơn và ngày lưu giữ
-    nguyên. Đơn đã có CCCD → 409 da_co_gt (không đè — thay thẻ thì sửa đơn rồi Lưu thay đổi); đã chuyển vào OCR (việc OCR đã nhận danh
-    sách tệp) → 409 da_chuyen; đã hủy → 409 da_huy; đơn đã đổi từ lúc đọc → 409 du_lieu_doi."""
+    nguyên. Đơn đã có CCCD → 409 da_co_gt (không đè — thay thẻ thì sửa đơn rồi Lưu thay đổi); đã hủy → 409 da_huy; đơn đã đổi từ lúc
+    đọc → 409 du_lieu_doi. Đơn đã chuyển vào OCR (18/11/2026 — trên máy bổ sung được và dòng báo cáo dựng lại theo thẻ): bổ sung rồi gỡ
+    phần của đơn ở OCR (_ve_da_luu) — đơn về Đã lưu, Chuyển vào OCR lại để đọc cả CCCD; máy thợ đang OCR thôn đó → 409 dang_ocr."""
     d = _don(phien, ai, id_, 'sua')
     kho = _kho(request)
     cu = dong_bo.lap_lai(phien, ai, lap)
@@ -652,15 +820,15 @@ def bo_sung_cccd(id_: int, vao: BoSungCccdVao, request: Request, ai: NguoiHienTa
     tep = _tep_ids(phien, kho, d.dia_ban_id, TepDon(cccd=vao.cccd, truoc=vao.truoc, sau=vao.sau))
     if d.trang_thai == 'huy':
         raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
-    if d.trang_thai == 'da_chuyen':
-        raise LoiApi(409, 'da_chuyen', 'Đơn này đã chuyển vào OCR — không bổ sung CCCD ở đây được nữa.', hien_tai=ra_don(d))
     if co_gt(d):
         raise LoiApi(409, 'da_co_gt', f'Đơn {d.ma} đã có CCCD — không đè; muốn thay CCCD thì bấm đơn đó ở cột Theo ngày, chọn lại ảnh thẻ '
                                       'rồi bấm Lưu thay đổi.', hien_tai=ra_don(d))
     d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, vao.phien_ban, tep, ra_don)
+    go_ocr = _ve_da_luu(phien, ai, d, GHI_CHU_BO_SUNG) if d.trang_thai == 'da_chuyen' else None
     nhat_ky.ghi(phien, ai, 'bo_sung_cccd', DOI_TUONG, d.id, sau={'ma': d.ma}, dia_ban_id=d.dia_ban_id)
+    phien.flush()
     _phat(phien, 'sua', d)
-    return dong_bo.tra_loi(phien, lap, 200, ra_don(d, _sha_cua(phien, [d])))
+    return dong_bo.tra_loi(phien, lap, 200, {**ra_don(d, _sha_cua(phien, [d])), **({'go_ocr': go_ocr} if go_ocr else {})})
 
 
 @router.get('/dia-ban/{id_}/don/chua-ky')
@@ -709,13 +877,17 @@ def huy(id_: int, phien_ban: int = Query(...), ai: NguoiHienTai = DANG_NHAP, phi
     cu = dong_bo.lap_lai(phien, ai, lap)
     if cu is not None:
         return cu
-    if d.trang_thai == 'da_chuyen':
-        raise LoiApi(409, 'da_chuyen', 'Đơn đã chuyển vào OCR — không hủy được.')
-    d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, phien_ban, {'trang_thai': 'huy'}, ra_don)
-    nhat_ky.ghi(phien, ai, 'huy', DOI_TUONG, d.id, truoc={'trang_thai': 'da_luu'}, sau={'trang_thai': 'huy'}, dia_ban_id=d.dia_ban_id)
+    truoc = d.trang_thai
+    # đơn đã chuyển vào OCR (18/11/2026 — như Xóa đơn trên máy): gỡ phần của đơn ở OCR (dòng rà soát Loại bỏ) rồi mới hủy; phiên bản
+    # lệch → cap_nhat 409, cả lần gỡ cũng không ghi (một giao dịch)
+    go_ocr = _go_ocr(phien, ai, d, GHI_CHU_HUY.format(luc=datetime.now(TN.GIO_VN).strftime('%d/%m/%Y %H:%M'))) if truoc == 'da_chuyen' else None
+    d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, phien_ban, {'trang_thai': 'huy', **({'chuyen': {**(d.chuyen or {}), 'go': go_ocr}}
+                                                                                   if go_ocr else {})}, ra_don)
+    nhat_ky.ghi(phien, ai, 'huy', DOI_TUONG, d.id, truoc={'trang_thai': truoc}, sau={'trang_thai': 'huy', **({'go': go_ocr} if go_ocr else {})},
+                dia_ban_id=d.dia_ban_id)
     _phat(phien, 'sua', d)
     chu = chu_don.dien_chu(phien, ai, d, xoa=True)      # ô Thông tin chủ đơn này đã tự điền trả về giá trị trước
-    return dong_bo.tra_loi(phien, lap, 200, {**ra_don(d), 'tra_chu': chu['tra']})
+    return dong_bo.tra_loi(phien, lap, 200, {**ra_don(d), 'tra_chu': chu['tra'], **({'go_ocr': go_ocr} if go_ocr else {})})
 
 
 @router.post('/dia-ban/{id_}/don/chuyen')

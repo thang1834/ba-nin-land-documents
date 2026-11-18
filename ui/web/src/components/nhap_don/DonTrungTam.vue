@@ -29,6 +29,7 @@
 // 18/11/2026 (người dùng: "chuột phải vào đơn để preview đơn, không hiển thị ở đây"; "chuột phải vào từng đơn để xuất file thủ công"):
 // bỏ nút PDF cuối hàng đơn; menu chuột phải thêm Xem PDF đơn / CCCD, Xuất Word (.docx) (GET /dia-ban/{id}/nhap-don/da-luu/{đơn}/word —
 // dựng trên máy chủ từ dữ liệu đã lưu), Xuất PDF (tải "<Mã> - GCN.pdf").
+// 18/11/2026 — Hủy đơn có cả ở đơn đã chuyển vào OCR (như Xóa đơn trên máy): máy chủ gỡ phần của đơn ở OCR (dòng rà soát Loại bỏ) rồi hủy.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
@@ -252,6 +253,7 @@ async function taiVeTep(duong: string, ten: string) {
 }
 const taiHoSo = (h: HoSoDdk) => taiVeTep(`/api/v1/ho-so-ddk/${h.id}/tep/don`, `${h.ma} - GCN.pdf`)
 const MUC_SUA = 'Sửa đơn'
+const CAU_HUY_DA_CHUYEN = 'Đơn đã chuyển vào OCR: kết quả OCR của đơn được gỡ khỏi phiên (dòng rà soát thành Loại bỏ).'
 function cauDon(d: DonTt): string {
   return [d.ho_ten, d.ma, d.nguoi_lam ? `${NHAN_NGUOI_LAM}: ${d.nguoi_lam}` : '', cauBamDon(d, !!props.suaDuoc)].filter(Boolean).join('\n')
 }
@@ -266,7 +268,8 @@ function mucChuotPhai(d: DonTt) {
       onSelect: () => { void taiVeTep(`/api/v1/dia-ban/${diaBan.value}/nhap-don/da-luu/${d.id}/word`, 'Don_dang_ky.docx') } },
     ...(d.tep.don ? [{ label: MUC_XUAT_PDF, icon: bieuTuong('tai'), onSelect: () => { void taiVeTep(duongPdf(d), `${d.ma} - GCN.pdf`) } }] : []),
     ...(d.chu_ky_cho ? [{ label: 'Ghép chữ ký', icon: bieuTuong('edit'), onSelect: () => { void ghepChuKy(d) } }] : []),
-    ...(d.trang_thai === 'da_luu' ? [{ label: 'Hủy đơn', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
+    // đơn đã chuyển vào OCR cũng hủy được (18/11/2026 — như Xóa đơn trên máy): máy chủ gỡ phần của đơn ở OCR trước
+    ...(d.trang_thai !== 'huy' ? [{ label: 'Hủy đơn', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
   ]
 }
 </script>
@@ -359,7 +362,8 @@ function mucChuotPhai(d: DonTt) {
       <template #body>
         <p v-if="hoi === 'chuyen'" class="text-sm">Chuyển {{ ds?.tong.chua_chuyen }} đơn đã lưu{{ tenNguoiLoc ? ` của ${tenNguoiLoc}` : '' }} ngày {{ ds ? nhanNgay(ds.ngay) : '' }} vào OCR đơn ĐKĐĐ — máy
           thợ tải đơn về thư mục đơn đã ký của từng thôn rồi chạy Bước 4.</p>
-        <p v-else-if="donHuy" class="text-sm">Hủy đơn <code>{{ donHuy.ma }}</code> ({{ donHuy.ho_ten }})? File đơn vẫn giữ trên máy chủ.</p>
+        <p v-else-if="donHuy" class="text-sm">Hủy đơn <code>{{ donHuy.ma }}</code> ({{ donHuy.ho_ten }})? File đơn vẫn giữ trên máy chủ.{{
+          donHuy.trang_thai === 'da_chuyen' ? ` ${CAU_HUY_DA_CHUYEN}` : '' }}</p>
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">

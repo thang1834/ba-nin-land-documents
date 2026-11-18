@@ -21,7 +21,7 @@ POST /api/v1/dia-ban/{id}/nhap-don/dung-don         quyền sửa — dựng đ�
                                                     sha256): {ma, thon, thon_ds, mau, ho_ten, so_thua, canh_bao, ngay (ngày in trên
                                                     đơn), tep {don, cccd, chu_ky, truoc, sau} base64}; chi_kiem → chỉ mã + thôn + da_co
                                                     (đơn đã lưu cùng mã — sua_id: đơn đang sửa không tính; thiếu CCCD → nút Bổ sung
-                                                    CCCD); chu_ky (base64) + ngay: ký bù
+                                                    CCCD; mã đã OCR ở phiên nào → phien_ocr, Lưu bị từ chối); chu_ky (base64) + ngay: ký bù
 POST /api/v1/dia-ban/{id}/nhap-don/mo-da-luu        quyền sửa — {id}: nạp một đơn đã lưu (don_dkdd, còn `da_luu`, có ô nhập đã giữ lúc lưu)
                                                     vào form để sửa, khuôn POST /api/nhap-don/da-luu/mo của 8501: {id, ma, thon, mau,
                                                     form, luu_luc, phien, co_chu_ky, ngay_don} + ma_khach, phien_ban (trang gửi lại ở
@@ -29,7 +29,8 @@ POST /api/v1/dia-ban/{id}/nhap-don/mo-da-luu        quyền sửa — {id}: nạ
                                                     ký + hai mặt thẻ đã lưu. Đơn điện thoại gửi (app Bá Nin Quét, chưa sửa trên máy
                                                     tính): bản ghi của app đổi sang ô nhập bằng core/nhap_don_form.form_dien_thoai, kèm
                                                     tu_dien_thoai + canh_bao (câu cho dải Đơn đã lưu: dựng lại đơn từ mẫu, giữ GT.pdf,
-                                                    phần không đưa được vào form). Đơn đã chuyển vào OCR → 409 da_chuyen, đã hủy → 409
+                                                    phần không đưa được vào form). Đơn đã chuyển vào OCR: mở được, kèm câu nhắc (Lưu
+                                                    thay đổi gỡ kết quả OCR cũ, đơn về Đã lưu); đã hủy → 409
                                                     da_huy, không có ô nhập lẫn bản ghi app → 422 khong_co_form
 
 Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POST (không lên URL), trả lời no-store, không ghi nhật ký nội dung.
@@ -66,7 +67,7 @@ from trung_tam.csdl import PHIEN
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.routers import don_mo as DM
-from trung_tam.routers.don_dkdd import cau_hinh_cua, co_gt, cua_toi
+from trung_tam.routers.don_dkdd import cau_hinh_cua, co_gt, cua_toi, ma_da_ocr
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -480,15 +481,22 @@ def _da_co(phien, ai, db_id, ma, sua_id):
     409 trung_ma), như `da_co` của POST /api/nhap-don/luu-ho-so/kiem trên máy: {id, thon, ho_ten, ngay (dd/mm/yyyy), co_gt, trang_thai,
     phien_ban}; đơn đó còn `da_luu` mà thiếu CCCD → trang hiện nút Bổ sung CCCD (POST /don/{id}/bo-sung-cccd). sua_id: đơn đã lưu đang
     sửa — chính nó không tính. Không có → None. Đơn đó của NGƯỜI KHÁC (người hỏi không phải quản trị viên — don_dkdd.cua_toi): chỉ trả
-    ngày + trạng thái kèm `cua_nguoi_khac` (không id, thôn, họ tên — trang báo trùng mã, không cho bổ sung / sửa)."""
+    ngày + trạng thái kèm `cua_nguoi_khac` (không id, thôn, họ tên — trang báo trùng mã, không cho bổ sung / sửa). Không có đơn mà mã
+    đã OCR ở phiên nào của địa bàn (18/11/2026 — như chuyen.kiem_trung ddk=True trên máy; cả hồ sơ OCR bấm nạp vào form ở cột Theo ngày)
+    → {'id': 0, …, 'trang_thai': 'da_ocr', 'phien_ocr': [mã phiên]} — Lưu sẽ bị từ chối; đơn đang sửa giữ mã cũ thì không tính."""
     config, ingest = TN.loi()[:2]
-    cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == db_id, M.DonDkdd.khoa_ma == config.khoa_ma_ho_so(ingest.ma_tu_thu_muc(ma) or ma),
-                                  M.DonDkdd.trang_thai != 'huy')
-    if sua_id:
-        cau = cau.where(M.DonDkdd.id != _id_don(sua_id, 'sua_id'))
+    khoa = config.khoa_ma_ho_so(ingest.ma_tu_thu_muc(ma) or ma)
+    cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == db_id, M.DonDkdd.khoa_ma == khoa, M.DonDkdd.trang_thai != 'huy')
+    sua = _id_don(sua_id, 'sua_id') if sua_id else None
+    if sua:
+        cau = cau.where(M.DonDkdd.id != sua)
     d = phien.execute(cau.order_by(M.DonDkdd.id.desc()).limit(1)).scalar()
     if d is None:
-        return None
+        if sua and phien.execute(select(M.DonDkdd.khoa_ma).where(M.DonDkdd.id == sua, M.DonDkdd.dia_ban_id == db_id)).scalar() == khoa:
+            return None
+        da_ocr = ma_da_ocr(phien, db_id, khoa)
+        return {'id': 0, 'thon': '', 'ho_ten': '', 'ngay': '', 'co_gt': True, 'trang_thai': 'da_ocr', 'phien_ban': 0,
+                'phien_ocr': da_ocr} if da_ocr else None
     if not cua_toi(ai, d):
         return {'id': 0, 'thon': '', 'ho_ten': '', 'ngay': d.ngay_luu.strftime('%d/%m/%Y'), 'co_gt': True, 'trang_thai': d.trang_thai,
                 'phien_ban': 0, 'cua_nguoi_khac': True}
@@ -574,7 +582,8 @@ ANH_DA_LUU = {'chu_ky': 'tep_chu_ky_id', 'truoc': 'tep_truoc_id', 'sau': 'tep_sa
 # dải Đơn đã lưu khi nạp đơn điện thoại gửi (17/11/2026) — cùng câu ở docs/giao-dien.md mục 3c
 CAU_DT_DUNG_LAI = ('Đơn điện thoại gửi: Lưu thay đổi dựng lại "{ma} - GCN.pdf" từ mẫu (thay bản điện thoại gửi); sau đó điện thoại sửa '
                    'rồi gửi lại đơn này sẽ bị từ chối, không đè bản sửa ở đây.')
-CAU_DA_CHUYEN = 'Đơn đã chuyển vào OCR: Lưu lên máy chủ chỉ sửa đơn này, kết quả OCR đã có không tự đổi.'
+CAU_DA_CHUYEN = ('Đơn đã chuyển vào OCR: Lưu thay đổi gỡ kết quả OCR cũ của đơn khỏi phiên (dòng rà soát Loại bỏ) và đưa đơn về Đã lưu '
+                 '— bấm Chuyển vào OCR để OCR lại.')
 CAU_DT_GT = 'CCCD: giữ "{ma} - GT.pdf" điện thoại gửi (không có ảnh hai mặt thẻ để nạp vào form); chọn ảnh thẻ mới thì thay.'
 
 
@@ -583,8 +592,8 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
     """Nạp một đơn đã lưu vào form để sửa — như POST /api/nhap-don/da-luu/mo của 8501: đơn đang mở MỚI của người dùng (thành phiên đơn
     của trang; điện thoại đã ghép chụp lại CCCD / ký lại vào đó) chép sẵn chữ ký + hai mặt thẻ ĐÃ xử lý của đơn (không xử lý lại), họ tên
     / số CCCD của phiên lấy từ ô đã lưu (trang không điền đè ô đã sửa tay). Trả ô nhập đã giữ lúc lưu (form.o_nhap) + ma_khach, phien_ban
-    để trang lưu lại ĐÚNG đơn này (POST /dia-ban/{id}/don — đơn đã đổi từ lúc đọc → 409 du_lieu_doi). Không đổi gì ở đơn đã lưu. Chỉ đơn
-    còn `da_luu`: đã chuyển vào OCR / đã hủy → 409. Đơn điện thoại gửi (17/11/2026): ô nhập dựng từ bản ghi app (form_dien_thoai), ngày
+    để trang lưu lại ĐÚNG đơn này (POST /dia-ban/{id}/don — đơn đã đổi từ lúc đọc → 409 du_lieu_doi). Không đổi gì ở đơn đã lưu. Đã hủy → 409;
+    đơn đã chuyển vào OCR mở được kèm CAU_DA_CHUYEN. Đơn điện thoại gửi (17/11/2026): ô nhập dựng từ bản ghi app (form_dien_thoai), ngày
     in trên đơn = ngày của đơn trên điện thoại; app chỉ gửi chữ ký + "GT.pdf" (không ảnh hai mặt thẻ) nên phiên chỉ có chữ ký."""
     _dia_ban(phien, ai, id_, 'sua')
     don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(vao.id, 'id'), M.DonDkdd.dia_ban_id == id_)).scalar()
