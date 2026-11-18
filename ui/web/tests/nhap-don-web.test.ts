@@ -279,6 +279,11 @@ describe('Nhập đơn trên bản web', () => {
     // đơn trùng mã là của người khác (máy chủ không trả thôn, họ tên): chỉ báo trùng, không mời sửa / bổ sung
     const khac: DaCoTt = { id: 0, thon: '', ho_ten: '', ngay: '10/11/2026', co_gt: true, trang_thai: 'da_luu', phien_ban: 0, cua_nguoi_khac: true }
     expect(cauDaCo('M1', khac, true)).toBe('Mã M1 đã có đơn do người khác lưu ngày 10/11/2026 — Lưu sẽ bị từ chối, không lưu trùng được; báo quản trị viên.')
+    // đơn đã chuyển thiếu CCCD: chỉ cách thêm thẻ bằng Lưu thay đổi (18/11/2026)
+    expect(cauDaCo('M1', { ...dc, trang_thai: 'da_chuyen' }, false)).toContain('muốn sửa hay thêm CCCD thì bấm đơn đó ở cột Theo ngày rồi Lưu thay đổi.')
+    // không có đơn nhưng mã đã OCR ở phiên (18/11/2026 — như trên máy; cả hồ sơ OCR bấm nạp vào form): Lưu bị từ chối
+    const ocr: DaCoTt = { id: 0, thon: '', ho_ten: '', ngay: '', co_gt: true, trang_thai: 'da_ocr', phien_ban: 0, phien_ocr: ['ddk_hai'] }
+    expect(cauDaCo('M1', ocr, false)).toBe('Mã M1 đã OCR ở phiên ddk_hai — Lưu sẽ bị từ chối, không lưu thành đơn mới được (hồ sơ chụp trùng hoặc đọc sai mã).')
   })
 
   it('quản trị viên xem đơn của mọi người: ô Người làm, tham số lọc, đường và câu của In cả ngày', () => {

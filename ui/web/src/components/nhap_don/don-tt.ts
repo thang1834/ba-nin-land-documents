@@ -27,7 +27,9 @@ export interface DonMoTt {
  *  17/11/2026): lưu đơn mới trùng mã bị từ chối; đơn đó còn `da_luu` mà thiếu CCCD → nút Bổ sung CCCD. ngay: dd/mm/yyyy. */
 export interface DaCoTt { id: number; thon: string; ho_ten: string; ngay: string; co_gt: boolean; trang_thai: string; phien_ban: number
   /** Đơn trùng mã là của NGƯỜI KHÁC (người hỏi không phải quản trị viên): máy chủ chỉ cho biết ngày — không sửa / bổ sung được. */
-  cua_nguoi_khac?: boolean }
+  cua_nguoi_khac?: boolean
+  /** Không có đơn nhưng mã đã OCR ở các phiên này (18/11/2026 — như trên máy; cả hồ sơ OCR bấm nạp vào form): Lưu bị từ chối. */
+  phien_ocr?: string[] }
 /** Kết quả /api/nhap-don/dung-don (tệp base64; null = không có). ngay: ngày in trên đơn vừa dựng (yyyy-mm-dd — máy chủ trung tâm trả). */
 export interface DungDon {
   ma: string; thon: string; thon_ds: string[]; mau: string; ho_ten: string; so_thua: number; canh_bao: string[]; ngay?: string
@@ -292,8 +294,11 @@ export async function boSungCccdTt(diaBan: number, dc: DaCoTt, than: object): Pr
  *  boSung: đơn đó thiếu CCCD, còn sửa được và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD. */
 export function cauDaCo(ma: string, dc: DaCoTt, boSung: boolean): string {
   if (dc.cua_nguoi_khac) return `Mã ${ma} đã có đơn do người khác lưu ngày ${dc.ngay} — Lưu sẽ bị từ chối, không lưu trùng được; báo quản trị viên.`
+  if (dc.phien_ocr?.length) return `Mã ${ma} đã OCR ở phiên ${dc.phien_ocr.join(', ')} — Lưu sẽ bị từ chối, không lưu thành đơn mới được (hồ sơ chụp trùng hoặc đọc sai mã).`
   const dau = `Đơn ${ma} đã lưu ở thôn ${dc.thon} ngày ${dc.ngay}${dc.ho_ten ? ` (${dc.ho_ten})` : ''}`
-  if (dc.trang_thai !== 'da_luu') return `${dau} và đã chuyển vào OCR — Lưu sẽ bị từ chối, không đè.`
+  if (dc.trang_thai !== 'da_luu') {
+    return `${dau} và đã chuyển vào OCR — Lưu sẽ bị từ chối, không đè; muốn sửa${dc.co_gt ? '' : ' hay thêm CCCD'} thì bấm đơn đó ở cột Theo ngày rồi Lưu thay đổi.`
+  }
   if (dc.co_gt) return `${dau}, đủ CCCD — Lưu sẽ bị từ chối, không đè; muốn sửa thì bấm đơn đó ở cột Theo ngày.`
   return boSung ? `${dau} nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm trang CCCD vào đơn đó (đơn và ngày lưu giữ nguyên).`
     : `${dau} nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.`
