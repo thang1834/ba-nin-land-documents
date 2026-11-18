@@ -11,7 +11,7 @@
 // su_kien_id của lần đọc địa bàn) — việc máy thợ xong, báo cáo, bàn giao, Bước 1, quy chủ… thì nạp lại ngầm (napLaiNgam: không khung
 // chờ, không chụp mốc), gom sự kiện dồn dập; rời trang / đổi địa bàn thì thôi nghe.
 // Thành phần Nuxt UI: USkeleton (KhungCho) lúc nạp lần đầu và lúc tính tab Theo thời gian, UBadge ở dòng phụ của ô số, UProgressGroup
-// "Rà soát cả địa bàn" (đã kiểm / loại bỏ / chưa kiểm cộng từ bảng theo thôn), UAccordion hai khối gập của tab Hồ sơ OCR, UEmpty cho
+// "Rà soát cả địa bàn" (đã kiểm / loại bỏ / chưa kiểm cộng từ bảng theo thôn), UEmpty cho
 // phần chưa có dữ liệu.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -66,10 +66,10 @@ const coWeb = laWeb()                              // bản web: số liệu t�
 const CAU_MOC = `Rà soát và sổ theo dõi không có giờ, nên trang chụp mốc mỗi ngày khi mở (${coWeb ? 'lưu trên máy chủ' : 'thư mục `tien_do/` của địa bàn'}) — đường bắt đầu từ ngày mốc đầu tiên.`
 const TABS = [
   { label: 'Quy chủ và phân loại', value: 'quy_chu', slot: 'quy_chu' as const },
+  { label: 'Tờ bản đồ', value: 'to_ban_do', slot: 'to_ban_do' as const },
   { label: 'Hồ sơ OCR theo thôn', value: 'ocr', slot: 'ocr' as const },
   { label: 'Theo thời gian', value: 'thoi_gian', slot: 'thoi_gian' as const },
   { label: 'Báo cáo ngày', value: 'bao_cao_ngay', slot: 'bao_cao_ngay' as const },
-  { label: 'Mọi địa bàn', value: 'moi_dia_ban', slot: 'moi_dia_ban' as const },
 ]
 // 12/11/2026: tab đang xem nằm ở ?tab= của địa chỉ — đọc đủ mọi tab lúc mở trang (giá trị lạ → tab đầu), đổi tab thì ghi lại bằng
 // router.replace (không thêm mục lịch sử); địa chỉ đổi khi vẫn ở trang (bấm mục Tiến độ ở thanh bên, liên kết ?tab=…) thì tab theo
@@ -190,12 +190,15 @@ const COT_PHAN_LOAI: Cot[] = [
 const COT_THEO_TO: Cot[] = [
   { khoa: 'thon', nhan: 'Thôn' }, { khoa: 'so_thua', nhan: 'Thửa', so: true }, { khoa: 'con_quy_chu', nhan: 'Chưa quy chủ', so: true },
   { khoa: 'da_thu_gcn', nhan: 'Đã thu GCN', so: true }, { khoa: 'da_nop_don', nhan: 'Đã nộp đơn ĐKĐĐ', so: true },
-  { khoa: 'con_ho_so', nhan: 'Còn thu hồ sơ / đơn', so: true }, { khoa: 'to_2_cap', nhan: 'Tờ 2 cấp (sau quy đổi)' },
-  { khoa: 'to_3_cap', nhan: 'Tờ 3 cấp (trước quy đổi)' },
+  { khoa: 'con_ho_so', nhan: 'Còn thu hồ sơ / đơn', so: true },
+]
+// 18/11/2026 (người dùng: "tờ bản đồ để 1 tab"): cột tờ của từng thôn sang tab Tờ bản đồ, tab Quy chủ chỉ giữ số liệu theo thôn
+const COT_TO: Cot[] = [
+  { khoa: 'thon', nhan: 'Thôn' }, { khoa: 'to_2_cap', nhan: 'Tờ 2 cấp (sau quy đổi)' }, { khoa: 'to_3_cap', nhan: 'Tờ 3 cấp (trước quy đổi)' },
 ]
 // cột thôn cũ chỉ hiện khi địa bàn có khai thon.json "thon_cu" (11/11/2026)
-const cotTheoTo = computed<Cot[]>(() => db.value?.theo_to?.co_thon_cu
-  ? [...COT_THEO_TO, { khoa: 'thon_cu', nhan: 'Thôn cũ gộp vào (tờ trước quy đổi)' }] : COT_THEO_TO)
+const cotTo = computed<Cot[]>(() => db.value?.theo_to?.co_thon_cu
+  ? [...COT_TO, { khoa: 'thon_cu', nhan: 'Thôn cũ gộp vào (tờ trước quy đổi)' }] : COT_TO)
 const COT_THON: Cot[] = [
   { khoa: 'thon', nhan: 'Thôn' }, { khoa: 'ho_so', nhan: 'Hồ sơ quét', so: true }, { khoa: 'da_ocr', nhan: 'Đã OCR', so: true },
   { khoa: 'dong', nhan: 'Dòng', so: true }, { khoa: 'da_kiem', nhan: 'Đã kiểm', so: true }, { khoa: 'loai_bo', nhan: 'Loại bỏ', so: true },
@@ -212,12 +215,6 @@ const cotThon = computed<Cot[]>(() => {
   const i = COT_THON.findIndex(c => c.khoa === 'bao_cao_gan_nhat')
   return [...COT_THON.slice(0, i), ...COT_BAN_GIAO, ...COT_THON.slice(i)]
 })
-const COT_PHIEN: Cot[] = [
-  { khoa: 'ma', nhan: 'Phiên' }, { khoa: 'don_vi', nhan: 'Thôn / TDP' }, { khoa: 'loai', nhan: 'Loại' },
-  { khoa: 'ho_so', nhan: 'Hồ sơ / thửa', so: true }, { khoa: 'lan_chay', nhan: 'Lần chạy', so: true }, { khoa: 'xong_luc', nhan: 'Xong lúc' },
-  { khoa: 'ra_soat', nhan: 'Rà soát' }, { khoa: 'bao_cao', nhan: 'Báo cáo' },
-]
-
 function congDon(s: SuKien): DuLieuBieuDo {
   return { truc_so: s.cong_don.truc_so, thu_tu: s.cong_don.thu_tu, loai: [s.cong_don.truc_so], mau: ['#0d0d0d'],
     dong: s.cong_don.dong.map(d => ({ nhom: d.ky, loai: s.cong_don.truc_so, so: d.so })) }
@@ -238,10 +235,6 @@ const raSoat = computed(() => {
     { label: 'Chưa kiểm', value: chua, color: '#e5e5e5' },
   ] } : null
 })
-const mucGap = computed(() => [
-  ...(db.value?.thon ? [{ label: 'Việc tiếp theo theo thôn', value: 'viec', slot: 'viec' as const }] : []),
-  { label: 'Các phiên của địa bàn', value: 'phien', slot: 'phien' as const },
-])
 </script>
 
 <template>
@@ -311,13 +304,27 @@ const mucGap = computed(() => [
               </UEmpty>
 
               <template v-if="db.theo_to">
-                <h3 class="text-lg font-semibold">Theo thôn và tờ bản đồ</h3>
+                <h3 class="text-lg font-semibold">Theo thôn</h3>
                 <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
                              :cau="`Chưa gán tờ bản đồ cho thôn nào: ${cauKhaiDiaBan('to')} để có thống kê theo thôn.`" />
-                <BangTinh :cot="cotTheoTo" :dong="db.theo_to.bang" />
-                <p class="text-sm text-[var(--gtdd-chu-phu)]">Tờ 2 cấp = phần đầu Mã tờ-thửa (tờ BĐĐC hiện hành, sau quy đổi); tờ 3 cấp = số tờ theo xã cũ trước quy đổi (cột Xã 3 cấp, Số tờ bản đồ (3 cấp) của file Bước 1) của các thửa trong thôn.<template v-if="db.theo_to.co_thon_cu"> Thôn cũ gộp vào: các thôn cũ nhập thành thôn này, kèm số tờ của từng thôn cũ theo số của xã cũ (trước quy đổi).</template> Thửa theo file Bước 1 (danh sách phân loại). Chưa quy chủ: thửa cần quy chủ chưa có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc đã quy chủ) mà sổ chưa ghi thu GCN hay nộp đơn.</p>
-                <BieuDo kieu="cot-ngang" :du-lieu="db.theo_to.bieu_do" mo-ta="Theo thôn và tờ bản đồ" />
+                <BangTinh :cot="COT_THEO_TO" :dong="db.theo_to.bang" />
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">Thửa theo file Bước 1 (danh sách phân loại), chia thôn theo tờ bản đồ đã gán (tab Tờ bản đồ). Chưa quy chủ: thửa cần quy chủ chưa có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc đã quy chủ) mà sổ chưa ghi thu GCN hay nộp đơn.</p>
+                <BieuDo kieu="cot-ngang" :du-lieu="db.theo_to.bieu_do" mo-ta="Theo thôn" />
               </template>
+            </div>
+          </template>
+
+          <!-- ===================== Tờ bản đồ -->
+          <template #to_ban_do>
+            <div class="flex flex-col gap-4 pt-3">
+              <template v-if="db.theo_to">
+                <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
+                             :cau="`Chưa gán tờ bản đồ cho thôn nào: ${cauKhaiDiaBan('to')}.`" />
+                <BangTinh :cot="cotTo" :dong="db.theo_to.bang" />
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">Tờ 2 cấp = phần đầu Mã tờ-thửa (tờ BĐĐC hiện hành, sau quy đổi); tờ 3 cấp = số tờ theo xã cũ trước quy đổi (cột Xã 3 cấp, Số tờ bản đồ (3 cấp) của file Bước 1) của các thửa trong thôn.<template v-if="db.theo_to.co_thon_cu"> Thôn cũ gộp vào: các thôn cũ nhập thành thôn này, kèm số tờ của từng thôn cũ theo số của xã cũ (trước quy đổi).</template></p>
+              </template>
+              <UEmpty v-else icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
+                      description="Chạy Bước 1 (phân loại) để thấy tờ bản đồ của từng thôn." />
             </div>
           </template>
 
@@ -340,21 +347,6 @@ const mucGap = computed(() => [
               <UEmpty v-else icon="material-symbols-light:document-scanner-outline" variant="naked" title="Luồng OCR chưa bắt đầu"
                       description="Địa bàn chưa có thôn / TDP và chưa có hồ sơ quét." />
 
-              <UAccordion :items="mucGap" type="multiple" :default-value="['viec']" :unmount-on-hide="false">
-                <template #viec-body>
-                  <ul class="list-disc pl-6">
-                    <li v-for="v in db.thon?.viec ?? []" :key="v.thon"><strong>{{ v.thon }}</strong>: {{ v.cau }}</li>
-                  </ul>
-                  <p v-if="db.thon?.chua_ho_so.length" class="pt-2 text-[var(--gtdd-chu-phu)]">Chưa có hồ sơ quét: {{ db.thon.chua_ho_so.join(', ') }}</p>
-                </template>
-                <template #phien-body>
-                  <div class="flex flex-col gap-2">
-                    <BangChiDoc :cot="COT_PHIEN" :dong="db.phien ?? []" ten-csv="cac_phien" />
-                    <p v-if="db.bao_cao_gom?.length" class="text-[var(--gtdd-chu-phu)]">Báo cáo gom cả xã<template v-if="!coWeb"> (<code>bao_cao_ocr/</code>)</template>: {{
-                      db.bao_cao_gom.map(b => `${b.file} (${b.luc})`).join('; ') }}</p>
-                  </div>
-                </template>
-              </UAccordion>
             </div>
           </template>
 
@@ -397,14 +389,6 @@ const mucGap = computed(() => [
           <!-- ===================== Báo cáo ngày -->
           <template #bao_cao_ngay>
             <div class="pt-3"><BaoCaoNgay v-if="daMoBaoCao" /></div>
-          </template>
-
-          <!-- ===================== Mọi địa bàn -->
-          <template #moi_dia_ban>
-            <div class="flex flex-col gap-3 pt-3">
-              <BangChiDoc v-if="tq" :cot="COT_DIA_BAN" :dong="tq.dong" ten-csv="tien_do_moi_dia_ban" />
-              <HopThongBao v-for="l in tq?.loi ?? []" :key="l.dia_ban" muc="warning" :cau="''">{{ l.cau }}</HopThongBao>
-            </div>
           </template>
         </UTabs>
       </template>

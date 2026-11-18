@@ -21,6 +21,33 @@ export interface DuLieuBieuDo {
   dong: { nhom: string; loai: string; so: number }[]
 }
 
+// 18/11/2026 (người dùng: "màu của các sơ đồ này khó nhìn quá"): nhiều loại thì không dùng dải đen – xám của máy chủ nữa mà tô bảng màu
+// phân biệt được (kiểu Tableau 10). Loại cùng tên gốc ("Trung Tâm" và "Trung Tâm (đơn)") chung một màu, bản "(đơn)" nhạt hơn; "(cả xã)" xám
+// đậm. Một loại (đường cộng dồn) giữ màu máy chủ trả.
+const BANG_MAU = ['#4E79A7', '#F28E2B', '#59A14F', '#E15759', '#76B7B2', '#EDC948', '#B07AA1', '#FF9DA7', '#9C755F', '#BAB0AC']
+const tenGoc = (l: string) => l.replace(/\s*\((đơn|don)\)\s*$/i, '').trim()
+
+function nhat(hex: string, ty = 0.45) {
+  const n = Number.parseInt(hex.slice(1), 16)
+  const kenh = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => Math.round(c + (255 - c) * ty))
+  return `#${kenh.map(c => c.toString(16).padStart(2, '0')).join('')}`
+}
+
+/** Màu hiển thị của từng loại (cùng thứ tự `dl.loai`) — dùng cho cả biểu đồ lẫn chú giải. */
+export function mauHienThi(dl: DuLieuBieuDo): string[] {
+  if (dl.loai.length <= 1) return dl.mau
+  const goc: string[] = []
+  for (const l of dl.loai) {
+    const g = tenGoc(l)
+    if (!l.includes('(cả xã)') && !goc.includes(g)) goc.push(g)
+  }
+  return dl.loai.map((l) => {
+    if (l.includes('(cả xã)')) return '#525252'
+    const mau = BANG_MAU[goc.indexOf(tenGoc(l)) % BANG_MAU.length]!
+    return tenGoc(l) === l ? mau : nhat(mau)
+  })
+}
+
 const so = new Intl.NumberFormat('vi-VN')
 export const dinhDangSo = (v: number) => so.format(v)
 
@@ -38,7 +65,7 @@ export function caoBieuDo(kieu: KieuBieuDo, dl: DuLieuBieuDo) {
 }
 
 export function dinhNghia(kieu: KieuBieuDo, dl: DuLieuBieuDo, thoiGian = false) {
-  const mau = scaleOrdinal<string, string>().domain(dl.loai).range(dl.mau)
+  const mau = scaleOrdinal<string, string>().domain(dl.loai).range(mauHienThi(dl))
   const trucSo = { scale: scaleLinear, nice: true, grid: true, axis: { label: dl.truc_so, ticks: { format: dinhDangSo } } }
   const thuTu = dl.thu_tu ?? [...new Set(dl.dong.map(d => d.nhom))]
   if (kieu === 'cot-ngang') {
