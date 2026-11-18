@@ -152,7 +152,7 @@ function bamDon(d: DonTt) {
 async function moGhep() {
   try {
     const p = await layPhien()
-    ghep.value = await trungTam.post<MaGhep>('/api/v1/ma-ghep', { dia_ban_id: diaBan.value, goc: p?.may_chu })
+    ghep.value = await trungTam.post<MaGhep>('/api/v1/ma-ghep', { dia_ban_id: diaBan.value, goc: p?.may_chu, trang: 'chup' })
   } catch (e) { baoLoi(e) }
 }
 defineExpose({ nap, moGhep })
@@ -368,8 +368,7 @@ function mucChuotPhai(d: DonTt) {
       <template #body>
         <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
           <img v-if="ghep.qr" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">
-          <p>Trên điện thoại: Bá Nin Quét → Cài đặt → Máy chủ tiếp nhận Bá Nin → Ghép nối, quét mã này (dùng một lần, hạn 10 phút). Lô đơn gửi
-            bằng nút máy chủ ở thanh trên của lô.</p>
+          <p>Quét mã bằng camera điện thoại để chụp CCCD và ký (mã dùng một lần, hạn 10 phút).</p>
         </div>
       </template>
       <template #footer>

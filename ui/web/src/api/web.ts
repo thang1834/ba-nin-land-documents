@@ -103,6 +103,17 @@ export async function dangNhapGoogle(idToken: string) {
   datPhienWeb(r.phien, r.nguoi?.email ?? '')
 }
 
+/** Mã ghép trong mã QR của trang Nhập đơn (trang Chụp CCCD + ký — components/chup) → phiên của CÙNG người tạo mã (thiết bị loại web,
+ *  phiên của thẻ như đăng nhập Google) → địa bàn của mã (null: mã không kèm địa bàn). Mã dùng một lần, hạn 10 phút. */
+export async function dangNhapMaGhep(ma: string): Promise<number | null> {
+  const tbCu = Number(doc(nhoMay(), KHOA_THIET_BI)) || undefined
+  const r = await goiKhongPhien<{ phien: string; thiet_bi_id: number; nguoi: { email: string }; dia_ban_id: number | null }>('POST',
+    '/api/v1/dang-nhap/ma-ghep', { ma, thiet_bi: { ten: tenThietBi(), loai: 'web' }, thiet_bi_id: tbCu })
+  ghi(nhoMay(), KHOA_THIET_BI, String(r.thiet_bi_id))
+  datPhienWeb(r.phien, r.nguoi?.email ?? '')
+  return r.dia_ban_id ?? null
+}
+
 // ------------------------------------------------------------------------------------------------ khung trang của bản web
 const trang = (ma: string, tieu_de: string, nhom: string, bieu_tuong: string, duong_dan = `/${ma}`): Trang =>
   ({ ma, tieu_de, nhom, bieu_tuong, duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true, can_kho: false })
