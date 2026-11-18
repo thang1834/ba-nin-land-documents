@@ -102,15 +102,26 @@ import Testing
         // Đúng các điểm đã ký thử trên máy ảo iPhone (máy dọc, chữ đi từ dưới lên): vòng chữ thưa điểm, gạch dưới cách xa và
         // kéo ngược. Cách lấy trung bình cũ lệch trục 21° vì gạch dưới, không quay.
         func screen(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: 150 + y * 1.4, y: 760 - x * 1.5) }
-        var main = (0...12).map { screen(10 * Double($0) / 12, 80 - 80 * Double($0) / 12) }
-            + (0...12).map { screen(10 + 10 * Double($0) / 12, 80 * Double($0) / 12) }
+        let down: [CGPoint] = (0...12).map { (i: Int) -> CGPoint in
+            let t = Double(i) / 12
+            return screen(10 * t, 80 - 80 * t)
+        }
+        let up: [CGPoint] = (0...12).map { (i: Int) -> CGPoint in
+            let t = Double(i) / 12
+            return screen(10 + 10 * t, 80 * t)
+        }
+        var main = down + up
         for loop in 0..<5 {
             for k in stride(from: 0, through: 16, by: 2) {
                 let a = Double.pi / 2 + 2 * Double.pi * Double(k) / 16
-                main.append(screen(40 + Double(loop) * 35 + 14 * cos(a) + Double(k) * 1.2, 62 + 16 * sin(a)))
+                let x: Double = 40 + Double(loop) * 35 + 14 * cos(a) + Double(k) * 1.2
+                main.append(screen(x, 62 + 16 * sin(a)))
             }
         }
-        let underline = (0...14).map { screen(230 - 230 * Double($0) / 14, 92 + 8 * Double($0) / 14) }
+        let underline: [CGPoint] = (0...14).map { (i: Int) -> CGPoint in
+            let t = Double(i) / 14
+            return screen(230 - 230 * t, 92 + 8 * t)
+        }
         #expect(SignatureOrientation.quarterTurns(strokes: [main, underline]) == 1)
     }
 
