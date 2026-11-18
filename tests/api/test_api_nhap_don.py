@@ -1137,6 +1137,15 @@ def test_da_luu_co_ho_so_phien_ddk(du_luu, may, monkeypatch):
     h = d['ho_so'][0]
     r = may.get(f'{URL}/ho-so-ddk/tep', params={'phien': h['phien'], 'ma': h['ma'], 'loai': 'cccd'})
     assert r.status_code == 200 and r.content[:4] == b'%PDF'
+    # bấm hồ sơ: khung bên phải hiện bản quét gốc — đơn nối tiếp CCCD trong một PDF (thiếu GT thì chỉ đơn)
+    import io
+
+    from pypdf import PdfReader
+    r = may.get(f'{URL}/ho-so-ddk/tep', params={'phien': h['phien'], 'ma': h['ma'], 'loai': 'ca'})
+    assert r.status_code == 200 and len(PdfReader(io.BytesIO(r.content)).pages) == 2
+    (du_luu.DIA_BAN_DIR / 'dot' / 'ddk_an_duc' / 'ho_so' / h['ma'] / f'{h["ma"]} - GT.pdf').unlink()
+    r = may.get(f'{URL}/ho-so-ddk/tep', params={'phien': h['phien'], 'ma': h['ma'], 'loai': 'ca'})
+    assert r.status_code == 200 and len(PdfReader(io.BytesIO(r.content)).pages) == 1
     for tham in ({'phien': 'ocr_an_duc', 'ma': h['ma'], 'loai': 'don'}, {'phien': '../x', 'ma': h['ma'], 'loai': 'don'},
                  {'phien': 'ddk_an_duc', 'ma': 'khong_co', 'loai': 'don'}):
         assert may.get(f'{URL}/ho-so-ddk/tep', params=tham).status_code == 404

@@ -101,6 +101,17 @@ def test_ho_so_phien_ddk_o_cot_theo_ngay(phien, may_khach, vao, goc, kho, may): 
     assert may_khach.get(f'{duong}/don', headers=admin).content == (goc_pdf / 'CL 000333 - GCN.pdf').read_bytes()
     assert may_khach.get(f'{duong}/cccd', headers=admin).content == (goc_pdf / 'CL 000333 - GT.pdf').read_bytes()
     assert may_khach.get(f'{duong}/don', headers=nv).status_code == 404
+    # bấm hồ sơ: khung bên phải hiện bản quét gốc — đơn nối tiếp CCCD trong một PDF (thiếu GT thì chỉ đơn)
+    import io
+
+    from pypdf import PdfReader
+    r = may_khach.get(f'{duong}/ca', headers=admin)
+    assert r.status_code == 200 and len(PdfReader(io.BytesIO(r.content)).pages) == 2
+    assert may_khach.get(f'{duong}/ca', headers=nv).status_code == 404
+    phien.execute(M.HoSoTep.__table__.delete().where(M.HoSoTep.ho_so_id == h['id'], M.HoSoTep.ten.ilike('% - GT.pdf')))
+    phien.commit()
+    r = may_khach.get(f'{duong}/ca', headers=admin)
+    assert r.status_code == 200 and r.content == (goc_pdf / 'CL 000333 - GCN.pdf').read_bytes()
     # bấm hồ sơ → kết quả đọc đổi sang ô nhập của trang (core/nhap_don_form.form_ocr), nạp vào form như đơn mới
     f = may_khach.get(f'/api/v1/ho-so-ddk/{h["id"]}/form', headers=admin).json()
     assert (f['ma'], f['phien'], f['form']['ho_ten'], f['form']['mau'], f['ngay_don']) == ('CL 000333', 'ddk_thon_a', 'NGƯỜI GIẢ 333', 'nn1', '')

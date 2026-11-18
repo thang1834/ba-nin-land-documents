@@ -35,6 +35,8 @@ export interface DungDon {
   ma: string; thon: string; thon_ds: string[]; mau: string; ho_ten: string; so_thua: number; canh_bao: string[]; ngay?: string
   tep: Record<'don' | 'cccd' | 'chu_ky' | 'truoc' | 'sau', string | null>
   da_co?: DaCoTt | null
+  /** Đơn mới nạp từ hồ sơ OCR (tu_ho_so_ocr) cùng mã — Lưu được, hồ sơ thành đơn và rời các phiên này (18/11/2026). */
+  tu_ocr?: { phien: string[] } | null
 }
 /** Một đơn đã lưu trên máy chủ trong cột Theo ngày (GET /api/v1/dia-ban/{id}/don — routers/don_dkdd.ra_don). */
 export interface DonTt {
@@ -83,12 +85,14 @@ export interface DonSuaTt { ma_khach?: string; phien_ban?: number }
 
 /** Thân POST /api/v1/dia-ban/{id}/don của nút Lưu lên máy chủ. Đơn mới: ma_khach mới theo phiên đơn. Đang sửa đơn đã lưu (`sua` có
  *  ma_khach): gửi lại ma_khach đó + phien_ban đã đọc → máy chủ CẬP NHẬT đúng đơn (giữ ngày lưu), đơn đã đổi từ lúc nạp → 409, không đè.
- *  form giữ thân đã dựng (ký bù dựng lại), ô nhập (nạp lại để sửa) và ngày in trên đơn. */
+ *  form giữ thân đã dựng (ký bù dựng lại), ô nhập (nạp lại để sửa) và ngày in trên đơn. tuHoSo: đơn mới nạp từ hồ sơ OCR ở cột Theo ngày
+ *  (id hồ sơ trên máy chủ — 18/11/2026) → tu_ho_so_ocr: máy chủ lưu thành đơn dù mã đã OCR, rồi gỡ hồ sơ khỏi phiên. */
 export function thanLuuDon(d: DungDon, than: { mau: string; du_lieu: unknown; don_id?: string }, oNhap: Record<string, unknown>,
-  sha: Record<string, string>, sua: DonSuaTt | null, web: boolean) {
+  sha: Record<string, string>, sua: DonSuaTt | null, web: boolean, tuHoSo: number | null = null) {
   return {
     ma_khach: sua?.ma_khach || `${web ? 'web' : 'may'}-${than.don_id || crypto.randomUUID()}`,
     ...(sua?.ma_khach && sua.phien_ban != null ? { phien_ban: sua.phien_ban } : {}),
+    ...(!sua?.ma_khach && tuHoSo ? { tu_ho_so_ocr: tuHoSo } : {}),
     ma: d.ma, thon: d.thon, ho_ten: d.ho_ten, mau: d.mau, so_thua: d.so_thua, nguon: 'may_tinh',
     form: { than: { mau: than.mau, du_lieu: than.du_lieu }, o_nhap: oNhap, ...(d.ngay ? { ngay_don: d.ngay } : {}) }, tep: sha,
   }
@@ -304,3 +308,18 @@ export function cauDaCo(ma: string, dc: DaCoTt, boSung: boolean): string {
     : `${dau} nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.`
 }
 
+
+// ---- Lưu đơn từ hồ sơ OCR (18/11/2026, người dùng: "cho phép lưu thiếu cccd, để tôi ký bù")
+/** Câu (không đỏ) của hộp Lưu lên máy chủ khi form nạp từ hồ sơ OCR cùng mã — máy chủ trả `tu_ocr` thay vì chặn "đã OCR ở phiên …". */
+export function cauTuOcr(ma: string, phien: readonly string[]): string {
+  return `Lưu thành đơn — hồ sơ OCR mã ${ma} ở phiên ${phien.join(', ')} sẽ được gỡ khỏi phiên (dòng rà soát thành Loại bỏ); sau đó ký bù / bổ sung CCCD rồi Chuyển vào OCR lại.`
+}
+/** Phần `go_ocr` máy chủ trả khi lưu đơn từ hồ sơ OCR. */
+export interface GoHoSoOcr { tu_ho_so_ocr?: number; phien?: { phien: string; so_dong: number }[] }
+/** Thông báo sau khi lưu đơn từ hồ sơ OCR: hồ sơ đã rời phiên nào, bao nhiêu dòng rà soát thành Loại bỏ. Không phải lần lưu đó → ''. */
+export function cauDaGoHoSo(ma: string, go: GoHoSoOcr | undefined): string {
+  if (!go?.tu_ho_so_ocr) return ''
+  const phien = go.phien ?? []
+  const dong = phien.reduce((n, p) => n + p.so_dong, 0)
+  return `Hồ sơ OCR ${ma} đã thành đơn và rời phiên ${phien.map(p => p.phien).join(', ') || '(không còn trong phiên nào)'}${dong ? ` (${dong} dòng rà soát thành Loại bỏ)` : ''} — ký bù / bổ sung CCCD ở cột Theo ngày rồi Chuyển vào OCR lại.`
+}

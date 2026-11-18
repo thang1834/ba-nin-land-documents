@@ -30,7 +30,7 @@ import { type FormHoSo, type HoSoDdk, nhanMucNgay } from './ho-so-ddk'
 import { nhanNgay } from '../tiep_nhan/trung-tam'
 
 defineProps<{ dangSua: string; hoSoMo?: string }>()
-const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf]; napHoSo: [r: FormHoSo, id: string] }>()
+const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf]; napHoSo: [r: FormHoSo, id: string, goc: XemPdf] }>()
 
 const moDoiChieu = ref(false)
 const KHOA_THU = 'gtdd_nd_da_luu_thu'
@@ -117,9 +117,12 @@ function xemTep(tieu_de: string, duong: string, tham: Record<string, string>) {
 }
 const TEP_HO_SO = '/api/nhap-don/ho-so-ddk/tep'
 const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => xemTep(tieuDeXem(h.ho_ten, h.ma, loai), TEP_HO_SO, { phien: h.phien, ma: h.ma, loai })
-/** Bấm một hồ sơ OCR: kết quả đọc đã đổi sang ô nhập → trang nạp vào form như đơn mới. */
+/** Bấm một hồ sơ OCR: kết quả đọc đã đổi sang ô nhập → trang nạp vào form như đơn mới; kèm bản quét gốc (đơn + CCCD — loai=ca) để
+ *  khung bên phải hiện thay bản xem trước dựng từ form (18/11/2026). */
 const napHoSo = useHanhDong(async (h: HoSoDdk) => {
-  phat('napHoSo', await api.get<FormHoSo>('/api/nhap-don/ho-so-ddk/form', { phien: h.phien, ma: h.ma }), String(h.id))
+  const tham = { phien: h.phien, ma: h.ma }
+  phat('napHoSo', await api.get<FormHoSo>('/api/nhap-don/ho-so-ddk/form', tham), String(h.id),
+    { tieu_de: tieuDeXem(h.ho_ten, h.ma, 'ca'), lay: async () => (await api.getTho(TEP_HO_SO, { ...tham, loai: 'ca' })).blob() })
 })
 const taiHoSo = (h: HoSoDdk) => taiVeTep(TEP_HO_SO, `${h.ma} - GCN.pdf`, { phien: h.phien, ma: h.ma, loai: 'don' })
 
