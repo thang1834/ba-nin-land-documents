@@ -8,8 +8,10 @@
 // - Bản web TRONG APP Bá Nin 0.7.0 (cửa sổ app mở thẳng /lam-viec/): phiên lấy từ app bằng `phien_trung_tam` như trên — không đăng
 //   nhập Google trên trang, không ghi sessionStorage; địa chỉ vẫn là nguồn gốc của trang (cùng máy chủ, không cần CORS).
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
+// - Header X-BaNin-Ban-Web của mọi trả lời → so với mã bản của trang (ban-web.ts; chỉ bản web có mã, app trên máy bỏ qua).
 // - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).
 import { datPhienQuanTri, LoiApi, luuFile } from './client'
+import { HEADER_BAN, soBanWeb } from './ban-web'
 import { laWeb } from './la-web'
 import { datPhienWeb, phienWeb } from './web'
 
@@ -93,6 +95,7 @@ async function goiTho(method: string, duong: string, tc: TuyChonGoi = {}): Promi
   } catch {
     throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
   }
+  soBanWeb(r.headers.get(HEADER_BAN))                    // bản web: máy chủ đã lên bản dựng khác trang đang chạy → "Có bản mới"
   if (r.ok) return r
   let than: Record<string, unknown> = {}
   try {
