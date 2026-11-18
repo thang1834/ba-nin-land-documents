@@ -19,8 +19,6 @@ import { useNoiLam } from '../api/noi-lam'
 import { trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
-import type { DemSua } from '../components/chung/dem-sua'
-import EditableGrid, { type CotSua } from '../components/chung/EditableGrid.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/ImageViewer.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -32,6 +30,7 @@ import ChiaPhien from '../components/ra_soat_ocr/ChiaPhien.vue'
 import { nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../components/ra_soat_ocr/chia-gop-nguon'
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
+import LuoiHoSo, { type CotLuoi } from '../components/ra_soat_ocr/LuoiHoSo.vue'
 import { catNhap, cauRoiTrang, CHUA, chiSoDong, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
   sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, ttTuPhim, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
@@ -486,7 +485,7 @@ function doiCheDo() {
   cheDo.value = laBang.value ? 'form' : 'bang'
   try { localStorage.setItem(NHO_CHE_DO, cheDo.value) } catch { /* trình duyệt chặn lưu: chỉ mất phần nhớ */ }
 }
-/** Ô của lưới chỉ ghi giá trị khi rời ô (sự kiện change): trước khi Lưu / Đồng bộ / đổi chế độ thì nhả ô đang gõ. */
+/** Ô chọn của lưới nhận chữ đang gõ khi rời ô: trước khi Lưu / Đồng bộ / đổi chế độ thì nhả ô đang gõ. */
 function nhaO() {
   (document.activeElement as HTMLElement | null)?.blur?.()
 }
@@ -511,36 +510,37 @@ const dsBang = computed<DongBang[]>(() => {
   void nhap.value.o                                       // form đổi (gõ, sang dòng khác) → tính lại
   return dongHoSo.value.map(d => ({ id: d._id, f: nhapCua(d) }))
 })
-const dongLuoi = computed(() => dongHoSo.value.map((d): Record<string, string> => {
-  const g = gocCua(d)
-  return { _id: d._id, ...g.o, [COT_TT]: g.tt, [COT_GC]: g.gc }
-}))
-const demLuoi = computed<DemSua>(() => {
-  const out: DemSua = {}
+/** 'ID|cột' khác bảng (chưa Lưu) — lưới tô vàng. */
+const daSuaLuoi = computed(() => {
+  const out = new Set<string>()
   dsBang.value.forEach(({ id, f }, i) => {
-    const g = dongLuoi.value[i]!, o: DemSua[string]['o'] = {}
-    const so = (c: string, v: string) => { const goc = String(g[c] ?? ''); if (v !== goc) o[c] = { goc, moi: v } }
-    for (const [c, v] of Object.entries(f.o)) so(c, v)
-    so(COT_TT, f.tt)
-    so(COT_GC, f.gc)
-    if (Object.keys(o).length) out[id] = { dong: g, o }
+    const g = gocCua(dongHoSo.value[i]!)
+    for (const [c, v] of Object.entries(f.o)) if (v !== (g.o[c] ?? '')) out.add(`${id}|${c}`)
+    if (f.tt !== g.tt) out.add(`${id}|${COT_TT}`)
+    if (f.gc !== g.gc) out.add(`${id}|${COT_GC}`)
   })
   return out
 })
-const cotLuoi = computed<CotSua[]>(() => {
+// độ rộng cột (px) của lưới: ô ngắn hẹp, họ tên / địa chỉ / nguồn gốc rộng; còn lại 110
+const RONG: Record<string, number> = { C: 100, D: 130, E: 100, H: 180, I: 120, J: 100, K: 70, L: 220, M: 120, N: 110, O: 170, P: 120,
+  Q: 220, R: 120, T: 60, U: 60, V: 60, W: 60, X: 230, Z: 70, AA: 80, AB: 230, AE: 70, AF: 80, AG: 230, AJ: 70, AK: 80, AL: 230, AY: 120, AZ: 110 }
+const COT_LOAI_DAT = ['Z', 'AE', 'AJ']
+const cotLuoi = computed<CotLuoi[]>(() => {
   const b = bang.value
   if (!b) return []
   const thuong = dongHoSo.value.some(d => !d.la_dong_don)
   const cot = (thuong ? b.bo_cuc.thuong : b.bo_cuc.don).flatMap(([c]) => c)
+  const ds = (c: string) => {                             // danh sách của ô chọn như form (FormDong.danhSach): bỏ trùng, bỏ rỗng
+    const x = COT_LOAI_DAT.includes(c) ? b.goi_y.loai_dat : c === 'X' ? b.goi_y.dia_chi : c === 'K' ? ['Nam', 'Nữ'] : b.goi_y.co_dinh[c]
+    return x ? [...new Set(x.filter(Boolean))] : null
+  }
   return [
-    { khoa: '_id', nhan: 'ID', ghim: true },
-    ...cot.map((c): CotSua => ({
-      khoa: c, nhan: `${c} · ${b.ten_cot[c] ?? c}`, sua: true, kieu: c === 'D' ? 'ngay' : undefined,
-      luaChon: c === 'K' ? ['Nam', 'Nữ'] : (b.goi_y.co_dinh[c] ?? null),
-      goiY: (COT_THUA as readonly string[]).includes(c) ? 'Cột thửa — Đồng bộ thửa chép từ dòng đầu của thửa (cùng tờ T + thửa U)' : undefined,
+    ...cot.map((c): CotLuoi => ({
+      khoa: c, nhan: `${c} · ${b.ten_cot[c] ?? c}`, rong: RONG[c] ?? 110, ngay: c === 'D', luaChon: ds(c),
+      goiY: (COT_THUA as readonly string[]).includes(c) ? `${c} · ${b.ten_cot[c] ?? c} — cột thửa: Đồng bộ thửa chép từ dòng đầu của thửa` : undefined,
     })),
-    { khoa: COT_TT, nhan: 'Trạng thái', sua: true, luaChon: DS_TT, goiY: 'Lưu đặt Đã kiểm, trừ dòng Loại bỏ' },
-    { khoa: COT_GC, nhan: 'Ghi chú người kiểm', sua: true },
+    { khoa: COT_TT, nhan: 'Trạng thái', rong: 110, luaChon: DS_TT, goiY: 'Lưu đặt Đã kiểm, trừ dòng Loại bỏ' },
+    { khoa: COT_GC, nhan: 'Ghi chú người kiểm', rong: 220 },
   ]
 })
 /** Ô khóa: cột không thuộc form của loại dòng (dòng đơn ĐKĐĐ), C của dòng đơn (tự tính khi Lưu). */
@@ -548,7 +548,7 @@ const khoaOLuoi = computed(() => {
   const out = new Set<string>()
   for (const d of dongHoSo.value) {
     const co = new Set(cotForm(d))
-    for (const c of cotLuoi.value) if (c.sua && !c.khoa.startsWith('_') && (!co.has(c.khoa) || (c.khoa === 'C' && d.la_dong_don))) out.add(`${d._id}|${c.khoa}`)
+    for (const c of cotLuoi.value) if (!c.khoa.startsWith('_') && (!co.has(c.khoa) || (c.khoa === 'C' && d.la_dong_don))) out.add(`${d._id}|${c.khoa}`)
   }
   return out
 })
@@ -824,7 +824,8 @@ const daLamNhan = computed(() => {
               <UBadge v-for="(v, i) in dong._issues" :key="i" :label="v" color="warning" variant="subtle"
                       :ui="{ label: moChip ? 'whitespace-normal' : '' }" />
             </div>
-            <SplitPane ref="chia" nho-trai="gtdd_rs_trai" nho-doi="gtdd_rs_doi">
+            <!-- chế độ Bảng: khung trái mặc định rộng hơn, nhớ riêng (dựng lại khi đổi chế độ để đọc đúng giá trị nhớ) -->
+            <SplitPane ref="chia" :key="cheDo" :nho-trai="laBang ? 'gtdd_rs_trai_bang' : 'gtdd_rs_trai'" :mac-dinh="laBang ? 62 : 40" nho-doi="gtdd_rs_doi">
               <template #trai>
                 <!-- chế độ Bảng: mọi dòng của hồ sơ, Đồng bộ thửa, Lưu cả hồ sơ (Đã kiểm, dòng Loại bỏ giữ) -->
                 <div v-if="laBang" class="flex h-full min-h-0 flex-col gap-2">
@@ -841,8 +842,7 @@ const daLamNhan = computed(() => {
                   </div>
                   <UAlert v-for="(c, i) in cauLechThua" :key="`lt${i}`" color="warning" variant="subtle" :icon="bieuTuong('warning')"
                           :description="`${c} Bấm Đồng bộ thửa để chép từ dòng đầu, hoặc sửa tay.`" />
-                  <EditableGrid :cot="cotLuoi" :dong="dongLuoi" khoa-dong="_id" :dem="demLuoi" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" day
-                                nho-cot="gtdd_rs_bang_cot" @sua="suaLuoi" @chon="chonO" />
+                  <LuoiHoSo :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" @sua="suaLuoi" @chon="chonO" />
                 </div>
                 <div v-else ref="khungForm" class="h-full overflow-auto rounded-xl border border-[var(--gtdd-vien)]">
                   <FormDong v-model:nhap="nhap" :dong="dong" :bo-cuc="dong.la_dong_don ? bang.bo_cuc.don : bang.bo_cuc.thuong" :ten-cot="bang.ten_cot"
