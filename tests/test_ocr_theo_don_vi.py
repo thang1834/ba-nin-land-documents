@@ -279,7 +279,7 @@ def test_ho_so_da_ocr_o_phien_cu_va_file_thay_bi_bo_qua(b4, dia_ban_tam, monkeyp
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV, '--ghi-de')                 # Ép chạy lại: OCR lại MỌI hồ sơ của đơn vị
     td = dia_ban_tam.thu_muc_dot(PHIEN)
-    assert sorted(goi) == ['HS1', 'HS2', 'HS3', 'HS6'] and list(td['DOT'].glob('_cu_*/ra_soat.xlsx')), out
+    assert sorted(goi) == ['HS1', 'HS2', 'HS3', 'HS6'] and list(td['DOT'].glob('_cu_*/*.xlsx')), out
     assert set(_bang(td['RA_SOAT'])) == {'HS1#1', 'HS2#1', 'HS3#1', 'HS6#1'}
     assert (dia_ban_tam.thu_muc_dot('phien_2026-10-28')['HO_SO'] / 'HS6' / 'HS6.json').is_file()   # phiên cũ để nguyên
     assert len(ingest.group_by_ho_so(b4._tu_dict(json.loads(td['MANIFEST'].read_text(encoding='utf-8'))['files']))['HS2']['GT']) == 2

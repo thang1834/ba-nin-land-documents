@@ -361,12 +361,13 @@ def giai_nen(zip_path, dich):
 
 
 def doc_cac_bang(dot):
-    """{tên bảng: {ID dòng: dòng}} mọi bảng ra_soat*.xlsx ngay trong thư mục phiên."""
+    """{tên bảng: {ID dòng: dòng}} mọi bảng rà soát ngay trong thư mục phiên (tên theo máy chủ: bảng chính là ra_soat.xlsx)."""
     from trung_tam import ra_soat as RS
     _, review = RS.loi()
+    import config
     out = {}
-    for f in sorted(Path(dot).glob('ra_soat*.xlsx')) if Path(dot).is_dir() else ():
-        out[f.name] = {str(d.get('_id') or ''): d for d in review.read_review(f, full=True)}
+    for f in config.cac_bang_ra_soat(dot):
+        out[config.khoa_bang(f.name)] = {str(d.get('_id') or ''): d for d in review.read_review(f, full=True)}
     return out
 
 

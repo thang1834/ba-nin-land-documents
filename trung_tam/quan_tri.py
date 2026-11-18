@@ -292,12 +292,13 @@ def nhap_ra_soat(phien, ma, ma_phien, goc=GOC_DU_AN, bang=None, ghi_de=False):
     if db is None:
         raise SystemExit(f'Địa bàn {ma} chưa có trong CSDL — chạy nhap-dia-ban {ma} trước.')
     thu_muc = cfg.thu_muc_dot(ma_phien, dot_dir=cfg.duong_dan(goc, ma)['DOT_DIR'])['DOT']
-    ds = sorted(thu_muc.glob('ra_soat*.xlsx')) if thu_muc.is_dir() else []
+    ds = cfg.cac_bang_ra_soat(thu_muc)
     if bang:
-        ds = [p for p in ds if p.name == bang]
+        ds = [p for p in ds if bang in (p.name, cfg.khoa_bang(p.name))]
     if not ds:
         raise SystemExit(f'Không thấy bảng rà soát {bang or "ra_soat*.xlsx"} trong {thu_muc}')
-    return {p.name: RS.nhap_bang(phien, db, ma_phien, p.name, review.read_review(p, full=True), ghi_de=ghi_de) for p in ds}
+    return {cfg.khoa_bang(p.name): RS.nhap_bang(phien, db, ma_phien, cfg.khoa_bang(p.name), review.read_review(p, full=True), ghi_de=ghi_de)
+            for p in ds}
 
 
 def nhap_ho_so(phien, ma, ma_phien, goc=GOC_DU_AN, thu_muc_kho=None):

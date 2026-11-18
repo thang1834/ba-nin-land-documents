@@ -489,7 +489,7 @@ onMounted(() => { window.addEventListener('keydown', phim); window.addEventListe
 onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); tatNghe(); nguonTt.dong() })
 
 const DS_TT: string[] = [...TRANG_THAI]
-const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({ label: p.ma + (p.xong ? '' : ' (đang chạy / dở dang)'), value: p.ma })))
+const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({ label: (p.ten || p.ma) + (p.xong ? '' : ' (đang chạy / dở dang)'), value: p.ma })))
 const luaChonBang = computed(() => (ds.value?.phien.find(p => p.ma === phien.value)?.bang ?? []).map(t => ({ label: t, value: t })))
 const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
 const daLamNhan = computed(() => {

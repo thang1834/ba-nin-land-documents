@@ -92,11 +92,11 @@ def bo_nho_phien_kho(dv):
 
 
 def cac_bang(nc, phien, bang_kho):
-    """Bảng rà soát của phiên, mới nhất trước: máy Path (ra_soat*.xlsx), kho TepKho."""
+    """Bảng rà soát của phiên, mới nhất trước: máy Path (config.cac_bang_ra_soat), kho TepKho."""
     if bang_kho is not None:
         return bang_kho
     d = config.thu_muc_dot(phien, dot_dir=nc.dd['DOT_DIR'])['DOT']
-    return sorted(d.glob('ra_soat*.xlsx'), key=lambda p: p.stat().st_mtime, reverse=True) if d.is_dir() else []
+    return sorted(config.cac_bang_ra_soat(d), key=lambda p: p.stat().st_mtime, reverse=True)
 
 
 def chon_bang(dv, nc, phien, bang):
@@ -216,9 +216,10 @@ dong_json = ra_soat.dong_json            # dòng bảng → JSON cho form: quy t
 
 @router.get('/phien')
 def phien(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Danh sách phiên + bảng của mỗi phiên (mới nhất trước). Không có phiên → `cau` đúng một trong ba câu (máy / kho / bản chỉ Rà soát)."""
+    """Danh sách phiên (mã + tên có dấu theo thôn — config.ten_phien) + bảng của mỗi phiên (mới nhất trước). Không có phiên → `cau` đúng một trong ba câu (máy / kho / bản chỉ Rà soát)."""
     ds = ds_phien(dv, nc)
-    out = [{'ma': m, 'xong': bool(x), 'bang': [ra_soat.ten_bang(b) for b in cac_bang(nc, m, bk)]} for m, x, bk in ds]
+    out = [{'ma': m, 'ten': m if nc.tren_kho else config.ten_phien(m, config.don_vi_phien(config.thu_muc_dot(m, dot_dir=nc.dd['DOT_DIR'])['DOT'])),
+            'xong': bool(x), 'bang': [ra_soat.ten_bang(b) for b in cac_bang(nc, m, bk)]} for m, x, bk in ds]
     cau = ''
     if not out:
         cau = (f'Chưa có phiên nào — chép thư mục phiên từ máy chạy Bước 4 vào `{nc.dd["DOT_DIR"]}` rồi tải lại trang (F5).' if config.CHI_RA_SOAT else

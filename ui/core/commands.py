@@ -400,7 +400,7 @@ def _build_argv(stage, p):
             _opt(args, '--dot', cac[0])
         if p.get('ra_soat') and len(cac) == 1:
             rs = Path(p['ra_soat'])
-            if rs.name != 'ra_soat.xlsx':
+            if not paths.config.la_bang_chinh(rs.name):
                 _opt(args, '--ra-soat', rs)
         if p.get('tach_chua_dat'):
             args.append('--tach-chua-dat')
