@@ -96,22 +96,21 @@ async function boQuyen() {
   <div class="flex flex-col gap-4">
     <div v-if="tom.yeu_cau.length" class="flex flex-col gap-2">
       <h2 class="font-semibold">{{ tom.yeu_cau.length }} yêu cầu địa bàn mới</h2>
-      <p class="text-sm text-[var(--gtdd-chu-phu)]">Của thành viên (hộp Thêm xã / phường → <em>Gửi yêu cầu cho quản trị</em>; file trong
-        <code>_he_thong/yeu_cau/</code>). <em>Tạo và chia sẻ</em> = tạo thư mục trên kho bằng tài khoản kho rồi cấp trọn gói cho người gửi.</p>
+      <p class="text-sm text-[var(--gtdd-chu-phu)]"><em>Tạo và chia sẻ</em> = tạo địa bàn trên kho rồi cấp quyền cho người gửi.</p>
       <BangDuLieu :cot="COT_YEU_CAU" :dong="tom.yeu_cau" khoa-dong="id" :nhan-dong="y => y.ma">
         <template #o-ma="{ dong }"><code>{{ dong.ma }}</code></template>
         <template #o-nguoi="{ dong }">
           <span class="font-medium">{{ dong.nguoi_gui || dong.tu }}</span>
           <div v-if="!dong.xac_thuc" class="text-xs text-[var(--ui-warning)]">
-            Không xác thực được người gửi: chủ file yêu cầu trên Drive khác tên khai — chỉ từ chối được.</div>
+            Không xác thực được người gửi — chỉ từ chối được.</div>
         </template>
         <template #o-thao_tac="{ dong }">
           <div class="flex justify-end gap-1 whitespace-nowrap">
             <ConfirmPopover v-if="dong.xac_thuc" nhan-nut="Tạo và chia sẻ" xac-nhan="Xác nhận" :khoa="khoa"
-                            :mo-ta="`Tạo ${dong.ma} (tên trên Drive &quot;${dong.ten}&quot;; đã có thì chỉ chia sẻ) bằng tài khoản kho và cấp cho ${dong.nguoi_gui} quyền sửa địa bàn và _he_thong, xem templates, chuan.`"
+                            :mo-ta="`Tạo ${dong.ma} (đã có thì chỉ chia sẻ) và cấp quyền cho ${dong.nguoi_gui}.`"
                             :hanh-dong="boc(() => api.post('/api/quan-tri-kho/yeu-cau-dia-ban/tao-chia-se', { id: dong.id }), bao)" />
             <ConfirmPopover nhan-nut="Từ chối" xac-nhan="Xác nhận" :khoa="khoa"
-                            :mo-ta="`Không tạo ${dong.ma}; yêu cầu chuyển sang da_xu_ly/ với kết quả &quot;tu_choi&quot;.`"
+                            :mo-ta="`Từ chối, không tạo ${dong.ma}.`"
                             :hanh-dong="boc(() => api.post('/api/quan-tri-kho/yeu-cau-dia-ban/tu-choi', { id: dong.id }), bao)" />
           </div>
         </template>
@@ -119,7 +118,7 @@ async function boQuyen() {
     </div>
 
     <UAlert v-if="!tom.dia_ban.length" color="warning" variant="subtle"
-            description="Kho chưa có địa bàn nào — tạo bằng nút Thêm xã / phường ở mục Xã / phường." />
+            description="Kho chưa có địa bàn nào — thêm ở mục Xã / phường." />
     <template v-else>
       <div class="flex flex-col gap-2">
         <h2 class="font-semibold">Địa bàn trên kho</h2>
@@ -161,12 +160,11 @@ async function boQuyen() {
     <UModal v-model:open="moThem" title="Thêm người" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div class="flex flex-col gap-3">
-          <UFormField label="Gmail người làm mới"
-                      help="Cấp trọn gói như kho_chia_se.py --them-nguoi: sửa địa bàn này và _he_thong, xem templates và chuan.">
+          <UFormField label="Gmail người làm mới">
             <UInput v-model="email" placeholder="ten@gmail.com" class="w-full" />
           </UFormField>
-          <p class="text-sm">Sẽ cấp cho <strong>{{ emailGon || '…' }}</strong>: quyền sửa <code>{{ diaBan }}</code> và <code>_he_thong</code>, quyền
-            xem <code>templates</code> và <code>chuan</code>. Nhớ thêm Gmail này vào Test users của app Google.</p>
+          <p class="text-sm">Sẽ cấp cho <strong>{{ emailGon || '…' }}</strong> quyền sửa <code>{{ diaBan }}</code>. Nhớ thêm Gmail này vào Test users
+            của app Google.</p>
         </div>
       </template>
       <template #footer>
@@ -181,8 +179,8 @@ async function boQuyen() {
       <template #body>
         <div class="flex flex-col gap-3">
           <UAlert color="warning" variant="subtle"
-                  description="Trước khi bỏ quyền người nghỉ: bấm Chạy ngay ở mục Việc nền để file người đó tạo đã về kho — file họ chưa đề nghị chuyển vẫn thuộc Gmail của họ sau khi bỏ quyền." />
-          <UCheckbox v-model="boChung" label="Bỏ cả quyền ở thư mục chung _he_thong, templates, chuan (người này không còn địa bàn nào)" />
+                  description="Bấm Chạy ngay ở mục Việc nền trước để file người này tạo về kho — file chưa về vẫn thuộc Gmail của họ." />
+          <UCheckbox v-model="boChung" label="Bỏ cả quyền ở thư mục chung (người này không còn địa bàn nào)" />
           <p class="text-sm">Sẽ bỏ quyền của <strong>{{ canBo }}</strong> với <code>{{ diaBan }}</code>{{ boChung ? ' và các thư mục chung.' : '.' }}</p>
         </div>
       </template>

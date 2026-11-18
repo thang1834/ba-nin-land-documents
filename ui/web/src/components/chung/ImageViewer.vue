@@ -55,7 +55,7 @@ watch(() => trangHien.value?.url, url => {
   im.onload = () => { anhHong.value = { ...anhHong.value, [url]: false } }
   im.src = url
 }, { immediate: true })
-const loiTrang = computed(() => trangHien.value?.loi || (trangHien.value && anhHong.value[trangHien.value.url] ? `Không tải được ảnh trang ${trangHien.value.label} — bấm ↻ Đọc lại; còn lỗi thì kiểm file PDF của hồ sơ.` : ''))
+const loiTrang = computed(() => trangHien.value?.loi || (trangHien.value && anhHong.value[trangHien.value.url] ? `Không tải được ảnh trang ${trangHien.value.label} — bấm ↻ Đọc lại.` : ''))
 const goc90 = computed(() => (trangHien.value ? (xoay.value[trangHien.value.k] || 0) % 180 !== 0 : false))
 const coLai = computed(() => {
   const p = trangHien.value
@@ -123,7 +123,7 @@ const hanhDong: Record<string, () => void> = {
   mr: () => { moRong.value = !moRong.value; void nextTick(() => { fit(); luu() }) },
   fs: () => {
     if (document.fullscreenElement) void document.exitFullscreen()
-    else goc.value?.requestFullscreen().catch(() => thongBao('Trình duyệt chặn toàn màn hình — bấm F11 của trình duyệt.', 'warning'))
+    else goc.value?.requestFullscreen().catch(() => thongBao('Trình duyệt chặn toàn màn hình — bấm F11.', 'warning'))
   },
 }
 function bam(a: string) {
@@ -261,10 +261,10 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
       <button type="button" title="Vừa khung (0)" @click="bam('fit')">Vừa</button>
       <button type="button" title="Kích thước thật (1)" @click="bam('one')">1:1</button>
       <button type="button" title="Xoay 90° (R)" @click="bam('rot')">⟳</button>
-      <button type="button" title="Văn bản OCR của trang (T)" @click="bam('txt')">Văn bản</button>
-      <button type="button" :class="{ on: moRong }" title="Mở rộng: phủ kín cửa sổ trình duyệt (M), bấm lại hoặc Esc để thu" @click="bam('mr')">⤢</button>
-      <button v-if="toanManDuoc" type="button" title="Toàn màn hình (F), Esc để thoát" @click="bam('fs')">⛶</button>
-      <span class="goi-y">bấm ô của form: ảnh tới ô (khung đỏ; dải vàng = ước lượng) · bấm vào ảnh rồi: ← → trang · lăn chuột phóng · kéo di · 0 vừa · 1 thật · T văn bản · M mở rộng · F toàn màn hình</span>
+      <button type="button" title="Văn bản OCR (T)" @click="bam('txt')">Văn bản</button>
+      <button type="button" :class="{ on: moRong }" title="Mở rộng (M)" @click="bam('mr')">⤢</button>
+      <button v-if="toanManDuoc" type="button" title="Toàn màn hình (F)" @click="bam('fs')">⛶</button>
+      <span class="goi-y">← → trang · lăn chuột phóng · kéo di</span>
     </div>
     <div v-if="loi" class="gtdd-anh__trong loi">{{ loi }}</div>
     <div v-else-if="!trang.length" class="gtdd-anh__trong">Không có ảnh trang.</div>

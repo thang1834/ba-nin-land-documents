@@ -151,7 +151,7 @@ const bo = useHanhDong(async () => {
   if (!d) return
   await ghi(d.dia_ban, (xaCua(d.dia_ban)?.dong ?? []).filter(x => x.ten !== d.ten))
   canBo.value = null
-  thongBao(`Đã bỏ ${d.ten} khỏi danh sách thôn của ${d.xa} — thư mục hồ sơ và phiên của thôn giữ nguyên.`, 'success', 8)
+  thongBao(`Đã bỏ ${d.ten} khỏi danh sách thôn của ${d.xa}; hồ sơ của thôn vẫn giữ.`, 'success', 8)
 })
 </script>
 
@@ -196,12 +196,12 @@ const bo = useHanhDong(async () => {
         <UEmpty :icon="bieuTuong('holiday_village')" title="Chưa có thôn nào" description="Bấm Thêm thôn để khai thôn đầu tiên." variant="naked" size="sm" />
       </template>
     </BangDuLieu>
-    <UEmpty v-else-if="daNap" :icon="bieuTuong('holiday_village')" title="Chưa có xã / phường nào trên máy"
-            description="Thêm xã / phường ở mục Xã / phường rồi khai thôn ở đây." variant="naked" />
+    <UEmpty v-else-if="daNap" :icon="bieuTuong('holiday_village')" title="Chưa có xã / phường nào"
+            description="Thêm xã / phường ở mục Xã / phường trước." variant="naked" />
     <template v-for="x in xaHien" :key="x.ma">
       <div v-if="x.goi_y.length" class="flex flex-wrap items-center gap-1">
-        <span class="mr-1 text-xs font-medium text-[var(--gtdd-chu-phu)]" title="Thư mục thôn đã có hồ sơ và TDP của các phiên Bước 1 chưa có trong danh sách">
-          Gợi ý {{ tenXaThon(x) }} — bấm để thêm:</span>
+        <span class="mr-1 text-xs font-medium text-[var(--gtdd-chu-phu)]" title="Thôn đã có hồ sơ nhưng chưa có trong danh sách">
+          Gợi ý {{ tenXaThon(x) }}:</span>
         <UButton v-for="t in x.goi_y" :key="t" :label="t" :icon="bieuTuong('add')" size="xs" color="neutral" variant="outline" :disabled="dangChay"
                  @click="moHop(x.ma, -1, t)" />
       </div>
@@ -216,17 +216,17 @@ const bo = useHanhDong(async () => {
           </UFormField>
           <p v-else-if="xaForm" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tenXaThon(xaForm) }} ({{ xaForm.ten_tinh }})</p>
           <UFormField label="Tên thôn"
-                      :help="f.vi_tri >= 0 ? 'Đổi tên thì các tờ và thôn cũ của thôn đi theo; thư mục hồ sơ và phiên của tên cũ giữ nguyên.' : ''">
+                      :help="f.vi_tri >= 0 ? 'Đổi tên không chuyển hồ sơ đã có của tên cũ.' : ''">
             <UInput v-model="f.ten" class="w-full" />
           </UFormField>
-          <UFormField label="Tờ bản đồ" :help="`Chọn trong danh sách tờ đã đọc ở mục Bộ bản đồ; tờ chưa có thì gõ số rồi Enter (dãy liền ghi 234-236). Đang chọn ${f.to_ban_do.length} tờ.`">
+          <UFormField label="Tờ bản đồ" :help="`Tờ chưa có thì gõ số rồi Enter (dãy ghi 234-236). Đang chọn ${f.to_ban_do.length} tờ.`">
             <UInputMenu v-model="f.to_ban_do" :items="luaChon" multiple create-item class="w-full" @create="themTo" />
           </UFormField>
-          <UFormField label="Thôn cũ gộp vào" help="Tên thôn cũ, sau dấu hai chấm là tờ theo số của xã cũ; mỗi thôn cũ cách nhau dấu chấm phẩy.">
+          <UFormField label="Thôn cũ gộp vào" help="Sau dấu hai chấm là tờ theo số của xã cũ; các thôn cách nhau dấu chấm phẩy.">
             <UTextarea v-model="f.thon_cu" :rows="2" autoresize placeholder="Triệu: 26-27, 34; Bưởi: 17" class="w-full" />
           </UFormField>
           <UFormField label="Tên cũ trong địa chỉ"
-                      help="Địa chỉ người sử dụng ghi thôn cũ này thì đổi sang thôn này. Thôn cũ tách về nhiều thôn thì khai ở từng thôn; trùng tên thôn này thì không cần khai. Gõ tên rồi Enter.">
+                      help="Địa chỉ ghi tên cũ này thì đổi sang thôn này. Gõ tên rồi Enter.">
             <UInputMenu v-model="f.ten_cu" :items="f.ten_cu" multiple create-item class="w-full" aria-label="Tên cũ trong địa chỉ" @create="themTenCu" />
           </UFormField>
           <UAlert v-for="l in kq.loi" :key="l" color="error" variant="subtle" :description="l" />
@@ -249,8 +249,7 @@ const bo = useHanhDong(async () => {
     <UModal v-model:open="moBo" title="Bỏ thôn" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div v-if="canBo" class="flex flex-col gap-3 text-sm">
-          <p>Bỏ <strong>{{ canBo.ten }}</strong> khỏi danh sách thôn của {{ canBo.xa }}? Thôn không còn trong ô Thôn / TDP; tờ bản đồ và thôn
-            cũ đã khai của thôn bị bỏ theo.</p>
+          <p>Bỏ <strong>{{ canBo.ten }}</strong> khỏi danh sách thôn của {{ canBo.xa }}? Tờ bản đồ và thôn cũ đã khai của thôn bị bỏ theo.</p>
           <UAlert v-for="c in canhBaoBo" :key="c" color="warning" variant="subtle">
             <template #description><MarkdownNhe :cau="c" /></template>
           </UAlert>

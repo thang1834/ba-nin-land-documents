@@ -551,7 +551,7 @@ def test_gom_chon_thon_va_du_lieu_sai(phien, may_khach, app_thu, vao, ca_xa, kho
     d = may_khach.get(duong, headers=xem).json()
     assert d['thon'][0]['ddk'] is None and 'chưa có bảng ra_soat.xlsx' in d['thon'][1]['ocr']['loi'] and 'tong' not in d['thon'][1]['ocr']
     r = may_khach.post(duong, headers=sua, json={})
-    assert r.status_code == 422 and f'Phiên {PHIEN_B} chưa có bảng ra_soat.xlsx' in r.json()['loi']
+    assert r.status_code == 422 and f'Phiên {PHIEN_B} chưa có bảng rà soát' in r.json()['loi']
     po_b.tong_ket = None
     phien.commit()
     assert may_khach.get(duong, headers=xem).json()['thon'][1]['ocr'] is None

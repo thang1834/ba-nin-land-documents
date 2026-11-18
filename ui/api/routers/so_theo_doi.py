@@ -46,8 +46,8 @@ def cau_loi_doc_kho(e):
 
 
 def cau_cau_truc_cu(thieu, kho):
-    return (f'Sổ còn cấu trúc cũ, chưa có cột {", ".join(thieu)} — chạy Bước 1 (Phân loại) một lần (trang Chạy bước Excel'
-            + (', bằng tài khoản kho' if kho else '') + ') để chuyển sổ sang cấu trúc mới; tới lúc đó các cột này để trống, không sửa được.')
+    return (f'Sổ còn cấu trúc cũ, chưa có cột {", ".join(thieu)} — chạy Bước 1 (Phân loại) một lần'
+            + (' bằng tài khoản kho' if kho else '') + ' để cập nhật sổ; tới lúc đó các cột này không sửa được.')
 
 
 def nhom_nghin(n):
@@ -288,7 +288,7 @@ def _luu_may(dv, nc, so, changes, goc):
         raise LoiApi(500, 'loi_ghi', f'Không ghi được sổ: {thong_bao.cau_loi(e)} — thay đổi vẫn còn trên bảng, bấm Lưu lại.') from None
     _bo_nho(dv)
     return {'ghi_may': n, 'ghi': [[k, c] for k, d in con.items() for c in d], 'xung_dot': [], 'khong_co': khong_co, 'canh_bao': [],
-            'cau': f'Đã lưu {n} thửa (bản sao lưu ở theo_doi/sao_luu/ của địa bàn).' if n else ''}
+            'cau': f'Đã lưu {n} thửa.' if n else ''}
 
 
 def _loi_doi_ngoai(doi):
@@ -345,7 +345,6 @@ def mo_ho_so(than: MoHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich
     d = next((p for p in cac if p.is_dir() and p.parent.name == 'ho_so' and p.parent.parent.parent == dot_dir), None)
     if d is None:
         raise LoiApi(404, KHONG_CO, f'Không thấy thư mục hồ sơ {than.ma}' + (f' trong phiên {phien}' if phien else '') + ' trên máy này '
-                     '(dot/<phiên>/ho_so/): hồ sơ chưa OCR, đã dời / xóa, hoặc mã gõ tay trong sổ sai — kiểm lại mã ở cột Hồ sơ GCN/GT / '
-                     'Đơn ĐKĐĐ.')
+                     '(chưa OCR, đã dời / xóa, hoặc mã trong sổ sai) — kiểm lại mã ở cột Hồ sơ GCN/GT / Đơn ĐKĐĐ.')
     paths.mo_thu_muc(d)
     return {'cau': f'Đã mở thư mục hồ sơ {than.ma} (phiên {d.parent.parent.name}) trong Explorer.', 'phien': d.parent.parent.name}

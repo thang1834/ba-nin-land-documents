@@ -79,7 +79,7 @@ export const nguonMay: NguonRaSoat = {
 
 // ------------------------------------------------------------------------------------------------ máy chủ trung tâm
 export const CHE_DO_TRUNG_TAM = 'trung_tam'
-export const CAU_CHUA_CO_PHIEN = 'Địa bàn này chưa có phiên OCR nào trên máy chủ trung tâm — quản trị viên đẩy dữ liệu lên trước.'
+export const CAU_CHUA_CO_PHIEN = 'Địa bàn này chưa có phiên OCR nào — chờ quản trị viên đẩy dữ liệu lên.'
 /** Số ảnh trang nhớ dạng URL blob (ảnh cũ nhất bị bỏ trước): đủ cho hồ sơ đang xem + hồ sơ kế tải trước, không phình bộ nhớ. */
 export const SO_ANH_NHO = 120
 

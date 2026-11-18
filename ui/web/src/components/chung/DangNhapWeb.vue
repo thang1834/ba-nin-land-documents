@@ -97,23 +97,21 @@ onMounted(async () => {
         <img :src="LOGO" alt="" width="40" height="40">
         <div>
           <h1 class="text-xl font-semibold tracking-tight">Bá Nin</h1>
-          <p class="text-sm text-[var(--gtdd-chu-phu)]">Đăng nhập bằng Gmail để làm việc trên máy chủ trung tâm.</p>
+          <p class="text-sm text-[var(--gtdd-chu-phu)]">Đăng nhập bằng Gmail để làm việc.</p>
         </div>
       </div>
       <template v-if="trongApp">
         <UButton label="Đăng nhập bằng Gmail" :icon="bieuTuong('login')" size="lg" class="self-start" :loading="dangVao"
                  data-thu="dang-nhap-app" @click="xinAppDangNhap" />
         <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loi" />
-        <p class="text-xs text-[var(--gtdd-chu-phu)]">Trình duyệt sẽ mở trang Google để chọn Gmail; xong quay lại app.</p>
+        <p class="text-xs text-[var(--gtdd-chu-phu)]">Chọn Gmail ở trình duyệt, xong quay lại app.</p>
       </template>
       <template v-else>
         <div ref="oNut" class="gtdd-dnw__nut" :class="{ 'opacity-50 pointer-events-none': dangVao }" />
         <p v-if="dang" class="text-sm text-[var(--gtdd-chu-phu)]">Đang tải nút đăng nhập…</p>
         <p v-if="dangVao" class="text-sm text-[var(--gtdd-chu-phu)]">Đang đăng nhập…</p>
         <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loi" />
-        <p class="text-xs text-[var(--gtdd-chu-phu)]">
-          Gmail phải được quản trị viên cấp quyền trước. Phiên đăng nhập hết khi đóng thẻ trình duyệt hoặc sau 12 giờ.
-        </p>
+        <p class="text-xs text-[var(--gtdd-chu-phu)]">Gmail cần được quản trị viên cấp quyền trước.</p>
         <UButton label="Tải app Bá Nin" :icon="bieuTuong('tai')" color="neutral" variant="link" href="/" external class="self-start px-0" />
       </template>
     </div>

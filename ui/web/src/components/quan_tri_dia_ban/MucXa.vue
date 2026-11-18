@@ -51,7 +51,7 @@ function moHopSua(d: DiaBan) {
 }
 const maSua = computed(() => sua.value?.ma.trim() ?? '')
 const loiMa = computed(() => (maSua.value && !/^\d{5}$/.test(maSua.value)
-  ? `Mã xã "${maSua.value}" không đúng: cần đúng 5 chữ số theo danh mục đơn vị hành chính cấp xã (ví dụ 07519)` : ''))
+  ? `Mã xã "${maSua.value}" không đúng: cần đúng 5 chữ số (ví dụ 07519).` : ''))
 const daDoiSua = computed(() => !!sua.value && (sua.value.ten.trim() !== sua.value.d.ten_xa || (!!maSua.value && maSua.value !== sua.value.d.ma_xa)
   || sua.value.cap !== sua.value.d.cap_xa || sua.value.xa_cu.join('|') !== (sua.value.d.xa_cu ?? []).join('|')))
 function themXaCu(s: string) {
@@ -83,7 +83,7 @@ const cat = useHanhDong(async () => {
   canCat.value = null
   datNguCanh(r)
   trangThai.canhBaoDoi = ''
-  thongBao(`Đã cất địa bàn ${d.ten_xa} vào ${r.cat_vao} — không xóa gì; đổi tên thư mục về chỗ cũ là dùng lại được.`, 'success', 10)
+  thongBao(`Đã cất địa bàn ${d.ten_xa} (không xóa gì).`, 'success', 10)
   emit('doi')
 })
 </script>
@@ -104,7 +104,7 @@ const cat = useHanhDong(async () => {
             <span class="font-medium">{{ dong.ten_xa }}</span>
           </div>
           <div class="text-xs text-[var(--gtdd-chu-phu)]">
-            {{ chuTinh(dong.cap_tinh) }} {{ dong.ten_tinh }} · <code>{{ coWeb ? dong.ma : `data/${dong.ma}/` }}</code>
+            {{ chuTinh(dong.cap_tinh) }} {{ dong.ten_tinh }}
             <template v-if="!dong.tren_may"> · chưa có trên máy</template>
           </div>
         </template>
@@ -142,7 +142,7 @@ const cat = useHanhDong(async () => {
             <UFormField label="Tên xã / phường (có dấu)" class="min-w-0 flex-1"><UInput v-model="sua.ten" class="w-full" /></UFormField>
           </div>
           <UFormField label="Mã xã (5 chữ số)"><UInput v-model="sua.ma" :maxlength="5" placeholder="chưa khai" class="w-full" /></UFormField>
-          <UFormField label="Các xã cũ đã sáp nhập vào" help="Địa chỉ người sử dụng ghi một trong các xã này thì đổi sang địa chỉ 2 cấp mới. Gõ tên rồi Enter để thêm.">
+          <UFormField label="Các xã cũ đã sáp nhập vào" help="Địa chỉ ghi các xã này thì đổi sang địa chỉ mới. Gõ tên rồi Enter.">
             <UInputMenu v-model="sua.xa_cu" :items="sua.xa_cu" multiple create-item class="w-full" aria-label="Các xã cũ đã sáp nhập vào" @create="themXaCu" />
           </UFormField>
           <UAlert v-if="loiMa" color="error" variant="subtle" :description="loiMa" />
@@ -161,10 +161,8 @@ const cat = useHanhDong(async () => {
     <UModal v-model:open="moCat" title="Cất địa bàn" :ui="{ content: 'max-w-md' }">
       <template #body>
         <p v-if="canCat" class="text-sm">
-          Cất địa bàn <strong>{{ canCat.ten_xa }}</strong> (<code>{{ canCat.ma }}</code>): thư mục dữ liệu được <strong>đổi tên</strong> sang
-          <code>data/_cu_/{{ canCat.ma }}_&lt;ngày giờ&gt;/</code> và địa bàn không còn trong danh sách. Không xóa gì — muốn dùng lại thì đổi tên
-          thư mục về <code>data/{{ canCat.ma }}/</code>.
-          <template v-if="canCat.ma === nc?.dia_ban"> Đây là địa bàn đang làm: sau khi cất, giao diện chuyển sang địa bàn còn lại đầu tiên.</template>
+          Cất địa bàn <strong>{{ canCat.ten_xa }}</strong>: địa bàn không còn trong danh sách, dữ liệu được cất sang thư mục cũ (không xóa).
+          <template v-if="canCat.ma === nc?.dia_ban"> Đây là địa bàn đang làm: sau khi cất sẽ chuyển sang địa bàn khác.</template>
         </p>
       </template>
       <template #footer>

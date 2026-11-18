@@ -45,7 +45,7 @@ def test_cau_loi_duong_dan_co_dau_khong_lo_ra():
     """Thư mục cài có dấu ("Bá …"): lỗi hệ thống tiếng Anh kèm đường dẫn không được coi là câu tiếng Việt → không lộ đường dẫn."""
     goc = r'C:\Users\x\Bá Nin Land Documents\data'
     c = TB.cau_loi(PermissionError(13, 'Permission denied', goc + r'\templates\word\mau.docx'))
-    assert c == 'mau.docx: file đang mở ở chương trình khác (Excel?) hoặc máy không cho ghi — đóng file rồi làm lại'
+    assert c == 'mau.docx: file đang mở ở chương trình khác, đóng file rồi làm lại'
     assert TB.cau_loi(FileNotFoundError(2, 'No such file or directory', goc + r'\so.xlsx')) == 'không thấy so.xlsx'
     c = TB.cau_loi(OSError(22, 'Invalid argument', goc + r'\a.xlsx', None, goc + r'\b.xlsx'))
     assert c == 'lỗi đọc / ghi a.xlsx' and 'Documents' not in c
@@ -96,4 +96,4 @@ def test_chi_tiet_co_gio_va_traceback(capsys):
     TB.cau_chuoi('KeyError: _trang_thai')                        # chuỗi (dòng log): một dòng có giờ, không traceback
     err = capsys.readouterr().err
     assert re.search(r'\d\d:\d\d:\d\d chi tiết lỗi: ', err) and 'Traceback' not in err
-    assert 'cửa sổ đen' in TB.LOI_CHUNG and 'khay' in TB.LOI_CHUNG and 'Mở nhật ký' in TB.LOI_CHUNG
+    assert TB.LOI_CHUNG == 'lỗi chương trình — chụp màn hình gửi quản trị'

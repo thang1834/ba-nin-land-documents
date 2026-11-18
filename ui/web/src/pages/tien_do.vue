@@ -27,7 +27,6 @@ import type { DuLieuBieuDo } from '../components/chung/bieu-do'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
-import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import BangTinh from '../components/tien_do/BangTinh.vue'
 import BaoCaoNgay from '../components/tien_do/BaoCaoNgay.vue'
 import { boDanhDau, canChupMoc } from '../components/tien_do/moc'
@@ -62,8 +61,6 @@ const db = ref<DiaBan | null>(null)
 const loiDb = ref('')
 const tq = ref<TongQuan | null>(null)
 const coWeb = laWeb()                              // bản web: số liệu từ máy chủ trung tâm
-// Câu dưới tiêu đề mốc chụp của tab Theo thời gian: bản trên máy ghi mốc vào thư mục của địa bàn, bản web ghi trên máy chủ
-const CAU_MOC = `Rà soát và sổ theo dõi không có giờ, nên trang chụp mốc mỗi ngày khi mở (${coWeb ? 'lưu trên máy chủ' : 'thư mục `tien_do/` của địa bàn'}) — đường bắt đầu từ ngày mốc đầu tiên.`
 const TABS = [
   { label: 'Quy chủ và phân loại', value: 'quy_chu', slot: 'quy_chu' as const },
   { label: 'Tờ bản đồ', value: 'to_ban_do', slot: 'to_ban_do' as const },
@@ -207,8 +204,8 @@ const COT_THON: Cot[] = [
 ]
 // 14/11/2026: địa bàn đã có sổ bàn giao thì thêm hai cột (trước Báo cáo gần nhất)
 const COT_BAN_GIAO: Cot[] = [
-  { khoa: 'da_ban_giao', nhan: 'Đã bàn giao', so: true, goiY: 'Hồ sơ của thôn có trong sổ bàn giao (báo cáo Bước 5 đã bấm Đánh dấu đã bàn giao)' },
-  { khoa: 'cho_ban_giao', nhan: 'Chờ bàn giao', so: true, goiY: 'Hồ sơ có dòng Đã kiểm mà chưa có trong sổ bàn giao' },
+  { khoa: 'da_ban_giao', nhan: 'Đã bàn giao', so: true, goiY: 'Hồ sơ đã vào sổ bàn giao' },
+  { khoa: 'cho_ban_giao', nhan: 'Chờ bàn giao', so: true, goiY: 'Đã kiểm, chưa bàn giao' },
 ]
 const cotThon = computed<Cot[]>(() => {
   if (!db.value?.thon?.bang.some(r => r.da_ban_giao !== null && r.da_ban_giao !== undefined)) return COT_THON
@@ -241,7 +238,7 @@ const raSoat = computed(() => {
   <div class="flex flex-col gap-5">
     <div class="flex items-center justify-between gap-3">
       <span class="flex-1" />
-      <UTooltip :text="coWeb ? 'Đọc lại: tính lại từ dữ liệu trên máy chủ' : 'Đọc lại: tính lại từ file trên đĩa (bình thường trang tự tính lại khi file đổi)'">
+      <UTooltip text="Đọc lại">
         <UButton icon="material-symbols-light:refresh" color="neutral" variant="ghost" aria-label="Đọc lại" :loading="docLai.dang.value"
                  :disabled="!!cong" @click="docLai.chay()" />
       </UTooltip>
@@ -254,7 +251,7 @@ const raSoat = computed(() => {
       <template v-if="!db || !db.co_du_lieu">
         <HopThongBao v-if="db && db.cau" muc="info" :cau="db.cau" />
         <UEmpty v-if="tq && !tq.dong.length && !tq.loi.length" icon="material-symbols-light:add-location-alt-outline" variant="naked"
-                title="Chưa có địa bàn nào" :description="`Chưa chọn được địa bàn để xem tiến độ — ${cauKhaiDiaBan('dia_ban')}.`" />
+                title="Chưa có địa bàn nào" :description="`Hãy ${cauKhaiDiaBan('dia_ban')}.`" />
         <BangChiDoc v-else-if="tq" :cot="COT_DIA_BAN" :dong="tq.dong" ten-csv="tien_do_moi_dia_ban" />
         <HopThongBao v-for="l in tq?.loi ?? []" :key="l.dia_ban" muc="warning" :cau="''">{{ l.cau }}</HopThongBao>
         <HopThongBao v-if="loiDb && !tq?.loi.length" muc="warning" :cau="''">{{ loiDb }}</HopThongBao>
@@ -294,21 +291,21 @@ const raSoat = computed(() => {
                   <div class="min-w-0 lg:col-span-3"><BangChiDoc :cot="COT_PHAN_LOAI" :dong="db.phan_loai.bang" ten-csv="phan_loai_buoc_1" /></div>
                   <div class="min-w-0 lg:col-span-2"><BieuDo kieu="cot-ngang" :du-lieu="db.phan_loai.bieu_do" mo-ta="Phân loại Bước 1" /></div>
                 </div>
-                <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Có chủ: sheet *Đất ở / NN - Có chủ* của file Bước 1 — đi tiếp luồng scan GCN / đơn ĐKĐĐ. Cần quy chủ: *Đất ở / NN - Chưa có chủ* + *Đất UBND* (UBND và đất của dân) + *Đất khác*. Đã quy chủ: thửa cần quy chủ đã có tên ở ô *Thông tin chủ* hoặc *Tên chủ* (quy chủ trên trang Bản đồ) — thửa vẫn ở nguyên sheet, không chuyển sang sheet có chủ." /></p>
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">Đã quy chủ: thửa cần quy chủ đã có tên chủ (quy chủ ở trang Bản đồ).</p>
               </template>
               <UEmpty v-else-if="coWeb" icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
-                      description="Máy chủ chưa có kết quả Bước 1 của địa bàn — chạy Bước 1 (phân loại) ở trang Chạy bước Excel." />
+                      description="Chạy Bước 1 ở trang Chạy bước Excel." />
               <UEmpty v-else icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
-                      description="Chạy Bước 1 (phân loại) ở trang Chạy bước Excel để có số liệu quy chủ và phân loại.">
+                      description="Chạy Bước 1 ở trang Chạy bước Excel.">
                 <template #actions><UButton label="Mở Chạy bước Excel" to="/" color="neutral" variant="outline" /></template>
               </UEmpty>
 
               <template v-if="db.theo_to">
                 <h3 class="text-lg font-semibold">Theo thôn</h3>
                 <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
-                             :cau="`Chưa gán tờ bản đồ cho thôn nào: ${cauKhaiDiaBan('to')} để có thống kê theo thôn.`" />
+                             :cau="`Chưa gán tờ bản đồ cho thôn nào: ${cauKhaiDiaBan('to')}.`" />
                 <BangTinh :cot="COT_THEO_TO" :dong="db.theo_to.bang" />
-                <p class="text-sm text-[var(--gtdd-chu-phu)]">Thửa theo file Bước 1 (danh sách phân loại), chia thôn theo tờ bản đồ đã gán (tab Tờ bản đồ). Chưa quy chủ: thửa cần quy chủ chưa có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc đã quy chủ) mà sổ chưa ghi thu GCN hay nộp đơn.</p>
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">Còn thu hồ sơ / đơn: thửa đã có chủ mà sổ chưa ghi thu GCN hay nộp đơn.</p>
                 <BieuDo kieu="cot-ngang" :du-lieu="db.theo_to.bieu_do" mo-ta="Theo thôn" />
               </template>
             </div>
@@ -321,7 +318,6 @@ const raSoat = computed(() => {
                 <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
                              :cau="`Chưa gán tờ bản đồ cho thôn nào: ${cauKhaiDiaBan('to')}.`" />
                 <BangTinh :cot="cotTo" :dong="db.theo_to.bang" />
-                <p class="text-sm text-[var(--gtdd-chu-phu)]">Tờ 2 cấp = phần đầu Mã tờ-thửa (tờ BĐĐC hiện hành, sau quy đổi); tờ 3 cấp = số tờ theo xã cũ trước quy đổi (cột Xã 3 cấp, Số tờ bản đồ (3 cấp) của file Bước 1) của các thửa trong thôn.<template v-if="db.theo_to.co_thon_cu"> Thôn cũ gộp vào: các thôn cũ nhập thành thôn này, kèm số tờ của từng thôn cũ theo số của xã cũ (trước quy đổi).</template></p>
               </template>
               <UEmpty v-else icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
                       description="Chạy Bước 1 (phân loại) để thấy tờ bản đồ của từng thôn." />
@@ -353,7 +349,7 @@ const raSoat = computed(() => {
           <!-- ===================== Theo thời gian -->
           <template #thoi_gian>
             <div class="flex flex-col gap-4 pt-3">
-              <UTooltip text="Gom biểu đồ theo tuần (thứ Hai → Chủ nhật, số tuần ISO) hoặc theo tháng">
+              <UTooltip text="Gom theo tuần hoặc tháng">
                 <UFieldGroup class="w-fit">
                   <UButton label="Tuần" color="neutral" :variant="ky === 'tuan' ? 'solid' : 'outline'" @click="ky = 'tuan'" />
                   <UButton label="Tháng" color="neutral" :variant="ky === 'thang' ? 'solid' : 'outline'" @click="ky = 'thang'" />
@@ -369,12 +365,12 @@ const raSoat = computed(() => {
                   </div>
                 </div>
                 <UEmpty v-if="!tg.su_kien.length" icon="material-symbols-light:bar-chart" variant="naked" title="Chưa có gì để vẽ"
-                        description="Chưa có lần chạy Bước 4 hay báo cáo Bước 5 nào có mốc giờ." />
+                        description="Chưa chạy Bước 4 hay báo cáo Bước 5 lần nào." />
 
                 <p><strong>Rà soát và sổ theo dõi theo mốc chụp hàng ngày</strong></p>
-                <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="CAU_MOC" /></p>
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">Mỗi ngày trang chụp một mốc khi mở.</p>
                 <HopThongBao v-if="tg.loi_moc" muc="warning" :cau="''">{{ tg.loi_moc }}</HopThongBao>
-                <p v-else-if="!tg.so_moc" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có mốc nào — mốc đầu tiên được chụp khi mở trang lúc địa bàn đã có dữ liệu.</p>
+                <p v-else-if="!tg.so_moc" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có mốc nào.</p>
                 <p v-else-if="tg.cau_mot_moc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tg.cau_mot_moc }}</p>
                 <template v-else-if="duongMoc">
                   <BieuDo kieu="duong" :du-lieu="duongMoc" thoi-gian mo-ta="Mốc chụp hàng ngày" />

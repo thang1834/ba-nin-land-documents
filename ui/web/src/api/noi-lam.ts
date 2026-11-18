@@ -21,14 +21,13 @@ export type NoiLam = 'may' | typeof TRUNG_TAM
 export const LUA_CHON_NOI_LAM = [
   { label: 'Trên máy này', value: 'may', description: 'Dữ liệu ở máy tính này.' },
   { label: 'Máy chủ trung tâm', value: TRUNG_TAM,
-    description: 'Dữ liệu ở máy chủ trung tâm, dùng chung với các máy khác. Địa bàn theo ô Địa bàn làm việc ở góc phải trên.' },
+    description: 'Dữ liệu dùng chung với các máy khác.' },
 ]
 export const NHO_NOI_LAM = 'gtdd_rs_noi_lam'
-export const CAU_CHUA_CO_DIA_BAN = 'Tài khoản của bạn chưa được cấp địa bàn nào trên máy chủ trung tâm — báo quản trị viên.'
+export const CAU_CHUA_CO_DIA_BAN = 'Tài khoản chưa được cấp địa bàn nào — báo quản trị viên.'
 /** Địa bàn đang chọn ở ô Địa bàn làm việc chưa được cấp cho tài khoản trên máy chủ trung tâm. */
 export function cauChuaCapDiaBan(tenXa: string): string {
-  return `Địa bàn ${tenXa || 'đang chọn'} chưa được cấp cho tài khoản của bạn trên máy chủ trung tâm — chọn địa bàn khác ở ô Địa bàn `
-    + 'làm việc (góc phải trên) hoặc báo quản trị viên.'
+  return `Địa bàn ${tenXa || 'đang chọn'} chưa được cấp cho tài khoản — chọn địa bàn khác hoặc báo quản trị viên.`
 }
 
 /** Trang Cài đặt — không có trong danh sách trang của máy chủ giao diện: chỉ thêm phía trình duyệt khi app trao được phiên máy chủ trung

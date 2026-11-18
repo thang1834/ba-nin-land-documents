@@ -176,7 +176,7 @@ def test_luu_ghi_ca_dem_nfc_va_sao_luu(so, may):
     sao_luu = so.THEO_DOI_BACKUP
     r = _luu(may, _td(**{'1_1': {'Ghi chú': ('', unicodedata.normalize('NFD', ' Việt '))}, '1_3': {'Đã thu GCN': ('Chưa', 'Đã thu GCN')}}))
     assert r.status_code == 200, r.json()
-    assert r.json()['cau'] == 'Đã lưu 2 thửa (bản sao lưu ở theo_doi/sao_luu/ của địa bàn).'          # D.196
+    assert r.json()['cau'] == 'Đã lưu 2 thửa.'          # D.196
     assert _o(so, '1_1', 'Ghi chú') == 'Việt' and _o(so, '1_3', 'Đã thu GCN') == 'Đã thu GCN'       # D.139, D.149
     assert len(list(sao_luu.glob('THEO_DOI_GCN_*.xlsx'))) == 1                                    # D.144
     r = _luu(may, _td(**{'1_1': {T.HO_SO_GCN: ('', '0123')}}))

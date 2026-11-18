@@ -190,9 +190,9 @@ Các trang làm việc và các bước xử lý không nằm trong app mà ở 
 - Thẻ Cài đặt có dòng **Thư mục Bá Nin: <commit> <ngày> — <trạng thái>**. Trạng thái là một trong:
   - *mới nhất*;
   - *có bản mới*;
-  - *máy chủ chưa phát hành bản cho loại gói này*;
+  - *chưa có bản phát hành*;
   - *đăng nhập để kiểm bản mới*;
-  - *thư mục mã nguồn — cập nhật bằng git pull*.
+  - *thư mục mã nguồn* (cập nhật bằng `git pull`).
 
 **Cách chạy** (`src-tauri/src/goi_ma.rs`, máy chủ: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5l).
 

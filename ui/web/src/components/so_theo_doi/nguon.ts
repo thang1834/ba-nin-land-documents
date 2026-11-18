@@ -73,7 +73,7 @@ export const nguonMay: NguonSo = {
 // ------------------------------------------------------------------------------------------------ máy chủ trung tâm
 export const CHE_DO_TRUNG_TAM = 'trung_tam'
 export const MOI_TRANG = 500
-export const CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi của địa bàn này trên máy chủ trung tâm — chạy Bước 1 (Phân loại) ở trang Chạy bước Excel, xong là sổ tự tạo.'
+export const CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi của địa bàn này — chạy Bước 1 (Phân loại) ở trang Chạy bước Excel.'
 export const LY_DO_TRUNG = 'người khác vừa sửa ô này'
 
 interface SoTt {
@@ -146,7 +146,7 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
       const kq: KetQua = { ghi_may: 0, ghi: [], xung_dot: [], khong_co: [], canh_bao: [], cau: '' }
       for (const [khoa, d] of Object.entries(dem)) await luuDong(khoa, d.dong, { ...d.o }, kq)
       const n = new Set(kq.ghi.map(x => x[0])).size
-      kq.cau = n ? `Đã lưu ${n} thửa lên máy chủ trung tâm.` : ''
+      kq.cau = n ? `Đã lưu ${n} thửa.` : ''
       return kq
     },
     async docLai() { /* máy chủ trung tâm không giữ bản nhớ nào của sổ: trang đọc lại là có bản mới nhất */ },

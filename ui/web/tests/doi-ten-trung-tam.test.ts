@@ -80,7 +80,7 @@ describe('DoiTenTrungTam', () => {
     nut('Đổi tên 1 file')!.click()
     await cho(() => !!hop())
     expect(gia.xepDoiTen).not.toHaveBeenCalled()
-    expect(hop()!.textContent).toContain('Đổi tên 1 file trong thư mục này theo bảng trên. Không có nút hoàn tác')
+    expect(hop()!.textContent).toContain('Đổi tên 1 file theo bảng trên? Không hoàn tác được')
     expect(hop()!.textContent).toContain('Ho so quet')
     nut('Hủy', hop()!)!.click()
     await cho(() => !hop())
@@ -187,7 +187,7 @@ describe('DoiTenTrungTam', () => {
     w.findComponent({ name: 'ViecMayTho' }).vm.$emit('xong', xong)
     await flushPromises()
     expect(w.text()).toContain('Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.')
-    expect(w.text()).toContain('Nhật ký của lượt đọc này đã ghi vào thư mục: nhat_ky_doc_ma_1.xlsx.')
+    expect(w.text()).toContain('Đã ghi nhật ký lượt đọc vào thư mục.')
     w.unmount()
   })
 
@@ -206,7 +206,7 @@ describe('DoiTenTrungTam', () => {
     expect(nut('Đọc mã')!.disabled).toBe(true)
     expect(nut('Đổi tên 1 file')!.disabled).toBe(true)
     const dung_ = nut('⏹ Dừng')!
-    expect(dung_.title).toBe('Dừng đọc — các file đã đọc vẫn được nhớ; bấm Đọc mã lại để đọc tiếp phần còn lại')
+    expect(dung_.title).toBe('Dừng đọc, giữ phần đã đọc')
     dung_.click()
     await cho(() => gia.huyViec.mock.calls.length === 1)
     expect(gia.huyViec).toHaveBeenCalledWith(9)

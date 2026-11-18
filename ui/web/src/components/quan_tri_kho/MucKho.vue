@@ -26,7 +26,7 @@ import TabKhoa from './TabKhoa.vue'
 import TabThanhVien from './TabThanhVien.vue'
 import TabViecNen from './TabViecNen.vue'
 
-const CANH_BAO_DUNG = 'Dừng giữa chừng: lệnh có thể mới làm được một phần — xem log rồi chạy lại.'
+const CANH_BAO_DUNG = 'Lệnh có thể mới làm được một phần — xem log rồi chạy lại.'
 
 defineProps<{ muc: 'kho_thanh_vien' | 'kho_viec_nen' | 'kho_khoa' | 'kho_che_do' }>()
 
@@ -113,7 +113,7 @@ const cauKetQua = (t: TrangThaiViec) => `${t.nhan}: ${t.ket_qua === 'xong' ? 'xo
     <BlockedPageNotice :loi="cong" />
     <template v-if="cong.ma === MA_TK_KHO">
       <UAlert v-if="dnLan" color="neutral" variant="subtle"
-              description="Đang chờ bạn đăng nhập tài khoản kho trong cửa sổ trình duyệt vừa mở…" />
+              description="Đang chờ đăng nhập tài khoản kho trong trình duyệt…" />
       <UAlert v-if="dnLoi" color="error" variant="subtle" :description="dnLoi.loi" />
       <pre v-if="dnLoi?.chi_tiet" class="gtdd-log">{{ dnLoi.chi_tiet }}</pre>
       <div class="flex gap-2">
@@ -129,13 +129,13 @@ const cauKetQua = (t: TrangThaiViec) => `${t.nhan}: ${t.ket_qua === 'xong' ? 'xo
     </template>
     <div class="flex items-center gap-3">
       <p class="min-w-0 flex-1 text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="tt.chu_thich" /></p>
-      <UButton label="↻ Đọc lại" color="neutral" variant="outline" title="Đọc lại số liệu từ kho (bình thường nhớ 30 giây)"
+      <UButton label="↻ Đọc lại" color="neutral" variant="outline" title="Đọc lại số liệu kho"
                :loading="docLai.dang.value" @click="docLai.chay()" />
     </div>
     <JobPanel v-if="nhanTrang" :nhan="nhanTrang" :canh-bao-dung="CANH_BAO_DUNG" muc-dang-chay="warning" tieu-de-log="Log lệnh vừa chạy"
               :so-dong-chay="40" :so-dong-xong="80" :cau-dang-chay="cauDangChay" :cau-ket-qua="cauKetQua" />
     <p v-else-if="viecKhac" class="text-xs text-[var(--gtdd-chu-phu)]">
-      Đang có việc khác chạy ({{ v.tt?.nhan }}) — các lệnh của nhóm Kho Drive chờ xong mới bấm được.
+      Đang chạy {{ v.tt?.nhan }} — chờ xong mới bấm được.
     </p>
     <HopThongBao v-if="loiTom" muc="error" :cau="loiTom" />
     <section v-if="tom" class="gtdd-qt-the">

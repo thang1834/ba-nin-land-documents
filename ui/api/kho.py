@@ -21,8 +21,7 @@ from core.tien_trinh import gio_may
 
 from api.loi import CHUA_DANG_NHAP_KHO, DIA_BAN_CHUA_CHIA_SE, KHONG_CO, LOI_KHO, LoiApi
 
-CAU_CHUA_DANG_NHAP = ('Chế độ kho Drive: đăng nhập Gmail của bạn ở thanh bên để làm việc — Google mở trang đăng nhập trong trình duyệt, '
-                      'mật khẩu chỉ gõ trên trang của Google.')
+CAU_CHUA_DANG_NHAP = 'Đăng nhập Gmail của bạn ở thanh bên để làm việc.'
 CAU_HUY = 'Đăng nhập không xong: đã hủy — bấm "Đăng nhập Google" để làm lại.'
 CAU_LOI_CHUONG_TRINH = ('Đăng nhập không xong: lỗi chương trình — bấm "Đăng nhập Google" lại; vẫn lỗi thì gửi phần Chi tiết bên dưới cho '
                         'quản trị.')
@@ -110,8 +109,7 @@ class KhoFacade:
         """Cổng 2: địa bàn đang làm phải nằm trong danh sách được chia sẻ (đọc kho lỗi → 502 với câu lỗi, không nói 'chưa chia sẻ')."""
         if dia_ban not in [d for d, _, _ in self.ds_dia_ban()]:
             raise LoiApi(403, DIA_BAN_CHUA_CHIA_SE,
-                         f'Gmail này chưa được chia sẻ địa bàn {dia_ban} trên kho (vừa đổi Gmail, hoặc quản trị vừa thu quyền) — chọn địa '
-                         'bàn khác ở ô Địa bàn làm việc đầu trang, hoặc nhờ quản trị cấp quyền rồi tải lại trang.')
+                         f'Gmail này chưa được chia sẻ địa bàn {dia_ban} — chọn địa bàn khác, hoặc nhờ quản trị cấp quyền.')
 
     @staticmethod
     def sau_viec(runner):
@@ -188,11 +186,10 @@ class KhoFacade:
                'khoa': [{'ten': x.ten, 'het_han': gio_may(x.het_han) or x.het_han} for x in tt['khoa']],
                'chay_do': len(tt['vung_tam']), 'drive_url': ''}
         if tt.get('kho_hong'):
-            out['canh_bao'].append({'muc': 'warning', 'cau': f'Bản ghi dung lượng kho ({dung_luong.BAN_GHI_KHO}) không đọc được (máy quản '
-                                    'trị chạy bản mã khác máy này, hoặc file bị sửa tay) — báo quản trị ghi lại; các việc khác vẫn làm bình '
-                                    'thường.'})
+            out['canh_bao'].append({'muc': 'warning', 'cau': 'Không đọc được số liệu dung lượng kho — báo quản trị; các việc khác vẫn làm '
+                                    'bình thường.'})
         elif tt['kho'] is None:
-            out['chu_thich'].append('Chưa có số liệu dung lượng kho (máy quản trị chưa chạy việc nền).')
+            out['chu_thich'].append('Chưa có số liệu dung lượng kho.')
         else:
             out['kho'] = _dl('Kho', tt['kho'])
             muc, cau = dung_luong.danh_gia_kho(tt['kho'])
@@ -200,9 +197,9 @@ class KhoFacade:
                 out['canh_bao'].append({'muc': 'error' if muc == dung_luong.ERR else 'warning', 'cau': cau})
             if tt['kho_cu']:
                 out['canh_bao'].append({'muc': 'warning', 'cau': f'Việc nền kho không cập nhật từ {gio_may(tt["kho"].luc) or tt["kho"].luc} '
-                                        '— báo quản trị (file mới chưa về kho).'})
+                                        '— báo quản trị.'})
         if tt['cho_chuyen']:
-            out['chu_thich'].append(f'{tt["cho_chuyen"]} file của bạn chờ kho nhận sở hữu (việc nền máy quản trị nhận 10 phút/lần).')
+            out['chu_thich'].append(f'{tt["cho_chuyen"]} file của bạn chờ kho nhận sở hữu.')
         if out['chay_do']:
             out['cau_chay_do'] = f'{out["chay_do"]} lần chạy trên máy này chưa đẩy xong kết quả lên kho.'
         if dia_ban:
@@ -223,8 +220,7 @@ class KhoFacade:
             con = len(khoa.khoa_cua_may(kho_ui.ket_noi()[0]))
         except KhoLoi as e:
             kho_ui.lam_moi(kho_ui.TOM_TAT)
-            raise LoiApi(502, LOI_KHO, f'Không giải phóng được khóa: {thong_bao.cau_loi(e)} — kiểm mạng rồi bấm lại (khóa không bỏ được tự '
-                         'hết sau 10 phút).') from None
+            raise LoiApi(502, LOI_KHO, f'Không giải phóng được khóa: {thong_bao.cau_loi(e)} — kiểm mạng rồi bấm lại.') from None
         kho_ui.lam_moi(kho_ui.TOM_TAT)
         return {'da_bo': so, 'con_giu': con,
                 'cau': f'Đã giải phóng {so} khóa' + (f'; giữ {con} khóa của lần chạy đang chạy trên máy này' if con else '')}
