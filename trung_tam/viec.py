@@ -11,6 +11,8 @@ Vòng đời:  cho ──nhận──▶ dang_lam ──xong──▶ xong
 - SỐ LẦN NHẬN là "số rào": gia hạn / báo xong / báo lỗi phải gửi đúng so_lan_nhan của lần mình nhận và đúng thiết bị — máy cũ tỉnh lại
   sau khi việc đã sang máy khác (hoặc đã bị hủy) nhận 409 `mat_viec`, không ghi đè được gì.
 - Việc có tham_so.may_tho (id thiết bị) chỉ máy đó nhận (đổi tên trên thư mục nằm ở máy thợ đó).
+- Loại trong CHI_MAY_CHU chỉ máy làm việc của máy chủ nhận (thiet_bi_id None — trung_tam/lam_viec.py): máy thợ bản cũ còn xin cũng
+  không được giao.
 - Việc HẸN GIỜ (`khong_truoc`): đang chờ mà chưa tới giờ đó thì chưa giao; người xếp dời giờ được (ghi sổ nền gom các lần lưu).
 - Việc quá hạn mà đã nhận đủ SO_LAN_TOI_DA lần: không giao nữa, đặt `loi` kèm câu cho người dùng (việc làm sập máy lần nào cũng sập).
 Mọi chuyển trạng thái phát sự kiện `viec` (SSE) trong cùng giao dịch; thời điểm lấy now() của CSDL."""
@@ -29,6 +31,7 @@ GIAY_THUE_MAC_DINH = 300
 DANG_MO = ('cho', 'dang_lam')
 MAT_VIEC = 'mat_viec'                       # 409 — máy này không còn giữ việc
 DA_KET_THUC = 'viec_da_ket_thuc'            # 409 — hủy một việc đã xong / lỗi / hủy
+CHI_MAY_CHU = ('buoc_1',)                   # 18/11/2026: Bước 1 chạy trên máy chủ (trung_tam/buoc_1.py), không giao máy thợ nữa
 
 
 def _gio(t):
@@ -75,6 +78,8 @@ def nhan(phien, thiet_bi_id, cac_loai, dia_ban_id=None, giay_thue=GIAY_THUE_MAC_
     """Máy làm việc xin một việc thuộc `cac_loai` → Viec đã giao cho thiết bị này, hoặc None khi không có gì để làm."""
     # việc nhắm một máy thợ (tham_so.may_tho = id thiết bị — đổi tên trên thư mục nằm ở đúng máy đó) chỉ máy đó nhận
     nham = M.Viec.tham_so['may_tho'].astext
+    if thiet_bi_id is not None:
+        cac_loai = [x for x in cac_loai if x not in CHI_MAY_CHU]
     loc = [M.Viec.loai.in_(list(cac_loai)), nham.is_(None) | (nham == str(thiet_bi_id) if thiet_bi_id is not None else nham.is_(None))]
     loc += [M.Viec.dia_ban_id == dia_ban_id] if dia_ban_id is not None else []
     qua_han = (M.Viec.trang_thai == 'dang_lam') & (M.Viec.han_thue < func.now())

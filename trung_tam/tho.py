@@ -17,12 +17,13 @@ POST /api/v1/tho/viec/{id}/nhat-ky — kiêm gia hạn) thay cho lần gia hạn
 Gia hạn nhận 409 mat_viec (việc bị hủy, hoặc máy treo quá hạn và máy khác đã nhận) → dừng script đang chạy (cả cây tiến trình), bỏ kết
 quả, không gửi gì thêm.
 
-Loại việc làm được: `ocr` (Bước 4 — scripts/4_ocr_processor.py --don-vi, cả --loai ddk), `buoc_1` (Bước 1 phân loại / tách theo thôn —
-scripts/1_process_land_data.py trên cây tệp của địa bàn, trung_tam/tep_dia_ban.py), `doc_ban_do` (đọc .dgn bằng MicroStation —
-scripts/xuat_ban_do.py; tờ vào bảng bản đồ của máy chủ), `doi_ten_doc` / `doi_ten_doi` (Đổi tên theo mã GCN
+Loại việc làm được: `ocr` (Bước 4 — scripts/4_ocr_processor.py --don-vi, cả --loai ddk), `doc_ban_do` (đọc .dgn bằng MicroStation —
+scripts/xuat_ban_do.py trên cây tệp của địa bàn, trung_tam/tep_dia_ban.py; tờ vào bảng bản đồ của máy chủ), `doi_ten_doc` / `doi_ten_doi` (Đổi tên theo mã GCN
 trên thư mục nằm ở máy thợ — khai bằng --thu-muc-doi-ten; chỉ máy được nhắm mới nhận; trung_tam/tho_doi_ten.py). Tham số: --loai (mặc định mọi loại máy này làm
 được), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4), --mot-lan (làm hết việc đang chờ rồi thoát), --nghi (mặc định 10).
-Khóa thợ đặt được bằng biến TRUNG_TAM_KHOA_THO thay cho Credential Manager."""
+Khóa thợ đặt được bằng biến TRUNG_TAM_KHOA_THO thay cho Credential Manager.
+Bước 1 (`buoc_1`) không còn ở máy thợ từ 18/11/2026 — máy làm việc của máy chủ chạy (trung_tam/buoc_1.py); `--loai buoc_1` của tác vụ
+Task Scheduler cũ vẫn nhận nhưng bỏ qua."""
 
 import argparse
 import collections
@@ -659,7 +660,8 @@ def lam_doi_ten(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
         return 'xong'
 
 
-LAM = {'ocr': lam_ocr, 'buoc_1': lam_buoc, 'doc_ban_do': lam_buoc, 'doi_ten_doc': lam_doi_ten, 'doi_ten_doi': lam_doi_ten}
+LAM = {'ocr': lam_ocr, 'doc_ban_do': lam_buoc, 'doi_ten_doc': lam_doi_ten, 'doi_ten_doi': lam_doi_ten}
+BO_LOAI_CU = ('buoc_1',)                # loại máy thợ từng làm, nay máy chủ làm: --loai của tác vụ cũ còn ghi thì bỏ qua
 
 
 def lam_mot_viec(mc, v, kho_dem, workers=4, thu_muc_tam=None, lam=None, nghi_gia_han=NGHI_GIA_HAN):
@@ -884,13 +886,17 @@ def main(argv=None):
                         'Task Scheduler chạy máy thợ nền khi đăng nhập Windows; giu-chay: vỏ chạy nền mà tác vụ đó gọi')
     p.add_argument('--may-chu', required=True, help='địa chỉ máy chủ trung tâm, vd https://may-chu.example')
     p.add_argument('--ten', default=None, help='dang-ky: tên máy thợ hiện ở trang quản trị (mặc định "Máy thợ <tên máy>")')
-    p.add_argument('--loai', nargs='+', default=list(LAM), choices=list(LAM), help='loại việc máy này nhận (mặc định: mọi loại làm được)')
+    p.add_argument('--loai', nargs='+', default=list(LAM), choices=[*LAM, *BO_LOAI_CU],
+                   help='loại việc máy này nhận (mặc định: mọi loại làm được)')
     p.add_argument('--workers', type=int, default=4, help='số hồ sơ Bước 4 OCR song song (mặc định 4)')
     p.add_argument('--mot-lan', action='store_true', help='làm hết việc đang chờ rồi thoát')
     p.add_argument('--nghi', type=float, default=10, help='số giây nghỉ khi hàng đợi trống (mặc định 10)')
     p.add_argument('--thu-muc-doi-ten', nargs='+', default=[], metavar='THƯ MỤC',
                    help='thư mục PDF quét trên máy này cho Đổi tên theo mã GCN từ app (app chọn thư mục này hoặc thư mục con một cấp)')
     a = p.parse_args(argv)
+    a.loai = [x for x in a.loai if x in LAM]
+    if not a.loai:
+        raise SystemExit('--loai không còn loại nào máy thợ làm — Bước 1 nay chạy trên máy chủ; bỏ --loai để nhận mọi loại máy thợ làm được.')
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     logging.getLogger('httpx').setLevel(logging.WARNING)       # mỗi lần hỏi hàng đợi (10 giây) một dòng → nhật ký phình ~1 MB/ngày
     may_chu = a.may_chu.rstrip('/')

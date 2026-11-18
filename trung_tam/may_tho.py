@@ -544,10 +544,12 @@ def ap_ket_qua_ocr(phien, ai, viec_id, lan_nhan, vao, kho=None):
 # ------------------------------------------------------------------------------------------------------------ việc chạy script trên cây tệp
 # Việc mà đầu vào / kết quả là file của địa bàn (trung_tam/tep_dia_ban.py): máy chủ lập KẾ HOẠCH (script, đối số, file kéo về, phạm vi
 # đẩy lên — như kho/ke_hoach.py của bộ chạy kho Drive), máy thợ kéo file, chạy script không đổi, đẩy file mới / đổi trong phạm vi.
+# 18/11/2026: Bước 1 (`buoc_1`) theo cùng kế hoạch nhưng do máy làm việc CỦA MÁY CHỦ chạy ngay (trung_tam/buoc_1.py) — máy thợ không nhận
+# nữa (viec.CHI_MAY_CHU); đọc bản đồ DGN (`doc_ban_do`) vẫn ở máy thợ (MicroStation).
 LOAI_BUOC_1 = 'buoc_1'
 LOAI_BAN_DO = 'doc_ban_do'              # đọc .dgn (MicroStation ở máy thợ) → tờ vào bảng bản đồ của GĐ4 (trung_tam/ban_do.py)
 CHAY_TREN_CAY = (LOAI_BUOC_1, LOAI_BAN_DO)
-DAT = '{dia_ban}'                       # trong đối số: thư mục địa bàn trong vùng tạm của máy thợ
+DAT = '{dia_ban}'                       # trong đối số: thư mục địa bàn trong vùng tạm (máy thợ / máy làm việc của máy chủ)
 KIEU_BUOC_1 = ('phan_loai', 'tach_thon', 'tach_thon_cu')
 
 
@@ -726,7 +728,8 @@ def kiem_buoc_1(phien, dia_ban, kho=None, **vao):
 
 
 def xep_buoc_1(phien, ai, dia_ban, kho=None, da_thay_ghi_de=None, **vao):
-    """Xếp việc Bước 1 (1_process_land_data.py) cho máy thợ — tham số như tham_so_buoc_1. → Viec; một phiên một việc Bước 1 mở (409
+    """Xếp việc Bước 1 (1_process_land_data.py) — máy làm việc của máy chủ nhận ngay và chạy (trung_tam/buoc_1.py), không qua máy thợ;
+    tham số như tham_so_buoc_1. → Viec; một phiên một việc Bước 1 mở (409
     da_co). da_thay_ghi_de (trang gửi mã phiên mà người dùng đã thấy câu "sẽ bị ghi đè", '' = chưa thấy; None = không kiểm — lời gọi
     cũ): phiên đã có kết quả Bước 1 mà chưa thấy cảnh báo (người khác vừa chạy Bước 1 phiên này) → 409 ghi_de_buoc1 kèm `canh_bao`, chưa
     xếp — như lệnh chạy của giao diện trên máy ở chế độ kho."""
@@ -885,7 +888,7 @@ def ghi_nhat_ky_truc_tiep(phien, ai, viec_id, lan_nhan, dau, dong, giay_thue=V.G
     """Máy thợ đang giữ việc gửi một lô dòng nhật ký (dòng `dau` trở đi, đánh số từ 1 theo lần nhận) — kiêm gia hạn như POST …/gia-han
     (409 mat_viec khi không còn giữ). Lô gửi lại (lỗi mạng) thì bỏ phần đã có; lô hụt dòng (máy thợ bỏ bớt khi dồn quá trần) thì phần đuôi
     bắt đầu lại từ một dòng "…" — số thứ tự các dòng luôn liền nhau. Giữ ≤ TRAN_DONG_NHAT_KY dòng / TRAN_KY_TU_NHAT_KY ký tự cuối. Không phát sự kiện cho nhật ký. → Viec."""
-    v = V.gia_han(phien, ai.thiet_bi.id, viec_id, lan_nhan, giay_thue, tien_do, thong_bao)
+    v = V.gia_han(phien, ai.thiet_bi.id if ai else None, viec_id, lan_nhan, giay_thue, tien_do, thong_bao)   # ai None: máy chủ (buoc_1.py)
     cu = v.nhat_ky_truc_tiep if isinstance(v.nhat_ky_truc_tiep, dict) else {}
     tong, ds = int(cu.get('tong') or 0), list(cu.get('dong') or [])
     moi = [str(d)[:TRAN_KY_TU_MOT_DONG] for d in dong]
@@ -1005,17 +1008,18 @@ def dung_goi_buoc(phien, v, goc):
 
 
 def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua, kho=None):
-    """Máy thợ báo xong việc chạy script: kiểm máy còn giữ việc, file nằm trong phạm vi đẩy của kế hoạch, ghi vào cây tệp (xung đột thì
+    """Máy thợ (ai None: máy làm việc của máy chủ — Bước 1, trung_tam/buoc_1.py) báo xong việc chạy script: kiểm máy còn giữ việc, file nằm trong phạm vi đẩy của kế hoạch, ghi vào cây tệp (xung đột thì
     sang tên khác), nhật ký + sự kiện `tep_dia_ban`, Bước 1 phân loại thì ghi kết quả của phiên vào bảng phan_loai_thua
     (ghi_phan_loai_sau_buoc_1) và xếp luôn Bước 2 (xep_buoc_2_sau_buoc_1), báo xong — một giao dịch. Việc Bước 1 thêm `dong_thong_ke` /
     `dong_loi` (tom_tat_nhat_ky) vào kết quả cho khung kết quả của trang. cac_tep [(đường dẫn, sha256, số byte, sha256 lúc kéo)]."""
     from trung_tam import tep_dia_ban as TDB
-    v = V._dang_giu(phien, ai.thiet_bi.id, viec_id, lan_nhan)
+    tb = ai.thiet_bi.id if ai else None
+    v = V._dang_giu(phien, tb, viec_id, lan_nhan)
     day = ke_hoach(phien, v)['day']
     for duong, *_ in cac_tep:
         if not any(HQ.chuan_duong(duong).startswith(p) for p in day):
             raise LoiApi(422, DU_LIEU_SAI, f'File {duong} nằm ngoài phạm vi kết quả của việc này.', truong='tep')
-    kq = TDB.ghi_ket_qua(phien, v.dia_ban_id, cac_tep, ai.nguoi.id, v.id)
+    kq = TDB.ghi_ket_qua(phien, v.dia_ban_id, cac_tep, ai.nguoi.id if ai else None, v.id)
     tom = {**kq, 'tep': sorted(HQ.chuan_duong(d) for d, *_ in cac_tep)}
     if v.loai == LOAI_BAN_DO:
         tom['to'] = ap_to_ban_do(phien, ai, v, kho, cac_tep)
@@ -1027,7 +1031,7 @@ def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua, kho=None):
     if v.loai == LOAI_BUOC_1 and (v.tham_so or {}).get('kieu') == 'phan_loai' and not (ket_qua or {}).get('ma_thoat'):
         tom['phan_loai'] = ghi_phan_loai_sau_buoc_1(phien, ai, v, kho)
         tom['buoc_2'] = xep_buoc_2_sau_buoc_1(phien, ai, v)
-    return V.xong(phien, ai.thiet_bi.id, viec_id, lan_nhan, {**(ket_qua or {}), **tom})
+    return V.xong(phien, tb, viec_id, lan_nhan, {**(ket_qua or {}), **tom})
 
 
 def tom_tat_nhat_ky(log):

@@ -555,7 +555,7 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
         if kq:
             in_ra(f'✓ bản đồ — Bước 1: {kq["so_thua"]} thửa của {kq["so_tdp"]} phiên Bước 1, {kq["so_quy_chu"]} thửa quy chủ trên bản đồ')
             for g in kq.get('giu_may_chu') or []:
-                in_ra(f'• bản đồ — Bước 1: TDP {g["tdp"] or "(chưa gắn)"} giữ bản chạy ở máy thợ trên máy chủ (phiên {g["phien"]}, '
+                in_ra(f'• bản đồ — Bước 1: TDP {g["tdp"] or "(chưa gắn)"} giữ bản chạy trên máy chủ (bản web — phiên {g["phien"]}, '
                       f'{g["luc"].replace("T", " ")}) — mới hơn bản của máy này')
 
 
@@ -739,7 +739,7 @@ def main(argv=None):
                    help='đẩy thư mục đơn ĐKĐĐ đã ký chờ OCR của các thôn này (dau_vao/bieu_mau_da_ky/<thôn>/)')
     p.add_argument('--tep', nargs='+', default=[], metavar='ĐƯỜNG DẪN',
                    help='đẩy file / thư mục của địa bàn vào cây tệp trên máy chủ (đường dẫn trong thư mục địa bàn, vd "dau_vao/excel/TDP X.xlsx") '
-                        '— đầu vào của Bước 1 chạy ở máy thợ')
+                        '— đầu vào của Bước 1 chạy trên máy chủ (bản web)')
     p.add_argument('--go-file-khac', action='store_true',
                    help='hồ sơ quét: file có trên máy chủ mà máy này không có thì gỡ khỏi máy chủ (đẩy lại cả thư mục)')
     p.add_argument('--bo-qua-ban-do', action='store_true', help='không đẩy bản đồ (bộ, tờ, Bước 1 để ghép)')

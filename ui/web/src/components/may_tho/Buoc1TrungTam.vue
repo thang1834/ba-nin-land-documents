@@ -1,5 +1,8 @@
 <script setup lang="ts">
-// Trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm: Bước 1 (phân loại / tách theo thôn / thôn cũ) chạy ở MÁY THỢ. File Excel TDP tải lên
+// Trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm: Bước 1 (phân loại / tách theo thôn / thôn cũ) chạy NGAY TRÊN MÁY CHỦ (18/11/2026 —
+// người dùng: "chạy bước 1 này giữ nguyên như đang có local đi chứ không có máy thợ gì hết"; trước đó xếp cho máy thợ): bấm ▶ Chạy Bước 1
+// là máy làm việc của máy chủ nhận ngay (trung_tam/buoc_1.py), khung đang chạy + Log tự cập nhật + ⏹ Dừng hiện dưới nút như khối việc
+// của trang trên máy (ViecDangChay.vue). File Excel TDP tải lên
 // cây tệp của địa bàn trên máy chủ (dau_vao/excel/); kết quả của phiên nằm ở dot/<mã phiên>/ trên máy chủ, tải về ở bảng Kết quả. Bước 1
 // phân loại xong thì máy chủ ghi số Bước 1 của địa bàn (trang Tiến độ, Bản đồ) và tự chạy Bước 2 (thêm thửa vào sổ theo dõi —
 // docs/may-chu-trung-tam.md mục 5n, 5h); việc đó hiện cùng bảng việc.
@@ -8,7 +11,7 @@
 // Bước 1 sẽ bị ghi đè…) do máy chủ dựng (POST …/buoc-1/kiem), hộp hỏi khi tải file Excel trùng tên, khung kết quả lần chạy gần nhất.
 // 17/11/2026 — Bước 0 — Kiểm tra (luồng Excel) như thanh bước "0 · Kiểm tra" của trang trên máy: nút ▶ Chạy Bước 0 — Kiểm tra dùng chính
 // các ô của chế độ Phân loại (file TDP mới / cũ, Tổng hợp thửa đã xử lý, mã phiên), chạy NGAY trên máy chủ (POST …/buoc-0, vài giây, không
-// qua máy thợ); kết quả + Log ở KetQuaBuoc0.vue.
+// qua bảng việc); kết quả + Log ở KetQuaBuoc0.vue.
 // 17/11/2026 — ô Tổng hợp thửa đã xử lý đang chọn một file Excel: nút "Lưu làm danh sách đã làm của địa bàn" (hộp xác nhận) lưu file đó
 // thành danh sách đã làm của địa bàn trên máy chủ (PUT …/da-lam) — như "chọn là lưu" của trang trên máy (FormExcel.vue), nhưng phải bấm
 // xác nhận vì danh sách trên máy chủ dùng chung cho mọi người; trước đó chỉ quản trị viên đưa lên được bằng lệnh đẩy.
@@ -27,7 +30,8 @@ import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
 import KetQuaBuoc0 from './KetQuaBuoc0.vue'
 import KetQuaBuoc1 from './KetQuaBuoc1.vue'
 import { cauLuuDaLam, dsTep, excelTrungTen, kiemBuoc1, kiemTraBuoc0, luuDaLam, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, taiLenExcel, taiTep,
-  THU_MUC_EXCEL, viecBuoc1GanNhat, xepBuoc1, type KetQuaBuoc0 as KqBuoc0, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
+  THU_MUC_EXCEL, viecBuoc1DangChay, viecBuoc1GanNhat, xepBuoc1, type KetQuaBuoc0 as KqBuoc0, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
+import ViecDangChay from './ViecDangChay.vue'
 import ViecMayTho from './ViecMayTho.vue'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -49,7 +53,7 @@ const NUT_LUU_DA_LAM = 'Lưu làm danh sách đã làm của địa bàn'
 const HELP_TDP = 'Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và là phạm vi lọc theo thôn ở trang Bản đồ, Tiến độ. '
   + 'Gợi ý từ tên file TDP mới ("TDP Bích Động_1.xlsx" → Bích Động).'
 const HELP_BUOC_0 = 'Bước 0 — Kiểm tra: mở thử các file Excel đã chọn (đủ cột bắt buộc, số dòng), xem mã phiên đã có kết quả Bước 1 chưa, sổ '
-  + 'theo dõi đã có chưa — chạy ngay trên máy chủ trong vài giây, không ghi gì, không cần máy thợ.'
+  + 'theo dõi đã có chưa — chạy ngay trên máy chủ trong vài giây, không ghi gì.'
 const HELP_LOC_CHU = 'Tất cả: mọi thửa. Đã có chủ: chỉ thửa đã có tên ở cột Thông tin chủ (kể cả thửa vừa quy chủ). Cần quy chủ: chỉ thửa '
   + 'cột Thông tin chủ còn trống. Hai lựa chọn sau ghi file riêng, tên thêm " - đã có chủ" / " - cần quy chủ", không đè bản đủ.'
 
@@ -219,7 +223,8 @@ const lyDoKhoa = computed(() => {
   if (loiMa.value) return loiMa.value
   if (phanLoai.value && !ts.value.moi) return 'Chọn File TDP mới.'
   if (canTdp.value) return 'Cần tên tổ dân phố.'
-  if (taiLen.dang.value) return 'Đang tải file lên — chờ tải xong rồi xếp.'
+  if (taiLen.dang.value) return 'Đang tải file lên — chờ tải xong rồi bấm ▶ Chạy Bước 1.'
+  if (dangChay.value) return 'Máy chủ đang chạy Bước 1 — chờ xong (hoặc ⏹ Dừng) rồi chạy lần khác.'
   return kiem.value?.loi ?? ''
 })
 const xep = useHanhDong(async () => {
@@ -227,8 +232,9 @@ const xep = useHanhDong(async () => {
   try {
     const r = await xepBuoc1(props.diaBanId, thamSo(), daThay)
     canhBaoChay.value = ''
-    thongBao(r.daCo ? `${moTa(r.viec)} đang chờ / đang chạy rồi — theo dõi ở bảng dưới` : `Đã xếp ${moTa(r.viec)} cho máy thợ`, r.daCo ? 'info' : 'success')
+    thongBao(r.daCo ? `${moTa(r.viec)} đang chạy rồi — theo dõi Log bên dưới` : `Máy chủ bắt đầu chạy ${moTa(r.viec)}`, r.daCo ? 'info' : 'success')
     if (chonPhien.value === MOI) chonSau.value = dot.value
+    dangChay.value = r.viec
     lanNap.value++
   } catch (e) {
     if (e instanceof LoiApi && e.ma === 'ghi_de_buoc1') {             // người khác vừa chạy Bước 1 phiên này — chưa xếp, hiện cảnh báo
@@ -253,8 +259,13 @@ const buoc0 = useHanhDong(async () => {
   kqBuoc0.value = { kq: await kiemTraBuoc0(props.diaBanId, thamSo()), phien }
 }, { imLang: false })
 
-// ---------------------------------------------------------------- kết quả
+// ---------------------------------------------------------------- đang chạy / kết quả (đọc từ bảng việc, hỏi lại mỗi 3 giây khi có việc mở)
 const viecKq = ref<ViecTho | null>(null)
+const dangChay = ref<ViecTho | null>(null)
+function docViec(ds: ViecTho[]) {
+  viecKq.value = viecBuoc1GanNhat(ds)
+  dangChay.value = viecBuoc1DangChay(ds)
+}
 const dangTaiVe = ref('')
 const taiVe = useHanhDong(async (t: TepCay) => {
   dangTaiVe.value = t.duong
@@ -280,7 +291,7 @@ function sauViec(v: ViecTho) {
   <div class="flex flex-col gap-4">
     <section class="flex flex-col gap-4 rounded-xl border border-[var(--gtdd-vien)] p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h4 class="text-lg font-semibold">Bước 1 — ở máy thợ</h4>
+        <h4 class="text-lg font-semibold">Bước 1 — Gộp, lọc, phân loại</h4>
         <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" :loading="dangTai" @click="nap()" />
       </div>
       <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
@@ -354,17 +365,17 @@ function sauViec(v: ViecTho) {
                    @click="buoc0.chay()" />
         </UTooltip>
         <UTooltip :text="lyDoKhoa" :disabled="!lyDoKhoa">
-          <UButton label="Xếp Bước 1 cho máy thợ" :icon="bieuTuong('chay')" color="primary" size="lg" :disabled="!!lyDoKhoa" :loading="xep.dang.value"
-                   @click="xep.chay()" />
+          <UButton label="▶ Chạy Bước 1" color="primary" size="lg" :disabled="!!lyDoKhoa" :loading="xep.dang.value" @click="xep.chay()" />
         </UTooltip>
       </div>
     </section>
 
+    <ViecDangChay v-if="dangChay" :key="dangChay.id" :viec="dangChay" @dung="lanNap++" />
     <KetQuaBuoc0 v-if="kqBuoc0 && phanLoai" :kq="kqBuoc0.kq" :phien="kqBuoc0.phien" />
-    <KetQuaBuoc1 v-if="viecKq" :viec="viecKq" />
+    <KetQuaBuoc1 v-if="viecKq && !dangChay" :viec="viecKq" />
 
-    <ViecMayTho :dia-ban-id="diaBanId" :loai="['buoc_1', 'buoc_2']" :lan-nap="lanNap" tieu-de="Việc Bước 1 (máy thợ) và Bước 2 (máy chủ)"
-                @xong="sauViec" @ds="viecKq = viecBuoc1GanNhat($event)" />
+    <ViecMayTho :dia-ban-id="diaBanId" :loai="['buoc_1', 'buoc_2']" :lan-nap="lanNap" tieu-de="Bước 1 và Bước 2 đã chạy trên máy chủ"
+                trong="Chưa chạy Bước 1 nào trên máy chủ." @xong="sauViec" @ds="docViec" />
 
     <section class="flex flex-col gap-2">
       <p class="text-sm font-medium">Kết quả phiên {{ dot }} trên máy chủ</p>
