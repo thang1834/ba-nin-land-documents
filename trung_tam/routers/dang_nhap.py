@@ -73,7 +73,7 @@ def dang_xuat(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
 def toi(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     quyen = phien.execute(select(M.DiaBan.ma, M.DiaBan.ten_xa, M.QuyenDiaBan.vai)
                           .join(M.QuyenDiaBan, M.QuyenDiaBan.dia_ban_id == M.DiaBan.id)
-                          .where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id).order_by(M.DiaBan.ma)).all()
+                          .where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id, M.DiaBan.cat_luc.is_(None)).order_by(M.DiaBan.ma)).all()
     cac_tb = phien.execute(select(M.ThietBi).where(M.ThietBi.nguoi_dung_id == ai.nguoi.id, M.ThietBi.thu_hoi_luc.is_(None))
                            .order_by(M.ThietBi.id)).scalars()
     return {'nguoi': ra_nguoi(ai.nguoi), 'thiet_bi': ra_thiet_bi(ai.thiet_bi),

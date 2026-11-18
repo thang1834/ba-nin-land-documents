@@ -192,3 +192,40 @@ def test_bang_to_va_quy_doi_to(may_khach, qt, phien):
     assert may_khach.put(f'{URL}/quy-doi-to', headers=qt, params=q, json={'bang': None}).json()['nguon'] == ''
     phien.expire_all()
     assert 'quy_doi_to' not in phien.query(M.DiaBan).filter_by(ma=ma).one().cau_hinh
+
+
+def test_cat_xa_mem_va_dua_lai(may_khach, qt, vao, phien):
+    """Nút Cất của mục Xã / phường (18/11/2026): cất mềm — địa bàn rời mọi danh sách (Quản trị, ô Địa bàn, /toi, Tiến độ), dữ liệu giữ
+    nguyên, nhật ký; đang có việc mở → 423; Thêm xã / phường cùng tên thì đưa lại."""
+    ma = _tao_xa(may_khach, qt)
+    db = phien.query(M.DiaBan).filter_by(ma=ma).one()
+    may_khach.put(f'{URL}/thon', headers=qt, json={'dong': _thon('An Đức'), 'them': [], 'dia_ban': ma})
+    nv = vao('nv@gmail.com', quyen={db.id: 'sua'})
+    assert may_khach.post(f'{URL}/cat', headers=nv, json={'dia_ban': ma}).status_code == 403
+    assert may_khach.post(f'{URL}/cat', headers=qt, json={'dia_ban': 'x/khong_co'}).status_code == 404
+    v = M.Viec(dia_ban_id=db.id, loai='bao_cao', tham_so={})
+    phien.add(v)
+    phien.commit()
+    r = may_khach.post(f'{URL}/cat', headers=qt, json={'dia_ban': ma})
+    assert r.status_code == 423 and 'đang có việc' in r.json()['loi']
+    v.trang_thai = 'huy'
+    phien.commit()
+    r = may_khach.post(f'{URL}/cat', headers=qt, json={'dia_ban': ma})
+    assert r.status_code == 200 and r.json() == {'dia_ban': ma}
+    assert may_khach.post(f'{URL}/cat', headers=qt, json={'dia_ban': ma}).status_code == 404       # đã cất
+    assert may_khach.get(f'{URL}/tong-quan', headers=qt).json()['ds'] == []
+    assert may_khach.get(f'{URL}/thon-moi-xa', headers=qt).json()['xa'] == []
+    assert may_khach.get('/api/v1/dia-ban', headers=qt).json() == [] and may_khach.get('/api/v1/dia-ban', headers=nv).json() == []
+    assert may_khach.get('/api/v1/toi', headers=nv).json()['quyen'] == []
+    assert may_khach.get('/api/v1/tien-do/tong-quan', headers=qt).json()['dong'] == []
+    phien.expire_all()
+    db = phien.query(M.DiaBan).filter_by(ma=ma).one()
+    assert db.cat_luc is not None and [t.ten for t in phien.query(M.Thon).filter_by(dia_ban_id=db.id)] == ['An Đức']
+    assert phien.query(M.NhatKy).filter_by(doi_tuong='dia_ban', hanh_dong='cat', dia_ban_id=db.id).count() == 1
+    # Thêm xã / phường cùng tên: hộp báo đã cất, nút Đưa lại → địa bàn trở lại như lúc cất
+    k = may_khach.post(f'{URL}/kiem-ten', headers=qt, json={'tinh_ma': 'thu_nghiem', 'phuong': 'Quế Thử', 'ma_xa': ''}).json()
+    assert (k['da_co'], k['da_cat'], k['nut']) == (True, True, 'Đưa lại') and 'đã cất' in k['chu_thich']
+    assert may_khach.post(f'{URL}/tao', headers=qt, json={'tinh_ma': 'thu_nghiem', 'phuong': 'Quế Thử', 'ma_xa': ''}).json()['dia_ban'] == ma
+    assert [d['ma'] for d in may_khach.get('/api/v1/dia-ban', headers=nv).json()] == [ma]
+    assert may_khach.get(f'{URL}/tong-quan', headers=qt).json()['ds'][0]['so_thon'] == 1
+    assert phien.query(M.NhatKy).filter_by(doi_tuong='dia_ban', hanh_dong='dua_lai', dia_ban_id=db.id).count() == 1
