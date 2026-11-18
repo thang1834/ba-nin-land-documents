@@ -7,6 +7,9 @@
 //     Esc: thôi gợi ý, giữ chữ đang gõ (Tab sau đó nhận đúng chữ ấy — khi muốn gõ một chữ trùng một phần với gợi ý);
 //   - một điểm dừng Tab duy nhất: không nút ×, không nút ?, mục danh sách không nhận tiêu điểm.
 // Mục có thể kèm chữ phụ (`phu` — tên của mã loại đất): hiện mờ sau nhãn trong danh sách, lọc theo cả hai; ô chỉ hiện nhãn.
+// `luoi` (18/11/2026, ô chọn trong lưới chế độ Bảng của Rà soát OCR — gõ như Excel): vào ô KHÔNG xổ danh sách (đi dọc cột bằng Enter
+// không bị danh sách che ô dưới); gõ chữ mới xổ, Alt + ↓ xổ; danh sách đóng thì ↑ ↓ Enter Esc để lưới dùng (đổi dòng, trả ô); Enter khi
+// đang gõ chốt gợi ý rồi để lưới sang dòng kế (không chặn phím).
 // Tự viết thay UInputMenu: Combobox của Reka không tô sẵn mục khớp đầu khi lọc theo cách bỏ dấu, và không nhận giá trị ngoài danh sách.
 import { computed, nextTick, ref, watch } from 'vue'
 import { khongDau } from './chu'
@@ -17,7 +20,8 @@ const props = withDefaults(defineProps<{
   items: (string | MucChon)[]; placeholder?: string; ariaLabel?: string; tuDo?: boolean
   khongTab?: boolean               // ô không là điểm dừng phím Tab (vẫn bấm chuột / ↑ ↓ vào được) — cột ít gõ của lưới nhiều thửa
   idO?: string                     // id của chính ô gõ — cho <label for> đứng ngoài (nhãn không bọc ô)
-}>(), { placeholder: '', ariaLabel: '', tuDo: true, khongTab: false, idO: '' })
+  luoi?: boolean                   // ô trong lưới kiểu Excel: không xổ khi vào ô, phím đổi dòng để lưới dùng
+}>(), { placeholder: '', ariaLabel: '', tuDo: true, khongTab: false, idO: '', luoi: false })
 const giaTri = defineModel<string>({ default: '' })
 
 const muc = computed<MucChon[]>(() => props.items.map(x => typeof x === 'string' ? { value: x, label: x } : x))
@@ -98,6 +102,15 @@ function go() {
   to.value = !k ? -1 : trung >= 0 ? trung : loc.value.length ? 0 : -1
 }
 function phim(e: KeyboardEvent) {
+  if (props.luoi) {
+    if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); if (!mo.value) moDs(); return }
+    if (!mo.value && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Escape')) return     // lưới đổi dòng / trả ô
+    if (e.key === 'Enter') {                                          // chốt rồi để lưới sang dòng kế
+      if (mo.value && to.value >= 0) chon(loc.value[to.value])
+      else if (dangGo.value) chot()
+      return
+    }
+  }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     if (!mo.value) { moDs(); return }
@@ -119,7 +132,7 @@ function phim(e: KeyboardEvent) {
   }
 }
 function vao() {
-  moDs()
+  if (!props.luoi) moDs()
   void nextTick(() => o.value?.select())
 }
 </script>

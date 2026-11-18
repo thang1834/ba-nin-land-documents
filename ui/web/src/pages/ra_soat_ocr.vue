@@ -12,6 +12,7 @@
 // nháp theo dòng với form: chuyển qua lại không mất gì; Ctrl+Enter = Lưu bảng.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRefs, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
+import { usePhimTrang, type PhimTrang } from '../api/phim-trang'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -32,7 +33,7 @@ import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import LuoiHoSo, { type CotLuoi } from '../components/ra_soat_ocr/LuoiHoSo.vue'
 import { catNhap, cauRoiTrang, CHUA, chiSoDong, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
-  sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, ttTuPhim, type DongRs, type Loc, type NhapForm, type NhapSua,
+  phanSua, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, ttTuPhim, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
 } from '../components/ra_soat_ocr/bang-ho-so'
@@ -474,6 +475,49 @@ async function sauGop() {
   napLaiNhap()
 }
 
+// ---------------------------------------------------------------- nháp giữ qua F5 (18/11/2026 — "Làm cả 3 đợt")
+// Kho nháp + phần đã gõ của dòng đang mở ghi vào sessionStorage (cùng thẻ trình duyệt, đóng thẻ là hết — máy dùng chung không để nháp
+// lại hôm sau); bảng nạp lần đầu sau F5 thì đọc lại nháp của đúng nơi làm + phiên + bảng, dòng không còn trong bảng bỏ qua.
+const NHO_NHAP = 'gtdd_rs_nhap'
+const noiNhap = computed(() => (trenTrungTam.value ? `tt:${diaBanTt.value ?? ''}` : `may:${trangThai.nguCanh?.dia_ban ?? ''}`))
+let henGhiNhap = 0
+let daKhoiPhuc = false
+function ghiNhap() {
+  if (!bang.value || !daKhoiPhuc) return
+  const kho: Record<string, NhapSua> = Object.fromEntries(khoNhap)
+  const d = dong.value
+  if (d && khoaDangNhap) {
+    const sua = phanSua(nhap.value, gocCua(d))
+    if (sua) kho[khoaDangNhap] = sua
+  }
+  try {
+    if (Object.keys(kho).length) sessionStorage.setItem(NHO_NHAP, JSON.stringify({ noi: noiNhap.value, kho }))
+    else sessionStorage.removeItem(NHO_NHAP)
+  } catch { /* trình duyệt chặn: chỉ mất phần giữ qua F5 */ }
+}
+watch(() => JSON.stringify([...khoNhap]) + JSON.stringify(nhap.value), () => {
+  window.clearTimeout(henGhiNhap)
+  henGhiNhap = window.setTimeout(ghiNhap, 400)
+})
+function khoiPhucNhap() {
+  daKhoiPhuc = true
+  const b = bang.value
+  if (!b) return
+  let luu: { noi: string; kho: Record<string, NhapSua> } | null = null
+  try { luu = JSON.parse(sessionStorage.getItem(NHO_NHAP) ?? 'null') } catch { luu = null }
+  if (!luu || luu.noi !== noiNhap.value) return
+  let n = 0
+  for (const [k, sua] of Object.entries(luu.kho)) {
+    const d = b.dong.find(r => khoaCua(r._id) === k)
+    if (!d) continue
+    n++
+    if (k === khoaDangNhap) nhap.value = { o: { ...nhap.value.o, ...sua.o }, tt: sua.tt ?? nhap.value.tt, gc: sua.gc ?? nhap.value.gc }
+    else khoNhap.set(k, sua)
+  }
+  if (n) thongBao(`Đã khôi phục phần gõ chưa lưu của ${n} dòng (trước lần tải lại trang).`, 'info', 6)
+}
+watch(bang, b => { if (b && !daKhoiPhuc) void nextTick(khoiPhucNhap) })
+
 // ---------------------------------------------------------------- chế độ Bảng: cả hồ sơ một lần (18/11/2026)
 const NHO_CHE_DO = 'gtdd_rs_che_do'
 function docCheDo(): 'form' | 'bang' {
@@ -491,6 +535,7 @@ function nhaO() {
   (document.activeElement as HTMLElement | null)?.blur?.()
 }
 const COT_TT = '_tt', COT_GC = '_gc'                     // cột Trạng thái / Ghi chú người kiểm của lưới
+const luoi = ref<InstanceType<typeof LuoiHoSo> | null>(null)
 /** Mọi dòng của hồ sơ đang xem, theo thứ tự bảng — không theo bộ lọc (dòng Đã kiểm / Loại bỏ cũng hiện). */
 const dongHoSo = computed(() => (dong.value && bang.value ? bang.value.dong.filter(r => r._ma_ho_so === dong.value!._ma_ho_so) : []))
 /** Bản nháp đang hiện của dòng: dòng form đang giữ → form; dòng khác → bảng phủ phần đã gõ trong kho (không lấy ra khỏi kho). */
@@ -526,6 +571,7 @@ const daSuaLuoi = computed(() => {
 const RONG: Record<string, number> = { C: 100, D: 130, E: 100, H: 180, I: 120, J: 100, K: 70, L: 220, M: 120, N: 110, O: 170, P: 120,
   Q: 220, R: 120, T: 60, U: 60, V: 60, W: 60, X: 230, Z: 70, AA: 80, AB: 230, AE: 70, AF: 80, AG: 230, AJ: 70, AK: 80, AL: 230, AY: 120, AZ: 110 }
 const COT_LOAI_DAT = ['Z', 'AE', 'AJ']
+const COT_SO = ['AA', 'AF', 'AK']
 const cotLuoi = computed<CotLuoi[]>(() => {
   const b = bang.value
   if (!b) return []
@@ -537,7 +583,8 @@ const cotLuoi = computed<CotLuoi[]>(() => {
   }
   return [
     ...cot.map((c): CotLuoi => ({
-      khoa: c, nhan: `${c} · ${b.ten_cot[c] ?? c}`, rong: RONG[c] ?? 110, ngay: c === 'D', luaChon: ds(c),
+      khoa: c, nhan: `${c} · ${b.ten_cot[c] ?? c}`, rong: RONG[c] ?? 110, ngay: c === 'D', danNgay: c === 'J', so: COT_SO.includes(c),
+      ghim: c === 'H', luaChon: ds(c),
       goiY: (COT_THUA as readonly string[]).includes(c) ? `${c} · ${b.ten_cot[c] ?? c} — cột thửa: Đồng bộ thửa chép từ dòng đầu của thửa` : undefined,
     })),
     { khoa: COT_TT, nhan: 'Trạng thái', rong: 110, luaChon: DS_TT, goiY: 'Lưu đặt Đã kiểm, trừ dòng Loại bỏ' },
@@ -561,7 +608,9 @@ function suaLuoi(id: string, cot: string, moi: string) {
   if (d) datOCua(d, cot, moi)
 }
 // ô nhận tiêu điểm: dòng đó thành dòng đang mở (ảnh theo dòng) nếu nằm trong bộ lọc; khung ảnh tới ô
+let idODang = ''                                         // dòng của ô lưới đang gõ (Alt+1/2/3 ở chế độ Bảng)
 function chonO(id: string, cot: string) {
+  idODang = id
   if (id !== dong.value?._id && view.value.some(r => r._id === id)) curId.value = id
   if (!cot.startsWith('_')) void nextTick(() => toiO(cot))
 }
@@ -569,6 +618,7 @@ function dongBo() {
   nhaO()
   const ds = dongBoThua(dsBang.value)
   if (!ds.length) { thongBao('Các dòng cùng thửa đã khớp nhau — không có gì để chép.', 'info'); return }
+  luoi.value?.ghiHoanTac(ds.map(([id, c]) => [id, c, nhapCua(dongHoSo.value.find(r => r._id === id)!).o[c] ?? '']))
   for (const [id, c, v] of ds) suaLuoi(id, c, v)
   thongBao(`Đã chép cột thửa từ dòng đầu sang ${new Set(ds.map(([id]) => id)).size} dòng (${ds.length} ô) — bấm Lưu để ghi.`, 'success')
 }
@@ -743,21 +793,88 @@ const luuBang = useHanhDong(async () => {
 })
 
 // ---------------------------------------------------------------- phím tắt (ngoài khung ảnh)
+/** Hồ sơ kế (+1) / trước (−1) trong danh sách đang lọc — dòng đầu của hồ sơ đó (như chọn ở ô Hồ sơ). */
+function sangHoSo(huong: 1 | -1) {
+  const ds = [...hoSo.value.keys()]
+  const k = ds.indexOf(dong.value?._ma_ho_so ?? '') + huong
+  if (k < 0 || k >= ds.length) { thongBao(huong > 0 ? 'Đã ở hồ sơ cuối của danh sách đang lọc.' : 'Đã ở hồ sơ đầu.', 'info', 2); return }
+  nhaO()
+  chonHoSo(ds[k]!)
+}
+// Phím Alt dùng được cả khi đang gõ trong ô (18/11/2026 — "Làm cả 3 đợt"): hồ sơ kế / trước, khung ảnh, Form ↔ Bảng, Thêm dòng, Đồng
+// bộ thửa. Theo e.code (bàn phím tiếng Việt / Unikey không đổi). Tránh phím Chrome giữ (Alt+← →, Alt+D/E/F, Ctrl+PgUp/PgDn).
+const PHIM_ANH: Record<string, string> = { BracketRight: 'next', BracketLeft: 'prev', Equal: 'in', Minus: 'out', Digit0: 'fit', KeyR: 'rot' }
+function phimAlt(e: KeyboardEvent): boolean {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return false
+  if (e.code === 'PageDown' || e.code === 'PageUp') { sangHoSo(e.code === 'PageDown' ? 1 : -1); return true }
+  if (PHIM_ANH[e.code]) { xem.value?.lam(PHIM_ANH[e.code]!); return true }
+  if (e.code === 'KeyB') { doiCheDo(); return true }
+  if (laBang.value && e.code === 'KeyN') { themNDong(); return true }
+  if (laBang.value && e.code === 'KeyS') { dongBo(); return true }
+  return false
+}
 function phim(e: KeyboardEvent) {
-  if (laBang.value) {                                    // chế độ Bảng: Ctrl+Enter = Lưu cả hồ sơ; Alt+1/2/3 không dùng (cột Trạng thái)
-    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || !dong.value || (e.target as HTMLElement | null)?.closest?.('.gtdd-anh')) return
+  if (!dong.value || (e.target as HTMLElement | null)?.closest?.('.gtdd-anh, [role="dialog"]')) return
+  if (phimAlt(e)) { e.preventDefault(); return }
+  const tt = ttTuPhim(e)
+  if (laBang.value) {                                    // chế độ Bảng: Ctrl+Enter = Lưu cả hồ sơ; Alt+1/2/3 = trạng thái của dòng đang gõ
+    if (tt) {
+      e.preventDefault()
+      const id = idODang && dongHoSo.value.some(r => r._id === idODang) ? idODang : dong.value._id
+      luoi.value?.ghiHoanTac([[id, COT_TT, nhapCua(dongHoSo.value.find(r => r._id === id)!).tt]])
+      suaLuoi(id, COT_TT, tt)
+      return
+    }
+    if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
     e.preventDefault()
     void luuBang.chay()
     return
   }
   // 12/11/2026: Alt+1 / 2 / 3 đặt trạng thái dòng đang mở theo thứ tự ba nút trên form (không lưu — vẫn Ctrl+Enter / Ctrl+Shift+Enter)
-  const tt = ttTuPhim(e)
-  if (!(tt || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) || !dong.value) return
-  if ((e.target as HTMLElement | null)?.closest?.('.gtdd-anh')) return
+  if (!(tt || (e.key === 'Enter' && (e.ctrlKey || e.metaKey)))) return
   e.preventDefault()
   if (tt) nhap.value.tt = tt
   else bamLuu(e.shiftKey ? 'ke' : 'luu')
 }
+// Phím / lệnh của trang trong hộp Phím tắt (`?`) và Ctrl K (api/phim-trang.ts); Ctrl/⌘ S = Lưu (Form: dòng đang mở; Bảng: cả hồ sơ)
+const NHOM_LUOI = 'Lưới (chế độ Bảng)', NHOM_ANH = 'Khung ảnh (cả khi đang gõ)'
+usePhimTrang(() => {
+  if (!dong.value) return []
+  const chung: PhimTrang[] = [
+    { nhan: laBang.value ? 'Lưu, Đã kiểm cả hồ sơ' : 'Lưu dòng', kbds: ['meta', 'enter'], luu: true, icon: bieuTuong('save'),
+      chay: () => { if (laBang.value) void luuBang.chay(); else bamLuu('luu') } },
+    ...(laBang.value ? [] : [{ nhan: 'Lưu và sang dòng kế', kbds: ['meta', 'shift', 'enter'], chay: () => bamLuu('ke') }]),
+    ...DS_TT.map((t, i): PhimTrang => ({ nhan: laBang.value ? `${t} (dòng đang gõ)` : t, kbds: ['alt', String(i + 1)] })),
+    { nhan: 'Hồ sơ kế', kbds: ['alt', 'PgDn'], chay: () => sangHoSo(1) },
+    { nhan: 'Hồ sơ trước', kbds: ['alt', 'PgUp'], chay: () => sangHoSo(-1) },
+    { nhan: laBang.value ? 'Chuyển sang Form' : 'Chuyển sang Bảng', kbds: ['alt', 'b'], chay: doiCheDo, icon: bieuTuong(laBang.value ? 'edit_document' : 'table_chart') },
+  ]
+  const bangPhim: PhimTrang[] = laBang.value ? [
+    { nhan: '＋ Thêm dòng (dòng đang mở)', kbds: ['alt', 'n'], chay: themNDong, icon: bieuTuong('add') },
+    { nhan: 'Đồng bộ thửa', kbds: ['alt', 's'], chay: dongBo, icon: bieuTuong('swap_vert') },
+    { nhan: 'Xuống dòng', kbds: ['enter'], nhom: NHOM_LUOI },
+    { nhan: 'Lên dòng', kbds: ['shift', 'enter'], nhom: NHOM_LUOI },
+    { nhan: 'Sang ô bên (con trỏ ở mép ô)', kbds: ['arrowleft', 'arrowright'], nhom: NHOM_LUOI },
+    { nhan: 'Chép ô phía trên', kbds: ['meta', 'd'], nhom: NHOM_LUOI },
+    { nhan: 'Dán khối ô từ Excel', kbds: ['meta', 'v'], nhom: NHOM_LUOI },
+    { nhan: 'Hoàn tác', kbds: ['meta', 'z'], nhom: NHOM_LUOI },
+    { nhan: 'Trả ô về giá trị lúc vào', kbds: ['escape'], nhom: NHOM_LUOI },
+    { nhan: 'Sửa tiếp (con trỏ về cuối ô)', kbds: ['f2'], nhom: NHOM_LUOI },
+    { nhan: 'Mở danh sách của ô chọn', kbds: ['alt', 'arrowdown'], nhom: NHOM_LUOI },
+    { nhan: 'Ô đầu / ô cuối', kbds: ['meta', 'home'], nhom: NHOM_LUOI },
+    { nhan: 'Chọn dòng đang gõ', kbds: ['shift', 'space'], nhom: NHOM_LUOI },
+    { nhan: 'Chép các dòng đã chọn (dán vào Excel)', kbds: ['meta', 'c'], nhom: NHOM_LUOI },
+    { nhan: 'Xóa các dòng đã chọn', kbds: ['delete'], nhom: NHOM_LUOI },
+  ] : [{ nhan: 'Sang ô kế', kbds: ['tab'] }]
+  const anhPhim: PhimTrang[] = [
+    { nhan: 'Trang ảnh kế', kbds: ['alt', ']'], nhom: NHOM_ANH, chay: () => xem.value?.lam('next') },
+    { nhan: 'Trang ảnh trước', kbds: ['alt', '['], nhom: NHOM_ANH, chay: () => xem.value?.lam('prev') },
+    { nhan: 'Phóng to / thu nhỏ', kbds: ['alt', '=', '-'], nhom: NHOM_ANH },
+    { nhan: 'Vừa khung', kbds: ['alt', '0'], nhom: NHOM_ANH, chay: () => xem.value?.lam('fit') },
+    { nhan: 'Xoay ảnh', kbds: ['alt', 'r'], nhom: NHOM_ANH, chay: () => xem.value?.lam('rot') },
+  ]
+  return [...chung, ...bangPhim, ...anhPhim]
+})
 // Tải lại / đóng tab khi còn ô chưa lưu: trình duyệt hỏi lại (bản nháp không nhớ qua lần tải lại). 12/11/2026: tính MỌI dòng còn nháp
 // chưa lưu (dòng đang mở + kho nháp), không chỉ dòng đang mở
 function canhBaoRoi(e: BeforeUnloadEvent) {
@@ -894,7 +1011,7 @@ const daLamNhan = computed(() => {
                        @click="docLai.chay()" />
             </UTooltip>
             <!-- 18/11/2026: Form (từng dòng) ↔ Bảng (cả hồ sơ, Lưu một lần) -->
-            <UTooltip :text="laBang ? 'Chuyển sang Form (từng dòng)' : 'Chuyển sang Bảng (cả hồ sơ)'">
+            <UTooltip :text="laBang ? 'Chuyển sang Form (từng dòng)' : 'Chuyển sang Bảng (cả hồ sơ)'" :kbds="['alt', 'b']">
               <UButton :icon="bieuTuong(laBang ? 'edit_document' : 'table_chart')" color="neutral" :variant="laBang ? 'soft' : 'ghost'"
                        :aria-label="laBang ? 'Chuyển sang Form' : 'Chuyển sang Bảng'" @click="doiCheDo" />
             </UTooltip>
@@ -909,6 +1026,9 @@ const daLamNhan = computed(() => {
                     <span class="flex items-center gap-1"><UKbd value="meta" /><UKbd value="enter" /> Lưu</span>
                     <span class="flex items-center gap-1"><UKbd value="meta" /><UKbd value="shift" /><UKbd value="enter" /> Lưu và sang dòng kế</span>
                     <span class="flex items-center gap-1"><UKbd value="Tab" /> Sang ô kế</span>
+                    <span class="flex items-center gap-1"><UKbd value="alt" /><UKbd value="PgDn" /> Hồ sơ kế</span>
+                    <span class="flex items-center gap-1"><UKbd value="alt" /><UKbd value="b" /> Form ↔ Bảng</span>
+                    <span class="flex items-center gap-1"><UKbd value="?" /> Mọi phím tắt (lưới, khung ảnh…)</span>
                     <!-- 12/11/2026: Alt+1 / 2 / 3 đặt trạng thái theo thứ tự ba nút trên form (không lưu) -->
                     <span v-for="(t, i) in DS_TT" :key="t" class="flex items-center gap-1"><UKbd value="alt" /><UKbd :value="String(i + 1)" /> {{ t }}</span>
                   </div>
@@ -948,13 +1068,13 @@ const daLamNhan = computed(() => {
                     <span class="min-w-0 flex-1 truncate text-sm">Hồ sơ <b>{{ dong._ma_ho_so }}</b> · {{ dongHoSo.length }} dòng</span>
                     <!-- như nút ＋ Thêm dòng + ô số của lưới Nhập đơn: dòng mới chép cột người của dòng đang mở, cột thửa trống (GCN nhiều thửa) -->
                     <div class="flex items-center gap-1">
-                      <UTooltip :text="`Thêm dòng cuối hồ sơ: chép cột người của dòng ${dong._id}, tờ / thửa và cột thửa để trống`">
+                      <UTooltip :text="`Thêm dòng cuối hồ sơ: chép cột người của dòng ${dong._id}, tờ / thửa và cột thửa để trống`" :kbds="['alt', 'n']">
                         <UButton label="＋ Thêm dòng" color="neutral" variant="outline" size="sm" :loading="themLuoi.dang.value" @click="themNDong" />
                       </UTooltip>
                       <UInput v-model="soThemO" type="number" min="1" :max="SO_THEM_MAX" size="sm" class="w-16" :aria-label="NHAN_SO_THEM"
                               :title="NHAN_SO_THEM" @keydown.enter.prevent="themNDong" />
                     </div>
-                    <UTooltip text="Chép các cột thửa từ dòng đầu của mỗi thửa (cùng tờ T + thửa U) sang các dòng cùng thửa">
+                    <UTooltip text="Chép các cột thửa từ dòng đầu của mỗi thửa (cùng tờ T + thửa U) sang các dòng cùng thửa" :kbds="['alt', 's']">
                       <UButton label="Đồng bộ thửa" :icon="bieuTuong('swap_vert')" color="neutral" variant="outline" size="sm" :disabled="!coNhomThua"
                                @click="dongBo" />
                     </UTooltip>
@@ -965,7 +1085,7 @@ const daLamNhan = computed(() => {
                   </div>
                   <UAlert v-for="(c, i) in cauLechThua" :key="`lt${i}`" color="warning" variant="subtle" :icon="bieuTuong('warning')"
                           :description="`${c} Bấm Đồng bộ thửa để chép từ dòng đầu, hoặc sửa tay.`" />
-                  <LuoiHoSo :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" @sua="suaLuoi" @chon="chonO"
+                  <LuoiHoSo ref="luoi" nho-rong="gtdd_rs_rong" :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" @sua="suaLuoi" @chon="chonO"
                             @them="id => themLuoi.chay(id, 1)" @xoa="xoaODong" />
                   <UModal v-model:open="moHoiXoa" :title="hoiXoa.length > 1 ? `Xóa ${hoiXoa.length} dòng?` : 'Xóa dòng?'" :ui="{ content: 'max-w-md' }">
                     <template #body>
