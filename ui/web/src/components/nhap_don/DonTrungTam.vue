@@ -21,6 +21,9 @@
 // Cùng ngày (người dùng gửi ảnh nút Ghép điện thoại ở cột này: "chuyển sang góc phải gần nút đổi chỗ 2 khung"): nút Ghép điện thoại
 // nằm ở hàng nút trên khung xem trước của trang (pages/nhap_don.vue gọi `moGhep` qua ref); cột chỉ còn nút đó khi trang không có form
 // (prop coNutGhep — chưa có địa bàn trên máy này).
+// 18/11/2026 (người dùng: "dựa vào data, những ngày cũ hơn thì gom vào 1 ngày, những ngày mới thì cập nhật cho đúng"): quản trị viên
+// (Mọi người) thấy thêm hồ sơ đơn của các phiên OCR đơn ddk_<thôn> của thôn đang chọn (prop thon) dưới đơn của ngày — HangHoSoDdk.vue,
+// chỉ xem, bấm mở PDF đơn (GET /api/v1/ho-so-ddk/{id}/tep/…); mục "Trước 17.11" gom hồ sơ không rõ ngày tới / tới trước 17.11.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
@@ -30,17 +33,19 @@ import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
 import { docRongCot, ghiRongCot, kepRongCot, RONG_COT_MAC_DINH } from './da-luu'
 import DoiChieuChu from './DoiChieuChu.vue'
+import HangHoSoDdk from './HangHoSoDdk.vue'
+import { type HoSoDdk, nhanMucNgay } from './ho-so-ddk'
 import { blobSangB64, cauBamDon, cauInNgay, type DonTt, duongInNgay, kyBuDonTt, luaChonNguoiLam, MOI_NGUOI, type NguoiLam, suaDuocDon,
   thamNguoiLam } from './don-tt'
 
 interface DsDon {
-  hom_nay: string; ngay: string; cac_ngay: { ngay: string; so: number }[]; ds: DonTt[]
-  tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number; chua_chuyen: number }; su_kien_id: number
+  hom_nay: string; ngay: string; cac_ngay: { ngay: string; so: number; nhan?: string }[]; ds: DonTt[]; ho_so?: HoSoDdk[]
+  tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number; chua_chuyen: number; ho_so?: number }; su_kien_id: number
   /** Quản trị viên: thấy đơn của mọi người; nguoi_lam = những người có đơn ở địa bàn + số đơn của ngày đang xem. */
   xem_tat_ca?: boolean; nguoi_lam?: NguoiLam[]
 }
 
-const props = defineProps<{ nl: NoiLamDung; suaDuoc?: boolean; dangSua?: string; coNutGhep?: boolean }>()
+const props = defineProps<{ nl: NoiLamDung; suaDuoc?: boolean; dangSua?: string; coNutGhep?: boolean; thon?: string }>()
 const emit = defineEmits<{ loi: [string]; mo: [id: string]; daXoa: [id: string] }>()
 const ds = ref<DsDon | null>(null)
 const ngay = ref('')
@@ -72,7 +77,8 @@ async function nap() {
   if (diaBan.value == null) return
   const l = ++lan
   try {
-    const d = await trungTam.get<DsDon>(`/api/v1/dia-ban/${diaBan.value}/don`, { ngay: ngay.value || undefined, nguoi: thamNguoi.value })
+    const d = await trungTam.get<DsDon>(`/api/v1/dia-ban/${diaBan.value}/don`, { ngay: ngay.value || undefined, nguoi: thamNguoi.value,
+      thon: props.thon || undefined })
     if (l !== lan) return
     ds.value = d
     emit('loi', '')
@@ -93,6 +99,7 @@ function batNghe(tu: number) {
 }
 watch(diaBan, () => { dung?.(); dung = null; ds.value = null; ngay.value = ''; nguoi.value = MOI_NGUOI; void nap() }, { immediate: true })
 watch(nguoi, () => { void nap() })
+watch(() => props.thon, () => { ngay.value = ''; void nap() })
 onBeforeUnmount(() => { dung?.(); clearTimeout(hen) })
 
 function chonNgay(n: string) { ngay.value = n; void nap() }
@@ -195,17 +202,20 @@ const soHomNay = computed(() => ds.value?.cac_ngay.find(n => n.ngay === ds.value
 // ---- tìm theo mã / họ tên trên mọi ngày (GET /dia-ban/{id}/don/tim), trễ 300 ms sau lần gõ cuối
 const tim = ref('')
 const ketQuaTim = ref<DonTt[] | null>(null)
+const ketQuaHoSo = ref<HoSoDdk[]>([])
 let henTim: ReturnType<typeof setTimeout> | undefined
 let lanTim = 0
-watch([tim, diaBan, nguoi], ([v]) => {
+watch([tim, diaBan, nguoi, () => props.thon], ([v]) => {
   clearTimeout(henTim)
   ketQuaTim.value = null
+  ketQuaHoSo.value = []
   if (!v.trim() || diaBan.value == null) return
   const l = ++lanTim
   henTim = setTimeout(async () => {
     try {
-      const r = await trungTam.get<{ ds: DonTt[] }>(`/api/v1/dia-ban/${diaBan.value}/don/tim`, { tu: v.trim(), nguoi: thamNguoi.value })
-      if (l === lanTim) ketQuaTim.value = r.ds
+      const r = await trungTam.get<{ ds: DonTt[]; ho_so?: HoSoDdk[] }>(`/api/v1/dia-ban/${diaBan.value}/don/tim`,
+        { tu: v.trim(), nguoi: thamNguoi.value, thon: props.thon || undefined })
+      if (l === lanTim) { ketQuaTim.value = r.ds; ketQuaHoSo.value = r.ho_so ?? [] }
     } catch (e) { if (l === lanTim) baoLoi(e) }
   }, 300)
 })
@@ -220,6 +230,8 @@ function nhanPhu(d: DonTt): string {
     .filter(Boolean).join(' · ')
 }
 const NUT_PDF = 'Mở PDF đơn'
+const hoSoHien = computed(() => (tim.value.trim() ? ketQuaHoSo.value : ds.value?.ho_so ?? []))
+const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => moPdf(`/api/v1/ho-so-ddk/${h.id}/tep/${loai}`)
 const MUC_SUA = 'Sửa đơn'
 function cauDon(d: DonTt): string {
   return [d.ho_ten, d.ma, d.nguoi_lam ? `${NHAN_NGUOI_LAM}: ${d.nguoi_lam}` : '', cauBamDon(d, !!props.suaDuoc)].filter(Boolean).join('\n')
@@ -263,14 +275,14 @@ function mucChuotPhai(d: DonTt) {
         <p class="dl-muc" :title="xemTatCa ? undefined : CAU_CUA_BAN">{{ xemTatCa ? 'Theo ngày' : MUC_CUA_BAN }}</p>
         <div class="dl-ngay-ds">
           <button v-for="n in ds.cac_ngay" :key="n.ngay" type="button" class="dl-ngay" :class="{ chon: !tim.trim() && n.ngay === ds.ngay }"
-                  :title="`${n.so} đơn đã lưu`" @click="chonNgay(n.ngay)">
-            <UIcon :name="bieuTuong('calendar_month')" /><strong>{{ nhanNgay(n.ngay) }}</strong><em>{{ n.so }}</em>
+                  :title="`${n.so} đơn đã lưu / hồ sơ phiên OCR đơn`" @click="chonNgay(n.ngay)">
+            <UIcon :name="bieuTuong('calendar_month')" /><strong>{{ nhanMucNgay(n, nhanNgay) }}</strong><em>{{ n.so }}</em>
           </button>
         </div>
         <p v-if="tim.trim()" class="dl-muc">Kết quả tìm</p>
         <div class="dl-ds">
-          <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
-          <p v-else-if="!tim.trim() && !ds.ds.length" class="dl-trong-chu">{{ ds.ngay === ds.hom_nay ? 'Hôm nay chưa có đơn nào — Lưu lên máy chủ ở form, hoặc điện thoại gửi lô đơn.' : 'Ngày này không còn đơn nào.' }}</p>
+          <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length && !ketQuaHoSo.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
+          <p v-else-if="!tim.trim() && !ds.ds.length && !hoSoHien.length" class="dl-trong-chu">{{ ds.ngay === ds.hom_nay ? 'Hôm nay chưa có đơn nào — Lưu lên máy chủ ở form, hoặc điện thoại gửi lô đơn.' : 'Ngày này không còn đơn nào.' }}</p>
           <!-- mỗi đơn: bấm → sửa (bản web, đơn còn sửa được) hoặc mở PDF đơn; nút PDF cuối hàng (bản web); chuột phải (phím Menu /
                Shift + F10): Sửa đơn, mở PDF đơn / CCCD, Ghép chữ ký, Hủy đơn -->
           <UContextMenu v-for="d in (tim.trim() ? ketQuaTim ?? [] : ds.ds)" :key="d.id" :items="mucChuotPhai(d)">
@@ -293,11 +305,17 @@ function mucChuotPhai(d: DonTt) {
               </UTooltip>
             </div>
           </UContextMenu>
+          <template v-if="hoSoHien.length">
+            <p class="dl-muc">Hồ sơ phiên OCR đơn · {{ hoSoHien.length }}</p>
+            <HangHoSoDdk v-for="h in hoSoHien" :key="h.id" :h="h" :nhan-ngay="tim.trim() ? nhanMucNgay({ ngay: h.khoa }, nhanNgay) : undefined"
+                         @mo="l => moHoSo(h, l)" />
+          </template>
         </div>
         <div class="dl-day">
-          <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn trên mọi ngày</template>
+          <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn{{ ketQuaHoSo.length ? ` · ${ketQuaHoSo.length} hồ sơ OCR` : '' }} trên mọi ngày</template>
           <template v-else>
-            <span>{{ ds.tong.don }} đơn · {{ ds.tong.thua }} thửa</span>
+            <span v-if="ds.tong.don || !ds.tong.ho_so">{{ ds.tong.don }} đơn · {{ ds.tong.thua }} thửa</span>
+            <span v-if="ds.tong.ho_so">{{ ds.tong.ho_so }} hồ sơ OCR</span>
             <span v-if="ds.tong.thieu_cccd" class="thieu">thiếu CCCD: {{ ds.tong.thieu_cccd }}</span>
             <span v-if="ds.tong.thieu_chu_ky" class="thieu">chưa ký: {{ ds.tong.thieu_chu_ky }}</span>
             <span class="flex gap-1">

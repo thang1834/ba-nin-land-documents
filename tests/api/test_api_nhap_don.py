@@ -766,7 +766,7 @@ def test_da_luu_theo_ngay_tim_va_mo(du_luu, may, pdf_gia):
     nn = _don('nnN', cac_thua=[{'thua': '5', 'to': '9', 'dia_chi': 'Thôn An Đức, p, t'}, {'thua': '6', 'to': '9'}], ho_ten='trần thị b')
     assert may.post(f'{URL}/luu-ho-so', json={**nn, 'don_id': b, 'thon': 'An Đức'}).status_code == 200
     d = may.get(f'{URL}/da-luu').json()
-    assert d['cac_ngay'][0]['so'] == 2 and d['tong'] == {'don': 2, 'thua': 3, 'thieu_cccd': 1, 'thieu_chu_ky': 1}
+    assert d['cac_ngay'][0]['so'] == 2 and d['tong'] == {'don': 2, 'thua': 3, 'thieu_cccd': 1, 'thieu_chu_ky': 1, 'ho_so': 0}
     x = next(x for x in d['ds'] if x['id'] == id_a)
     assert (x['ma'], x['ho_ten'], x['thon'], x['mau'], x['so_thua'], x['co_gt'], x['co_chu_ky'], x['da_sua']) == \
         (MA, 'nguyễn văn thử', 'Chợ Sa', 'dat_o', 1, True, True, False)
@@ -1090,3 +1090,53 @@ def test_dung_don_cho_may_chu_trung_tam(du_luu, may, pdf_gia):
     r = may.post(f'{URL}/dung-don', json={**_don(), 'thon': 'Thôn Lạ'})
     assert r.status_code == 422 and r.json()['truong'] == 'thon'
     assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc                      # không ghi gì vào dữ liệu địa bàn
+
+
+def test_da_luu_co_ho_so_phien_ddk(du_luu, may, monkeypatch):
+    """18/11/2026 — cột Theo ngày có cả hồ sơ đơn trong các phiên ddk_<thôn> (quét / OCR): ngày tới rõ từ 17.11 → đúng ngày (có giờ),
+    trước đó / vừa chuyển từ phiên khác sang → mục "Trước 17.11"; lọc thôn đang chọn; mã đã có đơn trong sổ đơn không hiện lại; mở PDF."""
+    from datetime import datetime
+
+    from conftest import pdf_gia as tao
+    from core import don_phien_ddk as DP
+    from core import so_don as SD
+    luc = {'CHUACOGIAY_07519_1_1': datetime(2026, 11, 10, 9, 0), 'CHUACOGIAY_07519_1_2': datetime(2026, 11, 17, 11, 2),
+           'CHUACOGIAY_07519_1_3': datetime(2026, 11, 17, 12, 40), 'CHUACOGIAY_07519_1_4': datetime(2026, 11, 17, 12, 41),
+           'CHUACOGIAY_07519_2_1': datetime(2026, 11, 18, 8, 15)}
+    monkeypatch.setattr(DP, 'luc_tao', lambda p: luc[p.name])
+
+    def phien(ten, thon, cac_ma, lan_chay):
+        dot = du_luu.DIA_BAN_DIR / 'dot' / ten
+        for ma in cac_ma:
+            tao(dot / 'ho_so' / ma / f'{ma} - GCN.pdf', pages=1)
+            tao(dot / 'ho_so' / ma / f'{ma} - GT.pdf', pages=1)
+            (dot / 'ho_so' / ma / f'{ma}.json').write_text(json.dumps({'ma_ho_so': ma, 'don': {'ho_ten': {'value': f'NGƯỜI {ma[-3:]}'},
+                                                                                              'thua': [{}]}}, ensure_ascii=False), encoding='utf-8')
+        (dot / 'manifest.json').write_text(json.dumps({'don_vi': thon, 'lan_chay': lan_chay}, ensure_ascii=False), encoding='utf-8')
+    phien('ddk_an_duc', 'An Đức', ['CHUACOGIAY_07519_1_1', 'CHUACOGIAY_07519_1_2', 'CHUACOGIAY_07519_1_3', 'CHUACOGIAY_07519_1_4'],
+          [{'thoi_gian': '2026-11-17T11:00:00', 'chuyen_tu': 'ddk_cu'}, {'thoi_gian': '2026-11-17T13:00:00', 'ho_so_moi': 2}])
+    phien('ddk_cho_sa', 'Chợ Sa', ['CHUACOGIAY_07519_2_1'], [])
+    SD.SoDon(du_luu.NHAP_DON_DIR).tao({'ma': 'CHUACOGIAY_07519_1_4', 'thon': 'An Đức', 'mau': 'dat_o', 'ho_ten': 'x', 'thua': []},
+                                      luc=datetime(2026, 11, 12, 8, 0))
+
+    d = may.get(f'{URL}/da-luu', params={'ngay': '2026-11-17'}).json()
+    assert d['ngay'] == '2026-11-17' and d['ds'] == [] and d['tong']['ho_so'] == 1
+    assert [(x['ma'], x['ho_ten'], x['thon'], x['gio'], x['so_thua'], x['co_don'], x['co_gt']) for x in d['ho_so']] ==         [('CHUACOGIAY_07519_1_3', 'NGƯỜI 1_3', 'An Đức', '12:40', 1, True, True)]
+    cac = {x['ngay']: x for x in d['cac_ngay']}
+    assert d['cac_ngay'][-1] == {'ngay': 'truoc', 'nhan': 'Trước 17.11', 'so': 2}
+    assert cac['2026-11-18']['so'] >= 1 and cac['2026-11-12']['so'] == 1                       # 1_4 chỉ là đơn của sổ đơn ngày 12.11
+    t = may.get(f'{URL}/da-luu', params={'ngay': 'truoc'}).json()
+    assert t['nhan_ngay'] == 'Trước 17.11' and [(x['ma'], x['gio']) for x in t['ho_so']] == [('CHUACOGIAY_07519_1_2', ''), ('CHUACOGIAY_07519_1_1', '')]
+    assert [x['ma'] for x in may.get(f'{URL}/da-luu/tim', params={'tu': 'người 2_1'}).json()['ho_so']] == ['CHUACOGIAY_07519_2_1']
+    # thôn đang chọn: chỉ phiên của thôn đó
+    assert may.put('/api/thon/dang-chon', json={'tdp': 'chợ sa'}).json()['tdp'] == 'Chợ Sa'
+    c = may.get(f'{URL}/da-luu', params={'ngay': 'truoc'}).json()
+    assert c['ngay'] != 'truoc' and 'truoc' not in {x['ngay'] for x in c['cac_ngay']}
+    assert may.put('/api/thon/dang-chon', json={'tdp': ''}).status_code == 200
+    # mở PDF: tra theo mã trong phiên, không nhận đường dẫn
+    h = d['ho_so'][0]
+    r = may.get(f'{URL}/ho-so-ddk/tep', params={'phien': h['phien'], 'ma': h['ma'], 'loai': 'cccd'})
+    assert r.status_code == 200 and r.content[:4] == b'%PDF'
+    for tham in ({'phien': 'ocr_an_duc', 'ma': h['ma'], 'loai': 'don'}, {'phien': '../x', 'ma': h['ma'], 'loai': 'don'},
+                 {'phien': 'ddk_an_duc', 'ma': 'khong_co', 'loai': 'don'}):
+        assert may.get(f'{URL}/ho-so-ddk/tep', params=tham).status_code == 404

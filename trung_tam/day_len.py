@@ -10,7 +10,8 @@ Chạy ở MÁY QUẢN TRỊ (nơi có thư mục data/): đọc dữ liệu c�
 Nhập đơn (nhap_don/ — mọi đơn đã lưu, giữ ngày lưu; PDF đơn + CCCD, ảnh chữ ký / thẻ chỉ tải phần máy chủ chưa có) → bản đồ (bộ, tờ đã
 đọc từ .dgn — chỉ tải tờ máy chủ chưa có / đã đổi, theo sha256 —, kết quả Bước 1 mới nhất của từng TDP + nhật ký quy chủ để ghép; trước
 đó KÉO quy chủ sửa trên máy chủ về nhật ký + file phân loại của máy này) → từng
-phiên: tổng kết Bước 4 (manifest.json, tong_ket.json), hồ sơ (JSON máy đọc + PDF — chỉ tải PDF máy chủ chưa có, theo sha256), các bảng
+phiên: tổng kết Bước 4 (manifest.json, tong_ket.json; phiên đơn ddk_<thôn> kèm lúc từng hồ sơ vào phiên trên máy — giờ tạo thư mục,
+cột Theo ngày của trang Nhập đơn xếp theo đó: ui/core/don_phien_ddk.py), hồ sơ (JSON máy đọc + PDF — chỉ tải PDF máy chủ chưa có, theo sha256), các bảng
 rà soát, các báo cáo Bước 5 ĐÃ XUẤT của phiên (bao_cao/*.xlsx + file kiểm) → báo cáo gom cả xã đã xuất (bao_cao_ocr/*.xlsx) → mốc chụp
 hàng ngày của trang Tiến độ (tien_do/moc_<ngày>.json).
 Chạy lại được: địa bàn / hồ sơ không đổi thì máy chủ bỏ qua; sổ và bảng đã có dòng trên máy chủ thì máy chủ từ chối (không đè việc mọi
@@ -395,7 +396,9 @@ def don_may(dd):
             form = {'than': {'mau': r.get('mau') or '', 'du_lieu': r.get('du_lieu') or {}}, 'ngay_don': KB.ngay_don(r).isoformat()}
             if isinstance(r.get('form'), dict):
                 form['o_nhap'] = r['form']
+            # đơn nhập từ máy khác (khóa nguon_nhap — "đơn dựng ở máy khác", 12/11/2026): giờ lưu là giờ đặt sẵn, không phải giờ thật
             out.append(({'id': r['id'], 'rev': int(r.get('rev') or 0), 'ngay_luu': ngay, 'tao_luc': str(r.get('tao_luc') or f'{ngay}T00:00:00'),
+                         'gio_ro': bool(r.get('tao_luc')) and not r.get('nguon_nhap'),
                          'ma': ma, 'thon': thon, 'ho_ten': str(r.get('ho_ten') or ''), 'mau': str(r.get('mau') or ''),
                          'so_thua': len(r.get('thua') or []),
                          'trang_thai': 'huy' if xoa else 'da_chuyen' if r.get('phien') else 'da_luu', 'form': form,
@@ -599,6 +602,7 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
     cfg, ban_giao, da_lam = SS.loi()
     tio, _ = TD.loi()
     _, review = RS.loi()
+    from core import don_phien_ddk as DP
     dd = cfg.duong_dan(goc, ma)
     hong = []
 
@@ -676,8 +680,11 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
             hong.append((nhan, 'không có thư mục phiên trên máy này'))
             in_ra(f'✗ {nhan}: không có thư mục phiên trên máy này')
             continue
-        po = thu(nhan, lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/phien-ocr/{ma_phien}',
-                                  json={'manifest': HS.doc_json_phien(dot, 'manifest.json'), 'tong_ket': HS.doc_json_phien(dot, 'tong_ket.json')}))
+        than = {'manifest': HS.doc_json_phien(dot, 'manifest.json'), 'tong_ket': HS.doc_json_phien(dot, 'tong_ket.json')}
+        if ma_phien.startswith(DP.TIEN_TO):
+            # phiên đơn ĐKĐĐ: lúc từng hồ sơ vào phiên trên máy — cột Theo ngày của trang Nhập đơn trên bản web xếp theo đó (18/11/2026)
+            than['vao_phien'] = DP.vao_phien(dot)
+        po = thu(nhan, lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/phien-ocr/{ma_phien}', json=than))
         if po is None:
             continue
         # --- hồ sơ: băm PDF, hỏi máy chủ thiếu tệp nào, tải lên phần thiếu, rồi gửi JSON theo lô
