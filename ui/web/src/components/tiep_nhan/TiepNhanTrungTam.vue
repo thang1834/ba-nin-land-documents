@@ -7,9 +7,13 @@
 // 16/11/2026 (bỏ máy chủ 8510): thêm phần trang trên máy từng có — sửa trang (chuột phải vào ảnh / nút Sửa trang: GCN ↔ GT, dời, đổi cả
 // nhóm, thay / thêm trang bằng file), Chỉnh 4 góc + Khoanh vùng mã (ChamAnh.vue — máy chủ nắn / đọc bằng RapidOCR), mã máy chủ đọc từ
 // bìa, Thu hồi hồ sơ đã chuyển, Dọn ảnh cũ, chế độ tripod (điện thoại Bá Nin Quét cùng tài khoản trên giá, F8 / F9 chụp).
+// 18/11/2026 (phím tắt — trung-tam.ts: phimTiepNhan): khi không đang gõ trong ô, ↑ ↓ sang hồ sơ trên / dưới, ← → trang trước / sau, R
+// xoay phải, Shift + R xoay trái; chọn một hồ sơ (bấm / ↑ ↓) thì con trỏ vào ô mã, trong ô mã ↑ ↓ vẫn sang hồ sơ trên / dưới; Enter lưu mã
+// rồi sang hồ sơ kế tiếp còn thiếu mã (hoSoThieuMaKe). F8 / F9 ghi ở tooltip nút Chụp GCN / Chụp GT; mọi phím khai ở hộp Phím tắt (`?`).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
+import { usePhimTrang } from '../../api/phim-trang'
 import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
@@ -17,8 +21,8 @@ import type { Diem } from './cham-anh'
 import ChamAnh from './ChamAnh.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
-  cauChuyen, cauThuHoi, CHO, dauHoSo, type DsTt, goiYMa, type HoSoTt, type KetQuaChuyen, maHien, type MaGhep, nhanKetQua, nhanNgay,
-  type TrangTt, trangLa, type TripodTt, tripodTuMayChu,
+  cauChuyen, cauThuHoi, CHO, dauHoSo, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, maHien, type MaGhep,
+  nhanKetQua, nhanNgay, phimTiepNhan, type TrangTt, trangLa, type TripodTt, tripodTuMayChu,
 } from './trung-tam'
 
 const props = defineProps<{ nl: NoiLamDung }>()
@@ -174,10 +178,59 @@ function luuMa() {
   void ghi(async () => {
     await trungTam.put(`${duong(h)}/ma`, { ma: oMa.value.trim(), rev: h.rev, boi: 'tay' })
     daSuaMa.value = false
-    const ke = ds.value?.ho_so.find(x => x.id !== h.id && x.muc === 'kiem')
-    if (ke) chonId.value = ke.id                        // sang hồ sơ cần kiểm kế tiếp
+    // sang hồ sơ kế tiếp còn thiếu mã (dưới hồ sơ vừa lưu, hết thì vòng lên đầu — 18/11/2026; trước đó: hồ sơ cần kiểm đầu danh sách)
+    const ke = hoSoThieuMaKe(dsHien.value, h.id)
+    if (ke) chonHoSo(ke.id)
   })
 }
+// ---- chọn hồ sơ + phím tắt (18/11/2026)
+const ID_O_MA = 'tn-o-ma'
+/** Chọn hồ sơ `id` (bấm hàng, ↑ ↓, sau khi lưu mã): con trỏ vào ô mã (hồ sơ chưa chuyển), bôi đen chữ để gõ là thay. */
+function chonHoSo(id: number) {
+  chonId.value = id
+  void nextTick(() => {
+    const o = document.getElementById(ID_O_MA) as HTMLInputElement | null
+    o?.focus()
+    o?.select()
+  })
+}
+function sangHoSo(huong: 1 | -1) {
+  const h = hoSoBen(dsHien.value, chonId.value, huong)
+  if (h) chonHoSo(h.id)
+}
+/** Trong ô mã: ↑ ↓ sang hồ sơ trên / dưới (ô một dòng, ↑ ↓ không có việc gì khác). */
+function phimOMa(e: KeyboardEvent) {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+  e.preventDefault()
+  sangHoSo(e.key === 'ArrowDown' ? 1 : -1)
+}
+function phimTn(e: KeyboardEvent) {
+  const p = phimTiepNhan(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
+  if (!p) return
+  if (p === 'tren' || p === 'duoi') { e.preventDefault(); sangHoSo(p === 'duoi' ? 1 : -1); return }
+  if (cheDo.value) return                                 // đang Khoanh vùng mã / Chỉnh 4 góc: không lật / xoay trang
+  if (p === 'trang_truoc' || p === 'trang_sau') {
+    e.preventDefault()
+    viTri.value = Math.max(0, Math.min(trangCt.value.length - 1, viTri.value + (p === 'trang_sau' ? 1 : -1)))
+    return
+  }
+  if (!chuaChuyen.value || !trangXem.value || dangGhi.value) return
+  e.preventDefault()
+  void xoay(p === 'xoay_phai' ? 90 : -90)
+}
+onMounted(() => window.addEventListener('keydown', phimTn))
+onBeforeUnmount(() => window.removeEventListener('keydown', phimTn))
+usePhimTrang(() => [
+  { nhan: 'Hồ sơ trên / hồ sơ dưới (cả trong ô mã)', kbds: ['arrowup', 'arrowdown'] },
+  { nhan: 'Trang trước / trang sau của hồ sơ', kbds: ['arrowleft', 'arrowright'] },
+  { nhan: 'Xoay phải', kbds: ['r'] },
+  { nhan: 'Xoay trái', kbds: ['shift', 'r'] },
+  { nhan: 'Lưu mã, sang hồ sơ còn thiếu mã', kbds: ['enter'] },
+  ...(tripod.value ? [
+    { nhan: 'Chụp GCN (tripod)', kbds: ['F8'], chay: () => { if (chupDuoc.value) void chupTripod('GCN') }, icon: bieuTuong('add_a_photo') },
+    { nhan: 'Chụp GT (tripod)', kbds: ['F9'], chay: () => { if (chupDuoc.value) void chupTripod('GT') }, icon: bieuTuong('add_a_photo') },
+  ] : []),
+])
 const doiThon = (thon: string) => ct.value && ghi(() => trungTam.put(`${duong(ct.value!)}/thon`, { thon, rev: ct.value!.rev }))
 const hoanTat = () => ct.value && ghi(() => trungTam.post(`${duong(ct.value!)}/hoan-tat`, { rev: ct.value!.rev }), 'Đã Hoàn tất hồ sơ')
 const moLai = () => ct.value && ghi(() => trungTam.post(`${duong(ct.value!)}/mo-lai`, { rev: ct.value!.rev }), 'Đã mở lại để chụp bổ sung')
@@ -410,7 +463,9 @@ const nhanTrang = computed(() => {
     <!-- chế độ tripod: điện thoại (cùng tài khoản) trên giá đang chờ lệnh chụp -->
     <div v-if="tripod" class="flex flex-wrap items-center gap-2 rounded-md border border-[var(--ui-border)] px-3 py-2 text-sm">
       <UIcon :name="bieuTuong('photo_camera')" class="size-4 text-success" />
-      <span class="truncate" :title="`${nhanTripod(tripod)} · F8 chụp GCN, F9 chụp GT`">Tripod: {{ nhanTripod(tripod) }}</span>
+      <span class="truncate" :title="nhanTripod(tripod)">Tripod: {{ nhanTripod(tripod) }}</span>
+      <!-- 18/11/2026: phím chụp hiện bằng UKbd (trước là chữ trong tooltip) -->
+      <span class="flex items-center gap-1 text-xs text-muted"><UKbd value="F8" size="sm" /> GCN <UKbd value="F9" size="sm" /> GT</span>
       <USelect v-model="thonMoi" :items="ds?.thon ?? []" placeholder="Thôn" size="sm" class="ml-auto w-40" />
       <UButton label="Hồ sơ mới" :icon="bieuTuong('add')" size="sm" :disabled="!thonMoi" :loading="dangTao" @click="hoSoMoi" />
     </div>
@@ -432,7 +487,7 @@ const nhanTrang = computed(() => {
           <p v-if="dangTai && !ds" class="p-2 text-sm text-muted">Đang đọc…</p>
           <p v-else-if="!dsHien.length" class="p-2 text-sm text-muted">{{ ketQuaTim ? 'Không có hồ sơ nào khớp.' : 'Ngày này chưa có hồ sơ.' }}</p>
           <UButton v-for="h in dsHien" :key="h.id" color="neutral" :variant="h.id === chonId ? 'soft' : 'ghost'" class="justify-start text-left"
-                   :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map(k => k.cau), h.thiet_bi.ten].filter(Boolean).join('\n')" @click="chonId = h.id">
+                   :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map(k => k.cau), h.thiet_bi.ten].filter(Boolean).join('\n')" @click="chonHoSo(h.id)">
             <UIcon :name="bieuTuong(dauHoSo(h).bieu_tuong)" :class="dauHoSo(h).mau" class="size-4 shrink-0" />
             <span class="font-mono" :class="h.ma ? '' : 'text-muted'">{{ maHien(h) }}</span>
             <span class="truncate text-xs text-muted">{{ h.thon }} · {{ h.gio }}</span>
@@ -471,8 +526,8 @@ const nhanTrang = computed(() => {
           </ul>
           <p v-if="ct.chuyen?.ly_do" class="text-xs text-error">{{ ct.chuyen.ly_do }}</p>
           <div v-if="chuaChuyen" class="flex flex-wrap items-end gap-2">
-            <UInput v-model="oMa" placeholder="Mã hồ sơ (ví dụ AB 00305474)" class="w-64 font-mono" @update:model-value="daSuaMa = true"
-                    @keydown.enter="luuMa" />
+            <UInput :id="ID_O_MA" v-model="oMa" placeholder="Mã hồ sơ (ví dụ AB 00305474)" class="w-64 font-mono" @update:model-value="daSuaMa = true"
+                    @keydown.enter="luuMa" @keydown="phimOMa" />
             <UButton :label="ct.can_kiem && ct.ma ? 'Xác nhận' : 'Lưu mã'" :disabled="!oMa.trim() || dangGhi" @click="luuMa" />
             <USelect :model-value="ct.thon" :items="ds?.thon ?? []" class="w-44" @update:model-value="(v: string) => doiThon(v)" />
             <UButton v-if="ct.trang_thai === 'dang_chup'" label="Hoàn tất" color="neutral" variant="outline" :disabled="dangGhi" @click="hoanTat" />
@@ -507,23 +562,34 @@ const nhanTrang = computed(() => {
             <span v-else class="text-sm text-muted">{{ trangCt.length ? 'Đang tải ảnh…' : 'Hồ sơ chưa có trang nào' }}</span>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-sm">
-            <UButton :icon="bieuTuong('chevron_left')" color="neutral" variant="ghost" :disabled="viTri <= 0" aria-label="Trang trước" @click="viTri--" />
+            <UTooltip text="Trang trước" :kbds="['arrowleft']">
+              <UButton :icon="bieuTuong('chevron_left')" color="neutral" variant="ghost" :disabled="viTri <= 0" aria-label="Trang trước" @click="viTri--" />
+            </UTooltip>
             <span>{{ nhanTrang }}</span>
-            <UButton :icon="bieuTuong('chevron_right')" color="neutral" variant="ghost" :disabled="viTri >= trangCt.length - 1" aria-label="Trang sau"
-                     @click="viTri++" />
+            <UTooltip text="Trang sau" :kbds="['arrowright']">
+              <UButton :icon="bieuTuong('chevron_right')" color="neutral" variant="ghost" :disabled="viTri >= trangCt.length - 1" aria-label="Trang sau"
+                       @click="viTri++" />
+            </UTooltip>
             <span v-if="trangXem?.canh_bao.length" class="text-xs text-warning">{{ trangXem.canh_bao.join(', ') }}</span>
             <span class="ml-auto" />
             <template v-if="chupDuoc">
-              <UButton label="Chụp GCN" :icon="bieuTuong('add_a_photo')" size="sm" :loading="dangChup" :disabled="dangChup" title="Chụp GCN (F8)"
-                       @click="chupTripod('GCN')" />
-              <UButton label="Chụp GT" :icon="bieuTuong('add_a_photo')" color="neutral" variant="outline" size="sm" :disabled="dangChup"
-                       title="Chụp GT (F9)" @click="chupTripod('GT')" />
+              <UTooltip text="Chụp GCN" :kbds="['F8']">
+                <UButton label="Chụp GCN" :icon="bieuTuong('add_a_photo')" size="sm" :loading="dangChup" :disabled="dangChup" @click="chupTripod('GCN')" />
+              </UTooltip>
+              <UTooltip text="Chụp GT" :kbds="['F9']">
+                <UButton label="Chụp GT" :icon="bieuTuong('add_a_photo')" color="neutral" variant="outline" size="sm" :disabled="dangChup"
+                         @click="chupTripod('GT')" />
+              </UTooltip>
               <UButton v-if="trangXem" label="Chụp lại" color="neutral" variant="ghost" size="sm" :disabled="dangChup"
                        title="Chụp lại trang này" @click="chupTripod('GCN', true)" />
             </template>
             <template v-if="chuaChuyen && trangXem">
-              <UButton :icon="bieuTuong('rotate_left')" color="neutral" variant="ghost" aria-label="Xoay trái" :disabled="dangGhi" @click="xoay(-90)" />
-              <UButton :icon="bieuTuong('rotate_right')" color="neutral" variant="ghost" aria-label="Xoay phải" :disabled="dangGhi" @click="xoay(90)" />
+              <UTooltip text="Xoay trái" :kbds="['shift', 'r']">
+                <UButton :icon="bieuTuong('rotate_left')" color="neutral" variant="ghost" aria-label="Xoay trái" :disabled="dangGhi" @click="xoay(-90)" />
+              </UTooltip>
+              <UTooltip text="Xoay phải" :kbds="['r']">
+                <UButton :icon="bieuTuong('rotate_right')" color="neutral" variant="ghost" aria-label="Xoay phải" :disabled="dangGhi" @click="xoay(90)" />
+              </UTooltip>
               <UDropdownMenu :items="MUC_ANH">
                 <UButton label="Sửa trang" :icon="bieuTuong('edit')" color="neutral" variant="ghost" size="sm" :disabled="dangGhi" />
               </UDropdownMenu>
@@ -550,7 +616,7 @@ const nhanTrang = computed(() => {
       </div>
     </div>
 
-    <UModal :open="!!hoi" :title="TIEU_DE_HOI[hoi || 'chuyen']" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoi = '' }">
+    <UModal :open="!!hoi" :title="TIEU_DE_HOI[hoi || 'chuyen']" :ui="{ content: 'max-w-md' }" @update:open="(v: boolean) => { if (!v) hoi = '' }">
       <template #body>
         <p v-if="hoi === 'huy' && ct" class="text-sm">Hủy hồ sơ <code>{{ maHien(ct) }}</code> ({{ ct.thon }})? Hồ sơ sẽ không được chuyển / OCR.</p>
         <p v-else-if="hoi === 'xoa_trang'" class="text-sm">Xóa trang {{ nhanTrang }}? Các trang sau dồn số.</p>
@@ -568,7 +634,7 @@ const nhanTrang = computed(() => {
       </template>
     </UModal>
 
-    <UModal :open="!!ghep" title="Ghép điện thoại" :ui="{ content: 'max-w-sm' }" @update:open="v => { if (!v) ghep = null }">
+    <UModal :open="!!ghep" title="Ghép điện thoại" :ui="{ content: 'max-w-sm' }" @update:open="(v: boolean) => { if (!v) ghep = null }">
       <template #body>
         <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
           <img v-if="ghep.qr && conGiay > 0" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">

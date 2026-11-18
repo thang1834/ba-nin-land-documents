@@ -152,8 +152,8 @@ export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_
  *  Dòng để trống không vào đơn: máy chủ bỏ dòng không có ô nào (don_dang_ky.cac_thua), tổng số thửa đếm theo dòng đã điền. */
 // ---- Bản nháp đơn đang nhập (14/11/2026, học từ CamScan_v2 — người dùng chọn "Tự lưu bản nháp"): các ô của đơn MỚI đang gõ dở nhớ ở
 // trình duyệt (localStorage, theo địa bàn) để F5 / đóng nhầm tab mở lại vẫn còn; kèm id phiên đơn điện thoại (ảnh CCCD + chữ ký nằm ở máy
-// chủ, giữ 24 giờ) để gắn lại. Không giữ ảnh. Đơn đã lưu đang sửa không ghi nháp (bản gốc ở sổ đơn đã lưu). Đơn mới / lưu xong / mở đơn
-// đã lưu → xóa nháp. Nháp cũ hơn NHAP_HAN_MS bỏ.
+// chủ, giữ 24 giờ) để gắn lại. Không giữ ảnh. Đơn đã lưu đang sửa ghi nháp riêng theo id đơn (KHOA_NHAP_SUA, 18/11/2026 — bên dưới).
+// Đơn mới / lưu xong / mở đơn đã lưu → xóa nháp. Nháp cũ hơn NHAP_HAN_MS bỏ.
 export const KHOA_NHAP = 'gtdd_nd_nhap'
 export const NHAP_HAN_MS = 24 * 3600 * 1000
 export interface BanNhap { dia_ban: string; form: Record<string, unknown>; don_id: string; luc: number }
@@ -176,6 +176,30 @@ export function ghiNhap(b: BanNhap, kho: KhoNhap | null = khoNhap()): void {
 export function xoaNhap(kho: KhoNhap | null = khoNhap()): void {
   try { kho?.removeItem(KHOA_NHAP) } catch { /* trình duyệt chặn lưu */ }
 }
+// ---- Bản nháp của đơn ĐÃ LƯU đang sửa (18/11/2026): khóa riêng, một đơn — các ô đang sửa dở nhớ theo id đơn + bản gốc lúc nạp (`goc`:
+// giờ lưu + phiên bản trên máy chủ). F5 / đóng nhầm tab rồi bấm lại đúng đơn đó ở cột đơn đã lưu thì các ô sửa dở về lại form. Không giữ
+// ảnh (mở lại là phiên đơn mới chép ảnh đã lưu — ảnh / chữ ký vừa thay phải chọn lại). Đơn đã lưu đổi từ lúc đó (đã lưu lại, người khác
+// sửa) hay mở đơn khác → bỏ nháp; Thôi sửa, Đơn mới, lưu xong → xóa.
+export const KHOA_NHAP_SUA = 'gtdd_nd_nhap_sua'
+export interface BanNhapSua { dia_ban: string; id: string; goc: string; form: Record<string, unknown>; luc: number }
+/** Nháp sửa hợp lệ của đơn `id` (đúng địa bàn, đúng bản gốc, còn hạn) hoặc null. */
+export function docNhapSua(diaBan: string, id: string, goc: string, bay = Date.now(), kho: KhoNhap | null = khoNhap()): BanNhapSua | null {
+  try {
+    const v = JSON.parse(kho?.getItem(KHOA_NHAP_SUA) ?? 'null') as Partial<BanNhapSua> | null
+    if (!v || typeof v !== 'object' || v.dia_ban !== diaBan || v.id !== id || v.goc !== goc || typeof v.luc !== 'number'
+      || bay - v.luc > NHAP_HAN_MS || bay < v.luc || !v.form || typeof v.form !== 'object' || Array.isArray(v.form)) return null
+    return { dia_ban: v.dia_ban, id: v.id, goc: v.goc, form: v.form, luc: v.luc }
+  } catch { return null }
+}
+export function ghiNhapSua(b: BanNhapSua, kho: KhoNhap | null = khoNhap()): void {
+  try { kho?.setItem(KHOA_NHAP_SUA, JSON.stringify(b)) } catch { /* trình duyệt chặn lưu / đầy: thôi */ }
+}
+export function xoaNhapSua(kho: KhoNhap | null = khoNhap()): void {
+  try { kho?.removeItem(KHOA_NHAP_SUA) } catch { /* trình duyệt chặn lưu */ }
+}
+/** Bản chụp đơn MỚI đang gõ lúc bị bỏ (Đơn mới, bấm một đơn đã lưu — 18/11/2026: thay hộp "Bỏ đơn đang nhập?"): trang giữ một bản để nút
+ *  Hoàn tác của thông báo trả lại form + phiên đơn (ảnh CCCD / chữ ký vẫn ở máy chủ). */
+export interface BanBo { form: Record<string, unknown>; don_id: string; da_dien: string; dien_chu: { ho_ten: string; cccd: string } }
 
 export const SO_DONG_SAN = 10
 /** Bảng đủ ít nhất SO_DONG_SAN dòng: giữ các dòng đã có, thêm dòng trống cho đủ. */
@@ -225,6 +249,8 @@ export function lamSach<T>(v: T): T {
 }
 
 export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; baoNhap?: (luc: number) => void; kho?: KhoNhap | null;
+  /** 18/11/2026: mở lại một đơn đã lưu mà còn nháp sửa dở (docNhapSua) — trang báo */
+  baoNhapSua?: (luc: number) => void;
   /** 16/11/2026: luôn giữ phiên đơn (cả chế độ kho) — Nơi làm = Máy chủ trung tâm nạp ảnh điện thoại gửi máy chủ vào phiên */
   luonPhien?: () => boolean } = {}) {
   const kho = tuyChon.kho === undefined ? khoNhap() : tuyChon.kho
@@ -588,9 +614,15 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     tuyChon.baoNhap?.(b.luc)
     return b.don_id
   }
-  /** Ghi nháp đơn mới đang gõ (đơn chưa gõ gì → xóa nháp); đơn đã lưu đang sửa / chưa nạp xong: thôi. */
+  /** Ghi nháp đơn mới đang gõ (đơn chưa gõ gì → xóa nháp); đơn đã lưu đang sửa → nháp sửa theo id đơn (18/11/2026; chưa sửa gì → xóa);
+   *  chưa nạp xong: thôi. */
   function luuNhap() {
-    if (!coNhap || sua.value || !md.value) return
+    if (!coNhap || !md.value) return
+    if (sua.value) {
+      if (!daGo()) xoaNhapSua(kho)
+      else ghiNhapSua({ dia_ban: md.value.dia_ban, id: sua.value.id, goc: gocNap, form: chupForm(), luc: Date.now() }, kho)
+      return
+    }
     if (!daGo()) { xoaNhap(kho); return }
     ghiNhap({ dia_ban: md.value.dia_ban, form: chupForm(), don_id: don.id, luc: Date.now() }, kho)
   }
@@ -601,6 +633,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   // form trống cũng bị coi là đã gõ: bấm Đơn mới / bấm một đơn đã lưu luôn bị hỏi, form trống cũng ghi nháp). Đang sửa đơn đã lưu: form
   // hoặc ảnh của phiên khác lúc vừa nạp (dòng trống cuối bảng không tính).
   let gocSua = ''
+  let gocNap = ''                                // bản gốc của đơn đã lưu đang sửa (giờ lưu | phiên bản) — khóa nháp sửa
   const chupSoSanh = () => JSON.stringify({ ...f, bang: boDongTrongCuoi(f.bang) }) + '|' + don.rev
   function daGo(): boolean {
     if (sua.value) return chupSoSanh() !== gocSua
@@ -628,13 +661,41 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
       ...(r.ma_khach ? { ma_khach: r.ma_khach, phien_ban: r.phien_ban } : {}),
       ...(r.tu_dien_thoai ? { tu_dien_thoai: true } : {}), ...(r.canh_bao?.length ? { canh_bao: r.canh_bao } : {}) }
     gocSua = chupSoSanh()
+    // 18/11/2026: còn nháp sửa dở của đúng đơn này, đúng bản đã lưu (F5 / đóng nhầm tab giữa lúc sửa) → các ô về như lúc đó
+    gocNap = `${r.luu_luc}|${r.phien_ban ?? ''}`
+    const ns = docNhapSua(md.value?.dia_ban ?? '', r.id, gocNap, Date.now(), kho)
+    if (ns) {
+      apForm(ns.form)
+      tuyChon.baoNhapSua?.(ns.luc)
+    } else xoaNhapSua(kho)
     return true
+  }
+
+  /** Bản chụp form đơn MỚI để Hoàn tác sau khi bỏ (trang gọi trước Đơn mới / mở đơn đã lưu). */
+  function chupBo(): BanBo {
+    return { form: chupForm(), don_id: don.id, da_dien: daDien, dien_chu: { ...dienChu } }
+  }
+  /** Hoàn tác lần bỏ đơn mới: form về như bản chụp, thôi sửa đơn đã lưu vừa mở, gắn lại phiên đơn cũ (ảnh CCCD / chữ ký vẫn ở máy chủ;
+   *  phiên đã bị dọn thì máy chủ trả phiên mới). Lời gọi đang bay của đơn vừa mở bị bỏ (thế hệ mới). */
+  function hoanTacBo(b: BanBo) {
+    theHe++
+    sua.value = null
+    apForm(b.form)
+    f.bang = bangTrong(f.bang)
+    if (md.value?.dien_thoai || tuyChon.luonPhien?.()) {
+      lanHoi++
+      Object.assign(don, { id: b.don_id, rev: 0, tt: null })
+      void moPhien(b.don_id)
+    }
+    daDien = b.da_dien                                       // kết quả đọc thẻ đã điền lúc trước không điền đè lần nữa
+    Object.assign(dienChu, b.dien_chu)
   }
 
   function donMoi() {
     const d = md.value
     sua.value = null
     xoaNhap(kho)
+    xoaNhapSua(kho)
     // điện thoại tự sang đơn mới; ảnh / chữ ký người trước không còn. 17/11/2026: cả khi trang luôn giữ phiên (bản web, Nơi làm = Máy
     // chủ trung tâm ở chế độ kho — dien_thoai false): trước đó Đơn mới / Thôi sửa giữ nguyên phiên, ảnh của đơn trước dính sang đơn sau
     if (d?.dien_thoai || tuyChon.luonPhien?.()) { boPhien(); void moPhien('') }
@@ -651,5 +712,5 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
 
   return { cong, md, baoDoi, loiNap, f, giay, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
     moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong, chenDong, xoaDong, daGo,
-    canSoLai, daSoLai, luuNhap }
+    canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo }
 }
