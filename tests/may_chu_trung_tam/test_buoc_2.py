@@ -1,5 +1,5 @@
 """Bước 2 trên máy chủ trung tâm (trung_tam/buoc_2.py): xếp việc (máy chủ tự xếp khi Bước 1 phân loại xong — test ở
-test_may_tho_buoc_1.py) → máy làm việc dựng vùng tạm (danh sách phân loại từ cây tệp, sổ từ
+test_buoc_1.py) → máy làm việc dựng vùng tạm (danh sách phân loại từ cây tệp, sổ từ
 CSDL) → chạy scripts/2_gcn_tracker.py THẬT → thửa mới + ô xã / tờ-thửa 3 cấp vừa điền vào CSDL, cột vàng và ô người khác vừa sửa giữ
 nguyên, "Xung đột nguồn" nằm ở kết quả của việc."""
 

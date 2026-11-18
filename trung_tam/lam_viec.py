@@ -1,7 +1,8 @@
 """python -m trung_tam.lam_viec [--mot-lan] [--nghi 5] — máy làm việc CỦA MÁY CHỦ: nhận việc trong hàng đợi (trung_tam/viec.py) mà máy
-chủ tự làm được rồi thực hiện: `bao_cao` (Bước 5 — trung_tam/bo_chay.py), `buoc_2` (Bước 2: thêm thửa vào sổ theo dõi —
-trung_tam/buoc_2.py — tự xếp khi Bước 1 phân loại của máy thợ xong), `cap_nhat_so` (ghi sổ theo dõi nền sau khi lưu ở Rà soát — trung_tam/so_nen.py). Việc cần máy quản trị (OCR, đọc DGN) do máy "thợ" nhận qua API, không qua tiến trình này. Một tiến trình làm lần
-lượt từng việc, nên Bước 2 và Bước 5 của cùng một sổ không chạy chồng nhau.
+chủ tự làm được rồi thực hiện: `bao_cao` (Bước 5 — trung_tam/bo_chay.py), `buoc_1` (Bước 1 phân loại / tách theo thôn mà trang Chạy
+bước Excel của bản web xếp — trung_tam/buoc_1.py, 18/11/2026: không qua máy thợ nữa), `buoc_2` (Bước 2: thêm thửa vào sổ theo dõi —
+trung_tam/buoc_2.py — tự xếp khi Bước 1 phân loại xong), `cap_nhat_so` (ghi sổ theo dõi nền sau khi lưu ở Rà soát — trung_tam/so_nen.py). Việc cần máy quản trị (OCR, đọc DGN) do máy "thợ" nhận qua API, không qua tiến trình này. Một tiến trình làm lần
+lượt từng việc, nên Bước 2 và Bước 5 của cùng một sổ không chạy chồng nhau (Bước 1 đang chạy thì việc khác chờ nó xong).
 
 Chạy như một dịch vụ riêng cạnh máy chủ API (cùng TRUNG_TAM_DB_URL, TRUNG_TAM_KHO_TEP): Bước 5 mất vài chục giây và gọi LibreOffice —
 không làm trong tiến trình phục vụ yêu cầu. Chạy nhiều bản cũng được: mỗi việc chỉ một bản nhận (SKIP LOCKED). Bản đang làm mà chết
@@ -14,14 +15,14 @@ import logging
 import sys
 import time
 
-from trung_tam import bo_chay, buoc_2, so_nen
+from trung_tam import bo_chay, buoc_1, buoc_2, so_nen
 from trung_tam import viec as V
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.csdl import tao_engine, tao_nha_may
 from trung_tam import kho_drive
 from trung_tam.loi import LoiApi
 
-CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC)
+CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC, buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC)
 nhat_ky = logging.getLogger('trung_tam.lam_viec')
 
 
@@ -35,7 +36,9 @@ def lam_mot_viec(nha_may, kho, chay=None):
         viec_id, lan_nhan, loai = v.id, v.so_lan_nhan, v.loai
     nhat_ky.info('nhận việc %s loại %s (lần %s)', viec_id, loai, lan_nhan)
     try:
-        if loai == buoc_2.LOAI_VIEC:
+        if loai == buoc_1.LOAI_VIEC:
+            kq = buoc_1.lam(nha_may, kho, viec_id, lan_nhan, chay)
+        elif loai == buoc_2.LOAI_VIEC:
             kq = buoc_2.lam(nha_may, kho, viec_id, lan_nhan, chay)
         elif loai == so_nen.LOAI_VIEC:
             kq = so_nen.lam(nha_may, kho, viec_id, lan_nhan, chay)
@@ -49,14 +52,14 @@ def lam_mot_viec(nha_may, kho, chay=None):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='python -m trung_tam.lam_viec', description='Máy làm việc của máy chủ trung tâm (Bước 5, Bước 2, ghi sổ theo dõi nền)')
+    p = argparse.ArgumentParser(prog='python -m trung_tam.lam_viec', description='Máy làm việc của máy chủ trung tâm (Bước 1, Bước 2, Bước 5, ghi sổ theo dõi nền)')
     p.add_argument('--mot-lan', action='store_true', help='làm hết việc đang chờ rồi thoát')
     p.add_argument('--nghi', type=float, default=5, help='số giây nghỉ khi hàng đợi trống (mặc định 5)')
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     cau_hinh = CauHinh.tu_moi_truong()
     if not cau_hinh.kho_tep:
-        raise SystemExit('Chưa đặt thư mục kho tệp (TRUNG_TAM_KHO_TEP) — báo cáo xuất ra không có chỗ cất, Bước 2 không có file nguồn.')
+        raise SystemExit('Chưa đặt thư mục kho tệp (TRUNG_TAM_KHO_TEP) — báo cáo xuất ra không có chỗ cất, Bước 1 / Bước 2 không có file.')
     engine = tao_engine(cau_hinh.db_url)
     nha_may, kho = tao_nha_may(engine), kho_drive.tao_kho(cau_hinh)
     try:
