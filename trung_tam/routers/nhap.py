@@ -13,6 +13,8 @@ PUT  /api/v1/nhap/dia-ban/{id}/ban-giao            {dong: [...], ghi_de?} → s�
 PUT  /api/v1/nhap/dia-ban/{id}/so-theo-doi         {theo_tab: {tab: [...]}, ghi_de?} → sổ theo dõi
 PUT  /api/v1/nhap/dia-ban/{id}/phien-ocr/{mã}      {manifest?, tong_ket?} → phiên OCR (tạo nếu chưa có) → {id}
 PUT  /api/v1/nhap/phien-ocr/{id}/bang/{tên bảng}   {dong: [...], ghi_de?} → bảng rà soát của phiên
+GET  /api/v1/nhap/phien-ocr/{id}/bang/{tên bảng}   → {so_dong, dong: [...]}: bảng đang có trên máy chủ (sửa ở bản web) để day_len
+                                                   --keo-ra-soat ghi về máy quản trị (chỉ đọc); bảng không có dòng → 404
 PUT  /api/v1/nhap/dia-ban/{id}/bao-cao             {bao_cao: [{phien ('' = báo cáo gom cả xã), ten, sha256, luc, kiem, cac_phien}]} → báo
                                                    cáo Bước 5 ĐÃ XUẤT ở máy quản trị vào bảng bao_cao (trang Tiến độ, hộp Báo cáo Bước 5);
                                                    chạy lại không tạo trùng (theo đường dẫn), báo cáo máy chủ tự xuất trùng tên thì giữ
@@ -60,7 +62,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
-from trung_tam import dong_bo
+from trung_tam import bo_chay, dong_bo
 from trung_tam import ban_do as BDT
 from trung_tam import ho_so as HS
 from trung_tam import mo_hinh as M
@@ -335,6 +337,17 @@ def bang_ra_soat(id_: int, ten: str, vao: DongVao, ai: NguoiHienTai = ADMIN, phi
     n = _nhap(RS.nhap_bang, phien, _dia_ban(phien, po.dia_ban_id), po.ma, ten, dong, ghi_de=vao.ghi_de)
     _ghi(phien, ai, 'ra_soat_bang', po.dia_ban_id, {'phien': po.ma, 'bang': ten, 'so_dong': n, 'ghi_de': vao.ghi_de})
     return {'so_dong': n}
+
+
+@router.get('/phien-ocr/{id_}/bang/{ten}')
+def keo_bang_ra_soat(id_: int, ten: str, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Bảng rà soát đang có trên máy chủ (người kiểm sửa ở bản web) để day_len --keo-ra-soat ghi về máy quản trị: dòng đủ cột như file
+    Bước 5 đọc (bo_chay.dong_de_keo), dạng RS.dong_ra_json (18/11/2026)."""
+    po = _phien_ocr(phien, id_)
+    dong = bo_chay.dong_de_keo(phien, po, ten)
+    if not dong:
+        raise LoiApi(404, KHONG_CO, f'Phiên {po.ma} chưa có bảng rà soát {ten} trên máy chủ.')
+    return {'so_dong': len(dong), 'dong': [RS.dong_ra_json(d) for d in dong]}
 
 
 # ------------------------------------------------------------------------------------------------------------ trang Tiến độ: báo cáo, mốc
