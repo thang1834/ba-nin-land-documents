@@ -5,7 +5,7 @@ lên kho theo sha256 ở địa bàn đó trước (POST /tep/thieu, PUT /tep/{s
 import hashlib
 
 from .test_day_len import kho  # noqa: F401 — fixture dùng chung
-from .test_may_tho_buoc_1 import _dua_dia_ban, goc  # noqa: F401
+from .test_buoc_1 import _dua_dia_ban, goc  # noqa: F401
 
 
 def _tai(may_khach, h, db_id, noi_dung):

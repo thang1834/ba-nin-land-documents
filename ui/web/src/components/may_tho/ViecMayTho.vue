@@ -3,8 +3,8 @@
 // mở, xem nhật ký. Có việc đang mở thì hỏi lại mỗi 3 giây, không thì mỗi 20 giây (người khác xếp việc). `lanNap` đổi (trang vừa xếp việc)
 // → đọc lại ngay. Phát `xong` khi một việc đang theo dõi vừa kết thúc ở trạng thái xong — trang đọc lại dữ liệu của nó; phát `ds` (danh
 // sách việc vừa đọc) sau mỗi lượt đọc — trang dựng khung kết quả lần chạy gần nhất từ đó.
-// 17/11/2026 — nút Nhật ký mở hộp có LogView.vue (như khối Log của trang trên máy: Chỉ cảnh báo & lỗi, ⬇ Tải log): việc máy thợ đang làm
-// thì xem nhật ký chạy trực tiếp (máy thợ gửi dần — GET /viec/{id}/nhat-ky-truc-tiep, hỏi lại mỗi NHIP_HOI_MS khi hộp mở, chỉ lấy phần
+// 17/11/2026 — nút Nhật ký mở hộp có LogView.vue (như khối Log của trang trên máy: Chỉ cảnh báo & lỗi, ⬇ Tải log): việc máy thợ (hay máy
+// chủ — Bước 1) đang làm thì xem nhật ký chạy trực tiếp (gửi dần — nhat-ky-viec.ts, hỏi lại mỗi NHIP_HOI_MS khi hộp mở, chỉ lấy phần
 // mới); việc xong thì nhật ký cuối. Máy thợ bản cũ không gửi dần: hộp báo chưa có cho tới khi việc xong.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
@@ -15,8 +15,8 @@ import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import LogView from '../chung/LogView.vue'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
-import { cauTrangThai, coNhatKy, dangMo, dsViec, huyViec, luuNhatKy, moTa, nhatKyViec, NHIP_HOI_MS, noiNhatKy, sauNhatKy,
-  type DongNhatKy, type ViecTho } from './may-tho'
+import { cauTrangThai, coNhatKy, dangMo, dsViec, huyViec, luuNhatKy, moTa, NHIP_HOI_MS, type ViecTho } from './may-tho'
+import { useNhatKyViec } from './nhat-ky-viec'
 
 const props = withDefaults(defineProps<{ diaBanId: number; loai: string[]; lanNap?: number; tieuDe?: string; trong?: string }>(),
   { lanNap: 0, tieuDe: 'Việc ở máy thợ', trong: 'Chưa có việc nào — xếp việc ở trên, máy thợ đang chạy sẽ nhận.' })
@@ -86,43 +86,9 @@ const COT: Cot<ViecTho>[] = [
 ]
 
 // ---------------------------------------------------------------- nhật ký (chạy trực tiếp / cuối)
-const nk = ref<{ nguon: string; dong: DongNhatKy[] }>({ nguon: '', dong: [] })
-const nkTrangThai = ref('')
-const nkLoi = ref('')
-let henNk: ReturnType<typeof setTimeout> | null = null
-let luotNk = 0
-async function napNhatKy() {
-  const v = nhatKy.value
-  if (!v) return
-  const l = ++luotNk
-  if (henNk) clearTimeout(henNk)
-  let mo = dangMo(v)
-  try {
-    const r = await nhatKyViec(v.id, sauNhatKy(nk.value))
-    if (l !== luotNk) return
-    nk.value = noiNhatKy(nk.value, r)
-    nkTrangThai.value = r.trang_thai === 'dang_lam' ? `Đang làm${r.tien_do ? ` ${r.tien_do}%` : ''}${r.thong_bao ? ` — ${r.thong_bao}` : ''}` : ''
-    nkLoi.value = ''
-    mo = r.trang_thai === 'cho' || r.trang_thai === 'dang_lam'
-  } catch (e) {
-    if (l !== luotNk) return
-    nkLoi.value = e instanceof LoiApi ? e.loi : 'Không đọc được nhật ký.'
-  }
-  if (l === luotNk && mo && nhatKy.value) henNk = setTimeout(() => { void napNhatKy() }, NHIP_HOI_MS)
-}
-watch(() => nhatKy.value?.id, () => {
-  luotNk++
-  if (henNk) clearTimeout(henNk)
-  nk.value = { nguon: '', dong: [] }
-  nkTrangThai.value = nkLoi.value = ''
-  if (nhatKy.value) void napNhatKy()
-})
-onBeforeUnmount(() => {
-  luotNk++
-  if (henNk) clearTimeout(henNk)
-})
+const { nk, trangThai: nkTrangThai, loi: nkLoi } = useNhatKyViec(() => nhatKy.value)
 const trongNhatKy = computed(() => (nhatKy.value && dangMo(nhatKy.value)
-  ? 'Chưa có nhật ký — máy thợ gửi dần vài giây một lần khi script in ra (máy thợ bản cũ chỉ gửi nhật ký khi việc xong).'
+  ? 'Chưa có nhật ký — máy đang làm gửi dần vài giây một lần khi script in ra (máy thợ bản cũ chỉ gửi nhật ký khi việc xong).'
   : 'Việc này không để lại nhật ký.'))
 </script>
 
