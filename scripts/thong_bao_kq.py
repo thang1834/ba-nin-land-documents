@@ -312,7 +312,10 @@ def xuat(rows, bao_cao, ngay=None, so_dau=None, dd=None):
     if loi:
         print(f'   ⚠ {len(loi)} hồ sơ không dựng được thông báo (không cấp số):')
         _chi_tiet(loi)
-    return out, {'tep': out.name, 'ho_so': len(docs), 'ngay': ngay.isoformat(), 'cap': cap, 'dung_lai': len(dung_lai),
+    # giu_so (18/11/2026): số đã cấp ở lần xuất trước mà báo cáo này dùng lại — máy chủ dựng sổ số từ cap + giu_so của các báo cáo đã cất,
+    # nên báo cáo cũ (nơi ghi cap) bị xóa hay không đẩy lên thì máy chủ vẫn biết các số này, không cấp trùng
+    giu = [{k: c[k] for k in ('nam', 'so', 'ma', 'ngay', 'phien') if k in c} for c in dung_lai]
+    return out, {'tep': out.name, 'ho_so': len(docs), 'ngay': ngay.isoformat(), 'cap': cap, 'dung_lai': len(dung_lai), 'giu_so': giu,
                  'tu_don_da_luu': tu_don, 'loai_dat_buoc_1': bu_loai, 'con_trong_muc_dich': len(con_trong), 'loi': loi}
 
 
