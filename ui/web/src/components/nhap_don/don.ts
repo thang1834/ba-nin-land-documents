@@ -571,9 +571,15 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   // form trống cũng bị coi là đã gõ: bấm Đơn mới / bấm một đơn đã lưu luôn bị hỏi, form trống cũng ghi nháp). Đang sửa đơn đã lưu: form
   // hoặc ảnh của phiên khác lúc vừa nạp (dòng trống cuối bảng không tính).
   let gocSua = ''
-  const chupSoSanh = () => JSON.stringify({ ...f, bang: boDongTrongCuoi(f.bang) }) + '|' + don.rev
+  // Hồ sơ OCR vừa nạp (napHoSo — 18/11/2026, người dùng: "khi chuyển qua lại giữa các đơn để xem thông tin nếu không thay đổi gì thì
+  // không hiển thị cái alert này"): đã gõ = form khác lúc vừa nạp, hoặc phiên đã có ảnh CCCD / chữ ký. Không so rev của phiên: bản web
+  // mở phiên mới ngay sau Đơn mới, rev về sau mới tới.
+  let gocHoSo = ''
+  const chupForm0 = () => JSON.stringify({ ...f, bang: boDongTrongCuoi(f.bang) })
+  const chupSoSanh = () => chupForm0() + '|' + don.rev
   function daGo(): boolean {
     if (sua.value) return chupSoSanh() !== gocSua
+    if (gocHoSo) return chupForm0() !== gocHoSo || Object.keys(don.tt?.anh ?? {}).length > 0
     return [f.ho_ten, f.nam_sinh, f.cccd, f.dien_thoai, f.email, f.thua, f.to, f.dien_tich, f.dt_chung, f.thoi_diem, f.thoi_diem_ngay,
       f.thoi_han, f.nguon_goc]
       .some(v => v.trim() !== '') || f.bang.some(dongCoChu) || Object.keys(don.tt?.anh ?? {}).length > 0
@@ -611,11 +617,13 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
       if (!f.loai[m].length) f.loai[m] = macDinh[m] ?? []
     }
+    gocHoSo = chupForm0()
   }
 
   function donMoi() {
     const d = md.value
     sua.value = null
+    gocHoSo = ''
     xoaNhap(kho)
     // điện thoại tự sang đơn mới; ảnh / chữ ký người trước không còn. 17/11/2026: cả khi trang luôn giữ phiên (bản web, Nơi làm = Máy
     // chủ trung tâm ở chế độ kho — dien_thoai false): trước đó Đơn mới / Thôi sửa giữ nguyên phiên, ảnh của đơn trước dính sang đơn sau
