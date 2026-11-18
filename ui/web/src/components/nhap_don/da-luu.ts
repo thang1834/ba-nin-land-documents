@@ -24,6 +24,14 @@ export const MUC_XEM_CCCD = 'Xem PDF CCCD'
 export const MUC_XUAT_WORD = 'Xuất Word (.docx)'
 export const MUC_XUAT_PDF = 'Xuất PDF'
 
+/** Một PDF để trang hiện ngay trong khung bên phải (18/11/2026 — người dùng: "click vào đơn thì hiển thị nội dung đơn chứ sao lại mở
+ *  trang mới xem pdf ?"): cột Theo ngày phát `xem` với tiêu đề + cách tải (tuyến cần header ngữ cảnh / Authorization nên tải bằng fetch). */
+export interface XemPdf { tieu_de: string; lay: () => Promise<Blob> }
+/** Tiêu đề khung xem PDF: họ tên (không có thì mã) — loại giấy. */
+export function tieuDeXem(ho_ten: string, ma: string, loai: 'don' | 'cccd', ocr = false): string {
+  return `${ho_ten.trim() || ma} — ${loai === 'don' ? 'PDF đơn' : 'PDF CCCD'}${ocr ? ' (hồ sơ OCR, chỉ xem)' : ''}`
+}
+
 /** Đơn một thửa: "Tờ 23 · thửa 67"; đơn nhiều thửa: '' — không có dòng này (12/11/2026, người dùng: không ghi tờ / thửa đầu vì không
  * ghi đủ được, rồi "không cần hiển thị tổng số thửa" — số thửa đã có ở dòng khớp / không khớp); thiếu tờ / thửa (bản ghi cũ) → mã hồ sơ. */
 export function nhanThua(r: Pick<DongDaLuu, 'ma' | 'to' | 'thua' | 'so_thua'>): string {
