@@ -26,7 +26,10 @@
 // Bước 1 riêng của thôn đó, không thì cả xã. 17/11/2026 (bản web có ô Thôn / TDP ở đầu trang): đổi thôn ở khung Địa bàn làm việc thì
 // TDP lọc và Phạm vi của trang theo thôn mới — lựa chọn tự đặt ở ô Phạm vi chỉ nhớ trong lúc còn ở thôn ấy. 18/11/2026 bỏ ô Thôn / TDP
 // riêng ở khung phải (người dùng: "có mỗi cả xã và cẩm lý là sao, loại bỏ đi" — thôn đã chọn ở ô đầu trang, tờ theo thôn ở ô Phạm vi).
-import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+// 18/11/2026: tờ / thửa đang chọn nằm trên địa chỉ (?to=<số tờ>&thua=<mã tờ-thửa>) — F5 hay mở địa chỉ chép được là mở lại tờ đó, chọn
+// + phóng tới thửa đó (như bấm ở Cần quy chủ). Số tờ theo cách xem đang chọn; tờ không có trong danh sách thì bỏ qua (về tờ đã nhớ).
+import { computed, inject, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { routerKey } from 'vue-router'
 import { LoiApi } from '../api/client'
 import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import { trangThai } from '../api/trang-thai'
@@ -42,6 +45,7 @@ import MapView from '../components/chung/MapView.vue'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import TheThua from '../components/chung/TheThua.vue'
 import type { DuLieuTo, ThuocTinh, ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
+import { cungQuery } from '../components/chung/nho-phien'
 
 const KHONG = '__khong__'
 const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh / tất cả tờ đang xem, nhớ trong phiên trình duyệt theo địa bàn
@@ -89,6 +93,14 @@ let daChonPhamVi = false
 // thôn của khung Địa bàn làm việc lúc ô Phạm vi của trang được đặt — ghi kèm lựa chọn nhớ (pham_vi_tdp). KHÔNG lấy thẳng
 // thôn hiện tại lúc ghi: vừa đổi thôn thì trang ghi nhớ một lần (tờ về rỗng) TRƯỚC khi đặt lại hai ô, lựa chọn của thôn cũ sẽ thành của thôn mới
 let tdpNho = trangThai.nguCanh?.tdp ?? ''
+// tờ / thửa trên địa chỉ lúc mở trang — dùng một lần ở lần đọc tổng quan đầu tiên thành công (router: không có trong test gắn trang lẻ)
+const router = inject(routerKey, null)
+const duongTrang = router?.currentRoute.value.path
+const motChu = (v: unknown) => { const x = Array.isArray(v) ? v[0] : v; return typeof x === 'string' ? x : '' }
+let toDiaChi = motChu(router?.currentRoute.value.query.to)
+let thuaDiaChi = motChu(router?.currentRoute.value.query.thua)
+// thửa của địa chỉ chờ mở: đặt vào choMo SAU khi đọc tổng quan xong (watch cách xem — đổi lúc đọc tổng quan — xóa choMo)
+let moDiaChi: { to: string; ma: string; phong: boolean } | null = null
 
 const dsBo = computed(() => tq.value?.bo?.ds ?? [])
 const chinh = computed(() => tq.value?.bo?.chinh ?? null)
@@ -184,6 +196,11 @@ async function napTongQuan() {
   if (!haiCap.value) { cach.value = THEO_BO; daChonCach = false }          // địa bàn không có cách xem 2 cấp
   else if (!daChonCach) { cach.value = nho.cach === THEO_BO ? THEO_BO : HAI_CAP; daChonCach = true }   // mặc định Tờ 2 cấp; lựa chọn nhớ trong phiên
   const cacTo = dsTo.value.map(t => t.to)
+  if (toDiaChi && cacTo.includes(toDiaChi)) {                  // ?to=&thua= của địa chỉ (F5, địa chỉ chép được): mở tờ, chờ tờ về rồi chọn thửa
+    to.value = toDiaChi
+    if (thuaDiaChi) moDiaChi = { to: toDiaChi, ma: thuaDiaChi, phong: true }
+  }
+  toDiaChi = thuaDiaChi = ''
   if (!cacTo.includes(to.value)) to.value = nho.to && cacTo.includes(nho.to) ? nho.to : (cacTo[0] ?? '')
   if (laHaiCap.value) {                                       // 2 cấp: bộ so sánh tính theo từng tờ (phuGui); chỉ nhớ "Không so sánh"
     if (!daChonPhu) { boPhu.value = nho.bo_phu === KHONG ? KHONG : (nho.bo_phu ?? ''); daChonPhu = true }
@@ -272,8 +289,21 @@ let dangNapLai = false                   // napLai tự gọi napQc: cách xem �
 async function napLai() {
   dangNapLai = true
   try { await napTongQuan() } finally { dangNapLai = false }
+  if (moDiaChi) { choMo = moDiaChi; moDiaChi = null }
   await Promise.all([napTo(), napQc(), napTatCa()])
 }
+
+// tờ / thửa đang chọn → địa chỉ (router.replace, không thêm lịch sử; lúc rời trang địa chỉ đã là của trang khác — không ghi)
+watch(() => [to.value, chon.value?.ma_to_thua ?? ''] as const, ([t, m]) => {
+  const r = router?.currentRoute.value
+  if (!router || !r || r.path !== duongTrang) return
+  const q: Record<string, unknown> = { ...r.query }
+  delete q.to
+  delete q.thua
+  if (t) q.to = t
+  if (t && m) q.thua = m
+  if (!cungQuery(q, r.query)) void router.replace({ query: q as Record<string, string> })
+})
 
 // đổi địa bàn / thôn / Nơi làm: bỏ tờ, thửa đang mở, thửa tô đỏ, lựa chọn Cần quy chủ của địa bàn cũ (cùng mã tờ-thửa ở địa bàn mới là
 // thửa khác)

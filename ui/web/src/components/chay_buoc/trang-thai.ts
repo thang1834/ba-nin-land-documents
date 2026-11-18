@@ -1,6 +1,7 @@
 // Trạng thái phía trình duyệt của hai trang Chạy bước (03 mục 4.1): lựa chọn giữ trong suốt phiên làm việc của tab — rời trang rồi quay
 // lại vẫn còn (03 câu hỏi 2, đề xuất "giữ"), riêng Ép chạy lại luôn về tắt khi rời trang / đổi bước / đổi ngữ cảnh. Mỗi luồng một bản.
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
+import { docPhien, ghiPhien } from '../chung/nho-phien'
 
 export type Luong = 'excel' | 'ocr'
 
@@ -59,7 +60,59 @@ function moi(luong: Luong): TrangThaiLuong {
   }
 }
 
-const ban: Record<Luong, TrangThaiLuong> = { excel: reactive(moi('excel')), ocr: reactive(moi('ocr')) }
+// 18/11/2026: lựa chọn còn qua F5 — mỗi luồng một bản trong sessionStorage của tab (khóa gtdd_chay_buoc_<luồng>), TRỪ các ô có thể làm
+// lại / ghi đè việc đã xong: Ép chạy lại (ghi_de), Kể cả hồ sơ đã làm, hồ sơ chọn OCR lại, chế độ Chỉ tạo lại bảng rà soát (về OCR mới),
+// số / ngày Thông báo (số tiếp theo do máy chủ cấp — số cũ nhớ lại dễ trùng); cờ "vừa chạy Phiên mới" (chonSau) cũng không nhớ.
+const KHONG_NHO: readonly (keyof ThamSo)[] = ['ghi_de', 'ke_ca_da_lam', 'ocr_lai', 'tb_so5', 'tb_ngay5']
+export const khoaNhoLuong = (luong: Luong) => `gtdd_chay_buoc_${luong}`
+
+/** Bản nhớ của một luồng: bỏ các ô không nhớ (về giá trị mặc định khi đọc lại). */
+export function banNhoLuong(t: TrangThaiLuong): Record<string, unknown> {
+  const tsNho: Record<string, unknown> = { ...t.ts }
+  for (const k of KHONG_NHO) delete tsNho[k]
+  if (t.ts.che_do4 === 'tao_lai') delete tsNho.che_do4
+  const out: Record<string, unknown> = { ...t, ts: tsNho }
+  delete out.chonSau
+  return out
+}
+
+/** Ô mặc định null mà giá trị không phải chữ: số (workers) hoặc mảng chữ (thon5). */
+const NULL_SO = new Set(['workers', 'tb_so5'])
+const NULL_MANG = new Set(['thon5'])
+/** Cùng kiểu với giá trị mặc định: mặc định null → null hoặc kiểu của ô đó (chữ / số / mảng chữ); còn lại cùng typeof (mảng ↔ mảng chữ). */
+function hopKieu(k: string, md: unknown, v: unknown): boolean {
+  const mangChu = (x: unknown) => Array.isArray(x) && x.every(s => typeof s === 'string')
+  if (md === null) return v === null || (NULL_SO.has(k) ? typeof v === 'number' : NULL_MANG.has(k) ? mangChu(v) : typeof v === 'string')
+  if (Array.isArray(md)) return mangChu(v)
+  return typeof v === typeof md
+}
+
+/** Áp bản nhớ lên trạng thái mặc định của luồng: chỉ các khóa có sẵn, đúng kiểu; các ô không nhớ giữ mặc định. Sửa tại chỗ. */
+export function apNhoLuong(t: TrangThaiLuong, nho: unknown): TrangThaiLuong {
+  if (!nho || typeof nho !== 'object' || Array.isArray(nho)) return t
+  const n = nho as Record<string, unknown>
+  const goc = t as unknown as Record<string, unknown>
+  for (const k of Object.keys(goc)) {
+    if (k === 'ts' || k === 'chonSau' || !(k in n)) continue
+    if (hopKieu(k, goc[k], n[k])) goc[k] = n[k]
+  }
+  const ts = n.ts && typeof n.ts === 'object' && !Array.isArray(n.ts) ? n.ts as Record<string, unknown> : {}
+  const tsGoc = t.ts as unknown as Record<string, unknown>
+  for (const k of Object.keys(tsGoc)) {
+    if ((KHONG_NHO as readonly string[]).includes(k) || !(k in ts)) continue
+    if (k === 'che_do4' && ts[k] === 'tao_lai') continue
+    if (hopKieu(k, tsGoc[k], ts[k])) tsGoc[k] = ts[k]
+  }
+  return t
+}
+
+function taoBan(luong: Luong): TrangThaiLuong {
+  const t = reactive(apNhoLuong(moi(luong), docPhien(khoaNhoLuong(luong))))
+  watch(t, v => { ghiPhien(khoaNhoLuong(luong), banNhoLuong(v)) }, { deep: true })
+  return t
+}
+
+const ban: Record<Luong, TrangThaiLuong> = { excel: taoBan('excel'), ocr: taoBan('ocr') }
 
 export function trangThaiLuong(luong: Luong): TrangThaiLuong {
   return ban[luong]
