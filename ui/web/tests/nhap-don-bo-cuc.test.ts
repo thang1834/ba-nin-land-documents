@@ -1,57 +1,16 @@
-// Bố cục hai khung trang Nhập đơn (port KEO_DOI_JS, PR #158): nấc / giới hạn của cụm − % +, nhớ / đọc lại mức phóng; chuyển phím
+// Bố cục hai khung trang Nhập đơn (port KEO_DOI_JS, PR #158): chuyển phím
 // lật trang sang bản xem trước; đổi độ rộng ở khe, nhấp đúp về mặc định và đổi chỗ hai khung qua SplitPane (nhớ localStorage theo khóa của trang).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import SplitPane from '../src/components/chung/SplitPane.vue'
 import {
-  COT_THUA, cotKe, cotThuaMacDinh, dienDong, docCotThua, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, huongRoiO, kepZoom, KHOA_COT_THUA,
-  KHOA_DOI, KHOA_TRAI, KHOA_ZOOM, laPhimIn, MUC_ZOOM, nhanZoom, type SuKienPhim, thuTuCotHopLe, ZOOM_MAX, ZOOM_MIN, zoomNho, zoomTo,
+  COT_THUA, cotKe, cotThuaMacDinh, dienDong, docCotThua, doiCho, dongTaiY, ghiCotThua, huongLat, huongRoiO, KHOA_COT_THUA,
+  KHOA_DOI, KHOA_TRAI, laPhimIn, type SuKienPhim, thuTuCotHopLe,
 } from '../src/components/nhap_don/bo-cuc'
 import { dongTrong } from '../src/components/nhap_don/don'
 
 beforeEach(() => localStorage.clear())
-
-describe('cụm − % + (bo-cuc.ts)', () => {
-  it('nấc như KEO_DOI_JS, kẹp 0,5–3', () => {
-    expect(MUC_ZOOM[0]).toBe(ZOOM_MIN)
-    expect(MUC_ZOOM[MUC_ZOOM.length - 1]).toBe(ZOOM_MAX)
-    expect(zoomTo(1)).toBe(1.1)
-    expect(zoomNho(1)).toBe(0.9)
-    expect(zoomTo(3)).toBe(3)
-    expect(zoomNho(0.5)).toBe(0.5)
-    expect(zoomTo(1.17)).toBe(1.25)               // mức lẻ của Ctrl + lăn chuột → nấc gần nhất phía trên / dưới
-    expect(zoomNho(1.17)).toBe(1.1)
-    expect(kepZoom(5)).toBe(3)
-    expect(kepZoom(0.1)).toBe(0.5)
-    expect(kepZoom(Number.NaN)).toBe(1)
-    expect(kepZoom(0)).toBe(1)
-  })
-
-  it('nhãn % làm tròn', () => {
-    expect(nhanZoom(1)).toBe('100%')
-    expect(nhanZoom(0.67)).toBe('67%')
-    expect(nhanZoom(1.234)).toBe('123%')
-  })
-
-  it('nhớ / đọc lại cùng khóa với script của bản xem trước; giá trị hỏng / chưa có → 1', () => {
-    expect(docZoom()).toBe(1)
-    expect(ghiZoom(9)).toBe(3)
-    expect(localStorage.getItem(KHOA_ZOOM)).toBe('3')
-    expect(docZoom()).toBe(3)
-    localStorage.setItem(KHOA_ZOOM, 'hỏng')
-    expect(docZoom()).toBe(1)
-    localStorage.setItem(KHOA_ZOOM, '0.2')        // giá trị ngoài giới hạn: đọc lại vẫn kẹp
-    expect(docZoom()).toBe(0.5)
-  })
-
-  it('trình duyệt chặn lưu: không ném lỗi', () => {
-    const hong = { getItem: () => { throw new Error('chặn') }, setItem: () => { throw new Error('chặn') } }
-    expect(docZoom(hong)).toBe(1)
-    expect(ghiZoom(2, hong)).toBe(2)
-    expect(docZoom(null)).toBe(1)
-  })
-})
 
 describe('Ctrl + P = nút In đơn (laPhimIn, 12/11/2026)', () => {
   const phim = (key: string, them: Partial<Parameters<typeof laPhimIn>[0]> = {}) =>

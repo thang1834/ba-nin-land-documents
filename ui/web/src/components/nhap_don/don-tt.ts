@@ -7,7 +7,7 @@
 // - Bản web (GĐ9-3, docs/ban-web.md): không có máy chủ giao diện trên máy — giấy dựng trên máy chủ trung tâm
 //   (trung_tam/routers/nhap_don.py, cùng khuôn /api/nhap-don/*): goiWeb thay `api` cho don.ts (mặc định, xem trước, tra thửa Bước 1,
 //   phiên đơn = đơn đang mở trên máy chủ — điện thoại ghép gửi ảnh vào đó, máy chủ cắt thẻ / đọc thẻ / chuẩn hóa chữ ký); dungDon /
-//   taiGiay / napAnhDon (ảnh chọn từ file, Ký trên màn hình) chọn đường theo laWeb().
+//   napAnhDon (ảnh chọn từ file, Ký trên màn hình) chọn đường theo laWeb() (taiGiay — nút Xuất file — bỏ 18/11/2026).
 // Ảnh CCCD là dữ liệu cá nhân: không ghi log, không nhớ ở trình duyệt.
 import { api, LoiApi } from '../../api/client'
 import { CHI_TRONG_APP, laWeb } from '../../api/la-web'
@@ -72,10 +72,10 @@ export const suaDuocDon = (d: Pick<DonTt, 'trang_thai' | 'nguon'>, web: boolean)
 /** Dòng cuối của câu rê chuột trên một đơn: bấm thì được gì. */
 export function cauBamDon(d: Pick<DonTt, 'trang_thai' | 'nguon' | 'tep'>, web: boolean): string {
   if (suaDuocDon(d, web)) {
-    return (d.nguon === 'dien_thoai' ? 'Đơn điện thoại gửi. ' : '') + 'Bấm để nạp vào form và sửa; chuột phải: mở PDF đơn, CCCD, Ghép chữ ký, Hủy đơn'
+    return (d.nguon === 'dien_thoai' ? 'Đơn điện thoại gửi. ' : '') + 'Bấm để nạp vào form và sửa; chuột phải: xem PDF đơn, CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn'
   }
   const vi = web && d.trang_thai === 'da_chuyen' ? 'Đơn đã chuyển vào OCR — không sửa được nữa. ' : ''
-  return vi + (d.tep.don ? 'Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn' : 'Chưa có PDF đơn')
+  return vi + (d.tep.don ? 'Bấm để xem PDF đơn; chuột phải: CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn' : 'Chưa có PDF đơn')
 }
 /** Đơn đã lưu trên máy chủ đang sửa (bản web, 17/11/2026): lưu lại đúng đơn đó — ma_khach của nó, phien_ban đã đọc lúc nạp. */
 export interface DonSuaTt { ma_khach?: string; phien_ban?: number }
@@ -300,8 +300,3 @@ export function cauDaCo(ma: string, dc: DaCoTt, boSung: boolean): string {
     : `${dau} nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.`
 }
 
-/** Xuất file Word / PDF của giấy đang xem: trong app — máy chủ giao diện; bản web — máy chủ trung tâm. */
-export async function taiGiay(loai: 'word' | 'pdf', diaBan: number | null, than: unknown, macDinh: string) {
-  if (laWeb()) await trungTam.taiFilePost(nhapDonTt(canDiaBan(() => diaBan), loai), than, macDinh)
-  else await api.taiFilePost(`/api/nhap-don/${loai}`, than, macDinh)
-}
