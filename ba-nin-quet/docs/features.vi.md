@@ -37,11 +37,11 @@ Kiểm trên mã nguồn ngày 18/11/2026 (`App/Android`, `App/iOS`, `App/macOS`
 | Đọc phiếu kê thửa bằng AI | — | ✓ | ✓ | — |
 | Nhập đơn từ PDF đã có | — | ✓ | ✓ | — |
 | **Bản đồ thửa** | | | | |
-| Xem tờ, chạm thửa, tìm tờ / thửa / chủ | ✓ tờ lấy từ máy chủ trung tâm hay kho Drive (không đọc .dgn) | ✓ đọc .dgn lấy từ Mac | ✓ đọc .dgn | — |
+| Xem tờ, chạm thửa, tìm tờ / thửa / chủ | ✓ tờ lấy từ máy chủ trung tâm hay kho Drive (không đọc .dgn) | ✓ tờ lấy từ máy chủ trung tâm, hay đọc .dgn lấy từ Mac | ✓ đọc .dgn | — |
 | Ảnh nền dưới thửa | ✓ Google, Esri, OpenStreetMap | ✓ Apple, Google | ✓ Apple, Google | — |
 | Chỉ vị trí GPS của máy trên bản đồ | — | — | — | — |
 | **Kết nối** | | | | |
-| Máy chủ trung tâm Bá Nin: đăng nhập Google / mã ghép, gửi hồ sơ tiếp nhận, CCCD + chữ ký cho trang Nhập đơn, đơn làm trên điện thoại tự gửi khi lưu, chế độ tripod, bản đồ từ máy chủ | ✓ | — | — | — |
+| Máy chủ trung tâm Bá Nin: đăng nhập Google / mã ghép, gửi hồ sơ tiếp nhận, CCCD + chữ ký cho trang Nhập đơn, đơn làm trên điện thoại tự gửi khi lưu, chế độ tripod, bản đồ từ máy chủ | ✓ | chỉ đăng nhập mã ghép + bản đồ từ máy chủ | — | — |
 | Ghép Mac ↔ iPhone (`_smartdoc-sync`): đồng bộ lô quét, lô đơn | — | ✓ | ✓ | — |
 | **Cập nhật** | | | | |
 | Tự cập nhật (báo bản mới, người dùng bấm mới cài) | ✓ từ máy chủ trung tâm | ✓ nhờ Mac đã ghép | ✓ từ thư mục `release/` | — |

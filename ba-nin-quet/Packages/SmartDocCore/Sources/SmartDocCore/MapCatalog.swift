@@ -17,7 +17,8 @@ public enum MapCatalog {
         }
     }
 
-    /// Mọi file `.dgn` dưới `root` (đệ quy, đuôi không phân biệt hoa thường), bỏ file và thư mục ẩn, bỏ file 0 byte.
+    /// Mọi file `.dgn` và tờ máy chủ trung tâm `.bnto` (`ServerMapSheet`) dưới `root` (đệ quy, đuôi không phân biệt hoa thường),
+    /// bỏ file và thư mục ẩn, bỏ file 0 byte.
     /// Sắp theo xã (file nằm thẳng ở gốc xếp cuối), thư mục (tờ chính trước, rồi thư mục con), số tờ (file không ra số
     /// tờ xếp sau), tên; so chữ kiểu Finder ("DC 2" trước "DC 10").
     public static func scan(root: URL) throws -> [MapSheetFile] {
@@ -40,7 +41,8 @@ public enum MapCatalog {
                 if type == .typeDirectory { walker.skipDescendants() }
                 continue
             }
-            guard type == .typeRegular, name.lowercased().hasSuffix(".dgn") else { continue }
+            let isServerSheet = ServerMapSheet.isSheetFile(name)
+            guard type == .typeRegular, name.lowercased().hasSuffix(".dgn") || isServerSheet else { continue }
             let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
             guard size > 0 else { continue }
             let modified = attributes?[.modificationDate] as? Date ?? .distantPast
@@ -51,7 +53,9 @@ public enum MapCatalog {
             let commune = parts.first ?? ""
             let folder = parts.dropFirst().joined(separator: "/")
             let file = MapSheetFile(relativePath: relative, commune: commune, folder: folder,
-                                    sheet: sheetNumber(fromFileName: fileName), title: String(fileName.dropLast(4)),
+                                    sheet: isServerSheet ? ServerMapSheet.sheetNumber(fromFileName: fileName)
+                                                         : sheetNumber(fromFileName: fileName),
+                                    title: (fileName as NSString).deletingPathExtension,
                                     size: size, modified: modified)
             files.append((file, root.appendingPathComponent(path)))
         }

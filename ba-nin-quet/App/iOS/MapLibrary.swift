@@ -85,7 +85,7 @@ final class MapLibrary: ObservableObject {
         // Khoá đệm cố định: đường dẫn kho đổi sau mỗi lần cập nhật app mà các tờ vẫn y nguyên.
         indexer = MapIndexer(root: root, cacheFolder: MapImport.cacheFolder, readerVersion: DgnReader.version,
                              cacheKey: "SmartDoc/Maps") { url in
-            CadastralIndex.build(try DgnReader.read(url: url))
+            try MapSheetReader.index(url: url)
         }
         rescan()
         refreshIndex()
@@ -267,8 +267,8 @@ final class MapLibrary: ObservableObject {
         loadTask = Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) { () -> Result<(MapScene, CadastralSheetIndex), Error> in
                 do {
-                    let drawing = try DgnReader.read(url: url)
-                    return .success((MapScene(drawing: drawing), stored ?? CadastralIndex.build(drawing)))
+                    let read = try MapSheetReader.read(url: url, index: stored == nil)
+                    return .success((MapScene(drawing: read.drawing), stored ?? read.index ?? CadastralSheetIndex(parcels: [], bounds: read.drawing.bounds)))
                 } catch {
                     return .failure(error)
                 }
@@ -425,7 +425,7 @@ final class MapLibrary: ObservableObject {
         let url = MapImport.root.appendingPathComponent(source.file.relativePath)
         overlayTask = Task { [weak self] in
             let built = await Task.detached(priority: .userInitiated) { () -> MapOverlay? in
-                guard let sheet = try? stored ?? CadastralIndex.build(DgnReader.read(url: url)) else { return nil }
+                guard let sheet = try? stored ?? MapSheetReader.index(url: url) else { return nil }
                 return MapOverlay(sheet: sheet, scene: scene, name: source.layer, color: source.color)
             }.value
             guard let self, !Task.isCancelled, let current = self.overlayKey, current.file == key.file, current.scene == key.scene

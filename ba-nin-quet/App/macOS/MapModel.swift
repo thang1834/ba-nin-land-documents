@@ -100,7 +100,7 @@ final class MapModel: ObservableObject {
         guard indexer == nil, let root else { return }
         let cache = AppModel.supportRoot.appendingPathComponent("MapIndex", isDirectory: true)
         let indexer = MapIndexer(root: root, cacheFolder: cache, readerVersion: DgnReader.version) { url in
-            CadastralIndex.build(try DgnReader.read(url: url))
+            try MapSheetReader.index(url: url)
         }
         self.indexer = indexer
         if files.isEmpty {
@@ -228,9 +228,9 @@ final class MapModel: ObservableObject {
         loadTask = Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) { () -> Result<(MapScene, CadastralSheetIndex), Error> in
                 do {
-                    let drawing = try DgnReader.read(url: url)
-                    let scene = MapScene(drawing: drawing)
-                    return .success((scene, stored ?? CadastralIndex.build(drawing)))
+                    let read = try MapSheetReader.read(url: url, index: stored == nil)
+                    let scene = MapScene(drawing: read.drawing)
+                    return .success((scene, stored ?? read.index ?? CadastralSheetIndex(parcels: [], bounds: read.drawing.bounds)))
                 } catch {
                     return .failure(error)
                 }
@@ -401,7 +401,7 @@ final class MapModel: ObservableObject {
         let url = root.appendingPathComponent(source.file.relativePath)
         overlayTask = Task { [weak self] in
             let built = await Task.detached(priority: .userInitiated) { () -> MapOverlay? in
-                guard let sheet = try? stored ?? CadastralIndex.build(DgnReader.read(url: url)) else { return nil }
+                guard let sheet = try? stored ?? MapSheetReader.index(url: url) else { return nil }
                 return MapOverlay(sheet: sheet, scene: scene, name: source.layer, color: source.color)
             }.value
             guard let self, !Task.isCancelled, let current = self.overlayKey, current.file == key.file, current.scene == key.scene

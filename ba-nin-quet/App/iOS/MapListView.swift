@@ -4,11 +4,14 @@ import UniformTypeIdentifiers
 
 /// Khu Bản đồ: các tờ đã chép vào máy theo tờ 2 cấp như web (tờ sau sáp nhập, chia theo xã cũ) hay theo thư mục xã (thư
 /// mục con xếp gọn trong mục mở ra được), ô tìm tờ/thửa, tên chủ, seri, diện tích như bản Mac. Chạm một tờ hay một kết quả là mở bản đồ; dòng sổ chưa thấy trên bản đồ thì mở thông tin sổ.
-/// Thêm bản đồ ở nút "…": Lấy bản đồ từ Mac đã ghép (các bộ bản đồ của giao diện Bá Nin, `MapMacFetch`, cũng tự lấy khi
-/// khu này hiện ra) hay Chép từ app Tệp (thư mục xã, thư mục bản đồ gốc hay từng file .dgn, sổ .xlsx).
+/// Thêm bản đồ ở nút "…": Lấy bản đồ từ máy chủ Bá Nin đã ghép (tờ của địa bàn đang chọn, `MapServerFetch`), Lấy bản đồ từ
+/// Mac đã ghép (các bộ bản đồ của giao diện Bá Nin, `MapMacFetch`) — cả hai cũng tự lấy khi khu này hiện ra — hay Chép từ app
+/// Tệp (thư mục xã, thư mục bản đồ gốc hay từng file .dgn, sổ .xlsx).
 struct MapListView: View {
     @ObservedObject private var map = MapLibrary.shared
     @ObservedObject private var fetch = MapMacFetch.shared
+    @ObservedObject private var serverFetch = MapServerFetch.shared
+    @ObservedObject private var central = CentralServer.shared
     @ObservedObject private var sync = PhoneSync.shared
     @ObservedObject private var actions = QuickActions.shared
     @Environment(\.scenePhase) private var scenePhase
@@ -41,6 +44,7 @@ struct MapListView: View {
                 .confirmationDialog("Xóa mọi bản đồ trong máy?", isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
                     Button("Xóa mọi bản đồ", role: .destructive) {
                         fetch.forgetAll()
+                        serverFetch.forgetAll()
                         map.deleteAll()
                     }
                 }
@@ -48,10 +52,14 @@ struct MapListView: View {
         .onAppear {
             map.start()
             fetch.checkQuietly()
+            serverFetch.checkQuietly()
         }
         .onChange(of: scenePhase) { _, phase in
             map.scenePhaseChanged(phase)
-            if phase == .active { fetch.checkQuietly() }
+            if phase == .active {
+                fetch.checkQuietly()
+                serverFetch.checkQuietly()
+            }
         }
         // Vừa ghép Mac: lấy luôn bản đồ.
         .onChange(of: sync.peer?.device) { _, device in if device != nil { fetch.checkQuietly() } }
@@ -83,8 +91,11 @@ struct MapListView: View {
                 Label("Chưa có bản đồ", systemImage: "map")
             } actions: {
                 // Một nút chính, việc kia ở nút "…"; đang lấy hay đang chép thì dòng tiến độ ở đáy thay nút.
-                if fetch.progress == nil, map.importing == nil {
-                    if let mac = sync.peer?.name {
+                if fetch.progress == nil, serverFetch.progress == nil, map.importing == nil {
+                    if central.account?.area != nil {
+                        Button("Lấy từ máy chủ") { serverFetch.fetchNow() }
+                            .buttonStyle(.borderedProminent)
+                    } else if let mac = sync.peer?.name {
                         Button("Lấy từ \(mac)") { fetch.fetchNow() }
                             .buttonStyle(.borderedProminent)
                     } else {
@@ -101,6 +112,8 @@ struct MapListView: View {
                             ForEach(section.sheets) { mergedRow($0) }
                         }
                     }
+                    // Thư mục xã không thuộc bảng quy đổi (tờ lấy từ máy chủ — đã là tờ 2 cấp —, xã khác): xếp sau theo thư mục.
+                    ForEach(map.communes.filter { !$0.key.isEmpty && merged.plan.layer(forFolder: $0.key) == nil }) { communeSection($0) }
                 } else {
                     folderSections
                 }
@@ -110,15 +123,17 @@ struct MapListView: View {
     }
 
     @ViewBuilder private var folderSections: some View {
-        ForEach(map.communes) { commune in
-            Section(commune.name) {
-                ForEach(commune.sheets) { row($0) }
-                ForEach(commune.folders, id: \.name) { folder in
-                    DisclosureGroup {
-                        ForEach(folder.files) { row($0) }
-                    } label: {
-                        Label(folder.name, systemImage: "folder")
-                    }
+        ForEach(map.communes) { communeSection($0) }
+    }
+
+    private func communeSection(_ commune: MapLibrary.Commune) -> some View {
+        Section(commune.name) {
+            ForEach(commune.sheets) { row($0) }
+            ForEach(commune.folders, id: \.name) { folder in
+                DisclosureGroup {
+                    ForEach(folder.files) { row($0) }
+                } label: {
+                    Label(folder.name, systemImage: "folder")
                 }
             }
         }
@@ -201,13 +216,19 @@ struct MapListView: View {
         }
     }
 
-    /// Một nút "…" như khu Scan, khu Đơn: lấy từ Mac, chép từ app Tệp, xóa mọi bản đồ. Việc đang chạy (dòng tiến độ ở đáy)
-    /// thì ẩn mục của nó; không còn mục nào thì ẩn cả nút.
+    /// Một nút "…" như khu Scan, khu Đơn: lấy từ máy chủ, lấy từ Mac, chép từ app Tệp, xóa mọi bản đồ. Việc đang chạy (dòng
+    /// tiến độ ở đáy) thì ẩn mục của nó; không còn mục nào thì ẩn cả nút.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         let mac = fetch.progress == nil ? sync.peer?.name : nil
-        if mac != nil || map.importing == nil || !map.files.isEmpty {
+        let fromServer = serverFetch.progress == nil && central.account?.area != nil
+        if fromServer || mac != nil || map.importing == nil || !map.files.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    if fromServer {
+                        Button { serverFetch.fetchNow() } label: {
+                            Label("Lấy bản đồ từ máy chủ", systemImage: "server.rack")
+                        }
+                    }
                     if let mac {
                         Button { fetch.fetchNow() } label: {
                             Label("Lấy bản đồ từ \(mac)", systemImage: "arrow.down.circle")
@@ -234,7 +255,11 @@ struct MapListView: View {
 
     /// Đang chép hay đang lập chỉ mục: một dòng nhỏ ở đáy; xong thì mất.
     @ViewBuilder private var progress: some View {
-        if let fetching = fetch.progress {
+        if let fetching = serverFetch.progress {
+            MapProgressPill(text: fetching.total > 0 ? "Đang lấy bản đồ từ máy chủ \(fetching.done)/\(fetching.total) tờ"
+                                                     : "Đang hỏi bản đồ trên máy chủ…",
+                            progress: fetching)
+        } else if let fetching = fetch.progress {
             let mac = sync.peer?.name ?? "Mac"
             MapProgressPill(text: fetching.total > 0 ? "Đang lấy bản đồ từ \(mac) \(fetching.done)/\(fetching.total) tệp"
                                                      : "Đang hỏi bản đồ trên \(mac)…",

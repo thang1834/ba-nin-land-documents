@@ -15,6 +15,7 @@ struct SettingsView: View {
     @ObservedObject private var memory = FormMemory.shared
     @ObservedObject private var sync = PhoneSync.shared
     @ObservedObject private var update = PhoneUpdate.shared
+    @ObservedObject private var central = CentralServer.shared
     @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
     @AppStorage(AppTheme.key) private var theme = AppTheme.christmas
     @Environment(\.scenePhase) private var scenePhase
@@ -29,7 +30,10 @@ struct SettingsView: View {
                 accountSection
                 // Như iOS báo "Có bản cập nhật phần mềm" ngay dưới thẻ tài khoản.
                 if update.available != nil { updateBanner }
-                Section { syncRow }
+                Section {
+                    syncRow
+                    centralRow
+                }
                 generalSection.id(DebugTour.middle)
                 formSection.id(DebugTour.end)
             }
@@ -121,6 +125,14 @@ struct SettingsView: View {
         NavigationLink { PhoneSyncView() } label: {
             SettingsValueRow("Đồng bộ với Mac", symbol: "arrow.triangle.2.circlepath", tint: .indigo,
                              value: sync.summary, warning: sync.problem?.action)
+        }
+    }
+
+    /// Máy chủ trung tâm Bá Nin: ghép, địa bàn, lấy bản đồ.
+    private var centralRow: some View {
+        NavigationLink { CentralServerView() } label: {
+            SettingsValueRow("Máy chủ Bá Nin", symbol: "server.rack", tint: .teal,
+                             value: central.account == nil ? "Chưa ghép" : central.summary)
         }
     }
 

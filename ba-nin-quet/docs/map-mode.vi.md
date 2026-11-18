@@ -86,10 +86,25 @@ danh sách mới theo thư mục xã như trước.
 - Màn tờ: chạm thửa thì tô ranh và hiện thẻ thửa ở đáy; thửa bị thẻ, thanh trên hay mép màn che thì bản đồ tự kéo vừa đủ
   cho thấy trọn thửa, không đổi mức phóng. Xem cả tờ và đưa thửa tìm được vào giữa tính trong phần giữa thanh trên và
   thanh tab. Nút **…**: Nền bản đồ, Nền tối, Level.
-- Nút **…** góc trên (thay nút "+" cũ): **Lấy bản đồ từ <Mac>** (khi đã ghép Mac), **Chép từ app Tệp** (thư mục xã,
-  thư mục bản đồ gốc hay từng file .dgn, sổ .xlsx), **Xóa mọi bản đồ**. Màn trống "Chưa có bản đồ" có một nút: **Lấy
-  từ <Mac>** khi đã ghép Mac, không thì **Chép từ app Tệp** (việc kia ở nút **…**). Việc nào đang chạy thì nút và mục của
-  nó trong **…** ẩn đi, dòng tiến độ ở đáy thay chỗ.
+- Nút **…** góc trên (thay nút "+" cũ): **Lấy bản đồ từ máy chủ** (khi đã ghép máy chủ Bá Nin và chọn địa bàn), **Lấy bản
+  đồ từ <Mac>** (khi đã ghép Mac), **Chép từ app Tệp** (thư mục xã, thư mục bản đồ gốc hay từng file .dgn, sổ .xlsx),
+  **Xóa mọi bản đồ**. Màn trống "Chưa có bản đồ" có một nút: **Lấy từ máy chủ** khi đã ghép máy chủ, không thì **Lấy từ
+  <Mac>** khi đã ghép Mac, không nữa thì **Chép từ app Tệp** (việc khác ở nút **…**). Việc nào đang chạy thì nút và mục
+  của nó trong **…** ẩn đi, dòng tiến độ ở đáy thay chỗ.
+- **Bản đồ từ máy chủ trung tâm** (18/11/2026, người dùng: "iphone lấy bản đồ từ máy chủ nhé"; như bản Android): ghép ở
+  **Cài đặt › Máy chủ Bá Nin** — trên máy tính mở trang Tiếp nhận hồ sơ (bản web hay app Bá Nin), bấm **Ghép điện thoại**,
+  iPhone bấm **Quét mã ghép** (hay dán liên kết `https://<máy chủ>/?ghep=<mã>` / mã) trong 10 phút; iPhone vào bằng tài
+  khoản của người tạo mã (`POST /api/v1/dang-nhap/ma-ghep`, thiết bị loại `ios`; phiên trong Keychain, tài khoản ở
+  `Application Support/SmartDoc/TrungTam.json`), chọn **Địa bàn** (mã ghép mang địa bàn của trang thì chọn sẵn). Tờ lấy
+  theo cách xem mặc định của máy chủ (tờ 2 cấp khi địa bàn có bảng xã cũ, không thì bộ chính — `GET
+  /api/v1/dia-ban/{id}/ban-do/dien-thoai`, rồi `…/dien-thoai/to?so_to=…` mỗi lần 20 tờ), thửa kèm chủ đã ghép (xác minh →
+  Bước 1 + quy chủ → bản vẽ). Mỗi tờ thành file `<tờ>.bnto` (JSON nguyên văn của máy chủ) trong thư mục xã **"<xã> · máy
+  chủ"**; màn tờ vẽ ranh thửa + số thửa (không có chữ, ký hiệu khác của bản vẽ .dgn), tìm thửa / tên chủ như tờ .dgn.
+  Thư mục này không thuộc bảng quy đổi nên ở cách xem tờ 2 cấp nó nằm sau các mục xã cũ, theo thư mục (số tờ đã là tờ 2
+  cấp). Tự lấy như Mac (mở khu Bản đồ, app về trước, cách nhau ít nhất 10 phút): chỉ tải tờ có `phien_ban` khác lần trước
+  (bản vẽ đổi, Bước 1 / quy chủ đổi) hay mất file (tờ vuốt xóa tay cũng tải lại), xóa tờ máy chủ thôi có; đổi địa bàn thì bỏ thư mục địa bàn cũ. Sổ:
+  `Application Support/SmartDoc/MapFromServer.json`. Máy chủ trả 401 (phiên hết, thiết bị bị thu hồi) thì iPhone tự đăng
+  xuất, báo ghép lại.
 - **Bản đồ của giao diện Bá Nin**: Mac đã ghép đưa các bộ bản đồ .dgn của giao diện web Bá Nin
   (`<thư mục Bá Nin>/data/<tỉnh>/<xã>/dau_vao/ban_do/<mã bộ>/`), mỗi bộ thành một thư mục xã trên iPhone mang tên có dấu
   của bộ trong `data/<tỉnh>/<xã>/ban_do/bo_ban_do.json` ("Cẩm Lý", "Vũ Xá", "Đan Hội-Ở", "Đan hội-NN"). Sổ cấp giấy
@@ -110,7 +125,8 @@ danh sách mới theo thư mục xã như trước.
   `GET /sync/map?path=` → nội dung file, chỉ file có trong danh sách. Mac bản cũ trả 404: iPhone báo cần cập nhật app Mac.
 
 App iPhone: `MapLibrary.swift` (trạng thái), `MapImport.swift` (chép từ app Tệp), `MapFromMac.swift` (lấy từ Mac),
-`MapListView.swift`, `MapSheetView.swift`, `MapCanvas.swift`.
+`MapFromServer.swift` (lấy từ máy chủ trung tâm), `CentralServer.swift` + `CentralServerView.swift` (ghép máy chủ, Cài đặt ›
+Máy chủ Bá Nin), `MapListView.swift`, `MapSheetView.swift`, `MapCanvas.swift`.
 
 ## Phần lõi (`Packages/SmartDocCore`)
 
@@ -128,6 +144,7 @@ App iPhone: `MapLibrary.swift` (trạng thái), `MapImport.swift` (chép từ ap
 | `MapMerge.swift` | Tờ 2 cấp: bảng quy đổi (`MapMergePlan.camLy`), danh mục tờ 2 cấp, đổi kết quả tìm sang số tờ 2 cấp, cách xem đã chọn |
 | `MapOverlay.swift` | Lớp so sánh: ranh thửa bộ khác nét đứt, số thửa, vẽ chung cho Mac và iPhone |
 | `MapShare.swift` | Bản đồ Mac đưa iPhone: tìm thư mục Bá Nin, liệt kê bộ / tờ, so với sổ đã lấy, tải qua `FormSyncHub` |
+| `ServerMap.swift` | Tờ của máy chủ trung tâm (`.bnto`): đọc, dựng bản vẽ + thửa như tờ .dgn (`MapSheetReader` chọn theo đuôi), danh sách / kế hoạch tải theo `phien_ban`, liên kết mã ghép |
 | `MapGeodesy.swift` | VN-2000 ↔ WGS84 (Mercator ngang chuỗi Krüger, bảy tham số), ô Web Mercator, đặt ô vào lưới VN-2000, chọn ô theo mức phóng |
 | `MapBasemap.swift` | Lựa chọn ảnh nền (`MapBasemap`), kho ảnh `MapBasemapStore`: chụp MapKit, tải ô Google, vẽ nền vào khung |
 
