@@ -211,6 +211,7 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
+| Điện thoại, trang **Chụp CCCD, ký**: `Mã đã dùng hoặc hết hạn — tạo mã mới trên máy tính rồi quét lại.` / *Quét mã trên máy tính* / *Chưa có đơn đang mở* / `Đơn này đã đóng trên máy tính — chờ đơn mới.` | Mã QR của nút **Ghép điện thoại** (trang Nhập đơn đăng ký) dùng một lần, hạn 10 phút: bấm lại nút lấy mã mới. Phiên trên điện thoại hết khi đóng thẻ trình duyệt hoặc sau 12 giờ — quét mã mới. Chưa có đơn / đơn đã đóng: mở đơn trên trang Nhập đơn ở máy tính, trang điện thoại tự sang đơn đó sau vài giây |
 | Đổi tên theo mã GCN: `File bộ nhớ đọc mã của thư mục này (…) hỏng — đổi tên hoặc xóa file đó rồi bấm lại` (422) | JSON bộ nhớ đọc mã trong thư mục bị cụt / sửa tay; trước 11/11/2026 trang coi là "chưa đọc gì" rồi đọc lại và ghi đè mất mã đã sửa tay. Đổi tên file đó rồi bấm Đọc mã lại |
 | Sổ theo dõi: ô của một dòng xám, rê chuột *Dòng không có Mã tờ-thửa — không sửa được trên trang; sửa trong Excel* | Dòng gõ tay dưới bảng không có Mã tờ-thửa, hoặc dòng GCN chưa có tờ / thửa ở sheet HỒ SƠ OCR: trang khóa ô (11/11/2026 — trước đó ô gõ vào dùng chung đệm cho mọi dòng như vậy và Lưu bị từ chối cả lô). Điền Mã tờ-thửa bằng Excel rồi ↻ Đọc lại |
 | Log máy chủ giao diện: `✗ không ghi được file log (…) — log chỉ hiện trên trang` | Không mở được file log của lần chạy (ổ đầy, bị khóa): việc vẫn chạy và xong bình thường, log chỉ có trên trang, không tải `.log` được (11/11/2026 — trước đó tiến trình con treo vì không ai đọc stdout) |

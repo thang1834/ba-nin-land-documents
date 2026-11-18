@@ -304,6 +304,29 @@ def test_dien_thoai_gui_anh_trang_hoi_thi_xu_ly(may_khach, nv, dia_ban, kho, the
     assert may_khach.get(_url(dia_ban, 'phien'), headers=nv, params={'id': p['id']}).json()['anh'] == {}
 
 
+def test_trang_chup_dien_thoai_doi_ma_ghep_roi_chup_va_ky(may_khach, nv, dia_ban, kho, the_gia):
+    """Trang Chụp CCCD + ký của bản web (18/11/2026): máy tính mở đơn, tạo mã ghép trang 'chup' → liên kết /lam-viec/chup?ghep=; điện
+    thoại (camera thường) đổi mã lấy phiên web của cùng người, đọc đơn đang mở, gửi ảnh vào đó qua nhap-don/anh → máy chủ xử lý ngay,
+    máy tính thấy kết quả. Máy tính mở đơn mới → điện thoại đọc lại thấy đơn mới."""
+    p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
+    q = may_khach.post('/api/v1/ma-ghep', headers=nv, json={'dia_ban_id': dia_ban.id, 'goc': 'https://may.chu.thu', 'trang': 'chup'}).json()
+    assert q['lien_ket'] == f'https://may.chu.thu/lam-viec/chup?ghep={q["ma"]}'
+    d = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': q['ma'], 'thiet_bi': {'ten': 'Trình duyệt · Android', 'loai': 'web'}})
+    assert d.status_code == 200 and d.json()['dia_ban_id'] == dia_ban.id
+    dt = {'Authorization': f'Bearer {d.json()["phien"]}'}
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=dt).json()['id'] == int(p['id'])
+    r = _nap(may_khach, dt, dia_ban, p['id'], 'truoc', _anh('JPEG'), 't.jpg')
+    assert r.status_code == 200 and r.json()['anh']['truoc']['cat'] is True and r.json()['cccd']['ho_ten'] == TEN_GIA
+    r = _nap(may_khach, dt, dia_ban, p['id'], 'chu_ky', _chu_ky(), 'chu_ky.png')
+    assert r.status_code == 200 and 'chu_ky' in r.json()['anh']
+    h = may_khach.get(_url(dia_ban, 'phien'), headers=nv, params={'id': p['id']}).json()
+    assert set(h['anh']) == {'truoc', 'chu_ky'} and len(the_gia) == 1
+    moi = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=dt).json() == {'id': int(moi['id']), 'rev': moi['rev'], 'anh': {},
+                                                                                       'cccd': {'so': '', 'ho_ten': '', 'nguon': ''}}
+    assert may_khach.post('/api/v1/ma-ghep', headers=nv, json={'goc': 'https://may.chu.thu', 'trang': 'khac'}).status_code == 422
+
+
 def test_anh_hong_ghi_loi_khong_xu_ly_lai(may_khach, nv, dia_ban, kho, monkeypatch):
     from may_chu import anh as ANH
     from may_chu import cccd
