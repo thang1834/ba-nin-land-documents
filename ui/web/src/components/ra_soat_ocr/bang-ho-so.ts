@@ -1,0 +1,97 @@
+// Chế độ Bảng của trang Rà soát OCR (18/11/2026, người dùng chốt): bảng hiện mọi dòng của hồ sơ đang xem (GCN nhiều thửa thì mỗi thửa
+// một dòng), sửa thẳng trong bảng rồi Lưu một lần — mọi dòng thành Đã kiểm, trừ dòng đang Loại bỏ. "⇅ Đồng bộ thửa" chép các cột thửa
+// từ dòng đầu của mỗi thửa sang các dòng cùng thửa; các dòng cùng thửa khác nhau ở cột thửa thì tô ô lệch + câu cảnh báo, vẫn cho Lưu
+// (GCN có khi ghi khác thật). "Cùng thửa" = cùng số tờ T + số thửa U trên GCN (trống cả hai: không nhận được thửa, không ghép).
+// Logic thuần TS (test Vitest); bản nháp từng dòng vẫn nằm ở trang (form + kho nháp theo dòng) như chế độ Form.
+import { DA, LOAI, type DongRs, type NhapForm } from './ra-soat'
+
+/** Cột thửa được chép / so: tờ-thửa BĐĐC, địa chỉ thửa, phân loại thửa, loại đất – diện tích – nguồn gốc 1/2/3. T, U là khóa thửa. */
+export const COT_THUA = ['V', 'W', 'X', 'AY', 'Z', 'AA', 'AB', 'AE', 'AF', 'AG', 'AJ', 'AK', 'AL'] as const
+const COT_LOAI_DAT = new Set(['Z', 'AE', 'AJ'])
+
+/** Một dòng của bảng hồ sơ: ID + bản nháp đang hiện (giá trị bảng phủ phần đã gõ). */
+export interface DongBang { id: string; f: NhapForm }
+
+const chu = (v: string | undefined) => (v ?? '').normalize('NFC').trim()
+/** Giá trị để so hai dòng: cắt khoảng trắng, NFC; loại đất không phân biệt hoa / thường (máy chủ ghi chữ hoa). */
+const soSanh = (c: string, v: string | undefined) => (COT_LOAI_DAT.has(c) ? chu(v).toUpperCase() : chu(v))
+
+/** Khóa thửa "T|U" của bản nháp; T và U đều trống → null (không nhận được thửa). */
+export function khoaThua(f: NhapForm): string | null {
+  const t = chu(f.o.T), u = chu(f.o.U)
+  return t || u ? `${t}|${u}` : null
+}
+
+/** Nhóm dòng cùng thửa theo thứ tự bảng (dòng đầu đứng đầu nhóm); chỉ nhóm từ 2 dòng. */
+export function nhomThua(ds: DongBang[]): DongBang[][] {
+  const m = new Map<string, DongBang[]>()
+  for (const d of ds) {
+    const k = khoaThua(d.f)
+    if (k === null) continue
+    const g = m.get(k)
+    if (g) g.push(d)
+    else m.set(k, [d])
+  }
+  return [...m.values()].filter(g => g.length > 1)
+}
+
+/** Cột thửa có ở cả hai bản nháp (cột không thuộc form của loại dòng thì bỏ qua). */
+const cotChung = (a: NhapForm, b: NhapForm) => COT_THUA.filter(c => c in a.o && c in b.o)
+
+/** Ô lệch: 'ID|cột' của các dòng (không phải dòng đầu) có cột thửa khác dòng đầu cùng thửa. */
+export function oLech(ds: DongBang[]): Set<string> {
+  const out = new Set<string>()
+  for (const [dau, ...con] of nhomThua(ds))
+    for (const d of con)
+      for (const c of cotChung(dau!.f, d.f)) if (soSanh(c, d.f.o[c]) !== soSanh(c, dau!.f.o[c])) out.add(`${d.id}|${c}`)
+  return out
+}
+
+/** Câu cảnh báo, mỗi thửa có dòng lệch một câu: "Tờ 5 / thửa 120: dòng A#2 khác dòng đầu (A#1) ở X, AA." */
+export function cauLech(ds: DongBang[]): string[] {
+  const lech = oLech(ds)
+  const out: string[] = []
+  for (const [dau, ...con] of nhomThua(ds)) {
+    const phan = con.map(d => [d.id, COT_THUA.filter(c => lech.has(`${d.id}|${c}`))] as const).filter(([, c]) => c.length)
+    if (!phan.length) continue
+    const [t, u] = khoaThua(dau!.f)!.split('|')
+    const ten = [t && `Tờ ${t}`, u && `thửa ${u}`].filter(Boolean).join(' / ')
+    out.push(`${ten}: ${phan.map(([id, c]) => `dòng ${id} khác dòng đầu (${dau!.id}) ở ${c.join(', ')}`).join('; ')}.`)
+  }
+  return out
+}
+
+/** ⇅ Đồng bộ thửa: các ô cần đặt [ID, cột, giá trị của dòng đầu] — chỉ ô đang khác dòng đầu. */
+export function dongBoThua(ds: DongBang[]): [string, string, string][] {
+  const out: [string, string, string][] = []
+  for (const [dau, ...con] of nhomThua(ds))
+    for (const d of con)
+      for (const c of cotChung(dau!.f, d.f)) if (soSanh(c, d.f.o[c]) !== soSanh(c, dau!.f.o[c])) out.push([d.id, c, dau!.f.o[c] ?? ''])
+  return out
+}
+
+/** Trạng thái ghi khi Lưu bảng: dòng đang Loại bỏ giữ Loại bỏ, còn lại Đã kiểm. */
+export function ttKhiLuu(tt: string): string {
+  return tt === LOAI ? LOAI : DA
+}
+
+/** Dòng mở sau khi lưu xong hồ sơ `ma` mà các dòng của nó rời bộ lọc: dòng đầu của hồ sơ kế trong danh sách đang lọc (`view`), không có
+ *  thì của hồ sơ liền trước; chỉ có hồ sơ này → null. Tính TRƯỚC khi lưu. */
+export function dongSauHoSo(view: DongRs[], ma: string): string | null {
+  const cuoi = view.map(r => r._ma_ho_so).lastIndexOf(ma)
+  if (cuoi < 0) return null
+  const sau = view.slice(cuoi + 1).find(r => r._ma_ho_so !== ma)
+  if (sau) return sau._id
+  const dau = view.findIndex(r => r._ma_ho_so === ma)
+  const truoc = view.slice(0, dau).reverse().find(r => r._ma_ho_so !== ma)
+  return truoc ? view.find(r => r._ma_ho_so === truoc._ma_ho_so)!._id : null
+}
+
+/** Sau khi lưu: phần nháp còn trong kho của dòng đã lưu mà trùng đúng bản đã gửi thì bỏ (bảng giờ mang giá trị đó); ô gõ thêm trong lúc
+ *  chờ (khác bản đã gửi) giữ lại. → phần còn lại, hoặc null khi không còn gì. */
+export function boPhanDaGui(s: { o: Record<string, string>; tt?: string; gc?: string }, gui: NhapForm) {
+  const o = Object.fromEntries(Object.entries(s.o).filter(([c, v]) => v !== gui.o[c]))
+  const tt = s.tt !== undefined && ttKhiLuu(s.tt) !== gui.tt ? s.tt : undefined
+  const gc = s.gc !== undefined && s.gc !== gui.gc ? s.gc : undefined
+  return Object.keys(o).length || tt !== undefined || gc !== undefined ? { o, ...(tt !== undefined && { tt }), ...(gc !== undefined && { gc }) } : null
+}
