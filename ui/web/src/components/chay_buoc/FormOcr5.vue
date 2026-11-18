@@ -194,7 +194,8 @@ const coDdk = computed(() => phienTd.value.some(p => p.startsWith('ddk_')))
 watch(coDdk, x => { if (!x) st.ts.thong_bao5 = false })
 const soTb = computed({ get: () => st.ts.tb_so5 ?? undefined, set: (x: number | null | undefined) => { st.ts.tb_so5 = x || null } })
 const HELP_TB = 'Mỗi hồ sơ đơn ĐKĐĐ trong báo cáo một Thông báo kết quả đăng ký đất đai (như nút Thông báo của trang Nhập đơn), gộp một file '
-  + 'Word "ThongBao_KetQua_…" cạnh file báo cáo, mỗi thông báo một trang. Số tự đánh theo thứ tự trong báo cáo và được ghi lại: lần xuất sau '
+  + 'Word "ThongBao_KetQua_…" cạnh file báo cáo, mỗi thông báo vừa một trang và bắt đầu ở mặt trước một tờ (in hai mặt từ Word). Số tự '
+  + 'đánh theo thứ tự trong báo cáo và được ghi lại: lần xuất sau '
   + 'không cấp trùng, hồ sơ đã có số giữ số cũ.'
 const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có trong báo cáo vào thư mục "<tên báo cáo>_ho_so" cạnh file báo cáo (file gốc '
   + 'giữ nguyên). Mỗi hồ sơ một thư mục: thư mục con đặt theo mã hồ sơ (ví dụ "AA 123456"). Chung một thư mục: tên file mở đầu bằng mã hồ '
