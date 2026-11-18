@@ -88,19 +88,21 @@ def test_hai_lo_chay_chong_nhau_bao_xong_lan_luot_giu_phan_cua_ca_hai(phien, may
     admin, kh, _ = tho_khach
     db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (1, 'white'), 'HS2-GCN.pdf': (1, 'red'), 'HS3/HS3-GCN.pdf': (1, 'blue')})
     nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
-    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'so_may': 2, 'ghi_de': True}, headers=nv)
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'so_may': 2, 'ghi_de': True}, headers=admin)
     assert r.status_code == 422                                                       # Ép chạy lại không chia lô
     po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.ma == PHIEN_MAY)).scalar_one()
     mf0, tk0 = po.manifest, po.tong_ket
-    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'so_may': 3}, headers=nv)
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'so_may': 3, 'ten_may': 'MAY-A'}, headers=admin)
     assert r.status_code == 201, r.text
     cac = r.json()['cac_viec']
+    nd_admin = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'admin@gmail.com')).scalar_one()
+    assert all(v['tham_so']['may_tho_cua'] == nd_admin.id and 'may_tho' not in v['tham_so'] for v in cac)   # chia trong máy thợ của người xếp
     assert [(v['khoa_trung'], v['tham_so']['lo'], v['tham_so']['so_lo']) for v in cac] == [
         (f'ocr:{PHIEN_MAY}#1', 1, 2), (f'ocr:{PHIEN_MAY}#2', 2, 2)]                      # 2 hồ sơ chưa OCR → 2 lô dù xin 3
     assert r.json()['id'] == cac[0]['id'] and all(v['phien_ocr_id'] == po.id for v in cac)
     # đang có lô mở: không xếp thêm (cả phiên hay chia lô), Tiếp nhận không chuyển vào phiên
     for than in ({'don_vi': 'Thôn A'}, {'don_vi': 'Thôn A', 'so_may': 2}):
-        r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json=than, headers=nv)
+        r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json=than, headers=admin)
         assert (r.status_code, r.json()['ma'], r.json()['hien_tai']['id']) == (409, 'da_co', cac[0]['id'])
     with pytest.raises(LoiApi) as e:
         TN.kiem_dang_ocr(phien, db_id, ['Thôn A'], 'gcn')
@@ -131,4 +133,4 @@ def test_hai_lo_chay_chong_nhau_bao_xong_lan_luot_giu_phan_cua_ca_hai(phien, may
         x = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nv).json()
         assert x['trang_thai'] == 'xong' and x['tham_so']['goc_lo']['lan_nhan'] == 1
     # xong hết: xếp lại được
-    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=nv).status_code == 201
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=admin).status_code == 201

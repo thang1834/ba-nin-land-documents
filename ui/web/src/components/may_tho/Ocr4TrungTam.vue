@@ -7,6 +7,11 @@
 // ở ô Đơn vị (mặc định thôn ở đầu trang) hoặc nút Chọn của bảng. Kết quả vào bảng rà soát của phiên ocr_<đơn vị> / ddk_<đơn vị> trên máy
 // chủ (trang Rà soát OCR); Bước 5 làm ở trang Rà soát OCR (nút Báo cáo Bước 5). Ô "Chia cho N máy thợ": máy chủ chia hồ sơ chưa OCR
 // thành lô, mỗi lô một việc cho một máy thợ (trung_tam/may_tho.py xep_ocr).
+// 18/11/2026 (người dùng: "chạy ocr thì giao tiếp với 9router ở máy (chỉ admin thôi)"): Bước 4 gọi model OCR qua 9router nên chỉ QUẢN TRỊ
+// VIÊN xếp, và việc chạy ở máy thợ CỦA HỌ — trang gửi tên máy đang mở app (lệnh ten_may) để máy chủ nhắm máy thợ cùng tên máy; dòng
+// MayThoDich hiện máy thợ nhận việc + "9router trên máy này: …" (máy thợ báo khi hỏi việc). Người khác: nút Xếp OCR ẩn, dòng "Chạy OCR: nhờ
+// quản trị viên" — vẫn đưa hồ sơ lên (cả file .zip) và Chỉ tạo lại bảng rà soát (không gọi 9router) được. Tùy chọn thêm "Hồ sơ xử lý song
+// song" (--workers của lần chạy) và "Tự xếp hồ sơ vào thư mục riêng" (bỏ tích = --khong-sap-xep) như trang trên máy.
 import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -18,8 +23,10 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
 import DuaHoSoQuet from './DuaHoSoQuet.vue'
-import { cauDaXepOcr, dsDonViQuet, dsPhienTaoLai, locOcrLai, moTa, pdfMoiOcrLai, tinhTrangOcr, xepOcr, xepTaoLai, type DonViQuet,
+import { cauDaXepOcr, dsDonViQuet, dsPhienTaoLai, locOcrLai, moTa, pdfMoiOcrLai, tinhTrangOcr, WORKERS_TOI_DA, xepOcr, xepTaoLai, type DonViQuet,
   type TinhTrangOcr } from './may-tho'
+import MayThoDich from './MayThoDich.vue'
+import { useMayThoCuaToi } from './may-tho-cua-toi'
 import ViecMayTho from './ViecMayTho.vue'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -36,6 +43,12 @@ const luaChonCheDo = CHE_DO4.map(c => ({ label: c.label, value: c.value }))
 const NUT_TUY_CHON = 'Tùy chọn'
 const NUT_TUY_CHON_EP = 'Tùy chọn · ép chạy lại'
 const HELP_OCR_LAI = 'Chỉ OCR lại hồ sơ chọn (tốn hạn mức): dòng cũ chưa rà soát đặt Loại bỏ, dòng đã rà soát giữ để so.'
+const HELP_WORKERS = 'Số hồ sơ máy thợ OCR cùng lúc ở lần chạy này. Mỗi hồ sơ gửi 4 trang cùng lúc; 9router báo 429 thì giảm.'
+const HELP_SAP_XEP = 'PDF rời trong thư mục của đơn vị được chuyển vào <Mã>/ (giữ tên, không ghi đè) và ảnh của từng <Mã>/ ghép thành PDF trước khi OCR'
+const CHU_NHO_QUAN_TRI = 'Chạy OCR: nhờ quản trị viên'
+
+// ---- máy thợ của quản trị viên + 9router (người khác: quanTri false → ẩn nút Xếp OCR)
+const { tt: ttMay, tenMay, quanTri } = useMayThoCuaToi()
 
 // ---- bảng đơn vị có hồ sơ quét trên máy chủ
 const ds = ref<DonViQuet[]>([])
@@ -62,6 +75,8 @@ const cheDoChon = ref<CheDo>('moi')
 const epLai = ref(false)
 const keCa = ref(false)
 const soMay = ref(1)
+const workers = ref<number | null>(null)          // null: máy thợ tự đặt (--workers của nó)
+const sapXep = ref(true)
 const ocrLai = ref<string[]>([])
 // đổi chế độ thì bỏ tích Ép chạy lại: ô tích ở chế độ này không lặng lẽ đi theo sang chế độ kia (như trang trên máy)
 const cheDo = computed({ get: () => cheDoChon.value, set: (x: CheDo) => { cheDoChon.value = x; epLai.value = false } })
@@ -127,6 +142,7 @@ const HELP_KE_CA = 'Tích để OCR cả hồ sơ có trong danh sách đã làm
 const xep = useHanhDong(async () => {
   const r = await xepOcr(props.diaBanId, { don_vi: donVi.value, loai: loai.value, ghi_de: epLai.value, ke_ca_da_lam: keCa.value,
     so_may: epLai.value || ocrLai.value.length || loai.value === 'ddk' ? 1 : soMay.value,
+    ten_may: tenMay.value || undefined, workers: workers.value ?? undefined, ...(loai.value === 'gcn' && !sapXep.value ? { sap_xep: false } : {}),
     ...(loai.value === 'gcn' && !epLai.value && ocrLai.value.length ? { ocr_lai: ocrLai.value } : {}) })
   thongBao(cauDaXepOcr(r), r.daCo ? 'info' : 'success')
   epLai.value = false
@@ -183,7 +199,8 @@ const COT: Cot<DonViQuet>[] = [
           <OTruong nhan="Đơn vị" class="w-60">
             <USelect v-model="donVi" :items="dsDonVi" placeholder="Chọn đơn vị…" class="w-full" />
           </OTruong>
-          <UPopover>
+          <span v-if="quanTri === false" class="pb-2 text-sm text-[var(--gtdd-chu-phu)]">{{ CHU_NHO_QUAN_TRI }}</span>
+          <UPopover v-if="quanTri">
             <UTooltip text="Tùy chọn">
               <!-- đang tích Ép chạy lại thì nút nói rõ và tô đậm như trang trên máy -->
               <UButton :label="epLai ? NUT_TUY_CHON_EP : NUT_TUY_CHON" :icon="bieuTuong('tune')"
@@ -191,6 +208,17 @@ const COT: Cot<DonViQuet>[] = [
             </UTooltip>
             <template #content>
               <div class="flex w-96 max-w-[90vw] flex-col gap-3 p-4">
+                <OTruong nhan="Hồ sơ xử lý song song" :goi-y="HELP_WORKERS">
+                  <div class="flex items-center gap-3">
+                    <USlider :model-value="workers ?? 4" :min="1" :max="WORKERS_TOI_DA" class="flex-1" aria-label="Hồ sơ xử lý song song"
+                             @update:model-value="(x?: number) => { workers = x ?? null }" />
+                    <span class="w-20 text-right text-sm">{{ workers ?? 'theo máy thợ' }}</span>
+                  </div>
+                </OTruong>
+                <div v-if="cheDo === 'moi'" class="flex items-center gap-1">
+                  <UCheckbox v-model="sapXep" label="Tự xếp hồ sơ vào thư mục riêng" />
+                  <UTooltip :text="HELP_SAP_XEP"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
+                </div>
                 <div v-if="tt?.co_the_ep" class="flex items-center gap-1">
                   <UCheckbox v-if="cheDo === 'ddk'" v-model="epLai" label="Ép chạy lại: OCR lại tất cả hồ sơ đơn của thôn" />
                   <UCheckbox v-else v-model="epLai" label="Ép chạy lại: OCR lại tất cả hồ sơ của đơn vị" />
@@ -218,8 +246,8 @@ const COT: Cot<DonViQuet>[] = [
               </div>
             </template>
           </UPopover>
-          <UButton label="Xếp OCR" :icon="bieuTuong('document_scanner')" color="primary" :loading="xep.dang.value"
-                   :disabled="!tt?.co_ho_so" @click="xep.chay()" />
+          <UButton v-if="quanTri" label="Xếp OCR" :icon="bieuTuong('document_scanner')" color="primary" :loading="xep.dang.value"
+                   :disabled="!tt?.co_ho_so || !ttMay?.dich" @click="xep.chay()" />
         </template>
         <template v-else>
           <OTruong v-if="dsPhien.length" nhan="Phiên cần dựng lại bảng rà soát" class="w-72">
@@ -230,6 +258,7 @@ const COT: Cot<DonViQuet>[] = [
         </template>
       </div>
 
+      <MayThoDich v-if="cheDo !== 'tao_lai'" :tt="ttMay" :ten-may="tenMay" />
       <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
       <UAlert v-if="loiTt" color="error" variant="subtle" :description="loiTt" />
 
