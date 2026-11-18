@@ -690,14 +690,14 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
         # --- hồ sơ: băm PDF, hỏi máy chủ thiếu tệp nào, tải lên phần thiếu, rồi gửi JSON theo lô
         day_ho_so(gui, po['id'], dot, nhan, thu, bo_qua_tep=bo_qua_tep, in_ra=in_ra)
         # --- bảng rà soát
-        for tep_bang in sorted(dot.glob('ra_soat*.xlsx')):
+        for tep_bang in cfg.cac_bang_ra_soat(dot):
             try:
                 dong = [RS.dong_ra_json(d) for d in review.read_review(tep_bang, full=True)]
             except SystemExit as e:
                 hong.append((f'{nhan} — bảng {tep_bang.name}', str(e)))
                 in_ra(f'✗ {nhan} — bảng {tep_bang.name}: {e}')
                 continue
-            kq = thu(f'{nhan} — bảng {tep_bang.name}', lambda: gui('PUT', f'/api/v1/nhap/phien-ocr/{po["id"]}/bang/{tep_bang.name}',
+            kq = thu(f'{nhan} — bảng {tep_bang.name}', lambda: gui('PUT', f'/api/v1/nhap/phien-ocr/{po["id"]}/bang/{cfg.khoa_bang(tep_bang.name)}',
                                                                    json={'dong': dong, 'ghi_de': ghi_de}))
             if kq:
                 in_ra(f'✓ {nhan} — bảng {tep_bang.name}: {kq["so_dong"]} dòng')
@@ -719,7 +719,7 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
 def cac_phien_co_bang(goc, ma):
     cfg, _, _ = SS.loi()
     dot = Path(cfg.duong_dan(goc, ma)['DOT_DIR'])
-    return sorted(d.name for d in dot.iterdir() if d.is_dir() and any(d.glob('ra_soat*.xlsx'))) if dot.is_dir() else []
+    return sorted(d.name for d in dot.iterdir() if d.is_dir() and cfg.cac_bang_ra_soat(d)) if dot.is_dir() else []
 
 
 def main(argv=None):

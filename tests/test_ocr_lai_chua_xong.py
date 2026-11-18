@@ -323,7 +323,7 @@ def test_r42_dung_sau_khi_doi_cu_lan_sau_noi_dong_moi_khong_trung_id(b4, dia_ban
     monkeypatch.setattr(b4, 'process_ho_so', that)
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
-    assert goi == ['HS1'] and 'ra_soat.xlsx: thêm 2 dòng' in out and 'giữ nguyên: HS1#1, HS1#2;' in out, out
+    assert goi == ['HS1'] and '.xlsx: thêm 2 dòng' in out and 'giữ nguyên: HS1#1, HS1#2;' in out, out
     js = json.loads((td['HO_SO'] / 'HS1' / 'HS1.json').read_text(encoding='utf-8'))
     assert js['id_dau'] == 3 and [r['_id'] for r in js['rows']] == ['HS1#3', 'HS1#4']
     bang = _bang(td['RA_SOAT'])

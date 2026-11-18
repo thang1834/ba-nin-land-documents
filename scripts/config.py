@@ -51,7 +51,7 @@ load_local_secrets()
 #     ban_do/                       <tờ>.json xuất từ DGN (+ raw/ cache) — dùng chung mọi đợt
 #     theo_doi/                     THEO_DOI_GCN.xlsx (Bước 2, nhập tay) + sao_luu/
 #     dot/<mã đợt>/                 MỌI thứ của một đợt: phan_loai/, bieu_mau/, ho_so/<Mã>/ (PDF + ảnh trang + JSON),
-#                                   manifest.json, tong_ket.json, ra_soat.xlsx, bao_cao/, danh_gia/, log/
+#                                   manifest.json, tong_ket.json, Rà soát <thôn>.xlsx (cũ: ra_soat.xlsx), bao_cao/, danh_gia/, log/
 #   data/_he_thong/                 log_giao_dien/, tinh_trang/, ban_do/ (pid xuất ngầm) — không theo địa bàn
 # Cấu trúc cũ (input/processed/output) chuyển một lần bằng scripts/chuyen_cau_truc_du_lieu.py.
 THEO_DOI_FILE = 'THEO_DOI_GCN.xlsx'
@@ -451,6 +451,88 @@ def file_bao_cao(goc):
     return out
 
 
+# ---- Tên bảng rà soát của phiên (18/11/2026 — người dùng: "đổi tên file rà soát theo phiên đi, ví dụ "rà soát an đức", "đơn DKDD an
+# đức"", chốt đổi tên file thật). Bảng chính của phiên ddk_<thôn> là "Đơn ĐKĐĐ <đơn vị>.xlsx", phiên khác "Rà soát <đơn vị>.xlsx" (đơn vị
+# = manifest.json "don_vi" — thôn của phiên). Phiên còn file tên cũ ra_soat.xlsx (chưa đổi tên, máy thợ dựng lại phiên từ máy chủ, phiên
+# không theo đơn vị) thì dùng file đó — mọi nơi lấy bảng chính qua thu_muc_dot()['RA_SOAT'] / bang_ra_soat(). Bảng phụ (Bước 4 dựng lại
+# khi đã có bảng) giữ tên ra_soat_moi_<giờ>.xlsx. Máy chủ trung tâm và kho Drive giữ khóa / tên cũ ra_soat.xlsx cho bảng chính:
+# khoa_bang() đổi tên file về khóa đó khi đẩy lên / chuyển lên kho.
+TEN_BANG_CU = 'ra_soat.xlsx'
+MAU_BANG_PHU = 'ra_soat_moi_*.xlsx'
+DAU_BANG = 'Rà soát'
+DAU_BANG_DDK = 'Đơn ĐKĐĐ'
+_KY_TU_CAM_TEN = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+_MAU_BANG_CHINH = re.compile(f'(?:{DAU_BANG}|{DAU_BANG_DDK}) [^/\\\\]+\\.xlsx')
+_DON_VI_NHO = {}                                 # manifest.json → ((mtime, cỡ), don_vi): thu_muc_dot gọi dày, không đọc lại file lớn
+
+
+def ten_bang_ra_soat(ma_dot, don_vi):
+    """Tên file bảng chính của phiên `ma_dot` theo đơn vị: "Rà soát An Đức.xlsx" / "Đơn ĐKĐĐ An Đức.xlsx"; không có đơn vị → ra_soat.xlsx."""
+    ten = ' '.join(_KY_TU_CAM_TEN.sub(' ', nfc(str(don_vi or ''))).split()).strip(' .')
+    if not ten:
+        return TEN_BANG_CU
+    return f'{DAU_BANG_DDK if nfc(str(ma_dot)).startswith(PHIEN_DDK_TIEN_TO) else DAU_BANG} {ten}.xlsx'
+
+
+def ten_phien(ma_dot, don_vi):
+    """Tên phiên cho người dùng (ô chọn phiên — 18/11/2026, người dùng: "các phiên này cũng đổi tên có dấu đi nhìn cho dễ"): như tên bảng
+    chính bỏ đuôi — "Rà soát An Đức" / "Đơn ĐKĐĐ An Đức"; phiên không theo thôn → mã phiên. Mã phiên (thư mục, khóa máy chủ) không đổi."""
+    ten = ten_bang_ra_soat(ma_dot, don_vi)
+    return nfc(str(ma_dot)) if ten == TEN_BANG_CU else ten[:-len('.xlsx')]
+
+
+def la_bang_chinh(ten):
+    """Tên file là bảng chính của một phiên (tên cũ ra_soat.xlsx hoặc tên theo đơn vị)?"""
+    ten = nfc(str(ten))
+    return ten == TEN_BANG_CU or bool(_MAU_BANG_CHINH.fullmatch(ten))
+
+
+def la_bang_ra_soat(ten):
+    """Tên file là một bảng rà soát của phiên (bảng chính hoặc bảng phụ ra_soat_moi_<giờ>.xlsx)?"""
+    from fnmatch import fnmatch
+    return la_bang_chinh(ten) or fnmatch(nfc(str(ten)), MAU_BANG_PHU)
+
+
+def khoa_bang(ten):
+    """Tên bảng trên máy chủ trung tâm / kho Drive: bảng chính (tên nào cũng vậy) → ra_soat.xlsx, bảng phụ giữ tên."""
+    return TEN_BANG_CU if la_bang_chinh(ten) else nfc(str(ten))
+
+
+def don_vi_phien(d):
+    """Đơn vị (thôn) của thư mục phiên d theo manifest.json "don_vi" — '' khi không có."""
+    mf = Path(d) / 'manifest.json'
+    try:
+        st = mf.stat()
+    except OSError:
+        return ''
+    vet = (st.st_mtime_ns, st.st_size)
+    co = _DON_VI_NHO.get(str(mf))
+    if co and co[0] == vet:
+        return co[1]
+    try:
+        don_vi = json.loads(mf.read_text(encoding='utf-8')).get('don_vi') or ''
+    except (OSError, ValueError, AttributeError):
+        don_vi = ''
+    _DON_VI_NHO[str(mf)] = (vet, str(don_vi))
+    return str(don_vi)
+
+
+def bang_ra_soat(d):
+    """Bảng chính của thư mục phiên d (có thể chưa có file): ra_soat.xlsx nếu file đó còn, không thì tên theo đơn vị trong manifest."""
+    d = Path(d)
+    cu = d / TEN_BANG_CU
+    return cu if cu.exists() else d / ten_bang_ra_soat(d.name, don_vi_phien(d))
+
+
+def cac_bang_ra_soat(d):
+    """Mọi bảng rà soát có trong thư mục phiên d: bảng chính (tên cũ / tên theo đơn vị) rồi bảng phụ ra_soat_moi_* theo tên."""
+    d = Path(d)
+    if not d.is_dir():
+        return []
+    tep = [p for p in d.iterdir() if p.is_file() and la_bang_ra_soat(p.name)]
+    return sorted(tep, key=lambda p: (not la_bang_chinh(p.name), p.name))
+
+
 def thu_muc_dot(ma_dot, dot_dir=None):
     """Thư mục/file của một đợt dưới DOT_DIR (địa bàn đang chọn) — nơi duy nhất ghép tên đợt vào đường dẫn (mã đợt về NFC như
     đường dẫn logic trên kho). Mã không hợp lệ (loi_ma_phien) → ValueError: kết quả không bao giờ ghi ra ngoài dot/<mã>/."""
@@ -466,7 +548,7 @@ def thu_muc_dot(ma_dot, dot_dir=None):
         'HO_SO': d / 'ho_so',                       # Bước 4: <Mã>/ gồm bản sao PDF, ảnh trang, <Mã>.json
         'MANIFEST': d / 'manifest.json',
         'TONG_KET': d / 'tong_ket.json',
-        'RA_SOAT': d / 'ra_soat.xlsx',
+        'RA_SOAT': bang_ra_soat(d),                # bảng chính: ra_soat.xlsx (tên cũ) hoặc "Rà soát <đơn vị>.xlsx"
         'BAO_CAO': d / 'bao_cao',                   # Bước 5
         'DANH_GIA': d / 'danh_gia',                 # chấm theo bộ chuẩn
         'LOG': d / 'log',                           # log Bước 4/5, <tên báo cáo>_kiem.json
@@ -480,7 +562,7 @@ KET_QUA_OCR_KEYS = ('HO_SO', 'MANIFEST', 'TONG_KET', 'RA_SOAT', 'BAO_CAO', 'DANH
 def ket_qua_ocr_cu(td):
     """Kết quả Bước 4/5 đã có trong thư mục đợt (từ thu_muc_dot) — không tính phan_loai/ (Bước 1) và bieu_mau/ (Bước 3),
     vì cùng mã đợt dùng chung thư mục cho cả Bước 1–5."""
-    return [td[k] for k in KET_QUA_OCR_KEYS if td[k].exists()] + sorted(td['DOT'].glob('ra_soat_moi_*.xlsx'))
+    return [td[k] for k in KET_QUA_OCR_KEYS if td[k].exists()] + [p for p in cac_bang_ra_soat(td['DOT']) if p != td['RA_SOAT']]
 
 
 # OCR theo ĐƠN VỊ (người dùng chốt 29/10/2026, theo thôn 02/11/2026): đơn vị = thôn / TDP đang chọn ở ô "Thôn / TDP" của thanh bên

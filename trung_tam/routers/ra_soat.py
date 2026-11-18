@@ -78,7 +78,9 @@ def danh_sach_phien(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHI
     kiem_quyen(phien, ai, id_, 'xem')
     ds = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == id_).order_by(M.PhienOcr.id.desc())).scalars().all()
     bang = RS.cac_bang(phien, [p.id for p in ds])
-    return [{'id': p.id, 'ma': p.ma, 'bang': bang.get(p.id, [])} for p in ds]
+    RS.loi()                                            # nạp scripts/ vào sys.path
+    import config                                       # tên phiên có dấu theo thôn như 8501 (config.ten_phien)
+    return [{'id': p.id, 'ma': p.ma, 'ten': config.ten_phien(p.ma, (p.manifest or {}).get('don_vi')), 'bang': bang.get(p.id, [])} for p in ds]
 
 
 @router.get('/phien-ocr/{id_}/ra-soat')

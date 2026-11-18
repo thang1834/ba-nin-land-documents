@@ -11,7 +11,7 @@ ocr_don_dkdd [3] [4]) nhưng từ dữ liệu gõ thay vì văn bản OCR:
   - rows = don_dkdd.build_rows_don (mỗi thửa một dòng Biểu 01, C = CHUACOGIAY_…, AY Loại 5) + _id / _phan_loai, JSON <Mã>.json
     (loai_ho_so DDK, 'nguon': 'nhap_don' — Bước 4 ddk thấy JSON thì bỏ qua hồ sơ, không OCR lại; Ép chạy lại vẫn OCR được);
   - manifest.json + tong_ket.json của phiên gộp như Bước 4 (gop_manifest / gop_tong_ket của 4_ocr_processor);
-  - nối dòng vào ra_soat.xlsx (review.noi_review — chưa có bảng thì write_review) rồi đặt ngay "Đã kiểm" + ghi chú người kiểm
+  - nối dòng vào bảng rà soát của phiên (review.noi_review — chưa có bảng thì write_review) rồi đặt ngay "Đã kiểm" + ghi chú người kiểm
     GHI_CHU_NHAP_DON (review.update_review): Bước 5 xuất luôn, trang Rà soát hiện dòng đã kiểm, không bắt rà lại;
   - hẹn ghi sổ theo dõi ở nền (so_nen.bo().hen — như trang Rà soát sau mỗi lần lưu).
 Mọi lỗi ở đây ném LoiGhiPhien (câu tiếng Việt): PDF đã nằm trong bieu_mau_da_ky nên Bước 4 ddk vẫn OCR được hồ sơ sau.
@@ -159,10 +159,11 @@ def ghi_phien(ma, thon, dd, mau, d, cccd, hen_so=True):
         skipped = [{'ma_ho_so': e.ma_ho_so, 'ten_file': e.ten_file, 'trang_thai': e.trang_thai, 'ly_do': e.ly_do,
                     'canh_bao': ' | '.join(e.canh_bao)} for e in entries_tat if e.trang_thai != 'ok' or e.canh_bao]
         counts = {m: (len(g['GCN']), len(g['GT'])) for m, g in groups_tat.items()}
-        bang = [p for p in [td['RA_SOAT']] + sorted(td['DOT'].glob('ra_soat_moi_*.xlsx')) if p.exists()]
+        bang = config.cac_bang_ra_soat(td['DOT'])
         if not bang:
-            review.write_review(td['RA_SOAT'], rows, skipped, counts)
-            bang = [td['RA_SOAT']]
+            moi = config.bang_ra_soat(td['DOT'])                  # manifest vừa ghi: tên theo thôn của phiên
+            review.write_review(moi, rows, skipped, counts)
+            bang = [moi]
         else:
             for x in bang:
                 review.noi_review(x, rows, skipped, counts, backup_dir=td['RA_SOAT_BACKUP'])
@@ -224,7 +225,7 @@ def bo_sung_gt(ma, thon, dd, cccd, hen_so=True):
         b4.ghi_json(json_path, review.sach_sau(extract.to_jsonable(hs)))
         ghi_chu = f'{GHI_CHU_NHAP_DON} — CCCD bổ sung {date.today().strftime("%d/%m/%Y")}'
         thay = {r['_id']: {c: r[c] for c in ('H', 'I', 'J', 'K', 'L')} | {'_trang_thai': review.STATUS_DA, '_ghi_chu': ghi_chu} for r in rows}
-        for x in [p for p in [td['RA_SOAT']] + sorted(td['DOT'].glob('ra_soat_moi_*.xlsx')) if p.exists()]:
+        for x in config.cac_bang_ra_soat(td['DOT']):
             co = set(review.cac_id_review(x))
             if any(i in co for i in thay):
                 review.update_review(x, {i: v for i, v in thay.items() if i in co}, backup_dir=td['RA_SOAT_BACKUP'])

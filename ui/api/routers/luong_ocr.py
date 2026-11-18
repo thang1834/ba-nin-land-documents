@@ -160,7 +160,8 @@ def tien_do_ra_soat(phien: str = Query(''), ra_soat: str = Query(''), nc: NC = D
         p = dinh_danh.trong_danh_sach(p, done, 'phien')
         try:
             try:
-                ma, h, ten = RS.chon_bang(dv, nc, p, ra_soat if len(phien) == 1 else 'ra_soat.xlsx')
+                ma, h, ten = RS.chon_bang(dv, nc, p, ra_soat if len(phien) == 1 else
+                                          config.TEN_BANG_CU if nc.tren_kho else config.thu_muc_dot(p, dot_dir=nc.dd['DOT_DIR'])['RA_SOAT'].name)
             except LoiApi as e:
                 if len(phien) == 1 or e.ma == 'chua_co_bang':
                     raise

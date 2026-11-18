@@ -285,7 +285,7 @@ def stage4(dd, ng=MAY):
         if not (ng.co(td['MANIFEST']) or ng.co(td['TONG_KET']) or ng.co(td['HO_SO'])):
             continue                      # đợt chưa chạy Bước 4
         tk = ng.json(d / 'tong_ket.json')
-        sheets = sorted(ng.tep(d, 'ra_soat*.xlsx'), key=ng.moc)
+        sheets = sorted((x for x in ng.tep(d, '*.xlsx') if config.la_bang_ra_soat(x.name)), key=ng.moc)
         item = {'batch_id': d.name, 'dang_chay': tk is None, 'tong_ket': tk or {}, 'ra_soat': sheets[-1] if sheets else None,
                 'luc': ng.luc(d / 'tong_ket.json') if tk else ng.luc(d), 'tien_do': None if tk else ng.tien_do_ocr(d.name)}
         if sheets:
@@ -461,7 +461,7 @@ def next_ocr(inp, s4, s5, ng=MAY):
             thieu = ', '.join(f'{k} {v}' for k, v in b['thieu'].items() if v and k in ('C', 'D', 'I', 'J')) or 'không'
             todo.append(f'`{b["batch_id"]}`: rà soát {chua} dòng "Chưa kiểm" trong `{b["ra_soat"].name}` (thiếu C/D/I/J: {thieu}), '
                         f'rồi `python -X utf8 scripts/5_export_ocr_report.py --dot {b["batch_id"]}'
-                        + (f' --ra-soat "{ng.chi_dan(b["ra_soat"])}"' if b['ra_soat'].name != 'ra_soat.xlsx' else '') + '`.')
+                        + (f' --ra-soat "{ng.chi_dan(b["ra_soat"])}"' if not config.la_bang_chinh(b['ra_soat'].name) else '') + '`.')
         elif not r5:
             todo.append(f'`{b["batch_id"]}`: đã rà soát xong — chạy Bước 5: `python -X utf8 scripts/5_export_ocr_report.py --dot {b["batch_id"]}`.')
         elif not r5['dat']:

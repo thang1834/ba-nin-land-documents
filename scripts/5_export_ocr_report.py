@@ -306,7 +306,7 @@ def bang_tao_sau(dang_dung, cac_ten):
     lúc chuyển phiên lên kho, bảng kéo về máy là file xuất mới, giờ sửa đổi mỗi lần Lưu — chữ cảnh báo dặn bỏ qua trường hợp đó."""
     def moc(ten):
         ten = Path(str(ten)).name
-        if ten in ('ra_soat.xlsx', 'ra_soat'):
+        if ten == 'ra_soat' or config.la_bang_chinh(ten):
             return ''
         m = re.fullmatch(r'ra_soat_moi_(\d{8}_\d{6})(?:\.xlsx)?', ten)
         return m.group(1) if m else None
@@ -683,8 +683,8 @@ def main():
     config.them_tham_so_dia_ban(parser)
     parser.add_argument('--template', default=str(config.EXCEL_OCR_TEMPLATE))
     parser.add_argument('--out-dir', default=None)
-    parser.add_argument('--ra-soat', default=None, help='Bảng rà soát (mặc định <batch>/ra_soat.xlsx; trên kho: tên bảng của phiên) — '
-                                                        'chỉ với một phiên; báo cáo gom dùng ra_soat.xlsx của từng phiên')
+    parser.add_argument('--ra-soat', default=None, help='Bảng rà soát (mặc định bảng chính của phiên: "Rà soát <thôn>.xlsx" / "Đơn ĐKĐĐ <thôn>.xlsx" hoặc ra_soat.xlsx; trên kho: tên bảng của phiên) — '
+                                                        'chỉ với một phiên; báo cáo gom dùng bảng chính của từng phiên')
     parser.add_argument('--tach-chua-dat', action='store_true',
                         help='Xuất dòng đạt chuẩn (Đã kiểm, đủ C/D/I/J) vào BIEU 01; dòng chưa đạt sang sheet "Chưa đạt chuẩn". '
                              'Không có cờ này: còn dòng chưa đạt thì dừng, không tạo báo cáo')
@@ -749,7 +749,7 @@ def main():
     gom = len(cac_phien) > 1 or args.ca_xa
     import kho
     if gom and args.ra_soat:
-        raise SystemExit('✗ --ra-soat chỉ dùng với một phiên; báo cáo gom lấy bảng ra_soat.xlsx của từng phiên')
+        raise SystemExit('✗ --ra-soat chỉ dùng với một phiên; báo cáo gom lấy bảng chính của từng phiên')
     if gom and kho.tren_kho():
         raise SystemExit('✗ Báo cáo gom nhiều phiên chưa chạy được trên kho Drive — xuất từng thôn, hoặc chạy trên máy (KHO_BACKEND=local)')
     if args.xuat_ho_so and kho.tren_kho():      # PDF hồ sơ nằm trên Drive, bộ chạy không kéo về: chưa hỗ trợ
@@ -982,7 +982,7 @@ def _ghep_phien(batch_id, batch_dir, ra_soat_arg, nhan=''):
         ra_soat, reviewed = doc_ra_soat_kho(batch_id, ra_soat_arg)
         cac_bang, thu_muc_bang = ten_bang_kho(batch_id), None
     else:
-        ra_soat = Path(ra_soat_arg) if ra_soat_arg else batch_dir / 'ra_soat.xlsx'
+        ra_soat = Path(ra_soat_arg) if ra_soat_arg else config.bang_ra_soat(batch_dir)
         if not ra_soat.exists():
             raise SystemExit(f'✗ {nhan}Không thấy bảng rà soát {ra_soat}; chạy 4_ocr_processor.py --chi-tao-ra-soat nếu cần')
         reviewed = review.read_review(ra_soat)
@@ -996,7 +996,7 @@ def _ghep_phien(batch_id, batch_dir, ra_soat_arg, nhan=''):
               f'DoiChieu. Dùng bảng mới: ô Bảng rà soát của Bước 5 trên giao diện, dòng lệnh --ra-soat '
               + (moi_hon[0] if thu_muc_bang is None else f'"{thu_muc_bang / moi_hon[0]}"')
               + (f' — {ra_soat.name} vừa tạo lại (đổi tên bảng hỏng rồi Chỉ tạo lại bảng rà soát) thì nó mới hơn các bảng trên: bỏ qua dòng này'
-                 if ra_soat.name in ('ra_soat.xlsx', 'ra_soat') else ''))
+                 if ra_soat.name == 'ra_soat' or config.la_bang_chinh(ra_soat.name) else ''))
     if lech['trung_id']:
         print(f'   ⚠ {nhan}Bảng rà soát có {len(lech["trung_id"])} ID dòng trùng: dòng sau coi là dòng thêm tay — dòng chép để thêm người '
               'thì xóa ô ID dòng của nó, dán trùng thì xóa dòng thừa (ID — số dòng — họ tên):')
