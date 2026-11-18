@@ -1,6 +1,7 @@
 """python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--bo-qua-ban-do]
                                [--ho-so-quet <đơn vị> …] [--moi-ho-so-quet] [--don-ddk <thôn> …] [--go-file-khac] [--tep <đường dẫn> …]
                                [--keo-khai-bao | --ghi-de-khai-bao] [--ghi-de-da-lam] [--ghi-de-so-don] [--ghi-de-bao-cao-ngay]
+                               [--ghi-de-bo-ban-do]
                                [--goc <thư mục>]
        python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> --keo-ra-soat (--phien <mã> … | --moi-phien) [--goc <thư mục>]
 
@@ -43,6 +44,8 @@ THÊM ngày máy chủ chưa có (ngày đã có mốc trên máy chủ giữ b�
   --ghi-de-so-don  đơn của sổ đơn sửa cả ở máy này lẫn trên bản web từ lần đẩy trước: thay bằng bản của máy này (đơn đã chuyển vào OCR
                    trên bản web thì vẫn không thay)
   --ghi-de-bao-cao-ngay  file Báo cáo ngày đã sửa ở bản web (đẩy bằng --tep bao_cao_ngay): thay bằng bản của máy này
+  --ghi-de-bo-ban-do  bộ bản đồ thêm / sửa / bỏ / đặt chính trên trang Quản trị của bản web: thay bằng danh sách bộ của máy này (bộ chỉ
+                   có trên máy chủ bị xóa kèm tờ, bộ đã bỏ trên web mà máy này còn thì tạo lại)
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
   --keo-ra-soat    CHIỀU NGƯỢC, chỉ kéo về, không đẩy gì (18/11/2026): bảng rà soát đang có trên máy chủ (người kiểm sửa, gộp, Loại bỏ
                    ở bản web) của các phiên --phien / --moi-phien → file bảng của máy này (bảng chính ghi vào file bảng chính đang có,
@@ -54,7 +57,7 @@ Khai báo địa bàn sửa được ở hai nơi: file của máy này và tran
 người sửa ở đó mà bản của máy này khác (tên, mã xã, Địa chỉ 2 cấp, quy đổi tờ, danh sách thôn, tờ của thôn, thôn cũ) → máy chủ GIỮ bản
 của nó, lượt đẩy báo ✗ khai báo địa bàn rồi đẩy tiếp các mục khác; chọn một trong hai cờ trên rồi chạy lại.
 
-Bốn thứ khác cũng làm được trên bản web, lượt đẩy không âm thầm thay (17–18/11/2026):
+Năm thứ khác cũng làm được trên bản web, lượt đẩy không âm thầm thay (17–18/11/2026):
 - Danh sách đã làm vừa được một người lưu ở ô Tổng hợp thửa đã xử lý của bản web mà khác bản của máy này → máy chủ giữ bản của nó, báo
   ✗ danh sách đã làm; --ghi-de-da-lam để thay bằng bản của máy này.
 - Bước 1: bảng trên máy chủ giữ phiên Bước 1 MỚI NHẤT của từng TDP. TDP vừa chạy Bước 1 ở máy thợ (bản web) sau lần chạy trên máy này
@@ -68,6 +71,10 @@ Bốn thứ khác cũng làm được trên bản web, lượt đẩy không âm
   không gộp.
 - File Báo cáo ngày (--tep bao_cao_ngay) vừa được sửa ở tab Báo cáo ngày của bản web mà khác bản của máy này → máy chủ giữ bản của nó,
   báo ✗ Báo cáo ngày, các file khác của lượt --tep vẫn đẩy; --ghi-de-bao-cao-ngay để thay bằng bản của máy này.
+- Bộ bản đồ (18/11/2026): bộ thêm / sửa (tên, màu, xã cũ) / bỏ / đặt làm bộ chính ở trang Quản trị → Bộ bản đồ của bản web thì máy chủ
+  giữ bản của nó — bộ chỉ có trên máy chủ không bị xóa (tờ máy thợ đọc giữ), bộ sửa trên web không bị đè, bộ đã bỏ trên web không được
+  tạo lại (tờ của nó không tải), bộ chính đặt trên web giữ; mỗi chỗ một dòng •, không tính là lỗi. Bộ mới / sửa ở máy này mà bản web
+  không đụng vẫn lên như cũ. --ghi-de-bo-ban-do để thay bằng danh sách bộ của máy này. Không kéo bộ từ máy chủ về máy này.
 
 Đăng nhập: dùng phiên của app Bá Nin trên máy này (đăng nhập bằng Gmail quản trị trong app trước — phiên nằm ở Windows Credential
 Manager, mục "phien <địa chỉ máy chủ>.BaNin"); hoặc đặt biến môi trường TRUNG_TAM_PHIEN = chuỗi phiên."""
@@ -510,7 +517,7 @@ def keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra=print):
         in_ra(f'✗ quy chủ trên máy chủ: {cau} — nhật ký đã có, chạy lại day_len (hoặc chạy lại Bước 1) để ghi vào file phân loại')
 
 
-def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
+def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print, ghi_de_bo_ban_do=False):
     """Bản đồ: quy chủ sửa trên máy chủ kéo về máy này (keo_quy_chu) → danh sách bộ (kèm tờ đang có — tờ máy này đã bỏ thì máy chủ xóa)
     → hỏi máy chủ tờ nào khác sha256 → tải các tờ đó theo lô → kết quả Bước 1 + nhật ký quy chủ (thay cả bảng)."""
     keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra)
@@ -520,9 +527,13 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
         in_ra(f'✗ bản đồ: {cau}')
     if bd['bo']:
         ds_bo = [{**{k: v for k, v in b.items() if k != 'to'}, 'to': list(b['to'])} for b in bd['bo']]
-        kq = thu('bản đồ — bộ', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/bo', json={'chinh': bd['chinh'], 'bo': ds_bo}))
+        kq = thu('bản đồ — bộ', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/bo',
+                                             json={'chinh': bd['chinh'], 'bo': ds_bo, 'ghi_de': ghi_de_bo_ban_do}))
         if kq is None:
             return
+        for g in kq.get('giu_may_chu') or []:
+            in_ra(f'• bản đồ — bộ "{g["ten"]}" ({g["ma"]}) {BDT.GIU_BO.get(g["ly_do"], g["ly_do"])} — máy chủ giữ bản đang có; '
+                  '--ghi-de-bo-ban-do để thay bằng bản của máy này')
         goi, theo_bo = {}, {}
         for b in bd['bo']:
             for so_to, f in b['to'].items():
@@ -533,7 +544,7 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
                     in_ra(f'✗ bản đồ: tờ {so_to} ({b["ten"]}) hỏng — đọc lại tờ ở trang Quản trị, mục Bộ bản đồ')
                     continue
                 sha, nen = BDT.dong_goi_to(tj)
-                goi[(b['ma'], so_to)] = (sha, nen)
+                goi[(b['ma'], so_to)] = (sha, nen, BDT.goc_to(tj))
                 theo_bo.setdefault(b['ma'], {})[so_to] = sha
         khac = thu('bản đồ — tờ', lambda: gui('POST', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/to-khac', json={'theo_bo': theo_bo}))
         tong = {'them': 0, 'sua': 0, 'khong_doi': 0}
@@ -542,8 +553,8 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
             can = [(m, t) for m, ds in khac['khac'].items() for t in ds]
             lo, co_lo = [], 0
             for i, (m, t) in enumerate(can):
-                sha, nen = goi[(m, t)]
-                lo.append({'bo': m, 'so_to': t, 'sha256': sha, 'noi_dung': base64.b64encode(nen).decode('ascii')})
+                sha, nen, goc = goi[(m, t)]
+                lo.append({'bo': m, 'so_to': t, 'sha256': sha, 'noi_dung': base64.b64encode(nen).decode('ascii'), 'goc': goc})
                 co_lo += len(nen)
                 if co_lo >= LO_TO_BYTE or len(lo) >= BDT.NHIEU_TO_TOI_DA or i == len(can) - 1:
                     kq = thu('bản đồ — tờ', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/to', json={'to': lo}))
@@ -658,12 +669,12 @@ def keo_ra_soat(gui, goc, ma, cac_phien, in_ra=print):
 
 
 def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print, ban_do=True, ghi_de_khai_bao=False, ghi_de_da_lam=False,
-        ghi_de_so_don=False):
+        ghi_de_so_don=False, ghi_de_bo_ban_do=False):
     """Đẩy địa bàn `ma` (và các phiên `cac_phien`) từ thư mục dự án `goc` lên máy chủ qua `gui`. → [(mục, câu lỗi)] các mục không đẩy
     được (rỗng = xong hết). Khai báo địa bàn vừa được sửa trên máy chủ và khác bản của máy này → máy chủ giữ bản của nó (mục 'khai báo
     địa bàn' vào danh sách không đẩy được, các mục sau vẫn đẩy) trừ khi ghi_de_khai_bao; danh sách đã làm vừa được lưu trên máy chủ (ô
     Tổng hợp thửa đã xử lý của bản web) cũng vậy, trừ khi ghi_de_da_lam; đơn của sổ đơn sửa cả ở máy này lẫn trên bản web — trừ khi
-    ghi_de_so_don."""
+    ghi_de_so_don; bộ bản đồ làm trên trang Quản trị của bản web (máy chủ giữ, in dòng •) — trừ khi ghi_de_bo_ban_do."""
     cfg, ban_giao, da_lam = SS.loi()
     tio, _ = TD.loi()
     _, review = RS.loi()
@@ -735,7 +746,7 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
     day_so_don(gui, db_id, dd, thu, hong, in_ra, ghi_de=ghi_de_so_don)
 
     if ban_do:
-        day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra)
+        day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra, ghi_de_bo_ban_do)
 
     for ma_phien in cac_phien:
         dot = cfg.thu_muc_dot(ma_phien, dot_dir=dd['DOT_DIR'])['DOT']
@@ -814,6 +825,9 @@ def main(argv=None):
                    help='danh sách đã làm đã lưu trên máy chủ (ô Tổng hợp thửa đã xử lý của bản web): thay bằng bản của máy này')
     p.add_argument('--ghi-de-so-don', action='store_true',
                    help='đơn của sổ đơn (trang Nhập đơn) sửa cả ở máy này lẫn trên bản web từ lần đẩy trước: thay bằng bản của máy này')
+    p.add_argument('--ghi-de-bo-ban-do', action='store_true',
+                   help='bộ bản đồ thêm / sửa / bỏ / đặt chính trên trang Quản trị của bản web: thay bằng danh sách bộ của máy này '
+                        '(bộ chỉ có trên máy chủ bị xóa)')
     p.add_argument('--ghi-de-bao-cao-ngay', action='store_true',
                    help='file Báo cáo ngày đã sửa ở bản web (đẩy bằng --tep bao_cao_ngay): thay bằng bản của máy này')
     p.add_argument('--keo-ra-soat', action='store_true',
@@ -846,7 +860,7 @@ def main(argv=None):
             print(f'✗ khai báo địa bàn {a.ma}: không lấy được bản của máy chủ về máy này: {e}')
             return 1
     hong = day(gui, goc, a.ma, cac_phien, ghi_de=a.ghi_de, bo_qua_tep=a.bo_qua_tep, ban_do=not a.bo_qua_ban_do, ghi_de_khai_bao=a.ghi_de_khai_bao,
-               ghi_de_da_lam=a.ghi_de_da_lam, ghi_de_so_don=a.ghi_de_so_don)
+               ghi_de_da_lam=a.ghi_de_da_lam, ghi_de_so_don=a.ghi_de_so_don, ghi_de_bo_ban_do=a.ghi_de_bo_ban_do)
     don_vi = list(dict.fromkeys(a.ho_so_quet + (cac_don_vi_co_nguon(goc, a.ma) if a.moi_ho_so_quet else [])))
     if (don_vi or a.don_ddk or a.tep) and not any(m == 'địa bàn' for m, _ in hong):
         db_id = gui('GET', '/api/v1/dia-ban')

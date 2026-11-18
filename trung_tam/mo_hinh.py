@@ -86,7 +86,9 @@ class NguoiDung(CoPhienBan, Base):
 
 
 class DiaBan(CoPhienBan, Base):
-    """Một xã / phường — `ma` như đường dẫn data/ (`bac_ninh/cam_ly`)."""
+    """Một xã / phường — `ma` như đường dẫn data/ (`bac_ninh/cam_ly`). `cat_luc` (18/11/2026): lúc quản trị viên bấm Cất ở mục Xã / phường
+    của trang Quản trị trên bản web — như dời thư mục sang data/_cu_/ trên máy: địa bàn không còn trong các danh sách / ô Địa bàn, dữ
+    liệu giữ nguyên; tạo lại xã cùng mã thì đưa lại (routers/quan_tri_dia_ban.py)."""
     __tablename__ = 'dia_ban'
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     ma: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
@@ -94,6 +96,7 @@ class DiaBan(CoPhienBan, Base):
     ten_xa: Mapped[str] = mapped_column(String(200), nullable=False)
     ma_xa: Mapped[str | None] = mapped_column(String(10))                  # mã ĐVHC cấp xã (dia_ban.json "ma_xa")
     cau_hinh: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')    # nguyên nội dung dia_ban.json (quy đổi tờ, địa chỉ 2 cấp…)
+    cat_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Tinh(Base):
@@ -476,9 +479,12 @@ class TepDiaBan(Base):
 class BoBanDo(Base):
     """Một bộ bản đồ của địa bàn (thay một mục của ban_do/bo_ban_do.json — mỗi xã cũ một bộ). `xa_cu`: tên xã cũ bộ thuộc về như
     bo_ban_do.json — None = chưa ghi (nhận theo tên bộ), '' = không thuộc xã cũ nào. `chinh`: bộ gắn Bước 1 (một bộ mỗi địa bàn).
-    Máy quản trị đọc .dgn rồi đẩy lên (trung_tam/day_len.py) — thay cả danh sách mỗi lần đẩy."""
+    Máy quản trị đọc .dgn rồi đẩy lên (trung_tam/day_len.py) — thay cả danh sách bộ đang dùng mỗi lần đẩy. `bo_luc` (18/11/2026): lúc
+    quản trị viên bấm Bỏ ở trang Quản trị → Bộ bản đồ của bản web — bộ cất mềm: không còn hiện ở đâu, tờ giữ nguyên, .dgn dời sang
+    dau_vao/ban_do/_cu_<giờ>/<bộ>/; mã chỉ duy nhất trong các bộ đang dùng nên tạo lại bộ cùng tên được (trung_tam/quan_tri_ban_do.py). `sua_web_luc`: lần gần nhất bộ
+    được thêm / sửa / đặt chính / bỏ trên bản web — lượt day_len không xóa / không đè bộ đó (ban_do.ap_bo) trừ khi --ghi-de-bo-ban-do."""
     __tablename__ = 'bo_ban_do'
-    __table_args__ = (UniqueConstraint('dia_ban_id', 'ma'),)
+    __table_args__ = (Index('uq_bo_ban_do_dang_dung_ma', 'dia_ban_id', 'ma', unique=True, postgresql_where=text('bo_luc IS NULL')),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
     ma: Mapped[str] = mapped_column(String(60), nullable=False)
@@ -488,11 +494,15 @@ class BoBanDo(Base):
     thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
     chinh: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
     sua_luc: Mapped[datetime] = _luc()
+    bo_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sua_web_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ToBanDo(Base):
     """Một tờ đã đọc từ .dgn của một bộ (thay ban_do/<bộ>/<tờ>.json): `noi_dung` = JSON tờ dạng gọn (trung_tam/ban_do.to_gon — chỉ
-    các khóa trang Bản đồ dùng) nén gzip; `sha256` của JSON gọn trước khi nén — máy quản trị chỉ tải tờ có sha256 khác."""
+    các khóa trang Bản đồ dùng) nén gzip; `sha256` của JSON gọn trước khi nén — máy quản trị chỉ tải tờ có sha256 khác. `goc`
+    (18/11/2026): {'nguon' (.dgn đọc ra tờ), 'xuat_luc', 'sha_nguon', 'loi'} của JSON đủ (ban_do.goc_to) — bảng file .dgn của trang Quản trị
+    → Bộ bản đồ tính trạng thái file như máy; None = tờ đẩy lên trước khi có cột (chưa biết nguồn)."""
     __tablename__ = 'to_ban_do'
     __table_args__ = (UniqueConstraint('bo_id', 'so_to'),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -502,6 +512,7 @@ class ToBanDo(Base):
     noi_dung: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     so_thua: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
     sua_luc: Mapped[datetime] = _luc()
+    goc: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class PhanLoaiThua(Base):

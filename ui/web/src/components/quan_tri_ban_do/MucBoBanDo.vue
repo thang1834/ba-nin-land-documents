@@ -12,6 +12,10 @@
 //   Dữ liệu còn bố cục phẳng cũ (chưa chia bộ): chỉ cảnh báo + nút Chuyển vào bộ.
 // Bảng bộ và danh sách tờ đọc từ GET /api/ban-do/tong-quan (dùng chung với trang Bản đồ); mọi lệnh quản lý qua /api/quan-tri-ban-do/…
 // (router chỉ có ở bản đầy đủ). Mọi chốt ở máy chủ; nút khóa ở đây chỉ để dễ nhìn.
+// Nơi làm = Máy chủ trung tâm (bản web / app Windows — 18/11/2026, thay màn BoBanDoTrungTam.vue chỉ có Đưa .dgn lên + Đọc ở máy thợ):
+// CÙNG màn hình, nguồn là máy chủ trung tâm (nguon.ts, prop diaBanId — khe #trung-tam của KhungNoiLam): đủ Thêm / Sửa / Đặt bộ chính /
+// Bỏ bộ (cất mềm), ô Số tờ, ba nút Đọc, Xóa tờ không rõ nguồn; tải .dgn lên = đưa lên máy chủ rồi xếp đọc ở máy thợ; khối Lần đọc thay
+// bằng bảng Việc đọc bản đồ (ViecMayTho: trạng thái, Hủy, Nhật ký — Chỉ cảnh báo & lỗi / đầy đủ, ⬇ Tải log). Không có bố cục phẳng cũ.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { api, LoiApi } from '../../api/client'
@@ -26,10 +30,12 @@ import type { Cot } from '../chung/bang'
 import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
-import { KHONG_XA, nhanDocChon, soToTay, type DongFile } from './bo-ban-do'
+import { cauTienDo, dangMo, moTa, type TienDoDua, type ViecTho } from '../may_tho/may-tho'
+import ViecMayTho from '../may_tho/ViecMayTho.vue'
+import { KHONG_XA, nhanDocChon, soToTay, type BangFile, type DongFile } from './bo-ban-do'
+import { nguonBoBanDo, type KieuDoc } from './nguon'
 
 const API = '/api/quan-tri-ban-do'
-interface BangFile { ma: string; ten: string; file: DongFile[]; can_doc: string[]; khong_ro: { to: string; nguon: string }[]; thu_muc: string; link: string | null }
 interface LoiDoc { ten: string; ly_do: string; goi_y: string }
 interface TtDoc {
   tinh_trang: 'ranh' | 'ngam' | 'dang_doc' | 'xong'; bo?: string; ten_bo?: string; file?: string[] | null; da_chay?: string; log?: DongLog[]
@@ -37,7 +43,10 @@ interface TtDoc {
   chi_tiet?: Record<string, unknown>[]; cung_dia_ban?: boolean; dia_ban?: string
 }
 
+const props = defineProps<{ diaBanId?: number }>()
 const emit = defineEmits<{ doi: [] }>()
+const ng = nguonBoBanDo(props.diaBanId)
+const TT = ng.trungTam                                           // máy chủ trung tâm: đọc ở máy thợ
 
 // ---- tổng quan (bộ, số tờ) + số file .dgn của từng bộ
 const tq = ref<TongQuan | null>(null)
@@ -45,9 +54,9 @@ const soDgn = ref<Record<string, number>>({})
 const loiNap = ref('')
 async function nap() {
   try {
-    const [t, s] = await Promise.all([api.get<TongQuan>('/api/ban-do/tong-quan'), api.get<{ so_dgn: Record<string, number> }>(`${API}/bo`)])
+    const [t, s] = await Promise.all([ng.tongQuan(), ng.soDgn()])
     tq.value = t
-    soDgn.value = s.so_dgn
+    soDgn.value = s
     loiNap.value = ''
   } catch (e) {
     if (e instanceof LoiApi && e.ma === 'ngu_canh_doi') return
@@ -65,7 +74,10 @@ const KHO = computed(() => tq.value?.che_do === 'kho')
 const dsBo = computed(() => tq.value?.bo?.ds ?? [])
 const chinh = computed(() => tq.value?.bo?.chinh ?? null)
 const tongTo = computed(() => dsBo.value.reduce((a, b) => a + b.so_to, 0))
-const dangDoc = computed(() => !!tq.value?.dang_doc || tt.value?.tinh_trang === 'dang_doc' || tt.value?.tinh_trang === 'ngam')
+// máy chủ trung tâm: việc đọc bản đồ của địa bàn đang chờ / chạy ở máy thợ (bảng Việc đọc bản đồ báo sau mỗi lượt hỏi)
+const viecDoc = ref<ViecTho[]>([])
+const dangDoc = computed(() => (TT ? viecDoc.value.some(dangMo)
+  : !!tq.value?.dang_doc || tt.value?.tinh_trang === 'dang_doc' || tt.value?.tinh_trang === 'ngam'))
 const maBo = ref('')
 const boDang = computed(() => dsBo.value.find(b => b.ma === maBo.value))
 watch(dsBo, d => { if (!d.some(b => b.ma === maBo.value)) maBo.value = chinh.value ?? d[0]?.ma ?? '' }, { immediate: true })
@@ -86,7 +98,7 @@ const chonFile = ref<string[]>([])
 async function napBang() {
   if (!maBo.value) { bang.value = null; return }
   try {
-    const b = await api.get<BangFile>(`${API}/bo/file`, { ma: maBo.value })
+    const b = await ng.bangFile(maBo.value)
     bang.value = b
     loiBang.value = ''
     chonFile.value = chonFile.value.filter(t => b.file.some(f => f.ten === t))
@@ -116,7 +128,7 @@ let hen: ReturnType<typeof setTimeout> | null = null
 let daRoi = false                                                // rời trang Quản trị giữa lúc đang đọc: không hỏi tiếp
 async function napDoc() {
   if (hen) clearTimeout(hen)
-  if (daRoi) return
+  if (daRoi || TT) return                                        // máy chủ trung tâm: bảng Việc đọc bản đồ tự hỏi
   try {
     const d = await api.get<TtDoc>(`${API}/doc`, logDayDu.value ? { day_du: 1 } : undefined)
     if (daRoi) return
@@ -125,8 +137,23 @@ async function napDoc() {
   if (!daRoi && (tt.value?.tinh_trang === 'dang_doc' || tt.value?.tinh_trang === 'ngam')) hen = setTimeout(napDoc, 3000)
 }
 watch(logDayDu, () => { void napDoc() })
-useViec(() => { void napDoc(); doi() })
+if (!TT) useViec(() => { void napDoc(); doi() })
 void napDoc()
+// máy chủ trung tâm: bảng Việc đọc bản đồ (đọc lại ngay khi trang vừa xếp việc — lanNap) và việc vừa xong thì đọc lại mục
+const lanNap = ref(0)
+function sauViec() {
+  thongBao('Máy thợ đã đọc xong bản đồ', 'success')
+  doi()
+}
+async function sauXep(viec?: ViecTho) {
+  if (TT) {
+    lanNap.value++
+    if (viec) thongBao(`Đã xếp ${moTa(viec)} cho máy thợ`, 'success')
+  } else {
+    await capNhatViec()
+    await napDoc()
+  }
+}
 onBeforeUnmount(() => { daRoi = true; if (hen) clearTimeout(hen) })
 watch(() => tq.value?.dang_doc, d => { if (d) void napDoc() })
 
@@ -180,12 +207,12 @@ const luuBo = useHanhDong(async () => {
   loiHop.value = ''
   try {
     if (h.ma === null) {
-      const kq = await api.post<{ ma: string }>(`${API}/bo`, { ten: h.ten, mau: h.mau })
+      const kq = await ng.taoBo(h.ten, h.mau)
       maBo.value = kq.ma
       thongBao(`Đã thêm bộ "${h.ten.trim()}".`, 'success')
     } else {
       // xã cũ chỉ gửi khi đổi: bộ chưa ghi xã cũ đang nhận theo tên, lưu tên / màu không được ghi cứng xã cũ đó vào bo_ban_do.json
-      await api.put(`${API}/bo`, { ma: h.ma, ten: h.ten, mau: h.mau, ...(xaGui.value !== (boSua.value?.xa_cu ?? '') ? { xa_cu: xaGui.value } : {}) })
+      await ng.suaBo({ ma: h.ma, ten: h.ten, mau: h.mau, ...(xaGui.value !== (boSua.value?.xa_cu ?? '') ? { xa_cu: xaGui.value } : {}) })
       thongBao(`Đã lưu bộ "${h.ten.trim()}".`, 'success')
     }
   } catch (e) {
@@ -197,7 +224,7 @@ const luuBo = useHanhDong(async () => {
 }, { imLang: true })
 
 const datChinh = useHanhDong(async (b: BoTq) => {
-  await api.put(`${API}/bo-chinh`, { ma: b.ma })
+  await ng.datChinh(b.ma)
   thongBao(`Đã đặt "${b.ten}" làm bộ chính.`, 'success')
   doi()
 })
@@ -210,7 +237,7 @@ const lyDoKhongBo = (b: BoTq) => (KHO.value ? 'Xóa bộ trên kho: làm trên D
 const boBo = useHanhDong(async () => {
   const b = canBo.value
   if (!b) return
-  const kq = await api.del<{ chinh: string | null }>(`${API}/bo`, { ma: b.ma })
+  const kq = await ng.boBo(b.ma)
   canBo.value = null
   if (maBo.value === b.ma) maBo.value = kq.chinh ?? ''
   thongBao(`Đã bỏ bộ "${b.ten}".`, 'success', 10)
@@ -223,43 +250,41 @@ const soTo = ref('')
 const tepChon = ref<File[] | null>(null)
 const loiDoc = ref('')
 const tinDoc = ref('')
+const tien = ref<TienDoDua | null>(null)                        // máy chủ trung tâm: tiến độ đưa .dgn lên (băm, tải phần máy chủ chưa có)
 const taiLen = useHanhDong(async (ds: File[]) => {
   loiDoc.value = ''
   tinDoc.value = ''
-  const f = new FormData()
-  f.append('ma', maBo.value)
-  f.append('so_to', soTo.value)
-  for (const x of ds) f.append('tep', x, x.name)
   try {
-    const kq = await api.taiLen<{ da_chay_doc: boolean; tin: string; loi: string; dung_so_to: boolean }>(`${API}/tai-len`, f)
+    const kq = await ng.taiLen(maBo.value, soTo.value, ds, t => { tien.value = t })
     loiDoc.value = kq.loi
     tinDoc.value = kq.tin
     if (kq.dung_so_to) soTo.value = ''
-    if (kq.da_chay_doc) await capNhatViec()
+    if (kq.da_chay_doc) await sauXep()
   } catch (e) {
     if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') loiDoc.value = e.loi
   } finally {
     tepChon.value = null
+    tien.value = null
     await nap()
     await napDoc()
   }
 }, { imLang: true })
 watch(tepChon, ds => { if (ds?.length) void taiLen.chay([...ds]) })
-const nhanTai = computed(() => `Tải file .dgn ${KHO.value ? 'lên kho ' : ''}vào bộ "${boDang.value?.ten ?? ''}"`)
-const goiYTai = computed(() => (tq.value?.doc_duoc ? 'Chọn là đọc ngay; file cùng tên bị thay.'
-  : 'Chỉ lưu file, không đọc; file cùng tên bị thay.'))
+const nhanTai = computed(() => `Tải file .dgn ${KHO.value ? 'lên kho ' : TT ? 'lên máy chủ ' : ''}vào bộ "${boDang.value?.ten ?? ''}"`)
+const goiYTai = computed(() => (TT ? 'Chọn là đưa lên rồi đọc ở máy thợ; file cùng tên bị thay.'
+  : tq.value?.doc_duoc ? 'Chọn là đọc ngay; file cùng tên bị thay.' : 'Chỉ lưu file, không đọc; file cùng tên bị thay.'))
+const cauDangTai = computed(() => (TT ? cauTienDo(tien.value) || 'Đang đưa file .dgn lên máy chủ…'
+  : KHO.value ? 'Đang tải file .dgn lên kho…' : 'Đang lưu file .dgn…'))
 const GOI_Y_SO_TO = 'Bỏ trống = lấy số trong tên file. Chỉ áp khi tải lên hoặc đọc lại đúng 1 file.'
 
 const toTay = computed(() => soToTay(soTo.value, chonFile.value, bang.value?.file ?? []))
-const doc = useHanhDong(async (kieu: 'can_doc' | 'chon' | 'tat_ca') => {
+const doc = useHanhDong(async (kieu: KieuDoc) => {
   loiDoc.value = ''
   tinDoc.value = ''
   try {
-    const kq = await api.post<{ dung_so_to: boolean }>(`${API}/doc`, { ma: maBo.value, kieu, ten: kieu === 'chon' ? chonFile.value : [],
-      so_to: kieu === 'chon' ? soTo.value : '' })
+    const kq = await ng.doc(maBo.value, kieu, kieu === 'chon' ? chonFile.value : [], kieu === 'chon' ? soTo.value : '')
     if (kq.dung_so_to) soTo.value = ''                // số tờ đã dùng: xóa ô, không áp nhầm lần đọc sau (lỗi thì giữ)
-    await capNhatViec()
-    await napDoc()
+    await sauXep(kq.viec)
     await napBang()
   } catch (e) {
     if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') loiDoc.value = e.loi
@@ -267,12 +292,13 @@ const doc = useHanhDong(async (kieu: 'can_doc' | 'chon' | 'tat_ca') => {
 }, { imLang: true })
 
 // ---- tờ không rõ nguồn
-const lyDoKhongRo = computed(() => (KHO.value ? 'file .dgn đã đổi tên / không còn trên kho' : 'file .dgn đã bị xóa / đổi tên'))
+const lyDoKhongRo = computed(() => (KHO.value ? 'file .dgn đã đổi tên / không còn trên kho'
+  : TT ? 'file .dgn đã đổi tên / không có trên máy chủ' : 'file .dgn đã bị xóa / đổi tên'))
 const loiXoa = ref('')
 async function xoaKhongRo() {
   loiXoa.value = ''
   try {
-    const kq = await api.del<{ da_xoa: string[] }>(`${API}/to-khong-ro-nguon`, { ma: maBo.value, da_thay: bang.value?.khong_ro.length ?? 0 })
+    const kq = await ng.xoaKhongRo(maBo.value, bang.value?.khong_ro.length ?? 0)
     thongBao(`Đã xóa ${kq.da_xoa.length} tờ không rõ nguồn`, 'success')
     doi()
   } catch (e) {
@@ -391,6 +417,12 @@ const chuyen = useHanhDong(async () => {
             </template>
           </UCollapsible>
         </section>
+        <!-- máy chủ trung tâm: đọc là việc ở máy thợ — trạng thái, Hủy, Nhật ký (Chỉ cảnh báo & lỗi / đầy đủ, ⬇ Tải log) -->
+        <section v-if="TT && diaBanId != null" class="gtdd-qt-the">
+          <ViecMayTho :dia-ban-id="diaBanId" :loai="['doc_ban_do']" :lan-nap="lanNap" tieu-de="Việc đọc bản đồ"
+                      trong="Chưa có việc đọc bản đồ nào — chọn file .dgn ở dưới rồi bấm Đọc; máy thợ đang chạy sẽ nhận."
+                      @xong="sauViec" @ds="d => { viecDoc = d }" />
+        </section>
 
         <!-- file .dgn của bộ đang mở -->
         <section v-if="boDang" class="gtdd-qt-the">
@@ -404,7 +436,7 @@ const chuyen = useHanhDong(async () => {
               <UInput v-model="soTo" :disabled="dangDoc" class="w-full" />
             </UFormField>
           </div>
-          <p v-if="taiLen.dang.value" class="text-sm">{{ KHO ? 'Đang tải file .dgn lên kho…' : 'Đang lưu file .dgn…' }}</p>
+          <p v-if="taiLen.dang.value" class="text-sm">{{ cauDangTai }}</p>
           <HopThongBao v-if="!tq.doc_duoc" muc="info" :cau="`${tq.ly_do_khong_doc}. Tải .dgn lên chỉ lưu file, đọc ở máy Windows.`" />
           <HopThongBao v-if="loiDoc" muc="error" :cau="loiDoc" />
           <HopThongBao v-if="tinDoc" muc="info" :cau="tinDoc" />
@@ -432,7 +464,7 @@ const chuyen = useHanhDong(async () => {
                                 canh-bao="Đọc lại mọi file của bộ, ghi đè tờ đã có." :hanh-dong="() => doc.chay('tat_ca')" />
               </div>
             </template>
-            <UEmpty v-else :icon="bieuTuong('inbox')" :title="`Bộ &quot;${bang.ten}&quot; chưa có file .dgn nào${KHO ? ' trên kho' : ''}`"
+            <UEmpty v-else :icon="bieuTuong('inbox')" :title="`Bộ &quot;${bang.ten}&quot; chưa có file .dgn nào${KHO ? ' trên kho' : TT ? ' trên máy chủ' : ''}`"
                     description="Tải lên ở trên." variant="naked" size="sm" />
 
             <!-- tờ không rõ nguồn -->
@@ -481,7 +513,11 @@ const chuyen = useHanhDong(async () => {
 
     <UModal v-model:open="moBo" title="Bỏ bộ bản đồ" :ui="{ content: 'max-w-md' }">
       <template #body>
-        <p v-if="canBo" class="text-sm">
+        <p v-if="canBo && TT" class="text-sm">
+          Bỏ bộ <strong>{{ canBo.ten }}</strong>: bộ không còn hiện; file .dgn của bộ được cất sang thư mục cũ trên máy chủ và
+          {{ canBo.so_to }} tờ đã đọc được giữ lại (không xóa gì).
+        </p>
+        <p v-else-if="canBo" class="text-sm">
           Bỏ bộ <strong>{{ canBo.ten }}</strong>: file .dgn của bộ được cất sang thư mục cũ (không xóa) và {{ canBo.so_to }} tờ đã đọc
           bị bỏ (đọc lại được từ .dgn).
         </p>

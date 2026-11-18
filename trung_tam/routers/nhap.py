@@ -37,7 +37,9 @@ PUT  /api/v1/nhap/dia-ban/{id}/don                 {don: [{id, rev, ngay_luu, ta
                                                    của trang Nhập đơn trên máy vào don_dkdd (cột Theo ngày của bản web, 18/11/2026): giữ
                                                    ngày lưu; đơn vừa sửa ở cả hai phía → giữ bản máy chủ ('giu_may_chu', trừ khi ghi_de);
                                                    mã trùng đơn khác trên máy chủ → 'trung_ma', không gộp; tệp chưa có → 409 thieu_tep
-PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa_cu?, to: [...]}]} → thay danh sách bộ (bộ / tờ không còn bị xóa)
+PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa_cu?, to: [...]}], ghi_de?} → thay danh sách bộ (bộ / tờ không
+                                                   còn bị xóa); bộ thêm / sửa / bỏ / đặt chính trên bản web giữ bản máy chủ ('giu_may_chu'),
+                                                   trừ khi ghi_de (ban_do.ap_bo)
 POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac      {theo_bo: {mã bộ: {tờ: sha256}}} → {khac: {mã bộ: [tờ]}}: tờ nào máy chủ chưa có / khác
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/to           {to: [{bo, so_to, sha256, noi_dung (base64 của JSON gọn nén gzip)}]} (tối đa 40 tờ)
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai    {tdp: [{tdp, phien, luc?, dong: {mã: dòng}}], quy_chu: {mã: giá trị}} → thay Bước 1 + quy chủ;
@@ -182,6 +184,7 @@ class BoVao(BaseModel):
 class CacBoVao(BaseModel):
     chinh: str | None = None
     bo: list[BoVao] = Field(max_length=100)
+    ghi_de: bool = False                    # day_len --ghi-de-bo-ban-do: bộ làm trên bản web cũng thay bằng bản của máy quản trị
 
 
 class ToKhacVao(BaseModel):
@@ -193,6 +196,7 @@ class ToVao(BaseModel):
     so_to: str = Field(min_length=1, max_length=30)
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     noi_dung: str
+    goc: dict[str, str] | None = None                  # ban_do.goc_to của JSON đủ (.dgn nguồn, lúc đọc, sha256 .dgn) — day_len từ 18/11/2026
 
 
 class LoToVao(BaseModel):
@@ -701,7 +705,7 @@ def ban_do_bo(id_: int, vao: CacBoVao, ai: NguoiHienTai = ADMIN, phien: Session 
         raise LoiApi(422, DU_LIEU_SAI, 'Danh sách bộ có mã trùng.', truong='bo')
     if vao.chinh is not None and vao.chinh not in ma:
         raise LoiApi(422, DU_LIEU_SAI, 'Bộ chính không có trong danh sách bộ.', truong='chinh')
-    kq = BDT.ap_bo(phien, db, vao.chinh, [b.model_dump() for b in vao.bo])
+    kq = BDT.ap_bo(phien, db, vao.chinh, [b.model_dump() for b in vao.bo], ghi_de=vao.ghi_de)
     if kq['them'] or kq['sua'] or kq['xoa'] or kq['xoa_to']:
         BDT.bao_doi(phien, ai, db, 'day_len', {'bo': kq})
     return kq
@@ -721,7 +725,8 @@ def ban_do_to(id_: int, vao: LoToVao, ai: NguoiHienTai = ADMIN, phien: Session =
             noi_dung = base64.b64decode(t.noi_dung, validate=True)
         except (binascii.Error, ValueError):
             raise LoiApi(422, DU_LIEU_SAI, f'Tờ {t.so_to}: nội dung không phải base64.', truong='to') from None
-        kq[BDT.ap_to(phien, db, t.bo, t.so_to, t.sha256, noi_dung)] += 1
+        goc = {k: str((t.goc or {}).get(k) or '')[:300] for k in ('nguon', 'xuat_luc', 'sha_nguon', 'loi')} if t.goc is not None else None
+        kq[BDT.ap_to(phien, db, t.bo, t.so_to, t.sha256, noi_dung, goc)] += 1
     phien.flush()
     if kq['them'] or kq['sua']:
         BDT.bao_doi(phien, ai, db, 'day_len', {'to': kq})

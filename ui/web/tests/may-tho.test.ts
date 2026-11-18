@@ -6,7 +6,7 @@ import { cauDaXepOcr, cauLuuDaLam, cauMayDoc, cauTienDo, cauTrangThai, coKetQua,
   excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0, khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, locOcrLai, luuDaLam, moTa, motViec, nguCanhBuoc1,
   nhatKyViec, noiNhatKy, pdfMoiOcrLai, sauNhatKy, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc0, thanBuoc1,
   thoiGian, type NhatKyViec,
-  tinhTrangOcr, viecBuoc1DangChay, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
+  tinhTrangOcr, viecBuoc1DangChay, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
   type ViecTho } from '../src/components/may_tho/may-tho'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
@@ -397,15 +397,5 @@ describe('OCR chia cho nhiều máy thợ', () => {
     const goi = datFetch(() => json(viec('ocr', 'cho'), 201))
     await xepOcr(5, { don_vi: 'Thôn A', loai: 'gcn', ghi_de: false, ke_ca_da_lam: false, so_may: 3 })
     expect(goi[0]!.than).toEqual({ don_vi: 'Thôn A', loai: 'gcn', ghi_de: false, ke_ca_da_lam: false, so_may: 3 })
-  })
-})
-
-describe('đọc DGN ở máy thợ (trang Quản trị → Bộ bản đồ)', () => {
-  it('xếp đọc cả bộ hoặc các file đã chọn', async () => {
-    const goi = datFetch(() => json(viec('doc_ban_do', 'cho'), 201))
-    await xepDocBanDo(5, 'bo_a', false)
-    await xepDocBanDo(5, 'bo_a', true, ['dau_vao/ban_do/bo_a/DC81.dgn'])
-    expect(goi.map(g => g.than)).toEqual([{ bo: 'bo_a', ghi_de: false, dgn: [] },
-      { bo: 'bo_a', ghi_de: true, dgn: ['dau_vao/ban_do/bo_a/DC81.dgn'] }])
   })
 })
