@@ -7,11 +7,17 @@
 // Ô thêm của trang (Mở hồ sơ…): cột `rieng: true` + slot `#o-<khóa cột>`.
 // 13/11/2026 (bảng dùng chung — "tất cả table phải có cột stt"): cột STT ghim đầu bảng (`sttDau` = số dòng của các trang trước, trang
 // chia ở máy chủ); bấm tiêu đề cột phát `sap(cột)` — trang gửi lên máy chủ để sắp trên cả sổ, `sapTheo` là cột đang sắp để vẽ mũi tên.
-import { computed, ref, watch } from 'vue'
+// 18/11/2026 (gõ như Excel, như lưới Nhập đơn / chế độ Bảng của Rà soát OCR): ← → sang ô sửa được bên cạnh khi con trỏ chữ đã ở mép ô hoặc
+// cả ô đang bôi đen (huongRoiO); Ctrl / ⌘ + D chép ô phía trên; Ctrl / ⌘ + V một khối nhiều ô (chép từ Excel) trải sang phải / xuống dưới
+// trên các dòng đang có (luoi-dan.ts). Ô tìm theo data-dong / data-cot (dòng cuộn ảo không theo thứ tự DOM). Mọi thay đổi vẫn qua `sua`.
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
+import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
+import { huongRoiO, laKhoiDan, tachDan } from '../nhap_don/bo-cuc'
 import { ID_STT } from './bang/bang-du-lieu'
 import { daSua, giaTriO, type DemSua } from './dem-sua'
+import { cauDan, traiKhoi } from './luoi-dan'
 import { huongDong } from './luoi-phim'
 
 export interface CotSua {
@@ -90,27 +96,81 @@ function datGiaTri(d: Dong, cot: string, e: Event) {
 
 // 12/11/2026: Enter / ↓ sang ô gõ cùng cột ở dòng kế, Shift+Enter / ↑ dòng trước, bôi đen cả ô như lưới nhiều thửa của Nhập đơn (trước
 // đó Enter chỉ nhả ô). Rời ô là ô tự ghi giá trị (sự kiện change). Dòng kế chưa vẽ (cuộn ảo, hết trang) hoặc ô đó khóa: Enter chỉ nhả ô
-// như cũ, mũi tên để nguyên.
-function phimO(e: KeyboardEvent) {
+// như cũ, mũi tên để nguyên. Ô chọn giữ phím của nó (↑ ↓ ← → đổi giá trị) — chỉ nhận Ctrl + D, dán.
+const khung = useTemplateRef<HTMLElement>('khung')
+const khoaCuaDong = (i: number) => String(props.dong[i]?.[props.khoaDong] ?? '')
+/** Ô sửa được (input / select) của dòng `i` (vị trí trong `dong`), cột `cot` — chỉ ô đang vẽ. */
+function timO(i: number, cot: string): HTMLInputElement | HTMLSelectElement | null {
+  const ds = khung.value?.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`.gtdd-o[data-dong="${i}"]`) ?? []
+  return [...ds].find(o => o.dataset.cot === cot) ?? null
+}
+/** Ô sửa được kế bên trong cùng dòng (thứ tự trên màn hình), bỏ qua ô chỉ đọc. */
+function oNgang(o: HTMLElement, huong: 1 | -1): HTMLInputElement | HTMLSelectElement | null {
+  const ds = [...(o.closest('tr')?.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input.gtdd-o, select.gtdd-o') ?? [])]
+  const i = ds.indexOf(o as HTMLInputElement)
+  return i < 0 ? null : ds[i + huong] ?? null
+}
+function vaoO(o: HTMLInputElement | HTMLSelectElement) {
+  o.focus()
+  if (o instanceof HTMLInputElement) o.select()
+}
+/** Ctrl + D: ô (i, cot) nhận giá trị đang hiện của ô cùng cột ở dòng trên (kể cả giá trị chưa lưu). */
+function chepTren(i: number, cot: string, o: HTMLInputElement | HTMLSelectElement) {
+  const tren = props.dong[i - 1], d = props.dong[i]
+  if (!tren || !d || khoaCuaDong(i) === '') return
+  const v = giaTriO(props.dem, khoaCuaDong(i - 1), tren, cot)
+  o.value = v
+  emit('sua', khoaCuaDong(i), cot, v, d)
+  if (o instanceof HTMLInputElement) o.select()
+}
+function phimO(e: KeyboardEvent, i: number, cot: string) {
+  if (e.isComposing) return                             // đang gõ dấu tiếng Việt: Enter là chốt chữ
+  const o = e.target as HTMLInputElement | HTMLSelectElement
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
+    e.preventDefault()                                  // trình duyệt: Ctrl / ⌘ + D = đánh dấu trang
+    chepTren(i, cot, o)
+    return
+  }
+  if (!(o instanceof HTMLInputElement)) return          // ô chọn giữ phím của nó
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const ngang = huongRoiO(e.key, o.selectionStart, o.selectionEnd, o.value.length)
+    const den = ngang ? oNgang(o, ngang) : null
+    if (!den) return
+    e.preventDefault()
+    vaoO(den)
+    return
+  }
   const huong = huongDong(e)
   if (!huong) return
-  const o = e.target as HTMLInputElement
-  const td = o.closest('td')
-  const tr = td?.parentElement
-  const ke = (huong > 0 ? tr?.nextElementSibling : tr?.previousElementSibling) as HTMLTableRowElement | null | undefined
-  const den = td ? ke?.cells?.[td.cellIndex]?.querySelector<HTMLInputElement>('input.gtdd-o') : null
+  const den = timO(i + huong, cot)
   if (den) {
     e.preventDefault()
-    den.focus()
-    den.select()
+    vaoO(den)
   } else if (e.key === 'Enter') o.blur()
+}
+/** Ctrl + V một khối nhiều ô: trải sang các cột sửa được đang hiện, xuống các dòng đang có; một ô thì để ô tự dán như thường. */
+function dan(e: ClipboardEvent, i: number, cot: string) {
+  const khoi = tachDan(e.clipboardData?.getData('text/plain') ?? '')
+  if (!laKhoiDan(khoi)) return
+  e.preventDefault()
+  const cotSua = props.cot.filter(c => c.sua && !c.rieng && hienCot.value[c.khoa] !== false)
+  const kq = traiKhoi(khoi, i, props.dong.length, cot, cotSua, j => khoaCuaDong(j) === '')
+  for (const x of kq.o) {
+    const d = props.dong[x.dong]!
+    emit('sua', khoaCuaDong(x.dong), x.cot, x.moi, d)
+    const o = timO(x.dong, x.cot)
+    if (o && o !== e.target) o.value = x.moi
+  }
+  const dau = kq.o.find(x => x.dong === i && x.cot === cot)
+  if (dau) (e.target as HTMLInputElement | HTMLSelectElement).value = dau.moi
+  thongBao(cauDan(kq), kq.boDanhMuc || kq.ngoaiBang ? 'warning' : 'success')
 }
 
 const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c])))
 </script>
 
 <template>
-  <div class="gtdd-luoi flex flex-col gap-1">
+  <div ref="khung" class="gtdd-luoi flex flex-col gap-1">
     <div class="flex justify-end">
       <UDropdownMenu :items="menuCot" :content="{ align: 'end' }" :ui="{ content: 'max-h-96 overflow-auto' }">
         <UTooltip text="Ẩn / hiện cột">
@@ -143,14 +203,18 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
           <select v-if="c.luaChon" class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
                                                     'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"
                   :value="giaTriO(dem, String(row.original[khoaDong] ?? ''), row.original, c.khoa)" :aria-label="c.nhan"
-                  @change="datGiaTri(row.original, c.khoa, $event)">
+                  :data-dong="row.index" :data-cot="c.khoa"
+                  @change="datGiaTri(row.original, c.khoa, $event)" @keydown="phimO($event, row.index, c.khoa)"
+                  @paste="dan($event, row.index, c.khoa)">
             <option value="" />
             <option v-for="x in c.luaChon" :key="x" :value="x">{{ x }}</option>
           </select>
           <input v-else class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
                                            'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"
                  :value="giaTriO(dem, String(row.original[khoaDong] ?? ''), row.original, c.khoa)" :aria-label="c.nhan"
-                 @change="datGiaTri(row.original, c.khoa, $event)" @keydown="phimO" />
+                 :data-dong="row.index" :data-cot="c.khoa"
+                 @change="datGiaTri(row.original, c.khoa, $event)" @keydown="phimO($event, row.index, c.khoa)"
+                 @paste="dan($event, row.index, c.khoa)" />
         </template>
         <span v-else class="gtdd-o gtdd-o--khoa">{{ row.original[c.khoa] ?? '' }}</span>
       </template>

@@ -25,9 +25,10 @@ import { getPaginationRowModel, type Row, type Table } from '@tanstack/vue-table
 import Sortable from 'sortablejs'
 import { bieuTuong } from '../../../bieu-tuong'
 import type { Cot } from '../bang'
+import { docPhien, ghiPhien } from '../nho-phien'
 import {
-  CO_TRANG, CO_TRANG_MAC_DINH, ID_CHON, ID_KEO, ID_MO, ID_STT, NGUONG_AN_COT, NGUONG_TIM, cauSoDong, chu, doiCho, giaTriCot, giaTriKhac, giaTriSap,
-  khop, noiDungCsv, soSanh, soThuTu,
+  CO_TRANG, CO_TRANG_MAC_DINH, ID_CHON, ID_KEO, ID_MO, ID_STT, NGUONG_AN_COT, NGUONG_TIM, cauSoDong, chu, doiCho, docNhoLoc, giaTriCot, giaTriKhac,
+  giaTriSap, khop, noiDungCsv, soSanh, soThuTu,
 } from './bang-du-lieu'
 
 const props = withDefaults(defineProps<{
@@ -51,9 +52,10 @@ const props = withDefaults(defineProps<{
   moRongDuoc?: (d: T) => boolean
   keoTha?: boolean              // kéo thả đổi thứ tự dòng (phát sap-lai)
   onBam?: (d: T) => void        // @bam: bấm vào dòng
+  nhoLoc?: string               // khóa nhớ ô Tìm / lọc cột / trang / cỡ trang trong phiên của tab (sessionStorage, qua F5) — 18/11/2026
 }>(), { cao: 0, tenCsv: '', trong: 'Chưa có dữ liệu', dangTai: false, coTrang: CO_TRANG_MAC_DINH, xuongDong: false, nhoCot: '', khoaDong: '',
   chon: undefined, chonDuoc: () => true, nhanDong: () => 'dòng', goiYChon: '', nhanChon: '', khongTim: false, ghim: undefined, lopDong: undefined,
-  moRongDuoc: () => true, keoTha: false, onBam: undefined })
+  moRongDuoc: () => true, keoTha: false, onBam: undefined, nhoLoc: '' })
 const emit = defineEmits<{ 'update:chon': [string[]]; 'sap-lai': [T[]] }>()
 const slots = defineSlots<{ [ten: `o-${string}`]: (p: { dong: T; viTri: number }) => unknown } & {
   'mo-rong'?: (p: { dong: T }) => unknown; trong?: () => unknown }>()
@@ -126,9 +128,14 @@ const cotBang = computed<TableColumn<T>[]>(() => [
   })),
 ])
 
+// ---- nhớ tìm / lọc / trang trong phiên của tab (nhoLoc — bang-du-lieu.docNhoLoc): trang đã nhớ chờ tới khi bảng có dòng (dữ liệu
+// thường về sau khi bảng vẽ — lúc đó trang không về trang đầu như khi dữ liệu đổi)
+const nho = props.nhoLoc ? docNhoLoc(docPhien(`gtdd_bang:${props.nhoLoc}`), props.cot.filter(c => c.loc).map(c => c.khoa)) : null
+let trangCho: number | null = nho && !props.dong.length ? nho.trang : null
+
 // ---- tìm chung + lọc theo cột
-const tim = ref('')
-const locCot = ref<{ id: string; value: unknown }[]>([])
+const tim = ref(nho?.tim ?? '')
+const locCot = ref<{ id: string; value: unknown }[]>(nho?.loc ?? [])
 const cotLoc = computed(() => props.cot.filter(c => c.loc))
 const luaChonLoc = computed(() => Object.fromEntries(cotLoc.value.filter(c => c.loc === 'chon').map(c => [c.khoa, giaTriKhac(props.dong, c)])))
 function giaTriLoc(k: string) {
@@ -169,9 +176,19 @@ const menuCot = computed(() => [cotDuLieu.value.map(c => ({
 
 // ---- phân trang
 const chiaTrang = computed(() => props.coTrang > 0 && !props.keoTha)
-const phanTrang = ref({ pageIndex: 0, pageSize: props.coTrang || CO_TRANG_MAC_DINH })
+const phanTrang = ref({ pageIndex: nho?.trang ?? 0, pageSize: nho?.coTrang ?? (props.coTrang || CO_TRANG_MAC_DINH) })
 const trangOptions = { getPaginationRowModel: getPaginationRowModel(), autoResetPageIndex: false }
-watch([tim, locCot, () => props.dong], () => { phanTrang.value = { ...phanTrang.value, pageIndex: 0 } })
+watch([tim, locCot, () => props.dong], () => {
+  const p = trangCho !== null && props.dong.length ? trangCho : 0
+  if (props.dong.length) trangCho = null
+  phanTrang.value = { ...phanTrang.value, pageIndex: p }
+})
+if (props.nhoLoc) {
+  watch([tim, locCot, phanTrang], () => {
+    ghiPhien(`gtdd_bang:${props.nhoLoc}`, { tim: tim.value, loc: locCot.value, trang: trangCho ?? phanTrang.value.pageIndex,
+      co_trang: phanTrang.value.pageSize })
+  }, { deep: true })
+}
 const luaChonCoTrang: { label: string; value: number }[] = CO_TRANG.map(n => ({ label: `${n} dòng / trang`, value: n }))
 
 // ---- số dòng sau lọc (đếm qua bảng của UTable) → câu số dòng, số trang
