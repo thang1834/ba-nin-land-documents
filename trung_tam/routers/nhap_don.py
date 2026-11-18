@@ -32,6 +32,12 @@ POST /api/v1/dia-ban/{id}/nhap-don/mo-da-luu        quyền sửa — {id}: nạ
                                                     phần không đưa được vào form). Đơn đã chuyển vào OCR: mở được, kèm câu nhắc (Lưu
                                                     thay đổi gỡ kết quả OCR cũ, đơn về Đã lưu); đã hủy → 409
                                                     da_huy, không có ô nhập lẫn bản ghi app → 422 khong_co_form
+POST /api/v1/dia-ban/{id}/nhap-don/luu-ho-so        quyền sửa — {id, phien_ban, don_id}: hộp Lưu vào hồ sơ đơn ĐKĐĐ (18/11/2026, như
+                                                    POST /api/nhap-don/luu-ho-so của 8501): đơn VỪA lưu lên máy chủ (POST /dia-ban/{id}/don)
+                                                    ghi thẳng vào phiên ddk_<thôn> — hồ sơ, dòng Biểu 01 "Đã kiểm", hồ sơ quét đơn ĐKĐĐ,
+                                                    hẹn ghi sổ nền (trung_tam/don_phien.py) — rồi đơn thành Đã chuyển (không việc máy
+                                                    thợ). Mã đã OCR / đã có trong hồ sơ quét → 409 trung_ma; máy thợ đang OCR phiên đó →
+                                                    409 dang_ocr; đơn đã chuyển → 409 da_chuyen
 
 Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POST (không lên URL), trả lời no-store, không ghi nhật ký nội dung.
 
@@ -55,17 +61,20 @@ from typing import Literal
 from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from trung_tam import dong_bo
+from trung_tam import don_phien as DPT
+from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN
+from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.routers import don_dkdd as DK
 from trung_tam.routers import don_mo as DM
 from trung_tam.routers.don_dkdd import cau_hinh_cua, co_gt, cua_toi, ma_da_ocr
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
@@ -637,3 +646,76 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
                          'phien': _tt(phien, ai, d, p), 'co_chu_ky': don.tep_chu_ky_id is not None,
                          'ngay_don': ngay_don.strftime('%d/%m/%Y'), 'ma_khach': don.ma_khach, 'phien_ban': don.phien_ban,
                          'tu_dien_thoai': tu_dt, 'canh_bao': canh_bao}, headers=KHONG_LUU)
+
+
+# ------------------------------------------------------------------------------------------------------------ Lưu vào hồ sơ đơn ĐKĐĐ
+class LuuHoSoVao(BaseModel):
+    id: str = Field(min_length=1, max_length=40)    # đơn đã lưu (don_dkdd) — trang vừa lưu bằng POST /dia-ban/{id}/don
+    phien_ban: int                                  # bản vừa đọc (phản hồi của POST /don) — đơn đổi giữa chừng → 409 du_lieu_doi
+    don_id: str = Field('', max_length=40)          # đơn đang mở của trang: kết quả đọc thẻ CCCD (mã QR) cho dòng báo cáo
+
+
+CAU_DA_CHUYEN_HS = 'Đơn này đã ở trong phiên OCR đơn ĐKĐĐ (đã chuyển vào OCR) — không ghi lại.'
+
+
+def _cccd_cua(phien, request, ai, db, don_id):
+    """Kết quả đọc thẻ CCCD của đơn đang mở `don_id` (so, ho_ten, ngay_sinh, gioi_tinh, dia_chi, nguon — như cccd_cua của 8501); đơn của
+    người khác / đã đóng / chưa có thẻ → {} (dòng báo cáo ghi thiếu CCCD như Bước 4)."""
+    if not don_id:
+        return {}
+    d = _don_cua_toi(phien, ai, db.id, _id_don(don_id))
+    if d is None:
+        return {}
+    kho, kd = _kho_don(request)
+    return dict(_xu_ly(phien, kho, kd, d).get('cccd') or {})
+
+
+@router.post('/dia-ban/{id_}/nhap-don/luu-ho-so')
+def luu_ho_so(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
+    """Lưu vào hồ sơ đơn ĐKĐĐ (18/11/2026 — hộp cùng tên của trang trên máy, POST /api/nhap-don/luu-ho-so của 8501): đơn đã lưu `id` (vừa
+    Lưu lên máy chủ — có PDF đơn + ô nhập đã giữ ở form.than) ghi THẲNG vào phiên ddk_<thôn>: hồ sơ (JSON + PDF), dòng Biểu 01 "Đã
+    kiểm" (không OCR, không rà soát), hồ sơ quét đơn ĐKĐĐ của thôn, hẹn ghi sổ theo dõi nền (trung_tam/don_phien.ghi_phien) — rồi đơn
+    thành Đã chuyển như lúc Chuyển vào OCR xong (chuyen.nguon 'nhap_don', không việc máy thợ). Đơn của người khác / không có → 404; đã
+    hủy → 409 da_huy; đã chuyển → 409 da_chuyen; phien_ban lệch → 409 du_lieu_doi; mã đã OCR / đã có trong hồ sơ quét → 409 trung_ma;
+    máy thợ đang OCR phiên đó → 409 dang_ocr; chưa ghi gì khi bị từ chối. → đơn (ra_don) + 'phien' {phien, so_dong}."""
+    db = _dia_ban(phien, ai, id_, 'sua')
+    kho = request.app.state.kho_tep
+    if kho is None:
+        raise LoiApi(503, 'chua_cau_hinh', 'Máy chủ chưa cấu hình kho tệp — báo quản trị viên.')
+    cu = dong_bo.lap_lai(phien, ai, lap)
+    if cu is not None:
+        return cu
+    don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(vao.id, 'id'), M.DonDkdd.dia_ban_id == id_)
+                        .with_for_update()).scalar()
+    if don is None or not cua_toi(ai, don):
+        raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
+    if don.trang_thai == 'huy':
+        raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
+    if don.trang_thai == 'da_chuyen':
+        raise LoiApi(409, 'da_chuyen', CAU_DA_CHUYEN_HS, hien_tai=DK.ra_don(don))
+    if vao.phien_ban != don.phien_ban:
+        raise LoiApi(409, DU_LIEU_DOI, 'Đơn này vừa được người khác sửa — chưa ghi vào hồ sơ; bấm lại đơn ở cột Theo ngày để lấy bản mới.',
+                     hien_tai=DK.ra_don(don))
+    if not don.tep_don_id:
+        raise LoiApi(422, 'chua_co_tep', 'Đơn này chưa có file PDF đơn — lưu lại đơn rồi thử lại.')
+    luu = (don.form or {}).get('than')
+    if not isinstance(luu, dict) or not luu.get('mau'):
+        raise LoiApi(422, 'khong_co_form', 'Đơn này lưu không kèm nội dung form (đơn điện thoại gửi) — sửa đơn rồi lưu lại, hoặc bấm Chuyển '
+                                          'vào OCR.')
+    try:
+        than = DonWeb(mau=luu['mau'], du_lieu=luu.get('du_lieu') or {})
+    except ValueError:
+        raise LoiApi(422, 'khong_co_form', 'Nội dung form đã lưu của đơn này không đọc được — bấm Chuyển vào OCR.') from None
+    kinh_gui, dia_danh, ch = _noi(phien, db)
+    mau, d = _chuan_bi(than, kinh_gui, dia_danh)
+    ket = DPT.ghi_phien(phien, kho, ai, db, don, mau, d, _cccd_cua(phien, request, ai, db, vao.don_id), db.ma_xa or ch.get('ma_xa') or '')
+    luc = datetime.now(TN.GIO_VN).isoformat(timespec='seconds')
+    don.trang_thai, don.chuyen = 'da_chuyen', {'luc': luc, 'tep': ket['tep'], 'nguon': 'nhap_don', 'phien': ket['phien']}
+    don.phien_ban, don.sua_luc = don.phien_ban + 1, func.now()
+    phien.flush()
+    nhat_ky.ghi(phien, ai, 'luu_ho_so', DK.DOI_TUONG, don.id, sau={'ma': don.ma, 'phien': ket['phien'], 'so_dong': ket['so_dong']},
+                dia_ban_id=id_)
+    DK._phat(phien, 'sua', don)
+    phien.refresh(don)
+    return dong_bo.tra_loi(phien, lap, 200, {**DK.ra_don(don, DK._sha_cua(phien, [don])),
+                                             'phien': {'phien': ket['phien'], 'so_dong': ket['so_dong']}})
