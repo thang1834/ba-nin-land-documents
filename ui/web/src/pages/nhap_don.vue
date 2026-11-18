@@ -56,7 +56,8 @@ import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
 import {
-  boSungCccdTt, cauDaCo, type DungDon, dungDon, goiWeb, kyBuDonTt, napAnhDon, taiTepLen, taoCauNoi, thanLuuDon,
+  boSungCccdTt, cauDaCo, type DaCoTt, type DungDon, dungDon, ghiVaoHoSoTt, goiWeb, type KiemLuu, kiemTuDungDon, kyBuDonTt, luuVaoHoSoTt,
+  napAnhDon, taiTepLen, taoCauNoi, thanLuuDon, thieuTuLoi,
 } from '../components/nhap_don/don-tt'
 import { laWeb } from '../api/la-web'
 import { layPhien, type PhienTrungTam, trungTam } from '../api/trung-tam'
@@ -86,7 +87,9 @@ import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam
 
 // Bản web (GĐ9-3): giấy dựng trên máy chủ trung tâm (don-tt.ts: goiWeb, dungDon, napAnhDon); phiên đơn = đơn đang mở trên máy
 // chủ — điện thoại ghép gửi ảnh, tripod chụp, ảnh chọn từ file / Ký trên màn hình (hộp Lưu lên máy chủ) đều vào đó, máy chủ xử lý ảnh;
-// không có Lưu vào hồ sơ, Mở thư mục, cột Theo ngày trên máy. Nơi làm luôn = Máy chủ trung tâm, đơn lưu lên máy chủ như trong app.
+// không có Mở thư mục, cột Theo ngày trên máy. Nơi làm luôn = Máy chủ trung tâm, đơn lưu lên máy chủ như trong app. 18/11/2026: nút Lưu
+// vào hồ sơ (hộp "Lưu vào hồ sơ đơn ĐKĐĐ" như trên máy) — lưu lên máy chủ rồi ghi thẳng vào phiên ddk_<thôn> trên máy chủ, dòng Biểu 01
+// Đã kiểm, không OCR (don-tt.ts: luuVaoHoSoTt — POST …/nhap-don/luu-ho-so); ô tích bản in gộp tải PDF từ máy chủ (…/nhap-don/pdf).
 const laTrangWeb = laWeb()
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 // 18/11/2026 (người dùng: "hover vào chỉ hiện là lưu thôi", "hover vào thì hiện đơn mới thôi"): tooltip hàng nút chỉ còn tên nút, phím
@@ -95,6 +98,7 @@ const laTrangWeb = laWeb()
 const NUT_IN = 'In đơn'
 const PHIM_IN = ['meta', 'P']
 const NUT_LUU = 'Lưu'
+const NUT_LUU_HO_SO = 'Lưu vào hồ sơ'               // bản web: hộp Lưu vào hồ sơ đơn ĐKĐĐ (ghi thẳng phiên ddk_<thôn> trên máy chủ)
 const NUT_THU_MUC = 'Mở thư mục'
 const MUC_HO_SO = 'Hồ sơ của đơn đang nhập'
 const MUC_CAC_DON = 'Các đơn đã lưu'
@@ -730,17 +734,36 @@ onBeforeUnmount(() => window.removeEventListener('keydown', phimChup))
 // ---- Lưu vào hồ sơ: hộp thoại kiểm trên đúng thân lúc mở (mã / thôn khớp với điều đang hiện), Lưu gửi lại thân đó + thôn.
 // 11/11/2026 (người dùng): thiếu chữ ký / thẻ không chặn — chỉ cảnh báo; thẻ chọn được từ file máy (ảnh / PDF, nạp vào phiên đơn như
 // điện thoại gửi); hồ sơ đã lưu thiếu CCCD → nút Bổ sung CCCD; ô tích tải luôn bản in gộp đơn + CCCD (PDF) sau khi lưu.
-interface KiemLuu {
-  ma: string; thon: string[]; thon_mac_dinh: string; thieu: string[]
-  anh: { chu_ky: boolean; truoc: boolean; sau: boolean }; canh_bao: string[]; da_co: { thon: string; co_gt: boolean } | null
-  sua: { id: string; ma: string; thon: string } | null          // đang sửa đơn đã lưu này: Lưu = thay hồ sơ của nó
-}
+// Bản web (18/11/2026): cùng hộp, kiểm bằng dung-don chi_kiem của máy chủ trung tâm (kiemTuDungDon; thiếu mã xã / tờ / thửa → danh
+// sách "Chưa lưu được"), da_co đầy đủ của máy chủ ở daCoWeb (câu cauDaCo, nút Bổ sung CCCD), Lưu = luuWeb.
 const moLuu = ref(false)
+const daCoWeb = ref<DaCoTt | null>(null)
 const kiem = ref<KiemLuu | null>(null)
 const thonLuu = ref('')
 const taiGop = ref(false)
 let thanLuu: (typeof duLieu.value & { sua_id: string; form: Record<string, unknown> }) | null = null
-async function kiemLai() {
+/** Thân gửi máy chủ trung tâm (bỏ sua_id / form của thân 8501). */
+function thanWeb() {
+  const { sua_id: _s, form: _f, ...w } = thanLuu!
+  return w
+}
+async function kiemLai(): Promise<KiemLuu | null> {
+  if (laTrangWeb) {
+    const db = nl.tt.diaBanId
+    if (db == null || !thanLuu) return null
+    const s = suaTt.value
+    try {
+      const k = await dungDon(db, { ...thanWeb(), chi_kiem: true, ...(s ? { sua_id: s.id } : {}) })
+      daCoWeb.value = k.da_co ?? null
+      kiem.value = kiemTuDungDon(k, don.tt?.anh, s ? { id: s.id, ma: s.ma, thon: s.thon } : null)
+    } catch (e) {
+      const thieu = thieuTuLoi(e)
+      if (!thieu) throw e
+      daCoWeb.value = null
+      kiem.value = { ...kiemTuDungDon({ ma: '', thon: '', thon_ds: [], canh_bao: [], da_co: null }, undefined, null), thieu }
+    }
+    return kiem.value
+  }
   const k = await api.post<KiemLuu>('/api/nhap-don/luu-ho-so/kiem', thanLuu)
   kiem.value = k
   return k
@@ -749,13 +772,16 @@ const moHopLuu = useHanhDong(async () => {
   thanLuu = { ...duLieu.value, giay: 'don', sua_id: sua.value?.id ?? '', form: chupForm() }      // lưu luôn là đơn
   kiem.value = null
   const k = await kiemLai()
+  if (!k) return
   thonLuu.value = k.sua?.thon && k.thon.includes(k.sua.thon) ? k.sua.thon
     : k.da_co?.thon && k.thon.includes(k.da_co.thon) ? k.da_co.thon
       : k.thon.includes(k.thon_mac_dinh) ? k.thon_mac_dinh : (k.thon[0] ?? '')
   moLuu.value = true
 })
 // Hồ sơ đã lưu thiếu CCCD và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD (chỉ thêm "<Mã> - GT.pdf" + cập nhật phiên)
-const boSung = computed(() => !kiem.value?.sua && !!kiem.value?.da_co && !kiem.value.da_co.co_gt && (kiem.value.anh.truoc || kiem.value.anh.sau))
+// bản web: như boSungTt — đơn đó còn Đã lưu (chưa chuyển vào OCR) và là của mình
+const boSung = computed(() => !kiem.value?.sua && !!kiem.value?.da_co && !kiem.value.da_co.co_gt && (kiem.value.anh.truoc || kiem.value.anh.sau)
+  && (!laTrangWeb || (daCoWeb.value?.trang_thai === 'da_luu' && !daCoWeb.value.cua_nguoi_khac)))
 const NHAN_ANH = { chu_ky: 'Chữ ký', truoc: 'Mặt trước CCCD', sau: 'Mặt sau CCCD' } as const
 // nhãn nút hộp thoại (hằng để test khớp nhãn tài liệu quét được — tests/quet_nhan_vue không đọc :label="biểu thức")
 const NUT_BO_SUNG = 'Bổ sung CCCD'
@@ -826,6 +852,7 @@ interface KetQuaLuu {
   lech_chu?: number
 }
 const luu = useHanhDong(async () => {
+  if (laTrangWeb) { await luuWeb(); return }
   const r = await api.post<KetQuaLuu>('/api/nhap-don/luu-ho-so', { ...thanLuu, thon: thonLuu.value, bo_sung: boSung.value })
   moLuu.value = false
   // 12/11/2026 (người dùng: "sau khi lưu vào hồ sơ thì tự động đơn mới luôn"): lưu xong (lưu mới, lưu thay đổi, bổ sung CCCD) form về
@@ -843,6 +870,48 @@ const luu = useHanhDong(async () => {
     await api.taiFilePost('/api/nhap-don/pdf', thanLuu, tenPdf)
   }
 })
+
+// Bản web (18/11/2026): Lưu / Lưu thay đổi = lưu lên máy chủ rồi ghi thẳng vào phiên ddk_<thôn> (luuVaoHoSoTt); Bổ sung CCCD = như hộp
+// Lưu lên máy chủ rồi ghi đơn vào phiên. Bản in gộp tải TRƯỚC khi đóng đơn đang mở (máy chủ chèn ảnh của đơn đang mở vào PDF).
+async function luuWeb() {
+  const db = nl.tt.diaBanId
+  if (!thanLuu || db == null) return
+  const w = thanWeb()
+  const dangSua = suaTt.value
+  let loiPhien = ''
+  let lech = 0
+  try {
+    if (boSung.value && daCoWeb.value) {
+      loiPhien = await ghiVaoHoSoTt(db, await boSungCccdTt(db, daCoWeb.value, w), don.id)
+    } else {
+      const r = await luuVaoHoSoTt(db, w, thonLuu.value, thanLuu.form, dangSua)
+      loiPhien = r.loiPhien
+      lech = r.don.lech_chu ?? 0
+    }
+  } catch (e) {
+    // máy chủ không ghi (đơn đang sửa vừa chuyển / người khác vừa sửa, mã vừa có đơn…): cột nạp lại, hộp lấy lại tình trạng mới
+    if (e instanceof LoiApi && e.status === 409) {
+      void cotTt.value?.nap()
+      if (dangSua && (e.ma === 'da_chuyen' || e.ma === 'du_lieu_doi')) moLuu.value = false
+      else await kiemLai().catch(() => undefined)
+    }
+    throw e
+  }
+  moLuu.value = false
+  if (taiGop.value) {
+    try {
+      await trungTam.taiFilePost(`/api/v1/dia-ban/${db}/nhap-don/pdf`, w, (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf'))
+    } catch (e) {
+      thongBao(e instanceof LoiApi ? e.loi : 'Chưa tải được bản in gộp — đơn đã lưu, mở đơn ở cột Theo ngày để in.', 'warning', 8)
+    }
+  }
+  await cauNoi.dong()
+  veDonMoi()
+  void cotTt.value?.nap()
+  if (loiPhien) thongBao(loiPhien, 'warning', 10)
+  else thongBao('Đã lưu', 'success')
+  if (lech) thongBao(cauLechChu(lech), 'info', 8)
+}
 
 // ---- phím tắt (18/11/2026). Ctrl / ⌘ + S (vỏ ứng dụng gọi lệnh `luu` của trang) và Ctrl / ⌘ + Enter mở hộp Lưu như bấm nút Lưu — vẫn
 // qua hộp (chọn thôn, xem cảnh báo), nhưng nút chính của hộp có sẵn tiêu điểm nên Enter là lưu. Alt + N = Đơn mới (cả khi đang gõ trong
@@ -1189,6 +1258,10 @@ usePhimTrang(() => [
                 <UButton :icon="bieuTuong('tai_len')" color="neutral" variant="ghost" :aria-label="NUT_LUU" :loading="moHopLuuTt.dang.value"
                          @click="moHopLuuTt.chay()" />
               </UTooltip>
+              <UTooltip v-if="laTrangWeb" :text="NUT_LUU_HO_SO">
+                <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" :aria-label="NUT_LUU_HO_SO" :loading="moHopLuu.dang.value"
+                         @click="moHopLuu.chay()" />
+              </UTooltip>
               <UPopover v-if="md.dien_thoai && !trenTt" v-model:open="moThuMuc">
                 <UTooltip :text="NUT_THU_MUC">
                   <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :aria-label="NUT_THU_MUC" :loading="moTm.dang.value" />
@@ -1308,11 +1381,14 @@ usePhimTrang(() => [
               </ul>
               <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ x.replaceAll('<Mã>', kiem.ma) }}</li></ul>
               <p v-if="kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">
-                Thay hồ sơ đã lưu «{{ kiem.sua.ma }}» (thôn {{ kiem.sua.thon }})<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu"> bằng «{{ kiem.ma }}» ở thôn {{ thonLuu }}</template>: ghi lại «{{ kiem.ma }} - GCN.pdf»{{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf»` : '' }}, dòng báo cáo mới (Đã kiểm) vào phiên ddk_&lt;thôn&gt;. Không xóa gì: file cũ dời vào thư mục _cu_ của đơn, dòng báo cáo cũ đặt Loại bỏ.
+                Thay hồ sơ đã lưu «{{ kiem.sua.ma }}» (thôn {{ kiem.sua.thon }})<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu"> bằng «{{ kiem.ma }}» ở thôn {{ thonLuu }}</template>: ghi lại «{{ kiem.ma }} - GCN.pdf»{{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf»` : '' }}, dòng báo cáo mới (Đã kiểm) vào phiên ddk_&lt;thôn&gt;. {{ laTrangWeb ? 'Không xóa gì: dòng báo cáo cũ (nếu có) đặt Loại bỏ.' : 'Không xóa gì: file cũ dời vào thư mục _cu_ của đơn, dòng báo cáo cũ đặt Loại bỏ.' }}
               </p>
-              <p v-if="kiem.da_co" class="text-xs" :class="boSung ? '' : 'text-error'">
+              <!-- bản web: câu của hộp Lưu lên máy chủ (đơn của người khác, mã đã OCR, đơn đã chuyển…) -->
+              <p v-if="laTrangWeb && daCoWeb" class="text-xs" :class="boSung ? '' : 'text-error'">{{ cauDaCo(kiem.ma, daCoWeb, boSung) }}</p>
+              <p v-else-if="kiem.da_co" class="text-xs" :class="boSung ? '' : 'text-error'">
                 Hồ sơ {{ kiem.ma }} đã lưu ở thôn {{ kiem.da_co.thon }}{{ kiem.da_co.co_gt ? ' (đủ CCCD) — Lưu sẽ bị từ chối, không đè.' : boSung ? ' nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm «' + kiem.ma + ' - GT.pdf» và cập nhật dòng báo cáo.' : ' nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.' }}
               </p>
+              <p v-else-if="!kiem.sua && laTrangWeb" class="text-xs text-[var(--gtdd-chu-phu)]">Ghi «{{ kiem.ma }} - GCN.pdf» (đơn){{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf» (CCCD)` : '' }} lên máy chủ vào hồ sơ đơn ĐKĐĐ của thôn {{ thonLuu }} và ghi luôn dòng báo cáo (Đã kiểm) vào phiên ddk_&lt;thôn&gt; — không OCR lại, không phải rà soát.</p>
               <p v-else-if="!kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">Ghi «{{ kiem.ma }} - GCN.pdf» (đơn){{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf» (CCCD)` : '' }} vào dau_vao/bieu_mau_da_ky/{{ thonLuu }}/{{ kiem.ma }}/ và ghi luôn dòng báo cáo (Đã kiểm) vào phiên ddk_&lt;thôn&gt; — không OCR lại, không phải rà soát.</p>
               <UCheckbox v-model="taiGop" label="Tải luôn bản in gộp đơn + CCCD (một file PDF) sau khi lưu" />
             </template>

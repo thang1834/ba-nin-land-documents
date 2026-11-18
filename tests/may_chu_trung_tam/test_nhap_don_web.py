@@ -837,6 +837,126 @@ def test_huy_va_ky_bu_don_da_chuyen_da_ocr(may_khach, nv, dia_ban, chua_the, phi
     assert dong.trang_thai == 'Loại bỏ' and 'đã hủy ở trang Nhập đơn' in dong.ghi_chu
 
 
+# ------------------------------------------------------------------------------------------------------------ Lưu vào hồ sơ đơn ĐKĐĐ (18/11/2026)
+def _pdf_mau(mau):
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new('RGB', (595, 842), mau).save(b, 'PDF')
+    return b.getvalue()
+
+
+@pytest.fixture
+def pdf_that(monkeypatch):
+    """PDF đơn / trang CCCD thật (một trang mỗi file) — ingest của Bước 4 đọc được số trang."""
+    DD = ND.loi()[0]
+    monkeypatch.setattr(DD, 'tim_trinh_duyet', lambda: '/trinh/duyet')
+    monkeypatch.setattr(DD, 'pdf_tu_html', lambda h, *a, **k: _pdf_mau((250, 250, 250)))
+    monkeypatch.setattr(DD, 'tach_pdf', lambda pdf_, so_trang_cuoi=1: (_pdf_mau((255, 255, 255)), _pdf_mau((200, 210, 220))))
+
+
+def _luu_ho_so(kh, h, db, don, don_id=''):
+    return kh.post(_url(db, 'luu-ho-so'), headers=h, json={'id': str(don['id']), 'phien_ban': don['phien_ban'], 'don_id': don_id})
+
+
+def _phien_moi_du_anh(kh, h, db):
+    p = kh.post(_url(db, 'phien'), headers=h, json={}).json()
+    for loai, du_lieu in (('truoc', _anh()), ('sau', _anh()), ('chu_ky', _chu_ky())):
+        assert _nap(kh, h, db, p['id'], loai, du_lieu).status_code == 200
+    return p['id']
+
+
+def test_luu_vao_ho_so_ghi_thang_phien_ddk_da_kiem(may_khach, nv, xem, dia_ban, kho, the_gia, pdf_that, phien):
+    """Như hộp Lưu vào hồ sơ đơn ĐKĐĐ trên máy (core/don_phien.ghi_phien): đơn vừa Lưu lên máy chủ → hồ sơ (JSON nguon nhap_don + hai PDF)
+    vào phiên ddk_<thôn>, một dòng Biểu 01 "Đã kiểm" (họ tên / số thẻ đọc từ mã QR của phiên đơn), hai PDF vào hồ sơ quét đơn ĐKĐĐ của
+    thôn, manifest + tổng kết của phiên; đơn thành Đã chuyển (không việc máy thợ), cột Theo ngày không còn đơn chờ chuyển."""
+    from sqlalchemy import select
+    from core import don_phien as DP
+    don_id = _phien_moi_du_anh(may_khach, nv, dia_ban)
+    don = _luu_don(may_khach, nv, dia_ban, don_id)
+    assert don.status_code == 201, don.text
+    don = don.json()
+    assert may_khach.post(_url(dia_ban, 'luu-ho-so'), headers=xem, json={'id': str(don['id']), 'phien_ban': don['phien_ban']}).status_code == 403
+    r = _luu_ho_so(may_khach, nv, dia_ban, {**don, 'phien_ban': don['phien_ban'] + 3}, don_id)
+    assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi'
+    r = _luu_ho_so(may_khach, nv, dia_ban, don, don_id)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j['trang_thai'] == 'da_chuyen' and j['phien'] == {'phien': 'ddk_mot', 'so_dong': 1} and j['chuyen']['nguon'] == 'nhap_don'
+    assert 'viec_id' not in j['chuyen'] and [t['ten'] for t in j['chuyen']['tep']] == [f'{don["ma"]} - GCN.pdf', f'{don["ma"]} - GT.pdf']
+    phien.expire_all()
+    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == 'ddk_mot')).scalar_one()
+    assert len(po.manifest['files']) == 2 and po.manifest['don_vi'] == 'Một' and po.tong_ket['loai'] == 'DDK'
+    hs = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalar_one()
+    assert hs.ma == don['ma'] and hs.ket_qua['nguon'] == DP.NGUON and hs.ket_qua['rows'][0]['_id'] == f'{don["ma"]}#1'
+    assert sorted(t.ten for t in phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars()) == [
+        f'{don["ma"]} - GCN.pdf', f'{don["ma"]} - GT.pdf']
+    dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalar_one()
+    assert (dong.bang, dong.ma_dong, dong.trang_thai, dong.ghi_chu) == ('ra_soat.xlsx', f'{don["ma"]}#1', 'Đã kiểm', DP.GHI_CHU_NHAP_DON)
+    assert dong.gia_tri['C'] == don['ma'] and dong.gia_tri['I'] == SO_GIA
+    quet = sorted(phien.execute(select(M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.dia_ban_id == dia_ban.id,
+                                                                                  M.HoSoQuet.loai == 'ddk')).all())
+    assert quet == [('Một', f'{don["ma"]}/{don["ma"]} - GCN.pdf'), ('Một', f'{don["ma"]}/{don["ma"]} - GT.pdf')]
+    assert phien.execute(select(M.Viec).where(M.Viec.dia_ban_id == dia_ban.id, M.Viec.loai == 'ocr')).first() is None
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()
+    assert ds['tong']['chua_chuyen'] == 0
+    # đã chuyển: không ghi lại
+    r = _luu_ho_so(may_khach, nv, dia_ban, j, don_id)
+    assert r.status_code == 409 and r.json()['ma'] == 'da_chuyen'
+    # hủy đơn → phần ở OCR gỡ như đơn đã chuyển (dòng Loại bỏ, hồ sơ + hồ sơ quét bỏ); lưu lại cùng mã → ID dòng đánh tiếp #2
+    h = may_khach.delete(f'/api/v1/don/{j["id"]}?phien_ban={j["phien_ban"]}', headers=nv)
+    assert h.status_code == 200 and h.json()['go_ocr']['phien'] == [{'phien': 'ddk_mot', 'so_dong': 1}], h.text
+    lai = _luu_don(may_khach, nv, dia_ban, don_id, ma_khach='web-don-lai').json()
+    r = _luu_ho_so(may_khach, nv, dia_ban, lai, don_id)
+    assert r.status_code == 200, r.text
+    phien.expire_all()
+    dong = {d.ma_dong: d.trang_thai for d in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalars()}
+    assert dong == {f'{don["ma"]}#1': 'Loại bỏ', f'{don["ma"]}#2': 'Đã kiểm'}
+
+
+def test_luu_vao_ho_so_tu_choi_khi_dang_ocr_hay_trung_ho_so_quet(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien):
+    """Máy thợ đang OCR phiên ddk_<thôn> → 409 dang_ocr; mã đã có trong hồ sơ quét đơn ĐKĐĐ (thôn khác) → 409 trung_ma; không ghi gì, đơn
+    vẫn Đã lưu (bấm Chuyển vào OCR được)."""
+    from sqlalchemy import func, select
+    don = _luu_don(may_khach, nv, dia_ban).json()
+    v = M.Viec(dia_ban_id=dia_ban.id, loai='ocr', khoa_trung='ocr:ddk_mot', trang_thai='dang_lam', tham_so={})
+    phien.add(v)
+    phien.commit()
+    r = _luu_ho_so(may_khach, nv, dia_ban, don)
+    assert r.status_code == 409 and r.json()['ma'] == 'dang_ocr'
+    v.trang_thai = 'xong'
+    t = M.Tep(sha256='a' * 64, co=3)
+    phien.add(t)
+    phien.flush()
+    phien.add(M.HoSoQuet(dia_ban_id=dia_ban.id, loai='ddk', don_vi='Hai', duong=f'{don["ma"]}/{don["ma"]} - GCN.pdf', tep_id=t.id))
+    phien.commit()
+    r = _luu_ho_so(may_khach, nv, dia_ban, don)
+    assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and 'thôn Hai' in r.json()['loi']
+    phien.expire_all()
+    assert phien.execute(select(func.count()).select_from(M.RaSoatDong)).scalar() == 0
+    assert phien.get(M.DonDkdd, don['id']).trang_thai == 'da_luu'
+
+
+def test_luu_vao_ho_so_doi_chieu_so_theo_doi(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien):
+    """Dòng đối chiếu sổ theo dõi trong CSDL như Bước 4 (don_dkdd.doi_chieu_so) — chỉ các thửa của đơn được dựng thành file sổ."""
+    from sqlalchemy import select
+    for i, (to, thua, chu) in enumerate((('23', '67', 'Nguyễn Văn Thử'), ('23', '99', 'Khác'))):
+        phien.add(M.TheoDoiThua(dia_ban_id=dia_ban.id, tab='THEO DÕI', ma_to_thua=f'{to}-{thua}', thu_tu=i,
+                                gia_tri={'Số tờ bản đồ': to, 'Số thứ tự thửa đất': thua, 'Chủ sử dụng xác minh': chu}))
+    phien.commit()
+    don = _luu_don(may_khach, nv, dia_ban, _phien_moi_du_anh(may_khach, nv, dia_ban)).json()
+    assert _luu_ho_so(may_khach, nv, dia_ban, don).status_code == 200
+    hs = phien.execute(select(M.HoSo)).scalar_one()
+    assert 'khớp sổ theo dõi' in hs.ket_qua['rows'][0]['_rel'] and hs.ket_qua['khop_so'] == 1
+    # thửa không có trong sổ (lọc ra sổ không dòng nào): cảnh báo như Bước 4 (_luu_don giữ form.than của thửa 67 — đổi sổ cho khỏi khớp)
+    for b in phien.execute(select(M.TheoDoiThua)).scalars():
+        b.gia_tri = {**b.gia_tri, 'Số thứ tự thửa đất': '7' + b.gia_tri['Số thứ tự thửa đất']}
+    phien.commit()
+    khac = _luu_don(may_khach, nv, dia_ban, ma_khach='web-don-68', du_lieu={'thua': '68'}).json()
+    assert _luu_ho_so(may_khach, nv, dia_ban, khac).status_code == 200
+    hs = phien.execute(select(M.HoSo).where(M.HoSo.ma == khac['ma'])).scalar_one()
+    assert hs.ket_qua['khop_so'] == 0 and any('không có trong sổ theo dõi' in x for x in hs.ket_qua['rows'][0]['_issues'])
+
+
 # ------------------------------------------------------------------------------------------------------------ dấu phân loại Bước 1
 def test_tra_thua_buoc_1(may_khach, xem, dia_ban, phien):
     from core import ban_do as BD
