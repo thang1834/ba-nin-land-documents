@@ -2,7 +2,7 @@
 // MapView — bản đồ Leaflet 1.9.4 một tờ (thành phần dùng chung, quy-uoc.md mục 6). Logic ở ban-do/ban-do-leaflet.ts (chép gần nguyên
 // văn JS folium cũ). Một bản đồ sống suốt trang: đổi `du-lieu` chỉ thay lớp thửa (không nháy, giữ toàn màn hình, khung nhìn theo tờ).
 // `dang-nap`: câu hiện giữa khung trong lúc trang chờ máy chủ trả tờ ('' = ẩn).
-// `tat-ca-to`: các tờ của lớp tất cả tờ (công tắc "Hiện tất cả tờ"; [] = tắt) — trang giữ danh sách nên bản đồ dựng lại vẫn đủ tờ.
+// `tat-ca-to`: các tờ của lớp tất cả tờ (ô Phạm vi Cả xã / thôn; [] = Không) — trang giữ danh sách nên bản đồ dựng lại vẫn đủ tờ.
 // Sự kiện: chon-thua (thuộc tính feature, bộ 'chinh' | 'phu' | 'tat_ca' — thửa của tờ khác), doi-to (ô tìm "tờ_thửa" sang tờ khác), full
 // (toàn màn hình, cột phải hiện), mo-thua (tờ, mã — bấm dòng của danh sách tìm theo tên chủ).
 // `tim-chu`: hàm trang gọi GET /api/ban-do/tim-chu khi ô tìm gõ tên chủ.
