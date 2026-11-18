@@ -62,7 +62,7 @@ beforeEach(() => {
 afterEach(() => { datBase(null); trangThai.nguCanh = null; trangThai.khoiDong = null })
 
 describe('trang Bản đồ theo thôn đang chọn ở đầu trang', () => {
-  it('trên máy: đổi thôn khi trang đang mở → Phạm vi theo thôn mới, không giữ lựa chọn đặt lúc ở thôn cũ', async () => {
+  it('trên máy: Phạm vi mặc định Không; đổi thôn khi đang xem nhiều tờ → theo thôn mới, không giữ lựa chọn đặt lúc ở thôn cũ', async () => {
     let nhieuTo: string[] = []
     vi.spyOn(api, 'get').mockImplementation(((url: string, tham: Record<string, unknown> = {}) => {
       if (url.endsWith('/tong-quan')) return Promise.resolve(tongQuan())
@@ -72,10 +72,12 @@ describe('trang Bản đồ theo thôn đang chọn ở đầu trang', () => {
     }) as typeof api.get)
     trangThai.nguCanh = { ...NC, tdp: 'Thôn B' }
     const w = await dung()
-    await w.get('button[role="switch"]').trigger('click')
-    await flushPromises()
     const pv = () => cacO(w).at(-1)!
-    expect(pv().props('modelValue')).toBe('Thôn B')
+    expect(pv().props('modelValue')).toBe('__khong_pv__')        // mặc định Không: xem lẻ từng tờ (18/11/2026)
+    expect(nhieuTo).toEqual([])
+    pv().vm.$emit('update:modelValue', 'Thôn B')
+    await flushPromises()
+    expect(nhieuTo.at(-1)).toBe('2')
     pv().vm.$emit('update:modelValue', '__ca_xa__')              // tự xem cả xã trong lúc ở Thôn B
     await flushPromises()
     nhieuTo = []
@@ -88,6 +90,13 @@ describe('trang Bản đồ theo thôn đang chọn ở đầu trang', () => {
     w.unmount()
     const w2 = await dung()
     expect(cacO(w2).at(-1)!.props('modelValue')).toBe('Thôn B')
+    cacO(w2).at(-1)!.vm.$emit('update:modelValue', '__khong_pv__')   // đang "Không" thì đổi thôn vẫn giữ "Không"
+    await flushPromises()
+    nhieuTo = []
+    datNguCanh({ ...NC, tdp: 'Thôn B' })
+    await flushPromises()
+    expect(cacO(w2).at(-1)!.props('modelValue')).toBe('__khong_pv__')
+    expect(nhieuTo).toEqual([])
     w2.unmount()
   })
 
@@ -110,7 +119,7 @@ describe('trang Bản đồ theo thôn đang chọn ở đầu trang', () => {
     const w = await dung()
     const theoTdp = () => goi.filter(u => /\/(to|can-quy-chu)\b/.test(u)).map(u => /tdp=([^&]*)/.exec(u)?.[1] ?? '')
     expect(w.text()).not.toContain('Thôn / TDP')                 // khung phải không còn ô Thôn / TDP (18/11/2026)
-    expect(cacO(w).some(o => JSON.stringify(o.props('items')).includes('Thôn A'))).toBe(false)
+    expect(cacO(w).some(o => JSON.stringify(o.props('items')).includes('"label":"Thôn A"'))).toBe(false)
     expect(theoTdp().length).toBeGreaterThan(0)
     expect(new Set(theoTdp())).toEqual(new Set(['Thôn+A']))        // tờ và Cần quy chủ đọc theo TDP đó (thửa TDP khác tô xám)
     goi = []

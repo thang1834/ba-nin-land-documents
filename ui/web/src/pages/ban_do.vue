@@ -12,7 +12,10 @@
 // tờ đang mở trước, vẽ dưới tờ đang mở. Tờ đang
 // mở vẫn là tờ của ô Tờ (nhãn số thửa, tìm, chú giải, so sánh, Cần quy chủ như cũ); bấm thửa của tờ khác → mở tờ đó, giữ khung nhìn, chọn
 // thửa. Bật bằng tay thì nạp xong phóng vừa cả xã (trừ khi đã kéo / phóng / bấm trong lúc nạp); lựa chọn nhớ trong phiên trình duyệt.
-// Ô Phạm vi dưới công tắc (14/11/2026, người dùng: "hiển thị theo các tờ của thôn"): "Cả xã" hoặc một thôn — chỉ nạp các tờ đã gán cho
+// 18/11/2026 bỏ công tắc, ô Phạm vi thay (người dùng: "MẶC ĐỊNH có thể chọn phạm vi là không( tức nghĩa là xem lẻ), cả xã để hiển thị
+// hết các tờ và cuối cùng là theo thôn. không cần dùng button để hiển thị tất cả tờ nữa"): "Không" (mặc định — một tờ) / "Cả xã" / từng
+// thôn; chọn Cả xã hay thôn = bật lớp tất cả tờ (tatCa). Đổi thôn ở khung Địa bàn làm việc khi đang xem nhiều tờ → theo thôn mới.
+// Ô Phạm vi (14/11/2026, người dùng: "hiển thị theo các tờ của thôn"): "Cả xã" hoặc một thôn — chỉ nạp các tờ đã gán cho
 // thôn đó (thon.json "to_ban_do", tờ 2 cấp; cách xem Theo bộ đổi sang tờ bộ chính qua nguồn của tờ 2 cấp). Mặc định thôn đang chọn ở
 // khung Địa bàn làm việc nếu thôn đó có tờ; đổi phạm vi thì nạp lại và phóng vừa các tờ đó.
 // Nơi làm (15/11/2026, GĐ4): app Bá Nin đã đăng nhập máy chủ trung tâm thì chọn được Nơi làm = Máy chủ trung tâm — nhiều người cùng xem,
@@ -71,8 +74,9 @@ const full = ref(false)
 const cotHien = ref(false)
 const ban = ref<InstanceType<typeof MapView> | null>(null)
 const theQc = ref<InstanceType<typeof TheCanQuyChu> | null>(null)
-const tatCa = ref(false)                 // công tắc "Hiện tất cả tờ"
-const phamVi = ref(CA_XA)                // ô Phạm vi: CA_XA hoặc tên thôn
+const KHONG_PV = '__khong_pv__'          // ô Phạm vi "Không": xem lẻ từng tờ (mặc định)
+const phamVi = ref(KHONG_PV)             // ô Phạm vi: KHONG_PV, CA_XA hoặc tên thôn
+const tatCa = computed(() => phamVi.value !== KHONG_PV)   // lớp tất cả tờ (Cả xã / một thôn)
 const toTatCa = shallowRef<ToTatCa[]>([])           // tờ đã nạp của lớp tất cả tờ (markRaw: hàng chục nghìn thửa, không theo dõi sâu)
 const tienDoTatCa = ref<{ xong: number; tong: number; loi: number } | null>(null)
 // thửa chờ mở khi tờ của nó về: phong — tô đỏ + phóng tới (Cần quy chủ); không — chỉ chọn (bấm thửa của tờ khác ở lớp tất cả tờ; thửa
@@ -81,7 +85,6 @@ let choMo: { to: string; ma: string; phong: boolean; tam?: [number, number] } | 
 let giuKhung = ''                        // tờ vừa mở vì bấm thửa của nó ở lớp tất cả tờ: bản đồ giữ khung nhìn
 let daChonPhu = false
 let daChonCach = false
-let daChonTatCa = false
 let daChonPhamVi = false
 // thôn của khung Địa bàn làm việc lúc ô Phạm vi của trang được đặt — ghi kèm lựa chọn nhớ (pham_vi_tdp). KHÔNG lấy thẳng
 // thôn hiện tại lúc ghi: vừa đổi thôn thì trang ghi nhớ một lần (tờ về rỗng) TRƯỚC khi đặt lại hai ô, lựa chọn của thôn cũ sẽ thành của thôn mới
@@ -113,7 +116,8 @@ const coTab = computed(() => !!tq.value && !tq.value.phang && dsBo.value.length 
 const toThon = computed(() => tq.value?.to_thon ?? [])
 const dsTdpTt = computed(() => (trenTt.value ? tq.value?.tdp_ds ?? [] : []))
 const quyChuDuoc = computed(() => nguon.value.quyChu(tq.value))
-const lcPhamVi = computed(() => [{ value: CA_XA, label: 'Cả xã' }, ...toThon.value.map(t => ({ value: t.ten, label: `${t.ten} · ${t.to.length} tờ` }))])
+const lcPhamVi = computed(() => [{ value: KHONG_PV, label: 'Không (xem lẻ từng tờ)' }, { value: CA_XA, label: 'Cả xã' },
+  ...toThon.value.map(t => ({ value: t.ten, label: `${t.ten} · ${t.to.length} tờ` }))])
 const dsToTatCa = computed(() => {
   const goc = laHaiCap.value ? haiCap.value!.to.map(t => t.to)
     : (tq.value?.to ?? []).filter(t => !!chinh.value && t.co_o_bo.includes(chinh.value)).map(t => t.to)
@@ -135,7 +139,7 @@ const moTaTatCa = computed(() => {
 
 // lựa chọn nhớ theo địa bàn của nơi đang xem (máy chủ trung tâm: id địa bàn trên máy chủ)
 const khoaNho = () => (trenTt.value ? `trung_tam:${nl.tt.diaBanId}` : trangThai.nguCanh?.dia_ban)
-function docNho(): { to?: string; bo_phu?: string; cach?: string; tat_ca?: boolean; pham_vi?: string; pham_vi_tdp?: string } {
+function docNho(): { to?: string; bo_phu?: string; cach?: string; pham_vi?: string; pham_vi_tdp?: string } {
   try {
     const d = JSON.parse(sessionStorage.getItem(NHO) || 'null')
     return d && d.dia_ban === khoaNho() ? d : {}
@@ -144,7 +148,7 @@ function docNho(): { to?: string; bo_phu?: string; cach?: string; tat_ca?: boole
 function ghiNho() {
   try {
     sessionStorage.setItem(NHO, JSON.stringify({ dia_ban: khoaNho(), to: to.value, bo_phu: boPhu.value, cach: cach.value,
-      tat_ca: tatCa.value, pham_vi: phamVi.value, pham_vi_tdp: tdpNho }))
+      pham_vi: phamVi.value, pham_vi_tdp: tdpNho }))
   } catch { /* bỏ qua */ }
 }
 
@@ -163,17 +167,17 @@ async function napTongQuan() {
   }
   nghe()
   const nho = docNho()
-  // ô Phạm vi: lựa chọn đã nhớ chỉ dùng khi nó được đặt lúc đang ở CHÍNH thôn này của khung Địa bàn làm việc; vừa đổi thôn ở khung đó
-  // (hay vào trang lần đầu) → theo thôn đang làm, thôn đó không có trong danh sách của ô thì cả xã. TDP lọc (máy chủ trung tâm) luôn theo
-  // thôn đang làm (không có phiên Bước 1 riêng trên máy chủ → cả xã)
+  // ô Phạm vi: lựa chọn đã nhớ chỉ dùng khi nó được đặt lúc đang ở CHÍNH thôn này của khung Địa bàn làm việc; không có → đang "Không" (vào
+  // trang lần đầu) thì giữ, đang xem nhiều tờ (Cả xã / một thôn) thì theo thôn đang làm (thôn đó không có trong danh sách của ô → cả xã). TDP lọc
+  // (máy chủ trung tâm) luôn theo thôn đang làm (không có phiên Bước 1 riêng trên máy chủ → cả xã)
   const dang = trangThai.nguCanh?.tdp ?? ''
   const nhoThon = nho.pham_vi_tdp === dang
   const theoThon = (ds: string[]) => ds.find(t => t.toLowerCase() === dang.toLowerCase()) ?? CA_XA
   tdpTt.value = dsTdpTt.value.find(t => t.toLowerCase() === dang.toLowerCase()) ?? ''
-  if (!daChonTatCa) { tatCa.value = nho.tat_ca === true; daChonTatCa = true }   // đổi địa bàn giữ công tắc như đang bật / tắt
   const cacThon = toThon.value.map(t => t.ten)
-  if (!daChonPhamVi || (phamVi.value !== CA_XA && !cacThon.includes(phamVi.value))) {
-    phamVi.value = nhoThon && nho.pham_vi && (nho.pham_vi === CA_XA || cacThon.includes(nho.pham_vi)) ? nho.pham_vi : theoThon(cacThon)
+  const hopLe = (v: string | undefined) => !!v && (v === KHONG_PV || v === CA_XA || cacThon.includes(v))
+  if (!daChonPhamVi || !hopLe(phamVi.value)) {
+    phamVi.value = nhoThon && hopLe(nho.pham_vi) ? nho.pham_vi! : phamVi.value === KHONG_PV ? KHONG_PV : theoThon(cacThon)
     daChonPhamVi = true
   }
   tdpNho = dang
@@ -259,15 +263,10 @@ async function napTatCa(xemHet = false) {
   await Promise.all(Array.from({ length: LUONG_TAT_CA }, chay))
   if (lan === lanTatCa && xemHet) ban.value?.xemTatCa()
 }
-function batTatCa(v: boolean) {
-  tatCa.value = v
-  ghiNho()
-  void napTatCa(v)
-}
 function doiPhamVi(v: string) {
   phamVi.value = v
   ghiNho()
-  void napTatCa(true)                    // phóng vừa các tờ của phạm vi mới
+  void napTatCa(true)                    // phóng vừa các tờ của phạm vi mới (Không: bỏ lớp tất cả tờ)
 }
 let dangNapLai = false                   // napLai tự gọi napQc: cách xem đổi trong lúc nạp tổng quan không gọi thêm lần nữa
 async function napLai() {
@@ -464,9 +463,7 @@ const chuaCo = computed(() => {
                   <template v-if="toHaiCap"><b>{{ toHaiCap.nguon[0]?.ten }}</b> · {{ toHaiCap.nguon[0]?.xa_cu }} cũ tờ {{ toHaiCap.nguon[0]?.to_cu }}</template>
                 </p>
                 <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Bộ chính: <b>{{ tenBo(chinh) }}</b> · chưa có bộ thứ hai</p>
-                <USwitch :model-value="tatCa" label="Hiện tất cả tờ" :description="moTaTatCa" size="sm" :class="phuList.length ? 'col-span-5' : ''"
-                         @update:model-value="batTatCa" />
-                <UFormField v-if="tatCa && toThon.length" label="Phạm vi" :class="phuList.length ? 'col-span-5' : ''">
+                <UFormField label="Phạm vi" :help="moTaTatCa" :class="phuList.length ? 'col-span-5' : ''">
                   <USelect :model-value="phamVi" :items="lcPhamVi" class="w-full" @update:model-value="doiPhamVi" />
                 </UFormField>
               </div>
