@@ -38,7 +38,7 @@ GIOI_HAN_THAN = {'/api/ra-soat/chia-gop/nap': 200 * 1024 ** 2}
 SO_BANG_TOI_DA = 30
 SO_LAN_NAP_NHO = 3
 CAU_CHI_MAY = 'Chia / Gộp chỉ dùng ở chế độ máy — chế độ kho Drive mọi người sửa chung một bảng, không cần gộp.'
-CAU_HET_HAN = 'Lần nạp bảng này không còn (máy chủ vừa khởi động lại hoặc đã nạp lần khác) — nạp lại các bảng trả về.'
+CAU_HET_HAN = 'Lần nạp bảng này không còn — nạp lại các bảng trả về.'
 CAU_BANG_DOI = 'Bảng chính đã đổi sau khi so sánh (vừa lưu ở trang Rà soát / Excel?) — bấm So sánh lại rồi ghi.'
 
 
@@ -132,7 +132,7 @@ def _doc_tep(t):
         try:
             return review.read_review(p, full=True), cg.doc_dau_chia(p)
         except SystemExit:
-            raise ValueError('không đọc được — không phải bảng rà soát (thiếu tab Rà soát / cột ID dòng) hoặc file hỏng') from None
+            raise ValueError('không đọc được — không phải bảng rà soát hoặc file hỏng') from None
 
 
 @router.post('/nap')

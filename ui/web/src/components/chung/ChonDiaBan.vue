@@ -74,7 +74,7 @@ const nhan = computed(() => nc.value?.dia_ban ? [nc.value.ten_xa, nc.value.tdp].
 const cauTrong = computed(() => {
   if (loi.value) return ''
   if (laKho.value) {
-    return 'Chưa có địa bàn nào được chia sẻ cho Gmail này trên kho — '
+    return 'Chưa có địa bàn nào được chia sẻ cho Gmail này — '
       + (coTrangQuanTri.value ? `tạo hoặc gửi yêu cầu ở trang ${NUT_QUAN_TRI}.` : 'nhờ quản trị cấp quyền.')
   }
   return 'Chưa có địa bàn nào — ' + (coTrangQuanTri.value ? `tạo địa bàn đầu tiên ở trang ${NUT_QUAN_TRI}.` : 'nhờ quản trị gửi bản cài có kèm địa bàn.')
@@ -102,7 +102,7 @@ const khoa = computed(() => dangChay.value || doi.dang.value || doiThon.dang.val
 <template>
   <UPopover v-if="hien" v-model:open="mo" :content="{ align: 'end' }">
     <UButton :label="nhan" :icon="bieuTuong('location_on')" :trailing-icon="bieuTuong('keyboard_arrow_down')" color="neutral"
-             variant="subtle" size="sm" class="gtdd-cdb__nut" :aria-label="`${TEN_KHOI}: ${nhan} — bấm để đổi`" />
+             variant="subtle" size="sm" class="gtdd-cdb__nut" :aria-label="`${TEN_KHOI}: ${nhan}`" />
     <template #content>
       <div class="gtdd-cdb">
         <div class="flex items-center gap-1.5 text-sm font-semibold">
@@ -126,11 +126,11 @@ const khoa = computed(() => dangChay.value || doi.dang.value || doiThon.dang.val
                      @update:model-value="doiThon.chay($event === GIA_TRI_CA_XA ? '' : String($event ?? ''))" />
           </div>
         </div>
-        <p v-if="dangChay && ds.length" class="text-xs text-[var(--gtdd-chu-phu)]">Đang chạy việc — chờ xong rồi đổi địa bàn, thôn.</p>
+        <p v-if="dangChay && ds.length" class="text-xs text-[var(--gtdd-chu-phu)]">Đang chạy việc — chờ xong rồi đổi.</p>
         <UAlert v-if="loi" :color="ds.length ? 'warning' : 'error'" variant="subtle"
-                :description="`Không đọc được danh sách địa bàn trên kho: ${loi} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm &quot;Đăng nhập lại&quot;.`" />
+                :description="`Không đọc được danh sách địa bàn: ${loi} — kiểm mạng rồi tải lại trang (F5).`" />
         <UAlert v-else-if="ds.length && chuaChiaSe" color="warning" variant="subtle"
-                :description="`Gmail này chưa được chia sẻ địa bàn ${nc?.dia_ban} trên kho — chọn địa bàn khác, hoặc nhờ quản trị cấp quyền.`" />
+                :description="`Gmail này chưa được chia sẻ địa bàn ${nc?.ten_xa || nc?.dia_ban} — chọn địa bàn khác hoặc nhờ quản trị cấp quyền.`" />
         <UAlert v-else-if="!ds.length && daNap" :color="laKho ? 'error' : 'neutral'" variant="subtle" :description="cauTrong" />
       </div>
     </template>

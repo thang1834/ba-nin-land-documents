@@ -150,7 +150,7 @@ def _phan_hoi(exc):
         return 422, {'loi': cau or thong_bao.LOI_CHUNG, 'ma': LOI_NGHIEP_VU}
     if isinstance(exc, zipfile.BadZipFile):
         thong_bao._ghi(exc)
-        return 422, {'loi': 'file Excel hỏng hoặc không phải file Excel (.xlsx) — mở thử bằng Excel; hỏng thì xóa / thay file',
+        return 422, {'loi': 'file Excel hỏng hoặc không phải file .xlsx — thay file khác rồi làm lại',
                      'ma': FILE_HONG}
     if isinstance(exc, PermissionError) or getattr(exc, 'winerror', None) in (32, 33):
         return 423, {'loi': thong_bao.cau_loi(exc), 'ma': FILE_DANG_MO}

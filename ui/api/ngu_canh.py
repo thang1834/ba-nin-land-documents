@@ -27,9 +27,7 @@ CA_XA = '(cả xã)'
 def cau_chua_co_dia_ban():
     """Câu của cổng "chưa có địa bàn" (bản đủ trang): chọn ở ô Địa bàn làm việc đầu trang; chưa có địa bàn nào thì theo bản — bản quản trị
     tạo ở trang Quản trị địa bàn, bản đóng gói nhận địa bàn kèm gói (config.cau_khai_dia_ban)."""
-    return ('Chọn địa bàn ở ô **Địa bàn làm việc** đầu trang; chưa có địa bàn nào thì ' + config.cau_khai_dia_ban('dia_ban') + '. Mỗi địa '
-            'bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ (Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên trong '
-            'dot/<mã phiên>/.')
+    return ('Chọn địa bàn ở ô **Địa bàn làm việc** đầu trang; chưa có địa bàn nào thì ' + config.cau_khai_dia_ban('dia_ban') + '.')
 
 
 def cau_chua_co_dia_ban_ra_soat(root):
@@ -120,22 +118,22 @@ class NguCanh:
         h_tdp = headers.get('x-gtdd-tdp')
         if h_db is None:
             if bat_buoc:
-                raise dinh_danh.sai('ngu_canh', 'Yêu cầu thiếu ngữ cảnh địa bàn (X-GTDD-Dia-Ban) — tải lại trang (F5) rồi làm lại.')
+                raise dinh_danh.sai('ngu_canh', 'Thiếu thông tin địa bàn — tải lại trang (F5) rồi làm lại.')
             return
         hien = config.DIA_BAN or ''
         if h_db != hien:
             cu, moi = self.ten(h_db) or '(chưa chọn)', self.ten(hien) or '(chưa chọn)'
-            raise LoiApi(409, NGU_CANH_DOI, f'Địa bàn vừa được đổi ở tab khác: {cu} → {moi}. Trang đã nạp lại theo địa bàn mới — thao tác '
-                         'vừa bấm KHÔNG được thực hiện; kiểm lại rồi làm lại nếu cần.', loai='dia_ban', ngu_canh=self.hien_tai())
+            raise LoiApi(409, NGU_CANH_DOI, f'Địa bàn vừa được đổi ở tab khác: {cu} → {moi} — thao tác vừa bấm KHÔNG được '
+                         'thực hiện; kiểm lại rồi làm lại nếu cần.', loai='dia_ban', ngu_canh=self.hien_tai())
         if h_tdp is None or not self.co_o_thon() or not hien:
             if h_tdp is None and bat_buoc and self.co_o_thon() and hien:
-                raise dinh_danh.sai('ngu_canh', 'Yêu cầu thiếu ngữ cảnh thôn (X-GTDD-TDP) — tải lại trang (F5) rồi làm lại.')
+                raise dinh_danh.sai('ngu_canh', 'Thiếu thông tin thôn — tải lại trang (F5) rồi làm lại.')
             return
         tdp = dinh_danh.nfc(unquote(h_tdp))
         hien_tdp = self.tdp_hien()
         if config.chuan_tdp(tdp) != config.chuan_tdp(hien_tdp):
-            raise LoiApi(409, NGU_CANH_DOI, f'Thôn / TDP vừa được đổi ở tab khác: {tdp or CA_XA} → {hien_tdp or CA_XA}. Trang đã nạp lại '
-                         'theo thôn mới — thao tác vừa bấm KHÔNG được thực hiện; kiểm lại rồi làm lại nếu cần.',
+            raise LoiApi(409, NGU_CANH_DOI, f'Thôn / TDP vừa được đổi ở tab khác: {tdp or CA_XA} → {hien_tdp or CA_XA} — thao tác vừa '
+                         'bấm KHÔNG được thực hiện; kiểm lại rồi làm lại nếu cần.',
                          loai='tdp', ngu_canh=self.hien_tai())
 
     def chup(self, tren_kho, can_dia_ban):

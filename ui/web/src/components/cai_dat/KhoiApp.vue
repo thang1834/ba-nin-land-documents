@@ -21,8 +21,8 @@ const tieuDeBanMoi = () => {
 }
 const coThuMuc = () => tt.app?.thu_muc !== undefined                     // app 0.6.x: máy chủ giao diện trên máy + Thư mục Bá Nin
 const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma?.trang_thai === 'co_ban_moi' ? tt.banMoi.goi_ma.ghi_chu : '',
-  coThuMuc() ? 'Cập nhật sẽ chuyển sang màn cập nhật của app, tắt giao diện trên máy (cả việc đang chạy) rồi mở lại.'
-    : 'Cập nhật sẽ chuyển sang màn cập nhật của app; cài xong app tự mở lại.'].filter(Boolean).join(' ')
+  coThuMuc() ? 'Cập nhật sẽ tắt giao diện trên máy (cả việc đang chạy) rồi mở lại.'
+    : 'Cài xong app tự mở lại.'].filter(Boolean).join(' ')
 </script>
 
 <template>
@@ -32,7 +32,6 @@ const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma?.trang_thai 
     <UCard>
       <template #header>
         <h2 class="text-lg font-semibold">Tài khoản</h2>
-        <p class="text-sm text-muted">Gmail đang đăng nhập app Bá Nin vào máy chủ trung tâm.</p>
       </template>
       <div v-if="tt.toi" class="flex items-start justify-between gap-3" data-thu="tai-khoan">
         <div class="min-w-0 text-sm">
@@ -47,7 +46,7 @@ const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma?.trang_thai 
         <UButton :icon="bieuTuong('logout')" label="Đăng xuất" color="neutral" variant="outline" size="sm" @click="xin('dang_xuat')" />
       </div>
       <div v-else-if="tt.hetPhien" class="flex items-center justify-between gap-3 text-sm">
-        <span>Phiên đăng nhập máy chủ trung tâm đã hết</span>
+        <span>Phiên đăng nhập đã hết</span>
         <UButton label="Đăng nhập lại" color="neutral" variant="outline" size="sm" @click="xin('dang_nhap')" />
       </div>
     </UCard>
@@ -55,7 +54,6 @@ const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma?.trang_thai 
     <UCard v-if="coThuMuc()" data-thu="khoi-thu-muc">
       <template #header>
         <h2 class="text-lg font-semibold">Thư mục Bá Nin</h2>
-        <p class="text-sm text-muted">Thư mục trên máy chứa trang và bước xử lý mà app bật lên.</p>
       </template>
       <div class="flex items-center justify-between gap-3 text-sm">
         <div class="min-w-0">
@@ -71,7 +69,6 @@ const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma?.trang_thai 
     <UCard>
       <template #header>
         <h2 class="text-lg font-semibold">App Bá Nin</h2>
-        <p class="text-sm text-muted">{{ coThuMuc() ? 'Một nút Cập nhật thay cả app lẫn thư mục Bá Nin.' : 'Cửa sổ của bản web Bá Nin trên máy tính.' }}</p>
       </template>
       <div class="flex flex-col gap-3">
         <div class="flex items-center justify-between gap-3 text-sm">

@@ -285,7 +285,7 @@ def xuat_bao_cao_gom(id_: int, vao: XuatGomVao, request: Request, ai: NguoiHienT
     cac_po = [xong[t][0] for t in chon] + ([xong[t][1] for t in chon if xong[t][1] is not None] if vao.kem_ddk else [])
     co_bang = _co_bang_mac_dinh(phien, cac_po)
     if thieu := [p.ma for p in cac_po if p.id not in co_bang]:
-        raise LoiApi(422, DU_LIEU_SAI, f'Phiên {", ".join(thieu)} chưa có bảng {bo_chay.BANG_MAC_DINH} trên máy chủ — bỏ thôn đó khỏi báo cáo gom.',
+        raise LoiApi(422, DU_LIEU_SAI, f'Phiên {", ".join(thieu)} chưa có bảng rà soát trên máy chủ — bỏ thôn đó khỏi báo cáo gom.',
                      truong='thon')
     if len(cac_po) == 1:                        # một thôn, không kèm đơn: báo cáo của riêng phiên đó (như giao diện trên máy)
         return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(_xep_mot_phien(phien, ai, cac_po[0], bo_chay.BANG_MAC_DINH, vao)))
@@ -301,7 +301,7 @@ def tai_bao_cao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien:
     try:
         duong = _kho(request).mo(phien.get(M.Tep, bc.tep_id).sha256)
     except KhongCoTep:
-        raise LoiApi(404, 'chua_co_tep', 'File báo cáo này không còn trong kho tệp của máy chủ — xuất lại báo cáo.') from None
+        raise LoiApi(404, 'chua_co_tep', 'File báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
     return FileResponse(duong, media_type=XLSX, filename=bc.ten)
 
 
@@ -314,7 +314,7 @@ def tai_thong_bao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phie
     try:
         duong = _kho(request).mo(phien.get(M.Tep, tb['tep_id']).sha256)
     except KhongCoTep:
-        raise LoiApi(404, 'chua_co_tep', 'File thông báo này không còn trong kho tệp của máy chủ — xuất lại báo cáo.') from None
+        raise LoiApi(404, 'chua_co_tep', 'File thông báo này không còn trên máy chủ — xuất lại báo cáo.') from None
     return FileResponse(duong, media_type=DOCX, filename=tb.get('ten') or 'ThongBao_KetQua.docx')
 
 
@@ -328,7 +328,7 @@ def _goi_ho_so(phien, kho, bc):
     try:
         ds = json.loads(kho.mo(phien.get(M.Tep, xh['tep_id']).sha256).read_text(encoding='utf-8'))
     except (KhongCoTep, OSError, ValueError):
-        raise LoiApi(404, 'chua_co_tep', 'Danh sách hồ sơ xuất kèm của báo cáo này không còn trong kho tệp của máy chủ — xuất lại báo cáo.') from None
+        raise LoiApi(404, 'chua_co_tep', 'Danh sách hồ sơ xuất kèm của báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
     goc = xh.get('ten') or f'{PurePosixPath(bc.ten).stem}_ho_so'
     return f'{goc}.zip', [('tep', f'{goc}/{duong}', sha256) for duong, sha256, _ in ds], sum(co for _, _, co in ds)
 

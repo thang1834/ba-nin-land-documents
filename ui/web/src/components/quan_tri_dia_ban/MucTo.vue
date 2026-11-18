@@ -115,14 +115,14 @@ function sauQuyDoi() {
         <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
         <template v-if="daNap">
           <div class="flex flex-wrap gap-3">
-            <Metric nhan="Tờ bản đồ" :gia-tri="dem.tat_ca" goi-y="Tờ đã đọc ở mục Bộ bản đồ và tờ đã gán cho thôn" />
+            <Metric nhan="Tờ bản đồ" :gia-tri="dem.tat_ca" />
             <Metric nhan="Đã gán thôn" :gia-tri="dem.da_gan" />
-            <Metric nhan="Chưa gán thôn" :gia-tri="dem.chua_gan" goi-y="Thửa của tờ chưa gán không về thôn nào ở trang Tiến độ, Báo cáo ngày" />
+            <Metric nhan="Chưa gán thôn" :gia-tri="dem.chua_gan" goi-y="Thửa của tờ này không tính vào thôn nào" />
             <Metric nhan="Tờ chung nhiều thôn" :gia-tri="dem.chung" goi-y="Thửa của tờ chung tính cho mọi thôn có tờ đó" />
-            <Metric nhan="Chưa đọc bản đồ" :gia-tri="dem.chua_doc" goi-y="Tờ đã gán thôn nhưng chưa đọc file bản đồ ở mục Bộ bản đồ" />
+            <Metric nhan="Chưa đọc bản đồ" :gia-tri="dem.chua_doc" goi-y="Đã gán thôn, chưa đọc bản đồ" />
           </div>
           <UAlert v-if="!thon.length" color="neutral" variant="subtle"
-                  description="Địa bàn chưa có thôn nào — khai danh sách thôn ở mục Thôn / TDP rồi mới gán tờ cho thôn." />
+                  description="Chưa có thôn nào — khai thôn ở mục Thôn / TDP trước." />
           <div class="flex flex-wrap items-end gap-2">
             <UFormField label="Lọc"><USelect v-model="loc" :items="luaChonLoc" class="w-56" /></UFormField>
             <UFormField label="Tìm" class="min-w-48 flex-1">
@@ -152,19 +152,18 @@ function sauQuyDoi() {
             <template #trong><UEmpty :icon="bieuTuong('inbox')" title="Không có tờ nào khớp." variant="naked" size="sm" /></template>
           </BangDuLieu>
           <p class="text-sm text-[var(--gtdd-chu-phu)]">
-            Đang hiện {{ dongHien.length }} / {{ dem.tat_ca }} tờ. Gán cả một dãy tờ cho một thôn thì sửa thôn đó ở mục Thôn / TDP (gõ ví dụ
-            234-236) sẽ nhanh hơn.
+            Đang hiện {{ dongHien.length }} / {{ dem.tat_ca }} tờ.
           </p>
         </template>
 
         <UModal v-model:open="mo" :title="hop?.to != null ? `Gán thôn cho tờ ${hop.to}` : 'Thêm tờ'" :ui="{ content: 'max-w-md' }">
           <template #body>
             <div v-if="hop" class="flex flex-col gap-3">
-              <UFormField v-if="hop.to === null" label="Số tờ" help="Tờ chưa có trong bảng (chưa đọc bản đồ). Nhiều tờ cách nhau dấu phẩy, dãy liền ghi 260-262."
+              <UFormField v-if="hop.to === null" label="Số tờ" help="Cách nhau dấu phẩy, dãy ghi 260-262."
                           :error="toCuaHop.loi.length ? `Không đọc được: ${toCuaHop.loi.join(', ')}` : undefined">
                 <UInput v-model="hop.chuoi" placeholder="251, 260-262" class="w-full" />
               </UFormField>
-              <UFormField :label="`${chuThon(capXa)} có tờ này`" help="Tờ chung thì tích mọi thôn có tờ đó — thửa của tờ tính cho từng thôn. Bỏ hết dấu tích = tờ không gán cho thôn nào.">
+              <UFormField :label="`${chuThon(capXa)} có tờ này`" help="Tờ chung thì tích mọi thôn có tờ đó.">
                 <UCheckboxGroup v-model="hop.thon" :items="thon" class="gtdd-qt-o-tich" />
               </UFormField>
               <UAlert v-if="loiHop" color="error" variant="subtle" :description="loiHop" />

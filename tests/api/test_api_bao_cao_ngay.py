@@ -33,7 +33,7 @@ def test_chua_co_thon_khong_tao_file(dia_ban_tam, may):
     d = may.get(f'{URL}/trang-thai').json()
     assert d['thon'] == [] and not d['co_file'] and not d['loi_thon']
     r = may.post(f'{URL}/tao-file')
-    assert r.status_code == 422 and r.json()['ma'] == 'chua_co_thon' and r.json()['loi'].startswith('Chưa có thôn / TDP nào trong thon.json')
+    assert r.status_code == 422 and r.json()['ma'] == 'chua_co_thon' and r.json()['loi'].startswith('Chưa có thôn / TDP nào — ')
     assert not dia_ban_tam.BAO_CAO_NGAY_PATH.exists()                                             # D.21
 
 
@@ -196,7 +196,7 @@ def test_lan_cap_nhat_gan_nhat_ba_trang_thai(co_thon, may, monkeypatch):
     assert d['cong_thuc_loi'] == [] and d['khong_tinh_thu'] == ['không chạy được LibreOffice']
     f.write_text('{"cụt', encoding='utf-8')                                                          # hỏng: không nói "chưa cập nhật"
     d = may.get(f'{URL}/trang-thai').json()
-    assert d['tom_tat'] is None and d['loi_tom_tat'].startswith('Không đọc được bao_cao_ngay.json (file cụt / hỏng)')
+    assert d['tom_tat'] is None and d['loi_tom_tat'].startswith('Không đọc được thông tin lần cập nhật gần nhất')
     assert 'Error' not in d['loi_tom_tat']                                                           # 07 A.1: không lộ tên lớp lỗi
 
 
@@ -226,7 +226,7 @@ def test_che_do_kho_moi_endpoint_tu_choi_khong_cham_kho(may, dv, monkeypatch):
     for m, u in (('get', 'trang-thai'), ('get', 'bao-cao'), ('get', 'tai-file'), ('post', 'tao-file'), ('post', 'cap-nhat'),
                  ('put', 'nhap-tay'), ('put', 'ky-theo-doi')):
         r = getattr(may, m)(f'{URL}/{u}', **({'json': {'thon': 'X', 'ky': ''}} if m == 'put' else {}))
-        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may' and r.json()['loi'].startswith('Báo cáo ngày hiện chỉ đọc'), u
+        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may' and r.json()['loi'].startswith('Báo cáo ngày chưa dùng được'), u
 
 
 def test_ngu_canh_lech_va_thieu(co_thon, may, may_khac):

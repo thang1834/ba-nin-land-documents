@@ -202,8 +202,8 @@ function xuLySuKien(sk: SuKienDong) {
     const conMo = Number(dong.value.id) === sk.id          // bản mới có thể rời bộ lọc (người kia đặt Đã kiểm): form sang dòng kế
     datNhap(dong.value)
     khoaDangNhap = khoaNhap.value
-    thongBao(conMo ? 'Dòng đang mở vừa được người khác sửa — các ô bạn chưa gõ đã theo bản mới.'
-      : 'Dòng đang mở vừa được người khác sửa và không còn khớp bộ lọc — đã sang dòng kế.', 'info')
+    thongBao(conMo ? 'Người khác vừa sửa dòng đang mở — ô bạn chưa gõ đã theo bản mới.'
+      : 'Người khác vừa sửa dòng đang mở, dòng không còn khớp bộ lọc — đã sang dòng kế.', 'info')
   }
   if (kq !== 'doc_lai') return
   if (dangMo && sk.loai === 'xoa') thongBao('Dòng đang mở vừa bị người khác xóa khỏi bảng.', 'warning')
@@ -467,12 +467,6 @@ async function sauGop() {
   await napLai()
   napLaiNhap()
 }
-const tooltipDocLai = computed(() => ds.value?.che_do === CHE_DO_TRUNG_TAM ? 'Đọc lại bảng từ máy chủ trung tâm; bỏ các ô đang gõ chưa lưu'
-  : ds.value?.che_do === 'drive' ? 'Đọc lại bảng trên kho; bỏ các ô đang gõ chưa lưu'
-    : 'Đọc lại bảng từ file sau khi sửa bằng Excel; bỏ các ô đang gõ chưa lưu')
-const chuThichXoa = computed(() => 'Chỉ cho dòng thừa (trùng): dòng đã xóa không còn trong bảng và không vào báo cáo Bước 5 — muốn giữ dấu vết trong báo cáo thì đặt Loại bỏ. '
-  + (ds.value?.che_do === CHE_DO_TRUNG_TAM ? 'Nội dung dòng ghi vào nhật ký của máy chủ trung tâm.'
-    : ds.value?.che_do === 'drive' ? 'Nội dung dòng ghi vào tab _NHAT_KY của Sheet.' : 'Bảng được sao lưu vào log/sao_luu_ra_soat/ trước khi xóa.'))
 
 // ---------------------------------------------------------------- phím tắt (ngoài khung ảnh)
 function phim(e: KeyboardEvent) {
@@ -501,8 +495,8 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
 const daLamNhan = computed(() => {
   const d = bang.value?.da_lam
   if (!d || (!d.ma.length && !d.to_thua.length)) return ''
-  return `${d.ma.length} hồ sơ của phiên đã có trong ${d.ten} (đã làm) — Bước 5 không xuất, không đánh dấu sổ`
-    + (d.to_thua.length ? `; ${d.to_thua.length} dòng có tờ/thửa trùng dưới mã khác` : '')
+  return `${d.ma.length} hồ sơ đã làm (có trong ${d.ten}) — Bước 5 không xuất`
+    + (d.to_thua.length ? `; ${d.to_thua.length} dòng trùng tờ/thửa dưới mã khác` : '')
 })
 </script>
 
@@ -510,8 +504,8 @@ const daLamNhan = computed(() => {
   <div class="flex flex-col gap-4">
     <!-- 15/11/2026: Nơi làm — chỉ có trong app Bá Nin đã đăng nhập máy chủ trung tâm -->
     <ONoiLam :nl="nl" :co-loi="!!(loi || cong)" @doi="sauDoiNoiLam" @thu-lai="thuLai">
-      <UBadge v-if="trenTrungTam && matTrucTiep" label="Mất kết nối trực tiếp — đang nối lại" :icon="bieuTuong('doc_lai')" color="warning" variant="subtle"
-              class="mb-1.5" title="Phần người khác lưu chưa tự hiện; bấm ↻ Đọc lại để xem ngay" />
+      <UBadge v-if="trenTrungTam && matTrucTiep" label="Mất kết nối — đang nối lại" :icon="bieuTuong('doc_lai')" color="warning" variant="subtle"
+              class="mb-1.5" title="Bấm ↻ Đọc lại để xem bản mới" />
     </ONoiLam>
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loi" muc="error" :cau="loi" />
@@ -532,7 +526,7 @@ const daLamNhan = computed(() => {
           <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :disabled="!dong" class="w-full"
                        @update:model-value="(v: string) => chonHoSo(v)" />
         </label>
-        <label class="flex min-w-0 flex-col gap-1 text-sm">Dòng người–thửa trong hồ sơ
+        <label class="flex min-w-0 flex-col gap-1 text-sm">Dòng
           <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
         </label>
       </div>
@@ -550,7 +544,7 @@ const daLamNhan = computed(() => {
                 <li v-for="[m, d] in bang.da_lam!.ma" :key="m"><code>{{ m }}</code> — dòng {{ d.slice(0, 5).join(', ') }}{{ d.length > 5 ? ' …' : '' }} của {{ bang.da_lam!.ten }}</li>
               </ul>
               <template v-if="bang.da_lam!.to_thua.length">
-                <p class="text-sm">Tờ/thửa V/W trùng một dòng của danh sách dưới <strong>mã khác</strong> (GCN cấp đổi? quy đổi tờ sai?) — vẫn xuất, chỉ báo:</p>
+                <p class="text-sm">Tờ/thửa trùng dưới <strong>mã khác</strong> (vẫn xuất, chỉ báo):</p>
                 <ul class="list-disc pl-6 text-sm">
                   <li v-for="[i, k, m, d] in bang.da_lam!.to_thua" :key="i"><code>{{ i }}</code>: thửa {{ k }} — <code>{{ m }}</code> (dòng {{ d }})</li>
                 </ul>
@@ -590,36 +584,36 @@ const daLamNhan = computed(() => {
               </template>
             </UPopover>
             <UPopover v-model:open="moXoa" :disabled="!dong">
-              <UTooltip text="Xóa hẳn dòng người–thửa đang xem khỏi bảng (dòng thừa, trùng)">
+              <UTooltip text="Xóa dòng">
                 <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" :disabled="!dong" aria-label="Xóa dòng" />
               </UTooltip>
               <template #content>
                 <div v-if="dong" class="flex w-80 flex-col gap-2 p-3 text-sm">
                   <p>Xóa hẳn dòng <strong>{{ dong._id || '(không ID)' }}</strong> — {{ (dong.H as string) || '(chưa có tên)' }} khỏi bảng rà soát?</p>
-                  <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chuThichXoa }}</p>
+                  <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng — dòng xóa không vào báo cáo Bước 5; muốn giữ dấu vết thì đặt Loại bỏ.</p>
                   <UAlert v-if="dong.ly_do_khong_xoa" color="warning" variant="subtle" :description="dong.ly_do_khong_xoa" />
                   <UButton label="Xóa dòng này" color="primary" block :disabled="!!dong.ly_do_khong_xoa" :loading="xoa.dang.value" @click="xoa.chay()" />
                 </div>
               </template>
             </UPopover>
-            <UTooltip v-if="bang.che_do === 'local'" text="Mở thư mục hồ sơ đang xem trong Explorer (PDF GCN / GT và file máy đọc của phiên)">
+            <UTooltip v-if="bang.che_do === 'local'" text="Mở thư mục hồ sơ">
               <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :disabled="!dong" :loading="moHoSo.dang.value"
                        aria-label="Mở thư mục hồ sơ" @click="moHoSo.chay()" />
             </UTooltip>
             <UDropdownMenu v-if="coChiaGop" :items="menuChiaGop" :content="{ align: 'end' }">
-              <UTooltip text="Chia phiên cho nhiều người cùng rà soát, rồi gộp các bảng trả về">
+              <UTooltip text="Chia / Gộp">
                 <UButton :icon="bieuTuong('call_split')" color="neutral" variant="ghost" aria-label="Chia / Gộp" />
               </UTooltip>
             </UDropdownMenu>
-            <UTooltip v-if="trenTrungTam && bang.phien_id !== undefined" text="Xuất báo cáo Bước 5 của phiên này hoặc gom cả xã, tải về, đánh dấu đã bàn giao">
+            <UTooltip v-if="trenTrungTam && bang.phien_id !== undefined" text="Báo cáo Bước 5">
               <UButton :icon="bieuTuong('description')" color="neutral" variant="ghost" aria-label="Báo cáo Bước 5" @click="moBaoCao = true" />
             </UTooltip>
-            <UTooltip :text="tooltipDocLai">
+            <UTooltip text="Đọc lại bảng (bỏ ô chưa lưu)">
               <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại bảng"
                        @click="docLai.chay()" />
             </UTooltip>
-            <UTooltip text="Đổi bên form ↔ khung ảnh (trình duyệt nhớ)">
-              <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" aria-label="Đổi bên" @click="chia?.doiBen()" />
+            <UTooltip text="Đổi bên form ↔ ảnh">
+              <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" aria-label="Đổi bên form ↔ ảnh" @click="chia?.doiBen()" />
             </UTooltip>
             <UPopover>
               <UTooltip text="Hướng dẫn và phím tắt"><UButton :icon="bieuTuong('help')" color="neutral" variant="ghost" aria-label="Hướng dẫn" /></UTooltip>
@@ -643,18 +637,18 @@ const daLamNhan = computed(() => {
 
           <!-- 12/11/2026: bộ lọc mặc định (chỉ Chưa kiểm) mà không còn dòng chưa kiểm = đã rà soát xong, không phải "không khớp bộ lọc" -->
           <UEmpty v-if="!view.length && xongHet" :icon="bieuTuong('task_alt')" variant="naked" :title="`Đã rà soát xong ${tk.xong}/${tk.n} dòng`"
-                  :description="`${tk.da} đã kiểm · ${tk.loai} loại bỏ — không còn dòng chưa kiểm.`">
+                  :description="`${tk.da} đã kiểm · ${tk.loai} loại bỏ.`">
             <template #actions><UButton label="Xem lại các dòng đã kiểm" color="neutral" variant="outline" @click="boLoc.tt = []" /></template>
           </UEmpty>
           <UEmpty v-else-if="!view.length" :icon="bieuTuong('filter_alt')" variant="naked" title="Không có dòng khớp bộ lọc"
-                  description="Đổi điều kiện ở nút Bộ lọc phía trên để thấy lại các dòng." />
+                  description="Đổi điều kiện ở nút Bộ lọc." />
           <template v-else-if="dong">
             <!-- chip vấn đề; 12/11/2026: thêm nhãn "Hồ sơ đã làm" đầu hàng khi mã hồ sơ của dòng đang mở có trong danh sách đã làm -->
             <div v-if="dong._issues.length || maDaLam.has(dong._ma_ho_so)" class="vd-chips" :class="{ mo: moChip }">
               <UBadge v-if="maDaLam.has(dong._ma_ho_so)" label="Hồ sơ đã làm" :icon="bieuTuong('task_alt')" color="neutral" variant="subtle"
-                      :title="`Mã hồ sơ này đã có trong ${bang.da_lam?.ten} (đã làm) — Bước 5 không xuất, không đánh dấu sổ. Có đặt Loại bỏ hay không do người kiểm quyết.`" />
+                      :title="`Có trong ${bang.da_lam?.ten} (đã làm) — Bước 5 không xuất`" />
               <UBadge v-if="dong._issues.length" as="button" type="button" :label="`${dong._issues.length} vấn đề`" color="warning" variant="solid" class="cursor-pointer"
-                      :trailing-icon="bieuTuong(moChip ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" title="Bấm để xem hết / thu gọn"
+                      :trailing-icon="bieuTuong(moChip ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" title="Xem hết / thu gọn"
                       @click="moChip = !moChip" />
               <UBadge v-for="(v, i) in dong._issues" :key="i" :label="v" color="warning" variant="subtle"
                       :ui="{ label: moChip ? 'whitespace-normal' : '' }" />

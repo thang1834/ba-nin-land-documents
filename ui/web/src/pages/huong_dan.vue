@@ -149,15 +149,15 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
       <template #hoi_dap>
         <div class="flex max-w-4xl flex-col gap-4 pt-3">
           <HopThongBao v-if="loi" muc="error" :cau="loi" />
-          <label class="flex flex-col gap-1 text-sm" title="Lọc theo chữ trong câu hỏi và câu trả lời; không phân biệt hoa thường, có dấu hay không">
+          <label class="flex flex-col gap-1 text-sm">
             Tìm câu hỏi
-            <UInput v-model="tim" placeholder="Gõ vài chữ của câu hỏi hoặc câu trả lời, không cần dấu — ví dụ: ep chay lai, khoa, ban do"
+            <UInput v-model="tim" placeholder="Gõ vài chữ, không cần dấu"
                     class="w-full" />
           </label>
 
           <template v-if="kq">
             <UEmpty v-if="timGon && !kq.so_cau" icon="material-symbols-light:search-off" variant="naked"
-                    :title="`Không có câu nào khớp &quot;${timGon}&quot;`" description="Thử gõ ít chữ hơn, hoặc xem tab Hướng dẫn chi tiết.">
+                    :title="`Không có câu nào khớp &quot;${timGon}&quot;`" description="Thử gõ ít chữ hơn.">
               <template #actions><UButton label="Xóa ô tìm" color="neutral" variant="outline" @click="tim = ''" /></template>
             </UEmpty>
             <div v-else class="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--gtdd-chu-phu)]">

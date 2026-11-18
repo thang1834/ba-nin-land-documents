@@ -13,8 +13,7 @@ import ONoiLam from '../chung/ONoiLam.vue'
 // `chiOcr`: trang chỉ có việc OCR (Đổi tên theo mã GCN) — gói không kèm OCR (16/11/2026, khong_ocr của /khoi-dong) thì khe "Trên máy này"
 // thay bằng câu báo: OCR của gói chỉ chạy ở máy chủ trung tâm (máy thợ)
 const props = defineProps<{ chiOcr?: boolean }>()
-const KHONG_OCR_TREN_MAY = 'Gói này không có OCR trên máy — việc đọc mã chạy ở **máy chủ trung tâm** (máy thợ). Vào trang **Cài đặt**, '
-  + 'chọn Nơi làm = *Máy chủ trung tâm*.'
+const KHONG_OCR_TREN_MAY = 'Gói này không có OCR trên máy — vào trang **Cài đặt**, chọn Nơi làm = *Máy chủ trung tâm*.'
 const nl = useNoiLam()
 const tren = computed(() => nl.tt.noiLam === TRUNG_TAM)
 const khongOcrTrenMay = computed(() => !!props.chiOcr && !!trangThai.khoiDong?.khong_ocr)
@@ -27,7 +26,7 @@ async function nap() {
   try {
     await nl.napDiaBan()
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách địa bàn trên máy chủ trung tâm.'
+    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách địa bàn — bấm Thử lại.'
   }
 }
 void nl.sanSang.then(nap).finally(() => { sanSang.value = true })

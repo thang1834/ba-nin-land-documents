@@ -33,10 +33,10 @@ async function luu() {
 <template>
   <section class="gtdd-qt-the" data-thu="muc-may-chu">
     <UAlert v-if="!coApp" color="neutral" variant="subtle"
-            description="Địa chỉ máy chủ trung tâm là cài đặt của app Bá Nin — mở trang này trong app để đổi." />
+            description="Mở trang này trong app Bá Nin để đổi." />
     <template v-else>
       <UFormField label="Địa chỉ máy chủ trung tâm" :error="loi || undefined"
-                  help="Xóa trống rồi Lưu = về máy chủ mặc định. Lưu xong app mở lại; máy chủ mới chưa đăng nhập thì app hỏi đăng nhập.">
+                  help="Để trống = máy chủ mặc định. Lưu xong app mở lại.">
         <div class="flex max-w-xl gap-2">
           <UInput v-model="nhap" placeholder="https://…" class="flex-1" @keydown.enter="luu" />
           <UButton label="Lưu" color="neutral" variant="outline" :disabled="nhap.trim() === dangDung" @click="luu" />

@@ -124,7 +124,7 @@ function xong() {
     <div class="ca-thanh">
       <UIcon :name="bieuTuong(kieu === 'vung' ? 'crop_free' : 'crop')" class="shrink-0 text-[var(--gtdd-chu-phu)]" />
       <span class="min-w-0 flex-1" :class="{ 'text-orange-700': kieu === 'goc' && diem.length === 4 && !!loi }" role="status">{{ goiY }}</span>
-      <UButton label="Thôi" color="neutral" variant="outline" size="xs" :disabled="dang" title="Bỏ, về ảnh như cũ (phím Esc)" @click="emit('thoi')" />
+      <UButton label="Thôi" color="neutral" variant="outline" size="xs" :disabled="dang" title="Thôi (Esc)" @click="emit('thoi')" />
       <UButton v-if="kieu === 'goc'" label="Chấm lại" color="neutral" variant="outline" size="xs" :disabled="dang || !diem.length" @click="chamLai" />
       <UButton :label="kieu === 'vung' ? NHAN_DOC : NHAN_NAN" color="primary" size="xs" :disabled="!duoc" :loading="dang" @click="xong" />
     </div>

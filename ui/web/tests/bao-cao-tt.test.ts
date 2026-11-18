@@ -67,7 +67,7 @@ describe('báo cáo Bước 5 và bàn giao trên máy chủ trung tâm', () => 
     datFetch(() => json([viec('xong')]))
     expect(await viecDangMo(3, 5)).toBeNull()
     expect([dangMo(viec('cho')), dangMo(viec('dang_lam')), dangMo(viec('loi')), dangMo(null)]).toEqual([true, true, false, false])
-    expect([cauViec(viec('cho')), cauViec(viec('dang_lam'))]).toEqual(['Đang chờ máy chủ nhận việc…', 'Máy chủ đang xuất báo cáo…'])
+    expect([cauViec(viec('cho')), cauViec(viec('dang_lam'))]).toEqual(['Đang chờ máy chủ…', 'Đang xuất báo cáo…'])
   })
 
   it('danh sách báo cáo, tải về, đánh dấu / bỏ đánh dấu bàn giao gọi đúng tuyến', async () => {
@@ -156,11 +156,10 @@ describe('báo cáo Bước 5 và bàn giao trên máy chủ trung tâm', () => 
     expect(uocKem([a, undefined, a], 'tat-ca')).toEqual({ so_tep: 10, co: 800 })
     expect(uocKem([a], 'sua-sau-ban-giao')).toEqual({ so_tep: 0, co: 0 })
     expect(uocKem([undefined], 'tat-ca')).toBeNull()                         // máy chủ bản cũ chưa trả số: không báo gì
-    expect(cauUocKem({ so_tep: 1234, co: 350 * 1024 * 1024 })).toBe('Gói hồ sơ ước khoảng 350 MB (1.234 tệp GCN / GT của hồ sơ có dòng Đã kiểm) — '
-      + 'xuất xong tải bằng nút Hồ sơ ở bảng Báo cáo đã xuất.')
-    expect(cauUocKem({ so_tep: 0, co: 0 })).toContain('Máy chủ chưa có tệp GCN / GT nào')
+    expect(cauUocKem({ so_tep: 1234, co: 350 * 1024 * 1024 })).toBe('Gói hồ sơ ước khoảng 350 MB (1.234 tệp GCN / GT).')
+    expect(cauUocKem({ so_tep: 0, co: 0 })).toContain('Chưa có tệp GCN / GT nào')
     const goi = { ten: 'x_ho_so.zip', cach: 'chung', so_ho_so: 2, so_tep: 4, co: 10, thieu_tep: 0, ho_so_khong_tep: 0 }
-    expect([cauGoiThieu(goi), cauGoiThieu({ ...goi, thieu_tep: 2, ho_so_khong_tep: 1 })]).toEqual(['', '2 tệp không còn trên máy chủ · 1 hồ sơ không có tệp GCN / GT'])
+    expect([cauGoiThieu(goi), cauGoiThieu({ ...goi, thieu_tep: 2, ho_so_khong_tep: 1 })]).toEqual(['', 'thiếu 2 tệp · 1 hồ sơ không có tệp'])
     // xếp việc mang xuat_ho_so; vé tải → liên kết đầy đủ tới máy chủ
     const g = datFetch(d => (d.endsWith('/ve-tai') ? json({ duong: '/api/v1/tai-zip-ho-so/VE9', ten: 'BaoCao_x_ho_so.zip', co: 10, het_han_giay: 120 }) : json(viec('cho'), 201)))
     await xuat(5, { bang: 'ra_soat.xlsx', tach_chua_dat: false, pham_vi: 'tat-ca', xuat_ho_so: 'chung' })

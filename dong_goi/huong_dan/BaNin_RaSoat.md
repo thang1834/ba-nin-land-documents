@@ -40,7 +40,7 @@ Chưa chép đúng chỗ thì trang ghi rõ thư mục cần chép vào. Thư m�
 ## 3. Rà soát
 
 1. Thanh bên: chọn **Địa bàn** (phường / xã vừa chép vào).
-2. Hàng trên cùng của trang: chọn **phiên**, **bảng rà soát**, **Hồ sơ**, rồi **Dòng người–thửa trong hồ sơ**.
+2. Hàng trên cùng của trang: chọn **phiên**, **bảng rà soát**, **Hồ sơ**, rồi **Dòng** (dòng người–thửa trong hồ sơ).
 3. Bên trái là form các ô máy đọc, bên phải là ảnh hồ sơ. So từng ô với ảnh, sai thì sửa.
    - Màu dòng cho biết nhìn vào đâu trước: **đỏ** = thiếu hoặc không quét được GCN / CCCD; **xanh lục** = GCN và thẻ không khớp,
      hoặc có chuyển nhượng / thừa kế / tặng cho; **vàng** = thiếu một ô quan trọng hoặc đọc mờ. Không màu vẫn phải đối chiếu.
