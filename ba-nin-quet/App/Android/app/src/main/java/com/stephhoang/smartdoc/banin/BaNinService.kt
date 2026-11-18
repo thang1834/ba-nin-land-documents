@@ -72,14 +72,16 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
                         wait = (if (wait == 0L) 5_000L else wait * 2).coerceAtMost(60_000L)
                         publish("Chưa gửi được (mất kết nối máy chủ) — tự thử lại sau ${wait / 1000} giây", busy = false)
                     }
-                    BaNinSync.Outcome.NEEDS_PAIRING -> {
-                        wait = 0
-                        store.save(store.settings().copy(token = null))
-                        publish("Máy chủ yêu cầu đăng nhập lại — Cài đặt → Tài khoản → Đăng nhập lại", busy = false)
-                    }
+                    BaNinSync.Outcome.NEEDS_PAIRING -> { wait = 0; sessionExpired() }
                 }
             }
         }
+    }
+
+    /** Máy chủ báo phiên hết hạn (401): bỏ phiên, nhắc đăng nhập lại (hàng gửi hồ sơ và hàng gửi đơn cùng dùng). */
+    fun sessionExpired() {
+        store.save(store.settings().copy(token = null))
+        publish("Máy chủ yêu cầu đăng nhập lại — Cài đặt → Tài khoản → Đăng nhập lại", busy = false)
     }
 
     // ---- ghép nối

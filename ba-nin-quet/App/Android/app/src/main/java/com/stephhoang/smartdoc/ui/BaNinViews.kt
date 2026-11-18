@@ -281,8 +281,8 @@ fun SupplementScreen(model: AppModel, nav: Nav) {
 }
 
 /**
- * Nút "Gửi lên máy chủ" ở thanh trên của lô (khi đã ghép nối máy chủ trung tâm): lô đơn → gửi mọi đơn đủ mã; lô quét → liên kết mọi
- * hồ sơ chưa gửi với thôn đang chọn để hàng gửi đẩy lên máy chủ.
+ * Nút máy chủ ở thanh trên của lô (khi đã đăng nhập máy chủ trung tâm): lô đơn → "Gửi lại tất cả" (đơn đã tự gửi khi lưu; nút gửi lại
+ * mọi đơn đủ mã + thôn, cả đơn chưa ký); lô quét → liên kết mọi hồ sơ chưa gửi với thôn đang chọn để hàng gửi đẩy lên máy chủ.
  */
 @Composable
 fun BaNinSendAction(model: AppModel, batch: com.stephhoang.smartdoc.core.Batch) {
@@ -303,7 +303,7 @@ fun BaNinSendAction(model: AppModel, batch: com.stephhoang.smartdoc.core.Batch) 
             else -> chooseVillage = true
         }
     }, enabled = forms.busy == null) {
-        Icon(Icons.Filled.Dns, "Gửi lên máy chủ trung tâm", tint = Accent)
+        Icon(Icons.Filled.Dns, if (batch.isLandForm) "Gửi lại tất cả" else "Gửi lên máy chủ trung tâm", tint = Accent)
     }
     if (chooseVillage) VillageDialog(model, onDismiss = { chooseVillage = false }) { v -> chooseVillage = false; model.banin.setVillage(v); linkAll(v) }
 }

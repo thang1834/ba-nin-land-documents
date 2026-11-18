@@ -4,7 +4,7 @@ Bá Nin Quét là bộ app quét hồ sơ đất đai: Giấy chứng nhận (GC
 
 ## Tính năng theo nền tảng
 
-Kiểm trên mã nguồn ngày 17/11/2026 (`App/Android`, `App/iOS`, `App/macOS`, `App/Windows`, `Packages/SmartDocCore`). ✓ có · — không có. Thêm / bỏ tính năng ở nền nào thì sửa dòng tương ứng.
+Kiểm trên mã nguồn ngày 18/11/2026 (`App/Android`, `App/iOS`, `App/macOS`, `App/Windows`, `Packages/SmartDocCore`). ✓ có · — không có. Thêm / bỏ tính năng ở nền nào thì sửa dòng tương ứng.
 
 | Tính năng | Android | iPhone | Mac | Windows |
 | --- | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Kiểm trên mã nguồn ngày 17/11/2026 (`App/Android`, `App/iOS`, `App/macOS`
 | Ảnh nền dưới thửa | ✓ Google, Esri, OpenStreetMap | ✓ Apple, Google | ✓ Apple, Google | — |
 | Chỉ vị trí GPS của máy trên bản đồ | — | — | — | — |
 | **Kết nối** | | | | |
-| Máy chủ trung tâm Bá Nin: đăng nhập Google / mã ghép, gửi hồ sơ tiếp nhận, CCCD + chữ ký cho trang Nhập đơn, chế độ tripod, bản đồ từ máy chủ | ✓ | — | — | — |
+| Máy chủ trung tâm Bá Nin: đăng nhập Google / mã ghép, gửi hồ sơ tiếp nhận, CCCD + chữ ký cho trang Nhập đơn, đơn làm trên điện thoại tự gửi khi lưu, chế độ tripod, bản đồ từ máy chủ | ✓ | — | — | — |
 | Ghép Mac ↔ iPhone (`_smartdoc-sync`): đồng bộ lô quét, lô đơn | — | ✓ | ✓ | — |
 | **Cập nhật** | | | | |
 | Tự cập nhật (báo bản mới, người dùng bấm mới cài) | ✓ từ máy chủ trung tâm | ✓ nhờ Mac đã ghép | ✓ từ thư mục `release/` | — |
