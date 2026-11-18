@@ -13,10 +13,13 @@ POST   /api/v1/dia-ban/{id}/don                quyền sửa — lưu đơn {ma_
                                                điện thoại gửi lại đúng bản cũ → 200 không ghi gì, bản đã đổi → 409 da_sua_tren_may_tinh
                                                Lưu xong tự điền ô Thông tin chủ còn trống của thửa cần quy chủ (chu_don.dien_chu):
                                                trả thêm dien_chu (số thửa vừa điền), lech_chu (số thửa khác tên — bảng Đối chiếu chủ)
-GET    /api/v1/dia-ban/{id}/don?ngay=&nguoi=   quyền xem — cột Theo ngày: các ngày + số đơn, đơn của ngày (mới trước), tổng; xem_tat_ca
-                                               (quản trị viên) + nguoi_lam [{id, ten, so}] (id 0 = "Máy quản trị": đơn sổ đơn trên
-                                               máy quản trị đẩy lên bằng day_len — PUT /api/v1/nhap/dia-ban/{id}/don)
-GET    /api/v1/dia-ban/{id}/don/tim?tu=&nguoi= quyền xem — tìm theo mã / họ tên trên mọi ngày
+GET    /api/v1/dia-ban/{id}/don?ngay=&nguoi=&thon=  quyền xem — cột Theo ngày: các ngày + số đơn, đơn của ngày (mới trước), tổng;
+                                               xem_tat_ca (quản trị viên) + nguoi_lam [{id, ten, so}] (id 0 = "Máy quản trị": đơn sổ
+                                               đơn trên máy quản trị đẩy lên bằng day_len — PUT /api/v1/nhap/dia-ban/{id}/don);
+                                               ho_so: hồ sơ phiên đơn ĐKĐĐ ddk_<thôn> của ngày (quản trị viên không lọc người; thon =
+                                               thôn đang chọn, '' cả xã) — đếm chung vào các ngày, ngay=truoc là mục "Trước 17.11"
+GET    /api/v1/dia-ban/{id}/don/tim?tu=&nguoi=&thon= quyền xem — tìm theo mã / họ tên trên mọi ngày (kèm ho_so như trên)
+GET    /api/v1/ho-so-ddk/{id}/tep/{loai}       quản trị viên — PDF đơn (don) / CCCD (cccd) của một hồ sơ phiên đơn ĐKĐĐ
 GET    /api/v1/dia-ban/{id}/don/in?ngay=&nguoi=  quyền xem — In cả ngày: một PDF in hai mặt (đơn rồi CCCD từng đơn)
 POST   /api/v1/dia-ban/{id}/don/chuyen         quyền sửa — {ngay?, ids?, nguoi?} → đơn đã lưu vào OCR đơn ĐKĐĐ (việc OCR mỗi thôn cho máy thợ)
 GET    /api/v1/don/{id}                        quyền xem — một đơn kèm form
@@ -54,7 +57,7 @@ from typing import Literal
 from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import case, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -191,13 +194,19 @@ def co_gt(d):
     return d.tep_cccd_id is not None or d.tep_truoc_id is not None
 
 
+def gio_ro(d):
+    """Giờ lưu của đơn là giờ thật: đơn sổ đơn trên máy quản trị NHẬP TỪ MÁY KHÁC (12/11/2026 — ngày xếp tay, giờ đặt sẵn 12:00…) thì
+    không (day_len gửi gio_ro = False, giữ ở form.may_quan_tri) — cột Theo ngày không ghi giờ."""
+    return ((d.form or {}).get('may_quan_tri') or {}).get('gio_ro', True) is not False
+
+
 def ra_don(d, sha=None, form=False, nguoi=None):
     """sha: {tep_id: sha256} để app biết tệp nào đã có (khỏi tải lại). nguoi: {id người: tên} (_nguoi_lam) — quản trị viên xem danh
     sách thì mỗi đơn kèm `nguoi_lam` (đơn máy quản trị đẩy lên: "Máy quản trị"; đơn không còn người lưu: '')."""
     sha = sha or {}
     kq = {'id': d.id, 'dia_ban_id': d.dia_ban_id, 'ma_khach': d.ma_khach, 'ma': d.ma, 'thon': d.thon, 'ho_ten': d.ho_ten, 'mau': d.mau,
           'so_thua': d.so_thua, 'ngay_luu': d.ngay_luu.isoformat(), 'ky_bu_luc': d.ky_bu_luc.isoformat() if d.ky_bu_luc else None,
-          'trang_thai': d.trang_thai, 'nguon': d.nguon, 'phien_ban': d.phien_ban, 'gio': TN._gio(d.tao_luc),
+          'trang_thai': d.trang_thai, 'nguon': d.nguon, 'phien_ban': d.phien_ban, 'gio': TN._gio(d.tao_luc) if gio_ro(d) else '',
           'tao_luc': d.tao_luc.isoformat() if d.tao_luc else None, 'chuyen': d.chuyen,
           'co_chu_ky': d.tep_chu_ky_id is not None, 'co_gt': co_gt(d),
           'tep': {k: sha.get(getattr(d, c)) if getattr(d, c) else None for k, (c, _, _) in LOAI_TEP.items()},
@@ -214,6 +223,66 @@ def ra_don(d, sha=None, form=False, nguoi=None):
 def _sha_cua(phien, cac_don):
     ids = {getattr(d, c) for d in cac_don for c, _, _ in LOAI_TEP.values()} - {None}
     return dict(phien.execute(select(M.Tep.id, M.Tep.sha256).where(M.Tep.id.in_(ids))).all()) if ids else {}
+
+
+# ------------------------------------------------------------------------------------------------------------ hồ sơ phiên ddk
+# 18/11/2026 — cột Theo ngày có cả hồ sơ đơn ĐKĐĐ trong các phiên OCR đơn của thôn (ddk_<thôn>: quét / OCR, không làm ở trang Nhập đơn),
+# chỉ xem / mở PDF. Ngày: lúc hồ sơ vào phiên trên máy quản trị (phien_ocr.vao_phien, day_len gửi — ui/core/don_phien_ddk.py), phiên
+# chưa gửi thì lúc máy chủ nhận hồ sơ; rõ ngày và từ 17.11 → đúng ngày, còn lại một mục "Trước 17.11" (khóa 'truoc'). Hồ sơ cùng mã một
+# đơn đã lưu (chưa hủy) không hiện lại. Chỉ quản trị viên, khi không lọc theo một người (người làm đơn chỉ thấy đơn của mình).
+def _dp():
+    RS.loi()                                            # nạp scripts/ + ui/ vào sys.path
+    from core import don_phien_ddk as DP
+    return DP
+
+
+def hien_ho_so(ai, nguoi):
+    return ai.la_admin and nguoi is None
+
+
+def ho_so_ddk(phien, dia_ban_id, thon=''):
+    """Hồ sơ của các phiên đơn ĐKĐĐ của địa bàn (thôn: chỉ phiên của thôn đó, '' = cả xã), bỏ hồ sơ trùng mã một đơn đã lưu chưa hủy →
+    [dict], mới nhất trước; mỗi mục có 'khoa' (ngày 'yyyy-mm-dd' | 'truoc')."""
+    DP = _dp()
+    cfg = TN.loi()[0]
+    theo_ma = {}
+    for t in phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == dia_ban_id)).scalars():
+        try:
+            theo_ma[cfg.phien_ddk_cua(t)] = t
+        except ValueError:
+            pass
+    cac_po = {}
+    for po_id, ma, vao, don_vi in phien.execute(select(M.PhienOcr.id, M.PhienOcr.ma, M.PhienOcr.vao_phien, M.PhienOcr.manifest['don_vi'].astext)
+                                                .where(M.PhienOcr.dia_ban_id == dia_ban_id, M.PhienOcr.ma.startswith(DP.TIEN_TO))):
+        ten_thon = theo_ma.get(ma) or don_vi or ''
+        if not thon or DP.chuan(ten_thon) == DP.chuan(thon):
+            cac_po[po_id] = (ma, ten_thon, vao if isinstance(vao, dict) else {})
+    if not cac_po:
+        return []
+    da_luu = set(phien.execute(select(M.DonDkdd.khoa_ma).where(M.DonDkdd.dia_ban_id == dia_ban_id, M.DonDkdd.trang_thai != 'huy')).scalars())
+    kq = M.HoSo.ket_qua
+    thua, dong = kq['don']['thua'], kq['rows']
+    so_thua = case((func.jsonb_typeof(thua) == 'array', func.jsonb_array_length(thua)), else_=0)
+    so_dong = case((func.jsonb_typeof(dong) == 'array', func.jsonb_array_length(dong)), else_=0)
+    cac = phien.execute(select(M.HoSo.id, M.HoSo.phien_ocr_id, M.HoSo.ma, M.HoSo.tao_luc, kq['don']['ho_ten']['value'].astext,
+                               kq['rows'][0]['H'].astext, so_thua, so_dong).where(M.HoSo.phien_ocr_id.in_(list(cac_po)))).all()
+    tep = {}
+    for hs_id, ten in phien.execute(select(M.HoSoTep.ho_so_id, M.HoSoTep.ten).where(
+            M.HoSoTep.ho_so_id.in_([c[0] for c in cac]), or_(M.HoSoTep.ten.ilike('% - GCN.pdf'), M.HoSoTep.ten.ilike('% - GT.pdf')))):
+        tep.setdefault(hs_id, set()).add('gt' if ten.lower().endswith(' - gt.pdf') else 'don')
+    out = []
+    for hs_id, po_id, ma, tao_luc, ten, ten_dong, n_thua, n_dong in cac:
+        if cfg.khoa_ma_ho_so(ma) in da_luu:
+            continue
+        ma_phien, ten_thon, vao = cac_po[po_id]
+        v = vao.get(ma) if isinstance(vao.get(ma), dict) else None
+        luc = str(v.get('luc') or '') if v else tao_luc.astimezone(TN.GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds')
+        ro = bool(v.get('ro')) if v else True
+        out.append({'id': hs_id, 'ma': ma, 'ho_ten': (ten or ten_dong or '').strip(), 'thon': ten_thon, 'phien': ma_phien,
+                    'so_thua': n_thua or n_dong or 0, 'luc': luc, 'khoa': DP.khoa_ngay(luc, ro), 'gio': DP.gio(luc, ro),
+                    'co_don': 'don' in tep.get(hs_id, ()), 'co_gt': 'gt' in tep.get(hs_id, ())})
+    out.sort(key=lambda x: (x['luc'], x['id']), reverse=True)
+    return out
 
 
 def _phat(phien, loai, d):
@@ -354,28 +423,40 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
 
 
 @router.get('/dia-ban/{id_}/don')
-def danh_sach(id_: int, ngay: str = Query('', max_length=10), nguoi: int | None = None, ai: NguoiHienTai = DANG_NHAP,
-              phien: Session = PHIEN):
+def danh_sach(id_: int, ngay: str = Query('', max_length=10), nguoi: int | None = None, thon: str = Query('', max_length=200),
+              ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_, 'xem')
+    DP = _dp()
     hom_nay = TN.hom_nay()
-    try:
-        ngay_d = date.fromisoformat(ngay) if ngay else hom_nay
-    except ValueError:
-        raise LoiApi(422, DU_LIEU_SAI, 'Ngày phải dạng yyyy-mm-dd.', truong='ngay') from None
+    if ngay == DP.TRUOC:
+        ngay_d = None
+    else:
+        try:
+            ngay_d = date.fromisoformat(ngay) if ngay else hom_nay
+        except ValueError:
+            raise LoiApi(422, DU_LIEU_SAI, 'Ngày phải dạng yyyy-mm-dd.', truong='ngay') from None
+    khoa = ngay_d.isoformat() if ngay_d else DP.TRUOC
     su_kien_id = dong_bo.id_su_kien_moi_nhat(phien)
     ngay_so = phien.execute(loc_nguoi(select(M.DonDkdd.ngay_luu, func.count()).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy'),
-                                      ai, nguoi).group_by(M.DonDkdd.ngay_luu).order_by(M.DonDkdd.ngay_luu.desc())).all()
-    cac_ngay = [{'ngay': n.isoformat(), 'so': s} for n, s in ngay_so]
-    if hom_nay.isoformat() not in {x['ngay'] for x in cac_ngay}:
-        cac_ngay.insert(0, {'ngay': hom_nay.isoformat(), 'so': 0})
-    cua_ngay = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ngay_luu == ngay_d, M.DonDkdd.trang_thai != 'huy')
-    cac = phien.execute(loc_nguoi(cua_ngay, ai, nguoi).order_by(M.DonDkdd.id.desc())).scalars().all()
+                                      ai, nguoi).group_by(M.DonDkdd.ngay_luu)).all()
+    dem = {n.isoformat(): s for n, s in ngay_so}
+    # hồ sơ phiên ddk (quản trị viên, mọi người): đếm vào cùng ngày; mục "Trước 17.11" chỉ có hồ sơ
+    hs = ho_so_ddk(phien, id_, thon) if hien_ho_so(ai, nguoi) else []
+    for x in hs:
+        dem[x['khoa']] = dem.get(x['khoa'], 0) + 1
+    dem.setdefault(hom_nay.isoformat(), 0)
+    cac_ngay = [{'ngay': k, 'so': dem[k], **({'nhan': DP.NHAN_TRUOC} if k == DP.TRUOC else {})} for k in DP.sap_khoa(dem)]
+    cac = []
+    if ngay_d is not None:
+        cua_ngay = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ngay_luu == ngay_d, M.DonDkdd.trang_thai != 'huy')
+        cac = phien.execute(loc_nguoi(cua_ngay, ai, nguoi).order_by(M.DonDkdd.id.desc())).scalars().all()
     sha = _sha_cua(phien, cac)
     nguoi_lam = []
     if ai.la_admin:
         # ô Người làm của quản trị viên: mọi người có đơn (chưa hủy) ở địa bàn, kèm số đơn của ngày đang xem
         so_ngay = dict(phien.execute(select(M.DonDkdd.nguoi_dung_id, func.count()).where(
-            M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ngay_luu == ngay_d, M.DonDkdd.trang_thai != 'huy').group_by(M.DonDkdd.nguoi_dung_id)).all())
+            M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ngay_luu == ngay_d, M.DonDkdd.trang_thai != 'huy').group_by(M.DonDkdd.nguoi_dung_id)).all()) \
+            if ngay_d is not None else {}
         cac_nguoi = phien.execute(select(M.NguoiDung).where(M.NguoiDung.id.in_(
             select(M.DonDkdd.nguoi_dung_id).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy')))).scalars().all()
         nguoi_lam = sorted(({'id': nd.id, 'ten': ten_nguoi(nd), 'so': so_ngay.get(nd.id, 0)} for nd in cac_nguoi),
@@ -384,14 +465,16 @@ def danh_sach(id_: int, ngay: str = Query('', max_length=10), nguoi: int | None 
         may = loc_nguoi(select(M.DonDkdd.ngay_luu).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy'), ai, ID_MAY_QUAN_TRI)
         if phien.execute(may.limit(1)).first() is not None:
             nguoi_lam.append({'id': ID_MAY_QUAN_TRI, 'ten': TEN_MAY_QUAN_TRI,
-                              'so': phien.execute(select(func.count()).select_from(may.where(M.DonDkdd.ngay_luu == ngay_d).subquery())).scalar()})
+                              'so': phien.execute(select(func.count()).select_from(may.where(M.DonDkdd.ngay_luu == ngay_d).subquery())).scalar()
+                              if ngay_d is not None else 0})
     ten = _nguoi_lam(phien, cac) if ai.la_admin else None
     ds = [ra_don(d, sha, nguoi=ten) for d in cac]
-    return {'hom_nay': hom_nay.isoformat(), 'ngay': ngay_d.isoformat(), 'cac_ngay': cac_ngay, 'ds': ds,
+    ho_so = [x for x in hs if x['khoa'] == khoa]
+    return {'hom_nay': hom_nay.isoformat(), 'ngay': khoa, 'cac_ngay': cac_ngay, 'ds': ds, 'ho_so': ho_so,
             'xem_tat_ca': ai.la_admin, 'nguoi_lam': nguoi_lam,
             'tong': {'don': len(ds), 'thua': sum(x['so_thua'] for x in ds), 'thieu_cccd': sum(1 for x in ds if not x['co_gt']),
                      'thieu_chu_ky': sum(1 for x in ds if not x['co_chu_ky']),
-                     'chua_chuyen': sum(1 for x in ds if x['trang_thai'] == 'da_luu' and x['tep']['don'])},
+                     'chua_chuyen': sum(1 for x in ds if x['trang_thai'] == 'da_luu' and x['tep']['don']), 'ho_so': len(ho_so)},
             'thon': list(phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == id_).order_by(M.Thon.thu_tu, M.Thon.ten)).scalars()),
             'su_kien_id': su_kien_id}
 
@@ -424,8 +507,8 @@ def cau_hinh_app(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN)
 
 
 @router.get('/dia-ban/{id_}/don/tim')
-def tim(id_: int, tu: str = Query(min_length=1, max_length=60), nguoi: int | None = None, ai: NguoiHienTai = DANG_NHAP,
-        phien: Session = PHIEN):
+def tim(id_: int, tu: str = Query(min_length=1, max_length=60), nguoi: int | None = None, thon: str = Query('', max_length=200),
+        ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_, 'xem')
     chu = ' '.join(tu.split())
     cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy',
@@ -433,7 +516,10 @@ def tim(id_: int, tu: str = Query(min_length=1, max_length=60), nguoi: int | Non
     cac = phien.execute(loc_nguoi(cau, ai, nguoi).order_by(M.DonDkdd.ngay_luu.desc(), M.DonDkdd.id.desc()).limit(100)).scalars().all()
     sha = _sha_cua(phien, cac)
     ten = _nguoi_lam(phien, cac) if ai.la_admin else None
-    return {'ds': [ra_don(d, sha, nguoi=ten) for d in cac]}
+    khoa = ''.join(chu.split()).casefold()
+    ho_so = [x for x in (ho_so_ddk(phien, id_, thon) if hien_ho_so(ai, nguoi) else [])
+             if khoa in ''.join(x['ma'].split()).casefold() or khoa in ''.join(x['ho_ten'].split()).casefold()][:100]
+    return {'ds': [ra_don(d, sha, nguoi=ten) for d in cac], 'ho_so': ho_so}
 
 
 @router.get('/dia-ban/{id_}/don/in')
@@ -489,6 +575,29 @@ def tep_don(id_: int, loai: Literal['don', 'cccd', 'chu_ky', 'truoc', 'sau', 'ch
     ten = f'{d.ma} - {duoi}' if loai in ('don', 'cccd') else duoi
     return Response(du_lieu, media_type=kieu, headers={'Cache-Control': 'private, max-age=600',
                                                       'Content-Disposition': f"inline; filename*=UTF-8''{_ten_url(ten)}"})
+
+
+@router.get('/ho-so-ddk/{id_}/tep/{loai}')
+def tep_ho_so_ddk(id_: int, loai: Literal['don', 'cccd'], request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """PDF đơn ("<Mã> - GCN.pdf") / CCCD ("<Mã> - GT.pdf") của một hồ sơ phiên đơn ĐKĐĐ — cột Theo ngày của trang Nhập đơn. Như danh
+    sách: chỉ quản trị viên; hồ sơ không thuộc phiên ddk_ → 404."""
+    hs = phien.get(M.HoSo, id_)
+    po = phien.get(M.PhienOcr, hs.phien_ocr_id) if hs is not None else None
+    if po is None or not po.ma.startswith(_dp().TIEN_TO) or not ai.la_admin:
+        raise LoiApi(404, KHONG_CO, 'Không có hồ sơ này (có thể đã bị gỡ khỏi phiên).')
+    kiem_quyen(phien, ai, po.dia_ban_id, 'xem')
+    duoi = ' - gcn.pdf' if loai == 'don' else ' - gt.pdf'
+    t = phien.execute(select(M.HoSoTep.ten, M.Tep.sha256).join(M.Tep, M.Tep.id == M.HoSoTep.tep_id)
+                      .where(M.HoSoTep.ho_so_id == id_).order_by(M.HoSoTep.ten)).all()
+    chon = next(((ten, sha) for ten, sha in t if ten.lower().endswith(duoi)), None)
+    if chon is None:
+        raise LoiApi(404, KHONG_CO, 'Hồ sơ này chưa có tệp đó.')
+    try:
+        du_lieu = _kho(request).mo(chon[1]).read_bytes()
+    except KhongCoTep:
+        raise LoiApi(404, 'chua_co_tep', 'Tệp của hồ sơ không còn trong kho tệp của máy chủ.') from None
+    return Response(du_lieu, media_type='application/pdf', headers={'Cache-Control': 'private, max-age=600',
+                                                                   'Content-Disposition': f"inline; filename*=UTF-8''{_ten_url(chon[0])}"})
 
 
 def _ten_url(ten):
