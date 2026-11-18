@@ -30,6 +30,7 @@ const mo = ref(false)
 const chu = ref('')                  // chữ trong ô: nhãn của mục đã chọn, giá trị gõ tay, hoặc chữ đang gõ
 const dangGo = ref(false)
 const to = ref(-1)                   // gợi ý đang tô (−1 = không tô gì: Enter / Tab giữ chữ đang gõ)
+const len = ref(false)               // danh sách mở lên trên ô (dưới không đủ chỗ trong khung cuộn chứa ô)
 const id = `o-chon-${Math.random().toString(36).slice(2, 9)}`
 
 watch(nhanHien, v => { if (!dangGo.value) chu.value = v }, { immediate: true })
@@ -39,7 +40,24 @@ const loc = computed(() => {
   return tu.length ? muc.value.filter(m => tu.every(t => khongDau(`${m.label} ${m.phu ?? ''}`).includes(t))) : muc.value
 })
 
+/** Ô gần đáy khung cuộn (form Rà soát OCR, lưới nhiều thửa) thì danh sách mở lên trên — mở xuống sẽ bị khung cắt. */
+function huongMo() {
+  const el = o.value
+  if (!el) return
+  let day = window.innerHeight, dinh = 0
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (/(auto|scroll|hidden)/.test(getComputedStyle(p).overflowY)) {
+      const r = p.getBoundingClientRect()
+      day = Math.min(day, r.bottom)
+      dinh = Math.max(dinh, r.top)
+      break
+    }
+  }
+  const r = el.getBoundingClientRect()
+  len.value = day - r.bottom < 200 && r.top - dinh > day - r.bottom
+}
 function moDs() {
+  huongMo()
   mo.value = true
   dangGo.value = false
   to.value = loc.value.findIndex(m => m.value === giaTri.value)
@@ -71,6 +89,7 @@ function chot() {
   void nextTick(() => { chu.value = nhanHien.value })
 }
 function go() {
+  if (!mo.value) huongMo()
   dangGo.value = true
   mo.value = true
   const k = khongDau(chu.value.trim())
@@ -112,7 +131,7 @@ function vao() {
            :tabindex="khongTab ? -1 : undefined"
            @input="go" @keydown="phim" @focus="vao" @blur="chot">
     <span class="o-chon__mui" aria-hidden="true">▾</span>
-    <ul v-show="mo && loc.length" :id="id" ref="ds" role="listbox" class="o-chon__ds">
+    <ul v-show="mo && loc.length" :id="id" ref="ds" role="listbox" class="o-chon__ds" :class="{ len }">
       <li v-for="(m, i) in loc" :key="m.value" role="option" :aria-selected="m.value === giaTri" :data-to="i === to ? 1 : 0"
           :class="{ to: i === to, chon: m.value === giaTri }" @mousedown.prevent="chon(m)">{{ m.label }}<span
             v-if="m.phu" class="phu">{{ m.phu }}</span></li>
@@ -130,7 +149,9 @@ function vao() {
 .o-chon__ds { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 4px); max-height: 260px; overflow: auto; min-width: 12rem;
   background: #fff; border: 1px solid var(--gtdd-vien); border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .08); padding: 4px;
   font-size: 14px; }
-.o-chon__ds li { padding: 6px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* mục dài tự xuống dòng, không cắt chữ (18/11/2026 — nguồn gốc sử dụng đất ở Rà soát OCR dài hơn bề rộng ô) */
+.o-chon__ds li { padding: 6px 10px; border-radius: 6px; cursor: pointer; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.o-chon__ds.len { top: auto; bottom: calc(100% + 4px); }
 .o-chon__ds li.to, .o-chon__ds li:hover { background: var(--gtdd-nen-phu); }   /* rê chuột chỉ tô bằng CSS: gợi ý "đang tô" (Enter / Tab nhận) chỉ đổi bằng phím */
 .o-chon__ds li.chon { font-weight: 500; }
 .o-chon__ds li .phu { margin-left: 8px; color: var(--gtdd-chu-phu); font-weight: 400; }
