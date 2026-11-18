@@ -13,8 +13,6 @@ export interface HoSoDdk {
 export const KHOA_TRUOC = 'truoc'
 export const NHAN_LOAI = 'OCR'
 export const CAU_LOAI = 'Hồ sơ đơn ĐKĐĐ trong phiên OCR đơn của thôn (quét, không làm ở trang này) — chỉ xem, mở PDF'
-export const MUC_PDF_DON = 'Mở PDF đơn'
-export const MUC_PDF_CCCD = 'Mở PDF CCCD'
 
 /** Dòng phụ của một hồ sơ: ngày (kết quả tìm) hoặc giờ · thôn · số thửa · thiếu CCCD. */
 export function nhanPhuHoSo(h: HoSoDdk, nhanNgay?: string): string {
@@ -23,7 +21,7 @@ export function nhanPhuHoSo(h: HoSoDdk, nhanNgay?: string): string {
 
 /** Chữ rê chuột: họ tên đầy đủ, mã, phiên, cách mở. */
 export function cauHoSo(h: HoSoDdk): string {
-  return [h.ho_ten, h.ma, `Phiên ${h.phien}`, h.co_don ? 'Bấm: mở PDF đơn · chuột phải: PDF CCCD' : 'Chưa có PDF đơn'].filter(Boolean).join('\n')
+  return [h.ho_ten, h.ma, `Phiên ${h.phien}`, h.co_don ? 'Bấm: xem PDF đơn · chuột phải: PDF CCCD, xuất PDF' : 'Chưa có PDF đơn'].filter(Boolean).join('\n')
 }
 
 /** Nhãn một mục ngày: mục gộp dùng nhãn máy chủ gửi, ngày thường → 'dd.mm.yy' qua `nhanNgay`. */

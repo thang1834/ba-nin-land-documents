@@ -10,6 +10,8 @@
 // Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
 // 18/11/2026: dưới đơn của ngày là hồ sơ đơn của các phiên OCR đơn ddk_<thôn> (thôn đang chọn — HangHoSoDdk.vue, ho-so-ddk.ts): chỉ
 // xem, bấm mở PDF đơn (GET /api/nhap-don/ho-so-ddk/tep); hồ sơ không rõ ngày tới / tới trước 17.11 nằm ở mục "Trước 17.11".
+// 18/11/2026: menu chuột phải của từng đơn thêm Xem PDF đơn / CCCD, Xuất Word (.docx), Xuất PDF (GET /api/nhap-don/da-luu/tep) — nút
+// Xuất file trên hàng nút của trang đã bỏ.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -17,7 +19,8 @@ import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import {
-  cauReChuot, conThieu, docRongCot, type DongDaLuu, ghiRongCot, kepRongCot, nhanKhop, nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, type TrangDaLuu,
+  cauReChuot, conThieu, docRongCot, type DongDaLuu, ghiRongCot, kepRongCot, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, nhanKhop,
+  nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, type TrangDaLuu,
 } from './da-luu'
 import DoiChieuChu from './DoiChieuChu.vue'
 import HangHoSoDdk from './HangHoSoDdk.vue'
@@ -105,20 +108,23 @@ watch(tim, v => {
 })
 const hoSoHien = computed(() => (tim.value.trim() ? ketQuaHoSo.value : d.value?.ho_so ?? []))
 const nhanNgayTim = (khoa: string) => nhanMucNgay({ ngay: khoa }, nhanNgay)
-/** Mở PDF đơn / CCCD của một hồ sơ phiên ở thẻ mới (tải bằng fetch rồi URL blob — tuyến cần header ngữ cảnh). */
-async function moHoSo(h: HoSoDdk, loai: 'don' | 'cccd') {
+/** Mở một PDF (đơn / CCCD của đơn đã lưu hay hồ sơ phiên) ở thẻ mới — tải bằng fetch rồi URL blob (tuyến cần header ngữ cảnh). */
+async function moTab(duong: string, tham: Record<string, string>) {
   const tab = window.open('', '_blank')
   try {
-    const r = await api.getTho('/api/nhap-don/ho-so-ddk/tep', { phien: h.phien, ma: h.ma, loai })
+    const r = await api.getTho(duong, tham)
     const url = URL.createObjectURL(await r.blob())
     if (tab) tab.location.href = url
     else window.location.assign(url)
     setTimeout(() => URL.revokeObjectURL(url), 120_000)
   } catch (e) {
     tab?.close()
-    thongBao(e instanceof LoiApi ? e.loi : 'Không mở được file của hồ sơ.', 'error')
+    thongBao(e instanceof LoiApi ? e.loi : 'Không mở được file.', 'error')
   }
 }
+const TEP_HO_SO = '/api/nhap-don/ho-so-ddk/tep'
+const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => moTab(TEP_HO_SO, { phien: h.phien, ma: h.ma, loai })
+const taiHoSo = (h: HoSoDdk) => taiVeTep(TEP_HO_SO, `${h.ma} - GCN.pdf`, { phien: h.phien, ma: h.ma, loai: 'don' })
 
 function chonNgay(n: string) {
   ngay.value = n
@@ -129,7 +135,18 @@ function chonNgay(n: string) {
 // Xóa: mục Xóa đơn của menu chuột phải trên hàng đơn → hỏi lại trong hộp thoại; xong nạp lại và báo trang (đơn đang sửa bị xóa → trang
 // về Đơn mới)
 const hoiXoa = ref<DongDaLuu | null>(null)
-const mucChuotPhai = (r: DongDaLuu) => [{ label: NUT_XOA, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoiXoa.value = r } }]
+const TEP_DON = '/api/nhap-don/da-luu/tep'
+const mucChuotPhai = (r: DongDaLuu) => [
+  { label: MUC_XEM_PDF, icon: bieuTuong('picture_as_pdf'), onSelect: () => { void moTab(TEP_DON, { id: r.id, loai: 'don' }) } },
+  ...(r.co_gt ? [{ label: MUC_XEM_CCCD, icon: bieuTuong('description'), onSelect: () => { void moTab(TEP_DON, { id: r.id, loai: 'cccd' }) } }] : []),
+  { label: MUC_XUAT_WORD, icon: bieuTuong('description'), onSelect: () => { void taiVeTep(TEP_DON, 'Don_dang_ky.docx', { id: r.id, loai: 'word' }) } },
+  { label: MUC_XUAT_PDF, icon: bieuTuong('tai'), onSelect: () => { void taiVeTep(TEP_DON, `${r.ma} - GCN.pdf`, { id: r.id, loai: 'don' }) } },
+  { label: NUT_XOA, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoiXoa.value = r } },
+]
+/** Tải một file của đơn / hồ sơ về máy (tên do máy chủ đặt); lỗi → thông báo. */
+async function taiVeTep(url: string, ten: string, tham: Record<string, string>) {
+  try { await api.taiFile(url, ten, tham) } catch (e) { thongBao(e instanceof LoiApi ? e.loi : 'Không tải được file.', 'error') }
+}
 const xoa = useHanhDong(async () => {
   const r = hoiXoa.value
   if (!r) return
@@ -244,7 +261,7 @@ onBeforeUnmount(() => document.getElementById(ID_KHUNG_IN)?.remove())
           </UContextMenu>
           <template v-if="hoSoHien.length">
             <p class="dl-muc">Hồ sơ phiên OCR đơn · {{ hoSoHien.length }}</p>
-            <HangHoSoDdk v-for="h in hoSoHien" :key="h.id" :h="h" :nhan-ngay="tim.trim() ? nhanNgayTim(h.khoa) : undefined" @mo="l => moHoSo(h, l)" />
+            <HangHoSoDdk v-for="h in hoSoHien" :key="h.id" :h="h" :nhan-ngay="tim.trim() ? nhanNgayTim(h.khoa) : undefined" @mo="l => moHoSo(h, l)" @tai="taiHoSo(h)" />
           </template>
         </div>
         <div class="dl-day">

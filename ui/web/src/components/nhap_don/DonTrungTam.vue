@@ -24,6 +24,9 @@
 // 18/11/2026 (người dùng: "dựa vào data, những ngày cũ hơn thì gom vào 1 ngày, những ngày mới thì cập nhật cho đúng"): quản trị viên
 // (Mọi người) thấy thêm hồ sơ đơn của các phiên OCR đơn ddk_<thôn> của thôn đang chọn (prop thon) dưới đơn của ngày — HangHoSoDdk.vue,
 // chỉ xem, bấm mở PDF đơn (GET /api/v1/ho-so-ddk/{id}/tep/…); mục "Trước 17.11" gom hồ sơ không rõ ngày tới / tới trước 17.11.
+// 18/11/2026 (người dùng: "chuột phải vào đơn để preview đơn, không hiển thị ở đây"; "chuột phải vào từng đơn để xuất file thủ công"):
+// bỏ nút PDF cuối hàng đơn; menu chuột phải thêm Xem PDF đơn / CCCD, Xuất Word (.docx) (GET /dia-ban/{id}/nhap-don/da-luu/{đơn}/word —
+// dựng trên máy chủ từ dữ liệu đã lưu), Xuất PDF (tải "<Mã> - GCN.pdf").
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
@@ -31,7 +34,7 @@ import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
-import { docRongCot, ghiRongCot, kepRongCot, RONG_COT_MAC_DINH } from './da-luu'
+import { docRongCot, ghiRongCot, kepRongCot, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, RONG_COT_MAC_DINH } from './da-luu'
 import DoiChieuChu from './DoiChieuChu.vue'
 import HangHoSoDdk from './HangHoSoDdk.vue'
 import { type HoSoDdk, nhanMucNgay } from './ho-so-ddk'
@@ -229,9 +232,13 @@ function nhanPhu(d: DonTt): string {
     d.chu_ky_cho ? 'chữ ký chờ ghép' : '', !d.co_gt ? 'thiếu CCCD' : '', d.ky_bu_luc ? 'ký bù' : '', d.trang_thai === 'da_chuyen' ? 'đã chuyển' : '']
     .filter(Boolean).join(' · ')
 }
-const NUT_PDF = 'Mở PDF đơn'
 const hoSoHien = computed(() => (tim.value.trim() ? ketQuaHoSo.value : ds.value?.ho_so ?? []))
 const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => moPdf(`/api/v1/ho-so-ddk/${h.id}/tep/${loai}`)
+/** Tải một file về máy (tên do máy chủ đặt); lỗi → thông báo. */
+async function taiVeTep(duong: string, ten: string) {
+  try { await trungTam.taiFile(duong, ten) } catch (e) { baoLoi(e) }
+}
+const taiHoSo = (h: HoSoDdk) => taiVeTep(`/api/v1/ho-so-ddk/${h.id}/tep/don`, `${h.ma} - GCN.pdf`)
 const MUC_SUA = 'Sửa đơn'
 function cauDon(d: DonTt): string {
   return [d.ho_ten, d.ma, d.nguoi_lam ? `${NHAN_NGUOI_LAM}: ${d.nguoi_lam}` : '', cauBamDon(d, !!props.suaDuoc)].filter(Boolean).join('\n')
@@ -241,8 +248,11 @@ const cauIn = computed(() => cauInNgay(xemTatCa.value, tenNguoiLoc.value))
 function mucChuotPhai(d: DonTt) {
   return [
     ...(suaDuocDon(d, !!props.suaDuoc) ? [{ label: MUC_SUA, icon: bieuTuong('edit'), onSelect: () => { emit('mo', String(d.id)) } }] : []),
-    ...(d.tep.don ? [{ label: NUT_PDF, icon: bieuTuong('description'), onSelect: () => { void moPdf(duongPdf(d)) } }] : []),
-    ...(d.tep.cccd ? [{ label: 'Mở PDF CCCD', icon: bieuTuong('description'), onSelect: () => { void moPdf(`/api/v1/don/${d.id}/tep/cccd`) } }] : []),
+    ...(d.tep.don ? [{ label: MUC_XEM_PDF, icon: bieuTuong('picture_as_pdf'), onSelect: () => { void moPdf(duongPdf(d)) } }] : []),
+    ...(d.tep.cccd ? [{ label: MUC_XEM_CCCD, icon: bieuTuong('description'), onSelect: () => { void moPdf(`/api/v1/don/${d.id}/tep/cccd`) } }] : []),
+    { label: MUC_XUAT_WORD, icon: bieuTuong('description'),
+      onSelect: () => { void taiVeTep(`/api/v1/dia-ban/${diaBan.value}/nhap-don/da-luu/${d.id}/word`, 'Don_dang_ky.docx') } },
+    ...(d.tep.don ? [{ label: MUC_XUAT_PDF, icon: bieuTuong('tai'), onSelect: () => { void taiVeTep(duongPdf(d), `${d.ma} - GCN.pdf`) } }] : []),
     ...(d.chu_ky_cho ? [{ label: 'Ghép chữ ký', icon: bieuTuong('edit'), onSelect: () => { void ghepChuKy(d) } }] : []),
     ...(d.trang_thai === 'da_luu' ? [{ label: 'Hủy đơn', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
   ]
@@ -295,10 +305,6 @@ function mucChuotPhai(d: DonTt) {
                 <span>{{ d.ma }}</span>
                 <small>{{ nhanPhu(d) }}</small>
               </button>
-              <UTooltip v-if="suaDuoc && d.tep.don" :text="NUT_PDF">
-                <UButton :icon="bieuTuong('picture_as_pdf')" color="neutral" variant="ghost" size="xs" class="self-center" :aria-label="NUT_PDF"
-                         @click="moPdf(duongPdf(d))" />
-              </UTooltip>
               <UTooltip v-if="d.chu_ky_cho" :text="`Ghép chữ ký ${d.chu_ky_cho_boi || 'điện thoại'} gửi (ký bù) — dựng lại đơn kèm chữ ký, giữ ngày lưu`">
                 <UButton :icon="bieuTuong('edit')" size="xs" class="self-center" :loading="dangGhep === d.id" :disabled="dangGhep != null"
                          aria-label="Ghép chữ ký" @click="ghepChuKy(d)" />
@@ -308,7 +314,7 @@ function mucChuotPhai(d: DonTt) {
           <template v-if="hoSoHien.length">
             <p class="dl-muc">Hồ sơ phiên OCR đơn · {{ hoSoHien.length }}</p>
             <HangHoSoDdk v-for="h in hoSoHien" :key="h.id" :h="h" :nhan-ngay="tim.trim() ? nhanMucNgay({ ngay: h.khoa }, nhanNgay) : undefined"
-                         @mo="l => moHoSo(h, l)" />
+                         @mo="l => moHoSo(h, l)" @tai="taiHoSo(h)" />
           </template>
         </div>
         <div class="dl-day">

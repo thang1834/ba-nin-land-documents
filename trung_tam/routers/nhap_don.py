@@ -8,6 +8,8 @@ GET  /api/v1/dia-ban/{id}/nhap-don/mac-dinh?thon=   quyền xem — danh sách c
                                                     thôn, gợi ý quy đổi tờ) như GET /api/nhap-don/mac-dinh
 POST /api/v1/dia-ban/{id}/nhap-don/xem-truoc        quyền xem — {html, ten_file}: bản xem trước = bản in (đơn hoặc Thông báo — giay)
 POST /api/v1/dia-ban/{id}/nhap-don/word             quyền xem — tệp .docx
+GET  /api/v1/dia-ban/{id}/nhap-don/da-luu/{don}/word  quyền xem — .docx của một đơn đã lưu (form.than + chữ ký / thẻ đã lưu, ngày in
+                                                    trên đơn) — mục Xuất Word (.docx) ở menu chuột phải cột Theo ngày (18/11/2026)
 POST /api/v1/dia-ban/{id}/nhap-don/pdf              quyền xem — tệp PDF A4 (Chromium không giao diện, như Edge trên máy)
 POST /api/v1/dia-ban/{id}/nhap-don/thua             quyền xem — tờ / thửa có trong danh sách phân loại Bước 1 không (dấu ✓ / ✗ cạnh ô)
 POST /api/v1/dia-ban/{id}/nhap-don/phien            quyền sửa — {id?}: mở / nhận lại phiên đơn = đơn đang mở (don_mo) của người dùng
@@ -354,6 +356,43 @@ def word(id_: int, than: DonWeb, request: Request, ai: NguoiHienTai = DANG_NHAP,
     db = _dia_ban(phien, ai, id_, 'xem')
     doc, ten, la_tb = _giay(phien, db, than, _anh_cua(phien, request, ai, db, than.don_id))
     return _tai(loi()[0].docx_bytes(doc), loi()[0].MIME_DOCX, ten, 'Thong_bao.docx' if la_tb else 'Don_dang_ky.docx')
+
+
+@router.get('/dia-ban/{id_}/nhap-don/da-luu/{don_id}/word')
+def word_da_luu(id_: int, don_id: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Xuất Word (.docx) của một đơn đã lưu (18/11/2026 — người dùng: "chuột phải vào từng đơn để xuất file thủ công, bỏ nút xuất file ở
+    trên này đi"): dựng lại từ thân đã giữ lúc lưu (form.than) kèm chữ ký + hai mặt thẻ đã lưu, ngày in trên đơn = form.ngay_don (không
+    có → ngày lưu). Đơn của người khác → 404; đơn điện thoại gửi chưa sửa trên máy tính (không có form.than) → 422 khong_co_form."""
+    db = _dia_ban(phien, ai, id_, 'xem')
+    don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == don_id, M.DonDkdd.dia_ban_id == id_)).scalar()
+    if don is None or not cua_toi(ai, don) or don.trang_thai == 'huy':
+        raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
+    luu = (don.form or {}).get('than')
+    if not isinstance(luu, dict) or not luu.get('mau'):
+        raise LoiApi(422, 'khong_co_form', 'Đơn này lưu không kèm nội dung form (đơn điện thoại gửi) — không dựng được Word; xem PDF đơn, '
+                                          'hoặc sửa đơn rồi lưu lại để có nội dung form.')
+    DD, F, _ = loi()
+    try:
+        than = DonWeb(mau=luu['mau'], du_lieu=luu.get('du_lieu') or {})
+    except ValueError:
+        raise LoiApi(422, 'khong_co_form', 'Nội dung form đã lưu của đơn này không đọc được — xem PDF đơn.') from None
+    kinh_gui, dia_danh, _ = _noi(phien, db)
+    mau, d = _chuan_bi(than, kinh_gui, dia_danh)
+    try:
+        d['ngay'] = date.fromisoformat(str((don.form or {}).get('ngay_don') or ''))
+    except ValueError:
+        d['ngay'] = don.ngay_luu
+    kho = request.app.state.kho_tep
+    anh = {}
+    for loai, cot in ANH_DA_LUU.items():
+        tid = getattr(don, cot)
+        if tid and kho is not None:
+            try:
+                anh[loai] = kho.mo(phien.get(M.Tep, tid).sha256).read_bytes()
+            except KhongCoTep:
+                pass
+    doc = _dien(mau, F.gan_anh(d, anh))
+    return _tai(DD.docx_bytes(doc), DD.MIME_DOCX, DD.ten_file(mau, d), 'Don_dang_ky.docx')
 
 
 @router.post('/dia-ban/{id_}/nhap-don/pdf')
