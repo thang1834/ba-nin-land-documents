@@ -129,3 +129,43 @@ export function chonKhiBam(ids: string[], chon: string[], neo: number | null, i:
   }
   return { chon: [ids[i]!], neo: i }
 }
+
+// ---- lưới gõ như Excel (18/11/2026, người dùng: "cải thiện phần nhập dạng grid này như excel" → "Làm cả 3 đợt")
+/** Ctrl + V một khối ô (TSV của Excel) ở ô (dòng i0, cột c0): trải sang phải theo thứ tự cột `cots`, xuống dưới theo `ids` (chỉ các dòng
+ *  đang có — không tự thêm dòng: dòng là dòng của bảng rà soát), bỏ ô khóa (`khoa(id, cột)`) — ô khóa vẫn chiếm một cột của khối như
+ *  Excel. → [ID, cột, giá trị] cần ghi. */
+export function danVaoLuoi(khoi: readonly (readonly string[])[], ids: readonly string[], cots: readonly string[], i0: number, c0: string,
+  khoa: (id: string, cot: string) => boolean): [string, string, string][] {
+  const out: [string, string, string][] = []
+  const j0 = cots.indexOf(c0)
+  if (j0 < 0) return out
+  khoi.forEach((hang, di) => {
+    const id = ids[i0 + di]
+    if (id === undefined) return
+    hang.forEach((v, dj) => {
+      const c = cots[j0 + dj]
+      if (c !== undefined && !khoa(id, c)) out.push([id, c, v])
+    })
+  })
+  return out
+}
+
+/** Ô ngày cấp D của lưới: bảng giữ yyyy-mm-dd, ô hiện dd/mm/yyyy. Giá trị lạ (không phải yyyy-mm-dd) hiện nguyên văn. */
+export function ngayHien(v: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v ?? '')
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : v ?? ''
+}
+/** Chữ gõ ở ô D (30072003, 30/7/2003, 2003-07-30…) → yyyy-mm-dd để lưu; trống → ''; không phải ngày có thật → null (giữ chữ, báo). */
+export function ngayLuu(s: string, chuanNgay: (s: string) => string | null): string | null {
+  if (!s.trim()) return ''
+  const d = chuanNgay(s)
+  if (!d) return null
+  const [n, t, y] = d.split('/')
+  return `${y}-${t}-${n}`
+}
+
+/** Ctrl + C các dòng đã chọn: TSV (ô cách Tab, dòng cách xuống dòng) theo thứ tự cột của lưới — dán được vào Excel. Tab / xuống dòng
+ *  trong ô thành dấu cách. */
+export function tsvDong(ds: readonly string[][]): string {
+  return ds.map(h => h.map(v => (v ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n')
+}
