@@ -86,6 +86,8 @@ Mất tối đa phần làm trong ngày kể từ 02:00. Bản CSDL dump kèm b�
 
 Người dùng chốt 16/11/2026: "dùng Drive làm nơi giữ tệp gốc" ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5d). Tệp kho chỉ có **một bản trên Drive**: cùng thư mục `kho_tep` của bản sao lưu, vừa là bản gốc vừa là bản sao. Đĩa máy chủ giữ tối đa `TRUNG_TAM_KHO_TEP_TRAN_GB` (mặc định 20 GB) tệp dùng gần đây.
 
+Cùng token cho máy chủ giữ **bản Google Sheet cố định** của Báo cáo ngày (18/11/2026 — nút Mở trên Google Sheets / Chia sẻ của tab; thư mục `Bá Nin — báo cáo công việc` ở gốc Drive tài khoản kho, mỗi địa bàn một Sheet `Báo cáo công việc — <xã>`; đừng xóa hay đổi `properties` của các Sheet đó — xóa thì lượt sau tạo Sheet mới, link cũ hết dùng — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5t).
+
 **Bật** (một lần, sau khi bản có `trung_tam/kho_drive.py` đã lên máy và token sao lưu đã có — xem mục 6 trước):
 
 1. Thêm vào `/etc/banin/trung_tam.env`: `TRUNG_TAM_KHO_DRIVE_TOKEN=/etc/banin/sao_luu_drive.json` (và `TRUNG_TAM_KHO_TEP_TRAN_GB=<số>` nếu muốn trần khác 20).

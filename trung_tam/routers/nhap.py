@@ -52,7 +52,7 @@ import binascii
 import re
 from datetime import date, datetime
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -653,7 +653,7 @@ def _giu_bao_cao_ngay(phien, id_, cac_tep):
 
 
 @router.put('/dia-ban/{id_}/tep')
-def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, nen: BackgroundTasks, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     from trung_tam import tep_dia_ban as TDB
     kho = _kho(request)
     _dia_ban(phien, id_)
@@ -674,6 +674,8 @@ def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, ai: NguoiHienTai 
         dong_bo.phat(phien, 'sua', 'tep_dia_ban', id_, id_, kq)
     if bcn and not giu:
         _ghi(phien, ai, 'bao_cao_ngay', id_, {'tep': [d for d, _ in bcn]})    # mốc: bản đang có là bản máy quản trị đẩy lên
+        from trung_tam.routers import tien_do_bao_cao_ngay as BCN_R
+        BCN_R._hen_dong_bo(nen, request, id_)                          # bản Google Sheet cố định theo file vừa đẩy
     return {**kq, **({'giu_may_chu': giu} if giu else {})}
 
 

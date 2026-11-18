@@ -34,6 +34,7 @@ export const BIEU_TUONG = {
   mo_thanh_ben: 'material-symbols-light:left-panel-open-outline',
   thu_thanh_ben: 'material-symbols-light:left-panel-close-outline',
   open_in_new: 'material-symbols-light:open-in-new',
+  share: 'material-symbols-light:share-outline',
   delete: 'material-symbols-light:delete-outline',
   upload: 'material-symbols-light:upload',
   // Chia phiên / Gộp bảng trả về của trang Rà soát OCR (13/11/2026)
