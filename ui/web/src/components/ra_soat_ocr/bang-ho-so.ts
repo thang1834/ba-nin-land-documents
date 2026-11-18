@@ -95,3 +95,19 @@ export function boPhanDaGui(s: { o: Record<string, string>; tt?: string; gc?: st
   const gc = s.gc !== undefined && s.gc !== gui.gc ? s.gc : undefined
   return Object.keys(o).length || tt !== undefined || gc !== undefined ? { o, ...(tt !== undefined && { tt }), ...(gc !== undefined && { gc }) } : null
 }
+
+// ---- thêm dòng trong lưới (18/11/2026, người dùng: chuột phải thêm / xóa dòng như Excel; nút thêm n dòng như Nhập đơn cho GCN nhiều
+// thửa). Dòng mới tạo trên máy chủ bằng lệnh Thêm dòng chép có sẵn (vào cuối hồ sơ, Chưa kiểm), rồi nháp của nó = cột người của dòng
+// gốc (cả phần đang gõ dở), cột thửa + tờ / thửa để trống cho thửa khác — chưa ghi gì, bấm Lưu mới ghi.
+/** Số dòng thêm tối đa mỗi lần bấm (mỗi dòng một lần gọi máy chủ). */
+export const SO_THEM_MAX = 20
+/** Số dòng sẽ thêm theo ô số cạnh nút: số nguyên 1–SO_THEM_MAX; ô trống / không phải số / nhỏ hơn 1 → 1. */
+export function soThem(v: unknown): number {
+  const n = Math.floor(Number(v))
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, SO_THEM_MAX) : 1
+}
+/** Ô của dòng mới: chép các ô `o` của dòng gốc, để trống T, U và cột thửa. */
+export function oDongMoi(o: Record<string, string>): Record<string, string> {
+  const trong = new Set<string>(['T', 'U', ...COT_THUA])
+  return Object.fromEntries(Object.entries(o).map(([c, v]) => [c, trong.has(c) ? '' : v]))
+}
