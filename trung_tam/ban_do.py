@@ -12,6 +12,8 @@ TDP đang chọn — đúng như máy (BD.gop_gd1_theo_tdp, BD.ghep, BD.danh_sac
 Quy chủ trên máy chủ (16/11/2026): thẻ thửa sửa Tên chủ / Ghi chú như tab Quy chủ của máy (ui/api/routers/ban_do.py — chỉ ô đổi so với
 lúc mở thẻ; ô người khác vừa sửa → 409, không đè). Ghi vào bảng quy_chu_sua (một dòng mỗi thửa, khóa tư vấn theo thửa trong giao dịch),
 tách khỏi quy_chu_thua mà day_len thay cả bảng. Dữ liệu ghép phủ hai nguồn theo TỪNG CỘT, lúc sửa mới hơn thắng (ghep_quy_chu).
+Thửa không có trong danh sách phân loại (18/11/2026) cũng quy chủ được — tên chỉ để nhận diện: giá trị mang 'Sheet' = NGOAI_DS (như
+dòng nhật ký của máy — quy_chu.NGOAI_DS), ghep_quy_chu bỏ, chỉ bản đồ đọc (ghep_quy_chu(…, ngoai=True) → BD.cap_nhat_may).
 
 Đọc DGN vẫn ở máy quản trị (cần MicroStation): lệnh day_len đọc tờ JSON đã đọc, bỏ khóa trang không dùng (to_gon), nén, chỉ tải tờ có
 sha256 khác. Nhớ đệm trong tiến trình (một tiến trình uvicorn): JSON tờ theo (id, sha256); dữ liệu ghép theo (địa bàn, TDP) + mốc của ba
@@ -45,6 +47,7 @@ NHO_DL_TOI_DA = 4                       # số (địa bàn, TDP) giữ dữ li�
 O_QUY_CHU = {'chu': 'Tên chủ', 'ghi_chu': 'Ghi chú'}          # ô trên thẻ → cột (như ui/api/routers/ban_do.COT_MAY)
 COT_QUY_CHU = (*O_QUY_CHU.values(), 'Thông tin chủ')         # cột giữ ở quy_chu_sua (= quy_chu.COT_SUA): hai cột của thẻ thửa + cột của trang Nhập đơn
 O_QUY_CHU_DAI = 2000                    # ký tự tối đa một ô
+NGOAI_DS = 'Ngoài danh sách phân loại'   # = scripts/quy_chu.NGOAI_DS (test giữ khớp): 'Sheet' của quy chủ thửa ngoài danh sách phân loại
 GIO_VN = timezone(timedelta(hours=7))   # lúc sửa ghi như cột Thời điểm của nhật ký quy chủ (giờ máy ở Việt Nam, không múi giờ)
 
 _KHOA = threading.Lock()
@@ -167,13 +170,17 @@ def _luc_cot(d, cot):
     return str((d.get('luc') or {}).get(cot) or d.get('Thời điểm') or '')
 
 
-def ghep_quy_chu(tu_may, tren_may_chu):
+def ghep_quy_chu(tu_may, tren_may_chu, ngoai=False):
     """Quy chủ của trang = nhật ký máy quản trị đã đẩy (quy_chu_thua: {mã: giá trị dạng quy_chu.moi_nhat}) phủ phần sửa trên máy chủ
     (quy_chu_sua: {mã: gia_tri}) theo TỪNG CỘT Tên chủ / Ghi chú (thẻ thửa trang Bản đồ) / Thông tin chủ (trang Nhập đơn: lưu đơn tự
     điền, Đối chiếu chủ — 17/11/2026, trước đó cột này chỉ có ở nhật ký máy quản trị) — lúc sửa mới hơn thắng (bằng nhau: máy chủ). Thời
-    điểm của thửa = lúc sửa muộn nhất của các cột lấy. Không sửa dict đầu vào."""
-    out = {ma: dict(d) for ma, d in tu_may.items()}
+    điểm của thửa = lúc sửa muộn nhất của các cột lấy. Không sửa dict đầu vào. Giá trị của thửa ngoài danh sách phân loại ('Sheet' =
+    NGOAI_DS) không tính; ngoai=True: ngược lại — chỉ ghép các giá trị đó (tên để nhận diện trên bản đồ)."""
+    la = (lambda d: (d.get('Sheet') == NGOAI_DS) == ngoai)
+    out = {ma: dict(d) for ma, d in tu_may.items() if la(d)}
     for ma, g in tren_may_chu.items():
+        if not la(g):
+            continue
         r = out.get(ma)
         lay = [c for c in COT_QUY_CHU if c in g and (r is None or c not in r or _luc_cot(g, c) >= _luc_cot(r, c))]
         if not lay:
@@ -209,7 +216,8 @@ def chon_tdp(phien, db, tdp):
 
 
 def du_lieu(phien, db_id, tdp='', nho=True):
-    """{'gd1' (Bước 1 gộp theo TDP, đã phủ quy chủ), 'cap_nhat', 'moi_nk', 'dot' ({TDP: phiên}), 'tdp', 'loi_gd1' (''), 'moc'} — như
+    """{'gd1' (Bước 1 gộp theo TDP, đã phủ quy chủ), 'cap_nhat' (kèm tên của thửa ngoài danh sách), 'moi_nk', 'ngoai' (quy chủ của thửa
+    ngoài danh sách phân loại), 'dot' ({TDP: phiên}), 'tdp', 'loi_gd1' (''), 'moc'} — như
     du_lieu của máy chủ giao diện ở chế độ máy với TDP đang chọn `tdp` (đã qua chon_tdp). Nhớ theo (địa bàn, TDP) + mốc; bản nhớ chỉ đọc.
     nho=False (lượt ghi, đọc phần chính giao dịch này vừa ghi — chưa commit): không cất vào nhớ."""
     moc = _moc(phien, db_id)
@@ -225,10 +233,11 @@ def du_lieu(phien, db_id, tdp='', nho=True):
             .where(M.PhanLoaiThua.dia_ban_id == db_id).order_by(M.PhanLoaiThua.thu_tu_tdp, M.PhanLoaiThua.id)):
         theo_tdp.setdefault((thu_tu, tdp_b1), [phien_b1, {}])[1][ma] = gt
     xep = sorted(theo_tdp.items(), key=lambda x: x[0][0])
-    moi = ghep_quy_chu(dict(phien.execute(select(M.QuyChuThua.ma_to_thua, M.QuyChuThua.gia_tri).where(M.QuyChuThua.dia_ban_id == db_id)).all()),
-                       dict(phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri).where(M.QuyChuSua.dia_ban_id == db_id)).all()))
+    qt = dict(phien.execute(select(M.QuyChuThua.ma_to_thua, M.QuyChuThua.gia_tri).where(M.QuyChuThua.dia_ban_id == db_id)).all())
+    qs = dict(phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri).where(M.QuyChuSua.dia_ban_id == db_id)).all())
+    moi, ngoai = ghep_quy_chu(qt, qs), ghep_quy_chu(qt, qs, ngoai=True)
     gd1 = BD.gop_gd1_theo_tdp([(t, ds) for (_, t), (_, ds) in xep], tdp)
-    dl = {'gd1': BD.phu_nhat_ky(gd1, moi), 'cap_nhat': BD.cap_nhat_tu_nhat_ky(moi), 'moi_nk': moi,
+    dl = {'gd1': BD.phu_nhat_ky(gd1, moi), 'cap_nhat': BD.cap_nhat_may(moi, ngoai, gd1), 'moi_nk': moi, 'ngoai': ngoai,
           'dot': {t: p for (_, t), (p, _) in xep}, 'tdp': tdp, 'loi_gd1': '', 'moc': (moc, tdp)}
     if nho:
         with _KHOA:
@@ -508,7 +517,8 @@ def tim_thua(phien, db, so_to, ma, cach=''):
 
 def _the(phien, db, dl, tj, t):
     """Dữ liệu tab Quy chủ của một thửa bộ chính (dạng the của máy, che_do 'trung_tam'): ô = Tên chủ / Ghi chú đã phủ quy chủ; lý do
-    không sửa được (TDP khác khi đang chọn một TDP; thửa không có trong Bước 1); sửa lần cuối lúc / bởi ai (sửa trên máy chủ)."""
+    không sửa được (TDP khác khi đang chọn một TDP); 'ngoai_ds' — thửa không có trong Bước 1: vẫn sửa được, tên chỉ để nhận diện; sửa
+    lần cuối lúc / bởi ai (sửa trên máy chủ)."""
     BD, _, _ = loi()
     ma = BD.ma_to_thua(tj['to'], t['so_thua'])
     g = BD.ghep({'to': tj['to'], 'thua': [t]}, dl['gd1'], dl['cap_nhat'], dl['tdp'])[0]
@@ -516,11 +526,12 @@ def _the(phien, db, dl, tj, t):
     cn = dl['cap_nhat'].get(ma) or {}
     out = {'ma': ma, 'to': str(tj['to']), 'so_thua': t['so_thua'], 'trang_thai': g['trang_thai'], 'tdp': g['tdp'], 'che_do': 'trung_tam',
            'chu_b1': g['chu_gd1'], 'sheet': g['sheet_nguon'], 'ly_do': '', 'sua_luc': cn.get('Cập nhật lúc', ''), 'phien': '',
-           'o': {'chu': '', 'ghi_chu': ''}, 'ban_ghi': None, 'ghi_nen': None, 'sua_boi': ''}
+           'o': {'chu': '', 'ghi_chu': ''}, 'ban_ghi': None, 'ghi_nen': None, 'sua_boi': '', 'ngoai_ds': r is None}
     if g['trang_thai'] == 'TDP khác':
         out['ly_do'] = 'tdp_khac'
     elif r is None:
-        out['ly_do'] = 'khong_co_trong_phan_loai'
+        n = dl['ngoai'].get(ma) or {}
+        out['o'] = {k: BD.T.chuan_so(n.get(c)) for k, c in O_QUY_CHU.items()}
     else:
         out['phien'] = dl['dot'].get(r.get('TDP', ''), '')
         out['o'] = {k: BD.T.chuan_so(r.get(c)) for k, c in O_QUY_CHU.items()}
@@ -529,7 +540,7 @@ def _the(phien, db, dl, tj, t):
                         .join(M.QuyChuSua, M.QuyChuSua.nguoi_dung_id == M.NguoiDung.id)
                         .where(M.QuyChuSua.dia_ban_id == db.id, M.QuyChuSua.ma_to_thua == ma)).first()
     if sua:
-        hien = (dl['moi_nk'].get(ma) or {}).get('luc') or {}
+        hien = ((dl['ngoai'] if out['ngoai_ds'] else dl['moi_nk']).get(ma) or {}).get('luc') or {}
         if any(hien.get(c) == l for c, l in ((sua.gia_tri or {}).get('luc') or {}).items()):
             out['sua_boi'] = sua.ho_ten or sua.email.split('@')[0]
     return out
@@ -558,10 +569,14 @@ def ghi_quy_chu_sua(phien, ai, db_id, ma, noi, truoc, sau):
     """Chỗ ghi quy chủ trên máy chủ, dùng chung cho thẻ thửa trang Bản đồ (luu_quy_chu: Tên chủ / Ghi chú) và trang Nhập đơn
     (trung_tam/chu_don.py: Thông tin chủ): các cột `sau` ({cột của COT_QUY_CHU: giá trị mới}) của thửa `ma` vào quy_chu_sua (một dòng
     mỗi thửa; 'luc' theo cột = bây giờ, giờ Việt Nam; noi = {'TDP', 'Phiên', 'Sheet'} của thửa lúc sửa; tăng phien_ban) + nhật ký (`truoc`
-    / `sau` từng cột) + sự kiện 'quy_chu' (trang đang mở đọc lại thửa). Bên gọi giữ khoa_thua trước khi đọc giá trị để so."""
+    / `sau` từng cột) + sự kiện 'quy_chu' (trang đang mở đọc lại thửa). Bên gọi giữ khoa_thua trước khi đọc giá trị để so. Dòng đang
+    giữ tên của thửa lúc còn ngoài danh sách phân loại (Sheet = NGOAI_DS) mà nay ghi như thửa trong danh sách (hay ngược lại): bỏ các cột
+    cũ — tên để nhận diện không thành quy chủ của danh sách."""
     luc = datetime.now(GIO_VN).strftime('%Y-%m-%d %H:%M:%S')
     dong = phien.execute(select(M.QuyChuSua).where(M.QuyChuSua.dia_ban_id == db_id, M.QuyChuSua.ma_to_thua == ma)).scalar_one_or_none()
     g = dict(dong.gia_tri) if dong is not None else {}
+    if (g.get('Sheet') == NGOAI_DS) != (noi.get('Sheet') == NGOAI_DS):
+        g = {}
     g.update({'luc': dict(g.get('luc') or {}), **noi})
     for cot, v in sau.items():
         g[cot] = v
@@ -579,7 +594,8 @@ def luu_quy_chu(phien, ai, db, so_to, ma, gia_tri, goc, cach='', tdp=''):
     """Như PUT /api/ban-do/quy-chu của máy (chế độ máy): chỉ ô đổi so với lúc mở thẻ (so bằng T.chuan_so); ô đổi mà giá trị hiện có khác
     lúc mở thẻ (người khác vừa sửa) → 409 du_lieu_doi kèm `xung_dot` + `the` mới, không ghi. Khóa tư vấn theo thửa (pg_advisory_xact_lock,
     giữ tới hết giao dịch): hai người lưu cùng thửa thì người sau đọc giá trị của người trước rồi mới so. Ghi quy_chu_sua + nhật ký (trước
-    / sau từng cột) + sự kiện 'quy_chu' (trang khác đang mở đọc lại thửa). → {'da_luu', 'cau', 'the', 'thua', 'xung_dot'}."""
+    / sau từng cột) + sự kiện 'quy_chu' (trang khác đang mở đọc lại thửa). Thửa không có trong danh sách phân loại (18/11/2026): ghi với
+    Sheet = NGOAI_DS (tên để nhận diện — không vào Bước 1 / Cần quy chủ / Tiến độ). → {'da_luu', 'cau', 'the', 'thua', 'xung_dot'}."""
     BD, _, _ = loi()
     for k in (*gia_tri, *goc):
         if k not in O_QUY_CHU:
@@ -593,10 +609,8 @@ def luu_quy_chu(phien, ai, db, so_to, ma, gia_tri, goc, cach='', tdp=''):
     dl = du_lieu(phien, db.id, tdp, nho=False)
     the = _the(phien, db, dl, tj, t)
     if the['ly_do'] == 'tdp_khac':
-        raise LoiApi(422, 'khong_sua_duoc', f'Thửa thuộc TDP {the["tdp"]} — ngoài Thôn / TDP đang chọn. Đổi ô Thôn / TDP để cập nhật.')
-    if the['ly_do'] == 'khong_co_trong_phan_loai':
-        raise LoiApi(422, 'khong_sua_duoc', 'Thửa không có trong kết quả Bước 1 nên không có dòng để ghi tên chủ — thêm thửa vào Excel TDP, '
-                     'chạy lại Bước 1 rồi đẩy lên máy chủ.')
+        raise LoiApi(422, 'khong_sua_duoc', f'Thửa thuộc TDP {the["tdp"]} — ngoài Thôn / TDP đang chọn. Đổi thôn ở ô Địa bàn làm việc đầu '
+                     'trang để cập nhật.')
     moi = {k: BD.T.chuan_so(v) for k, v in gia_tri.items()}
     goc = {k: BD.T.chuan_so(goc.get(k, '')) for k in O_QUY_CHU}
     doi = [k for k in O_QUY_CHU if k in moi and moi[k] != goc[k]]
@@ -606,8 +620,9 @@ def luu_quy_chu(phien, ai, db, so_to, ma, gia_tri, goc, cach='', tdp=''):
     if xd:
         raise LoiApi(409, DU_LIEU_DOI, '; '.join(f'Không lưu "{x["cot"]}": người khác vừa sửa — giờ là "{x["hien_tai"]}"' for x in xd)
                      + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.', xung_dot=xd, the=the)
-    r = dl['gd1'][ma]
-    ghi_quy_chu_sua(phien, ai, db.id, ma, {'TDP': r.get('TDP', ''), 'Phiên': the['phien'], 'Sheet': r.get('Sheet nguồn', '')},
+    r = dl['gd1'].get(ma)
+    noi = {'TDP': '', 'Phiên': '', 'Sheet': NGOAI_DS} if r is None else {'TDP': r.get('TDP', ''), 'Phiên': the['phien'], 'Sheet': r.get('Sheet nguồn', '')}
+    ghi_quy_chu_sua(phien, ai, db.id, ma, noi,
                     truoc={O_QUY_CHU[k]: goc[k] for k in doi}, sau={O_QUY_CHU[k]: moi[k] for k in doi})
     dl2 = du_lieu(phien, db.id, tdp, nho=False)
     return {'da_luu': [O_QUY_CHU[k] for k in doi], 'cau': f'Đã lưu thửa {ma}', 'the': _the(phien, db, dl2, tj, t), 'thua': _props(dl2, tj, t),
@@ -632,16 +647,17 @@ def dong_nhat_ky_tu_may_chu(ds, nhat_ky):
     nhiêu lần cũng vậy. "Mới nhất" vẫn theo cột Thời điểm (quy_chu.moi_nhat): máy sửa cùng cột muộn hơn thì bản của máy vẫn thắng."""
     import quy_chu as QC
     da_co = {(d.get(QC.COT_MA), d.get('Cột'), d.get('Mới', ''), d.get('Thời điểm', '')) for d in nhat_ky}
-    hien = QC.moi_nhat(nhat_ky)
+    hien, hien_ngoai = QC.moi_nhat(nhat_ky), QC.ngoai_danh_sach(nhat_ky)
     out = []
     for r in ds:
         g = r['gia_tri'] or {}
+        cu = (hien_ngoai if g.get('Sheet') == NGOAI_DS else hien).get(r['ma']) or {}
         for cot, luc in sorted((g.get('luc') or {}).items(), key=lambda x: x[1]):
             if cot not in COT_QUY_CHU or cot not in g or (r['ma'], cot, g[cot], luc) in da_co:
                 continue
             out.append({'Thời điểm': luc, 'Máy': f'Máy chủ trung tâm · {r["nguoi"]}' if r['nguoi'] else 'Máy chủ trung tâm',
                         'TDP': g.get('TDP', ''), 'Phiên': g.get('Phiên', ''), 'Sheet': g.get('Sheet', ''), QC.COT_MA: r['ma'], 'Cột': cot,
-                        'Cũ': (hien.get(r['ma']) or {}).get(cot, ''), 'Mới': g[cot]})
+                        'Cũ': cu.get(cot, ''), 'Mới': g[cot]})
     return out
 
 
@@ -681,12 +697,15 @@ def doc_may(goc, ma):
 
 def moi_nhat_theo_cot(nhat_ky):
     """quy_chu.moi_nhat kèm 'luc' = {cột: Thời điểm của lần sửa cuối cột đó} — máy chủ ghép từng cột với phần sửa trên máy chủ theo lúc
-    sửa (ghep_quy_chu); Thời điểm của thửa chỉ là lần sửa cuối của bất kỳ cột nào."""
+    sửa (ghep_quy_chu); Thời điểm của thửa chỉ là lần sửa cuối của bất kỳ cột nào. Kèm tên của thửa ngoài danh sách phân loại
+    (quy_chu.ngoai_danh_sach, mang 'Sheet' = NGOAI_DS — thửa đã có trong moi_nhat thì bỏ): bản web cũng thấy tên gõ trên máy."""
     import quy_chu as QC
     out = QC.moi_nhat(nhat_ky)
+    for ma, d in QC.ngoai_danh_sach(nhat_ky).items():
+        out.setdefault(ma, {**d, 'TDP': '', 'Phiên': '', 'Sheet': NGOAI_DS})
     for d in QC._theo_thoi_diem(nhat_ky):
         ma, cot = d.get(QC.COT_MA), d.get('Cột')
-        if ma in out and cot in QC.COT_SUA:
+        if ma in out and cot in QC.COT_SUA and (d.get('Sheet') == NGOAI_DS) == (out[ma].get('Sheet') == NGOAI_DS):
             out[ma].setdefault('luc', {})[cot] = d.get('Thời điểm', '')
     return out
 

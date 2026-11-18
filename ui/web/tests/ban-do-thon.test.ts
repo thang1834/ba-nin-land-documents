@@ -1,6 +1,7 @@
-// Trang Bản đồ theo thôn đang chọn ở khung Địa bàn làm việc đầu trang (17/11/2026 — bản web có ô Thôn / TDP ở đầu trang): ô Phạm vi và
-// ô Thôn / TDP của trang lấy mặc định từ thôn đó; đổi thôn ở đầu trang khi trang đang mở thì hai ô theo thôn mới (lựa chọn tự đặt ở trang
-// chỉ nhớ trong lúc còn ở thôn đó). MapView / TheThua / TheCanQuyChu là bản giả, máy chủ giả.
+// Trang Bản đồ theo thôn đang chọn ở khung Địa bàn làm việc đầu trang (17/11/2026 — bản web có ô Thôn / TDP ở đầu trang): ô Phạm vi lấy
+// mặc định từ thôn đó; đổi thôn ở đầu trang khi trang đang mở thì Phạm vi theo thôn mới (lựa chọn tự đặt ở trang chỉ nhớ trong lúc còn ở
+// thôn đó). Bản web lọc TDP (thửa TDP khác tô xám, Cần quy chủ) luôn theo thôn ở đầu trang — 18/11/2026 bỏ ô Thôn / TDP riêng ở khung
+// phải. MapView / TheThua / TheCanQuyChu là bản giả, máy chủ giả.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
@@ -90,7 +91,7 @@ describe('trang Bản đồ theo thôn đang chọn ở đầu trang', () => {
     w2.unmount()
   })
 
-  it('bản web: ô Thôn / TDP của trang theo thôn đang chọn ở đầu trang (gửi kèm lượt đọc); thôn chưa có phiên Bước 1 riêng → Cả xã', async () => {
+  it('bản web: không có ô Thôn / TDP ở khung phải; lượt đọc lọc theo thôn ở đầu trang, thôn chưa có phiên Bước 1 riêng → cả xã', async () => {
     datBase('/lam-viec/')
     datPhienWeb('p-bd', 'a@gmail.com')
     const DB = { id: 3, ma: 't/p', ten_tinh: 'T', ten_xa: 'P' }
@@ -107,29 +108,23 @@ describe('trang Bản đồ theo thôn đang chọn ở đầu trang', () => {
     await layPhien(true)
     datNguCanh(nguCanhWeb(DB, 'thôn a'), false)                  // tên thôn khai ở Quản trị khác hoa / thường với TDP của phiên Bước 1
     const w = await dung()
-    const o = () => cacO(w)[0]!
     const theoTdp = () => goi.filter(u => /\/(to|can-quy-chu)\b/.test(u)).map(u => /tdp=([^&]*)/.exec(u)?.[1] ?? '')
-    expect(o().props('items')).toEqual([{ value: '__ca_xa__', label: 'Cả xã' }, { value: 'Thôn A', label: 'Thôn A' }, { value: 'Thôn B', label: 'Thôn B' }])
-    expect(o().props('modelValue')).toBe('Thôn A')
+    expect(w.text()).not.toContain('Thôn / TDP')                 // khung phải không còn ô Thôn / TDP (18/11/2026)
+    expect(cacO(w).some(o => JSON.stringify(o.props('items')).includes('Thôn A'))).toBe(false)
     expect(theoTdp().length).toBeGreaterThan(0)
     expect(new Set(theoTdp())).toEqual(new Set(['Thôn+A']))        // tờ và Cần quy chủ đọc theo TDP đó (thửa TDP khác tô xám)
     goi = []
     datNguCanh(nguCanhWeb(DB, 'Thôn B'))                         // đổi thôn ở đầu trang
     await flushPromises()
-    expect(o().props('modelValue')).toBe('Thôn B')
     expect(new Set(theoTdp())).toEqual(new Set(['Thôn+B']))
-    o().vm.$emit('update:modelValue', '__ca_xa__')               // tự xem cả xã ở ô của trang
+    goi = []
+    datNguCanh(nguCanhWeb(DB, 'Thôn C'))                         // thôn chưa có phiên Bước 1 riêng trên máy chủ → cả xã
     await flushPromises()
-    datNguCanh(nguCanhWeb(DB, 'Thôn A'))                         // rồi đổi thôn ở đầu trang: ô theo thôn mới, không giữ "Cả xã" đã nhớ
-    await flushPromises()
-    expect(o().props('modelValue')).toBe('Thôn A')
-    datNguCanh(nguCanhWeb(DB, 'Thôn C'))                         // thôn chưa có phiên Bước 1 riêng trên máy chủ
-    await flushPromises()
-    expect(o().props('modelValue')).toBe('__ca_xa__')
+    expect(theoTdp().length).toBeGreaterThan(0)
+    expect(new Set(theoTdp())).toEqual(new Set(['']))
     goi = []
     datNguCanh(nguCanhWeb(DB, ''))                               // (cả xã) ở đầu trang
     await flushPromises()
-    expect(o().props('modelValue')).toBe('__ca_xa__')
     expect(new Set(theoTdp())).toEqual(new Set(['']))
     w.unmount()
   })
