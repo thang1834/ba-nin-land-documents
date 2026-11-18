@@ -481,7 +481,7 @@ def keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra=print):
         return
     phien_tdp = {cfg.chuan_tdp(t): (t, cac[0]) for t, cac in paths.list_tdp(ca_chua_gan=True, dot_dir=dd['DOT_DIR']).items()}
     so_o, ghi, loi = 0, 0, []
-    for k in sorted({cfg.chuan_tdp(d['TDP']) for d in moi}):
+    for k in sorted({cfg.chuan_tdp(d['TDP']) for d in moi if d['Sheet'] != QC.NGOAI_DS}):     # thửa ngoài danh sách: chỉ nhật ký
         if k not in phien_tdp:
             loi.append(f'TDP {k or "(chưa gắn)"} không có phiên Bước 1 trên máy này')
             continue
