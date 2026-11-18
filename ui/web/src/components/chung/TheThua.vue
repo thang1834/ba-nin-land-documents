@@ -12,10 +12,9 @@ import { useTuLuuQuyChu, type DichQuyChu, type GhiNen } from './ban-do/tu-luu-qu
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
 // chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
-// dich: nơi đọc thẻ / lưu ô (máy chủ trung tâm — components/ban_do/nguon.ts); không truyền = máy này. trenTt: đang xem trên máy chủ
-// trung tâm (câu "TDP khác" chỉ sang ô Thôn / TDP của trang thay vì khung Địa bàn làm việc)
+// dich: nơi đọc thẻ / lưu ô (máy chủ trung tâm — components/ban_do/nguon.ts); không truyền = máy này
 const props = defineProps<{ p: ThuocTinh | null; phuRieng: ThuocTinh | null; bo: { chinh: BoBd; phu: BoBd | null } | null; coBoPhu: boolean; cach?: string
-  chiXem?: boolean; dich?: DichQuyChu; trenTt?: boolean }>()
+  chiXem?: boolean; dich?: DichQuyChu }>()
 const emit = defineEmits<{ daLuu: [ma: string, p: ThuocTinh] }>()
 
 const tab = ref('thong_tin')
@@ -63,6 +62,8 @@ const dongCuoi = computed(() => {
     + (t.sua_luc ? `sửa lần cuối lúc ${t.sua_luc}` + (t.sua_boi ? ` · ${t.sua_boi}` : '') : 'chưa sửa trên bản đồ')
 })
 const noi = computed(() => (the.value ? `sheet "${the.value.sheet}" (và TỔNG HỢP) của file phân loại phiên ${the.value.phien}` : ''))
+// gợi ý "?" của ô: thửa ngoài danh sách phân loại (chế độ máy) chỉ ghi nhật ký quy chủ, không ghi file phân loại
+const goiY = (cot: string) => (the.value?.ngoai_ds ? 'Chỉ ghi vào nhật ký quy chủ để nhận diện — không ghi vào file phân loại' : `Ghi vào cột ${cot} — ${noi.value}`)
 
 // ---- tab Thông tin: Bước 1 + bảng bản vẽ (một cột / hai bộ cạnh nhau, ô khác nền vàng — V:1478–1505)
 const buoc1 = computed(() => {
@@ -175,31 +176,29 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
         <UAlert v-if="!p.ma_to_thua" color="neutral" variant="subtle" :icon="bieuTuong('info')"
                 description="Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ hoặc sửa file .dgn." />
         <UAlert v-else-if="p.trang_thai === 'TDP khác'" color="neutral" variant="subtle" :icon="bieuTuong('info')"
-                :description="`Thửa thuộc TDP ${p.tdp} — ngoài phạm vi đang làm. ${trenTt ? 'Đổi ô Thôn / TDP của trang' : 'Đổi Thôn / TDP ở ô Địa bàn làm việc đầu trang'} để cập nhật.`" />
+                :description="`Thửa thuộc TDP ${p.tdp} — ngoài phạm vi đang làm. Đổi Thôn / TDP ở ô Địa bàn làm việc đầu trang để cập nhật.`" />
         <UAlert v-else-if="loiThe" color="error" variant="subtle" :description="loiThe" />
         <template v-else-if="the">
-          <UAlert v-if="!the.chu_b1" color="warning" variant="subtle" description="Bước 1 chưa có chủ — cần điền từ thực địa." />
+          <UAlert v-if="the.ngoai_ds" color="neutral" variant="subtle" :icon="bieuTuong('info')"
+                  description="Thửa không có trong danh sách phân loại — tên ghi ở đây chỉ để nhận diện trên bản đồ (nhãn, tìm theo tên), danh sách phân loại không đổi." />
+          <UAlert v-else-if="!the.chu_b1" color="warning" variant="subtle" description="Bước 1 chưa có chủ — cần điền từ thực địa." />
           <p v-else class="tt-phu">Bước 1 đã có chủ <b>{{ the.chu_b1 }}</b> (sheet {{ the.sheet }}) — chỉ sửa tên nếu thực địa khác.</p>
-          <UAlert v-if="the.ly_do === 'khong_co_trong_phan_loai'" color="neutral" variant="subtle" :icon="bieuTuong('info')"
-                  description="Thửa không có trong file phân loại Bước 1 nên không có dòng để ghi tên chủ — thêm thửa vào Excel TDP rồi chạy lại Bước 1." />
-          <template v-else>
-            <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />
-            <UAlert v-if="the.ghi_nen?.loi" color="warning" variant="subtle" :description="the.ghi_nen.loi" />
-            <UFormField label="Chủ sử dụng xác minh">
-              <template v-if="the.che_do === 'may'" #hint>
-                <UTooltip :text="`Ghi vào cột Tên chủ — ${noi}`"><span class="tt-hoi">?</span></UTooltip>
-              </template>
-              <UInput v-model="o.chu" placeholder="Gõ tên chủ sử dụng rồi Enter" class="w-full" :loading="dangLuu" @change="luu" />
-            </UFormField>
-            <UFormField label="Ghi chú">
-              <template v-if="the.che_do === 'may'" #hint>
-                <UTooltip :text="`Ghi vào cột Ghi chú — ${noi}`"><span class="tt-hoi">?</span></UTooltip>
-              </template>
-              <UTextarea v-model="o.ghi_chu" :rows="3" class="w-full" @change="luu" />
-            </UFormField>
-            <UAlert v-if="loiLuu" color="error" variant="subtle" :description="loiLuu" />
-            <p class="tt-phu">{{ dongCuoi }}</p>
-          </template>
+          <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />
+          <UAlert v-if="the.ghi_nen?.loi" color="warning" variant="subtle" :description="the.ghi_nen.loi" />
+          <UFormField label="Chủ sử dụng xác minh">
+            <template v-if="the.che_do === 'may'" #hint>
+              <UTooltip :text="goiY('Tên chủ')"><span class="tt-hoi">?</span></UTooltip>
+            </template>
+            <UInput v-model="o.chu" placeholder="Gõ tên chủ sử dụng rồi Enter" class="w-full" :loading="dangLuu" @change="luu" />
+          </UFormField>
+          <UFormField label="Ghi chú">
+            <template v-if="the.che_do === 'may'" #hint>
+              <UTooltip :text="goiY('Ghi chú')"><span class="tt-hoi">?</span></UTooltip>
+            </template>
+            <UTextarea v-model="o.ghi_chu" :rows="3" class="w-full" @change="luu" />
+          </UFormField>
+          <UAlert v-if="loiLuu" color="error" variant="subtle" :description="loiLuu" />
+          <p class="tt-phu">{{ dongCuoi }}</p>
         </template>
       </div>
     </template>
