@@ -8,6 +8,11 @@ GET  /api/v1/dia-ban/{id}/bao-cao-ngay/tai-file      quyền xem — tải BAO_C
 PUT  /api/v1/dia-ban/{id}/bao-cao-ngay/nhap-tay      quyền sửa — Phân khai 2026 / 2027 (không bắt buộc) + Đã bàn giao VPĐK của một thôn
 PUT  /api/v1/dia-ban/{id}/bao-cao-ngay/ky-theo-doi   quyền sửa — dòng "Kỳ theo dõi: …"
 POST /api/v1/dia-ban/{id}/bao-cao-ngay/cap-nhat      quyền sửa — ▶ Cập nhật hôm nay: ghi số lũy kế của từng thôn vào file
+POST /api/v1/dia-ban/{id}/bao-cao-ngay/google-sheet  quyền xem — bản Google Sheet cố định của file (trung_tam/bao_cao_drive.py): đưa bản
+                                                     mới lên nếu cần, cho Gmail người bấm quyền xem → {url}
+GET  /api/v1/dia-ban/{id}/bao-cao-ngay/chia-se       quyền sửa — {url, nguoi: [{email, vai}]} những người xem được Google Sheet
+POST /api/v1/dia-ban/{id}/bao-cao-ngay/chia-se       quyền sửa — {email}: cho một Gmail quyền xem (Google gửi thư kèm link)
+DELETE /api/v1/dia-ban/{id}/bao-cao-ngay/chia-se?email=  quyền sửa — bỏ quyền xem của một Gmail
 
 Nghiệp vụ nằm trọn trong scripts/bao_cao_ngay.py (mẫu file, phép đếm, điền, số nhập tay) — ở đây chỉ có NguonCsdl: NGUỒN của script đó
 đọc từ CSDL thay cho NguonMay đọc file dưới data/. Các bảng thay cho file:
@@ -32,21 +37,26 @@ Khác bản trên máy:
 - Tổng phân khai theo thôn (17/11/2026) dùng cùng quy tắc của máy; bảng phan_loai_thua không giữ cột tờ 3 cấp của danh sách phân
   loại nên tờ 3 cấp (cần cho phần "thôn cũ tách") lấy theo sổ theo dõi (thua_buoc1, 18/11/2026) — địa bàn chưa có sổ theo dõi trên
   máy chủ thì phần thôn cũ tách không áp dụng, thôn mới khai thôn cũ tách không kèm tờ có Tổng phân khai nhỏ hơn bản trên máy.
-- Giờ / ngày theo giờ Việt Nam; máy ghi trong tóm tắt là "chủ trung tâm" (trang hiện "máy chủ trung tâm")."""
+- Giờ / ngày theo giờ Việt Nam; máy ghi trong tóm tắt là "chủ trung tâm" (trang hiện "máy chủ trung tâm").
+- Bản Google Sheet cố định (18/11/2026): mỗi lần file đổi (bốn lệnh ghi ở đây, lượt `day_len` mang file) máy chủ hẹn việc nền đưa bản
+  mới lên Sheet của địa bàn sau khi trả lời (dong_bo_nen) — Drive chậm / lỗi không làm hỏng lệnh ghi; nút Mở trên Google Sheets đồng bộ
+  ngay trong lời gọi nên luôn mở đúng bản mới nhất."""
 
 import hashlib
 import io
 import json
+import logging
 import zipfile
 from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from trung_tam import ban_do as BDT
+from trung_tam import bao_cao_drive as BCD
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky
 from trung_tam import ra_soat as RS
@@ -58,6 +68,7 @@ from trung_tam.loi import DA_CO, DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
 from trung_tam.routers import tien_do as TDR
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
+LOG = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/v1/dia-ban/{id_}/bao-cao-ngay')
 THU_MUC = 'bao_cao_ngay'                # trong cây tệp của địa bàn — như data/<địa bàn>/bao_cao_ngay/ trên máy
 KHOA_BAO_CAO_NGAY = 731_420_021         # khóa tư vấn (kèm id địa bàn): đọc – sửa – ghi file báo cáo của một địa bàn đi lần lượt
@@ -85,6 +96,10 @@ class NhapTay(BaseModel):
 
 class Ky(BaseModel):
     ky: str = Field('', max_length=80)
+
+
+class ChiaSe(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
 
 
 def _loi():
@@ -307,6 +322,57 @@ def _cau_file_hong(e):
     return f'Không đọc được file báo cáo trên máy chủ ({_cau_loi_doc(e)}) — báo quản trị viên.'
 
 
+# ------------------------------------------------------------------------------------------------------------ bản Google Sheet
+def _co_drive(app):
+    """Máy chủ có nối Drive (token tài khoản kho) và kho tệp không — có thì có bản Google Sheet."""
+    return getattr(app.state, 'drive_kho', None) is not None and app.state.kho_tep is not None
+
+
+def _hen_dong_bo(nen, request, id_):
+    if _co_drive(request.app):
+        nen.add_task(dong_bo_nen, request.app, id_)
+
+
+def dong_bo_nen(app, id_):
+    """Việc nền sau một lần file báo cáo đổi: đưa bản mới lên Google Sheet của địa bàn. Phiên CSDL riêng (phiên của yêu cầu đã đóng);
+    lỗi chỉ ghi log — lượt sau (hay nút Mở trên Google Sheets) đưa lại."""
+    try:
+        with app.state.nha_may_phien() as phien:
+            db = phien.get(M.DiaBan, id_)
+            dong = TDB.mot(phien, id_, f'{THU_MUC}/{_loi()[0].BAO_CAO_NGAY_FILE}')
+            ten = db.ten_xa if db else ''
+        if dong is not None:
+            BCD.dong_bo(app.state.drive_kho(), app.state.kho_tep, id_, ten, dong[1])
+    except Exception:                           # Drive chậm / hết hạn mức / token hết hiệu lực: không làm hỏng gì, chỉ ghi log
+        LOG.warning('Không đưa được file Báo cáo ngày của địa bàn %s lên Google Sheet', id_, exc_info=True)
+
+
+def _goi_drive(ham):
+    """Gọi Drive; lỗi → câu cho người dùng (token tài khoản kho hết hiệu lực: 503; Drive không trả lời / lỗi khác: 502)."""
+    from kho.loi import KhoChuaDangNhap
+    try:
+        return ham()
+    except LoiApi:
+        raise
+    except KhoChuaDangNhap:
+        raise LoiApi(503, 'drive_het_dang_nhap', 'Máy chủ hết quyền vào Google Drive (token tài khoản kho hết hiệu lực) — báo quản '
+                                                 'trị viên.') from None
+    except Exception:
+        LOG.warning('Lỗi Drive ở bản Google Sheet của Báo cáo ngày', exc_info=True)
+        raise LoiApi(502, 'loi_drive', 'Google Drive chưa trả lời — thử lại sau ít phút.') from None
+
+
+def _sheet(request, ng):
+    """(DriveRest, id Sheet) của địa bàn, Sheet đã mang đúng bản file đang có. Chưa nối Drive → 503; chưa có file → 404."""
+    if not _co_drive(request.app):
+        raise LoiApi(503, 'chua_co_drive', 'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.')
+    dong = TDB.mot(ng.gd, ng.db.id, ng.duong)
+    if dong is None:
+        raise LoiApi(404, 'chua_co_file', CAU_CHUA_CO_FILE)
+    dr = request.app.state.drive_kho()
+    return dr, BCD.dong_bo(dr, ng.kho, ng.db.id, ng.db.ten_xa, dong[1])
+
+
 # ------------------------------------------------------------------------------------------------------------ đọc
 @router.get('/trang-thai')
 def trang_thai(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
@@ -315,7 +381,8 @@ def trang_thai(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: 
     ng = _nguon(request, phien, ai, id_, 'xem')
     out = {'dia_ban': ng.db.ma, 'thon': [], 'loi_thon': '', 'co_file': ng.co_bao_cao(), 'tep': ng.cfg.BAO_CAO_NGAY_FILE,
            'ten_file': ng.cfg.BAO_CAO_NGAY_FILE, 'sua_luc': '', 'tom_tat': None, 'loi_tom_tat': '',
-           'chu_thon': ng.BCN.chu_thon(ng.cap_xa()) or 'Thôn / TDP', 'duoc_sua': _duoc_sua(phien, ai, id_)}
+           'chu_thon': ng.BCN.chu_thon(ng.cap_xa()) or 'Thôn / TDP', 'duoc_sua': _duoc_sua(phien, ai, id_),
+           'google_sheet': _co_drive(request.app)}
     try:
         out['thon'] = ng.danh_sach_thon()
     except LOI_DOC as e:
@@ -360,7 +427,7 @@ def tai_file(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Se
 
 # ------------------------------------------------------------------------------------------------------------ ghi
 @router.post('/tao-file')
-def tao_file(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def tao_file(id_: int, request: Request, nen: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Có thôn mà chưa có file → dựng file theo mẫu (trang tự gọi khi mở tab). Hai người cùng mở: bên sau thấy file đã có → 409 da_co
     (trang coi như xong). Chưa có thôn → 422. Người chỉ có quyền xem → 403 kèm câu nói ai tạo được."""
     ng = _nguon(request, phien, ai, id_, 'xem')
@@ -375,6 +442,7 @@ def tao_file(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Se
         raise LoiApi(422, 'chua_co_thon', f'Chưa có thôn / TDP nào — {ng.cfg.cau_khai_dia_ban("thon")} rồi mở lại trang.')
     ng.tao_bao_cao(thon)
     nhat_ky.ghi(phien, ai, 'them', 'bao_cao_ngay', id_, sau={'thon': thon}, dia_ban_id=id_)
+    _hen_dong_bo(nen, request, id_)
     return {'thon': thon, 'cau': f'Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: {len(thon)} thôn / TDP ({", ".join(thon)}). Bấm '
                                   '**▶ Cập nhật hôm nay** để ghi số liệu.'}
 
@@ -393,7 +461,7 @@ def _sua_file(request, phien, ai, id_, ham):
 
 
 @router.put('/nhap-tay')
-def nhap_tay(id_: int, than: NhapTay, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def nhap_tay(id_: int, than: NhapTay, request: Request, nen: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Lưu số nhập tay của một thôn — như PUT /api/bao-cao-ngay/nhap-tay của 8501; dòng có số bàn giao đổi ghi Ngày thực hiện = hôm
     nay (giờ Việt Nam). Mã loại đất lạ → 422."""
     BCN = _loi()[1]
@@ -404,19 +472,21 @@ def nhap_tay(id_: int, than: NhapTay, request: Request, ai: NguoiHienTai = DANG_
     _sua_file(request, phien, ai, id_, lambda ng, wb: ng.BCN.ghi_nhap_tay(wb, than.thon, (than.phan_khai_2026, than.phan_khai_2027),
                                                                          ban_giao, TDR._hom_nay().date()))
     nhat_ky.ghi(phien, ai, 'sua', 'bao_cao_ngay', id_, sau=than.model_dump(), dia_ban_id=id_)
+    _hen_dong_bo(nen, request, id_)
     return {'cau': f'Đã lưu số nhập tay của {than.thon}.'}
 
 
 @router.put('/ky-theo-doi')
-def ky_theo_doi(id_: int, than: Ky, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def ky_theo_doi(id_: int, than: Ky, request: Request, nen: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Lưu dòng "Kỳ theo dõi: …" (ô A2 của sheet TỔNG HỢP)."""
     _sua_file(request, phien, ai, id_, lambda ng, wb: ng.BCN.ghi_ky(wb, than.ky))
     nhat_ky.ghi(phien, ai, 'sua', 'bao_cao_ngay', id_, sau={'ky': than.ky}, dia_ban_id=id_)
+    _hen_dong_bo(nen, request, id_)
     return {'cau': 'Đã lưu kỳ theo dõi.'}
 
 
 @router.post('/cap-nhat')
-def cap_nhat(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def cap_nhat(id_: int, request: Request, nen: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """▶ Cập nhật hôm nay: bao_cao_ngay.chay với nguồn CSDL — tạo file nếu chưa có, đếm số lũy kế của từng thôn, điền, ghi file + tóm
     tắt. Chạy ngay trong yêu cầu (không tính thử công thức bằng LibreOffice). Không cập nhật được (chưa có thôn, chưa thôn nào có thửa
     Bước 1 hay hồ sơ) → 422 kèm câu của script."""
@@ -433,5 +503,66 @@ def cap_nhat(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Se
         cau = (cau or 'Không cập nhật được báo cáo').removesuffix(' rồi chạy lại').replace(' trong thon.json', '')   # câu viết cho dòng lệnh
         raise LoiApi(422, 'khong_cap_nhat_duoc', cau + '.')
     nhat_ky.ghi(phien, ai, 'sua', 'bao_cao_ngay', id_, sau={'cap_nhat': kq['ngay'], 'thon': sorted(kq['tdp'])}, dia_ban_id=id_)
+    _hen_dong_bo(nen, request, id_)
     return {'cau': f'Đã cập nhật báo cáo: {len(kq["tdp"])} thôn / TDP có số liệu.', 'ma': ma, 'so_thon': len(kq['tdp']),
             'bo_qua': kq['bo_qua'], 'canh_bao': kq['canh_bao']}
+
+
+# ------------------------------------------------------------------------------------------------------------ Google Sheet, chia sẻ
+@router.post('/google-sheet')
+def google_sheet(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Mở trên Google Sheets: Sheet cố định của địa bàn mang bản file mới nhất (đưa lên ngay nếu cần), Gmail người bấm được quyền xem
+    (người có quyền xem địa bàn đã đọc / tải được file này trên trang) → {url}."""
+    ng = _nguon(request, phien, ai, id_, 'xem')
+
+    def lam():
+        dr, id_sheet = _sheet(request, ng)
+        return id_sheet, BCD.them_nguoi_xem(dr, id_sheet, ai.nguoi.email, gui_thu=False)
+    id_sheet, moi = _goi_drive(lam)
+    if moi:
+        nhat_ky.ghi(phien, ai, 'them', 'bao_cao_ngay_chia_se', id_, sau={'email': ai.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
+    return {'url': BCD.url(id_sheet)}
+
+
+@router.get('/chia-se')
+def chia_se(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Những Gmail xem được Google Sheet của địa bàn (chủ — tài khoản kho — đứng đầu) + link."""
+    ng = _nguon(request, phien, ai, id_, 'sua')
+
+    def lam():
+        dr, id_sheet = _sheet(request, ng)
+        return id_sheet, BCD.nguoi_xem(dr, id_sheet)
+    id_sheet, nguoi = _goi_drive(lam)
+    return {'url': BCD.url(id_sheet), 'nguoi': nguoi}
+
+
+@router.post('/chia-se')
+def them_chia_se(id_: int, than: ChiaSe, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Cho một Gmail quyền XEM Google Sheet (Google gửi thư báo kèm link). Đã có quyền → không đổi gì."""
+    ng = _nguon(request, phien, ai, id_, 'sua')
+    email = than.email.strip().lower()
+    if not BCD.EMAIL.match(email):
+        raise LoiApi(422, DU_LIEU_SAI, 'Địa chỉ Gmail không hợp lệ.', truong='email')
+
+    def lam():
+        dr, id_sheet = _sheet(request, ng)
+        return BCD.them_nguoi_xem(dr, id_sheet, email, gui_thu=True)
+    if not _goi_drive(lam):
+        return {'cau': f'{email} đã xem được Google Sheet này.'}
+    nhat_ky.ghi(phien, ai, 'them', 'bao_cao_ngay_chia_se', id_, sau={'email': email}, dia_ban_id=id_)
+    return {'cau': f'Đã chia sẻ Google Sheet cho {email} (quyền xem) — Google gửi thư kèm link tới địa chỉ này.'}
+
+
+@router.delete('/chia-se')
+def bo_chia_se(id_: int, email: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Bỏ quyền xem Google Sheet của một Gmail. Không có trong danh sách (hay là chủ Sheet) → 404."""
+    ng = _nguon(request, phien, ai, id_, 'sua')
+    email = email.strip().lower()
+
+    def lam():
+        dr, id_sheet = _sheet(request, ng)
+        return BCD.bo_nguoi_xem(dr, id_sheet, email)
+    if not _goi_drive(lam):
+        raise LoiApi(404, KHONG_CO, f'{email} không có trong danh sách chia sẻ.')
+    nhat_ky.ghi(phien, ai, 'xoa', 'bao_cao_ngay_chia_se', id_, truoc={'email': email}, dia_ban_id=id_)
+    return {'cau': f'Đã bỏ quyền xem của {email}.'}

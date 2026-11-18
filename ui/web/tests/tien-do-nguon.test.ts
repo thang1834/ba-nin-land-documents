@@ -90,15 +90,22 @@ describe('nguồn số liệu trang Tiến độ', () => {
     await baoCaoNgay.put('nhap-tay', { thon: 'An Đức' })
     await baoCaoNgay.put('ky-theo-doi', { ky: '11/2026' })
     await baoCaoNgay.taiFile()
+    // bản Google Sheet cố định (18/11/2026): mở, danh sách / thêm / bỏ chia sẻ
+    await baoCaoNgay.post('google-sheet')
+    await baoCaoNgay.get('chia-se')
+    await baoCaoNgay.post('chia-se', { email: 'sep@gmail.com' })
+    await baoCaoNgay.boChiaSe('sep@gmail.com')
     expect(bam).toHaveBeenCalledOnce()
     bam.mockRestore()
     const u = '/api/v1/dia-ban/5/bao-cao-ngay'
     expect(goi).toEqual([`GET ${u}/trang-thai`, `POST ${u}/tao-file`, `GET ${u}/bao-cao`, `POST ${u}/cap-nhat`,
-      `PUT ${u}/nhap-tay {"thon":"An Đức"}`, `PUT ${u}/ky-theo-doi {"ky":"11/2026"}`, `GET ${u}/tai-file`])
+      `PUT ${u}/nhap-tay {"thon":"An Đức"}`, `PUT ${u}/ky-theo-doi {"ky":"11/2026"}`, `GET ${u}/tai-file`,
+      `POST ${u}/google-sheet`, `GET ${u}/chia-se`, `POST ${u}/chia-se {"email":"sep@gmail.com"}`,
+      `DELETE ${u}/chia-se?email=sep%40gmail.com`])
     expect(goiMay).toBe(0)
     web.dsDiaBan = [DB[1]!]                                 // địa bàn đang chọn không còn được cấp: câu báo, không gọi đi
     await expect(baoCaoNgay.get('trang-thai')).rejects.toMatchObject({ status: 404, ma: 'khong_co' })
-    expect(goi).toHaveLength(7)
+    expect(goi).toHaveLength(11)
 
     datBase('/')
     const may: string[] = []
