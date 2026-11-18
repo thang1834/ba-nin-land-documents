@@ -4,7 +4,7 @@ LoiForm(truong, câu) — mỗi máy chủ đổi thành lỗi 422 `du_lieu_sai`
 
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -272,71 +272,3 @@ def form_dien_thoai(ban_ghi):
     except (TypeError, ValueError):
         ngay = None
     return {'o_nhap': o, 'ngay_don': ngay, 'chua_chuyen': chua}
-
-
-# ------------------------------------------------------------------------------------------------------------ hồ sơ OCR đơn
-# Hồ sơ đơn ĐKĐĐ trong phiên OCR đơn của thôn (ddk_<thôn> — quét giấy, Bước 4 đọc) ở cột Theo ngày (18/11/2026, người dùng: "Đối với các
-# đơn được scan và ocr đã xử lý thì cũng load data ra nhé"): bấm → nạp kết quả đọc vào form như một đơn mới. form_ocr đổi <Mã>.json của
-# Bước 4 (phần `don` — scripts/ocr/don_dkdd.py; thiếu thì dòng người–thửa `rows`) sang ô nhập của trang, như form_dien_thoai.
-def _sach_ocr(s):
-    """Chữ đọc từ đơn quét → chữ cho ô: bỏ dấu chấm / hai chấm của dòng kẻ dính hai đầu ("....Nguyễn Văn A", "........."), chữ đánh dấu
-    không đọc được ("[không đọc được]") và chữ không có số / chữ cái nào → ''."""
-    s = _gon(s)
-    if s.startswith('[') and s.endswith(']'):
-        return ''
-    s = s.strip('.…:;,-_ ')
-    return s if any(c.isalnum() for c in s) else ''
-
-
-def _gt(o):
-    """Giá trị một ô kết quả đọc ({raw, value, …} hoặc giá trị trần) → chữ gọn."""
-    v = o.get('value') if isinstance(o, dict) else o
-    if isinstance(v, float):
-        return dien_tich_don(v)
-    return _sach_ocr(str(v)) if v not in (None, '') else ''
-
-
-def _ten(o):
-    """Họ tên: chữ đọc nguyên (raw — giữ chữ thường / hoa như trên đơn) nếu cùng người với value đã chuẩn hóa, không thì value."""
-    raw = _sach_ocr(o.get('raw') or '') if isinstance(o, dict) else ''
-    gt = _gt(o)
-    return raw if raw and raw.casefold() == gt.casefold() else gt
-
-
-def form_ocr(kq):
-    """Kết quả đọc một hồ sơ đơn (<Mã>.json Bước 4) → {'o_nhap': ô nhập của trang, 'ngay_don': ngày ký trên đơn (date) hoặc None}.
-    Mẫu: từ hai thửa → nhiều thửa; một thửa có mã ONT / ODT → đất ở, còn lại nông nghiệp một thửa. Ô không đọc được để trống."""
-    kq = kq if isinstance(kq, dict) else {}
-    d = kq.get('don') if isinstance(kq.get('don'), dict) else {}
-    rows = [r for r in kq.get('rows') or [] if isinstance(r, dict)]
-    r0 = rows[0] if rows else {}
-    cac = []
-    for t in d.get('thua') if isinstance(d.get('thua'), list) else []:
-        t = t if isinstance(t, dict) else {}
-        cac.append({'thua': _gt(t.get('so_thua')), 'to': _gt(t.get('so_to')), 'dia_chi': _gt(t.get('dia_chi')),
-                    'dien_tich': dien_tich_don(_gt(t.get('dien_tich'))), 'loai_dat': '+'.join(_loai(_gt(t.get('loai_dat')))),
-                    'thoi_han': _gt(t.get('thoi_han')), 'nguon_goc': _gt(t.get('nguon_goc'))})
-    cac = [t for t in cac if any(t.values())]
-    if not cac:
-        cac = [{'thua': _gt(r.get('U')), 'to': _gt(r.get('T')), 'dia_chi': _gt(r.get('X')), 'dien_tich': dien_tich_don(_gt(r.get('AA'))),
-                'loai_dat': '+'.join(_loai(_gt(r.get('Z')))), 'thoi_han': '', 'nguon_goc': ''} for r in rows]
-        cac = [t for t in cac if t['thua'] or t['to']]
-    ma_loai = {m for t in cac for m in t['loai_dat'].split('+') if m}
-    mau = 'nnN' if len(cac) >= 2 else 'dat_o' if ma_loai & {'ONT', 'ODT'} else 'nn1'
-    nam = _gt(r0.get('J'))[:4]
-    o = {'mau': mau, 'ho_ten': _ten(d.get('ho_ten')) or _gt(r0.get('H')), 'nam_sinh': nam if nam.isdigit() else '',
-         'cccd': _gt(d.get('so_cccd')) or _gt(r0.get('I')), 'dia_chi': _gt(d.get('dia_chi_chu')), 'dien_thoai': _gt(d.get('dien_thoai')),
-         'email': '', 'thua': '', 'to': '', 'dien_tich': '', 'dt_chung': '', 'dia_chi_thua': '', 'loai': {m: [] for m in MAU_DIEN_THOAI},
-         'thoi_diem': _gt(d.get('thoi_diem')), 'thoi_diem_ngay': '', 'thoi_diem_kieu': CHI_NAM, 'thoi_han': '', 'nguon_goc': '',
-         'gt': ['CCCD', '', ''], 'bang': [], 'tb': {'so': '', 'ngay': '', 'xac_nhan': '', 'noi_nhan': ''}}
-    if mau == 'nnN':
-        o['bang'] = cac
-    elif cac:
-        t = cac[0]
-        o.update(thua=t['thua'], to=t['to'], dia_chi_thua=t['dia_chi'], dien_tich=t['dien_tich'], thoi_han=t['thoi_han'], nguon_goc=t['nguon_goc'])
-        o['loai'][mau] = [m for m in t['loai_dat'].split('+') if m]
-    try:
-        ngay = datetime.strptime(_gt(d.get('ngay_ky')), '%d/%m/%Y').date()
-    except ValueError:
-        ngay = None
-    return {'o_nhap': o, 'ngay_don': ngay}

@@ -11,7 +11,7 @@ import {
   dongDonKhiRoi, HOI_DAY_MS, HOI_DAY_TRONG_MS, HOI_THUA_MS, type MacDinh, nhipHoiPhien, type PhienDon, quenDonNho, taoDon,
 } from '../src/components/nhap_don/don'
 import {
-  boSungCccdTt, CAU_BO_SUNG_CHUA_THE, CAU_KY_BU_CHUA_KY, CAU_KY_BU_KHONG_FORM, cauBamDon, cauDaCo, cauDaGoHoSo, cauInNgay, cauTuOcr, type DaCoTt,
+  boSungCccdTt, CAU_BO_SUNG_CHUA_THE, CAU_KY_BU_CHUA_KY, CAU_KY_BU_KHONG_FORM, cauBamDon, cauDaCo, cauInNgay, type DaCoTt,
   dungDon, duongInNgay,
   goiWeb, kyBuDonTt, luaChonNguoiLam, MOI_NGUOI, thamNguoiLam,
   napAnhDon, suaDuocDon, thanLuuDon,
@@ -190,18 +190,6 @@ describe('Nhập đơn trên bản web', () => {
     const may = thanLuuDon(d0, { ...than, don_id: 'abc' }, {}, {}, {}, false)
     expect(may.ma_khach).toBe('may-abc')
     expect('phien_ban' in may || 'ngay_don' in may.form).toBe(false)
-    // form nạp từ hồ sơ OCR (18/11/2026): đơn mới mang tu_ho_so_ocr; đang sửa đơn đã lưu thì không
-    expect(thanLuuDon(d, than, {}, {}, null, true, 12)).toMatchObject({ ma_khach: 'web-77', tu_ho_so_ocr: 12 })
-    expect('tu_ho_so_ocr' in thanLuuDon(d, than, {}, {}, null, true)).toBe(false)
-    expect('tu_ho_so_ocr' in thanLuuDon(d, than, {}, {}, { ma_khach: 'web-41', phien_ban: 3 }, true, 12)).toBe(false)
-  })
-
-  it('lưu đơn từ hồ sơ OCR: câu hộp Lưu (không chặn) và thông báo hồ sơ rời phiên (18/11/2026)', () => {
-    expect(cauTuOcr('M1', ['ddk_hai'])).toBe('Lưu thành đơn — hồ sơ OCR mã M1 ở phiên ddk_hai sẽ được gỡ khỏi phiên (dòng rà soát thành Loại bỏ); sau đó ký bù / bổ sung CCCD rồi Chuyển vào OCR lại.')
-    expect(cauDaGoHoSo('M1', undefined)).toBe('')
-    expect(cauDaGoHoSo('M1', { phien: [{ phien: 'ddk_hai', so_dong: 1 }] })).toBe('')          // gỡ vì sửa đơn đã chuyển: không phải câu này
-    expect(cauDaGoHoSo('M1', { tu_ho_so_ocr: 5, phien: [{ phien: 'ddk_hai', so_dong: 2 }] }))
-      .toBe('Hồ sơ OCR M1 đã thành đơn và rời phiên ddk_hai (2 dòng rà soát thành Loại bỏ) — ký bù / bổ sung CCCD ở cột Theo ngày rồi Chuyển vào OCR lại.')
   })
 
   it('đơn nào bấm thì sửa: bản web, chưa hủy (cả đơn điện thoại gửi — lượt ba; cả đơn đã chuyển vào OCR — 18/11/2026); trong app bấm mở PDF', () => {
@@ -294,7 +282,7 @@ describe('Nhập đơn trên bản web', () => {
     expect(cauDaCo('M1', khac, true)).toBe('Mã M1 đã có đơn do người khác lưu ngày 10/11/2026 — Lưu sẽ bị từ chối, không lưu trùng được; báo quản trị viên.')
     // đơn đã chuyển thiếu CCCD: chỉ cách thêm thẻ bằng Lưu thay đổi (18/11/2026)
     expect(cauDaCo('M1', { ...dc, trang_thai: 'da_chuyen' }, false)).toContain('muốn sửa hay thêm CCCD thì bấm đơn đó ở cột Theo ngày rồi Lưu thay đổi.')
-    // không có đơn nhưng mã đã OCR ở phiên (18/11/2026 — như trên máy; cả hồ sơ OCR bấm nạp vào form): Lưu bị từ chối
+    // không có đơn nhưng mã đã OCR ở phiên (18/11/2026 — như trên máy): Lưu bị từ chối
     const ocr: DaCoTt = { id: 0, thon: '', ho_ten: '', ngay: '', co_gt: true, trang_thai: 'da_ocr', phien_ban: 0, phien_ocr: ['ddk_hai'] }
     expect(cauDaCo('M1', ocr, false)).toBe('Mã M1 đã OCR ở phiên ddk_hai — Lưu sẽ bị từ chối, không lưu thành đơn mới được (hồ sơ chụp trùng hoặc đọc sai mã).')
   })

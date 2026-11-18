@@ -8,12 +8,10 @@
 // 12/11/2026: rê chuột vào hàng đơn ra cả họ tên đầy đủ (cột hẹp cắt họ tên dài); kéo khe ở mép phải cột để đổi độ rộng cột.
 // Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, /da-luu/in (In cả ngày), POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
 // Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
-// 18/11/2026: dưới đơn của ngày là hồ sơ đơn của các phiên OCR đơn ddk_<thôn> (mọi thôn — HangHoSoDdk.vue, ho-so-ddk.ts): bấm → tải
-// kết quả đọc đã đổi sang ô nhập (GET /api/nhap-don/ho-so-ddk/form) rồi phát `napHoSo`, trang nạp vào form như đơn mới; chuột phải: xem
-// PDF đơn / CCCD (GET /api/nhap-don/ho-so-ddk/tep); hồ sơ không rõ ngày tới / tới trước 17.11 nằm ở mục "Trước 17.11".
+// 18/11/2026: chỉ đơn làm ở trang này (sổ đơn) — hồ sơ phiên OCR đơn ddk_<thôn> chỉ hiện ở trang Rà soát OCR.
 // 18/11/2026: menu chuột phải của từng đơn thêm Xem PDF đơn / CCCD, Xuất Word (.docx), Xuất PDF (GET /api/nhap-don/da-luu/tep) — nút
 // Xuất file trên hàng nút của trang đã bỏ.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -25,12 +23,9 @@ import {
   nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, type TrangDaLuu,
 } from './da-luu'
 import DoiChieuChu from './DoiChieuChu.vue'
-import HangHoSoDdk from './HangHoSoDdk.vue'
-import { type FormHoSo, type HoSoDdk, nhanMucNgay } from './ho-so-ddk'
-import { nhanNgay } from '../tiep_nhan/trung-tam'
 
-defineProps<{ dangSua: string; hoSoMo?: string }>()
-const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf]; napHoSo: [r: FormHoSo, id: string, goc: XemPdf] }>()
+defineProps<{ dangSua: string }>()
+const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf] }>()
 
 const moDoiChieu = ref(false)
 const KHOA_THU = 'gtdd_nd_da_luu_thu'
@@ -94,37 +89,24 @@ onBeforeUnmount(() => window.removeEventListener('focus', khiTieuDiem))
 
 const tim = ref('')
 const ketQuaTim = ref<DongDaLuu[] | null>(null)
-const ketQuaHoSo = ref<HoSoDdk[]>([])
 let henTim: ReturnType<typeof setTimeout> | undefined
 let lanTim = 0
 watch(tim, v => {
   clearTimeout(henTim)
   henTim = setTimeout(async () => {
     const so = ++lanTim
-    if (!v.trim()) { ketQuaTim.value = null; ketQuaHoSo.value = []; return }
+    if (!v.trim()) { ketQuaTim.value = null; return }
     try {
-      const r = await api.get<{ ds: DongDaLuu[]; ho_so: HoSoDdk[] }>('/api/nhap-don/da-luu/tim', { tu: v.trim() })
-      if (so === lanTim) { ketQuaTim.value = r.ds; ketQuaHoSo.value = r.ho_so ?? [] }
-    } catch { if (so === lanTim) { ketQuaTim.value = []; ketQuaHoSo.value = [] } }
+      const ds = (await api.get<{ ds: DongDaLuu[] }>('/api/nhap-don/da-luu/tim', { tu: v.trim() })).ds
+      if (so === lanTim) ketQuaTim.value = ds
+    } catch { if (so === lanTim) ketQuaTim.value = [] }
   }, 200)
 })
-const hoSoHien = computed(() => (tim.value.trim() ? ketQuaHoSo.value : d.value?.ho_so ?? []))
-const nhanNgayTim = (khoa: string) => nhanMucNgay({ ngay: khoa }, nhanNgay)
-/** Xem một PDF (đơn / CCCD của đơn đã lưu hay hồ sơ phiên) ngay trong khung bên phải của trang (18/11/2026 — trước đó mở thẻ mới):
+/** Xem một PDF (đơn / CCCD của đơn đã lưu) ngay trong khung bên phải của trang (18/11/2026 — trước đó mở thẻ mới):
  *  trang tải bằng fetch (tuyến cần header ngữ cảnh) rồi hiện. */
 function xemTep(tieu_de: string, duong: string, tham: Record<string, string>) {
   phat('xem', { tieu_de, lay: async () => (await api.getTho(duong, tham)).blob() })
 }
-const TEP_HO_SO = '/api/nhap-don/ho-so-ddk/tep'
-const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => xemTep(tieuDeXem(h.ho_ten, h.ma, loai), TEP_HO_SO, { phien: h.phien, ma: h.ma, loai })
-/** Bấm một hồ sơ OCR: kết quả đọc đã đổi sang ô nhập → trang nạp vào form như đơn mới; kèm bản quét gốc (đơn + CCCD — loai=ca) để
- *  khung bên phải hiện thay bản xem trước dựng từ form (18/11/2026). */
-const napHoSo = useHanhDong(async (h: HoSoDdk) => {
-  const tham = { phien: h.phien, ma: h.ma }
-  phat('napHoSo', await api.get<FormHoSo>('/api/nhap-don/ho-so-ddk/form', tham), String(h.id),
-    { tieu_de: tieuDeXem(h.ho_ten, h.ma, 'ca'), lay: async () => (await api.getTho(TEP_HO_SO, { ...tham, loai: 'ca' })).blob() })
-})
-const taiHoSo = (h: HoSoDdk) => taiVeTep(TEP_HO_SO, `${h.ma} - GCN.pdf`, { phien: h.phien, ma: h.ma, loai: 'don' })
 
 function chonNgay(n: string) {
   ngay.value = n
@@ -143,7 +125,7 @@ const mucChuotPhai = (r: DongDaLuu) => [
   { label: MUC_XUAT_PDF, icon: bieuTuong('tai'), onSelect: () => { void taiVeTep(TEP_DON, `${r.ma} - GCN.pdf`, { id: r.id, loai: 'don' }) } },
   { label: NUT_XOA, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoiXoa.value = r } },
 ]
-/** Tải một file của đơn / hồ sơ về máy (tên do máy chủ đặt); lỗi → thông báo. */
+/** Tải một file của đơn về máy (tên do máy chủ đặt); lỗi → thông báo. */
 async function taiVeTep(url: string, ten: string, tham: Record<string, string>) {
   try { await api.taiFile(url, ten, tham) } catch (e) { thongBao(e instanceof LoiApi ? e.loi : 'Không tải được file.', 'error') }
 }
@@ -228,15 +210,15 @@ onBeforeUnmount(() => document.getElementById(ID_KHUNG_IN)?.remove())
         <p class="dl-muc">Theo ngày</p>
         <div class="dl-ngay-ds">
           <button v-for="n in d.cac_ngay" :key="n.ngay" type="button" class="dl-ngay" :class="{ chon: !tim.trim() && n.ngay === d.ngay }"
-                  :title="`${n.so} đơn đã lưu / hồ sơ phiên OCR đơn`" @click="chonNgay(n.ngay)">
+                  :title="`${n.so} đơn đã lưu`" @click="chonNgay(n.ngay)">
             <UIcon :name="bieuTuong('calendar_month')" /><strong>{{ n.nhan }}</strong><em>{{ n.so }}</em>
           </button>
         </div>
         <!-- 12/11/2026 (người dùng: "Đơn đã lưu 12.11.26 không cần hiển thị"): danh sách đơn đứng ngay dưới các ngày; chỉ lúc tìm mới có dòng tiêu đề -->
         <p v-if="tim.trim()" class="dl-muc">Kết quả tìm</p>
         <div class="dl-ds">
-          <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length && !ketQuaHoSo.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
-          <p v-else-if="!tim.trim() && !d.ds.length && !hoSoHien.length" class="dl-trong-chu">{{ d.ngay === d.hom_nay ? 'Hôm nay chưa lưu đơn nào. Nhập đơn rồi bấm Lưu vào hồ sơ — đơn hiện ở đây để sửa, xóa hoặc chụp lại CCCD.' : 'Ngày này không còn đơn nào.' }}</p>
+          <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
+          <p v-else-if="!tim.trim() && !d.ds.length" class="dl-trong-chu">{{ d.ngay === d.hom_nay ? 'Hôm nay chưa lưu đơn nào. Nhập đơn rồi bấm Lưu vào hồ sơ — đơn hiện ở đây để sửa, xóa hoặc chụp lại CCCD.' : 'Ngày này không còn đơn nào.' }}</p>
           <!-- Xóa đơn nằm ở menu chuột phải của hàng, không còn nút thùng rác cạnh từng đơn (12/11/2026, người dùng: "ấn chuột phải thì
                hiển thị option xoá, không hiển thị ở đây"); bàn phím: phím Menu / Shift + F10 khi đang ở hàng -->
           <UContextMenu v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" :items="mucChuotPhai(r)">
@@ -259,16 +241,11 @@ onBeforeUnmount(() => document.getElementById(ID_KHUNG_IN)?.remove())
             </button>
           </div>
           </UContextMenu>
-          <template v-if="hoSoHien.length">
-            <p class="dl-muc">Hồ sơ phiên OCR đơn · {{ hoSoHien.length }}</p>
-            <HangHoSoDdk v-for="h in hoSoHien" :key="h.id" :h="h" :nhan-ngay="tim.trim() ? nhanNgayTim(h.khoa) : undefined" :chon="hoSoMo === String(h.id)" @nap="napHoSo.chay(h)" @mo="l => moHoSo(h, l)" @tai="taiHoSo(h)" />
-          </template>
         </div>
         <div class="dl-day">
-          <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn{{ ketQuaHoSo.length ? ` · ${ketQuaHoSo.length} hồ sơ OCR` : '' }} trên mọi ngày</template>
+          <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn trên mọi ngày</template>
           <template v-else>
-            <span v-if="d.tong.don || !d.tong.ho_so">{{ d.tong.don }} đơn · {{ d.tong.thua }} thửa</span>
-            <span v-if="d.tong.ho_so">{{ d.tong.ho_so }} hồ sơ OCR</span>
+            <span>{{ d.tong.don }} đơn · {{ d.tong.thua }} thửa</span>
             <span v-if="d.tong.thieu_cccd" class="thieu" title="Đơn lưu chưa có ảnh CCCD — mở đơn, chụp / chọn file thẻ rồi Lưu vào hồ sơ">thiếu CCCD: {{ d.tong.thieu_cccd }}</span>
             <UTooltip v-if="d.ds.length" :text="GOI_Y_IN_NGAY">
               <UButton :label="NUT_IN_NGAY" :icon="bieuTuong('print')" color="neutral" variant="ghost" size="xs" :loading="inNgay.dang.value" @click="inNgay.chay()" />
