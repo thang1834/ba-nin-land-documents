@@ -1150,6 +1150,20 @@ def ghep_in_hai_mat(cac_file):
     return b.getvalue()
 
 
+def noi_pdf(cac_pdf):
+    """18/11/2026 (bấm hồ sơ OCR ở cột Theo ngày của trang Nhập đơn — khung bên phải hiện bản quét gốc): nối các PDF (bytes) theo thứ tự
+    thành một PDF — "<Mã> - GCN.pdf" rồi "<Mã> - GT.pdf". Một file thì trả nguyên. → bytes."""
+    if len(cac_pdf) == 1:
+        return cac_pdf[0]
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter()
+    for p in cac_pdf:
+        w.append(PdfReader(io.BytesIO(p)))
+    b = io.BytesIO()
+    w.write(b)
+    return b.getvalue()
+
+
 def goi_y_quy_doi_to(bang, dia_ban=''):
     """Câu hiện khi rê chuột vào dấu ? cạnh ô "Tờ bản đồ số" (11/11/2026, người dùng: ô ghi tờ cấp 2 nên cần cách quy đổi số tờ của địa
     bàn). bang = config.QUY_DOI_TO[địa bàn] (None → địa bàn chưa có bảng). Mỗi dòng một ý, dòng đầu nói rõ ô ghi tờ hiện hành."""
