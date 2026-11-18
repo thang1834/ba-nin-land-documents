@@ -1,7 +1,7 @@
 // Bản đồ Leaflet của trang Bản đồ — chép gần nguyên văn JS của BanDoTuongTac (ui/views/5_ban_do.py:157–703, 06-ban-do.md mục 3.1.1),
 // đổi từ "dựng lại cả iframe mỗi lượt Streamlit" sang MỘT bản đồ sống suốt trang: đổi tờ chỉ thay hai lớp thửa + bảng lớp + ảnh mẫu nền
 // (không nháy, giữ toàn màn hình), lưu quy chủ chỉ vá thuộc tính một thửa. Lựa chọn lưu localStorage['gtdd_ban_do'] như cũ (mục 4.4).
-// Lớp tất cả tờ (13/11/2026, công tắc "Hiện tất cả tờ" của trang): mọi tờ cùng lúc dưới tờ đang mở, một canvas tự vẽ gộp theo nhóm
+// Lớp tất cả tờ (13/11/2026; từ 18/11/2026 bật bằng ô Phạm vi Cả xã / thôn của trang): mọi tờ cùng lúc dưới tờ đang mở, một canvas tự vẽ gộp theo nhóm
 // màu (datTatCa / xemTatCa) — không dựng đối tượng Leaflet cho từng thửa.
 // Mọi chữ dữ liệu ghép vào chuỗi HTML (tooltip, divIcon, innerHTML) qua esc() — "<img onerror>" hiện thành chữ (T9-101).
 // Toàn màn hình là bố cục của trang (lớp bdk-full / bdk-full-cot trên <html>, CSS ở ban-do.css): đổi tờ không thay phần tử nào nên không
@@ -344,7 +344,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     const p = tim.feature.properties; tb.textContent = 'Thửa ' + so + ': ' + (p.chu || '(chưa có chủ)') + ' · ' + p.trang_thai
   }
 
-  // ---- lớp TẤT CẢ TỜ (công tắc "Hiện tất cả tờ" ở cột phải): mọi tờ của cách xem đang chọn, nằm dưới tờ đang mở (bản của tờ đang mở ở
+  // ---- lớp TẤT CẢ TỜ (ô Phạm vi Cả xã / thôn ở cột phải): mọi tờ của cách xem đang chọn, nằm dưới tờ đang mở (bản của tờ đang mở ở
   // lớp này không vẽ). Cả xã hàng chục nghìn thửa nên KHÔNG dựng đối tượng Leaflet cho từng thửa (bản đầu 13/11/2026 làm vậy: Cẩm Lý 56
   // nghìn L.Polygon — nạp lâu, mỗi lần phóng chiếu lại + vẽ từng thửa nên giật): một canvas tự vẽ, thửa của mỗi tờ gộp theo nhóm cùng
   // kiểu (trạng thái + màu + đã cập nhật) thành một Path2D ở hệ tọa độ cố định (px mức Z_GOC quanh gốc `goc`) — vẽ lại chỉ là đặt phép
