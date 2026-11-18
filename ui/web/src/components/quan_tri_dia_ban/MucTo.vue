@@ -130,7 +130,7 @@ function sauQuyDoi() {
             </UFormField>
             <UButton label="Thêm tờ" :icon="bieuTuong('add')" color="primary" :disabled="dangChay || !thon.length" @click="moThem" />
           </div>
-          <BangDuLieu :cot="COT" :dong="dongHien" khoa-dong="to" :nhan-dong="d => `tờ ${d.to}`" khong-tim cao="max(320px, calc(100vh - 430px))">
+          <BangDuLieu :cot="COT" :dong="dongHien" khoa-dong="to" :nhan-dong="d => `tờ ${d.to}`" khong-tim nho-loc="quan_tri_to" cao="max(320px, calc(100vh - 430px))">
             <template #o-to="{ dong }"><span class="font-medium tabular-nums">{{ dong.to }}</span></template>
             <template #o-thon="{ dong }">
               <div v-if="dong.thon.length" class="flex flex-wrap gap-1">

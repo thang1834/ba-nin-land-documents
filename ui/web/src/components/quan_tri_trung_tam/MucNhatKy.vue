@@ -42,7 +42,7 @@ const loc = computed({
     <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
 
     <BangDuLieu v-if="tt.nhatKy.length || !tt.daNap" :cot="COT" :dong="tt.nhatKy" :khoa-dong="d => String(d.id)" :co-trang="0"
-                :nhan-dong="d => `dòng ${d.id}`" :dang-tai="!tt.daNap">
+                :nhan-dong="d => `dòng ${d.id}`" :dang-tai="!tt.daNap" nho-loc="quan_tri_nhat_ky">
       <template #o-luc="{ dong }">{{ gio(dong.luc) }}</template>
       <template #o-nguoi="{ dong }">
         <span :class="{ 'text-[var(--gtdd-chu-phu)]': dong.nguoi_dung_id == null }">{{ nguoiCua(dong) }}</span>
