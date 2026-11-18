@@ -18,10 +18,11 @@
 // Nơi làm (15/11/2026, GĐ4): app Bá Nin đã đăng nhập máy chủ trung tâm thì chọn được Nơi làm = Máy chủ trung tâm — nhiều người cùng xem,
 // tìm thửa trên bản đồ quản trị viên đã đẩy lên (components/ban_do/nguon.ts); quản trị viên đẩy bản mới thì trang tự đọc lại.
 // 16/11/2026: quy chủ trên thẻ thửa ghi vào máy chủ (người có quyền sửa địa bàn; quyền xem thì thẻ chỉ xem) — người khác quy chủ thì
-// trang vá thửa đó (sự kiện 'quy_chu', gom 0,5 giây); ô Thôn / TDP (máy chủ có phiên Bước 1 riêng của TDP — tq.tdp_ds) lọc như khung Địa
-// bàn làm việc của máy: thửa TDP khác tô xám, Cần quy chủ trong TDP. Mặc định thôn đang chọn ở khung Địa bàn làm việc nếu máy chủ có.
-// 17/11/2026 (bản web có ô Thôn / TDP ở đầu trang): đổi thôn ở khung Địa bàn làm việc thì ô Thôn / TDP và Phạm vi của trang theo thôn mới
-// — lựa chọn tự đặt ở hai ô đó chỉ nhớ trong lúc còn ở thôn ấy.
+// trang vá thửa đó (sự kiện 'quy_chu', gom 0,5 giây); lọc theo TDP (máy chủ có phiên Bước 1 riêng của TDP — tq.tdp_ds) như khung Địa
+// bàn làm việc của máy: thửa TDP khác tô xám, Cần quy chủ trong TDP — theo thôn đang chọn ở khung Địa bàn làm việc nếu máy chủ có phiên
+// Bước 1 riêng của thôn đó, không thì cả xã. 17/11/2026 (bản web có ô Thôn / TDP ở đầu trang): đổi thôn ở khung Địa bàn làm việc thì
+// TDP lọc và Phạm vi của trang theo thôn mới — lựa chọn tự đặt ở ô Phạm vi chỉ nhớ trong lúc còn ở thôn ấy. 18/11/2026 bỏ ô Thôn / TDP
+// riêng ở khung phải (người dùng: "có mỗi cả xã và cẩm lý là sao, loại bỏ đi" — thôn đã chọn ở ô đầu trang, tờ theo thôn ở ô Phạm vi).
 import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { LoiApi } from '../api/client'
 import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
@@ -52,8 +53,8 @@ const loiTt = ref('')                    // máy chủ trung tâm: chưa đăng 
 const nl = useNoiLam()
 const trenTt = computed(() => nl.tt.noiLam === TRUNG_TAM)
 const CA_XA = '__ca_xa__'
-const tdpTt = ref(CA_XA)                 // ô Thôn / TDP (máy chủ trung tâm): CA_XA hoặc tên TDP trong tq.tdp_ds
-const nguonTt = taoNguonTrungTam(() => nl.tt.diaBanId, () => (tdpTt.value === CA_XA ? '' : tdpTt.value))
+const tdpTt = ref('')                    // TDP lọc (máy chủ trung tâm): TDP trong tq.tdp_ds khớp thôn ở khung Địa bàn làm việc, '' = cả xã
+const nguonTt = taoNguonTrungTam(() => nl.tt.diaBanId, () => tdpTt.value)
 const nguon = computed(() => (trenTt.value ? nguonTt : nguonMay))
 const tq = ref<TongQuan | null>(null)
 const cach = ref(THEO_BO)
@@ -82,8 +83,7 @@ let daChonPhu = false
 let daChonCach = false
 let daChonTatCa = false
 let daChonPhamVi = false
-let daChonTdp = false
-// thôn của khung Địa bàn làm việc lúc ô Thôn / TDP, Phạm vi của trang được đặt — ghi kèm lựa chọn nhớ (pham_vi_tdp). KHÔNG lấy thẳng
+// thôn của khung Địa bàn làm việc lúc ô Phạm vi của trang được đặt — ghi kèm lựa chọn nhớ (pham_vi_tdp). KHÔNG lấy thẳng
 // thôn hiện tại lúc ghi: vừa đổi thôn thì trang ghi nhớ một lần (tờ về rỗng) TRƯỚC khi đặt lại hai ô, lựa chọn của thôn cũ sẽ thành của thôn mới
 let tdpNho = trangThai.nguCanh?.tdp ?? ''
 
@@ -112,7 +112,6 @@ const coTab = computed(() => !!tq.value && !tq.value.phang && dsBo.value.length 
 // tờ của lớp tất cả tờ: 2 cấp — mọi tờ 2 cấp; theo bộ — các tờ của bộ chính (bộ khác đánh số riêng: cùng số tờ là chỗ khác)
 const toThon = computed(() => tq.value?.to_thon ?? [])
 const dsTdpTt = computed(() => (trenTt.value ? tq.value?.tdp_ds ?? [] : []))
-const lcTdpTt = computed(() => [{ value: CA_XA, label: 'Cả xã' }, ...dsTdpTt.value.map(t => ({ value: t, label: t }))])
 const quyChuDuoc = computed(() => nguon.value.quyChu(tq.value))
 const lcPhamVi = computed(() => [{ value: CA_XA, label: 'Cả xã' }, ...toThon.value.map(t => ({ value: t.ten, label: `${t.ten} · ${t.to.length} tờ` }))])
 const dsToTatCa = computed(() => {
@@ -136,7 +135,7 @@ const moTaTatCa = computed(() => {
 
 // lựa chọn nhớ theo địa bàn của nơi đang xem (máy chủ trung tâm: id địa bàn trên máy chủ)
 const khoaNho = () => (trenTt.value ? `trung_tam:${nl.tt.diaBanId}` : trangThai.nguCanh?.dia_ban)
-function docNho(): { to?: string; bo_phu?: string; cach?: string; tat_ca?: boolean; pham_vi?: string; pham_vi_tdp?: string; tdp_tt?: string } {
+function docNho(): { to?: string; bo_phu?: string; cach?: string; tat_ca?: boolean; pham_vi?: string; pham_vi_tdp?: string } {
   try {
     const d = JSON.parse(sessionStorage.getItem(NHO) || 'null')
     return d && d.dia_ban === khoaNho() ? d : {}
@@ -145,7 +144,7 @@ function docNho(): { to?: string; bo_phu?: string; cach?: string; tat_ca?: boole
 function ghiNho() {
   try {
     sessionStorage.setItem(NHO, JSON.stringify({ dia_ban: khoaNho(), to: to.value, bo_phu: boPhu.value, cach: cach.value,
-      tat_ca: tatCa.value, pham_vi: phamVi.value, pham_vi_tdp: tdpNho, tdp_tt: tdpTt.value }))
+      tat_ca: tatCa.value, pham_vi: phamVi.value, pham_vi_tdp: tdpNho }))
   } catch { /* bỏ qua */ }
 }
 
@@ -164,15 +163,13 @@ async function napTongQuan() {
   }
   nghe()
   const nho = docNho()
-  // ô Thôn / TDP và Phạm vi: lựa chọn đã nhớ chỉ dùng khi nó được đặt lúc đang ở CHÍNH thôn này của khung Địa bàn làm việc; vừa đổi thôn
-  // ở khung đó (hay vào trang lần đầu) → theo thôn đang làm, thôn đó không có trong danh sách của ô thì cả xã
+  // ô Phạm vi: lựa chọn đã nhớ chỉ dùng khi nó được đặt lúc đang ở CHÍNH thôn này của khung Địa bàn làm việc; vừa đổi thôn ở khung đó
+  // (hay vào trang lần đầu) → theo thôn đang làm, thôn đó không có trong danh sách của ô thì cả xã. TDP lọc (máy chủ trung tâm) luôn theo
+  // thôn đang làm (không có phiên Bước 1 riêng trên máy chủ → cả xã)
   const dang = trangThai.nguCanh?.tdp ?? ''
   const nhoThon = nho.pham_vi_tdp === dang
   const theoThon = (ds: string[]) => ds.find(t => t.toLowerCase() === dang.toLowerCase()) ?? CA_XA
-  if (!daChonTdp || (tdpTt.value !== CA_XA && !dsTdpTt.value.includes(tdpTt.value))) {   // máy chủ trung tâm
-    tdpTt.value = nhoThon && nho.tdp_tt && (nho.tdp_tt === CA_XA || dsTdpTt.value.includes(nho.tdp_tt)) ? nho.tdp_tt : theoThon(dsTdpTt.value)
-    daChonTdp = true
-  }
+  tdpTt.value = dsTdpTt.value.find(t => t.toLowerCase() === dang.toLowerCase()) ?? ''
   if (!daChonTatCa) { tatCa.value = nho.tat_ca === true; daChonTatCa = true }   // đổi địa bàn giữ công tắc như đang bật / tắt
   const cacThon = toThon.value.map(t => t.ten)
   if (!daChonPhamVi || (phamVi.value !== CA_XA && !cacThon.includes(phamVi.value))) {
@@ -272,14 +269,6 @@ function doiPhamVi(v: string) {
   ghiNho()
   void napTatCa(true)                    // phóng vừa các tờ của phạm vi mới
 }
-// ô Thôn / TDP (máy chủ trung tâm): màu "TDP khác", Cần quy chủ, thẻ thửa theo TDP mới — giữ tờ, bỏ thửa đang mở
-function doiTdpTt(v: string) {
-  tdpTt.value = v
-  chon.value = null; phuRieng.value = null
-  ghiNho()
-  void Promise.all([napTo(), napQc(), napTatCa()])
-}
-
 let dangNapLai = false                   // napLai tự gọi napQc: cách xem đổi trong lúc nạp tổng quan không gọi thêm lần nữa
 async function napLai() {
   dangNapLai = true
@@ -292,7 +281,6 @@ async function napLai() {
 function boDuLieuCu(doiNoi = false) {
   to.value = ''; chon.value = null; phuRieng.value = null; choMo = null; duLieu.value = null; qc.value = null; daChonPhu = false; daChonCach = false
   daChonPhamVi = false                   // đổi địa bàn / thôn: phạm vi theo thôn mới
-  daChonTdp = false
   ++lanTatCa; toTatCa.value = []
   if (doiNoi) { tq.value = null; loiTt.value = ''; cong.value = null }      // đổi Nơi làm: bỏ cả tổng quan của nơi cũ
   void napLai()
@@ -463,9 +451,6 @@ const chuaCo = computed(() => {
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
                        title="Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại" aria-label="Ẩn bảng thửa (P)" @click="ban?.datCot(false)" />
               <div class="grid items-end gap-3" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
-                <UFormField v-if="dsTdpTt.length" label="Thôn / TDP" :class="phuList.length ? 'col-span-5' : ''">
-                  <USelect :model-value="tdpTt" :items="lcTdpTt" class="w-full" @update:model-value="doiTdpTt" />
-                </UFormField>
                 <UFormField v-if="haiCap" label="Cách xem" :class="phuList.length ? 'col-span-5' : ''">
                   <USelect v-model="cach" :items="LC_CACH" class="w-full" />
                 </UFormField>
@@ -488,7 +473,7 @@ const chuaCo = computed(() => {
               <TheCanQuyChu v-if="qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
               <div class="rounded-xl border border-[var(--gtdd-vien)] p-4">
                 <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" :cach="cachGui"
-                         :chi-xem="!quyChuDuoc" :dich="trenTt ? nguon.dichQuyChu : undefined" :tren-tt="trenTt" @da-luu="onDaLuu" />
+                         :chi-xem="!quyChuDuoc" :dich="trenTt ? nguon.dichQuyChu : undefined" @da-luu="onDaLuu" />
               </div>
             </div>
           </div>
