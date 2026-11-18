@@ -7,7 +7,8 @@
 // mở lại giữ tab (components/tien_do/tab.ts — 12/11/2026). ↻ Đọc lại: gửi lam_moi = mã lượt
 // bấm cho cả hai khối — số mới ngay, không chụp lại mốc (07 D.72). Chỉ chế độ máy: cổng 409 chi_che_do_may thay thân trang.
 // Bản web / app Bá Nin 0.7.0 (17/11/2026): ô số, thanh và đủ năm tab lấy từ máy chủ trung tâm, cùng khuôn (components/tien_do/nguon.ts);
-// mốc chụp và file báo cáo ngày nằm trên máy chủ. Lượt ba: trang nghe luồng sự kiện của địa bàn đang xem (nguon.ts: tuNapLai, từ
+// mốc chụp và file báo cáo ngày nằm trên máy chủ; ↻ Đọc lại không gửi lam_moi (máy chủ trung tâm tính từ CSDL mỗi lần, không nhớ đệm);
+// tab Quy chủ chưa có Bước 1 có nút "Mở Chạy bước Excel" như bản trên máy (18/11/2026). Lượt ba: trang nghe luồng sự kiện của địa bàn đang xem (nguon.ts: tuNapLai, từ
 // su_kien_id của lần đọc địa bàn) — việc máy thợ xong, báo cáo, bàn giao, Bước 1, quy chủ… thì nạp lại ngầm (napLaiNgam: không khung
 // chờ, không chụp mốc), gom sự kiện dồn dập; rời trang / đổi địa bàn thì thôi nghe.
 // Thành phần Nuxt UI: USkeleton (KhungCho) lúc nạp lần đầu và lúc tính tab Theo thời gian, UBadge ở dòng phụ của ô số, UProgressGroup
@@ -293,8 +294,6 @@ const raSoat = computed(() => {
                 </div>
                 <p class="text-sm text-[var(--gtdd-chu-phu)]">Đã quy chủ: thửa cần quy chủ đã có tên chủ (quy chủ ở trang Bản đồ).</p>
               </template>
-              <UEmpty v-else-if="coWeb" icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
-                      description="Chạy Bước 1 ở trang Chạy bước Excel." />
               <UEmpty v-else icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
                       description="Chạy Bước 1 ở trang Chạy bước Excel.">
                 <template #actions><UButton label="Mở Chạy bước Excel" to="/" color="neutral" variant="outline" /></template>

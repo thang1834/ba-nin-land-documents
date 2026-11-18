@@ -7,23 +7,24 @@ import { thongBao } from './thong-bao'
 import type { Trang } from './trang-thai'
 import type { TrangThaiViec } from './viec'
 
-/** Việc Đọc bản đồ đã có NhacDocBanDo.vue báo riêng (kèm câu kết quả) — ở đây bỏ qua để không báo trùng. */
+/** Việc Đọc bản đồ đã có NhacDocBanDo.vue báo riêng (kèm câu kết quả) — ở đây bỏ qua để không báo trùng (bản web: nhãn "Đọc bản đồ DGN — …"). */
 export const NHAN_DOC_BAN_DO = 'Đọc bản đồ'
 
 const KET_QUA = { xong: 'xong', dung: 'đã dừng', loi: 'có lỗi' } as const
 const MUC = { xong: 'success', dung: 'warning', loi: 'error' } as const
 const daBao = new Set<string>()                 // ma_viec đã báo — mỗi việc một lần cho cả tab, dù bao nhiêu thành phần cùng theo dõi
 
-/** Đường dẫn SPA của trang khởi chạy việc — theo mã trang máy chủ trả (`trang`); '' khi máy chủ không xác định được hoặc bản này không
- * có trang đó. */
+/** Đường dẫn SPA của trang khởi chạy việc — theo mã trang máy chủ trả (`trang`; bản web: theo loại việc, có thể kèm `duong_dan` cụ thể
+ * trong trang); '' khi máy chủ không xác định được hoặc bản này không có trang đó. */
 export function duongDanCuaViec(tt: TrangThaiViec | null, dsTrang: Trang[]): string {
-  return (tt?.trang && dsTrang.find(t => t.ma === tt.trang)?.duong_dan) || ''
+  const t = tt?.trang ? dsTrang.find(x => x.ma === tt.trang) : undefined
+  return t ? tt!.duong_dan || t.duong_dan : ''
 }
 
 /** Câu thông báo nổi cho việc vừa kết thúc: "<nhãn> — xong" / "— đã dừng" / "— có lỗi"; '' = không báo (việc còn chạy / chưa có kết
  * quả, Đọc bản đồ, đang ở đúng trang của việc — trang đó tự hiện kết quả, hoặc việc này đã báo rồi). */
 export function cauViecXong(tt: TrangThaiViec, duongDanHien: string, duongDanViec: string, da: ReadonlySet<string> = daBao): string {
-  if (tt.dang_chay || !tt.ket_qua || !tt.nhan || tt.nhan === NHAN_DOC_BAN_DO) return ''
+  if (tt.dang_chay || !tt.ket_qua || !tt.nhan || tt.nhan.startsWith(NHAN_DOC_BAN_DO)) return ''
   if (duongDanViec && duongDanHien === duongDanViec) return ''
   if (da.has(tt.ma_viec)) return ''
   return `${tt.nhan} — ${KET_QUA[tt.ket_qua]}`
