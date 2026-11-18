@@ -3,7 +3,7 @@
 // in (ND-02: chỉ in khi bản xem trước của ĐÚNG trạng thái form lúc bấm về thành công — lời gọi cùng thân đang bay thì chờ chính nó,
 // không gửi lại để khỏi bị ApiClient bỏ vì "đang gửi"; lỗi / ngữ cảnh đổi → không in), Đơn mới (ND-21), đổi địa bàn (Q9, ND-04).
 // PR #158: Kính gửi, địa danh dòng ký, ngày làm đơn không còn ô (máy chủ theo địa bàn + hôm nay). Phiên đơn điện thoại (chỉ chế độ máy):
-// một phiên mỗi lần mở trang, Đơn mới → phiên mới; hỏi phiên mỗi 2 giây (hoiPhien) — rev đổi thì thân xem trước đổi (don_rev) nên bản
+// một phiên mỗi lần mở trang, Đơn mới → phiên mới; hỏi phiên theo nhipHoiPhien (hoiPhien) — rev đổi thì thân xem trước đổi (don_rev) nên bản
 // xem trước tự lấy lại kèm chữ ký + trang CCCD; họ tên / số CCCD đọc được MỚI thì điền hai ô (một lần cho mỗi lần đọc — sửa tay sau đó
 // giữ). Phản hồi về muộn không ghi đè / không gắn ảnh nhầm đơn: chụp id phiên + thế hệ (tăng ở Đơn mới, đổi địa bàn) trước await, lệch
 // thì bỏ; thân xem trước mang don_id nên bản của đơn cũ về muộn đã bị bỏ theo lượt.
@@ -12,6 +12,7 @@
 // đổi địa bàn → thôi sửa.
 import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from 'vue'
 import { laCong, LoiApi } from '../../api/client'
+import type { PhienTrungTam } from '../../api/trung-tam'
 
 export type MaMau = 'dat_o' | 'nn1' | 'nnN'
 export interface MacDinh {
@@ -116,6 +117,35 @@ const TRE_MS = 250
 let donNho: { id: string; dia_ban: string } | null = null
 /** Quên phiên đã nhớ (test). */
 export function quenDonNho() { donNho = null }
+
+// ---- nhịp hỏi phiên đơn (18/11/2026 — trước đó mỗi 2 giây suốt lúc tab hiện, mỗi lượt máy chủ trung tâm đọc CSDL + tệp): dày chỉ khi đang
+// chờ ảnh — tab có tiêu điểm, phiên chưa đủ mặt trước + mặt sau + chữ ký, vừa có động (mở trang / đơn mới, ảnh mới về, gõ / bấm trên
+// trang, quay lại tab) trong HOI_DAY_TRONG_MS; còn lại thưa (ảnh điện thoại gửi lúc đó hiện chậm nhất HOI_THUA_MS, rồi lại dày); tab ẩn
+// → không hỏi (hiện lại thì trang hỏi ngay).
+export const HOI_DAY_MS = 2000
+export const HOI_THUA_MS = 20_000
+export const HOI_DAY_TRONG_MS = 3 * 60_000
+/** Chờ bao lâu tới lượt hỏi phiên kế tiếp; null = tab ẩn, thôi hỏi. tuLanDong: mili giây từ lần có động gần nhất. */
+export function nhipHoiPhien(o: { an: boolean; tieuDiem: boolean; du: boolean; tuLanDong: number }): number | null {
+  if (o.an) return null
+  return o.tieuDiem && !o.du && o.tuLanDong < HOI_DAY_TRONG_MS ? HOI_DAY_MS : HOI_THUA_MS
+}
+
+/** Bản web, rời / tải lại trang (pagehide — 18/11/2026): đóng đơn đang mở `id` trên máy chủ trung tâm (POST /don-mo/{id}/dong), trước đó
+ *  chỉ đóng ở Đơn mới / Thôi sửa / lưu xong nên mỗi lần F5 hay đóng tab để lại một đơn mở. KHÔNG đóng khi: bản nháp đang giữ đơn (`giu` —
+ *  đơn mới đã gõ / có ảnh: F5 mở lại nháp gắn lại đúng đơn kèm ảnh; máy chủ tự coi hết hạn sau 24 giờ không đổi, bằng hạn nháp), trang
+ *  vào bộ nhớ đệm lùi / tới (`persisted` — quay lại vẫn dùng đơn đó; không quay lại thì hết hạn như trên), chưa có phiên đăng nhập.
+ *  fetch keepalive (sendBeacon không gửi được header Authorization) bằng phiên đọc sẵn từ trước — lúc pagehide không chờ được gì.
+ *  → đã gửi lời đóng chưa. */
+export function dongDonKhiRoi(o: { id: string; persisted: boolean; giu: boolean; phien: PhienTrungTam | null },
+  goi: typeof fetch = (...a) => fetch(...a)): boolean {
+  const p = o.phien
+  if (!o.id || o.persisted || o.giu || !p) return false
+  const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, 'Idempotency-Key': crypto.randomUUID() }
+  if (p.ban) h['X-BaNin-Ban'] = p.ban
+  void goi(`${p.may_chu}/api/v1/don-mo/${encodeURIComponent(o.id)}/dong`, { method: 'POST', keepalive: true, headers: h }).catch(() => undefined)
+  return true
+}
 
 export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', nguon_goc: '' })
 /** Số dòng mở sẵn của lưới nhiều thửa (11/11/2026, người dùng: "cho mặc định 10 dòng sẵn đi, điền ít hơn thì đơn tự fit" — trước là 2).
@@ -496,7 +526,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     } catch { /* bấm đúp / mất kết nối / ngữ cảnh đổi: lần hỏi sau tự thử lại */ }
   }
 
-  /** Hỏi phiên (mỗi 2 giây, trang tự hẹn): rev đổi → thân xem trước đổi; phiên đã đóng → mở phiên mới; tab khác đã giữ đơn mà tab này
+  /** Hỏi phiên (trang tự hẹn theo nhipHoiPhien): rev đổi → thân xem trước đổi; phiên đã đóng → mở phiên mới; tab khác đã giữ đơn mà tab này
    *  đang dùng (coTieuDiem) → lấy lại. Kết quả của id / thế hệ cũ hoặc của lần hỏi cũ hơn: bỏ. */
   async function hoiPhien(coTieuDiem = false) {
     if (!md.value?.dien_thoai && !tuyChon.luonPhien?.()) return

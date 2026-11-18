@@ -30,7 +30,8 @@
 // `mo`) → don.moDaLuu qua goiWeb (POST …/nhap-don/mo-da-luu: ô nhập đã lưu + đơn đang mở mới chép sẵn chữ ký, hai mặt thẻ) → form ở chế
 // độ sửa (dải Đơn đã lưu …, Thôi sửa, tab loại đơn khác khóa); hộp Lưu lên máy chủ thành Lưu thay đổi: gửi lại ma_khach + phien_ban của
 // đơn (don-tt.ts: thanLuuDon) → máy chủ CẬP NHẬT đúng đơn đó, giữ ngày lưu; đơn đã chuyển vào OCR / người khác vừa sửa → câu của máy chủ.
-// Bản web: rời một đơn (Đơn mới, Thôi sửa, lưu xong, mở đơn đã lưu khác) thì đóng đơn đang mở cũ trên máy chủ (dongDonMo).
+// Bản web: rời một đơn (Đơn mới, Thôi sửa, lưu xong, mở đơn đã lưu khác) thì đóng đơn đang mở cũ trên máy chủ (dongDonMo); 18/11/2026
+// cả lúc rời / tải lại trang (pagehide → don.dongDonKhiRoi) trừ khi bản nháp giữ đơn đó — máy chủ tự hết hạn đơn không đổi quá 24 giờ.
 // 17/11/2026 (lượt hai) — bản web ký bù và bổ sung CCCD ngay tại máy tính: đơn đã lưu chưa ký đang sửa → dải báo có Ký trên màn hình… /
 // Chọn ảnh chữ ký… / Ký bù như chế độ trên máy (don-tt.ts: kyBuDonTt — dựng lại bằng dữ liệu đã lưu, giữ ngày); hộp Lưu lên máy chủ: thẻ
 // CCCD chọn được từ file PDF quét, mã đã có đơn lưu thiếu CCCD → nút Bổ sung CCCD (boSungCccdTt → POST /don/{id}/bo-sung-cccd).
@@ -50,7 +51,7 @@ import {
   boSungCccdTt, cauDaCo, type DungDon, dungDon, goiWeb, kyBuDonTt, napAnhDon, taiTepLen, taoCauNoi, thanLuuDon,
 } from '../components/nhap_don/don-tt'
 import { laWeb } from '../api/la-web'
-import { trungTam } from '../api/trung-tam'
+import { layPhien, type PhienTrungTam, trungTam } from '../api/trung-tam'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -69,7 +70,8 @@ import type { XemPdf } from '../components/nhap_don/da-luu'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
-  CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dsNam, type Giay, type MaMau, mucMau, NGAY_THANG_NAM, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
+  CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, HOI_DAY_MS, type MaMau, mucMau, NGAY_THANG_NAM, nhipHoiPhien,
+  type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
 } from '../components/nhap_don/don'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
 import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
@@ -313,6 +315,18 @@ function canhBaoRoi(e: BeforeUnloadEvent) {
 useHoiRoiTrang(() => conDoKhiRoi() ? 'Đơn đang sửa chưa Lưu thay đổi — rời trang thì các thay đổi mất.' : '')
 onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
+// Bản web, rời / tải lại trang thật (pagehide — chuyển trang trong SPA không tính: quay lại gắn lại đơn nhớ, don.ts donNho): đóng đơn
+// đang mở trên máy chủ, trừ khi bản nháp giữ nó (đơn mới đã gõ / có ảnh — luuNhap ghi id đơn, F5 mở lại kèm ảnh). Phiên đăng nhập đọc
+// sẵn mỗi lần đổi đơn vì lúc pagehide không chờ được lời hỏi nào.
+let phienRoi: PhienTrungTam | null = null
+if (laTrangWeb) watch(() => don.id, () => { void layPhien().then(p => { phienRoi = p }) }, { immediate: true })
+function khiRoiTrang(e: PageTransitionEvent) {
+  if (!laTrangWeb) return
+  luuNhap()
+  dongDonKhiRoi({ id: don.id, persisted: e.persisted, giu: !sua.value && daGo(), phien: phienRoi })
+}
+onMounted(() => window.addEventListener('pagehide', khiRoiTrang))
+onBeforeUnmount(() => window.removeEventListener('pagehide', khiRoiTrang))
 // Mẫu đơn là ba tab (11/11/2026, người dùng: "dùng tab thay vì dropdown cho thuận tiện"); UTabs nhận chuỗi
 const mauTab = computed({ get: () => f.mau as string, set: v => { f.mau = v as MaMau } })
 const CAU_PHAN_LOAI = 'Có trong danh sách phân loại Bước 1? ✓ có (tự điền Diện tích, Mục đích từ danh sách — sửa tay được), ✗ không — thửa còn phải xử lý'
@@ -327,15 +341,52 @@ watch(() => trangThai.lanDoiNguCanh, n => { void napMacDinh(lanNguCanh >= 0 && n
 // Bản web: mặc định theo địa bàn trên máy chủ trung tâm — id địa bàn có sau khi trang đọc danh sách địa bàn (napDiaBanTt)
 if (laTrangWeb) watch(() => nl.tt.diaBanId, (id, cu) => { if (id != null) void napMacDinh(cu != null && id !== cu) })
 
-// Phiên đơn điện thoại: hỏi mỗi 2 giây khi tab đang hiện (rev đổi → bản xem trước tự lấy lại); tab được bấm vào → lấy lại quyền đơn
-// đang mở của máy nếu tab khác đã giữ.
-let hen: ReturnType<typeof setInterval> | undefined
-const khiTieuDiem = () => { void hoiPhien(true) }
+// Phiên đơn điện thoại: hỏi khi tab đang hiện (rev đổi → bản xem trước tự lấy lại); tab được bấm vào → lấy lại quyền đơn đang mở của
+// máy nếu tab khác đã giữ. 18/11/2026: nhịp theo don.nhipHoiPhien — 2 giây khi đang chờ ảnh (có tiêu điểm, phiên chưa đủ ảnh, vừa có
+// động: đơn / rev đổi, gõ, bấm, quay lại tab), còn lại 20 giây, tab ẩn thì thôi; hiện lại / có tiêu điểm → hỏi ngay. Mỗi lượt hẹn sau
+// khi lượt trước xong (không chồng lời hỏi).
+let hen: ReturnType<typeof setTimeout> | undefined
+let henDen = 0
+let dangHoi = false
+let thoiHoi = false
+let lanDong = Date.now()
+function henHoi(ngay = false) {
+  clearTimeout(hen)
+  hen = undefined
+  const cho = nhipHoiPhien({ an: document.visibilityState !== 'visible', tieuDiem: document.hasFocus(), du: !!don.tt?.du,
+    tuLanDong: Date.now() - lanDong })
+  if (thoiHoi || cho == null) return
+  const tre = ngay ? 0 : cho
+  henDen = Date.now() + tre
+  hen = setTimeout(() => {
+    hen = undefined
+    dangHoi = true
+    void hoiPhien(document.hasFocus()).finally(() => { dangHoi = false; henHoi() })
+  }, tre)
+}
+/** Có động trên trang: đang hẹn thưa thì hẹn lại theo nhịp dày (không hỏi ngay mỗi phím gõ). */
+function coDong() {
+  lanDong = Date.now()
+  if (!dangHoi && hen !== undefined && henDen - Date.now() > HOI_DAY_MS) henHoi()
+}
+watch(() => [don.id, don.rev], coDong)
+const khiTieuDiem = () => { lanDong = Date.now(); if (!dangHoi) henHoi(true) }
+const khiHienAn = () => { if (!dangHoi) henHoi(document.visibilityState === 'visible') }
 onMounted(() => {
-  hen = setInterval(() => { if (document.visibilityState === 'visible') void hoiPhien(document.hasFocus()) }, 2000)
+  henHoi()
   window.addEventListener('focus', khiTieuDiem)
+  document.addEventListener('visibilitychange', khiHienAn)
+  window.addEventListener('keydown', coDong, { passive: true })
+  window.addEventListener('pointerdown', coDong, { passive: true })
 })
-onBeforeUnmount(() => { clearInterval(hen); window.removeEventListener('focus', khiTieuDiem) })
+onBeforeUnmount(() => {
+  thoiHoi = true
+  clearTimeout(hen)
+  window.removeEventListener('focus', khiTieuDiem)
+  document.removeEventListener('visibilitychange', khiHienAn)
+  window.removeEventListener('keydown', coDong)
+  window.removeEventListener('pointerdown', coDong)
+})
 
 // Mục đích sử dụng của mẫu một thửa (PR #138): nhiều mã theo thứ tự chọn ("ODT+CLN"). Ô chọn là ô "thêm mã": chọn một mã (hoặc gõ
 // mã / chữ ngoài danh sách rồi Enter) → thành một thẻ nằm trong khung ô (.nd-nhieu), chỗ gõ về trống ngay để chọn mã kế.
