@@ -48,8 +48,7 @@ import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
 import {
-  boSungCccdTt, cauDaCo, cauDaGoHoSo, cauTuOcr, type DungDon, dungDon, type GoHoSoOcr, goiWeb, kyBuDonTt, napAnhDon, taiTepLen, taoCauNoi,
-  thanLuuDon,
+  boSungCccdTt, cauDaCo, type DungDon, dungDon, goiWeb, kyBuDonTt, napAnhDon, taiTepLen, taoCauNoi, thanLuuDon,
 } from '../components/nhap_don/don-tt'
 import { laWeb } from '../api/la-web'
 import { layPhien, type PhienTrungTam, trungTam } from '../api/trung-tam'
@@ -66,7 +65,6 @@ import {
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
-import type { FormHoSo } from '../components/nhap_don/ho-so-ddk'
 import type { XemPdf } from '../components/nhap_don/da-luu'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
@@ -103,7 +101,7 @@ const GOI_Y_XAC_NHAN = 'Để trống: thời điểm đăng ký (ngày đơn), 
 const GOI_Y_NOI_NHAN = 'Để trống: - Người sử dụng đất; - Lưu: VT.'
 
 const { cong, md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien, dienDiaChiDong, themDong,
-  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, napHoSo, daGo, canSoLai, daSoLai, luuNhap } = taoDon(laTrangWeb ? goiWeb(() => nl.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? '') : api, {
+  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap } = taoDon(laTrangWeb ? goiWeb(() => nl.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? '') : api, {
   baoDien: cau => thongBao(cau, 'success'),
   baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
   luonPhien: () => trenTt.value,
@@ -124,8 +122,6 @@ function dongDonMo(id: string) {
 }
 function veDonMoi() {
   dongPdf()
-  hoSoMo.value = ''
-  tuHoSoOcr.value = null
   const cu = don.id
   donMoi()
   dongDonMo(cu)
@@ -170,30 +166,6 @@ const moDon = useHanhDong(async (id: string) => {
   }
 })
 
-// Hồ sơ OCR ở cột Theo ngày (18/11/2026 — người dùng: "Đối với các đơn được scan và ocr đã xử lý thì cũng load data ra nhé. Ngoài ra
-// cái chế độ ocr chỉ xem này bỏ đi"): bấm → cột tải kết quả đọc đã đổi sang ô nhập, trang nạp vào form như đơn mới (hỏi trước khi bỏ
-// form đang gõ); hồ sơ đang nạp tô nền tới khi form về Đơn mới / mở đơn khác.
-// 18/11/2026 (người dùng: "Nếu là đơn viết tay thì hiển thị nguyên gốc như vậy thôi nhé"): khung bên phải hiện BẢN QUÉT GỐC của hồ sơ
-// (đơn quét có chữ ký nối tiếp CCCD — `goc`, loại `ca` của tuyến tệp hồ sơ) thay bản xem trước dựng từ form; Đóng → về bản xem trước.
-// Cùng ngày ("cho phép lưu thiếu cccd, để tôi ký bù"): Nơi làm = Máy chủ trung tâm, nhớ id hồ sơ trên máy chủ (tuHoSoOcr) — hộp Lưu lên
-// máy chủ gửi tu_ho_so_ocr: máy chủ lưu thành đơn (không chặn "đã OCR ở phiên …"), hồ sơ rời phiên; về Đơn mới / mở đơn khác thì bỏ.
-const hoSoMo = ref('')
-const tuHoSoOcr = ref<number | null>(null)
-function moHoSoOcr(r: FormHoSo, id: string, goc: XemPdf) {
-  truocKhiBo(() => {
-    dongPdf()
-    const cu = don.id
-    napHoSo(r.form)
-    if (cu !== don.id) dongDonMo(cu)
-    hoSoMo.value = id
-    tuHoSoOcr.value = trenTt.value && Number(id) > 0 ? Number(id) : null
-    void hienPdf(goc)
-    thongBao(`Đã nạp kết quả OCR của hồ sơ ${r.ma} — kiểm lại các ô rồi lưu.`, 'info')
-  })
-}
-// mở một đơn đã lưu → bỏ hồ sơ đang nạp (sua về null do chính napHoSo / Đơn mới thì không — veDonMoi tự bỏ)
-watch(sua, v => { if (v) { hoSoMo.value = ''; tuHoSoOcr.value = null } })
-
 // ---- Nơi làm = Máy chủ trung tâm (16/11/2026): ảnh điện thoại gửi máy chủ → phiên đơn của tab; Lưu lên máy chủ
 const cauNoi = taoCauNoi({
   diaBan: () => (trenTt.value ? nl.tt.diaBanId : null),
@@ -219,16 +191,15 @@ onMounted(() => {
 onBeforeUnmount(() => { clearInterval(henTt); void cauNoi.dong() })
 const CAU_TT_CHUA_DIA_BAN = 'Form nhập đơn dùng mẫu Word và danh sách thôn của địa bàn trên máy này — chọn địa bàn (ô Địa bàn làm việc đầu trang) để nhập đơn; danh sách đơn trên máy chủ ở dưới.'
 const moLuuTt = ref(false)
-const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao' | 'da_co' | 'tu_ocr'> | null>(null)
+const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao' | 'da_co'> | null>(null)
 const thonTt = ref('')
 let thanTt: typeof duLieu.value | null = null
 async function kiemTtLai() {
   thanTt = { ...duLieu.value, giay: 'don' }                       // lưu luôn là đơn, kể cả khi đang xem Thông báo
   const db = nl.tt.diaBanId
   if (db == null) return false
-  // sua_id (bản web): đơn đã lưu đang sửa không tính là đơn trùng mã (da_co); tu_ho_so_ocr: form nạp từ hồ sơ OCR → tu_ocr thay da_co
-  const k = await dungDon(db, { ...thanTt, chi_kiem: true, ...(suaTt.value ? { sua_id: suaTt.value.id }
-    : tuHoSoOcr.value ? { tu_ho_so_ocr: tuHoSoOcr.value } : {}) })
+  // sua_id (bản web): đơn đã lưu đang sửa không tính là đơn trùng mã (da_co)
+  const k = await dungDon(db, { ...thanTt, chi_kiem: true, ...(suaTt.value ? { sua_id: suaTt.value.id } : {}) })
   kiemTt.value = k
   if (k.da_co && !suaTt.value && k.thon_ds.includes(k.da_co.thon)) thonTt.value = k.da_co.thon      // bổ sung CCCD: thôn của đơn đã lưu
   else if (!thonTt.value || !k.thon_ds.includes(thonTt.value)) thonTt.value = k.thon || k.thon_ds[0] || ''
@@ -249,10 +220,9 @@ const luuTt = useHanhDong(async () => {
   // sua_id: đơn đã lưu đang sửa — máy chủ bỏ câu "chưa có ảnh CCCD" khi đơn đó đã có GT.pdf (lưu không gửi GT mới thì GT cũ giữ nguyên)
   const d = await dungDon(db, { ...thanTt, thon: thonTt.value, ...(dangSua ? { sua_id: dangSua.id } : {}) })
   const sha = await taiTepLen(db, d.tep)
-  let kq: { lech_chu?: number; go_ocr?: GoHoSoOcr }
+  let kq: { lech_chu?: number }
   try {
-    kq = await trungTam.post<{ lech_chu?: number; go_ocr?: GoHoSoOcr }>(`/api/v1/dia-ban/${db}/don`,
-      thanLuuDon(d, thanTt, chupForm(), sha, dangSua, laTrangWeb, tuHoSoOcr.value))
+    kq = await trungTam.post<{ lech_chu?: number }>(`/api/v1/dia-ban/${db}/don`, thanLuuDon(d, thanTt, chupForm(), sha, dangSua, laTrangWeb))
   } catch (e) {
     // đơn đang sửa vừa chuyển vào OCR / hủy, hoặc người khác vừa sửa: máy chủ không ghi — đóng hộp, cột nạp lại, câu của máy chủ hiện
     if (dangSua && e instanceof LoiApi && e.status === 409 && (e.ma === 'da_chuyen' || e.ma === 'du_lieu_doi')) {
@@ -265,8 +235,6 @@ const luuTt = useHanhDong(async () => {
   await cauNoi.dong()
   veDonMoi()                                                      // bản web: đóng luôn đơn đang mở vừa lưu (dongDonMo)
   thongBao(dangSua ? 'Đã lưu thay đổi lên máy chủ' : 'Đã lưu lên máy chủ', 'success')
-  const goHoSo = cauDaGoHoSo(d.ma, kq.go_ocr)
-  if (goHoSo) { thongBao(goHoSo, 'info', 10); void cotTt.value?.nap() }    // hồ sơ OCR vừa thành đơn: cột nạp lại (hồ sơ → đơn)
   for (const c of d.canh_bao) thongBao(c, 'warning', 8)
   // 17/11/2026: máy chủ tự điền Thông tin chủ còn trống (như Lưu vào hồ sơ trên máy) và báo số thửa khác tên — bảng Đối chiếu chủ ở cột trái
   if (kq.lech_chu) thongBao(cauLechChu(kq.lech_chu), 'info', 8)
@@ -606,7 +574,7 @@ onMounted(() => window.addEventListener('keydown', chuyenPhim))
 onBeforeUnmount(() => window.removeEventListener('keydown', chuyenPhim))
 
 // ---- Xem PDF trong khung bên phải (18/11/2026 — người dùng: "click vào đơn thì hiển thị nội dung đơn chứ sao lại mở trang mới xem pdf
-// ?"): hồ sơ OCR, đơn đã lưu (chuột phải → Xem PDF đơn / CCCD; đơn trên máy chủ không sửa được thì bấm) hiện ở khung xem trước, URL blob
+// ?"): đơn đã lưu (chuột phải → Xem PDF đơn / CCCD; đơn trên máy chủ không sửa được thì bấm) hiện ở khung xem trước, URL blob
 // thu lại khi đóng / đổi; In = hộp in của trình xem PDF trong khung.
 const NUT_DONG_PDF = 'Đóng'
 const xemPdf = ref<{ tieu_de: string; url: string } | null>(null)
@@ -846,13 +814,13 @@ const luu = useHanhDong(async () => {
       <HopThongBao v-if="loiXem" muc="error" :cau="''">{{ loiXem }}</HopThongBao>
 
       <div class="nd-khung">
-      <DonDaLuu v-if="md.dien_thoai && !trenTt" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" :ho-so-mo="hoSoMo" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon"
-                @xem="hienPdf" @nap-ho-so="moHoSoOcr" />
+      <DonDaLuu v-if="md.dien_thoai && !trenTt" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon"
+                @xem="hienPdf" />
       <!-- Nơi làm = Máy chủ trung tâm (cả bản web): cột trái là đơn đã lưu trên máy chủ theo ngày, Ghép điện thoại, In cả ngày, Chuyển vào OCR,
            ghép chữ ký ký bù chờ — cùng chỗ cột đơn đã lưu của chế độ trên máy (16/11/2026; trước đó là khối dưới form) -->
-      <DonTrungTam v-else-if="trenTt && nl.tt.diaBanId != null" ref="cotTt" :nl="nl" :sua-duoc="laTrangWeb" :dang-sua="suaTt?.id ?? ''" :ho-so-mo="hoSoMo"
+      <DonTrungTam v-else-if="trenTt && nl.tt.diaBanId != null" ref="cotTt" :nl="nl" :sua-duoc="laTrangWeb" :dang-sua="suaTt?.id ?? ''"
                    xem-trong-trang @loi="(c: string) => loiTt = c" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon"
-                   @xem="hienPdf" @nap-ho-so="moHoSoOcr" />
+                   @xem="hienPdf" />
       <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
@@ -1059,7 +1027,7 @@ const luu = useHanhDong(async () => {
 
         <!-- ============ khung xem trước: hàng nút biểu tượng + bản xem trước (cao kín khung) -->
         <template #phai>
-        <!-- 18/11/2026: PDF của một hồ sơ OCR / đơn đã lưu (bấm ở cột Theo ngày, hoặc chuột phải → Xem PDF …) hiện ngay ở khung này thay
+        <!-- 18/11/2026: PDF của một đơn đã lưu (bấm ở cột Theo ngày, hoặc chuột phải → Xem PDF …) hiện ngay ở khung này thay
              bản xem trước của form; Đóng (hay mở đơn khác, Đơn mới) → về bản xem trước -->
         <div v-if="xemPdf" class="nd-xem flex h-full flex-col gap-3">
           <div class="nd-nut">
@@ -1170,8 +1138,6 @@ const luu = useHanhDong(async () => {
             <p v-for="c in kiemTt.canh_bao" :key="c" class="text-[var(--gtdd-chu-phu)]">{{ c.replaceAll('<Mã>', kiemTt.ma) }}</p>
             <!-- mã đã có đơn lưu trên máy chủ: Lưu bị từ chối; đơn đó thiếu CCCD + phiên có ảnh thẻ → Bổ sung CCCD (17/11/2026) -->
             <p v-if="daCoTt" class="text-xs" :class="boSungTt ? '' : 'text-error'">{{ cauDaCo(kiemTt.ma, daCoTt, boSungTt) }}</p>
-            <!-- form nạp từ hồ sơ OCR cùng mã: Lưu thành đơn, hồ sơ rời phiên (18/11/2026) -->
-            <p v-else-if="kiemTt.tu_ocr" class="text-xs">{{ cauTuOcr(kiemTt.ma, kiemTt.tu_ocr.phien) }}</p>
           </div>
         </template>
         <template #footer>

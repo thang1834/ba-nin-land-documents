@@ -1,6 +1,5 @@
 // Đơn đã lưu theo ngày của trang Nhập đơn (11/11/2026): kiểu dữ liệu GET /api/nhap-don/da-luu + nhãn một dòng. Tách khỏi DonDaLuu.vue
 // để test không cần Nuxt UI.
-import type { HoSoDdk } from './ho-so-ddk'
 
 /** Một đơn đã Lưu vào hồ sơ (máy chủ: nhap_don._dong_da_luu). to / thua: thửa đầu của đơn; ngay / nhan_ngay chỉ có ở kết quả tìm;
  * khop / khong_khop: số thửa có / không có trong danh sách phân loại Bước 1 (địa bàn chưa có Bước 1 → null). */
@@ -9,16 +8,14 @@ export interface DongDaLuu {
   khop: number | null; khong_khop: number | null
   co_chu_ky: boolean; co_gt: boolean; da_sua: boolean; ngay: string; nhan_ngay: string
 }
-/** ho_so (18/11/2026): hồ sơ phiên đơn ddk_<thôn> của ngày đang xem (ho-so-ddk.ts); ngay / cac_ngay có thể là mục gộp 'truoc'. */
 export interface TrangDaLuu {
   hom_nay: string; ngay: string; nhan_ngay: string; cac_ngay: { ngay: string; nhan: string; so: number }[]; ds: DongDaLuu[]
-  ho_so: HoSoDdk[]
-  tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number; ho_so: number }
+  tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number }
 }
 
 // ---- Menu chuột phải của từng đơn ở cột Theo ngày (18/11/2026 — người dùng: "chuột phải vào từng đơn để xuất file thủ công, bỏ nút
 // xuất file ở trên này đi"; "chuột phải vào đơn để preview đơn, không hiển thị ở đây"): xem / xuất đúng đơn đó, thay nút Xuất file trên
-// hàng nút và nút PDF cuối hàng đơn. Dùng chung DonDaLuu.vue (trên máy), DonTrungTam.vue (máy chủ trung tâm), HangHoSoDdk.vue.
+// hàng nút và nút PDF cuối hàng đơn. Dùng chung DonDaLuu.vue (trên máy), DonTrungTam.vue (máy chủ trung tâm).
 export const MUC_XEM_PDF = 'Xem PDF đơn'
 export const MUC_XEM_CCCD = 'Xem PDF CCCD'
 export const MUC_XUAT_WORD = 'Xuất Word (.docx)'
@@ -27,9 +24,9 @@ export const MUC_XUAT_PDF = 'Xuất PDF'
 /** Một PDF để trang hiện ngay trong khung bên phải (18/11/2026 — người dùng: "click vào đơn thì hiển thị nội dung đơn chứ sao lại mở
  *  trang mới xem pdf ?"): cột Theo ngày phát `xem` với tiêu đề + cách tải (tuyến cần header ngữ cảnh / Authorization nên tải bằng fetch). */
 export interface XemPdf { tieu_de: string; lay: () => Promise<Blob> }
-/** Tiêu đề khung xem PDF: họ tên (không có thì mã) — loại giấy. `ca`: bản quét gốc của hồ sơ OCR (đơn nối tiếp CCCD — 18/11/2026). */
-export function tieuDeXem(ho_ten: string, ma: string, loai: 'don' | 'cccd' | 'ca'): string {
-  return `${ho_ten.trim() || ma} — ${{ don: 'PDF đơn', cccd: 'PDF CCCD', ca: 'Đơn quét + CCCD' }[loai]}`
+/** Tiêu đề khung xem PDF: họ tên (không có thì mã) — loại giấy. */
+export function tieuDeXem(ho_ten: string, ma: string, loai: 'don' | 'cccd'): string {
+  return `${ho_ten.trim() || ma} — ${{ don: 'PDF đơn', cccd: 'PDF CCCD' }[loai]}`
 }
 
 /** Đơn một thửa: "Tờ 23 · thửa 67"; đơn nhiều thửa: '' — không có dòng này (12/11/2026, người dùng: không ghi tờ / thửa đầu vì không
