@@ -4,7 +4,7 @@
 - KHÓA THỢ: quản trị viên cấp cho một máy một chuỗi phiên dài hạn gắn với thiết bị loại `tho` (bảng thiet_bi) — thu hồi bằng nút thu hồi
   thiết bị như mọi thiết bị. Thiết bị `tho` chỉ gọi được các tuyến của máy thợ (xac_thuc.TUYEN_CUA_THO), không làm được việc khác của
   quản trị viên dù khóa thuộc tài khoản quản trị.
-- Việc `ocr` (Bước 4): người có quyền sửa địa bàn xếp việc cho một đơn vị (thôn); máy thợ tải GÓI VÙNG TẠM (dung_goi_ocr) — cây data/
+- Việc `ocr` (Bước 4): quản trị viên (từ 18/11/2026 — gọi 9router, xem mục "OCR qua 9router" dưới) xếp việc cho một đơn vị (thôn); máy thợ tải GÓI VÙNG TẠM (dung_goi_ocr) — cây data/
   của địa bàn mà Bước 4 đọc, dựng từ CSDL như Bước 5 trên máy chủ (bo_chay.dung_dia_ban …) + danh sách PDF cần kéo từ kho tệp — chạy
   scripts/4_ocr_processor.py KHÔNG ĐỔI, đẩy hồ sơ (JSON + PDF) qua các tuyến /nhap, rồi gửi phần khác nhau của bảng rà soát và thư mục
   nguồn để máy chủ áp (ap_ket_qua_ocr) trong cùng giao dịch với báo xong.
@@ -28,7 +28,7 @@ import tempfile
 import threading
 import time
 from datetime import datetime, timedelta
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from sqlalchemy import func, select, text, update
 
@@ -72,6 +72,115 @@ def cac_may_tho(phien):
              'dung_cuoi_luc': tb.dung_cuoi_luc.isoformat(), 'viec': dang.get(tb.id, [])}
             for tb in phien.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho', M.ThietBi.thu_hoi_luc.is_(None))
                                     .order_by(M.ThietBi.id)).scalars()]
+
+
+# ------------------------------------------------------------------------------------------------------------ OCR qua 9router: chỉ quản trị viên
+# Người dùng chốt 18/11/2026 ("chạy ocr thì giao tiếp với 9router ở máy (chỉ admin thôi)"): việc gọi model OCR qua 9router — Bước 4 (`ocr`,
+# trừ Chỉ tạo lại bảng rà soát) và Đọc mã khi bật Đối chiếu bằng model OCR (`doi_ten_doc` llm) — chỉ quản trị viên xếp, và chạy ở MÁY THỢ
+# CỦA CHÍNH quản trị viên đó (thiết bị `tho` của tài khoản họ): tham_so.may_tho = id máy (trang gửi tên máy đang mở app — lệnh `ten_may`
+# của app — khớp tên máy thợ báo lên), không thì tham_so.may_tho_cua = id người (máy thợ nào của họ cũng được, viec.nhan lọc). Máy thợ
+# báo tên máy + tình trạng 9router của nó (kiem_ket_noi) khi hỏi việc (luu_trang_thai); máy chủ không bao giờ tự gọi 9router.
+CHI_QUAN_TRI_LLM = 'chi_quan_tri_llm'       # 403
+CHUA_CO_MAY_THO = 'chua_co_may_tho'         # 409 — không có máy thợ phù hợp đang chạy
+TRAN_WORKERS = 16                           # trần "Hồ sơ xử lý song song" một lần chạy Bước 4 (máy thợ kẹp lại lần nữa)
+PHUT_HOAT_DONG = 10                         # máy thợ hỏi việc mỗi 10 giây; lần dùng cuối ghi tối đa 5 phút một lần (xac_thuc.CHAM_DUNG_CUOI)
+LENH_BAT_MAY_THO = 'python -X utf8 -m trung_tam.tho cai-tu-chay --may-chu <địa chỉ máy chủ>'
+CAU_BAT_MAY_THO = (f'mở PowerShell ở thư mục dự án trên máy này, chạy {LENH_BAT_MAY_THO} (lần đầu chạy dang-ky trước — '
+                   'docs/may-chu-trung-tam.md mục Máy thợ)')
+
+
+def dung_llm(loai, tham_so):
+    """Việc này có gọi model OCR qua 9router không: Bước 4 thật (có đơn vị / thôn, không phải Chỉ tạo lại bảng rà soát), Đọc mã có
+    Đối chiếu bằng model OCR."""
+    ts = tham_so or {}
+    if loai == LOAI_OCR:
+        return not ts.get('chi_tao_ra_soat') and bool(ts.get('don_vi') or ts.get('thon'))
+    return loai == LOAI_DOI_TEN_DOC and bool(ts.get('llm'))
+
+
+def kiem_quyen_llm(ai, cau='Chạy OCR (gọi model OCR qua 9router) chỉ quản trị viên xếp được — nhờ quản trị viên chạy.'):
+    if not ai.la_admin:
+        raise LoiApi(403, CHI_QUAN_TRI_LLM, cau)
+
+
+def _ten_cua(tb):
+    """Các tên máy (chữ thường) một máy thợ mang: tên máy nó báo (hostname, COMPUTERNAME) + tên mặc định lúc dang-ky "Máy thợ <tên máy>"."""
+    tt = tb.thong_tin or {}
+    ten = {str(x).strip().casefold() for x in (tt.get('ten_may'), tt.get('ten_may_nb')) if x}
+    if tb.ten.startswith('Máy thợ '):
+        ten.add(tb.ten[len('Máy thợ '):].strip().casefold())
+    return ten - {''}
+
+
+def _hoat_dong(tb, bay_gio=None):
+    bay_gio = bay_gio or datetime.now(tb.dung_cuoi_luc.tzinfo)
+    return tb.dung_cuoi_luc >= bay_gio - timedelta(minutes=PHUT_HOAT_DONG)
+
+
+def ra_may_tho(tb, ten_may=''):
+    tt = tb.thong_tin or {}
+    llm = tt.get('llm') if isinstance(tt.get('llm'), dict) else None
+    return {'id': tb.id, 'ten': tb.ten, 'ten_may': tt.get('ten_may') or '', 'hoat_dong': _hoat_dong(tb),
+            'dung_cuoi_luc': tb.dung_cuoi_luc.isoformat(), 'may_nay': bool(ten_may) and ten_may.strip().casefold() in _ten_cua(tb),
+            'llm': {'ok': bool(llm.get('ok')), 'ly_do': str(llm.get('ly_do') or '')[:300]} if llm else None}
+
+
+def may_tho_cua(phien, nguoi_id):
+    """Máy thợ còn hiệu lực của một người (thiết bị `tho` chưa thu hồi), máy dùng gần nhất trước → [ThietBi]."""
+    return phien.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho', M.ThietBi.thu_hoi_luc.is_(None),
+                                                 M.ThietBi.nguoi_dung_id == nguoi_id)
+                         .order_by(M.ThietBi.dung_cuoi_luc.desc(), M.ThietBi.id.desc())).scalars().all()
+
+
+def chon_may_tho(phien, nguoi_id, ten_may=''):
+    """Máy thợ của người `nguoi_id` cho việc gọi 9router → (ThietBi | None, câu khi None). ten_may (tên máy đang mở app): máy thợ cùng
+    tên máy; không có: máy thợ đang chạy dùng gần nhất. Máy thợ không hỏi việc quá PHUT_HOAT_DONG phút coi như chưa chạy."""
+    cac = may_tho_cua(phien, nguoi_id)
+    ten_may = (ten_may or '').strip()
+    if ten_may:
+        cung = [tb for tb in cac if ten_may.casefold() in _ten_cua(tb)]
+        for tb in cung:
+            if _hoat_dong(tb):
+                return tb, ''
+        if cung:
+            return None, (f'Máy thợ trên máy này ({ten_may}) không hỏi việc hơn {PHUT_HOAT_DONG} phút — bật lại: {CAU_BAT_MAY_THO}.')
+        return None, f'Máy này ({ten_may}) chưa chạy máy thợ — {CAU_BAT_MAY_THO}.'
+    for tb in cac:
+        if _hoat_dong(tb):
+            return tb, ''
+    return None, f'Bạn chưa có máy thợ nào đang chạy — {CAU_BAT_MAY_THO}.'
+
+
+def nham_may_tho(phien, ai, ten_may='', ca_nhom=False):
+    """Tham số nhắm máy thợ cho việc gọi 9router của quản trị viên `ai` → {'may_tho': id} (máy thợ cùng tên máy đang mở app) hoặc
+    {'may_tho_cua': id người} (máy thợ nào của họ cũng được — không có tên máy, hoặc ca_nhom: chia lô cho nhiều máy). Không có máy
+    thợ phù hợp đang chạy → 409 chua_co_may_tho."""
+    tb, cau = chon_may_tho(phien, ai.nguoi.id, '' if ca_nhom else ten_may)
+    if tb is None:
+        raise LoiApi(409, CHUA_CO_MAY_THO, cau)
+    return {'may_tho': tb.id} if (ten_may or '').strip() and not ca_nhom else {'may_tho_cua': ai.nguoi.id}
+
+
+def tinh_trang_may_tho(phien, ai, ten_may=''):
+    """GET /may-tho/cua-toi: trang Chạy bước OCR / Đổi tên (quản trị viên) hiện máy thợ sẽ nhận việc gọi 9router và tình trạng 9router
+    nó báo. Người không phải quản trị viên: chỉ {'quan_tri': False} (trang ẩn nút chạy OCR)."""
+    if not ai.la_admin:
+        return {'quan_tri': False, 'may': [], 'dich': None, 'cau': ''}
+    tb, cau = chon_may_tho(phien, ai.nguoi.id, ten_may)
+    return {'quan_tri': True, 'may': [ra_may_tho(x, ten_may) for x in may_tho_cua(phien, ai.nguoi.id)],
+            'dich': ra_may_tho(tb, ten_may) if tb is not None else None, 'cau': cau}
+
+
+def luu_trang_thai(phien, ai, may):
+    """Máy thợ hỏi việc kèm tên máy + tình trạng 9router của nó → thiet_bi.thong_tin (chỉ ghi khi đổi)."""
+    tb = phien.get(M.ThietBi, ai.thiet_bi.id)
+    cu = tb.thong_tin or {}
+    moi = {**cu, **{k: may[k] for k in ('ten_may', 'ten_may_nb') if may.get(k)}}
+    if isinstance(may.get('llm'), dict):
+        moi['llm'] = {'ok': bool(may['llm'].get('ok')), 'ly_do': str(may['llm'].get('ly_do') or '')[:300]}
+    if moi != cu:
+        tb.thong_tin = moi
+        phien.flush()
 
 
 # ------------------------------------------------------------------------------------------------------------ xếp việc OCR
@@ -177,10 +286,15 @@ def tinh_trang_ocr(phien, dia_ban, don_vi, loai='gcn', ghi_de=False, ke_ca_da_la
     return out
 
 
-def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke_ca_da_lam=False, so_may=1):
+def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke_ca_da_lam=False, so_may=1, ten_may='', workers=None,
+            sap_xep=True):
     """Xếp việc Bước 4 cho một đơn vị → [Viec] (một việc; so_may > 1: chia lô cho nhiều máy thợ, mỗi lô một việc). Đơn vị chưa có hồ sơ
     quét nào trên máy chủ → 422; phiên đang có việc OCR (cả phiên hay một lô) → 409 da_co. ocr_lai: chỉ hồ sơ OCR lại được
-    (tinh_trang_ocr 'ma_ocr_lai' — đã OCR ở chính phiên của đơn vị), mã khác → 422; ghi tên đúng như trong nguồn."""
+    (tinh_trang_ocr 'ma_ocr_lai' — đã OCR ở chính phiên của đơn vị), mã khác → 422; ghi tên đúng như trong nguồn. Bước 4 gọi model OCR qua
+    9router: chỉ quản trị viên (403), việc nhắm máy thợ của chính họ (nham_may_tho — ten_may: máy đang mở app; chia lô: các máy thợ của họ),
+    không có máy thợ phù hợp đang chạy → 409 chua_co_may_tho. workers: số hồ sơ song song của lần chạy (--workers, None = máy thợ tự đặt);
+    sap_xep=False: --khong-sap-xep (không tự xếp file rời vào <Mã>/)."""
+    kiem_quyen_llm(ai)
     cfg, _, _ = SS.loi()
     if cfg.loi_don_vi(don_vi):
         raise LoiApi(422, DU_LIEU_SAI, cfg.loi_don_vi(don_vi), truong='don_vi')
@@ -208,7 +322,9 @@ def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke
         raise LoiApi(409, V.DA_CO, 'Phiên này đang có việc OCR chờ hoặc đang chạy — chờ xong (hoặc hủy) rồi xếp lại.', hien_tai=V.ra_viec(mo[0]))
     po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == ma_phien)).scalar()
     tham_so = {'don_vi': don_vi, 'loai': loai, 'ma_phien': ma_phien, 'ghi_de': bool(ghi_de), 'ocr_lai': list(ocr_lai or ()),
-               'ke_ca_da_lam': bool(ke_ca_da_lam)}
+               'ke_ca_da_lam': bool(ke_ca_da_lam), **({'workers': max(1, min(int(workers), TRAN_WORKERS))} if workers else {}),
+               **({} if sap_xep else {'sap_xep': False})}
+    tham_so.update(nham_may_tho(phien, ai, ten_may, ca_nhom=so_may > 1))
     lo = [None]
     if so_may > 1:
         da_ocr = {cfg.khoa_ma_ho_so(m) for m in phien.execute(
@@ -1117,8 +1233,11 @@ LOAI_DOI_TEN_DOC, LOAI_DOI_TEN_DOI = 'doi_ten_doc', 'doi_ten_doi'
 
 
 def luu_thong_tin(phien, ai, thong_tin):
-    """Máy thợ báo thông tin của nó (loại việc nhận, thư mục đổi tên) → lưu vào thiet_bi.thong_tin (chỉ khi đổi)."""
+    """Máy thợ báo thông tin của nó (loại việc nhận, thư mục đổi tên, tên máy) → lưu vào thiet_bi.thong_tin (chỉ khi đổi). Tên máy /
+    tình trạng 9router nó báo lúc hỏi việc (luu_trang_thai) giữ lại khi lần báo này không mang."""
     tb = phien.get(M.ThietBi, ai.thiet_bi.id)
+    cu = tb.thong_tin or {}
+    thong_tin = {**{k: cu[k] for k in ('ten_may', 'ten_may_nb', 'llm') if k in cu}, **{k: v for k, v in thong_tin.items() if v is not None}}
     if tb.thong_tin != thong_tin:
         tb.thong_tin = thong_tin
         phien.flush()
@@ -1133,25 +1252,58 @@ def cac_may_tho_doi_ten(phien):
             if (tb.thong_tin or {}).get('thu_muc_doi_ten')]
 
 
-def xep_doi_ten(phien, ai, dia_ban, loai, may_tho, goc, thu_muc='', llm=False, gcn=False, song_song=2, sua=None, doc_lai=False):
+def _duong_dan_tuyet_doi(d):
+    """Đường dẫn thư mục quản trị viên gõ / chọn trên máy của họ → chuỗi đã gọn; không phải đường dẫn tuyệt đối (ổ đĩa, máy trong mạng,
+    /…) → 422. Máy thợ tự kiểm lại (thư mục có thật, việc do chính chủ máy thợ xếp) — tho.thu_muc_viec."""
+    d = (d or '').strip().strip('"').strip()
+    if not d or len(d) > 1000 or any(ord(c) < 32 for c in d) or not (PureWindowsPath(d).is_absolute() or PurePosixPath(d).is_absolute()):
+        raise LoiApi(422, DU_LIEU_SAI, r'Đường dẫn thư mục phải đầy đủ, ví dụ D:\Quét\Thôn A.', truong='duong_dan')
+    return d
+
+
+def xep_doi_ten(phien, ai, dia_ban, loai, may_tho, goc, thu_muc='', llm=False, gcn=False, song_song=2, sua=None, doc_lai=False, duong_dan='',
+                ten_may=''):
     """Xếp việc đọc mã (`doi_ten_doc`) / đổi tên (`doi_ten_doi`) cho thư mục `<goc>/<thu_muc>` ở máy thợ `may_tho`. Máy thợ không còn / không
     khai thư mục đó → 422. Một thư mục một việc mở (khoa_trung theo máy + thư mục: không đổi tên khi đang đọc). doc_lai (chỉ việc đọc):
-    Đọc lại từ đầu — máy thợ bỏ kết quả máy đọc đã nhớ của thư mục rồi đọc lại, mã đã duyệt được giữ."""
-    tb = phien.get(M.ThietBi, may_tho)
-    if tb is None or tb.loai != 'tho' or tb.thu_hoi_luc is not None:
-        raise LoiApi(422, DU_LIEU_SAI, 'Không có máy thợ này (hoặc đã bị thu hồi).', truong='may_tho')
-    cac_goc = {g['goc']: g for g in (tb.thong_tin or {}).get('thu_muc_doi_ten') or ()}
-    if goc not in cac_goc:
-        raise LoiApi(422, DU_LIEU_SAI, f'Máy thợ "{tb.ten}" không khai thư mục "{goc}".', truong='goc')
-    thu_muc = (thu_muc or '').strip().strip('/').strip(chr(92))
-    if thu_muc and thu_muc not in {c['ten'] for c in cac_goc[goc].get('con') or ()}:
-        raise LoiApi(422, DU_LIEU_SAI, f'Thư mục "{goc}" trên máy thợ không có thư mục con "{thu_muc}".', truong='thu_muc')
-    tham_so = {'may_tho': tb.id, 'goc': goc, 'thu_muc': thu_muc, 'gcn': bool(gcn)}
+    Đọc lại từ đầu — máy thợ bỏ kết quả máy đọc đã nhớ của thư mục rồi đọc lại, mã đã duyệt được giữ.
+    18/11/2026: duong_dan — thư mục BẤT KỲ trên máy của quản trị viên (chỉ quản trị viên, 403): việc nhắm máy thợ của chính họ (may_tho
+    của họ, không thì máy thợ cùng ten_may / đang chạy — chon_may_tho), máy thợ chỉ nhận khi chính chủ nó xếp. llm (Đối chiếu bằng model
+    OCR — gọi 9router): chỉ quản trị viên, và chỉ trên máy thợ của chính họ (422 nếu máy thợ chọn là của người khác)."""
+    if llm and loai == LOAI_DOI_TEN_DOC:
+        kiem_quyen_llm(ai, 'Đối chiếu bằng model OCR (gọi 9router) chỉ quản trị viên bật được — tắt công tắc đó rồi bấm Đọc mã.')
+    if duong_dan:
+        kiem_quyen_llm(ai, 'Chọn thư mục bất kỳ trên máy chỉ quản trị viên làm được — chọn thư mục máy thợ đã khai.')
+        duong_dan = _duong_dan_tuyet_doi(duong_dan)
+        if may_tho:
+            tb = phien.get(M.ThietBi, may_tho)
+            if tb is None or tb.loai != 'tho' or tb.thu_hoi_luc is not None or tb.nguoi_dung_id != ai.nguoi.id:
+                raise LoiApi(422, DU_LIEU_SAI, 'Thư mục trên máy chỉ đổi tên được ở máy thợ của chính bạn.', truong='may_tho')
+        else:
+            tb, cau = chon_may_tho(phien, ai.nguoi.id, ten_may)
+            if tb is None:
+                raise LoiApi(409, CHUA_CO_MAY_THO, cau)
+        tham_so = {'may_tho': tb.id, 'goc': '', 'thu_muc': '', 'duong_dan': duong_dan, 'gcn': bool(gcn)}
+        khoa = f'doi_ten:{tb.id}:@{hashlib.sha256(duong_dan.casefold().encode()).hexdigest()[:24]}'
+    else:
+        tb = phien.get(M.ThietBi, may_tho)
+        if tb is None or tb.loai != 'tho' or tb.thu_hoi_luc is not None:
+            raise LoiApi(422, DU_LIEU_SAI, 'Không có máy thợ này (hoặc đã bị thu hồi).', truong='may_tho')
+        cac_goc = {g['goc']: g for g in (tb.thong_tin or {}).get('thu_muc_doi_ten') or ()}
+        if goc not in cac_goc:
+            raise LoiApi(422, DU_LIEU_SAI, f'Máy thợ "{tb.ten}" không khai thư mục "{goc}".', truong='goc')
+        thu_muc = (thu_muc or '').strip().strip('/').strip(chr(92))
+        if thu_muc and thu_muc not in {c['ten'] for c in cac_goc[goc].get('con') or ()}:
+            raise LoiApi(422, DU_LIEU_SAI, f'Thư mục "{goc}" trên máy thợ không có thư mục con "{thu_muc}".', truong='thu_muc')
+        tham_so = {'may_tho': tb.id, 'goc': goc, 'thu_muc': thu_muc, 'gcn': bool(gcn)}
+        khoa = f'doi_ten:{tb.id}:{goc}/{thu_muc}'
+    if llm and loai == LOAI_DOI_TEN_DOC and tb.nguoi_dung_id != ai.nguoi.id:
+        raise LoiApi(422, DU_LIEU_SAI, f'Đối chiếu bằng model OCR chỉ chạy trên máy thợ của chính bạn (9router của máy bạn) — "{tb.ten}" là máy '
+                     'thợ của người khác; tắt công tắc đó hoặc chọn máy thợ của bạn.', truong='llm')
     if loai == LOAI_DOI_TEN_DOC:
         tham_so.update(llm=bool(llm), song_song=max(1, min(int(song_song or 1), 8)), **({'doc_lai': True} if doc_lai else {}))
     else:
         tham_so['sua'] = {str(k): {kk: vv for kk, vv in (v or {}).items() if kk in ('ma', 'doi')} for k, v in (sua or {}).items()}
-    return V.tao(phien, ai.nguoi.id, dia_ban.id, loai, tham_so, None, f'doi_ten:{tb.id}:{goc}/{thu_muc}')
+    return V.tao(phien, ai.nguoi.id, dia_ban.id, loai, tham_so, None, khoa)
 
 
 def ke_hoach_doi_ten(v, gcn=False, sua=None):
