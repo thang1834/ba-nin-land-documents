@@ -39,6 +39,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Place
@@ -91,7 +93,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -99,6 +104,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.CaptureTarget
+import com.stephhoang.smartdoc.banin.FormOutbox
+import com.stephhoang.smartdoc.banin.TrungTamForms
 import com.stephhoang.smartdoc.core.Batch
 import com.stephhoang.smartdoc.core.CaseRecord
 import com.stephhoang.smartdoc.core.DocumentKind
@@ -178,13 +185,39 @@ private fun parcelText(r: LandFormRecord): String {
 
 private val dayTime = DateTimeFormatter.ofPattern("dd/MM/yy HH:mm")
 
+/** Trạng thái gửi máy chủ của một đơn để hiện; `error`: máy chủ từ chối bản này (dòng cam thay ngày giờ). */
+private data class SendLine(val text: String, val color: Color, val error: Boolean = false, val sent: Boolean = false)
+
+/**
+ * Đơn tự gửi lên máy chủ trung tâm khi lưu: Đã gửi / Đang gửi / Chờ gửi (kèm lý do: chưa đăng nhập, mất mạng) / Chưa ký / Lỗi gửi;
+ * đơn có từ trước khi có tự gửi (chưa sửa từ đó): Chưa gửi.
+ * Null khi đơn chưa đủ mã, thôn (dòng cam "cần sửa" đã nói) hay đơn trống.
+ */
+@Composable
+private fun sendLine(q: TrungTamForms.Queue, paired: Boolean, batch: Batch, c: CaseRecord): SendLine? {
+    val s = q.status(batch, c)
+    return when (s.state) {
+        FormOutbox.State.NOT_READY -> null
+        FormOutbox.State.SENT -> SendLine("Đã gửi máy chủ", Green, sent = true)
+        FormOutbox.State.ERROR -> SendLine("Lỗi gửi: ${s.text}", Orange, error = true)
+        FormOutbox.State.OLD -> SendLine("Chưa gửi", ios.secondary)
+        FormOutbox.State.UNSIGNED -> SendLine("Chưa ký · chưa gửi", ios.secondary)
+        FormOutbox.State.PENDING -> when {
+            q.sending == c.id -> SendLine("Đang gửi…", Accent)
+            !paired -> SendLine("Chờ gửi · chưa đăng nhập máy chủ", Orange)
+            q.offline -> SendLine("Chờ gửi · mất mạng, tự thử lại", Orange)
+            else -> SendLine("Chờ gửi", ios.secondary)
+        }
+    }
+}
+
 /**
  * Một dòng đơn như `FormRow` của iPhone: ảnh mặt trước căn cước (chưa có thì hình tờ đơn), họ tên đậm, "Tờ · Thửa · thôn", rồi
  * ngày giờ tạo và số trang — đơn chưa xuất được thì dòng cam nói thiếu gì thay cho ngày giờ.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FormRow(model: AppModel, batchId: UUID, c: CaseRecord, review: String?, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+private fun FormRow(model: AppModel, batchId: UUID, c: CaseRecord, review: String?, send: SendLine?, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val r = c.form ?: LandFormRecord()
     val name = LandForm.tidy(r.form.fullName)
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -204,10 +237,16 @@ private fun FormRow(model: AppModel, batchId: UUID, c: CaseRecord, review: Strin
                 Icon(Icons.Filled.Error, null, tint = Orange, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(review, style = MaterialTheme.typography.bodySmall, color = Orange, maxLines = 1)
+            } else if (send?.error == true) Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Error, null, tint = Orange, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(send.text, style = MaterialTheme.typography.bodySmall, color = Orange, maxLines = 1)
             } else {
                 val pages = maxOf(c.gcnPages.size, 1) + c.gtPages.size
-                Text("${c.createdAt.atZone(ZoneId.systemDefault()).format(dayTime)} · $pages trang",
-                    style = MaterialTheme.typography.bodySmall, color = ios.secondary)
+                Text(buildAnnotatedString {
+                    append("${c.createdAt.atZone(ZoneId.systemDefault()).format(dayTime)} · $pages trang")
+                    if (send != null) { append(" · "); withStyle(SpanStyle(color = send.color)) { append(send.text) } }
+                }, style = MaterialTheme.typography.bodySmall, color = ios.secondary, maxLines = 1)
             }
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = ios.tertiary)
@@ -226,6 +265,7 @@ private fun forms(b: Batch) = b.cases.filter { !it.isBlankForm }
 fun FormsHome(model: AppModel, nav: Nav) {
     val batches by model.batches.collectAsState()
     val banin by model.banin.ui.collectAsState()
+    val queue by model.centralForms.queue.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     val lots = batches.filter { it.isLandForm }.sortedWith(compareByDescending<Batch> { Naming.batchDate(it.name) ?: LocalDate.MIN }.thenByDescending { it.createdAt })
     val today = Naming.batchName(LocalDate.now())
@@ -240,7 +280,7 @@ fun FormsHome(model: AppModel, nav: Nav) {
                     IosSection(lot.name) {
                         FormOrder.NEWEST.sorted(found).forEachIndexed { i, c ->
                             if (i > 0) IosDivider(72.dp)
-                            FormRow(model, lot.id, c, null, { nav.push(Screen.FormEdit(lot.id, c.id)) })
+                            FormRow(model, lot.id, c, null, sendLine(queue, banin.settings.paired, lot, c), { nav.push(Screen.FormEdit(lot.id, c.id)) })
                         }
                     }
                 }
@@ -275,6 +315,8 @@ fun FormsHome(model: AppModel, nav: Nav) {
 fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
     val batches by model.batches.collectAsState()
     val batch = batches.firstOrNull { it.id == batchId } ?: run { Gone(nav); return }
+    val queue by model.centralForms.queue.collectAsState()
+    val paired = model.banin.ui.collectAsState().value.settings.paired
     val context = rememberContext()
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("land_forms", android.content.Context.MODE_PRIVATE) }
@@ -286,6 +328,7 @@ fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
     val check = LandFormExportCheck.check(batch)
     val list = order.sorted(forms(batch))
     val review = list.count { reviewReason(it) != null }
+    val waiting = list.count { queue.status(batch, it).state == FormOutbox.State.PENDING }
     // thiếu mã / chưa chọn thôn đã có dòng cam ở từng đơn; còn lại (mã trùng, dấu {{ }}, tên thôn hỏng) là của cả lô
     val lotBlockers = check.blockers.filter { !it.contains("chưa đủ mã") && !it.contains("chưa chọn thôn") }
     Column(Modifier.fillMaxSize()) {
@@ -321,13 +364,14 @@ fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
             if (list.isEmpty()) item { IosEmpty(Icons.Outlined.Description, "Lô chưa có đơn", "Chạm nút chụp ở giữa thanh dưới để chụp căn cước và làm đơn đầu tiên.") }
             else item {
                 // lỗi chặn xuất của cả lô (mã trùng, dấu {{ }}…) dưới nhóm; từng đơn thiếu gì thì dòng cam của đơn đó nói
-                IosSection(if (review > 0) "${list.size} đơn · $review cần sửa" else "${list.size} đơn",
+                IosSection(listOfNotNull("${list.size} đơn", if (review > 0) "$review cần sửa" else null,
+                        if (waiting > 0) "$waiting chờ gửi" else null).joinToString(" · "),
                     footer = (lotBlockers + check.warnings).joinToString("\n").ifEmpty { null },
                     footerColor = if (lotBlockers.isNotEmpty()) Orange else null) {
                     list.forEachIndexed { i, c ->
                         if (i > 0) IosDivider(72.dp)
                         Box {
-                            FormRow(model, batchId, c, reviewReason(c), { nav.push(Screen.FormEdit(batchId, c.id)) }, { rowMenu = c.id })
+                            FormRow(model, batchId, c, reviewReason(c), sendLine(queue, paired, batch, c), { nav.push(Screen.FormEdit(batchId, c.id)) }, { rowMenu = c.id })
                             DropdownMenu(rowMenu == c.id, { rowMenu = null }) {
                                 DropdownMenuItem({ Text("Xóa đơn", color = IosRed) }, { rowMenu = null; deleting = c },
                                     trailingIcon = { Icon(Icons.Outlined.Delete, null, tint = IosRed) })
@@ -363,8 +407,11 @@ fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
 @Composable
 fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
     val batches by model.batches.collectAsState()
-    val case = batches.firstOrNull { it.id == batchId }?.cases?.firstOrNull { it.id == caseId }
+    val lot = batches.firstOrNull { it.id == batchId }
+    val case = lot?.cases?.firstOrNull { it.id == caseId }
     val stored = case?.form ?: run { Gone(nav); return }
+    val queue by model.centralForms.queue.collectAsState()
+    val paired = model.banin.ui.collectAsState().value.settings.paired
     var record by remember(caseId) { mutableStateOf(stored) }
     // Phần máy tự đổi (đọc QR thẻ, chữ ký, số đơn cùng thửa) trong lúc đang mở: lấy vào nếu người dùng chưa gõ khác.
     LaunchedEffect(stored.signature, stored.sameParcelNumber, stored.form.fullName, stored.form.idNumber) {
@@ -428,6 +475,12 @@ fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
                     IosDivider()
                     Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                }
+                // tự gửi khi lưu: trạng thái của bản đã lưu (lỗi máy chủ hiện đủ câu)
+                if (lot != null) sendLine(queue, paired, lot, case)?.let { l ->
+                    IosDivider()
+                    IosRow(l.text, icon = when { l.error -> Icons.Filled.Error; l.sent -> Icons.Outlined.CloudDone; else -> Icons.Outlined.CloudUpload },
+                        iconTint = l.color, titleColor = l.color, chevron = false)
                 }
                 IosDivider()
                 Segmented(LandFormTemplate.entries, form.template, { shortTitle(it) }, Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
