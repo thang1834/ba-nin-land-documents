@@ -114,8 +114,13 @@ async function khoiDongBanWeb() {
     maLoi.value = e instanceof LoiApi ? e.status : 0
   }
 }
-// hết phiên giữa chừng: bỏ trang đang mở (dữ liệu của phiên cũ); đăng nhập lại thì khởi động lại
-watch(() => web.canDangNhap, can => { if (can) sanSang.value = false })
+// hết phiên giữa chừng: bỏ trang đang mở (dữ liệu của phiên cũ); đăng nhập xong (phiên vừa ghi) thì khởi động lại. 18/11/2026: trước đó
+// màn đăng nhập phát `xong` sau khi ghi phiên — lúc đó nó đã bị gỡ (canDangNhap = false), Vue bỏ sự kiện của thành phần đã gỡ → vỏ treo ở
+// "Đang mở giao diện…" tới khi F5.
+watch(() => web.canDangNhap, can => {
+  if (can) sanSang.value = false
+  else if (coWeb) void khoiDongBanWeb()
+})
 
 onMounted(async () => {
   if (coWeb) {
@@ -144,7 +149,7 @@ function taiLai() {
 </script>
 
 <template>
-  <DangNhapWeb v-if="coWeb && web.canDangNhap" @xong="khoiDongBanWeb" />
+  <DangNhapWeb v-if="coWeb && web.canDangNhap" />
   <div v-else class="gtdd-vo">
     <ThanhBen v-if="sanSang" v-show="!voQuanTri" v-model:mo="moThanhBen" />
     <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen && !voQuanTri, 'gtdd-vo__trang--quan-tri': voQuanTri }">

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { tabTuUrl } from '../src/components/tien_do/tab'
 
-const DS = ['quy_chu', 'ocr', 'thoi_gian', 'bao_cao_ngay', 'moi_dia_ban']
+const DS = ['quy_chu', 'to_ban_do', 'ocr', 'thoi_gian', 'bao_cao_ngay']
 
 describe('tabTuUrl', () => {
   it('mọi tab hợp lệ đều đọc được', () => {
