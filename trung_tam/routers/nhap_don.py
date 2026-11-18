@@ -574,6 +574,7 @@ ANH_DA_LUU = {'chu_ky': 'tep_chu_ky_id', 'truoc': 'tep_truoc_id', 'sau': 'tep_sa
 # dải Đơn đã lưu khi nạp đơn điện thoại gửi (17/11/2026) — cùng câu ở docs/giao-dien.md mục 3c
 CAU_DT_DUNG_LAI = ('Đơn điện thoại gửi: Lưu thay đổi dựng lại "{ma} - GCN.pdf" từ mẫu (thay bản điện thoại gửi); sau đó điện thoại sửa '
                    'rồi gửi lại đơn này sẽ bị từ chối, không đè bản sửa ở đây.')
+CAU_DA_CHUYEN = 'Đơn đã chuyển vào OCR: Lưu lên máy chủ chỉ sửa đơn này, kết quả OCR đã có không tự đổi.'
 CAU_DT_GT = 'CCCD: giữ "{ma} - GT.pdf" điện thoại gửi (không có ảnh hai mặt thẻ để nạp vào form); chọn ảnh thẻ mới thì thay.'
 
 
@@ -589,9 +590,7 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
     don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(vao.id, 'id'), M.DonDkdd.dia_ban_id == id_)).scalar()
     if don is None or not cua_toi(ai, don):                # đơn của người khác: như không có (chỉ quản trị viên mở được)
         raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
-    if don.trang_thai == 'da_chuyen':
-        raise LoiApi(409, 'da_chuyen', 'Đơn này đã chuyển vào OCR — không sửa ở đây được nữa (vẫn mở được PDF đơn để xem).')
-    if don.trang_thai != 'da_luu':
+    if don.trang_thai == 'huy':
         raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
     o_nhap, canh_bao, ngay_dt = (don.form or {}).get('o_nhap'), [], None
     tu_dt = _F.la_don_dien_thoai(don.form)
@@ -601,6 +600,8 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
         o_nhap, ngay_dt = dt['o_nhap'], dt['ngay_don']
         canh_bao = [CAU_DT_DUNG_LAI.format(ma=don.ma)] + ([CAU_DT_GT.format(ma=don.ma)] if don.tep_cccd_id and not don.tep_truoc_id else [])
         canh_bao += dt['chua_chuyen']
+    if don.trang_thai == 'da_chuyen':
+        canh_bao.append(CAU_DA_CHUYEN)
     if not isinstance(o_nhap, dict) or not o_nhap:
         raise LoiApi(422, 'khong_co_form', 'Đơn này lưu không kèm nội dung ô nhập — không nạp lại để sửa ở đây được; hủy đơn rồi nhập lại.')
     kho, kd = _kho_don(request)

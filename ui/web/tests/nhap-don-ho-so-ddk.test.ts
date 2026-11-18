@@ -18,8 +18,7 @@ describe('hồ sơ phiên đơn ở cột Theo ngày (ho-so-ddk.ts)', () => {
   })
 
   it('rê chuột: họ tên, mã, phiên, cách mở', () => {
-    expect(cauHoSo(hs())).toBe('NGƯỜI GIẢ\nCHUACOGIAY_07519_1_3\nPhiên ddk_an_duc\nBấm: xem PDF đơn · chuột phải: PDF CCCD, xuất PDF')
-    expect(cauHoSo(hs({ ho_ten: '', co_don: false })).endsWith('Chưa có PDF đơn')).toBe(true)
+    expect(cauHoSo(hs())).toBe('NGƯỜI GIẢ\nCHUACOGIAY_07519_1_3\nPhiên ddk_an_duc\nBấm: nạp vào form · chuột phải: xem PDF, xuất PDF')
   })
 
   it('nhãn mục ngày: mục gộp theo máy chủ, ngày thường dd.mm.yy', () => {
@@ -62,7 +61,7 @@ describe('xem PDF trong khung bên phải', () => {
 
   it('tiêu đề khung: họ tên (không có thì mã) — loại giấy', () => {
     expect(tieuDeXem('Nguyễn Văn Giả', 'MA1', 'don')).toBe('Nguyễn Văn Giả — PDF đơn')
-    expect(tieuDeXem(' ', 'MA1', 'cccd', true)).toBe('MA1 — PDF CCCD (hồ sơ OCR, chỉ xem)')
+    expect(tieuDeXem(' ', 'MA1', 'cccd')).toBe('MA1 — PDF CCCD')
   })
 
   it('cột phát xem, trang hiện iframe; cột trên máy không mở thẻ mới', () => {

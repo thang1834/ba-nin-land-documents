@@ -143,6 +143,20 @@ def quet_phien(dot):
     return str(don_vi or ''), out
 
 
+def ket_qua(dot, ma):
+    """Nội dung <Mã>.json Bước 4 của hồ sơ mã `ma` trong thư mục phiên `dot` (trang Nhập đơn nạp vào form — nhap_don_form.form_ocr) →
+    dict, không có → None. JSON hỏng bỏ qua như quet_phien."""
+    from ocr import ingest
+    for jp in ingest.tim_json_ho_so(Path(dot)):
+        try:
+            if _doc_json(jp)[0] == ma:
+                kq = json.loads(jp.read_text(encoding='utf-8'))
+                return kq if isinstance(kq, dict) else None
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def vao_phien(dot):
     """{mã hồ sơ: {'luc', 'ro'}} của một phiên — day_len gửi kèm phiên OCR lên máy chủ trung tâm."""
     return {h['ma']: {'luc': h['luc'], 'ro': h['ro']} for h in quet_phien(dot)[1]}
