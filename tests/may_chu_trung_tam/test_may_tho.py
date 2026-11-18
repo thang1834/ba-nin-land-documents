@@ -76,17 +76,31 @@ def test_ho_so_quet_day_len_doc_lai_va_xep_viec_ocr(phien, may_khach, vao, goc, 
     r = may_khach.put(f'/api/v1/nhap/dia-ban/{db_id}/ho-so-quet', headers=admin,
                       json={'don_vi': 'Thôn A', 'tep': [{'duong': '../x.pdf', 'sha256': tep[0]['sha256']}]})
     assert r.status_code == 422
-    # xếp việc: đơn vị không có hồ sơ → 422; có → 201; lần hai → 409 da_co
+    # xếp OCR (gọi 9router) chỉ quản trị viên — nhân viên có quyền sửa: 403; quản trị viên chưa có máy thợ đang chạy: 409
     nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
-    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn B'}, headers=nv)
-    assert (r.status_code, r.json()['ma']) == (422, 'chua_co_ho_so_quet')
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=nv)
+    assert (r.status_code, r.json()['ma']) == (403, 'chi_quan_tri_llm')
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=admin)
+    assert (r.status_code, r.json()['ma']) == (409, 'chua_co_may_tho') and 'cai-tu-chay' in r.json()['loi']
+    assert may_khach.post('/api/v1/quan-tri/may-tho', json={'ten': 'Máy thợ MAY-A'}, headers=admin).status_code == 200
+    # đơn vị không có hồ sơ → 422; có → 201 (nhắm máy thợ của người xếp); lần hai → 409 da_co
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn B'}, headers=admin)
+    assert (r.status_code, r.json()['ma']) == (422, 'chua_co_ho_so_quet')
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ten_may': 'may-khac'}, headers=admin)
+    assert (r.status_code, r.json()['ma']) == (409, 'chua_co_may_tho') and 'Máy này (may-khac) chưa chạy máy thợ' in r.json()['loi']
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'workers': 6, 'sap_xep': False}, headers=admin)
     assert r.status_code == 201, r.text
     v = r.json()
     assert (v['loai'], v['tham_so']['ma_phien'], v['khoa_trung'], v['phien_ocr_id'] is not None) == ('ocr', PHIEN_MAY, f'ocr:{PHIEN_MAY}', True)
-    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=nv).status_code == 409
+    nd_admin = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'admin@gmail.com')).scalar_one()
+    assert (v['tham_so']['may_tho_cua'], v['tham_so']['workers'], v['tham_so']['sap_xep'], 'may_tho' in v['tham_so']) == (nd_admin.id, 6, False, False)
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=admin).status_code == 409
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'workers': 99}, headers=admin).status_code == 422
     xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
     assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ghi_de': True}, headers=xem).status_code == 403
+    # việc chung (POST /viec) cũng không lách được: Bước 4 thật do nhân viên xếp → 403
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/viec', json={'loai': 'ocr', 'tham_so': {'don_vi': 'Thôn A'}}, headers=nv)
+    assert (r.status_code, r.json()['ma']) == (403, 'chi_quan_tri_llm')
 
 
 def test_ap_bang_ba_chieu_giu_o_nguoi_khac_vua_sua(phien):
@@ -229,6 +243,53 @@ def test_lenh_buoc_4_theo_tham_so():
                                                                                           '--ghi-de']
     assert tho.lenh_buoc_4({'don_vi': 'X', 'ocr_lai': ['A 1', 'B 2'], 'ke_ca_da_lam': True}, 4)[-4:] == ['--ocr-lai', 'A 1', 'B 2', '--ke-ca-da-lam']
     assert tho.lenh_buoc_4({'don_vi': 'X', 'ma_phien': 'ocr_x', 'chi_tao_ra_soat': True}, 4)[1:] == ['--dot', 'ocr_x', '--chi-tao-ra-soat']
+    # "Hồ sơ xử lý song song" + bỏ tích "Tự xếp hồ sơ vào thư mục riêng" của trang đi theo việc (kẹp 1…16)
+    assert tho.lenh_buoc_4({'don_vi': 'X', 'workers': 6, 'sap_xep': False}, 4)[1:] == ['--don-vi', 'X', '--workers', '6', '--khong-sap-xep']
+    assert tho.lenh_buoc_4({'don_vi': 'X', 'workers': 99}, 4)[4] == '16' and tho.lenh_buoc_4({'don_vi': 'X', 'workers': 'x'}, 4)[4] == '4'
+
+
+def test_ocr_chi_quan_tri_vien_va_chi_may_tho_cua_ho(phien, app_thu, may_khach, vao, goc, kho, tho_khach, monkeypatch):
+    """OCR gọi 9router (18/11/2026): máy thợ báo tên máy + 9router khi hỏi việc, trang của quản trị viên đọc lại (GET /may-tho/cua-toi);
+    việc của quản trị viên xếp từ app trên máy có máy thợ → chỉ máy thợ đó nhận (tham_so.may_tho), không gửi tên máy → máy thợ nào của
+    họ cũng được (may_tho_cua) — máy thợ của quản trị viên khác và máy làm việc của máy chủ không nhận; máy thợ lâu không hỏi việc → 409."""
+    from fastapi.testclient import TestClient
+    from sqlalchemy import text
+    admin, kh, tb_id = tho_khach
+    db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (1, 'white')})
+    monkeypatch.setattr(tho, 'ten_may', lambda: {'ten_may': 'May-A.lan', 'ten_may_nb': 'MAY-A'})
+    monkeypatch.setattr(tho, 'kiem_9router', lambda: {'ok': False, 'ly_do': 'không kết nối được 127.0.0.1:20128'})
+    assert tho.MayChu(kh).nhan(['ocr'], may=tho.trang_thai_may(['ocr'])) is None
+    d = may_khach.get('/api/v1/may-tho/cua-toi', params={'ten_may': 'may-a'}, headers=admin).json()
+    assert (d['quan_tri'], d['dich']['id'], d['dich']['may_nay'], d['dich']['ten_may'], d['dich']['hoat_dong']) == (True, tb_id, True, 'May-A.lan', True)
+    assert d['dich']['llm'] == {'ok': False, 'ly_do': 'không kết nối được 127.0.0.1:20128'} and [m['id'] for m in d['may']] == [tb_id]
+    nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
+    assert may_khach.get('/api/v1/may-tho/cua-toi', headers=nv).json() == {'quan_tri': False, 'may': [], 'dich': None, 'cau': ''}
+    # thông tin thư mục máy thợ báo sau đó không xóa tên máy / 9router
+    assert kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr'], 'thu_muc_doi_ten': []}).status_code == 200
+    assert phien.get(M.ThietBi, tb_id).thong_tin['ten_may_nb'] == 'MAY-A'
+    admin2 = vao('admin2@gmail.com', 'admin')
+    r2 = may_khach.post('/api/v1/quan-tri/may-tho', json={'ten': 'Máy thợ MAY-B'}, headers=admin2)
+    d2 = may_khach.get('/api/v1/may-tho/cua-toi', params={'ten_may': 'MAY-A'}, headers=admin2).json()
+    assert d2['dich'] is None and 'Máy này (MAY-A) chưa chạy máy thợ' in d2['cau']
+    with TestClient(app_thu, raise_server_exceptions=False, headers={'Authorization': f'Bearer {r2.json()["khoa"]}'}) as kh2:
+        # có tên máy: nhắm đúng máy thợ đó
+        v = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ten_may': 'MAY-A'}, headers=admin).json()
+        assert v['tham_so']['may_tho'] == tb_id and 'may_tho_cua' not in v['tham_so']
+        assert kh2.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec'] is None
+        assert V.nhan(phien, None, ['ocr']) is None
+        assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']['id'] == v['id']
+        assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=admin).status_code == 200
+        # không tên máy (trình duyệt thường / app 0.7.0): máy thợ nào của người xếp
+        v = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=admin).json()
+        assert v['tham_so']['may_tho_cua'] == phien.get(M.ThietBi, tb_id).nguoi_dung_id
+        assert kh2.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec'] is None
+        assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']['id'] == v['id']
+        assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=admin).status_code == 200
+    # máy thợ không hỏi việc quá 10 phút: coi như chưa chạy
+    phien.execute(text("UPDATE thiet_bi SET dung_cuoi_luc = now() - interval '11 minutes' WHERE id = :i"), {'i': tb_id})
+    phien.commit()
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ten_may': 'MAY-A'}, headers=admin)
+    assert (r.status_code, r.json()['ma']) == (409, 'chua_co_may_tho') and 'không hỏi việc hơn 10 phút' in r.json()['loi']
 
 
 def test_chuan_duong_tu_choi_duong_dan_ra_ngoai():
@@ -295,6 +356,7 @@ def test_tinh_trang_ocr_o_so_ocr_lai_va_xep_ocr_lai(phien, may_khach, vao, goc, 
     assert (d['co_ho_so'], d['co_the_ep'], 'o_so' in d) == (False, False, False)
     assert may_khach.get(url, params={'don_vi': 'Thôn A'}).status_code == 401
     # xếp OCR lại: hồ sơ chưa OCR → 422; hồ sơ OCR lại được → tên đúng như trong nguồn
+    assert may_khach.post('/api/v1/quan-tri/may-tho', json={'ten': 'Máy thợ X'}, headers=admin).status_code == 200
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ocr_lai': ['HS2']}, headers=admin)
     assert (r.status_code, r.json()['truong']) == (422, 'ocr_lai')
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ocr_lai': ['hs1', 'HS1']}, headers=admin)

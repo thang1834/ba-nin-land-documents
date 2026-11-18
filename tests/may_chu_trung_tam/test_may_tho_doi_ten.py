@@ -39,7 +39,13 @@ def test_doc_va_doi_ten_tren_may_tho(phien, may_khach, vao, kho, tho_khach, thu_
     nv = vao('nv@gmail.com')
     r = may_khach.post(f'/api/v1/dia-ban/{db.id}/doi-ten/doc', json={'may_tho': tb_id, 'goc': 'Ho so quet', 'thu_muc': '../x'}, headers=nv)
     assert r.status_code == 422
-    r = may_khach.post(f'/api/v1/dia-ban/{db.id}/doi-ten/doc', headers=nv,
+    # Đối chiếu bằng model OCR (gọi 9router): chỉ quản trị viên, trên máy thợ của chính họ
+    r = may_khach.post(f'/api/v1/dia-ban/{db.id}/doi-ten/doc', headers=nv, json={'may_tho': tb_id, 'goc': 'Ho so quet', 'thu_muc': 'Lo 1', 'llm': True})
+    assert (r.status_code, r.json()['ma']) == (403, 'chi_quan_tri_llm')
+    admin2 = vao('admin2@gmail.com', 'admin')
+    r = may_khach.post(f'/api/v1/dia-ban/{db.id}/doi-ten/doc', headers=admin2, json={'may_tho': tb_id, 'goc': 'Ho so quet', 'llm': True})
+    assert (r.status_code, r.json()['truong']) == (422, 'llm')
+    r = may_khach.post(f'/api/v1/dia-ban/{db.id}/doi-ten/doc', headers=admin,
                        json={'may_tho': tb_id, 'goc': 'Ho so quet', 'thu_muc': 'Lo 1', 'llm': True, 'song_song': 4, 'doc_lai': True})
     assert r.status_code == 201, r.text
     assert (r.json()['tham_so']['song_song'], r.json()['tham_so']['doc_lai']) == (4, True)      # Số luồng đọc song song, Đọc lại từ đầu
@@ -254,3 +260,55 @@ def test_thu_muc_viec_khong_ra_ngoai_goc(thu_muc):
             tho.thu_muc_viec(ts)
     assert tho_doi_ten.sua_sach({'a.pdf': {'ma': 'X', 'doi': True, 'khac': 1}, 'a.pdf|1': {'doi': False}, 'b.pdf': {'ma': 'Y'}},
                                 {'a.pdf'}) == {'a.pdf': {'ma': 'X', 'doi': True}, 'a.pdf|1': {'doi': False}}
+
+
+def test_thu_muc_bat_ky_tren_may_quan_tri_chi_chinh_chu_may_tho(phien, may_khach, vao, kho, tho_khach, tmp_path, monkeypatch):
+    """Đổi tên trên thư mục BẤT KỲ của máy quản trị viên (18/11/2026): chỉ quản trị viên xếp, việc nhắm máy thợ của chính họ (tên máy
+    đang mở app khớp tên máy thợ báo); máy thợ tự kiểm lại — chỉ nhận khi việc do chính chủ máy thợ xếp, đường dẫn tuyệt đối có thật."""
+    admin, kh, tb_id = tho_khach
+    db = M.DiaBan(ma='t/z', ten_tinh='T', ten_xa='Z')
+    phien.add(db)
+    phien.commit()
+    thu = tmp_path / 'Quét tay'
+    thu.mkdir()
+    (thu / '061.pdf').write_bytes(b'%PDF')
+    monkeypatch.setattr(tho, 'ten_may', lambda: {'ten_may': 'MAY-A', 'ten_may_nb': 'MAY-A'})
+    assert tho.MayChu(kh).nhan(['doi_ten_doi'], may=tho.trang_thai_may(['doi_ten_doi'])) is None      # máy thợ báo tên máy
+    url = f'/api/v1/dia-ban/{db.id}/doi-ten/doc'
+    nv = vao('nv@gmail.com', quyen={db.id: 'sua'})
+    assert may_khach.post(url, json={'duong_dan': str(thu)}, headers=nv).json()['ma'] == 'chi_quan_tri_llm'
+    r = may_khach.post(url, json={'duong_dan': 'tuong/doi'}, headers=admin)
+    assert (r.status_code, r.json()['truong']) == (422, 'duong_dan')
+    r = may_khach.post(url, json={'duong_dan': str(thu), 'ten_may': 'may-khac'}, headers=admin)
+    assert (r.status_code, r.json()['ma']) == (409, 'chua_co_may_tho')
+    admin2 = vao('admin2@gmail.com', 'admin')
+    assert may_khach.post(url, json={'duong_dan': str(thu), 'may_tho': tb_id}, headers=admin2).status_code == 422     # máy thợ người khác
+    r = may_khach.post(url, json={'duong_dan': f' "{thu}" ', 'ten_may': 'may-a', 'llm': True}, headers=admin)
+    assert r.status_code == 201, r.text
+    ts = r.json()['tham_so']
+    assert (ts['may_tho'], ts['duong_dan'], ts['goc'], ts['llm']) == (tb_id, str(thu), '', True)
+    assert may_khach.post(url, json={'duong_dan': str(thu), 'ten_may': 'MAY-A'}, headers=admin).status_code == 409     # thư mục đang đọc
+    v = kh.post('/api/v1/viec/nhan', json={'loai': ['doi_ten_doc']}).json()['viec']
+    # máy thợ kiểm lại, không tin máy chủ: chưa biết chủ / người khác xếp / máy khác / thư mục không có → từ chối
+    monkeypatch.setattr(tho, 'CHU', {})
+    with pytest.raises(ValueError):
+        tho.thu_muc_viec(v['tham_so'], v)
+    toi = kh.get('/api/v1/toi').json()
+    monkeypatch.setattr(tho, 'CHU', {'thiet_bi_id': toi['thiet_bi']['id'], 'nguoi_id': toi['nguoi']['id']})
+    assert tho.thu_muc_viec(v['tham_so'], v) == thu.resolve()
+    for ts_, v_ in (({**v['tham_so']}, {**v, 'nguoi_tao_id': -1}), ({**v['tham_so'], 'may_tho': -1}, v),
+                    ({**v['tham_so'], 'duong_dan': str(tmp_path / 'khong_co')}, v), ({**v['tham_so'], 'duong_dan': 'tuong/doi'}, v)):
+        with pytest.raises(ValueError):
+            tho.thu_muc_viec(ts_, v_)
+    # chạy: lệnh đọc mã trên đúng thư mục đó, kết quả ghi đường dẫn
+    da_chay = []
+
+    def chay(lenh, goc, ma_db, giu, moi_dong):
+        da_chay.append(lenh)
+        with open(lenh[lenh.index('--ra') + 1], 'w', encoding='utf-8') as f:
+            json.dump({'ke_hoach': [], 'llm_hong': 0}, f)
+        return 0, 'xong'
+    mc = tho.MayChu(kh)
+    assert tho.lam_mot_viec(mc, v, None, lam=lambda *a, **kw: tho.lam_doi_ten(*a, **kw, chay=chay), nghi_gia_han=3600) == 'xong'
+    assert da_chay[0][da_chay[0].index('--thu-muc') + 1] == str(thu.resolve()) and '--llm' in da_chay[0]
+    assert may_khach.get(f'/api/v1/viec/{v["id"]}', headers=admin).json()['ket_qua']['thu_muc'] == str(thu)

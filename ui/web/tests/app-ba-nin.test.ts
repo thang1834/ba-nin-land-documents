@@ -1,7 +1,7 @@
 // Lệnh của app Bá Nin cho trang giao diện (src/api/app-ba-nin.ts) và khối App Bá Nin của trang Cài đặt (components/cai_dat/khoi-app.ts):
 // từ app 0.5.0 cửa sổ vỏ chỉ còn màn đăng nhập (16/11/2026) — tài khoản, thư mục, bản app hiện ở giao diện, việc của vỏ xin bằng ve_vo.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { _datInvoke, coBanMoi, trongApp, veVo, type BanMoi } from '../src/api/app-ba-nin'
+import { _datInvoke, chonThuMuc, coBanMoi, tenMay, trongApp, veVo, type BanMoi } from '../src/api/app-ba-nin'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import type { KhoiDong, Trang } from '../src/api/trang-thai'
 import { useKhoiApp } from '../src/components/cai_dat/khoi-app'
@@ -42,6 +42,16 @@ describe('lệnh của app', () => {
     _datInvoke(g.invoke)
     await expect(veVo('doi_may_chu', 'https://moi.example.vn')).rejects.toThrow('Việc này không làm ở cửa sổ Bá Nin được.')
     expect(g.goi).toEqual([['ve_vo', { viec: 'doi_may_chu', duLieu: 'https://moi.example.vn' }]])
+  })
+
+  it('ten_may / chon_thu_muc: app có lệnh thì trả kết quả; ngoài app hay app 0.7.0 chưa có lệnh thì "" — không ném lỗi', async () => {
+    expect([await tenMay(), await chonThuMuc()]).toEqual(['', ''])
+    const g = gia({ ten_may: ' MAY-A ', chon_thu_muc: 'D:\\Quét\\Thôn A' })
+    _datInvoke(g.invoke)
+    expect([await tenMay(), await chonThuMuc()]).toEqual(['MAY-A', 'D:\\Quét\\Thôn A'])
+    expect(g.goi.map(([l]) => l)).toEqual(['ten_may', 'chon_thu_muc'])
+    _datInvoke(gia({ ten_may: new Error('Command ten_may not allowed by ACL'), chon_thu_muc: null }).invoke)
+    expect([await tenMay(), await chonThuMuc()]).toEqual(['', ''])         // bấm Hủy ở hộp chọn: null → ''
   })
 
   it('coBanMoi: bản app mới hoặc gói mã mới', () => {
