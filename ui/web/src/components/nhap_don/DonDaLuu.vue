@@ -8,8 +8,9 @@
 // 12/11/2026: rê chuột vào hàng đơn ra cả họ tên đầy đủ (cột hẹp cắt họ tên dài); kéo khe ở mép phải cột để đổi độ rộng cột.
 // Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, /da-luu/in (In cả ngày), POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
 // Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
-// 18/11/2026: dưới đơn của ngày là hồ sơ đơn của các phiên OCR đơn ddk_<thôn> (thôn đang chọn — HangHoSoDdk.vue, ho-so-ddk.ts): chỉ
-// xem, bấm mở PDF đơn (GET /api/nhap-don/ho-so-ddk/tep); hồ sơ không rõ ngày tới / tới trước 17.11 nằm ở mục "Trước 17.11".
+// 18/11/2026: dưới đơn của ngày là hồ sơ đơn của các phiên OCR đơn ddk_<thôn> (mọi thôn — HangHoSoDdk.vue, ho-so-ddk.ts): bấm → tải
+// kết quả đọc đã đổi sang ô nhập (GET /api/nhap-don/ho-so-ddk/form) rồi phát `napHoSo`, trang nạp vào form như đơn mới; chuột phải: xem
+// PDF đơn / CCCD (GET /api/nhap-don/ho-so-ddk/tep); hồ sơ không rõ ngày tới / tới trước 17.11 nằm ở mục "Trước 17.11".
 // 18/11/2026: menu chuột phải của từng đơn thêm Xem PDF đơn / CCCD, Xuất Word (.docx), Xuất PDF (GET /api/nhap-don/da-luu/tep) — nút
 // Xuất file trên hàng nút của trang đã bỏ.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -25,11 +26,11 @@ import {
 } from './da-luu'
 import DoiChieuChu from './DoiChieuChu.vue'
 import HangHoSoDdk from './HangHoSoDdk.vue'
-import { type HoSoDdk, nhanMucNgay } from './ho-so-ddk'
+import { type FormHoSo, type HoSoDdk, nhanMucNgay } from './ho-so-ddk'
 import { nhanNgay } from '../tiep_nhan/trung-tam'
 
-defineProps<{ dangSua: string }>()
-const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf] }>()
+defineProps<{ dangSua: string; hoSoMo?: string }>()
+const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf]; napHoSo: [r: FormHoSo, id: string] }>()
 
 const moDoiChieu = ref(false)
 const KHOA_THU = 'gtdd_nd_da_luu_thu'
@@ -115,7 +116,11 @@ function xemTep(tieu_de: string, duong: string, tham: Record<string, string>) {
   phat('xem', { tieu_de, lay: async () => (await api.getTho(duong, tham)).blob() })
 }
 const TEP_HO_SO = '/api/nhap-don/ho-so-ddk/tep'
-const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => xemTep(tieuDeXem(h.ho_ten, h.ma, loai, true), TEP_HO_SO, { phien: h.phien, ma: h.ma, loai })
+const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => xemTep(tieuDeXem(h.ho_ten, h.ma, loai), TEP_HO_SO, { phien: h.phien, ma: h.ma, loai })
+/** Bấm một hồ sơ OCR: kết quả đọc đã đổi sang ô nhập → trang nạp vào form như đơn mới. */
+const napHoSo = useHanhDong(async (h: HoSoDdk) => {
+  phat('napHoSo', await api.get<FormHoSo>('/api/nhap-don/ho-so-ddk/form', { phien: h.phien, ma: h.ma }), String(h.id))
+})
 const taiHoSo = (h: HoSoDdk) => taiVeTep(TEP_HO_SO, `${h.ma} - GCN.pdf`, { phien: h.phien, ma: h.ma, loai: 'don' })
 
 function chonNgay(n: string) {
@@ -253,7 +258,7 @@ onBeforeUnmount(() => document.getElementById(ID_KHUNG_IN)?.remove())
           </UContextMenu>
           <template v-if="hoSoHien.length">
             <p class="dl-muc">Hồ sơ phiên OCR đơn · {{ hoSoHien.length }}</p>
-            <HangHoSoDdk v-for="h in hoSoHien" :key="h.id" :h="h" :nhan-ngay="tim.trim() ? nhanNgayTim(h.khoa) : undefined" @mo="l => moHoSo(h, l)" @tai="taiHoSo(h)" />
+            <HangHoSoDdk v-for="h in hoSoHien" :key="h.id" :h="h" :nhan-ngay="tim.trim() ? nhanNgayTim(h.khoa) : undefined" :chon="hoSoMo === String(h.id)" @nap="napHoSo.chay(h)" @mo="l => moHoSo(h, l)" @tai="taiHoSo(h)" />
           </template>
         </div>
         <div class="dl-day">

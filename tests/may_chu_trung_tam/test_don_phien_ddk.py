@@ -1,7 +1,7 @@
 """Cột Theo ngày của trang Nhập đơn trên bản web có cả hồ sơ đơn ĐKĐĐ trong các phiên OCR đơn của thôn (18/11/2026 — người dùng: "dựa vào
 data, những ngày cũ hơn thì gom vào 1 ngày, những ngày mới thì cập nhật cho đúng"; "Trước ngày 17.11 gộp 1 mục nếu không rõ ngày tháng
 upload, nếu rõ thì để đúng ngày"): day_len gửi lúc từng hồ sơ vào phiên (ui/core/don_phien_ddk.py), GET /dia-ban/{id}/don xếp hồ sơ
-theo ngày (rõ, từ 17.11) hoặc mục "Trước 17.11", lọc thôn, bỏ hồ sơ trùng đơn đã lưu, chỉ quản trị viên; PDF mở được; đơn sổ đơn nhập từ
+theo ngày (rõ, từ 17.11) hoặc mục "Trước 17.11", mọi thôn, bỏ hồ sơ trùng đơn đã lưu, chỉ quản trị viên; PDF mở được; đơn sổ đơn nhập từ
 máy khác không ghi giờ đặt sẵn."""
 
 import json
@@ -84,9 +84,10 @@ def test_ho_so_phien_ddk_o_cot_theo_ngay(phien, may_khach, vao, goc, kho, may): 
     d11 = may_khach.get(url, headers=admin, params={'ngay': '2026-11-11'}).json()
     assert [(x['ma'], x['gio']) for x in d11['ds']] == [('CL 000666', '')] and d12['ds'][0]['gio'] == '08:05'
 
-    # lọc thôn đang chọn; lọc một người / người làm đơn không phải quản trị viên → không có hồ sơ phiên
+    # mọi thôn như đơn đã lưu (18/11/2026 — trước đó lọc theo thôn đang chọn: bản web chọn một thôn thì mất mục "Trước 17.11");
+    # lọc một người / người làm đơn không phải quản trị viên → không có hồ sơ phiên
     b = may_khach.get(url, headers=admin, params={'ngay': '2026-11-18', 'thon': 'thôn  b'}).json()
-    assert [x['ma'] for x in b['ho_so']] == ['CL 000555'] and 'truoc' not in {x['ngay'] for x in b['cac_ngay']}
+    assert [x['ma'] for x in b['ho_so']] == ['CL 000555'] and 'truoc' in {x['ngay'] for x in b['cac_ngay']}
     assert may_khach.get(url, headers=admin, params={'ngay': 'truoc', 'nguoi': 0}).json()['ho_so'] == []
     nv = vao('nv@gmail.com', quyen={db.id: 'sua'})
     r = may_khach.get(url, headers=nv, params={'ngay': 'truoc'}).json()
@@ -100,6 +101,10 @@ def test_ho_so_phien_ddk_o_cot_theo_ngay(phien, may_khach, vao, goc, kho, may): 
     assert may_khach.get(f'{duong}/don', headers=admin).content == (goc_pdf / 'CL 000333 - GCN.pdf').read_bytes()
     assert may_khach.get(f'{duong}/cccd', headers=admin).content == (goc_pdf / 'CL 000333 - GT.pdf').read_bytes()
     assert may_khach.get(f'{duong}/don', headers=nv).status_code == 404
+    # bấm hồ sơ → kết quả đọc đổi sang ô nhập của trang (core/nhap_don_form.form_ocr), nạp vào form như đơn mới
+    f = may_khach.get(f'/api/v1/ho-so-ddk/{h["id"]}/form', headers=admin).json()
+    assert (f['ma'], f['phien'], f['form']['ho_ten'], f['form']['mau'], f['ngay_don']) == ('CL 000333', 'ddk_thon_a', 'NGƯỜI GIẢ 333', 'nn1', '')
+    assert may_khach.get(f'/api/v1/ho-so-ddk/{h["id"]}/form', headers=nv).status_code == 404
     gcn = phien.execute(select(M.HoSo).where(M.HoSo.ma == 'HS1')).scalar_one_or_none()
     assert gcn is None or may_khach.get(f'/api/v1/ho-so-ddk/{gcn.id}/tep/don', headers=admin).status_code == 404
 
