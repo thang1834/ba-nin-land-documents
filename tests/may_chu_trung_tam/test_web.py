@@ -139,3 +139,34 @@ def test_tep_cua_ban_truoc_van_tai_duoc(app_thu, may_khach, ban_dung, tmp_path):
     assert 'BAN CU' not in r.text                                                            # trang luôn là bản đang chạy
     app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist_cu='')
     assert may_khach.get('/lam-viec/assets/nhap_don-cu.js').status_code == 404
+
+
+def test_ma_ban_web_o_trang_header_va_tuyen_ban(app_thu, may_khach, ban_dung):
+    """Báo có bản mới (18/11/2026): mã bản dựng (12 ký tự đầu dau_nguon.txt; không có thì băm index.html) ở thẻ meta của index.html, header
+    X-BaNin-Ban-Web của mọi trả lời /api/v1/* (cả trả lời lỗi) và GET /api/v1/web/ban; đưa bản dựng mới lên → mã mới ngay, không khởi
+    động lại; chưa có bản dựng → không meta, không header, ban_web ''."""
+    import hashlib
+    import os
+
+    ma_index = hashlib.sha256((ban_dung / 'index.html').read_bytes()).hexdigest()[:12]
+    assert may_khach.get('/api/v1/web/ban').json() == {'ban_web': ma_index}
+    (ban_dung / 'dau_nguon.txt').write_text('885618a2da8191df7547b260d75910d0\n', encoding='utf-8')
+    r = may_khach.get('/lam-viec/ra_soat_ocr')
+    assert '<base href="/lam-viec/"><meta name="banin-ban-web" content="885618a2da81">' in r.text
+    r = may_khach.get('/api/v1/web/ban')
+    assert r.json() == {'ban_web': '885618a2da81'} and r.headers['x-banin-ban-web'] == '885618a2da81'
+    r = may_khach.get('/api/v1/toi')                                                        # chưa đăng nhập: 401 vẫn mang mã
+    assert r.status_code == 401 and r.headers['x-banin-ban-web'] == '885618a2da81'
+    assert 'x-banin-ban-web' not in may_khach.get('/lam-viec/assets/a.js').headers           # chỉ /api/v1/*
+
+    tep = ban_dung / 'dau_nguon.txt'                                                        # đưa bản mới lên (thời điểm sửa đổi)
+    tep.write_text('aaaabbbbcccc1111\n', encoding='utf-8')
+    os.utime(tep, ns=(tep.stat().st_atime_ns, tep.stat().st_mtime_ns + 1_000_000_000))
+    assert may_khach.get('/api/v1/web/cau-hinh').headers['x-banin-ban-web'] == 'aaaabbbbcccc'
+    tep.write_text('<script>"\n', encoding='utf-8')                                        # dấu lạ: không đưa vào HTML / header
+    os.utime(tep, ns=(tep.stat().st_atime_ns, tep.stat().st_mtime_ns + 2_000_000_000))
+    assert may_khach.get('/api/v1/web/ban').json() == {'ban_web': ma_index}
+
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist=str(ban_dung / 'khong_co'))
+    r = may_khach.get('/api/v1/web/ban')
+    assert r.json() == {'ban_web': ''} and 'x-banin-ban-web' not in r.headers

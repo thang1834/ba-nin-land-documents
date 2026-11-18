@@ -14,18 +14,23 @@ GET    /api/v1/don-mo/{id}/anh/{loai}         chủ đơn — ảnh gốc
 DELETE /api/v1/don-mo/{id}/anh/{loai}         chủ đơn
 PUT    /api/v1/don-mo/{id}/ket-qua            chủ đơn — {anh: {loại: {sha256, cat, canh_bao}}, cccd?}: kết quả app máy tính xử lý (bỏ qua mục
                                               của ảnh đã bị thay — sha256 lệch)
-POST   /api/v1/don-mo/{id}/dong               chủ đơn — đóng (Đơn mới, Lưu xong)
+POST   /api/v1/don-mo/{id}/dong               chủ đơn — đóng (Đơn mới, Lưu xong; bản web: cả lúc rời / tải lại trang khi bản nháp không
+                                              giữ đơn — fetch keepalive lúc pagehide, vẫn header Authorization)
 
-Mỗi thay đổi tăng `rev` và phát sự kiện `don_mo` (app máy tính nghe để tải ảnh mới ngay)."""
+Mỗi thay đổi tăng `rev` và phát sự kiện `don_mo` (app máy tính nghe để tải ảnh mới ngay).
+
+Hết hạn (18/11/2026): đơn chưa đóng mà `sua_luc` (lần đổi cuối — mở lại, ảnh, kết quả) cũ hơn HET_HAN (24 giờ, bằng hạn bản nháp đơn của
+trang — don.ts NHAP_HAN_MS) là đơn bỏ dở: điện thoại không thấy nữa (GET …/don-mo), lần mở đơn kế tiếp (POST …/don-mo, nhap-don/phien)
+đóng hết các đơn đó (dong_het_han). Trước đó rời tab / F5 không đóng đơn nên đơn mở tồn mãi (30/39 dòng ngày 18/11)."""
 
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from starlette.requests import Request
@@ -43,6 +48,7 @@ router = APIRouter(prefix='/api/v1')
 DOI_TUONG = 'don_mo'
 LOAI = ('truoc', 'sau', 'chu_ky')
 ANH_TOI_DA = 25 * 1024 * 1024
+HET_HAN = timedelta(hours=24)
 
 
 class MoVao(BaseModel):
@@ -100,6 +106,17 @@ def _cua_toi(phien, ai, id_, khoa=False):
     return d
 
 
+def con_han():
+    """Điều kiện SQL: đơn có đổi trong HET_HAN vừa qua (đơn đang mở bỏ dở lâu hơn thì coi như đã đóng)."""
+    return M.DonMo.sua_luc > func.now() - HET_HAN
+
+
+def dong_het_han(phien):
+    """Đóng mọi đơn đang mở quá hạn (mọi người — bảng nhỏ, chỉ chạy lúc mở đơn). Không phát sự kiện: không ai còn chờ đơn đó."""
+    phien.execute(update(M.DonMo).where(M.DonMo.dong_luc.is_(None), ~con_han())
+                  .values(dong_luc=func.now(), phien_ban=M.DonMo.phien_ban + 1).execution_options(synchronize_session=False))
+
+
 def _con_mo(d):
     if d.dong_luc is not None:
         raise LoiApi(409, 'da_dong', 'Đơn này đã đóng trên máy tính — mở lại màn CCCD + chữ ký để lấy đơn đang mở.')
@@ -108,6 +125,7 @@ def _con_mo(d):
 @router.post('/dia-ban/{id_}/don-mo')
 def mo(id_: int, vao: MoVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_)
+    dong_het_han(phien)                                       # đơn của mình quá hạn cũng đóng ở đây → `id` cũ quá hạn nhận đơn mới
     d = None
     if vao.id is not None:
         d = phien.execute(select(M.DonMo).where(M.DonMo.id == vao.id, M.DonMo.nguoi_dung_id == ai.nguoi.id, M.DonMo.dia_ban_id == id_,
@@ -128,7 +146,7 @@ def mo(id_: int, vao: MoVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIE
 @router.get('/dia-ban/{id_}/don-mo')
 def dang_mo(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_)
-    d = phien.execute(select(M.DonMo).where(M.DonMo.dia_ban_id == id_, M.DonMo.nguoi_dung_id == ai.nguoi.id, M.DonMo.dong_luc.is_(None))
+    d = phien.execute(select(M.DonMo).where(M.DonMo.dia_ban_id == id_, M.DonMo.nguoi_dung_id == ai.nguoi.id, M.DonMo.dong_luc.is_(None), con_han())
                       .order_by(M.DonMo.mo_luc.desc(), M.DonMo.id.desc()).limit(1)).scalar()
     return gon(d)
 
