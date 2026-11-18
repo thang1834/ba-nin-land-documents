@@ -3,20 +3,28 @@
 // bieu-do.ts. Thay Altair / Vega-Lite của Streamlit: cột chồng ngang / dọc, đường + điểm (trục loại hoặc trục ngày); bảng màu xám do máy
 // chủ trả; chú giải dưới (HTML, không nằm trong SVG); tooltip của UChart (tiêu đề = nhóm, mỗi loại một dòng). Không có dữ liệu → không vẽ gì.
 import { computed } from 'vue'
-import { caoBieuDo, dinhNghia, type DuLieuBieuDo, type KieuBieuDo } from './bieu-do'
+import { caoBieuDo, dinhNghia, mauHienThi, type DuLieuBieuDo, type KieuBieuDo } from './bieu-do'
 
 const props = withDefaults(defineProps<{ kieu: KieuBieuDo; duLieu: DuLieuBieuDo; thoiGian?: boolean; moTa?: string }>(),
   { thoiGian: false, moTa: '' })
 
 const dn = computed(() => dinhNghia(props.kieu, props.duLieu, props.thoiGian))
 const cao = computed(() => caoBieuDo(props.kieu, props.duLieu))
+const mau = computed(() => mauHienThi(props.duLieu))
+// 18/11/2026: hộp số khi trỏ chuột nền trắng chữ đậm — trước đó nền tối, dòng loại màu xám mờ, không đọc được số
+const UI_TOOLTIP = {
+  tooltip: 'bg-white text-neutral-900 ring ring-neutral-200 shadow-md',
+  tooltipTitle: 'text-neutral-900 font-semibold',
+  tooltipRow: 'text-neutral-800 data-[active=true]:text-neutral-950 data-[active=true]:font-semibold',
+  tooltipValue: 'text-neutral-950',
+}
 </script>
 
 <template>
   <div v-if="duLieu.dong.length" class="gtdd-bieu-do">
-    <UChart :definition="dn" :height="cao" :aria-label="moTa || duLieu.truc_so || 'Biểu đồ'" />
+    <UChart :definition="dn" :height="cao" :ui="UI_TOOLTIP" :aria-label="moTa || duLieu.truc_so || 'Biểu đồ'" />
     <ul v-if="duLieu.loai.length > 1" class="gtdd-chu-giai" aria-label="Chú giải">
-      <li v-for="(l, i) in duLieu.loai" :key="l"><span class="o" :style="{ background: duLieu.mau[i] }" />{{ l }}</li>
+      <li v-for="(l, i) in duLieu.loai" :key="l"><span class="o" :style="{ background: mau[i] }" />{{ l }}</li>
     </ul>
   </div>
 </template>

@@ -28,16 +28,6 @@ import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, saiF
 import { baoCaoNgay } from './nguon'
 
 const NHAN = 'Báo cáo ngày'
-const CHU_THICH = 'File **BÁO CÁO CÔNG VIỆC** của địa bàn tự tạo theo mẫu (sheet TỔNG HỢP + mỗi thôn / TDP một sheet sáu dòng loại đất, '
-  + 'cuối file có sheet tờ bản đồ thôn cũ, sheet quy đổi tờ bản đồ và sheet lưu ý). Mỗi lần **▶ Cập nhật hôm nay** ghi đè số lũy kế của từng thôn: '
-  + '*Tổng phân khai 2026–2027* (= *Tổng phải làm* của thôn) là số thửa của danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ '
-  + '— như Bước 1 chế độ *Tách theo thôn*, thửa ở tờ chung tính cho mọi thôn có tờ đó; '
-  + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), tính cho thôn của phiên OCR đã thu hồ sơ; *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm — thửa có trong danh sách phân loại '
-  + 'tính vào phần *trong danh sách phân khai*, thửa chưa khớp được (chưa có tờ / thửa bản đồ, hoặc số thửa không có trong danh sách) tính riêng ở phần *Chưa khớp danh sách phân khai* (không tính vào '
-  + '*Còn phải làm*). *Đã bàn giao VPĐK* tự đếm theo sổ bàn giao '
-  + '(thửa trên hồ sơ của các báo cáo Bước 5 đã bấm *Đánh dấu đã bàn giao* — ô chữ mờ); gõ số vào ô là số nhập tay, thắng số tự đếm, '
-  + 'xóa đi thì về tự đếm. *Kỳ theo dõi* nhập tay ngay ở đây; *Phân khai 2026 / 2027* nhập tay nếu cần chia theo năm (không bắt buộc, '
-  + 'không cộng vào tổng).'
 const COT_TRIEN_KHAI = ['thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'] as const
 const CHU_TU_DEM = 'Tự đếm từ sổ bàn giao (báo cáo Bước 5 đã đánh dấu bàn giao) — gõ số để nhập tay thay'
 const CANH_BAO_DUNG = 'Dừng giữa chừng: file báo cáo có thể chưa ghi số liệu hôm nay — bấm ▶ Cập nhật hôm nay lại sau.'
@@ -170,7 +160,6 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
 
 <template>
   <div class="flex flex-col gap-5">
-    <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="CHU_THICH" /></p>
 
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else-if="tt">
@@ -183,8 +172,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
         <HopThongBao v-if="vuaTao" muc="success" :cau="vuaTao" />
 
         <!-- hàng file -->
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <span class="min-w-0 text-sm text-[var(--gtdd-chu-phu)]">File báo cáo: <code class="break-all">{{ tt.tep }}</code> — sửa {{ tt.sua_luc }}</span>
+        <div class="flex flex-wrap items-center justify-end gap-3">
           <UButton label="⬇ Tải file báo cáo" color="neutral" variant="outline" :loading="taiFile.dang.value" @click="taiFile.chay()" />
         </div>
 
