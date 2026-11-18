@@ -214,3 +214,81 @@ def test_van_hanh_cung_ten_thu_muc_va_dau(tmp_path):
     KD.dong_bo(kho, lambda: dr, tran_byte=0)
     assert vh.chua_len_drive(kho.goc) == 0
     assert sorted(vh.tep_kho(kho.goc)) == sorted([a, b])                      # sao lưu đêm không lẫn dấu vào kho
+
+
+# ------------------------------------------------------------------------------------------------------------ giữ việc còn dở (18/11/2026)
+def test_don_da_xong_chi_xoa_tep_da_len_drive_khong_giu_va_lau_khong_mo(tmp_path):
+    dr = GiaDrive()
+    kho = KT.KhoTep(tmp_path / 'kho', drive=lambda: dr)
+    giu = _nap(kho, b'G' * 100, tmp_path, 'g')            # việc còn dở
+    xong = _nap(kho, b'X' * 100, tmp_path, 'x')           # việc đã xong, lâu không mở
+    moi_mo = _nap(kho, b'M' * 100, tmp_path, 'm')         # việc đã xong nhưng vừa mở
+    chua_len = _nap(kho, b'C' * 100, tmp_path, 'c')       # chưa lên Drive
+    KD.dong_bo(kho, lambda: dr, tran_byte=0)
+    kho.dau(chua_len).unlink()
+    for sha in (giu, xong, chua_len):
+        _cu_di(kho, sha, 3 * 86400)
+
+    # tệp chưa có dấu "đã lên Drive" không bao giờ bị xóa
+    so, _, con = KD.don_da_xong(kho, KD.tep_tren_dia(kho), {giu})
+    assert so == 1 and chua_len in con and not kho.duong(xong).is_file()
+
+    kho.mo(xong)                                                       # mở lại (tải về từ Drive) rồi để lâu không mở
+    _cu_di(kho, xong, 3 * 86400)
+    kq = KD.dong_bo(kho, lambda: dr, tran_byte=0, giu={giu})          # trần 0 = không dọn theo trần; dọn việc xong vẫn chạy
+    assert (kq['chua_len'], kq['co_san_tren_drive']) == (1, 1)         # chua_len ghi lại dấu lượt này
+    assert (kq['xoa_da_xong'], kq['byte_xoa_da_xong'], kq['can_giu']) == (2, 200, 1)
+    assert not kho.duong(xong).is_file() and not kho.duong(chua_len).is_file()
+    assert kho.duong(giu).is_file() and kho.duong(moi_mo).is_file()
+    assert kho.mo(xong).read_bytes() == b'X' * 100
+
+    # không đọc được CSDL (giu=None): chỉ dọn theo trần như trước
+    _cu_di(kho, xong, 3 * 86400)
+    assert KD.dong_bo(kho, lambda: dr, tran_byte=0)['xoa_da_xong'] == 0 and kho.duong(xong).is_file()
+
+
+def test_tep_can_giu_theo_trang_thai_ho_so(phien):
+    from datetime import date
+
+    from trung_tam import mo_hinh as M
+    db = M.DiaBan(ma='tinh_t/xa_giu', ten_tinh='T', ten_xa='Giữ')
+    nd = M.NguoiDung(email='giu@vi.du')
+    phien.add_all([db, nd])
+    phien.flush()
+    po = M.PhienOcr(dia_ban_id=db.id, ma='ocr_thu')
+    phien.add(po)
+    phien.flush()
+    tep = {}
+    for ten in ('pdf_a', 'pdf_b', 'pdf_c', 'pdf_d', 'quet_b', 'quet_e', 'tn_cho', 'tn_xong', 'don_luu', 'don_chuyen', 'don_mo', 'bao_cao'):
+        t = M.Tep(sha256=hashlib.sha256(ten.encode()).hexdigest(), co=10)
+        phien.add(t)
+        phien.flush()
+        tep[ten] = t
+    # hồ sơ OCR: A còn dòng Chưa kiểm, B kiểm xong (Đã kiểm + Loại bỏ), C chưa có dòng nào, D chỉ có dòng Loại bỏ
+    for ma in 'ABCD':
+        hs = M.HoSo(phien_ocr_id=po.id, ma=ma)
+        phien.add(hs)
+        phien.flush()
+        phien.add(M.HoSoTep(ho_so_id=hs.id, ten=f'{ma} - GCN.pdf', tep_id=tep[f'pdf_{ma.lower()}'].id))
+    for ma_dong, ma, tt in (('A#1', 'A', 'Đã kiểm'), ('A#2', 'A', 'Chưa kiểm'), ('B#1', 'B', 'Đã kiểm'), ('B#2', 'B', 'Loại bỏ'),
+                            ('D#1', 'D', 'Loại bỏ')):
+        phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=ma_dong, ma_ho_so=ma, trang_thai=tt))
+    # bản quét: B đã OCR; E chưa; bản quét đã OCR nhưng cùng nội dung với PDF của A (còn dở) → vẫn giữ
+    phien.add_all([M.HoSoQuet(dia_ban_id=db.id, don_vi='Thôn A', duong='B/B - GCN.pdf', tep_id=tep['quet_b'].id),
+                   M.HoSoQuet(dia_ban_id=db.id, don_vi='Thôn A', duong='E/E - GCN.pdf', tep_id=tep['quet_e'].id),
+                   M.HoSoQuet(dia_ban_id=db.id, don_vi='Thôn A', duong='B/B - GT.pdf', tep_id=tep['pdf_a'].id)])
+    for tt, ten in (('cho_chuyen', 'tn_cho'), ('da_chuyen', 'tn_xong')):
+        tn = M.TnHoSo(dia_ban_id=db.id, ngay=date(2026, 11, 18), thon='Thôn A', trang_thai=tt)
+        phien.add(tn)
+        phien.flush()
+        phien.add(M.TnTrang(ho_so_id=tn.id, loai='GCN', stt=1, tep_id=tep[ten].id, rong=10, cao=10))
+    for tt, ten in (('da_luu', 'don_luu'), ('da_chuyen', 'don_chuyen')):
+        phien.add(M.DonDkdd(dia_ban_id=db.id, ma_khach=ten, ma='X 1', khoa_ma='X1', thon='Thôn A', ngay_luu=date(2026, 11, 18),
+                            trang_thai=tt, nguon='may_tinh', tep_don_id=tep[ten].id))
+    phien.add(M.DonMo(dia_ban_id=db.id, nguoi_dung_id=nd.id, anh={'truoc': {'tep_id': tep['don_mo'].id, 'sha256': 'x'}}))
+    phien.flush()
+
+    giu = KD.tep_can_giu(phien.connection())
+    mong = {tep[t].sha256 for t in ('pdf_a', 'pdf_c', 'quet_e', 'tn_cho', 'don_luu', 'don_mo')}
+    khong = {tep[t].sha256 for t in ('pdf_b', 'pdf_d', 'quet_b', 'tn_xong', 'don_chuyen', 'bao_cao')}
+    assert mong <= giu and not (khong & giu)
