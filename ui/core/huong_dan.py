@@ -664,6 +664,11 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      'Người thứ hai cùng thửa, hay thửa thứ hai cùng người, thêm dòng thế nào?',
      '''Bấm **Thêm dòng chép** (nút ＋ cuối form, rê chuột xem tên): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh, *Chưa kiểm*), rồi chuyển sang dòng đó để sửa.'''),
     (NHOM_RA_SOAT,
+     'Sửa cả hồ sơ một lần (chế độ Bảng) thế nào?',
+     '''Bấm nút **Chuyển sang Bảng** (biểu tượng bảng, cạnh nút đổi bên form ↔ ảnh; trang nhớ lựa chọn): bên trái thành bảng mọi dòng của hồ sơ đang xem (GCN nhiều thửa thì mỗi thửa một dòng; dòng đã kiểm cũng hiện). Sửa thẳng trong ô — rời ô là ô nhận giá trị, ô đã sửa tô vàng; bấm vào ô của dòng nào thì khung ảnh theo dòng đó. Bấm **Lưu, Đã kiểm cả hồ sơ** (`Ctrl+Enter`): mọi dòng được lưu và thành *Đã kiểm*, trừ dòng đang *Loại bỏ* (đổi ở cột *Trạng thái* trước khi Lưu); lưu xong trang sang hồ sơ kế.
+
+**Đồng bộ thửa** chép các cột thửa (V, W, X, AY, loại đất – diện tích – nguồn gốc 1/2/3) từ dòng đầu của mỗi thửa sang các dòng cùng thửa (cùng tờ T và thửa U trên GCN) — chưa ghi gì, bấm Lưu mới ghi. Các dòng cùng thửa khác nhau ở cột thửa thì ô lệch tô cam và trên bảng có câu cảnh báo; vẫn Lưu được nếu GCN ghi khác thật. Phần đã gõ dùng chung với form: chuyển Form ↔ Bảng không mất gì.'''),
+    (NHOM_RA_SOAT,
      'Gõ ô ngày (D, J), giới tính (K), loại đất (Z, AE, AJ) thế nào?',
      '''- Ô **D** chọn ngày trên lịch (gõ được `dd/mm/yyyy`, mọi năm).
 - Ô **J** (ngày sinh) gõ hoặc dán tự do: ngày viết kiểu nào (`15/3/1965`, `15-03-1965`, `15031965`, `1965-03-15`) cũng tự thành `15/03/1965` — dán thì đổi ngay, gõ thì đổi khi Lưu; chỉ có năm thì gõ năm (`1965`); chữ khác giữ nguyên như gõ (Bước 5 tính là chưa đủ ngày, như năm trơn).
