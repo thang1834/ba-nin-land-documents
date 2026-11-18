@@ -214,10 +214,21 @@ def ghi_bang(phien, po, bang, tep_bang, may_doc, ban_ghi=None):
     """Bảng rà soát `bang` của phiên trong CSDL → file xlsx `tep_bang` (review.write_review rồi update_review trạng thái + ghi chú
     người kiểm) → số dòng. Thứ tự dòng như bảng xlsx gốc (dòng nhập theo thứ tự file, dòng thêm sau ở cuối = thứ tự id). Cột bảng gốc
     không có (RS.KHONG_COT) = "giữ giá trị máy đọc": bảng dựng lại có đủ cột nên ô đó điền đúng giá trị máy đọc (may_doc)."""
-    ra_soat, review = RS.loi()
     if ban_ghi is None:
         ban_ghi = RS.doc_bang(phien, po.id, bang)
-    dong = _dong_du_cot(ban_ghi, may_doc)
+    return ghi_tep_bang(tep_bang, _dong_du_cot(ban_ghi, may_doc))
+
+
+def dong_de_keo(phien, po, bang):
+    """Dòng của bảng rà soát như ghi_bang ghi ra file (đủ cột, thứ tự bảng gốc) — cho day_len --keo-ra-soat ghi lại ở máy quản trị bằng
+    ghi_tep_bang. [] khi bảng không có dòng."""
+    ban_ghi = RS.doc_bang(phien, po.id, bang)
+    return _dong_du_cot(ban_ghi, may_doc_cua_bang(phien, po, ban_ghi))
+
+
+def ghi_tep_bang(tep_bang, dong):
+    """Dòng bảng (dạng review.read_review(full=True)) → file xlsx rà soát `tep_bang` → số dòng."""
+    ra_soat, review = RS.loi()
     Path(tep_bang).parent.mkdir(parents=True, exist_ok=True)
     review.write_review(tep_bang, [ra_soat.hang_cho_canh_bao(d) for d in dong], [], {})
     da_sua = {d['_id']: {'_trang_thai': d['_trang_thai'], '_ghi_chu': d['_ghi_chu_kiem']} for d in dong
