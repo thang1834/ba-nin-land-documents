@@ -103,7 +103,8 @@ def test_ten_cua_app_chuyen_sang_ten_cua_ban_web(app_thu, may_khach, ban_dung):
     của bản web, giữ đường dẫn + truy vấn; API và liên kết ghép /?ghep= không chuyển."""
     app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_goc='https://banin.id.vn')
     for duong, dich in (('/', 'https://banin.id.vn/'), ('/lam-viec', 'https://banin.id.vn/lam-viec'),
-                        ('/lam-viec/ra_soat_ocr?a=1', 'https://banin.id.vn/lam-viec/ra_soat_ocr?a=1')):
+                        ('/lam-viec/ra_soat_ocr?a=1', 'https://banin.id.vn/lam-viec/ra_soat_ocr?a=1'),
+                        ('/lam-viec/chup?ghep=ma-ghep', 'https://banin.id.vn/lam-viec/chup?ghep=ma-ghep')):
         r = may_khach.get(duong, follow_redirects=False)
         assert r.status_code == 307 and r.headers['location'] == dich, duong
     assert may_khach.get('/?ghep=ma-ghep', follow_redirects=False).status_code == 200
@@ -111,6 +112,8 @@ def test_ten_cua_app_chuyen_sang_ten_cua_ban_web(app_thu, may_khach, ban_dung):
     app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_goc='http://testserver')     # đang ở đúng tên
     assert may_khach.get('/', follow_redirects=False).status_code == 200
     r = may_khach.get('/lam-viec/', follow_redirects=False)
+    assert r.status_code == 200 and '<base href="/lam-viec/">' in r.text
+    r = may_khach.get('/lam-viec/chup?ghep=ma-ghep', follow_redirects=False)        # trang Chụp CCCD + ký: cùng index.html
     assert r.status_code == 200 and '<base href="/lam-viec/">' in r.text
     trang = may_khach.get('/').text
     assert trang.index('Vào làm việc') < trang.index('Tải app Windows')                              # nút chính lên đầu

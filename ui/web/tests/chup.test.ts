@@ -1,0 +1,173 @@
+// Trang Chụp CCCD + ký của bản web (components/chup — 18/11/2026): phần thuần, đổi mã ghép lấy phiên, trang đọc đơn đang mở và gửi ảnh.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
+import ui from '@nuxt/ui/vue-plugin'
+import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
+import { TooltipProvider } from 'reka-ui'
+import { _datMoiTruong } from '../src/api/trung-tam'
+import { _datFetchWeb, dangNhapMaGhep, KHOA_PHIEN, KHOA_THIET_BI, phienWeb, tenThietBi, web } from '../src/api/web'
+import {
+  cauDaGui, chuanDon, coGianNet, diemKy, KHOA_DIA_BAN_CHUP, laTrangChup, maGhepTuUrl, trangThaiMuc,
+} from '../src/components/chup/chup'
+import TrangChup from '../src/components/chup/TrangChup.vue'
+
+const MA = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345'
+
+function json(than: unknown, status = 200) {
+  return new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
+}
+function datBase(href: string | null) {
+  document.head.querySelectorAll('base').forEach(b => b.remove())
+  if (href) {
+    const b = document.createElement('base')
+    b.href = href
+    document.head.prepend(b)
+  }
+}
+
+beforeEach(() => {
+  sessionStorage.clear()
+  localStorage.clear()
+  web.canDangNhap = false
+})
+afterEach(() => {
+  datBase(null)
+  history.replaceState(null, '', '/')
+})
+
+describe('phần thuần', () => {
+  it('nhận trang chụp và mã trên địa chỉ', () => {
+    expect(laTrangChup('/lam-viec/chup')).toBe(true)
+    expect(laTrangChup('/lam-viec/chup/')).toBe(true)
+    expect(laTrangChup('/lam-viec/nhap_don')).toBe(false)
+    expect(laTrangChup('/chup')).toBe(false)
+    expect(maGhepTuUrl(`?ghep=${MA}`)).toBe(MA)
+    expect(maGhepTuUrl('?ghep=ngan')).toBeNull()
+    expect(maGhepTuUrl('?ghep=<script>aaaaaaaaaaaaaaaaaaaa')).toBeNull()
+    expect(maGhepTuUrl('')).toBeNull()
+  })
+
+  it('nhãn từng ảnh và câu sau khi gửi', () => {
+    const don = chuanDon({ id: '9', anh: { truoc: { cat: true }, sau: { cat: false, canh_bao: ['Chụp lại cho rõ'] }, chu_ky: { cat: false } } })
+    expect(don.id).toBe(9)
+    expect(trangThaiMuc(don, 'truoc')).toMatchObject({ co: true, mau: 'success', nhan: 'Đã cắt thẻ' })
+    expect(trangThaiMuc(don, 'sau')).toMatchObject({ mau: 'warning', nhan: 'Chưa cắt được thẻ', canhBao: ['Chụp lại cho rõ'] })
+    expect(trangThaiMuc(don, 'chu_ky')).toMatchObject({ mau: 'success', nhan: 'Đã ký' })
+    expect(trangThaiMuc(null, 'truoc')).toMatchObject({ co: false, nhan: 'Chưa có' })
+    expect(cauDaGui(don, 'truoc')).toEqual({ cau: 'Mặt trước: đã cắt thẻ', muc: 'success' })
+    expect(cauDaGui(don, 'sau')).toEqual({ cau: 'Chụp lại cho rõ', muc: 'warning' })
+    expect(cauDaGui(don, 'chu_ky')).toEqual({ cau: 'Đã gửi chữ ký', muc: 'success' })
+  })
+
+  it('toạ độ ký: khung thường và khung quay 90° (cầm dọc)', () => {
+    const hop = { left: 10, top: 20, right: 210, width: 200, height: 100 }
+    expect(diemKy(110, 70, hop, false, 400, 200)).toEqual([200, 100])
+    // quay: chiều ngang canvas chạy dọc màn hình; hộp bao trên màn hình rộng 100 (cao canvas), cao 400 (rộng canvas)
+    const quay = { left: 0, top: 0, right: 100, width: 100, height: 400 }
+    expect(diemKy(100, 0, quay, true, 400, 100)).toEqual([0, 0])            // góc trên phải màn hình = gốc canvas
+    expect(diemKy(0, 400, quay, true, 400, 100)).toEqual([400, 100])
+  })
+
+  it('đổi cỡ khung: nét co giãn đều, ở giữa', () => {
+    const [n] = coGianNet([{ r: 4, d: [[0, 0], [100, 50]] }], [100, 50], [400, 100])
+    expect(n).toEqual({ r: 8, d: [[100, 0], [300, 100]] })
+    expect(coGianNet([{ r: 4, d: [[1, 1]] }], [0, 0], [10, 10])[0]!.d).toEqual([[1, 1]])
+  })
+})
+
+describe('đổi mã ghép', () => {
+  beforeEach(() => datBase('/lam-viec/'))
+
+  it('thiết bị loại web, phiên của thẻ, trả địa bàn của mã', async () => {
+    const gui: unknown[] = []
+    _datFetchWeb(async (url, init) => {
+      gui.push([String(url), JSON.parse(String(init?.body))])
+      return json({ phien: 'p-dt', thiet_bi_id: 51, het_han_luc: '', nguoi: { email: 'a@gmail.com' }, dia_ban_id: 5 })
+    })
+    expect(await dangNhapMaGhep(MA)).toBe(5)
+    expect(gui[0]).toEqual(['/api/v1/dang-nhap/ma-ghep', { ma: MA, thiet_bi: { ten: tenThietBi(), loai: 'web' } }])
+    expect(sessionStorage.getItem(KHOA_PHIEN)).toBe('p-dt')
+    expect(localStorage.getItem(KHOA_THIET_BI)).toBe('51')
+  })
+})
+
+describe('trang Chụp CCCD, ký', () => {
+  beforeEach(() => datBase('/lam-viec/'))
+
+  function gan() {
+    return mount(defineComponent({ render: () => h(TooltipProvider, null, () => [h(TrangChup), h(OverlayProvider)]) }),
+      { global: { plugins: [ui] }, attachTo: document.body })
+  }
+
+  it('quét mã → bỏ mã khỏi địa chỉ, hiện đơn đang mở, gửi ảnh vào đơn đó; máy tính mở đơn mới → trang theo', async () => {
+    history.replaceState(null, '', `/lam-viec/chup?ghep=${MA}`)
+    _datFetchWeb(async () => json({ phien: 'p-dt', thiet_bi_id: 51, nguoi: { email: 'a@gmail.com' }, dia_ban_id: 5 }))
+    const goi: { duong: string; form?: Record<string, string> }[] = []
+    let donId = 9
+    _datMoiTruong(async (url, init) => {
+      const duong = new URL(String(url)).pathname
+      if (init?.body instanceof FormData) {
+        goi.push({ duong, form: { don_id: String(init.body.get('don_id')), loai: String(init.body.get('loai')) } })
+        return json({ id: '9', rev: 3, anh: { truoc: { cat: true }, sau: { cat: true } }, cccd: { ho_ten: 'Người Thử' } })
+      }
+      goi.push({ duong })
+      return json(donId === 9 ? { id: 9, rev: 2, anh: { truoc: { cat: true } }, cccd: { so: '', ho_ten: 'Người Thử', nguon: 'qr' } }
+        : { id: donId, rev: 1, anh: {}, cccd: { so: '', ho_ten: '', nguon: '' } })
+    }, null)
+    URL.createObjectURL = vi.fn(() => 'blob:xem')
+    URL.revokeObjectURL = vi.fn()
+    const w = gan()
+    await flushPromises()
+    expect(location.search).toBe('')
+    expect(phienWeb()).toBe('p-dt')
+    expect(sessionStorage.getItem(KHOA_DIA_BAN_CHUP)).toBe('5')
+    expect(goi[0]).toEqual({ duong: '/api/v1/dia-ban/5/don-mo' })
+    expect(w.text()).toContain('Người Thử')
+    expect(w.text()).toContain('Đã cắt thẻ')
+    expect(w.text()).toContain('Chụp mặt sau')
+    // chụp mặt sau: input file capture=environment
+    const o = w.findAll('input[type="file"]')
+    expect(o).toHaveLength(2)
+    expect(o[1]!.attributes('capture')).toBe('environment')
+    Object.defineProperty(o[1]!.element, 'files', { value: [new File([new Uint8Array([0xff, 0xd8, 0xff])], 's.jpg', { type: 'image/jpeg' })],
+      configurable: true })
+    await o[1]!.trigger('change')
+    await flushPromises()
+    expect(goi.at(-1)).toEqual({ duong: '/api/v1/dia-ban/5/nhap-don/anh', form: { don_id: '9', loai: 'sau' } })
+    expect(w.text()).toContain('Chụp lại')
+    // máy tính bấm Đơn mới → trang hiện lại thì đọc đơn đang mở mới
+    donId = 10
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(w.text()).not.toContain('Người Thử')
+    expect(w.text()).toContain('Chụp mặt trước')
+    w.unmount()
+  })
+
+  it('không mã, chưa có phiên → nhắc quét mã; mã đã dùng → câu rõ', async () => {
+    history.replaceState(null, '', '/lam-viec/chup')
+    let w = gan()
+    await flushPromises()
+    expect(w.text()).toContain('Quét mã trên máy tính')
+    w.unmount()
+    history.replaceState(null, '', `/lam-viec/chup?ghep=${MA}`)
+    _datFetchWeb(async () => json({ ma: 'token_sai', loi: 'Mã ghép sai' }, 401))
+    w = gan()
+    await flushPromises()
+    expect(w.text()).toContain('Mã đã dùng hoặc hết hạn')
+    expect(phienWeb()).toBeNull()
+    w.unmount()
+  })
+
+  it('chưa có đơn đang mở → nhắc mở Nhập đơn trên máy tính', async () => {
+    sessionStorage.setItem(KHOA_PHIEN, 'p-dt')
+    sessionStorage.setItem(KHOA_DIA_BAN_CHUP, '5')
+    history.replaceState(null, '', '/lam-viec/chup')
+    _datMoiTruong(async () => json({ id: null }), null)
+    const w = gan()
+    await flushPromises()
+    expect(w.text()).toContain('Chưa có đơn đang mở')
+    w.unmount()
+  })
+})
