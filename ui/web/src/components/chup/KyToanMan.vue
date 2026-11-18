@@ -1,0 +1,135 @@
+<script setup lang="ts">
+// Khung ký toàn màn hình của trang Chụp CCCD + ký (TrangChup.vue) — như khối ký toàn màn hình của trang điện thoại 8510 cũ (13/11/2026):
+// phủ kín màn hình; điện thoại cầm dọc (hay khóa xoay) thì cả khối quay 90° bằng CSS để khung ký nằm theo chiều dài màn hình, toạ độ chạm
+// đổi theo (chup.ts diemKy). Nét giữ dạng điểm: xoay máy / đổi cỡ thì vẽ lại vừa khung mới (coGianNet). Ngón thứ hai chạm lúc đang ký bị
+// bỏ qua. Gửi chữ ký → PNG nền trong suốt, nét đen (máy chủ cắt sát nét).
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { bieuTuong } from '../../bieu-tuong'
+import { coGianNet, type Diem, diemKy, doDayNet, type Net } from './chup'
+
+const mo = defineModel<boolean>('open', { default: false })
+const props = defineProps<{ dang?: boolean }>()
+const emit = defineEmits<{ xong: [anh: Blob] }>()
+
+const khung = ref<HTMLCanvasElement | null>(null)
+const cac = ref<Net[]>([])
+const xoay = ref(false)
+const co = computed(() => cac.value.length > 0)
+let net: Net | null = null
+let tro: number | null = null
+
+const tiLe = () => window.devicePixelRatio || 1
+function veLai() {
+  const c = khung.value
+  const g = c?.getContext('2d')
+  if (!c || !g) return
+  g.clearRect(0, 0, c.width, c.height)
+  g.strokeStyle = g.fillStyle = '#000'
+  g.lineCap = 'round'
+  g.lineJoin = 'round'
+  for (const n of cac.value) {
+    g.lineWidth = n.r
+    const [a, b] = n.d[0]!
+    g.beginPath()
+    g.arc(a, b, n.r / 2, 0, Math.PI * 2)
+    g.fill()
+    if (n.d.length < 2) continue
+    g.beginPath()
+    g.moveTo(a, b)
+    for (const [x, y] of n.d.slice(1)) g.lineTo(x, y)
+    g.stroke()
+  }
+}
+// Cỡ canvas theo cỡ khung trên màn hình (clientWidth / clientHeight không tính phép quay) × tỉ lệ điểm ảnh
+function khoiTao() {
+  xoay.value = window.innerHeight > window.innerWidth
+  void nextTick(() => {
+    const c = khung.value
+    if (!c) return
+    const w = Math.round(c.clientWidth * tiLe()), h = Math.round(c.clientHeight * tiLe())
+    if (!w || !h || (c.width === w && c.height === h)) return
+    cac.value = coGianNet(cac.value, [c.width, c.height], [w, h])
+    c.width = w
+    c.height = h
+    veLai()
+  })
+}
+watch(mo, m => {
+  if (m) {
+    cac.value = []
+    window.addEventListener('resize', khoiTao)
+    khoiTao()
+  } else window.removeEventListener('resize', khoiTao)
+}, { immediate: true })
+onBeforeUnmount(() => window.removeEventListener('resize', khoiTao))
+
+function diem(e: PointerEvent): Diem {
+  const c = khung.value!
+  return diemKy(e.clientX, e.clientY, c.getBoundingClientRect(), xoay.value, c.width, c.height)
+}
+function bam(e: PointerEvent) {
+  if (!khung.value || props.dang || net) return
+  e.preventDefault()
+  tro = e.pointerId
+  try { khung.value.setPointerCapture(tro) } catch { /* con trỏ đã nhả */ }
+  net = { r: doDayNet(khung.value.clientHeight, tiLe()), d: [diem(e)] }
+  cac.value = [...cac.value, net]
+  veLai()
+}
+function keo(e: PointerEvent) {
+  if (!net || e.pointerId !== tro) return
+  e.preventDefault()
+  const gop = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []      // đủ mọi điểm giữa hai khung hình
+  for (const p of gop.length ? gop : [e]) net.d.push(diem(p))
+  veLai()
+}
+function tha(e: PointerEvent) {
+  if (e.pointerId !== tro) return
+  net = null
+  tro = null
+}
+function hoanTac() {
+  cac.value = cac.value.slice(0, -1)
+  veLai()
+}
+function xoa() {
+  cac.value = []
+  veLai()
+}
+function gui() {
+  if (!co.value) return
+  khung.value?.toBlob(b => { if (b) emit('xong', b) }, 'image/png')
+}
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="mo" class="ky-tm" :class="{ 'ky-tm--xoay': xoay }" role="dialog" aria-label="Ký toàn màn hình">
+      <div class="ky-tm__thanh">
+        <UButton label="Thôi" :icon="bieuTuong('dong')" color="neutral" variant="ghost" @click="mo = false" />
+        <span class="flex-1" />
+        <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" aria-label="Hoàn tác" :disabled="!co || dang" @click="hoanTac" />
+        <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" aria-label="Xóa hết" :disabled="!co || dang" @click="xoa" />
+        <UButton label="Gửi chữ ký" color="primary" :disabled="!co" :loading="dang" @click="gui" />
+      </div>
+      <div class="ky-tm__khung">
+        <span v-if="!co" class="ky-tm__goi-y">Ký vào đây</span>
+        <canvas ref="khung" class="ky-tm__canvas" aria-label="Khung ký"
+                @pointerdown="bam" @pointermove="keo" @pointerup="tha" @pointercancel="tha" />
+      </div>
+    </div>
+  </Teleport>
+</template>
+
+<style scoped>
+.ky-tm { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #fff; }
+/* cầm dọc: quay 90° quanh góc trên trái, đặt ở mép phải → khối rộng bằng chiều cao màn hình */
+.ky-tm--xoay { inset: 0 auto auto 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg); }
+.ky-tm__thanh { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--ui-border); }
+.ky-tm__khung { position: relative; flex: 1; min-height: 0; }
+.ky-tm__khung::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 28%; border-bottom: 1px solid var(--ui-border-accented);
+  pointer-events: none; }
+.ky-tm__goi-y { position: absolute; left: 0; right: 0; bottom: calc(28% + 8px); text-align: center; font-size: 20px;
+  color: var(--ui-text-dimmed); pointer-events: none; }
+.ky-tm__canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; }
+</style>
