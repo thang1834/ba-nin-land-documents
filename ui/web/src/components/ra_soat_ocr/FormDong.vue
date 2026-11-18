@@ -3,9 +3,11 @@
 // ngang trong hàng), nhãn "<chữ cột> · <tên cột>" + 🟨 khi ô tô vàng. Giá trị form là CHỮ THÔ (bản nháp do trang giữ — `nhap`); máy chủ
 // đổi kiểu khi Lưu (ô lịch D, ô J gõ / dán tự do, diện tích dấu chấm, giới tính chưa chọn = giữ, loại đất chữ hoa, C của dòng đơn).
 // Bấm / đưa tiêu điểm vào ô dữ liệu → phát `tieu-diem(cột)` (khung ảnh tới ô). Enter trong ô chữ = Lưu; Enter trong ô có danh sách gợi ý
-// chỉ nhận giá trị.
+// chỉ nhận giá trị. Ô có gợi ý là OChon (18/11/2026 — thay <datalist> của trình duyệt: Chrome cắt chữ mục dài, người dùng: "hiển thị chưa
+// đủ nội dung nên không nhìn được để chọn"): danh sách rộng ít nhất bằng ô, mục dài tự xuống dòng, gõ tay giá trị ngoài danh sách vẫn được.
 import { computed } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
+import OChon from '../chung/OChon.vue'
 import { chuanNgay, CHUA, DA, LOAI, type DongRs, type NhapForm } from './ra-soat'
 
 type BoCuc = [string[], (number | string)[]][]
@@ -30,17 +32,15 @@ function nhan(c: string) {
   return `${c} · ${props.tenCot[c] ?? c}` + (props.dong._yellow.includes(c) ? ' 🟨' : '')
 }
 function danhSach(c: string) {
-  if (COT_LOAI_DAT.includes(c)) return props.goiY.loai_dat.filter(Boolean)
-  if (c === 'X') return props.goiY.dia_chi
-  return props.goiY.co_dinh[c] ?? []
+  const ds = COT_LOAI_DAT.includes(c) ? props.goiY.loai_dat : c === 'X' ? props.goiY.dia_chi : props.goiY.co_dinh[c] ?? []
+  return [...new Set(ds.filter(Boolean))]                   // OChon lấy giá trị làm khóa từng mục: bỏ trùng, bỏ rỗng
 }
 function coGoiY(c: string) {
   return COT_LOAI_DAT.includes(c) || COT_CHON.includes(c)
 }
 
-function enter(e: KeyboardEvent, c: string) {
-  if (e.isComposing || e.ctrlKey || e.metaKey || e.shiftKey) return
-  if (coGoiY(c)) return                                       // ô có gợi ý: Enter chỉ nhận giá trị, không gửi form (05 mục 3.6)
+function enter(e: KeyboardEvent) {
+  if (e.isComposing || e.ctrlKey || e.metaKey || e.shiftKey) return    // ô có gợi ý (OChon) không gọi hàm này: Enter chỉ nhận giá trị (05 mục 3.6)
   e.preventDefault()
   emit('luu', 'luu')
 }
@@ -77,21 +77,18 @@ const TOOLTIP_THEM = 'Thêm dòng chép: lưu ô đã sửa của dòng này (n�
         <span class="nhan">{{ nhan(c) }}</span>
         <!-- D: ô lịch dd/mm/yyyy, năm 1800–2100 -->
         <input v-if="c === 'D'" v-model="nhap.o.D" type="date" min="1800-01-01" max="2100-12-31" :title="dong._goi_y_D || undefined"
-               @keydown.enter="enter($event, c)" />
+               @keydown.enter="enter($event)" />
         <!-- J: gõ / dán tự do (#133): dán ngày kiểu khác → dd/mm/yyyy ngay -->
         <input v-else-if="c === 'J'" v-model="nhap.o.J" placeholder="dd/mm/yyyy hoặc năm" :title="TOOLTIP_J" @paste="danJ"
-               @keydown.enter="enter($event, c)" />
+               @keydown.enter="enter($event)" />
         <!-- K: Nam / Nữ; chưa chọn = giữ nguyên giá trị cũ -->
         <span v-else-if="c === 'K'" class="gioi-tinh" role="radiogroup" :aria-label="nhan(c)">
           <button v-for="g in ['Nam', 'Nữ']" :key="g" type="button" role="radio" :aria-checked="nhap.o.K === g" :class="{ on: nhap.o.K === g }"
                   @click.prevent="chonGioiTinh(g)">{{ g }}</button>
         </span>
         <input v-else-if="c === 'C' && dong.la_dong_don" :value="nhap.o.C" disabled :title="TOOLTIP_C" />
-        <template v-else-if="coGoiY(c)">
-          <input v-model="nhap.o[c]" :list="`gy-${c}`" :class="{ hoa: COT_LOAI_DAT.includes(c) }" @keydown.enter="enter($event, c)" />
-          <datalist :id="`gy-${c}`"><option v-for="x in danhSach(c)" :key="x" :value="x" /></datalist>
-        </template>
-        <input v-else v-model="nhap.o[c]" :inputmode="NUM.includes(c) ? 'decimal' : undefined" @keydown.enter="enter($event, c)" />
+        <OChon v-else-if="coGoiY(c)" v-model="nhap.o[c]" :items="danhSach(c)" :aria-label="nhan(c)" :class="{ hoa: COT_LOAI_DAT.includes(c) }" />
+        <input v-else v-model="nhap.o[c]" :inputmode="NUM.includes(c) ? 'decimal' : undefined" @keydown.enter="enter($event)" />
       </label>
     </div>
 
@@ -103,7 +100,7 @@ const TOOLTIP_THEM = 'Thêm dòng chép: lưu ô đã sửa của dòng này (n�
     </div>
     <div class="cuoi">
       <input v-model="nhap.gc" class="ghi-chu" placeholder="Ghi chú người kiểm" aria-label="Ghi chú người kiểm"
-             @keydown.enter="enter($event, '_gc')" />
+             @keydown.enter="enter($event)" />
       <UTooltip text="Lưu" :kbds="['meta', 'enter']">
         <UButton :icon="bieuTuong('save')" color="primary" :loading="dang" aria-label="Lưu" block @click="emit('luu', 'luu')" />
       </UTooltip>
@@ -129,6 +126,10 @@ const TOOLTIP_THEM = 'Thêm dòng chép: lưu ô đã sửa của dòng này (n�
 .o input:focus, .ghi-chu:focus { outline: 2px solid var(--gtdd-chinh); outline-offset: -1px; }
 .o input:disabled { background: var(--gtdd-nen-phu); color: #6b7280; }
 .o input.hoa { text-transform: uppercase; }
+/* ô có gợi ý (OChon): cùng cỡ, cùng viền với các ô chữ của form */
+.o :deep(.o-chon__o) { height: 34px; border-radius: 8px; padding: 0 26px 0 8px; background: #fff; }
+.o :deep(.o-chon__o:focus) { outline: 2px solid var(--gtdd-chinh); outline-offset: -1px; border-color: var(--gtdd-vien); box-shadow: none; }
+.o .hoa :deep(.o-chon__o) { text-transform: uppercase; }
 .gioi-tinh { display: grid; grid-template-columns: 1fr 1fr; height: 34px; border: 1px solid var(--gtdd-vien); border-radius: 8px; overflow: hidden; }
 .gioi-tinh button { font-size: 14px; color: #4b5563; }
 .gioi-tinh button + button { border-left: 1px solid var(--gtdd-vien); }

@@ -7,6 +7,7 @@ import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
+import { TooltipProvider } from 'reka-ui'
 import { _datInvoke } from '../src/api/app-ba-nin'
 import { _datFetch, api, LoiApi } from '../src/api/client'
 import { layHoiDap } from '../src/api/hoi-dap'
@@ -18,6 +19,7 @@ import {
   _datFetchWeb, chonDiaBanDau, CHI_TRONG_APP, dangNhapGoogle, datPhienWeb, KHOA_DIA_BAN, KHOA_PHIEN, KHOA_THIET_BI, KHOA_THON, khoiDongWeb,
   MUC_QUAN_TRI_WEB, nguCanhWeb, nhoThon, phienWeb, tenThietBi, thonDaNho, TRANG_WEB, trongAppWeb, web,
 } from '../src/api/web'
+import AppShell from '../src/components/chung/AppShell.vue'
 import ChonDiaBanWeb from '../src/components/chung/ChonDiaBanWeb.vue'
 import { useHoiRoiTrang } from '../src/components/chung/hoi-roi-trang'
 import { apNguCanh, qt } from '../src/components/quan_tri_dia_ban/nguon'
@@ -108,6 +110,28 @@ describe('chế độ web', () => {
     expect(phienWeb()).toBeNull()
     expect(web.canDangNhap).toBe(true)
     expect(await layPhien()).toBeNull()
+  })
+
+  it('đăng nhập xong trên màn đăng nhập: vỏ tự khởi động, không treo ở "Đang mở giao diện…" tới khi F5 (18/11/2026)', async () => {
+    _datFetchWeb(async () => json({ google_client_id: '' }))
+    const goi: string[] = []
+    _datMoiTruong(async (url) => {
+      goi.push(new URL(String(url)).pathname)
+      return String(url).endsWith('/api/v1/toi') ? json({ nguoi: { email: 'a@gmail.com', vai: 'thuong' } }) : json(DB)
+    }, null)
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => h('p', 'trang') } }] })
+    await router.push('/tien_do')
+    // UTooltip cần TooltipProvider, UModal cần OverlayProvider (trong ứng dụng do UApp cấp)
+    const w = mount(defineComponent({ render: () => h(TooltipProvider, null, () => [h(AppShell), h(OverlayProvider)]) }),
+      { global: { plugins: [ui, router] } })
+    await flushPromises()
+    expect(web.canDangNhap).toBe(true)
+    datPhienWeb('p-3', 'a@gmail.com')                          // màn đăng nhập ghi phiên rồi bị gỡ ngay — không còn ai phát `xong`
+    await flushPromises()
+    expect(goi).toContain('/api/v1/dia-ban')
+    expect(w.text()).not.toContain('Đang mở giao diện')
+    expect(w.text()).toContain('trang')
+    w.unmount()
   })
 
   it('trang Hỏi đáp lấy nội dung từ máy chủ trung tâm, không gọi máy chủ giao diện trên máy', async () => {
