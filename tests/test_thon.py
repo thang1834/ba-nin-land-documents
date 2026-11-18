@@ -356,8 +356,8 @@ def test_buoc5_ca_xa_gom_thon_va_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsy
     so = _so(dia_ban_tam, '5_12', '5_13')
     out = _b5(monkeypatch, capsys, '--ca-xa')
     assert 'Thôn chưa có phiên OCR xong, không có trong báo cáo: Tứ Sơn' in out and 'BIEU 01 2 dòng' in out, out[-2500:]
-    bc = list(config.BAO_CAO_OCR_DIR.glob('BaoCao_ThuThap_OCR_p_*.xlsx'))
-    assert len(bc) == 1, list(config.BAO_CAO_OCR_DIR.iterdir())
+    bc = list(config.thu_muc_ngay(config.BAO_CAO_OCR_DIR).glob('BaoCao_ThuThap_OCR_p_*.xlsx'))     # mỗi ngày một thư mục (18/11/2026)
+    assert len(bc) == 1 and config.file_bao_cao(config.BAO_CAO_OCR_DIR) == bc, list(config.BAO_CAO_OCR_DIR.rglob('*'))
     kiem = json.loads(next((config.BAO_CAO_OCR_DIR / 'log').glob('*_kiem.json')).read_text(encoding='utf-8'))
     assert kiem['phien'] == ['ocr_an_duc', 'ocr_cho_sa'] and kiem['thon_chua_xong'] == ['Tứ Sơn']
     assert kiem['cap_nhat_so']['danh_dau'] == 1 and kiem['cap_nhat_so']['thieu_vw'] == 1, kiem['cap_nhat_so']
