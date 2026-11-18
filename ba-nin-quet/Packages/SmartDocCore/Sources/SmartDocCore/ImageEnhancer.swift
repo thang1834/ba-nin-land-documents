@@ -116,7 +116,9 @@ public enum ImageEnhancer {
             for i in 0..<count {
                 let p = pixels + i * 4
                 // Rec. 709 trên giá trị đã gamma.
-                luma[i] = UInt8(min((54 * Int(p[0]) + 183 * Int(p[1]) + 19 * Int(p[2]) + 128) >> 8, 255))
+                let r: Int = 54 * Int(p[0]), g: Int = 183 * Int(p[1]), b: Int = 19 * Int(p[2])
+                let y: Int = (r + g + b + 128) >> 8
+                luma[i] = UInt8(min(y, 255))
             }
         }
         var luma = [UInt8](repeating: 0, count: count)
