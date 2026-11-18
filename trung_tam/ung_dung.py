@@ -23,6 +23,8 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.state.engine = engine
     app.state.nha_may_phien = csdl.tao_nha_may(engine)
     app.state.kho_tep = kho_drive.tao_kho(cau_hinh)
+    # Drive tài khoản kho cho bản Google Sheet cố định của Báo cáo ngày (trung_tam/bao_cao_drive.py); None: không nối Drive
+    app.state.drive_kho = kho_drive.tao_drive(cau_hinh.kho_drive_token) if cau_hinh.kho_drive_token else None
     gan_bo_bat_loi(app)
     # Mã bản dựng của bản web trên mọi trả lời /api/v1/* (header X-BaNin-Ban-Web — trung_tam/routers/web.py): tab mở bản trước biết có bản mới
     app.add_middleware(web.GanMaBanWeb)

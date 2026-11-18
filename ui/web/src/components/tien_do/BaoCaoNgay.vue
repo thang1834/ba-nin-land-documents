@@ -11,7 +11,11 @@
 // Bản web / app Bá Nin 0.7.0 (17/11/2026): cùng màn hình, gọi máy chủ trung tâm qua nguon.ts (trung_tam/routers/tien_do_bao_cao_ngay.py,
 // cùng khuôn). Khác: ▶ Cập nhật hôm nay xong ngay trong lời gọi (không khung việc / log), câu kết quả hiện bằng toast; tài khoản chỉ có
 // quyền xem địa bàn (`duoc_sua` false) đọc và tải được, các nút ghi khóa.
+// Bản Google Sheet cố định (18/11/2026, chỉ bản web, máy chủ nối Drive — `google_sheet`): nút Mở trên Google Sheets (máy chủ đưa bản mới
+// nhất lên Sheet của địa bàn và cho Gmail người bấm quyền xem) và — người có quyền sửa — hộp Chia sẻ: link, danh sách Gmail xem được,
+// thêm / bỏ một Gmail (trung_tam/bao_cao_drive.py).
 import { computed, reactive, ref, watch } from 'vue'
+import { bieuTuong } from '../../bieu-tuong'
 import { laCong, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { laWeb } from '../../api/la-web'
@@ -41,7 +45,10 @@ interface TrangThaiTrang {
   loi_tom_tat: string; chu_thon: string
   /** Chỉ bản web: tài khoản có quyền sửa địa bàn (không có thì các nút ghi khóa). */
   duoc_sua?: boolean
+  /** Chỉ bản web: máy chủ nối Google Drive — có bản Google Sheet cố định của file. */
+  google_sheet?: boolean
 }
+interface ChiaSe { url: string; nguoi: { email: string; vai: string }[] }
 
 const coWeb = laWeb()
 /** Mệnh đề chỉ cách khai thôn: bản web không có "bản cài" để gửi lại — người không phải quản trị viên nhờ khai ở trang Quản trị. */
@@ -154,6 +161,49 @@ const luuKy = useHanhDong(async () => {
 function hoanTac() {
   if (thon.value) nhap[thon.value.thon] = formTu(thon.value)
 }
+
+// ---- bản Google Sheet (bản web)
+const moSheet = useHanhDong(async () => {
+  const tab = window.open('', '_blank')                  // mở thẻ ngay lúc bấm (sau await trình duyệt chặn cửa sổ bật lên)
+  try {
+    const { url } = await baoCaoNgay.post<{ url: string }>('google-sheet')
+    if (tab) tab.location.href = url
+    else window.open(url, '_blank', 'noopener')
+  } catch (e) {
+    tab?.close()
+    throw e
+  }
+})
+const hopChiaSe = ref(false)
+const chiaSe = ref<ChiaSe | null>(null)
+const emailGo = ref('')
+const napChiaSe = useHanhDong(async () => { chiaSe.value = await baoCaoNgay.get<ChiaSe>('chia-se') })
+function moChiaSe() {
+  hopChiaSe.value = true
+  chiaSe.value = null
+  void napChiaSe.chay()
+}
+const themChiaSe = useHanhDong(async () => {
+  const { cau } = await baoCaoNgay.post<{ cau: string }>('chia-se', { email: emailGo.value.trim() })
+  thongBao(cau, 'success')
+  emailGo.value = ''
+  await napChiaSe.chay()
+})
+const boChiaSe = useHanhDong(async (email: string) => {
+  const { cau } = await baoCaoNgay.boChiaSe<{ cau: string }>(email)
+  thongBao(cau, 'success')
+  await napChiaSe.chay()
+})
+async function chepLink() {
+  if (!chiaSe.value) return
+  try {
+    await navigator.clipboard.writeText(chiaSe.value.url)
+    thongBao('Đã chép link Google Sheet.', 'success')
+  } catch {
+    thongBao('Trình duyệt không cho chép — bôi đen link rồi Ctrl C.', 'warning')
+  }
+}
+
 /** Câu lỗi của một ô số nhập tay (undefined = hợp lệ). */
 const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : undefined
 </script>
@@ -173,8 +223,42 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
 
         <!-- hàng file -->
         <div class="flex flex-wrap items-center justify-end gap-3">
+          <template v-if="tt.google_sheet">
+            <UButton label="Mở trên Google Sheets" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline"
+                     :loading="moSheet.dang.value" @click="moSheet.chay()" />
+            <UButton v-if="!chiXem" label="Chia sẻ" :icon="bieuTuong('share')" color="neutral" variant="outline" @click="moChiaSe" />
+          </template>
           <UButton label="⬇ Tải file báo cáo" color="neutral" variant="outline" :loading="taiFile.dang.value" @click="taiFile.chay()" />
         </div>
+
+        <UModal v-model:open="hopChiaSe" title="Chia sẻ báo cáo trên Google Sheets" :ui="{ content: 'max-w-lg' }">
+          <template #body>
+            <div class="flex flex-col gap-4">
+              <p class="text-sm text-[var(--gtdd-chu-phu)]">
+                Người được chia sẻ mở link bằng Gmail của mình và chỉ xem được. Google Sheet tự cập nhật mỗi lần báo cáo đổi; link không đổi.
+              </p>
+              <KhungCho v-if="!chiaSe" :dong="3" cau="Đang đọc danh sách chia sẻ…" />
+              <template v-else>
+                <div class="flex gap-2">
+                  <UInput :model-value="chiaSe.url" readonly class="flex-1" aria-label="Link Google Sheet" @focus="($event.target as HTMLInputElement).select()" />
+                  <UButton label="Chép link" :icon="bieuTuong('content_copy')" color="neutral" variant="outline" @click="chepLink" />
+                </div>
+                <ul class="flex flex-col divide-y divide-[var(--gtdd-vien)] rounded-xl border border-[var(--gtdd-vien)]">
+                  <li v-for="n in chiaSe.nguoi" :key="n.email" class="flex items-center gap-3 px-3 py-2 text-sm">
+                    <span class="flex-1 truncate">{{ n.email }}</span>
+                    <span class="text-[var(--gtdd-chu-phu)]">{{ n.vai === 'owner' ? 'Chủ (tài khoản kho)' : n.vai === 'reader' ? 'Xem' : 'Sửa' }}</span>
+                    <UButton v-if="n.vai !== 'owner'" label="Bỏ" color="neutral" variant="ghost" size="xs"
+                             :loading="boChiaSe.dang.value" @click="boChiaSe.chay(n.email)" />
+                  </li>
+                </ul>
+                <form class="flex gap-2" @submit.prevent="emailGo.trim() && themChiaSe.chay()">
+                  <UInput v-model="emailGo" type="email" placeholder="Gmail của người cần xem" class="flex-1" aria-label="Gmail cần chia sẻ" />
+                  <UButton type="submit" label="Chia sẻ" color="primary" :loading="themChiaSe.dang.value" :disabled="!emailGo.trim()" />
+                </form>
+              </template>
+            </div>
+          </template>
+        </UModal>
 
         <!-- cập nhật: nút chạy / đang chạy / vừa xong -->
         <div v-if="!viecTrangDangChay" class="flex flex-wrap items-center gap-4">
