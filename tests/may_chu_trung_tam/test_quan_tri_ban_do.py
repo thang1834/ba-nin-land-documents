@@ -10,7 +10,9 @@ from sqlalchemy import select
 from trung_tam import mo_hinh as M
 from trung_tam import tho
 
-from .test_ban_do import _thua
+from core import ban_do as BD
+
+from .test_ban_do import _day, _thua, ban_do_gia, tren_may_chu  # noqa: F401 — fixture dùng chung
 from .test_buoc_1 import _dua_dia_ban, goc  # noqa: F401 — fixture dùng chung
 from .test_day_len import kho  # noqa: F401
 from .test_may_tho import tho_khach  # noqa: F401
@@ -113,3 +115,40 @@ def test_quan_tri_bo_ban_do_tren_may_chu(phien, may_khach, vao, goc, kho, tho_kh
     assert may_khach.post(f'{url}/bo', headers=admin, json={'ten': 'Bộ A'}).json() == {'ma': 'bo_a'}
     assert may_khach.get(f'{url}/bo', headers=admin).json() == {'so_dgn': {'bo_b': 0, 'bo_a': 0}}
     assert may_khach.get(f'{url}/bo/file', headers=admin, params={'ma': 'bo_a'}).json()['khong_ro'] == []
+
+
+def test_day_len_giu_bo_lam_tren_web(tren_may_chu, ban_do_gia, tmp_path, may_khach, phien):
+    """Lượt day_len sau khi quản trị viên làm bộ trên bản web (như khai báo địa bàn / danh sách đã làm): bộ chỉ có trên máy chủ không bị
+    xóa, bộ sửa trên web không bị đè, bộ bỏ trên web không được tạo lại (tờ của nó không tải), bộ chính đặt trên web giữ — mỗi chỗ một dòng
+    • trong log; bộ mới / sửa ở máy quản trị mà web không đụng vẫn lên; --ghi-de-bo-ban-do thay bằng danh sách của máy quản trị."""
+    admin, db_id, get = tren_may_chu
+    url = f'/api/v1/dia-ban/{db_id}/quan-tri-ban-do'
+    assert may_khach.post(f'{url}/bo', headers=admin, json={'ten': 'Bộ Web'}).json() == {'ma': 'bo_web'}
+    assert may_khach.put(f'{url}/bo', headers=admin, json={'ma': 'bac_gia', 'ten': 'Bắc Giả sửa'}).status_code == 200
+    assert may_khach.delete(f'{url}/bo', headers=admin, params={'ma': 'nam_gia_nn'}).status_code == 200
+    assert may_khach.put(f'{url}/bo-chinh', headers=admin, json={'ma': 'nam_gia_o'}).status_code == 200
+    BD.doi_bo('xa_moi', ten='Xã Mới máy')                          # máy quản trị sửa bộ web không đụng
+    BD.tao_bo('Bộ Máy Mới')                                          # và thêm bộ mới
+
+    da_in = _day(may_khach, admin, tmp_path)
+    giu = [s for s in da_in if s.startswith('• bản đồ — bộ')]
+    assert len(giu) == 4 and all('--ghi-de-bo-ban-do' in s for s in giu), da_in
+    for ma, ly_do in (('bo_web', 'thêm trên bản web'), ('bac_gia', 'sửa trên bản web'), ('nam_gia_nn', 'đã bỏ trên bản web'),
+                      ('nam_gia_o', 'bộ chính trên bản web')):
+        assert any(f'({ma})' in s and ly_do in s for s in giu), (ma, giu)
+    tq = get('tong-quan')
+    assert tq['bo']['chinh'] == 'nam_gia_o'
+    assert {b['ma']: b['ten'] for b in tq['bo']['ds']} == {'nam_gia_o': 'Nam Giả-Ở', 'xa_moi': 'Xã Mới máy', 'bac_gia': 'Bắc Giả sửa',
+                                                           'sau_quy_hoach': 'Sau quy hoạch', 'bo_may_moi': 'Bộ Máy Mới', 'bo_web': 'Bộ Web'}
+    # đẩy lại không cờ: vẫn giữ (dấu web còn), không lỗi
+    assert len([s for s in _day(may_khach, admin, tmp_path) if s.startswith('• bản đồ — bộ')]) == 4
+
+    da_in = _day(may_khach, admin, tmp_path, ghi_de_bo_ban_do=True)
+    assert not [s for s in da_in if s.startswith('• bản đồ — bộ')], da_in
+    tq = get('tong-quan')
+    assert tq['bo']['chinh'] == 'xa_moi'
+    assert [(b['ma'], b['ten']) for b in tq['bo']['ds']] == [('nam_gia_o', 'Nam Giả-Ở'), ('nam_gia_nn', 'Nam giả-NN'), ('xa_moi', 'Xã Mới máy'),
+                                                             ('bac_gia', 'Bắc Giả'), ('sau_quy_hoach', 'Sau quy hoạch'), ('bo_may_moi', 'Bộ Máy Mới')]
+    assert next(b for b in tq['bo']['ds'] if b['ma'] == 'nam_gia_nn')['so_to'] == 2              # bộ tạo lại: tờ tải lên lại
+    # sau khi thay, lượt đẩy thường không còn gì để giữ
+    assert not [s for s in _day(may_khach, admin, tmp_path) if s.startswith('• bản đồ — bộ')]

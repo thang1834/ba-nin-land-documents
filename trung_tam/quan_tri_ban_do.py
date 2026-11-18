@@ -13,7 +13,8 @@ bản trên máy) — phần không dính FastAPI của routers/quan_tri_ban_do.
 Khác máy: Bỏ bộ là cất MỀM — bộ không còn hiện (bo_ban_do.bo_luc), tờ giữ nguyên trong CSDL, .dgn (và JSON tờ máy thợ đẩy về) dời trong
 cây tệp sang `dau_vao/ban_do/_cu_<giờ>/<bộ>/` (`ban_do/_cu_<giờ>/<bộ>/`) — không xóa gì; máy xóa thư mục tờ đã đọc. Không có bố cục phẳng
 cũ (chuyện thư mục trên máy). Tờ đẩy lên từ máy quản trị trước 18/11/2026 chưa có nguồn (goc NULL): không tính cho file nào, không bị coi
-là không rõ nguồn. Mọi lệnh ghi khóa theo địa bàn (khóa tư vấn trong giao dịch) và ghi nhật ký + sự kiện 'ban_do' (ban_do.bao_doi)."""
+là không rõ nguồn. Mọi lệnh ghi khóa theo địa bàn (khóa tư vấn trong giao dịch) và ghi nhật ký + sự kiện 'ban_do' (ban_do.bao_doi); bộ vừa thêm / sửa /
+đặt chính / bỏ mang dấu bo_ban_do.sua_web_luc — lượt day_len của máy quản trị không xóa / không đè bộ đó (ban_do.ap_bo)."""
 
 import re
 from datetime import datetime, timedelta, timezone
@@ -164,7 +165,7 @@ def tao_bo(phien, ai, db, ten, mau=''):
     except ValueError as e:
         raise sai('ten', str(e)) from None
     b = M.BoBanDo(dia_ban_id=db.id, ma=ma, ten=ten, mau=mau or cfg.BAN_DO_BO_MAU[len(ds) % len(cfg.BAN_DO_BO_MAU)],
-                  thu_tu=max([x.thu_tu for x in ds], default=-1) + 1, chinh=not any(x.chinh for x in ds))
+                  thu_tu=max([x.thu_tu for x in ds], default=-1) + 1, chinh=not any(x.chinh for x in ds), sua_web_luc=func.now())
     phien.add(b)
     phien.flush()
     BDT.bao_doi(phien, ai, db, 'them_bo', {'bo': _anh(b)})
@@ -189,7 +190,7 @@ def sua_bo(phien, ai, db, ma, ten=None, mau=None, xa_cu=None):
     if xa_cu is not None:
         b.xa_cu = cfg.nfc(xa_cu)
     if _anh(b) != truoc:
-        b.sua_luc = func.now()
+        b.sua_luc = b.sua_web_luc = func.now()
         phien.flush()
         BDT.bao_doi(phien, ai, db, 'sua_bo', {'truoc': truoc, 'bo': _anh(b)})
     return b.ma
@@ -204,6 +205,7 @@ def dat_bo_chinh(phien, ai, db, ma):
         cu = next((x.ma for x in ds if x.chinh), None)
         for x in ds:
             x.chinh = x is b
+        b.sua_web_luc = func.now()            # lượt day_len sau giữ bộ chính đặt ở đây (ban_do.ap_bo)
         phien.flush()
         BDT.bao_doi(phien, ai, db, 'bo_chinh', {'truoc': cu, 'chinh': b.ma})
     return b.ma
@@ -231,7 +233,7 @@ def bo_bo(phien, ai, db, ma):
     so_dgn = _doi_tien_to(phien, db.id, f'{DGN}{b.ma}/', f'{DGN}{cu}/{b.ma}/')
     so_json = _doi_tien_to(phien, db.id, f'{TO}{b.ma}/', f'{TO}{cu}/{b.ma}/')
     so_to = phien.execute(select(func.count()).select_from(M.ToBanDo).where(M.ToBanDo.bo_id == b.id)).scalar_one()
-    b.bo_luc, b.chinh, b.sua_luc = func.now(), False, func.now()
+    b.bo_luc, b.chinh, b.sua_luc, b.sua_web_luc = func.now(), False, func.now(), func.now()
     phien.flush()
     BDT.bao_doi(phien, ai, db, 'bo_bo', {'bo': _anh(b), 'so_to': so_to, 'so_dgn': so_dgn, 'so_json': so_json, 'cat_vao': f'{DGN}{cu}/{b.ma}/'})
     return next((x.ma for x in ds if x is not b and x.chinh), None)

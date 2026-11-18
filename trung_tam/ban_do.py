@@ -715,21 +715,55 @@ def moi_nhat_theo_cot(nhat_ky):
 
 
 # ------------------------------------------------------------------------------------------------------------ ghi (máy quản trị đẩy lên)
-def ap_bo(phien, db, chinh, ds_bo):
+GIU_BO = {'them': 'thêm trên bản web, máy này không có', 'sua': 'sửa trên bản web, khác bản của máy này',
+          'bo': 'đã bỏ trên bản web', 'chinh': 'được đặt làm bộ chính trên bản web'}
+
+
+def ap_bo(phien, db, chinh, ds_bo, ghi_de=False):
     """Thay danh sách bộ của địa bàn: ds_bo = [{'ma', 'ten', 'mau', 'xa_cu'?, 'to': [số tờ máy quản trị đang có]}] theo thứ tự. Bộ không
-    còn → xóa (kèm tờ); tờ không còn trong 'to' → xóa. Chỉ so với các bộ đang dùng: bộ đã bỏ ở trang Quản trị của bản web (bo_luc) giữ
-    nguyên, máy quản trị còn bộ cùng mã thì bộ được tạo lại. → {'them', 'sua', 'xoa' (mã bộ), 'xoa_to' (số tờ đã xóa)}."""
+    còn → xóa (kèm tờ); tờ không còn trong 'to' → xóa. Chỉ so với các bộ đang dùng (bo_luc NULL).
+    Bộ làm trên trang Quản trị của bản web (sua_web_luc — 18/11/2026, như khai báo địa bàn / danh sách đã làm) thì máy chủ GIỮ bản của nó,
+    trừ khi ghi_de: bộ chỉ có trên máy chủ không bị xóa; bộ sửa trên web khác bản gửi lên không bị đè (tờ của nó cũng không bị xóa); bộ
+    đã bỏ trên web không được tạo lại; bộ chính đặt trên web giữ. Mỗi chỗ giữ một dòng 'giu_may_chu' {ma, ten, ly_do: them | sua | bo |
+    chinh}. ghi_de: thay bằng bản gửi lên như trước, xóa dấu web. → {'them', 'sua', 'xoa' (mã bộ), 'xoa_to' (số tờ đã xóa), 'giu_may_chu'}."""
     co_san = {b.ma: b for b in phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.bo_luc.is_(None))).scalars()}
-    kq = {'them': [], 'sua': [], 'xoa': [], 'xoa_to': 0}
+    bo_web = {b.ma: b for b in phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.bo_luc.is_not(None),
+                                                                     M.BoBanDo.sua_web_luc.is_not(None)).order_by(M.BoBanDo.id)).scalars()
+              if b.ma not in co_san}
+    kq = {'them': [], 'sua': [], 'xoa': [], 'xoa_to': 0, 'giu_may_chu': []}
+    giu_web = (lambda b: b is not None and b.sua_web_luc is not None and not ghi_de)
+
+    def giu(b, ly_do):
+        kq['giu_may_chu'].append({'ma': b.ma, 'ten': b.ten, 'ly_do': ly_do})
     moi = {b['ma'] for b in ds_bo}
     for ma, b in co_san.items():
         if ma not in moi:
+            if giu_web(b):
+                giu(b, 'them')
+                continue
             phien.delete(b)
             kq['xoa'].append(ma)
     phien.flush()
+    chinh_sv = next((b for b in co_san.values() if b.chinh and b.ma not in kq['xoa']), None)
+    if giu_web(chinh_sv) and chinh_sv.ma != chinh:
+        if chinh_sv.ma in moi:                         # bộ chỉ có trên máy chủ đã báo 'them'
+            giu(chinh_sv, 'chinh')
+        chinh = chinh_sv.ma
     for i, d in enumerate(ds_bo):
         gia_tri = {'ten': d['ten'], 'mau': d['mau'], 'xa_cu': d.get('xa_cu'), 'thu_tu': i, 'chinh': d['ma'] == chinh}
         b = co_san.get(d['ma'])
+        if b is None and d['ma'] in bo_web and not ghi_de:
+            giu(bo_web[d['ma']], 'bo')
+            continue
+        if giu_web(b):
+            if any(getattr(b, k) != gia_tri[k] for k in ('ten', 'mau', 'xa_cu')):
+                giu(b, 'sua')
+            if b.chinh != gia_tri['chinh']:
+                b.chinh = gia_tri['chinh']
+                kq['sua'].append(b.ma)
+            continue                                   # tên / màu / xã cũ / thứ tự và tờ (máy thợ đọc) giữ bản máy chủ
+        if b is not None and ghi_de:
+            b.sua_web_luc = None
         if b is None:
             b = M.BoBanDo(dia_ban_id=db.id, ma=d['ma'], **gia_tri)
             phien.add(b)
@@ -753,7 +787,9 @@ def to_khac(phien, db, theo_bo):
     for ma, so_to, sha in phien.execute(select(M.BoBanDo.ma, M.ToBanDo.so_to, M.ToBanDo.sha256).join(M.ToBanDo, M.ToBanDo.bo_id == M.BoBanDo.id)
                                          .where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.bo_luc.is_(None))):
         co[(ma, so_to)] = sha
-    return {ma: [t for t, sha in ds.items() if co.get((ma, str(t))) != sha] for ma, ds in theo_bo.items()}
+    # bộ máy chủ không nhận (đã bỏ trên bản web — ap_bo giữ bản máy chủ): không hỏi tờ
+    dung = set(phien.execute(select(M.BoBanDo.ma).where(M.BoBanDo.dia_ban_id == db.id, M.BoBanDo.bo_luc.is_(None))).scalars())
+    return {ma: [t for t, sha in ds.items() if co.get((ma, str(t))) != sha] for ma, ds in theo_bo.items() if ma in dung}
 
 
 def goc_to(tj):

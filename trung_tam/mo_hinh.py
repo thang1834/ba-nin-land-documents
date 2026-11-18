@@ -481,7 +481,8 @@ class BoBanDo(Base):
     bo_ban_do.json — None = chưa ghi (nhận theo tên bộ), '' = không thuộc xã cũ nào. `chinh`: bộ gắn Bước 1 (một bộ mỗi địa bàn).
     Máy quản trị đọc .dgn rồi đẩy lên (trung_tam/day_len.py) — thay cả danh sách bộ đang dùng mỗi lần đẩy. `bo_luc` (18/11/2026): lúc
     quản trị viên bấm Bỏ ở trang Quản trị → Bộ bản đồ của bản web — bộ cất mềm: không còn hiện ở đâu, tờ giữ nguyên, .dgn dời sang
-    dau_vao/ban_do/_cu_<giờ>/<bộ>/; mã chỉ duy nhất trong các bộ đang dùng nên tạo lại bộ cùng tên được (trung_tam/quan_tri_ban_do.py)."""
+    dau_vao/ban_do/_cu_<giờ>/<bộ>/; mã chỉ duy nhất trong các bộ đang dùng nên tạo lại bộ cùng tên được (trung_tam/quan_tri_ban_do.py). `sua_web_luc`: lần gần nhất bộ
+    được thêm / sửa / đặt chính / bỏ trên bản web — lượt day_len không xóa / không đè bộ đó (ban_do.ap_bo) trừ khi --ghi-de-bo-ban-do."""
     __tablename__ = 'bo_ban_do'
     __table_args__ = (Index('uq_bo_ban_do_dang_dung_ma', 'dia_ban_id', 'ma', unique=True, postgresql_where=text('bo_luc IS NULL')),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -494,6 +495,7 @@ class BoBanDo(Base):
     chinh: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
     sua_luc: Mapped[datetime] = _luc()
     bo_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sua_web_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ToBanDo(Base):
