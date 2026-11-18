@@ -548,3 +548,16 @@ Test: `FormSyncTests` 43 test qua (`swift test --no-parallel --disable-xctest --
 Dữ liệu thật trước khi sửa (15:30): lô quét 17.11.26 trên Đạt 99 95 hồ sơ, trên Mac và duow 81; 62 hồ sơ của Đạt 99 (14:20–15:17, 460 file, ~1 GB) chưa lên Mac. Mac đang nhận dở 181/460 file trong `.sync-incoming` (thư mục tạo lại lúc 15:27, ngay sau lượt ghi của duow) thì kết nối đứt. Cả ba máy cùng bản 27.2.18.
 
 Test: `FormSyncResumeTests` 4 test (`swift test --no-parallel --filter FormSyncResumeTests`): đứt sau 5/12 file thì lượt sau gửi đúng 7; Mac bản cũ (404) thì gửi đủ; hai iPhone cùng lô, máy đầu ghi xong không xóa 2 file máy hai gửi dở, file bỏ dở từ hôm trước bị dọn, máy hai chỉ gửi 2 file còn thiếu; Mac không kể file tạm đang ghi. Đặt lại code cũ thì test đứt mạng và test hai iPhone hỏng đúng chỗ. Cả bộ lõi `swift test --no-parallel`: 1784 test qua (800 giây). Chưa thử trên iPhone thật.
+
+## Android: đơn tự gửi lên máy chủ trung tâm khi lưu (18/11/2026)
+
+Test đơn vị: `./gradlew testDebugUnitTest` 154 test qua (thêm `FormOutboxTest` 5 test: trạng thái chưa đủ / chưa ký / chờ gửi / đã gửi / lỗi; sửa đơn đã gửi thì chờ gửi lại; đơn có trước khi có tự gửi không tự gửi; mất mạng giữ chờ gửi, 401 dừng, lỗi 4xx ghi vào đơn; Gửi lại tất cả; gửi qua máy chủ giả chỉ tải tệp thiếu rồi lưu đơn theo `ma_khach`). `assembleDebug` dựng được.
+
+Máy ảo Pixel_8_API_36 + máy chủ trung tâm chạy trên máy (PostgreSQL riêng, địa bàn giả mã xã 07432, hai thôn; HTTP qua `adb reverse`, cấu hình mạng cho HTTP chỉ dựng tại chỗ, không commit), không có app máy tính nào mở đơn:
+- Ghép bằng liên kết `?ghep=` → đơn cũ trên máy (lô 14.11.26) hiện *Chưa gửi*, không tự gửi; *Gửi lại tất cả* gửi chúng, máy chủ trả 422 (thôn không có trong địa bàn giả) → *Đã gửi 0 đơn · 2 đơn lỗi*, từng đơn dòng cam *Lỗi gửi: Thôn "…" không có…*.
+- Đơn mới để trống → chọn thôn, gõ họ tên, tờ 5 thửa 317 → mã `CHUACOGIAY_07432_5_317`, *Chưa ký · chưa gửi* → ký toàn màn hình, Lưu → *Chờ gửi* → ~3 giây sau *Đã gửi máy chủ*: `don_dkdd` có một đơn (nguồn `dien_thoai`, PDF đơn + chữ ký).
+- Gõ số điện thoại → tự gửi lại: cùng đơn, `phien_ban` 2.
+- Tắt máy chủ, gõ email → *Chờ gửi · mất mạng, tự thử lại* (qua `adb reverse` lượt gọi treo tới ~25 giây trước khi báo lỗi) → bật lại máy chủ → trong 10 giây tự gửi, `phien_ban` 3, vẫn một đơn.
+- Chụp hai mặt căn cước bằng camera máy ảo → gửi lại kèm `<Mã> - GT.pdf` (`tep_cccd` có), vẫn một đơn.
+
+Chưa thử: điện thoại thật, máy chủ Oracle thật, tắt hẳn app khi đang chờ gửi rồi mở lại (mã đi cùng đường lúc mở app sau cập nhật đã thử ở trên).
