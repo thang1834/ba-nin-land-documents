@@ -161,7 +161,7 @@ def write_ra_soat(out_dir, all_rows, entries, groups, path=None, dung_lai=False)
     import kho
     if kho.tren_kho():
         return ra_soat_tren_kho(out_dir, all_rows, skipped, counts, dung_lai)
-    path = path or out_dir / 'ra_soat.xlsx'
+    path = path or config.bang_ra_soat(out_dir)
     review.write_review(path, all_rows, skipped, counts)
     return path
 
@@ -244,7 +244,7 @@ def reparse_batch(batch_dir):
         files = json.load(f)['files']
     entries = [ingest.ManifestEntry(**{k: v for k, v in e.items() if k in ingest.ManifestEntry.__dataclass_fields__}) for e in files]
     groups = ingest.group_by_ho_so(entries)
-    target = batch_dir / 'ra_soat.xlsx'
+    target = config.bang_ra_soat(batch_dir)
     if target.exists():
         target = batch_dir / f'ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
     target = write_ra_soat(batch_dir, all_rows, entries, groups, target)
@@ -400,7 +400,7 @@ def rebuild_ra_soat(batch_dir):
     for ma, loi in ho_so_loi.items():
         if ma in groups and ma not in co_json:
             rows += _dong_ho_so_loi(ma, groups[ma], loi, theo_don_vi=bool(mf.get('don_vi')))
-    target = batch_dir / 'ra_soat.xlsx'
+    target = config.bang_ra_soat(batch_dir)
     if target.exists():
         target = batch_dir / f'ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
     target = write_ra_soat(batch_dir, rows, entries, groups, target)
@@ -1031,7 +1031,7 @@ def main():
             target, n = reparse_batch(td['DOT'])
             print(f'✅ Đã phân tích lại từ văn bản đã OCR: {n} dòng; bảng rà soát mới: {target}')
         m = re.search(r'ra_soat_moi_\d{8}_\d{6}\.xlsx', str(target))
-        if m:                                        # rà soát T8-903: bảng cũ không đổi, Bước 5 mặc định vẫn đọc ra_soat.xlsx
+        if m:                                        # rà soát T8-903: bảng cũ không đổi, Bước 5 mặc định vẫn đọc bảng chính
             print(f'   ⚠ Bảng rà soát cũ giữ giá trị máy đọc cũ: Bước 5 chọn bảng {m.group(0)} (giao diện: ô Bảng rà soát; dòng lệnh: '
                   '--ra-soat ' + (f'"{target}"' if isinstance(target, Path) else m.group(0)) + ') — xuất trên bảng cũ thì ô máy đọc '
                   'mới khác bảng bị ghi "Người kiểm sửa" trong DoiChieu')
@@ -1638,7 +1638,7 @@ def ocr_theo_don_vi(args, td, env):
     def cac_bang():
         """Bảng rà soát của phiên: trên kho các Google Sheet dot/<mã>/ra_soat*, trên máy ra_soat.xlsx + ra_soat_moi_*.xlsx."""
         return ([x for x in k.liet_ke(f'{config.DIA_BAN}/dot/{dot}') if dd.ten(x.duong_dan).startswith('ra_soat') and x.kieu == dd.SHEET]
-                if tren_kho else [p for p in [td['RA_SOAT']] + sorted(out_dir.glob('ra_soat_moi_*.xlsx')) if p.exists()])
+                if tren_kho else config.cac_bang_ra_soat(out_dir))
 
     # Số ID dòng đầu của MỌI hồ sơ sắp OCR (mới hay OCR lại — R4-2) = số lớn nhất đã dùng cho mã đó + 1: ID máy đọc '<Mã>#<n>' đang có
     # trong các bảng rà soát của phiên (đọc TRƯỚC khi dời / OCR), tong_ket 'ocr_lai'.id_cuoi, JSON cũ của hồ sơ OCR lại; không có gì thì
@@ -2201,7 +2201,7 @@ def reparse_ddk(td):
     mf['thu_muc'], mf['loai'] = str(td['HO_SO']), don_dkdd.LOAI_HO_SO
     ghi_json(td['MANIFEST'], mf)
     entries_tat = _tu_dict(mf['files'])
-    target = td['RA_SOAT']
+    target = config.bang_ra_soat(td['DOT'])
     if target.exists():
         target = td['DOT'] / f'ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
     target = write_ra_soat(td['DOT'], rows_all, entries_tat, ingest.group_by_ho_so(entries_tat), target)
@@ -2323,7 +2323,7 @@ def ocr_don_dkdd(args, td, env):
     skipped = [{'ma_ho_so': e.ma_ho_so, 'ten_file': e.ten_file, 'trang_thai': e.trang_thai, 'ly_do': e.ly_do,
                 'canh_bao': ' | '.join(e.canh_bao)} for e in entries_tat if e.trang_thai != 'ok' or e.canh_bao]
     counts = {ma: (len(d['GCN']), len(d['GT'])) for ma, d in groups_tat.items()}
-    bang = [p for p in [td['RA_SOAT']] + sorted(out_dir.glob('ra_soat_moi_*.xlsx')) if p.exists()]
+    bang = config.cac_bang_ra_soat(out_dir)
     loi_bang = []
     if not bang:
         noi = write_ra_soat(out_dir, rows_all, entries_tat, groups_tat)

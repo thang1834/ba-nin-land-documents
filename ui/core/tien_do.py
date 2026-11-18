@@ -812,7 +812,7 @@ def dau_vet(dia_ban, root=None):
     if dd.get('BAO_CAO_OCR_DIR'):            # báo cáo gom nằm trong thư mục ngày: mỗi lần xuất ghi file kiểm vào bao_cao_ocr/log/
         ds.append(Path(dd['BAO_CAO_OCR_DIR']) / 'log')
     for d in _thu_muc_con(dd['DOT_DIR']) if dd.get('DOT_DIR') else []:
-        ds += [d, d / 'tong_ket.json', d / 'manifest.json', d / 'ra_soat.xlsx', d / 'bao_cao', d / 'log', d / 'phan_loai' / config.PHAN_LOAI_FILE]
+        ds += [d, d / 'tong_ket.json', d / 'manifest.json', config.bang_ra_soat(d), d / 'bao_cao', d / 'log', d / 'phan_loai' / config.PHAN_LOAI_FILE]
     out = []
     for p in ds:
         try:

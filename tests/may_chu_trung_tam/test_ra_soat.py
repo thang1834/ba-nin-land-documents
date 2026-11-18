@@ -120,7 +120,7 @@ def test_danh_sach_phien_va_quyen(may_khach, vao, dia_ban, bang):
     xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
     la = vao('la@gmail.com')
     ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/phien-ocr', headers=xem).json()
-    assert ds == [{'id': bang, 'ma': PHIEN_MAY, 'bang': [{'ten': 'ra_soat.xlsx', 'tong': 4, 'da': 0, 'loai': 0, 'chua': 4}]}]
+    assert ds == [{'id': bang, 'ma': PHIEN_MAY, 'ten': PHIEN_MAY, 'bang': [{'ten': 'ra_soat.xlsx', 'tong': 4, 'da': 0, 'loai': 0, 'chua': 4}]}]
     assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/phien-ocr', headers=la).status_code == 403
     assert may_khach.get(f'/api/v1/phien-ocr/{bang}/ra-soat', headers=la).status_code == 403
     assert may_khach.get(f'/api/v1/phien-ocr/{bang}/ra-soat').status_code == 401
