@@ -254,15 +254,62 @@ def test_quy_chu_xung_dot_gui_trung_va_quyen(tren_may_chu, may_khach, vao, phien
     assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.doi_tuong_id == '11_1')).scalar() == 1
     dong = phien.execute(select(M.QuyChuSua).where(M.QuyChuSua.ma_to_thua == '1_1')).scalar_one()
     assert dong.phien_ban == 2 and dong.gia_tri['Tên chủ'] == 'Tên Của B' and dong.gia_tri['Ghi chú'] == 'ghi chú A'
-    # quyền xem: đọc thẻ được, lưu thì 403; ô lạ / thửa không có trong Bước 1 → 422
+    # quyền xem: đọc thẻ được, lưu thì 403; ô lạ / thửa không có trên tờ → 422
     assert _luu_tt(may_khach, xem, db_id, _the_tt(may_khach, xem, db_id, so_to='1', ma='1_1'), chu='x').status_code == 403
     r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/quy-chu', headers=a, json={'so_to': '1', 'ma': '1_1', 'gia_tri': {'Loại đất': 'x'}, 'goc': {}})
     assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
     r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/quy-chu', headers=a, json={'so_to': '1', 'ma': '1_9', 'gia_tri': {'chu': 'x'}, 'goc': {}})
     assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'           # thửa không có trên tờ
-    the = _the_tt(may_khach, a, db_id, so_to='1', ma='1_2')
-    assert the['ly_do'] == 'khong_co_trong_phan_loai'
-    assert _luu_tt(may_khach, a, db_id, the, chu='x').json()['ma'] == 'khong_sua_duoc'
+
+
+def test_quy_chu_ngoai_danh_sach(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao, phien, may):
+    """18/11/2026: thửa không có trong Bước 1 (1_2) quy chủ được — tên chỉ để nhận diện: quy_chu_sua mang Sheet = NGOAI_DS; nhãn / tìm theo
+    tên thấy, trạng thái và Cần quy chủ, Tiến độ (ghep_quy_chu) không đổi; day_len kéo về nhật ký máy với dấu đó, không áp file phân loại;
+    tên gõ trên máy cũng lên máy chủ; thửa vào danh sách rồi quy chủ thật thì bỏ tên nhận diện cũ."""
+    admin, db_id, get = tren_may_chu
+    sua = vao('sua@gmail.com', quyen={db_id: 'sua'})
+    qc_truoc = get('can-quy-chu')
+    the = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_2')
+    assert the['ngoai_ds'] and not the['ly_do'] and the['o'] == {'chu': '', 'ghi_chu': ''}
+    r = _luu_tt(may_khach, sua, db_id, the, chu='Tên Nhận Diện')
+    assert r.status_code == 200, r.text
+    kq = r.json()
+    assert kq['the']['o']['chu'] == 'Tên Nhận Diện' and kq['the']['sua_boi'] == 'sua' and kq['the']['ngoai_ds']
+    assert kq['thua']['chu'] == 'Tên Nhận Diện' and kq['thua']['trang_thai'] == 'Không có trong danh sách phân loại'
+    dong = phien.execute(select(M.QuyChuSua).where(M.QuyChuSua.ma_to_thua == '1_2')).scalar_one()
+    assert (dong.gia_tri['Sheet'], dong.gia_tri['TDP'], dong.gia_tri['Phiên']) == (BDT.NGOAI_DS, '', '')
+    p = {f['properties']['ma_to_thua']: f['properties'] for f in get('to', so_to='1')['chinh']['features']}
+    assert p['1_2']['chu'] == 'Tên Nhận Diện' and p['1_2']['trang_thai'] == 'Không có trong danh sách phân loại'
+    assert get('can-quy-chu') == qc_truoc
+    assert [x['ma'] for x in get('tim-chu', q='nhan dien')['ds']] == ['1_2']
+    qs = dict(phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri)).all())
+    assert '1_2' not in BDT.ghep_quy_chu({}, qs) and BDT.ghep_quy_chu({}, qs, ngoai=True)['1_2']['Tên chủ'] == 'Tên Nhận Diện'
+    # day_len kéo về: dòng nhật ký mang dấu, không áp file phân loại; trang trên máy thấy tên như máy chủ
+    f = ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE
+    truoc = f.read_bytes()
+    da_in = _day(may_khach, admin, tmp_path)
+    assert not any('không có phiên Bước 1' in x for x in da_in), da_in
+    nk = [d for d in QC.doc_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY) if d['Mã tờ-thửa'] == '1_2']
+    assert [(d['Sheet'], d['Mới']) for d in nk] == [(QC.NGOAI_DS, 'Tên Nhận Diện')] and f.read_bytes() == truoc
+    assert may.get(f'{URL}/thua', params={'so_to': '1', 'ma': '1_2'}).json()['o']['chu'] == 'Tên Nhận Diện'
+    # tên gõ trên máy (thửa 1_9 ngoài danh sách — tờ 1 thêm thửa) → đẩy lên, bản web thấy
+    _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20), _thua(9, 40, chu='')])
+    QC.ghi_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY, [{'TDP': '', 'Phiên': '', 'Sheet': QC.NGOAI_DS, 'Mã tờ-thửa': '1_9', 'Cột': 'Tên chủ', 'Cũ': '',
+                                                'Mới': 'Tên Trên Máy'}])
+    _day(may_khach, admin, tmp_path)
+    the9 = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_9')
+    assert the9['ngoai_ds'] and the9['o']['chu'] == 'Tên Trên Máy' and get('can-quy-chu') == qc_truoc
+    # thửa vào danh sách (Bước 1 chạy lại có 1_2): tên nhận diện không phủ lên Bước 1; quy chủ thật thì bỏ dấu và cột cũ
+    _phan_loai_gia(ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'], '', [('1_1', 'Đất ở - Có chủ', 'Chủ Giả Một'), ('1_2', 'NN - Chưa có chủ', ''),
+                                                                   ('11_1', 'NN - Chưa có chủ', ''), ('25_2', 'NN - Chưa có chủ', ''),
+                                                                   ('25_3', 'Đất khác', '')])
+    _day(may_khach, admin, tmp_path)
+    the = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_2')
+    assert not the['ngoai_ds'] and the['o'] == {'chu': '', 'ghi_chu': ''}
+    assert _luu_tt(may_khach, sua, db_id, the, ghi_chu='đã vào danh sách').status_code == 200
+    dong = phien.execute(select(M.QuyChuSua).where(M.QuyChuSua.ma_to_thua == '1_2')).scalar_one()
+    phien.refresh(dong)
+    assert dong.gia_tri['Sheet'] == 'NN - Chưa có chủ' and 'Tên chủ' not in dong.gia_tri and dong.gia_tri['Ghi chú'] == 'đã vào danh sách'
 
 
 def test_day_lai_giu_phan_sua_tren_may_chu_ghep_tung_cot(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao):
@@ -300,6 +347,12 @@ def test_ghep_quy_chu_theo_cot():
     assert kq['9_9'] == {'TDP': 'B', 'Phiên': 'q', 'Ghi chú': 'moi', 'luc': {'Ghi chú': '2026-11-12 09:00:00'},
                          'Thời điểm': '2026-11-12 09:00:00'}
     assert may['1_1']['Tên chủ'] == 'M'                                  # đầu vào giữ nguyên
+    # tên của thửa ngoài danh sách phân loại (Sheet = NGOAI_DS, cùng chữ với quy_chu): ghép riêng, không vào quy chủ của danh sách
+    assert BDT.NGOAI_DS == QC.NGOAI_DS
+    sv['5_5'] = {'Tên chủ': 'Nhận Diện', 'Sheet': BDT.NGOAI_DS, 'luc': {'Tên chủ': '2026-11-18 08:00:00'}}
+    may['6_6'] = {'Tên chủ': 'Trên Máy', 'Sheet': BDT.NGOAI_DS, 'Thời điểm': '2026-11-18 07:00:00', 'luc': {'Tên chủ': '2026-11-18 07:00:00'}}
+    assert '5_5' not in BDT.ghep_quy_chu(may, sv) and '6_6' not in BDT.ghep_quy_chu(may, sv)
+    assert {m: d['Tên chủ'] for m, d in BDT.ghep_quy_chu(may, sv, ngoai=True).items()} == {'5_5': 'Nhận Diện', '6_6': 'Trên Máy'}
 
 
 # ------------------------------------------------------------------------------------------------ lọc theo Thôn / TDP (16/11/2026)

@@ -913,8 +913,8 @@ _DONG_TOI_THIEU = 1.2
 # localStorage 'gtdd_nd_zoom' (khung srcdoc cùng origin với trang); lăn chuột trong khung, có hay không Ctrl/⌘ (chụm hai ngón trên bàn
 # di chuột; người dùng 11/11/2026: lăn thường cũng phóng, như khung ảnh Rà soát OCR — tờ di bằng kéo chuột, không cần lăn để cuộn) —
 # mức đổi theo deltaY (× e^(−0,003·deltaY), kẹp ±50: bàn di chuột gửi nhiều sự kiện deltaY nhỏ, nấc chuột ~100; bản đầu nhân 1,1 mỗi
-# sự kiện nên chụm hai ngón phóng quá nhanh — người dùng 10/11/2026), vẽ lại theo requestAnimationFrame,
-# hoặc nút − / % / + của trang (nhap_don/bo-cuc.ts — gọi window.ndZoom; lăn chuột báo lại trang qua parent.__ndZoomNhan).
+# sự kiện nên chụm hai ngón phóng quá nhanh — người dùng 10/11/2026), vẽ lại theo requestAnimationFrame. Chỉ lăn chuột: cụm nút − % +
+# của trang (gọi window.ndZoom) đã bỏ 18/11/2026 (người dùng: "không cần hiển thị cái thu nhỏ phóng to này, lăn chuột là được rồi").
 # Tờ rộng / cao hơn khung: #khung rộng / cao theo tờ, khung cuộn bên trong (kéo chuột để di).
 _JS = """(function () {
   var A4 = 210 * 96 / 25.4, A4C = 297 * 96 / 25.4, LAT = 44, k = document.getElementById('khung'), g = document.getElementById('giay'),
@@ -954,7 +954,6 @@ _JS = """(function () {
     k.style.height = Math.ceil(g.offsetHeight * s) + 'px';
   }
   window.ndTrang = function (d) { var cu = i; i += d; trang(); if (i !== cu) { vua(); window.scrollTo(0, 0); } };
-  window.ndZoom = function (v) { z = v; vua(); };
   document.getElementById('lat-truoc').addEventListener('click', function () { window.ndTrang(-1); });
   document.getElementById('lat-sau').addEventListener('click', function () { window.ndTrang(1); });
   document.addEventListener('keydown', function (e) {
@@ -998,7 +997,6 @@ _JS = """(function () {
     hen = requestAnimationFrame(function () {
       hen = 0; vua();
       try { localStorage.setItem('gtdd_nd_zoom', z); } catch (e2) {}
-      try { if (parent.__ndZoomNhan) parent.__ndZoomNhan(z); } catch (e3) {}
     });
   }, { passive: false });
   if (fe) document.documentElement.classList.add('trong-trang');

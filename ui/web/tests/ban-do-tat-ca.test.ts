@@ -1,4 +1,4 @@
-// Công tắc "Hiện tất cả tờ" của trang Bản đồ (13/11/2026): lớp tất cả tờ của ban-do-leaflet (một canvas tự vẽ gộp theo nhóm màu, chuột tự
+// Lớp tất cả tờ của trang Bản đồ (13/11/2026 công tắc "Hiện tất cả tờ"; 18/11/2026 thay bằng ô Phạm vi Không / Cả xã / thôn): lớp tất cả tờ của ban-do-leaflet (một canvas tự vẽ gộp theo nhóm màu, chuột tự
 // dò — tờ đang mở không vẽ lại, bấm thửa của tờ khác báo 'tat_ca', nhãn "Tờ N" / số thửa theo chỗ trống, vá thửa sau khi lưu, phóng vừa cả
 // xã trừ khi đã bấm / kéo) và phần của trang (nạp theo lô qua GET /nhieu-to, tờ gần tờ đang mở trước, đếm tờ lỗi, nhớ trong phiên, bấm thửa
 // của tờ khác → mở tờ đó giữ khung nhìn rồi chọn thửa). Dữ liệu giả.
@@ -189,7 +189,7 @@ function tongQuan(n: number) {
   }
 }
 
-describe('trang Bản đồ: công tắc Hiện tất cả tờ', () => {
+describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
   const xemTatCa = vi.fn()
   const MapViewGia = defineComponent({
     name: 'MapView',
@@ -235,33 +235,41 @@ describe('trang Bản đồ: công tắc Hiện tất cả tờ', () => {
     return w
   }
   const ban = (w: Awaited<ReturnType<typeof dung>>) => w.findComponent(MapViewGia)
-  const congTac = (w: Awaited<ReturnType<typeof dung>>) => w.get('button[role="switch"]')
+  const KHONG = '__khong_pv__', CA_XA = '__ca_xa__'
+  const oPv = (w: Awaited<ReturnType<typeof dung>>) => w.findAllComponents({ name: 'Select' }).find(s => JSON.stringify(s.props('items')).includes(KHONG))!
+  async function chonPv(w: Awaited<ReturnType<typeof dung>>, v: string) {
+    oPv(w).vm.$emit('update:modelValue', v)
+    await flushPromises()
+  }
   const nhieuTo = () => goi.filter(g => g.url.endsWith('/nhieu-to'))
+  const nho = () => JSON.parse(sessionStorage.getItem('gtdd_ban_do_trang')!)
 
-  it('bật: một lô gồm mọi tờ 2 cấp, đếm tờ không đọc được, phóng vừa cả xã, nhớ trong phiên; tắt: bỏ hết', async () => {
+  it('mặc định Không (một tờ, không công tắc); Cả xã: một lô mọi tờ 2 cấp, đếm tờ không đọc được, phóng vừa, nhớ trong phiên; Không: bỏ hết', async () => {
     const w = await dung()
     expect(ban(w).props('tatCaTo')).toEqual([])
-    expect(w.text()).toContain('Hiện tất cả tờ')
+    expect(w.find('button[role="switch"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Hiện tất cả tờ')
+    expect(oPv(w).props('modelValue')).toBe(KHONG)
+    expect(oPv(w).props('items')).toEqual([{ value: KHONG, label: 'Không (xem lẻ từng tờ)' }, { value: CA_XA, label: 'Cả xã' }])
+    expect(nhieuTo()).toEqual([])
     goi = []
-    await congTac(w).trigger('click')
-    await flushPromises()
+    await chonPv(w, CA_XA)
     expect(nhieuTo().map(g => g.tham)).toEqual([{ so_to: '1,2,3', cach: 'hai_cap' }])
     expect(goi.some(g => g.url.endsWith('/to'))).toBe(false)                       // không còn xin từng tờ
     expect((ban(w).props('tatCaTo') as ToTatCa[]).map(t => t.to).sort()).toEqual(['1', '2'])
     expect(w.text()).toContain('2 tờ trên bản đồ — bấm thửa của tờ khác để mở tờ đó · 1 tờ không đọc được')
     expect(xemTatCa).toHaveBeenCalledTimes(1)
-    expect(JSON.parse(sessionStorage.getItem('gtdd_ban_do_trang')!).tat_ca).toBe(true)
-    await congTac(w).trigger('click')
-    await flushPromises()
+    expect(nho().pham_vi).toBe(CA_XA)
+    await chonPv(w, KHONG)
     expect(ban(w).props('tatCaTo')).toEqual([])
     expect(w.text()).not.toContain('tờ trên bản đồ')
-    expect(JSON.parse(sessionStorage.getItem('gtdd_ban_do_trang')!).tat_ca).toBe(false)
+    expect(nho().pham_vi).toBe(KHONG)
     w.unmount()
   })
 
   it('nhiều tờ: chia lô 20, tờ gần tờ đang mở xin trước; lô lỗi đếm cả lô vào tờ không đọc được', async () => {
     soTo = 45
-    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '30', cach: 'hai_cap', tat_ca: true }))
+    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '30', cach: 'hai_cap', pham_vi: CA_XA, pham_vi_tdp: '' }))
     const goc = (api.get as unknown as { getMockImplementation(): typeof api.get }).getMockImplementation()
     vi.spyOn(api, 'get').mockImplementation(((url: string, tham: Record<string, unknown> = {}) => (
       url.endsWith('/nhieu-to') && String(tham.so_to).split(',').includes('45') ? (goi.push({ url, tham }), Promise.reject(new Error('mất kết nối')))
@@ -278,17 +286,17 @@ describe('trang Bản đồ: công tắc Hiện tất cả tờ', () => {
     w.unmount()
   })
 
-  it('mở lại trang trong phiên: tự bật lại, không phóng vừa cả xã (giữ khung nhìn đã nhớ)', async () => {
-    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '2', cach: 'hai_cap', tat_ca: true }))
+  it('mở lại trang trong phiên: Phạm vi đã chọn nạp lại, không phóng vừa cả xã (giữ khung nhìn đã nhớ)', async () => {
+    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '2', cach: 'hai_cap', pham_vi: CA_XA, pham_vi_tdp: '' }))
     const w = await dung()
-    expect(w.get('button[role="switch"]').attributes('aria-checked')).toBe('true')
+    expect(oPv(w).props('modelValue')).toBe(CA_XA)
     expect(nhieuTo().map(g => g.tham.so_to)).toEqual(['2,1,3'])
     expect((ban(w).props('tatCaTo') as ToTatCa[]).length).toBe(2)
     expect(xemTatCa).not.toHaveBeenCalled()
     w.unmount()
   })
 
-  it('Phạm vi: mặc định thôn đang làm, chỉ nạp tờ của thôn; đổi phạm vi thì nạp lại + phóng vừa; theo bộ đổi qua nguồn tờ 2 cấp', async () => {
+  it('Phạm vi theo thôn: chỉ nạp tờ của thôn; đổi phạm vi thì nạp lại + phóng vừa; theo bộ đổi qua nguồn tờ 2 cấp', async () => {
     const tq = tongQuan(3)
     const thon = [{ ten: 'Thôn A', to: ['1', '3'] }, { ten: 'Thôn B', to: ['2'] }]
     const goc = (api.get as unknown as { getMockImplementation(): typeof api.get }).getMockImplementation()
@@ -296,36 +304,31 @@ describe('trang Bản đồ: công tắc Hiện tất cả tờ', () => {
       ? (goi.push({ url, tham }), Promise.resolve({ ...tq, to_thon: thon })) : goc(url, tham as never))) as typeof api.get)
     trangThai.nguCanh = { ...NC, tdp: 'thôn b' }
     const w = await dung()
+    expect(nhieuTo()).toEqual([])                                    // mặc định Không
+    expect(oPv(w).props('items')).toEqual([{ value: KHONG, label: 'Không (xem lẻ từng tờ)' }, { value: CA_XA, label: 'Cả xã' },
+      { value: 'Thôn A', label: 'Thôn A · 2 tờ' }, { value: 'Thôn B', label: 'Thôn B · 1 tờ' }])
     goi = []
-    await congTac(w).trigger('click')
-    await flushPromises()
+    await chonPv(w, 'Thôn B')
     expect(nhieuTo().map(g => g.tham.so_to)).toEqual(['2'])
-    expect(w.text()).toContain('Phạm vi')
-    const pv = w.findAllComponents({ name: 'Select' }).at(-1)!
-    expect(pv.props('items')).toEqual([{ value: '__ca_xa__', label: 'Cả xã' }, { value: 'Thôn A', label: 'Thôn A · 2 tờ' },
-      { value: 'Thôn B', label: 'Thôn B · 1 tờ' }])
     goi = []; xemTatCa.mockClear()
-    pv.vm.$emit('update:modelValue', 'Thôn A')
-    await flushPromises()
+    await chonPv(w, 'Thôn A')
     expect(nhieuTo().map(g => String(g.tham.so_to).split(',').sort())).toEqual([['1', '3']])
     expect(xemTatCa).toHaveBeenCalledTimes(1)
-    expect(JSON.parse(sessionStorage.getItem('gtdd_ban_do_trang')!)).toMatchObject({ pham_vi: 'Thôn A', pham_vi_tdp: 'thôn b' })
+    expect(nho()).toMatchObject({ pham_vi: 'Thôn A', pham_vi_tdp: 'thôn b' })
     goi = []
-    pv.vm.$emit('update:modelValue', '__ca_xa__')
-    await flushPromises()
+    await chonPv(w, CA_XA)
     expect(nhieuTo().map(g => String(g.tham.so_to).split(',').sort())).toEqual([['1', '2', '3']])
     w.unmount()
-    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '1', cach: 'bo', tat_ca: true }))
+    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '1', cach: 'bo', pham_vi: 'Thôn B', pham_vi_tdp: 'thôn b' }))
     goi = []
-    const w2 = await dung()                                          // theo bộ, chưa chọn phạm vi trong phiên: thôn đang làm
+    const w2 = await dung()                                          // theo bộ: tờ 2 cấp của thôn → tờ bộ chính
     expect(nhieuTo().map(g => g.tham)).toEqual([{ so_to: '2' }])
     w2.unmount()
   })
 
   it('bấm thửa của tờ khác: mở tờ đó giữ khung nhìn, chọn đúng thửa', async () => {
     const w = await dung()
-    await congTac(w).trigger('click')
-    await flushPromises()
+    await chonPv(w, CA_XA)
     expect((ban(w).props('duLieu') as DuLieuTo).to).toBe('1')
     const p = (ban(w).props('tatCaTo') as ToTatCa[]).find(t => t.to === '2')!.chinh.features[0].properties
     ban(w).vm.$emit('chonThua', p, 'tat_ca')

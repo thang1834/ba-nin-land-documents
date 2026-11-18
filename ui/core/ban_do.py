@@ -311,6 +311,13 @@ def cap_nhat_tu_nhat_ky(moi):
             for khoa, d in moi.items() if 'Tên chủ' in d or 'Ghi chú' in d}
 
 
+def cap_nhat_may(moi, ngoai, gd1):
+    """Bảng cập nhật của trang Bản đồ chế độ máy / máy chủ trung tâm: cap_nhat_tu_nhat_ky(moi) thêm tên quy chủ của thửa KHÔNG có trong
+    danh sách phân loại gd1 (ngoai = quy_chu.ngoai_danh_sach, 18/11/2026 — chỉ để nhận diện: nhãn, tooltip, tìm theo tên; trạng thái vẫn
+    "Không có trong danh sách phân loại", không vào Cần quy chủ). Thửa nay đã có trong gd1 (Bước 1 chạy lại có thửa) thì bỏ tên đó."""
+    return {**cap_nhat_tu_nhat_ky(moi), **{k: v for k, v in cap_nhat_tu_nhat_ky(ngoai or {}).items() if k not in gd1}}
+
+
 # ---------------------------------------------------------------- cập nhật từ bản đồ (bảng CAP_NHAT_THUA — chế độ kho Drive)
 def nap_cap_nhat(path):
     """CAP_NHAT_THUA.xlsx → {Mã tờ-thửa: dict chuỗi theo CAP_NHAT_COT}; file chưa có → {}. Không có sheet "CAP NHAT" (đổi tên / xóa
@@ -555,13 +562,15 @@ def khong_dau(s):
 def tim_theo_chu(gd1, cap_nhat=None, chuoi='', toi_da=200):
     """Thửa Bước 1 (mọi TDP) có tên chủ chứa mọi từ của chuoi — không phân biệt dấu / hoa thường, một phần tên ("van tuan") được. Tên so
     gồm chủ xác minh (bảng cập nhật), Tên chủ, Thông tin chủ (gd1 chế độ máy đã phủ nhật ký quy chủ). → (tối đa toi_da dòng theo tờ, thửa,
-    tổng số khớp); mỗi dòng {'ma', 'to', 'thua', 'chu', 'loai_dat', 'dien_tich', 'tdp'} — 'chu' là tên như thẻ thửa hiện."""
+    tổng số khớp); mỗi dòng {'ma', 'to', 'thua', 'chu', 'loai_dat', 'dien_tich', 'tdp'} — 'chu' là tên như thẻ thửa hiện. Thửa không có
+    trong gd1 mà có tên quy chủ trong cap_nhat (thửa ngoài danh sách phân loại — cap_nhat_may; kho: bảng CAP_NHAT_THUA) cũng tìm được."""
     tu = khong_dau(chuoi).split()
     if not tu:
         return [], 0
     cap_nhat = cap_nhat or {}
+    ngoai = {k: {} for k in cap_nhat if k not in gd1}
     out = []
-    for khoa, r in gd1.items():
+    for khoa, r in [*gd1.items(), *ngoai.items()]:
         cn = cap_nhat.get(khoa) or {}
         ten = [cn.get('Chủ sử dụng xác minh') or '', r.get('Tên chủ') or '', r.get('Thông tin chủ') or '']
         goc = khong_dau(' '.join(ten))
