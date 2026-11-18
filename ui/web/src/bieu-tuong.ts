@@ -83,6 +83,7 @@ export const BIEU_TUONG = {
   smartphone: 'material-symbols-light:smartphone-outline',
   stop_circle: 'material-symbols-light:stop-circle-outline',
   drive_file_move: 'material-symbols-light:drive-file-move-outline',
+  keyboard: 'material-symbols-light:keyboard-outline',
   keyboard_arrow_up: 'material-symbols-light:keyboard-arrow-up',
   keyboard_arrow_down: 'material-symbols-light:keyboard-arrow-down',
   description: 'material-symbols-light:description-outline',

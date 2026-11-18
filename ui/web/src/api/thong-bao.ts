@@ -2,7 +2,8 @@
 import type { LoiApi } from './client'
 
 type Muc = 'info' | 'warning' | 'error' | 'success'
-type Toast = { add: (t: { title?: string; description?: string; icon?: string; duration?: number }) => unknown }
+export interface NutThongBao { label: string; onClick: () => void }
+type Toast = { add: (t: { title?: string; description?: string; icon?: string; duration?: number; actions?: Record<string, unknown>[] }) => unknown }
 
 let toast: Toast | null = null
 const cho: Array<Parameters<Toast['add']>[0]> = []
@@ -19,8 +20,12 @@ export function ganToast(t: Toast) {
   while (cho.length) t.add(cho.shift()!)
 }
 
-export function thongBao(cau: string, muc: Muc = 'info', giay = 5) {
-  const t = { title: cau, icon: BIEU_TUONG[muc], duration: giay * 1000 }
+/** Thông báo nổi. 18/11/2026: lỗi ('error') không tự tắt và có nút Chép lỗi (người dùng rời bàn / đọc chưa kịp vẫn thấy, gửi được
+ *  nguyên câu); `nut`: nút thêm (vd Mở trang) — có nút thì cũng không tự tắt. */
+export function thongBao(cau: string, muc: Muc = 'info', giay = 5, nut: NutThongBao[] = []) {
+  const ds = muc === 'error' ? [...nut, { label: 'Chép lỗi', onClick: () => { void navigator.clipboard?.writeText(cau).catch(() => {}) } }] : nut
+  const t = { title: cau, icon: BIEU_TUONG[muc], duration: ds.length ? 0 : giay * 1000,
+    actions: ds.length ? ds.map(n => ({ label: n.label, color: 'neutral', variant: 'outline', size: 'xs', onClick: n.onClick })) : undefined }
   if (toast) toast.add(t)
   else cho.push(t)
 }
