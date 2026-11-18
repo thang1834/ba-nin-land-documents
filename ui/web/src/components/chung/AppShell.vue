@@ -9,7 +9,9 @@
 // Hàng đầu vùng trang (thành phần Nuxt UI), dồn về bên phải: ô Địa bàn làm việc (ChonDiaBan — nút ghi xã · thôn đang làm, bấm mở khung
 // chọn tỉnh / xã / thôn; từ 12/11/2026 đây là chỗ DUY NHẤT đổi địa bàn, thôn — khối ở thanh bên đã bỏ), nút Tìm trang + UKbd Ctrl K mở
 // UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một trang không có nút này). Không có gì để hiện (bản chỉ Đổi tên theo mã
-// GCN: không ô địa bàn, không nút tìm) thì bỏ cả hàng. Đang khởi động: khung chờ USkeleton; khởi động lỗi:
+// GCN: không ô địa bàn, không nút tìm) thì bỏ cả hàng. 18/11/2026 (phím tắt chung — api/phim-trang.ts): Ctrl K có thêm nhóm "Trang này"
+// (lệnh trang khai bằng usePhimTrang), mục trang ghi phím g + chữ; `?` mở hộp Phím tắt (HopPhimTat); g rồi chữ sang trang; Ctrl/⌘ S
+// chạy lệnh Lưu của trang (không có thì chỉ chặn hộp Lưu trang của trình duyệt). Đang khởi động: khung chờ USkeleton; khởi động lỗi:
 // UError + nút Tải lại trang.
 // Bản web (api/web.ts — trang dưới /lam-viec/ của máy chủ trung tâm): không gọi máy chủ giao diện trên máy. Thẻ chưa có phiên → màn
 // đăng nhập (DangNhapWeb); có phiên → danh sách trang cố định (TRANG_WEB; + Quản trị cho quản trị viên), địa bàn = danh sách được cấp
@@ -20,7 +22,7 @@
 // Bản web có bản mới (api/ban-web.ts — máy chủ trung tâm đã lên bản dựng khác trang đang chạy): thông báo nổi "Có bản mới" không tự
 // tắt, nút Tải lại; tab vừa được hiện lại mà trang không còn việc dở (conViecDo) thì tự tải lại.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
 import { api, LoiApi } from '../../api/client'
 import { banWeb, ganTheoDoiBanWeb } from '../../api/ban-web'
@@ -33,6 +35,7 @@ import { CAU_CHUA_CO_DIA_BAN } from '../../api/noi-lam'
 import { chonDiaBanDau, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, trongAppWeb, web } from '../../api/web'
 import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
 import { ganToast, thongBao } from '../../api/thong-bao'
+import { CHU_TRANG, chayLuu, phimTrang } from '../../api/phim-trang'
 import { datNguCanh, trangCuaDuong, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
 import { CAU_MAT_KET_NOI, CAU_MAT_KET_NOI_GIAI_THICH, CAU_VIEC_NGAT, ketNoi, tieuDeViecNgat } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
@@ -43,6 +46,7 @@ import TaiKhoanWeb from './TaiKhoanWeb.vue'
 import { khongDau } from './chu'
 import { conViecDo } from './hoi-roi-trang'
 import ContextChangedBanner from './ContextChangedBanner.vue'
+import HopPhimTat from './HopPhimTat.vue'
 import KhungCho from './KhungCho.vue'
 import ThanhBen from './ThanhBen.vue'
 import TrangKhongCo from '../../pages/[...duong_dan].vue'
@@ -54,7 +58,9 @@ const loi = ref('')
 const maLoi = ref(0)                                         // mã HTTP của lỗi khởi động (0: không tới được máy chủ)
 const moThanhBen = ref(false)                                // luôn thu gọn mỗi lần tải trang (01 mục 3.1, D.87)
 const moTim = ref(false)
+const moPhim = ref(false)
 const route = useRoute()
+const router = useRouter()
 
 const dsTrang = computed(() => trangThai.khoiDong?.trang ?? [])
 const trang = computed(() => trangCuaDuong(dsTrang.value, route.path))
@@ -67,10 +73,16 @@ const khongCoTrang = computed(() => !trang.value && dsTrang.value.length > 1)
 // ẩn bằng v-show: vẫn theo dõi việc đang chạy (thông báo nổi khi việc xong) và đăng nhập kho. Ctrl K vẫn mở Tìm trang.
 const voQuanTri = computed(() => trang.value?.ma === 'quan_tri')
 const coODiaBan = computed(() => !!trangThai.nguCanh?.co_o_dia_ban)
+type MucTim = { label: string; khong_dau: string; icon?: string; to?: string; kbds?: string[]; onSelect?: () => void }
 const nhomTim = computed(() => {
-  const out: { id: string; label: string; items: { label: string; khong_dau: string; icon: string; to: string }[] }[] = []
+  const out: { id: string; label: string; items: MucTim[] }[] = []
+  // lệnh của trang đang mở (bấm = bấm nút của trang) đứng đầu
+  const lenh = phimTrang.value.filter(p => p.chay).map((p): MucTim => ({ label: p.nhan, khong_dau: khongDau(p.nhan), icon: p.icon, kbds: p.kbds,
+    onSelect: () => { moTim.value = false; p.chay!() } }))
+  if (lenh.length) out.push({ id: '_trang_nay', label: 'Trang này', items: lenh })
   for (const t of dsTrang.value) {
-    const muc = { label: t.tieu_de, khong_dau: khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan }
+    const chu = CHU_TRANG[t.ma]
+    const muc: MucTim = { label: t.tieu_de, khong_dau: khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan, kbds: chu ? ['g', chu] : undefined }
     const n = out.find(x => x.id === t.nhom)
     if (n) n.items.push(muc)
     else out.push({ id: t.nhom, label: t.nhom, items: [muc] })
@@ -79,7 +91,20 @@ const nhomTim = computed(() => {
 })
 const coTim = computed(() => dsTrang.value.length > 1)
 const TIM = { fuseOptions: { keys: ['label', 'khong_dau'], ignoreLocation: true, threshold: 0.3 } }    // gõ không dấu vẫn ra trang
-defineShortcuts({ meta_k: { usingInput: true, handler: () => { if (coTim.value) moTim.value = !moTim.value } } })
+// g rồi chữ: sang trang (không đang gõ trong ô); `?`: hộp Phím tắt; Ctrl/⌘ S: Lưu của trang (cả khi đang gõ trong ô)
+const phimVo = computed(() => {
+  const out: Record<string, unknown> = {
+    meta_k: { usingInput: true, handler: () => { if (coTim.value) moTim.value = !moTim.value } },
+    meta_s: { usingInput: true, handler: () => { chayLuu() } },
+    '?': () => { if (sanSang.value) moPhim.value = !moPhim.value },
+  }
+  for (const t of dsTrang.value) {
+    const chu = CHU_TRANG[t.ma]
+    if (chu && dsTrang.value.length > 1) out[`g-${chu}`] = () => { if (sanSang.value) void router.push(t.duong_dan) }
+  }
+  return out
+})
+defineShortcuts(phimVo as never)
 
 const coWeb = laWeb()
 // Bản web, máy chủ chưa có địa bàn nào (chỉ quản trị viên qua được khởi động): trang cần địa bàn thay bằng lời dẫn sang trang Quản trị.
@@ -171,6 +196,9 @@ function taiLai() {
       <header v-if="sanSang && (coODiaBan || coTim) && !voQuanTri" class="gtdd-vo__dau">
         <ChonDiaBanWeb v-if="coWeb && coODiaBan" />
         <ChonDiaBan v-else-if="coODiaBan" />
+        <UTooltip text="Phím tắt" :kbds="['?']">
+          <UButton :icon="bieuTuong('keyboard')" color="neutral" variant="ghost" size="sm" aria-label="Phím tắt" @click="moPhim = true" />
+        </UTooltip>
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  @click="moTim = true">
           <template #trailing><span class="flex items-center gap-0.5"><UKbd value="meta" size="sm" /><UKbd value="K" size="sm" /></span></template>
@@ -211,6 +239,7 @@ function taiLai() {
       </UEmpty>
       <RouterView v-else-if="sanSang" />
     </main>
+    <HopPhimTat v-if="sanSang" v-model:mo="moPhim" :ds-trang="dsTrang" />
     <UModal v-if="coTim" v-model:open="moTim" title="Tìm trang" description="Gõ tên trang rồi Enter"
             :ui="{ content: 'sm:max-w-xl' }">
       <template #content>

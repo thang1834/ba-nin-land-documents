@@ -1,0 +1,49 @@
+// Phím tắt dùng chung cả ứng dụng (18/11/2026, người dùng: "gợi ý cải thiện để công việc thực hiện trơn chu hơn, ví dụ như thêm các Kbd…"
+// → "Làm cả 3 đợt"). Một sổ đăng ký: mỗi trang khai các phím / lệnh của nó bằng `usePhimTrang` (tự gỡ khi rời trang); vỏ ứng dụng
+// (AppShell) đọc sổ để:
+//   - hộp "Phím tắt" (`?`, HopPhimTat.vue) liệt kê phím chung + phím của trang đang mở, theo nhóm;
+//   - Ctrl/⌘ K có thêm nhóm "Trang này" — các lệnh có `chay` (bấm là chạy, như bấm nút);
+//   - Ctrl/⌘ S chạy lệnh `luu` của trang (trang không có thì chỉ chặn hộp "Lưu trang" của trình duyệt).
+// Trang vẫn tự bắt phím của nó (defineShortcuts / keydown) — sổ chỉ để hiện cho người dùng biết + chạy từ Ctrl K / Ctrl S.
+import { computed, onBeforeUnmount, onMounted, shallowReactive } from 'vue'
+
+export interface PhimTrang {
+  nhan: string                  // "Lưu cả hồ sơ"
+  kbds?: string[]               // ['meta', 'enter'] — cách viết của UKbd / defineShortcuts
+  nhom?: string                 // nhóm trong hộp Phím tắt (mặc định "Trang này")
+  chay?: () => void             // có → hiện trong Ctrl K, bấm là chạy
+  luu?: boolean                 // lệnh Ctrl/⌘ S chạy
+  icon?: string
+}
+
+const so = shallowReactive(new Map<symbol, () => PhimTrang[]>())
+
+/** Trang khai phím / lệnh của nó; `lay` đọc lại mỗi lần hiện (nhãn, điều kiện đổi theo trạng thái trang). */
+export function usePhimTrang(lay: () => PhimTrang[]) {
+  const k = Symbol('phim')
+  onMounted(() => so.set(k, lay))
+  onBeforeUnmount(() => so.delete(k))
+}
+
+export const phimTrang = computed(() => [...so.values()].flatMap(f => f()))
+
+/** Chạy lệnh Lưu của trang (Ctrl/⌘ S); false khi trang không có lệnh Lưu. */
+export function chayLuu(): boolean {
+  const l = phimTrang.value.find(p => p.luu && p.chay)
+  l?.chay!()
+  return !!l
+}
+
+/** Chữ thứ hai của phím nhảy trang `g` + chữ, theo mã trang (cố định để nhớ được; trang không có trong bảng thì không có phím). */
+export const CHU_TRANG: Record<string, string> = {
+  tien_do: 'i', luong_excel: 'e', so_theo_doi: 's', ban_do: 'b', nhap_don: 'n', tiep_nhan: 't', doi_ten_gcn: 'd', luong_ocr: 'o',
+  ra_soat_ocr: 'r', huong_dan: 'h', quan_tri: 'q', cai_dat: 'c',
+}
+
+/** Phím chung (vỏ ứng dụng) — hiện đầu hộp Phím tắt. */
+export const PHIM_CHUNG: PhimTrang[] = [
+  { nhan: 'Tìm trang / lệnh của trang', kbds: ['meta', 'k'], nhom: 'Chung' },
+  { nhan: 'Xem phím tắt (hộp này)', kbds: ['?'], nhom: 'Chung' },
+  { nhan: 'Lưu (trang có nút Lưu)', kbds: ['meta', 's'], nhom: 'Chung' },
+]
+

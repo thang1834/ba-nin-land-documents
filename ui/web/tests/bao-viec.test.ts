@@ -1,6 +1,6 @@
 import { effectScope } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { baoViecXong, cauViecXong, duongDanCuaViec } from '../src/api/bao-viec'
+import { baoViecXong, cauViecXong, duongDanCuaViec, tieuDeKhiChay } from '../src/api/bao-viec'
 import { _datFetch } from '../src/api/client'
 import { ganToast } from '../src/api/thong-bao'
 import { trangThai, type Trang } from '../src/api/trang-thai'
@@ -115,5 +115,15 @@ describe('thông báo nổi khi việc kết thúc', () => {
     } finally {
       pham_vi.stop()
     }
+  })
+})
+
+describe('tiêu đề thẻ khi việc chạy', () => {
+  it('có % khi biết i / n, không thì chỉ dấu chờ; không chạy → tiêu đề gốc', () => {
+    const tt = (dang_chay: boolean, i: number | null, n: number | null) => ({ dang_chay, tien_do: { i, n } }) as never
+    expect(tieuDeKhiChay('Bá Nin', tt(true, 45, 100))).toBe('⏳ 45% · Bá Nin')
+    expect(tieuDeKhiChay('Bá Nin', tt(true, null, null))).toBe('⏳ Bá Nin')
+    expect(tieuDeKhiChay('Bá Nin', tt(false, 45, 100))).toBe('Bá Nin')
+    expect(tieuDeKhiChay('Bá Nin', null)).toBe('Bá Nin')
   })
 })
