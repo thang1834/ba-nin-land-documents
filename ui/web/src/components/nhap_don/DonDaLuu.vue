@@ -11,9 +11,12 @@
 // 18/11/2026: chỉ đơn làm ở trang này (sổ đơn) — hồ sơ phiên OCR đơn ddk_<thôn> chỉ hiện ở trang Rà soát OCR.
 // 18/11/2026: menu chuột phải của từng đơn thêm Xem PDF đơn / CCCD, Xuất Word (.docx), Xuất PDF (GET /api/nhap-don/da-luu/tep) — nút
 // Xuất file trên hàng nút của trang đã bỏ.
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// 18/11/2026 (phím tắt): ↑ ↓ giữa ô tìm và các hàng đơn, Enter mở đơn (nút của hàng); `/` (không đang gõ trong ô) vào ô tìm — cột đang
+// thu gọn thì mở ra (components/nhap_don/phim-cot-don.ts). Khai ở hộp Phím tắt nhóm "Đơn đã lưu".
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
+import { usePhimCotDon } from './phim-cot-don'
 import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
@@ -38,6 +41,8 @@ function datThu(v: boolean) {
   try { localStorage.setItem(KHOA_THU, v ? '1' : '0') } catch { /* trình duyệt chặn lưu */ }
   window.dispatchEvent(new Event('resize'))               // khung form / xem trước tính lại bề rộng
 }
+const khung = ref<HTMLElement | null>(null)
+const { phimCot } = usePhimCotDon(khung, () => { if (thu.value) datThu(false); return nextTick() })
 // 12/11/2026: kéo khe ở mép phải cột để đổi độ rộng (họ tên dài bị cắt "…"), nhấp đúp về mặc định, nhớ theo trình duyệt — như cột của
 // trang Tiếp nhận; giới hạn và đọc / ghi nhớ ở da-luu.ts. Khe giữ con trỏ (setPointerCapture): kéo qua khung xem trước (iframe) vẫn
 // nhận pointermove. Cột thu gọn và cửa sổ hẹp không có khe.
@@ -187,7 +192,7 @@ onBeforeUnmount(() => document.getElementById(ID_KHUNG_IN)?.remove())
 </script>
 
 <template>
-  <div class="dl-cot" :class="{ thu }" :style="{ '--dl-rong': rong + 'px' }">
+  <div ref="khung" class="dl-cot" :class="{ thu }" :style="{ '--dl-rong': rong + 'px' }" @keydown="phimCot">
     <div v-if="thu" class="dl-ray">
       <UTooltip :text="NUT_MO">
         <UButton :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_MO" @click="datThu(false)" />
@@ -197,7 +202,7 @@ onBeforeUnmount(() => document.getElementById(ID_KHUNG_IN)?.remove())
     <div v-else class="dl-trong">
       <div class="flex items-center gap-1">
         <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm mã, họ tên" aria-label="Tìm đơn đã lưu theo mã hoặc họ tên"
-                title="Tìm đơn đã lưu theo mã hoặc họ tên trên mọi ngày" class="min-w-0 flex-1" />
+                title="Tìm đơn đã lưu theo mã hoặc họ tên trên mọi ngày" class="dl-tim min-w-0 flex-1" />
         <UTooltip :text="NUT_THU">
           <UButton :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_THU" @click="datThu(true)" />
         </UTooltip>
@@ -259,7 +264,7 @@ onBeforeUnmount(() => document.getElementById(ID_KHUNG_IN)?.remove())
 
     <DoiChieuChu v-if="moDoiChieu" v-model:open="moDoiChieu" />
 
-    <UModal :open="!!hoiXoa" title="Xóa đơn đã lưu" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoiXoa = null }">
+    <UModal :open="!!hoiXoa" title="Xóa đơn đã lưu" :ui="{ content: 'max-w-md' }" @update:open="(v: boolean) => { if (!v) hoiXoa = null }">
       <template #body>
         <div v-if="hoiXoa" class="flex flex-col gap-2 text-sm">
           <p>Xóa đơn của <b>{{ hoiXoa.ho_ten || '(chưa có họ tên)' }}</b> — <code>{{ hoiXoa.ma }}</code> (thôn {{ hoiXoa.thon }})?</p>

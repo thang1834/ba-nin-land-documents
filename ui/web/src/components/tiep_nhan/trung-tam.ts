@@ -93,6 +93,41 @@ export function goiYMa(h: HoSoTt): string[] {
   return [...new Set([h.ma_goi_y, ...(h.ma_ung_vien ?? [])].filter((x): x is string => !!x && x !== h.ma))]
 }
 
+// ---- phím tắt (18/11/2026, người dùng: "gợi ý cải thiện để công việc thực hiện trơn chu hơn" → làm cả ba đợt)
+/** Hồ sơ đứng trên (−1) / dưới (1) hồ sơ `id` trong danh sách đang hiện; chưa chọn → hồ sơ đầu; hết danh sách → null. */
+export function hoSoBen(ds: readonly HoSoTt[], id: number | null, huong: 1 | -1): HoSoTt | null {
+  const i = ds.findIndex(h => h.id === id)
+  if (i < 0) return ds[0] ?? null
+  return ds[i + huong] ?? null
+}
+
+/** Hồ sơ còn phải gõ mã: chưa chuyển / chưa hủy, đã có trang GCN, chưa có mã hoặc máy đọc chưa chắc (cần kiểm mã). */
+export const conThieuMa = (h: HoSoTt): boolean =>
+  !['da_chuyen', 'huy'].includes(h.trang_thai) && h.so_trang.GCN > 0 && (!h.ma || h.muc === 'kiem' || h.can_kiem)
+
+/** Sau khi lưu mã của hồ sơ `id`: hồ sơ kế tiếp còn thiếu mã — tìm xuống dưới hồ sơ đó rồi vòng lên đầu danh sách; không còn → null. */
+export function hoSoThieuMaKe(ds: readonly HoSoTt[], id: number): HoSoTt | null {
+  const i = ds.findIndex(h => h.id === id)
+  const thu = [...ds.slice(i + 1), ...ds.slice(0, Math.max(0, i))]
+  return thu.find(h => h.id !== id && conThieuMa(h)) ?? null
+}
+
+/** Phần tử tự dùng phím mũi tên / chữ (ô gõ, ô chọn, danh sách xổ, menu, hộp thoại): phím của trang không nhận khi con trỏ ở đó. */
+const DANG_GO = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="combobox"], [role="listbox"], '
+  + '[role="slider"], [role="radiogroup"], [role="menu"], [role="dialog"], [role="alertdialog"], [aria-haspopup="menu"]'
+export type PhimTn = '' | 'tren' | 'duoi' | 'trang_truoc' | 'trang_sau' | 'xoay_phai' | 'xoay_trai'
+/** Phím tắt của trang Tiếp nhận khi KHÔNG đang gõ trong ô và không có hộp thoại: ↑ ↓ hồ sơ trên / dưới, ← → trang trước / sau của hồ sơ,
+ *  R xoay phải, Shift + R xoay trái. Kèm Ctrl / ⌘ / Alt, phím đã có nơi xử lý → ''. */
+export function phimTiepNhan(e: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey' | 'defaultPrevented' | 'target'>,
+  coHopThoai = false): PhimTn {
+  if (coHopThoai || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return ''
+  const t = e.target as Element | null
+  if (t && typeof t.closest === 'function' && t.closest(DANG_GO)) return ''
+  if (e.key === 'r' || e.key === 'R') return e.shiftKey ? 'xoay_trai' : 'xoay_phai'
+  if (e.shiftKey) return ''
+  return ({ ArrowUp: 'tren', ArrowDown: 'duoi', ArrowLeft: 'trang_truoc', ArrowRight: 'trang_sau' } as Record<string, PhimTn>)[e.key] ?? ''
+}
+
 /** Câu sau khi thu hồi hồ sơ đã chuyển. */
 export function cauThuHoi(h: HoSoTt | null | undefined): string {
   const ph = h?.chuyen?.thu_hoi?.phien ?? []

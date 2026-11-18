@@ -7,10 +7,15 @@
 // 13/11/2026: máy quét mọi trang; file có từ hai GCN thì mỗi GCN một dòng (`tach`, `trang`), `sua` theo khóa dòng `khoa` (file thường:
 // khóa = tên file) — bấm nút là cắt riêng các trang GCN ra <Mã>.pdf, file gốc tách đủ thì vào _goc.
 // 16/11/2026: Nơi làm = Máy chủ trung tâm → thư mục ở máy thợ (components/may_tho/DoiTenTrungTam.vue).
+// 18/11/2026 (nhập nhanh — components/doi_ten/nho-sua.ts): ô Mã GCN Enter / ↓ sang ô mã dòng dưới, Shift + Enter / ↑ dòng trên; Ctrl / ⌘ +
+// Enter mở hộp xác nhận Đổi tên; ô đã sửa nhớ trong sessionStorage theo thư mục + kế hoạch nền — F5 rồi mở lại thư mục thì về lại.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { defineShortcuts } from '@nuxt/ui/composables'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
+import { usePhimTrang } from '../api/phim-trang'
+import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
 import BangChiDoc from '../components/chung/BangChiDoc.vue'
@@ -20,6 +25,7 @@ import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import { cauConSua, cauXacNhanDoi, chiGiuMa, daSua, dongGap, ganSua, NHAN_GAP, nhanViecDoi, TT_MO_GAP, TT_THU_GAP, type SuaDong } from '../components/doi_ten/sua'
+import { docNhoSua, ghiNhoSua, phimOMa } from '../components/doi_ten/nho-sua'
 import DoiTenTrungTam from '../components/may_tho/DoiTenTrungTam.vue'
 import KhungNoiLam from '../components/may_tho/KhungNoiLam.vue'
 
@@ -83,6 +89,7 @@ async function moThuMuc(p: string) {
     tm.value = (await api.post<{ thu_muc: string }>('/api/doi-ten/mo', { thu_muc: p })).thu_muc
     o.value = tm.value
     await napKeHoach()
+    moLaiSua()
   } catch (e) {
     tm.value = ''
     kh.value = null
@@ -208,6 +215,26 @@ const cotNhatKy = computed<Cot[]>(() => [{ khoa: 'thoi_diem', nhan: 'Thời đi�
   ...(kh.value?.an_cot ? [] : [{ khoa: 'nguon', nhan: 'Nguồn mã' }, { khoa: 'may_doc', nhan: 'Máy đọc' }]),
   { khoa: 'ket_qua', nhan: 'Kết quả' }, { khoa: 'file', nhan: 'File nhật ký' }])
 const daChamDong = computed(() => daSua(sua))
+// ---- nhập nhanh (18/11/2026). Kế hoạch nền: số file, số file đã đọc, số lần đổi tên — đổi là các ô đã nhớ không còn đúng (DT-03)
+const nenKh = (k: KeHoach) => `${k.so_pdf}|${k.da_doc}|${k.nhat_ky_doi_ten.so_lan}`
+watch(() => JSON.stringify(sua), () => { if (kh.value) ghiNhoSua(tm.value, nenKh(kh.value), sua) })
+/** Mở thư mục xong: còn ô đã sửa nhớ từ lần trước (F5 / đóng nhầm trang) cho đúng thư mục + kế hoạch nền → đưa lại vào bảng. */
+function moLaiSua() {
+  const k = kh.value
+  if (!k || daSua(sua)) return
+  const nho = docNhoSua(tm.value, nenKh(k), k.bang.map(r => r.khoa))
+  if (!nho) return
+  Object.assign(sua, nho)
+  void napKeHoach()
+  thongBao(`Đã mở lại ${daSua(sua)} dòng đã sửa chưa đổi tên của thư mục này.`, 'info')
+}
+const coDoi = computed(() => !!kh.value?.se_doi && !dangDoc.value)
+defineShortcuts({ meta_enter: { usingInput: true, handler: () => { if (coDoi.value && !document.querySelector('[role="dialog"]')) moDoi.value = true } } })
+usePhimTrang(() => [
+  ...(coDoi.value ? [{ nhan: viecDoi.value, kbds: ['meta', 'enter'], chay: () => { moDoi.value = true }, icon: bieuTuong('drive_file_rename_outline') }] : []),
+  { nhan: 'Ô mã dòng dưới (hoặc ↓)', kbds: ['enter'], nhom: 'Ô Mã GCN' },
+  { nhan: 'Ô mã dòng trên (hoặc ↑)', kbds: ['shift', 'enter'], nhom: 'Ô Mã GCN' },
+])
 // Rời trang / tải lại khi bảng còn dòng đã sửa chưa đổi tên: hỏi lại như Rà soát OCR, Sổ theo dõi (12/11/2026 — ô sửa không nhớ qua lần rời trang)
 function canhBaoRoi(e: BeforeUnloadEvent) {
   if (daChamDong.value) e.preventDefault()
@@ -299,7 +326,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
             <template #o-ten="{ dong }">{{ dong.ten }}<span v-if="dong.tach" class="text-[var(--gtdd-chu-phu)]"> · trang {{ dong.trang }}</span></template>
             <template #o-anh="{ dong }"><button v-if="dong.anh" type="button" class="dt-anh" @click="anhPhong = String(dong.anh)"><img :src="`/api/doi-ten/anh/${dong.anh}`" alt="Ảnh mã" loading="lazy"></button></template>
             <template #o-ma_may="{ dong }"><UInput :model-value="maHien(dong as unknown as DongBang)" size="sm" class="dt-o-ma" :aria-label="`Mã GCN ${tenDong(dong as unknown as DongBang)}`"
-                                                  :disabled="dong.khoa_tt === 'da_tach'" @update:model-value="v => suaDong(String(dong.khoa), { ma: String(v ?? '') })" /></template>
+                                                  :disabled="dong.khoa_tt === 'da_tach'" @update:model-value="(v: string) => suaDong(String(dong.khoa), { ma: String(v ?? '') })"
+                                                  @keydown="phimOMa" /></template>
             <template #o-ghi_chu="{ dong }"><span class="dt-ghi">{{ dong.ghi_chu }}</span></template>
           </BangDuLieu>
         </div>
@@ -319,7 +347,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
             <!-- Đổi tên file trên đĩa không có nút hoàn tác: bấm nút chỉ mở hộp, đổi khi bấm Xác nhận (12/11/2026 — trước đó chạy ngay,
                  trong khi Đọc lại từ đầu, việc không đổi file nào, lại có bước xác nhận) -->
             <UPopover v-model:open="moDoi">
-              <UButton :label="viecDoi" color="primary" :disabled="!kh.se_doi || dangDoc" :loading="doiTen.dang.value" />
+              <UTooltip :text="viecDoi" :kbds="['meta', 'enter']">
+                <UButton :label="viecDoi" color="primary" :disabled="!kh.se_doi || dangDoc" :loading="doiTen.dang.value" />
+              </UTooltip>
               <template #content>
                 <div class="flex max-w-sm flex-col gap-3 p-4">
                   <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ cauXacNhanDoi(viecDoi, kh.so_tach) }}</p>
