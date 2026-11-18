@@ -31,12 +31,15 @@
 // nhỉ" → "Tất cả"; cùng màn hình với bản trên máy, nguồn đổi ở components/quan_tri_dia_ban/nguon.ts), Bộ bản đồ, Người dùng, Thiết bị,
 // Nhật ký; ô Địa bàn là ChonDiaBanWeb. Nút Cất của dòng xã có trên web từ 18/11/2026 (cất mềm trên máy chủ). Không có trên web: nhóm
 // Kho Drive, Đóng gói, Địa chỉ máy chủ.
+// 18/11/2026 — bản web: dải "Đang chạy: …" theo việc mở của địa bàn đang chọn trên máy chủ trung tâm (api/viec-web.ts); việc ở máy thợ /
+// máy chủ không khóa sửa nên dải không kèm "chờ xong mới sửa được" và không khóa nút (dangChay chỉ theo việc của máy chủ 8501).
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
 import { LoiApi } from '../api/client'
 import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
+import { useViecWeb } from '../api/viec-web'
 import { bieuTuong } from '../bieu-tuong'
 import ChonDiaBan from '../components/chung/ChonDiaBan.vue'
 import ChonDiaBanWeb from '../components/chung/ChonDiaBanWeb.vue'
@@ -76,6 +79,8 @@ const daNap = ref(false)
 
 const coWeb = laWeb()
 const MUC_WEB: readonly string[] = MUC_QUAN_TRI_WEB
+const vw = coWeb ? useViecWeb() : null
+const chayWeb = computed(() => (vw?.tt?.dang_chay ? vw.tt.nhan : ''))
 
 async function nap() {
   try {                                                  // bản web: tổng quan của máy chủ trung tâm (components/quan_tri_dia_ban/nguon.ts)
@@ -153,6 +158,7 @@ function them() {
         <!-- chế độ kho: khối đăng nhập / trạng thái Kho Drive (thanh bên của chương trình đang ẩn ở trang này) -->
         <template v-if="cheDoKho"><USeparator /><KhoiKhoDrive /></template>
         <div v-if="dangChay" class="gtdd-qt__chay" role="status">Đang chạy: {{ v.tt?.nhan }} — chờ xong mới sửa được.</div>
+        <div v-else-if="chayWeb" class="gtdd-qt__chay" role="status">Đang chạy: {{ chayWeb }}</div>
         <USeparator />
         <UButton label="Về chương trình" :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="justify-start" />
       </div>

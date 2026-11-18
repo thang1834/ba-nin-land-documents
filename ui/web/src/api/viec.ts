@@ -44,6 +44,8 @@ export interface TrangThaiViec {
   may_chu?: string
   /** mã trang của việc (api/chay_buoc.trang_cua_viec) — '' khi máy chủ không xác định được; xem api/bao-viec.ts (12/11/2026) */
   trang?: string
+  /** bản web (api/viec-web.ts): đường dẫn cụ thể trong trang của việc khi khác đường dẫn của trang (Đọc bản đồ → /quan_tri/bo_ban_do) */
+  duong_dan?: string
 }
 
 export const viec = reactive({ tt: null as TrangThaiViec | null, loi: '' })
@@ -78,7 +80,7 @@ function nhip() {
 }
 
 export async function hoiNgay() {
-  if (dangHoi || laWeb()) return                         // bản web: không có việc chạy trên máy để hỏi
+  if (dangHoi || laWeb()) return                         // bản web: không có việc chạy trên máy để hỏi — xem api/viec-web.ts
   dangHoi = true
   try {
     const cu = viec.tt
