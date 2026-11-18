@@ -22,8 +22,10 @@
 // nằm ở hàng nút trên khung xem trước của trang (pages/nhap_don.vue gọi `moGhep` qua ref); cột chỉ còn nút đó khi trang không có form
 // (prop coNutGhep — chưa có địa bàn trên máy này).
 // 18/11/2026 (người dùng: "dựa vào data, những ngày cũ hơn thì gom vào 1 ngày, những ngày mới thì cập nhật cho đúng"): quản trị viên
-// (Mọi người) thấy thêm hồ sơ đơn của các phiên OCR đơn ddk_<thôn> của thôn đang chọn (prop thon) dưới đơn của ngày — HangHoSoDdk.vue,
-// chỉ xem, bấm mở PDF đơn (GET /api/v1/ho-so-ddk/{id}/tep/…); mục "Trước 17.11" gom hồ sơ không rõ ngày tới / tới trước 17.11.
+// (Mọi người) thấy thêm hồ sơ đơn của các phiên OCR đơn ddk_<thôn> (mọi thôn, như đơn) dưới đơn của ngày — HangHoSoDdk.vue: bấm → tải
+// kết quả đọc đã đổi sang ô nhập (GET /api/v1/ho-so-ddk/{id}/form) rồi phát `napHoSo`, trang nạp vào form như đơn mới; chuột phải: xem
+// PDF (GET /api/v1/ho-so-ddk/{id}/tep/…); mục "Trước 17.11" gom hồ sơ không rõ ngày tới / tới trước 17.11. Đơn đã chuyển vào OCR
+// cũng bấm nạp vào form được (18/11/2026 — như sổ đơn trên máy; máy chủ nhắc kết quả OCR đã có không tự đổi).
 // 18/11/2026 (người dùng: "chuột phải vào đơn để preview đơn, không hiển thị ở đây"; "chuột phải vào từng đơn để xuất file thủ công"):
 // bỏ nút PDF cuối hàng đơn; menu chuột phải thêm Xem PDF đơn / CCCD, Xuất Word (.docx) (GET /dia-ban/{id}/nhap-don/da-luu/{đơn}/word —
 // dựng trên máy chủ từ dữ liệu đã lưu), Xuất PDF (tải "<Mã> - GCN.pdf").
@@ -38,7 +40,7 @@ import { docRongCot, ghiRongCot, kepRongCot, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT
   type XemPdf } from './da-luu'
 import DoiChieuChu from './DoiChieuChu.vue'
 import HangHoSoDdk from './HangHoSoDdk.vue'
-import { type HoSoDdk, nhanMucNgay } from './ho-so-ddk'
+import { type FormHoSo, type HoSoDdk, nhanMucNgay } from './ho-so-ddk'
 import { blobSangB64, cauBamDon, cauInNgay, type DonTt, duongInNgay, kyBuDonTt, luaChonNguoiLam, MOI_NGUOI, type NguoiLam, suaDuocDon,
   thamNguoiLam } from './don-tt'
 
@@ -49,10 +51,10 @@ interface DsDon {
   xem_tat_ca?: boolean; nguoi_lam?: NguoiLam[]
 }
 
-// xemTrongTrang (18/11/2026): trang có khung xem trước → Xem PDF / bấm hồ sơ OCR / bấm đơn không sửa được thì phát `xem` để trang hiện
+// xemTrongTrang (18/11/2026): trang có khung xem trước → Xem PDF / bấm đơn không sửa được (trong app) thì phát `xem` để trang hiện
 // PDF ở khung bên phải; không có (trang chưa có form) thì mở thẻ mới như trước.
-const props = defineProps<{ nl: NoiLamDung; suaDuoc?: boolean; dangSua?: string; coNutGhep?: boolean; thon?: string; xemTrongTrang?: boolean }>()
-const emit = defineEmits<{ loi: [string]; mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf] }>()
+const props = defineProps<{ nl: NoiLamDung; suaDuoc?: boolean; dangSua?: string; coNutGhep?: boolean; xemTrongTrang?: boolean; hoSoMo?: string }>()
+const emit = defineEmits<{ loi: [string]; mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf]; napHoSo: [r: FormHoSo, id: string] }>()
 const ds = ref<DsDon | null>(null)
 const ngay = ref('')
 const dangGhi = ref(false)
@@ -83,8 +85,7 @@ async function nap() {
   if (diaBan.value == null) return
   const l = ++lan
   try {
-    const d = await trungTam.get<DsDon>(`/api/v1/dia-ban/${diaBan.value}/don`, { ngay: ngay.value || undefined, nguoi: thamNguoi.value,
-      thon: props.thon || undefined })
+    const d = await trungTam.get<DsDon>(`/api/v1/dia-ban/${diaBan.value}/don`, { ngay: ngay.value || undefined, nguoi: thamNguoi.value })
     if (l !== lan) return
     ds.value = d
     emit('loi', '')
@@ -105,7 +106,6 @@ function batNghe(tu: number) {
 }
 watch(diaBan, () => { dung?.(); dung = null; ds.value = null; ngay.value = ''; nguoi.value = MOI_NGUOI; void nap() }, { immediate: true })
 watch(nguoi, () => { void nap() })
-watch(() => props.thon, () => { ngay.value = ''; void nap() })
 onBeforeUnmount(() => { dung?.(); clearTimeout(hen) })
 
 function chonNgay(n: string) { ngay.value = n; void nap() }
@@ -211,7 +211,7 @@ const ketQuaTim = ref<DonTt[] | null>(null)
 const ketQuaHoSo = ref<HoSoDdk[]>([])
 let henTim: ReturnType<typeof setTimeout> | undefined
 let lanTim = 0
-watch([tim, diaBan, nguoi, () => props.thon], ([v]) => {
+watch([tim, diaBan, nguoi], ([v]) => {
   clearTimeout(henTim)
   ketQuaTim.value = null
   ketQuaHoSo.value = []
@@ -220,7 +220,7 @@ watch([tim, diaBan, nguoi, () => props.thon], ([v]) => {
   henTim = setTimeout(async () => {
     try {
       const r = await trungTam.get<{ ds: DonTt[]; ho_so?: HoSoDdk[] }>(`/api/v1/dia-ban/${diaBan.value}/don/tim`,
-        { tu: v.trim(), nguoi: thamNguoi.value, thon: props.thon || undefined })
+        { tu: v.trim(), nguoi: thamNguoi.value })
       if (l === lanTim) { ketQuaTim.value = r.ds; ketQuaHoSo.value = r.ho_so ?? [] }
     } catch (e) { if (l === lanTim) baoLoi(e) }
   }, 300)
@@ -241,7 +241,11 @@ function xemTep(tieu_de: string, duong: string) {
   if (props.xemTrongTrang) emit('xem', { tieu_de, lay: () => trungTam.blob(duong) })
   else void moPdf(duong)
 }
-const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => xemTep(tieuDeXem(h.ho_ten, h.ma, loai, true), `/api/v1/ho-so-ddk/${h.id}/tep/${loai}`)
+const moHoSo = (h: HoSoDdk, loai: 'don' | 'cccd') => xemTep(tieuDeXem(h.ho_ten, h.ma, loai), `/api/v1/ho-so-ddk/${h.id}/tep/${loai}`)
+/** Bấm một hồ sơ OCR: kết quả đọc đã đổi sang ô nhập → trang nạp vào form như đơn mới. */
+async function napHoSo(h: HoSoDdk) {
+  try { emit('napHoSo', await trungTam.get<FormHoSo>(`/api/v1/ho-so-ddk/${h.id}/form`), String(h.id)) } catch (e) { baoLoi(e) }
+}
 /** Tải một file về máy (tên do máy chủ đặt); lỗi → thông báo. */
 async function taiVeTep(duong: string, ten: string) {
   try { await trungTam.taiFile(duong, ten) } catch (e) { baoLoi(e) }
@@ -322,7 +326,7 @@ function mucChuotPhai(d: DonTt) {
           <template v-if="hoSoHien.length">
             <p class="dl-muc">Hồ sơ phiên OCR đơn · {{ hoSoHien.length }}</p>
             <HangHoSoDdk v-for="h in hoSoHien" :key="h.id" :h="h" :nhan-ngay="tim.trim() ? nhanMucNgay({ ngay: h.khoa }, nhanNgay) : undefined"
-                         @mo="l => moHoSo(h, l)" @tai="taiHoSo(h)" />
+                         :chon="hoSoMo === String(h.id)" @nap="napHoSo(h)" @mo="l => moHoSo(h, l)" @tai="taiHoSo(h)" />
           </template>
         </div>
         <div class="dl-day">

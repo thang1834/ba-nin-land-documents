@@ -654,14 +654,12 @@ def _dong_da_luu(r, ngay_kem='', gd1=None):
 
 
 def _ho_so_ddk(nc, so):
-    """Hồ sơ của các phiên đơn ĐKĐĐ trên máy (dot/ddk_*/ — quét / OCR, core/don_phien_ddk) của thôn đang chọn (cả xã: mọi phiên), bỏ
+    """Hồ sơ của các phiên đơn ĐKĐĐ trên máy (dot/ddk_*/ — quét / OCR, core/don_phien_ddk) của mọi thôn (như đơn đã lưu ở cột — 18/11/2026), bỏ
     mã đã có đơn trong sổ đơn (đơn đó nằm ở ngày lưu của nó) → [dict] mới nhất trước, mỗi mục có 'khoa' (ngày | 'truoc')."""
     da_luu = {config.khoa_ma_ho_so(r['ma']) for n in so.cac_ngay() for r in so.liet_ke_ngay(n) if r.get('ma')}
     out = []
     for dot in DP.cac_phien(nc.dd['DOT_DIR']):
         don_vi, ds = DP.quet_phien(dot)
-        if nc.tdp and DP.chuan(don_vi) != DP.chuan(nc.tdp):
-            continue
         for h in ds:
             if config.khoa_ma_ho_so(h['ma']) in da_luu:
                 continue
@@ -676,7 +674,7 @@ def _ho_so_ddk(nc, so):
 def da_luu(ngay: str = Query('', max_length=10), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Cột Theo ngày của trang (như trang Tiếp nhận): các ngày có đơn đã lưu + số đơn (hôm nay luôn có mặt), đơn của ngày đang xem (mới
     nhất trước), tổng của ngày {'don', 'thua', 'thieu_cccd', 'thieu_chu_ky', 'ho_so'}. Ngày sai dạng → 422; ngày không có đơn → hôm nay.
-    18/11/2026: 'ho_so' — hồ sơ đơn của các phiên ddk_<thôn> (thôn đang chọn) trong ngày, chỉ xem / mở PDF; đếm chung vào các ngày, mục
+    18/11/2026: 'ho_so' — hồ sơ đơn của các phiên ddk_<thôn> (mọi thôn, như đơn đã lưu) trong ngày — bấm nạp vào form (/ho-so-ddk/form); đếm chung vào các ngày, mục
     ngay=truoc ("Trước 17.11") gom hồ sơ không rõ ngày tới hoặc tới trước 17.11 (core/don_phien_ddk). Chỉ đọc."""
     so = so_don_cua(nc)
     hom_nay = date.today().isoformat()
@@ -720,6 +718,23 @@ def tep_ho_so_ddk(phien: str = Query(..., max_length=120), ma: str = Query(..., 
     except OSError as e:
         raise loi_os(e, 'Không đọc được file của hồ sơ') from None
     return Response(du_lieu, media_type='application/pdf', headers={'Content-Disposition': f"inline; filename*=UTF-8''{quote(f.name)}"})
+
+
+@router.get('/ho-so-ddk/form', dependencies=[Depends(_chi_che_do_may)])
+def form_ho_so_ddk(phien: str = Query(..., max_length=120), ma: str = Query(..., max_length=250), nc: NC = Depends(nc_doc())):
+    """Kết quả đọc của một hồ sơ phiên đơn ĐKĐĐ đổi sang ô nhập của trang (core/nhap_don_form.form_ocr) — bấm hồ sơ ở cột Theo ngày
+    (18/11/2026) nạp vào form như một đơn mới. → {'ma', 'phien', 'form', 'ngay_don' (dd/mm/yyyy | '')}. Không có hồ sơ → 404. Chỉ đọc."""
+    if not phien.startswith(DP.TIEN_TO) or config.loi_ma_phien(phien):
+        raise LoiApi(404, 'khong_co', 'Không có phiên đơn này.')
+    dot = config.thu_muc_dot(phien, dot_dir=nc.dd['DOT_DIR'])['DOT']
+    try:
+        kq = DP.ket_qua(dot, ma) if dot.is_dir() else None
+    except OSError as e:
+        raise loi_os(e, 'Không đọc được kết quả OCR của hồ sơ') from None
+    if kq is None:
+        raise LoiApi(404, 'khong_co', 'Không có hồ sơ này trong phiên — tải lại danh sách.')
+    r = F.form_ocr(kq)
+    return {'ma': ma, 'phien': phien, 'form': r['o_nhap'], 'ngay_don': r['ngay_don'].strftime('%d/%m/%Y') if r['ngay_don'] else ''}
 
 
 @router.get('/da-luu/in', dependencies=[Depends(_chi_che_do_may)])
