@@ -555,6 +555,26 @@ def test_thong_bao_nhieu_thua_co_bang():
     assert DD.ten_file_tb('nnN', d).startswith('ThongBao_') and DD.ten_file_tb('nnN', d).endswith('_1_thua.docx')
 
 
+def test_thong_bao_co_vua_mot_trang_va_khoi_ky_di_cung():
+    """18/11/2026: thông báo co chữ dần (MUC_TB) cho vừa một trang A4; bảng quá dài thì mức lớn nhất vừa hai trang; khối ký đi cùng đoạn 5,
+    hàng tiêu đề bảng thửa in lại ở trang sau."""
+    ng = 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất'
+
+    def don(n):
+        return _du(cac_thua=[{'thua': str(i + 1), 'to': '125', 'dia_chi': DC, 'dien_tich': '1016,5', 'loai_dat': 'LUC',
+                              'thoi_han': '15/10/2063', 'nguon_goc': ng} for i in range(n)])
+    cao = DD.CAO_TRANG_MM * DD.NGUONG_TRANG
+    it = DD.tao_thong_bao('nnN', don(2))
+    assert DD._cao_uoc_mm(it) <= cao and it.paragraphs[2].runs[0].font.size.pt == DD.MUC_TB[0][0]     # ít thửa: giữ cỡ 13
+    nhieu = DD.tao_thong_bao('nnN', don(8))
+    assert DD._cao_uoc_mm(nhieu) <= cao                                                                # co lại vẫn một trang
+    assert DD._cao_uoc_mm(DD._tao_thong_bao('nnN', don(8), {}, DD.MUC_TB[0])) > cao                    # mức đầu thì tràn
+    rat_nhieu = DD.tao_thong_bao('nnN', don(19))
+    assert cao < DD._cao_uoc_mm(rat_nhieu) <= 2 * cao
+    xml = rat_nhieu.element.body.xml
+    assert '<w:keepNext/>' in xml and '<w:cantSplit/>' in xml and '<w:tblHeader/>' in xml
+
+
 def test_co_quan_xa():
     assert DD.co_quan_xa('Ủy ban nhân dân phường Việt Yên') == ('ỦY BAN NHÂN DÂN', 'PHƯỜNG VIỆT YÊN')
     assert DD.co_quan_xa('UBND xã A') == ('UBND XÃ A', '')

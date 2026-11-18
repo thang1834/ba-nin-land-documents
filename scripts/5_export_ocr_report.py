@@ -52,8 +52,9 @@ Sổ bàn giao (14/11/2026, ban_giao.py; kho Drive: bộ chạy kéo sổ về v
 {mã: phiên, thôn, số dòng, dấu nội dung} của hồ sơ trong BIEU 01 — nguồn của lần đánh dấu bàn giao.
 
 Thông báo kết quả đăng ký đất đai (16/11/2026, --thong-bao; thong_bao_kq.py): mỗi hồ sơ đơn ĐKĐĐ có dòng trong BIEU 01 một thông báo (như
-nút Thông báo của trang Nhập đơn), gộp một file Word ThongBao_KetQua_<…>.docx cạnh báo cáo, mỗi thông báo một trang. Thông tin lấy từ
-đơn đã lưu ở trang Nhập đơn (sổ nhap_don/), đơn giấy thì từ bảng rà soát. Số <n>/TB-ĐKĐĐ đánh tự động theo thứ tự STT, tiếp sau số
+nút Thông báo của trang Nhập đơn), gộp một file Word ThongBao_KetQua_<…>.docx cạnh báo cáo, mỗi thông báo vừa một trang (nhiều thửa:
+hai trang) và bắt đầu ở trang lẻ — in hai mặt. Thông tin lấy từ đơn đã lưu ở trang Nhập đơn (sổ nhap_don/), đơn giấy thì từ bảng rà
+soát; loại đất trống lấy theo danh sách phân loại Bước 1, thời hạn trống như cột Thời hạn của báo cáo. Số <n>/TB-ĐKĐĐ đánh tự động theo thứ tự STT, tiếp sau số
 lớn nhất đã cấp trong năm (--tb-so-dau: số bắt đầu), ngày --tb-ngay (mặc định hôm nay); sổ số đã cấp thong_bao/so_thong_bao.json —
 không cấp trùng, hồ sơ đã có số giữ số cũ. Hồ sơ GCN không có thông báo. Chưa chạy trên kho Drive.
 
@@ -698,7 +699,8 @@ def main():
                              'đầu bằng mã hồ sơ. Chỉ chép, không đổi file gốc; chưa chạy trên kho Drive')
     parser.add_argument('--thong-bao', action='store_true',
                         help='Kèm Thông báo kết quả đăng ký đất đai cho mọi hồ sơ đơn ĐKĐĐ (chưa có GCN) trong BIEU 01: một file Word '
-                             'ThongBao_KetQua_<…>.docx cạnh báo cáo, mỗi thông báo một trang; số tự đánh, ghi sổ thong_bao/so_thong_bao.json. '
+                             'ThongBao_KetQua_<…>.docx cạnh báo cáo, mỗi thông báo vừa một trang và bắt đầu ở trang lẻ (in hai mặt); số tự đánh, '
+                             'ghi sổ thong_bao/so_thong_bao.json. '
                              'Chưa chạy trên kho Drive')
     parser.add_argument('--tb-so-dau', type=int, default=None,
                         help='Với --thong-bao: số thông báo bắt đầu (mặc định: tiếp sau số lớn nhất đã cấp trong năm); số đã cấp thì bỏ qua')

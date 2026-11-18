@@ -11,7 +11,12 @@ Dữ liệu của từng hồ sơ:
     dân ký (mẫu đơn, năm sinh, giấy tờ nộp kèm, diện tích chung, thời hạn, nguồn gốc…); ngày đăng ký trong nội dung xác nhận = ngày lưu đơn;
   - không có (đơn giấy quét) → các dòng của hồ sơ trong báo cáo (giá trị đã rà soát): H, năm của J, I, L; mỗi dòng một thửa T/U, X, AA,
     Z, AB + thời điểm / thời hạn máy đọc trên đơn; một dòng có ONT/ODT → mẫu đất ở, một dòng khác → nông nghiệp 1 thửa, nhiều dòng →
-    nhiều thửa (bảng các thửa).
+    nhiều thửa (bảng các thửa). 18/11/2026 (225 / 961 dòng đơn của báo cáo cả xã trống Z, gần hết trống thời hạn → thông báo in ô trống):
+    Z trống → mã loại đất của thửa (V/W, không có thì T/U) trong danh sách phân loại Bước 1 của địa bàn (như trang Nhập đơn điền sẵn);
+    thời hạn máy không đọc được → theo đúng công thức cột AD của mẫu báo cáo: ONT / ODT "Lâu dài", loại khác đến ngày HAN_NONG_NGHIEP.
+
+Trình bày: mỗi thông báo vừa một trang A4 khi được (don_dang_ky.tao_thong_bao co chữ dần), bảng nhiều thửa thì hai trang; file Word gộp
+mỗi thông báo một section bắt đầu ở trang lẻ (gop) — in hai mặt không thông báo nào nằm ở mặt sau tờ của người khác.
 
 Số thông báo (<số>/TB-ĐKĐĐ) đánh tự động theo thứ tự hồ sơ trong BIEU 01, mỗi năm (năm của ngày thông báo) đếm riêng, tiếp sau số lớn
 nhất đã cấp của năm đó; --tb-so-dau cho số bắt đầu (số nào đã cấp thì bỏ qua, không cấp trùng). Sổ số đã cấp:
@@ -30,6 +35,7 @@ import config
 from ocr import don_dkdd, validate
 
 FILE_SO = 'so_thong_bao.json'
+HAN_NONG_NGHIEP = '15/10/2063'           # = cột AD (Thời hạn sử dụng) của mẫu BaoCao_ThuThap_OCR: loại đất khác ONT / ODT "Đến hết 15/10/2063"
 TIEN_TO_BAO_CAO = 'BaoCao_ThuThap_OCR_'
 TIEN_TO = 'ThongBao_KetQua_'
 
@@ -131,37 +137,88 @@ def _chu(v):
     return v.strftime('%d/%m/%Y') if isinstance(v, date) else str(v)
 
 
-def du_lieu_dong(dong):
-    """Các dòng của MỘT hồ sơ đơn trong báo cáo (giá trị đã rà soát) → (mẫu, dict ô đơn) — đơn giấy không có trong sổ đơn."""
+def loai_dat_buoc_1():
+    """Danh sách phân loại Bước 1 của địa bàn (phiên mới nhất mỗi TDP, gộp như trang Bản đồ) → hàm (tờ, thửa) → mã loại đất ('' khi
+    không có); không đọc được → hàm luôn trả ''. Chỉ chế độ máy (trên kho / máy chủ không có file Bước 1 → '')."""
+    try:
+        _core()
+        from core import ban_do as BD, paths
+        gd1 = BD.nap_gd1_theo_tdp([(tdp, BD.duong_dan_gd1(ds[0])) for tdp, ds in paths.list_tdp(ca_chua_gan=True).items()])
+    except Exception:  # noqa: BLE001 — thiếu / hỏng file Bước 1 chỉ làm mất phần điền thêm, không làm hỏng thông báo
+        return lambda to, thua: ''
+
+    def tra(to, thua):
+        to, thua = _chu(to).strip(), _chu(thua).strip()
+        return str((gd1.get(BD.ma_to_thua(to, thua)) or {}).get('Mã loại đất') or '') if to and thua else ''
+    return tra
+
+
+def thoi_han_mac_dinh(loai_dat):
+    """Thời hạn khi đơn không ghi (máy không đọc được): như cột AD của mẫu báo cáo — có ONT / ODT → "Lâu dài", loại khác → HAN_NONG_NGHIEP,
+    không có loại đất → ''."""
+    ma = [m.strip().upper() for m in str(loai_dat or '').split('+') if m.strip()]
+    return '' if not ma else 'Lâu dài' if any(m in validate.DAT_O for m in ma) else HAN_NONG_NGHIEP
+
+
+def bu_o_trong(t, tra_loai, to_thua_bd=(None, None)):
+    """Một thửa của thông báo (dict 'to', 'thua', 'loai_dat', 'thoi_han' — dòng bảng thửa hay đơn một thửa): loại đất trống → mã của thửa
+    trong danh sách Bước 1 (tờ / thửa bản đồ địa chính `to_thua_bd` trước, rồi tờ / thửa của đơn); thời hạn trống → thoi_han_mac_dinh. Sửa tại
+    chỗ → 1 khi đã lấy loại đất từ Bước 1, không thì 0."""
+    bu = 0
+    if not _chu(t.get('loai_dat')).strip() and tra_loai and _chu(t.get('thua')).strip():
+        t['loai_dat'] = tra_loai(*to_thua_bd) or tra_loai(t.get('to'), t.get('thua'))
+        bu = int(bool(t['loai_dat']))
+    if not _chu(t.get('thoi_han')).strip() and _chu(t.get('thua')).strip():
+        t['thoi_han'] = thoi_han_mac_dinh(t.get('loai_dat'))
+    return bu
+
+
+def du_lieu_dong(dong, tra_loai=None):
+    """Các dòng của MỘT hồ sơ đơn trong báo cáo (giá trị đã rà soát) → (mẫu, dict ô đơn, số thửa lấy loại đất từ Bước 1) — đơn giấy
+    không có trong sổ đơn. tra_loai: loai_dat_buoc_1 (None: không điền thêm)."""
     r0 = dong[0]
     j = r0.get('J')
     nam = str(j.year) if isinstance(j, date) else (_chu(j) if re.fullmatch(r'\d{4}', _chu(j)) else '')
     d = {'ho_ten': _chu(r0.get('H')), 'nam_sinh': nam, 'cccd': _chu(r0.get('I')), 'dia_chi': _chu(r0.get('L')),
          'giay_to': ['CCCD'] if any(r.get('_file_gt') for r in dong) else []}
-    thua = [{'thua': _chu(r.get('U')), 'to': _chu(r.get('T')), 'dia_chi': _chu(r.get('X')), 'dien_tich': _chu(r.get('AA')).replace('.', ','),
-             'loai_dat': _chu(r.get('Z')), 'thoi_han': _chu(r.get('_thoi_han')), 'nguon_goc': _chu(r.get('AB'))} for r in dong]
+    thua, bu = [], 0
+    for r in dong:
+        t = {'thua': _chu(r.get('U')), 'to': _chu(r.get('T')), 'dia_chi': _chu(r.get('X')), 'dien_tich': _chu(r.get('AA')).replace('.', ','),
+             'loai_dat': _chu(r.get('Z')).strip(), 'thoi_han': _chu(r.get('_thoi_han')).strip(), 'nguon_goc': _chu(r.get('AB'))}
+        bu += bu_o_trong(t, tra_loai, (r.get('V'), r.get('W')))
+        thua.append(t)
     if len(dong) > 1:
         d['cac_thua'] = thua
-        return 'nnN', d
+        return 'nnN', d, bu
     t = thua[0]
     d.update({'thua': t['thua'], 'to': t['to'], 'dia_chi_thua': t['dia_chi'], 'dien_tich': t['dien_tich'], 'loai_dat': t['loai_dat'],
               'thoi_diem': _chu(r0.get('_thoi_diem')), 'thoi_han': t['thoi_han'], 'nguon_goc': t['nguon_goc']})
     dat_o = any(m.strip().upper() in validate.DAT_O for m in t['loai_dat'].split('+'))
-    return ('dat_o' if dat_o else 'nn1'), d
+    return ('dat_o' if dat_o else 'nn1'), d, bu
 
 
 def gop(docs):
-    """Nhiều Document (cùng khổ / lề — tao_thong_bao) → một Document: mỗi thông báo bắt đầu trang mới."""
-    from docx.enum.text import WD_BREAK
+    """Nhiều Document (cùng khổ / lề — tao_thong_bao) → một Document, mỗi thông báo một section bắt đầu ở TRANG LẺ (18/11/2026, người dùng
+    in hai mặt): thông báo hai trang nằm trọn một tờ, thông báo sau luôn ở mặt trước tờ mới — Word / LibreOffice tự chèn trang trắng khi
+    in, không thông báo nào in vào mặt sau tờ của người khác."""
+    from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
     from docx.shared import Pt
     dau = docs[0]
     sect = dau.element.body.find(qn('w:sectPr'))
+    loai = sect.find(qn('w:type'))
+    if loai is None:
+        loai = OxmlElement('w:type')
+        sect.insert(0, loai)
+    loai.set(qn('w:val'), 'oddPage')
     for d in docs[1:]:
-        p = dau.add_paragraph()
-        p.paragraph_format.space_before = p.paragraph_format.space_after = Pt(0)
-        p.paragraph_format.line_spacing = Pt(1)                  # dòng chứa dấu ngắt trang gần như không chiếm chỗ ở trang sau
-        p.add_run().add_break(WD_BREAK.PAGE)
+        p = dau.add_paragraph()                                 # đoạn mang sectPr khép section của thông báo trước
+        pf = p.paragraph_format
+        pf.space_before = pf.space_after = Pt(0)
+        pf.line_spacing = Pt(1)
+        pf.keep_with_next = False
+        sect.addprevious(p._p)
+        p._p.get_or_add_pPr().append(deepcopy(sect))
         for el in list(d.element.body):
             if el.tag != qn('w:sectPr'):
                 sect.addprevious(deepcopy(el))
@@ -195,15 +252,21 @@ def xuat(rows, bao_cao, ngay=None, so_dau=None, dd=None):
     DD, _ = _core()
     da_luu = don_da_luu(dd.get('NHAP_DON_DIR'))
     so, moi, bo_qua = cap_so(so_ds, list(theo_ma), ngay, so_dau)
-    docs, tu_don, loi, ok = [], 0, [], set()
+    tra_loai = loai_dat_buoc_1()
+    docs, tu_don, loi, ok, bu_loai, con_trong = [], 0, [], set(), 0, []
     for ma, dong in theo_ma.items():
         s = so[ma]
         r = da_luu.get(config.khoa_ma_ho_so(ma))
         x = du_lieu_don(r, DD.MAU) if r else None
         if x:
             mau, d, ngay_dk = x
+            d = {**d, 'cac_thua': [dict(t) for t in d['cac_thua']]} if d.get('cac_thua') else d
+            bu_loai += sum(bu_o_trong(t, tra_loai) for t in (d.get('cac_thua') if mau == 'nnN' else [d]) or [])
         else:
-            (mau, d), ngay_dk = du_lieu_dong(dong), ''
+            (mau, d, bu), ngay_dk = du_lieu_dong(dong, tra_loai), ''
+            bu_loai += bu
+        if any(_chu(t.get('thua')).strip() and not _chu(t.get('loai_dat')).strip() for t in (d.get('cac_thua') if mau == 'nnN' else [d]) or []):
+            con_trong.append(f'{ma} (số {s["so"]})')
         try:
             ngay_tb = date.fromisoformat(s['ngay'])
         except (TypeError, ValueError):
@@ -238,13 +301,19 @@ def xuat(rows, bao_cao, ngay=None, so_dau=None, dd=None):
           + (f'; cấp mới số {_khoang(cac_so)}/{DD.SO_TB} ngày {ngay.strftime("%d/%m/%Y")}' if cap else '')
           + (f'; {len(dung_lai)} hồ sơ đã có số từ lần xuất trước — giữ số và ngày cũ' if dung_lai else ''))
     print(f'   - {tu_don} hồ sơ lấy thông tin từ đơn đã lưu ở trang Nhập đơn, {len(docs) - tu_don} hồ sơ theo bảng rà soát (đơn giấy)')
+    if bu_loai:
+        print(f'   - {bu_loai} thửa trống loại đất (Z / ô Mục đích của đơn) → lấy mục đích theo danh sách phân loại Bước 1')
+    if con_trong:
+        print(f'   ⚠ {len(con_trong)} thông báo còn thửa trống mục đích sử dụng (không có loại đất, không có trong danh sách Bước 1) — điền '
+              'Z trong bảng rà soát (đơn đã lưu: ô Mục đích ở trang Nhập đơn) rồi xuất lại:')
+        _chi_tiet(con_trong[:30] + ([f'… và {len(con_trong) - 30} thông báo khác'] if len(con_trong) > 30 else []))
     if bo_qua:
         print(f'   - bỏ qua số đã cấp trước: {_khoang(bo_qua)}')
     if loi:
         print(f'   ⚠ {len(loi)} hồ sơ không dựng được thông báo (không cấp số):')
         _chi_tiet(loi)
     return out, {'tep': out.name, 'ho_so': len(docs), 'ngay': ngay.isoformat(), 'cap': cap, 'dung_lai': len(dung_lai),
-                 'tu_don_da_luu': tu_don, 'loi': loi}
+                 'tu_don_da_luu': tu_don, 'loai_dat_buoc_1': bu_loai, 'con_trong_muc_dich': len(con_trong), 'loi': loi}
 
 
 def _khoang(so):

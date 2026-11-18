@@ -375,6 +375,15 @@ def docx_bytes(doc):
 # sách các thửa đất).
 # ---------------------------------------------------------------------------------------------------------------------------------
 CO_TB = 13                       # cỡ chữ thân thông báo (pt)
+# Mức trình bày (18/11/2026, người dùng in 245 thông báo hai mặt: một nửa tràn trang sau chỉ còn khối Nơi nhận / ký tên): dựng ở mức đầu, ước
+# chiều cao (_cao_uoc_mm) — không vừa một trang thì co dần (cỡ chữ thân, cỡ chữ bảng thửa, giãn dòng, khoảng cách). Không mức nào vừa
+# một trang (bảng nhiều thửa) thì lấy mức đầu tiên vừa HAI trang (một tờ in hai mặt), khối ký luôn đi cùng đoạn trước nó.
+# (cỡ thân, cỡ bảng, giãn dòng, cách sau đoạn, cách trên / dưới tên thông báo)
+MUC_TB = ((13, 11, 1.15, 3, 18, 12), (13, 10, 1.0, 2, 10, 6), (12, 9, 1.0, 1, 6, 4), (11, 8, 1.0, 0, 4, 3))
+CAO_TRANG_MM = 297 - 20 - 20     # A4 trừ lề trên / dưới của thông báo
+# _cao_uoc_mm đo bằng LibreOffice (2–19 thửa, bốn mức): ước tới 1,03 trang vẫn in vừa, từ 1,07 thì tràn → chỉ nhận tới 1,0 (chừa chỗ
+# cho chữ thật dài hơn dữ liệu đo và Word ngắt dòng khác LibreOffice)
+NGUONG_TRANG = 1.0
 SO_TB = 'TB-ĐKĐĐ'                # ký hiệu sau số thông báo — mẫu: "Số: … /TB-ĐKĐĐ…."
 CAU_TB_MUC5 = ('5. Thông báo này chỉ ghi nhận thông tin về hiện trạng sử dụng đất theo kê khai của người sử dụng đất, không làm phát '
                'sinh, xác lập hoặc công nhận quyền sử dụng đất và không phải là căn cứ pháp lý để người sử dụng đất thực hiện các quyền '
@@ -439,11 +448,26 @@ def _bang_khong_vien(doc, rong_mm):
 
 
 def tao_thong_bao(mau, d, tb=None):
+    """THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI — dựng ở mức trình bày lớn nhất vừa một trang A4 (MUC_TB); không mức nào vừa thì mức lớn nhất
+    vừa hai trang (một tờ in hai mặt), không có thì mức nhỏ nhất. Tham số như _tao_thong_bao."""
+    hai = None
+    for muc in MUC_TB:
+        doc = _tao_thong_bao(mau, d, tb, muc)
+        trang = _cao_uoc_mm(doc) / (CAO_TRANG_MM * NGUONG_TRANG)
+        if trang <= 1:
+            return doc
+        if hai is None and trang <= 2:
+            hai = doc
+    return hai or doc
+
+
+def _tao_thong_bao(mau, d, tb, muc_tb):
     """THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI của đơn `d` (cùng dict tao_don nhận; mẫu 'dat_o' / 'nn1' / 'nnN') → Document.
     tb: so (số thông báo — trống: chừa chỗ viết tay), ngay (date ký thông báo — thiếu: hôm nay), ngay_dk (chữ ngày đăng ký trong nội dung
     xác nhận mặc định — thiếu: ngày ký), xac_nhan (nội dung xác nhận (6), mỗi dòng một ý — trống: xac_nhan_mac_dinh), noi_nhan (trống:
     NOI_NHAN_MAC_DINH); kinh_gui / dia_danh của d như tao_don (cơ quan thông báo = nơi nhận đơn)."""
     tb = tb or {}
+    co, co_bang, gian, cach, tren_tieu_de, duoi_tieu_de = muc_tb
     b3 = _dw()
     ngay = tb.get('ngay') or date.today()
     dia_danh = _gon(d.get('dia_danh') or dia_danh_mac_dinh()) or CHO_NGAN
@@ -453,7 +477,7 @@ def tao_thong_bao(mau, d, tb=None):
     s.page_width, s.page_height = Mm(210), Mm(297)
     s.top_margin, s.bottom_margin, s.left_margin, s.right_margin = Mm(20), Mm(20), Mm(30), Mm(15)
     st = doc.styles['Normal']
-    st.font.name, st.font.size = 'Times New Roman', Pt(CO_TB)
+    st.font.name, st.font.size = 'Times New Roman', Pt(co)
     st.element.get_or_add_rPr().get_or_add_rFonts().set(qn('w:eastAsia'), 'Times New Roman')
     giua, deu = WD_ALIGN_PARAGRAPH.CENTER, WD_ALIGN_PARAGRAPH.JUSTIFY
 
@@ -475,10 +499,10 @@ def tao_thong_bao(mau, d, tb=None):
     _doan_tb(phai, [(f'{dia_danh}, ngày {b3.so_ngay(ngay.day)} tháng {b3.so_thang(ngay.month)} năm {ngay.year}', False, True)],
              giua, sau=0, dong=1, co=13)
 
-    _doan_tb(doc, [('THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI', True, False)], giua, truoc=18, sau=12, co=14)
+    _doan_tb(doc, [('THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI', True, False)], giua, truoc=tren_tieu_de, sau=duoi_tieu_de, co=14)
 
-    def muc(manh, thut=10, sau=3):
-        _doan_tb(doc, manh, deu, thut=thut, sau=sau)
+    def muc(manh, thut=10, sau=None):
+        return _doan_tb(doc, manh, deu, thut=thut, sau=cach if sau is None else sau, dong=gian, co=co)
 
     def nhan(chu):
         return (chu, False, False)
@@ -494,7 +518,7 @@ def tao_thong_bao(mau, d, tb=None):
     if mau == 'nnN':
         ds = cac_thua(d)
         muc([nhan('Tổng số thửa đất: '), gt(str(len(ds)) if ds else '', CHO_NGAN), nhan('; thông tin từng thửa như sau:')])
-        _bang_thua_tb(doc, mau, ds)
+        _bang_thua_tb(doc, mau, ds, co_bang)
     else:
         chung, rieng = _chung_rieng(d.get('dien_tich'), d.get('dt_chung'))
         muc([nhan('a) Thửa đất số: '), gt(d.get('thua'), CHO_NGAN), nhan('; b) Tờ bản đồ số: '), gt(d.get('to'), CHO_NGAN)])
@@ -513,7 +537,8 @@ def tao_thong_bao(mau, d, tb=None):
     ngay_dk = _gon(tb.get('ngay_dk')) or ngay.strftime('%d/%m/%Y')
     for x in (_gon_dong(tb.get('xac_nhan')) or xac_nhan_mac_dinh(d, ngay_dk).split('\n')):
         muc([nhan(x)])
-    muc([nhan(CAU_TB_MUC5)], sau=12)
+    cuoi = muc([nhan(CAU_TB_MUC5)], sau=max(cach * 3, 6))
+    cuoi.paragraph_format.keep_with_next = True                 # khối Nơi nhận / ký tên không đứng một mình ở trang sau
 
     # nơi nhận (trái) + cơ quan ký (phải) — mẫu: "………… (7) (Ký tên đóng dấu)", (7) = UBND cấp xã nơi có đất
     t = _bang_khong_vien(doc, (75, 90))
@@ -525,7 +550,93 @@ def tao_thong_bao(mau, d, tb=None):
         _doan_tb(trai, [(x, False, False)], sau=0, dong=1, co=11)
     _doan_tb(phai, [(' '.join(x for x in (cq1, cq2) if x), True, False)], giua, sau=0, dong=1, co=13)
     _doan_tb(phai, [('(Ký tên, đóng dấu)', False, True)], giua, sau=0, dong=1, co=13)
+    _khong_tach_hang(t.rows[0])
     return doc
+
+
+def _khong_tach_hang(hang):
+    """Hàng bảng không bị chia đôi qua hai trang (w:cantSplit)."""
+    from docx.oxml import OxmlElement
+    trPr = hang._tr.get_or_add_trPr()
+    trPr.append(OxmlElement('w:cantSplit'))
+
+
+def _lap_tieu_de(hang):
+    """Hàng tiêu đề bảng in lại ở đầu trang sau khi bảng sang trang (w:tblHeader)."""
+    from docx.oxml import OxmlElement
+    hang._tr.get_or_add_trPr().append(OxmlElement('w:tblHeader'))
+
+
+# ước chiều cao khi in (mm) — Times New Roman: bề ngang chữ theo loại (em), đậm rộng hơn ~8 %, dòng đơn ~1,15 em; xuống dòng theo từ
+_EM_MM = 25.4 / 72
+
+
+def _rong_ky_tu(c):
+    if c == ' ':
+        return 0.25
+    if c.isdigit():
+        return 0.5
+    if c.isupper():
+        return 0.68
+    if c.isalpha():
+        return 0.46
+    return 0.33
+
+
+def _so_dong(runs, rong_mm, thut_mm, co_mac_dinh):
+    """Số dòng của các run khi ngắt theo từ trong bề ngang rong_mm (dòng đầu thụt thut_mm)."""
+    tu = []                                                   # (bề ngang từ, bề ngang dấu cách sau) theo mm
+    for r in runs:
+        k = (r.font.size.pt if r.font.size else co_mac_dinh) * _EM_MM * (1.08 if r.bold else 1.0)
+        for i, phan in enumerate(r.text.split(' ')):
+            if i:
+                tu.append((0.0, 0.25 * k))
+            if phan:
+                tu.append((sum(_rong_ky_tu(c) for c in phan) * k, 0.0))
+    so, x, gioi = 1, 0.0, rong_mm - thut_mm
+    cho = 0.0
+    for w, cach in tu:
+        if cach:
+            cho += cach
+            continue
+        if x and x + cho + w > gioi:
+            so, x, gioi = so + 1, w, rong_mm
+        else:
+            x += cho + w
+        cho = 0.0
+        while x > gioi:                                       # từ dài hơn cả dòng
+            so, x = so + 1, x - gioi
+            gioi = rong_mm
+    return so
+
+
+def _cao_doan(p, rong_mm):
+    pf = p.paragraph_format
+    runs = p.runs
+    co = max((r.font.size.pt for r in runs if r.font.size), default=CO_TB)
+    thut = pf.first_line_indent.mm if pf.first_line_indent else 0
+    so_dong = _so_dong(runs, rong_mm, thut, co)
+    gian = pf.line_spacing if isinstance(pf.line_spacing, float) else 1.0
+    tren = pf.space_before.pt if pf.space_before is not None else 0
+    duoi = pf.space_after.pt if pf.space_after is not None else 0
+    return so_dong * co * 1.15 * gian * _EM_MM + (tren + duoi) * _EM_MM
+
+
+def _cao_uoc_mm(doc):
+    """Ước chiều cao phần thân của thông báo khi in (mm): đoạn theo số dòng (bề ngang chữ / bề ngang dòng), bảng theo ô cao nhất mỗi hàng."""
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+    s = doc.sections[0]
+    rong = (s.page_width - s.left_margin - s.right_margin) / 36000
+    cao = 0.0
+    for el in doc.element.body.iterchildren():
+        if el.tag == qn('w:p'):
+            cao += _cao_doan(Paragraph(el, doc), rong)
+        elif el.tag == qn('w:tbl'):
+            for hang in Table(el, doc).rows:
+                # lề trong ô mặc định 1,9 mm mỗi bên (Word / LibreOffice)
+                cao += max((sum(_cao_doan(p, max(o.width / 36000 - 3.8, 5)) for p in o.paragraphs) for o in hang.cells), default=0) + 0.6
+    return cao
 
 
 def _gon_dong(v):
@@ -533,11 +644,11 @@ def _gon_dong(v):
     return [x for x in (_gon(s) for s in str(v or '').splitlines()) if x]
 
 
-def _bang_thua_tb(doc, mau, ds):
+def _bang_thua_tb(doc, mau, ds, co=11):
     """Bảng các thửa của thông báo (đơn nhiều thửa): cột như Danh sách các thửa đất của mẫu đơn."""
     cot = ('STT', 'Thửa đất số', 'Tờ bản đồ số', 'Địa chỉ thửa đất', 'Diện tích (m²)', 'Sử dụng vào mục đích',
            'Thời hạn đề nghị được sử dụng đất', 'Nguồn gốc sử dụng đất')
-    rong = (10, 14, 14, 30, 18, 20, 20, 39)
+    rong = (9, 13, 13, 27, 16, 18, 20, 49)       # cột nguồn gốc rộng: chữ dài, các cột số ngắn
     t = doc.add_table(rows=1 + max(len(ds), 1), cols=len(cot))
     t.style = doc.styles['Table Grid']
     t.autofit = False
@@ -549,10 +660,11 @@ def _bang_thua_tb(doc, mau, ds):
 
     def ghi(o, chu, dam=False, canh=giua):
         _o_dau(o)
-        _doan_tb(o, [(chu, dam, False)], canh, sau=0, dong=1, co=11)
+        _doan_tb(o, [(chu, dam, False)], canh, sau=0, dong=1, co=co)
 
     for o, chu in zip(t.rows[0].cells, cot):
         ghi(o, chu, True)
+    _lap_tieu_de(t.rows[0])
     for i, th in enumerate(ds, 1):
         hang = (str(i), _gon(th.get('thua')), _gon(th.get('to')), _gon(th.get('dia_chi')), _dien_tich(th.get('dien_tich')),
                 _muc_dich(mau, th.get('loai_dat')), _thoi_han(th.get('thoi_han')), _gon(th.get('nguon_goc')))
