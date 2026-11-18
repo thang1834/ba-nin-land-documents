@@ -68,14 +68,13 @@ export function cauInNgay(xemTatCa: boolean, tenNguoi: string): string {
 /** Đơn này nạp được vào form để sửa không (bản web, 17/11/2026): còn `da_luu` (chưa chuyển vào OCR, chưa hủy). Đơn điện thoại gửi
  *  cũng được (lượt ba): máy chủ đổi bản ghi của app Bá Nin Quét sang ô nhập của trang (core/nhap_don_form.form_dien_thoai). Máy chủ
  *  kiểm lại khi nạp và khi lưu. */
-export const suaDuocDon = (d: Pick<DonTt, 'trang_thai' | 'nguon'>, web: boolean): boolean => web && d.trang_thai === 'da_luu'
+export const suaDuocDon = (d: Pick<DonTt, 'trang_thai' | 'nguon'>, web: boolean): boolean => web && d.trang_thai !== 'huy'
 /** Dòng cuối của câu rê chuột trên một đơn: bấm thì được gì. */
 export function cauBamDon(d: Pick<DonTt, 'trang_thai' | 'nguon' | 'tep'>, web: boolean): string {
   if (suaDuocDon(d, web)) {
     return (d.nguon === 'dien_thoai' ? 'Đơn điện thoại gửi. ' : '') + 'Bấm để nạp vào form và sửa; chuột phải: xem PDF đơn, CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn'
   }
-  const vi = web && d.trang_thai === 'da_chuyen' ? 'Đơn đã chuyển vào OCR — không sửa được nữa. ' : ''
-  return vi + (d.tep.don ? 'Bấm để xem PDF đơn; chuột phải: CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn' : 'Chưa có PDF đơn')
+  return (d.tep.don ? 'Bấm để xem PDF đơn; chuột phải: CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn' : 'Chưa có PDF đơn')
 }
 /** Đơn đã lưu trên máy chủ đang sửa (bản web, 17/11/2026): lưu lại đúng đơn đó — ma_khach của nó, phien_ban đã đọc lúc nạp. */
 export interface DonSuaTt { ma_khach?: string; phien_ban?: number }

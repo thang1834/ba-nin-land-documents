@@ -475,7 +475,7 @@ def test_luu_thay_doi_cap_nhat_dung_don_va_kiem_phien_ban(may_khach, nv, vao, di
     assert _luu_don(may_khach, nv, dia_ban, ma_khach=mo['ma_khach']).status_code == 200
 
 
-def test_mo_da_luu_tu_choi_don_da_chuyen_da_huy_don_dien_thoai_va_quyen(may_khach, nv, xem, vao, dia_ban, da_luu, phien):
+def test_mo_da_luu_tu_choi_don_da_huy_don_dien_thoai_va_quyen_mo_duoc_don_da_chuyen(may_khach, nv, xem, vao, dia_ban, da_luu, phien):
     don, _ = da_luu
     url = _url(dia_ban, 'mo-da-luu')
     assert may_khach.post(url, headers=xem, json={'id': str(don['id'])}).status_code == 403
@@ -494,13 +494,14 @@ def test_mo_da_luu_tu_choi_don_da_chuyen_da_huy_don_dien_thoai_va_quyen(may_khac
     assert may_khach.delete(f'/api/v1/don/{dt["id"]}?phien_ban={dt["phien_ban"]}', headers=nv).status_code == 200
     r = may_khach.post(url, headers=nv, json={'id': str(dt['id'])})
     assert r.status_code == 409 and r.json()['ma'] == 'da_huy'
-    # đã chuyển vào OCR: không mở để sửa, lưu đè cũng bị từ chối
-    mo = may_khach.post(url, headers=nv, json={'id': str(don['id'])}).json()
+    # đã chuyển vào OCR (18/11/2026 — như sổ đơn trên máy): vẫn mở để sửa, kèm câu nhắc; lưu cập nhật đúng đơn, giữ trạng thái
     assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don/chuyen', headers=nv, json={'ids': [don['id']]}).status_code == 200
     r = may_khach.post(url, headers=nv, json={'id': str(don['id'])})
-    assert r.status_code == 409 and r.json()['ma'] == 'da_chuyen' and 'đã chuyển vào OCR' in r.json()['loi']
-    r = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], ma_khach=mo['ma_khach'], phien_ban=mo['phien_ban'])
-    assert r.status_code == 409 and r.json()['ma'] == 'da_chuyen'
+    assert r.status_code == 200 and any('đã chuyển vào OCR' in c for c in r.json()['canh_bao'])
+    mo = r.json()
+    r = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], ma_khach=mo['ma_khach'], phien_ban=mo['phien_ban'],
+                 du_lieu={'ho_ten': 'Người Sửa Sau Chuyển'})
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'da_chuyen' and r.json()['ho_ten'] == 'Người Sửa Sau Chuyển'
 
 
 # ------------------------------------------------------------------------------------------------------------ sửa đơn điện thoại gửi

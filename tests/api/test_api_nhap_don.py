@@ -1094,7 +1094,7 @@ def test_dung_don_cho_may_chu_trung_tam(du_luu, may, pdf_gia):
 
 def test_da_luu_co_ho_so_phien_ddk(du_luu, may, monkeypatch):
     """18/11/2026 — cột Theo ngày có cả hồ sơ đơn trong các phiên ddk_<thôn> (quét / OCR): ngày tới rõ từ 17.11 → đúng ngày (có giờ),
-    trước đó / vừa chuyển từ phiên khác sang → mục "Trước 17.11"; lọc thôn đang chọn; mã đã có đơn trong sổ đơn không hiện lại; mở PDF."""
+    trước đó / vừa chuyển từ phiên khác sang → mục "Trước 17.11"; mọi thôn; mã đã có đơn trong sổ đơn không hiện lại; mở PDF, nạp vào form."""
     from datetime import datetime
 
     from conftest import pdf_gia as tao
@@ -1128,10 +1128,10 @@ def test_da_luu_co_ho_so_phien_ddk(du_luu, may, monkeypatch):
     t = may.get(f'{URL}/da-luu', params={'ngay': 'truoc'}).json()
     assert t['nhan_ngay'] == 'Trước 17.11' and [(x['ma'], x['gio']) for x in t['ho_so']] == [('CHUACOGIAY_07519_1_2', ''), ('CHUACOGIAY_07519_1_1', '')]
     assert [x['ma'] for x in may.get(f'{URL}/da-luu/tim', params={'tu': 'người 2_1'}).json()['ho_so']] == ['CHUACOGIAY_07519_2_1']
-    # thôn đang chọn: chỉ phiên của thôn đó
+    # thôn đang chọn không lọc hồ sơ phiên (18/11/2026 — như đơn đã lưu ở cột: mọi thôn)
     assert may.put('/api/thon/dang-chon', json={'tdp': 'chợ sa'}).json()['tdp'] == 'Chợ Sa'
     c = may.get(f'{URL}/da-luu', params={'ngay': 'truoc'}).json()
-    assert c['ngay'] != 'truoc' and 'truoc' not in {x['ngay'] for x in c['cac_ngay']}
+    assert c['ngay'] == 'truoc' and len(c['ho_so']) == 2
     assert may.put('/api/thon/dang-chon', json={'tdp': ''}).status_code == 200
     # mở PDF: tra theo mã trong phiên, không nhận đường dẫn
     h = d['ho_so'][0]
@@ -1140,6 +1140,10 @@ def test_da_luu_co_ho_so_phien_ddk(du_luu, may, monkeypatch):
     for tham in ({'phien': 'ocr_an_duc', 'ma': h['ma'], 'loai': 'don'}, {'phien': '../x', 'ma': h['ma'], 'loai': 'don'},
                  {'phien': 'ddk_an_duc', 'ma': 'khong_co', 'loai': 'don'}):
         assert may.get(f'{URL}/ho-so-ddk/tep', params=tham).status_code == 404
+        assert may.get(f'{URL}/ho-so-ddk/form', params={k: v for k, v in tham.items() if k != 'loai'}).status_code == 404
+    # bấm hồ sơ → kết quả đọc đổi sang ô nhập của trang (core/nhap_don_form.form_ocr), nạp vào form như đơn mới
+    f = may.get(f'{URL}/ho-so-ddk/form', params={'phien': h['phien'], 'ma': h['ma']}).json()
+    assert (f['ma'], f['form']['ho_ten'], f['form']['mau']) == ('CHUACOGIAY_07519_1_3', 'NGƯỜI 1_3', 'nn1')
 
 
 def test_menu_chuot_phai_xem_va_xuat_don_da_luu(du_luu, may, pdf_gia):

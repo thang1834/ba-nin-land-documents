@@ -596,9 +596,21 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     donNho = null                                              // như apPhien: phiên của đơn đang sửa không nhớ qua lần rời trang
     sua.value = { id: r.id, ma: r.ma, thon: r.thon, luu_luc: r.luu_luc, co_chu_ky: r.co_chu_ky !== false, ngay_don: r.ngay_don ?? '',
       ...(r.ma_khach ? { ma_khach: r.ma_khach, phien_ban: r.phien_ban } : {}),
-      ...(r.tu_dien_thoai ? { tu_dien_thoai: true, canh_bao: r.canh_bao ?? [] } : {}) }
+      ...(r.tu_dien_thoai ? { tu_dien_thoai: true } : {}), ...(r.canh_bao?.length ? { canh_bao: r.canh_bao } : {}) }
     gocSua = chupSoSanh()
     return true
+  }
+
+  /** Nạp kết quả đọc của một hồ sơ đơn quét (hồ sơ OCR ở cột Theo ngày — 18/11/2026) vào form như ĐƠN MỚI: form trống như Đơn mới
+   *  (phiên đơn mới) rồi đặt các ô máy chủ dựng từ kết quả OCR (core/nhap_don_form.form_ocr); Lưu là lưu đơn mới. */
+  function napHoSo(form: Record<string, unknown>) {
+    ++theHe                                                    // phản hồi mở đơn đã lưu còn đang chờ: bỏ
+    donMoi()
+    const macDinh = JSON.parse(JSON.stringify(f.loai)) as Record<MaMau, string[]>
+    apForm(Object.fromEntries(Object.entries(form).filter(([, v]) => v !== '')))   // ô OCR không đọc được: giữ chữ mặc định (địa chỉ…)
+    for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
+      if (!f.loai[m].length) f.loai[m] = macDinh[m] ?? []
+    }
   }
 
   function donMoi() {
@@ -620,6 +632,6 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   }
 
   return { cong, md, baoDoi, loiNap, f, giay, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
-    moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong, chenDong, xoaDong, daGo,
+    moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, napHoSo, diaChiMacDinh, dienDiaChiDong, themDong, chenDong, xoaDong, daGo,
     canSoLai, daSoLai, luuNhap }
 }

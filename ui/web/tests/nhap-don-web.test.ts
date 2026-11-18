@@ -189,13 +189,14 @@ describe('Nhập đơn trên bản web', () => {
     expect('phien_ban' in may || 'ngay_don' in may.form).toBe(false)
   })
 
-  it('đơn nào bấm thì sửa: bản web, còn đã lưu (cả đơn điện thoại gửi — lượt ba); còn lại bấm mở PDF kèm lý do', () => {
+  it('đơn nào bấm thì sửa: bản web, chưa hủy (cả đơn điện thoại gửi — lượt ba; cả đơn đã chuyển vào OCR — 18/11/2026); trong app bấm mở PDF', () => {
     const don = (trang_thai: string, nguon: string, pdf: string | null = 'x') => ({ trang_thai, nguon, tep: { don: pdf, cccd: null } })
     expect([suaDuocDon(don('da_luu', 'may_tinh'), true), suaDuocDon(don('da_luu', 'dien_thoai'), true)]).toEqual([true, true])
     expect([suaDuocDon(don('da_luu', 'may_tinh'), false), suaDuocDon(don('da_chuyen', 'may_tinh'), true), suaDuocDon(don('da_chuyen', 'dien_thoai'), true)])
-      .toEqual([false, false, false])
+      .toEqual([false, true, true])
     expect(cauBamDon(don('da_luu', 'may_tinh'), true)).toBe('Bấm để nạp vào form và sửa; chuột phải: xem PDF đơn, CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn')
-    expect(cauBamDon(don('da_chuyen', 'may_tinh'), true)).toBe('Đơn đã chuyển vào OCR — không sửa được nữa. Bấm để xem PDF đơn; chuột phải: CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn')
+    expect(suaDuocDon(don('huy', 'may_tinh'), true)).toBe(false)
+    expect(cauBamDon(don('da_chuyen', 'may_tinh'), true)).toBe('Bấm để nạp vào form và sửa; chuột phải: xem PDF đơn, CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn')
     expect(cauBamDon(don('da_luu', 'dien_thoai', null), true)).toBe('Đơn điện thoại gửi. Bấm để nạp vào form và sửa; chuột phải: xem PDF đơn, CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn')
     expect(cauBamDon(don('da_luu', 'may_tinh'), false)).toBe('Bấm để xem PDF đơn; chuột phải: CCCD, xuất Word / PDF, Ghép chữ ký, Hủy đơn')   // trong app: như trước
   })
