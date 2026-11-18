@@ -19,8 +19,11 @@ quả, không gửi gì thêm.
 
 Loại việc làm được: `ocr` (Bước 4 — scripts/4_ocr_processor.py --don-vi, cả --loai ddk), `doc_ban_do` (đọc .dgn bằng MicroStation —
 scripts/xuat_ban_do.py trên cây tệp của địa bàn, trung_tam/tep_dia_ban.py; tờ vào bảng bản đồ của máy chủ), `doi_ten_doc` / `doi_ten_doi` (Đổi tên theo mã GCN
-trên thư mục nằm ở máy thợ — khai bằng --thu-muc-doi-ten; chỉ máy được nhắm mới nhận; trung_tam/tho_doi_ten.py). Tham số: --loai (mặc định mọi loại máy này làm
-được), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4), --mot-lan (làm hết việc đang chờ rồi thoát), --nghi (mặc định 10).
+trên thư mục nằm ở máy thợ — khai bằng --thu-muc-doi-ten, hoặc thư mục bất kỳ khi chính chủ máy thợ xếp việc; chỉ máy được nhắm mới nhận;
+trung_tam/tho_doi_ten.py). Tham số: --loai (mặc định mọi loại máy này làm được), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4 —
+việc mang "Hồ sơ xử lý song song" của trang thì theo việc), --mot-lan (làm hết việc đang chờ rồi thoát), --nghi (mặc định 10).
+OCR gọi 9router (18/11/2026): máy chủ chỉ cho quản trị viên xếp và nhắm máy thợ CỦA người xếp — mỗi lần hỏi việc máy thợ báo tên máy và
+9router của máy này trả lời không (llm_ocr.kiem_ket_noi, đệm 60 giây) để trang của quản trị viên hiện "9router trên máy này: …".
 Khóa thợ đặt được bằng biến TRUNG_TAM_KHOA_THO thay cho Credential Manager.
 Bước 1 (`buoc_1`) không còn ở máy thợ từ 18/11/2026 — máy làm việc của máy chủ chạy (trung_tam/buoc_1.py); `--loai buoc_1` của tác vụ
 Task Scheduler cũ vẫn nhận nhưng bỏ qua."""
@@ -130,8 +133,11 @@ class MayChu:
         except httpx.TransportError as e:
             raise LoiMayChu(f'không tới được máy chủ ({type(e).__name__})') from None
 
-    def nhan(self, cac_loai, giay_thue=GIAY_THUE):
-        return self.goi('POST', '/api/v1/viec/nhan', json={'loai': list(cac_loai), 'giay_thue': giay_thue}, khoa_lap=str(uuid.uuid4()))['viec']
+    def nhan(self, cac_loai, giay_thue=GIAY_THUE, may=None):
+        """Hỏi một việc; `may`: tên máy + tình trạng 9router của máy này (trang_thai_may) — máy chủ lưu để nhắm việc OCR của quản trị
+        viên vào đúng máy và cho trang hiện "9router trên máy này" (máy chủ bản cũ bỏ qua khóa lạ)."""
+        than = {'loai': list(cac_loai), 'giay_thue': giay_thue, **({'may': may} if may else {})}
+        return self.goi('POST', '/api/v1/viec/nhan', json=than, khoa_lap=str(uuid.uuid4()))['viec']
 
     def gia_han(self, v, tien_do=None, thong_bao=None):
         return self.goi('POST', f'/api/v1/viec/{v["id"]}/gia-han', json={'lan_nhan': v['lan_nhan'], 'giay_thue': GIAY_THUE,
@@ -325,10 +331,23 @@ def chay_script(lenh, goc, ma_dia_ban, giu, moi_dong=None):
 TIEN_DO_RE = re.compile(r'\[(\d+)/(\d+)\]')
 
 
+TRAN_WORKERS = 16                       # = may_tho.TRAN_WORKERS: "Hồ sơ xử lý song song" trang gửi kèm việc không vượt
+
+
+def so_workers(ts, workers):
+    """Số hồ sơ Bước 4 song song của một việc: trang gửi kèm (tham_so.workers — ô "Hồ sơ xử lý song song", 18/11/2026) thì theo đó, kẹp
+    1…TRAN_WORKERS; không có thì --workers của máy thợ."""
+    try:
+        w = int(ts.get('workers') or 0)
+    except (TypeError, ValueError):
+        w = 0
+    return max(1, min(w, TRAN_WORKERS)) if w > 0 else workers
+
+
 def lenh_buoc_4(ts, workers):
     if ts.get('chi_tao_ra_soat'):                 # Chỉ tạo lại bảng rà soát: dựng bảng mới từ JSON hồ sơ của phiên, không OCR
         return [str(GOC_DU_AN / 'scripts' / '4_ocr_processor.py'), '--dot', ts['ma_phien'], '--chi-tao-ra-soat']
-    lenh = [str(GOC_DU_AN / 'scripts' / '4_ocr_processor.py'), '--don-vi', ts['don_vi'], '--workers', str(workers)]
+    lenh = [str(GOC_DU_AN / 'scripts' / '4_ocr_processor.py'), '--don-vi', ts['don_vi'], '--workers', str(so_workers(ts, workers))]
     if ts.get('loai') == 'ddk':
         lenh += ['--loai', 'ddk']
     if ts.get('ghi_de'):
@@ -337,6 +356,8 @@ def lenh_buoc_4(ts, workers):
         lenh += ['--ocr-lai', *ts['ocr_lai']]
     if ts.get('ke_ca_da_lam'):
         lenh.append('--ke-ca-da-lam')
+    if ts.get('sap_xep') is False:              # bỏ tích "Tự xếp hồ sơ vào thư mục riêng"
+        lenh.append('--khong-sap-xep')
     return lenh
 
 
@@ -546,8 +567,41 @@ def lam_buoc(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_doi_so)
         return 'xong'
 
 
+# ------------------------------------------------------------------------------------------------------------ tên máy + 9router
+GIAY_DEM_9ROUTER = 60                   # kiem_ket_noi gọi tối đa mỗi phút một lần (hỏi việc 10 giây một lần)
+_DEM_9ROUTER = {'luc': None, 'kq': None}
+
+
+def kiem_9router():
+    """9router (model OCR) của máy này trả lời không — llm_ocr.kiem_ket_noi (GET /models, không gửi ảnh), đệm GIAY_DEM_9ROUTER giây →
+    {'ok', 'ly_do'} (lý do ngắn)."""
+    bay_gio = time.monotonic()
+    if _DEM_9ROUTER['luc'] is not None and bay_gio - _DEM_9ROUTER['luc'] < GIAY_DEM_9ROUTER:
+        return _DEM_9ROUTER['kq']
+    try:
+        from trung_tam import so_sach as SS
+        SS.loi()
+        from ocr import llm_ocr
+        ok, cau = llm_ocr.kiem_ket_noi()
+    except Exception as e:                          # noqa: BLE001 — kiểm không được thì báo chưa sẵn sàng, không làm hỏng vòng nhận việc
+        ok, cau = False, f'không kiểm được ({type(e).__name__})'
+    _DEM_9ROUTER.update(luc=bay_gio, kq={'ok': bool(ok), 'ly_do': '' if ok else str(cau)[:300]})
+    return _DEM_9ROUTER['kq']
+
+
+def ten_may():
+    """Tên máy này như app Bá Nin đọc (lệnh `ten_may` của vỏ app — COMPUTERNAME trên Windows) và tên DNS → {'ten_may', 'ten_may_nb'}."""
+    return {'ten_may': socket.gethostname()[:100], 'ten_may_nb': (os.environ.get('COMPUTERNAME') or '')[:100]}
+
+
+def trang_thai_may(cac_loai):
+    """Thứ máy thợ báo kèm mỗi lần hỏi việc: tên máy + 9router (chỉ khi máy này nhận việc OCR / đọc mã)."""
+    return {**ten_may(), **({'llm': kiem_9router()} if {'ocr', 'doi_ten_doc'} & set(cac_loai) else {})}
+
+
 # ------------------------------------------------------------------------------------------------------------ đổi tên theo mã GCN
 THU_MUC_DOI_TEN = {}                    # tên thư mục gốc → đường dẫn trên máy thợ (--thu-muc-doi-ten); vong() đặt
+CHU = {}                                # máy thợ này: {'thiet_bi_id', 'nguoi_id'} (GET /toi lúc chạy) — kiểm việc thư mục bất kỳ
 
 
 def cac_goc_doi_ten(duong_dan):
@@ -584,13 +638,26 @@ def liet_ke_doi_ten(cac_goc):
 
 def bao_thong_tin(mc, cac_loai):
     try:
-        mc.goi('PUT', '/api/v1/tho/thong-tin', json={'loai': list(cac_loai), 'thu_muc_doi_ten': liet_ke_doi_ten(THU_MUC_DOI_TEN)})
+        mc.goi('PUT', '/api/v1/tho/thong-tin', json={'loai': list(cac_loai), 'thu_muc_doi_ten': liet_ke_doi_ten(THU_MUC_DOI_TEN), **ten_may()})
     except LoiMayChu as e:
         nhat_ky.warning('báo thông tin máy thợ không được: %s', e)
 
 
-def thu_muc_viec(ts):
-    """Thư mục của việc đổi tên trên máy này; ngoài thư mục gốc đã khai / không có → LoiMayChu (câu cho người dùng)."""
+def thu_muc_viec(ts, v=None):
+    """Thư mục của việc đổi tên trên máy này; ngoài thư mục gốc đã khai / không có → ValueError (câu cho người dùng).
+    Việc mang `duong_dan` (thư mục BẤT KỲ trên máy — 18/11/2026, chỉ quản trị viên xếp): máy thợ tự kiểm, không tin máy chủ — chỉ nhận khi
+    việc nhắm đúng máy này và do CHÍNH chủ máy thợ xếp (v.nguoi_tao_id = người sở hữu khóa thợ, GET /toi lúc chạy), đường dẫn tuyệt đối,
+    là thư mục có thật."""
+    if ts.get('duong_dan'):
+        if not CHU or v is None or v.get('nguoi_tao_id') != CHU.get('nguoi_id') or ts.get('may_tho') != CHU.get('thiet_bi_id'):
+            raise ValueError('Máy thợ này chỉ nhận thư mục ngoài thư mục đã khai khi chính chủ máy thợ xếp việc')
+        p = Path(str(ts['duong_dan']))
+        if not p.is_absolute():
+            raise ValueError('Đường dẫn thư mục phải đầy đủ')
+        p = p.resolve()
+        if not p.is_dir():
+            raise ValueError(f'Không thấy thư mục "{ts["duong_dan"]}" trên máy này')
+        return p
     goc = THU_MUC_DOI_TEN.get(ts.get('goc'))
     if goc is None:
         raise ValueError(f'Máy thợ này không còn khai thư mục "{ts.get("goc")}"')
@@ -608,7 +675,7 @@ def lam_doi_ten(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
     from trung_tam import day_len
     ts, bat_dau = v['tham_so'], time.time()
     try:
-        p = thu_muc_viec(ts)
+        p = thu_muc_viec(ts, v)
     except ValueError as e:
         mc.bao_loi(v, f'{e}.')
         return 'loi'
@@ -656,7 +723,7 @@ def lam_doi_ten(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
                 except day_len.KhongDayDuoc as e:
                     raise LoiMayChu(f'{muc}: {e}') from None
             day_len.tai_tep_thieu(mc.gui, anh, 'ảnh mã', thu)
-        mc.xong(v, {**kq, 'thu_muc': '/'.join(x for x in (ts.get('goc'), ts.get('thu_muc')) if x), 'nhat_ky_chay': log_gon,
+        mc.xong(v, {**kq, 'thu_muc': ts.get('duong_dan') or '/'.join(x for x in (ts.get('goc'), ts.get('thu_muc')) if x), 'nhat_ky_chay': log_gon,
                     'may': socket.gethostname(), 'giay': round(time.time() - bat_dau)})
         return 'xong'
 
@@ -709,7 +776,7 @@ def vong(mc, cac_loai, kho_dem, workers=4, mot_lan=False, nghi=10, thu_muc_tam=N
             bao_thong_tin(mc, cac_loai)
             lan_bao = time.monotonic()
         try:
-            v = mc.nhan(cac_loai)
+            v = mc.nhan(cac_loai, may=trang_thai_may(cac_loai))
         except LoiMayChu as e:
             nhat_ky.warning('hỏi việc không được: %s', e)
             if mot_lan:
@@ -938,6 +1005,7 @@ def main(argv=None):
         toi = mc.goi('GET', '/api/v1/toi')
     except LoiMayChu as e:
         raise SystemExit(f'✗ Máy chủ không nhận khóa thợ: {e} (khóa bị thu hồi thì chạy lại dang-ky)') from None
+    CHU.update(thiet_bi_id=toi['thiet_bi']['id'], nguoi_id=toi['nguoi']['id'])
     nhat_ky.info('máy thợ "%s" nối %s, nhận việc: %s', toi['thiet_bi']['ten'], may_chu, ', '.join(a.loai))
     try:
         return vong(mc, a.loai, KhoDem(_thu_muc_may() / 'tep'), a.workers, a.mot_lan, a.nghi)

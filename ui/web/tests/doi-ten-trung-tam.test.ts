@@ -17,7 +17,7 @@ import type { DongDoiTen, KeHoachDoiTen, ViecTho } from '../src/components/may_t
 vi.mock('../src/components/may_tho/may-tho', async goc => ({
   ...(await goc<typeof import('../src/components/may_tho/may-tho')>()),
   dsMayDoiTen: vi.fn(), dsViec: vi.fn(), motViec: vi.fn(), keHoachDoiTen: vi.fn(), xepDoiTen: vi.fn(), xepDocMa: vi.fn(), anhViec: vi.fn(),
-  huyViec: vi.fn(),
+  huyViec: vi.fn(), tinhTrangMayTho: vi.fn(),
 }))
 const gia = vi.mocked(MT)
 // danh sách việc (dsViec, bản gọn) + việc đủ (motViec) cùng một nguồn giả; `du` thay bản đủ của vài việc
@@ -28,6 +28,8 @@ function datDs(ds: ViecTho[], du: ViecTho[] = []) {
 }
 
 const CHON = { may_tho: 3, goc: 'Ho so quet', thu_muc: '' }
+// máy thợ 3 là của quản trị viên đang đăng nhập (GET /may-tho/cua-toi): công tắc model OCR hiện
+const MAY_3 = { id: 3, ten: 'Máy thợ 1', ten_may: 'MAY-A', hoat_dong: true, dung_cuoi_luc: '', may_nay: false, llm: { ok: true, ly_do: '' } }
 const viec = (loai: string, id: number, ket_qua: Record<string, unknown>): ViecTho =>
   ({ id, loai, tham_so: { ...CHON }, trang_thai: 'xong', tien_do: 100, thong_bao: null, ket_qua, loi: null, qua_han: false, tao_luc: null, xong_luc: null })
 const dong = (ten: string, them: Partial<DongDoiTen> = {}): DongDoiTen => ({ ten, khoa: ten, tach: false, trang: '', ma_may: 'CI 540241', anh: '', doi: true,
@@ -66,6 +68,7 @@ beforeEach(() => {
   gia.keHoachDoiTen.mockResolvedValue(keHoach([dong('1.pdf'), dong('2.pdf', { doi: false, tinh_trang: 'Đã đúng tên', khoa_tt: 'da_dung', doi_duoc: false })]))
   gia.xepDoiTen.mockResolvedValue({ viec: viec('doi_ten_doi', 7, {}), daCo: false })
   gia.anhViec.mockRejectedValue(new Error('không có ảnh'))
+  gia.tinhTrangMayTho.mockResolvedValue({ quan_tri: true, may: [MAY_3], dich: MAY_3, cau: '' })
 })
 afterEach(() => { vi.clearAllMocks(); document.body.innerHTML = '' })
 
@@ -210,6 +213,38 @@ describe('DoiTenTrungTam', () => {
     dung_.click()
     await cho(() => gia.huyViec.mock.calls.length === 1)
     expect(gia.huyViec).toHaveBeenCalledWith(9)
+    w.unmount()
+  })
+
+  it('không phải quản trị viên: không có công tắc model OCR, không chọn được thư mục trên máy này', async () => {
+    gia.tinhTrangMayTho.mockResolvedValue({ quan_tri: false, may: [], dich: null, cau: '' })
+    const { w } = await dung()
+    await flushPromises()
+    expect(w.text()).not.toContain('Đối chiếu bằng model OCR')
+    expect(w.text()).not.toContain('Thư mục ở')
+    expect(w.text()).toContain('Nối -GCN vào tên')
+    w.unmount()
+  })
+
+  it('quản trị viên: máy thợ của người khác thì ẩn công tắc model OCR; Thư mục trên máy này → gõ đường dẫn, Đọc mã nhắm máy thợ của mình', async () => {
+    gia.tinhTrangMayTho.mockResolvedValue({ quan_tri: true, may: [{ ...MAY_3, id: 8 }], dich: { ...MAY_3, id: 8, may_nay: true }, cau: '' })
+    gia.xepDocMa.mockResolvedValue({ viec: viec('doi_ten_doc', 20, {}), daCo: false })
+    const { w } = await dung()
+    await flushPromises()
+    expect(w.text()).not.toContain('Đối chiếu bằng model OCR')                 // máy thợ 3 không phải của người này
+    const oNoi = w.findAllComponents({ name: 'Select' }).find(s => JSON.stringify(s.props('items')).includes('may_nay'))!
+    oNoi.vm.$emit('update:modelValue', 'may_nay')
+    await flushPromises()
+    expect(w.text()).toContain('9router trên máy này: sẵn sàng')
+    expect(w.text()).toContain('Đối chiếu bằng model OCR')
+    const o = document.body.querySelector<HTMLInputElement>('input[aria-label="Thư mục trên máy này"]')!
+    o.value = ' "D:\Quét\Thôn A" '
+    o.dispatchEvent(new Event('input'))
+    o.dispatchEvent(new Event('blur'))
+    await flushPromises()
+    nut('Đọc mã')!.click()
+    await cho(() => gia.xepDocMa.mock.calls.length === 1)
+    expect(gia.xepDocMa.mock.calls[0]![1]).toEqual({ may_tho: 8, goc: '', thu_muc: '', duong_dan: 'D:\Quét\Thôn A' })
     w.unmount()
   })
 })

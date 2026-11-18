@@ -10,7 +10,8 @@ Vòng đời:  cho ──nhận──▶ dang_lam ──xong──▶ xong
 - GIA HẠN định kỳ trong lúc làm (kèm tiến độ). Máy chết → không gia hạn → quá hạn → lượt nhận sau của máy khác lấy lại.
 - SỐ LẦN NHẬN là "số rào": gia hạn / báo xong / báo lỗi phải gửi đúng so_lan_nhan của lần mình nhận và đúng thiết bị — máy cũ tỉnh lại
   sau khi việc đã sang máy khác (hoặc đã bị hủy) nhận 409 `mat_viec`, không ghi đè được gì.
-- Việc có tham_so.may_tho (id thiết bị) chỉ máy đó nhận (đổi tên trên thư mục nằm ở máy thợ đó).
+- Việc có tham_so.may_tho (id thiết bị) chỉ máy đó nhận (đổi tên trên thư mục nằm ở máy thợ đó); tham_so.may_tho_cua (id người) chỉ máy
+  thợ của người đó nhận (OCR gọi 9router của quản trị viên — may_tho.nham_may_tho, 18/11/2026).
 - Loại trong CHI_MAY_CHU chỉ máy làm việc của máy chủ nhận (thiet_bi_id None — trung_tam/lam_viec.py): máy thợ bản cũ còn xin cũng
   không được giao.
 - Việc HẸN GIỜ (`khong_truoc`): đang chờ mà chưa tới giờ đó thì chưa giao; người xếp dời giờ được (ghi sổ nền gom các lần lưu).
@@ -74,13 +75,17 @@ def tao(phien, nguoi_tao_id, dia_ban_id, loai, tham_so=None, phien_ocr_id=None, 
     return _phat(phien, v, 'them')
 
 
-def nhan(phien, thiet_bi_id, cac_loai, dia_ban_id=None, giay_thue=GIAY_THUE_MAC_DINH):
-    """Máy làm việc xin một việc thuộc `cac_loai` → Viec đã giao cho thiết bị này, hoặc None khi không có gì để làm."""
-    # việc nhắm một máy thợ (tham_so.may_tho = id thiết bị — đổi tên trên thư mục nằm ở đúng máy đó) chỉ máy đó nhận
+def nhan(phien, thiet_bi_id, cac_loai, dia_ban_id=None, giay_thue=GIAY_THUE_MAC_DINH, nguoi_dung_id=None):
+    """Máy làm việc xin một việc thuộc `cac_loai` → Viec đã giao cho thiết bị này, hoặc None khi không có gì để làm. nguoi_dung_id: chủ
+    của thiết bị (máy thợ) — nhận cả việc nhắm máy thợ của người đó (tham_so.may_tho_cua)."""
+    # việc nhắm một máy thợ (tham_so.may_tho = id thiết bị — đổi tên trên thư mục nằm ở đúng máy đó, OCR của quản trị viên trên máy đang
+    # mở app) chỉ máy đó nhận; nhắm máy thợ của một người (tham_so.may_tho_cua = id người — OCR của quản trị viên đó) chỉ máy của người đó
     nham = M.Viec.tham_so['may_tho'].astext
+    cua = M.Viec.tham_so['may_tho_cua'].astext
     if thiet_bi_id is not None:
         cac_loai = [x for x in cac_loai if x not in CHI_MAY_CHU]
-    loc = [M.Viec.loai.in_(list(cac_loai)), nham.is_(None) | (nham == str(thiet_bi_id) if thiet_bi_id is not None else nham.is_(None))]
+    loc = [M.Viec.loai.in_(list(cac_loai)), nham.is_(None) | (nham == str(thiet_bi_id) if thiet_bi_id is not None else nham.is_(None)),
+           cua.is_(None) | (cua == str(nguoi_dung_id) if nguoi_dung_id is not None else cua.is_(None))]
     loc += [M.Viec.dia_ban_id == dia_ban_id] if dia_ban_id is not None else []
     qua_han = (M.Viec.trang_thai == 'dang_lam') & (M.Viec.han_thue < func.now())
     for v in phien.execute(select(M.Viec).where(*loc, qua_han, M.Viec.so_lan_nhan >= SO_LAN_TOI_DA)
