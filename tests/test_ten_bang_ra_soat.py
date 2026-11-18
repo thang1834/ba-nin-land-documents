@@ -63,3 +63,10 @@ def test_lenh_doi_ten(tmp_path, capsys):
     assert (a / 'Rà soát An Đức.xlsx').exists() and not (a / 'ra_soat.xlsx').exists()
     assert (b / 'Đơn ĐKĐĐ Chợ Sa.xlsx').exists() and (c / 'ra_soat.xlsx').exists() and (d / 'ra_soat.xlsx').exists()
     assert 'Đã đổi 2 bảng, giữ 2.' in capsys.readouterr().out
+
+
+def test_lenh_doi_ten_mac_dinh_thu_muc_data(tmp_path, monkeypatch):
+    """Không ghi --data-root: tìm trong <DATA_ROOT>/data/ (lần chạy đầu 18/11/2026 tìm nhầm ở thư mục dự án, báo 0 bảng)."""
+    a = _phien(tmp_path / 'data' / 'tinh_t' / 'xa_p' / 'dot', 'ocr_an_duc', 'An Đức')
+    monkeypatch.setattr(config, 'DATA_ROOT', tmp_path)
+    assert DT.main(['--chay']) == 0 and (a / 'Rà soát An Đức.xlsx').exists()

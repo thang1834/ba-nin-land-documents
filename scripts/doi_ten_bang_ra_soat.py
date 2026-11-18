@@ -46,7 +46,7 @@ def main(argv=None):
     ap.add_argument('--data-root', default='', help='thư mục data/ (mặc định của dự án)')
     ap.add_argument('--chay', action='store_true', help='đổi tên thật (không có: chỉ in việc sẽ làm)')
     a = ap.parse_args(argv)
-    goc = Path(a.data_root) if a.data_root else Path(config.DATA_ROOT)
+    goc = Path(a.data_root) if a.data_root else Path(config.DATA_ROOT) / 'data'
     cac_db = [a.dia_ban] if a.dia_ban else sorted(f'{t.name}/{x.name}' for t in goc.iterdir() if t.is_dir() and not t.name.startswith('_')
                                                      for x in t.iterdir() if (x / 'dot').is_dir())
     doi = bo = 0
