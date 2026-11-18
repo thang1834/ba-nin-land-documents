@@ -42,8 +42,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val banin = com.stephhoang.smartdoc.banin.BaNinService(File(app.filesDir, "SmartDoc/BaNin"), store, viewModelScope)
     /** Đơn đăng ký đất đai (giai đoạn 3). */
     val forms = com.stephhoang.smartdoc.form.FormService(app, store)
-    /** Gửi lô đơn lên máy chủ trung tâm (khi đã ghép nối máy chủ trung tâm). */
-    val centralForms by lazy { com.stephhoang.smartdoc.banin.TrungTamForms(banin, store, forms, File(app.cacheDir, "TrungTam"), viewModelScope) }
+    /** Gửi đơn lên máy chủ trung tâm: tự gửi đơn vừa lưu, "Gửi lại tất cả" của lô (khi đã đăng nhập máy chủ trung tâm). */
+    val centralForms = com.stephhoang.smartdoc.banin.TrungTamForms(banin, store, forms, File(app.filesDir, "SmartDoc/BaNin"),
+        File(app.cacheDir, "TrungTam"), viewModelScope)
     val google = com.stephhoang.smartdoc.drive.GoogleAccount(app)
     val maps = com.stephhoang.smartdoc.map.MapService(app, google, banin, File(app.filesDir, "SmartDoc/Maps"), viewModelScope)
     val upload = com.stephhoang.smartdoc.drive.DriveUpload(app, google, store, forms, File(app.filesDir, "SmartDoc/DriveCache"), viewModelScope) { id, rev ->
@@ -67,7 +68,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         set(v) { prefs.edit().putBoolean("cropOn", v).apply() }
 
     init {
-        reload(); banin.start()
+        reload(); banin.start(); centralForms.start()
         // đã ghép nối thì lấy cấu hình địa bàn mới của máy chủ (không được thì dùng bản đã có)
         if (banin.ui.value.settings.paired) {
             viewModelScope.launch { refreshAreas() }
@@ -95,6 +96,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val saved = if (next == current) current else if (next.isLandForm) forms.commitFormBatch(current, next) else store.commit(next)
             _batches.value = store.list()
             banin.kick()
+            if (saved.isLandForm) centralForms.kick()
             saved
         }
     }
@@ -130,6 +132,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             _warnings.value = _warnings.value + (pageId to processed.warnings)
             if (existing == null && !batch.isLandForm) banin.autoLink(saved.id, updated.id)
             banin.kick()
+            if (batch.isLandForm) centralForms.kick()
             if (newCover && updated.serialStatus != SerialStatus.CONFIRMED) readSerial(saved.id, updated.id)
             Shot(saved.id, updated.id, page, processed.warnings, processed.keptReason)
         }
