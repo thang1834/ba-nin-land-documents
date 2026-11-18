@@ -86,10 +86,15 @@ class KhongChayDuoc(Exception):
 
 # ------------------------------------------------------------------------------------------------------------ dựng vùng tạm
 def so_thong_bao(phien, dia_ban_id):
-    """Số Thông báo kết quả đăng ký đã cấp của địa bàn: "thong_bao"."cap" trong file kiểm của mọi báo cáo đã cất (theo thứ tự cất)."""
-    cap = []
+    """Số Thông báo kết quả đăng ký đã cấp của địa bàn: "thong_bao"."cap" (số cấp mới) và "giu_so" (số của lần xuất trước dùng lại —
+    18/11/2026) trong file kiểm của mọi báo cáo đã cất, theo thứ tự cất; một số trùng nhiều báo cáo chỉ giữ một mục."""
+    cap, da = [], set()
     for (kiem,) in phien.execute(select(M.BaoCao.kiem).where(M.BaoCao.dia_ban_id == dia_ban_id).order_by(M.BaoCao.id)):
-        cap += [c for c in ((kiem or {}).get('thong_bao') or {}).get('cap') or [] if isinstance(c, dict)]
+        tb = (kiem or {}).get('thong_bao') or {}
+        for c in [*(tb.get('cap') or []), *(tb.get('giu_so') or [])]:
+            if isinstance(c, dict) and (k := (c.get('nam'), c.get('so'), c.get('ma'))) not in da:
+                da.add(k)
+                cap.append(c)
     return cap
 
 
