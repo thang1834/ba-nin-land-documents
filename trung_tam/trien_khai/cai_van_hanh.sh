@@ -41,7 +41,7 @@ elif [ -n "$TEN_MIEN_DUA" ]; then
     fi
 fi
 
-# Lịch: sao lưu 02:00, thử khôi phục Chủ nhật 03:30 (giờ Việt Nam), tự kiểm mỗi 5 phút
+# Lịch: sao lưu mỗi giờ (phút 05), thử khôi phục Chủ nhật 03:30 (giờ Việt Nam), tự kiểm mỗi 5 phút
 don_vi() {   # <tên> <mô tả> <lệnh> <lịch [OnCalendar=…|OnUnitActiveSec=…]> [thêm vào [Service]]
     cat > "/etc/systemd/system/$1.service" <<EOF
 [Unit]
@@ -68,7 +68,7 @@ Persistent=true
 WantedBy=timers.target
 EOF
 }
-don_vi banin-sao-luu 'Ba Nin - sao luu ra Drive' sao-luu $'OnCalendar=*-*-* 02:00 Asia/Ho_Chi_Minh\nRandomizedDelaySec=10min' 'TimeoutStartSec=6h'
+don_vi banin-sao-luu 'Ba Nin - sao luu ra Drive' sao-luu $'OnCalendar=*-*-* *:05:00 Asia/Ho_Chi_Minh\nRandomizedDelaySec=5min' 'TimeoutStartSec=6h'
 don_vi banin-thu-khoi-phuc 'Ba Nin - thu khoi phuc ban sao luu' 'khoi-phuc --thu' 'OnCalendar=Sun *-*-* 03:30 Asia/Ho_Chi_Minh' 'TimeoutStartSec=1h'
 don_vi banin-kiem-tra 'Ba Nin - tu kiem may chu' kiem-tra $'OnBootSec=2min\nOnUnitActiveSec=5min' 'TimeoutStartSec=2min'
 
