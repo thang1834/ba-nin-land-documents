@@ -6,7 +6,7 @@ import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
-import { useHoiDoiDiaBan, useHoiRoiTrang } from '../src/components/chung/hoi-roi-trang'
+import { conViecDo, useHoiDoiDiaBan, useHoiRoiTrang } from '../src/components/chung/hoi-roi-trang'
 
 let cau = ''
 let cauDoi = ''                                     // câu của trang A cho việc đổi địa bàn ('' = đổi luôn)
@@ -76,6 +76,22 @@ describe('useHoiRoiTrang', () => {
     document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label]')!.click()
     await di
     expect(router.currentRoute.value.path).toBe('/')
+    w.unmount()
+  })
+})
+
+// 18/11/2026: vỏ hỏi conViecDo() trước khi tự tải lại vì có bản mới (api/ban-web.ts)
+describe('conViecDo', () => {
+  it('theo câu của trang đang mở; trang đã đóng thì thôi', async () => {
+    const { router, w } = await dung()
+    expect(conViecDo()).toBe(false)
+    cau = 'Đơn đang nhập chưa lưu vào hồ sơ — rời trang thì các ô đã gõ mất.'
+    expect(conViecDo()).toBe(true)
+    cau = ''
+    await router.push('/b')
+    await flushPromises()
+    cau = 'câu của trang A đã đóng'
+    expect(conViecDo()).toBe(false)
     w.unmount()
   })
 })
