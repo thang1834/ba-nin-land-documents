@@ -102,7 +102,10 @@ Tắt: **trước tiên** tải về mọi tệp đã bị dọn — `sudo banin
 | Lệnh | Làm gì |
 |---|---|
 | `python -m trung_tam.kho_drive dong-bo [--tran-gb N]` | Tệp trên đĩa chưa có dấu: Drive đã có đúng nội dung thì chỉ ghi dấu, chưa có thì tải lên (6 tệp một lúc). Rồi xóa khỏi đĩa tệp đã có dấu không thuộc việc còn dở mà 24 giờ không ai mở (đọc CSDL; CSDL không trả lời thì bỏ bước này lượt đó), rồi dọn bộ đệm quá trần. In một dòng JSON (`can_giu` = số tệp việc còn dở đang trên đĩa, `xoa_da_xong` = số tệp đã xong vừa dọn); tệp lỗi để lượt sau |
+| `python -m trung_tam.kho_drive muc-luc` | Đưa thư mục **Bá Nin — xem theo hồ sơ** về đúng CSDL (lối tắt tên thật). In một dòng JSON: `loi_tat_moi`, `thu_muc_moi`, `bo_vao_thung_rac`, `chua_len_drive` (tệp chưa lên Drive — để lượt sau) |
 | `python -m trung_tam.kho_drive danh-dau-lai` | Ghi dấu cho mọi tệp kho đang có trên Drive — dùng khi dựng lại máy chủ thay cho tải cả kho về |
+
+**Xem tệp bằng tên thật trên Drive** (người dùng chốt 18/11/2026): tệp trong `kho_tep` mang tên sha256 nên không đọc được. Đăng nhập Gmail kho, mở thư mục **Bá Nin — xem theo hồ sơ** ở gốc My Drive: lối tắt mang tên thật, xếp `<xã>/Hồ sơ OCR/<phiên>/<mã hồ sơ>/`, `<xã>/Bản quét/<đơn vị>/<mã>/`, `<xã>/Đơn ĐKĐĐ/<thôn>/`, `<xã>/Báo cáo/<phiên | Cả xã>/`, `<xã>/Tệp địa bàn/…` — bấm là mở tệp gốc (Drive tự nhận PDF / ảnh / Excel theo nội dung nên xem trước được). Lối tắt không tốn dung lượng; sửa hay xóa lối tắt không đụng tệp gốc. Timer `banin-muc-luc` (15 phút / lần, `python -m trung_tam.kho_drive muc-luc`) theo CSDL: thêm mục mới, bỏ vào thùng rác mục không còn (đổi tên trên Drive sẽ bị lượt sau trả về theo CSDL). Lượt đầu dựng khoảng 11.600 lối tắt + 6.000 thư mục — Drive giới hạn tốc độ ghi nên mất cỡ một đến hai giờ. Chưa có: ảnh từng trang của hồ sơ tiếp nhận và tệp tải lên lẻ (xem trong app).
 
 **Báo:** tự kiểm (mục 4) báo khi có tệp nằm trên đĩa quá 1 giờ mà chưa lên Drive. Mất máy trong khoảng đó (tối đa vài phút sau khi tệp được ghi) là mất tệp chưa kịp lên.
 
