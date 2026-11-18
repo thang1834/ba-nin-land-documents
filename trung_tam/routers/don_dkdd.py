@@ -14,7 +14,8 @@ POST   /api/v1/dia-ban/{id}/don                quyền sửa — lưu đơn {ma_
                                                Lưu xong tự điền ô Thông tin chủ còn trống của thửa cần quy chủ (chu_don.dien_chu):
                                                trả thêm dien_chu (số thửa vừa điền), lech_chu (số thửa khác tên — bảng Đối chiếu chủ)
 GET    /api/v1/dia-ban/{id}/don?ngay=&nguoi=   quyền xem — cột Theo ngày: các ngày + số đơn, đơn của ngày (mới trước), tổng; xem_tat_ca
-                                               (quản trị viên) + nguoi_lam [{id, ten, so}]
+                                               (quản trị viên) + nguoi_lam [{id, ten, so}] (id 0 = "Máy quản trị": đơn sổ đơn trên
+                                               máy quản trị đẩy lên bằng day_len — PUT /api/v1/nhap/dia-ban/{id}/don)
 GET    /api/v1/dia-ban/{id}/don/tim?tu=&nguoi= quyền xem — tìm theo mã / họ tên trên mọi ngày
 GET    /api/v1/dia-ban/{id}/don/in?ngay=&nguoi=  quyền xem — In cả ngày: một PDF in hai mặt (đơn rồi CCCD từng đơn)
 POST   /api/v1/dia-ban/{id}/don/chuyen         quyền sửa — {ngay?, ids?, nguoi?} → đơn đã lưu vào OCR đơn ĐKĐĐ (việc OCR mỗi thôn cho máy thợ)
@@ -37,7 +38,8 @@ GET    /api/v1/dia-ban/{id}/cau-hinh-app       quyền xem — cấu hình đị
 nguoi_dung_id — kể cả đơn điện thoại ghép bằng mã của người đó gửi); đơn của người khác coi như không có (404). Quản trị viên thấy mọi
 đơn, mỗi đơn kèm `nguoi_lam`; danh sách trả thêm `nguoi_lam` (những người có đơn + số đơn của ngày) và các tuyến danh sách / tìm / in /
 chuyển nhận `nguoi=<id>` để lọc theo một người. Mã hồ sơ vẫn không được trùng trong cả địa bàn (409 trung_ma, không lộ đơn của người
-khác).
+khác). Đơn sổ đơn trên máy quản trị đẩy lên (day_len, 18/11/2026) không có người lưu: chỉ quản trị viên thấy, người làm "Máy quản
+trị", lọc bằng `nguoi=0`.
 
 Tuyến JSON ghi nhận Idempotency-Key; mọi thay đổi có nhật ký + sự kiện `don_dkdd`."""
 
@@ -77,6 +79,12 @@ KHOA_DON = 731_420_003                  # khóa tư vấn (kèm id địa bàn) 
 LOAI_TEP = {'don': ('tep_don_id', 'application/pdf', 'GCN.pdf'), 'cccd': ('tep_cccd_id', 'application/pdf', 'GT.pdf'),
             'chu_ky': ('tep_chu_ky_id', 'image/png', 'chu_ky.png'), 'truoc': ('tep_truoc_id', 'image/jpeg', 'cccd_truoc.jpg'),
             'sau': ('tep_sau_id', 'image/jpeg', 'cccd_sau.jpg')}
+# Đơn của sổ đơn trên máy quản trị đẩy lên bằng day_len (PUT /api/v1/nhap/dia-ban/{id}/don, 18/11/2026): ma_khach = tiền tố + id đơn
+# trên máy, không có người lưu (nguoi_dung_id NULL — sổ trên máy không ghi Gmail). Quản trị viên thấy người làm là "Máy quản trị" và lọc
+# được bằng nguoi=0; người khác không thấy (như đơn của người khác).
+MA_KHACH_MAY = 'may_quan_tri:'
+TEN_MAY_QUAN_TRI = 'Máy quản trị'
+ID_MAY_QUAN_TRI = 0
 
 
 class DanhSachBam(BaseModel):
@@ -143,10 +151,17 @@ def cua_toi(ai, d):
 
 def loc_nguoi(cau, ai, nguoi=None):
     """Thu câu truy vấn đơn về những đơn người này được thấy: không phải quản trị viên → đơn của chính mình (bỏ qua `nguoi`); quản trị
-    viên → mọi đơn, hoặc đơn của người `nguoi` (id) khi lọc."""
+    viên → mọi đơn, hoặc đơn của người `nguoi` (id) khi lọc; nguoi = ID_MAY_QUAN_TRI (0) → đơn sổ đơn trên máy quản trị đẩy lên."""
     if not ai.la_admin:
         return cau.where(M.DonDkdd.nguoi_dung_id == ai.nguoi.id)
+    if nguoi == ID_MAY_QUAN_TRI:
+        return cau.where(M.DonDkdd.nguoi_dung_id.is_(None), M.DonDkdd.ma_khach.startswith(MA_KHACH_MAY))
     return cau.where(M.DonDkdd.nguoi_dung_id == nguoi) if nguoi is not None else cau
+
+
+def la_don_may(d):
+    """Đơn này là đơn sổ đơn trên máy quản trị đẩy lên (day_len) và chưa có người lưu trên máy chủ."""
+    return d.nguoi_dung_id is None and d.ma_khach.startswith(MA_KHACH_MAY)
 
 
 def _don(phien, ai, id_, can, khoa=False):
@@ -178,7 +193,7 @@ def co_gt(d):
 
 def ra_don(d, sha=None, form=False, nguoi=None):
     """sha: {tep_id: sha256} để app biết tệp nào đã có (khỏi tải lại). nguoi: {id người: tên} (_nguoi_lam) — quản trị viên xem danh
-    sách thì mỗi đơn kèm `nguoi_lam` (đơn không còn người lưu: '')."""
+    sách thì mỗi đơn kèm `nguoi_lam` (đơn máy quản trị đẩy lên: "Máy quản trị"; đơn không còn người lưu: '')."""
     sha = sha or {}
     kq = {'id': d.id, 'dia_ban_id': d.dia_ban_id, 'ma_khach': d.ma_khach, 'ma': d.ma, 'thon': d.thon, 'ho_ten': d.ho_ten, 'mau': d.mau,
           'so_thua': d.so_thua, 'ngay_luu': d.ngay_luu.isoformat(), 'ky_bu_luc': d.ky_bu_luc.isoformat() if d.ky_bu_luc else None,
@@ -191,7 +206,8 @@ def ra_don(d, sha=None, form=False, nguoi=None):
     if form:
         kq['form'] = d.form
     if nguoi is not None:
-        kq['nguoi_dung_id'], kq['nguoi_lam'] = d.nguoi_dung_id, nguoi.get(d.nguoi_dung_id, '')
+        kq['nguoi_dung_id'] = d.nguoi_dung_id
+        kq['nguoi_lam'] = TEN_MAY_QUAN_TRI if la_don_may(d) else nguoi.get(d.nguoi_dung_id, '')
     return kq
 
 
@@ -364,6 +380,11 @@ def danh_sach(id_: int, ngay: str = Query('', max_length=10), nguoi: int | None 
             select(M.DonDkdd.nguoi_dung_id).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy')))).scalars().all()
         nguoi_lam = sorted(({'id': nd.id, 'ten': ten_nguoi(nd), 'so': so_ngay.get(nd.id, 0)} for nd in cac_nguoi),
                            key=lambda x: (x['ten'].lower(), x['id']))
+        # đơn sổ đơn trên máy quản trị đẩy lên (day_len, không có người lưu): một dòng "Máy quản trị" cuối danh sách, lọc bằng nguoi=0
+        may = loc_nguoi(select(M.DonDkdd.ngay_luu).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy'), ai, ID_MAY_QUAN_TRI)
+        if phien.execute(may.limit(1)).first() is not None:
+            nguoi_lam.append({'id': ID_MAY_QUAN_TRI, 'ten': TEN_MAY_QUAN_TRI,
+                              'so': phien.execute(select(func.count()).select_from(may.where(M.DonDkdd.ngay_luu == ngay_d).subquery())).scalar()})
     ten = _nguoi_lam(phien, cac) if ai.la_admin else None
     ds = [ra_don(d, sha, nguoi=ten) for d in cac]
     return {'hom_nay': hom_nay.isoformat(), 'ngay': ngay_d.isoformat(), 'cac_ngay': cac_ngay, 'ds': ds,
