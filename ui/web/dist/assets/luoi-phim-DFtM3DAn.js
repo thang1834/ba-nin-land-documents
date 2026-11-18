@@ -1,0 +1,1 @@
+function e(e){return e.isComposing||e.ctrlKey||e.metaKey||e.altKey?0:e.key===`Enter`?e.shiftKey?-1:1:e.shiftKey?0:e.key===`ArrowDown`?1:e.key===`ArrowUp`?-1:0}export{e as t};
