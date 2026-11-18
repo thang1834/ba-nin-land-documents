@@ -211,6 +211,9 @@ class PhienOcr(Base):
     ma: Mapped[str] = mapped_column(String(120), nullable=False)
     manifest: Mapped[dict | None] = mapped_column(JSONB)                   # manifest.json của phiên (Bước 4 ghi) — Bước 5 cần
     tong_ket: Mapped[dict | None] = mapped_column(JSONB)                   # tong_ket.json của phiên
+    # phiên đơn ĐKĐĐ (ddk_<thôn>) đẩy từ máy quản trị: {mã hồ sơ: {luc, ro}} — lúc hồ sơ vào phiên trên máy, rõ là ngày hồ sơ tới hay
+    # không (ui/core/don_phien_ddk.py); cột Theo ngày của trang Nhập đơn xếp hồ sơ theo đó. NULL: phiên chưa đẩy kèm (hồ sơ theo tao_luc).
+    vao_phien: Mapped[dict | None] = mapped_column(JSONB)
     tao_luc: Mapped[datetime] = _luc()
 
 
