@@ -199,15 +199,19 @@ def tep_ho_so(phien, ho_so_id):
 
 
 # ------------------------------------------------------------------------------------------------------------ cho Bước 5 trên máy chủ
-def dung_file(phien, dia_ban_id, duong):
+def dung_file(phien, dia_ban_id, duong, loc=None):
     """Sổ trong CSDL → file xlsx như Bước 2 ghi (write_tracker: hai sheet thửa, công thức Kiểm tra, danh sách chọn) tại `duong` →
-    {(tab, Mã tờ-thửa): dòng} của bản vừa dựng (để ap_tu_file so), hoặc None khi địa bàn chưa có sổ (không tạo file)."""
+    {(tab, Mã tờ-thửa): dòng} của bản vừa dựng (để ap_tu_file so), hoặc None khi địa bàn chưa có sổ (không tạo file). loc(gia_tri) →
+    bool: chỉ ghi những dòng này (Lưu vào hồ sơ của trang Nhập đơn chỉ cần các thửa của một đơn để đối chiếu — trung_tam/don_phien.py);
+    địa bàn có sổ mà không dòng nào qua lọc vẫn ghi file (sổ không có thửa đó)."""
     _, T = loi()
     import pandas as pd
     ds = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == dia_ban_id)
                        .order_by(M.TheoDoiThua.tab.desc(), M.TheoDoiThua.thu_tu, M.TheoDoiThua.id)).scalars().all()   # THEO DÕI trước HỒ SƠ OCR
     if not ds:
         return None
+    if loc is not None:
+        ds = [b for b in ds if loc(b.gia_tri or {})]
     cot = cot_gia_tri()
     df = pd.DataFrame([{c: b.gia_tri.get(c) for c in cot} for b in ds], columns=cot)
     duong.parent.mkdir(parents=True, exist_ok=True)

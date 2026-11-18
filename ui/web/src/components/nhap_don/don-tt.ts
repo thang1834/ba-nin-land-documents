@@ -7,11 +7,12 @@
 // - Bản web (GĐ9-3, docs/ban-web.md): không có máy chủ giao diện trên máy — giấy dựng trên máy chủ trung tâm
 //   (trung_tam/routers/nhap_don.py, cùng khuôn /api/nhap-don/*): goiWeb thay `api` cho don.ts (mặc định, xem trước, tra thửa Bước 1,
 //   phiên đơn = đơn đang mở trên máy chủ — điện thoại ghép gửi ảnh vào đó, máy chủ cắt thẻ / đọc thẻ / chuẩn hóa chữ ký); dungDon /
-//   napAnhDon (ảnh chọn từ file, Ký trên màn hình) chọn đường theo laWeb() (taiGiay — nút Xuất file — bỏ 18/11/2026).
+//   napAnhDon (ảnh chọn từ file, Ký trên màn hình) chọn đường theo laWeb() (taiGiay — nút Xuất file — bỏ 18/11/2026); luuVaoHoSoTt
+//   (hộp Lưu vào hồ sơ đơn ĐKĐĐ, 18/11/2026): lưu lên máy chủ rồi ghi thẳng vào phiên ddk_<thôn> trên máy chủ.
 // Ảnh CCCD là dữ liệu cá nhân: không ghi log, không nhớ ở trình duyệt.
 import { api, LoiApi } from '../../api/client'
 import { CHI_TRONG_APP, laWeb } from '../../api/la-web'
-import { trungTam } from '../../api/trung-tam'
+import { MAT_KET_NOI, trungTam } from '../../api/trung-tam'
 import type { Goi, PhienDon } from './don'
 
 export type LoaiAnh = 'truoc' | 'sau' | 'chu_ky'
@@ -283,11 +284,61 @@ Promise<{ ma: string; ho_ten: string; ngay: string }> {
 /** Bổ sung CCCD cho đơn đã lưu thiếu thẻ (`dc` — da_co của hộp Lưu lên máy chủ): dựng trang CCCD từ ảnh thẻ của phiên đơn trong thân
  *  `than` (như Bổ sung CCCD trên máy: trang CCCD chỉ gồm ảnh thẻ), tải "GT.pdf" + hai mặt thẻ lên rồi POST /don/{id}/bo-sung-cccd — đơn
  *  và ngày lưu giữ nguyên. Đơn vừa có CCCD / vừa chuyển vào OCR / vừa đổi → câu 409 của máy chủ. */
-export async function boSungCccdTt(diaBan: number, dc: DaCoTt, than: object): Promise<void> {
+export async function boSungCccdTt(diaBan: number, dc: DaCoTt, than: object): Promise<DonLuuTt> {
   const d = await dungDon(diaBan, { ...than, thon: dc.thon })
   if (!d.tep.cccd) throw new LoiApi(422, 'chua_co_the', CAU_BO_SUNG_CHUA_THE)
   const sha = await taiTepLen(diaBan, { cccd: d.tep.cccd, truoc: d.tep.truoc, sau: d.tep.sau })
-  await trungTam.post(`/api/v1/don/${dc.id}/bo-sung-cccd`, { phien_ban: dc.phien_ban, ...sha })
+  return await trungTam.post<DonLuuTt>(`/api/v1/don/${dc.id}/bo-sung-cccd`, { phien_ban: dc.phien_ban, ...sha })
+}
+
+// ---- Lưu vào hồ sơ đơn ĐKĐĐ trên bản web (18/11/2026 — hộp cùng tên của chế độ trên máy): đơn lưu lên máy chủ như nút Lưu lên máy
+// chủ, rồi POST …/nhap-don/luu-ho-so ghi thẳng vào phiên ddk_<thôn> (dòng Biểu 01 "Đã kiểm", không OCR — trung_tam/don_phien.py), đơn
+// thành Đã chuyển. Bước hai không ghi được (máy thợ đang OCR thôn đó, mã đã có…) thì đơn vẫn đã lưu — câu báo như loi_phien trên máy.
+/** Phần trang dùng của một đơn trả về sau khi lưu (routers/don_dkdd.ra_don). */
+export interface DonLuuTt { id: number; phien_ban: number; trang_thai: string; ma: string; lech_chu?: number }
+/** Hộp Lưu vào hồ sơ (dạng của POST /api/nhap-don/luu-ho-so/kiem trên máy). */
+export interface KiemLuu {
+  ma: string; thon: string[]; thon_mac_dinh: string; thieu: string[]
+  anh: { chu_ky: boolean; truoc: boolean; sau: boolean }; canh_bao: string[]; da_co: { thon: string; co_gt: boolean } | null
+  sua: { id: string; ma: string; thon: string } | null          // đang sửa đơn đã lưu này: Lưu = thay hồ sơ của nó
+}
+export const CAU_CHUA_LUU = 'Chưa lưu được: '
+/** dung-don chi_kiem của máy chủ trung tâm → nội dung hộp Lưu vào hồ sơ như trên máy (ảnh lấy từ phiên đơn đang mở). */
+export function kiemTuDungDon(k: Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao' | 'da_co'>, anh: Record<string, unknown> | undefined,
+  sua: { id: string; ma: string; thon: string } | null): KiemLuu {
+  return {
+    ma: k.ma, thon: k.thon_ds, thon_mac_dinh: k.thon, thieu: [], canh_bao: k.canh_bao, sua,
+    anh: { chu_ky: !!anh?.chu_ky, truoc: !!anh?.truoc, sau: !!anh?.sau },
+    da_co: k.da_co ? { thon: k.da_co.thon, co_gt: k.da_co.co_gt } : null,
+  }
+}
+/** Lỗi 422 "Chưa lưu được: a; b." của dung-don (thiếu mã xã / tờ / thửa / thôn) → danh sách điều còn thiếu như hộp trên máy; lỗi
+ *  khác → null. */
+export function thieuTuLoi(e: unknown): string[] | null {
+  if (!(e instanceof LoiApi) || e.status !== 422 || !e.loi.startsWith(CAU_CHUA_LUU)) return null
+  return e.loi.slice(CAU_CHUA_LUU.length).replace(/\.$/, '').split('; ').filter(Boolean)
+}
+export function cauChuaGhiPhien(loi: string): string {
+  return `Đã lưu đơn lên máy chủ nhưng chưa ghi được vào phiên đơn ĐKĐĐ: ${loi} — bấm Chuyển vào OCR ở cột Theo ngày để máy thợ OCR đơn này.`
+}
+/** Ghi đơn đã lưu trên máy chủ vào phiên ddk_<thôn> → '' (đã ghi, hoặc đơn đã ở trong phiên / việc OCR) hay câu báo chưa ghi được. */
+export async function ghiVaoHoSoTt(diaBan: number, don: Pick<DonLuuTt, 'id' | 'phien_ban' | 'trang_thai'>, donId: string): Promise<string> {
+  if (don.trang_thai !== 'da_luu') return ''
+  try {
+    await trungTam.post(nhapDonTt(diaBan, 'luu-ho-so'), { id: String(don.id), phien_ban: don.phien_ban, don_id: donId })
+    return ''
+  } catch (e) {
+    if (e instanceof LoiApi && e.ma === 'da_chuyen') return ''
+    return cauChuaGhiPhien(e instanceof LoiApi ? e.loi : MAT_KET_NOI)
+  }
+}
+/** Lưu (hay Lưu thay đổi) vào hồ sơ: dựng đơn ở thôn chọn, tải tệp, lưu bản ghi đơn (như nút Lưu lên máy chủ), rồi ghi vào phiên. */
+export async function luuVaoHoSoTt(diaBan: number, than: { mau: string; du_lieu: unknown; don_id?: string }, thon: string,
+  oNhap: Record<string, unknown>, sua: (DonSuaTt & { id: string }) | null): Promise<{ don: DonLuuTt; loiPhien: string }> {
+  const d = await dungDon(diaBan, { ...than, thon, ...(sua ? { sua_id: sua.id } : {}) })
+  const sha = await taiTepLen(diaBan, d.tep)
+  const don = await trungTam.post<DonLuuTt>(`/api/v1/dia-ban/${diaBan}/don`, thanLuuDon(d, than, oNhap, sha, sua, true))
+  return { don, loiPhien: await ghiVaoHoSoTt(diaBan, don, than.don_id ?? '') }
 }
 
 /** Câu của hộp Lưu lên máy chủ khi mã đang nhập đã có đơn lưu (như dòng "Hồ sơ … đã lưu ở thôn …" của hộp Lưu vào hồ sơ trên máy).
