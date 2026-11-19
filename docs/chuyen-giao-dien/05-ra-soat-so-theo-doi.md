@@ -944,7 +944,7 @@ Xếp theo mức nghiêm trọng trong từng trang. Dẫn `:NNN` trần ở ph�
 84. Phiên chưa có `tong_ket.json` có đuôi ` (đang chạy / dở dang)`; kho chỉ liệt kê phiên có bảng, mới sửa trước.
 85. Nhãn Hồ sơ `[👉 ]<chấm> <mã> — N dòng · x/N đã kiểm` tính trên dòng khớp lọc; chấm = mức nặng nhất; 👉 ở hồ sơ đang xem (`tests/test_ui_pages.py:617`, `tests/test_ra_soat_core.py:33`).
 86. Nhãn Dòng `<chấm> <ID> — <H hoặc "(chưa có tên)"> — <trạng thái>` (`tests/test_ra_soat_core.py:49`).
-87. Thanh trạng thái tính trên mọi dòng: `Đã xong x/n`, `p %`, `✔ a đã kiểm · ✖ b loại bỏ · ○ c chưa kiểm`; trạng thái ngoài danh mục tính chưa kiểm (`tests/test_ra_soat_core.py:127`).
+87. Thanh trạng thái tính trên mọi dòng: `Đã xong x/n`, `p %` (bản web bỏ `p %` và chữ trên ba nhãn 19/11/2026), `✔ a đã kiểm · ✖ b loại bỏ · ○ c chưa kiểm`; trạng thái ngoài danh mục tính chưa kiểm (`tests/test_ra_soat_core.py:127`).
 88. Câu ghi sổ nền nối cuối thanh trạng thái đúng từng trường hợp, kể cả ba câu ở A5 (`tests/test_so_nen.py:91`).
 89. Trạng thái ngoài danh mục: trang không vỡ, radio hiện Chưa kiểm (`:888`, `tests/test_nfc.py:394`).
 90. Dòng có trạng thái ngoài danh mục dưới bộ lọc `[Chưa kiểm]`: hiện hay không theo quyết định (hiện nay không hiện — A2).
