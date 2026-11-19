@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Khung xem ảnh trang hồ sơ (ImageViewer — thay iframe của ui/core/image_viewer.py; thuật toán giữ nguyên, 05 mục 3.8 + B19).
 // Ảnh qua URL (máy chủ dựng JPEG 1600 px, xoay sẵn theo góc Bước 4; trình duyệt nhớ theo URL có phiên bản). Phóng quanh con trỏ (tối đa
-// ×1,2 mỗi sự kiện lăn, 0,05–8 lần), kéo di, ◀ ▶ vòng tròn, xoay tay 90° từng trang, bảng Văn bản 38 %, ⤢ phủ kín cửa sổ, ⛶ toàn màn
+// ×1,2 mỗi sự kiện lăn, 0,05–8 lần; 19/11/2026 bỏ nút − + Vừa 1:1 và dòng gợi ý — phóng bằng lăn chuột, Space / 0 vừa khung), kéo di, ◀ ▶ vòng tròn, xoay tay 90° từng trang, bảng Văn bản 38 %, ⤢ phủ kín cửa sổ, ⛶ toàn màn
 // hình. Phím chỉ khi khung giữ tiêu điểm. Nhớ trạng thái theo `khoa-nho` trong sessionStorage: cùng dòng giữ trang / phóng / vị trí (khi
 // cỡ khung không đổi) / góc xoay / bảng văn bản; sang dòng khác → trang đầu CÙNG loại giấy, vừa khung, bỏ xoay tay, đóng bảng văn bản.
 // toiO(cột): trang đã đọc ô; có bbox → khung đỏ + phóng vào ô; chỉ y → dải vàng; trang đang xoay tay 90° / 270° → không vẽ, không phóng.
@@ -136,7 +136,7 @@ function sangLoai(k: string) {
 }
 
 const PHIM: Record<string, string> = { ArrowLeft: 'prev', ArrowRight: 'next', PageUp: 'prev', PageDown: 'next', '+': 'in', '=': 'in', '-': 'out',
-  '0': 'fit', '1': 'one', f: 'fs', F: 'fs', t: 'txt', T: 'txt', r: 'rot', R: 'rot', m: 'mr', M: 'mr' }
+  '0': 'fit', ' ': 'fit', '1': 'one', f: 'fs', F: 'fs', t: 'txt', T: 'txt', r: 'rot', R: 'rot', m: 'mr', M: 'mr' }
 function phim(e: KeyboardEvent) {
   if (e.ctrlKey || e.metaKey || e.altKey) return
   const a = PHIM[e.key]
@@ -270,15 +270,10 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
       <button type="button" title="Trang trước (←)" @click="bam('prev')">◀</button>
       <span class="nhan" :class="{ gt: trangHien?.kind === 'gt' }">{{ trangHien?.label }}</span>
       <button type="button" title="Trang sau (→)" @click="bam('next')">▶</button>
-      <button type="button" title="Thu nhỏ (−)" @click="bam('out')">−</button>
-      <button type="button" title="Phóng to (+)" @click="bam('in')">+</button>
-      <button type="button" title="Vừa khung (0)" @click="bam('fit')">Vừa</button>
-      <button type="button" title="Kích thước thật (1)" @click="bam('one')">1:1</button>
       <button type="button" title="Xoay 90° (R)" @click="bam('rot')">⟳</button>
       <button type="button" title="Văn bản OCR (T)" @click="bam('txt')">Văn bản</button>
       <button type="button" :class="{ on: moRong }" title="Mở rộng (M)" @click="bam('mr')">⤢</button>
       <button v-if="toanManDuoc" type="button" title="Toàn màn hình (F)" @click="bam('fs')">⛶</button>
-      <span class="goi-y">← → trang · lăn chuột phóng · kéo di</span>
     </div>
     <div v-if="loi" class="gtdd-anh__trong loi">{{ loi }}</div>
     <div v-else-if="!trang.length" class="gtdd-anh__trong">Không có ảnh trang.</div>
@@ -312,7 +307,6 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .gtdd-anh__thanh button.loai.on, .gtdd-anh__thanh button.on { background: #2563eb; opacity: 1; }
 .nhan { margin: 0 6px; font-weight: 600; min-width: 64px; text-align: center; }
 .nhan.gt { color: #fbbf24; }
-.goi-y { margin-left: auto; opacity: .6; font-size: 11px; }
 .gtdd-anh__trong { color: #9ca3af; padding: 24px; text-align: center; }
 .gtdd-anh__trong.loi { color: #fca5a5; }
 .loi-trang { position: absolute; left: 12px; right: 12px; top: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(127, 29, 29, .92);
