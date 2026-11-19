@@ -271,6 +271,9 @@ def test_ocr_chi_quan_tri_vien_va_chi_may_tho_cua_ho(phien, app_thu, may_khach, 
     r2 = may_khach.post('/api/v1/quan-tri/may-tho', json={'ten': 'Máy thợ MAY-B'}, headers=admin2)
     d2 = may_khach.get('/api/v1/may-tho/cua-toi', params={'ten_may': 'MAY-A'}, headers=admin2).json()
     assert d2['dich'] is None and 'Máy này (MAY-A) chưa chạy máy thợ' in d2['cau']
+    # 19/11/2026: trang OCR (cung_may) — máy thợ trên máy đó của quản trị viên khác cũng được (máy chính chạy máy thợ bằng Gmail khác)
+    d3 = may_khach.get('/api/v1/may-tho/cua-toi', params={'ten_may': 'MAY-A', 'cung_may': 'true'}, headers=admin2).json()
+    assert (d3['dich']['id'], d3['dich']['may_nay'], d3['cau']) == (tb_id, True, '') and tb_id not in [m['id'] for m in d3['may']]
     with TestClient(app_thu, raise_server_exceptions=False, headers={'Authorization': f'Bearer {r2.json()["khoa"]}'}) as kh2:
         # có tên máy: nhắm đúng máy thợ đó
         v = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ten_may': 'MAY-A'}, headers=admin).json()
@@ -285,6 +288,12 @@ def test_ocr_chi_quan_tri_vien_va_chi_may_tho_cua_ho(phien, app_thu, may_khach, 
         assert kh2.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec'] is None
         assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']['id'] == v['id']
         assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=admin).status_code == 200
+        # quản trị viên khác mở app trên MAY-A (máy thợ MAY-B của họ chưa chạy): Bước 4 nhắm máy thợ trên MAY-A
+        v = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ten_may': 'MAY-A'}, headers=admin2).json()
+        assert v['tham_so']['may_tho'] == tb_id
+        assert kh2.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec'] is None
+        assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']['id'] == v['id']
+        assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=admin2).status_code == 200
     # máy thợ không hỏi việc quá 10 phút: coi như chưa chạy
     phien.execute(text("UPDATE thiet_bi SET dung_cuoi_luc = now() - interval '11 minutes' WHERE id = :i"), {'i': tb_id})
     phien.commit()
