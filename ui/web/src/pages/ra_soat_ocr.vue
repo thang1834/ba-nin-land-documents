@@ -389,7 +389,9 @@ async function luuThat(kieu: 'luu' | 'ke' | 'them') {
   canhBao.value = r.canh_bao
   if (r.xung_dot.length) xungDot[khoaXd] = r.xung_dot
   else delete xungDot[khoaXd]
-  thongBao(r.thong_bao, r.xung_dot.length ? 'warning' : 'success', r.xung_dot.length ? 8 : 5)
+  // 19/11/2026 người dùng ("lưu nhiều cái 1 lúc nó sổ ra rất khó chịu"): lưu được thì không báo nổi (dòng đổi dấu trạng thái / sang dòng kế);
+  // chỉ báo khi có ô trùng người khác vừa sửa
+  if (r.xung_dot.length) thongBao(r.thong_bao, 'warning', 8)
   await napBang()
   khoNhap.delete(khoaGui)                                 // 12/11/2026: dòng đã lưu → bỏ nháp đã cất của nó (đã tự sang dòng khác trong lúc chờ)
   if (kieu === 'them' && sau.curId) {
@@ -790,8 +792,8 @@ const luuBang = useHanhDong(async () => {
     throw new LoiApi(l.status, l.ma, `Đã lưu ${xong}/${gui.length} dòng của hồ sơ ${ma}; dòng ${id} chưa lưu: ${l.loi}`, l.than)
   }
   const loai = gui.filter(g => g.f.tt === LOAI).length
-  thongBao(`Đã lưu hồ sơ ${ma}: ${gui.length - loai} dòng Đã kiểm${loai ? `, ${loai} dòng Loại bỏ` : ''}`
-    + (coXd ? ' — có ô không lưu, xem cảnh báo.' : '.'), coXd ? 'warning' : 'success', coXd ? 8 : 5)
+  if (coXd) thongBao(`Đã lưu hồ sơ ${ma}: ${gui.length - loai} dòng Đã kiểm${loai ? `, ${loai} dòng Loại bỏ` : ''} — có ô không lưu, xem cảnh báo.`,
+    'warning', 8)                                          // 19/11/2026: lưu trọn vẹn thì không báo nổi
 })
 
 // ---------------------------------------------------------------- phím tắt (ngoài khung ảnh)
@@ -935,6 +937,65 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
         <label class="flex w-[28rem] max-w-full flex-col gap-1 text-sm">Dòng
           <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
         </label>
+        <!-- nút biểu tượng của trang (19/11/2026 người dùng: "chuyển các button này lên dòng cùng dòng với phiên/Hồ sơ/Dòng") -->
+        <div v-if="bang && !loiBang && !bang.cau_trong" class="ml-auto flex items-center gap-1">
+          <UPopover>
+            <!-- 12/11/2026: số trên nút = số điều kiện lọc đang khác mặc định (đang ẩn / thu hẹp dòng mà không thấy vì khung lọc đóng) -->
+            <UTooltip text="Bộ lọc">
+              <UChip :text="soLoc || undefined" :show="!!soLoc" color="primary" size="lg" inset>
+                <UButton :icon="bieuTuong('filter_alt')" color="neutral" variant="ghost" aria-label="Bộ lọc" />
+              </UChip>
+            </UTooltip>
+            <template #content>
+              <div class="flex w-72 flex-col gap-3 p-3">
+                <label class="flex flex-col gap-1 text-sm">Trạng thái
+                  <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple placeholder="Chọn trạng thái" class="w-full" />
+                </label>
+                <label class="flex flex-col gap-1 text-sm">Mã hồ sơ
+                  <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" class="w-full" />
+                </label>
+                <UCheckbox v-model="boLoc.thieu" label="Chỉ dòng thiếu C/D/I/J" />
+              </div>
+            </template>
+          </UPopover>
+          <UPopover v-model:open="moXoa" :disabled="!dong">
+            <UTooltip text="Xóa dòng">
+              <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" :disabled="!dong" aria-label="Xóa dòng" />
+            </UTooltip>
+            <template #content>
+              <div v-if="dong" class="flex w-80 flex-col gap-2 p-3 text-sm">
+                <p>Xóa hẳn dòng <strong>{{ dong._id || '(không ID)' }}</strong> — {{ (dong.H as string) || '(chưa có tên)' }} khỏi bảng rà soát?</p>
+                <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng — dòng xóa không vào báo cáo Bước 5; muốn giữ dấu vết thì đặt Loại bỏ.</p>
+                <UAlert v-if="dong.ly_do_khong_xoa" color="warning" variant="subtle" :description="dong.ly_do_khong_xoa" />
+                <UButton label="Xóa dòng này" color="primary" block :disabled="!!dong.ly_do_khong_xoa" :loading="xoa.dang.value" @click="xoa.chay()" />
+              </div>
+            </template>
+          </UPopover>
+          <UTooltip v-if="bang.che_do === 'local'" text="Mở thư mục hồ sơ">
+            <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :disabled="!dong" :loading="moHoSo.dang.value"
+                     aria-label="Mở thư mục hồ sơ" @click="moHoSo.chay()" />
+          </UTooltip>
+          <UDropdownMenu v-if="coChiaGop" :items="menuChiaGop" :content="{ align: 'end' }">
+            <UTooltip text="Chia / Gộp">
+              <UButton :icon="bieuTuong('call_split')" color="neutral" variant="ghost" aria-label="Chia / Gộp" />
+            </UTooltip>
+          </UDropdownMenu>
+          <UTooltip v-if="trenTrungTam && bang.phien_id !== undefined" text="Báo cáo Bước 5">
+            <UButton :icon="bieuTuong('description')" color="neutral" variant="ghost" aria-label="Báo cáo Bước 5" @click="moBaoCao = true" />
+          </UTooltip>
+          <UTooltip text="Đọc lại bảng (bỏ ô chưa lưu)">
+            <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại bảng"
+                     @click="docLai.chay()" />
+          </UTooltip>
+          <!-- 18/11/2026: Form (từng dòng) ↔ Bảng (cả hồ sơ, Lưu một lần) -->
+          <UTooltip :text="laBang ? 'Chuyển sang Form (từng dòng)' : 'Chuyển sang Bảng (cả hồ sơ)'" :kbds="['alt', 'b']">
+            <UButton :icon="bieuTuong(laBang ? 'edit_document' : 'table_chart')" color="neutral" :variant="laBang ? 'soft' : 'ghost'"
+                     :aria-label="laBang ? 'Chuyển sang Form' : 'Chuyển sang Bảng'" @click="doiCheDo" />
+          </UTooltip>
+          <UTooltip text="Đổi bên form ↔ ảnh">
+            <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" aria-label="Đổi bên form ↔ ảnh" @click="chia?.doiBen()" />
+          </UTooltip>
+        </div>
       </div>
 
       <HopThongBao v-if="loiBang" :muc="loiBang.startsWith('Phiên này chưa có bảng') ? 'warning' : 'error'" :cau="loiBang" />
@@ -944,9 +1005,9 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
           <!-- hồ sơ đã làm (máy): 19/11/2026 người dùng bỏ mục gập "N hồ sơ đã làm …"; chỉ còn dòng ⚠ khi khai mà không đọc được -->
           <p v-if="bang.da_lam?.canh_bao" class="text-sm text-[var(--gtdd-chu-phu)]">⚠ {{ bang.da_lam.canh_bao }}</p>
 
-          <!-- thanh trạng thái + nút biểu tượng -->
+          <!-- thanh trạng thái (19/11/2026 người dùng: các nút biểu tượng lên cùng hàng ô Phiên / Hồ sơ / Dòng) -->
           <div class="flex items-center gap-2">
-            <div class="rs-tt min-w-0 flex-1">
+            <div class="rs-tt min-w-0">
               <!-- 19/11/2026 người dùng bỏ thanh tiến độ và câu "Sổ theo dõi …" (ghi sổ nền vẫn chạy, chỉ thôi hiện) -->
               <!-- 19/11/2026 người dùng: bỏ "%", ba nhãn chỉ biểu tượng + số (tên ở tooltip) -->
               <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }">Đã xong {{ tk.xong }}/{{ tk.n }}</b>
@@ -963,62 +1024,6 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                         variant="subtle" class="flex-none rounded-full" :aria-label="`${tk.chua} chưa kiểm`" />
               </UTooltip>
             </div>
-            <UPopover>
-              <!-- 12/11/2026: số trên nút = số điều kiện lọc đang khác mặc định (đang ẩn / thu hẹp dòng mà không thấy vì khung lọc đóng) -->
-              <UTooltip text="Bộ lọc">
-                <UChip :text="soLoc || undefined" :show="!!soLoc" color="primary" size="lg" inset>
-                  <UButton :icon="bieuTuong('filter_alt')" color="neutral" variant="ghost" aria-label="Bộ lọc" />
-                </UChip>
-              </UTooltip>
-              <template #content>
-                <div class="flex w-72 flex-col gap-3 p-3">
-                  <label class="flex flex-col gap-1 text-sm">Trạng thái
-                    <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple placeholder="Chọn trạng thái" class="w-full" />
-                  </label>
-                  <label class="flex flex-col gap-1 text-sm">Mã hồ sơ
-                    <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" class="w-full" />
-                  </label>
-                  <UCheckbox v-model="boLoc.thieu" label="Chỉ dòng thiếu C/D/I/J" />
-                </div>
-              </template>
-            </UPopover>
-            <UPopover v-model:open="moXoa" :disabled="!dong">
-              <UTooltip text="Xóa dòng">
-                <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" :disabled="!dong" aria-label="Xóa dòng" />
-              </UTooltip>
-              <template #content>
-                <div v-if="dong" class="flex w-80 flex-col gap-2 p-3 text-sm">
-                  <p>Xóa hẳn dòng <strong>{{ dong._id || '(không ID)' }}</strong> — {{ (dong.H as string) || '(chưa có tên)' }} khỏi bảng rà soát?</p>
-                  <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng — dòng xóa không vào báo cáo Bước 5; muốn giữ dấu vết thì đặt Loại bỏ.</p>
-                  <UAlert v-if="dong.ly_do_khong_xoa" color="warning" variant="subtle" :description="dong.ly_do_khong_xoa" />
-                  <UButton label="Xóa dòng này" color="primary" block :disabled="!!dong.ly_do_khong_xoa" :loading="xoa.dang.value" @click="xoa.chay()" />
-                </div>
-              </template>
-            </UPopover>
-            <UTooltip v-if="bang.che_do === 'local'" text="Mở thư mục hồ sơ">
-              <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :disabled="!dong" :loading="moHoSo.dang.value"
-                       aria-label="Mở thư mục hồ sơ" @click="moHoSo.chay()" />
-            </UTooltip>
-            <UDropdownMenu v-if="coChiaGop" :items="menuChiaGop" :content="{ align: 'end' }">
-              <UTooltip text="Chia / Gộp">
-                <UButton :icon="bieuTuong('call_split')" color="neutral" variant="ghost" aria-label="Chia / Gộp" />
-              </UTooltip>
-            </UDropdownMenu>
-            <UTooltip v-if="trenTrungTam && bang.phien_id !== undefined" text="Báo cáo Bước 5">
-              <UButton :icon="bieuTuong('description')" color="neutral" variant="ghost" aria-label="Báo cáo Bước 5" @click="moBaoCao = true" />
-            </UTooltip>
-            <UTooltip text="Đọc lại bảng (bỏ ô chưa lưu)">
-              <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại bảng"
-                       @click="docLai.chay()" />
-            </UTooltip>
-            <!-- 18/11/2026: Form (từng dòng) ↔ Bảng (cả hồ sơ, Lưu một lần) -->
-            <UTooltip :text="laBang ? 'Chuyển sang Form (từng dòng)' : 'Chuyển sang Bảng (cả hồ sơ)'" :kbds="['alt', 'b']">
-              <UButton :icon="bieuTuong(laBang ? 'edit_document' : 'table_chart')" color="neutral" :variant="laBang ? 'soft' : 'ghost'"
-                       :aria-label="laBang ? 'Chuyển sang Form' : 'Chuyển sang Bảng'" @click="doiCheDo" />
-            </UTooltip>
-            <UTooltip text="Đổi bên form ↔ ảnh">
-              <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" aria-label="Đổi bên form ↔ ảnh" @click="chia?.doiBen()" />
-            </UTooltip>
           </div>
 
           <!-- 12/11/2026: bộ lọc mặc định (chỉ Chưa kiểm) mà không còn dòng chưa kiểm = đã rà soát xong, không phải "không khớp bộ lọc" -->
