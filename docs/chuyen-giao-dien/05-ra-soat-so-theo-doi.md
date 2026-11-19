@@ -948,7 +948,7 @@ Xếp theo mức nghiêm trọng trong từng trang. Dẫn `:NNN` trần ở ph�
 89. Trạng thái ngoài danh mục: trang không vỡ, radio hiện Chưa kiểm (`:888`, `tests/test_nfc.py:394`).
 90. Dòng có trạng thái ngoài danh mục dưới bộ lọc `[Chưa kiểm]`: hiện hay không theo quyết định (hiện nay không hiện — A2).
 91. Chip vấn đề: `N vấn đề` + từng mục của chuỗi tách ` | `; thu một hàng, bấm mở hết (`:969`).
-92. Khối hồ sơ đã làm (máy): nhãn mục gập, tối đa 5 số dòng mỗi mã, đoạn tờ / thửa trùng dưới mã khác; `⚠ <câu>` khi khai mà không đọc được; dòng Loại bỏ không xét (`tests/test_da_lam.py:260`).
+92. Khối hồ sơ đã làm (máy) — **19/11/2026 bỏ mục gập trên trang, chỉ giữ dòng ⚠**: nhãn mục gập, tối đa 5 số dòng mỗi mã, đoạn tờ / thửa trùng dưới mã khác; `⚠ <câu>` khi khai mà không đọc được; dòng Loại bỏ không xét (`tests/test_da_lam.py:260`).
 93. Form GCN 30 ô / 12 hàng đúng thứ tự và tỉ lệ (`tests/test_ra_soat_core.py:111`).
 94. Form dòng đơn 21 ô / 9 hàng, không có D, E, M, N, O–R, AZ (`tests/test_rs_ddk_giao_dien.py:57`).
 95. Tab đi ngang theo hàng; ⇄ không đổi thứ tự Tab.
