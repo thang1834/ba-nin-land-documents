@@ -381,6 +381,21 @@ def test_ma_ghep_mot_lan(may_khach, nv, dia_ban, phien):
     assert may_khach.post('/api/v1/ma-ghep', headers=nv, json={'goc': 'javascript:alert(1)'}).status_code == 422
 
 
+def test_ma_ghep_trang_ho_so_dien_thoai_web_chup_ho_so(may_khach, nv, dia_ban):
+    """Mã ghép của trang Tiếp nhận (19/11/2026 — iPhone chưa có app): trang 'ho_so' → /lam-viec/chup?muc=ho_so&ghep=, camera thường mở
+    trang Điện thoại của bản web ở mục Hồ sơ. Thiết bị web đổi mã lấy phiên cùng người rồi làm trọn một hồ sơ như app Bá Nin Quét."""
+    q = may_khach.post('/api/v1/ma-ghep', headers=nv, json={'dia_ban_id': dia_ban.id, 'goc': 'https://may.chu.thu', 'trang': 'ho_so'}).json()
+    assert q['lien_ket'] == f'https://may.chu.thu/lam-viec/chup?muc=ho_so&ghep={q["ma"]}'
+    d = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': q['ma'], 'thiet_bi': {'ten': 'iPhone · Safari', 'loai': 'web'}})
+    assert d.status_code == 200 and d.json()['dia_ban_id'] == dia_ban.id
+    dt = {'Authorization': f'Bearer {d.json()["phien"]}'}
+    h = _tao(may_khach, dt, dia_ban.id)
+    assert h['thiet_bi']['ten'] == 'iPhone · Safari'
+    assert _du(may_khach, dt, h['id'])['trang_thai'] == 'cho_chuyen'
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan', headers=nv, params={'cua_toi': 1}).json()['ho_so']
+    assert [x['id'] for x in ds] == [h['id']]                    # cùng tài khoản với máy tính tạo mã
+
+
 def test_viec_ocr_khoa_theo_phien_gop_hoac_cho(may_khach, nv, dia_ban, phien):
     """Việc OCR mang khoa_trung 'ocr:<mã phiên>' (như lệnh OCR mới của máy thợ): lần chuyển sau khi việc còn chờ → gộp hồ sơ vào việc đó;
     việc đã được máy thợ nhận → 409 dang_ocr, không hồ sơ nào đổi trạng thái."""

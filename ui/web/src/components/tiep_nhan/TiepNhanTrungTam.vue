@@ -380,12 +380,13 @@ function xacNhan() {
   }
 }
 
-// Ghép điện thoại: mã QR một lần (hạn 10 phút) — điện thoại vào bằng tài khoản của chính người đang dùng app
+// Ghép điện thoại: mã QR một lần (hạn 10 phút) — điện thoại vào bằng tài khoản của chính người đang dùng app. 19/11/2026: mã mở trang
+// Điện thoại của bản web ở mục Hồ sơ (camera thường — iPhone chưa có app); app Bá Nin Quét quét mã trong app như trước.
 let demNguoc: ReturnType<typeof setInterval> | undefined
 async function moGhep() {
   try {
     const p = await layPhien()
-    ghep.value = await trungTam.post<MaGhep>('/api/v1/ma-ghep', { dia_ban_id: diaBan.value, goc: p?.may_chu })
+    ghep.value = await trungTam.post<MaGhep>('/api/v1/ma-ghep', { dia_ban_id: diaBan.value, goc: p?.may_chu, trang: 'ho_so' })
     conGiay.value = ghep.value.giay
     clearInterval(demNguoc)
     demNguoc = setInterval(() => { if (--conGiay.value <= 0) clearInterval(demNguoc) }, 1000)
@@ -670,7 +671,8 @@ const nhanTrang = computed(() => {
       <template #body>
         <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
           <img v-if="ghep.qr && conGiay > 0" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">
-          <p v-if="conGiay > 0">Trên điện thoại: Bá Nin Quét → Cài đặt → Máy chủ tiếp nhận Bá Nin → Ghép nối, quét mã này. Mã dùng một lần, còn
+          <p v-if="conGiay > 0">Quét mã bằng camera điện thoại (iPhone, Android) để chụp hồ sơ ngay trên trình duyệt, không cần cài app. Có
+            app Bá Nin Quét thì quét trong app: Cài đặt → Máy chủ tiếp nhận Bá Nin → Ghép nối. Mã dùng một lần, còn
             {{ Math.floor(conGiay / 60) }}:{{ String(conGiay % 60).padStart(2, '0') }}.</p>
           <p v-else class="text-warning">Mã đã hết hạn — tạo mã mới.</p>
         </div>
