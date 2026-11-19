@@ -57,6 +57,13 @@ export function trangLa(h: HoSoTt): { gcn: boolean; gt: boolean } {
   return { gcn: h.so_trang.GCN !== 2, gt: h.so_trang.GT === 0 || h.so_trang.GT % 2 === 1 }
 }
 
+/** Nút loại giấy góc trên khung ảnh (19/11/2026, như ImageViewer của Rà soát OCR): mỗi loại có trang một nút "GCN · n trang" /
+ *  "GT (thẻ) · n trang", GCN trước. */
+export function loaiGiay(trang: readonly TrangTt[]): { k: 'GCN' | 'GT'; nhan: string; n: number }[] {
+  return (['GCN', 'GT'] as const).map(k => ({ k, n: trang.filter(t => t.loai === k).length }))
+    .filter(x => x.n).map(x => ({ ...x, nhan: `${x.k === 'GT' ? 'GT (thẻ)' : 'GCN'} · ${x.n} trang` }))
+}
+
 /** Câu dưới nút Chuyển: vì sao khóa, hoặc sẽ chuyển bao nhiêu. */
 export function cauChuyen(ds: DsTt, tich: boolean): { duoc: number; cau: string } {
   const cho = ds.ho_so.filter(h => CHO.includes(h.trang_thai)).length
