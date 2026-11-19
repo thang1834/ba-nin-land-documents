@@ -79,6 +79,22 @@ def dict_kiem(h, trang):
             'trang': [{'loai': t.loai, 'stt': t.stt, 'canh_bao': list(t.canh_bao or [])} for t in trang]}
 
 
+def thay_duoc(ai, h, nguoi=None):
+    """Hồ sơ của ai người đó thấy (19/11/2026, người dùng: trang Tiếp nhận "giống page nhap_don" — như đơn ĐKĐĐ, routers/don_dkdd.py):
+    không phải quản trị viên → chỉ hồ sơ CHÍNH MÌNH gửi (nguoi_dung_id — kể cả điện thoại ghép bằng mã của người đó); quản trị viên →
+    mọi hồ sơ, hoặc của người `nguoi` (id) khi lọc."""
+    if not ai.la_admin:
+        return h.nguoi_dung_id == ai.nguoi.id
+    return nguoi is None or h.nguoi_dung_id == nguoi
+
+
+def loc_nguoi(cau, ai, nguoi=None):
+    """thay_duoc dưới dạng điều kiện của câu truy vấn TnHoSo (cột Theo ngày, Tìm theo mã)."""
+    if not ai.la_admin:
+        return cau.where(M.TnHoSo.nguoi_dung_id == ai.nguoi.id)
+    return cau.where(M.TnHoSo.nguoi_dung_id == nguoi) if nguoi is not None else cau
+
+
 def ra_ho_so(h, trang, ai=None, kiem=None):
     """JSON một hồ sơ — cùng trường với GET /api/ho-so/{id} của 8510, thêm phần trang Tiếp nhận cần."""
     _, _, _, KT, KL = loi()
@@ -115,6 +131,13 @@ def doc(phien, id_, khoa=False):
     if h is None:
         raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này (có thể đã bị xóa).')
     return h
+
+
+def cua_ai(ai, h):
+    """Sau doc + kiểm quyền địa bàn: hồ sơ của người khác (người gọi không phải quản trị viên — thay_duoc) coi như không có, 404 như
+    đơn ĐKĐĐ."""
+    if not thay_duoc(ai, h):
+        raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này (có thể đã bị xóa).')
 
 
 def kiem_ngay(cac, trang_cua):
@@ -488,6 +511,7 @@ def nguon_gt(phien, ai, h):
     của mọi điện thoại, mới nhất trước."""
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == h.dia_ban_id, M.TnHoSo.ngay == h.ngay, M.TnHoSo.id != h.id,
                                                M.TnHoSo.trang_thai != 'huy').order_by(M.TnHoSo.tao_luc.desc(), M.TnHoSo.id.desc())).scalars().all()
+    cac = [x for x in cac if thay_duoc(ai, x)]
     trang_cua = cac_trang(phien, [x.id for x in cac])
     return [ra_khac(x, trang_cua[x.id], ai) for x in cac if any(t.loai == 'GT' for t in trang_cua[x.id])]
 
@@ -506,7 +530,7 @@ def chep_gt(phien, ai, h, nguon_id):
     if nguon_id == h.id:
         raise LoiApi(409, 'nguon_sai', 'Chọn một hồ sơ khác để lấy GT.')
     nguon = phien.get(M.TnHoSo, nguon_id)
-    if nguon is None or nguon.dia_ban_id != h.dia_ban_id:
+    if nguon is None or nguon.dia_ban_id != h.dia_ban_id or not thay_duoc(ai, nguon):
         raise LoiApi(409, 'nguon_sai', 'Chỉ dùng được GT của hồ sơ cùng địa bàn.')
     if nguon.ngay != h.ngay:
         raise LoiApi(409, 'nguon_sai', 'Chỉ dùng được GT của hồ sơ chụp cùng ngày.')
@@ -530,6 +554,7 @@ def bo_sung(phien, ai, dia_ban_id):
     ở máy tính bấm Mở lại (như /api/ho-so/bo-sung của 8510): hồ sơ còn thiếu trước, rồi mới nhất trước."""
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay == hom_nay(),
                                                M.TnHoSo.trang_thai.in_(CHO)).order_by(M.TnHoSo.tao_luc.desc(), M.TnHoSo.id.desc())).scalars().all()
+    cac = [x for x in cac if thay_duoc(ai, x)]
     trang_cua = cac_trang(phien, [x.id for x in cac])
     ds = [ra_khac(x, trang_cua[x.id], ai) for x in cac]
     return sorted(ds, key=lambda x: not x['thieu'])
@@ -723,16 +748,17 @@ def xep_viec_ocr(phien, ai, dia_ban_id, thon, loai_ho_so, nguon, ho_so):
                                                                         'ho_so': ho_so}, khoa_trung=khoa)
 
 
-def chuyen(phien, kho, ai, dia_ban_id, ngay, ca_chua_kiem=False, chi_id=None):
+def chuyen(phien, kho, ai, dia_ban_id, ngay, ca_chua_kiem=False, chi_id=None, nguoi=None):
     """Chuyển hồ sơ chờ chuyển của MỘT ngày vào OCR → {ket_qua: [{id, ma, thon, ket_qua, ghi_chu}], viec: [...]}. Giữ khóa hàng mọi
-    hồ sơ của ngày (FOR UPDATE) để hai người bấm Chuyển cùng lúc không chuyển một hồ sơ hai lần."""
+    hồ sơ của ngày (FOR UPDATE) để hai người bấm Chuyển cùng lúc không chuyển một hồ sơ hai lần. Chỉ chuyển hồ sơ người gọi thấy
+    (thay_duoc — quản trị viên đang lọc một người: hồ sơ của người đó); kiểm lô (trùng mã trong ngày) vẫn tính trên mọi hồ sơ."""
     _, _, _, _, KL = loi()
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay == ngay)
                         .order_by(M.TnHoSo.id).with_for_update()).scalars().all()
     trang_cua = cac_trang(phien, [h.id for h in cac])
     kiem = kiem_ngay(cac, trang_cua)
     da_co = _da_co_ma(phien, dia_ban_id)
-    duoc = [h for h in cac if h.trang_thai == 'cho_chuyen' and (chi_id is None or h.id in chi_id)
+    duoc = [h for h in cac if h.trang_thai == 'cho_chuyen' and (chi_id is None or h.id in chi_id) and thay_duoc(ai, h, nguoi)
             and KL.chuyen_duoc(kiem.get(h.id, []), ca_chua_kiem)]
     kiem_dang_ocr(phien, dia_ban_id, [h.thon for h in duoc if h.ma], 'gcn')
     ket_qua, theo_thon = [], {}
@@ -903,6 +929,7 @@ def don_anh(phien, ai, dia_ban_id, truoc_ngay):
     với chuyen.don_anh; không thu hồi được nữa. → (tóm tắt, [sha256 có thể xóa khỏi kho]) — bên gọi xóa tệp SAU khi ghi xong."""
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay < truoc_ngay,
                                                M.TnHoSo.trang_thai.in_(XONG)).with_for_update()).scalars().all()
+    cac = [h for h in cac if thay_duoc(ai, h)]         # nhân viên dọn ảnh hồ sơ của chính mình
     trang_cua = cac_trang(phien, [h.id for h in cac])
     luc = datetime.now(GIO_VN).isoformat(timespec='seconds')
     tep, so_ho_so, so_trang = set(), 0, 0

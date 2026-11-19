@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { nhanTripod } from '../src/components/tiep_nhan/tripod'
 import {
-  cauChuyen, cauThuHoi, dauHoSo, type DsTt, goiYMa, type HoSoTt, loaiGiay, maHien, nhanKetQua, nhanNgay, trangLa, tripodTuMayChu,
+  cauChuyen, cauThuHoi, dauHoSo, type DsTt, goiYMa, type HoSoTt, loaiGiay, maHien, nhanPhuHoSo, nhanKetQua, nhanNgay, trangLa, tripodTuMayChu,
 } from '../src/components/tiep_nhan/trung-tam'
 
 function hs(p: Partial<HoSoTt> = {}): HoSoTt {
@@ -72,5 +72,11 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
     expect(loaiGiay([tr(1, 'GT'), tr(2, 'GCN'), tr(3, 'GCN'), tr(4, 'GT')]).map(x => x.nhan)).toEqual(['GCN · 2 trang', 'GT (thẻ) · 2 trang'])
     expect(loaiGiay([tr(1, 'GCN')]).map(x => x.k)).toEqual(['GCN'])
     expect(loaiGiay([])).toEqual([])
+  })
+
+  it('chữ dưới mã: thêm người gửi khi quản trị viên xem mọi người', () => {
+    expect(nhanPhuHoSo(hs(), false)).toBe('Thôn Một · 08:30')
+    expect(nhanPhuHoSo(hs({ nguoi_lam: 'Lan' }), false)).toBe('Thôn Một · 08:30 · Lan')
+    expect(nhanPhuHoSo(hs({ nguoi_lam: 'Lan' }), true)).toBe('Thôn Một · 08:30')
   })
 })

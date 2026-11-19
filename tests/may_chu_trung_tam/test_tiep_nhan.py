@@ -130,11 +130,49 @@ def test_quyen_theo_dia_ban(may_khach, vao, nv, dia_ban, phien):
     la = vao('la@gmail.com', quyen={khac.id: 'sua'})
     hs = _tao(may_khach, nv, dia_ban.id)
     assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan', headers=xem, json={'thon': 'Thôn Một'}).status_code == 403
-    assert may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=xem).status_code == 200
+    assert may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=xem).status_code == 404        # hồ sơ của người khác: như không có
     assert _trang(may_khach, xem, hs['id']).status_code == 403
     assert may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=la).status_code == 403
     assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan', headers=la).status_code == 403
     assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan').status_code == 401
+
+
+def test_ho_so_cua_ai_nguoi_do_thay_quan_tri_vien_thay_het(may_khach, vao, nv, dia_ban, kho):
+    """Như đơn ĐKĐĐ (19/11/2026): nhân viên chỉ thấy / sửa / chuyển / chụp bổ sung / lấy GT hồ sơ của chính mình; quản trị viên thấy mọi
+    hồ sơ, ô Người làm (nguoi_lam + số của ngày), mỗi hồ sơ kèm tên người gửi, lọc / chuyển theo `nguoi`."""
+    b = vao('b@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Điện thoại B', 'loai': 'android'})
+    ad = vao('sep@gmail.com', vai='admin')
+    a1 = _tao(may_khach, nv, dia_ban.id)
+    _du(may_khach, nv, a1['id'], ma='AB 11111111')
+    b1 = _tao(may_khach, b, dia_ban.id)
+    _du(may_khach, b, b1['id'], ma='AB 22222222')
+    ds_url = f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan'
+    d = may_khach.get(ds_url, headers=b).json()
+    assert [h['id'] for h in d['ho_so']] == [b1['id']] and not d['xem_tat_ca'] and d['nguoi_lam'] == [] and 'nguoi_lam' not in d['ho_so'][0]
+    assert d['cac_ngay'][0]['so'] == 1 and d['tong']['ho_so'] == 1
+    assert may_khach.get(f'/api/v1/tiep-nhan/{a1["id"]}', headers=b).status_code == 404
+    assert may_khach.put(f'/api/v1/tiep-nhan/{a1["id"]}/ma', headers=b, json={'ma': 'AB 33333333'}).status_code == 404
+    assert [h['id'] for h in may_khach.get(f'{ds_url}/tim', headers=b, params={'tu': 'AB'}).json()['ho_so']] == [b1['id']]
+    assert [h['id'] for h in may_khach.get(f'{ds_url}/bo-sung', headers=b).json()['ho_so']] == [b1['id']]
+    b2 = _tao(may_khach, b, dia_ban.id)
+    assert [h['id'] for h in may_khach.get(f'/api/v1/tiep-nhan/{b2["id"]}/nguon-gt', headers=b).json()['ho_so']] == [b1['id']]
+    assert may_khach.post(f'/api/v1/tiep-nhan/{b2["id"]}/gt-tu/{a1["id"]}', headers=b, json={}).json()['ma'] == 'nguon_sai'
+    # quản trị viên: thấy cả hai, Người làm có hai người, lọc một người
+    d = may_khach.get(ds_url, headers=ad).json()
+    assert d['xem_tat_ca'] and {h['id'] for h in d['ho_so']} == {a1['id'], b1['id'], b2['id']}
+    assert {h['id']: h['nguoi_lam'] for h in d['ho_so']}[b1['id']] == 'b'
+    assert sorted((n['ten'], n['so']) for n in d['nguoi_lam']) == [('b', 2), ('nv', 1)]
+    id_b = next(n['id'] for n in d['nguoi_lam'] if n['ten'] == 'b')
+    assert {h['id'] for h in may_khach.get(ds_url, headers=ad, params={'nguoi': id_b}).json()['ho_so']} == {b1['id'], b2['id']}
+    assert [h['id'] for h in may_khach.get(f'{ds_url}/tim', headers=ad, params={'tu': 'AB', 'nguoi': id_b}).json()['ho_so']] == [b1['id']]
+    # chuyển: nhân viên chỉ chuyển hồ sơ của mình; quản trị viên lọc một người thì chỉ của người đó
+    ngay = d['ngay']
+    r = may_khach.post(f'{ds_url}/chuyen', headers=b, json={'ngay': ngay})
+    assert r.status_code == 200, r.text
+    assert [k['id'] for k in r.json()['ket_qua']] == [b1['id']]
+    r = may_khach.post(f'{ds_url}/chuyen', headers=ad, json={'ngay': ngay, 'nguoi': id_b})
+    assert r.status_code == 409                                       # của b không còn hồ sơ chờ chuyển; hồ sơ của nv không bị chuyển
+    assert may_khach.get(f'/api/v1/tiep-nhan/{a1["id"]}', headers=ad).json()['trang_thai'] == 'cho_chuyen'
 
 
 def test_tao_gui_lai_cung_khoa_khong_trung(may_khach, nv, dia_ban, phien):
@@ -475,9 +513,12 @@ def test_cau_hinh_app_dung_khuon_8510_tu_csdl(may_khach, vao, nv, dia_ban, phien
 
 # ------------------------------------------------------------------------------------------------------------ bốn việc của 8510
 def test_dung_gt_ho_so_khac_va_cho_bo_sung(may_khach, vao, nv, dia_ban):
-    khac = vao('nv2@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Điện thoại B', 'loai': 'android'})
+    # máy khác của CÙNG tài khoản (từ 19/11/2026 hồ sơ của người khác không thấy — test_ho_so_cua_ai_nguoi_do_thay_quan_tri_vien_thay_het)
+    khac = vao('nv@gmail.com', thiet_bi={'ten': 'Điện thoại B', 'loai': 'android'})
     nguon = _tao(may_khach, khac, dia_ban.id)
     _du(may_khach, khac, nguon['id'], ma='AB 11111111', gt=2)            # hồ sơ của máy khác, đã Hoàn tất, có 2 trang GT
+    nguoi_khac = vao('nv2@gmail.com', quyen={dia_ban.id: 'sua'})
+    _du(may_khach, nguoi_khac, _tao(may_khach, nguoi_khac, dia_ban.id)['id'], ma='AB 99999999', gt=2)     # không hiện ở nguon-gt / bo-sung
     khong_gt = _tao(may_khach, nv, dia_ban.id)
     assert _trang(may_khach, nv, khong_gt['id'], 'GCN', op='op-kg-0000001').status_code == 200
     dich = _tao(may_khach, nv, dia_ban.id)
