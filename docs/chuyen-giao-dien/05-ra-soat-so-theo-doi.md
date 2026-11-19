@@ -177,7 +177,7 @@ nút loại giấy `GCN · n trang` / `GT (thẻ) · n trang` (nhảy tới tran
 | Vừa khung / thật | `Space` hoặc `0` / `1` | 19/11/2026 bỏ nút `−` `+` `Vừa` `1:1` và dòng gợi ý trên thanh công cụ |
 | Xoay | `R`, nút ⟳ | Từng 90°, **phía trình duyệt**, nhớ riêng từng trang; xoay xong vừa khung lại |
 | Văn bản máy đọc | `T`, nút `Văn bản` | Bảng trắng bên phải rộng 38 % khung, cuộn riêng; có `text_focus` thì đầu bảng `★ Đọc lại dòng viết tay:` + đoạn đó; trống → `(không có text)` |
-| Mở rộng | `M`, nút ⤢ | Khung phủ kín cửa sổ trình duyệt (không cần quyền toàn màn hình); bấm lại / Esc thu về đúng cỡ cũ |
+| Mở rộng | `M` (bỏ nút ⤢ 19/11/2026) | Khung phủ kín cửa sổ trình duyệt (không cần quyền toàn màn hình); bấm lại / Esc thu về đúng cỡ cũ |
 | Toàn màn hình | `F`, nút ⛶, Esc thoát | Bị chặn → thông báo nổi `Trình duyệt chặn toàn màn hình — bấm F11 của trình duyệt.` |
 
 Phím chỉ có tác dụng khi khung ảnh đang giữ tiêu điểm (bấm vào ảnh trước; có tiêu điểm thì gạch xanh dưới thanh công cụ).
