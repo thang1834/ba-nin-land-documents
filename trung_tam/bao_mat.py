@@ -48,7 +48,9 @@ CSP_WEB = '; '.join((
     "frame-src 'self' blob: https://accounts.google.com/gsi/",
     "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
 ))
-PERMISSIONS_WEB = 'camera=(), microphone=(), geolocation=()'
+# camera=(self) (19/11/2026): mục Tripod của trang Điện thoại (/lam-viec/chup — MucTripod.vue) mở camera trực tiếp bằng getUserMedia;
+# camera=() làm trình duyệt từ chối ngay (NotAllowedError) không hỏi người dùng. Chỉ trang của chính tên miền, không trang nhúng.
+PERMISSIONS_WEB = 'camera=(self), microphone=(), geolocation=()'
 
 
 def ip_that(scope, headers=None):

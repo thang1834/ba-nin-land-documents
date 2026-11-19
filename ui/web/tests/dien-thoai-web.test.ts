@@ -9,7 +9,7 @@ import { TooltipProvider } from 'reka-ui'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import { _datFetchWeb, KHOA_PHIEN, web } from '../src/api/web'
 import {
-  cauDangGui, coKhung, dongHoSo, KHOA_DIA_BAN_CHUP, KHOA_MUC_CHUP, KHOA_THON_CHUP, khoaAnh, mucTuUrl, trangNhom,
+  cauDangGui, coKhung, dongHoSo, guiLaiDuoc, KHOA_DIA_BAN_CHUP, KHOA_MUC_CHUP, KHOA_THON_CHUP, khoaAnh, mucTuUrl, trangNhom,
 } from '../src/components/chup/chup'
 import KyToanMan from '../src/components/chup/KyToanMan.vue'
 import TrangChup from '../src/components/chup/TrangChup.vue'
@@ -68,6 +68,8 @@ describe('phần thuần', () => {
     expect(khoaAnh(trang(1, 'GCN', 1))).not.toBe(khoaAnh(trang(1, 'GCN', 1, { xoay: 90 })))
     expect(cauDangGui(0, 1)).toBe('Đang gửi ảnh…')
     expect(cauDangGui(1, 3)).toBe('Đang gửi ảnh 2/3…')
+    expect([0, 502, 503, 504].every(guiLaiDuoc)).toBe(true)
+    expect([400, 409, 413, 422, 500].some(guiLaiDuoc)).toBe(false)
     expect(coKhung({ videoWidth: 0, videoHeight: 0 })).toBeNull()
     expect(coKhung({ videoWidth: 3840, videoHeight: 2160 })).toEqual({ rong: 3840, cao: 2160 })
   })
