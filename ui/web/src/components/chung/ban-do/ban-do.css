@@ -56,22 +56,6 @@
 .gtdd-ban-do .lbd-muc:hover .lbd-anh { border-color: rgba(0,0,0,.3); }
 .gtdd-ban-do .lbd-muc.chon .lbd-anh { border-color: #0d0d0d; }
 .gtdd-ban-do .lbd-muc.chon { color: #0d0d0d; font-weight: 600; }
-.gtdd-ban-do .hd { position: relative; }
-.gtdd-ban-do .hd-nut { width: 36px; height: 36px; border-radius: 50%; font: bold 16px "Segoe UI", sans-serif; color: #222; cursor: pointer;
-  display: flex; align-items: center; justify-content: center; }
-.gtdd-ban-do .hd-hop { display: none; position: absolute; right: 0; bottom: 44px; width: 660px; padding: 10px 12px; box-sizing: border-box;
-  grid-template-columns: 1fr 1fr; gap: 0 18px; align-items: start; max-width: calc(100vw - 70px); max-height: 500px; overflow-y: auto;
-  font: 12px/1.5 "Segoe UI", sans-serif; color: #222; }
-html.bdk-full .gtdd-ban-do .hd-hop { max-height: calc(100vh - 70px); }
-.gtdd-ban-do .hd-hop.mo { display: grid; }
-@media (max-width: 760px) { .gtdd-ban-do .hd-hop { grid-template-columns: 1fr; } }
-.gtdd-ban-do .hd-hop h4 { margin: 0 0 4px; font-size: 13px; font-weight: 700; }
-.gtdd-ban-do .hd-hop table { border-collapse: collapse; width: 100%; }
-.gtdd-ban-do .hd-hop td { padding: 2px 4px 2px 0; vertical-align: top; }
-.gtdd-ban-do .hd-hop td:first-child { white-space: nowrap; font-weight: 600; }
-.gtdd-ban-do .hd-hop svg { width: 18px; height: 18px; fill: none; stroke: #222; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
-.gtdd-ban-do .hd-hop kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 5px; border: 1px solid #888; border-bottom-width: 2px;
-  background: #f4f4f4; color: #111; font: bold 11px Consolas, monospace; text-align: center; }
 .gtdd-ban-do .bdk select, .gtdd-ban-do .bdk input[type=text] {
   width: 100%; box-sizing: border-box; padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(0,0,0,.2);
   background: rgba(255,255,255,.75); font: inherit;
