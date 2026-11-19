@@ -143,4 +143,30 @@ describe('OChon (ô chọn gõ được — 11/11/2026: không mục "—", khô
     expect(w.props('modelValue')).toBe('trước 1980')
     w.unmount()
   })
+
+  it('luoi (19/11/2026, "dropdown này chưa xổ ra"): vào ô bằng phím không xổ, bấm chuột thì xổ; Alt + ↓ vẫn xổ', async () => {
+    const w = dung('', THON, { luoi: true })
+    const o = w.get('input')
+    const xo = () => (w.get('ul').element as HTMLElement).style.display !== 'none'
+    await o.trigger('focus')
+    expect(xo()).toBe(false)
+    await o.trigger('click')
+    expect(xo()).toBe(true)
+    await w.findAll('li')[1]!.trigger('mousedown')
+    expect(w.props('modelValue')).toBe(THON[1])
+    expect(xo()).toBe(false)
+    await o.trigger('keydown', { key: 'ArrowDown', altKey: true })
+    expect(xo()).toBe(true)
+    w.unmount()
+  })
+
+  it('luoi: đang gõ dở rồi Esc, bấm lại ô thì xổ gợi ý theo chữ đang gõ, không bỏ chữ', async () => {
+    const w = dung('', THON, { luoi: true })
+    const o = await go(w, 'cho')
+    await o.trigger('keydown', { key: 'Escape' })
+    await o.trigger('click')
+    expect(w.findAll('li').map(l => l.text())).toEqual([THON[1]])
+    expect(chu(w)).toBe('cho')
+    w.unmount()
+  })
 })
