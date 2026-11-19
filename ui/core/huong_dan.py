@@ -227,7 +227,7 @@ Không sửa `Rà soát <thôn>.xlsx` bằng Excel trong lúc đang sửa trên 
 
 **Mở thư mục hồ sơ:** nút biểu tượng thư mục (hàng nút biểu tượng, chế độ máy) mở thư mục của hồ sơ đang xem trong Explorer — `dot/<phiên>/ho_so/<Mã>/`, có PDF GCN / GT và file máy đọc.
 
-**Hồ sơ đã làm (Biểu 1):** địa bàn có danh sách hồ sơ đã làm (khai ở trang **Quản trị**) thì ngay dưới hàng chọn phiên có mục gập "N hồ sơ đã làm (có trong <file>) — Bước 5 không xuất" liệt kê mã kèm số dòng trong Biểu 1 — không cần rà soát những hồ sơ này; mục còn kể dòng có tờ/thửa trùng Biểu 1 dưới **mã khác** (GCN cấp đổi hay máy quy đổi tờ sai?) — đối chiếu ảnh, dòng vẫn xuất.
+**Hồ sơ đã làm (Biểu 1):** địa bàn có danh sách hồ sơ đã làm (khai ở trang **Quản trị**) thì hồ sơ có mã trong danh sách Bước 5 không xuất — không cần rà soát những hồ sơ này. Trang Rà soát OCR không liệt kê chúng; chỉ báo ⚠ khi danh sách khai mà không đọc được.
 ## 6. Quy tắc dữ liệu khi rà soát
 
 - **Bốn trường bắt buộc C, D, I, J** quyết định dòng đạt chuẩn (vào sheet *BIEU 01* của báo cáo); dòng đạt chuẩn còn thiếu (J chỉ có năm, thiếu địa chỉ thửa, loại đất thiếu diện tích) tô vàng. Giá trị `0`, "không rõ" hoặc phỏng đoán không được coi là có.
