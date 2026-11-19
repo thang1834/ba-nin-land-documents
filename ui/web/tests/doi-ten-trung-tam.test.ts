@@ -1,6 +1,8 @@
 // Trang Đổi tên theo mã GCN trên bản web (việc chạy ở máy thợ — components/may_tho/DoiTenTrungTam.vue), 17/11/2026: nút Đổi tên chỉ mở
 // hộp Xác nhận (UModal), xếp việc khi bấm Xác nhận; bảng do máy chủ tính (dòng trùng tên mới không đổi được → nút khóa); sửa ô thì máy
 // chủ tính lại, rời trang khi còn dòng đã sửa thì hỏi lại; đổi xong hiện câu kết quả + lỗi từng file và nạp lại bảng.
+// 19/11/2026 — bố cục như trang trên máy: quản trị viên mặc định ô Thư mục chứa PDF (+ Chọn thư mục khi app có hộp chọn), nút nhỏ "Thư
+// mục máy thợ đã khai" chuyển sang ba ô Máy thợ / Thư mục / Thư mục con; đang đọc mã thì khung tiến độ thay nút Đọc mã.
 // Dựng thật bằng plugin Nuxt UI + OverlayProvider + vue-router bộ nhớ; lời gọi máy chủ (may-tho.ts) giả.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -9,6 +11,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { TooltipProvider } from 'reka-ui'
 import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
+import { _datInvoke } from '../src/api/app-ba-nin'
 import { useHoiDoiDiaBan } from '../src/components/chung/hoi-roi-trang'
 import DoiTenTrungTam from '../src/components/may_tho/DoiTenTrungTam.vue'
 import * as MT from '../src/components/may_tho/may-tho'
@@ -45,14 +48,27 @@ let duocDoiDiaBan: () => Promise<boolean>            // như ô Địa bàn làm
 const ODiaBan = defineComponent({ setup() { duocDoiDiaBan = useHoiDoiDiaBan(); return () => null } })
 const Vo = defineComponent({ render: () => h(TooltipProvider, null, () => [h(RouterView), h(ODiaBan), h(OverlayProvider)]) })
 
-async function dung() {
+/** khai: quản trị viên bấm "Thư mục máy thợ đã khai" (mặc định của họ là ô Thư mục chứa PDF) rồi chờ bảng kế hoạch. */
+async function dung(khai = true) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: TrangA }, { path: '/b', component: TrangB }] })
   void router.push('/')
   await router.isReady()
   const w = mount(Vo, { global: { plugins: [router, ui], stubs: { ViecMayTho: true } }, attachTo: document.body })
+  if (!khai) {
+    await cho(() => !!oThuMuc())
+    return { router, w }
+  }
+  await cho(() => !!nut('Thư mục máy thợ đã khai') || gia.keHoachDoiTen.mock.calls.length > 0)
+  nut('Thư mục máy thợ đã khai')?.click()
   await cho(() => gia.keHoachDoiTen.mock.calls.length > 0)
   await flushPromises()
   return { router, w }
+}
+const oThuMuc = () => document.body.querySelector<HTMLInputElement>('input[aria-label="Thư mục chứa PDF"]')
+function go(o: HTMLInputElement, chu: string) {
+  o.value = chu
+  o.dispatchEvent(new Event('input'))
+  o.dispatchEvent(new Event('blur'))
 }
 const hop = () => document.body.querySelector('[role="dialog"]')
 const nut = (chu: string, goc: ParentNode = document.body) =>
@@ -70,7 +86,7 @@ beforeEach(() => {
   gia.anhViec.mockRejectedValue(new Error('không có ảnh'))
   gia.tinhTrangMayTho.mockResolvedValue({ quan_tri: true, may: [MAY_3], dich: MAY_3, cau: '' })
 })
-afterEach(() => { vi.clearAllMocks(); document.body.innerHTML = '' })
+afterEach(() => { vi.clearAllMocks(); document.body.innerHTML = ''; localStorage.clear(); _datInvoke(null) })
 
 describe('DoiTenTrungTam', () => {
   it('nhãn như trang trên máy; nút Đổi tên chỉ mở hộp Xác nhận, bấm Xác nhận mới xếp việc đổi tên', async () => {
@@ -206,7 +222,7 @@ describe('DoiTenTrungTam', () => {
     w.findComponent({ name: 'ViecMayTho' }).vm.$emit('ds', [dang, viec('doi_ten_doc', 6, { ke_hoach: [] })])
     await flushPromises()
     expect(w.text()).toContain('Đang làm 40% — Đọc mã 4/10 file')
-    expect(nut('Đọc mã')!.disabled).toBe(true)
+    expect(nut('Đọc mã')).toBeUndefined()                                      // khung tiến độ thay nút (như trang trên máy)
     expect(nut('Đổi tên 1 file')!.disabled).toBe(true)
     const dung_ = nut('⏹ Dừng')!
     expect(dung_.title).toBe('Dừng đọc, giữ phần đã đọc')
@@ -221,7 +237,10 @@ describe('DoiTenTrungTam', () => {
     const { w } = await dung()
     await flushPromises()
     expect(w.text()).not.toContain('Đối chiếu bằng model OCR')
-    expect(w.text()).not.toContain('Thư mục ở')
+    expect(oThuMuc()).toBeNull()
+    expect(nut('Thư mục trên máy này')).toBeUndefined()
+    expect(w.text()).toContain('Thí điểm. Đọc số phát hành trên bìa GCN')
+    expect(w.text()).toContain('Máy thợ')
     expect(w.text()).toContain('Nối -GCN vào tên')
     w.unmount()
   })
@@ -230,21 +249,39 @@ describe('DoiTenTrungTam', () => {
     gia.tinhTrangMayTho.mockResolvedValue({ quan_tri: true, may: [{ ...MAY_3, id: 8 }], dich: { ...MAY_3, id: 8, may_nay: true }, cau: '' })
     gia.xepDocMa.mockResolvedValue({ viec: viec('doi_ten_doc', 20, {}), daCo: false })
     const { w } = await dung()
-    await flushPromises()
     expect(w.text()).not.toContain('Đối chiếu bằng model OCR')                 // máy thợ 3 không phải của người này
-    const oNoi = w.findAllComponents({ name: 'Select' }).find(s => JSON.stringify(s.props('items')).includes('may_nay'))!
-    oNoi.vm.$emit('update:modelValue', 'may_nay')
-    await flushPromises()
+    nut('Thư mục trên máy này')!.click()
+    await cho(() => !!oThuMuc())
     expect(w.text()).toContain('9router trên máy này: sẵn sàng')
+    expect(nut('Đọc mã')).toBeUndefined()                                      // chưa có thư mục: như trang trên máy, chưa có khối đọc mã
+    go(oThuMuc()!, ' "D:\Quét\Thôn A" ')
+    await cho(() => !!nut('Đọc mã'))
     expect(w.text()).toContain('Đối chiếu bằng model OCR')
-    const o = document.body.querySelector<HTMLInputElement>('input[aria-label="Thư mục trên máy này"]')!
-    o.value = ' "D:\Quét\Thôn A" '
-    o.dispatchEvent(new Event('input'))
-    o.dispatchEvent(new Event('blur'))
-    await flushPromises()
     nut('Đọc mã')!.click()
     await cho(() => gia.xepDocMa.mock.calls.length === 1)
     expect(gia.xepDocMa.mock.calls[0]![1]).toEqual({ may_tho: 8, goc: '', thu_muc: '', duong_dan: 'D:\Quét\Thôn A' })
     w.unmount()
+  })
+
+  it('quản trị viên mở trang: mặc định ô Thư mục chứa PDF như trang trên máy; Chọn thư mục (hộp của app) điền ô, lần sau điền sẵn', async () => {
+    gia.tinhTrangMayTho.mockResolvedValue({ quan_tri: true, may: [{ ...MAY_3, id: 8 }], dich: { ...MAY_3, id: 8, may_nay: true }, cau: '' })
+    const goi: string[] = []
+    _datInvoke(async (lenh: string) => { goi.push(lenh); return lenh === 'ten_may' ? 'MAY-A' : lenh === 'chon_thu_muc' ? 'E:\\Quet\\Lo 1' : null })
+    const { w } = await dung(false)
+    expect(w.text()).toContain('Thí điểm. Đọc số phát hành trên bìa GCN')
+    expect(w.text()).not.toContain('Đổi tên ở máy thợ')
+    expect(w.text()).not.toContain('Thư mục con')                              // ba ô máy thợ đã khai: chỉ sau khi bấm chuyển
+    expect(nut('Thư mục máy thợ đã khai')).toBeDefined()
+    await cho(() => !!nut('Chọn thư mục'))
+    nut('Chọn thư mục')!.click()
+    await cho(() => oThuMuc()!.value === 'E:\\Quet\\Lo 1')
+    expect(goi).toContain('chon_thu_muc')
+    await cho(() => !!nut('Đọc mã'))
+    w.unmount()
+    document.body.innerHTML = ''
+    const lai = await dung(false)                                              // mở lại trang: điền sẵn thư mục lần trước
+    expect(oThuMuc()!.value).toBe('E:\\Quet\\Lo 1')
+    await cho(() => !!nut('Đọc mã'))
+    lai.w.unmount()
   })
 })
