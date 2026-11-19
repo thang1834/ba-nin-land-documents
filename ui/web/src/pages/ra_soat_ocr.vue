@@ -1025,20 +1025,21 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                   <div class="flex flex-wrap items-center gap-2">
                     <!-- 19/11/2026 người dùng bỏ dòng "Hồ sơ <mã> · n dòng"; khoảng trống giữ các nút bên phải -->
                     <span class="flex-1" />
+                    <!-- 19/11/2026 người dùng: ba nút chỉ biểu tượng, tên ở tooltip -->
                     <!-- như nút ＋ Thêm dòng + ô số của lưới Nhập đơn: dòng mới chép cột người của dòng đang mở, cột thửa trống (GCN nhiều thửa) -->
                     <div class="flex items-center gap-1">
-                      <UTooltip :text="`Thêm dòng cuối hồ sơ: chép cột người của dòng ${dong._id}, tờ / thửa và cột thửa để trống`" :kbds="['alt', 'n']">
-                        <UButton label="＋ Thêm dòng" color="neutral" variant="outline" size="sm" :loading="themLuoi.dang.value" @click="themNDong" />
+                      <UTooltip :text="`Thêm dòng — thêm cuối hồ sơ: chép cột người của dòng ${dong._id}, tờ / thửa và cột thửa để trống`" :kbds="['alt', 'n']">
+                        <UButton :icon="bieuTuong('add')" aria-label="Thêm dòng" color="neutral" variant="outline" size="sm" :loading="themLuoi.dang.value" @click="themNDong" />
                       </UTooltip>
                       <UInput v-model="soThemO" type="number" min="1" :max="SO_THEM_MAX" size="sm" class="w-16" :aria-label="NHAN_SO_THEM"
                               :title="NHAN_SO_THEM" @keydown.enter.prevent="themNDong" />
                     </div>
-                    <UTooltip text="Chép các cột thửa từ dòng đầu của mỗi thửa (cùng tờ T + thửa U) sang các dòng cùng thửa" :kbds="['alt', 's']">
-                      <UButton label="Đồng bộ thửa" :icon="bieuTuong('swap_vert')" color="neutral" variant="outline" size="sm" :disabled="!coNhomThua"
+                    <UTooltip text="Đồng bộ thửa — chép các cột thửa từ dòng đầu của mỗi thửa (cùng tờ T + thửa U) sang các dòng cùng thửa" :kbds="['alt', 's']">
+                      <UButton aria-label="Đồng bộ thửa" :icon="bieuTuong('swap_vert')" color="neutral" variant="outline" size="sm" :disabled="!coNhomThua"
                                @click="dongBo" />
                     </UTooltip>
-                    <UTooltip text="Lưu mọi dòng của hồ sơ, đặt Đã kiểm (dòng Loại bỏ giữ nguyên)" :kbds="['meta', 'enter']">
-                      <UButton label="Lưu, Đã kiểm cả hồ sơ" :icon="bieuTuong('save')" color="primary" size="sm" :loading="luuBang.dang.value"
+                    <UTooltip text="Lưu, Đã kiểm cả hồ sơ — lưu mọi dòng, đặt Đã kiểm (dòng Loại bỏ giữ nguyên)" :kbds="['meta', 'enter']">
+                      <UButton aria-label="Lưu, Đã kiểm cả hồ sơ" :icon="bieuTuong('save')" color="primary" size="sm" :loading="luuBang.dang.value"
                                @click="luuBang.chay()" />
                     </UTooltip>
                   </div>
