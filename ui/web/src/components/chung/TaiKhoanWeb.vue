@@ -5,12 +5,14 @@
 // cửa sổ về màn đăng nhập của app).
 import { veVo } from '../../api/app-ba-nin'
 import { useHanhDong } from '../../api/hanh-dong'
+import { xoaNgoaiTuyen } from '../../api/ngoai-tuyen'
 import { layPhien, trungTam } from '../../api/trung-tam'
 import { datPhienWeb, trongAppWeb, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 
 const dangXuat = useHanhDong(async () => {
   if (trongAppWeb()) {
+    await xoaNgoaiTuyen()                                // bản đồ đã lưu trên máy (tên chủ, thửa) không để lại cho phiên sau
     await veVo('dang_xuat')
     return
   }

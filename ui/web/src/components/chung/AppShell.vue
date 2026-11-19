@@ -25,11 +25,14 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
 import { api, LoiApi } from '../../api/client'
-import { banWeb, ganTheoDoiBanWeb } from '../../api/ban-web'
+import { baoBanDoNgoaiTuyen } from '../../api/app-ba-nin'
+import { banWeb, ganTheoDoiBanWeb, maBanTrang } from '../../api/ban-web'
 import { napKho } from '../../api/kho'
 import { themTrangCaiDat } from '../../api/noi-lam'
 import { themTrangQuanTri } from '../../api/quan-tri-goi'
-import { laWeb } from '../../api/la-web'
+import { GOC_WEB, laWeb } from '../../api/la-web'
+import { coNgoaiTuyen, dangKySw, luuVo, ngoaiTuyen, tepDaTai } from '../../api/ngoai-tuyen'
+import { taiSanBanDo } from '../../api/tai-san-ban-do'
 import { layPhien, trungTam, type DiaBanTt } from '../../api/trung-tam'
 import { CAU_CHUA_CO_DIA_BAN } from '../../api/noi-lam'
 import { chonDiaBanDau, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, trongAppWeb, web } from '../../api/web'
@@ -143,6 +146,27 @@ async function khoiDongBanWeb() {
     maLoi.value = e instanceof LoiApi ? e.status : 0
   }
 }
+// Bản đồ không cần mạng trong cửa sổ app (19/11/2026 — api/ngoai-tuyen.ts): mở có mạng thì đăng ký service worker, tải sẵn bản đồ của
+// địa bàn đang chọn (và lại khi đổi địa bàn), lưu khung trang + trang Bản đồ, rồi báo app (mất mạng lúc mở app → vào thẳng trang Bản đồ).
+// Đang xem bản lưu (mất mạng) thì không tải.
+async function chuanBiNgoaiTuyen() {
+  if (!coNgoaiTuyen() || ngoaiTuyen.luc) return
+  const db = web.dsDiaBan.find(d => d.ma === trangThai.nguCanh?.dia_ban)
+  if (!db) return
+  try {
+    await dangKySw()
+    await taiSanBanDo(db.id)
+    await import('../../pages/ban_do.vue')              // chunk của trang Bản đồ (và thư viện bản đồ) có trong khung trang lưu
+    await luuVo(maBanTrang(), GOC_WEB, tepDaTai(GOC_WEB))
+    await baoBanDoNgoaiTuyen(new Date().toISOString())
+  } catch { /* mất mạng giữa chừng: lần mở sau tải tiếp */ }
+}
+watch(() => (sanSang.value ? trangThai.nguCanh?.dia_ban ?? '' : ''), ma => { if (ma) void chuanBiNgoaiTuyen() })
+const lucLuu = computed(() => {
+  const d = new Date(ngoaiTuyen.luc)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
+})
+
 // hết phiên giữa chừng: bỏ trang đang mở (dữ liệu của phiên cũ); đăng nhập xong (phiên vừa ghi) thì khởi động lại. 18/11/2026: trước đó
 // màn đăng nhập phát `xong` sau khi ghi phiên — lúc đó nó đã bị gỡ (canDangNhap = false), Vue bỏ sự kiện của thành phần đã gỡ → vỏ treo ở
 // "Đang mở giao diện…" tới khi F5.
@@ -216,6 +240,8 @@ function taiLai() {
       </div>
       <UAlert v-if="ketNoi.viecNgat" color="warning" variant="subtle" :icon="bieuTuong('warning')" :title="tieuDeViecNgat(ketNoi.viecNgat)"
               :description="CAU_VIEC_NGAT" close @update:open="ketNoi.viecNgat = ''" />
+      <UAlert v-if="ngoaiTuyen.luc" color="warning" variant="subtle" :icon="bieuTuong('link_off')" title="Không có mạng"
+              :description="`Đang xem bản đồ lưu trên máy${lucLuu ? ` lúc ${lucLuu}` : ''}. Có mạng lại thì bấm F5 để đọc bản mới.`" />
       <ContextChangedBanner />
       <UError v-if="loi" as="section" :icon="bieuTuong('error')" :clear="false" class="min-h-[60vh]"
               :error="{ statusCode: maLoi || undefined, statusMessage: 'Không mở được giao diện', message: loi }"

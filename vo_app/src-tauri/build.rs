@@ -1,5 +1,5 @@
 // 1. Khai tường minh các lệnh của app: lệnh nào cũng phải được cấp trong capabilities/ (allow-<tên-lệnh>) mới gọi được — bản web của máy
-//    chủ trung tâm trong cửa sổ app chỉ được cấp sáu lệnh (capabilities/giao-dien.json).
+//    chủ trung tâm trong cửa sổ app chỉ được cấp bảy lệnh (capabilities/giao-dien.json).
 // 2. Client OAuth của app (loại Desktop) lấy lúc dựng từ .secrets/google_client.json của dự án (không vào git), hoặc file chỉ bằng biến
 //    BANIN_GOOGLE_CLIENT_JSON → hằng BANIN_GOOGLE_CLIENT_ID / _SECRET trong mã. Không có file: app vẫn dựng được, nút Đăng nhập báo
 //    "bản app này chưa cấu hình đăng nhập Google". Google coi secret của client Desktop không phải bí mật (đi kèm app cài trên máy người
@@ -54,6 +54,7 @@ fn main() {
         "kiem_ban_moi",
         "ten_may",
         "chon_thu_muc",
+        "bao_ban_do_ngoai_tuyen",
         "dang_nhap",
         "huy_dang_nhap",
         "toi",
