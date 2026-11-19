@@ -187,7 +187,7 @@ export interface BanDo {
 }
 
 export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
-  const map = L.map(el, { center: [21.27, 106.1], zoom: 17, maxZoom: 22, attributionControl: false, zoomControl: true })
+  const map = L.map(el, { center: [21.27, 106.1], zoom: 17, maxZoom: 22, attributionControl: false, zoomControl: false })
   let D: DuLieuTo | null = null
   let BOI: DuLieuTo['bo'] = { chinh: { ma: '', ten: '', mau: '#333' }, phu: null }
   let MAU: Record<string, string> = {}
@@ -639,7 +639,6 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   let bangDiv: HTMLElement | null = null
   function veBang() {
     bangDiv!.querySelector('.bang')!.classList.toggle('mo', !!CAI.bang)
-    bangDiv!.querySelector('.nut-caidat')!.classList.toggle('bat', !!CAI.bang)
   }
   const Bang = L.Control.extend({
     options: { position: 'topright' },

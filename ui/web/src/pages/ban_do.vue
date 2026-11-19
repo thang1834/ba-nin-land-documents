@@ -490,10 +490,7 @@ const chuaCo = computed(() => {
                 <UFormField v-if="phuList.length" label="So với bộ" class="col-span-2">
                   <USelect v-model="chonPhu" :items="lcPhu" class="w-full" />
                 </UFormField>
-                <p v-else-if="laHaiCap" class="text-sm text-[var(--gtdd-chu-phu)]">
-                  <template v-if="toHaiCap"><b>{{ toHaiCap.nguon[0]?.ten }}</b> · {{ toHaiCap.nguon[0]?.xa_cu }} cũ tờ {{ toHaiCap.nguon[0]?.to_cu }}</template>
-                </p>
-                <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Bộ chính: <b>{{ tenBo(chinh) }}</b> · chưa có bộ thứ hai</p>
+                <p v-else-if="!laHaiCap" class="text-sm text-[var(--gtdd-chu-phu)]">Bộ chính: <b>{{ tenBo(chinh) }}</b> · chưa có bộ thứ hai</p>
                 <UFormField label="Phạm vi" :help="moTaTatCa" :class="phuList.length ? 'col-span-5' : ''">
                   <USelect :model-value="phamVi" :items="lcPhamVi" class="w-full" @update:model-value="doiPhamVi" />
                 </UFormField>
