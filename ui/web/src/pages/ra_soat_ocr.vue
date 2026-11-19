@@ -921,8 +921,9 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
       <UAlert v-for="(c, i) in canhBao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
 
       <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng. 18/11/2026 (người dùng chọn ô Bảng rà soát: "bỏ đi, không cần thiết"): phiên chỉ
-           có một bảng (ra_soat.xlsx — mọi phiên hiện nay) thì không có ô này. 19/11/2026 (người dùng: "hơi bị to, thừa nhiều"): mỗi ô rộng
-           cố định vừa nội dung thường gặp (14 / 12 / 22 / 28 rem), không giãn hết hàng; màn hẹp thì xuống dòng -->
+           có một bảng (ra_soat.xlsx — mọi phiên hiện nay) thì không có ô này. 19/11/2026 (người dùng: "hơi bị to, thừa nhiều"): Phiên / Bảng
+           rộng cố định 14 / 12 rem; Hồ sơ / Dòng co giãn 13–22 / 15–28 rem để thanh trạng thái + nút biểu tượng vừa cùng hàng (màn ~1400 px
+           vẫn một hàng — "đang bị lơ lửng ở 1 chỗ"); màn hẹp hơn thì xuống dòng -->
       <div class="flex flex-wrap items-end gap-3">
         <label class="flex w-56 max-w-full flex-col gap-1 text-sm">Phiên
           <USelect :model-value="phien" :items="luaChonPhien" class="w-full" @update:model-value="(v: string) => doiPhien(v)" />
@@ -930,11 +931,11 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
         <label v-if="luaChonBang.length > 1" class="flex w-48 max-w-full flex-col gap-1 text-sm">Bảng rà soát
           <USelect :model-value="bangTen" :items="luaChonBang" class="w-full" @update:model-value="(v: string) => doiBang(v)" />
         </label>
-        <label class="flex w-[22rem] max-w-full flex-col gap-1 text-sm">Hồ sơ
+        <label class="flex min-w-0 max-w-[22rem] flex-[1_1_13rem] flex-col gap-1 text-sm">Hồ sơ
           <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :disabled="!dong" class="w-full"
                        @update:model-value="(v: string) => chonHoSo(v)" />
         </label>
-        <label class="flex w-[28rem] max-w-full flex-col gap-1 text-sm">Dòng
+        <label class="flex min-w-0 max-w-[28rem] flex-[1_1_15rem] flex-col gap-1 text-sm">Dòng
           <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
         </label>
         <!-- thanh trạng thái (19/11/2026 người dùng: "đang bị lơ lửng ở 1 chỗ nhìn hơi lạc quẻ"): cùng hàng ô chọn, ngay sau ô Dòng, cao bằng
