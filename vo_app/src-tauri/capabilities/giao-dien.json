@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "giao-dien",
-  "description": "Cửa sổ vo khi đang ở BẢN WEB của máy chủ trung tâm (app 0.7.0 — cửa sổ của bản web): chỉ sáu lệnh. phien_trung_tam: phiên đăng nhập của app (máy chủ đọc từ cài đặt của app, trang không truyền) để bản web dùng thay nút Google; thong_tin_app: bản app, địa chỉ máy chủ; kiem_ban_moi: bản app mới trên máy chủ; ve_vo: chuyển cửa sổ về trang của app để đăng nhập lại, đăng xuất, cập nhật app hay đổi máy chủ — trang của app tự làm; ten_may (18/11/2026): tên máy này (COMPUTERNAME) để máy chủ nhắm việc OCR / đổi tên của quản trị viên vào máy thợ trên chính máy này; chon_thu_muc (18/11/2026): hộp chọn thư mục của Windows, trả đường dẫn đã chọn (Đổi tên theo mã GCN trên thư mục bất kỳ của máy này) — lệnh của app gọi plugin dialog bằng Rust, trang không được cấp lệnh JS nào của plugin. Không cấp cài đặt, mở trình duyệt, đọc / ghi tệp hay lệnh hệ thống nào. Nguồn gốc: tên của bản web (banin.id.vn) và tên của app (app.banin.id.vn, 129-221-140-229.sslip.io — cùng máy chủ; khi chưa đặt TRUNG_TAM_WEB_GOC bản web nằm ở đó). Bỏ http://127.0.0.1:8501 (máy chủ giao diện trên máy, app 0.6.x).",
+  "description": "Cửa sổ vo khi đang ở BẢN WEB của máy chủ trung tâm (app 0.7.0 — cửa sổ của bản web): chỉ bảy lệnh. phien_trung_tam: phiên đăng nhập của app (máy chủ đọc từ cài đặt của app, trang không truyền) để bản web dùng thay nút Google; thong_tin_app: bản app, địa chỉ máy chủ; kiem_ban_moi: bản app mới trên máy chủ; ve_vo: chuyển cửa sổ về trang của app để đăng nhập lại, đăng xuất, cập nhật app hay đổi máy chủ — trang của app tự làm; ten_may (18/11/2026): tên máy này (COMPUTERNAME) để máy chủ nhắm việc OCR / đổi tên của quản trị viên vào máy thợ trên chính máy này; chon_thu_muc (18/11/2026): hộp chọn thư mục của Windows, trả đường dẫn đã chọn (Đổi tên theo mã GCN trên thư mục bất kỳ của máy này) — lệnh của app gọi plugin dialog bằng Rust, trang không được cấp lệnh JS nào của plugin; bao_ban_do_ngoai_tuyen (19/11/2026, app 0.8.0): bản web báo đã tải sẵn bản đồ xong (mốc ISO) — mở app lúc mất mạng thì vào thẳng trang Bản đồ đã lưu. Không cấp cài đặt, mở trình duyệt, đọc / ghi tệp hay lệnh hệ thống nào. Nguồn gốc: tên của bản web (banin.id.vn) và tên của app (app.banin.id.vn, 129-221-140-229.sslip.io — cùng máy chủ; khi chưa đặt TRUNG_TAM_WEB_GOC bản web nằm ở đó). Bỏ http://127.0.0.1:8501 (máy chủ giao diện trên máy, app 0.6.x).",
   "local": false,
   "remote": {
     "urls": [
@@ -19,6 +19,7 @@
     "allow-kiem-ban-moi",
     "allow-ve-vo",
     "allow-ten-may",
-    "allow-chon-thu-muc"
+    "allow-chon-thu-muc",
+    "allow-bao-ban-do-ngoai-tuyen"
   ]
 }

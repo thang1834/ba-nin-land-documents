@@ -72,5 +72,14 @@ export async function chonThuMuc(): Promise<string> {
   }
 }
 
+/** Báo app đã tải sẵn bản đồ xong lúc `luc` (ISO) — mở app lúc mất mạng thì app vào thẳng trang Bản đồ đã lưu (app 0.8.0, lệnh
+ *  `bao_ban_do_ngoai_tuyen`). Ngoài app / app cũ chưa có lệnh → bỏ qua, không ném lỗi. */
+export async function baoBanDoNgoaiTuyen(luc: string): Promise<void> {
+  if (!trongApp()) return
+  try {
+    await goi<void>('bao_ban_do_ngoai_tuyen', { luc })
+  } catch { /* app trước 0.8.0 */ }
+}
+
 /** Có gì để cập nhật không (bản app mới, hay gói mã mới cho thư mục Bá Nin). */
 export const coBanMoi = (b: BanMoi | null) => !!b && (!!b.app.ban_moi || b.goi_ma?.trang_thai === 'co_ban_moi')
