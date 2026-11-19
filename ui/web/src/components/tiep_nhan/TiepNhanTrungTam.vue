@@ -529,34 +529,37 @@ const nhanTrang = computed(() => {
             <li v-for="k in ct.kiem" :key="k.cau" :class="k.muc === 'loi' ? 'text-error' : k.muc === 'kiem' ? 'text-warning' : 'text-muted'">{{ k.cau }}</li>
           </ul>
           <p v-if="ct.chuyen?.ly_do" class="text-xs text-error">{{ ct.chuyen.ly_do }}</p>
-          <div v-if="chuaChuyen" class="flex flex-wrap items-end gap-2">
-            <UInput :id="ID_O_MA" v-model="oMa" placeholder="Mã hồ sơ (ví dụ AB 00305474)" class="w-64 font-mono" @update:model-value="daSuaMa = true"
-                    @keydown.enter="luuMa" @keydown="phimOMa" />
-            <!-- 19/11/2026 (người dùng: "sử dụng biểu tượng và tooltip component thay vì hiển thị chữ"): nút chỉ có biểu tượng, tên ở
-                 UTooltip + aria-label -->
-            <UTooltip :text="nhanLuuMa" :kbds="['enter']">
-              <UButton :icon="bieuTuong(ct.can_kiem && ct.ma ? 'check_circle' : 'save')" :aria-label="nhanLuuMa" :disabled="!oMa.trim() || dangGhi"
-                       @click="luuMa" />
+          <!-- 19/11/2026 (người dùng: "sử dụng biểu tượng và tooltip component thay vì hiển thị chữ", rồi "sắp xếp lại các icon"): nút chỉ có
+               biểu tượng, tên ở UTooltip + aria-label. Một hàng: bên trái việc với mã (ô mã liền nút Lưu, Khoanh vùng mã), bên phải việc với
+               hồ sơ (Hoàn tất, Cho điện thoại khác chụp / Mở lại, vạch ngăn, Hủy hồ sơ) — cùng kiểu ghost như hàng nút dưới ảnh. -->
+          <div v-if="chuaChuyen" class="flex flex-wrap items-center gap-1">
+            <UFieldGroup>
+              <UInput :id="ID_O_MA" v-model="oMa" placeholder="Mã hồ sơ (ví dụ AB 00305474)" class="w-64 font-mono" @update:model-value="daSuaMa = true"
+                      @keydown.enter="luuMa" @keydown="phimOMa" />
+              <UTooltip :text="nhanLuuMa" :kbds="['enter']">
+                <UButton :icon="bieuTuong(ct.can_kiem && ct.ma ? 'check_circle' : 'save')" :aria-label="nhanLuuMa" :disabled="!oMa.trim() || dangGhi"
+                         @click="luuMa" />
+              </UTooltip>
+            </UFieldGroup>
+            <UTooltip v-if="goiY.length || ct.can_kiem" text="Khoanh vùng mã (khoanh quanh số phát hành)">
+              <UButton :icon="bieuTuong('crop_free')" aria-label="Khoanh vùng mã" color="neutral" variant="ghost" @click="khoanhVungMa" />
             </UTooltip>
+            <span class="ml-auto" />
             <UTooltip v-if="ct.trang_thai === 'dang_chup'" text="Hoàn tất">
-              <UButton :icon="bieuTuong('task_alt')" aria-label="Hoàn tất" color="neutral" variant="outline" :disabled="dangGhi" @click="hoanTat" />
+              <UButton :icon="bieuTuong('task_alt')" aria-label="Hoàn tất" color="neutral" variant="ghost" :disabled="dangGhi" @click="hoanTat" />
             </UTooltip>
             <UTooltip :text="nhanMoLai">
               <UButton :icon="bieuTuong(ct.trang_thai === 'dang_chup' ? 'send_to_mobile' : 'lock_open')" :aria-label="nhanMoLai" color="neutral"
-                       variant="outline" :disabled="dangGhi || (ct.trang_thai === 'dang_chup' && ct.mo_lai)" @click="moLai" />
+                       variant="ghost" :disabled="dangGhi || (ct.trang_thai === 'dang_chup' && ct.mo_lai)" @click="moLai" />
             </UTooltip>
+            <USeparator orientation="vertical" class="mx-1 h-5" />
             <UTooltip text="Hủy hồ sơ">
               <UButton :icon="bieuTuong('delete')" aria-label="Hủy hồ sơ" color="error" variant="ghost" :disabled="dangGhi" @click="hoi = 'huy'" />
             </UTooltip>
           </div>
-          <div v-if="chuaChuyen && (goiY.length || ct.can_kiem)" class="flex flex-wrap items-center gap-1.5 text-xs">
-            <template v-if="goiY.length">
-              <span class="text-muted">Mã đọc từ bìa:</span>
-              <UButton v-for="m in goiY" :key="m" :label="m" color="neutral" variant="soft" size="xs" class="font-mono" @click="chonGoiY(m)" />
-            </template>
-            <UTooltip text="Khoanh vùng mã (khoanh quanh số phát hành)">
-              <UButton :icon="bieuTuong('crop_free')" aria-label="Khoanh vùng mã" color="neutral" variant="ghost" size="xs" @click="khoanhVungMa" />
-            </UTooltip>
+          <div v-if="chuaChuyen && goiY.length" class="flex flex-wrap items-center gap-1.5 text-xs">
+            <span class="text-muted">Mã đọc từ bìa:</span>
+            <UButton v-for="m in goiY" :key="m" :label="m" color="neutral" variant="soft" size="xs" class="font-mono" @click="chonGoiY(m)" />
           </div>
           <div v-else-if="ct.trang_thai === 'da_chuyen'" class="flex flex-wrap items-center gap-2">
             <p class="font-mono text-2xl">{{ ct.ma }}</p>
@@ -606,7 +609,9 @@ const nhanTrang = computed(() => {
                 <UButton :icon="bieuTuong('rotate_right')" color="neutral" variant="ghost" aria-label="Xoay phải" :disabled="dangGhi" @click="xoay(90)" />
               </UTooltip>
               <UDropdownMenu :items="MUC_ANH">
-                <UButton label="Sửa trang" :icon="bieuTuong('edit')" color="neutral" variant="ghost" size="sm" :disabled="dangGhi" />
+                <UTooltip text="Sửa trang">
+                  <UButton :icon="bieuTuong('edit')" aria-label="Sửa trang" color="neutral" variant="ghost" :disabled="dangGhi" />
+                </UTooltip>
               </UDropdownMenu>
             </template>
             <UButton v-else-if="chuaChuyen" label="Thêm trang từ file…" :icon="bieuTuong('upload')" color="neutral" variant="ghost" size="sm"
