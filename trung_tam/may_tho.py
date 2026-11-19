@@ -157,6 +157,12 @@ def chon_may_tho(phien, nguoi_id, ten_may='', cung_may=False):
                 return tb, ''
         if cung:
             return None, (f'Máy thợ trên máy này ({ten_may}) không hỏi việc hơn {PHUT_HOAT_DONG} phút — bật lại: {CAU_BAT_MAY_THO}.')
+        if not cung_may and any(_hoat_dong(tb) for tb in may_tho_cung_may(phien, ten_may)):
+            # 19/11/2026: máy thợ trên máy này chạy bằng Gmail quản trị khác — Đổi tên trên thư mục của máy chỉ chạy bằng máy thợ của
+            # chính người xếp (máy thợ tự kiểm người xếp), nên nói rõ thay vì "chưa chạy máy thợ"
+            return None, (f'Máy thợ trên máy này ({ten_may}) đăng ký bằng Gmail khác — việc này chỉ chạy bằng máy thợ của chính bạn: trên máy '
+                          f'này chạy python -X utf8 -m trung_tam.tho dang-ky --may-chu <địa chỉ máy chủ> (lấy Gmail đang đăng nhập app) rồi '
+                          f'{LENH_BAT_MAY_THO} để máy thợ chạy bằng khóa mới.')
         return None, f'Máy này ({ten_may}) chưa chạy máy thợ — {CAU_BAT_MAY_THO}.'
     for tb in cac:
         if _hoat_dong(tb):

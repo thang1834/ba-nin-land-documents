@@ -15,7 +15,13 @@
 // 17/11/2026 — ô Tổng hợp thửa đã xử lý đang chọn một file Excel: nút "Lưu làm danh sách đã làm của địa bàn" (hộp xác nhận) lưu file đó
 // thành danh sách đã làm của địa bàn trên máy chủ (PUT …/da-lam) — như "chọn là lưu" của trang trên máy (FormExcel.vue), nhưng phải bấm
 // xác nhận vì danh sách trên máy chủ dùng chung cho mọi người; trước đó chỉ quản trị viên đưa lên được bằng lệnh đẩy.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+// 19/11/2026 (người dùng xem trong app: Chạy bước Excel / Đổi tên / OCR "không giống bản local"): bố cục như trang trên máy (ChayBuoc.vue
+// luồng excel + FormExcel.vue) — hàng Mã phiên đang làm / Mã phiên mới ở trên cùng, thanh bước 0 · Kiểm tra → 1 · Phân loại, MỘT khung
+// cho bước đang chọn (tiêu đề + nhãn trạng thái; Bước 1 có ô Chế độ / Lọc theo chủ / Tổ dân phố của phiên), MỘT nút ▶ Chạy chạy bước
+// đang chọn, kết quả lần chạy dưới khung, khối Log cuối trang (nhật ký Bước 1 gần nhất). Tải Excel TDP lên máy chủ gập trong
+// "⬆ Tải Excel TDP từ máy này lên máy chủ" như khung tải lên kho của trang trên máy (mở sẵn khi máy chủ chưa có file). Bảng việc và bảng
+// Kết quả phiên (tải về) giữ dưới khung — bản web không có thư mục dot/ để mở.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -23,7 +29,12 @@ import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import ConfirmPopover from '../chung/ConfirmPopover.vue'
+import LogView from '../chung/LogView.vue'
+import NhanTrangThai from '../chung/NhanTrangThai.vue'
 import OTruong from '../chung/OTruong.vue'
+import ThanhBuoc from '../chung/ThanhBuoc.vue'
+import type { BuocThanh } from '../chung/thanh-buoc'
+import { useNhatKyViec } from './nhat-ky-viec'
 import { mucPhien, UI_O_PHIEN } from '../chay_buoc/nhan-phien'
 import { KHAC, MOI, NONE } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
@@ -256,7 +267,7 @@ const lyDoKhoa0 = computed(() => {
 })
 const buoc0 = useHanhDong(async () => {
   const phien = dot.value
-  kqBuoc0.value = { kq: await kiemTraBuoc0(props.diaBanId, thamSo()), phien }
+  kqBuoc0.value = { kq: await kiemTraBuoc0(props.diaBanId, { ...thamSo(), kieu: 'phan_loai' }), phien }
 }, { imLang: false })
 
 // ---------------------------------------------------------------- đang chạy / kết quả (đọc từ bảng việc, hỏi lại mỗi 3 giây khi có việc mở)
@@ -285,94 +296,159 @@ function sauViec(v: ViecTho) {
   if (v.loai !== 'buoc_1') return                    // Bước 2 ghi vào sổ theo dõi trong CSDL, không đổi file của phiên
   void nap()
 }
+
+// ---------------------------------------------------------------- thanh bước + khung của bước đang chọn (như trang trên máy)
+const buoc = ref(1)
+// màu / biểu tượng / chữ như tien_trinh.TRANG_THAI_BUOC của trang trên máy
+const ttBuoc1 = computed(() => (dangChay.value ? { mau: 'orange', bieu_tuong: 'timelapse', chu: 'Đang chạy trên máy chủ' }
+  : nc.value?.phien_chon.ma === dot.value && nc.value.phien_chon.co_buoc_1 ? { mau: 'green', bieu_tuong: 'check_circle', chu: 'Đã có kết quả' }
+    : { mau: 'gray', bieu_tuong: 'radio_button_unchecked', chu: 'Chưa chạy' }))
+const TT_BUOC0 = { mau: 'gray', bieu_tuong: 'checklist', chu: 'Chỉ kiểm tra, không tạo file' }
+const buocDs = computed<BuocThanh[]>(() => [{ so: 0, ten: 'Kiểm tra', ...TT_BUOC0 }, { so: 1, ten: 'Phân loại', ...ttBuoc1.value }])
+const ttBuoc = computed(() => (buoc.value === 0 ? TT_BUOC0 : ttBuoc1.value))
+const NHAN_BUOC: Record<number, string> = { 0: 'Bước 0 — Kiểm tra · Luồng Excel đất đai', 1: 'Bước 1 — Gộp, lọc, phân loại' }
+const coOTep = computed(() => buoc.value === 0 || phanLoai.value)       // ô file Excel: Bước 0 và Bước 1 chế độ Phân loại
+const lyDoKhoaBuoc = computed(() => (buoc.value === 0 ? lyDoKhoa0.value : lyDoKhoa.value))
+const dangGui = computed(() => (buoc.value === 0 ? buoc0.dang.value : xep.dang.value))
+function chay() {
+  if (buoc.value === 0) void buoc0.chay()
+  else void xep.chay()
+}
+// ⬆ Tải Excel TDP lên máy chủ: gập như khung tải lên kho của trang trên máy; mở sẵn khi máy chủ chưa có file nào
+const moTaiLen = ref(false)
+watch(() => [dangTai.value, excel.value.length], () => { if (!dangTai.value && !excel.value.length) moTaiLen.value = true })
+
+// ---------------------------------------------------------------- khối Log cuối trang: nhật ký lần chạy Bước 1 gần nhất (đang chạy trước)
+const viecLog = computed(() => dangChay.value ?? viecKq.value)
+const { nk, loi: loiNk } = useNhatKyViec(() => viecLog.value)
+const moLog = ref(false)
+watch(() => dangChay.value?.id, (id) => { if (id) moLog.value = true })
+
+// quay lại thẻ (vừa tải file ở nơi khác…) thì đọc lại như trang trên máy
+function khiQuayLai() {
+  if (document.visibilityState === 'visible') void nap()
+}
+onMounted(() => document.addEventListener('visibilitychange', khiQuayLai))
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLai))
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <section class="flex flex-col gap-4 rounded-xl border border-[var(--gtdd-vien)] p-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h4 class="text-lg font-semibold">Bước 1 — Gộp, lọc, phân loại</h4>
-        <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" :loading="dangTai" @click="nap()" />
-      </div>
-      <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
-      <div class="flex flex-wrap items-end gap-3">
-        <OTruong nhan="Chế độ" :goi-y="HELP_CHE_DO" class="w-56">
-          <USelect v-model="ts.kieu" :items="CHE_DO" class="w-full" />
-        </OTruong>
-        <OTruong nhan="Mã phiên đang làm" :goi-y="HELP_PHIEN" class="w-72">
-          <USelect v-model="chonPhien" :items="luaChonPhien" :ui="UI_O_PHIEN" class="w-full" />
-        </OTruong>
-        <OTruong v-if="chonPhien === MOI" nhan="Mã phiên mới" :goi-y="HELP_MA_MOI" class="w-72">
-          <UInput v-model="maMoi" :placeholder="maGoiY" class="w-full" />
-        </OTruong>
-        <span v-else-if="chuThich" class="pb-2 text-sm text-[var(--gtdd-chu-phu)]">{{ chuThich }}</span>
-        <OTruong v-if="!phanLoai" nhan="Lọc theo chủ" :goi-y="HELP_LOC_CHU" class="w-56">
-          <USelect v-model="ts.loc_chu" :items="LOC_CHU" class="w-full" />
-        </OTruong>
-      </div>
-      <UAlert v-if="loiMa" color="error" variant="subtle" :description="loiMa" />
+    <!-- 1. hàng ngữ cảnh: mã phiên (như trang trên máy) -->
+    <div class="flex flex-wrap items-end gap-3">
+      <OTruong nhan="Mã phiên đang làm" :goi-y="HELP_PHIEN" class="w-72">
+        <USelect v-model="chonPhien" :items="luaChonPhien" :ui="UI_O_PHIEN" class="w-full" />
+      </OTruong>
+      <!-- ô rỗng thật, mã gợi ý là chữ mờ -->
+      <OTruong v-if="chonPhien === MOI" nhan="Mã phiên mới" :goi-y="HELP_MA_MOI" class="w-72">
+        <UInput v-model="maMoi" :placeholder="maGoiY" class="w-full" />
+      </OTruong>
+      <span v-else-if="chuThich" class="pb-2 text-sm text-[var(--gtdd-chu-phu)]">{{ chuThich }}</span>
+    </div>
+    <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
+    <UAlert v-if="loiMa" color="error" variant="subtle" :description="loiMa" />
 
-      <template v-if="phanLoai">
-        <UFileUpload v-model="tepChon" multiple accept=".xlsx,.xlsm,.xls" :preview="false" label="Tải file Excel TDP lên máy chủ"
-                     description="Kéo thả hoặc bấm để chọn — trùng tên với file đã có thì hỏi trước khi thay" :icon="bieuTuong('tai_len')"
-                     :disabled="taiLen.dang.value" class="w-full" />
-        <UAlert v-if="!dangTai && !excel.length" color="warning" variant="subtle"
-                description="Máy chủ chưa có file Excel TDP nào của địa bàn — tải lên ở khung trên." />
-        <div class="grid gap-3 md:grid-cols-2">
-          <OTruong nhan="File TDP mới" goi-y="Ưu tiên khi trùng thửa với file cũ">
-            <USelect v-model="ts.moi" :items="luaChonExcel" placeholder="(chưa có file)" class="w-full" />
-          </OTruong>
-          <div class="flex flex-col gap-3">
-            <OTruong nhan="Tổ dân phố của phiên" :goi-y="HELP_TDP">
-              <USelect v-model="tdpChon" :items="tdpLuaChon" class="w-full" />
-            </OTruong>
-            <OTruong v-if="tdpChon === KHAC" nhan="Tên tổ dân phố">
-              <UInput v-model="tdpGo" placeholder="Bích Động" class="w-full" />
-            </OTruong>
-          </div>
+    <template v-if="!loiMa">
+      <!-- 2. thanh bước -->
+      <ThanhBuoc v-model="buoc" :buoc="buocDs" />
+
+      <!-- 3. đang chạy (Bước 1 chạy ngay trên máy chủ) -->
+      <ViecDangChay v-if="dangChay" :key="dangChay.id" :viec="dangChay" @dung="lanNap++" />
+
+      <!-- 4. khung tham số của bước đang chọn -->
+      <section class="flex flex-col gap-4 rounded-xl border border-[var(--gtdd-vien)] p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="min-w-0 text-lg font-semibold">{{ NHAN_BUOC[buoc] }}</h4>
+          <NhanTrangThai :mau="ttBuoc.mau" :bt="ttBuoc.bieu_tuong" :chu="ttBuoc.chu" class="shrink-0" />
         </div>
-        <div class="grid gap-3 md:grid-cols-2">
-          <OTruong nhan="File TDP cũ để gộp" :goi-y="HELP_CU">
-            <USelect v-model="ts.cu" :items="luaChonCu" class="w-full" />
+
+        <div v-if="buoc === 1" class="flex flex-wrap gap-3">
+          <OTruong nhan="Chế độ" :goi-y="HELP_CHE_DO" class="w-72">
+            <USelect v-model="ts.kieu" :items="CHE_DO" class="w-full" />
           </OTruong>
-          <OTruong nhan="Tổng hợp thửa đã xử lý" :goi-y="HELP_DA_XU_LY">
-            <USelect v-model="ts.da_xu_ly" :items="luaChonDaXuLy" class="w-full" />
+          <OTruong v-if="!phanLoai" nhan="Lọc theo chủ" :goi-y="HELP_LOC_CHU" class="w-56">
+            <USelect v-model="ts.loc_chu" :items="LOC_CHU" class="w-full" />
           </OTruong>
         </div>
-        <div v-if="laTepDaXuLy" class="grid items-end gap-3 md:grid-cols-2">
-          <OTruong nhan="Sheet đã xử lý">
-            <UInput v-model="ts.da_xu_ly_sheet" class="w-full" />
-          </OTruong>
-          <div>
-            <ConfirmPopover :nhan-nut="NUT_LUU_DA_LAM" xac-nhan="Xác nhận lưu" :mo-ta="cauLuuDaLam(tenFile(ts.da_xu_ly), daLam?.co ? daLam.ten : '')"
-                            :hanh-dong="luuDanhSachDaLam" />
-          </div>
-        </div>
-        <UAlert v-if="loiDaLam" color="error" variant="subtle" :description="loiDaLam" />
-        <p v-if="ts.da_xu_ly === DIA_BAN && daLam" class="text-sm text-[var(--gtdd-chu-phu)]">
-          Danh sách đã làm của địa bàn trên máy chủ: {{ daLam.ten }} — {{ daLam.so_ma.toLocaleString('vi-VN') }} mã GCN,
-          {{ daLam.so_thua.toLocaleString('vi-VN') }} thửa.
+        <p v-if="buoc === 1 && ts.kieu === 'tach_thon'" class="text-sm text-[var(--gtdd-chu-phu)]">
+          Tách danh sách phân loại đã có của phiên <strong>{{ dot }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn một file Excel đủ các sheet,
+          theo tờ bản đồ của thôn (quản trị viên khai ở trang Quản trị, cột Tờ bản đồ). Chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn để lấy
+          bản mới.
         </p>
-        <UAlert v-if="canTdp && ts.moi" color="warning" variant="subtle" description="Cần tên tổ dân phố — nút xếp chỉ bật khi đã có." />
-      </template>
+        <p v-else-if="buoc === 1 && ts.kieu === 'tach_thon_cu'" class="text-sm text-[var(--gtdd-chu-phu)]">
+          Tách danh sách phân loại đã có của phiên <strong>{{ dot }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn cũ một file Excel đủ các
+          sheet, theo tờ bản đồ của thôn cũ (quản trị viên khai ở trang Quản trị). Chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn cũ để lấy
+          bản mới.
+        </p>
 
-      <UAlert v-if="kiem?.loi" color="error" variant="subtle" :description="kiem.loi" />
-      <UAlert v-for="(w, i) in kiem?.canh_bao ?? []" :key="i" color="warning" variant="subtle" :description="w" />
-      <UAlert v-if="canhBaoChay" color="warning" variant="subtle" :description="canhBaoChay" />
-      <div class="flex flex-wrap items-center gap-2">
-        <UTooltip v-if="phanLoai" :text="lyDoKhoa0 || HELP_BUOC_0">
-          <UButton label="▶ Chạy Bước 0 — Kiểm tra" color="neutral" variant="outline" size="lg" :disabled="!!lyDoKhoa0" :loading="buoc0.dang.value"
-                   @click="buoc0.chay()" />
-        </UTooltip>
-        <UTooltip :text="lyDoKhoa" :disabled="!lyDoKhoa">
-          <UButton label="▶ Chạy Bước 1" color="primary" size="lg" :disabled="!!lyDoKhoa" :loading="xep.dang.value" @click="xep.chay()" />
-        </UTooltip>
-      </div>
-    </section>
+        <template v-if="coOTep">
+          <UCollapsible v-model:open="moTaiLen">
+            <UButton label="⬆ Tải Excel TDP từ máy này lên máy chủ" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+            <template #content>
+              <div class="pt-2">
+                <UFileUpload v-model="tepChon" multiple accept=".xlsx,.xlsm,.xls" :preview="false" label="Tải file Excel TDP lên máy chủ"
+                             description="Kéo thả hoặc bấm để chọn — trùng tên với file đã có thì hỏi trước khi thay" :icon="bieuTuong('tai_len')"
+                             :disabled="taiLen.dang.value" class="w-full" />
+              </div>
+            </template>
+          </UCollapsible>
+          <UAlert v-if="!dangTai && !excel.length" color="warning" variant="subtle"
+                  description="Máy chủ chưa có file Excel TDP nào của địa bàn — tải lên ở khung trên." />
+          <!-- lưới 2 cột cho mọi hàng ô (Bước 0 cột phải trống) để các ô thẳng mép với nhau -->
+          <div class="grid gap-3 md:grid-cols-2">
+            <OTruong nhan="File TDP mới" goi-y="Ưu tiên khi trùng thửa với file cũ">
+              <USelect v-model="ts.moi" :items="luaChonExcel" placeholder="(chưa có file)" class="w-full" />
+            </OTruong>
+            <div v-if="buoc === 1" class="flex flex-col gap-3">
+              <OTruong nhan="Tổ dân phố của phiên" :goi-y="HELP_TDP">
+                <USelect v-model="tdpChon" :items="tdpLuaChon" class="w-full" />
+              </OTruong>
+              <OTruong v-if="tdpChon === KHAC" nhan="Tên tổ dân phố">
+                <UInput v-model="tdpGo" placeholder="Bích Động" class="w-full" />
+              </OTruong>
+            </div>
+          </div>
+          <div class="grid gap-3 md:grid-cols-2">
+            <OTruong nhan="File TDP cũ để gộp" :goi-y="HELP_CU">
+              <USelect v-model="ts.cu" :items="luaChonCu" class="w-full" />
+            </OTruong>
+            <OTruong nhan="Tổng hợp thửa đã xử lý" :goi-y="HELP_DA_XU_LY">
+              <USelect v-model="ts.da_xu_ly" :items="luaChonDaXuLy" class="w-full" />
+            </OTruong>
+          </div>
+          <div v-if="laTepDaXuLy" class="grid items-end gap-3 md:grid-cols-2">
+            <OTruong nhan="Sheet đã xử lý">
+              <UInput v-model="ts.da_xu_ly_sheet" class="w-full" />
+            </OTruong>
+            <div>
+              <ConfirmPopover :nhan-nut="NUT_LUU_DA_LAM" xac-nhan="Xác nhận lưu" :mo-ta="cauLuuDaLam(tenFile(ts.da_xu_ly), daLam?.co ? daLam.ten : '')"
+                              :hanh-dong="luuDanhSachDaLam" />
+            </div>
+          </div>
+          <UAlert v-if="loiDaLam" color="error" variant="subtle" :description="loiDaLam" />
+          <p v-if="ts.da_xu_ly === DIA_BAN && daLam" class="text-sm text-[var(--gtdd-chu-phu)]">
+            Danh sách đã làm của địa bàn trên máy chủ: {{ daLam.ten }} — {{ daLam.so_ma.toLocaleString('vi-VN') }} mã GCN,
+            {{ daLam.so_thua.toLocaleString('vi-VN') }} thửa.
+          </p>
+          <UAlert v-if="buoc === 1 && canTdp && ts.moi" color="warning" variant="subtle" description="Cần tên tổ dân phố — nút Chạy chỉ bật khi đã có." />
+        </template>
 
-    <ViecDangChay v-if="dangChay" :key="dangChay.id" :viec="dangChay" @dung="lanNap++" />
-    <KetQuaBuoc0 v-if="kqBuoc0 && phanLoai" :kq="kqBuoc0.kq" :phien="kqBuoc0.phien" />
-    <KetQuaBuoc1 v-if="viecKq && !dangChay" :viec="viecKq" />
+        <template v-if="buoc === 1">
+          <UAlert v-if="kiem?.loi" color="error" variant="subtle" :description="kiem.loi" />
+          <UAlert v-for="(w, i) in kiem?.canh_bao ?? []" :key="i" color="warning" variant="subtle" :description="w" />
+          <UAlert v-if="canhBaoChay" color="warning" variant="subtle" :description="canhBaoChay" />
+        </template>
+        <div>
+          <UTooltip :text="lyDoKhoaBuoc || (buoc === 0 ? HELP_BUOC_0 : '')" :disabled="!lyDoKhoaBuoc && buoc !== 0">
+            <UButton label="▶ Chạy" color="primary" size="lg" :disabled="!!lyDoKhoaBuoc" :loading="dangGui" @click="chay" />
+          </UTooltip>
+        </div>
+      </section>
+
+      <!-- 5. kết quả lần chạy gần nhất -->
+      <KetQuaBuoc0 v-if="buoc === 0 && kqBuoc0" :kq="kqBuoc0.kq" :phien="kqBuoc0.phien" />
+      <KetQuaBuoc1 v-if="buoc === 1 && viecKq && !dangChay" :viec="viecKq" />
+    </template>
 
     <ViecMayTho :dia-ban-id="diaBanId" :loai="['buoc_1', 'buoc_2']" :lan-nap="lanNap" tieu-de="Bước 1 và Bước 2 đã chạy trên máy chủ"
                 trong="Chưa chạy Bước 1 nào trên máy chủ." @xong="sauViec" @ds="docViec" />
@@ -389,6 +465,17 @@ function sauViec(v: ViecTho) {
         </template>
       </BangDuLieu>
     </section>
+
+    <!-- 6. log: nhật ký lần chạy Bước 1 gần nhất -->
+    <UCollapsible v-model:open="moLog">
+      <UButton label="Log" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+      <template #content>
+        <div class="flex flex-col gap-2 pt-2">
+          <UAlert v-if="loiNk" color="error" variant="subtle" :description="loiNk" />
+          <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0" :trong="viecLog ? 'Chưa có log của lần chạy này.' : '(chưa có)'" />
+        </div>
+      </template>
+    </UCollapsible>
 
     <UModal v-model:open="moHoi" title="Thay file đã có trên máy chủ?" :ui="{ content: 'max-w-md' }">
       <template #body>

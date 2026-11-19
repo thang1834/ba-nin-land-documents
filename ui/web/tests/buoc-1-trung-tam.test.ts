@@ -1,5 +1,5 @@
 // Trang Chạy bước Excel trên bản web (components/may_tho/Buoc1TrungTam.vue), 18/11/2026: Bước 1 chạy NGAY trên máy chủ, không qua máy thợ —
-// nhãn như trang trên máy (▶ Chạy Bước 1, không còn chữ "máy thợ"); bấm chạy là gửi việc và hiện khung đang chạy ngay; việc Bước 1 đang
+// nhãn như trang trên máy (▶ Chạy — thanh bước mở sẵn bước 1, không còn chữ "máy thợ"); bấm chạy là gửi việc và hiện khung đang chạy ngay; việc Bước 1 đang
 // chạy → khung "Đang chạy … trên máy chủ" + Log (nhật ký máy chủ gửi dần) + ⏹ Dừng, nút chạy khóa; Dừng → hủy việc.
 // Dựng thật bằng plugin Nuxt UI + OverlayProvider; lời gọi máy chủ (may-tho.ts) giả.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,19 +55,19 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); document.body.innerHTML = '' })
 
 describe('Buoc1TrungTam — Bước 1 chạy trên máy chủ', () => {
-  it('nhãn như trang trên máy, không còn máy thợ; bấm ▶ Chạy Bước 1 là gửi việc và hiện khung đang chạy ngay', async () => {
+  it('nhãn như trang trên máy, không còn máy thợ; bấm ▶ Chạy (bước 1 đang chọn) là gửi việc và hiện khung đang chạy ngay', async () => {
     gia.xepBuoc1.mockResolvedValue({ viec: b1('cho'), daCo: false })
     const w = await dung()
     expect(w.text()).toContain('Bước 1 — Gộp, lọc, phân loại')
     expect(w.text()).not.toContain('máy thợ')
     expect(nut('Xếp Bước 1 cho máy thợ')).toBeUndefined()
     gia.dsViec.mockResolvedValue([b1('cho')])                                        // máy chủ đã ghi việc khi trả lời
-    nut('▶ Chạy Bước 1')!.click()
+    nut('▶ Chạy')!.click()
     await cho(() => gia.xepBuoc1.mock.calls.length === 1)
     expect(gia.xepBuoc1.mock.calls[0]![1]).toMatchObject({ kieu: 'phan_loai', dot: 'p1', moi: TEP.duong, tdp: 'Thôn A' })
     await cho(() => w.text().includes('Đã gửi Bước 1 — Phân loại · phiên p1 — chờ máy chủ bắt đầu chạy'))
     expect(nut('⏹ Dừng')).toBeDefined()
-    expect(nut('▶ Chạy Bước 1')!.disabled).toBe(true)
+    expect(nut('▶ Chạy')!.disabled).toBe(true)
   })
 
   it('việc Bước 1 đang chạy: câu "Đang chạy … trên máy chủ", Log nhật ký máy chủ gửi dần; ⏹ Dừng → Xác nhận dừng hủy việc', async () => {
@@ -79,7 +79,7 @@ describe('Buoc1TrungTam — Bước 1 chạy trên máy chủ', () => {
     await cho(() => w.text().includes('✓ dau_vao/excel/TDP Thôn A.xlsx: 2 dòng'))
     expect(w.text()).toContain('Đang chạy Bước 1 — Phân loại · phiên p1 trên máy chủ')
     expect(gia.nhatKyViec).toHaveBeenCalledWith(9, 0)
-    expect(nut('▶ Chạy Bước 1')!.disabled).toBe(true)
+    expect(nut('▶ Chạy')!.disabled).toBe(true)
     nut('⏹ Dừng')!.click()
     await cho(() => !!nut('Xác nhận dừng'))
     nut('Xác nhận dừng')!.click()

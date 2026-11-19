@@ -270,7 +270,7 @@ def test_ocr_chi_quan_tri_vien_va_chi_may_tho_cua_ho(phien, app_thu, may_khach, 
     admin2 = vao('admin2@gmail.com', 'admin')
     r2 = may_khach.post('/api/v1/quan-tri/may-tho', json={'ten': 'Máy thợ MAY-B'}, headers=admin2)
     d2 = may_khach.get('/api/v1/may-tho/cua-toi', params={'ten_may': 'MAY-A'}, headers=admin2).json()
-    assert d2['dich'] is None and 'Máy này (MAY-A) chưa chạy máy thợ' in d2['cau']
+    assert d2['dich'] is None and 'Máy thợ trên máy này (MAY-A) đăng ký bằng Gmail khác' in d2['cau'] and 'dang-ky' in d2['cau']
     # 19/11/2026: trang OCR (cung_may) — máy thợ trên máy đó của quản trị viên khác cũng được (máy chính chạy máy thợ bằng Gmail khác)
     d3 = may_khach.get('/api/v1/may-tho/cua-toi', params={'ten_may': 'MAY-A', 'cung_may': 'true'}, headers=admin2).json()
     assert (d3['dich']['id'], d3['dich']['may_nay'], d3['cau']) == (tb_id, True, '') and tb_id not in [m['id'] for m in d3['may']]
