@@ -2,8 +2,12 @@
 // (người dùng gặp: bấm đơn chỉ ra PDF, không nạp form) — chunk mới chưa từng được tải nên tai-lai-chunk.ts (chỉ bắt chunk tải lỗi)
 // không thấy. Máy chủ (trung_tam/routers/web.py) đưa MÃ BẢN DỰNG ở thẻ <meta name="banin-ban-web"> của index.html (mã của chính trang
 // đang chạy), header X-BaNin-Ban-Web của mọi trả lời /api/v1/* (trung-tam.ts gọi soBanWeb) và GET /api/v1/web/ban (hỏi khi tab được
-// hiện lại + mỗi NHIP_KIEM_MS khi tab đang hiện). Mã khác mã của trang → banWeb.moi; vỏ (AppShell) hiện thông báo nổi "Có bản mới" có
-// nút Tải lại. Tab vừa được hiện lại mà đã có bản mới và trang không còn việc dở (conViecDo — câu của useHoiRoiTrang) thì tự tải lại.
+// hiện lại + mỗi NHIP_KIEM_MS khi tab đang hiện). Mã khác mã của trang → banWeb.moi.
+// 19/11/2026 (người dùng: "sao nó cứ có cái thông báo version mới ấy nhỉ" — mỗi lần gộp PR đổi giao diện là đưa lên, cả chục lần một
+// ngày): có bản mới mà trang không còn việc dở (conViecDo — câu của useHoiRoiTrang) thì TỰ TẢI LẠI NGẦM — ngay khi tab vừa được hiện
+// lại, hoặc khi tab đang hiện mà người dùng đã RANH_MS không bấm / gõ / cuộn (không tải lại giữa lúc đang thao tác). Chỉ khi chưa tải
+// được mới báo (banWeb.bao → vỏ AppShell hiện thông báo nổi "Có bản mới" có nút Tải lại): trang còn việc dở, hoặc người dùng thao
+// tác liên tục quá CHO_BAO_MS (vẫn tự tải lại khi rảnh). Tab ẩn: không báo, hiện lại thì tải.
 // App trên máy (máy chủ giao diện 8501) không có thẻ meta → không theo dõi gì.
 import { reactive } from 'vue'
 
@@ -11,9 +15,14 @@ export const META_BAN = 'banin-ban-web'
 export const HEADER_BAN = 'X-BaNin-Ban-Web'
 export const TUYEN_BAN = '/api/v1/web/ban'
 export const NHIP_KIEM_MS = 5 * 60_000
+export const NHIP_THU_MS = 10_000                        // đã biết bản mới: mỗi nhịp này xem tải lại được chưa (không gọi mạng)
+export const RANH_MS = 30_000                            // không bấm / gõ / cuộn chừng này thì coi là rảnh → tải lại được
+export const CHO_BAO_MS = 2 * 60_000                     // thao tác liên tục quá chừng này kể từ lúc thấy bản mới → hiện thông báo
+const THAO_TAC = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
 
-/** goc: mã của trang đang chạy ('' = không phải bản web có mã — không so); moi: mã mới thấy trên máy chủ ('' = chưa có bản mới). */
-export const banWeb = reactive({ goc: '', moi: '' })
+/** goc: mã của trang đang chạy ('' = không phải bản web có mã — không so); moi: mã mới thấy trên máy chủ ('' = chưa có bản mới);
+ *  bao: chưa tự tải lại được → vỏ hiện thông báo "Có bản mới". */
+export const banWeb = reactive({ goc: '', moi: '', bao: false })
 
 /** Mã bản dựng của trang đang chạy (thẻ meta do máy chủ trung tâm chèn) → '' khi không có. */
 export function maBanTrang(doc: Pick<Document, 'querySelector'> | null = typeof document === 'undefined' ? null : document): string {
@@ -55,6 +64,13 @@ type MoiTruong = {
   conViecDo: () => boolean                       // trang còn việc chưa lưu → không tự tải lại
   hen: (f: () => void, ms: number) => unknown
   huyHen: (id: unknown) => void
+  bayGio: () => number
+  ngheThaoTac: (f: () => void) => () => void     // gọi f mỗi lần người dùng bấm / gõ / cuộn → hàm thôi nghe
+}
+
+function ngheThaoTacCuaSo(f: () => void) {
+  for (const loai of THAO_TAC) window.addEventListener(loai, f, { capture: true, passive: true })
+  return () => { for (const loai of THAO_TAC) window.removeEventListener(loai, f, { capture: true }) }
 }
 
 /** Bắt đầu theo dõi (vỏ gọi một lần khi là bản web) → hàm thôi theo dõi. Không có mã trang thì không làm gì. */
@@ -65,19 +81,39 @@ export function ganTheoDoiBanWeb(mt: Partial<MoiTruong> = {}): () => void {
   const conViecDo = mt.conViecDo ?? (() => false)
   const hen = mt.hen ?? ((f: () => void, ms: number) => setInterval(f, ms))
   const huyHen = mt.huyHen ?? ((id: unknown) => clearInterval(id as ReturnType<typeof setInterval>))
+  const bayGio = mt.bayGio ?? (() => Date.now())
   banWeb.goc = maBanTrang(doc)
   banWeb.moi = ''
+  banWeb.bao = false
   if (!banWeb.goc) return () => {}
+  let lanThaoTac = bayGio()
+  let thayMoi = ''                                         // mã bản mới đã tính giờ chờ
+  let lucThay = 0
+  // có bản mới: tải lại ngay khi được (vuaHien: tab vừa được hiện lại — người dùng chưa kịp thao tác), không thì báo khi cần
+  const thu = (vuaHien = false) => {
+    if (!banWeb.moi || doc.visibilityState !== 'visible') return
+    const nay = bayGio()
+    if (thayMoi !== banWeb.moi) { thayMoi = banWeb.moi; lucThay = nay }
+    if (conViecDo()) { banWeb.bao = true; return }
+    if (vuaHien || nay - lanThaoTac >= RANH_MS) { taiLai(); return }
+    if (nay - lucThay >= CHO_BAO_MS) banWeb.bao = true
+  }
   const khiHien = async () => {
     if (doc.visibilityState !== 'visible') return
     if (!banWeb.moi) await hoi()
-    if (banWeb.moi && !conViecDo()) taiLai()
+    thu(true)
   }
-  const id = hen(() => { if (doc.visibilityState === 'visible' && !banWeb.moi) void hoi() }, NHIP_KIEM_MS)
+  const idKiem = hen(() => {
+    if (doc.visibilityState === 'visible' && !banWeb.moi) void hoi().then(() => thu())
+  }, NHIP_KIEM_MS)
+  const idThu = hen(() => thu(), NHIP_THU_MS)
   const nghe = () => { void khiHien() }
   doc.addEventListener('visibilitychange', nghe)
+  const thoiNghe = (mt.ngheThaoTac ?? ngheThaoTacCuaSo)(() => { lanThaoTac = bayGio() })
   return () => {
     doc.removeEventListener('visibilitychange', nghe)
-    huyHen(id)
+    thoiNghe()
+    huyHen(idKiem)
+    huyHen(idThu)
   }
 }

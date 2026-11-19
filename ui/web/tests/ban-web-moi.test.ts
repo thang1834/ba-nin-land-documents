@@ -1,8 +1,10 @@
 // Báo có bản mới trên bản web (src/api/ban-web.ts): mã của trang từ thẻ meta máy chủ trung tâm chèn, so với header / GET /api/v1/web/ban,
-// tab hiện lại có bản mới thì tự tải khi không còn việc dở; app trên máy (không có meta) không theo dõi gì.
+// có bản mới thì tự tải lại ngầm khi không còn việc dở (tab vừa hiện lại / người dùng rảnh), chưa được mới báo (banWeb.bao);
+// app trên máy (không có meta) không theo dõi gì.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { _datMoiTruong, trungTam } from '../src/api/trung-tam'
-import { banWeb, ganTheoDoiBanWeb, HEADER_BAN, kiemBanWeb, maBanTrang, META_BAN, NHIP_KIEM_MS, soBanWeb, TUYEN_BAN } from '../src/api/ban-web'
+import { banWeb, CHO_BAO_MS, ganTheoDoiBanWeb, HEADER_BAN, kiemBanWeb, maBanTrang, META_BAN, NHIP_KIEM_MS, NHIP_THU_MS, RANH_MS, soBanWeb,
+  TUYEN_BAN } from '../src/api/ban-web'
 
 function trang(ma: string | null) {
   document.head.querySelectorAll(`meta[name="${META_BAN}"]`).forEach(m => m.remove())
@@ -29,7 +31,24 @@ function docGia(ma: string | null) {
   return d
 }
 
-afterEach(() => { trang(null); banWeb.goc = ''; banWeb.moi = '' })
+afterEach(() => { trang(null); banWeb.goc = ''; banWeb.moi = ''; banWeb.bao = false })
+
+/** Nhịp hẹn giả: giữ hàm theo số ms để test gọi tay; đồng hồ + thao tác người dùng giả. */
+function moiTruongGia() {
+  const nhip = new Map<number, () => void>()
+  const gio = { nay: 1_000_000 }
+  let thaoTac: () => void = () => {}
+  return {
+    nhip,
+    gio,
+    thaoTac: () => thaoTac(),
+    mt: {
+      hen: (f: () => void, ms: number) => { nhip.set(ms, f); return ms },
+      bayGio: () => gio.nay,
+      ngheThaoTac: (f: () => void) => { thaoTac = f; return () => { thaoTac = () => {} } },
+    },
+  }
+}
 
 describe('mã bản của bản web', () => {
   it('đọc mã của trang từ thẻ meta; không có meta → rỗng', () => {
@@ -96,16 +115,18 @@ describe('theo dõi bản mới', () => {
     expect(taiLai).toHaveBeenCalledTimes(1)
   })
 
-  it('còn việc dở → chỉ ghi bản mới (vỏ hiện thông báo), không tự tải; không có bản mới → không tải', async () => {
+  it('còn việc dở → chỉ ghi bản mới + báo (vỏ hiện thông báo), không tự tải; không có bản mới → không tải', async () => {
     const d = docGia('aaa')
     const taiLai = vi.fn()
     let co = false
     ganTheoDoiBanWeb({ doc: d, hen: () => 0, hoi: async () => (co ? soBanWeb('bbb') : false), taiLai, conViecDo: () => true })
     await d.hien()
     expect(banWeb.moi).toBe('')
+    expect(banWeb.bao).toBe(false)
     co = true
     await d.hien()
     expect(banWeb.moi).toBe('bbb')
+    expect(banWeb.bao).toBe(true)
     expect(taiLai).not.toHaveBeenCalled()
   })
 
@@ -121,14 +142,16 @@ describe('theo dõi bản mới', () => {
     expect(taiLai).toHaveBeenCalledTimes(1)
     thoi()
     expect(d.nghe.size).toBe(0)
+    expect(huyHen).toHaveBeenCalledTimes(2)
     expect(huyHen).toHaveBeenCalledWith(7)
   })
 
   it('định kỳ NHIP_KIEM_MS: chỉ hỏi khi tab đang hiện và chưa biết bản mới', () => {
     const d = docGia('aaa')
-    let nhip: () => void = () => {}
+    const g = moiTruongGia()
     const hoi = vi.fn(async () => false)
-    ganTheoDoiBanWeb({ doc: d, hen: (f, ms) => { expect(ms).toBe(NHIP_KIEM_MS); nhip = f; return 0 }, hoi, taiLai: vi.fn() })
+    ganTheoDoiBanWeb({ doc: d, ...g.mt, hoi, taiLai: vi.fn() })
+    const nhip = g.nhip.get(NHIP_KIEM_MS)!
     nhip()
     expect(hoi).not.toHaveBeenCalled()                                // tab ẩn
     d.visibilityState = 'visible'
@@ -137,5 +160,67 @@ describe('theo dõi bản mới', () => {
     soBanWeb('bbb')
     nhip()
     expect(hoi).toHaveBeenCalledTimes(1)
+  })
+
+  it('tab đang hiện, có bản mới, không việc dở: người dùng rảnh RANH_MS thì tự tải lại ngầm, không báo', () => {
+    const d = docGia('aaa')
+    d.visibilityState = 'visible'
+    const g = moiTruongGia()
+    const taiLai = vi.fn()
+    ganTheoDoiBanWeb({ doc: d, ...g.mt, hoi: vi.fn(async () => false), taiLai, conViecDo: () => false })
+    const thu = g.nhip.get(NHIP_THU_MS)!
+    thu()
+    expect(taiLai).not.toHaveBeenCalled()                            // chưa có bản mới
+    soBanWeb('bbb')                                                   // header của lời gọi vừa bấm
+    g.thaoTac()
+    thu()
+    expect(taiLai).not.toHaveBeenCalled()                            // vừa thao tác
+    g.gio.nay += RANH_MS
+    thu()
+    expect(taiLai).toHaveBeenCalledTimes(1)
+    expect(banWeb.bao).toBe(false)
+  })
+
+  it('người dùng thao tác liên tục: chờ CHO_BAO_MS rồi mới báo, vẫn tự tải khi rảnh; tab ẩn thì không báo', () => {
+    const d = docGia('aaa')
+    const g = moiTruongGia()
+    const taiLai = vi.fn()
+    ganTheoDoiBanWeb({ doc: d, ...g.mt, hoi: vi.fn(async () => false), taiLai, conViecDo: () => false })
+    const thu = g.nhip.get(NHIP_THU_MS)!
+    soBanWeb('bbb')
+    g.gio.nay += CHO_BAO_MS
+    thu()
+    expect(banWeb.bao).toBe(false)                                    // tab ẩn: chờ hiện lại
+    d.visibilityState = 'visible'
+    for (let t = 0; t < CHO_BAO_MS; t += NHIP_THU_MS) {
+      g.thaoTac()
+      thu()
+      g.gio.nay += NHIP_THU_MS
+    }
+    expect(taiLai).not.toHaveBeenCalled()
+    g.thaoTac()
+    thu()
+    expect(banWeb.bao).toBe(true)
+    g.gio.nay += RANH_MS
+    thu()
+    expect(taiLai).toHaveBeenCalledTimes(1)
+  })
+
+  it('việc dở xong (đã lưu) mà người dùng rảnh → tự tải lại', () => {
+    const d = docGia('aaa')
+    d.visibilityState = 'visible'
+    const g = moiTruongGia()
+    const taiLai = vi.fn()
+    let viecDo = true
+    ganTheoDoiBanWeb({ doc: d, ...g.mt, hoi: vi.fn(async () => false), taiLai, conViecDo: () => viecDo })
+    const thu = g.nhip.get(NHIP_THU_MS)!
+    soBanWeb('bbb')
+    g.gio.nay += RANH_MS
+    thu()
+    expect(banWeb.bao).toBe(true)
+    expect(taiLai).not.toHaveBeenCalled()
+    viecDo = false
+    thu()
+    expect(taiLai).toHaveBeenCalledTimes(1)
   })
 })
