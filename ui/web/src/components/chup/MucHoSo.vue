@@ -14,7 +14,7 @@ import { thongBao } from '../../api/thong-bao'
 import { trungTam } from '../../api/trung-tam'
 import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
-import { CHO, type DsTt, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
+import { CHO, type DsTt, duongAnhTrang, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
 import { cauDangGui, dongHoSo, guiLaiDuoc, khoaAnh, KHOA_THON_CHUP, trangNhom } from './chup'
 
 type Loai = 'GCN' | 'GT'
@@ -122,7 +122,7 @@ async function napAnh(h: HoSoTt) {
     const k = khoaAnh(t)
     if (anh[t.id]?.khoa === k) continue
     try {
-      const b = await trungTam.blob(`/api/v1/tiep-nhan/${h.id}/trang/${t.id}/anh?canh=320`)
+      const b = await trungTam.blob(duongAnhTrang(h.id, t, 320))
       if (hs.value?.id !== h.id) return
       const cu = anh[t.id]
       anh[t.id] = { khoa: k, url: URL.createObjectURL(b) }
