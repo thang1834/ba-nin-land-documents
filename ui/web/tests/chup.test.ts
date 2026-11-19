@@ -79,7 +79,7 @@ describe('phần thuần', () => {
 describe('đổi mã ghép', () => {
   beforeEach(() => datBase('/lam-viec/'))
 
-  it('thiết bị loại web, phiên của thẻ, trả địa bàn của mã', async () => {
+  it('thiết bị loại web, phiên chỉ của thẻ (không nhớ trên máy), trả địa bàn của mã', async () => {
     const gui: unknown[] = []
     _datFetchWeb(async (url, init) => {
       gui.push([String(url), JSON.parse(String(init?.body))])
@@ -89,6 +89,7 @@ describe('đổi mã ghép', () => {
     expect(gui[0]).toEqual(['/api/v1/dang-nhap/ma-ghep', { ma: MA, thiet_bi: { ten: tenThietBi(), loai: 'web' } }])
     expect(sessionStorage.getItem(KHOA_PHIEN)).toBe('p-dt')
     expect(localStorage.getItem(KHOA_THIET_BI)).toBe('51')
+    expect(localStorage.getItem(KHOA_PHIEN)).toBeNull()
   })
 })
 

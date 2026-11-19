@@ -3,10 +3,10 @@
 // - Phiên do APP Bá Nin trao: cửa sổ giao diện của app gọi lệnh `phien_trung_tam` (vo_app, capabilities/giao-dien.json) → địa chỉ máy
 //   chủ + chuỗi phiên + mã bản app. Mở giao diện bằng trình duyệt thường thì không có lệnh đó → `layPhien()` trả null, trang không hiện
 //   phần làm trên máy chủ trung tâm. Chuỗi phiên chỉ nằm trong bộ nhớ của trang, không ghi localStorage.
-// - Bản web (web.ts — trang dưới /lam-viec/ của chính máy chủ trung tâm): phiên do trang đăng nhập web ghi vào sessionStorage của thẻ,
-//   địa chỉ máy chủ = nguồn gốc của trang; 401 → bỏ phiên của thẻ, vỏ hiện lại màn đăng nhập.
+// - Bản web (web.ts — trang dưới /lam-viec/ của chính máy chủ trung tâm): phiên do trang đăng nhập web ghi (localStorage của máy; mã ghép:
+//   sessionStorage của thẻ), địa chỉ máy chủ = nguồn gốc của trang; 401 → bỏ phiên, vỏ hiện lại màn đăng nhập.
 // - Bản web TRONG APP Bá Nin 0.7.0 (cửa sổ app mở thẳng /lam-viec/): phiên lấy từ app bằng `phien_trung_tam` như trên — không đăng
-//   nhập Google trên trang, không ghi sessionStorage; địa chỉ vẫn là nguồn gốc của trang (cùng máy chủ, không cần CORS).
+//   nhập Google trên trang, không ghi localStorage / sessionStorage; địa chỉ vẫn là nguồn gốc của trang (cùng máy chủ, không cần CORS).
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
 // - Header X-BaNin-Ban-Web của mọi trả lời → so với mã bản của trang (ban-web.ts; chỉ bản web có mã, app trên máy bỏ qua).
 // - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).

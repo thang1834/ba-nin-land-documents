@@ -4,7 +4,7 @@
 // Ghép điện thoại của trang Tiếp nhận / Nhập đơn bằng camera thường → /lam-viec/chup?[muc=ho_so&]ghep=<mã>. Không vỏ, không thanh bên
 // (App.vue rẽ sang đây).
 // - Mã trên địa chỉ → POST /api/v1/dang-nhap/ma-ghep (web.ts dangNhapMaGhep): phiên của CÙNG người tạo mã, giữ trong sessionStorage của
-//   thẻ như bản web (F5 còn, đóng thẻ là hết) + địa bàn của mã; bỏ mã khỏi địa chỉ ngay (mã một lần).
+//   thẻ (F5 còn, đóng thẻ là hết — khác đăng nhập Google của bản web, nhớ trên máy) + địa bàn của mã; bỏ mã khỏi địa chỉ ngay (mã một lần).
 // - Bốn mục (UTabs, nhớ mục đang mở trong thẻ): Hồ sơ (MucHoSo — chụp GCN / GT cho trang Tiếp nhận), CCCD, ký (MucDon — vào đơn đang
 //   mở của trang Nhập đơn), Ký bù (MucKyBu — đơn đã lưu chưa ký), Tripod (MucTripod — máy tính bấm chụp). Mã của trang Tiếp nhận mở sẵn
 //   mục Hồ sơ (?muc=ho_so), của trang Nhập đơn mục CCCD, ký.
@@ -59,7 +59,7 @@ onMounted(async () => {
   await layPhien(true)
   tinhTrang.value = 'san'
 })
-// hết phiên giữa chừng (12 giờ, thiết bị bị thu hồi): quét mã mới
+// hết phiên giữa chừng (hết hạn, thiết bị bị thu hồi): quét mã mới
 watch(() => web.canDangNhap, het => { if (het) tinhTrang.value = 'can_ma' })
 </script>
 

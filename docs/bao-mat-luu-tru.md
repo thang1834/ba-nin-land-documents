@@ -96,7 +96,7 @@ Máy chủ trung tâm nghe Internet qua Caddy ở ba tên miền cùng trỏ v�
 
 **Còn để ý** (ghi cho các GĐ sau, chưa sửa ở GĐ9-4):
 
-- Loại thiết bị (`thiet_bi.loai`) do máy khách tự khai khi đăng nhập: hạn phiên riêng cho web (12 giờ, GĐ9-1) chỉ có tác dụng nếu trang web khai đúng `web` — muốn ép thì máy chủ phải tự nhận ra trang web (ví dụ client ID Google của ID token).
+- Loại thiết bị (`thiet_bi.loai`) do máy khách tự khai khi đăng nhập: hạn phiên riêng cho web (7 ngày tính từ lần dùng cuối — từ 19/11/2026; trước đó 12 giờ, GĐ9-1) chỉ có tác dụng nếu trang web khai đúng `web` — muốn ép thì máy chủ phải tự nhận ra trang web (ví dụ client ID Google của ID token).
 - Khung in đơn (`PrintFrame.vue`, `srcdoc` chạy script trong HTML đơn) kế thừa CSP của trang — **đã xử lý ở GĐ9-3** (16/11/2026): `CSP_WEB` thêm băm `'sha256-…'` của đúng hai biến thể script của `html_don` (`bao_mat.SCRIPT_XEM_TRUOC`, test so băm với script thật), không mở `'unsafe-inline'`.
 - Giới hạn đăng nhập tính theo IP: nhiều người sau cùng một mạng (một IP công cộng) đăng nhập dồn trong một phút có thể chạm giới hạn; máy chủ báo số giây phải đợi.
 
