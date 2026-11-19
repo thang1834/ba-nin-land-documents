@@ -23,7 +23,6 @@ import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/ImageViewer.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
-import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import BaoCaoTrungTam from '../components/ra_soat_ocr/BaoCaoTrungTam.vue'
@@ -449,12 +448,6 @@ const moGop = ref(false)
 const coChiaGop = computed(() => (ds.value?.che_do === 'local' && !ds.value.chi_ra_soat) || ds.value?.che_do === CHE_DO_TRUNG_TAM)
 const nguonChiaGopTt = taoNguonChiaGopTrungTam(() => bang.value?.phien_id ?? null)
 const nguonChiaGop = computed(() => (ds.value?.che_do === CHE_DO_TRUNG_TAM ? nguonChiaGopTt : nguonChiaGopMay))
-// 13/11/2026: cách làm của nút ? đã sang trang Hỏi đáp (nhóm huong_dan.NHOM_RA_SOAT) — nút ? dẫn tới đó; bản chỉ Rà soát không có trang
-// Hỏi đáp thì máy chủ ghép nhóm ấy vào ds.huong_dan
-const hoiDapLink = computed(() => {
-  const t = trangThai.khoiDong?.trang.find(x => x.ma === 'huong_dan')
-  return t ? { path: t.duong_dan, query: { nhom: 'Trang Rà soát OCR' } } : null
-})
 const menuChiaGop = [[
   { label: 'Chia phiên cho nhiều người', icon: bieuTuong('call_split'), onSelect: () => { moChia.value = true } },
   { label: 'So sánh / Gộp bảng trả về', icon: bieuTuong('call_merge'), onSelect: () => { moGop.value = true } },
@@ -835,7 +828,7 @@ function phim(e: KeyboardEvent) {
   else bamLuu(e.shiftKey ? 'ke' : 'luu')
 }
 // Phím / lệnh của trang trong hộp Phím tắt (`?`) và Ctrl K (api/phim-trang.ts); Ctrl/⌘ S = Lưu (Form: dòng đang mở; Bảng: cả hồ sơ)
-const NHOM_LUOI = 'Lưới (chế độ Bảng)', NHOM_ANH = 'Khung ảnh (cả khi đang gõ)'
+const NHOM_LUOI = 'Lưới (chế độ Bảng)', NHOM_ANH = 'Khung ảnh (cả khi đang gõ)', NHOM_ANH_BAM = 'Khung ảnh (bấm vào ảnh trước)'
 usePhimTrang(() => {
   if (!dong.value) return []
   const chung: PhimTrang[] = [
@@ -870,6 +863,15 @@ usePhimTrang(() => {
     { nhan: 'Phóng to / thu nhỏ', kbds: ['alt', '=', '-'], nhom: NHOM_ANH },
     { nhan: 'Vừa khung', kbds: ['alt', '0'], nhom: NHOM_ANH, chay: () => xem.value?.lam('fit') },
     { nhan: 'Xoay ảnh', kbds: ['alt', 'r'], nhom: NHOM_ANH, chay: () => xem.value?.lam('rot') },
+    // 19/11/2026: phím khi đã bấm vào ảnh (ImageViewer) — trước chỉ ghi ở bảng của nút ? (đã bỏ)
+    { nhan: 'Trang ảnh trước / sau', kbds: ['arrowleft', 'arrowright'], nhom: NHOM_ANH_BAM },
+    { nhan: 'Trang ảnh trước / sau', kbds: ['PgUp', 'PgDn'], nhom: NHOM_ANH_BAM },
+    { nhan: 'Phóng quanh con trỏ (cả lăn chuột)', kbds: ['+', '-'], nhom: NHOM_ANH_BAM },
+    { nhan: 'Vừa khung / kích thước thật', kbds: ['0', '1'], nhom: NHOM_ANH_BAM },
+    { nhan: 'Xoay 90°', kbds: ['r'], nhom: NHOM_ANH_BAM },
+    { nhan: 'Văn bản máy đọc của trang', kbds: ['t'], nhom: NHOM_ANH_BAM },
+    { nhan: 'Mở rộng khung phủ cửa sổ (Esc thu)', kbds: ['m'], nhom: NHOM_ANH_BAM },
+    { nhan: 'Toàn màn hình', kbds: ['f'], nhom: NHOM_ANH_BAM },
   ]
   return [...chung, ...bangPhim, ...anhPhim]
 })
@@ -1014,27 +1016,6 @@ const daLamNhan = computed(() => {
             <UTooltip text="Đổi bên form ↔ ảnh">
               <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" aria-label="Đổi bên form ↔ ảnh" @click="chia?.doiBen()" />
             </UTooltip>
-            <UPopover>
-              <UTooltip text="Hướng dẫn và phím tắt"><UButton :icon="bieuTuong('help')" color="neutral" variant="ghost" aria-label="Hướng dẫn" /></UTooltip>
-              <template #content>
-                <div class="flex max-h-[70vh] w-[34rem] flex-col gap-3 overflow-auto p-3 text-sm">
-                  <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-[var(--gtdd-vien)] pb-3">
-                    <span class="flex items-center gap-1"><UKbd value="meta" /><UKbd value="enter" /> Lưu</span>
-                    <span class="flex items-center gap-1"><UKbd value="meta" /><UKbd value="shift" /><UKbd value="enter" /> Lưu và sang dòng kế</span>
-                    <span class="flex items-center gap-1"><UKbd value="Tab" /> Sang ô kế</span>
-                    <span class="flex items-center gap-1"><UKbd value="alt" /><UKbd value="PgDn" /> Hồ sơ kế</span>
-                    <span class="flex items-center gap-1"><UKbd value="alt" /><UKbd value="b" /> Form ↔ Bảng</span>
-                    <span class="flex items-center gap-1"><UKbd value="?" /> Mọi phím tắt (lưới, khung ảnh…)</span>
-                    <!-- 12/11/2026: Alt+1 / 2 / 3 đặt trạng thái theo thứ tự ba nút trên form (không lưu) -->
-                    <span v-for="(t, i) in DS_TT" :key="t" class="flex items-center gap-1"><UKbd value="alt" /><UKbd :value="String(i + 1)" /> {{ t }}</span>
-                  </div>
-                  <ULink v-if="hoiDapLink" :to="hoiDapLink" class="flex items-center gap-1.5 font-medium underline underline-offset-2">
-                    <UIcon :name="bieuTuong('help')" class="size-4" /> Cách làm: xem Hỏi đáp → Trang Rà soát OCR
-                  </ULink>
-                  <MarkdownNhe :cau="ds.huong_dan" />
-                </div>
-              </template>
-            </UPopover>
           </div>
 
           <!-- 12/11/2026: bộ lọc mặc định (chỉ Chưa kiểm) mà không còn dòng chưa kiểm = đã rà soát xong, không phải "không khớp bộ lọc" -->
