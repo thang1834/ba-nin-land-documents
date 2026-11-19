@@ -17,7 +17,7 @@
 // đăng nhập (DangNhapWeb); có phiên → danh sách trang cố định (TRANG_WEB; + Quản trị cho quản trị viên), địa bàn = danh sách được cấp
 // trên máy chủ (ô ChonDiaBanWeb),
 // thanh bên có Gmail + Đăng xuất. Hết phiên giữa chừng (401 ở bất kỳ lời gọi nào) → về màn đăng nhập.
-// Bản web trong app Bá Nin 0.7.0 (trongAppWeb): phiên do app trao (không sessionStorage); app chưa có phiên → màn đăng nhập của bản web
+// Bản web trong app Bá Nin 0.7.0 (trongAppWeb): phiên do app trao (không localStorage); app chưa có phiên → màn đăng nhập của bản web
 // chỉ có nút xin app đăng nhập; có thêm trang Cài đặt (khối App Bá Nin).
 // Bản web có bản mới (api/ban-web.ts — máy chủ trung tâm đã lên bản dựng khác trang đang chạy): thông báo nổi "Có bản mới" không tự
 // tắt, nút Tải lại; tab vừa được hiện lại mà trang không còn việc dở (conViecDo) thì tự tải lại.
@@ -115,7 +115,7 @@ async function khoiDongBanWeb() {
   loi.value = ''
   sanSang.value = false
   const trongApp = trongAppWeb()
-  // trong app: phiên của app (lệnh phien_trung_tam); trình duyệt: phiên của thẻ (sessionStorage)
+  // trong app: phiên của app (lệnh phien_trung_tam); trình duyệt: phiên nhớ trên máy (localStorage) hoặc của thẻ (mã ghép)
   if (trongApp ? !(await layPhien(true)) : !phienWeb()) {
     web.canDangNhap = true
     return

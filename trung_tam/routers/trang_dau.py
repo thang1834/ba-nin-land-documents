@@ -20,7 +20,7 @@ MAU = Template((Path(__file__).resolve().parents[1] / 'trang_dau.html').read_tex
 CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 # Dòng giải thích nút Vào làm việc trong mục "dùng cái nào" dưới ba nút — chỉ khi có bản web (cùng điều kiện với nút).
 DONG_WEB = ('<li><b>Vào làm việc</b>: làm ngay trên trình duyệt, không cài gì. Đăng nhập bằng Gmail đã được quản trị viên cấp quyền; '
-            'phiên hết khi đóng thẻ trình duyệt hoặc sau 12 giờ.</li>')
+            'máy nhớ đăng nhập, bỏ không dùng quá 7 ngày hoặc bấm Đăng xuất mới phải đăng nhập lại.</li>')
 
 
 def _nut(request, nen, ten, kieu, lop=''):

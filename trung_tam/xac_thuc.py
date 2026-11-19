@@ -7,7 +7,10 @@ khóa (không tự đăng ký: admin thêm người). Máy chủ cấp một chu
 
 Mỗi yêu cầu (nguoi_hien_tai): phiên chưa đăng xuất, chưa hết hạn, thiết bị chưa bị thu hồi, người chưa bị khóa — kiểm lại từ CSDL mỗi
 lần, nên thu hồi thiết bị / khóa người có hiệu lực ngay ở yêu cầu kế tiếp. Header X-BaNin-Ban (mã số bản app) thấp hơn
-cau_hinh.ban_toi_thieu → 426 can_cap_nhat."""
+cau_hinh.ban_toi_thieu → 426 can_cap_nhat.
+
+Hạn phiên: app `cau_hinh.han_phien_ngay` ngày tính từ lúc đăng nhập; bản web (thiết bị `web`) `cau_hinh.han_phien_web_gio` giờ tính từ
+lần dùng cuối — mỗi yêu cầu đẩy hạn ra lại (ghi tối đa một lần mỗi CHAM_GIA_HAN), bỏ máy quá hạn đó mới phải đăng nhập lại."""
 
 import hashlib
 import secrets
@@ -25,6 +28,7 @@ from trung_tam.loi import CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, KHONG_DU_
 
 HEADER_BAN = 'X-BaNin-Ban'
 CHAM_DUNG_CUOI = timedelta(minutes=5)       # ghi lần dùng cuối của thiết bị tối đa 5 phút một lần, không ghi mỗi yêu cầu
+CHAM_GIA_HAN = timedelta(hours=1)           # phiên web: đẩy hạn ra lại tối đa một lần mỗi giờ
 # Thiết bị `tho` (khóa máy thợ — trung_tam/may_tho.py) chỉ gọi được đúng các tuyến (phương thức, mẫu đường dẫn) máy thợ cần: khóa nằm
 # trên máy chạy không người trông, lộ khóa không được thành lộ quyền quản trị (thêm người, cấp quyền, hủy việc, nhập đè bảng / sổ…).
 TUYEN_CUA_THO = frozenset({
@@ -162,6 +166,11 @@ def _nguoi(request, phien, ban):
         raise LoiApi(403, KHONG_DU_QUYEN, 'Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi.')
     phien.execute(update(M.ThietBi).where(M.ThietBi.id == tb.id, M.ThietBi.dung_cuoi_luc < func.now() - CHAM_DUNG_CUOI)
                   .values(dung_cuoi_luc=func.now(), **({'ban_app': ban} if ban is not None else {})))
+    if tb.loai == 'web':
+        han = timedelta(hours=request.app.state.cau_hinh.han_phien_web_gio)
+        phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.id == pdn.id,
+                                                    M.PhienDangNhap.het_han_luc < func.now() + han - CHAM_GIA_HAN)
+                      .values(het_han_luc=func.now() + han))
     return NguoiHienTai(nd, tb, pdn.id)
 
 
