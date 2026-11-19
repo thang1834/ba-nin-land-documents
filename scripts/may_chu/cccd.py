@@ -737,21 +737,36 @@ def _vi_tri_qr(xam):
     return None
 
 
-def _xoay_dung(the):
-    """Ảnh thẻ nằm ngang → xoay 180° nếu đang lộn ngược (học direction_net của CamScanner, bằng dấu hiệu của chính CCCD): mặt sau có ba
-    dòng MRZ ở phần dưới; mặt trước (thẻ gắn chip, thẻ căn cước) có mã QR ở góc phải trên. Không thấy dấu hiệu nào → giữ nguyên."""
+def _lon_nguoc(the):
+    """Ảnh thẻ nằm ngang đang lộn ngược? (học direction_net của CamScanner, bằng dấu hiệu của chính CCCD): mặt sau có ba dòng MRZ ở
+    phần dưới; mặt trước (thẻ gắn chip, thẻ căn cước) có mã QR ở góc phải trên. Không thấy dấu hiệu nào → False."""
     cv2, _ = _cv()
     xam = cv2.cvtColor(the, cv2.COLOR_BGR2GRAY)
     dong = _dong_mrz(xam)
     duoi, tren = sum(y > 0.55 for y in dong), sum(y < 0.45 for y in dong)
     if duoi >= 2 and not tren:
-        return the
+        return False
     if tren >= 2 and not duoi:
-        return cv2.rotate(the, cv2.ROTATE_180)
+        return True
     qr = _vi_tri_qr(xam)
-    if qr and qr[0] < 0.45 and qr[1] > 0.55:
-        return cv2.rotate(the, cv2.ROTATE_180)
-    return the
+    return bool(qr and qr[0] < 0.45 and qr[1] > 0.55)
+
+
+def _xoay_dung(the):
+    """Ảnh thẻ nằm ngang → xoay 180° nếu đang lộn ngược (_lon_nguoc)."""
+    cv2, _ = _cv()
+    return cv2.rotate(the, cv2.ROTATE_180) if _lon_nguoc(the) else the
+
+
+def xoay_the(the):
+    """Ảnh thẻ đã cắt (BGR) → số độ xoay theo chiều kim đồng hồ (0 / 90 / 180 / 270) cho thẻ nằm ngang, đúng chiều — như quet_the làm
+    với CCCD của đơn: thẻ dọc thì quay ngang ngược chiều kim đồng hồ, rồi lộn ngược thì thêm 180° (_lon_nguoc). Trang GT của hồ sơ tiếp
+    nhận (trung_tam/tiep_nhan.nhan_trang, 19/11/2026) ghi số này vào tn_trang.xoay — ảnh gốc không đổi."""
+    cv2, _ = _cv()
+    do = 0
+    if the.shape[0] > the.shape[1]:
+        the, do = cv2.rotate(the, cv2.ROTATE_90_COUNTERCLOCKWISE), 270
+    return (do + 180) % 360 if _lon_nguoc(the) else do
 
 
 # ---- làm rõ (Bá Nin Quét ImageEnhancer color2, port numpy)
