@@ -8,14 +8,14 @@ import { tinhTrangMayTho, type TinhTrangMayTho } from './may-tho'
 
 export const NHIP_MAY_THO_MS = 30_000
 
-export function useMayThoCuaToi() {
+export function useMayThoCuaToi(cungMay = false) {
   const tt = ref<TinhTrangMayTho | null>(null)
   const tenMay = ref('')
   let hen: ReturnType<typeof setInterval> | undefined
   let dung = false
   async function nap() {
     try {
-      tt.value = await tinhTrangMayTho(tenMay.value)
+      tt.value = await tinhTrangMayTho(tenMay.value, cungMay)
     } catch { /* mất mạng: giữ lần trước, lượt sau hỏi lại */ }
   }
   void (async () => {
