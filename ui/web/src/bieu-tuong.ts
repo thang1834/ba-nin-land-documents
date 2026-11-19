@@ -82,6 +82,7 @@ export const BIEU_TUONG = {
   search: 'material-symbols-light:search',
   done_all: 'material-symbols-light:done-all',
   smartphone: 'material-symbols-light:smartphone-outline',
+  send_to_mobile: 'material-symbols-light:send-to-mobile-outline',   // Tiếp nhận: Cho điện thoại khác chụp (19/11/2026)
   stop_circle: 'material-symbols-light:stop-circle-outline',
   drive_file_move: 'material-symbols-light:drive-file-move-outline',
   keyboard: 'material-symbols-light:keyboard-outline',
