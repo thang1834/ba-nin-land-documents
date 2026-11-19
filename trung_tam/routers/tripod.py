@@ -9,7 +9,8 @@ service), dùng nguyên lớp Tripod của scripts/may_chu/tripod.py: long-poll,
 Điện thoại (quyền sửa ở địa bàn):
 POST /api/v1/dia-ban/{id}/tripod/bat         {rong?, cao?, kieu?: anh | khung} → {ok, thay: tên máy tripod bị thay | ''}
 POST /api/v1/dia-ban/{id}/tripod/tat
-GET  /api/v1/dia-ban/{id}/tripod/lenh        long-poll ≤ 25 s → {lenh: {id, kieu: ho_so | don, nhan} | null}; điện thoại khác vừa bật → 409
+GET  /api/v1/dia-ban/{id}/tripod/lenh        long-poll ≤ 25 s → {lenh: {id, kieu: ho_so | don, nhan} | null}; điện thoại khác vừa bật → 409;
+                                             chưa có máy tripod (máy chủ vừa khởi động lại) → nhận điện thoại đang hỏi làm máy tripod
 POST /api/v1/tripod/lenh/{lenh_id}/anh        multipart anh (+ kieu: anh | khung) → {ok, nhan, anh_goc}; lệnh hết hạn → 409
 POST /api/v1/tripod/lenh/{lenh_id}/loi        {loi} — điện thoại không chụp được, báo ngay cho máy tính đang chờ
 Máy tính:
@@ -119,8 +120,13 @@ async def lenh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: 
     _dia_ban(phien, ai, id_)
     tb = ai.thiet_bi.id
     _nha(phien)
-    tp = _cua(request.app, id_, ai.nguoi.id, tao=False)
-    if tp is None or not tp.la(tb):
+    tp = _cua(request.app, id_, ai.nguoi.id)
+    if tp.tb is None:
+        # chưa có máy tripod nào của tài khoản này: trạng thái chỉ nằm trong bộ nhớ, máy chủ vừa khởi động lại (đưa bản mới) là mất —
+        # điện thoại vẫn đang chờ lệnh thì nhận lại làm máy tripod (cỡ ảnh không còn), không báo "điện thoại khác vừa bật" rồi đuổi ra
+        # (19/11/2026 thử trên S22). Máy tự Tắt thì vòng hỏi lệnh của nó đã dừng, không gọi lại tuyến này.
+        tp.bat(_tb(ai))
+    if not tp.la(tb):
         raise LoiApi(409, 'bi_thay', TP.CAU_BI_THAY)
     tp.vao_cho()
     try:
