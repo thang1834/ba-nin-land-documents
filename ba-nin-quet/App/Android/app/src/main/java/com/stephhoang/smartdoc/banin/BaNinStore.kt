@@ -27,8 +27,9 @@ class BaNinStore(private val dir: File) {
         /** Tên địa bàn máy chủ đang làm (chỉ để hiện). */
         val area: String = "",
         val village: String? = null,
-        /** Tự gửi hồ sơ mới chụp về máy chủ. */
-        val autoSend: Boolean = false,
+        /** Tự gửi hồ sơ mới chụp về máy chủ — mặc định bật (19/11/2026, người dùng: "hồ sơ scan thì lưu ở máy, có mạng thì upload
+         *  lên"); tắt được ở Cài đặt → Tài khoản. */
+        val autoSend: Boolean = true,
         /** Phiên của máy chủ trung tâm (`Authorization: Bearer`). */
         val token: String? = null,
         /** Địa bàn trên máy chủ trung tâm (id). */
@@ -68,6 +69,12 @@ class BaNinStore(private val dir: File) {
         val cancelled get() = state == "huy"
     }
 
+    companion object {
+        /** Đánh dấu file ghép nối ghi từ bản có Tự gửi bật sẵn: file cũ hơn (Tự gửi tắt sẵn) đọc ra Tự gửi bật — bật một lần khi lên
+         *  bản này; tắt lại sau đó thì giữ tắt. */
+        private const val AUTO_SEND_ON_BY_DEFAULT = "autoSendOnByDefault"
+    }
+
     private val settingsFile = File(dir, "ghep_noi.json")
     private val linksFile = File(dir, "lien_ket.json")
 
@@ -77,13 +84,14 @@ class BaNinStore(private val dir: File) {
         val o = Json.parseToJsonElement(settingsFile.readText()).jsonObject
         if (o.b("central") != true) return@runCatching Settings()
         Settings(BaNinProtocol.currentServer(o.s("baseUrl")), o.s("deviceName") ?: "", o.s("area") ?: "", o.s("village"),
-            o.b("autoSend") ?: false, o.s("token"), o.s("areaId")?.toLongOrNull(), o.s("deviceId")?.toLongOrNull(), o.s("email") ?: "")
+            if (o.b(AUTO_SEND_ON_BY_DEFAULT) == true) o.b("autoSend") ?: true else true, o.s("token"), o.s("areaId")?.toLongOrNull(), o.s("deviceId")?.toLongOrNull(), o.s("email") ?: "")
     }.getOrDefault(Settings())
 
     @Synchronized fun save(s: Settings) {
         val o = JsonObject(listOfNotNull(
             s.baseUrl?.let { "baseUrl" to JsonPrimitive(it) }, "deviceName" to JsonPrimitive(s.deviceName), "area" to JsonPrimitive(s.area),
             s.village?.let { "village" to JsonPrimitive(it) }, "autoSend" to JsonPrimitive(s.autoSend),
+            AUTO_SEND_ON_BY_DEFAULT to JsonPrimitive(true),
             "central" to JsonPrimitive(true), s.token?.let { "token" to JsonPrimitive(it) },
             s.areaId?.let { "areaId" to JsonPrimitive(it.toString()) }, s.deviceId?.let { "deviceId" to JsonPrimitive(it.toString()) },
             "email" to JsonPrimitive(s.email)).toMap())
