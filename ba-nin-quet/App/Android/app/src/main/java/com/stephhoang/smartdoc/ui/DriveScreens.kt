@@ -131,7 +131,7 @@ fun DriveUploadBar(model: AppModel, batchId: java.util.UUID) {
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(r.place, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Đã tải ${rep.uploaded.size} file, ${rep.already.size} file đã có sẵn trên Drive.")
-                    if (r.skipped > 0) Text("${r.skipped} hồ sơ chưa có seri nên chưa tải.", color = Orange)
+                    if (r.skipped > 0) Text(if (r.forms) "${r.skipped} đơn chưa đủ mã / thôn nên chưa tải." else "${r.skipped} hồ sơ chưa có seri nên chưa tải.", color = Orange)
                     if (rep.conflicts.isNotEmpty()) {
                         Text("${rep.conflicts.size} file trên Drive cùng tên nhưng khác nội dung (không ghi đè):", color = Orange, fontWeight = FontWeight.SemiBold)
                         rep.conflicts.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
