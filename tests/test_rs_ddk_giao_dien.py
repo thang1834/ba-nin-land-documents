@@ -54,6 +54,8 @@ def test_hang_form_va_nhan_anh_dong_don(dia_ban_tam):
     assert image_viewer.nhan_loai({'C': 'DH 1', '_ma_ho_so': 'HS1'}, 'gcn') == 'GCN'
     config.luu_ma_xa('01234')
     assert ra_soat.c_dong_don({'T': '5', 'U': '12'}, {}) == 'CHUACOGIAY_01234_5_12' and ra_soat.c_dong_don({'T': ''}, {'U': '12'}) == ''
+    assert ra_soat.c_dong_don({'V': '105'}, {'T': '5', 'U': '12', 'W': '7'}) == 'CHUACOGIAY_01234_105_7'      # V/W thắng T/U (19/11/2026)
+    assert ra_soat.c_dong_don({'V': ''}, {'T': '5', 'U': '12', 'W': '7'}) == 'CHUACOGIAY_01234_5_12'
 
 
 def test_build_argv_buoc4_loai_ddk(dia_ban_tam, monkeypatch):

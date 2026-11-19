@@ -849,14 +849,15 @@ def ap_dung_dia_chi_bddc(row):
     xã (ocr/dia_chi.ma_xa); V/W từ T/U khi còn trống (to_thua_bddc — xã cũ lấy từ địa chỉ thửa máy đọc '_dia_chi_goc'; lý do V không
     tính được ở '_ly_do_vw'). Gọi ở Bước 4 (dòng máy đọc) và gọi lại ở Bước 5 sau khi ghép giá trị người kiểm (X/T/U có thể đã sửa).
     Dòng đơn ĐKĐĐ (ocr/don_dkdd.la_dong_ddk, 05/11/2026): tờ/thửa trên đơn đã là bản đồ địa chính nên KHÔNG quy đổi V/W (giữ ô người
-    kiểm điền, máy để trống); C tính lại từ mã xã + T + U (người kiểm sửa tờ/thửa → C đổi theo; thiếu → C trống)."""
+    kiểm điền, máy để trống); C tính lại từ mã xã + V + W, V/W thiếu thì T + U (don_dkdd.c_dong — người kiểm sửa → C đổi theo; thiếu cả
+    hai cặp → C trống)."""
     from ocr import don_dkdd
     row.setdefault('_dia_chi_goc', row.get('X') or '')
     row['X'] = dia_chi.goc(row.get('X'))
     row['B'] = dia_chi.ma_xa(row['X'] or row['_dia_chi_goc'])
     row['_ly_do_vw'] = ''
     if don_dkdd.la_dong_ddk(row):
-        row['C'] = don_dkdd.c_tu_to_thua(row['B'], row.get('T'), row.get('U'))
+        row['C'] = don_dkdd.c_dong(row['B'], row.get('V'), row.get('W'), row.get('T'), row.get('U'))
         return row
     if row.get('V') in ('', None) and row.get('W') in ('', None):
         row['V'], row['W'], row['_ly_do_vw'] = to_thua_bddc(row.get('T'), row.get('U'), row['_dia_chi_goc'])

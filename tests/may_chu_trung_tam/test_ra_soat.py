@@ -226,6 +226,10 @@ def test_dong_don_c_tinh_theo_ma_xa_cua_dia_ban(may_khach, vao, dia_ban, bang):
     d = _theo_ma(_doc(may_khach, h, bang))[f'{MA_DON}#1']
     kq = _luu(may_khach, h, d, {'U': '68', 'C': 'trình duyệt gửi bừa'}).json()
     assert kq['dong']['C'] == 'CHUACOGIAY_01234_5_68' and kq['thong_bao'] == f'Đã lưu {MA_DON}#1 — C thành CHUACOGIAY_01234_5_68'
+    b = _doc(may_khach, h, bang)
+    assert b['ma_xa'] == '01234'                                                                        # trang tính C khi gõ V / W
+    kq = _luu(may_khach, h, _theo_ma(b)[f'{MA_DON}#1'], {'V': '105', 'W': '7'}).json()                  # 19/11/2026: C theo V/W
+    assert kq['dong']['C'] == 'CHUACOGIAY_01234_105_7'
 
 
 def test_hai_nguoi_sua_cung_dong_nguoi_sau_409_khac_dong_thi_khong_cham_nhau(may_khach, vao, dia_ban, bang):

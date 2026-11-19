@@ -83,6 +83,13 @@ def c_tu_to_thua(ma_xa, t, u):
     return ma_ho_so(ma_xa, t, u) if ma_xa and t and u else ''
 
 
+def c_dong(ma_xa, v, w, t, u):
+    """C của dòng đơn (19/11/2026, người dùng: "CHUACOGIAY_MASA_SOTOBDDC_SOTHUABDĐC, lấy … ở cột V và W"): V, W (tờ / thửa bản đồ địa
+    chính) hợp lệ cả hai → mã theo V/W; thiếu một trong hai → theo T/U như trước (người dùng chốt: "Lấy T / U thay")."""
+    v, w = validate.so_to_thua(v), validate.so_to_thua(w)
+    return c_tu_to_thua(ma_xa, v, w) if v and w else c_tu_to_thua(ma_xa, t, u)
+
+
 def ma_tu_don(ma_xa, don):
     """Mã hồ sơ của một đơn (parse_don_pages): mã của thửa ĐẦU TIÊN có đủ tờ + thửa — bảng danh sách có thể bỏ trống ô Tờ ở vài hàng
     (đơn Chợ Sa 10/11/2026); không thửa nào đủ → '' (Bước 4 đặt mã tạm)."""
