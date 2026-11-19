@@ -10,6 +10,8 @@ export interface CaiDat {
   mayChu: string
   /** Thiết bị máy chủ đã cấp cho máy này ở lần đăng nhập trước — gửi lại để dùng tiếp thiết bị đó. */
   thietBiId: number | null
+  /** Lúc bản web tải sẵn bản đồ xong (ISO, '' = chưa) — bản web ghi bằng lệnh bao_ban_do_ngoai_tuyen (src-tauri/src/ngoai_tuyen.rs). */
+  banDoNgoaiTuyen?: string
 }
 
 export interface Nguoi { email: string, ho_ten: string, vai: 'admin' | 'nhan_vien' }
@@ -21,8 +23,19 @@ const TEP = 'cai_dat.json'
 
 export async function docCaiDat(): Promise<CaiDat> {
   const kho = await load(TEP)
-  return { mayChu: (await kho.get<string>('mayChu')) ?? '', thietBiId: (await kho.get<number>('thietBiId')) ?? null }
+  return { mayChu: (await kho.get<string>('mayChu')) ?? '', thietBiId: (await kho.get<number>('thietBiId')) ?? null,
+    banDoNgoaiTuyen: (await kho.get<string>('banDoNgoaiTuyen')) ?? '' }
 }
+
+/** Bỏ mốc bản đồ đã tải sẵn (đăng xuất — bản web đã xóa dữ liệu lưu của nó). */
+export async function xoaBanDoNgoaiTuyen(): Promise<void> {
+  const kho = await load(TEP)
+  await kho.delete('banDoNgoaiTuyen')
+  await kho.save()
+}
+
+/** Câu lỗi của lệnh `toi` khi không tới được máy chủ (src-tauri/src/dang_nhap.rs MAT_KET_NOI — giữ đúng từng chữ). */
+export const MAT_KET_NOI = 'Không kết nối được máy chủ trung tâm — kiểm tra mạng và địa chỉ ở thẻ Cài đặt.'
 
 export async function ghiCaiDat(c: CaiDat): Promise<void> {
   const kho = await load(TEP)
@@ -31,8 +44,8 @@ export async function ghiCaiDat(c: CaiDat): Promise<void> {
   await kho.save()
 }
 
-/** Cửa sổ chuyển trang sang bản web của máy chủ trung tâm (`<máy chủ>/lam-viec/`). */
-export const vaoGiaoDien = () => invoke<void>('vao_giao_dien')
+/** Cửa sổ chuyển trang sang bản web của máy chủ trung tâm (`<máy chủ>/lam-viec/`); `trang` 'ban_do': thẳng trang Bản đồ (mất mạng). */
+export const vaoGiaoDien = (trang?: 'ban_do') => invoke<void>('vao_giao_dien', trang ? { trang } : {})
 
 /** Việc bản web xin trang của app làm (src-tauri/src/vao.rs `ve_vo` — cửa sổ chuyển về trang của app kèm ?viec=…&du_lieu=…). */
 export type ViecVo = 'dang_nhap' | 'dang_xuat' | 'cap_nhat' | 'doi_may_chu'

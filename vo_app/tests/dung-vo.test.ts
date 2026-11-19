@@ -14,6 +14,8 @@ const gia = vi.hoisted(() => ({
   banApp: vi.fn(),
   kiemCapNhat: vi.fn(),
   caiCapNhat: vi.fn(),
+  xoaBanDoNgoaiTuyen: vi.fn(),
+  MAT_KET_NOI: 'Không kết nối được máy chủ trung tâm — kiểm tra mạng và địa chỉ ở thẻ Cài đặt.',
 }))
 vi.mock('../src/tauri', () => gia)
 
@@ -22,13 +24,14 @@ import { MAY_CHU_CU, MAY_CHU_MAC_DINH, taoVo } from '../src/dung-vo'
 const TOI = { nguoi: { email: 'a@gmail.com', ho_ten: 'A', vai: 'nhan_vien' }, quyen: [] }
 
 beforeEach(() => {
-  for (const f of Object.values(gia)) f.mockReset()
+  for (const f of Object.values(gia)) if (typeof f === 'function') f.mockReset()
   gia.docCaiDat.mockResolvedValue({ mayChu: 'https://banin.example.vn', thietBiId: 7 })
   gia.ghiCaiDat.mockResolvedValue(undefined)
   gia.banApp.mockResolvedValue('0.7.0')
   gia.toi.mockResolvedValue(TOI)
   gia.vaoGiaoDien.mockResolvedValue(undefined)
   gia.kiemCapNhat.mockResolvedValue({ ban_moi: null, ghi_chu: '' })
+  gia.xoaBanDoNgoaiTuyen.mockResolvedValue(undefined)
 })
 
 describe('mở app', () => {
@@ -54,6 +57,34 @@ describe('mở app', () => {
     const vo = taoVo()
     await vo.nap()
     expect(vo.tt).toMatchObject({ man: 'dang_nhap', toi: null, loiTaiKhoan: 'Không kết nối được máy chủ trung tâm — kiểm tra mạng rồi thử lại.' })
+  })
+
+  it('mất mạng mà bản web đã tải sẵn bản đồ: mở thẳng trang Bản đồ đã lưu', async () => {
+    gia.docCaiDat.mockResolvedValue({ mayChu: 'https://banin.example.vn', thietBiId: 7, banDoNgoaiTuyen: '2026-11-19T08:00:00.000Z' })
+    gia.toi.mockRejectedValue(gia.MAT_KET_NOI)
+    const vo = taoVo()
+    await vo.nap()
+    expect(gia.vaoGiaoDien).toHaveBeenCalledWith('ban_do')
+    expect(vo.tt.man).toBe('da_vao')
+  })
+
+  it('mất mạng, chưa tải sẵn bản đồ lần nào / lỗi khác: màn đăng nhập như cũ', async () => {
+    gia.toi.mockRejectedValue(gia.MAT_KET_NOI)
+    const vo = taoVo()
+    await vo.nap()
+    expect(vo.tt.man).toBe('dang_nhap')
+    gia.docCaiDat.mockResolvedValue({ mayChu: 'https://banin.example.vn', thietBiId: 7, banDoNgoaiTuyen: '2026-11-19T08:00:00.000Z' })
+    gia.toi.mockRejectedValue('App đã cũ — cập nhật bản mới rồi mở lại.')
+    const vo2 = taoVo()
+    await vo2.nap()
+    expect(vo2.tt.man).toBe('dang_nhap')
+    expect(gia.vaoGiaoDien).not.toHaveBeenCalled()
+  })
+
+  it('nút Thử lại (sự kiện chuột làm tham số) mở gốc bản web, không phải trang Bản đồ', async () => {
+    const vo = taoVo()
+    await (vo.vao as (e: unknown) => Promise<void>)(new MouseEvent('click'))
+    expect(gia.vaoGiaoDien).toHaveBeenCalledWith()
   })
 
   it('máy chưa có cài đặt: dùng máy chủ gắn sẵn và ghi lại; máy đã lưu địa chỉ thì giữ nguyên', async () => {
@@ -162,6 +193,7 @@ describe('việc bản web xin (ve_vo → cửa sổ chuyển về trang của a
     gia.dangXuat.mockRejectedValue('Không kết nối được máy chủ trung tâm — kiểm tra mạng rồi thử lại.')
     await vo.lamYeuCau({ viec: 'dang_xuat', du_lieu: '' })
     expect(gia.dangXuat).toHaveBeenCalledWith('https://banin.example.vn')
+    expect(gia.xoaBanDoNgoaiTuyen).toHaveBeenCalledOnce()          // mốc bản đồ đã lưu là của phiên vừa đăng xuất
     expect(vo.tt).toMatchObject({ man: 'dang_nhap', toi: null })
   })
 

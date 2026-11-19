@@ -1,0 +1,173 @@
+// Bản đồ không cần mạng trong cửa sổ app (src/api/ngoai-tuyen.ts, tai-san-ban-do.ts, trung-tam.ts goiCoLuu) — Cache Storage giả.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { _datMoiTruong, trungTam } from '../src/api/trung-tam'
+import {
+  _datMoiTruongNgoaiTuyen, docBanLuu, duongLuu, KHO_API, KHO_VO, khoaLuu, luuLoiDap, ngoaiTuyen, xoaNgoaiTuyen,
+} from '../src/api/ngoai-tuyen'
+import { taiSanBanDo } from '../src/api/tai-san-ban-do'
+import { LoiApi } from '../src/api/client'
+
+const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
+const BD = '/api/v1/dia-ban/3/ban-do'
+
+/** Cache Storage giả: tên kho → (khóa → [thân, header]). */
+function khoGia() {
+  const cac = new Map<string, Map<string, { than: string; h: [string, string][] }>>()
+  const khoa = (k: RequestInfo | URL) => (typeof k === 'string' ? k : k instanceof URL ? k.href : k.url)
+  const mo = (ten: string) => {
+    if (!cac.has(ten)) cac.set(ten, new Map())
+    const m = cac.get(ten)!
+    return {
+      async match(k: RequestInfo | URL) {
+        const v = m.get(khoa(k))
+        return v ? new Response(v.than, { headers: v.h }) : undefined
+      },
+      async put(k: RequestInfo | URL, r: Response) { m.set(khoa(k), { than: await r.text(), h: [...r.headers.entries()] }) },
+      async delete(k: RequestInfo | URL) { return m.delete(khoa(k)) },
+      async keys() { return [] },
+    }
+  }
+  return {
+    cac,
+    kho: { open: async (ten: string) => mo(ten) as unknown as Cache, delete: async (ten: string) => cac.delete(ten) },
+  }
+}
+
+let gia: ReturnType<typeof khoGia>
+beforeEach(() => {
+  gia = khoGia()
+  _datMoiTruongNgoaiTuyen(gia.kho, true)
+  ngoaiTuyen.luc = ''
+  localStorage.clear()
+})
+afterEach(() => _datMoiTruongNgoaiTuyen(null, false))
+
+describe('lưu / đọc bản lưu', () => {
+  it('chỉ lưu đường của trang Bản đồ + khung trang; ngoài cửa sổ app không lưu gì', () => {
+    for (const d of ['/api/v1/toi', '/api/v1/dia-ban', '/api/v1/dia-ban/3/thon', `${BD}/to`, `${BD}/nhieu-to`, `${BD}/tong-quan`,
+      `${BD}/can-quy-chu`, `${BD}/thua`]) expect(duongLuu(d), d).toBe(true)
+    for (const d of ['/api/v1/dia-ban/3/viec', `${BD}/tim-chu`, `${BD}/dien-thoai`, '/api/v1/dia-ban/3/tiep-nhan']) expect(duongLuu(d), d).toBe(false)
+    _datMoiTruongNgoaiTuyen(gia.kho, false)
+    expect(duongLuu(`${BD}/to`)).toBe(false)
+  })
+
+  it('khóa: tham số xếp theo tên, bỏ tham số rỗng', () => {
+    expect(khoaLuu(`${BD}/to`, { so_to: '7', cach: 'hai_cap', bo_phu: '' })).toBe(khoaLuu(`${BD}/to`, { cach: 'hai_cap', so_to: '7' }))
+  })
+
+  it('không có đúng khóa (bộ so sánh / TDP khác) thì trả bản lưu không so sánh, cả xã', async () => {
+    await luuLoiDap(`${BD}/to`, { so_to: '7', cach: 'hai_cap' }, '{"to":"7","x":1}', '2026-11-19T01:00:00.000Z')
+    expect(await docBanLuu(`${BD}/to`, { so_to: '7', cach: 'hai_cap', bo_phu: 'nam_gia', tdp: 'Thôn A' }))
+      .toEqual({ du_lieu: { to: '7', x: 1 }, luc: '2026-11-19T01:00:00.000Z' })
+    expect(await docBanLuu(`${BD}/to`, { so_to: '8', cach: 'hai_cap' })).toBeNull()
+  })
+
+  it('nhiều tờ: lưu từng tờ, mất mạng ghép lại theo lô bất kỳ (tờ chưa lưu bỏ qua, lúc = bản cũ nhất)', async () => {
+    await luuLoiDap(`${BD}/nhieu-to`, { so_to: '1,2', cach: 'hai_cap' }, JSON.stringify({ to: [{ to: '1' }, { to: '2' }] }), '2026-11-19T02:00:00.000Z')
+    await luuLoiDap(`${BD}/nhieu-to`, { so_to: '3', cach: 'hai_cap' }, JSON.stringify({ to: [{ to: '3' }] }), '2026-11-19T01:00:00.000Z')
+    expect(await docBanLuu(`${BD}/nhieu-to`, { so_to: '3,9,2', cach: 'hai_cap' }))
+      .toEqual({ du_lieu: { to: [{ to: '3' }, { to: '2' }] }, luc: '2026-11-19T01:00:00.000Z' })
+    expect(await docBanLuu(`${BD}/nhieu-to`, { so_to: '9', cach: 'hai_cap' })).toBeNull()
+  })
+
+  it('đăng xuất: bỏ dữ liệu lưu, khung trang, phiên bản tờ', async () => {
+    await luuLoiDap(`${BD}/to`, { so_to: '7' }, '{}')
+    await (await gia.kho.open(KHO_VO)).put('https://x/lam-viec/', new Response('<html>'))
+    localStorage.setItem('banin_ngoai_tuyen_to_3_hai_cap', '{}')
+    localStorage.setItem('khac', '1')
+    ngoaiTuyen.luc = 'x'
+    await xoaNgoaiTuyen()
+    expect(gia.cac.has(KHO_API) || gia.cac.has(KHO_VO)).toBe(false)
+    expect(localStorage.getItem('banin_ngoai_tuyen_to_3_hai_cap')).toBeNull()
+    expect(localStorage.getItem('khac')).toBe('1')
+    expect(ngoaiTuyen.luc).toBe('')
+  })
+})
+
+describe('lời gọi máy chủ trung tâm (trung-tam.ts)', () => {
+  let mang = true
+  let lan = 0
+  beforeEach(() => {
+    mang = true
+    lan = 0
+    _datMoiTruong(async () => {
+      lan++
+      if (!mang) throw new TypeError('Failed to fetch')
+      return new Response(JSON.stringify({ so: lan }), { headers: { 'Content-Type': 'application/json' } })
+    }, async () => PHIEN)
+  })
+  const cho = () => new Promise(r => setTimeout(r, 0))
+
+  it('có mạng: trả của máy chủ và lưu; mất mạng: trả bản lưu, ghi lúc lưu', async () => {
+    expect(await trungTam.get(`${BD}/tong-quan`)).toEqual({ so: 1 })
+    await cho()
+    expect(ngoaiTuyen.luc).toBe('')
+    mang = false
+    expect(await trungTam.get(`${BD}/tong-quan`)).toEqual({ so: 1 })
+    expect(ngoaiTuyen.luc).not.toBe('')
+    mang = true
+    expect(await trungTam.get(`${BD}/tong-quan`)).toEqual({ so: 3 })
+    expect(ngoaiTuyen.luc).toBe('')                                    // có mạng lại: bỏ dòng "Không có mạng"
+  })
+
+  it('mất mạng, chưa có bản lưu / đường không lưu / tải sẵn (getMoi): lỗi mất kết nối như thường', async () => {
+    mang = false
+    await expect(trungTam.get(`${BD}/to`, { so_to: '1' })).rejects.toMatchObject({ status: 0 })
+    mang = true
+    await trungTam.get(`${BD}/to`, { so_to: '1' })
+    await cho()
+    mang = false
+    const loi = await trungTam.getMoi(`${BD}/to`, { so_to: '1' }).catch(e => e)
+    expect(loi).toBeInstanceOf(LoiApi)
+    await expect(trungTam.get('/api/v1/dia-ban/3/viec')).rejects.toMatchObject({ status: 0 })
+  })
+})
+
+describe('tải sẵn bản đồ (tai-san-ban-do.ts)', () => {
+  function mayChu(phienBan: Record<string, string>, coBuoc1 = true) {
+    const goi: string[] = []
+    const get = async <T,>(duong: string, tham: Record<string, string> = {}): Promise<T> => {
+      goi.push(duong.replace(BD, '') + (tham.so_to ? `?${tham.so_to}` : '') + (tham.cach ? `&${tham.cach}` : ''))
+      if (duong.endsWith('/dien-thoai')) return { xem: { cach: 'hai_cap' }, to: Object.entries(phienBan).map(([to, phien_ban]) => ({ to, phien_ban })) } as T
+      if (duong.endsWith('/tong-quan')) return { co_buoc_1: coBuoc1 } as T
+      return {} as T
+    }
+    return { goi, get }
+  }
+
+  it('lần đầu tải mọi tờ (lớp tất cả tờ theo lô + từng tờ) theo cách xem mặc định; lần sau chỉ tờ đổi phiên bản', async () => {
+    const ds = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [String(i + 1), 'v1']))
+    const a = mayChu(ds)
+    expect(await taiSanBanDo(3, a.get, async () => true)).toBe(25)
+    expect(a.goi.slice(0, 3)).toEqual(['/dien-thoai', '/tong-quan', '/can-quy-chu&hai_cap'])
+    expect(a.goi.filter(g => g.startsWith('/nhieu-to')).length).toBe(2)                    // lô 20 + 5
+    expect(a.goi.filter(g => g.startsWith('/to?')).length).toBe(25)
+    expect(a.goi).toContain('/to?7&hai_cap')
+
+    const b = mayChu({ ...ds, 7: 'v2' }, false)
+    expect(await taiSanBanDo(3, b.get, async () => true)).toBe(1)
+    expect(b.goi).toEqual(['/dien-thoai', '/tong-quan', '/nhieu-to?7&hai_cap', '/to?7&hai_cap'])
+
+    const c = mayChu(ds)                                                                // bản lưu của tờ 9 mất (xóa dữ liệu trang)
+    expect(await taiSanBanDo(3, c.get, async (_d, t) => t.so_to !== '9')).toBe(2)          // 7 (đổi lại v1) + 9
+  })
+
+  it('mất mạng giữa chừng: tờ chưa tải không ghi phiên bản, lần sau tải tiếp', async () => {
+    const a = mayChu({ 1: 'v1', 2: 'v1' })
+    const hong = async <T,>(duong: string, tham: Record<string, string> = {}): Promise<T> => {
+      if (duong.endsWith('/to') && tham.so_to === '2') throw new LoiApi(0, 'mat_ket_noi_trung_tam', 'mất mạng')
+      return a.get<T>(duong, tham)
+    }
+    await expect(taiSanBanDo(3, hong, async () => true)).rejects.toBeInstanceOf(LoiApi)
+    const b = mayChu({ 1: 'v1', 2: 'v1' })
+    expect(await taiSanBanDo(3, b.get, async () => true)).toBe(1)
+    expect(b.goi).toContain('/to?2&hai_cap')
+  })
+
+  it('ngoài cửa sổ app: không tải gì', async () => {
+    _datMoiTruongNgoaiTuyen(gia.kho, false)
+    const a = mayChu({ 1: 'v1' })
+    expect(await taiSanBanDo(3, a.get)).toBe(0)
+    expect(a.goi).toEqual([])
+  })
+})

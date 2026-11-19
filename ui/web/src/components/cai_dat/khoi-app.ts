@@ -4,6 +4,7 @@
 import { reactive } from 'vue'
 import { coBanMoi, kiemBanMoi, thongTinApp, trongApp, veVo, type BanMoi, type ThongTinApp, type ViecVo } from '../../api/app-ba-nin'
 import { LoiApi } from '../../api/client'
+import { xoaNgoaiTuyen } from '../../api/ngoai-tuyen'
 import { layPhien, trungTam } from '../../api/trung-tam'
 
 export interface Toi { nguoi: { email: string; ho_ten: string; vai: 'admin' | 'nhan_vien' }; quyen: { dia_ban: string; ten_xa: string; vai: 'sua' | 'xem' }[] }
@@ -81,6 +82,7 @@ export function useKhoiApp() {
   async function xin(viec: ViecVo) {
     tt.loi = ''
     try {
+      if (viec === 'dang_xuat') await xoaNgoaiTuyen()     // bản đồ đã lưu trên máy (ngoai-tuyen.ts) là của phiên này
       await veVo(viec)
     } catch (e) {
       tt.loi = cau(e)
