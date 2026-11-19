@@ -1,6 +1,7 @@
 // Trang Tiếp nhận khi Nơi làm = Máy chủ trung tâm (TiepNhanTrungTam.vue): kiểu dữ liệu của /api/v1/…/tiep-nhan (trung_tam/routers/
 // tiep_nhan.py — docs/may-chu-trung-tam.md mục 5m) và phần tính thuần (nhãn ngày, dấu hàng, câu khối Chuyển) để Vitest thử không cần
 // máy chủ. Dấu và câu theo đúng chữ trang Tiếp nhận trên máy (tiep_nhan.dau_hieu, kiem_lo) để người kiểm không phải học lại.
+import type { TrangAnh } from '../chung/ImageViewer.vue'
 
 export interface TrangTt {
   id: number; loai: 'GCN' | 'GT'; stt: number; rong: number; cao: number; xoay: number; canh_bao: string[]
@@ -74,11 +75,21 @@ export function nhanPhuHoSo(h: HoSoTt, dangLocNguoi: boolean): string {
   return [h.thon, h.gio, dangLocNguoi ? '' : h.nguoi_lam ?? ''].filter(Boolean).join(' · ')
 }
 
-/** Nút loại giấy góc trên khung ảnh (19/11/2026, như ImageViewer của Rà soát OCR): mỗi loại có trang một nút "GCN · n trang" /
- *  "GT (thẻ) · n trang", GCN trước. */
-export function loaiGiay(trang: readonly TrangTt[]): { k: 'GCN' | 'GT'; nhan: string; n: number }[] {
-  return (['GCN', 'GT'] as const).map(k => ({ k, n: trang.filter(t => t.loai === k).length }))
-    .filter(x => x.n).map(x => ({ ...x, nhan: `${x.k === 'GT' ? 'GT (thẻ)' : 'GCN'} · ${x.n} trang` }))
+/** Khóa ảnh một trang đã tải: theo trang + góc xoay + góc nắn; `chuaNan` = ảnh chưa nắn cho khung Chỉnh 4 góc. */
+export function khoaAnh(t: TrangTt, chuaNan = false): string {
+  return `${t.id}:${t.xoay}:${chuaNan ? 'goc' : JSON.stringify(t.goc ?? null)}`
+}
+
+/** Trang cho khung ảnh components/chung/ImageViewer.vue (19/11/2026, như Rà soát OCR — nút "GCN · n trang" / "GT (thẻ) · n trang" của
+ *  khung lấy từ `kind`). `anh` / `co`: URL blob và cỡ thật (đã xoay / nắn) của ảnh đã tải, theo khoaAnh. Ảnh chưa về: url rỗng, k riêng
+ *  (ảnh về thì k đổi → khung vừa lại), cỡ gốc máy chủ ghi (đổi chiều khi xoay 90° / 270°). */
+export function trangChoKhung(trang: readonly TrangTt[], anh: Record<string, string>, co: Record<string, [number, number]>): TrangAnh[] {
+  return trang.map(t => {
+    const khoa = khoaAnh(t), url = anh[khoa]
+    const [w, h] = co[khoa] ?? (Math.abs(t.xoay) % 180 ? [t.cao, t.rong] : [t.rong, t.cao])
+    return { k: url ? khoa : `${t.id}:dang-tai`, kind: t.loai.toLowerCase(), label: `${t.loai} ${t.stt}/${trang.filter(x => x.loai === t.loai).length}`,
+      w: w || 1000, h: h || 1400, text: '', text_focus: '', url: url ?? '' }
+  })
 }
 
 /** Câu dưới nút Chuyển: vì sao khóa, hoặc sẽ chuyển bao nhiêu. */
