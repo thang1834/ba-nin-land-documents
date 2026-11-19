@@ -17,12 +17,17 @@
 // dán khối, Đồng bộ thửa — trang gọi `ghiHoanTac`); Shift + Space chọn dòng đang gõ, Ctrl + C chép các dòng đã chọn (TSV dán vào Excel);
 // F2 đưa con trỏ về cuối ô; Ctrl + Home / Ctrl + End tới ô đầu / cuối. Tiêu đề cột đang gõ tô đậm; cột `ghim` (Họ tên) ghim cạnh ID; kéo
 // mép phải tiêu đề cột để đổi độ rộng (nhớ theo `nhoRong`).
+// Vùng nhiều ô (19/11/2026, người dùng: "có thể bôi đen nhiều dòng, cột"): kéo chuột qua các ô, Shift + bấm, hoặc Shift + ↑ ↓ (Shift + ← →
+// khi cả ô đang bôi đen / ô trống / đã có vùng) — ô đang gõ là ô neo, vùng tô xanh. Có vùng: Ctrl + C chép vùng (TSV), Delete xóa trắng
+// các ô sửa được, gõ một giá trị rồi Ctrl + Enter điền cả vùng (không Lưu — không có vùng thì Ctrl + Enter vẫn là Lưu của trang), Ctrl + V
+// một giá trị điền cả vùng / một khối dán từ góc trên trái vùng, Ctrl + D chép dòng đầu vùng xuống, Esc bỏ vùng. Ô khóa trong vùng bỏ qua
+// khi ghi. Mỗi thao tác là một bước hoàn tác.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import OChon from '../chung/OChon.vue'
 import { thongBao } from '../../api/thong-bao'
 import { dongTaiY, huongRoiO, laKhoiDan, tachDan } from '../nhap_don/bo-cuc'
-import { chonKhiBam, danVaoLuoi, ngayHien, ngayLuu, tsvDong, type DongBang } from './bang-ho-so'
+import { bienVung, chonKhiBam, danVaoLuoi, laNhieuO, moRongVung, ngayHien, ngayLuu, oCuaVung, tsvDong, type DongBang, type VungO } from './bang-ho-so'
 import { chuanNgay } from './ra-soat'
 
 export interface CotLuoi {
@@ -98,6 +103,7 @@ function suaNhieu(ds: [string, string, string][]) {
 function vao(i: number, c: string) {
   chotLuc()
   chon.value = []
+  vung.value = null
   oDang.value = { dong: i, cot: c }
   luc = { id: props.dong[i]!.id, cot: c, v: gt(props.dong[i]!, c) }
   emit('chon', props.dong[i]!.id, c)
@@ -105,6 +111,7 @@ function vao(i: number, c: string) {
 function roiLuoi(e: FocusEvent) {
   if (!dien.value && !bang.value?.contains(e.relatedTarget as Node | null)) {
     oDang.value = null
+    vung.value = null
     chotLuc()
   }
 }
@@ -141,6 +148,73 @@ function oBien(cuoi: boolean): [number, string] | null {
     for (const c of cuoi ? [...dsCot].reverse() : dsCot) if (!khoaCot(props.dong[i]!, c)) return [i, c]
   return null
 }
+// ---- vùng nhiều ô: ô neo + ô cuối (chỉ số dòng / cột của lưới)
+const vung = ref<VungO | null>(null)
+const bien = computed(() => (laNhieuO(vung.value) ? bienVung(vung.value) : null))
+const chiSoCot = (c: string) => props.cot.findIndex(x => x.khoa === c)
+const trongVung = (i: number, j: number) => { const b = bien.value; return !!b && i >= b.d0 && i <= b.d1 && j >= b.c0 && j <= b.c1 }
+const oVung = () => (bien.value ? oCuaVung(bien.value, props.dong.map(d => d.id), props.cot.map(x => x.khoa)) : [])
+/** Giá trị ghi bảng của chữ `v` ở cột `k`: ô D → yyyy-mm-dd (sai thì giữ chữ), ô J → dd/mm/yyyy như form. */
+function giaTriGhi(k: string, v: string): string {
+  const ck = props.cot.find(x => x.khoa === k)
+  if (ck?.ngay) return ngayLuu(v, chuanNgay) ?? v
+  if (ck?.danNgay) return chuanNgay(v) ?? v
+  return v
+}
+/** Điền một giá trị vào mọi ô sửa được của vùng (Ctrl + Enter, Ctrl + V một ô, Delete = ''). */
+function dienVung(v: string) {
+  goNgay.value = null
+  chotLuc()
+  suaNhieu(oVung().flat().filter(([id, k]) => !props.khoaO.has(`${id}|${k}`)).map(([id, k]) => [id, k, v === '' ? '' : giaTriGhi(k, v)]))
+  datLuc()
+}
+/** Sau khi lưới tự ghi nhiều ô: giá trị lúc vào của ô đang gõ theo giá trị mới (Esc / hoàn tác không trả về giá trị trước thao tác). */
+function datLuc() {
+  if (oDang.value) luc = { id: props.dong[oDang.value.dong]!.id, cot: oDang.value.cot, v: gt(props.dong[oDang.value.dong]!, oDang.value.cot) }
+}
+function chepVung() {
+  const tsv = tsvDong(oVung().map(h => h.map(([id, k]) => {
+    const v = gtTheoId(id, k) ?? ''
+    return props.cot.find(x => x.khoa === k)?.ngay ? ngayHien(v) : v
+  })))
+  const b = bien.value!
+  void navigator.clipboard?.writeText(tsv)
+    .then(() => thongBao(`Đã chép ${b.d1 - b.d0 + 1} dòng × ${b.c1 - b.c0 + 1} cột — dán vào Excel hoặc vào lưới bằng Ctrl + V.`, 'success', 3))
+    .catch(() => thongBao('Trình duyệt không cho chép — chọn lại rồi thử lại.', 'warning'))
+}
+/** Ctrl + D có vùng nhiều dòng: mỗi cột của vùng chép ô dòng đầu vùng xuống các dòng dưới. */
+function chepXuongVung() {
+  const hang = oVung()
+  const dau = hang[0] ?? []
+  chotLuc()
+  suaNhieu(hang.slice(1).flatMap(h => h.filter(([id, k]) => !props.khoaO.has(`${id}|${k}`))
+    .map(([id, k]): [string, string, string] => [id, k, gtTheoId(dau.find(([, kd]) => kd === k)![0], k) ?? ''])))
+  datLuc()
+}
+// kéo chuột qua các ô / Shift + bấm
+let keoTu: { i: number; j: number } | null = null
+const dangKeoVung = ref(false)
+function bamO(e: PointerEvent, i: number, c: string) {
+  if (e.button !== 0 || (e.target as HTMLElement).closest('.rs-nam, .o-chon__ds')) return
+  const j = chiSoCot(c)
+  if (e.shiftKey && oDang.value && !(oDang.value.dong === i && oDang.value.cot === c)) {
+    e.preventDefault()                                  // giữ ô đang gõ làm ô neo (không đưa tiêu điểm sang ô bấm)
+    const neo = vung.value ?? { neoD: oDang.value.dong, neoC: chiSoCot(oDang.value.cot), d: i, c: j }
+    vung.value = { neoD: neo.neoD, neoC: neo.neoC, d: i, c: j }
+    return
+  }
+  vung.value = null
+  keoTu = { i, j }
+}
+function keoQuaO(e: PointerEvent, i: number, c: string) {
+  if (!keoTu || !(e.buttons & 1)) return
+  const j = chiSoCot(c)
+  if (!vung.value && keoTu.i === i && keoTu.j === j) return
+  vung.value = { neoD: keoTu.i, neoC: keoTu.j, d: i, c: j }
+  dangKeoVung.value = true
+  window.getSelection()?.removeAllRanges()
+}
+function thaKeoO() { keoTu = null; dangKeoVung.value = false }
 // ---- ô ngày D: gõ chữ, rời ô mới đổi thành yyyy-mm-dd
 const goNgay = ref<{ id: string; cot: string; v: string } | null>(null)
 function chuNgay(d: DongBang, c: string): string {
@@ -159,6 +233,13 @@ function dan(e: ClipboardEvent, i: number, c: string) {
   const chu = e.clipboardData?.getData('text/plain') ?? ''
   const khoi = tachDan(chu)
   const cot = props.cot.find(x => x.khoa === c)
+  const b = bien.value
+  if (b && !laKhoiDan(khoi)) {                          // một giá trị dán vào vùng: điền cả vùng
+    e.preventDefault()
+    dienVung(chu.trim())
+    return
+  }
+  if (b) { i = b.d0; c = props.cot[b.c0]!.khoa }        // khối dán vào vùng: dán từ góc trên trái vùng
   if (!laKhoiDan(khoi)) {
     if (cot?.danNgay || cot?.ngay) {
       const t = e.target as HTMLInputElement
@@ -174,21 +255,46 @@ function dan(e: ClipboardEvent, i: number, c: string) {
   e.preventDefault()
   goNgay.value = null
   const ghi = danVaoLuoi(khoi, props.dong.map(d => d.id), props.cot.map(x => x.khoa), i, c, (id, k) => props.khoaO.has(`${id}|${k}`))
-    .map(([id, k, v]): [string, string, string] => {
-      const ck = props.cot.find(x => x.khoa === k)
-      if (ck?.ngay) return [id, k, ngayLuu(v, chuanNgay) ?? v]
-      if (ck?.danNgay) return [id, k, chuanNgay(v) ?? v]
-      return [id, k, v]
-    })
+    .map(([id, k, v]): [string, string, string] => [id, k, giaTriGhi(k, v)])
   chotLuc()
   suaNhieu(ghi)
   const thua = khoi.length - (props.dong.length - i)
   if (thua > 0) thongBao(`Khối dán có ${khoi.length} dòng, lưới chỉ còn ${props.dong.length - i} dòng từ ô này — ${thua} dòng cuối bỏ qua (thêm dòng trước rồi dán lại).`, 'warning', 8)
-  if (oDang.value) luc = { id: props.dong[oDang.value.dong]!.id, cot: oDang.value.cot, v: gt(props.dong[oDang.value.dong]!, oDang.value.cot) }
+  datLuc()
 }
 function phim(e: KeyboardEvent, i: number, c: string) {
   if (e.isComposing || e.defaultPrevented) return       // đang gõ dấu tiếng Việt: Enter là chốt chữ; ô chọn đã dùng phím (danh sách mở)
   const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey
+  const o0 = e.target as HTMLInputElement
+  const b = bien.value
+  if (e.shiftKey && !ctrl && !e.altKey && e.key.startsWith('Arrow')) {   // Shift + mũi tên: mở rộng vùng từ ô đang gõ
+    const doc = e.key === 'ArrowUp' || e.key === 'ArrowDown'
+    const caO = !o0.value || (o0.selectionStart === 0 && o0.selectionEnd === o0.value.length)
+    if (doc || b || caO) {                              // ← → khi đang bôi một phần chữ: để ô chọn chữ như thường
+      e.preventDefault()
+      const v = vung.value ?? { neoD: i, neoC: chiSoCot(c), d: i, c: chiSoCot(c) }
+      vung.value = moRongVung(v, e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0,
+        e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0, props.dong.length, props.cot.length)
+      return
+    }
+  }
+  if (b) {
+    if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); chepVung(); return }
+    if (ctrl && !e.shiftKey && e.key === 'Enter') {     // gõ một giá trị rồi Ctrl + Enter: điền cả vùng (không Lưu)
+      e.preventDefault()
+      e.stopPropagation()
+      const v = goNgay.value && goNgay.value.cot === c ? goNgay.value.v : o0.value
+      if (props.cot.find(x => x.khoa === c)?.ngay && v.trim() && ngayLuu(v, chuanNgay) === null) {
+        thongBao(`Ngày "${v}" không đúng — gõ dd/mm/yyyy (vd 30/07/2003 hoặc 30072003).`, 'warning')
+        return
+      }
+      dienVung(v)
+      return
+    }
+    if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'd' && b.d1 > b.d0) { e.preventDefault(); chepXuongVung(); return }
+    if (e.key === 'Delete' && !ctrl && !e.shiftKey && !e.altKey) { e.preventDefault(); dienVung(''); return }
+    if (e.key === 'Escape' && !ctrl && !e.altKey) { e.preventDefault(); vung.value = null; return }
+  }
   if (ctrl && !e.shiftKey && e.key.toLowerCase() === 'd') {
     e.preventDefault()                                  // trình duyệt: Ctrl / ⌘ + D = đánh dấu trang
     chotNgay()
@@ -236,6 +342,7 @@ function phim(e: KeyboardEvent, i: number, c: string) {
     const ke = ngang ? cotKe(i, c, ngang) : null
     if (!ke) return
     e.preventDefault()
+    vung.value = null
     vaoO(i, ke)
     return
   }
@@ -243,6 +350,7 @@ function phim(e: KeyboardEvent, i: number, c: string) {
   const j = i + huong
   if (!huong || j < 0 || j >= props.dong.length) return
   e.preventDefault()
+  vung.value = null
   vaoO(j, c)
 }
 function seDien(i: number, c: string): boolean {
@@ -302,6 +410,7 @@ const ids = () => props.dong.map(d => d.id)
 watch(() => props.dong.map(d => d.id).join('|'), (moi, cu) => {       // dòng đã xóa / sang hồ sơ khác → bỏ khỏi chọn
   if (moi.split('|')[0] !== cu?.split('|')[0]) hoanTac.length = 0      // sang hồ sơ khác: hoàn tác không mang theo
   const co = new Set(ids())
+  vung.value = null
   chon.value = chon.value.filter(x => co.has(x))
   if (!chon.value.length) neo = null
 })
@@ -310,6 +419,7 @@ function bamDong(e: PointerEvent, i: number) {
   e.preventDefault()                                    // không bôi chữ, không đưa tiêu điểm vào ô
   ;(document.activeElement as HTMLElement | null)?.blur?.()
   oDang.value = null
+  vung.value = null
   const kieu = e.shiftKey ? 'vung' : e.ctrlKey || e.metaKey ? 'doi' : 'mot'
   ;({ chon: chon.value, neo } = chonKhiBam(ids(), chon.value, neo, i, kieu))
   dangKeo = kieu !== 'doi'
@@ -343,8 +453,8 @@ function phimTrang(e: KeyboardEvent) {
   e.preventDefault()
   emit('xoa', [...chon.value])
 }
-onMounted(() => { window.addEventListener('pointerup', thaKeo); window.addEventListener('keydown', phimTrang) })
-onBeforeUnmount(() => { window.removeEventListener('pointerup', thaKeo); window.removeEventListener('keydown', phimTrang) })
+onMounted(() => { window.addEventListener('pointerup', thaKeo); window.addEventListener('pointerup', thaKeoO); window.addEventListener('keydown', phimTrang) })
+onBeforeUnmount(() => { window.removeEventListener('pointerup', thaKeo); window.removeEventListener('pointerup', thaKeoO); window.removeEventListener('keydown', phimTrang) })
 // menu chuột phải ở ô STT / ID của dòng (như lưới Nhập đơn)
 const GOI_Y_STT = 'Bấm chọn dòng (kéo / Shift / Ctrl chọn nhiều dòng); chuột phải để thêm / xóa dòng'
 const mucDong = (d: DongBang) => {
@@ -359,7 +469,7 @@ const mucDong = (d: DongBang) => {
 
 <template>
   <div class="rs-luoi-khung">
-    <table ref="bang" class="rs-luoi" :class="{ 'rs-luoi--dien': dien }" @focusout="roiLuoi">
+    <table ref="bang" class="rs-luoi" :class="{ 'rs-luoi--dien': dien, 'rs-luoi--keo-vung': dangKeoVung }" @focusout="roiLuoi">
       <colgroup>
         <col style="width: 40px"><col style="width: 76px"><col v-for="c in cot" :key="c.khoa" :style="{ width: `${rongCot(c)}px` }">
       </colgroup>
@@ -381,10 +491,12 @@ const mucDong = (d: DongBang) => {
             <td class="rs-id rs-dau-dong" :title="`${d.id} — ${GOI_Y_STT}`" @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)"
                 @contextmenu="chuotPhai(i)">{{ d.id }}</td>
           </UContextMenu>
-          <td v-for="c in cot" :key="c.khoa" :data-cot="c.khoa"
+          <td v-for="(c, j) in cot" :key="c.khoa" :data-cot="c.khoa"
               :class="{ 'rs-khoa': khoaCot(d, c.khoa), 'rs-da-sua': daSua.has(khoa(d, c.khoa)), 'rs-canh': oCanh.has(khoa(d, c.khoa)),
-                        'rs-se-dien': seDien(i, c.khoa), 'rs-o-dang': oDang?.dong === i && oDang.cot === c.khoa, 'rs-ghim': c.ghim }"
-              @focusin="vao(i, c.khoa)" @keydown="phim($event, i, c.khoa)" @paste="dan($event, i, c.khoa)">
+                        'rs-se-dien': seDien(i, c.khoa), 'rs-o-dang': oDang?.dong === i && oDang.cot === c.khoa, 'rs-ghim': c.ghim,
+                        'rs-vung': trongVung(i, j) }"
+              @focusin="vao(i, c.khoa)" @keydown="phim($event, i, c.khoa)" @paste="dan($event, i, c.khoa)"
+              @pointerdown="bamO($event, i, c.khoa)" @pointerenter="keoQuaO($event, i, c.khoa)">
             <span v-if="khoaCot(d, c.khoa)" class="rs-chu">{{ c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa) }}</span>
             <input v-else-if="c.ngay" :value="chuNgay(d, c.khoa)" :aria-label="c.nhan" placeholder="dd/mm/yyyy" inputmode="numeric"
                    @input="goNgay = { id: d.id, cot: c.khoa, v: ($event.target as HTMLInputElement).value }" @blur="chotNgay">
@@ -440,6 +552,9 @@ const mucDong = (d: DongBang) => {
 .rs-luoi tr.rs-dong-chon > td.rs-dau-dong { background: #c7dafc; color: #1e3a8a; }
 .rs-luoi tr.rs-dong-chon > td.rs-da-sua { background: #fef3c7; }
 .rs-luoi tr.rs-dong-chon > td.rs-canh { background: #ffedd5; }
+/* vùng nhiều ô (kéo / Shift): nền xanh như Excel, kể cả ô đã sửa / ô khóa; đang kéo vùng thì không bôi chữ */
+.rs-luoi td.rs-vung, .rs-luoi tr.rs-dong-chon > td.rs-vung { background: #d3e3fd; }
+.rs-luoi--keo-vung, .rs-luoi--keo-vung :deep(*) { user-select: none; }
 /* ô vuông kéo để chép (fill handle của Excel) ở góc phải dưới ô đang gõ */
 .rs-luoi .rs-nam { position: absolute; right: -4px; bottom: -4px; z-index: 3; box-sizing: border-box; width: 9px; height: 9px;
   border: 1.5px solid #fff; background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }

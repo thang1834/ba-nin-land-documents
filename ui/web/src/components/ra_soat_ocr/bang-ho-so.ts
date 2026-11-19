@@ -150,6 +150,28 @@ export function danVaoLuoi(khoi: readonly (readonly string[])[], ids: readonly s
   return out
 }
 
+// ---- vùng nhiều ô (19/11/2026, người dùng: "có thể bôi đen nhiều dòng, cột" → chép / xóa / gõ một giá trị cho cả vùng / dán vào vùng):
+// ô neo (ô đang gõ khi bắt đầu vùng) + ô cuối, theo chỉ số dòng / chỉ số cột của lưới — như vùng chọn của Excel.
+export interface VungO { neoD: number; neoC: number; d: number; c: number }
+export interface BienVung { d0: number; d1: number; c0: number; c1: number }
+export function bienVung(v: VungO): BienVung {
+  return { d0: Math.min(v.neoD, v.d), d1: Math.max(v.neoD, v.d), c0: Math.min(v.neoC, v.c), c1: Math.max(v.neoC, v.c) }
+}
+/** Vùng có từ hai ô trở lên (một ô = chỉ là ô đang gõ, không phải vùng). */
+export function laNhieuO(v: VungO | null): v is VungO {
+  return !!v && (v.neoD !== v.d || v.neoC !== v.c)
+}
+/** Ô cuối của vùng dời một bước (Shift + mũi tên), không ra ngoài lưới `soDong` × `soCot`. */
+export function moRongVung(v: VungO, dd: number, dc: number, soDong: number, soCot: number): VungO {
+  return { ...v, d: Math.min(Math.max(v.d + dd, 0), soDong - 1), c: Math.min(Math.max(v.c + dc, 0), soCot - 1) }
+}
+/** Các hàng ô của vùng: [[ID, cột]…] theo dòng, mỗi hàng theo thứ tự cột của lưới. */
+export function oCuaVung(b: BienVung, ids: readonly string[], cots: readonly string[]): [string, string][][] {
+  const out: [string, string][][] = []
+  for (let i = b.d0; i <= b.d1 && i < ids.length; i++) out.push(cots.slice(b.c0, b.c1 + 1).map(c => [ids[i]!, c]))
+  return out
+}
+
 /** Ô ngày cấp D của lưới: bảng giữ yyyy-mm-dd, ô hiện dd/mm/yyyy. Giá trị lạ (không phải yyyy-mm-dd) hiện nguyên văn. */
 export function ngayHien(v: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v ?? '')

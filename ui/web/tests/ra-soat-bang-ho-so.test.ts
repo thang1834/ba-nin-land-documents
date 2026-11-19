@@ -1,6 +1,6 @@
 // Chế độ Bảng của trang Rà soát OCR (18/11/2026): nhóm thửa theo T + U, ô lệch, ⇅ Đồng bộ thửa, trạng thái khi Lưu, dòng mở sau khi lưu.
 import { describe, expect, it } from 'vitest'
-import { boPhanDaGui, cauLech, chonKhiBam, danVaoLuoi, dongBoThua, ngayHien, ngayLuu, tsvDong, dongSauHoSo, khoaThua, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
+import { bienVung, boPhanDaGui, cauLech, chonKhiBam, laNhieuO, moRongVung, oCuaVung, danVaoLuoi, dongBoThua, ngayHien, ngayLuu, tsvDong, dongSauHoSo, khoaThua, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
 } from '../src/components/ra_soat_ocr/bang-ho-so'
 import { chuanNgay, type DongRs } from '../src/components/ra_soat_ocr/ra-soat'
 
@@ -121,5 +121,20 @@ describe('lưới gõ như Excel', () => {
   })
   it('chép dòng ra TSV', () => {
     expect(tsvDong([['a', 'b\tc'], ['d', 'e\nf']])).toBe('a\tb c\nd\te f')
+  })
+})
+
+describe('vùng nhiều ô (19/11/2026, "có thể bôi đen nhiều dòng, cột")', () => {
+  it('biên vùng theo neo + ô cuối, một ô không phải vùng, Shift + mũi tên không ra ngoài lưới', () => {
+    const v = { neoD: 2, neoC: 3, d: 0, c: 1 }
+    expect(bienVung(v)).toEqual({ d0: 0, d1: 2, c0: 1, c1: 3 })
+    expect(laNhieuO(v)).toBe(true)
+    expect(laNhieuO({ neoD: 1, neoC: 1, d: 1, c: 1 })).toBe(false)
+    expect(laNhieuO(null)).toBe(false)
+    expect(moRongVung({ neoD: 0, neoC: 0, d: 0, c: 0 }, -1, 1, 3, 2)).toEqual({ neoD: 0, neoC: 0, d: 0, c: 1 })
+    expect(moRongVung({ neoD: 0, neoC: 0, d: 2, c: 1 }, 1, 1, 3, 2)).toEqual({ neoD: 0, neoC: 0, d: 2, c: 1 })
+  })
+  it('ô của vùng theo dòng rồi theo cột của lưới', () => {
+    expect(oCuaVung({ d0: 1, d1: 2, c0: 0, c1: 1 }, ['a', 'b', 'c'], ['V', 'W', 'X'])).toEqual([[['b', 'V'], ['b', 'W']], [['c', 'V'], ['c', 'W']]])
   })
 })
