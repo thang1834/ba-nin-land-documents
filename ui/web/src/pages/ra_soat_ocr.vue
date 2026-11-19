@@ -52,7 +52,6 @@ const curId = ref<string | null>(null)
 const viTriCu = ref(0)
 const canhBao = ref<string[]>([])
 const xungDot = reactive<Record<string, XungDot[]>>({})
-const soNen = ref<string | null>(null)
 const moChip = ref(false)
 const anh = ref<{ trang: TrangAnh[]; vi_tri: Record<string, ViTriO>; loi: string }>({ trang: [], vi_tri: {}, loi: '' })
 const xem = ref<InstanceType<typeof ImageViewer> | null>(null)
@@ -122,7 +121,6 @@ async function napBang() {
     const b = await nguon.value.bang(phien.value, bangTen.value)
     if (lan !== lanBang) return
     bang.value = b
-    soNen.value = b.so_nen
     loiBang.value = ''
     batNghe(b)
   } catch (e) {
@@ -173,15 +171,7 @@ let henDocLai = 0
 const choXuLy: SuKienDong[] = []
 function batNghe(b: Bang) {
   if (dungNghe || !nguon.value.nghe || b.su_kien_id === undefined) return
-  dungNghe = nguon.value.nghe(b.su_kien_id, nhanSuKien, co => { matTrucTiep.value = !co },
-    phienId => { if (bang.value?.phien_id === phienId) void hoiSoNen() })
-}
-// 16/11/2026 — máy chủ trung tâm: việc ghi sổ theo dõi nền của phiên đổi trạng thái (chờ → đang ghi → xong) → hỏi lại câu trạng thái
-async function hoiSoNen() {
-  const b = bang.value
-  if (!b || !nguon.value.soNen) return
-  const cau = await nguon.value.soNen(b).catch(() => undefined)
-  if (cau !== undefined && bang.value === b) soNen.value = cau
+  dungNghe = nguon.value.nghe(b.su_kien_id, nhanSuKien, co => { matTrucTiep.value = !co })
 }
 function tatNghe() {
   dungNghe?.()
@@ -248,8 +238,6 @@ function chonHoSo(ma: string) {                        // đổi hồ sơ → d�
 }
 const maHoSoLoc = computed(() => ['(tất cả)', ...[...new Set((bang.value?.dong ?? []).map(r => r._ma_ho_so))].sort()])
 const tk = computed(() => thongKe(bang.value?.dong ?? []))
-// thanh trạng thái (UProgressGroup): hai đoạn Đã kiểm (xanh) + Loại bỏ (xám) trên tổng số dòng; phần còn lại của rãnh = chưa kiểm
-const thanhTk = computed(() => [{ value: tk.value.da, color: 'success' as const }, { value: tk.value.loai, color: '#9ca3af' }])
 // 12/11/2026: bộ lọc mặc định mà hết dòng chưa kiểm = đã rà soát xong (không phải "không khớp bộ lọc"); số điều kiện lọc khác mặc định
 // hiện trên nút Bộ lọc
 const xongHet = computed(() => raSoatXong(boLoc, tk.value))
@@ -396,7 +384,6 @@ async function luuThat(kieu: 'luu' | 'ke' | 'them') {
   }
   const sau = sauThaoTac({ kieu, idGui: d._id, idHien: curId.value, keId, idMoi: r.id_moi, coXungDot: !!r.xung_dot.length })
   canhBao.value = r.canh_bao
-  soNen.value = r.so_nen
   if (r.xung_dot.length) xungDot[khoaXd] = r.xung_dot
   else delete xungDot[khoaXd]
   thongBao(r.thong_bao, r.xung_dot.length ? 'warning' : 'success', r.xung_dot.length ? 8 : 5)
@@ -762,7 +749,6 @@ const luuBang = useHanhDong(async () => {
       if (r.khong_doi) continue
       canh.push(...r.canh_bao, ...r.xung_dot.map(x => `Dòng ${g.id}: không lưu "${x.cot}" — ${x.ly_do}.`))
       if (r.xung_dot.length) { xungDot[g.khoa] = r.xung_dot; coXd = true } else delete xungDot[g.khoa]
-      soNen.value = r.so_nen
       if (!trenTrungTam.value) b = await nguon.value.bang(b.phien, b.bang)
     } catch (e) {
       loiLuu = e
@@ -953,14 +939,12 @@ const daLamNhan = computed(() => {
           <!-- thanh trạng thái + nút biểu tượng -->
           <div class="flex items-center gap-2">
             <div class="rs-tt min-w-0 flex-1">
-              <UProgressGroup :items="thanhTk" :max="tk.n || 1" size="md" class="w-[140px] flex-none"
-                              :title="`Đã kiểm ${tk.da} · Loại bỏ ${tk.loai} · Chưa kiểm ${tk.chua}`" />
+              <!-- 19/11/2026 người dùng bỏ thanh tiến độ và câu "Sổ theo dõi …" (ghi sổ nền vẫn chạy, chỉ thôi hiện) -->
               <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }">Đã xong {{ tk.xong }}/{{ tk.n }}</b><span class="rs-tt-pt">{{ tk.pt }} %</span>
               <UBadge :label="`${tk.da} đã kiểm`" :icon="bieuTuong('check_circle')" color="success" variant="subtle" class="flex-none rounded-full" />
               <UBadge :label="`${tk.loai} loại bỏ`" :icon="bieuTuong('block')" color="neutral" variant="subtle" class="flex-none rounded-full" />
               <UBadge :label="`${tk.chua} chưa kiểm`" :icon="bieuTuong('radio_button_unchecked')" :color="tk.chua ? 'warning' : 'neutral'"
                       variant="subtle" class="flex-none rounded-full" />
-              <span v-if="soNen && view.length" class="rs-tt-so rs-tt-so-nen" :title="soNen">· {{ soNen }}</span>
             </div>
             <UPopover>
               <!-- 12/11/2026: số trên nút = số điều kiện lọc đang khác mặc định (đang ẩn / thu hẹp dòng mà không thấy vì khung lọc đóng) -->
@@ -1135,8 +1119,6 @@ const daLamNhan = computed(() => {
   background: #f3f6fb; font-size: 14px; white-space: nowrap; overflow: hidden; }
 .rs-tt-xong { color: #15803d; }
 .rs-tt-pt { color: #1d4ed8; font-weight: 600; }
-.rs-tt-so { color: #4b5563; font-size: 13px; }
-.rs-tt-so-nen { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #6b7280; }
 .vd-chips { display: flex; flex-wrap: nowrap; gap: 4px 6px; overflow: hidden;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
 .vd-chips.mo { flex-wrap: wrap; -webkit-mask-image: none; mask-image: none; }
