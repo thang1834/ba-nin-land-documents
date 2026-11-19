@@ -22,6 +22,8 @@ export interface Bang {
   thong_ke: { tong: number; da: number; loai: number; chua: number }
   goi_y: { loai_dat: string[]; dia_chi: string[]; co_dinh: Record<string, string[]> }; so_nen: string | null; da_lam: DaLam | null
   ten_cot: Record<string, string>; bo_cuc: { thuong: [string[], (number | string)[]][]; don: [string[], (number | string)[]][] }
+  /** Mã xã của địa bàn (19/11/2026) — trang tính C của dòng đơn khi gõ V / W; máy chủ bản cũ không gửi → C chỉ đổi khi Lưu. */
+  ma_xa?: string
   /** Chỉ nguồn máy chủ trung tâm: id phiên OCR trên máy chủ và con trỏ sự kiện lúc đọc bảng (nghe từ sau con trỏ này). */
   phien_id?: number; su_kien_id?: number
   /** Chỉ nguồn máy chủ trung tâm: câu báo khi phiên đang có việc OCR Ép chạy lại (mọi lệnh ghi vào bảng bị từ chối tới khi xong). */

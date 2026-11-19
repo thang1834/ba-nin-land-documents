@@ -300,6 +300,10 @@ def test_dong_don_c_may_chu_tinh(phien, may):
     d = _bang(may)
     j = may.post(f'{URL}/luu', json=_form(d, r['_id'], T='')).json()
     assert j['thong_bao'].endswith('— C thành (trống: thiếu tờ / thửa)')                               # D.21
+    d = _bang(may)
+    assert d['ma_xa'] == '07519'                                                                        # trang tính C khi gõ V / W
+    j = may.post(f'{URL}/luu', json=_form(d, r['_id'], V='105', W='7')).json()                         # 19/11/2026: C theo V/W
+    assert j['thong_bao'].endswith('— C thành CHUACOGIAY_07519_105_7') and _doc(phien)[r['_id']]['C'] == 'CHUACOGIAY_07519_105_7'
 
 
 def test_so_nen_hen_khi_da_kiem_khong_hen_khi_chua_kiem(phien, may, monkeypatch):

@@ -226,7 +226,7 @@ def hang_form(ddk=False):
     """Bố cục ô dữ liệu của form Rà soát: [(các cột, độ rộng)] — HANG_NGUOI rồi phần đất HANG_DAT; đủ mọi cột của
     review.DATA_COLUMNS trừ cột '_…' (không có trên form), mỗi cột một lần. Độ rộng: tỉ lệ st.columns, hoặc px / 'stretch' khi hàng
     có 'stretch' (ô vừa nội dung + ô giãn). ddk (dòng đơn ĐKĐĐ chưa có GCN, 05/11/2026): không có D / E (ngày cấp, số vào sổ), M / N
-    (luôn Cá nhân), O–R (người SD hiện tại), AZ — HANG_NGUOI_DON; C tự tính từ mã xã + T + U (ô khóa)."""
+    (luôn Cá nhân), O–R (người SD hiện tại), AZ — HANG_NGUOI_DON; C tự tính từ mã xã + V + W, thiếu thì T + U (ô khóa)."""
     return list((HANG_NGUOI_DON if ddk else HANG_NGUOI) + HANG_DAT)
 
 
@@ -237,14 +237,14 @@ def la_dong_don(row):
 
 
 def c_dong_don(vals, goc, ma_xa=None):
-    """C của dòng đơn khi Lưu: mã xã của địa bàn + T + U đang có trên form (don_dkdd.c_tu_to_thua) — thiếu một trong ba → ''. Người kiểm
-    sửa tờ / thửa thì C (và tên file xuất ở Bước 5) đổi theo. ma_xa=None: mã xã của địa bàn đang làm trên máy (config.doc_ma_xa);
+    """C của dòng đơn khi Lưu: mã xã của địa bàn + V + W đang có trên form, V / W thiếu thì T + U (don_dkdd.c_dong, 19/11/2026) —
+    thiếu mã xã hoặc cả hai cặp → ''. Người kiểm sửa tờ / thửa thì C (và tên file xuất ở Bước 5) đổi theo; trang tính sẵn cùng cách
+    (ra-soat.ts cDongDon) để C đổi ngay khi gõ. ma_xa=None: mã xã của địa bàn đang làm trên máy (config.doc_ma_xa);
     máy chủ trung tâm truyền mã xã của địa bàn trong CSDL (chuỗi, có thể '')."""
     from ocr import don_dkdd
     import config
-    t = vals.get('T', goc.get('T'))
-    u = vals.get('U', goc.get('U'))
-    return don_dkdd.c_tu_to_thua(config.doc_ma_xa() if ma_xa is None else ma_xa, t, u)
+    lay = lambda c: vals.get(c, goc.get(c))                 # noqa: E731
+    return don_dkdd.c_dong(config.doc_ma_xa() if ma_xa is None else ma_xa, lay('V'), lay('W'), lay('T'), lay('U'))
 
 
 # Ô Loại đất 1 / 2 / 3: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác

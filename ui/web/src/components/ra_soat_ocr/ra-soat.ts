@@ -107,6 +107,22 @@ export function nhapTuDong(d: DongRs, cot: string[]): NhapForm {
   return { o, tt: ttHien(d._trang_thai), gc: d._ghi_chu_kiem }
 }
 
+// ---- C của dòng đơn ĐKĐĐ chưa có GCN (19/11/2026, người dùng: "CHUACOGIAY_MASA_SOTOBDDC_SOTHUABDĐC, lấy SOTOBDDC_SOTHUABDĐC ở cột V và W
+// tự động cập nhập cột C khi thay đổi"): như máy chủ khi Lưu (don_dkdd.c_dong) — V, W hợp lệ cả hai → theo V/W, thiếu → theo T/U.
+export const COT_TINH_C = ['T', 'U', 'V', 'W'] as const
+/** validate.so_to_thua: chỉ nhận số tờ / thửa ("70", "02", "152a"); "0", "—", chữ → ''. */
+function soToThua(v: string | undefined): string {
+  const s = String(v ?? '').trim()
+  const m = /^(\d{1,5})([a-zA-Z]?)$/.exec(s)
+  return m && Number(m[1]) ? s : ''
+}
+export function cDongDon(maXa: string, o: Record<string, string>): string {
+  const xa = maXa.trim()
+  const v = soToThua(o.V), w = soToThua(o.W)
+  const [to, thua] = v && w ? [v, w] : [soToThua(o.T), soToThua(o.U)]
+  return xa && to && thua ? `CHUACOGIAY_${xa}_${to}_${thua}` : ''
+}
+
 /** Số ô trên form khác dòng trong bảng (chưa Lưu) — kể cả trạng thái và ghi chú; 0 = rời trang không mất gì (rà soát 11/11/2026). */
 export function soOChuaLuu(nhap: NhapForm, goc: NhapForm): number {
   let n = 0

@@ -249,6 +249,7 @@ def bang(phien: str, bang: str = '', nc: NC = Depends(nc_doc()), dv: DichVu = De
            'goi_y': {'loai_dat': ra_soat.lua_chon_loai_dat('', ra_soat.ma_loai_dat_mau(), ra_soat.dem_loai_dat(rows)),
                      'dia_chi': ra_soat.lua_chon_dia_chi(rows), 'co_dinh': ra_soat.LUA_CHON_CO_DINH},
            'so_nen': cau_so_nen(nc, ma_phien), 'da_lam': None, 'ten_cot': {c: TEN_COT[c] for c in COT_FORM},
+           'ma_xa': config.doc_ma_xa() or '',                  # trang tính C của dòng đơn ngay khi gõ V / W (19/11/2026)
            'bo_cuc': {'thuong': [[list(c), list(w)] for c, w in ra_soat.hang_form(False)],
                       'don': [[list(c), list(w)] for c, w in ra_soat.hang_form(True)]}}
     if not nc.tren_kho and rows:
