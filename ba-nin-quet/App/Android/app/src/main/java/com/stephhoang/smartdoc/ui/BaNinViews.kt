@@ -16,6 +16,10 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import com.stephhoang.smartdoc.banin.TrungTamClient
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
@@ -164,6 +168,10 @@ fun BaNinCaseCard(model: AppModel, batchId: UUID, case: CaseRecord) {
     var gtChoices by remember { mutableStateOf<List<BaNinProtocol.Other>?>(null) }
     var chooseVillage by remember { mutableStateOf(false) }
     val pending = remember(ui, case) { model.banin.pending(case.id) }
+    var villages by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(link != null, ui.settings.areaId) {
+        if (link != null) villages = runCatching { model.banin.villages() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: model.forms.currentArea?.hamlets.orEmpty()
+    }
     fun run(block: suspend () -> Unit) = scope.launch { runCatching { block() }.onFailure { model.say(it.message ?: "Máy chủ báo lỗi") } }
     IosSection("Máy chủ Bá Nin") {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -177,8 +185,11 @@ fun BaNinCaseCard(model: AppModel, batchId: UUID, case: CaseRecord) {
                     pending > 0 -> "Còn $pending việc chờ gửi · ${link.stateName}"
                     else -> "Đã gửi đủ · ${link.stateName}"
                 }
+                CaseVillageRow(link.village, villages, enabled = !link.cancelled && link.state != "da_chuyen") { v ->
+                    if (v != link.village) run { model.banin.setCaseVillage(case.id, v) }
+                }
                 Text(state, color = if (link.error != null) Orange else if (pending > 0) Accent else Green)
-                Text(listOfNotNull("Thôn ${link.village}", link.code?.let { "mã $it" } ?: link.suggestedCode?.let { "máy chủ đọc $it?" },
+                Text(listOfNotNull(link.code?.let { "mã $it" } ?: link.suggestedCode?.let { "máy chủ đọc $it?" },
                     link.missing.takeIf { it.isNotEmpty() }, link.gtCopiedFrom?.let { "GT dùng từ hồ sơ khác" }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall)
                 val warned = link.warnings.values.flatten().distinct()
@@ -213,6 +224,25 @@ fun BaNinCaseCard(model: AppModel, batchId: UUID, case: CaseRecord) {
                 }
             },
             confirmButton = { TextButton({ gtChoices = null }) { Text("Thôi") } })
+    }
+}
+
+/** Ô Thôn của hồ sơ quét (như ô Thôn của đơn): bấm là xổ danh sách thôn của địa bàn. */
+@Composable
+private fun CaseVillageRow(village: String, villages: List<String>, enabled: Boolean, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val can = enabled && villages.isNotEmpty()
+    Box {
+        Row(Modifier.fillMaxWidth().clickable(enabled = can) { open = true }.padding(vertical = 4.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("Thôn", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(village, style = MaterialTheme.typography.bodyLarge, color = if (can) Accent else ios.secondary)
+            if (can) Icon(Icons.Outlined.UnfoldMore, null, tint = Accent, modifier = Modifier.size(18.dp))
+        }
+        DropdownMenu(open, { open = false }) {
+            for (v in villages) DropdownMenuItem({ Text(v) }, { open = false; onPick(v) },
+                trailingIcon = { if (v == village) Icon(Icons.Filled.Check, null, tint = Accent) })
+        }
     }
 }
 
