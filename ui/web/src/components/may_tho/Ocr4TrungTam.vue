@@ -4,7 +4,7 @@
 // Đưa thư mục hồ sơ lên (DuaHoSoQuet.vue) hoặc `day_len --ho-so-quet`. Ô "Chia cho N máy thợ" (trong Tùy chọn): máy chủ chia hồ sơ chưa
 // OCR thành lô, mỗi lô một việc cho một máy thợ (trung_tam/may_tho.py xep_ocr).
 // 19/11/2026 (người dùng xem trang trong app: "phần ocr sao trông như cũ vậy … không giống bản local"): bố cục như trang trên máy
-// (chay_buoc/ChayBuoc.vue + FormOcr4.vue) — câu Cả xã khi chưa chọn thôn, thanh bước 4 · OCR → 5 · Báo cáo, khung "Bước 4 — OCR hồ sơ
+// (chay_buoc/ChayBuoc.vue + FormOcr4.vue) — thanh bước 4 · OCR → 5 · Báo cáo, khung "Bước 4 — OCR hồ sơ
 // quét" có nhãn trạng thái, hàng Chế độ + Tùy chọn + Đưa thư mục hồ sơ lên, ô số + câu "lần này OCR …", nút ▶ Chạy, rồi bảng việc ở máy
 // thợ và khối Log (nhật ký trực tiếp của việc gần nhất của phiên). Đơn vị OCR = thôn ở ô Địa bàn làm việc đầu trang như trang trên máy
 // (bỏ ô Đơn vị và bảng đơn vị cũ). Bước 5 vẫn làm ở trang Rà soát OCR (nút Báo cáo Bước 5) — bước 5 của thanh chỉ trỏ sang đó.
@@ -17,7 +17,6 @@ import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../../api/trang-thai'
-import { web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import LogView from '../chung/LogView.vue'
 import Metric from '../chung/Metric.vue'
@@ -189,14 +188,7 @@ function chay() {
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- 1. hàng ngữ cảnh: chưa chọn thôn → cả xã (như trang trên máy) -->
-    <p v-if="!donVi" class="text-sm">
-      <strong>Cả xã</strong><template v-if="web.dsThon.length"> — {{ web.dsThon.length }} thôn: {{ web.dsThon.join(', ') }}</template>.
-      OCR theo từng thôn (chọn thôn ở ô Địa bàn làm việc đầu trang); báo cáo gom nhiều thôn ở trang
-      <RouterLink to="/ra_soat_ocr" class="underline">Rà soát OCR</RouterLink>.
-    </p>
-
-    <!-- 2. thanh bước -->
+    <!-- 1. thanh bước (chưa chọn thôn: khung đỏ CAN_THON trong khung tham số; bỏ câu "Cả xã — N thôn" 19/11/2026) -->
     <ThanhBuoc v-model="buoc" :buoc="buocDs" />
 
     <!-- 3. khung tham số -->
