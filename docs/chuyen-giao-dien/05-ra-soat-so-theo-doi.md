@@ -174,7 +174,7 @@ nút loại giấy `GCN · n trang` / `GT (thẻ) · n trang` (nhảy tới tran
 | Chuyển trang | ◀ ▶, phím ← → / PageUp PageDown, nút loại giấy | Vòng tròn (qua trang cuối về trang đầu). Sang trang mới → vừa khung |
 | Phóng | lăn chuột (quanh con trỏ), `+` / `=` / `−` (quanh tâm, ×1,25 / ×0,8), nhấp đúp (×2 tại con trỏ) | Hệ số lăn `exp(−Δ·ln1,2/100)`, mỗi sự kiện tối đa ×1,2 (bàn rê không phóng vọt); chụm hai ngón (`ctrlKey`) `exp(−Δ/100)`; giới hạn 0,05–8 lần |
 | Di ảnh | kéo chuột (con trỏ bàn tay) | Không kéo khi bấm trong bảng văn bản |
-| Vừa khung / thật | `0` / `1`, nút `Vừa` / `1:1` | |
+| Vừa khung / thật | `Space` hoặc `0` / `1` | 19/11/2026 bỏ nút `−` `+` `Vừa` `1:1` và dòng gợi ý trên thanh công cụ |
 | Xoay | `R`, nút ⟳ | Từng 90°, **phía trình duyệt**, nhớ riêng từng trang; xoay xong vừa khung lại |
 | Văn bản máy đọc | `T`, nút `Văn bản` | Bảng trắng bên phải rộng 38 % khung, cuộn riêng; có `text_focus` thì đầu bảng `★ Đọc lại dòng viết tay:` + đoạn đó; trống → `(không có text)` |
 | Mở rộng | `M`, nút ⤢ | Khung phủ kín cửa sổ trình duyệt (không cần quyền toàn màn hình); bấm lại / Esc thu về đúng cỡ cũ |
