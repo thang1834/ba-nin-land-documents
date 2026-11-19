@@ -267,6 +267,33 @@ def _cho(dk, giay=5):
         time.sleep(0.02)
 
 
+def test_tripod_may_chu_khoi_dong_lai_dien_thoai_dang_cho_van_la_may_tripod(may_khach, vao, nv, dia_ban, app_thu):
+    """Trạng thái tripod chỉ trong bộ nhớ: máy chủ khởi động lại (đưa bản mới) là mất. Điện thoại đang chờ lệnh hỏi lại → được nhận lại
+    làm máy tripod, máy tính chụp được ngay; điện thoại khác của cùng tài khoản hỏi sau → vẫn 409 bi_thay."""
+    dt = vao('nv@gmail.com', thiet_bi={'ten': 'Điện thoại giá', 'loai': 'web'})
+    dt2 = vao('nv@gmail.com', thiet_bi={'ten': 'Máy thứ hai', 'loai': 'android'})
+    hs = _tao(may_khach, nv, dia_ban.id)
+    duong = f'/api/v1/dia-ban/{dia_ban.id}/tripod'
+    assert may_khach.post(f'{duong}/bat', headers=dt, json={'rong': 3000, 'cao': 4000, 'kieu': 'khung'}).status_code == 200
+    app_thu.state.tripod = {}                                     # máy chủ khởi động lại
+    kq = {}
+    th = threading.Thread(target=lambda: kq.setdefault('l', may_khach.get(f'{duong}/lenh', headers=dt)))
+    th.start()
+    _cho(lambda: app_thu.state.tripod and next(iter(app_thu.state.tripod.values())).dang_cho == 1)
+    tt = may_khach.get(duong, headers=nv).json()
+    assert tt['san_sang'] and tt['thiet_bi']['ten'] == 'Điện thoại giá'
+    assert may_khach.get(f'{duong}/lenh', headers=dt2).json()['ma'] == 'bi_thay'
+    th2 = threading.Thread(target=lambda: kq.setdefault('c', may_khach.post(f'{duong}/chup', headers=nv,
+                                                                                json={'ho_so_id': hs['id'], 'loai': 'GCN'})))
+    th2.start()
+    th.join(10)
+    l = kq['l'].json()['lenh']
+    assert l['kieu'] == 'ho_so'
+    may_khach.post(f'/api/v1/tripod/lenh/{l["id"]}/anh', headers=dt, files={'anh': ('a.jpg', _jpeg(), 'image/jpeg')})
+    th2.join(10)
+    assert kq['c'].status_code == 200 and kq['c'].json()['trang']['loai'] == 'GCN'
+
+
 def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, app_thu, goi_y):
     dt = vao('nv@gmail.com', thiet_bi={'ten': 'Điện thoại giá', 'loai': 'android'})          # cùng tài khoản, máy khác
     hs = _tao(may_khach, nv, dia_ban.id)
