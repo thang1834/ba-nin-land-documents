@@ -283,11 +283,16 @@ def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, ap
     def chup(than):
         kq['r'] = may_khach.post(f'{duong}/chup', headers=nv, json=than)
 
+    luc_doc, lenh_dang = [], {}
+    gy = TN.mod('goi_y_ma')
+    doc_cu = gy.doc_ma
+    gy.doc_ma = lambda anh, *a, **k: luc_doc.append(lenh_dang['l']['xong']) or doc_cu(anh, *a, **k)     # monkeypatch của goi_y hoàn lại
     for than, loai in (({'ho_so_id': hs['id'], 'loai': 'gcn'}, 'GCN'), ({'ho_so_id': hs['id'], 'loai': 'GT'}, 'GT')):
         tp = next(iter(app_thu.state.tripod.values()))
         th = threading.Thread(target=chup, args=(than,))
         th.start()
         _cho(lambda: tp.lenh is not None)
+        lenh_dang['l'] = tp.lenh
         l = may_khach.get(f'{duong}/lenh', headers=dt).json()['lenh']
         assert l['kieu'] == 'ho_so' and loai in l['nhan']
         r = may_khach.post(f'/api/v1/tripod/lenh/{l["id"]}/anh', headers=dt, data={'kieu': 'anh'},
@@ -301,6 +306,7 @@ def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, ap
                               files={'anh': ('a.jpg', _jpeg(), 'image/jpeg')}).json()['ma'] == 'het_han'
     assert _hs(may_khach, nv, hs['id'])['so_trang'] == {'GCN': 1, 'GT': 1}
     assert len(goi_y[0]) == 1                          # bìa vào bằng tripod cũng được đọc mã
+    assert luc_doc == [True]                           # máy tính được báo ảnh TRƯỚC khi đọc mã bìa (OCR chậm không giữ máy tính chờ)
 
     # điện thoại báo lỗi → máy tính nhận 502 ngay; đơn đang mở: ảnh vào mặt thẻ đã chọn
     th = threading.Thread(target=chup, args=({'ho_so_id': hs['id'], 'loai': 'GT'},))
