@@ -75,7 +75,7 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 Phần máy chủ dưới đây (header, giới hạn đăng nhập, cỡ yêu cầu, Caddy) đã làm ở GĐ9-4 — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o; kết quả rà tuyến ở [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 8. Khác kế hoạch: tuyến chưa đăng nhập trần thân 1 MB (đã đăng nhập 300 MB); Caddy chặn ở 320 MiB; CSP thêm `img-src` ảnh nền Bản đồ + `blob:`, `frame-src 'self' blob:`; `/api/v1/dang-nhap/ma-ghep` cũng bị giới hạn tần suất.
 
-- **Header** trên mọi trả lời HTML: CSP như trên, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` (tắt camera / micro / định vị; trang Tiếp nhận trên web không chụp ảnh). HSTS đặt ở Caddy.
+- **Header** trên mọi trả lời HTML: CSP như trên, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` (tắt micro / định vị; camera chỉ cho chính trang — `camera=(self)`, 19/11/2026: mục Tripod của trang Bá Nin · Điện thoại mở camera trực tiếp, `camera=()` làm trình duyệt từ chối không hỏi). HSTS đặt ở Caddy.
 - **Đăng nhập:**
   - giới hạn tần suất `POST /api/v1/dang-nhap/google` theo IP: 10 lần / phút, quá thì `429`. Đếm trong bộ nhớ, vì uvicorn chạy một tiến trình;
   - Gmail chưa được cấp vẫn trả `403` như cũ;
