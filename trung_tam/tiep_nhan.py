@@ -13,6 +13,8 @@ thợ (GĐ5) — máy thợ tải hai PDF về dau_vao/ho_so_quet/<thôn>/<Mã>/
 
 import hashlib
 import io
+import json
+import os
 import shutil
 import sys
 import tempfile
@@ -36,6 +38,8 @@ TEN_TRANG_THAI = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', '
                   'da_chuyen': 'Đã chuyển', 'huy': 'Đã hủy'}
 CHO = ('cho_chuyen', 'trung', 'loi_chuyen')      # đã Hoàn tất, chưa chuyển
 XONG = ('da_chuyen', 'huy')
+THU_MUC_LAM_RO = '.lam_ro_gt'                    # bản làm rõ trang GT trong kho tệp (_duong_lam_ro) — tên chấm: kho_drive.tep_tren_dia bỏ qua
+LECH_THE = 0.08                                  # ảnh (đã nắn) lệch tỉ lệ thẻ 85,6 : 54 dưới 8 %: là tấm thẻ đã cắt (_la_the)
 
 
 def loi():
@@ -267,6 +271,7 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
     goc = _goc_tu_do(jpeg, loai)
     sha = hashlib.sha256(jpeg).hexdigest()
     kho.nhan(sha, [jpeg])
+    xoay = _nhan_gt(kho, sha, jpeg, goc) if loai == 'GT' else 0
     tid = tep_id(phien, sha, len(jpeg))
     cu = phien.get(M.TnTrang, thay) if thay else None
     if cu is not None and cu.ho_so_id != h.id:
@@ -281,7 +286,8 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
         phien.flush()
         if loai_cu != loai:
             _danh_so(phien, h.id, loai_cu)
-    t = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=tid, rong=rong, cao=cao, canh_bao=canh_bao, op=op or None, goc=goc)
+    t = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=tid, rong=rong, cao=cao, canh_bao=canh_bao, op=op or None, goc=goc,
+                  xoay=xoay)
     phien.add(t)
     phien.flush()
     phien.refresh(t)
@@ -289,7 +295,8 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
     _sua(h)
     nhat_ky.ghi(phien, ai, 'them_trang', DOI_TUONG, h.id, sau={'trang': t.id, 'loai': loai, 'stt': stt, 'thay': thay,
                                                                **({'may_tinh': True} if may_tinh else {}),
-                                                               **({'goc_tu_do': goc} if goc else {})}, dia_ban_id=h.dia_ban_id)
+                                                               **({'goc_tu_do': goc} if goc else {}),
+                                                               **({'xoay_tu_do': xoay} if xoay else {})}, dia_ban_id=h.dia_ban_id)
     phat(phien, 'sua', h)
     return t, False, doi_bia
 
@@ -561,13 +568,88 @@ def bo_sung(phien, ai, dia_ban_id):
 
 
 # ------------------------------------------------------------------------------------------------------------ ảnh
+def _la_the(rong, cao):
+    """Cỡ ảnh ra tỉ lệ tấm thẻ 85,6 : 54 (ngang hay dọc, lệch dưới LECH_THE)."""
+    return bool(rong and cao) and abs(max(rong, cao) / min(rong, cao) / (85.6 / 54) - 1) < LECH_THE
+
+
+def _duong_lam_ro(kho, sha, goc):
+    """Bản làm rõ của ảnh `sha` nắn theo `goc` (chưa xoay) — mỗi bộ góc một tệp, đổi góc là tệp khác."""
+    k = hashlib.sha256(json.dumps(goc).encode()).hexdigest()[:12] if goc else 'nguyen'
+    return kho.goc / THU_MUC_LAM_RO / sha[:2] / f'{sha}_{k}.jpg'
+
+
+def _the_bgr(du_lieu, goc):
+    """Ảnh trang (nắn theo goc nếu có) → mảng BGR khi ra tỉ lệ tấm thẻ, không thì None."""
+    import numpy as np
+    from PIL import Image
+    im = Image.open(io.BytesIO(du_lieu)).convert('RGB')
+    if goc:
+        im = mod('nan').nan(im, goc)
+    return np.ascontiguousarray(np.asarray(im)[:, :, ::-1]) if _la_the(*im.size) else None
+
+
+def _ghi_lam_ro(kho, sha, goc, bgr):
+    """Làm rõ tấm thẻ như CCCD của đơn (cccd.lam_ro_the) → ghi vào _duong_lam_ro (tên tạm rồi đổi tên) → bytes JPEG."""
+    import cv2
+    ok, buf = cv2.imencode('.jpg', mod('cccd').lam_ro_the(bgr), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    if not ok:
+        return None
+    dich = _duong_lam_ro(kho, sha, goc)
+    dich.parent.mkdir(parents=True, exist_ok=True)
+    fd, tam = tempfile.mkstemp(dir=dich.parent, suffix='.tam')
+    with os.fdopen(fd, 'wb') as f:
+        f.write(buf.tobytes())
+    os.replace(tam, dich)
+    return buf.tobytes()
+
+
+def _nhan_gt(kho, sha, jpeg, goc):
+    """Trang GT vừa nhận (19/11/2026 — xử lý như CCCD của đơn): ảnh (đã nắn theo góc tự dò) ra hình tấm thẻ → làm rõ sẵn vào
+    _duong_lam_ro (xem / ghép PDF không phải chờ ~0,5 giây mỗi trang) và trả số độ xoay đúng chiều (cccd.xoay_the: thẻ dọc quay ngang,
+    lộn ngược theo MRZ / mã QR) cho tn_trang.xoay. Không ra thẻ / thiếu OpenCV / lỗi → 0, ảnh giữ như cũ."""
+    try:
+        bgr = _the_bgr(jpeg, goc)
+        if bgr is None:
+            return 0
+        _ghi_lam_ro(kho, sha, goc, bgr)
+        return mod('cccd').xoay_the(bgr)
+    except Exception as e:
+        print(f'[tiếp nhận] không xử lý được trang GT: {e!r}', file=sys.stderr)
+        return 0
+
+
+def _the_lam_ro(kho, sha, du_lieu, goc):
+    """bytes JPEG tấm thẻ đã nắn + làm rõ (đọc bản đã làm sẵn, chưa có thì làm và ghi lại) hoặc None khi ảnh không ra hình thẻ / lỗi."""
+    p = _duong_lam_ro(kho, sha, goc)
+    if p.is_file():
+        return p.read_bytes()
+    try:
+        bgr = _the_bgr(du_lieu, goc)
+        return None if bgr is None else _ghi_lam_ro(kho, sha, goc, bgr)
+    except Exception as e:
+        print(f'[tiếp nhận] không làm rõ được trang GT: {e!r}', file=sys.stderr)
+        return None
+
+
+def xoa_lam_ro(kho, sha):
+    """Xóa các bản làm rõ của ảnh `sha` (dọn ảnh cũ)."""
+    for p in (kho.goc / THU_MUC_LAM_RO / sha[:2]).glob(f'{sha}_*.jpg'):
+        p.unlink(missing_ok=True)
+
+
 def jpeg_trang(kho, phien, t, canh=None, nan=True):
-    """JPEG của một trang như trang hiện ra: nắn theo `goc` (Chỉnh 4 góc; nan=False — khung chấm góc — bỏ qua) rồi xoay theo `xoay`, thu
-    về cạnh `canh` nếu có. KhongCoTep khi tệp không còn trong kho."""
+    """JPEG của một trang như trang hiện ra: nắn theo `goc` (Chỉnh 4 góc; nan=False — khung chấm góc — bỏ qua), trang GT ra hình tấm
+    thẻ thì làm rõ như CCCD của đơn (_the_lam_ro; nan=False không làm), rồi xoay theo `xoay`, thu về cạnh `canh` nếu có. KhongCoTep
+    khi tệp không còn trong kho."""
     from PIL import Image
     sha = phien.get(M.Tep, t.tep_id).sha256
     du_lieu = kho.mo(sha).read_bytes()
     goc = t.goc if nan else None
+    if nan and t.loai == 'GT' and (goc or _la_the(t.rong, t.cao)):
+        the = _the_lam_ro(kho, sha, du_lieu, goc)
+        if the is not None:
+            du_lieu, goc = the, None
     if not t.xoay and not canh and not goc:
         return du_lieu
     im = Image.open(io.BytesIO(du_lieu))
@@ -679,7 +761,7 @@ def dung_pdf(phien, kho, h, trang):
                 p = tam / f'{t.id}.jpg'
                 p.write_bytes(jpeg_trang(kho, phien, t))
                 anh.append(p)
-            if config.MAY_CHU_LAM_RO_PDF:
+            if config.MAY_CHU_LAM_RO_PDF and loai != 'GT':            # trang GT ra hình thẻ đã làm rõ trong jpeg_trang
                 from may_chu import lam_ro
                 anh = lam_ro.lam_ro_vao(anh, tam / f'_lam_ro_{loai}')
             ten = f'{h.ma} - {loai}.pdf'
