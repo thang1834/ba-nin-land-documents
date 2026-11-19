@@ -174,7 +174,7 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? =
                         if (shot != null) {
                             target = target.copy(batchId = shot.batchId, caseId = shot.caseId)
                             last = shot; count++
-                            feedback(shot.warnings.isNotEmpty())
+                            feedback(shot.warnings.isNotEmpty() || shot.keptReason != null)
                         } else model.say("Chưa lưu được ảnh — chụp lại")
                         saving = false
                     }
@@ -313,10 +313,16 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? =
                     maxLines = 3, modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp))
                 androidx.compose.runtime.LaunchedEffect(it) { kotlinx.coroutines.delay(4000); model.say(null) }
             }
+            // Ảnh không cắt được theo giấy (giữ toàn ảnh) không còn hiện chữ xanh "Đạt": báo cam + rung / tiếng như ảnh cần xem lại (19/11/2026)
             last?.let { s ->
                 val kept = s.keptReason?.let { " · giữ toàn ảnh ($it)" } ?: ""
-                Text(if (s.warnings.isEmpty()) "Đạt · %.1f MP".format(s.page.megapixels) + kept else "Nên chụp lại — " + s.warnings.joinToString(", ") + kept,
-                    color = if (s.warnings.isEmpty()) Color(0xFF7EE2A8) else Color(0xFFFFB86B), textAlign = TextAlign.Center,
+                val dat = s.warnings.isEmpty() && s.keptReason == null
+                Text(when {
+                    dat -> "Đạt · %.1f MP".format(s.page.megapixels)
+                    s.warnings.isEmpty() -> "Chưa cắt được theo giấy (${s.keptReason}) — giữ toàn ảnh · %.1f MP".format(s.page.megapixels)
+                    else -> "Nên chụp lại — " + s.warnings.joinToString(", ") + kept
+                },
+                    color = if (dat) Color(0xFF7EE2A8) else Color(0xFFFFB86B), textAlign = TextAlign.Center,
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp))
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
