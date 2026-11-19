@@ -523,11 +523,11 @@ def _ban_ghi_app(ho_ten='Trần Thị Điện', so_cung_thua=None):
     return r
 
 
-def _gui_dien_thoai(kh, h, db, ban_ghi):
+def _gui_dien_thoai(kh, h, db, ban_ghi, gt=b'%PDF-1.4 gt dien thoai'):
     """Như TrungTamForms.sendOne của app: tải PDF đơn + PDF CCCD (trang chụp) + chữ ký theo sha256 rồi lưu bản ghi đơn."""
     import hashlib
     sha = {}
-    for k, b in {'don': b'%PDF-1.4 don dien thoai', 'cccd': b'%PDF-1.4 gt dien thoai', 'chu_ky': _chu_ky()}.items():
+    for k, b in {'don': b'%PDF-1.4 don dien thoai', 'cccd': gt, 'chu_ky': _chu_ky()}.items():
         sha[k] = hashlib.sha256(b).hexdigest()
         assert kh.put(f'/api/v1/dia-ban/{db.id}/tep/{sha[k]}', headers=h, content=b).status_code == 200
     return kh.post(f'/api/v1/dia-ban/{db.id}/don', headers=h, json={
@@ -583,6 +583,71 @@ def test_sua_don_dien_thoai_gui_tren_web(may_khach, nv, dia_ban, kho, pdf_gia):
     assert mo2['form'] == o_moi and mo2['tu_dien_thoai'] is False and mo2['canh_bao'] == []
     r = _luu_don(may_khach, nv, dia_ban, mo2['phien']['id'], ma_khach=mo2['ma_khach'], o_nhap={**o_moi, 'cccd': '1'}, phien_ban=mo2['phien_ban'])
     assert r.status_code == 200 and r.json()['form']['dien_thoai'] == goc
+
+
+def _gt_app(*co):
+    """GT.pdf như app Bá Nin Quét (PdfExport.writePdf): mỗi trang A4 một ảnh thẻ đã cắt đặt giữa trang (cỡ `co` từng trang)."""
+    from PIL import Image
+    a4 = []
+    for i, (w, h) in enumerate(co):
+        trang = Image.new('RGB', (1240, 1754), (255, 255, 255))
+        trang.paste(Image.new('RGB', (w, h), (200, 210 + i * 20, 230)), ((1240 - w) // 2, (1754 - h) // 2))
+        a4.append(trang)
+    b = io.BytesIO()
+    a4[0].save(b, 'PDF', save_all=True, append_images=a4[1:])
+    return b.getvalue()
+
+
+def _gt_anh(*co):
+    """GT.pdf mỗi trang là đúng một ảnh nhúng cỡ `co` (pypdf thấy ảnh thẻ như PDF app tạo)."""
+    from PIL import Image
+    trang = [Image.new('RGB', c, (200, 210 + i * 20, 230)) for i, c in enumerate(co)]
+    b = io.BytesIO()
+    trang[0].save(b, 'PDF', save_all=True, append_images=trang[1:])
+    return b.getvalue()
+
+
+def test_sua_don_dien_thoai_tach_gt_thanh_hai_mat_the(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, monkeypatch):
+    """19/11/2026 — người dùng: "ở app mobile có chụp ảnh cccd, ký rồi nhưng sao gửi lên máy chủ ở đây lại chưa có cccd": đơn điện
+    thoại chỉ có GT.pdf → mở để sửa thì trang 1, 2 thành mặt trước / sau của phiên (thẻ app đã cắt: dùng thẳng, không cắt lại),
+    form và bản xem trước có trang CCCD; Lưu thay đổi dựng lại GT.pdf từ hai mặt đó."""
+    dt = _gui_dien_thoai(may_khach, nv, dia_ban, _ban_ghi_app(), gt=_gt_anh((1012, 638), (1012, 638))).json()
+    mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(dt['id'])}).json()
+    assert mo['canh_bao'][:2] == [ND.CAU_DT_DUNG_LAI.format(ma=MA_DT), ND.CAU_GT_TACH.format(ma=MA_DT)]
+    assert mo['phien']['anh'] == {'chu_ky': {'cat': False}, 'truoc': {'cat': True}, 'sau': {'cat': True}}, mo['phien']
+    assert the_gia == [] and mo['phien']['cccd']['so'] == '001080000002'          # thẻ đã cắt: không cắt / đọc lại
+    truoc = may_khach.get(f'/api/v1/don-mo/{mo["phien"]["id"]}/anh/truoc', headers=nv)
+    assert truoc.status_code == 200 and truoc.content[:3] == b'\xff\xd8\xff'
+    # bản xem trước / dựng đơn có ảnh thẻ của phiên (không nhắc thiếu CCCD); Lưu thay đổi gửi GT.pdf mới dựng từ hai mặt thẻ
+    monkeypatch.setattr(ND.loi()[0], 'tach_pdf', lambda pdf_, so_trang_cuoi=1: (b'%PDF don moi', b'%PDF gt moi'))
+    than = {**_don(), 'don_id': mo['phien']['id'], 'thon': 'Một', 'sua_id': mo['id']}
+    k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json=than).json()
+    assert ND.loi()[1].CANH_BAO_THE not in k['canh_bao'] and k['tep']['truoc'] and k['tep']['sau'] and k['tep']['cccd']
+    r = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], ma_khach=mo['ma_khach'], o_nhap=mo['form'], phien_ban=mo['phien_ban'])
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j['co_gt'] and j['tep']['cccd'] != dt['tep']['cccd'] and j['tep']['truoc'] and j['tep']['sau']
+    # đơn đã có ảnh thẻ: mở lại dùng ảnh đã lưu, không tách GT.pdf nữa
+    mo2 = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(dt['id'])}).json()
+    assert ND.CAU_GT_TACH.format(ma=MA_DT) not in mo2['canh_bao'] and set(mo2['phien']['anh']) == {'chu_ky', 'truoc', 'sau'}
+
+
+def test_tach_gt_trang_khong_phai_the_thi_cat_nhu_anh_chup(may_khach, nv, dia_ban, kho, the_gia):
+    """GT.pdf mà trang là cả tờ A4 (ảnh không có tỉ lệ thẻ) → mặt đó đi qua cắt thẻ như ảnh chụp; GT.pdf hỏng → như cũ."""
+    dt = _gui_dien_thoai(may_khach, nv, dia_ban, _ban_ghi_app(), gt=_gt_app((1012, 638))).json()
+    mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(dt['id'])}).json()
+    assert mo['phien']['anh'] == {'chu_ky': {'cat': False}, 'truoc': {'cat': True}} and len(the_gia) == 1
+    assert ND.CAU_GT_TACH.format(ma=MA_DT) in mo['canh_bao']
+
+
+def test_the_tu_gt_pdf_lay_anh_nhung_va_ti_le_the():
+    F = ND.loi()[1]
+    from PIL import Image
+    ra = F.the_tu_gt_pdf(_gt_anh((1012, 638), (1012, 638), (1012, 638)))
+    assert [(Image.open(io.BytesIO(b)).size, la) for b, la in ra] == [((1012, 638), True)] * 2      # chỉ hai trang đầu
+    assert [la for _, la in F.the_tu_gt_pdf(_gt_anh((638, 1012)))] == [False]                      # thẻ dựng đứng: cắt lại
+    with pytest.raises(Exception):
+        F.the_tu_gt_pdf(b'%PDF-1.4 hong')
 
 
 def test_don_dien_thoai_chua_sua_tren_web_dien_thoai_gui_lai_van_cap_nhat(may_khach, nv, dia_ban, kho):
