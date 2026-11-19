@@ -5,8 +5,10 @@
 //   địa bàn đang chọn ở đó (17/11/2026 — nhớ thôn mở lần trước theo từng địa bàn trên máy này);
 // - Nơi làm luôn = Máy chủ trung tâm (noi-lam.ts);
 // - đăng nhập bằng Google Identity Services trên trang (DangNhapWeb.vue) → ID token → POST /api/v1/dang-nhap/google (thiết bị loại
-//   `web`, phiên 12 giờ). Chuỗi phiên giữ trong sessionStorage của thẻ: F5 còn, đóng thẻ là hết; mọi lời gọi gửi bằng header
-//   Authorization (không cookie → không CSRF). Hết phiên (401) → về màn đăng nhập.
+//   `web`, hạn 7 ngày tính từ lần dùng cuối — máy chủ tự gia hạn). Chuỗi phiên giữ trong localStorage của máy (19/11/2026, người dùng:
+//   "Nhớ máy, 7 ngày tự gia hạn"): mọi thẻ dùng chung, đóng trình duyệt vẫn còn; Đăng xuất / hết phiên thì bỏ. Đăng nhập bằng mã ghép
+//   (trang Điện thoại) vẫn chỉ giữ trong sessionStorage của thẻ. Mọi lời gọi gửi bằng header Authorization (không cookie → không CSRF).
+//   Hết phiên (401) → về màn đăng nhập.
 // - TRONG APP Bá Nin 0.7.0 (cửa sổ app mở /lam-viec/ — `trongAppWeb`): không nút Google (Google chặn đăng nhập trong webview nhúng);
 //   phiên là phiên của app (trung-tam.ts → lệnh phien_trung_tam), đăng nhập / đăng xuất / cập nhật xin trang của app làm (`veVo`).
 //   Có thêm trang Cài đặt (khối App Bá Nin: tài khoản, bản app, Kiểm tra bản mới / Cập nhật).
@@ -43,20 +45,25 @@ const nhoMay = () => (typeof localStorage === 'undefined' ? undefined : localSto
 /** Bản web đang chạy trong cửa sổ app Bá Nin (app 0.7.0): có lệnh Tauri của app. */
 export const trongAppWeb = () => laWeb() && trongApp()
 
+/** Phiên của thẻ (mã ghép) đứng trước phiên nhớ trên máy (đăng nhập Google). */
 export function phienWeb(): string | null {
-  return doc(phienTab(), KHOA_PHIEN)
+  return doc(phienTab(), KHOA_PHIEN) ?? doc(nhoMay(), KHOA_PHIEN)
 }
 
-/** Ghi / bỏ phiên của thẻ. Bỏ (hết phiên, đăng xuất) → màn đăng nhập. */
-export function datPhienWeb(phien: string | null, email = '') {
-  ghi(phienTab(), KHOA_PHIEN, phien)
-  ghi(phienTab(), KHOA_NGUOI, phien ? email : null)
+/** Ghi / bỏ phiên. `nhoMay`: giữ trên máy (localStorage, mọi thẻ) — false: chỉ thẻ này (sessionStorage). Bỏ (hết phiên, đăng xuất)
+ *  thì bỏ cả hai nơi → màn đăng nhập. */
+export function datPhienWeb(phien: string | null, email = '', nhoMayNay = true) {
+  for (const s of [phienTab(), nhoMay()]) {
+    const dung = phien !== null && (s === nhoMay()) === nhoMayNay
+    ghi(s, KHOA_PHIEN, dung ? phien : null)
+    ghi(s, KHOA_NGUOI, dung ? email : null)
+  }
   web.email = phien ? email : ''
   web.canDangNhap = !phien
 }
 
 export function napNguoiWeb() {
-  web.email = doc(phienTab(), KHOA_NGUOI) ?? ''
+  web.email = (doc(phienTab(), KHOA_PHIEN) ? doc(phienTab(), KHOA_NGUOI) : doc(nhoMay(), KHOA_NGUOI)) ?? ''
 }
 
 // ------------------------------------------------------------------------------------------------ gọi máy chủ không cần phiên
@@ -94,7 +101,7 @@ export function tenThietBi(ua = typeof navigator === 'undefined' ? '' : navigato
   return he ? `Trình duyệt · ${he}` : 'Trình duyệt'
 }
 
-/** ID token của Google → phiên máy chủ (thiết bị loại web; dùng lại thiết bị lần trước của máy này nếu còn). */
+/** ID token của Google → phiên máy chủ (thiết bị loại web; dùng lại thiết bị lần trước của máy này nếu còn), nhớ trên máy. */
 export async function dangNhapGoogle(idToken: string) {
   const tbCu = Number(doc(nhoMay(), KHOA_THIET_BI)) || undefined
   const r = await goiKhongPhien<{ phien: string; thiet_bi_id: number; nguoi: { email: string } }>('POST', '/api/v1/dang-nhap/google', {
@@ -104,13 +111,13 @@ export async function dangNhapGoogle(idToken: string) {
 }
 
 /** Mã ghép trong mã QR của trang Tiếp nhận / Nhập đơn (trang Điện thoại — components/chup) → phiên của CÙNG người tạo mã (thiết bị loại web,
- *  phiên của thẻ như đăng nhập Google) → địa bàn của mã (null: mã không kèm địa bàn). Mã dùng một lần, hạn 10 phút. */
+ *  chỉ giữ trong thẻ — điện thoại quét mã không nhớ phiên qua lần mở sau) → địa bàn của mã (null: mã không kèm địa bàn). Mã dùng một lần, hạn 10 phút. */
 export async function dangNhapMaGhep(ma: string): Promise<number | null> {
   const tbCu = Number(doc(nhoMay(), KHOA_THIET_BI)) || undefined
   const r = await goiKhongPhien<{ phien: string; thiet_bi_id: number; nguoi: { email: string }; dia_ban_id: number | null }>('POST',
     '/api/v1/dang-nhap/ma-ghep', { ma, thiet_bi: { ten: tenThietBi(), loai: 'web' }, thiet_bi_id: tbCu })
   ghi(nhoMay(), KHOA_THIET_BI, String(r.thiet_bi_id))
-  datPhienWeb(r.phien, r.nguoi?.email ?? '')
+  datPhienWeb(r.phien, r.nguoi?.email ?? '', false)
   return r.dia_ban_id ?? null
 }
 
