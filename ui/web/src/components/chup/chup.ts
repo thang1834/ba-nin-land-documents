@@ -1,8 +1,52 @@
-// Trang Chụp CCCD + ký của bản web (18/11/2026 — TrangChup.vue): điện thoại quét mã QR Ghép điện thoại của trang Nhập đơn bằng camera
-// thường → /lam-viec/chup?ghep=<mã> (trung_tam/routers/dang_nhap.py, trang 'chup'). Trang không có vỏ (App.vue rẽ sang đây): đổi mã lấy
-// phiên của cùng người, đọc đơn đang mở trên máy chủ, gửi ảnh hai mặt CCCD + chữ ký vào đó (máy chủ cắt thẻ, đọc thẻ, chuẩn hóa chữ ký).
-// Phần thuần để Vitest thử: nhận trang, đọc mã trên địa chỉ, nhãn trạng thái từng ảnh, toạ độ ký khi khung quay 90°, co giãn nét.
+// Trang Điện thoại của bản web (TrangChup.vue): điện thoại quét mã QR Ghép điện thoại bằng camera thường → /lam-viec/chup?ghep=<mã>
+// (trung_tam/routers/dang_nhap.py). Trang không có vỏ (App.vue rẽ sang đây): đổi mã lấy phiên của cùng người rồi làm việc như app Bá Nin
+// Quét, chia bốn mục: Hồ sơ (chụp GCN / GT cho trang Tiếp nhận — 19/11/2026, iPhone chưa có app), CCCD + ký vào đơn đang mở của trang
+// Nhập đơn (18/11/2026), Ký bù đơn đã lưu, Tripod (máy tính bấm chụp). Mã của trang Tiếp nhận mở ở mục Hồ sơ (?muc=ho_so), của trang
+// Nhập đơn ở mục CCCD + ký.
+// Phần thuần để Vitest thử: nhận trang, đọc mã / mục trên địa chỉ, nhãn trạng thái từng ảnh, dòng tóm tắt hồ sơ, toạ độ ký khi khung
+// quay 90°, co giãn nét.
 import { GOC_WEB } from '../../api/la-web'
+import type { HoSoTt, TrangTt } from '../tiep_nhan/trung-tam'
+
+export type MucChup = 'ho_so' | 'don' | 'ky_bu' | 'tripod'
+export const KHOA_MUC_CHUP = 'banin_chup_muc'
+export const KHOA_THON_CHUP = 'banin_chup_thon'
+export const CAC_MUC: { value: MucChup; label: string }[] = [
+  { value: 'ho_so', label: 'Hồ sơ' }, { value: 'don', label: 'CCCD, ký' }, { value: 'ky_bu', label: 'Ký bù' }, { value: 'tripod', label: 'Tripod' },
+]
+
+/** Mục mở sẵn ghi trên địa chỉ (?muc=…) — mục lạ / không có → null. */
+export function mucTuUrl(tim: string): MucChup | null {
+  const m = new URLSearchParams(tim).get('muc') ?? ''
+  return CAC_MUC.some(x => x.value === m) ? (m as MucChup) : null
+}
+
+// ------------------------------------------------------------------------------------------------ mục Hồ sơ (Tiếp nhận)
+/** Trang của một nhóm (GCN / GT) theo thứ tự. */
+export function trangNhom(h: HoSoTt | null, loai: 'GCN' | 'GT'): TrangTt[] {
+  return (h?.trang ?? []).filter(t => t.loai === loai).sort((a, b) => a.stt - b.stt)
+}
+
+/** Dòng phụ của một hồ sơ trong danh sách: thôn · số trang · trạng thái (· thiếu gì). */
+export function dongHoSo(h: Pick<HoSoTt, 'thon' | 'so_trang' | 'ten_trang_thai' | 'thieu'>): string {
+  const phan = [h.thon, `GCN ${h.so_trang.GCN} · GT ${h.so_trang.GT}`, h.ten_trang_thai]
+  if (h.thieu) phan.push(h.thieu)
+  return phan.filter(Boolean).join(' · ')
+}
+
+/** Khóa ảnh xem trước của một trang: đổi khi trang được xoay / nắn lại ở máy tính → tải lại ảnh. */
+export const khoaAnh = (t: TrangTt): string => `${t.id}:${t.xoay}:${JSON.stringify(t.goc ?? null)}`
+
+/** Câu trên thanh gửi ảnh khi chọn nhiều ảnh một lượt. */
+export function cauDangGui(xong: number, tong: number): string {
+  return tong > 1 ? `Đang gửi ảnh ${Math.min(xong + 1, tong)}/${tong}…` : 'Đang gửi ảnh…'
+}
+
+// ------------------------------------------------------------------------------------------------ mục Tripod
+/** Khung hình lớn nhất mà camera trả (video) — chụp ở cỡ thật của luồng, không theo cỡ hiện trên màn hình. */
+export function coKhung(v: { videoWidth: number; videoHeight: number }): { rong: number; cao: number } | null {
+  return v.videoWidth > 0 && v.videoHeight > 0 ? { rong: v.videoWidth, cao: v.videoHeight } : null
+}
 
 export type LoaiAnh = 'truoc' | 'sau' | 'chu_ky'
 export const KHOA_DIA_BAN_CHUP = 'banin_chup_dia_ban'

@@ -5,7 +5,8 @@ import { laWeb } from './api/la-web'
 import AppShell from './components/chung/AppShell.vue'
 import { laTrangChup } from './components/chup/chup'
 
-// Trang Chụp CCCD + ký của bản web (/lam-viec/chup — điện thoại quét mã Ghép điện thoại của trang Nhập đơn): không vỏ, không thanh bên
+// Trang Điện thoại của bản web (/lam-viec/chup — điện thoại quét mã Ghép điện thoại của trang Tiếp nhận / Nhập đơn: hồ sơ, CCCD + ký,
+// ký bù, tripod): không vỏ, không thanh bên
 const TrangChup = defineAsyncComponent(() => import('./components/chup/TrangChup.vue'))
 const chup = laWeb() && laTrangChup()
 
