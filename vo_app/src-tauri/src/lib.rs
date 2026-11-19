@@ -2,13 +2,14 @@
 //! Một cửa sổ `vo` (app 0.7.0, vao.rs): trang gói trong app (vo_app/src — đăng nhập máy chủ trung tâm, lỗi, cập nhật) hiện khi cần; còn
 //! phiên thì cửa sổ chuyển trang sang BẢN WEB của máy chủ trung tâm (`<máy chủ>/lam-viec/`). Ở trang đó cửa sổ chỉ gọi được
 //! phien_trung_tam, thong_tin_app, kiem_ban_moi, ve_vo, ten_may, chon_thu_muc (capabilities/giao-dien.json — hai lệnh sau từ 18/11/2026,
-//! may.rs). Đóng cửa sổ là thoát app.
+//! may.rs), bao_ban_do_ngoai_tuyen (app 0.8.0 — bản đồ không cần mạng, ngoai_tuyen.rs). Đóng cửa sổ là thoát app.
 //! App tự cập nhật từ máy chủ trung tâm (cap_nhat.rs) — bộ cài phải đúng chữ ký của quản trị.
 
 mod cap_nhat;
 mod dang_nhap;
 mod giao_dien;
 mod may;
+mod ngoai_tuyen;
 mod phien;
 mod vao;
 
@@ -33,6 +34,7 @@ pub fn chay() {
             vao::kiem_ban_moi,
             may::ten_may,
             may::chon_thu_muc,
+            ngoai_tuyen::bao_ban_do_ngoai_tuyen,
             dang_nhap::dang_nhap,
             dang_nhap::huy_dang_nhap,
             dang_nhap::toi,

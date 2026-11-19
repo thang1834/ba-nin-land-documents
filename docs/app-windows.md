@@ -14,6 +14,7 @@ Mục lục
 5d. [Tự cập nhật](#5d-tự-cập-nhật)
 5e. [Cập nhật thư mục Bá Nin](#5e-cập-nhật-thư-mục-bá-nin)
 5f. [Quản trị máy chủ trung tâm trong giao diện](#5f-quản-trị-máy-chủ-trung-tâm-trong-giao-diện)
+5g. [Bản đồ không cần mạng (app 0.8.0)](#5g-bản-đồ-không-cần-mạng-app-080)
 6. [Test](#6-test)
 7. [Các bước và trạng thái](#7-các-bước-và-trạng-thái)
 
@@ -83,6 +84,7 @@ vo_app/
     src/cap_nhat.rs (hỏi bản mới ở máy chủ trung tâm, tải, kiểm chữ ký, cài — mục 5d)
     src/vao.rs (một cửa sổ: chuyển trang sang bản web / về trang của app; lệnh cho bản web thong_tin_app / kiem_ban_moi / ve_vo — mục 1, 5c)
     src/may.rs (lệnh cho bản web ten_may / chon_thu_muc — 18/11/2026, mục 5c)
+    src/ngoai_tuyen.rs (lệnh cho bản web bao_ban_do_ngoai_tuyen — bản đồ không cần mạng, app 0.8.0, mục 5g)
     icons/                  biểu tượng app (chữ BN trên nền đen), bieu_tuong_goc.png là ảnh gốc
 ```
 
@@ -95,12 +97,13 @@ Biểu tượng của vỏ đóng gói sẵn (danh sách `BIEU_TUONG` trong `vit
 | Lệnh (Rust) | Làm gì |
 |---|---|
 | `kiem_dia_chi_may_chu(dia_chi)` (`giao_dien.rs`) | Chuẩn hóa địa chỉ máy chủ trung tâm (`chuan_dia_chi`) hoặc trả câu lỗi |
-| `vao_giao_dien` (`vao.rs`) | Ghi địa chỉ trang của app (GocVo) rồi chuyển cửa sổ sang bản web `<máy chủ đang cài đặt>/lam-viec/` |
+| `vao_giao_dien(trang?)` (`vao.rs`) | Ghi địa chỉ trang của app (GocVo) rồi chuyển cửa sổ sang bản web `<máy chủ đang cài đặt>/lam-viec/`; `trang` = `ban_do` (chỉ trang này) → thẳng `/lam-viec/ban_do` — mất mạng lúc mở app, mục 5g |
 | `ve_vo(viec, du_lieu)` | Cho bản web: chuyển cửa sổ về trang của app kèm `?viec=…` (`dang_nhap` / `dang_xuat` / `cap_nhat` / `doi_may_chu`) |
 | `thong_tin_app` | Cho bản web: `{ban, may_chu}` |
 | `kiem_ban_moi` | Cho bản web: `{app: {ban_moi, ghi_chu}}` — mục 5d |
 | `ten_may` (`may.rs`) | Cho bản web: tên máy này (`COMPUTERNAME`, không có thì `HOSTNAME`; `''` khi không đọc được) — mục 5c |
 | `chon_thu_muc` (`may.rs`) | Cho bản web: hộp chọn thư mục của Windows (gắn vào cửa sổ app) → đường dẫn đầy đủ, `null` khi bấm Hủy — mục 5c |
+| `bao_ban_do_ngoai_tuyen(luc)` (`ngoai_tuyen.rs`) | Cho bản web: đã tải sẵn bản đồ xong lúc `luc` (ISO) → ghi `banDoNgoaiTuyen` vào `cai_dat.json` — mục 5g |
 | `dang_nhap(may_chu, thiet_bi_id)` (`dang_nhap.rs`) | Cả lượt đăng nhập (mục 5b) → `{thiet_bi_id, nguoi}`; phiên vào kho bí mật, không trả về trang của app |
 | `huy_dang_nhap` | Hủy lượt đang chờ ở trình duyệt |
 | `toi(may_chu)` | `GET /api/v1/toi` bằng phiên đã lưu → người + quyền, hoặc `null` (chưa đăng nhập; phiên hết / thiết bị bị thu hồi thì xóa phiên) |
@@ -110,7 +113,7 @@ Biểu tượng của vỏ đóng gói sẵn (danh sách `BIEU_TUONG` trong `vit
 | `cai_cap_nhat(may_chu)` | Tải bộ cài của bản mới, kiểm chữ ký, chạy bộ cài; app thoát rồi tự mở lại nên lệnh chỉ trả về khi lỗi |
 
 - Lỗi trả về trang là **một câu tiếng Việt** cho người dùng; chi tiết kỹ thuật chỉ in ra stderr của app. Câu `loi` của máy chủ trung tâm hiện nguyên văn. Lỗi không phải chuỗi thì trang hiện câu chung.
-- **Quyền gọi:** `build.rs` khai tường minh danh sách lệnh, nên lệnh nào cũng phải được cấp trong một capability (`allow-<tên-lệnh>`) mới gọi được. `capabilities/vo.json` áp cho **trang của app** (nội dung gói trong app): mọi lệnh trên trừ sáu lệnh của bản web, cùng `core:default` và `store:default` (đọc / ghi `cai_dat.json`) — không có hộp chọn thư mục, không mở địa chỉ nào. `capabilities/giao-dien.json` áp cho **bản web** (nguồn gốc từ xa, mục 5c): đúng sáu lệnh `phien_trung_tam`, `thong_tin_app`, `kiem_ban_moi`, `ve_vo`, `ten_may`, `chon_thu_muc` (không lệnh JS nào của plugin dialog). Thêm lệnh mới: thêm vào `build.rs`, `lib.rs` và capability của trang được gọi.
+- **Quyền gọi:** `build.rs` khai tường minh danh sách lệnh, nên lệnh nào cũng phải được cấp trong một capability (`allow-<tên-lệnh>`) mới gọi được. `capabilities/vo.json` áp cho **trang của app** (nội dung gói trong app): mọi lệnh trên trừ bảy lệnh của bản web, cùng `core:default` và `store:default` (đọc / ghi `cai_dat.json`) — không có hộp chọn thư mục, không mở địa chỉ nào. `capabilities/giao-dien.json` áp cho **bản web** (nguồn gốc từ xa, mục 5c): đúng bảy lệnh `phien_trung_tam`, `thong_tin_app`, `kiem_ban_moi`, `ve_vo`, `ten_may`, `chon_thu_muc`, `bao_ban_do_ngoai_tuyen` (không lệnh JS nào của plugin dialog). Thêm lệnh mới: thêm vào `build.rs`, `lib.rs` và capability của trang được gọi.
 
 ## 5b. Đăng nhập
 
@@ -127,15 +130,16 @@ Chỉ một lượt đăng nhập chạy cùng lúc (bấm lần hai khi lượt
 
 ## 5c. Bản web trong cửa sổ app
 
-Từ app 0.7.0 cửa sổ app là cửa sổ của **bản web** ([ban-web.md](ban-web.md), [giao-dien.md](giao-dien.md) mục 2.10). Bản web cần phiên của app và vài việc chỉ app làm được, nên có sáu lệnh (bốn lệnh của 0.7.0 + hai lệnh từ 18/11/2026) và một capability cho **nguồn gốc từ xa**:
+Từ app 0.7.0 cửa sổ app là cửa sổ của **bản web** ([ban-web.md](ban-web.md), [giao-dien.md](giao-dien.md) mục 2.10). Bản web cần phiên của app và vài việc chỉ app làm được, nên có bảy lệnh (bốn lệnh của 0.7.0 + hai lệnh từ 18/11/2026 + `bao_ban_do_ngoai_tuyen` từ 0.8.0) và một capability cho **nguồn gốc từ xa**:
 
-- `capabilities/giao-dien.json`: cửa sổ `vo`, `local: false`, `remote.urls` = `https://banin.id.vn/lam-viec/*`, `https://app.banin.id.vn/lam-viec/*`, `https://129-221-140-229.sslip.io/lam-viec/*` (tên của bản web, và hai tên của app — cùng máy chủ; khi chưa đặt `TRUNG_TAM_WEB_GOC` bản web nằm ở đó). **Chỉ sáu lệnh:**
+- `capabilities/giao-dien.json`: cửa sổ `vo`, `local: false`, `remote.urls` = `https://banin.id.vn/lam-viec/*`, `https://app.banin.id.vn/lam-viec/*`, `https://129-221-140-229.sslip.io/lam-viec/*` (tên của bản web, và hai tên của app — cùng máy chủ; khi chưa đặt `TRUNG_TAM_WEB_GOC` bản web nằm ở đó). **Chỉ bảy lệnh:**
   - `phien_trung_tam` (`dang_nhap.rs`) → `{may_chu, phien, ban}` hoặc `null`. Địa chỉ máy chủ đọc từ `cai_dat.json` của app, **không nhận từ trang**. Bản web gửi phiên này tới **chính nguồn gốc của trang** (`location.origin` — cùng máy chủ, không cần CORS) kèm `Authorization: Bearer …` và `X-BaNin-Ban`;
   - `thong_tin_app` → `{ban, may_chu}`;
   - `kiem_ban_moi` → `{app: {ban_moi, ghi_chu}}`;
   - `ve_vo(viec, du_lieu)` → chuyển cửa sổ về trang của app làm `dang_nhap` / `dang_xuat` / `cap_nhat` / `doi_may_chu` (việc khác bị từ chối);
   - `ten_may` (`may.rs`, 18/11/2026) → tên máy này. OCR gọi 9router chỉ quản trị viên xếp và chạy ở **máy thợ của chính họ** ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5n): trang Chạy bước OCR / Đổi tên theo mã GCN gửi tên này kèm việc để máy chủ nhắm máy thợ cùng tên máy (máy thợ báo tên DNS + `COMPUTERNAME` khi hỏi việc);
   - `chon_thu_muc` (`may.rs`, 18/11/2026) → hộp chọn thư mục của Windows, trả đường dẫn đầy đủ (`null` khi Hủy) — nút *Chọn thư mục* cạnh ô *Thư mục chứa PDF* của trang Đổi tên theo mã GCN trên bản web (chỉ quản trị viên). Lệnh của app gọi API Rust của `tauri-plugin-dialog`; trang **không** được cấp lệnh JS nào của plugin.
+  - `bao_ban_do_ngoai_tuyen(luc)` (`ngoai_tuyen.rs`, app 0.8.0) → bản web báo đã tải sẵn bản đồ xong (mục 5g). Mốc chỉ nhận chuỗi ISO ≤ 40 ký tự; app trước 0.8.0 từ chối, trang bỏ qua (`ui/web/src/api/app-ba-nin.ts` `baoBanDoNgoaiTuyen`).
   - App 0.7.0 đang cài **chưa có** hai lệnh sau: trang gọi qua `ui/web/src/api/app-ba-nin.ts` `tenMay()` / `chonThuMuc()` — bị từ chối hay ngoài app thì trả `''` (không ném lỗi): việc nhắm máy thợ nào của quản trị viên cũng được, ô thư mục chỉ gõ tay. Hai lệnh có từ app 0.7.1 (phát 19/11/2026) — máy đang ở 0.7.0 bấm Cập nhật ở trang Cài đặt.
 - **Không cấp** cho bản web: đọc / ghi cài đặt (`store`), mở trình duyệt hay địa chỉ nào, đăng nhập / đăng xuất / cài bản mới trực tiếp, hay lệnh hệ thống nào khác. Bỏ `http://127.0.0.1:8501/*` (giao diện trên máy của app 0.6.x).
 - **Kênh gọi lệnh dưới CSP của bản web.** CSP `/lam-viec/` (`trung_tam/bao_mat.py` `CSP_WEB`) chỉ cho `connect-src 'self'`, nên lần gọi lệnh đầu Tauri thử `http://ipc.localhost` bị chặn (console có một dòng CSP) rồi tự chuyển sang kênh `postMessage` — lệnh vẫn chạy. Không nới CSP của máy chủ.
@@ -292,6 +296,18 @@ Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy
 - Trang gọi **thẳng** máy chủ trung tâm bằng phiên app trao (`ui/web/src/api/trung-tam.ts`, CORS cho `http://127.0.0.1:8501` mọi phương thức) — lệnh Rust `quan_tri` của app 0.4.0 đã bỏ.
 - Mã: `ui/web/src/components/quan_tri_trung_tam/` (`quan-tri-trung-tam.ts` trạng thái + thao tác, `MucNguoiDung.vue`, `MucThietBi.vue`, `MucNhatKy.vue`, `MucMayChu.vue`); test `ui/web/tests/quan-tri-trung-tam.test.ts`, `ui/web/tests/app-ba-nin.test.ts` (trang Quản trị của gói chỉ thêm cho quản trị viên, phiên gửi kèm lời gọi quản trị), `tests/test_quyen_quan_tri.py`.
 
+## 5g. Bản đồ không cần mạng (app 0.8.0)
+
+19/11/2026, người dùng: "các tờ bản đồ được tải sẵn về … Mặc định luôn nhé để có thể tra offline", rồi "Làm cả app Windows". Cửa sổ app là bản web của máy chủ (mục 5c), nên phần lưu nằm ở bản web và **chỉ chạy trong cửa sổ app** (`laWeb() && trongApp()` — trình duyệt thường không lưu gì):
+
+- **Tải sẵn** (`ui/web/src/api/tai-san-ban-do.ts`, gọi từ `AppShell.vue` khi khung trang sẵn sàng và mỗi lần đổi địa bàn): đọc `ban-do/dien-thoai` (danh sách tờ của cách xem mặc định — tờ 2 cấp nếu có, không thì bộ chính — kèm `phien_ban`, tuyến của app điện thoại), `tong-quan`, `can-quy-chu`, rồi lớp tất cả tờ (`nhieu-to`, lô 20) và từng tờ (`to`, 3 luồng). Chỉ tờ có `phien_ban` khác lần trước (nhớ trong `localStorage` `banin_ngoai_tuyen_to_<địa bàn>_<cách xem>`) hoặc chưa có bản lưu; lần đầu cả xã (Cẩm Lý 198 tờ) mất vài phút. Lời gọi tải sẵn không bao giờ trả bản lưu (`trungTam.getMoi`) — mất mạng giữa chừng thì tờ chưa tải không ghi phiên bản.
+- **Lưu và đọc lại** (`ui/web/src/api/ngoai-tuyen.ts`, móc ở `trung-tam.ts` `goiCoLuu`): GET của `/api/v1/toi`, `/api/v1/dia-ban`, `/dia-ban/{id}/thon` và `ban-do/{tong-quan,to,nhieu-to,can-quy-chu,thua}` đọc được thì lưu vào Cache Storage `banin-ngoai-tuyen-api` của cửa sổ app; mất mạng (`LoiApi` 0) thì trả bản lưu và đặt `ngoaiTuyen.luc` → vỏ hiện dòng **Không có mạng** *Đang xem bản đồ lưu trên máy lúc …*. Khóa = đường + tham số khác rỗng; không có đúng khóa thì bỏ `bo_phu` / `tdp` (tải sẵn chỉ lưu bản không so sánh, cả xã). `nhieu-to` lưu từng tờ và ghép lại theo lô bất kỳ.
+- **Khung trang** (`ui/web/public/sw.js`, đăng ký ở `/lam-viec/sw.js`): mở trang trong `/lam-viec/` mà mất mạng → `index.html` đã lưu; `assets/*` lấy bản lưu (tên có băm). Trang lưu `index.html` + mọi `assets/*` đã tải + chunk trang Bản đồ vào `banin-ngoai-tuyen-vo` sau mỗi lần tải sẵn (`luuVo`); mã bản dựng đổi thì bỏ bản cũ. Không đụng `/api/*` hay ảnh nền (khác nguồn gốc — chỉ có chỗ đã xem, nằm trong bộ đệm HTTP của WebView2).
+- **Mở app lúc mất mạng** (`vo_app/src/dung-vo.ts` `nap`): lệnh `toi` báo đúng câu mất kết nối (chỉ khi còn phiên trên máy) và `cai_dat.json` có `banDoNgoaiTuyen` (bản web đã gọi `bao_ban_do_ngoai_tuyen` sau một lần tải sẵn xong) → `vao_giao_dien('ban_do')`: cửa sổ mở `/lam-viec/ban_do`, service worker trả khung trang, trang đọc bản lưu. Chưa tải sẵn lần nào thì giữ màn Đăng nhập kèm câu lỗi như cũ — WebView2 không có trang lưu sẽ hiện trang lỗi, không quay về trang của app được.
+- **Đăng xuất**: bản web xóa Cache Storage + phiên bản tờ (`xoaNgoaiTuyen`) trước khi xin `ve_vo('dang_xuat')`; trang của app xóa `banDoNgoaiTuyen`.
+- **Không có khi mất mạng**: quy chủ (ghi), tìm theo tên chủ (`tim-chu`), tab Quy chủ của thẻ thửa chưa mở lần nào, các trang khác. App 0.7.x vẫn có phần lưu khi đang mở (bản web lên máy chủ là có), chỉ thiếu bước mở app lúc mất mạng.
+- **Tự quyết** (chưa hỏi người dùng): chỉ địa bàn đang chọn; chỉ cách xem mặc định (cách xem / bộ khác, TDP chỉ có khi đã xem lúc có mạng); không tự đọc lại khi có mạng trở lại (dòng báo nói bấm F5).
+
 ## 6. Test
 
 - Rust: `cd vo_app/src-tauri && cargo test` — chuẩn hóa / từ chối địa chỉ máy chủ, địa chỉ bản web `<máy chủ>/lam-viec/`, chỉ nhận trang của app làm đích `ve_vo` (không bản web, 8501, `about:blank`), đăng xuất xóa hẳn phiên; đăng nhập: PKCE đúng vector của RFC 7636, chỉ nhận `GET /` đúng `state`, cả lượt với Google giả (máy chủ HTTP giả trên máy đóng vai trang đổi mã, hàm giả đóng vai trình duyệt — kiểm `code_verifier` gửi đi khớp `code_challenge` đã đưa ra), hủy / quá hạn / người dùng từ chối, gửi ID token lên máy chủ giả, 401 → hết phiên, 426 và mất mạng → đúng câu; địa chỉ hỏi bản mới (đúng tuyến, chỉ https); tên máy lấy `COMPUTERNAME` trước, bỏ chuỗi trống (`may.rs`).
@@ -299,6 +315,7 @@ Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy
 - Máy chủ: `tests/may_chu_trung_tam/test_ban_app.py` — tuyến phát bản app và phần không cần mạng của script phát hành ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5k).
 - Thư mục Bá Nin (mục 5e, app 0.6.x — test Rust / Vitest đã bỏ cùng `goi_ma.rs` ở 0.7.0): Rust `goi_ma.rs` — loại gói cùng quy tắc máy chủ, chọn tiến trình phải tắt (tổ tiên `chay_giao_dien.bat`, không đụng thư mục khác, vòng cha – con), đọc danh sách tiến trình hỏng thì không coi là trống, đường dẫn lạ trong ZIP, giải nén thay thư mục giữ `data/` + `.secrets/` và trả lại khi hỏng, thư mục git không bị đè. Vitest: dải có bản mới khi chỉ gói mã mới, một lần bấm thay thư mục trước rồi mới cài app, tiến độ, lỗi chữ ký không cài app, hỏi lại khi chọn thư mục khác / vừa đăng nhập. Máy chủ: `tests/may_chu_trung_tam/test_goi_ma.py` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5l).
 - Quản trị máy chủ trung tâm (mục 5f): `ui/web/tests/quan-tri-trung-tam.test.ts` — thêm người (Gmail chữ thường, sai dạng không gọi máy chủ, trùng hiện câu máy chủ), khóa gửi đúng phiên bản và 409 nạp lại, cấp / bỏ quyền, chặn tự khóa / tự hạ vai, thiết bị + thu hồi (bấm hai lần), nhật ký lật trang + lọc, chưa đăng nhập không gọi mạng, chữ hiển thị.
+- Bản đồ không cần mạng (mục 5g): Rust `chi_nhan_moc_iso`, `mo_thang_chi_trang_ban_do`; Vitest vỏ: mất mạng có / chưa có bản lưu, nút Thử lại không nhầm trang, đăng xuất xóa mốc; `ui/web/tests/ngoai-tuyen.test.ts` — đường được lưu, khóa, bỏ bộ so sánh / TDP, ghép nhiều tờ, đăng xuất xóa, `trung-tam.ts` trả bản lưu khi mất mạng (không với `getMoi`), tải sẵn chỉ tờ đổi / tiếp phần dở.
 - CI (`kiem.yml`) **chưa** chạy hai bộ này (máy chạy CI chưa cài Rust); chạy tay trước khi mở PR sửa `vo_app/`.
 
 ## 7. Các bước và trạng thái
@@ -315,3 +332,4 @@ Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy
 | H — một cửa sổ | App chỉ một cửa sổ, mở to: trang của app (đăng nhập, chọn thư mục, đang bật, lỗi, cập nhật) rồi chuyển trang sang giao diện; `ve_vo` chuyển về trang của app kèm `?viec=…`; đóng cửa sổ là thoát (mục 1; bản 0.6.0) | 16/11/2026 — Rust (`url_ve`) + Vitest (`docYeuCau`, mở trang kèm việc); phát 0.6.0 cùng ngày → người dùng báo Đăng xuất ra màn trắng, mở lại vẫn đăng nhập (`GocVo` = `about:blank`). **0.6.1**: `GocVo` ghi ở `vao_giao_dien` (Rust `chi_nhan_trang_cua_app_lam_goc`, `dang_xuat_bao_may_chu_va_xoa_han_phien` — phiên xóa hẳn khỏi kho mật khẩu); bản dev chạy thật qua CDP: trang app → 8501 → `ve_vo('dang_xuat')` → về trang app, màn Đăng nhập |
 | I — cửa sổ của bản web | Người dùng chọn "Chỉ mở bản web": app mở thẳng `<máy chủ>/lam-viec/`, không còn 8501 / Thư mục Bá Nin / gói BaNin; bản web dùng phiên của app, đăng nhập / đăng xuất / cập nhật xin trang của app; capability cho nguồn gốc từ xa chỉ bốn lệnh (mục 1, 5c; bản 0.7.0) | 16/11/2026 — Rust + Vitest (`vo_app`, `ui/web`); bản debug chạy thật với máy chủ giả + `CSP_WEB` (mục 5c): vào thẳng bản web, trang Cài đặt, Đăng xuất xóa hẳn phiên, mở lại hỏi đăng nhập, phiên hết giữa chừng. **Chưa thử** với Oracle + Gmail thật, chưa thử cập nhật 0.6.x → 0.7.0; chưa phát hành |
 | J — tên máy + hộp chọn thư mục cho bản web | Lệnh `ten_may`, `chon_thu_muc` (`may.rs`) cấp cho bản web — OCR gọi 9router chỉ quản trị viên, trên máy thợ của họ; Đổi tên theo mã GCN trên thư mục bất kỳ của máy này (mục 5c) | 18/11/2026 — `cargo check` + `cargo test` (`ten_may_lay_computername_truoc_bo_trong`); Vitest phía trang (`app-ba-nin.test.ts`: có lệnh / thiếu lệnh / ngoài app). phát trong app **0.7.1** (19/11/2026); **chưa thử** hộp chọn thư mục trong app thật |
+| K — bản đồ không cần mạng | Bản web trong cửa sổ app tự tải sẵn bản đồ của địa bàn (chỉ tờ đổi), lưu khung trang bằng service worker; mất mạng thì trang Bản đồ đọc bản lưu, mở app lúc mất mạng vào thẳng trang Bản đồ; lệnh `bao_ban_do_ngoai_tuyen`, `vao_giao_dien(trang)` (mục 5g; bản 0.8.0) | 19/11/2026 — `cargo test` + Vitest (`vo_app`, `ui/web`). **Chưa thử** trong app thật (cần bản web mới trên máy chủ + app 0.8.0), chưa đo dung lượng / thời gian lần tải đầu; chưa phát hành |

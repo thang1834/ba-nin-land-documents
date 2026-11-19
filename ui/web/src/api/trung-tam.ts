@@ -13,6 +13,7 @@
 import { datPhienQuanTri, LoiApi, luuFile } from './client'
 import { HEADER_BAN, soBanWeb } from './ban-web'
 import { laWeb } from './la-web'
+import { docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
 import { datPhienWeb, phienWeb } from './web'
 
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
@@ -110,12 +111,33 @@ async function goiTho(method: string, duong: string, tc: TuyChonGoi = {}): Promi
 }
 
 async function goi<T>(method: string, duong: string, tc: TuyChonGoi = {}): Promise<T> {
+  if (method === 'GET' && duongLuu(duong)) return goiCoLuu<T>(duong, tc.tham ?? {})
   const r = await goiTho(method, duong, tc)
   return (r.status === 204 ? undefined : await r.json()) as T
 }
 
+/** GET trang Bản đồ / khung trang trong cửa sổ app (ngoai-tuyen.ts): đọc được thì lưu; mất mạng thì trả bản đã lưu (có thì — `docLuu`
+ *  false: không, ném lỗi như thường — tải sẵn cần biết tờ có thật vừa đọc được không). */
+async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true): Promise<T> {
+  let r: Response
+  try {
+    r = await goiTho('GET', duong, { tham })
+  } catch (e) {
+    const luu = docLuu && e instanceof LoiApi && e.status === 0 ? await docBanLuu(duong, tham) : null
+    if (!luu) throw e
+    ngoaiTuyen.luc = luu.luc || new Date().toISOString()
+    return luu.du_lieu as T
+  }
+  ngoaiTuyen.luc = ''
+  const than = await r.text()
+  void luuLoiDap(duong, tham, than)
+  return JSON.parse(than) as T
+}
+
 export const trungTam = {
   get: <T>(duong: string, tham?: Tham) => goi<T>('GET', duong, { tham }),
+  /** GET đọc từ máy chủ, không bao giờ trả bản lưu khi mất mạng (vẫn lưu lời đáp nếu là đường được lưu) — tải sẵn bản đồ. */
+  getMoi: <T>(duong: string, tham?: Tham) => (duongLuu(duong) ? goiCoLuu<T>(duong, tham ?? {}, false) : goi<T>('GET', duong, { tham })),
   post: <T>(duong: string, than?: unknown) => goi<T>('POST', duong, { than }),
   patch: <T>(duong: string, than?: unknown) => goi<T>('PATCH', duong, { than }),
   put: <T>(duong: string, than?: unknown) => goi<T>('PUT', duong, { than }),

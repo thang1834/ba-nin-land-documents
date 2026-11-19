@@ -399,6 +399,8 @@ BAN_WEB = '''Từ 16/11/2026 người trong nhóm không phải cài giao diện
 - App Bá Nin: giữ đăng nhập trên máy (30 ngày kể từ lần đăng nhập); đăng xuất ở trang **Cài đặt**.
 - Mất máy hoặc nghi lộ tài khoản: báo quản trị viên thu hồi thiết bị (trang Quản trị → Thiết bị) — thiết bị đó bị từ chối ngay ở lần gọi kế tiếp.
 
+**Bản đồ khi mất mạng (app Bá Nin từ bản 0.8.0):** mỗi lần mở app có mạng, app tự lưu bản đồ của địa bàn đang chọn trên máy (lần đầu vài phút, sau đó chỉ tờ có thay đổi). Mất mạng thì trang **Bản đồ** vẫn xem được từng tờ hay tất cả tờ, bấm thửa xem thông tin, đầu trang có dòng **Không có mạng** ghi lúc lưu; mở app lúc mất mạng thì app vào thẳng trang Bản đồ. Quy chủ, tìm theo tên chủ và các trang khác cần mạng; ảnh nền vệ tinh chỉ có ở chỗ đã xem. Đăng xuất thì bản đồ lưu trên máy bị xóa. Trình duyệt thường không lưu.
+
 **Khi quản trị đưa bản mới lên:** không phải cập nhật gì trên máy. Thẻ đang mở chạy tiếp bản cũ tới khi tải lại; sang trang mà thiếu phần của bản cũ thì trang tự tải lại một lần. Thấy bố cục lạ sau một lần cập nhật: bấm F5.
 
 **Câu báo hay gặp trên bản web:**
@@ -411,6 +413,7 @@ BAN_WEB = '''Từ 16/11/2026 người trong nhóm không phải cài giao diện
 | "Không kết nối được máy chủ — kiểm mạng rồi thử lại." | Kiểm tra mạng; phần đã lưu không mất |
 | "Việc này chưa làm được trên bản web — nhờ quản trị viên làm ở máy quản trị." | Việc đó chỉ có ở giao diện chạy trên máy quản trị |
 | Bấm "Đăng nhập bằng Google" mà không ra cửa sổ chọn Gmail | Trình duyệt đang chặn cửa sổ nổi: cho phép cửa sổ nổi với `banin.id.vn` rồi bấm lại, hoặc dùng app Bá Nin |
+| Dòng "Không có mạng — Đang xem bản đồ lưu trên máy lúc …" (app Bá Nin) | Máy đang mất mạng, trang Bản đồ dùng bản đã lưu. Có mạng lại thì bấm F5 để đọc bản mới |
 
 Các phần còn lại của hướng dẫn viết theo giao diện chạy trên máy: quy trình, quy tắc rà soát và báo cáo trên bản web giống hệt; riêng đường dẫn thư mục `data/…` và kho Google Drive thì bản web không dùng.'''
 
