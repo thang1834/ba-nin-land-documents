@@ -943,7 +943,10 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
         <div v-if="bang && !loiBang && !bang.cau_trong" class="rs-tt min-w-0">
           <!-- 19/11/2026 người dùng bỏ thanh tiến độ và câu "Sổ theo dõi …" (ghi sổ nền vẫn chạy, chỉ thôi hiện) -->
           <!-- 19/11/2026 người dùng: bỏ "%", ba nhãn chỉ biểu tượng + số (tên ở tooltip) -->
-          <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }">Đã xong {{ tk.xong }}/{{ tk.n }}</b>
+          <!-- 19/11/2026 người dùng: "bỏ chữ đã xong đi chỉ để 120/120" (tên ở tooltip) -->
+          <UTooltip :text="`Đã xong ${tk.xong}/${tk.n} dòng (đã kiểm + loại bỏ)`">
+            <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }" :aria-label="`Đã xong ${tk.xong}/${tk.n}`">{{ tk.xong }}/{{ tk.n }}</b>
+          </UTooltip>
           <UTooltip :text="`${tk.da} dòng đã kiểm`">
             <UBadge :label="`${tk.da}`" :icon="bieuTuong('check_circle')" color="success" variant="subtle" class="flex-none rounded-full"
                     :aria-label="`${tk.da} đã kiểm`" />
