@@ -103,7 +103,7 @@ export async function dangNhapGoogle(idToken: string) {
   datPhienWeb(r.phien, r.nguoi?.email ?? '')
 }
 
-/** Mã ghép trong mã QR của trang Nhập đơn (trang Chụp CCCD + ký — components/chup) → phiên của CÙNG người tạo mã (thiết bị loại web,
+/** Mã ghép trong mã QR của trang Tiếp nhận / Nhập đơn (trang Điện thoại — components/chup) → phiên của CÙNG người tạo mã (thiết bị loại web,
  *  phiên của thẻ như đăng nhập Google) → địa bàn của mã (null: mã không kèm địa bàn). Mã dùng một lần, hạn 10 phút. */
 export async function dangNhapMaGhep(ma: string): Promise<number | null> {
   const tbCu = Number(doc(nhoMay(), KHOA_THIET_BI)) || undefined
