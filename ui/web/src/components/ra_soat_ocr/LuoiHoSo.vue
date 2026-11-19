@@ -12,7 +12,7 @@
 // Delete khi không gõ trong ô. Vào một ô để gõ thì bỏ chọn.
 // Gõ như Excel thêm (18/11/2026, người dùng: "cải thiện phần nhập dạng grid này như excel" → "Làm cả 3 đợt"): Ctrl + V một khối ô chép
 // từ Excel trải sang phải / xuống (chỉ các dòng đang có, bỏ ô khóa — bang-ho-so.danVaoLuoi); ô chọn (OChon `luoi`) không tự xổ khi vào
-// ô, Enter / ↑ ↓ đổi dòng như ô thường, Alt + ↓ xổ danh sách; ô D gõ 30072003 / 30/7/2003 (ô chữ, hiện dd/mm/yyyy, lưu yyyy-mm-dd khi rời
+// ô bằng phím, Enter / ↑ ↓ đổi dòng như ô thường, bấm chuột vào ô hoặc Alt + ↓ xổ danh sách; ô D gõ 30072003 / 30/7/2003 (ô chữ, hiện dd/mm/yyyy, lưu yyyy-mm-dd khi rời
 // ô); ô J dán ngày kiểu khác thành dd/mm/yyyy như form; Esc trả ô về giá trị lúc vào; Ctrl + Z hoàn tác (ô vừa gõ, Ctrl + D, kéo ô vuông,
 // dán khối, Đồng bộ thửa — trang gọi `ghiHoanTac`); Shift + Space chọn dòng đang gõ, Ctrl + C chép các dòng đã chọn (TSV dán vào Excel);
 // F2 đưa con trỏ về cuối ô; Ctrl + Home / Ctrl + End tới ô đầu / cuối. Tiêu đề cột đang gõ tô đậm; cột `ghim` (Họ tên) ghim cạnh ID; kéo
