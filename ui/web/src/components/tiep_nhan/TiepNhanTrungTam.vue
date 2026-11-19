@@ -444,6 +444,8 @@ function phimChup(e: KeyboardEvent) {
   else void chupTripod(p === 'F9' ? 'GT' : 'GCN')
 }
 
+const nhanLuuMa = computed(() => (ct.value?.can_kiem && ct.value.ma ? 'Xác nhận' : 'Lưu mã'))
+const nhanMoLai = computed(() => (ct.value?.trang_thai === 'dang_chup' ? 'Cho điện thoại khác chụp' : 'Mở lại để chụp'))
 const TIEU_DE_HOI = { huy: 'Hủy hồ sơ?', xoa_trang: 'Xóa trang?', chuyen: 'Chuyển vào OCR?', thu_hoi: 'Thu hồi hồ sơ đã chuyển?', don_anh: 'Dọn ảnh cũ?' }
 const dsHien = computed(() => ketQuaTim.value ?? ds.value?.ho_so ?? [])
 const nhanTrang = computed(() => {
@@ -455,9 +457,10 @@ const nhanTrang = computed(() => {
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center gap-3 text-sm">
-      <span class="flex items-center gap-1.5">
-        <span class="size-2 rounded-full" :class="ketNoi ? 'bg-[var(--ui-success)]' : 'bg-[var(--ui-warning)]'" />
-        {{ ketNoi ? 'Đang nhận hồ sơ từ điện thoại' : 'Mất kết nối — đang nối lại…' }}
+      <!-- 19/11/2026 người dùng: không cần dòng "Đang nhận hồ sơ từ điện thoại" — chỉ báo khi mất kết nối -->
+      <span v-if="!ketNoi" class="flex items-center gap-1.5">
+        <span class="size-2 rounded-full bg-[var(--ui-warning)]" />
+        Mất kết nối — đang nối lại…
       </span>
       <UButton label="Ghép điện thoại" :icon="bieuTuong('smartphone')" color="neutral" variant="outline" size="sm" class="ml-auto" @click="moGhep" />
     </div>
@@ -529,19 +532,31 @@ const nhanTrang = computed(() => {
           <div v-if="chuaChuyen" class="flex flex-wrap items-end gap-2">
             <UInput :id="ID_O_MA" v-model="oMa" placeholder="Mã hồ sơ (ví dụ AB 00305474)" class="w-64 font-mono" @update:model-value="daSuaMa = true"
                     @keydown.enter="luuMa" @keydown="phimOMa" />
-            <UButton :label="ct.can_kiem && ct.ma ? 'Xác nhận' : 'Lưu mã'" :disabled="!oMa.trim() || dangGhi" @click="luuMa" />
-            <UButton v-if="ct.trang_thai === 'dang_chup'" label="Hoàn tất" color="neutral" variant="outline" :disabled="dangGhi" @click="hoanTat" />
-            <UButton :label="ct.trang_thai === 'dang_chup' ? 'Cho điện thoại khác chụp' : 'Mở lại để chụp'" color="neutral" variant="outline"
-                     :disabled="dangGhi || (ct.trang_thai === 'dang_chup' && ct.mo_lai)" @click="moLai" />
-            <UButton label="Hủy hồ sơ" :icon="bieuTuong('delete')" color="error" variant="ghost" :disabled="dangGhi" @click="hoi = 'huy'" />
+            <!-- 19/11/2026 (người dùng: "sử dụng biểu tượng và tooltip component thay vì hiển thị chữ"): nút chỉ có biểu tượng, tên ở
+                 UTooltip + aria-label -->
+            <UTooltip :text="nhanLuuMa" :kbds="['enter']">
+              <UButton :icon="bieuTuong(ct.can_kiem && ct.ma ? 'check_circle' : 'save')" :aria-label="nhanLuuMa" :disabled="!oMa.trim() || dangGhi"
+                       @click="luuMa" />
+            </UTooltip>
+            <UTooltip v-if="ct.trang_thai === 'dang_chup'" text="Hoàn tất">
+              <UButton :icon="bieuTuong('task_alt')" aria-label="Hoàn tất" color="neutral" variant="outline" :disabled="dangGhi" @click="hoanTat" />
+            </UTooltip>
+            <UTooltip :text="nhanMoLai">
+              <UButton :icon="bieuTuong(ct.trang_thai === 'dang_chup' ? 'send_to_mobile' : 'lock_open')" :aria-label="nhanMoLai" color="neutral"
+                       variant="outline" :disabled="dangGhi || (ct.trang_thai === 'dang_chup' && ct.mo_lai)" @click="moLai" />
+            </UTooltip>
+            <UTooltip text="Hủy hồ sơ">
+              <UButton :icon="bieuTuong('delete')" aria-label="Hủy hồ sơ" color="error" variant="ghost" :disabled="dangGhi" @click="hoi = 'huy'" />
+            </UTooltip>
           </div>
           <div v-if="chuaChuyen && (goiY.length || ct.can_kiem)" class="flex flex-wrap items-center gap-1.5 text-xs">
             <template v-if="goiY.length">
               <span class="text-muted">Mã đọc từ bìa:</span>
               <UButton v-for="m in goiY" :key="m" :label="m" color="neutral" variant="soft" size="xs" class="font-mono" @click="chonGoiY(m)" />
             </template>
-            <UButton label="Khoanh vùng mã" :icon="bieuTuong('crop_free')" color="neutral" variant="ghost" size="xs"
-                     title="Khoanh quanh số phát hành" @click="khoanhVungMa" />
+            <UTooltip text="Khoanh vùng mã (khoanh quanh số phát hành)">
+              <UButton :icon="bieuTuong('crop_free')" aria-label="Khoanh vùng mã" color="neutral" variant="ghost" size="xs" @click="khoanhVungMa" />
+            </UTooltip>
           </div>
           <div v-else-if="ct.trang_thai === 'da_chuyen'" class="flex flex-wrap items-center gap-2">
             <p class="font-mono text-2xl">{{ ct.ma }}</p>
