@@ -32,7 +32,7 @@ import { nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../components/ra_soat_
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import LuoiHoSo, { type CotLuoi } from '../components/ra_soat_ocr/LuoiHoSo.vue'
-import { catNhap, cauRoiTrang, CHUA, chiSoDong, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
+import { catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
   phanSua, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, ttTuPhim, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
@@ -277,6 +277,10 @@ watch(khoaNhap, (k, cu) => {
   khoaDangNhap = k
   if (k !== cu) void nextTick(() => khungForm.value?.scrollTo({ top: 0 }))              // đổi dòng → cuộn về ô đầu (D.83)
 }, { immediate: true })
+// C của dòng đơn đổi ngay khi gõ V / W / T / U trên form (19/11/2026 — ra-soat.cDongDon); đổi dòng thì không tính lại (giữ C của bảng)
+watch([khoaNhap, () => COT_TINH_C.map(c => nhap.value.o[c] ?? '').join('|')], ([k, s], [kc, sc]) => {
+  if (k && k === kc && s !== sc && k === khoaDangNhap && dong.value) capC(dong.value, nhap.value)
+})
 function napLaiNhap(daGui?: NhapForm, khoaGui?: string) {   // sau Lưu / ＋ / 🗑 / ↻ của chính mình: form nạp lại từ bảng (giữ chỗ cuộn)
   const truoc = nhap.value
   // 12/11/2026: form đang giữ nháp của dòng KHÁC dòng vừa gửi (bảng nạp lại làm dòng kế trượt vào, đã mở nháp của nó) → cất, không bỏ
@@ -531,8 +535,16 @@ function nhapCua(d: DongRs): NhapForm {
   const g = gocCua(d), s = khoNhap.get(khoaCua(d._id))
   return s ? { o: { ...g.o, ...s.o }, tt: s.tt ?? g.tt, gc: s.gc ?? g.gc } : g
 }
+/** Dòng đơn: C theo mã xã + V/W (thiếu thì T/U) như máy chủ khi Lưu. Bảng không có `ma_xa` (máy chủ bản cũ): để C như cũ. */
+function capC(d: DongRs, f: NhapForm) {
+  const xa = bang.value?.ma_xa
+  if (d.la_dong_don && xa !== undefined) f.o.C = cDongDon(xa, f.o)
+}
 function datOCua(d: DongRs, cot: string, v: string) {
-  const dat = (f: NhapForm) => { if (cot === COT_TT) f.tt = v; else if (cot === COT_GC) f.gc = v; else f.o[cot] = v }
+  const dat = (f: NhapForm) => {
+    if (cot === COT_TT) f.tt = v; else if (cot === COT_GC) f.gc = v; else f.o[cot] = v
+    if ((COT_TINH_C as readonly string[]).includes(cot)) capC(d, f)
+  }
   const k = khoaCua(d._id)
   if (k === khoaDangNhap) { dat(nhap.value); return }
   const f = nhapCua(d), moi: NhapForm = { o: { ...f.o }, tt: f.tt, gc: f.gc }
@@ -578,7 +590,7 @@ const cotLuoi = computed<CotLuoi[]>(() => {
     { khoa: COT_GC, nhan: 'Ghi chú người kiểm', rong: 220 },
   ]
 })
-/** Ô khóa: cột không thuộc form của loại dòng (dòng đơn ĐKĐĐ), C của dòng đơn (tự tính khi Lưu). */
+/** Ô khóa: cột không thuộc form của loại dòng (dòng đơn ĐKĐĐ), C của dòng đơn (tự tính từ V / W hoặc T / U). */
 const khoaOLuoi = computed(() => {
   const out = new Set<string>()
   for (const d of dongHoSo.value) {

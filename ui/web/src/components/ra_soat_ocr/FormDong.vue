@@ -63,7 +63,7 @@ const TT = [
   { v: DA, bt: 'check_circle', mau: '#16a34a' },
   { v: LOAI, bt: 'block', mau: '#dc2626' },
 ] as const
-const TOOLTIP_C = 'Tự tính khi Lưu từ mã xã + T + U'
+const TOOLTIP_C = 'Tự tính từ mã xã + V + W (V / W trống thì T + U)'
 const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/mm/yyyy'
 </script>
 
