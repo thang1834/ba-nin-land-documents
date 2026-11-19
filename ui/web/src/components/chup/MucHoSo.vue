@@ -15,7 +15,7 @@ import { trungTam } from '../../api/trung-tam'
 import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { CHO, type DsTt, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
-import { cauDangGui, dongHoSo, khoaAnh, KHOA_THON_CHUP, trangNhom } from './chup'
+import { cauDangGui, dongHoSo, guiLaiDuoc, khoaAnh, KHOA_THON_CHUP, trangNhom } from './chup'
 
 type Loai = 'GCN' | 'GT'
 interface HoSoKhac { id: number; ma: string | null; thon: string; so_trang: { GCN: number; GT: number }; thieu: string; thiet_bi: string
@@ -161,8 +161,9 @@ async function guiAnh(loai: Loai, tep: File[], thayId: number | null) {
       try {
         await trungTam.guiForm(`/api/v1/tiep-nhan/${h.id}/trang`, form())
       } catch (e) {
-        if (!(e instanceof LoiApi && e.status === 0)) throw e
-        await trungTam.guiForm(`/api/v1/tiep-nhan/${h.id}/trang`, form())     // mất mạng: gửi lại cùng op, máy chủ không thêm trùng
+        if (!(e instanceof LoiApi && guiLaiDuoc(e.status))) throw e
+        await new Promise(r => setTimeout(r, e.status ? 3000 : 1000))
+        await trungTam.guiForm(`/api/v1/tiep-nhan/${h.id}/trang`, form())     // gửi lại cùng op: máy chủ không thêm trang trùng
       }
       gui.value.xong = i + 1
     }
