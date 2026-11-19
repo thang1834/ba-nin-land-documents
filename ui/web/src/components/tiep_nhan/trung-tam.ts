@@ -16,11 +16,15 @@ export interface HoSoTt {
   /** Mã máy chủ đọc từ bìa (RapidOCR) + các ứng viên — gợi ý cho người kiểm khi cần kiểm. */
   ma_goi_y?: string | null; ma_ung_vien?: string[]
   kiem?: KiemTt[]; muc?: '' | 'loi' | 'kiem' | 'canh_bao'; cua_toi?: boolean
+  /** Tên người gửi hồ sơ — chỉ quản trị viên nhận (19/11/2026, như đơn ĐKĐĐ). */
+  nguoi_lam?: string
 }
 export interface DsTt {
   hom_nay: string; ngay: string; cac_ngay: { ngay: string; so: number }[]; ho_so: HoSoTt[]
   kiem: { dat: number; kiem: number; canh_bao: number; loi: number }; chuyen_ngay: number; chuyen_khi_tich: number
   tong: { ho_so: number; trang: number; dang_chup: number }; thon: string[]; su_kien_id: number
+  /** Quản trị viên: thấy hồ sơ của mọi người; nguoi_lam = những người có hồ sơ ở địa bàn + số hồ sơ của ngày đang xem. */
+  xem_tat_ca?: boolean; nguoi_lam?: { id: number; ten: string; so: number }[]
 }
 export interface KetQuaChuyen { ket_qua: { id: number; ma: string; thon: string; ket_qua: string; ghi_chu: string }[]; viec: { id: number; thon: string; so_ho_so: number }[] }
 export interface MaGhep { ma: string; het_han_luc: string; giay: number; lien_ket?: string; qr?: string }
@@ -55,6 +59,11 @@ export function dauHoSo(h: HoSoTt): { bieu_tuong: string; mau: string; chu: stri
 export function trangLa(h: HoSoTt): { gcn: boolean; gt: boolean } {
   if (h.trang_thai === 'dang_chup') return { gcn: false, gt: false }
   return { gcn: h.so_trang.GCN !== 2, gt: h.so_trang.GT === 0 || h.so_trang.GT % 2 === 1 }
+}
+
+/** Chữ nhỏ dưới mã ở danh sách hồ sơ: thôn · giờ, thêm người gửi khi quản trị viên xem mọi người (đang lọc một người thì thôi). */
+export function nhanPhuHoSo(h: HoSoTt, dangLocNguoi: boolean): string {
+  return [h.thon, h.gio, dangLocNguoi ? '' : h.nguoi_lam ?? ''].filter(Boolean).join(' · ')
 }
 
 /** Nút loại giấy góc trên khung ảnh (19/11/2026, như ImageViewer của Rà soát OCR): mỗi loại có trang một nút "GCN · n trang" /
