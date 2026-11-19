@@ -85,7 +85,7 @@ vo_app/
     src/vao.rs (một cửa sổ: chuyển trang sang bản web / về trang của app; lệnh cho bản web thong_tin_app / kiem_ban_moi / ve_vo — mục 1, 5c)
     src/may.rs (lệnh cho bản web ten_may / chon_thu_muc — 18/11/2026, mục 5c)
     src/ngoai_tuyen.rs (lệnh cho bản web bao_ban_do_ngoai_tuyen — bản đồ không cần mạng, app 0.8.0, mục 5g)
-    icons/                  biểu tượng app (chữ BN trên nền đen), bieu_tuong_goc.png là ảnh gốc
+    icons/                  biểu tượng app (chữ T trắng trên nền đen, cùng hình ui/web/public/favicon.svg — 19/11/2026), bieu_tuong_goc.png là ảnh gốc
 ```
 
 App 0.7.0 bỏ `src/goi_ma.rs` (cập nhật Thư mục Bá Nin — mục 5e), các lệnh khởi động / tắt / kiểm máy chủ giao diện 8501 và plugin hộp chọn thư mục (`tauri-plugin-dialog`). App 0.7.1 (phát 19/11/2026) dùng lại `tauri-plugin-dialog` — chỉ phía Rust, cho lệnh `chon_thu_muc` (mục 5c).
