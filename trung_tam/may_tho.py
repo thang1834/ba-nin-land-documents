@@ -271,12 +271,13 @@ def _co_ket_qua(phien, po):
                                is not None)
 
 
-def tinh_trang_ocr(phien, dia_ban, don_vi, loai='gcn', ghi_de=False, ke_ca_da_lam=False, ocr_lai=()):
+def tinh_trang_ocr(phien, dia_ban, don_vi, loai='gcn', ghi_de=False, ke_ca_da_lam=False, ocr_lai=(), kem_lam=False):
     """Bước 4 của một đơn vị trên máy chủ, như /api/luong-ocr/ho-so-don-vi (gcn) và /don-dkdd (ddk) của giao diện trên máy, tính trên
     hồ sơ quét của máy chủ (bảng ho_so_quet) + hồ sơ đã OCR (bảng ho_so) bằng cùng lõi config.tinh_trang_don_vi_tu_tep /
     tinh_trang_ddk_tu_tep và core.commands.tom_tat_don_vi / tom_tat_ddk. → gcn: {loai, don_vi, phien, co_ho_so, co_the_ep, da_lam {co,
     ten, canh_bao}, ma_ocr_lai, ma_pdf_moi, o_so, cau}; ddk: {loai, don_vi, phien, co_ho_so, co_the_ep, ma_xa, so_roi, roi (≤ 5),
-    thu_muc, o_so, cau}. Không có ước thời gian (số hồ sơ song song do máy thợ chọn)."""
+    thu_muc, o_so, cau}. Không có ước thời gian (số hồ sơ song song do máy thợ chọn). kem_lam (gcn, dùng nội bộ — xep_ocr): thêm 'lam'
+    [mã hồ sơ lần này OCR] (ô Chờ OCR)."""
     cfg, _, _ = SS.loi()
     from core import commands
     if cfg.loi_don_vi(don_vi):
@@ -302,6 +303,8 @@ def tinh_trang_ocr(phien, dia_ban, don_vi, loai='gcn', ghi_de=False, ke_ca_da_la
     if tt['ho_so']:
         tom = commands.tom_tat_don_vi(tt, ma_phien, ghi_de and co_ep, None if ke_ca_da_lam else dl, ocr_lai)
         out.update(ma_ocr_lai=tom['ma_ocr_lai'], ma_pdf_moi=tom['ma_pdf_moi'], o_so=tom['o_so'], cau=tom['cau'] + '.')
+        if kem_lam:
+            out['lam'] = tom['lam']
     return out
 
 
@@ -335,6 +338,14 @@ def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke
             raise LoiApi(422, DU_LIEU_SAI, f'Không OCR lại được {", ".join(sai[:5])} — chỉ hồ sơ đã OCR ở phiên của đơn vị (tải lại trang rồi '
                          'chọn lại).', truong='ocr_lai')
         ocr_lai = list(dict.fromkeys(duoc[cfg.khoa_ma_ho_so(m)] for m in ocr_lai))
+    nhom_moi = None
+    if loai == 'gcn' and not ghi_de and not ocr_lai and so_may <= 1:
+        # OCR hồ sơ mới trên một máy: gói vùng tạm chỉ chứa nguồn của hồ sơ lần này OCR (ô Chờ OCR — chưa OCR / chưa OCR xong, trừ Biểu 1)
+        # + file rời không mã, như một lô (19/11/2026: 16 hồ sơ mới Trung Tâm mà máy thợ kéo 2032 tệp). Hồ sơ đã OCR không kéo: Bước 4
+        # vốn bỏ qua chúng; manifest giữ mục cũ, tong_ket cộng dồn. Không có hồ sơ nào cần OCR (chỉ bù bảng) → giữ cả thư mục.
+        lam = tinh_trang_ocr(phien, dia_ban, don_vi, ke_ca_da_lam=ke_ca_da_lam, kem_lam=True).get('lam') or []
+        if lam:
+            nhom_moi = sorted({cfg.khoa_ma_ho_so(m) for m in lam} | ({''} if any(khoa_nhom(d) == '' for d in nguon) else set()))
     ma_phien = ma_phien_ocr(don_vi, loai)
     phien.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{dia_ban.id}:{ma_phien}'})
     if mo := viec_ocr_mo(phien, dia_ban.id, ma_phien):
@@ -350,6 +361,8 @@ def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke
             select(M.HoSo.ma).join(M.PhienOcr, M.PhienOcr.id == M.HoSo.phien_ocr_id).where(M.PhienOcr.dia_ban_id == dia_ban.id)).scalars()}
         lo = chia_lo(nguon, da_ocr, so_may)
     if len(lo) == 1:
+        if nhom_moi is not None:
+            tham_so['nhom'] = nhom_moi
         return [V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_OCR, tham_so, po.id if po else None, f'ocr:{ma_phien}')]
     if po is None:                                    # tạo phiên trước: các lô báo xong cùng lúc không tranh nhau tạo
         from trung_tam import ho_so as HS
@@ -459,7 +472,7 @@ def dung_goi_ocr(phien, v, goc):
     dd = bo_chay.dung_dia_ban(phien, goc, dia_ban)
     # Chỉ tạo lại bảng rà soát (xep_tao_lai): không cần hồ sơ quét — chỉ JSON hồ sơ + bảng của phiên
     nguon = {} if ts.get('chi_tao_ra_soat') else HQ.doc(phien, dia_ban.id, loai, don_vi)
-    if isinstance(ts.get('nhom'), list):              # một lô của việc chia nhiều máy thợ: chỉ nguồn của các hồ sơ trong lô
+    if isinstance(ts.get('nhom'), list):              # một lô (chia nhiều máy thợ) / OCR hồ sơ mới (xep_ocr): chỉ nguồn của các hồ sơ đó
         nhom = set(ts['nhom'])
         nguon = {d: x for d, x in nguon.items() if khoa_nhom(d) in nhom}
     thu_muc_nguon = Path(dd[THU_MUC_NGUON[loai]]) / don_vi
