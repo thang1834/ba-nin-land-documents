@@ -74,10 +74,7 @@ struct RootView: View {
             AppTheme.apply(theme)
         }
         .onChange(of: appearance) { _, value in AppAppearance.apply(value) }
-        .onChange(of: theme) { _, value in
-            AppTheme.apply(value)
-            AppTheme.applyIcon(value)
-        }
+        .onChange(of: theme) { _, value in AppTheme.apply(value) }
         // Dòng báo ở trên cùng như thông báo của iOS.
         .overlay(alignment: .top) { BannerView().padding(.top, 4) }
         // Rung như thông báo của iOS: xong việc (xuất, in, tải lên) rung nhẹ, lỗi rung báo lỗi; dòng báo thường thì im.
@@ -105,11 +102,11 @@ struct RootView: View {
             PhoneSync.shared.scene(phase)
             // Tự tải lên Drive sau 18:00: mở app thì chạy bù mốc đã qua, xuống nền thì hẹn lượt nền.
             PhoneDriveAuto.shared.scene(phase)
-            // Icon Giáng sinh, Tết hay thường theo chủ đề; chờ app hoạt động hẳn, iOS mới nhận đổi icon.
+            // Bỏ icon Giáng sinh / Tết còn lại từ bản trước; chờ app hoạt động hẳn, iOS mới nhận đổi icon.
             if phase == .active {
                 Task {
                     try? await Task.sleep(for: .milliseconds(600))
-                    AppTheme.applyIcon(theme)
+                    AppTheme.resetIcon()
                 }
             }
         }
