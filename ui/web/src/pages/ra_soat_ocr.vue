@@ -906,20 +906,21 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
       <UAlert v-if="bang?.canh_bao_phien" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="bang.canh_bao_phien" />
       <UAlert v-for="(c, i) in canhBao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
 
-      <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng (2 : 2 : 3 : 4). 18/11/2026 (người dùng chọn ô Bảng rà soát: "bỏ đi, không cần
-           thiết"): phiên chỉ có một bảng (ra_soat.xlsx — mọi phiên hiện nay) thì không có ô này, hàng còn 2 : 3 : 4 -->
-      <div class="grid items-end gap-3" :class="luaChonBang.length > 1 ? 'grid-cols-[2fr_2fr_3fr_4fr]' : 'grid-cols-[2fr_3fr_4fr]'">
-        <label class="flex min-w-0 flex-col gap-1 text-sm">Phiên
+      <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng. 18/11/2026 (người dùng chọn ô Bảng rà soát: "bỏ đi, không cần thiết"): phiên chỉ
+           có một bảng (ra_soat.xlsx — mọi phiên hiện nay) thì không có ô này. 19/11/2026 (người dùng: "hơi bị to, thừa nhiều"): mỗi ô rộng
+           cố định vừa nội dung thường gặp (14 / 12 / 22 / 28 rem), không giãn hết hàng; màn hẹp thì xuống dòng -->
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="flex w-56 max-w-full flex-col gap-1 text-sm">Phiên
           <USelect :model-value="phien" :items="luaChonPhien" class="w-full" @update:model-value="(v: string) => doiPhien(v)" />
         </label>
-        <label v-if="luaChonBang.length > 1" class="flex min-w-0 flex-col gap-1 text-sm">Bảng rà soát
+        <label v-if="luaChonBang.length > 1" class="flex w-48 max-w-full flex-col gap-1 text-sm">Bảng rà soát
           <USelect :model-value="bangTen" :items="luaChonBang" class="w-full" @update:model-value="(v: string) => doiBang(v)" />
         </label>
-        <label class="flex min-w-0 flex-col gap-1 text-sm">Hồ sơ
+        <label class="flex w-[22rem] max-w-full flex-col gap-1 text-sm">Hồ sơ
           <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :disabled="!dong" class="w-full"
                        @update:model-value="(v: string) => chonHoSo(v)" />
         </label>
-        <label class="flex min-w-0 flex-col gap-1 text-sm">Dòng
+        <label class="flex w-[28rem] max-w-full flex-col gap-1 text-sm">Dòng
           <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
         </label>
       </div>
@@ -935,11 +936,20 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
           <div class="flex items-center gap-2">
             <div class="rs-tt min-w-0 flex-1">
               <!-- 19/11/2026 người dùng bỏ thanh tiến độ và câu "Sổ theo dõi …" (ghi sổ nền vẫn chạy, chỉ thôi hiện) -->
-              <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }">Đã xong {{ tk.xong }}/{{ tk.n }}</b><span class="rs-tt-pt">{{ tk.pt }} %</span>
-              <UBadge :label="`${tk.da} đã kiểm`" :icon="bieuTuong('check_circle')" color="success" variant="subtle" class="flex-none rounded-full" />
-              <UBadge :label="`${tk.loai} loại bỏ`" :icon="bieuTuong('block')" color="neutral" variant="subtle" class="flex-none rounded-full" />
-              <UBadge :label="`${tk.chua} chưa kiểm`" :icon="bieuTuong('radio_button_unchecked')" :color="tk.chua ? 'warning' : 'neutral'"
-                      variant="subtle" class="flex-none rounded-full" />
+              <!-- 19/11/2026 người dùng: bỏ "%", ba nhãn chỉ biểu tượng + số (tên ở tooltip) -->
+              <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }">Đã xong {{ tk.xong }}/{{ tk.n }}</b>
+              <UTooltip :text="`${tk.da} dòng đã kiểm`">
+                <UBadge :label="`${tk.da}`" :icon="bieuTuong('check_circle')" color="success" variant="subtle" class="flex-none rounded-full"
+                        :aria-label="`${tk.da} đã kiểm`" />
+              </UTooltip>
+              <UTooltip :text="`${tk.loai} dòng loại bỏ`">
+                <UBadge :label="`${tk.loai}`" :icon="bieuTuong('block')" color="neutral" variant="subtle" class="flex-none rounded-full"
+                        :aria-label="`${tk.loai} loại bỏ`" />
+              </UTooltip>
+              <UTooltip :text="`${tk.chua} dòng chưa kiểm`">
+                <UBadge :label="`${tk.chua}`" :icon="bieuTuong('radio_button_unchecked')" :color="tk.chua ? 'warning' : 'neutral'"
+                        variant="subtle" class="flex-none rounded-full" :aria-label="`${tk.chua} chưa kiểm`" />
+              </UTooltip>
             </div>
             <UPopover>
               <!-- 12/11/2026: số trên nút = số điều kiện lọc đang khác mặc định (đang ẩn / thu hẹp dòng mà không thấy vì khung lọc đóng) -->
@@ -1094,7 +1104,6 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
 .rs-tt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border: 1px solid #dbe3ef; border-radius: 12px;
   background: #f3f6fb; font-size: 14px; white-space: nowrap; overflow: hidden; }
 .rs-tt-xong { color: #15803d; }
-.rs-tt-pt { color: #1d4ed8; font-weight: 600; }
 .vd-chips { display: flex; flex-wrap: nowrap; gap: 4px 6px; overflow: hidden;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
 .vd-chips.mo { flex-wrap: wrap; -webkit-mask-image: none; mask-image: none; }

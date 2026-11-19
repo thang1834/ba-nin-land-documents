@@ -77,7 +77,7 @@ export function thongKe(rows: DongRs[]) {
   const da = rows.filter(r => r._trang_thai === DA).length
   const loai = rows.filter(r => r._trang_thai === LOAI).length
   const chua = n - da - loai
-  return { n, da, loai, chua, xong: da + loai, pt: n ? Math.round((100 * (da + loai)) / n) : 0 }
+  return { n, da, loai, chua, xong: da + loai }
 }
 
 /** Ngày dán vào ô J ở cách viết khác → dd/mm/yyyy (khớp ra_soat.doc_ngay / DAN_NGAY_JS — #133); không phải ngày có thật → null. */
