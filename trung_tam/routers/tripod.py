@@ -158,12 +158,14 @@ def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = F
             t, _, doi_bia = TN.nhan_trang(phien, kho, ai, h, d['loai'], du_lieu, op=f'tripod-{lenh_id}', thay=d.get('thay'))
             kq['trang'], kq['rev'] = TN.ra_trang(t), h.phien_ban
             kq['ho_so'] = _json(phien, h, ai)
-            if doi_bia:
-                _hen_doc_bia(request, bg, phien, h)
     except LoiApi as e:
         tp.xong(lenh_id, loi=e.loi)
         raise
     bg.add_task(tp.xong, lenh_id, kq)
+    if l['kieu'] != 'don' and doi_bia:
+        # đọc mã bìa (RapidOCR, ~10 giây trên máy chủ ARM) xếp SAU việc báo máy tính: việc nền chạy lần lượt — xếp trước thì máy tính
+        # chờ OCR xong mới thấy ảnh (19/11/2026 thử trên S22: điện thoại gửi ảnh 1,2 giây, máy tính chờ 13 giây)
+        _hen_doc_bia(request, bg, phien, h)
     return {'ok': True, 'nhan': l['nhan'], 'anh_goc': kq['anh_goc']}
 
 
