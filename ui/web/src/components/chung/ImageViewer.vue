@@ -283,9 +283,10 @@ const doanVanBan = computed(() => {
 /** Bấm một mục bảng Văn bản: chép giá trị (đang bôi chọn chữ thì không chép đè). */
 function chep(v: string, khoaMuc: string) {
   if ((window.getSelection?.()?.toString().length ?? 0) > 1) return
+  // 19/11/2026 người dùng ("tắt bớt toast không cần thiết"): chép được thì chỉ nháy xanh mục, không báo nổi; chỉ báo khi không chép được
   const bao = (ok: boolean) => {
     if (ok) { daChep.value = khoaMuc; setTimeout(() => { if (daChep.value === khoaMuc) daChep.value = '' }, 700) }
-    thongBao(ok ? `Đã chép: ${v}` : `Trình duyệt không cho chép — chữ là: ${v}`, ok ? 'success' : 'warning', 2)
+    else thongBao(`Trình duyệt không cho chép — chữ là: ${v}`, 'warning', 4)
   }
   if (!navigator.clipboard?.writeText) { bao(false); return }
   navigator.clipboard.writeText(v).then(() => bao(true), () => bao(false))
