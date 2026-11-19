@@ -61,6 +61,14 @@ export function trangLa(h: HoSoTt): { gcn: boolean; gt: boolean } {
   return { gcn: h.so_trang.GCN !== 2, gt: h.so_trang.GT === 0 || h.so_trang.GT % 2 === 1 }
 }
 
+/** Địa chỉ ảnh một trang (GET …/trang/{id}/anh, máy chủ dựng JPEG đã nắn + xoay). Máy chủ cho trình duyệt nhớ ảnh một ngày theo địa chỉ,
+ *  nên địa chỉ mang phiên bản `v` = độ xoay + góc nắn (19/11/2026 — trước đó Xoay trái / phải, Chỉnh 4 góc, Lấy lại ảnh gốc đã lưu ở
+ *  máy chủ mà ảnh vẫn hiện bản cũ trong bộ nhớ trình duyệt, trông như nút không chạy). chuaNan: ảnh chưa nắn cho khung Chỉnh 4 góc. */
+export function duongAnhTrang(hoSoId: number, t: TrangTt, canh: number, chuaNan = false): string {
+  const v = `${t.xoay}${chuaNan || !t.goc ? '' : `_${t.goc.flat().join('_')}`}`
+  return `/api/v1/tiep-nhan/${hoSoId}/trang/${t.id}/anh?canh=${canh}${chuaNan ? '&nan=false' : ''}&v=${encodeURIComponent(v)}`
+}
+
 /** Chữ nhỏ dưới mã ở danh sách hồ sơ: thôn · giờ, thêm người gửi khi quản trị viên xem mọi người (đang lọc một người thì thôi). */
 export function nhanPhuHoSo(h: HoSoTt, dangLocNguoi: boolean): string {
   return [h.thon, h.gio, dangLocNguoi ? '' : h.nguoi_lam ?? ''].filter(Boolean).join(' · ')

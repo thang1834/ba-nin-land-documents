@@ -25,7 +25,7 @@ import ChamAnh from './ChamAnh.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
   cauChuyen, cauThuHoi, CHO, dauHoSo, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, loaiGiay as demLoaiGiay,
-  maHien, type MaGhep, nhanKetQua, nhanNgay, nhanPhuHoSo, phimTiepNhan, type TrangTt, trangLa, type TripodTt, tripodTuMayChu,
+  maHien, type MaGhep, duongAnhTrang, nhanKetQua, nhanNgay, nhanPhuHoSo, phimTiepNhan, type TrangTt, trangLa, type TripodTt, tripodTuMayChu,
 } from './trung-tam'
 
 const props = defineProps<{ nl: NoiLamDung }>()
@@ -175,7 +175,7 @@ async function taiAnh(t: TrangTt, chuaNan = false) {
   const khoa = khoaAnh(t, chuaNan)
   if (!h || anh.value[khoa]) return
   try {
-    const b = await trungTam.blob(`/api/v1/tiep-nhan/${h.id}/trang/${t.id}/anh?canh=1600${chuaNan ? '&nan=false' : ''}`)
+    const b = await trungTam.blob(duongAnhTrang(h.id, t, 1600, chuaNan))
     anh.value = { ...anh.value, [khoa]: URL.createObjectURL(b) }
   } catch (e) { baoLoi(e) }
 }
