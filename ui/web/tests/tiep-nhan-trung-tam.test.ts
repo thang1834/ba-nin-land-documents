@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import { nhanTripod } from '../src/components/tiep_nhan/tripod'
 import {
-  cauChuyen, cauThuHoi, dauHoSo, type DsTt, duongAnhTrang, goiYMa, type HoSoTt, loaiGiay, maHien, nhanPhuHoSo, nhanKetQua, nhanNgay, trangLa, tripodTuMayChu,
+  cauChuyen, cauThuHoi, dauHoSo, type DsTt, duongAnhTrang, goiYMa, type HoSoTt, khoaAnh, maHien, nhanPhuHoSo, nhanKetQua, nhanNgay, trangChoKhung,
+  trangLa, type TrangTt, tripodTuMayChu,
 } from '../src/components/tiep_nhan/trung-tam'
 
 function hs(p: Partial<HoSoTt> = {}): HoSoTt {
@@ -67,11 +68,18 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
     expect(nhanTripod(t)).toBe('Điện thoại giá · ảnh chụp 4000×3000')
   })
 
-  it('nút loại giấy góc trên ảnh: GCN trước, chỉ loại có trang', () => {
-    const tr = (id: number, loai: 'GCN' | 'GT') => ({ id, loai, stt: 1, rong: 1, cao: 1, xoay: 0, canh_bao: [] })
-    expect(loaiGiay([tr(1, 'GT'), tr(2, 'GCN'), tr(3, 'GCN'), tr(4, 'GT')]).map(x => x.nhan)).toEqual(['GCN · 2 trang', 'GT (thẻ) · 2 trang'])
-    expect(loaiGiay([tr(1, 'GCN')]).map(x => x.k)).toEqual(['GCN'])
-    expect(loaiGiay([])).toEqual([])
+  it('trang cho khung ảnh ImageViewer: nhãn theo loại, k đổi khi ảnh về, cỡ đo được hoặc cỡ gốc đổi chiều khi xoay', () => {
+    const tr = (id: number, loai: 'GCN' | 'GT', stt: number, xoay = 0): TrangTt => ({ id, loai, stt, rong: 3000, cao: 4000, xoay, canh_bao: [] })
+    const ds = [tr(1, 'GCN', 1), tr(2, 'GCN', 2, 90), tr(3, 'GT', 1)]
+    const chua = trangChoKhung(ds, {}, {})
+    expect(chua.map(p => [p.kind, p.label, p.url, p.k])).toEqual([
+      ['gcn', 'GCN 1/2', '', '1:dang-tai'], ['gcn', 'GCN 2/2', '', '2:dang-tai'], ['gt', 'GT 1/1', '', '3:dang-tai']])
+    expect([chua[0]!.w, chua[0]!.h, chua[1]!.w, chua[1]!.h]).toEqual([3000, 4000, 4000, 3000])
+    const k2 = khoaAnh(ds[1]!)
+    const ve = trangChoKhung(ds, { [k2]: 'blob:a' }, { [k2]: [1600, 1200] })
+    expect([ve[1]!.k, ve[1]!.url, ve[1]!.w, ve[1]!.h, ve[1]!.text]).toEqual([k2, 'blob:a', 1600, 1200, ''])
+    expect(khoaAnh(ds[1]!)).not.toBe(khoaAnh(tr(2, 'GCN', 2, 180)))
+    expect(trangChoKhung([], {}, {})).toEqual([])
   })
 
   it('chữ dưới mã: thêm người gửi khi quản trị viên xem mọi người', () => {

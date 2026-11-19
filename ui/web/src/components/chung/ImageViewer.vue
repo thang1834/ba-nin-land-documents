@@ -5,6 +5,10 @@
 // hình. Phím chỉ khi khung giữ tiêu điểm. Nhớ trạng thái theo `khoa-nho` trong sessionStorage: cùng dòng giữ trang / phóng / vị trí (khi
 // cỡ khung không đổi) / góc xoay / bảng văn bản; sang dòng khác → trang đầu CÙNG loại giấy, vừa khung, bỏ xoay tay, đóng bảng văn bản.
 // toiO(cột): trang đã đọc ô; có bbox → khung đỏ + phóng vào ô; chỉ y → dải vàng; trang đang xoay tay 90° / 270° → không vẽ, không phóng.
+// 19/11/2026 dùng chung với trang Tiếp nhận: `chiSo` (tùy chọn) = trang đang xem do trang cha giữ, khung báo lại bằng sự kiện `trang`;
+// `kieuXoay` 'ngoai' = nút ⟳ phát sự kiện `xoay` (trang cha xoay thật trên máy chủ) và để phím R / Shift + R cho trang cha, 'tat' = không
+// xoay; `coVanBan` false = bỏ nút Văn bản (trang chưa OCR). Phóng / vị trí chỉ giữ lại khi cùng dòng và cùng `k` của trang (k đổi khi ảnh
+// đổi — xoay, nắn — thì vừa khung lại).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { thongBao } from '../../api/thong-bao'
 
@@ -12,8 +16,10 @@ export interface TrangAnh { k: string; kind: string; label: string; w: number; h
   loi?: string }
 export interface ViTriO { k: string; y?: number; dong?: string; bbox?: number[] }
 
-const props = withDefaults(defineProps<{ trang: TrangAnh[]; idDong: string; khoaNho: string; viTri?: Record<string, ViTriO>; loi?: string }>(),
-  { viTri: () => ({}), loi: '' })
+const props = withDefaults(defineProps<{ trang: TrangAnh[]; idDong: string; khoaNho: string; viTri?: Record<string, ViTriO>; loi?: string
+  chiSo?: number; kieuXoay?: 'xem' | 'ngoai' | 'tat'; coVanBan?: boolean }>(),
+  { viTri: () => ({}), loi: '', chiSo: undefined, kieuXoay: 'xem', coVanBan: true })
+const emit = defineEmits<{ trang: [number]; xoay: [] }>()
 
 const TEN: Record<string, string> = { gcn: 'GCN', gt: 'GT (thẻ)' }
 const goc = ref<HTMLDivElement | null>(null)
@@ -32,7 +38,7 @@ const dau = ref<{ k: string; y?: number; dong?: string; b?: number[] } | null>(n
 let kt = ''
 let keo: [number, number] | null = null
 
-interface Nho { row?: string; i?: number; kind?: string; s?: number; tx?: number; ty?: number; rot?: Record<string, number>; txt?: boolean; sw?: number; sh?: number }
+interface Nho { row?: string; i?: number; k?: string; kind?: string; s?: number; tx?: number; ty?: number; rot?: Record<string, number>; txt?: boolean; sw?: number; sh?: number }
 function docNho(): Nho {
   try { return JSON.parse(sessionStorage.getItem(props.khoaNho) || '{}') as Nho } catch { return {} }
 }
@@ -40,7 +46,7 @@ function luu() {
   const p = props.trang[i.value]
   if (!p || !san.value) return
   try {
-    sessionStorage.setItem(props.khoaNho, JSON.stringify({ row: props.idDong, i: i.value, kind: p.kind, s: s.value, tx: tx.value, ty: ty.value,
+    sessionStorage.setItem(props.khoaNho, JSON.stringify({ row: props.idDong, i: i.value, k: p.k, kind: p.kind, s: s.value, tx: tx.value, ty: ty.value,
       rot: xoay.value, txt: moVanBan.value, sw: san.value.clientWidth, sh: san.value.clientHeight }))
   } catch { /* trình duyệt chặn lưu */ }
 }
@@ -80,10 +86,12 @@ function show(j: number, khoiPhuc = false, nho: Nho = {}) {
   i.value = ((j % n) + n) % n
   const el = san.value
   kt = el ? `${el.clientWidth}x${el.clientHeight}` : ''
-  if (khoiPhuc && el && nho.row === props.idDong && nho.sw === el.clientWidth && nho.sh === el.clientHeight && typeof nho.s === 'number') {
+  if (khoiPhuc && el && nho.row === props.idDong && (nho.k === undefined || nho.k === props.trang[i.value]!.k) && nho.sw === el.clientWidth
+      && nho.sh === el.clientHeight && typeof nho.s === 'number') {
     s.value = nho.s; tx.value = nho.tx ?? 0; ty.value = nho.ty ?? 0
   } else fit()
   luu()
+  if (i.value !== props.chiSo) emit('trang', i.value)
 }
 
 // nạp dòng mới / danh sách trang mới
@@ -94,7 +102,8 @@ function napDong() {
   moVanBan.value = cung && !!nho.txt
   dau.value = null
   let j = 0
-  if (cung && typeof nho.i === 'number' && nho.i < props.trang.length) j = nho.i
+  if (props.chiSo != null && props.chiSo < props.trang.length) j = props.chiSo
+  else if (cung && typeof nho.i === 'number' && nho.i < props.trang.length) j = nho.i
   else {
     const k = props.trang.findIndex(p => p.kind === nho.kind)
     j = k < 0 ? 0 : k
@@ -102,6 +111,7 @@ function napDong() {
   void nextTick(() => show(j, true, nho))
 }
 watch(() => [props.idDong, props.trang], napDong)
+watch(() => props.chiSo, j => { if (j != null && j !== i.value && j < props.trang.length) show(j) })
 
 function zoomAt(k: number, mx: number, my: number) {
   const ns = Math.min(Math.max(s.value * k, 0.05), 8)
@@ -118,7 +128,10 @@ const hanhDong: Record<string, () => void> = {
   in: () => zoomAt(1.25, ...giua()), out: () => zoomAt(0.8, ...giua()),
   fit: () => { fit(); luu() },
   one: () => { const [W, H] = coLai.value; s.value = 1; tx.value = ((san.value?.clientWidth ?? 0) - W) / 2; ty.value = ((san.value?.clientHeight ?? 0) - H) / 2; luu() },
-  rot: () => { const k = trangHien.value!.k; xoay.value = { ...xoay.value, [k]: ((xoay.value[k] || 0) + 90) % 360 }; void nextTick(() => { fit(); luu() }) },
+  rot: () => {
+    if (props.kieuXoay === 'ngoai') { emit('xoay'); return }
+    if (props.kieuXoay === 'tat') return
+    const k = trangHien.value!.k; xoay.value = { ...xoay.value, [k]: ((xoay.value[k] || 0) + 90) % 360 }; void nextTick(() => { fit(); luu() }) },
   txt: () => { moVanBan.value = !moVanBan.value; luu() },
   mr: () => { moRong.value = !moRong.value; void nextTick(() => { fit(); luu() }) },
   fs: () => {
@@ -139,7 +152,8 @@ const PHIM: Record<string, string> = { ArrowLeft: 'prev', ArrowRight: 'next', Pa
   '0': 'fit', ' ': 'fit', '1': 'one', f: 'fs', F: 'fs', t: 'txt', T: 'txt', r: 'rot', R: 'rot', m: 'mr', M: 'mr' }
 function phim(e: KeyboardEvent) {
   if (e.ctrlKey || e.metaKey || e.altKey) return
-  const a = PHIM[e.key]
+  let a: string | undefined = PHIM[e.key]
+  if ((a === 'rot' && props.kieuXoay !== 'xem') || (a === 'txt' && !props.coVanBan)) a = undefined   // R / Shift + R để trang cha xoay
   if (!a && e.key === 'Escape' && moRong.value && !document.fullscreenElement) { e.preventDefault(); hanhDong.mr!(); return }
   if (a) { e.preventDefault(); hanhDong[a]!() }
 }
@@ -270,8 +284,8 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
       <button type="button" title="Trang trước (←)" @click="bam('prev')">◀</button>
       <span class="nhan" :class="{ gt: trangHien?.kind === 'gt' }">{{ trangHien?.label }}</span>
       <button type="button" title="Trang sau (→)" @click="bam('next')">▶</button>
-      <button type="button" title="Xoay 90° (R)" @click="bam('rot')">⟳</button>
-      <button type="button" title="Văn bản OCR (T)" @click="bam('txt')">Văn bản</button>
+      <button v-if="kieuXoay !== 'tat'" type="button" title="Xoay 90° (R)" @click="bam('rot')">⟳</button>
+      <button v-if="coVanBan" type="button" title="Văn bản OCR (T)" @click="bam('txt')">Văn bản</button>
       <button v-if="toanManDuoc" type="button" title="Toàn màn hình (F)" @click="bam('fs')">⛶</button>
     </div>
     <div v-if="loi" class="gtdd-anh__trong loi">{{ loi }}</div>

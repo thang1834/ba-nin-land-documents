@@ -19,13 +19,15 @@ import { usePhimTrang } from '../../api/phim-trang'
 import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
+import ImageViewer from '../chung/ImageViewer.vue'
 import { luaChonNguoiLam, MOI_NGUOI, thamNguoiLam } from '../nhap_don/don-tt'
 import type { Diem } from './cham-anh'
 import ChamAnh from './ChamAnh.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
-  cauChuyen, cauThuHoi, CHO, dauHoSo, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, loaiGiay as demLoaiGiay,
-  maHien, type MaGhep, duongAnhTrang, nhanKetQua, nhanNgay, nhanPhuHoSo, phimTiepNhan, type TrangTt, trangLa, type TripodTt, tripodTuMayChu,
+  cauChuyen, cauThuHoi, CHO, dauHoSo, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
+  maHien, type MaGhep, duongAnhTrang, nhanKetQua, nhanNgay, nhanPhuHoSo, phimTiepNhan, type TrangTt, trangChoKhung, trangLa, type TripodTt,
+  tripodTuMayChu,
 } from './trung-tam'
 
 const props = defineProps<{ nl: NoiLamDung }>()
@@ -168,19 +170,33 @@ watch(ct, (h, cu) => {
 })
 
 // Ảnh trang: thẻ ảnh không gửi được Authorization → tải bằng fetch rồi dựng URL blob (nhớ theo trang + góc xoay + góc nắn; `goc` = ảnh
-// chưa nắn cho khung Chỉnh 4 góc)
-const khoaAnh = (t: TrangTt, chuaNan = false) => `${t.id}:${t.xoay}:${chuaNan ? 'goc' : JSON.stringify(t.goc ?? null)}`
+// chưa nắn cho khung Chỉnh 4 góc). 19/11/2026: tải trước mọi trang của hồ sơ đang chọn (khung ảnh ImageViewer lật trang không chờ) và đo cỡ
+// ảnh thật (đã xoay / nắn) cho khung.
+const coAnh = ref<Record<string, [number, number]>>({})
+const dangTaiAnh = new Set<string>()
+function doCo(url: string): Promise<[number, number] | null> {
+  return new Promise(ok => {
+    const im = new Image()
+    im.onload = () => ok(im.naturalWidth ? [im.naturalWidth, im.naturalHeight] : null)
+    im.onerror = () => ok(null)
+    im.src = url
+  })
+}
 async function taiAnh(t: TrangTt, chuaNan = false) {
   const h = ct.value
   const khoa = khoaAnh(t, chuaNan)
-  if (!h || anh.value[khoa]) return
+  if (!h || anh.value[khoa] || dangTaiAnh.has(khoa)) return
+  dangTaiAnh.add(khoa)
   try {
-    const b = await trungTam.blob(duongAnhTrang(h.id, t, 1600, chuaNan))
-    anh.value = { ...anh.value, [khoa]: URL.createObjectURL(b) }
-  } catch (e) { baoLoi(e) }
+    const url = URL.createObjectURL(await trungTam.blob(duongAnhTrang(h.id, t, 1600, chuaNan)))
+    const co = await doCo(url)
+    if (co) coAnh.value = { ...coAnh.value, [khoa]: co }
+    anh.value = { ...anh.value, [khoa]: url }
+  } catch (e) { baoLoi(e) } finally { dangTaiAnh.delete(khoa) }
 }
-watch(trangXem, t => { if (t) void taiAnh(t) }, { immediate: true })
+watch(trangCt, ts => { for (const t of ts) void taiAnh(t) }, { immediate: true })
 const urlAnh = computed(() => (trangXem.value ? anh.value[khoaAnh(trangXem.value)] : undefined))
+const trangAnh = computed(() => trangChoKhung(trangCt.value, anh.value, coAnh.value))
 
 async function ghi(viec: () => Promise<unknown>, xong?: string, giuTrang?: number) {
   if (dangGhi.value) return
@@ -264,13 +280,6 @@ const xoay = (d: number) => ct.value && trangXem.value &&
 /** Xem trang `id` của hồ sơ đang chọn (sau khi sửa / chụp: trang vừa đổi chỗ / đổi loại / vừa thêm). */
 function xemTrang(id: number) {
   const i = trangCt.value.findIndex(t => t.id === id)
-  if (i >= 0) viTri.value = i
-}
-// 19/11/2026 (người dùng: nút xem GCN / GT tách biệt ở góc trên như bên Rà soát): mỗi loại giấy có trang một nút "GCN · n trang" /
-// "GT (thẻ) · n trang" đè góc trên trái khung ảnh; bấm → trang đầu của loại đó.
-const loaiGiay = computed(() => demLoaiGiay(trangCt.value))
-function sangLoai(k: string) {
-  const i = trangCt.value.findIndex(t => t.loai === k)
   if (i >= 0) viTri.value = i
 }
 
@@ -625,27 +634,18 @@ const nhanTrang = computed(() => {
           <ChamAnh v-if="cheDo && trangXem && chuaChuyen && (cheDo === 'vung' ? urlAnh : anhChuaNan)" :key="`${cheDo}/${trangXem.id}`"
                    :src="(cheDo === 'vung' ? urlAnh : anhChuaNan)!" :kieu="cheDo" :goc-dau="trangXem.goc_hien" :dang="dangCham"
                    class="min-h-80 flex-1" @xong="xongCham" @thoi="cheDo = ''" />
-          <div v-else class="relative flex min-h-80 flex-1 items-center justify-center overflow-hidden rounded bg-[var(--ui-bg-muted)]">
-            <div v-if="loaiGiay.length" class="absolute left-2 top-2 z-10 flex gap-1">
-              <UButton v-for="x in loaiGiay" :key="x.k" :label="x.nhan" size="sm"
-                       :color="trangXem?.loai === x.k ? 'primary' : 'neutral'" :variant="trangXem?.loai === x.k ? 'solid' : 'outline'"
-                       :aria-pressed="trangXem?.loai === x.k" @click="sangLoai(x.k)" />
-            </div>
-            <UContextMenu v-if="urlAnh" :items="MUC_ANH" :disabled="!chuaChuyen">
-              <img :src="urlAnh" :alt="nhanTrang" class="max-h-[60vh] max-w-full object-contain"
-                   :title="chuaChuyen ? 'Chuột phải để sửa trang' : undefined">
-            </UContextMenu>
-            <span v-else class="text-sm text-muted">{{ trangCt.length ? 'Đang tải ảnh…' : 'Hồ sơ chưa có trang nào' }}</span>
+          <div v-else-if="!trangCt.length" class="flex min-h-80 flex-1 items-center justify-center rounded bg-[var(--ui-bg-muted)]">
+            <span class="text-sm text-muted">Hồ sơ chưa có trang nào</span>
           </div>
+          <!-- 19/11/2026: khung ảnh của Rà soát OCR (ImageViewer) — nút GCN / GT, ◀ trang ▶, lăn chuột phóng quanh con trỏ, kéo di, Space vừa
+               khung, M phủ kín cửa sổ, ⛶ toàn màn hình; ⟳ / R = xoay thật trên máy chủ; chuột phải = Sửa trang -->
+          <UContextMenu v-else :items="MUC_ANH" :disabled="!chuaChuyen">
+            <div class="h-[62vh] min-h-80" :title="chuaChuyen ? 'Chuột phải để sửa trang' : undefined">
+              <ImageViewer :trang="trangAnh" :id-dong="String(ct.id)" khoa-nho="gtdd_tn_tt_anh" :chi-so="viTri" :co-van-ban="false"
+                           :kieu-xoay="chuaChuyen ? 'ngoai' : 'tat'" @trang="(j: number) => viTri = j" @xoay="!dangGhi && xoay(90)" />
+            </div>
+          </UContextMenu>
           <div class="flex flex-wrap items-center gap-2 text-sm">
-            <UTooltip text="Trang trước" :kbds="['arrowleft']">
-              <UButton :icon="bieuTuong('chevron_left')" color="neutral" variant="ghost" :disabled="viTri <= 0" aria-label="Trang trước" @click="viTri--" />
-            </UTooltip>
-            <span>{{ nhanTrang }}</span>
-            <UTooltip text="Trang sau" :kbds="['arrowright']">
-              <UButton :icon="bieuTuong('chevron_right')" color="neutral" variant="ghost" :disabled="viTri >= trangCt.length - 1" aria-label="Trang sau"
-                       @click="viTri++" />
-            </UTooltip>
             <span v-if="trangXem?.canh_bao.length" class="text-xs text-warning">{{ trangXem.canh_bao.join(', ') }}</span>
             <span class="ml-auto" />
             <template v-if="chupDuoc">
