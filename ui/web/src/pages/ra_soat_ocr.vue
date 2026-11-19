@@ -890,12 +890,6 @@ const DS_TT: string[] = [...TRANG_THAI]
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({ label: (p.ten || p.ma) + (p.xong ? '' : ' (đang chạy / dở dang)'), value: p.ma })))
 const luaChonBang = computed(() => (ds.value?.phien.find(p => p.ma === phien.value)?.bang ?? []).map(t => ({ label: t, value: t })))
 const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
-const daLamNhan = computed(() => {
-  const d = bang.value?.da_lam
-  if (!d || (!d.ma.length && !d.to_thua.length)) return ''
-  return `${d.ma.length} hồ sơ đã làm (có trong ${d.ten}) — Bước 5 không xuất`
-    + (d.to_thua.length ? `; ${d.to_thua.length} dòng trùng tờ/thửa dưới mã khác` : '')
-})
 </script>
 
 <template>
@@ -934,22 +928,8 @@ const daLamNhan = computed(() => {
       <template v-else-if="bang">
         <HopThongBao v-if="bang.cau_trong" muc="info" :cau="bang.cau_trong" />
         <template v-else>
-          <!-- hồ sơ đã làm (máy) -->
+          <!-- hồ sơ đã làm (máy): 19/11/2026 người dùng bỏ mục gập "N hồ sơ đã làm …"; chỉ còn dòng ⚠ khi khai mà không đọc được -->
           <p v-if="bang.da_lam?.canh_bao" class="text-sm text-[var(--gtdd-chu-phu)]">⚠ {{ bang.da_lam.canh_bao }}</p>
-          <UCollapsible v-else-if="daLamNhan">
-            <UButton :label="daLamNhan" :icon="bieuTuong('task_alt')" color="neutral" variant="ghost" size="sm" />
-            <template #content>
-              <ul class="list-disc pl-6 text-sm">
-                <li v-for="[m, d] in bang.da_lam!.ma" :key="m"><code>{{ m }}</code> — dòng {{ d.slice(0, 5).join(', ') }}{{ d.length > 5 ? ' …' : '' }} của {{ bang.da_lam!.ten }}</li>
-              </ul>
-              <template v-if="bang.da_lam!.to_thua.length">
-                <p class="text-sm">Tờ/thửa trùng dưới <strong>mã khác</strong> (vẫn xuất, chỉ báo):</p>
-                <ul class="list-disc pl-6 text-sm">
-                  <li v-for="[i, k, m, d] in bang.da_lam!.to_thua" :key="i"><code>{{ i }}</code>: thửa {{ k }} — <code>{{ m }}</code> (dòng {{ d }})</li>
-                </ul>
-              </template>
-            </template>
-          </UCollapsible>
 
           <!-- thanh trạng thái + nút biểu tượng -->
           <div class="flex items-center gap-2">
@@ -1043,7 +1023,8 @@ const daLamNhan = computed(() => {
                 <!-- chế độ Bảng: mọi dòng của hồ sơ, Đồng bộ thửa, Lưu cả hồ sơ (Đã kiểm, dòng Loại bỏ giữ) -->
                 <div v-if="laBang" class="flex h-full min-h-0 flex-col gap-2">
                   <div class="flex flex-wrap items-center gap-2">
-                    <span class="min-w-0 flex-1 truncate text-sm">Hồ sơ <b>{{ dong._ma_ho_so }}</b> · {{ dongHoSo.length }} dòng</span>
+                    <!-- 19/11/2026 người dùng bỏ dòng "Hồ sơ <mã> · n dòng"; khoảng trống giữ các nút bên phải -->
+                    <span class="flex-1" />
                     <!-- như nút ＋ Thêm dòng + ô số của lưới Nhập đơn: dòng mới chép cột người của dòng đang mở, cột thửa trống (GCN nhiều thửa) -->
                     <div class="flex items-center gap-1">
                       <UTooltip :text="`Thêm dòng cuối hồ sơ: chép cột người của dòng ${dong._id}, tờ / thửa và cột thửa để trống`" :kbds="['alt', 'n']">
