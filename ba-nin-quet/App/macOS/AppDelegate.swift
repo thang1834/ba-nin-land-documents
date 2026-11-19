@@ -10,8 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Tự xem có bản mới như Cập nhật phần mềm của macOS: chỉ báo, không tự cài.
             UpdateManager.shared.startAutoCheck()
         }
-        // Icon Dock theo Cài đặt › Chung › Chủ đề (Giáng sinh, Tết hay thường).
-        MainActor.assumeIsolated { AppTheme.apply(AppTheme.current) }
         // Nạp sẵn mô hình Vision ở nền: trang chụp, quét, đọc seri đầu tiên sau khi mở app không phải chờ nạp (lần đầu sau
         // khi Vision dựng lại mô hình mất vài chục giây).
         VisionWarmUp.start()
