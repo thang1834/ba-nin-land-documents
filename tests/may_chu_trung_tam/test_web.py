@@ -1,5 +1,5 @@
 """Bản web (GĐ9-1, docs/ban-web.md): giao diện ở /lam-viec/ (trung_tam/routers/web.py), cấu hình đăng nhập web, thiết bị loại `web`
-(phiên ngắn), nút Mở bản web của trang đầu. Giới hạn đăng nhập (429) + trần thân yêu cầu (413) là của trung_tam/bao_mat.py (GĐ9-4)."""
+(phiên 7 ngày tính từ lần dùng cuối), nút Mở bản web của trang đầu. Giới hạn đăng nhập (429) + trần thân yêu cầu (413) là của trung_tam/bao_mat.py (GĐ9-4)."""
 
 import dataclasses
 from datetime import datetime, timedelta, timezone
@@ -84,17 +84,39 @@ def test_cau_hinh_tu_moi_truong_nhan_client_web(monkeypatch):
     monkeypatch.setenv('TRUNG_TAM_GOOGLE_WEB_CLIENT_ID', WEB_ID)
     monkeypatch.setenv('TRUNG_TAM_WEB_GOC', 'https://banin.id.vn/')
     ch = CauHinh.tu_moi_truong()
-    assert ch.google_web_client_id == WEB_ID and ch.google_client_ids == ('desktop-id', WEB_ID) and ch.han_phien_web_gio == 12
+    assert ch.google_web_client_id == WEB_ID and ch.google_client_ids == ('desktop-id', WEB_ID) and ch.han_phien_web_gio == 168
     assert ch.web_goc == 'https://banin.id.vn'
 
 
-def test_dang_nhap_web_phien_ngan(phien, may_khach, vao):
-    vao('a@gmail.com', thiet_bi={'ten': 'Trình duyệt', 'loai': 'web'})
+def test_dang_nhap_web_phien_7_ngay_tu_gia_han(phien, may_khach, vao):
+    """Phiên web hạn 7 ngày tính từ lần dùng cuối (19/11/2026, người dùng: "Nhớ máy, 7 ngày tự gia hạn"): dùng thì hạn đẩy ra lại đủ
+    7 ngày, ghi tối đa một lần mỗi giờ; phiên app không gia hạn theo lần dùng."""
+    from sqlalchemy import text
+
     from trung_tam import mo_hinh as M
-    tb = phien.query(M.ThietBi).filter_by(loai='web').one()
-    pdn = phien.query(M.PhienDangNhap).filter_by(thiet_bi_id=tb.id).one()
-    con = pdn.het_han_luc - datetime.now(timezone.utc)
-    assert timedelta(hours=11) < con <= timedelta(hours=12, minutes=1)
+    h_web = vao('a@gmail.com', thiet_bi={'ten': 'Trình duyệt', 'loai': 'web'})
+    h_app = vao('a@gmail.com')
+
+    def con(loai):
+        phien.expire_all()
+        tb = phien.query(M.ThietBi).filter_by(loai=loai).one()
+        return phien.query(M.PhienDangNhap).filter_by(thiet_bi_id=tb.id).one().het_han_luc - datetime.now(timezone.utc)
+
+    def dat_con(loai, gio):
+        phien.execute(text("UPDATE phien_dang_nhap SET het_han_luc = now() + make_interval(mins => :p) WHERE thiet_bi_id IN "
+                           "(SELECT id FROM thiet_bi WHERE loai = :l)"), {'p': int(gio * 60), 'l': loai})
+        phien.commit()
+
+    assert timedelta(days=7) - timedelta(minutes=1) < con('web') <= timedelta(days=7, minutes=1)
+    dat_con('web', 2)                                                       # bỏ máy gần 7 ngày, còn 2 giờ
+    assert may_khach.get('/api/v1/toi', headers=h_web).status_code == 200
+    assert con('web') > timedelta(days=7) - timedelta(minutes=1)           # dùng lại → đủ 7 ngày
+    dat_con('web', 168 - 0.5)                                               # vừa gia hạn chưa tới một giờ: không ghi lại
+    may_khach.get('/api/v1/toi', headers=h_web)
+    assert con('web') < timedelta(days=7) - timedelta(minutes=20)
+    dat_con('windows', 2)
+    assert may_khach.get('/api/v1/toi', headers=h_app).status_code == 200
+    assert con('windows') < timedelta(hours=2, minutes=1)                  # app: hạn tính từ lúc đăng nhập, không gia hạn
 
 
 
