@@ -594,6 +594,28 @@ CAU_DT_DUNG_LAI = ('Đơn điện thoại gửi: Lưu thay đổi dựng lại "
 CAU_DA_CHUYEN = ('Đơn đã chuyển vào OCR: Lưu thay đổi gỡ kết quả OCR cũ của đơn khỏi phiên (dòng rà soát Loại bỏ) và đưa đơn về Đã lưu '
                  '— bấm Chuyển vào OCR để OCR lại.')
 CAU_DT_GT = 'CCCD: giữ "{ma} - GT.pdf" điện thoại gửi (không có ảnh hai mặt thẻ để nạp vào form); chọn ảnh thẻ mới thì thay.'
+CAU_GT_TACH = ('CCCD: hai mặt thẻ lấy từ "{ma} - GT.pdf" điện thoại gửi; Lưu thay đổi dựng lại trang CCCD theo mẫu đơn (chọn ảnh thẻ '
+               'mới thì thay).')
+
+
+def _the_tu_gt(phien, kho, ai, don):
+    """Đơn chỉ có "<Mã> - GT.pdf" (app Bá Nin Quét gửi PDF CCCD, không ảnh hai mặt thẻ — 19/11/2026): tách trang 1, 2 thành ảnh mặt trước /
+    sau (core/nhap_don_form.the_tu_gt_pdf), ghi vào kho tệp như ảnh gốc điện thoại gửi → {loại: (tep_id, sha256, ảnh đã là thẻ)}.
+    GT.pdf không còn trong kho / không đọc được → {} (giữ GT.pdf như cũ, form không có ảnh thẻ)."""
+    import hashlib
+    try:
+        trang = loi()[1].the_tu_gt_pdf(kho.mo(phien.get(M.Tep, don.tep_cccd_id).sha256).read_bytes())
+    except KhongCoTep:
+        return {}
+    except Exception:  # noqa: BLE001 — PDF hỏng / lạ: không chặn việc mở đơn để sửa
+        return {}
+    ra = {}
+    for loai, (b, la_the) in zip(('truoc', 'sau'), trang):
+        sha = hashlib.sha256(b).hexdigest()
+        kho.nhan(sha, [b])
+        DK._ghi_tai_len(phien, ai, don.dia_ban_id, sha, len(b))
+        ra[loai] = (TN.tep_id(phien, sha, len(b)), sha, la_the)
+    return ra
 
 
 @router.post('/dia-ban/{id_}/nhap-don/mo-da-luu')
@@ -603,7 +625,9 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
     / số CCCD của phiên lấy từ ô đã lưu (trang không điền đè ô đã sửa tay). Trả ô nhập đã giữ lúc lưu (form.o_nhap) + ma_khach, phien_ban
     để trang lưu lại ĐÚNG đơn này (POST /dia-ban/{id}/don — đơn đã đổi từ lúc đọc → 409 du_lieu_doi). Không đổi gì ở đơn đã lưu. Đã hủy → 409;
     đơn đã chuyển vào OCR mở được kèm CAU_DA_CHUYEN. Đơn điện thoại gửi (17/11/2026): ô nhập dựng từ bản ghi app (form_dien_thoai), ngày
-    in trên đơn = ngày của đơn trên điện thoại; app chỉ gửi chữ ký + "GT.pdf" (không ảnh hai mặt thẻ) nên phiên chỉ có chữ ký."""
+    in trên đơn = ngày của đơn trên điện thoại. App chỉ gửi chữ ký + "GT.pdf" (không ảnh hai mặt thẻ): từ 19/11/2026 đơn có GT.pdf mà
+    không ảnh thẻ thì trang 1, 2 của GT.pdf thành ảnh mặt trước / sau của phiên (_the_tu_gt) — form và bản xem trước có trang CCCD;
+    ảnh đã là tấm thẻ app cắt thì dùng thẳng, không thì cắt như ảnh chụp. Không tách được → phiên chỉ có chữ ký, GT.pdf giữ như cũ."""
     _dia_ban(phien, ai, id_, 'sua')
     don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(vao.id, 'id'), M.DonDkdd.dia_ban_id == id_)).scalar()
     if don is None or not cua_toi(ai, don):                # đơn của người khác: như không có (chỉ quản trị viên mở được)
@@ -616,19 +640,30 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
         # đơn điện thoại gửi, chưa sửa trên máy tính: đổi bản ghi của app sang ô nhập của trang (17/11/2026)
         dt = _F.form_dien_thoai(don.form)
         o_nhap, ngay_dt = dt['o_nhap'], dt['ngay_don']
-        canh_bao = [CAU_DT_DUNG_LAI.format(ma=don.ma)] + ([CAU_DT_GT.format(ma=don.ma)] if don.tep_cccd_id and not don.tep_truoc_id else [])
-        canh_bao += dt['chua_chuyen']
-    if don.trang_thai == 'da_chuyen':
-        canh_bao.append(CAU_DA_CHUYEN)
+        canh_bao = [CAU_DT_DUNG_LAI.format(ma=don.ma)]
     if not isinstance(o_nhap, dict) or not o_nhap:
         raise LoiApi(422, 'khong_co_form', 'Đơn này lưu không kèm nội dung ô nhập — không nạp lại để sửa ở đây được; hủy đơn rồi nhập lại.')
     kho, kd = _kho_don(request)
     tep = {loai: getattr(don, cot) for loai, cot in ANH_DA_LUU.items() if getattr(don, cot)}
     sha = dict(phien.execute(select(M.Tep.id, M.Tep.sha256).where(M.Tep.id.in_(tep.values()))).all()) if tep else {}
+    tach = _the_tu_gt(phien, kho, ai, don) if don.tep_cccd_id and not (don.tep_truoc_id or don.tep_sau_id) else {}
+    if tach:
+        canh_bao.append(CAU_GT_TACH.format(ma=don.ma))
+    elif tu_dt and don.tep_cccd_id and not don.tep_truoc_id:
+        canh_bao.append(CAU_DT_GT.format(ma=don.ma))
+    if tu_dt:
+        canh_bao += dt['chua_chuyen']
+    if don.trang_thai == 'da_chuyen':
+        canh_bao.append(CAU_DA_CHUYEN)
     luc = datetime.now(TN.GIO_VN).isoformat(timespec='seconds')
-    d = M.DonMo(dia_ban_id=id_, nguoi_dung_id=ai.nguoi.id, thiet_bi_id=ai.thiet_bi.id,
-                anh={loai: {'tep_id': tid, 'sha256': sha[tid], 'luc': luc} for loai, tid in tep.items()},
-                ket_qua={'anh': {loai: {'sha256': sha[tid], 'cat': loai != 'chu_ky', 'canh_bao': [], 'san': True} for loai, tid in tep.items()},
+    anh = {loai: {'tep_id': tid, 'sha256': sha[tid], 'luc': luc} for loai, tid in tep.items()}
+    kq = {loai: {'sha256': sha[tid], 'cat': loai != 'chu_ky', 'canh_bao': [], 'san': True} for loai, tid in tep.items()}
+    for loai, (tid, s, la_the) in tach.items():
+        anh[loai] = {'tep_id': tid, 'sha256': s, 'luc': luc}
+        if la_the:                                      # tấm thẻ app đã cắt: chép thẳng; trang khác → _xu_ly cắt như ảnh chụp
+            kq[loai] = {'sha256': s, 'cat': True, 'canh_bao': [], 'san': True}
+    d = M.DonMo(dia_ban_id=id_, nguoi_dung_id=ai.nguoi.id, thiet_bi_id=ai.thiet_bi.id, anh=anh,
+                ket_qua={'anh': kq,
                          'cccd': {'so': str(o_nhap.get('cccd') or '').strip()[:40], 'ho_ten': ' '.join(str(o_nhap.get('ho_ten') or '').split())[:200],
                                   'nguon': 'da_luu'}})
     phien.add(d)
