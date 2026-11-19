@@ -409,6 +409,7 @@ def test_trang_anh_va_anh(phien, may):
     assert p0['k'] == 'HS1-GCN.pdf#1' and (p0['w'], p0['h']) == (1067, 1600) and p0['loi'] == ''
     assert 'HS1-GCN.pdf%231' in p0['url']                                                             # v gồm file#trang: đổi file → URL mới                         # xoay 90° ở máy chủ, cạnh dài 1600 (D.115)
     assert d['trang'][2]['text_focus'] == 'Ngày sinh viết tay'
+    assert all(isinstance(p['loc'], list) for p in d['trang'])                                         # bảng Văn bản gọn (19/11/2026)
     assert d['vi_tri']['H']['bbox'] == [0.1, 0.2, 0.5, 0.3] and d['vi_tri']['H']['k'] == 'HS1-GCN.pdf#1'   # D.126
     a = may.get(p0['url'])
     assert a.status_code == 200 and a.headers['content-type'] == 'image/jpeg' and a.content[:2] == b'\xff\xd8'

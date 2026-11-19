@@ -34,7 +34,7 @@ describe('ra-soat', () => {
     expect(nhanHoSo('A', g.get('A')!.map(i => ROWS[i]!), true)).toBe('👉 🔴 A — 2 dòng · 1/2 đã kiểm')
     expect(nhanDong(ROWS[0]!)).toBe('🟡 A#1 — NGUYỄN VĂN A — Chưa kiểm')
     expect(nhanDong(ROWS[2]!)).toBe('⚪ B#1 — (chưa có tên) — Đã xem')
-    expect(thongKe(ROWS)).toEqual({ n: 4, da: 1, loai: 1, chua: 2, xong: 2, pt: 50 })
+    expect(thongKe(ROWS)).toEqual({ n: 4, da: 1, loai: 1, chua: 2, xong: 2 })
   })
 
   it('dán ngày vào ô J (#133) và ô K', () => {
