@@ -154,6 +154,7 @@ def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = F
         else:
             h = TN.doc(phien, d['ho_so_id'], khoa=True)
             kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
+            TN.cua_ai(ai, h)
             t, _, doi_bia = TN.nhan_trang(phien, kho, ai, h, d['loai'], du_lieu, op=f'tripod-{lenh_id}', thay=d.get('thay'))
             kq['trang'], kq['rev'] = TN.ra_trang(t), h.phien_ban
             kq['ho_so'] = _json(phien, h, ai)
@@ -212,6 +213,7 @@ async def chup(id_: int, vao: ChupVao, request: Request, ai: NguoiHienTai = DANG
         h = TN.doc(phien, vao.ho_so_id)
         if h.dia_ban_id != id_:
             raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này.')
+        TN.cua_ai(ai, h)
         if h.trang_thai != 'dang_chup':
             raise LoiApi(409, 'khong_dang_chup', 'Hồ sơ không ở trạng thái Đang chụp — bấm Mở lại để chụp rồi chụp tiếp.')
         cac = TN.cac_trang(phien, [h.id])[h.id]
