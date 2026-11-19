@@ -22,6 +22,11 @@
 // các ô sửa được, gõ một giá trị rồi Ctrl + Enter điền cả vùng (không Lưu — không có vùng thì Ctrl + Enter vẫn là Lưu của trang), Ctrl + V
 // một giá trị điền cả vùng / một khối dán từ góc trên trái vùng, Ctrl + D chép dòng đầu vùng xuống, Esc bỏ vùng. Ô khóa trong vùng bỏ qua
 // khi ghi. Mỗi thao tác là một bước hoàn tác.
+// Thao tác cột kiểu Excel (19/11/2026, người dùng: "có thể kéo rộng/hẹp cho các cột, chuyển các cột lên để dễ nhìn … thao tác excel cơ bản
+// ấy" + "có cả ẩn cột"): kéo mép phải tiêu đề đổi độ rộng, nhấp đúp mép = vừa nội dung; kéo tiêu đề (kiểu Dọc: tên cột ở đầu hàng, kéo
+// dọc) để đổi chỗ cột; chuột phải tiêu đề: Ẩn cột / Hiện lại cột đã ẩn / Vừa nội dung / Đặt lại như ban đầu; có cột ẩn thì đầu lưới có
+// nút "+n" hiện lại tất cả. Thứ tự + cột ẩn nhớ ở `localStorage[<nhoRong>:cot]`, độ rộng ở `localStorage[<nhoRong>]` (kiểu Dọc: khóa
+// `_doc_ten` / `_doc_dong`). Mọi thao tác (vùng, dán khối, chép) theo cột đang hiện.
 // Kiểu Dọc (`doc`, 19/11/2026 — chuyển từ bản mở rộng Streamlit, người dùng: "triển khai các phần này sang"): bảng xoay — mỗi cột Excel
 // một hàng (tên cột ghim trái), mỗi dòng hồ sơ một cột (đầu cột "STT · ID" là chỗ chọn dòng / chuột phải Thêm / Xóa dòng). Dữ liệu,
 // vùng, hoàn tác như kiểu Ngang; chỉ đổi hướng phím: ↑ ↓ / Enter sang ô cột Excel kế (cùng dòng hồ sơ), ← → ở mép ô sang dòng hồ sơ bên
@@ -32,7 +37,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import OChon from '../chung/OChon.vue'
 import { thongBao } from '../../api/thong-bao'
 import { dongTaiY, huongRoiO, laKhoiDan, tachDan } from '../nhap_don/bo-cuc'
-import { bienVung, chonKhiBam, danVaoLuoi, laNhieuO, moRongVung, ngayHien, ngayLuu, oCuaVung, tsvDong, type DongBang, type VungO } from './bang-ho-so'
+import { bienVung, chonKhiBam, danVaoLuoi, doiChoCot, sapCot, laNhieuO, moRongVung, ngayHien, ngayLuu, oCuaVung, tsvDong, type DongBang, type VungO } from './bang-ho-so'
 import { chuanNgay } from './ra-soat'
 
 export interface CotLuoi {
@@ -56,6 +61,24 @@ const props = defineProps<{
   doc?: boolean                  // kiểu Dọc: mỗi dòng hồ sơ một cột (xem đầu file)
 }>()
 const emit = defineEmits<{ sua: [id: string, cot: string, v: string]; chon: [id: string, cot: string]; them: [id: string]; xoa: [ids: string[]] }>()
+
+// ---- cột đang hiện: thứ tự người dùng kéo + bỏ cột ẩn (nhớ trên máy)
+interface BoCot { thu_tu: string[]; an: string[] }
+const khoaBoCot = () => (props.nhoRong ? `${props.nhoRong}:cot` : '')
+function docBoCot(): BoCot {
+  try {
+    const v = khoaBoCot() ? JSON.parse(localStorage.getItem(khoaBoCot()) ?? '{}') : {}
+    return { thu_tu: Array.isArray(v.thu_tu) ? v.thu_tu : [], an: Array.isArray(v.an) ? v.an : [] }
+  } catch { return { thu_tu: [], an: [] } }
+}
+const boCot = ref<BoCot>(docBoCot())
+function datBoCot(moi: BoCot) {
+  boCot.value = moi
+  try { if (khoaBoCot()) localStorage.setItem(khoaBoCot(), JSON.stringify(moi)) } catch { /* chỉ mất phần nhớ */ }
+}
+const cotHien = computed(() => sapCot(props.cot, boCot.value.thu_tu, boCot.value.an))
+const cotAn = computed(() => props.cot.filter(c => boCot.value.an.includes(c.khoa)))
+const thuTuDu = () => sapCot(props.cot, boCot.value.thu_tu, []).map(c => c.khoa)
 
 const COT_TT = '_tt', COT_GC = '_gc'
 function gt(d: DongBang, c: string): string {
@@ -131,7 +154,7 @@ function vaoO(i: number, c: string) {
 }
 /** Cột có ô sửa được kế cột `c` của dòng `i` về phía `huong`; hết hàng → null. */
 function cotKe(i: number, c: string, huong: 1 | -1): string | null {
-  const ds = props.cot.map(x => x.khoa)
+  const ds = cotHien.value.map(x => x.khoa)
   for (let j = ds.indexOf(c) + huong; j >= 0 && j < ds.length; j += huong) if (!khoaCot(props.dong[i]!, ds[j]!)) return ds[j]!
   return null
 }
@@ -158,7 +181,7 @@ function chep(tu: number, den: number, c: string) {
 }
 /** Ô đầu / cuối có thể sửa của lưới (Ctrl + Home / Ctrl + End). */
 function oBien(cuoi: boolean): [number, string] | null {
-  const dsCot = props.cot.map(x => x.khoa)
+  const dsCot = cotHien.value.map(x => x.khoa)
   const dsDong = props.dong.map((_, i) => i)
   for (const i of cuoi ? dsDong.reverse() : dsDong)
     for (const c of cuoi ? [...dsCot].reverse() : dsCot) if (!khoaCot(props.dong[i]!, c)) return [i, c]
@@ -167,12 +190,12 @@ function oBien(cuoi: boolean): [number, string] | null {
 // ---- vùng nhiều ô: ô neo + ô cuối (chỉ số dòng / cột của lưới)
 const vung = ref<VungO | null>(null)
 const bien = computed(() => (laNhieuO(vung.value) ? bienVung(vung.value) : null))
-const chiSoCot = (c: string) => props.cot.findIndex(x => x.khoa === c)
+const chiSoCot = (c: string) => cotHien.value.findIndex(x => x.khoa === c)
 const trongVung = (i: number, j: number) => { const b = bien.value; return !!b && i >= b.d0 && i <= b.d1 && j >= b.c0 && j <= b.c1 }
-const oVung = () => (bien.value ? oCuaVung(bien.value, props.dong.map(d => d.id), props.cot.map(x => x.khoa)) : [])
+const oVung = () => (bien.value ? oCuaVung(bien.value, props.dong.map(d => d.id), cotHien.value.map(x => x.khoa)) : [])
 /** Giá trị ghi bảng của chữ `v` ở cột `k`: ô D → yyyy-mm-dd (sai thì giữ chữ), ô J → dd/mm/yyyy như form. */
 function giaTriGhi(k: string, v: string): string {
-  const ck = props.cot.find(x => x.khoa === k)
+  const ck = cotHien.value.find(x => x.khoa === k)
   if (ck?.ngay) return ngayLuu(v, chuanNgay) ?? v
   if (ck?.danNgay) return chuanNgay(v) ?? v
   return v
@@ -191,7 +214,7 @@ function datLuc() {
 function chepVung() {
   const khoi = oVung().map(h => h.map(([id, k]) => {
     const v = gtTheoId(id, k) ?? ''
-    return props.cot.find(x => x.khoa === k)?.ngay ? ngayHien(v) : v
+    return cotHien.value.find(x => x.khoa === k)?.ngay ? ngayHien(v) : v
   }))
   const tsv = tsvDong(props.doc ? doiChieu(khoi) : khoi)
   void navigator.clipboard?.writeText(tsv)              // 19/11/2026: chép được thì không báo nổi
@@ -248,14 +271,14 @@ function dan(e: ClipboardEvent, i: number, c: string) {
   const chu = e.clipboardData?.getData('text/plain') ?? ''
   const tach = tachDan(chu)
   const khoi = props.doc && laKhoiDan(tach) ? doiChieu(tach) : tach
-  const cot = props.cot.find(x => x.khoa === c)
+  const cot = cotHien.value.find(x => x.khoa === c)
   const b = bien.value
   if (b && !laKhoiDan(khoi)) {                          // một giá trị dán vào vùng: điền cả vùng
     e.preventDefault()
     dienVung(chu.trim())
     return
   }
-  if (b) { i = b.d0; c = props.cot[b.c0]!.khoa }        // khối dán vào vùng: dán từ góc trên trái vùng
+  if (b) { i = b.d0; c = cotHien.value[b.c0]!.khoa }        // khối dán vào vùng: dán từ góc trên trái vùng
   if (!laKhoiDan(khoi)) {
     if (cot?.danNgay || cot?.ngay) {
       const t = e.target as HTMLInputElement
@@ -270,7 +293,7 @@ function dan(e: ClipboardEvent, i: number, c: string) {
   }
   e.preventDefault()
   goNgay.value = null
-  const ghi = danVaoLuoi(khoi, props.dong.map(d => d.id), props.cot.map(x => x.khoa), i, c, (id, k) => props.khoaO.has(`${id}|${k}`))
+  const ghi = danVaoLuoi(khoi, props.dong.map(d => d.id), cotHien.value.map(x => x.khoa), i, c, (id, k) => props.khoaO.has(`${id}|${k}`))
     .map(([id, k, v]): [string, string, string] => [id, k, giaTriGhi(k, v)])
   chotLuc()
   suaNhieu(ghi)
@@ -291,8 +314,8 @@ function phim(e: KeyboardEvent, i: number, c: string) {
       const v = vung.value ?? { neoD: i, neoC: chiSoCot(c), d: i, c: chiSoCot(c) }
       const doc0 = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
       const ngang0 = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-      vung.value = props.doc ? moRongVung(v, ngang0, doc0, props.dong.length, props.cot.length)       // kiểu Dọc: ← → đổi dòng, ↑ ↓ đổi cột
-        : moRongVung(v, doc0, ngang0, props.dong.length, props.cot.length)
+      vung.value = props.doc ? moRongVung(v, ngang0, doc0, props.dong.length, cotHien.value.length)       // kiểu Dọc: ← → đổi dòng, ↑ ↓ đổi cột
+        : moRongVung(v, doc0, ngang0, props.dong.length, cotHien.value.length)
       return
     }
   }
@@ -302,7 +325,7 @@ function phim(e: KeyboardEvent, i: number, c: string) {
       e.preventDefault()
       e.stopPropagation()
       const v = goNgay.value && goNgay.value.cot === c ? goNgay.value.v : o0.value
-      if (props.cot.find(x => x.khoa === c)?.ngay && v.trim() && ngayLuu(v, chuanNgay) === null) {
+      if (cotHien.value.find(x => x.khoa === c)?.ngay && v.trim() && ngayLuu(v, chuanNgay) === null) {
         thongBao(`Ngày "${v}" không đúng — gõ dd/mm/yyyy (vd 30/07/2003 hoặc 30072003).`, 'warning')
         return
       }
@@ -421,23 +444,106 @@ function docRong(): Record<string, number> {
 }
 const rongTay = ref<Record<string, number>>(docRong())
 const rongCot = (c: CotLuoi) => rongTay.value[c.khoa] ?? c.rong
-function keoRong(c: CotLuoi, e: PointerEvent) {
+const RONG_TEN_DOC = '_doc_ten', RONG_DONG_DOC = '_doc_dong'           // kiểu Dọc: cột tên (cột Excel) và mọi cột dòng hồ sơ
+const rongTenDoc = computed(() => rongTay.value[RONG_TEN_DOC] ?? 150)
+const rongDongDoc = computed(() => rongTay.value[RONG_DONG_DOC] ?? 180)
+function luuRong() {
+  try { if (props.nhoRong) localStorage.setItem(props.nhoRong, JSON.stringify(rongTay.value)) } catch { /* chỉ mất phần nhớ */ }
+}
+function datRong(k: string, w: number) { rongTay.value = { ...rongTay.value, [k]: Math.min(800, Math.max(40, Math.round(w))) } }
+/** Chiều rộng chữ (px) theo phông của lưới — nhấp đúp mép tiêu đề = vừa nội dung (như Excel). */
+let doChu: CanvasRenderingContext2D | null | undefined
+function rongChu(ds: string[]): number {
+  if (doChu === undefined) doChu = document.createElement('canvas').getContext?.('2d') ?? null
+  if (!doChu) return Math.max(0, ...ds.map(s => s.length * 7.5))
+  doChu.font = '13px system-ui, "Segoe UI", sans-serif'
+  return Math.max(0, ...ds.map(s => doChu!.measureText(s).width))
+}
+const chuO = (d: DongBang, c: CotLuoi) => (c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa))
+function vuaNoiDung(c: CotLuoi) {
+  datRong(c.khoa, rongChu([c.nhan, ...props.dong.map(d => chuO(d, c))]) + 22)
+  luuRong()
+}
+function vuaNoiDungDoc(k: typeof RONG_TEN_DOC | typeof RONG_DONG_DOC) {
+  datRong(k, (k === RONG_TEN_DOC ? rongChu(cotHien.value.map(c => c.nhan))
+    : rongChu(props.dong.flatMap((d, i) => [`${i + 1} · ${d.id}`, ...cotHien.value.map(c => chuO(d, c))]))) + 22)
+  luuRong()
+}
+function keoRong(c: CotLuoi, e: PointerEvent) { keoRongKhoa(c.khoa, rongCot(c), e) }
+function keoRongKhoa(k: string, w0: number, e: PointerEvent) {
   if (e.button !== 0) return
   e.preventDefault()
+  e.stopPropagation()                                   // không bắt đầu kéo đổi chỗ cột
   const tay = e.currentTarget as HTMLElement
   tay.setPointerCapture?.(e.pointerId)
-  const x0 = e.clientX, w0 = rongCot(c)
-  const di = (ev: PointerEvent) => { rongTay.value = { ...rongTay.value, [c.khoa]: Math.max(40, Math.round(w0 + ev.clientX - x0)) } }
+  const x0 = e.clientX
+  const di = (ev: PointerEvent) => datRong(k, w0 + ev.clientX - x0)
   const xong = () => {
     tay.removeEventListener('pointermove', di)
     tay.removeEventListener('pointerup', xong)
     tay.removeEventListener('pointercancel', xong)
-    try { if (props.nhoRong) localStorage.setItem(props.nhoRong, JSON.stringify(rongTay.value)) } catch { /* chỉ mất phần nhớ */ }
+    luuRong()
   }
   tay.addEventListener('pointermove', di)
   tay.addEventListener('pointerup', xong)
   tay.addEventListener('pointercancel', xong)
 }
+// ---- kéo tiêu đề đổi chỗ cột (kiểu Ngang: kéo ngang tiêu đề cột; kiểu Dọc: kéo dọc ô tên cột ở đầu hàng)
+const keoCot = ref<{ k: string; den: string | null } | null>(null)
+function batDauKeoCot(e: PointerEvent, k: string) {
+  if (e.button !== 0 || (e.target as HTMLElement).closest('.rs-keo-rong')) return
+  const x0 = e.clientX, y0 = e.clientY
+  let dang = false
+  const di = (ev: PointerEvent) => {
+    if (!dang && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return
+    dang = true
+    window.getSelection()?.removeAllRanges()
+    let den: string | null = null
+    for (const el of bang.value?.querySelectorAll<HTMLElement>('[data-dau-cot]') ?? []) {
+      const r = el.getBoundingClientRect()
+      if (props.doc ? ev.clientY < r.top + r.height / 2 : ev.clientX < r.left + r.width / 2) { den = el.dataset.dauCot ?? null; break }
+    }
+    keoCot.value = { k, den }
+  }
+  const xong = () => {
+    window.removeEventListener('pointermove', di)
+    window.removeEventListener('pointerup', xong)
+    const kc = keoCot.value
+    keoCot.value = null
+    if (!dang || !kc || kc.den === k) return
+    vung.value = null
+    datBoCot({ ...boCot.value, thu_tu: doiChoCot(thuTuDu(), k, kc.den) })
+  }
+  window.addEventListener('pointermove', di)
+  window.addEventListener('pointerup', xong)
+}
+// ---- ẩn / hiện lại cột
+function anCot(k: string) {
+  if (cotHien.value.length <= 1) return
+  if (oDang.value?.cot === k) oDang.value = null
+  vung.value = null
+  datBoCot({ ...boCot.value, an: [...boCot.value.an, k] })
+}
+function hienCot(k: string | null) {
+  vung.value = null
+  datBoCot({ ...boCot.value, an: k === null ? [] : boCot.value.an.filter(x => x !== k) })
+}
+function datLaiCot() {
+  vung.value = null
+  datBoCot({ thu_tu: [], an: [] })
+  rongTay.value = {}
+  luuRong()
+}
+/** Menu chuột phải ở tiêu đề cột. */
+const mucCot = (c: CotLuoi | null, vua: () => void) => [
+  [
+    ...(c ? [{ label: `Ẩn cột ${c.nhan}`, icon: bieuTuong('visibility_off'), disabled: cotHien.value.length <= 1, onSelect: () => anCot(c.khoa) }] : []),
+    ...(cotAn.value.length ? [{ label: `Hiện lại cột đã ẩn (${cotAn.value.length})`, icon: bieuTuong('visibility'),
+      children: [[...cotAn.value.map(x => ({ label: x.nhan, onSelect: () => hienCot(x.khoa) }))], [{ label: 'Hiện tất cả', onSelect: () => hienCot(null) }]] }] : []),
+  ],
+  [{ label: 'Vừa nội dung', onSelect: vua }, { label: 'Đặt lại cột như ban đầu', icon: bieuTuong('restart_alt'), onSelect: datLaiCot }],
+]
+const GOI_Y_TIEU_DE = 'Kéo để đổi chỗ cột; kéo mép để đổi độ rộng (nhấp đúp mép: vừa nội dung); chuột phải: ẩn / hiện cột'
 const NAM_O = computed(() => (props.doc ? 'Kéo sang phải (hoặc trái) để chép ô này sang các dòng khác; Ctrl + D chép ô bên trái'
   : 'Kéo xuống (hoặc lên) để chép ô này sang các dòng khác; Ctrl + D chép ô phía trên'))
 // ---- chọn dòng ở ô STT / ID: bấm, kéo, Shift, Ctrl / ⌘ (như số dòng của Excel)
@@ -478,7 +584,7 @@ function phimTrang(e: KeyboardEvent) {
   if (ctrl && e.key.toLowerCase() === 'c' && chon.value.length && !window.getSelection()?.toString()) {
     e.preventDefault()                                  // chép các dòng đã chọn (TSV — dán vào Excel)
     const co = new Set(chon.value)
-    const tsv = tsvDong(props.dong.filter(d => co.has(d.id)).map(d => props.cot.map(c => (c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa)))))
+    const tsv = tsvDong(props.dong.filter(d => co.has(d.id)).map(d => cotHien.value.map(c => (c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa)))))
     void navigator.clipboard?.writeText(tsv)          // 19/11/2026: chép được thì không báo nổi
       .catch(() => thongBao('Trình duyệt không cho chép — chọn lại rồi thử lại.', 'warning'))
     return
@@ -511,20 +617,30 @@ const mucDong = (d: DongBang) => {
     <!-- kiểu Dọc: mỗi cột Excel một hàng, mỗi dòng hồ sơ một cột -->
     <table v-if="doc" ref="bang" class="rs-luoi rs-luoi--doc" :class="{ 'rs-luoi--dien': dien, 'rs-luoi--keo-vung': dangKeoVung }" @focusout="roiLuoi">
       <colgroup>
-        <col style="width: 150px"><col v-for="d in dong" :key="d.id" style="width: 180px">
+        <col :style="{ width: `${rongTenDoc}px` }"><col v-for="d in dong" :key="d.id" :style="{ width: `${rongDongDoc}px` }">
       </colgroup>
       <thead>
         <tr>
-          <th class="rs-ten">Cột</th>
+          <UContextMenu :items="mucCot(null, () => vuaNoiDungDoc(RONG_TEN_DOC))">
+            <th class="rs-ten">Cột<button v-if="cotAn.length" type="button" class="rs-cot-an" :title="`${cotAn.length} cột đang ẩn — bấm để hiện lại tất cả`"
+                    @click="hienCot(null)">+{{ cotAn.length }}</button><span class="rs-keo-rong" title="Kéo để đổi độ rộng; nhấp đúp: vừa nội dung"
+                    @pointerdown="keoRongKhoa(RONG_TEN_DOC, rongTenDoc, $event)" @dblclick="vuaNoiDungDoc(RONG_TEN_DOC)" /></th>
+          </UContextMenu>
           <UContextMenu v-for="(d, i) in dong" :key="d.id" :items="mucDong(d)">
             <th class="rs-dau-dong" :class="{ 'rs-dong-chon': daChon.has(d.id), 'rs-cot-dang': oDang?.dong === i }" :title="`${d.id} — ${GOI_Y_STT}`"
-                @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)" @contextmenu="chuotPhai(i)">{{ i + 1 }} · {{ d.id }}</th>
+                @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)" @contextmenu="chuotPhai(i)">{{ i + 1 }} · {{ d.id }}<span class="rs-keo-rong"
+                title="Kéo để đổi độ rộng các cột dòng; nhấp đúp: vừa nội dung" @pointerdown="keoRongKhoa(RONG_DONG_DOC, rongDongDoc, $event)"
+                @dblclick="vuaNoiDungDoc(RONG_DONG_DOC)" /></th>
           </UContextMenu>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="(c, j) in cot" :key="c.khoa">
-          <th class="rs-ten" :title="c.goiY || c.nhan" :class="{ 'rs-cot-dang': oDang?.cot === c.khoa }">{{ c.nhan }}</th>
+        <tr v-for="(c, j) in cotHien" :key="c.khoa">
+          <UContextMenu :items="mucCot(c, () => vuaNoiDungDoc(RONG_TEN_DOC))">
+            <th class="rs-ten rs-dau-cot" :data-dau-cot="c.khoa" :title="`${c.goiY || c.nhan} — ${GOI_Y_TIEU_DE}`"
+                :class="{ 'rs-cot-dang': oDang?.cot === c.khoa, 'rs-cot-dang-keo': keoCot?.k === c.khoa, 'rs-tha-truoc': keoCot && keoCot.den === c.khoa }"
+                @pointerdown="batDauKeoCot($event, c.khoa)">{{ c.nhan }}</th>
+          </UContextMenu>
           <td v-for="(d, i) in dong" :key="d.id" :data-cot="c.khoa" :data-dong="i"
               :class="{ 'rs-khoa': khoaCot(d, c.khoa), 'rs-da-sua': daSua.has(khoa(d, c.khoa)), 'rs-canh': oCanh.has(khoa(d, c.khoa)),
                         'rs-se-dien': seDien(i, c.khoa), 'rs-o-dang': oDang?.dong === i && oDang.cot === c.khoa, 'rs-vung': trongVung(i, j),
@@ -546,14 +662,20 @@ const mucDong = (d: DongBang) => {
     </table>
     <table v-else ref="bang" class="rs-luoi" :class="{ 'rs-luoi--dien': dien, 'rs-luoi--keo-vung': dangKeoVung }" @focusout="roiLuoi">
       <colgroup>
-        <col style="width: 40px"><col style="width: 76px"><col v-for="c in cot" :key="c.khoa" :style="{ width: `${rongCot(c)}px` }">
+        <col style="width: 40px"><col style="width: 76px"><col v-for="c in cotHien" :key="c.khoa" :style="{ width: `${rongCot(c)}px` }">
       </colgroup>
       <thead>
         <tr>
           <th class="rs-stt">STT</th>
-          <th class="rs-id">ID</th>
-          <th v-for="c in cot" :key="c.khoa" :title="c.goiY || c.nhan" :class="{ 'rs-ghim': c.ghim, 'rs-cot-dang': oDang?.cot === c.khoa }">{{ c.nhan }}<span
-                class="rs-keo-rong" title="Kéo để đổi độ rộng cột" @pointerdown="keoRong(c, $event)" /></th>
+          <th class="rs-id">ID<button v-if="cotAn.length" type="button" class="rs-cot-an" :title="`${cotAn.length} cột đang ẩn — bấm để hiện lại tất cả`"
+                  @click="hienCot(null)">+{{ cotAn.length }}</button></th>
+          <UContextMenu v-for="c in cotHien" :key="c.khoa" :items="mucCot(c, () => vuaNoiDung(c))">
+            <th class="rs-dau-cot" :data-dau-cot="c.khoa" :title="`${c.goiY || c.nhan} — ${GOI_Y_TIEU_DE}`"
+                :class="{ 'rs-ghim': c.ghim, 'rs-cot-dang': oDang?.cot === c.khoa, 'rs-cot-dang-keo': keoCot?.k === c.khoa,
+                          'rs-tha-truoc': keoCot && keoCot.den === c.khoa }"
+                @pointerdown="batDauKeoCot($event, c.khoa)">{{ c.nhan }}<span class="rs-keo-rong" title="Kéo để đổi độ rộng; nhấp đúp: vừa nội dung"
+                @pointerdown="keoRong(c, $event)" @dblclick="vuaNoiDung(c)" /></th>
+          </UContextMenu>
         </tr>
       </thead>
       <tbody>
@@ -566,7 +688,7 @@ const mucDong = (d: DongBang) => {
             <td class="rs-id rs-dau-dong" :title="`${d.id} — ${GOI_Y_STT}`" @pointerdown="bamDong($event, i)" @pointerenter="keoQua(i)"
                 @contextmenu="chuotPhai(i)">{{ d.id }}</td>
           </UContextMenu>
-          <td v-for="(c, j) in cot" :key="c.khoa" :data-cot="c.khoa" :data-dong="i"
+          <td v-for="(c, j) in cotHien" :key="c.khoa" :data-cot="c.khoa" :data-dong="i"
               :class="{ 'rs-khoa': khoaCot(d, c.khoa), 'rs-da-sua': daSua.has(khoa(d, c.khoa)), 'rs-canh': oCanh.has(khoa(d, c.khoa)),
                         'rs-se-dien': seDien(i, c.khoa), 'rs-o-dang': oDang?.dong === i && oDang.cot === c.khoa, 'rs-ghim': c.ghim,
                         'rs-vung': trongVung(i, j) }"
@@ -621,6 +743,13 @@ const mucDong = (d: DongBang) => {
 .rs-luoi th.rs-ghim { z-index: 6; }
 .rs-luoi th.rs-cot-dang { background: #dfe3ea; color: #111; }
 .rs-luoi .rs-keo-rong { position: absolute; top: 0; right: 0; z-index: 4; width: 6px; height: 100%; cursor: col-resize; }
+.rs-luoi .rs-keo-rong:hover { background: var(--gtdd-chinh); opacity: .5; }
+/* tiêu đề cột kéo đổi chỗ được; cột đang kéo mờ, chỗ thả có vạch xanh (kiểu Ngang: trái, kiểu Dọc: trên); nút "+n" hiện lại cột ẩn */
+.rs-luoi .rs-dau-cot { cursor: grab; user-select: none; }
+.rs-luoi .rs-cot-dang-keo { opacity: .45; }
+.rs-luoi:not(.rs-luoi--doc) .rs-tha-truoc { box-shadow: inset 3px 0 0 var(--gtdd-chinh); }
+.rs-luoi--doc .rs-tha-truoc { box-shadow: inset 0 3px 0 var(--gtdd-chinh); }
+.rs-luoi .rs-cot-an { margin-left: 6px; padding: 0 5px; border-radius: 8px; background: #e0e7ff; color: #3730a3; font-size: 11px; line-height: 16px; cursor: pointer; }
 /* dòng đang chọn (để xóa): đầu dòng xanh đậm, các ô xanh nhạt — ô đã sửa / lệch giữ màu vàng / cam */
 .rs-luoi .rs-dau-dong { cursor: pointer; user-select: none; }
 .rs-luoi tr.rs-dong-chon > td { background: #e8f0fe; }

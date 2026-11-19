@@ -191,3 +191,26 @@ export function ngayLuu(s: string, chuanNgay: (s: string) => string | null): str
 export function tsvDong(ds: readonly string[][]): string {
   return ds.map(h => h.map(v => (v ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n')
 }
+
+// ---- Thứ tự + ẩn cột của lưới chế độ Bảng (19/11/2026, người dùng: "có thể kéo rộng/hẹp cho các cột, chuyển các cột … thao tác excel cơ bản
+// ấy" + "có cả ẩn cột"): người dùng kéo tiêu đề đổi chỗ, chuột phải ẩn; nhớ trên máy theo khóa của lưới.
+/** Cột theo thứ tự đã nhớ (`thuTu`, cột không còn thì bỏ; cột mới chưa có trong thứ tự thì chèn sau cột đứng trước nó ở thứ tự gốc), bỏ
+ *  cột trong `an`. */
+export function sapCot<T extends { khoa: string }>(cot: readonly T[], thuTu: readonly string[], an: readonly string[]): T[] {
+  const goc = cot.map(c => c.khoa)
+  const ds = thuTu.filter((k, i) => goc.includes(k) && thuTu.indexOf(k) === i)
+  goc.forEach((k, i) => {
+    if (ds.includes(k)) return
+    const truoc = goc.slice(0, i).reverse().find(x => ds.includes(x))
+    ds.splice(truoc ? ds.indexOf(truoc) + 1 : 0, 0, k)
+  })
+  const bo = new Set(an)
+  return ds.filter(k => !bo.has(k)).map(k => cot.find(c => c.khoa === k)!)
+}
+/** Thứ tự mới khi kéo cột `k` thả trước cột `truoc` (null = cuối). */
+export function doiChoCot(thuTu: readonly string[], k: string, truoc: string | null): string[] {
+  const ds = thuTu.filter(x => x !== k)
+  const i = truoc === null ? -1 : ds.indexOf(truoc)
+  ds.splice(i < 0 ? ds.length : i, 0, k)
+  return ds
+}
