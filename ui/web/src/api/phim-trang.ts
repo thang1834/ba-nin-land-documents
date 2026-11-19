@@ -5,7 +5,7 @@
 //   - Ctrl/⌘ K có thêm nhóm "Trang này" — các lệnh có `chay` (bấm là chạy, như bấm nút);
 //   - Ctrl/⌘ S chạy lệnh `luu` của trang (trang không có thì chỉ chặn hộp "Lưu trang" của trình duyệt).
 // Trang vẫn tự bắt phím của nó (defineShortcuts / keydown) — sổ chỉ để hiện cho người dùng biết + chạy từ Ctrl K / Ctrl S.
-import { computed, onBeforeUnmount, onMounted, shallowReactive } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowReactive } from 'vue'
 
 export interface PhimTrang {
   nhan: string                  // "Lưu cả hồ sơ"
@@ -17,6 +17,9 @@ export interface PhimTrang {
 }
 
 const so = shallowReactive(new Map<symbol, () => PhimTrang[]>())
+
+/** Hộp Phím tắt đang mở — AppShell vẽ hộp; phím `?` và nút ở trang Hỏi đáp mở (19/11/2026 bỏ nút bàn phím ở đầu trang). */
+export const moHopPhim = ref(false)
 
 /** Trang khai phím / lệnh của nó; `lay` đọc lại mỗi lần hiện (nhãn, điều kiện đổi theo trạng thái trang). */
 export function usePhimTrang(lay: () => PhimTrang[]) {

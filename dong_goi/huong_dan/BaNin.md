@@ -57,7 +57,7 @@ Chọn địa bàn và thôn / TDP đang làm ở khung **Địa bàn làm việ
   - **Rà soát OCR** — bắt buộc giữa Bước 4 và Bước 5: so từng dòng máy đọc với ảnh, sửa, đặt *Đã kiểm* / *Loại bỏ*.
 - **Hỏi đáp** — câu hỏi thường gặp và hướng dẫn chi tiết.
 
-Nhiều trang có nút **?** giải thích cách làm ngay trên trang.
+Bấm phím **?** ở bất kỳ trang nào để xem phím tắt (tab Chung và tab của trang đang mở).
 
 
 ## 4. Lỗi hay gặp
