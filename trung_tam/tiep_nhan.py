@@ -264,6 +264,7 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
     except (anh.AnhKhongHopLe, anh.AnhQuaLon, anh.AnhHong) as e:
         raise LoiApi(422, 'anh_sai', str(e), truong='anh') from None
     canh_bao = anh.cham_anh(jpeg, loai, rong, cao)
+    goc = _goc_tu_do(jpeg, loai)
     sha = hashlib.sha256(jpeg).hexdigest()
     kho.nhan(sha, [jpeg])
     tid = tep_id(phien, sha, len(jpeg))
@@ -280,16 +281,28 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
         phien.flush()
         if loai_cu != loai:
             _danh_so(phien, h.id, loai_cu)
-    t = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=tid, rong=rong, cao=cao, canh_bao=canh_bao, op=op or None)
+    t = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=tid, rong=rong, cao=cao, canh_bao=canh_bao, op=op or None, goc=goc)
     phien.add(t)
     phien.flush()
     phien.refresh(t)
     doi_bia = _sau_doi_bia(phien, h, bia_truoc)
     _sua(h)
     nhat_ky.ghi(phien, ai, 'them_trang', DOI_TUONG, h.id, sau={'trang': t.id, 'loai': loai, 'stt': stt, 'thay': thay,
-                                                               **({'may_tinh': True} if may_tinh else {})}, dia_ban_id=h.dia_ban_id)
+                                                               **({'may_tinh': True} if may_tinh else {}),
+                                                               **({'goc_tu_do': goc} if goc else {})}, dia_ban_id=h.dia_ban_id)
     phat(phien, 'sua', h)
     return t, False, doi_bia
+
+
+def _goc_tu_do(jpeg, loai):
+    """Góc tờ giấy (GCN) / tấm thẻ (GT) máy chủ tự dò trên ảnh vừa nhận (may_chu/cat_giay.goc_tu_do, 19/11/2026) — ghi vào tn_trang.goc
+    như người kiểm bấm Chỉnh 4 góc: ảnh gốc giữ nguyên, trang hiện / ghép PDF đã nắn, "Lấy lại ảnh gốc" bỏ. Ảnh điện thoại đã cắt sẵn,
+    không chắc, thiếu OpenCV hay lỗi bất ngờ → None (giữ toàn ảnh; lỗi chỉ ghi nhật ký máy chủ, không làm hỏng việc nhận trang)."""
+    try:
+        return mod('cat_giay').goc_tu_do(jpeg, loai)
+    except Exception as e:
+        print(f'[tiếp nhận] không tự dò được góc trang: {e!r}', file=sys.stderr)
+        return None
 
 
 def xoa_trang(phien, ai, h, trang_id):
