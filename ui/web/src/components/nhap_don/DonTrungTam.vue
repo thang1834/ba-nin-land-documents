@@ -359,7 +359,8 @@ function mucChuotPhai(d: DonTt) {
       <template #body>
         <div v-if="ghep" class="flex flex-col items-center gap-3 text-sm">
           <img v-if="ghep.qr" :src="ghep.qr" alt="Mã QR ghép nối" class="size-56">
-          <p>Quét mã bằng camera điện thoại để chụp CCCD và ký (mã dùng một lần, hạn 10 phút).</p>
+          <p>Quét mã bằng camera điện thoại để chụp CCCD và ký trên trình duyệt (mã dùng một lần, hạn 10 phút). Trang đó còn có Ký bù đơn
+            đã lưu và Tripod.</p>
         </div>
       </template>
       <template #footer>
