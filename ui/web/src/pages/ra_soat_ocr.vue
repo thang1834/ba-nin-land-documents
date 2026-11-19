@@ -937,8 +937,27 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
         <label class="flex w-[28rem] max-w-full flex-col gap-1 text-sm">Dòng
           <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
         </label>
-        <!-- nút biểu tượng của trang (19/11/2026 người dùng: "chuyển các button này lên dòng cùng dòng với phiên/Hồ sơ/Dòng"); đứng ngay sau ô
-             Dòng — đẩy sát mép phải thì màn rộng nằm tít góc, người dùng tưởng mất ("ủa mất mấy cái nút kia của tôi rồi") -->
+        <!-- thanh trạng thái (19/11/2026 người dùng: "đang bị lơ lửng ở 1 chỗ nhìn hơi lạc quẻ"): cùng hàng ô chọn, ngay sau ô Dòng, cao bằng
+             ô chọn (32 px) -->
+        <div v-if="bang && !loiBang && !bang.cau_trong" class="rs-tt min-w-0">
+          <!-- 19/11/2026 người dùng bỏ thanh tiến độ và câu "Sổ theo dõi …" (ghi sổ nền vẫn chạy, chỉ thôi hiện) -->
+          <!-- 19/11/2026 người dùng: bỏ "%", ba nhãn chỉ biểu tượng + số (tên ở tooltip) -->
+          <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }">Đã xong {{ tk.xong }}/{{ tk.n }}</b>
+          <UTooltip :text="`${tk.da} dòng đã kiểm`">
+            <UBadge :label="`${tk.da}`" :icon="bieuTuong('check_circle')" color="success" variant="subtle" class="flex-none rounded-full"
+                    :aria-label="`${tk.da} đã kiểm`" />
+          </UTooltip>
+          <UTooltip :text="`${tk.loai} dòng loại bỏ`">
+            <UBadge :label="`${tk.loai}`" :icon="bieuTuong('block')" color="neutral" variant="subtle" class="flex-none rounded-full"
+                    :aria-label="`${tk.loai} loại bỏ`" />
+          </UTooltip>
+          <UTooltip :text="`${tk.chua} dòng chưa kiểm`">
+            <UBadge :label="`${tk.chua}`" :icon="bieuTuong('radio_button_unchecked')" :color="tk.chua ? 'warning' : 'neutral'"
+                    variant="subtle" class="flex-none rounded-full" :aria-label="`${tk.chua} chưa kiểm`" />
+          </UTooltip>
+        </div>
+        <!-- nút biểu tượng của trang (19/11/2026 người dùng: "chuyển các button này lên dòng cùng dòng với phiên/Hồ sơ/Dòng"); đứng ngay sau
+             thanh trạng thái — đẩy sát mép phải thì màn rộng nằm tít góc, người dùng tưởng mất ("ủa mất mấy cái nút kia của tôi rồi") -->
         <div v-if="bang && !loiBang && !bang.cau_trong" class="flex items-center gap-1">
           <UPopover>
             <!-- 12/11/2026: số trên nút = số điều kiện lọc đang khác mặc định (đang ẩn / thu hẹp dòng mà không thấy vì khung lọc đóng) -->
@@ -1005,27 +1024,6 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
         <template v-else>
           <!-- hồ sơ đã làm (máy): 19/11/2026 người dùng bỏ mục gập "N hồ sơ đã làm …"; chỉ còn dòng ⚠ khi khai mà không đọc được -->
           <p v-if="bang.da_lam?.canh_bao" class="text-sm text-[var(--gtdd-chu-phu)]">⚠ {{ bang.da_lam.canh_bao }}</p>
-
-          <!-- thanh trạng thái (19/11/2026 người dùng: các nút biểu tượng lên cùng hàng ô Phiên / Hồ sơ / Dòng) -->
-          <div class="flex items-center gap-2">
-            <div class="rs-tt min-w-0">
-              <!-- 19/11/2026 người dùng bỏ thanh tiến độ và câu "Sổ theo dõi …" (ghi sổ nền vẫn chạy, chỉ thôi hiện) -->
-              <!-- 19/11/2026 người dùng: bỏ "%", ba nhãn chỉ biểu tượng + số (tên ở tooltip) -->
-              <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }">Đã xong {{ tk.xong }}/{{ tk.n }}</b>
-              <UTooltip :text="`${tk.da} dòng đã kiểm`">
-                <UBadge :label="`${tk.da}`" :icon="bieuTuong('check_circle')" color="success" variant="subtle" class="flex-none rounded-full"
-                        :aria-label="`${tk.da} đã kiểm`" />
-              </UTooltip>
-              <UTooltip :text="`${tk.loai} dòng loại bỏ`">
-                <UBadge :label="`${tk.loai}`" :icon="bieuTuong('block')" color="neutral" variant="subtle" class="flex-none rounded-full"
-                        :aria-label="`${tk.loai} loại bỏ`" />
-              </UTooltip>
-              <UTooltip :text="`${tk.chua} dòng chưa kiểm`">
-                <UBadge :label="`${tk.chua}`" :icon="bieuTuong('radio_button_unchecked')" :color="tk.chua ? 'warning' : 'neutral'"
-                        variant="subtle" class="flex-none rounded-full" :aria-label="`${tk.chua} chưa kiểm`" />
-              </UTooltip>
-            </div>
-          </div>
 
           <!-- 12/11/2026: bộ lọc mặc định (chỉ Chưa kiểm) mà không còn dòng chưa kiểm = đã rà soát xong, không phải "không khớp bộ lọc" -->
           <UEmpty v-if="!view.length && xongHet" :icon="bieuTuong('task_alt')" variant="naked" :title="`Đã rà soát xong ${tk.xong}/${tk.n} dòng`"
@@ -1123,7 +1121,7 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
 </template>
 
 <style scoped>
-.rs-tt { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border: 1px solid #dbe3ef; border-radius: 12px;
+.rs-tt { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid #dbe3ef; border-radius: 8px;
   background: #f3f6fb; font-size: 14px; white-space: nowrap; overflow: hidden; }
 .rs-tt-xong { color: #15803d; }
 .vd-chips { display: flex; flex-wrap: nowrap; gap: 4px 6px; overflow: hidden;
