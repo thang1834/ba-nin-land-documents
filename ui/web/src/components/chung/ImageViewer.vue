@@ -5,6 +5,9 @@
 // hình. Phím chỉ khi khung giữ tiêu điểm. Nhớ trạng thái theo `khoa-nho` trong sessionStorage: cùng dòng giữ trang / phóng / vị trí (khi
 // cỡ khung không đổi) / góc xoay / bảng văn bản; sang dòng khác → trang đầu CÙNG loại giấy, vừa khung, bỏ xoay tay, đóng bảng văn bản.
 // toiO(cột): trang đã đọc ô; có bbox → khung đỏ + phóng vào ô; chỉ y → dải vàng; trang đang xoay tay 90° / 270° → không vẽ, không phóng.
+// 19/11/2026 (chuyển từ bản mở rộng Streamlit): nút 📍 bật / tắt toiO (nhớ localStorage `gtdd_theo_o`, mặc định bật); bảng Văn bản dùng
+// `loc` của máy chủ (core/loc_thong_tin: mỗi thông tin đưa được vào Excel một dòng, bấm là chép, mục của ô đang chọn tô vàng) — trang
+// không có `loc` thì hiện văn bản gốc; lăn chuột / nhấp đúp trong bảng không phóng ảnh.
 // 19/11/2026 dùng chung với trang Tiếp nhận: `chiSo` (tùy chọn) = trang đang xem do trang cha giữ, khung báo lại bằng sự kiện `trang`;
 // `kieuXoay` 'ngoai' = nút ⟳ phát sự kiện `xoay` (trang cha xoay thật trên máy chủ) và để phím R / Shift + R cho trang cha, 'tat' = không
 // xoay; `coVanBan` false = bỏ nút Văn bản (trang chưa OCR). Phóng / vị trí chỉ giữ lại khi cùng dòng và cùng `k` của trang (k đổi khi ảnh
@@ -12,8 +15,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { thongBao } from '../../api/thong-bao'
 
+/** Mục bảng Văn bản (core/loc_thong_tin.loc): ['o', cột, nhãn, giá trị, sao (1 = đọc lại dòng viết tay, 2 = câu biến động)] ·
+ *  ['b', [[nhãn ô, giá trị]…]] một dòng bảng nhiều thửa · ['k', nhãn, giá trị] dòng không nhận ra nhãn. */
+export type MucLoc = ['o', string, string, string, number] | ['b', [string, string][]] | ['k', string, string]
 export interface TrangAnh { k: string; kind: string; label: string; w: number; h: number; text: string; text_focus: string; url: string
-  loi?: string }
+  loi?: string; loc?: MucLoc[] | null }
 export interface ViTriO { k: string; y?: number; dong?: string; bbox?: number[] }
 
 const props = withDefaults(defineProps<{ trang: TrangAnh[]; idDong: string; khoaNho: string; viTri?: Record<string, ViTriO>; loi?: string
@@ -24,7 +30,7 @@ const emit = defineEmits<{ trang: [number]; xoay: [] }>()
 const TEN: Record<string, string> = { gcn: 'GCN', gt: 'GT (thẻ)' }
 const goc = ref<HTMLDivElement | null>(null)
 const san = ref<HTMLDivElement | null>(null)
-const vanBan = ref<HTMLPreElement | null>(null)
+const vanBan = ref<HTMLElement | null>(null)
 const i = ref(0)
 const s = ref(1)
 const tx = ref(0)
@@ -35,6 +41,13 @@ const moRong = ref(false)
 const toanMan = ref(false)
 const dangKeo = ref(false)
 const dau = ref<{ k: string; y?: number; dong?: string; b?: number[] } | null>(null)
+const cotDau = ref('')                                   // cột của ô vừa bấm (tô mục cùng cột trong bảng Văn bản)
+const KHOA_THEO_O = 'gtdd_theo_o'
+function docTheoO(): boolean {
+  try { return localStorage.getItem(KHOA_THEO_O) !== '0' } catch { return true }
+}
+const theoO = ref(docTheoO())
+const daChep = ref('')                                   // khóa mục vừa chép (nháy xanh)
 let kt = ''
 let keo: [number, number] | null = null
 
@@ -134,6 +147,11 @@ const hanhDong: Record<string, () => void> = {
     const k = trangHien.value!.k; xoay.value = { ...xoay.value, [k]: ((xoay.value[k] || 0) + 90) % 360 }; void nextTick(() => { fit(); luu() }) },
   txt: () => { moVanBan.value = !moVanBan.value; luu() },
   mr: () => { moRong.value = !moRong.value; void nextTick(() => { fit(); luu() }) },
+  theo: () => {
+    theoO.value = !theoO.value
+    try { localStorage.setItem(KHOA_THEO_O, theoO.value ? '1' : '0') } catch { /* chỉ mất phần nhớ */ }
+    if (!theoO.value) { dau.value = null; cotDau.value = '' }
+  },
   fs: () => {
     if (document.fullscreenElement) void document.exitFullscreen()
     else goc.value?.requestFullscreen().catch(() => thongBao('Trình duyệt chặn toàn màn hình — bấm F11.', 'warning'))
@@ -159,7 +177,11 @@ function phim(e: KeyboardEvent) {
 }
 
 const LN = Math.log(1.2)
+function trongVanBan(e: Event): boolean {
+  return !!vanBan.value && vanBan.value.contains(e.target as Node)
+}
 function lan(e: WheelEvent) {
+  if (trongVanBan(e)) return                             // lăn trong bảng Văn bản: cuộn bảng, không phóng ảnh
   e.preventDefault()
   const el = san.value!
   const r = el.getBoundingClientRect()
@@ -190,12 +212,15 @@ function len() {
   if (keo) { keo = null; dangKeo.value = false; luu() }
 }
 function dup(e: MouseEvent) {
+  if (trongVanBan(e)) return
   const r = san.value!.getBoundingClientRect()
   zoomAt(2, e.clientX - r.left, e.clientY - r.top)
 }
 
 /** Bấm / đưa tiêu điểm vào ô của form → ảnh tới ô (05 mục 3.8 "Bấm ô form → ảnh tới ô"). */
 function toiO(cot: string) {
+  if (!theoO.value) return                                // nút 📍 đang tắt
+  cotDau.value = cot
   const v = props.viTri[cot]
   if (!v) return
   const j = props.trang.findIndex(p => p.k === v.k)
@@ -218,7 +243,7 @@ function toiO(cot: string) {
   } else return
   luu()
   void nextTick(() => {
-    const m = vanBan.value?.querySelector('mark')
+    const m = vanBan.value?.querySelector('mark, .vb-to')
     if (m && moVanBan.value) m.scrollIntoView({ block: 'center' })
   })
 }
@@ -255,6 +280,17 @@ const doanVanBan = computed(() => {
   return [{ chu: t }]
 })
 
+/** Bấm một mục bảng Văn bản: chép giá trị (đang bôi chọn chữ thì không chép đè). */
+function chep(v: string, khoaMuc: string) {
+  if ((window.getSelection?.()?.toString().length ?? 0) > 1) return
+  const bao = (ok: boolean) => {
+    if (ok) { daChep.value = khoaMuc; setTimeout(() => { if (daChep.value === khoaMuc) daChep.value = '' }, 700) }
+    thongBao(ok ? `Đã chép: ${v}` : `Trình duyệt không cho chép — chữ là: ${v}`, ok ? 'success' : 'warning', 2)
+  }
+  if (!navigator.clipboard?.writeText) { bao(false); return }
+  navigator.clipboard.writeText(v).then(() => bao(true), () => bao(false))
+}
+
 function doiCo() {
   const el = san.value
   if (!el) return
@@ -285,6 +321,9 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
       <span class="nhan" :class="{ gt: trangHien?.kind === 'gt' }">{{ trangHien?.label }}</span>
       <button type="button" title="Trang sau (→)" @click="bam('next')">▶</button>
       <button v-if="kieuXoay !== 'tat'" type="button" title="Xoay 90° (R)" @click="bam('rot')">⟳</button>
+      <button v-if="coVanBan" type="button" :class="{ on: theoO }"
+              :title="theoO ? 'Theo ô: đang bật — bấm một ô của form / bảng thì ảnh tới chỗ ghi ô đó. Bấm để tắt.' : 'Theo ô: đang tắt — bấm để bật'"
+              @click="bam('theo')">📍</button>
       <button v-if="coVanBan" type="button" title="Văn bản OCR (T)" @click="bam('txt')">Văn bản</button>
       <button v-if="toanManDuoc" type="button" title="Toàn màn hình (F)" @click="bam('fs')">⛶</button>
     </div>
@@ -300,7 +339,25 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
         <div v-if="dauHien?.loai === 'o'" class="o" :style="dauHien.style" />
       </div>
       <div v-if="loiTrang" class="loi-trang">{{ loiTrang }}</div>
-      <pre v-if="moVanBan" ref="vanBan" class="van-ban"><template v-if="trangHien?.text_focus"><b>★ Đọc lại dòng viết tay:</b>
+      <div v-if="moVanBan && trangHien?.loc" ref="vanBan" class="van-ban vb-gon">
+        <div class="vb-dau">Thông tin đưa vào Excel — bấm một dòng để chép</div>
+        <template v-for="(x, j) in trangHien.loc" :key="j">
+          <div v-if="x[0] === 'o'" class="vb-dong" :class="{ 'vb-bd': x[4] === 2, 'vb-to': !!x[1] && x[1] === cotDau, 'vb-chep': daChep === `${j}` }"
+               @click="chep(x[3], `${j}`)">
+            <span class="vb-nhan"><b v-if="x[1]">{{ x[1] }}</b><template v-if="x[1]"> · </template>{{ x[2] }}<template v-if="x[4] === 1"> ★</template></span>
+            <span class="vb-gt">{{ x[3] }}</span>
+          </div>
+          <div v-else-if="x[0] === 'b'" class="vb-hang">
+            <span v-for="(o, m) in x[1]" :key="m" class="vb-o" :class="{ 'vb-chep': daChep === `${j}.${m}` }" :title="o[0]"
+                  @click="chep(o[1], `${j}.${m}`)"><i v-if="o[0].includes(' · ')">{{ o[0].split(' · ')[0] }}</i>{{ o[1] }}</span>
+          </div>
+          <div v-else class="vb-dong vb-khac" :class="{ 'vb-chep': daChep === `${j}` }" @click="chep(x[2], `${j}`)">
+            <span v-if="x[1]" class="vb-nhan">{{ x[1] }}</span><span class="vb-gt">{{ x[2] }}</span>
+          </div>
+        </template>
+        <div v-if="!trangHien.loc.length" class="vb-dau">(trang này không có thông tin nào đưa được vào Excel)</div>
+      </div>
+      <pre v-else-if="moVanBan" ref="vanBan" class="van-ban"><template v-if="trangHien?.text_focus"><b>★ Đọc lại dòng viết tay:</b>
 {{ trangHien.text_focus }}
 
 </template><template v-for="(d, j) in doanVanBan" :key="j"><mark v-if="d.to">{{ d.chu }}</mark><template v-else>{{ d.chu }}</template></template></pre>
@@ -335,4 +392,19 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
   padding: 8px; white-space: pre-wrap; word-break: break-word; font: 12px Consolas, "Cascadia Mono", monospace; border-left: 1px solid #999; cursor: auto; }
 .van-ban b { color: #b45309; }
 .van-ban mark { background: #fde68a; color: #111; }
+/* bảng Văn bản gọn: mỗi thông tin một dòng, bấm là chép */
+.vb-gon { white-space: normal; overscroll-behavior: contain; padding: 6px 6px 16px; font: 14px/1.35 system-ui, "Segoe UI", sans-serif; color: #111827; }
+.vb-dau { font-size: 12px; color: #6b7280; padding: 2px 6px 6px; }
+.vb-dong { display: flex; gap: 8px; align-items: baseline; padding: 5px 6px; border-bottom: 1px solid #e5e7eb; border-radius: 4px; cursor: pointer; }
+.vb-dong:hover, .vb-o:hover { background: #dbeafe; }
+.vb-nhan { flex: 0 0 auto; max-width: 46%; font-size: 12px; color: #6b7280; }
+.vb-nhan b, .vb-o i { color: #1d4ed8; font-weight: 600; font-style: normal; }
+.vb-gt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.vb-khac .vb-gt { font-weight: 400; font-size: 13px; }
+.vb-bd { margin-left: 16px; }
+.vb-hang { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
+.vb-o { padding: 2px 8px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font-weight: 600; cursor: pointer; }
+.vb-o i { font-size: 11px; margin-right: 4px; }
+.vb-to { background: #fde68a; }
+.vb-dong.vb-chep, .vb-o.vb-chep { background: #bbf7d0; }
 </style>

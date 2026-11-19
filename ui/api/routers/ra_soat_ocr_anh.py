@@ -1,6 +1,7 @@
 """Trang Rà soát OCR — phần ảnh trang (05 mục 3.8, mục 5 "Nạp ảnh + văn bản + vị trí ô", "Lấy ảnh một trang", B11, B20, Q13).
 
-- `GET /api/ra-soat/trang-anh?phien=&bang=&id=` → trang của dòng (nhãn, loại, cỡ ảnh, văn bản OCR, URL ảnh) + vị trí từng ô trên ảnh
+- `GET /api/ra-soat/trang-anh?phien=&bang=&id=` → trang của dòng (nhãn, loại, cỡ ảnh, văn bản OCR, `loc` = thông tin đưa vào Excel
+  của core/loc_thong_tin, URL ảnh) + vị trí từng ô trên ảnh
   (ra_soat.vi_tri_o: khung đỏ khi có hộp thật, dải vàng ước lượng) + `dang_tinh_toa_do` (máy kích tính tọa độ ở nền — lượt mở sau có
   khung đỏ). Lỗi ảnh chỉ làm khung ảnh báo lỗi, form vẫn dùng được (Q13).
 - `GET /api/ra-soat/anh?phien=&bang=&id=&trang=<thứ tự>&v=<phiên bản>` → JPEG. Chỉ nhận (phiên, bảng, ID dòng, thứ tự trang): file tự
@@ -10,7 +11,7 @@
 
 from urllib.parse import urlencode
 
-from core import ra_soat
+from core import loc_thong_tin, ra_soat
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
@@ -69,6 +70,7 @@ def trang_anh(phien: str, bang: str, id: str, nc: NC = Depends(nc_doc()), dv: Di
         # v đổi khi file / trang / phiên bản file / góc đổi → URL mới (ảnh nhớ 1 ngày ở trình duyệt)
         q = urlencode({'phien': ma_phien, 'bang': ten, 'id': id, 'trang': i, 'v': f'{p["k"]}:{p["phien_ban"]}:{p["rotation"]}'})
         out.append({'k': p['k'], 'kind': p['kind'], 'label': p['label'], 'w': w, 'h': h, 'text': p['text'], 'text_focus': p['text_focus'],
+                    'loc': loc_thong_tin.loc(p['text'], p['text_focus'], 'gcn' if p['kind'] == 'gcn' else 'gt'),
                     'url': f'/api/ra-soat/anh?{q}', 'loi': loi})
     vi_tri = ra_soat.vi_tri_o(row, [(p['k'], p['kind'], p['text']) for p in pgs], nguon_o, khung_o)
     dang = False

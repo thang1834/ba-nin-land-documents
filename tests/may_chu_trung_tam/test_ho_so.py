@@ -170,6 +170,7 @@ def test_trang_anh_cua_dong_nhu_giao_dien_tren_may(may_khach, vao, dia_ban, da_n
     t1, t2, t3 = d['trang']
     assert (t1['w'], t1['h']) == (1067, 1600) and (t2['w'], t2['h']) == (1600, 1067)   # trang 1 xoay 90° theo JSON hồ sơ
     assert t1['text'].startswith('Số phát hành') and t3['text_focus'] == 'vùng số' and not any(t['loi'] for t in d['trang'])
+    assert all(isinstance(t['loc'], list) for t in d['trang'])                          # bảng Văn bản gọn (core/loc_thong_tin)
     assert t1['url'].startswith(f'/api/v1/ra-soat-dong/{da_nhap["HS1#1"]}/anh?trang=0&v=') and t1['url'].endswith('-90')
     assert d['vi_tri']['C']['k'] == 'HS1-GCN.pdf#1' and d['vi_tri']['C']['bbox'] == [0.1, 0.2, 0.3, 0.4]   # hộp thật từ JSON hồ sơ
     assert d['vi_tri']['I']['k'] == 'HS1-GT.pdf#1' and 'bbox' not in d['vi_tri']['I']                       # ước lượng theo văn bản
