@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Khung xem ảnh trang hồ sơ (ImageViewer — thay iframe của ui/core/image_viewer.py; thuật toán giữ nguyên, 05 mục 3.8 + B19).
 // Ảnh qua URL (máy chủ dựng JPEG 1600 px, xoay sẵn theo góc Bước 4; trình duyệt nhớ theo URL có phiên bản). Phóng quanh con trỏ (tối đa
-// ×1,2 mỗi sự kiện lăn, 0,05–8 lần; 19/11/2026 bỏ nút − + Vừa 1:1 và dòng gợi ý — phóng bằng lăn chuột, Space / 0 vừa khung), kéo di, ◀ ▶ vòng tròn, xoay tay 90° từng trang, bảng Văn bản 38 %, ⤢ phủ kín cửa sổ, ⛶ toàn màn
+// ×1,2 mỗi sự kiện lăn, 0,05–8 lần; 19/11/2026 bỏ nút − + Vừa 1:1 và dòng gợi ý — phóng bằng lăn chuột, Space / 0 vừa khung), kéo di, ◀ ▶ vòng tròn, xoay tay 90° từng trang, bảng Văn bản 38 %, phím M phủ kín cửa sổ (bỏ nút ⤢ 19/11/2026), ⛶ toàn màn
 // hình. Phím chỉ khi khung giữ tiêu điểm. Nhớ trạng thái theo `khoa-nho` trong sessionStorage: cùng dòng giữ trang / phóng / vị trí (khi
 // cỡ khung không đổi) / góc xoay / bảng văn bản; sang dòng khác → trang đầu CÙNG loại giấy, vừa khung, bỏ xoay tay, đóng bảng văn bản.
 // toiO(cột): trang đã đọc ô; có bbox → khung đỏ + phóng vào ô; chỉ y → dải vàng; trang đang xoay tay 90° / 270° → không vẽ, không phóng.
@@ -272,7 +272,6 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
       <button type="button" title="Trang sau (→)" @click="bam('next')">▶</button>
       <button type="button" title="Xoay 90° (R)" @click="bam('rot')">⟳</button>
       <button type="button" title="Văn bản OCR (T)" @click="bam('txt')">Văn bản</button>
-      <button type="button" :class="{ on: moRong }" title="Mở rộng (M)" @click="bam('mr')">⤢</button>
       <button v-if="toanManDuoc" type="button" title="Toàn màn hình (F)" @click="bam('fs')">⛶</button>
     </div>
     <div v-if="loi" class="gtdd-anh__trong loi">{{ loi }}</div>

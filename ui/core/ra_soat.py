@@ -28,7 +28,7 @@ HUONG_DAN_NGAN = '''| Phím (ngoài ảnh) | |
 | `Space` (hoặc `0`) / `1` | Vừa khung / kích thước thật |
 | `R` | Xoay 90° |
 | `T` | Văn bản máy đọc của trang |
-| `M` / nút ⤢ | Mở rộng khung phủ kín cửa sổ (bấm lại / `Esc` để thu) |
+| `M` | Mở rộng khung phủ kín cửa sổ (bấm lại / `Esc` để thu) |
 | `F` / `Esc` | Toàn màn hình / thoát |'''
 
 
