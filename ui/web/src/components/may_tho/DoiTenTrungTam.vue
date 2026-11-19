@@ -15,6 +15,13 @@
 // thợ chọn là của chính họ; quản trị viên chọn được "Thư mục ở: Thư mục trên máy này" — gõ đường dẫn đầy đủ hoặc bấm Chọn thư mục (lệnh
 // chon_thu_muc của app, app chưa có thì chỉ ô gõ), việc nhắm máy thợ của họ trên máy đang mở app (MayThoDich hiện máy thợ + 9router). Người
 // khác chọn thư mục máy thợ đã khai như cũ.
+// 19/11/2026 (người dùng: trang Đổi tên trong app "không giống bản local") — bố cục theo trang trên máy (pages/doi_ten_gcn.vue): bỏ khung
+// tiêu đề "Đổi tên ở máy thợ" và ô "Thư mục ở"; đầu trang cùng câu giới thiệu; quản trị viên mặc định ô **Thư mục chứa PDF** (đường dẫn
+// trên máy đang mở app — trước là ô "Thư mục trên máy này") + nút **Chọn thư mục** cùng hàng, dưới là dòng máy thợ nhận việc + 9router và
+// nút nhỏ "Thư mục máy thợ đã khai" (chuyển sang ba ô Máy thợ / Thư mục / Thư mục con; ở đó nút "Thư mục trên máy này" để quay lại).
+// Người không phải quản trị viên chỉ có ba ô đó. Lựa chọn + đường dẫn lần trước nhớ trong localStorage (như trang trên máy điền sẵn thư
+// mục dùng lần trước). Thứ tự khối như trang trên máy: thông báo → công tắc → dòng máy thợ → số luồng → Đọc mã (đang đọc: khung tiến độ
+// thay nút) → bảng → khối Đổi tên → nhật ký; bảng "Việc ở máy thợ" (không có ở trang trên máy) xuống cuối trang.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { defineShortcuts } from '@nuxt/ui/composables'
 import { LoiApi } from '../../api/client'
@@ -63,19 +70,32 @@ const moGapTay = ref<boolean | null>(null)                     // người dùng
 const CA_THU_MUC = '(Cả thư mục)'
 // ---- thư mục bất kỳ trên máy của quản trị viên (máy thợ của họ trên máy đang mở app)
 const { tt: ttMay, tenMay, quanTri, coHopChon } = useMayThoCuaToi()
-const NOI = [{ label: 'Thư mục máy thợ đã khai', value: 'khai' }, { label: 'Thư mục trên máy này', value: 'may_nay' }]
-const noi = ref<'khai' | 'may_nay'>('khai')
-watch(quanTri, q => { if (!q) noi.value = 'khai' })
-const oDuongDan = ref('')                                       // ô đang gõ
-const duongDan = ref('')                                        // đường dẫn đã dùng (Enter / rời ô / Chọn thư mục)
-function apDuongDan() { duongDan.value = oDuongDan.value.trim().replace(/^"(.*)"$/, '$1').trim() }
-async function chonTuHop() {
+// nơi thư mục + đường dẫn lần trước: nhớ ở trình duyệt này (localStorage — mất / bị chặn thì thôi)
+const KHOA_NHO = 'gtdd_doi_ten_trung_tam'
+function docNho(): { noi?: 'khai' | 'may_nay'; duong_dan?: string } {
+  try { return JSON.parse(localStorage.getItem(KHOA_NHO) ?? '{}') ?? {} } catch { return {} }
+}
+function ghiNho() {
+  try { localStorage.setItem(KHOA_NHO, JSON.stringify({ noi: noiChon.value ?? undefined, duong_dan: duongDan.value })) } catch { /* trình duyệt chặn lưu */ }
+}
+const nhoCu = docNho()
+const noiChon = ref<'khai' | 'may_nay' | null>(nhoCu.noi ?? null)  // quản trị viên đã bấm chuyển (null: mặc định Thư mục chứa PDF)
+/** Quản trị viên: Thư mục chứa PDF (máy này) hoặc thư mục máy thợ đã khai; người khác: chỉ thư mục đã khai; null khi chưa biết quyền. */
+const noi = computed(() => (quanTri.value ? noiChon.value ?? 'may_nay' : quanTri.value === false ? 'khai' : null))
+function doiNoi(n: 'khai' | 'may_nay') { noiChon.value = n; ghiNho() }
+const oDuongDan = ref(nhoCu.duong_dan ?? '')                    // ô đang gõ
+const duongDan = ref(oDuongDan.value)                           // đường dẫn đã dùng (Enter / rời ô / Chọn thư mục)
+function apDuongDan() {
+  duongDan.value = oDuongDan.value.trim().replace(/^"(.*)"$/, '$1').trim()
+  ghiNho()
+}
+const chonHop = useHanhDong(async () => {
   const d = await chonThuMuc()
   if (d) {
     oDuongDan.value = d
     apDuongDan()
   }
-}
+})
 const mayNay = computed(() => noi.value === 'may_nay')
 /** Máy thợ của thư mục đang chọn (id): máy thợ đích của quản trị viên, hay máy thợ chọn ở ô Máy thợ. */
 const mayDangChon = computed(() => (mayNay.value ? ttMay.value?.dich?.id ?? null : chonMay.value))
@@ -93,14 +113,13 @@ const chon = computed<ChonDoiTen | null>(() => {
     const dich = ttMay.value?.dich
     return dich && duongDan.value ? { may_tho: dich.id, goc: '', thu_muc: '', duong_dan: duongDan.value } : null
   }
-  return chonMay.value != null && chonGoc.value
+  return noi.value === 'khai' && chonMay.value != null && chonGoc.value
     ? { may_tho: chonMay.value, goc: chonGoc.value, thu_muc: chonCon.value === CA_THU_MUC ? '' : chonCon.value } : null
 })
 const soPdf = computed(() => (chonCon.value === CA_THU_MUC ? gocHien.value?.so_pdf
   : gocHien.value?.con.find(c => c.ten === chonCon.value)?.so_pdf) ?? 0)
 const tenThuMuc = computed(() => chon.value?.duong_dan || [chon.value?.goc, chon.value?.thu_muc].filter(Boolean).join('/'))
 const tenMayTho = computed(() => (mayNay.value ? ttMay.value?.dich?.ten : mayHien.value?.ten) ?? '')
-const coChon = computed(() => mayNay.value || may.value.length > 0)
 
 async function napMay() {
   dangTai.value = true
@@ -364,129 +383,153 @@ const nhatKyDoi = computed(() => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <section class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h4 class="text-lg font-semibold">Đổi tên ở máy thợ</h4>
-        <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" :loading="dangTai" @click="napMay()" />
-      </div>
-      <OTruong v-if="quanTri" nhan="Thư mục ở" class="w-72"><USelect v-model="noi" :items="NOI" class="w-full" /></OTruong>
-      <template v-if="mayNay">
-        <div class="flex flex-wrap items-end gap-3">
-          <OTruong nhan="Thư mục trên máy này" class="w-[36rem] max-w-full">
-            <UInput v-model="oDuongDan" placeholder="Đường dẫn đầy đủ, ví dụ D:\Quét\Thôn A" class="w-full" aria-label="Thư mục trên máy này"
-                    @keydown.enter="apDuongDan" @blur="apDuongDan" />
-          </OTruong>
-          <UButton v-if="coHopChon" label="Chọn thư mục" :icon="bieuTuong('folder_open')" color="neutral" variant="outline" @click="chonTuHop" />
-        </div>
-        <MayThoDich :tt="ttMay" :ten-may="tenMay" />
-      </template>
-      <template v-else>
-        <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
-        <UAlert v-else-if="!dangTai && !may.length" color="warning" variant="subtle"
-                description="Chưa có máy thợ nào có thư mục PDF quét — báo quản trị viên." />
-        <div v-else-if="may.length" class="flex flex-wrap items-end gap-3">
-          <OTruong nhan="Máy thợ" class="w-56"><USelect :model-value="chonMay ?? undefined" :items="luaChonMay" class="w-full" @update:model-value="(v: number) => { chonMay = v }" /></OTruong>
-          <OTruong nhan="Thư mục" class="w-80"><USelect v-model="chonGoc" :items="luaChonGoc" class="w-full" /></OTruong>
-          <OTruong nhan="Thư mục con" class="w-72"><USelect v-model="chonCon" :items="luaChonCon" class="w-full" /></OTruong>
-        </div>
-      </template>
-      <template v-if="coChon">
-        <div class="flex flex-wrap items-center gap-4">
-          <UTooltip text="Thêm đuôi -GCN, ví dụ CI540241-GCN.pdf">
-            <USwitch v-model="gcn" label="Nối -GCN vào tên" />
-          </UTooltip>
-          <UTooltip v-if="llmHien" text="Gửi riêng ảnh dòng mã (không có tên, CCCD) cho model OCR đọc lại để so">
-            <USwitch v-model="llm" label="Đối chiếu bằng model OCR" />
-          </UTooltip>
-          <UButton label="Đọc mã" :icon="bieuTuong('document_scanner')" color="primary" :disabled="!chon || !!viecDoc" :loading="docMa.dang.value" @click="docMa.chay()" />
-          <UPopover v-if="viecKh" v-model:open="moDocLai">
-            <UTooltip text="Đọc lại cả thư mục">
-              <UButton label="Đọc lại từ đầu" color="neutral" variant="outline" :disabled="!!viecDoc" />
-            </UTooltip>
-            <template #content>
-              <div class="flex max-w-sm flex-col gap-3 p-4">
-                <p class="text-sm text-[var(--gtdd-chu-phu)]">Bỏ kết quả đã đọc của {{ soPdf }} file rồi đọc lại; không đổi tên file nào.</p>
-                <UButton :label="`Xác nhận đọc lại ${soPdf} file`" color="primary" :loading="docMa.dang.value" @click="docMa.chay(true)" />
-              </div>
-            </template>
-          </UPopover>
-        </div>
-        <!-- dòng cấu hình máy thợ (CPU / RAM / GPU, gợi ý số luồng, số đo tốc độ) máy thợ báo ở lần đọc mã gần nhất — doi_ten_gcn.cau_may -->
-        <p v-if="cauMay" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="cauMay" /></p>
-        <label v-if="soLuong.toiDa > 1" class="flex max-w-md flex-col gap-2 text-sm"
-               title="Số file máy thợ đọc cùng lúc">
-          <span>Số luồng đọc song song: <strong>{{ songSong }}</strong></span>
-          <USlider v-model="songSong" :min="1" :max="soLuong.toiDa" :step="1" :disabled="!!viecDoc" @update:model-value="songSongTay = true" />
-        </label>
-        <div v-if="viecDoc" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] p-4">
-          <div class="flex items-center gap-3">
-            <span class="flex-1 text-sm">{{ cauTrangThai(viecDoc) }}</span>
-            <UButton label="⏹ Dừng" color="neutral" variant="outline" size="sm" :loading="dungDoc.dang.value" :disabled="viecDoc.trang_thai !== 'dang_lam'"
-                     :title="TT_DUNG" @click="dungDoc.chay()" />
-          </div>
-          <UProgress :model-value="viecDoc.tien_do" color="neutral" size="sm" />
-        </div>
-      </template>
-    </section>
+    <p class="text-sm text-[var(--gtdd-chu-phu)]">Thí điểm. Đọc số phát hành trên bìa GCN của từng PDF rồi đổi tên file thành <b>&lt;Mã&gt;.pdf</b>; file có từ hai GCN thì tách mỗi GCN ra file riêng.</p>
 
-    <ViecMayTho v-if="coChon" :dia-ban-id="diaBanId" :loai="['doi_ten_doc', 'doi_ten_doi']" :lan-nap="lanNap" @xong="sauViec"
-                @ds="(d: ViecTho[]) => { dsDoiTen = d }" />
+    <!-- thư mục — quản trị viên: Thư mục chứa PDF trên máy đang mở app (việc chạy ở máy thợ của họ trên máy này), như trang trên máy -->
+    <template v-if="mayNay">
+      <div class="flex items-end gap-2">
+        <label class="flex flex-1 flex-col gap-1 text-sm">Thư mục chứa PDF
+          <UInput v-model="oDuongDan" placeholder="Dán đường dẫn thư mục, ví dụ D:\Quét\Thôn A" class="w-full" aria-label="Thư mục chứa PDF"
+                  @keydown.enter="apDuongDan" @blur="apDuongDan" />
+        </label>
+        <!-- hộp chọn thư mục của app (lệnh chon_thu_muc); ngoài app / app chưa có lệnh thì chỉ ô gõ -->
+        <UButton v-if="coHopChon" label="Chọn thư mục" :icon="bieuTuong('folder_open')" :color="oDuongDan ? 'neutral' : 'primary'"
+                 :variant="oDuongDan ? 'outline' : 'solid'" :loading="chonHop.dang.value" @click="chonHop.chay()" />
+      </div>
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <MayThoDich :tt="ttMay" :ten-may="tenMay" />
+        <UButton label="Thư mục máy thợ đã khai" :icon="bieuTuong('swap_horiz')" color="neutral" variant="link" size="xs"
+                 title="Chọn thư mục PDF quét đã khai lúc bật máy thợ" @click="doiNoi('khai')" />
+      </div>
+    </template>
+    <!-- thư mục máy thợ đã khai (người không phải quản trị viên: chỉ cách này) -->
+    <template v-else-if="noi === 'khai'">
+      <div class="flex flex-wrap items-end gap-2">
+        <template v-if="!loi && may.length">
+          <OTruong nhan="Máy thợ" class="w-56"><USelect :model-value="chonMay ?? undefined" :items="luaChonMay" class="w-full" @update:model-value="(v: number) => { chonMay = v }" /></OTruong>
+          <OTruong nhan="Thư mục" class="w-80 max-w-full"><USelect v-model="chonGoc" :items="luaChonGoc" class="w-full" /></OTruong>
+          <OTruong nhan="Thư mục con" class="w-72 max-w-full"><USelect v-model="chonCon" :items="luaChonCon" class="w-full" /></OTruong>
+        </template>
+        <UAlert v-if="loi" class="flex-1" color="error" variant="subtle" :description="loi" />
+        <UAlert v-else-if="!dangTai && !may.length" class="flex-1" color="warning" variant="subtle"
+                description="Chưa có máy thợ nào có thư mục PDF quét — báo quản trị viên." />
+        <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="dangTai" title="Đọc lại danh sách máy thợ"
+                 @click="napMay()" />
+      </div>
+      <div v-if="quanTri">
+        <UButton label="Thư mục trên máy này" :icon="bieuTuong('swap_horiz')" color="neutral" variant="link" size="xs"
+                 title="Gõ hoặc chọn thư mục bất kỳ trên máy đang mở app" @click="doiNoi('may_nay')" />
+      </div>
+    </template>
 
     <HopThongBao v-for="(b, i) in bao" :key="i" :muc="b.muc" :cau="''">{{ b.cau }}</HopThongBao>
     <HopThongBao v-if="loiKh" muc="warning" :cau="''">{{ loiKh }}</HopThongBao>
 
-    <section v-if="viecKh && kh" class="flex flex-col gap-2">
-      <p class="text-sm font-medium">Kế hoạch đổi tên — {{ bang.length }} dòng ({{ viecKh.loai === 'doi_ten_doi' ? 'sau lần đổi tên' : 'lần đọc mã' }} gần nhất của thư mục này)</p>
-      <div v-if="dsGap.size"><UButton :label="`${dsGap.size} ${NHAN_GAP}`" color="neutral" variant="ghost" size="sm" :aria-expanded="moGap"
-                                      :trailing-icon="bieuTuong(moGap ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" :title="moGap ? TT_THU_GAP : TT_MO_GAP"
-                                      @click="moGapTay = !moGap" /></div>
-      <BangDuLieu :cot="COT" :dong="bangHien" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="d => d.doi_duoc" :cao="620" :nhan-dong="tenDong"
-                  nhan-chon="Đổi" :goi-y-chon="GOI_Y_DOI" trong="Thư mục chưa có file PDF nào (không tính thư mục con)."
-                  @update:chon="doiChon">
-        <template #o-ten="{ dong }">{{ dong.ten }}<span v-if="dong.tach" class="text-[var(--gtdd-chu-phu)]"> · trang {{ dong.trang }}</span></template>
-        <template #o-anh="{ dong }">
-          <UButton v-if="dong.anh && anh[dong.anh]" color="neutral" variant="ghost" size="xs" class="p-0" :aria-label="`Phóng to ảnh mã ${tenDong(dong)}`"
-                   @click="anhPhong = anh[dong.anh]!">
-            <img :src="anh[dong.anh]" alt="Ảnh mã" class="h-8 max-w-48 object-contain">
-          </UButton>
-        </template>
-        <template #o-ma_may="{ dong }">
-          <UInput :model-value="maHien(dong)" size="sm" class="dt-o-ma w-36" :aria-label="`Mã GCN ${tenDong(dong)}`" :disabled="dong.khoa_tt === 'da_tach'"
-                  @update:model-value="(v: string) => suaDong(dong.khoa, { ma: String(v ?? '') })" @keydown="phimOMa" />
-        </template>
-      </BangDuLieu>
-
-      <!-- khối đổi tên: tóm tắt + chú thích dòng không đổi được (trùng tên mới, mã gõ sai dạng) do máy chủ tính theo lõi -->
-      <div v-if="bang.length" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] bg-[var(--gtdd-thanh-ben)] p-4">
-        <p><MarkdownNhe :cau="kh.tom_tat" /></p>
-        <p v-for="c in kh.chu_thich" :key="c.ten" class="text-sm text-[var(--gtdd-chu-phu)]">{{ c.ten }}: {{ c.ghi_chu }}</p>
-        <UCollapsible v-if="kh.se_doi">
-          <UButton :label="`Xem trước ${kh.se_doi} tên mới`" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
-          <template #content><BangChiDoc :cot="COT_XEM_TRUOC" :dong="kh.xem_truoc" :cao="360" /></template>
-        </UCollapsible>
+    <template v-if="chon">
+      <!-- 1. đọc mã -->
+      <div class="flex flex-wrap items-center gap-4">
+        <span class="flex-1"><template v-if="!mayNay"><strong>{{ soPdf }}</strong> file PDF</template></span>
+        <UTooltip text="Thêm đuôi -GCN, ví dụ CI540241-GCN.pdf">
+          <USwitch v-model="gcn" label="Nối -GCN vào tên" />
+        </UTooltip>
+        <UTooltip v-if="llmHien" text="Gửi riêng ảnh dòng mã (không có tên, CCCD) cho model OCR đọc lại để so">
+          <USwitch v-model="llm" label="Đối chiếu bằng model OCR" />
+        </UTooltip>
+      </div>
+      <!-- dòng cấu hình máy thợ (CPU / RAM / GPU, gợi ý số luồng, số đo tốc độ) máy thợ báo ở lần đọc mã gần nhất — doi_ten_gcn.cau_may -->
+      <p v-if="cauMay" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="cauMay" /></p>
+      <label v-if="soLuong.toiDa > 1" class="flex max-w-md flex-col gap-2 text-sm"
+             title="Số file máy thợ đọc cùng lúc">
+        <span>Số luồng đọc song song: <strong>{{ songSong }}</strong></span>
+        <USlider v-model="songSong" :min="1" :max="soLuong.toiDa" :step="1" :disabled="!!viecDoc" @update:model-value="songSongTay = true" />
+      </label>
+      <!-- đang đọc mã thư mục này: khung tiến độ thay nút Đọc mã (như trang trên máy) -->
+      <div v-if="viecDoc" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] p-4">
         <div class="flex items-center gap-3">
-          <UTooltip :text="viecDoi" :kbds="['meta', 'enter']">
-            <UButton :label="viecDoi" :icon="bieuTuong('drive_file_rename_outline')" color="primary" size="lg"
-                     :disabled="!kh.se_doi || dangTinh || !!viecDoc" :loading="doiTen.dang.value" @click="moDoi = true" />
-          </UTooltip>
-          <span v-if="daChamDong" class="text-xs text-[var(--gtdd-chu-phu)]">{{ daChamDong }} dòng đã sửa trên bảng</span>
+          <span class="flex-1 text-sm">{{ cauTrangThai(viecDoc) }}</span>
+          <UButton label="⏹ Dừng" color="neutral" variant="outline" size="sm" :loading="dungDoc.dang.value" :disabled="viecDoc.trang_thai !== 'dang_lam'"
+                   :title="TT_DUNG" @click="dungDoc.chay()" />
         </div>
+        <UProgress :model-value="viecDoc.tien_do" color="neutral" size="sm" />
+      </div>
+      <div v-else class="flex flex-wrap items-center gap-2">
+        <UTooltip text="Dừng giữa chừng thì lần sau đọc tiếp phần còn lại">
+          <UButton label="Đọc mã" color="primary" :loading="docMa.dang.value" @click="docMa.chay()" />
+        </UTooltip>
+        <UPopover v-if="viecKh" v-model:open="moDocLai">
+          <UTooltip text="Đọc lại cả thư mục">
+            <UButton label="Đọc lại từ đầu" color="neutral" variant="outline" />
+          </UTooltip>
+          <template #content>
+            <div class="flex max-w-sm flex-col gap-3 p-4">
+              <p class="text-sm text-[var(--gtdd-chu-phu)]">Bỏ kết quả đã đọc của {{ soPdf || 'các' }} file rồi đọc lại; không đổi tên file nào.</p>
+              <UButton :label="soPdf ? `Xác nhận đọc lại ${soPdf} file` : 'Xác nhận đọc lại'" color="primary" :loading="docMa.dang.value" @click="docMa.chay(true)" />
+            </div>
+          </template>
+        </UPopover>
       </div>
 
-      <p v-if="tomTatDoc"><MarkdownNhe :cau="tomTatDoc" /></p>
-      <UCollapsible v-if="nhatKyDoc.length" v-model:open="moNhatKyDoc">
-        <UButton :label="`Kết quả đọc từng file (${nhatKyDoc.length})`" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
-        <template #content><BangChiDoc :cot="COT_DOC" :dong="nhatKyDoc" :cao="400" ten-csv="nhat_ky_doc_ma" /></template>
-      </UCollapsible>
-      <UCollapsible v-if="nhatKyDoi.dong.length">
-        <UButton :label="`Nhật ký đổi tên (${nhatKyDoi.soDong} dòng, ${nhatKyDoi.soLan} lần đổi, mới nhất trước)`"
-                 color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
-        <template #content>
-          <BangChiDoc :cot="COT_NHAT_KY" :dong="nhatKyDoi.dong" :cao="400" ten-csv="nhat_ky_doi_ten" />
-          <p class="text-xs text-[var(--gtdd-chu-phu)]"><template v-if="nhatKyDoi.soDong > nhatKyDoi.dong.length">Bảng hiện {{ nhatKyDoi.dong.length }} dòng mới nhất. </template>Mỗi lần đổi tên / tách và mỗi lượt Đọc mã đều ghi một file nhật ký Excel trong thư mục này.</p>
-        </template>
-      </UCollapsible>
-    </section>
+      <template v-if="viecKh && kh">
+        <!-- 2. bảng (máy chủ tính lại theo ô sửa) -->
+        <div class="flex flex-col gap-2">
+          <p class="text-xs text-[var(--gtdd-chu-phu)]">Bảng lập {{ viecKh.loai === 'doi_ten_doi' ? 'sau lần đổi tên' : 'từ lần đọc mã' }} gần nhất của thư mục này · {{ bang.length }} dòng</p>
+          <div v-if="dsGap.size"><UButton :label="`${dsGap.size} ${NHAN_GAP}`" color="neutral" variant="ghost" size="sm" :aria-expanded="moGap"
+                                          :trailing-icon="bieuTuong(moGap ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" :title="moGap ? TT_THU_GAP : TT_MO_GAP"
+                                          @click="moGapTay = !moGap" /></div>
+          <BangDuLieu :cot="COT" :dong="bangHien" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="d => d.doi_duoc" :cao="620" :nhan-dong="tenDong"
+                      nhan-chon="Đổi" :goi-y-chon="GOI_Y_DOI" trong="Thư mục chưa có file PDF nào (không tính thư mục con)."
+                      @update:chon="doiChon">
+            <template #o-ten="{ dong }">{{ dong.ten }}<span v-if="dong.tach" class="text-[var(--gtdd-chu-phu)]"> · trang {{ dong.trang }}</span></template>
+            <template #o-anh="{ dong }">
+              <UButton v-if="dong.anh && anh[dong.anh]" color="neutral" variant="ghost" size="xs" class="p-0" :aria-label="`Phóng to ảnh mã ${tenDong(dong)}`"
+                       @click="anhPhong = anh[dong.anh]!">
+                <img :src="anh[dong.anh]" alt="Ảnh mã" class="h-8 max-w-48 object-contain">
+              </UButton>
+            </template>
+            <template #o-ma_may="{ dong }">
+              <UInput :model-value="maHien(dong)" size="sm" class="dt-o-ma w-36" :aria-label="`Mã GCN ${tenDong(dong)}`" :disabled="dong.khoa_tt === 'da_tach'"
+                      @update:model-value="(v: string) => suaDong(dong.khoa, { ma: String(v ?? '') })" @keydown="phimOMa" />
+            </template>
+          </BangDuLieu>
+        </div>
+
+        <!-- 3. đổi tên: tóm tắt + chú thích dòng không đổi được (trùng tên mới, mã gõ sai dạng) do máy chủ tính theo lõi -->
+        <div v-if="bang.length" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] bg-[var(--gtdd-thanh-ben)] p-4">
+          <p><MarkdownNhe :cau="kh.tom_tat" /></p>
+          <p v-for="c in kh.chu_thich" :key="c.ten" class="text-sm text-[var(--gtdd-chu-phu)]">{{ c.ten }}: {{ c.ghi_chu }}</p>
+          <UCollapsible v-if="kh.se_doi">
+            <UButton :label="`Xem trước ${kh.se_doi} tên mới`" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+            <template #content><BangChiDoc :cot="COT_XEM_TRUOC" :dong="kh.xem_truoc" :cao="360" /></template>
+          </UCollapsible>
+          <div class="flex items-center gap-3">
+            <UTooltip :text="viecDoi" :kbds="['meta', 'enter']">
+              <UButton :label="viecDoi" color="primary" :disabled="!kh.se_doi || dangTinh || !!viecDoc" :loading="doiTen.dang.value" @click="moDoi = true" />
+            </UTooltip>
+            <span v-if="daChamDong" class="text-xs text-[var(--gtdd-chu-phu)]">{{ daChamDong }} dòng đã sửa trên bảng</span>
+          </div>
+        </div>
+
+        <!-- 4. nhật ký đọc mã -->
+        <p v-if="tomTatDoc"><MarkdownNhe :cau="tomTatDoc" /></p>
+        <UCollapsible v-if="nhatKyDoc.length" v-model:open="moNhatKyDoc">
+          <UButton :label="`Kết quả đọc từng file (${nhatKyDoc.length})`" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+          <template #content><BangChiDoc :cot="COT_DOC" :dong="nhatKyDoc" :cao="400" ten-csv="nhat_ky_doc_ma" /></template>
+        </UCollapsible>
+        <!-- 5. nhật ký đổi tên -->
+        <UCollapsible v-if="nhatKyDoi.dong.length">
+          <UButton :label="`Nhật ký đổi tên (${nhatKyDoi.soDong} dòng, ${nhatKyDoi.soLan} lần đổi, mới nhất trước)`"
+                   color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+          <template #content>
+            <BangChiDoc :cot="COT_NHAT_KY" :dong="nhatKyDoi.dong" :cao="400" ten-csv="nhat_ky_doi_ten" />
+            <p class="text-xs text-[var(--gtdd-chu-phu)]"><template v-if="nhatKyDoi.soDong > nhatKyDoi.dong.length">Bảng hiện {{ nhatKyDoi.dong.length }} dòng mới nhất. </template>Mỗi lần đổi tên / tách và mỗi lượt Đọc mã đều ghi một file nhật ký Excel trong thư mục này.</p>
+          </template>
+        </UCollapsible>
+      </template>
+
+      <!-- việc đọc mã / đổi tên đã xếp cho máy thợ (trang trên máy không có — việc chạy ngay ở máy đó) -->
+      <ViecMayTho :dia-ban-id="diaBanId" :loai="['doi_ten_doc', 'doi_ten_doi']" :lan-nap="lanNap" @xong="sauViec"
+                  @ds="(d: ViecTho[]) => { dsDoiTen = d }" />
+    </template>
 
     <UModal v-model:open="moDoi" :title="viecDoi" :description="`Thư mục ${tenThuMuc} trên máy thợ ${tenMayTho}`" :ui="{ content: 'max-w-md' }">
       <template #body>
