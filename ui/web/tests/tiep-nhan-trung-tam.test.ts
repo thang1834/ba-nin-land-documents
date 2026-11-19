@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { nhanTripod } from '../src/components/tiep_nhan/tripod'
 import {
-  cauChuyen, cauThuHoi, dauHoSo, type DsTt, goiYMa, type HoSoTt, maHien, nhanKetQua, nhanNgay, trangLa, tripodTuMayChu,
+  cauChuyen, cauThuHoi, dauHoSo, type DsTt, goiYMa, type HoSoTt, loaiGiay, maHien, nhanKetQua, nhanNgay, trangLa, tripodTuMayChu,
 } from '../src/components/tiep_nhan/trung-tam'
 
 function hs(p: Partial<HoSoTt> = {}): HoSoTt {
@@ -65,5 +65,12 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
     expect(tripodTuMayChu({ san_sang: false, thiet_bi: null, anh: {}, dang_chup: false })).toBeNull()
     const t = tripodTuMayChu({ san_sang: true, thiet_bi: { id: 7, ten: 'Điện thoại giá' }, anh: { rong: 4000, cao: 3000, kieu: 'anh' }, dang_chup: false })
     expect(nhanTripod(t)).toBe('Điện thoại giá · ảnh chụp 4000×3000')
+  })
+
+  it('nút loại giấy góc trên ảnh: GCN trước, chỉ loại có trang', () => {
+    const tr = (id: number, loai: 'GCN' | 'GT') => ({ id, loai, stt: 1, rong: 1, cao: 1, xoay: 0, canh_bao: [] })
+    expect(loaiGiay([tr(1, 'GT'), tr(2, 'GCN'), tr(3, 'GCN'), tr(4, 'GT')]).map(x => x.nhan)).toEqual(['GCN · 2 trang', 'GT (thẻ) · 2 trang'])
+    expect(loaiGiay([tr(1, 'GCN')]).map(x => x.k)).toEqual(['GCN'])
+    expect(loaiGiay([])).toEqual([])
   })
 })
