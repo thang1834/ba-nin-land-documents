@@ -59,7 +59,7 @@ export const PHIM: [string, string][] = [
   ['/', 'Nhập ô tìm thửa (số thửa, tờ_thửa hoặc tên chủ)'], ['L', 'Bảng lớp: bật/tắt từng bộ bản đồ, chỉ thửa khác nhau'], ['W', 'Bật / tắt gạt so sánh hai bộ'],
   ['B', 'Chọn nền bản đồ'], ['M', 'Đổi cách tô màu trạng thái'],
   ['N', 'Bật / tắt số thửa'], ['H', 'Bật / tắt tên chủ'], ['U', 'Chỉ thửa chưa cập nhật'],
-  ['S', 'Bật / tắt bảng cài đặt'], ['?', 'Bảng hướng dẫn này'], ['Esc', 'Đóng hộp đang mở, bỏ tô đỏ thửa tìm'],
+  ['S', 'Bật / tắt bảng cài đặt'], ['Esc', 'Đóng hộp đang mở, bỏ tô đỏ thửa tìm'],
   ['+ / −', 'Phóng to / thu nhỏ (Leaflet)'], ['← ↑ → ↓', 'Dịch bản đồ (Leaflet)'],
 ]
 
@@ -76,14 +76,6 @@ const SVG = {
   matTat: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 10.6A3 3 0 0 0 13.4 13.4M9.9 5.2A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6A17 17 0 0 0 2 12s4 7 10 7a10 10 0 0 0 4.2-.9"/></svg>',
 }
 
-const NUT: [string, string][] = [
-  [SVG.full, 'Toàn màn hình (phủ kín cửa sổ; Esc để thoát)'], [SVG.bang, 'Ẩn / hiện bảng thửa bên phải khi toàn màn hình (bấm thửa thì tự hiện)'], [SVG.to, 'Về trọn tờ'], [SVG.thua, 'Về thửa vừa bấm'],
-  [SVG.lopBo, 'Lớp: mắt bật/tắt từng bộ bản đồ, số thửa bộ phụ, chỉ thửa khác nhau, gạt so sánh'],
-  [SVG.lop, 'Chọn nền bản đồ'],
-  [SVG.kinhLup, 'Tìm thửa: gõ số thửa (tờ đang mở) hoặc tờ_thửa như 145_74 (tự mở tờ 145), Enter; gõ tên chủ (không dấu cũng được) → danh sách thửa của chủ đó ở cả xã, bấm một dòng để mở'], [SVG.caiDat, 'Bảng cài đặt: màu trạng thái, chú giải, nhãn'],
-]
-export const CAU_HUONG_DAN = 'Phím tắt dùng được cả khi chưa bấm vào bản đồ, trừ lúc đang gõ trong ô nhập. '
-  + 'Bộ phụ chỉ vẽ viền (nét đứt dài); bộ chính tô màu trạng thái.'
 
 // Lớp tất cả tờ: cả xã hàng chục nghìn thửa (Cẩm Lý ~58 nghìn) — nhãn chỉ dựng cho phần đang nhìn và chỉ khi đủ chỗ (theo mật độ, không
 // theo mức phóng: tờ thửa to hiện số sớm hơn tờ thửa nhỏ)
@@ -745,34 +737,13 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     el.querySelectorAll<HTMLElement>('.lbd-muc').forEach(m => m.classList.toggle('chon', m.dataset.ten === CAI.nen))
   }
 
-  // ---- nút "?" góc dưới-phải mở bảng hướng dẫn
-  let hopHd: HTMLElement | null = null
-  const HuongDan = L.Control.extend({
-    options: { position: 'bottomright' },
-    onAdd() {
-      const d = L.DomUtil.create('div', 'hd')
-      // hai cột: nút bên trái, phím tắt bên phải (một cột thì cao quá khung bản đồ, mất phần đầu)
-      d.innerHTML = '<div class="hd-hop kinh"><div><h4>Nút trên bản đồ</h4><table>'
-        + NUT.map(n => '<tr><td style="width:26px">' + n[0] + '</td><td>' + n[1] + '</td></tr>').join('')
-        + '</table><div style="margin-top:6px;color:#555">' + CAU_HUONG_DAN + '</div></div>'
-        + '<div><h4>Phím tắt</h4><table>'
-        + PHIM.map(p => '<tr><td style="white-space:nowrap"><kbd>' + p[0] + '</kbd></td><td>' + p[1] + '</td></tr>').join('')
-        + '</table></div></div>'
-        + '<button class="hd-nut kinh" title="Hướng dẫn (?)">?</button>'
-      L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d)
-      hopHd = d.querySelector('.hd-hop')
-      ;(d.querySelector('.hd-nut') as HTMLElement).onclick = () => hopHd!.classList.toggle('mo')
-      return d
-    },
-  })
   function dongHop() {
-    if (hopHd) hopHd.classList.remove('mo')
     if (hopNen) hopNen.classList.remove('mo')
     if (hopLop) hopLop.classList.remove('mo')
   }
   map.on('click', (e: L.LeafletMouseEvent) => { dongHop(); diemBam = e.latlng })
 
-  // ---- thanh 4 nút dưới nút zoom
+  // ---- thanh 4 nút góc trên-trái
   const nutBar: Record<string, HTMLElement> = {}
   function veThuaVuaBam() {
     let muc: L.LatLngBounds | null = null
@@ -811,7 +782,6 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   let ctlNen = new LoaiBanDo()
   map.addControl(ctlLop)
   map.addControl(ctlNen)
-  map.addControl(new HuongDan())
   L.control.scale({ imperial: false, metric: true }).addTo(map)
 
   // ---- toàn màn hình: lớp bdk-full / bdk-full-cot trên <html>; trang ghim bản đồ + cột phải (ban-do.css), hiện nút × của cột
@@ -849,7 +819,6 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     else if (k === 'h' || k === 'H') { CAI.ten = !CAI.ten; q<HTMLInputElement>('.bdk-ten')!.checked = CAI.ten; ghi(); veLai() }
     else if (k === 'u' || k === 'U') { CAI.chuaCN = !CAI.chuaCN; q<HTMLInputElement>('.bdk-chuacn')!.checked = CAI.chuaCN; ghi(); veLai() }
     else if (k === 's' || k === 'S') { CAI.bang = !CAI.bang; ghi(); veBang() }
-    else if (k === '?') hopHd?.classList.toggle('mo')
     else return false
     ev.preventDefault()
     return true

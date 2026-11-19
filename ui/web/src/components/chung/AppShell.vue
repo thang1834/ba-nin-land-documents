@@ -10,7 +10,7 @@
 // chọn tỉnh / xã / thôn; từ 12/11/2026 đây là chỗ DUY NHẤT đổi địa bàn, thôn — khối ở thanh bên đã bỏ), nút Tìm trang + UKbd Ctrl K mở
 // UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một trang không có nút này). Không có gì để hiện (bản chỉ Đổi tên theo mã
 // GCN: không ô địa bàn, không nút tìm) thì bỏ cả hàng. 18/11/2026 (phím tắt chung — api/phim-trang.ts): Ctrl K có thêm nhóm "Trang này"
-// (lệnh trang khai bằng usePhimTrang), mục trang ghi phím g + chữ; `?` mở hộp Phím tắt (HopPhimTat); g rồi chữ sang trang; Ctrl/⌘ S
+// (lệnh trang khai bằng usePhimTrang), mục trang ghi phím g + chữ; `?` mở hộp Phím tắt (HopPhimTat — nút bàn phím ở hàng đầu bỏ 19/11/2026, nút mở ở trang Hỏi đáp); g rồi chữ sang trang; Ctrl/⌘ S
 // chạy lệnh Lưu của trang (không có thì chỉ chặn hộp Lưu trang của trình duyệt). Đang khởi động: khung chờ USkeleton; khởi động lỗi:
 // UError + nút Tải lại trang.
 // Bản web (api/web.ts — trang dưới /lam-viec/ của máy chủ trung tâm): không gọi máy chủ giao diện trên máy. Thẻ chưa có phiên → màn
@@ -35,7 +35,7 @@ import { CAU_CHUA_CO_DIA_BAN } from '../../api/noi-lam'
 import { chonDiaBanDau, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, trongAppWeb, web } from '../../api/web'
 import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
 import { ganToast, thongBao } from '../../api/thong-bao'
-import { CHU_TRANG, chayLuu, phimTrang } from '../../api/phim-trang'
+import { CHU_TRANG, chayLuu, moHopPhim, phimTrang } from '../../api/phim-trang'
 import { datNguCanh, trangCuaDuong, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
 import { CAU_MAT_KET_NOI, CAU_MAT_KET_NOI_GIAI_THICH, CAU_VIEC_NGAT, ketNoi, tieuDeViecNgat } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
@@ -58,7 +58,6 @@ const loi = ref('')
 const maLoi = ref(0)                                         // mã HTTP của lỗi khởi động (0: không tới được máy chủ)
 const moThanhBen = ref(false)                                // luôn thu gọn mỗi lần tải trang (01 mục 3.1, D.87)
 const moTim = ref(false)
-const moPhim = ref(false)
 const route = useRoute()
 const router = useRouter()
 
@@ -96,7 +95,7 @@ const phimVo = computed(() => {
   const out: Record<string, unknown> = {
     meta_k: { usingInput: true, handler: () => { if (coTim.value) moTim.value = !moTim.value } },
     meta_s: { usingInput: true, handler: () => { chayLuu() } },
-    '?': () => { if (sanSang.value) moPhim.value = !moPhim.value },
+    '?': () => { if (sanSang.value) moHopPhim.value = !moHopPhim.value },
   }
   for (const t of dsTrang.value) {
     const chu = CHU_TRANG[t.ma]
@@ -196,9 +195,6 @@ function taiLai() {
       <header v-if="sanSang && (coODiaBan || coTim) && !voQuanTri" class="gtdd-vo__dau">
         <ChonDiaBanWeb v-if="coWeb && coODiaBan" />
         <ChonDiaBan v-else-if="coODiaBan" />
-        <UTooltip text="Phím tắt" :kbds="['?']">
-          <UButton :icon="bieuTuong('keyboard')" color="neutral" variant="ghost" size="sm" aria-label="Phím tắt" @click="moPhim = true" />
-        </UTooltip>
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  @click="moTim = true">
           <template #trailing><span class="flex items-center gap-0.5"><UKbd value="meta" size="sm" /><UKbd value="K" size="sm" /></span></template>
@@ -239,7 +235,7 @@ function taiLai() {
       </UEmpty>
       <RouterView v-else-if="sanSang" />
     </main>
-    <HopPhimTat v-if="sanSang" v-model:mo="moPhim" :ds-trang="dsTrang" />
+    <HopPhimTat v-if="sanSang" v-model:mo="moHopPhim" :ds-trang="dsTrang" :ten-trang="trang?.tieu_de" />
     <UModal v-if="coTim" v-model:open="moTim" title="Tìm trang" description="Gõ tên trang rồi Enter"
             :ui="{ content: 'sm:max-w-xl' }">
       <template #content>

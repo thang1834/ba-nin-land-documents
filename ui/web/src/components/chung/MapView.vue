@@ -9,7 +9,8 @@
 // Lệnh (ref): timKhiMo(tờ, thửa) — tô đỏ + phóng tới; vaThua(mã, thuộc tính) — vá một thửa sau khi lưu; datCot(hiện); thoatFull();
 // xemTatCa() — phóng vừa mọi tờ của lớp tất cả tờ (trừ khi người dùng đã kéo / phóng / bấm từ lúc lớp bắt đầu nạp).
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { taoBanDo, type BanDo, type DuLieuTo, type KetQuaTimChu, type ThuocTinh, type ToTatCa } from './ban-do/ban-do-leaflet'
+import { PHIM, taoBanDo, type BanDo, type DuLieuTo, type KetQuaTimChu, type ThuocTinh, type ToTatCa } from './ban-do/ban-do-leaflet'
+import { usePhimTrang } from '../../api/phim-trang'
 
 const props = withDefaults(defineProps<{ duLieu: DuLieuTo | null; cao?: number; dangNap?: string; tatCaTo?: ToTatCa[]
   timChu: (q: string) => Promise<KetQuaTimChu> }>(), { cao: 560, dangNap: '', tatCaTo: () => [] })
@@ -17,6 +18,10 @@ const emit = defineEmits<{ chonThua: [p: ThuocTinh, bo: 'chinh' | 'phu' | 'tat_c
   moThua: [to: string, ma: string] }>()
 
 const khung = ref<HTMLElement | null>(null)
+
+// Phím của bản đồ hiện ở hộp Phím tắt chung (`?`), tab "Bản đồ" — 19/11/2026 bỏ nút ? / bảng hướng dẫn riêng góc dưới-phải bản đồ
+const KBD: Record<string, string[]> = { 'Space': ['space'], 'Esc': ['escape'], '+ / −': ['+', '-'], '← ↑ → ↓': ['arrowleft', 'arrowup', 'arrowright', 'arrowdown'] }
+usePhimTrang(() => PHIM.map(([k, nhan]) => ({ nhan, kbds: KBD[k] ?? [k.toLowerCase()], nhom: 'Bản đồ' })))
 let bd: BanDo | null = null
 
 onMounted(() => {
