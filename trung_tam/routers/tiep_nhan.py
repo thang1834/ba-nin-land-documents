@@ -380,7 +380,7 @@ def don_anh(id_: int, vao: DonAnhVao, request: Request, bg: BackgroundTasks, ai:
         raise LoiApi(422, DU_LIEU_SAI, 'Chỉ dọn ảnh của những ngày đã qua.', truong='truoc_ngay')
     tom, xoa = TN.don_anh(phien, ai, id_, truoc)
     for sha in xoa:
-        bg.add_task(lambda s=sha: kho.duong(s).unlink(missing_ok=True))
+        bg.add_task(lambda s=sha: (kho.duong(s).unlink(missing_ok=True), TN.xoa_lam_ro(kho, s)))
     return dong_bo.tra_loi(phien, lap, 200, tom)
 
 
