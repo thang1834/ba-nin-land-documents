@@ -10,6 +10,8 @@
 // 18/11/2026 (phím tắt — trung-tam.ts: phimTiepNhan): khi không đang gõ trong ô, ↑ ↓ sang hồ sơ trên / dưới, ← → trang trước / sau, R
 // xoay phải, Shift + R xoay trái; chọn một hồ sơ (bấm / ↑ ↓) thì con trỏ vào ô mã, trong ô mã ↑ ↓ vẫn sang hồ sơ trên / dưới; Enter lưu mã
 // rồi sang hồ sơ kế tiếp còn thiếu mã (hoSoThieuMaKe). F8 / F9 ghi ở tooltip nút Chụp GCN / Chụp GT; mọi phím khai ở hộp Phím tắt (`?`).
+// 19/11/2026 bỏ ô chọn thôn cạnh Lưu mã (người dùng: "địa bàn đã có ở trên góc phải, thì không cần cái chỗ an đức kia nữa"); thôn của
+// hồ sơ vẫn ghi ở hàng danh sách, API PUT /tiep-nhan/{id}/thon giữ nguyên.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
@@ -231,7 +233,6 @@ usePhimTrang(() => [
     { nhan: 'Chụp GT (tripod)', kbds: ['F9'], chay: () => { if (chupDuoc.value) void chupTripod('GT') }, icon: bieuTuong('add_a_photo') },
   ] : []),
 ])
-const doiThon = (thon: string) => ct.value && ghi(() => trungTam.put(`${duong(ct.value!)}/thon`, { thon, rev: ct.value!.rev }))
 const hoanTat = () => ct.value && ghi(() => trungTam.post(`${duong(ct.value!)}/hoan-tat`, { rev: ct.value!.rev }), 'Đã Hoàn tất hồ sơ')
 const moLai = () => ct.value && ghi(() => trungTam.post(`${duong(ct.value!)}/mo-lai`, { rev: ct.value!.rev }), 'Đã mở lại để chụp bổ sung')
 const xoay = (d: number) => ct.value && trangXem.value &&
@@ -529,7 +530,6 @@ const nhanTrang = computed(() => {
             <UInput :id="ID_O_MA" v-model="oMa" placeholder="Mã hồ sơ (ví dụ AB 00305474)" class="w-64 font-mono" @update:model-value="daSuaMa = true"
                     @keydown.enter="luuMa" @keydown="phimOMa" />
             <UButton :label="ct.can_kiem && ct.ma ? 'Xác nhận' : 'Lưu mã'" :disabled="!oMa.trim() || dangGhi" @click="luuMa" />
-            <USelect :model-value="ct.thon" :items="ds?.thon ?? []" class="w-44" @update:model-value="(v: string) => doiThon(v)" />
             <UButton v-if="ct.trang_thai === 'dang_chup'" label="Hoàn tất" color="neutral" variant="outline" :disabled="dangGhi" @click="hoanTat" />
             <UButton :label="ct.trang_thai === 'dang_chup' ? 'Cho điện thoại khác chụp' : 'Mở lại để chụp'" color="neutral" variant="outline"
                      :disabled="dangGhi || (ct.trang_thai === 'dang_chup' && ct.mo_lai)" @click="moLai" />
