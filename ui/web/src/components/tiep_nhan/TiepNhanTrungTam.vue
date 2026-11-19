@@ -23,8 +23,8 @@ import type { Diem } from './cham-anh'
 import ChamAnh from './ChamAnh.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
-  cauChuyen, cauThuHoi, CHO, dauHoSo, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, maHien, type MaGhep,
-  nhanKetQua, nhanNgay, phimTiepNhan, type TrangTt, trangLa, type TripodTt, tripodTuMayChu,
+  cauChuyen, cauThuHoi, CHO, dauHoSo, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, loaiGiay as demLoaiGiay,
+  maHien, type MaGhep, nhanKetQua, nhanNgay, phimTiepNhan, type TrangTt, trangLa, type TripodTt, tripodTuMayChu,
 } from './trung-tam'
 
 const props = defineProps<{ nl: NoiLamDung }>()
@@ -240,6 +240,13 @@ const xoay = (d: number) => ct.value && trangXem.value &&
 /** Xem trang `id` của hồ sơ đang chọn (sau khi sửa / chụp: trang vừa đổi chỗ / đổi loại / vừa thêm). */
 function xemTrang(id: number) {
   const i = trangCt.value.findIndex(t => t.id === id)
+  if (i >= 0) viTri.value = i
+}
+// 19/11/2026 (người dùng: nút xem GCN / GT tách biệt ở góc trên như bên Rà soát): mỗi loại giấy có trang một nút "GCN · n trang" /
+// "GT (thẻ) · n trang" đè góc trên trái khung ảnh; bấm → trang đầu của loại đó.
+const loaiGiay = computed(() => demLoaiGiay(trangCt.value))
+function sangLoai(k: string) {
+  const i = trangCt.value.findIndex(t => t.loai === k)
   if (i >= 0) viTri.value = i
 }
 
@@ -573,6 +580,11 @@ const nhanTrang = computed(() => {
                    :src="(cheDo === 'vung' ? urlAnh : anhChuaNan)!" :kieu="cheDo" :goc-dau="trangXem.goc_hien" :dang="dangCham"
                    class="min-h-80 flex-1" @xong="xongCham" @thoi="cheDo = ''" />
           <div v-else class="relative flex min-h-80 flex-1 items-center justify-center overflow-hidden rounded bg-[var(--ui-bg-muted)]">
+            <div v-if="loaiGiay.length" class="absolute left-2 top-2 z-10 flex gap-1">
+              <UButton v-for="x in loaiGiay" :key="x.k" :label="x.nhan" size="sm"
+                       :color="trangXem?.loai === x.k ? 'primary' : 'neutral'" :variant="trangXem?.loai === x.k ? 'solid' : 'outline'"
+                       :aria-pressed="trangXem?.loai === x.k" @click="sangLoai(x.k)" />
+            </div>
             <UContextMenu v-if="urlAnh" :items="MUC_ANH" :disabled="!chuaChuyen">
               <img :src="urlAnh" :alt="nhanTrang" class="max-h-[60vh] max-w-full object-contain"
                    :title="chuaChuyen ? 'Chuột phải để sửa trang' : undefined">
