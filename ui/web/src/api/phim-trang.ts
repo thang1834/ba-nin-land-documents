@@ -21,6 +21,16 @@ const so = shallowReactive(new Map<symbol, () => PhimTrang[]>())
 /** Hộp Phím tắt đang mở — AppShell vẽ hộp; phím `?` và nút ở trang Hỏi đáp mở (19/11/2026 bỏ nút bàn phím ở đầu trang). */
 export const moHopPhim = ref(false)
 
+/** Phím `?` mở / đóng hộp Phím tắt — cả khi đang gõ trong ô nhập một dòng (19/11/2026, người dùng "ấn ? chưa mở lên cái show phím tắt":
+ *  trang Rà soát OCR gần như luôn giữ con trỏ trong một ô, defineShortcuts bỏ qua phím khi đang gõ). Ô nhiều dòng (textarea), chỗ sửa
+ *  chữ tự do (contenteditable) vẫn gõ được dấu ?; Ctrl / ⌘ / Alt + ?, đang gõ dấu tiếng Việt thì không tính. */
+export function laPhimHoi(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'isComposing' | 'defaultPrevented'>,
+  dang: Element | null): boolean {
+  if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented) return false
+  const el = dang as HTMLElement | null
+  return !(el && (el.tagName === 'TEXTAREA' || el.isContentEditable))
+}
+
 /** Trang khai phím / lệnh của nó; `lay` đọc lại mỗi lần hiện (nhãn, điều kiện đổi theo trạng thái trang). */
 export function usePhimTrang(lay: () => PhimTrang[]) {
   const k = Symbol('phim')

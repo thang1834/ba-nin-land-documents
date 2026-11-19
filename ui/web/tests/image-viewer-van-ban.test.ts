@@ -42,7 +42,8 @@ describe('ImageViewer — bảng Văn bản gọn', () => {
     await bang.findAll('.vb-dong')[0]!.trigger('click')
     await flushPromises()
     expect(chep).toHaveBeenCalledWith('NGUYỄN VĂN AN')
-    expect(thongBao).toHaveBeenCalledWith('Đã chép: NGUYỄN VĂN AN', 'success', 2)
+    expect(thongBao).not.toHaveBeenCalled()                                      // chép được: chỉ nháy xanh, không báo nổi
+    expect(bang.findAll('.vb-dong')[0]!.classes()).toContain('vb-chep')
     await bang.findAll('.vb-o')[1]!.trigger('click')
     expect(chep).toHaveBeenLastCalledWith('125')
   })

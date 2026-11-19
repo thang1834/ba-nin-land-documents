@@ -194,9 +194,7 @@ function chepVung() {
     return props.cot.find(x => x.khoa === k)?.ngay ? ngayHien(v) : v
   }))
   const tsv = tsvDong(props.doc ? doiChieu(khoi) : khoi)
-  const b = bien.value!
-  void navigator.clipboard?.writeText(tsv)
-    .then(() => thongBao(`Đã chép ${b.d1 - b.d0 + 1} dòng × ${b.c1 - b.c0 + 1} cột — dán vào Excel hoặc vào lưới bằng Ctrl + V.`, 'success', 3))
+  void navigator.clipboard?.writeText(tsv)              // 19/11/2026: chép được thì không báo nổi
     .catch(() => thongBao('Trình duyệt không cho chép — chọn lại rồi thử lại.', 'warning'))
 }
 /** Ctrl + D có vùng nhiều dòng: mỗi cột của vùng chép ô dòng đầu vùng xuống các dòng dưới. */
@@ -481,7 +479,7 @@ function phimTrang(e: KeyboardEvent) {
     e.preventDefault()                                  // chép các dòng đã chọn (TSV — dán vào Excel)
     const co = new Set(chon.value)
     const tsv = tsvDong(props.dong.filter(d => co.has(d.id)).map(d => props.cot.map(c => (c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa)))))
-    void navigator.clipboard?.writeText(tsv).then(() => thongBao(`Đã chép ${co.size} dòng — dán vào Excel bằng Ctrl + V.`, 'success', 3))
+    void navigator.clipboard?.writeText(tsv)          // 19/11/2026: chép được thì không báo nổi
       .catch(() => thongBao('Trình duyệt không cho chép — chọn lại rồi thử lại.', 'warning'))
     return
   }
