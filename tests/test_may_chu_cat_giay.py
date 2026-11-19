@@ -153,3 +153,53 @@ def test_kho_tam_tat_mac_dinh_khong_cat(kho):
     t, _, _ = kho.them_trang(hid, 'GCN', jpeg, 1875, 2500, 'op-1', luc=LUC)
     assert 'cat' not in t and (kho.thu_muc(hid) / 'GCN 1.jpg').read_bytes() == jpeg
     assert not (kho.thu_muc(hid) / 'GCN 1.goc.jpg').exists()
+
+
+# ---------------------------------------------------------------- máy chủ trung tâm tự dò 4 góc khi nhận trang (19/11/2026)
+def _gan(goc, that, size, sai=0.03):
+    """Mỗi góc 0–1 cách góc thật (điểm ảnh, cỡ ảnh `size`) dưới `sai` (phần cạnh ảnh)."""
+    W, H = size
+    return all(abs(g[0] - x / (W - 1)) < sai and abs(g[1] - y / (H - 1)) < sai for g, (x, y) in zip(goc, that))
+
+
+def test_goc_tu_do_gcn_to_giay_nghieng():
+    goc = CG.goc_tu_do(_anh([NGHIENG]), 'GCN')
+    assert goc is not None and _gan(goc, NGHIENG, (1875, 2500))
+    tam = np.mean(NGHIENG, 0) / [1874, 2499]
+    assert all(abs(g[0] - tam[0]) > abs(x / 1874 - tam[0]) for g, (x, _) in zip(goc, NGHIENG))      # nới ra ngoài cho khỏi lẹm chữ
+
+
+def test_goc_tu_do_bo_anh_da_cat_va_anh_khong_co_giay():
+    ok, buf = cv2.imencode('.jpg', _to_giay(), [cv2.IMWRITE_JPEG_QUALITY, 92])          # app đã cắt theo giấy: tờ giấy kín khung
+    assert CG.goc_tu_do(buf.tobytes(), 'GCN') is None
+    assert CG.goc_tu_do(_anh([]), 'GCN') is None
+    assert CG.goc_tu_do(b'khong phai anh', 'GCN') is None
+
+
+def test_goc_tu_do_to_giay_kin_be_cao_anh():
+    """Cuốn GCN mở đôi kín bề cao ảnh (chạm mép trên, dưới), hai bên còn nền — ảnh thật 19/11/2026: vẫn đặt góc, cạnh trên / dưới theo
+    mép khung; chạm ba mép thì không."""
+    goc = CG.goc_tu_do(_anh([[[420, -40], [1480, -20], [1530, 2540], [360, 2530]]]), 'GCN')
+    assert goc is not None
+    assert all(g[1] < 0.01 for g in goc[:2]) and all(g[1] > 0.99 for g in goc[2:])
+    assert 0.16 < goc[0][0] < 0.23 and 0.78 < goc[1][0] < 0.83
+    assert CG.goc_tu_do(_anh([[[-40, -40], [1480, -20], [1530, 2540], [-40, 2530]]]), 'GCN') is None
+
+
+@pytest.mark.parametrize('nen', [(246, 246, 246), (60, 62, 58), (90, 120, 150)])
+def test_goc_tu_do_gcn_mo_doi_khong_lay_mot_trang(nen):
+    """Như test_gcn_mo_doi_khong_cat_mot_trang, cho goc_tu_do (nới chạm mép / phép ngoài khung theo màu giấy, đỏ bìa)."""
+    do = np.full((1190, 840, 3), (40, 30, 200), np.uint8)
+    cv2.circle(do, (420, 400), 150, (40, 200, 230), 12)
+    goc = CG.goc_tu_do(_anh([[[200, 500], [2300, 450], [2350, 1900], [150, 1950]]], nen=nen, size=(2500, 2400),
+                           giay=np.concatenate([_to_giay(), do], 1)), 'GCN')
+    assert goc is None or goc[1][0] - goc[0][0] > 0.75
+
+
+def test_goc_tu_do_gt_the_tren_nen_va_anh_the_da_cat():
+    from tests.test_cccd_don import _chup, _the_ve
+    jpg, that = _chup(_the_ve('sau'), nghieng=(10, -8, 7))
+    goc = CG.goc_tu_do(jpg, 'GT')
+    assert goc is not None and _gan(goc, that, (1500, 2000), 0.015)
+    ok, buf = cv2.imencode('.jpg', _the_ve('sau'), [cv2.IMWRITE_JPEG_QUALITY, 92])       # app đã cắt thẻ 1012 × 638
+    assert CG.goc_tu_do(buf.tobytes(), 'GT') is None
