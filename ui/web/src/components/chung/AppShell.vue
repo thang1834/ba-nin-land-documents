@@ -19,8 +19,9 @@
 // thanh bên có Gmail + Đăng xuất. Hết phiên giữa chừng (401 ở bất kỳ lời gọi nào) → về màn đăng nhập.
 // Bản web trong app Bá Nin 0.7.0 (trongAppWeb): phiên do app trao (không localStorage); app chưa có phiên → màn đăng nhập của bản web
 // chỉ có nút xin app đăng nhập; có thêm trang Cài đặt (khối App Bá Nin).
-// Bản web có bản mới (api/ban-web.ts — máy chủ trung tâm đã lên bản dựng khác trang đang chạy): thông báo nổi "Có bản mới" không tự
-// tắt, nút Tải lại; tab vừa được hiện lại mà trang không còn việc dở (conViecDo) thì tự tải lại.
+// Bản web có bản mới (api/ban-web.ts — máy chủ trung tâm đã lên bản dựng khác trang đang chạy): trang không còn việc dở (conViecDo)
+// thì tự tải lại ngầm (tab vừa hiện lại, hoặc người dùng đang rảnh); chỉ khi chưa tải được (banWeb.bao) mới hiện thông báo nổi
+// "Có bản mới" không tự tắt, nút Tải lại (19/11/2026).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
@@ -175,11 +176,12 @@ watch(() => web.canDangNhap, can => {
   else if (coWeb) void khoiDongBanWeb()
 })
 
-// bản web: so mã bản dựng của trang với máy chủ (api/ban-web.ts); có bản mới → thông báo nổi không tự tắt, nút Tải lại
+// bản web: so mã bản dựng của trang với máy chủ (api/ban-web.ts); có bản mới → tự tải lại ngầm khi được, chưa được → thông báo nổi
+// không tự tắt, nút Tải lại
 const thoiTheoDoiBan = coWeb ? ganTheoDoiBanWeb({ conViecDo }) : () => {}
 onBeforeUnmount(thoiTheoDoiBan)
-watch(() => banWeb.moi, moi => {
-  if (!moi) return
+watch(() => banWeb.bao, bao => {
+  if (!bao) return
   toast.add({ id: 'ban-web-moi', title: 'Có bản mới', description: 'Tải lại trang để dùng bản mới (thao tác chưa lưu sẽ mất).',
     icon: 'material-symbols-light:autorenew', duration: 0,
     actions: [{ label: 'Tải lại', color: 'neutral', variant: 'outline', size: 'sm', onClick: () => taiLai() }] })
