@@ -39,9 +39,10 @@ GET  /api/v1/viec/{id}/nhat-ky-truc-tiep?sau=  quyền xem — nhật ký của 
 PUT  /api/v1/tho/thong-tin                     máy thợ — {loai: [...], thu_muc_doi_ten: [{goc, con: [{ten, so_pdf}], so_pdf}], ten_may?, ten_may_nb?}
                                                tự báo lúc chạy
 GET  /api/v1/may-tho/doi-ten                   đã đăng nhập — máy thợ có thư mục đổi tên theo mã GCN + thư mục con
-GET  /api/v1/may-tho/cua-toi?ten_may=         đã đăng nhập — {quan_tri, may: [máy thợ của mình: ten_may, hoat_dong, llm {ok, ly_do}],
+GET  /api/v1/may-tho/cua-toi?ten_may=&cung_may= đã đăng nhập — {quan_tri, may: [máy thợ của mình: ten_may, hoat_dong, llm {ok, ly_do}],
                                                dich (máy thợ sẽ nhận việc gọi 9router), cau (vì sao chưa có)}; không phải quản trị viên:
-                                               quan_tri false, danh sách rỗng
+                                               quan_tri false, danh sách rỗng. cung_may=true (trang Chạy bước OCR): không có máy thợ
+                                               của mình trên máy đó thì nhận máy thợ cùng tên máy của quản trị viên khác (như Bước 4)
 POST /api/v1/dia-ban/{id}/doi-ten/doc          quyền sửa — {may_tho, goc, thu_muc?, llm?, gcn?, song_song?, doc_lai?} → 201 việc `doi_ten_doc`
                                                nhắm máy đó (doc_lai: Đọc lại từ đầu); llm: chỉ quản trị viên, trên máy thợ của chính họ;
                                                {duong_dan, may_tho? | ten_may?}: thư mục bất kỳ trên máy quản trị viên (chỉ quản trị viên)
@@ -604,8 +605,8 @@ def may_tho_doi_ten(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
 
 
 @router.get('/may-tho/cua-toi')
-def may_tho_cua_toi(ten_may: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    return MT.tinh_trang_may_tho(phien, ai, ten_may[:100])
+def may_tho_cua_toi(ten_may: str = '', cung_may: bool = False, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    return MT.tinh_trang_may_tho(phien, ai, ten_may[:100], cung_may)
 
 
 def _xep_doi_ten(loai, id_, vao, ai, lap, phien):

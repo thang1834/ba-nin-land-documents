@@ -132,13 +132,26 @@ def may_tho_cua(phien, nguoi_id):
                          .order_by(M.ThietBi.dung_cuoi_luc.desc(), M.ThietBi.id.desc())).scalars().all()
 
 
-def chon_may_tho(phien, nguoi_id, ten_may=''):
+def may_tho_cung_may(phien, ten_may):
+    """Máy thợ còn hiệu lực (của bất kỳ ai — chỉ quản trị viên cấp được khóa thợ) mang tên máy `ten_may`, dùng gần nhất trước."""
+    k = ten_may.strip().casefold()
+    return [tb for tb in phien.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho', M.ThietBi.thu_hoi_luc.is_(None))
+                                       .order_by(M.ThietBi.dung_cuoi_luc.desc(), M.ThietBi.id.desc())).scalars()
+            if k in _ten_cua(tb)]
+
+
+def chon_may_tho(phien, nguoi_id, ten_may='', cung_may=False):
     """Máy thợ của người `nguoi_id` cho việc gọi 9router → (ThietBi | None, câu khi None). ten_may (tên máy đang mở app): máy thợ cùng
-    tên máy; không có: máy thợ đang chạy dùng gần nhất. Máy thợ không hỏi việc quá PHUT_HOAT_DONG phút coi như chưa chạy."""
+    tên máy; không có: máy thợ đang chạy dùng gần nhất. Máy thợ không hỏi việc quá PHUT_HOAT_DONG phút coi như chưa chạy.
+    cung_may (Bước 4, 19/11/2026): người đó không có máy thợ đang chạy trên máy đang mở app thì nhận cả máy thợ cùng tên máy của quản
+    trị viên khác — máy chính chạy máy thợ bằng một Gmail quản trị, mở app bằng Gmail quản trị khác; vẫn là 9router của chính máy đó.
+    Đổi tên trên thư mục bất kỳ không dùng cờ này: máy thợ chỉ nhận việc đó khi chính chủ nó xếp (tho.thu_muc_viec)."""
     cac = may_tho_cua(phien, nguoi_id)
     ten_may = (ten_may or '').strip()
     if ten_may:
         cung = [tb for tb in cac if ten_may.casefold() in _ten_cua(tb)]
+        if cung_may and not any(_hoat_dong(tb) for tb in cung):
+            cung += [tb for tb in may_tho_cung_may(phien, ten_may) if tb.nguoi_dung_id != nguoi_id]
         for tb in cung:
             if _hoat_dong(tb):
                 return tb, ''
@@ -155,18 +168,18 @@ def nham_may_tho(phien, ai, ten_may='', ca_nhom=False):
     """Tham số nhắm máy thợ cho việc gọi 9router của quản trị viên `ai` → {'may_tho': id} (máy thợ cùng tên máy đang mở app) hoặc
     {'may_tho_cua': id người} (máy thợ nào của họ cũng được — không có tên máy, hoặc ca_nhom: chia lô cho nhiều máy). Không có máy
     thợ phù hợp đang chạy → 409 chua_co_may_tho."""
-    tb, cau = chon_may_tho(phien, ai.nguoi.id, '' if ca_nhom else ten_may)
+    tb, cau = chon_may_tho(phien, ai.nguoi.id, '' if ca_nhom else ten_may, cung_may=True)
     if tb is None:
         raise LoiApi(409, CHUA_CO_MAY_THO, cau)
     return {'may_tho': tb.id} if (ten_may or '').strip() and not ca_nhom else {'may_tho_cua': ai.nguoi.id}
 
 
-def tinh_trang_may_tho(phien, ai, ten_may=''):
+def tinh_trang_may_tho(phien, ai, ten_may='', cung_may=False):
     """GET /may-tho/cua-toi: trang Chạy bước OCR / Đổi tên (quản trị viên) hiện máy thợ sẽ nhận việc gọi 9router và tình trạng 9router
-    nó báo. Người không phải quản trị viên: chỉ {'quan_tri': False} (trang ẩn nút chạy OCR)."""
+    nó báo. Người không phải quản trị viên: chỉ {'quan_tri': False} (trang ẩn nút chạy OCR). cung_may: như chon_may_tho (trang OCR)."""
     if not ai.la_admin:
         return {'quan_tri': False, 'may': [], 'dich': None, 'cau': ''}
-    tb, cau = chon_may_tho(phien, ai.nguoi.id, ten_may)
+    tb, cau = chon_may_tho(phien, ai.nguoi.id, ten_may, cung_may=cung_may)
     return {'quan_tri': True, 'may': [ra_may_tho(x, ten_may) for x in may_tho_cua(phien, ai.nguoi.id)],
             'dich': ra_may_tho(tb, ten_may) if tb is not None else None, 'cau': cau}
 
