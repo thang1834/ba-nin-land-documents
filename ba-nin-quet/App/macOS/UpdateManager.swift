@@ -443,11 +443,10 @@ extension View {
     }
 }
 
-/// Tab Chung: Cập nhật phần mềm ở đầu như Cài đặt chung của macOS, rồi thư mục làm việc, rồi chủ đề.
+/// Tab Chung: Cập nhật phần mềm ở đầu như Cài đặt chung của macOS, rồi thư mục làm việc.
 struct GeneralSettingsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var updater: UpdateManager
-    @AppStorage(AppTheme.key) private var theme = AppTheme.built
 
     var body: some View {
         Form {
@@ -484,15 +483,6 @@ struct GeneralSettingsView: View {
                     }
                 }
                 MapFolderSetting()
-            }
-            Section {
-                // Icon trên Dock theo mùa; icon trong Finder là icon lúc dựng, không đổi được khi app đang chạy.
-                Picker("Chủ đề", selection: $theme) {
-                    ForEach(AppTheme.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-                }
-                .onChange(of: theme) { _, value in AppTheme.apply(value) }
-            } header: {
-                Text("Giao diện")
             }
         }
         .formStyle(.grouped)
