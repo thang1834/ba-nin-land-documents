@@ -96,6 +96,27 @@ def test_nan_4_goc(may_khach, nv, dia_ban, goi_y):
     assert r.json()['trang'][0]['goc'] is None
 
 
+def test_may_chu_tu_do_goc_khi_nhan_trang(may_khach, nv, dia_ban, goi_y, phien):
+    """Ảnh tờ giấy chụp nghiêng trên nền tối → máy chủ tự đặt góc như Chỉnh 4 góc (ảnh gốc giữ, xem nắn, Lấy lại ảnh gốc bỏ); ảnh
+    đã cắt sẵn (cả khung một màu) → không đặt góc."""
+    pytest.importorskip('cv2')
+    from tests.test_may_chu_cat_giay import NGHIENG, _anh
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001', anh=_anh([NGHIENG])).json()['trang']
+    assert t['goc'] and t['goc_hien'] == t['goc']
+    assert all(abs(g[0] - x / 1874) < 0.03 and abs(g[1] - y / 2499) < 0.03 for g, (x, y) in zip(t['goc'], NGHIENG))
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'them_trang').order_by(M.NhatKy.id.desc())).scalars().first()
+    assert nk.sau['goc_tu_do'] == t['goc']
+    duong = f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}'
+    from PIL import Image
+    import io
+    assert Image.open(io.BytesIO(may_khach.get(f'{duong}/anh?nan=false', headers=nv).content)).size == (1875, 2500)
+    nan = Image.open(io.BytesIO(may_khach.get(f'{duong}/anh', headers=nv).content)).size
+    assert nan[0] < 1875 and nan[1] < 2500
+    assert may_khach.post(f'{duong}/nan', headers=nv, json={'goc': None}).json()['trang'][0]['goc'] is None
+    assert _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0001').json()['trang']['goc'] is None
+
+
 # ------------------------------------------------------------------------------------------------------------ đọc mã bìa
 def test_may_chu_doc_ma_bia(may_khach, nv, dia_ban, goi_y, app_thu, kho):
     goi, kq = goi_y
