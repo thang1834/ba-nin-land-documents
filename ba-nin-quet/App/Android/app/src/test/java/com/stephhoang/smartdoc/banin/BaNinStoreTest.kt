@@ -53,4 +53,17 @@ class BaNinStoreTest {
         assertFalse(store.settings().paired)
         assertEquals("https://may.chu", store.settings().baseUrl)
     }
+
+    @Test fun autoSendOnByDefaultOnceThenKeepsChoice() {
+        // chưa ghép / file của bản cũ có "Tự gửi" tắt (tắt sẵn ngày trước): lên bản này thì bật
+        assertTrue(BaNinStore(dir).settings().autoSend)
+        File(dir, "ghep_noi.json").writeText("""{"baseUrl": "https://may.chu", "deviceName": "Máy thử", "area": "Xã Q", "village": "Thôn Một",
+            "autoSend": false, "central": true, "token": "tok", "areaId": "3"}""")
+        assertTrue(BaNinStore(dir).settings().autoSend)
+        // người dùng tắt lại sau đó: giữ tắt
+        val store = BaNinStore(dir)
+        store.save(store.settings().copy(autoSend = false))
+        assertFalse(BaNinStore(dir).settings().autoSend)
+        assertTrue(BaNinStore(dir).settings().paired)
+    }
 }
