@@ -96,6 +96,27 @@ def test_nan_4_goc(may_khach, nv, dia_ban, goi_y):
     assert r.json()['trang'][0]['goc'] is None
 
 
+def test_trang_gt_xoay_dung_chieu_va_lam_ro(may_khach, nv, dia_ban, goi_y, kho):
+    """Trang GT đã cắt thành tấm thẻ (app) mà lộn ngược → máy chủ đặt xoay 180 (ảnh gốc giữ) và làm rõ sẵn như CCCD của đơn; ảnh trang
+    hiện ra là bản làm rõ đã xoay, khung chấm góc (nan=false) vẫn ảnh gốc; trang không ra hình thẻ giữ nguyên."""
+    cv2 = pytest.importorskip('cv2')
+    from PIL import Image
+    import io
+    from tests.test_cccd_don import _the_ve
+    the = _the_ve('sau')
+    hs = _tao(may_khach, nv, dia_ban.id)
+    lon = cv2.imencode('.jpg', cv2.rotate(the, cv2.ROTATE_180), [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes()
+    t = _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0001', anh=lon).json()['trang']
+    assert t['xoay'] == 180 and t['goc'] is None
+    assert len(list((kho.goc / TN.THU_MUC_LAM_RO).rglob('*.jpg'))) == 1
+    duong = f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}'
+    hien = may_khach.get(f'{duong}/anh', headers=nv).content
+    goc = may_khach.get(f'{duong}/anh?nan=false', headers=nv).content
+    assert Image.open(io.BytesIO(hien)).size == Image.open(io.BytesIO(goc)).size == (1012, 638) and hien != goc
+    t2 = _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0002').json()['trang']          # ảnh 1600 × 1200 một màu: không phải thẻ
+    assert t2['xoay'] == 0 and len(list((kho.goc / TN.THU_MUC_LAM_RO).rglob('*.jpg'))) == 1
+
+
 def test_may_chu_tu_do_goc_khi_nhan_trang(may_khach, nv, dia_ban, goi_y, phien):
     """Ảnh tờ giấy chụp nghiêng trên nền tối → máy chủ tự đặt góc như Chỉnh 4 góc (ảnh gốc giữ, xem nắn, Lấy lại ảnh gốc bỏ); ảnh
     đã cắt sẵn (cả khung một màu) → không đặt góc."""
