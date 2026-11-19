@@ -176,7 +176,8 @@ nút loại giấy `GCN · n trang` / `GT (thẻ) · n trang` (nhảy tới tran
 | Di ảnh | kéo chuột (con trỏ bàn tay) | Không kéo khi bấm trong bảng văn bản |
 | Vừa khung / thật | `Space` hoặc `0` / `1` | 19/11/2026 bỏ nút `−` `+` `Vừa` `1:1` và dòng gợi ý trên thanh công cụ |
 | Xoay | `R`, nút ⟳ | Từng 90°, **phía trình duyệt**, nhớ riêng từng trang; xoay xong vừa khung lại |
-| Văn bản máy đọc | `T`, nút `Văn bản` | Bảng trắng bên phải rộng 38 % khung, cuộn riêng; có `text_focus` thì đầu bảng `★ Đọc lại dòng viết tay:` + đoạn đó; trống → `(không có text)` |
+| Văn bản máy đọc | `T`, nút `Văn bản` | Bảng trắng bên phải rộng 38 % khung, cuộn riêng; có `text_focus` thì đầu bảng `★ Đọc lại dòng viết tay:` + đoạn đó; trống → `(không có text)`. 19/11/2026: trang có `loc` (máy chủ lọc bằng `core/loc_thong_tin`) thì bảng là danh sách thông tin đưa được vào Excel, bấm một dòng là chép |
+| Theo ô | nút 📍 | 19/11/2026: bật / tắt việc ảnh tới ô khi bấm ô form / bảng; nhớ `localStorage['gtdd_theo_o']`, mặc định bật |
 | Mở rộng | `M` (bỏ nút ⤢ 19/11/2026) | Khung phủ kín cửa sổ trình duyệt (không cần quyền toàn màn hình); bấm lại / Esc thu về đúng cỡ cũ |
 | Toàn màn hình | `F`, nút ⛶, Esc thoát | Bị chặn → thông báo nổi `Trình duyệt chặn toàn màn hình — bấm F11 của trình duyệt.` |
 
