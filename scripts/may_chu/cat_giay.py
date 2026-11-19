@@ -38,6 +38,8 @@ NOI = 0.015                    # nới tứ giác 1,5 % ra ngoài trước khi n
 TU_DO_TOI_DA = 0.9             # goc_tu_do: khung phủ ≥ 90 % ảnh — ảnh đã cắt sẵn (app cắt theo giấy), không đặt góc
 GIONG_GIAY = 20.0              # goc_tu_do: ΔE Lab tới màu giấy trong khung dưới mức này: giống giấy (_con_ngoai có lab)
 DO_BIA = 30.0                  # goc_tu_do: a* (Lab của OpenCV, trừ 128) trên mức này: đỏ bìa GCN
+GOC_TRONG = 0.06               # goc_tu_do: ô đo màu góc cách góc 6 % đường về tâm tứ giác (_goc_la_giay)
+GOC_GIAY = 40.0                # goc_tu_do: ô góc lệch màu giấy từ mức này (ΔE Lab): góc nằm trên nền, không phải giấy
 GAN_KHUNG = 0.01               # goc_tu_do: cạnh tứ giác cách mép khung dưới 1 % cạnh dài — cạnh do khung cắt (_tren_khung)
 LECH_TI_LE_THE = 0.04          # goc_tu_do: ảnh GT lệch tỉ lệ thẻ 85,6 : 54 dưới 4 % — app đã cắt thẻ, không dò lại
 
@@ -51,6 +53,7 @@ LY_DO = {
     'cham_mep': 'tờ giấy chạm mép khung ảnh',
     'mep_mo': 'mép tờ giấy không rõ',
     'con_ngoai': 'ngoài khung còn chữ hoặc trang khác',
+    'goc_nen': 'góc khung nằm trên nền',
 }
 
 
@@ -135,6 +138,23 @@ def _con_ngoai(canh, kc, q, lab=None):
     return mat_ngoai >= MAT_DO_NGOAI and mat_ngoai >= TI_NGOAI * mat_trong
 
 
+def _goc_la_giay(lab, q):
+    """Ngay bên trong mỗi góc của q (GOC_TRONG đường về tâm, ô 9 × 9 điểm) màu gần màu giấy (trung vị trong tứ giác) dưới GOC_GIAY ΔE —
+    bắt góc bị kéo ra mặt bàn khi dải nền sáng dính vào mặt nạ giấy (ảnh thật 19/11/2026: một góc nằm trên mặt gỗ)."""
+    cv2, np = THE._cv()
+    h, w = lab.shape[:2]
+    m = np.zeros((h, w), np.uint8)
+    cv2.fillConvexPoly(m, np.rint(q).astype(np.int32), 1)
+    mau = np.median(lab[m > 0], 0)
+    tam = q.mean(0)
+    for c in q:
+        x, y = np.rint(c + (tam - c) * GOC_TRONG).astype(int)
+        o = lab[max(y - 4, 0):y + 5, max(x - 4, 0):x + 5].reshape(-1, 3)
+        if not len(o) or np.linalg.norm(np.median(o, 0) - mau) >= GOC_GIAY:
+            return False
+    return True
+
+
 def _tren_khung(a, b, w, h):
     """Cạnh a→b nằm dọc một mép khung ảnh (cả hai đầu cách mép đó dưới GAN_KHUNG cạnh dài) — cạnh do khung cắt, không phải mép giấy."""
     e = GAN_KHUNG * max(h, w)
@@ -144,10 +164,9 @@ def _tren_khung(a, b, w, h):
 
 def _xet(mat_na, lab, canh, kc, cho_cham=False):
     """Một mặt nạ → (4 góc trên ảnh nhỏ, '') hoặc (None, mã lý do). cho_cham (goc_tu_do): tờ giấy chạm tối đa hai mép khung vẫn nhận
-    (cuốn GCN mở đôi kín bề cao ảnh, hai bên còn nền) — mỗi mép chạm phải có đúng một cạnh tứ giác nằm dọc
-    nó (chỉ một góc chạm mép — dải nền sáng dính vào giấy, ảnh thật 19/11/2026 — thì bỏ); cạnh dọc mép khung bỏ khỏi phép so màu hai
-    phía, cần ít nhất hai cạnh thật;
-    ngoài khung chỉ xét mảng giống màu giấy / đỏ bìa (_con_ngoai có lab)."""
+    (cuốn GCN mở đôi kín bề cao ảnh, hai bên còn nền; dây cáp / dải gỗ sáng dính vào mép giấy) — cạnh nằm dọc mép khung bỏ khỏi phép so
+    màu hai phía, cần ít nhất hai cạnh thật; góc khung phải nằm trên giấy (_goc_la_giay); ngoài khung chỉ xét mảng giống màu giấy / đỏ
+    bìa (_con_ngoai có lab)."""
     cv2, np = THE._cv()
     h, w = mat_na.shape
     dien_tich = float(h * w)
@@ -165,9 +184,9 @@ def _xet(mat_na, lab, canh, kc, cho_cham=False):
     q, ly_do = _tu_giac(vat[0])
     if q is None:
         return None, ly_do
+    if cho_cham and not _goc_la_giay(lab, q):
+        return None, 'goc_nen'
     tren = [cham and _tren_khung(q[i], q[(i + 1) % 4], w, h) for i in range(4)]
-    if sum(tren) != cham:                         # chạm mép mà không có cạnh nằm dọc mép đó: một góc bị kéo ra mép (nền sáng dính vào)
-        return None, 'cham_mep'
     chenh = [c for c, t in zip(_ti_le_chenh(lab, q), tren) if not t]
     if len(chenh) < 2 or sum(chenh) / len(chenh) < NGUONG_MEP or min(chenh) < NGUONG_MEP_CANH:
         return None, 'mep_mo'

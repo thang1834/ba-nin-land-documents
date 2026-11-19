@@ -196,6 +196,16 @@ def test_goc_tu_do_gcn_mo_doi_khong_lay_mot_trang(nen):
     assert goc is None or goc[1][0] - goc[0][0] > 0.75
 
 
+def test_goc_khung_phai_nam_tren_giay():
+    """_goc_la_giay: góc khung bị kéo ra nền (dải nền sáng dính vào mặt nạ giấy — ảnh thật 19/11/2026) → bỏ."""
+    img = cv2.imdecode(np.frombuffer(_anh([NGHIENG]), np.uint8), cv2.IMREAD_COLOR)
+    lab = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 2), cv2.COLOR_BGR2LAB).astype('float32')
+    assert CG._goc_la_giay(lab, np.float64(NGHIENG))
+    lech = np.float64(NGHIENG)
+    lech[1] = [1860, 60]                                                 # góc phải trên ra tận mép khung, trên nền tối
+    assert not CG._goc_la_giay(lab, lech)
+
+
 def test_goc_tu_do_gt_the_tren_nen_va_anh_the_da_cat():
     from tests.test_cccd_don import _chup, _the_ve
     jpg, that = _chup(_the_ve('sau'), nghieng=(10, -8, 7))
