@@ -514,6 +514,17 @@ function doiCheDo() {
   cheDo.value = laBang.value ? 'form' : 'bang'
   try { localStorage.setItem(NHO_CHE_DO, cheDo.value) } catch { /* trình duyệt chặn lưu: chỉ mất phần nhớ */ }
 }
+// Kiểu lưới chế độ Bảng (19/11/2026, chuyển từ bản mở rộng Streamlit — ở đó mặc định Dọc): 'doc' = mỗi dòng hồ sơ một cột, 'ngang' = như cũ.
+const NHO_KIEU_BANG = 'gtdd_rs_kieu_bang'
+function docKieuBang(): 'doc' | 'ngang' {
+  try { return localStorage.getItem(NHO_KIEU_BANG) === 'ngang' ? 'ngang' : 'doc' } catch { return 'doc' }
+}
+const kieuBang = ref<'doc' | 'ngang'>(docKieuBang())
+function doiKieuBang() {
+  nhaO()
+  kieuBang.value = kieuBang.value === 'doc' ? 'ngang' : 'doc'
+  try { localStorage.setItem(NHO_KIEU_BANG, kieuBang.value) } catch { /* trình duyệt chặn lưu: chỉ mất phần nhớ */ }
+}
 /** Ô chọn của lưới nhận chữ đang gõ khi rời ô: trước khi Lưu / Đồng bộ / đổi chế độ thì nhả ô đang gõ. */
 function nhaO() {
   (document.activeElement as HTMLElement | null)?.blur?.()
@@ -843,10 +854,11 @@ usePhimTrang(() => {
   const bangPhim: PhimTrang[] = laBang.value ? [
     { nhan: '＋ Thêm dòng (dòng đang mở)', kbds: ['alt', 'n'], chay: themNDong, icon: bieuTuong('add') },
     { nhan: 'Đồng bộ thửa', kbds: ['alt', 's'], chay: dongBo, icon: bieuTuong('swap_vert') },
-    { nhan: 'Xuống dòng', kbds: ['enter'], nhom: NHOM_LUOI },
-    { nhan: 'Lên dòng', kbds: ['shift', 'enter'], nhom: NHOM_LUOI },
-    { nhan: 'Sang ô bên (con trỏ ở mép ô)', kbds: ['arrowleft', 'arrowright'], nhom: NHOM_LUOI },
-    { nhan: 'Chép ô phía trên', kbds: ['meta', 'd'], nhom: NHOM_LUOI },
+    // 19/11/2026 kiểu Dọc: Enter / ↑ ↓ sang cột Excel kế, ← → sang dòng hồ sơ bên cạnh, Ctrl + D chép ô bên trái (dòng hồ sơ trước)
+    { nhan: kieuBang.value === 'doc' ? 'Sang cột kế (hàng dưới)' : 'Xuống dòng', kbds: ['enter'], nhom: NHOM_LUOI },
+    { nhan: kieuBang.value === 'doc' ? 'Về cột trước (hàng trên)' : 'Lên dòng', kbds: ['shift', 'enter'], nhom: NHOM_LUOI },
+    { nhan: kieuBang.value === 'doc' ? 'Sang dòng hồ sơ bên (con trỏ ở mép ô)' : 'Sang ô bên (con trỏ ở mép ô)', kbds: ['arrowleft', 'arrowright'], nhom: NHOM_LUOI },
+    { nhan: kieuBang.value === 'doc' ? 'Chép ô bên trái' : 'Chép ô phía trên', kbds: ['meta', 'd'], nhom: NHOM_LUOI },
     { nhan: 'Dán khối ô từ Excel', kbds: ['meta', 'v'], nhom: NHOM_LUOI },
     { nhan: 'Hoàn tác', kbds: ['meta', 'z'], nhom: NHOM_LUOI },
     { nhan: 'Trả ô về giá trị lúc vào', kbds: ['escape'], nhom: NHOM_LUOI },
@@ -1035,6 +1047,10 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                   <div class="flex flex-wrap items-center gap-2">
                     <!-- 19/11/2026 người dùng bỏ dòng "Hồ sơ <mã> · n dòng"; khoảng trống giữ các nút bên phải -->
                     <span class="flex-1" />
+                    <UTooltip :text="kieuBang === 'doc' ? 'Bảng ngang — mỗi dòng hồ sơ một hàng' : 'Bảng dọc — mỗi dòng hồ sơ một cột, mỗi cột Excel một hàng'">
+                      <UButton :icon="bieuTuong(kieuBang === 'doc' ? 'table_rows' : 'view_column')" color="neutral" variant="outline" size="sm"
+                               :aria-label="kieuBang === 'doc' ? 'Bảng ngang' : 'Bảng dọc'" @click="doiKieuBang" />
+                    </UTooltip>
                     <!-- 19/11/2026 người dùng: ba nút chỉ biểu tượng, tên ở tooltip -->
                     <!-- như nút ＋ Thêm dòng + ô số của lưới Nhập đơn: dòng mới chép cột người của dòng đang mở, cột thửa trống (GCN nhiều thửa) -->
                     <div class="flex items-center gap-1">
@@ -1055,7 +1071,7 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                   </div>
                   <UAlert v-for="(c, i) in cauLechThua" :key="`lt${i}`" color="warning" variant="subtle" :icon="bieuTuong('warning')"
                           :description="`${c} Bấm Đồng bộ thửa để chép từ dòng đầu, hoặc sửa tay.`" />
-                  <LuoiHoSo ref="luoi" nho-rong="gtdd_rs_rong" :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" @sua="suaLuoi" @chon="chonO"
+                  <LuoiHoSo ref="luoi" nho-rong="gtdd_rs_rong" :doc="kieuBang === 'doc'" :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" @sua="suaLuoi" @chon="chonO"
                             @them="id => themLuoi.chay(id, 1)" @xoa="xoaODong" />
                   <UModal v-model:open="moHoiXoa" :title="hoiXoa.length > 1 ? `Xóa ${hoiXoa.length} dòng?` : 'Xóa dòng?'" :ui="{ content: 'max-w-md' }">
                     <template #body>
