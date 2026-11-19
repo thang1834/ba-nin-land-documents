@@ -937,8 +937,9 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
         <label class="flex w-[28rem] max-w-full flex-col gap-1 text-sm">Dòng
           <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
         </label>
-        <!-- nút biểu tượng của trang (19/11/2026 người dùng: "chuyển các button này lên dòng cùng dòng với phiên/Hồ sơ/Dòng") -->
-        <div v-if="bang && !loiBang && !bang.cau_trong" class="ml-auto flex items-center gap-1">
+        <!-- nút biểu tượng của trang (19/11/2026 người dùng: "chuyển các button này lên dòng cùng dòng với phiên/Hồ sơ/Dòng"); đứng ngay sau ô
+             Dòng — đẩy sát mép phải thì màn rộng nằm tít góc, người dùng tưởng mất ("ủa mất mấy cái nút kia của tôi rồi") -->
+        <div v-if="bang && !loiBang && !bang.cau_trong" class="flex items-center gap-1">
           <UPopover>
             <!-- 12/11/2026: số trên nút = số điều kiện lọc đang khác mặc định (đang ẩn / thu hẹp dòng mà không thấy vì khung lọc đóng) -->
             <UTooltip text="Bộ lọc">
