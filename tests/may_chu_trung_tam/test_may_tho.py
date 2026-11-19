@@ -135,12 +135,13 @@ def _buoc_4_gia(phien_test=None, huy=None):
         _, review = RS.loi()
         assert ts['don_vi'] == 'Thôn A' and workers == 2
         nguon = goc / tho_['thu_muc_nguon']
-        assert sorted(p.relative_to(nguon).as_posix() for p in nguon.rglob('*.pdf')) == ['HS1/HS1-GCN.pdf', 'HS2-GCN.pdf']
+        # OCR hồ sơ mới: gói chỉ có nguồn của hồ sơ chưa OCR (HS2) — HS1 đã OCR không kéo, kể cả PDF đã OCR của nó; JSON vẫn có
+        assert sorted(p.relative_to(nguon).as_posix() for p in nguon.rglob('*.pdf')) == ['HS2-GCN.pdf']
         if huy:
             huy()
             giu.gia_han_ngay()
         dot = cfg.thu_muc_dot(tho_['ma_phien'], dot_dir=cfg.duong_dan(goc, tho_['ma_dia_ban'])['DOT_DIR'])['DOT']
-        assert (dot / 'ho_so' / 'HS1' / 'HS1.json').is_file() and (dot / 'ho_so' / 'HS1' / 'HS1-GCN.pdf').is_file()
+        assert (dot / 'ho_so' / 'HS1' / 'HS1.json').is_file() and not (dot / 'ho_so' / 'HS1' / 'HS1-GCN.pdf').exists()
         (nguon / 'HS2').mkdir()
         shutil.move(nguon / 'HS2-GCN.pdf', nguon / 'HS2' / 'HS2-GCN.pdf')
         (dot / 'ho_so' / 'HS2').mkdir()
@@ -168,7 +169,12 @@ def test_may_tho_lam_viec_ocr_dua_ket_qua_len_may_chu(phien, may_khach, vao, goc
     _, review = RS.loi()
     admin, kh, tb_id = tho_khach
     db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (2, 'white'), 'HS2-GCN.pdf': (1, 'red')})
+    # Ép chạy lại: cả thư mục (không 'nhom'); OCR hồ sơ mới: chỉ hồ sơ của ô Chờ OCR
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ghi_de': True}, headers=admin)
+    assert r.status_code == 201 and 'nhom' not in r.json()['tham_so']
+    assert may_khach.post(f'/api/v1/viec/{r.json()["id"]}/huy', headers=admin).status_code == 200
     viec = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=admin).json()
+    assert viec['tham_so']['nhom'] == [MT.khoa_nhom('HS2-GCN.pdf')] and 'lo' not in viec['tham_so']
     v = _nhan(kh)
     assert v['id'] == viec['id']
     # người rà soát sửa ghi chú HS1#2 trong lúc máy thợ chạy (sau khi gói đã dựng — chay giả chạy sau tai_ve)
