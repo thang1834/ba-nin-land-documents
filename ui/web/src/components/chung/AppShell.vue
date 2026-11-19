@@ -39,7 +39,7 @@ import { CAU_CHUA_CO_DIA_BAN } from '../../api/noi-lam'
 import { chonDiaBanDau, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, trongAppWeb, web } from '../../api/web'
 import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
 import { ganToast, thongBao } from '../../api/thong-bao'
-import { CHU_TRANG, chayLuu, moHopPhim, phimTrang } from '../../api/phim-trang'
+import { CHU_TRANG, chayLuu, laPhimHoi, moHopPhim, phimTrang } from '../../api/phim-trang'
 import { datNguCanh, trangCuaDuong, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
 import { CAU_MAT_KET_NOI, CAU_MAT_KET_NOI_GIAI_THICH, CAU_VIEC_NGAT, ketNoi, tieuDeViecNgat } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
@@ -94,12 +94,12 @@ const nhomTim = computed(() => {
 })
 const coTim = computed(() => dsTrang.value.length > 1)
 const TIM = { fuseOptions: { keys: ['label', 'khong_dau'], ignoreLocation: true, threshold: 0.3 } }    // gõ không dấu vẫn ra trang
-// g rồi chữ: sang trang (không đang gõ trong ô); `?`: hộp Phím tắt; Ctrl/⌘ S: Lưu của trang (cả khi đang gõ trong ô)
+// g rồi chữ: sang trang (không đang gõ trong ô); Ctrl/⌘ S: Lưu của trang (cả khi đang gõ trong ô). `?` (hộp Phím tắt) bắt riêng ở
+// `hoiPhim` dưới: chạy cả khi đang gõ trong ô một dòng (laPhimHoi)
 const phimVo = computed(() => {
   const out: Record<string, unknown> = {
     meta_k: { usingInput: true, handler: () => { if (coTim.value) moTim.value = !moTim.value } },
     meta_s: { usingInput: true, handler: () => { chayLuu() } },
-    '?': () => { if (sanSang.value) moHopPhim.value = !moHopPhim.value },
   }
   for (const t of dsTrang.value) {
     const chu = CHU_TRANG[t.ma]
@@ -108,6 +108,13 @@ const phimVo = computed(() => {
   return out
 })
 defineShortcuts(phimVo as never)
+function hoiPhim(e: KeyboardEvent) {
+  if (!sanSang.value || !laPhimHoi(e, document.activeElement)) return
+  e.preventDefault()
+  moHopPhim.value = !moHopPhim.value
+}
+onMounted(() => window.addEventListener('keydown', hoiPhim))
+onBeforeUnmount(() => window.removeEventListener('keydown', hoiPhim))
 
 const coWeb = laWeb()
 // Bản web, máy chủ chưa có địa bàn nào (chỉ quản trị viên qua được khởi động): trang cần địa bàn thay bằng lời dẫn sang trang Quản trị.
