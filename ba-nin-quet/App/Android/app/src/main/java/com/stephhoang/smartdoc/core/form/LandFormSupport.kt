@@ -260,6 +260,18 @@ object LandFormExportCheck {
 
     fun filled(batch: Batch): List<CaseRecord> = batch.cases.filter { c -> c.form?.isBlank != true || c.gcnPages.isNotEmpty() || c.gtPages.isNotEmpty() }
 
+    /** Đơn đủ mã + thôn (tên làm thư mục được): phần được tải lên Drive; đơn còn lại bỏ qua (từng đơn đã có dòng cam "cần sửa"). */
+    fun ready(batch: Batch): List<CaseRecord> = filled(batch).filter { c ->
+        val r = c.form ?: return@filter false
+        r.isReady && LandFormCase.folderName(r.code!!) != null && LandFormCase.folderName(r.tidyHamlet) != null
+    }
+
+    /** Kiểm phần đơn đủ mã + thôn ([ready]): mã trùng, dấu {{ }} vẫn chặn; chưa đơn nào đủ thì như [check] cả lô (câu thiếu mã / thôn). */
+    fun checkReady(batch: Batch): Result {
+        val ready = ready(batch)
+        return if (ready.isEmpty()) check(batch) else check(batch.copy(cases = ready))
+    }
+
     fun check(batch: Batch): Result {
         val blockers = ArrayList<String>(); val warnings = ArrayList<String>()
         val cases = filled(batch)

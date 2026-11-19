@@ -59,7 +59,8 @@ class DriveUpload(
 
     data class Progress(val index: Int, val count: Int, val sent: Long, val total: Long)
 
-    data class Result(val batchId: UUID, val place: String, val report: UploadReport, val skipped: Int, val stale: Boolean)
+    /** `skipped`: hồ sơ quét chưa có seri, hoặc (`forms`) đơn chưa đủ mã / thôn — chưa tải. */
+    data class Result(val batchId: UUID, val place: String, val report: UploadReport, val skipped: Int, val stale: Boolean, val forms: Boolean = false)
 
     data class Ui(
         val batchId: UUID? = null,
@@ -155,7 +156,7 @@ class DriveUpload(
                     _ui.update { it.copy(progress = Progress(i, n, sent, total)) }
                 }
                 val stale = report.complete && !markUploaded(batchId, revision)
-                _ui.value = Ui(batchId = batchId, result = Result(batchId, place, report, skipped, stale))
+                _ui.value = Ui(batchId = batchId, result = Result(batchId, place, report, skipped, stale, batch.isLandForm))
             } catch (e: Exception) {
                 _ui.value = Ui(batchId = batchId, error = e.message ?: "Không tải lên được")
             }
@@ -188,12 +189,13 @@ class DriveUpload(
     }
 
     private fun formItems(batch: Batch, day: String, kho: Boolean): Pair<List<UploadItem>, Int> {
-        val check = LandFormExportCheck.check(batch)
+        val check = LandFormExportCheck.checkReady(batch)
         if (!check.canExport) throw DriveError(check.blockers.first())
         val cache = cache(batch)
         val items = ArrayList<UploadItem>()
         val hamlets = HashMap<String, String>()
-        for (c in LandFormExportCheck.filled(batch)) {
+        val ready = LandFormExportCheck.ready(batch)
+        for (c in ready) {
             val r = c.form ?: continue
             val code = LandFormCase.folderName(r.code!!)!!
             val typed = LandFormCase.folderName(r.tidyHamlet)!!
@@ -212,7 +214,7 @@ class DriveUpload(
             }
         }
         cache.keepOnly(items.map { it.path }.toSet())
-        return items to 0
+        return items to LandFormExportCheck.filled(batch).size - ready.size
     }
 
     private fun signatureSha(batch: Batch, c: CaseRecord) =
