@@ -268,7 +268,7 @@ describe('Nhập đơn — tờ / thửa có trong danh sách phân loại Bư�
     expect([d.f.bang[1]!.dien_tich, d.f.bang[1]!.loai_dat]).toEqual(['400', 'BHK'])
   })
 
-  it('Chèn dòng khi đang sửa đơn đã lưu: dòng chèn không điền địa chỉ; ô đã để trống lúc lưu của dòng bị đẩy xuống không bị tự điền', async () => {
+  it('Chèn dòng khi đang sửa đơn đã lưu: dòng chèn không điền địa chỉ; dòng bị đẩy xuống: Mục đích để trống lúc lưu giữ trống, Diện tích trống nhận diện tích danh sách (20/11/2026)', async () => {
     const g = gia()
     const d = taoDon(g.goi)
     const p = d.napMacDinh(false)
@@ -284,7 +284,7 @@ describe('Nhập đơn — tờ / thửa có trong danh sách phân loại Bư�
     vi.advanceTimersByTime(300)
     g.tra.at(-1)!.c.xong({ co_buoc1: true, loi: '', thua: [kq('2', '461', true, { dien_tich: '100', loai_dat: 'LUC' })] })
     await vi.advanceTimersByTimeAsync(1)
-    expect([d.f.bang[1]!.dien_tich, d.f.bang[1]!.loai_dat]).toEqual(['', ''])
+    expect([d.f.bang[1]!.dien_tich, d.f.bang[1]!.loai_dat]).toEqual(['100', ''])
   })
 
   it('bảng nhiều thửa: Thời hạn / Nguồn gốc nhận chữ gõ tay ngoài danh sách, gửi nguyên văn (không còn mục Khác + ô gõ tay riêng)', async () => {

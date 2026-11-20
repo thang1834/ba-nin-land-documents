@@ -117,13 +117,15 @@ def test_cat_the_khong_thay_the_giu_nguyen():
 def test_tach_chu_ten_dong_sau_cung_dong_va_khong_co():
     kq = cccd.tach_chu(['CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 'CĂN CƯỚC CÔNG DÂN', 'Số / No.: 0012 3456 7890',
                         'Họ và tên / Full name:', 'NGUYỄN VĂN THỬ', 'Ngày sinh / Date of birth: 01/01/1990'])
-    assert kq == {'so': SO, 'ho_ten': 'NGUYỄN VĂN THỬ', 'nguon': 'ocr'}
+    assert kq == {'so': SO, 'ho_ten': 'NGUYỄN VĂN THỬ', 'ngay_sinh': '01/01/1990', 'nguon': 'ocr'}
     kq = cccd.tach_chu(['Số định danh cá nhân / Personal identification number', SO,
-                        'Họ, chữ đệm và tên khai sinh / Full name:  TRẦN   THỊ BÌNH', 'Ngày sinh / Date of birth'])
-    assert kq == {'so': SO, 'ho_ten': 'TRẦN THỊ BÌNH', 'nguon': 'ocr'}
+                        'Họ, chữ đệm và tên khai sinh / Full name:  TRẦN   THỊ BÌNH', 'Ngày sinh / Date of birth', '5/3/1962'])
+    assert kq == {'so': SO, 'ho_ten': 'TRẦN THỊ BÌNH', 'ngay_sinh': '05/03/1962', 'nguon': 'ocr'}      # ngày ở dòng sau nhãn
     # nhãn có nhưng dòng sau không giống họ tên (chữ thường / có số) → chỉ số
     assert cccd.tach_chu(['Số: 001234567890', 'Họ và tên:', 'Ngày sinh / Date of birth: 01/01/1990']) == {
-        'so': SO, 'ho_ten': '', 'nguon': 'ocr'}
+        'so': SO, 'ho_ten': '', 'ngay_sinh': '01/01/1990', 'nguon': 'ocr'}
+    # ngày không đứng cạnh nhãn ngày sinh (có giá trị đến …) không phải ngày sinh
+    assert cccd.tach_chu([SO, 'Có giá trị đến / Date of expiry: 01/01/2035'])['ngay_sinh'] == ''
     assert cccd.tach_chu(['Full name', 'LÊ VĂN C'])['ho_ten'] == 'LÊ VĂN C'
     assert cccd.tach_chu(['CĂN CƯỚC CÔNG DÂN', 'Ngày sinh: 01/01/1990', '123456789012', '0012345678901']) is None
     assert cccd.tach_chu([]) is None
@@ -133,7 +135,7 @@ def test_tach_chu_so_bi_tach_ho_nguyen_va_ten_khong_nhan():
     """Học từ CamScan_v2 (14/11/2026): số bị OCR tách bằng chấm / gạch vẫn ghép; họ NGUYEN / NGUYÊN → NGUYỄN; nhãn họ tên đọc hỏng thì
     lấy dòng giống họ tên giữa dòng số và dòng ngày sinh; dòng MRZ (có '<') không phải số."""
     kq = cccd.tach_chu(['CĂN CƯỚC CÔNG DÂN', 'Số: 001.234 567-890', 'H0 vA tEn', 'NGUYÊN VĂN AN', 'Ngày sinh: 01/01/1990'])
-    assert kq == {'so': SO, 'ho_ten': 'NGUYỄN VĂN AN', 'nguon': 'ocr'}
+    assert kq == {'so': SO, 'ho_ten': 'NGUYỄN VĂN AN', 'ngay_sinh': '01/01/1990', 'nguon': 'ocr'}
     assert cccd.tach_chu(['Họ và tên:', 'NGUYEN THI B'])['ho_ten'] == 'NGUYỄN THI B'
     assert cccd.tach_chu(['Họ và tên:', 'TRẦN NGUYÊN C'])['ho_ten'] == 'TRẦN NGUYÊN C'          # chỉ sửa ở vị trí họ
     assert cccd.tach_chu(['IDVNM0790123456001234567890<<8']) is None
@@ -143,7 +145,9 @@ def test_tach_chu_so_bi_tach_ho_nguyen_va_ten_khong_nhan():
 
 def test_tach_mrz_va_chon_ten_theo_mrz():
     mrz = cccd.tach_mrz(['IDVNM 2340O567 8 9 001234567890 <<3', '9001017M3501017VNM<<<<<<<<<<<6', 'PHAM<<THI<HONG<<<<<<<<<<<<<<'])
-    assert mrz == {'so': SO, 'ten': 'PHAMTHIHONG'}
+    assert mrz == {'so': SO, 'ten': 'PHAMTHIHONG', 'ngay_sinh': '01/01/1990'}      # dòng 2: 900101 → 01/01/1990
+    assert cccd.tach_mrz(['O5O3O7 8F35010 17VNM<<<<<<<<<<<6'])['ngay_sinh'] == '07/03/2005'   # O đọc nhầm số 0, năm 05 → 2005
+    assert cccd.tach_mrz(['9013017M3501017VNM<<<<<<<<<<<6']) is None                       # tháng 13: không phải ngày
     assert cccd.tach_mrz(['CĂN CƯỚC', 'Họ và tên']) is None
     assert cccd.tach_mrz(['IDVNM 234056789 1234567890123<<3'])is None                # số không bắt đầu bằng 0: bỏ
     # dòng khớp tên MRZ thắng dòng sau nhãn đọc nhầm
@@ -158,8 +162,13 @@ def test_doc_cccd_hai_mat_lay_so_mrz_khi_mat_truoc_khong_co(monkeypatch):
     dong = {truoc: ['CĂN CƯỚC CÔNG DÂN', 'Họ và tên', 'PHẠM THỊ HỒNG'],
             sau: ['IDVNM2340056789001234567890<<3', 'PHAM<<THI<HONG<<<<<<<<<<<<<<']}
     monkeypatch.setattr(toa_do, 'khung_dong', lambda a, luong=None: [[t, 0, 0, 1, 1, 0.9] for t in dong[a]])
-    assert cccd.doc_cccd(truoc, sau) == {'so': SO, 'ho_ten': 'PHẠM THỊ HỒNG', 'nguon': 'ocr'}
-    assert cccd.doc_cccd(None, sau) == {'so': SO, 'ho_ten': '', 'nguon': 'ocr'}             # chỉ mặt sau: số từ MRZ
+    assert cccd.doc_cccd(truoc, sau) == {'so': SO, 'ho_ten': 'PHẠM THỊ HỒNG', 'ngay_sinh': '', 'nguon': 'ocr'}
+    assert cccd.doc_cccd(None, sau) == {'so': SO, 'ho_ten': '', 'ngay_sinh': '', 'nguon': 'ocr'}   # chỉ mặt sau: số từ MRZ
+    # ngày sinh: mặt trước không có thì lấy dòng 2 MRZ mặt sau (20/11/2026 — ô Năm sinh của đơn)
+    dong[sau].insert(1, '6205038F3501017VNM<<<<<<<<<<<6')
+    assert cccd.doc_cccd(truoc, sau)['ngay_sinh'] == '03/05/1962'
+    dong[truoc].append('Ngày sinh / Date of birth: 04/05/1963')
+    assert cccd.doc_cccd(truoc, sau)['ngay_sinh'] == '04/05/1963'
 
 
 def test_doc_chu_rapidocr_gia(monkeypatch):
@@ -169,7 +178,7 @@ def test_doc_chu_rapidocr_gia(monkeypatch):
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
     monkeypatch.setattr(toa_do, 'khung_dong', lambda a, luong=None: [
         [t, 0, 0, 1, 1, 0.9] for t in ('Số / No.: 001234567890', 'Họ và tên / Full name:', 'PHẠM THỊ D')])
-    assert cccd.doc_cccd(trang, None) == {'so': SO, 'ho_ten': 'PHẠM THỊ D', 'nguon': 'ocr'}
+    assert cccd.doc_cccd(trang, None) == {'so': SO, 'ho_ten': 'PHẠM THỊ D', 'ngay_sinh': '', 'nguon': 'ocr'}
     assert cccd.doc_cccd(None, trang) is None                        # chữ in chỉ đọc mặt trước
     assert cccd.doc_chu(None) is None
     monkeypatch.setattr(toa_do, 'khung_dong', lambda a, luong=None: (_ for _ in ()).throw(RuntimeError('hỏng')))
