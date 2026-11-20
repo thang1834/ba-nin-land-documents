@@ -19,15 +19,16 @@ import { usePhimTrang } from '../../api/phim-trang'
 import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
+import CotTheoNgay from '../chung/CotTheoNgay.vue'
 import ImageViewer from '../chung/ImageViewer.vue'
 import { luaChonNguoiLam, MOI_NGUOI, thamNguoiLam } from '../nhap_don/don-tt'
 import type { Diem } from './cham-anh'
 import ChamAnh from './ChamAnh.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
-  cauChuyen, cauThuHoi, CHO, dauHoSo, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
-  maHien, type MaGhep, duongAnhTrang, nhanKetQua, nhanNgay, nhanPhuHoSo, phimTiepNhan, type TrangTt, trangChoKhung, trangLa, type TripodTt,
-  tripodTuMayChu,
+  cauChuyen, cauThuHoi, CHO, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
+  maHien, type MaGhep, duongAnhTrang, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, type TrangTt,
+  trangChoKhung, trangLa, type TripodTt, tripodTuMayChu,
 } from './trung-tam'
 
 const props = defineProps<{ nl: NoiLamDung }>()
@@ -56,15 +57,19 @@ const NHAN_NGUOI_LAM = 'Người làm'
 const nguoi = ref(MOI_NGUOI)
 const luaChonNguoi = computed(() => luaChonNguoiLam(ds.value?.nguoi_lam))
 const thamNguoi = computed(() => thamNguoiLam(nguoi.value))
-// Thu gọn cột Theo ngày (như cột đơn của trang Nhập đơn), nhớ trên trình duyệt
+// 20/11/2026 (kế hoạch UI/UX trang Tiếp nhận, P3): cột trái = components/chung/CotTheoNgay.vue như trang Nhập đơn — ô tìm, các ngày, hồ sơ
+// của ngày, dòng đáy cùng một cột (trước là hai cột Theo ngày · hồ sơ riêng), thu gọn được (nhớ `gtdd_tn_tt_thu` như trước), kéo khe đổi
+// độ rộng (nhớ riêng `gtdd_tn_tt_rong`, mặc định 300 px).
 const KHOA_THU = 'gtdd_tn_tt_thu'
-const NUT_THU = 'Thu gọn cột Theo ngày'
-const NUT_MO = 'Mở cột Theo ngày'
-const thu = ref((() => { try { return localStorage.getItem(KHOA_THU) === '1' } catch { return false } })())
-function datThu(v: boolean) {
-  thu.value = v
-  try { localStorage.setItem(KHOA_THU, v ? '1' : '0') } catch { /* trình duyệt chặn lưu */ }
-}
+const KHOA_RONG = 'gtdd_tn_tt_rong'
+const NUT_THU = 'Thu gọn cột hồ sơ'
+const NUT_MO = 'Mở cột hồ sơ theo ngày'
+const cacNgay = computed(() => ds.value?.cac_ngay.map(n => ({ ...n, nhan: nhanNgay(n.ngay) })) ?? [])
+// Nút lọc trên danh sách (P1): bấm một nhóm (Đang chụp, Cần kiểm mã, …) → danh sách chỉ còn nhóm đó; bấm lại hoặc Tất cả → bỏ lọc. Đổi
+// ngày / địa bàn / người làm, hay nhóm hết hồ sơ → bỏ lọc. ↑ ↓ và Enter sang hồ sơ thiếu mã đi trong danh sách đang lọc.
+const loc = ref<NhomHs | ''>('')
+const nutLoc = computed(() => demNhom(ds.value?.ho_so ?? []))
+watch(nutLoc, n => { if (loc.value && !n.some(x => x.nhom === loc.value)) loc.value = '' })
 // 20/11/2026 (người dùng: "phần đơn chưa có scroll, hiển thị tràn lan" — tham khảo Nhập đơn): khung ba cột cao vừa cửa sổ như SplitPane của
 // trang Nhập đơn (từ đỉnh khung tới đáy vùng nhìn, tối thiểu 420 px; tính lại khi đổi cỡ cửa sổ / phần phía trên đổi cao), mỗi cột tự cuộn
 // bên trong thay cho cả trang dài theo danh sách hồ sơ.
@@ -143,10 +148,12 @@ watch(diaBan, () => {
   ketQua.value = null
   ngay.value = 'hom-nay'
   nguoi.value = MOI_NGUOI
+  loc.value = ''
   void nap()
 }, { immediate: true })
 watch(nguoi, () => {
   chonId.value = null
+  loc.value = ''
   tim.value = ''
   ketQuaTim.value = null
   void nap()
@@ -162,6 +169,7 @@ onBeforeUnmount(() => {
 
 function chonNgay(n: string) {
   ngay.value = n
+  loc.value = ''
   tim.value = ''
   ketQuaTim.value = null
   chonId.value = null
@@ -249,6 +257,7 @@ const ID_O_MA = 'tn-o-ma'
 function chonHoSo(id: number) {
   chonId.value = id
   void nextTick(() => {
+    document.querySelector('.tn-hang.chon')?.scrollIntoView({ block: 'nearest' })   // danh sách cuộn riêng: ↑ ↓ ra ngoài vùng nhìn
     const o = document.getElementById(ID_O_MA) as HTMLInputElement | null
     o?.focus()
     o?.select()
@@ -507,7 +516,9 @@ function phimChup(e: KeyboardEvent) {
 const nhanLuuMa = computed(() => (ct.value?.can_kiem && ct.value.ma ? 'Xác nhận' : 'Lưu mã'))
 const nhanMoLai = computed(() => (ct.value?.trang_thai === 'dang_chup' ? 'Cho điện thoại khác chụp' : 'Mở lại để chụp'))
 const TIEU_DE_HOI = { huy: 'Hủy hồ sơ?', xoa_trang: 'Xóa trang?', chuyen: 'Chuyển vào OCR?', thu_hoi: 'Thu hồi hồ sơ đã chuyển?', don_anh: 'Dọn ảnh cũ?' }
-const dsHien = computed(() => ketQuaTim.value ?? ds.value?.ho_so ?? [])
+const dsHien = computed(() => ketQuaTim.value
+  ?? (loc.value ? (ds.value?.ho_so ?? []).filter(h => nhomHoSo(h) === loc.value) : ds.value?.ho_so ?? []))
+const MUC_THEM = [[{ label: 'Dọn ảnh cũ…', icon: bieuTuong('cleaning_services'), onSelect: () => { hoi.value = 'don_anh' } }]]
 const nhanTrang = computed(() => {
   const t = trangXem.value
   return t ? `${t.loai} ${t.stt}/${trangCt.value.filter(x => x.loai === t.loai).length}` : ''
@@ -534,75 +545,75 @@ const nhanTrang = computed(() => {
       <UButton label="Hồ sơ mới" :icon="bieuTuong('add')" size="sm" :disabled="!thonMoi" :loading="dangTao" @click="hoSoMoi" />
     </div>
 
-    <div ref="khungCot" class="grid gap-3"
-         :style="{ gridTemplateColumns: `${thu ? '2.5rem' : '11rem'} minmax(16rem, 22rem) 1fr`, gridTemplateRows: 'minmax(0, 1fr)', height: `${caoCot}px` }">
-      <!-- Theo ngày (thu gọn được — nút ở đầu cột; quản trị viên có ô Người làm) -->
-      <div v-if="thu" class="flex flex-col items-center gap-2 rounded-md border border-[var(--ui-border)] py-2">
-        <UTooltip :text="NUT_MO">
-          <UButton :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_MO" @click="datThu(false)" />
-        </UTooltip>
-      </div>
-      <div v-else class="flex min-h-0 min-w-0 flex-col gap-2 rounded-md border border-[var(--ui-border)] p-2">
-        <div class="flex items-center gap-1">
-          <UInput v-model="tim" placeholder="Tìm theo mã" size="sm" :icon="bieuTuong('search')" class="min-w-0 flex-1" />
-          <UTooltip :text="NUT_THU">
-            <UButton :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_THU" @click="datThu(true)" />
-          </UTooltip>
+    <div ref="khungCot" class="tn-khung" :style="{ height: `${caoCot}px` }">
+      <!-- Cột hồ sơ theo ngày (components/chung/CotTheoNgay.vue — như trang Nhập đơn): ô tìm mã, Người làm (quản trị viên), các ngày, nút lọc
+           theo nhóm, hồ sơ của ngày (hai dòng: dấu + mã + số trang GCN / GT, rồi thôn · giờ · người gửi), dòng đáy: tổng + Chuyển vào OCR + ⋯ -->
+      <CotTheoNgay v-model:tim="tim" :khoa-thu="KHOA_THU" :khoa-rong="KHOA_RONG" :rong-mac-dinh="300" :nut-thu="NUT_THU" :nut-mo="NUT_MO"
+                   nhan-tim="Tìm theo mã" nhan-tim-day-du="Tìm hồ sơ theo mã trên mọi ngày" :cac-ngay="cacNgay" :ngay-chon="ds?.ngay" don-vi="hồ sơ"
+                   :so-ray="ds ? ds.ho_so.length : null" :cau-ray="ds ? `${ds.ho_so.length} hồ sơ ngày ${nhanNgay(ds.ngay)}` : undefined"
+                   @chon-ngay="chonNgay">
+        <template #tren>
+          <USelect v-if="ds?.xem_tat_ca" v-model="nguoi" :items="luaChonNguoi" size="sm" :aria-label="NHAN_NGUOI_LAM"
+                   :title="`${NHAN_NGUOI_LAM}: xem, tìm và chuyển hồ sơ của mọi người hoặc của một người (số trong ngoặc: hồ sơ của ngày đang xem)`" />
+        </template>
+        <template #truoc-ds>
+          <div v-if="ds && !ketQuaTim && nutLoc.length > 1" class="flex flex-wrap gap-1 px-1" role="group" aria-label="Lọc hồ sơ theo nhóm">
+            <UButton :label="`Tất cả ${ds.ho_so.length}`" size="xs" color="neutral" :variant="loc ? 'ghost' : 'solid'" @click="loc = ''" />
+            <UButton v-for="n in nutLoc" :key="n.nhom" :label="`${n.ten} ${n.so}`" size="xs" color="neutral" :variant="loc === n.nhom ? 'solid' : 'soft'"
+                     :aria-pressed="loc === n.nhom" @click="loc = loc === n.nhom ? '' : n.nhom" />
+          </div>
+        </template>
+        <div v-if="dangTai && !ds" class="flex flex-col gap-2 p-1" role="status" aria-label="Đang đọc hồ sơ…">
+          <USkeleton v-for="i in 8" :key="i" class="h-11 w-full" />
         </div>
-        <USelect v-if="ds?.xem_tat_ca" v-model="nguoi" :items="luaChonNguoi" size="sm" :aria-label="NHAN_NGUOI_LAM"
-                 :title="`${NHAN_NGUOI_LAM}: xem, tìm và chuyển hồ sơ của mọi người hoặc của một người (số trong ngoặc: hồ sơ của ngày đang xem)`" />
-        <div class="flex min-h-0 flex-col gap-0.5 overflow-auto">
-          <UButton v-for="n in ds?.cac_ngay ?? []" :key="n.ngay" :label="`${nhanNgay(n.ngay)} · ${n.so}`" size="sm" class="shrink-0"
-                   :color="n.ngay === ds?.ngay && !ketQuaTim ? 'neutral' : 'neutral'" :variant="n.ngay === ds?.ngay && !ketQuaTim ? 'solid' : 'ghost'"
-                   @click="chonNgay(n.ngay)" />
-        </div>
-      </div>
-
-      <!-- Hồ sơ của ngày -->
-      <div class="flex min-h-0 flex-col gap-2 rounded-md border border-[var(--ui-border)] p-2">
-        <div class="flex min-h-0 flex-1 flex-col overflow-auto">
-          <p v-if="dangTai && !ds" class="p-2 text-sm text-muted">Đang đọc…</p>
-          <p v-else-if="!dsHien.length" class="p-2 text-sm text-muted">{{ ketQuaTim ? 'Không có hồ sơ nào khớp.' : 'Ngày này chưa có hồ sơ.' }}</p>
-          <UButton v-for="h in dsHien" :key="h.id" color="neutral" :variant="h.id === chonId ? 'soft' : 'ghost'" class="shrink-0 justify-start text-left"
-                   :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map(k => k.cau), h.thiet_bi.ten].filter(Boolean).join('\n')" @click="chonHoSo(h.id)">
-            <UIcon :name="bieuTuong(dauHoSo(h).bieu_tuong)" :class="dauHoSo(h).mau" class="size-4 shrink-0" />
-            <span class="font-mono" :class="h.ma ? '' : 'text-muted'">{{ maHien(h) }}</span>
-            <span class="truncate text-xs text-muted">{{ nhanPhuHoSo(h, !!thamNguoi) }}</span>
-            <span class="ml-auto text-xs">
-              <span :class="trangLa(h).gcn ? 'text-warning' : ''">{{ h.so_trang.GCN || '–' }}</span> /
-              <span :class="trangLa(h).gt ? 'text-warning' : ''">{{ h.so_trang.GT || '–' }}</span>
+        <p v-else-if="!dsHien.length" class="dl-trong-chu">{{ ketQuaTim ? `Không có hồ sơ nào có mã chứa “${tim.trim()}”.` : loc ? `Không còn hồ sơ ${TEN_NHOM[loc].toLowerCase()}.` : 'Ngày này chưa có hồ sơ.' }}</p>
+        <div v-for="h in dsHien" :key="h.id" class="dl-hang" :class="{ chon: h.id === chonId }">
+          <button type="button" class="dl-mo tn-hang" :class="{ chon: h.id === chonId }"
+                  :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map(k => k.cau), h.thiet_bi.ten].filter(Boolean).join('\n')" @click="chonHoSo(h.id)">
+            <span class="dl-ten">
+              <UIcon :name="bieuTuong(dauHoSo(h).bieu_tuong)" :class="dauHoSo(h).mau" class="size-4 shrink-0 self-center" />
+              <strong class="font-mono" :class="h.ma ? '' : 'text-muted'">{{ maHien(h) }}</strong>
+              <small class="dl-loai" :title="`GCN ${h.so_trang.GCN} trang, GT ${h.so_trang.GT} trang`">
+                <em class="not-italic" :class="trangLa(h).gcn ? 'text-warning' : ''">{{ h.so_trang.GCN || '–' }}</em> /
+                <em class="not-italic" :class="trangLa(h).gt ? 'text-warning' : ''">{{ h.so_trang.GT || '–' }}</em>
+              </small>
             </span>
-          </UButton>
+            <small>{{ [ketQuaTim ? nhanNgay(h.ngay) : '', nhanPhuHoSo(h, !!thamNguoi)].filter(Boolean).join(' · ') }}</small>
+          </button>
         </div>
-        <div v-if="ds && !ketQuaTim" class="mt-auto border-t border-[var(--ui-border)] pt-2 text-xs text-muted">
-          {{ ds.tong.ho_so }} hồ sơ, {{ ds.tong.trang }} trang · Đang chụp: {{ ds.tong.dang_chup }} ·
-          Kiểm: {{ ds.kiem.dat }} đạt · {{ ds.kiem.canh_bao }} cảnh báo · {{ ds.kiem.kiem }} cần kiểm mã · {{ ds.kiem.loi }} lỗi
-        </div>
-        <div v-if="ds && !ketQuaTim && coChoChuyen" class="flex flex-col gap-2 border-t border-[var(--ui-border)] pt-2">
-          <UCheckbox v-if="ds.chuyen_khi_tich > ds.chuyen_ngay" v-model="tich" label="Chuyển cả hồ sơ chưa kiểm mã" />
-          <UButton label="Chuyển vào OCR" :icon="bieuTuong('drive_file_move')" :disabled="!khoiChuyen.duoc || dangGhi" :loading="dangGhi && hoi === ''"
-                   @click="hoi = 'chuyen'" />
-          <p class="text-xs text-muted">{{ khoiChuyen.cau }}</p>
-        </div>
-        <UButton v-if="ds && !ketQuaTim" label="Dọn ảnh cũ…" :icon="bieuTuong('cleaning_services')" color="neutral" variant="ghost" size="xs"
-                 title="Dọn ảnh hồ sơ cũ hơn 30 ngày"
-                 :disabled="dangGhi" @click="hoi = 'don_anh'" />
-      </div>
+        <template #day>
+          <template v-if="ketQuaTim">{{ ketQuaTim.length }} hồ sơ trên mọi ngày</template>
+          <template v-else-if="ds">
+            <span>{{ ds.tong.ho_so }} hồ sơ · {{ ds.tong.trang }} trang</span>
+            <span class="flex items-center gap-1">
+              <UTooltip :text="khoiChuyen.cau">
+                <UButton label="Chuyển vào OCR" :icon="bieuTuong('drive_file_move')" size="xs" :disabled="!coChoChuyen || dangGhi"
+                         :loading="dangGhi && hoi === ''" @click="hoi = 'chuyen'" />
+              </UTooltip>
+              <UDropdownMenu :items="MUC_THEM">
+                <UButton :icon="bieuTuong('more_horiz')" color="neutral" variant="ghost" size="xs" aria-label="Thêm" :disabled="dangGhi" />
+              </UDropdownMenu>
+            </span>
+          </template>
+        </template>
+      </CotTheoNgay>
 
-      <!-- Chi tiết -->
-      <div class="flex min-h-0 flex-col gap-2 overflow-y-auto rounded-md border border-[var(--ui-border)] p-2">
-        <div v-if="!ct || !chuaChuyen" class="flex justify-end">
+      <!-- Chi tiết: hàng đầu cố định (dấu + trạng thái + người gửi · điện thoại · giờ, Ghép điện thoại luôn ở góc phải — 20/11/2026, P2) -->
+      <div class="tn-chi-tiet">
+        <div class="flex flex-wrap items-center gap-2">
+          <template v-if="ct">
+            <UIcon :name="bieuTuong(dauHoSo(ct).bieu_tuong)" :class="dauHoSo(ct).mau" class="size-4 shrink-0" />
+            <span class="text-sm font-medium">{{ ct.ten_trang_thai }}</span>
+            <UBadge v-if="ct.thieu" :label="ct.thieu" color="warning" variant="subtle" size="sm" />
+            <span class="text-xs text-muted">{{ [ct.nguoi_lam, ct.thiet_bi.ten, ct.gio].filter(Boolean).join(' · ') }}</span>
+          </template>
+          <span class="ml-auto" />
           <UTooltip text="Ghép điện thoại">
             <UButton :icon="bieuTuong('smartphone')" aria-label="Ghép điện thoại" color="neutral" variant="ghost" @click="moGhep" />
           </UTooltip>
         </div>
         <p v-if="!ct" class="m-auto text-sm text-muted">Chọn một hồ sơ để xem</p>
         <template v-else>
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-sm">{{ ct.ten_trang_thai }}</span>
-            <UBadge v-if="ct.thieu" :label="ct.thieu" color="warning" variant="subtle" size="sm" />
-            <span class="text-xs text-muted">{{ [ct.nguoi_lam, ct.thiet_bi.ten, ct.gio].filter(Boolean).join(' · ') }}</span>
-          </div>
           <ul v-if="ct.kiem?.length" class="text-xs">
             <li v-for="k in ct.kiem" :key="k.cau" :class="k.muc === 'loi' ? 'text-error' : k.muc === 'kiem' ? 'text-warning' : 'text-muted'">{{ k.cau }}</li>
           </ul>
@@ -629,9 +640,6 @@ const nhanTrang = computed(() => {
             <UTooltip :text="nhanMoLai">
               <UButton :icon="bieuTuong(ct.trang_thai === 'dang_chup' ? 'send_to_mobile' : 'lock_open')" :aria-label="nhanMoLai" color="neutral"
                        variant="ghost" :disabled="dangGhi || (ct.trang_thai === 'dang_chup' && ct.mo_lai)" @click="moLai" />
-            </UTooltip>
-            <UTooltip text="Ghép điện thoại">
-              <UButton :icon="bieuTuong('smartphone')" aria-label="Ghép điện thoại" color="neutral" variant="ghost" @click="moGhep" />
             </UTooltip>
             <USeparator orientation="vertical" class="mx-1 h-5" />
             <UTooltip text="Hủy hồ sơ">
@@ -664,6 +672,14 @@ const nhanTrang = computed(() => {
                            :kieu-xoay="chuaChuyen ? 'ngoai' : 'tat'" @trang="(j: number) => viTri = j" @xoay="!dangGhi && xoay(90)" />
             </div>
           </UContextMenu>
+          <!-- Dải ảnh nhỏ các trang (20/11/2026, P2): thấy cả hồ sơ một lượt, bấm để sang trang; trang có cảnh báo viền cam -->
+          <div v-if="trangCt.length > 1 && !cheDo" class="tn-dai" role="group" aria-label="Các trang của hồ sơ">
+            <button v-for="(t, i) in trangCt" :key="t.id" type="button" class="tn-dai__o" :class="{ chon: i === viTri, 'canh-bao': t.canh_bao.length }"
+                    :title="[`${t.loai} ${t.stt}`, ...t.canh_bao].join(' — ')" :aria-current="i === viTri ? 'true' : undefined" @click="viTri = i">
+              <img v-if="anh[khoaAnh(t)]" :src="anh[khoaAnh(t)]" alt="" draggable="false">
+              <span>{{ t.loai }} {{ t.stt }}</span>
+            </button>
+          </div>
           <div class="flex flex-wrap items-center gap-2 text-sm">
             <span v-if="trangXem?.canh_bao.length" class="text-xs text-warning">{{ trangXem.canh_bao.join(', ') }}</span>
             <span class="ml-auto" />
@@ -699,19 +715,25 @@ const nhanTrang = computed(() => {
       </div>
     </div>
 
-    <!-- Kết quả lần chuyển -->
-    <div v-if="ketQua" class="flex flex-col gap-1 rounded-md border border-[var(--ui-border)] p-3 text-sm">
-      <div class="flex items-center gap-2">
-        <span>Kết quả chuyển: {{ ketQua.ket_qua.filter(k => k.ket_qua === 'da_chuyen').length }} đã chuyển,
-          {{ ketQua.ket_qua.filter(k => k.ket_qua !== 'da_chuyen').length }} không chuyển.
-          {{ ketQua.viec.length ? `Đã xếp ${ketQua.viec.length} việc OCR (${ketQua.viec.map(v => v.thon).join(', ')}) cho máy thợ.` : '' }}</span>
-        <UButton label="Ẩn kết quả" color="neutral" variant="ghost" size="sm" class="ml-auto" @click="ketQua = null" />
-      </div>
-      <div v-for="k in ketQua.ket_qua" :key="k.id" class="flex gap-3 text-xs">
-        <span class="w-36 font-mono">{{ k.ma || '(chưa có mã)' }}</span><span class="w-28">{{ k.thon }}</span>
-        <span class="w-40">{{ nhanKetQua(k.ket_qua) }}</span><span class="text-muted">{{ k.ghi_chu }}</span>
-      </div>
-    </div>
+    <!-- Kết quả lần chuyển: hộp thoại (20/11/2026, P1 — trước là khối dưới khung ba cột, nay khung cao vừa cửa sổ nên khối đó khuất) -->
+    <UModal :open="!!ketQua" title="Kết quả chuyển vào OCR" :ui="{ content: 'max-w-2xl' }" @update:open="(v: boolean) => { if (!v) ketQua = null }">
+      <template #body>
+        <div v-if="ketQua" class="flex flex-col gap-2 text-sm">
+          <p>{{ ketQua.ket_qua.filter(k => k.ket_qua === 'da_chuyen').length }} đã chuyển,
+            {{ ketQua.ket_qua.filter(k => k.ket_qua !== 'da_chuyen').length }} không chuyển.
+            {{ ketQua.viec.length ? `Đã xếp ${ketQua.viec.length} việc OCR (${ketQua.viec.map(v => v.thon).join(', ')}) cho máy thợ.` : '' }}</p>
+          <div class="flex max-h-[60vh] flex-col gap-1 overflow-auto">
+            <div v-for="k in ketQua.ket_qua" :key="k.id" class="flex gap-3 text-xs">
+              <span class="w-36 shrink-0 font-mono">{{ k.ma || '(chưa có mã)' }}</span><span class="w-28 shrink-0">{{ k.thon }}</span>
+              <span class="w-40 shrink-0">{{ nhanKetQua(k.ket_qua) }}</span><span class="text-muted">{{ k.ghi_chu }}</span>
+            </div>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end"><UButton label="Xong" @click="ketQua = null" /></div>
+      </template>
+    </UModal>
 
     <UModal :open="!!hoi" :title="TIEU_DE_HOI[hoi || 'chuyen']" :ui="{ content: 'max-w-md' }" @update:open="(v: boolean) => { if (!v) hoi = '' }">
       <template #body>
@@ -721,12 +743,16 @@ const nhanTrang = computed(() => {
           của mã này sẽ đặt Loại bỏ.</p>
         <p v-else-if="hoi === 'don_anh'" class="text-sm">Dọn ảnh trang của hồ sơ đã chuyển / đã hủy hơn 30 ngày? PDF và kết quả OCR
           vẫn giữ; hồ sơ đã dọn ảnh không thu hồi được nữa.</p>
-        <p v-else class="text-sm">{{ khoiChuyen.cau }}</p>
+        <div v-else class="flex flex-col gap-3 text-sm">
+          <p>{{ khoiChuyen.cau }}</p>
+          <UCheckbox v-if="ds && ds.chuyen_khi_tich > ds.chuyen_ngay" v-model="tich" label="Chuyển cả hồ sơ chưa kiểm mã" />
+        </div>
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
           <UButton label="Thôi" color="neutral" variant="ghost" @click="hoi = ''" />
-          <UButton :label="hoi === 'chuyen' ? 'Chuyển' : 'Xác nhận'" :color="hoi === 'chuyen' || hoi === 'thu_hoi' ? 'primary' : 'error'" @click="xacNhan" />
+          <UButton :label="hoi === 'chuyen' ? 'Chuyển' : 'Xác nhận'" :color="hoi === 'chuyen' || hoi === 'thu_hoi' ? 'primary' : 'error'"
+                   :disabled="hoi === 'chuyen' && !khoiChuyen.duoc" @click="xacNhan" />
         </div>
       </template>
     </UModal>
@@ -751,3 +777,26 @@ const nhanTrang = computed(() => {
     </UModal>
   </div>
 </template>
+
+<style scoped>
+/* Cột hồ sơ + khung chi tiết cạnh nhau, cao vừa cửa sổ (caoCot); cửa sổ hẹp hơn 860 px thì xếp trên dưới như trang Nhập đơn */
+.tn-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
+.tn-chi-tiet { display: flex; flex: 1 1 0; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px;
+  border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+@media (max-width: 859px) {
+  .tn-khung { flex-direction: column; height: auto !important; }
+  .tn-chi-tiet { flex: none; height: 85vh; }
+  /* cột hồ sơ có thêm ô Người làm + nút lọc: 300 px của CotTheoNgay không còn chỗ cho danh sách */
+  .tn-khung > .dl-cot:not(.thu) { height: 60vh; }
+}
+.tn-hang { cursor: pointer; }
+.dl-mo .dl-ten { align-items: center; }
+/* dải ảnh nhỏ các trang */
+.tn-dai { display: flex; flex: none; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.tn-dai__o { position: relative; flex: none; width: 56px; height: 72px; overflow: hidden; border: 2px solid transparent; border-radius: 6px;
+  background: var(--ui-bg-muted); }
+.tn-dai__o img { width: 100%; height: 100%; object-fit: cover; }
+.tn-dai__o span { position: absolute; inset: auto 0 0; padding: 1px 0; background: rgb(0 0 0 / .55); color: #fff; font-size: 10px; text-align: center; }
+.tn-dai__o.canh-bao { border-color: #f59e0b; }
+.tn-dai__o.chon { border-color: #0d0d0d; }
+</style>
