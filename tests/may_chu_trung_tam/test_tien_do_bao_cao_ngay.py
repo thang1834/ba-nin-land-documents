@@ -337,7 +337,8 @@ def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
     tk_web, tk_may = {}, {}
     assert BCN.so_lieu_thon(NguonCsdl(phien, d), list(to), tk_web) == BCN.so_lieu_thon(tren_may, list(to), tk_may)
     assert tk_web == tk_may == {'thua': 6, 'tinh': 8, 'chung': 3, 'chua_gan': 1, 'ngoai': 1, 'to_chua_gan': {'9': 1}, 'khong_thon': 0,
-                                'ly_do_chua_khop': {'thieu': 0, 'lech_thua': 1, 'lech_to': 0, 'thon_khac': 0}}
+                                'ly_do_chua_khop': {'thieu': 0, 'lech_thua': 1, 'lech_to': 0, 'thon_khac': 0},
+                                    'don_quy_doi': 0}
 
 
 def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phien, may_khach, vao, app_thu):
