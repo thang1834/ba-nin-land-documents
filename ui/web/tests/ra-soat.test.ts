@@ -82,7 +82,6 @@ describe('ra-soat', () => {
     expect(nhanDong(ROWS[2]!, true)).toBe('⚪ B#1 — (chưa có tên) — Đã xem ✎ chưa lưu')
     expect(nhanHoSo('A', [ROWS[0]!, ROWS[1]!], false, true)).toBe('🔴 A — 2 dòng · 1/2 đã kiểm · đã làm')
     expect(nhanHoSo('A', [ROWS[0]!, ROWS[1]!], false)).toBe('🔴 A — 2 dòng · 1/2 đã kiểm')
-    expect(nhanHoSo('A', [ROWS[0]!, ROWS[1]!], false, false, ' · 👤 An')).toBe('🔴 A · 👤 An — 2 dòng · 1/2 đã kiểm')
   })
 
   it('kho nháp theo dòng: đổi dòng cất ô đã gõ, quay lại còn nguyên; chỉ giữ ô khác bảng; lưu / xóa / trùng bảng thì hết (12/11/2026)', () => {

@@ -1,10 +1,15 @@
 // Rà soát OCR — ai đang làm hồ sơ nào (components/ra_soat_ocr/dang-lam.ts, 20/11/2026): gom tên theo phiên / hồ sơ, nhãn, vòng gửi lên máy
 // chủ trung tâm (PUT / DELETE /api/v1/dia-ban/{id}/dang-lam), rời trang bằng fetch keepalive. Dữ liệu giả.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
+import { TooltipProvider } from 'reka-ui'
+import ui from '@nuxt/ui/vue-plugin'
 import { _datMoiTruong } from '../src/api/trung-tam'
+import AvatarDangLam from '../src/components/ra_soat_ocr/AvatarDangLam.vue'
 import { datPhienWeb } from '../src/api/web'
 import {
-  GOM_MS, gopTen, hauToNguoi, NHIP_MS, roiKhiDong, taoDangLam, theoHoSoLam, theoPhien, type NguoiDangLam,
+  chuCai, GOM_MS, gopTen, mauNguoi, NHIP_MS, nhomNguoi, roiKhiDong, taoDangLam, type NguoiDangLam,
 } from '../src/components/ra_soat_ocr/dang-lam'
 
 const n = (ten: string, phien: string, ma: string, bang = 'ra_soat.xlsx', id = 1): NguoiDangLam =>
@@ -13,17 +18,37 @@ const n = (ten: string, phien: string, ma: string, bang = 'ra_soat.xlsx', id = 1
 describe('gom tên', () => {
   const ds = [n('An', 'p1', 'HS1'), n('An', 'p1', 'HS2'), n('Bình', 'p1', 'HS1', 'ra_soat.xlsx', 2), n('Cúc', 'p2', 'HS9', 'ra_soat.xlsx', 3),
     n('Dung', 'p1', 'HS1', 'phu.xlsx', 4)]
-  it('theo phiên: không trùng tên', () => {
-    expect(Object.fromEntries(theoPhien(ds))).toEqual({ p1: ['An', 'Bình', 'Dung'], p2: ['Cúc'] })
+  it('theo phiên: mỗi người một mục, hai tab gộp hồ sơ', () => {
+    expect(nhomNguoi(ds, x => x.phien === 'p1')).toEqual([
+      { id: 1, ten: 'An', ho_so: ['HS1', 'HS2'] }, { id: 2, ten: 'Bình', ho_so: ['HS1'] }, { id: 4, ten: 'Dung', ho_so: ['HS1'] }])
+    expect(nhomNguoi(ds, x => x.phien === 'p3')).toEqual([])
   })
   it('theo hồ sơ: chỉ đúng phiên + bảng đang xem', () => {
-    expect(Object.fromEntries(theoHoSoLam(ds, 'p1', 'ra_soat.xlsx'))).toEqual({ HS1: ['An', 'Bình'], HS2: ['An'] })
+    expect(nhomNguoi(ds, x => x.phien === 'p1' && x.bang === 'ra_soat.xlsx' && x.ma_ho_so === 'HS1').map(x => x.ten)).toEqual(['An', 'Bình'])
   })
-  it('nhãn', () => {
+  it('nhãn, màu', () => {
     expect(gopTen(['An'])).toBe('An')
     expect(gopTen(['An', 'Bình', 'Cúc', 'Dung'])).toBe('An, Bình +2')
-    expect(hauToNguoi(undefined)).toBe('')
-    expect(hauToNguoi(['An', 'Bình'])).toBe(' · 👤 An, Bình')
+    expect(mauNguoi(3)).toBe(mauNguoi(11))
+    expect(mauNguoi(1)).not.toBe(mauNguoi(2))
+    expect([chuCai('Nguyễn Văn an'), chuCai(' Dương dz '), chuCai('bisa15'), chuCai('')]).toEqual(['A', 'D', 'B', '?'])
+  })
+})
+
+describe('AvatarDangLam (hình tròn kiểu Google Docs cạnh nhãn Phiên / Hồ sơ)', () => {
+  const dung = (nguoi: { id: number; ten: string; ho_so: string[] }[]) => mount(defineComponent({
+    setup: () => () => h(TooltipProvider, null, () => h(AvatarDangLam, { nguoi, cau: (x: { ten: string }) => `${x.ten} đang mở` })),
+  }), { global: { plugins: [ui] } })
+  it('không ai → không dựng gì', () => {
+    expect(dung([]).find('[aria-label]').exists()).toBe(false)
+  })
+  it('mỗi người một hình chữ cái đầu, tên ở aria-label; quá 3 người thì hình thứ ba là +N', () => {
+    const a = dung([{ id: 1, ten: 'Dương dz', ho_so: ['HS1'] }, { id: 2, ten: 'Bình', ho_so: ['HS2'] }])
+    const hinh = a.findAll('span[aria-label]')
+    expect(hinh.map(x => x.text())).toEqual(['D', 'B'])
+    expect(hinh[0]!.attributes('aria-label')).toBe('Dương dz đang mở')
+    const b = dung([1, 2, 3, 4, 5].map(id => ({ id, ten: `N${id}`, ho_so: [] })))
+    expect(b.findAll('span[aria-label]').map(x => x.text())).toEqual(['N', 'N', '+3'])
   })
 })
 
