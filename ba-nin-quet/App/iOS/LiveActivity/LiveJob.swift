@@ -208,7 +208,7 @@ extension JobActivityAttributes.Kind {
 
 #if DEBUG
 /// Thử trên Simulator bằng dữ liệu hư cấu, không cần Mac, khóa AI hay Google:
-/// `xcrun simctl launch <máy> com.stephhoang.smartdoc.phone -liveActivityDemo drive` (hay `sync,slip,export,print`, `all`),
+/// `xcrun simctl launch <máy> com.thangdz1834.banin -liveActivityDemo drive` (hay `sync,slip,export,print`, `all`),
 /// thêm `-liveActivityDemoSeconds 60` cho lâu hơn, `-liveActivityDemoEnd failed` để thử đường hỏng. Chạy qua đúng `LiveJob`.
 @MainActor
 enum LiveJobDemo {

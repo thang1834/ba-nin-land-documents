@@ -41,9 +41,10 @@ export const khoaAnh = (t: TrangTt): string => `${t.id}:${t.xoay}:${JSON.stringi
  *  của Caddy — 19/11/2026 thử trên S22: ảnh đã ghi nhưng trả lời bị cắt, trang báo lỗi gây hiểu nhầm). */
 export const guiLaiDuoc = (status: number): boolean => status === 0 || status === 502 || status === 503 || status === 504
 
-/** Câu trên thanh gửi ảnh khi chọn nhiều ảnh một lượt. */
-export function cauDangGui(xong: number, tong: number): string {
-  return tong > 1 ? `Đang gửi ảnh ${Math.min(xong + 1, tong)}/${tong}…` : 'Đang gửi ảnh…'
+/** Câu trên thanh gửi ảnh khi chọn nhiều ảnh một lượt; `cat`: đang cắt ảnh trên máy trước khi gửi (cat_anh/gui_anh.ts). */
+export function cauDangGui(xong: number, tong: number, cat = false): string {
+  const viec = cat ? 'cắt' : 'gửi'
+  return tong > 1 ? `Đang ${viec} ảnh ${Math.min(xong + 1, tong)}/${tong}…` : `Đang ${viec} ảnh…`
 }
 
 // ------------------------------------------------------------------------------------------------ mục Tripod

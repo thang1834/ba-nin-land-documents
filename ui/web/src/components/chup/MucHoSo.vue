@@ -6,7 +6,8 @@
 // - Một hồ sơ: mã (máy chủ đọc từ bìa sau khi gửi trang GCN 1; sửa tay được), hai nhóm GCN / GT — Chụp (máy ảnh, capture=environment) hoặc
 //   Ảnh (chọn nhiều ảnh có sẵn, gửi lần lượt), chạm ảnh để Chụp lại / Xóa trang; Dùng GT của hồ sơ khác khi chưa có GT; Hoàn tất + hồ sơ
 //   kế tiếp, Hoàn tất, Hủy hồ sơ; hồ sơ đã Hoàn tất chưa chuyển → Mở lại để chụp bổ sung.
-// Mỗi ảnh gửi kèm `op` riêng: mất mạng gửi lại cùng op thì máy chủ trả trang đã nhận, không thêm trang trùng. Lệnh đổi hồ sơ gửi kèm
+// Trước khi gửi, mỗi ảnh được cắt trên máy như app Android (cat_anh/: GT → thẻ 1012 × 638, GCN → tờ giấy nắn ≤ 2500 px, không thấy →
+// toàn ảnh ≤ 2500 px; hỏng → ảnh gốc). Mỗi ảnh gửi kèm `op` riêng: mất mạng gửi lại cùng op thì máy chủ trả trang đã nhận, không thêm trang trùng. Lệnh đổi hồ sơ gửi kèm
 // `rev`; máy tính vừa đổi hồ sơ (409 du_lieu_doi) → nạp lại bản mới, báo làm lại. Ảnh xem trước tải bằng phiên (URL blob, không lưu).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
@@ -15,6 +16,7 @@ import { trungTam } from '../../api/trung-tam'
 import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { CHO, type DsTt, duongAnhTrang, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
+import { anhDeGui } from './cat_anh/gui_anh'
 import { cauDangGui, dongHoSo, guiLaiDuoc, khoaAnh, KHOA_THON_CHUP, trangNhom } from './chup'
 
 type Loai = 'GCN' | 'GT'
@@ -34,7 +36,7 @@ const hs = ref<HoSoTt | null>(null)
 const khac = ref<HoSoKhac[] | null>(null)
 const loiDs = ref('')
 const dang = ref('')                                     // việc đang chạy (nhãn) — khóa các nút khác
-const gui = ref<{ xong: number; tong: number } | null>(null)
+const gui = ref<{ xong: number; tong: number; cat: boolean } | null>(null)
 const suaMa = ref(false)
 const oMa = ref('')
 const hoiHuy = ref(false)
@@ -146,13 +148,16 @@ function chonTep(loai: Loai, e: Event) {
 async function guiAnh(loai: Loai, tep: File[], thayId: number | null) {
   const h = hs.value
   if (!h || ban.value) return
-  gui.value = { xong: 0, tong: tep.length }
+  gui.value = { xong: 0, tong: tep.length, cat: false }
   try {
     for (const [i, f] of tep.entries()) {
       const op = crypto.randomUUID()
+      gui.value.cat = true
+      const a = await anhDeGui(f, loai)                   // cắt / thu nhỏ trên máy như app Android; hỏng thì gửi ảnh gốc
+      gui.value.cat = false
       const form = () => {
         const d = new FormData()
-        d.append('anh', f, f.name || 'anh.jpg')
+        d.append('anh', a.anh, a.ten)
         d.append('loai', loai)
         d.append('op', op)
         if (thayId && i === 0) d.append('thay', String(thayId))
@@ -372,7 +377,7 @@ onBeforeUnmount(() => {
                class="hidden" @change="chonTep(n.loai, $event)">
       </UCard>
 
-      <p v-if="gui" class="text-sm" role="status">{{ cauDangGui(gui.xong, gui.tong) }}</p>
+      <p v-if="gui" class="text-sm" role="status">{{ cauDangGui(gui.xong, gui.tong, gui.cat) }}</p>
 
       <div v-if="dangChup" class="flex flex-col gap-2">
         <UButton label="Hoàn tất + hồ sơ kế tiếp" :icon="bieuTuong('arrow_forward')" size="xl" block :loading="dang === 'hoan_tat'"
