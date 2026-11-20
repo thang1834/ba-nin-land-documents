@@ -1,7 +1,7 @@
 // Báo có bản mới trên bản web (18/11/2026). Tab mở từ trước lúc đưa bản mới lên máy chủ trung tâm vẫn chạy giao diện cũ trên API mới
 // (người dùng gặp: bấm đơn chỉ ra PDF, không nạp form) — chunk mới chưa từng được tải nên tai-lai-chunk.ts (chỉ bắt chunk tải lỗi)
 // không thấy. Máy chủ (trung_tam/routers/web.py) đưa MÃ BẢN DỰNG ở thẻ <meta name="banin-ban-web"> của index.html (mã của chính trang
-// đang chạy), header X-BaNin-Ban-Web của mọi trả lời /api/v1/* (trung-tam.ts gọi soBanWeb) và GET /api/v1/web/ban (hỏi khi tab được
+// đang chạy), header X-BaNin-Ban-Web của mọi trả lời /api/v1/* (trung-tam.ts gọi goiYBanWeb) và GET /api/v1/web/ban (hỏi khi tab được
 // hiện lại + mỗi NHIP_KIEM_MS khi tab đang hiện). Mã khác mã của trang → banWeb.moi.
 // 19/11/2026 (người dùng: "sao nó cứ có cái thông báo version mới ấy nhỉ" — mỗi lần gộp PR đổi giao diện là đưa lên, cả chục lần một
 // ngày): có bản mới mà trang không còn việc dở (conViecDo — câu của useHoiRoiTrang) thì TỰ TẢI LẠI NGẦM — ngay khi tab vừa được hiện
@@ -9,6 +9,11 @@
 // được mới báo (banWeb.bao → vỏ AppShell hiện thông báo nổi "Có bản mới" có nút Tải lại): trang còn việc dở, hoặc người dùng thao
 // tác liên tục quá CHO_BAO_MS (vẫn tự tải lại khi rảnh). Tab ẩn: không báo, hiện lại thì tải.
 // App trên máy (máy chủ giao diện 8501) không có thẻ meta → không theo dõi gì.
+// 20/11/2026 (người dùng gửi video: trang Rà soát OCR của nhân viên "cứ bị reset liên tục" — tải lại mỗi 2–5 giây): ảnh trang
+// (/api/v1/ra-soat-dong/…/anh, ảnh Tiếp nhận…) được trình duyệt giữ trong bộ đệm 1 ngày CÙNG header X-BaNin-Ban-Web lúc tải — sau một
+// lần đưa bản giao diện mới, ảnh lấy từ bộ đệm mang mã CŨ, trang tưởng có bản mới, tải lại, rồi lại gặp đúng ảnh đó → lặp mãi. Từ đó
+// header chỉ là GỢI Ý (goiYBanWeb): mã lệch thì hỏi lại GET /api/v1/web/ban (no-store) — máy chủ thật sự phục vụ mã khác mới là bản
+// mới; mã hỏi lại thấy không phải bản đang phục vụ thì nhớ để thôi hỏi.
 import { reactive } from 'vue'
 
 export const META_BAN = 'banin-ban-web'
@@ -47,6 +52,26 @@ export async function kiemBanWeb(f: typeof fetch = (...a) => fetch(...a), goc = 
   } catch {
     return false
   }
+}
+
+const maKhongPhaiMoi = new Set<string>()                  // mã header đã hỏi lại: máy chủ không phục vụ mã này (trả lời từ bộ đệm)
+let dangHoiLai: Promise<unknown> | null = null
+
+/** Header X-BaNin-Ban-Web của một trả lời → gợi ý có bản mới. Trả lời có thể lấy từ bộ đệm trình duyệt (ảnh trang) mang mã cũ, nên
+ *  mã lệch chỉ khiến hỏi lại máy chủ (`kiem`, mặc định kiemBanWeb — no-store); một lần hỏi một lúc, mã đã biết không phải mới thì thôi. */
+export function goiYBanWeb(ma: string | null | undefined, kiem: () => Promise<boolean> = () => kiemBanWeb()): void {
+  const m = (ma ?? '').trim()
+  if (!banWeb.goc || !m || m === banWeb.goc || banWeb.moi || maKhongPhaiMoi.has(m) || dangHoiLai) return
+  dangHoiLai = kiem()
+    .then(moi => { if (!moi && banWeb.moi !== m) maKhongPhaiMoi.add(m) })
+    .catch(() => {})
+    .finally(() => { dangHoiLai = null })
+}
+
+/** Chỉ cho test: quên các mã đã hỏi lại. */
+export function _quenGoiY() {
+  maKhongPhaiMoi.clear()
+  dangHoiLai = null
 }
 
 /** Phần của document việc theo dõi dùng (test truyền bản giả). */
