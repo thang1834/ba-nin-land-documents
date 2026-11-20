@@ -7,7 +7,7 @@ import logging
 
 import uvicorn
 
-from trung_tam import lich_bao_cao_ngay
+from trung_tam import lich_bao_cao_ngay, so_theo_doi_sheet
 from trung_tam.ung_dung import tao_ung_dung
 
 
@@ -24,6 +24,7 @@ def main(argv=None):
     # kết nối đó tới khi systemd hết kiên nhẫn (90 giây máy chủ không nhận yêu cầu mới; đo trên máy Oracle 15/11/2026)
     app = tao_ung_dung()
     lich_bao_cao_ngay.bat_dau(app)                  # 23:00 giờ Việt Nam tự ▶ Cập nhật hôm nay của mọi địa bàn
+    so_theo_doi_sheet.bat_dau(app)                  # mỗi 5 phút đưa sổ đổi lên Google Sheet "Sổ theo dõi theo thôn" đã có
     uvicorn.run(app, host=a.dia_chi, port=a.cong, workers=1, log_level='info', timeout_graceful_shutdown=HAN_DUNG_GIAY)
 
 

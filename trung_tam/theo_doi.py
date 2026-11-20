@@ -90,10 +90,11 @@ def cac_tab(phien, dia_ban_id):
     return [{'ten': t, 'nhan': tio.TEN_SHEET.get(t, t), 'tong': dem[t]} for t in T.CAC_SHEET_THUA if t in dem]
 
 
-def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gioi_han=100, sap='', giam=False, canh_bao=False):
+def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gioi_han=100, sap='', giam=False, canh_bao=False, loc=None):
     """Dòng của một tab, lọc trong CSDL → (tổng số dòng khớp, [bản ghi của trang]). tim: chữ người dùng gõ (có dấu hay không đều khớp —
     config.khong_dau như ô Tìm trên máy); loc_gcn / loc_don: True = đã nộp, False = chưa nộp, None = tất cả. Thứ tự: như trong sổ, hoặc
-    theo cột `sap` (tăng / `giam`) trên cả các dòng đã lọc; canh_bao: chỉ dòng mà cột Kiểm tra có cảnh báo."""
+    theo cột `sap` (tăng / `giam`) trên cả các dòng đã lọc; canh_bao: chỉ dòng mà cột Kiểm tra có cảnh báo. loc: (các cột cần đọc,
+    hàm {cột: chữ} → giữ dòng không) — lọc thêm trong bộ nhớ (thôn của thửa — trung_tam/theo_doi_thon.PhanThon.loc, 20/11/2026)."""
     tio, _ = loi()
     dk = [M.TheoDoiThua.dia_ban_id == dia_ban_id, M.TheoDoiThua.tab == tab]
     khoa = tio.paths.config.khong_dau(tim or '').strip()
@@ -103,22 +104,25 @@ def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gi
         dk.append(M.TheoDoiThua.da_nop_gcn.is_(loc_gcn))
     if loc_don is not None:
         dk.append(M.TheoDoiThua.da_nop_don.is_(loc_don))
-    if sap or canh_bao:
-        return _doc_sap(phien, dk, sap, giam, canh_bao, bo_qua, gioi_han)
+    if sap or canh_bao or loc:
+        return _doc_sap(phien, dk, sap, giam, canh_bao, bo_qua, gioi_han, loc)
     tong = phien.execute(select(func.count()).select_from(M.TheoDoiThua).where(*dk)).scalar_one()
     ds = phien.execute(select(M.TheoDoiThua).where(*dk).order_by(M.TheoDoiThua.thu_tu, M.TheoDoiThua.id).offset(bo_qua).limit(gioi_han)).scalars().all()
     return tong, ds
 
 
-def _doc_sap(phien, dk, sap, giam, canh_bao, bo_qua, gioi_han):
-    """Phần sắp theo cột / chỉ dòng có cảnh báo của doc(). Quy tắc sắp (số trước chữ, chữ bỏ dấu, "Tờ 2" trước "Tờ 10", ô trống luôn
-    cuối — tracker_io.sap_xep) và cột Kiểm tra (tracker_io.check_rules) là mã dùng chung với trang trên máy, không viết lại bằng SQL:
-    lấy (id, đúng các ô cần) của MỌI dòng khớp bộ lọc, sắp / lọc trong bộ nhớ, rồi mới đọc đủ cột cho các dòng của trang."""
+def _doc_sap(phien, dk, sap, giam, canh_bao, bo_qua, gioi_han, loc=None):
+    """Phần sắp theo cột / chỉ dòng có cảnh báo / lọc `loc` của doc(). Quy tắc sắp (số trước chữ, chữ bỏ dấu, "Tờ 2" trước "Tờ 10", ô
+    trống luôn cuối — tracker_io.sap_xep) và cột Kiểm tra (tracker_io.check_rules) là mã dùng chung với trang trên máy, không viết lại
+    bằng SQL: lấy (id, đúng các ô cần) của MỌI dòng khớp bộ lọc, sắp / lọc trong bộ nhớ, rồi mới đọc đủ cột cho các dòng của trang."""
     tio, T = loi()
     can_kiem = canh_bao or sap == T.CHECK_COLUMN
     lay = list(tio.COT_KIEM_TRA) if can_kiem else []
     if sap and sap not in ('STT', T.CHECK_COLUMN, *lay):
         lay.append(sap)
+    for c in loc[0] if loc else ():
+        if c not in lay:
+            lay.append(c)
     hang = phien.execute(select(M.TheoDoiThua.id, M.TheoDoiThua.thu_tu, *[M.TheoDoiThua.gia_tri[c].astext for c in lay])
                          .where(*dk).order_by(M.TheoDoiThua.thu_tu, M.TheoDoiThua.id)).all()
     ds = [{'id': h[0], 'STT': h[1] + 1, **{c: h[2 + i] or '' for i, c in enumerate(lay)}} for h in hang]
@@ -127,6 +131,8 @@ def _doc_sap(phien, dk, sap, giam, canh_bao, bo_qua, gioi_han):
             d[T.CHECK_COLUMN] = tio.check_rules(d)
     if canh_bao:
         ds = [d for d in ds if d[T.CHECK_COLUMN]]
+    if loc:
+        ds = [d for d in ds if loc[1](d)]
     if sap:
         ds = tio.sap_xep(ds, sap, giam)
     cac_id = [d['id'] for d in ds[bo_qua:bo_qua + gioi_han]]

@@ -1,13 +1,22 @@
 """Sổ theo dõi trên máy chủ trung tâm (trung_tam/theo_doi.py) — nhiều người cùng xem và sửa cột vàng, khóa theo từng dòng.
 
-GET   /api/v1/dia-ban/{id}/so-theo-doi   quyền xem — ?tab=&tim=&gcn=&don=&canh_bao=&sap=&giam=&bo_qua=&gioi_han= (tối đa 500 dòng mỗi
+GET   /api/v1/dia-ban/{id}/so-theo-doi   quyền xem — ?tab=&tim=&gcn=&don=&canh_bao=&sap=&giam=&theo=&thon=&bo_qua=&gioi_han= (tối đa 500 dòng mỗi
                                          lần): dòng của một sheet thửa theo thứ tự sổ — hoặc sắp theo cột `sap` (tăng / `giam`) trên cả
                                          các dòng đã lọc; `canh_bao`: chỉ dòng có cảnh báo ở cột Kiểm tra — (đủ cột như trang Sổ theo
                                          dõi trên máy + id, phien_ban), tổng số dòng
                                          khớp, các tab kèm nhãn + số dòng, tên cột, cột vàng, cột ẩn sẵn, danh sách chọn, `su_kien_id` (con trỏ để nối
                                          SSE /api/v1/su-kien?tu=…). gcn / don: "Đã nộp" | "Chưa nộp". Mỗi dòng kèm `_mo` (cột Xem hồ sơ):
                                          null khi dòng không ghi mã hồ sơ, không thì {ma, phien, co: máy chủ có hồ sơ đó không};
-                                         `cot_mo`: các cột `_mo` đọc
+                                         `cot_mo`: các cột `_mo` đọc. Xem theo thôn (20/11/2026 — trung_tam/theo_doi_thon.py): `theo` =
+                                         thon | thon_cu → `nhom_thon` [{ten, tong, gcn, don, thieu}] của cả sheet; `thon` = một nhóm trong
+                                         đó → chỉ thửa của nhóm (tờ chung tính cho mọi thôn có tờ). Kèm `co_thon` / `co_thon_cu` (địa bàn
+                                         đã khai tờ thôn / thôn cũ), `google_sheet` (máy chủ nối Drive), `duoc_sua`
+POST  /api/v1/dia-ban/{id}/so-theo-doi/google-sheet
+                                         quyền xem — Sheet cố định "Sổ theo dõi theo thôn" (trung_tam/so_theo_doi_sheet.py): đưa bản mới
+                                         lên nếu sổ đổi, cho Gmail người bấm quyền xem → {url}
+GET   /api/v1/dia-ban/{id}/so-theo-doi/chia-se   quyền sửa — {url, nguoi: [{email, vai}]}
+POST  /api/v1/dia-ban/{id}/so-theo-doi/chia-se   quyền sửa — {email}: cho một Gmail quyền xem (Google gửi thư kèm link)
+DELETE /api/v1/dia-ban/{id}/so-theo-doi/chia-se?email=   quyền sửa — bỏ quyền xem của một Gmail
 PATCH /api/v1/so-theo-doi/{id}           quyền sửa — {phien_ban, thay_doi: {cột vàng: giá trị}}; cột không phải cột vàng / giá trị
                                          ngoài danh sách chọn → 422; người khác vừa sửa dòng đó → 409 kèm bản mới
 GET   /api/v1/so-theo-doi/{id}/ho-so     quyền xem — hồ sơ của dòng: {ma, phien, tep: [{id, ten, so_trang, co}]} (file PDF của hồ sơ,
@@ -33,22 +42,31 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
+from trung_tam import bao_cao_drive as BCD
 from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
+from trung_tam import so_theo_doi_sheet as SDS
 from trung_tam import theo_doi as TD
+from trung_tam import theo_doi_thon as TT
 from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.routers.tien_do_bao_cao_ngay import _duoc_sua, _goi_drive
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
 DOI_TUONG = 'theo_doi_thua'
+DOI_TUONG_CHIA_SE = 'so_theo_doi_chia_se'
 
 
 class Sua(BaseModel):
     phien_ban: int
     thay_doi: dict[str, str] = Field(min_length=1)
+
+
+class ChiaSe(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
 
 
 def _loc(gia_tri, truong):
@@ -61,9 +79,9 @@ def _loc(gia_tri, truong):
 
 
 @router.get('/dia-ban/{id_}/so-theo-doi')
-def so_theo_doi(id_: int, tab: str = '', tim: str = Query('', max_length=200), gcn: str = '', don: str = '', canh_bao: bool = False,
-                sap: str = Query('', max_length=200), giam: bool = False, bo_qua: int = Query(0, ge=0),
-                gioi_han: int = Query(100, ge=1, le=500), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', max_length=200), gcn: str = '', don: str = '',
+                canh_bao: bool = False, sap: str = Query('', max_length=200), giam: bool = False, theo: str = '',
+                thon: str = Query('', max_length=200), bo_qua: int = Query(0, ge=0), gioi_han: int = Query(100, ge=1, le=500), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     if phien.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     kiem_quyen(phien, ai, id_, 'xem')
@@ -71,17 +89,111 @@ def so_theo_doi(id_: int, tab: str = '', tim: str = Query('', max_length=200), g
     sap = tio._s(sap)
     if sap and sap not in T.ALL_COLUMNS:
         raise LoiApi(422, DU_LIEU_SAI, f'Không có cột "{sap}" để sắp xếp.', truong='sap')
+    pt = TT.PhanThon(phien, id_)
+    if theo and (theo not in TT.THEO or not pt.co(theo)):
+        raise LoiApi(422, DU_LIEU_SAI, 'Địa bàn chưa khai ' + ('thôn cũ' if theo == 'thon_cu' else 'tờ bản đồ của thôn') + ' để xem theo đó.',
+                     truong='theo')
+    if thon and not theo:
+        raise LoiApi(422, DU_LIEU_SAI, 'Chọn Xem theo thôn / thôn cũ trước khi chọn thôn.', truong='thon')
     su_kien_id = dong_bo.id_su_kien_moi_nhat(phien)                 # đọc TRƯỚC dòng: sự kiện tới sau con trỏ này app nhận qua SSE
     cac_tab = TD.cac_tab(phien, id_)
     chung = {'cot': T.ALL_COLUMNS, 'cot_vang': T.MANUAL_COLUMNS, 'lua_chon': T.DROPDOWNS, 'an_san': list(tio.AN_MAC_DINH), 'loc': tio.LOC_NOP,
-             'cot_mo': list(tio.COT_MO_HO_SO), 'cac_tab': cac_tab, 'su_kien_id': su_kien_id, 'sap': sap, 'giam': bool(sap and giam)}
+             'cot_mo': list(tio.COT_MO_HO_SO), 'cac_tab': cac_tab, 'su_kien_id': su_kien_id, 'sap': sap, 'giam': bool(sap and giam),
+             'theo': theo, 'thon': thon, 'nhom_thon': None, 'co_thon': pt.co(), 'co_thon_cu': pt.co('thon_cu'),
+             'google_sheet': _co_drive(request), 'duoc_sua': _duoc_sua(phien, ai, id_)}
     if not cac_tab:
         return {**chung, 'tab': '', 'tong': 0, 'dong': []}
     tab = tab or cac_tab[0]['ten']
     if tab not in [t['ten'] for t in cac_tab]:
         raise LoiApi(422, DU_LIEU_SAI, 'Sổ không có sheet đó.', truong='tab')
-    tong, ds = TD.doc(phien, id_, tab, tim, _loc(gcn, 'gcn'), _loc(don, 'don'), bo_qua, gioi_han, sap, giam, canh_bao)
+    loc = None
+    if theo:
+        chung['nhom_thon'] = pt.tong_hop(phien, id_, tab, theo)
+        if thon and thon not in [n['ten'] for n in chung['nhom_thon']]:
+            raise LoiApi(422, DU_LIEU_SAI, f'Không có "{thon}" trong danh sách {TT.TEN_THEO[theo]}.', truong='thon')
+        loc = pt.loc(theo, thon) if thon else None
+    tong, ds = TD.doc(phien, id_, tab, tim, _loc(gcn, 'gcn'), _loc(don, 'don'), bo_qua, gioi_han, sap, giam, canh_bao, loc)
     return {**chung, 'tab': tab, 'tong': tong, 'dong': TD.gan_mo(phien, id_, [TD.ra_dong(b) for b in ds])}
+
+
+# ------------------------------------------------------------------------------------------------------------ Google Sheet, chia sẻ
+def _co_drive(request):
+    return getattr(request.app.state, 'drive_kho', None) is not None
+
+
+def _sheet(request, phien, id_):
+    """(DriveRest, id Sheet) của địa bàn — Sheet đã mang đúng dữ liệu hiện có. Chưa nối Drive → 503; chưa có sổ → 404."""
+    if not _co_drive(request):
+        raise LoiApi(503, 'chua_co_drive', 'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.')
+    if not SDS.co_so(phien, id_):
+        raise LoiApi(404, 'chua_co_so', 'Chưa có sổ theo dõi của địa bàn này.')
+    dr = request.app.state.drive_kho()
+    return dr, SDS.dong_bo(dr, phien, phien.get(M.DiaBan, id_))
+
+
+def _dia_ban(phien, ai, id_, can):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, can)
+
+
+@router.post('/dia-ban/{id_}/so-theo-doi/google-sheet')
+def google_sheet(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Mở trên Google Sheets: Sheet cố định của địa bàn mang dữ liệu mới nhất, Gmail người bấm được quyền xem (người có quyền xem địa
+    bàn đã xem được sổ trên trang) → {url}."""
+    _dia_ban(phien, ai, id_, 'xem')
+
+    def lam():
+        dr, id_s = _sheet(request, phien, id_)
+        return id_s, BCD.them_nguoi_xem(dr, id_s, ai.nguoi.email, gui_thu=False)
+    id_s, moi = _goi_drive(lam)
+    if moi:
+        nhat_ky.ghi(phien, ai, 'them', DOI_TUONG_CHIA_SE, id_, sau={'email': ai.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
+    return {'url': BCD.url(id_s)}
+
+
+@router.get('/dia-ban/{id_}/so-theo-doi/chia-se')
+def chia_se(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Những Gmail xem được Google Sheet của địa bàn (chủ — tài khoản kho — đứng đầu) + link."""
+    _dia_ban(phien, ai, id_, 'sua')
+
+    def lam():
+        dr, id_s = _sheet(request, phien, id_)
+        return id_s, BCD.nguoi_xem(dr, id_s)
+    id_s, nguoi = _goi_drive(lam)
+    return {'url': BCD.url(id_s), 'nguoi': nguoi}
+
+
+@router.post('/dia-ban/{id_}/so-theo-doi/chia-se')
+def them_chia_se(id_: int, than: ChiaSe, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Cho một Gmail quyền XEM Google Sheet (Google gửi thư báo kèm link). Đã có quyền → không đổi gì."""
+    _dia_ban(phien, ai, id_, 'sua')
+    email = than.email.strip().lower()
+    if not BCD.EMAIL.match(email):
+        raise LoiApi(422, DU_LIEU_SAI, 'Địa chỉ Gmail không hợp lệ.', truong='email')
+
+    def lam():
+        dr, id_s = _sheet(request, phien, id_)
+        return BCD.them_nguoi_xem(dr, id_s, email, gui_thu=True)
+    if not _goi_drive(lam):
+        return {'cau': f'{email} đã xem được Google Sheet này.'}
+    nhat_ky.ghi(phien, ai, 'them', DOI_TUONG_CHIA_SE, id_, sau={'email': email}, dia_ban_id=id_)
+    return {'cau': f'Đã chia sẻ Google Sheet cho {email} (quyền xem) — Google gửi thư kèm link tới địa chỉ này.'}
+
+
+@router.delete('/dia-ban/{id_}/so-theo-doi/chia-se')
+def bo_chia_se(id_: int, email: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Bỏ quyền xem Google Sheet của một Gmail. Không có trong danh sách (hay là chủ Sheet) → 404."""
+    _dia_ban(phien, ai, id_, 'sua')
+    email = email.strip().lower()
+
+    def lam():
+        dr, id_s = _sheet(request, phien, id_)
+        return BCD.bo_nguoi_xem(dr, id_s, email)
+    if not _goi_drive(lam):
+        raise LoiApi(404, KHONG_CO, f'{email} không có trong danh sách chia sẻ.')
+    nhat_ky.ghi(phien, ai, 'xoa', DOI_TUONG_CHIA_SE, id_, truoc={'email': email}, dia_ban_id=id_)
+    return {'cau': f'Đã bỏ quyền xem của {email}.'}
 
 
 # ------------------------------------------------------------------------------------------------------------ hồ sơ của dòng
