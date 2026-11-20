@@ -17,7 +17,7 @@ import UserNotifications
 final class PhoneDriveAuto: ObservableObject {
     static let shared = PhoneDriveAuto()
     /// Phải khớp `BGTaskSchedulerPermittedIdentifiers` trong `Config/PhoneInfo.plist`.
-    nonisolated static let taskID = "com.stephhoang.smartdoc.phone.drive-auto"
+    nonisolated static let taskID = "com.thangdz1834.banin.drive-auto"
     private static let onKey = "driveAutoUpload"
     private static let stateKey = "driveAutoState"
 

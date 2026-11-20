@@ -277,7 +277,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.stephhoang.smartdoc.phone;
+				PRODUCT_BUNDLE_IDENTIFIER = com.thangdz1834.banin;
 				PRODUCT_NAME = SmartDocPhone;
 				SD_GOOGLE_CLIENT_ID = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -308,7 +308,7 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.stephhoang.smartdoc.phone;
+				PRODUCT_BUNDLE_IDENTIFIER = com.thangdz1834.banin;
 				PRODUCT_NAME = SmartDocPhone;
 				SD_GOOGLE_CLIENT_ID = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -329,7 +329,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Bá Nin Quét";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.stephhoang.smartdoc.phone.LiveActivity;
+				PRODUCT_BUNDLE_IDENTIFIER = com.thangdz1834.banin.LiveActivity;
 				PRODUCT_NAME = SmartDocLiveActivity;
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -350,7 +350,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Bá Nin Quét";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.stephhoang.smartdoc.phone.LiveActivity;
+				PRODUCT_BUNDLE_IDENTIFIER = com.thangdz1834.banin.LiveActivity;
 				PRODUCT_NAME = SmartDocLiveActivity;
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
