@@ -11,7 +11,7 @@
 // - Header X-BaNin-Ban-Web của mọi trả lời → so với mã bản của trang (ban-web.ts; chỉ bản web có mã, app trên máy bỏ qua).
 // - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).
 import { datPhienQuanTri, LoiApi, luuFile } from './client'
-import { HEADER_BAN, soBanWeb } from './ban-web'
+import { goiYBanWeb, HEADER_BAN } from './ban-web'
 import { laWeb } from './la-web'
 import { docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
 import { datPhienWeb, phienWeb } from './web'
@@ -96,7 +96,7 @@ async function goiTho(method: string, duong: string, tc: TuyChonGoi = {}): Promi
   } catch {
     throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
   }
-  soBanWeb(r.headers.get(HEADER_BAN))                    // bản web: máy chủ đã lên bản dựng khác trang đang chạy → "Có bản mới"
+  goiYBanWeb(r.headers.get(HEADER_BAN))                  // bản web: mã lệch (có thể từ bộ đệm) → hỏi lại máy chủ, khác thật mới là bản mới
   if (r.ok) return r
   let than: Record<string, unknown> = {}
   try {
