@@ -630,6 +630,11 @@ def nhom_luu_y(tk, bo_qua=()):
                      f'Hồ sơ đã thu nhưng thửa chưa khớp được với danh sách phân loại Bước 1 — chưa chắc nằm ngoài phân khai, xem ba lý do '
                      f'bên dưới. Tính riêng ở dòng / khối {TIEU_DE_NGOAI}, không tính vào Còn phải làm.'],
                     *[[nhan, ly_do[ma], giai_thich] for ma, (nhan, giai_thich) in LY_DO_CHUA_KHOP.items() if ly_do.get(ma)]])
+    if tk.get('don_quy_doi'):
+        out.append([['Thửa trên đơn ghi số tờ theo xã cũ — đã quy đổi', tk['don_quy_doi'],
+                     'Ô tờ của đơn (cột T) ghi số tờ theo bản đồ xã cũ; quy đổi theo bảng quy đổi tờ của địa bàn ra đúng một thửa của '
+                     'danh sách phân loại thuộc thôn đã thu đơn nên đã tính là khớp. Nên sửa ô T, U ở trang Rà soát OCR về số tờ / thửa '
+                     'hiện hành.']])
     if tk.get('khong_thon'):
         out.append([['Thửa trên hồ sơ không xác định được thôn', tk['khong_thon'],
                      'Tờ chưa gán thôn và phiên OCR không mang tên thôn: không tính vào báo cáo.']])
@@ -964,6 +969,33 @@ def loai_cua(b):
     return 'khac_co' if b['quy'] else 'khac_khong'
 
 
+def khoang_quy_doi(bang):
+    """Bảng quy đổi tờ của địa bàn (config.quy_doi_to) → [(tờ từ, tờ đến, số cộng)] các khoảng có cộng thêm (khoảng cộng 0 là tờ đã
+    đúng số hiện hành, đã so thẳng); không có bảng → []."""
+    out = []
+    for m in [*((bang or {}).get('mac_dinh') or []), *((bang or {}).get('xa_cu') or [])]:
+        try:
+            tu, den, cong = int(m['to_tu']), int(m['to_den']), int(m.get('cong') or 0)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if cong:
+            out.append((tu, den, cong))
+    return out
+
+
+def to_don_quy_doi(ma, khoang, b1, k):
+    """Mã tờ-thửa của danh sách mà thửa `ma` trên ĐƠN ứng với khi số tờ trên đơn là số tờ xã cũ (20/11/2026 — người dùng: "sao đơn dkdd
+    khớp nhiều mà nó lại không nằm trong danh sách phân khai"; đơn Chợ Sa ghi tờ theo bản đồ Đan Hội cũ: tờ 60 thửa 31 của Vũ Trí Hữu là
+    thửa 236_31 của danh sách): thử mọi khoảng của bảng quy đổi tờ chứa số tờ đó, chỉ nhận khi ra ĐÚNG MỘT thửa của danh sách thuộc thôn
+    `k` (khóa chuan_tdp của thôn đã thu đơn) — không có / nhiều ứng viên → None (giữ lý do chưa khớp như cũ)."""
+    to, _, thua = (ma or '').partition('_')
+    if not to.isdigit() or not thua:
+        return None
+    ung = {m2 for tu, den, cong in khoang if tu <= int(to) <= den
+           for m2 in [f'{config.chuan_to(int(to) + cong)}_{thua}'] if m2 in b1 and k in b1[m2][0]}
+    return ung.pop() if len(ung) == 1 else None
+
+
 def so_lieu_thon(ng, thon, thong_ke=None):
     """Số liệu lũy kế hôm nay của từng thôn trong `thon` → ({khóa chuan_tdp: {'tdp', 'thua' (số thửa Bước 1), 'ho_so' (số thửa trên hồ
     sơ đã thu), 'loai': {mã loại: {'tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don'}}}}, cảnh báo). Tổng phải làm (= Tổng phân khai
@@ -972,12 +1004,16 @@ def so_lieu_thon(ng, thon, thong_ke=None):
     thì về thôn đó; còn lại không tính, có cảnh báo. thong_ke (dict, tùy chọn) nhận {'thua': thửa của danh sách, 'tinh': cộng các thôn,
     'chung': thửa tính cho từ hai thôn, 'chua_gan': thửa không tính cho thôn nào, 'ngoai': thửa trên hồ sơ đã thu (đã về một thôn)
     chưa khớp danh sách, 'to_chua_gan': {tờ chưa gán thôn: số thửa} theo số tờ, 'khong_thon': thửa trên hồ sơ không xác định được
-    thôn, 'ly_do_chua_khop': {mã của LY_DO_CHUA_KHOP: số thửa} — vì sao 'ngoai' thửa đó chưa khớp} — cho dòng ghi chú (cau_phan_khai)
+    thôn, 'ly_do_chua_khop': {mã của LY_DO_CHUA_KHOP: số thửa} — vì sao 'ngoai' thửa đó chưa khớp, 'don_quy_doi': thửa trên đơn ghi
+    số tờ xã cũ đã khớp nhờ quy đổi tờ (to_don_quy_doi)} — cho dòng ghi chú (cau_phan_khai)
     và sheet LƯU Ý (nhom_luu_y). Thu thập / hoàn thiện / đã bàn giao: thửa trên hồ sơ (NguonMay.ho_so_ra_soat), mỗi thửa MỘT thôn —
     thôn của PHIÊN OCR đã thu hồ sơ (18/11/2026: trước đó gán theo số tờ nên Tứ Sơn của Cẩm Lý, chưa quét hồ sơ nào, vẫn có 383
     thửa — số tờ trên giấy nhiều chỗ là số tờ xã cũ, trùng số với tờ hiện hành của thôn khác; nơi thu hồ sơ mới đáng tin). Thửa khớp
     danh sách (cùng Mã tờ-thửa) vào dòng loại đất của danh sách, TRỪ KHI tờ của thửa không thuộc thôn của phiên (không phải tờ chung,
-    không qua thôn cũ tách) — khi đó coi là chưa khớp, lý do "thon_khac"; thửa chưa khớp vào dòng MA_NGOAI. Phiên không mang tên một
+    không qua thôn cũ tách) — khi đó coi là chưa khớp, lý do "thon_khac"; thửa chưa khớp vào dòng MA_NGOAI. Thửa trên ĐƠN (ô T / U
+    ghi đúng số trên giấy, chưa quy đổi như cột V / W của hồ sơ GCN) không khớp / khớp tờ của thôn khác mà quy đổi số tờ theo bảng quy
+    đổi tờ của địa bàn (xã cũ → tờ hiện hành) ra đúng một thửa của danh sách thuộc thôn của phiên thì tính như thửa đó (20/11/2026,
+    to_don_quy_doi). Phiên không mang tên một
     thôn của địa bàn: gán theo tờ như trước (thửa khớp → thôn khai tờ trước; chưa khớp → tờ đã gán thôn; không được thì không tính,
     có cảnh báo). Nhật ký quy chủ
     hỏng → ValueError. `ng` là nguồn dữ liệu: NguonMay (file dưới data/) hoặc nguồn đọc CSDL của máy chủ trung tâm — cần to_thon,
@@ -1011,12 +1047,17 @@ def so_lieu_thon(ng, thon, thong_ke=None):
             for k in cac:
                 out[k]['thua'] += 1
                 out[k]['loai'][b1[m][1]]['tong'] += 1
-    khong_thon = ngoai = 0
+    khong_thon = ngoai = quy_doi = 0
     to_ds, ly_do = {_to_cua(m) for m in b1}, dict.fromkeys(LY_DO_CHUA_KHOP, 0)
+    khoang = khoang_quy_doi(ng.quy_doi_to() if hasattr(ng, 'quy_doi_to') else None)
     for h in ng.ho_so_ra_soat():
         cac, loai = b1.get(h['ma'], ((), MA_NGOAI))
-        ly = None if loai != MA_NGOAI else 'thieu' if not h['ma'] else 'lech_to' if h['to'] not in to_ds else 'lech_thua'
         k = config.chuan_tdp(h['thon'])
+        if h['don'] and k in out and (loai == MA_NGOAI or cac and k not in cac):
+            m2 = to_don_quy_doi(h['ma'], khoang, b1, k)
+            if m2:                               # đơn ghi số tờ theo xã cũ (20/11/2026)
+                (cac, loai), quy_doi = b1[m2], quy_doi + 1
+        ly = None if loai != MA_NGOAI else 'thieu' if not h['ma'] else 'lech_to' if h['to'] not in to_ds else 'lech_thua'
         if k in out:                             # thôn của phiên OCR đã thu hồ sơ (18/11/2026)
             if ly is None and cac and k not in cac:
                 loai, ly = MA_NGOAI, 'thon_khac'            # trùng thửa của danh sách ở tờ của thôn khác: chưa coi là khớp
@@ -1037,7 +1078,7 @@ def so_lieu_thon(ng, thon, thong_ke=None):
     to = sorted(chua_gan, key=lambda t: (not t.isdigit(), int(t) if t.isdigit() else 0, t))
     if thong_ke is not None:
         thong_ke.update(thua=len(b1), tinh=sum(o['thua'] for o in out.values()), chung=chung, chua_gan=sum(chua_gan.values()), ngoai=ngoai,
-                        to_chua_gan={t: chua_gan[t] for t in to}, khong_thon=khong_thon, ly_do_chua_khop=ly_do)
+                        to_chua_gan={t: chua_gan[t] for t in to}, khong_thon=khong_thon, ly_do_chua_khop=ly_do, don_quy_doi=quy_doi)
     if chua_gan:
         canh_bao.append(f'{sum(chua_gan.values())} thửa ở tờ chưa gán thôn ({config.chuoi_day_to(to)}) không tính cho thôn nào — '
                         f'{config.cau_khai_dia_ban("to")}')
