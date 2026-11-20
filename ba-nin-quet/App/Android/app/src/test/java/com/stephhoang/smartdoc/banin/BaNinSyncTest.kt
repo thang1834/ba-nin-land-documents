@@ -36,7 +36,8 @@ private class FakeServer : BaNinApi {
         if (failNetworkOnce) { failNetworkOnce = false; throw BaNinError(0, "mất mạng") }
         calls += "upload $kind${replace?.let { " thay $it" } ?: ""}"
         pages.firstOrNull { it.op == op }?.let { return BaNinApi.Uploaded(BaNinProtocol.Page(it.id, it.kind, 1, 1, 1, emptyList()), rev, true) }
-        if (state != "dang_chup") throw BaNinError(409, "Hồ sơ đã hoàn tất")
+        if (state == "huy") throw BaNinError(409, "Hồ sơ đã hủy")
+        if (state != "dang_chup") state = "dang_chup"         // máy chủ nhận trang mọi hồ sơ chưa hủy (bỏ bước Hoàn tất 20/11/2026)
         val p = P("t${++n}", kind, op)
         if (replace != null) { val i = pages.indexOfFirst { it.id == replace }; pages[i] = p } else pages += p
         rev++
@@ -105,12 +106,13 @@ class BaNinSyncTest {
         assertEquals("cho_chuyen", l.state)
         assertTrue(l.completed && !l.wantComplete)
         assertNull(l.error)
-        // sửa sau khi đã Hoàn tất: không gửi, báo cần Mở lại
+        // sửa sau khi đã Hoàn tất (app cũ): vẫn gửi, máy chủ nhận và hồ sơ về Đang chụp
         batches.commit(b.copy(cases = listOf(c.copy(gcnPages = listOf(g1, page("g3.jpg"))))))
         server.calls.clear()
         sync.runAll(server)
-        assertTrue(server.calls.isEmpty())
-        assertTrue(links.link(c.id)!!.error!!.contains("Mở lại"))
+        assertEquals(listOf("upload GCN"), server.calls)
+        assertNull(links.link(c.id)!!.error)
+        assertEquals("dang_chup", links.link(c.id)!!.state)
     }
 
     @Test fun deletedLocalCaseCancelsOpenServerCase() {

@@ -66,11 +66,8 @@ class BaNinSync(
             actions = plan(c, l)
         }
         if (actions.isEmpty()) return
-        val changes = actions.any { it !is BaNinProtocol.Action.Complete }
-        if (l.completed && changes) {
-            store.update(caseId) { it.copy(error = "Hồ sơ đã Hoàn tất trên máy chủ — bấm Mở lại để gửi phần sửa") }
-            return
-        }
+        // Hồ sơ đã Hoàn tất / đã chuyển vẫn gửi phần sửa: máy chủ nhận trang mọi hồ sơ chưa hủy, hồ sơ đã chuyển thì tự thu hồi để OCR lại
+        // (20/11/2026 — bỏ bước Hoàn tất).
         for (a in actions) {
             l = store.link(caseId) ?: return
             when (a) {
