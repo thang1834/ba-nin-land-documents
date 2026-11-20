@@ -19,6 +19,7 @@ nguyên, không tự điền (người nhập gõ tay).
 """
 
 import io
+import math
 import re
 
 THE_PX = (1012, 638)            # 85,6 × 54 mm ở 300 dpi
@@ -337,8 +338,15 @@ def _xep_vong(g):
     return np.roll(g, -int(np.argmin(g.sum(1))), axis=0)
 
 
-def _phu(d, a, b, goc_tol=5.0):
-    """Phần cạnh a→b (bỏ 6 % mỗi đầu vì góc bo) có đoạn thẳng cùng hướng nằm sát cạnh phủ lên, 0–1."""
+def _huong_doan(d):
+    """Hướng đơn vị của từng đoạn thẳng (x1, y1, x2, y2) — _phu dùng; tính một lần cho cả loạt khung."""
+    _, np = _cv()
+    sd = d[:, 2:] - d[:, :2]
+    return sd / np.linalg.norm(sd, axis=1)[:, None]
+
+
+def _phu(d, a, b, goc_tol=5.0, huong=None):
+    """Phần cạnh a→b (bỏ 6 % mỗi đầu vì góc bo) có đoạn thẳng cùng hướng nằm sát cạnh phủ lên, 0–1. huong: _huong_doan(d) tính sẵn."""
     _, np = _cv()
     v = b - a
     L = float(np.linalg.norm(v))
@@ -347,8 +355,7 @@ def _phu(d, a, b, goc_tol=5.0):
     u = v / L
     n = np.array([-u[1], u[0]])
     p1, p2 = d[:, :2] - a, d[:, 2:] - a
-    sd = d[:, 2:] - d[:, :2]
-    cung = np.abs((sd / np.linalg.norm(sd, axis=1)[:, None]) @ n) <= np.sin(np.radians(goc_tol))
+    cung = np.abs((_huong_doan(d) if huong is None else huong) @ n) <= np.sin(np.radians(goc_tol))
     ok = cung & (np.maximum(np.abs(p1 @ n), np.abs(p2 @ n)) <= max(3.0, 0.012 * L))
     if not ok.any():
         return 0.0
@@ -367,27 +374,43 @@ def _ty_le_that(c, W, H, tra_uoc=False):
     """Tỉ lệ rộng (cạnh trên-trái → trên-phải) / cao THẬT của hình chữ nhật chụp phối cảnh, khử phối cảnh theo Zhang & He (2007,
     "Whiteboard scanning and image enhancement"), tâm quang học ở giữa ảnh W × H. Không ước được tiêu cự hợp lý (chụp gần như thẳng,
     tứ giác lạ) → tỉ lệ cạnh trung bình trên ảnh. Ảnh thật 11/11/2026: thẻ chụp nghiêng có tỉ lệ trên ảnh 1,71 mà tỉ lệ thật 1,55.
-    tra_uoc=True → (tỉ lệ, True nếu ước được tiêu cự hợp lý)."""
-    _, np = _cv()
-    tl, tr, br, bl = [np.array([p[0], p[1], 1.0]) for p in c]
-    bieu_kien = ((np.linalg.norm(tr[:2] - tl[:2]) + np.linalg.norm(br[:2] - bl[:2])) /
-                 max(np.linalg.norm(bl[:2] - tl[:2]) + np.linalg.norm(br[:2] - tr[:2]), 1e-9))
+    tra_uoc=True → (tỉ lệ, True nếu ước được tiêu cự hợp lý). Tính bằng số thực của Python (không numpy): _khung_duong gọi hàng chục
+    nghìn lần trên vectơ 3 phần tử, numpy chậm hơn ~10 lần vì phí gọi hàm (20/11/2026)."""
+    (x0, y0), (x1, y1), (x2, y2), (x3, y3) = [(float(p[0]), float(p[1])) for p in c]      # tl, tr, br, bl
+    bieu_kien = ((math.hypot(x1 - x0, y1 - y0) + math.hypot(x2 - x3, y2 - y3)) /
+                 max(math.hypot(x3 - x0, y3 - y0) + math.hypot(x2 - x1, y2 - y1), 1e-9))
     ra = (lambda r, uoc=False: (r, uoc)) if tra_uoc else (lambda r, uoc=False: r)
-    with np.errstate(all='ignore'):
-        k2 = np.dot(np.cross(tl, br), bl) / np.dot(np.cross(tr, br), bl)
-        k3 = np.dot(np.cross(tl, br), tr) / np.dot(np.cross(bl, br), tr)
-        n2, n3 = k2 * tr - tl, k3 * bl - tl
-        u0, v0 = W / 2, H / 2
-        if not np.isfinite(n2).all() or not np.isfinite(n3).all() or abs(n2[2] * n3[2]) < 1e-9:
-            return ra(bieu_kien)
-        f2 = -((n2[0] * n3[0] - (n2[0] * n3[2] + n2[2] * n3[0]) * u0 + n2[2] * n3[2] * u0 * u0) +
-               (n2[1] * n3[1] - (n2[1] * n3[2] + n2[2] * n3[1]) * v0 + n2[2] * n3[2] * v0 * v0)) / (n2[2] * n3[2])
-        if not np.isfinite(f2) or f2 <= 0 or not (0.5 * max(W, H) <= np.sqrt(f2) <= 3 * max(W, H)):
-            return ra(bieu_kien)                   # tiêu cự ngoài khoảng điện thoại: ước lượng không ổn định
-        Ai = np.linalg.inv(np.array([[np.sqrt(f2), 0, u0], [0, np.sqrt(f2), v0], [0, 0, 1.0]]))
-        B = Ai.T @ Ai
-        r2 = (n2 @ B @ n2) / (n3 @ B @ n3)
-    return ra(float(np.sqrt(r2)), True) if np.isfinite(r2) and r2 > 0 else ra(bieu_kien)
+
+    def cheo(a, b):                                # tích có hướng của hai điểm đồng nhất (x, y, 1)
+        return (a[1] - b[1], b[0] - a[0], a[0] * b[1] - a[1] * b[0])
+
+    def nhan(a, b):
+        return a[0] * b[0] + a[1] * b[1] + a[2]    # b là điểm (x, y, 1)
+
+    def chia(t, m):                                # như numpy: chia 0 → inf / nan
+        if m != 0:
+            return t / m
+        return math.nan if t == 0 else math.copysign(math.inf, t) * math.copysign(1.0, m)
+
+    tl, tr, br, bl = (x0, y0, 1.0), (x1, y1, 1.0), (x2, y2, 1.0), (x3, y3, 1.0)
+    k2 = chia(nhan(cheo(tl, br), bl), nhan(cheo(tr, br), bl))
+    k3 = chia(nhan(cheo(tl, br), tr), nhan(cheo(bl, br), tr))
+    n2 = (k2 * x1 - x0, k2 * y1 - y0, k2 - 1.0)
+    n3 = (k3 * x3 - x0, k3 * y3 - y0, k3 - 1.0)
+    u0, v0 = W / 2, H / 2
+    if not all(map(math.isfinite, n2 + n3)) or abs(n2[2] * n3[2]) < 1e-9:
+        return ra(bieu_kien)
+    f2 = -((n2[0] * n3[0] - (n2[0] * n3[2] + n2[2] * n3[0]) * u0 + n2[2] * n3[2] * u0 * u0) +
+           (n2[1] * n3[1] - (n2[1] * n3[2] + n2[2] * n3[1]) * v0 + n2[2] * n3[2] * v0 * v0)) / (n2[2] * n3[2])
+    if not math.isfinite(f2) or f2 <= 0 or not (0.5 * max(W, H) <= math.sqrt(f2) <= 3 * max(W, H)):
+        return ra(bieu_kien)                       # tiêu cự ngoài khoảng điện thoại: ước lượng không ổn định
+    f = math.sqrt(f2)
+
+    def do_dai2(n):                                # n·B·n với B = A⁻ᵀA⁻¹, A = [[f, 0, u0], [0, f, v0], [0, 0, 1]]
+        return ((n[0] - u0 * n[2]) / f) ** 2 + ((n[1] - v0 * n[2]) / f) ** 2 + n[2] ** 2
+
+    r2 = chia(do_dai2(n2), do_dai2(n3))
+    return ra(math.sqrt(r2), True) if math.isfinite(r2) and r2 > 0 else ra(bieu_kien)
 
 
 def _iou(a, b):
@@ -538,12 +561,28 @@ def _khung_duong(img, goi_y=None, them=(), so_xet=12):
             if abs(np.log(ty / TY_LE_THE)) <= LECH_TY_LE:
                 ung.append((c, ty, dt))
 
+    huong_d = _huong_doan(d) if len(d) else None
+
+    def tran(ty, dt):                              # phần của điểm sơ bộ không phụ thuộc đoạn thẳng phủ
+        return np.exp(-abs(np.log(ty / TY_LE_THE)) * 6) * min(1.0, dt / (0.08 * dien_tich))
+
     def so_bo(c, ty, dt, la_gy=False):
-        ph = [_phu(d, c[e], c[(e + 1) % 4]) for e in range(4)]
+        ph = [_phu(d, c[e], c[(e + 1) % 4], huong=huong_d) for e in range(4)]
         # khung theo màu rộng hơn thẻ vài px nên đoạn thẳng ít khi nằm đúng cạnh của nó: cộng sẵn 0,15 và không xét độ đều 4 cạnh
         phu = 0.15 + np.mean(ph) if la_gy else np.mean(ph) * (0.6 + 0.4 * min(ph) / max(max(ph), 1e-6))
-        return phu * np.exp(-abs(np.log(ty / TY_LE_THE)) * 6) * min(1.0, dt / (0.08 * dien_tich))
-    xep = sorted(((so_bo(c, ty, dt), c, 'duong') for c, ty, dt in ung), key=lambda x: -x[0])[:so_xet]
+        return phu * tran(ty, dt)
+
+    # so_xet khung điểm sơ bộ cao nhất (như sắp hết rồi lấy đầu, cùng thứ tự khi bằng điểm): phần phủ ≤ 1 nên điểm ≤ tran(); xét khung
+    # theo tran giảm dần, dừng khi tran đã dưới điểm thứ so_xet — bỏ được phần lớn hàng chục nghìn khung (20/11/2026: tim_the 3–7 s/ảnh)
+    tr_ung = [tran(ty, dt) for _, ty, dt in ung]
+    tot_nhat = []                                  # (−điểm, chỉ số) đã sắp, giữ so_xet cái
+    for i in sorted(range(len(ung)), key=lambda i: -tr_ung[i]):
+        if len(tot_nhat) >= so_xet and tr_ung[i] * (1 + 1e-9) < -tot_nhat[-1][0]:
+            break
+        tot_nhat.append((-so_bo(*ung[i]), i))
+        tot_nhat.sort()
+        del tot_nhat[so_xet:]
+    xep = [(-am, ung[i][0], 'duong') for am, i in tot_nhat]
     m, km = _ban_do_mau(img)
     for c in them:                                 # khung theo màu đã bám mép: chấm như khung đoạn thẳng
         c = _xep_vong(np.asarray(c, 'float64') * k)
