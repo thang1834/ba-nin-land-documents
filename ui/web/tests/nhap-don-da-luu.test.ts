@@ -200,6 +200,12 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(docRongCot(hong)).toBe(250)
     expect(ghiRongCot(300, hong)).toBe(300)
     expect(docRongCot(null)).toBe(250)
+    // cột của trang khác (Tiếp nhận — CotTheoNgay.vue): khóa nhớ riêng, mặc định riêng
+    localStorage.removeItem('gtdd_tn_tt_rong')
+    expect(docRongCot(undefined, 'gtdd_tn_tt_rong', 300)).toBe(300)
+    expect(ghiRongCot(360, undefined, 'gtdd_tn_tt_rong', 300)).toBe(360)
+    expect(localStorage.getItem('gtdd_tn_tt_rong')).toBe('360')
+    expect(docRongCot()).not.toBe(360)
   })
 
   it('nhanKhop: nhiều thửa → số khớp / không khớp, khớp hết thì không ghi "0 không khớp"; một thửa → một câu; chưa có Bước 1 → không hiện', () => {

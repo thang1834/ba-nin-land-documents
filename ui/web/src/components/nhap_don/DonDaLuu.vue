@@ -13,7 +13,7 @@
 // Xuất file trên hàng nút của trang đã bỏ.
 // 18/11/2026 (phím tắt): ↑ ↓ giữa ô tìm và các hàng đơn, Enter mở đơn (nút của hàng); `/` (không đang gõ trong ô) vào ô tìm — cột đang
 // thu gọn thì mở ra (components/nhap_don/phim-cot-don.ts). Khai ở hộp Phím tắt nhóm "Đơn đã lưu".
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { usePhimCotDon } from './phim-cot-don'
@@ -21,10 +21,11 @@ import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import {
-  cauReChuot, conThieu, docRongCot, type DongDaLuu, ghiRongCot, kepRongCot, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, nhanKhop,
+  cauReChuot, conThieu, type DongDaLuu, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, nhanKhop,
   tieuDeXem, type XemPdf,
-  nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, type TrangDaLuu,
+  nhanLoaiDon, nhanThua, type TrangDaLuu,
 } from './da-luu'
+import CotTheoNgay from '../chung/CotTheoNgay.vue'
 import DoiChieuChu from './DoiChieuChu.vue'
 
 defineProps<{ dangSua: string }>()
@@ -35,39 +36,11 @@ const KHOA_THU = 'gtdd_nd_da_luu_thu'
 const NUT_THU = 'Thu gọn cột đơn đã lưu'
 const NUT_MO = 'Mở cột đơn đã lưu theo ngày'
 const NUT_XOA = 'Xóa đơn'
-const thu = ref((() => { try { return localStorage.getItem(KHOA_THU) === '1' } catch { return false } })())
-function datThu(v: boolean) {
-  thu.value = v
-  try { localStorage.setItem(KHOA_THU, v ? '1' : '0') } catch { /* trình duyệt chặn lưu */ }
-  window.dispatchEvent(new Event('resize'))               // khung form / xem trước tính lại bề rộng
-}
-const khung = ref<HTMLElement | null>(null)
-const { phimCot } = usePhimCotDon(khung, () => { if (thu.value) datThu(false); return nextTick() })
-// 12/11/2026: kéo khe ở mép phải cột để đổi độ rộng (họ tên dài bị cắt "…"), nhấp đúp về mặc định, nhớ theo trình duyệt — như cột của
-// trang Tiếp nhận; giới hạn và đọc / ghi nhớ ở da-luu.ts. Khe giữ con trỏ (setPointerCapture): kéo qua khung xem trước (iframe) vẫn
-// nhận pointermove. Cột thu gọn và cửa sổ hẹp không có khe.
-const KEO_RONG = 'Kéo để đổi độ rộng cột; nhấp đúp về mặc định'
-const rong = ref(docRongCot())
-function keo(e: PointerEvent) {
-  const khe = e.currentTarget as HTMLElement
-  const tu = rong.value - e.clientX
-  const di = (ev: PointerEvent) => { rong.value = kepRongCot(tu + ev.clientX) }
-  const tha = () => {
-    khe.removeEventListener('pointermove', di)
-    khe.removeEventListener('pointerup', tha)
-    khe.removeEventListener('pointercancel', tha)
-    datRong(rong.value)
-  }
-  e.preventDefault()                                      // không bôi đen chữ khi kéo
-  khe.setPointerCapture?.(e.pointerId)
-  khe.addEventListener('pointermove', di)
-  khe.addEventListener('pointerup', tha)
-  khe.addEventListener('pointercancel', tha)
-}
-function datRong(px: number) {
-  rong.value = ghiRongCot(px)
-  window.dispatchEvent(new Event('resize'))               // như datThu
-}
+// Khung cột (thu gọn, kéo khe đổi độ rộng — 12/11/2026, nhấp đúp về mặc định, nhớ theo trình duyệt; ô tìm; các ngày) dùng chung
+// components/chung/CotTheoNgay.vue từ 20/11/2026.
+const cot = ref<InstanceType<typeof CotTheoNgay> | null>(null)
+const khung = computed(() => cot.value?.goc ?? null)
+const { phimCot } = usePhimCotDon(khung, () => { if (cot.value?.thu) cot.value.datThu(false); return nextTick() })
 
 const d = ref<TrangDaLuu | null>(null)
 const ngay = ref('')
@@ -192,138 +165,70 @@ onBeforeUnmount(() => document.getElementById(ID_KHUNG_IN)?.remove())
 </script>
 
 <template>
-  <div ref="khung" class="dl-cot" :class="{ thu }" :style="{ '--dl-rong': rong + 'px' }" @keydown="phimCot">
-    <div v-if="thu" class="dl-ray">
-      <UTooltip :text="NUT_MO">
-        <UButton :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_MO" @click="datThu(false)" />
-      </UTooltip>
-      <span v-if="d" class="dl-so" :title="`Hôm nay đã lưu ${d.cac_ngay.find(n => n.ngay === d!.hom_nay)?.so ?? 0} đơn`">{{ d.cac_ngay.find(n => n.ngay === d!.hom_nay)?.so ?? 0 }}</span>
-    </div>
-    <div v-else class="dl-trong">
-      <div class="flex items-center gap-1">
-        <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm mã, họ tên" aria-label="Tìm đơn đã lưu theo mã hoặc họ tên"
-                title="Tìm đơn đã lưu theo mã hoặc họ tên trên mọi ngày" class="dl-tim min-w-0 flex-1" />
-        <UTooltip :text="NUT_THU">
-          <UButton :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_THU" @click="datThu(true)" />
-        </UTooltip>
-      </div>
+  <CotTheoNgay ref="cot" v-model:tim="tim" :khoa-thu="KHOA_THU" :nut-thu="NUT_THU" :nut-mo="NUT_MO" nhan-tim="Tìm mã, họ tên"
+               nhan-tim-day-du="Tìm đơn đã lưu theo mã hoặc họ tên" cau-tim="Tìm đơn đã lưu theo mã hoặc họ tên trên mọi ngày"
+               :cac-ngay="d?.cac_ngay ?? null" :ngay-chon="d?.ngay" don-vi="đơn đã lưu"
+               :so-ray="d ? d.cac_ngay.find(n => n.ngay === d!.hom_nay)?.so ?? 0 : null"
+               :cau-ray="`Hôm nay đã lưu ${d?.cac_ngay.find(n => n.ngay === d!.hom_nay)?.so ?? 0} đơn`" @keydown="phimCot" @chon-ngay="chonNgay">
+    <template #tren>
       <!-- 14/11/2026: bảng Đối chiếu chủ — thửa có Thông tin chủ (danh sách phân loại) khác họ tên trên đơn đã lưu -->
       <UButton label="Đối chiếu chủ" :icon="bieuTuong('compare_arrows')" color="neutral" variant="ghost" size="xs" class="self-start"
                title="Thửa có Thông tin chủ trong danh sách phân loại khác họ tên trên đơn đã lưu" @click="moDoiChieu = true" />
       <p v-if="loi" class="px-2 text-xs text-error">{{ loi }}</p>
-      <template v-if="d">
-        <p class="dl-muc">Theo ngày</p>
-        <div class="dl-ngay-ds">
-          <button v-for="n in d.cac_ngay" :key="n.ngay" type="button" class="dl-ngay" :class="{ chon: !tim.trim() && n.ngay === d.ngay }"
-                  :title="`${n.so} đơn đã lưu`" @click="chonNgay(n.ngay)">
-            <UIcon :name="bieuTuong('calendar_month')" /><strong>{{ n.nhan }}</strong><em>{{ n.so }}</em>
+    </template>
+    <template v-if="d">
+      <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
+      <p v-else-if="!tim.trim() && !d.ds.length" class="dl-trong-chu">{{ d.ngay === d.hom_nay ? 'Hôm nay chưa lưu đơn nào. Nhập đơn rồi bấm Lưu vào hồ sơ — đơn hiện ở đây để sửa, xóa hoặc chụp lại CCCD.' : 'Ngày này không còn đơn nào.' }}</p>
+      <!-- Xóa đơn nằm ở menu chuột phải của hàng, không còn nút thùng rác cạnh từng đơn (12/11/2026, người dùng: "ấn chuột phải thì
+           hiển thị option xoá, không hiển thị ở đây"); bàn phím: phím Menu / Shift + F10 khi đang ở hàng -->
+      <UContextMenu v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" :items="mucChuotPhai(r)">
+        <div class="dl-hang" :class="{ chon: r.id === dangSua }">
+          <!-- rê chuột: họ tên đầy đủ + giờ lưu + điều còn thiếu (không còn câu "bấm để nạp vào form…"); đơn còn thiếu (chưa ký / thiếu CCCD) đổi màu họ tên -->
+          <button type="button" class="dl-mo" :class="{ 'con-thieu': conThieu(r).length }" :title="cauReChuot(r) || undefined" @click="phat('mo', r.id)">
+            <!-- loại đơn viết tắt (Đất ở / NN / NNNT) cuối hàng họ tên — 12/11/2026, người dùng: "hiển thị loại đơn nữa, có thể viết tắt"; không ghi thôn, giờ lưu -->
+            <span class="dl-ten">
+              <strong>{{ r.ho_ten || '(chưa có họ tên)' }}</strong>
+              <template v-for="l in [nhanLoaiDon(r.mau)]" :key="'loai'"><small v-if="l" class="dl-loai" :title="`Loại đơn: ${l.day_du}`">{{ l.ngan }}</small></template>
+            </span>
+            <span v-if="nhanThua(r)">{{ nhanThua(r) }}</span>
+            <template v-for="k in [nhanKhop(r)]" :key="'khop'">
+              <small v-if="k" class="dl-khop" :title="k.cau">
+                <em v-if="k.co" :class="{ 'text-success': r.khop }">{{ k.co }}</em><template v-if="k.co && k.khong"> · </template><em v-if="k.khong" :class="{ 'text-error': r.khong_khop }">{{ k.khong }}</em>
+              </small>
+            </template>
+            <!-- ngày (chỉ kết quả tìm có) và nhãn đã sửa: dòng dưới, có thì mới hiện -->
+            <small v-if="r.nhan_ngay || r.da_sua">{{ [r.nhan_ngay, r.da_sua ? 'đã sửa' : ''].filter(Boolean).join(' · ') }}</small>
           </button>
         </div>
-        <!-- 12/11/2026 (người dùng: "Đơn đã lưu 12.11.26 không cần hiển thị"): danh sách đơn đứng ngay dưới các ngày; chỉ lúc tìm mới có dòng tiêu đề -->
-        <p v-if="tim.trim()" class="dl-muc">Kết quả tìm</p>
-        <div class="dl-ds">
-          <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
-          <p v-else-if="!tim.trim() && !d.ds.length" class="dl-trong-chu">{{ d.ngay === d.hom_nay ? 'Hôm nay chưa lưu đơn nào. Nhập đơn rồi bấm Lưu vào hồ sơ — đơn hiện ở đây để sửa, xóa hoặc chụp lại CCCD.' : 'Ngày này không còn đơn nào.' }}</p>
-          <!-- Xóa đơn nằm ở menu chuột phải của hàng, không còn nút thùng rác cạnh từng đơn (12/11/2026, người dùng: "ấn chuột phải thì
-               hiển thị option xoá, không hiển thị ở đây"); bàn phím: phím Menu / Shift + F10 khi đang ở hàng -->
-          <UContextMenu v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" :items="mucChuotPhai(r)">
-          <div class="dl-hang" :class="{ chon: r.id === dangSua }">
-            <!-- rê chuột: họ tên đầy đủ + giờ lưu + điều còn thiếu (không còn câu "bấm để nạp vào form…"); đơn còn thiếu (chưa ký / thiếu CCCD) đổi màu họ tên -->
-            <button type="button" class="dl-mo" :class="{ 'con-thieu': conThieu(r).length }" :title="cauReChuot(r) || undefined" @click="phat('mo', r.id)">
-              <!-- loại đơn viết tắt (Đất ở / NN / NNNT) cuối hàng họ tên — 12/11/2026, người dùng: "hiển thị loại đơn nữa, có thể viết tắt"; không ghi thôn, giờ lưu -->
-              <span class="dl-ten">
-                <strong>{{ r.ho_ten || '(chưa có họ tên)' }}</strong>
-                <template v-for="l in [nhanLoaiDon(r.mau)]" :key="'loai'"><small v-if="l" class="dl-loai" :title="`Loại đơn: ${l.day_du}`">{{ l.ngan }}</small></template>
-              </span>
-              <span v-if="nhanThua(r)">{{ nhanThua(r) }}</span>
-              <template v-for="k in [nhanKhop(r)]" :key="'khop'">
-                <small v-if="k" class="dl-khop" :title="k.cau">
-                  <em v-if="k.co" :class="{ 'text-success': r.khop }">{{ k.co }}</em><template v-if="k.co && k.khong"> · </template><em v-if="k.khong" :class="{ 'text-error': r.khong_khop }">{{ k.khong }}</em>
-                </small>
-              </template>
-              <!-- ngày (chỉ kết quả tìm có) và nhãn đã sửa: dòng dưới, có thì mới hiện -->
-              <small v-if="r.nhan_ngay || r.da_sua">{{ [r.nhan_ngay, r.da_sua ? 'đã sửa' : ''].filter(Boolean).join(' · ') }}</small>
-            </button>
+      </UContextMenu>
+    </template>
+    <template #day>
+      <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn trên mọi ngày</template>
+      <template v-else-if="d">
+        <span>{{ d.tong.don }} đơn · {{ d.tong.thua }} thửa</span>
+        <span v-if="d.tong.thieu_cccd" class="thieu" title="Đơn lưu chưa có ảnh CCCD — mở đơn, chụp / chọn file thẻ rồi Lưu vào hồ sơ">thiếu CCCD: {{ d.tong.thieu_cccd }}</span>
+        <UTooltip v-if="d.ds.length" :text="GOI_Y_IN_NGAY">
+          <UButton :label="NUT_IN_NGAY" :icon="bieuTuong('print')" color="neutral" variant="ghost" size="xs" :loading="inNgay.dang.value" @click="inNgay.chay()" />
+        </UTooltip>
+      </template>
+    </template>
+    <template #sau>
+      <DoiChieuChu v-if="moDoiChieu" v-model:open="moDoiChieu" />
+
+      <UModal :open="!!hoiXoa" title="Xóa đơn đã lưu" :ui="{ content: 'max-w-md' }" @update:open="(v: boolean) => { if (!v) hoiXoa = null }">
+        <template #body>
+          <div v-if="hoiXoa" class="flex flex-col gap-2 text-sm">
+            <p>Xóa đơn của <b>{{ hoiXoa.ho_ten || '(chưa có họ tên)' }}</b> — <code>{{ hoiXoa.ma }}</code> (thôn {{ hoiXoa.thon }})?</p>
+            <p class="text-xs text-[var(--gtdd-chu-phu)]">Hồ sơ rời khỏi thư mục đơn đã ký của thôn, dòng báo cáo của nó trong phiên đơn ĐKĐĐ đặt Loại bỏ. Không xóa hẳn: file cũ dời vào thư mục _cu_ của đơn trong sổ đơn đã lưu.</p>
           </div>
-          </UContextMenu>
-        </div>
-        <div class="dl-day">
-          <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn trên mọi ngày</template>
-          <template v-else>
-            <span>{{ d.tong.don }} đơn · {{ d.tong.thua }} thửa</span>
-            <span v-if="d.tong.thieu_cccd" class="thieu" title="Đơn lưu chưa có ảnh CCCD — mở đơn, chụp / chọn file thẻ rồi Lưu vào hồ sơ">thiếu CCCD: {{ d.tong.thieu_cccd }}</span>
-            <UTooltip v-if="d.ds.length" :text="GOI_Y_IN_NGAY">
-              <UButton :label="NUT_IN_NGAY" :icon="bieuTuong('print')" color="neutral" variant="ghost" size="xs" :loading="inNgay.dang.value" @click="inNgay.chay()" />
-            </UTooltip>
-          </template>
-        </div>
-      </template>
-    </div>
-
-    <div v-if="!thu" class="dl-khe" :title="KEO_RONG" @pointerdown="keo" @dblclick="datRong(RONG_COT_MAC_DINH)" />
-
-    <DoiChieuChu v-if="moDoiChieu" v-model:open="moDoiChieu" />
-
-    <UModal :open="!!hoiXoa" title="Xóa đơn đã lưu" :ui="{ content: 'max-w-md' }" @update:open="(v: boolean) => { if (!v) hoiXoa = null }">
-      <template #body>
-        <div v-if="hoiXoa" class="flex flex-col gap-2 text-sm">
-          <p>Xóa đơn của <b>{{ hoiXoa.ho_ten || '(chưa có họ tên)' }}</b> — <code>{{ hoiXoa.ma }}</code> (thôn {{ hoiXoa.thon }})?</p>
-          <p class="text-xs text-[var(--gtdd-chu-phu)]">Hồ sơ rời khỏi thư mục đơn đã ký của thôn, dòng báo cáo của nó trong phiên đơn ĐKĐĐ đặt Loại bỏ. Không xóa hẳn: file cũ dời vào thư mục _cu_ của đơn trong sổ đơn đã lưu.</p>
-        </div>
-      </template>
-      <template #footer>
-        <div class="flex w-full gap-2">
-          <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="hoiXoa = null" />
-          <UButton :label="NUT_XOA" color="error" class="flex-1 justify-center" :loading="xoa.dang.value" @click="xoa.chay()" />
-        </div>
-      </template>
-    </UModal>
-  </div>
+        </template>
+        <template #footer>
+          <div class="flex w-full gap-2">
+            <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="hoiXoa = null" />
+            <UButton :label="NUT_XOA" color="error" class="flex-1 justify-center" :loading="xoa.dang.value" @click="xoa.chay()" />
+          </div>
+        </template>
+      </UModal>
+    </template>
+  </CotTheoNgay>
 </template>
-
-<style scoped>
-/* Cao theo khung form / xem trước bên cạnh (flex stretch): nội dung đặt tuyệt đối để danh sách dài cuộn bên trong, không đẩy cao cả hàng */
-.dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
-.dl-cot.thu { flex-basis: 44px; }
-/* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung form (như .tn-khe của trang Tiếp nhận) */
-.dl-khe { position: absolute; top: 0; bottom: 0; right: -12px; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
-.dl-khe::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: #d9d9d9; }
-.dl-khe:hover::after { background: #0d0d0d; }
-.dl-trong { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px 0; overflow: hidden; }
-.dl-ray { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; }
-.dl-so { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #0d0d0d; color: #fff; font-size: 12px; text-align: center;
-  font-variant-numeric: tabular-nums; }
-.dl-muc { margin: 6px 0 0 8px; font-size: 12px; font-weight: 600; color: #8f8f8f; }
-.dl-ngay-ds { display: flex; flex: 0 1 auto; flex-direction: column; gap: 2px; max-height: 30%; overflow-y: auto; }
-.dl-ngay { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 14px; text-align: left; }
-.dl-ngay:hover { background: #f4f4f4; }
-.dl-ngay strong { font-weight: 500; font-variant-numeric: tabular-nums; }
-.dl-ngay em { margin-left: auto; font-style: normal; color: #8f8f8f; }
-.dl-ngay.chon, .dl-ngay.chon:hover { background: #0d0d0d; color: #fff; }
-.dl-ngay.chon em { color: #fff; }
-.dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
-.dl-trong-chu { padding: 10px 8px; font-size: 13px; line-height: 1.4; color: var(--gtdd-chu-phu); }
-.dl-hang { display: flex; border-radius: 8px; }
-.dl-hang:hover { background: #f4f4f4; }
-.dl-hang.chon { background: #ececec; }
-.dl-mo { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; padding: 7px 10px; text-align: left; font-size: 13px; }
-.dl-mo strong, .dl-mo span, .dl-mo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dl-mo strong { font-weight: 500; font-size: 14px; }
-.dl-mo.con-thieu strong { color: #c2410c; }
-.dl-mo span { color: #5d5d5d; font-variant-numeric: tabular-nums; }
-.dl-mo .dl-ten { display: flex; align-items: baseline; gap: 8px; color: inherit; }
-.dl-ten strong { flex: 1 1 0; min-width: 0; }
-.dl-ten small { flex: none; }
-.dl-ten .dl-loai { padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 999px; font-size: 11px; color: #5d5d5d; }
-.dl-mo small { font-size: 12px; color: #8f8f8f; }
-.dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
-.thieu { color: #c2410c; }
-.dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 40px; padding: 4px 8px;
-  border-top: 1px solid #ececec; font-size: 13px; }
-@media (max-width: 859px) {
-  .dl-cot { flex: none; height: 300px; }
-  .dl-cot.thu { height: 44px; }
-  .dl-khe { display: none; }
-  .dl-ray { flex-direction: row; padding: 4px 8px; }
-}
-</style>

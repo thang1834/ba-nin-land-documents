@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { nhanTripod } from '../src/components/tiep_nhan/tripod'
 import {
-  cauChuyen, cauThuHoi, dauHoSo, type DsTt, duongAnhTrang, goiYMa, type HoSoTt, khoaAnh, maHien, nhanPhuHoSo, nhanKetQua, nhanNgay, trangChoKhung,
+  cauChuyen, cauThuHoi, dauHoSo, demNhom, type DsTt, duongAnhTrang, goiYMa, type HoSoTt, khoaAnh, maHien, nhanPhuHoSo, nhanKetQua, nhanNgay, nhomHoSo, trangChoKhung,
   trangLa, type TrangTt, tripodTuMayChu,
 } from '../src/components/tiep_nhan/trung-tam'
 
@@ -96,5 +96,15 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
     const nan = { ...t, goc: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]] as [number, number][] }
     expect(duongAnhTrang(10, nan, 1600)).not.toBe(a)
     expect(duongAnhTrang(10, nan, 1600, true)).toBe('/api/v1/tiep-nhan/10/trang/28/anh?canh=1600&nan=false&v=0')
+  })
+
+  it('nút lọc: nhóm theo đúng thứ tự dấu hàng, chỉ nhóm có hồ sơ, kèm số', () => {
+    expect(nhomHoSo(hs({ trang_thai: 'dang_chup', muc: 'kiem' }))).toBe('dang_chup')
+    expect(nhomHoSo(hs({ trang_thai: 'da_chuyen' }))).toBe('da_chuyen')
+    expect(nhomHoSo(hs({ muc: 'kiem' }))).toBe('kiem')
+    expect(nhomHoSo(hs())).toBe('cho')
+    const n = demNhom([hs({ muc: 'loi' }), hs(), hs({ trang_thai: 'dang_chup' }), hs({ trang_thai: 'dang_chup' })])
+    expect(n).toEqual([{ nhom: 'dang_chup', ten: 'Đang chụp', so: 2 }, { nhom: 'loi', ten: 'Lỗi', so: 1 }, { nhom: 'cho', ten: 'Chờ chuyển', so: 1 }])
+    expect(demNhom([])).toEqual([])
   })
 })
