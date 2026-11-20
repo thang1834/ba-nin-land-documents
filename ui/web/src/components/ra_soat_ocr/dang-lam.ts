@@ -12,29 +12,28 @@ export interface ViTriLam { phien_ocr_id: number; bang: string; ma_ho_so: string
 export const NHIP_MS = 20_000
 export const GOM_MS = 400
 
-function themTen(m: Map<string, string[]>, khoa: string, ten: string) {
-  const ds = m.get(khoa)
-  if (!ds) m.set(khoa, [ten])
-  else if (!ds.includes(ten)) ds.push(ten)
-}
-/** Mã phiên → tên người khác đang làm (không trùng). */
-export function theoPhien(ds: NguoiDangLam[]): Map<string, string[]> {
-  const m = new Map<string, string[]>()
-  for (const n of ds) themTen(m, n.phien, n.ten)
-  return m
-}
-/** Mã hồ sơ → tên người khác đang làm, trong đúng (phiên, bảng) đang xem. */
-export function theoHoSoLam(ds: NguoiDangLam[], phien: string, bang: string): Map<string, string[]> {
-  const m = new Map<string, string[]>()
-  for (const n of ds) if (n.phien === phien && n.bang === bang) themTen(m, n.ma_ho_so, n.ten)
-  return m
+/** Một người khác đang làm, gộp các tab của họ (hồ sơ không trùng, theo thứ tự xuất hiện) — một hình tròn (AvatarDangLam.vue). */
+export interface NguoiNhom { id: number; ten: string; ho_so: string[] }
+/** Người khác thỏa `loc`, mỗi người một mục. */
+export function nhomNguoi(ds: NguoiDangLam[], loc: (n: NguoiDangLam) => boolean): NguoiNhom[] {
+  const m = new Map<number, NguoiNhom>()
+  for (const n of ds) {
+    if (!loc(n)) continue
+    let x = m.get(n.nguoi_dung_id)
+    if (!x) m.set(n.nguoi_dung_id, (x = { id: n.nguoi_dung_id, ten: n.ten, ho_so: [] }))
+    if (!x.ho_so.includes(n.ma_ho_so)) x.ho_so.push(n.ma_ho_so)
+  }
+  return [...m.values()]
 }
 /** "An" · "An, Bình" · "An, Bình +2". */
 export function gopTen(ten: string[], toiDa = 2): string {
   return ten.slice(0, toiDa).join(', ') + (ten.length > toiDa ? ` +${ten.length - toiDa}` : '')
 }
-/** Hậu tố nhãn ô Phiên / Hồ sơ: " · 👤 An, Bình" ('' khi không ai). */
-export const hauToNguoi = (ten: string[] | undefined) => (ten?.length ? ` · 👤 ${gopTen(ten)}` : '')
+// màu hình tròn theo người (cùng người cùng màu ở mọi chỗ, như Google Docs); chữ trắng đọc được trên cả nền sáng lẫn tối
+const MAU = ['#2563eb', '#16a34a', '#db2777', '#9333ea', '#ea580c', '#0891b2', '#ca8a04', '#dc2626']
+export const mauNguoi = (id: number) => MAU[Math.abs(id) % MAU.length]!
+/** Chữ trong hình tròn: chữ cái đầu của tên gọi (từ cuối — "Nguyễn Văn An" → "A"), in hoa. */
+export const chuCai = (ten: string) => (ten.trim().split(/\s+/).pop() ?? '').charAt(0).toLocaleUpperCase('vi') || '?'
 
 /** pagehide: xóa mục của tab trên máy chủ bằng fetch keepalive (lúc này không chờ được gì) → đã gửi chưa. */
 export function roiKhiDong(diaBanId: number | null, tab: string, p: PhienTrungTam | null, goi: typeof fetch = (...a) => fetch(...a)): boolean {
