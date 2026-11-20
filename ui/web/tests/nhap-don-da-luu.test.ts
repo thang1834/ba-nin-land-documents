@@ -6,7 +6,10 @@ import { LoiApi } from '../src/api/client'
 import {
   cauReChuot, conThieu, docRongCot, ghiRongCot, kepRongCot, KHOA_RONG_COT, nhanKhop, nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, RONG_COT_MAX, RONG_COT_MIN,
 } from '../src/components/nhap_don/da-luu'
-import { boDongTrongCuoi, CAU_KHONG_FORM, dongTrong, KHAC_CU, mucMau, quenDonNho, taoDon, type MacDinh, type MoDaLuu, type PhienDon } from '../src/components/nhap_don/don'
+import {
+  boDongTrongCuoi, CAU_KHONG_FORM, dongTrong, KHAC_CU, mucMau, NGUON_GOC_DAT_O, NGUON_GOC_NONG_NGHIEP, quenDonNho, taoDon, type MacDinh, type MoDaLuu,
+  type PhienDon,
+} from '../src/components/nhap_don/don'
 
 const MD: MacDinh = { dia_ban: 't/p', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11', dia_chi_thon: ['Thôn A, p, t'], dia_chi_mac_dinh: '',
   loai_dat: { dat_o: [['ONT', 'Đất ở nông thôn']], nn1: [], nnN: [] }, loai_dat_mac_dinh: { dat_o: 'ONT', nn1: '', nnN: '' }, thoi_han: [],
@@ -52,7 +55,8 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(t.f.ho_ten).toBe('Nguyễn Văn Sửa Tay')
     expect(t.f.dia_chi).toBe('Số 1')                                         // đơn lưu bằng bản cũ: mục Khác → chữ gõ tay kèm (doiFormCu)
     expect(t.f.gt).toEqual(['CCCD', 'Sổ hộ khẩu', ''])                       // bù đủ ba ô giấy tờ
-    expect(t.f.bang[0]).toEqual({ thua: '5', to: '9', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', nguon_goc: '' })   // bù ô thiếu
+    // bù ô thiếu; thời hạn / nguồn gốc còn trống của thửa đã có tờ + thửa nhận mặc định (20/11/2026)
+    expect(t.f.bang[0]).toEqual({ thua: '5', to: '9', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: 'Lâu dài', nguon_goc: NGUON_GOC_NONG_NGHIEP })
     expect(t.f.bang).toHaveLength(1)                                         // 12/11/2026: đơn đã lưu không bù dòng trống — thêm thửa thì ＋ Thêm dòng
     t.themDong()
     expect(t.f.bang).toHaveLength(2)
@@ -99,7 +103,8 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
   })
 
   it('daGo: form trống → chưa gõ; có chữ, có thửa hay có ảnh → đã gõ; đơn đã lưu vừa nạp → chưa đổi, tra phân loại không điền đè ô đã lưu', async () => {
-    const luu = { mau: 'nnN', ho_ten: 'A', bang: [{ thua: '5', to: '9' }], loai: { dat_o: [], nn1: [], nnN: [] } }
+    const luu = { mau: 'nnN', ho_ten: 'A', bang: [{ thua: '5', to: '9', dien_tich: '80', thoi_han: 'Lâu dài', nguon_goc: 'Nhà nước giao đất' }],
+      loai: { dat_o: [], nn1: [], nnN: [] } }
     const p0 = { ...phien('p0'), rev: 0, anh: {} }                            // phiên đơn mới của máy chủ: chưa có ảnh nào
     const coThua = { co_buoc1: true, loi: '', thua: [{ to: '9', thua: '5', co: true, tdp: '', sheet: '', chu: '', dien_tich: '120,5', loai_dat: 'LUC' }] }
     const api = {
@@ -131,8 +136,8 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     await xa()
     expect(await t.moDaLuu('20261111_090000_abcd')).toBe(true)
     expect(t.daGo()).toBe(false)                                             // vừa nạp: chưa đổi gì
-    await t.traThua()                                                        // thửa 9/5 có trong phân loại (DT 120,5, LUC): ô đã lưu để trống giữ trống
-    expect([t.f.bang[0]!.dien_tich, t.f.bang[0]!.loai_dat]).toEqual(['', ''])
+    await t.traThua()                                                        // thửa 9/5 có trong phân loại (DT 120,5, LUC): ô đã lưu giữ nguyên, Mục đích để trống giữ trống
+    expect([t.f.bang[0]!.dien_tich, t.f.bang[0]!.loai_dat]).toEqual(['80', ''])
     t.themDong()                                                             // dòng trống cuối bảng không tính
     expect(t.daGo()).toBe(false)
     t.f.ho_ten = 'B'
@@ -144,7 +149,41 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     t.f.bang[0]!.thua = '6'                                                  // đổi thửa của dòng đã lưu: lại tự điền như đơn mới
     coThua.thua[0]!.thua = '6'
     await t.traThua()
-    expect([t.f.bang[0]!.dien_tich, t.f.bang[0]!.loai_dat]).toEqual(['120,5', 'LUC'])
+    expect([t.f.bang[0]!.dien_tich, t.f.bang[0]!.loai_dat]).toEqual(['80', 'LUC'])          // diện tích đã gõ giữ nguyên
+  })
+
+  it('20/11/2026: đơn đã lưu / đơn điện thoại còn ô trống → Diện tích theo danh sách phân loại, Thời hạn Lâu dài, Nguồn gốc theo loại đơn; đơn mới: gõ đủ tờ + thửa mới điền, đổi loại đơn đổi nguồn gốc, ô đã gõ giữ', async () => {
+    const luu = { mau: 'nnN', ho_ten: 'A', bang: [{ thua: '5', to: '9' }, { thua: '6', to: '9', thoi_han: '-/-', nguon_goc: 'Nhận thừa kế' }],
+      loai: { dat_o: [], nn1: [], nnN: [] } }
+    const coThua = { co_buoc1: true, loi: '', thua: [{ to: '9', thua: '5', co: true, tdp: '', sheet: '', chu: '', dien_tich: '120,5', loai_dat: 'LUC' },
+      { to: '9', thua: '6', co: true, tdp: '', sheet: '', chu: '', dien_tich: '75', loai_dat: 'LUC' }] }
+    const api = {
+      get: <T,>(url: string) => Promise.resolve((url.includes('mac-dinh') ? MD : { ...phien('p0'), rev: 0, anh: {} }) as unknown as T),
+      post: <T,>(url: string, than?: unknown) => Promise.resolve((url.endsWith('/da-luu/mo')
+        ? { id: (than as { id: string }).id, ma: 'M', thon: 'A', mau: 'nnN', form: luu, luu_luc: '', phien: { ...phien('pcu'), rev: 3 } }
+        : url.endsWith('/thua') ? coThua : { html: '<p>x</p>', ten_file: 'a.docx' }) as unknown as T),
+    }
+    const t = taoDon(api, {})
+    await t.napMacDinh(false)
+    await xa()
+    expect([t.f.thoi_han, t.f.nguon_goc, t.daGo()]).toEqual(['', '', false])          // form trống: không điền gì, chưa tính là đã gõ
+    Object.assign(t.f, { to: '9', thua: '5' })
+    await nextTick()
+    expect([t.f.thoi_han, t.f.nguon_goc]).toEqual(['Lâu dài', NGUON_GOC_DAT_O])        // đơn đất ở: có thu tiền
+    t.f.mau = 'nn1'
+    await nextTick()
+    expect(t.f.nguon_goc).toBe(NGUON_GOC_NONG_NGHIEP)                                  // đổi sang nông nghiệp: không thu tiền
+    t.f.nguon_goc = 'Nhận chuyển nhượng'
+    t.f.mau = 'dat_o'
+    await nextTick()
+    expect(t.f.nguon_goc).toBe('Nhận chuyển nhượng')                                    // người đã gõ: giữ
+    t.donMoi()
+    await xa()
+    expect(await t.moDaLuu('dl')).toBe(true)
+    await t.traThua()
+    const r = t.f.bang.map(x => [x.dien_tich, x.loai_dat, x.thoi_han, x.nguon_goc])
+    expect(r).toEqual([['120,5', '', 'Lâu dài', NGUON_GOC_NONG_NGHIEP], ['75', '', '-/-', 'Nhận thừa kế']])   // Mục đích để trống lúc lưu giữ trống
+    expect(t.daGo()).toBe(true)                                                         // đơn có thay đổi — Lưu để in lại
   })
 
   it('boDongTrongCuoi:bỏ dòng chưa nhập ở cuối bảng (chỉ có địa chỉ điền sẵn), giữ dòng trống ở giữa; không còn dòng nào → một dòng trống', () => {

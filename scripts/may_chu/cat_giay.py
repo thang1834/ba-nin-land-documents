@@ -11,7 +11,15 @@ Bỏ (giữ nguyên toàn ảnh, ghi lý do) khi không chắc — cắt sai m�
 
 Tìm vật trên ảnh thu về CAT_PX bằng ba mặt nạ lần lượt (giấy sáng hơn nền — Otsu độ sáng; khác màu dải mép ảnh; cạnh Canny), mặt nạ
 đầu tiên cho tứ giác qua mọi phép kiểm thì dùng. Hàm thu nhỏ / khác màu nền / cạnh / xếp góc dùng lại của cccd.py (cắt thẻ CCCD).
-Chỉ cắt trang GCN — GT (thẻ nhỏ trên nền) để nguyên. Ảnh gốc giữ cạnh ảnh đã cắt (`GCN <n>.goc.jpg`, kho_tam.them_trang)."""
+Chỉ cắt trang GCN — GT (thẻ nhỏ trên nền) để nguyên. Ảnh gốc giữ cạnh ảnh đã cắt (`GCN <n>.goc.jpg`, kho_tam.them_trang).
+
+Máy chủ trung tâm tự dò 4 góc khi nhận trang (goc_tu_do) dùng cách khác — tim_gcn (20/11/2026), học từ cách tìm thẻ CCCD (cccd.tim_the):
+sinh nhiều khung ứng viên (đường viền của vùng sáng / vùng sáng + đỏ bìa ở ba ngưỡng, có và không cắt chỗ dính hẹp; tứ giác ghép từ
+đoạn thẳng LSD và bốn mép khung ảnh), chấm điểm từng khung theo mép thật (dọc mỗi cạnh: phía trong là giấy, phía ngoài không phải
+giấy và chênh màu rõ), tỉ lệ cuốn sổ / trang ~ 1,41 sau khi khử phối cảnh, đủ lớn; trong các khung gần điểm cao nhất lấy khung lớn nhất
+(cả cuốn mở đôi chứ không một trang, kể cả bìa đỏ). Ảnh thật 20/11/2026: cách cũ (tim_giay — một vật lớn nhất, hỏng một phép là bỏ)
+chỉ 4/14 trang GCN ra góc; giấy viết tay cạnh cuốn sổ dính vào mặt nạ kéo một góc ra tận góc khung ảnh, sổ bìa đỏ chỉ bắt được nửa
+trang trắng, sổ đặt trên bàn phím laptop."""
 
 import sys
 
@@ -36,11 +44,6 @@ VAT_NGOAI = 0.15                # ngoài tứ giác ≥ 15 % khác màu nền: c
 MAT_DO_NGOAI = 0.005           # … và ≥ 0,5 % điểm ảnh: còn chữ / giấy ngoài khung (trang quét mở đôi đo 13/11/2026: 1 %)
 NOI = 0.015                    # nới tứ giác 1,5 % ra ngoài trước khi nắn
 TU_DO_TOI_DA = 0.9             # goc_tu_do: khung phủ ≥ 90 % ảnh — ảnh đã cắt sẵn (app cắt theo giấy), không đặt góc
-GIONG_GIAY = 20.0              # goc_tu_do: ΔE Lab tới màu giấy trong khung dưới mức này: giống giấy (_con_ngoai có lab)
-DO_BIA = 30.0                  # goc_tu_do: a* (Lab của OpenCV, trừ 128) trên mức này: đỏ bìa GCN
-GOC_TRONG = 0.06               # goc_tu_do: ô đo màu góc cách góc 6 % đường về tâm tứ giác (_goc_la_giay)
-GOC_GIAY = 40.0                # goc_tu_do: ô góc lệch màu giấy từ mức này (ΔE Lab): góc nằm trên nền, không phải giấy
-GAN_KHUNG = 0.01               # goc_tu_do: cạnh tứ giác cách mép khung dưới 1 % cạnh dài — cạnh do khung cắt (_tren_khung)
 LECH_TI_LE_THE = 0.04          # goc_tu_do: ảnh GT lệch tỉ lệ thẻ 85,6 : 54 dưới 4 % — app đã cắt thẻ, không dò lại
 
 LY_DO = {
@@ -53,7 +56,6 @@ LY_DO = {
     'cham_mep': 'tờ giấy chạm mép khung ảnh',
     'mep_mo': 'mép tờ giấy không rõ',
     'con_ngoai': 'ngoài khung còn chữ hoặc trang khác',
-    'goc_nen': 'góc khung nằm trên nền',
 }
 
 
@@ -108,15 +110,11 @@ def _ti_le_chenh(lab, q):
     return ra
 
 
-def _con_ngoai(canh, kc, q, lab=None):
+def _con_ngoai(canh, kc, q):
     """Ngoài tứ giác (trừ dải DAI_NGOAI quanh nó) chưa phải chỉ có nền: còn nhiều nét cạnh — chữ, khung bảng của trang khác (mật độ
     cạnh Canny ngoài ≥ TI_NGOAI × mật độ trong và ≥ MAT_DO_NGOAI), hay một mảng khác màu nền (≥ VAT_NGOAI phần ngoài khác màu dải mép
     ảnh quá NGUONG_NEN). Bắt trang GCN mở đôi mà chỉ một trang tách được khỏi nền (bìa đỏ trên nền sáng, trang chữ trắng trên nền
-    tối), hay khung bảng in bên trong tờ giấy.
-    Có `lab` (goc_tu_do, cho_cham): hai phép trên bắt nhầm vân gỗ / chỗ sáng của mặt bàn, chuột cạnh tờ giấy (ảnh thật 19/11/2026: phần
-    ngoài khác màu nền 10–66 % ở ảnh khung đúng) — thay bằng: ngoài khung còn ≥ VAT_NGOAI giống màu giấy bên trong (ΔE Lab dưới
-    GIONG_GIAY — trang kia của cuốn mở đôi) hoặc đỏ đậm (a* trên DO_BIA — bìa đỏ GCN). Ảnh thật: khung đúng ≤ 3 % / 0 %, khung chỉ một
-    trang cạnh bìa đỏ 47 % đỏ. Bên trong khung đỏ (chỉ bắt được bìa, trang trắng lẫn vào nền sáng) cũng tính là còn ngoài."""
+    tối), hay khung bảng in bên trong tờ giấy."""
     cv2, np = THE._cv()
     h, w = canh.shape
     m = np.zeros((h, w), np.uint8)
@@ -125,48 +123,14 @@ def _con_ngoai(canh, kc, q, lab=None):
     trong, ngoai = cv2.erode(m, k) > 0, cv2.dilate(m, k) == 0
     if ngoai.sum() < 0.05 * h * w or not trong.any():
         return False
-    if lab is not None:
-        mau = np.median(lab[trong], 0)
-        if mau[1] - 128 > DO_BIA:                 # khung chỉ là bìa đỏ (trang trắng lẫn vào nền sáng)
-            return True
-        giay = np.linalg.norm(lab[ngoai] - mau, axis=1) < GIONG_GIAY
-        do = lab[ngoai][:, 1] - 128 > DO_BIA
-        return float(giay.mean()) >= VAT_NGOAI or float(do.mean()) >= VAT_NGOAI
     if float((kc[ngoai] > NGUONG_NEN).mean()) >= VAT_NGOAI:
         return True
     mat_ngoai, mat_trong = float(canh[ngoai].mean()), float(canh[trong].mean())
     return mat_ngoai >= MAT_DO_NGOAI and mat_ngoai >= TI_NGOAI * mat_trong
 
 
-def _goc_la_giay(lab, q):
-    """Ngay bên trong mỗi góc của q (GOC_TRONG đường về tâm, ô 9 × 9 điểm) màu gần màu giấy (trung vị trong tứ giác) dưới GOC_GIAY ΔE —
-    bắt góc bị kéo ra mặt bàn khi dải nền sáng dính vào mặt nạ giấy (ảnh thật 19/11/2026: một góc nằm trên mặt gỗ)."""
-    cv2, np = THE._cv()
-    h, w = lab.shape[:2]
-    m = np.zeros((h, w), np.uint8)
-    cv2.fillConvexPoly(m, np.rint(q).astype(np.int32), 1)
-    mau = np.median(lab[m > 0], 0)
-    tam = q.mean(0)
-    for c in q:
-        x, y = np.rint(c + (tam - c) * GOC_TRONG).astype(int)
-        o = lab[max(y - 4, 0):y + 5, max(x - 4, 0):x + 5].reshape(-1, 3)
-        if not len(o) or np.linalg.norm(np.median(o, 0) - mau) >= GOC_GIAY:
-            return False
-    return True
-
-
-def _tren_khung(a, b, w, h):
-    """Cạnh a→b nằm dọc một mép khung ảnh (cả hai đầu cách mép đó dưới GAN_KHUNG cạnh dài) — cạnh do khung cắt, không phải mép giấy."""
-    e = GAN_KHUNG * max(h, w)
-    return ((a[0] <= e and b[0] <= e) or (a[1] <= e and b[1] <= e) or (a[0] >= w - 1 - e and b[0] >= w - 1 - e)
-            or (a[1] >= h - 1 - e and b[1] >= h - 1 - e))
-
-
-def _xet(mat_na, lab, canh, kc, cho_cham=False):
-    """Một mặt nạ → (4 góc trên ảnh nhỏ, '') hoặc (None, mã lý do). cho_cham (goc_tu_do): tờ giấy chạm tối đa hai mép khung vẫn nhận
-    (cuốn GCN mở đôi kín bề cao ảnh, hai bên còn nền; dây cáp / dải gỗ sáng dính vào mép giấy) — cạnh nằm dọc mép khung bỏ khỏi phép so
-    màu hai phía, cần ít nhất hai cạnh thật; góc khung phải nằm trên giấy (_goc_la_giay); ngoài khung chỉ xét mảng giống màu giấy / đỏ
-    bìa (_con_ngoai có lab)."""
+def _xet(mat_na, lab, canh, kc):
+    """Một mặt nạ → (4 góc trên ảnh nhỏ, '') hoặc (None, mã lý do)."""
     cv2, np = THE._cv()
     h, w = mat_na.shape
     dien_tich = float(h * w)
@@ -179,25 +143,22 @@ def _xet(mat_na, lab, canh, kc, cho_cham=False):
     le = SAT_MEP * max(h, w)
     x, y, bw, bh = cv2.boundingRect(vat[0])
     cham = sum((x <= le, y <= le, x + bw >= w - 1 - le, y + bh >= h - 1 - le))
-    if cham and (not cho_cham or cham > 2):
+    if cham:
         return None, 'cham_mep'
     q, ly_do = _tu_giac(vat[0])
     if q is None:
         return None, ly_do
-    if cho_cham and not _goc_la_giay(lab, q):
-        return None, 'goc_nen'
-    tren = [cham and _tren_khung(q[i], q[(i + 1) % 4], w, h) for i in range(4)]
-    chenh = [c for c, t in zip(_ti_le_chenh(lab, q), tren) if not t]
-    if len(chenh) < 2 or sum(chenh) / len(chenh) < NGUONG_MEP or min(chenh) < NGUONG_MEP_CANH:
+    chenh = _ti_le_chenh(lab, q)
+    if sum(chenh) / 4 < NGUONG_MEP or min(chenh) < NGUONG_MEP_CANH:
         return None, 'mep_mo'
-    if _con_ngoai(canh, kc, q, lab if cho_cham else None):
+    if _con_ngoai(canh, kc, q):
         return None, 'con_ngoai'
     return q, ''
 
 
-def tim_giay(img, cho_cham=False):
+def tim_giay(img):
     """Ảnh BGR → (4 góc tờ giấy trên ảnh gốc, float32, xếp vòng trên-trái → dưới-trái; '') hoặc (None, mã lý do — LY_DO). Lý do trả
-    về là của mặt nạ đầu tiên thấy được vật (mặt nạ sau chỉ thấy cạnh vụn thì không che lý do có nghĩa hơn). cho_cham: _xet."""
+    về là của mặt nạ đầu tiên thấy được vật (mặt nạ sau chỉ thấy cạnh vụn thì không che lý do có nghĩa hơn)."""
     cv2, np = THE._cv()
     h, w = img.shape[:2]
     k = min(1.0, CAT_PX / max(h, w))
@@ -207,7 +168,7 @@ def tim_giay(img, cho_cham=False):
     kc = THE._kc_nen(nho)
     ly_do = ''
     for m in _mat_na(nho, kc):
-        q, ld = _xet(m, lab, canh, kc, cho_cham)
+        q, ld = _xet(m, lab, canh, kc)
         if q is not None:
             return (q / k).astype('float32'), ''
         if not ly_do or ly_do == 'khong_thay':
@@ -255,12 +216,233 @@ def _noi(q, w, h):
     return q
 
 
+# ---------------------------------------------------------------- tim_gcn: khung cuốn GCN cho goc_tu_do (20/11/2026)
+GCN_PX = 1000                  # dò trên ảnh thu về cạnh dài này
+GCN_TY_LE = 1.41               # tỉ lệ cuốn mở đôi / một trang (~ A4 ngang / dọc; ảnh thật 1,38–1,47)
+GCN_CHENH = 16.0               # chênh màu Lab hai phía cạnh để một điểm tính là mép thật
+GCN_DIEM_MIN = 0.55            # khung tốt nhất dưới mức này: không chắc, không đặt góc (ảnh thật: khung đúng 0,62–0,97; ảnh màn hình
+                               # laptop mờ 0,45)
+GCN_GAN_TOT = 0.75             # khung có điểm ≥ 75 % điểm cao nhất: lấy khung lớn nhất trong số đó (cả cuốn chứ không một trang)
+GCN_CANH_MIN = 0.45            # một cạnh có dưới 45 % điểm là mép thật: bỏ khung (lọc nhanh khung đoạn thẳng)
+GCN_DIEN_TICH = 0.08           # khung nhỏ hơn 8 % ảnh: không phải cuốn sổ
+GCN_BUOC = 2.0                 # bước lấy mẫu dọc cạnh (điểm ảnh, ảnh nhỏ)
+GCN_BO_DAU = 0.06              # bỏ 6 % mỗi đầu cạnh khi đo (góc giấy quăn, sai số góc)
+GCN_SANG = 0.7                 # giấy: độ sáng ≥ 70 % phân vị 95 độ sáng ảnh, sắc độ ≤ GCN_SAC …
+GCN_SAC = 30.0
+GCN_DO = 22.0                  # … hoặc đỏ bìa: a* ≥ 22, L ≥ 50 (thang Lab của OpenCV)
+
+
+def _la_giay(lab):
+    """Mặt nạ điểm ảnh trông như giấy GCN: trắng / hồng nhạt đủ sáng so với chỗ sáng nhất ảnh, hoặc đỏ bìa. Mặt bàn gỗ, bàn phím laptop
+    (L ~ 30–80 trên ~200 của giấy) không qua."""
+    _, np = THE._cv()
+    L, a, b = lab[..., 0], lab[..., 1] - 128, lab[..., 2] - 128
+    return (((L >= GCN_SANG * np.percentile(L, 95)) & (np.hypot(a, b) <= GCN_SAC)) | ((a >= GCN_DO) & (L >= 50)))
+
+
+class _DoMep:
+    """Đo mép giấy dọc pháp tuyến: điểm trong cách cạnh d px là giấy, điểm ngoài không phải giấy, hai điểm chênh màu ≥ GCN_CHENH."""
+
+    def __init__(self, lab, giay):
+        self.lab, self.giay = lab, giay
+        self.H, self.W = lab.shape[:2]
+        self.d = max(5.0, 0.012 * min(self.H, self.W))
+
+    def mau(self, P, N):
+        """Điểm P (n × 2), pháp tuyến hướng vào giấy N → 4 mảng: mép thật, đo được (hai điểm trong ảnh), điểm ngoài trong ảnh, sát
+        trong cạnh (2 px) là giấy."""
+        _, np = THE._cv()
+        H, W = self.H, self.W
+        trong, ngoai = np.rint(P + N * self.d).astype(int), np.rint(P - N * self.d).astype(int)
+        vt = (trong[:, 0] >= 0) & (trong[:, 1] >= 0) & (trong[:, 0] < W) & (trong[:, 1] < H)
+        vn = (ngoai[:, 0] >= 0) & (ngoai[:, 1] >= 0) & (ngoai[:, 0] < W) & (ngoai[:, 1] < H)
+        hl = vt & vn
+        # điểm ngoài thứ hai xa gấp 3: nền thật còn kéo dài, dòng chữ / vạch kẻ đậm trong trang thì hết ngay (lại là giấy)
+        xa = np.rint(P - N * 3 * self.d).astype(int)
+        xa[:, 0], xa[:, 1] = np.clip(xa[:, 0], 0, W - 1), np.clip(xa[:, 1], 0, H - 1)
+        ok = np.zeros(len(P), bool)
+        ti, ni, xi = trong[hl], ngoai[hl], xa[hl]
+        ok[hl] = ((np.linalg.norm(self.lab[ti[:, 1], ti[:, 0]] - self.lab[ni[:, 1], ni[:, 0]], axis=1) >= GCN_CHENH)
+                  & self.giay[ti[:, 1], ti[:, 0]] & ~self.giay[ni[:, 1], ni[:, 0]] & ~self.giay[xi[:, 1], xi[:, 0]])
+        sat = np.rint(P + N * 2).astype(int)
+        sat[:, 0], sat[:, 1] = np.clip(sat[:, 0], 0, W - 1), np.clip(sat[:, 1], 0, H - 1)
+        return ok, hl, vn, self.giay[sat[:, 1], sat[:, 0]]
+
+
+def _gia_tri_canh(so, ok, hl, vn, sat):
+    """Điểm một cạnh (tổng `so` mẫu): phần mẫu là mép thật; cạnh nằm dọc mép khung ảnh (dưới nửa số điểm ngoài còn trong ảnh) → None
+    khi sát trong là giấy (tờ giấy tràn khung thật — không đo được, không tính), 0 khi không."""
+    if so < 3:
+        return 0.0
+    if vn < 0.5 * so:
+        return None if sat >= 0.8 * so else 0.0
+    return float(ok / max(hl, 1e-9))
+
+
+class _DuongMep:
+    """Một đường thẳng (điểm o, hướng u) và tổng dồn các phép đo _DoMep dọc nó mỗi GCN_BUOC px, cả hai phía — đo một lần, mọi khung
+    dùng đường này lấy điểm cạnh bằng vài phép trừ (hàng nghìn khung ghép từ đoạn thẳng mỗi ảnh)."""
+
+    def __init__(self, do, o, u):
+        _, np = THE._cv()
+        self.o, self.u = np.asarray(o, 'float64'), np.asarray(u, 'float64')
+        self.n = np.array([-self.u[1], self.u[0]])
+        t = np.arange(-np.hypot(do.W, do.H), np.hypot(do.W, do.H), GCN_BUOC)
+        P = self.o[None] + self.u[None] * t[:, None]
+        m = (P[:, 0] >= -1) & (P[:, 0] <= do.W) & (P[:, 1] >= -1) & (P[:, 1] <= do.H)
+        self.t0 = float(t[m][0]) if m.any() else 0.0
+        self.phia = {s: np.concatenate([np.zeros((1, 4)), np.cumsum(np.stack(do.mau(P[m], self.n * s), 1), 0)]) for s in (1, -1)}
+
+    def canh(self, a, b, tam):
+        """Điểm đoạn a → b của đường (giấy ở phía có điểm `tam`)."""
+        _, np = THE._cv()
+        ta, tb = sorted(((a - self.o) @ self.u, (b - self.o) @ self.u))
+        L = tb - ta
+        c = self.phia[1 if (tam - self.o) @ self.n > 0 else -1]
+        i0 = int(np.clip(np.ceil((ta + GCN_BO_DAU * L - self.t0) / GCN_BUOC), 0, len(c) - 1))
+        i1 = int(np.clip(np.floor((tb - GCN_BO_DAU * L - self.t0) / GCN_BUOC) + 1, i0, len(c) - 1))
+        return _gia_tri_canh(i1 - i0, *(c[i1] - c[i0]))
+
+
+def _canh_khung(do, q):
+    """Điểm 4 cạnh của một tứ giác bất kỳ (khung theo vùng màu)."""
+    _, np = THE._cv()
+    tam = q.mean(0)
+    ra = []
+    for i in range(4):
+        a, b = q[i], q[(i + 1) % 4]
+        L = float(np.linalg.norm(b - a))
+        if L < 1:
+            ra.append(0.0)
+            continue
+        D = (b - a) / L
+        N = np.array([-D[1], D[0]])
+        if (tam - (a + b) / 2) @ N < 0:
+            N = -N
+        t = np.arange(GCN_BO_DAU * L, (1 - GCN_BO_DAU) * L, GCN_BUOC)
+        ra.append(_gia_tri_canh(len(t), *(x.sum() for x in do.mau(a[None] + D[None] * t[:, None], N))))
+    return ra
+
+
+def _diem_khung(e, q, W, H):
+    """Điểm 4 cạnh `e` của tứ giác q → (điểm 0–1, 4 góc xếp vòng) hoặc (0, None). Điểm = trung bình × √(cạnh kém nhất) của các cạnh
+    đo được × đủ lớn × 0,92 mỗi cạnh dọc mép khung × gần tỉ lệ GCN_TY_LE (khử phối cảnh; tràn khung thì phần thấy được không giữ tỉ
+    lệ — chỉ chặn tỉ lệ vô lý). Cần ít nhất hai cạnh đo được (ba / bốn cạnh dọc mép khung: không có gì để cắt)."""
+    cv2, np = THE._cv()
+    do_duoc = [x for x in e if x is not None]
+    if len(do_duoc) < 2:
+        return 0.0, None
+    dt = cv2.contourArea(q.astype('float32'))
+    if dt < GCN_DIEN_TICH * W * H:
+        return 0.0, None
+    s = np.mean(do_duoc) * min(do_duoc) ** 0.5 * min(1.0, dt / (0.2 * W * H)) * 0.92 ** (4 - len(do_duoc))
+    if s < 0.25:
+        return 0.0, None
+    qv = THE._xep_vong(q)
+    ty = THE._ty_le_that(qv, W, H)
+    ty = max(ty, 1 / ty)
+    if len(do_duoc) == 4:
+        if not 1.12 < ty < 1.9:
+            return 0.0, None
+        s *= np.exp(-abs(np.log(ty / GCN_TY_LE)) * 2.5)
+    elif not 1.0 <= ty < 2.6:
+        return 0.0, None
+    return float(s), qv
+
+
+def _khung_vung(nho, lab):
+    """Khung theo vùng màu: đường viền lớn của vùng sáng (ba ngưỡng quanh Otsu), có / không kèm vùng đỏ bìa, có / không mở hình thái
+    nhân lớn (cắt chỗ dính hẹp với tờ giấy khác) → tứ giác approxPolyDP của đường viền, của bao lồi và hình chữ nhật nhỏ nhất bao quanh."""
+    cv2, np = THE._cv()
+    H, W = nho.shape[:2]
+    xam = cv2.GaussianBlur(cv2.cvtColor(nho, cv2.COLOR_BGR2GRAY), (7, 7), 0)
+    otsu, _ = cv2.threshold(xam, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    do = (lab[..., 1] - 128 > GCN_DO) & (lab[..., 0] > 60)
+    lon = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(9, int(0.04 * max(H, W)) | 1),) * 2)
+    for t in (0.8 * otsu, otsu, 1.15 * otsu):
+        for m0 in (xam > t, (xam > t) | do):
+            m = cv2.morphologyEx(m0.astype(np.uint8) * 255, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+            m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+            for mm in (m, cv2.morphologyEx(m, cv2.MORPH_OPEN, lon)):
+                vien, _ = cv2.findContours(mm, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                for c in sorted(vien, key=cv2.contourArea, reverse=True)[:3]:
+                    if cv2.contourArea(c) < GCN_DIEN_TICH * H * W:
+                        break
+                    chu_vi = cv2.arcLength(c, True)
+                    for nguon in (c, cv2.convexHull(c)):
+                        for e in (0.01, 0.02, 0.03, 0.05, 0.08):
+                            g = cv2.approxPolyDP(nguon, e * chu_vi, True)
+                            if len(g) == 4 and cv2.isContourConvex(g):
+                                yield g.reshape(-1, 2).astype('float64')
+                                break
+                    yield cv2.boxPoints(cv2.minAreaRect(c)).astype('float64')
+
+
+def _khung_duong(nho, do):
+    """Khung ghép từ đường thẳng (đoạn LSD gom lại — cccd._gom_duong — và bốn mép khung ảnh): hai cặp đường gần song song (lệch ≤ 20°,
+    cách nhau ≥ 25 % cạnh ngắn ảnh) cắt nhau ≥ 60° → (4 góc, điểm 4 cạnh); bỏ sớm khi một cạnh dưới GCN_CANH_MIN."""
+    cv2, np = THE._cv()
+    H, W = nho.shape[:2]
+    d = THE._doan_thang(cv2.cvtColor(nho, cv2.COLOR_BGR2GRAY), 0.02 * max(H, W))
+    ds = [_DuongMep(do, x[0], x[1]) for x in (THE._gom_duong(d, kc_tol=4.0, toi_da=30) if len(d) else []) if x[3] >= 0.08 * min(H, W)]
+    ds += [_DuongMep(do, o, u) for o, u in (((0, 0), (1, 0)), ((0, H - 1), (1, 0)), ((0, 0), (0, 1)), ((W - 1, 0), (0, 1)))]
+    huong = [np.arctan2(x.u[1], x.u[0]) % np.pi for x in ds]
+    cap = []
+    for i in range(len(ds)):
+        for j in range(i + 1, len(ds)):
+            dg = abs(huong[i] - huong[j])
+            if min(dg, np.pi - dg) <= np.radians(20) and abs((ds[j].o - ds[i].o) @ ds[i].n) >= 0.25 * min(H, W):
+                u = ds[i].u + ds[j].u * np.sign(ds[i].u @ ds[j].u)
+                cap.append((i, j, np.arctan2(u[1], u[0]) % np.pi))
+    lan = [(x.o, x.u) for x in ds]
+    for x, (i, j, g1) in enumerate(cap):
+        for p, q, g2 in cap[x + 1:]:
+            dg = abs(g1 - g2)
+            if len({i, j, p, q}) < 4 or min(dg, np.pi - dg) < np.radians(60):
+                continue
+            c = [THE._giao(lan[i], lan[p]), THE._giao(lan[p], lan[j]), THE._giao(lan[j], lan[q]), THE._giao(lan[q], lan[i])]
+            if any(v is None for v in c):
+                continue
+            c = np.array(c)
+            if (c < [-0.02 * W, -0.02 * H]).any() or (c > [1.02 * W, 1.02 * H]).any() or not cv2.isContourConvex(c.astype('float32')):
+                continue
+            tam, e = c.mean(0), []
+            for k, l in enumerate((p, j, q, i)):
+                v = ds[l].canh(c[k], c[(k + 1) % 4], tam)
+                if v is not None and v < GCN_CANH_MIN:
+                    break
+                e.append(v)
+            else:
+                yield np.clip(c, 0, [W - 1, H - 1]), e
+
+
+def tim_gcn(img):
+    """Ảnh BGR → 4 góc cuốn GCN / tờ giấy trên ảnh gốc (float64, xếp vòng trên-trái → dưới-trái) hoặc None khi không chắc. Mọi khung
+    ứng viên (_khung_vung, _khung_duong) chấm theo _diem_khung; trong các khung ≥ GCN_GAN_TOT điểm cao nhất lấy khung lớn nhất (cuốn mở
+    đôi: cả hai trang / trang trắng + bìa đỏ, không lấy một trang); khung đó dưới GCN_DIEM_MIN thì không đặt góc."""
+    cv2, np = THE._cv()
+    h, w = img.shape[:2]
+    k = min(1.0, GCN_PX / max(h, w))
+    nho = cv2.resize(img, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA) if k < 1 else img
+    H, W = nho.shape[:2]
+    lab = cv2.cvtColor(cv2.GaussianBlur(nho, (0, 0), 2), cv2.COLOR_BGR2LAB).astype('float32')
+    do = _DoMep(lab, _la_giay(lab))
+    ung = [_diem_khung(_canh_khung(do, q), q, W, H) for q in _khung_vung(nho, lab)]
+    ung += [_diem_khung(e, q, W, H) for q, e in _khung_duong(nho, do)]
+    ung = [x for x in ung if x[0] > 0]
+    if not ung:
+        return None
+    tot = max(s for s, _ in ung)
+    s, q = max((x for x in ung if x[0] >= GCN_GAN_TOT * tot), key=lambda x: cv2.contourArea(x[1].astype('float32')))
+    return q / k if s >= GCN_DIEM_MIN else None
+
+
 def goc_tu_do(jpeg, loai):
     """Máy chủ trung tâm tự dò 4 góc khi nhận trang (19/11/2026, trung_tam/tiep_nhan.nhan_trang): bytes JPEG đã chuẩn hóa → góc
     [[x, y] × 4] 0–1 theo chính ảnh (khuôn của Chỉnh 4 góc — may_chu/nan.py: ảnh gốc giữ nguyên, nắn lúc xem / ghép PDF, "Lấy lại ảnh
-    gốc" bỏ) hoặc None khi không chắc. GCN: tờ giấy (tim_giay, nới NOI); GT: tấm thẻ (cccd.tim_the — cùng cách tìm thẻ CCCD của đơn).
-    Tờ giấy chạm một / hai mép khung vẫn nhận (cuốn GCN mở đôi kín bề cao ảnh — ảnh thật 19/11/2026), ba / bốn mép thì không. Không
-    đặt góc cho ảnh điện thoại đã cắt sẵn: khung phủ ≥ TU_DO_TOI_DA ảnh, ảnh GT đã đúng tỉ lệ thẻ."""
+    gốc" bỏ) hoặc None khi không chắc. GCN: cuốn sổ / tờ giấy (tim_gcn, nới NOI); GT: tấm thẻ (cccd.tim_the — cùng cách tìm thẻ CCCD
+    của đơn). Tờ giấy chạm một / hai mép khung vẫn nhận (cuốn GCN mở đôi kín bề cao ảnh), ba / bốn mép thì không. Không đặt góc cho ảnh
+    điện thoại đã cắt sẵn: khung phủ ≥ TU_DO_TOI_DA ảnh, ảnh GT đã đúng tỉ lệ thẻ."""
     cv2, np = THE._cv()
     img = THE._giai(jpeg) if cv2 is not None else None
     if img is None:
@@ -271,7 +453,7 @@ def goc_tu_do(jpeg, loai):
             return None
         q, _ = THE.tim_the(img)
     else:
-        q, _ = tim_giay(img, cho_cham=True)
+        q = tim_gcn(img)
         q = None if q is None else _noi(q, w, h)
     if q is None:
         return None
