@@ -368,3 +368,28 @@ def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phi
     assert w.sheetnames == [BCN.SHEET_TONG, *THON, *BCN.SHEET_PHU] and ws['O3'].value == 'Chưa khớp danh sách phân khai'
     assert (ws['E7'].value, ws['N7'].value, ws['E9'].value, ws['C7'].value) == ("='Chợ Sa'!C14", "='Chợ Sa'!J14", 8, 12)
     assert (w['Chợ Sa']['B13'].value, w['Chợ Sa']['H9'].value, w['Chợ Sa']['C14'].value) == ('Chưa khớp danh sách phân khai', 3, '=SUM(C7:C13)')
+
+
+def test_lich_tu_cap_nhat_luc_23_gio(db, phien, app_thu, may_khach, vao):
+    """20/11/2026 — "11h tối tự động cập nhật báo cáo ngày" (trung_tam/lich_bao_cao_ngay.py): lần chạy kế tiếp là 23:00 giờ Việt Nam; một
+    lượt làm như nút ▶ Cập nhật hôm nay cho mọi địa bàn đã khai thôn, tóm tắt ghi "tự động lúc 23:00", nhật ký không người; địa bàn có
+    thôn mà chưa có số liệu bỏ qua, không tạo file; địa bàn chưa khai thôn không đụng tới."""
+    from trung_tam import lich_bao_cao_ngay as LBC
+    assert LBC.lan_toi(datetime(2026, 11, 20, 22, 59, tzinfo=VN)) == datetime(2026, 11, 20, 23, 0, tzinfo=VN)
+    assert LBC.lan_toi(datetime(2026, 11, 20, 23, 0, tzinfo=VN)) == datetime(2026, 11, 21, 23, 0, tzinfo=VN)
+    assert LBC.lan_toi(datetime(2026, 11, 20, 16, 30, tzinfo=timezone.utc)) == datetime(2026, 11, 21, 23, 0, tzinfo=VN)   # 23:30 giờ VN
+    chua_so = M.DiaBan(ma='t/r', ten_tinh='t', ten_xa='r')
+    phien.add_all([chua_so, M.DiaBan(ma='t/q', ten_tinh='t', ten_xa='q')])
+    phien.flush()
+    phien.add(M.Thon(dia_ban_id=chua_so.id, ten='Thôn Một', thu_tu=0, to_ban_do=['1'], thon_cu={}))
+    phien.commit()
+    assert LBC.chay_mot_luot(app_thu) == {db.id: 2, chua_so.id: None}
+    assert TDB.mot(phien, chua_so.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx') is None
+    h = vao('xem@gmail.com', quyen={db.id: 'xem'})
+    tt = may_khach.get(f'/api/v1/dia-ban/{db.id}/bao-cao-ngay/trang-thai', headers=h).json()['tom_tat']
+    assert (tt['may'], tt['email']) == ('chủ trung tâm', 'tự động lúc 23:00') and tt['bo_qua'] == ['Tứ Sơn']
+    assert not may_khach.get(f'/api/v1/dia-ban/{db.id}/bao-cao-ngay/bao-cao', headers=h).json()['chua_cap_nhat']
+    nk = phien.query(M.NhatKy).filter_by(doi_tuong='bao_cao_ngay').all()
+    assert len(nk) == 1 and nk[0].nguoi_dung_id is None and nk[0].sau['tu_dong'] is True and nk[0].dia_ban_id == db.id
+    app_thu.state.kho_tep = None                                       # máy chủ chưa đặt kho tệp: không làm gì
+    assert LBC.chay_mot_luot(app_thu) == {}
