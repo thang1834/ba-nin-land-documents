@@ -27,6 +27,7 @@ import ONoiLam from '../components/chung/ONoiLam.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import BaoCaoTrungTam from '../components/ra_soat_ocr/BaoCaoTrungTam.vue'
 import ChiaPhien from '../components/ra_soat_ocr/ChiaPhien.vue'
+import ChipVanDe from '../components/ra_soat_ocr/ChipVanDe.vue'
 import { nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../components/ra_soat_ocr/chia-gop-nguon'
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
@@ -51,7 +52,6 @@ const curId = ref<string | null>(null)
 const viTriCu = ref(0)
 const canhBao = ref<string[]>([])
 const xungDot = reactive<Record<string, XungDot[]>>({})
-const moChip = ref(false)
 const anh = ref<{ trang: TrangAnh[]; vi_tri: Record<string, ViTriO>; loi: string }>({ trang: [], vi_tri: {}, loi: '' })
 const xem = ref<InstanceType<typeof ImageViewer> | null>(null)
 const chia = ref<InstanceType<typeof SplitPane> | null>(null)
@@ -226,6 +226,9 @@ const hoSo = computed(() => theoHoSo(view.value))
 // 12/11/2026: mã hồ sơ có trong danh sách đã làm (Biểu 1 — Bước 5 không xuất) → hậu tố "· đã làm" ở ô Hồ sơ + nhãn nhỏ cạnh dòng đang
 // mở; chỉ hiển thị, không tự đặt Loại bỏ (người kiểm quyết)
 const maDaLam = computed(() => new Set((bang.value?.da_lam?.ma ?? []).map(([m]) => m)))
+// tooltip nhãn "Hồ sơ đã làm" của dòng đang mở (null = không hiện nhãn)
+const daLamDong = computed(() => (dong.value && maDaLam.value.has(dong.value._ma_ho_so)
+  ? `Có trong ${bang.value?.da_lam?.ten} (đã làm) — Bước 5 không xuất` : null))
 const luaChonHoSo = computed(() => [...hoSo.value].map(([ma, ii]) => ({
   label: nhanHoSo(ma, ii.map(i => view.value[i]!), ma === dong.value?._ma_ho_so, maDaLam.value.has(ma)), value: ma })))
 // 12/11/2026: dòng còn nháp chưa lưu (dòng đang mở: form khác bảng; dòng khác: có mục trong kho nháp) mang hậu tố "✎ chưa lưu"
@@ -1037,16 +1040,6 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
           <UEmpty v-else-if="!view.length" :icon="bieuTuong('filter_alt')" variant="naked" title="Không có dòng khớp bộ lọc"
                   description="Đổi điều kiện ở nút Bộ lọc." />
           <template v-else-if="dong">
-            <!-- chip vấn đề; 12/11/2026: thêm nhãn "Hồ sơ đã làm" đầu hàng khi mã hồ sơ của dòng đang mở có trong danh sách đã làm -->
-            <div v-if="dong._issues.length || maDaLam.has(dong._ma_ho_so)" class="vd-chips" :class="{ mo: moChip }">
-              <UBadge v-if="maDaLam.has(dong._ma_ho_so)" label="Hồ sơ đã làm" :icon="bieuTuong('task_alt')" color="neutral" variant="subtle"
-                      :title="`Có trong ${bang.da_lam?.ten} (đã làm) — Bước 5 không xuất`" />
-              <UBadge v-if="dong._issues.length" as="button" type="button" :label="`${dong._issues.length} vấn đề`" color="warning" variant="solid" class="cursor-pointer"
-                      :trailing-icon="bieuTuong(moChip ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" title="Xem hết / thu gọn"
-                      @click="moChip = !moChip" />
-              <UBadge v-for="(v, i) in dong._issues" :key="i" :label="v" color="warning" variant="subtle"
-                      :ui="{ label: moChip ? 'whitespace-normal' : '' }" />
-            </div>
             <!-- chế độ Bảng: khung trái mặc định rộng hơn, nhớ riêng (dựng lại khi đổi chế độ để đọc đúng giá trị nhớ) -->
             <SplitPane ref="chia" :key="cheDo" :nho-trai="laBang ? 'gtdd_rs_trai_bang' : 'gtdd_rs_trai'" :mac-dinh="laBang ? 62 : 40" nho-doi="gtdd_rs_doi">
               <template #trai>
@@ -1054,6 +1047,8 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                 <div v-if="laBang" class="flex h-full min-h-0 flex-col gap-2">
                   <div class="flex flex-wrap items-center gap-2">
                     <!-- 19/11/2026 người dùng bỏ dòng "Hồ sơ <mã> · n dòng"; khoảng trống giữ các nút bên phải -->
+                    <!-- 20/11/2026 người dùng: nút "N vấn đề" xuống hàng này (trước là hàng chip dưới ô Phiên), rê chuột hiện tooltip -->
+                    <ChipVanDe :issues="dong._issues" :da-lam="daLamDong" />
                     <span class="flex-1" />
                     <UTooltip :text="kieuBang === 'doc' ? 'Bảng ngang — mỗi dòng hồ sơ một hàng' : 'Bảng dọc — mỗi dòng hồ sơ một cột, mỗi cột Excel một hàng'">
                       <UButton :icon="bieuTuong(kieuBang === 'doc' ? 'table_rows' : 'view_column')" color="neutral" variant="outline" size="sm"
@@ -1099,9 +1094,15 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                     </template>
                   </UModal>
                 </div>
-                <div v-else ref="khungForm" class="h-full overflow-auto rounded-xl border border-[var(--gtdd-vien)]">
-                  <FormDong v-model:nhap="nhap" :dong="dong" :bo-cuc="dong.la_dong_don ? bang.bo_cuc.don : bang.bo_cuc.thuong" :ten-cot="bang.ten_cot"
-                            :goi-y="bang.goi_y" :dang="luu.dang.value" :xung-dot="xdHien" @tieu-diem="toiO" @luu="bamLuu" />
+                <div v-else class="flex h-full min-h-0 flex-col gap-2">
+                  <!-- chế độ Form không có hàng nút Bảng ngang: nút vấn đề đứng riêng một hàng đầu khung trái, chỉ khi có -->
+                  <div v-if="dong._issues.length || daLamDong" class="flex flex-wrap items-center gap-2">
+                    <ChipVanDe :issues="dong._issues" :da-lam="daLamDong" />
+                  </div>
+                  <div ref="khungForm" class="min-h-0 flex-1 overflow-auto rounded-xl border border-[var(--gtdd-vien)]">
+                    <FormDong v-model:nhap="nhap" :dong="dong" :bo-cuc="dong.la_dong_don ? bang.bo_cuc.don : bang.bo_cuc.thuong" :ten-cot="bang.ten_cot"
+                              :goi-y="bang.goi_y" :dang="luu.dang.value" :xung-dot="xdHien" @tieu-diem="toiO" @luu="bamLuu" />
+                  </div>
                 </div>
               </template>
               <template #phai>
@@ -1128,9 +1129,4 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
 .rs-tt { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid #dbe3ef; border-radius: 8px;
   background: #f3f6fb; font-size: 14px; white-space: nowrap; overflow: hidden; }
 .rs-tt-xong { color: #15803d; }
-.vd-chips { display: flex; flex-wrap: nowrap; gap: 4px 6px; overflow: hidden;
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
-.vd-chips.mo { flex-wrap: wrap; -webkit-mask-image: none; mask-image: none; }
-.vd-chips > * { flex: none; }
-.vd-chips.mo > * { flex: 0 1 auto; text-align: left; }
 </style>
