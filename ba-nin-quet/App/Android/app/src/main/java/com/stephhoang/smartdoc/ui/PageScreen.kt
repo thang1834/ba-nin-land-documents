@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateRight
@@ -29,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,7 @@ import com.stephhoang.smartdoc.core.DocumentKind
 /**
  * Xem một trang như `PageViewer` của iPhone: nền đen, "GCN 1/3" giữa trên, nút đóng; dưới là hàng biểu tượng Xoay, bản cắt ↔ ảnh
  * gốc, Chuyển sang GCN/GT, Sắp xếp (lên trước / xuống sau), Xóa trang. Dòng nhỏ trên hàng nút: cỡ ảnh và lời nhắc chụp lại.
+ * Vuốt trái / phải sang trang trước / sau cùng loại giấy (20/11/2026); các nút áp vào trang đang xem.
  */
 @Composable
 fun PageScreen(model: AppModel, s: Screen.Page, nav: Nav) {
@@ -56,14 +60,25 @@ fun PageScreen(model: AppModel, s: Screen.Page, nav: Nav) {
     val warnings by model.warnings.collectAsState()
     val case = batches.firstOrNull { it.id == s.batchId }?.cases?.firstOrNull { it.id == s.caseId }
     val pages = case?.pages(s.kind).orEmpty()
-    val index = pages.indexOfFirst { it.id == s.pageId }
-    val page = pages.getOrNull(index) ?: run { Gone(nav); return }
+    val start = pages.indexOfFirst { it.id == s.pageId }
+    if (start < 0) { Gone(nav); return }
+    val pager = rememberPagerState(initialPage = start) { pages.size }
+    val index = pager.currentPage.coerceIn(0, pages.size - 1)
+    val page = pages[index]
     var confirmDelete by remember { mutableStateOf(false) }
     var order by remember { mutableStateOf(false) }
+    var follow by remember { mutableStateOf<java.util.UUID?>(null) }    // Sắp xếp: trang vừa dời — lật theo tới chỗ mới
+    LaunchedEffect(pages, follow) {
+        val i = pages.indexOfFirst { it.id == follow }
+        if (i >= 0 && i != pager.currentPage) pager.scrollToPage(i)
+        follow = null
+    }
     DarkSystemBars()
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        PageImage(model.pageFile(s.batchId, page.file), page.rotation, 2000, Modifier.fillMaxSize().padding(top = 96.dp, bottom = 150.dp))
+        HorizontalPager(pager, Modifier.fillMaxSize(), key = { pages[it].id }) { i ->
+            PageImage(model.pageFile(s.batchId, pages[i].file), pages[i].rotation, 2000, Modifier.fillMaxSize().padding(top = 96.dp, bottom = 150.dp))
+        }
         Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)))
             .statusBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp)) {
             IconButton({ nav.pop() }, Modifier.align(Alignment.CenterStart)) { Icon(Icons.Filled.Close, "Đóng", tint = Color.White) }
@@ -89,8 +104,8 @@ fun PageScreen(model: AppModel, s: Screen.Page, nav: Nav) {
                 if (pages.size > 1) Box {
                     BarButton("Sắp xếp", Icons.Outlined.SwapVert) { order = true }
                     DropdownMenu(order, { order = false }) {
-                        if (index > 0) DropdownMenuItem({ Text("Trang lên trước") }, { order = false; model.move(s.batchId, s.caseId, s.kind, page.id, -1) })
-                        if (index < pages.size - 1) DropdownMenuItem({ Text("Trang xuống sau") }, { order = false; model.move(s.batchId, s.caseId, s.kind, page.id, 1) })
+                        if (index > 0) DropdownMenuItem({ Text("Trang lên trước") }, { order = false; follow = page.id; model.move(s.batchId, s.caseId, s.kind, page.id, -1) })
+                        if (index < pages.size - 1) DropdownMenuItem({ Text("Trang xuống sau") }, { order = false; follow = page.id; model.move(s.batchId, s.caseId, s.kind, page.id, 1) })
                     }
                 }
                 BarButton("Xóa trang", Icons.Outlined.Delete) { confirmDelete = true }

@@ -32,7 +32,7 @@ from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.routers import don_mo as DM
-from trung_tam.routers.tiep_nhan import ANH_TOI_DA, _hen_doc_bia, _json, _kho
+from trung_tam.routers.tiep_nhan import ANH_TOI_DA, _hen_doc_bia, _hen_gt, _json, _kho
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -168,6 +168,8 @@ def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = F
         tp.xong(lenh_id, loi=e.loi)
         raise
     bg.add_task(tp.xong, lenh_id, kq)
+    if l['kieu'] != 'don' and d['loai'] == 'GT':
+        _hen_gt(request, bg, h, t)                 # dò thẻ / làm rõ / xoay sau khi máy tính đã được báo
     if l['kieu'] != 'don' and doi_bia:
         # đọc mã bìa (RapidOCR, ~10 giây trên máy chủ ARM) xếp SAU việc báo máy tính: việc nền chạy lần lượt — xếp trước thì máy tính
         # chờ OCR xong mới thấy ảnh (19/11/2026 thử trên S22: điện thoại gửi ảnh 1,2 giây, máy tính chờ 13 giây)

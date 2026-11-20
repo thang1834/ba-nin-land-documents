@@ -1,0 +1,116 @@
+// Chuẩn bị ảnh trước khi gửi lên `POST /api/v1/tiep-nhan/{id}/trang` (mục Hồ sơ của trang Điện thoại — MucHoSo.vue): giải mã trên trình
+// duyệt, cắt / nắn như app Android Bá Nin Quét (cat_trang.ts, chạy trong Web Worker tho_cat.ts), mã hóa JPEG. Ảnh máy ảnh iPhone
+// 4032 × 3024 (2–4 MB) thành thẻ 1012 × 638 hay trang ≤ 2500 px — gửi nhanh hơn, máy chủ khỏi tự dò thẻ 3–7 s / ảnh.
+// Xoay theo EXIF: giải mã qua <img> rồi vẽ lên canvas — Safari 13.1+ (iOS 13.4+), Chrome 81+, Firefox 77+ tự xoay theo EXIF khi vẽ <img>
+// (CSS image-orientation mặc định from-image) và naturalWidth / naturalHeight đã là cỡ sau xoay; không đọc EXIF bằng tay.
+// Worker không chạy được (trình duyệt cũ) → cắt ở luồng chính. Lỗi khi cắt → gửi toàn ảnh thu về 2500 px (máy chủ tự dò); lỗi trước đó
+// (không có canvas, ảnh không giải mã được) → trả ảnh gốc như trước. Không bao giờ chặn việc gửi.
+import { type AnhRgba } from './nan_anh'
+import { CANH_GUI, CHAT_LUONG_GIAY, catTrang, coVua, type KetQuaCat, type LoaiTrang, MAX_SIDE } from './cat_trang'
+
+const CHO_GIAI_MA_MS = 20000
+const CHO_CAT_MS = 60000
+
+export interface AnhGui { anh: Blob; ten: string }
+
+/** Ảnh để gửi: đã cắt / thu nhỏ (`trang.jpg`), hoặc tệp gốc khi xử lý hỏng. */
+export async function anhDeGui(tep: File, loai: LoaiTrang): Promise<AnhGui> {
+  try {
+    return { anh: await xuLyAnh(tep, loai), ten: 'trang.jpg' }
+  } catch {
+    return { anh: tep, ten: tep.name || 'anh.jpg' }
+  }
+}
+
+function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  const g = c.getContext('2d')
+  if (!g) throw new Error('không có canvas 2D')
+  return [c, g]
+}
+
+/** Trả bộ nhớ canvas ngay (Safari iPhone giới hạn tổng bộ nhớ canvas, giữ lâu dễ hỏng ảnh sau). */
+function bo(c: HTMLCanvasElement) { c.width = 0; c.height = 0 }
+
+function jpeg(c: HTMLCanvasElement, q: number): Promise<Blob> {
+  return new Promise((ok, loi) => c.toBlob(b => (b ? ok(b) : loi(new Error('không mã hóa được JPEG'))), 'image/jpeg', q))
+}
+
+async function moAnh(tep: Blob): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(tep)
+  try {
+    const img = new Image()
+    const xong = new Promise<void>((ok, loi) => {
+      img.onload = () => ok()
+      img.onerror = () => loi(new Error('không giải mã được ảnh'))
+      setTimeout(() => loi(new Error('giải mã ảnh quá lâu')), CHO_GIAI_MA_MS)
+    })
+    img.src = url
+    await xong
+    if (!img.naturalWidth || !img.naturalHeight) throw new Error('ảnh rỗng')
+    return img
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** Vẽ ảnh (đã xoay EXIF) về cạnh dài ≤ `maxSide`. */
+function ve(img: HTMLImageElement, maxSide: number): HTMLCanvasElement {
+  const [w, h] = coVua(img.naturalWidth, img.naturalHeight, maxSide)
+  const [c, g] = canvas(w, h)
+  g.imageSmoothingEnabled = true
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(img, 0, 0, w, h)
+  return c
+}
+
+/** Điểm ảnh của ảnh đã xoay EXIF, cạnh dài ≤ MAX_SIDE. */
+function diemAnh(img: HTMLImageElement): AnhRgba {
+  const c = ve(img, MAX_SIDE)
+  try { return c.getContext('2d')!.getImageData(0, 0, c.width, c.height) } finally { bo(c) }
+}
+
+/** Cắt trong Web Worker (chuyển quyền bộ đệm ảnh sang worker). Worker không tạo / không chạy được → 'khong_tho'. */
+function catTrongTho(full: AnhRgba, loai: LoaiTrang): Promise<KetQuaCat | 'khong_tho'> {
+  return new Promise((ok, loi) => {
+    let tho: Worker
+    try {
+      tho = new Worker(new URL('./tho_cat.ts', import.meta.url), { type: 'module' })
+    } catch {
+      ok('khong_tho')
+      return
+    }
+    let xong = false
+    const het = (f: () => void) => { if (!xong) { xong = true; clearTimeout(gio); tho.terminate(); f() } }
+    const gio = setTimeout(() => het(() => loi(new Error('cắt quá lâu'))), CHO_CAT_MS)
+    tho.onmessage = (e: MessageEvent<{ anh: AnhRgba | null; chatLuong?: number; loi?: string }>) => het(() => {
+      const d = e.data
+      if (d.loi) loi(new Error(d.loi))
+      else ok(d.anh ? { anh: d.anh, chatLuong: d.chatLuong ?? CHAT_LUONG_GIAY } : { anh: null, lyDo: null })
+    })
+    tho.onerror = () => het(() => ok('khong_tho'))
+    tho.postMessage({ width: full.width, height: full.height, data: full.data, loai }, [full.data.buffer])
+  })
+}
+
+async function xuLyAnh(tep: Blob, loai: LoaiTrang): Promise<Blob> {
+  canvas(1, 1)                                            // không có canvas (trình duyệt cũ, môi trường thử) → ảnh gốc, khỏi giải mã
+  const img = await moAnh(tep)
+  let r: KetQuaCat | null = null
+  try {
+    const t = await catTrongTho(diemAnh(img), loai)
+    // Worker không chạy được: cắt ở luồng chính (bộ đệm cũ đã chuyển sang worker, đọc lại điểm ảnh).
+    r = t === 'khong_tho' ? catTrang(diemAnh(img), loai) : t
+  } catch { /* cắt hỏng / quá lâu (thường là hết bộ nhớ): gửi toàn ảnh thu nhỏ, máy chủ tự dò */ }
+  if (r?.anh) {
+    const [c, g] = canvas(r.anh.width, r.anh.height)
+    const d = g.createImageData(r.anh.width, r.anh.height)
+    d.data.set(r.anh.data)
+    g.putImageData(d, 0, 0)
+    try { return await jpeg(c, r.chatLuong) } finally { bo(c) }
+  }
+  const c = ve(img, CANH_GUI)
+  try { return await jpeg(c, CHAT_LUONG_GIAY) } finally { bo(c) }
+}

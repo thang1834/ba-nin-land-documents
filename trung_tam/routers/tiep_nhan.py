@@ -169,6 +169,11 @@ def _ghi(phien, ai, id_, lap, viec, rev=None, bg=None, request=None):
     return dong_bo.tra_loi(phien, lap, 200, _json(phien, h, ai))
 
 
+def _hen_gt(request, bg, h, t):
+    """Trang GT vừa nhận: dò thẻ / làm rõ / xoay chạy nền sau khi trả lời (TN.xu_ly_gt_nen) — điện thoại không phải chờ."""
+    bg.add_task(TN.xu_ly_gt_nen, request.app.state.nha_may_phien, request.app.state.kho_tep, h.id, t.id)
+
+
 def _hen_doc_bia(request, bg, phien, h):
     """app.state.doc_ma_bia = False (test không cần RapidOCR) thì không đọc."""
     kho = request.app.state.kho_tep
@@ -267,6 +272,8 @@ def gui_trang(id_: int, request: Request, bg: BackgroundTasks, anh: UploadFile =
         raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
     h = _ho_so(phien, ai, id_, 'sua', khoa=True)
     t, da_co, doi_bia = TN.nhan_trang(phien, kho, ai, h, loai, du_lieu, op, thay, may_tinh=may_tinh)
+    if loai == 'GT' and not da_co:
+        _hen_gt(request, bg, h, t)
     if doi_bia:
         _hen_doc_bia(request, bg, phien, h)
     kq = {'trang': TN.ra_trang(t), 'rev': h.phien_ban, 'da_co': da_co}
