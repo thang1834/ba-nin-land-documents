@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
-from trung_tam import bao_mat, csdl, dong_bo, kho_drive, xac_thuc
+from trung_tam import bao_mat, csdl, dang_lam, dong_bo, kho_drive, xac_thuc
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
 from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, doi_chieu_chu, don_dkdd, don_mo, goi_ma, hoi_dap, nhap, nhap_don, quan_tri_ban_do,
@@ -25,6 +25,7 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.state.kho_tep = kho_drive.tao_kho(cau_hinh)
     # Drive tài khoản kho cho bản Google Sheet cố định của Báo cáo ngày (trung_tam/bao_cao_drive.py); None: không nối Drive
     app.state.drive_kho = kho_drive.tao_drive(cau_hinh.kho_drive_token) if cau_hinh.kho_drive_token else None
+    app.state.dang_lam = dang_lam.DangLam()          # ai đang làm hồ sơ nào ở trang Rà soát OCR (bộ nhớ — trung_tam/dang_lam.py)
     gan_bo_bat_loi(app)
     # Mã bản dựng của bản web trên mọi trả lời /api/v1/* (header X-BaNin-Ban-Web — trung_tam/routers/web.py): tab mở bản trước biết có bản mới
     app.add_middleware(web.GanMaBanWeb)

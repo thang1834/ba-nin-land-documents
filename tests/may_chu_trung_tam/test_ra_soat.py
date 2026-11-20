@@ -391,3 +391,56 @@ def test_bang_cu_thieu_cot_nho_cot_vang_va_bo_khi_nguoi_kiem_dien(phien, may_kha
     assert bg.may['_khong_cot'] == ['AJ', 'AL'] and bg.gia_tri['AK'] == 12.5 and bg.may['_file_gcn'] == 'HS1-GCN.pdf'
     khac = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == 'HS2#1')).scalar_one()
     assert khac.may['_khong_cot'] == ['AJ', 'AK', 'AL']                                        # dòng khác không đổi
+
+
+# ------------------------------------------------------------------------------------------------------------ ai đang làm hồ sơ nào
+def test_dang_lam_thay_nguoi_khac(may_khach, vao, phien, dia_ban, bang):
+    a, b = vao('an@gmail.com', quyen={dia_ban.id: 'sua'}), vao('binh@gmail.com', quyen={dia_ban.id: 'xem'})
+    nd_b = phien.query(M.NguoiDung).filter_by(email='binh@gmail.com').one()
+    nd_b.ho_ten = 'Trần Bình'
+    phien.commit()
+    duong = f'/api/v1/dia-ban/{dia_ban.id}/dang-lam'
+    r = may_khach.put(duong, headers=a, json={'tab': 't1', 'phien_ocr_id': bang, 'bang': 'ra_soat.xlsx', 'ma_ho_so': 'HS1', 'ma_dong': 'HS1#1'})
+    assert r.status_code == 200, r.text
+    assert r.json() == {'nguoi': []}                                    # chính mình không hiện
+    r = may_khach.put(duong, headers=b, json={'tab': 't2', 'phien_ocr_id': bang, 'bang': 'ra_soat.xlsx', 'ma_ho_so': 'HS2', 'ma_dong': 'HS2#1'})
+    assert r.json()['nguoi'] == [{'nguoi_dung_id': phien.query(M.NguoiDung).filter_by(email='an@gmail.com').one().id, 'ten': 'an',
+                                  'phien_ocr_id': bang, 'phien': PHIEN_MAY, 'bang': 'ra_soat.xlsx', 'ma_ho_so': 'HS1', 'ma_dong': 'HS1#1'}]
+    r = may_khach.put(duong, headers=a, json={'tab': 't1', 'phien_ocr_id': bang, 'bang': 'ra_soat.xlsx', 'ma_ho_so': 'HS1', 'ma_dong': 'HS1#2'})
+    assert [(n['ten'], n['ma_ho_so']) for n in r.json()['nguoi']] == [('Trần Bình', 'HS2')]
+    # rời trang → người kia không còn thấy
+    assert may_khach.delete(duong, headers=b, params={'tab': 't2'}).status_code == 204
+    assert may_khach.put(duong, headers=a, json={'tab': 't1', 'phien_ocr_id': bang, 'ma_ho_so': 'HS1'}).json() == {'nguoi': []}
+    # không mở hồ sơ nào (phien_ocr_id null) → mục của tab bị xóa, vẫn đọc được danh sách
+    may_khach.put(duong, headers=a, json={'tab': 't1'})
+    assert may_khach.put(duong, headers=b, json={'tab': 't2'}).json() == {'nguoi': []}
+
+
+def test_dang_lam_quyen_va_phien_sai(may_khach, vao, phien, dia_ban, bang):
+    la = vao('la@gmail.com')
+    duong = f'/api/v1/dia-ban/{dia_ban.id}/dang-lam'
+    assert may_khach.put(duong, headers=la, json={'tab': 't'}).status_code == 403
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
+    db2 = M.DiaBan(ma='tinh_t/xa_q', ten_tinh='Tỉnh T', ten_xa='Xã Q')
+    phien.add(db2)
+    phien.commit()
+    vao('a@gmail.com', quyen={db2.id: 'xem'})
+    # phiên OCR của địa bàn khác → 404, không ghi
+    r = may_khach.put(f'/api/v1/dia-ban/{db2.id}/dang-lam', headers=h, json={'tab': 't', 'phien_ocr_id': bang, 'ma_ho_so': 'HS1'})
+    assert r.status_code == 404
+    assert may_khach.put(duong, headers=h, json={'tab': ''}).status_code == 422
+
+
+def test_dang_lam_het_han():
+    from trung_tam import dang_lam as DL
+    gio = [1000.0]
+    kho = DL.DangLam(dong_ho=lambda: gio[0])
+    kho.dat(1, 7, 'x', DL.Muc(7, 'An', 3, 'p', 'b', 'HS1', 'HS1#1', 0.0))
+    kho.dat(1, 7, 'y', DL.Muc(7, 'An', 3, 'p', 'b', 'HS2', 'HS2#1', 0.0))           # hai tab của cùng một người: hai mục
+    assert [m.ma_ho_so for m in kho.cua_dia_ban(1, tru_nguoi_dung_id=8)] == ['HS1', 'HS2']
+    assert kho.cua_dia_ban(1, tru_nguoi_dung_id=7) == []
+    assert kho.cua_dia_ban(2) == []
+    gio[0] += DL.HET_HAN - 1
+    kho.dat(1, 7, 'y', DL.Muc(7, 'An', 3, 'p', 'b', 'HS2', 'HS2#1', 0.0))           # tab y vẫn gửi nhịp, tab x im
+    gio[0] += 2
+    assert [m.ma_ho_so for m in kho.cua_dia_ban(1)] == ['HS2']
