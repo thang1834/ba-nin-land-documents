@@ -85,8 +85,6 @@ PDF_CUNG_LUC = 2                        # trình duyệt in PDF chạy cùng lú
 PDF_CHO_GIAY = 60                       # chờ chỗ trống quá lâu → 503 ban
 _PDF = threading.BoundedSemaphore(PDF_CUNG_LUC)
 THU_MUC_DON_WEB = 'don_web'            # cạnh thư mục kho tệp: ảnh đã xử lý của đơn đang mở trên bản web
-_KHOA_DON = {}                          # id đơn đang mở → khóa: hai lượt hỏi cùng lúc không xử lý một ảnh hai lần
-_KHOA_CHUNG = threading.Lock()
 CAU_THIEU_TRINH_DUYET = ('Máy chủ chưa cài trình duyệt để tạo PDF — nhờ quản trị viên chạy lại bước cài đặt máy chủ. Tạm thời bấm In '
                          'rồi chọn máy in "Lưu dưới dạng PDF".')
 
@@ -195,11 +193,6 @@ def _kho_don(request):
     return kho, TN.mod('don').KhoDon(Path(kho.goc).parent / THU_MUC_DON_WEB)
 
 
-def _khoa(id_):
-    with _KHOA_CHUNG:
-        return _KHOA_DON.setdefault(id_, threading.Lock())
-
-
 def _kid(d):
     return f'{d.id:016x}'
 
@@ -219,50 +212,53 @@ def _don_cua_toi(phien, ai, db_id, id_, khoa=False):
 
 def _xu_ly(phien, kho, kd, d):
     """Ảnh gốc của đơn đang mở `d` chưa xử lý (sha256 khác ket_qua, hay thư mục xử lý đã dọn) → KhoDon.luu_anh như app máy tính; ảnh đã
-    gỡ khỏi đơn → gỡ khỏi phiên. Có đổi thì ghi ket_qua (cùng khuôn PUT /don-mo/{id}/ket-qua — điện thoại hiện) → phiên KhoDon."""
+    gỡ khỏi đơn → gỡ khỏi phiên. Có đổi thì ghi ket_qua (cùng khuôn PUT /don-mo/{id}/ket-qua — điện thoại hiện) → phiên KhoDon.
+    Hai lượt cùng đơn đi lần lượt nhờ khóa HÀNG đơn trong CSDL (giữ tới commit), không khóa Python: lối ghi đơn (nap_anh, mo_phien,
+    điện thoại gửi ảnh) khóa hàng trước rồi mới tới đây — khóa Python lấy sau khóa hàng ở lối này mà trước khóa hàng ở lối kia thì
+    kẹt chéo PostgreSQL không thấy, giữ luôn khóa sự kiện chung → cả máy chủ treo (20/11/2026)."""
     DON, ANH, cccd = TN.mod('don'), TN.mod('anh'), TN.mod('cccd')
     TB = loi()[2]
     kid = _kid(d)
-    with _khoa(d.id):
-        kd.dam_bao(kid)
-        p = kd.doc(kid)
-        kq = {k: v for k, v in ((d.ket_qua or {}).get('anh') or {}).items() if k in (d.anh or {})}
-        doi = False
-        for loai in DON.LOAI:
-            goc = (d.anh or {}).get(loai)
-            if not goc:
-                if loai in p['anh']:
-                    p, doi = kd.xoa_anh(kid, loai), True
-                continue
-            x = kq.get(loai) or {}
-            if x.get('sha256') == goc['sha256'] and (loai in p['anh'] or x.get('loi')):
-                continue
-            try:
-                raw = kho.mo(goc['sha256']).read_bytes()
-            except KhongCoTep:
-                continue
-            if x.get('san') and x.get('sha256') == goc['sha256']:
-                # ảnh đã xử lý chép từ đơn đã lưu (mo-da-luu; hoặc thư mục xử lý vừa bị dọn): chép thẳng, không cắt / chuẩn hóa lại
-                p = kd.nap_san(kid, {loai: raw}, (d.ket_qua or {}).get('cccd'))
-                if loai not in p['anh']:                # tệp không mở được như ảnh: ghi lỗi, không thử lại mỗi lần hỏi
-                    kq[loai], doi = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': ['Ảnh đã lưu của đơn không mở được — chọn lại ảnh.'],
-                                     'loi': True}, True
-                continue
-            try:
-                p = kd.luu_anh(kid, loai, raw)
-                a = p['anh'][loai]
-                kq[loai] = {'sha256': goc['sha256'], 'cat': bool(a.get('cat')), 'canh_bao': list(a.get('canh_bao') or [])}
-            except (ANH.AnhHong, ANH.AnhKhongHopLe, ANH.AnhQuaLon, cccd.ChuaKy, ValueError, OSError) as e:
-                if loai in p['anh']:
-                    p = kd.xoa_anh(kid, loai)
-                kq[loai] = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': [TB.cau_loi(e)], 'loi': True}
-            doi = True
-        if doi:
-            dk = phien.execute(select(M.DonMo).where(M.DonMo.id == d.id).with_for_update()).scalar()
-            moi = {k: v for k, v in kq.items() if ((dk.anh or {}).get(k) or {}).get('sha256') == v['sha256']}
-            c = p.get('cccd') or {}
-            dk.ket_qua = {**(dk.ket_qua or {}), 'anh': moi, 'cccd': {k: str(c.get(k) or '') for k in ('so', 'ho_ten', 'nguon')}}
-            DM._sua(phien, dk)
+    phien.execute(select(M.DonMo).where(M.DonMo.id == d.id).with_for_update().execution_options(populate_existing=True))
+    kd.dam_bao(kid)
+    p = kd.doc(kid)
+    kq = {k: v for k, v in ((d.ket_qua or {}).get('anh') or {}).items() if k in (d.anh or {})}
+    doi = False
+    for loai in DON.LOAI:
+        goc = (d.anh or {}).get(loai)
+        if not goc:
+            if loai in p['anh']:
+                p, doi = kd.xoa_anh(kid, loai), True
+            continue
+        x = kq.get(loai) or {}
+        if x.get('sha256') == goc['sha256'] and (loai in p['anh'] or x.get('loi')):
+            continue
+        try:
+            raw = kho.mo(goc['sha256']).read_bytes()
+        except KhongCoTep:
+            continue
+        if x.get('san') and x.get('sha256') == goc['sha256']:
+            # ảnh đã xử lý chép từ đơn đã lưu (mo-da-luu; hoặc thư mục xử lý vừa bị dọn): chép thẳng, không cắt / chuẩn hóa lại
+            p = kd.nap_san(kid, {loai: raw}, (d.ket_qua or {}).get('cccd'))
+            if loai not in p['anh']:                # tệp không mở được như ảnh: ghi lỗi, không thử lại mỗi lần hỏi
+                kq[loai], doi = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': ['Ảnh đã lưu của đơn không mở được — chọn lại ảnh.'],
+                                 'loi': True}, True
+            continue
+        try:
+            p = kd.luu_anh(kid, loai, raw)
+            a = p['anh'][loai]
+            kq[loai] = {'sha256': goc['sha256'], 'cat': bool(a.get('cat')), 'canh_bao': list(a.get('canh_bao') or [])}
+        except (ANH.AnhHong, ANH.AnhKhongHopLe, ANH.AnhQuaLon, cccd.ChuaKy, ValueError, OSError) as e:
+            if loai in p['anh']:
+                p = kd.xoa_anh(kid, loai)
+            kq[loai] = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': [TB.cau_loi(e)], 'loi': True}
+        doi = True
+    if doi:
+        dk = phien.execute(select(M.DonMo).where(M.DonMo.id == d.id).with_for_update()).scalar()
+        moi = {k: v for k, v in kq.items() if ((dk.anh or {}).get(k) or {}).get('sha256') == v['sha256']}
+        c = p.get('cccd') or {}
+        dk.ket_qua = {**(dk.ket_qua or {}), 'anh': moi, 'cccd': {k: str(c.get(k) or '') for k in ('so', 'ho_ten', 'nguon')}}
+        DM._sua(phien, dk)
     return p
 
 
