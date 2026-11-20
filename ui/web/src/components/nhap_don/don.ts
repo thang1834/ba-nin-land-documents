@@ -351,6 +351,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
         baoDoi.value = CAU_DOI_DIA_BAN
       }
       dienDiaChiMacDinh()                                                  // sau nhánh đổi địa bàn: ô vừa xóa nhận địa chỉ thôn mới
+      tuDienMacDinh()                                                      // thời hạn / nguồn gốc điền sẵn (20/11/2026)
       if (!d.dien_thoai && !tuyChon.luonPhien?.()) boPhien()               // chế độ kho: không có điện thoại (trừ máy chủ trung tâm)
       else if (!don.id) {                 // lần nạp đầu: gắn lại phiên đã nhớ khi quay lại trang CÙNG địa bàn, không thì mở mới;
         const nho = donNho?.dia_ban === d.dia_ban ? donNho.id : nhapId  // phiên đã bị dọn → máy chủ trả phiên mới
@@ -485,8 +486,9 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     henTra = setTimeout(() => { void traThua() }, TRE_MS)
   }, { deep: true })
   // Nguồn gốc + thời hạn mặc định (20/11/2026, người dùng: "đơn đất ở thì nguồn gốc tự điền …có thu tiền…, đơn đất nông nghiệp …không thu
-  // tiền…; thời hạn của các đơn thì cứ để là lâu dài"): thửa đã có tờ + thửa mà ô còn trống (hay còn giá trị máy điền — đổi mẫu thì đổi
-  // theo) → điền; ô người đã gõ / chọn giữ nguyên. Form trống không điền gì (Đơn mới không thành "đã gõ").
+  // tiền…; thời hạn của các đơn thì cứ để là lâu dài"; rồi "phần nguồn gốc sử dụng sao chưa thấy điền sẵn"): ô còn trống (hay còn giá trị
+  // máy điền — đổi mẫu thì đổi theo) → điền; ô người đã gõ / chọn giữ nguyên. Đơn một thửa: điền sẵn ngay cả form trống (daGo không tính
+  // giá trị máy điền); bảng nhiều thửa: chỉ dòng đã có tờ + thửa (dòng chỉ có giá trị điền sẵn sẽ thành thửa trong đơn).
   function tuDienMacDinh() {
     const ng = nguonGocMacDinh(f.mau)
     if (f.mau === 'nnN') {
@@ -497,7 +499,6 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
       })
       return
     }
-    if (!f.to.trim() || !f.thua.trim()) return
     dien('ng', f.nguon_goc, ng, v => { f.nguon_goc = v })
     dien('th', f.thoi_han, THOI_HAN_MAC_DINH, v => { f.thoi_han = v })
   }
@@ -668,8 +669,9 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   const chupSoSanh = () => JSON.stringify({ ...f, bang: boDongTrongCuoi(f.bang) }) + '|' + don.rev
   function daGo(): boolean {
     if (sua.value) return chupSoSanh() !== gocSua
+    const goTay = (khoa: string, v: string) => (v === tuDien[khoa] ? '' : v)     // thời hạn / nguồn gốc máy điền sẵn không tính là đã gõ
     return [f.ho_ten, f.nam_sinh, f.cccd, f.dien_thoai, f.email, f.thua, f.to, f.dien_tich, f.dt_chung, f.thoi_diem, f.thoi_diem_ngay,
-      f.thoi_han, f.nguon_goc]
+      goTay('th', f.thoi_han), goTay('ng', f.nguon_goc)]
       .some(v => v.trim() !== '') || f.bang.some(dongCoChu) || Object.keys(don.tt?.anh ?? {}).length > 0
   }
 
@@ -739,6 +741,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     for (const k of Object.keys(tuDien)) delete tuDien[k]
     for (const k of Object.keys(daNap)) delete daNap[k]
     dienDiaChiMacDinh()                                      // hai ô địa chỉ giữ như cũ (ND-21); ô còn trống nhận địa chỉ thôn đang chọn
+    tuDienMacDinh()
   }
 
   return { cong, md, baoDoi, loiNap, f, giay, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
