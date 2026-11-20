@@ -511,6 +511,11 @@ function phimChup(e: KeyboardEvent) {
   else void chupTripod(p === 'F9' ? 'GT' : 'GCN')
 }
 
+// Nhãn nút chính ở đáy cột: số hồ sơ sẽ chuyển (không tích "chuyển cả hồ sơ chưa kiểm mã"); chỉ còn hồ sơ cần kiểm → hỏi trong hộp.
+const nhanNutChuyen = computed(() => {
+  const so = ds.value?.chuyen_ngay ?? 0
+  return so ? `Chuyển ${so} hồ sơ vào OCR` : coChoChuyen.value ? 'Chuyển vào OCR' : 'Chưa có hồ sơ chờ chuyển'
+})
 const nhanLuuMa = computed(() => (ct.value?.can_kiem && ct.value.ma ? 'Xác nhận' : 'Lưu mã'))
 const TIEU_DE_HOI = { huy: 'Hủy hồ sơ?', xoa_trang: 'Xóa trang?', chuyen: 'Chuyển vào OCR?', thu_hoi: 'Thu hồi hồ sơ đã chuyển?', don_anh: 'Dọn ảnh cũ?' }
 const dsHien = computed(() => ketQuaTim.value
@@ -549,8 +554,10 @@ const nhanTrang = computed(() => {
                    nhan-tim="Tìm theo mã" nhan-tim-day-du="Tìm hồ sơ theo mã trên mọi ngày" :cac-ngay="cacNgay" :ngay-chon="ds?.ngay" don-vi="hồ sơ"
                    :so-ray="ds ? ds.ho_so.length : null" :cau-ray="ds ? `${ds.ho_so.length} hồ sơ ngày ${nhanNgay(ds.ngay)}` : undefined"
                    @chon-ngay="chonNgay">
-        <template #tren>
-          <USelect v-if="ds?.xem_tat_ca" v-model="nguoi" :items="luaChonNguoi" size="sm" :aria-label="NHAN_NGUOI_LAM"
+        <!-- 20/11/2026 (người dùng: "redesign lại ui phần này", chọn Một hàng): ô Người làm cùng hàng ô tìm, cùng cỡ, chỉ hiện tên -->
+        <template #canh-tim>
+          <USelect v-if="ds?.xem_tat_ca" v-model="nguoi" :items="luaChonNguoi" :icon="bieuTuong('group')" :aria-label="NHAN_NGUOI_LAM"
+                   class="tn-nguoi" :ui="{ content: 'min-w-56' }"
                    :title="`${NHAN_NGUOI_LAM}: xem, tìm và chuyển hồ sơ của mọi người hoặc của một người (số trong ngoặc: hồ sơ của ngày đang xem)`" />
         </template>
         <template #truoc-ds>
@@ -580,18 +587,20 @@ const nhanTrang = computed(() => {
         </div>
         <template #day>
           <template v-if="ketQuaTim">{{ ketQuaTim.length }} hồ sơ trên mọi ngày</template>
-          <template v-else-if="ds">
-            <span>{{ ds.tong.ho_so }} hồ sơ · {{ ds.tong.trang }} trang</span>
-            <span class="flex items-center gap-1">
-              <UTooltip :text="khoiChuyen.cau">
-                <UButton label="Chuyển vào OCR" :icon="bieuTuong('drive_file_move')" size="xs" :disabled="!coChoChuyen || dangGhi"
-                         :loading="dangGhi && hoi === ''" @click="hoi = 'chuyen'" />
-              </UTooltip>
+          <!-- 20/11/2026 (người dùng chọn "Nút to ghi số"): số liệu + ⋯ một dòng, nút chính rộng hết cột ghi số hồ sơ sẽ chuyển -->
+          <div v-else-if="ds" class="flex w-full flex-col gap-1.5 pb-1.5">
+            <div class="flex items-center justify-between gap-2 text-xs text-muted">
+              <span class="tabular-nums">{{ ds.tong.ho_so }} hồ sơ · {{ ds.tong.trang }} trang</span>
               <UDropdownMenu :items="MUC_THEM">
                 <UButton :icon="bieuTuong('more_horiz')" color="neutral" variant="ghost" size="xs" aria-label="Thêm" :disabled="dangGhi" />
               </UDropdownMenu>
-            </span>
-          </template>
+            </div>
+            <UTooltip :text="khoiChuyen.cau">
+              <UButton :label="nhanNutChuyen" :icon="bieuTuong('drive_file_move')" block :color="ds.chuyen_ngay ? 'primary' : 'neutral'"
+                       :variant="ds.chuyen_ngay ? 'solid' : 'outline'" :disabled="!coChoChuyen || dangGhi" :loading="dangGhi && hoi === ''"
+                       @click="hoi = 'chuyen'" />
+            </UTooltip>
+          </div>
         </template>
       </CotTheoNgay>
 
@@ -766,6 +775,8 @@ const nhanTrang = computed(() => {
 <style scoped>
 /* Cột hồ sơ + khung chi tiết cạnh nhau, cao vừa cửa sổ (caoCot); cửa sổ hẹp hơn 860 px thì xếp trên dưới như trang Nhập đơn */
 .tn-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
+/* ô Người làm cạnh ô tìm (cùng hàng): gọn, ô tìm giữ phần lớn bề rộng */
+.tn-nguoi { flex: 0 1 42%; min-width: 108px; max-width: 180px; }
 .tn-chi-tiet { display: flex; flex: 1 1 0; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px;
   border: 1px solid var(--gtdd-vien); border-radius: 12px; }
 @media (max-width: 859px) {
