@@ -152,7 +152,7 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect([t.f.bang[0]!.dien_tich, t.f.bang[0]!.loai_dat]).toEqual(['80', 'LUC'])          // diện tích đã gõ giữ nguyên
   })
 
-  it('20/11/2026: đơn đã lưu / đơn điện thoại còn ô trống → Diện tích theo danh sách phân loại, Thời hạn Lâu dài, Nguồn gốc theo loại đơn; đơn mới: gõ đủ tờ + thửa mới điền, đổi loại đơn đổi nguồn gốc, ô đã gõ giữ', async () => {
+  it('20/11/2026: đơn đã lưu / đơn điện thoại còn ô trống → Diện tích theo danh sách phân loại, Thời hạn Lâu dài, Nguồn gốc theo loại đơn; đơn mới một thửa: điền sẵn ngay (không tính là đã gõ), đổi loại đơn đổi nguồn gốc, ô đã gõ giữ', async () => {
     const luu = { mau: 'nnN', ho_ten: 'A', bang: [{ thua: '5', to: '9' }, { thua: '6', to: '9', thoi_han: '-/-', nguon_goc: 'Nhận thừa kế' }],
       loai: { dat_o: [], nn1: [], nnN: [] } }
     const coThua = { co_buoc1: true, loi: '', thua: [{ to: '9', thua: '5', co: true, tdp: '', sheet: '', chu: '', dien_tich: '120,5', loai_dat: 'LUC' },
@@ -166,10 +166,11 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     const t = taoDon(api, {})
     await t.napMacDinh(false)
     await xa()
-    expect([t.f.thoi_han, t.f.nguon_goc, t.daGo()]).toEqual(['', '', false])          // form trống: không điền gì, chưa tính là đã gõ
-    Object.assign(t.f, { to: '9', thua: '5' })
+    // form trống đơn đất ở: điền sẵn có thu tiền + Lâu dài, vẫn là chưa gõ (người dùng: "phần nguồn gốc sử dụng sao chưa thấy điền sẵn")
+    expect([t.f.thoi_han, t.f.nguon_goc, t.daGo()]).toEqual(['Lâu dài', NGUON_GOC_DAT_O, false])
+    t.f.mau = 'nnN'
     await nextTick()
-    expect([t.f.thoi_han, t.f.nguon_goc]).toEqual(['Lâu dài', NGUON_GOC_DAT_O])        // đơn đất ở: có thu tiền
+    expect(t.f.bang.every(r => r.thoi_han === '' && r.nguon_goc === '')).toBe(true)   // bảng nhiều thửa: dòng chưa có tờ + thửa không điền
     t.f.mau = 'nn1'
     await nextTick()
     expect(t.f.nguon_goc).toBe(NGUON_GOC_NONG_NGHIEP)                                  // đổi sang nông nghiệp: không thu tiền
@@ -177,7 +178,9 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     t.f.mau = 'dat_o'
     await nextTick()
     expect(t.f.nguon_goc).toBe('Nhận chuyển nhượng')                                    // người đã gõ: giữ
+    expect(t.daGo()).toBe(true)
     t.donMoi()
+    expect([t.f.thoi_han, t.f.nguon_goc, t.daGo()]).toEqual(['Lâu dài', NGUON_GOC_DAT_O, false])   // Đơn mới: điền sẵn lại
     await xa()
     expect(await t.moDaLuu('dl')).toBe(true)
     await t.traThua()
