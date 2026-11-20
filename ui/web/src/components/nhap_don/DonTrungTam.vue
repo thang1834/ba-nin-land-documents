@@ -252,8 +252,6 @@ function mucChuotPhai(d: DonTt) {
     <template #tren>
       <UButton v-if="coNutGhep" label="Ghép điện thoại" :icon="bieuTuong('smartphone')" color="neutral" variant="ghost" size="xs" class="self-start"
                title="Mã QR cho Bá Nin Quét: chụp CCCD, ký cho đơn đang nhập, ký bù, gửi lô đơn lên máy chủ" @click="moGhep" />
-      <UButton label="Đối chiếu chủ" :icon="bieuTuong('compare_arrows')" color="neutral" variant="ghost" size="xs" class="self-start"
-               title="Thửa có Thông tin chủ trong danh sách phân loại khác họ tên trên đơn đã lưu" @click="moDoiChieu = true" />
     </template>
     <!-- 20/11/2026 (người dùng: "làm tương tự phần tìm kiếm và xem này" như trang Tiếp nhận): Người làm là nút biểu tượng nhóm cùng hàng
          ô tìm, bấm xổ danh sách; đang lọc một người thì nút tô nền, rê chuột xem đang chọn ai -->
@@ -297,6 +295,10 @@ function mucChuotPhai(d: DonTt) {
           <UTooltip :text="cauIn">
             <UButton :icon="bieuTuong('print')" color="neutral" variant="ghost" size="xs" aria-label="In cả ngày" :disabled="!ds.ds.length"
                      @click="moPdf(duongIn)" />
+          </UTooltip>
+          <!-- 20/11/2026 (người dùng: "chuyển xuống chỗ nút in cả ngày và chỉ hiện icon thôi") — trước ở dưới ô tìm, có chữ -->
+          <UTooltip text="Đối chiếu chủ — thửa có Thông tin chủ trong danh sách phân loại khác họ tên trên đơn đã lưu">
+            <UButton :icon="bieuTuong('compare_arrows')" color="neutral" variant="ghost" size="xs" aria-label="Đối chiếu chủ" @click="moDoiChieu = true" />
           </UTooltip>
           <UTooltip text="Chuyển vào OCR — đơn đã lưu của ngày vào OCR đơn ĐKĐĐ (máy thợ chạy Bước 4)">
             <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" size="xs" aria-label="Chuyển vào OCR"
