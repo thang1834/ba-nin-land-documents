@@ -197,8 +197,6 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
 
     fun pending(caseId: UUID) = sync.pending(caseId)
 
-    fun requestComplete(caseId: UUID) { store.update(caseId) { it.copy(wantComplete = true, error = null) }; kick() }
-
     /** Lệnh cần `rev`: máy chủ có thể vừa tăng rev (đọc mã ở nền) — báo rev cũ (409) thì đọc lại hồ sơ rồi thử một lần nữa. */
     private fun <T> withFreshRev(c: TrungTamClient, caseId: UUID, call: (BaNinStore.Link) -> T): T {
         val l = store.link(caseId) ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ")
@@ -208,13 +206,6 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
             if (e.status != 409 || l.serverId == null) throw e
             call(store.update(caseId) { BaNinSync.refreshed(it, c.case(l.serverId)) }!!)
         }
-    }
-
-    suspend fun reopen(caseId: UUID) = withContext(Dispatchers.IO) {
-        val c = central()
-        val s = withFreshRev(c, caseId) { c.reopen(it.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ"), it.rev) }
-        store.update(caseId) { BaNinSync.refreshed(it, s).copy(error = null) }
-        kick()
     }
 
     /** Đổi thôn của hồ sơ quét (ô Thôn ở thẻ Bá Nin, như ô Thôn của đơn): chưa lên máy chủ → đổi trên máy, lần gửi tạo hồ sơ ở thôn

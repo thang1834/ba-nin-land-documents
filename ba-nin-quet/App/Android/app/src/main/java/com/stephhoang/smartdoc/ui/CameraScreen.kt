@@ -340,13 +340,12 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? =
                 }
                 val linked = target.caseId?.let { banin.links[it] }
                 if (raw == null && !formCase) Column(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = target.caseId != null && !saving) {
-                    // Đang tự gửi về Bá Nin: Hồ sơ kế cũng bấm Hoàn tất cho hồ sơ vừa chụp (như "Hoàn tất + hồ sơ kế tiếp" của trang web).
-                    if (linked != null && !linked.completed) target.caseId?.let { model.banin.requestComplete(it) }
+                    // Không bấm Hoàn tất (bỏ 20/11/2026): máy chủ tự coi hồ sơ là chụp xong khi 2 phút không nhận ảnh mới.
                     target = CaptureTarget(target.batchId, null, DocumentKind.GCN); last = null; count = 0
                 }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     val dim = if (target.caseId == null) 0.35f else 1f
                     Icon(Icons.Filled.LibraryAdd, "Hồ sơ kế tiếp", tint = Color.White.copy(alpha = dim), modifier = Modifier.size(28.dp))
-                    Text(if (linked != null && !linked.completed) "Hoàn tất + kế" else "Hồ sơ kế", color = Color.White.copy(alpha = dim),
+                    Text("Hồ sơ kế", color = Color.White.copy(alpha = dim),
                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall, maxLines = 1)
                 } else Box(Modifier.size(64.dp))
             }
