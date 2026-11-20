@@ -77,9 +77,9 @@ defineExpose({ goc, thu, datThu })
       <slot name="tren" />
       <template v-if="cacNgay">
         <!-- 20/11/2026 (người dùng: "phần theo ngày ở đây cho select thay vì scroll area"): các ngày là một ô chọn (ngày · số) thay danh
-             sách cuộn tối đa 30 % cột; đang tìm thì ô để trống (chọn ngày nào cũng về ngày đó) -->
-        <div class="dl-ngay-chon" :title="mucNgayTitle">
-          <span class="dl-muc">{{ mucNgay }}</span>
+             sách cuộn tối đa 30 % cột; đang tìm thì ô để trống (chọn ngày nào cũng về ngày đó). Cùng ngày bỏ chữ "Theo ngày" trước ô
+             (người dùng: "bỏ đi") — tên chỉ còn ở aria-label / title -->
+        <div class="dl-ngay-chon" :title="mucNgayTitle ? `${mucNgay} — ${mucNgayTitle}` : mucNgay">
           <USelect :model-value="tim.trim() ? undefined : ngayChon" :items="mucNgayChon" :icon="bieuTuong('calendar_month')" placeholder="Chọn ngày"
                    :aria-label="mucNgay" class="min-w-0 flex-1" :ui="{ content: 'max-h-80' }"
                    @update:model-value="(v: unknown) => { if (typeof v === 'string' && v) emit('chonNgay', v) }" />
@@ -110,7 +110,6 @@ defineExpose({ goc, thu, datThu })
   font-variant-numeric: tabular-nums; }
 .dl-muc { margin: 6px 0 0 8px; font-size: 12px; font-weight: 600; color: #8f8f8f; }
 .dl-ngay-chon { display: flex; flex: none; align-items: center; gap: 8px; }
-.dl-ngay-chon .dl-muc { margin: 0 0 0 8px; flex: none; }
 .dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .dl-trong-chu { padding: 10px 8px; font-size: 13px; line-height: 1.4; color: var(--gtdd-chu-phu); }
 .dl-hang { display: flex; gap: 4px; padding-right: 4px; border-radius: 8px; }
