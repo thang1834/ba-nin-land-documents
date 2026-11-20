@@ -293,6 +293,33 @@ def test_phien_anh_tu_file_xu_ly_mot_lan_va_dien_thoai_thay(may_khach, nv, dia_b
     assert (tmp_path / 'don_web' / '_don' / f'{int(p["id"]):016x}' / 'truoc.jpg').is_file()
 
 
+def test_xu_ly_khoa_hang_don_truoc_khong_khoa_python(may_khach, nv, dia_ban, kho, the_gia, ket_noi, monkeypatch):
+    """20/11/2026 máy chủ treo: _xu_ly giữ khóa Python theo đơn rồi chờ khóa hàng don_mo, còn nap_anh giữ khóa hàng (+ khóa sự kiện chung)
+    rồi chờ khóa Python → kẹt chéo PostgreSQL không thấy, hết kết nối. Nay _xu_ly khóa HÀNG đơn trong CSDL trước mọi việc xử lý ảnh
+    (cùng thứ tự với lối ghi đơn), không còn khóa Python."""
+    from sqlalchemy import event
+    assert not hasattr(ND, '_khoa') and not hasattr(ND, '_KHOA_DON')
+    p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
+    assert _nap(may_khach, nv, dia_ban, p['id'], 'truoc', _anh()).status_code == 200
+    thu_tu = []
+
+    def ghi_cau(conn, cursor, cau, *a):
+        if 'FOR UPDATE' in cau and 'FROM don_mo' in cau:
+            thu_tu.append('khoa_hang')
+
+    KhoDon = ND.TN.mod('don').KhoDon
+    dam_bao = KhoDon.dam_bao
+    monkeypatch.setattr(KhoDon, 'dam_bao', lambda self, kid: thu_tu.append('xu_ly') or dam_bao(self, kid))
+    event.listen(ket_noi, 'before_cursor_execute', ghi_cau)
+    try:
+        h = may_khach.get(_url(dia_ban, 'phien'), headers=nv, params={'id': p['id']})
+    finally:
+        event.remove(ket_noi, 'before_cursor_execute', ghi_cau)
+    assert h.status_code == 200, h.text
+    assert thu_tu[:2] == ['khoa_hang', 'xu_ly']
+    assert h.json()['anh']['truoc']['cat'] is True and len(the_gia) == 1          # hỏi lại vẫn không xử lý lại
+
+
 def test_dien_thoai_gui_anh_trang_hoi_thi_xu_ly(may_khach, nv, dia_ban, kho, the_gia):
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
     r = may_khach.post(f'/api/v1/don-mo/{p["id"]}/anh', headers=nv, data={'loai': 'sau'}, files={'anh': ('s.jpg', _anh('JPEG'), 'image/jpeg')})
