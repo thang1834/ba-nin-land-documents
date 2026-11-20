@@ -595,9 +595,9 @@ const nhanTrang = computed(() => {
         </template>
       </CotTheoNgay>
 
-      <!-- Chi tiết. 20/11/2026 (người dùng): bỏ dòng trạng thái ở đầu khung — người gửi · điện thoại · giờ và Ghép điện thoại lên cùng hàng
-           với mã. Nút chỉ có biểu tượng, tên ở UTooltip + aria-label (19/11/2026). Một hàng: trái việc với mã (ô mã liền nút Lưu, Khoanh
-           vùng mã) hoặc mã đã chuyển; phải phần còn thiếu, người gửi, Hủy hồ sơ / Thu hồi, Ghép điện thoại. Bỏ Hoàn tất / Mở lại để chụp
+      <!-- Chi tiết. 20/11/2026 (người dùng): bỏ dòng trạng thái ở đầu khung, Ghép điện thoại lên cùng hàng với mã; bỏ luôn người gửi ·
+           điện thoại · giờ (đã có ở hàng danh sách). Nút chỉ có biểu tượng, tên ở UTooltip + aria-label (19/11/2026). Một hàng: trái việc với mã (ô mã liền nút Lưu, Khoanh
+           vùng mã) hoặc mã đã chuyển; phải phần còn thiếu, Hủy hồ sơ / Thu hồi, Ghép điện thoại. Bỏ Hoàn tất / Mở lại để chụp
            (20/11/2026: bỏ bước Hoàn tất — máy chủ tự coi hồ sơ là xong khi 2 phút không nhận ảnh mới). -->
       <div class="tn-chi-tiet">
         <div class="flex flex-wrap items-center gap-1">
@@ -618,7 +618,6 @@ const nhanTrang = computed(() => {
           <span class="ml-auto" />
           <template v-if="ct">
             <UBadge v-if="ct.thieu" :label="ct.thieu" color="warning" variant="subtle" size="sm" />
-            <span class="text-xs text-muted">{{ [ct.nguoi_lam, ct.thiet_bi.ten, ct.gio].filter(Boolean).join(' · ') }}</span>
             <template v-if="chuaChuyen">
               <USeparator orientation="vertical" class="mx-1 h-5" />
               <UTooltip text="Hủy hồ sơ">
