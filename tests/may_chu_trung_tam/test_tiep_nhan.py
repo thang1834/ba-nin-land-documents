@@ -305,7 +305,8 @@ def test_don_tep_luu_luu_lai_trung_ky_bu_in_chuyen(may_khach, nv, dia_ban, phien
     # danh sách, tệp, in cả ngày
     ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()
     assert [x['id'] for x in ds['ds']] == [d['id']] and ds['tong'] == {'don': 1, 'thua': 1, 'thieu_cccd': 0, 'thieu_chu_ky': 0,
-                                                                         'chua_chuyen': 1}
+                                                                         'chua_chuyen': 1,
+                                                                         'ngoai_ds': None}   # địa bàn thử chưa có Bước 1 (#591)
     t = may_khach.get(f'/api/v1/don/{d["id"]}/tep/don', headers=nv)
     assert t.status_code == 200 and t.headers['content-type'] == 'application/pdf' and t.content.startswith(b'%PDF')
     p = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don/in?ngay={d["ngay_luu"]}', headers=nv)
