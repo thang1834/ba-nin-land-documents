@@ -87,7 +87,13 @@ export type Giay = 'don' | 'tb'
 export interface OThongBao { so: string; ngay: string; xac_nhan: string; noi_nhan: string }
 export const tbTrong = (): OThongBao => ({ so: '', ngay: '', xac_nhan: '', noi_nhan: '' })
 /** Năm sinh từ ngày sinh đọc trên thẻ (dd/mm/yyyy) → 'yyyy'; không đúng dạng → ''. */
-export const namTuNgaySinh = (ns: string | undefined): string => /(\d{4})$/.exec((ns ?? '').trim())?.[1] ?? ''
+/** Thời hạn / nguồn gốc tự điền khi thửa đã có tờ + thửa (20/11/2026 — chữ đúng danh sách chọn Nguồn gốc của BIEU 01,
+ *  ocr/validate.NGUON_GOC_MAU mẫu sổ hồng). */
+export const THOI_HAN_MAC_DINH = 'Lâu dài'
+export const NGUON_GOC_DAT_O = 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất'
+export const NGUON_GOC_NONG_NGHIEP = 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất'
+export const nguonGocMacDinh = (mau: MaMau): string => (mau === 'dat_o' ? NGUON_GOC_DAT_O : NGUON_GOC_NONG_NGHIEP)
+export const namTuNgaySinh =(ns: string | undefined): string => /(\d{4})$/.exec((ns ?? '').trim())?.[1] ?? ''
 export const CHI_NAM: string = 'Chỉ năm'
 export const NGAY_THANG_NAM: string = 'Ngày tháng năm'
 /** Các năm của ô chọn kiểu Chỉ năm: từ năm nay (ngày của máy chủ, yyyy-mm-dd) lùi về 1900 — cùng mốc dưới với ô lịch. */
@@ -453,19 +459,23 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     tuDien[khoa] = moi
   }
   const maLoai = (s: string) => s.split('+').map(x => x.trim().toUpperCase()).filter(Boolean)   // "ont + cln" → ['ONT', 'CLN']
+  // 20/11/2026, người dùng: "nếu có trong danh sách phân khai mà trong đơn chưa điền diện tích thì tự fill vào đơn luôn" — ô Diện tích
+  // còn trống nhận diện tích của danh sách cả ở đơn đã lưu / đơn điện thoại vừa nạp (daNap chỉ còn chặn ô Mục đích)
   function tuDienTheoPhanLoai() {
     if (f.mau === 'nnN') {
       f.bang.forEach((r, i) => {
         const k = dauThua(r.to, r.thua)
-        if (!k?.co || daNap[i] === khoaThua(r.to, r.thua)) return
+        if (!k?.co) return
         dien(`dt|${i}`, r.dien_tich, k.dien_tich, v => { r.dien_tich = v })
+        if (daNap[i] === khoaThua(r.to, r.thua)) return
         dien(`ld|${i}`, r.loai_dat, maLoai(k.loai_dat).join('+'), v => { r.loai_dat = v })
       })
       return
     }
     const k = dauThua(f.to, f.thua)
-    if (!k?.co || daNap.mot === khoaThua(f.to, f.thua)) return
+    if (!k?.co) return
     dien('dt', f.dien_tich, k.dien_tich, v => { f.dien_tich = v })
+    if (daNap.mot === khoaThua(f.to, f.thua)) return
     const hien = f.loai[f.mau].join('+')
     const macDinh = md.value ? macDinhLoai(md.value)[f.mau].join('+') : ''
     dien('ld', hien === macDinh ? '' : hien, maLoai(k.loai_dat).join('+'), v => { f.loai[f.mau] = maLoai(v) })
@@ -474,6 +484,24 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     clearTimeout(henTra)
     henTra = setTimeout(() => { void traThua() }, TRE_MS)
   }, { deep: true })
+  // Nguồn gốc + thời hạn mặc định (20/11/2026, người dùng: "đơn đất ở thì nguồn gốc tự điền …có thu tiền…, đơn đất nông nghiệp …không thu
+  // tiền…; thời hạn của các đơn thì cứ để là lâu dài"): thửa đã có tờ + thửa mà ô còn trống (hay còn giá trị máy điền — đổi mẫu thì đổi
+  // theo) → điền; ô người đã gõ / chọn giữ nguyên. Form trống không điền gì (Đơn mới không thành "đã gõ").
+  function tuDienMacDinh() {
+    const ng = nguonGocMacDinh(f.mau)
+    if (f.mau === 'nnN') {
+      f.bang.forEach((r, i) => {
+        if (!r.to.trim() || !r.thua.trim()) return
+        dien(`ng|${i}`, r.nguon_goc, ng, v => { r.nguon_goc = v })
+        dien(`th|${i}`, r.thoi_han, THOI_HAN_MAC_DINH, v => { r.thoi_han = v })
+      })
+      return
+    }
+    if (!f.to.trim() || !f.thua.trim()) return
+    dien('ng', f.nguon_goc, ng, v => { f.nguon_goc = v })
+    dien('th', f.thoi_han, THOI_HAN_MAC_DINH, v => { f.thoi_han = v })
+  }
+  watch([cacToThua, () => f.mau], tuDienMacDinh, { deep: true })
   // 17/11/2026: dọn hẹn giờ khi phạm vi tạo đơn bị dọn (rời trang — các watch ở trên tự dừng theo phạm vi, hẹn giờ thì không): không còn một
   // lượt xem trước / tra thửa trễ gửi đi sau khi đã rời trang (test: lời gọi trễ của ca trước lọt vào danh sách lời gọi của ca sau)
   if (getCurrentScope()) onScopeDispose(() => { clearTimeout(hen); clearTimeout(henTra) })
@@ -530,14 +558,17 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     donNho = sua.value ? null : { id: r.id, dia_ban: md.value?.dia_ban ?? '' }
     const { so, ho_ten: ten, nguon } = r.cccd
     const khoa = so + '|' + ten
+    // năm sinh in sau họ tên (PL01 (2)): mã QR thẻ, hay chữ in mặt trước / dòng MRZ mặt sau (20/11/2026) có ngày sinh
+    const nam = namTuNgaySinh(r.cccd.ngay_sinh)
     if ((so || ten) && khoa !== daDien) {
       daDien = khoa
       if (ten) f.ho_ten = ten
       if (so) f.cccd = so
-      const nam = namTuNgaySinh(r.cccd.ngay_sinh)                // năm sinh in sau họ tên (PL01 (2)) — mã QR thẻ có ngày sinh
       if (nam) f.nam_sinh = nam
       Object.assign(dienChu, nguon === 'qr' ? { ho_ten: '', cccd: '' } : { ho_ten: ten, cccd: so })
       tuyChon.baoDien?.(nguon === 'qr' ? CAU_DIEN_QR : CAU_DIEN_CHU)
+    } else if (nam && !f.nam_sinh) {
+      f.nam_sinh = nam                                       // ngày sinh đọc được sau họ tên / số (mặt sau gửi sau mặt trước)
     }
   }
 
