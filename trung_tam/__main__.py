@@ -7,6 +7,7 @@ import logging
 
 import uvicorn
 
+from trung_tam import lich_bao_cao_ngay
 from trung_tam.ung_dung import tao_ung_dung
 
 
@@ -21,7 +22,9 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     # timeout_graceful_shutdown: app đang nghe sự kiện (SSE) giữ kết nối mở mãi — không đặt thì lúc dừng / cập nhật bản, uvicorn chờ các
     # kết nối đó tới khi systemd hết kiên nhẫn (90 giây máy chủ không nhận yêu cầu mới; đo trên máy Oracle 15/11/2026)
-    uvicorn.run(tao_ung_dung(), host=a.dia_chi, port=a.cong, workers=1, log_level='info', timeout_graceful_shutdown=HAN_DUNG_GIAY)
+    app = tao_ung_dung()
+    lich_bao_cao_ngay.bat_dau(app)                  # 23:00 giờ Việt Nam tự ▶ Cập nhật hôm nay của mọi địa bàn
+    uvicorn.run(app, host=a.dia_chi, port=a.cong, workers=1, log_level='info', timeout_graceful_shutdown=HAN_DUNG_GIAY)
 
 
 if __name__ == '__main__':
