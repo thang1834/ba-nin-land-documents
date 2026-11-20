@@ -1078,6 +1078,8 @@ def _la_ten(s):
 _GIUA_SO = re.compile(r'(?<=\d)[\s.,\-]+(?=\d)')        # "001.234 567-890": số CCCD bị OCR tách bằng dấu cách / chấm / gạch
 _NGAY_RE = re.compile(r'\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{4}')
 MRZ_SO_RE = re.compile(r'IDVNM\d{10}(\d{12})')                # dòng 1 MRZ mặt sau: IDVNM + số thẻ 9 + số kiểm + số CCCD 12 chữ số
+MRZ_NGAY_RE = re.compile(r'(\d{6})\d[MF<X]\d{7}VNM')           # dòng 2 MRZ: ngày sinh YYMMDD + số kiểm + giới tính + hết hạn + số kiểm
+NHAN_NGAY_SINH_RE = re.compile(r'ngay\s*sinh|date\s*of\s*birth')
 _MRZ_SUA_SO = str.maketrans({'O': '0', 'Q': '0', 'D': '0', 'I': '1', 'L': '1', 'B': '8', 'S': '5', 'Z': '2'})
 
 
@@ -1105,10 +1107,23 @@ def _gon_ten(s):
     return re.sub(r'[^A-Z]', '', fold(str(s)).upper())
 
 
+def _ngay_mrz(yymmdd):
+    """'900101' (YYMMDD của MRZ) → '01/01/1990'; năm hai chữ số lớn hơn năm nay thì thuộc thế kỷ trước. Ngày / tháng vô lý → ''."""
+    from datetime import date
+    yy, mm, dd = int(yymmdd[:2]), int(yymmdd[2:4]), int(yymmdd[4:6])
+    nam = 2000 + yy if 2000 + yy <= date.today().year else 1900 + yy
+    try:
+        date(nam, mm, dd)
+    except ValueError:
+        return ''
+    return f'{dd:02d}/{mm:02d}/{nam}'
+
+
 def tach_mrz(dong):
-    """Các dòng chữ OCR của mặt sau → {'so', 'ten'} từ vùng MRZ ('ten' không dấu, liền — chỉ để so với dòng họ tên mặt trước) hoặc None.
-    Dòng 1: IDVNM…<số CCCD 12 chữ số>; dòng 3: HO<<CHU<DEM<TEN<<<… (chữ cái + '<', có '<<', không chữ số)."""
-    so, ten = '', ''
+    """Các dòng chữ OCR của mặt sau → {'so', 'ten', 'ngay_sinh'} từ vùng MRZ ('ten' không dấu, liền — chỉ để so với dòng họ tên mặt
+    trước; 'ngay_sinh' dd/mm/yyyy) hoặc None. Dòng 1: IDVNM…<số CCCD 12 chữ số>; dòng 2: YYMMDD ngày sinh + số kiểm + giới tính +
+    YYMMDD hết hạn + VNM; dòng 3: HO<<CHU<DEM<TEN<<<… (chữ cái + '<', có '<<', không chữ số)."""
+    so, ten, ngay = '', '', ''
     for d in dong:
         t = re.sub(r'\s+', '', str(d)).upper().replace('«', '<<').replace('‹', '<')
         if not so and 'IDVNM' in t:
@@ -1117,11 +1132,30 @@ def tach_mrz(dong):
                 so = m.group(1)
         elif not ten and '<<' in t and not re.search(r'\d', t) and re.fullmatch(r'[A-Z<]{10,}', t):
             ten = t.replace('<', '')
-    return {'so': so, 'ten': ten} if so or ten else None
+        elif not ngay and 'IDVNM' not in t:
+            m = MRZ_NGAY_RE.match(t[:15].translate(_MRZ_SUA_SO) + t[15:])
+            if m:
+                ngay = _ngay_mrz(m.group(1))
+    return {'so': so, 'ten': ten, 'ngay_sinh': ngay} if so or ten or ngay else None
+
+
+def _ngay_sinh_chu(dong):
+    """Ngày sinh dd/mm/yyyy trên các dòng chữ mặt trước: ngày cùng dòng hay ngay dòng sau nhãn "Ngày sinh / Date of birth" (20/11/2026,
+    người dùng: đơn có cột năm sinh — quét thẻ không đọc được mã QR thì ô Năm sinh trống) → '' khi không thấy."""
+    from ocr.extract import fold
+    for i, d in enumerate(dong):
+        if NHAN_NGAY_SINH_RE.search(fold(d)):
+            for u in dong[i:i + 2]:
+                m = _NGAY_RE.search(u)
+                if m:
+                    ng, th, nam = (int(x) for x in re.split(r'\s*/\s*', m.group(0)))
+                    return f'{ng:02d}/{th:02d}/{nam}' if 1 <= ng <= 31 and 1 <= th <= 12 and 1900 <= nam <= 2100 else ''
+    return ''
 
 
 def tach_chu(dong, ten_mrz=''):
-    """Các dòng chữ OCR của mặt trước → {'so', 'ho_ten', 'nguon': 'ocr'} (thiếu thì chuỗi rỗng) hoặc None khi không thấy gì.
+    """Các dòng chữ OCR của mặt trước → {'so', 'ho_ten', 'ngay_sinh', 'nguon': 'ocr'} (thiếu thì chuỗi rỗng) hoặc None khi không thấy
+    số lẫn họ tên.
     Họ tên: dòng có chữ giống hệt tên MRZ mặt sau (ten_mrz, không dấu) trước, rồi dòng sau nhãn "Họ và tên / Full name", rồi dòng
     giống họ tên nằm giữa dòng số và dòng ngày sinh đầu tiên (nhãn bị OCR đọc hỏng) — học từ CamScan_v2."""
     from ocr.extract import fold
@@ -1156,7 +1190,7 @@ def tach_chu(dong, ten_mrz=''):
                 ten = ' '.join(d.split())
                 break
     ten = _sua_ho(ten) if ten else ''
-    return {'so': so, 'ho_ten': ten, 'nguon': 'ocr'} if so or ten else None
+    return {'so': so, 'ho_ten': ten, 'ngay_sinh': _ngay_sinh_chu(dong), 'nguon': 'ocr'} if so or ten else None
 
 
 def _dong_ocr(jpeg):
@@ -1183,9 +1217,10 @@ def doc_mrz(jpeg):
 
 
 def doc_cccd(truoc=None, sau=None, anh_goc=()):
-    """Họ tên + số CCCD từ ảnh hai mặt (bytes JPEG, mặt nào chưa có thì None): QR trước (anh_goc — ảnh chụp gốc độ phân giải cao của
-    mặt vừa gửi — rồi hai mặt đã cắt — chính xác tuyệt đối, nguon 'qr'); không có QR thì chữ in: MRZ mặt sau (số CCCD + tên không dấu
-    để chọn đúng dòng họ tên) và chữ in mặt trước, nguon 'ocr' — số lấy ở mặt trước, mặt trước không có thì lấy số MRZ."""
+    """Họ tên + số CCCD + ngày sinh từ ảnh hai mặt (bytes JPEG, mặt nào chưa có thì None): QR trước (anh_goc — ảnh chụp gốc độ phân giải
+    cao của mặt vừa gửi — rồi hai mặt đã cắt — chính xác tuyệt đối, nguon 'qr'); không có QR thì chữ in: MRZ mặt sau (số CCCD, ngày
+    sinh + tên không dấu để chọn đúng dòng họ tên) và chữ in mặt trước, nguon 'ocr' — số, ngày sinh lấy ở mặt trước, mặt trước không
+    có thì lấy ở MRZ."""
     qr = doc_qr(*(a for a in (*anh_goc, truoc, sau) if a))
     if qr:
         return qr
@@ -1193,7 +1228,8 @@ def doc_cccd(truoc=None, sau=None, anh_goc=()):
     chu = doc_chu(truoc, (mrz or {}).get('ten', '')) if truoc else None
     so = (chu or {}).get('so') or (mrz or {}).get('so', '')
     ten = (chu or {}).get('ho_ten', '')
-    return {'so': so, 'ho_ten': ten, 'nguon': 'ocr'} if so or ten else None
+    ngay = (chu or {}).get('ngay_sinh') or (mrz or {}).get('ngay_sinh', '')
+    return {'so': so, 'ho_ten': ten, 'ngay_sinh': ngay, 'nguon': 'ocr'} if so or ten or ngay else None
 
 
 # ---------------------------------------------------------------- chữ ký
