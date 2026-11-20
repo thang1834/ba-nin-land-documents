@@ -70,6 +70,11 @@ const nguoi = ref(MOI_NGUOI)
 const xemTatCa = computed(() => !!ds.value?.xem_tat_ca)
 const luaChonNguoi = computed(() => luaChonNguoiLam(ds.value?.nguoi_lam))
 const thamNguoi = computed(() => thamNguoiLam(nguoi.value))
+// Mục xổ của nút Người làm (đánh dấu người đang chọn; số trong ngoặc: đơn của ngày đang xem) và tên đang chọn cho chú thích rê chuột.
+const mucNguoi = computed(() => [luaChonNguoi.value.map(m => ({
+  label: m.label, type: 'checkbox' as const, checked: nguoi.value === m.value, onSelect: () => { nguoi.value = m.value },
+}))])
+const tenNguoiChon = computed(() => luaChonNguoi.value.find(m => m.value === nguoi.value)?.label ?? 'Mọi người')
 const tenNguoiLoc = computed(() => ds.value?.nguoi_lam?.find(n => String(n.id) === nguoi.value)?.ten ?? '')
 
 function baoLoi(e: unknown) {
@@ -249,8 +254,16 @@ function mucChuotPhai(d: DonTt) {
                title="Mã QR cho Bá Nin Quét: chụp CCCD, ký cho đơn đang nhập, ký bù, gửi lô đơn lên máy chủ" @click="moGhep" />
       <UButton label="Đối chiếu chủ" :icon="bieuTuong('compare_arrows')" color="neutral" variant="ghost" size="xs" class="self-start"
                title="Thửa có Thông tin chủ trong danh sách phân loại khác họ tên trên đơn đã lưu" @click="moDoiChieu = true" />
-      <USelect v-if="ds && xemTatCa" v-model="nguoi" :items="luaChonNguoi" size="sm" :aria-label="NHAN_NGUOI_LAM"
-               :title="`${NHAN_NGUOI_LAM}: xem, tìm, in và chuyển đơn của mọi người hoặc của một người (số trong ngoặc: đơn của ngày đang xem)`" />
+    </template>
+    <!-- 20/11/2026 (người dùng: "làm tương tự phần tìm kiếm và xem này" như trang Tiếp nhận): Người làm là nút biểu tượng nhóm cùng hàng
+         ô tìm, bấm xổ danh sách; đang lọc một người thì nút tô nền, rê chuột xem đang chọn ai -->
+    <template #canh-tim>
+      <UDropdownMenu v-if="ds && xemTatCa" :items="mucNguoi" :content="{ align: 'end' }" :ui="{ content: 'min-w-56 max-h-96 overflow-auto' }">
+        <UTooltip :text="`${NHAN_NGUOI_LAM}: ${tenNguoiChon} — xem, tìm, in và chuyển đơn của người đó`">
+          <UButton :icon="bieuTuong('group')" :aria-label="`${NHAN_NGUOI_LAM}: ${tenNguoiChon}`" color="neutral"
+                   :variant="nguoi === MOI_NGUOI ? 'ghost' : 'soft'" />
+        </UTooltip>
+      </UDropdownMenu>
     </template>
     <template v-if="ds">
       <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
