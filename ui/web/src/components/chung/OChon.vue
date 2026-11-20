@@ -9,7 +9,8 @@
 // Mục có thể kèm chữ phụ (`phu` — tên của mã loại đất): hiện mờ sau nhãn trong danh sách, lọc theo cả hai; ô chỉ hiện nhãn.
 // `luoi` (18/11/2026, ô chọn trong lưới chế độ Bảng của Rà soát OCR — gõ như Excel): vào ô KHÔNG xổ danh sách (đi dọc cột bằng Enter
 // không bị danh sách che ô dưới); gõ chữ mới xổ, Alt + ↓ xổ; danh sách đóng thì ↑ ↓ Enter Esc để lưới dùng (đổi dòng, trả ô); Enter khi
-// đang gõ chốt gợi ý rồi để lưới sang dòng kế (không chặn phím).
+// đang gõ chốt gợi ý rồi để lưới sang dòng kế (không chặn phím). 19/11/2026 (người dùng: "dropdown này chưa xổ ra"): bấm chuột vào ô
+// (cả mũi tên ▾) thì xổ như ô chọn của Excel — chỉ vào ô bằng phím mới không xổ.
 // Tự viết thay UInputMenu: Combobox của Reka không tô sẵn mục khớp đầu khi lọc theo cách bỏ dấu, và không nhận giá trị ngoài danh sách.
 import { computed, nextTick, ref, watch } from 'vue'
 import { khongDau } from './chu'
@@ -135,6 +136,11 @@ function vao() {
   if (!props.luoi) moDs()
   void nextTick(() => o.value?.select())
 }
+/** Ô lưới: bấm chuột là xổ (đang gõ dở thì xổ gợi ý theo chữ đang gõ, không bỏ chữ ấy). */
+function bam() {
+  if (!props.luoi || mo.value) return
+  if (dangGo.value) { huongMo(); mo.value = true } else moDs()
+}
 </script>
 
 <template>
@@ -142,7 +148,7 @@ function vao() {
     <input :id="idO || undefined" ref="o" v-model="chu" type="text" :placeholder="placeholder || undefined" :aria-label="ariaLabel || undefined" role="combobox"
            :aria-expanded="mo" :aria-controls="id" aria-autocomplete="list" autocomplete="off" class="o-chon__o"
            :tabindex="khongTab ? -1 : undefined"
-           @input="go" @keydown="phim" @focus="vao" @blur="chot">
+           @input="go" @keydown="phim" @focus="vao" @blur="chot" @click="bam">
     <span class="o-chon__mui" aria-hidden="true">▾</span>
     <ul v-show="mo && loc.length" :id="id" ref="ds" role="listbox" class="o-chon__ds" :class="{ len }">
       <li v-for="(m, i) in loc" :key="m.value" role="option" :aria-selected="m.value === giaTri" :data-to="i === to ? 1 : 0"

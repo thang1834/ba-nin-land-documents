@@ -13,6 +13,8 @@ thợ (GĐ5) — máy thợ tải hai PDF về dau_vao/ho_so_quet/<thôn>/<Mã>/
 
 import hashlib
 import io
+import json
+import os
 import shutil
 import sys
 import tempfile
@@ -36,6 +38,8 @@ TEN_TRANG_THAI = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', '
                   'da_chuyen': 'Đã chuyển', 'huy': 'Đã hủy'}
 CHO = ('cho_chuyen', 'trung', 'loi_chuyen')      # đã Hoàn tất, chưa chuyển
 XONG = ('da_chuyen', 'huy')
+THU_MUC_LAM_RO = '.lam_ro_gt'                    # bản làm rõ trang GT trong kho tệp (_duong_lam_ro) — tên chấm: kho_drive.tep_tren_dia bỏ qua
+LECH_THE = 0.08                                  # ảnh (đã nắn) lệch tỉ lệ thẻ 85,6 : 54 dưới 8 %: là tấm thẻ đã cắt (_la_the)
 
 
 def loi():
@@ -79,6 +83,22 @@ def dict_kiem(h, trang):
             'trang': [{'loai': t.loai, 'stt': t.stt, 'canh_bao': list(t.canh_bao or [])} for t in trang]}
 
 
+def thay_duoc(ai, h, nguoi=None):
+    """Hồ sơ của ai người đó thấy (19/11/2026, người dùng: trang Tiếp nhận "giống page nhap_don" — như đơn ĐKĐĐ, routers/don_dkdd.py):
+    không phải quản trị viên → chỉ hồ sơ CHÍNH MÌNH gửi (nguoi_dung_id — kể cả điện thoại ghép bằng mã của người đó); quản trị viên →
+    mọi hồ sơ, hoặc của người `nguoi` (id) khi lọc."""
+    if not ai.la_admin:
+        return h.nguoi_dung_id == ai.nguoi.id
+    return nguoi is None or h.nguoi_dung_id == nguoi
+
+
+def loc_nguoi(cau, ai, nguoi=None):
+    """thay_duoc dưới dạng điều kiện của câu truy vấn TnHoSo (cột Theo ngày, Tìm theo mã)."""
+    if not ai.la_admin:
+        return cau.where(M.TnHoSo.nguoi_dung_id == ai.nguoi.id)
+    return cau.where(M.TnHoSo.nguoi_dung_id == nguoi) if nguoi is not None else cau
+
+
 def ra_ho_so(h, trang, ai=None, kiem=None):
     """JSON một hồ sơ — cùng trường với GET /api/ho-so/{id} của 8510, thêm phần trang Tiếp nhận cần."""
     _, _, _, KT, KL = loi()
@@ -115,6 +135,13 @@ def doc(phien, id_, khoa=False):
     if h is None:
         raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này (có thể đã bị xóa).')
     return h
+
+
+def cua_ai(ai, h):
+    """Sau doc + kiểm quyền địa bàn: hồ sơ của người khác (người gọi không phải quản trị viên — thay_duoc) coi như không có, 404 như
+    đơn ĐKĐĐ."""
+    if not thay_duoc(ai, h):
+        raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này (có thể đã bị xóa).')
 
 
 def kiem_ngay(cac, trang_cua):
@@ -241,8 +268,10 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
     except (anh.AnhKhongHopLe, anh.AnhQuaLon, anh.AnhHong) as e:
         raise LoiApi(422, 'anh_sai', str(e), truong='anh') from None
     canh_bao = anh.cham_anh(jpeg, loai, rong, cao)
+    goc = _goc_tu_do(jpeg, loai)
     sha = hashlib.sha256(jpeg).hexdigest()
     kho.nhan(sha, [jpeg])
+    xoay = _nhan_gt(kho, sha, jpeg, goc) if loai == 'GT' else 0
     tid = tep_id(phien, sha, len(jpeg))
     cu = phien.get(M.TnTrang, thay) if thay else None
     if cu is not None and cu.ho_so_id != h.id:
@@ -257,16 +286,30 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
         phien.flush()
         if loai_cu != loai:
             _danh_so(phien, h.id, loai_cu)
-    t = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=tid, rong=rong, cao=cao, canh_bao=canh_bao, op=op or None)
+    t = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=tid, rong=rong, cao=cao, canh_bao=canh_bao, op=op or None, goc=goc,
+                  xoay=xoay)
     phien.add(t)
     phien.flush()
     phien.refresh(t)
     doi_bia = _sau_doi_bia(phien, h, bia_truoc)
     _sua(h)
     nhat_ky.ghi(phien, ai, 'them_trang', DOI_TUONG, h.id, sau={'trang': t.id, 'loai': loai, 'stt': stt, 'thay': thay,
-                                                               **({'may_tinh': True} if may_tinh else {})}, dia_ban_id=h.dia_ban_id)
+                                                               **({'may_tinh': True} if may_tinh else {}),
+                                                               **({'goc_tu_do': goc} if goc else {}),
+                                                               **({'xoay_tu_do': xoay} if xoay else {})}, dia_ban_id=h.dia_ban_id)
     phat(phien, 'sua', h)
     return t, False, doi_bia
+
+
+def _goc_tu_do(jpeg, loai):
+    """Góc tờ giấy (GCN) / tấm thẻ (GT) máy chủ tự dò trên ảnh vừa nhận (may_chu/cat_giay.goc_tu_do, 19/11/2026) — ghi vào tn_trang.goc
+    như người kiểm bấm Chỉnh 4 góc: ảnh gốc giữ nguyên, trang hiện / ghép PDF đã nắn, "Lấy lại ảnh gốc" bỏ. Ảnh điện thoại đã cắt sẵn,
+    không chắc, thiếu OpenCV hay lỗi bất ngờ → None (giữ toàn ảnh; lỗi chỉ ghi nhật ký máy chủ, không làm hỏng việc nhận trang)."""
+    try:
+        return mod('cat_giay').goc_tu_do(jpeg, loai)
+    except Exception as e:
+        print(f'[tiếp nhận] không tự dò được góc trang: {e!r}', file=sys.stderr)
+        return None
 
 
 def xoa_trang(phien, ai, h, trang_id):
@@ -475,6 +518,7 @@ def nguon_gt(phien, ai, h):
     của mọi điện thoại, mới nhất trước."""
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == h.dia_ban_id, M.TnHoSo.ngay == h.ngay, M.TnHoSo.id != h.id,
                                                M.TnHoSo.trang_thai != 'huy').order_by(M.TnHoSo.tao_luc.desc(), M.TnHoSo.id.desc())).scalars().all()
+    cac = [x for x in cac if thay_duoc(ai, x)]
     trang_cua = cac_trang(phien, [x.id for x in cac])
     return [ra_khac(x, trang_cua[x.id], ai) for x in cac if any(t.loai == 'GT' for t in trang_cua[x.id])]
 
@@ -493,7 +537,7 @@ def chep_gt(phien, ai, h, nguon_id):
     if nguon_id == h.id:
         raise LoiApi(409, 'nguon_sai', 'Chọn một hồ sơ khác để lấy GT.')
     nguon = phien.get(M.TnHoSo, nguon_id)
-    if nguon is None or nguon.dia_ban_id != h.dia_ban_id:
+    if nguon is None or nguon.dia_ban_id != h.dia_ban_id or not thay_duoc(ai, nguon):
         raise LoiApi(409, 'nguon_sai', 'Chỉ dùng được GT của hồ sơ cùng địa bàn.')
     if nguon.ngay != h.ngay:
         raise LoiApi(409, 'nguon_sai', 'Chỉ dùng được GT của hồ sơ chụp cùng ngày.')
@@ -517,19 +561,95 @@ def bo_sung(phien, ai, dia_ban_id):
     ở máy tính bấm Mở lại (như /api/ho-so/bo-sung của 8510): hồ sơ còn thiếu trước, rồi mới nhất trước."""
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay == hom_nay(),
                                                M.TnHoSo.trang_thai.in_(CHO)).order_by(M.TnHoSo.tao_luc.desc(), M.TnHoSo.id.desc())).scalars().all()
+    cac = [x for x in cac if thay_duoc(ai, x)]
     trang_cua = cac_trang(phien, [x.id for x in cac])
     ds = [ra_khac(x, trang_cua[x.id], ai) for x in cac]
     return sorted(ds, key=lambda x: not x['thieu'])
 
 
 # ------------------------------------------------------------------------------------------------------------ ảnh
+def _la_the(rong, cao):
+    """Cỡ ảnh ra tỉ lệ tấm thẻ 85,6 : 54 (ngang hay dọc, lệch dưới LECH_THE)."""
+    return bool(rong and cao) and abs(max(rong, cao) / min(rong, cao) / (85.6 / 54) - 1) < LECH_THE
+
+
+def _duong_lam_ro(kho, sha, goc):
+    """Bản làm rõ của ảnh `sha` nắn theo `goc` (chưa xoay) — mỗi bộ góc một tệp, đổi góc là tệp khác."""
+    k = hashlib.sha256(json.dumps(goc).encode()).hexdigest()[:12] if goc else 'nguyen'
+    return kho.goc / THU_MUC_LAM_RO / sha[:2] / f'{sha}_{k}.jpg'
+
+
+def _the_bgr(du_lieu, goc):
+    """Ảnh trang (nắn theo goc nếu có) → mảng BGR khi ra tỉ lệ tấm thẻ, không thì None."""
+    import numpy as np
+    from PIL import Image
+    im = Image.open(io.BytesIO(du_lieu)).convert('RGB')
+    if goc:
+        im = mod('nan').nan(im, goc)
+    return np.ascontiguousarray(np.asarray(im)[:, :, ::-1]) if _la_the(*im.size) else None
+
+
+def _ghi_lam_ro(kho, sha, goc, bgr):
+    """Làm rõ tấm thẻ như CCCD của đơn (cccd.lam_ro_the) → ghi vào _duong_lam_ro (tên tạm rồi đổi tên) → bytes JPEG."""
+    import cv2
+    ok, buf = cv2.imencode('.jpg', mod('cccd').lam_ro_the(bgr), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    if not ok:
+        return None
+    dich = _duong_lam_ro(kho, sha, goc)
+    dich.parent.mkdir(parents=True, exist_ok=True)
+    fd, tam = tempfile.mkstemp(dir=dich.parent, suffix='.tam')
+    with os.fdopen(fd, 'wb') as f:
+        f.write(buf.tobytes())
+    os.replace(tam, dich)
+    return buf.tobytes()
+
+
+def _nhan_gt(kho, sha, jpeg, goc):
+    """Trang GT vừa nhận (19/11/2026 — xử lý như CCCD của đơn): ảnh (đã nắn theo góc tự dò) ra hình tấm thẻ → làm rõ sẵn vào
+    _duong_lam_ro (xem / ghép PDF không phải chờ ~0,5 giây mỗi trang) và trả số độ xoay đúng chiều (cccd.xoay_the: thẻ dọc quay ngang,
+    lộn ngược theo MRZ / mã QR) cho tn_trang.xoay. Không ra thẻ / thiếu OpenCV / lỗi → 0, ảnh giữ như cũ."""
+    try:
+        bgr = _the_bgr(jpeg, goc)
+        if bgr is None:
+            return 0
+        _ghi_lam_ro(kho, sha, goc, bgr)
+        return mod('cccd').xoay_the(bgr)
+    except Exception as e:
+        print(f'[tiếp nhận] không xử lý được trang GT: {e!r}', file=sys.stderr)
+        return 0
+
+
+def _the_lam_ro(kho, sha, du_lieu, goc):
+    """bytes JPEG tấm thẻ đã nắn + làm rõ (đọc bản đã làm sẵn, chưa có thì làm và ghi lại) hoặc None khi ảnh không ra hình thẻ / lỗi."""
+    p = _duong_lam_ro(kho, sha, goc)
+    if p.is_file():
+        return p.read_bytes()
+    try:
+        bgr = _the_bgr(du_lieu, goc)
+        return None if bgr is None else _ghi_lam_ro(kho, sha, goc, bgr)
+    except Exception as e:
+        print(f'[tiếp nhận] không làm rõ được trang GT: {e!r}', file=sys.stderr)
+        return None
+
+
+def xoa_lam_ro(kho, sha):
+    """Xóa các bản làm rõ của ảnh `sha` (dọn ảnh cũ)."""
+    for p in (kho.goc / THU_MUC_LAM_RO / sha[:2]).glob(f'{sha}_*.jpg'):
+        p.unlink(missing_ok=True)
+
+
 def jpeg_trang(kho, phien, t, canh=None, nan=True):
-    """JPEG của một trang như trang hiện ra: nắn theo `goc` (Chỉnh 4 góc; nan=False — khung chấm góc — bỏ qua) rồi xoay theo `xoay`, thu
-    về cạnh `canh` nếu có. KhongCoTep khi tệp không còn trong kho."""
+    """JPEG của một trang như trang hiện ra: nắn theo `goc` (Chỉnh 4 góc; nan=False — khung chấm góc — bỏ qua), trang GT ra hình tấm
+    thẻ thì làm rõ như CCCD của đơn (_the_lam_ro; nan=False không làm), rồi xoay theo `xoay`, thu về cạnh `canh` nếu có. KhongCoTep
+    khi tệp không còn trong kho."""
     from PIL import Image
     sha = phien.get(M.Tep, t.tep_id).sha256
     du_lieu = kho.mo(sha).read_bytes()
     goc = t.goc if nan else None
+    if nan and t.loai == 'GT' and (goc or _la_the(t.rong, t.cao)):
+        the = _the_lam_ro(kho, sha, du_lieu, goc)
+        if the is not None:
+            du_lieu, goc = the, None
     if not t.xoay and not canh and not goc:
         return du_lieu
     im = Image.open(io.BytesIO(du_lieu))
@@ -641,7 +761,7 @@ def dung_pdf(phien, kho, h, trang):
                 p = tam / f'{t.id}.jpg'
                 p.write_bytes(jpeg_trang(kho, phien, t))
                 anh.append(p)
-            if config.MAY_CHU_LAM_RO_PDF:
+            if config.MAY_CHU_LAM_RO_PDF and loai != 'GT':            # trang GT ra hình thẻ đã làm rõ trong jpeg_trang
                 from may_chu import lam_ro
                 anh = lam_ro.lam_ro_vao(anh, tam / f'_lam_ro_{loai}')
             ten = f'{h.ma} - {loai}.pdf'
@@ -710,16 +830,17 @@ def xep_viec_ocr(phien, ai, dia_ban_id, thon, loai_ho_so, nguon, ho_so):
                                                                         'ho_so': ho_so}, khoa_trung=khoa)
 
 
-def chuyen(phien, kho, ai, dia_ban_id, ngay, ca_chua_kiem=False, chi_id=None):
+def chuyen(phien, kho, ai, dia_ban_id, ngay, ca_chua_kiem=False, chi_id=None, nguoi=None):
     """Chuyển hồ sơ chờ chuyển của MỘT ngày vào OCR → {ket_qua: [{id, ma, thon, ket_qua, ghi_chu}], viec: [...]}. Giữ khóa hàng mọi
-    hồ sơ của ngày (FOR UPDATE) để hai người bấm Chuyển cùng lúc không chuyển một hồ sơ hai lần."""
+    hồ sơ của ngày (FOR UPDATE) để hai người bấm Chuyển cùng lúc không chuyển một hồ sơ hai lần. Chỉ chuyển hồ sơ người gọi thấy
+    (thay_duoc — quản trị viên đang lọc một người: hồ sơ của người đó); kiểm lô (trùng mã trong ngày) vẫn tính trên mọi hồ sơ."""
     _, _, _, _, KL = loi()
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay == ngay)
                         .order_by(M.TnHoSo.id).with_for_update()).scalars().all()
     trang_cua = cac_trang(phien, [h.id for h in cac])
     kiem = kiem_ngay(cac, trang_cua)
     da_co = _da_co_ma(phien, dia_ban_id)
-    duoc = [h for h in cac if h.trang_thai == 'cho_chuyen' and (chi_id is None or h.id in chi_id)
+    duoc = [h for h in cac if h.trang_thai == 'cho_chuyen' and (chi_id is None or h.id in chi_id) and thay_duoc(ai, h, nguoi)
             and KL.chuyen_duoc(kiem.get(h.id, []), ca_chua_kiem)]
     kiem_dang_ocr(phien, dia_ban_id, [h.thon for h in duoc if h.ma], 'gcn')
     ket_qua, theo_thon = [], {}
@@ -890,6 +1011,7 @@ def don_anh(phien, ai, dia_ban_id, truoc_ngay):
     với chuyen.don_anh; không thu hồi được nữa. → (tóm tắt, [sha256 có thể xóa khỏi kho]) — bên gọi xóa tệp SAU khi ghi xong."""
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay < truoc_ngay,
                                                M.TnHoSo.trang_thai.in_(XONG)).with_for_update()).scalars().all()
+    cac = [h for h in cac if thay_duoc(ai, h)]         # nhân viên dọn ảnh hồ sơ của chính mình
     trang_cua = cac_trang(phien, [h.id for h in cac])
     luc = datetime.now(GIO_VN).isoformat(timespec='seconds')
     tep, so_ho_so, so_trang = set(), 0, 0

@@ -49,11 +49,15 @@ export const baoCaoNgay = {
   async get<T>(duoi: string): Promise<T> {
     return laWeb() ? trungTam.get<T>(duongBaoCaoNgay(duoi)) : api.get<T>(`/api/bao-cao-ngay/${duoi}`)
   },
-  async post<T>(duoi: string): Promise<T> {
-    return laWeb() ? trungTam.post<T>(duongBaoCaoNgay(duoi)) : api.post<T>(`/api/bao-cao-ngay/${duoi}`)
+  async post<T>(duoi: string, than?: unknown): Promise<T> {
+    return laWeb() ? trungTam.post<T>(duongBaoCaoNgay(duoi), than) : api.post<T>(`/api/bao-cao-ngay/${duoi}`, than)
   },
   async put<T>(duoi: string, than: unknown): Promise<T> {
     return laWeb() ? trungTam.put<T>(duongBaoCaoNgay(duoi), than) : api.put<T>(`/api/bao-cao-ngay/${duoi}`, than)
+  },
+  /** Chỉ bản web: bỏ quyền xem Google Sheet của một Gmail (DELETE …/chia-se?email=). */
+  async boChiaSe<T>(email: string): Promise<T> {
+    return trungTam.del<T>(duongBaoCaoNgay('chia-se'), { email })
   },
   /** ⬇ Tải file báo cáo (tên máy chủ đặt: BAO_CAO_CONG_VIEC.xlsx). */
   async taiFile(): Promise<void> {

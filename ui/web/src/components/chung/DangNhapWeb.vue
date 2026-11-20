@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Bản web (api/web.ts, docs/ban-web.md): màn đăng nhập khi thẻ chưa có phiên. Nút "Đăng nhập bằng Google" do thư viện Google Identity
 // Services vẽ (https://accounts.google.com/gsi/client — CSP của /lam-viec/ chỉ cho script này ngoài trang), client OAuth Web lấy từ
-// /api/v1/web/cau-hinh. Chọn Gmail xong → ID token → POST /api/v1/dang-nhap/google → phiên của thẻ → vỏ khởi động (AppShell theo dõi canDangNhap).
+// /api/v1/web/cau-hinh. Chọn Gmail xong → ID token → POST /api/v1/dang-nhap/google → phiên nhớ trên máy → vỏ khởi động (AppShell theo dõi canDangNhap).
 // Gmail chưa được cấp quyền → câu của máy chủ (403). Máy chủ chưa bật đăng nhập web (chưa cấu hình client) → báo, không hiện nút.
 // Trong app Bá Nin 0.7.0 (app chưa có phiên / phiên vừa hết): KHÔNG nạp Google Identity Services (Google chặn đăng nhập trong webview
 // nhúng) — một nút xin trang của app đăng nhập (veVo: trình duyệt hệ thống + PKCE, rồi app tự mở lại bản web).

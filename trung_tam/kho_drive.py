@@ -3,6 +3,10 @@ mục 5d, docs/quan-tri-may-chu.md mục 3).
 
   python -m trung_tam.kho_drive dong-bo [--tran-gb N]
   python -m trung_tam.kho_drive danh-dau-lai
+  python -m trung_tam.kho_drive muc-luc
+
+`muc-luc`: dựng / cập nhật thư mục "Bá Nin — xem theo hồ sơ" trên Drive — lối tắt mang tên thật trỏ vào tệp kho (trung_tam/muc_luc_drive.py,
+timer banin-muc-luc 15 phút / lần).
 
 `danh-dau-lai`: ghi dấu cho mọi tệp kho đang có trên Drive — dựng lại máy chủ từ bản sao lưu (khôi phục CSDL) thì chạy lệnh này thay vì
 tải cả kho về: tệp được tải về dần khi có người mở.
@@ -14,9 +18,12 @@ Drive = sha256 nội dung.
 `dong-bo` (timer banin-kho-drive, 2 phút / lần, chạy bằng người dùng banin):
   1. tệp trên đĩa chưa có dấu .drive/…: Drive đã có đúng nội dung (sha256Checksum) thì chỉ ghi dấu, chưa có thì tải lên (6 tệp một
      lúc), Drive nhận đúng sha256 mới ghi dấu — tệp có sẵn từ trước (đã lên Drive qua bản sao lưu đêm) không phải tải lại;
-  2. bộ đệm quá trần (TRUNG_TAM_KHO_TEP_TRAN_GB, mặc định 20 GB): xóa khỏi đĩa tệp đã có dấu, lâu không dùng nhất trước (giờ sửa —
-     KhoTep.mo đặt lại mỗi lần đọc), tới khi còn 90 % trần; tệp vừa dùng trong GIU_GAN_GIAY không xóa. Tệp chưa có dấu không bao giờ bị
-     xóa. Đọc lại tệp đã xóa → KhoTep.mo tải về từ Drive.
+  2. dọn việc đã xong (người dùng chốt 18/11/2026): xóa khỏi đĩa tệp đã có dấu mà không thuộc việc còn dở (tep_can_giu: bản quét chưa
+     OCR, PDF hồ sơ còn dòng Chưa kiểm, tiếp nhận / đơn chưa chuyển) và không ai mở trong GIU_GAN_GIAY — không chờ tới trần. Không đọc
+     được CSDL thì bỏ bước này lượt đó;
+  3. bộ đệm vẫn quá trần (TRUNG_TAM_KHO_TEP_TRAN_GB, mặc định 20 GB): xóa tiếp tệp đã có dấu, kể cả việc còn dở, lâu không dùng nhất
+     trước (giờ sửa — KhoTep.mo đặt lại mỗi lần đọc), tới khi còn 90 % trần; tệp vừa dùng trong GIU_GAN_GIAY không xóa.
+Tệp chưa có dấu không bao giờ bị xóa. Đọc lại tệp đã xóa → KhoTep.mo tải về từ Drive.
 In một dòng JSON tóm tắt; tệp nào lỗi (hay Drive không trả lời) thì để lượt sau, vẫn thoát 0 — lỗi kéo dài thì `banin-van-hanh kiem-tra`
 báo (tệp chưa lên Drive quá CHAM_GIO giờ)."""
 
@@ -177,15 +184,73 @@ def don_bo_dem(kho, tren_dia, tran_byte, giu_gan_giay=GIU_GAN_GIAY, bay_gio=None
     return so, byte, tong
 
 
-def dong_bo(kho, tao_dr, tran_byte, in_ra=print):
+def tep_can_giu(ket_noi):
+    """{sha256} tệp của việc còn dở — luôn giữ trên đĩa máy chủ để mở nhanh (người dùng chốt 18/11/2026):
+    - bản quét GCN chưa OCR: thư mục đầu của đường dẫn (<Mã>/…) chưa thành hồ sơ của phiên OCR nào cùng địa bàn; bản quét đơn (ddk) giữ
+      hết — tên thư mục đơn không phải mã hồ sơ, không biết đơn nào đã OCR;
+    - PDF của hồ sơ OCR còn dòng "Chưa kiểm" trong bảng rà soát, hay chưa có dòng nào;
+    - ảnh hồ sơ tiếp nhận chưa chuyển (mọi trạng thái trừ da_chuyen, huy); tệp của đơn đã lưu chưa chuyển; ảnh của đơn đang mở.
+    Tệp còn ở một chỗ cần giữ thì giữ (một nội dung có thể vừa là bản quét vừa là PDF hồ sơ)."""
+    from sqlalchemy import text
+    return {r[0] for r in ket_noi.execute(text(_SQL_GIU))}
+
+
+_SQL_GIU = """
+select t.sha256 from tep t where t.id in (
+  select q.tep_id from ho_so_quet q
+   where q.loai <> 'gcn' or not exists (
+     select 1 from ho_so h join phien_ocr p on p.id = h.phien_ocr_id
+      where p.dia_ban_id = q.dia_ban_id and h.ma = split_part(q.duong, '/', 1))
+  union
+  select x.tep_id from ho_so_tep x join ho_so h on h.id = x.ho_so_id
+   where exists (select 1 from ra_soat_dong r where r.phien_ocr_id = h.phien_ocr_id and r.ma_ho_so = h.ma and r.trang_thai = 'Chưa kiểm')
+      or not exists (select 1 from ra_soat_dong r where r.phien_ocr_id = h.phien_ocr_id and r.ma_ho_so = h.ma)
+  union
+  select g.tep_id from tn_trang g join tn_ho_so s on s.id = g.ho_so_id where s.trang_thai not in ('da_chuyen', 'huy')
+  union
+  select unnest(array[d.tep_don_id, d.tep_cccd_id, d.tep_chu_ky_id, d.tep_truoc_id, d.tep_sau_id, d.chu_ky_cho_tep_id])
+    from don_dkdd d where d.trang_thai = 'da_luu'
+  union
+  select (a.value ->> 'tep_id')::bigint from don_mo m, jsonb_each(m.anh) a
+   where m.dong_luc is null and jsonb_typeof(a.value) = 'object' and a.value ? 'tep_id'
+)
+"""
+
+
+def don_da_xong(kho, tren_dia, giu, giu_gan_giay=GIU_GAN_GIAY, bay_gio=None):
+    """Xóa khỏi đĩa tệp đã lên Drive mà không thuộc việc còn dở (`giu` — tep_can_giu) và không ai mở trong `giu_gan_giay` →
+    (số tệp xóa, số byte xóa, {sha256: stat} còn lại). Không phụ thuộc trần: hồ sơ đã kiểm xong rời đĩa ngay khi hết hạn giữ gần."""
+    bay_gio = time.time() if bay_gio is None else bay_gio
+    con, so, byte = {}, 0, 0
+    for sha, st in tren_dia.items():
+        if sha in giu or bay_gio - st.st_mtime < giu_gan_giay or not kho.dau(sha).is_file():
+            con[sha] = st
+            continue
+        try:
+            kho.duong(sha).unlink()
+        except FileNotFoundError:
+            continue
+        so += 1
+        byte += st.st_size
+    return so, byte, con
+
+
+def dong_bo(kho, tao_dr, tran_byte, giu=None, in_ra=print):
+    """giu: {sha256} của việc còn dở (tep_can_giu) — có thì dọn mọi tệp đã xong trước, rồi mới xét trần; None (không đọc được CSDL) thì
+    chỉ dọn theo trần như trước."""
     bat_dau = time.monotonic()
     tren_dia = tep_tren_dia(kho)
     can = chua_len(kho, tren_dia)
     co_san, tai_len, so_byte, loi = dua_len(kho, tao_dr, can, in_ra)
     tren_dia = tep_tren_dia(kho)
+    xoa_xong, byte_xong = 0, 0
+    if giu is not None:
+        xoa_xong, byte_xong, tren_dia = don_da_xong(kho, tren_dia, giu)
     xoa, byte_xoa, con = don_bo_dem(kho, tren_dia, tran_byte)
     kq = {'tren_dia': len(tren_dia) - xoa, 'byte_tren_dia': con, 'chua_len': len(can), 'co_san_tren_drive': co_san, 'tai_len': tai_len,
-          'byte_tai_len': so_byte, 'xoa_khoi_dia': xoa, 'byte_xoa': byte_xoa, 'loi': loi, 'giay': round(time.monotonic() - bat_dau, 1)}
+          'byte_tai_len': so_byte, 'can_giu': None if giu is None else len(giu.intersection(tren_dia)),
+          'xoa_da_xong': xoa_xong, 'byte_xoa_da_xong': byte_xong, 'xoa_khoi_dia': xoa, 'byte_xoa': byte_xoa, 'loi': loi,
+          'giay': round(time.monotonic() - bat_dau, 1)}
     return kq
 
 
@@ -207,9 +272,10 @@ def danh_dau_lai(kho, tao_dr):
 def main(argv=None):
     p = argparse.ArgumentParser(prog='python -m trung_tam.kho_drive', description='Kho tệp: bản gốc trên Drive, đĩa là bộ đệm')
     sub = p.add_subparsers(dest='lenh', required=True)
-    d = sub.add_parser('dong-bo', help='đưa tệp mới lên Drive, dọn bộ đệm quá trần')
+    d = sub.add_parser('dong-bo', help='đưa tệp mới lên Drive, dọn tệp của việc đã xong, dọn bộ đệm quá trần')
     d.add_argument('--tran-gb', type=float, help=f'trần bộ đệm (GB) — mặc định TRUNG_TAM_KHO_TEP_TRAN_GB, {TRAN_GB_MAC_DINH:g}')
     sub.add_parser('danh-dau-lai', help='ghi dấu cho mọi tệp kho đang có trên Drive (sau khi dựng lại máy chủ)')
+    sub.add_parser('muc-luc', help='dựng / cập nhật thư mục "Bá Nin — xem theo hồ sơ" (lối tắt tên thật) trên Drive')
     a = p.parse_args(argv)
     from trung_tam.cau_hinh import CauHinh
     ch = CauHinh.tu_moi_truong()
@@ -223,11 +289,38 @@ def main(argv=None):
         tong, moi = danh_dau_lai(kho, tao_dr)
         print(json.dumps({'tren_drive': tong, 'dau_moi': moi}, ensure_ascii=False), flush=True)
         return 0
+    if a.lenh == 'muc-luc':
+        from trung_tam import muc_luc_drive as ML
+        from trung_tam.csdl import tao_engine
+        engine = tao_engine(ch.db_url)
+        try:
+            with engine.connect() as kn:
+                cay = ML.cay_mong_muon(kn)
+        finally:
+            engine.dispose()
+        try:
+            kq = ML.dong_bo_muc_luc(tao_dr, kho, cay)
+        except Exception as e:                   # Drive không trả lời: lượt sau làm lại
+            kq = {'loi': [f'{type(e).__name__}: {e}']}
+        print(json.dumps(kq, ensure_ascii=False), flush=True)
+        return 0
     tran = (a.tran_gb if a.tran_gb is not None else ch.kho_tep_tran_gb) * 1e9
+    giu, loi_csdl = None, []
     try:
-        kq = dong_bo(kho, tao_dr, tran, in_ra=lambda s: print(s, flush=True))
+        from trung_tam.csdl import tao_engine
+        engine = tao_engine(ch.db_url)
+        try:
+            with engine.connect() as kn:
+                giu = tep_can_giu(kn)
+        finally:
+            engine.dispose()
+    except Exception as e:                       # CSDL không trả lời: lượt này chỉ dọn theo trần (không bao giờ xóa nhầm việc còn dở)
+        loi_csdl = [f'CSDL: {type(e).__name__}: {e}']
+    try:
+        kq = dong_bo(kho, tao_dr, tran, giu, in_ra=lambda s: print(s, flush=True))
+        kq['loi'] = loi_csdl + kq['loi']
     except Exception as e:                       # Drive không trả lời…: lượt sau thử lại, kiem-tra báo nếu kéo dài
-        kq = {'loi': [f'{type(e).__name__}: {e}']}
+        kq = {'loi': loi_csdl + [f'{type(e).__name__}: {e}']}
     print(json.dumps(kq, ensure_ascii=False), flush=True)
     return 0
 

@@ -3,8 +3,9 @@
 Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (cai_van_hanh.sh chép file này vào /opt/banin/van_hanh/ và tạo lệnh
 đó; chạy bằng /opt/banin/venv, mượn kho.drive_rest của bản mã đang chạy ở /opt/banin/app/scripts):
 
-  sao-luu                       pg_dump CSDL + gói cấu hình → Drive, kho tệp (PDF theo sha256) chỉ tải phần Drive chưa có; giữ
-                                --giu bản CSDL mới nhất (mặc định SAO_LUU_GIU trong van_hanh.env, 30), bản cũ hơn vào thùng rác Drive
+  sao-luu                       pg_dump CSDL + gói cấu hình → Drive (mỗi giờ một lần), kho tệp (PDF theo sha256) chỉ tải phần Drive
+                                chưa có; giữ mọi bản của GIU_GIO giờ gần nhất + bản cuối của --giu ngày gần nhất (mặc định SAO_LUU_GIU
+                                trong van_hanh.env, 30), bản khác vào thùng rác Drive
   khoi-phuc --liet-ke           các bản CSDL trên Drive
   khoi-phuc --csdl <tên> [--ban <tên file>] [--kho-tep <thư mục>]
                                 tải một bản (mặc định mới nhất) vào CSDL MỚI <tên> (đã có thì dừng); --kho-tep: tải mọi tệp còn thiếu
@@ -51,7 +52,8 @@ DICH_VU = ('banin-api', 'banin-tho', 'caddy')
 # Thứ trong gói cấu hình hằng ngày (không có token / khóa nào: van_hanh.env và sao_luu_drive.json không đi theo)
 GOI_HE_THONG = ('/etc/banin/trung_tam.env', '/etc/caddy/Caddyfile', '/opt/banin/app/BAN', '/var/lib/banin/ban_app')
 NGUONG_DIA = (85, 95)              # % dùng: cảnh báo / nguy
-TUOI_SAO_LUU_GIO = 26              # bản CSDL mới nhất cũ hơn chừng này giờ → báo
+TUOI_SAO_LUU_GIO = 3               # bản CSDL mới nhất cũ hơn chừng này giờ → báo (sao lưu mỗi giờ — người dùng chốt 18/11/2026)
+GIU_GIO = 48                       # giữ mọi bản sao lưu của chừng này lần gần nhất (mỗi giờ một lần ≈ 2 ngày)
 NGAY_CHUNG_THU = 14                # Caddy tự gia hạn khi còn 30 ngày; còn dưới 14 ngày nghĩa là gia hạn đang hỏng
 NHAC_LAI_GIO = 6
 SO_LUONG_TAI_LEN = 6               # tệp kho tải lên Drive cùng lúc
@@ -205,15 +207,25 @@ def ban_trong(dr, thu_muc_id):
                          fields='id,name,size,sha256Checksum,createdTime,properties', order_by='name')
 
 
-def chon_bo(cac_ban, giu):
-    """Bản cần bỏ: mỗi loại (properties.loai) giữ `giu` bản có tên mới nhất (tên mang mốc giờ nên xếp theo tên là xếp theo giờ)."""
+def chon_bo(cac_ban, giu, giu_gio=GIU_GIO):
+    """Bản cần bỏ: mỗi loại (properties.loai) giữ `giu_gio` bản có tên mới nhất (mỗi giờ một bản) + bản mới nhất của mỗi ngày trong
+    `giu` ngày gần nhất (tên mang mốc giờ `<loại>-<yyyy-mm-dd>_<hhmm>` nên xếp theo tên là xếp theo giờ)."""
     theo_loai = {}
     for b in cac_ban:
         theo_loai.setdefault((b.get('properties') or {}).get('loai', '?'), []).append(b)
     bo = []
     for ds in theo_loai.values():
         ds = sorted(ds, key=lambda b: b['name'], reverse=True)
-        bo += ds[giu:]
+        ngay = []
+        for i, b in enumerate(ds):
+            m = re.search(r'(\d{4}-\d{2}-\d{2})_\d{4}', b['name'])
+            n = m.group(1) if m else b['name']
+            if n not in ngay:
+                ngay.append(n)
+                if len(ngay) <= giu:
+                    continue                     # bản mới nhất của một ngày còn giữ
+            if i >= giu_gio:
+                bo.append(b)
     return bo
 
 

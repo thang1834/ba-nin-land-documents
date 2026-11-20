@@ -174,10 +174,11 @@ nút loại giấy `GCN · n trang` / `GT (thẻ) · n trang` (nhảy tới tran
 | Chuyển trang | ◀ ▶, phím ← → / PageUp PageDown, nút loại giấy | Vòng tròn (qua trang cuối về trang đầu). Sang trang mới → vừa khung |
 | Phóng | lăn chuột (quanh con trỏ), `+` / `=` / `−` (quanh tâm, ×1,25 / ×0,8), nhấp đúp (×2 tại con trỏ) | Hệ số lăn `exp(−Δ·ln1,2/100)`, mỗi sự kiện tối đa ×1,2 (bàn rê không phóng vọt); chụm hai ngón (`ctrlKey`) `exp(−Δ/100)`; giới hạn 0,05–8 lần |
 | Di ảnh | kéo chuột (con trỏ bàn tay) | Không kéo khi bấm trong bảng văn bản |
-| Vừa khung / thật | `0` / `1`, nút `Vừa` / `1:1` | |
+| Vừa khung / thật | `Space` hoặc `0` / `1` | 19/11/2026 bỏ nút `−` `+` `Vừa` `1:1` và dòng gợi ý trên thanh công cụ |
 | Xoay | `R`, nút ⟳ | Từng 90°, **phía trình duyệt**, nhớ riêng từng trang; xoay xong vừa khung lại |
-| Văn bản máy đọc | `T`, nút `Văn bản` | Bảng trắng bên phải rộng 38 % khung, cuộn riêng; có `text_focus` thì đầu bảng `★ Đọc lại dòng viết tay:` + đoạn đó; trống → `(không có text)` |
-| Mở rộng | `M`, nút ⤢ | Khung phủ kín cửa sổ trình duyệt (không cần quyền toàn màn hình); bấm lại / Esc thu về đúng cỡ cũ |
+| Văn bản máy đọc | `T`, nút `Văn bản` | Bảng trắng bên phải rộng 38 % khung, cuộn riêng; có `text_focus` thì đầu bảng `★ Đọc lại dòng viết tay:` + đoạn đó; trống → `(không có text)`. 19/11/2026: trang có `loc` (máy chủ lọc bằng `core/loc_thong_tin`) thì bảng là danh sách thông tin đưa được vào Excel, bấm một dòng là chép |
+| Theo ô | nút 📍 | 19/11/2026: bật / tắt việc ảnh tới ô khi bấm ô form / bảng; nhớ `localStorage['gtdd_theo_o']`, mặc định bật |
+| Mở rộng | `M` (bỏ nút ⤢ 19/11/2026) | Khung phủ kín cửa sổ trình duyệt (không cần quyền toàn màn hình); bấm lại / Esc thu về đúng cỡ cũ |
 | Toàn màn hình | `F`, nút ⛶, Esc thoát | Bị chặn → thông báo nổi `Trình duyệt chặn toàn màn hình — bấm F11 của trình duyệt.` |
 
 Phím chỉ có tác dụng khi khung ảnh đang giữ tiêu điểm (bấm vào ảnh trước; có tiêu điểm thì gạch xanh dưới thanh công cụ).
@@ -943,12 +944,12 @@ Xếp theo mức nghiêm trọng trong từng trang. Dẫn `:NNN` trần ở ph�
 84. Phiên chưa có `tong_ket.json` có đuôi ` (đang chạy / dở dang)`; kho chỉ liệt kê phiên có bảng, mới sửa trước.
 85. Nhãn Hồ sơ `[👉 ]<chấm> <mã> — N dòng · x/N đã kiểm` tính trên dòng khớp lọc; chấm = mức nặng nhất; 👉 ở hồ sơ đang xem (`tests/test_ui_pages.py:617`, `tests/test_ra_soat_core.py:33`).
 86. Nhãn Dòng `<chấm> <ID> — <H hoặc "(chưa có tên)"> — <trạng thái>` (`tests/test_ra_soat_core.py:49`).
-87. Thanh trạng thái tính trên mọi dòng: `Đã xong x/n`, `p %`, `✔ a đã kiểm · ✖ b loại bỏ · ○ c chưa kiểm`; trạng thái ngoài danh mục tính chưa kiểm (`tests/test_ra_soat_core.py:127`).
+87. Thanh trạng thái tính trên mọi dòng: `Đã xong x/n`, `p %` (bản web bỏ `p %` và chữ trên ba nhãn 19/11/2026), `✔ a đã kiểm · ✖ b loại bỏ · ○ c chưa kiểm`; trạng thái ngoài danh mục tính chưa kiểm (`tests/test_ra_soat_core.py:127`).
 88. Câu ghi sổ nền nối cuối thanh trạng thái đúng từng trường hợp, kể cả ba câu ở A5 (`tests/test_so_nen.py:91`).
 89. Trạng thái ngoài danh mục: trang không vỡ, radio hiện Chưa kiểm (`:888`, `tests/test_nfc.py:394`).
 90. Dòng có trạng thái ngoài danh mục dưới bộ lọc `[Chưa kiểm]`: hiện hay không theo quyết định (hiện nay không hiện — A2).
 91. Chip vấn đề: `N vấn đề` + từng mục của chuỗi tách ` | `; thu một hàng, bấm mở hết (`:969`).
-92. Khối hồ sơ đã làm (máy): nhãn mục gập, tối đa 5 số dòng mỗi mã, đoạn tờ / thửa trùng dưới mã khác; `⚠ <câu>` khi khai mà không đọc được; dòng Loại bỏ không xét (`tests/test_da_lam.py:260`).
+92. Khối hồ sơ đã làm (máy) — **19/11/2026 bỏ mục gập trên trang, chỉ giữ dòng ⚠**: nhãn mục gập, tối đa 5 số dòng mỗi mã, đoạn tờ / thửa trùng dưới mã khác; `⚠ <câu>` khi khai mà không đọc được; dòng Loại bỏ không xét (`tests/test_da_lam.py:260`).
 93. Form GCN 30 ô / 12 hàng đúng thứ tự và tỉ lệ (`tests/test_ra_soat_core.py:111`).
 94. Form dòng đơn 21 ô / 9 hàng, không có D, E, M, N, O–R, AZ (`tests/test_rs_ddk_giao_dien.py:57`).
 95. Tab đi ngang theo hàng; ⇄ không đổi thứ tự Tab.

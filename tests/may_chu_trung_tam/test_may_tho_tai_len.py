@@ -3,6 +3,8 @@ lên kho theo sha256 ở địa bàn đó trước (POST /tep/thieu, PUT /tep/{s
 → 409; quyền xem → 403; đường dẫn / tên lạ → 422; bộ bản đồ chưa có → 422. .dgn chỉ quản trị viên (trang Quản trị → Bộ bản đồ)."""
 
 import hashlib
+import io
+import zipfile
 
 from .test_day_len import kho  # noqa: F401 — fixture dùng chung
 from .test_buoc_1 import _dua_dia_ban, goc  # noqa: F401
@@ -52,8 +54,10 @@ def test_dua_ho_so_quet_len_tu_giao_dien(phien, may_khach, vao, goc, kho):
     assert r.status_code == 422
     xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
     assert may_khach.put(f'/api/v1/dia-ban/{db_id}/ho-so-quet', json={'don_vi': 'Thôn A', 'tep': tep}, headers=xem).status_code == 403
-    # đưa lên xong là xếp OCR được
-    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=nv).status_code == 201
+    # đưa lên xong: xếp OCR (gọi 9router) chỉ quản trị viên có máy thợ đang chạy
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=nv).status_code == 403
+    assert may_khach.post('/api/v1/quan-tri/may-tho', json={'ten': 'Máy thợ X'}, headers=admin).status_code == 200
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=admin).status_code == 201
 
 
 def test_quan_tri_vien_dua_dgn_cua_bo_len(phien, may_khach, vao, goc, kho):
@@ -81,3 +85,45 @@ def test_quan_tri_vien_dua_dgn_cua_bo_len(phien, may_khach, vao, goc, kho):
     r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': [{'ten': 'DC83.dgn', 'sha256': '0' * 64}]}, headers=admin)
     assert (r.status_code, r.json()['ma']) == (409, 'thieu_tep')
     assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ban-do/doc', json={'bo': 'bo_a'}, headers=admin).status_code == 201
+
+
+def _zip(muc):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w') as z:
+        for ten, nd in muc.items():
+            z.writestr(ten, nd)
+    return b.getvalue()
+
+
+def test_dua_zip_ho_so_quet_len_giai_nen_an_toan(phien, may_khach, vao, goc, kho):
+    """Trang Chạy bước OCR (bản web) nhận file .zip hồ sơ quét: máy chủ kiểm bằng lõi ingest.check_zip ('..', đường dẫn tuyệt đối, zip
+    bomb…), chỉ lấy PDF / ảnh (bỏ file ẩn, ZIP lồng, file khác — báo lại), bỏ thư mục gốc trùng tên đơn vị, tệp vào kho + hồ sơ quét."""
+    admin = vao('admin@gmail.com', 'admin')
+    db_id = _dua_dia_ban(may_khach, admin, goc, {})
+    nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
+    url = f'/api/v1/dia-ban/{db_id}/ho-so-quet/zip'
+    nd = _zip({'Thôn A/HS1/HS1 - GCN.pdf': b'%PDF 1', 'Thôn A/HS2.JPG': b'anh', 'Thôn A/ghi chu.txt': b'x', 'Thôn A/.an.pdf': b'x',
+               'Thôn A/trong.zip': b'PK', '__MACOSX/Thôn A/._HS2.JPG': b'x'})
+    r = may_khach.put(url, params={'don_vi': 'Thôn A', 'ten': 'a.zip'}, content=nd, headers=nv)
+    assert r.status_code == 200, r.text
+    kq = r.json()
+    assert (kq['don_vi'], kq['so_tep'], kq['them'], kq['so_bo_qua']) == ('Thôn A', 2, 2, 2)
+    assert sorted(b['ten'] for b in kq['bo_qua']) == ['Thôn A/ghi chu.txt', 'Thôn A/trong.zip']
+    ds = may_khach.get(f'/api/v1/dia-ban/{db_id}/ho-so-quet', params={'don_vi': 'Thôn A'}, headers=nv).json()
+    assert [(t['duong'], t['sha256']) for t in ds] == [('HS1/HS1 - GCN.pdf', hashlib.sha256(b'%PDF 1').hexdigest()),
+                                                       ('HS2.JPG', hashlib.sha256(b'anh').hexdigest())]
+    # tệp vào kho ở địa bàn này: đưa thư mục lên lại bằng sha đó không thiếu tệp
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/tep/thieu', json={'sha256': [ds[0]['sha256']]}, headers=nv).json()['thieu'] == []
+    # thư mục gốc khác tên đơn vị (thư mục <Mã>/) giữ nguyên; đơn ĐKĐĐ là đơn vị riêng
+    r = may_khach.put(url, params={'don_vi': 'Thôn B', 'loai': 'ddk'}, content=_zip({'HS9/don.pdf': b'%PDF 9'}), headers=nv)
+    assert r.status_code == 200 and r.json()['them'] == 1
+    assert [t['duong'] for t in may_khach.get(f'/api/v1/dia-ban/{db_id}/ho-so-quet', params={'don_vi': 'Thôn B', 'loai': 'ddk'},
+                                              headers=nv).json()] == ['HS9/don.pdf']
+    # '..' / hỏng / không có gì dùng được → 422, không ghi gì; quyền xem → 403; đơn vị lạ → 422
+    for than in (_zip({'../x.pdf': b'%PDF'}), b'khong phai zip', _zip({'a.txt': b'x'})):
+        r = may_khach.put(url, params={'don_vi': 'Thôn C'}, content=than, headers=nv)
+        assert r.status_code == 422, r.text
+    assert 'Thôn C' not in [x['don_vi'] for x in may_khach.get(f'/api/v1/dia-ban/{db_id}/ho-so-quet', headers=nv).json()]
+    xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
+    assert may_khach.put(url, params={'don_vi': 'Thôn A'}, content=nd, headers=xem).status_code == 403
+    assert may_khach.put(url, params={'don_vi': 'a/b'}, content=nd, headers=nv).status_code == 422

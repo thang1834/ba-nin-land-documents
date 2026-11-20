@@ -530,3 +530,63 @@ def test_lenh_day_len(monkeypatch, may_khach, vao, goc, kho, capsys):
     monkeypatch.setattr(day_len, 'phien_cua_app', lambda may_chu: None)
     with pytest.raises(SystemExit, match='Chưa có phiên đăng nhập'):
         day_len.main([MA_DB, '--may-chu', 'http://may-chu.thu', '--goc', str(goc)])
+
+
+def test_keo_ra_soat_ve_may_quan_tri(phien, may_khach, vao, goc, kho, monkeypatch, capsys):
+    """18/11/2026: bảng rà soát sửa trên bản web (Loại bỏ, sửa ô, thêm dòng) → day_len --keo-ra-soat ghi về file bảng của máy này (bảng
+    chính tên theo đơn vị vẫn ghi đúng file đó), bản cũ chép sang sao_luu/; file đang mở trong Excel / phiên máy chủ không có thì báo."""
+    _, review = RS.loi()
+    admin = vao('admin@gmail.com', 'admin')
+    gui, da_in = _gui(may_khach, admin), []
+    assert day_len.day(gui, goc, MA_DB, [PHIEN_MAY], in_ra=da_in.append) == [], da_in
+    thu_muc = goc / 'data' / 'tinh_t' / 'xa_p' / 'dot' / PHIEN_MAY
+    tep = thu_muc / 'Rà soát Thôn A.xlsx'
+    (thu_muc / 'ra_soat.xlsx').rename(tep)                                   # bảng chính tên theo đơn vị
+    po = phien.execute(select(M.PhienOcr)).scalar_one()
+    dong = {x['_id']: x for x in may_khach.get(f'/api/v1/phien-ocr/{po.id}/ra-soat', headers=admin).json()['dong']}
+
+    def luu(d, **than):
+        r = may_khach.patch(f'/api/v1/ra-soat-dong/{d["id"]}', headers=admin,
+                            json={'phien_ban': d['phien_ban'], 'form': {}, 'trang_thai': d['_trang_thai'], 'ghi_chu': '', **than})
+        assert r.status_code == 200, r.text
+    luu(dong['HS1#1'], trang_thai='Loại bỏ', ghi_chu='trùng hồ sơ')
+    luu(dong['HS1#2'], trang_thai='Đã kiểm', form={'H': 'Trần Thị Giả Sửa'})
+    r = may_khach.post(f'/api/v1/ra-soat-dong/{dong["HS1#2"]["id"]}/chep', headers=admin,
+                       json={'phien_ban': dong['HS1#2']['phien_ban'] + 1, 'form': {'H': 'Lê Văn Thêm'}, 'trang_thai': 'Chưa kiểm', 'ghi_chu': ''})
+    assert r.status_code in (200, 201), r.text
+
+    # file đang mở trong Excel: không ghi, không chép bản cũ
+    (thu_muc / f'~${tep.name}').write_bytes(b'')
+    da_in.clear()
+    hong = day_len.keo_ra_soat(gui, goc, MA_DB, [PHIEN_MAY, 'ocr_khong_co'], in_ra=da_in.append)
+    assert [m for m, _ in hong] == [f'phiên {PHIEN_MAY} — bảng ra_soat.xlsx', 'phiên ocr_khong_co'], hong
+    assert 'đang mở trong Excel' in hong[0][1] and 'máy chủ chưa có phiên này' in hong[1][1]
+    assert not (thu_muc / 'sao_luu').exists() and len(review.read_review(tep, full=True)) == 2
+    (thu_muc / f'~${tep.name}').unlink()
+
+    da_in.clear()
+    assert day_len.keo_ra_soat(gui, goc, MA_DB, [PHIEN_MAY], in_ra=da_in.append) == [], da_in
+    moi = {d['_id']: d for d in review.read_review(tep, full=True)}
+    assert sorted(moi) == ['HS1#1', 'HS1#2', 'HS1#tay1'] and [p.name for p in thu_muc.glob('*.xlsx')] == [tep.name]
+    assert (moi['HS1#1']['_trang_thai'], moi['HS1#1']['_ghi_chu_kiem']) == ('Loại bỏ', 'trùng hồ sơ')
+    may_chu = {x['_id']: x for x in may_khach.get(f'/api/v1/phien-ocr/{po.id}/ra-soat', headers=admin).json()['dong']}
+    assert {k: (d['_trang_thai'], d['H']) for k, d in moi.items()} == {k: (d['_trang_thai'], d['H']) for k, d in may_chu.items()}
+    assert 'Lê Văn Thêm' in {d['H'] for d in moi.values()}
+    assert moi['HS1#1']['D'] == date(2003, 10, 6) and moi['HS1#1']['AA'] == 86.3
+    cu = list((thu_muc / 'sao_luu').glob('truoc_keo_may_chu_*/' + tep.name))
+    assert len(cu) == 1 and {d['_trang_thai'] for d in review.read_review(cu[0], full=True)} == {'Chưa kiểm'}
+    assert any('3 dòng' in s and 'Loại bỏ 1' in s and 'máy này trước đó Chưa kiểm 2' in s for s in da_in), da_in
+    # đẩy lại sau khi kéo: bảng máy chủ đã có → vẫn từ chối như cũ (không đè), số dòng máy chủ không đổi
+    assert phien.execute(select(func.count()).select_from(M.RaSoatDong)).scalar() == 3
+
+    # lệnh: --keo-ra-soat chỉ kéo, cần phiên
+    monkeypatch.setattr(day_len, 'tao_gui', lambda may_chu, chuoi: gui)
+    monkeypatch.setenv(day_len.BIEN_PHIEN, 'phien-thu')
+    assert day_len.main([MA_DB, '--may-chu', 'http://may-chu.thu', '--goc', str(goc), '--keo-ra-soat', '--moi-phien']) == 0
+    assert 'Xong: đã kéo hết.' in capsys.readouterr().out
+    with pytest.raises(SystemExit, match='--keo-ra-soat cần'):
+        day_len.main([MA_DB, '--may-chu', 'http://may-chu.thu', '--goc', str(goc), '--keo-ra-soat'])
+    # tuyến đọc chỉ quản trị viên; bảng không có → 404
+    nguoi = vao('nv@gmail.com')
+    assert may_khach.get(f'/api/v1/nhap/phien-ocr/{po.id}/bang/ra_soat.xlsx', headers=nguoi).status_code == 403
+    assert may_khach.get(f'/api/v1/nhap/phien-ocr/{po.id}/bang/ra_soat_moi_x.xlsx', headers=admin).status_code == 404

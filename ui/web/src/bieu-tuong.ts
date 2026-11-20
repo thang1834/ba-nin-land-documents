@@ -34,6 +34,7 @@ export const BIEU_TUONG = {
   mo_thanh_ben: 'material-symbols-light:left-panel-open-outline',
   thu_thanh_ben: 'material-symbols-light:left-panel-close-outline',
   open_in_new: 'material-symbols-light:open-in-new',
+  share: 'material-symbols-light:share-outline',
   delete: 'material-symbols-light:delete-outline',
   upload: 'material-symbols-light:upload',
   // Chia phiên / Gộp bảng trả về của trang Rà soát OCR (13/11/2026)
@@ -51,6 +52,10 @@ export const BIEU_TUONG = {
   chevron_left: 'material-symbols-light:chevron-left',
   chevron_right: 'material-symbols-light:chevron-right',
   view_column: 'material-symbols-light:view-column-outline',
+  table_rows: 'material-symbols-light:table-rows-outline',
+  visibility: 'material-symbols-light:visibility-outline',         // lưới Rà soát: hiện lại cột đã ẩn (19/11/2026)
+  visibility_off: 'material-symbols-light:visibility-off-outline', // lưới Rà soát: ẩn cột
+  restart_alt: 'material-symbols-light:restart-alt',               // lưới Rà soát: đặt lại cột như ban đầu       // Rà soát OCR chế độ Bảng: về kiểu Ngang (19/11/2026)
   // bảng dùng chung (components/chung/bang/BangDuLieu.vue): tiêu đề cột chưa sắp / sắp tăng / sắp giảm
   sap_xep: 'material-symbols-light:swap-vert',
   sap_tang: 'material-symbols-light:arrow-upward',
@@ -81,6 +86,7 @@ export const BIEU_TUONG = {
   search: 'material-symbols-light:search',
   done_all: 'material-symbols-light:done-all',
   smartphone: 'material-symbols-light:smartphone-outline',
+  send_to_mobile: 'material-symbols-light:send-to-mobile-outline',   // Tiếp nhận: Cho điện thoại khác chụp (19/11/2026)
   stop_circle: 'material-symbols-light:stop-circle-outline',
   drive_file_move: 'material-symbols-light:drive-file-move-outline',
   keyboard: 'material-symbols-light:keyboard-outline',

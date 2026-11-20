@@ -300,6 +300,10 @@ def test_dong_don_c_may_chu_tinh(phien, may):
     d = _bang(may)
     j = may.post(f'{URL}/luu', json=_form(d, r['_id'], T='')).json()
     assert j['thong_bao'].endswith('— C thành (trống: thiếu tờ / thửa)')                               # D.21
+    d = _bang(may)
+    assert d['ma_xa'] == '07519'                                                                        # trang tính C khi gõ V / W
+    j = may.post(f'{URL}/luu', json=_form(d, r['_id'], V='105', W='7')).json()                         # 19/11/2026: C theo V/W
+    assert j['thong_bao'].endswith('— C thành CHUACOGIAY_07519_105_7') and _doc(phien)[r['_id']]['C'] == 'CHUACOGIAY_07519_105_7'
 
 
 def test_so_nen_hen_khi_da_kiem_khong_hen_khi_chua_kiem(phien, may, monkeypatch):
@@ -405,6 +409,7 @@ def test_trang_anh_va_anh(phien, may):
     assert p0['k'] == 'HS1-GCN.pdf#1' and (p0['w'], p0['h']) == (1067, 1600) and p0['loi'] == ''
     assert 'HS1-GCN.pdf%231' in p0['url']                                                             # v gồm file#trang: đổi file → URL mới                         # xoay 90° ở máy chủ, cạnh dài 1600 (D.115)
     assert d['trang'][2]['text_focus'] == 'Ngày sinh viết tay'
+    assert all(isinstance(p['loc'], list) for p in d['trang'])                                         # bảng Văn bản gọn (19/11/2026)
     assert d['vi_tri']['H']['bbox'] == [0.1, 0.2, 0.5, 0.3] and d['vi_tri']['H']['k'] == 'HS1-GCN.pdf#1'   # D.126
     a = may.get(p0['url'])
     assert a.status_code == 200 and a.headers['content-type'] == 'image/jpeg' and a.content[:2] == b'\xff\xd8'

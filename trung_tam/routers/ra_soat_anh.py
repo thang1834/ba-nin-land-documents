@@ -1,6 +1,7 @@
 """Rà soát OCR trên máy chủ trung tâm — ảnh trang hồ sơ của một dòng (như ui/api/routers/ra_soat_ocr_anh.py của giao diện trên máy).
 
-GET /api/v1/ra-soat-dong/{id}/trang-anh       quyền xem — trang của dòng (nhãn, loại, cỡ ảnh, văn bản OCR, URL ảnh) + vị trí từng ô
+GET /api/v1/ra-soat-dong/{id}/trang-anh       quyền xem — trang của dòng (nhãn, loại, cỡ ảnh, văn bản OCR + `loc` thông tin đưa vào Excel
+                                              — core/loc_thong_tin, URL ảnh) + vị trí từng ô
                                               trên ảnh (ra_soat.vi_tri_o: hộp thật khi JSON hồ sơ có, không thì dải ước lượng)
 GET /api/v1/ra-soat-dong/{id}/anh?trang=<n>   quyền xem — JPEG của trang thứ n (từ 0) trong danh sách trên
 
@@ -46,6 +47,7 @@ def trang_anh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: S
     bg, (trang, nguon_o, khung_o) = _trang(phien, ai, id_)
     ra_soat, _ = RS.loi()
     _, images = HS._loi_anh()
+    from core import loc_thong_tin                       # sau RS.loi(): ui/ đã ở sys.path
     ra = []
     for i, t in enumerate(trang):
         loi = ''
@@ -56,6 +58,7 @@ def trang_anh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: S
         except Exception:                                   # noqa: BLE001 — PDF hỏng: chỉ trang này báo, trang tốt vẫn hiện
             (w, h), loi = CO_MAC_DINH, f'Không dựng được ảnh trang {t["label"]} ({t["file"]}) — file hỏng.'
         ra.append({'k': t['k'], 'kind': t['kind'], 'label': t['label'], 'w': w, 'h': h, 'text': t['text'], 'text_focus': t['text_focus'],
+                   'loc': loc_thong_tin.loc(t['text'], t['text_focus'], 'gcn' if t['kind'] == 'gcn' else 'gt'),
                    'url': f'/api/v1/ra-soat-dong/{id_}/anh?trang={i}&v={t["sha256"][:12]}-{t["rotation"]}', 'loi': loi})
     vi_tri = ra_soat.vi_tri_o(RS.dong_tu_ban_ghi(bg), [(t['k'], t['kind'], t['text']) for t in trang], nguon_o, khung_o)
     return {'trang': ra, 'vi_tri': vi_tri}

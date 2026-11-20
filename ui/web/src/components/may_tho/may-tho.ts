@@ -47,7 +47,7 @@ export function moTa(v: ViecTho): string {
     const dgn = Array.isArray(t.dgn) ? t.dgn.length : 0
     return `${loai} — bộ ${String(t.bo ?? '')}${dgn ? ` · ${dgn} tờ` : ' · mọi tờ'}`
   }
-  if (v.loai === 'doi_ten_doc' || v.loai === 'doi_ten_doi') return `${loai} — ${[t.goc, t.thu_muc].filter(Boolean).join('/')}`
+  if (v.loai === 'doi_ten_doc' || v.loai === 'doi_ten_doi') return `${loai} — ${t.duong_dan ? String(t.duong_dan) : [t.goc, t.thu_muc].filter(Boolean).join('/')}`
   return loai
 }
 
@@ -119,8 +119,41 @@ export async function xep(duong: string, than: unknown): Promise<{ viec: ViecTho
 // ---------------------------------------------------------------------------------------------- OCR Bước 4
 export const dsDonViQuet = (diaBanId: number) => trungTam.get<DonViQuet[]>(`/api/v1/dia-ban/${diaBanId}/ho-so-quet`)
 /** Xếp OCR một đơn vị; so_may > 1: máy chủ chia hồ sơ chưa OCR thành lô, mỗi lô một việc cho một máy thợ (trả việc lô 1 kèm cac_viec). */
-export const xepOcr = (diaBanId: number, ts: { don_vi: string; loai: string; ghi_de: boolean; ke_ca_da_lam: boolean; so_may?: number; ocr_lai?: string[] }) =>
+/**
+ * Xếp OCR một đơn vị; so_may > 1: máy chủ chia hồ sơ chưa OCR thành lô, mỗi lô một việc cho một máy thợ (trả việc lô 1 kèm cac_viec).
+ * 18/11/2026: chỉ quản trị viên (403 chi_quan_tri_llm), việc nhắm máy thợ của người xếp — `ten_may` (lệnh ten_may của app) chọn máy thợ cùng
+ * tên máy; `workers` = ô Hồ sơ xử lý song song (bỏ trống: máy thợ tự đặt); `sap_xep` false = bỏ tích Tự xếp hồ sơ vào thư mục riêng.
+ */
+export const xepOcr = (diaBanId: number, ts: { don_vi: string; loai: string; ghi_de: boolean; ke_ca_da_lam: boolean; so_may?: number; ocr_lai?: string[];
+  ten_may?: string; workers?: number; sap_xep?: boolean }) =>
   xep(`/api/v1/dia-ban/${diaBanId}/ocr`, ts) as Promise<{ viec: ViecTho & { cac_viec?: ViecTho[] }; daCo: boolean }>
+/** Trần ô "Hồ sơ xử lý song song" (= TRAN_WORKERS của trung_tam/may_tho.py). */
+export const WORKERS_TOI_DA = 16
+
+// ---------------------------------------------------------------------------------------------- máy thợ của quản trị viên + 9router
+/** Một máy thợ của người đang đăng nhập (GET /may-tho/cua-toi): tên máy nó báo, còn hỏi việc không, 9router của nó trả lời không. */
+export interface MayThoCuaToi {
+  id: number; ten: string; ten_may: string; hoat_dong: boolean; dung_cuoi_luc: string; may_nay: boolean
+  llm: { ok: boolean; ly_do: string } | null
+}
+/** quan_tri false: người dùng thường — trang ẩn nút chạy OCR / công tắc model OCR. dich: máy thợ sẽ nhận việc gọi 9router; cau: vì sao chưa có. */
+export interface TinhTrangMayTho { quan_tri: boolean; may: MayThoCuaToi[]; dich: MayThoCuaToi | null; cau: string }
+/** cungMay (trang Chạy bước OCR): không có máy thợ của mình trên máy này thì nhận máy thợ cùng máy của quản trị viên khác (như Bước 4). */
+export const tinhTrangMayTho = (tenMay: string, cungMay = false) =>
+  trungTam.get<TinhTrangMayTho>('/api/v1/may-tho/cua-toi', { ten_may: tenMay || undefined, cung_may: cungMay || undefined })
+/** Dòng "9router trên máy này: …" của máy thợ đích (thay nút Kiểm kết nối OCR của bản trên máy). */
+export function cau9Router(m: MayThoCuaToi | null): string {
+  if (!m) return ''
+  const tren = m.may_nay ? 'trên máy này' : `trên máy thợ ${m.ten}`
+  if (!m.llm) return `9router ${tren}: máy thợ chưa báo (máy thợ bản cũ — git pull rồi để máy thợ tự chạy lại)`
+  return m.llm.ok ? `9router ${tren}: sẵn sàng` : `9router ${tren}: không kết nối được${m.llm.ly_do ? ` (${m.llm.ly_do})` : ''}`
+}
+/** Câu "Máy thợ nhận việc: …" cho trang Chạy bước OCR / Đổi tên của quản trị viên. */
+export function cauMayDich(t: TinhTrangMayTho | null, tenMay: string): string {
+  if (!t?.dich) return ''
+  const m = t.dich
+  return `Máy thợ nhận việc: ${m.ten}${m.ten_may ? ` (${m.ten_may})` : ''}${m.may_nay ? ' — máy này' : tenMay ? '' : ' — mở trong app Bá Nin để chọn đúng máy này'}`
+}
 /** Ô số liệu (Metric) máy chủ dựng như trang trên máy. */
 export interface OSo { nhan: string; gia_tri: number; goi_y?: string }
 /**
@@ -227,6 +260,15 @@ export async function taiLenTheoSha(diaBanId: number, ds: TepDua[], bao: (t: Tie
   return { sha, daTai, byteTai }
 }
 export interface KetQuaDua { them: number; thay: number; giu: number }
+/** Cỡ tối đa một file ZIP hồ sơ quét (= CO_ZIP_TOI_DA của trung_tam/ho_so_quet.py — trần thân yêu cầu của máy chủ). */
+export const CO_ZIP_TOI_DA = 300 * 1024 * 1024
+/**
+ * Một file .zip hồ sơ quét của một đơn vị → máy chủ giải nén an toàn (lõi Bước 4 ingest.check_zip: '..', đường dẫn tuyệt đối, zip bomb;
+ * chỉ PDF / ảnh, mỗi file ≤ 60 MB) vào hồ sơ quét của đơn vị. `bo_qua`: file trong ZIP không lấy (≤ 50) kèm lý do.
+ */
+export const duaZipHoSoQuet = (diaBanId: number, loai: 'gcn' | 'ddk', donVi: string, zip: File) =>
+  trungTam.guiTep<KetQuaDua & { don_vi: string; so_tep: number; bo_qua: { ten: string; ly_do: string }[]; so_bo_qua: number }>(
+    `/api/v1/dia-ban/${diaBanId}/ho-so-quet/zip`, zip, { don_vi: donVi.trim(), loai, ten: zip.name })
 /** Thư mục hồ sơ quét chờ OCR của một đơn vị → máy chủ (tệp đã tải lên bằng taiLenTheoSha). */
 export const duaHoSoQuet = (diaBanId: number, loai: 'gcn' | 'ddk', donVi: string, sha: Record<string, string>) =>
   trungTam.put<KetQuaDua & { don_vi: string; bo: number }>(`/api/v1/dia-ban/${diaBanId}/ho-so-quet`,
@@ -408,7 +450,9 @@ export function coNhatKy(v: ViecTho): boolean {
 
 // ---------------------------------------------------------------------------------------------- Đổi tên theo mã GCN
 export const dsMayDoiTen = () => trungTam.get<MayThoDoiTen[]>('/api/v1/may-tho/doi-ten')
-export interface ChonDoiTen { may_tho: number; goc: string; thu_muc: string }
+/** Thư mục đổi tên: thư mục máy thợ đã khai (goc + thu_muc), hoặc — chỉ quản trị viên, 18/11/2026 — thư mục bất kỳ trên máy của họ
+ *  (`duong_dan`, may_tho = máy thợ của họ trên máy này). */
+export interface ChonDoiTen { may_tho: number; goc: string; thu_muc: string; duong_dan?: string }
 /** Số luồng đọc song song máy chủ nhận cho một việc đọc mã (DoiTenVao.song_song của trung_tam/routers/tho.py). */
 export const SONG_SONG_TOI_DA = 8
 export const xepDocMa = (diaBanId: number, c: ChonDoiTen, tc: { llm: boolean; gcn: boolean; song_song?: number; doc_lai?: boolean }) =>
@@ -438,7 +482,8 @@ export const anhViec = (viecId: number, sha: string) => trungTam.blob(`/api/v1/v
  */
 export function viecCoKeHoach(ds: ViecTho[], c: ChonDoiTen): ViecTho | null {
   return ds.find(v => (v.loai === 'doi_ten_doc' || v.loai === 'doi_ten_doi') && v.trang_thai === 'xong' && coKetQua(v, 'ke_hoach')
-    && v.tham_so.may_tho === c.may_tho && v.tham_so.goc === c.goc && (v.tham_so.thu_muc ?? '') === c.thu_muc) ?? null
+    && v.tham_so.may_tho === c.may_tho && v.tham_so.goc === c.goc && (v.tham_so.thu_muc ?? '') === c.thu_muc
+    && String(v.tham_so.duong_dan ?? '') === (c.duong_dan ?? '')) ?? null
 }
 /**
  * Số luồng đọc song song cho thanh kéo: máy thợ báo {goi_y, toi_da} của nó trong kết quả mỗi việc đọc mã — lấy việc đọc gần nhất của
@@ -455,11 +500,6 @@ export function cauMayDoc(ds: ViecTho[], mayTho: number | null): string {
   const v = ds.find(x => x.loai === 'doi_ten_doc' && x.tham_so.may_tho === mayTho && typeof x.ket_qua?.cau_may === 'string')
   return v ? String(v.ket_qua!.cau_may) : ''
 }
-
-// ---------------------------------------------------------------------------------------------- bản đồ DGN
-/** Xếp việc đọc .dgn của bộ ở máy thợ (trang Quản trị → Bộ bản đồ); dgn: đường dẫn trong địa bàn, rỗng = mọi .dgn của bộ. */
-export const xepDocBanDo = (diaBanId: number, bo: string, ghiDe: boolean, dgn: string[] = []) =>
-  xep(`/api/v1/dia-ban/${diaBanId}/ban-do/doc`, { bo, ghi_de: ghiDe, dgn })
 
 /** Lưu Blob về máy với tên cho trước. */
 export function luuVe(b: Blob, ten: string) {

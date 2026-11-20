@@ -61,6 +61,21 @@ class LandFormTest {
         assertEquals("CHUACOGIAY_07519_7_10 (3)", b.cases[1].form!!.code)
     }
 
+    @Test fun uploadSkipsIncompleteForms() {
+        // 19/11/2026: một đơn gõ dở (thiếu tờ, thửa) không chặn tải lên các đơn đủ mã của lô
+        val loc = LandLocality(name = "Cẩm Lý", province = "Tỉnh Bắc Ninh", communeCode = "07519", hamlets = listOf("Trung Tâm"))
+        fun rec(number: String, sheet: String = "64") =
+            CaseRecord(form = LandFormRecord(LandForm(fullName = "A", parcel = LandParcel(number = number, sheet = sheet)), loc, "Trung Tâm"))
+        val b = Batch(name = "19.11.26", kind = "landForm", cases = listOf(rec("348"), rec("206", "39"), rec("", "")))
+        assertFalse(LandFormExportCheck.check(b).canExport)
+        assertEquals(2, LandFormExportCheck.ready(b).size)
+        assertTrue(LandFormExportCheck.checkReady(b).canExport)
+        // mã trùng giữa các đơn đủ mã vẫn chặn; chưa đơn nào đủ thì câu thiếu mã như trước
+        assertFalse(LandFormExportCheck.checkReady(b.copy(cases = listOf(rec("348"), rec("348"), rec("", "")))).canExport)
+        val none = LandFormExportCheck.checkReady(b.copy(cases = listOf(rec("", ""))))
+        assertTrue(none.blockers.first().contains("chưa đủ mã"))
+    }
+
     @Test fun localityTexts() {
         val l = LandLocality(name = "Cẩm Lý", province = "Tỉnh Bắc Ninh")
         assertEquals("Ủy ban nhân dân xã Cẩm Lý", l.recipient)

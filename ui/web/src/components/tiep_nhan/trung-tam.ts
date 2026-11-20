@@ -1,6 +1,7 @@
 // Trang Tiếp nhận khi Nơi làm = Máy chủ trung tâm (TiepNhanTrungTam.vue): kiểu dữ liệu của /api/v1/…/tiep-nhan (trung_tam/routers/
 // tiep_nhan.py — docs/may-chu-trung-tam.md mục 5m) và phần tính thuần (nhãn ngày, dấu hàng, câu khối Chuyển) để Vitest thử không cần
 // máy chủ. Dấu và câu theo đúng chữ trang Tiếp nhận trên máy (tiep_nhan.dau_hieu, kiem_lo) để người kiểm không phải học lại.
+import type { TrangAnh } from '../chung/ImageViewer.vue'
 
 export interface TrangTt {
   id: number; loai: 'GCN' | 'GT'; stt: number; rong: number; cao: number; xoay: number; canh_bao: string[]
@@ -16,11 +17,15 @@ export interface HoSoTt {
   /** Mã máy chủ đọc từ bìa (RapidOCR) + các ứng viên — gợi ý cho người kiểm khi cần kiểm. */
   ma_goi_y?: string | null; ma_ung_vien?: string[]
   kiem?: KiemTt[]; muc?: '' | 'loi' | 'kiem' | 'canh_bao'; cua_toi?: boolean
+  /** Tên người gửi hồ sơ — chỉ quản trị viên nhận (19/11/2026, như đơn ĐKĐĐ). */
+  nguoi_lam?: string
 }
 export interface DsTt {
   hom_nay: string; ngay: string; cac_ngay: { ngay: string; so: number }[]; ho_so: HoSoTt[]
   kiem: { dat: number; kiem: number; canh_bao: number; loi: number }; chuyen_ngay: number; chuyen_khi_tich: number
   tong: { ho_so: number; trang: number; dang_chup: number }; thon: string[]; su_kien_id: number
+  /** Quản trị viên: thấy hồ sơ của mọi người; nguoi_lam = những người có hồ sơ ở địa bàn + số hồ sơ của ngày đang xem. */
+  xem_tat_ca?: boolean; nguoi_lam?: { id: number; ten: string; so: number }[]
 }
 export interface KetQuaChuyen { ket_qua: { id: number; ma: string; thon: string; ket_qua: string; ghi_chu: string }[]; viec: { id: number; thon: string; so_ho_so: number }[] }
 export interface MaGhep { ma: string; het_han_luc: string; giay: number; lien_ket?: string; qr?: string }
@@ -55,6 +60,36 @@ export function dauHoSo(h: HoSoTt): { bieu_tuong: string; mau: string; chu: stri
 export function trangLa(h: HoSoTt): { gcn: boolean; gt: boolean } {
   if (h.trang_thai === 'dang_chup') return { gcn: false, gt: false }
   return { gcn: h.so_trang.GCN !== 2, gt: h.so_trang.GT === 0 || h.so_trang.GT % 2 === 1 }
+}
+
+/** Địa chỉ ảnh một trang (GET …/trang/{id}/anh, máy chủ dựng JPEG đã nắn + xoay). Máy chủ cho trình duyệt nhớ ảnh một ngày theo địa chỉ,
+ *  nên địa chỉ mang phiên bản `v` = độ xoay + góc nắn (19/11/2026 — trước đó Xoay trái / phải, Chỉnh 4 góc, Lấy lại ảnh gốc đã lưu ở
+ *  máy chủ mà ảnh vẫn hiện bản cũ trong bộ nhớ trình duyệt, trông như nút không chạy). chuaNan: ảnh chưa nắn cho khung Chỉnh 4 góc. */
+export function duongAnhTrang(hoSoId: number, t: TrangTt, canh: number, chuaNan = false): string {
+  const v = `${t.xoay}${chuaNan || !t.goc ? '' : `_${t.goc.flat().join('_')}`}`
+  return `/api/v1/tiep-nhan/${hoSoId}/trang/${t.id}/anh?canh=${canh}${chuaNan ? '&nan=false' : ''}&v=${encodeURIComponent(v)}`
+}
+
+/** Chữ nhỏ dưới mã ở danh sách hồ sơ: thôn · giờ, thêm người gửi khi quản trị viên xem mọi người (đang lọc một người thì thôi). */
+export function nhanPhuHoSo(h: HoSoTt, dangLocNguoi: boolean): string {
+  return [h.thon, h.gio, dangLocNguoi ? '' : h.nguoi_lam ?? ''].filter(Boolean).join(' · ')
+}
+
+/** Khóa ảnh một trang đã tải: theo trang + góc xoay + góc nắn; `chuaNan` = ảnh chưa nắn cho khung Chỉnh 4 góc. */
+export function khoaAnh(t: TrangTt, chuaNan = false): string {
+  return `${t.id}:${t.xoay}:${chuaNan ? 'goc' : JSON.stringify(t.goc ?? null)}`
+}
+
+/** Trang cho khung ảnh components/chung/ImageViewer.vue (19/11/2026, như Rà soát OCR — nút "GCN · n trang" / "GT (thẻ) · n trang" của
+ *  khung lấy từ `kind`). `anh` / `co`: URL blob và cỡ thật (đã xoay / nắn) của ảnh đã tải, theo khoaAnh. Ảnh chưa về: url rỗng, k riêng
+ *  (ảnh về thì k đổi → khung vừa lại), cỡ gốc máy chủ ghi (đổi chiều khi xoay 90° / 270°). */
+export function trangChoKhung(trang: readonly TrangTt[], anh: Record<string, string>, co: Record<string, [number, number]>): TrangAnh[] {
+  return trang.map(t => {
+    const khoa = khoaAnh(t), url = anh[khoa]
+    const [w, h] = co[khoa] ?? (Math.abs(t.xoay) % 180 ? [t.cao, t.rong] : [t.rong, t.cao])
+    return { k: url ? khoa : `${t.id}:dang-tai`, kind: t.loai.toLowerCase(), label: `${t.loai} ${t.stt}/${trang.filter(x => x.loai === t.loai).length}`,
+      w: w || 1000, h: h || 1400, text: '', text_focus: '', url: url ?? '' }
+  })
 }
 
 /** Câu dưới nút Chuyển: vì sao khóa, hoặc sẽ chuyển bao nhiêu. */

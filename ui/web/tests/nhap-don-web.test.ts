@@ -11,9 +11,9 @@ import {
   dongDonKhiRoi, HOI_DAY_MS, HOI_DAY_TRONG_MS, HOI_THUA_MS, type MacDinh, nhipHoiPhien, type PhienDon, quenDonNho, taoDon,
 } from '../src/components/nhap_don/don'
 import {
-  boSungCccdTt, CAU_BO_SUNG_CHUA_THE, CAU_KY_BU_CHUA_KY, CAU_KY_BU_KHONG_FORM, cauBamDon, cauDaCo, cauInNgay, type DaCoTt,
-  dungDon, duongInNgay,
-  goiWeb, kyBuDonTt, luaChonNguoiLam, MOI_NGUOI, thamNguoiLam,
+  boSungCccdTt, CAU_BO_SUNG_CHUA_THE, CAU_KY_BU_CHUA_KY, CAU_KY_BU_KHONG_FORM, cauBamDon, cauChuaGhiPhien, cauDaCo, cauInNgay, type DaCoTt,
+  dungDon, duongInNgay, ghiVaoHoSoTt,
+  goiWeb, kiemTuDungDon, kyBuDonTt, luaChonNguoiLam, luuVaoHoSoTt, MOI_NGUOI, thamNguoiLam, thieuTuLoi,
   napAnhDon, suaDuocDon, thanLuuDon,
 } from '../src/components/nhap_don/don-tt'
 
@@ -285,6 +285,45 @@ describe('Nhập đơn trên bản web', () => {
     // không có đơn nhưng mã đã OCR ở phiên (18/11/2026 — như trên máy): Lưu bị từ chối
     const ocr: DaCoTt = { id: 0, thon: '', ho_ten: '', ngay: '', co_gt: true, trang_thai: 'da_ocr', phien_ban: 0, phien_ocr: ['ddk_hai'] }
     expect(cauDaCo('M1', ocr, false)).toBe('Mã M1 đã OCR ở phiên ddk_hai — Lưu sẽ bị từ chối, không lưu thành đơn mới được (hồ sơ chụp trùng hoặc đọc sai mã).')
+  })
+
+  it('Lưu vào hồ sơ: dựng đơn ở thôn chọn, tải tệp, lưu đơn rồi ghi thẳng vào phiên ddk_<thôn> với phien_ban + đơn đang mở', async () => {
+    const goi = datFetch(d => (d.endsWith('dung-don')
+      ? json({ ...DUNG, thon: 'Hai', tep: { don: btoa('%PDF don'), cccd: null, chu_ky: null, truoc: null, sau: null }, ngay: '2026-11-18' })
+      : d.endsWith('tep/thieu') ? json({ thieu: [] })
+        : d.endsWith('/don') ? json({ id: 41, phien_ban: 1, trang_thai: 'da_luu', ma: DUNG.ma, lech_chu: 2 }, 201)
+          : json({ id: 41, phien_ban: 2, trang_thai: 'da_chuyen' })))
+    const r = await luuVaoHoSoTt(7, { mau: 'dat_o', du_lieu: {}, don_id: '33' }, 'Hai', { ho_ten: 'A' }, null)
+    expect(r).toEqual({ don: { id: 41, phien_ban: 1, trang_thai: 'da_luu', ma: DUNG.ma, lech_chu: 2 }, loiPhien: '' })
+    expect(goi.map(x => `${x.method} ${x.duong}`)).toEqual(['POST /api/v1/dia-ban/7/nhap-don/dung-don', 'POST /api/v1/dia-ban/7/tep/thieu',
+      'POST /api/v1/dia-ban/7/don', 'POST /api/v1/dia-ban/7/nhap-don/luu-ho-so'])
+    expect((goi[0]!.than as Record<string, unknown>).thon).toBe('Hai')
+    expect((goi[2]!.than as Record<string, unknown>).ma_khach).toBe('web-33')
+    expect(goi[3]!.than).toEqual({ id: '41', phien_ban: 1, don_id: '33' })
+  })
+
+  it('Lưu vào hồ sơ: ghi phiên bị từ chối → đơn vẫn đã lưu, câu báo; đơn đã chuyển (sửa không đổi file) → không ghi lại, không báo', async () => {
+    let goi = datFetch(() => json({ ma: 'dang_ocr', loi: 'Máy thợ đang chạy OCR đơn ĐKĐĐ của thôn Hai — chờ xong rồi lưu lại.' }, 409))
+    const cau = await ghiVaoHoSoTt(7, { id: 41, phien_ban: 1, trang_thai: 'da_luu' }, '33')
+    expect(cau).toBe(cauChuaGhiPhien('Máy thợ đang chạy OCR đơn ĐKĐĐ của thôn Hai — chờ xong rồi lưu lại.'))
+    expect(cau).toContain('bấm Chuyển vào OCR ở cột Theo ngày')
+    goi = datFetch(() => json({ ma: 'da_chuyen', loi: 'x' }, 409))
+    expect(await ghiVaoHoSoTt(7, { id: 41, phien_ban: 1, trang_thai: 'da_luu' }, '')).toBe('')
+    goi = datFetch(() => json({}))
+    expect(await ghiVaoHoSoTt(7, { id: 41, phien_ban: 3, trang_thai: 'da_chuyen' }, '')).toBe('')
+    expect(goi).toHaveLength(0)
+  })
+
+  it('hộp Lưu vào hồ sơ trên web: dung-don chi_kiem → nội dung hộp như trên máy; thiếu tờ / thửa → danh sách Chưa lưu được', () => {
+    const dc: DaCoTt = { id: 41, thon: 'Hai', ho_ten: 'B', ngay: '10/11/2026', co_gt: false, trang_thai: 'da_luu', phien_ban: 2 }
+    expect(kiemTuDungDon({ ...DUNG, thon: 'Hai', thon_ds: ['Một', 'Hai'], da_co: dc }, { chu_ky: { cat: false }, truoc: { cat: true } }, null))
+      .toEqual({ ma: DUNG.ma, thon: ['Một', 'Hai'], thon_mac_dinh: 'Hai', thieu: [], canh_bao: [], sua: null,
+        anh: { chu_ky: true, truoc: true, sau: false }, da_co: { thon: 'Hai', co_gt: false } })
+    expect(kiemTuDungDon({ ...DUNG, da_co: null }, undefined, { id: '9', ma: 'M', thon: 'Một' }).sua).toEqual({ id: '9', ma: 'M', thon: 'Một' })
+    expect(thieuTuLoi(new LoiApi(422, 'du_lieu_sai', 'Chưa lưu được: Chưa có tờ bản đồ / số thửa; Địa bàn chưa có danh sách thôn.')))
+      .toEqual(['Chưa có tờ bản đồ / số thửa', 'Địa bàn chưa có danh sách thôn'])
+    expect(thieuTuLoi(new LoiApi(422, 'du_lieu_sai', 'Thôn "X" không có trong danh sách thôn của địa bàn.'))).toBeNull()
+    expect(thieuTuLoi(new Error('x'))).toBeNull()
   })
 
   it('quản trị viên xem đơn của mọi người: ô Người làm, tham số lọc, đường và câu của In cả ngày', () => {

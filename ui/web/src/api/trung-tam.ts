@@ -3,16 +3,17 @@
 // - Phiên do APP Bá Nin trao: cửa sổ giao diện của app gọi lệnh `phien_trung_tam` (vo_app, capabilities/giao-dien.json) → địa chỉ máy
 //   chủ + chuỗi phiên + mã bản app. Mở giao diện bằng trình duyệt thường thì không có lệnh đó → `layPhien()` trả null, trang không hiện
 //   phần làm trên máy chủ trung tâm. Chuỗi phiên chỉ nằm trong bộ nhớ của trang, không ghi localStorage.
-// - Bản web (web.ts — trang dưới /lam-viec/ của chính máy chủ trung tâm): phiên do trang đăng nhập web ghi vào sessionStorage của thẻ,
-//   địa chỉ máy chủ = nguồn gốc của trang; 401 → bỏ phiên của thẻ, vỏ hiện lại màn đăng nhập.
+// - Bản web (web.ts — trang dưới /lam-viec/ của chính máy chủ trung tâm): phiên do trang đăng nhập web ghi (localStorage của máy; mã ghép:
+//   sessionStorage của thẻ), địa chỉ máy chủ = nguồn gốc của trang; 401 → bỏ phiên, vỏ hiện lại màn đăng nhập.
 // - Bản web TRONG APP Bá Nin 0.7.0 (cửa sổ app mở thẳng /lam-viec/): phiên lấy từ app bằng `phien_trung_tam` như trên — không đăng
-//   nhập Google trên trang, không ghi sessionStorage; địa chỉ vẫn là nguồn gốc của trang (cùng máy chủ, không cần CORS).
+//   nhập Google trên trang, không ghi localStorage / sessionStorage; địa chỉ vẫn là nguồn gốc của trang (cùng máy chủ, không cần CORS).
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
 // - Header X-BaNin-Ban-Web của mọi trả lời → so với mã bản của trang (ban-web.ts; chỉ bản web có mã, app trên máy bỏ qua).
 // - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).
 import { datPhienQuanTri, LoiApi, luuFile } from './client'
 import { HEADER_BAN, soBanWeb } from './ban-web'
 import { laWeb } from './la-web'
+import { docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
 import { datPhienWeb, phienWeb } from './web'
 
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
@@ -110,12 +111,33 @@ async function goiTho(method: string, duong: string, tc: TuyChonGoi = {}): Promi
 }
 
 async function goi<T>(method: string, duong: string, tc: TuyChonGoi = {}): Promise<T> {
+  if (method === 'GET' && duongLuu(duong)) return goiCoLuu<T>(duong, tc.tham ?? {})
   const r = await goiTho(method, duong, tc)
   return (r.status === 204 ? undefined : await r.json()) as T
 }
 
+/** GET trang Bản đồ / khung trang trong cửa sổ app (ngoai-tuyen.ts): đọc được thì lưu; mất mạng thì trả bản đã lưu (có thì — `docLuu`
+ *  false: không, ném lỗi như thường — tải sẵn cần biết tờ có thật vừa đọc được không). */
+async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true): Promise<T> {
+  let r: Response
+  try {
+    r = await goiTho('GET', duong, { tham })
+  } catch (e) {
+    const luu = docLuu && e instanceof LoiApi && e.status === 0 ? await docBanLuu(duong, tham) : null
+    if (!luu) throw e
+    ngoaiTuyen.luc = luu.luc || new Date().toISOString()
+    return luu.du_lieu as T
+  }
+  ngoaiTuyen.luc = ''
+  const than = await r.text()
+  void luuLoiDap(duong, tham, than)
+  return JSON.parse(than) as T
+}
+
 export const trungTam = {
   get: <T>(duong: string, tham?: Tham) => goi<T>('GET', duong, { tham }),
+  /** GET đọc từ máy chủ, không bao giờ trả bản lưu khi mất mạng (vẫn lưu lời đáp nếu là đường được lưu) — tải sẵn bản đồ. */
+  getMoi: <T>(duong: string, tham?: Tham) => (duongLuu(duong) ? goiCoLuu<T>(duong, tham ?? {}, false) : goi<T>('GET', duong, { tham })),
   post: <T>(duong: string, than?: unknown) => goi<T>('POST', duong, { than }),
   patch: <T>(duong: string, than?: unknown) => goi<T>('PATCH', duong, { than }),
   put: <T>(duong: string, than?: unknown) => goi<T>('PUT', duong, { than }),

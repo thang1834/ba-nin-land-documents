@@ -60,12 +60,10 @@ Mặc định `origin/main` vừa fetch; truyền nhánh hay commit để chọn
 
 Build mới vào `release/` là nguồn của Cập nhật phần mềm trên máy này (`build-release.sh` không có số bản thì tự tính bằng `next-version.sh`).
 
-Logo (trang giấy có bản đồ thửa, một thửa tô cam, khung quét, nền xanh lá) vẽ bằng mã trong `scripts/make-icon.swift`: sửa ở đó rồi chạy lại để ghi đè icon của Mac, iPhone (bản sáng, tối, tô màu, cùng hai icon phụ Giáng sinh `AppIcon-GiangSinh` và Tết `AppIcon-Tet` đổi theo Cài đặt › Giao diện › Chủ đề), Windows (`SmartDoc.ico`), Android (adaptive icon) và `site/assets/icon-128.png`; đầu script liệt kê các file nó ghi. Icon Mac (`App/macOS/Assets.xcassets/AppIcon.appiconset`) cũng là nguồn `.ico` của bản phát hành Windows (`scripts/windows/build.py`). Mùa Giáng sinh app Mac lấy bộ `AppIcon-GiangSinh` (cùng hình iPhone, trong thân bo góc của Mac) làm icon chính, đặt ở `ASSETCATALOG_COMPILER_APPICON_NAME` trong `App/SmartDocScanner.xcodeproj`; Mac không đổi được icon trong Finder lúc chạy như iPhone, nên hết mùa đổi lại `AppIcon` (hay `AppIcon-Tet`) rồi dựng bản mới. Cả ba bộ icon Mac vào gói app (`ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS`): Cài đặt › Chung › **Chủ đề** (Giáng sinh, Tết, Mặc định) đổi icon trên Dock, bảng ⌘Tab lúc app đang chạy; chưa chọn thì theo icon lúc dựng.
-
-Chủ đề Tết (iPhone: Cài đặt › Giao diện › Chủ đề; Mac: Cài đặt › Chung › Chủ đề): icon nền đỏ son, khung quét vàng, thửa vàng, cành đào nở trên góc khung quét. iPhone thêm màu nhấn đỏ son và hoa, cánh đào rơi thưa ở đầu khu Scan (`AppTheme.swift`, tắt khi bật Giảm chuyển động); Mac giữ màu nhấn của hệ thống.
+Logo là logo chung của Bá Nin — chữ T trắng trong ô đen bo góc, cùng hình favicon của giao diện web (19/11/2026, thay logo xanh lá quét bản đồ; bỏ icon theo mùa Giáng sinh / Tết). Vẽ bằng mã trong `scripts/make-icon.py` (Python + Pillow): sửa ở đó rồi chạy lại để ghi đè icon của Mac, iPhone (bản sáng, tối, tô màu), Windows (`SmartDoc.ico`), Android (adaptive icon) và `site/assets/icon-128.png`; đầu script liệt kê các file nó ghi. Icon Mac (`App/macOS/Assets.xcassets/AppIcon.appiconset`) cũng là nguồn `.ico` của bản phát hành Windows (`scripts/windows/build.py`). Chủ đề của iPhone (Cài đặt › Giao diện › Chủ đề: Giáng sinh, Tết, Mặc định) chỉ đổi màu nhấn và tuyết / hoa đào rơi ở đầu khu Scan (`AppTheme.swift`, tắt khi bật Giảm chuyển động), không đổi icon; Mac không còn mục Chủ đề.
 
 ```bash
-swift scripts/make-icon.swift
+python3 scripts/make-icon.py
 ```
 
 ### Dựng bản iPhone không cần Mac

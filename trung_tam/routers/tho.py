@@ -8,8 +8,14 @@ PUT  /api/v1/dia-ban/{id}/ho-so-quet           quyền sửa — {loai?, don_vi,
                                                OCR lên (trang Chạy bước OCR); tệp phải đã tải lên địa bàn này theo sha256 (POST /tep/thieu,
                                                PUT /tep/{sha256} — routers/don_dkdd.py), thiếu → 409 thieu_tep; thêm / thay theo đường
                                                dẫn, không gỡ file khác
-POST /api/v1/dia-ban/{id}/ocr                  quyền sửa — {don_vi, loai?, ghi_de?, ocr_lai?, ke_ca_da_lam?, so_may?} → 201 việc `ocr`
-                                               (Bước 4 trên máy thợ); so_may > 1: chia lô cho nhiều máy thợ — trả việc lô 1 kèm cac_viec;
+PUT  /api/v1/dia-ban/{id}/ho-so-quet/zip?don_vi=&loai=&ten=   quyền sửa — thân = file .zip hồ sơ quét của một đơn vị: máy chủ giải nén
+                                               an toàn (HQ.giai_nen_zip — lõi ingest.check_zip; chỉ PDF / ảnh) vào kho + hồ sơ quét; ZIP bị
+                                               từ chối / không có file dùng được → 422; > CO_ZIP_TOI_DA → 413
+POST /api/v1/dia-ban/{id}/ocr                  QUẢN TRỊ VIÊN (18/11/2026 — gọi 9router; người khác 403 chi_quan_tri_llm) — {don_vi, loai?, ghi_de?,
+                                               ocr_lai?, ke_ca_da_lam?, so_may?, ten_may?, workers?, sap_xep?} → 201 việc `ocr` (Bước 4 trên
+                                               máy thợ CỦA người xếp: ten_may = máy đang mở app → máy thợ cùng tên máy, không có thì máy thợ
+                                               nào của họ; không có máy thợ đang chạy → 409 chua_co_may_tho); so_may > 1: chia lô cho các máy
+                                               thợ của người xếp — trả việc lô 1 kèm cac_viec;
                                                phiên đang có việc OCR (cả phiên / một lô) → 409 da_co; đơn vị chưa có hồ sơ quét → 422;
                                                ocr_lai chỉ nhận hồ sơ đã OCR ở phiên của đơn vị (ma_ocr_lai của tinh-trang), khác → 422
 GET  /api/v1/dia-ban/{id}/ocr/tinh-trang?don_vi=&loai=&ghi_de=&ke_ca_da_lam=&ocr_lai=   quyền xem — Bước 4 của một đơn vị như trang
@@ -30,11 +36,17 @@ POST /api/v1/tho/viec/{id}/nhat-ky            máy đang giữ việc — {lan_n
                                                /viec/{id}/gia-han; máy chủ giữ phần đuôi có trần (may_tho.ghi_nhat_ky_truc_tiep) → việc
 GET  /api/v1/viec/{id}/nhat-ky-truc-tiep?sau=  quyền xem — nhật ký của việc cho LogView của bản web: dòng máy thợ đã gửi dần (số > sau),
                                                hoặc nhật ký cuối trong ket_qua khi việc đã xong (may_tho.doc_nhat_ky_truc_tiep)
-PUT  /api/v1/tho/thong-tin                     máy thợ — {loai: [...], thu_muc_doi_ten: [{goc, con: [{ten, so_pdf}], so_pdf}]} tự báo lúc chạy
+PUT  /api/v1/tho/thong-tin                     máy thợ — {loai: [...], thu_muc_doi_ten: [{goc, con: [{ten, so_pdf}], so_pdf}], ten_may?, ten_may_nb?}
+                                               tự báo lúc chạy
 GET  /api/v1/may-tho/doi-ten                   đã đăng nhập — máy thợ có thư mục đổi tên theo mã GCN + thư mục con
+GET  /api/v1/may-tho/cua-toi?ten_may=&cung_may= đã đăng nhập — {quan_tri, may: [máy thợ của mình: ten_may, hoat_dong, llm {ok, ly_do}],
+                                               dich (máy thợ sẽ nhận việc gọi 9router), cau (vì sao chưa có)}; không phải quản trị viên:
+                                               quan_tri false, danh sách rỗng. cung_may=true (trang Chạy bước OCR): không có máy thợ
+                                               của mình trên máy đó thì nhận máy thợ cùng tên máy của quản trị viên khác (như Bước 4)
 POST /api/v1/dia-ban/{id}/doi-ten/doc          quyền sửa — {may_tho, goc, thu_muc?, llm?, gcn?, song_song?, doc_lai?} → 201 việc `doi_ten_doc`
-                                               nhắm máy đó (doc_lai: Đọc lại từ đầu)
-POST /api/v1/dia-ban/{id}/doi-ten/doi          quyền sửa — {may_tho, goc, thu_muc?, gcn?, sua: {khóa dòng: {ma?, doi?}}} → 201 việc `doi_ten_doi`
+                                               nhắm máy đó (doc_lai: Đọc lại từ đầu); llm: chỉ quản trị viên, trên máy thợ của chính họ;
+                                               {duong_dan, may_tho? | ten_may?}: thư mục bất kỳ trên máy quản trị viên (chỉ quản trị viên)
+POST /api/v1/dia-ban/{id}/doi-ten/doi          quyền sửa — {may_tho, goc | duong_dan, thu_muc?, gcn?, sua: {khóa dòng: {ma?, doi?}}} → 201 việc `doi_ten_doi`
 POST /api/v1/viec/{id}/doi-ten/ke-hoach        quyền xem — {gcn?, sua?: {khóa dòng: {ma?, doi?}}} → bảng kế hoạch của việc đọc mã / đổi tên đã
                                                xong, tính lại theo ô sửa bằng lõi scripts/doi_ten_gcn.py (trùng tên mới, mã gõ sai dạng)
 GET  /api/v1/viec/{id}/anh/{sha256}            quyền xem — ảnh cắt dòng mã trong kế hoạch của một việc đọc mã / đổi tên
@@ -100,6 +112,9 @@ class OcrVao(BaseModel):
     ocr_lai: list[str] = Field(default=[], max_length=500)
     ke_ca_da_lam: bool = False
     so_may: int = Field(default=1, ge=1, le=8)
+    ten_may: str = Field(default='', max_length=100)
+    workers: int | None = Field(default=None, ge=1, le=MT.TRAN_WORKERS)
+    sap_xep: bool = True
 
 
 class TepNguon(BaseModel):
@@ -196,11 +211,15 @@ class ThuMucDoiTen(BaseModel):
 class ThongTinTho(BaseModel):
     loai: list[str] = Field(default=[], max_length=20)
     thu_muc_doi_ten: list[ThuMucDoiTen] = Field(default=[], max_length=50)
+    ten_may: str | None = Field(default=None, max_length=100)
+    ten_may_nb: str | None = Field(default=None, max_length=100)
 
 
 class DoiTenVao(BaseModel):
-    may_tho: int
-    goc: str = Field(min_length=1, max_length=300)
+    may_tho: int = 0
+    goc: str = Field(default='', max_length=300)
+    duong_dan: str = Field(default='', max_length=1000)
+    ten_may: str = Field(default='', max_length=100)
     thu_muc: str = Field(default='', max_length=300)
     llm: bool = False
     gcn: bool = False
@@ -308,13 +327,69 @@ def tai_len_ho_so_quet(id_: int, vao: HoSoQuetTaiLen, request: Request, ai: Nguo
     return {'don_vi': don_vi, **kq}
 
 
+@router.put('/dia-ban/{id_}/ho-so-quet/zip')
+async def tai_len_zip_ho_so_quet(id_: int, don_vi: str, request: Request, loai: str = 'gcn', ten: str = '', ai: NguoiHienTai = DANG_NHAP,
+                                 phien: Session = PHIEN):
+    """Trang Chạy bước OCR (bản web): một file .zip hồ sơ quét của một đơn vị → máy chủ giải nén an toàn (HQ.giai_nen_zip: lõi
+    ingest.check_zip — đường dẫn tuyệt đối / '..', symlink, quá nhiều mục, zip bomb; chỉ PDF / ảnh, mỗi file ≤ 60 MB) vào kho tệp + hồ sơ
+    quét của đơn vị, như Đưa thư mục hồ sơ lên. Thân ≤ CO_ZIP_TOI_DA, ghi ra file tạm theo khúc."""
+    from trung_tam import so_sach as SS
+    await run_in_threadpool(_dia_ban, phien, id_)
+    await run_in_threadpool(kiem_quyen, phien, ai, id_, 'sua')
+    if loai not in ('gcn', 'ddk'):
+        raise LoiApi(422, DU_LIEU_SAI, 'Loại phải là gcn hoặc ddk.', truong='loai')
+    cfg, _, _ = SS.loi()
+    if cau := cfg.loi_don_vi(don_vi[:200]):
+        raise LoiApi(422, DU_LIEU_SAI, cau, truong='don_vi')
+    kho = _kho(request)
+    qua_lon = LoiApi(413, 'tep_qua_lon', f'File ZIP lớn hơn {HQ.CO_ZIP_TOI_DA // (1024 * 1024)} MB — chia nhỏ hoặc đưa cả thư mục lên.')
+    if int(request.headers.get('content-length') or 0) > HQ.CO_ZIP_TOI_DA:
+        raise qua_lon
+    fd = tempfile.NamedTemporaryFile(prefix='banin_zip_', suffix='.zip', delete=False)
+    try:
+        co = 0
+        with fd:
+            async for khuc in request.stream():
+                co += len(khuc)
+                if co > HQ.CO_ZIP_TOI_DA:
+                    raise qua_lon
+                fd.write(khuc)
+        if not co:
+            raise LoiApi(422, DU_LIEU_SAI, 'File rỗng.')
+        return await run_in_threadpool(_giai_nen_zip, phien, ai, kho, id_, loai, cfg.ten_don_vi(don_vi[:200]), Path(fd.name), ten[:200])
+    finally:
+        Path(fd.name).unlink(missing_ok=True)
+
+
+def _giai_nen_zip(phien, ai, kho, id_, loai, don_vi, zip_path, ten):
+    from trung_tam import nhat_ky
+    from trung_tam.routers.don_dkdd import _ghi_tai_len
+    kq = HQ.giai_nen_zip(zip_path, don_vi, kho)
+    if kq['loi']:
+        raise LoiApi(422, DU_LIEU_SAI, kq['loi'], truong='zip')
+    if not kq['tep']:
+        raise LoiApi(422, DU_LIEU_SAI, 'Trong ZIP không có file PDF / ảnh nào dùng được' + (f' ({kq["bo"][0]["ly_do"]})' if kq['bo'] else '') + '.',
+                     truong='zip', bo_qua=kq['bo'][:50])
+    for _, sha, co in kq['tep']:
+        _ghi_tai_len(phien, ai, id_, sha, co)
+    try:
+        ghi = HQ.ghi(phien, id_, loai, don_vi, kq['tep'], ai.nguoi.id)
+    except ValueError as e:
+        raise LoiApi(422, DU_LIEU_SAI, str(e), truong='zip') from None
+    if ghi['them'] or ghi['thay']:
+        nhat_ky.ghi(phien, ai, 'tai_len', 'ho_so_quet', id_, sau={'loai': loai, 'don_vi': don_vi, 'zip': ten, **ghi}, dia_ban_id=id_)
+        dong_bo.phat(phien, 'sua', 'ho_so_quet', id_, id_, {'loai': loai, 'don_vi': don_vi, **ghi})
+    return {**ghi, 'don_vi': don_vi, 'so_tep': len(kq['tep']), 'bo_qua': kq['bo'][:50], 'so_bo_qua': len(kq['bo'])}
+
+
 @router.post('/dia-ban/{id_}/ocr')
 def xep_ocr(id_: int, vao: OcrVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     db = _dia_ban(phien, id_)
     kiem_quyen(phien, ai, id_, 'sua')
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
-    ds = MT.xep_ocr(phien, ai, db, vao.don_vi, vao.loai, vao.ghi_de, vao.ocr_lai, vao.ke_ca_da_lam, vao.so_may)
+    ds = MT.xep_ocr(phien, ai, db, vao.don_vi, vao.loai, vao.ghi_de, vao.ocr_lai, vao.ke_ca_da_lam, vao.so_may, vao.ten_may, vao.workers,
+                    vao.sap_xep)
     from trung_tam import nhat_ky
     for v in ds:
         nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
@@ -520,7 +595,7 @@ def xep_buoc_1(id_: int, vao: Buoc1Xep, request: Request, ai: NguoiHienTai = DAN
 
 @router.put('/tho/thong-tin')
 def thong_tin_tho(vao: ThongTinTho, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    tb = MT.luu_thong_tin(phien, ai, vao.model_dump())
+    tb = MT.luu_thong_tin(phien, ai, vao.model_dump(exclude_none=True))
     return {'id': tb.id, 'ten': tb.ten}
 
 
@@ -529,12 +604,20 @@ def may_tho_doi_ten(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     return MT.cac_may_tho_doi_ten(phien)
 
 
+@router.get('/may-tho/cua-toi')
+def may_tho_cua_toi(ten_may: str = '', cung_may: bool = False, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    return MT.tinh_trang_may_tho(phien, ai, ten_may[:100], cung_may)
+
+
 def _xep_doi_ten(loai, id_, vao, ai, lap, phien):
     db = _dia_ban(phien, id_)
     kiem_quyen(phien, ai, id_, 'sua')
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
-    v = MT.xep_doi_ten(phien, ai, db, loai, vao.may_tho, vao.goc, vao.thu_muc, vao.llm, vao.gcn, vao.song_song, vao.sua, vao.doc_lai)
+    if not vao.duong_dan and not vao.goc:
+        raise LoiApi(422, DU_LIEU_SAI, 'Chọn thư mục cần đổi tên.', truong='goc')
+    v = MT.xep_doi_ten(phien, ai, db, loai, vao.may_tho, vao.goc, vao.thu_muc, vao.llm, vao.gcn, vao.song_song, vao.sua, vao.doc_lai,
+                       vao.duong_dan, vao.ten_may)
     from trung_tam import nhat_ky
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': {k: x for k, x in v.tham_so.items() if k != 'sua'}},
                 dia_ban_id=id_)
@@ -600,7 +683,7 @@ def tai_len_dgn(id_: int, vao: DgnVao, request: Request, ai: NguoiHienTai = ADMI
     from trung_tam import nhat_ky
     from trung_tam import tep_dia_ban as TDB
     _dia_ban(phien, id_)
-    if phien.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == id_, M.BoBanDo.ma == vao.bo)).scalar() is None:
+    if phien.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == id_, M.BoBanDo.ma == vao.bo, M.BoBanDo.bo_luc.is_(None))).scalar() is None:
         raise LoiApi(422, DU_LIEU_SAI, f'Chưa có bộ bản đồ "{vao.bo}" trên máy chủ — quản trị viên đẩy danh sách bộ lên trước.', truong='bo')
     sai = [t.ten for t in vao.tep if not TEN_DGN.fullmatch(t.ten.strip()) or t.ten.strip().startswith('.')]
     if sai:

@@ -9,7 +9,8 @@ service), dùng nguyên lớp Tripod của scripts/may_chu/tripod.py: long-poll,
 Điện thoại (quyền sửa ở địa bàn):
 POST /api/v1/dia-ban/{id}/tripod/bat         {rong?, cao?, kieu?: anh | khung} → {ok, thay: tên máy tripod bị thay | ''}
 POST /api/v1/dia-ban/{id}/tripod/tat
-GET  /api/v1/dia-ban/{id}/tripod/lenh        long-poll ≤ 25 s → {lenh: {id, kieu: ho_so | don, nhan} | null}; điện thoại khác vừa bật → 409
+GET  /api/v1/dia-ban/{id}/tripod/lenh        long-poll ≤ 25 s → {lenh: {id, kieu: ho_so | don, nhan} | null}; điện thoại khác vừa bật → 409;
+                                             chưa có máy tripod (máy chủ vừa khởi động lại) → nhận điện thoại đang hỏi làm máy tripod
 POST /api/v1/tripod/lenh/{lenh_id}/anh        multipart anh (+ kieu: anh | khung) → {ok, nhan, anh_goc}; lệnh hết hạn → 409
 POST /api/v1/tripod/lenh/{lenh_id}/loi        {loi} — điện thoại không chụp được, báo ngay cho máy tính đang chờ
 Máy tính:
@@ -119,8 +120,13 @@ async def lenh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: 
     _dia_ban(phien, ai, id_)
     tb = ai.thiet_bi.id
     _nha(phien)
-    tp = _cua(request.app, id_, ai.nguoi.id, tao=False)
-    if tp is None or not tp.la(tb):
+    tp = _cua(request.app, id_, ai.nguoi.id)
+    if tp.tb is None:
+        # chưa có máy tripod nào của tài khoản này: trạng thái chỉ nằm trong bộ nhớ, máy chủ vừa khởi động lại (đưa bản mới) là mất —
+        # điện thoại vẫn đang chờ lệnh thì nhận lại làm máy tripod (cỡ ảnh không còn), không báo "điện thoại khác vừa bật" rồi đuổi ra
+        # (19/11/2026 thử trên S22). Máy tự Tắt thì vòng hỏi lệnh của nó đã dừng, không gọi lại tuyến này.
+        tp.bat(_tb(ai))
+    if not tp.la(tb):
         raise LoiApi(409, 'bi_thay', TP.CAU_BI_THAY)
     tp.vao_cho()
     try:
@@ -154,15 +160,18 @@ def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = F
         else:
             h = TN.doc(phien, d['ho_so_id'], khoa=True)
             kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
+            TN.cua_ai(ai, h)
             t, _, doi_bia = TN.nhan_trang(phien, kho, ai, h, d['loai'], du_lieu, op=f'tripod-{lenh_id}', thay=d.get('thay'))
             kq['trang'], kq['rev'] = TN.ra_trang(t), h.phien_ban
             kq['ho_so'] = _json(phien, h, ai)
-            if doi_bia:
-                _hen_doc_bia(request, bg, phien, h)
     except LoiApi as e:
         tp.xong(lenh_id, loi=e.loi)
         raise
     bg.add_task(tp.xong, lenh_id, kq)
+    if l['kieu'] != 'don' and doi_bia:
+        # đọc mã bìa (RapidOCR, ~10 giây trên máy chủ ARM) xếp SAU việc báo máy tính: việc nền chạy lần lượt — xếp trước thì máy tính
+        # chờ OCR xong mới thấy ảnh (19/11/2026 thử trên S22: điện thoại gửi ảnh 1,2 giây, máy tính chờ 13 giây)
+        _hen_doc_bia(request, bg, phien, h)
     return {'ok': True, 'nhan': l['nhan'], 'anh_goc': kq['anh_goc']}
 
 
@@ -212,6 +221,7 @@ async def chup(id_: int, vao: ChupVao, request: Request, ai: NguoiHienTai = DANG
         h = TN.doc(phien, vao.ho_so_id)
         if h.dia_ban_id != id_:
             raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này.')
+        TN.cua_ai(ai, h)
         if h.trang_thai != 'dang_chup':
             raise LoiApi(409, 'khong_dang_chup', 'Hồ sơ không ở trạng thái Đang chụp — bấm Mở lại để chụp rồi chụp tiếp.')
         cac = TN.cac_trang(phien, [h.id])[h.id]

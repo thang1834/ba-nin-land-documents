@@ -1,10 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// Chủ đề màu của app, chọn ở Cài đặt › Ứng dụng › Chủ đề. Giáng sinh (mặc định): màu nhấn đỏ Noel đi cùng logo xanh lá,
-/// tuyết rơi nhẹ ở đầu khu Scan, icon Giáng sinh (mũ ông già Noel) trên màn hình chính. Tết: màu nhấn đỏ son, hoa và cánh
-/// đào rơi ở đầu khu Scan, icon Tết (nền đỏ, khung vàng, cành đào). Mặc định: màu nhấn xanh của iOS, logo thường. Chỉ đổi
-/// màu nhấn của hệ thống (`tint`), nút, tab, liên kết, hộp hỏi đều theo; không vẽ lại thứ gì riêng.
+/// Chủ đề màu của app, chọn ở Cài đặt › Ứng dụng › Chủ đề. Giáng sinh (mặc định): màu nhấn đỏ Noel, tuyết rơi nhẹ ở đầu
+/// khu Scan. Tết: màu nhấn đỏ son, hoa và cánh đào rơi ở đầu khu Scan. Mặc định: màu nhấn xanh của iOS. Chỉ đổi màu nhấn
+/// của hệ thống (`tint`), nút, tab, liên kết, hộp hỏi đều theo; không vẽ lại thứ gì riêng. Icon trên màn hình chính một
+/// hình cho mọi chủ đề (logo Bá Nin, chữ T — 19/11/2026 bỏ icon Giáng sinh / Tết).
 enum AppTheme: String, CaseIterable, Identifiable {
     case christmas, tet, standard
 
@@ -68,16 +68,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Icon phụ trên màn hình chính (bộ `AppIcon-GiangSinh`, `AppIcon-Tet` trong Assets, vẽ bằng `scripts/make-icon.swift`);
-    /// nil là icon chính.
-    var iconName: String? {
-        switch self {
-        case .christmas: "AppIcon-GiangSinh"
-        case .tet: "AppIcon-Tet"
-        case .standard: nil
-        }
-    }
-
     /// Màu nhấn cho phần UIKit (hộp hỏi, menu, bảng chia sẻ) trên mọi cửa sổ; phần SwiftUI theo `.tint` ở gốc app.
     @MainActor static func apply(_ theme: AppTheme) {
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
@@ -85,12 +75,12 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Icon trên màn hình chính theo chủ đề. iOS chỉ nhận khi app đang hoạt động (gọi lúc mở app thì bị bỏ), và báo một dòng
-    /// "đã thay đổi biểu tượng" mỗi lần đổi, nên gọi khi cảnh vào `.active` và chỉ đổi khi khác icon đang dùng.
-    @MainActor static func applyIcon(_ theme: AppTheme) {
+    /// Máy còn icon phụ Giáng sinh / Tết của bản trước (đã bỏ 19/11/2026) thì trả về icon chính. iOS chỉ nhận khi app đang
+    /// hoạt động (gọi lúc mở app thì bị bỏ), nên gọi khi cảnh vào `.active`; đang là icon chính thì không làm gì.
+    @MainActor static func resetIcon() {
         let app = UIApplication.shared
-        guard app.applicationState == .active, app.supportsAlternateIcons, app.alternateIconName != theme.iconName else { return }
-        app.setAlternateIconName(theme.iconName) { _ in }
+        guard app.applicationState == .active, app.supportsAlternateIcons, app.alternateIconName != nil else { return }
+        app.setAlternateIconName(nil) { _ in }
     }
 }
 

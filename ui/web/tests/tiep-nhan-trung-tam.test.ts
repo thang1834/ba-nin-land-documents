@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import { nhanTripod } from '../src/components/tiep_nhan/tripod'
 import {
-  cauChuyen, cauThuHoi, dauHoSo, type DsTt, goiYMa, type HoSoTt, maHien, nhanKetQua, nhanNgay, trangLa, tripodTuMayChu,
+  cauChuyen, cauThuHoi, dauHoSo, type DsTt, duongAnhTrang, goiYMa, type HoSoTt, khoaAnh, maHien, nhanPhuHoSo, nhanKetQua, nhanNgay, trangChoKhung,
+  trangLa, type TrangTt, tripodTuMayChu,
 } from '../src/components/tiep_nhan/trung-tam'
 
 function hs(p: Partial<HoSoTt> = {}): HoSoTt {
@@ -65,5 +66,35 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
     expect(tripodTuMayChu({ san_sang: false, thiet_bi: null, anh: {}, dang_chup: false })).toBeNull()
     const t = tripodTuMayChu({ san_sang: true, thiet_bi: { id: 7, ten: 'Điện thoại giá' }, anh: { rong: 4000, cao: 3000, kieu: 'anh' }, dang_chup: false })
     expect(nhanTripod(t)).toBe('Điện thoại giá · ảnh chụp 4000×3000')
+  })
+
+  it('trang cho khung ảnh ImageViewer: nhãn theo loại, k đổi khi ảnh về, cỡ đo được hoặc cỡ gốc đổi chiều khi xoay', () => {
+    const tr = (id: number, loai: 'GCN' | 'GT', stt: number, xoay = 0): TrangTt => ({ id, loai, stt, rong: 3000, cao: 4000, xoay, canh_bao: [] })
+    const ds = [tr(1, 'GCN', 1), tr(2, 'GCN', 2, 90), tr(3, 'GT', 1)]
+    const chua = trangChoKhung(ds, {}, {})
+    expect(chua.map(p => [p.kind, p.label, p.url, p.k])).toEqual([
+      ['gcn', 'GCN 1/2', '', '1:dang-tai'], ['gcn', 'GCN 2/2', '', '2:dang-tai'], ['gt', 'GT 1/1', '', '3:dang-tai']])
+    expect([chua[0]!.w, chua[0]!.h, chua[1]!.w, chua[1]!.h]).toEqual([3000, 4000, 4000, 3000])
+    const k2 = khoaAnh(ds[1]!)
+    const ve = trangChoKhung(ds, { [k2]: 'blob:a' }, { [k2]: [1600, 1200] })
+    expect([ve[1]!.k, ve[1]!.url, ve[1]!.w, ve[1]!.h, ve[1]!.text]).toEqual([k2, 'blob:a', 1600, 1200, ''])
+    expect(khoaAnh(ds[1]!)).not.toBe(khoaAnh(tr(2, 'GCN', 2, 180)))
+    expect(trangChoKhung([], {}, {})).toEqual([])
+  })
+
+  it('chữ dưới mã: thêm người gửi khi quản trị viên xem mọi người', () => {
+    expect(nhanPhuHoSo(hs(), false)).toBe('Thôn Một · 08:30')
+    expect(nhanPhuHoSo(hs({ nguoi_lam: 'Lan' }), false)).toBe('Thôn Một · 08:30 · Lan')
+    expect(nhanPhuHoSo(hs({ nguoi_lam: 'Lan' }), true)).toBe('Thôn Một · 08:30')
+  })
+
+  it('địa chỉ ảnh trang đổi theo độ xoay và góc nắn (trình duyệt nhớ ảnh theo địa chỉ)', () => {
+    const t = { id: 28, loai: 'GCN' as const, stt: 1, rong: 1, cao: 1, xoay: 0, canh_bao: [] }
+    const a = duongAnhTrang(10, t, 1600)
+    expect(a).toBe('/api/v1/tiep-nhan/10/trang/28/anh?canh=1600&v=0')
+    expect(duongAnhTrang(10, { ...t, xoay: 90 }, 1600)).not.toBe(a)
+    const nan = { ...t, goc: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]] as [number, number][] }
+    expect(duongAnhTrang(10, nan, 1600)).not.toBe(a)
+    expect(duongAnhTrang(10, nan, 1600, true)).toBe('/api/v1/tiep-nhan/10/trang/28/anh?canh=1600&nan=false&v=0')
   })
 })

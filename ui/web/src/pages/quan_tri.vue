@@ -17,8 +17,8 @@
 //   Tổng quan · Tỉnh / thành phố · Xã / phường · Thôn / TDP · Bộ bản đồ · Tờ bản đồ · [Kho Drive: Địa bàn & thành viên · Việc nền · Khóa ·
 //   Chế độ kho]. Bộ bản đồ (13/11/2026, người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn"): bộ, file .dgn, đọc bản đồ của địa
 //   bàn đang làm — trước đó là tab Quản lý bản đồ của trang Bản đồ (components/quan_tri_ban_do/MucBoBanDo.vue, /api/quan-tri-ban-do/…).
-//   Nơi làm = Máy chủ trung tâm (trang Cài đặt): bộ / .dgn trên máy chủ, đọc ở máy thợ (BoBanDoTrungTam.vue) — chỗ đọc DGN duy nhất, trang
-//   Bản đồ chỉ xem / quy chủ (16/11/2026).
+//   Nơi làm = Máy chủ trung tâm (trang Cài đặt): bộ / .dgn trên máy chủ, đọc ở máy thợ — chỗ đọc DGN duy nhất, trang Bản đồ chỉ xem /
+//   quy chủ (16/11/2026); từ 18/11/2026 cùng màn hình MucBoBanDo.vue với nguồn máy chủ trung tâm (quan_tri_ban_do/nguon.ts).
 // Các bảng đều là UTable chỉ đọc, sửa qua cột thao tác mở hộp (người dùng: "sử dụng component table với các cột action"); không có
 // nút Chọn trong bảng — đổi địa bàn / thôn đang làm ở ô Địa bàn làm việc trên hàng đầu. Mọi khai báo địa bàn qua
 // /api/quan-tri-dia-ban/…; mục Tỉnh thêm tỉnh, mục Xã thêm xã (chọn tỉnh), mục Thôn làm trên MỌI xã (13/11/2026: trang quản trị chung cho
@@ -29,13 +29,17 @@
 // Bản web (16/11/2026, GĐ9-2 — api/la-web.ts): chỉ quản trị viên máy chủ trung tâm thấy trang; các mục MUC_QUAN_TRI_WEB đọc / ghi máy chủ
 // trung tâm — Tổng quan, Tỉnh / thành phố, Xã / phường, Thôn / TDP, Tờ bản đồ (16/11/2026 tối, người dùng: "Phần quản trị chưa đầy đủ
 // nhỉ" → "Tất cả"; cùng màn hình với bản trên máy, nguồn đổi ở components/quan_tri_dia_ban/nguon.ts), Bộ bản đồ, Người dùng, Thiết bị,
-// Nhật ký; ô Địa bàn là ChonDiaBanWeb. Không có trên web: nút Cất của dòng xã, nhóm Kho Drive, Đóng gói, Địa chỉ máy chủ.
+// Nhật ký; ô Địa bàn là ChonDiaBanWeb. Nút Cất của dòng xã có trên web từ 18/11/2026 (cất mềm trên máy chủ). Không có trên web: nhóm
+// Kho Drive, Đóng gói, Địa chỉ máy chủ.
+// 18/11/2026 — bản web: dải "Đang chạy: …" theo việc mở của địa bàn đang chọn trên máy chủ trung tâm (api/viec-web.ts); việc ở máy thợ /
+// máy chủ không khóa sửa nên dải không kèm "chờ xong mới sửa được" và không khóa nút (dangChay chỉ theo việc của máy chủ 8501).
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
 import { LoiApi } from '../api/client'
 import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
+import { useViecWeb } from '../api/viec-web'
 import { bieuTuong } from '../bieu-tuong'
 import ChonDiaBan from '../components/chung/ChonDiaBan.vue'
 import ChonDiaBanWeb from '../components/chung/ChonDiaBanWeb.vue'
@@ -48,7 +52,6 @@ import MucTongQuan from '../components/quan_tri_dia_ban/MucTongQuan.vue'
 import MucXa from '../components/quan_tri_dia_ban/MucXa.vue'
 import { duongMuc, MUC, mucTu, type DiaBan, type MaMuc, type MaMucKho, type TinhTq } from '../components/quan_tri_dia_ban/quan-tri'
 import KhungNoiLam from '../components/may_tho/KhungNoiLam.vue'
-import BoBanDoTrungTam from '../components/quan_tri_ban_do/BoBanDoTrungTam.vue'
 import MucBoBanDo from '../components/quan_tri_ban_do/MucBoBanDo.vue'
 import MucDongGoi from '../components/quan_tri_dong_goi/MucDongGoi.vue'
 import MucKho from '../components/quan_tri_kho/MucKho.vue'
@@ -76,6 +79,8 @@ const daNap = ref(false)
 
 const coWeb = laWeb()
 const MUC_WEB: readonly string[] = MUC_QUAN_TRI_WEB
+const vw = coWeb ? useViecWeb() : null
+const chayWeb = computed(() => (vw?.tt?.dang_chay ? vw.tt.nhan : ''))
 
 async function nap() {
   try {                                                  // bản web: tổng quan của máy chủ trung tâm (components/quan_tri_dia_ban/nguon.ts)
@@ -153,6 +158,7 @@ function them() {
         <!-- chế độ kho: khối đăng nhập / trạng thái Kho Drive (thanh bên của chương trình đang ẩn ở trang này) -->
         <template v-if="cheDoKho"><USeparator /><KhoiKhoDrive /></template>
         <div v-if="dangChay" class="gtdd-qt__chay" role="status">Đang chạy: {{ v.tt?.nhan }} — chờ xong mới sửa được.</div>
+        <div v-else-if="chayWeb" class="gtdd-qt__chay" role="status">Đang chạy: {{ chayWeb }}</div>
         <USeparator />
         <UButton label="Về chương trình" :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="justify-start" />
       </div>
@@ -178,7 +184,7 @@ function them() {
       <div v-if="daMo.has('bo_ban_do')" v-show="muc === 'bo_ban_do'" :key="nc.dia_ban">
         <KhungNoiLam>
           <MucBoBanDo @doi="lanTo++" />
-          <template #trung-tam="{ diaBanId }"><BoBanDoTrungTam :dia-ban-id="diaBanId" /></template>
+          <template #trung-tam="{ diaBanId }"><MucBoBanDo :dia-ban-id="diaBanId" @doi="lanTo++" /></template>
         </KhungNoiLam>
       </div>
       <section v-if="daMo.has('to')" v-show="muc === 'to'" class="gtdd-qt-the">

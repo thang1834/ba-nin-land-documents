@@ -63,6 +63,10 @@ def test_ma_ho_so_va_nhan_dang():
     assert don_dkdd.c_tu_to_thua('07519', '23', '67') == 'CHUACOGIAY_07519_23_67'
     assert don_dkdd.c_tu_to_thua('07519', '', '67') == '' and don_dkdd.c_tu_to_thua('', '23', '67') == ''
     assert don_dkdd.c_tu_to_thua('07519', '0', '67') == ''                   # tờ 0 không phải số tờ (validate.so_to_thua)
+    # 19/11/2026: C theo V/W (tờ / thửa BĐĐC); thiếu V hoặc W → theo T/U
+    assert don_dkdd.c_dong('07519', '135', '23', '5', '6') == 'CHUACOGIAY_07519_135_23'
+    assert don_dkdd.c_dong('07519', '135', '', '5', '6') == 'CHUACOGIAY_07519_5_6' == don_dkdd.c_dong('07519', '—', '23', '5', '6')
+    assert don_dkdd.c_dong('07519', '', '', '', '6') == '' and don_dkdd.c_dong('', '135', '23', '5', '6') == ''
 
 
 def test_loai_trang():

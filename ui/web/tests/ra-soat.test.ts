@@ -1,6 +1,6 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thay phần test AppTest chỉ canh điều hướng / nhãn — 05 mục 10).
 import { describe, expect, it } from 'vitest'
-import { catNhap, cauRoiTrang, chiSoDong, chuanNgay, dongConNhap, dongKeId, gioiTinh, layNhap, loc, nhanDong, nhanHoSo, nhapTuDong, phanSua,
+import { catNhap, cauRoiTrang, cDongDon, chiSoDong, chuanNgay, dongConNhap, dongKeId, gioiTinh, layNhap, loc, nhanDong, nhanHoSo, nhapTuDong, phanSua,
   raSoatXong, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, toThua, ttTuPhim, type DongRs, type KhoNhap,
 } from '../src/components/ra_soat_ocr/ra-soat'
 
@@ -34,7 +34,7 @@ describe('ra-soat', () => {
     expect(nhanHoSo('A', g.get('A')!.map(i => ROWS[i]!), true)).toBe('👉 🔴 A — 2 dòng · 1/2 đã kiểm')
     expect(nhanDong(ROWS[0]!)).toBe('🟡 A#1 — NGUYỄN VĂN A — Chưa kiểm')
     expect(nhanDong(ROWS[2]!)).toBe('⚪ B#1 — (chưa có tên) — Đã xem')
-    expect(thongKe(ROWS)).toEqual({ n: 4, da: 1, loai: 1, chua: 2, xong: 2, pt: 50 })
+    expect(thongKe(ROWS)).toEqual({ n: 4, da: 1, loai: 1, chua: 2, xong: 2 })
   })
 
   it('dán ngày vào ô J (#133) và ô K', () => {
@@ -155,5 +155,16 @@ describe('ra-soat', () => {
     expect(p('Digit2', { metaKey: true })).toBeNull()
     expect(p('Digit3', { shiftKey: true })).toBeNull()
     expect(p('Digit1', { isComposing: true })).toBeNull()
+  })
+})
+
+describe('cDongDon — C của dòng đơn ĐKĐĐ (19/11/2026: CHUACOGIAY_<mã xã>_<V>_<W>, thiếu V / W thì T / U, như don_dkdd.c_dong)', () => {
+  it('V, W đủ → theo V/W; thiếu một → T/U; thiếu cả hai cặp hoặc mã xã → trống', () => {
+    expect(cDongDon('07519', { T: '5', U: '6', V: '135', W: '23' })).toBe('CHUACOGIAY_07519_135_23')
+    expect(cDongDon('07519', { T: '5', U: '6', V: '135', W: '' })).toBe('CHUACOGIAY_07519_5_6')
+    expect(cDongDon('07519', { T: '5', U: '6', V: '0', W: '23' })).toBe('CHUACOGIAY_07519_5_6')       // tờ 0 không phải số tờ
+    expect(cDongDon('07519', { T: ' 5 ', U: '152a' })).toBe('CHUACOGIAY_07519_5_152a')
+    expect(cDongDon('07519', { T: '', U: '6' })).toBe('')
+    expect(cDongDon('', { V: '135', W: '23' })).toBe('')
   })
 })

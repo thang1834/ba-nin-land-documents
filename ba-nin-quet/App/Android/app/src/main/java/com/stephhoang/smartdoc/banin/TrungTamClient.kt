@@ -61,6 +61,10 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
 
     override fun cancel(id: String): JsonObject = send("DELETE", "/api/v1/tiep-nhan/$id", null)
 
+    /** Đổi thôn của hồ sơ (`PUT /tiep-nhan/{id}/thon`) — hồ sơ đã chuyển máy chủ từ chối (409). */
+    fun setVillage(id: String, village: String, rev: Int) =
+        BaNinProtocol.case(send("PUT", "/api/v1/tiep-nhan/$id/thon", buildJsonObject { put("thon", village); put("rev", rev) }))
+
     fun reopen(id: String, rev: Int) = BaNinProtocol.case(send("POST", "/api/v1/tiep-nhan/$id/mo-lai", buildJsonObject { put("rev", rev) }))
 
     /** Chụp bổ sung: hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi máy. */

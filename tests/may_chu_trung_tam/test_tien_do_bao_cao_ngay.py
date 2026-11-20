@@ -119,7 +119,7 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     h = vao('sua@gmail.com', quyen={db.id: 'sua'})
     tt = may_khach.get(f'{u}/trang-thai', headers=h).json()
     tm = may.get('/api/bao-cao-ngay/trang-thai').json()
-    assert set(tt) == set(tm) | {'duoc_sua'} and tt['duoc_sua'] is True
+    assert set(tt) == set(tm) | {'duoc_sua', 'google_sheet'} and tt['duoc_sua'] is True and tt['google_sheet'] is False   # chưa nối Drive
     assert {k: tt[k] for k in ('dia_ban', 'thon', 'loi_thon', 'co_file', 'ten_file', 'tom_tat', 'loi_tom_tat', 'chu_thon')} == \
         {k: tm[k] for k in ('dia_ban', 'thon', 'loi_thon', 'co_file', 'ten_file', 'tom_tat', 'loi_tom_tat', 'chu_thon')}
     assert tt['co_file'] is False and tt['thon'] == list(THON) and tt['tep'] == 'BAO_CAO_CONG_VIEC.xlsx' and 'data/' in tm['tep']

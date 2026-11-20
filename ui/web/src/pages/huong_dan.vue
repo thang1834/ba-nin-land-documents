@@ -5,12 +5,14 @@
 // chọn bên phải, nút mục trước / mục sau ở cuối; mở thẳng một mục bằng `?muc=<khóa>` (ví dụ huong_dan?muc=buoc_5); tab và mục đang xem
 // nhớ trong trình duyệt. **Hỏi đáp** — ô Tìm lọc ở máy chủ bằng đúng tim_hoi_dap (gõ tới đâu lọc tới đó, trễ ngắn, bỏ kết quả về muộn);
 // mỗi nhóm một UAccordion (Nuxt UI), mỗi câu một mục gập, đóng sẵn, đang tìm thì mở sẵn câu khớp; nút Mở hết / Thu hết; không câu nào
-// khớp → UEmpty + nút Xóa ô tìm. `?nhom=<tên nhóm>` mở tab Hỏi đáp, mở sẵn các câu của nhóm đó và cuộn tới. Đang nạp: khung chờ
+// khớp → UEmpty + nút Xóa ô tìm. Đầu tab Hỏi đáp: nút Mở bảng phím tắt (hộp Phím tắt chung — api/phim-trang.moHopPhim, 19/11/2026). `?nhom=<tên nhóm>` mở tab Hỏi đáp, mở sẵn các câu của nhóm đó và cuộn tới. Đang nạp: khung chờ
 // USkeleton. Nạp lại khi ngữ cảnh đổi (mục 3 chèn địa bàn đang chọn). Trang mở được khi chưa chọn địa bàn / chưa đăng nhập kho (07 D.55).
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { LoiApi } from '../api/client'
 import { layHoiDap as lay } from '../api/hoi-dap'
+import { moHopPhim } from '../api/phim-trang'
+import { bieuTuong } from '../bieu-tuong'
 import { trangThai } from '../api/trang-thai'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -149,6 +151,11 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
       <template #hoi_dap>
         <div class="flex max-w-4xl flex-col gap-4 pt-3">
           <HopThongBao v-if="loi" muc="error" :cau="loi" />
+          <!-- 19/11/2026: hộp Phím tắt mở từ đây (nút bàn phím ở hàng đầu trang đã bỏ); câu "Xem phím tắt ở đâu?" ở nhóm Chung -->
+          <UButton label="Mở bảng phím tắt" :icon="bieuTuong('keyboard')" color="neutral" variant="outline" class="self-start"
+                   @click="moHopPhim = true">
+            <template #trailing><UKbd value="?" size="sm" /></template>
+          </UButton>
           <label class="flex flex-col gap-1 text-sm">
             Tìm câu hỏi
             <UInput v-model="tim" placeholder="Gõ vài chữ, không cần dấu"

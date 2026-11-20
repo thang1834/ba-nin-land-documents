@@ -493,6 +493,16 @@ def test_xoay_dung_theo_mrz_va_qr():
         assert np.array_equal(cccd._xoay_dung(cv2.rotate(the, cv2.ROTATE_180)), the)
 
 
+def test_xoay_the_so_do_theo_chieu_kim_dong_ho():
+    """xoay_the (trang GT của hồ sơ tiếp nhận): số độ xoay theo chiều kim đồng hồ cho thẻ nằm ngang, đúng chiều."""
+    cv2 = pytest.importorskip('cv2')
+    the = _the_ve('sau')
+    assert cccd.xoay_the(the) == 0
+    assert cccd.xoay_the(cv2.rotate(the, cv2.ROTATE_180)) == 180
+    assert cccd.xoay_the(cv2.rotate(the, cv2.ROTATE_90_CLOCKWISE)) == 270
+    assert cccd.xoay_the(cv2.rotate(the, cv2.ROTATE_90_COUNTERCLOCKWISE)) == 90
+
+
 def test_lam_ro_the_va_bo_goc():
     """lam_ro_the: ảnh chụp thiếu sáng → sáng hơn, giữ cỡ; _can_trang: ngả vàng (đèn trong nhà) → bớt vàng; _bo_goc: ngoài bốn góc bo
     trắng hẳn, giữa giữ nguyên."""

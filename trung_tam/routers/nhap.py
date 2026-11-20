@@ -13,6 +13,8 @@ PUT  /api/v1/nhap/dia-ban/{id}/ban-giao            {dong: [...], ghi_de?} → s�
 PUT  /api/v1/nhap/dia-ban/{id}/so-theo-doi         {theo_tab: {tab: [...]}, ghi_de?} → sổ theo dõi
 PUT  /api/v1/nhap/dia-ban/{id}/phien-ocr/{mã}      {manifest?, tong_ket?} → phiên OCR (tạo nếu chưa có) → {id}
 PUT  /api/v1/nhap/phien-ocr/{id}/bang/{tên bảng}   {dong: [...], ghi_de?} → bảng rà soát của phiên
+GET  /api/v1/nhap/phien-ocr/{id}/bang/{tên bảng}   → {so_dong, dong: [...]}: bảng đang có trên máy chủ (sửa ở bản web) để day_len
+                                                   --keo-ra-soat ghi về máy quản trị (chỉ đọc); bảng không có dòng → 404
 PUT  /api/v1/nhap/dia-ban/{id}/bao-cao             {bao_cao: [{phien ('' = báo cáo gom cả xã), ten, sha256, luc, kiem, cac_phien}]} → báo
                                                    cáo Bước 5 ĐÃ XUẤT ở máy quản trị vào bảng bao_cao (trang Tiến độ, hộp Báo cáo Bước 5);
                                                    chạy lại không tạo trùng (theo đường dẫn), báo cáo máy chủ tự xuất trùng tên thì giữ
@@ -35,7 +37,9 @@ PUT  /api/v1/nhap/dia-ban/{id}/don                 {don: [{id, rev, ngay_luu, ta
                                                    của trang Nhập đơn trên máy vào don_dkdd (cột Theo ngày của bản web, 18/11/2026): giữ
                                                    ngày lưu; đơn vừa sửa ở cả hai phía → giữ bản máy chủ ('giu_may_chu', trừ khi ghi_de);
                                                    mã trùng đơn khác trên máy chủ → 'trung_ma', không gộp; tệp chưa có → 409 thieu_tep
-PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa_cu?, to: [...]}]} → thay danh sách bộ (bộ / tờ không còn bị xóa)
+PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa_cu?, to: [...]}], ghi_de?} → thay danh sách bộ (bộ / tờ không
+                                                   còn bị xóa); bộ thêm / sửa / bỏ / đặt chính trên bản web giữ bản máy chủ ('giu_may_chu'),
+                                                   trừ khi ghi_de (ban_do.ap_bo)
 POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac      {theo_bo: {mã bộ: {tờ: sha256}}} → {khac: {mã bộ: [tờ]}}: tờ nào máy chủ chưa có / khác
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/to           {to: [{bo, so_to, sha256, noi_dung (base64 của JSON gọn nén gzip)}]} (tối đa 40 tờ)
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai    {tdp: [{tdp, phien, luc?, dong: {mã: dòng}}], quy_chu: {mã: giá trị}} → thay Bước 1 + quy chủ;
@@ -52,7 +56,7 @@ import binascii
 import re
 from datetime import date, datetime
 
-from fastapi import APIRouter
+from fastapi import APIRouter, BackgroundTasks
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -60,7 +64,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
-from trung_tam import dong_bo
+from trung_tam import bo_chay, dong_bo
 from trung_tam import ban_do as BDT
 from trung_tam import ho_so as HS
 from trung_tam import mo_hinh as M
@@ -180,6 +184,7 @@ class BoVao(BaseModel):
 class CacBoVao(BaseModel):
     chinh: str | None = None
     bo: list[BoVao] = Field(max_length=100)
+    ghi_de: bool = False                    # day_len --ghi-de-bo-ban-do: bộ làm trên bản web cũng thay bằng bản của máy quản trị
 
 
 class ToKhacVao(BaseModel):
@@ -191,6 +196,7 @@ class ToVao(BaseModel):
     so_to: str = Field(min_length=1, max_length=30)
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     noi_dung: str
+    goc: dict[str, str] | None = None                  # ban_do.goc_to của JSON đủ (.dgn nguồn, lúc đọc, sha256 .dgn) — day_len từ 18/11/2026
 
 
 class LoToVao(BaseModel):
@@ -335,6 +341,17 @@ def bang_ra_soat(id_: int, ten: str, vao: DongVao, ai: NguoiHienTai = ADMIN, phi
     n = _nhap(RS.nhap_bang, phien, _dia_ban(phien, po.dia_ban_id), po.ma, ten, dong, ghi_de=vao.ghi_de)
     _ghi(phien, ai, 'ra_soat_bang', po.dia_ban_id, {'phien': po.ma, 'bang': ten, 'so_dong': n, 'ghi_de': vao.ghi_de})
     return {'so_dong': n}
+
+
+@router.get('/phien-ocr/{id_}/bang/{ten}')
+def keo_bang_ra_soat(id_: int, ten: str, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Bảng rà soát đang có trên máy chủ (người kiểm sửa ở bản web) để day_len --keo-ra-soat ghi về máy quản trị: dòng đủ cột như file
+    Bước 5 đọc (bo_chay.dong_de_keo), dạng RS.dong_ra_json (18/11/2026)."""
+    po = _phien_ocr(phien, id_)
+    dong = bo_chay.dong_de_keo(phien, po, ten)
+    if not dong:
+        raise LoiApi(404, KHONG_CO, f'Phiên {po.ma} chưa có bảng rà soát {ten} trên máy chủ.')
+    return {'so_dong': len(dong), 'dong': [RS.dong_ra_json(d) for d in dong]}
 
 
 # ------------------------------------------------------------------------------------------------------------ trang Tiến độ: báo cáo, mốc
@@ -653,7 +670,7 @@ def _giu_bao_cao_ngay(phien, id_, cac_tep):
 
 
 @router.put('/dia-ban/{id_}/tep')
-def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, nen: BackgroundTasks, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     from trung_tam import tep_dia_ban as TDB
     kho = _kho(request)
     _dia_ban(phien, id_)
@@ -674,6 +691,8 @@ def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, ai: NguoiHienTai 
         dong_bo.phat(phien, 'sua', 'tep_dia_ban', id_, id_, kq)
     if bcn and not giu:
         _ghi(phien, ai, 'bao_cao_ngay', id_, {'tep': [d for d, _ in bcn]})    # mốc: bản đang có là bản máy quản trị đẩy lên
+        from trung_tam.routers import tien_do_bao_cao_ngay as BCN_R
+        BCN_R._hen_dong_bo(nen, request, id_)                          # bản Google Sheet cố định theo file vừa đẩy
     return {**kq, **({'giu_may_chu': giu} if giu else {})}
 
 
@@ -686,7 +705,7 @@ def ban_do_bo(id_: int, vao: CacBoVao, ai: NguoiHienTai = ADMIN, phien: Session 
         raise LoiApi(422, DU_LIEU_SAI, 'Danh sách bộ có mã trùng.', truong='bo')
     if vao.chinh is not None and vao.chinh not in ma:
         raise LoiApi(422, DU_LIEU_SAI, 'Bộ chính không có trong danh sách bộ.', truong='chinh')
-    kq = BDT.ap_bo(phien, db, vao.chinh, [b.model_dump() for b in vao.bo])
+    kq = BDT.ap_bo(phien, db, vao.chinh, [b.model_dump() for b in vao.bo], ghi_de=vao.ghi_de)
     if kq['them'] or kq['sua'] or kq['xoa'] or kq['xoa_to']:
         BDT.bao_doi(phien, ai, db, 'day_len', {'bo': kq})
     return kq
@@ -706,7 +725,8 @@ def ban_do_to(id_: int, vao: LoToVao, ai: NguoiHienTai = ADMIN, phien: Session =
             noi_dung = base64.b64decode(t.noi_dung, validate=True)
         except (binascii.Error, ValueError):
             raise LoiApi(422, DU_LIEU_SAI, f'Tờ {t.so_to}: nội dung không phải base64.', truong='to') from None
-        kq[BDT.ap_to(phien, db, t.bo, t.so_to, t.sha256, noi_dung)] += 1
+        goc = {k: str((t.goc or {}).get(k) or '')[:300] for k in ('nguon', 'xuat_luc', 'sha_nguon', 'loi')} if t.goc is not None else None
+        kq[BDT.ap_to(phien, db, t.bo, t.so_to, t.sha256, noi_dung, goc)] += 1
     phien.flush()
     if kq['them'] or kq['sua']:
         BDT.bao_doi(phien, ai, db, 'day_len', {'to': kq})

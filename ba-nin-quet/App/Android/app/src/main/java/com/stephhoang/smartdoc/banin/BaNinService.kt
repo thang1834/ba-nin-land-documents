@@ -217,6 +217,20 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
         kick()
     }
 
+    /** Đổi thôn của hồ sơ quét (ô Thôn ở thẻ Bá Nin, như ô Thôn của đơn): chưa lên máy chủ → đổi trên máy, lần gửi tạo hồ sơ ở thôn
+     *  mới; đã lên → máy chủ đổi thôn (hồ sơ đã chuyển thì máy chủ báo lỗi). */
+    suspend fun setCaseVillage(caseId: UUID, village: String) = withContext(Dispatchers.IO) {
+        val l = store.link(caseId) ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ")
+        if (l.serverId == null) {
+            store.update(caseId) { it.copy(village = village) }
+        } else {
+            val c = central()
+            val s = withFreshRev(c, caseId) { c.setVillage(it.serverId!!, village, it.rev) }
+            store.update(caseId) { BaNinSync.refreshed(it, s).copy(error = null) }
+        }
+        publish()
+    }
+
     suspend fun gtSources(caseId: UUID) = withContext(Dispatchers.IO) {
         val id = store.link(caseId)?.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ")
         central().gtSources(id)

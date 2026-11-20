@@ -118,7 +118,8 @@ def _them(phien, ban_ghi, cau_trung):
 @router.get('/dia-ban')
 def danh_sach_dia_ban(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     so = select(M.Thon.dia_ban_id, func.count().label('n')).group_by(M.Thon.dia_ban_id).subquery()
-    cau = select(M.DiaBan, func.coalesce(so.c.n, 0)).outerjoin(so, so.c.dia_ban_id == M.DiaBan.id).order_by(M.DiaBan.ma)
+    cau = (select(M.DiaBan, func.coalesce(so.c.n, 0)).outerjoin(so, so.c.dia_ban_id == M.DiaBan.id)
+           .where(M.DiaBan.cat_luc.is_(None)).order_by(M.DiaBan.ma))          # địa bàn đã cất (trang Quản trị, mục Xã / phường): không hiện
     if not ai.la_admin:
         cau = cau.where(M.DiaBan.id.in_(select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id)))
     hang = phien.execute(cau).all()

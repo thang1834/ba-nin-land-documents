@@ -56,11 +56,22 @@ pub fn url_ve(goc: &Url, viec: &str, du_lieu: &str) -> Url {
     u
 }
 
+/// Trang của bản web được mở thẳng (`vao_giao_dien` tham số `trang`): chỉ trang Bản đồ — mở app lúc mất mạng (ngoai_tuyen.rs).
+pub const TRANG_MO_THANG: [&str; 1] = ["ban_do"];
+
+/// Địa chỉ bản web + trang mở thẳng (TRANG_MO_THANG; trang khác / không có → gốc bản web).
+pub fn url_trang(web: &Url, trang: Option<&str>) -> Url {
+    match trang.filter(|t| TRANG_MO_THANG.contains(t)) {
+        Some(t) => web.join(t).unwrap_or_else(|_| web.clone()),
+        None => web.clone(),
+    }
+}
+
 /// Cửa sổ chuyển trang sang bản web của máy chủ trung tâm đang cài đặt. Trang gói trong app gọi lệnh này, nên địa chỉ hiện tại của cửa
-/// sổ là địa chỉ trang đó — ghi vào GocVo cho `ve_vo`.
+/// sổ là địa chỉ trang đó — ghi vào GocVo cho `ve_vo`. `trang`: mở thẳng một trang của bản web (TRANG_MO_THANG — app 0.8.0).
 #[tauri::command(async)]
-pub fn vao_giao_dien(app: AppHandle, goc: tauri::State<'_, GocVo>) -> Result<(), String> {
-    let web = giao_dien::dia_chi_web(&doc_cai_dat(&app, "mayChu"))?;
+pub fn vao_giao_dien(app: AppHandle, goc: tauri::State<'_, GocVo>, trang: Option<String>) -> Result<(), String> {
+    let web = url_trang(&giao_dien::dia_chi_web(&doc_cai_dat(&app, "mayChu"))?, trang.as_deref());
     let vo = app.get_webview_window(NHAN_VO).ok_or("Không thấy cửa sổ Bá Nin — mở lại app.")?;
     match (vo.url(), goc.0.lock()) {
         (Ok(url), Ok(mut g)) if la_trang_vo(&url) => *g = Some(url),
@@ -124,6 +135,16 @@ mod kiem {
         assert_eq!(q, vec![("viec".into(), "doi_may_chu".into()), ("du_lieu".into(), "https://a.example.vn/?x=1&y".into())]);
         assert_eq!(url_ve(&Url::parse("http://127.0.0.1:1420/").unwrap(), "dang_xuat", "").as_str(),
                    "http://127.0.0.1:1420/?viec=dang_xuat&du_lieu=");
+    }
+
+    #[test]
+    fn mo_thang_chi_trang_ban_do() {
+        let web = Url::parse("https://banin.id.vn/lam-viec/").unwrap();
+        assert_eq!(url_trang(&web, Some("ban_do")).as_str(), "https://banin.id.vn/lam-viec/ban_do");
+        assert_eq!(url_trang(&web, None).as_str(), "https://banin.id.vn/lam-viec/");
+        for xau in ["quan_tri", "../x", "https://evil.example/", ""] {
+            assert_eq!(url_trang(&web, Some(xau)).as_str(), "https://banin.id.vn/lam-viec/", "{xau}");
+        }
     }
 
     /// App 0.6.0: GocVo ghi lúc setup = about:blank (đo trên bản dev 16/11/2026) → Đăng xuất ra `about:blank?viec=dang_xuat`, màn trắng.

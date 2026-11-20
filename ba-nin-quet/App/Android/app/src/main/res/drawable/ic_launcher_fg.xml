@@ -1,21 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sinh bởi scripts/make-icon.swift: trang có bản đồ thửa, một thửa tô cam, khung quét. -->
+<!-- Sinh bởi scripts/make-icon.py: chữ T trắng (logo Bá Nin). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M35.97,26.95H72.03A4.07,4.07 0,0 1 76.10,31.02V76.98A4.07,4.07 0,0 1 72.03,81.05H35.97A4.07,4.07 0,0 1 31.90,76.98V31.02A4.07,4.07 0,0 1 35.97,26.95Z"/>
-    <group>
-        <clip-path android:pathData="M35.97,26.95H72.03A4.07,4.07 0,0 1 76.10,31.02V76.98A4.07,4.07 0,0 1 72.03,81.05H35.97A4.07,4.07 0,0 1 31.90,76.98V31.02A4.07,4.07 0,0 1 35.97,26.95Z"/>
-        <path android:strokeColor="#C6E2D0" android:strokeWidth="1.15"
-            android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M29.96,44.45 L49.93,42.33 L78.04,46.22M29.96,65.85 L46.57,63.02 L58.42,66.38 L78.04,61.96M46.22,24.65 L49.93,42.33 L46.57,63.02 L44.10,82.99M63.37,24.65 L65.31,44.45 L58.42,66.38 L62.13,82.99"/>
-    </group>
-    <path android:pathData="M49.93,42.33 L65.31,44.45 L58.42,66.38 L46.57,63.02Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="0" android:startY="42.33" android:endX="0"
-                android:endY="66.38" android:startColor="#FF9A00" android:endColor="#FF4E3A"/>
-        </aapt:attr>
-    </path>
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="4.07"
-        android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M22.00,32.78 L22.00,22.00 L32.78,22.00M86.00,32.78 L86.00,22.00 L75.22,22.00M22.00,75.22 L22.00,86.00 L32.78,86.00M86.00,75.22 L86.00,86.00 L75.22,86.00"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M36.00,36.00 L72.00,36.00 L72.00,45.00 L58.50,45.00 L58.50,72.00 L49.50,72.00 L49.50,45.00 L36.00,45.00Z"/>
 </vector>

@@ -54,6 +54,9 @@ export function taoVo() {
     if (yeuCau) return lamYeuCau(yeuCau)
     await napToi()
     if (tt.toi) await vao()
+    // mất mạng (còn phiên trên máy — lệnh toi chỉ báo câu này khi có phiên) mà bản web đã tải sẵn bản đồ: mở thẳng trang Bản đồ đã lưu
+    // (app 0.8.0 — src-tauri/src/ngoai_tuyen.rs). Chưa tải sẵn lần nào thì giữ màn đăng nhập kèm câu lỗi như cũ.
+    else if (tt.loiTaiKhoan === tauri.MAT_KET_NOI && c.banDoNgoaiTuyen) await moWeb('ban_do')
     else tt.man = 'dang_nhap'
   }
 
@@ -68,17 +71,19 @@ export function taoVo() {
     }
   }
 
-  /** Cửa sổ chuyển sang bản web của máy chủ trung tâm. */
-  async function vao() {
+  /** Cửa sổ chuyển sang bản web của máy chủ trung tâm (`trang` 'ban_do': thẳng trang Bản đồ). */
+  async function moWeb(trang?: 'ban_do') {
     tt.loi = ''
     try {
-      await tauri.vaoGiaoDien()
+      await (trang ? tauri.vaoGiaoDien(trang) : tauri.vaoGiaoDien())
       tt.man = 'da_vao'
     } catch (e) {
       tt.loi = cau(e)
       tt.man = 'loi'
     }
   }
+  /** Gốc bản web (App.vue gắn thẳng vào nút — tham số sự kiện chuột bỏ qua). */
+  const vao = () => moWeb()
 
   async function dangNhap() {
     tt.loiTaiKhoan = ''
@@ -105,6 +110,7 @@ export function taoVo() {
     } catch (e) {
       tt.loiTaiKhoan = cau(e)
     }
+    await tauri.xoaBanDoNgoaiTuyen().catch(() => {})    // bản đồ đã lưu là của phiên này (bản web đã xóa dữ liệu trước khi xin)
     tt.toi = null
     tt.man = 'dang_nhap'
   }

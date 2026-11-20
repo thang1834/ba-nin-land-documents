@@ -6,9 +6,11 @@ GET  /api/v1/toi                người, thiết bị đang dùng, quyền theo
 POST /api/v1/ma-ghep            đã đăng nhập — {dia_ban_id?, goc?, trang?} → {ma, het_han_luc, giay, lien_ket?, qr?}: mã ghép MỘT lần,
                                 hạn 10 phút (mã QR trên trang Tiếp nhận / Nhập đơn) để điện thoại vào bằng tài khoản của chính người tạo
                                 mã; `goc` = địa chỉ máy chủ app đang dùng → `lien_ket` + `qr` (PNG data URI, segno). lien_ket:
-                                <goc>/?ghep=<mã> (Tiếp nhận — camera thường mở trang đầu, app Bá Nin Quét quét trong app); trang 'chup'
-                                (Nhập đơn, 18/11/2026) → <goc>/lam-viec/chup?ghep=<mã>: camera thường mở trang Chụp CCCD + ký của bản
-                                web (ui/web/src/components/chup/); app Bá Nin Quét chỉ lấy scheme://host[:port] + ghep= nên vẫn ghép được
+                                <goc>/?ghep=<mã> (không `trang`: camera thường mở trang đầu, app Bá Nin Quét quét trong app); trang
+                                'chup' (Nhập đơn, 18/11/2026) → <goc>/lam-viec/chup?ghep=<mã>: camera thường mở trang Điện thoại của
+                                bản web (ui/web/src/components/chup/) ở mục CCCD + ký; trang 'ho_so' (Tiếp nhận, 19/11/2026 — iPhone
+                                chưa có app) → <goc>/lam-viec/chup?muc=ho_so&ghep=<mã>: cùng trang, mở ở mục Hồ sơ (chụp GCN / GT).
+                                App Bá Nin Quét chỉ lấy scheme://host[:port] + ghep= nên vẫn ghép được bằng mọi liên kết
 POST /api/v1/dang-nhap/ma-ghep  {ma, thiet_bi: {ten, loai}, thiet_bi_id?} → như dang-nhap/google (+ dia_ban_id của mã); mã sai / đã dùng
                                 / hết hạn → 401 token_sai. Điện thoại không cần đăng nhập Google; thu hồi như mọi thiết bị"""
 
@@ -28,7 +30,8 @@ from trung_tam.loi import KHONG_CO, TOKEN_SAI, LoiApi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai
 
 HAN_MA_GHEP = timedelta(minutes=10)
-TRANG_CHUP = '/lam-viec/chup'                    # trang điện thoại của bản web: chụp CCCD + ký vào đơn đang mở (Nhập đơn)
+TRANG_CHUP = '/lam-viec/chup'                    # trang Điện thoại của bản web: hồ sơ Tiếp nhận, CCCD + ký, ký bù, tripod
+LIEN_KET_TRANG = {None: '/?', 'chup': f'{TRANG_CHUP}?', 'ho_so': f'{TRANG_CHUP}?muc=ho_so&'}
 
 router = APIRouter()
 
@@ -73,7 +76,7 @@ def dang_xuat(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
 def toi(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     quyen = phien.execute(select(M.DiaBan.ma, M.DiaBan.ten_xa, M.QuyenDiaBan.vai)
                           .join(M.QuyenDiaBan, M.QuyenDiaBan.dia_ban_id == M.DiaBan.id)
-                          .where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id).order_by(M.DiaBan.ma)).all()
+                          .where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id, M.DiaBan.cat_luc.is_(None)).order_by(M.DiaBan.ma)).all()
     cac_tb = phien.execute(select(M.ThietBi).where(M.ThietBi.nguoi_dung_id == ai.nguoi.id, M.ThietBi.thu_hoi_luc.is_(None))
                            .order_by(M.ThietBi.id)).scalars()
     return {'nguoi': ra_nguoi(ai.nguoi), 'thiet_bi': ra_thiet_bi(ai.thiet_bi),
@@ -84,7 +87,7 @@ def toi(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
 class MaGhepVao(BaseModel):
     dia_ban_id: int | None = None
     goc: str | None = Field(default=None, max_length=200, pattern=r'^https?://[A-Za-z0-9.\-]+(:\d{1,5})?$')
-    trang: Literal['chup'] | None = None
+    trang: Literal['chup', 'ho_so'] | None = None
 
 
 class DangNhapMaVao(BaseModel):
@@ -112,7 +115,7 @@ def tao_ma_ghep(vao: MaGhepVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = P
         from trung_tam import tiep_nhan
         tiep_nhan.loi()
         from may_chu import mang
-        kq['lien_ket'] = f'{vao.goc}{TRANG_CHUP if vao.trang == "chup" else "/"}?ghep={chuoi}'
+        kq['lien_ket'] = f'{vao.goc}{LIEN_KET_TRANG[vao.trang]}ghep={chuoi}'
         kq['qr'] = 'data:image/png;base64,' + base64.b64encode(mang.qr_png(kq['lien_ket'])).decode()
     return kq
 

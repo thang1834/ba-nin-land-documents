@@ -1,12 +1,15 @@
 //! Vỏ app Windows của Bá Nin Land Documents (docs/app-windows.md).
 //! Một cửa sổ `vo` (app 0.7.0, vao.rs): trang gói trong app (vo_app/src — đăng nhập máy chủ trung tâm, lỗi, cập nhật) hiện khi cần; còn
 //! phiên thì cửa sổ chuyển trang sang BẢN WEB của máy chủ trung tâm (`<máy chủ>/lam-viec/`). Ở trang đó cửa sổ chỉ gọi được
-//! phien_trung_tam, thong_tin_app, kiem_ban_moi, ve_vo (capabilities/giao-dien.json). Đóng cửa sổ là thoát app.
+//! phien_trung_tam, thong_tin_app, kiem_ban_moi, ve_vo, ten_may, chon_thu_muc (capabilities/giao-dien.json — hai lệnh sau từ 18/11/2026,
+//! may.rs), bao_ban_do_ngoai_tuyen (app 0.8.0 — bản đồ không cần mạng, ngoai_tuyen.rs). Đóng cửa sổ là thoát app.
 //! App tự cập nhật từ máy chủ trung tâm (cap_nhat.rs) — bộ cài phải đúng chữ ký của quản trị.
 
 mod cap_nhat;
 mod dang_nhap;
 mod giao_dien;
+mod may;
+mod ngoai_tuyen;
 mod phien;
 mod vao;
 
@@ -16,6 +19,8 @@ pub fn chay() {
         // đang có lên trước (vao.rs `dua_len`)
         .plugin(tauri_plugin_single_instance::init(|app, _, _| vao::dua_len(app)))
         .plugin(tauri_plugin_store::Builder::default().build())
+        // hộp chọn thư mục cho lệnh chon_thu_muc (may.rs) — trang không được cấp lệnh JS nào của plugin
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(dang_nhap::TrangThai::default())
@@ -27,6 +32,9 @@ pub fn chay() {
             vao::ve_vo,
             vao::thong_tin_app,
             vao::kiem_ban_moi,
+            may::ten_may,
+            may::chon_thu_muc,
+            ngoai_tuyen::bao_ban_do_ngoai_tuyen,
             dang_nhap::dang_nhap,
             dang_nhap::huy_dang_nhap,
             dang_nhap::toi,

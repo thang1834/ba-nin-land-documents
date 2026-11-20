@@ -20,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,6 +73,8 @@ class MapService(context: Context, private val google: GoogleAccount, private va
         val chosen = readChosen()
         _ui.value = Ui(chosen = chosen, lastSync = prefs.getString("lastSync", null))
         if (chosen != null) scope.launch(Dispatchers.IO) { _ui.update { it.copy(index = readIndex(dir(chosen))) } }
+        // mở app khi đã đăng nhập, vừa đăng nhập hay đổi địa bàn: tự tải bản đồ của địa bàn (autoSync)
+        scope.launch { banin.ui.map { it.settings.run { if (paired) areaId else null } }.distinctUntilChanged().collect { if (it != null) autoSync() } }
     }
 
     fun dir(c: Chosen) = File(File(root, MapSync.safeDirName(c.area.folderId)), MapSync.safeDirName(c.set.code))
@@ -92,10 +96,37 @@ class MapService(context: Context, private val google: GoogleAccount, private va
     suspend fun serverList(view: ServerView? = null): ServerMapList = withContext(Dispatchers.IO) { ServerMapSync(central()).list(view) }
 
     /** Chọn một cách xem trên máy chủ (địa bàn đang đăng nhập) rồi tải về. */
-    fun chooseServer(list: ServerMapList) {
+    fun chooseServer(list: ServerMapList, quiet: Boolean = false) {
         val s = banin.store.settings()
         val id = s.areaId ?: return
-        choose(MapArea("tt_$id", "", s.area.ifBlank { "Địa bàn #$id" }, null, id), MapSet(list.view.dirName, list.viewName, "", list.view))
+        choose(MapArea("tt_$id", "", s.area.ifBlank { "Địa bàn #$id" }, null, id), MapSet(list.view.dirName, list.viewName, "", list.view), quiet)
+    }
+
+    @Volatile private var autoListing = false
+
+    /**
+     * Tự tải bản đồ của máy chủ trung tâm về máy để tra không cần mạng (19/11/2026, người dùng: "các tờ bản đồ được tải sẵn về … Mặc
+     * định luôn nhé để có thể tra offline"). Gọi lúc mở app khi đã đăng nhập, lúc vừa đăng nhập và lúc đổi địa bàn:
+     * - chưa chọn bản đồ, hay đang xem bản đồ máy chủ của địa bàn khác → chọn cách xem mặc định của máy chủ (tờ 2 cấp) rồi tải;
+     * - đang xem bản đồ máy chủ của địa bàn này → tải tờ đã đổi (theo phien_ban, tờ không đổi không tải lại);
+     * - đang xem một bộ của kho Drive (người dùng tự chọn) → để yên.
+     * Mất mạng thì im lặng: tờ đã tải vẫn xem được, lần mở app sau tải tiếp.
+     */
+    fun autoSync() {
+        val s = banin.store.settings()
+        val id = s.areaId ?: return
+        if (!s.paired) return
+        val c = _ui.value.chosen
+        when {
+            c != null && c.set.server == null -> return
+            c != null && c.area.serverId == id -> sync(quiet = true)
+            !autoListing && _ui.value.busy == null -> {
+                autoListing = true
+                scope.launch {
+                    try { runCatching { serverList(null) }.onSuccess { chooseServer(it, quiet = true) } } finally { autoListing = false }
+                }
+            }
+        }
     }
 
     // ---- chọn địa bàn / bộ, tải
@@ -106,15 +137,16 @@ class MapService(context: Context, private val google: GoogleAccount, private va
         MapSync(drive()).sets(area).let { (cfg, list) -> cfg.main to list }
     }
 
-    /** Chọn bộ rồi tải về (tờ đã có và không đổi thì không tải lại). */
-    fun choose(area: MapArea, set: MapSet) {
+    /** Chọn bộ rồi tải về (tờ đã có và không đổi thì không tải lại). `quiet`: như [sync]. */
+    fun choose(area: MapArea, set: MapSet, quiet: Boolean = false) {
         val c = Chosen(area, set)
         saveChosen(c)
         _ui.update { it.copy(chosen = c, index = readIndex(dir(c))) }
-        sync()
+        sync(quiet)
     }
 
-    fun sync() {
+    /** Tải tờ đã đổi của bản đồ đang chọn. `quiet` (tự tải — [autoSync]): không tải được thì không báo lỗi. */
+    fun sync(quiet: Boolean = false) {
         val c = _ui.value.chosen ?: return
         if (_ui.value.busy != null) return
         _ui.update { it.copy(busy = "Đang tải tờ bản đồ…", progress = null, error = null) }
@@ -130,7 +162,7 @@ class MapService(context: Context, private val google: GoogleAccount, private va
                     _ui.update { it.copy(busy = null, progress = null, index = readIndex(dir(c)), lastSync = stamp,
                         error = if (r.failed.isEmpty()) null else "Chưa tải được ${r.failed.size} tờ: ${r.failed.take(5).joinToString(", ")} — bấm Tải lại") }
                 }
-                .onFailure { e -> _ui.update { it.copy(busy = null, progress = null, error = e.message ?: "Không tải được bản đồ") } }
+                .onFailure { e -> _ui.update { it.copy(busy = null, progress = null, error = if (quiet) null else e.message ?: "Không tải được bản đồ") } }
         }
     }
 

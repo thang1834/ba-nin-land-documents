@@ -182,7 +182,7 @@ def test_html_chua_co_csp_thi_gan_csp_web():
     kh = TestClient(app)
     r = kh.get('/ra_soat_ocr', headers={'Host': 'banin.id.vn'})
     assert r.headers['content-security-policy'] == CSP_WEB
-    assert r.headers['permissions-policy'] == 'camera=(), microphone=(), geolocation=()'
+    assert r.headers['permissions-policy'] == 'camera=(self), microphone=(), geolocation=()'     # Tripod của trang Điện thoại
     assert "frame-ancestors 'none'" in CSP_WEB and 'https://accounts.google.com/gsi/client' in CSP_WEB
     assert 'https://tile.openstreetmap.org' in CSP_WEB                  # ảnh nền trang Bản đồ
     assert kh.get('/lam-viec/').headers['content-security-policy'] == CSP_WEB

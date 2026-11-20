@@ -8,6 +8,8 @@
 // Mở giao diện bằng trình duyệt thường (không trong app) thì không có lệnh nào → `trongApp()` false, các khối này ẩn.
 // App 0.7.0 (16/11/2026, người dùng chọn "Chỉ mở bản web") là cửa sổ của BẢN WEB (/lam-viec/ — la-web.ts): cùng bốn lệnh, nhưng không
 // còn Thư mục Bá Nin / gói mã (`thu_muc`, `goi_ma` không có) và bản web lấy phiên của app thay nút Google (trung-tam.ts, AppShell).
+// Bản app sau 0.7.0 (18/11/2026) thêm `ten_may` (tên máy — nhắm máy thợ của quản trị viên) và `chon_thu_muc` (hộp chọn thư mục — Đổi tên
+// theo mã GCN trên thư mục bất kỳ của máy này); trang phải chạy được khi app chưa có hai lệnh đó (tenMay / chonThuMuc trả '').
 // Capability của cửa sổ giao diện: vo_app/src-tauri/capabilities/giao-dien.json.
 
 /** `thu_muc`: Thư mục Bá Nin — chỉ app 0.6.x (máy chủ giao diện trên máy); app 0.7.0 (bản web) không có. */
@@ -48,6 +50,36 @@ export const thongTinApp = () => goi<ThongTinApp>('thong_tin_app')
 export const kiemBanMoi = () => goi<BanMoi>('kiem_ban_moi')
 /** Xin trang của app làm `viec`; cửa sổ chuyển sang trang đó ngay sau lời gọi. `duLieu`: địa chỉ máy chủ mới (doi_may_chu). */
 export const veVo = (viec: ViecVo, duLieu = '') => goi<void>('ve_vo', { viec, duLieu })
+
+// 18/11/2026 (OCR qua 9router chỉ quản trị viên, trên máy của họ): hai lệnh mới của vỏ app — app 0.7.0 đang cài chưa có, nên cả hai
+// không bao giờ ném lỗi: thiếu lệnh / ngoài app → '' (trang nhắm máy thợ nào của quản trị viên, chỉ có ô gõ đường dẫn).
+/** Tên máy đang mở app (COMPUTERNAME) — máy chủ nhắm việc OCR / đổi tên vào máy thợ cùng tên máy. '' khi không có. */
+export async function tenMay(): Promise<string> {
+  if (!trongApp()) return ''
+  try {
+    return String((await goi<string>('ten_may')) ?? '').trim()
+  } catch {
+    return ''
+  }
+}
+/** Hộp chọn thư mục của Windows → đường dẫn đầy đủ; bấm Hủy, thiếu lệnh hay ngoài app → ''. */
+export async function chonThuMuc(): Promise<string> {
+  if (!trongApp()) return ''
+  try {
+    return String((await goi<string | null>('chon_thu_muc')) ?? '')
+  } catch {
+    return ''
+  }
+}
+
+/** Báo app đã tải sẵn bản đồ xong lúc `luc` (ISO) — mở app lúc mất mạng thì app vào thẳng trang Bản đồ đã lưu (app 0.8.0, lệnh
+ *  `bao_ban_do_ngoai_tuyen`). Ngoài app / app cũ chưa có lệnh → bỏ qua, không ném lỗi. */
+export async function baoBanDoNgoaiTuyen(luc: string): Promise<void> {
+  if (!trongApp()) return
+  try {
+    await goi<void>('bao_ban_do_ngoai_tuyen', { luc })
+  } catch { /* app trước 0.8.0 */ }
+}
 
 /** Có gì để cập nhật không (bản app mới, hay gói mã mới cho thư mục Bá Nin). */
 export const coBanMoi = (b: BanMoi | null) => !!b && (!!b.app.ban_moi || b.goi_ma?.trang_thai === 'co_ban_moi')
