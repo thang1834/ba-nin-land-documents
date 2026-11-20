@@ -58,10 +58,11 @@ export function nhanDong(r: DongRs, chuaLuu = false): string {
 }
 
 // 12/11/2026: `daLam` = mã có trong danh sách đã làm (Biểu 1 — Bước 5 không xuất) → hậu tố "· đã làm"; chỉ hiển thị, người kiểm quyết
-export function nhanHoSo(ma: string, rows: DongRs[], dangXem: boolean, daLam = false): string {
+export function nhanHoSo(ma: string, rows: DongRs[], dangXem: boolean, daLam = false, nguoi = ''): string {
   const muc = rows.map(r => r.muc).sort((a, b) => THU_TU_MUC.indexOf(a) - THU_TU_MUC.indexOf(b))[0] ?? ''
   const xong = rows.filter(r => ttHien(r._trang_thai) !== CHUA).length
-  return `${dangXem ? '👉 ' : ''}${MAU[muc]} ${ma} — ${rows.length} dòng · ${xong}/${rows.length} đã kiểm${daLam ? ' · đã làm' : ''}`
+  // nguoi (20/11/2026): " · 👤 An" — người khác đang mở hồ sơ (dang-lam.ts), ngay sau mã cho khỏi bị cắt khi ô chọn hẹp
+  return `${dangXem ? '👉 ' : ''}${MAU[muc]} ${ma}${nguoi} — ${rows.length} dòng · ${xong}/${rows.length} đã kiểm${daLam ? ' · đã làm' : ''}`
 }
 
 /** {mã hồ sơ: [vị trí trong view]} theo thứ tự xuất hiện. */

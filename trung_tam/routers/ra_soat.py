@@ -10,6 +10,10 @@ GET    /api/v1/phien-ocr/{id}/so-nen?bang=     quyền xem — {cau}: câu ghi s
 PATCH  /api/v1/ra-soat-dong/{id}               quyền sửa — {phien_ban, form, trang_thai, ghi_chu}: lưu ô đã sửa của một dòng
 POST   /api/v1/ra-soat-dong/{id}/chep          quyền sửa — như PATCH, rồi thêm dòng mới chép mọi ô đang có trên form → 201
 DELETE /api/v1/ra-soat-dong/{id}?phien_ban=…   quyền sửa — xóa dòng thừa (dòng máy đọc cuối cùng của hồ sơ, dòng chờ #0: 422)
+PUT    /api/v1/dia-ban/{id}/dang-lam           quyền xem — {tab, phien_ocr_id, bang, ma_ho_so, ma_dong}: tab này đang mở hồ sơ nào
+                                               (phien_ocr_id null = không mở hồ sơ nào) → {nguoi: [người KHÁC đang làm ở địa bàn —
+                                               ten, phien_ocr_id, phien, bang, ma_ho_so, ma_dong]}; trang gửi lại mỗi 20 giây
+DELETE /api/v1/dia-ban/{id}/dang-lam?tab=…      quyền xem — tab rời trang (204). Chỉ để biết, không khóa (trung_tam/dang_lam.py)
 
 Giá trị form là chữ thô của ô; máy chủ đổi kiểu và tính thay đổi bằng đúng quy tắc của giao diện trên máy (ui/core/ra_soat.py).
 Lưu / thêm dòng chép với trạng thái Đã kiểm / Loại bỏ thì hẹn ghi sổ theo dõi nền (trung_tam/so_nen.py — việc `cap_nhat_so` hẹn giờ);
@@ -20,11 +24,13 @@ và ghi sổ nền gộp theo ô nên không chặn)."""
 
 import unicodedata
 
-from fastapi import APIRouter
-from pydantic import BaseModel
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from trung_tam import dang_lam as DL
 from trung_tam import dong_bo, may_tho, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
@@ -254,3 +260,39 @@ def xoa_dong(id_: int, phien_ban: int, ai: NguoiHienTai = DANG_NHAP, lap: YeuCau
     nhat_ky.ghi(phien, ai, 'xoa', DOI_TUONG, id_, truoc=RS.anh(bg), dia_ban_id=po.dia_ban_id)
     dong_bo.phat(phien, 'xoa', DOI_TUONG, id_, po.dia_ban_id, _du_lieu_su_kien(bg))
     return dong_bo.tra_loi(phien, lap, 200, {'ok': True, 'id': id_, 'thong_bao': f'Đã xóa dòng {bg.ma_dong}'})
+
+
+# ------------------------------------------------------------------------------------------------------------ ai đang làm hồ sơ nào
+class DangLamVao(BaseModel):
+    tab: str = Field(min_length=1, max_length=64)
+    phien_ocr_id: int | None = None
+    bang: str = Field('', max_length=200)
+    ma_ho_so: str = Field('', max_length=200)
+    ma_dong: str = Field('', max_length=200)
+
+
+def _ten(nguoi):
+    return (nguoi.ho_ten or '').strip() or nguoi.email.partition('@')[0]
+
+
+@router.put('/dia-ban/{id_}/dang-lam')
+def dang_lam(id_: int, vao: DangLamVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, 'xem')
+    muc = None
+    if vao.phien_ocr_id is not None and vao.ma_ho_so:
+        po = phien.get(M.PhienOcr, vao.phien_ocr_id)
+        if po is None or po.dia_ban_id != id_:
+            raise LoiApi(404, KHONG_CO, 'Không có phiên OCR này ở địa bàn.')
+        muc = DL.Muc(ai.nguoi.id, _ten(ai.nguoi), po.id, po.ma, vao.bang, vao.ma_ho_so, vao.ma_dong, 0.0)
+    kho = request.app.state.dang_lam
+    kho.dat(id_, ai.nguoi.id, vao.tab, muc)
+    return {'nguoi': [{'nguoi_dung_id': m.nguoi_dung_id, 'ten': m.ten, 'phien_ocr_id': m.phien_ocr_id, 'phien': m.phien, 'bang': m.bang,
+                       'ma_ho_so': m.ma_ho_so, 'ma_dong': m.ma_dong} for m in kho.cua_dia_ban(id_, ai.nguoi.id)]}
+
+
+@router.delete('/dia-ban/{id_}/dang-lam', status_code=204)
+def roi_dang_lam(id_: int, request: Request, tab: str = Query(min_length=1, max_length=64), ai: NguoiHienTai = DANG_NHAP):
+    request.app.state.dang_lam.dat(id_, ai.nguoi.id, tab, None)
+    return Response(status_code=204)
