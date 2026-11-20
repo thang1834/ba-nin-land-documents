@@ -229,7 +229,7 @@ git merge --abort              # bỏ nếu gỡ sai
 
 ## 9. App `ba-nin-quet/` (Bá Nin Quét)
 
-- Tên **Bá Nin Quét** từ 13/11/2026 (trước là SmartDoc Scanner, thư mục `smartdoc-scanner/`, nhánh `claude/smartdoc-…`, khu vực commit `SmartDoc …`). Mã định danh nội bộ vẫn mang chữ SmartDoc (bundle ID, thư mục dữ liệu, `_smartdoc-sync`, `SmartDocCore`, `SmartDoc.Core`, `SMARTDOC_*`) — không đổi.
+- Tên **Bá Nin Quét** từ 13/11/2026 (trước là SmartDoc Scanner, thư mục `smartdoc-scanner/`, nhánh `claude/smartdoc-…`, khu vực commit `SmartDoc …`). Mã gói app điện thoại `com.thangdz1834.banin` từ 20/11/2026 (Android + iPhone, trước `com.stephhoang.smartdoc.phone`). Mã định danh nội bộ khác vẫn mang chữ SmartDoc (bundle ID app Mac, gói Kotlin, thư mục dữ liệu, `_smartdoc-sync`, `SmartDocCore`, `SmartDoc.Core`, `SMARTDOC_*`) — không đổi.
 
 - Nhập ngày 13/11/2026 bằng `git subtree` từ repo `stephhoang30/smartdoc-scanner` (commit `24189dd`, bản 1.0.109); **từ đó phát triển tiếp trong kho này**. Không `git subtree pull` / `push` với repo cũ trừ khi người dùng bảo.
 - Nhánh `claude/ba-nin-quet-<mo-ta>`, PR **chỉ sửa trong `ba-nin-quet/`** — để `kiem.yml` bỏ qua đúng (`paths-ignore`) và lịch sử app gọn. Đổi đồng thời cả app và phần ba-nin thì tách hai PR.

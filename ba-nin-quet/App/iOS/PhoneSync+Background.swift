@@ -10,8 +10,8 @@ import Foundation
 /// Island, không báo; không thấy Mac là chuyện thường. iOS báo hết giờ thì hủy lượt (kho không ghi dở: gộp từng lô, lô
 /// đổi giữa chừng thì từ chối) và báo xong ngay. Máy ảo không chạy việc nền.
 enum PhoneSyncBackground {
-    static let refreshID = "com.stephhoang.smartdoc.phone.sync"
-    static let chargingID = "com.stephhoang.smartdoc.phone.sync-charging"
+    static let refreshID = "com.thangdz1834.banin.sync"
+    static let chargingID = "com.thangdz1834.banin.sync-charging"
     static let interval: TimeInterval = 15 * 60
 
     /// Gọi trong `SmartDocPhoneApp.init`.

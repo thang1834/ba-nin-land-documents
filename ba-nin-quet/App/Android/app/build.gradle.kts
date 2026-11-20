@@ -47,7 +47,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.stephhoang.smartdoc.phone"
+        applicationId = "com.thangdz1834.banin"
         minSdk = 26
         targetSdk = 36
         // Số bản ghi MỘT nơi: dòng versionName dưới đây (script phát hành của máy chủ trung tâm đọc đúng dòng này làm số bản).
