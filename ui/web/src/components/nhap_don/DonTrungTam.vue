@@ -44,7 +44,7 @@ import { blobSangB64, cauBamDon, cauInNgay, type DonTt, duongInNgay, kyBuDonTt, 
 
 interface DsDon {
   hom_nay: string; ngay: string; cac_ngay: { ngay: string; so: number }[]; ds: DonTt[]
-  tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number; chua_chuyen: number }; su_kien_id: number
+  tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number; chua_chuyen: number; ngoai_ds?: number | null }; su_kien_id: number
   /** Quản trị viên: thấy đơn của mọi người; nguoi_lam = những người có đơn ở địa bàn + số đơn của ngày đang xem. */
   xem_tat_ca?: boolean; nguoi_lam?: NguoiLam[]
 }
@@ -291,6 +291,10 @@ function mucChuotPhai(d: DonTt) {
         <span>{{ ds.tong.don }} đơn · {{ ds.tong.thua }} thửa</span>
         <span v-if="ds.tong.thieu_cccd" class="thieu">thiếu CCCD: {{ ds.tong.thieu_cccd }}</span>
         <span v-if="ds.tong.thieu_chu_ky" class="thieu">chưa ký: {{ ds.tong.thieu_chu_ky }}</span>
+        <!-- 20/11/2026 (người dùng: "hiển thị thêm số lượng không trùng ds phân khai"): thửa trên đơn của ngày không có trong danh sách
+             phân khai Bước 1 (máy chủ: chu_don.dem_ngoai_ds; địa bàn chưa có Bước 1 → không hiện) -->
+        <span v-if="ds.tong.ngoai_ds" class="thieu" :title="`${ds.tong.ngoai_ds} thửa trên đơn của ngày không có trong danh sách phân khai Bước 1`">
+          ngoài DS phân khai: {{ ds.tong.ngoai_ds }}</span>
         <span class="flex gap-1">
           <UTooltip :text="cauIn">
             <UButton :icon="bieuTuong('print')" color="neutral" variant="ghost" size="xs" aria-label="In cả ngày" :disabled="!ds.ds.length"

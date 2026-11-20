@@ -211,8 +211,10 @@ export const SO_DONG_SAN = 10
 /** Bảng đủ ít nhất SO_DONG_SAN dòng: giữ các dòng đã có, thêm dòng trống cho đủ. */
 export const bangTrong = (co: DongThua[] = []): DongThua[] =>
   [...co, ...Array.from({ length: Math.max(0, SO_DONG_SAN - co.length) }, dongTrong)]
-/** Dòng đã nhập: có chữ ở ít nhất một ô NGOÀI ô địa chỉ (ô địa chỉ máy điền sẵn — như máy chủ: DD.cac_thua). */
-export const dongCoChu = (r: DongThua): boolean => (Object.keys(r) as (keyof DongThua)[]).some(k => k !== 'dia_chi' && r[k].trim() !== '')
+/** Ô trang điền sẵn cho mọi dòng: địa chỉ thôn, thời hạn + nguồn gốc mặc định (20/11/2026) — như máy chủ: DD.O_DIEN_SAN. */
+const O_DIEN_SAN: readonly (keyof DongThua)[] = ['dia_chi', 'thoi_han', 'nguon_goc']
+/** Dòng đã nhập: có chữ ở ít nhất một ô NGOÀI các ô điền sẵn (như máy chủ: DD.cac_thua). */
+export const dongCoChu = (r: DongThua): boolean => (Object.keys(r) as (keyof DongThua)[]).some(k => !O_DIEN_SAN.includes(k) && r[k].trim() !== '')
 /** Bảng thửa của đơn đã lưu nạp lại để sửa (12/11/2026, người dùng: "đơn hoàn thành chỉ có 6 thửa … thì loại bỏ dòng trống bên dưới đi,
  * nếu chỉnh sửa thì sẽ tự thêm"): bỏ các dòng chưa nhập ở CUỐI bảng (chỉ có địa chỉ điền sẵn — như máy chủ: DD.cac_thua), giữ dòng
  * trống nằm giữa các thửa; không còn dòng nào → một dòng trống. Thêm thửa: ＋ Thêm dòng hoặc Enter ở dòng cuối. */
@@ -488,12 +490,12 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   // Nguồn gốc + thời hạn mặc định (20/11/2026, người dùng: "đơn đất ở thì nguồn gốc tự điền …có thu tiền…, đơn đất nông nghiệp …không thu
   // tiền…; thời hạn của các đơn thì cứ để là lâu dài"; rồi "phần nguồn gốc sử dụng sao chưa thấy điền sẵn"): ô còn trống (hay còn giá trị
   // máy điền — đổi mẫu thì đổi theo) → điền; ô người đã gõ / chọn giữ nguyên. Đơn một thửa: điền sẵn ngay cả form trống (daGo không tính
-  // giá trị máy điền); bảng nhiều thửa: chỉ dòng đã có tờ + thửa (dòng chỉ có giá trị điền sẵn sẽ thành thửa trong đơn).
+  // giá trị máy điền); bảng nhiều thửa: mọi dòng (20/11/2026, người dùng: "bên nhiều thửa chưa điền sẵn thời hạn…" — trước chỉ dòng đã có
+  // tờ + thửa; dòng chỉ có các ô điền sẵn vẫn là dòng chưa nhập: dongCoChu / DD.cac_thua bỏ qua địa chỉ, thời hạn, nguồn gốc).
   function tuDienMacDinh() {
     const ng = nguonGocMacDinh(f.mau)
     if (f.mau === 'nnN') {
       f.bang.forEach((r, i) => {
-        if (!r.to.trim() || !r.thua.trim()) return
         dien(`ng|${i}`, r.nguon_goc, ng, v => { r.nguon_goc = v })
         dien(`th|${i}`, r.thoi_han, THOI_HAN_MAC_DINH, v => { r.thoi_han = v })
       })
