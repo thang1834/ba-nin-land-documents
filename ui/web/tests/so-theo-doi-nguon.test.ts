@@ -4,7 +4,7 @@ import { CAU_CHUA_CO_DIA_BAN, cauChuaCapDiaBan, NHO_NOI_LAM, TRANG_CAI_DAT, them
 import { trangThai, type KhoiDong, type NguCanh, type Trang } from '../src/api/trang-thai'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import type { DemSua } from '../src/components/chung/dem-sua'
-import { apSuKienDong, CAU_CHUA_CO_SO, CHE_DO_TRUNG_TAM, doiMaHoSo, hoSoCuaDong, LY_DO_TRUNG, MOI_TRANG, taoNguonTrungTam, tepHoSo,
+import { apSuKienDong, CAU_CHUA_CO_SO, CHE_DO_TRUNG_TAM, doiMaHoSo, hoSoCuaDong, LY_DO_TRUNG, MOI_TRANG, sheetSo, taoNguonTrungTam, tepHoSo,
   type SuKienSo, type TrangSo } from '../src/components/so_theo_doi/nguon'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
@@ -64,6 +64,31 @@ describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
     expect([d.sap, d.giam, d.dong.map(r => r['Mã tờ-thửa'])]).toEqual(['Thông tin chủ', true, ['12_35', '12_34']])
     datFetch(() => json({ ...SO, tong: 1, dong: [dong('12_34', 7, 1)] }))                      // máy chủ bản cũ không trả sap / giam
     expect([(await taoNguonTrungTam(() => 3).doc(loc)).sap, (await taoNguonTrungTam(() => 3).doc(loc)).giam]).toEqual(['', false])
+  })
+
+  it('xem theo thôn: theo / thon gửi lên máy chủ, tổng hợp từng thôn và cờ Google Sheet về trang; máy chủ bản cũ thì tắt hết', async () => {
+    const NHOM = [{ ten: 'Thôn A', tong: 3, gcn: 1, don: 0, thieu: 2 }, { ten: 'Chưa gán thôn', tong: 1, gcn: 0, don: 0, thieu: 1 }]
+    const goi = datFetch(() => json({ ...SO, tong: 2, dong: [dong('12_34', 7, 1)], theo: 'thon', thon: 'Thôn A', nhom_thon: NHOM,
+      co_thon: true, co_thon_cu: false, google_sheet: true, duoc_sua: true }))
+    const d = await taoNguonTrungTam(() => 3).doc({ ...loc, theo: 'thon', thon: 'Thôn A', gcn: 'Chưa nộp', don: 'Chưa nộp' })
+    expect(goi[0]!.duong).toBe(`/api/v1/dia-ban/3/so-theo-doi?gcn=Chưa+nộp&don=Chưa+nộp&theo=thon&thon=Thôn+A&bo_qua=0&gioi_han=${MOI_TRANG}`)
+    expect([d.theo, d.thon, d.nhom_thon, d.co_thon, d.co_thon_cu, d.google_sheet, d.duoc_sua]).toEqual(['thon', 'Thôn A', NHOM, true, false, true, true])
+    datFetch(() => json({ ...SO, tong: 1, dong: [dong('12_34', 7, 1)] }))
+    const cu = await taoNguonTrungTam(() => 3).doc(loc)
+    expect([cu.theo, cu.thon, cu.nhom_thon, cu.co_thon, cu.co_thon_cu, cu.google_sheet, cu.duoc_sua]).toEqual(['', '', null, false, false, false, false])
+  })
+
+  it('Google Sheet sổ theo thôn: mở, xem / thêm / bỏ Gmail chia sẻ gọi đúng tuyến của địa bàn', async () => {
+    const goi = datFetch((duong, method) => json(method === 'GET' ? { url: 'u', nguoi: [] } : duong.endsWith('google-sheet') ? { url: 'u' } : { cau: 'xong' }))
+    const s = sheetSo(3)
+    expect(await s.mo()).toEqual({ url: 'u' })
+    expect(await s.chiaSe()).toEqual({ url: 'u', nguoi: [] })
+    await s.them('a@gmail.com')
+    await s.bo('a@gmail.com')
+    expect(goi.map(g => [g.method, g.duong, g.than])).toEqual([
+      ['POST', '/api/v1/dia-ban/3/so-theo-doi/google-sheet', undefined], ['GET', '/api/v1/dia-ban/3/so-theo-doi/chia-se', undefined],
+      ['POST', '/api/v1/dia-ban/3/so-theo-doi/chia-se', { email: 'a@gmail.com' }],
+      ['DELETE', '/api/v1/dia-ban/3/so-theo-doi/chia-se?email=a@gmail.com', undefined]])
   })
 
   it('trang vượt số trang (lọc vừa thu hẹp) → về trang cuối; không khớp dòng nào có câu riêng; chưa có sổ thì báo rõ', async () => {
