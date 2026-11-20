@@ -775,8 +775,9 @@ const nhanTrang = computed(() => {
 <style scoped>
 /* Cột hồ sơ + khung chi tiết cạnh nhau, cao vừa cửa sổ (caoCot); cửa sổ hẹp hơn 860 px thì xếp trên dưới như trang Nhập đơn */
 .tn-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
-/* ô Người làm cạnh ô tìm (cùng hàng): gọn, ô tìm giữ phần lớn bề rộng */
-.tn-nguoi { flex: 0 1 42%; min-width: 108px; max-width: 180px; }
+/* ô Người làm cạnh ô tìm (cùng hàng): gọn, ô tìm giữ phần lớn bề rộng — cột 300 px mặc định thì ô tìm còn ~148 px, đủ hiện trọn
+   "Tìm theo mã" (bản đầu 42 % / tối đa 180 px cắt chữ gợi ý thành "Tìm theo r") */
+.tn-nguoi { flex: 0 1 40%; min-width: 96px; max-width: 124px; }
 .tn-chi-tiet { display: flex; flex: 1 1 0; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px;
   border: 1px solid var(--gtdd-vien); border-radius: 12px; }
 @media (max-width: 859px) {
