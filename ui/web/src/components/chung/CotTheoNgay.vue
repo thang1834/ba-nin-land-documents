@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // Cột trái theo ngày dùng chung (20/11/2026, P3 kế hoạch UI/UX trang Tiếp nhận — trước đó DonDaLuu.vue, nhap_don/DonTrungTam.vue chép
-// nguyên khung + CSS của nhau, trang Tiếp nhận có cột riêng kiểu khác): ô tìm + nút thu gọn (nhớ `khoaThu`), các ngày (mỗi ngày một số,
-// cuộn riêng tối đa 30 % cột), danh sách (slot mặc định, cuộn riêng), dòng đáy (slot `day`), khe kéo đổi độ rộng ở mép phải (nhớ `khoaRong`,
+// nguyên khung + CSS của nhau, trang Tiếp nhận có cột riêng kiểu khác): ô tìm + nút thu gọn (nhớ `khoaThu`), các ngày (ô chọn "ngày · số"
+// — 20/11/2026, trước là danh sách cuộn riêng tối đa 30 % cột), danh sách (slot mặc định, cuộn riêng), dòng đáy (slot `day`), khe kéo đổi độ rộng ở mép phải (nhớ `khoaRong`,
 // nhấp đúp về mặc định — nhap_don/da-luu.ts). Cột cao theo khung bên cạnh (flex stretch), nội dung đặt tuyệt đối nên danh sách dài cuộn
 // bên trong, không đẩy cao cả trang. Cửa sổ hẹp hơn 860 px: cột nằm trên, cao 300 px, không có khe.
 // Slot: `canh-tim` (cùng hàng ô tìm, trước nút thu gọn — ô Người làm của trang Tiếp nhận, 20/11/2026), `tren` (dưới ô tìm: nút…), `truoc-ds` (trên danh sách: nút lọc), mặc định (các hàng — lớp dl-hang / dl-mo / dl-ten …
 // ở CSS dưới), `day`, `sau` (hộp thoại). CSS không scoped vì hàng nằm trong slot của trang dùng cột; mọi lớp có tiền tố `dl-`.
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import { docRongCot, ghiRongCot, kepRongCot, KHOA_RONG_COT, RONG_COT_MAC_DINH } from '../nhap_don/da-luu'
 
@@ -24,6 +24,8 @@ const props = withDefaults(defineProps<{
 const tim = defineModel<string>('tim', { default: '' })
 const emit = defineEmits<{ chonNgay: [ngay: string] }>()
 
+/** Mục của ô chọn ngày: "20.11.26 · 57" (số đơn / hồ sơ của ngày). */
+const mucNgayChon = computed(() => (props.cacNgay ?? []).map(n => ({ label: `${n.nhan} · ${n.so}`, value: n.ngay })))
 const KEO_RONG = 'Kéo để đổi độ rộng cột; nhấp đúp về mặc định'
 const goc = ref<HTMLElement | null>(null)
 const thu = ref((() => { try { return localStorage.getItem(props.khoaThu) === '1' } catch { return false } })())
@@ -74,12 +76,13 @@ defineExpose({ goc, thu, datThu })
       </div>
       <slot name="tren" />
       <template v-if="cacNgay">
-        <p class="dl-muc" :title="mucNgayTitle">{{ mucNgay }}</p>
-        <div class="dl-ngay-ds">
-          <button v-for="n in cacNgay" :key="n.ngay" type="button" class="dl-ngay" :class="{ chon: !tim.trim() && n.ngay === ngayChon }"
-                  :title="`${n.so} ${donVi}`.trim()" @click="emit('chonNgay', n.ngay)">
-            <UIcon :name="bieuTuong('calendar_month')" /><strong>{{ n.nhan }}</strong><em>{{ n.so }}</em>
-          </button>
+        <!-- 20/11/2026 (người dùng: "phần theo ngày ở đây cho select thay vì scroll area"): các ngày là một ô chọn (ngày · số) thay danh
+             sách cuộn tối đa 30 % cột; đang tìm thì ô để trống (chọn ngày nào cũng về ngày đó) -->
+        <div class="dl-ngay-chon" :title="mucNgayTitle">
+          <span class="dl-muc">{{ mucNgay }}</span>
+          <USelect :model-value="tim.trim() ? undefined : ngayChon" :items="mucNgayChon" :icon="bieuTuong('calendar_month')" placeholder="Chọn ngày"
+                   :aria-label="mucNgay" class="min-w-0 flex-1" :ui="{ content: 'max-h-80' }"
+                   @update:model-value="(v: unknown) => { if (typeof v === 'string' && v) emit('chonNgay', v) }" />
         </div>
         <!-- 12/11/2026 (người dùng: "Đơn đã lưu 12.11.26 không cần hiển thị"): danh sách đứng ngay dưới các ngày; chỉ lúc tìm mới có dòng tiêu đề -->
         <p v-if="tim.trim()" class="dl-muc">Kết quả tìm</p>
@@ -106,13 +109,8 @@ defineExpose({ goc, thu, datThu })
 .dl-so { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #0d0d0d; color: #fff; font-size: 12px; text-align: center;
   font-variant-numeric: tabular-nums; }
 .dl-muc { margin: 6px 0 0 8px; font-size: 12px; font-weight: 600; color: #8f8f8f; }
-.dl-ngay-ds { display: flex; flex: 0 1 auto; flex-direction: column; gap: 2px; max-height: 30%; overflow-y: auto; }
-.dl-ngay { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 14px; text-align: left; }
-.dl-ngay:hover { background: #f4f4f4; }
-.dl-ngay strong { font-weight: 500; font-variant-numeric: tabular-nums; }
-.dl-ngay em { margin-left: auto; font-style: normal; color: #8f8f8f; }
-.dl-ngay.chon, .dl-ngay.chon:hover { background: #0d0d0d; color: #fff; }
-.dl-ngay.chon em { color: #fff; }
+.dl-ngay-chon { display: flex; flex: none; align-items: center; gap: 8px; }
+.dl-ngay-chon .dl-muc { margin: 0 0 0 8px; flex: none; }
 .dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .dl-trong-chu { padding: 10px 8px; font-size: 13px; line-height: 1.4; color: var(--gtdd-chu-phu); }
 .dl-hang { display: flex; gap: 4px; padding-right: 4px; border-radius: 8px; }
