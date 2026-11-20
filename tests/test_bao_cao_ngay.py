@@ -275,6 +275,39 @@ def test_so_lieu_thon_theo_to_ten_phien_va_loai_dat(dia_ban_tam):
     assert (loai['khac_co']['tong'], loai['khac_khong']['tong'], loai['o_khong']['tong'], loai['o_co']['tong']) == (2, 0, 1, 1)
 
 
+def test_don_ghi_to_xa_cu_quy_doi_ve_danh_sach(dia_ban_tam):
+    """20/11/2026 — đơn ghi số tờ theo bản đồ xã cũ (đơn Chợ Sa ghi tờ Đan Hội: tờ 60 thửa 31 là thửa 236_31 của danh sách): thửa trên đơn
+    không khớp / khớp tờ của thôn khác mà quy đổi tờ theo bảng của địa bàn ra ĐÚNG MỘT thửa của danh sách thuộc thôn của phiên → tính như
+    thửa đó (không vào Chưa khớp), thống kê don_quy_doi + một lưu ý; hai ứng viên hoặc không ứng viên → giữ lý do cũ; hồ sơ GCN (cột V /
+    W đã quy đổi ở Bước 4) không quy đổi thêm."""
+    cfg = dia_ban_tam
+    _thon_gia(cfg, ['A', 'B'], {'A': ['1', '2'], 'B': ['101', '102', '201']})
+    config.luu_quy_doi_to({'xa_cu': [{'ten': 'X', 'to_tu': 1, 'to_den': 50, 'cong': 0},
+                                     {'ten': 'Y', 'to_tu': 1, 'to_den': 10, 'cong': 100},
+                                     {'ten': 'Z', 'to_tu': 1, 'to_den': 10, 'cong': 200}]}, cfg.DIA_BAN_PATH)
+    _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], 'Xã', [
+        ('1_5', 'Đất ở - Có chủ', 'N A'), ('101_5', 'Đất ở - Có chủ', 'N B'),        # 1_5 của A; quy đổi Y → 101_5 của B
+        ('102_7', 'NN - Chưa có chủ', ''),                                             # 2_7 không có; quy đổi Y → 102_7 của B
+        ('103_9', 'Đất ở - Có chủ', 'N'), ('203_9', 'Đất ở - Có chủ', 'N')])          # 3_9: hai ứng viên (tờ 103 chưa gán, 203 không có)
+    _ra_soat_gia(cfg, 'ddk_b', [(DON.format(1, 5), 'Đã kiểm', DON.format(1, 5), '1', '5', '', ''),
+                                (DON.format(2, 7), 'Chưa kiểm', DON.format(2, 7), '2', '7', '', ''),
+                                (DON.format(4, 4), 'Đã kiểm', DON.format(4, 4), '4', '4', '', '')], don_vi='B')
+    _ra_soat_gia(cfg, 'ocr_b', [('HS1', 'Đã kiểm', 'AB 1', '', '', '1', '5')], don_vi='B')       # GCN: V/W đã quy đổi → không quy đổi thêm
+    ng = BCN.NguonMay(DB)
+    tk = {}
+    sl, _ = BCN.so_lieu_thon(ng, ['A', 'B'], tk)
+    b = sl['b']['loai']
+    assert (b['o_co']['thu_don'], b['o_co']['hoan_don'], b['nn_khong']['thu_don'], b['nn_khong']['hoan_don']) == (1, 1, 1, 0)
+    assert b['ngoai'] == {**KHONG, 'thu_don': 1, 'hoan_don': 1, 'thu_gcn': 1, 'hoan_gcn': 1}      # đơn 4_4 + HS1 (1_5 tờ của A)
+    assert tk['don_quy_doi'] == 2 and tk['ly_do_chua_khop'] == {'thieu': 0, 'lech_thua': 0, 'lech_to': 1, 'thon_khac': 1}
+    assert BCN.to_don_quy_doi('3_9', BCN.khoang_quy_doi({'xa_cu': [{'to_tu': 1, 'to_den': 9, 'cong': 100},
+                                                                   {'to_tu': 1, 'to_den': 9, 'cong': 200}]}),
+                              {'103_9': (['b'], 'o_co'), '203_9': (['b'], 'o_co')}, 'b') is None        # hai ứng viên → không đoán
+    assert BCN.khoang_quy_doi(None) == [] and BCN.khoang_quy_doi({'mac_dinh': [{'to_tu': 1, 'to_den': 54, 'cong': 100}]}) == [(1, 54, 100)]
+    nhom = BCN.nhom_luu_y(tk)
+    assert [n[0][:2] for n in nhom if n[0][0].startswith('Thửa trên đơn')] == [['Thửa trên đơn ghi số tờ theo xã cũ — đã quy đổi', 2]]
+
+
 def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkeypatch):
     """17/11/2026 — Tổng phân khai / Tổng phải làm = danh sách phân loại chia theo thôn dựa trên tờ bản đồ, đúng quy tắc Bước 1 Tách theo
     thôn: thửa ở tờ chung tính cho MỌI thôn có tờ đó; thửa khớp thôn cũ tách (khai ở hai thôn mới) tính cho cả thôn mới không có tờ ấy;
@@ -295,7 +328,8 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     sl, cb = BCN.so_lieu_thon(ng, ['A', 'B', 'C'], tk)
     assert [sl[k]['thua'] for k in 'abc'] == [3, 4, 1] and tk == {'thua': 7, 'tinh': 8, 'chung': 3, 'chua_gan': 2, 'ngoai': 0,
                                                                   'to_chua_gan': {'9': 2}, 'khong_thon': 0,
-                                                                  'ly_do_chua_khop': {'thieu': 0, 'lech_thua': 0, 'lech_to': 0, 'thon_khac': 0}}
+                                                                  'ly_do_chua_khop': {'thieu': 0, 'lech_thua': 0, 'lech_to': 0, 'thon_khac': 0},
+                                                                  'don_quy_doi': 0}
     assert {ma: o['tong'] for ma, o in sl['b']['loai'].items()} == {'o_co': 1, 'o_khong': 1, 'nn_co': 0, 'nn_khong': 1, 'khac_co': 0,
                                                                    'khac_khong': 1, 'ngoai': 0}
     assert sl['c']['loai']['o_khong']['tong'] == 1 and (sl['a']['loai']['o_co']['thu_gcn'], sl['b']['loai']['o_co']['thu_gcn']) == (0, 1)
