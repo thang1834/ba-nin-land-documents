@@ -17,6 +17,8 @@ export interface HoSoTt {
   /** Mã máy chủ đọc từ bìa (RapidOCR) + các ứng viên — gợi ý cho người kiểm khi cần kiểm. */
   ma_goi_y?: string | null; ma_ung_vien?: string[]
   kiem?: KiemTt[]; muc?: '' | 'loi' | 'kiem' | 'canh_bao'; cua_toi?: boolean
+  /** Hồ sơ đang chụp vừa nhận trang trong 2 phút — điện thoại có thể còn gửi tiếp, chưa chuyển (bỏ bước Hoàn tất 20/11/2026). */
+  dang_nhan?: boolean
   /** Tên người gửi hồ sơ — chỉ quản trị viên nhận (19/11/2026, như đơn ĐKĐĐ). */
   nguoi_lam?: string
 }
@@ -49,7 +51,7 @@ export function maHien(h: HoSoTt): string {
 export function dauHoSo(h: HoSoTt): { bieu_tuong: string; mau: string; chu: string } {
   if (h.trang_thai === 'huy') return { bieu_tuong: 'block', mau: 'text-muted', chu: 'Đã hủy' }
   if (h.trang_thai === 'da_chuyen') return { bieu_tuong: 'done_all', mau: 'text-muted', chu: 'Đã chuyển' }
-  if (h.trang_thai === 'dang_chup') return { bieu_tuong: 'photo_camera', mau: 'text-muted', chu: 'Đang chụp trên điện thoại' }
+  if (h.dang_nhan) return { bieu_tuong: 'photo_camera', mau: 'text-muted', chu: 'Đang nhận ảnh — 2 phút sau ảnh cuối mới chuyển' }
   if (h.muc === 'loi') return { bieu_tuong: 'error', mau: 'text-error', chu: 'Lỗi — không chuyển' }
   if (h.muc === 'kiem') return { bieu_tuong: 'help', mau: 'text-warning', chu: 'Cần kiểm mã' }
   if (h.muc === 'canh_bao') return { bieu_tuong: 'warning', mau: 'text-warning', chu: 'Chờ chuyển — có cảnh báo' }
@@ -57,17 +59,19 @@ export function dauHoSo(h: HoSoTt): { bieu_tuong: string; mau: string; chu: stri
 }
 
 // ---- nút lọc trên danh sách hồ sơ (20/11/2026, kế hoạch UI/UX trang Tiếp nhận: dòng "Đang chụp · Kiểm: … đạt · … cảnh báo …" thành nút
-// bấm lọc). Nhóm theo đúng thứ tự dấu đầu hàng (dauHoSo) để nút và dấu luôn khớp nhau.
-export type NhomHs = 'dang_chup' | 'kiem' | 'loi' | 'canh_bao' | 'cho' | 'da_chuyen' | 'huy'
+// bấm lọc). Nhóm theo đúng thứ tự dấu đầu hàng (dauHoSo) để nút và dấu luôn khớp nhau. Bỏ nhóm Đang chụp (20/11/2026, người dùng: "bỏ
+// cái trạng thái đang chụp đi … chụp xong kiểm tra không vấn đề là xong rồi"): hồ sơ chưa Hoàn tất vào nhóm theo kiểm lô như hồ sơ đã
+// Hoàn tất; chỉ hồ sơ vừa nhận ảnh trong 2 phút ở nhóm Đang nhận ảnh.
+export type NhomHs = 'dang_nhan' | 'kiem' | 'loi' | 'canh_bao' | 'cho' | 'da_chuyen' | 'huy'
 export const TEN_NHOM: Record<NhomHs, string> = {
-  dang_chup: 'Đang chụp', kiem: 'Cần kiểm mã', loi: 'Lỗi', canh_bao: 'Cảnh báo', cho: 'Chờ chuyển', da_chuyen: 'Đã chuyển', huy: 'Đã hủy',
+  dang_nhan: 'Đang nhận ảnh', kiem: 'Cần kiểm mã', loi: 'Lỗi', canh_bao: 'Cảnh báo', cho: 'Chờ chuyển', da_chuyen: 'Đã chuyển', huy: 'Đã hủy',
 }
-const THU_TU_NHOM: NhomHs[] = ['dang_chup', 'kiem', 'loi', 'canh_bao', 'cho', 'da_chuyen', 'huy']
+const THU_TU_NHOM: NhomHs[] = ['dang_nhan', 'kiem', 'loi', 'canh_bao', 'cho', 'da_chuyen', 'huy']
 /** Nhóm của một hồ sơ cho nút lọc. */
 export function nhomHoSo(h: HoSoTt): NhomHs {
   if (h.trang_thai === 'huy') return 'huy'
   if (h.trang_thai === 'da_chuyen') return 'da_chuyen'
-  if (h.trang_thai === 'dang_chup') return 'dang_chup'
+  if (h.dang_nhan) return 'dang_nhan'
   if (h.muc === 'loi' || h.muc === 'kiem' || h.muc === 'canh_bao') return h.muc
   return 'cho'
 }
@@ -78,9 +82,9 @@ export function demNhom(ds: readonly HoSoTt[]): { nhom: NhomHs; ten: string; so:
   return THU_TU_NHOM.filter(n => dem.get(n)).map(n => ({ nhom: n, ten: TEN_NHOM[n], so: dem.get(n)! }))
 }
 
-/** Số trang lạ (tô cam, chỉ khi đã Hoàn tất): GCN khác 2 trang; GT 0 trang hoặc lẻ. */
+/** Số trang lạ (tô cam, trừ hồ sơ đang nhận ảnh): GCN khác 2 trang; GT 0 trang hoặc lẻ. */
 export function trangLa(h: HoSoTt): { gcn: boolean; gt: boolean } {
-  if (h.trang_thai === 'dang_chup') return { gcn: false, gt: false }
+  if (h.dang_nhan) return { gcn: false, gt: false }
   return { gcn: h.so_trang.GCN !== 2, gt: h.so_trang.GT === 0 || h.so_trang.GT % 2 === 1 }
 }
 
@@ -116,11 +120,11 @@ export function trangChoKhung(trang: readonly TrangTt[], anh: Record<string, str
 
 /** Câu dưới nút Chuyển: vì sao khóa, hoặc sẽ chuyển bao nhiêu. */
 export function cauChuyen(ds: DsTt, tich: boolean): { duoc: number; cau: string } {
-  const cho = ds.ho_so.filter(h => CHO.includes(h.trang_thai)).length
+  const cho = ds.ho_so.filter(h => (CHO.includes(h.trang_thai) || h.trang_thai === 'dang_chup') && !h.dang_nhan).length
   const duoc = tich ? ds.chuyen_khi_tich : ds.chuyen_ngay
-  const dangChup = ds.tong.dang_chup
-  const them = dangChup ? ` ${dangChup} hồ sơ đang chụp trên điện thoại (chưa Hoàn tất) không chuyển.` : ''
-  if (!cho) return { duoc: 0, cau: 'Chưa có hồ sơ chờ chuyển (điện thoại phải bấm Hoàn tất).' + them }
+  const dangNhan = ds.tong.dang_chup
+  const them = dangNhan ? ` ${dangNhan} hồ sơ đang nhận ảnh (2 phút sau ảnh cuối mới chuyển).` : ''
+  if (!cho) return { duoc: 0, cau: 'Chưa có hồ sơ chờ chuyển.' + them }
   if (!duoc) {
     return { duoc: 0, cau: ds.kiem.kiem && !tich
       ? `Còn ${ds.kiem.kiem} hồ sơ cần kiểm mã — sửa mã, hoặc tích ô dưới để chuyển cả hồ sơ chưa kiểm.` + them

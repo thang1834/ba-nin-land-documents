@@ -8,7 +8,9 @@ ghép PDF lúc chuyển (ocr/ingest.ghep_pdf), khóa so mã (config.khoa_ma_ho_s
 hàng gửi của Bá Nin Quét (BaNinSync) dùng nguyên được — `rev` là `phien_ban` của bản ghi.
 
 Trạng thái: dang_chup → (Hoàn tất) cho_chuyen → (Chuyển) da_chuyen | trung | loi_chuyen; hủy được khi chưa chuyển. Sửa mã / đổi thôn đưa
-hồ sơ trung / lỗi chuyển về cho_chuyen. Chuyển = ghép "<Mã> - GCN.pdf", "<Mã> - GT.pdf" vào kho tệp rồi xếp một việc OCR mỗi thôn cho máy
+hồ sơ trung / lỗi chuyển về cho_chuyen. Bỏ bước Hoàn tất (20/11/2026, người dùng: "chụp xong kiểm tra không vấn đề là xong rồi"): hồ sơ
+đang chụp cũng được kiểm lô và chuyển như hồ sơ chờ chuyển, trừ hồ sơ vừa nhận trang trong YEN_GIAY (dang_nhan — điện thoại có thể còn
+gửi tiếp); điện thoại gửi / xóa trang hồ sơ đã chuyển thì tự Thu hồi (OCR lại ở lần Chuyển sau). Lệnh Hoàn tất giữ cho app cũ. Chuyển = ghép "<Mã> - GCN.pdf", "<Mã> - GT.pdf" vào kho tệp rồi xếp một việc OCR mỗi thôn cho máy
 thợ (GĐ5) — máy thợ tải hai PDF về dau_vao/ho_so_quet/<thôn>/<Mã>/ và chạy Bước 4 như hồ sơ quét thường."""
 
 import hashlib
@@ -38,6 +40,7 @@ TEN_TRANG_THAI = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', '
                   'da_chuyen': 'Đã chuyển', 'huy': 'Đã hủy'}
 CHO = ('cho_chuyen', 'trung', 'loi_chuyen')      # đã Hoàn tất, chưa chuyển
 XONG = ('da_chuyen', 'huy')
+YEN_GIAY = 120                                   # hồ sơ đang chụp không nhận trang mới chừng này giây: coi như chụp xong, chuyển được
 THU_MUC_LAM_RO = '.lam_ro_gt'                    # bản làm rõ trang GT trong kho tệp (_duong_lam_ro) — tên chấm: kho_drive.tep_tren_dia bỏ qua
 LECH_THE = 0.08                                  # ảnh (đã nắn) lệch tỉ lệ thẻ 85,6 : 54 dưới 8 %: là tấm thẻ đã cắt (_la_the)
 
@@ -144,10 +147,30 @@ def cua_ai(ai, h):
         raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này (có thể đã bị xóa).')
 
 
+def dang_nhan(h, trang, bay_gio=None):
+    """Hồ sơ đang chụp vừa nhận trang (hoặc vừa tạo, chưa có trang) trong YEN_GIAY — điện thoại có thể còn gửi tiếp, chưa chuyển."""
+    if h.trang_thai != 'dang_chup':
+        return False
+    moc = max([t.tao_luc for t in trang if t.tao_luc] + ([h.tao_luc] if h.tao_luc else []), default=None)
+    return moc is not None and (bay_gio or datetime.now(timezone.utc)) - moc < timedelta(seconds=YEN_GIAY)
+
+
+def chua_chuyen(h):
+    """Hồ sơ kiểm lô / chuyển được: đã Hoàn tất chưa chuyển, hoặc đang chụp (bỏ bước Hoàn tất 20/11/2026)."""
+    return h.trang_thai == 'dang_chup' or h.trang_thai in CHO
+
+
 def kiem_ngay(cac, trang_cua):
-    """{id: [(mức, câu)]} của kiem_lo cho các hồ sơ của MỘT ngày (hồ sơ đã Hoàn tất chưa chuyển)."""
+    """{id: [(mức, câu)]} của kiem_lo cho các hồ sơ của MỘT ngày (hồ sơ chưa chuyển). Hồ sơ đang chụp kiểm như đã Hoàn tất (chưa có mã
+    thì cần kiểm, như hoan_tat)."""
     _, _, _, _, KL = loi()
-    return KL.kiem_lo([dict_kiem(h, trang_cua[h.id]) for h in cac])
+    ds = []
+    for h in cac:
+        d = dict_kiem(h, trang_cua[h.id])
+        if h.trang_thai == 'dang_chup':
+            d['trang_thai'], d['can_kiem'] = 'cho_chuyen', h.can_kiem or not h.ma
+        ds.append(d)
+    return KL.kiem_lo(ds)
 
 
 def ho_so_ngay(phien, dia_ban_id, ngay):
@@ -208,10 +231,16 @@ def _danh_so(phien, ho_so_id, loai):
     phien.flush()
 
 
-def _phai_dang_chup(h):
+def _mo_cho_dien_thoai(phien, ai, h):
+    """Điện thoại thêm / bớt trang (bỏ bước Hoàn tất 20/11/2026): hồ sơ chưa chuyển nào cũng nhận và về Đang chụp (chờ YEN_GIAY rồi
+    mới chuyển); hồ sơ đã chuyển thì tự Thu hồi trước — OCR lại ở lần Chuyển sau (thôn đang chạy OCR / ảnh đã dọn → 409 của thu_hoi);
+    đã hủy → 409."""
+    if h.trang_thai == 'huy':
+        raise LoiApi(409, 'khong_dang_chup', 'Hồ sơ đã hủy — chụp hồ sơ mới.')
+    if h.trang_thai == 'da_chuyen':
+        thu_hoi(phien, ai, h, tu_dong=True)
     if h.trang_thai != 'dang_chup':
-        raise LoiApi(409, 'khong_dang_chup', f'Hồ sơ đang ở trạng thái "{TEN_TRANG_THAI[h.trang_thai]}" — chỉ thêm / bớt trang khi hồ sơ '
-                                             'đang chụp (bấm Mở lại để chụp bổ sung).')
+        h.trang_thai = 'dang_chup'
 
 
 def _bia(phien, ho_so_id):
@@ -262,7 +291,7 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
     if may_tinh:
         _phai_sua_duoc(h, 'thêm / thay trang')
     else:
-        _phai_dang_chup(h)
+        _mo_cho_dien_thoai(phien, ai, h)
     bia_truoc = _hinh_bia(phien, h.id)
     try:
         jpeg, rong, cao = anh.chuan_hoa_anh(du_lieu)
@@ -314,6 +343,8 @@ def xoa_trang(phien, ai, h, trang_id):
     t = phien.get(M.TnTrang, trang_id)
     if t is None or t.ho_so_id != h.id:
         raise LoiApi(404, KHONG_CO, 'Trang này không còn trong hồ sơ.')
+    if h.trang_thai == 'da_chuyen':                  # điện thoại xóa trang hồ sơ máy chủ đã tự chuyển: thu hồi, OCR lại sau
+        _mo_cho_dien_thoai(phien, ai, h)
     if h.trang_thai in XONG:
         raise LoiApi(409, 'khong_dang_chup', f'Hồ sơ đã {TEN_TRANG_THAI[h.trang_thai].lower()} — không xóa trang được.')
     if h.trang_thai != 'dang_chup' and t.loai == 'GCN':
@@ -467,9 +498,11 @@ def doi_thon(phien, ai, h, thon):
 
 
 def hoan_tat(phien, ai, h):
-    if h.trang_thai in CHO:
-        return                                   # gửi lại lệnh Hoàn tất: không đổi gì
-    _phai_dang_chup(h)
+    """Lệnh của app cũ (bỏ bước Hoàn tất 20/11/2026 — không bắt buộc nữa)."""
+    if h.trang_thai in CHO or h.trang_thai == 'da_chuyen':
+        return                                   # gửi lại lệnh Hoàn tất / máy chủ đã tự chuyển: không đổi gì
+    if h.trang_thai == 'huy':
+        raise LoiApi(409, 'khong_dang_chup', 'Hồ sơ đã hủy.')
     if not phien.execute(select(func.count()).where(M.TnTrang.ho_so_id == h.id, M.TnTrang.loai == 'GCN')).scalar_one():
         raise LoiApi(422, 'can_gcn', 'Chưa có trang GCN — chụp bìa GCN trước khi Hoàn tất.')
     h.trang_thai, h.hoan_tat_luc, h.mo_lai = 'cho_chuyen', func.now(), False
@@ -529,7 +562,7 @@ def chep_gt(phien, ai, h, nguon_id):
     co_gt = phien.execute(select(func.count()).where(M.TnTrang.ho_so_id == h.id, M.TnTrang.loai == 'GT')).scalar_one()
     if co_gt and h.gt_chep_tu == nguon_id:
         return
-    _phai_dang_chup(h)
+    _mo_cho_dien_thoai(phien, ai, h)
     if co_gt:
         raise LoiApi(409, 'da_co_gt', 'Hồ sơ này đã có trang GT — xóa các trang GT đang có trước nếu muốn dùng GT của hồ sơ khác.')
     if nguon_id == h.id:
@@ -555,10 +588,10 @@ def chep_gt(phien, ai, h, nguon_id):
 
 
 def bo_sung(phien, ai, dia_ban_id):
-    """Hồ sơ hôm nay đã Hoàn tất mà chưa chuyển (chờ chuyển / trùng mã / lỗi chuyển) của MỌI điện thoại — để chụp bổ sung không cần ai
-    ở máy tính bấm Mở lại (như /api/ho-so/bo-sung của 8510): hồ sơ còn thiếu trước, rồi mới nhất trước."""
+    """Hồ sơ hôm nay chưa chuyển (đang chụp — bỏ bước Hoàn tất 20/11/2026 — / chờ chuyển / trùng mã / lỗi chuyển) của MỌI điện thoại —
+    để chụp bổ sung không cần ai ở máy tính bấm Mở lại (như /api/ho-so/bo-sung của 8510): hồ sơ còn thiếu trước, rồi mới nhất trước."""
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay == hom_nay(),
-                                               M.TnHoSo.trang_thai.in_(CHO)).order_by(M.TnHoSo.tao_luc.desc(), M.TnHoSo.id.desc())).scalars().all()
+                                               M.TnHoSo.trang_thai.in_(('dang_chup', *CHO))).order_by(M.TnHoSo.tao_luc.desc(), M.TnHoSo.id.desc())).scalars().all()
     cac = [x for x in cac if thay_duoc(ai, x)]
     trang_cua = cac_trang(phien, [x.id for x in cac])
     ds = [ra_khac(x, trang_cua[x.id], ai) for x in cac]
@@ -868,8 +901,9 @@ def chuyen(phien, kho, ai, dia_ban_id, ngay, ca_chua_kiem=False, chi_id=None, ng
     trang_cua = cac_trang(phien, [h.id for h in cac])
     kiem = kiem_ngay(cac, trang_cua)
     da_co = _da_co_ma(phien, dia_ban_id)
-    duoc = [h for h in cac if h.trang_thai == 'cho_chuyen' and (chi_id is None or h.id in chi_id) and thay_duoc(ai, h, nguoi)
-            and KL.chuyen_duoc(kiem.get(h.id, []), ca_chua_kiem)]
+    bay_gio = datetime.now(timezone.utc)
+    duoc = [h for h in cac if (h.trang_thai == 'cho_chuyen' or h.trang_thai == 'dang_chup' and not dang_nhan(h, trang_cua[h.id], bay_gio))
+            and (chi_id is None or h.id in chi_id) and thay_duoc(ai, h, nguoi) and KL.chuyen_duoc(kiem.get(h.id, []), ca_chua_kiem)]
     kiem_dang_ocr(phien, dia_ban_id, [h.thon for h in duoc if h.ma], 'gcn')
     ket_qua, theo_thon = [], {}
     for h in duoc:
@@ -884,6 +918,8 @@ def chuyen(phien, kho, ai, dia_ban_id, ngay, ca_chua_kiem=False, chi_id=None, ng
             except (OSError, ValueError, KhongCoTep) as e:
                 ly_do, tt = f'Không dựng được hồ sơ: {getattr(e, "strerror", None) or "thiếu ảnh trang trong kho tệp"}', 'loi_chuyen'
         truoc = h.trang_thai
+        if truoc == 'dang_chup':                    # không ai bấm Hoàn tất: chuyển là xong
+            h.hoan_tat_luc, h.mo_lai = func.now(), False
         if ly_do:
             h.trang_thai, h.chuyen = tt, {'luc': datetime.now(GIO_VN).isoformat(timespec='seconds'), 'ly_do': ly_do}
         else:
@@ -972,20 +1008,23 @@ def go_ket_qua_ocr(phien, dia_ban_id, ma, phien_ocr, ghi_chu, lan):
     return {'phien': po.ma, 'so_dong': so_dong}
 
 
-def thu_hoi(phien, ai, h):
+def thu_hoi(phien, ai, h, tu_dong=False):
     """Thu hồi hồ sơ ĐÃ CHUYỂN (kể cả đã OCR) về Chờ chuyển để sửa / chụp lại rồi chuyển lại — như /ho-so/thu-hoi của trang Tiếp nhận
     trên máy: việc OCR còn chờ thì bỏ hồ sơ khỏi việc (hết hồ sơ thì hủy việc); máy thợ đang OCR thôn đó → 409 dang_ocr; đã OCR thì gỡ
-    PDF khỏi hồ sơ quét của thôn và gỡ kết quả OCR khỏi phiên (go_ket_qua_ocr). Ảnh trang đã dọn → 409."""
+    PDF khỏi hồ sơ quét của thôn và gỡ kết quả OCR khỏi phiên (go_ket_qua_ocr). Ảnh trang đã dọn → 409. tu_dong: điện thoại gửi / xóa
+    trang hồ sơ đã chuyển (_mo_cho_dien_thoai) — câu lỗi và ghi chú dòng rà soát nói rõ."""
     config, ingest, _, _, _ = loi()
     if h.trang_thai != 'da_chuyen':
         raise LoiApi(409, 'chua_chuyen', f'Hồ sơ đang {TEN_TRANG_THAI[h.trang_thai].lower()} — chỉ thu hồi hồ sơ Đã chuyển.')
     cu = dict(h.chuyen or {})
     if cu.get('don_anh'):
-        raise LoiApi(409, 'da_don_anh', 'Ảnh trang của hồ sơ này đã được dọn — không thu hồi được; chụp hồ sơ mới.')
+        raise LoiApi(409, 'da_don_anh', 'Ảnh trang của hồ sơ này đã được dọn — không ' + ('sửa' if tu_dong else 'thu hồi')
+                     + ' được; chụp hồ sơ mới.')
     khoa_v = khoa_ocr(h.thon, 'gcn')
     dang = khoa_v and _viec_mo(phien, h.dia_ban_id, khoa_v, khoa_hang=True)
     if dang and dang.trang_thai == 'dang_lam':
-        raise LoiApi(409, 'dang_ocr', f'Thôn {h.thon} đang chạy OCR — chờ xong rồi thu hồi.', thon=[h.thon])
+        raise LoiApi(409, 'dang_ocr', f'Hồ sơ đã chuyển, thôn {h.thon} đang chạy OCR — chờ xong rồi '
+                     + ('gửi lại phần sửa.' if tu_dong else 'thu hồi.'), thon=[h.thon])
     v = phien.execute(select(M.Viec).where(M.Viec.id == cu['viec_id']).with_for_update()).scalar() if cu.get('viec_id') else None
     ket = {'luc': datetime.now(GIO_VN).isoformat(timespec='seconds'), 'viec_id': cu.get('viec_id'), 'phien': []}
     if v is not None and v.trang_thai == 'cho' and not (v.tham_so or {}).get('don_vi'):
@@ -1016,7 +1055,8 @@ def thu_hoi(phien, ai, h):
             ten_phien = None
         if ten_phien:
             luc = datetime.now(GIO_VN)
-            ghi_chu = f'Thu hồi ở trang Tiếp nhận hồ sơ {luc:%d/%m/%Y %H:%M} — hồ sơ được sửa / chụp lại rồi chuyển và OCR lại'
+            ghi_chu = (f'Điện thoại gửi phần sửa {luc:%d/%m/%Y %H:%M} — tự thu hồi, hồ sơ chuyển và OCR lại' if tu_dong else
+                       f'Thu hồi ở trang Tiếp nhận hồ sơ {luc:%d/%m/%Y %H:%M} — hồ sơ được sửa / chụp lại rồi chuyển và OCR lại')
             lan = {'thoi_gian': luc.isoformat(timespec='seconds'), 'go_ho_so': h.ma, 'ly_do': ghi_chu}
             g = go_ket_qua_ocr(phien, h.dia_ban_id, h.ma, ten_phien, ghi_chu, lan)
             if g:
