@@ -196,14 +196,71 @@ def test_goc_tu_do_gcn_mo_doi_khong_lay_mot_trang(nen):
     assert goc is None or goc[1][0] - goc[0][0] > 0.75
 
 
-def test_goc_khung_phai_nam_tren_giay():
-    """_goc_la_giay: góc khung bị kéo ra nền (dải nền sáng dính vào mặt nạ giấy — ảnh thật 19/11/2026) → bỏ."""
-    img = cv2.imdecode(np.frombuffer(_anh([NGHIENG]), np.uint8), cv2.IMREAD_COLOR)
-    lab = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 2), cv2.COLOR_BGR2LAB).astype('float32')
-    assert CG._goc_la_giay(lab, np.float64(NGHIENG))
-    lech = np.float64(NGHIENG)
-    lech[1] = [1860, 60]                                                 # góc phải trên ra tận mép khung, trên nền tối
-    assert not CG._goc_la_giay(lab, lech)
+SO = [[300, 360], [1580, 330], [1640, 2120], [260, 2170]]           # cuốn sổ mở đôi chụp hơi nghiêng
+CO = (1875, 2500)
+
+
+def _so_mo_doi(bia_do=False):
+    """Cuốn GCN mở đôi 840 × 1190 (tỉ lệ ~1,41): trang trên chữ, trang dưới chữ hoặc bìa đỏ."""
+    tren = cv2.resize(_to_giay(), (840, 595))
+    if bia_do:
+        duoi = np.full((595, 840, 3), (40, 30, 200), np.uint8)
+        cv2.circle(duoi, (420, 300), 120, (40, 200, 230), 10)
+    else:
+        duoi = cv2.resize(_to_giay(), (840, 595))
+    return np.concatenate([tren, duoi], 0)
+
+
+def _dan(anh, giay, goc):
+    """Nắn `giay` vào tứ giác `goc` trên `anh` (vẽ đè)."""
+    h, w = giay.shape[:2]
+    M = cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), np.float32(goc))
+    m = cv2.warpPerspective(np.full((h, w), 255, np.uint8), M, CO) > 127
+    anh[m] = cv2.warpPerspective(giay, M, CO)[m]
+    return anh
+
+
+def _ban_phim():
+    """Nền bàn phím laptop: tối, lưới phím xám đậm."""
+    W, H = CO
+    nen = np.full((H, W, 3), (28, 28, 30), np.uint8)
+    for y in range(80, H - 80, 150):
+        for x in range(60, W - 60, 150):
+            cv2.rectangle(nen, (x, y), (x + 120, y + 120), (52, 52, 55), -1)
+    return nen
+
+
+def _jpg(anh):
+    return cv2.imencode('.jpg', anh, [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes()
+
+
+def test_goc_tu_do_giay_khac_dinh_goc_so():
+    """Ảnh thật 20/11/2026: tờ giấy viết tay nằm sát góc dưới phải cuốn sổ, ra tận góc khung ảnh — cách cũ gộp hai tờ thành một khối,
+    một góc khung ra tận góc ảnh rồi bỏ. Nay khung vẫn đúng cuốn sổ."""
+    viet = np.full((900, 700, 3), (225, 228, 230), np.uint8)
+    for y in range(60, 860, 40):
+        cv2.line(viet, (40, y), (660, y), (90, 70, 60), 3)
+    anh = cv2.imdecode(np.frombuffer(_anh([]), np.uint8), cv2.IMREAD_COLOR)
+    anh = _dan(_dan(anh, viet, [[1400, 1900], [1875, 1880], [1875, 2500], [1420, 2500]]), _so_mo_doi(), SO)
+    goc = CG.goc_tu_do(_jpg(anh), 'GCN')
+    assert goc is not None and _gan(goc, SO, CO)
+
+
+@pytest.mark.parametrize('nen', [(60, 62, 58), (35, 45, 70)])
+def test_goc_tu_do_so_bia_do_lay_ca_cuon(nen):
+    """GCN cũ mở đôi: trang trắng + bìa đỏ (ảnh thật 20/11/2026 — cách cũ chỉ bắt nửa trang trắng rồi bỏ): khung cả cuốn."""
+    goc = CG.goc_tu_do(_anh([SO], nen=nen, giay=_so_mo_doi(bia_do=True)), 'GCN')
+    assert goc is not None and _gan(goc, SO, CO)
+
+
+def test_goc_tu_do_so_tren_ban_phim_laptop():
+    """Người dùng 20/11/2026: hay đặt GCN lên laptop rồi chụp — nền tối có lưới phím, mép thân máy sáng hơn. Chỉ có bàn phím (không
+    giấy): không đặt góc."""
+    anh = _ban_phim()
+    cv2.rectangle(anh, (0, 0), (CO[0] - 1, 40), (90, 90, 95), -1)
+    goc = CG.goc_tu_do(_jpg(_dan(anh, _so_mo_doi(), SO)), 'GCN')
+    assert goc is not None and _gan(goc, SO, CO)
+    assert CG.goc_tu_do(_jpg(_ban_phim()), 'GCN') is None
 
 
 def test_goc_tu_do_gt_the_tren_nen_va_anh_the_da_cat():
