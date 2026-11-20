@@ -188,7 +188,9 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     await t.traThua()
     const r = t.f.bang.map(x => [x.dien_tich, x.loai_dat, x.thoi_han, x.nguon_goc])
     expect(r).toEqual([['120,5', '', 'Lâu dài', NGUON_GOC_NONG_NGHIEP], ['75', '', '-/-', 'Nhận thừa kế']])   // Mục đích để trống lúc lưu giữ trống
-    expect(t.daGo()).toBe(true)                                                         // đơn có thay đổi — Lưu để in lại
+    expect(t.daGo()).toBe(false)                                                        // chỉ máy điền, chưa sửa gì: rời đơn không hỏi (20/11/2026)
+    t.f.bang[0]!.dien_tich = '121'
+    expect(t.daGo()).toBe(true)                                                         // người sửa một ô: hỏi lại
   })
 
   it('boDongTrongCuoi:bỏ dòng chưa nhập ở cuối bảng (chỉ có địa chỉ điền sẵn), giữ dòng trống ở giữa; không còn dòng nào → một dòng trống', () => {
