@@ -114,7 +114,9 @@ def test_ma_hoan_tat_mo_lai_rev_va_huy(may_khach, nv, dia_ban):
     assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi' and r.json()['hien_tai']['rev'] == 2
     ht = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/hoan-tat', headers=nv, json={'rev': 2}).json()
     assert ht['trang_thai'] == 'cho_chuyen' and ht['can_kiem'] and ht['muc'] == 'kiem'      # chưa có mã → cần kiểm
-    assert _trang(may_khach, nv, hs['id'], op='op-a-000002').json()['ma'] == 'khong_dang_chup'
+    r = _trang(may_khach, nv, hs['id'], op='op-a-000002')       # bỏ bước Hoàn tất (20/11/2026): đã Hoàn tất vẫn nhận trang, về Đang chụp
+    assert r.status_code == 200
+    assert may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv).json()['trang_thai'] == 'dang_chup'
     ma = may_khach.put(f'/api/v1/tiep-nhan/{hs["id"]}/ma', headers=nv, json={'ma': 'ab  12345678', 'boi': 'tay'}).json()
     assert ma['ma'] == 'ab 12345678' and not ma['can_kiem'] and ma['ma_nguon'] == 'tay'
     ml = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/mo-lai', headers=nv, json={}).json()
@@ -194,8 +196,10 @@ def test_danh_sach_kiem_lo_va_tim(may_khach, nv, dia_ban):
     theo = {h['id']: h for h in ds['ho_so']}
     assert theo[a['id']]['muc'] == 'loi' and theo[b['id']]['muc'] == 'loi'
     assert any('GT có 1 trang' in k['cau'] for k in theo[b['id']]['kiem'])
-    assert 'muc' not in theo[c['id']] and ds['tong']['dang_chup'] == 1 and ds['tong']['ho_so'] == 3
-    assert ds['kiem']['loi'] == 2 and ds['chuyen_ngay'] == 0
+    # đang chụp cũng được kiểm (bỏ bước Hoàn tất 20/11/2026): chưa có mã → cần kiểm; vừa nhận trang → dang_nhan
+    assert theo[c['id']]['muc'] == 'kiem' and theo[c['id']]['dang_nhan'] and not theo[a['id']]['dang_nhan']
+    assert ds['tong']['dang_chup'] == 1 and ds['tong']['ho_so'] == 3
+    assert ds['kiem']['loi'] == 2 and ds['kiem']['kiem'] == 1 and ds['chuyen_ngay'] == 0
     assert ds['cac_ngay'][0]['ngay'] == ds['hom_nay'] and ds['thon'] == ['Thôn Một', 'Thôn Hai']
     assert {h['id'] for h in may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/tim?tu=b1234', headers=nv).json()['ho_so']} \
         == {a['id'], b['id']}
@@ -538,10 +542,13 @@ def test_dung_gt_ho_so_khac_va_cho_bo_sung(may_khach, vao, nv, dia_ban):
     gt1 = [t for t in hs['trang'] if t['loai'] == 'GT'][0]['id']
     goc = may_khach.get(f'/api/v1/tiep-nhan/{dich["id"]}/trang/{gt1}/anh', headers=nv)          # cùng tệp với trang GT của nguồn
     assert goc.status_code == 200 and goc.content[:3] == b'\xff\xd8\xff'
-    # chụp bổ sung: hồ sơ đã Hoàn tất chưa chuyển của mọi máy, hôm nay
+    # chụp bổ sung: hồ sơ chưa chuyển (cả đang chụp — bỏ bước Hoàn tất 20/11/2026) của mọi máy, hôm nay
     bs = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/bo-sung', headers=nv).json()
-    assert [x['id'] for x in bs['ho_so']] == [nguon['id']] and bs['ho_so'][0]['thiet_bi'] == 'Điện thoại B'
-    assert not bs['ho_so'][0]['cua_toi'] and may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/bo-sung', headers=khac).json()['ho_so'][0]['cua_toi']
+    assert {x['id'] for x in bs['ho_so']} == {nguon['id'], khong_gt['id'], dich['id']}
+    x = next(x for x in bs['ho_so'] if x['id'] == nguon['id'])
+    assert x['thiet_bi'] == 'Điện thoại B' and not x['cua_toi']
+    assert next(x for x in may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/bo-sung', headers=khac).json()['ho_so']
+                if x['id'] == nguon['id'])['cua_toi']
     mo = may_khach.post(f'/api/v1/tiep-nhan/{nguon["id"]}/mo-lai', headers=nv, json={}).json()
     assert mo['trang_thai'] == 'dang_chup' and mo['mo_lai']
 

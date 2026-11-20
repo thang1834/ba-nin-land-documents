@@ -65,7 +65,7 @@ const KHOA_RONG = 'gtdd_tn_tt_rong'
 const NUT_THU = 'Thu gọn cột hồ sơ'
 const NUT_MO = 'Mở cột hồ sơ theo ngày'
 const cacNgay = computed(() => ds.value?.cac_ngay.map(n => ({ ...n, nhan: nhanNgay(n.ngay) })) ?? [])
-// Nút lọc trên danh sách (P1): bấm một nhóm (Đang chụp, Cần kiểm mã, …) → danh sách chỉ còn nhóm đó; bấm lại hoặc Tất cả → bỏ lọc. Đổi
+// Nút lọc trên danh sách (P1): bấm một nhóm (Đang nhận ảnh, Cần kiểm mã, …) → danh sách chỉ còn nhóm đó; bấm lại hoặc Tất cả → bỏ lọc. Đổi
 // ngày / địa bàn / người làm, hay nhóm hết hồ sơ → bỏ lọc. ↑ ↓ và Enter sang hồ sơ thiếu mã đi trong danh sách đang lọc.
 const loc = ref<NhomHs | ''>('')
 const nutLoc = computed(() => demNhom(ds.value?.ho_so ?? []))
@@ -300,8 +300,6 @@ usePhimTrang(() => [
     { nhan: 'Chụp GT (tripod)', kbds: ['F9'], chay: () => { if (chupDuoc.value) void chupTripod('GT') }, icon: bieuTuong('add_a_photo') },
   ] : []),
 ])
-const hoanTat = () => ct.value && ghi(() => trungTam.post(`${duong(ct.value!)}/hoan-tat`, { rev: ct.value!.rev }), 'Đã Hoàn tất hồ sơ')
-const moLai = () => ct.value && ghi(() => trungTam.post(`${duong(ct.value!)}/mo-lai`, { rev: ct.value!.rev }), 'Đã mở lại để chụp bổ sung')
 const xoay = (d: number) => ct.value && trangXem.value &&
   ghi(() => trungTam.post(`${duong(ct.value!)}/trang/${trangXem.value!.id}/xoay`, { do: d, rev: ct.value!.rev }))
 /** Xem trang `id` của hồ sơ đang chọn (sau khi sửa / chụp: trang vừa đổi chỗ / đổi loại / vừa thêm). */
@@ -470,7 +468,7 @@ onMounted(() => {
   hoiTripod = setInterval(() => { void napTripod() }, 4000)
   window.addEventListener('keydown', phimChup)
 })
-const chupDuoc = computed(() => !!tripod.value && ct.value?.trang_thai === 'dang_chup')
+const chupDuoc = computed(() => !!tripod.value && chuaChuyen.value)
 const dangChup = ref(false)
 async function chupTripod(loai: 'GCN' | 'GT', lai = false) {
   const h = ct.value
@@ -514,7 +512,6 @@ function phimChup(e: KeyboardEvent) {
 }
 
 const nhanLuuMa = computed(() => (ct.value?.can_kiem && ct.value.ma ? 'Xác nhận' : 'Lưu mã'))
-const nhanMoLai = computed(() => (ct.value?.trang_thai === 'dang_chup' ? 'Cho điện thoại khác chụp' : 'Mở lại để chụp'))
 const TIEU_DE_HOI = { huy: 'Hủy hồ sơ?', xoa_trang: 'Xóa trang?', chuyen: 'Chuyển vào OCR?', thu_hoi: 'Thu hồi hồ sơ đã chuyển?', don_anh: 'Dọn ảnh cũ?' }
 const dsHien = computed(() => ketQuaTim.value
   ?? (loc.value ? (ds.value?.ho_so ?? []).filter(h => nhomHoSo(h) === loc.value) : ds.value?.ho_so ?? []))
@@ -528,7 +525,7 @@ const nhanTrang = computed(() => {
 <template>
   <div class="flex flex-col gap-3">
     <!-- 19/11/2026 người dùng: không cần dòng "Đang nhận hồ sơ từ điện thoại" — chỉ báo khi mất kết nối; nút Ghép điện thoại vào khung chi
-         tiết, chỉ biểu tượng (cạnh Mở lại để chụp) -->
+         tiết, chỉ biểu tượng (20/11/2026: cùng hàng với mã) -->
     <div v-if="!ketNoi" class="flex flex-wrap items-center gap-3 text-sm">
       <span class="flex items-center gap-1.5">
         <span class="size-2 rounded-full bg-[var(--ui-warning)]" />
@@ -598,30 +595,13 @@ const nhanTrang = computed(() => {
         </template>
       </CotTheoNgay>
 
-      <!-- Chi tiết: hàng đầu cố định (dấu + trạng thái + người gửi · điện thoại · giờ, Ghép điện thoại luôn ở góc phải — 20/11/2026, P2) -->
+      <!-- Chi tiết. 20/11/2026 (người dùng): bỏ dòng trạng thái ở đầu khung — người gửi · điện thoại · giờ và Ghép điện thoại lên cùng hàng
+           với mã. Nút chỉ có biểu tượng, tên ở UTooltip + aria-label (19/11/2026). Một hàng: trái việc với mã (ô mã liền nút Lưu, Khoanh
+           vùng mã) hoặc mã đã chuyển; phải phần còn thiếu, người gửi, Hủy hồ sơ / Thu hồi, Ghép điện thoại. Bỏ Hoàn tất / Mở lại để chụp
+           (20/11/2026: bỏ bước Hoàn tất — máy chủ tự coi hồ sơ là xong khi 2 phút không nhận ảnh mới). -->
       <div class="tn-chi-tiet">
-        <div class="flex flex-wrap items-center gap-2">
-          <template v-if="ct">
-            <UIcon :name="bieuTuong(dauHoSo(ct).bieu_tuong)" :class="dauHoSo(ct).mau" class="size-4 shrink-0" />
-            <span class="text-sm font-medium">{{ ct.ten_trang_thai }}</span>
-            <UBadge v-if="ct.thieu" :label="ct.thieu" color="warning" variant="subtle" size="sm" />
-            <span class="text-xs text-muted">{{ [ct.nguoi_lam, ct.thiet_bi.ten, ct.gio].filter(Boolean).join(' · ') }}</span>
-          </template>
-          <span class="ml-auto" />
-          <UTooltip text="Ghép điện thoại">
-            <UButton :icon="bieuTuong('smartphone')" aria-label="Ghép điện thoại" color="neutral" variant="ghost" @click="moGhep" />
-          </UTooltip>
-        </div>
-        <p v-if="!ct" class="m-auto text-sm text-muted">Chọn một hồ sơ để xem</p>
-        <template v-else>
-          <ul v-if="ct.kiem?.length" class="text-xs">
-            <li v-for="k in ct.kiem" :key="k.cau" :class="k.muc === 'loi' ? 'text-error' : k.muc === 'kiem' ? 'text-warning' : 'text-muted'">{{ k.cau }}</li>
-          </ul>
-          <p v-if="ct.chuyen?.ly_do" class="text-xs text-error">{{ ct.chuyen.ly_do }}</p>
-          <!-- 19/11/2026 (người dùng: "sử dụng biểu tượng và tooltip component thay vì hiển thị chữ", rồi "sắp xếp lại các icon"): nút chỉ có
-               biểu tượng, tên ở UTooltip + aria-label. Một hàng: bên trái việc với mã (ô mã liền nút Lưu, Khoanh vùng mã), bên phải việc với
-               hồ sơ (Hoàn tất, Cho điện thoại khác chụp / Mở lại, vạch ngăn, Hủy hồ sơ) — cùng kiểu ghost như hàng nút dưới ảnh. -->
-          <div v-if="chuaChuyen" class="flex flex-wrap items-center gap-1">
+        <div class="flex flex-wrap items-center gap-1">
+          <template v-if="ct && chuaChuyen">
             <UFieldGroup>
               <UInput :id="ID_O_MA" v-model="oMa" placeholder="Mã hồ sơ (ví dụ AB 00305474)" class="w-64 font-mono" @update:model-value="daSuaMa = true"
                       @keydown.enter="luuMa" @keydown="phimOMa" />
@@ -633,30 +613,36 @@ const nhanTrang = computed(() => {
             <UTooltip v-if="goiY.length || ct.can_kiem" text="Khoanh vùng mã (khoanh quanh số phát hành)">
               <UButton :icon="bieuTuong('crop_free')" aria-label="Khoanh vùng mã" color="neutral" variant="ghost" @click="khoanhVungMa" />
             </UTooltip>
-            <span class="ml-auto" />
-            <UTooltip v-if="ct.trang_thai === 'dang_chup'" text="Hoàn tất">
-              <UButton :icon="bieuTuong('task_alt')" aria-label="Hoàn tất" color="neutral" variant="ghost" :disabled="dangGhi" @click="hoanTat" />
-            </UTooltip>
-            <UTooltip :text="nhanMoLai">
-              <UButton :icon="bieuTuong(ct.trang_thai === 'dang_chup' ? 'send_to_mobile' : 'lock_open')" :aria-label="nhanMoLai" color="neutral"
-                       variant="ghost" :disabled="dangGhi || (ct.trang_thai === 'dang_chup' && ct.mo_lai)" @click="moLai" />
-            </UTooltip>
-            <USeparator orientation="vertical" class="mx-1 h-5" />
-            <UTooltip text="Hủy hồ sơ">
-              <UButton :icon="bieuTuong('delete')" aria-label="Hủy hồ sơ" color="error" variant="ghost" :disabled="dangGhi" @click="hoi = 'huy'" />
-            </UTooltip>
-          </div>
+          </template>
+          <p v-else-if="ct" class="font-mono text-2xl">{{ ct.ma }}</p>
+          <span class="ml-auto" />
+          <template v-if="ct">
+            <UBadge v-if="ct.thieu" :label="ct.thieu" color="warning" variant="subtle" size="sm" />
+            <span class="text-xs text-muted">{{ [ct.nguoi_lam, ct.thiet_bi.ten, ct.gio].filter(Boolean).join(' · ') }}</span>
+            <template v-if="chuaChuyen">
+              <USeparator orientation="vertical" class="mx-1 h-5" />
+              <UTooltip text="Hủy hồ sơ">
+                <UButton :icon="bieuTuong('delete')" aria-label="Hủy hồ sơ" color="error" variant="ghost" :disabled="dangGhi" @click="hoi = 'huy'" />
+              </UTooltip>
+            </template>
+            <UButton v-else-if="ct.trang_thai === 'da_chuyen'" label="Thu hồi" :icon="bieuTuong('undo')" color="neutral" variant="outline" size="sm"
+                     :disabled="dangGhi || !!ct.chuyen?.don_anh" :title="ct.chuyen?.don_anh ? 'Ảnh đã dọn — không thu hồi được' : 'Đưa về Chờ chuyển'"
+                     @click="hoi = 'thu_hoi'" />
+          </template>
+          <UTooltip text="Ghép điện thoại">
+            <UButton :icon="bieuTuong('smartphone')" aria-label="Ghép điện thoại" color="neutral" variant="ghost" @click="moGhep" />
+          </UTooltip>
+        </div>
+        <p v-if="!ct" class="m-auto text-sm text-muted">Chọn một hồ sơ để xem</p>
+        <template v-else>
+          <ul v-if="ct.kiem?.length" class="text-xs">
+            <li v-for="k in ct.kiem" :key="k.cau" :class="k.muc === 'loi' ? 'text-error' : k.muc === 'kiem' ? 'text-warning' : 'text-muted'">{{ k.cau }}</li>
+          </ul>
+          <p v-if="ct.chuyen?.ly_do" class="text-xs text-error">{{ ct.chuyen.ly_do }}</p>
           <div v-if="chuaChuyen && goiY.length" class="flex flex-wrap items-center gap-1.5 text-xs">
             <span class="text-muted">Mã đọc từ bìa:</span>
             <UButton v-for="m in goiY" :key="m" :label="m" color="neutral" variant="soft" size="xs" class="font-mono" @click="chonGoiY(m)" />
           </div>
-          <div v-else-if="ct.trang_thai === 'da_chuyen'" class="flex flex-wrap items-center gap-2">
-            <p class="font-mono text-2xl">{{ ct.ma }}</p>
-            <UButton label="Thu hồi" :icon="bieuTuong('undo')" color="neutral" variant="outline" size="sm" class="ml-auto"
-                     :disabled="dangGhi || !!ct.chuyen?.don_anh" :title="ct.chuyen?.don_anh ? 'Ảnh đã dọn — không thu hồi được' : 'Đưa về Chờ chuyển'"
-                     @click="hoi = 'thu_hoi'" />
-          </div>
-          <p v-else-if="!chuaChuyen" class="font-mono text-2xl">{{ ct.ma }}</p>
 
           <ChamAnh v-if="cheDo && trangXem && chuaChuyen && (cheDo === 'vung' ? urlAnh : anhChuaNan)" :key="`${cheDo}/${trangXem.id}`"
                    :src="(cheDo === 'vung' ? urlAnh : anhChuaNan)!" :kieu="cheDo" :goc-dau="trangXem.goc_hien" :dang="dangCham"
