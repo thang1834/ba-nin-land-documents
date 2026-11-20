@@ -554,10 +554,12 @@ const nhanTrang = computed(() => {
                    nhan-tim="Tìm theo mã" nhan-tim-day-du="Tìm hồ sơ theo mã trên mọi ngày" :cac-ngay="cacNgay" :ngay-chon="ds?.ngay" don-vi="hồ sơ"
                    :so-ray="ds ? ds.ho_so.length : null" :cau-ray="ds ? `${ds.ho_so.length} hồ sơ ngày ${nhanNgay(ds.ngay)}` : undefined"
                    @chon-ngay="chonNgay">
-        <!-- 20/11/2026 (người dùng: "redesign lại ui phần này", chọn Một hàng): ô Người làm cùng hàng ô tìm, cùng cỡ, chỉ hiện tên -->
+        <!-- 20/11/2026 (người dùng: "redesign lại ui phần này", chọn Một hàng): ô Người làm cùng hàng ô tìm, cùng cỡ, chỉ hiện tên; tối đa
+             124 px để ô tìm (cột 300 px) còn ~148 px, hiện trọn "Tìm theo mã". Bề rộng đặt bằng lớp Tailwind: CSS scoped không bám được
+             vào phần tử gốc của USelect (đo trên banin.id.vn: max-width none, ô rộng 136 px theo chữ). -->
         <template #canh-tim>
           <USelect v-if="ds?.xem_tat_ca" v-model="nguoi" :items="luaChonNguoi" :icon="bieuTuong('group')" :aria-label="NHAN_NGUOI_LAM"
-                   class="tn-nguoi" :ui="{ content: 'min-w-56' }"
+                   class="min-w-24 max-w-[124px] shrink basis-2/5" :ui="{ content: 'min-w-56' }"
                    :title="`${NHAN_NGUOI_LAM}: xem, tìm và chuyển hồ sơ của mọi người hoặc của một người (số trong ngoặc: hồ sơ của ngày đang xem)`" />
         </template>
         <template #truoc-ds>
@@ -775,9 +777,6 @@ const nhanTrang = computed(() => {
 <style scoped>
 /* Cột hồ sơ + khung chi tiết cạnh nhau, cao vừa cửa sổ (caoCot); cửa sổ hẹp hơn 860 px thì xếp trên dưới như trang Nhập đơn */
 .tn-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
-/* ô Người làm cạnh ô tìm (cùng hàng): gọn, ô tìm giữ phần lớn bề rộng — cột 300 px mặc định thì ô tìm còn ~148 px, đủ hiện trọn
-   "Tìm theo mã" (bản đầu 42 % / tối đa 180 px cắt chữ gợi ý thành "Tìm theo r") */
-.tn-nguoi { flex: 0 1 40%; min-width: 96px; max-width: 124px; }
 .tn-chi-tiet { display: flex; flex: 1 1 0; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px;
   border: 1px solid var(--gtdd-vien); border-radius: 12px; }
 @media (max-width: 859px) {
