@@ -60,6 +60,18 @@ def _ma_cua(BD, sach):
     return lambda to, thua: BD.ma_to_thua(sach(to), sach(thua)) if to and thua else ''
 
 
+def dem_ngoai_ds(phien, db_id, cac):
+    """Số thửa trên các đơn `cac` KHÔNG có trong danh sách phân khai Bước 1 (cả xã) — dòng đáy cột Theo ngày của trang Nhập đơn (20/11/2026,
+    người dùng: "hiển thị thêm số lượng không trùng ds phân khai", chọn "Không có trong danh sách"). Thửa thiếu tờ hoặc số thửa cũng tính
+    (không ghép được). Địa bàn chưa có Bước 1 trên máy chủ → None (không hiện). Danh sách đọc qua ban_do.du_lieu (nhớ theo mốc)."""
+    BD, _, _, sach = loi()
+    dl = BDT.du_lieu(phien, db_id, '')
+    if not dl['dot']:
+        return None
+    ma_cua = _ma_cua(BD, sach)
+    return sum(1 for d in cac for t in thua_cua(d) if (ma_cua(t['to'], t['thua']) or None) not in dl['gd1'])
+
+
 def _ghi(phien, ai, db_id, dong):
     """Các dòng nhật ký quy chủ (core: cột Thông tin chủ, Cũ → Mới) → quy_chu_sua qua chỗ ghi chung của trang Bản đồ."""
     for d in dong:

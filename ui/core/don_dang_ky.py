@@ -219,11 +219,15 @@ def loai_dat_mac_dinh(mau, xa_moi=None):
     return {'xã': 'ONT', 'phường': 'ODT'}.get(cap)
 
 
+O_DIEN_SAN = ('dia_chi', 'thoi_han', 'nguon_goc')
+
+
 def cac_thua(d):
-    """Các dòng của bảng thửa (mẫu nhiều thửa) đã nhập: có ít nhất một ô có chữ NGOÀI ô địa chỉ. Lưới của trang điền sẵn địa chỉ thôn
-    đang chọn cho mọi dòng (11/11/2026, người dùng: "sao cột địa chỉ vẫn chưa tự fill vào vậy") nên dòng chỉ có địa chỉ là dòng chưa
-    nhập — không vào đơn, không tính vào tổng số thửa."""
-    return [t for t in (d.get('cac_thua') or []) if any(_gon(v) for k, v in t.items() if k != 'dia_chi')]
+    """Các dòng của bảng thửa (mẫu nhiều thửa) đã nhập: có ít nhất một ô có chữ NGOÀI các ô trang điền sẵn cho mọi dòng (O_DIEN_SAN) —
+    địa chỉ thôn đang chọn (11/11/2026, người dùng: "sao cột địa chỉ vẫn chưa tự fill vào vậy"), thời hạn + nguồn gốc mặc định (20/11/2026,
+    người dùng: "bên nhiều thửa chưa điền sẵn thời hạn…"). Dòng chỉ có các ô đó là dòng chưa nhập — không vào đơn, không tính vào tổng
+    số thửa."""
+    return [t for t in (d.get('cac_thua') or []) if any(_gon(v) for k, v in t.items() if k not in O_DIEN_SAN)]
 
 
 def _dat_giay_to(doc, giay_to):

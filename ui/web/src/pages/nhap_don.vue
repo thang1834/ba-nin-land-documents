@@ -117,7 +117,7 @@ const { cong, md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu
   chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo } = taoDon(laTrangWeb ? goiWeb(() => nl.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? '') : api, {
   baoDien: cau => thongBao(cau, 'success'),
   baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
-  baoNhapSua: luc => thongBao(`Đã mở lại các ô đang sửa dở của đơn này (lưu tạm lúc ${gioPhut(luc)}) — bấm Thôi sửa nếu muốn bỏ.`, 'info'),
+  baoNhapSua: luc => thongBao(`Đã mở lại các ô đang sửa dở của đơn này (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
   luonPhien: () => trenTt.value,
 })
 function gioPhut(luc: number) { return new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }
@@ -1009,26 +1009,12 @@ usePhimTrang(() => [
           <!-- Các ô trong một khung viền, tự cuộn, mép trên / dưới ngang khung xem trước (11/11/2026, người dùng: "đóng khung lại") -->
           <!-- Enter ở ô gõ sang ô kế, Shift + Enter ô trước (18/11/2026 — phim-nhap.ts: ô chọn và lưới nhiều thửa giữ phím của chúng) -->
           <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto" @keydown="khiPhimForm">
-          <div v-if="sua" class="nd-dang-sua">
-            <UIcon :name="bieuTuong('edit')" class="size-4 shrink-0" />
-            <span v-if="suaTt?.tu_dien_thoai" class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu lên máy chủ</b> để thay đơn cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại đã ghép, rồi bấm <b>Lưu lên máy chủ</b>.</template></span>
-            <span v-else-if="suaTt" class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu lên máy chủ</b> để thay đơn cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại đã ghép, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}.</template></span>
-            <span v-else class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình hoặc chọn ảnh chữ ký, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}, dòng báo cáo không đổi.</template></span>
-            <template v-if="!sua.co_chu_ky">
-              <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
-              <label class="nd-chon-tep" title="Ảnh JPG / PNG chỉ có chữ ký trên nền trắng (chụp hoặc quét rồi cắt sát chữ ký)">
-                <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="outline" size="xs" :loading="dangNap === 'chu_ky' && !moKy" as="span" />
-                <input type="file" accept="image/jpeg,image/png" aria-label="Chữ ký từ file" @change="napTep.chay('chu_ky', $event)">
-              </label>
-              <UButton v-if="!suaTt?.tu_dien_thoai" label="Ký bù" color="primary" size="xs" :disabled="!coChuKyMoi" :loading="kyBu.dang.value"
-                       :title="coChuKyMoi ? 'Thêm chữ ký vừa có vào đơn đã lưu (không lưu các ô đang sửa)' : 'Chưa có chữ ký — chọn ảnh chữ ký trước'" @click="kyBu.chay()" />
-            </template>
-            <UButton label="Thôi sửa" color="neutral" variant="outline" size="xs" title="Bỏ các thay đổi chưa lưu và về form trống (như Đơn mới)" @click="truocKhiBo(veDonMoi)" />
-            <!-- đơn điện thoại gửi (17/11/2026, lượt ba): máy chủ báo phần khác đơn máy tính / phần không đưa được vào form -->
-            <ul v-if="suaTt?.canh_bao?.length" class="w-full list-disc pl-5 text-[var(--gtdd-chu-phu)]">
-              <li v-for="c in suaTt.canh_bao" :key="c">{{ c }}</li>
-            </ul>
-          </div>
+          <!-- 20/11/2026 (người dùng chọn dải "Đơn đã lưu … sửa ô, chọn lại ảnh … Thôi sửa": "bỏ đi", rồi "nhớ chuyển các nút ra chỗ khác và
+               chỉ sử dụng icon thôi"): bỏ câu giải thích + Thôi sửa (= nút Đơn mới); nút ký của đơn chưa ký lên thanh nút khung xem trước.
+               Còn lại: cảnh báo của đơn điện thoại gửi (17/11/2026, lượt ba: phần khác đơn máy tính / không đưa được vào form). -->
+          <ul v-if="sua && suaTt?.canh_bao?.length" class="list-disc pl-5 text-[13px] text-[var(--gtdd-chu-phu)]">
+            <li v-for="c in suaTt.canh_bao" :key="c">{{ c }}</li>
+          </ul>
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
 
           <p class="mt-2 font-semibold">1. Người sử dụng đất</p>
@@ -1239,6 +1225,26 @@ usePhimTrang(() => [
                 </UTooltip>
               </template>
               <span class="flex-1" />
+              <!-- đang sửa đơn đã lưu CHƯA KÝ (20/11/2026 — trước ở dải "Đơn đã lưu …" trên form, có chữ): ký trên màn hình, chọn ảnh chữ ký,
+                   Ký bù (đơn trên máy; đơn điện thoại gửi thì Lưu lên máy chủ) — chỉ biểu tượng, tên ở chú thích rê chuột -->
+              <template v-if="sua && !sua.co_chu_ky">
+                <UTooltip :text="`${NUT_KY_MAN_HINH} — đơn này chưa ký`">
+                  <UButton :icon="bieuTuong('ky')" color="neutral" variant="ghost" :aria-label="NUT_KY_MAN_HINH" :disabled="!!dangNap" @click="moKy = true" />
+                </UTooltip>
+                <UTooltip :text="`${NUT_ANH_CHU_KY} — ảnh JPG / PNG chỉ có chữ ký trên nền trắng`">
+                  <label class="nd-chon-tep">
+                    <UButton :icon="bieuTuong('anh_chu_ky')" color="neutral" variant="ghost" :aria-label="NUT_ANH_CHU_KY" :loading="dangNap === 'chu_ky' && !moKy"
+                             as="span" />
+                    <input type="file" accept="image/jpeg,image/png" aria-label="Chữ ký từ file" @change="napTep.chay('chu_ky', $event)">
+                  </label>
+                </UTooltip>
+                <UTooltip v-if="!suaTt?.tu_dien_thoai"
+                          :text="coChuKyMoi ? `Ký bù — thêm chữ ký vừa có vào đơn đã lưu, đơn giữ ngày ${sua.ngay_don} (không lưu các ô đang sửa)` : 'Ký bù — chưa có chữ ký: ký trên màn hình hoặc chọn ảnh chữ ký trước'">
+                  <UButton :icon="bieuTuong('ky_bu')" :color="coChuKyMoi ? 'primary' : 'neutral'" :variant="coChuKyMoi ? 'solid' : 'ghost'" aria-label="Ký bù"
+                           :disabled="!coChuKyMoi" :loading="kyBu.dang.value" @click="kyBu.chay()" />
+                </UTooltip>
+                <USeparator orientation="vertical" class="mx-1 h-5" />
+              </template>
               <!-- 17/11/2026: nút Ghép điện thoại ở đây (trước đó nằm dưới ô tìm của cột đơn — người dùng: "chuyển sang góc phải gần nút
                    đổi chỗ 2 khung"); hộp mã QR vẫn của DonTrungTam -->
               <UTooltip v-if="trenTt" :text="NUT_GHEP_TEN">
@@ -1277,7 +1283,7 @@ usePhimTrang(() => [
                   </div>
                 </template>
               </UPopover>
-              <UTooltip :text="NUT_MOI" :kbds="PHIM_MOI">
+              <UTooltip :text="sua ? `${NUT_MOI} — thôi sửa đơn đã lưu, bỏ các thay đổi chưa lưu` : NUT_MOI" :kbds="PHIM_MOI">
                 <UButton :icon="bieuTuong('note_add')" color="neutral" variant="ghost" :aria-label="NUT_MOI" @click="truocKhiBo(veDonMoi)" />
               </UTooltip>
             </div>
@@ -1506,8 +1512,6 @@ usePhimTrang(() => [
 .nd-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
 .nd-khung--chi-cot { height: 60vh; }
 @media (max-width: 859px) { .nd-khung { flex-direction: column; } }
-.nd-dang-sua { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--gtdd-nen-phu); font-size: 13px;
-  line-height: 1.35; }
 /* ô Họ và tên / Số CCCD điền từ chữ in trên thẻ: nền vàng nhạt tới khi sửa hoặc bấm Đã so khớp */
 .nd-so-lai :deep(input) { background: color-mix(in srgb, #f59e0b 22%, transparent); }
 .nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }

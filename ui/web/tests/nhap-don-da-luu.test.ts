@@ -7,7 +7,7 @@ import {
   cauReChuot, conThieu, docRongCot, ghiRongCot, kepRongCot, KHOA_RONG_COT, nhanKhop, nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, RONG_COT_MAX, RONG_COT_MIN,
 } from '../src/components/nhap_don/da-luu'
 import {
-  boDongTrongCuoi, CAU_KHONG_FORM, dongTrong, KHAC_CU, mucMau, NGUON_GOC_DAT_O, NGUON_GOC_NONG_NGHIEP, quenDonNho, taoDon, type MacDinh, type MoDaLuu,
+  boDongTrongCuoi, CAU_KHONG_FORM, dongCoChu, dongTrong, KHAC_CU, mucMau, NGUON_GOC_DAT_O, NGUON_GOC_NONG_NGHIEP, quenDonNho, taoDon, type MacDinh, type MoDaLuu,
   type PhienDon,
 } from '../src/components/nhap_don/don'
 
@@ -170,7 +170,9 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect([t.f.thoi_han, t.f.nguon_goc, t.daGo()]).toEqual(['Lâu dài', NGUON_GOC_DAT_O, false])
     t.f.mau = 'nnN'
     await nextTick()
-    expect(t.f.bang.every(r => r.thoi_han === '' && r.nguon_goc === '')).toBe(true)   // bảng nhiều thửa: dòng chưa có tờ + thửa không điền
+    // bảng nhiều thửa: mọi dòng điền sẵn (20/11/2026, người dùng: "bên nhiều thửa chưa điền sẵn thời hạn…"), vẫn là chưa gõ, chưa là thửa
+    expect(t.f.bang.every(r => r.thoi_han === 'Lâu dài' && r.nguon_goc === NGUON_GOC_NONG_NGHIEP)).toBe(true)
+    expect([t.f.bang.some(dongCoChu), t.daGo()]).toEqual([false, false])
     t.f.mau = 'nn1'
     await nextTick()
     expect(t.f.nguon_goc).toBe(NGUON_GOC_NONG_NGHIEP)                                  // đổi sang nông nghiệp: không thu tiền
