@@ -63,8 +63,7 @@ def test_da_hoan_tat_phai_con_gcn_va_them_trang_tu_may_tinh(may_khach, nv, dia_b
     assert may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/hoan-tat', headers=nv, json={}).json()['trang_thai'] == 'cho_chuyen'
     r = _sua(may_khach, nv, hs['id'], t['id'], 'doi_loai')
     assert r.status_code == 422 and r.json()['ma'] == 'can_gcn'
-    # điện thoại không thêm trang vào hồ sơ đã Hoàn tất; trang Tiếp nhận (may_tinh) thì được — thay bìa bằng file
-    assert _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0001').status_code == 409
+    # trang Tiếp nhận (may_tinh) thay bìa bằng file: hồ sơ giữ Chờ chuyển
     r = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang', headers=nv, data={'loai': 'GCN', 'thay': str(t['id']), 'may_tinh': 'true'},
                        files={'anh': ('b.jpg', _jpeg((150, 160, 170)), 'image/jpeg')})
     assert r.status_code == 200, r.text
@@ -233,6 +232,64 @@ def _chuyen(kh, h, db_id, ngay):
     r = kh.post(f'/api/v1/dia-ban/{db_id}/tiep-nhan/chuyen', headers=h, json={'ngay': ngay})
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def _dang_chup_du(kh, h, db_id, ma):
+    """Hồ sơ điện thoại gửi đủ (2 GCN, 2 GT, mã) mà KHÔNG bấm Hoàn tất."""
+    hs = _tao(kh, h, db_id)
+    for i, loai in enumerate(('GCN', 'GCN', 'GT', 'GT')):
+        assert _trang(kh, h, hs['id'], loai, op=f'op-dc-{hs["id"]}-{i}', anh=_jpeg((200, 200 - i, 200))).status_code == 200
+    kh.put(f'/api/v1/tiep-nhan/{hs["id"]}/ma', headers=h, json={'ma': ma})
+    return hs
+
+
+def _lui_gio(phien, id_, giay=TN.YEN_GIAY + 5):
+    """Như thể trang cuối nhận từ `giay` giây trước."""
+    phien.execute(update(M.TnTrang).where(M.TnTrang.ho_so_id == id_).values(tao_luc=M.TnTrang.tao_luc - timedelta(seconds=giay)))
+    phien.execute(update(M.TnHoSo).where(M.TnHoSo.id == id_).values(tao_luc=M.TnHoSo.tao_luc - timedelta(seconds=giay)))
+    phien.commit()
+
+
+def test_chuyen_ho_so_dang_chup_khong_can_hoan_tat(may_khach, nv, dia_ban, phien, goi_y):
+    """Bỏ bước Hoàn tất (20/11/2026): hồ sơ đang chụp qua kiểm lô được chuyển; hồ sơ vừa nhận trang trong YEN_GIAY chờ lượt sau."""
+    cu, moi = _dang_chup_du(may_khach, nv, dia_ban.id, 'AB 30000001'), _dang_chup_du(may_khach, nv, dia_ban.id, 'AB 30000002')
+    _lui_gio(phien, cu['id'])
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan?ngay=hom-nay', headers=nv).json()
+    theo = {h['id']: h for h in ds['ho_so']}
+    assert theo[cu['id']]['trang_thai'] == 'dang_chup' and not theo[cu['id']]['dang_nhan']
+    assert theo[cu['id']]['muc'] in ('', 'canh_bao')     # ảnh thử một màu: chỉ lời nhắc chất lượng
+    assert theo[moi['id']]['dang_nhan'] and ds['chuyen_ngay'] == 1 and ds['tong']['dang_chup'] == 1
+    kq = _chuyen(may_khach, nv, dia_ban.id, ds['ngay'])
+    assert [(r['id'], r['ket_qua']) for r in kq['ket_qua']] == [(cu['id'], 'da_chuyen')]
+    h = phien.get(M.TnHoSo, cu['id'])
+    phien.refresh(h)
+    assert h.hoan_tat_luc is not None
+    assert _hs(may_khach, nv, moi['id'])['trang_thai'] == 'dang_chup'
+    # lệnh Hoàn tất của app cũ trên hồ sơ máy chủ đã tự chuyển: không lỗi, không đổi gì
+    r = may_khach.post(f'/api/v1/tiep-nhan/{cu["id"]}/hoan-tat', headers=nv, json={})
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'da_chuyen'
+
+
+def test_dien_thoai_gui_them_vao_ho_so_da_chuyen_tu_thu_hoi(may_khach, nv, dia_ban, phien, goi_y):
+    hs = _dang_chup_du(may_khach, nv, dia_ban.id, 'AB 40000001')
+    _lui_gio(phien, hs['id'])
+    kq = _chuyen(may_khach, nv, dia_ban.id, TN.hom_nay().isoformat())
+    vid = kq['viec'][0]['id']
+    assert _trang(may_khach, nv, hs['id'], 'GT', op='op-them-000001').status_code == 200
+    x = _hs(may_khach, nv, hs['id'])
+    assert x['trang_thai'] == 'dang_chup' and x['dang_nhan'] and x['so_trang']['GT'] == 3 and x['chuyen']['thu_hoi']['bo_khoi_viec']
+    v = phien.get(M.Viec, vid)
+    phien.refresh(v)
+    assert v.trang_thai == 'huy'                         # hồ sơ duy nhất của việc OCR đã bỏ ra
+    # điện thoại xóa trang của hồ sơ đã chuyển: cũng tự thu hồi
+    _lui_gio(phien, hs['id'])
+    _chuyen(may_khach, nv, dia_ban.id, TN.hom_nay().isoformat())
+    gt = [t['id'] for t in _hs(may_khach, nv, hs['id'])['trang'] if t['loai'] == 'GT'][-1]
+    assert may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{gt}', headers=nv).status_code == 200
+    assert _hs(may_khach, nv, hs['id'])['trang_thai'] == 'dang_chup'
+    # hồ sơ đã hủy: điện thoại không gửi thêm được
+    may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv)
+    assert _trang(may_khach, nv, hs['id'], 'GT', op='op-them-000002').json()['ma'] == 'khong_dang_chup'
 
 
 def test_thu_hoi_khi_viec_ocr_con_cho(may_khach, nv, dia_ban, phien, goi_y):
@@ -427,7 +484,6 @@ def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, ap
     dt2 = vao('nv@gmail.com', thiet_bi={'ten': 'Điện thoại hai', 'loai': 'android'})
     assert may_khach.post(f'{duong}/bat', headers=dt2, json={}).json()['thay'] == 'Điện thoại giá'
     assert may_khach.get(f'{duong}/lenh', headers=dt).json()['ma'] == 'bi_thay'
-    # hồ sơ đã Hoàn tất → không ra lệnh
-    may_khach.put(f'/api/v1/tiep-nhan/{hs["id"]}/ma', headers=nv, json={'ma': 'AB 55555555'})
-    may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/hoan-tat', headers=nv, json={})
+    # hồ sơ đã hủy → không ra lệnh (hồ sơ chưa chuyển nào cũng chụp tiếp được — bỏ bước Hoàn tất 20/11/2026)
+    may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv)
     assert may_khach.post(f'{duong}/chup', headers=nv, json={'ho_so_id': hs['id'], 'loai': 'GCN'}).json()['ma'] == 'khong_dang_chup'
