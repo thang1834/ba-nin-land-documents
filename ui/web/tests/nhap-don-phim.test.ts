@@ -91,7 +91,7 @@ function macDinh(dia_ban: string, dien_thoai = true): MacDinh {
 const phien = (id: string): PhienDon => ({ id, rev: 1, anh: {}, cccd: { so: '', ho_ten: '', nguon: '' }, dang_mo: true, du: false, co_cccd: false,
   chua_doc: false })
 const DA_LUU: MoDaLuu = { id: 'dl1', ma: 'AB 001', thon: 'Thôn 1', mau: 'dat_o', luu_luc: '18/11 09:00', phien: phien('p'.repeat(16)),
-  form: { ho_ten: 'Trần Thị Lưu', thua: '5', to: '2' } }
+  form: { ho_ten: 'Trần Thị Lưu', thua: '5', to: '2', thoi_han: 'Lâu dài', nguon_goc: 'Nhà nước giao đất' } }
 function may(md: MacDinh, daLuu: MoDaLuu = DA_LUU) {
   const moHoi: string[] = []
   let so = 0

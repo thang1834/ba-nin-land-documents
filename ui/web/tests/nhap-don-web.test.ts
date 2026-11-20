@@ -110,7 +110,7 @@ describe('Nhập đơn trên bản web', () => {
 
   it('bấm một đơn đã lưu: nạp ô nhập + phiên có ảnh đã lưu từ máy chủ, giữ ma_khach + phien_ban; Thôi sửa / Đơn mới → phiên mới, không dính ảnh đơn cũ', async () => {
     quenDonNho()
-    const goi = mayChuGia(() => json({ id: '9', ma: 'CHUACOGIAY_1_23_67', thon: 'Một', mau: 'dat_o', form: { mau: 'dat_o', ho_ten: 'Người Đã Lưu', thua: '67', to: '23' },
+    const goi = mayChuGia(() => json({ id: '9', ma: 'CHUACOGIAY_1_23_67', thon: 'Một', mau: 'dat_o', form: { mau: 'dat_o', ho_ten: 'Người Đã Lưu', thua: '67', to: '23', thoi_han: 'Lâu dài', nguon_goc: 'Nhà nước giao đất' },
       luu_luc: '2026-11-16 09:30', co_chu_ky: true, ngay_don: '16/11/2026', ma_khach: 'web-41', phien_ban: 3, phien: PHIEN_SUA }))
     const bao = vi.fn()
     const t = taoDonThu(goiWeb(() => 7, () => ''), { luonPhien: () => true, baoDien: bao, kho: null })
