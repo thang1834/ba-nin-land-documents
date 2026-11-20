@@ -38,6 +38,7 @@ import { catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNha
 import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
 } from '../components/ra_soat_ocr/bang-ho-so'
 import { apSuKienDong, CHE_DO_TRUNG_TAM, nguonMay, taoNguonTrungTam, type Bang, type DsPhien, type SuKienDong, type XungDot } from '../components/ra_soat_ocr/nguon'
+import { hauToNguoi, taoDangLam, theoHoSoLam, theoPhien, type NguoiDangLam, type ViTriLam } from '../components/ra_soat_ocr/dang-lam'
 
 const cong = ref<LoiApi | null>(null)
 const loi = ref('')
@@ -222,6 +223,32 @@ const view = computed(() => (bang.value ? locDong(bang.value.dong, boLoc) : []))
 const idx = computed(() => chiSoDong(view.value, curId.value, viTriCu.value))
 const dong = computed<DongRs | null>(() => view.value[idx.value] ?? null)
 watch(dong, d => { if (d) { curId.value = d._id; viTriCu.value = idx.value } })
+
+// ---------------------------------------------------------------- ai đang làm hồ sơ nào (máy chủ trung tâm, 20/11/2026)
+// Người KHÁC đang mở trang Rà soát OCR ở cùng địa bàn: tên hiện sau nhãn ô Phiên / Hồ sơ (" · 👤 An"), nhóm hình tròn chữ cái ở thanh
+// trạng thái (người trong phiên đang xem), nhãn vàng "An cũng đang mở hồ sơ này" cạnh nút vấn đề. Chỉ để biết, không khóa — components/
+// ra_soat_ocr/dang-lam.ts.
+const dangLam = ref<NguoiDangLam[]>([])
+const viTriLam = computed<ViTriLam | null>(() => (trenTrungTam.value && bang.value?.phien_id !== undefined && dong.value
+  ? { phien_ocr_id: bang.value.phien_id, bang: bang.value.bang, ma_ho_so: dong.value._ma_ho_so, ma_dong: dong.value._id } : null))
+const dl = taoDangLam({ diaBanId: () => (trenTrungTam.value ? diaBanTt.value : null), viTri: () => viTriLam.value, nhan: ds => { dangLam.value = ds } })
+watch(trenTrungTam, co => (co ? dl.batDau() : dl.dung()), { immediate: true })
+watch(() => `${diaBanTt.value}|${JSON.stringify(viTriLam.value)}`, () => dl.guiNgay())
+const nguoiPhien = computed(() => theoPhien(dangLam.value))
+const nguoiHoSo = computed(() => (bang.value ? theoHoSoLam(dangLam.value, bang.value.phien, bang.value.bang) : new Map<string, string[]>()))
+const cungHoSo = computed(() => (dong.value ? nguoiHoSo.value.get(dong.value._ma_ho_so) ?? [] : []))
+// người khác trong phiên + bảng đang xem, mỗi người một hình tròn (hai tab: gộp hồ sơ) — nhóm hình tròn ở thanh trạng thái
+const nguoiTrongBang = computed(() => {
+  const m = new Map<number, { id: number; ten: string; ho_so: string[] }>()
+  for (const n of dangLam.value) {
+    if (n.phien !== bang.value?.phien || n.bang !== bang.value?.bang) continue
+    const x = m.get(n.nguoi_dung_id) ?? m.set(n.nguoi_dung_id, { id: n.nguoi_dung_id, ten: n.ten, ho_so: [] }).get(n.nguoi_dung_id)!
+    if (!x.ho_so.includes(n.ma_ho_so)) x.ho_so.push(n.ma_ho_so)
+  }
+  return [...m.values()]
+})
+const cauTrongBang = computed(() => nguoiTrongBang.value.map(n => `${n.ten} — hồ sơ ${n.ho_so.join(', ')}`).join(' · '))
+
 const hoSo = computed(() => theoHoSo(view.value))
 // 12/11/2026: mã hồ sơ có trong danh sách đã làm (Biểu 1 — Bước 5 không xuất) → hậu tố "· đã làm" ở ô Hồ sơ + nhãn nhỏ cạnh dòng đang
 // mở; chỉ hiển thị, không tự đặt Loại bỏ (người kiểm quyết)
@@ -230,7 +257,8 @@ const maDaLam = computed(() => new Set((bang.value?.da_lam?.ma ?? []).map(([m]) 
 const daLamDong = computed(() => (dong.value && maDaLam.value.has(dong.value._ma_ho_so)
   ? `Có trong ${bang.value?.da_lam?.ten} (đã làm) — Bước 5 không xuất` : null))
 const luaChonHoSo = computed(() => [...hoSo.value].map(([ma, ii]) => ({
-  label: nhanHoSo(ma, ii.map(i => view.value[i]!), ma === dong.value?._ma_ho_so, maDaLam.value.has(ma)), value: ma })))
+  label: nhanHoSo(ma, ii.map(i => view.value[i]!), ma === dong.value?._ma_ho_so, maDaLam.value.has(ma), hauToNguoi(nguoiHoSo.value.get(ma))),
+  value: ma })))
 // 12/11/2026: dòng còn nháp chưa lưu (dòng đang mở: form khác bảng; dòng khác: có mục trong kho nháp) mang hậu tố "✎ chưa lưu"
 const luaChonDong = computed(() => (dong.value ? (hoSo.value.get(dong.value._ma_ho_so) ?? []) : []).map(i => view.value[i]!).map(r => ({
   label: nhanDong(r, r._id === dong.value!._id ? dangSua.value : nhapKhac.value.has(r._id)), value: r._id })))
@@ -901,10 +929,11 @@ function canhBaoRoi(e: BeforeUnloadEvent) {
 // chuyển trang trong ứng dụng khi còn ô chưa lưu: hỏi lại (bản nháp không giữ khi rời trang)
 useHoiRoiTrang(() => cauRoiTrang(dsChuaLuu.value))
 onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
-onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); tatNghe(); nguonTt.dong() })
+onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); tatNghe(); nguonTt.dong(); dl.dung() })
 
 const DS_TT: string[] = [...TRANG_THAI]
-const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({ label: (p.ten || p.ma) + (p.xong ? '' : ' (đang chạy / dở dang)'), value: p.ma })))
+const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({
+  label: (p.ten || p.ma) + (p.xong ? '' : ' (đang chạy / dở dang)') + hauToNguoi(nguoiPhien.value.get(p.ma)), value: p.ma })))
 const luaChonBang = computed(() => (ds.value?.phien.find(p => p.ma === phien.value)?.bang ?? []).map(t => ({ label: t, value: t })))
 const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
 </script>
@@ -961,6 +990,12 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
           <UTooltip :text="`${tk.chua} dòng chưa kiểm`">
             <UBadge :label="`${tk.chua}`" :icon="bieuTuong('radio_button_unchecked')" :color="tk.chua ? 'warning' : 'neutral'"
                     variant="subtle" class="flex-none rounded-full" :aria-label="`${tk.chua} chưa kiểm`" />
+          </UTooltip>
+          <!-- 20/11/2026: người khác đang làm trong phiên này (chữ cái đầu tên; rê chuột: ai — hồ sơ nào) -->
+          <UTooltip v-if="nguoiTrongBang.length" :text="`Đang làm: ${cauTrongBang}`">
+            <UAvatarGroup :max="3" size="xs" class="flex-none" tabindex="0" :aria-label="`Đang làm: ${cauTrongBang}`">
+              <UAvatar v-for="n in nguoiTrongBang" :key="n.id" :alt="n.ten" />
+            </UAvatarGroup>
           </UTooltip>
         </div>
         <!-- nút biểu tượng của trang (19/11/2026 người dùng: "chuyển các button này lên dòng cùng dòng với phiên/Hồ sơ/Dòng"); đứng ngay sau
@@ -1048,7 +1083,7 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                   <div class="flex flex-wrap items-center gap-2">
                     <!-- 19/11/2026 người dùng bỏ dòng "Hồ sơ <mã> · n dòng"; khoảng trống giữ các nút bên phải -->
                     <!-- 20/11/2026 người dùng: nút "N vấn đề" xuống hàng này (trước là hàng chip dưới ô Phiên), rê chuột hiện tooltip -->
-                    <ChipVanDe :issues="dong._issues" :da-lam="daLamDong" />
+                    <ChipVanDe :issues="dong._issues" :da-lam="daLamDong" :cung-lam="cungHoSo" />
                     <span class="flex-1" />
                     <UTooltip :text="kieuBang === 'doc' ? 'Bảng ngang — mỗi dòng hồ sơ một hàng' : 'Bảng dọc — mỗi dòng hồ sơ một cột, mỗi cột Excel một hàng'">
                       <UButton :icon="bieuTuong(kieuBang === 'doc' ? 'table_rows' : 'view_column')" color="neutral" variant="outline" size="sm"
@@ -1096,8 +1131,8 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                 </div>
                 <div v-else class="flex h-full min-h-0 flex-col gap-2">
                   <!-- chế độ Form không có hàng nút Bảng ngang: nút vấn đề đứng riêng một hàng đầu khung trái, chỉ khi có -->
-                  <div v-if="dong._issues.length || daLamDong" class="flex flex-wrap items-center gap-2">
-                    <ChipVanDe :issues="dong._issues" :da-lam="daLamDong" />
+                  <div v-if="dong._issues.length || daLamDong || cungHoSo.length" class="flex flex-wrap items-center gap-2">
+                    <ChipVanDe :issues="dong._issues" :da-lam="daLamDong" :cung-lam="cungHoSo" />
                   </div>
                   <div ref="khungForm" class="min-h-0 flex-1 overflow-auto rounded-xl border border-[var(--gtdd-vien)]">
                     <FormDong v-model:nhap="nhap" :dong="dong" :bo-cuc="dong.la_dong_don ? bang.bo_cuc.don : bang.bo_cuc.thuong" :ten-cot="bang.ten_cot"

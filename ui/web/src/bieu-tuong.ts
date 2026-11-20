@@ -122,6 +122,7 @@ export const BIEU_TUONG = {
   crop: 'material-symbols-light:crop',                             // Tiếp nhận: chỉnh 4 góc trang
   reset_image: 'material-symbols-light:reset-image',               // Tiếp nhận: lấy lại ảnh gốc
   ky: 'material-symbols-light:signature',                           // trang Chụp CCCD, ký (18/11/2026)
+  group: 'material-symbols-light:group-outline',                   // Rà soát OCR: người khác cũng đang mở hồ sơ (20/11/2026)
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG
