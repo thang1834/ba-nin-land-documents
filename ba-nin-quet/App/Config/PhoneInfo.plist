@@ -39,9 +39,9 @@
 	<true/>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.stephhoang.smartdoc.phone.drive-auto</string>
-		<string>com.stephhoang.smartdoc.phone.sync</string>
-		<string>com.stephhoang.smartdoc.phone.sync-charging</string>
+		<string>com.thangdz1834.banin.drive-auto</string>
+		<string>com.thangdz1834.banin.sync</string>
+		<string>com.thangdz1834.banin.sync-charging</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
