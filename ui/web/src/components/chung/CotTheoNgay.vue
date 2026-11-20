@@ -4,7 +4,7 @@
 // cuộn riêng tối đa 30 % cột), danh sách (slot mặc định, cuộn riêng), dòng đáy (slot `day`), khe kéo đổi độ rộng ở mép phải (nhớ `khoaRong`,
 // nhấp đúp về mặc định — nhap_don/da-luu.ts). Cột cao theo khung bên cạnh (flex stretch), nội dung đặt tuyệt đối nên danh sách dài cuộn
 // bên trong, không đẩy cao cả trang. Cửa sổ hẹp hơn 860 px: cột nằm trên, cao 300 px, không có khe.
-// Slot: `tren` (dưới ô tìm: nút, ô Người làm…), `truoc-ds` (trên danh sách: nút lọc), mặc định (các hàng — lớp dl-hang / dl-mo / dl-ten …
+// Slot: `canh-tim` (cùng hàng ô tìm, trước nút thu gọn — ô Người làm của trang Tiếp nhận, 20/11/2026), `tren` (dưới ô tìm: nút…), `truoc-ds` (trên danh sách: nút lọc), mặc định (các hàng — lớp dl-hang / dl-mo / dl-ten …
 // ở CSS dưới), `day`, `sau` (hộp thoại). CSS không scoped vì hàng nằm trong slot của trang dùng cột; mọi lớp có tiền tố `dl-`.
 import { ref } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
@@ -67,6 +67,7 @@ defineExpose({ goc, thu, datThu })
     <div v-else class="dl-trong">
       <div class="flex items-center gap-1">
         <UInput v-model="tim" :icon="bieuTuong('search')" :placeholder="nhanTim" :aria-label="nhanTimDayDu" :title="cauTim" class="dl-tim min-w-0 flex-1" />
+        <slot name="canh-tim" />
         <UTooltip :text="nutThu">
           <UButton :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="nutThu" @click="datThu(true)" />
         </UTooltip>
