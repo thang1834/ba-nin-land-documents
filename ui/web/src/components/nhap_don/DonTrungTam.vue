@@ -75,6 +75,18 @@ const mucNguoi = computed(() => [luaChonNguoi.value.map(m => ({
   label: m.label, type: 'checkbox' as const, checked: nguoi.value === m.value, onSelect: () => { nguoi.value = m.value },
 }))])
 const tenNguoiChon = computed(() => luaChonNguoi.value.find(m => m.value === nguoi.value)?.label ?? 'Mọi người')
+// Số liệu ở dòng đáy cột (biểu tượng + số — 20/11/2026): đơn, thửa luôn hiện; thiếu CCCD, chưa ký, ngoài DS phân khai chỉ khi > 0.
+const soLieu = computed(() => {
+  const t = ds.value?.tong
+  if (!t) return []
+  return [
+    { ten: 'don', bieu_tuong: 'description', so: t.don, cau: `${t.don} đơn`, cam: false },
+    { ten: 'thua', bieu_tuong: 'grid_on', so: t.thua, cau: `${t.thua} thửa`, cam: false },
+    { ten: 'cccd', bieu_tuong: 'id_card', so: t.thieu_cccd, cau: `${t.thieu_cccd} đơn thiếu CCCD`, cam: true },
+    { ten: 'ky', bieu_tuong: 'ky', so: t.thieu_chu_ky, cau: `${t.thieu_chu_ky} đơn chưa ký`, cam: true },
+    { ten: 'ngoai', bieu_tuong: 'wrong_location', so: t.ngoai_ds ?? 0, cau: `${t.ngoai_ds ?? 0} thửa ngoài danh sách phân khai Bước 1`, cam: true },
+  ].filter(m => !m.cam || m.so > 0)
+})
 const tenNguoiLoc = computed(() => ds.value?.nguoi_lam?.find(n => String(n.id) === nguoi.value)?.ten ?? '')
 
 function baoLoi(e: unknown) {
@@ -288,13 +300,16 @@ function mucChuotPhai(d: DonTt) {
     <template #day>
       <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn trên mọi ngày</template>
       <template v-else-if="ds">
-        <span>{{ ds.tong.don }} đơn · {{ ds.tong.thua }} thửa</span>
-        <span v-if="ds.tong.thieu_cccd" class="thieu">thiếu CCCD: {{ ds.tong.thieu_cccd }}</span>
-        <span v-if="ds.tong.thieu_chu_ky" class="thieu">chưa ký: {{ ds.tong.thieu_chu_ky }}</span>
-        <!-- 20/11/2026 (người dùng: "hiển thị thêm số lượng không trùng ds phân khai"): thửa trên đơn của ngày không có trong danh sách
-             phân khai Bước 1 (máy chủ: chu_don.dem_ngoai_ds; địa bàn chưa có Bước 1 → không hiện) -->
-        <span v-if="ds.tong.ngoai_ds" class="thieu" :title="`${ds.tong.ngoai_ds} thửa trên đơn của ngày không có trong danh sách phân khai Bước 1`">
-          ngoài DS phân khai: {{ ds.tong.ngoai_ds }}</span>
+        <!-- 20/11/2026 (người dùng: "có thể dùng icon thay vì text"): số liệu của ngày là biểu tượng + số, tên ở chú thích rê chuột (soLieu);
+             thiếu CCCD / chưa ký / ngoài DS phân khai (thửa trên đơn không có trong danh sách phân khai Bước 1 — chu_don.dem_ngoai_ds) tô
+             cam, chỉ hiện khi > 0 -->
+        <span class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums">
+          <UTooltip v-for="m in soLieu" :key="m.ten" :text="m.cau">
+            <span class="inline-flex items-center gap-0.5" :class="{ thieu: m.cam }" :aria-label="m.cau">
+              <UIcon :name="bieuTuong(m.bieu_tuong)" class="size-4 shrink-0" />{{ m.so }}
+            </span>
+          </UTooltip>
+        </span>
         <span class="flex gap-1">
           <UTooltip :text="cauIn">
             <UButton :icon="bieuTuong('print')" color="neutral" variant="ghost" size="xs" aria-label="In cả ngày" :disabled="!ds.ds.length"
