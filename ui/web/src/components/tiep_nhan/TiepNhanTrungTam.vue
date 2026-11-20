@@ -521,6 +521,13 @@ const nhanNutChuyen = computed(() => {
   const so = ds.value?.chuyen_ngay ?? 0
   return so ? `Chuyển ${so} hồ sơ vào OCR` : coChoChuyen.value ? 'Chuyển vào OCR' : 'Chưa có hồ sơ chờ chuyển'
 })
+const soLieu = computed(() => {
+  const t = ds.value?.tong
+  return t ? [
+    { ten: 'ho_so', bieu_tuong: 'folder', so: t.ho_so, cau: `${t.ho_so} hồ sơ` },
+    { ten: 'trang', bieu_tuong: 'description', so: t.trang, cau: `${t.trang} trang ảnh` },
+  ] : []
+})
 const nhanLuuMa = computed(() => (ct.value?.can_kiem && ct.value.ma ? 'Xác nhận' : 'Lưu mã'))
 const TIEU_DE_HOI = { huy: 'Hủy hồ sơ?', xoa_trang: 'Xóa trang?', chuyen: 'Chuyển vào OCR?', thu_hoi: 'Thu hồi hồ sơ đã chuyển?', don_anh: 'Dọn ảnh cũ?' }
 const dsHien = computed(() => ketQuaTim.value
@@ -600,7 +607,14 @@ const nhanTrang = computed(() => {
           <!-- 20/11/2026 (người dùng chọn "Nút to ghi số"): số liệu + ⋯ một dòng, nút chính rộng hết cột ghi số hồ sơ sẽ chuyển -->
           <div v-else-if="ds" class="flex w-full flex-col gap-1.5 pb-1.5">
             <div class="flex items-center justify-between gap-2 text-xs text-muted">
-              <span class="tabular-nums">{{ ds.tong.ho_so }} hồ sơ · {{ ds.tong.trang }} trang</span>
+              <!-- 20/11/2026 (người dùng: "sử dụng icon như bên nhap_don"): biểu tượng + số, tên ở chú thích rê chuột -->
+              <span class="flex items-center gap-x-2.5 tabular-nums">
+                <UTooltip v-for="m in soLieu" :key="m.ten" :text="m.cau">
+                  <span class="inline-flex items-center gap-0.5" :aria-label="m.cau">
+                    <UIcon :name="bieuTuong(m.bieu_tuong)" class="size-4 shrink-0" />{{ m.so }}
+                  </span>
+                </UTooltip>
+              </span>
               <UDropdownMenu :items="MUC_THEM">
                 <UButton :icon="bieuTuong('more_horiz')" color="neutral" variant="ghost" size="xs" aria-label="Thêm" :disabled="dangGhi" />
               </UDropdownMenu>
@@ -643,9 +657,12 @@ const nhanTrang = computed(() => {
                 <UButton :icon="bieuTuong('delete')" aria-label="Hủy hồ sơ" color="error" variant="ghost" :disabled="dangGhi" @click="hoi = 'huy'" />
               </UTooltip>
             </template>
-            <UButton v-else-if="ct.trang_thai === 'da_chuyen'" label="Thu hồi" :icon="bieuTuong('undo')" color="neutral" variant="outline" size="sm"
-                     :disabled="dangGhi || !!ct.chuyen?.don_anh" :title="ct.chuyen?.don_anh ? 'Ảnh đã dọn — không thu hồi được' : 'Đưa về Chờ chuyển'"
-                     @click="hoi = 'thu_hoi'" />
+            <!-- 20/11/2026 (người dùng: "chỉ dùng icon"): Thu hồi chỉ còn biểu tượng như các nút khác của hàng -->
+            <UTooltip v-else-if="ct.trang_thai === 'da_chuyen'"
+                      :text="ct.chuyen?.don_anh ? 'Ảnh đã dọn — không thu hồi được' : 'Thu hồi — đưa về Chờ chuyển'">
+              <UButton :icon="bieuTuong('undo')" aria-label="Thu hồi" color="neutral" variant="ghost"
+                       :disabled="dangGhi || !!ct.chuyen?.don_anh" @click="hoi = 'thu_hoi'" />
+            </UTooltip>
           </template>
           <UTooltip text="Ghép điện thoại">
             <UButton :icon="bieuTuong('smartphone')" aria-label="Ghép điện thoại" color="neutral" variant="ghost" @click="moGhep" />
