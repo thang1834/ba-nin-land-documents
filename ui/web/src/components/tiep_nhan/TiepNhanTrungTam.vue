@@ -57,6 +57,11 @@ const NHAN_NGUOI_LAM = 'Người làm'
 const nguoi = ref(MOI_NGUOI)
 const luaChonNguoi = computed(() => luaChonNguoiLam(ds.value?.nguoi_lam))
 const thamNguoi = computed(() => thamNguoiLam(nguoi.value))
+// Mục xổ của nút Người làm (đánh dấu người đang chọn) và tên đang chọn cho chú thích rê chuột.
+const mucNguoi = computed(() => [luaChonNguoi.value.map(m => ({
+  label: m.label, type: 'checkbox' as const, checked: nguoi.value === m.value, onSelect: () => { nguoi.value = m.value },
+}))])
+const tenNguoiChon = computed(() => luaChonNguoi.value.find(m => m.value === nguoi.value)?.label ?? 'Mọi người')
 // 20/11/2026 (kế hoạch UI/UX trang Tiếp nhận, P3): cột trái = components/chung/CotTheoNgay.vue như trang Nhập đơn — ô tìm, các ngày, hồ sơ
 // của ngày, dòng đáy cùng một cột (trước là hai cột Theo ngày · hồ sơ riêng), thu gọn được (nhớ `gtdd_tn_tt_thu` như trước), kéo khe đổi
 // độ rộng (nhớ riêng `gtdd_tn_tt_rong`, mặc định 300 px).
@@ -554,14 +559,16 @@ const nhanTrang = computed(() => {
                    nhan-tim="Tìm theo mã" nhan-tim-day-du="Tìm hồ sơ theo mã trên mọi ngày" :cac-ngay="cacNgay" :ngay-chon="ds?.ngay" don-vi="hồ sơ"
                    :so-ray="ds ? ds.ho_so.length : null" :cau-ray="ds ? `${ds.ho_so.length} hồ sơ ngày ${nhanNgay(ds.ngay)}` : undefined"
                    @chon-ngay="chonNgay">
-        <!-- 20/11/2026 (người dùng: "redesign lại ui phần này", chọn Một hàng): ô Người làm cùng hàng ô tìm, cùng cỡ, chỉ hiện tên; tối đa
-             124 px để ô tìm (cột 300 px) còn ~148 px, hiện trọn "Tìm theo mã". Bề rộng đặt bằng lớp Tailwind: CSS scoped không bám được
-             vào phần tử gốc của USelect (đo trên banin.id.vn: max-width none, ô rộng 136 px theo chữ). Không biểu tượng nhóm: 113 px thì
-             biểu tượng làm "Mọi người" bị cắt thành "Mọi …". -->
+        <!-- 20/11/2026 (người dùng: "redesign lại ui phần này", chọn Một hàng; rồi "hiển thị icon rồi ấn vào thì sổ xuống thôi chứ không cần
+             hiển thị chữ"): ô Người làm là nút biểu tượng nhóm cùng hàng ô tìm, bấm xổ danh sách; đang lọc một người thì nút tô nền, rê
+             chuột xem đang chọn ai -->
         <template #canh-tim>
-          <USelect v-if="ds?.xem_tat_ca" v-model="nguoi" :items="luaChonNguoi" :aria-label="NHAN_NGUOI_LAM"
-                   class="min-w-24 max-w-[124px] shrink basis-2/5" :ui="{ content: 'min-w-56' }"
-                   :title="`${NHAN_NGUOI_LAM}: xem, tìm và chuyển hồ sơ của mọi người hoặc của một người (số trong ngoặc: hồ sơ của ngày đang xem)`" />
+          <UDropdownMenu v-if="ds?.xem_tat_ca" :items="mucNguoi" :content="{ align: 'end' }" :ui="{ content: 'min-w-56 max-h-96 overflow-auto' }">
+            <UTooltip :text="`${NHAN_NGUOI_LAM}: ${tenNguoiChon}`">
+              <UButton :icon="bieuTuong('group')" :aria-label="`${NHAN_NGUOI_LAM}: ${tenNguoiChon}`" color="neutral"
+                       :variant="nguoi === MOI_NGUOI ? 'ghost' : 'soft'" />
+            </UTooltip>
+          </UDropdownMenu>
         </template>
         <template #truoc-ds>
           <div v-if="ds && !ketQuaTim && nutLoc.length > 1" class="flex flex-wrap gap-1 px-1" role="group" aria-label="Lọc hồ sơ theo nhóm">
