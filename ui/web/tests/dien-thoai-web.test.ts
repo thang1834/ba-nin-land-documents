@@ -64,7 +64,8 @@ describe('phần thuần', () => {
     const h = hoSo({ trang: [trang(3, 'GT', 1), trang(2, 'GCN', 2), trang(1, 'GCN', 1)], thieu: 'Thiếu GT' })
     expect(trangNhom(h, 'GCN').map(t => t.id)).toEqual([1, 2])
     expect(trangNhom(null, 'GT')).toEqual([])
-    expect(dongHoSo(h)).toBe('Thôn Một · GCN 2 · GT 1 · Đang chụp · Thiếu GT')
+    expect(dongHoSo(h)).toBe('Thôn Một · GCN 2 · GT 1 · Thiếu GT')                 // không ghi Đang chụp (bỏ bước Hoàn tất)
+    expect(dongHoSo(hoSo({ trang_thai: 'da_chuyen', ten_trang_thai: 'Đã chuyển' }))).toBe('Thôn Một · GCN 0 · GT 0 · Đã chuyển')
     expect(khoaAnh(trang(1, 'GCN', 1))).not.toBe(khoaAnh(trang(1, 'GCN', 1, { xoay: 90 })))
     expect(cauDangGui(0, 1)).toBe('Đang gửi ảnh…')
     expect(cauDangGui(1, 3)).toBe('Đang gửi ảnh 2/3…')
@@ -76,7 +77,7 @@ describe('phần thuần', () => {
 })
 
 describe('mục Hồ sơ', () => {
-  it('mã của trang Tiếp nhận mở mục Hồ sơ; Hồ sơ mới → chụp GCN (gửi kèm op) → nhập mã → Hoàn tất + hồ sơ kế tiếp', async () => {
+  it('mã của trang Tiếp nhận mở mục Hồ sơ; Hồ sơ mới → chụp GCN (gửi kèm op) → nhập mã → Hồ sơ kế tiếp (không Hoàn tất)', async () => {
     history.replaceState(null, '', `/lam-viec/chup?muc=ho_so&ghep=${MA}`)
     _datFetchWeb(async () => json({ phien: 'p-dt', thiet_bi_id: 51, nguoi: { email: 'a@gmail.com' }, dia_ban_id: 5 }))
     let h = hoSo()
@@ -106,10 +107,6 @@ describe('mục Hồ sơ', () => {
         h = hoSo({ ...h, ma: than.ma, rev: 3 })
         return json(h)
       }
-      if (m === 'POST' && u.pathname.endsWith('/hoan-tat')) {
-        h = hoSo({ ...h, trang_thai: 'cho_chuyen', ten_trang_thai: 'Chờ chuyển' })
-        return json(h)
-      }
       return json(h)
     }, null)
     const w = gan()
@@ -136,16 +133,17 @@ describe('mục Hồ sơ', () => {
     expect(gui.map(g => [g.duong, g.form!.loai])).toEqual([['/api/v1/tiep-nhan/7/trang', 'GCN'], ['/api/v1/tiep-nhan/7/trang', 'GCN']])
     expect(gui[0]!.form!.op).not.toBe(gui[1]!.form!.op)
     expect(w.text()).toContain('GCN · 2 trang')
-    // nhập mã rồi Hoàn tất + hồ sơ kế tiếp → hồ sơ mới cùng thôn
+    // nhập mã rồi Hồ sơ kế tiếp → hồ sơ mới cùng thôn, không gọi Hoàn tất
     await nut(w, 'Nhập mã')!.trigger('click')
     await flushPromises()
     await w.find('form input').setValue('AA 00305474')
     await w.find('form').trigger('submit')
     await flushPromises()
     expect(goi.find(g => g.m === 'PUT')).toMatchObject({ duong: '/api/v1/tiep-nhan/7/ma', than: { ma: 'AA 00305474', rev: 1, boi: 'dien_thoai' } })
-    await nut(w, 'Hoàn tất + hồ sơ kế tiếp')!.trigger('click')
+    expect(nut(w, 'Hoàn tất')).toBeUndefined()
+    await nut(w, 'Hồ sơ kế tiếp')!.trigger('click')
     await flushPromises()
-    expect(goi.find(g => g.duong.endsWith('/hoan-tat'))).toMatchObject({ m: 'POST', than: { rev: 3 } })
+    expect(goi.some(g => g.duong.endsWith('/hoan-tat'))).toBe(false)
     expect(goi.filter(g => g.m === 'POST' && g.duong === '/api/v1/dia-ban/5/tiep-nhan')).toHaveLength(2)
     expect(w.text()).toContain('Chờ GCN')
     w.unmount()
@@ -162,13 +160,18 @@ describe('mục Hồ sơ', () => {
       const u = new URL(String(url))
       if (u.pathname === '/api/v1/dia-ban/5/tiep-nhan') return json({ ho_so: [], thon: ['Thôn Một'] })
       if (u.pathname.endsWith('/anh')) return new Response(new Blob(['x']))
-      if (init?.method === 'POST') return json({ ma: 'du_lieu_doi', loi: 'đổi', hien_tai: moi }, 409)
+      if (init?.method === 'PUT') return json({ ma: 'du_lieu_doi', loi: 'đổi', hien_tai: moi }, 409)
       return json(hoSo({ trang: [trang(1, 'GCN', 1)] }))
     }, null)
     const w = gan()
     await flushPromises()
     expect(w.text()).toContain('Chưa có mã')                       // F5: mở lại hồ sơ đang làm
-    await nut(w, 'Hoàn tất')!.trigger('click')
+    await nut(w, 'Nhập mã')!.trigger('click')
+    await flushPromises()
+    await w.find('form input').setValue('AB 22222222')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    await nut(w, 'Thôi')!.trigger('click')
     await flushPromises()
     expect(w.text()).toContain('AB 11111111')
     w.unmount()
