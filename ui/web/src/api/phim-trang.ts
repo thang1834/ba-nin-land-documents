@@ -23,10 +23,14 @@ export const moHopPhim = ref(false)
 
 /** Phím `?` mở / đóng hộp Phím tắt — cả khi đang gõ trong ô nhập một dòng (19/11/2026, người dùng "ấn ? chưa mở lên cái show phím tắt":
  *  trang Rà soát OCR gần như luôn giữ con trỏ trong một ô, defineShortcuts bỏ qua phím khi đang gõ). Ô nhiều dòng (textarea), chỗ sửa
- *  chữ tự do (contenteditable) vẫn gõ được dấu ?; Ctrl / ⌘ / Alt + ?, đang gõ dấu tiếng Việt thì không tính. */
+ *  chữ tự do (contenteditable) vẫn gõ được dấu ?; Ctrl / ⌘ / Alt + ?, đang gõ dấu tiếng Việt thì không tính.
+ *  20/11/2026 thêm Ctrl / ⌘ + / (người dùng: "Thêm Ctrl + /"): bộ gõ tiếng Việt (Telex của Windows) giữ phím ? khi đang gõ trong ô, tổ hợp
+ *  có Ctrl thì không — mở được ở mọi chỗ, kể cả ô nhiều dòng (Ctrl + / không gõ ra chữ). */
 export function laPhimHoi(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'isComposing' | 'defaultPrevented'>,
   dang: Element | null): boolean {
-  if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented) return false
+  if (e.defaultPrevented || e.altKey) return false
+  if (e.key === '/' && (e.ctrlKey || e.metaKey)) return true
+  if (e.key !== '?' || e.ctrlKey || e.metaKey || e.isComposing) return false
   const el = dang as HTMLElement | null
   return !(el && (el.tagName === 'TEXTAREA' || el.isContentEditable))
 }
@@ -57,6 +61,7 @@ export const CHU_TRANG: Record<string, string> = {
 export const PHIM_CHUNG: PhimTrang[] = [
   { nhan: 'Tìm trang / lệnh của trang', kbds: ['meta', 'k'], nhom: 'Chung' },
   { nhan: 'Xem phím tắt (hộp này)', kbds: ['?'], nhom: 'Chung' },
+  { nhan: 'Xem phím tắt — cả khi đang gõ tiếng Việt trong ô', kbds: ['meta', '/'], nhom: 'Chung' },
   { nhan: 'Lưu (trang có nút Lưu)', kbds: ['meta', 's'], nhom: 'Chung' },
 ]
 
