@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Nút "N vấn đề" của dòng đang mở + nhãn "Hồ sơ đã làm" (trang Rà soát OCR). 20/11/2026 người dùng: dời xuống cùng hàng nút Bảng ngang,
 // rê chuột hiện tooltip — thay hàng chip riêng dưới ô Phiên (bấm mới xổ hết).
-// 20/11/2026: nhãn vàng "<tên> cũng đang mở hồ sơ này" khi người khác đang mở cùng hồ sơ (cungLam — dang-lam.ts; chỉ máy chủ trung tâm).
+// 20/11/2026: nhãn vàng "<tên> cũng đang mở hồ sơ này" khi người khác đang mở cùng hồ sơ (cungLam — dang-lam.ts; chỉ máy chủ trung tâm);
+// đặt sau nút vấn đề (người dùng 20/11: nút vấn đề lên trước nhãn).
 import { bieuTuong } from '../../bieu-tuong'
 import { gopTen } from './dang-lam'
 
@@ -9,10 +10,6 @@ withDefaults(defineProps<{ issues: string[]; daLam: string | null; cungLam?: str
 </script>
 
 <template>
-  <UTooltip v-if="cungLam.length" :text="`${cungLam.join(', ')} cũng đang mở hồ sơ này — lưu trùng dòng thì người lưu sau phải xem lại`">
-    <UBadge :label="`${gopTen(cungLam)} cũng đang mở hồ sơ này`" :icon="bieuTuong('group')" color="warning" variant="subtle" size="lg"
-            tabindex="0" />
-  </UTooltip>
   <UTooltip v-if="daLam" :text="daLam">
     <UBadge label="Hồ sơ đã làm" :icon="bieuTuong('task_alt')" color="neutral" variant="subtle" size="lg" tabindex="0" />
   </UTooltip>
@@ -25,5 +22,9 @@ withDefaults(defineProps<{ issues: string[]; daLam: string | null; cungLam?: str
         <li v-for="(v, i) in issues" :key="i">{{ v }}</li>
       </ol>
     </template>
+  </UTooltip>
+  <UTooltip v-if="cungLam.length" :text="`${cungLam.join(', ')} cũng đang mở hồ sơ này — lưu trùng dòng thì người lưu sau phải xem lại`">
+    <UBadge :label="`${gopTen(cungLam)} cũng đang mở hồ sơ này`" :icon="bieuTuong('group')" color="warning" variant="subtle" size="lg"
+            tabindex="0" />
   </UTooltip>
 </template>
