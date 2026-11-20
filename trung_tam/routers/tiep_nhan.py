@@ -5,7 +5,7 @@ GET    /api/v1/dia-ban/{id}/tiep-nhan?ngay=yyyy-mm-dd|hom-nay&cua_toi=1&nguoi=  
 GET    /api/v1/dia-ban/{id}/tiep-nhan/tim?tu=&nguoi=                     quyền xem — tìm theo mã trên mọi ngày
 POST   /api/v1/dia-ban/{id}/tiep-nhan             quyền sửa — {thon} → 201 hồ sơ mới (Đang chụp)
 POST   /api/v1/dia-ban/{id}/tiep-nhan/chuyen      quyền sửa — {ngay, ca_chua_kiem?, ids?, nguoi?} → kết quả từng hồ sơ + việc OCR đã xếp
-GET    /api/v1/dia-ban/{id}/tiep-nhan/bo-sung     quyền xem — hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại (Chụp bổ sung)
+GET    /api/v1/dia-ban/{id}/tiep-nhan/bo-sung     quyền xem — hồ sơ hôm nay chưa chuyển của mọi điện thoại (Chụp bổ sung)
 GET    /api/v1/tiep-nhan/{id}                     quyền xem — một hồ sơ (+ kiểm)
 POST   /api/v1/tiep-nhan/{id}/trang               quyền sửa — multipart anh (JPEG/PNG), loai GCN|GT, op?, thay?, may_tinh? → {trang, rev,
                                                   da_co} (may_tinh=true: trang Tiếp nhận thay / thêm trang bằng file — nhận cả hồ sơ đã
@@ -26,7 +26,7 @@ Trang GCN 1 (bìa) đổi hình mà mã chưa do người / điện thoại đ�
 tiep_nhan.doc_bia_nen) — mã đọc chắc thì đặt (ma_nguon 'rapidocr'), không chắc thì cần kiểm; mọi lần đều ghi ma_goi_y / ma_ung_vien.
 PUT    /api/v1/tiep-nhan/{id}/ma                  quyền sửa — {ma, rev?, boi?} (boi: dien_thoai | tay)
 PUT    /api/v1/tiep-nhan/{id}/thon                quyền sửa — {thon, rev?}
-POST   /api/v1/tiep-nhan/{id}/hoan-tat            quyền sửa — {rev?}
+POST   /api/v1/tiep-nhan/{id}/hoan-tat            quyền sửa — {rev?} (không bắt buộc từ 20/11/2026 — giữ cho app cũ)
 POST   /api/v1/tiep-nhan/{id}/mo-lai              quyền sửa — {rev?}
 GET    /api/v1/tiep-nhan/{id}/nguon-gt            quyền xem — hồ sơ cùng ngày có GT (Dùng GT của hồ sơ khác)
 POST   /api/v1/tiep-nhan/{id}/gt-tu/{nguon_id}    quyền sửa — {rev?}: chép trang GT của hồ sơ nguồn (cùng tệp trong kho)
@@ -139,6 +139,7 @@ def _ten_nguoi(phien, cac):
 
 def _ra(h, trang, ai, kiem=None, ten=None):
     kq = TN.ra_ho_so(h, trang, ai, kiem)
+    kq['dang_nhan'] = TN.dang_nhan(h, trang)
     if ten is not None:
         kq['nguoi_lam'] = ten.get(h.nguoi_dung_id, '')
     return kq
@@ -147,7 +148,7 @@ def _ra(h, trang, ai, kiem=None, ten=None):
 def _json(phien, h, ai=None, kiem=True):
     trang = TN.cac_trang(phien, [h.id])[h.id]
     k = None
-    if kiem and h.trang_thai in TN.CHO:
+    if kiem and TN.chua_chuyen(h):
         cung = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == h.dia_ban_id, M.TnHoSo.ngay == h.ngay)).scalars().all()
         k = TN.kiem_ngay(cung, TN.cac_trang(phien, [x.id for x in cung])).get(h.id, [])
     return _ra(h, trang, ai, k, _ten_nguoi(phien, [h]) if ai is not None and ai.la_admin else None)
@@ -197,13 +198,13 @@ def danh_sach(id_: int, ngay: str = Query('hom-nay', max_length=10), cua_toi: bo
     _, _, _, KT, KL = TN.loi()
     thay = [h for h in cac if TN.thay_duoc(ai, h, nguoi) and (not cua_toi or h.nguoi_dung_id == ai.nguoi.id)]
     ten = _ten_nguoi(phien, thay) if ai.la_admin else None
-    ds = [_ra(h, trang_cua[h.id], ai, kiem.get(h.id) if h.trang_thai in TN.CHO else None, ten) for h in thay]
+    ds = [_ra(h, trang_cua[h.id], ai, kiem.get(h.id) if TN.chua_chuyen(h) else None, ten) for h in thay]
     ngay_so = phien.execute(TN.loc_nguoi(select(M.TnHoSo.ngay, func.count()).where(M.TnHoSo.dia_ban_id == id_, M.TnHoSo.trang_thai != 'huy'),
                                          ai, nguoi).group_by(M.TnHoSo.ngay).order_by(M.TnHoSo.ngay.desc())).all()
     cac_ngay = [{'ngay': n.isoformat(), 'so': s} for n, s in ngay_so]
     if hom_nay.isoformat() not in {x['ngay'] for x in cac_ngay}:
         cac_ngay.insert(0, {'ngay': hom_nay.isoformat(), 'so': 0})
-    cho = [h for h in ds if h['trang_thai'] in TN.CHO]
+    cho = [h for h in ds if h['trang_thai'] in TN.CHO or h['trang_thai'] == 'dang_chup' and not h['dang_nhan']]
     nguoi_lam = []
     if ai.la_admin:
         # ô Người làm của quản trị viên (như trang Nhập đơn): mọi người có hồ sơ (chưa hủy) ở địa bàn, kèm số hồ sơ của ngày đang xem
@@ -217,12 +218,12 @@ def danh_sach(id_: int, ngay: str = Query('hom-nay', max_length=10), cua_toi: bo
                            key=lambda x: (x['ten'].lower(), x['id']))
     return {'hom_nay': hom_nay.isoformat(), 'ngay': ngay_d.isoformat(), 'cac_ngay': cac_ngay, 'ho_so': TN.sap_xep(ds),
             'xem_tat_ca': ai.la_admin, 'nguoi_lam': nguoi_lam,
-            'kiem': KL.tong({h.id: kiem.get(h.id, []) for h in thay if h.trang_thai in TN.CHO}),
+            'kiem': KL.tong({h.id: kiem.get(h.id, []) for h in thay if TN.chua_chuyen(h)}),
             'chuyen_ngay': sum(1 for h in cho if KL.chuyen_duoc(kiem.get(h['id'], []), False)),
             'chuyen_khi_tich': sum(1 for h in cho if KL.chuyen_duoc(kiem.get(h['id'], []), True)),
             'tong': {'ho_so': sum(1 for h in ds if h['trang_thai'] != 'huy'),
                      'trang': sum(len(h['trang']) for h in ds if h['trang_thai'] != 'huy'),
-                     'dang_chup': sum(1 for h in ds if h['trang_thai'] == 'dang_chup')},
+                     'dang_chup': sum(1 for h in ds if h['dang_nhan'])},
             'thon': list(phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == id_).order_by(M.Thon.thu_tu, M.Thon.ten)).scalars()),
             'su_kien_id': su_kien_id}
 
@@ -402,5 +403,6 @@ def chuyen(id_: int, vao: ChuyenVao, request: Request, ai: NguoiHienTai = DANG_N
         return cu
     kq = TN.chuyen(phien, kho, ai, id_, vao.ngay, vao.ca_chua_kiem, set(vao.ids) if vao.ids is not None else None, vao.nguoi)
     if not kq['ket_qua']:
-        raise LoiApi(409, 'khong_co_ho_so', 'Không có hồ sơ nào chuyển được (hồ sơ phải đã Hoàn tất; hồ sơ lỗi / cần kiểm mã ở lại).')
+        raise LoiApi(409, 'khong_co_ho_so', 'Không có hồ sơ nào chuyển được (hồ sơ lỗi / cần kiểm mã ở lại; hồ sơ vừa nhận ảnh trong '
+                                            '2 phút chờ lượt sau).')
     return dong_bo.tra_loi(phien, lap, 200, kq)

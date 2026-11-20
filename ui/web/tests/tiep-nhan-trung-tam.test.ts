@@ -14,7 +14,7 @@ function hs(p: Partial<HoSoTt> = {}): HoSoTt {
 }
 function ds(ho_so: HoSoTt[], p: Partial<DsTt> = {}): DsTt {
   return { hom_nay: '2026-11-15', ngay: '2026-11-15', cac_ngay: [], ho_so, kiem: { dat: 0, kiem: 0, canh_bao: 0, loi: 0 }, chuyen_ngay: 0,
-    chuyen_khi_tich: 0, tong: { ho_so: ho_so.length, trang: 0, dang_chup: ho_so.filter(h => h.trang_thai === 'dang_chup').length }, thon: [],
+    chuyen_khi_tich: 0, tong: { ho_so: ho_so.length, trang: 0, dang_chup: ho_so.filter(h => h.dang_nhan).length }, thon: [],
     su_kien_id: 0, ...p }
 }
 
@@ -27,7 +27,8 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
   })
 
   it('dấu hàng theo trạng thái rồi mức kiểm lô', () => {
-    expect(dauHoSo(hs({ trang_thai: 'dang_chup' })).bieu_tuong).toBe('photo_camera')
+    expect(dauHoSo(hs({ trang_thai: 'dang_chup', dang_nhan: true })).bieu_tuong).toBe('photo_camera')
+    expect(dauHoSo(hs({ trang_thai: 'dang_chup' })).bieu_tuong).toBe('check_circle')      // đang chụp đã yên: như chờ chuyển
     expect(dauHoSo(hs({ trang_thai: 'da_chuyen' })).chu).toBe('Đã chuyển')
     expect(dauHoSo(hs({ muc: 'loi' })).mau).toBe('text-error')
     expect(dauHoSo(hs({ muc: 'kiem' })).chu).toBe('Cần kiểm mã')
@@ -35,15 +36,17 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
     expect(dauHoSo(hs()).bieu_tuong).toBe('check_circle')
   })
 
-  it('số trang lạ chỉ tô khi đã Hoàn tất', () => {
+  it('số trang lạ tô trừ hồ sơ đang nhận ảnh', () => {
     expect(trangLa(hs({ so_trang: { GCN: 1, GT: 3 } }))).toEqual({ gcn: true, gt: true })
     expect(trangLa(hs({ so_trang: { GCN: 2, GT: 0 } }))).toEqual({ gcn: false, gt: true })
-    expect(trangLa(hs({ trang_thai: 'dang_chup', so_trang: { GCN: 1, GT: 0 } }))).toEqual({ gcn: false, gt: false })
+    expect(trangLa(hs({ trang_thai: 'dang_chup', dang_nhan: true, so_trang: { GCN: 1, GT: 0 } }))).toEqual({ gcn: false, gt: false })
+    expect(trangLa(hs({ trang_thai: 'dang_chup', so_trang: { GCN: 1, GT: 0 } }))).toEqual({ gcn: true, gt: true })
   })
 
   it('câu khối Chuyển: chưa có gì / còn cần kiểm mã / mọi hồ sơ lỗi / chuyển được', () => {
-    expect(cauChuyen(ds([hs({ trang_thai: 'dang_chup' })]), false)).toEqual({
-      duoc: 0, cau: 'Chưa có hồ sơ chờ chuyển (điện thoại phải bấm Hoàn tất). 1 hồ sơ đang chụp trên điện thoại (chưa Hoàn tất) không chuyển.' })
+    expect(cauChuyen(ds([hs({ trang_thai: 'dang_chup', dang_nhan: true })]), false)).toEqual({
+      duoc: 0, cau: 'Chưa có hồ sơ chờ chuyển. 1 hồ sơ đang nhận ảnh (2 phút sau ảnh cuối mới chuyển).' })
+    expect(cauChuyen(ds([hs({ trang_thai: 'dang_chup' })], { chuyen_ngay: 1 }), false).cau).toBe('Chuyển 1 hồ sơ vào OCR.')
     const can = ds([hs({ muc: 'kiem' })], { kiem: { dat: 0, kiem: 1, canh_bao: 0, loi: 0 }, chuyen_khi_tich: 1 })
     expect(cauChuyen(can, false).cau).toContain('Còn 1 hồ sơ cần kiểm mã')
     expect(cauChuyen(can, true)).toEqual({ duoc: 1, cau: 'Chuyển 1 hồ sơ vào OCR.' })
@@ -99,12 +102,13 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
   })
 
   it('nút lọc: nhóm theo đúng thứ tự dấu hàng, chỉ nhóm có hồ sơ, kèm số', () => {
-    expect(nhomHoSo(hs({ trang_thai: 'dang_chup', muc: 'kiem' }))).toBe('dang_chup')
+    expect(nhomHoSo(hs({ trang_thai: 'dang_chup', dang_nhan: true, muc: 'kiem' }))).toBe('dang_nhan')
+    expect(nhomHoSo(hs({ trang_thai: 'dang_chup', muc: 'kiem' }))).toBe('kiem')        // bỏ nhóm Đang chụp (20/11/2026)
     expect(nhomHoSo(hs({ trang_thai: 'da_chuyen' }))).toBe('da_chuyen')
     expect(nhomHoSo(hs({ muc: 'kiem' }))).toBe('kiem')
     expect(nhomHoSo(hs())).toBe('cho')
-    const n = demNhom([hs({ muc: 'loi' }), hs(), hs({ trang_thai: 'dang_chup' }), hs({ trang_thai: 'dang_chup' })])
-    expect(n).toEqual([{ nhom: 'dang_chup', ten: 'Đang chụp', so: 2 }, { nhom: 'loi', ten: 'Lỗi', so: 1 }, { nhom: 'cho', ten: 'Chờ chuyển', so: 1 }])
+    const n = demNhom([hs({ muc: 'loi' }), hs(), hs({ trang_thai: 'dang_chup', dang_nhan: true }), hs({ trang_thai: 'dang_chup' })])
+    expect(n).toEqual([{ nhom: 'dang_nhan', ten: 'Đang nhận ảnh', so: 1 }, { nhom: 'loi', ten: 'Lỗi', so: 1 }, { nhom: 'cho', ten: 'Chờ chuyển', so: 2 }])
     expect(demNhom([])).toEqual([])
   })
 })

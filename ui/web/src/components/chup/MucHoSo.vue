@@ -2,10 +2,11 @@
 // Mục Hồ sơ của trang Điện thoại (TrangChup.vue — 19/11/2026, người dùng: iPhone chưa build được app Bá Nin Quét vì không có máy Mac,
 // "mở thêm 1 cách kết nối và chạy trên web rồi gửi thông tin lên như khi trước"): chụp hồ sơ cho trang Tiếp nhận trên trình duyệt điện
 // thoại, như trang điện thoại 8510 cũ và app Bá Nin Quét, gọi cùng tuyến của máy chủ trung tâm (trung_tam/routers/tiep_nhan.py):
-// - Danh sách: ô Thôn (nhớ trên máy này), Hồ sơ mới, Chụp bổ sung hồ sơ đã Hoàn tất (của mọi điện thoại), hồ sơ hôm nay của tài khoản.
+// - Danh sách: ô Thôn (nhớ trên máy này), Hồ sơ mới, Chụp bổ sung hồ sơ chưa chuyển (của mọi điện thoại), hồ sơ hôm nay của tài khoản.
 // - Một hồ sơ: mã (máy chủ đọc từ bìa sau khi gửi trang GCN 1; sửa tay được), hai nhóm GCN / GT — Chụp (máy ảnh, capture=environment) hoặc
-//   Ảnh (chọn nhiều ảnh có sẵn, gửi lần lượt), chạm ảnh để Chụp lại / Xóa trang; Dùng GT của hồ sơ khác khi chưa có GT; Hoàn tất + hồ sơ
-//   kế tiếp, Hoàn tất, Hủy hồ sơ; hồ sơ đã Hoàn tất chưa chuyển → Mở lại để chụp bổ sung.
+//   Ảnh (chọn nhiều ảnh có sẵn, gửi lần lượt), chạm ảnh để Chụp lại / Xóa trang; Dùng GT của hồ sơ khác khi chưa có GT; Hồ sơ kế tiếp,
+//   Hủy hồ sơ. Bỏ bước Hoàn tất (20/11/2026, người dùng: "bỏ cái trạng thái đang chụp đi … đỡ mất công 1 lần ấn hoàn tất"): máy chủ tự coi
+//   hồ sơ là xong khi 2 phút không nhận ảnh mới; chụp thêm vào hồ sơ đã chuyển thì máy chủ tự thu hồi và OCR lại ở lần chuyển sau.
 // Trước khi gửi, mỗi ảnh được cắt trên máy như app Android (cat_anh/: GT → thẻ 1012 × 638, GCN → tờ giấy nắn ≤ 2500 px, không thấy →
 // toàn ảnh ≤ 2500 px; hỏng → ảnh gốc). Mỗi ảnh gửi kèm `op` riêng: mất mạng gửi lại cùng op thì máy chủ trả trang đã nhận, không thêm trang trùng. Lệnh đổi hồ sơ gửi kèm
 // `rev`; máy tính vừa đổi hồ sơ (409 du_lieu_doi) → nạp lại bản mới, báo làm lại. Ảnh xem trước tải bằng phiên (URL blob, không lưu).
@@ -15,7 +16,7 @@ import { thongBao } from '../../api/thong-bao'
 import { trungTam } from '../../api/trung-tam'
 import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
-import { CHO, type DsTt, duongAnhTrang, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
+import { type DsTt, duongAnhTrang, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
 import { anhDeGui } from './cat_anh/gui_anh'
 import { cauDangGui, dongHoSo, guiLaiDuoc, khoaAnh, KHOA_THON_CHUP, trangNhom } from './chup'
 
@@ -44,8 +45,7 @@ const anh = reactive<Record<number, { khoa: string; url: string }>>({})
 const oTep = reactive<Record<string, HTMLInputElement | null>>({})
 let thay: number | null = null                           // trang đang chụp lại (Chụp lại một ảnh)
 
-const dangChup = computed(() => hs.value?.trang_thai === 'dang_chup')
-const choChuyen = computed(() => !!hs.value && CHO.includes(hs.value.trang_thai))
+const dangChup = computed(() => !!hs.value && hs.value.trang_thai !== 'huy')     // chụp / sửa được: mọi hồ sơ chưa hủy
 const ban = computed(() => !!dang.value || !!gui.value)
 const dsHien = computed(() => (ds.value ?? []).filter(h => h.trang_thai !== 'huy'))
 
@@ -199,15 +199,10 @@ const luuMa = () => lam('ma', async () => {
   datHs(await trungTam.put<HoSoTt>(`/api/v1/tiep-nhan/${hs.value!.id}/ma`, { ma, rev: hs.value!.rev, boi: 'dien_thoai' }))
   suaMa.value = false
 })
-const hoanTat = (keTiep: boolean) => lam('hoan_tat', async () => {
-  const h = await trungTam.post<HoSoTt>(`/api/v1/tiep-nhan/${hs.value!.id}/hoan-tat`, { rev: hs.value!.rev })
-  thongBao(`Đã hoàn tất ${h.ma ?? 'hồ sơ'}`, 'success')
-  if (!keTiep) return veDs()
+const keTiep = () => lam('ke_tiep', async () => {
+  const thonHs = hs.value!.thon
   boAnh(new Set())
-  await moHs((await trungTam.post<HoSoTt>(`/api/v1/dia-ban/${props.diaBan}/tiep-nhan`, { thon: h.thon })).id)
-})
-const moLai = () => lam('mo_lai', async () => {
-  datHs(await trungTam.post<HoSoTt>(`/api/v1/tiep-nhan/${hs.value!.id}/mo-lai`, { rev: hs.value!.rev }))
+  await moHs((await trungTam.post<HoSoTt>(`/api/v1/dia-ban/${props.diaBan}/tiep-nhan`, { thon: thonHs })).id)
 })
 const huy = () => lam('huy', async () => {
   hoiHuy.value = false
@@ -280,7 +275,7 @@ onBeforeUnmount(() => {
       </UFormField>
       <UButton label="Hồ sơ mới" :icon="bieuTuong('add')" size="xl" block :loading="dang === 'tao'" :disabled="ban || !thon"
                @click="taoMoi()" />
-      <UButton label="Chụp bổ sung hồ sơ đã Hoàn tất" :icon="bieuTuong('add_a_photo')" color="neutral" variant="outline" size="lg" block
+      <UButton label="Chụp bổ sung hồ sơ khác" :icon="bieuTuong('add_a_photo')" color="neutral" variant="outline" size="lg" block
                :disabled="ban" @click="moBoSung" />
       <h2 class="mt-2 text-sm font-semibold">Hồ sơ hôm nay</h2>
       <div v-if="ds === null && !loiDs" class="flex flex-col gap-2">
@@ -304,14 +299,14 @@ onBeforeUnmount(() => {
         <h2 class="text-base font-semibold">{{ xem === 'bo_sung' ? 'Chụp bổ sung' : 'Dùng GT của hồ sơ khác' }}</h2>
       </div>
       <p class="text-sm text-[var(--ui-text-muted)]">
-        {{ xem === 'bo_sung' ? 'Hồ sơ hôm nay đã Hoàn tất mà chưa chuyển, của mọi điện thoại. Chạm hồ sơ cần chụp thêm hoặc chụp lại.'
+        {{ xem === 'bo_sung' ? 'Hồ sơ hôm nay chưa chuyển, của mọi điện thoại. Chạm hồ sơ cần chụp thêm hoặc chụp lại.'
           : 'Chọn hồ sơ hôm nay của cùng chủ — các trang GT của hồ sơ đó được chép sang hồ sơ này.' }}
       </p>
       <div v-if="khac === null" class="flex flex-col gap-2">
         <USkeleton v-for="i in 3" :key="i" class="h-14 w-full" />
       </div>
       <p v-else-if="!khac.length" class="text-sm text-[var(--ui-text-muted)]">
-        {{ xem === 'bo_sung' ? 'Hôm nay chưa có hồ sơ nào đã Hoàn tất mà chưa chuyển.' : 'Hôm nay chưa có hồ sơ nào khác đã chụp GT.' }}
+        {{ xem === 'bo_sung' ? 'Hôm nay chưa có hồ sơ nào chưa chuyển.' : 'Hôm nay chưa có hồ sơ nào khác đã chụp GT.' }}
       </p>
       <UButton v-for="k in khac ?? []" :key="k.id" color="neutral" variant="outline" size="lg" block class="justify-start text-left"
                :disabled="ban" @click="xem === 'bo_sung' ? chonBoSung(k) : chonGt(k)">
@@ -328,7 +323,7 @@ onBeforeUnmount(() => {
       <div class="flex items-center gap-2">
         <UButton :icon="bieuTuong('arrow_back')" color="neutral" variant="ghost" aria-label="Về danh sách" :disabled="ban" @click="veDs" />
         <span class="min-w-0 flex-1 truncate text-sm text-[var(--ui-text-muted)]">{{ hs.thon }}</span>
-        <UBadge :label="hs.ten_trang_thai" :color="dangChup ? 'neutral' : choChuyen ? 'success' : 'neutral'" variant="subtle" />
+        <UBadge v-if="['da_chuyen', 'huy'].includes(hs.trang_thai)" :label="hs.ten_trang_thai" color="neutral" variant="subtle" />
       </div>
 
       <UCard :ui="{ body: 'p-3 sm:p-3' }">
@@ -380,17 +375,11 @@ onBeforeUnmount(() => {
       <p v-if="gui" class="text-sm" role="status">{{ cauDangGui(gui.xong, gui.tong, gui.cat) }}</p>
 
       <div v-if="dangChup" class="flex flex-col gap-2">
-        <UButton label="Hoàn tất + hồ sơ kế tiếp" :icon="bieuTuong('arrow_forward')" size="xl" block :loading="dang === 'hoan_tat'"
-                 :disabled="ban" @click="hoanTat(true)" />
-        <div class="flex gap-2">
-          <UButton label="Hoàn tất" :icon="bieuTuong('check_circle')" color="neutral" variant="outline" size="lg" block :disabled="ban"
-                   @click="hoanTat(false)" />
-          <UButton label="Hủy hồ sơ" :icon="bieuTuong('delete')" color="error" variant="ghost" size="lg" block :disabled="ban"
-                   @click="hoiHuy = true" />
-        </div>
+        <UButton label="Hồ sơ kế tiếp" :icon="bieuTuong('arrow_forward')" size="xl" block :loading="dang === 'ke_tiep'"
+                 :disabled="ban" @click="keTiep" />
+        <UButton v-if="hs.trang_thai !== 'da_chuyen'" label="Hủy hồ sơ" :icon="bieuTuong('delete')" color="error" variant="ghost" size="lg"
+                 block :disabled="ban" @click="hoiHuy = true" />
       </div>
-      <UButton v-else-if="choChuyen" label="Mở lại để chụp bổ sung" :icon="bieuTuong('add_a_photo')" color="neutral" variant="outline"
-               size="lg" block :loading="dang === 'mo_lai'" :disabled="ban" @click="moLai" />
       <p v-else class="text-sm text-[var(--ui-text-muted)]">Hồ sơ {{ hs.ten_trang_thai.toLowerCase() }} — không chụp thêm được.</p>
     </template>
 
