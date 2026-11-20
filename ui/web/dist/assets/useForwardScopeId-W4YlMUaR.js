@@ -1,0 +1,1 @@
+import{Ut as e}from"./Button-5hkN1kcp.js";function t(){let t=e()?.vnode?.scopeId;return t?{[t]:``}:{}}export{t};
