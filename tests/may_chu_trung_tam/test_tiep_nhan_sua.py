@@ -96,9 +96,14 @@ def test_nan_4_goc(may_khach, nv, dia_ban, goi_y):
     assert r.json()['trang'][0]['goc'] is None
 
 
-def test_trang_gt_xoay_dung_chieu_va_lam_ro(may_khach, nv, dia_ban, goi_y, kho):
-    """Trang GT đã cắt thành tấm thẻ (app) mà lộn ngược → máy chủ đặt xoay 180 (ảnh gốc giữ) và làm rõ sẵn như CCCD của đơn; ảnh trang
-    hiện ra là bản làm rõ đã xoay, khung chấm góc (nan=false) vẫn ảnh gốc; trang không ra hình thẻ giữ nguyên."""
+def _trang_hs(kh, h, hs_id, trang_id):
+    return next(t for t in _hs(kh, h, hs_id)['trang'] if t['id'] == trang_id)
+
+
+def test_trang_gt_xoay_dung_chieu_va_lam_ro(may_khach, nv, dia_ban, goi_y, kho, phien):
+    """Trang GT đã cắt thành tấm thẻ (app) mà lộn ngược → máy chủ đặt xoay 180 (ảnh gốc giữ) và làm rõ sẵn như CCCD của đơn — chạy
+    nền SAU khi trả lời (trang trả về chưa xoay); ảnh trang hiện ra là bản làm rõ đã xoay, khung chấm góc (nan=false) vẫn ảnh gốc;
+    trang không ra hình thẻ giữ nguyên."""
     cv2 = pytest.importorskip('cv2')
     from PIL import Image
     import io
@@ -106,15 +111,60 @@ def test_trang_gt_xoay_dung_chieu_va_lam_ro(may_khach, nv, dia_ban, goi_y, kho):
     the = _the_ve('sau')
     hs = _tao(may_khach, nv, dia_ban.id)
     lon = cv2.imencode('.jpg', cv2.rotate(the, cv2.ROTATE_180), [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes()
-    t = _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0001', anh=lon).json()['trang']
+    tra = _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0001', anh=lon).json()
+    assert tra['trang']['xoay'] == 0                                            # trả lời không chờ việc dò thẻ
+    t = _trang_hs(may_khach, nv, hs['id'], tra['trang']['id'])
     assert t['xoay'] == 180 and t['goc'] is None
+    assert _hs(may_khach, nv, hs['id'])['rev'] > tra['rev']                      # việc nền ghi xoay → tăng rev, báo trang đang mở
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tu_do_gt').order_by(M.NhatKy.id.desc())).scalars().first()
+    assert nk.sau == {'trang': t['id'], 'xoay_tu_do': 180} and nk.nguoi_dung_id is None
     assert len(list((kho.goc / TN.THU_MUC_LAM_RO).rglob('*.jpg'))) == 1
     duong = f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}'
     hien = may_khach.get(f'{duong}/anh', headers=nv).content
     goc = may_khach.get(f'{duong}/anh?nan=false', headers=nv).content
     assert Image.open(io.BytesIO(hien)).size == Image.open(io.BytesIO(goc)).size == (1012, 638) and hien != goc
     t2 = _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0002').json()['trang']          # ảnh 1600 × 1200 một màu: không phải thẻ
-    assert t2['xoay'] == 0 and len(list((kho.goc / TN.THU_MUC_LAM_RO).rglob('*.jpg'))) == 1
+    t2 = _trang_hs(may_khach, nv, hs['id'], t2['id'])
+    assert t2['xoay'] == 0 and t2['goc'] is None and len(list((kho.goc / TN.THU_MUC_LAM_RO).rglob('*.jpg'))) == 1
+
+
+def test_trang_gt_nguyen_khung_tu_do_the_chay_nen(may_khach, nv, dia_ban, goi_y, kho):
+    """Trang GT chụp nguyên khung (trình duyệt gửi ảnh chưa cắt): trả lời ngay, việc nền tự dò tấm thẻ → đặt góc như Chỉnh 4 góc và làm
+    rõ sẵn bản đã nắn; người dùng đã chỉnh góc trong lúc dò thì việc nền bỏ kết quả."""
+    pytest.importorskip('cv2')
+    from tests.test_cccd_don import _chup, _the_ve
+    jpg, _ = _chup(_the_ve('sau'), nghieng=(10, -8, 7))
+    hs = _tao(may_khach, nv, dia_ban.id)
+    tra = _trang(may_khach, nv, hs['id'], 'GT', op='op-n-0001', anh=jpg).json()['trang']
+    assert tra['goc'] is None
+    t = _trang_hs(may_khach, nv, hs['id'], tra['id'])
+    assert t['goc'] and len(list((kho.goc / TN.THU_MUC_LAM_RO).rglob('*.jpg'))) == 1
+    from PIL import Image
+    import io
+    hien = may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/anh', headers=nv).content
+    assert TN._la_the(*Image.open(io.BytesIO(hien)).size)                      # trang hiện ra là tấm thẻ đã nắn + làm rõ
+
+
+def test_trang_gt_nen_bo_ket_qua_khi_da_chinh(may_khach, nv, dia_ban, kho, app_thu, monkeypatch):
+    """Trang đã được chỉnh góc / xoay (hay bị xóa) trước khi việc nền ghi → không ghi đè."""
+    pytest.importorskip('cv2')
+    from tests.test_cccd_don import _chup, _the_ve
+    jpg, _ = _chup(_the_ve('sau'), nghieng=(10, -8, 7))
+    hen = []
+    monkeypatch.setattr(TN, 'xu_ly_gt_nen', lambda *a: hen.append(a))           # giữ việc nền lại, tự chạy sau
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GT', op='op-b-0001', anh=jpg).json()['trang']
+    monkeypatch.undo()
+    assert len(hen) == 1 and hen[0][2:] == (hs['id'], t['id'])
+    goc = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+    assert may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/nan', headers=nv, json={'goc': goc}).status_code == 200
+    rev = _hs(may_khach, nv, hs['id'])['rev']
+    TN.xu_ly_gt_nen(*hen[0])
+    sau = _hs(may_khach, nv, hs['id'])
+    assert sau['rev'] == rev and sau['trang'][0]['goc'] == goc
+    may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}', headers=nv)
+    TN.xu_ly_gt_nen(*hen[0])                                                     # trang đã xóa: không lỗi, không ghi
+    assert _hs(may_khach, nv, hs['id'])['rev'] == rev + 1
 
 
 def test_may_chu_tu_do_goc_khi_nhan_trang(may_khach, nv, dia_ban, goi_y, phien):
