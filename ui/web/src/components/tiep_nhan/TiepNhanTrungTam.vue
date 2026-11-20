@@ -65,6 +65,24 @@ function datThu(v: boolean) {
   thu.value = v
   try { localStorage.setItem(KHOA_THU, v ? '1' : '0') } catch { /* trình duyệt chặn lưu */ }
 }
+// 20/11/2026 (người dùng: "phần đơn chưa có scroll, hiển thị tràn lan" — tham khảo Nhập đơn): khung ba cột cao vừa cửa sổ như SplitPane của
+// trang Nhập đơn (từ đỉnh khung tới đáy vùng nhìn, tối thiểu 420 px; tính lại khi đổi cỡ cửa sổ / phần phía trên đổi cao), mỗi cột tự cuộn
+// bên trong thay cho cả trang dài theo danh sách hồ sơ.
+const khungCot = ref<HTMLDivElement | null>(null)
+const caoCot = ref(620)
+function vuaCot() {
+  const el = khungCot.value
+  if (!el || document.fullscreenElement) return
+  caoCot.value = Math.max(420, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 36))   // 36: đệm dưới của vùng trang
+}
+let roCot: ResizeObserver | null = null
+onMounted(() => {
+  vuaCot()
+  window.addEventListener('resize', vuaCot)
+  const tren = khungCot.value?.parentElement
+  if (tren && typeof ResizeObserver !== 'undefined') { roCot = new ResizeObserver(() => setTimeout(vuaCot, 0)); roCot.observe(tren) }
+})
+onBeforeUnmount(() => { window.removeEventListener('resize', vuaCot); roCot?.disconnect() })
 
 const diaBan = computed(() => props.nl.tt.diaBanId)
 const ct = computed(() => ds.value?.ho_so.find(h => h.id === chonId.value) ?? ketQuaTim.value?.find(h => h.id === chonId.value) ?? null)
@@ -516,14 +534,15 @@ const nhanTrang = computed(() => {
       <UButton label="Hồ sơ mới" :icon="bieuTuong('add')" size="sm" :disabled="!thonMoi" :loading="dangTao" @click="hoSoMoi" />
     </div>
 
-    <div class="grid gap-3" :style="{ gridTemplateColumns: `${thu ? '2.5rem' : '11rem'} minmax(16rem, 22rem) 1fr`, minHeight: '32rem' }">
+    <div ref="khungCot" class="grid gap-3"
+         :style="{ gridTemplateColumns: `${thu ? '2.5rem' : '11rem'} minmax(16rem, 22rem) 1fr`, gridTemplateRows: 'minmax(0, 1fr)', height: `${caoCot}px` }">
       <!-- Theo ngày (thu gọn được — nút ở đầu cột; quản trị viên có ô Người làm) -->
       <div v-if="thu" class="flex flex-col items-center gap-2 rounded-md border border-[var(--ui-border)] py-2">
         <UTooltip :text="NUT_MO">
           <UButton :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_MO" @click="datThu(false)" />
         </UTooltip>
       </div>
-      <div v-else class="flex min-w-0 flex-col gap-2 rounded-md border border-[var(--ui-border)] p-2">
+      <div v-else class="flex min-h-0 min-w-0 flex-col gap-2 rounded-md border border-[var(--ui-border)] p-2">
         <div class="flex items-center gap-1">
           <UInput v-model="tim" placeholder="Tìm theo mã" size="sm" :icon="bieuTuong('search')" class="min-w-0 flex-1" />
           <UTooltip :text="NUT_THU">
@@ -532,19 +551,19 @@ const nhanTrang = computed(() => {
         </div>
         <USelect v-if="ds?.xem_tat_ca" v-model="nguoi" :items="luaChonNguoi" size="sm" :aria-label="NHAN_NGUOI_LAM"
                  :title="`${NHAN_NGUOI_LAM}: xem, tìm và chuyển hồ sơ của mọi người hoặc của một người (số trong ngoặc: hồ sơ của ngày đang xem)`" />
-        <div class="flex flex-col gap-0.5 overflow-auto">
-          <UButton v-for="n in ds?.cac_ngay ?? []" :key="n.ngay" :label="`${nhanNgay(n.ngay)} · ${n.so}`" size="sm"
+        <div class="flex min-h-0 flex-col gap-0.5 overflow-auto">
+          <UButton v-for="n in ds?.cac_ngay ?? []" :key="n.ngay" :label="`${nhanNgay(n.ngay)} · ${n.so}`" size="sm" class="shrink-0"
                    :color="n.ngay === ds?.ngay && !ketQuaTim ? 'neutral' : 'neutral'" :variant="n.ngay === ds?.ngay && !ketQuaTim ? 'solid' : 'ghost'"
                    @click="chonNgay(n.ngay)" />
         </div>
       </div>
 
       <!-- Hồ sơ của ngày -->
-      <div class="flex flex-col gap-2 rounded-md border border-[var(--ui-border)] p-2">
-        <div class="flex flex-col overflow-auto">
+      <div class="flex min-h-0 flex-col gap-2 rounded-md border border-[var(--ui-border)] p-2">
+        <div class="flex min-h-0 flex-1 flex-col overflow-auto">
           <p v-if="dangTai && !ds" class="p-2 text-sm text-muted">Đang đọc…</p>
           <p v-else-if="!dsHien.length" class="p-2 text-sm text-muted">{{ ketQuaTim ? 'Không có hồ sơ nào khớp.' : 'Ngày này chưa có hồ sơ.' }}</p>
-          <UButton v-for="h in dsHien" :key="h.id" color="neutral" :variant="h.id === chonId ? 'soft' : 'ghost'" class="justify-start text-left"
+          <UButton v-for="h in dsHien" :key="h.id" color="neutral" :variant="h.id === chonId ? 'soft' : 'ghost'" class="shrink-0 justify-start text-left"
                    :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map(k => k.cau), h.thiet_bi.ten].filter(Boolean).join('\n')" @click="chonHoSo(h.id)">
             <UIcon :name="bieuTuong(dauHoSo(h).bieu_tuong)" :class="dauHoSo(h).mau" class="size-4 shrink-0" />
             <span class="font-mono" :class="h.ma ? '' : 'text-muted'">{{ maHien(h) }}</span>
@@ -571,7 +590,7 @@ const nhanTrang = computed(() => {
       </div>
 
       <!-- Chi tiết -->
-      <div class="flex flex-col gap-2 rounded-md border border-[var(--ui-border)] p-2">
+      <div class="flex min-h-0 flex-col gap-2 overflow-y-auto rounded-md border border-[var(--ui-border)] p-2">
         <div v-if="!ct || !chuaChuyen" class="flex justify-end">
           <UTooltip text="Ghép điện thoại">
             <UButton :icon="bieuTuong('smartphone')" aria-label="Ghép điện thoại" color="neutral" variant="ghost" @click="moGhep" />
@@ -640,7 +659,7 @@ const nhanTrang = computed(() => {
           <!-- 19/11/2026: khung ảnh của Rà soát OCR (ImageViewer) — nút GCN / GT, ◀ trang ▶, lăn chuột phóng quanh con trỏ, kéo di, Space vừa
                khung, M phủ kín cửa sổ, ⛶ toàn màn hình; ⟳ / R = xoay thật trên máy chủ; chuột phải = Sửa trang -->
           <UContextMenu v-else :items="MUC_ANH" :disabled="!chuaChuyen">
-            <div class="h-[62vh] min-h-80" :title="chuaChuyen ? 'Chuột phải để sửa trang' : undefined">
+            <div class="min-h-64 flex-1" :title="chuaChuyen ? 'Chuột phải để sửa trang' : undefined">
               <ImageViewer :trang="trangAnh" :id-dong="String(ct.id)" khoa-nho="gtdd_tn_tt_anh" :chi-so="viTri" :co-van-ban="false"
                            :kieu-xoay="chuaChuyen ? 'ngoai' : 'tat'" @trang="(j: number) => viTri = j" @xoay="!dangGhi && xoay(90)" />
             </div>
