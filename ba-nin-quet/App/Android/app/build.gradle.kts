@@ -47,12 +47,12 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.stephhoang.smartdoc.phone"
+        applicationId = "com.thangdz1834.banin"
         minSdk = 26
         targetSdk = 36
         // Số bản ghi MỘT nơi: dòng versionName dưới đây (script phát hành của máy chủ trung tâm đọc đúng dòng này làm số bản).
         // Mỗi bản phát hành chỉ tăng số đó; versionCode tính theo nó nên luôn tăng cùng — Android mới cho cài đè.
-        versionName = "0.3.5"
+        versionName = "0.3.6"
         versionCode = maBan(versionName!!)
         buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"${baninProp("banin.googleServerClientId")}\"")
         buildConfigField("String", "TRUNG_TAM_URL", "\"${baninProp("banin.trungTamUrl")}\"")

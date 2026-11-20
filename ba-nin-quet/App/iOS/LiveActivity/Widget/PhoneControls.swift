@@ -7,7 +7,7 @@ import WidgetKit
 
 struct ScanControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "com.stephhoang.smartdoc.phone.control.scan") {
+        StaticControlConfiguration(kind: "com.thangdz1834.banin.control.scan") {
             ControlWidgetButton(action: ScanCaseIntent()) {
                 Label("Quét hồ sơ", systemImage: "camera.fill")
             }
@@ -18,7 +18,7 @@ struct ScanControl: ControlWidget {
 
 struct CardFormControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "com.stephhoang.smartdoc.phone.control.card-form") {
+        StaticControlConfiguration(kind: "com.thangdz1834.banin.control.card-form") {
             ControlWidgetButton(action: CardFormIntent()) {
                 Label("Đơn mới từ căn cước", systemImage: "person.text.rectangle")
             }
