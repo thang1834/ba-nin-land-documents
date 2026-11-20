@@ -124,6 +124,8 @@ export const BIEU_TUONG = {
   ky: 'material-symbols-light:signature',                           // trang Chụp CCCD, ký (18/11/2026)
   anh_chu_ky: 'material-symbols-light:add-photo-alternate-outline', // Nhập đơn: chọn ảnh chữ ký của đơn đã lưu chưa ký (20/11/2026)
   ky_bu: 'material-symbols-light:history-edu-outline',               // Nhập đơn: Ký bù (20/11/2026)
+  id_card: 'material-symbols-light:id-card-outline',                // Nhập đơn: đơn thiếu CCCD ở dòng đáy cột (20/11/2026)
+  wrong_location: 'material-symbols-light:wrong-location-outline',  // Nhập đơn: thửa ngoài danh sách phân khai ở dòng đáy cột (20/11/2026)
   group: 'material-symbols-light:group-outline',                   // Rà soát OCR: người khác cũng đang mở hồ sơ (20/11/2026)
 } as const
 

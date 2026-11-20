@@ -458,8 +458,13 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   const daNap: Record<string, string> = {}
   function dien(khoa: string, hienTai: string, moi: string, dat: (v: string) => void) {
     if (!moi || !(hienTai.trim() === '' || hienTai === tuDien[khoa])) return
+    // 20/11/2026 (người dùng: "tôi chỉ đơn giản là xem nội dung các đơn, chưa chỉnh gì sao lại có alert này"): đơn đã lưu đang mở mà người
+    // dùng chưa sửa gì → máy điền ô trống không tính là thay đổi (dời mốc so sánh theo), bấm đơn khác / Đơn mới không hỏi lại; giá trị điền
+    // vẫn hiện và vào đơn nếu bấm Lưu. Trước đó (cùng ngày) đơn mở ra có ô được điền thì tính là đã đổi.
+    const sach = !!sua.value && chupSoSanh() === gocSua
     dat(moi)
     tuDien[khoa] = moi
+    if (sach) gocSua = chupSoSanh()
   }
   const maLoai = (s: string) => s.split('+').map(x => x.trim().toUpperCase()).filter(Boolean)   // "ont + cln" → ['ONT', 'CLN']
   // 20/11/2026, người dùng: "nếu có trong danh sách phân khai mà trong đơn chưa điền diện tích thì tự fill vào đơn luôn" — ô Diện tích
