@@ -56,6 +56,28 @@ export function dauHoSo(h: HoSoTt): { bieu_tuong: string; mau: string; chu: stri
   return { bieu_tuong: 'check_circle', mau: 'text-success', chu: 'Đã có mã, chờ chuyển' }
 }
 
+// ---- nút lọc trên danh sách hồ sơ (20/11/2026, kế hoạch UI/UX trang Tiếp nhận: dòng "Đang chụp · Kiểm: … đạt · … cảnh báo …" thành nút
+// bấm lọc). Nhóm theo đúng thứ tự dấu đầu hàng (dauHoSo) để nút và dấu luôn khớp nhau.
+export type NhomHs = 'dang_chup' | 'kiem' | 'loi' | 'canh_bao' | 'cho' | 'da_chuyen' | 'huy'
+export const TEN_NHOM: Record<NhomHs, string> = {
+  dang_chup: 'Đang chụp', kiem: 'Cần kiểm mã', loi: 'Lỗi', canh_bao: 'Cảnh báo', cho: 'Chờ chuyển', da_chuyen: 'Đã chuyển', huy: 'Đã hủy',
+}
+const THU_TU_NHOM: NhomHs[] = ['dang_chup', 'kiem', 'loi', 'canh_bao', 'cho', 'da_chuyen', 'huy']
+/** Nhóm của một hồ sơ cho nút lọc. */
+export function nhomHoSo(h: HoSoTt): NhomHs {
+  if (h.trang_thai === 'huy') return 'huy'
+  if (h.trang_thai === 'da_chuyen') return 'da_chuyen'
+  if (h.trang_thai === 'dang_chup') return 'dang_chup'
+  if (h.muc === 'loi' || h.muc === 'kiem' || h.muc === 'canh_bao') return h.muc
+  return 'cho'
+}
+/** Các nút lọc: nhóm có ít nhất một hồ sơ, theo thứ tự cố định, kèm số. */
+export function demNhom(ds: readonly HoSoTt[]): { nhom: NhomHs; ten: string; so: number }[] {
+  const dem = new Map<NhomHs, number>()
+  for (const h of ds) dem.set(nhomHoSo(h), (dem.get(nhomHoSo(h)) ?? 0) + 1)
+  return THU_TU_NHOM.filter(n => dem.get(n)).map(n => ({ nhom: n, ten: TEN_NHOM[n], so: dem.get(n)! }))
+}
+
 /** Số trang lạ (tô cam, chỉ khi đã Hoàn tất): GCN khác 2 trang; GT 0 trang hoặc lẻ. */
 export function trangLa(h: HoSoTt): { gcn: boolean; gt: boolean } {
   if (h.trang_thai === 'dang_chup') return { gcn: false, gt: false }

@@ -71,24 +71,25 @@ export const RONG_COT_MIN = 200
 export const RONG_COT_MAX = 480
 export const KHOA_RONG_COT = 'gtdd_nd_da_luu_rong'
 
-/** Kẹp độ rộng cột (px, làm tròn) vào RONG_COT_MIN–RONG_COT_MAX; không phải số dương → mặc định. */
-export function kepRongCot(px: number): number {
-  return Number.isFinite(px) && px > 0 ? Math.min(RONG_COT_MAX, Math.max(RONG_COT_MIN, Math.round(px))) : RONG_COT_MAC_DINH
+/** Kẹp độ rộng cột (px, làm tròn) vào RONG_COT_MIN–RONG_COT_MAX; không phải số dương → mặc định (`macDinh`). */
+export function kepRongCot(px: number, macDinh = RONG_COT_MAC_DINH): number {
+  return Number.isFinite(px) && px > 0 ? Math.min(RONG_COT_MAX, Math.max(RONG_COT_MIN, Math.round(px))) : macDinh
 }
 
 function khoMacDinh(): Storage | null {
   try { return localStorage } catch { return null }
 }
 
-/** Độ rộng đã nhớ (chưa có / hỏng / trình duyệt chặn lưu → mặc định; giá trị ngoài giới hạn đọc lại vẫn kẹp). */
-export function docRongCot(kho: Pick<Storage, 'getItem'> | null = khoMacDinh()): number {
-  try { return kepRongCot(parseFloat(kho?.getItem(KHOA_RONG_COT) ?? '')) } catch { return RONG_COT_MAC_DINH }
+/** Độ rộng đã nhớ (chưa có / hỏng / trình duyệt chặn lưu → mặc định; giá trị ngoài giới hạn đọc lại vẫn kẹp). `khoa` / `macDinh`:
+ *  cột của trang khác (Tiếp nhận — components/chung/CotTheoNgay.vue, 20/11/2026) nhớ riêng, mặc định riêng. */
+export function docRongCot(kho: Pick<Storage, 'getItem'> | null = khoMacDinh(), khoa = KHOA_RONG_COT, macDinh = RONG_COT_MAC_DINH): number {
+  try { return kepRongCot(parseFloat(kho?.getItem(khoa) ?? ''), macDinh) } catch { return macDinh }
 }
 
 /** Kẹp rồi nhớ; trả độ rộng đã kẹp. */
-export function ghiRongCot(px: number, kho: Pick<Storage, 'setItem'> | null = khoMacDinh()): number {
-  const v = kepRongCot(px)
-  try { kho?.setItem(KHOA_RONG_COT, String(v)) } catch { /* trình duyệt chặn lưu */ }
+export function ghiRongCot(px: number, kho: Pick<Storage, 'setItem'> | null = khoMacDinh(), khoa = KHOA_RONG_COT, macDinh = RONG_COT_MAC_DINH): number {
+  const v = kepRongCot(px, macDinh)
+  try { kho?.setItem(khoa, String(v)) } catch { /* trình duyệt chặn lưu */ }
   return v
 }
 

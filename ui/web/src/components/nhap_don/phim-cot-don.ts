@@ -6,7 +6,7 @@ import { defineShortcuts } from '@nuxt/ui/composables'
 import { usePhimTrang } from '../../api/phim-trang'
 import { phimCotDon } from './phim-nhap'
 
-export function usePhimCotDon(khung: Ref<HTMLElement | null>, moCot: () => Promise<unknown>) {
+export function usePhimCotDon(khung: Readonly<Ref<HTMLElement | null | undefined>>, moCot: () => Promise<unknown>) {
   async function vaoTim() {
     if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return
     await moCot()
