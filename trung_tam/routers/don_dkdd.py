@@ -565,7 +565,8 @@ def danh_sach(id_: int, ngay: str = Query('', max_length=10), nguoi: int | None 
             'xem_tat_ca': ai.la_admin, 'nguoi_lam': nguoi_lam,
             'tong': {'don': len(ds), 'thua': sum(x['so_thua'] for x in ds), 'thieu_cccd': sum(1 for x in ds if not x['co_gt']),
                      'thieu_chu_ky': sum(1 for x in ds if not x['co_chu_ky']),
-                     'chua_chuyen': sum(1 for x in ds if x['trang_thai'] == 'da_luu' and x['tep']['don'])},
+                     'chua_chuyen': sum(1 for x in ds if x['trang_thai'] == 'da_luu' and x['tep']['don']),
+                     'ngoai_ds': chu_don.dem_ngoai_ds(phien, id_, cac)},
             'thon': list(phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == id_).order_by(M.Thon.thu_tu, M.Thon.ten)).scalars()),
             'su_kien_id': su_kien_id}
 

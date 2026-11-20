@@ -90,6 +90,9 @@ def test_dong_chi_co_dia_chi_la_dong_chua_nhap():
     assert len(doc.tables[-1].rows) == 2 + 2 + 1                         # tiêu đề + dòng số cột, hai thửa, khối ký
     assert DD.ten_file('nnN', _du(cac_thua=thua)) == 'Don_nguyễn_văn_thử_2_thua.docx'
     assert DD.cac_thua({'cac_thua': [{'dia_chi': DC}] * 10}) == []
+    # thời hạn + nguồn gốc mặc định trang điền sẵn cho mọi dòng (20/11/2026): dòng chỉ có các ô đó vẫn là dòng chưa nhập
+    dien_san = {'dia_chi': DC, 'thoi_han': 'Lâu dài', 'nguon_goc': 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền'}
+    assert DD.cac_thua({'cac_thua': [{**dien_san, 'thua': '5', 'to': '7'}] + [dien_san] * 9}) == [{**dien_san, 'thua': '5', 'to': '7'}]
 
 
 def test_buoc3_bang_thua_mac_dinh_to_do_va_dia_danh_theo_dia_ban():

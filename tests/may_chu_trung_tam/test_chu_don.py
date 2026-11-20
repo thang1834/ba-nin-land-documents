@@ -64,6 +64,20 @@ def _ttc(phien, db):
     return {t: gd1[ma(t)].get(COT, '') for t in THUA}
 
 
+def test_dem_thua_ngoai_danh_sach_phan_khai_o_danh_sach_don(may_khach, nv, dia_ban, phien):
+    """Dòng đáy cột Theo ngày (20/11/2026): số thửa trên đơn của ngày không có trong danh sách phân khai Bước 1; chưa có Bước 1 → None."""
+    assert _luu(may_khach, nv, dia_ban, 'web-n1', 'Nguyễn Văn Thử', ['67', '999']).status_code == 201
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()
+    assert ds['tong']['ngoai_ds'] is None                              # chưa có Bước 1 trên máy chủ: không đếm
+    for i, (thua, (sheet, chu)) in enumerate(THUA.items()):
+        phien.add(M.PhanLoaiThua(dia_ban_id=dia_ban.id, tdp='Một', thu_tu_tdp=1, phien='b1', ma_to_thua=ma(thua),
+                                 gia_tri={'Sheet nguồn': sheet, COT: chu, 'Tên chủ': '', 'Diện tích': str(100 + i)}))
+    phien.commit()
+    assert _luu(may_khach, nv, dia_ban, 'web-n2', 'Lê Văn Hai', ['68', '69', '998']).status_code == 201
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()
+    assert ds['tong']['ngoai_ds'] == 2                                 # 999 và 998 (thửa tờ 23 không có trong Bước 1)
+
+
 def test_luu_don_tu_dien_o_trong_doi_ten_khi_sua_tra_khi_huy(may_khach, nv, dia_ban, buoc_1, phien):
     r = _luu(may_khach, nv, dia_ban, 'web-1', 'Nguyễn Văn Thử', ['67', '68', '69', '70'])
     assert r.status_code == 201, r.text
