@@ -243,7 +243,7 @@ Tờ bản đồ đã đọc từ .dgn (app không đọc .dgn), lấy từ mộ
 
 **Việc làm một lần trong Google Cloud** (cùng project có client *Desktop app* của kho Bá Nin — `docs/kho-drive.md` mục 2 của kho chung — để app đọc được thuộc tính thư mục kho):
 
-1. Credentials → Create credentials → OAuth client ID → loại **Android**, tên gói `com.thangdz1834.banin` (client cũ theo `com.stephhoang.smartdoc.phone` chỉ còn cho máy chưa chuyển, xóa được khi không còn máy nào dùng app cũ), SHA-1 của khóa phát hành `B6:C6:FB:F7:D3:0E:7E:F5:77:44:4F:B4:65:8B:70:EF:54:04:E9:EC`.
+1. Credentials → Create credentials → OAuth client ID → loại **Android**, tên gói `com.thangdz1834.banin` (20/11/2026 sửa thẳng tên gói của client cũ *Bá Nin Quét Android* từ `com.stephhoang.smartdoc.phone` sang — từ lúc đó app cũ hết đăng nhập Google mới, phiên đã có vẫn dùng được), SHA-1 của khóa phát hành `B6:C6:FB:F7:D3:0E:7E:F5:77:44:4F:B4:65:8B:70:EF:54:04:E9:EC`.
 2. Thêm một client Android nữa với SHA-1 khóa debug của máy dựng thử (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`; máy chính hiện là `6A:A8:C1:F1:A8:DE:DC:38:0B:37:B8:55:68:89:D9:AB:0B:1A:A6:3C`).
 3. Màn hình đồng ý: thêm phạm vi `.../auth/drive.readonly` (bản đồ) và `.../auth/drive` (tải lên, giai đoạn 5) (app đang *In production* thì không hết hạn sau 7 ngày như *Testing*).
 
