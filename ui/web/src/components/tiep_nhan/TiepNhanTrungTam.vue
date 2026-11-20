@@ -40,6 +40,7 @@ const tim = ref('')
 const ketQuaTim = ref<HoSoTt[] | null>(null)
 const chonId = ref<number | null>(null)
 const viTri = ref(0)                                   // trang đang xem trong cả hồ sơ (GCN rồi GT)
+const khungAnh = ref<InstanceType<typeof ImageViewer> | null>(null)
 const oMa = ref('')
 const daSuaMa = ref(false)
 const tich = ref(false)
@@ -288,7 +289,13 @@ function phimTn(e: KeyboardEvent) {
     viTri.value = Math.max(0, Math.min(trangCt.value.length - 1, viTri.value + (p === 'trang_sau' ? 1 : -1)))
     return
   }
-  if (!chuaChuyen.value || !trangXem.value || dangGhi.value) return
+  if (!trangXem.value) return
+  if (!chuaChuyen.value) {                                // đã chuyển / đã hủy: chỉ xoay để xem (như Rà soát OCR), không ghi máy chủ
+    e.preventDefault()
+    for (let k = p === 'xoay_phai' ? 1 : 3; k > 0; k--) khungAnh.value?.lam('rot')
+    return
+  }
+  if (dangGhi.value) return
   e.preventDefault()
   void xoay(p === 'xoay_phai' ? 90 : -90)
 }
@@ -686,11 +693,12 @@ const nhanTrang = computed(() => {
             <span class="text-sm text-muted">Hồ sơ chưa có trang nào</span>
           </div>
           <!-- 19/11/2026: khung ảnh của Rà soát OCR (ImageViewer) — nút GCN / GT, ◀ trang ▶, lăn chuột phóng quanh con trỏ, kéo di, Space vừa
-               khung, M phủ kín cửa sổ, ⛶ toàn màn hình; ⟳ / R = xoay thật trên máy chủ; chuột phải = Sửa trang -->
+               khung, M phủ kín cửa sổ, ⛶ toàn màn hình; ⟳ / R = xoay thật trên máy chủ; chuột phải = Sửa trang. 20/11/2026 hồ sơ đã chuyển /
+               đã hủy: ⟳ / R / Shift + R chỉ xoay để xem như Rà soát OCR (nhớ theo hồ sơ trong phiên trình duyệt, không ghi máy chủ) -->
           <UContextMenu v-else :items="MUC_ANH" :disabled="!chuaChuyen">
             <div class="min-h-64 flex-1" :title="chuaChuyen ? 'Chuột phải để sửa trang' : undefined">
-              <ImageViewer :trang="trangAnh" :id-dong="String(ct.id)" khoa-nho="gtdd_tn_tt_anh" :chi-so="viTri" :co-van-ban="false"
-                           :kieu-xoay="chuaChuyen ? 'ngoai' : 'tat'" @trang="(j: number) => viTri = j" @xoay="!dangGhi && xoay(90)" />
+              <ImageViewer ref="khungAnh" :trang="trangAnh" :id-dong="String(ct.id)" khoa-nho="gtdd_tn_tt_anh" :chi-so="viTri" :co-van-ban="false"
+                           :kieu-xoay="chuaChuyen ? 'ngoai' : 'xem'" @trang="(j: number) => viTri = j" @xoay="!dangGhi && xoay(90)" />
             </div>
           </UContextMenu>
           <!-- Dải ảnh nhỏ các trang (20/11/2026, P2): thấy cả hồ sơ một lượt, bấm để sang trang; trang có cảnh báo viền cam -->
