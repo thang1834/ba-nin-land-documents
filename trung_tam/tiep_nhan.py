@@ -252,7 +252,8 @@ def _phai_sua_duoc(h, viec='sửa trang'):
 def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=False):
     """Một trang ảnh điện thoại gửi → (TnTrang, đã có từ trước, bìa đổi). `op` gửi lại → trả trang lần trước, không thêm; `thay` = id
     trang cũ (chụp lại): trang mới vào đúng chỗ trang cũ nếu cùng loại. may_tinh=True (trang Tiếp nhận thay / thêm trang bằng file từ
-    máy tính): nhận cả hồ sơ đã Hoàn tất chưa chuyển."""
+    máy tính): nhận cả hồ sơ đã Hoàn tất chưa chuyển. Trang GT mới: tuyến gọi xếp xu_ly_gt_nen (BackgroundTasks) — trang trả về chưa
+    có góc / độ xoay tự dò."""
     _, _, anh, _, _ = loi()
     if op:
         cu = phien.execute(select(M.TnTrang).where(M.TnTrang.ho_so_id == h.id, M.TnTrang.op == op)).scalar()
@@ -268,10 +269,9 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
     except (anh.AnhKhongHopLe, anh.AnhQuaLon, anh.AnhHong) as e:
         raise LoiApi(422, 'anh_sai', str(e), truong='anh') from None
     canh_bao = anh.cham_anh(jpeg, loai, rong, cao)
-    goc = _goc_tu_do(jpeg, loai)
+    goc = _goc_tu_do(jpeg, loai) if loai == 'GCN' else None      # GT: dò thẻ / làm rõ / xoay chạy nền sau khi trả lời (xu_ly_gt_nen)
     sha = hashlib.sha256(jpeg).hexdigest()
     kho.nhan(sha, [jpeg])
-    xoay = _nhan_gt(kho, sha, jpeg, goc) if loai == 'GT' else 0
     tid = tep_id(phien, sha, len(jpeg))
     cu = phien.get(M.TnTrang, thay) if thay else None
     if cu is not None and cu.ho_so_id != h.id:
@@ -286,8 +286,7 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
         phien.flush()
         if loai_cu != loai:
             _danh_so(phien, h.id, loai_cu)
-    t = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=tid, rong=rong, cao=cao, canh_bao=canh_bao, op=op or None, goc=goc,
-                  xoay=xoay)
+    t = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=tid, rong=rong, cao=cao, canh_bao=canh_bao, op=op or None, goc=goc)
     phien.add(t)
     phien.flush()
     phien.refresh(t)
@@ -295,8 +294,7 @@ def nhan_trang(phien, kho, ai, h, loai, du_lieu, op=None, thay=None, may_tinh=Fa
     _sua(h)
     nhat_ky.ghi(phien, ai, 'them_trang', DOI_TUONG, h.id, sau={'trang': t.id, 'loai': loai, 'stt': stt, 'thay': thay,
                                                                **({'may_tinh': True} if may_tinh else {}),
-                                                               **({'goc_tu_do': goc} if goc else {}),
-                                                               **({'xoay_tu_do': xoay} if xoay else {})}, dia_ban_id=h.dia_ban_id)
+                                                               **({'goc_tu_do': goc} if goc else {})}, dia_ban_id=h.dia_ban_id)
     phat(phien, 'sua', h)
     return t, False, doi_bia
 
@@ -617,6 +615,36 @@ def _nhan_gt(kho, sha, jpeg, goc):
     except Exception as e:
         print(f'[tiếp nhận] không xử lý được trang GT: {e!r}', file=sys.stderr)
         return 0
+
+
+def xu_ly_gt_nen(nha_may, kho, ho_so_id, trang_id):
+    """Trang GT vừa nhận, chạy SAU khi tuyến đã trả lời (BackgroundTasks, phiên CSDL riêng — như doc_bia_nen): tự dò tấm thẻ trên ảnh
+    chụp nguyên khung (_goc_tu_do → cccd.tim_the, 1–5 giây trên máy chủ ARM), làm rõ sẵn + số độ xoay đúng chiều (_nhan_gt), rồi ghi
+    góc / xoay vào trang và báo các trang đang mở. 20/11/2026: chạy ngay trong tuyến thì điện thoại chờ 3–7 giây mỗi trang GT gửi từ
+    trình duyệt iPhone (ảnh nguyên khung). Trang đã bị xóa / thay / chỉnh góc hay xoay trong lúc dò, hay hồ sơ đã chuyển → bỏ kết quả."""
+    with nha_may() as phien:
+        t = phien.get(M.TnTrang, trang_id)
+        if t is None or t.loai != 'GT' or t.goc is not None or t.xoay:
+            return
+        tid, sha = t.tep_id, phien.get(M.Tep, t.tep_id).sha256
+    try:
+        jpeg = kho.mo(sha).read_bytes()
+    except (KhongCoTep, OSError):
+        return
+    goc = _goc_tu_do(jpeg, 'GT')
+    xoay = _nhan_gt(kho, sha, jpeg, goc)
+    if not goc and not xoay:                           # ảnh đã cắt sẵn đúng chiều / không ra thẻ: bản làm rõ (nếu có) đã ghi, CSDL không đổi
+        return
+    with nha_may() as phien, phien.begin():
+        h = phien.execute(select(M.TnHoSo).where(M.TnHoSo.id == ho_so_id).with_for_update()).scalar()
+        t = phien.get(M.TnTrang, trang_id)
+        if h is None or h.trang_thai in XONG or t is None or t.ho_so_id != h.id or t.tep_id != tid or t.goc is not None or t.xoay:
+            return
+        t.goc, t.xoay = goc, xoay
+        _sua(h)
+        nhat_ky.ghi(phien, None, 'tu_do_gt', DOI_TUONG, h.id, sau={'trang': t.id, **({'goc_tu_do': goc} if goc else {}),
+                                                                  **({'xoay_tu_do': xoay} if xoay else {})}, dia_ban_id=h.dia_ban_id)
+        phat(phien, 'sua', h)
 
 
 def _the_lam_ro(kho, sha, du_lieu, goc):
