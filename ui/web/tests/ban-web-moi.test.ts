@@ -3,8 +3,8 @@
 // app trên máy (không có meta) không theo dõi gì.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { _datMoiTruong, trungTam } from '../src/api/trung-tam'
-import { banWeb, CHO_BAO_MS, ganTheoDoiBanWeb, HEADER_BAN, kiemBanWeb, maBanTrang, META_BAN, NHIP_KIEM_MS, NHIP_THU_MS, RANH_MS, soBanWeb,
-  TUYEN_BAN } from '../src/api/ban-web'
+import { _quenGoiY, banWeb, CHO_BAO_MS, ganTheoDoiBanWeb, goiYBanWeb, HEADER_BAN, kiemBanWeb, maBanTrang, META_BAN, NHIP_KIEM_MS, NHIP_THU_MS,
+  RANH_MS, soBanWeb, TUYEN_BAN } from '../src/api/ban-web'
 
 function trang(ma: string | null) {
   document.head.querySelectorAll(`meta[name="${META_BAN}"]`).forEach(m => m.remove())
@@ -31,7 +31,7 @@ function docGia(ma: string | null) {
   return d
 }
 
-afterEach(() => { trang(null); banWeb.goc = ''; banWeb.moi = ''; banWeb.bao = false })
+afterEach(() => { trang(null); banWeb.goc = ''; banWeb.moi = ''; banWeb.bao = false; _quenGoiY() })
 
 /** Nhịp hẹn giả: giữ hàm theo số ms để test gọi tay; đồng hồ + thao tác người dùng giả. */
 function moiTruongGia() {
@@ -82,16 +82,38 @@ describe('mã bản của bản web', () => {
     expect(banWeb.moi).toBe('ccc')
   })
 
-  it('header X-BaNin-Ban-Web của mọi trả lời máy chủ trung tâm (cả trả lời lỗi) được so', async () => {
+  it('header X-BaNin-Ban-Web của mọi trả lời máy chủ trung tâm (cả trả lời lỗi) được so: lệch → hỏi lại máy chủ rồi mới là bản mới', async () => {
     banWeb.goc = 'aaa'
+    const hoiLai = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) => new Response(JSON.stringify({ ban_web: 'ddd' })))
+    vi.stubGlobal('fetch', hoiLai)
     _datMoiTruong(async () => new Response(JSON.stringify({ ok: 1 }), { headers: { [HEADER_BAN]: 'aaa' } }),
       async () => ({ may_chu: 'https://may-chu.example', phien: 'p', ban: '' }))
     await trungTam.get('/api/v1/dia-ban')
-    expect(banWeb.moi).toBe('')
+    expect(hoiLai).not.toHaveBeenCalled()
     _datMoiTruong(async () => new Response(JSON.stringify({ loi: 'x', ma: 'y' }), { status: 409, headers: { [HEADER_BAN]: 'ddd' } }),
       async () => ({ may_chu: 'https://may-chu.example', phien: 'p', ban: '' }))
     await expect(trungTam.get('/api/v1/dia-ban')).rejects.toThrow()
-    expect(banWeb.moi).toBe('ddd')
+    await vi.waitFor(() => expect(banWeb.moi).toBe('ddd'))
+    expect(String(hoiLai.mock.calls[0]![0])).toContain(TUYEN_BAN)
+    vi.unstubAllGlobals()
+  })
+
+  it('20/11/2026: ảnh lấy từ bộ đệm mang mã CŨ → hỏi lại thấy máy chủ vẫn phục vụ mã của trang → không phải bản mới, mã đó thôi hỏi', async () => {
+    banWeb.goc = 'moi1'
+    const kiem = vi.fn(async () => soBanWeb('moi1'))                  // GET /api/v1/web/ban trả đúng mã của trang
+    goiYBanWeb('cu00', kiem)
+    goiYBanWeb('cu00', kiem)                                          // đang hỏi: không hỏi chồng
+    await vi.waitFor(() => expect(kiem).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 0))
+    expect(banWeb.moi).toBe('')
+    goiYBanWeb('cu00', kiem)                                          // ảnh khác trong bộ đệm, cùng mã cũ: thôi hỏi
+    expect(kiem).toHaveBeenCalledTimes(1)
+    goiYBanWeb('moi1', kiem)                                          // trùng mã trang: không hỏi
+    goiYBanWeb(null, kiem)
+    expect(kiem).toHaveBeenCalledTimes(1)
+    const kiem2 = vi.fn(async () => soBanWeb('moi2'))                // lần đưa bản sau: máy chủ phục vụ mã khác thật
+    goiYBanWeb('moi2', kiem2)
+    await vi.waitFor(() => expect(banWeb.moi).toBe('moi2'))
   })
 })
 
