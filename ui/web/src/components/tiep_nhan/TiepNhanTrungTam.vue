@@ -556,9 +556,10 @@ const nhanTrang = computed(() => {
                    @chon-ngay="chonNgay">
         <!-- 20/11/2026 (người dùng: "redesign lại ui phần này", chọn Một hàng): ô Người làm cùng hàng ô tìm, cùng cỡ, chỉ hiện tên; tối đa
              124 px để ô tìm (cột 300 px) còn ~148 px, hiện trọn "Tìm theo mã". Bề rộng đặt bằng lớp Tailwind: CSS scoped không bám được
-             vào phần tử gốc của USelect (đo trên banin.id.vn: max-width none, ô rộng 136 px theo chữ). -->
+             vào phần tử gốc của USelect (đo trên banin.id.vn: max-width none, ô rộng 136 px theo chữ). Không biểu tượng nhóm: 113 px thì
+             biểu tượng làm "Mọi người" bị cắt thành "Mọi …". -->
         <template #canh-tim>
-          <USelect v-if="ds?.xem_tat_ca" v-model="nguoi" :items="luaChonNguoi" :icon="bieuTuong('group')" :aria-label="NHAN_NGUOI_LAM"
+          <USelect v-if="ds?.xem_tat_ca" v-model="nguoi" :items="luaChonNguoi" :aria-label="NHAN_NGUOI_LAM"
                    class="min-w-24 max-w-[124px] shrink basis-2/5" :ui="{ content: 'min-w-56' }"
                    :title="`${NHAN_NGUOI_LAM}: xem, tìm và chuyển hồ sơ của mọi người hoặc của một người (số trong ngoặc: hồ sơ của ngày đang xem)`" />
         </template>
