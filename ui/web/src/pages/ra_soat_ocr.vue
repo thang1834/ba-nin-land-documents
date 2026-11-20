@@ -28,6 +28,7 @@ import SplitPane from '../components/chung/SplitPane.vue'
 import BaoCaoTrungTam from '../components/ra_soat_ocr/BaoCaoTrungTam.vue'
 import ChiaPhien from '../components/ra_soat_ocr/ChiaPhien.vue'
 import ChipVanDe from '../components/ra_soat_ocr/ChipVanDe.vue'
+import ThanhTrangThai from '../components/ra_soat_ocr/ThanhTrangThai.vue'
 import { nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../components/ra_soat_ocr/chia-gop-nguon'
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
@@ -950,7 +951,7 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
 
       <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng. 18/11/2026 (người dùng chọn ô Bảng rà soát: "bỏ đi, không cần thiết"): phiên chỉ
            có một bảng (ra_soat.xlsx — mọi phiên hiện nay) thì không có ô này. 19/11/2026 (người dùng: "hơi bị to, thừa nhiều"): Phiên / Bảng
-           rộng cố định 14 / 12 rem; Hồ sơ / Dòng co giãn 13–22 / 15–28 rem để thanh trạng thái + nút biểu tượng vừa cùng hàng (màn ~1400 px
+           rộng cố định 14 / 12 rem; Hồ sơ / Dòng co giãn 13–22 / 15–28 rem để nút biểu tượng vừa cùng hàng (màn ~1400 px
            vẫn một hàng — "đang bị lơ lửng ở 1 chỗ"); màn hẹp hơn thì xuống dòng -->
       <div class="flex flex-wrap items-end gap-3">
         <!-- 20/11/2026: hình tròn người khác đang làm bên phải nhãn Phiên / Hồ sơ (AvatarDangLam), trong danh sách xổ ở cuối mỗi mục -->
@@ -973,30 +974,9 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
         <label class="flex min-w-0 max-w-[28rem] flex-[1_1_15rem] flex-col gap-1 text-sm">Dòng
           <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
         </label>
-        <!-- thanh trạng thái (19/11/2026 người dùng: "đang bị lơ lửng ở 1 chỗ nhìn hơi lạc quẻ"): cùng hàng ô chọn, ngay sau ô Dòng, cao bằng
-             ô chọn (32 px) -->
-        <div v-if="bang && !loiBang && !bang.cau_trong" class="rs-tt min-w-0">
-          <!-- 19/11/2026 người dùng bỏ thanh tiến độ và câu "Sổ theo dõi …" (ghi sổ nền vẫn chạy, chỉ thôi hiện) -->
-          <!-- 19/11/2026 người dùng: bỏ "%", ba nhãn chỉ biểu tượng + số (tên ở tooltip) -->
-          <!-- 19/11/2026 người dùng: "bỏ chữ đã xong đi chỉ để 120/120" (tên ở tooltip) -->
-          <UTooltip :text="`Đã xong ${tk.xong}/${tk.n} dòng (đã kiểm + loại bỏ)`">
-            <b :class="{ 'rs-tt-xong': tk.n && !tk.chua }" :aria-label="`Đã xong ${tk.xong}/${tk.n}`">{{ tk.xong }}/{{ tk.n }}</b>
-          </UTooltip>
-          <UTooltip :text="`${tk.da} dòng đã kiểm`">
-            <UBadge :label="`${tk.da}`" :icon="bieuTuong('check_circle')" color="success" variant="subtle" class="flex-none rounded-full"
-                    :aria-label="`${tk.da} đã kiểm`" />
-          </UTooltip>
-          <UTooltip :text="`${tk.loai} dòng loại bỏ`">
-            <UBadge :label="`${tk.loai}`" :icon="bieuTuong('block')" color="neutral" variant="subtle" class="flex-none rounded-full"
-                    :aria-label="`${tk.loai} loại bỏ`" />
-          </UTooltip>
-          <UTooltip :text="`${tk.chua} dòng chưa kiểm`">
-            <UBadge :label="`${tk.chua}`" :icon="bieuTuong('radio_button_unchecked')" :color="tk.chua ? 'warning' : 'neutral'"
-                    variant="subtle" class="flex-none rounded-full" :aria-label="`${tk.chua} chưa kiểm`" />
-          </UTooltip>
-        </div>
+        <!-- 20/11/2026 người dùng: thanh trạng thái xuống hàng nút "N vấn đề" (ThanhTrangThai.vue) -->
         <!-- nút biểu tượng của trang (19/11/2026 người dùng: "chuyển các button này lên dòng cùng dòng với phiên/Hồ sơ/Dòng"); đứng ngay sau
-             thanh trạng thái — đẩy sát mép phải thì màn rộng nằm tít góc, người dùng tưởng mất ("ủa mất mấy cái nút kia của tôi rồi") -->
+             ô Dòng — đẩy sát mép phải thì màn rộng nằm tít góc, người dùng tưởng mất ("ủa mất mấy cái nút kia của tôi rồi") -->
         <div v-if="bang && !loiBang && !bang.cau_trong" class="flex items-center gap-1">
           <UPopover>
             <!-- 12/11/2026: số trên nút = số điều kiện lọc đang khác mặc định (đang ẩn / thu hẹp dòng mà không thấy vì khung lọc đóng) -->
@@ -1079,7 +1059,9 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                 <div v-if="laBang" class="flex h-full min-h-0 flex-col gap-2">
                   <div class="flex flex-wrap items-center gap-2">
                     <!-- 19/11/2026 người dùng bỏ dòng "Hồ sơ <mã> · n dòng"; khoảng trống giữ các nút bên phải -->
-                    <!-- 20/11/2026 người dùng: nút "N vấn đề" xuống hàng này (trước là hàng chip dưới ô Phiên), rê chuột hiện tooltip -->
+                    <!-- 20/11/2026 người dùng: nút "N vấn đề" xuống hàng này (trước là hàng chip dưới ô Phiên), rê chuột hiện tooltip;
+                         thanh trạng thái đứng trước nó -->
+                    <ThanhTrangThai :tk="tk" />
                     <ChipVanDe :issues="dong._issues" :da-lam="daLamDong" :cung-lam="cungHoSo" />
                     <span class="flex-1" />
                     <UTooltip :text="kieuBang === 'doc' ? 'Bảng ngang — mỗi dòng hồ sơ một hàng' : 'Bảng dọc — mỗi dòng hồ sơ một cột, mỗi cột Excel một hàng'">
@@ -1127,8 +1109,9 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                   </UModal>
                 </div>
                 <div v-else class="flex h-full min-h-0 flex-col gap-2">
-                  <!-- chế độ Form không có hàng nút Bảng ngang: nút vấn đề đứng riêng một hàng đầu khung trái, chỉ khi có -->
-                  <div v-if="dong._issues.length || daLamDong || cungHoSo.length" class="flex flex-wrap items-center gap-2">
+                  <!-- chế độ Form không có hàng nút Bảng ngang: thanh trạng thái + nút vấn đề đứng riêng một hàng đầu khung trái -->
+                  <div class="flex flex-wrap items-center gap-2">
+                    <ThanhTrangThai :tk="tk" />
                     <ChipVanDe :issues="dong._issues" :da-lam="daLamDong" :cung-lam="cungHoSo" />
                   </div>
                   <div ref="khungForm" class="min-h-0 flex-1 overflow-auto rounded-xl border border-[var(--gtdd-vien)]">
@@ -1156,9 +1139,3 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
     <KhungCho v-else kieu="chia" cau="Đang đọc danh sách phiên…" />
   </div>
 </template>
-
-<style scoped>
-.rs-tt { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid #dbe3ef; border-radius: 8px;
-  background: #f3f6fb; font-size: 14px; white-space: nowrap; overflow: hidden; }
-.rs-tt-xong { color: #15803d; }
-</style>
