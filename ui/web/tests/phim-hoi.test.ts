@@ -24,4 +24,13 @@ describe('laPhimHoi', () => {
     for (const o of [{ key: '/' }, { ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true }, { defaultPrevented: true }])
       expect(laPhimHoi(phim(o), document.body)).toBe(false)
   })
+  it('Ctrl / ⌘ + /: mở ở mọi chỗ, kể cả ô nhiều dòng (20/11/2026 — bộ gõ tiếng Việt giữ phím ?)', () => {
+    const ta = document.createElement('textarea')
+    for (const o of [{ key: '/', ctrlKey: true }, { key: '/', metaKey: true }]) {
+      expect(laPhimHoi(phim(o), document.body)).toBe(true)
+      expect(laPhimHoi(phim(o), ta)).toBe(true)
+      expect(laPhimHoi(phim({ ...o, altKey: true }), document.body)).toBe(false)
+      expect(laPhimHoi(phim({ ...o, defaultPrevented: true }), document.body)).toBe(false)
+    }
+  })
 })
