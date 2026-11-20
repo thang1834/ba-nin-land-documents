@@ -11,6 +11,9 @@
 // nhớ trong phiên của tab — F5, rời trang rồi quay lại vẫn còn; đệm ô chưa lưu nhớ trong phiên của tab theo nơi làm + địa bàn (dem-nho.ts)
 // — F5 / rời trang rồi quay lại thì khôi phục (ô mà sổ đã đổi khác giá trị gốc bỏ), báo "Đã khôi phục n ô chưa lưu"; Ctrl/⌘ S = Lưu
 // (sổ phím tắt chung api/phim-trang.ts — hộp ? liệt kê cả phím của bảng).
+// 20/11/2026 (máy chủ trung tâm): ô Xem theo (Cả xã / Thôn / Thôn cũ — quy tắc Tách theo thôn của Bước 1) mở bảng tổng hợp từng thôn
+// (TongHopThon.vue: số thửa, đã nộp GCN/GT, đã nộp đơn, còn thiếu) và ô Thôn lọc bảng thửa; nút Mở trên Google Sheets + Chia sẻ (Sheet
+// cố định "Sổ theo dõi theo thôn" của địa bàn — ChiaSeSheet.vue). Xem theo / Thôn nằm trên địa chỉ (?theo=&thon=) như các ô lọc khác.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
@@ -31,8 +34,11 @@ import Paginator from '../components/chung/Paginator.vue'
 import { banDem, boDoiGoc, docDem, khoaDemNho, soO } from '../components/chung/dem-nho'
 import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
 import { cungQuery, docPhien, ghepQuery, ghiPhien, locSangQuery, locTuQuery } from '../components/chung/nho-phien'
+import ChiaSeSheet from '../components/so_theo_doi/ChiaSeSheet.vue'
+import TongHopThon from '../components/so_theo_doi/TongHopThon.vue'
 import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
-import { apSuKienDong, doiMaHoSo, nguonMay, taoNguonTrungTam, type Dong, type KetQua, type MoHoSo, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
+import { apSuKienDong, doiMaHoSo, nguonMay, sheetSo, taoNguonTrungTam, type Dong, type KetQua, type MoHoSo, type SuKienSo,
+  type TrangSo } from '../components/so_theo_doi/nguon'
 
 const KHOA = 'Mã tờ-thửa'
 const MO = 'Mở hồ sơ'
@@ -43,7 +49,7 @@ const cong = ref<LoiApi | null>(null)
 const loi = ref('')
 const so = ref<TrangSo | null>(null)
 const dangTai = ref(false)
-const loc = reactive({ sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, tim: '', canhBao: false })
+const loc = reactive({ sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, tim: '', canhBao: false, theo: '', thon: '' })
 const trang = ref(1)
 const sapTheo = ref<{ cot: string; giam: boolean } | null>(null)      // cột đang sắp (bấm tiêu đề cột) — hàm sap() bên dưới
 const demTheoSheet = reactive<Record<string, DemSua>>({})
@@ -62,7 +68,7 @@ const soChuaLuu = computed(() => Object.keys(dem.value).length)
 // 18/11/2026: bộ lọc / trang / cột sắp ↔ địa chỉ (?…) + nhớ trong phiên của tab. Mở trang: địa chỉ có khóa nào thì theo địa chỉ, không thì
 // theo lần xem trước trong tab (bấm mục Sổ theo dõi ở thanh bên vẫn về đúng chỗ đang xem). Ghi bằng router.replace (không thêm lịch sử);
 // so route.path: lúc rời trang địa chỉ đã là của trang khác, không ghi sang đó.
-const LOC_MAC_DINH = { sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, tim: '', canh_bao: false, trang: 1, sap: '', giam: false }
+const LOC_MAC_DINH = { sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, tim: '', canh_bao: false, trang: 1, sap: '', giam: false, theo: '', thon: '' }
 type BoLocSo = typeof LOC_MAC_DINH
 const NHO_LOC = 'gtdd_so_loc'
 const route = useRoute()
@@ -70,7 +76,7 @@ const router = useRouter()
 const duongTrang = route.path
 function locHien(): BoLocSo {
   return { sheet: loc.sheet, gcn: loc.gcn, don: loc.don, tim: loc.tim, canh_bao: loc.canhBao, trang: trang.value,
-    sap: sapTheo.value?.cot ?? '', giam: !!sapTheo.value?.giam }
+    sap: sapTheo.value?.cot ?? '', giam: !!sapTheo.value?.giam, theo: loc.theo, thon: loc.thon }
 }
 function apLoc(x: Partial<BoLocSo>) {
   if (x.sheet !== undefined) loc.sheet = x.sheet
@@ -80,6 +86,8 @@ function apLoc(x: Partial<BoLocSo>) {
   if (x.canh_bao !== undefined) loc.canhBao = x.canh_bao
   if (x.trang !== undefined) trang.value = x.trang
   if (x.sap) sapTheo.value = { cot: x.sap, giam: !!x.giam }
+  if (x.theo !== undefined) loc.theo = x.theo
+  if (x.thon !== undefined) loc.thon = x.thon
 }
 apLoc(locTuQuery(route.query, LOC_MAC_DINH) ?? locTuQuery(docPhien<Record<string, unknown>>(NHO_LOC), LOC_MAC_DINH) ?? {})
 watch(() => locSangQuery(locHien(), LOC_MAC_DINH), q => {
@@ -150,7 +158,7 @@ async function napLai() {
     await nl.sanSang                                   // biết Nơi làm rồi mới đọc
     if (trenTt.value) await nl.napDiaBan()
     const d = await nguon.value.doc({ sheet: loc.sheet, gcn: loc.gcn, don: loc.don, tim: loc.tim, canhBao: loc.canhBao, trang: trang.value,
-      sap: sapTheo.value?.cot, giam: sapTheo.value?.giam })
+      sap: sapTheo.value?.cot, giam: sapTheo.value?.giam, theo: loc.theo, thon: loc.thon })
     if (lan !== lanGoi) return                         // đã có yêu cầu mới hơn (gõ Tìm nhanh)
     so.value = d
     batNghe(d)
@@ -166,6 +174,8 @@ async function napLai() {
     const truong = e instanceof LoiApi ? e.than.truong : undefined
     if (truong === 'sap' && sapTheo.value) { sapTheo.value = null; void napLai(); return }
     if (truong === 'sheet' && loc.sheet) { loc.sheet = ''; return }     // watch bộ lọc đọc lại từ trang 1
+    if (truong === 'theo' && loc.theo) { loc.theo = ''; loc.thon = ''; return }      // địa bàn chưa khai tờ thôn / thôn cũ
+    if (truong === 'thon' && loc.thon) { loc.thon = ''; return }      // thôn không còn trong danh sách (địa bàn khác, thôn đổi tên)
     so.value = null
     if (laCong(e)) cong.value = e
     else loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được sổ — tải lại trang (F5).'
@@ -183,6 +193,7 @@ watch(() => trangThai.lanDoiNguCanh, (_m, cu) => {
   if (cu !== undefined) {
     boDem()                                        // đệm của địa bàn cũ vẫn nằm trong bản nhớ của nó — quay lại địa bàn đó thì khôi phục
     loc.sheet = ''                                 // địa bàn mới có thể không có sheet HỒ SƠ OCR: về sheet đầu của sổ mới
+    loc.thon = ''                                  // thôn của địa bàn khác
     trang.value = 1
   }
   void napLai()
@@ -197,6 +208,7 @@ function sauDoiNoiLam() {
   sapTheo.value = null
   loc.canhBao = false
   loc.sheet = ''
+  loc.thon = ''
   trang.value = 1
   so.value = null
   void napLai()
@@ -208,7 +220,7 @@ async function thuLai() {
 
 // Đổi sheet / lọc / Tìm / ô tích → về trang 1 (D.186). Ô Tìm chờ 300 ms sau phím cuối.
 let hen: ReturnType<typeof setTimeout> | undefined
-watch(() => [loc.sheet, loc.gcn, loc.don, loc.canhBao], (m, c) => {
+watch(() => [loc.sheet, loc.gcn, loc.don, loc.canhBao, loc.theo, loc.thon], (m, c) => {
   if (m[0] !== c[0] && so.value?.sheet === m[0]) return     // sheet do chính máy chủ trả về (lần nạp đầu)
   trang.value = 1
   void napLai()
@@ -349,6 +361,38 @@ onMounted(() => { window.addEventListener('keydown', phim); window.addEventListe
 onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen); tatNghe() })
 
 const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: s.nhan, value: s.ma })))
+
+// ---------------------------------------------------------------- xem theo thôn, Google Sheet (20/11/2026, máy chủ trung tâm)
+const CA_XA = 'ca_xa'                              // ô chọn không nhận giá trị rỗng: "Cả xã" = không xem theo thôn
+const TAT_CA_THON = LOC_NOP[0]!
+const luaChonTheo = computed(() => [{ label: 'Cả xã', value: CA_XA }, { label: 'Thôn', value: 'thon' },
+  ...(so.value?.co_thon_cu ? [{ label: 'Thôn cũ', value: 'thon_cu' }] : [])])
+const theoChon = computed({
+  get: () => loc.theo || CA_XA,
+  set: (v: string) => { loc.theo = v === CA_XA ? '' : v; loc.thon = '' },
+})
+const luaChonThon = computed(() => [TAT_CA_THON, ...(so.value?.nhom_thon ?? []).map(n => n.ten)])
+const thonChon = computed({ get: () => loc.thon || TAT_CA_THON, set: (v: string) => { loc.thon = v === TAT_CA_THON ? '' : v } })
+/** Bấm số Còn thiếu của một thôn: chỉ thửa của thôn đó chưa nộp hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ. */
+function xemThieu(ten: string) {
+  loc.thon = ten
+  loc.gcn = 'Chưa nộp'
+  loc.don = 'Chưa nộp'
+}
+const hopChiaSe = ref(false)
+const moSheet = useHanhDong(async () => {
+  const id = nl.tt.diaBanId
+  if (id === null) return
+  const tab = window.open('', '_blank')                  // mở thẻ ngay lúc bấm (sau await trình duyệt chặn cửa sổ bật lên)
+  try {
+    const { url } = await sheetSo(id).mo()
+    if (tab) tab.location.href = url
+    else window.open(url, '_blank', 'noopener')
+  } catch (e) {
+    tab?.close()
+    throw e
+  }
+})
 </script>
 
 <template>
@@ -383,6 +427,14 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
           </UTooltip>
           <USelect v-model="loc.sheet" :items="luaChonSheet" class="w-full" />
         </label>
+        <label v-if="trenTt && so.co_thon" class="flex w-40 flex-col gap-1 text-sm">
+          <UTooltip text="Chia thửa theo tờ bản đồ của thôn như Bước 1 Tách theo thôn"><span>Xem theo</span></UTooltip>
+          <USelect v-model="theoChon" :items="luaChonTheo" class="w-full" />
+        </label>
+        <label v-if="loc.theo && so.nhom_thon" class="flex w-56 flex-col gap-1 text-sm">
+          <span>{{ loc.theo === 'thon_cu' ? 'Thôn cũ' : 'Thôn' }}</span>
+          <USelect v-model="thonChon" :items="luaChonThon" class="w-full" />
+        </label>
         <label class="flex w-56 flex-col gap-1 text-sm">
           <UTooltip text="Đã nộp: có mã hồ sơ hoặc đã thu GCN"><span>Hồ sơ GCN/GT</span></UTooltip>
           <USelect v-model="loc.gcn" :items="LOC_NOP" class="w-full" />
@@ -399,6 +451,15 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
         </label>
         <UCheckbox v-model="loc.canhBao" label="Chỉ dòng có cảnh báo" class="pb-2" />
         <div class="ml-auto flex items-center gap-1">
+          <template v-if="trenTt && so.google_sheet">
+            <UTooltip text="Mở sổ theo thôn trên Google Sheets">
+              <UButton :icon="bieuTuong('table_chart')" color="neutral" variant="ghost" :loading="moSheet.dang.value"
+                       aria-label="Mở sổ theo thôn trên Google Sheets" @click="moSheet.chay()" />
+            </UTooltip>
+            <UTooltip v-if="so.duoc_sua" text="Chia sẻ Google Sheet sổ theo thôn">
+              <UButton :icon="bieuTuong('share')" color="neutral" variant="ghost" aria-label="Chia sẻ Google Sheet" @click="hopChiaSe = true" />
+            </UTooltip>
+          </template>
           <UTooltip v-if="so.link_sheet" text="Mở Google Sheet">
             <UButton :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" :to="so.link_sheet.url" target="_blank"
                      aria-label="Mở Google Sheet" />
@@ -416,6 +477,10 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
           </UPopover>
         </div>
       </div>
+
+      <TongHopThon v-if="loc.theo && so.nhom_thon" :nhom="so.nhom_thon" :theo="loc.theo" :chon="loc.thon" :dang-tai="dangTai"
+                   @chon="t => (loc.thon = t)" @thieu="xemThieu" />
+      <ChiaSeSheet v-if="trenTt && so.duoc_sua && nl.tt.diaBanId !== null && hopChiaSe" v-model:open="hopChiaSe" :dia-ban-id="nl.tt.diaBanId" />
 
       <!-- khối lưu, chỉ khi còn ô chưa lưu: dải báo + nút Lưu ngay trên bảng (12/11/2026 — trước đó nút nằm dưới bảng và thanh phân
            trang, thường ngoài khung nhìn, và cùng một ý "còn N thửa chưa lưu" hiện hai lần), rồi cảnh báo quy tắc, lỗi giá trị -->

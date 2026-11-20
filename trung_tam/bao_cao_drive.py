@@ -7,7 +7,10 @@ xlsx lên thành Sheet, các lần sau THAY NỘI DUNG chính Sheet đó (giữ 
 
 Không bảng mới: Sheet nhận ra bằng properties {banin_bao_cao_ngay: <id địa bàn>}, sha256 của bản xlsx đã đưa lên ở banin_sha256 (bản
 trên Drive đã đúng thì không tải lại). Máy chủ chạy một tiến trình (workers=1) nên khóa + nhớ id trong tiến trình là đủ để hai lượt đồng
-bộ cùng lúc không tạo hai Sheet. Người dùng xóa Sheet trên Drive → lượt sau tạo Sheet mới (link mới)."""
+bộ cùng lúc không tạo hai Sheet. Người dùng xóa Sheet trên Drive → lượt sau tạo Sheet mới (link mới).
+
+Sheet Sổ theo dõi theo thôn (20/11/2026 — trung_tam/so_theo_doi_sheet.py) đi cùng đường: dong_bo_chung, cùng thư mục, thuộc tính nhận ra
+riêng (banin_so_theo_doi), chia sẻ bằng chính các hàm ở cuối file."""
 
 import re
 import threading
@@ -50,9 +53,10 @@ def _thu_muc(dr):
     return dr.tao({'name': TEN_THU_MUC, 'mimeType': MIME_THU_MUC, 'properties': {KHOA_THU_MUC: '1'}}, fields='id')['id']
 
 
-def _tim(dr, dia_ban_id):
-    """(id Sheet, sha256 đã đưa) của địa bàn trên Drive, hoặc None. Có hai (tạo đồng thời từ hai tiến trình) → lấy cái tạo trước."""
-    q = f"properties has {{ key='{KHOA_DIA_BAN}' and value='{int(dia_ban_id)}' }} and trashed = false"
+def _tim(dr, dia_ban_id, khoa=KHOA_DIA_BAN):
+    """(id Sheet, sha256 đã đưa) của địa bàn trên Drive, hoặc None. Có hai (tạo đồng thời từ hai tiến trình) → lấy cái tạo trước.
+    khoa: thuộc tính nhận ra loại Sheet (Báo cáo ngày, Sổ theo dõi theo thôn — trung_tam/so_theo_doi_sheet.py)."""
+    q = f"properties has {{ key='{khoa}' and value='{int(dia_ban_id)}' }} and trashed = false"
     co = dr.files_list(q, fields='id,properties', order_by='createdTime')
     return (co[0]['id'], (co[0].get('properties') or {}).get(KHOA_SHA)) if co else None
 
@@ -61,26 +65,34 @@ def _la_khong_co(e):
     return getattr(e, 'status', None) == 404
 
 
-def dong_bo(dr, kho, dia_ban_id, ten_xa, sha256):
-    """Sheet của địa bàn mang đúng nội dung xlsx `sha256` (tệp trong kho tệp) → id Sheet. Đã đúng thì không gọi tải lên."""
-    with _khoa_cua(dia_ban_id):
-        co = _nho.get(dia_ban_id) or _tim(dr, dia_ban_id)
-        if co and co[1] == sha256:
-            _nho[dia_ban_id] = co
+def dong_bo_chung(dr, nho, khoa, dia_ban_id, ten, dau, noi_dung):
+    """Sheet loại `khoa` của địa bàn mang đúng bản `dau` (chuỗi nhận ra bản: sha256 file, dấu của dữ liệu…) → id Sheet. Đã đúng thì không
+    gọi noi_dung() (→ bytes xlsx), không tải lên. nho: {id địa bàn: (id Sheet, dấu)} của loại đó (nhớ trong tiến trình); ten: tên Sheet
+    khi phải tạo mới."""
+    with _khoa_cua((khoa, dia_ban_id)):
+        co = nho.get(dia_ban_id) or _tim(dr, dia_ban_id, khoa)
+        if co and co[1] == dau:
+            nho[dia_ban_id] = co
             return co[0]
-        nd = Path(kho.mo(sha256)).read_bytes()
+        nd = noi_dung()
         f = None
         if co:
             try:
-                f = dr.tai_len(nd, {'properties': {KHOA_SHA: sha256}}, file_id=co[0], mime=MIME_XLSX, fields='id')
+                f = dr.tai_len(nd, {'properties': {KHOA_SHA: dau}}, file_id=co[0], mime=MIME_XLSX, fields='id')
             except Exception as e:
                 if not _la_khong_co(e):            # Sheet đã bị xóa hẳn trên Drive → tạo lại
                     raise
         if f is None:
-            f = dr.tai_len(nd, {'name': f'Báo cáo công việc — {ten_xa}', 'mimeType': MIME_SHEET, 'parents': [_thu_muc(dr)],
-                                'properties': {KHOA_DIA_BAN: str(int(dia_ban_id)), KHOA_SHA: sha256}}, mime=MIME_XLSX, fields='id')
-        _nho[dia_ban_id] = (f['id'], sha256)
+            f = dr.tai_len(nd, {'name': ten, 'mimeType': MIME_SHEET, 'parents': [_thu_muc(dr)],
+                                'properties': {khoa: str(int(dia_ban_id)), KHOA_SHA: dau}}, mime=MIME_XLSX, fields='id')
+        nho[dia_ban_id] = (f['id'], dau)
         return f['id']
+
+
+def dong_bo(dr, kho, dia_ban_id, ten_xa, sha256):
+    """Sheet Báo cáo ngày của địa bàn mang đúng nội dung xlsx `sha256` (tệp trong kho tệp) → id Sheet. Đã đúng thì không gọi tải lên."""
+    return dong_bo_chung(dr, _nho, KHOA_DIA_BAN, dia_ban_id, f'Báo cáo công việc — {ten_xa}', sha256,
+                         lambda: Path(kho.mo(sha256)).read_bytes())
 
 
 # ------------------------------------------------------------------------------------------------------------ chia sẻ
