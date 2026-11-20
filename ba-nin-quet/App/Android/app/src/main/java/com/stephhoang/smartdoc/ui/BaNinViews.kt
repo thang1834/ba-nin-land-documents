@@ -157,7 +157,8 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
     }
 }
 
-/** Thẻ Bá Nin trong màn hồ sơ: trạng thái gửi, mã máy chủ đọc, Hoàn tất, GT của hồ sơ khác, Mở lại. */
+/** Thẻ Bá Nin trong màn hồ sơ: trạng thái gửi, mã máy chủ đọc, GT của hồ sơ khác. Bỏ Hoàn tất / Mở lại (20/11/2026): máy chủ tự coi hồ
+ *  sơ là chụp xong khi 2 phút không nhận ảnh mới; gửi phần sửa vào hồ sơ đã chuyển thì máy chủ tự thu hồi để OCR lại. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BaNinCaseCard(model: AppModel, batchId: UUID, case: CaseRecord) {
@@ -182,8 +183,8 @@ fun BaNinCaseCard(model: AppModel, batchId: UUID, case: CaseRecord) {
                 val state = when {
                     link.error != null -> link.error
                     link.serverId == null -> "Chờ gửi (thôn ${link.village})"
-                    pending > 0 -> "Còn $pending việc chờ gửi · ${link.stateName}"
-                    else -> "Đã gửi đủ · ${link.stateName}"
+                    pending > 0 -> "Còn $pending việc chờ gửi" + daoChuyen(link.state, link.stateName)
+                    else -> "Đã gửi đủ" + daoChuyen(link.state, link.stateName)
                 }
                 CaseVillageRow(link.village, villages, enabled = !link.cancelled && link.state != "da_chuyen") { v ->
                     if (v != link.village) run { model.banin.setCaseVillage(case.id, v) }
@@ -195,15 +196,9 @@ fun BaNinCaseCard(model: AppModel, batchId: UUID, case: CaseRecord) {
                 val warned = link.warnings.values.flatten().distinct()
                 if (warned.isNotEmpty()) Text("Máy chủ nhắc: " + warned.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = Orange)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!link.completed && !link.cancelled) {
-                        OutlinedButton({ model.banin.requestComplete(case.id) }, enabled = (case.gcnPages.isNotEmpty() || link.serverGcn > 0) && !link.wantComplete) {
-                            Text(if (link.wantComplete) "Chờ Hoàn tất…" else "Hoàn tất")
-                        }
-                        if (link.serverId != null && case.gtPages.isEmpty()) OutlinedButton({
-                            run { gtChoices = model.banin.gtSources(case.id) }
-                        }) { Text("GT của hồ sơ khác") }
-                    }
-                    if (link.completed && link.state != "da_chuyen") OutlinedButton({ run { model.banin.reopen(case.id) } }) { Text("Mở lại để gửi bổ sung") }
+                    if (!link.cancelled && link.serverId != null && case.gtPages.isEmpty()) OutlinedButton({
+                        run { gtChoices = model.banin.gtSources(case.id) }
+                    }) { Text("GT của hồ sơ khác") }
                 }
             }
         }
@@ -263,7 +258,7 @@ fun VillageDialog(model: AppModel, onDismiss: () -> Unit, onPick: (String) -> Un
         confirmButton = { TextButton(onDismiss) { Text("Thôi") } })
 }
 
-/** Chụp bổ sung: hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại, hồ sơ còn thiếu đứng trước. */
+/** Chụp bổ sung: hồ sơ hôm nay chưa chuyển của mọi điện thoại, hồ sơ còn thiếu đứng trước. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SupplementScreen(model: AppModel, nav: Nav) {
@@ -280,8 +275,8 @@ fun SupplementScreen(model: AppModel, nav: Nav) {
             error?.let { IosSection { IosRow(it, icon = Icons.Filled.Error, iconTint = Orange, chevron = false) } }
             val l = list
             if (l == null && error == null) IosSection { LoadingRow("Đang đọc…") }
-            if (l != null) IosSection("Hồ sơ đã Hoàn tất hôm nay",
-                "Hồ sơ hôm nay đã Hoàn tất mà chưa chuyển, của mọi điện thoại. Chọn hồ sơ để chụp thêm trang còn thiếu.") {
+            if (l != null) IosSection("Hồ sơ hôm nay chưa chuyển",
+                "Hồ sơ hôm nay chưa chuyển vào OCR, của mọi điện thoại. Chọn hồ sơ để chụp thêm trang còn thiếu.") {
                 if (l.isEmpty()) IosRow("Không có hồ sơ nào chờ chụp bổ sung.", titleColor = ios.secondary, chevron = false)
                 l.forEachIndexed { i, o ->
                     if (i > 0) IosDivider()
@@ -350,3 +345,6 @@ fun BaNinSendBar(model: AppModel, batchId: UUID) {
         if (ui.busy == null) TextButton({ model.centralForms.dismiss() }) { Text("Ẩn") }
     }
 }
+
+/** Đuôi dòng trạng thái: chỉ ghi khi hồ sơ đã chuyển / hủy / trùng / lỗi chuyển — bỏ chữ Đang chụp, Chờ chuyển (20/11/2026). */
+private fun daoChuyen(state: String, name: String) = if (state in setOf("dang_chup", "cho_chuyen") || name.isEmpty()) "" else " · $name"
