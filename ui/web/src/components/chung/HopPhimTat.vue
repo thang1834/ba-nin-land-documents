@@ -26,7 +26,7 @@ const dsTab = computed(() => nhomTrang.value.find(([ten]) => ten === tab.value)?
 </script>
 
 <template>
-  <UModal v-model:open="mo" title="Phím tắt" description="Bấm ? ở bất kỳ trang nào để mở lại hộp này" :ui="{ content: 'sm:max-w-3xl' }">
+  <UModal v-model:open="mo" title="Phím tắt" description="Bấm ? (hoặc Ctrl + /) ở bất kỳ trang nào để mở lại hộp này" :ui="{ content: 'sm:max-w-3xl' }">
     <template #body>
       <div class="flex flex-col gap-4 text-sm">
         <UTabs v-if="tabs.length > 1" v-model="tab" :items="tabs" :content="false" variant="link" class="w-full" />
