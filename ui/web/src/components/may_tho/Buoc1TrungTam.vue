@@ -21,6 +21,7 @@
 // đang chọn, kết quả lần chạy dưới khung, khối Log cuối trang (nhật ký Bước 1 gần nhất). Tải Excel TDP lên máy chủ gập trong
 // "⬆ Tải Excel TDP từ máy này lên máy chủ" như khung tải lên kho của trang trên máy (mở sẵn khi máy chủ chưa có file). Bảng việc và bảng
 // Kết quả phiên (tải về) giữ dưới khung — bản web không có thư mục dot/ để mở.
+// 21/11/2026 — nút "Mở danh sách phân loại" cạnh ▶ Chạy (Bước 1, phiên đã có PHAN_LOAI_DAT.xlsx): mở bản Google Sheet của phiên.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -40,7 +41,7 @@ import { KHAC, MOI, NONE } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
 import KetQuaBuoc0 from './KetQuaBuoc0.vue'
 import KetQuaBuoc1 from './KetQuaBuoc1.vue'
-import { cauLuuDaLam, dsTep, excelTrungTen, kiemBuoc1, kiemTraBuoc0, luuDaLam, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, taiLenExcel, taiTep,
+import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, kiemTraBuoc0, luuDaLam, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, sheetPhanLoai, taiLenExcel, taiTep,
   THU_MUC_EXCEL, viecBuoc1DangChay, viecBuoc1GanNhat, xepBuoc1, type KetQuaBuoc0 as KqBuoc0, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
 import ViecDangChay from './ViecDangChay.vue'
 import ViecMayTho from './ViecMayTho.vue'
@@ -292,6 +293,19 @@ const COT_KQ: Cot<TepCay>[] = [
   { khoa: 'sua_luc', nhan: 'Cập nhật', giaTri: t => gioMay(t.sua_luc) },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
+// nút Mở danh sách phân loại (21/11/2026): PHAN_LOAI_DAT.xlsx của phiên đang chọn mở trên Google Sheets (trung_tam/phan_loai_sheet.py)
+const coPhanLoai = computed(() => ketQua.value.some(t => t.duong === duongPhanLoai(dot.value)))
+const moPhanLoai = useHanhDong(async () => {
+  const tab = window.open('', '_blank')                  // mở thẻ ngay lúc bấm (sau await trình duyệt chặn cửa sổ bật lên)
+  try {
+    const { url } = await sheetPhanLoai(props.diaBanId, dot.value)
+    if (tab) tab.location.href = url
+    else window.open(url, '_blank', 'noopener')
+  } catch (e) {
+    tab?.close()
+    throw e
+  }
+})
 function sauViec(v: ViecTho) {
   if (v.loai !== 'buoc_1') return                    // Bước 2 ghi vào sổ theo dõi trong CSDL, không đổi file của phiên
   void nap()
@@ -438,9 +452,13 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
           <UAlert v-for="(w, i) in kiem?.canh_bao ?? []" :key="i" color="warning" variant="subtle" :description="w" />
           <UAlert v-if="canhBaoChay" color="warning" variant="subtle" :description="canhBaoChay" />
         </template>
-        <div>
+        <div class="flex flex-wrap items-center gap-3">
           <UTooltip :text="lyDoKhoaBuoc || (buoc === 0 ? HELP_BUOC_0 : '')" :disabled="!lyDoKhoaBuoc && buoc !== 0">
             <UButton label="▶ Chạy" color="primary" size="lg" :disabled="!!lyDoKhoaBuoc" :loading="dangGui" @click="chay" />
+          </UTooltip>
+          <UTooltip v-if="buoc === 1 && coPhanLoai" :text="`PHAN_LOAI_DAT.xlsx của phiên ${dot} — mở trên Google Sheets (chỉ xem)`">
+            <UButton label="Mở danh sách phân loại" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" size="lg"
+                     :loading="moPhanLoai.dang.value" @click="moPhanLoai.chay()" />
           </UTooltip>
         </div>
       </section>

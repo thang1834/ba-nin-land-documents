@@ -71,7 +71,10 @@ POST /api/v1/dia-ban/{id}/buoc-1/kiem          quyền xem — thân như buoc-1
 POST /api/v1/dia-ban/{id}/buoc-0               quyền sửa — {dot, moi, cu?, da_xu_ly?, da_xu_ly_sheet?, da_lam_dia_ban?} → {nhan, ma_thoat, giay,
                                                nhat_ky: [{so, chu, lop}], dong_loi, dong_ket_qua, so_loi, so_canh_bao}: Bước 0 — Kiểm tra
                                                (luồng Excel) chạy NGAY trên máy chủ (vùng tạm, scripts/0_kiem_tra.py không đổi — may_tho.
-                                               kiem_buoc_0), không qua máy thợ, không ghi gì; lựa chọn sai → 422 như buoc-1"""
+                                               kiem_buoc_0), không qua máy thợ, không ghi gì; lựa chọn sai → 422 như buoc-1
+POST /api/v1/dia-ban/{id}/buoc-1/google-sheet  quyền xem — {dot} → {url}: Google Sheet cố định của danh sách phân loại phiên đó (bản
+                                               PHAN_LOAI_DAT.xlsx đang có, trung_tam/phan_loai_sheet.py), Gmail người bấm được quyền xem;
+                                               phiên chưa có danh sách → 404 chua_co_phan_loai; chưa nối Drive → 503 chua_co_drive"""
 
 import hashlib
 import re
@@ -591,6 +594,42 @@ def xep_buoc_1(id_: int, vao: Buoc1Xep, request: Request, ai: NguoiHienTai = DAN
     from trung_tam import nhat_ky
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
     return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
+
+
+class PhienVao(BaseModel):
+    dot: str = Field(min_length=1, max_length=200)
+
+
+@router.post('/dia-ban/{id_}/buoc-1/google-sheet')
+def google_sheet_phan_loai(id_: int, vao: PhienVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Mở danh sách phân loại: Sheet cố định của phiên mang bản PHAN_LOAI_DAT.xlsx đang có, Gmail người bấm được quyền xem → {url}
+    (trung_tam/phan_loai_sheet.py)."""
+    from trung_tam import bao_cao_drive as BCD
+    from trung_tam import nhat_ky
+    from trung_tam import phan_loai_sheet as PLS
+    from trung_tam import tep_dia_ban as TDB
+    from trung_tam.routers.tien_do_bao_cao_ngay import _goi_drive
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'xem')
+    dot = vao.dot.strip()
+    r = TDB.mot(phien, id_, PLS.duong(dot))
+    if r is None:
+        raise LoiApi(404, 'chua_co_phan_loai', f'Phiên {dot} chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.')
+    if getattr(request.app.state, 'drive_kho', None) is None:
+        raise LoiApi(503, 'chua_co_drive', 'Máy chủ chưa nối Google Drive nên chưa mở được trên Google Sheets — báo quản trị viên.')
+    kho = _kho(request)
+
+    def lam():
+        dr = request.app.state.drive_kho()
+        try:
+            id_s = PLS.dong_bo(dr, kho, db, dot, r[1])
+        except KhongCoTep:
+            raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có file danh sách phân loại này.') from None
+        return id_s, BCD.them_nguoi_xem(dr, id_s, ai.nguoi.email, gui_thu=False)
+    id_s, moi = _goi_drive(lam)
+    if moi:
+        nhat_ky.ghi(phien, ai, 'them', 'phan_loai_chia_se', id_, sau={'phien': dot, 'email': ai.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
+    return {'url': BCD.url(id_s)}
 
 
 @router.put('/tho/thong-tin')

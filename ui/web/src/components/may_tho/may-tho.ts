@@ -291,6 +291,11 @@ export const THU_MUC_EXCEL = 'dau_vao/excel/'
 export const dsTep = (diaBanId: number, tienTo: string) => trungTam.get<TepCay[]>(`/api/v1/dia-ban/${diaBanId}/tep`, { tien_to: tienTo })
 export const taiTep = (diaBanId: number, duong: string) =>
   trungTam.blob(`/api/v1/dia-ban/${diaBanId}/tep/tai?duong=${encodeURIComponent(duong)}`)
+/** Danh sách phân loại của phiên trong cây tệp (= trung_tam/buoc_2.duong_nguon). */
+export const duongPhanLoai = (dot: string) => `dot/${dot}/phan_loai/PHAN_LOAI_DAT.xlsx`
+/** Nút Mở danh sách phân loại: máy chủ đưa PHAN_LOAI_DAT.xlsx của phiên lên Google Sheet cố định của phiên, cho Gmail người bấm quyền xem → link. */
+export const sheetPhanLoai = (diaBanId: number, dot: string) =>
+  trungTam.post<{ url: string }>(`/api/v1/dia-ban/${diaBanId}/buoc-1/google-sheet`, { dot })
 export const taiLenExcel = (diaBanId: number, tep: File) =>
   trungTam.guiTep<{ duong: string }>(`/api/v1/dia-ban/${diaBanId}/tep-excel`, tep, { ten: tep.name })
 export interface ThamSoBuoc1 {
