@@ -14,6 +14,8 @@
 // 20/11/2026 (máy chủ trung tâm): ô Xem theo (Cả xã / Thôn / Thôn cũ — quy tắc Tách theo thôn của Bước 1) mở bảng tổng hợp từng thôn
 // (TongHopThon.vue: số thửa, đã nộp GCN/GT, đã nộp đơn, còn thiếu) và ô Thôn lọc bảng thửa; nút Mở trên Google Sheets + Chia sẻ (Sheet
 // cố định "Sổ theo dõi theo thôn" của địa bàn — ChiaSeSheet.vue). Xem theo / Thôn nằm trên địa chỉ (?theo=&thon=) như các ô lọc khác.
+// 21/11/2026: ô tích Một trong hai (hiện khi cả hai ô Hồ sơ GCN/GT, Đơn ĐKĐĐ cùng lọc; ?hoac=) — khớp một trong hai ô thay vì cả hai:
+// Đã nộp + Đã nộp = thửa đã thu ít nhất một loại hồ sơ (tracker_io.khop_loc_nop).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
@@ -49,7 +51,7 @@ const cong = ref<LoiApi | null>(null)
 const loi = ref('')
 const so = ref<TrangSo | null>(null)
 const dangTai = ref(false)
-const loc = reactive({ sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, tim: '', canhBao: false, theo: '', thon: '' })
+const loc = reactive({ sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, hoac: false, tim: '', canhBao: false, theo: '', thon: '' })
 const trang = ref(1)
 const sapTheo = ref<{ cot: string; giam: boolean } | null>(null)      // cột đang sắp (bấm tiêu đề cột) — hàm sap() bên dưới
 const demTheoSheet = reactive<Record<string, DemSua>>({})
@@ -61,6 +63,8 @@ const nl = useNoiLam()
 const trenTt = computed(() => nl.tt.noiLam === TRUNG_TAM)
 const nguonTt = taoNguonTrungTam(() => nl.tt.diaBanId)
 const nguon = computed(() => (trenTt.value ? nguonTt : nguonMay))
+/** Cả hai ô Hồ sơ GCN/GT, Đơn ĐKĐĐ đang lọc — mới hiện / áp ô tích Một trong hai. */
+const haiOLoc = computed(() => loc.gcn !== LOC_NOP[0] && loc.don !== LOC_NOP[0])
 const sheetHien = computed(() => so.value?.sheet ?? loc.sheet)
 const dem = computed<DemSua>(() => (demTheoSheet[sheetHien.value] ??= {}))
 const soChuaLuu = computed(() => Object.keys(dem.value).length)
@@ -68,20 +72,21 @@ const soChuaLuu = computed(() => Object.keys(dem.value).length)
 // 18/11/2026: bộ lọc / trang / cột sắp ↔ địa chỉ (?…) + nhớ trong phiên của tab. Mở trang: địa chỉ có khóa nào thì theo địa chỉ, không thì
 // theo lần xem trước trong tab (bấm mục Sổ theo dõi ở thanh bên vẫn về đúng chỗ đang xem). Ghi bằng router.replace (không thêm lịch sử);
 // so route.path: lúc rời trang địa chỉ đã là của trang khác, không ghi sang đó.
-const LOC_MAC_DINH = { sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, tim: '', canh_bao: false, trang: 1, sap: '', giam: false, theo: '', thon: '' }
+const LOC_MAC_DINH = { sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, hoac: false, tim: '', canh_bao: false, trang: 1, sap: '', giam: false, theo: '', thon: '' }
 type BoLocSo = typeof LOC_MAC_DINH
 const NHO_LOC = 'gtdd_so_loc'
 const route = useRoute()
 const router = useRouter()
 const duongTrang = route.path
 function locHien(): BoLocSo {
-  return { sheet: loc.sheet, gcn: loc.gcn, don: loc.don, tim: loc.tim, canh_bao: loc.canhBao, trang: trang.value,
+  return { sheet: loc.sheet, gcn: loc.gcn, don: loc.don, hoac: loc.hoac, tim: loc.tim, canh_bao: loc.canhBao, trang: trang.value,
     sap: sapTheo.value?.cot ?? '', giam: !!sapTheo.value?.giam, theo: loc.theo, thon: loc.thon }
 }
 function apLoc(x: Partial<BoLocSo>) {
   if (x.sheet !== undefined) loc.sheet = x.sheet
   if (x.gcn !== undefined && LOC_NOP.includes(x.gcn)) loc.gcn = x.gcn
   if (x.don !== undefined && LOC_NOP.includes(x.don)) loc.don = x.don
+  if (x.hoac !== undefined) loc.hoac = x.hoac
   if (x.tim !== undefined) loc.tim = x.tim
   if (x.canh_bao !== undefined) loc.canhBao = x.canh_bao
   if (x.trang !== undefined) trang.value = x.trang
@@ -157,7 +162,7 @@ async function napLai() {
   try {
     await nl.sanSang                                   // biết Nơi làm rồi mới đọc
     if (trenTt.value) await nl.napDiaBan()
-    const d = await nguon.value.doc({ sheet: loc.sheet, gcn: loc.gcn, don: loc.don, tim: loc.tim, canhBao: loc.canhBao, trang: trang.value,
+    const d = await nguon.value.doc({ sheet: loc.sheet, gcn: loc.gcn, don: loc.don, hoac: haiOLoc.value && loc.hoac, tim: loc.tim, canhBao: loc.canhBao, trang: trang.value,
       sap: sapTheo.value?.cot, giam: sapTheo.value?.giam, theo: loc.theo, thon: loc.thon })
     if (lan !== lanGoi) return                         // đã có yêu cầu mới hơn (gõ Tìm nhanh)
     so.value = d
@@ -220,7 +225,7 @@ async function thuLai() {
 
 // Đổi sheet / lọc / Tìm / ô tích → về trang 1 (D.186). Ô Tìm chờ 300 ms sau phím cuối.
 let hen: ReturnType<typeof setTimeout> | undefined
-watch(() => [loc.sheet, loc.gcn, loc.don, loc.canhBao, loc.theo, loc.thon], (m, c) => {
+watch(() => [loc.sheet, loc.gcn, loc.don, loc.hoac, loc.canhBao, loc.theo, loc.thon], (m, c) => {
   if (m[0] !== c[0] && so.value?.sheet === m[0]) return     // sheet do chính máy chủ trả về (lần nạp đầu)
   trang.value = 1
   void napLai()
@@ -378,6 +383,7 @@ function xemThieu(ten: string) {
   loc.thon = ten
   loc.gcn = 'Chưa nộp'
   loc.don = 'Chưa nộp'
+  loc.hoac = false
 }
 const hopChiaSe = ref(false)
 const moSheet = useHanhDong(async () => {
@@ -443,6 +449,9 @@ const moSheet = useHanhDong(async () => {
           <UTooltip text="Đã nộp: có mã đơn hoặc đã thu CCCD"><span>Đơn ĐKĐĐ</span></UTooltip>
           <USelect v-model="loc.don" :items="LOC_NOP" class="w-full" />
         </label>
+        <UTooltip v-if="haiOLoc" text="Khớp ô Hồ sơ GCN/GT hoặc ô Đơn ĐKĐĐ (không cần cả hai)">
+          <UCheckbox v-model="loc.hoac" label="Một trong hai" class="pb-2" />
+        </UTooltip>
         <label class="flex min-w-[18rem] flex-1 flex-col gap-1 text-sm">
           <UTooltip text="Không cần gõ dấu">
             <span>Tìm Mã tờ-thửa / chủ / mã hồ sơ</span>
