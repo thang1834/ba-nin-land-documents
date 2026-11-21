@@ -1,16 +1,60 @@
-"""Nút Mở danh sách phân loại của trang Chạy bước Excel (bản web): Google Sheet cố định cho mỗi (địa bàn, phiên) mang bản
-PHAN_LOAI_DAT.xlsx đang có trong cây tệp (trung_tam/phan_loai_sheet.py + POST /dia-ban/{id}/buoc-1/google-sheet). Drive giả trong bộ
-nhớ (test_bao_cao_drive.GiaDrive). Dữ liệu giả, không PII."""
+"""Google Sheet "Danh sách phân loại" của trang Chạy bước Excel (bản web): Sheet cố định cho mỗi (địa bàn, phiên) mang bản
+PHAN_LOAI_DAT.xlsx đang có trong cây tệp PHỦ quy chủ (trung_tam/phan_loai_sheet.py + trung_tam/phan_loai_phu.py), nút Mở / Chia sẻ /
+Tải về, luồng nền 5 phút. Drive giả trong bộ nhớ (test_bao_cao_drive.GiaDrive). Dữ liệu giả, không PII."""
 
+import io
+
+import openpyxl
 import pytest
 
 from tests.may_chu_trung_tam.test_bao_cao_drive import CHU, GiaDrive
 from trung_tam import bao_cao_drive as BCD
 from trung_tam import mo_hinh as M
+from trung_tam import phan_loai_phu as PLP
 from trung_tam import phan_loai_sheet as PLS
 from trung_tam import tep_dia_ban as TDB
 
-from .test_buoc_2 import _dua_nguon, _thua, kho  # noqa: F401 — fixture dùng chung
+from .test_buoc_2 import kho  # noqa: F401 — fixture dùng chung
+
+COT = ['STT', 'Mã tờ-thửa', 'TDP', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ', 'Ghi chú', 'Tên chủ']
+
+
+def _xlsx(theo_sheet):
+    """bytes file như PHAN_LOAI_DAT.xlsx của Bước 1: dòng 1 tên bảng, dòng 2 tiêu đề; theo_sheet {sheet: [(mã, thông tin chủ, tên chủ)]}."""
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for sheet, ds in theo_sheet.items():
+        ws = wb.create_sheet(sheet)
+        ws.append([sheet.upper()])
+        ws.append(COT)
+        for i, (ma, ttc, tc) in enumerate(ds, 1):
+            to, thua = ma.split('_')
+            ws.append([i, ma, 'TDP A', int(to), int(thua), ttc, None, tc])
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+def _dua(phien, kho, db, tmp_path, dot, theo_sheet):  # noqa: F811
+    f = tmp_path / f'{dot}.xlsx'
+    f.write_bytes(_xlsx(theo_sheet))
+    sha256, co, _ = kho.nhap(f)
+    TDB.ghi(phien, db.id, [(PLS.duong(dot), sha256, co)])
+    phien.commit()
+    return sha256
+
+
+def _doc(b):
+    """{sheet: {mã: {cột: (giá trị, tô vàng?)}}} của một bản xlsx."""
+    wb = openpyxl.load_workbook(io.BytesIO(b))
+    out = {}
+    for ws in wb.worksheets:
+        hang = list(ws.iter_rows())
+        dau = 1 if ws.title == PLP.TAB_QUY_CHU else 2
+        ten = [c.value for c in hang[dau - 1]]
+        out[ws.title] = {r[ten.index('Mã tờ-thửa')].value: {t: (o.value, o.fill.fgColor.rgb == '00FFF2CC') for t, o in zip(ten, r) if t}
+                         for r in hang[dau:]}
+    return out
 
 
 @pytest.fixture
@@ -34,33 +78,113 @@ def _mo(kh, h, db_id, dot):
     return kh.post(f'/api/v1/dia-ban/{db_id}/buoc-1/google-sheet', headers=h, json={'dot': dot})
 
 
-def test_mo_danh_sach_phan_loai_tren_google_sheet(may_khach, vao, db, kho, drive, phien, tmp_path):
+def test_phu_quy_chu_len_file(tmp_path):
+    """phan_loai_phu.phu: ghi vào mọi sheet có thửa (sheet của thửa + TỔNG HỢP), ô có quy chủ tô vàng kể cả khi giá trị đã đúng, tab
+    Quy chủ trên bản đồ liệt kê cả thửa không thấy trong file và thửa ngoài danh sách."""
+    goc = _xlsx({'TỔNG HỢP': [('1_2', 'Chủ Giả', None), ('1_3', None, None)], 'NN - Có chủ': [('1_2', 'Chủ Giả', None)],
+                 'NN - Chưa có chủ': [('1_3', None, 'Tên Đúng')]})
+    can = {'1_2': {'Tên chủ': 'Chủ Giả Mới', 'Ghi chú': '=ghi chú', 'Thời điểm': '2026-11-21 09:00:00'},
+           '1_3': {'Tên chủ': 'Tên Đúng', 'Thời điểm': '2026-11-21 08:00:00'},
+           '9_9': {'Tên chủ': 'Không Thấy', 'Thời điểm': ''}}
+    b, kq = PLP.phu(goc, can, {'5_5': {'Tên chủ': 'Ngoài Giả', 'Thời điểm': '2026-11-20 07:00:00'}})
+    assert kq == {'o': 6, 'thua': 2, 'thieu': 1}
+    d = _doc(b)
+    assert d['TỔNG HỢP']['1_2']['Tên chủ'] == ('Chủ Giả Mới', True) and d['NN - Có chủ']['1_2']['Tên chủ'] == ('Chủ Giả Mới', True)
+    assert d['NN - Có chủ']['1_2']['Ghi chú'] == ('=ghi chú', True) and d['NN - Có chủ']['1_2']['Thông tin chủ'] == ('Chủ Giả', False)
+    assert d['NN - Chưa có chủ']['1_3']['Tên chủ'] == ('Tên Đúng', True)
+    tab = d[PLP.TAB_QUY_CHU]
+    assert {m: v['Trong danh sách phân loại'][0] for m, v in tab.items()} == {'1_2': PLP.CO, '1_3': PLP.CO, '9_9': PLP.KHONG_THAY,
+                                                                              '5_5': PLP.NGOAI}
+    # giá trị bắt đầu bằng '=' là chữ, không thành công thức — cả ở sheet lẫn tab quy chủ
+    wb = openpyxl.load_workbook(io.BytesIO(b))
+    o_ghi_chu = {ws.title: [o for hang in ws.iter_rows() for o in hang if o.value == '=ghi chú'] for ws in wb.worksheets}
+    assert o_ghi_chu['NN - Có chủ'] and o_ghi_chu[PLP.TAB_QUY_CHU] and all(o.data_type == 's' for ds in o_ghi_chu.values() for o in ds)
+    # file đầu vào đã có tab quy chủ (bản phủ cũ) → dựng tab mới, không nhân đôi
+    b2, _ = PLP.phu(b, {}, {})
+    assert openpyxl.load_workbook(io.BytesIO(b2)).sheetnames.count(PLP.TAB_QUY_CHU) == 1
+
+
+def test_mo_danh_sach_phan_loai_phu_quy_chu(may_khach, vao, db, kho, drive, phien, tmp_path):  # noqa: F811
     xem = vao('xem@gmail.com', quyen={db.id: 'xem'})
-    _dua_nguon(phien, kho, db, tmp_path, 'phien_a', {'Đất ở - Có chủ': [_thua('12_34', 'Chủ Giả')]})
-    sha = TDB.mot(phien, db.id, PLS.duong('phien_a'))[1]
+    _dua(phien, kho, db, tmp_path, 'phien_a', {'NN - Có chủ': [('12_34', 'Chủ Giả', None), ('12_35', None, None)]})
+    phien.add(M.PhanLoaiThua(dia_ban_id=db.id, tdp='TDP A', phien='phien_a', ma_to_thua='12_34', gia_tri={}))
+    phien.add(M.QuyChuThua(dia_ban_id=db.id, ma_to_thua='12_35',
+                           gia_tri={'Tên chủ': 'Tên Máy', 'Thời điểm': '2026-11-20 10:00:00', 'TDP': 'TDP A', 'Phiên': 'phien_a'}))
+    phien.add(M.QuyChuThua(dia_ban_id=db.id, ma_to_thua='12_34',              # TDP khác → không áp vào danh sách của TDP A
+                           gia_tri={'Tên chủ': 'Tên TDP Khác', 'Thời điểm': '2026-11-20 10:00:00', 'TDP': 'TDP B', 'Phiên': 'phien_b'}))
+    phien.commit()
     r = _mo(may_khach, xem, db.id, ' phien_a ')
     assert r.status_code == 200, r.text
     (id_s, f), = drive.sheet()
     assert r.json() == {'url': BCD.url(id_s)}
     assert f['name'] == 'Danh sách phân loại — Xã S — phien_a' and f['properties'][PLS.khoa('phien_a')] == str(db.id)
-    assert f['du_lieu'] == kho.mo(sha).read_bytes() and f['properties'][BCD.KHOA_SHA] == sha
+    d = _doc(f['du_lieu'])
+    assert d['NN - Có chủ']['12_35']['Tên chủ'] == ('Tên Máy', True) and d['NN - Có chủ']['12_34']['Tên chủ'] == (None, False)
     assert [p['emailAddress'] for p in f['quyen']] == [CHU, 'xem@gmail.com'] and drive.thu == []
-    # bấm lại khi file không đổi: không tải lại
+    # bấm lại khi không đổi gì: không tải lại
     n = drive.so_tai_len
     assert _mo(may_khach, xem, db.id, 'phien_a').status_code == 200 and drive.so_tai_len == n
-    # chạy lại Bước 1 (file mới): thay nội dung CHÍNH Sheet đó, kể cả sau khi máy chủ khởi động lại
-    _dua_nguon(phien, kho, db, tmp_path, 'phien_a', {'NN - Có chủ': [_thua('7_8', 'Chủ Giả Hai')]})
-    PLS.quen()
+    # quy chủ trên bản đồ máy chủ (mới hơn) → bản mới thay nội dung CHÍNH Sheet đó
+    phien.add(M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='12_35',
+                          gia_tri={'Tên chủ': 'Tên Web', 'luc': {'Tên chủ': '2026-11-21 09:00:00'}, 'TDP': 'TDP A'}))
+    phien.commit()
     assert _mo(may_khach, xem, db.id, 'phien_a').json() == {'url': BCD.url(id_s)} and drive.so_tai_len == n + 1
-    # phiên khác (mã có dấu) → Sheet riêng
-    _dua_nguon(phien, kho, db, tmp_path, 'tâm_kiều', {})
-    r = _mo(may_khach, xem, db.id, 'tâm_kiều')
-    assert r.status_code == 200 and len(drive.sheet()) == 2 and r.json()['url'] != BCD.url(id_s)
+    assert _doc(drive.tep[id_s]['du_lieu'])['NN - Có chủ']['12_35']['Tên chủ'] == ('Tên Web', True)
+    # chạy lại Bước 1 (file mới) sau khi máy chủ khởi động lại: Sheet cũ, quy chủ vẫn phủ
+    _dua(phien, kho, db, tmp_path, 'phien_a', {'NN - Chưa có chủ': [('12_35', None, None)]})
+    PLS.quen()
+    assert _mo(may_khach, xem, db.id, 'phien_a').json() == {'url': BCD.url(id_s)} and drive.so_tai_len == n + 2
+    assert _doc(drive.tep[id_s]['du_lieu'])['NN - Chưa có chủ']['12_35']['Tên chủ'] == ('Tên Web', True)
+    # Tải về bản phủ = nội dung Sheet; không phu_quy_chu → file gốc
+    u = f'/api/v1/dia-ban/{db.id}/tep/tai?duong={PLS.duong("phien_a")}'
+    r = may_khach.get(u + '&phu_quy_chu=true', headers=xem)
+    assert r.status_code == 200 and r.content == drive.tep[id_s]['du_lieu']
+    goc = TDB.mot(phien, db.id, PLS.duong('phien_a'))[1]
+    assert may_khach.get(u, headers=xem).content == kho.mo(goc).read_bytes()
 
 
-def test_loi_chua_co_phan_loai_chua_noi_drive_va_quyen(may_khach, vao, db, kho, phien, tmp_path, app_thu):
+def test_chia_se_danh_sach_phan_loai(may_khach, vao, db, kho, drive, phien, tmp_path):  # noqa: F811
+    sua, xem = vao('sua@gmail.com', quyen={db.id: 'sua'}), vao('xem@gmail.com', quyen={db.id: 'xem'})
+    _dua(phien, kho, db, tmp_path, 'phien_a', {'NN - Có chủ': [('1_1', None, None)]})
+    u = f'/api/v1/dia-ban/{db.id}/buoc-1/google-sheet/chia-se?dot=phien_a'
+    assert may_khach.get(u, headers=xem).status_code == 403
+    r = may_khach.post(u, headers=sua, json={'email': 'Ngoai@Gmail.com'})
+    assert r.status_code == 200 and 'ngoai@gmail.com' in r.json()['cau']
+    (id_s, _), = drive.sheet()
+    assert drive.thu == [(id_s, 'ngoai@gmail.com')]
+    assert may_khach.post(u, headers=sua, json={'email': 'khong-hop-le'}).status_code == 422
+    r = may_khach.get(u, headers=sua)
+    assert r.json() == {'url': BCD.url(id_s), 'nguoi': [{'email': CHU, 'vai': 'owner'}, {'email': 'ngoai@gmail.com', 'vai': 'reader'}]}
+    assert may_khach.delete(u + '&email=ngoai@gmail.com', headers=sua).status_code == 200
+    assert may_khach.delete(u + '&email=ngoai@gmail.com', headers=sua).status_code == 404
+
+
+def test_luong_nen_tao_va_cap_nhat_sheet(app_thu, db, kho, drive, phien, tmp_path):  # noqa: F811
+    """Luồng nền: phiên Bước 1 mới nhất của từng TDP có file → tạo Sheet; không đổi → không tải lại; quy chủ đổi → tải bản mới; phiên
+    trong bảng mà chưa có file thì bỏ qua."""
+    _dua(phien, kho, db, tmp_path, 'phien_a', {'NN - Có chủ': [('1_1', None, None)]})
+    phien.add(M.PhanLoaiThua(dia_ban_id=db.id, tdp='TDP A', phien='phien_a', ma_to_thua='1_1', gia_tri={}))
+    phien.add(M.PhanLoaiThua(dia_ban_id=db.id, tdp='TDP C', phien='phien_c', ma_to_thua='2_2', gia_tri={}))
+    phien.commit()
+    kq = PLS.chay_mot_luot(app_thu)
+    (id_s, _), = drive.sheet()
+    assert kq == {(db.id, 'phien_a'): id_s, (db.id, 'phien_c'): None}
+    n = drive.so_tai_len
+    PLS.chay_mot_luot(app_thu)
+    assert drive.so_tai_len == n
+    phien.add(M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='1_1', gia_tri={'Ghi chú': 'Đã gặp chủ', 'luc': {'Ghi chú': '2026-11-21 10:00:00'}}))
+    phien.commit()
+    PLS.chay_mot_luot(app_thu)
+    assert drive.so_tai_len == n + 1
+    assert _doc(drive.tep[id_s]['du_lieu'])['NN - Có chủ']['1_1']['Ghi chú'] == ('Đã gặp chủ', True)
+    # chưa nối Drive → không làm gì
+    app_thu.state.drive_kho = None
+    assert PLS.chay_mot_luot(app_thu) == {}
+
+
+def test_loi_chua_co_phan_loai_chua_noi_drive_va_quyen(may_khach, vao, db, kho, phien, tmp_path, app_thu):  # noqa: F811
     xem = vao('xem@gmail.com', quyen={db.id: 'xem'})
-    _dua_nguon(phien, kho, db, tmp_path, 'phien_a', {})
+    _dua(phien, kho, db, tmp_path, 'phien_a', {'NN - Có chủ': []})
     r = _mo(may_khach, xem, db.id, 'phien_a')
     assert r.status_code == 503 and r.json()['ma'] == 'chua_co_drive'
     gia = GiaDrive()

@@ -1,7 +1,7 @@
 """python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--bo-qua-ban-do]
                                [--ho-so-quet <đơn vị> …] [--moi-ho-so-quet] [--don-ddk <thôn> …] [--go-file-khac] [--tep <đường dẫn> …]
                                [--keo-khai-bao | --ghi-de-khai-bao] [--ghi-de-da-lam] [--ghi-de-so-don] [--ghi-de-bao-cao-ngay]
-                               [--ghi-de-bo-ban-do]
+                               [--ghi-de-bo-ban-do] [--luu-tru]
                                [--goc <thư mục>]
        python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> --keo-ra-soat (--phien <mã> … | --moi-phien) [--goc <thư mục>]
 
@@ -15,6 +15,11 @@ Nhập đơn (nhap_don/ — mọi đơn đã lưu, giữ ngày lưu; PDF đơn +
 phiên: tổng kết Bước 4 (manifest.json, tong_ket.json), hồ sơ (JSON máy đọc + PDF — chỉ tải PDF máy chủ chưa có, theo sha256), các bảng
 rà soát, các báo cáo Bước 5 ĐÃ XUẤT của phiên (bao_cao/*.xlsx + file kiểm) → báo cáo gom cả xã đã xuất (bao_cao_ocr/*.xlsx) → mốc chụp
 hàng ngày của trang Tiến độ (tien_do/moc_<ngày>.json).
+Tệp gốc vào cây tệp của địa bàn trên máy chủ (21/11/2026 — người dùng: "đồng bộ sang drive 1 cách hoàn chỉnh cho mọi thứ tài nguyên chúng
+ta có"; kho tệp máy chủ đưa mọi tệp lên Drive tài khoản kho, thư mục "Bá Nin — xem theo hồ sơ" hiện tên thật ở Tệp địa bàn), mỗi lượt,
+chỉ tải tệp máy chủ chưa có: Excel đầu vào (dau_vao/excel/), và khi đẩy bản đồ — file .dgn gốc (dau_vao/ban_do/), tờ đã đọc + nhật ký
+quy chủ (ban_do/, bỏ sao_luu/ và raw/), danh sách phân loại của các phiên Bước 1 vừa đẩy (dot/<phiên>/phan_loai/, bỏ sao_luu/ — Google
+Sheet "Danh sách phân loại" phủ quy chủ dựng từ file này, trung_tam/phan_loai_sheet.py).
 Chạy lại được: địa bàn / hồ sơ không đổi thì máy chủ bỏ qua; sổ và bảng đã có dòng trên máy chủ thì máy chủ từ chối (không đè việc mọi
 người đã làm ở đó) trừ khi thêm --ghi-de. Một mục lỗi không dừng các mục sau; cuối cùng in tóm tắt, mã thoát 1 nếu có mục không đẩy được.
 
@@ -46,6 +51,10 @@ THÊM ngày máy chủ chưa có (ngày đã có mốc trên máy chủ giữ b�
   --ghi-de-bao-cao-ngay  file Báo cáo ngày đã sửa ở bản web (đẩy bằng --tep bao_cao_ngay): thay bằng bản của máy này
   --ghi-de-bo-ban-do  bộ bản đồ thêm / sửa / bỏ / đặt chính trên trang Quản trị của bản web: thay bằng danh sách bộ của máy này (bộ chỉ
                    có trên máy chủ bị xóa kèm tờ, bộ đã bỏ trên web mà máy này còn thì tạo lại)
+  --luu-tru        thêm một lượt LƯU TRỮ sau các mục trên: băm MỌI file trong thư mục địa bàn của máy này, file nào máy chủ chưa có (bản
+                   cũ _cu_…, sao lưu, log, đơn đã ký gốc, tờ raw…) tải lên và ghi vào cây tệp dưới _luu_tru_may/<đường dẫn trên máy>
+                   — không đụng chỗ các bước đọc; xem trên Drive ở "Bá Nin — xem theo hồ sơ" → <xã> → Tệp địa bàn → _luu_tru_may.
+                   Băm cả thư mục (~30 GB) mất vài phút
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
   --keo-ra-soat    CHIỀU NGƯỢC, chỉ kéo về, không đẩy gì (18/11/2026): bảng rà soát đang có trên máy chủ (người kiểm sửa, gộp, Loại bỏ
                    ở bản web) của các phiên --phien / --moi-phien → file bảng của máy này (bảng chính ghi vào file bảng chính đang có,
@@ -98,6 +107,9 @@ from trung_tam.quan_tri import GOC_DU_AN, doc_dia_ban_may
 LO_HO_SO = 50                 # số hồ sơ mỗi lần gửi
 LO_DON = 100                  # số đơn của sổ đơn mỗi lần gửi
 LO_BAM = 1000                 # số sha256 mỗi lần hỏi "tệp nào còn thiếu"
+LO_CAY = 2000                 # số mục cây tệp mỗi lần ghi
+LUU_TRU = '_luu_tru_may/'     # tiền tố cây tệp của lượt --luu-tru
+BO_GOC = ('sao_luu', 'raw')   # thư mục con không đẩy ở phần tệp gốc (bản sao lưu, tờ thô của lần đọc .dgn) — --luu-tru mới đẩy
 LO_TO_BYTE = 16 * 1024 * 1024  # tờ bản đồ: gửi theo lô tới khoảng ngần này byte nén (và tối đa BDT.NHIEU_TO_TOI_DA tờ)
 BIEN_PHIEN = 'TRUNG_TAM_PHIEN'
 
@@ -322,11 +334,11 @@ def day_ho_so_quet(gui, db_id, goc, ma, cac_don_vi, loai='gcn', bo_khac=False, i
     return hong
 
 
-def day_tep(gui, db_id, goc, ma, cac_duong, in_ra=print, ghi_de_bao_cao_ngay=False):
+def day_tep(gui, db_id, goc, ma, cac_duong, in_ra=print, ghi_de_bao_cao_ngay=False, bo=(), nhan='tệp địa bàn', thieu_im=False):
     """Đẩy file của địa bàn vào cây tệp trên máy chủ (đầu vào các bước chạy ở máy thợ — vd dau_vao/excel/<file TDP>.xlsx). cac_duong:
-    đường dẫn trong thư mục địa bàn (file, hoặc thư mục: mọi file bên trong) → [(mục, câu lỗi)]. File bao_cao_ngay/ vừa được sửa ở tab
-    Báo cáo ngày của bản web và khác bản của máy này → máy chủ giữ bản của nó (mục 'Báo cáo ngày' không đẩy được) trừ khi
-    ghi_de_bao_cao_ngay."""
+    đường dẫn trong thư mục địa bàn (file, hoặc thư mục: mọi file bên trong, trừ file nằm trong thư mục con tên thuộc `bo`) → [(mục, câu
+    lỗi)]. File bao_cao_ngay/ vừa được sửa ở tab Báo cáo ngày của bản web và khác bản của máy này → máy chủ giữ bản của nó (mục 'Báo cáo
+    ngày' không đẩy được) trừ khi ghi_de_bao_cao_ngay. thieu_im: đường dẫn không có trên máy thì bỏ qua, không báo (phần tệp gốc)."""
     cfg, _, _ = SS.loi()
     thu_muc = Path(cfg.duong_dan(goc, ma)['DIA_BAN_PATH']).parent
     hong = []
@@ -342,29 +354,98 @@ def day_tep(gui, db_id, goc, ma, cac_duong, in_ra=print, ghi_de_bao_cao_ngay=Fal
     for d in cac_duong:
         p = thu_muc / d
         if p.is_dir():
-            tep.update({f'{Path(d).as_posix().rstrip("/")}/{r}': f for r, f in liet_ke_nguon(p).items()})
+            tep.update({f'{Path(d).as_posix().rstrip("/")}/{r}': f for r, f in liet_ke_nguon(p).items()
+                        if not set(r.split('/')[:-1]) & set(bo)})
         elif p.is_file():
             tep[Path(d).as_posix()] = p
-        else:
+        elif not thieu_im:
             hong.append((d, 'không có trên máy này'))
             in_ra(f'✗ {d}: không có trên máy này')
     if not tep:
         return hong
     bam = {d: bam_file(f)[0] for d, f in tep.items()}
-    da_tai, byte_tai, loi_tep = tai_tep_thieu(gui, {bam[d]: f for d, f in tep.items()}, 'tệp địa bàn', thu)
+    da_tai, byte_tai, loi_tep = tai_tep_thieu(gui, {bam[d]: f for d, f in tep.items()}, nhan, thu)
     if not loi_tep:
-        kq = thu('tệp địa bàn', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/tep', json={
-            'tep': [{'duong': d, 'sha256': s} for d, s in bam.items()], 'ghi_de_bao_cao_ngay': ghi_de_bao_cao_ngay}))
+        kq = ghi_cay(gui, db_id, bam, thu, nhan, ghi_de_bao_cao_ngay)
         if kq:
             giu = kq.get('giu_may_chu')
             so = len(tep) - (len([d for d in tep if d.startswith('bao_cao_ngay/')]) if giu else 0)
-            in_ra(f'✓ tệp địa bàn: {so} file — thêm {kq["them"]}, thay {kq["thay"]}, giữ {kq["giu"]}; tải {da_tai} tệp ({byte_tai / 1e6:.1f} MB)')
+            in_ra(f'✓ {nhan}: {so} file — thêm {kq["them"]}, thay {kq["thay"]}, giữ {kq["giu"]}; tải {da_tai} tệp ({byte_tai / 1e6:.1f} MB)')
             if giu:
                 cau = (f'file Báo cáo ngày trên máy chủ vừa được {giu["nguoi"] or "một người"} sửa ở bản web và khác bản của máy này '
                        f'({", ".join(giu["tep"])}) — máy chủ GIỮ bản đang có. Cần bản đó trên máy này thì tải ở tab Báo cáo ngày của bản web '
                        '(nút Tải file báo cáo); chạy lại với --ghi-de-bao-cao-ngay để thay bằng bản của máy này')
                 hong.append(('Báo cáo ngày', cau))
                 in_ra(f'✗ Báo cáo ngày: {cau}')
+    return hong
+
+
+def ghi_cay(gui, db_id, bam, thu, nhan, ghi_de_bao_cao_ngay=False):
+    """Ghi {đường dẫn cây tệp: sha256} vào cây tệp của địa bàn theo lô LO_CAY → kết quả cộng dồn {them, thay, giu, giu_may_chu?} hoặc None
+    khi một lô lỗi (thu đã ghi mục hỏng)."""
+    ds, tong = list(bam.items()), {'them': 0, 'thay': 0, 'giu': 0}
+    for dau in range(0, len(ds), LO_CAY):
+        kq = thu(nhan, lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/tep', json={
+            'tep': [{'duong': d, 'sha256': s} for d, s in ds[dau:dau + LO_CAY]], 'ghi_de_bao_cao_ngay': ghi_de_bao_cao_ngay}))
+        if kq is None:
+            return None
+        for k in ('them', 'thay', 'giu'):
+            tong[k] += kq.get(k, 0)
+        if kq.get('giu_may_chu'):
+            tong['giu_may_chu'] = kq['giu_may_chu']
+    return tong
+
+
+def tep_goc(dd, goc, ma, ban_do=True, phien_b1=()):
+    """Đường dẫn (trong thư mục địa bàn) của phần tệp gốc mỗi lượt đẩy: Excel đầu vào; khi đẩy bản đồ thêm .dgn gốc, thư mục bản đồ, danh
+    sách phân loại của các phiên Bước 1 `phien_b1`."""
+    cfg, _, _ = SS.loi()
+    thu_muc = Path(cfg.duong_dan(goc, ma)['DIA_BAN_PATH']).parent
+
+    def tuong_doi(k):
+        return Path(dd[k]).relative_to(thu_muc).as_posix()
+    out = [tuong_doi('INPUT_EXCEL')]
+    if ban_do:
+        out += [tuong_doi('INPUT_BAN_DO'), tuong_doi('BAN_DO_DIR')]
+        out += [Path(cfg.thu_muc_dot(p, dot_dir=dd['DOT_DIR'])['PHAN_LOAI']).relative_to(thu_muc).as_posix() for p in dict.fromkeys(phien_b1)]
+    return out
+
+
+def day_luu_tru(gui, db_id, goc, ma, in_ra=print):
+    """--luu-tru: mọi file trong thư mục địa bàn của máy này mà máy chủ CHƯA có (theo sha256) → tải lên + cây tệp _luu_tru_may/<đường
+    dẫn> → [(mục, câu lỗi)]. File máy chủ đã có (ở bất kỳ đâu) không ghi thêm."""
+    from concurrent.futures import ThreadPoolExecutor
+    cfg, _, _ = SS.loi()
+    thu_muc = Path(cfg.duong_dan(goc, ma)['DIA_BAN_PATH']).parent
+    hong, nhan = [], 'lưu trữ'
+
+    def thu(muc, ham):
+        try:
+            return ham()
+        except KhongDayDuoc as e:
+            hong.append((muc, str(e)))
+            in_ra(f'✗ {muc}: {e}')
+            return None
+    tep = liet_ke_nguon(thu_muc)
+    in_ra(f'  lưu trữ: băm {len(tep)} file của {thu_muc} …')
+    with ThreadPoolExecutor(8) as ex:
+        bam = dict(zip(tep, ex.map(lambda f: bam_file(f)[0], tep.values())))
+    ds_bam = sorted(set(bam.values()))
+    thieu = set()
+    for dau in range(0, len(ds_bam), LO_BAM):
+        kq = thu(nhan, lambda: gui('POST', '/api/v1/nhap/tep/thieu', json={'sha256': ds_bam[dau:dau + LO_BAM]}))
+        if kq is None:
+            return hong
+        thieu.update(kq['thieu'])
+    can = {d: s for d, s in bam.items() if s in thieu}
+    if not can:
+        in_ra(f'✓ lưu trữ: {len(tep)} file — máy chủ đã có đủ')
+        return hong
+    da_tai, byte_tai, loi_tep = tai_tep_thieu(gui, {s: tep[d] for d, s in can.items()}, nhan, thu)
+    if not loi_tep:
+        kq = ghi_cay(gui, db_id, {LUU_TRU + d: s for d, s in can.items()}, thu, nhan)
+        if kq:
+            in_ra(f'✓ lưu trữ: {len(can)} / {len(tep)} file máy chủ chưa có → {LUU_TRU} — tải {da_tai} tệp ({byte_tai / 1e6:.1f} MB)')
     return hong
 
 
@@ -519,7 +600,8 @@ def keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra=print):
 
 def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print, ghi_de_bo_ban_do=False):
     """Bản đồ: quy chủ sửa trên máy chủ kéo về máy này (keo_quy_chu) → danh sách bộ (kèm tờ đang có — tờ máy này đã bỏ thì máy chủ xóa)
-    → hỏi máy chủ tờ nào khác sha256 → tải các tờ đó theo lô → kết quả Bước 1 + nhật ký quy chủ (thay cả bảng)."""
+    → hỏi máy chủ tờ nào khác sha256 → tải các tờ đó theo lô → kết quả Bước 1 + nhật ký quy chủ (thay cả bảng). → các phiên Bước 1
+    máy chủ đã nhận bản của máy này (TDP máy chủ giữ bản chạy trên đó thì không tính) — phần tệp gốc đẩy danh sách phân loại của chúng."""
     keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra)
     bd = BDT.doc_may(goc, ma)
     for cau in bd['loi']:
@@ -530,7 +612,7 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print, ghi_de_bo_ban_do=Fal
         kq = thu('bản đồ — bộ', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/bo',
                                              json={'chinh': bd['chinh'], 'bo': ds_bo, 'ghi_de': ghi_de_bo_ban_do}))
         if kq is None:
-            return
+            return []
         for g in kq.get('giu_may_chu') or []:
             in_ra(f'• bản đồ — bộ "{g["ten"]}" ({g["ma"]}) {BDT.GIU_BO.get(g["ly_do"], g["ly_do"])} — máy chủ giữ bản đang có; '
                   '--ghi-de-bo-ban-do để thay bằng bản của máy này')
@@ -574,6 +656,9 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print, ghi_de_bo_ban_do=Fal
             for g in kq.get('giu_may_chu') or []:
                 in_ra(f'• bản đồ — Bước 1: TDP {g["tdp"] or "(chưa gắn)"} giữ bản chạy trên máy chủ (bản web — phiên {g["phien"]}, '
                       f'{g["luc"].replace("T", " ")}) — mới hơn bản của máy này')
+            giu = {g['tdp'] for g in kq.get('giu_may_chu') or []}
+            return [t['phien'] for t in bd['phan_loai'] if t['tdp'] not in giu]
+    return []
 
 
 def keo_khai_bao(gui, goc, ma, in_ra=print):
@@ -745,8 +830,8 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
 
     day_so_don(gui, db_id, dd, thu, hong, in_ra, ghi_de=ghi_de_so_don)
 
-    if ban_do:
-        day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra, ghi_de_bo_ban_do)
+    phien_b1 = day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra, ghi_de_bo_ban_do) if ban_do else []
+    hong += day_tep(gui, db_id, goc, ma, tep_goc(dd, goc, ma, ban_do, phien_b1), in_ra, bo=BO_GOC, nhan='tệp gốc', thieu_im=True)
 
     for ma_phien in cac_phien:
         dot = cfg.thu_muc_dot(ma_phien, dot_dir=dd['DOT_DIR'])['DOT']
@@ -833,6 +918,8 @@ def main(argv=None):
     p.add_argument('--keo-ra-soat', action='store_true',
                    help='CHỈ KÉO VỀ, không đẩy gì: bảng rà soát đang có trên máy chủ (sửa ở bản web) của các phiên --phien / --moi-phien → '
                         'file bảng của máy này (bản cũ chép sang dot/<phiên>/sao_luu/truoc_keo_may_chu_<ngày giờ>/)')
+    p.add_argument('--luu-tru', action='store_true',
+                   help=f'sau các mục trên: mọi file trong thư mục địa bàn mà máy chủ chưa có → cây tệp {LUU_TRU}<đường dẫn> (băm cả thư mục)')
     p.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
     may_chu = a.may_chu.rstrip('/')
@@ -862,7 +949,7 @@ def main(argv=None):
     hong = day(gui, goc, a.ma, cac_phien, ghi_de=a.ghi_de, bo_qua_tep=a.bo_qua_tep, ban_do=not a.bo_qua_ban_do, ghi_de_khai_bao=a.ghi_de_khai_bao,
                ghi_de_da_lam=a.ghi_de_da_lam, ghi_de_so_don=a.ghi_de_so_don, ghi_de_bo_ban_do=a.ghi_de_bo_ban_do)
     don_vi = list(dict.fromkeys(a.ho_so_quet + (cac_don_vi_co_nguon(goc, a.ma) if a.moi_ho_so_quet else [])))
-    if (don_vi or a.don_ddk or a.tep) and not any(m == 'địa bàn' for m, _ in hong):
+    if (don_vi or a.don_ddk or a.tep or a.luu_tru) and not any(m == 'địa bàn' for m, _ in hong):
         db_id = gui('GET', '/api/v1/dia-ban')
         db_id = next((d['id'] for d in db_id if d['ma'] == a.ma), None)
         if don_vi:
@@ -871,6 +958,8 @@ def main(argv=None):
             hong += day_ho_so_quet(gui, db_id, goc, a.ma, a.don_ddk, 'ddk', a.go_file_khac)
         if a.tep:
             hong += day_tep(gui, db_id, goc, a.ma, a.tep, ghi_de_bao_cao_ngay=a.ghi_de_bao_cao_ngay)
+        if a.luu_tru:
+            hong += day_luu_tru(gui, db_id, goc, a.ma)
     print(f'\nXong: {len(hong)} mục không đẩy được.' if hong else '\nXong: đã đẩy hết.')
     return 1 if hong else 0
 

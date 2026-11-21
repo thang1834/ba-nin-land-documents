@@ -1,32 +1,35 @@
 <script setup lang="ts">
 // Hộp Chia sẻ Google Sheet "Sổ theo dõi theo thôn" (20/11/2026 — người có quyền sửa địa bàn, máy chủ trung tâm): link, danh sách Gmail xem
 // được, thêm / bỏ một Gmail (chỉ quyền xem; Google gửi thư kèm link). Cùng cách với hộp Chia sẻ của Báo cáo ngày (tien_do/BaoCaoNgay.vue).
-import { ref, watch } from 'vue'
+// 21/11/2026: dùng chung cho Sheet "Danh sách phân loại" của trang Chạy bước Excel (may_tho/Buoc1TrungTam.vue) — props nguon / tieuDe / moTa.
+import { computed, ref, watch } from 'vue'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import KhungCho from '../chung/KhungCho.vue'
-import { sheetSo, type ChiaSeSheet } from './nguon'
+import { sheetSo, type ChiaSeSheet, type NguonChiaSe } from './nguon'
 
-const props = defineProps<{ diaBanId: number }>()
+const props = defineProps<{ diaBanId: number; nguon?: NguonChiaSe; tieuDe?: string; moTa?: string }>()
+const goi = computed<NguonChiaSe>(() => props.nguon ?? sheetSo(props.diaBanId))
+const TIEU_DE = 'Chia sẻ sổ theo thôn trên Google Sheets'
 const mo = defineModel<boolean>('open', { default: false })
 
 const chiaSe = ref<ChiaSeSheet | null>(null)
 const emailGo = ref('')
-const nap = useHanhDong(async () => { chiaSe.value = await sheetSo(props.diaBanId).chiaSe() })
+const nap = useHanhDong(async () => { chiaSe.value = await goi.value.chiaSe() })
 watch(mo, m => {
   if (!m) return
   chiaSe.value = null
   void nap.chay()
 }, { immediate: true })
 const them = useHanhDong(async () => {
-  const { cau } = await sheetSo(props.diaBanId).them(emailGo.value.trim())
+  const { cau } = await goi.value.them(emailGo.value.trim())
   thongBao(cau, 'success')
   emailGo.value = ''
   await nap.chay()
 })
 const bo = useHanhDong(async (email: string) => {
-  const { cau } = await sheetSo(props.diaBanId).bo(email)
+  const { cau } = await goi.value.bo(email)
   thongBao(cau, 'success')
   await nap.chay()
 })
@@ -42,12 +45,12 @@ async function chepLink() {
 </script>
 
 <template>
-  <UModal v-model:open="mo" title="Chia sẻ sổ theo thôn trên Google Sheets" :ui="{ content: 'max-w-lg' }">
+  <UModal v-model:open="mo" :title="tieuDe ?? TIEU_DE" :ui="{ content: 'max-w-lg' }">
     <template #body>
       <div class="flex flex-col gap-4">
         <p class="text-sm text-[var(--gtdd-chu-phu)]">
-          Người được chia sẻ mở link bằng Gmail của mình và chỉ xem được: tab Tổng hợp và mỗi thôn một tab các thửa còn thiếu. Google Sheet
-          tự cập nhật vài phút một lần khi sổ đổi; link không đổi.
+          {{ moTa ?? 'Người được chia sẻ mở link bằng Gmail của mình và chỉ xem được: tab Tổng hợp và mỗi thôn một tab các thửa còn thiếu. '
+            + 'Google Sheet tự cập nhật vài phút một lần khi sổ đổi; link không đổi.' }}
         </p>
         <KhungCho v-if="!chiaSe" :dong="3" cau="Đang đọc danh sách chia sẻ…" />
         <template v-else>

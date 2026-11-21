@@ -57,7 +57,7 @@ def test_buoc_1_phan_loai_tren_may_chu(phien, may_khach, vao, goc, kho, tho_khac
     db_id = _dua_dia_ban(may_khach, admin, goc, {'dau_vao/excel/TDP Mới.xlsx': b'moi', 'dau_vao/excel/TDP Cũ.xlsx': b'cu',
                                                   'ban_do/nhat_ky_quy_chu.xlsx': b'qc'})
     assert [t['duong'] for t in may_khach.get(f'/api/v1/dia-ban/{db_id}/tep', params={'tien_to': 'dau_vao/'}, headers=admin).json()] == [
-        'dau_vao/excel/TDP Cũ.xlsx', 'dau_vao/excel/TDP Mới.xlsx']
+        'dau_vao/excel/Bieu 1.xlsx', 'dau_vao/excel/TDP Cũ.xlsx', 'dau_vao/excel/TDP Mới.xlsx']        # Biểu 1: phần tệp gốc của lượt đẩy
     nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', json={'dot': 'p1', 'moi': 'dau_vao/excel/TDP Thiếu.xlsx'}, headers=nv)
     assert (r.status_code, r.json()['ma']) == (422, 'chua_co_tep')
