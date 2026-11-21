@@ -850,15 +850,18 @@ def ap_dung_dia_chi_bddc(row):
     """X giữ địa chỉ thửa như GCN (cachnhap 05/11/2026 — không đổi sang 2 cấp; chỉ bỏ nhãn "Địa chỉ:" và dấu câu cuối), B = mã ĐVHC cấp
     xã (ocr/dia_chi.ma_xa); V/W từ T/U khi còn trống (to_thua_bddc — xã cũ lấy từ địa chỉ thửa máy đọc '_dia_chi_goc'; lý do V không
     tính được ở '_ly_do_vw'). Gọi ở Bước 4 (dòng máy đọc) và gọi lại ở Bước 5 sau khi ghép giá trị người kiểm (X/T/U có thể đã sửa).
-    Dòng đơn ĐKĐĐ (ocr/don_dkdd.la_dong_ddk, 05/11/2026): tờ/thửa trên đơn đã là bản đồ địa chính nên KHÔNG quy đổi V/W (giữ ô người
-    kiểm điền, máy để trống); C tính lại từ mã xã + V + W, V/W thiếu thì T + U (don_dkdd.c_dong — người kiểm sửa → C đổi theo; thiếu cả
-    hai cặp → C trống)."""
+    Dòng đơn ĐKĐĐ (ocr/don_dkdd.la_dong_ddk, 05/11/2026): tờ/thửa trên đơn đã là bản đồ địa chính nên KHÔNG quy đổi — V/W trống thì
+    chép đúng T/U (21/11/2026, người dùng: "nếu là đơn dkdd chúng ta sẽ ghi tờ thửa vào V · Số tờ BĐĐC và W · Số thửa BĐĐC"; trước đó
+    máy để trống V/W); C tính lại từ mã xã + V + W, V/W thiếu thì T + U (don_dkdd.c_dong — người kiểm sửa → C đổi theo; thiếu cả hai
+    cặp → C trống)."""
     from ocr import don_dkdd
     row.setdefault('_dia_chi_goc', row.get('X') or '')
     row['X'] = dia_chi.goc(row.get('X'))
     row['B'] = dia_chi.ma_xa(row['X'] or row['_dia_chi_goc'])
     row['_ly_do_vw'] = ''
     if don_dkdd.la_dong_ddk(row):
+        if row.get('V') in ('', None) and row.get('W') in ('', None):
+            row['V'], row['W'] = so_to_thua(row.get('T')), so_to_thua(row.get('U'))
         row['C'] = don_dkdd.c_dong(row['B'], row.get('V'), row.get('W'), row.get('T'), row.get('U'))
         return row
     if row.get('V') in ('', None) and row.get('W') in ('', None):

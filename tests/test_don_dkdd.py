@@ -255,7 +255,7 @@ def test_build_rows_don_chua_ro_to_thua(monkeypatch, tmp_path):
     # người kiểm điền T/U → C tự tính (Bước 5 / trang Rà soát gọi ap_dung_dia_chi_bddc)
     r['T'], r['U'] = '5', '12'
     validate.ap_dung_dia_chi_bddc(r)
-    assert r['C'] == 'CHUACOGIAY_07519_5_12' and r['V'] == '' and r['W'] == '' and r['B'] == '07519'
+    assert r['C'] == 'CHUACOGIAY_07519_5_12' and (r['V'], r['W']) == ('5', '12') and r['B'] == '07519'   # V/W = T/U (21/11/2026)
 
 
 # ---------------------------------------------------------------- nhánh đơn trong validate / review
@@ -270,7 +270,7 @@ def test_dong_don_khong_doi_thieu_d_va_khong_quy_doi_to(monkeypatch, tmp_path):
     monkeypatch.setattr(config, 'DIA_BAN_PATH', tmp_path / 'dia_ban.json', raising=False)
     validate.ap_dung_dia_chi_bddc(dict(r))
     r2 = validate.ap_dung_dia_chi_bddc(dict(r, T='5', U='12'))
-    assert (r2['C'], r2['V'], r2['W'], r2['B']) == ('CHUACOGIAY_07519_5_12', '', '', '07519')     # không quy đổi tờ, không W = U
+    assert (r2['C'], r2['V'], r2['W'], r2['B']) == ('CHUACOGIAY_07519_5_12', '5', '12', '07519')   # không quy đổi tờ: V/W chép đúng T/U (21/11/2026)
     g = {'C': 'DH 1', 'D': '', 'H': 'A', 'I': '1', 'J': '', 'T': '5', 'U': '12', 'V': '', 'W': '', 'X': 'x', '_ma_ho_so': 'DH 1', '_issues': []}
     assert validate.classify(g) == 'Thiếu D, J'                                             # dòng GCN giữ quy tắc cũ
 
