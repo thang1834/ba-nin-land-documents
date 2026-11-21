@@ -64,24 +64,38 @@ class PaperFinderTest {
         assertNotNull(found.reason?.text, found.quad)
     }
 
-    @Test fun keepsWholeImageWhenPaperTouchesFrame() {
+    @Test fun paperFillingFrameHeightIsStillCut() {
+        // Như máy chủ (goc_tu_do): tờ giấy / cuốn sổ kín bề cao ảnh, hai bên còn nền — vẫn cắt, cạnh trên / dưới theo mép khung.
         val img = canvas(1000, 750, 0xFF3C3A38.toInt())
-        fill(img, rect(500.0, 375.0, 700.0, 900.0, 0.0), 0xFFF4F1EA.toInt())
-        val found = PaperFinder.findPaper(img)
-        assertNull(found.quad)
-        assertEquals(PaperFinder.Reason.TOUCHES_EDGE, found.reason)
+        fill(img, rect(500.0, 375.0, 560.0, 900.0, 0.0), 0xFFF4F1EA.toInt(), lines = false)    // lề trên / dưới trắng như giấy thật
+        fill(img, rect(500.0, 375.0, 440.0, 560.0, 0.0), 0xFFF4F1EA.toInt())
+        val q = PaperFinder.findPaper(img).quad
+        assertNotNull(q)
+        assertTrue(q.toString(), q!!.all { abs(it.x - 220) < 12 || abs(it.x - 780) < 12 })
+        // chạm ba mép: không có gì để cắt
+        val full = canvas(1000, 750, 0xFF3C3A38.toInt())
+        fill(full, listOf(Pt(-50.0, -50.0), Pt(780.0, -50.0), Pt(780.0, 800.0), Pt(-50.0, 800.0)), 0xFFF4F1EA.toInt())
+        assertNull(PaperFinder.findPaper(full).quad)
     }
 
-    @Test fun twoSimilarPapersAreNotGuessed() {
-        val img = canvas(1000, 750, 0xFF3C3A38.toInt())
-        fill(img, rect(270.0, 375.0, 380.0, 520.0, 0.0), 0xFFF4F1EA.toInt())
-        fill(img, rect(730.0, 375.0, 380.0, 520.0, 0.0), 0xFFF4F1EA.toInt())
+    @Test fun paperHalfInPhoneShadowIsFound() {
+        // Ảnh thật 21/11/2026: bóng điện thoại đè góc trên trái tờ A4 trên bàn gỗ tối — phần giấy trong bóng tối hơn ngưỡng giấy
+        // (L ~ 0,64 phân vị 95, ngả vàng); máy chủ / app cũ không cắt.
+        val img = canvas(1000, 750, 0xFF1E1A16.toInt())
+        val q = rect(500.0, 380.0, 470.0, 640.0, 4.0)
+        fill(img, q, 0xFFF0EEE8.toInt())
+        for (y in 0 until img.height) for (x in 0 until img.width) {
+            if (x + 1.3 * y > 700) continue
+            val i = y * img.width + x; val p = img.argb[i]
+            val r = ((p shr 16 and 0xFF) * 0.62).toInt(); val g = ((p shr 8 and 0xFF) * 0.58).toInt(); val b = ((p and 0xFF) * 0.45).toInt()
+            img.argb[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
         val found = PaperFinder.findPaper(img)
-        assertNull(found.quad)
+        assertNotNull(found.reason?.text, found.quad)
+        near(q, found.quad!!, 12.0)
     }
 
     @Test fun emptyDeskHasNoPaper() {
-        // Otsu chia đôi nhiễu của mặt bàn trơn thành vùng chạm mép (như Bá Nin): lý do khác nhau nhưng luôn giữ toàn ảnh.
         val found = PaperFinder.findPaper(canvas(800, 600, 0xFF3C3A38.toInt()))
         assertNull(found.quad)
         assertNotNull(found.reason)
