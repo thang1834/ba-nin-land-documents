@@ -45,6 +45,13 @@ MAT_DO_NGOAI = 0.005           # … và ≥ 0,5 % điểm ảnh: còn chữ / g
 NOI = 0.015                    # nới tứ giác 1,5 % ra ngoài trước khi nắn
 TU_DO_TOI_DA = 0.9             # goc_tu_do: khung phủ ≥ 90 % ảnh — ảnh đã cắt sẵn (app cắt theo giấy), không đặt góc
 LECH_TI_LE_THE = 0.04          # goc_tu_do: ảnh GT lệch tỉ lệ thẻ 85,6 : 54 dưới 4 % — app đã cắt thẻ, không dò lại
+KIN_PX = 600                   # _the_kin_khung: đo lề trắng trên ảnh thu về cạnh dài này
+LE_TRANG = 0.9                 # hàng / cột có ≥ 90 % điểm trắng là lề trắng (kể cả dòng chữ nhỏ "Được quét bằng CamScanner")
+TRANG_V, TRANG_S = 215, 40     # điểm trắng: sáng (HSV V) ≥ 215 và ít màu (S) ≤ 40
+THE_KIN = 0.9                  # phần trong lề trắng phủ ≥ 90 % cạnh dài ảnh (theo chiều thẻ nằm): ảnh đã cắt sẵn theo thẻ
+LECH_THE_KIN = 0.25            # … và lệch tỉ lệ thẻ dưới 25 % — PDF CamScanner hay kéo giãn thẻ cho vừa trang (đo 21/11/2026: −13 … +22 %;
+                               # hai mặt thẻ chồng nhau trên một trang −27 %)
+KIN_TOI_DA = 0.985             # lề trắng dưới 1,5 % diện tích: không phải trang quét có lề (ảnh chụp trên nền tối) — dò thẻ như cũ
 
 LY_DO = {
     'khong_cv': 'thiếu OpenCV',
@@ -452,12 +459,44 @@ def tim_gcn(img):
     return q / k if s >= GCN_DIEM_MIN else None
 
 
+def _the_kin_khung(img):
+    """Ảnh GT đã cắt sẵn theo thẻ nhưng còn lề trắng (21/11/2026: PDF CamScanner nhập từ Drive — thẻ kín bề ngang trang, dưới có dải
+    trắng "Được quét bằng CamScanner", thẻ thường bị kéo giãn cho vừa trang, nên ảnh không ra tỉ lệ thẻ): bỏ các hàng / cột lề trắng từ
+    bốn mép vào; phần còn lại gần tỉ lệ thẻ (LECH_THE_KIN), phủ ≥ THE_KIN cạnh dài ảnh theo chiều của nó và có lề (dưới KIN_TOI_DA diện
+    tích) → 4 góc phần đó (điểm ảnh, trên-trái theo chiều kim đồng hồ), không thì None. Ảnh như vậy mà đưa cccd.tim_the thì nó bắt nhầm
+    khung trong lòng thẻ (quanh ảnh chân dung, khối chữ): 250 trang GT nhập từ Drive 18–20/11/2026 bị cắt mất nửa thẻ."""
+    cv2, np = THE._cv()
+    h, w = img.shape[:2]
+    k = min(1.0, KIN_PX / max(h, w))
+    nho = cv2.resize(img, (max(1, round(w * k)), max(1, round(h * k))), interpolation=cv2.INTER_AREA) if k < 1 else img
+    hsv = cv2.cvtColor(nho, cv2.COLOR_BGR2HSV)
+    trang = (hsv[..., 2] >= TRANG_V) & (hsv[..., 1] <= TRANG_S)
+
+    def _le(ti):
+        """(đầu, cuối) của dãy tỉ lệ trắng `ti` sau khi bỏ các phần tử lề trắng hai đầu; None khi trắng hết."""
+        con = np.flatnonzero(ti < LE_TRANG)
+        return (int(con[0]), int(con[-1]) + 1) if con.size else None
+
+    y = _le(trang.mean(1))
+    x = None if y is None else _le(trang[y[0]:y[1]].mean(0))
+    if x is None:
+        return None
+    H, W = trang.shape
+    bw, bh = x[1] - x[0], y[1] - y[0]
+    if abs(max(bw, bh) / min(bw, bh) / THE.TY_LE_THE - 1) >= LECH_THE_KIN or (bw < THE_KIN * W if bw >= bh else bh < THE_KIN * H) \
+            or bw * bh >= KIN_TOI_DA * W * H:
+        return None
+    q = np.float32([[x[0], y[0]], [x[1], y[0]], [x[1], y[1]], [x[0], y[1]]]) / k
+    return np.clip(q, 0, [w - 1, h - 1]).astype('float32')
+
+
 def goc_tu_do(jpeg, loai):
     """Máy chủ trung tâm tự dò 4 góc khi nhận trang (19/11/2026, trung_tam/tiep_nhan.nhan_trang): bytes JPEG đã chuẩn hóa → góc
     [[x, y] × 4] 0–1 theo chính ảnh (khuôn của Chỉnh 4 góc — may_chu/nan.py: ảnh gốc giữ nguyên, nắn lúc xem / ghép PDF, "Lấy lại ảnh
     gốc" bỏ) hoặc None khi không chắc. GCN: cuốn sổ / tờ giấy (tim_gcn, nới NOI); GT: tấm thẻ (cccd.tim_the — cùng cách tìm thẻ CCCD
     của đơn). Tờ giấy chạm một / hai mép khung vẫn nhận (cuốn GCN mở đôi kín bề cao ảnh), ba / bốn mép thì không. Không đặt góc cho ảnh
-    điện thoại đã cắt sẵn: khung phủ ≥ TU_DO_TOI_DA ảnh, ảnh GT đã đúng tỉ lệ thẻ."""
+    điện thoại đã cắt sẵn: khung phủ ≥ TU_DO_TOI_DA ảnh, ảnh GT đã đúng tỉ lệ thẻ. Ảnh GT đã cắt theo thẻ còn lề trắng (_the_kin_khung)
+    thì góc là phần trong lề, không dò thẻ."""
     cv2, np = THE._cv()
     img = THE._giai(jpeg) if cv2 is not None else None
     if img is None:
@@ -466,17 +505,22 @@ def goc_tu_do(jpeg, loai):
     if loai == 'GT':
         if abs(max(w, h) / min(w, h) / THE.TY_LE_THE - 1) < LECH_TI_LE_THE:
             return None
-        q, _ = THE.tim_the(img)
+        q = _the_kin_khung(img)
+        toi_da = 1.0
+        if q is None:
+            q, _ = THE.tim_the(img)
+            toi_da = TU_DO_TOI_DA
     else:
         q = tim_gcn(img)
         q = None if q is None else _noi(q, w, h)
+        toi_da = TU_DO_TOI_DA
     if q is None:
         return None
     try:
         goc = NAN.kiem_goc([[float(x) / (w - 1), float(y) / (h - 1)] for x, y in q])
     except ValueError:
         return None
-    return None if NAN.dien_tich(goc) >= TU_DO_TOI_DA else goc
+    return None if NAN.dien_tich(goc) >= toi_da else goc
 
 
 def ten_goc(tep):
