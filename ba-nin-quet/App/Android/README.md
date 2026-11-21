@@ -57,7 +57,8 @@ app/src/main/java/com/stephhoang/smartdoc/
     ExportCheck.kt      chặn / cảnh báo trước khi xuất lô
     image/Raster.kt     ảnh thuần Kotlin: Lab, Gauss, Otsu, hình thái, vùng liên thông, bao lồi, Douglas–Peucker,
                         gradient màu Lab + cạnh kiểu Canny (ColorGradient)
-    image/PaperFinder.kt tìm tờ giấy (cat_giay.py của Bá Nin) và thẻ ID-1 (theo cạnh màu, mục "Cắt thẻ căn cước")
+    image/PaperFinder.kt tìm thẻ ID-1 (theo cạnh màu, mục "Cắt thẻ căn cước"); tờ giấy chuyển cho GcnFinder
+    image/GcnFinder.kt   tìm cuốn GCN / tờ giấy như máy chủ Bá Nin (cat_giay.tim_gcn, mục "Cắt theo tờ giấy") + Lsd đoạn thẳng
     image/Quality.kt    chấm ảnh (anh.cham_anh, cccd.danh_gia) + màu khung trực tiếp
   banin/                gửi lên máy chủ trung tâm Bá Nin (giai đoạn 2)
     BaNinProtocol.kt    liên kết ghép trong mã QR, JSON trả về, kế hoạch gửi một hồ sơ (tạo / xóa / gửi / thay / mã / Hoàn tất)
@@ -126,6 +127,24 @@ Từ 14/11/2026 giao diện Compose làm theo SwiftUI của iPhone (`ui/Common.k
 - Chọn rõ GCN / GT trên camera, chưa tự xếp loại giấy; chưa làm rõ màu, chưa cắt lại bốn góc bằng tay (có đổi bản cắt ↔ ảnh gốc).
 - Quy tắc tự đặt tên giữ nguyên của iPhone (một ứng viên, ≥ 2 phiếu, tin cậy ≥ 0,99, tiền tố 2 chữ). Độ tin cậy ML Kit thường thấp hơn Vision nên phần lớn hồ sơ sẽ ở mức *gợi ý*, người dùng bấm Xác nhận; chỉnh ngưỡng sau khi đo trên máy thật.
 - Lời nhắc chất lượng (ít điểm ảnh / mờ / tối, lóa / thẻ nhỏ / chạm mép) chỉ giữ trong phiên chạy, không ghi vào manifest.
+
+## Cắt theo tờ giấy
+
+Trang GCN (khung ngắm trên camera và lúc lưu ảnh vừa chụp) dò bằng `GcnFinder` — bản Kotlin của `cat_giay.tim_gcn` mà máy chủ trung
+tâm dùng để tự đặt 4 góc (21/11/2026; trước đó là bản chuyển của `cat_giay.tim_giay`, hỏng một phép là bỏ cắt). Người dùng chụp thử tờ
+A4 trên S22: "nhận diện rất chậm và khó", lần 2 không cắt — tờ giấy sát mép dưới khung (luật cũ: chạm mép khung là bỏ) và bóng điện
+thoại đè góc trên trái (giấy trong bóng tối hơn ngưỡng "là giấy").
+
+- Khung ứng viên từ vùng sáng (ba ngưỡng quanh Otsu, có / không kèm đỏ bìa, có / không mở bằng nhân tròn 4 % cạnh dài) và từ đường
+  thẳng (`Lsd` — LSD rút gọn, bỏ phép NFA — gom lại, cùng bốn mép khung ảnh); chấm mép thật từng cạnh, tỉ lệ ~1,41 sau khử phối cảnh;
+  lấy khung lớn nhất trong các khung ≥ 75 % điểm cao nhất, dưới 0,55 thì giữ toàn ảnh ("chưa thấy rõ mép tờ giấy").
+- Tờ giấy chạm một / hai mép khung vẫn cắt (cạnh đó theo mép khung); giấy trong bóng tính là giấy ở phía trong cạnh khi sáng hơn hẳn
+  nền ngoài.
+- Khung ngắm GCN dò trên 640 px (thẻ GT vẫn 360 px). Đo trên máy tính (JVM): ~0,57 s ảnh 1000 px, ~0,22 s khung 640 px; mở hình thái
+  nhân tròn bằng biến đổi khoảng cách (21 ms thay 66–97 ms).
+- So với máy chủ trên 31 ảnh GCN thật 1000 px (bộ thử 20/11/2026): máy chủ 27 khung, app 27 (26 trùng, lệch góc đa số ≤ 2 %; app cắt
+  thêm 1 ảnh chụp màn hình laptop mà máy chủ bỏ, bỏ 1 ảnh máy chủ cắt); khung 640 px 28. Cùng thuật toán LSD rút gọn chạy bằng Python
+  trên 78 trang GCN điện thoại ở máy chủ: 62 khung so với 63 của LSD OpenCV.
 
 ## Cắt thẻ căn cước
 
