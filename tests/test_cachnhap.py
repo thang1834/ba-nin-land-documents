@@ -535,6 +535,18 @@ def test_nguon_goc_so_do_so_hong_theo_ngay_cap(ma, ngay, want):
     assert validate.nguon_goc(ma, ngay) == want
 
 
+def test_nguon_goc_don_dkdd_luon_so_hong():
+    """21/11/2026, người dùng: đơn ĐKĐĐ mặc định nguồn gốc theo sổ hồng × loại đất (ONT / ODT có thu tiền, loại khác không thu
+    tiền); GCN vẫn theo ngày cấp. Bước 5 / Bước 4 (giu_trong_danh_sach): ô trống / ngoài danh sách điền, ô đúng danh sách giữ."""
+    co, khong = validate.NGUON_GOC_MAU[('hong', True)], validate.NGUON_GOC_MAU[('hong', False)]
+    assert (validate.nguon_goc('ODT', '', la_don=True), validate.nguon_goc('LUC', None, la_don=True)) == (co, khong)
+    assert validate.nguon_goc('ONT', date(2005, 1, 1), la_don=True) == co and validate.nguon_goc('', '', la_don=True) == ''
+    row = {'C': 'CHUACOGIAY_07519_232_197', 'D': '', 'Z': 'ONT', 'AB': '', 'AE': 'CLN', 'AG': 'Cha mẹ để lại',
+           'AJ': 'LUC', 'AL': 'Nhà nước giao đất có thu tiền sử dụng đất', '_ma_ho_so': 'CHUACOGIAY_07519_232_197'}
+    validate.ap_dung_nguon_goc(row, giu_trong_danh_sach=True)
+    assert (row['AB'], row['AG'], row['AL']) == (co, khong, 'Nhà nước giao đất có thu tiền sử dụng đất')
+
+
 def test_ky_hieu_cu_t_vuon_va_ma_ngoai_danh_sach():
     text = ('Hộ ông (bà): Trần Văn A + Lê Thị B\n'
             'Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm\n'
