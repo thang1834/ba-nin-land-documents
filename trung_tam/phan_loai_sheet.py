@@ -11,10 +11,11 @@ thuộc tính `banin_pl_<sha1(phiên)[:16]>` = id địa bàn (mã phiên có th
 Nội dung = file Bước 1 PHỦ quy chủ (trung_tam/phan_loai_phu.py, chạy ở tiến trình riêng): Tên chủ / Ghi chú / Thông tin chủ mới nhất của
 từng thửa — quy chủ trên bản đồ máy chủ (quy_chu_sua), nhật ký quy chủ của máy quản trị đã đẩy (quy_chu_thua), phần trang Nhập đơn tự điền
 — ghép theo từng cột, lúc sửa mới hơn thắng (ban_do.ghep_quy_chu, như trang Bản đồ); quy chủ mang TDP khác TDP của phiên thì bỏ (như
-quy_chu.moi_nhat của chế độ máy). Ô có quy chủ tô vàng, thêm tab "Quy chủ trên bản đồ". File Bước 1 trong kho tệp KHÔNG bị sửa: chạy lại
+quy_chu.moi_nhat của chế độ máy). Ô có quy chủ chữ đỏ đậm, thêm tab "Quy chủ trên bản đồ". Thửa đã có hồ sơ (sổ theo dõi, sheet THEO
+DÕI: đã nộp hồ sơ GCN/GT hoặc đơn ĐKĐĐ — ho_so) tô vàng cả dòng, cột Tên hồ sơ ghi mã hồ sơ. File Bước 1 trong kho tệp KHÔNG bị sửa: chạy lại
 Bước 1 thì bản phủ dựng lại từ file mới, quy chủ vẫn giữ (nằm ở CSDL).
 
-Khi nào cập nhật: dấu = sha256 file + quy chủ đang áp (dau); dấu đổi mới dựng lại + tải lên (thay nội dung chính Sheet đó, giữ link).
+Khi nào cập nhật: dấu = sha256 file + quy chủ đang áp + hồ sơ của sổ (dau); dấu đổi mới dựng lại + tải lên (thay nội dung chính Sheet đó, giữ link).
 - Luồng nền bat_dau(): mỗi CHU_KY giây, cho phiên Bước 1 mới nhất của từng TDP (bảng phan_loai_thua) CÓ file trong cây tệp — chưa có
   Sheet thì tạo luôn — và các phiên đã có người bấm Mở trong tiến trình này.
 - Nút Mở danh sách phân loại (POST /dia-ban/{id}/buoc-1/google-sheet): đồng bộ ngay rồi trả link.
@@ -37,9 +38,10 @@ from trung_tam import bao_cao_drive as BCD
 from trung_tam import buoc_2
 from trung_tam import mo_hinh as M
 from trung_tam import tep_dia_ban as TDB
+from trung_tam import theo_doi as TD
 
 LOG = logging.getLogger(__name__)
-PHIEN_BAN = 1                   # đổi cách phủ (cột, tab, màu) thì tăng: mọi Sheet được dựng lại ở lượt sau
+PHIEN_BAN = 2                   # đổi cách phủ (cột, tab, màu) thì tăng: mọi Sheet được dựng lại ở lượt sau
 CHU_KY = 300                    # giây giữa hai lượt đồng bộ nền
 HAN_PHU_GIAY = 900              # tiến trình phủ quá lâu (file rất lớn, máy quá tải) → bỏ lượt này
 GOC = Path(__file__).resolve().parent.parent
@@ -92,17 +94,30 @@ def quy_chu(phien, db_id, tdp=''):
     return can, {ma: gon(d) for ma, d in BDT.ghep_quy_chu(qt, qs, ngoai=True).items()}
 
 
-def dau(sha256, can, ngoai):
-    """Dấu của bản phủ: file Bước 1 + quy chủ đang áp + cách phủ."""
-    return hashlib.sha256(json.dumps([PHIEN_BAN, sha256, can, ngoai], ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
+def ho_so(phien, db_id):
+    """{mã tờ-thửa: mã hồ sơ} thửa sổ theo dõi (sheet THEO DÕI) đã nộp hồ sơ GCN/GT hoặc đơn ĐKĐĐ (cờ da_nop_gcn / da_nop_don như hai ô
+    lọc của trang Sổ theo dõi); mã = "Hồ sơ GCN/GT" và "Đơn ĐKĐĐ" khác rỗng nối "; " ('' khi đã nộp mà sổ không ghi mã)."""
+    _, T = TD.loi()
+    out = {}
+    for ma, g in phien.execute(select(M.TheoDoiThua.ma_to_thua, M.TheoDoiThua.gia_tri).where(
+            M.TheoDoiThua.dia_ban_id == db_id, M.TheoDoiThua.tab == T.TRACKER_SHEET,
+            M.TheoDoiThua.da_nop_gcn | M.TheoDoiThua.da_nop_don)):
+        out[ma] = '; '.join(dict.fromkeys(m for m in (str(g.get(T.HO_SO_GCN) or '').strip(), str(g.get(T.DON_DKDD) or '').strip()) if m))
+    return out
+
+
+def dau(sha256, can, ngoai, hs=None):
+    """Dấu của bản phủ: file Bước 1 + quy chủ đang áp + hồ sơ của sổ + cách phủ."""
+    return hashlib.sha256(json.dumps([PHIEN_BAN, sha256, can, ngoai, hs or {}], ensure_ascii=False, sort_keys=True)
+                          .encode('utf-8')).hexdigest()
 
 
 # ------------------------------------------------------------------------------------------------------------ dựng bản phủ
-def _phu(kho, sha256, can, ngoai):
+def _phu(kho, sha256, can, ngoai, hs):
     """bytes xlsx đã phủ — chạy trung_tam.phan_loai_phu ở tiến trình riêng (không giữ GIL của tiến trình API)."""
     with tempfile.TemporaryDirectory(prefix='banin_pl_') as t:
         qc, ra = Path(t) / 'quy_chu.json', Path(t) / 'ra.xlsx'
-        qc.write_text(json.dumps({'can': can, 'ngoai': ngoai}, ensure_ascii=False), encoding='utf-8')
+        qc.write_text(json.dumps({'can': can, 'ngoai': ngoai, 'ho_so': hs}, ensure_ascii=False), encoding='utf-8')
         r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'trung_tam.phan_loai_phu', str(kho.mo(sha256)), str(qc), str(ra)],
                            cwd=GOC, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=HAN_PHU_GIAY)
         if r.returncode != 0:
@@ -110,13 +125,13 @@ def _phu(kho, sha256, can, ngoai):
         return ra.read_bytes()
 
 
-def _lay_ban(kho, db_id, dot, sha256, d, can, ngoai):
+def _lay_ban(kho, db_id, dot, sha256, d, can, ngoai, hs):
     k = (db_id, dot)
     with _khoa:
         c = _ban.get(k)
     if c and c[0] == d:
         return c[1]
-    b = _phu(kho, sha256, can, ngoai)
+    b = _phu(kho, sha256, can, ngoai, hs)
     with _khoa:
         _ban[k] = (d, b)
     return b
@@ -125,7 +140,8 @@ def _lay_ban(kho, db_id, dot, sha256, d, can, ngoai):
 def ban_phu(kho, phien, db, dot, sha256):
     """bytes xlsx danh sách phân loại của phiên đã phủ quy chủ (nút Tải về)."""
     can, ngoai = quy_chu(phien, db.id, tdp_cua(phien, db.id, dot))
-    return _lay_ban(kho, db.id, dot, sha256, dau(sha256, can, ngoai), can, ngoai)
+    hs = ho_so(phien, db.id)
+    return _lay_ban(kho, db.id, dot, sha256, dau(sha256, can, ngoai, hs), can, ngoai, hs)
 
 
 # ------------------------------------------------------------------------------------------------------------ đồng bộ
@@ -133,9 +149,10 @@ def dong_bo(dr, kho, phien, db, dot, sha256):
     """Sheet danh sách phân loại phiên `dot` của địa bàn `db` mang đúng file `sha256` (tệp trong kho tệp) phủ quy chủ hiện có → id
     Sheet. Đã đúng thì không dựng, không tải lại."""
     can, ngoai = quy_chu(phien, db.id, tdp_cua(phien, db.id, dot))
-    d, k = dau(sha256, can, ngoai), khoa(dot)
+    hs = ho_so(phien, db.id)
+    d, k = dau(sha256, can, ngoai, hs), khoa(dot)
     return BCD.dong_bo_chung(dr, _nho.setdefault(k, {}), k, db.id, ten(db.ten_xa, dot), d,
-                             lambda: _lay_ban(kho, db.id, dot, sha256, d, can, ngoai))
+                             lambda: _lay_ban(kho, db.id, dot, sha256, d, can, ngoai, hs))
 
 
 def da_mo(db_id, dot):

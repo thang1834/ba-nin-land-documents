@@ -4,8 +4,13 @@ phân loại").
 
 Như scripts/quy_chu.ap_dung của chế độ máy: giá trị quy chủ mới nhất của từng thửa (Tên chủ / Ghi chú sửa trên bản đồ, Thông tin chủ do
 trang Nhập đơn tự điền) ghi vào MỌI sheet có cột 'Mã tờ-thửa' và cột đó (sheet của thửa + TỔNG HỢP). Khác chế độ máy: không sửa file Bước
-1 trong kho tệp (mỗi lần quy chủ sẽ là một bản file mới trên Drive) — chỉ dựng một BẢN PHỦ khi cần; ô có quy chủ tô vàng; thêm tab
+1 trong kho tệp (mỗi lần quy chủ sẽ là một bản file mới trên Drive) — chỉ dựng một BẢN PHỦ khi cần; ô có quy chủ chữ đỏ đậm; thêm tab
 TAB_QUY_CHU liệt kê mọi thửa đã quy chủ (kể cả thửa ngoài danh sách phân loại — chỉ để nhận diện, không ghi vào các sheet).
+
+Thửa ĐÃ CÓ HỒ SƠ (21/11/2026 — người dùng: "những thửa đã có hồ sơ được bôi vàng hết chưa đã ghi tên hồ sơ chưa"; chốt: vàng cả dòng,
+tính cả hồ sơ GCN/GT lẫn đơn ĐKĐĐ): thửa sổ theo dõi ghi đã nộp hồ sơ GCN/GT hoặc đơn ĐKĐĐ (`ho_so` — trung_tam/phan_loai_sheet.ho_so)
+tô vàng cả dòng ở mọi sheet có thửa, cột "Tên hồ sơ" ghi mã hồ sơ GCN/GT và / hoặc mã đơn (cách nhau "; "); thửa đã nộp mà sổ không có
+mã thì chỉ tô, giữ ô cũ.
 
 Chạy ở TIẾN TRÌNH RIÊNG (`python -m trung_tam.phan_loai_phu <vào.xlsx> <quy_chu.json> <ra.xlsx>`): openpyxl nạp + ghi lại file Cẩm Lý
 (4,5 MB, ~50.000 dòng) mất ~20 giây trên máy bàn, giữ GIL suốt lúc đó — chạy trong tiến trình API thì mọi yêu cầu khác chậm theo. Chỉ cần
@@ -22,7 +27,9 @@ from openpyxl.utils import get_column_letter
 
 COT_MA = 'Mã tờ-thửa'
 COT_SUA = ('Tên chủ', 'Ghi chú', 'Thông tin chủ')           # = scripts/quy_chu.COT_SUA = trung_tam/ban_do.COT_QUY_CHU
-TO_VANG = PatternFill('solid', fgColor='FFF2CC')
+COT_HO_SO = 'Tên hồ sơ'
+TO_VANG = PatternFill('solid', fgColor='FFF2CC')            # cả dòng thửa đã có hồ sơ
+CHU_QUY_CHU = Font(color='C00000', bold=True)               # ô đã quy chủ
 TAB_QUY_CHU = 'Quy chủ trên bản đồ'
 COT_TAB = [COT_MA, *COT_SUA, 'Sửa lúc', 'Trong danh sách phân loại']
 RONG_TAB = {COT_MA: 14, 'Tên chủ': 30, 'Ghi chú': 30, 'Thông tin chủ': 40, 'Sửa lúc': 20, 'Trong danh sách phân loại': 26}
@@ -48,10 +55,13 @@ def _dau_cot(ws):
     return None, {}
 
 
-def phu(du_lieu, can, ngoai):
+def phu(du_lieu, can, ngoai, ho_so=None):
     """du_lieu: bytes xlsx Bước 1; can: {mã: {cột của COT_SUA: giá trị, 'Thời điểm': …}} quy chủ của thửa trong danh sách; ngoai: như vậy
-    cho thửa ngoài danh sách → (bytes xlsx đã phủ, {'o': số ô ghi, 'thua': số thửa có trong file, 'thieu': số mã không thấy})."""
+    cho thửa ngoài danh sách; ho_so: {mã: mã hồ sơ ('' = đã nộp mà sổ không ghi mã)} thửa đã có hồ sơ → (bytes xlsx đã phủ, {'o': số ô
+    quy chủ, 'thua': số thửa quy chủ có trong file, 'thieu': số mã quy chủ không thấy, 'ho_so': số thửa có hồ sơ thấy trong file})."""
     can = {_chu(m): v for m, v in can.items()}
+    ho_so = {_chu(m): _chu(v) for m, v in (ho_so or {}).items()}
+    co_hs = set()
     wb = openpyxl.load_workbook(io.BytesIO(du_lieu))
     if TAB_QUY_CHU in wb.sheetnames:                             # bản đã phủ đưa vào lại: dựng tab mới
         del wb[TAB_QUY_CHU]
@@ -60,10 +70,19 @@ def phu(du_lieu, can, ngoai):
         hang_dau, cot = _dau_cot(ws)
         if not hang_dau or COT_MA not in cot:
             continue
+        so_cot = max(cot.values())
         for hang in ws.iter_rows(min_row=hang_dau + 1):
             if cot[COT_MA] > len(hang):
                 continue
             ma = _chu(hang[cot[COT_MA] - 1].value)
+            if ma in ho_so:
+                co_hs.add(ma)
+                for o in hang[:so_cot]:
+                    o.fill = TO_VANG
+                if ho_so[ma] and COT_HO_SO in cot and cot[COT_HO_SO] <= len(hang):
+                    o = hang[cot[COT_HO_SO] - 1]
+                    o.value = ho_so[ma]
+                    _chu_thuan(o)
             if ma not in can:
                 continue
             co.add(ma)
@@ -74,7 +93,7 @@ def phu(du_lieu, can, ngoai):
                 if _chu(o.value) != moi:
                     o.value = moi or None
                     _chu_thuan(o)
-                o.fill = TO_VANG
+                o.font = CHU_QUY_CHU
                 so_o += 1
     ws = wb.create_sheet(TAB_QUY_CHU)
     ws.append(COT_TAB)
@@ -91,7 +110,7 @@ def phu(du_lieu, can, ngoai):
     ra = io.BytesIO()
     wb.save(ra)
     wb.close()
-    return ra.getvalue(), {'o': so_o, 'thua': len(co), 'thieu': len(set(can) - co)}
+    return ra.getvalue(), {'o': so_o, 'thua': len(co), 'thieu': len(set(can) - co), 'ho_so': len(co_hs)}
 
 
 def main(argv=None):
@@ -99,7 +118,7 @@ def main(argv=None):
     with open(f_qc, encoding='utf-8') as f:
         qc = json.load(f)
     with open(vao, 'rb') as f:
-        b, kq = phu(f.read(), qc.get('can') or {}, qc.get('ngoai') or {})
+        b, kq = phu(f.read(), qc.get('can') or {}, qc.get('ngoai') or {}, qc.get('ho_so') or {})
     with open(ra, 'wb') as f:
         f.write(b)
     print(json.dumps(kq))
