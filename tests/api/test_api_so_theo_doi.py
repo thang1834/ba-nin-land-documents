@@ -335,6 +335,23 @@ def test_mo_ho_so(so, may, monkeypatch):
     assert len(mo) == 4
 
 
+def test_mo_ho_so_thua_phu_cua_don_nhieu_thua(so, may, monkeypatch):
+    """Đơn nhiều thửa: không có thư mục mang mã của thửa phụ → bảng rà soát của phiên đơn, dòng có ô C = mã → thư mục hồ sơ đơn chung."""
+    from ocr import review
+    mo = []
+    monkeypatch.setattr(paths, 'mo_thu_muc', mo.append)
+    td = so.thu_muc_dot('ddk_x')
+    d = td['HO_SO'] / 'CHUACOGIAY_1_9_9'
+    d.mkdir(parents=True)
+    (td['DOT'] / 'ra_soat.xlsx').write_bytes(b'')
+    monkeypatch.setattr(review, 'read_review', lambda p, full=False: [
+        {'_ma_ho_so': 'CHUACOGIAY_1_9_9', 'C': 'CHUACOGIAY_1_9_9'}, {'_ma_ho_so': 'CHUACOGIAY_1_9_9', 'C': 'CHUACOGIAY_1_9_10'}])
+    r = may.post(f'{URL}/mo-ho-so', json={'ma': 'chuacogiay_1_9_10', 'phien': ''})
+    assert r.status_code == 200 and mo == [d]
+    assert r.json()['cau'] == 'Đã mở thư mục hồ sơ CHUACOGIAY_1_9_9 (phiên ddk_x — đơn chung của thửa chuacogiay_1_9_10) trong Explorer.'
+    assert may.post(f'{URL}/mo-ho-so', json={'ma': 'CHUACOGIAY_1_9_11', 'phien': 'ddk_x'}).status_code == 404
+
+
 # ------------------------------------------------------------------------------------------------ chế độ kho
 @pytest.fixture
 def so_kho(kg):

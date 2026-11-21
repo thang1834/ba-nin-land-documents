@@ -174,19 +174,57 @@ def ho_so_dia_ban(phien, dia_ban_id):
     return ra
 
 
-def tim_ho_so(theo_ma, dong):
+def ho_so_theo_c(phien, dia_ban_id, theo_ma, cac_dong):
+    """Đơn ĐKĐĐ nhiều thửa (21/11/2026): Bước 5 ghi vào cột Đơn ĐKĐĐ của MỖI thửa ô C của dòng rà soát của thửa đó
+    (CHUACOGIAY_<xã>_<tờ>_<thửa> của chính thửa), còn hồ sơ đơn mang mã của thửa đầu — thửa phụ không tìm được hồ sơ theo mã. Với các
+    dòng mà không hồ sơ nào mang đúng mã trong sổ: tìm dòng rà soát (phiên của địa bàn) có ô C = mã ấy → {khóa mã trong sổ: [(mã phiên,
+    mã hồ sơ)]} xếp theo tên phiên. Không dòng nào thiếu thì không hỏi CSDL."""
+    tio, _ = loi()
+    khoa = tio.paths.config.khoa_ma_ho_so
+    thieu = set()
+    for d in cac_dong:
+        m = tio.ma_mo_ho_so(d)
+        if m and khoa(tio._s(m[0])) not in theo_ma:
+            thieu.add(tio._s(m[0]))
+    if not thieu:
+        return {}
+    c = M.RaSoatDong.gia_tri['C'].astext
+    ra = {}
+    for ma_c, ma_hs, ma_phien in phien.execute(
+            select(c, M.RaSoatDong.ma_ho_so, M.PhienOcr.ma).join(M.PhienOcr, M.PhienOcr.id == M.RaSoatDong.phien_ocr_id)
+            .where(M.PhienOcr.dia_ban_id == dia_ban_id, func.upper(func.trim(c)).in_(sorted({x.upper() for x in thieu})))):
+        ds = ra.setdefault(khoa(tio._s(ma_c)), [])
+        if (ma_phien, ma_hs) not in ds:
+            ds.append((ma_phien, ma_hs))
+    for ds in ra.values():
+        ds.sort(key=lambda x: (x[0].casefold(), x[0], x[1]))
+    return ra
+
+
+def tim_ho_so(theo_ma, dong, theo_c=None):
     """Hồ sơ của một dòng sổ theo ĐÚNG quy tắc cột Mở hồ sơ của trang trên máy (tracker_io.ma_mo_ho_so + tuyến mo-ho-so của
     ui/api/routers/so_theo_doi.py — ở đó là thư mục dot/<phiên>/ho_so/<Mã>/, ở đây là bản ghi ho_so): mã ở Hồ sơ GCN/GT, không có thì
     Đơn ĐKĐĐ; phiên ghi cùng mã có hồ sơ đó thì lấy, phiên trống / sai thì phiên đầu tiên theo tên có hồ sơ mang mã đó; mã chứa / \\ :
-    không dùng được. theo_ma: ho_so_dia_ban(). → None (dòng không ghi mã) | {'ma', 'phien', 'ho_so_id' (None: máy chủ chưa có)}."""
+    không dùng được. Không hồ sơ nào mang mã đó → hồ sơ chứa dòng rà soát có ô C = mã (thửa phụ của đơn nhiều thửa — theo_c:
+    ho_so_theo_c()), phiên ghi trong sổ trước. theo_ma: ho_so_dia_ban(). → None (dòng không ghi mã) | {'ma' (mã của hồ sơ tìm được; không
+    có thì mã trong sổ), 'phien', 'ho_so_id' (None: máy chủ chưa có)}."""
     tio, _ = loi()
+    khoa = tio.paths.config.khoa_ma_ho_so
     m = tio.ma_mo_ho_so(dong)
     if m is None:
         return None
     ma, ma_phien = tio._s(m[0]), tio._s(m[1])
-    ds = [] if any(x in ma for x in ('/', '\\', ':')) else theo_ma.get(tio.paths.config.khoa_ma_ho_so(ma), [])
+    if any(x in ma for x in ('/', '\\', ':')):
+        return {'ma': ma, 'phien': ma_phien, 'ho_so_id': None}
+    ds = theo_ma.get(khoa(ma), [])
     chon = next((x for x in ds if x[0].casefold() == ma_phien.casefold()), ds[0] if ds else None)
-    return {'ma': ma, 'phien': chon[0] if chon else ma_phien, 'ho_so_id': chon[1] if chon else None}
+    if chon:
+        return {'ma': ma, 'phien': chon[0], 'ho_so_id': chon[1]}
+    co = [(p, hs, id_hs) for p, hs in (theo_c or {}).get(khoa(ma), []) for p2, id_hs in theo_ma.get(khoa(hs), []) if p2 == p]
+    chon = next((x for x in co if x[0].casefold() == ma_phien.casefold()), co[0] if co else None)
+    if chon:
+        return {'ma': chon[1], 'phien': chon[0], 'ho_so_id': chon[2]}
+    return {'ma': ma, 'phien': ma_phien, 'ho_so_id': None}
 
 
 def gan_mo(phien, dia_ban_id, cac_dong):
@@ -194,8 +232,9 @@ def gan_mo(phien, dia_ban_id, cac_dong):
     đó không}. Trang không dòng nào ghi mã thì không hỏi CSDL."""
     tio, _ = loi()
     theo_ma = ho_so_dia_ban(phien, dia_ban_id) if any(tio.ma_mo_ho_so(d) for d in cac_dong) else {}
+    theo_c = ho_so_theo_c(phien, dia_ban_id, theo_ma, cac_dong) if theo_ma else {}
     for d in cac_dong:
-        m = tim_ho_so(theo_ma, d)
+        m = tim_ho_so(theo_ma, d, theo_c)
         d['_mo'] = m and {'ma': m['ma'], 'phien': m['phien'], 'co': m['ho_so_id'] is not None}
     return cac_dong
 
