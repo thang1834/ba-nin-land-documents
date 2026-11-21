@@ -59,7 +59,9 @@ def test_o_dien_tich_dau_cham():
     t = ra_soat.dien_tich_tu_o
     assert t('12.5', 3.8) == 12.5 and t(' 7 ', None) == 7.0 and t('', 3.8) is None and t('0', '') == 0.0
     assert t('3.8', 3.8) == 3.8 and t('3,8', '3,8') == '3,8'                     # không sửa: giữ nguyên (kể cả chữ lạ)
-    for sai, cau in (('12,5', 'dấu chấm'), ('1.234,5', 'dấu chấm'), ('abc', 'không phải số'), ('-2', 'số từ 0'), ('nan', 'số từ 0')):
+    # 21/11/2026: dấu phẩy tự đổi — một dấu phẩy là phần thập phân; có cả hai dấu thì dấu sau cùng là phần thập phân
+    assert (t('609,7', 3.8), t('1.234,5', 3.8), t('1,234.5', 3.8), t('1 234,5', 3.8)) == (609.7, 1234.5, 1234.5, 1234.5)
+    for sai, cau in (('1,2,3', 'không phải số'), ('1.2.3', 'không phải số'), ('abc', 'không phải số'), ('-2', 'số từ 0'), ('nan', 'số từ 0')):
         with pytest.raises(ValueError, match=cau):
             t(sai, 3.8)
 

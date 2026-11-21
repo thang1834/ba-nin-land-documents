@@ -192,7 +192,7 @@ Các ô chọn — mọi ô chọn đều gõ được giá trị khác rồi En
 - *X · Địa chỉ thửa đất*: chỉ chọn trong các thôn mới của xã (`Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh`); dòng chưa kiểm của phiên một thôn (`ocr_<thôn>`, `ddk_<thôn>`) điền sẵn thôn đó, khác thì chọn lại rồi Lưu.
 - *M · Pháp nhân trên GCN* (Hộ gia đình / Vợ chồng / Đồng sử dụng / Cộng đồng dân cư / Tổ chức / Cá nhân), *N · Vai trò pháp nhân* (Cá nhân / Chủ hộ / Chồng / Vợ / Người đại diện / Thành viên), *R · Lý do thay đổi* (Cho/ Tặng / Chuyển Nhượng / Thừa Kế): chọn trong danh mục.
 - *K · Giới tính*: bấm chọn Nam / Nữ.
-- Ô *Diện tích* gõ phần thập phân bằng dấu chấm (`12.5`) — gõ dấu phẩy thì trang báo *Chưa lưu — ô diện tích sai* và không ghi gì.
+- Ô *Diện tích* gõ `12.5` hay `12,5` đều được — dấu phẩy tự đổi thành dấu chấm khi Lưu; chữ không phải số thì trang báo *Chưa lưu — ô diện tích sai* và không ghi gì.
 
 Cuối form: hàng trạng thái — ba ô Chưa kiểm / Đã kiểm / Loại bỏ, ô đang chọn tô màu (xám / xanh / đỏ) — rồi ô ghi chú cạnh ba nút chỉ có biểu tượng (rê chuột hiện tên): đĩa mềm **Lưu**, mũi tên → **Lưu và sang dòng kế** (dòng không sửa gì vẫn sang dòng kế), dấu cộng **➕ Thêm dòng chép**; sang dòng khác thì form tự cuộn về ô đầu. Phím tắt (ngoài ảnh; Mac dùng ⌘ thay Ctrl): `Ctrl+Enter` lưu, `Ctrl+Shift+Enter` lưu và sang dòng kế, `Alt+1` / `Alt+2` / `Alt+3` đặt Chưa kiểm / Đã kiểm / Loại bỏ.
 
@@ -310,7 +310,7 @@ Hồ sơ trong danh sách hồ sơ đã làm (Biểu 1, khai ở trang **Quản 
 | Log Bước 5: `⚠ Không ghi được sổ … (đang mở trong Excel?)` | Đóng `THEO_DOI_GCN.xlsx` trong Excel rồi chạy lại Bước 5 (báo cáo đã xuất; thửa đã đánh dấu thì lần sau chỉ báo đã có) |
 | Dòng 🔴 "Trên GCN, thiếu GT" | Chưa quét thẻ của người đó: tải bổ sung `<Mã> - GT.pdf`. Hồ sơ đã OCR nên lần OCR sau chỉ cảnh báo *PDF khác bản đã OCR*: thêm dòng của người đó (nút **＋** Thêm dòng chép trên dòng cùng hồ sơ) rồi sửa theo ảnh thẻ, hoặc *Ép chạy lại* / nhờ người bảo trì chạy riêng hồ sơ đó |
 | Bước 5 dừng `Còn N dòng chưa đạt chuẩn` | Rà soát nốt, hoặc dùng chế độ *Tách* |
-| `Chưa lưu — ô diện tích sai: AA: "12,5" — dùng dấu chấm . …` (Rà soát OCR) | Ô *AA · Diện tích 1* / *AF · Diện tích 2* / *AK · Diện tích 3* gõ phần thập phân bằng dấu chấm: sửa `12,5` thành `12.5`. Chưa ghi gì, các ô đã gõ còn trên form |
+| `Chưa lưu — ô diện tích sai: AA: "…" không phải số …` (Rà soát OCR) | Ô *AA · Diện tích 1* / *AF · Diện tích 2* / *AK · Diện tích 3* chỉ nhận số: `12.5` hay `12,5` đều được (dấu phẩy tự đổi thành dấu chấm), `1.234,5` là 1234.5; sửa chữ lạ (`1,2,5`, `abc`). Chưa ghi gì, các ô đã gõ còn trên form |
 | `Không ghi được: bảng đang mở trong Excel` | Đóng `Rà soát <thôn>.xlsx` trong Excel rồi Lưu lại |
 | Gộp bảng trả về: `Bảng chính đã đổi sau khi so sánh …` | Có người vừa Lưu ở trang Rà soát trong lúc bạn chọn: bấm *So sánh lại* ở đầu hộp, các bảng đã nạp còn nguyên |
 | Gộp bảng trả về: `Không nạp … — bảng này chia từ phiên …, không phải phiên …` | Chọn nhầm phiên hoặc nhầm file: đổi phiên rồi nạp lại |

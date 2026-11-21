@@ -118,16 +118,22 @@ def chuoi_dien_tich(v):
 
 def dien_tich_tu_o(s, goc):
     """Ô diện tích (AA / AF) → giá trị ghi bảng. Chữ như lúc hiện (chuoi_dien_tich(goc)) → goc (không đổi, kể cả chữ OCR lạ); trống →
-    None. Phần thập phân bắt buộc dấu chấm (03/11/2026, người dùng yêu cầu): có dấu phẩy, không phải số hay số âm → ValueError có câu báo."""
+    None. Dấu phẩy tự đổi (21/11/2026, người dùng: "tự động convert dấu , . thành dấu hợp lệ" — thay quy tắc 03/11 báo lỗi): một dấu
+    phẩy, không có dấu chấm → dấu phẩy là phần thập phân ("609,7" → 609.7); có cả hai → dấu đứng sau cùng là phần thập phân, dấu kia nhóm
+    nghìn ("1.234,5", "1,234.5" → 1234.5). Còn lại không phải số hay số âm → ValueError có câu báo."""
     s = unicodedata.normalize('NFC', str(s or '')).strip()
     if s == chuoi_dien_tich(goc):
         return goc
     if not s:
         return None
-    if ',' in s:
-        raise ValueError(f'"{s}" — dùng dấu chấm . cho phần thập phân (ví dụ 12.5), không dùng dấu phẩy')
+    so = s.replace(' ', '')
+    if ',' in so and '.' in so:
+        tp = max(so.rfind(','), so.rfind('.'))
+        so = so[:tp].replace(',', '').replace('.', '') + '.' + so[tp + 1:]
+    elif so.count(',') == 1:
+        so = so.replace(',', '.')
     try:
-        x = float(s)
+        x = float(so)
     except ValueError:
         raise ValueError(f'"{s}" không phải số (ví dụ 12.5)') from None
     if not math.isfinite(x) or x < 0:
