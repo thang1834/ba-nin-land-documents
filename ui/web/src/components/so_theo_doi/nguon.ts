@@ -64,7 +64,7 @@ export function doiMaHoSo(cu: Record<string, unknown>, moi: Record<string, unkno
 export interface XungDot { khoa: string; cot: string; ly_do: string; hien_tai?: string }
 export interface KetQua { ghi_may: number; ghi: [string, string][]; xung_dot: XungDot[]; khong_co: string[]; canh_bao: string[]; cau: string }
 export interface LocSo {
-  sheet: string; gcn: string; don: string; tim: string; canhBao: boolean; trang: number; sap?: string; giam?: boolean; theo?: string; thon?: string
+  sheet: string; gcn: string; don: string; hoac?: boolean; tim: string; canhBao: boolean; trang: number; sap?: string; giam?: boolean; theo?: string; thon?: string
 }
 
 export interface NguonSo {
@@ -79,7 +79,7 @@ export interface NguonSo {
 // ------------------------------------------------------------------------------------------------ máy này
 export const nguonMay: NguonSo = {
   doc: l => api.get<TrangSo>('/api/so-theo-doi/dong', {
-    sheet: l.sheet || undefined, gcn: l.gcn, don: l.don, tim: l.tim || undefined, canh_bao: l.canhBao || undefined, trang: l.trang,
+    sheet: l.sheet || undefined, gcn: l.gcn, don: l.don, hoac: l.hoac || undefined, tim: l.tim || undefined, canh_bao: l.canhBao || undefined, trang: l.trang,
     sap: l.sap || undefined, giam: l.giam || undefined,
   }),
   luu: (sheet, dem) => api.post<KetQua>('/api/so-theo-doi/luu', {
@@ -157,7 +157,7 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
       const id = diaBanId()
       if (id === null) throw new LoiApi(404, 'chua_co_so', CAU_CHUA_CO_SO)
       const r = await trungTam.get<SoTt>(`/api/v1/dia-ban/${id}/so-theo-doi`, {
-        tab: l.sheet || undefined, tim: l.tim || undefined, gcn: l.gcn, don: l.don, canh_bao: l.canhBao || undefined, sap: l.sap || undefined,
+        tab: l.sheet || undefined, tim: l.tim || undefined, gcn: l.gcn, don: l.don, hoac: l.hoac || undefined, canh_bao: l.canhBao || undefined, sap: l.sap || undefined,
         giam: l.giam || undefined, theo: l.theo || undefined, thon: l.thon || undefined, bo_qua: (Math.max(1, l.trang) - 1) * MOI_TRANG, gioi_han: MOI_TRANG,
       })
       if (!r.cac_tab.length) throw new LoiApi(404, 'chua_co_so', CAU_CHUA_CO_SO)

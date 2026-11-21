@@ -53,11 +53,16 @@ def da_nop_don(rec):
     return bool(_s(rec.get(T.DON_DKDD))) or _s(rec.get(T.DA_THU_CCCD)) == T.DA_THU_CCCD
 
 
-def khop_loc_nop(rec, loc_gcn, loc_don):
-    """Dòng khớp hai ô lọc LOC_NOP của trang Sổ theo dõi (Hồ sơ GCN/GT, Đơn ĐKĐĐ)."""
+def khop_loc_nop(rec, loc_gcn, loc_don, hoac=False):
+    """Dòng khớp hai ô lọc LOC_NOP của trang Sổ theo dõi (Hồ sơ GCN/GT, Đơn ĐKĐĐ). hoac (ô tích Một trong hai, 21/11/2026): khớp MỘT
+    trong hai ô thay vì cả hai — chỉ khi cả hai ô đều đang lọc (một ô "(tất cả)" thì như thường): Đã nộp + Đã nộp = đã thu ít nhất một
+    loại hồ sơ."""
     def khop(loc, da):
         return loc == LOC_NOP[0] or (loc == 'Đã nộp') == da
-    return khop(loc_gcn, da_nop_gcn(rec)) and khop(loc_don, da_nop_don(rec))
+    a, b = khop(loc_gcn, da_nop_gcn(rec)), khop(loc_don, da_nop_don(rec))
+    if hoac and LOC_NOP[0] not in (loc_gcn, loc_don):
+        return a or b
+    return a and b
 
 
 # Cột Mở hồ sơ (máy) / Xem hồ sơ (máy chủ trung tâm) của trang Sổ theo dõi đọc các cột này — một quy tắc cho cả hai nơi (17/11/2026)
