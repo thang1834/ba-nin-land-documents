@@ -853,6 +853,10 @@ SAU_TEN_F = re.compile(r'\||\[|sinh\s*n[a][mn]\s*[:.]|sinh\s*ngay|nam\s*sinh(?!\
 BANG_2003_HEAD_F = re.compile(r'so\s*to\s*ban\s*do\s*\|?\s*so\s*thua\s*\|?\s*dien\s*tich[^\n]*')
 BANG_2003_ROW_RE = re.compile(r'^\s*\|?\s*(\d{1,4})\s*\|?\s+(\d{1,5})\s*\|?\s+(\d+(?:[.,]\d+)?)\s*\|?\s*([^|\n]*?)\s*(?:\|.*)?$')
 BANG_2003_THOI_HAN_RE = re.compile(r'\s*\|?\s*(?:lau\s*dai|den\s+|\d{1,2}/\d{4})')
+# Bảng 2003 để trống / gạch cột tờ–thửa, cán bộ viết tay số tờ / thửa ở cột "Phần ghi thêm" (21/11/2026, phiên Tam Kiều):
+# "Tờ 114 TH 59", "Tờ 57 - Thửa 94", "tờ 57 / thửa 74", "Tờ số 64 Thửa 130", "Tờ 66 TH14" (text đã fold)
+GHI_THEM_TO_THUA_F = re.compile(r'\bto\s*(?:ban\s*do\s*)?(?:so\s*)?[.:]?\s*(\d{1,3})\s*[-–—/,;.]?\s*'
+                                r'(?:thua|th)\s*(?:dat\s*)?(?:so\s*)?[.:]?\s*(\d{1,5})\b')
 KY_HIEU_CU = {'t': 'đất ở (thổ cư)', 'vuon': 'đất vườn (cây lâu năm)', 'lnk': 'cây lâu năm khác', 'lua': 'đất lúa',
               'ao': 'ao (nuôi trồng thủy sản)', 'mau': 'đất màu (cây hàng năm)', 'rts': 'rừng trồng sản xuất'}
 # Ký hiệu cũ → mã hiện hành (người dùng chốt 02/11/2026 "tự quy đổi sang mã mới"; Lúa không rõ LUC/LUK → LUC). Ô Z/AE quy đổi
@@ -993,7 +997,10 @@ def _o_bang(p, l, bo_o_dau=False):
 def _dong_bang_2003_o(t, p, l):
     """Dòng bảng mẫu 2003 không có số tờ/thửa: "– | – | 400 | T | lâu dài |", "Thôn Triệu | | 400 | T | Lâu Dài |",
     " | | 536 | Vườn | Lâu Dài |", "Triệu | [không đọc được] | N | RT.S |" (bảng ghi tên thôn, gạch, hoặc để trống ở cột tờ/thửa).
-    Ô tờ/thửa không phải số → rỗng; ô diện tích không phải số → giữ raw (dien_tich trống). Không đủ 4 ô hoặc mục đích trống → None."""
+    Ô tờ/thửa không phải số → rỗng; ô diện tích không phải số → giữ raw (dien_tich trống). Không đủ 4 ô hoặc mục đích trống → None.
+    Lấy thêm (21/11/2026): ô tờ "Kiệu Đồng 68" + ô thửa "- 32" → tờ 68 / thửa 32; cả hai ô không có số mà cột Phần ghi thêm có chữ
+    viết tay "Tờ 114 TH 59" (GHI_THEM_TO_THUA_F, tìm từ ô diện tích trở đi) → tờ 114 / thửa 59. Khi đó spans['ghi'] = nguyên văn chữ
+    đã dùng (parse_gcn_pages ghi chú để người kiểm đối chiếu ảnh)."""
     if l.count('|') < 3:
         return None
     cells = _o_bang(p, l)
@@ -1005,11 +1012,26 @@ def _dong_bang_2003_o(t, p, l):
     if not md or not dt or re.match(r'\d', md) or BANG_2003_THOI_HAN_RE.match(fold(md)):
         return None
 
-    def so(span):
-        v = t[span[0]:span[1]].strip()
-        return (v, span) if re.fullmatch(r'\d{1,5}', v) else ('', (span[0], span[0]))
-    (so_to, sp_to), (so_thua, sp_thua) = so(a), so(b)
-    return (so_to, so_thua, dt, md, {'to': sp_to, 'thua': sp_thua, 'dt': c, 'md': d, 'o_to': t[a[0]:a[1]].strip()})
+    def so(span, mau=r'\d{1,5}'):
+        m = re.fullmatch(mau, fold(t[span[0]:span[1]]).strip())
+        if not m:
+            return '', (span[0], span[0])
+        lead = len(t[span[0]:span[1]]) - len(t[span[0]:span[1]].lstrip())
+        s, e = span[0] + lead + m.start(m.lastindex or 0), span[0] + lead + m.end(m.lastindex or 0)
+        return t[s:e], (s, e)
+    (so_to, sp_to), (so_thua, sp_thua) = so(a), so(b, r'[-–—]?\s*(\d{1,5})')
+    ghi = ''
+    if not so_to and so_thua:                       # "Kiệu Đông 68 | - 32": tên thôn (Kiệu Đông, Tam Kiệu) rồi số tờ (21/11/2026)
+        so_to, sp_to = so(a, r'[a-z][a-z .]*?\s(\d{1,4})')
+        ghi = t[a[0]:a[1]].strip() if so_to else ''
+    if not so_to and not so_thua:                   # số viết tay ở cột Phần ghi thêm: "Tờ 114 TH 59", "Tờ 57 - Thửa 94"
+        gm = GHI_THEM_TO_THUA_F.search(fold(l), c[0] - p)
+        if gm:
+            so_to, sp_to = gm.group(1), (p + gm.start(1), p + gm.end(1))
+            so_thua, sp_thua = gm.group(2), (p + gm.start(2), p + gm.end(2))
+            them = re.match(r'(?:\s*\+\s*\d{1,5})*', fold(l)[gm.end():]).group(0)      # "TH 336+369": ghi đủ để người kiểm thấy
+            ghi = t[p + gm.start():p + gm.end() + len(them)].strip()
+    return (so_to, so_thua, dt, md, {'to': sp_to, 'thua': sp_thua, 'dt': c, 'md': d, 'o_to': t[a[0]:a[1]].strip(), 'ghi': ghi})
 
 
 def _bang_2009(t, ft):
@@ -1466,8 +1488,15 @@ def parse_gcn_pages(pages, ma_ho_so=''):
                 })
         rows2003 = _bang_2003(t, ft)
         if rows2003:
-            got, o_to_ds = {}, []
+            got, o_to_ds, truoc = {}, [], None
             for so_to, so_thua, dt_raw, md_raw, sp in rows2003:
+                if sp.get('ghi'):
+                    cert['issues'].append(f'Mẫu 2003: tờ {so_to} / thửa {so_thua} lấy theo chữ "{sp["ghi"]}" trong bảng (viết tay / '
+                                          'lẫn tên thôn) — đối chiếu ảnh')
+                elif not so_to and not so_thua and truoc and truoc[0]:
+                    # dòng loại đất kế tiếp không ghi tờ/thửa: cùng thửa với dòng trên (đã lấy số từ phần ghi thêm)
+                    so_to, so_thua, sp = truoc[0], truoc[1], {**sp, 'to': truoc[2]['to'], 'thua': truoc[2]['thua']}
+                truoc = (so_to, so_thua, sp)
                 key = (so_to, so_thua)
                 area = parse_area(dt_raw)
                 if key not in got:
