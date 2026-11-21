@@ -156,10 +156,9 @@ def test_khong_co_gi_thay_doi(phien, may):
 def test_dien_tich_sai_khong_ghi(phien, may):
     d = _bang(may)
     m = _p(phien).stat().st_mtime_ns
-    r = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', AA='12,5', AF='abc', H='đổi'))
+    r = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', AA='12,5', AF='abc', H='đổi'))     # 12,5 tự đổi (21/11/2026), abc vẫn sai
     assert r.status_code == 422
-    assert r.json()['loi'] == ('Chưa lưu — ô diện tích sai: AA: "12,5" — dùng dấu chấm . cho phần thập phân (ví dụ 12.5), không dùng dấu '
-                               'phẩy; AF: "abc" không phải số (ví dụ 12.5). Sửa lại rồi Lưu (các ô đã gõ còn trên form).')   # D.13
+    assert r.json()['loi'] == 'Chưa lưu — ô diện tích sai: AF: "abc" không phải số (ví dụ 12.5). Sửa lại rồi Lưu (các ô đã gõ còn trên form).'
     assert _p(phien).stat().st_mtime_ns == m
 
 
@@ -170,7 +169,7 @@ def test_bang_sua_ngoai_409(phien, may):
     r = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', H='web'))
     assert r.status_code == 409 and r.json() == {'loi': 'Bảng đã bị sửa ngoài (Excel?) sau khi nạp — bấm ↻ Đọc lại.', 'ma': 'du_lieu_doi'}
     assert _p(phien).stat().st_mtime_ns == m                                                           # D.2
-    r = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', AA='1,5'))                                        # thứ tự rào: diện tích trước (D.56)
+    r = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', AA='1,2,5'))                                        # thứ tự rào: diện tích trước (D.56)
     assert r.status_code == 422
 
 
