@@ -230,6 +230,9 @@ GCN_BO_DAU = 0.06              # bỏ 6 % mỗi đầu cạnh khi đo (góc gi�
 GCN_SANG = 0.7                 # giấy: độ sáng ≥ 70 % phân vị 95 độ sáng ảnh, sắc độ ≤ GCN_SAC …
 GCN_SAC = 30.0
 GCN_DO = 22.0                  # … hoặc đỏ bìa: a* ≥ 22, L ≥ 50 (thang Lab của OpenCV)
+GCN_BONG_SANG = 0.4            # giấy trong bóng (điện thoại / người che đèn, 21/11/2026: L ~ 0,64 × phân vị 95, sắc độ ~ 28): sáng ≥ 40 %
+GCN_BONG_SAC = 45.0            # phân vị 95, sắc độ ≤ 45 — chỉ tính là giấy ở phía TRONG một cạnh, khi sáng hơn cả hai điểm ngoài …
+GCN_BONG_CHENH = 50.0          # … ít nhất GCN_BONG_CHENH (mặt bàn gỗ tối L ~ 10–50); phía ngoài vẫn xét theo _la_giay như cũ
 
 
 def _la_giay(lab):
@@ -240,11 +243,20 @@ def _la_giay(lab):
     return (((L >= GCN_SANG * np.percentile(L, 95)) & (np.hypot(a, b) <= GCN_SAC)) | ((a >= GCN_DO) & (L >= 50)))
 
 
-class _DoMep:
-    """Đo mép giấy dọc pháp tuyến: điểm trong cách cạnh d px là giấy, điểm ngoài không phải giấy, hai điểm chênh màu ≥ GCN_CHENH."""
+def _bong_giay(lab):
+    """Mặt nạ điểm ảnh có thể là giấy nằm trong bóng: tối hơn ngưỡng _la_giay nhưng còn sáng (≥ GCN_BONG_SANG phân vị 95), ít màu."""
+    _, np = THE._cv()
+    L, a, b = lab[..., 0], lab[..., 1] - 128, lab[..., 2] - 128
+    return (L >= GCN_BONG_SANG * np.percentile(L, 95)) & (np.hypot(a, b) <= GCN_BONG_SAC)
 
-    def __init__(self, lab, giay):
+
+class _DoMep:
+    """Đo mép giấy dọc pháp tuyến: điểm trong cách cạnh d px là giấy (hoặc giấy trong bóng — _bong_giay — sáng hơn hẳn hai điểm
+    ngoài), điểm ngoài không phải giấy, hai điểm chênh màu ≥ GCN_CHENH."""
+
+    def __init__(self, lab, giay, bong=None):
         self.lab, self.giay = lab, giay
+        self.trong_giay = giay if bong is None else (giay | bong)
         self.H, self.W = lab.shape[:2]
         self.d = max(5.0, 0.012 * min(self.H, self.W))
 
@@ -262,8 +274,11 @@ class _DoMep:
         xa[:, 0], xa[:, 1] = np.clip(xa[:, 0], 0, W - 1), np.clip(xa[:, 1], 0, H - 1)
         ok = np.zeros(len(P), bool)
         ti, ni, xi = trong[hl], ngoai[hl], xa[hl]
+        Lt, Ln, Lx = (self.lab[v[:, 1], v[:, 0], 0] for v in (ti, ni, xi))
+        trong_la_giay = self.giay[ti[:, 1], ti[:, 0]] | (self.trong_giay[ti[:, 1], ti[:, 0]]
+                                                          & (Lt - Ln >= GCN_BONG_CHENH) & (Lt - Lx >= GCN_BONG_CHENH))
         ok[hl] = ((np.linalg.norm(self.lab[ti[:, 1], ti[:, 0]] - self.lab[ni[:, 1], ni[:, 0]], axis=1) >= GCN_CHENH)
-                  & self.giay[ti[:, 1], ti[:, 0]] & ~self.giay[ni[:, 1], ni[:, 0]] & ~self.giay[xi[:, 1], xi[:, 0]])
+                  & trong_la_giay & ~self.giay[ni[:, 1], ni[:, 0]] & ~self.giay[xi[:, 1], xi[:, 0]])
         sat = np.rint(P + N * 2).astype(int)
         sat[:, 0], sat[:, 1] = np.clip(sat[:, 0], 0, W - 1), np.clip(sat[:, 1], 0, H - 1)
         return ok, hl, vn, self.giay[sat[:, 1], sat[:, 0]]
@@ -426,7 +441,7 @@ def tim_gcn(img):
     nho = cv2.resize(img, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA) if k < 1 else img
     H, W = nho.shape[:2]
     lab = cv2.cvtColor(cv2.GaussianBlur(nho, (0, 0), 2), cv2.COLOR_BGR2LAB).astype('float32')
-    do = _DoMep(lab, _la_giay(lab))
+    do = _DoMep(lab, _la_giay(lab), _bong_giay(lab))
     ung = [_diem_khung(_canh_khung(do, q), q, W, H) for q in _khung_vung(nho, lab)]
     ung += [_diem_khung(e, q, W, H) for q, e in _khung_duong(nho, do)]
     ung = [x for x in ung if x[0] > 0]
