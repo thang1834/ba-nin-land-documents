@@ -51,6 +51,36 @@ export function apSuKienDong(rows: DongRs[], sk: SuKienDong): 'thay' | 'doc_lai'
   return 'thay'
 }
 
+/** Giữ sự kiện của các dòng CHÍNH MÌNH đang ghi tới khi cả việc ghi xong (gồm lần đọc lại bảng), rồi mới đưa cho `xuLy` — lúc đó sự
+ *  kiện của mình không còn gì mới so với bảng nên bị bỏ qua, không bị báo là "người khác sửa". Việc ghi lồng nhau (Lưu cả hồ sơ: mỗi
+ *  dòng một lệnh trong một lô) giữ tới khi lớp ngoài cùng xong — 21/11/2026: trước chỉ giữ trong lúc gửi từng dòng, sự kiện của dòng
+ *  #1 về trễ lúc đang gửi #2 bị coi là người khác sửa dòng đang mở. Sự kiện dòng khác qua thẳng. */
+export function taoGiuSuKien(xuLy: (sk: SuKienDong) => void) {
+  const dangGhi = new Set<number>()
+  const cho: SuKienDong[] = []
+  let lop = 0
+  return {
+    nhan(sk: SuKienDong) {
+      if (dangGhi.has(sk.id)) cho.push(sk)
+      else xuLy(sk)
+    },
+    async trong<T>(ids: number[], viec: () => Promise<T>): Promise<T> {
+      for (const id of ids) dangGhi.add(id)
+      lop++
+      try {
+        return await viec()
+      } finally {
+        if (--lop === 0) {
+          dangGhi.clear()
+          for (const sk of cho.splice(0)) xuLy(sk)
+        }
+      }
+    },
+    /** Tắt nghe: bỏ các sự kiện đang giữ. */
+    bo() { cho.length = 0 },
+  }
+}
+
 export interface NguonRaSoat {
   dsPhien(): Promise<DsPhien>
   bang(phien: string, bang: string): Promise<Bang>
