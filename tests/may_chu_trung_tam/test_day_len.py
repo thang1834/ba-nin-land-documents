@@ -92,10 +92,11 @@ def test_mot_luot_day_dua_du_moi_thu_len_may_chu(phien, may_khach, vao, goc, kho
     trang = may_khach.get(f'/api/v1/ra-soat-dong/{dong_id}/trang-anh', headers=admin).json()
     assert [t['label'] for t in trang['trang']] == ['GCN 1/2', 'GCN 2/2', 'GT 1/1'] and not any(t['loi'] for t in trang['trang'])
     assert may_khach.get(f'/api/v1/ra-soat-dong/{dong_id}/anh?trang=0', headers=admin).content[:2] == b'\xff\xd8'
-    assert len([p for p in kho.goc.rglob('*') if p.is_file()]) == 2 and any('tải 2 tệp' in s for s in da_in)
+    # 2 PDF của hồ sơ + Excel đầu vào (phần tệp gốc)
+    assert len([p for p in kho.goc.rglob('*') if p.is_file()]) == 3 and any('tải 2 tệp' in s for s in da_in)
     bo_chay.dung_vung_tam(phien, goc.parent / 'vung_tam', po, db)                               # đủ đầu vào cho Bước 5 trên máy chủ
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'day_len')).scalars().all()
-    assert {n.doi_tuong for n in nk} == {'dia_ban', 'da_lam', 'ban_giao', 'theo_doi', 'ho_so_phien', 'ra_soat_bang'} and all(n.nguoi_dung_id for n in nk)
+    assert {n.doi_tuong for n in nk} == {'dia_ban', 'da_lam', 'ban_giao', 'theo_doi', 'ho_so_phien', 'ra_soat_bang', 'tep_dia_ban'} and all(n.nguoi_dung_id for n in nk)
 
     # đẩy lại: địa bàn / hồ sơ không đổi, không tải lại tệp; sổ + bảng đã có trên máy chủ thì bị từ chối, không đè
     da_in.clear()
@@ -328,6 +329,43 @@ def test_bao_cao_ngay_sua_tren_ban_web_khong_bi_day_tep_ghi_de(phien, may_khach,
     # bản web sửa ra đúng nội dung máy quản trị đang có: không có gì để giữ
     web_sua(f_bc, b'ban may 4')
     assert day_tep() == []
+
+
+def test_tep_goc_va_luu_tru(phien, may_khach, vao, goc, kho):
+    """Phần tệp gốc của mỗi lượt đẩy (Excel đầu vào luôn; .dgn gốc, thư mục bản đồ, danh sách phân loại khi đẩy bản đồ — bỏ sao_luu/,
+    raw/) và lượt --luu-tru: chỉ file máy chủ chưa có, vào cây tệp _luu_tru_may/<đường dẫn>; chạy lại không ghi thêm."""
+    from trung_tam import tep_dia_ban as TDB
+    admin = vao('admin@gmail.com', 'admin')
+    gui = _gui(may_khach, admin)
+    thu_muc = goc / 'data' / 'tinh_t' / 'xa_p'
+    for d, nd in {'dau_vao/ban_do/bo_a/t1.dgn': b'dgn', 'ban_do/bo_a/1.json': b'{}', 'ban_do/bo_a/raw/1.txt': b'raw',
+                  'ban_do/sao_luu/cu.json': b'cu', 'dot/phien_x/phan_loai/PHAN_LOAI_DAT.xlsx': b'pl',
+                  'dot/phien_x/phan_loai/sao_luu/PHAN_LOAI_DAT_1.xlsx': b'pl cu', 'dot/phien_x/_cu_1/a.txt': b'a'}.items():
+        (thu_muc / d).parent.mkdir(parents=True, exist_ok=True)
+        (thu_muc / d).write_bytes(nd)
+    assert day_len.day(gui, goc, MA_DB, in_ra=lambda *_: None, ban_do=False) == []
+    db_id = phien.execute(select(M.DiaBan.id)).scalar_one()
+
+    def cay():
+        phien.expire_all()
+        return set(TDB.doc(phien, db_id))
+    assert {'dau_vao/excel/Bieu 1.xlsx'} <= cay() and not any(d.startswith(('ban_do/', 'dau_vao/ban_do/', 'dot/')) for d in cay())
+    from trung_tam import so_sach as SS2
+    dd = SS2.loi()[0].duong_dan(goc, MA_DB)
+    assert day_len.day_tep(gui, db_id, goc, MA_DB, day_len.tep_goc(dd, goc, MA_DB, True, ['phien_x', 'phien_x']), in_ra=lambda *_: None,
+                           bo=day_len.BO_GOC, nhan='tệp gốc', thieu_im=True) == []
+    goc_may_chu = cay()
+    assert {'dau_vao/ban_do/bo_a/t1.dgn', 'ban_do/bo_a/1.json', 'dot/phien_x/phan_loai/PHAN_LOAI_DAT.xlsx'} <= goc_may_chu
+    assert not any('/raw/' in d or '/sao_luu/' in d or '_cu_' in d for d in goc_may_chu)
+    da_in = []
+    assert day_len.day_luu_tru(gui, db_id, goc, MA_DB, in_ra=da_in.append) == []
+    moi = cay() - goc_may_chu
+    assert {'_luu_tru_may/ban_do/bo_a/raw/1.txt', '_luu_tru_may/ban_do/sao_luu/cu.json', '_luu_tru_may/dot/phien_x/_cu_1/a.txt',
+            '_luu_tru_may/dot/phien_x/phan_loai/sao_luu/PHAN_LOAI_DAT_1.xlsx'} <= moi
+    assert all(d.startswith('_luu_tru_may/') for d in moi) and '_luu_tru_may/dau_vao/excel/Bieu 1.xlsx' not in moi
+    da_in.clear()
+    assert day_len.day_luu_tru(gui, db_id, goc, MA_DB, in_ra=da_in.append) == [] and cay() == goc_may_chu | moi
+    assert any('máy chủ đã có đủ' in s for s in da_in)
 
 
 BC_A = 'BaoCao_ThuThap_OCR_thon_a_10-11-2026_08h00'

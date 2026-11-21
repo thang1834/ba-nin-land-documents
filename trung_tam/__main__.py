@@ -7,7 +7,7 @@ import logging
 
 import uvicorn
 
-from trung_tam import lich_bao_cao_ngay, so_theo_doi_sheet
+from trung_tam import lich_bao_cao_ngay, phan_loai_sheet, so_theo_doi_sheet
 from trung_tam.ung_dung import tao_ung_dung
 
 
@@ -25,6 +25,7 @@ def main(argv=None):
     app = tao_ung_dung()
     lich_bao_cao_ngay.bat_dau(app)                  # 23:00 giờ Việt Nam tự ▶ Cập nhật hôm nay của mọi địa bàn
     so_theo_doi_sheet.bat_dau(app)                  # mỗi 5 phút đưa sổ đổi lên Google Sheet "Sổ theo dõi theo thôn" đã có
+    phan_loai_sheet.bat_dau(app)                    # mỗi 5 phút đưa danh sách phân loại phủ quy chủ lên Google Sheet của phiên
     uvicorn.run(app, host=a.dia_chi, port=a.cong, workers=1, log_level='info', timeout_graceful_shutdown=HAN_DUNG_GIAY)
 
 
