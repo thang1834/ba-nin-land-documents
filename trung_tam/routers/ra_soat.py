@@ -113,13 +113,16 @@ def bang_ra_soat(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: 
                   'to_thua': [list(x) for x in dl['to_thua']]}
     da = sum(d['_trang_thai'] == review.STATUS_DA for d in dong)
     loai = sum(d['_trang_thai'] == review.STATUS_LOAI for d in dong)
+    db = phien.get(M.DiaBan, po.dia_ban_id)
+    dc_thon = RS.dia_chi_thon(phien, db)
+    ten_thon = phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == db.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
     return {'phien': {'id': po.id, 'ma': po.ma, 'dia_ban_id': po.dia_ban_id}, 'bang': ten, 'cac_bang': cac, 'su_kien_id': su_kien_id,
             'dong': [{**ra_soat.dong_json(d, theo_ma[d['_ma_ho_so']]), 'id': bg.id, 'phien_ban': bg.phien_ban} for bg, d in zip(ds, dong)],
             'thong_ke': {'tong': len(dong), 'da': da, 'loai': loai, 'chua': len(dong) - da - loai},
             'goi_y': {'loai_dat': ra_soat.lua_chon_loai_dat('', ra_soat.ma_loai_dat_mau(), ra_soat.dem_loai_dat(dong)),
-                      'dia_chi': ra_soat.lua_chon_dia_chi(dong, theo_thon=RS.dia_chi_thon(phien, phien.get(M.DiaBan, po.dia_ban_id))),
-                      'co_dinh': ra_soat.LUA_CHON_CO_DINH},
-            'ma_xa': phien.get(M.DiaBan, po.dia_ban_id).ma_xa or '',   # trang tính C của dòng đơn ngay khi gõ V / W (19/11/2026)
+                      'dia_chi': ra_soat.lua_chon_dia_chi(dong, theo_thon=dc_thon),
+                      'co_dinh': ra_soat.LUA_CHON_CO_DINH, 'dia_chi_phien': ra_soat.dia_chi_cua_phien(po.ma, ten_thon, dc_thon)},
+            'ma_xa': db.ma_xa or '',  # trang tính C của dòng đơn ngay khi gõ V / W (19/11/2026)
             'so_nen': SN.cau(phien, po, ten), 'canh_bao_phien': _canh_bao_phien(phien, po, ten), 'da_lam': da_lam, 'ten_cot': {c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')},
             'bo_cuc': {'thuong': [[list(c), list(w)] for c, w in ra_soat.hang_form(False)],
                        'don': [[list(c), list(w)] for c, w in ra_soat.hang_form(True)]}}

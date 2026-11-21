@@ -57,6 +57,17 @@ describe('ra-soat', () => {
     expect(soOChuaLuu({ o: { ...goc.o, H: 'X' }, tt: 'Loại bỏ', gc: '' }, goc)).toBe(2)
   })
 
+  it('ô X mặc định thôn của phiên: dòng Chưa kiểm mà X không đúng thôn nào trong danh sách (21/11/2026)', () => {
+    const x = { ds: ['Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh', 'Thôn Chợ Sa, Xã Cẩm Lý, Thành phố Bắc Ninh'], phien: 'Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh' }
+    const X = (tt: string, v: string | null, mac = x) => nhapTuDong(d('A#1', 'A', tt, { X: v }), ['H', 'X'], mac).o.X
+    expect(X('Chưa kiểm', 'Thôn An Đức, Xã Cẩm Lý, TP Bắc Ninh')).toBe(x.phien)          // chữ máy đọc → thôn của phiên
+    expect(X('Chưa kiểm', null)).toBe(x.phien)
+    expect(X('Chưa kiểm', x.ds[1])).toBe(x.ds[1])                                          // đã chọn thôn khác: giữ
+    expect(X('Đã kiểm', 'An Đức, Cẩm Lý')).toBe('An Đức, Cẩm Lý')                            // dòng đã kiểm: không đổi
+    expect(X('Chưa kiểm', 'An Đức, Cẩm Lý', { ...x, phien: '' })).toBe('An Đức, Cẩm Lý')    // phiên không thuộc thôn nào
+    expect(nhapTuDong(d('A#1', 'A', 'Chưa kiểm'), ['H'], x).o).toEqual({ H: '' })            // form không có X
+  })
+
   it('sau Lưu / ＋ / 🗑: đã tự sang dòng khác trong lúc chờ thì giữ dòng + nháp (soát PR #148)', () => {
     expect(sauThaoTac({ kieu: 'ke', idGui: 'A#1', idHien: 'B#1', keId: 'A#2' })).toEqual({ curId: undefined, napForm: false })
     expect(sauThaoTac({ kieu: 'them', idGui: 'A#1', idHien: 'B#1', keId: null, idMoi: 'A#tay1' })).toEqual({ curId: undefined, napForm: false })

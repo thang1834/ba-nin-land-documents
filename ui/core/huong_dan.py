@@ -189,7 +189,7 @@ Các ô chọn — mọi ô chọn đều gõ được giá trị khác rồi En
 
 - *Loại đất* (Z / AE / AJ): chọn mã — mã dùng nhiều nhất trong bảng đang mở đứng đầu, rồi ODT, ONT, LUK, LUC, RSX…, rồi mọi mã trong bảng mã loại đất — hoặc gõ mã khác rồi Enter.
 - *AB · Nguồn gốc 1* (cả *AG*, *AL*): một trong bốn câu sổ đỏ / sổ hồng × đất ở (có thu tiền) / loại khác (không thu tiền).
-- *X · Địa chỉ thửa đất*: địa chỉ đã có trong bảng (dùng nhiều nhất trước) hoặc địa chỉ theo thôn của địa bàn (`Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh`).
+- *X · Địa chỉ thửa đất*: chỉ chọn trong các thôn mới của xã (`Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh`); dòng chưa kiểm của phiên một thôn (`ocr_<thôn>`, `ddk_<thôn>`) điền sẵn thôn đó, khác thì chọn lại rồi Lưu.
 - *M · Pháp nhân trên GCN* (Hộ gia đình / Vợ chồng / Đồng sử dụng / Cộng đồng dân cư / Tổ chức / Cá nhân), *N · Vai trò pháp nhân* (Cá nhân / Chủ hộ / Chồng / Vợ / Người đại diện / Thành viên), *R · Lý do thay đổi* (Cho/ Tặng / Chuyển Nhượng / Thừa Kế): chọn trong danh mục.
 - *K · Giới tính*: bấm chọn Nam / Nữ.
 - Ô *Diện tích* gõ phần thập phân bằng dấu chấm (`12.5`) — gõ dấu phẩy thì trang báo *Chưa lưu — ô diện tích sai* và không ghi gì.
