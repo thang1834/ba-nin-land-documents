@@ -95,6 +95,10 @@ def test_phu_quy_chu_len_file(tmp_path):
     tab = d[PLP.TAB_QUY_CHU]
     assert {m: v['Trong danh sách phân loại'][0] for m, v in tab.items()} == {'1_2': PLP.CO, '1_3': PLP.CO, '9_9': PLP.KHONG_THAY,
                                                                               '5_5': PLP.NGOAI}
+    # giá trị bắt đầu bằng '=' là chữ, không thành công thức — cả ở sheet lẫn tab quy chủ
+    wb = openpyxl.load_workbook(io.BytesIO(b))
+    o_ghi_chu = {ws.title: [o for hang in ws.iter_rows() for o in hang if o.value == '=ghi chú'] for ws in wb.worksheets}
+    assert o_ghi_chu['NN - Có chủ'] and o_ghi_chu[PLP.TAB_QUY_CHU] and all(o.data_type == 's' for ds in o_ghi_chu.values() for o in ds)
     # file đầu vào đã có tab quy chủ (bản phủ cũ) → dựng tab mới, không nhân đôi
     b2, _ = PLP.phu(b, {}, {})
     assert openpyxl.load_workbook(io.BytesIO(b2)).sheetnames.count(PLP.TAB_QUY_CHU) == 1

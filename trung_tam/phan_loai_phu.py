@@ -33,6 +33,12 @@ def _chu(v):
     return '' if v is None else unicodedata.normalize('NFC', str(v)).strip()
 
 
+def _chu_thuan(o):
+    """Ô mang chữ bắt đầu bằng '=' giữ là chữ, không thành công thức (giá trị quy chủ do người gõ)."""
+    if isinstance(o.value, str) and o.value.startswith('='):
+        o.data_type = 's'
+
+
 def _dau_cot(ws):
     """(số dòng tiêu đề, {tên cột: chỉ số 1-based}) — tiêu đề là dòng có ô 'Mã tờ-thửa' trong 3 dòng đầu (file Bước 1: dòng 2)."""
     for i, hang in enumerate(ws.iter_rows(min_row=1, max_row=3, values_only=True), 1):
@@ -67,8 +73,7 @@ def phu(du_lieu, can, ngoai):
                 o, moi = hang[cot[c] - 1], _chu(can[ma][c])
                 if _chu(o.value) != moi:
                     o.value = moi or None
-                    if moi.startswith('='):
-                        o.data_type = 's'
+                    _chu_thuan(o)
                 o.fill = TO_VANG
                 so_o += 1
     ws = wb.create_sheet(TAB_QUY_CHU)
@@ -78,6 +83,8 @@ def phu(du_lieu, can, ngoai):
     for ma, d, trong in sorted([(m, d, CO if m in co else KHONG_THAY) for m, d in can.items()]
                                + [(_chu(m), d, NGOAI) for m, d in ngoai.items()]):
         ws.append([ma, *(_chu(d.get(c)) or None for c in COT_SUA), _chu(d.get('Thời điểm')) or None, trong])
+        for o in ws[ws.max_row]:
+            _chu_thuan(o)
     for j, c in enumerate(COT_TAB, 1):
         ws.column_dimensions[get_column_letter(j)].width = RONG_TAB[c]
     ws.freeze_panes = 'A2'
