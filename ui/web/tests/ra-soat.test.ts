@@ -1,6 +1,6 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thay phần test AppTest chỉ canh điều hướng / nhãn — 05 mục 10).
 import { describe, expect, it } from 'vitest'
-import { capNguonGoc, catNhap, cauRoiTrang, cDongDon, chiSoDong, chuanNgay, dongConNhap, dongKeId, gioiTinh, layNhap, loc, nhanDong, nhanHoSo, nhapTuDong, phanSua,
+import { capNguonGoc, catNhap, vwTheoTu, cauRoiTrang, cDongDon, chiSoDong, chuanNgay, dongConNhap, dongKeId, gioiTinh, layNhap, loc, nhanDong, nhanHoSo, nhapTuDong, phanSua,
   raSoatXong, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, toThua, ttTuPhim, type DongRs, type KhoNhap,
 } from '../src/components/ra_soat_ocr/ra-soat'
 
@@ -80,6 +80,20 @@ describe('ra-soat', () => {
       .toEqual({ Z: 'LUC', AB: HONG_KHONG, AE: 'ONT', AG: 'Cha mẹ cho' })
     expect(nhapTuDong(d('D#1', 'D', 'Đã kiểm', { la_dong_don: true, Z: 'LUC', AB: '' }), c).o.AB).toBe('')
     expect(nhapTuDong(d('G#1', 'G', 'Chưa kiểm', { Z: 'LUC', AB: '' }), c).o.AB).toBe('')
+  })
+
+  it('dòng đơn: V / W = tờ / thửa trên đơn (T / U), sửa T / U thì V / W đang chép theo đổi cùng (21/11/2026)', () => {
+    const c = ['T', 'U', 'V', 'W']
+    expect(nhapTuDong(d('D#1', 'D', 'Chưa kiểm', { la_dong_don: true, T: '232', U: '287', V: '', W: '' }), c).o)
+      .toEqual({ T: '232', U: '287', V: '232', W: '287' })
+    expect(nhapTuDong(d('D#1', 'D', 'Chưa kiểm', { la_dong_don: true, T: '232', U: '287', V: '9', W: '' }), c).o.V).toBe('9')   // đã điền: giữ
+    expect(nhapTuDong(d('G#1', 'G', 'Chưa kiểm', { T: '232', U: '287', V: '', W: '' }), c).o.V).toBe('')                        // dòng GCN: không
+    const o: Record<string, string> = { T: '233', U: '287', V: '232', W: '287' }
+    vwTheoTu(o, 'T', '232')
+    expect(o.V).toBe('233')                                                // V đang chép T cũ → theo
+    const k: Record<string, string> = { T: '233', U: '1', V: '9', W: '' }
+    vwTheoTu(k, 'T', '232'); vwTheoTu(k, 'U', '')
+    expect([k.V, k.W]).toEqual(['9', '1'])                                 // V người kiểm tự điền: giữ; W trống: theo
   })
 
   it('ô X mặc định thôn của phiên: dòng Chưa kiểm mà X không đúng thôn nào trong danh sách (21/11/2026)', () => {
