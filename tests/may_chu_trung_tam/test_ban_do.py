@@ -17,6 +17,8 @@ from trung_tam import ban_do as BDT
 from trung_tam import day_len
 from trung_tam import mo_hinh as M
 
+from .test_day_len import kho  # noqa: F401 — kho tệp của máy chủ thử (phần tệp gốc của day_len)
+
 URL = '/api/ban-do'
 QUY_DOI_GIA = {'xa_moi': 'Xã Mới', 'xa_cu': [{'ten': 'Xã Mới', 'to_tu': 1, 'to_den': 30, 'cong': 0},
                                              {'ten': 'Bắc Giả', 'to_tu': 1, 'to_den': 9, 'cong': 10, 'to_doi_thua': [11]},
@@ -495,7 +497,7 @@ def test_day_len_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(tren_may_chu, ban_do_g
     assert _the_tt(may_khach, sua, db_id, so_to='25', ma='25_2', cach='hai_cap')['o']['chu'] == 'Chủ Từ Máy Chủ'
 
 
-def test_day_len_keo_quy_chu_file_dang_mo(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao, monkeypatch):
+def test_day_len_keo_quy_chu_file_dang_mo(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao, monkeypatch, kho):  # noqa: F811 — kho: phần tệp gốc
     """File phân loại đang mở trong Excel: nhật ký vẫn có dòng, báo lỗi để chạy lại; lần sau áp được."""
     admin, db_id, _ = tren_may_chu
     the = _the_tt(may_khach, admin, db_id, so_to='25', ma='25_2', cach='hai_cap')

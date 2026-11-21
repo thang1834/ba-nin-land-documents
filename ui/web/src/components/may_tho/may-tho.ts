@@ -5,6 +5,7 @@
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
+import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
 export interface ViecTho {
@@ -289,13 +290,23 @@ export const coMB = (byte: number) => `${(byte / 1024 / 1024).toLocaleString('vi
 // ---------------------------------------------------------------------------------------------- Bước 1
 export const THU_MUC_EXCEL = 'dau_vao/excel/'
 export const dsTep = (diaBanId: number, tienTo: string) => trungTam.get<TepCay[]>(`/api/v1/dia-ban/${diaBanId}/tep`, { tien_to: tienTo })
-export const taiTep = (diaBanId: number, duong: string) =>
-  trungTam.blob(`/api/v1/dia-ban/${diaBanId}/tep/tai?duong=${encodeURIComponent(duong)}`)
+/** phuQuyChu: danh sách phân loại của phiên → bản đã phủ quy chủ (như Google Sheet của phiên — trung_tam/phan_loai_sheet.py). */
+export const taiTep = (diaBanId: number, duong: string, phuQuyChu = false) =>
+  trungTam.blob(`/api/v1/dia-ban/${diaBanId}/tep/tai?duong=${encodeURIComponent(duong)}${phuQuyChu ? '&phu_quy_chu=true' : ''}`)
 /** Danh sách phân loại của phiên trong cây tệp (= trung_tam/buoc_2.duong_nguon). */
 export const duongPhanLoai = (dot: string) => `dot/${dot}/phan_loai/PHAN_LOAI_DAT.xlsx`
 /** Nút Mở danh sách phân loại: máy chủ đưa PHAN_LOAI_DAT.xlsx của phiên lên Google Sheet cố định của phiên, cho Gmail người bấm quyền xem → link. */
 export const sheetPhanLoai = (diaBanId: number, dot: string) =>
   trungTam.post<{ url: string }>(`/api/v1/dia-ban/${diaBanId}/buoc-1/google-sheet`, { dot })
+/** Chia sẻ Google Sheet danh sách phân loại của phiên theo Gmail (quyền sửa địa bàn) — hộp so_theo_doi/ChiaSeSheet.vue. */
+export function chiaSePhanLoai(diaBanId: number, dot: string): NguonChiaSe {
+  const u = `/api/v1/dia-ban/${diaBanId}/buoc-1/google-sheet/chia-se`
+  return {
+    chiaSe: () => trungTam.get<ChiaSeSheet>(u, { dot }),
+    them: (email: string) => trungTam.post<{ cau: string }>(`${u}?dot=${encodeURIComponent(dot)}`, { email }),
+    bo: (email: string) => trungTam.del<{ cau: string }>(u, { dot, email }),
+  }
+}
 export const taiLenExcel = (diaBanId: number, tep: File) =>
   trungTam.guiTep<{ duong: string }>(`/api/v1/dia-ban/${diaBanId}/tep-excel`, tep, { ten: tep.name })
 export interface ThamSoBuoc1 {

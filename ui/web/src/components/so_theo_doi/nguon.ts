@@ -111,6 +111,12 @@ const nghin = (n: number) => n.toLocaleString('vi-VN')
 /** Google Sheet "Sổ theo dõi theo thôn" của địa bàn trên máy chủ trung tâm: mở (máy chủ đưa bản mới nhất lên, cho Gmail người bấm quyền
  *  xem → link), danh sách / thêm / bỏ Gmail xem được (quyền sửa địa bàn). */
 export interface ChiaSeSheet { url: string; nguoi: { email: string; vai: string }[] }
+/** Ba lời gọi chia sẻ một Google Sheet của máy chủ — hộp ChiaSeSheet.vue dùng chung (Sổ theo dõi theo thôn, Danh sách phân loại). */
+export interface NguonChiaSe {
+  chiaSe: () => Promise<ChiaSeSheet>
+  them: (email: string) => Promise<{ cau: string }>
+  bo: (email: string) => Promise<{ cau: string }>
+}
 export function sheetSo(diaBanId: number) {
   const u = `/api/v1/dia-ban/${diaBanId}/so-theo-doi`
   return {
