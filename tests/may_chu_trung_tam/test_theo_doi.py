@@ -99,6 +99,9 @@ def test_nhap_roi_doc_ra_dung_dong_cua_trang_so_theo_doi_tren_may(may_khach, vao
     assert [x['Mã tờ-thửa'] for x in _doc(may_khach, h, dia_ban.id, gcn='Đã nộp')['dong']] == ['7_8']
     assert _doc(may_khach, h, dia_ban.id, gcn='Chưa nộp')['tong'] == 3 and _doc(may_khach, h, dia_ban.id, don='Đã nộp')['tong'] == 1
     assert _doc(may_khach, h, dia_ban.id, gcn='Chưa nộp', don='Chưa nộp')['tong'] == 2
+    assert _doc(may_khach, h, dia_ban.id, gcn='Đã nộp', don='Đã nộp')['tong'] == 0                 # ô tích Một trong hai
+    assert _doc(may_khach, h, dia_ban.id, gcn='Đã nộp', don='Đã nộp', hoac=True)['tong'] == 2
+    assert _doc(may_khach, h, dia_ban.id, gcn='Đã nộp', hoac=True)['tong'] == 1
     trang = _doc(may_khach, h, dia_ban.id, bo_qua=1, gioi_han=2)
     assert trang['tong'] == 4 and [x['Mã tờ-thửa'] for x in trang['dong']] == ['47_5', '7_8']
     # quyền và tham số sai

@@ -12,7 +12,7 @@ Cho Bước 5 trên máy chủ (trung_tam/bo_chay.py): dung_file() dựng lại 
 Bước 5 đánh dấu "Đã thu GCN / CCCD", mã + phiên hồ sơ, tên file, ghi chú, thêm thửa vào HỒ SƠ OCR lên file đó; ap_tu_file() so file
 sau khi chạy với bản lúc dựng và đưa đúng những ô Bước 5 đã đổi vào CSDL — ô mà người khác vừa sửa trong lúc Bước 5 chạy thì giữ của họ."""
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, or_, select
 
 from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
@@ -90,9 +90,11 @@ def cac_tab(phien, dia_ban_id):
     return [{'ten': t, 'nhan': tio.TEN_SHEET.get(t, t), 'tong': dem[t]} for t in T.CAC_SHEET_THUA if t in dem]
 
 
-def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gioi_han=100, sap='', giam=False, canh_bao=False, loc=None):
+def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gioi_han=100, sap='', giam=False, canh_bao=False, loc=None,
+        hoac=False):
     """Dòng của một tab, lọc trong CSDL → (tổng số dòng khớp, [bản ghi của trang]). tim: chữ người dùng gõ (có dấu hay không đều khớp —
-    config.khong_dau như ô Tìm trên máy); loc_gcn / loc_don: True = đã nộp, False = chưa nộp, None = tất cả. Thứ tự: như trong sổ, hoặc
+    config.khong_dau như ô Tìm trên máy); loc_gcn / loc_don: True = đã nộp, False = chưa nộp, None = tất cả; hoac: khớp một trong hai (chỉ khi cả hai cùng lọc —
+    tracker_io.khop_loc_nop). Thứ tự: như trong sổ, hoặc
     theo cột `sap` (tăng / `giam`) trên cả các dòng đã lọc; canh_bao: chỉ dòng mà cột Kiểm tra có cảnh báo. loc: (các cột cần đọc,
     hàm {cột: chữ} → giữ dòng không) — lọc thêm trong bộ nhớ (thôn của thửa — trung_tam/theo_doi_thon.PhanThon.loc, 20/11/2026)."""
     tio, _ = loi()
@@ -100,10 +102,11 @@ def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gi
     khoa = tio.paths.config.khong_dau(tim or '').strip()
     if khoa:
         dk.append(M.TheoDoiThua.khoa_tim.contains(khoa, autoescape=True))
-    if loc_gcn is not None:
-        dk.append(M.TheoDoiThua.da_nop_gcn.is_(loc_gcn))
-    if loc_don is not None:
-        dk.append(M.TheoDoiThua.da_nop_don.is_(loc_don))
+    dk_nop = [cot.is_(gt) for cot, gt in ((M.TheoDoiThua.da_nop_gcn, loc_gcn), (M.TheoDoiThua.da_nop_don, loc_don)) if gt is not None]
+    if hoac and len(dk_nop) == 2:
+        dk.append(or_(*dk_nop))
+    else:
+        dk.extend(dk_nop)
     if sap or canh_bao or loc:
         return _doc_sap(phien, dk, sap, giam, canh_bao, bo_qua, gioi_han, loc)
     tong = phien.execute(select(func.count()).select_from(M.TheoDoiThua).where(*dk)).scalar_one()

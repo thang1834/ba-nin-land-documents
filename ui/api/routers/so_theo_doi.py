@@ -180,9 +180,9 @@ def _cot(thieu):
 
 @router.get('/dong')
 def dong(sheet: str = '', gcn: str = tracker_io.LOC_NOP[0], don: str = tracker_io.LOC_NOP[0], tim: str = Query('', max_length=200), canh_bao: bool = False,
-         trang: int = Query(1, ge=1), sap: str = Query('', max_length=200), giam: bool = False,
+         hoac: bool = False, trang: int = Query(1, ge=1), sap: str = Query('', max_length=200), giam: bool = False,
          nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Một trang của sổ sau khi lọc (Sheet, Hồ sơ GCN/GT, Đơn ĐKĐĐ, Tìm không dấu trên 5 cột, chỉ dòng có cảnh báo) + cấu hình bảng.
+    """Một trang của sổ sau khi lọc (Sheet, Hồ sơ GCN/GT, Đơn ĐKĐĐ — `hoac`: khớp một trong hai ô, Tìm không dấu trên 5 cột, chỉ dòng có cảnh báo) + cấu hình bảng.
     Lọc trên giá trị ĐÃ LƯU (D.185); dòng theo thứ tự trong sổ (B29), hoặc sắp theo cột `sap` (tăng / `giam`) trên cả các dòng đã lọc —
     bấm tiêu đề cột của bảng (13/11/2026); trang vượt số trang → trang cuối (D.186)."""
     gcn = dinh_danh.trong_danh_sach(gcn, tracker_io.LOC_NOP, 'gcn')
@@ -190,7 +190,7 @@ def dong(sheet: str = '', gcn: str = tracker_io.LOC_NOP[0], don: str = tracker_i
     so = _mo_so(dv, nc, sheet or None)
     tim_go = config.khong_dau(dinh_danh.nfc(tim))
     view = [r for r, khoa in zip(so.rows, so.tim)
-            if tracker_io.khop_loc_nop(r, gcn, don) and (not tim_go or tim_go in khoa) and (not canh_bao or r[T.CHECK_COLUMN])]
+            if tracker_io.khop_loc_nop(r, gcn, don, hoac) and (not tim_go or tim_go in khoa) and (not canh_bao or r[T.CHECK_COLUMN])]
     sap = dinh_danh.nfc(sap)
     if sap:
         if sap not in T.ALL_COLUMNS:
