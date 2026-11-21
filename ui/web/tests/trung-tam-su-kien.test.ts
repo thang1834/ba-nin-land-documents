@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { _datMoiTruong, CHO_NOI_LAI_MS, docKhoi, layPhien, ngheSuKien, type SuKien } from '../src/api/trung-tam'
-import { apSuKienDong, taoNguonTrungTam, type SuKienDong } from '../src/components/ra_soat_ocr/nguon'
+import { apSuKienDong, taoGiuSuKien, taoNguonTrungTam, type SuKienDong } from '../src/components/ra_soat_ocr/nguon'
 import type { DongRs } from '../src/components/ra_soat_ocr/ra-soat'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
@@ -122,5 +122,35 @@ describe('áp sự kiện vào bảng rà soát đang hiện', () => {
     expect(doi).toEqual([5])
     expect(await nguon.soNen!({ phien_id: 5, bang: 'ra_soat.xlsx' } as never)).toBe('Sổ theo dõi: đang ghi…')
     expect(goi.at(-1)).toBe('https://may-chu.example/api/v1/phien-ocr/5/so-nen?bang=ra_soat.xlsx')
+  })
+})
+
+describe('giữ sự kiện của dòng chính mình đang ghi (taoGiuSuKien)', () => {
+  const sk = (id: number): SuKienDong => ({ loai: 'sua', phien_id: 5, bang: 'ra_soat.xlsx', id })
+
+  it('Lưu cả hồ sơ: sự kiện dòng #1 về trễ lúc đang gửi #2 vẫn giữ tới khi cả lô xong (21/11/2026: trước bị báo "người khác sửa")', async () => {
+    const da: number[] = []
+    const giu = taoGiuSuKien(s => da.push(s.id))
+    await giu.trong([1, 2], async () => {
+      await giu.trong([1], async () => { /* gửi dòng 1 */ })
+      await giu.trong([2], async () => {
+        giu.nhan(sk(1))                                      // sự kiện của chính lần lưu dòng 1, về trễ
+        giu.nhan(sk(9))                                      // dòng khác: qua thẳng
+      })
+      giu.nhan(sk(2))
+      expect(da).toEqual([9])                                // chưa đọc lại bảng xong → chưa xét sự kiện của mình
+    })
+    expect(da).toEqual([9, 1, 2])
+    giu.nhan(sk(1))                                          // hết lô: qua thẳng
+    expect(da).toEqual([9, 1, 2, 1])
+  })
+
+  it('việc ghi lỗi vẫn thả sự kiện đã giữ; bo() bỏ sự kiện đang giữ', async () => {
+    const da: number[] = []
+    const giu = taoGiuSuKien(s => da.push(s.id))
+    await expect(giu.trong([3], async () => { giu.nhan(sk(3)); throw new Error('409') })).rejects.toThrow('409')
+    expect(da).toEqual([3])
+    await giu.trong([4], async () => { giu.nhan(sk(4)); giu.bo() })
+    expect(da).toEqual([3])
   })
 })
