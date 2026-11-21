@@ -544,7 +544,7 @@ Theo dõi tiến độ chung của mọi thôn và mọi địa bàn (hồ sơ �
 | "Không đọc được sổ trên kho Drive: …" / "Không đọc được kho Drive: …" / "Không đọc được ảnh trang trên kho Drive: …" | Mất mạng hoặc đăng nhập hết hạn lúc đọc: kiểm mạng rồi bấm **↻ Đọc lại** / tải lại trang (F5); hết hạn thì bấm **Đăng nhập lại** ở thanh bên |
 | Sổ theo dõi: `Sổ … không có sheet "THEO DÕI"` | Sheet bị đổi tên / xóa trong Excel: mở sổ, đặt lại tên sheet `THEO DÕI` (hoặc lấy bản trong `theo_doi/sao_luu/`) rồi tải lại trang |
 | Sổ theo dõi: "Không lưu được: Dòng có Mã tờ-thửa trống …" | Sổ có dòng gõ tay dưới bảng không có Mã tờ-thửa: điền Mã tờ-thửa cho dòng đó bằng Excel, hoặc bấm **↻ Đọc lại** bỏ sửa ở dòng đó rồi sửa lại các thửa khác |
-| `Chưa lưu — ô diện tích sai: AA: "12,5" — dùng dấu chấm . …` (Rà soát OCR) | Ô *AA · Diện tích 1* / *AF · Diện tích 2* / *AK · Diện tích 3* gõ phần thập phân bằng dấu chấm: sửa `12,5` thành `12.5`. Chưa ghi gì, các ô đã gõ còn trên form |
+| `Chưa lưu — ô diện tích sai: AA: "…" không phải số …` (Rà soát OCR) | Ô *AA · Diện tích 1* / *AF · Diện tích 2* / *AK · Diện tích 3* chỉ nhận số: `12.5` hay `12,5` đều được (dấu phẩy tự đổi thành dấu chấm), `1.234,5` là 1234.5; sửa chữ lạ (`1,2,5`, `abc`). Chưa ghi gì, các ô đã gõ còn trên form |
 | Rà soát OCR: "Không ghi được: bảng đang mở trong Excel" | Đóng `Rà soát <thôn>.xlsx` trong Excel rồi bấm Lưu lại |
 | Gộp bảng trả về: "Bảng chính đã đổi sau khi so sánh … — bấm So sánh lại rồi ghi" | Có người vừa Lưu ở trang Rà soát (hoặc sửa bằng Excel) trong lúc bạn chọn: bấm *So sánh lại* ở đầu hộp, các bảng đã nạp còn nguyên |
 | Gộp bảng trả về: "Không nạp … — bảng này chia từ phiên …, không phải phiên …" | Chọn nhầm phiên ở trang Rà soát OCR, hoặc nhầm file: đổi phiên rồi nạp lại |
