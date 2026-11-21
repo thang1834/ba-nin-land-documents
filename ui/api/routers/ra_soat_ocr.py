@@ -243,11 +243,17 @@ def bang(phien: str, bang: str = '', nc: NC = Depends(nc_doc()), dv: DichVu = De
     n = len(rows)
     da = sum(r['_trang_thai'] == review.STATUS_DA for r in rows)
     loai = sum(r['_trang_thai'] == review.STATUS_LOAI for r in rows)
+    dc_thon = ra_soat.dia_chi_thon()
+    try:
+        ten_thon = list(config.doc_thon())
+    except Exception:  # noqa: BLE001 — chưa có thon.json: không có thôn mặc định cho ô X
+        ten_thon = []
     out = {'phien': ma_phien, 'bang': ten, 'phien_ban': pb, 'che_do': 'drive' if nc.tren_kho else 'local',
            'dong': [dong_json(r, theo_ma[r['_ma_ho_so']]) for r in rows], 'cau_trong': '' if rows else CAU_BANG_TRONG,
            'thong_ke': {'tong': n, 'da': da, 'loai': loai, 'chua': n - da - loai},
            'goi_y': {'loai_dat': ra_soat.lua_chon_loai_dat('', ra_soat.ma_loai_dat_mau(), ra_soat.dem_loai_dat(rows)),
-                     'dia_chi': ra_soat.lua_chon_dia_chi(rows), 'co_dinh': ra_soat.LUA_CHON_CO_DINH},
+                     'dia_chi': ra_soat.lua_chon_dia_chi(rows, dc_thon), 'co_dinh': ra_soat.LUA_CHON_CO_DINH,
+                     'dia_chi_phien': ra_soat.dia_chi_cua_phien(ma_phien, ten_thon, dc_thon)},
            'so_nen': cau_so_nen(nc, ma_phien), 'da_lam': None, 'ten_cot': {c: TEN_COT[c] for c in COT_FORM},
            'ma_xa': config.doc_ma_xa() or '',                  # trang tính C của dòng đơn ngay khi gõ V / W (19/11/2026)
            'bo_cuc': {'thuong': [[list(c), list(w)] for c, w in ra_soat.hang_form(False)],

@@ -20,7 +20,8 @@ export interface DaLam { ten: string; canh_bao: string; ma: [string, number[]][]
 export interface Bang {
   phien: string; bang: string; phien_ban: string; che_do: string; dong: DongRs[]; cau_trong: string
   thong_ke: { tong: number; da: number; loai: number; chua: number }
-  goi_y: { loai_dat: string[]; dia_chi: string[]; co_dinh: Record<string, string[]> }; so_nen: string | null; da_lam: DaLam | null
+  /** dia_chi: địa chỉ các thôn mới của xã (ô X); dia_chi_phien: địa chỉ thôn của phiên — mặc định ô X (21/11/2026; máy chủ cũ không gửi). */
+  goi_y: { loai_dat: string[]; dia_chi: string[]; co_dinh: Record<string, string[]>; dia_chi_phien?: string }; so_nen: string | null; da_lam: DaLam | null
   ten_cot: Record<string, string>; bo_cuc: { thuong: [string[], (number | string)[]][]; don: [string[], (number | string)[]][] }
   /** Mã xã của địa bàn (19/11/2026) — trang tính C của dòng đơn khi gõ V / W; máy chủ bản cũ không gửi → C chỉ đổi khi Lưu. */
   ma_xa?: string

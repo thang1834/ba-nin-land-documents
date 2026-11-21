@@ -111,6 +111,7 @@ def test_phien_va_bang(phien, may):
     assert d['dong'][2]['ly_do_khong_xoa'].startswith('HS2#1 là dòng máy đọc cuối cùng của hồ sơ HS2')     # D.30
     assert d['goi_y']['loai_dat'][0] == '' and 'ODT' in d['goi_y']['loai_dat'] and d['goi_y']['co_dinh']['R'][0] == 'Cho/ Tặng'
     assert d['phien_ban'] and d['so_nen'] is None and d['da_lam'] == {'ten': '', 'canh_bao': '', 'ma': [], 'to_thua': []}
+    assert d['goi_y']['dia_chi_phien'] == ''                                                        # dot1 không phải phiên của thôn nào
 
 
 @pytest.mark.parametrize('tham', [{'phien': 'khong_co'}, {'phien': '../dot1'}, {'phien': 'dot1', 'bang': '../ra_soat.xlsx'},

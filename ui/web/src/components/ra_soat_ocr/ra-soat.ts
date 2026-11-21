@@ -100,10 +100,16 @@ export function gioiTinh(v: unknown): string {
   return s === 'nam' ? 'Nam' : s === 'nữ' || s === 'nu' ? 'Nữ' : ''
 }
 
-/** Form nạp từ dòng trong bảng: mỗi cột của bố cục một ô chữ thô (K giới tính chuẩn hóa Nam / Nữ / trống), trạng thái hiển thị, ghi chú. */
-export function nhapTuDong(d: DongRs, cot: string[]): NhapForm {
+/** Mặc định ô X (21/11/2026, người dùng: "mặc định làm ở phiên nào thì sẽ chọn thôn đấy cho tôi, nếu có thay đổi tôi tự chọn lại"):
+ *  ds = địa chỉ các thôn mới của xã (danh sách ô chọn), phien = địa chỉ thôn của phiên ('' khi phiên không thuộc thôn nào). */
+export interface MacDinhX { ds: string[]; phien: string }
+
+/** Form nạp từ dòng trong bảng: mỗi cột của bố cục một ô chữ thô (K giới tính chuẩn hóa Nam / Nữ / trống), trạng thái hiển thị, ghi chú.
+ *  x: dòng Chưa kiểm mà X chưa đúng một thôn trong danh sách (trống, chữ máy đọc) → X = thôn của phiên; Lưu ghi giá trị đó. */
+export function nhapTuDong(d: DongRs, cot: string[], x?: MacDinhX): NhapForm {
   const o: Record<string, string> = {}
   for (const c of cot) o[c] = c === 'K' ? gioiTinh(d[c]) : String(d[c] ?? '')
+  if (x?.phien && 'X' in o && ttHien(d._trang_thai) === CHUA && !x.ds.includes(o.X!)) o.X = x.phien
   return { o, tt: ttHien(d._trang_thai), gc: d._ghi_chu_kiem }
 }
 

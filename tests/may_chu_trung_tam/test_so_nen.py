@@ -243,11 +243,16 @@ def test_script_loi_thi_viec_loi_va_cau_bao_quan_tri(phien, may_khach, app_thu, 
 def test_goi_y_dia_chi_co_dia_chi_2_cap_cua_tung_thon(phien, may_khach, vao, du_lieu):
     db, po = du_lieu
     h = vao('xem@gmail.com', quyen={db.id: 'xem'})
-    # địa chỉ đã có trong bảng trước (nhiều trước), rồi địa chỉ theo thôn chưa có — như ô Địa chỉ của trang trên máy
-    assert _bang(may_khach, h, po)['goi_y']['dia_chi'] == ['Xóm Riêng', 'Thôn A, Xã P Mới, Tỉnh T Mới', 'Thôn B, Xã P Mới, Tỉnh T Mới']
+    # 21/11/2026: chỉ địa chỉ các thôn mới của xã (chữ đã có trong bảng — "Xóm Riêng" — không còn là mục chọn), như trang trên máy
+    g = _bang(may_khach, h, po)['goi_y']
+    assert g['dia_chi'] == ['Thôn A, Xã P Mới, Tỉnh T Mới', 'Thôn B, Xã P Mới, Tỉnh T Mới'] and g['dia_chi_phien'] == ''   # ocr_thon_a ≠ thôn A
+    po.ma = 'ddk_b'                                                                               # phiên đơn của thôn B: mặc định ô X
+    phien.commit()
+    assert _bang(may_khach, h, po)['goi_y']['dia_chi_phien'] == 'Thôn B, Xã P Mới, Tỉnh T Mới'
     db.cau_hinh = {'ma_xa': '01234'}                                                              # địa bàn không khai địa chỉ 2 cấp: tên địa bàn
     phien.commit()
-    assert _bang(may_khach, h, po)['goi_y']['dia_chi'] == ['Xóm Riêng', 'Thôn A, Xã P Mới, Tỉnh T Mới', 'Thôn A, Xã P, Tỉnh T', 'Thôn B, Xã P, Tỉnh T']
+    g = _bang(may_khach, h, po)['goi_y']
+    assert g['dia_chi'] == ['Thôn A, Xã P, Tỉnh T', 'Thôn B, Xã P, Tỉnh T'] and g['dia_chi_phien'] == 'Thôn B, Xã P, Tỉnh T'
 
 
 # ------------------------------------------------------------------------------------------------------------ script Bước 5 thật
