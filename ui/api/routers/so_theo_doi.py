@@ -325,6 +325,32 @@ class MoHoSo(BaseModel):
     phien: str = ''
 
 
+def _ho_so_theo_c(dot_dir, ma, phien):
+    """Đơn ĐKĐĐ nhiều thửa (21/11/2026, cùng quy tắc trung_tam/theo_doi.ho_so_theo_c): Bước 5 ghi vào cột Đơn ĐKĐĐ của mỗi thửa ô C của
+    dòng rà soát của thửa đó, còn thư mục hồ sơ mang mã của thửa đầu. Không có thư mục đúng mã → đọc bảng rà soát mới nhất của phiên
+    ghi trong sổ, rồi các phiên đơn ddk_… khác, tìm dòng có ô C = mã → thư mục hồ sơ của dòng đó (None khi không thấy)."""
+    from ocr import ingest, review
+    khoa = config.khoa_ma_ho_so(ma)
+    if not khoa or not dot_dir.is_dir():
+        return None
+    cac = [p for p in sorted(dot_dir.iterdir()) if p.is_dir() and p.name.lower().startswith('ddk_')]
+    cac.sort(key=lambda p: p.name != phien)                         # phiên ghi trong sổ trước
+    for p in cac:
+        bangs = sorted(config.cac_bang_ra_soat(p), key=lambda b: b.stat().st_mtime, reverse=True)
+        if not bangs:
+            continue
+        try:
+            rows = review.read_review(bangs[0])
+        except SystemExit:                                          # bảng hỏng: bỏ qua phiên đó
+            continue
+        for r in rows:
+            if config.khoa_ma_ho_so(str(r.get('C') or '')) == khoa and r.get('_ma_ho_so'):
+                d = p / 'ho_so' / ingest.ten_thu_muc_ho_so(str(r['_ma_ho_so']))
+                if d.is_dir():
+                    return d
+    return None
+
+
 @router.post('/mo-ho-so')
 def mo_ho_so(than: MoHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Mở thư mục dot/<phiên>/ho_so/<Mã>/ trong trình quản lý file của máy chạy máy chủ (chế độ máy). Phiên trống / sai → tìm trong mọi
@@ -344,7 +370,10 @@ def mo_ho_so(than: MoHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich
         cac += sorted(p / 'ho_so' / ten for p in dot_dir.iterdir() if p.is_dir())
     d = next((p for p in cac if p.is_dir() and p.parent.name == 'ho_so' and p.parent.parent.parent == dot_dir), None)
     if d is None:
+        d = _ho_so_theo_c(dot_dir, dinh_danh.nfc(than.ma).strip(), phien)
+    if d is None:
         raise LoiApi(404, KHONG_CO, f'Không thấy thư mục hồ sơ {than.ma}' + (f' trong phiên {phien}' if phien else '') + ' trên máy này '
                      '(chưa OCR, đã dời / xóa, hoặc mã trong sổ sai) — kiểm lại mã ở cột Hồ sơ GCN/GT / Đơn ĐKĐĐ.')
     paths.mo_thu_muc(d)
-    return {'cau': f'Đã mở thư mục hồ sơ {than.ma} (phiên {d.parent.parent.name}) trong Explorer.', 'phien': d.parent.parent.name}
+    chung = '' if d.name == ten else f' — đơn chung của thửa {than.ma}'
+    return {'cau': f'Đã mở thư mục hồ sơ {d.name} (phiên {d.parent.parent.name}{chung}) trong Explorer.', 'phien': d.parent.parent.name}
