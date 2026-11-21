@@ -1021,7 +1021,7 @@ def _dong_bang_2003_o(t, p, l):
         return t[s:e], (s, e)
     (so_to, sp_to), (so_thua, sp_thua) = so(a), so(b, r'[-–—]?\s*(\d{1,5})')
     ghi = ''
-    if not so_to and so_thua:                       # "Kiệu Đồng 68 | - 32": tên xứ đồng / thôn rồi số tờ (21/11/2026)
+    if not so_to and so_thua:                       # "Kiệu Đông 68 | - 32": tên thôn (Kiệu Đông, Tam Kiệu) rồi số tờ (21/11/2026)
         so_to, sp_to = so(a, r'[a-z][a-z .]*?\s(\d{1,4})')
         ghi = t[a[0]:a[1]].strip() if so_to else ''
     if not so_to and not so_thua:                   # số viết tay ở cột Phần ghi thêm: "Tờ 114 TH 59", "Tờ 57 - Thửa 94"
@@ -1492,7 +1492,7 @@ def parse_gcn_pages(pages, ma_ho_so=''):
             for so_to, so_thua, dt_raw, md_raw, sp in rows2003:
                 if sp.get('ghi'):
                     cert['issues'].append(f'Mẫu 2003: tờ {so_to} / thửa {so_thua} lấy theo chữ "{sp["ghi"]}" trong bảng (viết tay / '
-                                          'lẫn tên xứ đồng) — đối chiếu ảnh')
+                                          'lẫn tên thôn) — đối chiếu ảnh')
                 elif not so_to and not so_thua and truoc and truoc[0]:
                     # dòng loại đất kế tiếp không ghi tờ/thửa: cùng thửa với dòng trên (đã lấy số từ phần ghi thêm)
                     so_to, so_thua, sp = truoc[0], truoc[1], {**sp, 'to': truoc[2]['to'], 'thua': truoc[2]['thua']}

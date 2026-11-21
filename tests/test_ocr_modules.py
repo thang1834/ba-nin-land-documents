@@ -651,7 +651,7 @@ def test_gcn_2003_to_thua_viet_tay_o_phan_ghi_them():
 
 
 def test_gcn_2003_o_to_lan_ten_xu_dong():
-    """"Kiệu Đồng 68 | - 32": tên xứ đồng trước số tờ, gạch trước số thửa → T 68 / U 32 kèm ghi chú; ô tờ chỉ có chữ, thửa trống
+    """"Kiệu Đồng 68 | - 32": tên thôn (Kiệu Đông) trước số tờ, gạch trước số thửa → T 68 / U 32 kèm ghi chú; ô tờ chỉ có chữ, thửa trống
     → vẫn để trống như cũ."""
     p = page_from_text(BANG_2003 + 'Kiệu Đồng 68 | - 32 | 674 | RTS | 12/2046 |\nNgày 22 tháng 12 năm 2003\n', file='x')
     rows, issues = validate.build_rows('AA 052186', [], [], extract.parse_gcn_pages([p], 'AA 052186'),
