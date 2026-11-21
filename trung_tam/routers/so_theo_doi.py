@@ -203,7 +203,8 @@ def _ho_so_cua_dong(phien, ai, id_):
     if bg is None:
         raise LoiApi(404, KHONG_CO, 'Không có dòng này trong sổ theo dõi.')
     kiem_quyen(phien, ai, bg.dia_ban_id, 'xem')
-    m = TD.tim_ho_so(TD.ho_so_dia_ban(phien, bg.dia_ban_id), bg.gia_tri)
+    theo_ma = TD.ho_so_dia_ban(phien, bg.dia_ban_id)
+    m = TD.tim_ho_so(theo_ma, bg.gia_tri, TD.ho_so_theo_c(phien, bg.dia_ban_id, theo_ma, [bg.gia_tri]))
     if m is None:
         raise LoiApi(404, KHONG_CO, 'Dòng này chưa ghi mã hồ sơ ở cột Hồ sơ GCN/GT hay Đơn ĐKĐĐ.')
     if m['ho_so_id'] is None:

@@ -340,6 +340,32 @@ def test_xem_ho_so_cua_dong_theo_quy_tac_cot_mo_ho_so_tren_may(phien, may_khach,
     assert may_khach.get(f'/api/v1/so-theo-doi/{ds["9_9"]["id"]}/ho-so/tep/{tep_don["don a.pdf"]}', headers=xem).status_code == 503
 
 
+def test_xem_ho_so_thua_phu_cua_don_nhieu_thua(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path):
+    """Đơn nhiều thửa: Bước 5 ghi vào cột Đơn ĐKĐĐ của thửa phụ ô C của dòng rà soát (mã theo chính thửa đó), hồ sơ đơn mang mã thửa
+    đầu → Xem hồ sơ tìm qua dòng rà soát có ô C = mã trong sổ, mở hồ sơ đơn chung (21/11/2026). Không dòng rà soát nào → vẫn mờ."""
+    _, T = TD.loi()
+    kho = KhoTep(tmp_path / 'kho')
+    app_thu.state.kho_tep = kho
+    tep = _ho_so(phien, kho, tmp_path, dia_ban, 'ddk_thon_a', 'CHUACOGIAY_01234_9_9', {'don.pdf': b'%PDF-1.4 don chung'})
+    po = HS.lay_phien_ocr(phien, dia_ban.id, 'ddk_thon_a')
+    phien.add_all([M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'CHUACOGIAY_01234_9_9#{i}', ma_ho_so='CHUACOGIAY_01234_9_9',
+                                gia_tri={'C': c}) for i, c in enumerate(('CHUACOGIAY_01234_9_9', 'CHUACOGIAY_01234_47_5'), 1)])
+    for ma_to_thua, ma in (('47_5', 'chuacogiay_01234_47_5'), ('12_34', 'CHUACOGIAY_01234_12_34')):
+        bg = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == dia_ban.id, M.TheoDoiThua.tab == T.TRACKER_SHEET,
+                                                       M.TheoDoiThua.ma_to_thua == ma_to_thua)).scalar_one()
+        bg.gia_tri = {**bg.gia_tri, T.DON_DKDD: ma, T.PHIEN_DKDD: 'ddk_thon_a'}
+    phien.commit()
+    xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
+    ds = {x['Mã tờ-thửa']: x for x in _doc(may_khach, xem, dia_ban.id)['dong']}
+    assert ds['47_5']['_mo'] == {'ma': 'CHUACOGIAY_01234_9_9', 'phien': 'ddk_thon_a', 'co': True}
+    assert ds['12_34']['_mo'] == {'ma': 'CHUACOGIAY_01234_12_34', 'phien': 'ddk_thon_a', 'co': False}
+    hs = may_khach.get(f'/api/v1/so-theo-doi/{ds["47_5"]["id"]}/ho-so', headers=xem).json()
+    assert [hs['ma'], hs['phien'], [t['ten'] for t in hs['tep']]] == ['CHUACOGIAY_01234_9_9', 'ddk_thon_a', ['don.pdf']]
+    r = may_khach.get(f'/api/v1/so-theo-doi/{ds["47_5"]["id"]}/ho-so/tep/{tep["don.pdf"]}', headers=xem)
+    assert r.status_code == 200 and r.content == b'%PDF-1.4 don chung'
+    assert may_khach.get(f'/api/v1/so-theo-doi/{ds["12_34"]["id"]}/ho-so', headers=xem).json()['ma'] == 'chua_co_ho_so'
+
+
 def test_trang_so_khong_dong_nao_ghi_ma_thi_khong_hoi_ho_so():
     """gan_mo: trang không dòng nào ghi mã hồ sơ thì không đọc bảng ho_so."""
     goi = []
