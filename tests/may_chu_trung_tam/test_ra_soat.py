@@ -211,12 +211,12 @@ def test_luu_sai_thi_422_khong_ghi(phien, may_khach, vao, dia_ban, bang):
     h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
     m = _theo_ma(_doc(may_khach, h, bang))
     d = m['HS1#1']
-    for form, tt, truong in (({'AA': '12,5'}, None, 'form'), ({'K': 'Khác'}, None, 'form.K'), ({'D': '32/01/2020'}, None, 'form.D'),
+    for form, tt, truong in (({'AA': '12,5,1'}, None, 'form'), ({'K': 'Khác'}, None, 'form.K'), ({'D': '32/01/2020'}, None, 'form.D'),
                              ({'KHONG': 'x'}, None, 'form'), ({}, 'Xong', 'trang_thai')):
         r = _luu(may_khach, h, d, form, tt)
         assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai' and r.json()['truong'] == truong, (form, r.text)
     assert _luu(may_khach, h, m[f'{MA_DON}#1'], {'D': '2020-01-01'}).status_code == 422          # dòng đơn không có ô D
-    assert 'dấu chấm' in _luu(may_khach, h, d, {'AA': '12,5'}).json()['loi']
+    assert 'không phải số' in _luu(may_khach, h, d, {'AA': '12,5,1'}).json()['loi']                  # một dấu phẩy thì tự đổi (21/11/2026)
     assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_dong')).scalar() == 0
     assert _theo_ma(_doc(may_khach, h, bang))['HS1#1']['phien_ban'] == 1
 
