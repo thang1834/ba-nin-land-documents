@@ -266,7 +266,7 @@ const khoaCua = (id: string) => `${bang.value!.phien}|${bang.value!.bang}|${id}`
 const khoaNhap = computed(() => (dong.value && bang.value ? khoaCua(dong.value._id) : ''))
 const nhap = ref<NhapForm>({ o: {}, tt: CHUA, gc: '' })
 const cotForm = (d: DongRs) => (d.la_dong_don ? bang.value!.bo_cuc.don : bang.value!.bo_cuc.thuong).flatMap(([c]) => c)
-const gocCua = (d: DongRs) => nhapTuDong(d, cotForm(d))
+const gocCua = (d: DongRs) => nhapTuDong(d, cotForm(d), { ds: bang.value!.goi_y.dia_chi, phien: bang.value!.goi_y.dia_chi_phien ?? '' })
 function datNhap(d: DongRs) {
   nhap.value = layNhap(khoNhap, khoaCua(d._id), gocCua(d))      // 12/11/2026: dòng có nháp cất trong kho → các ô đã gõ còn nguyên
 }
