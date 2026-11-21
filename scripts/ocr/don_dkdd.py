@@ -373,6 +373,11 @@ def build_rows_don(ma, don, persons, orphans, files, ma_xa, so_trang=''):
             '_thoi_diem': don['thoi_diem']['value'],
             '_issues': list(chung), '_fields_src': {},
         }
+        # 21/11/2026 (người dùng: đơn ĐKĐĐ mặc định nguồn gốc theo sổ hồng): đơn không ghi nguồn gốc → sổ hồng × loại đất; chữ đơn ghi /
+        # người dùng gõ ở Nhập đơn giữ nguyên (Bước 5 chuẩn hóa chữ ngoài danh sách như dòng GCN)
+        for z, ng in validate.CAP_NGUON_GOC:
+            if r[z] and not str(r[ng] or '').strip():
+                r[ng] = validate.nguon_goc(r[z], None, la_don=True)
         if p is not None:
             r['_fields_src']['H'] = p['ho_ten'].get('src')
         if thua:

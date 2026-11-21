@@ -198,7 +198,8 @@ def test_build_rows_don_khop_cccd():
     assert r['H'] == 'NGUYỄN VĂN GIẢ' and r['I'] == '012345678901' and r['J'] == date(1974, 11, 2) and r['K'] == 'Nam'
     assert r['L'] == 'Thôn C, Xã D, Tỉnh E' and r['M'] == r['N'] == 'Cá nhân'
     assert (r['T'], r['U'], r['V'], r['W']) == ('23', '67', '', '')
-    assert r['X'] == 'Thôn An Đức, xã Cẩm Lý, tỉnh Bắc Ninh' and r['Z'] == 'ONT' and r['AA'] == 123.4 and r['AB'] == ''
+    assert r['X'] == 'Thôn An Đức, xã Cẩm Lý, tỉnh Bắc Ninh' and r['Z'] == 'ONT' and r['AA'] == 123.4
+    assert r['AB'] == 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất'   # đơn không ghi: sổ hồng × ONT (21/11/2026)
     assert r['AY'] == 'Loại 5' and r['_loai_ho_so'] == 'DDK' and r['_rel'] == don_dkdd.REL_KHOP and r['_thoi_han'] == 'Lâu dài'
     assert r['_file_gcn'] == FILES['GCN'][0] and r['_file_gt'] == FILES['GT'][0] and r['_so_trang'] == '1 / 2'
     assert r['_issues'] == [] and r['_fields_src']['T']['page'] == 1
