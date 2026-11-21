@@ -367,7 +367,9 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
   thu tiền …*. Đất ở = ONT (và ODT). Máy không nhận được màu bìa từ ảnh nên **sổ đỏ / sổ hồng theo ngày cấp**: trước 10/12/2009 là sổ đỏ,
   từ 10/12/2009 là sổ hồng — màu bìa thực tế khác thì người kiểm sửa. Chưa có ngày cấp → trống + ghi chú. Nguyên văn nguồn gốc trên GCN
   giữ ở khóa `_nguon_goc_gcn` của JSON. Bước 5: ô trống / không thuộc danh sách chọn (bảng rà soát trước 05/11/2026 ghi nguyên văn GCN)
-  được tính lại theo quy tắc trên, ghi chú vào DoiChieu; ô người kiểm đã chọn đúng danh sách giữ nguyên.
+  được tính lại theo quy tắc trên, ghi chú vào DoiChieu; ô người kiểm đã chọn đúng danh sách giữ nguyên. **Dòng đơn ĐKĐĐ** (chưa có GCN,
+  không có ngày cấp — 21/11/2026, người dùng: "đối với đơn dkdd thì mặc định chọn nguồn gốc theo quy tắc" sổ hồng): luôn theo **sổ hồng** ×
+  loại đất (`validate.nguon_goc(…, la_don=True)`; `ap_dung_nguon_goc` nhận dòng đơn bằng `don_dkdd.la_dong_ddk`), ở Bước 5 như trên.
 - **AZ** số CMND (9 số) ghi trên GCN của người đó (trang cấp, số đính chính, hoặc người cùng tên ở trang Những thay đổi); không có → trống.
   **BB** = `1` khi AZ có số; **BE** = `2` khi I là CCCD 12 số (Bước 5 tính, `validate.cot_giay_to`). BA, BC, BD là công thức của mẫu.
 - **AY** = `Loại 4`. Diện tích có dấu tách hàng nghìn: `3,863.8` = 3863,8; `1.410` (ba chữ số sau dấu chấm) = 1410; `193.1` = 193,1.
@@ -433,7 +435,7 @@ Chỉ chạy trên máy (`✗ --loai ddk: OCR đơn đăng ký chưa chạy trê
   khi trống cả C, T, U); ô Tờ ghi chữ (dấu "như trên"…) → T trống, vấn đề *Cột T: đơn ghi "…"*; X địa chỉ thửa
   trên đơn (`dia_chi.goc`); Z mã loại đất (`Đất ở (ONT)` → `ONT`; đơn viết tay ghi tên thường gọi → `don_dkdd.TEN_LOAI_DAT`: `Đất ở` trần → `ONT` vì đơn ở xã,
   `… đô thị` → `ODT`, `Lúa nước` → `LUC`, `cây lâu năm` → `CLN`, `thủy sản` → `NTS`; tên lạ giữ nguyên văn kèm vấn đề *không có trong danh
-  sách chọn*), AA diện tích, AB nguồn gốc ghi trên đơn (nếu có), `_thoi_han`,
+  sách chọn*), AA diện tích, AB nguồn gốc ghi trên đơn (đơn không ghi → sổ hồng × loại đất của Z, 21/11/2026; chữ đơn ghi / gõ ở Nhập đơn giữ nguyên), `_thoi_han`,
   `_thoi_diem`; AY *Loại 5*. Phân loại dòng `Đủ C, I, J, T, U` (không xét D — `validate.cot_bat_buoc`; màu hàng `review.muc_canh_bao` bỏ D).
   **Đối chiếu sổ theo dõi** Bước 2 (`doi_chieu_so`, chỉ máy, bỏ qua nếu chưa có sổ): tờ-thửa không có trong sổ, hoặc *Chủ sử dụng xác minh*
   khác sổ (sổ cấu trúc cũ còn *Số CCCD* thì so cả số) → vấn đề; khớp → `_rel` thêm *khớp sổ theo dõi*.
