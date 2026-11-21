@@ -38,7 +38,7 @@ import { catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNha
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
 } from '../components/ra_soat_ocr/bang-ho-so'
-import { apSuKienDong, CHE_DO_TRUNG_TAM, nguonMay, taoNguonTrungTam, type Bang, type DsPhien, type SuKienDong, type XungDot } from '../components/ra_soat_ocr/nguon'
+import { apSuKienDong, CHE_DO_TRUNG_TAM, nguonMay, taoGiuSuKien, taoNguonTrungTam, type Bang, type DsPhien, type SuKienDong, type XungDot } from '../components/ra_soat_ocr/nguon'
 import { nhomNguoi, taoDangLam, type NguoiDangLam, type NguoiNhom, type ViTriLam } from '../components/ra_soat_ocr/dang-lam'
 import AvatarDangLam from '../components/ra_soat_ocr/AvatarDangLam.vue'
 
@@ -165,26 +165,22 @@ function doiBang(t: string) {
 // Máy chủ trung tâm báo từng dòng vừa được thêm / sửa / xóa (luồng sự kiện). Dòng người khác sửa được thay tại chỗ; thêm / xóa thì đọc
 // lại bảng (gộp các sự kiện tới dồn dập). Dòng ĐANG MỞ bị người khác sửa: các ô mình đã gõ giữ nguyên, ô chưa đụng tới theo bản mới
 // (như khi lưu trùng dòng). Trong lúc chính mình đang ghi một dòng, sự kiện của dòng đó xếp lại tới khi ghi xong (bảng đã đọc lại) —
-// không báo nhầm lần lưu của mình là "người khác sửa". Luồng đứt thì hiện nhãn, tự nối lại; nối lại được thì nhãn mất.
+// không báo nhầm lần lưu của mình là "người khác sửa"; Lưu cả hồ sơ / xóa nhiều dòng giữ sự kiện của mọi dòng trong lô tới khi cả lô
+// xong (taoGiuSuKien). Luồng đứt thì hiện nhãn, tự nối lại; nối lại được thì nhãn mất.
 const matTrucTiep = ref(false)
 let dungNghe: (() => void) | null = null
-let idDangGhi: number | null = null
 let henDocLai = 0
-const choXuLy: SuKienDong[] = []
+const giuSuKien = taoGiuSuKien(xuLySuKien)
 function batNghe(b: Bang) {
   if (dungNghe || !nguon.value.nghe || b.su_kien_id === undefined) return
-  dungNghe = nguon.value.nghe(b.su_kien_id, nhanSuKien, co => { matTrucTiep.value = !co })
+  dungNghe = nguon.value.nghe(b.su_kien_id, giuSuKien.nhan, co => { matTrucTiep.value = !co })
 }
 function tatNghe() {
   dungNghe?.()
   dungNghe = null
   matTrucTiep.value = false
-  choXuLy.length = 0
+  giuSuKien.bo()
   window.clearTimeout(henDocLai)
-}
-function nhanSuKien(sk: SuKienDong) {
-  if (sk.id === idDangGhi) choXuLy.push(sk)
-  else xuLySuKien(sk)
 }
 function xuLySuKien(sk: SuKienDong) {
   const b = bang.value
@@ -209,15 +205,10 @@ function xuLySuKien(sk: SuKienDong) {
   window.clearTimeout(henDocLai)
   henDocLai = window.setTimeout(() => void napBang(), 300)
 }
-/** Chạy một lệnh ghi của chính mình lên dòng `d`; sự kiện của dòng đó tới trong lúc chờ được xét sau khi lệnh xong. */
-async function trongLucGhi<T>(d: DongRs, viec: () => Promise<T>): Promise<T> {
-  idDangGhi = trenTrungTam.value ? Number(d.id) : null
-  try {
-    return await viec()
-  } finally {
-    idDangGhi = null
-    for (const sk of choXuLy.splice(0)) xuLySuKien(sk)
-  }
+/** Chạy việc ghi của chính mình lên dòng / các dòng `ds`; sự kiện của chúng tới trong lúc chờ được xét sau khi việc xong (gồm đọc lại
+ *  bảng). Gọi lồng nhau (lô ngoài, từng dòng trong) thì giữ tới khi lớp ngoài xong. */
+function trongLucGhi<T>(ds: DongRs | DongRs[], viec: () => Promise<T>): Promise<T> {
+  return giuSuKien.trong(trenTrungTam.value ? [ds].flat().map(d => Number(d.id)) : [], viec)
 }
 
 // ---------------------------------------------------------------- lọc, chọn dòng
@@ -735,7 +726,8 @@ function xoaODong(ids: string[]) {
   boQuaXoa.value = khong
   hoiXoa.value = duoc
 }
-const xoaLuoi = useHanhDong(async () => {
+const xoaLuoi = useHanhDong(() => trongLucGhi(hoiXoa.value, xoaLuoiThat))       // giữ sự kiện cả lô như Lưu cả hồ sơ
+async function xoaLuoiThat() {
   const ds = [...hoiXoa.value]
   if (!ds.length || !bang.value) return
   nhaO()
@@ -771,10 +763,13 @@ const xoaLuoi = useHanhDong(async () => {
     throw new LoiApi(l.status, l.ma, `Đã xóa ${xong}/${ds.length} dòng; dòng ${ds[xong]!._id} chưa xóa: ${l.loi}`, l.than)
   }
   thongBao(ds.length === 1 ? `Đã xóa dòng ${ds[0]!._id}` : `Đã xóa ${ds.length} dòng của hồ sơ ${ma}`, 'success')
-})
+}
 // Lưu cả hồ sơ: từng dòng một qua đúng lệnh Lưu của form (máy chủ trung tâm khóa theo dòng; máy này / kho khóa cả bảng → đọc lại bảng
 // sau mỗi dòng đã ghi để có phiên bản mới). Dòng lỗi giữa chừng: dừng, các dòng đã lưu giữ nguyên, phần chưa lưu còn trong nháp.
-const luuBang = useHanhDong(async () => {
+// Sự kiện của mọi dòng trong hồ sơ giữ tới khi cả lô + đọc lại bảng xong (21/11/2026: trước giữ từng dòng, dòng #1 về trễ lúc đang gửi
+// #2 bị báo nhầm "Người khác vừa sửa dòng đang mở").
+const luuBang = useHanhDong(() => trongLucGhi(dongHoSo.value, luuBangThat))
+async function luuBangThat() {
   nhaO()
   const b0 = bang.value, d0 = dong.value
   if (!b0 || !d0) return
@@ -822,7 +817,7 @@ const luuBang = useHanhDong(async () => {
   const loai = gui.filter(g => g.f.tt === LOAI).length
   if (coXd) thongBao(`Đã lưu hồ sơ ${ma}: ${gui.length - loai} dòng Đã kiểm${loai ? `, ${loai} dòng Loại bỏ` : ''} — có ô không lưu, xem cảnh báo.`,
     'warning', 8)                                          // 19/11/2026: lưu trọn vẹn thì không báo nổi
-})
+}
 
 // ---------------------------------------------------------------- phím tắt (ngoài khung ảnh)
 /** Hồ sơ kế (+1) / trước (−1) trong danh sách đang lọc — dòng đầu của hồ sơ đó (như chọn ở ô Hồ sơ). */
