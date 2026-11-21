@@ -315,11 +315,32 @@ def dia_chi_cua_thon(thon, ds=None):
 
 
 def lua_chon_dia_chi(rows, theo_thon=None):
-    """Danh sách gợi ý ô X: địa chỉ đã có trong bảng (nhiều trước, bằng nhau A–Z) rồi địa chỉ theo thôn chưa có (theo_thon=None:
-    dia_chi_thon() của địa bàn đang làm trên máy; máy chủ trung tâm truyền danh sách của địa bàn trong CSDL)."""
+    """Danh sách gợi ý ô X: chỉ địa chỉ 2 cấp của các thôn mới của xã (theo_thon=None: dia_chi_thon() của địa bàn đang làm trên máy;
+    máy chủ trung tâm truyền danh sách của địa bàn trong CSDL). 21/11/2026, người dùng: "chỉ có những thôn mới đang có của xã mới select
+    được thôi" — trước đó danh sách còn kèm mọi chữ máy đọc đã có trong bảng ("An Đức, Cẩm Lý, Bắc Ninh", "11"…). Địa bàn chưa có danh
+    sách thôn → địa chỉ đã có trong bảng (nhiều trước, bằng nhau A–Z), như cũ. Ô vẫn gõ tay được giá trị ngoài danh sách."""
+    thon = dia_chi_thon() if theo_thon is None else theo_thon
+    if thon:
+        return list(dict.fromkeys(thon))
     dem = Counter(str(r.get('X') or '').strip() for r in rows)
-    hay = sorted((x for x, n in dem.items() if x), key=lambda x: (-dem[x], x))
-    return list(dict.fromkeys([*hay, *(dia_chi_thon() if theo_thon is None else theo_thon)]))
+    return sorted((x for x, n in dem.items() if x), key=lambda x: (-dem[x], x))
+
+
+def dia_chi_cua_phien(ma_phien, thon, ds):
+    """Địa chỉ 2 cấp của thôn mà phiên OCR thuộc về — mặc định ô X của form (21/11/2026, người dùng: "mặc định làm ở phiên nào thì sẽ
+    chọn thôn đấy"): phiên ocr_<thôn> / ddk_<thôn> (config.phien_ocr_cua / phien_ddk_cua) khớp thôn nào trong `thon` (tên thôn, cùng
+    thứ tự `ds` = dia_chi_cac_thon) thì lấy địa chỉ của thôn đó; phiên khác (phien_<ngày>, phiên chia…) hay danh sách lệch → ''."""
+    cfg = paths.config
+    ten = [t for t in thon if t]
+    if len(ten) != len(ds):
+        return ''
+    for t, dc in zip(ten, ds):
+        try:
+            if ma_phien in (cfg.phien_ocr_cua(t), cfg.phien_ddk_cua(t)):
+                return dc
+        except ValueError:                                        # tên thôn không đặt được mã phiên
+            continue
+    return ''
 
 
 def lua_chon(cot, hien='', goi_y_x=()):

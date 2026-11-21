@@ -277,7 +277,9 @@ def test_lua_chon_o_chon_x_r_m_n(dia_ban_tam, monkeypatch):
     assert ra_soat.dia_chi_thon() == ['Thôn An Đức, Xã Mới, Tỉnh T', 'Thôn Chợ Sa, Xã Mới, Tỉnh T']
     rows = [{'X': 'Thôn A, Xã Mới, Tỉnh T'}, {'X': 'Thôn Chợ Sa, Xã Mới, Tỉnh T'}, {'X': 'Thôn Chợ Sa, Xã Mới, Tỉnh T'}, {'X': ''}, {}]
     goi_y = ra_soat.lua_chon_dia_chi(rows)
-    assert goi_y == ['Thôn Chợ Sa, Xã Mới, Tỉnh T', 'Thôn A, Xã Mới, Tỉnh T', 'Thôn An Đức, Xã Mới, Tỉnh T']
+    # 21/11/2026: chỉ thôn mới của xã — chữ máy đọc đã có trong bảng ("Thôn A, …") không vào danh sách
+    assert goi_y == ['Thôn An Đức, Xã Mới, Tỉnh T', 'Thôn Chợ Sa, Xã Mới, Tỉnh T']
+    assert ra_soat.lua_chon_dia_chi(rows, []) == ['Thôn Chợ Sa, Xã Mới, Tỉnh T', 'Thôn A, Xã Mới, Tỉnh T']    # chưa có thôn: như cũ
     assert ra_soat.lua_chon('X', '', goi_y) == ['', *goi_y]
     assert ra_soat.lua_chon('X', 'Khác', goi_y) == ['', 'Khác', *goi_y]
     assert ra_soat.lua_chon('X', goi_y[1], goi_y) == ['', *goi_y]
@@ -331,3 +333,13 @@ def test_vi_tri_o_theo_van_ban_ocr():
     assert ra_soat._y_uoc_luong(ds, 17) == 0.875 and ra_soat._y_uoc_luong(ds, 19) == 0.97       # tỉ lệ dòng lớn hơn; chặn 0,97
     the = [(d, g(d)) for d in ('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 'CĂN CƯỚC', 'Số: 1', 'Họ tên', 'Ngày sinh')]
     assert ra_soat._y_uoc_luong(the, 4) == 0.9 and ra_soat._y_uoc_luong([('a', 'a'), ('b', 'b')], 0) == 0.25     # thẻ: tỉ lệ dòng
+
+
+def test_dia_chi_cua_phien(dia_ban_tam):
+    """21/11/2026, người dùng: "mặc định làm ở phiên nào thì sẽ chọn thôn đấy" — phiên ocr_<thôn> / ddk_<thôn> → địa chỉ thôn đó;
+    phiên khác, danh sách lệch → ''."""
+    thon, ds = ['An Đức', '', 'Chợ Sa'], ['Thôn An Đức, X, T', 'Thôn Chợ Sa, X, T']
+    assert ra_soat.dia_chi_cua_phien('ddk_an_duc', thon, ds) == ds[0]
+    assert ra_soat.dia_chi_cua_phien('ocr_cho_sa', thon, ds) == ds[1]
+    assert [ra_soat.dia_chi_cua_phien(m, thon, ds) for m in ('phien_2026-11-15', 'ocr_lien_phong', '')] == ['', '', '']
+    assert ra_soat.dia_chi_cua_phien('ddk_an_duc', ['An Đức'], ds) == ''                           # lệch số thôn / địa chỉ
