@@ -3,8 +3,8 @@ import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import { cau9Router, cauMayDich, duaZipHoSoQuet, tinhTrangMayTho } from '../src/components/may_tho/may-tho'
 import { cauDaXepOcr, cauLuuDaLam, cauMayDoc, cauTienDo, cauTrangThai, coKetQua, coNhatKy, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO,
-  excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0, khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, locOcrLai, luuDaLam, moTa, motViec, nguCanhBuoc1,
-  nhatKyViec, noiNhatKy, pdfMoiOcrLai, sauNhatKy, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc0, thanBuoc1,
+  duongPhanLoai, excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0, khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, locOcrLai, luuDaLam, moTa, motViec, nguCanhBuoc1,
+  nhatKyViec, noiNhatKy, pdfMoiOcrLai, sauNhatKy, sha256Tep, sheetPhanLoai, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc0, thanBuoc1,
   thoiGian, type NhatKyViec,
   tinhTrangOcr, viecBuoc1DangChay, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
   type ViecTho } from '../src/components/may_tho/may-tho'
@@ -168,6 +168,13 @@ describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
     expect(((await luuDaLam(5, 'dau_vao/excel/Bieu 1.xlsx', 'X').catch(x => x)) as LoiApi).loi).toContain('không có sheet')
     expect(cauLuuDaLam('Bieu 1.xlsx', '')).toMatch(/^Lưu Bieu 1\.xlsx làm danh sách đã làm của địa bàn trên máy chủ\. Danh sách dùng chung/)
     expect(cauLuuDaLam('Moi.xlsx', 'Bieu 1.xlsx')).toContain('— thay danh sách đang có (Bieu 1.xlsx).')
+  })
+
+  it('Bước 1: Mở danh sách phân loại — POST mã phiên, nhận link Google Sheet; đường dẫn file khớp cây tệp máy chủ', async () => {
+    const goi = datFetch(() => json({ url: 'https://docs.google.com/spreadsheets/d/abc/edit' }))
+    expect((await sheetPhanLoai(5, 'phien_a')).url).toBe('https://docs.google.com/spreadsheets/d/abc/edit')
+    expect(goi[0]).toMatchObject({ duong: '/api/v1/dia-ban/5/buoc-1/google-sheet', method: 'POST', than: { dot: 'phien_a' } })
+    expect(duongPhanLoai('phien_a')).toBe('dot/phien_a/phan_loai/PHAN_LOAI_DAT.xlsx')
   })
 
   it('tải Excel trùng tên file đã có trên máy chủ (so NFC) → tên các file sẽ bị thay', () => {
