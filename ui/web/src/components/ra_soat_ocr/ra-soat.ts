@@ -129,6 +129,27 @@ export function cDongDon(maXa: string, o: Record<string, string>): string {
   return xa && to && thua ? `CHUACOGIAY_${xa}_${to}_${thua}` : ''
 }
 
+// ---- Nguồn gốc theo loại đất (21/11/2026, người dùng: "nếu user chọn loại đất là ONT thì tự động chọn Nguồn gốc là Nhà nước công nhận
+// quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất"): đổi Z / AE / AJ sang đất ở (ONT, ODT) → AB / AG / AL cùng cặp theo
+// đúng quy tắc máy (ocr/validate.nguon_goc): GCN cấp trước 10/12/2009 (sổ đỏ) "Công nhận QSDĐ…", còn lại (sổ hồng, dòng đơn không có D)
+// "Nhà nước công nhận…". Loại đất khác: không đổi nguồn gốc.
+export const CAP_NGUON_GOC: Record<string, string> = { Z: 'AB', AE: 'AG', AJ: 'AL' }
+const NGAY_SO_HONG = '2009-12-10'
+export function nguonGocDatO(loai: string | undefined, d: string | undefined): string {
+  const ma = String(loai ?? '').trim().toUpperCase().split('+')[0]!.trim()
+  if (ma !== 'ONT' && ma !== 'ODT') return ''
+  const ngay = String(d ?? '').trim()
+  return /^\d{4}-\d{2}-\d{2}$/.test(ngay) && ngay < NGAY_SO_HONG
+    ? 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất'
+    : 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất'
+}
+/** Ô loại đất `cot` vừa đổi trên form `o` → điền ô nguồn gốc cùng cặp (đất ở); loại khác để nguyên. */
+export function capNguonGoc(o: Record<string, string>, cot: string): void {
+  const ng = CAP_NGUON_GOC[cot]
+  const v = ng && nguonGocDatO(o[cot], o.D)
+  if (ng && v && ng in o) o[ng] = v
+}
+
 /** Số ô trên form khác dòng trong bảng (chưa Lưu) — kể cả trạng thái và ghi chú; 0 = rời trang không mất gì (rà soát 11/11/2026). */
 export function soOChuaLuu(nhap: NhapForm, goc: NhapForm): number {
   let n = 0
