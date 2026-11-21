@@ -87,6 +87,9 @@ def test_loc_nop_tim_khong_dau_canh_bao(so, may):
         return [r['Mã tờ-thửa'] for r in may.get(f'{URL}/dong', params=tham).json()['dong']]
     assert ma(gcn='Đã nộp') == ['1_2'] and ma(gcn='Chưa nộp') == ['1_1', '1_3']                    # D.181
     assert ma(don='Đã nộp') == ['1_3'] and ma(gcn='Chưa nộp', don='Chưa nộp') == ['1_1']           # D.182
+    # ô tích Một trong hai: đã thu ít nhất một loại hồ sơ; một ô (tất cả) thì bỏ qua
+    assert ma(gcn='Đã nộp', don='Đã nộp') == [] and ma(gcn='Đã nộp', don='Đã nộp', hoac=True) == ['1_2', '1_3']
+    assert ma(gcn='Chưa nộp', don='Chưa nộp', hoac=True) == ['1_1', '1_2', '1_3'] and ma(gcn='Đã nộp', hoac=True) == ['1_2']
     assert ma(tim='nguyen van') == ['1_1', '1_2', '1_3'] and ma(tim='ab 1') == ['1_2']             # D.183 không dấu, hoa thường
     assert ma(tim=unicodedata.normalize('NFD', 'Nguyễn')) == ['1_1', '1_2', '1_3']                  # dấu rời
     assert ma(canh_bao=True) == []                                                                 # D.184

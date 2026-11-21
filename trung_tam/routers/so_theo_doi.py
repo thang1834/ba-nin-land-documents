@@ -80,7 +80,7 @@ def _loc(gia_tri, truong):
 
 @router.get('/dia-ban/{id_}/so-theo-doi')
 def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', max_length=200), gcn: str = '', don: str = '',
-                canh_bao: bool = False, sap: str = Query('', max_length=200), giam: bool = False, theo: str = '',
+                canh_bao: bool = False, hoac: bool = False, sap: str = Query('', max_length=200), giam: bool = False, theo: str = '',
                 thon: str = Query('', max_length=200), bo_qua: int = Query(0, ge=0), gioi_han: int = Query(100, ge=1, le=500), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     if phien.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
@@ -112,7 +112,7 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
         if thon and thon not in [n['ten'] for n in chung['nhom_thon']]:
             raise LoiApi(422, DU_LIEU_SAI, f'Không có "{thon}" trong danh sách {TT.TEN_THEO[theo]}.', truong='thon')
         loc = pt.loc(theo, thon) if thon else None
-    tong, ds = TD.doc(phien, id_, tab, tim, _loc(gcn, 'gcn'), _loc(don, 'don'), bo_qua, gioi_han, sap, giam, canh_bao, loc)
+    tong, ds = TD.doc(phien, id_, tab, tim, _loc(gcn, 'gcn'), _loc(don, 'don'), bo_qua, gioi_han, sap, giam, canh_bao, loc, hoac)
     return {**chung, 'tab': tab, 'tong': tong, 'dong': TD.gan_mo(phien, id_, [TD.ra_dong(b) for b in ds])}
 
 
