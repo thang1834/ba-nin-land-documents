@@ -311,7 +311,7 @@ const moPhanLoai = useHanhDong(async () => {
 })
 const hopChiaSe = ref(false)
 const MO_TA_CHIA_SE = 'Người được chia sẻ mở link bằng Gmail của mình và chỉ xem được danh sách phân loại của phiên này: file Bước 1, '
-  + 'Tên chủ / Ghi chú / Thông tin chủ đã quy chủ tô vàng, tab Quy chủ trên bản đồ. Google Sheet tự cập nhật vài phút một lần; link không đổi.'
+  + 'Tên chủ / Ghi chú / Thông tin chủ đã quy chủ chữ đỏ đậm, thửa đã có hồ sơ vàng cả dòng, tab Quy chủ trên bản đồ. Google Sheet tự cập nhật vài phút một lần; link không đổi.'
 function sauViec(v: ViecTho) {
   if (v.loai !== 'buoc_1') return                    // Bước 2 ghi vào sổ theo dõi trong CSDL, không đổi file của phiên
   void nap()
@@ -463,7 +463,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
             <UButton label="▶ Chạy" color="primary" size="lg" :disabled="!!lyDoKhoaBuoc" :loading="dangGui" @click="chay" />
           </UTooltip>
           <UTooltip v-if="buoc === 1 && coPhanLoai"
-                    :text="`PHAN_LOAI_DAT.xlsx của phiên ${dot}, ô đã quy chủ tô vàng — mở trên Google Sheets (chỉ xem, tự cập nhật vài phút một lần)`">
+                    :text="`PHAN_LOAI_DAT.xlsx của phiên ${dot} — quy chủ chữ đỏ, thửa đã có hồ sơ vàng cả dòng — mở trên Google Sheets (chỉ xem, tự cập nhật vài phút một lần)`">
             <UButton label="Mở danh sách phân loại" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" size="lg"
                      :loading="moPhanLoai.dang.value" @click="moPhanLoai.chay()" />
           </UTooltip>

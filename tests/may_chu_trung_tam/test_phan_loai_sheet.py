@@ -16,7 +16,7 @@ from trung_tam import tep_dia_ban as TDB
 
 from .test_buoc_2 import kho  # noqa: F401 — fixture dùng chung
 
-COT = ['STT', 'Mã tờ-thửa', 'TDP', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ', 'Ghi chú', 'Tên chủ']
+COT = ['STT', 'Mã tờ-thửa', 'TDP', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ', 'Ghi chú', 'Tên chủ', 'Tên hồ sơ']
 
 
 def _xlsx(theo_sheet):
@@ -29,7 +29,7 @@ def _xlsx(theo_sheet):
         ws.append(COT)
         for i, (ma, ttc, tc) in enumerate(ds, 1):
             to, thua = ma.split('_')
-            ws.append([i, ma, 'TDP A', int(to), int(thua), ttc, None, tc])
+            ws.append([i, ma, 'TDP A', int(to), int(thua), ttc, None, tc, None])
     b = io.BytesIO()
     wb.save(b)
     return b.getvalue()
@@ -45,14 +45,17 @@ def _dua(phien, kho, db, tmp_path, dot, theo_sheet):  # noqa: F811
 
 
 def _doc(b):
-    """{sheet: {mã: {cột: (giá trị, tô vàng?)}}} của một bản xlsx."""
+    """{sheet: {mã: {cột: (giá trị, chữ đỏ đậm của ô quy chủ?)}}} của một bản xlsx; khóa '_vang' của dòng: cả dòng nền vàng (đã có hồ
+    sơ)?"""
     wb = openpyxl.load_workbook(io.BytesIO(b))
     out = {}
     for ws in wb.worksheets:
         hang = list(ws.iter_rows())
         dau = 1 if ws.title == PLP.TAB_QUY_CHU else 2
         ten = [c.value for c in hang[dau - 1]]
-        out[ws.title] = {r[ten.index('Mã tờ-thửa')].value: {t: (o.value, o.fill.fgColor.rgb == '00FFF2CC') for t, o in zip(ten, r) if t}
+        out[ws.title] = {r[ten.index('Mã tờ-thửa')].value: {**{t: (o.value, bool(o.font.bold) and o.font.color is not None
+                                                                         and str(o.font.color.rgb).endswith('C00000')) for t, o in zip(ten, r) if t},
+                                                             '_vang': all(o.fill.fgColor.rgb == '00FFF2CC' for o, t in zip(r, ten) if t)}
                          for r in hang[dau:]}
     return out
 
@@ -86,12 +89,15 @@ def test_phu_quy_chu_len_file(tmp_path):
     can = {'1_2': {'Tên chủ': 'Chủ Giả Mới', 'Ghi chú': '=ghi chú', 'Thời điểm': '2026-11-21 09:00:00'},
            '1_3': {'Tên chủ': 'Tên Đúng', 'Thời điểm': '2026-11-21 08:00:00'},
            '9_9': {'Tên chủ': 'Không Thấy', 'Thời điểm': ''}}
-    b, kq = PLP.phu(goc, can, {'5_5': {'Tên chủ': 'Ngoài Giả', 'Thời điểm': '2026-11-20 07:00:00'}})
-    assert kq == {'o': 6, 'thua': 2, 'thieu': 1}
+    b, kq = PLP.phu(goc, can, {'5_5': {'Tên chủ': 'Ngoài Giả', 'Thời điểm': '2026-11-20 07:00:00'}}, {'1_3': 'AB 100001; DK 2', '7_7': ''})
+    assert kq == {'o': 6, 'thua': 2, 'thieu': 1, 'ho_so': 1}
     d = _doc(b)
     assert d['TỔNG HỢP']['1_2']['Tên chủ'] == ('Chủ Giả Mới', True) and d['NN - Có chủ']['1_2']['Tên chủ'] == ('Chủ Giả Mới', True)
     assert d['NN - Có chủ']['1_2']['Ghi chú'] == ('=ghi chú', True) and d['NN - Có chủ']['1_2']['Thông tin chủ'] == ('Chủ Giả', False)
     assert d['NN - Chưa có chủ']['1_3']['Tên chủ'] == ('Tên Đúng', True)
+    # thửa đã có hồ sơ: vàng cả dòng ở mọi sheet có thửa, cột Tên hồ sơ ghi mã; thửa không có hồ sơ không tô
+    assert d['NN - Chưa có chủ']['1_3']['_vang'] and d['TỔNG HỢP']['1_3']['_vang'] and not d['TỔNG HỢP']['1_2']['_vang']
+    assert d['TỔNG HỢP']['1_3']['Tên hồ sơ'][0] == 'AB 100001; DK 2'
     tab = d[PLP.TAB_QUY_CHU]
     assert {m: v['Trong danh sách phân loại'][0] for m, v in tab.items()} == {'1_2': PLP.CO, '1_3': PLP.CO, '9_9': PLP.KHONG_THAY,
                                                                               '5_5': PLP.NGOAI}
@@ -177,6 +183,14 @@ def test_luong_nen_tao_va_cap_nhat_sheet(app_thu, db, kho, drive, phien, tmp_pat
     PLS.chay_mot_luot(app_thu)
     assert drive.so_tai_len == n + 1
     assert _doc(drive.tep[id_s]['du_lieu'])['NN - Có chủ']['1_1']['Ghi chú'] == ('Đã gặp chủ', True)
+    # hồ sơ mới của thửa vào sổ theo dõi (Bước 5 / Rà soát ghi sổ) → lượt nền sau tô vàng cả dòng, ghi mã hồ sơ
+    phien.add(M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua='1_1', thu_tu=0, da_nop_gcn=True,
+                            gia_tri={'Mã tờ-thửa': '1_1', 'Hồ sơ GCN/GT': 'AB 100001'}))
+    phien.commit()
+    PLS.chay_mot_luot(app_thu)
+    assert drive.so_tai_len == n + 2
+    dong = _doc(drive.tep[id_s]['du_lieu'])['NN - Có chủ']['1_1']
+    assert dong['_vang'] and dong['Tên hồ sơ'][0] == 'AB 100001' and dong['Ghi chú'] == ('Đã gặp chủ', True)
     # chưa nối Drive → không làm gì
     app_thu.state.drive_kho = None
     assert PLS.chay_mot_luot(app_thu) == {}
