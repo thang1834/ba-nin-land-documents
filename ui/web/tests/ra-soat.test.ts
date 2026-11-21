@@ -1,6 +1,6 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thay phần test AppTest chỉ canh điều hướng / nhãn — 05 mục 10).
 import { describe, expect, it } from 'vitest'
-import { catNhap, cauRoiTrang, cDongDon, chiSoDong, chuanNgay, dongConNhap, dongKeId, gioiTinh, layNhap, loc, nhanDong, nhanHoSo, nhapTuDong, phanSua,
+import { capNguonGoc, catNhap, cauRoiTrang, cDongDon, chiSoDong, chuanNgay, dongConNhap, dongKeId, gioiTinh, layNhap, loc, nhanDong, nhanHoSo, nhapTuDong, phanSua,
   raSoatXong, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, toThua, ttTuPhim, type DongRs, type KhoNhap,
 } from '../src/components/ra_soat_ocr/ra-soat'
 
@@ -55,6 +55,21 @@ describe('ra-soat', () => {
     expect(soOChuaLuu({ ...goc, o: { ...goc.o, H: 'NGUYỄN VĂN B', U: '' } }, goc)).toBe(1)   // chỉ ô đổi thật; U rỗng = rỗng
     expect(soOChuaLuu({ o: { ...goc.o }, tt: 'Đã kiểm', gc: 'xem lại' }, goc)).toBe(2)       // trạng thái + ghi chú cũng là ô chưa lưu
     expect(soOChuaLuu({ o: { ...goc.o, H: 'X' }, tt: 'Loại bỏ', gc: '' }, goc)).toBe(2)
+  })
+
+  it('đổi loại đất sang đất ở → nguồn gốc cùng cặp tự chọn theo ngày cấp D (21/11/2026)', () => {
+    const HONG = 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất'
+    const DO = 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất'
+    const o: Record<string, string> = { Z: 'ont', AB: '', AE: 'CLN', AG: 'x', AJ: 'ODT+CLN', AL: '' }
+    capNguonGoc(o, 'Z'); capNguonGoc(o, 'AE'); capNguonGoc(o, 'AJ')
+    expect([o.AB, o.AG, o.AL]).toEqual([HONG, 'x', HONG])                 // dòng đơn (không có D): sổ hồng; CLN để nguyên
+    const g: Record<string, string> = { D: '2005-03-01', Z: 'ONT', AB: '' }
+    capNguonGoc(g, 'Z')
+    expect(g.AB).toBe(DO)                                                  // GCN cấp trước 10/12/2009
+    const h: Record<string, string> = { ...g, D: '2009-12-10' }
+    capNguonGoc(h, 'Z')
+    expect(h.AB).toBe(HONG)                                                // từ 10/12/2009: sổ hồng
+    const k: Record<string, string> = { Z: 'ONT' }; capNguonGoc(k, 'Z'); expect(k).toEqual({ Z: 'ONT' })   // form không có ô AB
   })
 
   it('ô X mặc định thôn của phiên: dòng Chưa kiểm mà X không đúng thôn nào trong danh sách (21/11/2026)', () => {
