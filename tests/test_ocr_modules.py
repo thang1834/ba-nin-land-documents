@@ -629,6 +629,41 @@ def test_gcn_2003_bang_khong_so_to_thua_va_rt_s():
     assert {(x['Z'], x['AA'], x['AE'], x['AF']) for x in rows2} == {('ONT', 400.0, 'CLN', 536.0)}
 
 
+BANG_2003 = 'Hộ ông (bà): Nguyễn Văn Nam\nSố tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm\n'
+
+
+def test_gcn_2003_to_thua_viet_tay_o_phan_ghi_them():
+    """Phiên Tam Kiều 21/11/2026: cột tờ/thửa gạch, số tờ/thửa viết tay ở Phần ghi thêm → T/U lấy theo đó; dòng Vườn kế tiếp không ghi
+    gì là cùng thửa (Z/AE của một thửa); ghi chú trích nguyên văn chữ đã dùng, kể cả "+369"."""
+    p = page_from_text(BANG_2003 + '– | – | 360 | T | lâu dài | Tờ 114 TH 59\n– | – | 480 | Vườn | lâu dài |\n'
+                       'Ngày 8 tháng 11 năm 2000\n', file='Q 889817-GCN.pdf')
+    rows, issues = validate.build_rows('Q 889817', [], [], extract.parse_gcn_pages([p], 'Q 889817'),
+                                       {'GCN': ['a'], 'GT': [], '_gt_pages': 0})
+    assert [(r['T'], r['U'], r['W'], r['Z'], r['AA'], r['AE'], r['AF']) for r in rows] == [
+        ('114', '59', '59', 'ONT', 360.0, 'CLN', 480.0)]
+    assert any('tờ 114 / thửa 59 lấy theo chữ "Tờ 114 TH 59"' in i for i in issues)
+    assert not any('không ghi số tờ/thửa' in i for i in issues)
+    p2 = page_from_text(BANG_2003 + 'Kiệu Đông | - | 2254 | RTS | 12/2046 | Tờ 57 - Thửa 94\n'
+                        '– | – | 452 | lúa | 1993 đến | Tờ số 65 TH 336+369\n', file='x')
+    cert = extract.parse_gcn_pages([p2], 'AA 069004')
+    assert [(t['so_to']['value'], t['so_thua']['value']) for t in cert['thua']] == [('57', '94'), ('65', '336')]
+    assert any('"Tờ số 65 TH 336+369"' in i for i in cert['issues'])
+
+
+def test_gcn_2003_o_to_lan_ten_xu_dong():
+    """"Kiệu Đồng 68 | - 32": tên xứ đồng trước số tờ, gạch trước số thửa → T 68 / U 32 kèm ghi chú; ô tờ chỉ có chữ, thửa trống
+    → vẫn để trống như cũ."""
+    p = page_from_text(BANG_2003 + 'Kiệu Đồng 68 | - 32 | 674 | RTS | 12/2046 |\nNgày 22 tháng 12 năm 2003\n', file='x')
+    rows, issues = validate.build_rows('AA 052186', [], [], extract.parse_gcn_pages([p], 'AA 052186'),
+                                       {'GCN': ['a'], 'GT': [], '_gt_pages': 0})
+    assert (rows[0]['T'], rows[0]['U'], rows[0]['AA']) == ('68', '32', 674.0)
+    assert any('lấy theo chữ "Kiệu Đồng 68"' in i for i in issues)
+    p2 = page_from_text(BANG_2003 + 'Thôn Gốc Khế 8 | | 600 | T | lâu dài |\n', file='x')
+    cert = extract.parse_gcn_pages([p2], 'AA 1')
+    assert [(t['so_to']['value'], t['so_thua']['value']) for t in cert['thua']] == [('', '')]
+    assert any('không ghi số tờ/thửa (cột tờ ghi "Thôn Gốc Khế 8")' in i for i in cert['issues'])
+
+
 GCN_2009_BANG = (
     'GIẤY CHỨNG NHẬN QUYỀN SỬ DỤNG ĐẤT\nI. Người sử dụng đất\nHộ bà: Trương Thị Khống, CMND số 121000015\n'
     'II. Thửa đất\n1. Thửa đất:\n- Địa chỉ: xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang\n- Tổng số thửa: 3 thửa\n'
