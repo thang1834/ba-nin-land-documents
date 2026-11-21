@@ -1,25 +1,60 @@
-"""Google Sheet của danh sách phân loại một phiên Bước 1 (21/11/2026 — người dùng: "có thêm nút để mở cái danh sách phân loại ra nhé, tôi
-cần check 1 số thứ"; chốt mở trên Google Sheets).
+"""Google Sheet "Danh sách phân loại" của một phiên Bước 1, CÓ PHỦ QUY CHỦ, tự cập nhật (21/11/2026 — người dùng: "có thêm nút để mở cái
+danh sách phân loại ra nhé, tôi cần check 1 số thứ"; rồi "cách cập nhật data sheet phân loại, khi quy chủ trên bản đồ thì cũng ghi vào
+danh sách phân loại", chọn làm Sheet tự cập nhật).
 
 Danh sách phân loại = dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx trong cây tệp của địa bàn (Bước 1 trên máy chủ ghi vào — trung_tam/
-buoc_1.py). Kho tệp đưa nó lên Drive dưới tên = sha256 nên không có chỗ cố định để mở. Ở đây máy chủ giữ MỘT Google Sheet cho mỗi
-(địa bàn, phiên), cùng đường với Sheet Báo cáo ngày / Sổ theo dõi theo thôn (trung_tam/bao_cao_drive.dong_bo_chung — cùng thư mục
-`Bá Nin — báo cáo công việc`, tên `Danh sách phân loại — <xã> — <phiên>`): lần đầu tải xlsx lên thành Sheet, chạy lại Bước 1 (file đổi
-sha256) thì lần bấm sau THAY NỘI DUNG chính Sheet đó (giữ link). Sheet nhận ra bằng thuộc tính `banin_pl_<sha1(phiên)[:16]>` = id địa
-bàn (mã phiên có thể có chữ có dấu — khóa thuộc tính chỉ dùng chữ hex). Chỉ cập nhật khi có người bấm Mở, không có luồng nền."""
+buoc_1.py; Bước 1 chạy trên máy quản trị thì lệnh day_len đẩy file lên). Kho tệp đưa nó lên Drive dưới tên = sha256 nên không có chỗ cố
+định để mở. Ở đây máy chủ giữ MỘT Google Sheet cho mỗi (địa bàn, phiên), cùng đường với Sheet Báo cáo ngày / Sổ theo dõi theo thôn
+(trung_tam/bao_cao_drive.dong_bo_chung — thư mục `Bá Nin — báo cáo công việc`, tên `Danh sách phân loại — <xã> — <phiên>`), nhận ra bằng
+thuộc tính `banin_pl_<sha1(phiên)[:16]>` = id địa bàn (mã phiên có thể có chữ có dấu — khóa thuộc tính chỉ dùng chữ hex).
+
+Nội dung = file Bước 1 PHỦ quy chủ (trung_tam/phan_loai_phu.py, chạy ở tiến trình riêng): Tên chủ / Ghi chú / Thông tin chủ mới nhất của
+từng thửa — quy chủ trên bản đồ máy chủ (quy_chu_sua), nhật ký quy chủ của máy quản trị đã đẩy (quy_chu_thua), phần trang Nhập đơn tự điền
+— ghép theo từng cột, lúc sửa mới hơn thắng (ban_do.ghep_quy_chu, như trang Bản đồ); quy chủ mang TDP khác TDP của phiên thì bỏ (như
+quy_chu.moi_nhat của chế độ máy). Ô có quy chủ tô vàng, thêm tab "Quy chủ trên bản đồ". File Bước 1 trong kho tệp KHÔNG bị sửa: chạy lại
+Bước 1 thì bản phủ dựng lại từ file mới, quy chủ vẫn giữ (nằm ở CSDL).
+
+Khi nào cập nhật: dấu = sha256 file + quy chủ đang áp (dau); dấu đổi mới dựng lại + tải lên (thay nội dung chính Sheet đó, giữ link).
+- Luồng nền bat_dau(): mỗi CHU_KY giây, cho phiên Bước 1 mới nhất của từng TDP (bảng phan_loai_thua) CÓ file trong cây tệp — chưa có
+  Sheet thì tạo luôn — và các phiên đã có người bấm Mở trong tiến trình này.
+- Nút Mở danh sách phân loại (POST /dia-ban/{id}/buoc-1/google-sheet): đồng bộ ngay rồi trả link.
+- Nút Tải về của file này ở trang Chạy bước Excel (GET …/tep/tai?phu_quy_chu=true): cùng bản phủ (ban_phu)."""
 
 import hashlib
+import json
+import logging
+import subprocess
+import sys
+import tempfile
+import threading
+import time
 from pathlib import Path
 
+from sqlalchemy import select
+
+from trung_tam import ban_do as BDT
 from trung_tam import bao_cao_drive as BCD
 from trung_tam import buoc_2
+from trung_tam import mo_hinh as M
+from trung_tam import tep_dia_ban as TDB
 
-_nho = {}                       # khóa thuộc tính của phiên → {id địa bàn: (id Sheet, sha256 bản đã đưa lên)}
+LOG = logging.getLogger(__name__)
+PHIEN_BAN = 1                   # đổi cách phủ (cột, tab, màu) thì tăng: mọi Sheet được dựng lại ở lượt sau
+CHU_KY = 300                    # giây giữa hai lượt đồng bộ nền
+HAN_PHU_GIAY = 900              # tiến trình phủ quá lâu (file rất lớn, máy quá tải) → bỏ lượt này
+GOC = Path(__file__).resolve().parent.parent
+
+_nho = {}                       # khóa thuộc tính của phiên → {id địa bàn: (id Sheet, dấu bản đã đưa lên)}
+_ban = {}                       # (id địa bàn, phiên) → (dấu, bytes xlsx đã phủ) — bản gần nhất, khỏi phủ lại khi không đổi
+_da_mo = set()                  # (id địa bàn, phiên) đã có người bấm Mở — luồng nền đồng bộ thêm các phiên này
+_khoa = threading.Lock()
 
 
 def quen():
-    """Bỏ mọi id đã nhớ (test)."""
+    """Bỏ mọi thứ đã nhớ (test)."""
     _nho.clear()
+    _ban.clear()
+    _da_mo.clear()
 
 
 def khoa(dot):
@@ -35,9 +70,117 @@ def duong(dot):
     return buoc_2.duong_nguon(dot)
 
 
-def dong_bo(dr, kho, db, dot, sha256):
-    """Sheet danh sách phân loại phiên `dot` của địa bàn `db` mang đúng nội dung xlsx `sha256` (tệp trong kho tệp) → id Sheet. Đã đúng
-    thì không tải lại."""
-    k = khoa(dot)
-    return BCD.dong_bo_chung(dr, _nho.setdefault(k, {}), k, db.id, ten(db.ten_xa, dot), sha256,
-                             lambda: Path(kho.mo(sha256)).read_bytes())
+# ------------------------------------------------------------------------------------------------------------ quy chủ
+def tdp_cua(phien, db_id, dot):
+    """TDP của phiên Bước 1 trong bảng phan_loai_thua ('' khi phiên không còn ở đó / chưa gắn TDP → không lọc quy chủ theo TDP)."""
+    return phien.execute(select(M.PhanLoaiThua.tdp).where(M.PhanLoaiThua.dia_ban_id == db_id, M.PhanLoaiThua.phien == dot)
+                         .limit(1)).scalar_one_or_none() or ''
+
+
+def quy_chu(phien, db_id, tdp=''):
+    """(can, ngoai): quy chủ của địa bàn đang áp — {mã: {cột của COT_QUY_CHU: giá trị, 'Thời điểm': lúc sửa cuối}} cho thửa trong danh
+    sách phân loại (lọc theo `tdp` như quy_chu.moi_nhat: quy chủ chưa gắn TDP coi là khớp) và cho thửa ngoài danh sách."""
+    _, cfg, _ = BDT.loi()
+    qt = dict(phien.execute(select(M.QuyChuThua.ma_to_thua, M.QuyChuThua.gia_tri).where(M.QuyChuThua.dia_ban_id == db_id)).all())
+    qs = dict(phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri).where(M.QuyChuSua.dia_ban_id == db_id)).all())
+    k = cfg.chuan_tdp(tdp) if tdp else ''
+
+    def gon(d):
+        return {**{c: str(d[c] or '') for c in BDT.COT_QUY_CHU if c in d}, 'Thời điểm': str(d.get('Thời điểm') or '')}
+    can = {ma: gon(d) for ma, d in BDT.ghep_quy_chu(qt, qs).items()
+           if not k or not d.get('TDP') or cfg.chuan_tdp(d['TDP']) == k}
+    return can, {ma: gon(d) for ma, d in BDT.ghep_quy_chu(qt, qs, ngoai=True).items()}
+
+
+def dau(sha256, can, ngoai):
+    """Dấu của bản phủ: file Bước 1 + quy chủ đang áp + cách phủ."""
+    return hashlib.sha256(json.dumps([PHIEN_BAN, sha256, can, ngoai], ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
+
+
+# ------------------------------------------------------------------------------------------------------------ dựng bản phủ
+def _phu(kho, sha256, can, ngoai):
+    """bytes xlsx đã phủ — chạy trung_tam.phan_loai_phu ở tiến trình riêng (không giữ GIL của tiến trình API)."""
+    with tempfile.TemporaryDirectory(prefix='banin_pl_') as t:
+        qc, ra = Path(t) / 'quy_chu.json', Path(t) / 'ra.xlsx'
+        qc.write_text(json.dumps({'can': can, 'ngoai': ngoai}, ensure_ascii=False), encoding='utf-8')
+        r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'trung_tam.phan_loai_phu', str(kho.mo(sha256)), str(qc), str(ra)],
+                           cwd=GOC, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=HAN_PHU_GIAY)
+        if r.returncode != 0:
+            raise RuntimeError(f'Phủ quy chủ lên danh sách phân loại hỏng: {(r.stderr or "").strip()[-800:]}')
+        return ra.read_bytes()
+
+
+def _lay_ban(kho, db_id, dot, sha256, d, can, ngoai):
+    k = (db_id, dot)
+    with _khoa:
+        c = _ban.get(k)
+    if c and c[0] == d:
+        return c[1]
+    b = _phu(kho, sha256, can, ngoai)
+    with _khoa:
+        _ban[k] = (d, b)
+    return b
+
+
+def ban_phu(kho, phien, db, dot, sha256):
+    """bytes xlsx danh sách phân loại của phiên đã phủ quy chủ (nút Tải về)."""
+    can, ngoai = quy_chu(phien, db.id, tdp_cua(phien, db.id, dot))
+    return _lay_ban(kho, db.id, dot, sha256, dau(sha256, can, ngoai), can, ngoai)
+
+
+# ------------------------------------------------------------------------------------------------------------ đồng bộ
+def dong_bo(dr, kho, phien, db, dot, sha256):
+    """Sheet danh sách phân loại phiên `dot` của địa bàn `db` mang đúng file `sha256` (tệp trong kho tệp) phủ quy chủ hiện có → id
+    Sheet. Đã đúng thì không dựng, không tải lại."""
+    can, ngoai = quy_chu(phien, db.id, tdp_cua(phien, db.id, dot))
+    d, k = dau(sha256, can, ngoai), khoa(dot)
+    return BCD.dong_bo_chung(dr, _nho.setdefault(k, {}), k, db.id, ten(db.ten_xa, dot), d,
+                             lambda: _lay_ban(kho, db.id, dot, sha256, d, can, ngoai))
+
+
+def da_mo(db_id, dot):
+    """Ghi nhớ phiên vừa có người bấm Mở — luồng nền giữ Sheet đó theo kịp quy chủ."""
+    with _khoa:
+        _da_mo.add((db_id, dot))
+
+
+def cac_phien(phien):
+    """[(id địa bàn, phiên)] luồng nền đồng bộ: phiên Bước 1 mới nhất của từng TDP (phan_loai_thua) + các phiên đã có người bấm Mở."""
+    ds = {(d, p) for d, p in phien.execute(select(M.PhanLoaiThua.dia_ban_id, M.PhanLoaiThua.phien).distinct()).all() if p}
+    with _khoa:
+        ds |= _da_mo
+    return sorted(ds)
+
+
+def chay_mot_luot(app):
+    """Đồng bộ mọi phiên của cac_phien có file trong cây tệp (chưa có Sheet thì tạo). Lỗi của một phiên không chặn phiên sau →
+    {(id địa bàn, phiên): id Sheet | None}."""
+    if getattr(app.state, 'drive_kho', None) is None or getattr(app.state, 'kho_tep', None) is None:
+        return {}
+    dr, kho = app.state.drive_kho(), app.state.kho_tep
+    with app.state.nha_may_phien() as phien:
+        ds = cac_phien(phien)
+    out = {}
+    for db_id, dot in ds:
+        try:
+            with app.state.nha_may_phien() as phien:
+                db, r = phien.get(M.DiaBan, db_id), TDB.mot(phien, db_id, duong(dot))
+                out[(db_id, dot)] = dong_bo(dr, kho, phien, db, dot, r[1]) if db is not None and r is not None else None
+        except Exception:                       # Drive chậm / token hết hiệu lực / file hỏng: lượt sau thử lại
+            LOG.warning('Không đưa được danh sách phân loại %s của địa bàn %s lên Google Sheet', dot, db_id, exc_info=True)
+            out[(db_id, dot)] = None
+    return out
+
+
+def _vong(app):
+    while True:
+        time.sleep(CHU_KY)
+        try:
+            chay_mot_luot(app)
+        except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
+            LOG.exception('Danh sách phân loại: lượt đồng bộ Google Sheet hỏng')
+
+
+def bat_dau(app):
+    """Bật luồng nền đồng bộ (daemon: tắt theo tiến trình)."""
+    threading.Thread(target=_vong, args=(app,), name='phan_loai_sheet', daemon=True).start()

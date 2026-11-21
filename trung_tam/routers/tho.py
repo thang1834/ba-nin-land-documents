@@ -56,7 +56,8 @@ PUT  /api/v1/dia-ban/{id}/ban-do/dgn          quản trị viên — {bo, tep: [
                                                đã tải lên địa bàn này theo sha256, trang Quản trị → Bộ bản đồ); bộ chưa có → 422, thiếu
                                                tệp → 409
 GET  /api/v1/dia-ban/{id}/tep?tien_to=         quyền xem — cây tệp của địa bàn (trung_tam/tep_dia_ban.py)
-GET  /api/v1/dia-ban/{id}/tep/tai?duong=       quyền xem — tải một file của cây tệp
+GET  /api/v1/dia-ban/{id}/tep/tai?duong=&phu_quy_chu=   quyền xem — tải một file của cây tệp; phu_quy_chu=true với danh sách phân
+                                               loại dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx → bản đã phủ quy chủ (trung_tam/phan_loai_sheet.py)
 PUT  /api/v1/dia-ban/{id}/tep-excel?ten=       quyền sửa — thân = file Excel TDP → cây tệp dau_vao/excel/<ten> (đầu vào Bước 1 trên máy chủ,
                                                trang Chạy bước Excel tải lên); trùng tên thì thay
 POST /api/v1/dia-ban/{id}/buoc-1               quyền sửa — {kieu?, dot, moi?, cu?, da_xu_ly?, da_xu_ly_sheet?, tdp?, loc_chu?, da_lam_dia_ban?,
@@ -73,8 +74,12 @@ POST /api/v1/dia-ban/{id}/buoc-0               quyền sửa — {dot, moi, cu?,
                                                (luồng Excel) chạy NGAY trên máy chủ (vùng tạm, scripts/0_kiem_tra.py không đổi — may_tho.
                                                kiem_buoc_0), không qua máy thợ, không ghi gì; lựa chọn sai → 422 như buoc-1
 POST /api/v1/dia-ban/{id}/buoc-1/google-sheet  quyền xem — {dot} → {url}: Google Sheet cố định của danh sách phân loại phiên đó (bản
-                                               PHAN_LOAI_DAT.xlsx đang có, trung_tam/phan_loai_sheet.py), Gmail người bấm được quyền xem;
-                                               phiên chưa có danh sách → 404 chua_co_phan_loai; chưa nối Drive → 503 chua_co_drive"""
+                                               PHAN_LOAI_DAT.xlsx đang có PHỦ quy chủ, tự cập nhật 5 phút một lần — trung_tam/
+                                               phan_loai_sheet.py), Gmail người bấm được quyền xem; phiên chưa có danh sách → 404
+                                               chua_co_phan_loai; chưa nối Drive → 503 chua_co_drive
+GET    /api/v1/dia-ban/{id}/buoc-1/google-sheet/chia-se?dot=          quyền sửa — {url, nguoi: [{email, vai}]}
+POST   /api/v1/dia-ban/{id}/buoc-1/google-sheet/chia-se?dot=          quyền sửa — {email} → cho Gmail quyền xem Sheet (Google gửi thư)
+DELETE /api/v1/dia-ban/{id}/buoc-1/google-sheet/chia-se?dot=&email=   quyền sửa — bỏ quyền xem của Gmail"""
 
 import hashlib
 import re
@@ -88,7 +93,7 @@ from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
-from starlette.responses import FileResponse
+from starlette.responses import FileResponse, Response
 
 from trung_tam import dong_bo
 from trung_tam import ho_so_quet as HQ
@@ -516,15 +521,26 @@ def cay_tep(id_: int, tien_to: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Se
     return [{'duong': d, **x} for d, x in TDB.doc(phien, id_, tien_to).items()]
 
 
+PHAN_LOAI_RE = re.compile(r'^dot/([^/]+)/phan_loai/PHAN_LOAI_DAT\.xlsx$')
+
+
 @router.get('/dia-ban/{id_}/tep/tai')
-def tai_tep_dia_ban(id_: int, duong: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def tai_tep_dia_ban(id_: int, duong: str, request: Request, phu_quy_chu: bool = False, ai: NguoiHienTai = DANG_NHAP,
+                    phien: Session = PHIEN):
+    """Tải một file của cây tệp. phu_quy_chu=true với danh sách phân loại của một phiên → bản phủ quy chủ (như Google Sheet của phiên)."""
     from trung_tam import tep_dia_ban as TDB
-    _dia_ban(phien, id_)
+    db = _dia_ban(phien, id_)
     kiem_quyen(phien, ai, id_, 'xem')
     r = TDB.mot(phien, id_, duong)
     if r is None:
         raise LoiApi(404, KHONG_CO, 'Địa bàn không có file này trên máy chủ.')
+    m = PHAN_LOAI_RE.match(r[0]) if phu_quy_chu else None
     try:
+        if m:
+            from trung_tam import phan_loai_sheet as PLS
+            b = PLS.ban_phu(_kho(request), phien, db, m.group(1), r[1])
+            return Response(b, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                            headers={'Content-Disposition': f'attachment; filename="{Path(r[0]).name}"'})
         f = _kho(request).mo(r[1])
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
@@ -602,34 +618,101 @@ class PhienVao(BaseModel):
 
 @router.post('/dia-ban/{id_}/buoc-1/google-sheet')
 def google_sheet_phan_loai(id_: int, vao: PhienVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    """Mở danh sách phân loại: Sheet cố định của phiên mang bản PHAN_LOAI_DAT.xlsx đang có, Gmail người bấm được quyền xem → {url}
-    (trung_tam/phan_loai_sheet.py)."""
+    """Mở danh sách phân loại: Sheet cố định của phiên mang bản PHAN_LOAI_DAT.xlsx đang có phủ quy chủ, Gmail người bấm được quyền xem
+    → {url} (trung_tam/phan_loai_sheet.py)."""
     from trung_tam import bao_cao_drive as BCD
     from trung_tam import nhat_ky
+    db, dot = _dia_ban(phien, id_), vao.dot.strip()
+    kiem_quyen(phien, ai, id_, 'xem')
+
+    def lam():
+        dr, id_s = _sheet_phan_loai(request, phien, db, dot)
+        return id_s, BCD.them_nguoi_xem(dr, id_s, ai.nguoi.email, gui_thu=False)
+    id_s, moi = _goi_drive_pl(lam)
+    if moi:
+        nhat_ky.ghi(phien, ai, 'them', 'phan_loai_chia_se', id_, sau={'phien': dot, 'email': ai.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
+    return {'url': BCD.url(id_s)}
+
+
+def _goi_drive_pl(ham):
+    from trung_tam.routers.tien_do_bao_cao_ngay import _goi_drive
+    return _goi_drive(ham)
+
+
+def _sheet_phan_loai(request, phien, db, dot):
+    """(DriveRest, id Sheet) của danh sách phân loại phiên `dot` — Sheet đã mang đúng bản phủ hiện có. Phiên chưa có danh sách → 404;
+    chưa nối Drive → 503."""
     from trung_tam import phan_loai_sheet as PLS
     from trung_tam import tep_dia_ban as TDB
-    from trung_tam.routers.tien_do_bao_cao_ngay import _goi_drive
-    db = _dia_ban(phien, id_)
-    kiem_quyen(phien, ai, id_, 'xem')
-    dot = vao.dot.strip()
-    r = TDB.mot(phien, id_, PLS.duong(dot))
+    r = TDB.mot(phien, db.id, PLS.duong(dot))
     if r is None:
         raise LoiApi(404, 'chua_co_phan_loai', f'Phiên {dot} chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.')
     if getattr(request.app.state, 'drive_kho', None) is None:
         raise LoiApi(503, 'chua_co_drive', 'Máy chủ chưa nối Google Drive nên chưa mở được trên Google Sheets — báo quản trị viên.')
-    kho = _kho(request)
+    kho, dr = _kho(request), request.app.state.drive_kho()
+    try:
+        id_s = PLS.dong_bo(dr, kho, phien, db, dot, r[1])
+    except KhongCoTep:
+        raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có file danh sách phân loại này.') from None
+    PLS.da_mo(db.id, dot)
+    return dr, id_s
+
+
+class ChiaSePhanLoai(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+@router.get('/dia-ban/{id_}/buoc-1/google-sheet/chia-se')
+def chia_se_phan_loai(id_: int, dot: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Những Gmail xem được Google Sheet danh sách phân loại của phiên (chủ — tài khoản kho — đứng đầu) + link."""
+    from trung_tam import bao_cao_drive as BCD
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
 
     def lam():
-        dr = request.app.state.drive_kho()
-        try:
-            id_s = PLS.dong_bo(dr, kho, db, dot, r[1])
-        except KhongCoTep:
-            raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có file danh sách phân loại này.') from None
-        return id_s, BCD.them_nguoi_xem(dr, id_s, ai.nguoi.email, gui_thu=False)
-    id_s, moi = _goi_drive(lam)
-    if moi:
-        nhat_ky.ghi(phien, ai, 'them', 'phan_loai_chia_se', id_, sau={'phien': dot, 'email': ai.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
-    return {'url': BCD.url(id_s)}
+        dr, id_s = _sheet_phan_loai(request, phien, db, dot.strip())
+        return id_s, BCD.nguoi_xem(dr, id_s)
+    id_s, nguoi = _goi_drive_pl(lam)
+    return {'url': BCD.url(id_s), 'nguoi': nguoi}
+
+
+@router.post('/dia-ban/{id_}/buoc-1/google-sheet/chia-se')
+def them_chia_se_phan_loai(id_: int, dot: str, than: ChiaSePhanLoai, request: Request, ai: NguoiHienTai = DANG_NHAP,
+                           phien: Session = PHIEN):
+    """Cho một Gmail quyền XEM Google Sheet danh sách phân loại (Google gửi thư báo kèm link). Đã có quyền → không đổi gì."""
+    from trung_tam import bao_cao_drive as BCD
+    from trung_tam import nhat_ky
+    db, dot = _dia_ban(phien, id_), dot.strip()
+    kiem_quyen(phien, ai, id_, 'sua')
+    email = than.email.strip().lower()
+    if not BCD.EMAIL.match(email):
+        raise LoiApi(422, DU_LIEU_SAI, 'Địa chỉ Gmail không hợp lệ.', truong='email')
+
+    def lam():
+        dr, id_s = _sheet_phan_loai(request, phien, db, dot)
+        return BCD.them_nguoi_xem(dr, id_s, email, gui_thu=True)
+    if not _goi_drive_pl(lam):
+        return {'cau': f'{email} đã xem được Google Sheet này.'}
+    nhat_ky.ghi(phien, ai, 'them', 'phan_loai_chia_se', id_, sau={'phien': dot, 'email': email}, dia_ban_id=id_)
+    return {'cau': f'Đã chia sẻ Google Sheet cho {email} (quyền xem) — Google gửi thư kèm link tới địa chỉ này.'}
+
+
+@router.delete('/dia-ban/{id_}/buoc-1/google-sheet/chia-se')
+def bo_chia_se_phan_loai(id_: int, dot: str, email: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Bỏ quyền xem Google Sheet danh sách phân loại của một Gmail. Không có trong danh sách (hay là chủ Sheet) → 404."""
+    from trung_tam import bao_cao_drive as BCD
+    from trung_tam import nhat_ky
+    db, dot = _dia_ban(phien, id_), dot.strip()
+    kiem_quyen(phien, ai, id_, 'sua')
+    email = email.strip().lower()
+
+    def lam():
+        dr, id_s = _sheet_phan_loai(request, phien, db, dot)
+        return BCD.bo_nguoi_xem(dr, id_s, email)
+    if not _goi_drive_pl(lam):
+        raise LoiApi(404, KHONG_CO, f'{email} không có trong danh sách chia sẻ.')
+    nhat_ky.ghi(phien, ai, 'xoa', 'phan_loai_chia_se', id_, truoc={'phien': dot, 'email': email}, dia_ban_id=id_)
+    return {'cau': f'Đã bỏ quyền xem của {email}.'}
 
 
 @router.put('/tho/thong-tin')

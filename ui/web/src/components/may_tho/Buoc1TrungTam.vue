@@ -22,6 +22,8 @@
 // "⬆ Tải Excel TDP từ máy này lên máy chủ" như khung tải lên kho của trang trên máy (mở sẵn khi máy chủ chưa có file). Bảng việc và bảng
 // Kết quả phiên (tải về) giữ dưới khung — bản web không có thư mục dot/ để mở.
 // 21/11/2026 — nút "Mở danh sách phân loại" cạnh ▶ Chạy (Bước 1, phiên đã có PHAN_LOAI_DAT.xlsx): mở bản Google Sheet của phiên.
+// Cùng ngày (người dùng: "khi quy chủ trên bản đồ thì cũng ghi vào danh sách phân loại"): Sheet là file Bước 1 PHỦ quy chủ, tự cập nhật
+// 5 phút một lần (trung_tam/phan_loai_sheet.py); nút Chia sẻ (hộp so_theo_doi/ChiaSeSheet.vue); Tải về file đó cũng là bản phủ.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -41,10 +43,11 @@ import { KHAC, MOI, NONE } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
 import KetQuaBuoc0 from './KetQuaBuoc0.vue'
 import KetQuaBuoc1 from './KetQuaBuoc1.vue'
-import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, kiemTraBuoc0, luuDaLam, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, sheetPhanLoai, taiLenExcel, taiTep,
+import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, chiaSePhanLoai, kiemTraBuoc0, luuDaLam, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, sheetPhanLoai, taiLenExcel, taiTep,
   THU_MUC_EXCEL, viecBuoc1DangChay, viecBuoc1GanNhat, xepBuoc1, type KetQuaBuoc0 as KqBuoc0, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
 import ViecDangChay from './ViecDangChay.vue'
 import ViecMayTho from './ViecMayTho.vue'
+import ChiaSeSheet from '../so_theo_doi/ChiaSeSheet.vue'
 
 const props = defineProps<{ diaBanId: number }>()
 
@@ -282,7 +285,7 @@ const dangTaiVe = ref('')
 const taiVe = useHanhDong(async (t: TepCay) => {
   dangTaiVe.value = t.duong
   try {
-    luuVe(await taiTep(props.diaBanId, t.duong), t.duong.split('/').pop()!)
+    luuVe(await taiTep(props.diaBanId, t.duong, t.duong === duongPhanLoai(dot.value)), t.duong.split('/').pop()!)
   } finally {
     dangTaiVe.value = ''
   }
@@ -306,6 +309,9 @@ const moPhanLoai = useHanhDong(async () => {
     throw e
   }
 })
+const hopChiaSe = ref(false)
+const MO_TA_CHIA_SE = 'Người được chia sẻ mở link bằng Gmail của mình và chỉ xem được danh sách phân loại của phiên này: file Bước 1, '
+  + 'Tên chủ / Ghi chú / Thông tin chủ đã quy chủ tô vàng, tab Quy chủ trên bản đồ. Google Sheet tự cập nhật vài phút một lần; link không đổi.'
 function sauViec(v: ViecTho) {
   if (v.loai !== 'buoc_1') return                    // Bước 2 ghi vào sổ theo dõi trong CSDL, không đổi file của phiên
   void nap()
@@ -456,10 +462,16 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
           <UTooltip :text="lyDoKhoaBuoc || (buoc === 0 ? HELP_BUOC_0 : '')" :disabled="!lyDoKhoaBuoc && buoc !== 0">
             <UButton label="▶ Chạy" color="primary" size="lg" :disabled="!!lyDoKhoaBuoc" :loading="dangGui" @click="chay" />
           </UTooltip>
-          <UTooltip v-if="buoc === 1 && coPhanLoai" :text="`PHAN_LOAI_DAT.xlsx của phiên ${dot} — mở trên Google Sheets (chỉ xem)`">
+          <UTooltip v-if="buoc === 1 && coPhanLoai"
+                    :text="`PHAN_LOAI_DAT.xlsx của phiên ${dot}, ô đã quy chủ tô vàng — mở trên Google Sheets (chỉ xem, tự cập nhật vài phút một lần)`">
             <UButton label="Mở danh sách phân loại" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" size="lg"
                      :loading="moPhanLoai.dang.value" @click="moPhanLoai.chay()" />
           </UTooltip>
+          <UTooltip v-if="buoc === 1 && coPhanLoai" text="Cho Gmail khác xem Google Sheet danh sách phân loại của phiên">
+            <UButton label="Chia sẻ" :icon="bieuTuong('share')" color="neutral" variant="outline" size="lg" @click="hopChiaSe = true" />
+          </UTooltip>
+          <ChiaSeSheet v-if="hopChiaSe" v-model:open="hopChiaSe" :dia-ban-id="diaBanId" :nguon="chiaSePhanLoai(diaBanId, dot)"
+                       :tieu-de="`Chia sẻ danh sách phân loại ${dot} trên Google Sheets`" :mo-ta="MO_TA_CHIA_SE" />
         </div>
       </section>
 
