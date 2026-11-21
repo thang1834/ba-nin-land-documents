@@ -148,7 +148,7 @@ def test_buoc5_phien_ddk_xuat_theo_c_loai_5_va_so(dia_ban_tam, monkeypatch, caps
     xlsx = next(bc.glob('*.xlsx'))
     assert xlsx.name.startswith('BaoCao_ThuThap_OCR_an_duc_ddk_'), xlsx.name
     ws = openpyxl.load_workbook(xlsx)['BIEU 01']
-    assert [ws[f'{c}5'].value for c in ('B', 'C', 'D', 'T', 'U', 'V', 'AY')] == ['01234', MA, None, '23', '67', None, 'Loại 5']
+    assert [ws[f'{c}5'].value for c in ('B', 'C', 'D', 'T', 'U', 'V', 'AY')] == ['01234', MA, None, '23', '67', '23', 'Loại 5']   # V = T của đơn (21/11/2026)
     assert ws['C6'].value == 'CHUACOGIAY_01234_23_68' and ws['AY6'].value == 'Loại 5' and ws['Z6'].value == 'BHK'
     dv_ay = next(dv for dv in ws.data_validations.dataValidation if 'AY5' in str(dv.sqref))
     assert '$A$56:$A$60' in dv_ay.formula1                                                   # Loại 1–5
