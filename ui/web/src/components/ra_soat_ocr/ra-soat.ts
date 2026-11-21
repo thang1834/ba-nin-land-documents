@@ -114,6 +114,11 @@ export function nhapTuDong(d: DongRs, cot: string[], x?: MacDinhX): NhapForm {
   // dòng đơn chưa kiểm: ô nguồn gốc trống mà đã có loại đất → hiện sẵn theo sổ hồng (21/11/2026); Lưu ghi giá trị đó
   if (d.la_dong_don && ttHien(d._trang_thai) === CHUA)
     for (const [z, ng] of Object.entries(CAP_NGUON_GOC)) if (ng in o && !o[ng]!.trim()) o[ng] = nguonGoc(o[z], '', true)
+  // dòng đơn chưa kiểm: V / W trống → tờ / thửa trên đơn (T / U) — đã là bản đồ địa chính (21/11/2026, như validate.ap_dung_dia_chi_bddc)
+  if (d.la_dong_don && ttHien(d._trang_thai) === CHUA && 'V' in o && 'W' in o && !o.V!.trim() && !o.W!.trim()) {
+    o.V = soToThua(o.T)
+    o.W = soToThua(o.U)
+  }
   return { o, tt: ttHien(d._trang_thai), gc: d._ghi_chu_kiem }
 }
 
@@ -125,6 +130,15 @@ function soToThua(v: string | undefined): string {
   const s = String(v ?? '').trim()
   const m = /^(\d{1,5})([a-zA-Z]?)$/.exec(s)
   return m && Number(m[1]) ? s : ''
+}
+/** Dòng đơn: sửa T (U) mà V (W) đang trống hay đang chép đúng T (U) cũ → V (W) theo giá trị mới (21/11/2026 — V/W của đơn là tờ / thửa
+ *  trên đơn; không theo thì C, tính từ V/W trước, sẽ lệch). */
+export const VW_THEO_TU: Record<string, string> = { T: 'V', U: 'W' }
+export function vwTheoTu(o: Record<string, string>, cot: string, cu: string): void {
+  const vw = VW_THEO_TU[cot]
+  if (!vw || !(vw in o)) return
+  const hien = String(o[vw] ?? '').trim()
+  if (!hien || hien === soToThua(cu)) o[vw] = soToThua(o[cot])
 }
 export function cDongDon(maXa: string, o: Record<string, string>): string {
   const xa = maXa.trim()

@@ -33,7 +33,7 @@ import { nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../components/ra_soat_
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import LuoiHoSo, { type CotLuoi } from '../components/ra_soat_ocr/LuoiHoSo.vue'
-import { CAP_NGUON_GOC, capNguonGoc, catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
+import { CAP_NGUON_GOC, capNguonGoc, VW_THEO_TU, vwTheoTu, catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
   phanSua, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, ttTuPhim, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
@@ -305,6 +305,12 @@ watch([khoaNhap, () => COT_LOAI.map(c => nhap.value.o[c] ?? '')], ([k, s], [kc, 
   if (!k || k !== kc || k !== khoaDangNhap) return
   COT_LOAI.forEach((c, i) => { if (s[i] !== sc[i]) capNguonGoc(nhap.value.o, c, !!dong.value?.la_dong_don) })
 })
+// 21/11/2026: dòng đơn — sửa T / U trên form thì V / W đang chép theo đổi cùng (ra-soat.vwTheoTu); C theo sau nhờ watch ở trên
+const COT_TU = Object.keys(VW_THEO_TU)
+watch([khoaNhap, () => COT_TU.map(c => nhap.value.o[c] ?? '')], ([k, s], [kc, sc]) => {
+  if (!k || k !== kc || k !== khoaDangNhap || !dong.value?.la_dong_don) return
+  COT_TU.forEach((c, i) => { if (s[i] !== sc[i]) vwTheoTu(nhap.value.o, c, sc[i] ?? '') })
+})
 function napLaiNhap(daGui?: NhapForm, khoaGui?: string) {   // sau Lưu / ＋ / 🗑 / ↻ của chính mình: form nạp lại từ bảng (giữ chỗ cuộn)
   const truoc = nhap.value
   // 12/11/2026: form đang giữ nháp của dòng KHÁC dòng vừa gửi (bảng nạp lại làm dòng kế trượt vào, đã mở nháp của nó) → cất, không bỏ
@@ -573,7 +579,9 @@ function capC(d: DongRs, f: NhapForm) {
 }
 function datOCua(d: DongRs, cot: string, v: string) {
   const dat = (f: NhapForm) => {
+    const cu = f.o[cot] ?? ''
     if (cot === COT_TT) f.tt = v; else if (cot === COT_GC) f.gc = v; else f.o[cot] = v
+    if (d.la_dong_don && cot in VW_THEO_TU) vwTheoTu(f.o, cot, cu)
     if ((COT_TINH_C as readonly string[]).includes(cot)) capC(d, f)
     if (cot in CAP_NGUON_GOC) capNguonGoc(f.o, cot, d.la_dong_don)
   }
