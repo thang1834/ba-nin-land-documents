@@ -33,7 +33,7 @@ import { nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../components/ra_soat_
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import LuoiHoSo, { type CotLuoi } from '../components/ra_soat_ocr/LuoiHoSo.vue'
-import { catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
+import { CAP_NGUON_GOC, capNguonGoc, catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
   phanSua, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, ttTuPhim, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
@@ -298,6 +298,12 @@ watch(khoaNhap, (k, cu) => {
 // C của dòng đơn đổi ngay khi gõ V / W / T / U trên form (19/11/2026 — ra-soat.cDongDon); đổi dòng thì không tính lại (giữ C của bảng)
 watch([khoaNhap, () => COT_TINH_C.map(c => nhap.value.o[c] ?? '').join('|')], ([k, s], [kc, sc]) => {
   if (k && k === kc && s !== sc && k === khoaDangNhap && dong.value) capC(dong.value, nhap.value)
+})
+// 21/11/2026: đổi loại đất Z / AE / AJ trên form sang đất ở (ONT, ODT) → nguồn gốc cùng cặp tự chọn (ra-soat.capNguonGoc); đổi dòng thì không
+const COT_LOAI = Object.keys(CAP_NGUON_GOC)
+watch([khoaNhap, () => COT_LOAI.map(c => nhap.value.o[c] ?? '')], ([k, s], [kc, sc]) => {
+  if (!k || k !== kc || k !== khoaDangNhap) return
+  COT_LOAI.forEach((c, i) => { if (s[i] !== sc[i]) capNguonGoc(nhap.value.o, c) })
 })
 function napLaiNhap(daGui?: NhapForm, khoaGui?: string) {   // sau Lưu / ＋ / 🗑 / ↻ của chính mình: form nạp lại từ bảng (giữ chỗ cuộn)
   const truoc = nhap.value
@@ -569,6 +575,7 @@ function datOCua(d: DongRs, cot: string, v: string) {
   const dat = (f: NhapForm) => {
     if (cot === COT_TT) f.tt = v; else if (cot === COT_GC) f.gc = v; else f.o[cot] = v
     if ((COT_TINH_C as readonly string[]).includes(cot)) capC(d, f)
+    if (cot in CAP_NGUON_GOC) capNguonGoc(f.o, cot)
   }
   const k = khoaCua(d._id)
   if (k === khoaDangNhap) { dat(nhap.value); return }
