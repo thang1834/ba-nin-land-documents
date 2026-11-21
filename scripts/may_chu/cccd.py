@@ -802,6 +802,9 @@ def xoay_the(the):
     với CCCD của đơn: thẻ dọc thì quay ngang ngược chiều kim đồng hồ, rồi lộn ngược thì thêm 180° (_lon_nguoc). Trang GT của hồ sơ tiếp
     nhận (trung_tam/tiep_nhan.nhan_trang, 19/11/2026) ghi số này vào tn_trang.xoay — ảnh gốc không đổi."""
     cv2, _ = _cv()
+    k = max(THE_PX) / max(the.shape[:2])
+    if k < 0.75:                                    # 21/11/2026: trang PDF CamScanner ~2500 px — dòng MRZ ở cỡ đó vỡ thành mảnh khi tách
+        the = cv2.resize(the, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)   # nét (_dong_mrz ô 31 px), thẻ dọc bị lật ngược
     do = 0
     if the.shape[0] > the.shape[1]:
         the, do = cv2.rotate(the, cv2.ROTATE_90_COUNTERCLOCKWISE), 270

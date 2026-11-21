@@ -284,3 +284,43 @@ def test_goc_tu_do_gt_the_tren_nen_va_anh_the_da_cat():
     assert goc is not None and _gan(goc, that, (1500, 2000), 0.015)
     ok, buf = cv2.imencode('.jpg', _the_ve('sau'), [cv2.IMWRITE_JPEG_QUALITY, 92])       # app đã cắt thẻ 1012 × 638
     assert CG.goc_tu_do(buf.tobytes(), 'GT') is None
+
+
+def _trang_camscanner(mat='truoc', doc=False, rong=1250, cao=884, le=12, dai=110):
+    """Trang PDF CamScanner (nhập từ Drive 18–20/11/2026): thẻ đã cắt, kéo giãn kín bề ngang trang có lề trắng mỏng, dưới là dải trắng
+    có dòng chữ nhỏ "Được quét bằng CamScanner"; doc: trang dọc (thẻ nằm dọc). → (bytes JPEG, 4 góc thẻ tl, tr, br, bl theo điểm ảnh)."""
+    from tests.test_cccd_don import _the_ve
+    the = np.clip(_the_ve(mat) * np.float32([0.85, 0.9, 0.75]), 0, 255).astype(np.uint8)       # nền thẻ xanh nhạt (không trắng)
+    trang = np.full((cao, rong, 3), 252, np.uint8)
+    trang[le:cao - dai, le:rong - le] = cv2.resize(the, (rong - 2 * le, cao - dai - le), interpolation=cv2.INTER_AREA)
+    cv2.putText(trang, 'Duoc quet bang CamScanner', (rong - 230, cao - 40), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (90, 90, 90), 1)
+    goc = [[le, le], [rong - le, le], [rong - le, cao - dai], [le, cao - dai]]
+    if doc:
+        trang = cv2.rotate(trang, cv2.ROTATE_90_CLOCKWISE)
+        goc = [[cao - 1 - y, x] for x, y in goc]
+        goc = goc[3:] + goc[:3]                                     # vẫn bắt đầu từ góc trên trái
+        rong, cao = cao, rong
+    return _jpg(trang), goc, (rong, cao)
+
+
+@pytest.mark.parametrize('doc', [False, True])
+def test_goc_tu_do_gt_trang_camscanner_lay_ca_the(doc):
+    """Ảnh thật 21/11/2026 (S 086461): trang GT CamScanner tỉ lệ 1,41 (thẻ kéo giãn + dải trắng) không ra tỉ lệ thẻ nên máy chủ dò thẻ
+    bằng tim_the — bắt nhầm khung quanh ảnh chân dung, cắt mất nửa thẻ. Nay góc là phần trong lề trắng: cả tấm thẻ."""
+    jpg, that, co = _trang_camscanner(doc=doc)
+    goc = CG.goc_tu_do(jpg, 'GT')
+    assert goc is not None
+    x0, y0, x1, y1 = (min(g[0] for g in goc), min(g[1] for g in goc), max(g[0] for g in goc), max(g[1] for g in goc))
+    tx0, ty0, tx1, ty1 = (min(x for x, _ in that) / (co[0] - 1), min(y for _, y in that) / (co[1] - 1),
+                          max(x for x, _ in that) / (co[0] - 1), max(y for _, y in that) / (co[1] - 1))
+    assert x0 <= tx0 + 0.01 and y0 <= ty0 + 0.01 and x1 >= tx1 - 0.01 and y1 >= ty1 - 0.01       # đủ cả tấm thẻ
+    assert (x1 - x0) * (y1 - y0) <= (tx1 - tx0) * (ty1 - ty0) * 1.15                               # dư lắm là dải chữ CamScanner
+
+
+def test_the_kin_khung_bo_qua_anh_khong_phai_trang_quet():
+    """Ảnh chụp nguyên khung trên nền tối (không lề trắng), thẻ nhỏ giữa tờ giấy trắng: không phải thẻ kín khung — để tim_the dò như cũ."""
+    from tests.test_cccd_don import _chup, _the_ve
+    jpg, _ = _chup(_the_ve('sau'), nghieng=(10, -8, 7))
+    assert CG._the_kin_khung(CG.THE._giai(jpg)) is None
+    jpg, _ = _chup(_the_ve('sau'), nen=(245, 245, 245), nghieng=(0, 0, 0), van=False)
+    assert CG._the_kin_khung(CG.THE._giai(jpg)) is None

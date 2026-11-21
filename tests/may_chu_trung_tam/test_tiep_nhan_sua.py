@@ -144,6 +144,25 @@ def test_trang_gt_nguyen_khung_tu_do_the_chay_nen(may_khach, nv, dia_ban, goi_y,
     assert TN._la_the(*Image.open(io.BytesIO(hien)).size)                      # trang hiện ra là tấm thẻ đã nắn + làm rõ
 
 
+@pytest.mark.parametrize('doc', [False, True])
+def test_trang_gt_pdf_camscanner_giu_ca_the(may_khach, nv, dia_ban, kho, doc):
+    """Trang GT từ PDF CamScanner (21/11/2026, S 086461): thẻ kéo giãn kín trang + dải trắng dưới — góc tự dò là cả tấm thẻ (không
+    khung trong lòng thẻ), trang hiện ra đúng tỉ lệ thẻ, nằm ngang (trang dọc thì máy chủ đặt xoay 90 / 270)."""
+    pytest.importorskip('cv2')
+    from PIL import Image
+    import io
+    from tests.test_may_chu_cat_giay import _trang_camscanner
+    jpg, _, _ = _trang_camscanner('sau', doc=doc, rong=2500, cao=1767, le=24, dai=200)
+    hs = _tao(may_khach, nv, dia_ban.id)
+    tra = _trang(may_khach, nv, hs['id'], 'GT', op='op-cs-0001', anh=jpg).json()['trang']
+    t = _trang_hs(may_khach, nv, hs['id'], tra['id'])
+    truc = 1 if doc else 0                                                         # cạnh dài của thẻ trên trang
+    assert t['goc'] and min(g[truc] for g in t['goc']) < 0.02 and max(g[truc] for g in t['goc']) > 0.98
+    assert (t['xoay'] in (90, 270)) if doc else t['xoay'] == 0
+    hien = Image.open(io.BytesIO(may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/anh', headers=nv).content))
+    assert TN._la_the(*hien.size) and hien.size[0] > hien.size[1]
+
+
 def test_trang_gt_nen_bo_ket_qua_khi_da_chinh(may_khach, nv, dia_ban, kho, app_thu, monkeypatch):
     """Trang đã được chỉnh góc / xoay (hay bị xóa) trước khi việc nền ghi → không ghi đè."""
     pytest.importorskip('cv2')

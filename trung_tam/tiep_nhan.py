@@ -43,6 +43,7 @@ XONG = ('da_chuyen', 'huy')
 YEN_GIAY = 120                                   # hồ sơ đang chụp không nhận trang mới chừng này giây: coi như chụp xong, chuyển được
 THU_MUC_LAM_RO = '.lam_ro_gt'                    # bản làm rõ trang GT trong kho tệp (_duong_lam_ro) — tên chấm: kho_drive.tep_tren_dia bỏ qua
 LECH_THE = 0.08                                  # ảnh (đã nắn) lệch tỉ lệ thẻ 85,6 : 54 dưới 8 %: là tấm thẻ đã cắt (_la_the)
+LECH_THE_GOC = 0.25                              # trang GT có góc, ảnh nắn lệch tỉ lệ thẻ dưới 25 %: thẻ bị kéo giãn — đưa về tỉ lệ thẻ (_the_bgr)
 
 
 def loi():
@@ -611,12 +612,17 @@ def _duong_lam_ro(kho, sha, goc):
 
 
 def _the_bgr(du_lieu, goc):
-    """Ảnh trang (nắn theo goc nếu có) → mảng BGR khi ra tỉ lệ tấm thẻ, không thì None."""
+    """Ảnh trang (nắn theo goc nếu có) → mảng BGR khi ra tỉ lệ tấm thẻ, không thì None. Có góc (khung là tấm thẻ) mà ảnh nắn lệch tỉ lệ
+    thẻ dưới LECH_THE_GOC (21/11/2026: PDF CamScanner kéo giãn thẻ cho vừa trang — cat_giay._the_kin_khung) thì co về đúng tỉ lệ thẻ,
+    giữ cạnh dài, để xét chiều (cccd.xoay_the) và làm rõ như thẻ chụp."""
     import numpy as np
     from PIL import Image
     im = Image.open(io.BytesIO(du_lieu)).convert('RGB')
     if goc:
         im = mod('nan').nan(im, goc)
+        w, h = im.size
+        if not _la_the(w, h) and abs(max(w, h) / min(w, h) / (85.6 / 54) - 1) < LECH_THE_GOC:
+            im = im.resize((w, round(w * 54 / 85.6)) if w >= h else (round(h * 54 / 85.6), h), Image.LANCZOS)
     return np.ascontiguousarray(np.asarray(im)[:, :, ::-1]) if _la_the(*im.size) else None
 
 
