@@ -359,7 +359,7 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
 - **Z/AA, AE/AF, AJ/AK** loại đất 1–3 và diện tích theo từng thửa (`validate._loai_dat_thua`), mã theo danh sách ONT, ODT, CLN, NTS, BHK,
   LUC, LUK, RSX (mã ngoài danh sách → ghi chú):
   - mẫu 2009–2024 có bảng thửa (`Tờ bản đồ số | Thửa đất số | Diện tích | … | Mục đích | Thời hạn | Nguồn gốc`, `extract._bang_2009`): mỗi dòng bảng là một thửa với loại đất, thời hạn, nguồn gốc riêng; chữ lạc trước số tờ ("Thiếu 70") bỏ qua; "Tổng diện tích" khác tổng các dòng → cảnh báo;
-  - mẫu 2003: mỗi dòng bảng là một loại đất của thửa (loại 1 → Z/AA, 2 → AE/AF, 3 → AJ/AK); cột tờ ghi tên thôn / gạch, số thửa trống → T/U trống + ghi chú "bảng không ghi số tờ/thửa";
+  - mẫu 2003: mỗi dòng bảng là một loại đất của thửa (loại 1 → Z/AA, 2 → AE/AF, 3 → AJ/AK); cột tờ ghi tên thôn / gạch, số thửa trống → T/U trống + ghi chú "bảng không ghi số tờ/thửa" — trừ khi cột Phần ghi thêm có số viết tay ("Tờ 114 TH 59", "Tờ 57 - Thửa 94") hoặc ô tờ là tên xứ đồng kèm số ("Kiệu Đồng 68 | - 32"): khi đó T/U lấy theo chữ đó + ghi chú "lấy theo chữ … — đối chiếu ảnh", dòng loại đất kế tiếp không ghi tờ/thửa tính cùng thửa (21/11/2026);
   - ký hiệu cũ tự quy đổi (`extract.KY_HIEU_CU_MA`): T → ONT, Vườn / LNK → CLN, RT.S → RSX, Lúa → LUC, Màu → HNK, Ao → NTS; ô quy đổi tô vàng (độ tin cậy 0) + ghi chú `Cột Z = … quy đổi từ ký hiệu cũ "…"`; ký hiệu chưa có mã → ô trống + ghi chú.
 - **AB/AG/AL** nguồn gốc của loại đất cùng nhóm (Z → AB, AE → AG, AJ → AL), ghi đúng từng chữ như danh sách chọn của mẫu
   (`validate.nguon_goc`): sổ đỏ + đất ở → *Công nhận QSDĐ như giao đất có thu tiền sử dụng đất*; sổ đỏ + loại khác → *… không thu tiền …*;
