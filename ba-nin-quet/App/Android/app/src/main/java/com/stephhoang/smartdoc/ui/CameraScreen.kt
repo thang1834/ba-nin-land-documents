@@ -83,6 +83,8 @@ import java.util.concurrent.atomic.AtomicReference
 private data class Live(val quad: List<Pt>?, val verdict: LiveVerdict.Verdict, val frameAspect: Float)
 
 private const val LIVE_PX = 360
+/** Khung ngắm GCN: GcnFinder chỉnh theo ảnh 1000 px, ảnh quá nhỏ thì mép giấy mỏng khó đo — dò trên 640 px (cỡ ảnh phân tích). */
+private const val GCN_LIVE_PX = 640
 
 @Composable
 fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? = null) {
@@ -255,10 +257,11 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? =
                             val now = System.currentTimeMillis()
                             if (now - lastRun < 250) return@use
                             lastRun = now
-                            val frame = Images.rotate(Images.fit(it.toBitmap(), LIVE_PX), it.imageInfo.rotationDegrees)
-                            val rgb = Images.toRgb(frame)
                             val kind = kindRef.get()
-                            val found = if (kind == DocumentKind.GT) PaperFinder.findCard(rgb, LIVE_PX) else PaperFinder.findPaper(rgb, LIVE_PX)
+                            val px = if (kind == DocumentKind.GT) LIVE_PX else GCN_LIVE_PX
+                            val frame = Images.rotate(Images.fit(it.toBitmap(), px), it.imageInfo.rotationDegrees)
+                            val rgb = Images.toRgb(frame)
+                            val found = if (kind == DocumentKind.GT) PaperFinder.findCard(rgb, px) else PaperFinder.findPaper(rgb, px)
                             val mp = capture.resolutionInfo?.resolution?.let { s: Size -> s.width.toDouble() * s.height / 1e6 } ?: 12.0
                             val verdict = LiveVerdict.of(found, kind, frame.width, frame.height, mp, cropRef.get())
                             live = Live(found.quad?.map { q -> Pt(q.x / frame.width, q.y / frame.height) }, verdict, frame.width.toFloat() / frame.height)
