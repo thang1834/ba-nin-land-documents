@@ -105,11 +105,15 @@ export function gioiTinh(v: unknown): string {
 export interface MacDinhX { ds: string[]; phien: string }
 
 /** Form nạp từ dòng trong bảng: mỗi cột của bố cục một ô chữ thô (K giới tính chuẩn hóa Nam / Nữ / trống), trạng thái hiển thị, ghi chú.
- *  x: dòng Chưa kiểm mà X chưa đúng một thôn trong danh sách (trống, chữ máy đọc) → X = thôn của phiên; Lưu ghi giá trị đó. */
+ *  x: dòng Chưa kiểm mà X chưa đúng một thôn trong danh sách (trống, chữ máy đọc) → X = thôn của phiên; Lưu ghi giá trị đó.
+ *  Dòng đơn chưa kiểm: AB / AG / AL trống → theo sổ hồng × loại đất cùng cặp. */
 export function nhapTuDong(d: DongRs, cot: string[], x?: MacDinhX): NhapForm {
   const o: Record<string, string> = {}
   for (const c of cot) o[c] = c === 'K' ? gioiTinh(d[c]) : String(d[c] ?? '')
   if (x?.phien && 'X' in o && ttHien(d._trang_thai) === CHUA && !x.ds.includes(o.X!)) o.X = x.phien
+  // dòng đơn chưa kiểm: ô nguồn gốc trống mà đã có loại đất → hiện sẵn theo sổ hồng (21/11/2026); Lưu ghi giá trị đó
+  if (d.la_dong_don && ttHien(d._trang_thai) === CHUA)
+    for (const [z, ng] of Object.entries(CAP_NGUON_GOC)) if (ng in o && !o[ng]!.trim()) o[ng] = nguonGoc(o[z], '', true)
   return { o, tt: ttHien(d._trang_thai), gc: d._ghi_chu_kiem }
 }
 
@@ -129,24 +133,28 @@ export function cDongDon(maXa: string, o: Record<string, string>): string {
   return xa && to && thua ? `CHUACOGIAY_${xa}_${to}_${thua}` : ''
 }
 
-// ---- Nguồn gốc theo loại đất (21/11/2026, người dùng: "nếu user chọn loại đất là ONT thì tự động chọn Nguồn gốc là Nhà nước công nhận
-// quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất"): đổi Z / AE / AJ sang đất ở (ONT, ODT) → AB / AG / AL cùng cặp theo
-// đúng quy tắc máy (ocr/validate.nguon_goc): GCN cấp trước 10/12/2009 (sổ đỏ) "Công nhận QSDĐ…", còn lại (sổ hồng, dòng đơn không có D)
-// "Nhà nước công nhận…". Loại đất khác: không đổi nguồn gốc.
+// ---- Nguồn gốc theo loại đất (21/11/2026, người dùng: chọn loại đất thì tự chọn Nguồn gốc). Đúng quy tắc máy ocr/validate.nguon_goc:
+// GCN theo ngày cấp D — trước 10/12/2009 sổ đỏ "Công nhận QSDĐ…", từ đó sổ hồng "Nhà nước công nhận…" — × đất ở ONT / ODT (có thu tiền) /
+// loại khác (không thu tiền); GCN không có D thì không tự chọn. Dòng đơn ĐKĐĐ (không có GCN): luôn sổ hồng ("đối với đơn dkdd thì mặc
+// định chọn nguồn gốc theo quy tắc" sổ hồng).
 export const CAP_NGUON_GOC: Record<string, string> = { Z: 'AB', AE: 'AG', AJ: 'AL' }
 const NGAY_SO_HONG = '2009-12-10'
-export function nguonGocDatO(loai: string | undefined, d: string | undefined): string {
-  const ma = String(loai ?? '').trim().toUpperCase().split('+')[0]!.trim()
-  if (ma !== 'ONT' && ma !== 'ODT') return ''
-  const ngay = String(d ?? '').trim()
-  return /^\d{4}-\d{2}-\d{2}$/.test(ngay) && ngay < NGAY_SO_HONG
-    ? 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất'
-    : 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất'
+const NGUON_GOC = {
+  do: ['Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', 'Công nhận QSDĐ như giao đất không thu tiền sử dụng đất'],
+  hong: ['Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất',
+    'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất'],
 }
-/** Ô loại đất `cot` vừa đổi trên form `o` → điền ô nguồn gốc cùng cặp (đất ở); loại khác để nguyên. */
-export function capNguonGoc(o: Record<string, string>, cot: string): void {
+export function nguonGoc(loai: string | undefined, d: string | undefined, laDon: boolean): string {
+  const ma = String(loai ?? '').trim().toUpperCase()
+  const ngay = String(d ?? '').trim()
+  const coNgay = /^\d{4}-\d{2}-\d{2}$/.test(ngay)
+  if (!ma || (!laDon && !coNgay)) return ''
+  return NGUON_GOC[laDon || ngay >= NGAY_SO_HONG ? 'hong' : 'do'][ma === 'ONT' || ma === 'ODT' ? 0 : 1]!
+}
+/** Ô loại đất `cot` vừa đổi trên form `o` → điền ô nguồn gốc cùng cặp; không tính được (loại trống, GCN thiếu D) thì để nguyên. */
+export function capNguonGoc(o: Record<string, string>, cot: string, laDon: boolean): void {
   const ng = CAP_NGUON_GOC[cot]
-  const v = ng && nguonGocDatO(o[cot], o.D)
+  const v = ng && nguonGoc(o[cot], o.D, laDon)
   if (ng && v && ng in o) o[ng] = v
 }
 

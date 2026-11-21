@@ -192,26 +192,28 @@ def chuan_so_vao_so(v):
     return f'{m.group(1)} {m.group(2)}' if m.group(1) else m.group(2)
 
 
-def nguon_goc(ma, ngay_cap):
+def nguon_goc(ma, ngay_cap, la_don=False):
     """Nguồn gốc của một loại đất (AB/AG/AL, cachnhap 05/11/2026): sổ đỏ (cấp trước 10/12/2009) / sổ hồng (từ 10/12/2009) × đất ở
     (ONT, ODT: có thu tiền) / loại khác (không thu tiền) — chữ đúng như danh sách chọn. Không nhận được màu bìa từ ảnh nên dùng ngày cấp.
-    Không có loại đất hoặc ngày cấp → ''."""
+    la_don (dòng đơn ĐKĐĐ chưa có GCN, không có ngày cấp — 21/11/2026, người dùng: "đối với đơn dkdd thì mặc định chọn nguồn gốc theo
+    quy tắc" sổ hồng): luôn theo sổ hồng. Không có loại đất, hoặc GCN không có ngày cấp → ''."""
     ma, d = str(ma or '').strip().upper(), ngay(ngay_cap)
-    if not ma or d is None:
+    if not ma or (d is None and not la_don):
         return ''
-    return NGUON_GOC_MAU[('hong' if d >= NGAY_SO_HONG else 'do', ma in DAT_O)]
+    return NGUON_GOC_MAU[('hong' if la_don or d >= NGAY_SO_HONG else 'do', ma in DAT_O)]
 
 
 def ap_dung_nguon_goc(row, giu_trong_danh_sach=False):
     """Điền AB/AG/AL theo Z/AE/AJ và ngày cấp D. giu_trong_danh_sach (Bước 5, sau rà soát): giữ ô người kiểm đã chọn đúng danh sách,
     chỉ tính lại ô trống / ngoài danh sách (bảng rà soát cũ ghi nguyên văn GCN). → [(cột, cũ, mới)] đã đổi."""
-    doi = []
+    from ocr.don_dkdd import la_dong_ddk                       # nhập muộn: don_dkdd nhập module này
+    doi, la_don = [], la_dong_ddk(row)
     trong_ds = {unicodedata.normalize('NFC', x) for x in NGUON_GOC_DANH_SACH}
     for z, ng in CAP_NGUON_GOC:
         cu = str(row.get(ng) or '').strip()
         if giu_trong_danh_sach and (unicodedata.normalize('NFC', cu) in trong_ds or not str(row.get(z) or '').strip()):
             continue
-        moi = nguon_goc(row.get(z), row.get('D'))
+        moi = nguon_goc(row.get(z), row.get('D'), la_don)
         if moi != cu and (moi or not giu_trong_danh_sach):
             row[ng] = moi
             doi.append((ng, cu, moi))

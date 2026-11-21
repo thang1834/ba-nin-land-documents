@@ -57,19 +57,29 @@ describe('ra-soat', () => {
     expect(soOChuaLuu({ o: { ...goc.o, H: 'X' }, tt: 'Loại bỏ', gc: '' }, goc)).toBe(2)
   })
 
-  it('đổi loại đất sang đất ở → nguồn gốc cùng cặp tự chọn theo ngày cấp D (21/11/2026)', () => {
-    const HONG = 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất'
-    const DO = 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất'
-    const o: Record<string, string> = { Z: 'ont', AB: '', AE: 'CLN', AG: 'x', AJ: 'ODT+CLN', AL: '' }
-    capNguonGoc(o, 'Z'); capNguonGoc(o, 'AE'); capNguonGoc(o, 'AJ')
-    expect([o.AB, o.AG, o.AL]).toEqual([HONG, 'x', HONG])                 // dòng đơn (không có D): sổ hồng; CLN để nguyên
-    const g: Record<string, string> = { D: '2005-03-01', Z: 'ONT', AB: '' }
-    capNguonGoc(g, 'Z')
-    expect(g.AB).toBe(DO)                                                  // GCN cấp trước 10/12/2009
+  it('đổi loại đất → nguồn gốc cùng cặp: GCN theo ngày cấp D, dòng đơn luôn sổ hồng (21/11/2026)', () => {
+    const [DO_CO, DO_KHONG] = ['Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', 'Công nhận QSDĐ như giao đất không thu tiền sử dụng đất']
+    const HONG_CO = 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất'
+    const HONG_KHONG = 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất'
+    const don: Record<string, string> = { Z: 'ont', AB: '', AE: 'CLN', AG: 'x', AJ: 'ODT', AL: '' }
+    for (const c of ['Z', 'AE', 'AJ']) capNguonGoc(don, c, true)
+    expect([don.AB, don.AG, don.AL]).toEqual([HONG_CO, HONG_KHONG, HONG_CO])          // đơn: sổ hồng, ONT / ODT như nhau
+    const g: Record<string, string> = { D: '2005-03-01', Z: 'ONT', AB: '', AE: 'LUC', AG: '' }
+    capNguonGoc(g, 'Z', false); capNguonGoc(g, 'AE', false)
+    expect([g.AB, g.AG]).toEqual([DO_CO, DO_KHONG])                                      // GCN cấp trước 10/12/2009: sổ đỏ
     const h: Record<string, string> = { ...g, D: '2009-12-10' }
-    capNguonGoc(h, 'Z')
-    expect(h.AB).toBe(HONG)                                                // từ 10/12/2009: sổ hồng
-    const k: Record<string, string> = { Z: 'ONT' }; capNguonGoc(k, 'Z'); expect(k).toEqual({ Z: 'ONT' })   // form không có ô AB
+    capNguonGoc(h, 'Z', false); capNguonGoc(h, 'AE', false)
+    expect([h.AB, h.AG]).toEqual([HONG_CO, HONG_KHONG])                                  // từ 10/12/2009: sổ hồng
+    const k: Record<string, string> = { D: '', Z: 'ONT', AB: 'cũ' }
+    capNguonGoc(k, 'Z', false)
+    expect(k.AB).toBe('cũ')                                                              // GCN thiếu ngày cấp: để nguyên
+    const m: Record<string, string> = { Z: 'ONT' }; capNguonGoc(m, 'Z', true); expect(m).toEqual({ Z: 'ONT' })   // form không có ô AB
+    // dòng đơn chưa kiểm: ô nguồn gốc trống hiện sẵn khi nạp; dòng GCN / đã kiểm không đổi
+    const c = ['Z', 'AB', 'AE', 'AG']
+    expect(nhapTuDong(d('D#1', 'D', 'Chưa kiểm', { la_dong_don: true, Z: 'LUC', AB: '', AE: 'ONT', AG: 'Cha mẹ cho' }), c).o)
+      .toEqual({ Z: 'LUC', AB: HONG_KHONG, AE: 'ONT', AG: 'Cha mẹ cho' })
+    expect(nhapTuDong(d('D#1', 'D', 'Đã kiểm', { la_dong_don: true, Z: 'LUC', AB: '' }), c).o.AB).toBe('')
+    expect(nhapTuDong(d('G#1', 'G', 'Chưa kiểm', { Z: 'LUC', AB: '' }), c).o.AB).toBe('')
   })
 
   it('ô X mặc định thôn của phiên: dòng Chưa kiểm mà X không đúng thôn nào trong danh sách (21/11/2026)', () => {
