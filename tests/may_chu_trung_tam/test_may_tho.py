@@ -22,14 +22,12 @@ from .test_ho_so import _pdf
 
 
 @pytest.fixture
-def tho_khach(app_thu, may_khach, vao):
-    """→ (header admin, TestClient mang khóa thợ, id thiết bị thợ)."""
-    from fastapi.testclient import TestClient
+def tho_khach(may_khach, khach_moi, vao):
+    """→ (header admin, máy khách mang khóa thợ, id thiết bị thợ)."""
     admin = vao('admin@gmail.com', 'admin')
     r = may_khach.post('/api/v1/quan-tri/may-tho', json={'ten': 'Máy thợ thử'}, headers=admin)
     assert r.status_code == 200, r.text
-    with TestClient(app_thu, raise_server_exceptions=False, headers={'Authorization': f'Bearer {r.json()["khoa"]}'}) as kh:
-        yield admin, kh, r.json()['thiet_bi']['id']
+    return admin, khach_moi({'Authorization': f'Bearer {r.json()["khoa"]}'}), r.json()['thiet_bi']['id']
 
 
 def test_khoa_tho_chi_mo_tuyen_may_tho_va_thu_hoi_duoc(may_khach, vao, tho_khach):
@@ -254,11 +252,10 @@ def test_lenh_buoc_4_theo_tham_so():
     assert tho.lenh_buoc_4({'don_vi': 'X', 'workers': 99}, 4)[4] == '16' and tho.lenh_buoc_4({'don_vi': 'X', 'workers': 'x'}, 4)[4] == '4'
 
 
-def test_ocr_chi_quan_tri_vien_va_chi_may_tho_cua_ho(phien, app_thu, may_khach, vao, goc, kho, tho_khach, monkeypatch):
+def test_ocr_chi_quan_tri_vien_va_chi_may_tho_cua_ho(phien, khach_moi, may_khach, vao, goc, kho, tho_khach, monkeypatch):
     """OCR gọi 9router (18/11/2026): máy thợ báo tên máy + 9router khi hỏi việc, trang của quản trị viên đọc lại (GET /may-tho/cua-toi);
     việc của quản trị viên xếp từ app trên máy có máy thợ → chỉ máy thợ đó nhận (tham_so.may_tho), không gửi tên máy → máy thợ nào của
     họ cũng được (may_tho_cua) — máy thợ của quản trị viên khác và máy làm việc của máy chủ không nhận; máy thợ lâu không hỏi việc → 409."""
-    from fastapi.testclient import TestClient
     from sqlalchemy import text
     admin, kh, tb_id = tho_khach
     db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (1, 'white')})
@@ -280,26 +277,26 @@ def test_ocr_chi_quan_tri_vien_va_chi_may_tho_cua_ho(phien, app_thu, may_khach, 
     # 19/11/2026: trang OCR (cung_may) — máy thợ trên máy đó của quản trị viên khác cũng được (máy chính chạy máy thợ bằng Gmail khác)
     d3 = may_khach.get('/api/v1/may-tho/cua-toi', params={'ten_may': 'MAY-A', 'cung_may': 'true'}, headers=admin2).json()
     assert (d3['dich']['id'], d3['dich']['may_nay'], d3['cau']) == (tb_id, True, '') and tb_id not in [m['id'] for m in d3['may']]
-    with TestClient(app_thu, raise_server_exceptions=False, headers={'Authorization': f'Bearer {r2.json()["khoa"]}'}) as kh2:
-        # có tên máy: nhắm đúng máy thợ đó
-        v = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ten_may': 'MAY-A'}, headers=admin).json()
-        assert v['tham_so']['may_tho'] == tb_id and 'may_tho_cua' not in v['tham_so']
-        assert kh2.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec'] is None
-        assert V.nhan(phien, None, ['ocr']) is None
-        assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']['id'] == v['id']
-        assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=admin).status_code == 200
-        # không tên máy (trình duyệt thường / app 0.7.0): máy thợ nào của người xếp
-        v = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=admin).json()
-        assert v['tham_so']['may_tho_cua'] == phien.get(M.ThietBi, tb_id).nguoi_dung_id
-        assert kh2.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec'] is None
-        assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']['id'] == v['id']
-        assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=admin).status_code == 200
-        # quản trị viên khác mở app trên MAY-A (máy thợ MAY-B của họ chưa chạy): Bước 4 nhắm máy thợ trên MAY-A
-        v = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ten_may': 'MAY-A'}, headers=admin2).json()
-        assert v['tham_so']['may_tho'] == tb_id
-        assert kh2.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec'] is None
-        assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']['id'] == v['id']
-        assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=admin2).status_code == 200
+    kh2 = khach_moi({'Authorization': f'Bearer {r2.json()["khoa"]}'})
+    # có tên máy: nhắm đúng máy thợ đó
+    v = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ten_may': 'MAY-A'}, headers=admin).json()
+    assert v['tham_so']['may_tho'] == tb_id and 'may_tho_cua' not in v['tham_so']
+    assert kh2.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec'] is None
+    assert V.nhan(phien, None, ['ocr']) is None
+    assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']['id'] == v['id']
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=admin).status_code == 200
+    # không tên máy (trình duyệt thường / app 0.7.0): máy thợ nào của người xếp
+    v = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=admin).json()
+    assert v['tham_so']['may_tho_cua'] == phien.get(M.ThietBi, tb_id).nguoi_dung_id
+    assert kh2.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec'] is None
+    assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']['id'] == v['id']
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=admin).status_code == 200
+    # quản trị viên khác mở app trên MAY-A (máy thợ MAY-B của họ chưa chạy): Bước 4 nhắm máy thợ trên MAY-A
+    v = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ten_may': 'MAY-A'}, headers=admin2).json()
+    assert v['tham_so']['may_tho'] == tb_id
+    assert kh2.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec'] is None
+    assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']['id'] == v['id']
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=admin2).status_code == 200
     # máy thợ không hỏi việc quá 10 phút: coi như chưa chạy
     phien.execute(text("UPDATE thiet_bi SET dung_cuoi_luc = now() - interval '11 minutes' WHERE id = :i"), {'i': tb_id})
     phien.commit()
