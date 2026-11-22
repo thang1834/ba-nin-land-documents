@@ -72,6 +72,9 @@ describe('việc của máy chủ trung tâm → khuôn trạng thái của than
 describe('hỏi hàng việc của địa bàn đang chọn', () => {
   let ds: Record<number, ViecWeb[]> = {}
   let goi: string[] = []
+  let luong: ReadableStreamDefaultController<Uint8Array> | null = null
+  const suKien = (id: number, v: ViecWeb) => luong!.enqueue(new TextEncoder().encode(
+    `id: ${id}\nevent: sua\ndata: ${JSON.stringify({ doi_tuong: 'viec', doi_tuong_id: String(v.id), dia_ban_id: 5, du_lieu: v })}\n\n`))
   beforeEach(async () => {
     sessionStorage.clear()
     _datLaiViecWeb()
@@ -84,6 +87,7 @@ describe('hỏi hàng việc của địa bàn đang chọn', () => {
     _datMoiTruong(async url => {
       const u = String(url).replace(location.origin, '')
       goi.push(u)
+      if (u.includes('/api/v1/su-kien')) return new Response(new ReadableStream({ start(c) { luong = c } }))
       if (u.endsWith('/api/v1/toi')) return json({ nguoi: { id: MINH } })
       const m = /\/api\/v1\/dia-ban\/(\d+)\/viec/.exec(u)
       return json(m ? ds[Number(m[1])] : {})
@@ -134,6 +138,26 @@ describe('hỏi hàng việc của địa bàn đang chọn', () => {
     await hoiViecWeb()
     expect(viecWeb.tt).toBeNull()
     expect(goi).toHaveLength(truoc)
+    scope.stop()
+  })
+
+  it('sự kiện của máy chủ: % và thông báo xong về ngay, không hỏi lại danh sách', async () => {
+    const bao: TrangThaiViec[] = []
+    ds[5] = [viec(9)]
+    const scope = effectScope()
+    scope.run(() => { useViecWeb(tt => bao.push(tt)); useViecWeb() })
+    await vi.waitFor(() => expect(viecWeb.tt?.ma_viec).toBe('tt:9'))
+    const soDoc = () => goi.filter(u => u.includes('/viec?')).length
+    await vi.waitFor(() => expect(soDoc()).toBe(2))                  // lúc mở + bù lúc luồng vừa nối
+    suKien(50, viec(9, { tien_do: 45, thong_bao: 'hồ sơ 3/7' }))
+    await vi.waitFor(() => expect(viecWeb.tt?.da_chay).toBe('Đang làm 45% — hồ sơ 3/7'))
+    suKien(51, viec(9, { trang_thai: 'xong', ket_qua: { giay: 70 } }))
+    await vi.waitFor(() => expect(bao.map(t => [t.ma_viec, t.ket_qua])).toEqual([['tt:9', 'xong']]))
+    suKien(52, viec(9, { tien_do: 99 }))                             // sự kiện cũ phát lại: không mở lại, không báo lần nữa
+    suKien(53, viec(9, { trang_thai: 'xong' }))
+    await vi.waitFor(() => expect(viecWeb.tt?.da_chay).toBe('Xong'))
+    expect(bao).toHaveLength(1)
+    expect(soDoc()).toBe(2)
     scope.stop()
   })
 
