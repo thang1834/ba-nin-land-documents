@@ -12,13 +12,15 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
                                 của kho vào thư mục đó (kiểm sha256 từng tệp)
   khoi-phuc --thu               thử khôi phục: bản mới nhất vào CSDL tạm, so số dòng từng bảng với CSDL đang chạy, tải thử --mau tệp
                                 kho rồi kiểm sha256, xóa CSDL tạm — chạy hằng tuần theo lịch
-  kiem-tra                      dịch vụ, API trong máy và qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive; báo ntfy khi có chuyện / khi
-                                hết chuyện, nhắc lại mỗi NHAC_LAI_GIO; gọi Healthchecks (HC_URL) để biết khi cả máy chết — 5 phút / lần
+  kiem-tra                      dịch vụ, API trong máy và qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive
+                                (gọi thử, tối đa 15 phút một lần); báo ntfy khi có chuyện / khi hết chuyện, nhắc lại mỗi NHAC_LAI_GIO; token cấp
+                                từ 5 ngày thì nhắc mỗi ngày; gọi Healthchecks (HC_URL) để biết khi cả máy chết — 5 phút / lần
   dang-chay                     việc đang làm trong hàng đợi + số kết nối đang mở vào API (xem trước khi đưa bản lên / khởi động lại);
                                 mã thoát 2 khi còn việc đang làm
   bao-thu                       gửi một tin thử qua ntfy
 
-Cấu hình /etc/banin/van_hanh.env (root, 600): TEN_MIEN, NTFY_URL, HC_URL, SAO_LUU_GIU. Token Drive (tài khoản kho, phạm vi drive.file —
+Cấu hình /etc/banin/van_hanh.env (root, 600): TEN_MIEN, NTFY_URL, HC_URL, SAO_LUU_GIU, NHAC_TOKEN_DRIVE (0: thôi nhắc token Drive
+đã cấp lâu — app OAuth đã In production). Token Drive (tài khoản kho, phạm vi drive.file —
 chỉ thấy file chính nó tạo) ở /etc/banin/sao_luu_drive.json, ghi bằng dang_nhap_drive.py từ máy quản trị. Trạng thái ở
 /var/lib/banin-van-hanh/."""
 
@@ -62,6 +64,11 @@ MAU_SHA = re.compile(r'^[0-9a-f]{64}$')
 TEP_ENV_TT = Path('/etc/banin/trung_tam.env')
 THU_MUC_DAU = '.drive'             # = trung_tam.kho_tep.THU_MUC_DAU: dấu "tệp kho đã lên Drive" khi Drive giữ bản gốc
 CHAM_DRIVE_GIO = 1                 # = trung_tam.kho_drive.CHAM_GIO
+THU_DRIVE_GIAY = 15 * 60           # gọi thử Drive bằng token tối đa 15 phút một lần (kiem-tra chạy 5 phút / lần)
+THU_DRIVE_LAP = 2                  # lỗi không phải do token (mạng, Google bận): hỏng chừng này lượt gọi thử liền mới báo
+NHAC_TOKEN_NGAY = 5                # app OAuth ở chế độ Testing: Google hủy token sau 7 ngày (22/11/2026 máy chủ mất token mà kiem-tra vẫn báo ổn)
+CACH_CAP_LAI = ('cấp lại ở máy quản trị: python trung_tam/trien_khai/dang_nhap_drive.py <người>@<máy> --khoa <khóa SSH>, chọn Gmail kho '
+                '(docs/quan-tri-may-chu.md mục 3)')
 
 
 # ---------- cấu hình, trạng thái ----------
@@ -499,6 +506,67 @@ def danh_gia_sao_luu(tt, luc, tuoi_gio=TUOI_SAO_LUU_GIO):
     return None
 
 
+def thu_drive():
+    """Gọi thử Drive một lượt (about) bằng token sao lưu → (loại, chi tiết): 'on'; 'token' = Google từ chối token, phải cấp lại;
+    'tam' = mạng / Google bận. Không qua DriveRest: nó thử lại tới 8 lần, quá hạn 2 phút của banin-kiem-tra."""
+    try:
+        from google.auth.exceptions import RefreshError
+        from google.auth.transport.requests import AuthorizedSession
+        from google.oauth2.credentials import Credentials
+        try:
+            creds = Credentials.from_authorized_user_info(json.loads(TEP_TOKEN.read_text(encoding='utf-8')), PHAM_VI)
+        except ValueError:
+            return 'token', 'file token hỏng'
+        try:
+            r = AuthorizedSession(creds).get('https://www.googleapis.com/drive/v3/about', params={'fields': 'user(emailAddress)'}, timeout=10)
+        except RefreshError as e:
+            return ('tam' if e.retryable else 'token'), str(e.args[0] if e.args else e)[:100]
+    except Exception as e:  # noqa: BLE001 — mạng, thiếu thư viện…: không được làm hỏng cả lượt kiem-tra
+        return 'tam', type(e).__name__
+    if r.status_code == 200:
+        return 'on', ''
+    tu_choi = r.status_code == 401 or (r.status_code == 403 and 'ateLimitExceeded' not in r.text)
+    return ('token' if tu_choi else 'tam'), f'HTTP {r.status_code}'
+
+
+def kiem_token_drive(luc):
+    """Câu báo về token Drive, None khi ổn hay máy chưa có token. Giữa hai lượt gọi thử (THU_DRIVE_GIAY) trả kết quả lượt trước; file
+    token mới thì thử ngay. Token bị từ chối báo ngay; lỗi tạm phải hỏng THU_DRIVE_LAP lượt liền, và không xóa câu đang báo."""
+    if not TEP_TOKEN.is_file():
+        return None
+    moc, tep = TEP_TOKEN.stat().st_mtime, THU_MUC_TT / 'token_drive.json'
+    tt = doc_json(tep, {})
+    if tt.get('moc') != moc:
+        tt = {'moc': moc}
+    if luc.timestamp() - tt.get('luc', 0) >= THU_DRIVE_GIAY:
+        loai, chi_tiet = thu_drive()
+        tt['luc'] = luc.timestamp()
+        tt['tam'] = tt.get('tam', 0) + 1 if loai == 'tam' else 0
+        if loai == 'token':
+            tt['cau'] = f'máy chủ hết quyền vào Google Drive ({chi_tiet}) — sao lưu và đưa tệp kho lên Drive đang dừng; {CACH_CAP_LAI}'
+        elif loai == 'on':
+            tt['cau'] = None
+        elif tt['tam'] >= THU_DRIVE_LAP and not tt.get('cau'):
+            tt['cau'] = f'gọi thử Google Drive hỏng {tt["tam"]} lượt liền ({chi_tiet}) — mạng của máy chủ hoặc Google'
+        ghi_json(tep, tt)
+    return tt.get('cau')
+
+
+def nhac_token(env, luc):
+    """Nhắc trước hạn: token cấp từ NHAC_TOKEN_NGAY ngày (giờ sửa file token) → một tin ntfy mỗi ngày. Không phải vấn đề: không vào
+    Healthchecks. NHAC_TOKEN_DRIVE=0 (app OAuth đã In production) thì thôi."""
+    if env.get('NHAC_TOKEN_DRIVE') == '0' or not TEP_TOKEN.is_file():
+        return
+    tuoi = (luc.timestamp() - TEP_TOKEN.stat().st_mtime) / 86400
+    tep = THU_MUC_TT / 'nhac_token_drive.json'
+    if tuoi < NHAC_TOKEN_NGAY or luc.timestamp() - doc_json(tep, {}).get('luc', 0) < 86400:
+        return
+    ghi_json(tep, {'luc': luc.timestamp()})
+    gui_ntfy(env, 'Bá Nin: token Google Drive sắp hết hạn',
+             f'token Drive của máy chủ đã cấp {int(tuoi)} ngày; app OAuth còn ở Testing thì Google hủy sau 7 ngày — {CACH_CAP_LAI}. App đã '
+             'In production thì đặt NHAC_TOKEN_DRIVE=0 trong /etc/banin/van_hanh.env', muc=3, the=('hourglass',))
+
+
 def kiem(env):
     """{khóa: câu} các vấn đề lúc này."""
     vd = {}
@@ -534,6 +602,9 @@ def kiem(env):
         n = chua_len_drive()
         if n:
             vd['kho_drive'] = f'{n} tệp kho chưa lên Drive quá {CHAM_DRIVE_GIO} giờ (journalctl -u banin-kho-drive)'
+    cau = kiem_token_drive(bay_gio())
+    if cau:
+        vd['token_drive'] = cau
     hong = don_vi_hong()
     if hong:
         vd['hong'] = 'đơn vị systemd hỏng: ' + ', '.join(hong)
@@ -551,6 +622,8 @@ def kiem_tra(env):
             gui_ntfy(env, 'Bá Nin: đã ổn lại', cau, muc=3, the=('white_check_mark',))
         else:
             gui_ntfy(env, 'Bá Nin: máy chủ có chuyện' + (' (vẫn còn)' if loai == 'con' else ''), cau, muc=4, the=('warning',))
+    if 'token_drive' not in vd:
+        nhac_token(env, luc)
     goi_healthchecks(env, '; '.join(vd.values()) if vd else None)
     print('ổn' if not vd else '; '.join(vd.values()))
     return vd
