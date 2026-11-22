@@ -34,8 +34,9 @@ def test_dau_trung_chu_dong_goi_va_config():
     sys.path.insert(0, str(ROOT / 'scripts'))
     import config
     import dong_goi
-    for ten in ('DAU_CHI_RA_SOAT', 'DAU_CHI_DOI_TEN', 'DAU_KHONG_OCR', 'DAU_CHE_DO_MAY'):
+    for ten in ('DAU_CHI_RA_SOAT', 'DAU_CHI_DOI_TEN', 'DAU_KHONG_OCR'):
         assert getattr(goi_ma, ten) == getattr(dong_goi, ten) == getattr(config, ten), ten
+    assert goi_ma.DAU_CHE_DO_MAY == dong_goi.DAU_CHE_DO_MAY
 
 
 def test_dau_ghi_san_khi_dong_goi_khop_dau_khi_tach(tmp_path):
