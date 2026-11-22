@@ -4,7 +4,7 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 
 | Crate | Làm gì | Bản Python |
 |---|---|---|
-| `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
+| `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
 | `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi` | `scripts/loi_rust.py` chọn bản |
 | `crates/phu_phan_loai` | Lệnh `banin-phu-phan-loai <vào.xlsx> <quy_chu.json> <ra.xlsx>`: phủ quy chủ / hồ sơ lên danh sách phân loại ([docs/may-chu-trung-tam.md](../docs/may-chu-trung-tam.md) mục 5n) | `trung_tam/phan_loai_phu.py` |
 
@@ -54,7 +54,9 @@ Chỉ in vị trí và loại lệch, không in giá trị ô — dùng được
 
 Cùng đầu vào thì cùng kết quả với bản Python ở mọi ca; chỗ Python và Rust khác nhau (khoảng trắng, `\d`, `\w`, `isdigit`, `casefold`, `round`, `sum`, `float()`, thứ tự set…) ghi ở đầu `crates/loi/src/py.rs` và `tap.rs`. Cấu hình địa bàn là tham số, không có biến toàn cục. Đầu vào không chắc làm trùng (số quá 18 chữ số, "²" ở chỗ cần số, tên file có dấu đường dẫn, tọa độ quá lớn…) trả `Loi::KhongChac`, bên Python chạy bản cũ.
 
-**Bộ ca** (`crates/loi/ca/`, dữ liệu giả): `sinh.json` (ca biên, ca ngẫu nhiên) và `thu.json` (lời gọi thu từ bộ pytest), mỗi ca là [tham số, kết quả bản Python]. `cargo test` so bản Rust, `tests/test_loi_rust.py` so cả bản Python lẫn module `banin_loi`. Sửa một hàm Python đã chuyển thì test báo ca lệch: sửa cả bản Rust, rồi
+**Đọc giấy tờ** (`trang`, `the`, `gcn`, `bang_gcn`, `chu_gcn`, `don`, `quy_tac`, `dong`): kết quả là `gia::V` — dict lồng nhau giữ thứ tự khóa như bản Python, vì JSON hồ sơ và dòng rà soát dùng thẳng. Mẫu `re` chép nguyên văn vào `mau!(TEN, r"…", "cờ")`; `mau.rs` đổi `\s` `\w` `\b` `$` và IGNORECASE cho đúng nghĩa Python, vị trí tính theo ký tự, mẫu có nhìn trước / sau chạy bằng fancy-regex (đã tắt phần tối ưu của nó) sau khi lọc bằng crate regex. `$` ở cuối đoạn nhìn trước viết `\n?\z`. Trang có tọa độ từ (Tesseract) mà cần đọc lại dòng tên thì nhường bản Python.
+
+**Bộ ca** (`crates/loi/ca/`, dữ liệu giả): `sinh.json` (ca biên, ca ngẫu nhiên; trang giấy tờ lấy từ `thu.json` rồi làm hỏng chữ) và `thu.json` (lời gọi thu từ bộ pytest), mỗi ca là [tham số, kết quả bản Python]. `cargo test` so bản Rust, `tests/test_loi_rust.py` so cả bản Python lẫn module `banin_loi`. Sửa một hàm Python đã chuyển thì test báo ca lệch: sửa cả bản Rust, rồi
 
 ```text
 python -X utf8 rust/crates/loi/ca/sinh_ca.py
@@ -71,7 +73,7 @@ Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần
 | `BANIN_LOI_RUST` | `0` / không đặt: bản Python, hàm không bị bọc. `1`: bản Rust. `so`: chạy cả hai, trả bản Python, ghi tên hàm và số lần lệch (không ghi giá trị) |
 | `BANIN_LOI_RUST_TEP` | Đường dẫn file module đã dựng (`banin_loi.dll` / `libbanin_loi.so`, không phải đổi đuôi). Không đặt thì `import banin_loi` |
 
-Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) hay nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python.
+Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python.
 
 **Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64` của `rust.yml` dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi để file ở mục Artifacts. Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
 
