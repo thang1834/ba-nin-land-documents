@@ -1,8 +1,8 @@
 // Việc đang chạy của BẢN WEB (app Bá Nin / banin.id.vn/lam-viec — 18/11/2026): cùng các tín hiệu bản trên máy có từ api/viec.ts — vòng
 // quay ở dải thu gọn của thanh bên, dòng "Đang chạy: … / Việc gần nhất: …", tiêu đề thẻ "⏳ 45% · …", thông báo nổi khi việc xong / lỗi /
 // bị hủy, nhắc "Đọc bản đồ xong", dải "Đang chạy" ở trang Quản trị. Bản trên máy hỏi /api/viec/trang-thai của 8501 (một việc một lúc trên
-// máy đó); bản web không có máy chủ đó nên hỏi HÀNG VIỆC của máy chủ trung tâm cho ĐỊA BÀN ĐANG CHỌN (GET /api/v1/dia-ban/{id}/viec, bản
-// gọn) — như các trang Chạy bước OCR / Chạy bước Excel / Đổi tên / Quản trị › Bộ bản đồ đang hỏi bảng việc của địa bàn.
+// máy đó); bản web không có máy chủ đó nên theo dõi HÀNG VIỆC của máy chủ trung tâm cho ĐỊA BÀN ĐANG CHỌN (hang-viec.ts — đọc một lần rồi
+// áp sự kiện) — chung với bảng việc của các trang Chạy bước OCR / Chạy bước Excel / Đổi tên / Quản trị › Bộ bản đồ.
 //   - "Việc đang chạy" = việc đang làm mới nhất, không có thì việc đang chờ mới nhất; không còn việc mở thì việc vừa kết thúc gần nhất.
 //     Việc nền máy chủ tự xếp (cap_nhat_so — dựng lại sổ sau khi sửa bảng) bỏ qua.
 //   - Thông báo khi kết thúc chỉ cho việc CHÍNH NGƯỜI NÀY xếp (nguoi_tao_id = id của GET /api/v1/toi): người khác cùng địa bàn xếp việc thì
@@ -12,14 +12,15 @@
 // Không đụng `viec.tt` của api/viec.ts: nhiều thành phần dùng viec.tt.dang_chay để KHÓA nút (máy chủ 8501 khóa sửa khi đang chạy việc) —
 // việc ở máy chủ trung tâm / máy thợ không khóa gì trên web.
 import { onScopeDispose, reactive, watch } from 'vue'
-import { cauTrangThai, dangMo, moTa, type ViecTho } from '../components/may_tho/may-tho'
+import { cauTrangThai, dangMo, moTa } from '../components/may_tho/may-tho'
+import { BO_QUA, theoDoiHangViec, type ViecWeb } from './hang-viec'
 import { laWeb } from './la-web'
 import { trangThai } from './trang-thai'
 import { trungTam } from './trung-tam'
 import type { TrangThaiViec } from './viec'
 import { web } from './web'
 
-export type ViecWeb = ViecTho & { nguoi_tao_id?: number | null }
+export type { ViecWeb } from './hang-viec'
 export interface NhacBanDo { id: number; cau: string; muc: 'success' | 'warning' }
 
 /** Mã trang (Trang.ma) của từng loại việc — vòng quay ở thanh bên và nút "Mở trang" của thông báo dẫn về đó. */
@@ -29,14 +30,9 @@ export const TRANG_CUA_LOAI: Record<string, string> = {
 }
 const DUONG_RIENG: Record<string, string> = { doc_ban_do: '/quan_tri/bo_ban_do' }
 const NHAN_RIENG: Record<string, string> = { bao_cao: 'Bước 5 — Báo cáo Excel' }
-/** Việc nền máy chủ tự xếp, người dùng không bấm — không hiện, không báo. */
-export const BO_QUA = new Set(['cap_nhat_so'])
 export const LOAI_BAN_DO = 'doc_ban_do'
 const KET_QUA = { xong: 'xong', loi: 'loi', huy: 'dung' } as const
 export const GIOI_HAN = 30
-export const NHIP_CO_VIEC = 3000
-export const NHIP_RANH = 6000
-export const NHIP_AN = 15000
 
 export const viecWeb = reactive({ tt: null as TrangThaiViec | null, banDo: null as NhacBanDo | null })
 
@@ -80,10 +76,10 @@ export function nhacBanDo(v: ViecWeb): NhacBanDo | null {
 
 const nghe = new Set<(tt: TrangThaiViec) => void>()
 let soNguoi = 0
-let hen: ReturnType<typeof setTimeout> | null = null
-let dangHoi = false
+let theo: { id: number; docLai: () => Promise<void>; dung: () => void } | null = null
 let truoc: { id: number; tt: Map<number, string> } | null = null
 let toi: Promise<number | null> | null = null
+let dangBao: Promise<void> = Promise.resolve()
 
 function idDiaBan(): number | null {
   return web.dsDiaBan.find(d => d.ma === trangThai.nguCanh?.dia_ban)?.id ?? null
@@ -94,63 +90,62 @@ function layToi(): Promise<number | null> {
   return toi
 }
 
-function nhip() {
-  if (typeof document !== 'undefined' && document.hidden) return NHIP_AN
-  return viecWeb.tt?.dang_chay ? NHIP_CO_VIEC : NHIP_RANH
+/** Danh sách việc của địa bàn `id` vừa đọc / vừa đổi theo sự kiện. */
+function nhanDs(id: number, ds: ViecWeb[]) {
+  if (id !== idDiaBan()) return                          // đổi địa bàn giữa lúc hỏi: bỏ kết quả của địa bàn cũ
+  const v = chonViec(ds)
+  viecWeb.tt = v ? ttTuViec(v) : null
+  const xong = truoc?.id === id ? vuaKetThuc(truoc.tt, ds) : []
+  truoc = { id, tt: new Map(ds.map(x => [x.id, x.trang_thai])) }
+  if (xong.length) dangBao = dangBao.then(() => baoXong(xong)).catch(() => undefined)
 }
-
-/** Một lần hỏi bảng việc của địa bàn đang chọn. Không phải bản web / chưa chọn địa bàn → không có việc. Mất mạng / hết phiên → giữ
- *  trạng thái cũ, lần sau hỏi lại (dải mất kết nối của bản web do các trang tự báo). */
-export async function hoiViecWeb() {
-  if (dangHoi || !laWeb()) return
-  dangHoi = true
-  try {
-    const id = idDiaBan()
-    if (id === null) {
-      viecWeb.tt = null
-      truoc = null
-      return
-    }
-    const ds = await trungTam.get<ViecWeb[]>(`/api/v1/dia-ban/${id}/viec`, { gioi_han: GIOI_HAN, gon: true })
-    if (id !== idDiaBan()) return                        // đổi địa bàn giữa lúc hỏi: bỏ kết quả của địa bàn cũ
-    const v = chonViec(ds)
-    viecWeb.tt = v ? ttTuViec(v) : null
-    const xong = truoc?.id === id ? vuaKetThuc(truoc.tt, ds) : []
-    truoc = { id, tt: new Map(ds.map(x => [x.id, x.trang_thai])) }
-    if (!xong.length) return
-    const minh = await layToi()
-    for (const x of xong) {
-      if (minh !== null && x.nguoi_tao_id !== minh) continue
-      if (x.loai === LOAI_BAN_DO) viecWeb.banDo = nhacBanDo(x) ?? viecWeb.banDo
-      const tt = ttTuViec(x)
-      for (const f of nghe) f(tt)
-    }
-  } catch { /* lần sau hỏi lại */ } finally {
-    dangHoi = false
+async function baoXong(xong: ViecWeb[]) {
+  const minh = await layToi()
+  for (const x of xong) {
+    if (minh !== null && x.nguoi_tao_id !== minh) continue
+    if (x.loai === LOAI_BAN_DO) viecWeb.banDo = nhacBanDo(x) ?? viecWeb.banDo
+    const tt = ttTuViec(x)
+    for (const f of nghe) f(tt)
   }
 }
 
-function lich() {
-  if (hen) clearTimeout(hen)
-  if (soNguoi <= 0) return
-  hen = setTimeout(async () => {
-    await hoiViecWeb()
-    lich()
-  }, nhip())
+/** Theo dõi đúng địa bàn đang chọn. Không phải bản web / chưa chọn địa bàn → không có việc. Mất mạng / hết phiên → giữ trạng thái cũ,
+ *  hang-viec.ts tự hỏi lại (dải mất kết nối của bản web do các trang tự báo). */
+function theoDiaBan() {
+  if (!laWeb()) return
+  const id = idDiaBan()
+  if (theo?.id === id) return
+  const cu = theo
+  theo = null
+  if (id === null) {
+    viecWeb.tt = null
+    truoc = null
+  } else {
+    theo = { id, ...theoDoiHangViec(id, { gioiHan: GIOI_HAN, nhan: ds => nhanDs(id, ds) }) }
+  }
+  cu?.dung()
 }
 
-/** Dùng trong setup() của bản web: bắt đầu theo dõi (một bộ hỏi cho mọi thành phần), đổi địa bàn thì hỏi ngay, dừng khi không còn ai
- *  dùng. `onXong`: việc của chính người này vừa kết thúc (khuôn TrangThaiViec — như useViec của bản trên máy). */
+/** Hỏi ngay bảng việc của địa bàn đang chọn. */
+export async function hoiViecWeb() {
+  theoDiaBan()
+  await theo?.docLai()
+  await dangBao
+}
+
+/** Dùng trong setup() của bản web: bắt đầu theo dõi (một bộ cho mọi thành phần), đổi địa bàn thì hỏi ngay, dừng khi không còn ai dùng.
+ *  `onXong`: việc của chính người này vừa kết thúc (khuôn TrangThaiViec — như useViec của bản trên máy). */
 export function useViecWeb(onXong?: (tt: TrangThaiViec) => void) {
   soNguoi++
   if (onXong) nghe.add(onXong)
-  if (soNguoi === 1) void hoiViecWeb().then(lich)
-  const dungXem = watch(() => trangThai.nguCanh?.dia_ban, () => { void hoiViecWeb().then(lich) })
+  const dungXem = watch(idDiaBan, theoDiaBan, { immediate: true })
   onScopeDispose(() => {
     soNguoi--
     dungXem()
     if (onXong) nghe.delete(onXong)
-    if (soNguoi <= 0 && hen) clearTimeout(hen)
+    if (soNguoi > 0) return
+    theo?.dung()
+    theo = null
   })
   return viecWeb
 }
@@ -161,5 +156,6 @@ export function _datLaiViecWeb() {
   viecWeb.banDo = null
   truoc = null
   toi = null
-  dangHoi = false
+  theo?.dung()
+  theo = null
 }
