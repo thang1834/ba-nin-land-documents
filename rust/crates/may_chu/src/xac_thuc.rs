@@ -1,0 +1,235 @@
+//! Phiên đăng nhập và quyền cho tuyến đọc (`trung_tam/xac_thuc.py`): cùng thứ tự kiểm, cùng câu lỗi, cùng hai lệnh ghi (lần dùng cuối của
+//! thiết bị tối đa 5 phút một lần, đẩy hạn phiên web tối đa một giờ một lần).
+
+use hyper::StatusCode;
+use hyper::header::AUTHORIZATION;
+use hyper::http::request::Parts;
+use sqlx::{PgConnection, Row};
+
+use crate::UngDung;
+use crate::ban_web::bam_hex;
+use crate::csdl::KetNoi;
+use crate::loi_api::{CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, Kq, Loi, api, cam, khong_co};
+
+pub struct Ai {
+    pub nguoi_id: i64,
+    pub email: String,
+    pub ho_ten: String,
+    pub vai: String,
+    pub nguoi_phien_ban: i32,
+    pub thiet_bi_id: i64,
+}
+
+impl Ai {
+    pub fn la_admin(&self) -> bool {
+        self.vai == "admin"
+    }
+
+    pub fn chi_admin(&self) -> Kq<()> {
+        if self.la_admin() {
+            Ok(())
+        } else {
+            Err(cam("Chỉ quản trị viên làm được việc này."))
+        }
+    }
+}
+
+const TIM_PHIEN: &str = "\
+SELECT p.id AS phien_id, t.id AS thiet_bi_id, t.loai, n.id AS nguoi_id, n.email, n.ho_ten, n.vai, n.khoa, n.phien_ban,
+       t.dung_cuoi_luc < now() - interval '5 minutes' AS can_ghi,
+       t.loai = 'web' AND p.het_han_luc < now() + make_interval(hours => $2) - interval '1 hour' AS can_gia_han
+  FROM phien_dang_nhap p JOIN thiet_bi t ON t.id = p.thiet_bi_id JOIN nguoi_dung n ON n.id = t.nguoi_dung_id
+ WHERE p.bam = $1 AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now() AND t.thu_hoi_luc IS NULL";
+
+/// Dòng của TIM_PHIEN.
+struct Dong {
+    phien_id: i64,
+    loai: String,
+    khoa: bool,
+    can_ghi: bool,
+    can_gia_han: bool,
+    ai: Ai,
+}
+
+async fn tim(kn: &mut PgConnection, bam: &str, han_web_gio: i32) -> Kq<Dong> {
+    let Some(r) = sqlx::query(TIM_PHIEN).bind(bam).bind(han_web_gio).fetch_optional(kn).await? else {
+        return Err(api(
+            StatusCode::UNAUTHORIZED,
+            CHUA_DANG_NHAP,
+            "Phiên đăng nhập đã hết hạn hoặc thiết bị đã bị thu hồi — đăng nhập lại.",
+            None,
+        ));
+    };
+    Ok(Dong {
+        phien_id: r.try_get("phien_id")?,
+        loai: r.try_get("loai")?,
+        khoa: r.try_get("khoa")?,
+        can_ghi: r.try_get("can_ghi")?,
+        can_gia_han: r.try_get("can_gia_han")?,
+        ai: Ai {
+            nguoi_id: r.try_get("nguoi_id")?,
+            email: r.try_get("email")?,
+            ho_ten: r.try_get("ho_ten")?,
+            vai: r.try_get("vai")?,
+            nguoi_phien_ban: r.try_get("phien_ban")?,
+            thiet_bi_id: r.try_get("thiet_bi_id")?,
+        },
+    })
+}
+
+/// xac_thuc.nguoi_hien_tai. `cho_tho`: tuyến nằm trong TUYEN_CUA_THO. `chi_doc`: không ghi gì (chạy kèm để so).
+pub async fn vao(app: &UngDung, dau: &Parts, cho_tho: bool, chi_doc: bool) -> Kq<(KetNoi, Ai)> {
+    let ban = kiem_ban_app(dau, app.cau_hinh.ban_toi_thieu)?;
+    let chuoi = chuoi_phien(dau)?;
+    if chuoi.is_empty() {
+        return Err(api(StatusCode::UNAUTHORIZED, CHUA_DANG_NHAP, "Chưa đăng nhập.", None));
+    }
+    let bam = bam_hex(chuoi.as_bytes());
+    let han = app.cau_hinh.han_phien_web_gio;
+    let mut kn = KetNoi::Thuong(app.be.acquire().await?);
+    let mut d = tim(&mut kn, &bam, han).await?;
+    if (d.can_ghi || d.can_gia_han) && !d.khoa && !chi_doc {
+        // phải ghi (vài phút một lần): đọc lại trong giao dịch, ghi cùng câu điều kiện như bản Python
+        drop(kn);
+        kn = KetNoi::GiaoDich(app.be.begin().await?);
+        d = tim(&mut kn, &bam, han).await?;
+    }
+    if d.khoa {
+        return Err(api(
+            StatusCode::FORBIDDEN,
+            CHUA_DUOC_CAP,
+            "Tài khoản đã bị khóa — liên hệ quản trị.",
+            None,
+        ));
+    }
+    if d.loai == "tho" && !cho_tho {
+        return Err(cam("Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi."));
+    }
+    if let KetNoi::GiaoDich(gd) = &mut kn {
+        sqlx::query(
+            "UPDATE thiet_bi SET dung_cuoi_luc = now(), ban_app = coalesce($2, ban_app) WHERE id = $1 AND dung_cuoi_luc < now() - interval '5 minutes'",
+        )
+        .bind(d.ai.thiet_bi_id)
+        .bind(ban)
+        .execute(&mut **gd)
+        .await?;
+        if d.loai == "web" {
+            sqlx::query(
+                "UPDATE phien_dang_nhap SET het_han_luc = now() + make_interval(hours => $2)
+                  WHERE id = $1 AND het_han_luc < now() + make_interval(hours => $2) - interval '1 hour'",
+            )
+            .bind(d.phien_id)
+            .bind(han)
+            .execute(&mut **gd)
+            .await?;
+        }
+    }
+    Ok((kn, d.ai))
+}
+
+/// Địa bàn có không (404) và người này được xem không (403) — phien.get(DiaBan) rồi xac_thuc.kiem_quyen(…, 'xem').
+pub async fn dia_ban_duoc_xem(kn: &mut PgConnection, ai: &Ai, dia_ban_id: i64) -> Kq<()> {
+    let r = sqlx::query(
+        "SELECT EXISTS (SELECT 1 FROM dia_ban WHERE id = $1) AS co,
+                EXISTS (SELECT 1 FROM quyen_dia_ban WHERE nguoi_dung_id = $2 AND dia_ban_id = $1) AS duoc",
+    )
+    .bind(dia_ban_id)
+    .bind(ai.nguoi_id)
+    .fetch_one(kn)
+    .await?;
+    if !r.try_get::<bool, _>("co")? {
+        return Err(khong_co("Không có địa bàn này."));
+    }
+    if ai.la_admin() || r.try_get("duoc")? {
+        Ok(())
+    } else {
+        Err(khong_duoc_xem())
+    }
+}
+
+pub fn khong_duoc_xem() -> Loi {
+    cam("Bạn không có quyền xem ở địa bàn này.")
+}
+
+/// Giá trị header chữ ASCII; ký tự khác thì để Python đọc.
+fn chu<'a>(dau: &'a Parts, ten: &str) -> Kq<Option<&'a str>> {
+    dau.headers
+        .get(ten)
+        .map(|v| v.to_str().map_err(|_| Loi::Nhuong("header không phải ASCII")))
+        .transpose()
+}
+
+/// xac_thuc.kiem_ban_app
+fn kiem_ban_app(dau: &Parts, toi_thieu: i64) -> Kq<Option<i32>> {
+    let Some(v) = chu(dau, "x-banin-ban")? else { return Ok(None) };
+    let v = v.trim();
+    let ban = if v.is_empty() || !v.bytes().all(|b| b.is_ascii_digit()) {
+        None
+    } else {
+        Some(v.parse::<i32>().map_err(|_| Loi::Nhuong("mã bản app quá lớn"))?)
+    };
+    if toi_thieu != 0 && ban.is_none_or(|b| i64::from(b) < toi_thieu) {
+        let cau = "App đã cũ — cập nhật bản mới rồi mở lại.";
+        return Err(api(
+            StatusCode::UPGRADE_REQUIRED,
+            CAN_CAP_NHAT,
+            cau,
+            Some(("ban_toi_thieu", toi_thieu.into())),
+        ));
+    }
+    Ok(ban)
+}
+
+/// xac_thuc.chuoi_phien: chuỗi sau "Bearer " → "" khi không có.
+fn chuoi_phien(dau: &Parts) -> Kq<&str> {
+    let v = chu(dau, AUTHORIZATION.as_str())?.unwrap_or_default();
+    Ok(match v.split_once(' ') {
+        Some((loai, con)) if loai.eq_ignore_ascii_case("bearer") => con.trim(),
+        _ => "",
+    })
+}
+
+#[cfg(test)]
+mod test {
+    use hyper::Request;
+
+    use super::*;
+
+    fn dau(ten: &str, gt: &[u8]) -> Parts {
+        Request::builder().header(ten, gt).body(()).unwrap().into_parts().0
+    }
+
+    #[test]
+    fn chuoi_phien_nhu_python() {
+        for (gt, ra) in [
+            ("Bearer abc", "abc"),
+            ("bEaReR   abc ", "abc"),
+            ("Basic abc", ""),
+            ("Bearer", ""),
+            ("", ""),
+            ("Bearer a b", "a b"),
+        ] {
+            assert_eq!(chuoi_phien(&dau("authorization", gt.as_bytes())).unwrap(), ra, "{gt:?}");
+        }
+        assert!(matches!(chuoi_phien(&dau("authorization", b"Bearer \xe1")), Err(Loi::Nhuong(_))));
+    }
+
+    #[test]
+    fn ban_app() {
+        let ban = |gt: &str, toi_thieu| kiem_ban_app(&dau("x-banin-ban", gt.as_bytes()), toi_thieu);
+        assert_eq!(ban(" 12 ", 0).unwrap(), Some(12));
+        assert_eq!(ban("x", 0).unwrap(), None);
+        assert_eq!(ban("12", 12).unwrap(), Some(12));
+        for (gt, toi_thieu) in [("11", 12), ("x", 12), ("", 12)] {
+            assert!(matches!(
+                ban(gt, toi_thieu),
+                Err(Loi::Api {
+                    status: StatusCode::UPGRADE_REQUIRED,
+                    ..
+                })
+            ));
+        }
+        assert!(matches!(ban("99999999999", 0), Err(Loi::Nhuong(_))));
+        assert_eq!(kiem_ban_app(&dau("khac", b"1"), 12).unwrap(), None);
+    }
+}

@@ -1,0 +1,143 @@
+//! Công tắc từng tuyến: bản Rust trả lời, hay về Python, hay chạy kèm để so. Đọc từ file (BANIN_CUA_TUYEN) mỗi khi file đổi, không phải
+//! khởi động lại; biến BANIN_CUA_TAT thêm dòng cố định (phân cách dấu phẩy hoặc xuống dòng).
+//!
+//! Mỗi dòng `[chế độ] <tuyến>`: chế độ `python` (mặc định), `so`, `rust`; tuyến như bảng `tuyen::BANG` (`GET /api/v1/dia-ban/{id}/viec`) hoặc
+//! `*` = mọi tuyến. Dòng nêu đích danh thắng dòng `*`; cùng loại thì dòng sau thắng. `#` mở đầu chú thích.
+//! Không đặt file: mọi tuyến chạy bản Rust. Đặt mà không đọc được (thiếu, sai mã): MỌI tuyến về Python.
+
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
+use crate::ghi;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheDo {
+    Python,
+    /// Python trả lời, bản Rust chạy kèm (không ghi gì) rồi so.
+    So,
+    Rust,
+}
+
+const NHIP_XEM: Duration = Duration::from_secs(1);
+
+pub struct CongTac {
+    tep: Option<PathBuf>,
+    co_dinh: String,
+    ten: Vec<&'static str>,
+    nho: Mutex<Nho>,
+}
+
+struct Nho {
+    xem_luc: Option<Instant>,
+    dau: Option<(SystemTime, u64)>,
+    che_do: Vec<CheDo>,
+}
+
+impl CongTac {
+    pub fn moi(tep: Option<PathBuf>, co_dinh: String, ten: Vec<&'static str>) -> Self {
+        let che_do = tinh(&co_dinh, &ten);
+        Self {
+            tep,
+            co_dinh,
+            ten,
+            nho: Mutex::new(Nho {
+                xem_luc: None,
+                dau: None,
+                che_do,
+            }),
+        }
+    }
+
+    /// Chế độ của tuyến thứ `i` (thứ tự như `ten`).
+    pub fn che_do(&self, i: usize) -> CheDo {
+        let mut nho = self.nho.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(tep) = &self.tep
+            && nho.xem_luc.is_none_or(|l| l.elapsed() >= NHIP_XEM)
+        {
+            let lan_dau = nho.xem_luc.is_none();
+            nho.xem_luc = Some(Instant::now());
+            let dau = std::fs::metadata(tep).and_then(|m| Ok((m.modified()?, m.len()))).ok();
+            if lan_dau || dau != nho.dau {
+                nho.dau = dau;
+                nho.che_do = match std::fs::read_to_string(tep) {
+                    Ok(chu) => tinh(&format!("{}\n{chu}", self.co_dinh), &self.ten),
+                    Err(e) => {
+                        ghi!("công tắc: không đọc được file ({}) — mọi tuyến về Python", e.kind());
+                        vec![CheDo::Python; self.ten.len()]
+                    }
+                };
+                let dem = |c| nho.che_do.iter().filter(|x| **x == c).count();
+                ghi!(
+                    "công tắc: {} tuyến Rust, {} chạy kèm để so, {} về Python",
+                    dem(CheDo::Rust),
+                    dem(CheDo::So),
+                    dem(CheDo::Python)
+                );
+            }
+        }
+        nho.che_do.get(i).copied().unwrap_or(CheDo::Python)
+    }
+}
+
+fn tinh(chu: &str, ten: &[&str]) -> Vec<CheDo> {
+    let mut chung = CheDo::Rust;
+    let mut rieng = vec![None; ten.len()];
+    for dong in chu.split([',', '\n']) {
+        let dong = dong.split('#').next().unwrap_or_default().split_whitespace().collect::<Vec<_>>();
+        let (che_do, tuyen) = match dong.as_slice() {
+            [] => continue,
+            ["python", t @ ..] => (CheDo::Python, t.join(" ")),
+            ["so", t @ ..] => (CheDo::So, t.join(" ")),
+            ["rust", t @ ..] => (CheDo::Rust, t.join(" ")),
+            t => (CheDo::Python, t.join(" ")),
+        };
+        if tuyen == "*" {
+            chung = che_do;
+        } else if let Some(o) = ten.iter().position(|t| *t == tuyen).and_then(|i| rieng.get_mut(i)) {
+            *o = Some(che_do);
+        } else {
+            ghi!("công tắc: không có tuyến {tuyen:?} trong bảng của cửa — bỏ qua dòng này");
+        }
+    }
+    rieng.into_iter().map(|r| r.unwrap_or(chung)).collect()
+}
+
+#[cfg(test)]
+mod test {
+    use super::CheDo::{Python, Rust, So};
+    use super::*;
+
+    const TEN: [&str; 3] = ["GET /a", "GET /b/{id}", "GET /c"];
+
+    #[test]
+    fn dong_cong_tac() {
+        assert_eq!(tinh("", &TEN), [Rust, Rust, Rust]);
+        assert_eq!(tinh("GET /a", &TEN), [Python, Rust, Rust]);
+        assert_eq!(
+            tinh("# ghi chú\n*\nso  GET /b/{id}   # vì sao\n rust GET /c", &TEN),
+            [Python, So, Rust]
+        );
+        assert_eq!(tinh("rust GET /a, so *, GET /khong-co", &TEN), [Rust, So, So]);
+        assert_eq!(tinh("GET /a\nrust GET /a", &TEN), [Rust, Rust, Rust]);
+    }
+
+    #[test]
+    fn nap_lai_khi_file_doi_va_thieu_file_thi_ve_python() {
+        let tep = std::env::temp_dir().join(format!("banin_cong_tac_{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&tep);
+        let c = CongTac::moi(Some(tep.clone()), "GET /c".into(), TEN.to_vec());
+        let xem = || (0..3).map(|i| c.che_do(i)).collect::<Vec<_>>();
+        let cho = || std::thread::sleep(NHIP_XEM + Duration::from_millis(100));
+        assert_eq!(xem(), [Python, Python, Python]);
+        std::fs::write(&tep, "so GET /a").unwrap();
+        cho();
+        assert_eq!(xem(), [So, Rust, Python]);
+        std::fs::write(&tep, "rust *").unwrap();
+        cho();
+        assert_eq!(xem(), [Rust, Rust, Python]);
+        std::fs::remove_file(&tep).unwrap();
+        cho();
+        assert_eq!(xem(), [Python, Python, Python]);
+    }
+}
