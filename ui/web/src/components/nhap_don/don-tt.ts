@@ -302,6 +302,12 @@ export interface KiemLuu {
   anh: { chu_ky: boolean; truoc: boolean; sau: boolean }; canh_bao: string[]; da_co: { thon: string; co_gt: boolean } | null
   sua: { id: string; ma: string; thon: string } | null          // đang sửa đơn đã lưu này: Lưu = thay hồ sơ của nó
 }
+/** Thôn chọn sẵn ở hộp Lưu (phiên ddk_<thôn>): thôn theo địa chỉ thửa đang hiện — cả khi sửa đơn đã lưu (22/11/2026, người dùng đổi địa
+ *  chỉ đơn từ Tam Kiệu về Trung Tâm mà cột trái vẫn ghi Tam Kiệu: hộp cứ chọn lại thôn cũ); địa chỉ không khớp thôn nào (gõ tay / trống) →
+ *  thôn đang lưu của đơn (`dangLuu`), rồi thôn đầu danh sách. */
+export function thonChonSan(ds: readonly string[], theoDiaChi: string, dangLuu?: string | null): string {
+  return [theoDiaChi, dangLuu].find(t => !!t && ds.includes(t)) ?? ds[0] ?? ''
+}
 export const CAU_CHUA_LUU = 'Chưa lưu được: '
 /** dung-don chi_kiem của máy chủ trung tâm → nội dung hộp Lưu vào hồ sơ như trên máy (ảnh lấy từ phiên đơn đang mở). */
 export function kiemTuDungDon(k: Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao' | 'da_co'>, anh: Record<string, unknown> | undefined,
