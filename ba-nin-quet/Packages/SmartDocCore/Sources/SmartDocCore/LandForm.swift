@@ -215,6 +215,9 @@ public struct LandForm: Codable, Hashable, Sendable {
     /// Các thửa không trống của mẫu nhiều thửa.
     public var filledParcels: [LandParcel] { parcels.filter { !$0.isBlank } }
 
+    /// Địa chỉ thửa quyết định thôn của đơn: mẫu một thửa là ô Địa chỉ thửa đất, mẫu nhiều thửa là dòng thửa đầu có dữ liệu.
+    public var siteAddress: String { template.hasParcelTable ? (filledParcels.first?.address ?? "") : parcel.address }
+
     private static func filled(_ text: String, or blank: String = longBlank) -> String {
         let tidied = tidy(text)
         return tidied.isEmpty ? blank : tidied
@@ -397,6 +400,12 @@ public struct LandLocality: Codable, Hashable, Sendable, Identifiable {
 
     /// Địa chỉ của mọi thôn, theo đúng thứ tự và số lượng của `hamlets`.
     public var addresses: [String] { hamlets.map(address(hamlet:)) }
+
+    /// Thôn có địa chỉ đúng bằng `text` (không kể khoảng trắng thừa); nil khi không khớp thôn nào.
+    public func hamlet(at text: String) -> String? {
+        let typed = LandForm.tidy(text)
+        return hamlets.first { address(hamlet: $0) == typed }
+    }
 }
 
 // MARK: Danh mục gợi ý

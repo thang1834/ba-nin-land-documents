@@ -64,6 +64,9 @@ data class LandForm(
 ) {
     val filledParcels get() = parcels.filter { !it.isBlank }
 
+    /** Địa chỉ thửa quyết định thôn của đơn: mẫu một thửa là ô Địa chỉ thửa đất, mẫu nhiều thửa là dòng thửa đầu có dữ liệu. */
+    val siteAddress get() = if (template.hasParcelTable) filledParcels.firstOrNull()?.address ?: "" else parcel.address
+
     /** Bảng thay ô `{{…}}` của mẫu đang chọn; họ tên in hoa, ô trống thành dòng chấm. */
     fun placeholders(): Map<String, String> {
         val values = linkedMapOf(
@@ -267,6 +270,9 @@ data class LandLocality(
         return listOf(h, title, LandForm.tidy(province)).filter { it.isNotEmpty() }.joinToString(", ")
     }
 
+    /** Thôn có địa chỉ đúng bằng `text` (không kể khoảng trắng thừa); null khi không khớp thôn nào. */
+    fun hamletAt(text: String): String? = LandForm.tidy(text).let { typed -> hamlets.firstOrNull { address(it) == typed } }
+
     companion object {
         private val hamletWords = listOf("thôn", "xóm", "làng", "ấp", "bản", "buôn", "tổ dân phố", "tdp", "tổ", "khu phố", "khu", "khối", "khóm", "tiểu khu")
 
@@ -308,6 +314,16 @@ data class LandFormRecord(
                 parcels = form.parcels.map { it.copy(address = typed(it.address)) })
             return own.isBlank
         }
+
+    /**
+     * Người dùng sửa ô của đơn: địa chỉ thửa (`LandForm.siteAddress`) vừa đổi thành đúng địa chỉ một thôn của địa bàn `area` thì thôn
+     * của đơn đổi theo; địa chỉ gõ tay không khớp thôn nào thì giữ thôn đang chọn. Địa chỉ của chủ không quyết định thôn. Chỉ xét khi
+     * địa chỉ thửa vừa đổi: thôn tự chọn ở ô Thôn không bị kéo lại khi sửa ô khác.
+     */
+    fun edited(next: LandForm, area: LandLocality?): LandFormRecord {
+        val found = if (next.siteAddress == form.siteAddress) null else area?.hamletAt(next.siteAddress)
+        return if (found == null || found == hamlet) copy(form = next) else copy(form = next, locality = area, hamlet = found)
+    }
 
     /** Đơn như sẽ in: thêm "Kính gửi" và địa danh dòng ký theo địa bàn. */
     val composed get() = form.copy(recipient = locality?.recipient ?: "", place = locality?.place ?: "")
