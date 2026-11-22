@@ -678,6 +678,62 @@ enum LandFormLot {
         #expect(LandForm.isCopy("", of: "x") && LandForm.isCopy(" a  b ", of: "a b") && !LandForm.isCopy("a", of: "b"))
     }
 
+    @Test func theHamletFollowsTheParcelAddress() {
+        // Người dùng 22/11/2026: "khi đổi địa chỉ thì nhớ cập nhật cho phiên nhé" (địa chỉ thửa đổi thôn mà ô Thôn giữ nguyên).
+        let dongMau = LandFormLot.locality.address(hamlet: "Đồng Mẫu")
+        let anMau = LandFormLot.locality.address(hamlet: "An Mẫu")
+        #expect(LandFormLot.locality.hamlet(at: "  " + anMau + " ") == "An Mẫu")
+        #expect(LandFormLot.locality.hamlet(at: "Xóm 3, " + anMau) == nil)
+        #expect(LandFormLot.locality.hamlet(at: "") == nil)
+
+        func edit(_ record: inout LandFormRecord, _ change: (inout LandForm) -> Void) -> Bool {
+            let old = record.form.siteAddress
+            change(&record.form)
+            return record.followSiteAddress(from: old)
+        }
+        var start = LandFormLot.untouched()
+        start.hamlet = "Đồng Mẫu"
+        start.form.address = dongMau
+        start.form.parcel.address = dongMau
+        for template in [LandFormTemplate.residential, LandFormTemplate.farmSingle] {
+            var record = start
+            record.form.template = template
+            let moved = edit(&record) { $0.parcel.address = anMau }
+            #expect(moved && record.hamlet == "An Mẫu", "\(template)")
+            // Gõ tay không khớp thôn nào, hay xóa trống: giữ thôn đang chọn.
+            for typed in ["Xóm 3, " + dongMau, "Thôn Đồng Mẫu", ""] {
+                let kept = edit(&record) { $0.parcel.address = typed }
+                #expect(!kept && record.hamlet == "An Mẫu", "\(template) \(typed)")
+            }
+            // Địa chỉ của chủ không quyết định thôn.
+            let byHolder = edit(&record) { $0.address = dongMau }
+            #expect(!byHolder && record.hamlet == "An Mẫu", "\(template)")
+        }
+        // Thôn tự chọn khác địa chỉ thửa: sửa ô khác không kéo thôn về.
+        var picked = start
+        picked.hamlet = "An Mẫu"
+        let byName = edit(&picked) { $0.fullName = "Nguyễn Văn Mẫu" }
+        #expect(!byName && picked.hamlet == "An Mẫu")
+        // Mẫu nhiều thửa: dòng thửa đầu có dữ liệu; dòng sau và ô một thửa không tính.
+        var many = start
+        many.form.template = .farmMulti
+        many.form.parcels = [LandParcel(), LandParcel(number: "10", sheet: "7", address: dongMau),
+                             LandParcel(number: "11", sheet: "7", address: dongMau)]
+        let bySecond = edit(&many) { $0.parcels[2].address = anMau }
+        let bySingle = edit(&many) { $0.parcel.address = anMau }
+        #expect(!bySecond && !bySingle && many.hamlet == "Đồng Mẫu")
+        var first = many
+        let byFirst = edit(&first) { $0.parcels[1].address = anMau }
+        #expect(byFirst && first.hamlet == "An Mẫu")
+        let byRemoval = edit(&many) { $0.parcels.remove(at: 1) }          // dòng kế thành dòng đầu
+        #expect(byRemoval && many.hamlet == "An Mẫu")
+        // Chưa có địa bàn: không có thôn nào để so.
+        var noLocality = start
+        noLocality.locality = nil
+        let without = edit(&noLocality) { $0.parcel.address = anMau }
+        #expect(!without && noLocality.hamlet == "Đồng Mẫu")
+    }
+
     @Test func aFormCaseIsBlankOnlyWithoutPages() async throws {
         let (store, _, batch) = try await lot()
         let (_, c) = try await store.addFormCase(batchID: batch.id, form: LandFormLot.untouched())

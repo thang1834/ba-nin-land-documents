@@ -428,9 +428,10 @@ fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
     var menu by remember { mutableStateOf(false) }
     var tableDefaults by remember(caseId) { mutableStateOf(parcelDefaults(model, stored.form)) }
     val form = record.form
-    fun set(f: LandForm) { record = record.copy(form = f) }
     val areas by model.forms.areas.collectAsState()
     val locality = remember(areas, record.locality) { model.forms.localityFor(record.locality) }
+    // Địa chỉ thửa đổi sang địa chỉ của thôn khác thì ô Thôn (phiên của đơn trên máy chủ) đổi theo.
+    fun set(f: LandForm) { record = record.edited(f, locality) }
     val addressChoices = locality?.let { l -> l.hamlets.map { l.address(it) } }.orEmpty()
     val name = LandForm.tidy(form.fullName)
     fun preview() { model.saveForm(batchId, caseId, record); nav.push(Screen.FormPreview(batchId, caseId)) }
@@ -464,6 +465,8 @@ fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
                         fun moved(a: String) = if (a.isBlank() || LandForm.tidy(a) == oldAddress) newAddress else a
                         record = record.copy(locality = locality, hamlet = h, form = form.copy(address = moved(form.address),
                             parcel = form.parcel.copy(address = moved(form.parcel.address)), parcels = form.parcels.map { it.copy(address = moved(it.address)) }))
+                        // Địa chỉ chung cũng dời: còn địa chỉ thôn cũ thì dòng thửa gõ sau kéo thôn về.
+                        tableDefaults = tableDefaults.copy(address = moved(tableDefaults.address))
                     }
                     if (locality.communeCode.isBlank()) {
                         IosDivider()
@@ -484,6 +487,9 @@ fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
                 }
                 IosDivider()
                 Segmented(LandFormTemplate.entries, form.template, { shortTitle(it) }, Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    // Sang bảng thửa còn trống: Địa chỉ chung theo địa chỉ thửa đang có, như dòng đầu của bảng.
+                    if (it.hasParcelTable && !form.template.hasParcelTable && form.filledParcels.isEmpty() && form.parcel.address.isNotBlank())
+                        tableDefaults = tableDefaults.copy(address = form.parcel.address)
                     set(switchTemplate(form, it))
                 }
             }
@@ -690,11 +696,12 @@ private fun switchTemplate(f: LandForm, t: LandFormTemplate): LandForm {
     return out
 }
 
-/** Dòng mẫu của bảng thửa (như `FormParcels.defaults` của iPhone): giá trị chung của các thửa đã có số liệu. */
+/** Dòng mẫu của bảng thửa (như `FormParcels.defaults` của iPhone): giá trị chung của các thửa đã có số liệu; chưa có thửa thì địa chỉ
+ *  thửa đang có (theo thôn) trước địa chỉ của chủ — địa chỉ này thành địa chỉ dòng đầu, quyết định thôn. */
 private fun parcelDefaults(model: AppModel, form: LandForm): LandParcel {
     val used = form.parcels.filter(::hasFigures)
     fun common(v: List<String>) = v.distinct().singleOrNull() ?: ""
-    if (used.isEmpty()) model.forms.parcelDefaults.let { return LandParcel(address = form.address, landUse = it.landUse, term = it.term, origin = it.origin) }
+    if (used.isEmpty()) model.forms.parcelDefaults.let { return LandParcel(address = form.parcel.address.ifBlank { form.address }, landUse = it.landUse, term = it.term, origin = it.origin) }
     return LandParcel(address = common(used.map { it.address }), landUse = common(used.map { it.landUse }), term = common(used.map { it.term }), origin = common(used.map { it.origin }))
 }
 
