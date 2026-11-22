@@ -407,7 +407,7 @@ def test_viec_xong_bo_nho_mot_lan(mt, may, dv, kich_ban, tmp_path):
         return d
     r = mt.dem.luot(mo_trang)
     assert r.drive <= 8 and 1 <= r.nen <= 10, r.ds
-    assert 'p5' in [p['ma'] for p in r.kq['phien']]
+    assert {'phien': 'p5', 'tdp': 'Tự', 'co': True}.items() <= next(d for d in r.kq['danh_sach'] if d['phien'] == 'p5').items()
     assert 'Tự' in may.get('/api/thon/danh-sach').json()['lua_chon']
     assert ('link', f'{DB}/dot') not in kho_ui._nho
     r = mt.dem.luot(mo_trang)
@@ -416,18 +416,17 @@ def test_viec_xong_bo_nho_mot_lan(mt, may, dv, kich_ban, tmp_path):
 
 def test_moi_luot_doc_khong_goi_kho(mt, may):
     """Thay test_hieu_nang_kho_ui::test_moi_luot_ve_khong_goi_kho (Báo cáo ngày đã phủ ở test_api_bao_cao_ngay): Bản đồ đọc lại sau 15 s
-    không gọi kho; Chạy bước Excel (danh sách + trạng thái phiên Bước 1) sau 6 s không gọi Drive."""
+    không gọi kho; Chạy bước Excel (danh sách phân loại + trạng thái bước) sau 6 s không gọi Drive."""
     may.get(f'{BD_URL}/tong-quan')
     may.get(f'{BD_URL}/to', params={'so_to': '1'})
     may.get(f'{EX}/ngu-canh')
-    may.get(f'{EX}/trang-thai-phien', params={'ma': 'p0'})
     mt.dh(15)
     r = mt.dem.luot(lambda: (may.get(f'{BD_URL}/tong-quan'), may.get(f'{BD_URL}/to', params={'so_to': '1'})))
     assert all(x.status_code == 200 for x in r.kq)
     assert r.drive == 0 and r.sheets == 0, r.ds
     mt.dh(6)
-    r = mt.dem.luot(lambda: (may.get(f'{EX}/ngu-canh'), may.get(f'{EX}/trang-thai-phien', params={'ma': 'p0'})))
-    assert all(x.status_code == 200 for x in r.kq)
+    r = mt.dem.luot(lambda: may.get(f'{EX}/ngu-canh'))
+    assert r.kq.status_code == 200
     assert r.drive == 0, r.ds
 
 

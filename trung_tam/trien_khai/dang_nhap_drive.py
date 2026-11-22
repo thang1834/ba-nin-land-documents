@@ -2,9 +2,9 @@
 
 python trung_tam/trien_khai/dang_nhap_drive.py <người>@<máy> --khoa <khóa SSH> [--client <file OAuth client>]
 
-Mở trình duyệt đăng nhập Google (chọn đúng Gmail KHO) với phạm vi drive.file — máy chủ chỉ thấy và sửa được file chính nó tạo (thư mục
-"Bá Nin — sao lưu máy chủ"), không đọc được phần còn lại của kho. Token đi thẳng qua ssh vào /etc/banin/sao_luu_drive.json (root, 600),
-không ghi ra đĩa máy này, không in ra màn hình. Máy này đã đăng nhập tài khoản kho (scripts/kho_dang_nhap.py --kho) thì Gmail vừa chọn
+Mở trình duyệt đăng nhập Google (chọn đúng Gmail KHO) với phạm vi drive.file — máy chủ chỉ thấy và sửa được file chính nó tạo (hai thư mục
+"Bá Nin — hệ thống (không sửa)", "Bá Nin — Dữ liệu"), không đọc được phần còn lại của kho. Token đi thẳng qua ssh vào
+/etc/banin/sao_luu_drive.json (root, 600), không ghi ra đĩa máy này, không in ra màn hình. Máy này đã đăng nhập tài khoản kho (scripts/kho_dang_nhap.py --kho) thì Gmail vừa chọn
 phải trùng Gmail kho, không thì dừng, không gửi gì (--tai-khoan-khac: vẫn dùng Gmail đã chọn). Chạy lại để thay token (đổi tài khoản,
 token bị thu hồi). Client OAuth mặc định là .secrets/google_client.json (loại Desktop app, cùng client của kho)."""
 

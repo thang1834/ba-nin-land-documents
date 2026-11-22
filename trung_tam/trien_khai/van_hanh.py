@@ -47,7 +47,8 @@ CSDL = 'banin'
 CSDL_THU = 'banin_khoi_phuc_thu'
 MA_SCRIPTS = Path('/opt/banin/app/scripts')
 PHAM_VI = ('https://www.googleapis.com/auth/drive.file',)
-TEN_GOC = 'Bá Nin — sao lưu máy chủ'
+TEN_GOC = 'Bá Nin — hệ thống (không sửa)'          # = trung_tam.kho_drive.TEN_GOC; trước 22/11/2026 'Bá Nin — sao lưu máy chủ'
+CON_HE_THONG = ('csdl', 'kho_tep')
 DICH_VU = ('banin-api', 'banin-tho', 'caddy')
 # Thứ trong gói cấu hình hằng ngày (không có token / khóa nào: van_hanh.env và sao_luu_drive.json không đi theo)
 GOI_HE_THONG = ('/etc/banin/trung_tam.env', '/etc/caddy/Caddyfile', '/opt/banin/app/BAN', '/var/lib/banin/ban_app')
@@ -176,30 +177,41 @@ def drive():
     return DriveRest(AuthorizedSession(creds))
 
 
-def _q(s):
-    return s.replace('\\', '\\\\').replace("'", "\\'")
-
-
-def thu_muc(dr, ten, cha=None, tao=True):
-    """Thư mục `ten` (dưới `cha`, hay ở gốc My Drive) mà token này đã tạo; chưa có thì tạo. drive.file chỉ thấy file của chính nó."""
-    q = f"name = '{_q(ten)}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false and properties has {{ key='banin_sao_luu' and value='1' }}"
-    q += f" and '{cha}' in parents" if cha else ''
-    co = dr.files_list(q, fields='id,name,createdTime', order_by='createdTime')
-    if co:
-        return co[0]['id']
-    if not tao:
-        return None
-    meta = {'name': ten, 'mimeType': 'application/vnd.google-apps.folder', 'properties': {'banin_sao_luu': '1'}}
-    if cha:
-        meta['parents'] = [cha]
-    return dr.tao(meta, fields='id')['id']
+def goc_he_thong(dr):
+    """(thư mục hệ thống {id, name} | None, các thư mục con của nó): thư mục token này tạo, mang thuộc tính banin_sao_luu, không nằm
+    trong thư mục banin_sao_luu nào khác — tên gì cũng được (tên cũ, tên mới, người dùng tự đổi). Có hai → dừng, báo: không chọn bừa,
+    không tạo thêm. = trung_tam.kho_drive.goc_he_thong (file này cài riêng, không import trung_tam)."""
+    ds = dr.files_list("mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+                       " and properties has { key='banin_sao_luu' and value='1' }", fields='id,name,parents', order_by='createdTime')
+    cac_id = {f['id'] for f in ds}
+    goc = [f for f in ds if not cac_id.intersection(f.get('parents') or ())]
+    if len(goc) > 1:
+        raise RuntimeError('Drive có %d thư mục hệ thống (banin_sao_luu): %s — dừng, không chọn bừa; giữ lại thư mục đang có kho_tep, '
+                           'bỏ thư mục kia rồi chạy lại' % (len(goc), '; '.join(f'"{f["name"]}" ({f["id"]})' for f in goc)))
+    if not goc:
+        return None, []
+    return goc[0], [f for f in ds if goc[0]['id'] in (f.get('parents') or ())]
 
 
 def cac_thu_muc(dr, tao=True):
-    goc = thu_muc(dr, TEN_GOC, tao=tao)
-    if goc is None:
+    """(id thư mục hệ thống, csdl, kho_tep) — tao: thiếu thì tạo; không thì None. Thư mục con lạ mà thiếu csdl / kho_tep (người dùng đổi
+    tên?) → dừng, không tạo thư mục thứ hai."""
+    def moi(ten, cha=None):
+        meta = {'name': ten, 'mimeType': 'application/vnd.google-apps.folder', 'properties': {'banin_sao_luu': '1'}}
+        if cha:
+            meta['parents'] = [cha]
+        return dr.tao(meta, fields='id')['id']
+    goc, con = goc_he_thong(dr)
+    if goc is None and not tao:
         return None, None, None
-    return goc, thu_muc(dr, 'csdl', goc, tao), thu_muc(dr, 'kho_tep', goc, tao)
+    la = [f['name'] for f in con if f['name'] not in CON_HE_THONG]
+    thieu = [t for t in CON_HE_THONG if not any(f['name'] == t for f in con)]
+    if la and thieu:
+        raise RuntimeError(f'Không thấy thư mục {thieu} trong "{goc["name"]}" mà có thư mục lạ {la} — đổi lại tên cũ trên Drive; '
+                           'không tạo thư mục thứ hai')
+    id_goc = goc['id'] if goc else moi(TEN_GOC)
+    cac_id = {t: next((f['id'] for f in con if f['name'] == t), None) for t in CON_HE_THONG}
+    return id_goc, *(i or (moi(t, id_goc) if tao else None) for t, i in cac_id.items())
 
 
 def ban_trong(dr, thu_muc_id):

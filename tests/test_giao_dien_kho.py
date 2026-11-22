@@ -137,7 +137,7 @@ def test_buoc1_tren_kho_canh_bao_ghi_de_phien_da_co(kg, monkeypatch):
     assert canh_bao('p1') == [] and 'p1' not in dict(paths.list_dot())            # danh sách phiên nhớ NHO_GIAY từ đây
     kg.mo('MAY_B', BINH)[0].ghi_bytes(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', b'x')    # máy khác vừa chạy Bước 1 phiên p1
     assert 'p1' not in dict(paths.list_dot())                                     # danh sách còn cũ…
-    assert canh_bao('p1') == ['Mã phiên "p1" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới']    # …cảnh báo vẫn có
+    assert canh_bao('p1') == ['Danh sách phân loại đã có kết quả Bước 1 trên kho — sẽ bị ghi đè']    # …cảnh báo vẫn có
     assert canh_bao('p2') == []
 
 
