@@ -1108,10 +1108,13 @@ Bản web / app Bá Nin 0.7.0 không có máy chủ giao diện 8501, nên trang
     $env:BANIN_THU_LENH = "C:\duong\toi\may-chu.exe --cong {cong}"                             # máy chủ khác (bản Rust): đặt lệnh bật máy chủ, {cong} là cổng phải nghe
     ```
 
+    Đứng sau cửa Rust (mục 10): `BANIN_THU_LENH` = `<đường tới>/banin-may-chu --cong {cong} --bat-python "python -X utf8 tests/may_chu_trung_tam/may_chu_thu.py --cong {cong_sau}"` — cửa tự bật bản Python phía sau ở một cổng trống (tham số chỉ để thử); chạy với `-m "not chi_python"`.
+
     Máy chủ nhận cấu hình ở biến môi trường `TRUNG_TAM_*` như máy chủ thật (CSDL thử, kho tệp, bản dựng web…), sẵn sàng khi `GET /api/v1/suc-khoe` trả 200. Mỗi cấu hình một tiến trình, bật khi test đầu tiên cần: test đổi `app_thu.state.cau_hinh` / `kho_tep` là chuyển sang tiến trình có cấu hình đó. Nhật ký máy chủ: `may_chu_thu0/may_chu_<n>.log` trong thư mục tạm của pytest.
   - **Phần giả** (Google, trình duyệt in PDF, đọc thẻ CCCD, đọc mã bìa) và việc nền xong rồi mới gửi nốt trả lời: hợp đồng ở đầu `tests/may_chu_trung_tam/gia_lap.py`, máy chủ bản Rust làm đúng hợp đồng đó ở bản dựng để thử (không bao giờ bật ở máy chủ thật).
   - Nhãn **`chi_python(lý do)`**: test cần ruột tiến trình Python (monkeypatch, `app.state`, Drive giả trong bộ nhớ) — chỉ chạy ở chế độ trong tiến trình. Test không gọi máy chủ (hàm, lệnh, script, ràng buộc CSDL) tự nhận nhãn này. `-m "not chi_python"` là bộ phải xanh với bản Rust. Test không có nhãn mà không gọi tuyến nào thì chế độ HTTP thật báo lỗi.
   - Viết test mới: dựng dữ liệu bằng `phien` hay qua API, gọi bằng `may_khach` / `khach_moi`, thư mục máy chủ đọc / ghi dưới `goc_may_chu`, phần giả qua `gia_lap`, máy chủ khởi động lại bằng `khoi_dong_lai` — là chạy được cả hai chế độ.
+- **Cửa Rust trùng bản Python** (`tests/may_chu_trung_tam/test_cua_rust.py`, cần nhị phân `banin-may-chu` đã dựng: tìm ở `BANIN_MAY_CHU_RUST`, `CARGO_TARGET_DIR`, `rust/target`; không có thì bỏ qua): bật cả hai trên CSDL thử, gọi mọi tuyến đã chuyển bằng tám loại người gọi, so mã / header / JSON đúng kiểu (`tests/may_chu_trung_tam/so_cua.py`), so dòng CSDL sau khi xác thực. Chạy tay trên hai máy chủ đang chạy: `python -X utf8 tests/may_chu_trung_tam/so_cua.py --python http://127.0.0.1:8601 --rust http://127.0.0.1:8600 --phien <file chuỗi phiên>` (chỉ in tuyến và chỗ lệch).
 - Ba test nhiều yêu cầu cùng lúc (`test_ra_soat.py`, `test_so_sach.py`, `test_viec.py`) dùng `may_khach_that`: mỗi yêu cầu một kết nối, commit thật — để có hai giao dịch chạy cùng lúc (điều các test trong tiến trình dùng chung một kết nối không thử được); dữ liệu chúng tạo được xóa ở cuối test.
 - Fixture: `phien` (phiên ORM), `app_thu`, `may_khach` (TestClient hay `httpx.Client`). Đăng nhập dùng ID token giả (`gia:<email>` — `gia_lap.kiem_google`), không gọi Google; fixture `vao(email, vai, quyen={id địa bàn: 'xem'|'sua'})` tạo người và trả header đăng nhập.
 
@@ -1236,3 +1239,56 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 **Tên miền riêng** `app.banin.id.vn` chạy từ 16/11/2026 (bản ghi A → IP Oracle; Caddy nhận cả tên này lẫn `129-221-140-229.sslip.io`); app Windows mặc định tên mới từ 0.6.1.
 
 **Chưa làm:** không giới hạn số yêu cầu theo địa chỉ: không có mật khẩu hay mã ngắn để dò — đăng nhập qua Google, phiên 256 bit, mã ghép 192 bit hết hạn sau 10 phút. Dịch vụ `banin-tho` bị dừng giữa chừng (cập nhật bản, khởi động lại máy) thì việc đang làm chờ hết hạn thuê 30 phút mới được nhận lại.
+
+## 10. Cửa Rust (chưa bật)
+
+GĐ4 của [kế hoạch Rust](ke-hoach-rust.md): nhị phân `banin-may-chu` (`rust/crates/may_chu`, cách làm và biến cấu hình ở [rust/README.md](../rust/README.md) mục *Cửa máy chủ*) đứng giữa Caddy và Python. Tuyến đã chuyển thì Rust trả lời trên cùng CSDL; mọi yêu cầu khác, và mọi chỗ bản Rust không chắc, chuyển nguyên vẹn sang Python. **Chưa đưa lên máy nào; `trung_tam/trien_khai/` chưa đổi.**
+
+```text
+Caddy ──▶ 127.0.0.1:8600 banin-may-chu ──┬─▶ PostgreSQL          tuyến đã chuyển
+                                         └─▶ 127.0.0.1:8601 python -m trung_tam   phần còn lại
+```
+
+**Tuyến đã chuyển (12, chỉ đọc):** `GET` `/api/v1/web/ban`, `/web/cau-hinh`, `/toi`, `/quan-tri/nguoi-dung`, `/quan-tri/thiet-bi`, `/nhat-ky` (không lọc giờ), `/dia-ban`, `/dia-ban/{id}/thon`, `/dia-ban/{id}/viec`, `/dia-ban/{id}/phien-ocr`, `/dia-ban/{id}/ban-giao/ho-so`, `/viec/{id}`.
+
+**Đo 23/11/2026, máy dev (Windows, CSDL thử, dữ liệu giả, `examples/do_tai.rs`)** — mili giây, p50 / p95:
+
+| Tuyến | 1 kết nối: Python | qua cửa → Python | bản Rust | 8 kết nối: Python | bản Rust |
+|---|---|---|---|---|---|
+| `/web/ban` | 1,08 / 1,27 | 1,18 / 1,39 | 0,19 / 0,23 | 8,0 / 9,6 | 0,50 / 0,68 |
+| `/toi` | 3,82 / 4,78 | 3,63 / 4,06 | 0,47 / 0,56 | 26 / 39 | 1,00 / 1,67 |
+| `/dia-ban` | 4,07 / 4,84 | 4,22 / 5,05 | 0,43 / 0,51 | 30 / 40 | 0,90 / 1,15 |
+| `/dia-ban/{id}/thon` | 3,89 / 4,57 | 4,07 / 4,64 | 0,52 / 0,60 | 29 / 38 | 1,13 / 1,47 |
+| `/dia-ban/{id}/viec?gon=true&gioi_han=100` | 13,7 / 15,9 | 14,3 / 15,4 | 2,63 / 2,94 | 91 / 153 | 5,3 / 7,3 |
+| `/suc-khoe` (luôn là Python) | 1,60 / 2,03 | 1,77 / 2,00 | — | 10,3 / 44 | — |
+
+- Cửa thêm khoảng 0,1–0,2 ms mỗi yêu cầu chuyển tiếp (`/viec` lệch tới 0,6 ms p50, trong khoảng dao động của Python).
+- Bộ nhớ: Python 150 MB lúc rỗi, 209 MB sau tải; cửa 11 → 16 MB, 19 MB khi giữ 200 luồng sự kiện. Nhị phân ARM64 3,0 MB.
+- 200 luồng sự kiện mở cách nhau 20 ms: mở đủ cả khi qua cửa (lâu nhất 56–164 ms) lẫn gọi thẳng (47–50 ms), giữ 20 giây không luồng nào bị cắt. Lúc đó `/viec` qua Python p50 15 ms, p95 54–63 ms; bản Rust 1,5 / 1,9 ms.
+- 200 luồng mở **cùng một lúc** thì máy chủ Python kẹt (bể 10 kết nối CSDL, mỗi yêu cầu chờ tối đa 30 giây): gọi thẳng 90–96 luồng không mở được ở cả ba lần đo, qua cửa 51 ở một trong ba lần, hai lần kia mở đủ. Đây là chỗ nghẽn có sẵn của bản Python, cửa không gây ra; tuyến sự kiện là ứng viên chuyển sớm. Chưa đo trên Oracle.
+
+**Bật trên máy Oracle (sau này)** — làm ngoài giờ, mỗi bước quay lại được:
+
+1. Chép nhị phân ARM64 vào `/opt/banin/rust/banin-may-chu`, chạy thử bằng người dùng `banin` với cổng khác (`--cong 8602 --python http://127.0.0.1:8600`, cùng `EnvironmentFile`, `BANIN_CUA_TUYEN` trỏ tới file chỉ có dòng `so *`). Chạy `so_cua.py` giữa 8600 và 8602: không lệch mới đi tiếp. Bước này không đụng người dùng.
+2. `banin-api.service`: thêm `--cong 8601` vào `ExecStart`. Dịch vụ mới `banin-cua.service` (người dùng `banin`, `EnvironmentFile=/etc/banin/trung_tam.env`, `WorkingDirectory=/opt/banin/app`, `After=banin-api.service`, `Restart=always`, `TimeoutStopSec=20`) chạy `/opt/banin/rust/banin-may-chu` ở 8600. Caddy, `cap_nhat.sh`, tự kiểm vẫn gọi 8600, không phải sửa.
+3. File công tắc `/etc/banin/cua_tuyen.txt` bắt đầu bằng `so *`: Python vẫn trả lời, nhật ký `journalctl -u banin-cua` ghi `LỆCH …`. Bảy ngày không lệch thì mở dần từng tuyến bằng dòng `rust …`.
+
+**Lùi:** một tuyến — thêm dòng tên tuyến vào file công tắc (có hiệu lực trong một giây); mọi tuyến — dòng `*` (dòng `rust …` đích danh thắng `*`, phải bỏ đi) hoặc đổi tên file công tắc; bỏ cả cửa — dừng và tắt dịch vụ `banin-cua`, trả `banin-api` về 8600. Đổi cấu trúc CSDL (Alembic) thì khởi động lại cả `banin-cua`: kết nối cũ giữ kế hoạch truy vấn cũ, lệch kiểu thì tuyến nhường Python tới khi kết nối được thay (10 phút).
+
+**Rủi ro biết trước:** cửa chết thì cả máy chủ ngừng (systemd chạy lại, Caddy trả 502 trong lúc đó); CSDL thêm tối đa 5 kết nối; tab đang mở luồng sự kiện phải nối lại khi khởi động lại cửa.
+
+**Trạng thái còn giữ trong tiến trình Python** — tuyến nào đụng tới thì chưa chuyển được cho tới khi trạng thái xuống PostgreSQL (hai bản chạy cùng lúc sẽ thấy hai nửa khác nhau):
+
+| Trạng thái | Ở đâu | Kế hoạch |
+|---|---|---|
+| Ai đang làm hồ sơ nào (hết hạn 90 giây) | `dang_lam.DangLam` (`app.state.dang_lam`) | Bảng `dang_lam` (UNLOGGED, khóa địa bàn + người + tab, cột giờ), xóa dòng quá hạn khi đọc. Một migration, đổi Python trước rồi mới chuyển tuyến |
+| Tripod: điện thoại đang nối, lệnh chụp đang chờ, long-poll 25 giây | `routers/tripod.py` (`app.state.tripod`), `scripts/may_chu/tripod.py` | Bảng `tripod` + `tripod_lenh`, báo bằng `LISTEN / NOTIFY` thay cho `Condition`. Chuyển cả nhóm tuyến tripod một lần |
+| Đếm lần đăng nhập mỗi IP | `bao_mat.GioiHan` | Để ở bản đang giữ hai tuyến đăng nhập; chuyển hai tuyến thì đếm ở Rust (cửa là một tiến trình). Không cần CSDL |
+| Vé tải ZIP (bảng chia, hồ sơ báo cáo) | `app.state.ve_tai_zip`, `app.state.ve_tai_ho_so` | Bảng `ve_tai` (vé băm, hạn, nội dung); chuyển cả cặp tuyến cấp vé / tải |
+| Kết quả so của trang Gộp | `app.state.gop_ra_soat` | Nhớ đệm, dữ liệu gốc đã ở bảng `gop_nap_bang`: chuyển cả nhóm gộp thì bỏ |
+| Nhớ đệm bản đồ (tờ, bản ghép, bản gọn) | `ban_do._NHO_TO`, `_NHO_DL`, `_NHO_GON` | Khóa theo sha256 / mốc CSDL nên hai bản không sai lẫn nhau, chỉ tốn bộ nhớ hai lần; chuyển nhóm bản đồ một lần |
+| Khóa tạo Google Sheet, id Sheet đã nhớ | `bao_cao_drive._khoa`, `_nho`; `phan_loai_sheet._khoa`, `_nho`, `_ban`, `_da_mo`; `so_theo_doi_sheet._nho`; `muc_luc_drive._khoa_bang` | Khóa tư vấn PostgreSQL (`pg_advisory_lock` theo loại Sheet + địa bàn) thay `threading.Lock`, làm ở Python trước; id Sheet vào bảng `sheet_drive`. Ba luồng nền (23:00, hai luồng 5 phút) giữ ở Python tới đợt cuối |
+| Lượt chạy nặng cùng lúc (in PDF, Bước 0) | `nhap_don._PDF`, `may_tho._LUOT_BUOC_0` | Chỉ giới hạn tải máy; để ở bản đang làm việc đó |
+| Khóa thư viện không an toàn đa luồng (pdfium, RapidOCR, đọc thẻ) | `config.KHOA_PDFIUM`, `ocr/toa_do.py`, `scripts/may_chu/don.py` | Trong tiến trình, mỗi bản tự giữ |
+
+Khóa giữa hai giao dịch (khóa lạc quan, `Idempotency-Key`, `pg_advisory_xact_lock` của sự kiện, `FOR UPDATE`) đã ở PostgreSQL nên hai bản cùng ghi không đè nhau, miễn bản Rust giữ đúng các khóa đó.
