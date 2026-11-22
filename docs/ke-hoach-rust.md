@@ -1,6 +1,6 @@
 # Kế hoạch chuyển toàn bộ sang Rust
 
-Trạng thái: **đã duyệt 22/11/2026, đang làm GĐ0 + GĐ1** (mục 8). Người dùng: "Lên plan chuyển toàn bộ sang luôn đi", tham khảo [rust-anything](https://github.com/erkamyaman/rust-anything). Số đo trong file này lấy ngày 22/11/2026 trên `main` và máy Oracle; chỗ nào là ước lượng thì ghi rõ.
+Trạng thái: **đã duyệt 22/11/2026; GĐ1 đạt, bốn thử nghiệm GĐ0 xong, đang làm đợt 2** (mục 8, 9). Người dùng: "Lên plan chuyển toàn bộ sang luôn đi", tham khảo [rust-anything](https://github.com/erkamyaman/rust-anything). Số đo trong file này lấy ngày 22/11/2026 trên `main` và máy Oracle; chỗ nào là ước lượng thì ghi rõ.
 
 ## 1. Đích đến
 
@@ -74,11 +74,11 @@ Quy tắc giữ an toàn:
 | requests, google-auth | reqwest 0.13, yup-oauth2 12.1 | Thấp |
 | pandas, openpyxl (đọc) | calamine 0.38 | Thấp |
 | openpyxl (tạo mới) | rust_xlsxwriter 0.103 | Thấp |
-| openpyxl (**sửa file mẫu giữ định dạng**) | umya-spreadsheet 3.1 hoặc sửa thẳng XML | **Cao** |
-| python-docx (**điền mẫu Word**) | Sửa thẳng XML; docx-rs 0.4 chủ yếu để tạo mới | **Cao** |
+| openpyxl (**sửa file mẫu giữ định dạng**) | Sửa thẳng XML (quick-xml + zip); umya-spreadsheet đã thử, không dùng | Vừa: đã thử, không khác ô nào |
+| python-docx (**điền mẫu Word**) | Sửa thẳng XML; docx-rs đã thử, không dùng | Vừa: đã thử, trùng C14N. `html_don` (xem trước / in) chưa thử |
 | pypdfium2, pypdf | pdfium-render 0.9, lopdf 0.47 | Thấp |
-| OpenCV | opencv 0.102 (gọi thư viện C++) hoặc imageproc 0.27 | Vừa |
-| RapidOCR, onnxruntime-gpu | ort 2.0.0-rc.15 (**chưa có bản ổn định**) + viết lại trước / sau mô hình | **Cao** |
+| OpenCV (dò góc, làm rõ, QR: ~35 hàm) | opencv 0.102 (gọi thư viện C++) hoặc viết lại đúng số học; hàm sẵn của imageproc không trùng | **Cao**, chưa thử |
+| RapidOCR, onnxruntime-gpu | ort 2.0.0-rc.15 (**chưa có bản ổn định**) + viết lại trước / sau mô hình | Vừa: đã thử, 998/998 dòng trùng trên CPU; nhị phân musl tĩnh không nạp được onnxruntime |
 | zxing-cpp | zxing-cpp 0.5 hoặc rxing 0.9 | Vừa |
 | pyproj, ezdxf | proj4rs 0.3, dxf 0.6 | Vừa |
 | pywin32 (MicroStation) | windows 0.62 | Vừa |
@@ -112,7 +112,7 @@ Thời lượng là **ước lượng, chưa đo**, tính theo nhịp làm hiệ
 
 **Qua cổng khi:** 967 hàm test ngoài API xanh khi gọi lõi Rust, so đủ các bảng rà soát trên máy quản trị, không lệch ô nào.
 
-### GĐ3 — Excel và Word: Bước 0, 1, 2, 5, báo cáo ngày, thông báo (4–5 tuần)
+### GĐ3 — Excel và Word: Bước 0, 1, 2, 5, báo cáo ngày, thông báo (5–6 tuần)
 
 Thành lệnh `banin buoc-1 …` cùng tham số, cùng log, cùng mã thoát. Máy chủ và máy thợ gọi lệnh Rust thay script.
 
@@ -126,7 +126,7 @@ Phải tách trước: trạng thái đang giữ trong một tiến trình (ai �
 
 **Qua cổng khi:** 433 hàm test xanh với bản Rust, 7 ngày chạy thật không lệch, tải giờ cao điểm không chậm hơn.
 
-### GĐ5 — OCR và ảnh: Bước 4, Tiếp nhận, Đổi tên theo mã GCN (4–6 tuần)
+### GĐ5 — OCR và ảnh: Bước 4, Tiếp nhận, Đổi tên theo mã GCN (6,5–8,5 tuần)
 
 RapidOCR, dò góc, làm rõ, QR thẻ, gọi LLM, chạy nhiều tiến trình, chia GPU.
 
@@ -140,7 +140,7 @@ Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đó
 
 Dò góc và quy tắc mã / địa chỉ đang viết lặp bằng Python, Kotlin, Swift. Dùng chung qua UniFFI. Trái quy ước "không import qua lại" của `ba-nin-quet/` nên cần người dùng chốt riêng.
 
-**Tổng GĐ0–GĐ6: khoảng 21–29 tuần** nếu làm lần lượt; GĐ3 và GĐ4 có thể chạy chồng một phần.
+**Tổng GĐ0–GĐ6: khoảng 24,5–32,5 tuần** nếu làm lần lượt (22/11/2026, sau bốn thử nghiệm; trước đó 21–29); GĐ3 và GĐ4 có thể chạy chồng một phần.
 
 ## 6. Được và mất
 
@@ -165,3 +165,15 @@ Dò góc và quy tắc mã / địa chỉ đang viết lặp bằng Python, Kotl
 3. **Đóng băng tính năng** ở phần đang chuyển.
 
 Đợt 1 (song song): ghi sổ nền thẳng CSDL · giảm lượt hỏi danh sách việc · bỏ ô phiên Chạy bước Excel · sắp lại Drive · khung `rust/` + GĐ1 · bốn thử nghiệm. Đợt 2: đổi bộ test, gỡ kho Drive, GĐ2. Chưa cài rust-anything (mới 6 ngày, chạy mã gốc nhiều lần): đợt 1 dùng bộ so riêng của dự án.
+
+## 9. Kết quả tới 22/11/2026
+
+| Cổng | Kết quả |
+|---|---|
+| GĐ1 phủ Sheet (≥ 5 lần, trùng mọi ô) | **Đạt.** Oracle, danh sách thật 870 thửa quy chủ / 1.942 thửa có hồ sơ: 29,57 → 1,52 giây, 0 ô lệch. PR #627 |
+| (a) điền mẫu Excel Bước 5 | **Đạt** bằng sửa thẳng XML: 43 / 500 / 3.000 dòng giả không khác ô nào. [README](../rust/thu-nghiem/mau-excel/README.md) |
+| (b) điền mẫu Word | **Đạt** bằng sửa thẳng XML: 33 đơn, 97 thông báo giả trùng C14N. [README](../rust/thu-nghiem/mau-word/README.md) |
+| (c) RapidOCR qua `ort` | **Đạt có điều kiện:** 34 trang thật trùng 998/998 dòng (CPU), 994/997 (CUDA); thời gian ngang Python. OCR trên Oracle phải là nhị phân đích gnu riêng. Dò góc / QR cần thử nghiệm riêng trước GĐ5. [README](../rust/thu-nghiem/ocr/README.md) |
+| (d) đọc DGN | **Đạt có điều kiện:** 3 file thật trùng hệt; phải so đủ 211 file và chốt thứ tự cạnh cùng góc. [README](../rust/thu-nghiem/dgn/README.md) |
+
+Việc GĐ0 đã lên Oracle (bản 2eea9126): hàng việc theo sự kiện (#623), ghi sổ nền thẳng CSDL (#624), bỏ ô phiên (#626), cây Drive theo luồng (#628). Đợt 2 đang làm: gỡ chế độ kho Drive, bộ test máy chủ chạy qua HTTP, phần đầu GĐ2.
