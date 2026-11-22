@@ -44,6 +44,8 @@ import KhungCho from '../components/chung/KhungCho.vue'
 import MapView from '../components/chung/MapView.vue'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import TheThua from '../components/chung/TheThua.vue'
+import LichSu from '../components/lich_su/LichSu.vue'
+import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import type { DuLieuTo, ThuocTinh, ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 import { cungQuery } from '../components/chung/nho-phien'
 
@@ -429,6 +431,14 @@ function apDungChoMo() {
 }
 
 // ---- quy chủ vừa lưu: vá thửa trên bản đồ (nét đứt "đã cập nhật", tên chủ) + thẻ, làm mới Cần quy chủ (còn / tổng, "đã quy chủ")
+// lịch sử quy chủ của một thửa (máy chủ trung tâm, chỉ xem) — khung Lịch sử dùng chung
+const lichSuThua = ref<{ ma: string; phamVi: PhamVi[] } | null>(null)
+const moLichSu = ref(false)
+function xemLichSu(ma: string) {
+  if (nl.tt.diaBanId === null) return
+  lichSuThua.value = { ma, phamVi: phamViDiaBan(nl.tt.diaBanId, { loai: 'quy_chu', ma }) }
+  moLichSu.value = true
+}
 function onDaLuu(ma: string, p: ThuocTinh) {
   ban.value?.vaThua(ma, p)
   if (chon.value?.ma_to_thua === ma) chon.value = { ...chon.value, ...p, doi_ung: chon.value.doi_ung, khac: chon.value.khac }
@@ -497,7 +507,9 @@ const chuaCo = computed(() => {
               <TheCanQuyChu v-if="qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
               <div class="rounded-xl border border-[var(--gtdd-vien)] p-4">
                 <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" :cach="cachGui"
-                         :chi-xem="!quyChuDuoc" :dich="trenTt ? nguon.dichQuyChu : undefined" @da-luu="onDaLuu" />
+                         :chi-xem="!quyChuDuoc" :dich="trenTt ? nguon.dichQuyChu : undefined" :co-lich-su="trenTt" @da-luu="onDaLuu"
+                         @lich-su="xemLichSu" />
+                <LichSu v-if="lichSuThua" v-model:open="moLichSu" :tieu-de="`Lịch sử quy chủ — thửa ${lichSuThua.ma}`" :pham-vi="lichSuThua.phamVi" />
               </div>
             </div>
           </div>
