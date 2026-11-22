@@ -125,7 +125,10 @@ def test_buoc_2_them_thua_dien_o_trong_khong_dung_cot_vang(phien, may_khach, app
     ocr = _doc(may_khach, h, dia_ban.id, tab=T.OCR_SHEET)
     assert ocr['tong'] == 1 and (ocr['dong'][0]['Số tờ bản đồ (3 cấp)'], ocr['dong'][0]['Số thứ tự thửa đất (3 cấp)']) == ('9', '1')
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'theo_doi', M.NhatKy.hanh_dong == 'cap_nhat')).scalar_one()
-    assert nk.sau == {'sua': 2, 'them': 2, 'giu_cua_nguoi_khac': 1, 'buoc_2': 'p1', 'so_moi': False, 'xung_dot': 3}
+    assert nk.sau == {'sua': 2, 'them': 2, 'giu_cua_nguoi_khac': 1, 'buoc_2': 'p1', 'so_moi': False, 'xung_dot': 3} and nk.nguon == 'tu_dong'
+    # lịch sử từng ô: hai dòng vừa điền, không ghi các thửa thêm hàng loạt
+    ls = phien.execute(select(M.LichSu).where(M.LichSu.bang == 'theo_doi_thua', M.LichSu.nguon == 'tu_dong')).scalars().all()
+    assert sorted((x.viec, x.ma) for x in ls) == [('sua', '12_34'), ('sua', '99_1')]
     sk = _su_kien_so(may_khach, h)
     assert [e for e, _ in sk] == ['nhap', 'sua'] and sk[1][1]['buoc_2'] == 'p1' and sk[1][1]['them'] == 2
     # chạy lại cùng phiên: không thêm lần hai, không ghi gì

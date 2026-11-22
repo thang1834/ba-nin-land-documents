@@ -147,6 +147,8 @@ def nhan_viec(vao: NhanVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP,
     if vao.may is not None and ai.thiet_bi.loai == 'tho':
         MT.luu_trang_thai(phien, ai, vao.may.model_dump())
     v = V.nhan(phien, ai.thiet_bi.id, vao.loai, vao.dia_ban_id, vao.giay_thue, nguoi_dung_id=ai.nguoi.id)
+    if v is not None:
+        _ghi(phien, ai, 'nhan', v)
     return dong_bo.tra_loi(phien, lap, 200, {'viec': None if v is None else V.ra_viec(v)})
 
 

@@ -15,6 +15,7 @@ POST /api/v1/dang-nhap/ma-ghep  {ma, thiet_bi: {ten, loai}, thiet_bi_id?} → nh
                                 / hết hạn → 401 token_sai. Điện thoại không cần đăng nhập Google; thu hồi như mọi thiết bị"""
 
 import secrets
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import Literal
 
@@ -24,9 +25,9 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from trung_tam import mo_hinh as M
-from trung_tam import nhat_ky, xac_thuc
+from trung_tam import bao_mat, nhat_ky, xac_thuc
 from trung_tam.csdl import PHIEN
-from trung_tam.loi import KHONG_CO, TOKEN_SAI, LoiApi
+from trung_tam.loi import CHUA_DUOC_CAP, KHONG_CO, TOKEN_SAI, LoiApi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai
 
 HAN_MA_GHEP = timedelta(minutes=10)
@@ -56,12 +57,31 @@ def ra_thiet_bi(tb):
             'dung_cuoi_luc': tb.dung_cuoi_luc.isoformat(), 'thu_hoi_luc': tb.thu_hoi_luc.isoformat() if tb.thu_hoi_luc else None}
 
 
+@contextmanager
+def _ghi_hong(request, phien, cach, thiet_bi):
+    """Lượt đăng nhập bị từ chối (token / mã ghép sai, Gmail chưa được cấp, người bị khóa) → một dòng nhat_ky 'dang_nhap_hong' kèm IP, ở
+    phiên CSDL riêng vì giao dịch của yêu cầu bị bỏ. `email` của dict trả ra: nơi gọi điền SAU khi token / mã đã kiểm — token chưa xác
+    minh thì không ghi email nào. Lượt bị 429 (bao_mat.py) không tới đây."""
+    tt = {'email': None}
+    try:
+        yield tt
+    except LoiApi as e:
+        if e.ma in (TOKEN_SAI, CHUA_DUOC_CAP):
+            phien.rollback()                        # nhả kết nối + khóa của yêu cầu trước khi mở phiên thứ hai
+            with request.app.state.nha_may_phien.begin() as p:
+                p.add(M.NhatKy(hanh_dong='dang_nhap_hong', doi_tuong='dang_nhap', email=tt['email'], nguon='tay',
+                               sau={'cach': cach, 'ly_do': e.ma, 'cau': e.loi, 'ip': bao_mat.ip_that(request.scope), 'loai': thiet_bi.loai}))
+        raise
+
+
 @router.post('/api/v1/dang-nhap/google')
 def dang_nhap_google(vao: DangNhapVao, request: Request, phien: Session = PHIEN):
     ban = xac_thuc.kiem_ban_app(request)
     cfg = request.app.state.cau_hinh
-    claims = xac_thuc.kiem_google(vao.id_token, cfg.google_client_ids)
-    chuoi, pdn, nd, tb = xac_thuc.dang_nhap(phien, cfg, claims, vao.thiet_bi.ten, vao.thiet_bi.loai, vao.thiet_bi_id, ban)
+    with _ghi_hong(request, phien, 'google', vao.thiet_bi) as hong:
+        claims = xac_thuc.kiem_google(vao.id_token, cfg.google_client_ids)
+        hong['email'] = claims['email'].strip().lower()[:320]
+        chuoi, pdn, nd, tb = xac_thuc.dang_nhap(phien, cfg, claims, vao.thiet_bi.ten, vao.thiet_bi.loai, vao.thiet_bi_id, ban)
     return {'phien': chuoi, 'het_han_luc': pdn.het_han_luc.isoformat(), 'thiet_bi_id': tb.id, 'nguoi': ra_nguoi(nd)}
 
 
@@ -123,13 +143,15 @@ def tao_ma_ghep(vao: MaGhepVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = P
 @router.post('/api/v1/dang-nhap/ma-ghep')
 def dang_nhap_ma_ghep(vao: DangNhapMaVao, request: Request, phien: Session = PHIEN):
     ban = xac_thuc.kiem_ban_app(request)
-    mg = phien.execute(select(M.MaGhep).where(M.MaGhep.bam == xac_thuc.bam(vao.ma), M.MaGhep.dung_luc.is_(None),
-                                              M.MaGhep.het_han_luc > func.now()).with_for_update()).scalar()
-    if mg is None:
-        raise LoiApi(401, TOKEN_SAI, 'Mã ghép sai, đã dùng hoặc đã hết hạn — tạo mã mới trên app máy tính rồi quét lại.')
-    nd = phien.get(M.NguoiDung, mg.nguoi_dung_id)
-    chuoi, pdn, nd, tb = xac_thuc.dang_nhap(phien, request.app.state.cau_hinh, {'email': nd.email}, vao.thiet_bi.ten,
-                                            vao.thiet_bi.loai, vao.thiet_bi_id, ban)
+    with _ghi_hong(request, phien, 'ma_ghep', vao.thiet_bi) as hong:
+        mg = phien.execute(select(M.MaGhep).where(M.MaGhep.bam == xac_thuc.bam(vao.ma), M.MaGhep.dung_luc.is_(None),
+                                                  M.MaGhep.het_han_luc > func.now()).with_for_update()).scalar()
+        if mg is None:
+            raise LoiApi(401, TOKEN_SAI, 'Mã ghép sai, đã dùng hoặc đã hết hạn — tạo mã mới trên app máy tính rồi quét lại.')
+        nd = phien.get(M.NguoiDung, mg.nguoi_dung_id)
+        hong['email'] = nd.email
+        chuoi, pdn, nd, tb = xac_thuc.dang_nhap(phien, request.app.state.cau_hinh, {'email': nd.email}, vao.thiet_bi.ten,
+                                                vao.thiet_bi.loai, vao.thiet_bi_id, ban)
     mg.dung_luc, mg.thiet_bi_id = func.now(), tb.id
     return {'phien': chuoi, 'het_han_luc': pdn.het_han_luc.isoformat(), 'thiet_bi_id': tb.id, 'nguoi': ra_nguoi(nd),
             'dia_ban_id': mg.dia_ban_id}

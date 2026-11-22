@@ -53,7 +53,7 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
-from trung_tam import dong_bo, nhat_ky
+from trung_tam import dong_bo, lich_su, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.csdl import tao_engine, tao_nha_may
@@ -410,7 +410,7 @@ def main(argv=None):
     rs.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
     rs.add_argument('phien', help='mã phiên Bước 4 (tên thư mục trong dot/)')
     rs.add_argument('--bang', default='', help='chỉ nhập bảng tên này (vd ra_soat.xlsx); mặc định mọi ra_soat*.xlsx của phiên')
-    rs.add_argument('--ghi-de', action='store_true', help='bảng đã có trong CSDL: xóa hết dòng cũ rồi nhập lại từ file')
+    rs.add_argument('--ghi-de', action='store_true', help='bảng đã có trong CSDL: thay bằng file (dòng giống file giữ nguyên)')
     rs.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     hs = lenh.add_parser('nhap-ho-so', help='đưa hồ sơ (JSON máy đọc + PDF) của một phiên Bước 4 lên máy chủ')
     hs.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
@@ -425,11 +425,13 @@ def main(argv=None):
     bg.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     td = lenh.add_parser('nhap-so-theo-doi', help='đưa sổ theo dõi THEO_DOI_GCN.xlsx của địa bàn vào CSDL')
     td.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
-    td.add_argument('--ghi-de', action='store_true', help='sổ trong CSDL đã có dòng: thay cả sổ bằng file')
+    td.add_argument('--ghi-de', action='store_true', help='sổ trong CSDL đã có dòng: thay cả sổ bằng file (thửa giống file giữ nguyên)')
     td.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
     engine = tao_engine(CauHinh.tu_moi_truong().db_url)
     with tao_nha_may(engine).begin() as phien:
+        if a.lenh.startswith('nhap-'):
+            lich_su.dat(phien, nguon='day_len')
         if a.lenh == 'them-nguoi':
             nd, da_co = them_nguoi(phien, a.email, a.ho_ten, a.vai)
             print(f'{"Đã cập nhật" if da_co else "Đã thêm"} {nd.email} (vai {nd.vai})')

@@ -152,6 +152,45 @@ def test_nhap_lai_khong_de_tru_khi_ghi_de(phien, may_khach, vao, dia_ban, goc, b
         nhap_ra_soat(phien, 'tinh_t/xa_khac', PHIEN_MAY, goc)
 
 
+def test_nhap_de_chi_sua_dong_khac(phien, dia_ban):
+    """Nhập đè so theo ID dòng: dòng không đổi giữ nguyên (id, phien_ban, không lịch sử), dòng khác thì sửa, thêm / xóa phần chênh —
+    bảng cuối như nhập mới từ cùng file."""
+    def dong(_id, ma, **kw):
+        return {**_dong(_id, ma, **kw), '_trang_thai': 'Chưa kiểm', '_ghi_chu_kiem': '', '_issues': '', '_yellow': set()}
+
+    def noi_dung(ma_phien):
+        po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.ma == ma_phien)).scalar_one()
+        return po, {b.ma_dong: (b.ma_ho_so, b.trang_thai, b.ghi_chu, b.gia_tri, b.may) for b in RS.doc_bang(phien, po.id, 'ra_soat.xlsx')}
+    cu = [dong('HS1#1', 'HS1', H='A', AA=100), dong('HS1#2', 'HS1', H='B', D=date(2003, 10, 6)), dong('HS2#1', 'HS2', H='C'),
+          dong('', 'HS2', H='THÊM BẰNG EXCEL')]
+    moi = [dong('HS3#1', 'HS3', H='D'), dong('HS1#1', 'HS1', H='A', AA=100.0), dong('HS1#2', 'HS1', H='B', D=date(2003, 10, 6)),
+           {**dong('HS2#1', 'HS2', H='C'), '_yellow': {'H'}, '_trang_thai': 'Đã kiểm'}]
+    RS.nhap_bang(phien, dia_ban, 'p', 'ra_soat.xlsx', cu)
+    phien.commit()
+    po, _ = noi_dung('p')
+    id_cu = {b.ma_dong: b.id for b in RS.doc_bang(phien, po.id, 'ra_soat.xlsx')}
+    so_ls = phien.execute(select(func.max(M.LichSu.id))).scalar()
+
+    def lich_su():
+        return [(x.viec, x.ma, sorted(x.sau or x.truoc)) for x in phien.execute(select(M.LichSu).where(M.LichSu.id > so_ls).order_by(M.LichSu.id)).scalars()]
+    RS.nhap_bang(phien, dia_ban, 'p', 'ra_soat.xlsx', cu, ghi_de=True)                          # không đổi gì
+    phien.commit()
+    assert lich_su() == [] and {b.ma_dong: b.id for b in RS.doc_bang(phien, po.id, 'ra_soat.xlsx')} == id_cu
+    RS.nhap_bang(phien, dia_ban, 'p', 'ra_soat.xlsx', moi, ghi_de=True)
+    RS.nhap_bang(phien, dia_ban, 'p_moi', 'ra_soat.xlsx', moi)
+    phien.commit()
+    phien.expire_all()
+    assert noi_dung('p')[1] == noi_dung('p_moi')[1] and set(noi_dung('p')[1]) == {'HS1#1', 'HS1#2', 'HS2#1', 'HS3#1'}
+    b = {x.ma_dong: x for x in RS.doc_bang(phien, po.id, 'ra_soat.xlsx')}
+    assert {k: b[k].id for k in ('HS1#1', 'HS1#2', 'HS2#1')} == {k: id_cu[k] for k in ('HS1#1', 'HS1#2', 'HS2#1')}
+    assert (b['HS1#1'].phien_ban, b['HS1#2'].phien_ban, b['HS2#1'].phien_ban) == (1, 1, 2)
+    ls = [x for x in lich_su() if x[0] != 'them']
+    assert ls == [('sua', 'HS2#1', ['_yellow', 'trang_thai']), ('xoa', 'HS2#tay1', ls[-1][2])]
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_bang', M.NhatKy.doi_tuong_id == str(po.id)).order_by(M.NhatKy.id)).scalars().all()
+    assert [{k: n.sau[k] for k in ('them', 'sua', 'xoa')} for n in nk] == [
+        {'them': 4, 'sua': 0, 'xoa': 0}, {'them': 0, 'sua': 0, 'xoa': 0}, {'them': 1, 'sua': 1, 'xoa': 1}]
+
+
 def test_nhap_dong_khong_id_va_id_trung(phien, dia_ban):
     dong = [_dong('HS1#1', 'HS1'), _dong('', 'HS1', H='THÊM BẰNG EXCEL'), _dong('HS1#tay1', 'HS1')]
     for r in dong:

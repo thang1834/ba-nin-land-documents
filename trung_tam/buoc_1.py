@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-from trung_tam import bo_chay
+from trung_tam import bo_chay, lich_su
 from trung_tam import may_tho as MT
 from trung_tam import mo_hinh as M
 from trung_tam import so_sach as SS
@@ -155,7 +155,9 @@ def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
         try:
             bat_dau = time.monotonic()
             with nha_may() as p:
-                tho = dung_vung_tam(p, kho, goc, p.get(M.Viec, viec_id))
+                v = p.get(M.Viec, viec_id)
+                nguoi_xep = v.nguoi_tao_id
+                tho = dung_vung_tam(p, kho, goc, v)
                 p.rollback()                                     # nhả kết nối CSDL trong lúc script chạy
             for duong in (goc / tho['thu_muc_dia_ban'], goc):
                 for x in dict.fromkeys((str(duong), duong.as_posix())):
@@ -174,6 +176,7 @@ def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
                 sha256, co, _ = kho.nhap(f)
                 cac_tep.append((duong, sha256, co, tho['truoc'].get(duong)))
             with nha_may.begin() as p:
+                lich_su.dat_viec(p, nguoi_xep)
                 MT.ap_ket_qua_tep(p, None, viec_id, lan_nhan, cac_tep, {
                     'ma_thoat': ma, 'canh_bao': bo_chay.cau_loi(log, goc, 'Bước 1') if ma else '', 'nhat_ky': log_gon,
                     'giay': round(time.monotonic() - bat_dau)}, kho)

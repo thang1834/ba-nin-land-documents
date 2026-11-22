@@ -56,7 +56,7 @@ import binascii
 import re
 from datetime import date, datetime
 
-from fastapi import APIRouter, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -68,7 +68,7 @@ from trung_tam import bo_chay, dong_bo
 from trung_tam import ban_do as BDT
 from trung_tam import ho_so as HS
 from trung_tam import mo_hinh as M
-from trung_tam import nhat_ky, quan_tri
+from trung_tam import lich_su, nhat_ky, quan_tri
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam import theo_doi as TD
@@ -248,6 +248,16 @@ def _ghi(phien, ai, doi_tuong, dia_ban_id, tom_tat):
     nhat_ky.ghi(phien, ai, 'day_len', doi_tuong, dia_ban_id, sau=tom_tat, dia_ban_id=dia_ban_id)
 
 
+def _day_len(ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Quản trị viên của tuyến ghi; lịch sử từng ô mang nguồn 'day_len' (máy thợ gọi cùng tuyến thì giữ 'ocr')."""
+    if ai.thiet_bi.loai != 'tho':
+        lich_su.dat(phien, nguon='day_len')
+    return ai
+
+
+DAY_LEN = Depends(_day_len)
+
+
 # ------------------------------------------------------------------------------------------------------------ địa bàn + các sổ
 @router.get('/dia-ban')
 def khai_bao(ma: str = '', ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
@@ -261,7 +271,7 @@ def khai_bao(ma: str = '', ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
 
 
 @router.put('/dia-ban')
-def dia_ban(vao: DiaBanVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def dia_ban(vao: DiaBanVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     """Địa bàn + thôn theo file của máy quản trị. Khai báo vừa được MỘT NGƯỜI sửa trên máy chủ (trang Quản trị của bản web, app) mà bản
     gửi lên khác chỗ đó → KHÔNG ghi gì, trả thêm 'giu_may_chu' {khac, nguoi, luc} (vẫn có 'id' để lượt đẩy làm tiếp các mục khác) — trừ khi
     gửi ghi_de_khai_bao (thay bằng bản của máy quản trị, thôn chỉ có trên máy chủ bị xóa). 17/11/2026."""
@@ -279,7 +289,7 @@ def dia_ban(vao: DiaBanVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
 
 
 @router.put('/dia-ban/{id_}/da-lam')
-def da_lam(id_: int, vao: DaLamVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def da_lam(id_: int, vao: DaLamVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     """Danh sách đã làm theo file của máy quản trị. Danh sách đang có là bản MỘT NGƯỜI vừa lưu trên máy chủ (ô Tổng hợp thửa đã xử lý của
     bản web) mà bản gửi lên khác → KHÔNG ghi, trả 'giu_may_chu' {ten, nguoi, luc} — trừ khi gửi ghi_de. 17/11/2026."""
     db = _dia_ban(phien, id_)
@@ -297,14 +307,14 @@ def da_lam(id_: int, vao: DaLamVao, ai: NguoiHienTai = ADMIN, phien: Session = P
 
 
 @router.put('/dia-ban/{id_}/ban-giao')
-def ban_giao(id_: int, vao: DongVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def ban_giao(id_: int, vao: DongVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     n = _nhap(SS.nhap_so, phien, _dia_ban(phien, id_), vao.dong, ghi_de=vao.ghi_de)
     _ghi(phien, ai, 'ban_giao', id_, {'so_dong': n, 'ghi_de': vao.ghi_de})
     return {'so_dong': n}
 
 
 @router.put('/dia-ban/{id_}/so-theo-doi')
-def so_theo_doi(id_: int, vao: SoVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def so_theo_doi(id_: int, vao: SoVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     _, T = TD.loi()
     la = [t for t in vao.theo_tab if t not in T.CAC_SHEET_THUA]
     if la or not vao.theo_tab:
@@ -316,18 +326,22 @@ def so_theo_doi(id_: int, vao: SoVao, ai: NguoiHienTai = ADMIN, phien: Session =
 
 # ------------------------------------------------------------------------------------------------------------ phiên, bảng rà soát
 @router.put('/dia-ban/{id_}/phien-ocr/{ma_phien}')
-def phien_ocr(id_: int, ma_phien: str, vao: PhienVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def phien_ocr(id_: int, ma_phien: str, vao: PhienVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     db = _dia_ban(phien, id_)
     cfg, _, _ = SS.loi()
     if cfg.loi_ma_phien(ma_phien) or len(ma_phien) > 120:
         raise LoiApi(422, DU_LIEU_SAI, cfg.loi_ma_phien(ma_phien) or 'Mã phiên dài quá 120 ký tự.', truong='ma_phien')
-    po = HS.lay_phien_ocr(phien, db.id, cfg.nfc(ma_phien), vao.manifest, vao.tong_ket)
+    ma_phien = cfg.nfc(ma_phien)
+    moi = phien.execute(select(M.PhienOcr.id).where(M.PhienOcr.dia_ban_id == db.id, M.PhienOcr.ma == ma_phien)).scalar() is None
+    po = HS.lay_phien_ocr(phien, db.id, ma_phien, vao.manifest, vao.tong_ket)
+    if moi or phien.is_modified(po):
+        _ghi(phien, ai, 'phien_ocr', db.id, {'phien': po.ma, 'moi': moi})
     phien.flush()
     return {'id': po.id, 'ma': po.ma}
 
 
 @router.put('/phien-ocr/{id_}/bang/{ten}')
-def bang_ra_soat(id_: int, ten: str, vao: DongVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def bang_ra_soat(id_: int, ten: str, vao: DongVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     po = _phien_ocr(phien, id_)
     if not re.fullmatch(MAU_BANG, ten) or len(ten) > 200:
         raise LoiApi(422, DU_LIEU_SAI, 'Tên bảng rà soát phải dạng ra_soat….xlsx.', truong='ten')
@@ -351,12 +365,13 @@ def keo_bang_ra_soat(id_: int, ten: str, ai: NguoiHienTai = ADMIN, phien: Sessio
     dong = bo_chay.dong_de_keo(phien, po, ten)
     if not dong:
         raise LoiApi(404, KHONG_CO, f'Phiên {po.ma} chưa có bảng rà soát {ten} trên máy chủ.')
+    nhat_ky.ghi(phien, ai, 'tai_ve', 'ra_soat_bang', po.id, sau={'phien': po.ma, 'bang': ten, 'so_dong': len(dong)}, dia_ban_id=po.dia_ban_id)
     return {'so_dong': len(dong), 'dong': [RS.dong_ra_json(d) for d in dong]}
 
 
 # ------------------------------------------------------------------------------------------------------------ trang Tiến độ: báo cáo, mốc
 @router.put('/dia-ban/{id_}/bao-cao')
-def bao_cao(id_: int, vao: CacBaoCaoVao, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def bao_cao(id_: int, vao: CacBaoCaoVao, request: Request, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     """Báo cáo Bước 5 ĐÃ XUẤT ở máy quản trị (dot/<phiên>/bao_cao/*.xlsx, báo cáo gom bao_cao_ocr/*.xlsx — day_len.bao_cao_may) → bảng
     bao_cao, để trang Tiến độ của bản web đếm như bản trên máy và hộp Báo cáo Bước 5 liệt kê / tải được (17/11/2026). `duong_dan` như tên
     báo cáo trong sổ bàn giao của máy; `tao_luc` = giờ xuất trên máy (giờ Việt Nam); `kiem` = file kiểm của máy, bỏ `tep_id` của Thông báo
@@ -407,7 +422,7 @@ def bao_cao(id_: int, vao: CacBaoCaoVao, request: Request, ai: NguoiHienTai = AD
 
 
 @router.put('/dia-ban/{id_}/tien-do-moc')
-def tien_do_moc(id_: int, vao: MocVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def tien_do_moc(id_: int, vao: MocVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     """Mốc chụp hàng ngày của trang Tiến độ đã chụp ở máy quản trị (file tien_do/moc_<ngày>.json — cùng nội dung core/tien_do.noi_dung_moc
     mà máy chủ tự chụp) → bảng tien_do_moc, để đường theo ngày của tab Theo thời gian có cả những ngày trước khi máy chủ bắt đầu chụp
     (17/11/2026). Chỉ THÊM ngày máy chủ chưa có: ngày đã có mốc trên máy chủ giữ bản máy chủ. → {'them', 'giu'}."""
@@ -454,7 +469,7 @@ async def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN):
 
 
 @router.put('/phien-ocr/{id_}/ho-so')
-def ho_so(id_: int, vao: LoHoSo, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def ho_so(id_: int, vao: LoHoSo, request: Request, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     kho = _kho(request)
     po = _phien_ocr(phien, id_)
     thieu = sorted({t.sha256 for h in vao.ho_so for t in h.tep if not kho.co(t.sha256)})
@@ -478,7 +493,7 @@ def ho_so(id_: int, vao: LoHoSo, request: Request, ai: NguoiHienTai = ADMIN, phi
 
 
 @router.put('/dia-ban/{id_}/ho-so-quet')
-def ho_so_quet(id_: int, vao: HoSoQuetVao, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def ho_so_quet(id_: int, vao: HoSoQuetVao, request: Request, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     from trung_tam import ho_so_quet as HQ
     kho = _kho(request)
     _dia_ban(phien, id_)
@@ -543,7 +558,7 @@ def _nguoi_sua_don(phien, d):
 
 
 @router.put('/dia-ban/{id_}/don')
-def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     """Sổ đơn của trang Nhập đơn trên máy quản trị (data/<địa bàn>/nhap_don/ — core/so_don; day_len.day_so_don) → bảng don_dkdd, để
     cột Theo ngày của bản web có đủ các ngày như trên máy (18/11/2026). Mỗi đơn trên máy một đơn: ma_khach = 'may_quan_tri:<id trên máy>'
     (đẩy lại không tạo trùng), GIỮ ngày lưu, giờ lưu, thôn, mã, form ({than, o_nhap, ngay_don} như bản web lưu), ký bù, tệp (PDF đơn +
@@ -658,7 +673,7 @@ def _giu_bao_cao_ngay(phien, id_, cac_tep):
     (17/11/2026): lần ghi gần nhất vào Báo cáo ngày của địa bàn (nhật ký 'bao_cao_ngay') là do trang web (them / sua), không phải một
     lượt đẩy ('day_len'), và file đang có khác file gửi lên → {'tep': [đường dẫn], 'nguoi', 'luc'}; không thì None."""
     from trung_tam import tep_dia_ban as TDB
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.dia_ban_id == id_, M.NhatKy.doi_tuong == 'bao_cao_ngay')
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.dia_ban_id == id_, M.NhatKy.doi_tuong == 'bao_cao_ngay', M.NhatKy.hanh_dong != 'tai_ve')
                        .order_by(M.NhatKy.id.desc()).limit(1)).scalar()
     if nk is None or nk.hanh_dong == 'day_len':
         return None
@@ -670,7 +685,7 @@ def _giu_bao_cao_ngay(phien, id_, cac_tep):
 
 
 @router.put('/dia-ban/{id_}/tep')
-def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, nen: BackgroundTasks, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, nen: BackgroundTasks, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     from trung_tam import tep_dia_ban as TDB
     kho = _kho(request)
     _dia_ban(phien, id_)
@@ -698,7 +713,7 @@ def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, nen: BackgroundTa
 
 # ------------------------------------------------------------------------------------------------------------ bản đồ (GĐ4)
 @router.put('/dia-ban/{id_}/ban-do/bo')
-def ban_do_bo(id_: int, vao: CacBoVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def ban_do_bo(id_: int, vao: CacBoVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     db = _dia_ban(phien, id_)
     ma = [b.ma for b in vao.bo]
     if len(set(ma)) != len(ma):
@@ -717,7 +732,7 @@ def ban_do_to_khac(id_: int, vao: ToKhacVao, ai: NguoiHienTai = ADMIN, phien: Se
 
 
 @router.put('/dia-ban/{id_}/ban-do/to')
-def ban_do_to(id_: int, vao: LoToVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def ban_do_to(id_: int, vao: LoToVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     db = _dia_ban(phien, id_)
     kq = {'them': 0, 'sua': 0, 'khong_doi': 0}
     for t in vao.to:
@@ -734,7 +749,7 @@ def ban_do_to(id_: int, vao: LoToVao, ai: NguoiHienTai = ADMIN, phien: Session =
 
 
 @router.put('/dia-ban/{id_}/ban-do/phan-loai')
-def ban_do_phan_loai(id_: int, vao: PhanLoaiVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def ban_do_phan_loai(id_: int, vao: PhanLoaiVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     db = _dia_ban(phien, id_)
     tdp = [t.tdp for t in vao.tdp]
     if len(set(tdp)) != len(tdp):

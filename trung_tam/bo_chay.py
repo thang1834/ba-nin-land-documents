@@ -53,7 +53,7 @@ from pathlib import Path
 import openpyxl
 from sqlalchemy import func, select
 
-from trung_tam import dong_bo, nhat_ky
+from trung_tam import dong_bo, lich_su, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -554,6 +554,7 @@ def lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay=chay_buoc_5):
                 raise KhongChayDuoc(cau_loi(log, goc), (log or '').replace(str(goc), '')[-6000:])
             with nha_may.begin() as p:
                 v = p.get(M.Viec, viec_id)
+                lich_su.dat_viec(p, v.nguoi_tao_id)
                 bc = luu_bao_cao(p, kho, thong_tin, phien_cua_viec(p, v), v)
                 nhat_ky.ghi(p, None, 'them', 'bao_cao', bc.id, sau={'ten': bc.ten, 'phien': ', '.join(cac_ma), 'tham_so': bc.tham_so},
                             dia_ban_id=bc.dia_ban_id)
