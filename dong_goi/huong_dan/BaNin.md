@@ -22,7 +22,7 @@ trang **Hỏi đáp** (thanh bên, mục *Tài liệu*) — có ô tìm câu h�
      *Thoát*, *Khởi động cùng Windows* (bỏ tích để tắt tự chạy).
    - **3 Thoát**.
 5. Trình duyệt mở `http://127.0.0.1:8501` (không tự mở thì gõ địa chỉ đó). Không cần đăng nhập.
-   Bản cài này làm việc trên **dữ liệu của chính máy này** (thư mục `data`, file `PHIEN_BAN.txt` có dòng *Chế độ: máy*):
+   Bản cài này làm việc trên **dữ liệu của chính máy này** (thư mục `data`):
    có đủ **Lưu vào hồ sơ** ở trang **Nhập đơn đăng ký**, **Tiến độ** và **Báo cáo ngày**.
 6. Hồ sơ chụp bằng điện thoại (app Bá Nin Quét) gửi qua **máy chủ trung tâm**, không gửi thẳng về máy này: trang **Tiếp nhận hồ sơ**
    chỉ dùng được trong app Bá Nin đã đăng nhập máy chủ trung tâm (mở bằng trình duyệt thì trang chỉ hiện câu nhắc đăng nhập).
@@ -35,7 +35,7 @@ Bản cài này **không có OCR trên máy** (file `PHIEN_BAN.txt` có dòng *O
 mở giao diện **trong app Bá Nin** đã đăng nhập, vào trang **Cài đặt**, chọn Nơi làm = *Máy chủ trung tâm*.
 Ở Nơi làm *Trên máy này*, trang Chạy bước OCR chỉ còn Bước 5, trang Đổi tên theo mã GCN chỉ hiện câu nhắc chọn máy chủ trung tâm.
 
-Đăng nhập app bằng **Gmail quản trị viên** thì thanh bên có thêm trang **Quản trị** (địa bàn, thôn, tờ bản đồ, bộ bản đồ, kho Drive,
+Đăng nhập app bằng **Gmail quản trị viên** thì thanh bên có thêm trang **Quản trị** (địa bàn, thôn, tờ bản đồ, bộ bản đồ,
 người dùng / thiết bị của máy chủ trung tâm). Người dùng khác không thấy trang này.
 
 
@@ -65,6 +65,9 @@ Bấm phím **?** ở bất kỳ trang nào để xem phím tắt (tab Chung và
 - **Không ghi được, file đang mở trong Excel**: đóng file trong Excel rồi bấm Lưu / Chạy lại.
 - **Trình duyệt báo không kết nối được 127.0.0.1**: app chưa chạy hoặc đã tắt — bấm lại `chay_giao_dien.bat`.
 - **Không thấy địa bàn / trang trống dữ liệu**: dữ liệu của địa bàn chưa được chép vào thư mục `data` của máy này — báo quản trị.
+- **Cửa sổ đen báo `Chế độ kho Drive (GTDD) đã gỡ…`** (bản cài cũ làm trên kho chung Google Drive): báo quản trị, đừng tự sửa — dữ liệu
+  vẫn nằm trên Google Drive, quản trị chép về `data` của máy này rồi mới mở lại. Bản cài cũ có nút Đăng nhập Google ở thanh bên cũng hỏi
+  quản trị **trước khi** cài bản mới.
 - Lỗi khác: tra trang **Hỏi đáp** (gõ vài chữ của câu lỗi vào ô tìm, không cần dấu). Chế độ khay: chuột phải biểu tượng
   → *Mở nhật ký* để xem app đã in gì.
 
@@ -73,11 +76,3 @@ Bấm phím **?** ở bất kỳ trang nào để xem phím tắt (tab Chung và
 
 Tắt app (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay → *Thoát*), giải nén bản mới đè lên `C:\BaNin`. Máy có app Bá Nin 0.6 trở về trước: khi trang **Cài đặt** (hay cửa sổ Bá Nin với app bản cũ) báo **Có bản mới**, bấm **Cập nhật** — app tự làm việc này. Từ app Bá Nin 0.7.0 app mở thẳng bản web trên máy chủ trung tâm, không dùng thư mục này.
 **Giữ nguyên thư mục `data`** (dữ liệu của máy này) và thư mục `.secrets`.
-
-
-## 6. Bản làm trên kho chung Google Drive
-
-Quản trị có thể gửi bản kho Drive (file `PHIEN_BAN.txt` **không** có dòng *Chế độ: máy*): bản đó làm trên **kho chung Google Drive**,
-nhiều máy cùng làm một địa bàn. Gửi địa chỉ Gmail cho quản trị để được cho phép đăng nhập và chia sẻ địa bàn, rồi đăng nhập Gmail
-ở lần mở đầu tiên; không đăng nhập được hoặc không thấy địa bàn thì báo quản trị. Bản đó **không có** Lưu vào hồ sơ ở trang Nhập đơn
-đăng ký, Tiến độ và Báo cáo ngày. Khi cài bản mới giữ nguyên thư mục `.secrets` (đăng nhập).

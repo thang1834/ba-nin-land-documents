@@ -1,11 +1,11 @@
 """Ảnh trang hồ sơ quét cho giao diện mới (ImageService — 10-tong-hop mục 3; 05 mục 3.8, mục 5 hàng "Lấy ảnh một trang", B9, B11).
 
-- Trang của một DÒNG bảng rà soát: mọi trang GCN rồi GT (dòng đơn ĐKĐĐ: Đơn ĐKĐĐ / CCCD), nhãn `<loại> i/n` (cả chế độ kho — A7).
+- Trang của một DÒNG bảng rà soát: mọi trang GCN rồi GT (dòng đơn ĐKĐĐ: Đơn ĐKĐĐ / CCCD), nhãn `<loại> i/n`.
   Tên file lấy từ ô File GCN / File GT của dòng (dòng tay thiếu → của dòng đầu cùng hồ sơ có ghi, ra_soat.file_anh), không bao giờ từ
   trình duyệt: endpoint ảnh chỉ nhận (phiên, bảng, ID dòng, số thứ tự trang) và tự tìm lại file (B11).
-- JPEG cạnh dài 1600 px (image_viewer.SIDE), xoay sẵn theo `rotation` của JSON hồ sơ (khung đỏ tính trên ảnh đã xoay). Máy: nhớ
-  images.jpeg_nho (LRU 160, chung tiến trình); kho: PDF tải vào RAM (16 bản), JPEG nhớ 120 bản — không ghi đĩa.
-- Tính tọa độ ô ở nền (máy, có RapidOCR): mỗi (JSON, mtime) một lần; KHÔNG chạy khi Bước 4/5 đang chạy trên phiên; tính trên BẢN SAO
+- JPEG cạnh dài 1600 px (image_viewer.SIDE), xoay sẵn theo `rotation` của JSON hồ sơ (khung đỏ tính trên ảnh đã xoay). Nhớ
+  images.jpeg_nho (LRU 160, chung tiến trình).
+- Tính tọa độ ô ở nền (có RapidOCR): mỗi (JSON, mtime) một lần; KHÔNG chạy khi Bước 4/5 đang chạy trên phiên; tính trên BẢN SAO
   tên riêng rồi chỉ thay JSON khi file gốc chưa đổi từ lúc bắt đầu (B9 — Bước 4 ghi lại JSON trong vài giây đó thì bỏ kết quả, không đè).
 """
 
@@ -64,70 +64,36 @@ class AnhHoSo:
     """Một bản mỗi app (cua(dv))."""
 
     def __init__(self):
-        self.pdf_kho = LRU(16)
-        self.jpeg_kho = LRU(120)
-        self.ho_so_kho = LRU(64)
-        self.trang_kho = LRU(64)
         self.ho_so_may = LRU(64)
         self._toa_do_da = set()
         self._khoa_toa_do = threading.Lock()
 
-    def lam_moi_kho(self):
-        for c in (self.pdf_kho, self.jpeg_kho, self.ho_so_kho, self.trang_kho):
-            c.xoa()
-
     # ------------------------------------------------------------------ danh sách trang của dòng
-    def trang_dong(self, dot_dir, row, rows, kho=None, dia_ban='', phien=''):
+    def trang_dong(self, dot_dir, row, rows):
         """→ (danh sách trang [{'k', 'kind', 'label', 'file', 'page', 'nguon', 'phien_ban', 'rotation', 'text', 'text_focus'}],
-        nguon_o {cột: k}, khung_o {cột: {k, bbox}}, json_path (máy) / None). nguon: Path PDF (máy) hoặc TepKho (kho)."""
+        nguon_o {cột: k}, khung_o {cột: {k, bbox}}, json_path). nguon: Path PDF."""
         f_gcn, f_gt = (', '.join(f for f in image_viewer.tach_file(x) if ten_file_an_toan(f)) for x in ra_soat.file_anh(row, rows))
         r2 = {**row, '_file_gcn': f_gcn, '_file_gt': f_gt}
         ma = row.get('_ma_ho_so', '')
-        if kho is None:
-            pgs = [{'kind': p['kind'], 'file': p['file'], 'page': p['page'], 'label': p['label'], 'k': p['k'], 'nguon': p['path'],
-                    'phien_ban': str(p['path'].stat().st_mtime_ns)} for p in image_viewer.danh_sach_trang(dot_dir, r2)]
-            jp = images.ho_so_json(dot_dir, ma)
-            moc = jp.stat().st_mtime_ns if jp.exists() else 0
-            hs, nguon_o, khung_o = self.ho_so_may.lay((str(jp), moc), lambda: (images.ho_so_pages(jp), images.ho_so_nguon_o(jp),
-                                                                                images.ho_so_khung_o(jp)))
-        else:
-            ds, jtep = self.trang_kho.lay((dia_ban, phien, ma, f_gcn, f_gt), lambda: ra_soat.trang_kho(kho, dia_ban, phien, ma, f_gcn, f_gt))
-            dem = {k: sum(1 for p in ds if p['kind'] == k) for k in ('gcn', 'gt')}
-            thu = {'gcn': 0, 'gt': 0}
-            pgs = []
-            for p in ds:
-                thu[p['kind']] += 1
-                pgs.append({'kind': p['kind'], 'file': p['file'], 'page': p['page'], 'k': p['k'], 'nguon': p['tep'],
-                            'phien_ban': str(p['tep'].phien_ban),
-                            'label': f'{image_viewer.nhan_loai(row, p["kind"])} {thu[p["kind"]]}/{dem[p["kind"]]}'})
-            if jtep is not None:
-                hs, nguon_o, khung_o = self.ho_so_kho.lay((jtep.duong_dan, jtep.phien_ban), lambda: self._json_kho(kho, jtep))
-            else:
-                hs, nguon_o, khung_o = {}, {}, {}
-            jp = None
+        pgs = [{'kind': p['kind'], 'file': p['file'], 'page': p['page'], 'label': p['label'], 'k': p['k'], 'nguon': p['path'],
+                'phien_ban': str(p['path'].stat().st_mtime_ns)} for p in image_viewer.danh_sach_trang(dot_dir, r2)]
+        jp = images.ho_so_json(dot_dir, ma)
+        moc = jp.stat().st_mtime_ns if jp.exists() else 0
+        hs, nguon_o, khung_o = self.ho_so_may.lay((str(jp), moc), lambda: (images.ho_so_pages(jp), images.ho_so_nguon_o(jp),
+                                                                            images.ho_so_khung_o(jp)))
         for p in pgs:
             t = hs.get((p['file'], p['page']), {})
             p.update(rotation=t.get('rotation', 0), text=t.get('text', ''), text_focus=t.get('text_focus', ''))
         rid = row.get('_id')
         return pgs, nguon_o.get(rid) or {}, khung_o.get(rid) or {}, jp
 
-    @staticmethod
-    def _json_kho(kho, jtep):
-        b = kho.doc_bytes(jtep.duong_dan)
-        return images.ho_so_pages(b), images.ho_so_nguon_o(b), images.ho_so_khung_o(b)
-
     # ------------------------------------------------------------------ JPEG
-    def jpeg(self, p, kho=None):
+    def jpeg(self, p):
         """JPEG của trang p (một mục của trang_dong)."""
-        if kho is None:
-            src = p['nguon']
-            return images.jpeg_nho(str(src), src.stat().st_mtime, p['page'], p['rotation'], SIDE)
-        t = p['nguon']
-        return self.jpeg_kho.lay((t.duong_dan, str(t.phien_ban), p['page'], p['rotation'], SIDE), lambda: images.thumb_bytes(
-            self.pdf_kho.lay((t.duong_dan, str(t.phien_ban)), lambda: kho.doc_bytes(t.duong_dan)), max_side=SIDE, rotate=p['rotation'],
-            page=p['page']))
+        src = p['nguon']
+        return images.jpeg_nho(str(src), src.stat().st_mtime, p['page'], p['rotation'], SIDE)
 
-    # ------------------------------------------------------------------ tọa độ ô ở nền (máy)
+    # ------------------------------------------------------------------ tọa độ ô ở nền
     def tinh_toa_do_nen(self, json_path, ban):
         """Kích tính tọa độ ô cho JSON hồ sơ còn trang chưa có khung (máy có RapidOCR). ban(): True khi Bước 4/5 đang chạy trên phiên →
         không kích (lượt mở sau thử lại). → Thread hoặc None."""

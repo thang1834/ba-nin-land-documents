@@ -13,8 +13,7 @@ trong bo_ban_do.json — tờ ghi vào bộ theo --bo, không theo thư mục c�
 Số tờ mặc định = số đầu tiên trong tên file (DC81.dgn → 81, dc85-4.dgn → 85); tên dạng "dc85-4" có hai số → ghi cả hai
 vào JSON (to_ung_vien) để trang Bản đồ cho chọn lại. JSON tờ ghi sha256 của .dgn lúc đọc (sha_nguon): trang Bản đồ so nội dung
 để báo "Cần đọc lại", không so giờ sửa (chép / kéo dữ liệu về máy đổi giờ sửa mà không đổi file).
-Chế độ kho Drive: chạy qua bộ chạy (chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo <bộ> …) — .dgn kéo về vùng tạm, tờ đẩy
-lên kho. Tờ và raw ghi qua file .tmp rồi đổi tên: bị Hủy giữa chừng không để lại file cụt.
+Tờ và raw ghi qua file .tmp rồi đổi tên: bị Hủy giữa chừng không để lại file cụt.
 """
 
 import argparse
@@ -43,7 +42,7 @@ def so_to_tu_ten(ten):
 
 
 def _ghi_json(path, obj):
-    """Ghi qua <tên>.<pid>.tmp rồi đổi tên (bộ chạy kho không đẩy file .tmp). Tên tạm theo tiến trình: lượt đọc ngầm và Đọc lại trên
+    """Ghi qua <tên>.<pid>.tmp rồi đổi tên. Tên tạm theo tiến trình: lượt đọc ngầm và Đọc lại trên
     trang cùng ghi một tờ thì mỗi bên đổi tên file tạm của mình — trước 29/10/2026 tên chung, bên sau FileNotFoundError, cả lượt chết."""
     tmp = Path(f'{path}.{os.getpid()}.tmp')
     tmp.write_text(json.dumps(obj, ensure_ascii=False), encoding='utf-8')

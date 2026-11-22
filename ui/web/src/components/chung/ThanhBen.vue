@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Thanh bên (01 mục 3, D.87–D.88, D.96): LUÔN thu gọn mỗi lần tải trang (người dùng chốt 04/11/2026) — dải 60 px: nút mở + cột biểu
 // tượng trang, rê chuột hiện tên trang; mở: đẩy vùng trang sang phải (như Streamlit — AppShell đổi lề), thứ tự từ trên xuống: logo
-// (biểu tượng chữ T public/favicon.svg + chữ "thangdz", 13/11/2026) → danh sách trang theo nhóm → vạch → ☁ Kho Drive (chế độ kho) → trạng thái việc + nhắc Đọc bản đồ xong → dòng phiên bản. Khối Địa bàn làm
+// (biểu tượng chữ T public/favicon.svg + chữ "thangdz", 13/11/2026) → danh sách trang theo nhóm → vạch → trạng thái việc + nhắc Đọc bản đồ xong → dòng phiên bản. Khối Địa bàn làm
 // việc từng ở đây đã bỏ (12/11/2026): chọn địa bàn / thôn ở ô đầu trang (ChonDiaBan), khai báo ở trang Quản trị địa bàn. Chuyển trang
-// KHÔNG thu lại thanh bên đang mở. Phần mở chỉ ẩn bằng v-show khi thu gọn (khối kho vẫn theo dõi đăng nhập). Gọn để không phải cuộn
+// KHÔNG thu lại thanh bên đang mở. Phần mở chỉ ẩn bằng v-show khi thu gọn. Gọn để không phải cuộn
 // (port #131: mục 34 px, khe 8 px).
 // 12/11/2026 — việc chạy lâu thấy được ở mọi trang dù thanh bên thu gọn (api/bao-viec.ts): cuối cột biểu tượng của dải thu gọn có vòng
 // quay khi đang chạy việc (rê chuột: "Đang chạy: <nhãn> (<thời gian>)", bấm sang trang của việc nếu máy chủ xác định được); việc kết
@@ -18,7 +18,6 @@ import { useViec, type TrangThaiViec } from '../../api/viec'
 import { useViecWeb } from '../../api/viec-web'
 import { laWeb } from '../../api/la-web'
 import { bieuTuong } from '../../bieu-tuong'
-import KhoiKhoDrive from './KhoiKhoDrive.vue'
 import TaiKhoanWeb from './TaiKhoanWeb.vue'
 import NhacDocBanDo from './NhacDocBanDo.vue'
 
@@ -46,7 +45,6 @@ const nhom = computed(() => {
   return out
 })
 const motTrang = computed(() => (trangThai.khoiDong?.trang.length ?? 0) <= 1)
-const laKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')
 
 const dongViec = computed(() => {
   const t = v.tt
@@ -100,8 +98,6 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
         </div>
       </nav>
       <hr v-if="!motTrang" class="gtdd-tb__vach">
-
-      <KhoiKhoDrive v-if="laKho" />
 
       <div v-if="dongViec" class="mt-3 text-sm" :class="dongViec.muc === 'chay' ? 'gtdd-tb__chay' : 'text-[var(--gtdd-chu-phu)]'">
         {{ dongViec.cau }}

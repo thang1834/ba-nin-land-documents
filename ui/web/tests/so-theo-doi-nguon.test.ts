@@ -31,7 +31,7 @@ describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
     const goi = datFetch(() => json({ ...SO, tong: 1234, dong: [dong('12_34', 7, 1), dong('12_35', 8, 2)] }))
     const d = await taoNguonTrungTam(() => 3).doc({ ...loc, sheet: 'THEO DÕI', tim: 'nguyễn', gcn: 'Đã nộp', trang: 3 })
     expect(goi[0]!.duong).toBe(`/api/v1/dia-ban/3/so-theo-doi?tab=THEO+DÕI&tim=nguyễn&gcn=Đã+nộp&don=(tất+cả)&bo_qua=${2 * MOI_TRANG}&gioi_han=${MOI_TRANG}`)
-    expect([d.che_do, d.sheet, d.tong, d.so_khop, d.trang, d.so_trang, d.moi_trang, d.link_sheet]).toEqual([CHE_DO_TRUNG_TAM, 'THEO DÕI', 1234, 1234, 3, 3, MOI_TRANG, null])
+    expect([d.che_do, d.sheet, d.tong, d.so_khop, d.trang, d.so_trang, d.moi_trang]).toEqual([CHE_DO_TRUNG_TAM, 'THEO DÕI', 1234, 1234, 3, 3, MOI_TRANG])
     expect(d.sheets).toEqual([{ ma: 'THEO DÕI', nhan: 'Thửa phân loại' }, { ma: 'HỒ SƠ OCR', nhan: 'Hồ sơ OCR' }])
     expect(d.cot.find(c => c.ten === 'Đã thu GCN')).toEqual({ ten: 'Đã thu GCN', sua: true, lua_chon: ['Chưa thu', 'Đã thu GCN', 'Không áp dụng'], an_san: false, thieu: false })
     expect(d.cot.find(c => c.ten === 'Loại đất')).toEqual({ ten: 'Loại đất', sua: false, lua_chon: null, an_san: true, thieu: false })
@@ -187,7 +187,7 @@ describe('Nơi làm dùng chung giữa các trang', () => {
 
   it('trang Cài đặt chỉ thêm vào danh sách trang khi app trao được phiên máy chủ trung tâm, một lần', async () => {
     const ds = (): Trang[] => [{ ma: 'tien_do', tieu_de: 'Tiến độ', nhom: 'Tổng quan', bieu_tuong: 'monitoring', duong_dan: '/tien_do',
-      mac_dinh: false, can_dia_ban: true, can_kho: true }]
+      mac_dinh: false, can_dia_ban: true }]
     trangThai.khoiDong = { trang: ds() } as KhoiDong
     datFetch(() => json(DS), false)
     await themTrangCaiDat()

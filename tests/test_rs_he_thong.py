@@ -2,7 +2,6 @@
 
 Gộp ngày 02/11/2026 từ 8 file test_rs_c* theo chủ đề; mỗi lớp Test<Nguồn> là một file cũ, giữ nguyên
 test, docstring và mốc ngày của file đó (docstring của lớp = docstring của file cũ). Nguồn theo thứ tự:
-- test_rs_c5a_cau_hinh.py
 - test_rs_c6_cau_hinh.py
 - test_rs_c6_ghi_nguyen_tu.py
 - test_rs_c2c_libreoffice.py
@@ -29,12 +28,9 @@ from types import SimpleNamespace
 import config
 import danh_gia_ocr as dg
 import excel_io
-import kho
 import openpyxl
 import pandas as pd
 import pytest
-from kho import dinh_danh as dd
-from kho.loi import KhoMatKetNoi
 from ocr import ingest, review
 
 from conftest import load_script, ROOT, SCRIPTS
@@ -47,86 +43,7 @@ import test_rs_microstation
 sys.path.insert(0, str(ROOT / 'ui'))
 sys.path.insert(0, str(ROOT / 'scripts'))
 
-from core import ban_do as BD, tracker_io  # noqa: E402
-
-
-# ======================================================================== từ test_rs_c5a_cau_hinh.py
-def _chay_con(ma, env):
-    r = subprocess.run([sys.executable, '-X', 'utf8', '-c', f"import sys; sys.path.insert(0, {str(SCRIPTS)!r}); {ma}"],
-                       env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=180)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.strip().splitlines()[-1]
-
-
-def _env_bo_chay(tmp_path, monkeypatch):
-    """env mà chay_tren_kho.chay_script đưa cho script bước (Popen giả: ghi lại env, không chạy gì)."""
-    import chay_tren_kho
-    from kho import vung_tam
-    monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
-    monkeypatch.setenv('GTDD_MAY', 'MAY_T3')
-    bat = {}
-
-    class _P:
-        pid = 0
-
-        def wait(self):
-            return 0
-
-    def popen_gia(argv, env=None, cwd=None, **kw):
-        bat['env'] = dict(env)
-        return _P()
-    vt = vung_tam.tao(0, han_che_quyen=False)
-    with monkeypatch.context() as m:
-        m.setattr(chay_tren_kho.subprocess, 'Popen', popen_gia)
-        assert chay_tren_kho.chay_script('0_kiem_tra.py', [], vt, 't/p') == 0
-    return bat['env']
-
-
-class TestC5aCauHinh:
-    """Rà soát C5a (T3-309, chép từ hunter T3c): kho.che_do() của script bước trong bộ chạy — chế độ kho đặt bằng data/cau_hinh.json
-    ["kho"]="drive" (không setx KHO_BACKEND) phải tới được tiến trình con có GTDD_DATA_ROOT = vùng tạm. Mọi file nằm trong tmp_path; tiến
-    trình con thật. Không gọi Drive thật.
-
-    Khác bản hunter: env của tiến trình con lấy từ chính chay_tren_kho.chay_script (Popen giả ghi lại env) thay cho env dựng tay trong test
-    (bản hunter dựng sẵn env KHÔNG có KHO_BACKEND nên không kiểm được bộ chạy); Bước 0 trong tiến trình test chạy với KHO_BACKEND như env đó."""
-
-    def test_T3_309_che_do_trong_vung_tam_bo_chay_thanh_local_buoc0_ha_loi_kho_xuong_canh_bao(self, dia_ban_tam, tmp_path, monkeypatch, capsys):
-        """T3-309: chế độ kho đặt bằng data/cau_hinh.json["kho"]="drive" (nguồn 'cau_hinh' được hỗ trợ). Trong bộ chạy, CAU_HINH_FILE của
-        script bước là <vùng tạm>/data/cau_hinh.json (không có khóa "kho"). ĐÚNG mong đợi: tiến trình con thấy chế độ 'drive' như máy đang
-        đặt; Bước 0 báo ✗ và thoát 1 khi kho lỗi (không hạ xuống ⚠ rồi '✅ Không có lỗi chặn')."""
-        from ocr import llm_ocr
-        from kho import kiem_tra, xac_thuc
-        may = tmp_path / 'may'
-        (may / 'data').mkdir(parents=True)
-        (may / 'data' / config.CAU_HINH_FILE_NAME).write_text(json.dumps({'kho': 'drive', 'dia_ban': 't/p'}), encoding='utf-8')
-        monkeypatch.delenv(config.KHO_BACKEND_ENV, raising=False)
-        monkeypatch.delenv('GTDD_DIA_BAN', raising=False)
-        monkeypatch.setattr(config, 'CAU_HINH_FILE', may / 'data' / config.CAU_HINH_FILE_NAME)
-        assert kho.che_do() == 'drive'                               # giao diện / bộ chạy trên máy thấy chế độ drive
-        env = _env_bo_chay(tmp_path, monkeypatch)                    # tiến trình con của bộ chạy: GTDD_DATA_ROOT = vùng tạm
-        che_do_con = _chay_con('import kho; print(kho.che_do())', env)
-        # Bước 0 như trong tiến trình con (config trỏ vùng tạm = dia_ban_tam, env như bộ chạy đặt), máy đã đăng nhập nhưng Drive lỗi
-        monkeypatch.setattr(config, 'CAU_HINH_FILE', tmp_path / 'data' / config.CAU_HINH_FILE_NAME)
-        for ten in (config.KHO_BACKEND_ENV, config.DATA_ROOT_ENV, kho.VIEC_ENV, kho.VAI_ENV):     # biến bộ chạy đặt cho script bước
-            if env.get(ten):
-                monkeypatch.setenv(ten, env[ten])
-        monkeypatch.setattr(dia_ban_tam, 'TESSERACT_ENABLED', False)
-        monkeypatch.setattr(dia_ban_tam, 'find_libreoffice', lambda: None)
-        monkeypatch.setattr(llm_ocr, 'available_providers', lambda *a, **k: [])
-        monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': True)
-
-        def mat_ket_noi(vai='nguoi'):
-            raise KhoMatKetNoi('Drive giả: không kết nối được')
-        monkeypatch.setattr(kiem_tra, '_mo_drive', mat_ket_noi)
-        kt = load_script('0_kiem_tra.py')
-        ma_thoat = 0
-        try:
-            kt.main(['--dia-ban', 't/p'])
-        except SystemExit as e:
-            ma_thoat = e.code
-        out = capsys.readouterr().out
-        assert (che_do_con, ma_thoat) == ('drive', 1) and '✗ Kho Drive' in out, \
-            f'tiến trình con che_do()={che_do_con!r}; Bước 0 thoát {ma_thoat}\n{out}'
+from core import tracker_io  # noqa: E402
 
 
 # ======================================================================== từ test_rs_c6_cau_hinh.py
@@ -273,7 +190,7 @@ S1.export_land_sheet = _hook
 
 def _env(tmp_path):
     return {**os.environ, 'PYTHONUTF8': '1', 'KHO_BACKEND': 'local', 'GTDD_DATA_ROOT': str(tmp_path / 'data_root'),
-            'GTDD_KHO_TAM': str(tmp_path / 'kho_tam'), 'GTDD_MAY': 'MAY_T1'}
+            'GTDD_MAY': 'MAY_T1'}
 
 
 def _giet_giua_luc_ghi(tmp_path, module, hook, argv):
@@ -421,16 +338,6 @@ class TestC6GhiNguyenTu:
 
         assert pl.stat().st_size > 0, 'PHAN_LOAI_DAT.xlsx bị cắt về 0 byte ngay khi mở ExcelWriter, trước khi ghi sheet nào; không có sao lưu'
         pd.read_excel(pl, sheet_name='TỔNG HỢP', header=1)
-
-    def test_hai_lan_luu_trong_cung_giay_mat_mot_ban_sao_luu(self, tmp_path, monkeypatch):
-        """T1-309: tên sao lưu CAP_NHAT_THUA_<%Y%m%d_%H%M%S>.xlsx (ui/core/ban_do.py) chỉ tới GIÂY; tự lưu đổi hai ô liên tiếp trong cùng
-        giây → shutil.copy2 đè bản sao lưu trước. ĐÚNG mong đợi: mỗi lần ghi một bản sao lưu riêng (3 lần lưu → 2 bản)."""
-        monkeypatch.setattr(BD, 'datetime', _CoDinh)
-        p, sl = tmp_path / 'CAP_NHAT_THUA.xlsx', tmp_path / 'sl'
-        BD.luu_cap_nhat(p, '81_1', 81, 1, {'Ghi chú': 'v1'}, backup_dir=sl)        # tạo file, chưa có gì để sao lưu
-        BD.luu_cap_nhat(p, '81_1', 81, 1, {'Ghi chú': 'v2'}, backup_dir=sl)        # sao lưu bản v1
-        BD.luu_cap_nhat(p, '81_1', 81, 1, {'Ghi chú': 'v3'}, backup_dir=sl)        # sao lưu bản v2 — cùng tên → đè bản v1
-        assert len(list(sl.glob('*.xlsx'))) == 2, 'bản sao lưu trước bị đè vì tên chỉ tới giây'
 
     def test_t4_112_so_theo_doi_hai_lan_luu_cung_giay_giu_hai_ban_sao_luu(self, tmp_path, monkeypatch):
         """T4-112 (cùng mẫu tên ở 2_gcn_tracker.luu_so, ui/core/tracker_io.py gọi): hai lượt lưu sổ theo dõi trong cùng giây → hai bản sao
@@ -900,13 +807,6 @@ class TestC2cMaPhienXongBanDo:
         with pytest.raises(SystemExit, match='Mã phiên'):
             b5.main()
 
-    def test_t8_105_control_che_do_kho_chan_hai_cham_va_ky_tu_cam(self):
-        """CONTROL: đường dẫn logic trên kho (kho/dinh_danh.chuan_duong_dan) từ chối '.', '..' và ký tự Windows cấm."""
-        for xau in ('t/p/dot/..', 't/p/dot/../x', 't/p/dot/a?b'):
-            with pytest.raises(ValueError):
-                dd.chuan_duong_dan(xau)
-        assert dd.chuan_duong_dan('t/p/dot/phien_01') == 't/p/dot/phien_01'
-
     def test_t9_904_xong_khong_tru_loi_giai_doan_1_vao_so_to_da_ghi(self, tmp_path, monkeypatch, capsys):
         """Hai file, DC82.dgn MicroStation không mở được (giai đoạn 1), tờ 81 ghi đủ → 'XONG: 1/1 tờ …, 1 lỗi' (trước: 'XONG: 0/1 tờ')."""
         import xuat_ban_do as X
@@ -1109,50 +1009,6 @@ class TestC6TienTrinh:
         assert XBN.dang_doc_ngam() is None
         assert XBN.trang_thai() == 0 and 'ĐÃ KẾT THÚC' in capsys.readouterr().out
 
-    def test_t4_202_che_do_kho_dung_khong_taskkill_pid_cu(self, dia_ban_tam, tmp_path, monkeypatch, capsys):
-        """T4-202 ở chế độ kho (PR #37: --dung đi nhánh _dung_kho, tắt theo vùng tạm của bộ chạy): dang_chay.pid cũ mang PID nay là một
-        python khác → không taskkill gì, báo không có lần chạy ngầm, xóa file — _dung_kho nhận PID qua dang_doc_ngam như chế độ máy."""
-        XBN, he = _xuat_ngam(tmp_path, monkeypatch)
-        monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
-        monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
-        _pid_cu(he, os.getpid())
-        chan = ChanTaskkill(monkeypatch)
-        assert XBN.dung() == 0
-        assert chan.goi == [] and 'Không có lần chạy ngầm nào' in capsys.readouterr().out
-        assert not (he / 'dang_chay.pid').exists()
-
-    # ---------------------------------------------------------------- T4-205: icacls lỗi
-    def test_t4_205_icacls_that_bai_vung_tam_van_tao_khong_bao(self, tmp_path, monkeypatch, capsys):
-        """T4-205. vung_tam.tao siết quyền thư mục (dữ liệu cá nhân kéo về máy) bằng icacls nhưng không kiểm mã trả về. icacls lỗi (quyền,
-        ổ FAT/exFAT không có ACL) thì phải báo: KhoLoi, hoặc dòng nhật ký / cảnh báo ⚠ nói rõ. Trước khi sửa: lặng im."""
-        from kho import vung_tam
-        from kho.loi import KhoLoi
-        monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
-        monkeypatch.setenv('GTDD_MAY', 'MAY_T4')
-        goi = []
-
-        def icacls_hong(argv, *a, **kw):
-            goi.append([str(x) for x in argv])
-            return subprocess.CompletedProcess(argv, 1, '', 'Access is denied.\r\nSuccessfully processed 0 files; Failed processing 1 files\r\n')
-        monkeypatch.setattr(subprocess, 'run', icacls_hong)
-        try:
-            vt = vung_tam.tao('4', ma_phien='p1')
-        except KhoLoi:
-            return                                            # báo lỗi rõ: chấp nhận
-        assert goi and goi[0][0] == 'icacls', goi
-        out = capsys.readouterr().out
-        nhat_ky = json.dumps(vt.doc_nhat_ky(), ensure_ascii=False) + json.dumps(vt.trang_thai(), ensure_ascii=False)
-        assert 'icacls' in nhat_ky or 'quyền' in nhat_ky or '⚠' in out, \
-            f'icacls trả mã 1 mà không KhoLoi, không nhật ký, không cảnh báo (in: {out!r}; nhật ký: {nhat_ky})'
-
-    def test_control_t4_205_icacls_thanh_cong_khong_canh_bao(self, tmp_path, monkeypatch, capsys):
-        from kho import vung_tam
-        monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
-        monkeypatch.setenv('GTDD_MAY', 'MAY_T4')
-        monkeypatch.setattr(subprocess, 'run', lambda argv, *a, **kw: subprocess.CompletedProcess(argv, 0, 'Successfully processed 1 files', ''))
-        vt = vung_tam.tao('4', ma_phien='p1')
-        assert '⚠' not in capsys.readouterr().out and [d['hanh_dong'] for d in vt.doc_nhat_ky()] == ['tao']
-
     # ---------------------------------------------------------------- T4-209: MicroStation mồ côi sau khi đóng giao diện
     def test_t4_209_dung_runner_khong_toi_tien_trinh_khong_phai_con(self, may, tmp_path, monkeypatch):
         """T4-209. Đóng cửa sổ giao diện giữa lúc Đọc bản đồ: atexit → runner.stop → taskkill /T chỉ theo cây cha–con, MicroStation do DCOM
@@ -1262,17 +1118,6 @@ class TestC6TienTrinh:
 
 
 # ======================================================================== từ test_rs_c6_sau_review.py (phần HT: test_rv_1_, test_control_rv_1_, test_rv_2_, test_rv_3_, test_rv_5_, test_rv_6_, test_rv_8_…)
-# ---------------------------------------------------------------- RV-1: MicroStation mồ côi ở vùng tạm cũ (chế độ kho)
-def _vung_tam_ban_do(vung_tam):
-    """Một vùng tạm của bước Đọc bản đồ (như chay_tren_kho tạo) → (vùng tạm, thư mục JSON của bộ bo1 trong đó = pid_dir)."""
-    from kho import ke_hoach
-    vt = vung_tam.tao(ke_hoach.BAN_DO, han_che_quyen=False)
-    vt.ghi_trang_thai(pha='chay')
-    d = vt.data / 't' / 'p' / 'ban_do' / 'bo1' / 'json'
-    d.mkdir(parents=True)
-    return vt, d
-
-
 # ---------------------------------------------------------------- RV-3: soffice dừng ở lần đầu của hồ sơ mới
 def _soffice_lan_dau_dung(lenh):
     """subprocess.run giả: lần đầu thoát 0xC0000409 không ra file (hồ sơ mới ở thư mục sâu), các lần sau tạo file như --convert-to."""
@@ -1290,8 +1135,6 @@ def _soffice_lan_dau_dung(lenh):
 class TestC6SauReview:
     """Rà soát C6 — các phát hiện của reviewer độc lập sau bản sửa C6 (RV-1 … RV-8).
 
-    - RV-1: chế độ kho mỗi lượt đọc bản đồ một vùng tạm mới → MicroStation mồ côi của lượt bị giết (file PID ở vùng tạm cũ) không được lượt
-      sau tắt. Mong đợi: lượt sau quét cả vùng tạm sót của bước Đọc bản đồ.
     - RV-2: _tat_mo_coi tắt PID ghi trong file chỉ vì PID đó đang là ustation.exe — PID tái cấp (mất điện, người dùng tự mở MicroStation)
       bị tắt nhầm. Mong đợi: ustation ra đời sau lúc ghi file thì chỉ xóa file.
     - RV-3: mỗi tiến trình một hồ sơ LibreOffice mới → ở thư mục sâu lần soffice đầu của MỌI tiến trình tự dừng 0xC0000409. Mong đợi: chạy
@@ -1304,41 +1147,6 @@ class TestC6SauReview:
     Không giết tiến trình thật nào (taskkill bị chặn — ChanTaskkill), không mở MicroStation (máy giả), không gọi Drive thật (kg)."""
 
     may = test_rs_microstation.TestC5bMicrostation.may
-
-    def test_rv_1_che_do_kho_luot_doc_sau_tat_microstation_mo_coi_o_vung_tam_cu(self, may, tmp_path, monkeypatch):
-        """RV-1. Chế độ kho: lượt đọc trước (job A) bị giết khi đóng giao diện, ustation.exe do DCOM sinh còn sống, file PID nằm trong vùng
-        tạm A. Người dùng mở lại giao diện, bấm Đọc: job B có vùng tạm mới. Trước khi sửa _tat_mo_coi chỉ quét pid_dir của B → DispatchEx
-        bám vào MicroStation mồ côi → 'MicroStation đang mở' mãi. MONG ĐỢI: lượt B tắt nó rồi tự mở phiên mới."""
-        from ban_do import doc_dgn
-        from kho import vung_tam
-        monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
-        monkeypatch.setattr(doc_dgn, '_tao_luc', lambda pid: time.time() - 3600, raising=False)    # ustation ra đời trước lúc ghi file
-        _, cu = _vung_tam_ban_do(vung_tam)
-        mo_coi = may.mo_tay('lượt đọc trước (đã bị giết)')
-        (cu / f'microstation_{mo_coi.pid}.pid').write_text(f'{mo_coi.pid}\t{_pid_da_chet()}\n', encoding='utf-8')
-        _, moi = _vung_tam_ban_do(vung_tam)
-        chan = ChanTaskkill(monkeypatch, tat=lambda pid: may.song.pop(pid, None))
-        with doc_dgn.PhienMicroStation(pid_dir=moi, log=lambda *_: None) as ms:
-            assert ms.moi and ms.pid != mo_coi.pid, 'lượt đọc bám vào MicroStation mồ côi của vùng tạm cũ'
-        assert chan.nham(mo_coi.pid) == [['taskkill', '/PID', str(mo_coi.pid), '/F']]
-        assert not list(cu.glob('microstation*.pid'))
-
-    def test_control_rv_1_che_do_may_khong_quet_vung_tam(self, may, tmp_path, monkeypatch):
-        """CONTROL: pid_dir ngoài vùng tạm (chế độ máy, data/<địa bàn>/ban_do/<bộ>/json) thì không quét vùng tạm của máy — như trước."""
-        from ban_do import doc_dgn
-        from kho import vung_tam
-        monkeypatch.setenv(config.KHO_TAM_ENV, str(tmp_path / 'GTDD_TAM'))
-        monkeypatch.setattr(doc_dgn, '_tao_luc', lambda pid: time.time() - 3600, raising=False)
-        _, cu = _vung_tam_ban_do(vung_tam)
-        mo_coi = may.mo_tay('lượt đọc trên kho trước')
-        (cu / f'microstation_{mo_coi.pid}.pid').write_text(f'{mo_coi.pid}\t{_pid_da_chet()}\n', encoding='utf-8')
-        chan = ChanTaskkill(monkeypatch, tat=lambda pid: may.song.pop(pid, None))
-        may_dir = tmp_path / 'data' / 't' / 'p' / 'ban_do' / 'bo1' / 'json'
-        may_dir.mkdir(parents=True)
-        with pytest.raises(doc_dgn.MicroStationDangMo):
-            with doc_dgn.PhienMicroStation(pid_dir=may_dir, log=lambda *_: None):
-                pass
-        assert not chan.goi and mo_coi.pid in may.song
 
     # ---------------------------------------------------------------- RV-2: PID tái cấp cho MicroStation của người dùng
     def test_rv_2_pid_tai_cap_cho_microstation_nguoi_dung_khong_bi_tat(self, may, tmp_path, monkeypatch):

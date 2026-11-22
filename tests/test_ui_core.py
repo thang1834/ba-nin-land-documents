@@ -129,8 +129,6 @@ def test_viec_tren_phien_nhan_ra_buoc4_theo_don_vi():
     assert commands.viec_tren_phien(b4, 'ocr_an_duc')
     assert not commands.viec_tren_phien(b4, 'ocr_tam_kieu') and not commands.viec_tren_phien(b4, 'ddk_an_duc')
     assert commands.viec_tren_phien(st('4_ocr_processor.py', '--don-vi', 'An Đức', '--loai', 'ddk'), 'ddk_an_duc')
-    kho = st('chay_tren_kho.py', '--buoc', '4', '--dot', 'ocr_an_duc', '--', '4_ocr_processor.py', '--don-vi', 'An Đức')
-    assert commands.viec_tren_phien(kho, 'ocr_an_duc')
     assert commands.viec_tren_phien(st('5_export_ocr_report.py', '--dot', 'ocr_an_duc', 'ocr_tam_kieu'), 'ocr_tam_kieu')   # như trước
     assert not commands.viec_tren_phien({**b4, 'running': False}, 'ocr_an_duc')
     assert not commands.viec_tren_phien(st('0_kiem_tra.py', '--luong', 'ocr', '--don-vi', 'An Đức'), 'ocr_an_duc')

@@ -2,18 +2,15 @@
 Bước 0: Kiểm tra môi trường, đầu vào và đầu ra trước khi chạy các bước.
 
 Mục đích: trả lời ba câu "máy đã sẵn sàng chưa", "đầu vào đúng chưa", "đầu ra sẽ nằm ở đâu / có đè gì không"
-trước khi tốn thời gian OCR. Chỉ đọc, không sửa, không gọi dịch vụ ngoài (trừ mục 0 hỏi siêu dữ liệu Google Drive) — trừ khi có
+trước khi tốn thời gian OCR. Chỉ đọc, không sửa, không gọi dịch vụ ngoài — trừ khi có
 --sap-xep: khi đó chuyển PDF nằm ngay trong thư mục --incoming vào thư mục con theo hồ sơ (<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf), giữ tên
-và nội dung file. Chạy qua bộ chạy kho (--incoming kho:…) thì dời ngay trên kho Drive (kho/sap_xep.py), không chỉ bản kéo về.
+và nội dung file.
 
 Kiểm tra:
-  0. Kho Drive (chỉ khi KHO_BACKEND=drive hoặc máy đã đăng nhập Google — kho/kiem_tra.py): đăng nhập đúng Gmail, quyền với thư mục
-     kho, dung lượng của mình và của kho, file chờ chuyển sở hữu, chia sẻ công khai, đồng hồ, chỗ trống vùng tạm. Ở chế độ drive
-     thiếu đăng nhập / mất kết nối là lỗi chặn; ở chế độ local chỉ cảnh báo.
   1. Công cụ: Python, Tesseract + tessdata vie, LibreOffice, khóa API cho OCR LLM (chỉ báo có/không, không in khóa).
   2. Excel Bước 1 (--moi/--cu/--da-xu-ly): mở được, đủ cột bắt buộc, số dòng.
   3. Thư mục hồ sơ quét (--incoming): [--sap-xep] sắp xếp theo hồ sơ; tên file hợp lệ, file nằm nhầm thư mục hồ sơ,
-     PDF không mở được (⚠ nêu tên — cùng phép kiểm tiếp nhận Bước 4, ingest.inspect_pdf), hồ sơ đủ GCN+GT, tổng số trang, ước thời gian OCR; trong bộ chạy kho thêm file/thư mục trùng tên trong cùng thư mục trên kho.
+     PDF không mở được (⚠ nêu tên — cùng phép kiểm tiếp nhận Bước 4, ingest.inspect_pdf), hồ sơ đủ GCN+GT, tổng số trang, ước thời gian OCR.
   4. Đầu ra: run_id/batch_id định dùng đã tồn tại chưa; sổ theo dõi hiện có; dung lượng thư mục kết quả.
 
 Phạm vi theo luồng (--luong, tùy chọn):
@@ -23,8 +20,7 @@ Phạm vi theo luồng (--luong, tùy chọn):
      khi đã có kết quả OCR (ho_so/, ra_soat.xlsx, …; đúng tập Bước 4 từ chối khi không --ghi-de); --moi/--cu/--da-xu-ly bị bỏ qua.
   Không truyền --luong: kiểm cả hai luồng một lượt như trước.
   --don-vi "<tổ | phường/xã>" (OCR theo đơn vị, 29/10/2026; kéo theo --luong ocr): --dot mặc định ocr_<tên> (config.phien_ocr_cua),
-     --incoming mặc định dau_vao/ho_so_quet/<tên>/ (trong bộ chạy kho không có --incoming: đọc và sắp cây ngay trên Drive, không kéo
-     về); [3] báo số hồ sơ chưa OCR / đã OCR ở phiên nào; [4] phiên đã có kết quả KHÔNG là lỗi (Bước 4 chỉ OCR hồ sơ chưa OCR).
+     --incoming mặc định dau_vao/ho_so_quet/<tên>/; [3] báo số hồ sơ chưa OCR / đã OCR ở phiên nào; [4] phiên đã có kết quả KHÔNG là lỗi (Bước 4 chỉ OCR hồ sơ chưa OCR).
      File chỉ tên loại ("GCN.pdf") trong thư mục <Mã>/ được tính theo mã của thư mục.
 
 Cách chạy:
@@ -95,7 +91,7 @@ def check_tools(report, luong=None):
         else:                                # OCR chỉ chạy ở máy có 9router (28/10/2026): máy khác chỉ cảnh báo, Bước 4 tự từ chối
             report(WARN, f'Máy này không gọi được model OCR ({ly_do}) → Bước 4 '
                    + ('dùng Tesseract' if getattr(config, 'TESSERACT_ENABLED', False) else
-                      '"OCR mới" / "Tham gia" chỉ chạy ở máy có 9router; máy này vẫn tiếp nhận, tổng hợp, rà soát được'))
+                      '"OCR mới" chỉ chạy ở máy có 9router; máy này vẫn tiếp nhận, tổng hợp, rà soát được'))
     else:
         report(OK, 'OCR_ENGINE = tesseract (cục bộ, không gửi dữ liệu ra ngoài)')
 
@@ -181,10 +177,6 @@ def check_incoming(report, folder, bat_buoc=False):
                + (' …' if len(nham) > 8 else ''))
     if bad:
         report(WARN, f'{len(bad)} file tên sai cú pháp (sẽ bị bỏ qua): ' + ', '.join(n for n, _ in bad[:8]) + (' …' if len(bad) > 8 else ''))
-    import kho
-    if kho.tren_kho() and src.is_dir():
-        from kho import kiem_tra
-        kiem_tra.ban_trung(report, src)
     if hong:
         report(WARN, f'{len(hong)} PDF không mở được — Bước 4 ghi lỗi, không OCR; xin lại bản quét: '
                + ', '.join(f'{n} ({loi[:80]})' for n, loi in hong[:8]) + (' …' if len(hong) > 8 else ''))
@@ -192,19 +184,12 @@ def check_incoming(report, folder, bat_buoc=False):
 
 
 def sap_xep(report, folder):
-    """Chuyển PDF rời trong folder và các thư mục con (bộ hồ sơ, ZIP đã giải nén) vào <Mã>/ (ocr/ingest.sap_xep_cay), in từng file.
-    Chạy trong bộ chạy kho: dời ngay trên kho Drive (kho/sap_xep.py), không chỉ bản kéo về."""
+    """Chuyển PDF rời trong folder và các thư mục con (bộ hồ sơ, ZIP đã giải nén) vào <Mã>/ (ocr/ingest.sap_xep_cay), in từng file."""
     src = Path(folder) if folder else None
     if not src or not src.is_dir():
         report(WARN, 'Sắp xếp hồ sơ: cần --incoming là thư mục → bỏ qua')
         return
-    from kho import sap_xep as kho_sap_xep
-    from kho.loi import KhoLoi
-    try:
-        res, tren_kho = kho_sap_xep.sap_xep(src)
-    except KhoLoi as e:
-        report(ERR, f'Sắp xếp trên kho Drive: {e}')
-        return
+    res = ingest.sap_xep_cay(src)
     moved = [r for r in res if r[1] and not r[2]]
     for name, sub, note in res:
         if note:
@@ -212,63 +197,27 @@ def sap_xep(report, folder):
         else:
             report(OK, f'{name} → {sub}/')
     report(OK, (f'Đã chuyển {len(moved)} file vào {len({r[1] for r in moved})} thư mục hồ sơ'
-                if moved else 'Không có PDF rời cần sắp xếp (hồ sơ đã nằm trong thư mục riêng)')
-           + (f' — dời ngay trên kho Drive ({tren_kho})' if tren_kho and moved else ''))
+                if moved else 'Không có PDF rời cần sắp xếp (hồ sơ đã nằm trong thư mục riêng)'))
 
 
-def sap_xep_don_vi_kho(report, don_vi):
-    """--sap-xep --don-vi trong bộ chạy kho mà không kéo nguồn về: sắp dau_vao/ho_so_quet/<đơn vị>/ ngay trên Drive (kho/sap_xep)."""
-    from kho import sap_xep as kho_sap_xep
-    from kho.loi import KhoLoi
-    try:
-        res = kho_sap_xep.sap_xep_logic(_kho_neu_co(), f'{config.DIA_BAN}/dau_vao/ho_so_quet/{don_vi}')
-    except KhoLoi as e:
-        report(ERR, f'Sắp xếp trên kho Drive: {e}')
-        return
-    moved = [r for r in res if r[1] and not r[2]]
-    for name, sub, note in res:
-        if sub:
-            report(WARN if note else OK, f'{name}: {note}' if note else f'{name} → {sub}/{ingest.ten_dich(name)}')
-    report(OK, f'Đã xếp {len(moved)} file ngay trên kho Drive' if moved else 'Không có PDF cần sắp xếp (hồ sơ đã nằm trong thư mục riêng)')
-
-
-def _kho_neu_co():
-    """Kho của bộ chạy (script Bước 0 chạy trong chay_tren_kho.py) hoặc None khi chạy trên máy."""
-    import kho
-    return kho.mo_kho_bang()[0] if kho.tren_kho() else None
-
-
-def check_don_vi(report, don_vi, dot, incoming=None):
+def check_don_vi(report, don_vi, dot, incoming):
     """Luồng OCR theo đơn vị (--don-vi): hồ sơ trong thư mục nguồn của đơn vị (hoặc --incoming), số hồ sơ đã OCR ở phiên nào đó của
     địa bàn (Bước 4 bỏ qua — trừ hồ sơ chưa OCR xong ở chính phiên này: Bước 4 OCR lại) và chưa OCR (Bước 4 sẽ làm); phiên ocr_<…> đã
-    có kết quả là bình thường. Trên kho không có --incoming: đọc
-    thẳng cây trên Drive (không kéo về, không mở PDF)."""
-    from kho.loi import KhoLoi
-    try:
-        k = _kho_neu_co() if not incoming else None
-        if incoming:
-            src = Path(incoming)
-            files = [p.relative_to(src).as_posix() for p in src.rglob('*') if p.is_file()] if src.is_dir() else []
-            ho_so, sai, zips = ingest.phan_tich_nguon(files)
-            da = config.ho_so_da_ocr(chi_ma=list(ho_so), kho=_kho_neu_co()) if ho_so else {}
-            tt = {'ho_so': ho_so, 'sai': sai, 'zip': zips,
-                  'da_ocr': {m: [x['phien'] for x in da[config.khoa_ma_ho_so(m)]] for m in ho_so if config.khoa_ma_ho_so(m) in da}}
-            tt['chua_ocr'] = [m for m in ho_so if m not in tt['da_ocr']]
-            try:                                      # chưa OCR xong ở chính phiên này (tong_ket.json của phiên — RV-4)
-                cx = json.loads(config.thu_muc_dot(dot)['TONG_KET'].read_text(encoding='utf-8')).get('ho_so_chua_xong') or {}
-            except (OSError, ValueError, AttributeError):
-                cx = {}
-            cx = {config.khoa_ma_ho_so(m): n for m, n in cx.items()}
-            tt['chua_xong'] = {m: cx[config.khoa_ma_ho_so(m)] for m, ps in tt['da_ocr'].items() if dot in ps and config.khoa_ma_ho_so(m) in cx}
-        else:
-            tt = config.tinh_trang_don_vi(don_vi, kho=k)
-    except KhoLoi as e:
-        report(ERR, f'Đơn vị "{don_vi}": không đọc được trên kho Drive — {e}')
-        return
-    if not tt['ho_so']:
-        if not incoming:                              # có --incoming: check_incoming đã báo thư mục trống / không có
-            report(ERR, f'Đơn vị "{don_vi}": chưa có hồ sơ nào trong {config.thu_muc_nguon_ocr(don_vi)} — tải hồ sơ lên '
-                        '(PDF <Mã> - GCN.pdf / <Mã> - GT.pdf, thư mục <Mã>/ hoặc ZIP) rồi kiểm lại')
+    có kết quả là bình thường."""
+    src = Path(incoming)
+    files = [p.relative_to(src).as_posix() for p in src.rglob('*') if p.is_file()] if src.is_dir() else []
+    ho_so, sai, zips = ingest.phan_tich_nguon(files)
+    da = config.ho_so_da_ocr(chi_ma=list(ho_so)) if ho_so else {}
+    tt = {'ho_so': ho_so, 'sai': sai, 'zip': zips,
+          'da_ocr': {m: [x['phien'] for x in da[config.khoa_ma_ho_so(m)]] for m in ho_so if config.khoa_ma_ho_so(m) in da}}
+    tt['chua_ocr'] = [m for m in ho_so if m not in tt['da_ocr']]
+    try:                                      # chưa OCR xong ở chính phiên này (tong_ket.json của phiên — RV-4)
+        cx = json.loads(config.thu_muc_dot(dot)['TONG_KET'].read_text(encoding='utf-8')).get('ho_so_chua_xong') or {}
+    except (OSError, ValueError, AttributeError):
+        cx = {}
+    cx = {config.khoa_ma_ho_so(m): n for m, n in cx.items()}
+    tt['chua_xong'] = {m: cx[config.khoa_ma_ho_so(m)] for m, ps in tt['da_ocr'].items() if dot in ps and config.khoa_ma_ho_so(m) in cx}
+    if not tt['ho_so']:                       # check_incoming đã báo thư mục trống / không có
         return
     trong_phien = sum(1 for ps in tt['da_ocr'].values() if dot in ps)
     cx = len(tt.get('chua_xong') or {})                   # còn trang chưa OCR được ở chính phiên ocr_<đơn vị>: Bước 4 OCR lại (RV-4)
@@ -282,9 +231,6 @@ def check_don_vi(report, don_vi, dot, incoming=None):
     if tt['zip']:
         report(WARN, f'{len(tt["zip"])} ZIP trong thư mục đơn vị không được đọc — tải ZIP qua giao diện (tự giải nén) hoặc giải nén vào '
                      'đó: ' + ', '.join(tt['zip'][:5]))
-    if tt['sai'] and not incoming:
-        report(WARN, f'{len(tt["sai"])} file tên sai cú pháp (sẽ bị bỏ qua): ' + ', '.join(r for r, _ in tt['sai'][:8])
-               + (' …' if len(tt['sai']) > 8 else ''))
 
 
 def check_outputs(report, dot, luong=None, don_vi=None):
@@ -294,12 +240,11 @@ def check_outputs(report, dot, luong=None, don_vi=None):
     if dot:
         td = config.thu_muc_dot(dot)
         if luong == 'ocr' and don_vi:
-            import kho
-            khac = '' if kho.tren_kho() else config.don_vi_khac_cua_phien(td, don_vi)
+            khac = config.don_vi_khac_cua_phien(td, don_vi)
             if khac:                                  # tên chỉ khác dấu / ký tự → cùng mã phiên, hai thư mục nguồn: Bước 4 sẽ dừng
                 report(ERR, f'Phiên "{dot}" đang là phiên OCR của đơn vị "{khac}" — đơn vị "{don_vi}" ra cùng mã phiên nhưng hồ sơ ở '
                             f'thư mục khác: Bước 4 sẽ dừng. Đổi tên một tổ cho khác chữ ({config.cau_khai_dia_ban("thon")})')
-            elif not kho.tren_kho():                  # trên kho kết quả không kéo về: số hồ sơ đã OCR ở chính phiên báo ở mục [3]
+            else:
                 report(OK, f'Phiên OCR của đơn vị "{dot}": ' + ('đã có kết quả — OCR mới chỉ làm hồ sơ chưa OCR, nối dòng vào bảng rà '
                                                                 'soát đang có ("Ép chạy lại" mới OCR lại cả đơn vị)'
                                                                 if config.ket_qua_ocr_cu(td) else 'chưa có kết quả'))
@@ -347,8 +292,7 @@ def main(argv=None):
         args.luong = args.luong or 'ocr'
     config.ap_dung_dia_ban(args)
     luong = args.luong
-    import kho as _kho
-    if args.don_vi and not args.incoming and not _kho.tren_kho():
+    if args.don_vi and not args.incoming:
         args.incoming = str(config.thu_muc_nguon_ocr(args.don_vi))
 
     errors = []
@@ -361,11 +305,6 @@ def main(argv=None):
     print('=' * 80)
     print('BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY' + TIEU_DE_LUONG[luong])
     print('=' * 80)
-    from kho import che_do, xac_thuc
-    if che_do() == 'drive' or xac_thuc.co_token('nguoi'):
-        from kho import kiem_tra
-        print(f'\n[0] Kho dữ liệu chung Google Drive (chế độ {che_do()})')
-        kiem_tra.kiem_kho(report, bat_buoc=che_do() == 'drive', dia_ban=config.DIA_BAN)
     print(f'\n[1] Công cụ (Python {sys.version.split()[0]}, thư mục dự án {config.PROJECT_ROOT})')
     check_tools(report, luong)
     if luong != 'ocr':
@@ -378,15 +317,13 @@ def main(argv=None):
     elif args.moi or args.cu or args.da_xu_ly:
         report(WARN, '--moi/--cu/--da-xu-ly không thuộc luồng hồ sơ quét → bỏ qua')
     if luong != 'excel':
-        tren_kho_dv = bool(args.don_vi) and not args.incoming       # đơn vị trên kho, không kéo về: sắp + đọc cây ngay trên Drive
         if args.sap_xep:
             print('\n[3a] Sắp xếp hồ sơ vào thư mục riêng')
-            sap_xep(report, args.incoming) if not tren_kho_dv else sap_xep_don_vi_kho(report, args.don_vi)
+            sap_xep(report, args.incoming)
         print('\n[3] Hồ sơ quét đầu vào Bước 4' + (f' — đơn vị {args.don_vi}' if args.don_vi else ''))
-        if not tren_kho_dv:
-            check_incoming(report, args.incoming, bat_buoc=luong == 'ocr')
+        check_incoming(report, args.incoming, bat_buoc=luong == 'ocr')
         if args.don_vi:
-            check_don_vi(report, args.don_vi, args.dot, None if tren_kho_dv else args.incoming)
+            check_don_vi(report, args.don_vi, args.dot, args.incoming)
     print('\n[4] Đầu ra')
     check_outputs(report, args.dot, luong, args.don_vi)
     print('\n' + '=' * 80)

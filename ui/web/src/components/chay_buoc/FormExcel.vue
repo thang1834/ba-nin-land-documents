@@ -1,29 +1,24 @@
 <script setup lang="ts">
-// Ô tham số trang Chạy bước Excel (03 mục 3.5): Bước 0 và 1 dùng chung ô Excel (chọn ở Bước 0 giữ sang Bước 1); chế độ kho có khung
-// "⬆ Tải Excel TDP từ máy này lên kho". Phiên và TDP do máy chủ tự chọn (22/11/2026 — ChayBuoc.vue): không còn ô Tổ dân phố của phiên.
+// Ô tham số trang Chạy bước Excel (03 mục 3.5): Bước 0 và 1 dùng chung ô Excel (chọn ở Bước 0 giữ sang Bước 1). Phiên và TDP do máy chủ tự chọn (22/11/2026 — ChayBuoc.vue): không còn ô Tổ dân phố của phiên.
 // Giá trị gửi là TÊN file — máy chủ đối chiếu dau_vao/excel/. 16/11/2026: không còn Bước 2 (Bước 1 phân loại xong tự chạy — sổ theo
 // dõi) và Bước 3 (đơn Word hàng loạt, gỡ hẳn).
 // Ô "Tổng hợp thửa đã xử lý" (13/11/2026, người dùng: "Gộp về Bước 1, bỏ ở Quản trị") là nơi DUY NHẤT chọn danh sách đã làm của địa bàn:
 // mở trang là file đang lưu (ngu-canh → da_lam), chọn file / đổi sheet là lưu ngay vào dia_ban.json "da_lam" (PUT /api/luong-excel/da-lam
-// — có ở bản đóng gói; chế độ máy đọc thử trước, đọc không được thì báo đỏ và ô về file đang lưu); "— không —" là bỏ danh sách. Danh
+// — có ở bản đóng gói; đọc thử trước, đọc không được thì báo đỏ và ô về file đang lưu); "— không —" là bỏ danh sách. Danh
 // sách dùng chung cho Bước 1 (lọc thửa đã xử lý), Bước 4 (không OCR), Bước 5 (không xuất) và trang Rà soát OCR (Hồ sơ đã làm).
 import { computed, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
-import type { TepChon } from '../../api/tai-len'
 import OTruong from '../chung/OTruong.vue'
-import Uploader from '../chung/Uploader.vue'
 import type { NguCanhTrang } from './kieu'
 import { NONE, trangThaiLuong } from './trang-thai'
 
 const props = defineProps<{ nc: NguCanhTrang; buoc: number }>()
-const emit = defineEmits<{ taiLen: []; dangTai: [dang: boolean] }>()
 
 const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
   + 'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.'
 const HELP_DA_XU_LY = 'Danh sách đã làm của địa bàn — bảng tổng hợp hồ sơ / thửa đã xử lý (Biểu 1, sheet mặc định BIEU 01). Chọn là lưu cho '
   + 'địa bàn, dùng chung: Bước 1 bỏ thửa có trong bảng (theo số tờ / số thửa), Bước 4 không OCR và Bước 5 không xuất hồ sơ có mã GCN trong '
   + 'bảng, trang Rà soát OCR ghi nhãn Hồ sơ đã làm. — không — là bỏ danh sách (Bước 1 KHÔNG lọc thửa đã xử lý).'
-const HELP_TAI_LEN = 'Chọn file Excel trên máy này rồi bấm ⬆ Tải lên kho; tên đã có trên kho thì không đè.'
 const CHE_DO1 = [
   { value: 'moi', label: 'Phân loại', mo_ta: 'Gộp, lọc, phân loại từ Excel của tổ dân phố.' },
   { value: 'theo_thon', label: 'Tách theo thôn', mo_ta: 'Không đọc lại Excel: tách danh sách phân loại đã có thành mỗi thôn một file theo tờ bản đồ của thôn.' },
@@ -40,7 +35,6 @@ const HELP_LOC_CHU = 'Tất cả: mọi thửa. Đã có chủ: chỉ thửa đ�
   + 'cột Thông tin chủ còn trống. Hai lựa chọn sau ghi file riêng, tên thêm " - đã có chủ" / " - cần quy chủ", không đè bản đủ.'
 
 const st = trangThaiLuong('excel')
-const kho = computed(() => props.nc.che_do === 'drive')
 const cheDo = computed({ get: () => st.ts.che_do1, set: (x: string) => { st.ts.che_do1 = x as typeof st.ts.che_do1 } })
 const tachThon = computed(() => props.buoc === 1 && st.ts.che_do1 === 'theo_thon')
 const tachThonCu = computed(() => props.buoc === 1 && st.ts.che_do1 === 'theo_thon_cu')
@@ -104,20 +98,6 @@ watch([() => st.ts.moi, tep], ([f]) => {
   st.tdpCuaTep = f
   st.tdpChon = tep.value.find(t => t.ten === f)?.tdp ?? ''
 }, { immediate: true })
-
-// ---- tải Excel lên kho
-interface KqExcel { ket_qua: { ten: string; dich: string | null; ghi_chu: string }[] }
-const kqTai = ref<KqExcel['ket_qua']>([])
-const loiTai = ref('')
-const moTaiLen = ref(!tep.value.length)
-function xongTai(ds: unknown[], quaLon: TepChon[]) {
-  kqTai.value = [...(ds as KqExcel[]).flatMap(x => x.ket_qua),
-    ...quaLon.map(t => ({ ten: t.duongDan, dich: null, ghi_chu: 'file quá 1 GB — không tải' }))]
-  emit('taiLen')
-}
-function loi(e: LoiApi) {
-  loiTai.value = e.loi
-}
 </script>
 
 <template>
@@ -144,26 +124,9 @@ function loi(e: LoiApi) {
       sau khi quy chủ thêm hoặc sửa tờ của thôn cũ để lấy bản mới.
     </p>
     <template v-else-if="buoc === 0 || buoc === 1">
-      <UCollapsible v-if="kho" v-model:open="moTaiLen">
-        <UButton label="⬆ Tải Excel TDP từ máy này lên kho" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
-        <template #content>
-          <div class="flex flex-col gap-2 pt-2">
-            <Uploader url="/api/luong-excel/tai-len-excel" kieu="nut" accept=".xlsx,.xls,.xlsm,.ods" :goi-y="HELP_TAI_LEN"
-                      nhan="Excel tổ dân phố → dau_vao/excel/ trên kho (tên đã có thì không đè)" nhan-nut="⬆ Tải lên kho"
-                      cau-dang="Đang tải {n} file lên kho…" @bat-dau="kqTai = []; loiTai = ''" @xong="xongTai" @loi="loi"
-                      @dang-tai="emit('dangTai', $event)" />
-            <UAlert v-if="loiTai" color="error" variant="subtle" :description="loiTai" />
-            <template v-for="(k, i) in kqTai" :key="i">
-              <UAlert v-if="k.dich" color="success" variant="subtle"><template #description>{{ k.ten }} → <code>{{ k.dich }}</code></template></UAlert>
-              <UAlert v-else color="warning" variant="subtle" :description="`${k.ten}: ${k.ghi_chu}`" />
-            </template>
-          </div>
-        </template>
-      </UCollapsible>
       <UAlert v-if="!tep.length" color="warning" variant="subtle">
         <template #description>
-          <template v-if="kho">Chưa có Excel trong <code>dau_vao/excel/</code> trên kho — tải lên ở khung trên.</template>
-          <template v-else>Chưa có Excel trong <code>{{ nc.thu_muc_excel }}</code>.</template>
+          Chưa có Excel trong <code>{{ nc.thu_muc_excel }}</code>.
         </template>
       </UAlert>
       <!-- lưới 2 cột cho mọi hàng ô để các ô thẳng mép với nhau -->

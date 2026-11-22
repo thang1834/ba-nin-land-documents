@@ -1,6 +1,6 @@
 """Bước 4 --loai ddk (05/11/2026): OCR đơn đăng ký đất đai chưa có GCN + CCCD trong dau_vao/bieu_mau_da_ky/<thôn>/<thư mục con>/ →
 nhận trang theo nội dung, đặt mã CHUACOGIAY_<mã xã>_<tờ>_<thửa>, tách "<Mã> - GCN.pdf" / "<Mã> - GT.pdf", đổi tên thư mục, phiên
-ddk_<thôn>, bảng rà soát; mã tạm khi chưa rõ tờ/thửa; trùng tờ-thửa; chặn khi thiếu mã xã / trên kho. OCR giả (không gọi 9router)."""
+ddk_<thôn>, bảng rà soát; mã tạm khi chưa rõ tờ/thửa; trùng tờ-thửa; chặn khi thiếu mã xã. OCR giả (không gọi 9router)."""
 
 import json
 import sys
@@ -216,7 +216,7 @@ def test_ocr_ddk_ho_so_loi_giu_ten_lan_sau_lam_lai(b4, dia_ban_ddk, monkeypatch,
 
 
 # ---------------------------------------------------------------- chặn
-def test_ocr_ddk_chan_thieu_ma_xa_khong_don_vi_va_tren_kho(b4, dia_ban_tam, monkeypatch, capsys):
+def test_ocr_ddk_chan_thieu_ma_xa_khong_don_vi(b4, dia_ban_tam, monkeypatch, capsys):
     config.luu_thon([THON])
     (config.thu_muc_nguon_ddk(THON) / 'x').mkdir(parents=True)
     with pytest.raises(SystemExit) as e:
@@ -226,9 +226,3 @@ def test_ocr_ddk_chan_thieu_ma_xa_khong_don_vi_va_tren_kho(b4, dia_ban_tam, monk
     with pytest.raises(SystemExit) as e:
         b4.main()
     assert e.value.code == 2 and '--loai ddk cần --don-vi' in capsys.readouterr().err
-    config.luu_ma_xa('01234')
-    import kho
-    monkeypatch.setattr(kho, 'tren_kho', lambda: True)
-    with pytest.raises(SystemExit) as e:
-        _chay(b4, monkeypatch, capsys)
-    assert 'chưa chạy trên kho Drive' in str(e.value)

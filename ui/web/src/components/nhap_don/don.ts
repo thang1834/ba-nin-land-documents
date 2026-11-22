@@ -2,7 +2,7 @@
 // (đánh số lượt — đổi địa bàn A → B → C nhanh, mặc định của B về muộn không đè C), xem trước trễ 250 ms (bỏ kết quả lượt cũ), chuẩn bị
 // in (ND-02: chỉ in khi bản xem trước của ĐÚNG trạng thái form lúc bấm về thành công — lời gọi cùng thân đang bay thì chờ chính nó,
 // không gửi lại để khỏi bị ApiClient bỏ vì "đang gửi"; lỗi / ngữ cảnh đổi → không in), Đơn mới (ND-21), đổi địa bàn (Q9, ND-04).
-// PR #158: Kính gửi, địa danh dòng ký, ngày làm đơn không còn ô (máy chủ theo địa bàn + hôm nay). Phiên đơn điện thoại (chỉ chế độ máy):
+// PR #158: Kính gửi, địa danh dòng ký, ngày làm đơn không còn ô (máy chủ theo địa bàn + hôm nay). Phiên đơn điện thoại:
 // một phiên mỗi lần mở trang, Đơn mới → phiên mới; hỏi phiên theo nhipHoiPhien (hoiPhien) — rev đổi thì thân xem trước đổi (don_rev) nên bản
 // xem trước tự lấy lại kèm chữ ký + trang CCCD; họ tên / số CCCD đọc được MỚI thì điền hai ô (một lần cho mỗi lần đọc — sửa tay sau đó
 // giữ). Phản hồi về muộn không ghi đè / không gắn ảnh nhầm đơn: chụp id phiên + thế hệ (tăng ở Đơn mới, đổi địa bàn) trước await, lệch
@@ -259,7 +259,7 @@ export function lamSach<T>(v: T): T {
 export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; baoNhap?: (luc: number) => void; kho?: KhoNhap | null;
   /** 18/11/2026: mở lại một đơn đã lưu mà còn nháp sửa dở (docNhapSua) — trang báo */
   baoNhapSua?: (luc: number) => void;
-  /** 16/11/2026: luôn giữ phiên đơn (cả chế độ kho) — Nơi làm = Máy chủ trung tâm nạp ảnh điện thoại gửi máy chủ vào phiên */
+  /** 16/11/2026: luôn giữ phiên đơn (cả khi dien_thoai false) — Nơi làm = Máy chủ trung tâm nạp ảnh điện thoại gửi máy chủ vào phiên */
   luonPhien?: () => boolean } = {}) {
   const kho = tuyChon.kho === undefined ? khoNhap() : tuyChon.kho
   const cong = ref<LoiApi | null>(null)
@@ -354,7 +354,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
       }
       dienDiaChiMacDinh()                                                  // sau nhánh đổi địa bàn: ô vừa xóa nhận địa chỉ thôn mới
       tuDienMacDinh()                                                      // thời hạn / nguồn gốc điền sẵn (20/11/2026)
-      if (!d.dien_thoai && !tuyChon.luonPhien?.()) boPhien()               // chế độ kho: không có điện thoại (trừ máy chủ trung tâm)
+      if (!d.dien_thoai && !tuyChon.luonPhien?.()) boPhien()               // không có điện thoại (trừ máy chủ trung tâm)
       else if (!don.id) {                 // lần nạp đầu: gắn lại phiên đã nhớ khi quay lại trang CÙNG địa bàn, không thì mở mới;
         const nho = donNho?.dia_ban === d.dia_ban ? donNho.id : nhapId  // phiên đã bị dọn → máy chủ trả phiên mới
         don.id = nho
@@ -736,8 +736,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     sua.value = null
     xoaNhap(kho)
     xoaNhapSua(kho)
-    // điện thoại tự sang đơn mới; ảnh / chữ ký người trước không còn. 17/11/2026: cả khi trang luôn giữ phiên (bản web, Nơi làm = Máy
-    // chủ trung tâm ở chế độ kho — dien_thoai false): trước đó Đơn mới / Thôi sửa giữ nguyên phiên, ảnh của đơn trước dính sang đơn sau
+    // điện thoại tự sang đơn mới; ảnh / chữ ký người trước không còn. 17/11/2026: cả khi trang luôn giữ phiên (bản web, dien_thoai
+    // false): trước đó Đơn mới / Thôi sửa giữ nguyên phiên, ảnh của đơn trước dính sang đơn sau
     if (d?.dien_thoai || tuyChon.luonPhien?.()) { boPhien(); void moPhien('') }
     Object.assign(f, { ho_ten: '', nam_sinh: '', cccd: '', dien_thoai: '', email: '', thua: '', to: '', dien_tich: '', dt_chung: '',
       thoi_diem: '', thoi_diem_ngay: '', thoi_han: '', nguon_goc: '' })

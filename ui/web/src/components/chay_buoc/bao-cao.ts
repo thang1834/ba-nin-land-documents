@@ -1,4 +1,4 @@
-// Nhãn dùng chung của Bước 5 (xuất báo cáo, bàn giao): form Bước 5 của trang Chạy bước OCR (FormOcr5.vue — máy này / kho Drive) và hộp
+// Nhãn dùng chung của Bước 5 (xuất báo cáo, bàn giao): form Bước 5 của trang Chạy bước OCR (FormOcr5.vue — máy này) và hộp
 // Báo cáo của trang Rà soát OCR khi làm trên máy chủ trung tâm (ra_soat_ocr/BaoCaoTrungTam.vue). Một họ nhãn: sửa ở đây là đổi cả hai nơi.
 
 export const CHE_DO_XUAT = ['Chỉ xuất khi mọi dòng đạt chuẩn', 'Tách: dòng chưa đạt sang sheet riêng']

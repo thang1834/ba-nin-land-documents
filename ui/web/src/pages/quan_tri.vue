@@ -7,15 +7,12 @@
 // thanh bên quản trị (cố định bên trái, rộng --gtdd-quan-tri-rong) + hàng đầu (chỉ ô Địa bàn làm việc, dồn phải) + thân mục — không có
 // đường dẫn mục, tiêu đề / mô tả mục hay số đếm ở thanh bên (người dùng 13/11/2026: "bỏ đi, cho tất cả các page thuộc /quan_tri"):
 // mục đang mở đã tô ở thanh bên. Cùng
-// ngày: "đổi thành /quan_tri, tích hợp cả phần quản trị kho vào đây" → đường dẫn /quan_tri (đường dẫn cũ /quan_tri_dia_ban,
-// /quan_tri_kho chuyển sang — main.ts), nhóm Kho Drive ở thanh bên (components/quan_tri_kho/MucKho.vue) — luôn hiện: quản trị viên chạy
-// chế độ máy vẫn quản trị kho cho các máy thành viên dùng Drive (máy cần token tài khoản kho, không thì mục báo cách đăng nhập).
+// ngày: "đổi thành /quan_tri …" → đường dẫn /quan_tri (đường dẫn cũ /quan_tri_dia_ban chuyển sang — main.ts); nhóm Kho Drive gỡ 22/11/2026.
 // Mục là đường con của trang (/quan_tri/xa — F5 vẫn ở đúng mục; Tổng quan ở /quan_tri; quan-tri.ts MUC, duongMuc). 13/11/2026, người
 // dùng: "sao hiện tại vào các page thuộc admin lại truyền parameter nhỉ lẽ ra phải kiểu /quan_tri/tinh chứ" → definePage đặt đường dẫn
 // /quan_tri/:muc? cho chính file này (tên file giữ nguyên nên chunk vẫn là quan_tri-*.js — dong_goi.TRANG_QUAN_TRI_WEB); url cũ ?muc=<mục>
 // chuyển sang ở main.ts, mục lạ về /quan_tri:
-//   Tổng quan · Tỉnh / thành phố · Xã / phường · Thôn / TDP · Bộ bản đồ · Tờ bản đồ · [Kho Drive: Địa bàn & thành viên · Việc nền · Khóa ·
-//   Chế độ kho]. Bộ bản đồ (13/11/2026, người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn"): bộ, file .dgn, đọc bản đồ của địa
+//   Tổng quan · Tỉnh / thành phố · Xã / phường · Thôn / TDP · Bộ bản đồ · Tờ bản đồ. Bộ bản đồ (13/11/2026, người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn"): bộ, file .dgn, đọc bản đồ của địa
 //   bàn đang làm — trước đó là tab Quản lý bản đồ của trang Bản đồ (components/quan_tri_ban_do/MucBoBanDo.vue, /api/quan-tri-ban-do/…).
 //   Nơi làm = Máy chủ trung tâm (trang Cài đặt): bộ / .dgn trên máy chủ, đọc ở máy thợ — chỗ đọc DGN duy nhất, trang Bản đồ chỉ xem /
 //   quy chủ (16/11/2026); từ 18/11/2026 cùng màn hình MucBoBanDo.vue với nguồn máy chủ trung tâm (quan_tri_ban_do/nguon.ts).
@@ -29,8 +26,8 @@
 // Bản web (16/11/2026, GĐ9-2 — api/la-web.ts): chỉ quản trị viên máy chủ trung tâm thấy trang; các mục MUC_QUAN_TRI_WEB đọc / ghi máy chủ
 // trung tâm — Tổng quan, Tỉnh / thành phố, Xã / phường, Thôn / TDP, Tờ bản đồ (16/11/2026 tối, người dùng: "Phần quản trị chưa đầy đủ
 // nhỉ" → "Tất cả"; cùng màn hình với bản trên máy, nguồn đổi ở components/quan_tri_dia_ban/nguon.ts), Bộ bản đồ, Người dùng, Thiết bị,
-// Nhật ký; ô Địa bàn là ChonDiaBanWeb. Nút Cất của dòng xã có trên web từ 18/11/2026 (cất mềm trên máy chủ). Không có trên web: nhóm
-// Kho Drive, Đóng gói, Địa chỉ máy chủ.
+// Nhật ký; ô Địa bàn là ChonDiaBanWeb. Nút Cất của dòng xã có trên web từ 18/11/2026 (cất mềm trên máy chủ). Không có trên web:
+// Đóng gói, Địa chỉ máy chủ.
 // 18/11/2026 — bản web: dải "Đang chạy: …" theo việc mở của địa bàn đang chọn trên máy chủ trung tâm (api/viec-web.ts); việc ở máy thợ /
 // máy chủ không khóa sửa nên dải không kèm "chờ xong mới sửa được" và không khóa nút (dangChay chỉ theo việc của máy chủ 8501).
 import { computed, reactive, ref, watch } from 'vue'
@@ -43,18 +40,16 @@ import { useViecWeb } from '../api/viec-web'
 import { bieuTuong } from '../bieu-tuong'
 import ChonDiaBan from '../components/chung/ChonDiaBan.vue'
 import ChonDiaBanWeb from '../components/chung/ChonDiaBanWeb.vue'
-import KhoiKhoDrive from '../components/chung/KhoiKhoDrive.vue'
 import HopThemDiaBan from '../components/quan_tri_dia_ban/HopThemDiaBan.vue'
 import MucThon from '../components/quan_tri_dia_ban/MucThon.vue'
 import MucTinh from '../components/quan_tri_dia_ban/MucTinh.vue'
 import MucTo from '../components/quan_tri_dia_ban/MucTo.vue'
 import MucTongQuan from '../components/quan_tri_dia_ban/MucTongQuan.vue'
 import MucXa from '../components/quan_tri_dia_ban/MucXa.vue'
-import { duongMuc, MUC, mucTu, type DiaBan, type MaMuc, type MaMucKho, type TinhTq } from '../components/quan_tri_dia_ban/quan-tri'
+import { duongMuc, MUC, mucTu, type DiaBan, type MaMuc, type TinhTq } from '../components/quan_tri_dia_ban/quan-tri'
 import KhungNoiLam from '../components/may_tho/KhungNoiLam.vue'
 import MucBoBanDo from '../components/quan_tri_ban_do/MucBoBanDo.vue'
 import MucDongGoi from '../components/quan_tri_dong_goi/MucDongGoi.vue'
-import MucKho from '../components/quan_tri_kho/MucKho.vue'
 import MucMayChu from '../components/quan_tri_trung_tam/MucMayChu.vue'
 import MucNguoiDung from '../components/quan_tri_trung_tam/MucNguoiDung.vue'
 import MucNhatKy from '../components/quan_tri_trung_tam/MucNhatKy.vue'
@@ -74,7 +69,6 @@ const dangChay = computed(() => !!(v.tt?.dang_chay ?? nc.value?.dang_chay))
 const ds = ref<DiaBan[]>([])
 const dsTinh = ref<TinhTq[]>([])
 const loi = ref('')
-const trenKho = ref(false)
 const daNap = ref(false)
 
 const coWeb = laWeb()
@@ -84,11 +78,10 @@ const chayWeb = computed(() => (vw?.tt?.dang_chay ? vw.tt.nhan : ''))
 
 async function nap() {
   try {                                                  // bản web: tổng quan của máy chủ trung tâm (components/quan_tri_dia_ban/nguon.ts)
-    const d = await qt.get<{ ds: DiaBan[]; tinh: TinhTq[]; loi: string; tren_kho: boolean }>('/tong-quan')
+    const d = await qt.get<{ ds: DiaBan[]; tinh: TinhTq[] }>('/tong-quan')
     ds.value = d.ds
     dsTinh.value = d.tinh
-    loi.value = d.loi
-    trenKho.value = d.tren_kho
+    loi.value = ''
   } catch (e) {
     loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách địa bàn.'
   } finally {
@@ -98,18 +91,16 @@ async function nap() {
 watch(() => [trangThai.lanDoiNguCanh, nc.value?.dia_ban], () => { void nap() }, { immediate: true })
 
 // ---- mục đang mở (phần sau /quan_tri/ của đường dẫn); mục đã mở giữ nguyên trạng thái khi sang mục khác
-const cheDoKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')        // khối đăng nhập Kho Drive chỉ có nghĩa ở chế độ kho
 const thamSo = computed(() => (route.params as { muc?: string }).muc)
 const muc = computed(() => {
   const m = mucTu(thamSo.value)
   return coWeb && !MUC_WEB.includes(m) ? MUC_QUAN_TRI_WEB[0] : m
 })
-// /quan_tri/<mục lạ> → /quan_tri; /quan_tri/kho (đường dẫn cũ của trang Quản trị kho) → mục đầu của nhóm Kho Drive
+// /quan_tri/<mục lạ> → /quan_tri
 watch(thamSo, p => { if ((p || coWeb) && route.path !== duongMuc(muc.value)) void router.replace(duongMuc(muc.value)) }, { immediate: true })
-const laMucKho = computed(() => muc.value.startsWith('kho_'))
 const theoDiaBan = computed(() => muc.value === 'to' || muc.value === 'bo_ban_do')     // mục sửa địa bàn ĐANG LÀM
 const daMo = reactive(new Set<MaMuc>())
-watch(muc, m => { daMo.add(m.startsWith('kho_') ? 'kho_thanh_vien' : m) }, { immediate: true })     // nhóm Kho Drive: một thành phần cho cả bốn mục
+watch(muc, m => { daMo.add(m) }, { immediate: true })
 
 const coApp = trongApp()
 const banGoi = computed(() => !!trangThai.khoiDong?.ban_phat_hanh)
@@ -155,8 +146,6 @@ function them() {
       </div>
       <UNavigationMenu orientation="vertical" :items="menu" color="neutral" class="gtdd-qt__menu" />
       <div class="mt-auto flex flex-col gap-2">
-        <!-- chế độ kho: khối đăng nhập / trạng thái Kho Drive (thanh bên của chương trình đang ẩn ở trang này) -->
-        <template v-if="cheDoKho"><USeparator /><KhoiKhoDrive /></template>
         <div v-if="dangChay" class="gtdd-qt__chay" role="status">Đang chạy: {{ v.tt?.nhan }} — chờ xong mới sửa được.</div>
         <div v-else-if="chayWeb" class="gtdd-qt__chay" role="status">Đang chạy: {{ chayWeb }}</div>
         <USeparator />
@@ -172,7 +161,7 @@ function them() {
     <MucTongQuan v-if="daMo.has('tong_quan')" v-show="muc === 'tong_quan'" :ds="ds" :ds-tinh="dsTinh" :da-nap="daNap"
                  @mo="$router.push(duongMuc($event))" />
     <MucTinh v-if="daMo.has('tinh')" v-show="muc === 'tinh'" :ds="ds" :ds-tinh="dsTinh" :dang-chay="dangChay" @doi="nap" />
-    <MucXa v-if="daMo.has('xa')" v-show="muc === 'xa'" :ds="ds" :loi="loi" :tren-kho="trenKho" :da-nap="daNap" :dang-chay="dangChay"
+    <MucXa v-if="daMo.has('xa')" v-show="muc === 'xa'" :ds="ds" :loi="loi" :da-nap="daNap" :dang-chay="dangChay"
            @doi="nap" @them="them" />
     <!-- thôn của mọi xã: không cần địa bàn đang làm; lưu bảng tờ thì dựng lại (cùng ghi thon.json) -->
     <section v-if="daMo.has('thon') && (coWeb || nc?.co_o_thon)" v-show="muc === 'thon'" class="gtdd-qt-the">
@@ -198,7 +187,6 @@ function them() {
       </template>
     </UEmpty>
 
-    <MucKho v-if="daMo.has('kho_thanh_vien')" v-show="laMucKho" :muc="laMucKho ? (muc as MaMucKho) : 'kho_thanh_vien'" />
     <!-- đóng gói: không theo địa bàn (dựng từ mã của thư mục đang chạy) -->
     <MucDongGoi v-if="daMo.has('dong_goi') && !banGoi" v-show="muc === 'dong_goi'" />
     <!-- máy chủ trung tâm: gọi thẳng máy chủ bằng phiên app trao (api/trung-tam.ts) -->
