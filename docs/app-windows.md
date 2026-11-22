@@ -211,10 +211,10 @@ Các trang làm việc và các bước xử lý không nằm trong app mà ở 
   - `python/`: khoảng 245 MB nén, kèm file dấu `python/DAU_GOI.txt` = dấu của bộ Python + thư viện.
 
   App chỉ tải `python/` khi dấu trên máy khác dấu bản mới. Gói `dong_goi.py` dựng từ 16/11/2026 ghi sẵn file dấu (`goi_ma.dau_python_thu_muc`), nên máy cài tay từ ZIP cũng khỏi tải lại `python/` khi thư viện không đổi. Máy cài từ gói dựng trước đó chưa có file dấu: **lần cập nhật đầu tiên tải cả `python/`**.
-- **Loại gói.** Đọc từ các dòng dấu trong `PHIEN_BAN.txt` của thư mục (cùng quy tắc với máy chủ): `BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`. Gói chế độ kho Drive thêm `_Drive`. Mỗi loại một bản đang phát.
+- **Loại gói.** Đọc từ các dòng dấu trong `PHIEN_BAN.txt` của thư mục (cùng quy tắc với máy chủ): `BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`. Gói chế độ kho Drive cũ (không còn dựng từ 22/11/2026) thêm `_Drive` — đừng phát gói mới cho loại `_Drive` ([kho-drive.md](kho-drive.md) mục 3). Mỗi loại một bản đang phát.
 - **Bản trên máy khác bản phát hành** khi sha256 của `PHIEN_BAN.txt` khác. Máy chủ phát bản cũ hơn thì app cũng đổi về bản đó; đó là cách quản trị lùi bản.
 - **Thư mục mã nguồn không bao giờ bị đè.** Đó là thư mục có `.git`, hoặc không có `PHIEN_BAN.txt`, như máy quản trị. Thư mục đó cập nhật bằng `git pull`.
-- **Phải đăng nhập.** Gói chứa mã đã biên dịch và client OAuth của kho Drive. App gửi phiên (`Authorization: Bearer`). Tuyến không chặn app cũ (426), nên app cũ vẫn cập nhật được.
+- **Phải đăng nhập.** Gói chứa mã đã biên dịch. App gửi phiên (`Authorization: Bearer`). Tuyến không chặn app cũ (426), nên app cũ vẫn cập nhật được.
 - `http://127.0.0.1` / `localhost` cũng được (thử trên máy). Mọi máy chủ khác chỉ qua https (`chuan_dia_chi`).
 - **Kiểm trước khi đụng vào thư mục:**
   - sha256 của từng tệp (máy chủ báo);
@@ -282,7 +282,7 @@ Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy
 
 **Ai thấy, ở đâu** (người dùng chọn 16/11/2026 "Có, kèm (b)", rồi cùng ngày: "giờ đóng gói thì đóng gói full trừ ocr thôi. Đăng nhập tài khoản admin thì hiển thị phần admin"):
 - **Bản chạy mã nguồn** (máy quản trị): nhóm **Máy chủ trung tâm** ở thanh bên trang Quản trị (`/quan_tri/tt_nguoi_dung` …), chỉ hiện khi trang chạy trong app Bá Nin (có lệnh của app).
-- **Gói gửi người dùng**: gói có **cả trang Quản trị** (địa bàn, Bộ bản đồ, Kho Drive và nhóm Máy chủ trung tâm; trừ mục Đóng gói). Máy chủ giao diện của gói không liệt kê trang ở thanh bên; vỏ thêm phía trình duyệt (`ui/web/src/api/quan-tri-goi.ts`) **chỉ khi Gmail đang đăng nhập app là quản trị viên** của máy chủ trung tâm (`GET /api/v1/toi`, vai `admin`). Tuyến quản trị của máy chủ giao diện trong gói tự kiểm phiên đó (`ui/api/quyen_quan_tri.py` — [dong-goi.md](dong-goi.md) mục 1).
+- **Gói gửi người dùng**: gói có **cả trang Quản trị** (địa bàn, Bộ bản đồ và nhóm Máy chủ trung tâm; trừ mục Đóng gói). Máy chủ giao diện của gói không liệt kê trang ở thanh bên; vỏ thêm phía trình duyệt (`ui/web/src/api/quan-tri-goi.ts`) **chỉ khi Gmail đang đăng nhập app là quản trị viên** của máy chủ trung tâm (`GET /api/v1/toi`, vai `admin`). Tuyến quản trị của máy chủ giao diện trong gói tự kiểm phiên đó (`ui/api/quyen_quan_tri.py` — [dong-goi.md](dong-goi.md) mục 1).
 - Máy chủ vẫn tự kiểm vai quản trị ở từng tuyến — nhân viên gọi thẳng cũng nhận 403.
 
 | Mục | Làm được |
