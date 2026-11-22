@@ -147,4 +147,22 @@ describe('nguồn Rà soát trên máy chủ trung tâm', () => {
     nguon.dong()
     expect(boUrl).toHaveBeenCalledTimes(1 + SO_ANH_NHO)
   })
+
+  it('ảnh trang: dòng khác của cùng hồ sơ dùng lại ảnh đã tải; nội dung trang đổi (v=) thì tải lại', async () => {
+    let dau = 'abc-0'
+    const goi = datFetch(d => (d.endsWith('/trang-anh')
+      ? json({ trang: [{ k: 'a.pdf#1', kind: 'gcn', label: 'GCN 1/1', w: 10, h: 10, text: '', text_focus: '', loi: '',
+        url: `${new URL(d, 'https://may-chu.example').pathname.replace('/trang-anh', '/anh')}?trang=0&v=${dau}` }], vi_tri: {} })
+      : new Response(new Blob(['x']))))
+    const nguon = taoNguonTrungTam(() => 3)
+    await (await nguon.trangAnh({} as Bang, dong(11, 'AB 1'))).taiAnh!(0)
+    const n = goi.length
+    expect((await nguon.trangAnh({} as Bang, dong(12, 'AB 1'))).trang[0]!.url).toBe('blob:anh-1')
+    expect(goi.length).toBe(n + 1)                                              // chỉ hỏi danh sách trang, không tải lại ảnh
+    dau = 'abc-90'
+    const r = await nguon.trangAnh({} as Bang, dong(12, 'AB 1'))
+    expect(r.trang[0]!.url).toBe('')
+    expect(await r.taiAnh!(0)).toBe('blob:anh-2')
+    expect(goi.at(-1)!.url).toBe('https://may-chu.example/api/v1/ra-soat-dong/12/anh?trang=0&v=abc-90')
+  })
 })
