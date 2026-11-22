@@ -5,8 +5,8 @@ ui/core/huong_dan.py; không đọc CSDL, không có dữ liệu của ai.
 GET /api/v1/hoi-dap/cau-hoi?tim=   đã đăng nhập — câu hỏi thường gặp theo nhóm (Markdown thô), `tim` lọc như ô Tìm câu hỏi
 GET /api/v1/hoi-dap/huong-dan      đã đăng nhập — Hướng dẫn chi tiết từng mục: mục Bản web đứng đầu
 
-Khác 8501: không câu / đoạn chỉ cho máy quản trị, không mục Thư mục địa bàn và Kho dữ liệu chung, không nhóm câu hỏi về kho Google Drive
-(huong_dan.MUC_KHONG_CO_TREN_WEB, NHOM_KHONG_CO_TREN_WEB) — bản web không dùng thư mục data/ trên máy hay kho Drive."""
+Khác 8501: không câu / đoạn chỉ cho máy quản trị, không mục Thư mục địa bàn (huong_dan.MUC_KHONG_CO_TREN_WEB) — bản web
+không dùng thư mục data/ trên máy."""
 
 from fastapi import APIRouter, Query
 

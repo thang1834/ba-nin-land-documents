@@ -182,7 +182,7 @@ const NC: NguCanh = { dia_ban: 't/p', ten_tinh: 'T', ten_xa: 'P', tdp: '', co_o_
 function tongQuan(n: number) {
   const ds = Array.from({ length: n }, (_, i) => String(i + 1))
   return {
-    dia_ban: 't/p', che_do: 'may', doc_duoc: true, ly_do_khong_doc: '', dang_doc: null, phang: null, loi_kho: '', so_viec_xong: 0,
+    dia_ban: 't/p', che_do: 'may', doc_duoc: true, ly_do_khong_doc: '', dang_doc: null, phang: null, so_viec_xong: 0,
     bo: { chinh: 'a', ds: [{ ma: 'a', ten: 'Bộ A', mau: '#000000', so_to: n, xa_cu: 'X' }] },
     to: ds.map(t => ({ to: t, nhan: t, co_o_bo: ['a'] })), tdp: '', co_buoc_1: false, xa_cu: ['X'],
     hai_cap: { to: ds.map(t => ({ to: t, nhan: `${t} · X`, doi_thua: false, nguon: [{ bo: 'a', ten: 'Bộ A', to_cu: t, xa_cu: 'X' }] })) },

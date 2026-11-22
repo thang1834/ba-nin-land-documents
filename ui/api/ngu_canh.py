@@ -6,7 +6,7 @@ Chốt an toàn thay cho "Streamlit bỏ cú bấm khi tab khác vừa đổi đ
 - tuyến dùng phụ thuộc `nc_doc` (đọc: so nếu có header) hoặc `nc_ghi` (ghi / chạy việc: bắt buộc header); lệch → 409 ngu_canh_doi
   với đúng câu cảnh báo của ui/app.py, kèm ngữ cảnh mới; KHÔNG làm gì; trình duyệt không tự gửi lại;
 - so và làm trong cùng vùng găng: tuyến giữ khóa ĐỌC suốt lúc chạy, đổi địa bàn / thôn giữ khóa GHI;
-- ba cổng của vỏ chạy trước: chế độ kho chưa đăng nhập (401), Gmail chưa được chia sẻ địa bàn (403), chưa chọn địa bàn (409);
+- cổng của vỏ chạy trước: chưa chọn địa bàn (409);
 - GET không ghi gì: tự chọn địa bàn đầu tiên khi cau_hinh.json chưa ghi là POST /api/ngu-canh/tu-chon do SPA gọi (10-tong-hop T10).
 """
 
@@ -38,11 +38,10 @@ def cau_chua_co_dia_ban_ra_soat(root):
 @dataclass
 class NC:
     """Ngữ cảnh một yêu cầu đã qua cổng: địa bàn, thôn ('' = cả xã), bộ đường dẫn của địa bàn chụp lúc so (dd — dict như
-    config.can_dia_ban(); None khi tuyến không cần địa bàn), chế độ kho."""
+    config.can_dia_ban(); None khi tuyến không cần địa bàn)."""
     dia_ban: str | None
     tdp: str
     dd: dict | None = field(default=None, repr=False)
-    tren_kho: bool = False
 
 
 class NguCanh:
@@ -73,18 +72,8 @@ class NguCanh:
                 'tieu_de_tab': f'GTDD — {self.ten(db)}' if db else 'GTDD', 'dang_chay': self.dv.viec.dang_chay()}
 
     def ds_dia_ban(self):
-        """(danh sách mã địa bàn, câu lỗi kho) — chế độ máy: thư mục data/<tinh>/<phuong>/dau_vao; chế độ kho: địa bàn được chia sẻ."""
-        if self.dv.kho.tren_kho():
-            try:
-                self.dv.kho.sau_viec(self.dv.viec.runner)          # việc vừa xong: bỏ nhớ phần việc đó đổi (01 B4)
-                return [d for d, _, _ in self.dv.kho.ds_dia_ban()], ''
-            except Exception as e:                         # noqa: BLE001 — KhoLoi: báo đúng lỗi kho, không nói "chưa chia sẻ"
-                from kho.loi import KhoLoi
-                if not isinstance(e, KhoLoi):
-                    raise
-                from core import thong_bao
-                return [], thong_bao.cau_loi(e)
-        return config.liet_ke_dia_ban(self.dv.root), ''
+        """Danh sách mã địa bàn: thư mục data/<tinh>/<phuong>/dau_vao."""
+        return config.liet_ke_dia_ban(self.dv.root)
 
     def ds_thon(self):
         """(lựa chọn thôn — không gồm cả xã, nguồn): thon.json của địa bàn nếu có, không thì TDP có phiên Bước 1; thôn đang lưu mà
@@ -100,17 +89,10 @@ class NguCanh:
         return ds, nguon
 
     # ---- cổng + so header
-    def kiem_cong(self, can_dia_ban=True, can_kho=True):
-        kho = self.dv.kho
-        tren = kho.tren_kho()
-        if can_kho and tren:
-            kho.can_dang_nhap()
+    def kiem_cong(self, can_dia_ban=True):
         if can_dia_ban and not config.DIA_BAN:
             raise LoiApi(409, CHUA_CO_DIA_BAN,
                          cau_chua_co_dia_ban_ra_soat(self.dv.root) if config.CHI_RA_SOAT else cau_chua_co_dia_ban())
-        if can_kho and tren and can_dia_ban:
-            kho.can_chia_se(config.DIA_BAN)
-        return tren
 
     def so_header(self, headers, bat_buoc):
         """So ngữ cảnh trình duyệt gửi với máy chủ THEO GIÁ TRỊ (tab khác đổi A → B → A không tính là đổi)."""
@@ -136,19 +118,15 @@ class NguCanh:
                          'bấm KHÔNG được thực hiện; kiểm lại rồi làm lại nếu cần.',
                          loai='tdp', ngu_canh=self.hien_tai())
 
-    def chup(self, tren_kho, can_dia_ban):
+    def chup(self, can_dia_ban):
         db = config.DIA_BAN or None
-        return NC(dia_ban=db, tdp=self.tdp_hien(), dd=config.can_dia_ban() if db and can_dia_ban else None, tren_kho=tren_kho)
+        return NC(dia_ban=db, tdp=self.tdp_hien(), dd=config.can_dia_ban() if db and can_dia_ban else None)
 
     # ---- đổi (giữ khóa GHI; đang chạy việc → 423)
     def doi_dia_ban(self, dia_ban):
         with self.dv.khoa_nc.ghi():
             self.dv.viec.can_ranh()
-            ds, loi = self.ds_dia_ban()
-            if loi:
-                raise LoiApi(502, 'loi_kho', f'Không đọc được danh sách địa bàn trên kho: {loi} — kiểm mạng rồi tải lại trang (F5); hết '
-                             'hạn đăng nhập thì bấm "Đăng nhập lại".')
-            db = dinh_danh.dia_ban(dia_ban, ds)
+            db = dinh_danh.dia_ban(dia_ban, self.ds_dia_ban())
             if db != config.DIA_BAN:
                 self.dv.cau_hinh.dat_dia_ban(db)
             return self.hien_tai()
@@ -157,7 +135,7 @@ class NguCanh:
         """Chưa ghi địa bàn mà danh sách có → chọn địa bàn đầu tiên (như ui/app.py khi cau_hinh.json chưa có). Đã có → giữ."""
         with self.dv.khoa_nc.ghi():
             if not config.DIA_BAN and not config.CHI_DOI_TEN:
-                ds, _ = self.ds_dia_ban()
+                ds = self.ds_dia_ban()
                 if ds:
                     self.dv.viec.can_ranh()
                     self.dv.cau_hinh.dat_dia_ban(ds[0])
@@ -179,16 +157,16 @@ class NguCanh:
             return self.hien_tai()
 
 
-def _phu_thuoc(ghi, can_dia_ban=True, can_kho=True, giu_khoa=True):
+def _phu_thuoc(ghi, can_dia_ban=True, giu_khoa=True):
     def phu_thuoc(request: Request):
         dv = request.app.state.dv
         nc = dv.ngu_canh
         dv.khoa_nc.mo_doc()
         giu = True
         try:
-            tren = nc.kiem_cong(can_dia_ban=can_dia_ban, can_kho=can_kho)
+            nc.kiem_cong(can_dia_ban=can_dia_ban)
             nc.so_header(request.headers, bat_buoc=ghi)
-            snap = nc.chup(tren, can_dia_ban)
+            snap = nc.chup(can_dia_ban)
             if not giu_khoa:                     # tuyến dài: so + chụp xong là nhả, đổi địa bàn ở tab khác không phải chờ nó
                 giu = False
                 dv.khoa_nc.nha_doc()
@@ -199,13 +177,13 @@ def _phu_thuoc(ghi, can_dia_ban=True, can_kho=True, giu_khoa=True):
     return phu_thuoc
 
 
-def nc_doc(can_dia_ban=True, can_kho=True, giu_khoa=True):
-    """Phụ thuộc cho tuyến ĐỌC: ba cổng; so header nếu trình duyệt gửi (SPA luôn gửi) → NC; giữ khóa đọc tới hết yêu cầu.
+def nc_doc(can_dia_ban=True, giu_khoa=True):
+    """Phụ thuộc cho tuyến ĐỌC: cổng địa bàn; so header nếu trình duyệt gửi (SPA luôn gửi) → NC; giữ khóa đọc tới hết yêu cầu.
     giu_khoa=False: chỉ giữ khóa lúc so header + chụp ngữ cảnh rồi nhả ngay — cho tuyến chạy lâu (xuất PDF chờ Edge tới 90 s) chỉ làm
-    việc trên bản chụp `NC`, không đọc `config.DIA_BAN` nữa (mẫu `doi_ten_gcn._cong_kho`)."""
-    return _phu_thuoc(False, can_dia_ban, can_kho, giu_khoa)
+    việc trên bản chụp `NC`, không đọc `config.DIA_BAN` nữa."""
+    return _phu_thuoc(False, can_dia_ban, giu_khoa)
 
 
-def nc_ghi(can_dia_ban=True, can_kho=True):
+def nc_ghi(can_dia_ban=True):
     """Phụ thuộc cho tuyến GHI / CHẠY VIỆC: như nc_doc nhưng bắt buộc header ngữ cảnh (thiếu → 422)."""
-    return _phu_thuoc(True, can_dia_ban, can_kho)
+    return _phu_thuoc(True, can_dia_ban)

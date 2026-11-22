@@ -1,4 +1,4 @@
-// Nguồn dữ liệu của trang Bản đồ (15/11/2026): bản đồ ở MÁY NÀY (ui/api/routers/ban_do.py — tờ đọc từ .dgn trên máy hoặc trên kho) hay
+// Nguồn dữ liệu của trang Bản đồ (15/11/2026): bản đồ ở MÁY NÀY (ui/api/routers/ban_do.py — tờ đọc từ .dgn trên máy) hay
 // ở MÁY CHỦ TRUNG TÂM (trung_tam/routers/ban_do.py — docs/may-chu-trung-tam.md mục 5j). Hai nguồn trả cùng một dạng cho trang.
 // Khác nhau khi xem trên máy chủ trung tâm:
 // - bản đồ + Bước 1 do quản trị viên đẩy lên bằng lệnh day_len; quy chủ trên thẻ thửa ghi vào máy chủ (16/11/2026 — người có quyền sửa

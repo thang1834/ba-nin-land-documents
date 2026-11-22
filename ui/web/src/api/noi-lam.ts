@@ -33,7 +33,7 @@ export function cauChuaCapDiaBan(tenXa: string): string {
 /** Trang Cài đặt — không có trong danh sách trang của máy chủ giao diện: chỉ thêm phía trình duyệt khi app trao được phiên máy chủ trung
  *  tâm (mở bằng trình duyệt thường thì không có trang này, gõ thẳng đường dẫn ra trang 404 như trang không có trong bản). */
 export const TRANG_CAI_DAT: Trang = { ma: 'cai_dat', tieu_de: 'Cài đặt', nhom: 'Cài đặt', bieu_tuong: 'settings', duong_dan: '/cai_dat',
-  mac_dinh: false, can_dia_ban: false, can_kho: false }
+  mac_dinh: false, can_dia_ban: false }
 
 /** Gọi một lần lúc vỏ khởi động (sau khi có danh sách trang): có phiên máy chủ trung tâm thì thêm trang Cài đặt vào cuối danh sách. */
 export async function themTrangCaiDat() {

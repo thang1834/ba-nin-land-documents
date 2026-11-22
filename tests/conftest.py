@@ -12,21 +12,19 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 
-# Bộ test chạy cả trên bản đóng gói (dong_goi, thư mục thu_test/ có PHIEN_BAN.txt): ở đó không có phần quản trị và kho_thu_*.py,
-# nên bỏ hai file test chỉ thử phần đó và mọi test gắn nhãn `ngoai_goi`; cũng không có mã nguồn (.py chỉ còn vỏ) nên bỏ test gắn
+# Bộ test chạy cả trên bản đóng gói (dong_goi, thư mục thu_test/ có PHIEN_BAN.txt): ở đó không có phần quản trị
+# nên bỏ các file test chỉ thử phần đó và mọi test gắn nhãn `ngoai_goi`; cũng không có mã nguồn (.py chỉ còn vỏ) nên bỏ test gắn
 # nhãn `ma_nguon` (đọc chữ trong file .py, inspect.getsource, nạp lại code)
 BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
 # fixture của test API giao diện mới (tests/api/): app trên cây tạm, máy khách mang header ngữ cảnh — tests/co_dinh_api.py
 pytest_plugins = ['co_dinh_api']
-# test API của trang Quản trị kho import core.quan_tri_kho ở cấp module (không có trong gói) — đường dẫn tương đối thư mục tests/
 # test API của trang Quản trị địa bàn gọi /api/quan-tri-dia-ban/… — router đó không có trong gói (12/11/2026)
 # máy chủ trung tâm (trung_tam/, 14/11/2026) không vào gói
-collect_ignore = ['test_quan_tri_kho.py', 'test_kho_chuyen.py', 'api/test_api_quan_tri_kho.py',
-                  'api/test_api_quan_tri_dia_ban.py', 'api/test_api_quan_tri_dong_goi.py', 'may_chu_trung_tam'] if BAN_PHAT_HANH else []
+collect_ignore = ['api/test_api_quan_tri_dia_ban.py', 'api/test_api_quan_tri_dong_goi.py', 'may_chu_trung_tam'] if BAN_PHAT_HANH else []
 
 
 def pytest_configure(config):
-    config.addinivalue_line('markers', 'ngoai_goi: thử phần không có trong gói phát hành (quản trị, kho_thu_*) — bỏ qua trên bản đóng gói')
+    config.addinivalue_line('markers', 'ngoai_goi: thử phần không có trong gói phát hành (quản trị) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ma_nguon: kiểm trên mã nguồn (đọc file .py, inspect.getsource, nạp lại code) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.thu_muc_ho_so_lo() thật (không thay bằng hồ sơ LibreOffice của lần test)')
     config.addinivalue_line('markers', 'thu_model_that: dùng llm_ocr.thu_model thật (test tự thay requests) thay vì bản giả "đạt"')
@@ -54,19 +52,17 @@ def load_script(name):
 
 @pytest.fixture(autouse=True)
 def _kho_tach_biet(monkeypatch, tmp_path_factory):
-    """Mọi test: chế độ kho local, không thấy token Google thật của máy hay cấu hình kho trong .secrets/khoa_api.env
-    (Bước 0 không gọi Drive thật). Test nào cần thì tự đặt lại."""
+    """Mọi test: không thấy token tài khoản kho thật của máy, KHO_BACKEND hay Gmail kho trong .secrets/khoa_api.env. Test nào cần thì tự
+    đặt lại."""
     import config
     goc = tmp_path_factory.getbasetemp() / '_khong_co_token'
-    monkeypatch.setattr(config, 'KHO_TOKEN_FILES', {'nguoi': goc / 'nguoi.dpapi', 'kho': goc / 'kho.dpapi'})
+    monkeypatch.setattr(config, 'KHO_TOKEN_FILE', goc / 'kho.dpapi')
     monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')
     monkeypatch.delenv(config.DATA_ROOT_ENV, raising=False)
-    for ten in (config.KHO_EMAIL_ENV, config.KHO_GOC_ID_ENV, config.KHO_TAM_ENV):
-        monkeypatch.delenv(ten, raising=False)
+    monkeypatch.delenv(config.KHO_EMAIL_ENV, raising=False)
     monkeypatch.setenv('GTDD_DON_VI', '')        # thôn của phiên (ocr/validate.dat_don_vi — Bước 4 đặt cho cả tiến trình): không lọt
     monkeypatch.delenv('GTDD_DON_VI')            # sang test sau — setenv trước để monkeypatch xóa lại khi test xong
     monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', '')       # kho thật ghi trong config không lọt vào test
-    monkeypatch.setattr(config, 'KHO_GOC_ID_MAC_DINH', '')
     from ocr import toa_do                       # tọa độ ô (RapidOCR, 08/11/2026): test không chạy model thật dù máy có cài —
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)    # test_toa_do.py đặt lại bằng RapidOCR giả
     monkeypatch.setattr(toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(RuntimeError('test không chạy RapidOCR thật')))
@@ -121,16 +117,10 @@ def _khong_thu_model(request, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _xoa_nho_tien_trinh():
-    """Nhớ đệm của core/kho_ui là bộ nhớ cấp tiến trình (khóa theo đường dẫn logic 't/p/…'): xóa trước và sau mỗi test để test sau
-    không nhận kết quả (hay kết nối kho giả) của test trước khi khóa trùng nhau (cùng địa bàn 't/p' của dia_ban_tam…) — rà soát
-    T8-210; chờ luồng nền đọc lại xong rồi bỏ hết. Luồng ghi nền quy chủ (scripts/quy_chu.py, trang Bản đồ chế độ máy) cũng dừng: việc
+    """Luồng ghi nền quy chủ (scripts/quy_chu.py, trang Bản đồ) dừng trước và sau mỗi test: việc
     nền của ca trước không chạy chồng sang ca sau — ca sau hay thay tạm shutil.copy2 / os.replace toàn cục, luồng nền giữ khóa giả của
     ca đó làm hai "tab" của ca chờ mãi (05/11/2026)."""
     def xoa():
-        kho_ui = sys.modules.get('core.kho_ui')
-        if kho_ui is not None:
-            kho_ui.cho_nen()
-            kho_ui.lam_moi()
         quy_chu = sys.modules.get('quy_chu')
         if quy_chu is not None:
             quy_chu.dung_ghi_nen()

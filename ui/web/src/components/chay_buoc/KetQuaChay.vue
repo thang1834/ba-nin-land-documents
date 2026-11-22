@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Khung kết quả lần chạy gần nhất (03 mục 3.10, D.43–D.48): việc của luồng này xong → câu xong + đường dẫn kết quả (máy chủ giữ — mọi
-// tab thấy đúng), 📂 Mở thư mục (máy) hoặc Mở trên Drive + ⬇ Tải về (kho, đọc kho lúc bấm), ≤ 3 dòng thống kê, câu "Tiếp theo", nút Sang
+// tab thấy đúng), 📂 Mở thư mục, ≤ 3 dòng thống kê, câu "Tiếp theo", nút Sang
 // bước kế; lỗi → câu dừng vì lỗi + ≤ 3 dòng lỗi (không mã thoát, không tên lỗi Python); người dùng tự bấm ⏹ Dừng (da_dung) → hộp vàng
 // "đã dừng theo yêu cầu", không dòng lỗi; việc của luồng kia / không phải bước → một dòng
-// trỏ trang. Đọc /ket-qua khi mở trang, khi việc đổi / xong (không theo nhịp hỏi 1 s — link Drive không dựng mỗi giây).
+// trỏ trang. Đọc /ket-qua khi mở trang, khi việc đổi / xong (không theo nhịp hỏi 1 s).
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -17,9 +17,9 @@ const emit = defineEmits<{ sangBuoc: [n: number] }>()
 
 interface KetQua {
   loai: 'trong' | 'cua_luong' | 'luong_kia' | 'khong_phai_buoc'
-  nhan?: string; dang_chay?: boolean; da_chay?: string; buoc?: number; xong?: boolean; kho?: boolean
-  duong_dan?: string; link?: string | null; ten_tai_ve?: string; dong_thong_ke?: string[]; dong_loi?: string[]; da_dung?: boolean
-  cau_ocr?: string; chi_tao_ra_soat?: boolean; co_buoc_2?: boolean; buoc_ke?: number | null; nhan_buoc_ke?: string; trang?: string; day_tiep?: boolean
+  nhan?: string; dang_chay?: boolean; da_chay?: string; buoc?: number; xong?: boolean
+  duong_dan?: string; dong_thong_ke?: string[]; dong_loi?: string[]; da_dung?: boolean
+  cau_ocr?: string; chi_tao_ra_soat?: boolean; co_buoc_2?: boolean; buoc_ke?: number | null; nhan_buoc_ke?: string; trang?: string
 }
 
 const goc = computed(() => (props.luong === 'excel' ? '/api/luong-excel' : '/api/luong-ocr'))
@@ -42,7 +42,6 @@ const trangKia = computed(() => trangCua(kq.value?.trang))
 const xong = computed(() => (kq.value?.loai === 'cua_luong' && !kq.value.dang_chay ? kq.value : null))
 
 const moThuMuc = useHanhDong(() => api.post(`${goc.value}/mo-thu-muc`))
-const taiVe = useHanhDong(() => api.taiFile(`${goc.value}/tai-ve-ket-qua`, kq.value?.ten_tai_ve || 'ket_qua'))
 const rsLink = computed(() => trangCua('ra_soat_ocr')?.duong ?? '/ra_soat_ocr')
 const soLink = computed(() => trangCua('so_theo_doi')?.duong ?? '/so_theo_doi')
 const hdLink = computed(() => trangCua('huong_dan')?.duong ?? '/huong_dan')
@@ -54,22 +53,11 @@ const ndLink = computed(() => trangCua('nhap_don')?.duong ?? '/nhap_don')
     <div class="flex flex-wrap items-start justify-between gap-3">
       <UAlert color="success" variant="subtle" class="min-w-0 flex-1 basis-80">
         <template #description>
-          <template v-if="xong.kho">
-            {{ xong.nhan }} — xong sau {{ xong.da_chay }}<template v-if="xong.duong_dan">. Kết quả trên kho: <code class="break-all">{{ xong.duong_dan }}</code></template>
-          </template>
-          <template v-else>
-            {{ xong.nhan }} — xong sau {{ xong.da_chay }}<template v-if="xong.duong_dan">. Kết quả: <code class="break-all">{{ xong.duong_dan }}</code></template>
-          </template>
+          {{ xong.nhan }} — xong sau {{ xong.da_chay }}<template v-if="xong.duong_dan">. Kết quả: <code class="break-all">{{ xong.duong_dan }}</code></template>
         </template>
       </UAlert>
       <div class="flex shrink-0 flex-wrap items-center gap-2">
-        <template v-if="xong.kho && xong.link">
-          <UButton label="Mở trên Drive" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" :to="xong.link" target="_blank" />
-          <UTooltip :text="`Lưu ${xong.ten_tai_ve} về máy này — đọc thẳng từ kho lúc bấm, không cần mở Drive`">
-            <UButton label="⬇ Tải về" color="neutral" variant="outline" :loading="taiVe.dang.value" @click="taiVe.chay()" />
-          </UTooltip>
-        </template>
-        <UButton v-else-if="!xong.kho && xong.duong_dan" label="📂 Mở thư mục" color="neutral" variant="outline" :loading="moThuMuc.dang.value"
+        <UButton v-if="xong.duong_dan" label="📂 Mở thư mục" color="neutral" variant="outline" :loading="moThuMuc.dang.value"
                  @click="moThuMuc.chay()" />
       </div>
     </div>
@@ -109,8 +97,8 @@ const ndLink = computed(() => trangCua('nhap_don')?.duong ?? '/nhap_don')
     </UAlert>
   </section>
   <p v-else-if="kq?.loai === 'khong_phai_buoc'" class="text-sm text-[var(--gtdd-chu-phu)]">
-    Việc {{ kq.dang_chay ? 'đang chạy' : 'gần nhất' }} là "{{ kq.nhan }}"<template v-if="kq.day_tiep"> — log ở khối Log bên dưới.</template><template
-      v-else-if="trangKia"> — log ở trang <RouterLink :to="trangKia.duong" class="underline">{{ trangKia.ten }}</RouterLink>.</template><template
+    Việc {{ kq.dang_chay ? 'đang chạy' : 'gần nhất' }} là "{{ kq.nhan }}"<template
+      v-if="trangKia"> — log ở trang <RouterLink :to="trangKia.duong" class="underline">{{ trangKia.ten }}</RouterLink>.</template><template
       v-else>.</template>
   </p>
   <p v-else-if="kq?.loai === 'luong_kia' && !kq.dang_chay" class="text-sm text-[var(--gtdd-chu-phu)]">

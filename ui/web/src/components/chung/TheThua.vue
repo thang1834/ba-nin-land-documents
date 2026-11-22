@@ -56,13 +56,12 @@ onBeforeUnmount(() => { if (hen) clearTimeout(hen) })
 const dongCuoi = computed(() => {
   const t = the.value
   if (!t) return ''
-  if (t.che_do === 'kho') return t.sua_luc ? `Tự lưu khi đổi ô · cập nhật lúc ${t.sua_luc}` : 'Tự lưu khi đổi ô · chưa cập nhật'
   const g = t.ghi_nen
   return (g && (g.cho || g.dang) ? 'Đang ghi vào file phân loại… · ' : '') + 'Tự lưu khi đổi ô · '
     + (t.sua_luc ? `sửa lần cuối lúc ${t.sua_luc}` + (t.sua_boi ? ` · ${t.sua_boi}` : '') : 'chưa sửa trên bản đồ')
 })
 const noi = computed(() => (the.value ? `sheet "${the.value.sheet}" (và TỔNG HỢP) của file phân loại phiên ${the.value.phien}` : ''))
-// gợi ý "?" của ô: thửa ngoài danh sách phân loại (chế độ máy) chỉ ghi nhật ký quy chủ, không ghi file phân loại
+// gợi ý "?" của ô: thửa ngoài danh sách phân loại chỉ ghi nhật ký quy chủ, không ghi file phân loại
 const goiY = (cot: string) => (the.value?.ngoai_ds ? 'Chỉ ghi vào nhật ký quy chủ để nhận diện — không ghi vào file phân loại' : `Ghi vào cột ${cot} — ${noi.value}`)
 
 // ---- tab Thông tin: Bước 1 + bảng bản vẽ (một cột / hai bộ cạnh nhau, ô khác nền vàng — V:1478–1505)

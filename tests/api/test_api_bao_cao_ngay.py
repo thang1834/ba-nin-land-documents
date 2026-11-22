@@ -1,5 +1,5 @@
 """API tab Báo cáo ngày của trang Tiến độ (trang mẫu; router tien_do_bao_cao_ngay) — danh sách kiểm 07 "Bổ sung sau soát" mục D, nhãn [BCN] và [Chung]; tương đương
-tests/test_ui_pages.py::test_trang_bao_cao_ngay_cap_nhat_qua_runner_va_lan_gan_nhat, test_giao_dien_kho.py::…che_do_kho…, test_rs_ban_do
+tests/test_ui_pages.py::test_trang_bao_cao_ngay_cap_nhat_qua_runner_va_lan_gan_nhat, test_rs_ban_do
 (T2-205b, T2-207, T2-302)."""
 
 import json
@@ -213,20 +213,6 @@ def test_file_bao_cao_hong(co_thon, may):
     assert r.status_code == 422 and r.json()['ma'] == 'file_hong'
     assert 'xóa file để tạo lại theo mẫu' in r.json()['loi'] and 'BadZipFile' not in r.json()['loi']     # D.38
     assert may.get(f'{URL}/trang-thai').status_code == 200
-
-
-def test_che_do_kho_moi_endpoint_tu_choi_khong_cham_kho(may, dv, monkeypatch):
-    """07 D.25: chế độ kho chỉ lời nhắc, mọi endpoint từ chối, 0 lời gọi Drive (cổng trang chạy trước cổng kho của vỏ)."""
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-
-    def cam(*a, **k):
-        raise AssertionError('không được gọi kho')
-    monkeypatch.setattr(dv.kho, 'ds_dia_ban', cam)
-    monkeypatch.setattr(dv.kho, 'trang_thai', cam)
-    for m, u in (('get', 'trang-thai'), ('get', 'bao-cao'), ('get', 'tai-file'), ('post', 'tao-file'), ('post', 'cap-nhat'),
-                 ('put', 'nhap-tay'), ('put', 'ky-theo-doi')):
-        r = getattr(may, m)(f'{URL}/{u}', **({'json': {'thon': 'X', 'ky': ''}} if m == 'put' else {}))
-        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may' and r.json()['loi'].startswith('Báo cáo ngày chưa dùng được'), u
 
 
 def test_ngu_canh_lech_va_thieu(co_thon, may, may_khac):

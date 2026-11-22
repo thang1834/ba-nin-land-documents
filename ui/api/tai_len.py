@@ -1,13 +1,12 @@
 """Nhận file tải lên từ trình duyệt (UploadService — 10-tong-hop.md mục 3; 03-chay-buoc.md mục 8, D.5–D.11). Dùng chung cho trang Chạy bước
-(hồ sơ quét, Excel lên kho) và các trang sau (.dgn của Bản đồ).
+(hồ sơ quét) và các trang sau (.dgn của Bản đồ).
 
 - Một yêu cầu multipart: các phần `tep` (file) + các trường `duong_dan` cùng thứ tự (đường dẫn tương đối khi chọn cả thư mục —
   webkitRelativePath; file chỉ tên loại "GCN.pdf" trong thư mục <Mã>/ lấy mã từ tên thư mục). Thiếu `duong_dan` → tên file.
 - Giới hạn: tối đa GIOI_HAN_BYTE mỗi yêu cầu (ranh_gioi đếm thân — router khai GIOI_HAN_THAN), tối đa TOI_DA_FILE file (trình duyệt
-  chia lô); file lớn nằm trên đĩa (SpooledTemporaryFile của Starlette), đọc từng file khi cần — không giữ cả lô trong RAM ở chế độ máy.
+  chia lô); file lớn nằm trên đĩa (SpooledTemporaryFile của Starlette), đọc từng file khi cần — không giữ cả lô trong RAM.
 - Lọc đuôi ở máy chủ (không tin `accept` của ô chọn file — 03 B.1); tên về NFC, '\\' → '/', bỏ '/' đầu; '..' / ổ đĩa → từ chối mục đó.
-- Không đè, ghi `.part` + os.replace, kho từ chối tên chỉ khác hoa / thường, kho ≥ 95 % chặn CẢ lần tải: nằm ở lõi (ingest.luu_tai_len,
-  kho_ui.tai_len_* — hỏi dung lượng một lần); ở đây đổi lỗi kho đầy thành 507 kho_gan_day (03 D.10).
+- Không đè, ghi `.part` + os.replace: nằm ở lõi (ingest.luu_tai_len).
 """
 
 import unicodedata
@@ -16,7 +15,6 @@ from pathlib import PurePosixPath
 from api.loi import LoiApi
 
 GIOI_HAN_BYTE = 1024 ** 3                 # 1 GB mỗi yêu cầu (bằng maxUploadSize của Streamlit); trình duyệt chia lô lớn hơn
-DUOI_KHO_DAY = 'chưa tải file nào lên — quản trị dọn xong thì tải lại'   # đuôi câu của kho_ui._chan_kho_day
 TOI_DA_FILE = 400                         # dưới giới hạn 1000 phần của Starlette (mỗi file thêm một trường duong_dan)
 
 
@@ -46,7 +44,7 @@ class TepTaiLen:
 
 def nhan(tep, duong_dan, duoi):
     """(file nhận, [(tên, lý do)] bị bỏ ngay) — duoi: tập đuôi thường ('.pdf', '.zip', …) được nhận; None = để lõi tự lọc (hồ sơ quét:
-    ingest.dich_tai_len từ chối loại lạ với câu riêng của chế độ máy / kho)."""
+    ingest.dich_tai_len từ chối loại lạ với câu riêng)."""
     if not tep:
         raise LoiApi(422, 'du_lieu_sai', 'Chưa chọn file nào.', truong='tep')
     if len(tep) > TOI_DA_FILE:
@@ -73,17 +71,10 @@ def cap_lazy(ds):
         yield t.ten, t.doc()
 
 
-def loi_luu(e, kho):
-    """Lỗi cả lần tải (KhoLoi, ValueError, OSError) → LoiApi với câu "Không tải lên [kho ]được: …" (03 mục 3.6)."""
+def loi_luu(e):
+    """Lỗi cả lần tải (ValueError, OSError) → LoiApi với câu "Không tải lên được: …" (03 mục 3.6)."""
     from core import thong_bao
-    from kho.loi import KhoChuaDangNhap, KhoLoi
-    cau = f'Không tải lên {"kho " if kho else ""}được: {thong_bao.cau_loi(e)}'
+    cau = f'Không tải lên được: {thong_bao.cau_loi(e)}'
     if isinstance(e, PermissionError):
         return LoiApi(423, 'file_dang_mo', cau)
-    if isinstance(e, KhoLoi) and str(e).endswith(DUOI_KHO_DAY):         # kho_ui._chan_kho_day: kho ≥ 95 %, chưa tải file nào
-        return LoiApi(507, 'kho_gan_day', cau)
-    if isinstance(e, KhoChuaDangNhap):
-        return LoiApi(401, 'chua_dang_nhap_kho', cau)
-    if isinstance(e, KhoLoi):
-        return LoiApi(502, 'loi_kho', cau)
     return LoiApi(422, 'khong_tai_len_duoc', cau)

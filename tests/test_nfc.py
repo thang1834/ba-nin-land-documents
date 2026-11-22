@@ -183,28 +183,6 @@ def test_bang_ra_soat_doc_nfd_va_so_bao_cao(tmp_path):
     assert dg._s(nfd(' Thôn Đông ')) == 'Thôn Đông' and dg._eq('X', nfd('Thôn Đông'), 'Thôn Đông') and not dg._eq('X', 'Thôn Đông', 'Thôn Tây')
 
 
-# ---------------------------------------------------------------- kho Drive
-def test_kho_nhan_file_tai_tay_ten_nfd_va_khoa():
-    """File tải tay trên web (không có gp) mang tên gõ dấu tổ hợp: thong_tin / liet_ke nhận ra, đường dẫn logic trả về NFC — không tải lại
-    thành bản trùng; tên khóa thuê băm sau NFC."""
-    from kho import chia_se, dinh_danh as dd, khoa
-    from kho.kho_gia import MayChuGia
-    from test_kho import AN, DB, KHO, kho_cua
-    m = MayChuGia(KHO)
-    m.goc = m.tao_goc()
-    kho_cua(m, KHO).tao_thu_muc(DB)
-    chia_se.cap_quyen(kho_cua(m, KHO), DB, AN)
-    an = kho_cua(m, AN)
-    cha = an.tao_thu_muc(f'{DB}/dau_vao/excel')
-    f = an.dr.tao({'name': nfd('TDP Bích Động.xlsx'), 'parents': [cha.id], 'mimeType': dd.MIME_XLSX})
-    p = f'{DB}/dau_vao/excel/TDP Bích Động.xlsx'
-    t = an.thong_tin(p)
-    assert t is not None and t.id == f['id'] and t.duong_dan == p and la_nfc(t.duong_dan)
-    assert an.thong_tin(nfd(p)).id == f['id'] and an.trung == []
-    assert [x.duong_dan for x in an.liet_ke(f'{DB}/dau_vao/excel')] == [p]
-    assert khoa._gl(nfd('t/p:so_theo_doi')) == khoa._gl('t/p:so_theo_doi')
-
-
 # ---------------------------------------------------------------- lớp core của giao diện
 def test_tracker_io_so_nfd(tmp_path):
     from core import tracker_io
@@ -236,21 +214,7 @@ def test_tracker_io_so_nfd(tmp_path):
 
 def test_ban_do_cap_nhat_tdp_bo_nfd(tmp_path, dia_ban_tam):
     from core import ban_do as BD
-    p = tmp_path / 'CAP_NHAT_THUA.xlsx'
-    BD.luu_cap_nhat(p, '81_1', 81, 1, {'Chủ sử dụng xác minh': nfd(' Phạm Văn Sắc '), 'Xác minh chủ': nfd('Đã xác minh')}, backup_dir=tmp_path / 'sl')
-    d = BD.nap_cap_nhat(p)
-    assert d['81_1']['Chủ sử dụng xác minh'] == 'Phạm Văn Sắc' and d['81_1']['Xác minh chủ'] == 'Đã xác minh'    # ghi NFC
-    wb = openpyxl.load_workbook(p)
-    ws = wb[BD.CAP_NHAT_SHEET]
-    ws.cell(1, 5, nfd('Xác minh chủ'))                                  # sửa tay trong Excel bằng dấu rời, cả tiêu đề
-    ws.cell(2, 5, nfd('Đã xác minh'))
-    wb.save(p)
-    d = BD.nap_cap_nhat(p)
-    assert d['81_1']['Xác minh chủ'] == 'Đã xác minh' and BD.trang_thai({'Sheet nguồn': 'NN - Chưa có chủ'}, d['81_1']) == 'Đã xác minh'
     assert BD.trang_thai(None, {'Xác minh chủ': nfd('Đã xác minh')}) == 'Đã xác minh'
-    assert BD.kiem_cap_nhat({'Xác minh chủ': nfd('Đã xác minh'), 'Chủ sử dụng xác minh': 'A'}) == []
-    with pytest.raises(ValueError):
-        BD.luu_cap_nhat(p, '81_1', 81, 1, {'Xác minh chủ': nfd('Đã xác minh'), 'Chủ sử dụng xác minh': ' '}, backup_dir=tmp_path / 'sl')
     # Bước 1 nhiều TDP: TDP đang chọn gõ dấu rời / khác hoa thường vẫn là TDP đó
     a = {'81_1': {'Mã tờ-thửa': '81_1', 'Số tờ bản đồ': '81', 'Số thứ tự thửa đất': '1', 'Tên chủ': 'A', 'Mã loại đất': 'ODT', 'Diện tích': '100'}}
     b = {'81_1': {**a['81_1'], 'Tên chủ': 'Bà B'}}

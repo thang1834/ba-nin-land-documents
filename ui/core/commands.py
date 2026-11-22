@@ -57,7 +57,7 @@ def buoc_ke(stage, luong):
 def viec_thuoc(status):
     """(luồng, bước) của việc trong runner.status() (đang chạy hoặc gần nhất), đọc từ argv nên đúng cả khi việc được bấm ở tab khác.
     Bước 0: luồng = giá trị sau --luong (None nếu kiểm cả hai). Không phải một bước (ví dụ Bản đồ) hoặc chưa có việc → None."""
-    argv = tien_trinh.mo_goi_kho([str(a) for a in ((status or {}).get('argv') or [])])
+    argv = [str(a) for a in ((status or {}).get('argv') or [])]
     if not argv:
         return None
     stage = tien_trinh.SCRIPT_BUOC.get(Path(argv[0]).stem)
@@ -70,27 +70,25 @@ def viec_thuoc(status):
 
 
 def don_vi_cua_viec(status):
-    """Đơn vị OCR (--don-vi) của việc Bước 0 / Bước 4 ĐANG CHẠY trong runner.status() (cả khi chạy qua bộ chạy kho); việc khác, không
+    """Đơn vị OCR (--don-vi) của việc Bước 0 / Bước 4 ĐANG CHẠY trong runner.status(); việc khác, không
     chạy hay không có --don-vi → None. Trang Chạy bước khóa khung tải hồ sơ của đơn vị đó: script đã liệt kê nguồn, file tải vào giữa
     chừng không được tính (và có thể đụng bước sắp xếp)."""
     if not (status or {}).get('running') or (viec_thuoc(status) or (None, None))[1] not in (0, 4):
         return None
-    argv = tien_trinh.mo_goi_kho([str(a) for a in status.get('argv') or []])
+    argv = [str(a) for a in status.get('argv') or []]
     return next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--don-vi'), None)
 
 
 def viec_tren_phien(status, phien):
-    """True khi runner.status() đang chạy một việc ghi vào phiên `phien`: mã phiên có trong argv (--dot của Bước 4/5, cả khi bọc qua bộ
-    chạy kho), hoặc Bước 4 OCR theo đơn vị (--don-vi <thôn>, không có --dot) mà phiên suy ra (ocr_<thôn>, ddk_<thôn> khi --loai ddk)
+    """True khi runner.status() đang chạy một việc ghi vào phiên `phien`: mã phiên có trong argv (--dot của Bước 4/5), hoặc Bước 4 OCR theo đơn vị (--don-vi <thôn>, không có --dot) mà phiên suy ra (ocr_<thôn>, ddk_<thôn> khi --loai ddk)
     đúng là `phien`. Trang Rà soát dùng để chặn Lưu / Xóa dòng và hoãn ghi sổ nền trong lúc việc đó chạy."""
     if not (status or {}).get('running') or not phien:
         return False
     cfg = paths.config
     phien = cfg.nfc(phien)
-    goc = [str(a) for a in status.get('argv') or []]
-    if phien in (cfg.nfc(a) for a in goc):
+    argv = [str(a) for a in status.get('argv') or []]
+    if phien in (cfg.nfc(a) for a in argv):
         return True
-    argv = tien_trinh.mo_goi_kho(goc)
     if not argv or tien_trinh.SCRIPT_BUOC.get(Path(argv[0]).stem) != 4:
         return False
     don_vi = next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--don-vi'), None)
@@ -230,14 +228,9 @@ def _opt(args, flag, value):
         args += [flag, str(value)]
 
 
-def _che_do_kho():
-    import kho
-    return kho.che_do()
-
-
 def _chuan_p(p):
     """Tham số gõ tay trên trang về NFC (mã phiên, tên sheet; TDP gộp cả khoảng trắng) trước khi dựng lệnh — script nhận cùng dạng
-    với tên đã có trên đĩa / trên kho. Đường dẫn file giữ nguyên (tên trên đĩa không được đổi dạng)."""
+    với tên đã có trên đĩa. Đường dẫn file giữ nguyên (tên trên đĩa không được đổi dạng)."""
     cfg = paths.config
     p = {**p, **{k: cfg.nfc(p[k]) for k in ('run_id', 'dot', 'batch_id', 'da_xu_ly_sheet') if isinstance(p.get(k), str)}}
     for k in ('tdp', 'don_vi'):
@@ -247,27 +240,11 @@ def _chuan_p(p):
 
 
 def build_argv(stage, p):
-    """Lệnh chạy một bước: như _build_argv; ở chế độ kho Drive (KHO_BACKEND=drive) bọc qua scripts/chay_tren_kho.py — đường dẫn
-    trong thư mục địa bàn thành đối số kho:<đường dẫn trong địa bàn> (bộ chạy kéo về vùng tạm, chạy, đẩy kết quả lên rồi xóa).
+    """Lệnh chạy một bước: như _build_argv.
     p['lenh_vua_xong'] (trang Chạy bước): argv của Bước 1 vừa xong trong runner — lệnh dựng ra trùng hẳn thì bỏ cảnh báo 'sẽ bị ghi
     đè' (chạy lại y hệt lệnh vừa tạo kết quả đó, rà soát T6-202); khác bất kỳ tham số nào thì vẫn cảnh báo (RV-1 của C4)."""
     p = _chuan_p(p)
     script, args, warn = _build_argv(stage, p)
-    if _che_do_kho() == 'drive':
-        goc = Path(paths.config.DIA_BAN_DIR).resolve()
-
-        def doi(a):
-            if not Path(str(a)).is_absolute():
-                return str(a)
-            try:
-                return 'kho:' + Path(a).resolve().relative_to(goc).as_posix()
-            except ValueError:
-                raise ValueError(f'{a} nằm ngoài thư mục địa bàn — trên kho Drive chỉ dùng được file trong địa bàn') from None
-        cac = list(dict.fromkeys([paths.config.nfc(b) for b in p.get('batch_ids') or []]))   # Bước 5 chọn thôn ("(cả xã)"): một phiên
-        dot = p.get('run_id') or p.get('dot') or p.get('batch_id') or (cac[0] if len(cac) == 1 else None)
-        boc =['--buoc', str(stage)] + (['--dot', str(dot)] if dot else []) + ['--', script, *[doi(a) for a in args]]
-        script, args = 'chay_tren_kho.py', boc
-        warn = warn + ['Chế độ kho Drive: kéo đầu vào về vùng tạm, chạy, đẩy kết quả lên kho rồi xóa bản trên máy']
     if stage == 1 and p.get('lenh_vua_xong') == [script, *args]:
         warn = [w for w in warn if not w.startswith(CAU_GHI_DE_B1)]
     return script, args, warn
@@ -281,7 +258,7 @@ def _build_argv(stage, p):
     Bước 0: p['luong'] ('excel' | 'ocr') → --luong và chỉ các đầu vào của luồng đó (luồng OCR: p['don_vi'] → --don-vi, script tự
     suy phiên ocr_<…> và thư mục nguồn); thiếu đầu vào chính thì vẫn dựng lệnh (nút Chạy luôn bấm được, script tự báo ✗), chỉ kèm
     cảnh báo. Không có p['luong'] → kiểm cả hai như dòng lệnh cũ.
-    Bước 1: p['tach_theo_thon'] → --tach-theo-thon --dot <phiên> (tách PHAN_LOAI_DAT đã có thành mỗi thôn một file; chỉ chế độ máy);
+    Bước 1: p['tach_theo_thon'] → --tach-theo-thon --dot <phiên> (tách PHAN_LOAI_DAT đã có thành mỗi thôn một file);
     p['tach_theo_thon_cu'] → --tach-theo-thon-cu --dot <phiên> (mỗi thôn cũ một file); hai chế độ tách nhận p['loc_chu'] ('co_chu' |
     'can_quy_chu', khác thì mọi thửa) → --loc-chu <giá trị>.
     Bước 4: p['chi_tao_ra_soat'] / p['phan_tich_lai'] → --dot <phiên> + cờ đó (từ JSON đã có, không OCR); còn lại OCR mới theo đơn vị
@@ -318,8 +295,6 @@ def _build_argv(stage, p):
             ten = 'thôn cũ' if theo_cu else 'thôn'
             if not p.get('run_id'):
                 raise ValueError(f'Tách theo {ten} cần mã phiên đã có kết quả Bước 1')
-            if _che_do_kho() == 'drive':
-                raise ValueError(f'Tách theo {ten} chưa chạy được trên kho Drive — chạy trên máy')
             pl = cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI']
             if not (pl / cfg.PHAN_LOAI_FILE).exists():
                 raise ValueError('Địa bàn chưa có kết quả Bước 1 — chạy chế độ Phân loại trước')
@@ -356,13 +331,8 @@ def _build_argv(stage, p):
         # 16/11/2026 (người dùng: "bước 1 có kết quả thì cứ chạy luôn bước 2"): phân loại xong tự thêm thửa mới vào sổ theo dõi
         args.append('--roi-buoc-2')
         warn.append('Phân loại xong tự chạy Bước 2: thêm thửa mới vào sổ theo dõi — dữ liệu nhập tay trong sổ giữ nguyên, bản cũ tự sao lưu')
-        if _che_do_kho() == 'drive':                      # kết quả Bước 1 nằm trên kho (data/ trên máy trống): hỏi thẳng kho
-            from core import kho_ui
-            da_co, noi = kho_ui.co_ket_qua_buoc1(p['run_id']), ' trên kho'
-        else:
-            da_co, noi = (cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists(), ''
-        if da_co:
-            warn.append(f'{CAU_GHI_DE_B1}{noi} — sẽ bị ghi đè')
+        if (cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
+            warn.append(f'{CAU_GHI_DE_B1} — sẽ bị ghi đè')
             if lech := canh_bao_lech_tdp(p['moi'], p['tdp'], cfg.ten_co_dau(cfg.DIA_BAN)[1]):
                 warn.append(lech)
         if not p.get('cu'):                          # câu cho trang: tên ô trên trang, không phải tham số dòng lệnh (T6-107)
@@ -390,8 +360,6 @@ def _build_argv(stage, p):
         _opt(args, '--don-vi', don_vi)
         ddk = p.get('loai') == 'ddk'              # đơn ĐKĐĐ chưa có GCN (05/11/2026): phiên ddk_<đơn vị>, nguồn bieu_mau_da_ky/<đơn vị>/
         if ddk:
-            if _che_do_kho() == 'drive':
-                raise ValueError('OCR đơn đăng ký chưa chạy được trên kho Drive — chạy trên máy (KHO_BACKEND=local)')
             if not cfg.doc_ma_xa():
                 raise ValueError(f'OCR đơn đăng ký cần mã xã của địa bàn — {cfg.cau_khai_dia_ban("ma_xa")}')
             args += ['--loai', 'ddk']
@@ -408,7 +376,7 @@ def _build_argv(stage, p):
             phien = cfg.phien_ddk_cua(don_vi) if ddk else cfg.phien_ocr_cua(don_vi)
             args.append('--ghi-de')
             warn.append(f'Ép chạy lại: kết quả OCR cũ của phiên "{phien}" (nếu có) được dời vào dot/{phien}/_cu_<thời gian>/ (không xóa)'
-                        + (' ngay trên Drive' if _che_do_kho() == 'drive' else '') + f' rồi OCR lại tất cả hồ sơ của đơn vị {don_vi} '
+                        f' rồi OCR lại tất cả hồ sơ của đơn vị {don_vi} '
                         '(tốn hạn mức); phiên cũ theo ngày để nguyên')
         elif p.get('ocr_lai') and not ddk:         # OCR lại hồ sơ chọn (14/11/2026) — Ép chạy lại đã OCR lại tất cả
             args += ['--ocr-lai', *p['ocr_lai']]
@@ -419,8 +387,6 @@ def _build_argv(stage, p):
         if not cac:
             raise ValueError('Bước 5 cần chọn phiên Bước 4' + (' — chọn ít nhất một thôn' if 'batch_ids' in p else ''))
         if len(cac) > 1:                          # báo cáo gom nhiều thôn: một --dot nhiều mã, bảng rà soát mới nhất của từng phiên
-            if _che_do_kho() == 'drive':
-                raise ValueError('Báo cáo gom nhiều thôn chưa chạy được trên kho Drive — chọn một thôn, hoặc chạy trên máy')
             args += ['--dot', *cac]
         else:
             _opt(args, '--dot', cac[0])
@@ -432,12 +398,8 @@ def _build_argv(stage, p):
             args.append('--tach-chua-dat')
             warn.append('Dòng chưa đạt chuẩn (chưa kiểm hoặc thiếu C/D/I/J) sẽ nằm ở sheet "Chưa đạt chuẩn", không có trong BIEU 01')
         if p.get('xuat_ho_so'):                   # 'theo-ho-so' | 'chung' (05/11/2026): chép file GCN/GT cạnh báo cáo
-            if _che_do_kho() == 'drive':
-                raise ValueError('Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive — chọn "Không xuất", hoặc chạy trên máy')
             _opt(args, '--xuat-ho-so', p['xuat_ho_so'])
         if p.get('thong_bao'):                    # Thông báo kết quả đăng ký đất đai của hồ sơ đơn ĐKĐĐ (16/11/2026)
-            if _che_do_kho() == 'drive':
-                raise ValueError('Thông báo kết quả đăng ký chưa chạy được trên kho Drive — bỏ chọn ô Thông báo kết quả, hoặc chạy trên máy')
             args.append('--thong-bao')
             if p.get('tb_so_dau'):
                 _opt(args, '--tb-so-dau', p['tb_so_dau'])
@@ -446,7 +408,7 @@ def _build_argv(stage, p):
         if p.get('pham_vi') == 'tat-ca':          # sổ bàn giao (14/11/2026): mặc định không xuất lại hồ sơ đã bàn giao
             args.append('--ke-ca-da-ban-giao')
             warn.append('Xuất cả hồ sơ đã bàn giao — báo cáo này có lại các hồ sơ đã mang đi bàn giao trước đây')
-        elif p.get('pham_vi') == 'sua-sau-ban-giao':      # kho Drive: bộ chạy kéo sổ về vùng tạm (14/11/2026)
+        elif p.get('pham_vi') == 'sua-sau-ban-giao':
             args.append('--chi-sua-sau-ban-giao')
     else:
         raise ValueError(f'Bước không hợp lệ: {stage}')
@@ -454,7 +416,7 @@ def _build_argv(stage, p):
 
 
 def ket_qua_duong_dan(stage, p):
-    """Nơi kết quả của một lần chạy sẽ nằm — ĐƯỜNG DẪN THẬT trên máy (máy chủ giữ để mở thư mục / đổi sang đường dẫn kho; ra giao diện thì
+    """Nơi kết quả của một lần chạy sẽ nằm — ĐƯỜNG DẪN THẬT trên máy (máy chủ giữ để mở thư mục; ra giao diện thì
     qua paths.rel — gốc dữ liệu ngoài thư mục dự án không dựng lại được từ đường dẫn hiển thị, 12/11/2026); '' nếu bước không tạo file."""
     cfg = paths.config
     if stage == 1 and p.get('run_id'):

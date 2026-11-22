@@ -2,16 +2,13 @@
 ui/views/4_so_theo_doi.py).
 
 Sổ ~29 nghìn dòng: lọc, tìm không dấu và phân trang 500 dòng LÀM Ở MÁY CHỦ (10-tong-hop T15) — trình duyệt chỉ nhận trang đang xem.
-Sổ đọc một lần cho mỗi (đường dẫn, mtime_ns, cỡ, sheet) / (ID Sheet, phiên bản Drive), nhớ tối đa 2 bản (D.206), kèm khóa tìm không
+Sổ đọc một lần cho mỗi (đường dẫn, mtime_ns, cỡ, sheet), nhớ tối đa 2 bản (D.206), kèm khóa tìm không
 dấu tính sẵn. Lưu nhận ĐỆM của trình duyệt theo Mã tờ-thửa: {khóa: {cột: {goc, moi}}} — `goc` là giá trị sổ lúc bắt đầu sửa ô đó:
-- máy: chuỗi rào đúng thứ tự (D.165): ô bị ghi ngoài → Bước 2 đang chạy → tách thửa không còn trong sổ → ghi; phép so `goc` làm lại
-  NGAY TRONG khóa ghi trên bản sổ vừa nạp để ghi (A10 — tracker_io.apply_changes(goc=…)), sổ đổi giữa nạp và đổi tên → SoDaDoi;
-- kho: ghi kèm `goc` từng ô (lớp bảng không đè ô người khác vừa sửa, trả xung đột), lưu được cả khi Bước 2 đang chạy (D.167).
+- chuỗi rào đúng thứ tự (D.165): ô bị ghi ngoài → Bước 2 đang chạy → tách thửa không còn trong sổ → ghi; phép so `goc` làm lại
+  NGAY TRONG khóa ghi trên bản sổ vừa nạp để ghi (A10 — tracker_io.apply_changes(goc=…)), sổ đổi giữa nạp và đổi tên → SoDaDoi.
 Cột ngoài 14 cột nhập tay, cột sổ cấu trúc cũ chưa có, giá trị ô chọn ngoài danh sách → 422, không ghi gì (D.135–137).
 """
 
-import time
-from urllib.parse import quote
 
 import config
 from core import paths, thong_bao, tracker_io
@@ -20,7 +17,7 @@ from pydantic import BaseModel
 
 from api import dinh_danh, nho_dem
 from api.dich_vu import DichVu, dich_vu
-from api.loi import DANG_CHAY_VIEC, DU_LIEU_DOI, DU_LIEU_SAI, FILE_DANG_MO, KHONG_CO, LOI_KHO, LoiApi
+from api.loi import DANG_CHAY_VIEC, DU_LIEU_DOI, DU_LIEU_SAI, FILE_DANG_MO, KHONG_CO, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
 router = APIRouter(prefix='/api/so-theo-doi', tags=['so-theo-doi'])
@@ -29,25 +26,15 @@ T = tracker_io.T
 KEY = tracker_io.KEY
 TRANG = 500                                  # dòng mỗi trang (PAGE của trang Streamlit)
 TEN_SHEET, AN_MAC_DINH = tracker_io.TEN_SHEET, tracker_io.AN_MAC_DINH       # lõi dùng chung với máy chủ trung tâm
-NHO_THU_MUC_KHO_GIAY = 600                   # {thư mục hồ sơ: id Drive} của một phiên trên kho (cột Mở hồ sơ)
-NHO_KET_NOI_GIAY = 1800
 CHO_KHOA = 120                              # giây chờ lần lưu của tab khác xong (lần lượt, không từ chối — D.143)
 
 CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi. Chạy Bước 1 (Phân loại) ở trang Chạy bước Excel — xong là sổ tự tạo.'
-CAU_CHUA_CO_SO_KHO = 'Chưa có sổ theo dõi trên kho. Chạy Bước 1 (Phân loại) ở trang Chạy bước Excel — xong là sổ tự tạo.'
-CAU_SO_XLSX = ('Sổ theo dõi trên kho còn là file .xlsx — chạy Bước 1 (Phân loại) một lần ở trang Chạy bước Excel để chuyển thành Google '
-               'Sheet rồi sửa ở đây.')
 CAU_BUOC2 = 'Bước 2 đang chạy trên sổ này, chờ xong.'
 
 
-def cau_loi_doc_kho(e):
-    return (f'Không đọc được sổ trên kho Drive: {thong_bao.cau_loi(e)} — kiểm mạng rồi tải lại trang (F5); hết hạn đăng nhập thì bấm '
-            '"Đăng nhập lại" ở thanh bên.')
-
-
-def cau_cau_truc_cu(thieu, kho):
-    return (f'Sổ còn cấu trúc cũ, chưa có cột {", ".join(thieu)} — chạy Bước 1 (Phân loại) một lần'
-            + (' bằng tài khoản kho' if kho else '') + ' để cập nhật sổ; tới lúc đó các cột này không sửa được.')
+def cau_cau_truc_cu(thieu):
+    return (f'Sổ còn cấu trúc cũ, chưa có cột {", ".join(thieu)} — chạy Bước 1 (Phân loại) một lần để cập nhật sổ; tới lúc đó các cột '
+            'này không sửa được.')
 
 
 def nhom_nghin(n):
@@ -55,13 +42,13 @@ def nhom_nghin(n):
     return f'{n:,}'.replace(',', ' ')
 
 
-# ------------------------------------------------------------------------------------------------ nguồn sổ (máy / kho)
+# ------------------------------------------------------------------------------------------------ nguồn sổ
 class _So:
-    """Sổ của yêu cầu: máy (đường dẫn + sheet) hoặc kho (Kho, Bang, TepKho). rows / tim / thieu từ nhớ đệm."""
+    """Sổ của yêu cầu (đường dẫn + sheet). rows / tim / thieu từ nhớ đệm."""
 
-    def __init__(self, kho, phien_ban, rows, tim, thieu, sheets, sheet, path=None, k=None, b=None, t=None):
-        self.kho, self.phien_ban, self.rows, self.tim, self.thieu = kho, phien_ban, rows, tim, thieu
-        self.sheets, self.sheet, self.path, self.k, self.b, self.t = sheets, sheet, path, k, b, t
+    def __init__(self, phien_ban, rows, tim, thieu, sheets, sheet, path):
+        self.phien_ban, self.rows, self.tim, self.thieu = phien_ban, rows, tim, thieu
+        self.sheets, self.sheet, self.path = sheets, sheet, path
 
 
 def _nho_bang(dv, khoa, doc):
@@ -70,38 +57,8 @@ def _nho_bang(dv, khoa, doc):
     return nho_dem.lay_hoac_tao(dv, khoa, doc, bo_tien_to=khoa[:1], giu=1)
 
 
-def _ket_noi_kho(dv):
-    """(Kho, Bang) của Gmail đang đăng nhập — nhớ theo mốc đăng nhập (đăng nhập lại / đổi Gmail → kết nối mới, D.155)."""
-    from core import kho_ui
-    khoa = ('so_ket_noi', kho_ui.moc_dang_nhap())
-    luc, kn = nho_dem.lay(dv, khoa, (0.0, None))
-    if kn is None or time.monotonic() - luc > NHO_KET_NOI_GIAY:
-        kn = tracker_io.ket_noi_kho()
-        nho_dem.dat(dv, khoa, (time.monotonic(), kn), bo_tien_to=('so_ket_noi',))
-    return kn
-
-
 def _mo_so(dv, nc, sheet=None):
     """Nạp sổ của địa bàn theo ngữ cảnh → _So. Dừng sớm bằng LoiApi với đúng câu của trang Streamlit (mục 3.0)."""
-    if nc.tren_kho:
-        from kho.dinh_danh import SHEET
-        from kho.loi import KhoLoi
-        try:
-            k, b = _ket_noi_kho(dv)
-            t = tracker_io.so_kho_nho(k, nc.dia_ban)                    # phiên bản sổ nhớ 15 giây (Lưu / ↻ bỏ nhớ — D.205)
-            if t is None:
-                raise LoiApi(404, 'chua_co_so', CAU_CHUA_CO_SO_KHO)
-            if t.kieu != SHEET:
-                raise LoiApi(409, 'so_con_xlsx', CAU_SO_XLSX)
-
-            def doc():
-                thieu = []
-                rows = tracker_io.load_kho(b, t, thieu)
-                return rows, [tracker_io.khoa_tim(r) for r in rows], thieu
-            rows, tim, thieu = _nho_bang(dv, ('so_bang', str(dv.root), nc.dia_ban, t.id, t.phien_ban), doc)
-        except KhoLoi as e:
-            raise LoiApi(502, LOI_KHO, cau_loi_doc_kho(e)) from None
-        return _So(True, str(t.phien_ban), rows, tim, thieu, [T.TRACKER_SHEET], T.TRACKER_SHEET, k=k, b=b, t=t)
     path = nc.dd['THEO_DOI_PATH']
     try:
         st = path.stat()
@@ -127,7 +84,7 @@ def _mo_so(dv, nc, sheet=None):
         raise LoiApi(422, 'file_hong', thong_bao.cau_loi(e)) from None
     except Exception as e:                                         # noqa: BLE001 — xlsx hỏng (B31): câu, không traceback
         raise LoiApi(422, 'file_hong', f'Không đọc được sổ {path.name}: {thong_bao.cau_loi(e)}') from None
-    return _So(False, f'{dau[0]}:{dau[1]}', rows, tim, thieu, sheets, sheet, path=path)
+    return _So(f'{dau[0]}:{dau[1]}', rows, tim, thieu, sheets, sheet, path=path)
 
 
 def _bo_nho(dv):
@@ -138,35 +95,9 @@ def _bo_nho(dv):
 _ma_mo = tracker_io.ma_mo_ho_so              # lõi dùng chung với máy chủ trung tâm (cột Xem hồ sơ — 17/11/2026)
 
 
-def _thu_muc_ho_so_kho(dv, so, nc, phien):
-    """{tên thư mục hồ sơ: id Drive} của dot/<phiên>/ho_so/ trên kho — một lượt liệt kê mỗi phiên, nhớ 10 phút theo Gmail."""
-    from core import kho_ui
-    from kho.dinh_danh import THU_MUC
-    from kho.loi import KhoLoi
-    khoa = ('so_ho_so_kho', str(dv.root), nc.dia_ban, phien, kho_ui.moc_dang_nhap())
-    luc, d = nho_dem.lay(dv, khoa, (0.0, None))
-    if d is None or time.monotonic() - luc > NHO_THU_MUC_KHO_GIAY:
-        try:
-            d = {t.duong_dan.rsplit('/', 1)[-1]: t.id for t in so.k.liet_ke(f'{nc.dia_ban}/dot/{phien}/ho_so') if t.kieu == THU_MUC}
-        except KhoLoi:
-            d = {}
-        nho_dem.dat(dv, khoa, (time.monotonic(), d))
-    return d
-
-
-def _mo(dv, so, nc, r):
+def _mo(r):
     m = _ma_mo(r)
-    if m is None:
-        return None
-    ma, phien = m
-    if not so.kho:
-        return {'ma': ma, 'phien': phien}
-    from ocr import ingest
-    fid = None
-    if phien and not config.loi_ma_phien(phien):
-        fid = _thu_muc_ho_so_kho(dv, so, nc, phien).get(ingest.ten_thu_muc_ho_so(ma))
-    return {'ma': ma, 'phien': phien,
-            'url': f'https://drive.google.com/drive/folders/{fid}' if fid else f'https://drive.google.com/drive/search?q={quote(ma)}'}
+    return None if m is None else {'ma': m[0], 'phien': m[1]}
 
 
 # ------------------------------------------------------------------------------------------------ đọc
@@ -201,13 +132,12 @@ def dong(sheet: str = '', gcn: str = tracker_io.LOC_NOP[0], don: str = tracker_i
     chunk = view[(trang - 1) * TRANG: trang * TRANG]
     dau, cuoi = (trang - 1) * TRANG + 1, (trang - 1) * TRANG + len(chunk)
     return {
-        'che_do': 'drive' if so.kho else 'local', 'phien_ban': so.phien_ban,
+        'che_do': 'local', 'phien_ban': so.phien_ban,
         'sheets': [{'ma': s, 'nhan': TEN_SHEET.get(s, s)} for s in so.sheets], 'sheet': so.sheet,
-        'cot': _cot(so.thieu), 'thieu': so.thieu, 'canh_bao_cau_truc': cau_cau_truc_cu(so.thieu, so.kho) if so.thieu else '',
-        'link_sheet': ({'url': f'https://docs.google.com/spreadsheets/d/{so.t.id}/edit', 'duong_dan': so.t.duong_dan} if so.kho else None),
+        'cot': _cot(so.thieu), 'thieu': so.thieu, 'canh_bao_cau_truc': cau_cau_truc_cu(so.thieu) if so.thieu else '',
         'tong': len(so.rows), 'so_khop': len(view), 'trang': trang, 'so_trang': so_trang, 'moi_trang': TRANG, 'sap': sap, 'giam': bool(sap and giam),
         'cau_dong': (f'Dòng {nhom_nghin(dau)}–{nhom_nghin(cuoi)} / {nhom_nghin(len(view))}' if view else 'Không có dòng nào khớp bộ lọc.'),
-        'dong': [{**r, '_mo': _mo(dv, so, nc, r)} for r in chunk],
+        'dong': [{**r, '_mo': _mo(r)} for r in chunk],
     }
 
 
@@ -231,7 +161,7 @@ def _kiem_than(than, so):
     loi = tracker_io.validate(changes)
     thieu = sorted({c for d in changes.values() for c in d if c in so.thieu})
     if thieu:
-        loi.append(cau_cau_truc_cu(thieu, so.kho))
+        loi.append(cau_cau_truc_cu(thieu))
     if loi:
         raise LoiApi(422, DU_LIEU_SAI, f'Không lưu được: {"; ".join(loi)} (chưa ghi gì; thay đổi vẫn còn trên bảng).', truong='thay_doi',
                      loi_o=loi)
@@ -253,8 +183,6 @@ def luu(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     changes, goc = _kiem_than(than, so)
     with dv.khoa.giu(f'so_theo_doi:{dv.root}:{nc.dia_ban}', cho=CHO_KHOA,
                      cau='Đang lưu sổ ở tab khác — chờ vài giây rồi bấm Lưu lại (thay đổi vẫn còn trên bảng).'):
-        if so.kho:
-            return _luu_kho(dv, so, changes, goc)
         return _luu_may(dv, nc, so, changes, goc)
 
 
@@ -296,30 +224,14 @@ def _loi_doi_ngoai(doi):
                   + (' …' if len(doi) > 10 else '') + ' — bấm ↻ Đọc lại rồi sửa lại.', doi_ngoai=[list(x) for x in doi])
 
 
-def _luu_kho(dv, so, changes, goc):
-    from kho.loi import KhoLoi
-    try:
-        kq = tracker_io.apply_changes_kho(so.b, so.t, changes, goc)
-    except (KhoLoi, ValueError) as e:
-        raise LoiApi(502 if isinstance(e, KhoLoi) else 422, LOI_KHO if isinstance(e, KhoLoi) else DU_LIEU_SAI,
-                     f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (thay đổi vẫn còn trên bảng)') from None
-    tracker_io.quen_so_kho()
-    _bo_nho(dv)
-    n = len({x[0] for x in kq.ghi})
-    return {'ghi_may': 0, 'ghi': [list(x) for x in kq.ghi], 'xung_dot': [dict(x) for x in kq.xung_dot], 'khong_co': list(kq.khong_co),
-            'canh_bao': list(kq.canh_bao), 'cau': f'Đã lưu {n} thửa lên Google Sheet.' if kq.ghi else ''}
-
-
 @router.post('/doc-lai')
 def doc_lai(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """↻ Đọc lại: bỏ nhớ sổ (kho: cả phiên bản sổ nhớ 15 giây); trình duyệt bỏ đệm và khung kết quả rồi nạp lại trang."""
+    """↻ Đọc lại: bỏ nhớ sổ; trình duyệt bỏ đệm và khung kết quả rồi nạp lại trang."""
     _bo_nho(dv)
-    if nc.tren_kho:
-        tracker_io.quen_so_kho()
     return {'da_doc_lai': True}
 
 
-# ------------------------------------------------------------------------------------------------ mở hồ sơ (máy)
+# ------------------------------------------------------------------------------------------------ mở hồ sơ
 class MoHoSo(BaseModel):
     ma: str
     phien: str = ''
@@ -353,10 +265,8 @@ def _ho_so_theo_c(dot_dir, ma, phien):
 
 @router.post('/mo-ho-so')
 def mo_ho_so(than: MoHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Mở thư mục dot/<phiên>/ho_so/<Mã>/ trong trình quản lý file của máy chạy máy chủ (chế độ máy). Phiên trống / sai → tìm trong mọi
+    """Mở thư mục dot/<phiên>/ho_so/<Mã>/ trong trình quản lý file của máy chạy máy chủ. Phiên trống / sai → tìm trong mọi
     phiên của địa bàn. Chỉ thư mục con TRỰC TIẾP của ho_so/ của một phiên thuộc địa bàn; mã '.' / '..' / có '/' bị từ chối (B16)."""
-    if nc.tren_kho:
-        raise LoiApi(409, 'chi_che_do_may', 'Chế độ kho: bấm ô Mở để mở thư mục hồ sơ trên Drive.')
     from ocr import ingest
     if any(x in than.ma for x in ('/', '\\', ':')):              # đường dẫn / ổ đĩa — không để ten_thu_muc_ho_so lặng lẽ bỏ ký tự
         raise dinh_danh.sai('ma', 'Mã hồ sơ không hợp lệ.')

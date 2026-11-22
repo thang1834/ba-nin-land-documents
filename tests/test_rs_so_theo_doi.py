@@ -22,7 +22,7 @@ import pandas as pd
 import pytest
 
 from conftest import load_script, ROOT
-from test_so_theo_doi_kho import nguon
+from test_tracker_io import nguon
 
 sys.path.insert(0, str(ROOT / 'ui'))
 
@@ -142,8 +142,8 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 co, go, token = Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
 import config
-config.KHO_TOKEN_FILES = {'nguoi': token / 'nguoi.dpapi', 'kho': token / 'kho.dpapi'}       # không bao giờ đụng token thật
-config.KHO_EMAIL_MAC_DINH = config.KHO_GOC_ID_MAC_DINH = ''
+config.KHO_TOKEN_FILE = token / 'kho.dpapi'       # không bao giờ đụng token thật
+config.KHO_EMAIL_MAC_DINH = ''
 
 
 def cho_cong():
@@ -174,9 +174,9 @@ T.main()
 '''
 
 
-def _env(root, may, kho_tam):
-    env = {k: v for k, v in os.environ.items() if k not in ('GTDD_DIA_BAN', 'GTDD_TDP', 'GTDD_KHO_VIEC', 'GTDD_KHO_VAI')}
-    env.update({config.KHO_BACKEND_ENV: 'local', config.DATA_ROOT_ENV: str(root), config.KHO_TAM_ENV: str(kho_tam), 'GTDD_MAY': may,
+def _env(root, may):
+    env = {k: v for k, v in os.environ.items() if k not in ('GTDD_DIA_BAN', 'GTDD_TDP')}
+    env.update({config.KHO_BACKEND_ENV: 'local', config.DATA_ROOT_ENV: str(root), 'GTDD_MAY': may,
                 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'})
     return env
 
@@ -184,7 +184,7 @@ def _env(root, may, kho_tam):
 def _tien_trinh(driver, root, may, co, go, *tham_so):
     token = root / 'token_khong_co'
     return subprocess.Popen([sys.executable, '-X', 'utf8', str(driver), str(SCRIPTS), str(co), str(go), str(token), *tham_so],
-                            cwd=str(ROOT), env=_env(root, may, root / 'kho_tam'), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            cwd=str(ROOT), env=_env(root, may), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True, encoding='utf-8', errors='replace')
 
 
@@ -246,7 +246,7 @@ def _giet_giua_luc_ghi(tmp_path, module, hook, argv):
     kich_ban.write_text(CON.format(scripts=str(SCRIPTS), hook=hook, module=module), encoding='utf-8')
     tin, log = tmp_path / f'dang_ghi_{module}.tin', tmp_path / f'con_{module}.log'
     env = {**os.environ, 'PYTHONUTF8': '1', 'KHO_BACKEND': 'local', 'GTDD_DATA_ROOT': str(tmp_path / 'data_root'),
-           'GTDD_KHO_TAM': str(tmp_path / 'kho_tam'), 'GTDD_MAY': 'MAY_T1'}
+           'GTDD_MAY': 'MAY_T1'}
     with open(log, 'w', encoding='utf-8') as f:
         proc = subprocess.Popen([sys.executable, '-X', 'utf8', str(kich_ban), str(tin), *argv], env=env,
                                 stdout=f, stderr=subprocess.STDOUT)

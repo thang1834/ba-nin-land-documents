@@ -1,5 +1,7 @@
 # Quy ước của giao diện mới (nền móng đợt 1)
 
+> 22/11/2026: chế độ kho Drive đã gỡ ([kho-drive.md](../kho-drive.md)). Mọi chỗ trong thư mục này nhắc chế độ kho (`KHO_BACKEND=drive`, `dv.kho`, `KhoFacade`, `/api/kho/*`, `kho_ui`, `can_kho`, cổng 401 / 403 của kho, trang Quản trị kho) là ghi chép của đợt chuyển, không còn trong mã.
+
 > 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](../may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
 
 Tài liệu cho các phiên trang (đợt 2: C1–C5) và phiên điều phối. Viết theo mã nền móng ở nhánh `claude/giao-dien-nen-mong` (10/11/2026). Chỗ nào khác [ke-hoach.md](ke-hoach.md) hay [10-tong-hop.md](10-tong-hop.md) thì **tài liệu này thắng** (đã chốt khi dựng nền móng, lý do ghi ở mục 11).

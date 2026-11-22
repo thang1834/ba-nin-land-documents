@@ -8,8 +8,8 @@ Hai cách, cùng trả về {'doan': [{'level', 'kind', 'pts'}], 'texts': [{'lev
 - 'com': quét từng phần tử qua COM (cách cũ), dự phòng khi export DXF không chạy.
 MicroStation chạy ngầm trong tiến trình riêng (DispatchEx), PID ghi vào <thư mục JSON>/microstation_<pid ustation>.pid (mỗi phiên
 một file, kèm PID tiến trình mở phiên) để nút ⏹ Dừng trên giao diện tắt được (taskkill /T của runner không tới nó vì không phải tiến trình
-con; Hủy chỉ tắt PID còn là ustation.exe). Đóng cửa sổ giao diện giữa lúc đọc thì không ai Hủy: lượt đọc sau trong cùng thư mục (chế
-độ kho: lượt đọc sau bất kỳ, quét cả vùng tạm sót của bước Đọc bản đồ) tắt MicroStation mồ côi đó (tiến trình mở phiên đã chết,
+con; Hủy chỉ tắt PID còn là ustation.exe). Đóng cửa sổ giao diện giữa lúc đọc thì không ai Hủy: lượt đọc sau trong cùng thư mục
+tắt MicroStation mồ côi đó (tiến trình mở phiên đã chết,
 ustation ra đời trước lúc ghi file) trước khi khởi động. V8i là COM đơn thể hiện: máy đang mở MicroStation (người
 dùng, hay một lượt đọc khác) thì DispatchEx trả về đúng tiến trình đó — phiên từ chối (MicroStationDangMo — câu báo chỉ cách tắt:
 đóng cửa sổ, hoặc bản ngầm còn sót thì ⏹ Dừng / Task Manager; người dùng chốt 29/10/2026 giữ chặn), không ẩn cửa sổ, không mở
@@ -137,31 +137,15 @@ def _tao_luc(pid):
         k32.CloseHandle(wintypes.HANDLE(h))
 
 
-def _file_pid_vung_tam_khac(pid_dir):
-    """Chế độ kho: mỗi lượt đọc chạy trong một vùng tạm mới (<gốc vùng tạm>\\<máy>\\<job>), file PID của lượt bị giết nằm ở vùng tạm
-    CŨ mà lượt sau không nhìn tới (rà soát RV-1). pid_dir nằm trong một vùng tạm → file microstation_*.pid trong các vùng tạm sót khác
-    của bước Đọc bản đồ trên máy này (bộ nào cũng được: MicroStation đơn thể hiện trên cả máy). Chế độ máy → []."""
-    try:
-        from kho import vung_tam
-        goc, f = vung_tam.goc_vung_tam().resolve(), Path(pid_dir).resolve()
-        if goc not in f.parents:
-            return []
-        from kho import ke_hoach
-        return [p for v in vung_tam.con_sot() if v.goc.resolve() not in f.parents and v.trang_thai().get('buoc') == ke_hoach.BAN_DO
-                for p in v.data.rglob('microstation_*.pid')]
-    except (ImportError, OSError):
-        return []
-
-
 def _tat_mo_coi(pid_dir):
-    """MicroStation mồ côi của lượt đọc trước trong thư mục này (chế độ kho: cả các vùng tạm sót của bước Đọc bản đồ): tiến trình mở
+    """MicroStation mồ côi của lượt đọc trước trong thư mục này: tiến trình mở
     phiên đã chết mà ustation.exe còn chạy — đóng cửa sổ giao diện / tắt máy chủ giữa lúc đọc (atexit → runner.stop = taskkill /T,
     không tới ustation do DCOM sinh; rà soát T4-209). Tắt nó trước DispatchEx, không thì lượt đọc bám vào nó (COM đơn thể hiện) và báo
     'MicroStation đang mở' dù không có cửa sổ nào. Tiến trình mở phiên còn sống (lượt đọc khác đang chạy, T9-903) thì để yên; ustation
     ra đời SAU lúc ghi file là PID tái cấp (mất điện, rồi người dùng tự mở MicroStation đúng PID cũ — RV-2): chỉ xóa file, không tắt.
     Trả về số tiến trình đã tắt."""
     n, song = 0, None
-    for f in sorted(Path(pid_dir).glob('microstation_*.pid')) + _file_pid_vung_tam_khac(pid_dir):
+    for f in sorted(Path(pid_dir).glob('microstation_*.pid')):
         try:
             so = f.read_text(encoding='utf-8').split()
             ghi_luc = f.stat().st_mtime

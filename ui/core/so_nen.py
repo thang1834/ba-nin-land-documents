@@ -197,7 +197,7 @@ def doc_tom_tat(phien):
 _LY_DO = {'PermissionError': 'sổ đang mở trong Excel — đóng Excel, lần lưu sau sẽ ghi',
           'SoDaDoi': 'sổ đang được ghi ở nơi khác — lần lưu sau sẽ ghi',
           'SoCauTrucCu': 'sổ còn cấu trúc cũ — chạy Bước 1 (Phân loại) một lần',
-          'chua_co_so': 'chưa có sổ theo dõi (Bước 1 phân loại tạo sổ)', 'kho': 'chế độ kho chưa tự đánh dấu'}
+          'chua_co_so': 'chưa có sổ theo dõi (Bước 1 phân loại tạo sổ)'}
 
 
 def cau_trang_thai(tt, tom_tat, gom_giay=GOM_GIAY):

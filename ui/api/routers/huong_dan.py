@@ -1,9 +1,8 @@
 """Trang Hỏi đáp (mã trang / url `huong_dan` giữ nguyên — 07 D.90). Phần Hỏi đáp của 07-tien-do-bao-cao-hoi-dap-quan-tri.md + "Bổ sung
 sau soát". Trang Streamlit tương ứng: ui/views/6_huong_dan.py. Nội dung và thuật toán tìm ở ui/core/huong_dan.py (dùng lại nguyên).
 
-- Miễn cả cổng kho lẫn cổng địa bàn (07 D.55): mở được khi chế độ kho chưa đăng nhập và khi chưa chọn địa bàn; không gọi kho.
-- Bản phát hành (BAN_PHAT_HANH): máy chủ KHÔNG trả 4 câu CAU_QUAN_TRI và đoạn "Máy quản trị — trang Quản trị kho" của mục 3b (07 D.56)
-  — lọc ở máy chủ, không gửi về trình duyệt.
+- Miễn cổng địa bàn (07 D.55): mở được khi chưa chọn địa bàn.
+- Bản phát hành (BAN_PHAT_HANH): máy chủ KHÔNG trả các câu CAU_QUAN_TRI (07 D.56) — lọc ở máy chủ, không gửi về trình duyệt.
 - Tìm ở máy chủ bằng đúng tim_hoi_dap (không dấu, casefold, mọi từ là chuỗi con của Markdown thô câu hỏi + trả lời — 07 B.29, D.84).
 - Hướng dẫn chi tiết trả sẵn từng mục theo khóa MUC (không cắt chuỗi ở trình duyệt); mục 3 chèn địa bàn đang chọn, chưa chọn →
   bac_ninh/viet_yen (07 D.89, A.12) — SPA tải lại khi ngữ cảnh đổi.
@@ -18,7 +17,7 @@ from api.ngu_canh import NC, nc_doc
 
 router = APIRouter(prefix='/api/hoi-dap', tags=['hoi-dap'])
 DIA_BAN_VI_DU = 'bac_ninh/viet_yen'
-_nc = nc_doc(can_dia_ban=False, can_kho=False)
+_nc = nc_doc(can_dia_ban=False)
 
 
 def _quan_tri():

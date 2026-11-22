@@ -3,12 +3,10 @@ import type { BuocThanh } from '../chung/thanh-buoc'
 
 export interface BuocNC extends BuocThanh { nhan: string; trang_thai: string | null }
 export interface NguCanhTrang {
-  che_do: 'local' | 'drive'
   dia_ban: string
-  loi_kho: string
   buoc?: BuocNC[]
   // Excel
-  /** Danh sách phân loại để làm việc (phiên + TDP máy chủ tự chọn, 22/11/2026): một mục, hoặc mỗi tổ dân phố một mục; rỗng = lỗi đọc kho. */
+  /** Danh sách phân loại để làm việc (phiên + TDP máy chủ tự chọn, 22/11/2026): một mục, hoặc mỗi tổ dân phố một mục. */
   danh_sach?: { phien: string; tdp: string; co: boolean; buoc: BuocNC[] }[]
   /** tdp: mục của danh_sach trùng tên file ('' = không có). */
   tep_excel?: { ten: string; ten_hien: string; tdp: string }[]
@@ -29,7 +27,7 @@ export interface NguCanhTrang {
   buoc_phien?: Record<string, BuocNC[]>
   chua_chia_thon?: number
 }
-export interface KiemLenh { loi: string; canh_bao: string[]; ghi_de_buoc1: boolean; kiem_ocr: boolean; loi_kho: string }
+export interface KiemLenh { loi: string; canh_bao: string[]; ghi_de_buoc1: boolean; kiem_ocr: boolean }
 
 
 export interface OSo { nhan: string; gia_tri: number; goi_y?: string }
@@ -41,5 +39,4 @@ export interface KetQuaTaiLenHoSo {
   ho_so: string[]
   da_ocr_tu_truoc: string[]
   bo: { ten: string; ly_do: string }[]
-  loi_kho?: string
 }

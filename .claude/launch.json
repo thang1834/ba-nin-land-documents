@@ -26,15 +26,6 @@
         ".thu\\goc"
       ],
       "port": 8502
-    },
-    {
-      "name": "giao-dien-moi-kho",
-      "runtimeExecutable": "cmd",
-      "runtimeArgs": [
-        "/c",
-        "set KHO_BACKEND=drive&& set GTDD_MAY=MAY_UI&& python -X utf8 scripts/may_chu_giao_dien.py --cong 8503 --data-root .thu\\kho"
-      ],
-      "port": 8503
     }
   ]
 }
