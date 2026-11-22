@@ -426,7 +426,7 @@ def _luu_don(kh, h, db, don_id='', ma_khach='web-don-1', o_nhap=O_NHAP, **them):
             assert kh.put(f'/api/v1/dia-ban/{db.id}/tep/{sha[k]}', headers=h, content=b).status_code == 200
     return kh.post(f'/api/v1/dia-ban/{db.id}/don', headers=h, json={
         'ma_khach': ma_khach, 'ma': j['ma'], 'thon': j['thon'], 'ho_ten': j['ho_ten'], 'mau': j['mau'], 'so_thua': j['so_thua'],
-        'form': {'than': _don(), 'o_nhap': o_nhap, 'ngay_don': j['ngay']}, 'tep': sha, **them})
+        'form': {'than': _don(), 'o_nhap': o_nhap, 'ngay_don': j['ngay']}, 'tep': sha, 'don_id': don_id, **them})
 
 
 @pytest.fixture
@@ -1003,6 +1003,61 @@ def test_luu_vao_ho_so_ghi_thang_phien_ddk_da_kiem(may_khach, nv, xem, dia_ban, 
     phien.expire_all()
     dong = {d.ma_dong: d.trang_thai for d in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalars()}
     assert dong == {f'{don["ma"]}#1': 'Loại bỏ', f'{don["ma"]}#2': 'Đã kiểm'}
+
+
+def _the_cua_dong(phien):
+    from sqlalchemy import select
+    phien.expire_all()
+    d = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.trang_thai == 'Đã kiểm')).scalar_one().gia_tri
+    return d.get('I'), (d.get('J') or {}).get('ngay'), d.get('K'), d.get('L')
+
+
+def test_sua_don_dong_bao_cao_khong_mat_ngay_sinh_gioi_tinh(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien, monkeypatch):
+    """22/11/2026: mở đơn đã lưu để sửa chỉ giữ số + họ tên của thẻ nên Lưu vào hồ sơ lần sau mất cột J, K. Nay kết quả đọc thẻ giữ kèm đơn
+    (form.cccd) lúc lưu, sửa nhiều lần (không chụp lại thẻ) vẫn đủ — không đọc lại ảnh; trang không nhận ngày sinh (không tự điền Năm sinh
+    vào đơn chỉ mở xem)."""
+    from may_chu import cccd
+    o_nhap = {**O_NHAP, 'cccd': SO_GIA}
+    don_id = _phien_moi_du_anh(may_khach, nv, dia_ban)
+    don = _luu_don(may_khach, nv, dia_ban, don_id, o_nhap=o_nhap).json()
+    the = {'so': SO_GIA, 'ho_ten': TEN_GIA, 'ngay_sinh': '15/10/1980', 'gioi_tinh': 'Nam', 'dia_chi': 'Thôn 1', 'nguon': 'qr'}
+    assert phien.get(M.DonDkdd, don['id']).form['cccd'] == the
+    don = _luu_ho_so(may_khach, nv, dia_ban, don, don_id).json()
+    du = (SO_GIA, '1980-10-15', 'Nam', 'Thôn 1')
+    assert _the_cua_dong(phien) == du
+    monkeypatch.setattr(cccd, 'doc_cccd', lambda *a, **k: pytest.fail('không đọc lại thẻ'))
+    for _ in range(2):
+        mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(don['id'])}).json()
+        assert mo['phien']['cccd'] == {'so': SO_GIA, 'ho_ten': 'Nguyễn Văn Thử', 'ngay_sinh': '', 'nguon': 'da_luu'}
+        p = mo['phien']['id']
+        don = _luu_don(may_khach, nv, dia_ban, p, o_nhap=o_nhap, phien_ban=mo['phien_ban'], du_lieu={'ho_ten': f'Nguyễn Văn Sửa {_}'},
+                       thon='Hai' if _ else 'Một').json()
+        if don['trang_thai'] == 'da_chuyen':                # file đơn giả giống hệt: chỉ lần đổi thôn mới gỡ khỏi phiên
+            continue
+        don = _luu_ho_so(may_khach, nv, dia_ban, don, p).json()
+        assert don['trang_thai'] == 'da_chuyen' and _the_cua_dong(phien) == du
+    assert phien.get(M.DonDkdd, don['id']).form['cccd']['ngay_sinh'] == '15/10/1980'
+
+
+@pytest.mark.parametrize('so_the, ra', [(SO_GIA, (SO_GIA, '1980-10-15', 'Nam', 'Thôn 1')), ('001999999999', (SO_GIA, None, None, None))])
+def test_sua_don_cu_chua_giu_ket_qua_doc_thi_doc_lai_the_da_luu(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien, monkeypatch, so_the, ra):
+    """Đơn lưu trước 22/11/2026 (không có form.cccd): Lưu vào hồ sơ đọc lại hai mặt thẻ đã lưu, đúng số CCCD của đơn mới dùng; giữ kèm đơn."""
+    from may_chu import cccd
+    o_nhap = {**O_NHAP, 'cccd': SO_GIA}
+    don = _luu_don(may_khach, nv, dia_ban, _phien_moi_du_anh(may_khach, nv, dia_ban), o_nhap=o_nhap).json()
+    d = phien.get(M.DonDkdd, don['id'])
+    d.form = {k: v for k, v in d.form.items() if k != 'cccd'}
+    phien.commit()
+    mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(don['id'])}).json()
+    don = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], o_nhap=o_nhap, phien_ban=mo['phien_ban']).json()
+    phien.expire_all()
+    assert 'cccd' not in phien.get(M.DonDkdd, don['id']).form
+    monkeypatch.setattr(cccd, 'doc_cccd', lambda truoc=None, sau=None, anh_goc=(): {
+        'so': so_the, 'ho_ten': TEN_GIA, 'ngay_sinh': '15/10/1980', 'gioi_tinh': 'Nam', 'dia_chi': 'Thôn 1', 'nguon': 'qr'})
+    assert _luu_ho_so(may_khach, nv, dia_ban, don, mo['phien']['id']).status_code == 200
+    kq = _the_cua_dong(phien)
+    assert kq[:3] == ra[:3] and (kq[3] == 'Thôn 1') == (so_the == SO_GIA)
+    assert ('cccd' in phien.get(M.DonDkdd, don['id']).form) == (so_the == SO_GIA)
 
 
 def test_sua_don_da_chuyen_doi_thon_thi_doi_phien(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien):

@@ -257,7 +257,8 @@ def _xu_ly(phien, kho, kd, d):
         dk = phien.execute(select(M.DonMo).where(M.DonMo.id == d.id).with_for_update()).scalar()
         moi = {k: v for k, v in kq.items() if ((dk.anh or {}).get(k) or {}).get('sha256') == v['sha256']}
         c = p.get('cccd') or {}
-        dk.ket_qua = {**(dk.ket_qua or {}), 'anh': moi, 'cccd': {k: str(c.get(k) or '') for k in ('so', 'ho_ten', 'nguon')}}
+        # giữ cả ngày sinh, giới tính, thường trú: POST /don giữ kết quả đọc kèm đơn (form.cccd — điện thoại vẫn chỉ nhận so / ho_ten / nguon: DM.gon)
+        dk.ket_qua = {**(dk.ket_qua or {}), 'anh': moi, 'cccd': {k: str(c.get(k) or '') for k in DK.O_THE}}
         DM._sua(phien, dk)
     return p
 
@@ -701,6 +702,27 @@ def _cccd_cua(phien, request, ai, db, don_id):
     return dict(_xu_ly(phien, kho, kd, d).get('cccd') or {})
 
 
+def _du_the(phien, kho, don, cccd, so):
+    """Kết quả đọc thẻ để ghi dòng báo cáo. Đơn đã lưu mở lại để sửa thì phiên đơn chỉ có số + họ tên của ô đã lưu (mo_da_luu, nguon
+    'da_luu') → bù ngày sinh, giới tính, thường trú từ kết quả đọc giữ kèm đơn (form.cccd); không có (đơn lưu trước 22/11/2026, đơn điện
+    thoại gửi) thì đọc lại hai mặt thẻ đã lưu. Chỉ bù khi đúng số CCCD của đơn. Thẻ vừa đọc ở phiên này (qr / ocr) giữ nguyên."""
+    if cccd.get('nguon') not in (None, '', 'da_luu'):
+        return cccd
+    so = cccd.get('so') or str(so or '').strip()
+    giu = (don.form or {}).get('cccd') or {}
+    if giu.get('so') != so:
+        ids = [don.tep_truoc_id, don.tep_sau_id]
+        sha = dict(phien.execute(select(M.Tep.id, M.Tep.sha256).where(M.Tep.id.in_([i for i in ids if i]))).all())
+        try:
+            anh = [kho.mo(sha[i]).read_bytes() if i else None for i in ids]
+        except KhongCoTep:
+            return cccd
+        giu = (TN.mod('cccd').doc_cccd(*anh) if any(anh) else None) or {}
+    if not so or giu.get('so') != so:
+        return cccd
+    return {**giu, **({'ho_ten': cccd['ho_ten']} if cccd.get('ho_ten') else {})}
+
+
 @router.post('/dia-ban/{id_}/nhap-don/luu-ho-so')
 def luu_ho_so(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
     """Lưu vào hồ sơ đơn ĐKĐĐ (18/11/2026 — hộp cùng tên của trang trên máy, POST /api/nhap-don/luu-ho-so của 8501): đơn đã lưu `id` (vừa
@@ -739,7 +761,10 @@ def luu_ho_so(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai = DA
         raise LoiApi(422, 'khong_co_form', 'Nội dung form đã lưu của đơn này không đọc được — bấm Chuyển vào OCR.') from None
     kinh_gui, dia_danh, ch = _noi(phien, db)
     mau, d = _chuan_bi(than, kinh_gui, dia_danh)
-    ket = DPT.ghi_phien(phien, kho, ai, db, don, mau, d, _cccd_cua(phien, request, ai, db, vao.don_id), db.ma_xa or ch.get('ma_xa') or '')
+    cccd = _du_the(phien, kho, don, _cccd_cua(phien, request, ai, db, vao.don_id), d.get('cccd'))
+    ket = DPT.ghi_phien(phien, kho, ai, db, don, mau, d, cccd, db.ma_xa or ch.get('ma_xa') or '')
+    if cccd.get('so') and cccd.get('ngay_sinh'):
+        don.form = {**don.form, 'cccd': {k: cccd.get(k) or '' for k in DK.O_THE}}      # lần sửa sau dùng lại, không đọc lại thẻ
     luc = datetime.now(TN.GIO_VN).isoformat(timespec='seconds')
     don.trang_thai, don.chuyen = 'da_chuyen', {'luc': luc, 'tep': ket['tep'], 'nguon': 'nhap_don', 'phien': ket['phien']}
     don.phien_ban, don.sua_luc = don.phien_ban + 1, func.now()

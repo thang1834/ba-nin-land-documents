@@ -673,7 +673,7 @@ class DonMo(CoPhienBan, Base):
     """Đơn đang mở trên trang Nhập đơn của app máy tính (Nơi làm = Máy chủ trung tâm) — thay phiên đơn của máy chủ 8510 (may_chu/don.py):
     điện thoại (phiên của CÙNG người dùng, ghép bằng mã) gửi ảnh mặt trước / mặt sau CCCD và chữ ký vào đây, app máy tính tải ảnh gốc về
     xử lý (cắt thẻ, đọc QR — may_chu/don.py trên máy) rồi ghi lại kết quả để điện thoại hiện. `anh`: {loại: {tep_id, sha256, luc}} (ảnh
-    gốc mới nhất); `ket_qua`: {anh: {loại: {cat, canh_bao, sha256}}, cccd: {so, ho_ten, nguon}} do app máy tính ghi. Đơn đang mở của một
+    gốc mới nhất); `ket_qua`: {anh: {loại: {cat, canh_bao, sha256}}, cccd: {so, ho_ten, nguon — bản web thêm ngay_sinh, gioi_tinh, dia_chi}} do app máy tính ghi. Đơn đang mở của một
     người ở một địa bàn = bản chưa đóng có `mo_luc` mới nhất."""
     __tablename__ = 'don_mo'
     __table_args__ = (Index(None, 'dia_ban_id', 'nguoi_dung_id', 'mo_luc'),)
