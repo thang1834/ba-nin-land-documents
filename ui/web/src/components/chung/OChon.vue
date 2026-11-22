@@ -22,7 +22,8 @@ const props = withDefaults(defineProps<{
   khongTab?: boolean               // ô không là điểm dừng phím Tab (vẫn bấm chuột / ↑ ↓ vào được) — cột ít gõ của lưới nhiều thửa
   idO?: string                     // id của chính ô gõ — cho <label for> đứng ngoài (nhãn không bọc ô)
   luoi?: boolean                   // ô trong lưới kiểu Excel: không xổ khi vào ô, phím đổi dòng để lưới dùng
-}>(), { placeholder: '', ariaLabel: '', tuDo: true, khongTab: false, idO: '', luoi: false })
+  giuConTro?: boolean              // bấm chuột: con trỏ ở đúng chỗ bấm, không bôi đen cả ô — ô thường gõ số (CCCD), hay sửa một chữ số
+}>(), { placeholder: '', ariaLabel: '', tuDo: true, khongTab: false, idO: '', luoi: false, giuConTro: false })
 const giaTri = defineModel<string>({ default: '' })
 
 const muc = computed<MucChon[]>(() => props.items.map(x => typeof x === 'string' ? { value: x, label: x } : x))
@@ -134,7 +135,7 @@ function phim(e: KeyboardEvent) {
 }
 function vao() {
   if (!props.luoi) moDs()
-  void nextTick(() => o.value?.select())
+  if (!props.giuConTro) void nextTick(() => o.value?.select())
 }
 /** Ô lưới: bấm chuột là xổ (đang gõ dở thì xổ gợi ý theo chữ đang gõ, không bỏ chữ ấy). */
 function bam() {

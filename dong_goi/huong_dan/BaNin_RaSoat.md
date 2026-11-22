@@ -44,7 +44,7 @@ Chưa chép đúng chỗ thì trang ghi rõ thư mục cần chép vào. Thư m�
 3. Bên trái là form các ô máy đọc, bên phải là ảnh hồ sơ. So từng ô với ảnh, sai thì sửa.
    - Màu dòng cho biết nhìn vào đâu trước: **đỏ** = thiếu hoặc không quét được GCN / CCCD; **xanh lục** = GCN và thẻ không khớp,
      hoặc có chuyển nhượng / thừa kế / tặng cho; **vàng** = thiếu một ô quan trọng hoặc đọc mờ. Không màu vẫn phải đối chiếu.
-   - Ngày gõ `dd/mm/yyyy`; số CCCD đủ 12 số.
+   - Ngày gõ `dd/mm/yyyy`; số CCCD đủ 12 số — người đã chết thì chọn **Chết** ở ô *I · Số định danh / CCCD*.
 4. Cuối form chọn **Trạng thái**: *Đã kiểm* (đã đúng), hoặc *Loại bỏ* (dòng trùng người, thẻ rác). Ghi chú nếu cần.
    Bấm **Lưu** (`Ctrl+Enter`), hoặc **Lưu và sang dòng kế** (`Ctrl+Shift+Enter`). Phím `Alt+1` / `Alt+2` / `Alt+3` đặt nhanh *Chưa kiểm* / *Đã kiểm* / *Loại bỏ*.
 5. Thanh tiến độ trên trang ghi đã xong bao nhiêu dòng. **Bộ lọc** mặc định chỉ hiện dòng *Chưa kiểm*: lưu xong dòng rời

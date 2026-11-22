@@ -3,8 +3,9 @@
 // ngang trong hàng), nhãn "<chữ cột> · <tên cột>" + 🟨 khi ô tô vàng. Giá trị form là CHỮ THÔ (bản nháp do trang giữ — `nhap`); máy chủ
 // đổi kiểu khi Lưu (ô lịch D, ô J gõ / dán tự do, diện tích dấu chấm, giới tính chưa chọn = giữ, loại đất chữ hoa, C của dòng đơn).
 // Bấm / đưa tiêu điểm vào ô dữ liệu → phát `tieu-diem(cột)` (khung ảnh tới ô). Enter trong ô chữ = Lưu; Enter trong ô có danh sách gợi ý
-// chỉ nhận giá trị. Ô có gợi ý là OChon (18/11/2026 — thay <datalist> của trình duyệt: Chrome cắt chữ mục dài, người dùng: "hiển thị chưa
-// đủ nội dung nên không nhìn được để chọn"): danh sách rộng ít nhất bằng ô, mục dài tự xuống dòng, gõ tay giá trị ngoài danh sách vẫn được.
+// chỉ nhận giá trị (ô I: gõ số rồi Enter vẫn Lưu — enterI). Ô có gợi ý là OChon (18/11/2026 — thay <datalist> của trình duyệt: Chrome cắt
+// chữ mục dài, người dùng: "hiển thị chưa đủ nội dung nên không nhìn được để chọn"): danh sách rộng ít nhất bằng ô, mục dài tự xuống dòng,
+// gõ tay giá trị ngoài danh sách vẫn được.
 import { computed } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import OChon from '../chung/OChon.vue'
@@ -20,7 +21,7 @@ const nhap = defineModel<NhapForm>('nhap', { required: true })
 const emit = defineEmits<{ 'tieu-diem': [cot: string]; luu: [kieu: 'luu' | 'ke' | 'them'] }>()
 
 const COT_LOAI_DAT = ['Z', 'AE', 'AJ']
-const COT_CHON = ['X', 'R', 'M', 'N', 'AB', 'AG', 'AL']
+const COT_CHON = ['I', 'X', 'R', 'M', 'N', 'AB', 'AG', 'AL']
 const NUM = ['AA', 'AF', 'AK']
 
 const hang = computed(() => props.boCuc.map(([cot, rong]) => ({
@@ -43,6 +44,10 @@ function enter(e: KeyboardEvent) {
   if (e.isComposing || e.ctrlKey || e.metaKey || e.shiftKey) return    // ô có gợi ý (OChon) không gọi hàm này: Enter chỉ nhận giá trị (05 mục 3.6)
   e.preventDefault()
   emit('luu', 'luu')
+}
+/** Ô I (22/11/2026): gõ số CCCD hoặc chọn "Chết" — ô thường gõ số nên Enter vẫn Lưu như ô chữ; chỉ Enter nhận "Chết" thì không Lưu. */
+function enterI(e: KeyboardEvent) {
+  if (!danhSach('I').includes(nhap.value.o.I ?? '')) enter(e)          // OChon đã chốt chữ đang gõ trước khi phím nổi lên tới đây
 }
 function danJ(e: ClipboardEvent) {
   const t = e.target as HTMLInputElement
@@ -86,7 +91,8 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
                   @click.prevent="chonGioiTinh(g)">{{ g }}</button>
         </span>
         <input v-else-if="c === 'C' && dong.la_dong_don" :value="nhap.o.C" disabled :title="TOOLTIP_C" />
-        <OChon v-else-if="coGoiY(c)" v-model="nhap.o[c]" :items="danhSach(c)" :aria-label="nhan(c)" :class="{ hoa: COT_LOAI_DAT.includes(c) }" />
+        <OChon v-else-if="coGoiY(c)" v-model="nhap.o[c]" :items="danhSach(c)" :aria-label="nhan(c)" :class="{ hoa: COT_LOAI_DAT.includes(c) }"
+               :giu-con-tro="c === 'I'" @keydown.enter="c === 'I' && enterI($event)" />
         <input v-else v-model="nhap.o[c]" :inputmode="NUM.includes(c) ? 'decimal' : undefined" @keydown.enter="enter($event)" />
       </label>
     </div>
