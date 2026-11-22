@@ -1,11 +1,15 @@
 //! Module Python `banin_loi`: mỗi hàm cùng kết quả, cùng kiểu trả với hàm Python tương ứng (danh sách ở rust/crates/loi/ca/ca.py).
 //! Gọi qua scripts/loi_rust.py: TypeError (kiểu tham số không nhận), KhongChac, UnicodeEncodeError (chuỗi có surrogate lẻ) → bản Python.
 
+mod gia;
+
 use std::borrow::Cow;
 use std::collections::HashSet;
 
 use ::loi as lo;
 use lo::Loi;
+use lo::dong::{DiaBan, HaiCap};
+use lo::gia::V;
 use lo::hinh_hoc::Diem;
 use lo::ngay::{Ngay, OoNgay};
 use lo::nhan::{LoaiNhan, Ma, Nhan};
@@ -523,6 +527,208 @@ fn cau_hinh(v: &Vat<'_>) -> PyResult<lo::dia_chi::CauHinh> {
     })
 }
 
+// ---------------------------------------------------------------- dòng rà soát
+const KHOA_LOAI: [&str; 3] = ["_loai_ho_so", "C", "_ma_ho_so"];
+const KHOA_DU: [&str; 8] = ["_loai_ho_so", "_ma_ho_so", "C", "D", "I", "J", "T", "U"];
+const KHOA_XEM_LAI: [&str; 15] = [
+    "_loai_ho_so",
+    "_ma_ho_so",
+    "C",
+    "D",
+    "I",
+    "J",
+    "T",
+    "U",
+    "X",
+    "Z",
+    "AA",
+    "AE",
+    "AF",
+    "AJ",
+    "AK",
+];
+
+#[pyfunction]
+fn la_dong_ddk(row: &Vat<'_>) -> PyResult<bool> {
+    lo::quy_tac::la_dong_ddk(&gia::dong(row, &KHOA_LOAI)?).map_err(loi)
+}
+
+#[pyfunction]
+#[pyo3(signature = (ma, ngay_cap, la_don=false))]
+fn nguon_goc(ma: &Vat<'_>, ngay_cap: &Vat<'_>, la_don: bool) -> PyResult<&'static str> {
+    lo::quy_tac::nguon_goc(&gia::vao(ma)?, &gia::vao(ngay_cap)?, la_don).map_err(loi)
+}
+
+#[pyfunction]
+#[pyo3(signature = (row, giu_trong_danh_sach=false))]
+fn ap_dung_nguon_goc(row: &Vat<'_>, giu_trong_danh_sach: bool) -> PyResult<Vec<(&'static str, String, &'static str)>> {
+    let d = gia::dong(row, &["_loai_ho_so", "_ma_ho_so", "C", "D", "Z", "AB", "AE", "AG", "AJ", "AL"])?;
+    let doi = lo::quy_tac::ap_dung_nguon_goc(&d, giu_trong_danh_sach).map_err(loi)?;
+    for (cot, _, moi) in &doi {
+        row.set_item(cot, moi)?;
+    }
+    Ok(doi)
+}
+
+#[pyfunction]
+fn cot_giay_to<'py>(row: &Vat<'py>) -> PyResult<Bound<'py, PyDict>> {
+    let (bb, be) = lo::quy_tac::cot_giay_to(&gia::dong(row, &["AZ", "I"])?).map_err(loi)?;
+    let d = PyDict::new(row.py());
+    d.set_item("BB", bb)?;
+    d.set_item("BE", be)?;
+    Ok(d)
+}
+
+#[pyfunction]
+fn cot_bat_buoc<'py>(row: &Vat<'py>) -> PyResult<Bound<'py, PyTuple>> {
+    PyTuple::new(row.py(), lo::quy_tac::cot_bat_buoc(&gia::dong(row, &KHOA_LOAI)?).map_err(loi)?)
+}
+
+#[pyfunction]
+fn ly_do_xem_lai(row: &Vat<'_>) -> PyResult<Vec<String>> {
+    lo::quy_tac::ly_do_xem_lai(&gia::dong(row, &KHOA_XEM_LAI)?).map_err(loi)
+}
+
+#[pyfunction]
+fn classify(row: &Vat<'_>) -> PyResult<String> {
+    lo::quy_tac::classify(&gia::dong(row, &KHOA_DU)?).map_err(loi)
+}
+
+/// ma_xa: kết quả của dia_chi.ma_xa cho địa chỉ dòng này.
+#[pyfunction]
+#[pyo3(signature = (row, ma_xa, bang, don_vi=None))]
+fn ap_dung_dia_chi_bddc<'py>(row: &Vat<'py>, ma_xa: &str, bang: &Vat<'py>, don_vi: Option<&str>) -> PyResult<Vat<'py>> {
+    let V::Tu(mut d) = gia::vao(row)? else {
+        return Err(PyTypeError::new_err("dòng không phải dict"));
+    };
+    let bang = bang_quy_doi(bang)?;
+    lo::quy_tac::ap_dung_dia_chi_bddc(&mut d, &|_| Ok(ma_xa.to_string()), bang.as_ref(), don_vi).map_err(loi)?;
+    for (k, v) in &d.0 {
+        row.set_item(k.as_ref(), gia::ra(row.py(), v)?)?;
+    }
+    Ok(row.clone())
+}
+
+// ---------------------------------------------------------------- đọc giấy tờ
+/// Hai số cuối năm hiện tại.
+fn nam_nay(py: Python<'_>) -> PyResult<i64> {
+    let nam: i64 = py.get_type::<PyDate>().call_method0("today")?.getattr("year")?.extract()?;
+    Ok(nam % 100)
+}
+
+fn ra_ds<'py>(py: Python<'py>, ds: Vec<V>) -> PyResult<Vat<'py>> {
+    gia::ra(py, &V::Ds(ds))
+}
+
+#[pyfunction]
+fn parse_gt_page<'py>(pr: &Vat<'py>) -> PyResult<Vat<'py>> {
+    let py = pr.py();
+    ra_ds(py, lo::the::parse_gt_page(&gia::trang(pr)?, nam_nay(py)?).map_err(loi)?)
+}
+
+/// Thẻ không có số và thẻ ghép mềm là chính các dict đưa vào như bản Python.
+#[pyfunction]
+fn merge_cards<'py>(cards: &Vat<'py>) -> PyResult<(Vat<'py>, Vec<Vat<'py>>)> {
+    let (nguoi, le, mem) = lo::the::merge_cards(&gia::vao_ds(cards)?).map_err(loi)?;
+    for i in mem {
+        cards.get_item(i)?.set_item("ghep_mem", true)?;
+    }
+    let le = le.into_iter().map(|i| cards.get_item(i)).collect::<PyResult<_>>()?;
+    Ok((ra_ds(cards.py(), nguoi)?, le))
+}
+
+#[pyfunction]
+#[pyo3(signature = (pages, ma_ho_so=""))]
+fn parse_gcn_pages<'py>(pages: &Vat<'py>, ma_ho_so: &str) -> PyResult<Vat<'py>> {
+    let trang = gia::cac_trang(pages)?;
+    gia::ra(pages.py(), &lo::gcn::parse_gcn_pages(&trang, ma_ho_so).map_err(loi)?)
+}
+
+#[pyfunction]
+fn loai_trang(text: &Vat<'_>) -> PyResult<&'static str> {
+    lo::don::loai_trang(&chi_chu(text)?).map_err(loi)
+}
+
+#[pyfunction]
+fn parse_don_pages<'py>(pages: &Vat<'py>) -> PyResult<Vat<'py>> {
+    let trang = duyet(pages)?.map(|x| gia::trang_don(&x?)).collect::<PyResult<Vec<_>>>()?;
+    gia::ra(pages.py(), &lo::don::parse_don_pages(&trang).map_err(loi)?)
+}
+
+#[pyfunction]
+fn ma_tu_don(ma_xa: &Vat<'_>, don: &Vat<'_>) -> PyResult<String> {
+    lo::don::ma_tu_don(&chi_chu(ma_xa)?, &gia::vao(don)?).map_err(loi)
+}
+
+#[pyfunction]
+#[pyo3(signature = (ma, don, persons, orphans, files, ma_xa, so_trang=""))]
+fn build_rows_don<'py>(
+    ma: &str,
+    don: &Vat<'py>,
+    persons: &Vat<'py>,
+    orphans: &Vat<'py>,
+    files: &Vat<'py>,
+    ma_xa: &Vat<'py>,
+    so_trang: &str,
+) -> PyResult<(Vat<'py>, Vec<String>)> {
+    let orphans = if orphans.is_none() { Vec::new() } else { gia::vao_ds(orphans)? };
+    let (rows, issues) = lo::don::build_rows_don(
+        ma,
+        &gia::vao(don)?,
+        &gia::vao_ds(persons)?,
+        &orphans,
+        &gia::vao(files)?,
+        &chi_chu(ma_xa)?,
+        so_trang,
+    )
+    .map_err(loi)?;
+    Ok((ra_ds(don.py(), rows)?, issues))
+}
+
+/// ma_xa, hai_cap: hàm của ocr.dia_chi; bang: bảng quy đổi tờ; don_vi: thôn / tổ của phiên.
+#[pyfunction]
+#[pyo3(signature = (ma_ho_so, gt_persons, gt_orphans, cert, files, ma_xa, hai_cap, bang, don_vi=None))]
+#[allow(clippy::too_many_arguments)]
+fn build_rows<'py>(
+    ma_ho_so: &str,
+    gt_persons: &Vat<'py>,
+    gt_orphans: &Vat<'py>,
+    cert: &Vat<'py>,
+    files: &Vat<'py>,
+    ma_xa: &Vat<'py>,
+    hai_cap: &Vat<'py>,
+    bang: &Vat<'py>,
+    don_vi: Option<&str>,
+) -> PyResult<(Vat<'py>, Vec<String>)> {
+    let hong = |_: PyErr| Loi::KhongChac("hàm địa chỉ của Python ném lỗi");
+    let goi_hai_cap = |s: &str| -> PyResult<HaiCap> {
+        let d = hai_cap.call1((s,))?;
+        Ok(HaiCap {
+            x: d.get_item("X")?.extract()?,
+            ok: d.get_item("ok")?.extract()?,
+            ly_do: d.get_item("ly_do")?.extract()?,
+        })
+    };
+    let bang = bang_quy_doi(bang)?;
+    let db = DiaBan {
+        ma_xa: &|s| ma_xa.call1((s,)).and_then(|x| x.extract()).map_err(hong),
+        hai_cap: &|s| goi_hai_cap(s).map_err(hong),
+        bang: bang.as_ref(),
+        don_vi,
+    };
+    let cert = if cert.is_truthy()? { Some(gia::vao(cert)?) } else { None };
+    let (rows, issues) = lo::dong::build_rows(
+        ma_ho_so,
+        &gia::vao_ds(gt_persons)?,
+        &gia::vao_ds(gt_orphans)?,
+        cert.as_ref(),
+        &gia::vao(files)?,
+        &db,
+    )
+    .map_err(loi)?;
+    Ok((ra_ds(files.py(), rows)?, issues))
+}
+
 // ---------------------------------------------------------------- nhãn bản đồ
 #[pyfunction]
 #[pyo3(signature = (s, mac_dinh=None))]
@@ -749,6 +955,22 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
         noi_dau_mut,
         tach_giao_cat,
         dung_da_giac,
+        la_dong_ddk,
+        nguon_goc,
+        ap_dung_nguon_goc,
+        cot_giay_to,
+        cot_bat_buoc,
+        ly_do_xem_lai,
+        classify,
+        ap_dung_dia_chi_bddc,
+        parse_gt_page,
+        merge_cards,
+        parse_gcn_pages,
+        loai_trang,
+        parse_don_pages,
+        ma_tu_don,
+        build_rows_don,
+        build_rows,
     );
     Ok(())
 }

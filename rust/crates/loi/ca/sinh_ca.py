@@ -1,4 +1,4 @@
-"""Sinh ca biên và ca ngẫu nhiên cho lõi Rust bằng bản Python (dữ liệu bịa) — cách dùng, cách mã hóa ở ca.py.
+"""Sinh ca biên và ca ngẫu nhiên cho lõi Rust bằng bản Python (dữ liệu bịa; trang giấy tờ lấy từ thu.json) — cách dùng, cách mã hóa ở ca.py.
 
     python -X utf8 rust/crates/loi/ca/sinh_ca.py            # → sinh.json, bang_dia_chi.json
     python -X utf8 rust/crates/loi/ca/sinh_ca.py loc        # bỏ khỏi thu.json ca phụ thuộc ngữ cảnh riêng của một test (chạy lại không ra như cũ)
@@ -9,6 +9,7 @@ import math
 import random
 import sys
 import unicodedata
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -172,6 +173,145 @@ def ca_hinh(them, rd):
         them('dung_da_giac', [[(0.0, 0.0), (lon, 1.0)]], False)
 
 
+# chèn vào chữ trang giả: ký tự ngoài ASCII, NFD, khoảng trắng lạ, nhãn và đoạn câu mà mẫu đọc giấy tờ tìm
+CHEN = ['|', '\n', ' ', '\t', '.', ',', '1', '09', 'a\u0301', '²', '٣', 'Đ', 'ſ', 'ng', ':', '+', ' và ', '(', ')', '/', '-', '–', '\xa0', 'İ', 'Ông ', 'bà ',
+        'số ', '[không đọc được]', ' | ', '\r', '\u2028', 'Sinh năm: 19', 'CCCD ', '\x1c', 'ﬁ', '\nTại: Xã B', '\nThôn A', 'Hộ gia đình: Ông ', ' cho ', 'tặng cho ',
+        'Sơ đồ thửa đất\n32\n100,5\n', 'Số vào sổ cấp GCN: CH 00012\n', 'ngày 1 tháng 2 năm 2012', 'Thửa đất số: 5\n', 'Những thay đổi sau khi cấp\n']
+
+
+# trang GCN giả thêm vào trang thu từ bộ test: (chữ trang, lượt đọc lại dòng viết tay)
+GCN_MAU = [
+    ('GIẤY CHỨNG NHẬN\nSố phát hành: CV 300012\nÔng: Nguyễn Văn Giả Sinh năm: 1962 CMND số 120000019\nĐịa chỉ thường trú: Thôn Triệu, xã Đan Hội\n'
+     'Thửa đất số: 32; Tờ bản đồ số: 3\nDiện tích: 100,5 m²\nMục đích sử dụng: Đất ở tại nông thôn\nThời hạn sử dụng: Lâu dài\n'
+     'Số vào sổ cấp GCN: CH 00012\nBắc Giang, ngày 02 tháng 11 năm 2012\nIII. Sơ đồ thửa đất\n33\n94.0\n128,5\n',
+     'ngày 03 tháng 11 năm 2012\nSố vào sổ cấp GCN: CH 00013'),
+    ('Thửa đất số: 1\nTờ bản đồ số: 2\nSố vào sổ cấp giấy chứng nhận QSDĐ số ...00006... QSDĐ/2136\n', 'Ngày .. 28. . tháng . . 10. năm .. 20 03\nvào sổ CN. 1.0.02'),
+    ('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nHộ ông (bà): Tống Văn Tra + Vũ Thị Nháp và Lê Giả Sinh năm: 1954\nThôn Trung\nTại: Thị Trấn Bích Động\n'
+     'Huyện Việt Yên\nTỉnh Bắc Giang\nĐược quyền sử dụng ( 1.407,4 ) m² đất\n'
+     'Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm\n| | 300 | T | Lâu dài | Tờ 114 TH 59 + 60\n'
+     '| | 12a | Vườn | Lâu dài |\nKiệu Đông 68 | - 32 | 40 | RT.S | 2043 |\nThôn Triệu | | 5 | XYZ | Lâu Dài |\nNgày 28 tháng [không đọc được] năm 2003', ''),
+    ('c. Loại đất: Đất ở tại đô thị 300,0m²; Đất trồng cây lâu năm 256,1m²; Đất nuôi trồng thủy sản 20,0m²; Đất rừng 7,5m²\n'
+     'd. Mục đích sử dụng: Đất ở đô thị (ODT): 100 m². Đất trồng cây lâu năm (CLN): 281 m².\nMảnh trích đo số 09-2016\nThửa đất số: 152a\n'
+     'Hộ gia đình: Ông Lê Văn A Sinh ngày 02/11/1974 và vợ là Bà: Ngô Thị B CCCD: 0240 8900 0023\nĐịa chỉ thửa đất: Thôn Giếng, xã Khám Lạng.\n', ''),
+    ('Ông Trịnh Văn Giả\nBà Lê Thị Mượn\nThửa đất số: 5\nNhững thay đổi sau khi cấp Giấy chứng nhận\n'
+     '01/02/2015 Đính chính nội dung họ tên của ông Trịnh Văn Giả có sai sót, đính chính lại là: ông Trịnh Xuân Giả\n'
+     '03/04/2016 Nội dung tên đệm, nay đính chính lại là Hoàng Thị Khác\n'
+     '05/06/2017 Số giấy tờ của bà Lê Thị Mượn có sai sót, được đính chính lại là số giấy tờ: 037157000004\n'
+     '07/08/2018 Tặng cho quyền sử dụng đất cho ông Trần Văn Nhận (SN 1980), CCCD số 024080000001, Địa chỉ thường trú: thôn Triệu, xã Đan Hội; theo hồ sơ 12\n'
+     'Người được cấp Giấy chứng nhận không được sửa chữa\n', ''),
+    ('Bà Lê Thị Mượn\nNhững thay đổi sau khi cấp\nChuyển nhượng cho ông Phạm Văn Mua, sinh năm 1975 | PHÓ GIÁM ĐỐC | và vợ là bà Vũ Thị Hà, địa chỉ tại thôn Bưởi\n'
+     'Giảm diện tích 45 m2 do chuyển nhượng thửa 11 cho ông Đỗ Văn D. Diện tích còn lại 10\n', ''),
+    ('Hộ bà Ngô Thị X\nNhững thay đổi sau khi cấp\n2/3/2010 Nay thuộc quyền sử dụng của ông Ngô Văn Y và bà Ngô Thị X do nhận thỏa thuận phân chia QSD đất chung\n', ''),
+]
+
+
+def pha(t, rd):
+    """Chữ trang giả bị làm hỏng ngẫu nhiên."""
+    for _ in range(rd.choice([1, 1, 2, 4])):
+        k, i = rd.randrange(7), rd.randrange(len(t) + 1)
+        j = min(len(t), i + rd.choice([1, 2, 5, 20, 80]))
+        if k == 0:
+            t = t[:i] + t[j:]
+        elif k in (1, 2):
+            t = t[:i] + rd.choice(CHEN) + t[i:]
+        elif k == 3:
+            t = t[:i] + t[i:j].swapcase() + t[j:]
+        elif k == 4:
+            d = t.split('\n')
+            d.insert(rd.randrange(len(d) + 1), rd.choice(d))
+            t = '\n'.join(d)
+        elif k == 5:
+            t = t[:i] + unicodedata.normalize('NFD', t[i:j]) + t[j:]
+        else:
+            t = t[:i] + ''.join(rd.sample(t[i:j], j - i)) + t[j:]
+    return t
+
+
+def ca_giay(them, rd):
+    """Trang giấy tờ giả: lấy trang thu từ bộ test (thu.json) rồi làm hỏng chữ; chạy tiếp cả luồng tới dòng BIEU 01."""
+    thu = json.loads((C.DAY / 'thu.json').read_text(encoding='utf-8'))
+    goc = {ten: [C.giai_ma(v) for v, _ in thu[ten]] for ten in C.DOC_TRANG}
+
+    goc['parse_gcn_pages'] += [[[{'file': 'a-GCN.pdf', 'page': 1, 'status': 'ok', 'text': t, **({'text_focus': f} if f else {})}], 'CV 300012'] for t, f in GCN_MAU]
+    for v in goc['parse_gcn_pages'][-len(GCN_MAU):]:
+        them('parse_gcn_pages', *v)
+        them('build_rows', 'CV 300012', [], [], C.goi_goc('parse_gcn_pages', v), {'GCN': ['a.pdf']}, {}, {}, QUY_DOI_CAM_LY, None)
+
+    def trang(d):
+        d = {**d, 'text': pha(d.get('text', ''), rd)}
+        if rd.random() < .7:
+            d.pop('words', None), d.pop('offsets', None)
+        if rd.random() < .15:
+            d['alt'] = {'file': d['file'], 'page': d['page'], 'status': 'ok', 'text': pha(d['text'], rd)}
+        if rd.random() < .2:
+            d['text_focus'] = pha(d.get('text_focus') or d['text'][-300:], rd)
+        return d
+
+    def chep(v):
+        return C.giai_ma(C.ma_hoa(v))
+
+    def mot_gt():
+        while True:
+            d = trang(rd.choice(goc['parse_gt_page'])[0])
+            the = C.goi_goc('parse_gt_page', [d])
+            nam = [getattr((c.get('mrz') or {}).get('ngay_sinh'), 'year', 0) for c in the]
+            if not any(1926 <= n <= 1960 for n in nam):          # năm sinh MRZ 2 số: kết quả tùy năm hiện tại
+                return d, the
+
+    def mot_gcn():
+        ds, *con = rd.choice(goc['parse_gcn_pages'])
+        return [[trang(d) for d in ds], *con]
+
+    def dong(rows):
+        for r in rows:
+            r = {k: v for k, v in r.items() if k not in ('_issues', '_fields_src')}
+            for k in rd.sample(['C', 'D', 'I', 'J', 'T', 'U', 'V', 'W', 'X', 'Z', 'AA', 'AB', 'AE', 'AF', 'AG', 'AZ', '_ma_ho_so'], 4):
+                r[k] = rd.choice(['', None, '1962', '12a', 'ONT', 'x ', 100.5, 'CHUACOGIAY_07519_1_2', '012345678901', date(2005, 1, 2), '05/06/2011',
+                                  'Nhà nước giao đất để quản lý', 'Thôn Triệu, xã Đan Hội', 0])
+            for ten in ('la_dong_ddk', 'cot_bat_buoc', 'cot_giay_to', 'ly_do_xem_lai', 'classify'):
+                them(ten, r)
+            them('ap_dung_nguon_goc', r, rd.random() < .5)
+            them('ap_dung_dia_chi_bddc', r, rd.choice(['', '07519']), rd.choice([None, QUY_DOI_CAM_LY, QUY_DOI_VIET_YEN]), rd.choice([None, 'An Đức']))
+
+    for _ in range(170):
+        v = mot_gcn()
+        them('parse_gcn_pages', *v)
+        them('loai_trang', v[0][0]['text'] if v[0] else '')
+    for _ in range(90):
+        d, _ = mot_gt()
+        them('parse_gt_page', d)
+        them('loai_trang', d['text'])
+    for _ in range(45):
+        ds, = rd.choice(goc['parse_don_pages'])
+        them('parse_don_pages', [trang(d) for d in ds])
+    for i in range(60):
+        the = [c for _ in range(rd.randint(0, 3)) for c in mot_gt()[1]]
+        if rd.random() < .4:
+            the += chep(the[:1])
+        them('merge_cards', the)
+        nguoi, le = C.goi_goc('merge_cards', [chep(the)])
+        files = {'GCN': ['a-GCN.pdf', 'b.pdf'][:rd.randint(0, 2)], 'GT': ['a-GT.pdf'], '_gt_pages': len(the)}
+        if i % 3:
+            cert = C.goi_goc('parse_gcn_pages', mot_gcn()) if rd.random() < .9 else None
+            if cert and nguoi and cert['chu'] and rd.random() < .6:                 # cho thẻ khớp chủ
+                nguoi[0]['ho_ten']['value'] = rd.choice(cert['chu'])['value'].upper()
+            hc = {p['thuong_tru']['value']: {'X': 'Thôn An Đức, Xã Cẩm Lý', 'ok': rd.random() < .5, 'ly_do': 'địa chỉ không ghi thôn'} for p in nguoi}
+            vao = ['CV 300012', nguoi, le, chep(cert), files, {'': '07519'}, hc, rd.choice([None, QUY_DOI_CAM_LY]), rd.choice([None, 'An Đức'])]
+            ten = 'build_rows'
+        else:
+            don = C.goi_goc('parse_don_pages', [[trang(d) for d in rd.choice(goc['parse_don_pages'])[0]]])
+            if nguoi and rd.random() < .6:
+                don['ho_ten']['value'] = nguoi[0]['ho_ten']['value']
+            vao, ten = ['CHUACOGIAY_07519_1_2', don, nguoi, le, files, rd.choice(['', '07519']), rd.choice(['', '2 / 1'])], 'build_rows_don'
+            them('ma_tu_don', '07519', don)
+        them(ten, *vao)
+        dong(C.goi_goc(ten, chep(vao))[0])
+    for ma in ('ONT', ' odt ', 'CLN', '', None, 5):
+        for d in (None, '', date(2009, 12, 9), date(2009, 12, 10), '10/12/2009', '2009-12-09', '2009', 1999):
+            them('nguon_goc', ma, d, False)
+            them('nguon_goc', ma, d, True)
+
+
 def chay(ten, vao):
     """[vào, ra] hoặc None khi bản Python không nhận đầu vào này, hay kết quả tùy hệ điều hành (đường dẫn kiểu Windows)."""
     if ten == 'tdp_tu_ten_file' and set(str(vao[0])) & {'\\', ':'} or 'pytest-of-' in json.dumps(vao):
@@ -196,6 +336,7 @@ def sinh():
     ca_chu(them, rd)
     ca_to(them)
     ca_hinh(them, rd)
+    ca_giay(them, rd)
     ra = {ten: [c for c in (chay(ten, v) for v in ds.values()) if c] for ten, ds in vao.items()}
     C.ghi_ca('sinh.json', ra)
     so = sum(map(len, ra.values()))

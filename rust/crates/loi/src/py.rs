@@ -48,6 +48,23 @@ pub fn cac_tu(s: &str) -> impl Iterator<Item = &str> {
     s.split(la_trang).filter(|t| !t.is_empty())
 }
 
+/// `s.splitlines()`
+pub fn cac_dong(s: &str) -> impl Iterator<Item = &str> {
+    let ngat = |c: char| matches!(c, '\n'..='\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}');
+    let mut con = s;
+    std::iter::from_fn(move || {
+        if con.is_empty() {
+            return None;
+        }
+        let Some((i, c)) = con.char_indices().find(|x| ngat(x.1)) else {
+            return Some(std::mem::take(&mut con));
+        };
+        let (dong, sau) = (con.get(..i)?, con.get(i..)?);
+        con = sau.strip_prefix("\r\n").or_else(|| sau.strip_prefix(c))?;
+        Some(dong)
+    })
+}
+
 /// `' '.join(s.split())`
 pub fn noi_tu(s: &str) -> String {
     let mut ra = String::with_capacity(s.len());
@@ -217,6 +234,65 @@ pub fn repr(f: f64) -> String {
         return if t.contains('.') { t } else { t + ".0" };
     }
     format!("{so}e{}{:02}", if mu < 0 { '-' } else { '+' }, mu.abs())
+}
+
+/// `round(x, n)` của float
+pub fn lam_tron(x: f64, n: usize) -> f64 {
+    format!("{x:.n$}").parse().unwrap_or(x)
+}
+
+/// `f'{x:g}'`
+pub fn dang_g(x: f64) -> String {
+    if x == 0.0 || !x.is_finite() {
+        let t = repr(x);
+        return t.strip_suffix(".0").unwrap_or(&t).to_string();
+    }
+    let s = format!("{x:.5e}");
+    let (so, mu) = s.split_once('e').unwrap_or((&s, "0"));
+    let mu: i32 = mu.parse().unwrap_or(0);
+    let gon = |t: &str| {
+        let t = if t.contains('.') { t.trim_end_matches('0') } else { t };
+        t.trim_end_matches('.').to_string()
+    };
+    if (-4..6).contains(&mu) {
+        return gon(&format!("{x:.*}", usize::try_from(5 - mu).unwrap_or(0)));
+    }
+    format!("{}e{}{:02}", gon(so), if mu < 0 { '-' } else { '+' }, mu.abs())
+}
+
+/// `repr(s)` của chuỗi
+fn repr_chu(s: &str) -> String {
+    let nhay = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
+    let mut ra = String::from(nhay);
+    for c in s.chars() {
+        let m = u32::from(c);
+        match c {
+            '\\' => ra.push_str("\\\\"),
+            '\n' => ra.push_str("\\n"),
+            '\r' => ra.push_str("\\r"),
+            '\t' => ra.push_str("\\t"),
+            _ if c == nhay => ra.extend(['\\', c]),
+            _ if c == ' ' || in_duoc(c) => ra.push(c),
+            _ if m <= 0xff => ra += &format!("\\x{m:02x}"),
+            _ if m <= 0xffff => ra += &format!("\\u{m:04x}"),
+            _ => ra += &format!("\\U{m:08x}"),
+        }
+    }
+    ra.push(nhay);
+    ra
+}
+
+/// `c.isprintable()`
+fn in_duoc(c: char) -> bool {
+    !matches!(
+        c.general_category_group(),
+        GeneralCategoryGroup::Other | GeneralCategoryGroup::Separator
+    )
+}
+
+/// `repr(ds)` của danh sách chuỗi
+pub fn repr_ds<S: AsRef<str>>(ds: &[S]) -> String {
+    format!("[{}]", ds.iter().map(|s| repr_chu(s.as_ref())).collect::<Vec<_>>().join(", "))
 }
 
 /// `float(s)`; None = ValueError. Nhận như Python: khoảng trắng hai đầu, "1_000", "inf", "nan", chữ số mọi bộ.

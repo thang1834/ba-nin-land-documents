@@ -111,7 +111,7 @@ pub fn digits_close(a: &str, b: &str) -> bool {
 }
 
 pub const TIEN_TO: &str = "CHUACOGIAY";
-const MA_TAM_TIEN_TO: &str = "DDK_CHUA_RO_";
+pub const MA_TAM_TIEN_TO: &str = "DDK_CHUA_RO_";
 re!(MA, r"^CHUACOGIAY_(\d{5})_(\d{1,5}[a-zA-Z]?)_(\d{1,5}[a-zA-Z]?)(?:~*\(\d+\))?$");
 
 /// `don_dkdd.ma_ho_so`
@@ -208,13 +208,26 @@ fn ma_dung_rieng(s: &str) -> Option<&str> {
         .find(|t| (2..=4).contains(&t.len()) && t.chars().all(|c| c.is_ascii_uppercase()))
 }
 
+fn dong_ke(c: char) -> bool {
+    py::la_trang(c) || ".·…_-".contains(c)
+}
+
+/// `don_dkdd._sach`: bỏ chấm dòng kẻ ở cuối
+pub(crate) fn sach(s: &str) -> String {
+    let s = py::noi_tu(s);
+    py::cat_chu(s.trim_end_matches(dong_ke), " ,;:").to_string()
+}
+
+/// `don_dkdd._trong`: giá trị in là dòng kẻ chấm / trống → ''
+pub(crate) fn chu_in(s: &str) -> String {
+    let s = sach(s);
+    if s.chars().all(dong_ke) { String::new() } else { s }
+}
+
 /// `don_dkdd.ma_loai_dat`: 'Đất ở (ONT)' → 'ONT', 'Lúa nước' → 'LUC'…
 pub fn ma_loai_dat_don(raw: &str) -> String {
-    // _sach + _trong: bỏ dòng kẻ chấm ở cuối
-    let s = py::noi_tu(raw);
-    let s = s.trim_end_matches(|c| py::la_trang(c) || ".·…_-".contains(c));
-    let s = py::cat_chu(s, " ,;:");
-    if s.chars().all(|c| py::la_trang(c) || ".·…_-".contains(c)) {
+    let s = &chu_in(raw)[..];
+    if s.is_empty() {
         return String::new();
     }
     if let Some(m) = NGOAC.captures(s).and_then(|m| m.get(1)) {

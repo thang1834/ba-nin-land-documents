@@ -81,7 +81,7 @@ pub fn tam(pts: &[Diem]) -> Kq<Diem> {
 }
 
 /// `sum()` số thực của Python ≥ 3.12.
-fn cong_bu(ds: impl Iterator<Item = f64>) -> f64 {
+pub(crate) fn cong_bu(ds: impl Iterator<Item = f64>) -> f64 {
     let (mut tong, mut bu) = (0.0_f64, 0.0);
     for x in ds {
         let t = tong + x;
