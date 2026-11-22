@@ -178,20 +178,6 @@ def test_doc_lai_cho_so_moi_ngay_va_tinh_mot_lan(gia, may, monkeypatch):
     assert dem == ['t/p']
 
 
-def test_che_do_kho_tu_choi_khong_cham_kho(gia, may, dv, monkeypatch, dia_ban_tam):
-    """D.29, B.17: chế độ kho → mọi endpoint 409 chi_che_do_may, 0 lời gọi kho, không ghi mốc."""
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-
-    def cam(*a, **k):
-        raise AssertionError('không được gọi kho')
-    monkeypatch.setattr(dv.kho, 'ds_dia_ban', cam)
-    monkeypatch.setattr(dv.kho, 'trang_thai', cam)
-    for m, u in (('get', 'dia-ban'), ('get', 'tong-quan'), ('get', 'theo-thoi-gian'), ('post', 'moc')):
-        r = getattr(may, m)(f'{URL}/{u}')
-        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may' and r.json()['loi'].startswith('Trang Tiến độ chưa dùng được'), u
-    assert not TD.thu_muc_moc(gia).exists()
-
-
 def test_moc_ngu_canh_lech_va_khoa(gia, may, may_khac, dv, dia_ban_tam):
     """[Chung] D.31: tab cũ (ngữ cảnh lệch) → 409, không ghi mốc; thiếu header → 422; tab khác đang chụp → 423."""
     cfg = dia_ban_tam

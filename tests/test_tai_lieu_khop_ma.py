@@ -115,6 +115,9 @@ def test_co_argparse_cua_tung_script_co_trong_tai_lieu():
 CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--help': 'cờ có sẵn của argparse',
     '--khong-ocr': 'cờ dong_goi.py đã bỏ 16/11/2026 (gói mặc định không kèm OCR) — tài liệu nhắc để nói về gói loại BaNin_KhongOCR cũ',
+    '--che-do': 'cờ dong_goi.py đã bỏ 22/11/2026 cùng chế độ kho Drive — docs/dong-goi.md, bảng mốc docs/bao-tri.md còn nhắc',
+    '--tham-gia': 'cờ đã bỏ (29/10/2026) — bảng mốc docs/bao-tri.md còn nhắc',
+    '--gui-thu': 'cờ của kho_chia_se.py, gỡ 22/11/2026 — bảng mốc docs/bao-tri.md còn nhắc',
     '--trang-thai': 'xuat_ban_do_ngam.py đọc sys.argv tay (không argparse); kho_dang_nhap có --trang-thai thật',
     '--dung': 'xuat_ban_do_ngam.py đọc sys.argv tay (không argparse)',
     '--module': 'tham số Nuitka trong docs/dong-goi.md',
@@ -254,7 +257,6 @@ NHAN_KHONG_PHAI_CHU_UI = {
     '＋': 'nút chỉ có biểu tượng (ui/app.py: button("", icon=":material/add:", help="Thêm địa bàn"))',
     '🗑': 'nút chỉ có biểu tượng (3_ra_soat_ocr.py: popover("🗑", help="Xóa hẳn dòng…")) — _chuan_nhan bỏ biểu tượng đầu nhãn',
     '📎': 'nút chỉ có biểu tượng (chay_buoc._tai_len_ho_so: popover("", icon=":material/attach_file:", help="Tải lên hồ sơ đơn vị …"))',
-    'đăng xuất': 'nút chỉ có biểu tượng mũi tên ra ở khối Kho Drive',
     'Upload': 'nút có sẵn của ô tải file Streamlit, chữ cố định không dịch được',
     'GCN': 'nút thanh công cụ khung ảnh dựng trong JS (ui/core/image_viewer.py) từ loại trang',
     'GT (thẻ)': 'như GCN',
@@ -263,7 +265,6 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'cài đặt': 'nút biểu tượng bánh răng trên bản đồ (title "Cài đặt bản đồ (S)")',
     'Lớp': 'nút biểu tượng ▣ trên bản đồ (title "Lớp bản đồ (L)")',
     'Bảng thửa': 'nút biểu tượng trên bản đồ (title "Bảng thửa bên phải…")',
-    'yêu cầu địa bàn mới': 'tiêu đề khối dạng f"**{n} yêu cầu địa bàn mới**" (8_quan_tri_kho.py)',
     'Nâng cao → Đi tới …': 'nút trên trang cảnh báo của Google khi đăng nhập (không phải của app)',
     'Bảo mật → Ứng dụng bên thứ ba có quyền truy cập': 'mục trong tài khoản Google của người dùng (mất máy), không phải của app',
     'API Keys': 'mục trên dashboard của 9router (tạo khóa OCR), không phải của app',
@@ -314,7 +315,7 @@ def test_bo_so_khop_nhan_bat_duoc_nhan_sai():
     đồ) khớp; nhãn bịa / nhãn cũ đã bỏ / nhãn bị cắt giữa không khớp."""
     nhan = _nhan_ui()
     for that in ('Lưu vào sổ theo dõi', '▶ Cập nhật hôm nay', 'Lần đọc bản đồ', 'Số tờ', 'Bộ lọc',
-                 'Gửi yêu cầu cho quản trị', '⬆ Đẩy tiếp lên kho', 'Hướng dẫn chi tiết', '↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng',
+                 'Hướng dẫn chi tiết', '↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng',
                  '⬇ Tải file báo cáo', 'Bỏ bộ, dời .dgn sang _cu_', 'Đọc 5 file cần đọc', 'Đặt bộ chính', 'Thuộc xã cũ', 'Cách xem',
                  'Đọc bản đồ xong', 'Lưu số nhập tay'):
         assert _co_nhan(that, nhan), that
@@ -333,10 +334,9 @@ def test_bo_so_khop_nhan_bat_duoc_nhan_sai():
 def _env_con(tmp_path):
     """Môi trường tiến trình con: kho local, dữ liệu tạm (máy dev có thể đặt KHO_BACKEND=drive ở mức user)."""
     env = {k: v for k, v in os.environ.items()
-           if k not in ('NINE_ROUTER_API_KEY', 'GTDD_KHO_VIEC', 'GTDD_KHO_VAI', 'GTDD_TDP', 'GTDD_PYTHON', 'GTDD_DIA_BAN')}
+           if k not in ('NINE_ROUTER_API_KEY', 'GTDD_TDP', 'GTDD_PYTHON', 'GTDD_DIA_BAN')}
     (tmp_path / 'data').mkdir(exist_ok=True)
-    (tmp_path / 'kho_tam').mkdir(exist_ok=True)
-    env.update({'KHO_BACKEND': 'local', 'GTDD_DATA_ROOT': str(tmp_path / 'data'), 'GTDD_KHO_TAM': str(tmp_path / 'kho_tam'),
+    env.update({'KHO_BACKEND': 'local', 'GTDD_DATA_ROOT': str(tmp_path / 'data'),
                 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8'})
     return env
 
@@ -394,7 +394,6 @@ MUC_HUONG_DAN = {
     'tong_quan': (['## 1. Công cụ làm gì', '## 5. Luồng hồ sơ quét'], False),
     'chuan_bi': (['**Quét và đặt tên file thế nào?**'], False),
     'thu_muc': (['## 3. Thư mục — đặt gì ở đâu'], False),
-    'kho': (['## 2c. Kho dữ liệu chung (Google Drive)'], True),
     'buoc_0_4': (['### Bước 4 — OCR hồ sơ'], False),
     'ra_soat': (['### Rà soát kết quả OCR'], True),
     'quy_tac': (['### Rà soát kết quả OCR'], False),
@@ -695,7 +694,7 @@ def test_chu_thich_gitignore_khong_nhac_thu_da_bo():
     """.gitignore không tả .secrets/ là 'khóa API giao diện web ghi' — giao diện bỏ ô nhập khóa từ 23/10/2026 (docs/cai-dat.md); nay
     .secrets/ chứa khoa_api.env do quản trị tạo tay và file Google (T10-208). Chú thích nêu được tên mọi file .secrets/ trong
     scripts/config.py (google_client.json, token google_token_*.dpapi — trước ghi 'google_*.json', sót token .dpapi; rà soát C3).
-    Đọc mã nguồn config.py, không đọc config đã nạp: conftest đổi KHO_TOKEN_FILES sang thư mục tạm."""
+    Đọc mã nguồn config.py, không đọc config đã nạp: conftest đổi KHO_TOKEN_FILE sang thư mục tạm."""
     from fnmatch import fnmatch
     gi = (ROOT / '.gitignore').read_text(encoding='utf-8')
     assert 'giao diện web ghi' not in gi
@@ -703,6 +702,6 @@ def test_chu_thich_gitignore_khong_nhac_thu_da_bo():
     chu_thich = next(ln for ln in gi.splitlines() if ln.startswith('#') and '.secrets/' in ln)
     mau = re.findall(r'[\w*]+\.(?:env|json|dpapi)', chu_thich)
     ten = re.findall(r"'\.secrets' / '([^']+)'", (ROOT / 'scripts' / 'config.py').read_text(encoding='utf-8'))
-    assert len(ten) >= 4, f'scripts/config.py không còn nêu file .secrets/ như trước: {ten}'
+    assert len(ten) >= 3, f'scripts/config.py không còn nêu file .secrets/ như trước: {ten}'
     thieu = [t for t in ten if not any(fnmatch(t, m) for m in mau)]
     assert not thieu, f'chú thích .secrets/ trong .gitignore không nêu: {thieu} ("{chu_thich}")'

@@ -21,12 +21,10 @@ from concurrent.futures.process import BrokenProcessPool
 from datetime import date
 
 import config
-import kho
 import openpyxl
 import pandas as pd
 import pytest
 from docx import Document
-from kho.loi import KhoLoi
 from ocr import ingest, review
 from PIL import Image
 
@@ -80,8 +78,6 @@ class TestC1bBuoc2Nan:
 
     def test_so_theo_doi_khong_co_dong_trong_khoa(self, tmp_path, monkeypatch, capsys):
         """T8-101 (đầu-cuối): chạy Bước 2 trên máy với nguồn trên → sổ THEO_DOI_GCN.xlsx không được có dòng trống Mã tờ-thửa."""
-        import kho
-        monkeypatch.delenv(kho.VIEC_ENV, raising=False)
         nguon, so = _nguon(tmp_path / 'PHAN_LOAI_DAT.xlsx'), tmp_path / 'theo_doi' / 'THEO_DOI_GCN.xlsx'
         monkeypatch.setattr(sys, 'argv', ['2_gcn_tracker.py', '--input', str(nguon), '--tracker', str(so)])
         T.main()
@@ -557,6 +553,3 @@ class TestC4aBaoCaoGio:
         assert tien_trinh.gio_may('2026-10-29T00:29:05') == '29/10/2026 00:29'
         assert tien_trinh.gio_may('2026-10-29', '%d/%m/%Y') == '29/10/2026'
         assert tien_trinh.gio_may('') == tien_trinh.gio_may(None) == tien_trinh.gio_may('sai') == ''
-
-
-    # ---------------------------------------------------------------- chế độ kho: thanh bên, Quản trị kho

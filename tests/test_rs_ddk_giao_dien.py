@@ -58,7 +58,7 @@ def test_hang_form_va_nhan_anh_dong_don(dia_ban_tam):
     assert ra_soat.c_dong_don({'V': ''}, {'T': '5', 'U': '12', 'W': '7'}) == 'CHUACOGIAY_01234_5_12'
 
 
-def test_build_argv_buoc4_loai_ddk(dia_ban_tam, monkeypatch):
+def test_build_argv_buoc4_loai_ddk(dia_ban_tam):
     config.luu_thon([THON])
     with pytest.raises(ValueError, match='mã xã'):
         commands.build_argv(4, {'don_vi': THON, 'loai': 'ddk', 'engine': 'llm'})
@@ -68,9 +68,6 @@ def test_build_argv_buoc4_loai_ddk(dia_ban_tam, monkeypatch):
     assert warn and 'ddk_an_duc' in warn[0]
     _, a, _ = commands.build_argv(4, {'don_vi': THON, 'engine': 'llm'})
     assert '--loai' not in a
-    monkeypatch.setattr(commands, '_che_do_kho', lambda: 'drive')
-    with pytest.raises(ValueError, match='kho Drive'):
-        commands.build_argv(4, {'don_vi': THON, 'loai': 'ddk', 'engine': 'llm'})
 
 
 # ---------------------------------------------------------------- trang Chạy bước OCR

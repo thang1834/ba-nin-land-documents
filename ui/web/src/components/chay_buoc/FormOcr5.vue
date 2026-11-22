@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Bước 5 trang Chạy bước OCR (03 mục 3.7): "(cả xã)" có thon.json → chọn các thôn đã OCR xong để gom một báo cáo; còn lại chọn một phiên
-// Bước 4 đã xong + bảng rà soát. Chế độ xuất (tách dòng chưa đạt) và Xuất kèm hồ sơ GCN/GT (khóa ở chế độ kho — máy chủ cũng bỏ).
+// Bước 4 đã xong + bảng rà soát. Chế độ xuất (tách dòng chưa đạt) và Xuất kèm hồ sơ GCN/GT.
 // 16/11/2026: phiên đơn ĐKĐĐ (ddk_<thôn>, hay cả xã + Kèm đơn ĐKĐĐ) → ô Kèm Thông báo kết quả đăng ký đất đai + Số bắt đầu + Ngày.
 import { computed, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
@@ -19,7 +19,6 @@ import { trangThaiLuong } from './trang-thai'
 
 const props = defineProps<{ nc: NguCanhTrang; lanNap: number }>()
 const st = trangThaiLuong('ocr')
-const kho = computed(() => props.nc.che_do === 'drive')
 const caXa = computed(() => !!props.nc.don_vi?.ca_xa)
 const xong = computed(() => props.nc.thon5?.xong ?? [])
 const chua = computed(() => props.nc.thon5?.chua ?? [])
@@ -110,7 +109,7 @@ const coSo = computed(() => tdOk.value.some(p => p.da_ban_giao !== undefined))
 const maSua = computed(() => tdOk.value.flatMap(p => p.ma_sua ?? []))
 
 // ---- Bàn giao (14/11/2026, người dùng: "những cái bàn giao rồi thì lần sau không bàn giao nữa"): xuất báo cáo chưa tính là bàn giao — mang
-// đi rồi mới bấm Đánh dấu đã bàn giao; lần xuất sau mặc định bỏ hồ sơ đã bàn giao (ô Phạm vi). Sổ ban_giao/so_ban_giao.xlsx — máy và kho Drive.
+// đi rồi mới bấm Đánh dấu đã bàn giao; lần xuất sau mặc định bỏ hồ sơ đã bàn giao (ô Phạm vi). Sổ ban_giao/so_ban_giao.xlsx.
 const phamVi = computed({ get: () => st.ts.pham_vi5, set: (x: string) => { st.ts.pham_vi5 = x as typeof st.ts.pham_vi5 } })
 
 interface BaoCaoDong {
@@ -121,7 +120,7 @@ const dsBc = ref<BaoCaoDong[]>([])
 const dangTaiBc = ref(false)
 async function napBc() {
   const ds = phienTd.value
-  if (!ds.length) {                                              // kho Drive cũng có sổ bàn giao (14/11/2026 tối)
+  if (!ds.length) {
     dsBc.value = []
     return
   }
@@ -137,7 +136,7 @@ async function napBc() {
     dangTaiBc.value = false
   }
 }
-watch(() => [phienTd.value.join(','), props.lanNap, kho.value], () => { void napBc() }, { immediate: true })
+watch(() => [phienTd.value.join(','), props.lanNap], () => { void napBc() }, { immediate: true })
 
 const COT_BC: Cot<BaoCaoDong>[] = [
   { khoa: 'ten', nhan: 'Báo cáo', lop: 'whitespace-normal' },
@@ -188,7 +187,7 @@ const thonConChua = computed(() => tdOk.value.filter(p => (p.chua_kiem ?? 0) > 0
 const rsLink = computed(() => trangThai.khoiDong?.trang.find(x => x.ma === 'ra_soat_ocr')?.duong_dan ?? '/ra_soat_ocr')
 
 const cheDoXuat = computed({ get: () => CHE_DO_XUAT[st.ts.tach_chua_dat ? 1 : 0]!, set: (x: string) => { st.ts.tach_chua_dat = x.startsWith('Tách') } })
-const xuat = computed({ get: () => (kho.value ? 'khong' : st.ts.xuat_ho_so), set: (x: string) => { st.ts.xuat_ho_so = x as typeof st.ts.xuat_ho_so } })
+const xuat = computed({ get: () => st.ts.xuat_ho_so, set: (x: string) => { st.ts.xuat_ho_so = x as typeof st.ts.xuat_ho_so } })
 // ---- Thông báo kết quả đăng ký đất đai (16/11/2026): chỉ hồ sơ đơn ĐKĐĐ — ô hiện khi báo cáo có phiên ddk_<thôn>
 const coDdk = computed(() => phienTd.value.some(p => p.startsWith('ddk_')))
 watch(coDdk, x => { if (!x) st.ts.thong_bao5 = false })
@@ -197,9 +196,9 @@ const HELP_TB = 'Mỗi hồ sơ đơn ĐKĐĐ trong báo cáo một Thông báo 
   + 'Word "ThongBao_KetQua_…" cạnh file báo cáo, mỗi thông báo vừa một trang và bắt đầu ở mặt trước một tờ (in hai mặt từ Word). Số tự '
   + 'đánh theo thứ tự trong báo cáo và được ghi lại: lần xuất sau '
   + 'không cấp trùng, hồ sơ đã có số giữ số cũ.'
-const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có trong báo cáo vào thư mục "<tên báo cáo>_ho_so" cạnh file báo cáo (file gốc '
+const HELP_XUAT = 'Chép file GCN, GT của các hồ sơ có trong báo cáo vào thư mục "<tên báo cáo>_ho_so" cạnh file báo cáo (file gốc '
   + 'giữ nguyên). Mỗi hồ sơ một thư mục: thư mục con đặt theo mã hồ sơ (ví dụ "AA 123456"). Chung một thư mục: tên file mở đầu bằng mã hồ '
-  + 'sơ, không đè nhau.' + (kho.value ? ' Chưa dùng được trên kho Drive.' : ''))
+  + 'sơ, không đè nhau.'
 </script>
 
 <template>
@@ -235,8 +234,8 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
       <OTruong nhan="Chế độ xuất" :goi-y="HELP_CHE_DO_XUAT">
         <USelect v-model="cheDoXuat" :items="CHE_DO_XUAT" class="w-full" />
       </OTruong>
-      <OTruong nhan="Xuất kèm hồ sơ GCN/GT" :goi-y="helpXuat">
-        <USelect v-model="xuat" :items="XUAT_HO_SO" :disabled="kho" class="w-full" />
+      <OTruong nhan="Xuất kèm hồ sơ GCN/GT" :goi-y="HELP_XUAT">
+        <USelect v-model="xuat" :items="XUAT_HO_SO" class="w-full" />
       </OTruong>
       <OTruong nhan="Phạm vi" :goi-y="HELP_PHAM_VI">
         <USelect v-model="phamVi" :items="PHAM_VI" class="w-full" />
@@ -244,12 +243,12 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
     </div>
     <template v-if="coDdk">
       <div class="flex items-center gap-1">
-        <UCheckbox v-model="st.ts.thong_bao5" :disabled="kho" label="Kèm Thông báo kết quả đăng ký đất đai" />
-        <UTooltip :text="HELP_TB + (kho ? ' Chưa dùng được trên kho Drive.' : '')">
+        <UCheckbox v-model="st.ts.thong_bao5" label="Kèm Thông báo kết quả đăng ký đất đai" />
+        <UTooltip :text="HELP_TB">
           <UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" />
         </UTooltip>
       </div>
-      <div v-if="st.ts.thong_bao5 && !kho" class="grid gap-3 md:grid-cols-2">
+      <div v-if="st.ts.thong_bao5" class="grid gap-3 md:grid-cols-2">
         <OTruong nhan="Số thông báo bắt đầu" goi-y="Để trống: tiếp sau số lớn nhất đã cấp trong năm. Số đã cấp thì bỏ qua, không cấp trùng.">
           <UInputNumber v-model="soTb" :min="1" placeholder="Tự động" class="w-full" />
         </OTruong>

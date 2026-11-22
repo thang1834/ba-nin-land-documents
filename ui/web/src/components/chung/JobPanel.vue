@@ -24,9 +24,7 @@ const props = withDefaults(defineProps<{
   soDongXong?: number
   coLog?: boolean
   coKetQua?: boolean
-  /** mức hộp "đang chạy" (Quản trị kho: vàng như khối trạng thái ở thanh bên — 07 D.92) */
-  mucDangChay?: 'info' | 'warning'
-}>(), { nhan: '', tieuDeLog: 'Log', soDongChay: 30, soDongXong: 60, coLog: true, coKetQua: true, mucDangChay: 'info' })
+}>(), { nhan: '', tieuDeLog: 'Log', soDongChay: 30, soDongXong: 60, coLog: true, coKetQua: true })
 
 const v = useViec()
 const cuaTrang = (t: TrangThaiViec) => (props.thuoc ? props.thuoc(t) : t.nhan === props.nhan)
@@ -46,12 +44,10 @@ const cauChay = computed(() => tt.value && (props.cauDangChay?.(tt.value)
 const tienDo = computed(() => {
   const td = tt.value?.tien_do
   if (!td) return null
-  const phaChay = td.pha_kho === null || td.pha_kho === 'chay'
   return {
-    thanhPha: td.thanh_pha ?? '',
-    i: phaChay && td.i !== null && td.n ? td.i : null,
+    i: td.i !== null && td.n ? td.i : null,
     n: td.n ?? 0,
-    pha: phaChay && (td.i === null || !td.n) ? td.pha : '',
+    pha: td.i === null || !td.n ? td.pha : '',
   }
 })
 const ketQua = computed(() => {
@@ -71,9 +67,8 @@ async function dung() {
 
 <template>
   <div v-if="dangChay" class="flex flex-col gap-3">
-    <HopThongBao :muc="mucDangChay" :cau="cauChay ?? ''">
+    <HopThongBao muc="info" :cau="cauChay ?? ''">
       <div v-if="tienDo" class="mt-1 flex flex-col gap-1">
-        <span v-if="tienDo.thanhPha" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tienDo.thanhPha }}</span>
         <template v-if="tienDo.i !== null">
           <UProgress :model-value="tienDo.i" :max="tienDo.n" size="sm" />
           <span class="text-sm">{{ tienDo.i }} / {{ tienDo.n }} hồ sơ</span>

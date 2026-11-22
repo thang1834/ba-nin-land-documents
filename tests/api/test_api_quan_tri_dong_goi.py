@@ -43,8 +43,6 @@ def test_tong_quan(cay, may):
     d = may.get(URL).json()
     if sys.platform == 'win32':
         assert [l['ma'] for l in d['loai']] == ['day_du', 'chi_ra_soat', 'chi_doi_ten']        # 16/11/2026: bỏ bản Không OCR
-        assert [l['ma'] for l in d['loai'] if l['co_che_do']] == ['day_du']                     # hai bản một trang luôn chế độ máy
-    assert [c['ma'] for c in d['che_do']] == ['may', 'drive'] and 'Tiếp nhận' in d['che_do'][0]['mo_ta']
     assert d['dia_ban'] == ['bac_ninh/cam_ly', 'bac_ninh/viet_yen']
     assert [g['ten'] for g in d['goi']] == ['BaNin_RaSoat_20261101_801fdcc.zip']          # file không đúng mẫu tên gói: bỏ
     assert d['goi'][0]['loai'] == 'Chỉ Rà soát OCR' and d['goi'][0]['commit'] == '801fdcc' and d['viec'] is None
@@ -64,7 +62,7 @@ def test_dong_goi_xong(cay, may, dv):
     assert r.status_code == 200 and r.json()['viec']['nhan'] == 'Đóng gói — Đầy đủ (không kèm OCR)'
     tv = _cho(dv)
     assert tv.trang_thai == 'xong', tv.loi
-    assert cay.lenh['ts'] == ['--song-song', '6', '--che-do', 'may', '--chua-commit', '--dia-ban', 'bac_ninh/viet_yen']
+    assert cay.lenh['ts'] == ['--song-song', '6', '--chua-commit', '--dia-ban', 'bac_ninh/viet_yen']
     v = may.get(f'{URL}/viec').json()['viec']
     assert v['tien_do'] == {'i': 8, 'n': 8, 'cau': 'Xong'} and v['ket_qua']['goi'] == 'BaNin_20261114_abc1234.zip'
     assert '[2] Chép mã theo git' in v['nhat_ky'] and v['nhat_ky'][0].startswith('$ dong_goi.py --song-song')
@@ -84,19 +82,6 @@ def test_dong_goi_loi(cay, may, dv):
     tv = _cho(dv)
     assert tv.trang_thai == 'loi' and tv.loi.startswith('Cây git còn sửa chưa commit')
     assert cay.lenh['ts'] == ['--chi-doi-ten', '--song-song', '4']                      # bản chỉ Đổi tên: không truyền địa bàn
-
-
-@pytest.mark.skipif(sys.platform != 'win32', reason='bản đầy đủ chỉ dựng trên Windows')
-def test_chon_che_do_kho_drive(cay, may, dv):
-    """Chế độ của gói (14/11/2026): mặc định máy; chọn Kho Drive → --che-do drive; loại một trang không nhận --che-do; chế độ lạ → 422."""
-    cay("""
-        print('[1] Kiểm máy dựng')
-    """)
-    assert may.post(f'{URL}/bat-dau', json={'loai': 'day_du', 'che_do': 'la'}).status_code == 422
-    assert may.post(f'{URL}/bat-dau', json={'loai': 'day_du', 'che_do': 'drive', 'dia_ban': 'khong'}).status_code == 200
-    tv = _cho(dv)
-    assert tv.trang_thai == 'xong', tv.loi
-    assert cay.lenh['ts'] == ['--song-song', '4', '--che-do', 'drive', '--dia-ban', 'khong']
 
 
 def test_script_khong_cho_nhap(cay, may, dv):
@@ -119,7 +104,7 @@ def test_dung_va_khong_chay_hai_lan(cay, may, dv):
         print('[3] Biên dịch')
         time.sleep(60)
     """)
-    assert may.post(f'{URL}/bat-dau', json={'loai': 'chi_ra_soat', 'dia_ban': 'khong', 'che_do': 'drive'}).status_code == 200
+    assert may.post(f'{URL}/bat-dau', json={'loai': 'chi_ra_soat', 'dia_ban': 'khong'}).status_code == 200
     try:
         r = may.post(f'{URL}/bat-dau', json={'loai': 'chi_ra_soat'})
         assert r.status_code == 423 and r.json()['ma'] == 'dang_khoa'

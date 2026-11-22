@@ -2,8 +2,6 @@
 Đường dẫn và tiện ích liệt kê dữ liệu cho giao diện: đưa scripts/ vào sys.path, nạp config,
 nạp script có tên bắt đầu bằng số, liệt kê file đầu vào / đợt đã có của ĐỊA BÀN đang chọn (config.DIA_BAN).
 Chưa chọn địa bàn thì mọi hàm liệt kê trả về rỗng (máy chủ giao diện chặn trước khi vào trang).
-Chế độ kho Drive (KHO_BACKEND=drive): Excel TDP, hồ sơ của đơn vị OCR, đợt, bảng rà soát đọc từ kho (core/kho_ui.py) — đường dẫn
-"ảo" trong cây data/ để commands.build_argv đổi thành kho:<đường dẫn trong địa bàn>.
 """
 
 import importlib
@@ -33,28 +31,11 @@ def co_dia_ban():
     return bool(config.DIA_BAN)
 
 
-def tren_kho():
-    """Chế độ kho Drive: các danh sách dưới đọc từ kho thay cho data/ trên máy."""
-    from core import kho_ui
-    return kho_ui.tren_kho()
-
-
-def la_thu_muc(p):
-    """p (từ các danh sách dưới) là thư mục — trên kho xét theo tên vì đường dẫn ảo không có trên máy."""
-    if tren_kho():
-        from core import kho_ui
-        return kho_ui.la_thu_muc(p)
-    return Path(p).is_dir()
-
-
 def thu_muc_dot(ma_dot):
     return config.thu_muc_dot(ma_dot)
 
 
 def list_raw_excel():
-    if tren_kho():
-        from core import kho_ui
-        return kho_ui.ds_excel()
     d = config.INPUT_EXCEL
     return sorted(p for p in d.glob('*.xls*')) if d and d.exists() else []
 
@@ -70,7 +51,7 @@ def tdp_cua_dot(td):
 
 
 def tdp_tu_log(log):
-    """(TDP, suy_tu_ten_file) từ nội dung phan_loai.json (đọc trên máy hoặc từ kho). TDP về NFC, gộp khoảng trắng như Bước 1 ghi từ
+    """(TDP, suy_tu_ten_file) từ nội dung phan_loai.json. TDP về NFC, gộp khoảng trắng như Bước 1 ghi từ
     28/10/2026 — log cũ ghi tên gõ dấu tổ hợp từng làm ô Tổ dân phố ở thanh bên rerun mãi."""
     if log.get('tdp'):
         return ' '.join(config.nfc(log['tdp']).split()), False
@@ -82,10 +63,7 @@ def list_dot(dot_dir=None):
     """Mọi đợt của địa bàn: [(mã đợt, {'phan_loai': bool, 'ocr': bool, 'ocr_xong': bool, 'tdp': str, 'tdp_suy': bool,
     'moc_gd1': float})], thư mục mới sửa trước. 'moc_gd1' = mtime của PHAN_LOAI_DAT.xlsx (lúc chạy Bước 1), 0 nếu chưa có —
     dùng để chọn đợt Bước 1 mới nhất của một TDP (mtime thư mục đợt đổi cả khi lưu rà soát / chạy Bước 4-5 nên không dùng được).
-    dot_dir: thư mục dot/ của một địa bàn trên máy (lệnh đẩy lên máy chủ trung tâm — không theo địa bàn / chế độ kho đang chọn)."""
-    if dot_dir is None and tren_kho():
-        from core import kho_ui
-        return kho_ui.ds_phien() if config.DIA_BAN else []
+    dot_dir: thư mục dot/ của một địa bàn trên máy (lệnh đẩy lên máy chủ trung tâm — không theo địa bàn đang chọn)."""
     d = Path(dot_dir) if dot_dir is not None else config.DOT_DIR
     if not d or not d.exists():
         return []
@@ -123,7 +101,7 @@ def tdp_hien():
 
 def list_thon():
     """Danh sách thôn / TDP của địa bàn trong thon.json (config.doc_thon — đơn vị OCR, người dùng chốt 02/11/2026); rỗng khi chưa có
-    file (ô Thôn / TDP ở thanh bên khi đó lấy theo phiên Bước 1 như cũ). Chế độ kho cũng đọc bản trên máy."""
+    file (ô Thôn / TDP ở thanh bên khi đó lấy theo phiên Bước 1 như cũ)."""
     return config.doc_thon() if config.DIA_BAN else []
 
 
@@ -174,9 +152,6 @@ def list_ra_soat(ma_dot):
     """Các bảng rà soát của một đợt, mới nhất trước (bảng chính "Rà soát <thôn>.xlsx" / ra_soat.xlsx và ra_soat_moi_*.xlsx)."""
     if not co_dia_ban():
         return []
-    if tren_kho():                                # trên kho: tên bảng (Bước 5 --ra-soat <tên bảng>)
-        from core import kho_ui
-        return kho_ui.ds_ra_soat(ma_dot)
     d = config.thu_muc_dot(ma_dot)['DOT']
     return sorted(config.cac_bang_ra_soat(d), key=lambda p: p.stat().st_mtime, reverse=True)
 
@@ -201,29 +176,20 @@ def don_vi_trung_phien(don_vi):
 
 
 def tinh_trang_ddk(don_vi):
-    """Hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<đơn vị>/ (config.tinh_trang_ddk); chế độ kho → None (chưa hỗ trợ)."""
-    if tren_kho():
-        return None
+    """Hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<đơn vị>/ (config.tinh_trang_ddk)."""
     return config.tinh_trang_ddk(don_vi)
 
 
 def tinh_trang_don_vi(don_vi):
     """Hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (config.tinh_trang_don_vi: 'ho_so', 'sai', 'zip', 'da_ocr',
-    'chua_ocr', 'chua_xong', 'thay', 'phien'…). Chế độ kho: đọc trên kho (kho_ui.tinh_trang_don_vi — nhớ 60 giây; lỗi kho → None)."""
-    if tren_kho():
-        from core import kho_ui
-        return kho_ui.tinh_trang_don_vi(don_vi)
+    'chua_ocr', 'chua_xong', 'thay', 'phien'…)."""
     return config.tinh_trang_don_vi(don_vi)
 
 
 def bo_ban_do():
-    """Cấu hình bộ bản đồ của địa bàn: {'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} (config.doc_bo_ban_do; chế độ kho: ban_do/ trên kho);
-    chưa chọn địa bàn → rỗng."""
+    """Cấu hình bộ bản đồ của địa bàn: {'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} (config.doc_bo_ban_do); chưa chọn địa bàn → rỗng."""
     if not co_dia_ban():
         return {'chinh': None, 'bo': {}}
-    if tren_kho():
-        from core import kho_ui
-        return kho_ui.ban_do_kho()[0]
     return config.doc_bo_ban_do()
 
 
@@ -236,13 +202,10 @@ def sap_xep_to(cac_to):
 
 
 def list_ban_do(ma_bo=None):
-    """Số tờ đã đọc của một bộ bản đồ (mặc định bộ chính), tăng dần theo số (chế độ kho: tờ trên kho)."""
+    """Số tờ đã đọc của một bộ bản đồ (mặc định bộ chính), tăng dần theo số."""
     ma_bo = _bo(ma_bo)
     if not co_dia_ban() or not ma_bo:
         return []
-    if tren_kho():
-        from core import kho_ui
-        return kho_ui.ds_to(ma_bo)
     d = config.thu_muc_bo_ban_do(ma_bo)['JSON']
     return sap_xep_to(p.stem for p in d.glob('*.json')) if d.exists() else []
 

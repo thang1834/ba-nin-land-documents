@@ -311,7 +311,7 @@ def test_dang_nhap_drive_token_kho_het_han_dung_truoc_khi_mo_trinh_duyet(monkeyp
         def refresh(self, _req):
             raise RefreshError('invalid_grant', {})
 
-    monkeypatch.setattr(xac_thuc, 'doc_token', lambda vai: KhoGia())
+    monkeypatch.setattr(xac_thuc, 'doc_token', lambda: KhoGia())
     import google_auth_oauthlib.flow as gf
     monkeypatch.setattr(gf.InstalledAppFlow, 'from_client_secrets_file', lambda *a: pytest.fail('không được mở trình duyệt'))
     with pytest.raises(SystemExit, match='kho_dang_nhap.py --kho.*--tai-khoan-khac'):

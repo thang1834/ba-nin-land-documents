@@ -19,11 +19,6 @@ Nguyên tắc:
 - Sổ ghi qua file tạm rồi đổi tên (bị Dừng giữa chừng thì sổ cũ còn nguyên); sổ bị ghi ở nơi khác trong lúc
   Bước 2 chạy (trang Sổ theo dõi, Excel) thì đọc lại, ghép lại — không đè ô vừa lưu.
 
-Chạy trên kho Drive (qua bộ chạy chay_tren_kho.py): sổ là Google Sheet theo_doi/THEO_DOI_GCN, ghi thẳng theo dòng bằng lớp
-bảng (kho/bang.py) — chỉ thêm thửa mới, điền ô COT_DIEN còn trống, thay tab "Xung đột nguồn"; không dựng lại sổ nên người đang sửa
-cột vàng trên trình duyệt không bị đè. Cột của cấu trúc cũ còn nguyên trên Sheet (không xóa, không đọc nữa). Sổ .xlsx cũ trên kho
-được chuyển thành Google Sheet một lần (bản xlsx giữ ở theo_doi/sao_luu/).
-
 Cách chạy:
   python scripts/2_gcn_tracker.py --input data/<địa bàn>/dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx
 """
@@ -47,7 +42,6 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
-from kho import dinh_danh as dd, kieu  # noqa: E402
 
 SOURCE_SHEETS = {
     'Đất ở - Có chủ': 'Đất ở',
@@ -87,7 +81,7 @@ COT_DA_BO = ['TDP', 'Tên loại đất', 'Tên chủ', 'Đồng sử dụng', '
              'Số phát hành GCN', 'Nguồn/căn cứ', 'Ngày xác minh', 'Thời điểm bắt đầu sử dụng', 'Nguồn gốc sử dụng', 'Thời hạn đề nghị',
              'Mã hồ sơ']
 CHECK_COLUMN = 'Kiểm tra'
-# Công thức cột Kiểm tra (mẫu kho/kieu: {Tên cột} → ô cùng dòng); xlsx viết dấu phẩy, Google Sheet vi_VN đổi sang chấm phẩy
+# Công thức cột Kiểm tra (mẫu: {Tên cột} → ô cùng dòng — _cong_thuc_dong)
 KIEM_TRA_MAU = ('=IF(AND({Tình trạng cấp GCN}="Chưa cấp",{Đã thu GCN}<>"Không áp dụng"),'
                 '"Chưa cấp GCN → Đã thu GCN phải là Không áp dụng",'
                 'IF(AND({Tình trạng giấy}="Báo mất",{Lý do chưa thu}=""),'
@@ -126,10 +120,14 @@ GUIDE = [
     'Cột Kiểm tra: công thức cảnh báo mâu thuẫn, không sửa.',
 ]
 TEXT_FORMAT_COLS = {HO_SO_GCN, DON_DKDD}     # cột vàng giữ dạng chữ (số 0 đầu) khi ghi ô
-# Sổ trên Google Sheets (chạy trên kho): kiểu từng cột cho lớp bảng; đổi cột / định dạng thì tăng phiên bản cấu trúc
+# Cột số của sổ
 SO_COLUMNS = ('STT', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Số tờ bản đồ (3 cấp)', 'Số thứ tự thửa đất (3 cấp)', 'Diện tích')
-PHIEN_BAN_CAU_TRUC = 2          # 2 (06/11/2026): thêm xã / tờ-thửa 2 và 3 cấp, hồ sơ GCN/GT + đơn ĐKĐĐ; bỏ COT_DA_BO
 SO_RE = re.compile(r'^-?(0|[1-9]\d*)(\.\d+)?$')      # chuỗi số ghi lại thành số ở SO_COLUMNS ('047' giữ chữ — không mất số 0 đầu)
+
+
+def _cong_thuc_dong(mau, r, chu_cot):
+    """Mẫu công thức → công thức của dòng r: {Tên cột} = chữ cột + r (chu_cot: tên → chữ cột). Không dùng mảng {…}."""
+    return re.sub(r'\{([^{}]+)\}', lambda m: f'{chu_cot[m[1]]}{r}', mau)
 
 
 def nfc_khung(df):
@@ -391,7 +389,7 @@ def _ghi_tab(ws, df):
     # Công thức kiểm tra quy tắc nghiệp vụ, không ghi đè nhập tay
     L = {name: get_column_letter(i) for name, i in col.items()}
     for r in range(2, ws.max_row + 1):
-        ws[f'{L[CHECK_COLUMN]}{r}'] = kieu.cong_thuc_dong(KIEM_TRA_MAU, r, L, locale=None)
+        ws[f'{L[CHECK_COLUMN]}{r}'] = _cong_thuc_dong(KIEM_TRA_MAU, r, L)
         for c in TEXT_FORMAT_COLS:
             ws[f'{L[c]}{r}'].number_format = '@'
     # Dropdown
@@ -540,7 +538,7 @@ def _them_dong(ws, hm, row_of, k, gia_tri):
             dat_o(ws, hm, r, c, v)
     if CHECK_COLUMN in hm:
         L = {c: get_column_letter(i) for c, i in hm.items()}
-        ws.cell(r, hm[CHECK_COLUMN]).value = kieu.cong_thuc_dong(KIEM_TRA_MAU, r, L, locale=None)
+        ws.cell(r, hm[CHECK_COLUMN]).value = _cong_thuc_dong(KIEM_TRA_MAU, r, L)
     for dv in ws.data_validations.dataValidation:
         m = re.match(r'[A-Z]+', str(dv.sqref).split()[0])
         if m:
@@ -765,117 +763,12 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
                 raise
 
 
-def cot_sheets():
-    """Cột của sổ trên Google Sheets (kho/kieu.Cot): cột xanh của máy (số cho STT, tờ, thửa, diện tích), cột vàng người nhập
-    (chuỗi, dropdown như xlsx — ngày vẫn là chữ người gõ như sổ xlsx), Kiểm tra là công thức."""
-    return ([kieu.Cot(c, kieu.SO if c in SO_COLUMNS else kieu.CHUOI) for c in ['STT'] + SOURCE_COLUMNS]
-            + [kieu.Cot(c, chu=kieu.NGUOI, ds=tuple(DROPDOWNS.get(c, ()))) for c in MANUAL_COLUMNS]
-            + [kieu.Cot(CHECK_COLUMN, kieu.CONG_THUC, cong_thuc=KIEM_TRA_MAU)])
-
-
-def so_tren_kho(dia_ban):
-    """Đường dẫn logic của sổ trên kho (Google Sheet tên THEO_DOI_GCN)."""
-    return f'{dia_ban}/theo_doi/{config.THEO_DOI_FILE}'
-
-
-def mo_so_kho(k, dia_ban, chuyen_xlsx=True):
-    """Sổ theo dõi trên kho → TepKho (None nếu chưa có). Sổ còn là file .xlsx (bộ chạy giai đoạn 2 đẩy nguyên file) thì khi
-    chuyen_xlsx (Bước 2, đang giữ khóa sổ) chuyển thành Google Sheet cùng đường dẫn, bản xlsx dời vào theo_doi/sao_luu/."""
-    p = so_tren_kho(dia_ban)
-    t = k.thong_tin(p)
-    if t is None or t.kieu == dd.SHEET or not chuyen_xlsx:
-        return t
-    tam = Path(tempfile.mkdtemp(prefix='gtdd_so_'))
-    try:
-        k.tai_ve(p, tam / config.THEO_DOI_FILE)
-        cu = f'{dia_ban}/theo_doi/sao_luu/THEO_DOI_GCN_xlsx_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx'
-        k.di_chuyen(p, cu)
-        t = k.tai_len(tam / config.THEO_DOI_FILE, p, kieu=dd.SHEET)
-    finally:
-        shutil.rmtree(tam, ignore_errors=True)
-    print(f'   ✓ Sổ .xlsx cũ trên kho đã chuyển thành Google Sheet; bản xlsx giữ ở {cu}')
-    return t
-
-
-def doc_so_kho(k, b, dia_ban):
-    """Sổ trên kho → (DataFrame chuỗi như read_excel(dtype=str), TepKho). Sổ còn là .xlsx thì tải về đọc (không chuyển)."""
-    from kho.bang import BangRef
-    t = mo_so_kho(k, dia_ban, chuyen_xlsx=False)
-    if t is None:
-        raise SystemExit(f'✗ Chưa có sổ theo dõi trên kho ({so_tren_kho(dia_ban)}) — chạy Bước 2 trước')
-    if t.kieu == dd.SHEET:
-        return b.doc_df(BangRef(t.id, TRACKER_SHEET), cot_sheets()), t
-    tam = Path(tempfile.mkdtemp(prefix='gtdd_so_'))
-    try:
-        k.tai_ve(t.duong_dan, tam / config.THEO_DOI_FILE)
-        return nfc_khung(pd.read_excel(tam / config.THEO_DOI_FILE, sheet_name=TRACKER_SHEET, dtype=str)), t
-    finally:
-        shutil.rmtree(tam, ignore_errors=True)
-
-
-def ghi_tracker_sheets(k, b, t, src, dien=None):
-    """Bước 2 trên kho: ghi vào Google Sheet t theo dòng (dam_bao_cau_truc thêm cột mới vào cuối, cột cấu trúc cũ giữ nguyên trên
-    Sheet); ô COT_DIEN vừa điền ở dòng cũ ghi lại theo khóa. → (số dòng cũ, số thửa mới, xung đột, KetQua thêm dòng)."""
-    from kho.bang import BangRef
-    ref, cot = BangRef(t.id, TRACKER_SHEET), cot_sheets()
-    cau_truc_moi = b.dam_bao_cau_truc(ref, cot, PHIEN_BAN_CAU_TRUC)
-    existing = b.doc_df(ref, cot)
-    existing = existing if len(existing) else None
-    if existing is not None:
-        sl = f'{dd.cha(t.duong_dan)}/sao_luu/THEO_DOI_GCN_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx'
-        k.sao_chep(t.duong_dan, sl)
-        print(f'   ✓ Sổ trên kho hiện có {len(existing)} dòng; đã sao lưu: {sl}')
-    cu = existing[COT_DIEN].copy() if existing is not None else None
-    merged, conflicts, n_new, n_old = merge(src, existing, dien)
-    if existing is not None:
-        can_ghi = []
-        for i in existing.index:
-            d = {c: text(existing.at[i, c]) for c in COT_DIEN if not text(cu.at[i, c]) and text(existing.at[i, c])}
-            if d:
-                can_ghi.append({'Mã tờ-thửa': text(existing.at[i, 'Mã tờ-thửa']), **d})
-        if can_ghi:
-            b.upsert_theo_khoa(ref, cot, 'Mã tờ-thửa', can_ghi, cot_ghi=COT_DIEN)
-    stt = max([int(float(x)) for x in (existing['STT'] if existing is not None else []) if text(x).replace('.', '', 1).isdigit()] or [0])
-    dong = []
-    for _, r in merged.iloc[n_old:].iterrows():
-        stt += 1
-        dong.append({**{c: (None if isinstance(r.get(c), float) and pd.isna(r.get(c)) else r.get(c))
-                        for c in ALL_COLUMNS if c not in ('STT', CHECK_COLUMN)}, 'STT': stt})
-    kq = b.them_dong(ref, cot, dong, khoa='Mã tờ-thửa') if dong else None
-    b.thay_tab(BangRef(t.id, CONFLICT_SHEET), CONFLICT_COLUMNS, [[cf[c] for c in CONFLICT_COLUMNS] for cf in conflicts])
-    if cau_truc_moi:
-        b.thay_tab(BangRef(t.id, GUIDE_SHEET), ['Hướng dẫn'], [[x] for x in GUIDE])
-    return n_old, n_new, conflicts, kq
-
-
-def chay_tren_kho(src, dien=None):
-    """Bước 2 trong bộ chạy kho: mở / tạo / chuyển sổ trên kho rồi ghi theo dòng."""
-    import kho
-    k, b = kho.mo_kho_bang()
-    t = mo_so_kho(k, config.DIA_BAN)
-    if t is None:
-        t = k.tao_sheet(so_tren_kho(config.DIA_BAN))
-        print(f'   ✓ Tạo sổ theo dõi mới trên kho: {t.duong_dan} (Google Sheet)')
-    n_old, n_new, conflicts, kq = ghi_tracker_sheets(k, b, t, src, dien)
-    for c in (kq.canh_bao if kq else []):
-        print(f'   ⚠ {c}')
-    print('\n' + '=' * 80)
-    print('✅ HOÀN THÀNH')
-    print(f'📁 Google Sheet {t.duong_dan}: https://docs.google.com/spreadsheets/d/{t.id}/edit')
-    print(f'   Giữ {n_old} dòng cũ, thêm {n_new} thửa mới, tổng {n_old + n_new}; xung đột nguồn: {len(conflicts)}')
-    if conflicts:
-        print(f'   ⚠ Xem tab "{CONFLICT_SHEET}" và tự quyết định, script không ghi đè.')
-    print('=' * 80)
-
-
 def main():
     parser = argparse.ArgumentParser(description='Bước 2: bảng theo dõi xác minh chủ và GCN')
     parser.add_argument('--input', required=True, help='PHAN_LOAI_DAT.xlsx của Bước 1')
     parser.add_argument('--tracker', default=None, help='Sổ theo dõi (mặc định theo_doi/THEO_DOI_GCN.xlsx của địa bàn)')
     config.them_tham_so_dia_ban(parser)
     args = parser.parse_args()
-    import kho
-    tren_kho = kho.tren_kho() and not args.tracker              # trong bộ chạy kho: sổ là Google Sheet trên kho
     if not args.tracker:
         config.ap_dung_dia_ban(args)
         args.tracker = str(config.THEO_DOI_PATH)
@@ -893,12 +786,6 @@ def main():
     dien = read_dien(src_path)
     if dien is not None:
         print(f'   ✓ {len(dien)} thửa Đất UBND / Đất khác — chỉ điền ô trống của dòng đã có trong sổ, không thêm thửa mới')
-    if tren_kho:
-        from kho.loi import KhoLoi
-        try:
-            return chay_tren_kho(src, dien)
-        except KhoLoi as e:
-            raise SystemExit(f'✗ {e}') from None
     tracker_path.parent.mkdir(parents=True, exist_ok=True)
 
     for _ in range(3):              # sổ bị ghi ở nơi khác (trang Sổ theo dõi, Excel) trong lúc ghép → đọc lại, ghép lại, không đè

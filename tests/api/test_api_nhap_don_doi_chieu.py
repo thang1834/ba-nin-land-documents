@@ -90,9 +90,3 @@ def test_bang_doi_chieu_dung_ten_giu_nguyen(du_luu, may, pdf_gia, monkeypatch):
     assert ('9_8', 'Thông tin chủ', 'Phạm Văn Z', 'Lê Văn Q', 'Đất khác', 'p1') in nk and len(xep) == 1
     d = may.get(DC_URL).json()                                                          # thấy ngay (phủ nhật ký), file chưa ghi
     assert [(x['ma_thua'], x['ten_don'], x['chu_hien'], x['kieu']) for x in d['dong']] == [('9_8', 'Hoàng Văn R', 'Lê Văn Q', 'nhieu_don')]
-
-
-def test_chi_che_do_may(du_luu, may, dv, monkeypatch):
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-    r = may.get(DC_URL)
-    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may'

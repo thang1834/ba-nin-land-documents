@@ -11,9 +11,7 @@ import pytest
 import config
 from conftest import pdf_gia
 from core import ra_soat, so_nen
-from kho import bang as B
 from ocr import review
-from test_giao_dien_kho import kg  # noqa: F401 — fixture chế độ kho (Drive + Sheets giả)
 
 URL = '/api/ra-soat'
 BO_QUA = [{'ma_ho_so': '', 'ten_file': 'x.pdf', 'trang_thai': 'bo_qua', 'ly_do': 'sai', 'canh_bao': ''}]
@@ -458,76 +456,8 @@ def test_toa_do_nen_khong_de_json_vua_ghi(phien, dv, monkeypatch, tmp_path):
     assert [x.name for x in jp.parent.iterdir() if x.suffix == '.tmp'] == []
 
 
-# ------------------------------------------------------------------------------------------------ chế độ kho
-@pytest.fixture
-def bang_kho(kg):
-    k, b = kg.mo()
-    t = k.tao_sheet('t/p/dot/p1/ra_soat.xlsx')
-    review.tao_ra_soat_sheets(b, t.id, _dong(), BO_QUA, {'HS1': (2, 1), 'HS2': (1, 0)})
-    return kg, b, B.BangRef(t.id, review.SHEET)
-
-
-def test_kho_doc_va_xung_dot_hai_pha(bang_kho, may):
-    kg, b, ref = bang_kho
-    d = may.get(f'{URL}/phien').json()
-    assert d['che_do'] == 'drive' and d['phien'] == [{'ma': 'p1', 'ten': 'p1', 'xong': True, 'bang': ['ra_soat.xlsx']}]
-    d = _bang(may, 'p1')
-    assert [r['_id'] for r in d['dong']] == ['HS1#1', 'HS1#2', 'HS2#1'] and d['da_lam'] is None and d['so_nen'] is None
-    # người khác sửa ô H của HS1#1 sau khi mình nạp; mình sửa H + Ghi chú + Đã kiểm
-    goc = {x['_id']: x for x in review.doc_ra_soat_sheets(b, ref, full=True)}
-    review.sua_ra_soat_sheets(b, ref, {'HS1#1': {'H': 'BÌNH SỬA'}}, goc)
-    r = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', H='AN SỬA', ghi_chu='an', trang_thai='Đã kiểm'))
-    assert r.status_code == 200, r.json()
-    j = r.json()
-    assert j['thong_bao'] == 'Đã lưu HS1#1 (có ô không lưu — xem cảnh báo)'
-    xd = {x['cot']: x for x in j['xung_dot']}
-    assert xd['H · Họ và tên']['hien_tai'] == 'BÌNH SỬA' and xd['H · Họ và tên']['moi'] == 'AN SỬA'      # D.35
-    assert xd['Trạng thái rà soát']['ly_do'] == 'chưa đổi vì có ô cùng dòng bị trùng'                     # D.36
-    sau = {x['_id']: x for x in review.doc_ra_soat_sheets(b, ref)}
-    assert sau['HS1#1']['H'] == 'BÌNH SỬA' and sau['HS1#1']['_trang_thai'] == 'Chưa kiểm' and sau['HS1#1']['_ghi_chu_kiem'] == 'an'
-    r = may.post(f'{URL}/luu', json=_form(d, 'HS1#2', H='x'))                                          # phien_ban cũ sau lần ghi → 409
-    assert r.status_code == 409
-    d = _bang(may, 'p1')
-    r = may.post(f'{URL}/luu', json=_form(d, 'HS1#2', H='A2 mới', trang_thai='Đã kiểm'))                 # không trùng → ghi cả hai (D.37)
-    assert r.status_code == 200 and not r.json()['xung_dot']
-    sau = {x['_id']: x for x in review.doc_ra_soat_sheets(b, ref)}
-    assert sau['HS1#2']['H'] == 'A2 mới' and sau['HS1#2']['_trang_thai'] == 'Đã kiểm'
-
-
-def test_kho_bang_doi_cho_khong_ghi(bang_kho, may):
-    kg, b, ref = bang_kho
-    d = _bang(may, 'p1')
-    k, _ = kg.mo()
-    k.di_chuyen('t/p/dot/p1/ra_soat.xlsx', 't/p/dot/p1/_cu_1/ra_soat.xlsx')
-    r = may.post(f'{URL}/luu', json=_form(d, 'HS1#1', H='x'))
-    assert r.status_code == 409 and 'không còn ở phiên p1' in r.json()['loi']                            # D.38
-    assert {x['_id']: x for x in review.doc_ra_soat_sheets(b, ref)}['HS1#1']['H'] == 'A'
-
-
-def test_kho_xoa_va_them_dong(bang_kho, may):
-    kg, b, ref = bang_kho
-    d = _bang(may, 'p1')
-    j = may.post(f'{URL}/them-dong-chep', json=_form(d, 'HS1#1', H='NGƯỜI 2')).json()
-    assert j['id_moi'] == 'HS1#tay1'
-    r = may.post(f'{URL}/xoa-dong', json={'phien': 'p1', 'bang': 'ra_soat.xlsx', 'id': 'HS1#tay1'})
-    assert r.status_code == 200 and 'HS1#tay1' not in {x['_id'] for x in review.doc_ra_soat_sheets(b, ref)}
-    nk = kg.ms.gia_tri(ref.file_id, B.TAB_NHAT_KY)
-    assert any('HS1#tay1' in str(x) for x in nk[1:])                                                    # D.32
-
-
-def test_kho_loi_doc_cau_khong_traceback(kg, may, monkeypatch):
-    from kho.loi import KhoMatKetNoi
-
-    def nem(*a, **k):
-        raise KhoMatKetNoi('mất mạng')
-    monkeypatch.setattr(ra_soat, 'phien_kho', nem)
-    r = may.get(f'{URL}/phien')
-    assert r.status_code == 502 and r.json()['loi'].startswith('Không đọc được kho Drive: ')            # D.66
-    assert 'Traceback' not in r.text and 'KhoMatKetNoi' not in r.text
-
-
 def test_ban_chi_ra_soat_chay_duoc(phien, web_gia, runner_tam, monkeypatch):
-    """D.132: bản chỉ Rà soát (config.CHI_RA_SOAT) — app chỉ có trang này (Sổ theo dõi không gắn), luôn chế độ máy, đọc / lưu / ảnh chạy."""
+    """D.132: bản chỉ Rà soát (config.CHI_RA_SOAT) — app chỉ có trang này (Sổ theo dõi không gắn), đọc / lưu / ảnh chạy."""
     from fastapi.testclient import TestClient
 
     from api.ung_dung import tao_ung_dung
@@ -550,33 +480,15 @@ def test_nho_bang_toi_da_hai_ban(phien, may, dv):
     assert len([k for k in dv.nho if k[:1] == ('rs_bang',)]) <= 2
 
 
-def test_kho_dong_khong_con_tren_sheet_409(bang_kho, may):
-    kg, b, ref = bang_kho
-    d = _bang(may, 'p1')
-    review.xoa_dong_ra_soat_sheets(b, ref, 'HS1#2')                                                    # người khác xóa dòng trên Sheet
-    r = may.post(f'{URL}/luu', json=_form(d, 'HS1#2', H='x'))
-    assert r.status_code == 409 and 'không còn trên Sheet' in r.json()['loi']                           # D.39 / B4: không "Đã lưu"
-
-
-def test_kho_loi_doc_anh_cau(bang_kho, may, monkeypatch):
-    from kho.loi import KhoMatKetNoi
-
-    def nem(*a, **k):
-        raise KhoMatKetNoi('mất mạng')
-    monkeypatch.setattr(ra_soat, 'trang_kho', nem)
-    r = may.get(f'{URL}/trang-anh', params={'phien': 'p1', 'bang': 'ra_soat.xlsx', 'id': 'HS1#1'})
-    assert r.status_code == 502 and r.json()['loi'].startswith('Không đọc được ảnh trang trên kho Drive: ')   # D.67
-
-
 def test_trang_hong_chi_trang_do_bao(phien, may, monkeypatch):
     """Q13 / soát PR #148: một trang không dựng được ảnh → chỉ trang đó có `loi`, các trang khác vẫn có ảnh."""
     from api import anh_ho_so
     goc = anh_ho_so.AnhHoSo.jpeg
 
-    def jpeg(self, p, kho=None):
+    def jpeg(self, p):
         if p['kind'] == 'gt':
             raise ValueError('trang hỏng')
-        return goc(self, p, kho)
+        return goc(self, p)
     monkeypatch.setattr(anh_ho_so.AnhHoSo, 'jpeg', jpeg)
     r = may.get(f'{URL}/trang-anh', params={'phien': 'dot1', 'bang': 'ra_soat.xlsx', 'id': 'HS1#1'})
     assert r.status_code == 200
@@ -597,27 +509,6 @@ def test_doc_phu_khong_lam_mat_anh_chup(phien, may, dv):
     assert may.post(f'{URL}/luu', json=_form(d, 'HS1#1', H='sau đọc phụ')).status_code == 200
 
 
-def test_kho_them_dong_gui_lai_trong_khoa_409(bang_kho, may, dv, monkeypatch):
-    """Soát PR #148: ＋ hai tab cùng phien_ban — tab kia ghi xong đúng lúc mình vào khóa (bỏ ảnh chụp): bị chặn TRONG khóa, chỉ một dòng tay."""
-    from types import SimpleNamespace
-
-    import api.routers.ra_soat_ocr as R
-    kg, b, ref = bang_kho
-    d = _bang(may, 'p1')
-    goc_giu = dv.khoa.giu
-
-    def giu(*a, **k):
-        R.bo_anh_chup(dv, SimpleNamespace(dia_ban='t/p', tren_kho=True), 'p1', 'ra_soat.xlsx')
-        return goc_giu(*a, **k)
-    monkeypatch.setattr(dv.khoa, 'giu', giu)
-    assert may.post(f'{URL}/them-dong-chep', json=_form(d, 'HS1#1')).status_code == 409
-    monkeypatch.setattr(dv.khoa, 'giu', goc_giu)
-    d = _bang(may, 'p1')
-    assert may.post(f'{URL}/them-dong-chep', json=_form(d, 'HS1#1')).status_code == 200
-    assert may.post(f'{URL}/them-dong-chep', json=_form(d, 'HS1#1')).status_code == 409                # gửi lại thân cũ
-    assert [x['_id'] for x in review.doc_ra_soat_sheets(b, ref) if '#tay' in x['_id']] == ['HS1#tay1']
-
-
 def test_mo_thu_muc_ho_so(phien, may, monkeypatch):
     """📂 Mở thư mục hồ sơ đang rà soát (chế độ máy): dot/<phiên>/ho_so/<Mã>/; hồ sơ không có thư mục → 404; phiên ngoài danh sách /
     mã là đường dẫn → 422 — không mở gì."""
@@ -633,10 +524,3 @@ def test_mo_thu_muc_ho_so(phien, may, monkeypatch):
     for sai in ('..', '.', '../dot1', 'a/b', 'a\\b', '.an', 'C:', ''):
         assert may.post(f'{URL}/mo-ho-so', json={'phien': 'dot1', 'ma': sai}).status_code == 422, sai
     assert len(mo) == 1
-
-
-def test_mo_thu_muc_ho_so_che_do_kho_409(kg, may, monkeypatch):
-    from core import paths
-    monkeypatch.setattr(paths, 'mo_thu_muc', lambda p: pytest.fail('chế độ kho không mở thư mục trên máy'))
-    r = may.post(f'{URL}/mo-ho-so', json={'phien': 'p1', 'ma': 'HS1'})
-    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may'

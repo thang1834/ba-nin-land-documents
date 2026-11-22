@@ -27,15 +27,14 @@ def _sach(than):
 
 
 # ------------------------------------------------------------------------------------------------ hệ thống
-def test_suc_khoe_va_khoi_dong_khong_cham_kho(may, dv):
+def test_suc_khoe_va_khoi_dong(may, dv):
     r = may.get('/api/he-thong/suc-khoe')
     assert r.status_code == 200 and r.json()['ok'] and r.json()['ung_dung'] == 'gtdd-giao-dien'
     assert r.json()['thu_muc'] == str(dv.root)          # app Bá Nin so với thư mục đã chọn
     d = may.get('/api/he-thong/khoi-dong').json()
     import config
-    assert d['che_do_kho'] == 'local' and d['ban_phat_hanh'] is config.BAN_PHAT_HANH and d['ma_ban'] and d['ma_ban'] != 'chua_dung'
-    # Báo cáo ngày là tab của Tiến độ. Trang Quản trị (quan_tri — 13/11/2026 gộp Quản trị địa bàn + Quản trị kho, nhóm Kho Drive do giao
-    # diện hiện theo che_do_kho) chỉ ở bản không đóng gói (12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi
+    assert d['ban_phat_hanh'] is config.BAN_PHAT_HANH and d['ma_ban'] and d['ma_ban'] != 'chua_dung'
+    # Báo cáo ngày là tab của Tiến độ. Trang Quản trị (quan_tri) chỉ ở bản không đóng gói (12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi
     # kèm"), miễn cổng địa bàn
     quan_tri = [] if config.BAN_PHAT_HANH else ['Quản trị']
     assert [t['tieu_de'] for t in d['trang']] == ['Tiến độ', 'Chạy bước Excel', 'Sổ theo dõi', 'Bản đồ',
@@ -46,7 +45,7 @@ def test_suc_khoe_va_khoi_dong_khong_cham_kho(may, dv):
         assert qt['can_dia_ban'] is False and qt['duong_dan'] == '/quan_tri'
     assert [t['duong_dan'] for t in d['trang']][:3] == ['/tien_do', '/', '/so_theo_doi']
     hd = next(t for t in d['trang'] if t['ma'] == 'huong_dan')
-    assert hd['duong_dan'] == '/huong_dan' and not hd['can_dia_ban'] and not hd['can_kho']
+    assert hd['duong_dan'] == '/huong_dan' and not hd['can_dia_ban']
 
 
 @pytest.mark.ma_nguon
@@ -62,24 +61,23 @@ def test_ban_mot_trang_va_ban_phat_hanh(dia_ban_tam, monkeypatch):
     import config
     from api import trang
     monkeypatch.setattr(config, 'CHI_RA_SOAT', True)
-    assert trang.ds_trang(False) == [{**trang.ds_trang(False)[0], 'ma': 'ra_soat_ocr', 'duong_dan': '/', 'mac_dinh': True}]
+    assert trang.ds_trang() == [{**trang.ds_trang()[0], 'ma': 'ra_soat_ocr', 'duong_dan': '/', 'mac_dinh': True}]
     assert trang.module_duoc_gan('ra_soat_ocr') and not trang.module_duoc_gan('tien_do_bao_cao_ngay') and trang.module_duoc_gan('viec')
     monkeypatch.setattr(config, 'CHI_RA_SOAT', False)
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    assert not {'quan_tri', 'quan_tri_kho', 'quan_tri_dia_ban'} & {t['ma'] for t in trang.ds_trang(True)}     # thanh bên không liệt kê
+    assert not {'quan_tri', 'quan_tri_dia_ban'} & {t['ma'] for t in trang.ds_trang()}     # thanh bên không liệt kê
     # 16/11/2026: gói có router quản trị (chặn theo đăng nhập — api/quyen_quan_tri.py), trừ Đóng gói
-    assert trang.module_duoc_gan('quan_tri_kho') and trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('quan_tri_ban_do')
+    assert trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('quan_tri_ban_do')
     assert not trang.module_duoc_gan('quan_tri_dong_goi') and trang.module_duoc_gan('ngu_canh') and trang.module_duoc_gan('ban_do')
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', False)
     assert trang.module_duoc_gan('quan_tri_ban_do')
-    assert [t['ma'] for t in trang.ds_trang(True) if t['ma'].startswith('quan_tri')] == ['quan_tri']       # một trang cho cả hai phần
-    assert [t['ma'] for t in trang.ds_trang(False) if t['ma'].startswith('quan_tri')] == ['quan_tri']
-    assert trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('quan_tri_kho')                 # mã trang là tiền tố của hai router
+    assert [t['ma'] for t in trang.ds_trang() if t['ma'].startswith('quan_tri')] == ['quan_tri']
+    assert trang.module_duoc_gan('quan_tri_dia_ban')                 # mã trang là tiền tố của router
 
 
 def test_ban_phat_hanh_tuyen_quan_tri_chi_cho_quan_tri_vien(dia_ban_tam, web_gia, runner_tam, monkeypatch):
     """12/11/2026 bản đóng gói không gắn router quản trị; 16/11/2026 (người dùng: "Đăng nhập tài khoản admin thì hiển thị phần admin")
-    gói gắn router quản trị địa bàn / bản đồ / kho nhưng chỉ phiên quản trị viên máy chủ trung tâm dùng được: không phiên → 401, nhân
+    gói gắn router quản trị địa bàn / bản đồ nhưng chỉ phiên quản trị viên máy chủ trung tâm dùng được: không phiên → 401, nhân
     viên → 403 (không tạo được địa bàn, không sửa thôn / mã xã, không tải / đọc .dgn); Đóng gói và đường dẫn cũ /api/ban-do/… → 404;
     chọn địa bàn / thôn (ngu_canh), xem bản đồ vẫn có; thanh bên không liệt kê trang Quản trị."""
     import config
@@ -385,7 +383,7 @@ def test_router_tu_phat_hien_va_khoi_tao(dia_ban_tam, web_gia, runner_tam, monke
     from fastapi import APIRouter
 
     import api.ung_dung as U
-    assert {'he_thong', 'ngu_canh', 'viec', 'kho', 'tien_do_bao_cao_ngay'} <= set(U.module_router())
+    assert {'he_thong', 'ngu_canh', 'viec', 'tien_do_bao_cao_ngay'} <= set(U.module_router())
     goi = []
     mod = types.ModuleType('api.routers.thu_khoi_tao')
     mod.router = APIRouter(prefix='/api/thu-khoi-tao')

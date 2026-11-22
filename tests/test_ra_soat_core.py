@@ -172,7 +172,7 @@ def test_o_lich_ngay_giu_nam_va_chu_cu():
 
 def test_dong_chep():
     """Nút ➕ (02/11/2026): dòng mới chép mọi ô dữ liệu, cùng mã hồ sơ và ảnh (File GCN / GT), Chưa kiểm (ID dòng tay do
-    review.update_review / sua_ra_soat_sheets đặt)."""
+    review.update_review đặt)."""
     r = _row('A#1', W='12')
     moi = ra_soat.dong_chep(r)
     assert {c: moi[c] for c, _ in review.DATA_COLUMNS} == {c: r[c] for c, _ in review.DATA_COLUMNS}
@@ -234,13 +234,6 @@ def test_ho_so_pages_va_jpeg_size(tmp_path):
     Image.new('RGB', (60, 40), 'white').save(p)
     data = images.thumb_bytes(p, max_side=30, rotate=90)
     assert images.jpeg_size(data) == (20, 30)        # xoay 90° rồi thu về cạnh dài 30
-
-
-def test_xep_dong_theo_ma_va_so_thu_tu():
-    """Bảng trên kho của phiên nhiều máy: dòng nằm theo thứ tự hồ sơ xong → trang xếp lại theo (Mã, n), dòng tay sau dòng máy."""
-    ids = ['HS2#1', 'HS10#1', 'HS1#2', 'HS2#tay1', 'HS1#10', 'HS1#1', 'HS2#2']
-    assert [r['_id'] for r in ra_soat.xep_dong([_row(i) for i in ids])] == [
-        'HS1#1', 'HS1#2', 'HS1#10', 'HS10#1', 'HS2#1', 'HS2#2', 'HS2#tay1']
 
 
 def test_ly_do_khong_xoa_giu_dong_may_cuoi_va_dong_cho():

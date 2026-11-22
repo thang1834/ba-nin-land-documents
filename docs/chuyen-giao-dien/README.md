@@ -1,5 +1,7 @@
 # Chuyển giao diện Streamlit → FastAPI + Vue 3 / Nuxt UI
 
+> 22/11/2026: chế độ kho Drive đã gỡ ([kho-drive.md](../kho-drive.md)). Mọi chỗ trong thư mục này nhắc chế độ kho (`KHO_BACKEND=drive`, `dv.kho`, `KhoFacade`, `/api/kho/*`, `kho_ui`, `can_kho`, cổng 401 / 403 của kho, trang Quản trị kho) là ghi chép của đợt chuyển, không còn trong mã.
+
 Thư mục này là tài liệu chung của mọi phiên làm việc trong đợt chuyển giao diện. Kế hoạch đã được duyệt ngày 10/11/2026: [ke-hoach.md](ke-hoach.md).
 
 Nhánh tích hợp: `claude/giao-dien-moi`, cắt từ `main` ở `335df54`. Mọi PR của đợt chuyển nhắm vào nhánh này, không nhắm thẳng vào `main`. Phiên điều phối soát rồi gộp; gộp `claude/giao-dien-moi` vào `main` chờ người dùng duyệt.

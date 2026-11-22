@@ -33,7 +33,7 @@ Mục này tả chương trình **trước khi** làm bản web — cơ sở c�
 | Chạy bước Excel (Bước 0, Bước 1) | Máy chủ chạy ngay (Bước 1 từ 18/11/2026 — `trung_tam/buoc_1.py`, không qua máy thợ) | Không |
 | Chạy bước OCR (Bước 4), Đổi tên theo mã GCN | Qua máy thợ | Không |
 | Nhập đơn đăng ký | Lưu đơn lên máy chủ | Dựng tệp Word / PDF của đơn ở 8501 (`/api/nhap-don/dung-don`, ảnh điện thoại) |
-| Quản trị | Bốn mục máy chủ trung tâm (`tt_*`, chỉ hiện trong app), Bộ bản đồ | Tỉnh / xã / thôn / tờ, kho Drive, Đóng gói |
+| Quản trị | Bốn mục máy chủ trung tâm (`tt_*`, chỉ hiện trong app), Bộ bản đồ | Tỉnh / xã / thôn / tờ, Đóng gói |
 | Cài đặt | — | Khối App Bá Nin (lệnh vỏ Tauri) |
 | Tiến độ, Hướng dẫn | Không (lúc đó — Hỏi đáp có từ 16/11/2026, Tiến độ từ 17/11/2026, đủ năm tab từ lượt hai cùng ngày: mục 6) | Toàn bộ |
 
@@ -57,7 +57,7 @@ Mục này tả chương trình **trước khi** làm bản web — cơ sở c�
 | Đăng nhập | Google Identity Services, nút *Đăng nhập bằng Google*, ra ID token → `POST /api/v1/dang-nhap/google`, `thiet_bi.loai = 'web'` | Client Web đã có. Client ID trang lấy từ `GET /api/v1/web/cau-hinh` (biến mới `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID`). Không có biến đó thì trang báo chưa bật đăng nhập web |
 | Giữ phiên | Chuỗi phiên trong **localStorage** của máy (19/11/2026, người dùng: "Nhớ máy, 7 ngày tự gia hạn" — trước đó sessionStorage của thẻ, đóng thẻ là hết, hạn cứng 12 giờ): mọi thẻ dùng chung, tắt trình duyệt vẫn còn. Phiên web hạn **7 ngày tính từ lần dùng cuối** (máy chủ tự gia hạn theo `loai = 'web'`, `trung_tam/xac_thuc.py`). Đăng nhập bằng mã ghép (trang Điện thoại) vẫn chỉ giữ trong sessionStorage của thẻ, nút Đăng xuất gọi `POST /api/v1/dang-xuat` (đã có) | Mọi tuyến đang dùng `Authorization`, nên không có CSRF. Bỏ cookie HttpOnly: phải sửa cách kiểm phiên của mọi tuyến + chống CSRF. Rủi ro XSS đọc chuỗi phiên chặn bằng CSP chặt (dưới) + Vue tự thoát chữ |
 | Quyền | Không đổi: máy chủ kiểm quyền theo người + địa bàn như app | — |
-| Trang nào có trên web | Rà soát OCR, Sổ theo dõi, Bản đồ, Tiếp nhận hồ sơ, Chạy bước Excel / Chạy bước OCR / Đổi tên theo mã GCN (qua máy thợ), Nhập đơn (GĐ9-3), Quản trị (năm mục địa bàn từ 16/11/2026 tối, Bộ bản đồ, ba mục máy chủ), Cài đặt (tài khoản, đăng xuất) | Không có: nhóm Kho Drive / Đóng gói của trang Quản trị. Tiến độ có từ 17/11/2026: số liệu, rồi tab Theo thời gian và tab Báo cáo ngày (mục 6). Khối App Bá Nin (trang Cài đặt) chỉ khi bản web chạy trong app 0.7.0. Hỏi đáp: có từ 16/11/2026 (mục 6) |
+| Trang nào có trên web | Rà soát OCR, Sổ theo dõi, Bản đồ, Tiếp nhận hồ sơ, Chạy bước Excel / Chạy bước OCR / Đổi tên theo mã GCN (qua máy thợ), Nhập đơn (GĐ9-3), Quản trị (năm mục địa bàn từ 16/11/2026 tối, Bộ bản đồ, ba mục máy chủ), Cài đặt (tài khoản, đăng xuất) | Không có: Đóng gói của trang Quản trị. Tiến độ có từ 17/11/2026: số liệu, rồi tab Theo thời gian và tab Báo cáo ngày (mục 6). Khối App Bá Nin (trang Cài đặt) chỉ khi bản web chạy trong app 0.7.0. Hỏi đáp: có từ 16/11/2026 (mục 6) |
 
 **CSP của `/lam-viec/`:**
 

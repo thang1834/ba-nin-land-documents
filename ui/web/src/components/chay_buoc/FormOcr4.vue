@@ -28,7 +28,6 @@ const HELP_CHE_DO = CHE_DO4.map(c => `${c.label}: ${c.mo_ta}`).join(' · ')
 
 const st = trangThaiLuong('ocr')
 const v = useViec()
-const kho = computed(() => props.nc.che_do === 'drive')
 const dv = computed(() => props.nc.don_vi?.ten ?? '')
 const caXa = computed(() => !!props.nc.don_vi?.ca_xa)
 const soNhan = computed(() => props.nc.so_nhan_cpu ?? 1)
@@ -42,7 +41,7 @@ const NUT_TUY_CHON_EP = 'Tùy chọn · ép chạy lại'
 
 // ---- OCR mới: hồ sơ của đơn vị
 interface HoSoDonVi {
-  ca_xa?: boolean; co_ho_so?: boolean | null; co_the_ep?: boolean; o_so?: OSo[]; cau?: string; loi_kho?: string
+  ca_xa?: boolean; co_ho_so?: boolean; co_the_ep?: boolean; o_so?: OSo[]; cau?: string
   da_lam?: { co: boolean; ten: string; canh_bao: string }
   ma_ocr_lai?: string[]; ma_pdf_moi?: string[]
 }
@@ -60,13 +59,13 @@ async function napHoSo() {
     const duoc = new Set(hs.value.ma_ocr_lai ?? [])                         // hồ sơ chọn không còn OCR lại được (đã đổi thôn, vừa OCR) → bỏ
     if (st.ts.ocr_lai.some(m => !duoc.has(m))) st.ts.ocr_lai = st.ts.ocr_lai.filter(m => duoc.has(m))
   } catch (e) {
-    hs.value = e instanceof LoiApi ? { loi_kho: e.loi } : null
+    hs.value = e instanceof LoiApi ? {} : null
   }
 }
 
 // ---- OCR đơn ĐKĐĐ
 interface DonDkdd {
-  ca_xa?: boolean; kho?: boolean; ma_xa?: string; phien?: string; co_the_ep?: boolean; so_roi?: number; roi?: string[]; thu_muc?: string
+  ca_xa?: boolean; ma_xa?: string; phien?: string; co_the_ep?: boolean; so_roi?: number; roi?: string[]; thu_muc?: string
   co_ho_so?: boolean; o_so?: OSo[]; cau?: string
 }
 const ddk = ref<DonDkdd | null>(null)
@@ -100,7 +99,7 @@ const khoaTai = computed(() => {
   if (!t?.dang_chay || !b || (b.so !== 0 && b.so !== 4) || !b.don_vi || chuanTdp(b.don_vi) !== chuanTdp(dv.value)) return ''
   return `Bước ${b.so} đang chạy cho đơn vị ${dv.value} — chờ xong rồi mới tải thêm: script đã liệt kê hồ sơ, file tải vào giữa chừng không được tính.`
 })
-const acceptHoSo = computed(() => (kho.value ? '.pdf,.zip' : '.pdf,.zip,.jpg,.jpeg,.png,.tif,.tiff'))
+const ACCEPT_HO_SO = '.pdf,.zip,.jpg,.jpeg,.png,.tif,.tiff'
 const kqTai = ref<KetQuaTaiLenHoSo | null>(null)
 const quaLon = ref<string[]>([])
 const loiTai = ref('')
@@ -125,12 +124,12 @@ function loiTaiLen(e: LoiApi) {
 const coTheEp = computed(() => (st.ts.che_do4 === 'ddk' ? !!ddk.value?.co_the_ep : !!hs.value?.co_the_ep))
 const phien = computed(() => props.nc.don_vi?.phien ?? '')
 const helpEp = computed(() => `Dời kết quả OCR cũ của phiên ${phien.value} vào dot/${phien.value}/_cu_<thời gian>/`
-  + (kho.value ? ' ngay trên Drive' : '') + ' (kể cả bảng rà soát đã kiểm — không xóa, bỏ tay khi chắc không cần) rồi OCR lại mọi hồ sơ của '
+  + ' (kể cả bảng rà soát đã kiểm — không xóa, bỏ tay khi chắc không cần) rồi OCR lại mọi hồ sơ của '
   + 'đơn vị, cả hồ sơ đã OCR ở phiên cũ theo ngày (phiên cũ để nguyên). Tốn hạn mức. Không đụng kết quả Bước 1 và Bước 3.')
 const helpEpDdk = computed(() => `Dời kết quả cũ của phiên ${ddk.value?.phien ?? ''} vào dot/${ddk.value?.phien ?? ''}/_cu_<thời gian>/ (kể cả bảng `
   + 'rà soát đã kiểm — không xóa) rồi OCR lại mọi hồ sơ đơn của thôn. Tốn hạn mức.')
-const helpSapXep = computed(() => 'PDF rời trong thư mục của đơn vị được chuyển vào <Mã>/ (giữ tên, không ghi đè; "GCN.pdf" trong <Mã>/ đổi tên '
-  + 'thành "<Mã> - GCN.pdf") trước khi OCR' + (kho.value ? ' (ngay trên kho)' : '; ảnh của từng <Mã>/ được ghép thành PDF'))
+const HELP_SAP_XEP = 'PDF rời trong thư mục của đơn vị được chuyển vào <Mã>/ (giữ tên, không ghi đè; "GCN.pdf" trong <Mã>/ đổi tên '
+  + 'thành "<Mã> - GCN.pdf") trước khi OCR; ảnh của từng <Mã>/ được ghép thành PDF'
 const helpKeCa = computed(() => `Mặc định hồ sơ có mã trong danh sách đã làm của địa bàn (${hs.value?.da_lam?.ten ?? ''}, dòng *Đã làm* ở `
   + 'thanh bên) không OCR; tích để OCR cả chúng.')
 const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.engine = x as typeof st.ts.engine } })
@@ -152,8 +151,8 @@ function chonPdfMoi() {
         <USelect v-model="cheDo" :items="luaChonCheDo" class="w-full" />
       </OTruong>
       <template v-if="st.ts.che_do4 === 'moi' && !caXa">
-        <Uploader url="/api/luong-ocr/tai-len-ho-so" :accept="acceptHoSo" :khoa="khoaTai"
-                  :goi-y="`Tải lên ${kho ? 'kho ' : ''}hồ sơ đơn vị ${dv}`" :cau-dang="`Đang tải {n} file${kho ? ' lên kho' : ''}…`"
+        <Uploader url="/api/luong-ocr/tai-len-ho-so" :accept="ACCEPT_HO_SO" :khoa="khoaTai"
+                  :goi-y="`Tải lên hồ sơ đơn vị ${dv}`" cau-dang="Đang tải {n} file…"
                   @bat-dau="batDauTai" @xong="xongTai" @loi="loiTaiLen" @dang-tai="emit('dangTai', $event)" />
         <UPopover>
           <UTooltip text="Số hồ sơ xử lý song song, tự xếp hồ sơ vào thư mục, ép chạy lại">
@@ -169,7 +168,7 @@ function chonPdfMoi() {
               <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Máy 1 nhân: xử lý 1 hồ sơ một lúc.</p>
               <div class="flex items-center gap-1">
                 <UCheckbox v-model="st.ts.sap_xep" label="Tự xếp hồ sơ vào thư mục riêng" />
-                <UTooltip :text="helpSapXep"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
+                <UTooltip :text="HELP_SAP_XEP"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
               </div>
               <OTruong v-if="nc.tesseract_bat" nhan="Engine">
                 <URadioGroup v-model="engine" :items="['llm', 'tesseract']" orientation="horizontal" />
@@ -192,7 +191,7 @@ function chonPdfMoi() {
           </template>
         </UPopover>
       </template>
-      <UPopover v-else-if="st.ts.che_do4 === 'ddk' && ddk && !ddk.ca_xa && !ddk.kho">
+      <UPopover v-else-if="st.ts.che_do4 === 'ddk' && ddk && !ddk.ca_xa">
         <UTooltip text="Ép chạy lại">
           <!-- đang tích Ép chạy lại thì nút nói rõ và tô đậm như chế độ OCR mới (12/11/2026) -->
           <UButton :label="st.ts.ghi_de ? NUT_TUY_CHON_EP : NUT_TUY_CHON" :icon="bieuTuong('tune')"
@@ -225,8 +224,7 @@ function chonPdfMoi() {
         </template>
       </UAlert>
       <template v-else-if="hs && !caXa">
-        <UAlert v-if="hs.co_ho_so === null" color="error" variant="subtle" :description="`Kho Drive: ${hs.loi_kho}`" />
-        <template v-else-if="hs.co_ho_so">
+        <template v-if="hs.co_ho_so">
           <div class="flex flex-wrap gap-2">
             <Metric v-for="o in hs.o_so" :key="o.nhan" :nhan="o.nhan" :gia-tri="o.gia_tri" :goi-y="o.goi_y" />
           </div>
@@ -244,7 +242,6 @@ function chonPdfMoi() {
           Chọn một thôn ở ô Địa bàn làm việc đầu trang — đơn đăng ký cũng OCR theo từng thôn (<code>dau_vao/bieu_mau_da_ky/&lt;Thôn&gt;/</code>).
         </template>
       </UAlert>
-      <UAlert v-else-if="ddk.kho" color="error" variant="subtle" description="OCR đơn đăng ký chưa chạy được trên kho Drive — chạy trên máy." />
       <template v-else>
         <UAlert v-if="!ddk.ma_xa" color="error" variant="subtle">
           <template #description>

@@ -409,7 +409,7 @@ const moSheet = useHanhDong(async () => {
               color="warning" variant="subtle" />
     </ONoiLam>
     <BlockedPageNotice v-if="cong" :loi="cong" />
-    <HopThongBao v-else-if="loi" :muc="loi.startsWith('Chưa có sổ') || loi.startsWith('Sổ theo dõi trên kho còn') ? 'warning' : 'error'" :cau="loi" />
+    <HopThongBao v-else-if="loi" :muc="loi.startsWith('Chưa có sổ') ? 'warning' : 'error'" :cau="loi" />
     <KhungCho v-else-if="!so && dangTai" loc :dong="12" cau="Đang đọc sổ…" />
 
     <template v-if="so">
@@ -469,10 +469,6 @@ const moSheet = useHanhDong(async () => {
               <UButton :icon="bieuTuong('share')" color="neutral" variant="ghost" aria-label="Chia sẻ Google Sheet" @click="hopChiaSe = true" />
             </UTooltip>
           </template>
-          <UTooltip v-if="so.link_sheet" text="Mở Google Sheet">
-            <UButton :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" :to="so.link_sheet.url" target="_blank"
-                     aria-label="Mở Google Sheet" />
-          </UTooltip>
           <UPopover :open="moDocLai" @update:open="bamDocLai">
             <UTooltip text="Đọc lại sổ (bỏ ô chưa lưu)">
               <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại sổ" />
@@ -515,9 +511,7 @@ const moSheet = useHanhDong(async () => {
             <span v-else class="gtdd-o-mo khong" :title="`Chưa có hồ sơ ${(dong as Dong)._mo!.ma} (chưa OCR hoặc mã sai)`">Xem</span>
           </template>
           <template v-else-if="(dong as Dong)._mo">
-            <a v-if="(dong as Dong)._mo!.url" :href="(dong as Dong)._mo!.url" target="_blank" rel="noopener noreferrer"
-               class="gtdd-o-mo">Mở</a>
-            <button v-else type="button" class="gtdd-o-mo" :disabled="moHoSo.dang.value" @click="moHoSo.chay((dong as Dong)._mo!)">Mở</button>
+            <button type="button" class="gtdd-o-mo" :disabled="moHoSo.dang.value" @click="moHoSo.chay((dong as Dong)._mo!)">Mở</button>
           </template>
         </template>
       </EditableGrid>
