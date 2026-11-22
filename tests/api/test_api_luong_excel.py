@@ -4,6 +4,7 @@ nút Sang bước kế), test_rs_giao_dien TestC2cChayBuoc / TestC4aChayBuoc / T
 test_giao_dien_kho (Excel trên kho, chốt Bước 1 trên kho), test_hieu_nang_kho_ui (kiểm lại Bước 1 lúc bấm)."""
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -40,6 +41,10 @@ def gia_viec_xong(dv, nhan, argv, rc=0, dong=(), ket_qua_duong_dan='', du_lieu=N
     dv.viec._viec[r.started_at] = {'loai': 'chay_buoc', 'du_lieu': du_lieu or {}, 'ket_qua_duong_dan': ket_qua_duong_dan, 'dung': False}
 
 
+def config_ten_xa(cfg):
+    return cfg.ten_co_dau(cfg.DIA_BAN)[1]
+
+
 def _excel(cfg, *ten):
     cfg.INPUT_EXCEL.mkdir(parents=True, exist_ok=True)
     for t in ten:
@@ -62,14 +67,15 @@ def _yc(buoc, **ts):
 # ------------------------------------------------------------------------------------------------ đọc
 def test_ngu_canh_trang_trong(dia_ban_tam, may):
     d = may.get(f'{URL}/ngu-canh').json()
-    assert d['che_do'] == 'local' and d['phien'] == [] and d['tep_excel'] == [] and d['loi_kho'] == ''
-    assert d['ma_phien_goi_y'] == f'phien_{datetime.now():%Y-%m-%d}' and d['thu_muc_excel'].endswith('dau_vao/excel')
+    assert d['che_do'] == 'local' and d['tep_excel'] == [] and d['loi_kho'] == '' and d['thu_muc_excel'].endswith('dau_vao/excel')
+    # 22/11/2026: địa bàn chưa có Bước 1 → một danh sách, phiên mới mã cố định, TDP = tên xã / phường
+    assert [(x['phien'], x['tdp'], x['co']) for x in d['danh_sach']] == [('buoc_1', config_ten_xa(dia_ban_tam), False)]
     assert [(b['so'], b['ten'], b['nhan']) for b in d['buoc']] == [
         (0, 'Kiểm tra', 'Bước 0 — Kiểm tra · Luồng Excel đất đai'), (1, 'Phân loại', 'Bước 1 — Gộp, lọc, phân loại')]   # 16/11/2026
 
 
-def test_ngu_canh_loc_phien_theo_luong_va_tep(dia_ban_tam, may):
-    """03 mục 3.1: trang Excel chỉ liệt kê phiên có Bước 1 hoặc chưa có kết quả OCR (D.3 của 9)."""
+def test_ngu_canh_mot_danh_sach_va_tep(dia_ban_tam, may):
+    """22/11/2026: máy chủ tự chọn phiên Bước 1 của địa bàn (phiên OCR, phiên trống không tính), giữ TDP đã gắn, kèm trạng thái bước."""
     cfg = dia_ban_tam
     _buoc1(cfg, 'p_excel', 'Bích Động')
     cfg.thu_muc_dot('ocr_x')['MANIFEST'].parent.mkdir(parents=True)
@@ -77,41 +83,46 @@ def test_ngu_canh_loc_phien_theo_luong_va_tep(dia_ban_tam, may):
     cfg.thu_muc_dot('trong')['DOT'].mkdir(parents=True)
     _excel(cfg, 'TDP Bích Động_1.xlsx', 'Tong hop.xlsx')
     d = may.get(f'{URL}/ngu-canh').json()
-    assert sorted(p['ma'] for p in d['phien']) == ['p_excel', 'trong']
-    # nhãn mục ô chọn phiên (12/11/2026): TDP + bước đã có của từng phiên đi kèm danh sách
-    assert {p['ma']: (p['tdp'], p['da_co']) for p in d['phien']} == {'p_excel': ('Bích Động', [1]), 'trong': ('', [])}
-    assert [t['ten'] for t in d['tep_excel']] == ['TDP Bích Động_1.xlsx', 'Tong hop.xlsx'] and d['phien_buoc1'] == ['p_excel']
-    t = may.get(f'{URL}/trang-thai-phien', params={'ma': 'p_excel'}).json()
-    assert t['loi_ma'] == '' and t['chu_thich'] == 'TDP Bích Động · Đã có: Bước 1'                                       # D.55
-    assert [(b['so'], b['trang_thai'], b['bieu_tuong'], b['chu']) for b in t['buoc']][:2] == [
+    assert [(x['phien'], x['tdp'], x['co']) for x in d['danh_sach']] == [('p_excel', 'Bích Động', True)]
+    assert [(t['ten'], t['tdp']) for t in d['tep_excel']] == [('TDP Bích Động_1.xlsx', 'Bích Động'), ('Tong hop.xlsx', '')]
+    assert d['phien_buoc1'] == ['p_excel']
+    assert [(b['so'], b['trang_thai'], b['bieu_tuong'], b['chu']) for b in d['danh_sach'][0]['buoc']] == [
         (0, None, 'checklist', 'Chỉ kiểm tra, không tạo file'), (1, 'xong', 'check_circle', 'Đã có kết quả')]            # D.41
-    assert may.get(f'{URL}/trang-thai-phien', params={'ma': 'trong'}).json()['chu_thich'] == 'Đã có: (trống)'
-    assert may.get(f'{URL}/trang-thai-phien', params={'ma': 'phien_moi'}).json()['chu_thich'] == ''
+
+
+def test_ngu_canh_phien_moi_nhat_va_nhieu_to_dan_pho(dia_ban_tam, may):
+    """22/11/2026: nhiều phiên của một TDP → phiên Bước 1 chạy gần nhất (theo PHAN_LOAI_DAT.xlsx, không theo thư mục); phiên chưa gắn
+    TDP → tên xã / phường; từ hai TDP → mỗi tổ một mục (trang hỏi ô Tổ dân phố), file mang tên tổ nào thì gợi ý tổ đó."""
+    cfg = dia_ban_tam
+    xa = config_ten_xa(cfg)
+    for i, (ma, tdp) in enumerate([('p_cu', xa), ('p_moi', xa.upper()), ('p_khong_tdp', None)]):
+        _buoc1(cfg, ma, tdp)
+        f = cfg.thu_muc_dot(ma)['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
+        os.utime(f, (1_700_000_000 + i, 1_700_000_000 + i))
+    os.utime(cfg.thu_muc_dot('p_khong_tdp')['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE, (1_600_000_000, 1_600_000_000))
+    assert [(x['phien'], x['tdp']) for x in may.get(f'{URL}/ngu-canh').json()['danh_sach']] == [('p_moi', xa.upper())]
+    _buoc1(cfg, 'p_to', 'Dục Quang')
+    _excel(cfg, 'TDP dục quang_2.xlsx', 'abc_1.xlsx')
+    d = may.get(f'{URL}/ngu-canh').json()
+    assert [(x['phien'], x['tdp']) for x in d['danh_sach']] == [('p_to', 'Dục Quang'), ('p_moi', xa.upper())]
+    assert {t['ten']: t['tdp'] for t in d['tep_excel']} == {'TDP dục quang_2.xlsx': 'Dục Quang', 'abc_1.xlsx': ''}
+    # file mang tên tổ khác danh sách sắp ghi đè → thêm câu cảnh báo; đúng tổ, hay danh sách cả xã thì không
+    def lech(phien, tdp, moi):
+        cb = may.post(f'{URL}/kiem-lenh', json=_yc(1, phien=phien, moi=moi, tdp=tdp)).json()['canh_bao']
+        return [c for c in cb if 'kiểm lại đúng file' in c]
+    assert lech('p_to', 'Dục Quang', 'TDP dục quang_2.xlsx') == [] and lech('p_moi', xa, 'TDP dục quang_2.xlsx') == []
+    assert lech('p_to', 'Dục Quang', 'abc_1.xlsx') == [
+        'Tên File TDP mới ("abc") khác tổ dân phố của danh sách phân loại đang có ("Dục Quang") — kiểm lại đúng file trước khi chạy']
 
 
 @pytest.mark.parametrize('ma', ['', '..', '.', '29/10', 'C:\\x', 'a.', 'a*b'])
 def test_ma_phien_sai(dia_ban_tam, may, monkeypatch, dv, ma):
-    """D.16 (TestC2cChayBuoc 6 mã sai): mã phiên sai → loi_ma ở GET; kiểm lệnh / chạy 422, không chạy, không tạo thư mục."""
-    t = may.get(f'{URL}/trang-thai-phien', params={'ma': ma}).json()
-    assert t['loi_ma'] and 'buoc' not in t
+    """D.16 (TestC2cChayBuoc 6 mã sai): mã phiên sai (API vẫn nhận mã phiên) → kiểm lệnh / chạy 422, không chạy, không tạo thư mục."""
     goi = _goi_start(dv, monkeypatch)
     for u in ('kiem-lenh', 'chay'):
         r = may.post(f'{URL}/{u}', json=_yc(0, phien=ma))
         assert r.status_code == 422 and r.json()['truong'] == 'phien', (u, r.json())
     assert goi == [] and not any(dia_ban_tam.DOT_DIR.glob('*')) if dia_ban_tam.DOT_DIR.exists() else goi == []
-
-
-def test_goi_y_tdp_theo_file(dia_ban_tam, may):
-    """D.37: gợi ý từ tên File TDP mới; TDP đã có trùng gợi ý (khác dấu / hoa thường) dùng đúng tên đã có; không gợi ý → mặc định gõ tay."""
-    cfg = dia_ban_tam
-    _buoc1(cfg, 'p1', 'Bích Động')
-    _excel(cfg, 'TDP bích động_2.xlsx', 'abc_1.xlsx')
-    d = may.get(f'{URL}/goi-y-tdp', params={'tep': 'TDP bích động_2.xlsx'}).json()
-    assert d == {'goi_y': 'bích động', 'lua_chon': ['Bích Động'], 'mac_dinh': 'Bích Động'}
-    d = may.get(f'{URL}/goi-y-tdp', params={'tep': 'abc_1.xlsx'}).json()
-    assert d['mac_dinh'] == 'abc' and d['lua_chon'] == ['abc', 'Bích Động']
-    r = may.get(f'{URL}/goi-y-tdp', params={'tep': '../x.xlsx'})
-    assert r.status_code == 422
 
 
 # ------------------------------------------------------------------------------------------------ kiểm lệnh
@@ -231,7 +242,7 @@ def test_canh_bao_ghi_de_buoc1_va_lenh_vua_xong(dia_ban_tam, may, dv):
     _buoc1(cfg, 'p1', 'A')
     yc = _yc(1, phien='p1', moi='a.xlsx', tdp='A')
     d = may.post(f'{URL}/kiem-lenh', json=yc).json()
-    assert d['ghi_de_buoc1'] and 'Mã phiên "p1" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới' in d['canh_bao']
+    assert d['ghi_de_buoc1'] and 'Danh sách phân loại đã có kết quả Bước 1 — sẽ bị ghi đè' in d['canh_bao']
     gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại', ['1_process_land_data.py', '--moi', str(cfg.INPUT_EXCEL / 'a.xlsx'),
                                                       '--dot', 'p1', '--tdp', 'A', '--roi-buoc-2'])
     assert not may.post(f'{URL}/kiem-lenh', json=yc).json()['ghi_de_buoc1']
@@ -249,7 +260,7 @@ def test_buoc1_tach_theo_thon(dia_ban_tam, may, dv, monkeypatch):
     cfg = dia_ban_tam
     goi = _goi_start(dv, monkeypatch)
     yc = _yc(1, phien='p1', che_do1='theo_thon')
-    assert 'Phiên "p1" chưa có kết quả Bước 1' in may.post(f'{URL}/kiem-lenh', json=yc).json()['loi']
+    assert 'Địa bàn chưa có kết quả Bước 1' in may.post(f'{URL}/kiem-lenh', json=yc).json()['loi']
     _buoc1(cfg, 'p1', 'A')
     assert may.post(f'{URL}/kiem-lenh', json=yc).json()['loi'].startswith('Chưa thôn nào khai tờ bản đồ')
     r = may.post(f'{URL}/chay', json=yc)
@@ -263,7 +274,7 @@ def test_buoc1_tach_theo_thon(dia_ban_tam, may, dv, monkeypatch):
     assert kq.replace('\\', '/').endswith('dot/p1/phan_loai/theo_thon')
     (Path(kq) / 'Đông phân loại đất.xlsx').parent.mkdir(parents=True)
     (Path(kq) / 'Đông phân loại đất.xlsx').write_bytes(b'x')
-    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['canh_bao'][-1] == 'Phiên đã có file tách theo thôn — chạy lại ghi đè file của từng thôn'
+    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['canh_bao'][-1] == 'Đã có file tách theo thôn — chạy lại ghi đè file của từng thôn'
     gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại', ['1_process_land_data.py', '--tach-theo-thon', '--dot', 'p1'], 0,
                   ['✅ HOÀN THÀNH TÁCH THEO THÔN: 1 file', '--- kết thúc, mã thoát 0 ---'], kq)
     k = may.get(f'{URL}/ket-qua').json()
@@ -294,7 +305,7 @@ def test_buoc1_tach_theo_thon_cu(dia_ban_tam, may, dv, monkeypatch):
     assert kq.replace('\\', '/').endswith('dot/p1/phan_loai/theo_thon_cu')
     Path(kq).mkdir(parents=True)
     (Path(kq) / 'Xóm Trên phân loại đất.xlsx').write_bytes(b'x')
-    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['canh_bao'] == ['Phiên đã có file tách theo thôn cũ — chạy lại ghi đè file của từng thôn cũ']
+    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['canh_bao'] == ['Đã có file tách theo thôn cũ — chạy lại ghi đè file của từng thôn cũ']
     gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại', ['1_process_land_data.py', '--tach-theo-thon-cu', '--dot', 'p1'], 0,
                   ['✅ HOÀN THÀNH TÁCH THEO THÔN CŨ: 1 file', '--- kết thúc, mã thoát 0 ---'], kq)
     k = may.get(f'{URL}/ket-qua').json()
@@ -321,10 +332,10 @@ def test_buoc1_tach_theo_thon_loc_chu(dia_ban_tam, may, dv, monkeypatch):
     (kq / 'Đông phân loại đất.xlsx').write_bytes(b'x')                                 # bản đủ có sẵn: không phải file sẽ bị đè
     assert may.post(f'{URL}/kiem-lenh', json=yc).json()['canh_bao'] == []
     assert may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1', che_do1='theo_thon')).json()['canh_bao'] == [
-        'Phiên đã có file tách theo thôn — chạy lại ghi đè file của từng thôn']
+        'Đã có file tách theo thôn — chạy lại ghi đè file của từng thôn']
     (kq / 'Đông phân loại đất - cần quy chủ.xlsx').write_bytes(b'x')
     assert may.post(f'{URL}/kiem-lenh', json=yc).json()['canh_bao'] == [
-        'Phiên đã có file tách theo thôn (chỉ thửa cần quy chủ) — chạy lại ghi đè file của từng thôn']
+        'Đã có file tách theo thôn (chỉ thửa cần quy chủ) — chạy lại ghi đè file của từng thôn']
     gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại', goi[-1][2], 0, ['--- kết thúc, mã thoát 0 ---'], str(kq))
     assert may.post(f'{URL}/chay', json=_yc(1, phien='p1', che_do1='theo_thon_cu', loc_chu1='co_chu')).status_code == 202
     assert goi[-1][2] == ['--tach-theo-thon-cu', '--dot', 'p1', '--loc-chu', 'co_chu']
@@ -391,8 +402,6 @@ def test_gach_dau_bi_chan_422(dia_ban_tam, may, dv, monkeypatch, ts, truong):
     goi = _goi_start(dv, monkeypatch)
     r = may.post(f'{URL}/chay', json=_yc(1, moi='a.xlsx', **{'tdp': 'A', **ts}))
     assert r.status_code == 422 and r.json()['truong'] == truong and 'dấu "-"' in r.json()['loi'] and goi == []
-    if truong == 'phien':
-        assert 'dấu "-"' in may.get(f'{URL}/trang-thai-phien', params={'ma': '-x'}).json()['loi_ma']
 
 
 # ---------------------------------------------------------------- danh sách đã làm ở ô Tổng hợp thửa đã xử lý (13/11/2026)

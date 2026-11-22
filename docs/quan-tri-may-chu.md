@@ -48,7 +48,7 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 
 ## 3. Sao lưu và khôi phục
 
-**Nơi giữ:** Drive của **tài khoản kho** (người dùng chọn 15/11/2026; tài khoản có 5,5 TB), thư mục **Bá Nin — sao lưu máy chủ** ở gốc My Drive, hai thư mục con `csdl` và `kho_tep`. Máy chủ vào Drive bằng token phạm vi `drive.file`: chỉ thấy và sửa được file chính nó tạo, không đọc được phần còn lại của kho. Token ở `/etc/banin/sao_luu_drive.json` (root, 600) — không nằm trong bản sao lưu.
+**Nơi giữ:** Drive của **tài khoản kho** (người dùng chọn 15/11/2026; tài khoản có 5,5 TB), **thư mục hệ thống** ở gốc My Drive — tên **Bá Nin — sao lưu máy chủ**, sau lệnh `doi-ten-he-thong` (dưới) là **Bá Nin — hệ thống (không sửa)** — với hai thư mục con `csdl` và `kho_tep`. Máy chủ nhận ra thư mục hệ thống bằng thuộc tính `banin_sao_luu`, không theo tên: tên cũ, tên mới hay người dùng tự đổi đều dùng đúng thư mục đó, không tạo cái thứ hai; có **hai** thư mục hệ thống, hay `csdl` / `kho_tep` bị đổi tên, thì sao lưu và timer kho tệp dừng và báo, không chọn bừa ([loi-thuong-gap.md](loi-thuong-gap.md)). Máy chủ vào Drive bằng token phạm vi `drive.file`: chỉ thấy và sửa được file chính nó tạo, không đọc được phần còn lại của kho. Token ở `/etc/banin/sao_luu_drive.json` (root, 600) — không nằm trong bản sao lưu.
 
 | Thứ | Cách | Giữ |
 |---|---|---|
@@ -86,7 +86,7 @@ Mất tối đa phần làm trong giờ gần nhất (từ lần sao lưu trư�
 
 Người dùng chốt 16/11/2026: "dùng Drive làm nơi giữ tệp gốc" ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5d). Tệp kho chỉ có **một bản trên Drive**: cùng thư mục `kho_tep` của bản sao lưu, vừa là bản gốc vừa là bản sao. Đĩa máy chủ chỉ giữ tệp của **việc còn dở** và tệp mở trong 24 giờ qua (người dùng chốt 18/11/2026): bản quét chưa OCR, PDF của hồ sơ còn dòng *Chưa kiểm* (hay chưa có dòng nào trong bảng rà soát), ảnh hồ sơ tiếp nhận chưa chuyển, tệp của đơn đã lưu chưa chuyển, ảnh của đơn đang mở. Tệp khác (hồ sơ đã kiểm hết, bản quét đã OCR, báo cáo…) rời đĩa sau 24 giờ không ai mở — mở lại thì máy chủ tải về từ Drive (lần mở đầu chậm vài giây). Trần `TRUNG_TAM_KHO_TEP_TRAN_GB` (mặc định 20 GB) vẫn giữ làm chốt chặn: tệp việc còn dở vượt trần thì tệp lâu không mở nhất cũng rời đĩa. Đo trên Oracle 18/11/2026: việc còn dở 2.875 tệp / 6,2 GB trong 11 GB của kho.
 
-Cùng token cho máy chủ giữ **bản Google Sheet cố định** của Báo cáo ngày (18/11/2026 — nút Mở trên Google Sheets / Chia sẻ của tab; thư mục `Bá Nin — báo cáo công việc` ở gốc Drive tài khoản kho, mỗi địa bàn một Sheet `Báo cáo công việc — <xã>`; cùng thư mục có Sheet `Sổ theo dõi theo thôn — <xã>` và `Danh sách phân loại — <xã> — <phiên>` (phủ quy chủ, máy chủ tự cập nhật 5 phút một lần — 21/11/2026); đừng xóa hay đổi `properties` của các Sheet đó — xóa thì lượt sau tạo Sheet mới, link cũ hết dùng — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5t).
+Cùng token cho máy chủ giữ **bản Google Sheet cố định** của Báo cáo ngày (18/11/2026 — nút Mở trên Google Sheets / Chia sẻ của tab; thư mục `Bá Nin — Dữ liệu/<xã>/0. Bảng theo dõi` (trước 22/11/2026: `Bá Nin — báo cáo công việc`), mỗi địa bàn một Sheet `Báo cáo công việc — <xã>`; cùng thư mục có Sheet `Sổ theo dõi theo thôn — <xã>` và `Danh sách phân loại — <xã>` (xã nhiều TDP thêm `— <TDP>`; phủ quy chủ, máy chủ tự cập nhật 5 phút một lần — 21/11/2026); đừng xóa hay đổi `properties` của các Sheet đó — xóa thì lượt sau tạo Sheet mới, link cũ hết dùng — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5t).
 
 **Bật** (một lần, sau khi bản có `trung_tam/kho_drive.py` đã lên máy và token sao lưu đã có — xem mục 6 trước):
 
@@ -102,10 +102,27 @@ Tắt: **trước tiên** tải về mọi tệp đã bị dọn — `sudo banin
 | Lệnh | Làm gì |
 |---|---|
 | `python -m trung_tam.kho_drive dong-bo [--tran-gb N]` | Tệp trên đĩa chưa có dấu: Drive đã có đúng nội dung thì chỉ ghi dấu, chưa có thì tải lên (6 tệp một lúc). Rồi xóa khỏi đĩa tệp đã có dấu không thuộc việc còn dở mà 24 giờ không ai mở (đọc CSDL; CSDL không trả lời thì bỏ bước này lượt đó), rồi dọn bộ đệm quá trần. In một dòng JSON (`can_giu` = số tệp việc còn dở đang trên đĩa, `xoa_da_xong` = số tệp đã xong vừa dọn); tệp lỗi để lượt sau |
-| `python -m trung_tam.kho_drive muc-luc` | Đưa thư mục **Bá Nin — xem theo hồ sơ** về đúng CSDL (lối tắt tên thật). In một dòng JSON: `loi_tat_moi`, `thu_muc_moi`, `bo_vao_thung_rac`, `chua_len_drive` (tệp chưa lên Drive — để lượt sau) |
+| `python -m trung_tam.kho_drive muc-luc [--thu]` | Đưa thư mục **Bá Nin — Dữ liệu** về đúng CSDL (lối tắt tên thật, Sheet cố định về `0. Bảng theo dõi`). In một dòng JSON: `thu_muc_moi`, `loi_tat_moi` (thêm), `thu_muc_doi`, `loi_tat_doi`, `sheet_doi` (dời / đổi tên tại chỗ), `bo_vao_thung_rac`, `lenh_ghi` (số lệnh ghi Drive), `chua_len_drive` (tệp chưa lên Drive — để lượt sau). `--thu`: chỉ tính và in các số đó, không ghi gì lên Drive |
+| `python -m trung_tam.kho_drive doi-ten-he-thong [--thu]` | Đổi tên **tại chỗ** (giữ ID, không đụng gì bên trong) thư mục hệ thống thành **Bá Nin — hệ thống (không sửa)**. Chỉ chạy tay, một lần; không lịch nào gọi. Dừng khi có hai thư mục hệ thống, khi thư mục không chứa `kho_tep`, hay khi `/opt/banin/van_hanh/van_hanh.py` còn là bản cũ (chỉ tìm theo tên cũ — đổi tên lúc đó thì lượt sao lưu kế tiếp tạo thư mục thứ hai). `--thu`: chỉ in thư mục tìm thấy |
 | `python -m trung_tam.kho_drive danh-dau-lai` | Ghi dấu cho mọi tệp kho đang có trên Drive — dùng khi dựng lại máy chủ thay cho tải cả kho về |
 
-**Xem tệp bằng tên thật trên Drive** (người dùng chốt 18/11/2026): tệp trong `kho_tep` mang tên sha256 nên không đọc được. Đăng nhập Gmail kho, mở thư mục **Bá Nin — xem theo hồ sơ** ở gốc My Drive: lối tắt mang tên thật, xếp `<xã>/Hồ sơ OCR/<phiên>/<mã hồ sơ>/`, `<xã>/Bản quét/<đơn vị>/<mã>/`, `<xã>/Đơn ĐKĐĐ/<thôn>/`, `<xã>/Báo cáo/<phiên | Cả xã>/`, `<xã>/Tệp địa bàn/…` — bấm là mở tệp gốc (Drive tự nhận PDF / ảnh / Excel theo nội dung nên xem trước được). Lối tắt không tốn dung lượng; sửa hay xóa lối tắt không đụng tệp gốc. Timer `banin-muc-luc` (15 phút / lần, `python -m trung_tam.kho_drive muc-luc`) theo CSDL: thêm mục mới, bỏ vào thùng rác mục không còn (đổi tên trên Drive sẽ bị lượt sau trả về theo CSDL). Lượt đầu dựng khoảng 11.600 lối tắt + 6.000 thư mục — Drive giới hạn tốc độ ghi nên mất cỡ một đến hai giờ. Chưa có: ảnh từng trang của hồ sơ tiếp nhận và tệp tải lên lẻ (xem trong app).
+**Xem tệp bằng tên thật trên Drive** (người dùng chốt 18/11/2026; xếp lại theo luồng công việc 22/11/2026): tệp trong `kho_tep` mang tên sha256 nên không đọc được. Đăng nhập Gmail kho, mở thư mục **Bá Nin — Dữ liệu** ở gốc My Drive (trước đó tên **Bá Nin — xem theo hồ sơ**, đổi tên tại chỗ — link cũ vẫn đúng):
+
+```text
+Bá Nin — Dữ liệu/<xã>/
+  0. Bảng theo dõi/            Google Sheet cố định: Báo cáo công việc, Sổ theo dõi theo thôn, Danh sách phân loại
+  1. Đầu vào/                  Excel tổ dân phố/ · Bản đồ địa chính (.dgn)/<bộ>/ · Scan GCN-GT/<thôn>/ · Scan đơn ĐKĐĐ/<thôn>/
+  2. Phân loại (Bước 1)/       PHAN_LOAI_DAT.xlsx, theo_thon/, theo_thon_cu/ của phiên Bước 1 mới nhất (xã từ hai TDP: thêm một tầng tên TDP)
+  3. Hồ sơ đã xử lý/           GCN-GT/<thôn>/<mã>/ · Đơn ĐKĐĐ/<thôn>/<mã>/ (phiên đơn gộp với đơn đã lưu, cùng tệp chỉ hiện một lần)
+  4. Báo cáo/                  Bước 5/<thôn>/ · Cả xã/ · Báo cáo ngày/
+  9. Lưu trữ/                  _luu_tru_may/… và tệp địa bàn khác (phiên Bước 1 cũ, tờ bản đồ đã đọc, bản cũ _cu_…)
+```
+
+Trong đó là **lối tắt** mang tên thật (trừ Google Sheet): bấm là mở tệp gốc, không tốn dung lượng, sửa hay xóa lối tắt không đụng tệp gốc. Thôn của một phiên lấy ở `don_vi` trong manifest / tổng kết của phiên. Hai tệp khác nội dung cùng một tên thì giữ cả hai (tệp sau thêm ` (2)`). Timer `banin-muc-luc` (15 phút / lần) theo CSDL: thêm mục mới, dời / đổi tên mục đang có, bỏ vào thùng rác mục không còn. **Đổi tên thư mục trên Drive được** — máy chủ nhận ra bằng thuộc tính và tiếp tục dùng đúng thư mục đó; đổi tên lối tắt hay kéo mục sang chỗ khác thì lượt sau trả về (riêng Google Sheet kéo sang thư mục riêng thì để yên). Đừng để tệp của mình vào các thư mục này: thư mục không còn cần vào thùng rác mang theo mọi thứ bên trong (máy chủ không thấy được tệp người khác thêm; khôi phục được trong 30 ngày). Chưa có: ảnh từng trang của hồ sơ tiếp nhận và tệp tải lên lẻ (xem trong app).
+
+Chuyển từ cây cũ sang là một lượt `muc-luc` bình thường, dùng lại mục cũ (dời cả nhánh thay vì dựng lại từng lối tắt) — thử trên Drive giả cỡ dữ liệu thật (22.049 lối tắt, 31.800 mục): 47 lệnh ghi, 1 giây tính; đứt giữa chừng thì lượt sau làm tiếp. Muốn xem trước trên máy thật: `muc-luc --thu`. Chưa đo trên Drive thật.
+
+**Đổi tên thư mục hệ thống** (một lần, sau khi bản có lệnh này đã lên máy chủ — `cap_nhat.sh` đã chép `van_hanh.py` mới sang `/opt/banin/van_hanh/`): chạy `doi-ten-he-thong --thu` xem đúng một thư mục, rồi `doi-ten-he-thong`, rồi `sudo banin-van-hanh khoi-phuc --liet-ke` phải ra đủ bản CSDL và số tệp kho như trước. Sau khi đổi tên **không đưa lại bản mã cũ hơn 22/11/2026** lên máy chủ (bản cũ tìm theo tên cũ, sẽ tạo thư mục thứ hai) — cần lùi thì đổi tên thư mục về **Bá Nin — sao lưu máy chủ** trên Drive trước.
 
 **Báo:** tự kiểm (mục 4) báo khi có tệp nằm trên đĩa quá 1 giờ mà chưa lên Drive. Mất máy trong khoảng đó (tối đa vài phút sau khi tệp được ghi) là mất tệp chưa kịp lên.
 
