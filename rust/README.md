@@ -4,6 +4,8 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 
 | Crate | Làm gì | Bản Python |
 |---|---|---|
+| `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
+| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi` | `scripts/loi_rust.py` chọn bản |
 | `crates/phu_phan_loai` | Lệnh `banin-phu-phan-loai <vào.xlsx> <quy_chu.json> <ra.xlsx>`: phủ quy chủ / hồ sơ lên danh sách phân loại ([docs/may-chu-trung-tam.md](../docs/may-chu-trung-tam.md) mục 5n) | `trung_tam/phan_loai_phu.py` |
 
 ## Quy tắc
@@ -11,7 +13,8 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 - Phiên bản thư viện khai ở `[workspace.dependencies]` của `Cargo.toml`, crate dùng `<tên>.workspace = true`; `Cargo.lock` theo git.
 - Cấm `unsafe`, `unwrap`, `expect`, `panic!` trong mã chạy thật (`[workspace.lints]`); test thì được (`clippy.toml`).
 - Ưu tiên crate thuần Rust: có crate dựng mã C thì hết dựng chéo được như dưới.
-- Câu lỗi không mang giá trị ô (họ tên, CCCD): vào nhật ký máy chủ.
+- Câu lỗi không mang giá trị ô (họ tên, CCCD): vào nhật ký máy chủ. Riêng `crates/loi` trả `Loi::GiaTri` với đúng câu của bản Python (câu cho người dùng).
+- `serde_json` bật `float_roundtrip`: mặc định đọc số thực lệch tới một đơn vị cuối so với Python.
 
 ## Dựng và kiểm
 
@@ -23,9 +26,10 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo build --release
+cargo build --release -p banin_loi_py
 ```
 
-CI chạy lại cả bốn và dựng hai nền dưới mỗi khi PR đổi `rust/**` (`.github/workflows/rust.yml`).
+`cargo build` trần không dựng `crates/py` (`default-members`): cdylib không dựng được cho musl tĩnh. CI chạy lại cả bốn và dựng hai nền dưới mỗi khi PR đổi `rust/**` (`.github/workflows/rust.yml`).
 
 **Máy Oracle (Ubuntu 24.04 ARM64)** — dựng ngay trên Windows / Linux x64, không cần trình liên kết ngoài (`.cargo/config.toml` dùng `rust-lld` đi kèm Rust; musl tĩnh nên chạy được trên mọi Linux ARM64):
 
@@ -45,6 +49,31 @@ python -X utf8 -m trung_tam.so_xlsx <a.xlsx> <b.xlsx>
 ```
 
 Chỉ in vị trí và loại lệch, không in giá trị ô — dùng được với file thật.
+
+## Lõi nghiệp vụ: `crates/loi`, `crates/py`
+
+Cùng đầu vào thì cùng kết quả với bản Python ở mọi ca; chỗ Python và Rust khác nhau (khoảng trắng, `\d`, `\w`, `isdigit`, `casefold`, `round`, `sum`, `float()`, thứ tự set…) ghi ở đầu `crates/loi/src/py.rs` và `tap.rs`. Cấu hình địa bàn là tham số, không có biến toàn cục. Đầu vào không chắc làm trùng (số quá 18 chữ số, "²" ở chỗ cần số, tên file có dấu đường dẫn, tọa độ quá lớn…) trả `Loi::KhongChac`, bên Python chạy bản cũ.
+
+**Bộ ca** (`crates/loi/ca/`, dữ liệu giả): `sinh.json` (ca biên, ca ngẫu nhiên) và `thu.json` (lời gọi thu từ bộ pytest), mỗi ca là [tham số, kết quả bản Python]. `cargo test` so bản Rust, `tests/test_loi_rust.py` so cả bản Python lẫn module `banin_loi`. Sửa một hàm Python đã chuyển thì test báo ca lệch: sửa cả bản Rust, rồi
+
+```text
+python -X utf8 rust/crates/loi/ca/sinh_ca.py
+PYTHONPATH=rust/crates/loi/ca python -X utf8 -m pytest tests -q -p ca      # thu lại, khoảng 17 phút; chỉ khi cần ca mới
+python -X utf8 rust/crates/loi/ca/sinh_ca.py loc
+```
+
+Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần: `python -X utf8 rust/crates/loi/ca/ca.py so <file .dll / .so>`.
+
+**Bật ở máy** (mặc định tắt): đặt rồi khởi động lại chương trình Python.
+
+| Biến | Giá trị |
+|---|---|
+| `BANIN_LOI_RUST` | `0` / không đặt: bản Python, hàm không bị bọc. `1`: bản Rust. `so`: chạy cả hai, trả bản Python, ghi tên hàm và số lần lệch (không ghi giá trị) |
+| `BANIN_LOI_RUST_TEP` | Đường dẫn file module đã dựng (`banin_loi.dll` / `libbanin_loi.so`, không phải đổi đuôi). Không đặt thì `import banin_loi` |
+
+Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) hay nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python.
+
+**Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64` của `rust.yml` dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi để file ở mục Artifacts. Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
 
 ## `phu_phan_loai`: cách làm
 

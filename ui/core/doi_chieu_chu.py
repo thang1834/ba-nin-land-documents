@@ -22,6 +22,7 @@ from datetime import datetime
 from pathlib import Path
 
 import config
+import loi_rust
 
 COT = 'Thông tin chủ'
 TEP_GIU = 'doi_chieu_chu.json'
@@ -45,6 +46,7 @@ def chuan(s):
     return unicodedata.normalize('NFC', d)
 
 
+@loi_rust.chon('chu_khong_dau')
 def khong_dau(s):
     d = unicodedata.normalize('NFD', chuan(s))
     return ' '.join(''.join(c for c in d if unicodedata.category(c) != 'Mn').replace('đ', 'd').split())
@@ -55,6 +57,7 @@ def co_ten(v):
     return _co_ten(v)
 
 
+@loi_rust.chon('kieu_lech')
 def kieu_lech(ten_don, ten_hien):
     """Tên trên đơn so với Thông tin chủ hiện tại → None (cùng người sau chuẩn hóa) | 'khac_cach_viet' | 'chua_nhau' | 'khac_nguoi'."""
     a, b = chuan(ten_don), chuan(ten_hien)
