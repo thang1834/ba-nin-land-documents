@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Đổi sang bản mã mới trên máy chủ trung tâm (docs/may-chu-trung-tam.md mục 9). Chạy bằng root, sau khi dua_len.py đã giải nén
-# bản mới vào /opt/banin/moi:  bash cap_nhat.sh <mã bản>
-# Thứ tự: cài thư viện (dịch vụ cũ vẫn chạy) → dừng dịch vụ → đổi thư mục → nâng cấu trúc CSDL → chạy lại → phần vận hành
-# (cai_van_hanh.sh) → kiểm sống.
+# bản mới vào /opt/banin/moi:  bash cap_nhat.sh <mã bản> [<sha256 của nhị phân Rust gửi kèm>]
+# Thứ tự: cài thư viện, kiểm nhị phân Rust nếu gửi kèm (dịch vụ cũ vẫn chạy) → dừng dịch vụ → đổi thư mục → nâng
+# cấu trúc CSDL → chạy lại → phần vận hành (cai_van_hanh.sh) → kiểm sống.
 # Bản cũ nằm lại /opt/banin/cu tới lần cập nhật sau. Việc đang làm dở của máy làm việc hết hạn thuê thì được nhận lại (mục 5e).
 set -euo pipefail
 BAN="${1:-?}"
@@ -18,6 +18,18 @@ PY=$GOC/venv/bin/python
 # Chromium + phông in PDF đơn (trang Nhập đơn trên bản web). Hỏng (mạng, kho gói) thì vẫn cập nhật: tuyến PDF trả 503 thieu_trinh_duyet,
 # lần cập nhật sau cài lại.
 bash "$MOI/trung_tam/trien_khai/cai_trinh_duyet.sh" || echo 'cap_nhat: CẢNH BÁO — chưa cài được trình duyệt in PDF (cai_trinh_duyet.sh)'
+# Nhị phân Rust gửi kèm (dua_len.py --rust): đúng byte đã gửi và chạy trùng bản Python trên file thử mới thay bản đang dùng; hỏng thì dừng ở
+# đây, chưa đổi gì. Không gửi kèm: giữ bản đang có.
+if [ -n "${2:-}" ]; then
+    NP=banin-phu-phan-loai
+    echo "$2  $MOI/rust/$NP" | sha256sum -c --quiet -
+    (cd "$MOI" && runuser -u banin -- "$PY" -X utf8 trung_tam/trien_khai/thu_rust.py "$MOI/rust/$NP")
+    install -d -m 755 $GOC/rust
+    [ ! -f "$GOC/rust/$NP" ] || cp -p "$GOC/rust/$NP" "$GOC/rust/$NP.cu"
+    install -m 755 "$MOI/rust/$NP" "$GOC/rust/$NP.moi"
+    mv -f "$GOC/rust/$NP.moi" "$GOC/rust/$NP"
+fi
+rm -rf "$MOI/rust"
 echo "$BAN" > "$MOI/BAN"
 
 systemctl stop banin-api banin-tho 2>/dev/null || true
