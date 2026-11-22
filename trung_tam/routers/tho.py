@@ -528,6 +528,7 @@ PHAN_LOAI_RE = re.compile(r'^dot/([^/]+)/phan_loai/PHAN_LOAI_DAT\.xlsx$')
 def tai_tep_dia_ban(id_: int, duong: str, request: Request, phu_quy_chu: bool = False, ai: NguoiHienTai = DANG_NHAP,
                     phien: Session = PHIEN):
     """Tải một file của cây tệp. phu_quy_chu=true với danh sách phân loại của một phiên → bản phủ quy chủ (như Google Sheet của phiên)."""
+    from trung_tam import nhat_ky
     from trung_tam import tep_dia_ban as TDB
     db = _dia_ban(phien, id_)
     kiem_quyen(phien, ai, id_, 'xem')
@@ -535,6 +536,7 @@ def tai_tep_dia_ban(id_: int, duong: str, request: Request, phu_quy_chu: bool = 
     if r is None:
         raise LoiApi(404, KHONG_CO, 'Địa bàn không có file này trên máy chủ.')
     m = PHAN_LOAI_RE.match(r[0]) if phu_quy_chu else None
+    nhat_ky.ghi(phien, ai, 'tai_ve', 'tep_dia_ban', id_, sau={'tep': r[0], **({'phu_quy_chu': True} if m else {})}, dia_ban_id=id_)
     try:
         if m:
             from trung_tam import phan_loai_sheet as PLS

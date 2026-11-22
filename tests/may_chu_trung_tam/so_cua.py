@@ -27,7 +27,10 @@ def cac_tuyen(dia_ban, viec):
           '/api/v1/dia-ban', '/api/v1/dia-ban?x=1&x=2',
           '/api/v1/nhat-ky', '/api/v1/nhat-ky?gioi_han=3', '/api/v1/nhat-ky?gioi_han=0', '/api/v1/nhat-ky?gioi_han=501',
           '/api/v1/nhat-ky?doi_tuong=viec&gioi_han=500', '/api/v1/nhat-ky?doi_tuong=', '/api/v1/nhat-ky?doi_tuong=%C4%91%C6%A1n+k%C3%BD',
-          '/api/v1/nhat-ky?tu_luc=2020-01-01&den_luc=2099-01-01T00:00:00%2B07:00&gioi_han=5', '/api/v1/nhat-ky?truoc_id=999999999&nguoi_dung_id=1']
+          '/api/v1/nhat-ky?tu_luc=2020-01-01&den_luc=2099-01-01T00:00:00%2B07:00&gioi_han=5', '/api/v1/nhat-ky?truoc_id=999999999&nguoi_dung_id=1',
+          '/api/v1/nhat-ky?hanh_dong=sua&nguon=tay', '/api/v1/nhat-ky?hanh_dong=&nguon=khac', '/api/v1/nhat-ky?luot=khong-co', '/api/v1/nhat-ky?luot=',
+          '/api/v1/nhat-ky?tim=', '/api/v1/nhat-ky?tim=hs1%23', '/api/v1/nhat-ky?tim=%25', '/api/v1/nhat-ky?tim=_', '/api/v1/nhat-ky?tim=V%E1%BA%A4I&gioi_han=9',
+          '/api/v1/nhat-ky?tim=a&tim=b', '/api/v1/nhat-ky/loc']
     for i in [*dia_ban, 0, 999999999]:
         ds += [f'/api/v1/dia-ban/{i}/thon', f'/api/v1/dia-ban/{i}/phien-ocr', f'/api/v1/dia-ban/{i}/ban-giao/ho-so',
                f'/api/v1/dia-ban/{i}/ban-giao/ho-so?bao_cao=dot/a/b%C3%A1o%20c%C3%A1o.xlsx', f'/api/v1/dia-ban/{i}/ban-giao/ho-so?bao_cao=',

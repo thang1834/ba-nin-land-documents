@@ -22,20 +22,25 @@ export interface ThietBi {
 export interface DongNhatKy {
   id: number; luc: string; nguoi_dung_id: number | null; thiet_bi_id: number | null; dia_ban_id: number | null
   hanh_dong: string; doi_tuong: string; doi_tuong_id: string | null
+  truoc?: unknown; sau?: unknown; email?: string | null; nguon?: string | null; luot?: string | null; ma?: string | null
+}
+/** Tên tiếng Việt của việc / loại (GET /api/v1/nhat-ky/loc — trung_tam/nhat_ky_xem.py). */
+export interface NhanNhatKy { hanh_dong: Record<string, string>; doi_tuong: Record<string, string> }
+/** Một ô khác nhau: `cu` / `moi` là chữ. */
+export interface OSua { cot: string; ten: string; cu: string; moi: string }
+export interface DongLichSu { bang: string; ten_bang: string; viec: 'them' | 'sua' | 'xoa'; ma: string | null; nhom: string | null; o: OSua[] }
+/** GET /api/v1/nhat-ky/{id}/chi-tiet: `o` = ô khác nhau của chính dòng nhật ký, `dong` = lịch sử từng ô cùng lượt ghi, `con` = số dòng chưa trả. */
+export interface ChiTietNhatKy extends DongNhatKy { o: OSua[]; dong: DongLichSu[]; con: number }
+/** Bộ lọc nhật ký; trống ('' / null) = không lọc. Ngày dạng yyyy-mm-dd, giờ Việt Nam, kể cả ngày cuối. */
+export interface LocNhatKy {
+  nguoi: number | null; diaBan: number | null; loai: string; viec: string; nguon: string; tim: string; tuNgay: string; denNgay: string
 }
 
 export const TRANG_NHAT_KY = 50
 export const TEN_VAI: Record<VaiNguoi, string> = { admin: 'Quản trị viên', nhan_vien: 'Nhân viên' }
 export const TEN_QUYEN: Record<VaiDiaBan, string> = { sua: 'sửa', xem: 'chỉ xem' }
 export const KHONG_TU_KHOA = 'Không tự khóa hay tự bỏ quyền quản trị của chính mình.'
-const TEN_HANH_DONG: Record<string, string> = {
-  dang_nhap: 'Đăng nhập', dang_xuat: 'Đăng xuất', them: 'Thêm', sua: 'Sửa', xoa: 'Xóa', cap_quyen: 'Cấp quyền',
-  bo_quyen: 'Bỏ quyền', thu_hoi: 'Thu hồi', day_len: 'Đẩy dữ liệu', cap_nhat: 'Cập nhật',
-}
-const TEN_DOI_TUONG: Record<string, string> = {
-  nguoi_dung: 'người dùng', thiet_bi: 'thiết bị', quyen_dia_ban: 'quyền địa bàn', dia_ban: 'địa bàn', thon: 'thôn',
-  ra_soat_dong: 'dòng rà soát', viec: 'việc', ban_giao: 'sổ bàn giao', theo_doi: 'sổ theo dõi', ban_do: 'bản đồ',
-}
+const TEN_VIEC_O: Record<string, string> = { them: 'Thêm', sua: 'Sửa', xoa: 'Xóa' }
 
 /** "0.2.0" ← 200, "1.2.3" ← 10203 (mã số bản app gửi máy chủ — docs/app-windows.md). */
 export function tenBan(ma: number | null): string {
@@ -54,12 +59,44 @@ export function gio(iso: string | null): string {
   return `${lay('day')}/${lay('month')}/${lay('year')} ${lay('hour')}:${lay('minute')}`
 }
 
-export function moTaNhatKy(d: DongNhatKy): string {
-  const hd = TEN_HANH_DONG[d.hanh_dong] ?? d.hanh_dong
-  if (d.hanh_dong === 'dang_nhap' || d.hanh_dong === 'dang_xuat') return hd
-  const dt = TEN_DOI_TUONG[d.doi_tuong] ?? d.doi_tuong
-  return `${hd} ${dt}${d.doi_tuong_id ? ` ${d.doi_tuong_id}` : ''}`
+function chuCua(v: unknown, k: string): string {
+  const x = v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : null
+  return typeof x === 'string' ? x : ''
 }
+/** "Sửa · dòng rà soát AB 123456#1": việc, loại rồi mã hồ sơ / đơn / dòng (không có thì tên, Gmail, số của bản ghi). */
+export function moTaNhatKy(d: DongNhatKy, nhan: NhanNhatKy): string {
+  const hd = nhan.hanh_dong[d.hanh_dong] ?? d.hanh_dong
+  if (d.hanh_dong === 'dang_nhap' || d.hanh_dong === 'dang_xuat') return hd
+  const ma = d.ma || chuCua(d.sau, 'ten') || chuCua(d.sau, 'email') || chuCua(d.truoc, 'ten') || chuCua(d.truoc, 'email') || d.doi_tuong_id
+  return `${hd} · ${nhan.doi_tuong[d.doi_tuong] ?? d.doi_tuong}${ma ? ` ${ma}` : ''}`
+}
+
+/** Ngày kế tiếp của yyyy-mm-dd. */
+function ngaySau(ngay: string): string {
+  const d = new Date(`${ngay}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+export const locTrong = (): LocNhatKy => ({ nguoi: null, diaBan: null, loai: '', viec: '', nguon: '', tim: '', tuNgay: '', denNgay: '' })
+/** Bộ lọc → tham số của GET /api/v1/nhat-ky và …/xuat. */
+export function thamLoc(l: LocNhatKy): Record<string, string | number> {
+  const coNgay = (n: string) => /^\d{4}-\d\d-\d\d$/.test(n)
+  return {
+    ...(l.nguoi != null && { nguoi_dung_id: l.nguoi }), ...(l.diaBan != null && { dia_ban_id: l.diaBan }),
+    ...(l.loai && { doi_tuong: l.loai }), ...(l.viec && { hanh_dong: l.viec }), ...(l.nguon && { nguon: l.nguon }),
+    ...(l.tim.trim() && { tim: l.tim.trim() }),
+    ...(coNgay(l.tuNgay) && { tu_luc: `${l.tuNgay}T00:00:00+07:00` }), ...(coNgay(l.denNgay) && { den_luc: `${ngaySau(l.denNgay)}T00:00:00+07:00` }),
+  }
+}
+
+/** Dòng của bảng chi tiết: mỗi ô khác nhau một dòng. */
+export interface DongO { khoa: string; ma: string; viec: string; ten: string; cu: string; moi: string }
+export function dongO(ct: ChiTietNhatKy): DongO[] {
+  return ct.dong.flatMap((d, i) => d.o.map(o => ({
+    khoa: `${i}:${o.cot}`, ma: d.ma ?? '', viec: `${TEN_VIEC_O[d.viec] ?? d.viec} ${d.ten_bang}`, ten: o.ten, cu: o.cu, moi: o.moi })))
+}
+/** Có hiện bảng ô của chính dòng nhật ký không: dòng thêm / sửa / xóa đã có lịch sử từng ô thì bảng đó chỉ lặp lại. */
+export const hienTomTat = (ct: ChiTietNhatKy) => ct.o.length > 0 && !(ct.dong.length && ['them', 'sua', 'xoa'].includes(ct.hanh_dong))
 
 /** Thao tác bấm hai lần (khóa người, thu hồi máy): lần đầu chỉ ghi khóa đang chờ (`cho`, nút đổi chữ thành "Bấm lần nữa để …"),
  *  lần hai cùng khóa mới làm. `huy()` khi đóng hộp / đổi dòng. */
@@ -91,7 +128,8 @@ export function taoQuanTri() {
     emailToi: '',
     /** Còn trang nhật ký cũ hơn để tải. */
     conNhatKy: false,
-    locNguoi: null as number | null,
+    loc: locTrong(),
+    nhan: null as NhanNhatKy | null,
     dang: false,
     /** Đã nạp xong lần đầu (để hiện khung trống thay vì nhấp nháy). */
     daNap: false,
@@ -185,19 +223,31 @@ export function taoQuanTri() {
     }, `Đã thu hồi máy "${tb.ten}".`)
   }
 
-  /** Trang nhật ký đầu (them = false) hoặc trang cũ hơn kế tiếp; lọc theo người ở tt.locNguoi. */
+  let luotNap = 0
+  /** Trang nhật ký đầu (them = false) hoặc trang cũ hơn kế tiếp, theo bộ lọc tt.loc. Đổi bộ lọc giữa lúc đang tải thì bỏ lượt cũ. */
   async function napNhatKy(them = false) {
+    const luot = ++luotNap
     return lam(async () => {
       if (!tt.nguoi.length) await napNguoiVaDiaBan()
+      // máy chủ bản cũ chưa có tuyến này: hiện mã thay tên, hai ô lọc Loại / Việc trống
+      tt.nhan ??= await trungTam.get<NhanNhatKy>('/api/v1/nhat-ky/loc').catch(() => ({ hanh_dong: {}, doi_tuong: {} }))
       const ds = await trungTam.get<DongNhatKy[]>('/api/v1/nhat-ky', {
         gioi_han: TRANG_NHAT_KY,
-        nguoi_dung_id: tt.locNguoi,
+        ...thamLoc(tt.loc),
         truoc_id: them && tt.nhatKy.length ? tt.nhatKy[tt.nhatKy.length - 1]!.id : undefined,
       })
+      if (luot !== luotNap) return
       tt.nhatKy = them ? [...tt.nhatKy, ...ds] : ds
       tt.conNhatKy = ds.length === TRANG_NHAT_KY
     })
   }
 
-  return { tt, nap, themNguoi, suaNguoi, datQuyen, napThietBi, thuHoi, napNhatKy, emailCua, tenXa, laToi }
+  const chiTietNhatKy = (id: number) => trungTam.get<ChiTietNhatKy>(`/api/v1/nhat-ky/${id}/chi-tiet`)
+  /** File Excel theo bộ lọc đang chọn. */
+  const xuatNhatKy = () => {
+    const q = new URLSearchParams(Object.entries(thamLoc(tt.loc)).map(([k, v]) => [k, String(v)])).toString()
+    return trungTam.taiFile(`/api/v1/nhat-ky/xuat${q && `?${q}`}`, 'nhat_ky.xlsx')
+  }
+
+  return { tt, nap, themNguoi, suaNguoi, datQuyen, napThietBi, thuHoi, napNhatKy, chiTietNhatKy, xuatNhatKy, emailCua, tenXa, laToi }
 }

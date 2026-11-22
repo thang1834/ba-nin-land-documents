@@ -115,6 +115,8 @@ Từ 16/11/2026 người trong nhóm không phải cài giao diện trên máy n
 
 **Bản đồ khi mất mạng (app Bá Nin từ bản 0.8.0):** mỗi lần mở app có mạng, app tự lưu bản đồ của địa bàn đang chọn trên máy (lần đầu vài phút, sau đó chỉ tờ có thay đổi). Mất mạng thì trang **Bản đồ** vẫn xem được từng tờ hay tất cả tờ, bấm thửa xem thông tin, đầu trang có dòng **Không có mạng** ghi lúc lưu; mở app lúc mất mạng thì app vào thẳng trang Bản đồ. Quy chủ, tìm theo tên chủ và các trang khác cần mạng; ảnh nền vệ tinh chỉ có ở chỗ đã xem. Đăng xuất thì bản đồ lưu trên máy bị xóa. Trình duyệt thường không lưu.
 
+**Xem ai đã sửa gì (quản trị viên):** trang **Quản trị** → **Nhật ký**. Mỗi dòng là một lần ghi: lúc nào, Gmail nào, máy nào, địa bàn, nguồn (*Sửa tay*, *Máy đọc*, *Gộp bảng*, *Nhập đơn*, *Thu hồi*, *Đẩy dữ liệu*, *Khôi phục*, *Tự động*, *Sửa thẳng máy chủ*) và việc gì. Gõ mã hồ sơ, mã đơn hay số tờ-thửa vào ô tìm, hoặc lọc theo người, địa bàn, loại, việc, nguồn, từ ngày – đến ngày. Bấm một dòng để xem từng ô: giá trị cũ → giá trị mới. **Xem cũ hơn** tải tiếp các dòng trước đó; **Xuất Excel** tải đúng phần đang lọc, mỗi ô sửa một dòng (tối đa 50.000 dòng). Nhật ký chỉ thêm, không ai sửa hay xóa được.
+
 **Khi quản trị đưa bản mới lên:** không phải cập nhật gì trên máy. Thẻ đang mở chạy tiếp bản cũ tới khi tải lại; sang trang mà thiếu phần của bản cũ thì trang tự tải lại một lần. Thấy bố cục lạ sau một lần cập nhật: bấm F5.
 
 **Câu báo hay gặp trên bản web:**

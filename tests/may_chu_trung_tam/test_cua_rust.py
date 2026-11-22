@@ -159,7 +159,8 @@ def _du_lieu(p):
     them(M.Viec(dia_ban_id=db[1].id, loai='xa_khac'))
     p.add_all([M.NhatKy(luc=luc + timedelta(seconds=i, microseconds=i * 500000), hanh_dong='sua', doi_tuong=dt, doi_tuong_id=di, nguoi_dung_id=ng,
                         dia_ban_id=d, truoc=t, sau=s) for i, (dt, di, ng, d, t, s) in enumerate((
-                            ('viec', '1', admin.id, db[0].id, None, {'a': 1.10}), ('đơn ký', None, None, None, {'x': 'Ấ'}, None), ('', '', nv.id, db[1].id, [], 'chữ')))])
+                            ('viec', '1', admin.id, db[0].id, None, {'a': 1.10}), ('đơn ký', None, None, None, {'x': 'Ấ'}, None), ('', '', nv.id, db[1].id, [], 'chữ'),
+                            ('ra_soat_dong', '77', nv.id, db[0].id, {'ma_dong': 'HS1#1 vấi', 'C': 'a%_'}, {'C': 'b'}), ('don_dkdd', '78', nv.id, db[0].id, None, {'ma': '50%_x'})))])
     for i, (bc, so) in enumerate((('dot/a/báo cáo.xlsx', None), ('dot/a/báo cáo.xlsx', 3), ('dot/b.xlsx', 0))):
         p.add(M.BanGiao(dia_ban_id=db[0].id, bao_cao=bc, ma_ho_so=f'M {i}', khoa_ma=f'm{i}', ngay=date(2026, 11, 3), so_dong=so, nguoi_dung_id=nv.id if i else None,
                         tao_luc=luc + timedelta(hours=20, microseconds=999999)))

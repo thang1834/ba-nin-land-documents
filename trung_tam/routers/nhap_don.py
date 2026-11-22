@@ -66,7 +66,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from trung_tam import don_phien as DPT
-from trung_tam import dong_bo, nhat_ky
+from trung_tam import dong_bo, lich_su, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import tiep_nhan as TN
@@ -738,6 +738,7 @@ def luu_ho_so(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai = DA
     cu = dong_bo.lap_lai(phien, ai, lap)
     if cu is not None:
         return cu
+    lich_su.dat(phien, nguon='nhap_don')
     don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(vao.id, 'id'), M.DonDkdd.dia_ban_id == id_)
                         .with_for_update()).scalar()
     if don is None or not cua_toi(ai, don):

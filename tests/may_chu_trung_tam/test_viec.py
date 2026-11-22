@@ -75,7 +75,7 @@ def test_xep_nhan_gia_han_xong(phien, may_khach, dia_ban, nguoi):
     dong = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/viec?gon=true', headers=nguoi['nv']).json()[0]
     assert all(set(s['du_lieu']) == set(dong) and s['dia_ban_id'] == dia_ban.id for s in sk) and sk[-1]['du_lieu'] == dong
     assert (sk[2]['du_lieu']['tien_do'], sk[2]['du_lieu']['thong_bao'], sk[2]['du_lieu']['lan_nhan']) == (40, '12/30 hồ sơ', 1)
-    assert [n.hanh_dong for n in phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'viec').order_by(M.NhatKy.id)).scalars()] == ['them', 'xong']
+    assert [n.hanh_dong for n in phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'viec').order_by(M.NhatKy.id)).scalars()] == ['them', 'nhan', 'xong']
     # gia hạn không đổi tiến độ: không phát thêm sự kiện
     v2 = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
     _nhan(may_khach, nguoi['tho1'])
