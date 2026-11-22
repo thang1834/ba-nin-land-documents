@@ -1,6 +1,6 @@
 # Kế hoạch chuyển toàn bộ sang Rust
 
-Trạng thái: **bản đề xuất 22/11/2026, chưa làm gì**. Người dùng: "Lên plan chuyển toàn bộ sang luôn đi", tham khảo [rust-anything](https://github.com/erkamyaman/rust-anything). Số đo trong file này lấy ngày 22/11/2026 trên `main` và máy Oracle; chỗ nào là ước lượng thì ghi rõ.
+Trạng thái: **đã duyệt 22/11/2026, đang làm GĐ0 + GĐ1** (mục 8). Người dùng: "Lên plan chuyển toàn bộ sang luôn đi", tham khảo [rust-anything](https://github.com/erkamyaman/rust-anything). Số đo trong file này lấy ngày 22/11/2026 trên `main` và máy Oracle; chỗ nào là ước lượng thì ghi rõ.
 
 ## 1. Đích đến
 
@@ -34,7 +34,7 @@ Khoảng **79.600 dòng Python** (không tính test), 37 bảng CSDL, 253 tuyế
 
 Chia `scripts` + `ui/core` + `trung_tam` theo thư viện: 23.034 dòng thuần (dễ chuyển nhất), 20.442 dòng CSDL / web, 16.410 dòng Excel, 7.109 dòng ảnh / OCR / PDF, 2.415 dòng khác.
 
-**Giảm khối lượng trước khi chuyển (cần người dùng chốt, mục 8):** bỏ chế độ kho Drive và máy chủ giao diện cục bộ thì khỏi viết lại **tối đa** 15.900 dòng (20 %), trừ phần máy chủ trung tâm còn nạp (gọi Drive, đọc tờ bản đồ).
+**Giảm khối lượng trước khi chuyển (đã chốt, mục 8):** bỏ chế độ kho Drive và máy chủ giao diện cục bộ thì khỏi viết lại **tối đa** 15.900 dòng (20 %), trừ phần máy chủ trung tâm còn nạp (gọi Drive, đọc tờ bản đồ).
 
 ## 3. Cách chuyển
 
@@ -158,8 +158,10 @@ Dò góc và quy tắc mã / địa chỉ đang viết lặp bằng Python, Kotl
 - GĐ1 không đạt 5 lần, hoặc GĐ2 chậm quá gấp đôi ước lượng: dừng, báo người dùng chọn lại phạm vi.
 - Dừng ở bất kỳ cổng nào hệ thống vẫn chạy đủ, vì phần chưa chuyển còn nguyên Python.
 
-## 8. Cần người dùng chốt trước GĐ0
+## 8. Đã chốt (22/11/2026 — người dùng: "ok tôi đồng ý 3 điều trên. Bắt đầu triển khai các giai đoạn, nếu có thể làm song song thì làm song song, nhiều agent")
 
-1. **Chế độ kho Drive** (GTDD): gỡ hẳn? Đề nghị gỡ.
-2. **Giao diện cục bộ 8501** và chế độ "Trên máy này": gỡ, mọi người dùng web / app? Đề nghị gỡ ở GĐ6; trước đó vẫn dùng.
-3. **Đóng băng tính năng** theo phần đang chuyển: chấp nhận?
+1. **Chế độ kho Drive (GTDD): gỡ hẳn** khỏi phần mềm; dữ liệu trên Drive giữ nguyên.
+2. **Giao diện cục bộ 8501 và chế độ "Trên máy này": gỡ ở GĐ6**; tới lúc đó vẫn dùng.
+3. **Đóng băng tính năng** ở phần đang chuyển.
+
+Đợt 1 (song song): ghi sổ nền thẳng CSDL · giảm lượt hỏi danh sách việc · bỏ ô phiên Chạy bước Excel · sắp lại Drive · khung `rust/` + GĐ1 · bốn thử nghiệm. Đợt 2: đổi bộ test, gỡ kho Drive, GĐ2. Chưa cài rust-anything (mới 6 ngày, chạy mã gốc nhiều lần): đợt 1 dùng bộ so riêng của dự án.
