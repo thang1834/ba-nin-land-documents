@@ -1,4 +1,4 @@
-//! routers/su_kien.py GET /nhat-ky.
+//! routers/nhat_ky.py GET /nhat-ky.
 
 use serde::Serialize;
 use serde_json::value::RawValue;
@@ -21,6 +21,10 @@ struct Dong {
     doi_tuong_id: Option<String>,
     truoc: Option<Box<RawValue>>,
     sau: Option<Box<RawValue>>,
+    email: Option<String>,
+    nguon: Option<String>,
+    luot: Option<String>,
+    ma: Option<String>,
 }
 
 pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
@@ -35,7 +39,7 @@ pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let mut cau: QueryBuilder<Postgres> = QueryBuilder::new(concat!(
         "SELECT id, ",
         sql_gio!("luc"),
-        " AS luc, nguoi_dung_id, thiet_bi_id, dia_ban_id, hanh_dong, doi_tuong, doi_tuong_id, truoc, sau FROM nhat_ky WHERE true"
+        " AS luc, nguoi_dung_id, thiet_bi_id, dia_ban_id, hanh_dong, doi_tuong, doi_tuong_id, truoc, sau, email, nguon, luot, ma FROM nhat_ky WHERE true"
     ));
     for (ten, dieu_kien) in [
         ("nguoi_dung_id", " AND nguoi_dung_id = "),
@@ -46,8 +50,22 @@ pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             cau.push(dieu_kien).push_bind(v);
         }
     }
-    if let Some(v) = tv.chu("doi_tuong")? {
-        cau.push(" AND doi_tuong = ").push_bind(v.to_string());
+    for (ten, dieu_kien) in [
+        ("doi_tuong", " AND doi_tuong = "),
+        ("hanh_dong", " AND hanh_dong = "),
+        ("nguon", " AND nguon = "),
+        ("luot", " AND luot = "),
+    ] {
+        if let Some(v) = tv.chu(ten)? {
+            cau.push(dieu_kien).push_bind(v.to_string());
+        }
+    }
+    if let Some(v) = tv.chu("tim")?.filter(|v| !v.is_empty()) {
+        cau.push(" AND (strpos(lower(ma), lower(")
+            .push_bind(v.to_string())
+            .push(")) > 0 OR strpos(lower(doi_tuong_id), lower(")
+            .push_bind(v.to_string())
+            .push(")) > 0)");
     }
     cau.push(" ORDER BY nhat_ky.id DESC LIMIT ").push_bind(gioi_han);
 
@@ -70,6 +88,10 @@ pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
                 doi_tuong_id: r.try_get("doi_tuong_id")?,
                 truoc: json(r, "truoc")?,
                 sau: json(r, "sau")?,
+                email: r.try_get("email")?,
+                nguon: r.try_get("nguon")?,
+                luot: r.try_get("luot")?,
+                ma: r.try_get("ma")?,
             })
         })
         .collect::<Kq<Vec<_>>>()?;
