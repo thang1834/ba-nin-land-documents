@@ -1474,7 +1474,7 @@ def ocr_theo_don_vi(args, td, env):
         raise SystemExit(f'✗ Phiên {dot} đang là phiên OCR của đơn vị "{chu_phien}" — đơn vị "{don_vi}" ra cùng mã phiên (tên chỉ khác dấu / '
                          'ký tự) nhưng hồ sơ nằm ở thư mục khác: dừng, không OCR, để hồ sơ hai đơn vị không dồn vào một bảng rà soát và '
                          'Ép chạy lại của đơn vị này không dời mất kết quả của đơn vị kia. Đổi tên một thôn / tổ cho khác chữ '
-                         f'({config.cau_khai_dia_ban("thon")}, hoặc ô Tổ dân phố của phiên Bước 1), hoặc chạy dòng lệnh với --dot <mã phiên khác>')
+                         f'({config.cau_khai_dia_ban("thon")}), hoặc chạy dòng lệnh với --dot <mã phiên khác>')
     k = b = tep_kho = goc = None
     print('\n[0] Sắp xếp và liệt kê hồ sơ của đơn vị')
     try:

@@ -10,7 +10,7 @@ from pathlib import Path
 import config
 import da_lam
 from core import commands, paths, thong_bao, tien_trinh
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel
 
 from api import chay_buoc as CB
@@ -39,22 +39,24 @@ def _ten_windows(ok, bo):
 
 @router.get('/ngu-canh')
 def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Mở trang / đổi địa bàn / việc vừa xong / ↻: phiên của luồng (đã có Bước 1 hoặc chưa có kết quả OCR, mới sửa trước), file Excel,
-    TDP đã có, phiên có Bước 1 (đầu vào Bước 2). Chế độ kho: đọc từ kho (nhớ 60 s), lỗi đọc → loi_kho (không thành "chưa có")."""
+    """Mở trang / đổi địa bàn / việc vừa xong / ↻: danh sách phân loại để làm việc (danh_sach — phiên, TDP do máy chủ tự chọn:
+    commands.danh_sach_buoc_1, kèm trạng thái từng bước; từ hai mục là phường nhập theo từng tổ, trang hỏi ô Tổ dân phố), file Excel (tdp:
+    mục của danh_sach theo tên file), phiên có Bước 1. Chế độ kho: đọc từ kho (nhớ 60 s), lỗi đọc → loi_kho và danh_sach rỗng (không
+    thành "chưa có Bước 1" rồi mở phiên mới)."""
     CB.lam_moi_kho(nc, dv)
     lk = CB.LoiKho(nc)
-    dots = commands.loc_dot_theo_luong(paths.list_dot(), 'excel')
+    ds = commands.danh_sach_buoc_1([(ma[0], t) for t, ma in paths.list_tdp(ca_chua_gan=True).items()], config.ten_co_dau(nc.dia_ban)[1])
     raw = paths.list_raw_excel()
     out = {'che_do': 'drive' if nc.tren_kho else 'local', 'dia_ban': nc.dia_ban,
-           # da_co (12/11/2026): bước đã có kết quả của từng phiên — nhãn mục ô chọn phiên "<mã> · TDP … · đã có B1, B2"
-           'phien': [{'ma': m, 'tdp': i.get('tdp') or '', 'tdp_suy': bool(i.get('tdp_suy')), 'phan_loai': bool(i.get('phan_loai')),
-                      'da_co': CB.buoc_da_co(m, 'excel')} for m, i in dots],
-           'ma_phien_goi_y': f'phien_{CB.hom_nay()}', 'tep_excel': CB.ten_excel(raw),
+           'danh_sach': [{**d, 'buoc': CB.ds_buoc('excel', tien_trinh.trang_thai_dot(d['phien']))} for d in ds],
+           'tep_excel': [{**t, 'tdp': commands.tdp_theo_file(ds, t['ten'])} for t in CB.ten_excel(raw)],
            'thu_muc_excel': 'dau_vao/excel/' if nc.tren_kho else paths.rel(nc.dd['INPUT_EXCEL']).replace('\\', '/'),
-           'phien_buoc1': paths.list_runs(), 'buoc': CB.ds_buoc('excel', {}),
+           'phien_buoc1': paths.list_runs(), 'buoc': CB.ds_buoc('excel', tien_trinh.trang_thai_dot('')),
            # danh sách đã làm đang lưu của địa bàn ({file, sheet} | None) — ô Tổng hợp thửa đã xử lý mở ra là file này
            'da_lam': da_lam.doc_khai_bao(nc.dd['DIA_BAN_PATH'])}
     out['loi_kho'] = lk.lay()
+    if out['loi_kho']:
+        out['danh_sach'] = []
     return out
 
 
@@ -91,36 +93,6 @@ def luu_da_lam(than: DaLam, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dic
         dv.cau_hinh.doc_json(f, {})
         da_lam.luu_khai_bao(ten, sheet, f)
     return {'khai_bao': da_lam.doc_khai_bao(f), 'cau': cau}
-
-
-@router.get('/trang-thai-phien')
-def trang_thai_phien(ma: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Chọn phiên / gõ mã phiên mới: mã sai (config.loi_ma_phien) → loi_ma, trang ẩn thanh bước và nút Chạy (03 D.16); không thì trạng
-    thái từng bước (từ file kết quả của phiên — 03 D.41) và dòng "TDP … · Đã có: Bước …" của phiên đã có (03 D.55)."""
-    ma = dinh_danh.nfc(ma)
-    loi = config.loi_ma_phien(ma) or CB.loi_gach_dau(ma, 'Mã phiên')
-    if loi:
-        return {'loi_ma': loi}
-    CB.lam_moi_kho(nc, dv)
-    lk = CB.LoiKho(nc)
-    tt = tien_trinh.trang_thai_dot(ma)
-    dots = dict(commands.loc_dot_theo_luong(paths.list_dot(), 'excel'))
-    chu = ''
-    if ma in dots:
-        i = dots[ma]
-        tdp = (f'TDP {i["tdp"]}' + (' (suy từ tên file)' if i.get('tdp_suy') else '') + ' · ') if i.get('tdp') else ''
-        da_co = ', '.join(f'Bước {s}' + (' (dở dang)' if tt[s] == 'dang' else '')
-                          for s in commands.LUONG['excel']['buoc'] if s != 0 and tt[s] in ('xong', 'dang'))
-        chu = tdp + 'Đã có: ' + (da_co or '(trống)')
-    return {'loi_ma': '', 'ma': ma, 'buoc': CB.ds_buoc('excel', tt), 'chu_thich': chu, 'loi_kho': lk.lay()}
-
-
-@router.get('/goi-y-tdp')
-def goi_y_tdp(tep: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Ô Tổ dân phố của phiên theo File TDP mới (đổi file → gợi ý mới — 03 D.37)."""
-    CB.lam_moi_kho(nc, dv)
-    duong = CB._tep(tep, paths.list_raw_excel(), 'tep') if tep else None
-    return CB.goi_y_tdp(duong)
 
 
 @router.post('/tai-len-excel')
