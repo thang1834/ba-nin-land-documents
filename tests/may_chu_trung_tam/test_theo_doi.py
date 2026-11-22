@@ -260,11 +260,11 @@ def _ho_so(phien, kho, tmp_path, dia_ban, ma_phien, ma, tep):
     return {t.ten: t.id for t in phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars()}
 
 
-def test_xem_ho_so_cua_dong_theo_quy_tac_cot_mo_ho_so_tren_may(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path):
+def test_xem_ho_so_cua_dong_theo_quy_tac_cot_mo_ho_so_tren_may(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path, goc_may_chu):
     """Cột Xem hồ sơ: mã ở Hồ sơ GCN/GT (không có thì Đơn ĐKĐĐ), phiên ghi cùng mã trước rồi mới tới phiên đầu tiên theo tên; danh sách
     file PDF + đọc từng file; chỉ file của hồ sơ của chính dòng đó, không sang được địa bàn khác."""
     _, T = TD.loi()
-    kho = KhoTep(tmp_path / 'kho')
+    kho = KhoTep(goc_may_chu / 'kho_tep')
     app_thu.state.kho_tep = kho
     # địa bàn P: mã AB 000123 có ở HAI phiên (sổ ghi ocr_thon_a — không phải phiên đầu theo tên); đơn 9_9 không ghi phiên, hồ sơ nằm ở
     # hai phiên đơn, mã trên máy chủ viết thường (thư mục hồ sơ không kể hoa / thường)
@@ -340,11 +340,11 @@ def test_xem_ho_so_cua_dong_theo_quy_tac_cot_mo_ho_so_tren_may(phien, may_khach,
     assert may_khach.get(f'/api/v1/so-theo-doi/{ds["9_9"]["id"]}/ho-so/tep/{tep_don["don a.pdf"]}', headers=xem).status_code == 503
 
 
-def test_xem_ho_so_thua_phu_cua_don_nhieu_thua(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path):
+def test_xem_ho_so_thua_phu_cua_don_nhieu_thua(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path, goc_may_chu):
     """Đơn nhiều thửa: Bước 5 ghi vào cột Đơn ĐKĐĐ của thửa phụ ô C của dòng rà soát (mã theo chính thửa đó), hồ sơ đơn mang mã thửa
     đầu → Xem hồ sơ tìm qua dòng rà soát có ô C = mã trong sổ, mở hồ sơ đơn chung (21/11/2026). Không dòng rà soát nào → vẫn mờ."""
     _, T = TD.loi()
-    kho = KhoTep(tmp_path / 'kho')
+    kho = KhoTep(goc_may_chu / 'kho_tep')
     app_thu.state.kho_tep = kho
     tep = _ho_so(phien, kho, tmp_path, dia_ban, 'ddk_thon_a', 'CHUACOGIAY_01234_9_9', {'don.pdf': b'%PDF-1.4 don chung'})
     po = HS.lay_phien_ocr(phien, dia_ban.id, 'ddk_thon_a')
@@ -420,7 +420,7 @@ def test_dia_ban_chua_co_so_thi_khong_dung_file(phien, dia_ban, tmp_path):
     assert TD.dung_file(phien, dia_ban.id, tmp_path / 'x' / 'so.xlsx') is None and not (tmp_path / 'x').exists()
 
 
-def test_buoc_5_tren_may_chu_danh_dau_vao_so(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path):
+def test_buoc_5_tren_may_chu_danh_dau_vao_so(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path, goc_may_chu):
     """Vòng đủ với script Bước 5 giả: vùng tạm có file sổ → "Bước 5" đánh dấu lên file → việc xong thì sổ trong CSDL đã cập nhật."""
     _, review = RS.loi()
     cfg, T = TD.loi()[0].paths.config, TD.loi()[1]
@@ -430,7 +430,7 @@ def test_buoc_5_tren_may_chu_danh_dau_vao_so(phien, may_khach, app_thu, vao, dia
     po = phien.execute(select(M.PhienOcr)).scalar_one()
     po.manifest, po.tong_ket = {}, {}
     phien.commit()
-    kho = KhoTep(tmp_path / 'kho')
+    kho = KhoTep(goc_may_chu / 'kho_tep')
     app_thu.state.kho_tep = kho
     h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
     v = may_khach.post(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=h, json={}).json()
