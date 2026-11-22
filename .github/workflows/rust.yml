@@ -1,0 +1,45 @@
+# Kiểm phần Rust (rust/, docs/ke-hoach-rust.md) — chỉ chạy khi đổi rust/**, trên máy của GitHub: fmt + clippy + test trên Linux, dựng nhị phân
+# máy chủ (Oracle: Ubuntu ARM64 → musl tĩnh) và Windows. Trùng bản Python từng ô thì kiểm ở pytest (tests/may_chu_trung_tam/test_phu_rust.py).
+name: Rust
+
+on:
+  pull_request:
+    paths:
+      - 'rust/**'
+      - '.github/workflows/rust.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: fmt, clippy, test, dựng ARM64
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target aarch64-unknown-linux-musl --no-self-update
+      - run: cargo +stable fmt --all --check
+      - run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo +stable test --workspace --locked
+      - run: cargo +stable build --release --locked --target aarch64-unknown-linux-musl
+
+  windows:
+    name: dựng Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - run: cargo +stable build --release --locked --target x86_64-pc-windows-msvc
