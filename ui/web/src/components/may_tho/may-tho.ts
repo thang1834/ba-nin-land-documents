@@ -92,11 +92,12 @@ export function thoiGian(giay: number): string {
 
 /**
  * Việc của địa bàn thuộc các loại cho trước, mới nhất trước — bản GỌN (?gon=true): `ket_qua` không mang khóa nặng (kế hoạch đổi tên, hai
- * nhật ký, kết quả từng file — tên khóa đã bỏ ở `ket_qua.rut_gon`); cần đủ thì đọc một việc bằng motViec.
+ * nhật ký, kết quả từng file — tên khóa đã bỏ ở `ket_qua.rut_gon`); cần đủ thì đọc một việc bằng motViec. `loai` null: mọi loại. Cần theo
+ * dõi lâu thì dùng api/hang-viec.ts (đọc một lần rồi áp sự kiện), đừng hẹn giờ gọi hàm này.
  */
-export async function dsViec(diaBanId: number, loai: string[]): Promise<ViecTho[]> {
-  const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: 100, gon: true })
-  return ds.filter(v => loai.includes(v.loai)).slice(0, 30)
+export async function dsViec(diaBanId: number, loai: string[] | null, gioiHan = 100): Promise<ViecTho[]> {
+  const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: gioiHan, gon: true })
+  return loai ? ds.filter(v => loai.includes(v.loai)).slice(0, 30) : ds
 }
 export const huyViec = (id: number) => trungTam.post<ViecTho>(`/api/v1/viec/${id}/huy`)
 /** Một việc, `ket_qua` đầy đủ. */
