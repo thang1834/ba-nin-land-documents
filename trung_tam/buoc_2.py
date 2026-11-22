@@ -12,7 +12,7 @@ Vùng tạm <gốc>/data/<tỉnh>/<xã>/:
   theo_doi/THEO_DOI_GCN.xlsx                sổ dựng lại từ CSDL (theo_doi.dung_file); địa bàn chưa có sổ thì Bước 2 tạo sổ mới
 
 Xong thì theo_doi.ap_tu_file đưa về CSDL ĐÚNG hai thứ Bước 2 được làm với sổ: thửa mới (nối cuối sheet THEO DÕI) và ô COT_DIEN còn
-trống của dòng cũ (xã / tờ-thửa 3 cấp) — như Bước 2 trên kho Drive (ghi_tracker_sheets). Cột vàng và mọi ô khác của dòng cũ không
+trống của dòng cũ (xã / tờ-thửa 3 cấp). Cột vàng và mọi ô khác của dòng cũ không
 đụng tới, nên người đang sửa sổ trong lúc Bước 2 chạy không mất gì. Sheet "Xung đột nguồn" không lưu thành bảng: số dòng + 200 dòng
 đầu nằm ở `ket_qua.xung_dot` của việc.
 

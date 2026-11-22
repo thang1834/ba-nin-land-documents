@@ -7,13 +7,11 @@
 //   Thôn | TDP              [ô thôn — "(cả xã)" + thôn của thon.json; chỉ khi bản có ô thôn]
 // CHỈ CHỌN — có ở mọi bản. Thêm địa bàn, danh sách thôn, mã xã, danh sách đã làm… khai ở trang Quản trị địa bàn (chỉ bản của quản trị
 // viên, vào từ thanh bên — khung này không có liên kết sang, người dùng 13/11/2026: "không hiển thị ở đây"). Chữ cấp do máy chủ trả theo địa bàn (cap_tinh / cap_xa); chưa biết thì ghi chung.
-// Tên truy cập (aria-label) của ba ô là tên chung NHAN_* — câu hướng dẫn ở trang khác gọi "ô Phường / xã", "ô Thôn / TDP". Chế độ kho:
-// lỗi đọc danh sách / địa bàn chưa chia sẻ → cảnh báo trong khung; chưa đăng nhập kho thì ẩn cả ô (khối Kho Drive ở thanh bên lo đăng
-// nhập). Danh sách rỗng: nút ghi "Chưa có địa bàn" + một câu theo nguyên nhân. Đang chạy việc → khóa ba ô (máy chủ cũng 423).
+// Tên truy cập (aria-label) của ba ô là tên chung NHAN_* — câu hướng dẫn ở trang khác gọi "ô Phường / xã", "ô Thôn / TDP".
+// Danh sách rỗng: nút ghi "Chưa có địa bàn" + một câu theo nguyên nhân. Đang chạy việc → khóa ba ô (máy chủ cũng 423).
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
-import { khoOk } from '../../api/kho'
 import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
@@ -31,23 +29,17 @@ const GIA_TRI_CA_XA = '__ca_xa__'        // ô chọn không nhận giá trị r
 const v = useViec()
 const nc = computed(() => trangThai.nguCanh)
 const dangChay = computed(() => !!(v.tt?.dang_chay ?? nc.value?.dang_chay))
-const hien = computed(() => !!nc.value?.co_o_dia_ban && khoOk() !== false)
+const hien = computed(() => !!nc.value?.co_o_dia_ban)
 const coThon = computed(() => !!(nc.value?.dia_ban && nc.value.co_o_thon))
 const coTrangQuanTri = computed(() => !!trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri'))
-const laKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')
 const mo = ref(false)
 const ds = ref<DiaBan[]>([])
 const dsThon = ref<string[]>([])
-const loi = ref('')
-const chuaChiaSe = ref(false)
 const daNap = ref(false)
 
 async function napDiaBan() {
   try {
-    const d = await api.get<{ ds: DiaBan[]; loi: string; chua_chia_se: boolean }>('/api/dia-ban/danh-sach')
-    ds.value = d.ds
-    loi.value = d.loi
-    chuaChiaSe.value = d.chua_chia_se
+    ds.value = (await api.get<{ ds: DiaBan[] }>('/api/dia-ban/danh-sach')).ds
   } finally {
     daNap.value = true
   }
@@ -71,14 +63,8 @@ const dangChon = computed(() => ds.value.find(d => d.ma === nc.value?.dia_ban))
 const capTinh = computed(() => (dangChon.value ?? ds.value.find(d => d.tinh === tinh.value))?.cap_tinh ?? '')
 const capXa = computed(() => dangChon.value?.cap_xa ?? '')
 const nhan = computed(() => nc.value?.dia_ban ? [nc.value.ten_xa, nc.value.tdp].filter(Boolean).join(' · ') : CHUA_CO)
-const cauTrong = computed(() => {
-  if (loi.value) return ''
-  if (laKho.value) {
-    return 'Chưa có địa bàn nào được chia sẻ cho Gmail này — '
-      + (coTrangQuanTri.value ? `tạo hoặc gửi yêu cầu ở trang ${NUT_QUAN_TRI}.` : 'nhờ quản trị cấp quyền.')
-  }
-  return 'Chưa có địa bàn nào — ' + (coTrangQuanTri.value ? `tạo địa bàn đầu tiên ở trang ${NUT_QUAN_TRI}.` : 'nhờ quản trị gửi bản cài có kèm địa bàn.')
-})
+const cauTrong = computed(() => 'Chưa có địa bàn nào — '
+  + (coTrangQuanTri.value ? `tạo địa bàn đầu tiên ở trang ${NUT_QUAN_TRI}.` : 'nhờ quản trị gửi bản cài có kèm địa bàn.'))
 
 const duocDoi = useHoiDoiDiaBan()                     // trang đang mở còn việc dở mất theo địa bàn (Đổi tên trên máy chủ trung tâm): hỏi trước
 const doi = useHanhDong(async (ma: string) => {
@@ -127,11 +113,7 @@ const khoa = computed(() => dangChay.value || doi.dang.value || doiThon.dang.val
           </div>
         </div>
         <p v-if="dangChay && ds.length" class="text-xs text-[var(--gtdd-chu-phu)]">Đang chạy việc — chờ xong rồi đổi.</p>
-        <UAlert v-if="loi" :color="ds.length ? 'warning' : 'error'" variant="subtle"
-                :description="`Không đọc được danh sách địa bàn: ${loi} — kiểm mạng rồi tải lại trang (F5).`" />
-        <UAlert v-else-if="ds.length && chuaChiaSe" color="warning" variant="subtle"
-                :description="`Gmail này chưa được chia sẻ địa bàn ${nc?.ten_xa || nc?.dia_ban} — chọn địa bàn khác hoặc nhờ quản trị cấp quyền.`" />
-        <UAlert v-else-if="!ds.length && daNap" :color="laKho ? 'error' : 'neutral'" variant="subtle" :description="cauTrong" />
+        <UAlert v-if="!ds.length && daNap" color="neutral" variant="subtle" :description="cauTrong" />
       </div>
     </template>
   </UPopover>

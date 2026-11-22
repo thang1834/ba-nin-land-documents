@@ -12,7 +12,7 @@ import './assets/main.css'
 addAPIProvider('', { resources: ['/api/he-thong/khong-co-bieu-tuong'] })
 
 // Báo cáo ngày là trang riêng đến 11/11/2026, nay là một tab của trang Tiến độ: url cũ (đánh dấu trang, lịch sử trình duyệt) mở thẳng tab đó
-// Hai trang quản trị (Quản trị địa bàn, Quản trị kho) gộp thành một trang /quan_tri (13/11/2026): url cũ chuyển sang. Cùng ngày mục của trang
+// Trang Quản trị địa bàn thành /quan_tri (13/11/2026): url cũ chuyển sang. Cùng ngày mục của trang
 // thành đường con /quan_tri/<mục> (người dùng: "lẽ ra phải kiểu /quan_tri/tinh chứ"): url cũ ?muc=<mục> chuyển sang đường con (trang đưa
 // mục lạ về /quan_tri)
 // (chuyển kèm query rỗng: đích chuỗi thì vue-router giữ nguyên ?muc= cũ trên địa chỉ)
@@ -20,8 +20,7 @@ const duongQuanTri = (muc: unknown) => ({ path: typeof muc === 'string' && muc ?
 // Gốc của router = <base href> của trang: '/' ở máy chủ giao diện trên máy, '/lam-viec/' ở bản web của máy chủ trung tâm (api/web.ts)
 const router = createRouter({ history: createWebHistory(new URL(document.baseURI).pathname), routes: [
   { path: '/bao_cao_ngay', redirect: { path: '/tien_do', query: { tab: 'bao_cao_ngay' } } },
-  { path: '/quan_tri_dia_ban', redirect: den => duongQuanTri(den.query.muc) },
-  { path: '/quan_tri_kho', redirect: duongQuanTri('kho_thanh_vien') }, ...routes] })
+  { path: '/quan_tri_dia_ban', redirect: den => duongQuanTri(den.query.muc) }, ...routes] })
 router.beforeEach(den => (den.path === '/quan_tri' && den.query.muc !== undefined ? { ...duongQuanTri(den.query.muc), replace: true } : true))
 // Đưa bản mới lên mà tab còn mở bản trước: tải chunk lỗi → tải lại trang một lần (api/tai-lai-chunk.ts)
 ganTaiLaiChunk(router)

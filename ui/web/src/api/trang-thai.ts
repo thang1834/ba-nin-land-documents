@@ -10,7 +10,6 @@ export interface Trang {
   duong_dan: string
   mac_dinh: boolean
   can_dia_ban: boolean
-  can_kho: boolean
 }
 
 /** Trang của một đường dẫn: trùng hẳn đường dẫn của trang, hoặc là đường con của nó — /quan_tri/tinh thuộc trang /quan_tri (mục của trang
@@ -27,7 +26,6 @@ export interface KhoiDong {
   chi_doi_ten: boolean
   /** Bản không chạy OCR (dong_goi --khong-ocr): không trang Đổi tên theo mã GCN, không Bước 4. */
   khong_ocr: boolean
-  che_do_kho: 'local' | 'drive'
   trang: Trang[]
   thu_muc_data: string
   /** Dấu lần nạp lại code của máy chủ ('' = chưa nạp lại) — api/nap-lai.ts. */

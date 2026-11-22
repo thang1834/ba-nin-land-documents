@@ -1,7 +1,6 @@
-"""API test thay các test AppTest (Streamlit) nhóm D còn thiếu ở tầng API (CAN_TEST_API_MOI): Rà soát OCR (kho: không đè ô người khác,
-cảnh báo ghi nhầm khi dòng bị dời, lỗi mạng khi đọc bảng; máy: ghi đúng bảng được chọn), Sổ theo dõi (lọc Đã nộp theo ô Đã thu / mã
-Đơn ĐKĐĐ, cột Mở hồ sơ trên kho), danh sách thôn (cột Tờ bản đồ, thôn đang chọn bị bỏ), Đổi tên theo mã
-GCN (Nối -GCN, ẩn cột bản đóng gói, cấu hình máy + số luồng), Quản trị kho (lịch đã cài, tóm tắt file chờ về kho / dung lượng / khóa).
+"""API test thay các test AppTest (Streamlit) nhóm D còn thiếu ở tầng API (CAN_TEST_API_MOI): Rà soát OCR (ghi đúng bảng được chọn), Sổ theo dõi (lọc Đã nộp theo ô Đã thu / mã
+Đơn ĐKĐĐ), danh sách thôn (cột Tờ bản đồ, thôn đang chọn bị bỏ), Đổi tên theo mã
+GCN (Nối -GCN, ẩn cột bản đóng gói, cấu hình máy + số luồng).
 Mỗi test ghi trong docstring test cũ nó thay. Chỉ dữ liệu giả."""
 
 import os
@@ -9,107 +8,17 @@ import time
 
 import pytest
 
-from core import kho_ui, paths, tracker_io
-try:
-    from core import quan_tri_kho as QT     # phần quản trị không có trong gói phát hành: test dùng QT gắn ngoai_goi
-except ImportError:
-    QT = None
-from kho import khoa
+from core import paths, tracker_io
 from ocr import review
 from test_api_doi_ten_gcn import MA, _doc_xong
-from test_api_ra_soat_ocr import _bang, _doc, _dong, _form, _p, bang_kho, phien  # noqa: F401 — fixture bang_kho, phien
-from test_api_so_theo_doi import _ghi_ngoai, _so
-from test_giao_dien_kho import AN, BINH, DB, KHO, kg  # noqa: F401 — fixture kg (Drive + Sheets giả)
-from test_so_theo_doi_kho import SO, nguon
+from test_api_ra_soat_ocr import _bang, _doc, _dong, _form, _p, phien  # noqa: F401 — fixture phien
+from test_api_so_theo_doi import _so
 
 RS = '/api/ra-soat'
 T = tracker_io.T
-DOC_LICH = QT.doc_lich if QT else None    # bản thật (fixture qt thay QT.doc_lich bằng hàm giả)
-DONG_CSV = (r'"MAYTHU","\GTDD kho nhan so huu","10/28/2026 8:30:00 AM","Ready","Interactive only","10/28/2026 8:23:03 AM","0","MAYTHU\nguoi",'
-            r'""C:\Py\pythonw.exe" -X utf8 "C:\GTDD\scripts\kho_nhan_so_huu.py" --lich","N/A","N/A","Enabled","Disabled",'
-            r'"Stop On Battery Mode, No Start On Batteries","nguoi","Disabled","72:00:00","Scheduling data is not available in this format.",'
-            r'"One Time Only, Minute ","4:40:00 PM","10/26/2026","N/A","N/A","N/A","0 Hour(s), 10 Minute(s)","None","Disabled","Disabled"')
-
-
-class _KetQua:
-    def __init__(self, returncode=0, stdout='', stderr=''):
-        self.returncode, self.stdout, self.stderr = returncode, stdout, stderr
 
 
 # ================================================================================================ Rà soát OCR
-def _o_sheet(kg, ref, cot, dong):
-    """A1 của ô (tiêu đề cột, số dòng trên Sheet) trong tab Rà soát."""
-    from kho import kieu
-    hm = {h: i for i, h in enumerate(kg.ms.gia_tri(ref.file_id, review.SHEET)[0])}
-    return f"'{review.SHEET}'!{kieu.chu_cot(hm[cot])}{dong}"
-
-
-def test_kho_luu_khong_de_o_nguoi_khac_vua_sua_cung_dong(bang_kho, may):
-    """Thay TestC1aRaSoatOcr::test_t1_201_luu_khong_dao_o_nguoi_khac_vua_sua_cung_dong (tests/test_rs_ra_soat_ocr.py): Bình sửa ô I của
-    CHÍNH dòng đang mở sau khi An nạp bảng; An chỉ sửa ô H rồi Lưu (form gửi cả ô I như lúc nạp) → chỉ H được ghi, ô I của Bình còn
-    nguyên, không có xung đột."""
-    kg, b, ref = bang_kho
-    d = _bang(may, 'p1')
-    cot_i = review.data_header('I', 'Số định danh / CCCD')
-    kg.ms.ket_noi(BINH).sheets_ghi_gia_tri(ref.file_id, _o_sheet(kg, ref, cot_i, 2), [['999999999999']], 'RAW')
-    r = may.post(f'{RS}/luu', json=_form(d, 'HS1#1', H='SUA THEO ANH'))
-    assert r.status_code == 200, r.json()
-    assert r.json()['xung_dot'] == [] and r.json()['thong_bao'] == 'Đã lưu HS1#1'
-    x = {r['_id']: r for r in review.doc_ra_soat_sheets(b, ref)}['HS1#1']
-    assert x['H'] == 'SUA THEO ANH' and x['I'] == '999999999999'
-
-
-def _doi_cho_hang(kg):
-    """Móc truoc_ghi: Bình đổi chỗ dòng 2 (HS1#1) và 3 (HS1#2) trên web Sheets ngay trước lần ghi đầu."""
-    def doi_cho(sid):
-        kg.ms.truoc_ghi = None
-        tab = next(t for t in kg.ms.bang[sid]['tabs'] if t['properties']['title'] == review.SHEET)
-        for c in range(tab['properties']['gridProperties']['columnCount']):
-            tab['o'][(1, c)], tab['o'][(2, c)] = tab['o'].get((2, c), {}), tab['o'].get((1, c), {})
-    return doi_cho
-
-
-def _chen_dong_trong(kg):
-    """Móc truoc_ghi: Bình chèn một dòng trống ngay trên dòng 2 (HS1#1) trên web Sheets, trước lần ghi đầu."""
-    def chen(sid):
-        kg.ms.truoc_ghi = None
-        tab = next(t for t in kg.ms.bang[sid]['tabs'] if t['properties']['title'] == review.SHEET)
-        tab['o'] = {((r + 1) if r >= 1 else r, c): o for (r, c), o in tab['o'].items()}
-        tab['properties']['gridProperties']['rowCount'] += 1
-    return chen
-
-
-@pytest.mark.parametrize('moc', [_doi_cho_hang, _chen_dong_trong], ids=['doi_cho', 'chen_dong_trong'])
-def test_kho_luu_dong_bi_doi_cho_luc_ghi_bao_ghi_nham(bang_kho, may, moc):
-    """Thay TestC5aBangRaSoat::test_t1_202_dong_bi_doi_cho_luc_ghi_tren_kho_giao_dien_khong_bao_ghi_nham và
-    TestC5aBangRaSoat::test_rv2_chen_dong_trong_luc_ghi_trang_ra_soat_bao_ghi_nham (tests/test_rs_ra_soat_ocr.py): có người đổi chỗ / chèn
-    dòng trên web giữa lúc đọc và ghi → H vẫn tới đúng dòng HS1#1, và phản hồi /luu mang cảnh báo "ghi nhầm" (lỗi gốc: trang bỏ qua
-    kq.canh_bao nên chỉ báo Đã lưu)."""
-    kg, b, ref = bang_kho
-    d = _bang(may, 'p1')
-    kg.ms.truoc_ghi = moc(kg)
-    r = may.post(f'{RS}/luu', json=_form(d, 'HS1#1', H='SUA THEO ANH'))
-    assert r.status_code == 200, r.json()
-    assert kg.ms.truoc_ghi is None                                                     # móc đã chạy
-    doc = {x['_id']: x for x in review.doc_ra_soat_sheets(b, ref)}
-    assert doc['HS1#1']['H'] == 'SUA THEO ANH'
-    assert any('ghi nhầm' in c for c in r.json()['canh_bao']), r.json()
-    assert all(c.startswith('Lần lưu HS1#1 (ra_soat.xlsx, phiên p1): ') for c in r.json()['canh_bao'])
-
-
-def test_kho_loi_doc_bang_502_khong_traceback(bang_kho, may, monkeypatch):
-    """Thay TestC2aRaSoatOcr::test_t2_209b_ra_soat_kho_loi_doc_bang_traceback (tests/test_rs_ra_soat_ocr.py): mất mạng lúc đọc bảng rà
-    soát trên kho (nhánh đọc bảng, không phải liệt kê phiên) → 502 câu 'Không đọc được kho Drive…', không traceback."""
-    from kho.loi import KhoMatKetNoi
-
-    def mat_mang(*a, **k):
-        raise KhoMatKetNoi('Mất mạng khi đọc Sheet')
-    monkeypatch.setattr(review, 'doc_ra_soat_sheets', mat_mang)
-    r = may.get(f'{RS}/bang', params={'phien': 'p1'})
-    assert r.status_code == 502 and r.json()['ma'] == 'loi_kho' and r.json()['loi'].startswith('Không đọc được kho Drive')
-    assert 'Traceback' not in r.text and 'KhoMatKetNoi' not in r.text
-
-
 def test_hai_bang_cung_id_dong_ghi_dung_bang_chon(phien, may):
     """Thay TestC1Rv::test_rv_1_doi_bang_cung_id_dong_form_hien_gia_tri_bang_moi_va_luu_khong_ghi_gia_tri_bang_cu
     (tests/test_rs_ra_soat_ocr.py): phiên có hai bảng rà soát cùng ID dòng → đọc / lưu theo đúng bảng được chọn; bảng kia không đổi."""
@@ -161,23 +70,6 @@ def test_loc_ho_so_gcn_gt_va_don_dkdd_theo_o_da_thu_va_ma_don(dia_ban_tam, may):
     assert ma() == ['1_1', '1_2', '1_3', '1_4']
     assert ma(gcn='Đã nộp') == ['1_1', '1_3'] and ma(gcn='Chưa nộp') == ['1_2', '1_4']
     assert ma(gcn='Chưa nộp', don='Chưa nộp') == ['1_4'] and ma(don='Đã nộp') == ['1_2']
-
-
-def test_kho_cot_mo_ho_so_la_thu_muc_drive(kg, may):
-    """Thay TestC1aSoTheoDoi::test_cot_mo_ho_so_tren_kho_la_thu_muc_drive (tests/test_rs_so_theo_doi.py): chế độ kho — ô Mở hồ sơ là
-    thư mục dot/<phiên>/ho_so/<mã> trên Drive; không thấy (phiên trống / mã đơn) → trang tìm kiếm Drive theo mã; không mã → trống."""
-    T.chay_tren_kho(nguon(('1_1',), ('1_2',), ('1_3',)))
-    k, b = kg.mo()
-    t = k.thong_tin(SO)
-    tracker_io.apply_changes_kho(b, t, {'1_1': {T.HO_SO_GCN: 'AA 000123', T.PHIEN_GCN: 'ocr_a'},
-                                        '1_2': {T.DON_DKDD: 'CHUACOGIAY_07519_1_2'}}, {})
-    tm = k.tao_thu_muc('t/p/dot/ocr_a/ho_so/AA 000123')
-    r = may.get('/api/so-theo-doi/dong')
-    assert r.status_code == 200, r.json()
-    o = {x['Mã tờ-thửa']: x['_mo'] for x in r.json()['dong']}
-    assert o['1_1']['url'] == f'https://drive.google.com/drive/folders/{tm.id}' and o['1_1']['ma'] == 'AA 000123'
-    assert o['1_2']['url'] == 'https://drive.google.com/drive/search?q=CHUACOGIAY_07519_1_2'
-    assert o['1_3'] is None
 
 
 # ================================================================================================ Danh sách thôn
@@ -317,49 +209,3 @@ def test_doi_ten_cau_may_toc_do_va_so_luong_song_song(m_dt, may, dv, monkeypatch
     assert may.post(url, json={'thu_muc': str(m_dt.tm)}).json()['nut_doc'] == 'Đọc mã 5 file'
     _doc_xong(may, dv, m_dt.tm, song_song=99)
     assert goi == [3, 5] and m_dt.da_doc == list(MA) * 2                                      # 99 kẹp về tối đa 5
-
-
-# ================================================================================================ Quản trị kho
-@pytest.fixture
-def qt(kg, monkeypatch):
-    """Như fixture qt của tests/api/test_api_quan_tri_kho.py: máy An là máy quản trị (token kho giả); có templates / chuan; schtasks
-    giả (chưa cài lịch)."""
-    import kho
-    monkeypatch.setattr(kho, 'mo_kho', lambda vai='nguoi', viec=None: kg.kk if vai == 'kho' else kg.k)
-    for p in ('templates', 'chuan'):
-        kg.kk.dam_bao_diem_vao(p)
-    monkeypatch.setattr(QT, 'doc_lich', lambda ten, chay=None: None)
-    kho_ui.lam_moi()
-    return kg
-
-
-@pytest.mark.ngoai_goi
-def test_quan_tri_lich_da_cai_va_tom_tat_cho_chuyen_dung_luong_khoa(qt, may, monkeypatch):
-    """Thay test_trang_quan_tri_viec_nen_khoa_lich_che_do (tests/test_quan_tri_kho.py), phần còn thiếu ở API: lịch ĐÃ cài (mô tả từ CSV
-    schtasks); tóm tắt có file app tạo chưa thuộc kho theo người (An chưa đề nghị 2, Bình đã đề nghị 1), dung lượng kho đã ghi, bảng
-    khóa có máy và trạng thái còn / hết hạn."""
-    from kho import dung_luong, so_huu
-    kg = qt
-    lich = DOC_LICH('GTDD kho nhan so huu', chay=lambda lenh, **kw: _KetQua(0, DONG_CSV))
-    monkeypatch.setattr(QT, 'doc_lich', lambda ten, chay=None: lich if ten == 'GTDD kho nhan so huu' else None)
-    d = may.get('/api/quan-tri-kho/viec-nen').json()
-    assert d['da_cai'] is True and d['mo_ta'].startswith('● **Đã cài lịch** "GTDD kho nhan so huu"')
-    assert 'chạy tiếp 10/28/2026 8:30:00 AM' in d['mo_ta']
-
-    kg.k.ghi_bytes(f'{DB}/x.json', b'{}')                                                            # file của An chưa đề nghị
-    kg.k.ghi_bytes(f'{DB}/y.json', b'{}')
-    kb = kg.mo('MAY_B', BINH)[0]
-    t = kb.ghi_bytes(f'{DB}/z.json', b'{}')
-    so_huu.de_nghi_chuyen(kb.dr, [t.id], KHO)                                                        # Bình đã đề nghị
-    khoa.gianh_khoa(kg.kk, f'{DB}:cua_kho', cho=0)
-    kg.mc.tien_gio(khoa.TTL + 1)
-    khoa.gianh_khoa(kb, f'{DB}:theo_doi', cho=0)
-    dung_luong.ghi_ban_ghi_kho(kg.kk, dung_luong.DungLuong(email=KHO, gioi_han=100, da_dung=50, trong_drive=40, thung_rac=0))
-    kho_ui.lam_moi()
-    t = may.get('/api/quan-tri-kho/tom-tat').json()
-    assert t['cho_chuyen']['so'] == 3
-    assert {x['chu']: (x['so'], x['da_de_nghi']) for x in t['cho_chuyen']['theo_nguoi']} == {AN: (2, 0), BINH: (1, 1)}
-    assert t['ghi_lan_cuoi'].startswith('Dung lượng kho ghi lần cuối') and t['dung_luong']['chu'].startswith('Kho: ')
-    kh = {x['khoa']: x for x in t['khoa']}
-    assert kh[f'{DB}:theo_doi']['may'] == 'MAY_B' and kh[f'{DB}:theo_doi']['trang_thai'] == 'còn hạn'
-    assert kh[f'{DB}:cua_kho']['trang_thai'] == 'hết hạn' and (t['so_khoa_con'], t['so_khoa_het']) == (1, 1)

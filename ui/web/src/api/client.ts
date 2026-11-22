@@ -25,8 +25,7 @@ export class LoiApi extends Error {
 }
 
 /** Mã lỗi là "cổng chặn trang" (BlockedPageNotice hiện câu, không phải lỗi thao tác). */
-export const MA_CONG = ['chua_dang_nhap_kho', 'dia_ban_chua_chia_se', 'chua_co_dia_ban', 'chi_che_do_may', 'chi_che_do_kho',
-  'khong_du_quyen', 'can_dang_nhap_tai_khoan_kho'] as const
+export const MA_CONG = ['chua_co_dia_ban', 'khong_du_quyen'] as const
 
 export function laCong(e: unknown): e is LoiApi {
   return e instanceof LoiApi && (MA_CONG as readonly string[]).includes(e.ma)

@@ -2,17 +2,15 @@
 Gọi Google Drive API v3 bằng REST trên một phiên HTTP đã xác thực (xac_thuc.phien_http; test truyền phiên giả).
 
 - Thử lại khi 429, 5xx, 403 rateLimitExceeded/userRateLimitExceeded/backendError hoặc lỗi mạng: chờ min(2^n + ngẫu nhiên, 64) giây,
-  theo Retry-After nếu Drive gửi, tối đa SO_LAN_THU lần (https://developers.google.com/workspace/drive/api/guides/limits). Riêng
-  lời gọi không lũy đẳng (Sheets values:append, _goi thu_lai_mang=False) không gửi lại khi lỗi mạng: máy chủ có thể đã chèn dòng.
+  theo Retry-After nếu Drive gửi, tối đa SO_LAN_THU lần (https://developers.google.com/workspace/drive/api/guides/limits).
 - Tải lên: ≤ NGUONG_NOI_TIEP gửi một lần (multipart); lớn hơn thì nối tiếp (resumable) từng khối KHOI (bội số 256 KiB), đứt mạng
   thì hỏi Drive đã nhận tới đâu rồi gửi tiếp; phiên tải lên hết hạn (404/410) thì làm lại từ đầu
-  (https://developers.google.com/workspace/drive/api/guides/manage-uploads). File mới nên mang ID dựng sẵn (generate_ids):
-  thử lại mà Drive đã có file thì trả 409, không sinh bản trùng.
+  (https://developers.google.com/workspace/drive/api/guides/manage-uploads). File mới mang ID dựng sẵn thì thử lại mà Drive đã có file
+  sẽ trả 409, không sinh bản trùng.
 - Tải về: ghi <đích>.part, đứt mạng thì xin tiếp bằng Range, xong kiểm sha256 (nếu biết) rồi mới đổi tên thành file đích.
 - KHÔNG có lệnh xóa vĩnh viễn: _goi chỉ cho DELETE với quyền chia sẻ (/permissions/); bỏ file chỉ bằng vao_thung_rac
   (Drive tự dọn thùng rác sau 30 ngày).
-- Quyền: liệt kê / cấp / sửa (kể cả đề nghị và nhận chuyển sở hữu giữa hai Gmail cá nhân, pendingOwner) / bỏ quyền
-  (https://developers.google.com/workspace/drive/api/guides/transfer-file).
+- Quyền: liệt kê / cấp / bỏ quyền.
 """
 
 import hashlib
@@ -23,13 +21,10 @@ import os
 import random
 import time
 import uuid
-from datetime import timezone
-from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import requests
 
-from kho.dinh_danh import MIME_THU_MUC
 from kho.loi import KhoChuaDangNhap, KhoHetDungLuong, KhoKhongCoQuyen, KhoLechSha, KhoLoi, KhoLoiHttp, KhoMatKetNoi
 
 GOC = 'https://www.googleapis.com/drive/v3'
@@ -81,11 +76,11 @@ def _loi_tu_phan_hoi(resp):
     ly_do = _ly_do(resp)
     chi_tiet = resp.text[:200] if resp.text else ''
     if resp.status_code == 401:
-        return KhoChuaDangNhap('Google từ chối token (401) — đăng nhập lại: python -X utf8 scripts/kho_dang_nhap.py')
+        return KhoChuaDangNhap('Google từ chối token (401) — đăng nhập lại: python -X utf8 scripts/kho_dang_nhap.py --kho')
     if resp.status_code == 403 and ly_do in _LY_DO_HET_CHO:
         return KhoHetDungLuong('Drive báo hết dung lượng của tài khoản tạo file (storageQuotaExceeded)')
     if resp.status_code == 403 and ly_do not in _LY_DO_403_KHAC:
-        return KhoKhongCoQuyen(f'Tài khoản đang đăng nhập không có quyền ({ly_do or "403"}) — nhờ quản trị chia sẻ thư mục địa bàn')
+        return KhoKhongCoQuyen(f'Tài khoản đang đăng nhập không có quyền ({ly_do or "403"})')
     return KhoLoiHttp(resp.status_code, ly_do, chi_tiet)
 
 
@@ -111,9 +106,7 @@ class DriveRest:
         giay = float(sau) if sau and str(sau).isdigit() else min(2 ** lan + random.random(), CHO_TOI_DA)
         self.ngu(min(giay, CHO_TOI_DA))
 
-    def _goi(self, method, url, *, ok=(200,), stream=False, thu_lai_mang=True, **kw):
-        """thu_lai_mang=False: lời gọi không lũy đẳng (values:append) — lỗi mạng / hết giờ đọc thì KHÔNG gửi lại (máy chủ có thể đã
-        nhận) mà ném KhoMatKetNoi ngay để bên gọi kiểm trên máy chủ; 429 / 5xx có phản hồi vẫn thử lại."""
+    def _goi(self, method, url, *, ok=(200,), stream=False, **kw):
         if method.upper() == 'DELETE' and '/permissions/' not in url:
             raise ValueError('Kho không có lệnh xóa vĩnh viễn — dùng vao_thung_rac()')
         kw.setdefault('timeout', THOI_GIAN_CHO)
@@ -123,10 +116,8 @@ class DriveRest:
                 resp = self.phien.request(method, url, stream=stream, **kw)
             except _LOI_TOKEN as e:
                 raise KhoChuaDangNhap('Token Google hết hiệu lực (đã đổi mật khẩu hoặc thu hồi quyền app) — đăng nhập lại: '
-                                      'python -X utf8 scripts/kho_dang_nhap.py') from e
+                                      'python -X utf8 scripts/kho_dang_nhap.py --kho') from e
             except _LOI_MANG as e:
-                if not thu_lai_mang:
-                    raise KhoMatKetNoi(f'Mất kết nối giữa lời gọi không gửi lại được ({e}) — máy chủ có thể đã nhận') from e
                 loi_cuoi, han_muc = e, False
                 self._cho(lan)
                 continue
@@ -137,11 +128,7 @@ class DriveRest:
             loi_cuoi, han_muc = _loi_tu_phan_hoi(resp), resp.status_code == 429
             self._cho(lan, resp)
         if han_muc:                     # lần thử cuối vẫn 429: vượt hạn mức mỗi phút (rà soát T7-201), không phải mất mạng
-            if 'sheets.googleapis.com' in url:
-                raise KhoMatKetNoi(f'Google Sheets quá hạn mức (429 — vượt số lượt đọc/ghi mỗi phút: 60/người, 300 cả nhóm) sau '
-                                   f'{SO_LAN_THU} lần thử — chờ khoảng một phút rồi sửa lại ô (hoặc chạy lại); nhiều người cùng nhập '
-                                   f'thì giãn ra ({loi_cuoi})')
-            # Drive tính theo đơn vị hạn mức mỗi phút (325 000/người: files.list 100, files.get 5…), không phải 60 lượt như Sheets
+            # Drive tính theo đơn vị hạn mức mỗi phút (325 000/người: files.list 100, files.get 5…)
             raise KhoMatKetNoi(f'Google Drive quá hạn mức (429 — vượt số yêu cầu Drive mỗi phút) sau {SO_LAN_THU} lần thử — chờ '
                                f'khoảng một phút rồi chạy lại; nhiều máy cùng đẩy / tải lên thì giãn ra ({loi_cuoi})')
         raise KhoMatKetNoi(f'Drive không phản hồi sau {SO_LAN_THU} lần thử ({loi_cuoi})')
@@ -149,11 +136,6 @@ class DriveRest:
     # ---- siêu dữ liệu ----
     def about(self, fields='user(emailAddress,displayName),storageQuota'):
         return self._goi('GET', f'{GOC}/about', params={'fields': fields}).json()
-
-    def gio_may_chu(self):
-        """Giờ của Drive (UTC, theo header Date) — khóa thuê tính hạn theo giờ này, Bước 0 so lệch với đồng hồ máy."""
-        r = self._goi('GET', f'{GOC}/about', params={'fields': 'user(emailAddress)'})
-        return parsedate_to_datetime(r.headers['Date']).astimezone(timezone.utc)
 
     def files_get(self, file_id, fields=TRUONG_FILE):
         return self._goi('GET', f'{GOC}/files/{file_id}', params={'fields': fields}).json()
@@ -173,23 +155,14 @@ class DriveRest:
             if not token:
                 return out
 
-    def generate_ids(self, count=1):
-        return self._goi('GET', f'{GOC}/files/generateIds', params={'count': count, 'space': 'drive', 'type': 'files'}).json()['ids']
-
     def tao(self, metadata, fields=TRUONG_FILE):
-        """Tạo file không có nội dung (thư mục, Sheet rỗng, file khóa 0 byte). metadata có 'id' dựng sẵn mà Drive đã có → trả file đó."""
+        """Tạo file không có nội dung (thư mục, Sheet rỗng). metadata có 'id' dựng sẵn mà Drive đã có → trả file đó."""
         try:
             return self._goi('POST', f'{GOC}/files', params={'fields': fields}, json=metadata).json()
         except KhoLoiHttp as e:
             if e.status == 409 and metadata.get('id'):
                 return self.files_get(metadata['id'], fields)
             raise
-
-    def tao_thu_muc(self, ten, cha_id, properties=None, file_id=None, fields=TRUONG_FILE):
-        meta = {'name': ten, 'mimeType': MIME_THU_MUC, 'parents': [cha_id], 'properties': properties or {}}
-        if file_id:
-            meta['id'] = file_id
-        return self.tao(meta, fields)
 
     def sua(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=TRUONG_FILE):
         """Đổi tên/thuộc tính/thư mục cha (di chuyển giữ nguyên ID)."""
@@ -204,12 +177,6 @@ class DriveRest:
         """Cách bỏ file DUY NHẤT (chỉ chủ sở hữu làm được; khôi phục được trong 30 ngày)."""
         return self.sua(file_id, {'trashed': True})
 
-    def khoi_phuc(self, file_id):
-        return self.sua(file_id, {'trashed': False})
-
-    def sao_chep(self, file_id, metadata, fields=TRUONG_FILE):
-        return self._goi('POST', f'{GOC}/files/{file_id}/copy', params={'fields': fields}, json=metadata).json()
-
     # ---- quyền chia sẻ ----
     def quyen_liet_ke(self, file_id):
         return self._goi('GET', f'{GOC}/files/{file_id}/permissions',
@@ -218,13 +185,6 @@ class DriveRest:
     def quyen_tao(self, file_id, body, gui_thu=False):
         return self._goi('POST', f'{GOC}/files/{file_id}/permissions', json=body,
                          params={'fields': TRUONG_QUYEN, 'sendNotificationEmail': str(bool(gui_thu)).lower()}).json()
-
-    def quyen_sua(self, file_id, quyen_id, body, chuyen_so_huu=False):
-        """chuyen_so_huu=True + body {'role': 'owner'}: người được đề nghị (pendingOwner) nhận làm chủ."""
-        params = {'fields': TRUONG_QUYEN}
-        if chuyen_so_huu:
-            params['transferOwnership'] = 'true'
-        return self._goi('PATCH', f'{GOC}/files/{file_id}/permissions/{quyen_id}', params=params, json=body).json()
 
     def quyen_bo(self, file_id, quyen_id):
         """Bỏ một quyền chia sẻ (không đụng tới file)."""
@@ -340,12 +300,6 @@ class DriveRest:
                     return xong
 
     # ---- tải về ----
-    def doc_noi_dung(self, file_id, xuat_mime=None):
-        """Nội dung file vào bộ nhớ (file nhỏ: JSON, ảnh xem rà soát) — không ghi đĩa, không tải tiếp."""
-        if xuat_mime:
-            return self._goi('GET', f'{GOC}/files/{file_id}/export', params={'mimeType': xuat_mime}).content
-        return self._goi('GET', f'{GOC}/files/{file_id}', params={'alt': 'media'}).content
-
     def tai_ve(self, file_id, dich, sha256_mong_doi=None, xuat_mime=None):
         """Tải nội dung file về dich (qua dich.part, đứt mạng thì xin tiếp từ byte đã có). xuat_mime: xuất Google Sheet sang
         định dạng đó (files.export, Drive giới hạn 10 MB, không tiếp được nên tải lại từ đầu). Lệch sha256 → bỏ .part, báo lỗi.

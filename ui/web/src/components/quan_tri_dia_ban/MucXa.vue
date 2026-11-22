@@ -24,7 +24,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chuTinh, chuXa } from '../chung/cap-don-vi'
 import { tenXa, viecKhai, type DiaBan } from './quan-tri'
 
-defineProps<{ ds: DiaBan[]; loi: string; trenKho: boolean; daNap: boolean; dangChay: boolean }>()
+defineProps<{ ds: DiaBan[]; loi: string; daNap: boolean; dangChay: boolean }>()
 // bản web (18/11/2026): Cất = cất mềm trên máy chủ trung tâm (POST /api/v1/quan-tri-dia-ban/cat) — địa bàn rời mọi danh sách, dữ liệu giữ
 // nguyên; đưa lại bằng Thêm xã / phường cùng tên (nút Đưa lại)
 const coWeb = laWeb()
@@ -134,7 +134,7 @@ const cat = useHanhDong(async () => {
             <UBadge v-if="dong.ma === nc?.dia_ban" label="Đang làm" color="neutral" variant="subtle" />
             <UButton v-if="dong.tren_may" label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
                      :aria-label="`Sửa ${dong.ten_xa}`" @click="moHopSua(dong)" />
-            <UButton v-if="!trenKho && dong.tren_may" label="Cất" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
+            <UButton v-if="dong.tren_may" label="Cất" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
                      :aria-label="`Cất địa bàn ${dong.ten_xa}`" @click="canCat = dong" />
           </div>
         </template>

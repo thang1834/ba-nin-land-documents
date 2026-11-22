@@ -1,14 +1,14 @@
 """Trang Đổi tên theo mã GCN (04-tiep-nhan-nhap-don-doi-ten.md phần Đổi tên + "Bổ sung sau soát"; trang Streamlit
 ui/views/11_doi_ten_gcn.py ở main — gồm #134: hồ sơ trùng mã chuyển vào _trung). Lõi scripts/doi_ten_gcn.py dùng lại nguyên.
 
-- Miễn cổng địa bàn (DT-21); cổng kho của vỏ vẫn áp (B35). Thư mục là đường dẫn trên MÁY NÀY, chỉ đi trong thân POST (không lên URL —
+- Miễn cổng địa bàn (DT-21). Thư mục là đường dẫn trên MÁY NÀY, chỉ đi trong thân POST (không lên URL —
   B3); máy chủ chuẩn hóa (bỏ nháy kép, đổi về tuyệt đối — B34) và kiểm is_dir trước mọi việc (DT-19, DT-22).
 - Đọc mã là việc nền trong tiến trình (dv.noi_bo, khóa theo thư mục — Q7): có Dừng (ngoại lệ Dung ném từ hàm `sau`, không phải OSError —
   B28), phần đã đọc giữ (lõi ghi bộ nhớ sau từng file — DT-12). Khóa HAI CHIỀU theo thư mục (B26, DT-06): Đổi tên / Đọc lại từ đầu giữ
   khóa `<thư mục>:ghi` rồi mới kiểm "đang đọc" (trong khóa); ▶ Đọc giữ cùng khóa đó lúc bắt đầu việc — đang đổi tên → 423, đang đọc → 423.
 - Bộ nhớ đọc mã đọc qua `kho_nho` (nhớ đệm theo mtime_ns + cỡ file — GET /anh không đọc lại cả JSON mỗi ảnh; PermissionError lúc lõi đang
   os.replace thì thử lại, hết lượt → 422, không coi như "chưa đọc gì").
-- Hộp chọn thư mục không giữ khóa ngữ cảnh (hộp có thể mở nhiều phút — đổi địa bàn không phải chờ): chỉ ranh giới + cổng kho.
+- Hộp chọn thư mục không giữ khóa ngữ cảnh (hộp có thể mở nhiều phút — đổi địa bàn không phải chờ): chỉ ranh giới.
 - Đổi tên: máy chủ tự tính lại kế hoạch từ thư mục + bộ nhớ + `sua` lúc bấm, không nhận tên mới từ trình duyệt (DT-02); `sua` chỉ gồm dòng
   người dùng đã chạm, khóa `ma` chỉ có khi sửa mã (B30). Lỗi ghi bộ nhớ / nhật ký SAU khi đã đổi → báo đúng file đã đổi (A9, DT-10).
 - Ảnh cắt dòng mã: GET /anh/<mã ngẫu nhiên> — mã do máy chủ cấp theo từng thư mục (giữ 3 thư mục gần nhất), không lộ đường dẫn / tên
@@ -28,7 +28,7 @@ from typing import Annotated
 
 import config
 from core import commands, paths, thong_bao
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -220,17 +220,6 @@ def _gan_nhat():
         return ''
 
 
-def _cong_kho(request: Request):
-    """Chỉ cổng kho của vỏ (ranh giới đã qua ở lớp ASGI), không giữ khóa đọc ngữ cảnh suốt yêu cầu: hộp chọn thư mục có thể mở nhiều
-    phút — đổi địa bàn / TDP ở tab khác không phải chờ nó."""
-    dv = request.app.state.dv
-    dv.khoa_nc.mo_doc()
-    try:
-        dv.ngu_canh.kiem_cong(can_dia_ban=False)
-    finally:
-        dv.khoa_nc.nha_doc()
-
-
 @router.get('/gan-nhat')
 def gan_nhat(nc: NC = Depends(_nc)):
     return {'thu_muc': _gan_nhat()}
@@ -248,7 +237,7 @@ def mo(than: ThuMuc, nc: NC = Depends(_ncg)):
     return {'thu_muc': str(p)}
 
 
-@router.post('/chon-thu-muc', dependencies=[Depends(_cong_kho)])
+@router.post('/chon-thu-muc')
 def chon_thu_muc(than: Chon, dv: DichVu = Depends(dich_vu)):
     """Hộp chọn thư mục của hệ điều hành trên máy chủ (người dùng ngồi tại máy) — một hộp một lúc (423, B34). Hủy → ''; không mở được →
     khong_mo (trang nhắc dán đường dẫn — DT-23)."""

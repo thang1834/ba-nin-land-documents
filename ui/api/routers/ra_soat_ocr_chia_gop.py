@@ -1,4 +1,4 @@
-"""Trang Rà soát OCR — Chia phiên cho nhiều người và Gộp các bảng trả về (chế độ máy; 13/11/2026). Lõi: ui/core/chia_gop_ra_soat.py.
+"""Trang Rà soát OCR — Chia phiên cho nhiều người và Gộp các bảng trả về (13/11/2026). Lõi: ui/core/chia_gop_ra_soat.py.
 
 - `GET  /api/ra-soat/chia-gop?phien=&bang=` → hồ sơ của bảng (để giao) + các lần chia đã có.
 - `POST /api/ra-soat/chia-gop/chia` {phien, bang, giao: [{ten, ma: [mã]}]} → mỗi phần một ZIP trong dot/<phiên>/chia/<mã lần chia>/
@@ -37,14 +37,8 @@ router = APIRouter(prefix='/api/ra-soat/chia-gop', tags=['ra-soat'])
 GIOI_HAN_THAN = {'/api/ra-soat/chia-gop/nap': 200 * 1024 ** 2}
 SO_BANG_TOI_DA = 30
 SO_LAN_NAP_NHO = 3
-CAU_CHI_MAY = 'Chia / Gộp chỉ dùng ở chế độ máy — chế độ kho Drive mọi người sửa chung một bảng, không cần gộp.'
 CAU_HET_HAN = 'Lần nạp bảng này không còn — nạp lại các bảng trả về.'
 CAU_BANG_DOI = 'Bảng chính đã đổi sau khi so sánh (vừa lưu ở trang Rà soát / Excel?) — bấm So sánh lại rồi ghi.'
-
-
-def _may(nc):
-    if nc.tren_kho:
-        raise LoiApi(409, 'chi_che_do_may', CAU_CHI_MAY)
 
 
 def _td(nc, ma_phien):
@@ -57,7 +51,6 @@ _lan_chia_json = cg.lan_chia_json          # lõi dùng chung với máy chủ t
 # ------------------------------------------------------------------------------------------------ chia
 @router.get('')
 def tong_quan(phien: str, bang: str = '', nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    _may(nc)
     ma_phien, h, ten = chon_bang(dv, nc, phien, bang)
     _, rows = doc_bang(dv, nc, ma_phien, h, ten, chi_doc=True)
     return {'phien': ma_phien, 'bang': ten, 'ho_so': cg.ho_so_cua_bang(rows),
@@ -86,7 +79,6 @@ def _tien_to_zip(td):
 
 @router.post('/chia')
 def chia(than: Chia, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    _may(nc)
     ma_phien, h, ten = chon_bang(dv, nc, than.phien, than.bang)
     if ban_tren_phien(dv, ma_phien):
         raise LoiApi(423, DANG_CHAY_VIEC, CAU_BAN)
@@ -115,7 +107,6 @@ class MoThuMuc(BaseModel):
 
 @router.post('/mo-thu-muc')
 def mo_thu_muc(than: MoThuMuc, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    _may(nc)
     ma_phien, _, _ = chon_bang(dv, nc, than.phien, '')
     td = _td(nc, ma_phien)
     ma_chia = dinh_danh.trong_danh_sach(than.id, [c['id'] for c in cg.cac_lan_chia(td)], 'id')
@@ -138,7 +129,6 @@ def _doc_tep(t):
 @router.post('/nap')
 def nap(phien: str, bang: str = '', tep: list[UploadFile] = File(...), duong_dan: list[str] = Form([]), nc: NC = Depends(nc_ghi()),
         dv: DichVu = Depends(dich_vu)):
-    _may(nc)
     ma_phien, _, ten = chon_bang(dv, nc, phien, bang)
     ok, bo = tai_len.nhan(tep, duong_dan, {'.xlsx'})
     if len(ok) > SO_BANG_TOI_DA:
@@ -187,12 +177,11 @@ class SoSanh(BaseModel):
 
 @router.post('/so-sanh')
 def so_sanh(than: SoSanh, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    _may(nc)
     n = _lan_nap(dv, nc, than.token)
     ma_phien, h, ten = chon_bang(dv, nc, n['phien'], n['bang'])
     td = _td(nc, ma_phien)
     da_doc = {}
-    bo_anh_chup(dv, nc, ma_phien, ten, the_he_moi=False)             # so với bảng chính vừa đọc từ đĩa, không phải ảnh chụp cũ
+    bo_anh_chup(dv, nc, ma_phien, ten)             # so với bảng chính vừa đọc từ đĩa, không phải ảnh chụp cũ
     pb, chinh = doc_bang(dv, nc, ma_phien, h, ten)
 
     def goc_cua(i, b):
@@ -226,7 +215,6 @@ class Ghi(BaseModel):
 
 @router.post('/ghi')
 def ghi(than: Ghi, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    _may(nc)
     n = _lan_nap(dv, nc, than.token)
     if not n['ss']:
         raise LoiApi(409, DU_LIEU_DOI, 'Chưa so sánh — bấm So sánh lại rồi ghi.')

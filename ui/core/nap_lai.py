@@ -8,7 +8,7 @@ và chup() sau yêu cầu có import module mới; kiem_tra() báo đổi thì v
   resolve ~1.600 module tốn ~0,6 s mỗi lần). Script nạp qua core.paths.load_script được đăng ký vào sys.modules nên cũng được theo dõi.
 - Có file đổi → gỡ TẤT CẢ module cục bộ khỏi sys.modules (trừ BO_QUA) để lần dựng app sau import lại bản mới — gỡ hết chứ không riêng
   file đổi, vì module khác đang giữ tham chiếu tới bản cũ (vd core.ra_soat giữ ocr.review). Module trong BO_QUA giữ một bản suốt tiến
-  trình (tiến trình con, hẹn giờ, luồng ghi nền, lớp lỗi dùng chung) — sửa file của chúng thì phải khởi động lại giao diện.
+  trình (tiến trình con, hẹn giờ, luồng ghi nền) — sửa file của chúng thì phải khởi động lại giao diện.
 - chup() chỉ GHI THÊM mtime của module vừa import (setdefault): file lưu trong lúc một yêu cầu đang chạy vẫn được coi là "đổi" ở lần
   kiểm sau.
 """
@@ -23,8 +23,7 @@ BO_QUA = {'core.nap_lai', 'core.runner', '__main__',   # chính nó (giữ ảnh
           'core.so_nen',   # bộ ghi sổ theo dõi nền (hẹn giờ + tiến trình con của trang Rà soát) một bản suốt tiến trình
           'quy_chu',       # hàng chờ + luồng ghi nền quy chủ (trang Bản đồ): một luồng, một bộ khóa suốt tiến trình (02 mục 1.4)
           'api.vo_nap_lai',   # vỏ ASGI của máy chủ giao diện mới: giữ app hiện hành, dựng lại app khi code đổi
-          'ocr.toa_do',    # RapidOCR + khóa một bản suốt tiến trình: nạp lại thì engine cũ (~1 GB GPU) còn bị luồng nền giữ, hai engine chạy song song (11/11/2026)
-          'kho.loi'}   # lớp lỗi kho một bản suốt tiến trình: yêu cầu còn chạy trên app cũ thì `except KhoLoi` cũ vẫn bắt lỗi do gói mới ném
+          'ocr.toa_do'}    # RapidOCR + khóa một bản suốt tiến trình: nạp lại thì engine cũ (~1 GB GPU) còn bị luồng nền giữ, hai engine chạy song song (11/11/2026)
 _mtime = {}                                  # file → mtime_ns ở lần kiểm trước; sống theo tiến trình
 _cuc_bo = {}                                 # __file__ → Path dưới GOC hoặc None (cache, chỉ dùng khi goc mặc định)
 

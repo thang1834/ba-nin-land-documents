@@ -129,7 +129,6 @@ async function napBang() {
     if (lan !== lanBang) return
     bang.value = null
     loiBang.value = e instanceof LoiApi ? e.loi : 'Không đọc được bảng rà soát.'
-    if (e instanceof LoiApi && e.ma === 'loi_kho') loi.value = e.loi
   } finally {
     if (lan === lanBang) dangTai.value = false
   }

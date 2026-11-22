@@ -20,7 +20,7 @@ const TRONG = { type: 'FeatureCollection', features: [] }
 const BO = { chinh: { ma: 'a', ten: 'Bộ A', mau: '#000000' }, phu: null }
 function tongQuan(them: Record<string, unknown> = {}) {
   return {
-    dia_ban: 't/p', che_do: 'may', doc_duoc: true, ly_do_khong_doc: '', dang_doc: null, phang: null, loi_kho: '', so_viec_xong: 0,
+    dia_ban: 't/p', che_do: 'may', doc_duoc: true, ly_do_khong_doc: '', dang_doc: null, phang: null, so_viec_xong: 0,
     bo: { chinh: 'a', ds: [{ ma: 'a', ten: 'Bộ A', mau: '#000000', so_to: 3, xa_cu: '' }] },
     to: ['1', '2', '3'].map(t => ({ to: t, nhan: t, co_o_bo: ['a'] })), tdp: '', co_buoc_1: false, to_thon: THON, ...them,
   }

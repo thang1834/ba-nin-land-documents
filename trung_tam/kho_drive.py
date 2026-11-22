@@ -59,7 +59,7 @@ def tao_drive(tep_token):
     """Hàm → DriveRest trên token tài khoản kho (mỗi lần gọi một phiên HTTP riêng — dùng mỗi luồng một cái). Đọc token lúc gọi, không
     lúc dựng app: token đọc không được chỉ làm hỏng việc tải tệp đã bị dọn, không làm API không chạy được."""
     def tao():
-        scripts = str(Path(__file__).resolve().parent.parent / 'scripts')     # kho.drive_rest (mã dùng chung với kho Drive của máy)
+        scripts = str(Path(__file__).resolve().parent.parent / 'scripts')     # kho.drive_rest (mã dùng chung với scripts/kho_dang_nhap.py)
         if scripts not in sys.path:
             sys.path.insert(0, scripts)
         from google.auth.transport.requests import AuthorizedSession

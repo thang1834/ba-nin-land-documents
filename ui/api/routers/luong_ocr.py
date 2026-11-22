@@ -1,11 +1,12 @@
 """Trang Chạy bước OCR (mã luong_ocr) — Bước 4 OCR hồ sơ quét (OCR mới / OCR đơn ĐKĐĐ / Chỉ tạo lại bảng rà soát) → Bước 5 báo cáo
-Excel, theo ĐƠN VỊ = thôn / TDP đang chọn ở thanh bên (03-chay-buoc.md mục 3.6–3.7, 7.6), chế độ máy và kho. Tuyến chung ở
+Excel, theo ĐƠN VỊ = thôn / TDP đang chọn ở thanh bên (03-chay-buoc.md mục 3.6–3.7, 7.6). Tuyến chung ở
 api/chay_buoc.py; 📎 tải hồ sơ qua api/tai_len.py. Trang Streamlit tương ứng: ui/views/2_luong_ocr.py → ui/trang/chay_buoc.ve('ocr')."""
 
 from datetime import date, datetime
 from pathlib import Path
 
 import config
+import da_lam
 from core import commands, paths, tien_trinh
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import BaseModel, Field
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field
 from api import chay_buoc as CB
 from api import dinh_danh, tai_len
 from api.dich_vu import DichVu, dich_vu
-from api.loi import DANG_CHAY_VIEC, FILE_DANG_MO, LOI_KHO, LOI_NGHIEP_VU, LoiApi
+from api.loi import DANG_CHAY_VIEC, FILE_DANG_MO, LOI_NGHIEP_VU, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
 router = APIRouter(prefix='/api/luong-ocr', tags=['luong-ocr'])
@@ -33,14 +34,11 @@ def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Mở trang / đổi địa bàn hoặc thôn / việc vừa xong / ↻: đơn vị OCR (lỗi tên → trang dừng ở câu lỗi — 03 D.17), cả xã, đơn vị trùng
     mã phiên (D.54), thanh bước theo phiên ocr_<đơn vị> (D.41) và theo từng phiên ('buoc_phien'), phiên Bước 4 (Chỉ tạo lại bảng) và
     phiên đã xong (Bước 5), thôn đã / chưa OCR xong + thôn có phiên đơn ĐKĐĐ xong (Bước 5 cả xã — D.56), hồ sơ chưa chia vào thôn."""
-    CB.lam_moi_kho(nc, dv)
-    lk = CB.LoiKho(nc)
     don_vi, loi = CB.don_vi_ocr()
-    out = {'che_do': 'drive' if nc.tren_kho else 'local', 'dia_ban': nc.dia_ban, 'so_nhan_cpu': CB.so_nhan(),
+    out = {'dia_ban': nc.dia_ban, 'so_nhan_cpu': CB.so_nhan(),
            'tesseract_bat': bool(getattr(config, 'TESSERACT_ENABLED', False)), 'don_vi': {'ten': don_vi, 'loi': loi}}
     if loi:
         out['don_vi']['loi'] = loi + ' — chọn thôn / TDP khác ở ô Địa bàn làm việc đầu trang'
-        out['loi_kho'] = lk.lay()
         return out
     xa = CB.ca_xa()
     thon = paths.list_thon()
@@ -65,9 +63,7 @@ def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
         xong = [t for t in thon if config.phien_ocr_cua(t) in done]
         out['thon5'] = {'xong': xong, 'chua': [t for t in thon if t not in xong],
                         'ddk': [t for t in thon if config.phien_ddk_cua(t) in done]}     # thôn có phiên đơn ĐKĐĐ xong (ô Kèm đơn ĐKĐĐ)
-        tt_xa = CB.tinh_trang_dv(don_vi, lk)
-        out['chua_chia_thon'] = len(tt_xa['ho_so']) if tt_xa else 0
-    out['loi_kho'] = lk.lay()
+        out['chua_chia_thon'] = len(paths.tinh_trang_don_vi(don_vi)['ho_so'])
     return out
 
 
@@ -75,25 +71,20 @@ def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
 def ho_so_don_vi(ghi_de: bool = Query(False), ke_ca_da_lam: bool = Query(False), workers: int | None = Query(None),
                  ocr_lai: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Bước 4 OCR mới của một thôn: ô số Hồ sơ / Đã OCR / Chưa OCR xong / Đã làm (Biểu 1) / Có PDF mới / Chờ OCR và câu "lần này OCR …" +
-    ước thời gian (03 D.52); có hiện ô Ép chạy lại không (D.13); ô Kể cả hồ sơ đã làm (D.33). Kho lỗi → loi_kho, không nói "chưa có hồ
-    sơ" (A.7). 14/11/2026: 'ma_ocr_lai' = hồ sơ OCR lại được (đã OCR ở chính phiên ocr_<đơn vị>, không thuộc Chưa OCR xong — ô Tùy chọn →
+    ước thời gian (03 D.52); có hiện ô Ép chạy lại không (D.13); ô Kể cả hồ sơ đã làm (D.33). 14/11/2026: 'ma_ocr_lai' = hồ sơ OCR lại được (đã OCR ở chính phiên ocr_<đơn vị>, không thuộc Chưa OCR xong — ô Tùy chọn →
     OCR lại hồ sơ chọn), 'ma_pdf_moi' = hồ sơ đã OCR mà nguồn có PDF bản đã OCR không có (OCR mới bỏ qua — ô số Có PDF mới); ocr_lai (mã
     nối dấu phẩy) = các hồ sơ đang chọn OCR lại, tính vào Chờ OCR / câu / ước thời gian."""
-    CB.lam_moi_kho(nc, dv)
-    lk = CB.LoiKho(nc)
     don_vi = _don_vi()
     if CB.ca_xa():
         return {'ca_xa': True}
-    tt = CB.tinh_trang_dv(don_vi, lk)
-    dl, canh_dl = CB.ds_da_lam(nc)
+    tt = paths.tinh_trang_don_vi(don_vi)
+    dl, canh_dl = da_lam.hay_none()
     da_lam_info = {'co': dl is not None, 'ten': getattr(dl, 'ten', '') if dl is not None else '', 'canh_bao': canh_dl}
-    if tt is None:
-        return {'co_ho_so': None, 'loi_kho': lk.lay() or 'Không đọc được hồ sơ của đơn vị trên kho.', 'da_lam': da_lam_info}
     ma_dot = config.phien_ocr_cua(don_vi)
     co_ep = CB.co_the_ep4(tt, dict(paths.list_dot()), ma_dot)
     ep = ghi_de and co_ep
     w = CB.kep_workers(workers)
-    out = {'co_ho_so': bool(tt['ho_so']), 'co_the_ep': co_ep, 'da_lam': da_lam_info, 'loi_kho': lk.lay(), 'workers': w}
+    out = {'co_ho_so': bool(tt['ho_so']), 'co_the_ep': co_ep, 'da_lam': da_lam_info, 'workers': w}
     if not tt['ho_so']:
         return out
     tom = commands.tom_tat_don_vi(tt, ma_dot, ep, None if ke_ca_da_lam else dl, ocr_lai.split(','))
@@ -106,12 +97,10 @@ def ho_so_don_vi(ghi_de: bool = Query(False), ke_ca_da_lam: bool = Query(False),
 
 @router.get('/don-dkdd')
 def don_dkdd(ghi_de: bool = Query(False), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Bước 4 OCR đơn ĐKĐĐ (chưa có GCN) của một thôn: mã xã, thư mục nguồn, file rời, ô số, câu (03 mục 3.6 c). Kho → chưa hỗ trợ."""
+    """Bước 4 OCR đơn ĐKĐĐ (chưa có GCN) của một thôn: mã xã, thư mục nguồn, file rời, ô số, câu (03 mục 3.6 c)."""
     don_vi = _don_vi()
     if CB.ca_xa():
         return {'ca_xa': True}
-    if nc.tren_kho:
-        return {'kho': True}
     tt = paths.tinh_trang_ddk(don_vi)
     ma_ddk = tt['phien']
     co_ep = bool(tt['da_ocr'] or (dict(paths.list_dot()).get(ma_ddk) or {}).get('ocr'))
@@ -127,11 +116,9 @@ def don_dkdd(ghi_de: bool = Query(False), nc: NC = Depends(nc_doc()), dv: DichVu
 @router.get('/bang-ra-soat')
 def bang_ra_soat(phien: str = Query(...), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Bảng rà soát của một phiên Bước 4 đã xong, mới sửa trước (ra_soat.xlsx, ra_soat_moi_*.xlsx) — ô Bảng rà soát của Bước 5."""
-    CB.lam_moi_kho(nc, dv)
-    lk = CB.LoiKho(nc)
     done = [b for b, ok in paths.list_batches() if ok]
     phien = dinh_danh.trong_danh_sach(phien, done, 'phien')
-    return {'bang': [Path(b).name for b in paths.list_ra_soat(phien)], 'loi_kho': lk.lay()}
+    return {'bang': [Path(b).name for b in paths.list_ra_soat(phien)]}
 
 
 @router.get('/tien-do-ra-soat')
@@ -141,7 +128,7 @@ def tien_do_ra_soat(phien: str = Query(''), ra_soat: str = Query(''), nc: NC = D
     Đã kiểm / Chưa kiểm / Loại bỏ và số hồ sơ còn dòng chưa kiểm, đếm như trang Rà soát OCR (trạng thái ngoài danh mục = chưa kiểm — như
     Bước 5). Một phiên: bảng ra_soat chọn ở ô Bảng rà soát; nhiều phiên (cả xã): ra_soat.xlsx của mỗi phiên như Bước 5 --ca-xa (thiếu thì
     bảng mới nhất). Đọc qua ảnh chụp bảng của trang Rà soát nếu có (doc_bang chi_doc — không đổi phiên bản form đang mở).
-    Thêm theo sổ bàn giao (14/11/2026, ban_giao.py; máy và kho Drive): hồ sơ đã bàn giao, hồ sơ chờ bàn giao (có dòng Đã kiểm, chưa có trong
+    Thêm theo sổ bàn giao (14/11/2026, ban_giao.py): hồ sơ đã bàn giao, hồ sơ chờ bàn giao (có dòng Đã kiểm, chưa có trong
     sổ), hồ sơ đã bàn giao mà bảng sửa sau đó (dấu nội dung khác dấu trong sổ) — mã của chúng trong 'ma_sua' (≤ 50). Sổ hỏng → 'loi_so'."""
     import ban_giao
     from api.routers import ra_soat_ocr as RS
@@ -149,19 +136,17 @@ def tien_do_ra_soat(phien: str = Query(''), ra_soat: str = Query(''), nc: NC = D
     done = [b for b, ok in paths.list_batches() if ok]
     phien = list(dict.fromkeys([s.strip() for s in phien.split(',') if s.strip()]))[:50]   # list, không biểu thức sinh (bao-tri mục 8)
     so, loi_so = None, ''
-    try:                                                          # máy và kho Drive (sổ trên kho — 14/11/2026 tối)
+    try:
         so = ban_giao.theo_ma(_doc_so(nc))
     except ValueError as e:
         loi_so = str(e)
-    except LoiApi as e:                                           # lỗi kho: thẻ vẫn hiện số rà soát, không có số bàn giao
-        loi_so = e.loi
     out = []
     for p in phien:
         p = dinh_danh.trong_danh_sach(p, done, 'phien')
         try:
             try:
                 ma, h, ten = RS.chon_bang(dv, nc, p, ra_soat if len(phien) == 1 else
-                                          config.TEN_BANG_CU if nc.tren_kho else config.thu_muc_dot(p, dot_dir=nc.dd['DOT_DIR'])['RA_SOAT'].name)
+                                          config.thu_muc_dot(p, dot_dir=nc.dd['DOT_DIR'])['RA_SOAT'].name)
             except LoiApi as e:
                 if len(phien) == 1 or e.ma == 'chua_co_bang':
                     raise
@@ -188,20 +173,13 @@ def tien_do_ra_soat(phien: str = Query(''), ra_soat: str = Query(''), nc: NC = D
 
 
 # ------------------------------------------------------------------------------------------------ bàn giao báo cáo (14/11/2026)
-# Máy: sổ data/<địa bàn>/ban_giao/so_ban_giao.xlsx, báo cáo đọc trên đĩa. Kho Drive (14/11/2026 tối): sổ là file xlsx cùng đường dẫn logic
-# trên kho (core/kho_ui doc_so_ban_giao / sua_so_ban_giao — ghi kèm kiểm phiên bản), báo cáo + <tên>_kiem.json liệt kê trên kho (báo cáo gom
-# không chạy trên kho). Lỗi kho → 502 như trang Rà soát.
+# Sổ data/<địa bàn>/ban_giao/so_ban_giao.xlsx, báo cáo đọc trên đĩa.
 class _BaoCao:
     """Một báo cáo Bước 5: rel (đường dẫn tương đối từ thư mục địa bàn — khóa trong sổ), ten, luc (giờ xuất: file kiểm, thiếu thì giờ file),
-    kiem (nội dung <tên>_kiem.json | {}), xlsx (đường dẫn hoặc hàm trả bytes — chỉ đọc khi báo cáo cũ cần DoiChieu)."""
+    kiem (nội dung <tên>_kiem.json | {}), xlsx (đường dẫn — chỉ đọc khi báo cáo cũ cần DoiChieu)."""
 
     def __init__(self, rel, ten, luc, kiem, xlsx):
         self.rel, self.ten, self.luc, self.kiem, self.xlsx = rel, ten, luc, kiem, xlsx
-
-
-def _loi_kho(e):
-    from api.routers.ra_soat_ocr import cau_loi_kho
-    return LoiApi(502, LOI_KHO, cau_loi_kho(e))
 
 
 def _kiem_cua(f, log):
@@ -212,28 +190,10 @@ def _kiem_cua(f, log):
         return {}
 
 
-def _gio_drive(s):
-    """Giờ Drive (RFC 3339 UTC) → ISO giờ máy không múi (như thoi_gian của file kiểm)."""
-    try:
-        return datetime.fromisoformat(str(s).replace('Z', '+00:00')).astimezone().replace(tzinfo=None).isoformat(timespec='seconds')
-    except ValueError:
-        return ''
-
-
 def _cac_bao_cao(nc, phien):
     """Báo cáo Bước 5 → [_BaoCao], mới nhất trước. phien: [một mã] → bao_cao/ của phiên đó; None hoặc nhiều mã (cả xã) → báo cáo gom ở
-    bao_cao_ocr/ của xã (chỉ chế độ máy — báo cáo gom không chạy trên kho)."""
+    bao_cao_ocr/ của xã."""
     gom = phien is None or len(phien) > 1
-    if nc.tren_kho:
-        from core import kho_ui
-        from kho.loi import KhoLoi
-        if gom:
-            return []
-        try:
-            return [_BaoCao(f'dot/{phien[0]}/bao_cao/{ten}', ten, kiem.get('thoi_gian') or _gio_drive(t.sua_luc), kiem,
-                            lambda t=t: kho_ui.doc_tep_kho(t)) for ten, t, kiem in kho_ui.bao_cao_phien_kho(phien[0])]
-        except KhoLoi as e:
-            raise _loi_kho(e) from None
     dd = nc.dd
     goc = Path(dd['DIA_BAN_DIR'])
     if not gom:
@@ -257,23 +217,15 @@ def _cac_bao_cao(nc, phien):
 
 
 def _doc_so(nc):
-    """Dòng sổ bàn giao (máy hay kho). Sổ hỏng → ValueError; lỗi kho → 502."""
+    """Dòng sổ bàn giao. Sổ hỏng → ValueError."""
     import ban_giao
-    if not nc.tren_kho:
-        return ban_giao.doc(ban_giao.duong_dan(nc.dd))
-    from core import kho_ui
-    from kho.loi import KhoLoi
-    try:
-        return kho_ui.doc_so_ban_giao()
-    except KhoLoi as e:
-        raise _loi_kho(e) from None
+    return ban_giao.doc(ban_giao.duong_dan(nc.dd))
 
 
 @router.get('/bao-cao')
 def bao_cao(phien: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Danh sách *Báo cáo đã xuất* ở Bước 5: báo cáo của phiên đang chọn (nhiều phiên — cả xã — thì báo cáo gom ở bao_cao_ocr/, chỉ máy),
-    mỗi báo cáo giờ xuất, số hồ sơ / dòng, phạm vi (đợt mới / bản bổ sung / tất cả) và trạng thái bàn giao theo sổ (ban_giao.py). Máy và
-    kho Drive (kho: hồ sơ của báo cáo cũ — chưa có "ho_so" trong file kiểm — chưa đếm, để khỏi tải từng báo cáo; đếm khi đánh dấu)."""
+    """Danh sách *Báo cáo đã xuất* ở Bước 5: báo cáo của phiên đang chọn (nhiều phiên — cả xã — thì báo cáo gom ở bao_cao_ocr/),
+    mỗi báo cáo giờ xuất, số hồ sơ / dòng, phạm vi (đợt mới / bản bổ sung / tất cả) và trạng thái bàn giao theo sổ (ban_giao.py)."""
     import ban_giao
     done = [b for b, ok in paths.list_batches() if ok]
     ds = [dinh_danh.trong_danh_sach(s.strip(), done, 'phien') for s in phien.split(',') if s.strip()][:50]
@@ -286,7 +238,7 @@ def bao_cao(phien: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Dep
     out = []
     for b in _cac_bao_cao(nc, ds):
         hs = b.kiem.get('ho_so') if isinstance(b.kiem.get('ho_so'), dict) else None
-        if hs is None and not nc.tren_kho:
+        if hs is None:
             try:
                 hs = ban_giao.ho_so_cua_bao_cao(b.xlsx, b.kiem)
             except Exception:  # noqa: BLE001 — báo cáo hỏng / đang mở: vẫn liệt kê, số hồ sơ để trống
@@ -318,18 +270,9 @@ def _bao_cao_co(nc, rel):
 
 
 def _ghi_so(nc, dv, ham):
-    """Sửa sổ bàn giao: ham(dòng) → (dòng mới, kết quả). Máy: khóa theo địa bàn, file đang mở Excel → 423; kho: đọc–sửa–ghi kèm kiểm
-    phiên bản (máy khác ghi xen thì làm lại), lỗi kho → 502. Sổ hỏng → 422. → kết quả."""
+    """Sửa sổ bàn giao: ham(dòng) → (dòng mới, kết quả). Khóa theo địa bàn, file đang mở Excel → 423. Sổ hỏng → 422.
+    → kết quả."""
     import ban_giao
-    if nc.tren_kho:
-        from core import kho_ui
-        from kho.loi import KhoLoi
-        try:
-            return kho_ui.sua_so_ban_giao(ham)
-        except ValueError as e:
-            raise LoiApi(422, LOI_NGHIEP_VU, str(e)) from None
-        except KhoLoi as e:
-            raise _loi_kho(e) from None
     with dv.khoa.giu(f'so_ban_giao:{dv.root}:{nc.dia_ban}', cau='Đang ghi sổ bàn giao ở tab khác — chờ xong rồi bấm lại.'):
         p = ban_giao.duong_dan(nc.dd)
         try:
@@ -347,14 +290,10 @@ def _ghi_so(nc, dv, ham):
 @router.post('/ban-giao')
 def danh_dau_ban_giao(body: BanGiao, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Đánh dấu một báo cáo đã bàn giao (ngày, ghi chú): mọi hồ sơ của nó vào sổ — lần xuất Bước 5 sau không có lại. Báo cáo đã đánh
-    dấu thì thay ngày / ghi chú. Báo cáo không có hồ sơ nào → 422. Máy và kho Drive."""
+    dấu thì thay ngày / ghi chú. Báo cáo không có hồ sơ nào → 422."""
     import ban_giao
-    from kho.loi import KhoLoi
     b = _bao_cao_co(nc, body.bao_cao)
-    try:
-        hs = ban_giao.ho_so_cua_bao_cao(b.xlsx, b.kiem)
-    except KhoLoi as e:
-        raise _loi_kho(e) from None
+    hs = ban_giao.ho_so_cua_bao_cao(b.xlsx, b.kiem)
     phan = b.rel.split('/')
     if len(phan) == 4 and phan[0] == 'dot':                # báo cáo của một phiên: hồ sơ thiếu phiên (báo cáo cũ không có file kiểm) lấy theo thư mục
         for h in hs.values():
@@ -384,7 +323,7 @@ def ket_noi_ocr(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
 
 
 def _khoa_don_vi(don_vi, dv):
-    """Bước 0 / 4 có --don-vi trùng đơn vị này đang chạy (cả khi bọc bộ chạy kho, cả do trang Tiếp nhận khởi chạy) → 423 (03 D.4)."""
+    """Bước 0 / 4 có --don-vi trùng đơn vị này đang chạy (cả do trang Tiếp nhận khởi chạy) → 423 (03 D.4)."""
     s = dict(dv.viec.runner.status(), running=dv.viec.dang_chay())
     dang = commands.don_vi_cua_viec(s)
     if dang and config.chuan_tdp(dang) == config.chuan_tdp(don_vi):
@@ -400,35 +339,28 @@ def ket_qua_tai_len(kq, tt):
     nhan = [str(d) for _, d, g in kq if d and not g.startswith(ingest.GHI_CHU_GHEP)]
     bo = [{'ten': t, 'ly_do': g} for t, d, g in kq if not d]
     hs = sorted({Path(d.replace('\\', '/')).parent.name for d in nhan}, key=str.casefold)
-    da = {config.khoa_ma_ho_so(m) for m in (tt or {}).get('da_ocr') or {} if m not in ((tt or {}).get('chua_xong') or {})}
+    da = {config.khoa_ma_ho_so(m) for m in tt.get('da_ocr') or {} if m not in (tt.get('chua_xong') or {})}
     return {'ghep': ghep, 'so_file': len(nhan), 'ho_so': hs, 'da_ocr_tu_truoc': [h for h in hs if config.khoa_ma_ho_so(h) in da], 'bo': bo}
 
 
 @router.post('/tai-len-ho-so')
 def tai_len_ho_so(tep: list[UploadFile] = File(...), duong_dan: list[str] = Form([]), nc: NC = Depends(nc_ghi()),
                   dv: DichVu = Depends(dich_vu)):
-    """📎 Chọn File / Chọn Thư mục: hồ sơ quét → dau_vao/ho_so_quet/<đơn vị>/<Mã>/ (máy: ingest.luu_tai_len, ghép ảnh; kho:
-    kho_ui.tai_len_ho_so, chỉ PDF / ZIP). Ngữ cảnh (địa bàn + thôn) lệch → 409, không ghi (03 D.2–D.3); Bước 0 / 4 của đơn vị đang chạy →
-    423 (D.4); không đè (D.5–D.9); kho ≥ 95 % → 507 (D.10)."""
+    """📎 Chọn File / Chọn Thư mục: hồ sơ quét → dau_vao/ho_so_quet/<đơn vị>/<Mã>/ (ingest.luu_tai_len, ghép ảnh). Ngữ cảnh (địa bàn +
+    thôn) lệch → 409, không ghi (03 D.2–D.3); Bước 0 / 4 của đơn vị đang chạy → 423 (D.4); không đè (D.5–D.9)."""
     don_vi = _don_vi()
     if CB.ca_xa():
         raise LoiApi(422, 'ca_xa', 'Chọn một thôn ở ô Địa bàn làm việc đầu trang rồi tải hồ sơ của thôn đó.', truong='don_vi')
-    ok, bo = tai_len.nhan(tep, duong_dan, None)        # loại file: ingest tự lọc (máy: PDF / ảnh / ZIP; kho: PDF / ZIP — 03 A.1)
-    from kho.loi import KhoLoi
+    ok, bo = tai_len.nhan(tep, duong_dan, None)        # loại file: ingest tự lọc (PDF / ảnh / ZIP — 03 A.1)
     with dv.khoa.giu(CB.khoa_tai_len(dv, nc.dia_ban, don_vi),
                      cau='Đang tải hồ sơ của đơn vị này ở tab khác, hoặc vừa bấm ▶ Chạy Bước 4 — chờ xong rồi tải lại.'):
         _khoa_don_vi(don_vi, dv)                                       # kiểm ngay trước khi ghi
         kq = []
         if ok:
             try:
-                if nc.tren_kho:
-                    from core import kho_ui
-                    kq = kho_ui.tai_len_ho_so(don_vi, [(t.ten, t.doc()) for t in ok])
-                else:
-                    from ocr import ingest
-                    kq = ingest.luu_tai_len(tai_len.cap_lazy(ok), config.thu_muc_nguon_ocr(don_vi))
-            except (KhoLoi, ValueError, OSError) as e:
-                raise tai_len.loi_luu(e, nc.tren_kho) from None
-    lk = CB.LoiKho(nc)
-    tt = CB.tinh_trang_dv(don_vi, lk)
-    return {'don_vi': don_vi, **ket_qua_tai_len(list(kq) + [(t, None, ly) for t, ly in bo], tt), 'loi_kho': lk.lay()}
+                from ocr import ingest
+                kq = ingest.luu_tai_len(tai_len.cap_lazy(ok), config.thu_muc_nguon_ocr(don_vi))
+            except (ValueError, OSError) as e:
+                raise tai_len.loi_luu(e) from None
+    tt = paths.tinh_trang_don_vi(don_vi)
+    return {'don_vi': don_vi, **ket_qua_tai_len(list(kq) + [(t, None, ly) for t, ly in bo], tt)}

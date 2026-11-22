@@ -32,7 +32,7 @@ onnxruntime>=1.20
 # của thẻ chụp bằng điện thoại (bộ đọc QR của OpenCV thường không). Thiếu gói này vẫn chạy: thử OpenCV rồi đọc chữ in bằng RapidOCR.
 zxing-cpp>=2.2
 
-# Kho dữ liệu chung trên Google Drive + Sheets (scripts/kho/): đăng nhập OAuth; gọi API bằng REST trên AuthorizedSession
+# Google Drive của tài khoản kho (scripts/kho/, máy chủ trung tâm): đăng nhập OAuth; gọi API bằng REST trên AuthorizedSession
 google-auth>=2.30
 google-auth-oauthlib>=1.2
 

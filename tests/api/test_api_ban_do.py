@@ -582,62 +582,6 @@ def test_xoa_to_khong_ro_nguon(hai_bo, may, dv):
     r = may.delete(f'{QL}/to-khong-ro-nguon', json={'ma': 'truoc_quy_hoach', 'da_thay': 1})
     assert r.json()['da_xoa'] == ['82'] and not (tm['JSON'] / '82.json').exists() and not (tm['RAW'] / '82.raw.json').exists()
     assert (tm['JSON'] / '81.json').exists() and (tm['DGN'] / 'DC81.dgn').exists()
-
-
-@pytest.mark.ngoai_goi
-def test_che_do_kho_khong_bo_bo_khong_xoa_to(hai_bo, may, dv, monkeypatch):
-    """D.43: chế độ kho không có Bỏ bộ / Xóa tờ không rõ nguồn / bố cục phẳng (máy chủ từ chối, không chạm file)."""
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-    monkeypatch.setattr(dv.kho, 'can_dang_nhap', lambda: None)
-    monkeypatch.setattr(dv.kho, 'can_chia_se', lambda db: None)
-    for m, u, than in (('delete', 'bo', {'ma': 'truoc_quy_hoach'}), ('delete', 'to-khong-ro-nguon', {'ma': 'truoc_quy_hoach', 'da_thay': 0}),
-                       ('post', 'chuyen-bo-phang', None)):
-        r = getattr(may, m)(f'{QL}/{u}', **({'json': than} if than else {}))
-        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may', u
-    assert r.json()['loi'] == 'Chế độ kho không có bố cục phẳng.'
-    assert (hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')['JSON'] / '82.json').exists()
-
-
-# ------------------------------------------------------------------------------------------------ chế độ kho (Drive / Sheets giả)
-import test_giao_dien_kho  # noqa: E402
-from test_giao_dien_kho import kg  # noqa: E402,F401  (fixture: kho giả trên địa bàn t/p)
-
-
-@pytest.mark.ngoai_goi
-def test_che_do_kho_xem_to_va_quy_chu_ky_vong(kg, may, dv, monkeypatch):
-    """D.13, D.14, D.52, D.79 [kho]: bộ / tờ đọc từ kho; tự lưu ghi CAP_NHAT_THUA kèm giá trị kỳ vọng — ô người khác vừa sửa KHÔNG bị đè,
-    phản hồi báo xung đột và nạp lại giá trị trên kho; xóa tên chủ của thửa 'Đã xác minh' bỏ luôn xác minh; Bỏ bộ → 409."""
-    from core import kho_ui
-    k, b = kg.k, kg.b
-    k.ghi_bytes('t/p/ban_do/sau_quy_hoach/81.json', json.dumps({'to': 81, 'nguon': 'DC81.dgn', 'loi': '', 'thua': [_thua(1, 0), _thua(2, 20)]}).encode())
-    k.ghi_bytes('t/p/ban_do/bo_ban_do.json', json.dumps({'chinh': 'sau_quy_hoach', 'bo': {'sau_quy_hoach': {'ten': 'Sau QH', 'mau': '#1e88e5'}}}).encode())
-    monkeypatch.setattr(BD, 'ket_noi_kho', lambda: kg.mo())
-    kho_ui.lam_moi()
-    may.lay_nc()
-    d = may.get(f'{URL}/tong-quan').json()
-    assert d['che_do'] == 'kho' and [t['to'] for t in d['to']] == ['81'] and d['bo']['chinh'] == 'sau_quy_hoach'
-    p = may.get(f'{URL}/to', params={'so_to': '81'}).json()['chinh']['features'][0]['properties']
-    assert p['trang_thai'] == 'Không có trong danh sách phân loại' and not p['da_cap_nhat']
-    the = may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_1'}).json()
-    assert the['che_do'] == 'kho' and the['o'] == {'chu': '', 'ghi_chu': ''} and not the['ly_do']     # kho: thửa ngoài Bước 1 vẫn có ô
-    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_1', 'gia_tri': {'chu': 'Chủ Giả'}, 'goc': the['o'], 'ban_ghi_goc': the['ban_ghi']})
-    d = r.json()
-    assert r.status_code == 200 and d['cau'] == 'Đã lưu thửa 81_1' and d['the']['o']['chu'] == 'Chủ Giả' and d['thua']['da_cap_nhat']
-    t = k.thong_tin(BD.cap_nhat_tren_kho('t/p'))
-    assert BD.nap_cap_nhat_kho(b, t.id)['81_1']['Chủ sử dụng xác minh'] == 'Chủ Giả'
-    ky = d['the']
-    k2, b2 = kg.mo('MAY_B', test_giao_dien_kho.BINH)               # máy khác sửa cùng ô
-    BD.luu_cap_nhat_kho(k2, b2, 't/p', '81_1', 81, 1, {**{c: '' for c in BD.CAP_NHAT_SUA}, 'Chủ sử dụng xác minh': 'Người Khác'},
-                        BD.nap_cap_nhat_kho(b2, t.id)['81_1'])
-    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_1', 'gia_tri': {'chu': 'Bên Này'}, 'goc': ky['o'], 'ban_ghi_goc': ky['ban_ghi']})
-    d = r.json()
-    assert r.status_code == 200 and d['cau'] == 'Đã lưu thửa 81_1 (có ô không lưu — xem cảnh báo)' and d['xung_dot']
-    assert d['xung_dot'][0]['cot'] == 'Chủ sử dụng xác minh' and d['the']['o']['chu'] == 'Người Khác'
-    assert BD.nap_cap_nhat_kho(b, t.id)['81_1']['Chủ sử dụng xác minh'] == 'Người Khác'
-    r = may.delete(f'{QL}/bo', json={'ma': 'sau_quy_hoach'})
-    assert r.status_code == 409 and r.json()['loi'] == 'Xóa bộ trên kho: nhờ quản trị (Drive).'
-
-
 @pytest.mark.ngoai_goi
 def test_bo_ban_do_json_hong_khong_ghi_de(hai_bo, may):
     """D.35 + PR #135: bo_ban_do.json hỏng → Tạo / sửa / bỏ bộ trả 422 câu tiếng Việt, file hỏng giữ nguyên (không đọc thành rỗng rồi ghi)."""

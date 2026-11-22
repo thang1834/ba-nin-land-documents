@@ -4,7 +4,6 @@ kết quả sang JSON đã sẵn để hiện: chuỗi ô số / thanh / bảng,
 thứ tự và tô màu (đen – trắng – xám) — trình duyệt không tính lại gì. Các hàm đổi kết quả sang khuôn để hiện nằm ở
 ui/core/tien_do_hien.py (17/11/2026): máy chủ trung tâm dùng chung cho trang Tiến độ của bản web (trung_tam/routers/tien_do.py).
 
-- Chỉ chế độ máy: cổng riêng của trang chạy TRƯỚC cổng kho của vỏ → 409 chi_che_do_may, không gọi kho, không ghi mốc (07 D.29, B.17).
 - Nhớ đệm phía máy chủ khóa theo gốc dữ liệu + địa bàn + TD.dau_vet (mtime sổ, thư mục nguồn, từng phiên — không đọc file).
   ↻ Đọc lại gửi `lam_moi=<mã lượt bấm>`: entry tính với mã đó dùng lại, nên dia-ban + tong-quan + moc của cùng một lượt bấm không tính
   địa bàn lớn hai lần (07 B.16b), và lượt bấm cho số mới ngay (07 mục 4: sửa lỗi ↻ chậm một lượt của Streamlit).
@@ -31,16 +30,10 @@ from api.dich_vu import DichVu, dich_vu
 from api.loi import LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
-CAU_KHO = 'Trang Tiến độ chưa dùng được ở chế độ kho Drive — xem trên máy quản trị.'
 LOI = (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile)
 
 
-def _chi_che_do_may(dv: DichVu = Depends(dich_vu)):
-    if dv.kho.tren_kho():
-        raise LoiApi(409, 'chi_che_do_may', CAU_KHO)
-
-
-router = APIRouter(prefix='/api/tien-do', tags=['tien-do'], dependencies=[Depends(_chi_che_do_may)])
+router = APIRouter(prefix='/api/tien-do', tags=['tien-do'])
 
 
 # ------------------------------------------------------------------------------------------------ tính + nhớ đệm

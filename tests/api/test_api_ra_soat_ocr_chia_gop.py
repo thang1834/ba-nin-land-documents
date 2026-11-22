@@ -11,7 +11,6 @@ from conftest import pdf_gia
 from core import chia_gop_ra_soat as cg
 from core import paths
 from ocr import review
-from test_giao_dien_kho import kg  # noqa: F401 — fixture chế độ kho (Drive + Sheets giả)
 
 URL = '/api/ra-soat/chia-gop'
 GIAO = [{'ten': 'A', 'ma': ['HS1', 'HS2']}, {'ten': 'B', 'ma': ['HS3']}]
@@ -87,12 +86,6 @@ def test_chia_giao_sai_va_thieu_ho_so(phien, may):
     assert may.post(f'{URL}/chia', json={'phien': 'khong_co', 'bang': '', 'giao': GIAO}).status_code == 422
     shutil.rmtree(phien['HO_SO'] / 'HS3')
     assert 'Không thấy thư mục hồ sơ của HS3' in _chia(may)['canh_bao'][0]
-
-
-def test_chi_che_do_may(kg, may):
-    r = may.post(f'{URL}/chia', json={'phien': 'dot1', 'bang': 'ra_soat.xlsx', 'giao': GIAO})
-    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may'
-    assert may.get(URL, params={'phien': 'dot1'}).json()['ma'] == 'chi_che_do_may'
 
 
 # ------------------------------------------------------------------------------------------------ gộp
