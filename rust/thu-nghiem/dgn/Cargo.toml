@@ -1,0 +1,29 @@
+# Thử nghiệm quyết định (d) của docs/ke-hoach-rust.md: đọc .dgn qua MicroStation bằng Rust. Không phải bản dùng thật.
+[package]
+name = "thu-dgn"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+encoding_rs = "0.8"
+proj4rs = "0.3"
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: mặc định serde_json đọc số thực lệch tới 1 đơn vị cuối
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+] }
