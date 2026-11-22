@@ -9,8 +9,8 @@ import pytest
 
 from tests.may_chu_trung_tam.test_bao_cao_drive import CHU, GiaDrive
 from tests.may_chu_trung_tam.test_theo_doi import _dong_so, _ghi_so
-from trung_tam import bao_cao_drive as BCD
 from trung_tam import mo_hinh as M
+from trung_tam import muc_luc_drive as ML
 from trung_tam import so_theo_doi_sheet as SDS
 from trung_tam import theo_doi as TD
 from trung_tam import theo_doi_thon as TT
@@ -145,7 +145,7 @@ def test_sheet_tong_hop_va_tab_tung_thon_con_thieu(may_khach, vao, db, drive, ap
     (id_s, f), = drive.sheet()
     assert r.json() == {'url': f'https://docs.google.com/spreadsheets/d/{id_s}/edit'}
     assert f['name'] == 'Sổ theo dõi theo thôn — Xã Q' and f['properties'][SDS.KHOA_DIA_BAN] == str(db.id)
-    assert drive.tep[f['parents'][0]]['name'] == BCD.TEN_THU_MUC
+    assert drive.duong(id_s)[:-1] == [ML.TEN_GOC, 'Xã Q', ML.BANG]
     assert [p['emailAddress'] for p in f['quyen']] == [CHU, 'xem@gmail.com'] and drive.thu == []
     b = _bang(f['du_lieu'])
     assert list(b) == ['Tổng hợp', 'Thôn A', 'Thôn B', 'Chưa gán thôn']

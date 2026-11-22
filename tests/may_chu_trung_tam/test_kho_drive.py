@@ -1,5 +1,5 @@
 """Kho tệp có Drive giữ bản gốc (trung_tam/kho_drive.py, trung_tam/kho_tep.py): đĩa là bộ đệm. Drive thay bằng bản giả giữ file trong bộ
-nhớ, hiểu đúng mấy câu hỏi mà mã gửi (tìm thư mục theo tên, liệt kê con của một thư mục)."""
+nhớ, hiểu đúng mấy câu hỏi mà mã gửi (tìm thư mục theo thuộc tính, liệt kê con của một thư mục)."""
 
 import hashlib
 import importlib.util
@@ -15,6 +15,8 @@ from trung_tam import kho_tep as KT
 from trung_tam.cau_hinh import CauHinh
 
 ROOT = Path(__file__).resolve().parents[2]
+THU_MUC = 'application/vnd.google-apps.folder'
+TEN_CU, TEN_MOI = 'Bá Nin — sao lưu máy chủ', 'Bá Nin — hệ thống (không sửa)'
 
 
 class GiaDrive:
@@ -31,17 +33,24 @@ class GiaDrive:
         if self.hong:
             raise ConnectionError('Drive không trả lời')
         out = []
-        ten = re.search(r"name = '([^']*)'", q)
+        loai = re.search(r"mimeType = '([^']*)'", q)
+        tt = re.search(r"properties has \{ key='([^']+)' and value='([^']*)' \}", q)
         cha = re.search(r"'([^']+)' in parents", q)
+        assert 'name =' not in q                      # thư mục hệ thống không bao giờ tìm theo tên
         for i, f in self.tep.items():
-            if ten and (f['name'] != ten.group(1) or f.get('mimeType') != 'application/vnd.google-apps.folder'):
+            if f.get('trashed') or (loai and f.get('mimeType') != loai.group(1)) or (cha and cha.group(1) not in f.get('parents', ())):
                 continue
-            if cha and cha.group(1) not in f.get('parents', ()):
+            if tt and (f.get('properties') or {}).get(tt.group(1)) != tt.group(2):
                 continue
-            if not ten and not cha:
-                continue
-            out.append({'id': i, 'name': f['name'], 'sha256Checksum': f.get('sha')})
+            out.append({'id': i, 'name': f['name'], 'parents': list(f.get('parents') or ['my_drive']), 'sha256Checksum': f.get('sha')})
         return out
+
+    def sua(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=None):
+        self.tep[file_id].update(metadata or {})
+        return {'id': file_id}
+
+    def thu_muc(self):
+        return {i: f['name'] for i, f in self.tep.items() if f.get('mimeType') == THU_MUC and not f.get('trashed')}
 
     def tao(self, meta, fields=None):
         i = self._id()
@@ -70,6 +79,20 @@ def _nap(kho, noi_dung, tmp_path, ten='a.pdf'):
     f = tmp_path / ten
     f.write_bytes(noi_dung)
     return kho.nhap(f)[0]
+
+
+def _he_thong(dr, ten=TEN_CU):
+    """Thư mục hệ thống như trên Drive thật → (id gốc, id kho_tep)."""
+    goc = dr.tao({'name': ten, 'mimeType': THU_MUC, 'properties': {'banin_sao_luu': '1'}})['id']
+    return goc, [dr.tao({'name': t, 'mimeType': THU_MUC, 'parents': [goc], 'properties': {'banin_sao_luu': '1'}})['id']
+                 for t in ('csdl', 'kho_tep')][1]
+
+
+def _vh():
+    spec = importlib.util.spec_from_file_location('van_hanh', ROOT / 'trung_tam' / 'trien_khai' / 'van_hanh.py')
+    vh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vh)
+    return vh
 
 
 def _cu_di(kho, sha, giay):
@@ -127,8 +150,7 @@ def test_tep_co_san_tren_drive_chi_ghi_dau_khong_tai_lai(tmp_path):
     kho = KT.KhoTep(tmp_path / 'kho', drive=lambda: dr)
     a = _nap(kho, b'A' * 10, tmp_path, 'a')
     b = _nap(kho, b'B' * 10, tmp_path, 'b')
-    goc = dr.tao({'name': KD.TEN_GOC, 'mimeType': 'application/vnd.google-apps.folder'})['id']
-    tm = dr.tao({'name': KD.TEN_KHO, 'mimeType': 'application/vnd.google-apps.folder', 'parents': [goc]})['id']
+    _, tm = _he_thong(dr)
     dr.tai_len(kho.duong(a), {'name': a, 'parents': [tm]})
     dr.tep['hong'] = {'name': b, 'parents': [tm], 'sha': '0' * 64, 'du_lieu': b'x'}   # tên đúng mà nội dung lệch
     dr.so_tai_len = 0
@@ -200,10 +222,8 @@ def test_cau_hinh_va_tao_kho(monkeypatch, tmp_path):
 
 def test_van_hanh_cung_ten_thu_muc_va_dau(tmp_path):
     """van_hanh.py chạy riêng (không import trung_tam) — tên thư mục Drive và chỗ đặt dấu phải khớp hai bên."""
-    spec = importlib.util.spec_from_file_location('van_hanh', ROOT / 'trung_tam' / 'trien_khai' / 'van_hanh.py')
-    vh = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(vh)
-    assert (vh.TEN_GOC, vh.THU_MUC_DAU, vh.CHAM_DRIVE_GIO) == (KD.TEN_GOC, KT.THU_MUC_DAU, KD.CHAM_GIO)
+    vh = _vh()
+    assert (vh.TEN_GOC, vh.THU_MUC_DAU, vh.CHAM_DRIVE_GIO, vh.CON_HE_THONG) == (KD.TEN_GOC, KT.THU_MUC_DAU, KD.CHAM_GIO, KD.CON_HE_THONG)
     dr = GiaDrive()
     kho = KT.KhoTep(tmp_path / 'kho', drive=lambda: dr)
     a = _nap(kho, b'A', tmp_path, 'a')
@@ -214,6 +234,87 @@ def test_van_hanh_cung_ten_thu_muc_va_dau(tmp_path):
     KD.dong_bo(kho, lambda: dr, tran_byte=0)
     assert vh.chua_len_drive(kho.goc) == 0
     assert sorted(vh.tep_kho(kho.goc)) == sorted([a, b])                      # sao lưu đêm không lẫn dấu vào kho
+
+
+# ------------------------------------------------------------------------------------------------------------ thư mục hệ thống (22/11/2026)
+@pytest.mark.parametrize('ten', [TEN_CU, TEN_MOI, 'Người dùng tự đặt'])
+def test_thu_muc_he_thong_ten_nao_cung_tim_thay_khong_tao_cai_thu_hai(ten):
+    """Nơi giữ bản gốc kho tệp: tên cũ, tên mới, tên người dùng đặt — kho_drive và van_hanh (bản cài riêng) đều dùng đúng thư mục đó."""
+    dr, vh = GiaDrive(), _vh()
+    goc, kho = _he_thong(dr, ten)
+    truoc = dr.thu_muc()
+    assert KD.thu_muc_kho(dr) == kho
+    assert vh.cac_thu_muc(dr) == vh.cac_thu_muc(dr, tao=False) == (goc, 'id2', kho)
+    assert dr.thu_muc() == truoc
+    # đổi tên bằng lệnh: tại chỗ, giữ ID, thư mục con nguyên vẹn; --thu không đổi; chạy lại không đổi gì
+    assert KD.doi_ten_he_thong(dr, thu=True) == {'id': goc, 'ten_cu': ten, 'ten_moi': TEN_MOI, 'da_doi': False} and dr.thu_muc() == truoc
+    assert KD.doi_ten_he_thong(dr)['da_doi'] is (ten != TEN_MOI)
+    assert dr.thu_muc() == {**truoc, goc: TEN_MOI}
+    assert KD.doi_ten_he_thong(dr)['da_doi'] is False
+    assert KD.thu_muc_kho(dr) == kho and vh.cac_thu_muc(dr) == (goc, 'id2', kho)
+
+
+def test_chua_co_thu_muc_he_thong_thi_tao_mot_lan_dung_chung():
+    dr, vh = GiaDrive(), _vh()
+    assert vh.cac_thu_muc(dr, tao=False) == (None, None, None) and dr.thu_muc() == {}
+    kho = KD.thu_muc_kho(dr)
+    goc, csdl, kho2 = vh.cac_thu_muc(dr)
+    assert kho2 == kho and dr.thu_muc() == {goc: TEN_MOI, kho: 'kho_tep', csdl: 'csdl'}
+    dr = GiaDrive()
+    _, _, kho = vh.cac_thu_muc(dr)
+    assert KD.thu_muc_kho(dr) == kho and len(dr.thu_muc()) == 3
+
+
+@pytest.mark.parametrize('ten', [(TEN_CU, TEN_MOI), (TEN_CU, TEN_CU), (TEN_MOI, 'Tên lạ')])
+def test_hai_thu_muc_he_thong_thi_dung_bao_khong_chon_bua(ten, tmp_path):
+    dr, vh = GiaDrive(), _vh()
+    for t in ten:
+        _he_thong(dr, t)
+    truoc = dr.thu_muc()
+    for goi in (lambda: KD.thu_muc_kho(dr), lambda: KD.doi_ten_he_thong(dr), lambda: vh.cac_thu_muc(dr), lambda: vh.cac_thu_muc(dr, tao=False)):
+        with pytest.raises(Exception, match='2 thư mục hệ thống'):
+            goi()
+    kho = KT.KhoTep(tmp_path / 'kho', drive=lambda: dr)
+    a = _nap(kho, b'A', tmp_path)
+    with pytest.raises(KD.LoiThuMucHeThong):
+        KD.dong_bo(kho, lambda: dr, tran_byte=0)
+    assert dr.thu_muc() == truoc and dr.so_tai_len == 0 and kho.duong(a).is_file()      # không tạo, không tải lên, không dọn gì
+
+
+def test_thu_muc_con_he_thong_bi_doi_ten_thi_dung_khong_tao_kho_moi():
+    dr, vh = GiaDrive(), _vh()
+    _, kho = _he_thong(dr)
+    dr.tep[kho]['name'] = 'kho cũ'
+    for goi in (lambda: KD.thu_muc_kho(dr), lambda: vh.cac_thu_muc(dr)):
+        with pytest.raises(Exception, match='thư mục lạ'):
+            goi()
+    with pytest.raises(KD.LoiThuMucHeThong, match='không có thư mục con'):
+        KD.doi_ten_he_thong(dr)
+    assert len(dr.thu_muc()) == 3
+
+
+def test_lenh_doi_ten_he_thong_chan_khi_van_hanh_da_cai_la_ban_cu(monkeypatch, tmp_path, capsys):
+    """Bản van_hanh.py ở /opt/banin chỉ tìm theo tên cũ: đổi tên rồi lượt sao lưu kế tiếp sẽ tạo thư mục thứ hai → lệnh dừng."""
+    dr = GiaDrive()
+    goc, _ = _he_thong(dr)
+    monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://x@127.0.0.1:1/x')
+    monkeypatch.setenv('TRUNG_TAM_KHO_TEP', str(tmp_path / 'kho'))
+    monkeypatch.setenv('TRUNG_TAM_KHO_DRIVE_TOKEN', str(tmp_path / 't.json'))
+    monkeypatch.setattr('trung_tam.cau_hinh.doc_env', lambda tep=None: {})
+    monkeypatch.setattr(KD, 'tao_drive', lambda tep: lambda: dr)
+    vh = tmp_path / 'van_hanh.py'
+    vh.write_text(f"TEN_GOC = '{TEN_CU}'", encoding='utf-8')
+    monkeypatch.setattr(KD, 'VAN_HANH_DA_CAI', vh)
+    with pytest.raises(SystemExit, match='bản cũ'):
+        KD.main(['doi-ten-he-thong'])
+    assert dr.thu_muc()[goc] == TEN_CU
+    assert KD.main(['doi-ten-he-thong', '--thu']) == 0 and dr.thu_muc()[goc] == TEN_CU
+    vh.write_bytes((ROOT / 'trung_tam' / 'trien_khai' / 'van_hanh.py').read_bytes())
+    assert KD.main(['doi-ten-he-thong']) == 0 and dr.thu_muc()[goc] == TEN_MOI
+    assert '"da_doi": true' in capsys.readouterr().out
+    # chỉ chạy tay: không script triển khai / dịch vụ nào gọi lệnh này
+    for f in (ROOT / 'trung_tam' / 'trien_khai').iterdir():
+        assert not f.is_file() or 'doi-ten-he-thong' not in f.read_text(encoding='utf-8', errors='replace'), f.name
 
 
 # ------------------------------------------------------------------------------------------------------------ giữ việc còn dở (18/11/2026)

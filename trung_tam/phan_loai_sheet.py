@@ -5,8 +5,8 @@ danh sách phân loại", chọn làm Sheet tự cập nhật).
 Danh sách phân loại = dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx trong cây tệp của địa bàn (Bước 1 trên máy chủ ghi vào — trung_tam/
 buoc_1.py; Bước 1 chạy trên máy quản trị thì lệnh day_len đẩy file lên). Kho tệp đưa nó lên Drive dưới tên = sha256 nên không có chỗ cố
 định để mở. Ở đây máy chủ giữ MỘT Google Sheet cho mỗi (địa bàn, phiên), cùng đường với Sheet Báo cáo ngày / Sổ theo dõi theo thôn
-(trung_tam/bao_cao_drive.dong_bo_chung — thư mục `Bá Nin — báo cáo công việc`, tên `Danh sách phân loại — <xã> — <phiên>`), nhận ra bằng
-thuộc tính `banin_pl_<sha1(phiên)[:16]>` = id địa bàn (mã phiên có thể có chữ có dấu — khóa thuộc tính chỉ dùng chữ hex).
+(trung_tam/bao_cao_drive.dong_bo_chung — thư mục `0. Bảng theo dõi` của xã, tên ở ten()), nhận ra bằng thuộc tính
+`banin_pl_<sha1(phiên)[:16]>` = id địa bàn (mã phiên có thể có chữ có dấu — khóa thuộc tính chỉ dùng chữ hex).
 
 Nội dung = file Bước 1 PHỦ quy chủ (trung_tam/phan_loai_phu.py, chạy ở tiến trình riêng): Tên chủ / Ghi chú / Thông tin chủ mới nhất của
 từng thửa — quy chủ trên bản đồ máy chủ (quy_chu_sua), nhật ký quy chủ của máy quản trị đã đẩy (quy_chu_thua), phần trang Nhập đơn tự điền
@@ -67,8 +67,21 @@ def khoa(dot):
     return 'banin_pl_' + hashlib.sha1(dot.encode('utf-8')).hexdigest()[:16]
 
 
-def ten(ten_xa, dot):
-    return f'Danh sách phân loại — {ten_xa} — {dot}'
+def ten(ten_xa, dot='', tdp=None):
+    """Tên Sheet của phiên `dot`; tdp: {phiên Bước 1 mới nhất: TDP} của địa bàn. Một TDP: `Danh sách phân loại — <xã>`; nhiều TDP thêm
+    `— <TDP>`; phiên cũ (không còn là phiên mới nhất của TDP nào) thêm `— <phiên>`. muc_luc_drive sửa tên Sheet đang có theo đây."""
+    goc = f'Danh sách phân loại — {ten_xa}'
+    if not dot:
+        return goc
+    if dot not in (tdp or {}):
+        return f'{goc} — {dot}'
+    return f'{goc} — {tdp[dot] or dot}' if len(tdp) > 1 else goc
+
+
+def cac_tdp(phien, db_id):
+    """{phiên Bước 1 mới nhất của một TDP: TDP} của địa bàn."""
+    return {p: t for p, t in phien.execute(select(M.PhanLoaiThua.phien, M.PhanLoaiThua.tdp).where(M.PhanLoaiThua.dia_ban_id == db_id)
+                                           .distinct()) if p}
 
 
 def duong(dot):
@@ -168,7 +181,7 @@ def dong_bo(dr, kho, phien, db, dot, sha256):
     can, ngoai = quy_chu(phien, db.id, tdp_cua(phien, db.id, dot))
     hs = ho_so(phien, db.id)
     d, k = dau(sha256, can, ngoai, hs), khoa(dot)
-    return BCD.dong_bo_chung(dr, _nho.setdefault(k, {}), k, db.id, ten(db.ten_xa, dot), d,
+    return BCD.dong_bo_chung(dr, _nho.setdefault(k, {}), k, db.id, db.ten_xa, ten(db.ten_xa, dot, cac_tdp(phien, db.id)), d,
                              lambda: _lay_ban(kho, db.id, dot, sha256, d, can, ngoai, hs))
 
 

@@ -16,7 +16,7 @@ phiên: tổng kết Bước 4 (manifest.json, tong_ket.json), hồ sơ (JSON m�
 rà soát, các báo cáo Bước 5 ĐÃ XUẤT của phiên (bao_cao/*.xlsx + file kiểm) → báo cáo gom cả xã đã xuất (bao_cao_ocr/*.xlsx) → mốc chụp
 hàng ngày của trang Tiến độ (tien_do/moc_<ngày>.json).
 Tệp gốc vào cây tệp của địa bàn trên máy chủ (21/11/2026 — người dùng: "đồng bộ sang drive 1 cách hoàn chỉnh cho mọi thứ tài nguyên chúng
-ta có"; kho tệp máy chủ đưa mọi tệp lên Drive tài khoản kho, thư mục "Bá Nin — xem theo hồ sơ" hiện tên thật ở Tệp địa bàn), mỗi lượt,
+ta có"; kho tệp máy chủ đưa mọi tệp lên Drive tài khoản kho, thư mục "Bá Nin — Dữ liệu" hiện tên thật), mỗi lượt,
 chỉ tải tệp máy chủ chưa có: Excel đầu vào (dau_vao/excel/), và khi đẩy bản đồ — file .dgn gốc (dau_vao/ban_do/), tờ đã đọc + nhật ký
 quy chủ (ban_do/, bỏ sao_luu/ và raw/), danh sách phân loại của các phiên Bước 1 vừa đẩy (dot/<phiên>/phan_loai/, bỏ sao_luu/ — Google
 Sheet "Danh sách phân loại" phủ quy chủ dựng từ file này, trung_tam/phan_loai_sheet.py).
@@ -53,7 +53,7 @@ THÊM ngày máy chủ chưa có (ngày đã có mốc trên máy chủ giữ b�
                    có trên máy chủ bị xóa kèm tờ, bộ đã bỏ trên web mà máy này còn thì tạo lại)
   --luu-tru        thêm một lượt LƯU TRỮ sau các mục trên: băm MỌI file trong thư mục địa bàn của máy này, file nào máy chủ chưa có (bản
                    cũ _cu_…, sao lưu, log, đơn đã ký gốc, tờ raw…) tải lên và ghi vào cây tệp dưới _luu_tru_may/<đường dẫn trên máy>
-                   — không đụng chỗ các bước đọc; xem trên Drive ở "Bá Nin — xem theo hồ sơ" → <xã> → Tệp địa bàn → _luu_tru_may.
+                   — không đụng chỗ các bước đọc; xem trên Drive ở "Bá Nin — Dữ liệu" → <xã> → 9. Lưu trữ → _luu_tru_may.
                    Băm cả thư mục (~30 GB) mất vài phút
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
   --keo-ra-soat    CHIỀU NGƯỢC, chỉ kéo về, không đẩy gì (18/11/2026): bảng rà soát đang có trên máy chủ (người kiểm sửa, gộp, Loại bỏ

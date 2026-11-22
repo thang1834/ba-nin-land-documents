@@ -107,12 +107,12 @@ OnUnitInactiveSec=2min
 [Install]
 WantedBy=timers.target
 EOF
-# Thư mục "Bá Nin — xem theo hồ sơ" trên Drive (trung_tam/muc_luc_drive.py): như dịch vụ trên, lệnh muc-luc, 15 phút / lần
-sed -e 's/kho tep len Drive, don bo dem/thu muc xem theo ho so tren Drive/' -e 's/kho_drive dong-bo/kho_drive muc-luc/' \
+# Thư mục "Bá Nin — Dữ liệu" trên Drive (trung_tam/muc_luc_drive.py): như dịch vụ trên, lệnh muc-luc, 15 phút / lần
+sed -e 's/kho tep len Drive, don bo dem/thu muc Du lieu tren Drive/' -e 's/kho_drive dong-bo/kho_drive muc-luc/' \
     /etc/systemd/system/banin-kho-drive.service > /etc/systemd/system/banin-muc-luc.service
 cat > /etc/systemd/system/banin-muc-luc.timer <<'EOF'
 [Unit]
-Description=Ba Nin - thu muc xem theo ho so tren Drive (lich)
+Description=Ba Nin - thu muc Du lieu tren Drive (lich)
 
 [Timer]
 OnBootSec=10min
