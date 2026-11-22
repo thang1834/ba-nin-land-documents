@@ -16,9 +16,10 @@ from may_chu import kho_tam as KT
 from ocr import ingest
 
 
-def kiem_trung(ma, thon, dd, kho=None, bo_qua_id=None, ddk=False):
+def kiem_trung(ma, thon, dd, kho=None, bo_qua_id=None, ddk=False, bo_qua_phien=()):
     """'' khi mã dùng được trong thôn này; ngược lại câu lý do tiếng Việt. ddk=True (trang Nhập đơn, Lưu vào hồ sơ): hồ sơ đơn ĐKĐĐ
-    chưa có GCN — thư mục đích là dau_vao/bieu_mau_da_ky/<thôn>/ (Bước 4 --loai ddk đọc), không phải ho_so_quet/."""
+    chưa có GCN — thư mục đích là dau_vao/bieu_mau_da_ky/<thôn>/ (Bước 4 --loai ddk đọc), không phải ho_so_quet/. bo_qua_phien: phiên
+    không tính là đã OCR (Lưu thay đổi đơn sang thôn khác: kết quả của chính đơn ở phiên thôn cũ sắp được gỡ)."""
     ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
     khoa = config.khoa_ma_ho_so(ma)
     try:
@@ -32,8 +33,9 @@ def kiem_trung(ma, thon, dd, kho=None, bo_qua_id=None, ddk=False):
                 cho = 'thư mục đơn đã ký (bieu_mau_da_ky)' if ddk else 'thư mục quét'
                 return f'Đã có thư mục "{p.name}" trong {cho} của thôn {thon} — kiểm lại mã hoặc hồ sơ chụp trùng'
     da = config.ho_so_da_ocr(chi_ma=[ma], dot_dir=dd['DOT_DIR']) if dd.get('DOT_DIR') else {}
-    if khoa in da:
-        return f'Mã {ten} đã OCR ở phiên {", ".join(sorted({x["phien"] for x in da[khoa]}))} — hồ sơ chụp trùng hoặc đọc sai mã'
+    phien = sorted({x['phien'] for x in da.get(khoa, ())} - set(bo_qua_phien))
+    if phien:
+        return f'Mã {ten} đã OCR ở phiên {", ".join(phien)} — hồ sơ chụp trùng hoặc đọc sai mã'
     if kho is not None:
         for ngay in kho.cac_ngay():
             for h in kho.liet_ke_ngay(ngay):
