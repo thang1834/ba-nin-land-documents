@@ -5,7 +5,7 @@ POST /api/v1/dia-ban/{id}/viec         quyền sửa — {loai, tham_so?, phien_
                                        việc gọi 9router (may_tho.dung_llm) / nhắm máy thợ của quản trị viên: chỉ quản trị viên (403)
 GET  /api/v1/dia-ban/{id}/viec         quyền xem — việc của địa bàn, mới nhất trước (?trang_thai=, ?gioi_han= tối đa 200, ?gon=true:
                                        `ket_qua` bỏ các khóa nặng KHOA_NANG — kế hoạch đổi tên, hai nhật ký, kết quả từng file — và ghi tên
-                                       khóa đã bỏ vào `ket_qua.rut_gon`; trang hỏi danh sách mỗi 3 giây dùng bản gọn, cần đủ thì đọc một việc)
+                                       khóa đã bỏ vào `ket_qua.rut_gon`; trang theo dõi danh sách dùng bản gọn, cần đủ thì đọc một việc)
 GET  /api/v1/viec/{id}                 quyền xem — một việc, `ket_qua` đầy đủ
 POST /api/v1/viec/{id}/huy             quyền sửa — hủy việc đang chờ / đang làm
 POST /api/v1/viec/nhan                 quản trị viên — {loai: [...], dia_ban_id?, giay_thue?, may?: {ten_may, ten_may_nb, llm: {ok, ly_do}}}
@@ -37,7 +37,7 @@ GIAY_THUE = Field(default=V.GIAY_THUE_MAC_DINH, ge=30, le=3600)
 COT_NHAT_KY = ('loai', 'phien_ocr_id', 'khoa_trung', 'tham_so', 'trang_thai', 'thiet_bi_nhan_id', 'so_lan_nhan', 'loi')
 # Khóa nặng của `ket_qua` danh sách gọn bỏ đi (17/11/2026): việc Đổi tên theo mã GCN trả kế hoạch (mỗi file một dòng), tên trong _trung,
 # nhật ký đọc mã, nhật ký đổi tên (tới 500 dòng) và kết quả từng file của lần đổi — thư mục vài trăm file là vài trăm KB mỗi việc, trang
-# hỏi danh sách 100 việc mỗi 3 giây. Bảng Việc và câu trạng thái chỉ dùng các khóa nhỏ còn lại (giay, may, canh_bao, nhat_ky…).
+# đọc danh sách 100 việc. Bảng Việc và câu trạng thái chỉ dùng các khóa nhỏ còn lại (giay, may, canh_bao, nhat_ky…).
 KHOA_NANG = ('ke_hoach', 'thu_tu', 'trung_da_co', 'nhat_ky_doc', 'nhat_ky_doi_ten', 'ket_qua')
 
 
