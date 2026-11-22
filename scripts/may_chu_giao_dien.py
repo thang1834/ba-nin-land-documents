@@ -55,7 +55,8 @@ def main(argv=None):
     from api import khoi_dong
     from api.ung_dung import WEB_DIST
 
-    loi = khoi_dong.kiem_bien_moi_truong() + khoi_dong.kiem_mot_tien_trinh() + khoi_dong.kiem_web(WEB_DIST)
+    loi = (khoi_dong.kiem_kho_drive_da_go() + khoi_dong.kiem_bien_moi_truong() + khoi_dong.kiem_mot_tien_trinh()
+           + khoi_dong.kiem_web(WEB_DIST))
     khoa = khoi_dong.KhoaMotBan(config.DATA_ROOT)
     if not loi:
         loi += khoa.giu()

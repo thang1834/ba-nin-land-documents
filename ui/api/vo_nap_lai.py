@@ -7,9 +7,8 @@ cầu sau dùng app mới. Lời gọi /api/* (SPA hỏi việc mỗi giây) kh�
 
 Trạng thái phải sống qua lần dựng lại nằm ở `ben` (dict của vỏ, truyền cho hàm dựng): dịch vụ của app mới dùng chung trạng thái của dịch
 vụ cùng tên ở app cũ (api/dich_vu.giu) — việc đang chạy (JobRunner — core.runner trong BO_QUA — và thông tin việc của JobService), việc
-nền trong tiến trình (LocalTaskService), khóa, mã lượt đăng nhập kho. Ghi sổ nền (core.so_nen) và quy chủ ghi nền (quy_chu) nằm trong
-BO_QUA. KHÔNG giữ: trạng thái cấp module của module nạp lại được — nhớ đệm kho của core.kho_ui, tay nắm tiến trình đăng nhập Gmail đang chờ
-(kho_ui._dang_nhap: đang chờ đăng nhập mà nạp lại thì nút Hủy không còn tác dụng — đăng nhập lại từ đầu), engine RapidOCR (dựng lại).
+nền trong tiến trình (LocalTaskService), khóa. Ghi sổ nền (core.so_nen) và quy chủ ghi nền (quy_chu) nằm trong
+BO_QUA. KHÔNG giữ: trạng thái cấp module của module nạp lại được, engine RapidOCR (dựng lại).
 Đổi thuộc tính khởi tạo của dịch vụ được giữ thì phải khởi động lại máy chủ (bản cũ của __dict__ còn nguyên).
 
 Dựng lại lỗi (file đang sửa dở): giữ app cũ và trả sys.modules về đúng các module của nó, in lỗi ra cửa sổ lệnh / khay.log,

@@ -20,7 +20,7 @@ def so_lieu(root, dia_ban):
     """Khai báo + khối lượng của một địa bàn TRÊN MÁY (bảng Các địa bàn): số thôn trong thon.json, số tờ bản đồ đã gán cho thôn, số hồ
     sơ quét (thư mục <Mã>/ trong dau_vao/ho_so_quet/<đơn vị>/), số phiên trong dot/, mã xã, file danh sách đã làm, đã có bảng quy đổi tờ /
     địa chỉ 2 cấp chưa, các xã cũ của địa chỉ 2 cấp (hộp Sửa xã).
-    Địa bàn chưa có thư mục trên máy (chế độ kho) → các số bằng 0, 'tren_may' False."""
+    Địa bàn chưa có thư mục trên máy → các số bằng 0, 'tren_may' False."""
     dd = config.duong_dan(root, dia_ban)
     hs, dot = dd['INPUT_HO_SO'], dd['DOT_DIR']
     so_ho_so = sum(sum(1 for q in p.iterdir() if q.is_dir()) for p in hs.iterdir() if p.is_dir() and not p.name.startswith('_')) if hs.is_dir() else 0
@@ -217,7 +217,7 @@ def tao_tinh(root, ten, cap, da_co):
 # ---------------------------------------------------------------- mục Thôn / TDP trên mọi xã (13/11/2026)
 # Người dùng: trang quản trị chung cho mọi địa bàn → bảng thôn của MỌI xã, hộp Thêm thôn chọn xã. core.paths đọc theo địa bàn ĐANG LÀM
 # (biến của cả tiến trình); ở đây là cùng phép tính cho địa bàn bất kỳ theo bộ đường dẫn dd = config.duong_dan(root, địa bàn), chỉ đọc
-# file trên máy (chế độ kho: tờ đã đọc và phiên trên kho chỉ có cho địa bàn đang làm — router dùng core.paths cho địa bàn đó).
+# file trên máy.
 def so_ho_so_thon(dd, ten):
     """Số hồ sơ (thư mục <Mã>/) trong dau_vao/ho_so_quet/<thôn>/ của địa bàn dd — như paths.so_ho_so_thon; tên sai / chưa có → 0."""
     if config.loi_don_vi(ten):

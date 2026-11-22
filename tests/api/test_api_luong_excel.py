@@ -1,7 +1,6 @@
 """API trang Chạy bước Excel (url '/', router api/routers/luong_excel.py + api/chay_buoc.py) — danh sách kiểm 03-chay-buoc.md "Bổ sung sau
 soát" mục D, nhãn [Excel] và [Chung]. Thay các test AppTest của trang Streamlit: test_ui_pages (lọc phiên theo luồng, việc của luồng kia,
-nút Sang bước kế), test_rs_giao_dien TestC2cChayBuoc / TestC4aChayBuoc / TestC4Rv (mã phiên sai, cảnh báo ghi đè + lệnh vừa xong, help),
-test_giao_dien_kho (Excel trên kho, chốt Bước 1 trên kho), test_hieu_nang_kho_ui (kiểm lại Bước 1 lúc bấm)."""
+nút Sang bước kế), test_rs_giao_dien TestC2cChayBuoc / TestC4aChayBuoc / TestC4Rv (mã phiên sai, cảnh báo ghi đè + lệnh vừa xong, help)."""
 
 import json
 import os
@@ -10,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from core import commands, kho_ui, paths
+from core import commands, paths
 from test_da_lam import bieu1_moi
 
 URL = '/api/luong-excel'
@@ -67,7 +66,7 @@ def _yc(buoc, **ts):
 # ------------------------------------------------------------------------------------------------ đọc
 def test_ngu_canh_trang_trong(dia_ban_tam, may):
     d = may.get(f'{URL}/ngu-canh').json()
-    assert d['che_do'] == 'local' and d['tep_excel'] == [] and d['loi_kho'] == '' and d['thu_muc_excel'].endswith('dau_vao/excel')
+    assert d['tep_excel'] == [] and d['thu_muc_excel'].endswith('dau_vao/excel')
     # 22/11/2026: địa bàn chưa có Bước 1 → một danh sách, phiên mới mã cố định, TDP = tên xã / phường
     assert [(x['phien'], x['tdp'], x['co']) for x in d['danh_sach']] == [('buoc_1', config_ten_xa(dia_ban_tam), False)]
     assert [(b['so'], b['ten'], b['nhan']) for b in d['buoc']] == [
@@ -323,7 +322,7 @@ def test_buoc1_tach_theo_thon_loc_chu(dia_ban_tam, may, dv, monkeypatch):
                                         ensure_ascii=False), encoding='utf-8')
     yc = _yc(1, phien='p1', che_do1='theo_thon', loc_chu1='can_quy_chu')
     assert may.post(f'{URL}/kiem-lenh', json=yc).json() | {'kiem_ocr': 0} == {'loi': '', 'canh_bao': [], 'ghi_de_buoc1': False,
-                                                                             'kiem_ocr': 0, 'loi_kho': ''}
+                                                                             'kiem_ocr': 0}
     assert may.post(f'{URL}/chay', json=yc).status_code == 202
     assert goi[-1][2] == ['--tach-theo-thon', '--dot', 'p1', '--loc-chu', 'can_quy_chu']
     kq = Path(dv.viec.viec_hien_tai()['ket_qua_duong_dan'])
@@ -371,7 +370,6 @@ def test_ket_qua_xong_sang_buoc_ke_va_mo_thu_muc(dia_ban_tam, may, dv, monkeypat
     r = may.post(f'{URL}/mo-thu-muc')
     assert r.status_code == 200 and mo == [cfg.thu_muc_dot('p1')['PHAN_LOAI']]
     assert r.json()['da_mo'].replace('\\', '/') == 'data/t/p/dot/p1/phan_loai'
-    assert may.get(f'{URL}/tai-ve-ket-qua').status_code == 409                                          # chế độ máy: không có ⬇ Tải về
 
 
 def test_ket_qua_loi_khong_lo_code_va_luong_kia(dia_ban_tam, may, dv):

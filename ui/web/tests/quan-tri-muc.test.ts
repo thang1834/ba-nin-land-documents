@@ -23,18 +23,14 @@ describe('mục của thanh bên quản trị', () => {
     expect(MUC.every(m => m.bieu_tuong in BIEU_TUONG)).toBe(true)
   })
 
-  it('nhóm Kho Drive luôn có (quản trị viên chạy chế độ máy vẫn quản trị kho); đường dẫn cũ muc=kho mở mục đầu của nhóm', () => {
-    const kho = MUC.filter(m => m.nhom === 'Kho Drive')
-    expect(kho.map(m => m.ma)).toEqual(['kho_thanh_vien', 'kho_viec_nen', 'kho_khoa', 'kho_che_do'])
-    expect(MUC.slice(6, 10)).toEqual(kho)                                    // nhóm đứng sau nhóm Bản đồ
-    // nhóm Máy chủ trung tâm (16/11/2026 — trước là thẻ Quản trị của cửa sổ app) sau Kho Drive
-    expect(MUC.slice(10, 14).map(m => [m.ma, m.nhom])).toEqual([['tt_nguoi_dung', 'Máy chủ trung tâm'], ['tt_thiet_bi', 'Máy chủ trung tâm'],
+  it('nhóm Máy chủ trung tâm sau nhóm Bản đồ, Đóng gói cuối; không còn nhóm Kho Drive — đường dẫn cũ về Tổng quan', () => {
+    // nhóm Máy chủ trung tâm (16/11/2026 — trước là thẻ Quản trị của cửa sổ app)
+    expect(MUC.slice(6, 10).map(m => [m.ma, m.nhom])).toEqual([['tt_nguoi_dung', 'Máy chủ trung tâm'], ['tt_thiet_bi', 'Máy chủ trung tâm'],
       ['tt_nhat_ky', 'Máy chủ trung tâm'], ['tt_may_chu', 'Máy chủ trung tâm']])
     expect(mucTu('tt_may_chu')).toBe('tt_may_chu')
-    expect(MUC.slice(14).map(m => [m.ma, m.nhom])).toEqual([['dong_goi', 'Phát hành']])   // mục Đóng gói cuối thanh bên (14/11/2026)
+    expect(MUC.slice(10).map(m => [m.ma, m.nhom])).toEqual([['dong_goi', 'Phát hành']])   // mục Đóng gói cuối thanh bên (14/11/2026)
     expect(mucTu('dong_goi')).toBe('dong_goi')
-    expect(mucTu('kho_khoa')).toBe('kho_khoa')
-    expect(mucTu('kho')).toBe('kho_thanh_vien')
+    expect(['kho', 'kho_thanh_vien', 'kho_khoa'].map(mucTu)).toEqual(['tong_quan', 'tong_quan', 'tong_quan'])   // gỡ 22/11/2026
   })
 
   it('mục là đường con /quan_tri/<mục>, Tổng quan ở /quan_tri; đường con thuộc trang /quan_tri, trang mặc định chỉ nhận /', () => {
@@ -42,11 +38,10 @@ describe('mục của thanh bên quản trị', () => {
     expect(duongMuc('tinh')).toBe('/quan_tri/tinh')
     expect(MUC.map(m => duongMuc(m.ma)).filter(d => d !== '/quan_tri').every(d => /^\/quan_tri\/[a-z_]+$/.test(d))).toBe(true)
     const trang = (ma: string, duong: string): Trang => ({ ma, tieu_de: ma, nhom: '', bieu_tuong: '', duong_dan: duong, mac_dinh: duong === '/',
-      can_dia_ban: false, can_kho: false })
-    const ds = [trang('luong_excel', '/'), trang('quan_tri', '/quan_tri'), trang('quan_tri_kho', '/quan_tri_kho')]
+      can_dia_ban: false })
+    const ds = [trang('luong_excel', '/'), trang('quan_tri', '/quan_tri')]
     expect(trangCuaDuong(ds, '/quan_tri/tinh')?.ma).toBe('quan_tri')
     expect(trangCuaDuong(ds, '/quan_tri')?.ma).toBe('quan_tri')
-    expect(trangCuaDuong(ds, '/quan_tri_kho')?.ma).toBe('quan_tri_kho')
     expect(trangCuaDuong(ds, '/')?.ma).toBe('luong_excel')
     expect(trangCuaDuong(ds, '/khong_co')).toBeUndefined()
     expect(trangCuaDuong(ds.slice(0, 1), '/quan_tri/tinh')).toBeUndefined()      // bản đóng gói: không có trang Quản trị → 404

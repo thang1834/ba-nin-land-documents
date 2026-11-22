@@ -131,7 +131,7 @@ describe('Nhập đơn — In đơn (ND-02)', () => {
     const d = await sanSang(g)
     expect(Object.keys(d.duLieu.value.du_lieu)).not.toContain('kinh_gui')
     expect(Object.keys(d.duLieu.value.du_lieu)).not.toContain('ngay')
-    expect(d.duLieu.value.don_id).toBe('')                            // chế độ kho / chưa có phiên: không ảnh
+    expect(d.duLieu.value.don_id).toBe('')                            // chưa có phiên: không ảnh
   })
 })
 
@@ -641,7 +641,7 @@ describe('Nhập đơn — CCCD + chữ ký từ điện thoại (PR #158)', () 
     expect(d2.don.id).toBe(B)
   })
 
-  it('chế độ kho: không mở phiên, không hỏi', async () => {
+  it('máy chủ không nhận ảnh điện thoại (dien_thoai false): không mở phiên, không hỏi', async () => {
     const g = gia()
     const d = await sanSang(g)
     await d.hoiPhien(true)

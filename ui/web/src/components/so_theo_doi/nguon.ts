@@ -1,4 +1,4 @@
-// Nguồn dữ liệu của trang Sổ theo dõi (15/11/2026): sổ ở MÁY NÀY (ui/api/routers/so_theo_doi.py — file xlsx hoặc Google Sheet của kho)
+// Nguồn dữ liệu của trang Sổ theo dõi (15/11/2026): sổ ở MÁY NÀY (ui/api/routers/so_theo_doi.py — file xlsx)
 // hay ở MÁY CHỦ TRUNG TÂM (trung_tam/routers/so_theo_doi.py — docs/may-chu-trung-tam.md mục 5h). Hai nguồn trả cùng một dạng cho trang.
 // Khác nhau khi làm trên máy chủ trung tâm:
 // - lưu THEO DÒNG: mỗi thửa một lệnh sửa mang `phien_ban` của dòng lúc đọc. Người khác vừa sửa dòng đó (409 kèm bản mới): ô nào của
@@ -18,12 +18,12 @@ import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import { chuoi, type DemSua } from '../chung/dem-sua'
 
 export interface CotMay { ten: string; sua: boolean; lua_chon: string[] | null; an_san: boolean; thieu: boolean }
-/** Ô Mở hồ sơ của một dòng. `url`: thư mục hồ sơ trên Drive (chế độ kho); `co`: máy chủ trung tâm có hồ sơ đó không (cột Xem hồ sơ). */
-export interface MoHoSo { ma: string; phien: string; url?: string; co?: boolean }
+/** Ô Mở hồ sơ của một dòng. `co`: máy chủ trung tâm có hồ sơ đó không (cột Xem hồ sơ). */
+export interface MoHoSo { ma: string; phien: string; co?: boolean }
 export type Dong = Record<string, unknown> & { _mo: MoHoSo | null }
 export interface TrangSo {
   che_do: string; phien_ban: string; sheets: { ma: string; nhan: string }[]; sheet: string; cot: CotMay[]; thieu: string[]
-  canh_bao_cau_truc: string; link_sheet: { url: string; duong_dan: string } | null; tong: number; so_khop: number; trang: number
+  canh_bao_cau_truc: string; tong: number; so_khop: number; trang: number
   so_trang: number; moi_trang: number; cau_dong: string; dong: Dong[]; sap: string; giam: boolean
   /** Con trỏ sự kiện lúc đọc (chỉ máy chủ trung tâm): nghe từ sau sự kiện này. */
   su_kien_id?: number
@@ -174,7 +174,7 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
       return {
         che_do: CHE_DO_TRUNG_TAM, phien_ban: '', sheets: r.cac_tab.map(t => ({ ma: t.ten, nhan: t.nhan })), sheet: r.tab,
         cot: r.cot.map(c => ({ ten: c, sua: r.cot_vang.includes(c), lua_chon: r.lua_chon[c] ?? null, an_san: r.an_san.includes(c), thieu: false })),
-        thieu: [], canh_bao_cau_truc: '', link_sheet: null, tong: r.cac_tab.find(t => t.ten === r.tab)?.tong ?? r.tong, so_khop: r.tong, trang,
+        thieu: [], canh_bao_cau_truc: '', tong: r.cac_tab.find(t => t.ten === r.tab)?.tong ?? r.tong, so_khop: r.tong, trang,
         so_trang: soTrang, moi_trang: MOI_TRANG, sap: r.sap ?? '', giam: !!r.giam, su_kien_id: r.su_kien_id, cot_mo: r.cot_mo ?? [],
         cau_dong: r.tong ? `Dòng ${nghin(dau + 1)}–${nghin(dau + r.dong.length)} / ${nghin(r.tong)}` : 'Không có dòng nào khớp bộ lọc.',
         dong: r.dong.map(d => ({ ...d, _mo: (d._mo as MoHoSo | null | undefined) ?? null })),      // máy chủ bản cũ không trả _mo: ô trống

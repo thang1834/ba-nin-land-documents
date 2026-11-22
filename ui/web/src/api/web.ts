@@ -123,7 +123,7 @@ export async function dangNhapMaGhep(ma: string): Promise<number | null> {
 
 // ------------------------------------------------------------------------------------------------ khung trang của bản web
 const trang = (ma: string, tieu_de: string, nhom: string, bieu_tuong: string, duong_dan = `/${ma}`): Trang =>
-  ({ ma, tieu_de, nhom, bieu_tuong, duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true, can_kho: false })
+  ({ ma, tieu_de, nhom, bieu_tuong, duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true })
 
 /** Trang có trên bản web — các trang làm đủ trên máy chủ trung tâm (việc nặng ở máy thợ), cùng thứ tự / nhóm với app (ui/api/trang.py).
  *  GĐ9-1: Rà soát OCR, Sổ theo dõi, Bản đồ; GĐ9-2: Chạy bước Excel ('/', Bước 1 ở máy thợ), Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy
@@ -146,12 +146,12 @@ export const TRANG_WEB: Trang[] = [
 
 /** Mục trang Quản trị có trên bản web, đều đọc / ghi máy chủ trung tâm: năm mục địa bàn (Tổng quan, Tỉnh / thành phố, Xã / phường, Thôn /
  *  TDP, Tờ bản đồ — 16/11/2026, /api/v1/quan-tri-dia-ban qua components/quan_tri_dia_ban/nguon.ts), Bộ bản đồ (bộ / .dgn trên máy chủ, đọc
- *  ở máy thợ) và ba mục máy chủ trung tâm (không có Địa chỉ máy chủ — cài đặt của app). Nhóm Kho Drive, Đóng gói đọc / ghi file trên máy →
+ *  ở máy thợ) và ba mục máy chủ trung tâm (không có Địa chỉ máy chủ — cài đặt của app). Đóng gói đọc / ghi file trên máy →
  *  chỉ ở giao diện trên máy. /quan_tri mở Tổng quan như bản trên máy; mục không có trên web thì về mục đầu danh sách. */
 export const MUC_QUAN_TRI_WEB = ['tong_quan', 'tinh', 'xa', 'thon', 'bo_ban_do', 'to', 'tt_nguoi_dung', 'tt_thiet_bi', 'tt_nhat_ky'] as const
 
 export function khoiDongWeb(): KhoiDong {
-  return { ma_ban: '', phien_ban: '', ban_phat_hanh: true, chi_ra_soat: false, chi_doi_ten: false, khong_ocr: true, che_do_kho: 'local',
+  return { ma_ban: '', phien_ban: '', ban_phat_hanh: true, chi_ra_soat: false, chi_doi_ten: false, khong_ocr: true,
     trang: TRANG_WEB.map(t => ({ ...t })), thu_muc_data: '', nap_lai: '', nap_lai_loi: false, can_khoi_dong_lai: false }
 }
 

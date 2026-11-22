@@ -54,9 +54,7 @@ class QuaLon(LoiApi):
 DU_LIEU_SAI = 'du_lieu_sai'                 # 422
 LOI_NGHIEP_VU = 'loi_nghiep_vu'             # 422 — SystemExit('✗ …') của lõi
 FILE_HONG = 'file_hong'                     # 422 — xlsx hỏng / không phải zip (BadZipFile)
-CHUA_DANG_NHAP_KHO = 'chua_dang_nhap_kho'   # 401
 RANH_GIOI = 'ranh_gioi'                     # 403
-DIA_BAN_CHUA_CHIA_SE = 'dia_ban_chua_chia_se'   # 403
 KHONG_CO = 'khong_co'                       # 404
 SAI_PHUONG_THUC = 'sai_phuong_thuc'         # 405
 CHUA_CO_DIA_BAN = 'chua_co_dia_ban'         # 409
@@ -66,7 +64,6 @@ QUA_LON = 'qua_lon'                         # 413
 DANG_CHAY_VIEC = 'dang_chay_viec'           # 423
 DANG_KHOA = 'dang_khoa'                     # 423
 FILE_DANG_MO = 'file_dang_mo'               # 423
-LOI_KHO = 'loi_kho'                         # 502
 LOI_CHUONG_TRINH = 'loi_chuong_trinh'       # 500
 
 
@@ -154,14 +151,6 @@ def _phan_hoi(exc):
                      'ma': FILE_HONG}
     if isinstance(exc, PermissionError) or getattr(exc, 'winerror', None) in (32, 33):
         return 423, {'loi': thong_bao.cau_loi(exc), 'ma': FILE_DANG_MO}
-    try:
-        from kho.loi import KhoChuaDangNhap, KhoLoi
-    except ImportError:                                  # pragma: no cover — gói kho luôn có trong scripts/
-        KhoChuaDangNhap = KhoLoi = ()
-    if KhoChuaDangNhap and isinstance(exc, KhoChuaDangNhap):
-        return 401, {'loi': thong_bao.cau_loi(exc), 'ma': CHUA_DANG_NHAP_KHO}
-    if KhoLoi and isinstance(exc, KhoLoi):
-        return 502, {'loi': thong_bao.cau_loi(exc), 'ma': LOI_KHO}
     if isinstance(exc, ValueError):                      # lõi dùng ValueError với câu tiếng Việt cho dữ liệu sai
         return 422, {'loi': thong_bao.cau_loi(exc), 'ma': DU_LIEU_SAI}
     if isinstance(exc, OSError):

@@ -1,9 +1,8 @@
 """Test API thay phần nghiệp vụ / an toàn của các test AppTest Streamlit đã bỏ (nhóm A: test_rs_giao_dien, test_ui_pages, test_nfc,
-test_dong_goi) — mục "Đặc tả test API mới" NEW-1 … NEW-10 của bảng đối chiếu. Dữ liệu giả (Drive + Sheets giả `kg`, cây tạm
+test_dong_goi) — mục "Đặc tả test API mới" NEW-4 … NEW-10 của bảng đối chiếu (NEW-1 … NEW-3 của chế độ kho Drive gỡ 22/11/2026). Dữ liệu giả (cây tạm
 `dia_ban_tam`), không tên / số giấy tờ thật."""
 
 import json
-import os
 import time
 import unicodedata
 from datetime import datetime, timedelta
@@ -13,19 +12,14 @@ import pandas as pd
 import pytest
 
 import config
-import kho
 from co_dinh_api import CONG, GOC_URL, May
-from kho import khoa, xac_thuc
-from kho.loi import KhoChuaDangNhap, KhoMatKetNoi
 from test_api_ban_do import _ghi_to, _thua, hai_bo  # noqa: F401 — fixture hai_bo (hai bộ bản đồ + Bước 1 giả)
-from test_giao_dien_kho import AN, BINH, DB, kg  # noqa: F401 — fixture kg (Drive + Sheets giả, t/p chia cho An, Bình)
-from test_so_theo_doi_kho import nguon
 
 from core import ban_do as BD
-from core import kho_ui, ra_soat, tracker_io
+from core import tracker_io
 
 T = tracker_io.T
-CHI = 'chi@gmail.com'                    # Gmail chưa được chia sẻ địa bàn nào
+DB = 't/p'
 SO = '/api/so-theo-doi/dong'
 
 
@@ -35,201 +29,6 @@ def nfd(s):
 
 def la_nfc(s):
     return unicodedata.is_normalized('NFC', s)
-
-
-# ================================================================================================ đăng nhập Gmail đổi giữa hai yêu cầu
-class _PhienDrive:
-    """Bọc kết nối Drive giả của một lần đăng nhập: lần đăng nhập đã hết hiệu lực (lan trong dang['het_han']) thì mọi lời gọi ném
-    KhoChuaDangNhap như drive_rest.py khi google-auth RefreshError."""
-    def __init__(self, goc, lan, dang):
-        self._goc, self._lan, self._dang = goc, lan, dang
-
-    def __getattr__(self, ten):
-        v = getattr(self._goc, ten)
-        if not callable(v):
-            return v
-
-        def goi(*a, **kw):
-            if self._lan in self._dang['het_han']:
-                raise KhoChuaDangNhap('Token Google hết hiệu lực (đã đổi mật khẩu hoặc thu hồi quyền app) — đăng nhập lại')
-            return v(*a, **kw)
-        return goi
-
-
-@pytest.fixture
-def dang_nhap(kg, monkeypatch, tmp_path):
-    """Token 'nguoi' của máy trong tmp_path: dang['email'] = Gmail đang đăng nhập (None = chưa); mỗi lần đăng nhập là một phiên Google
-    MỚI và file token được ghi lại với mtime mới (kho_ui.moc_dang_nhap đổi) như scripts/kho_dang_nhap.py; đăng xuất xóa file token."""
-    tep = tmp_path / 'token' / 'nguoi.dpapi'
-    tep.parent.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setattr(config, 'KHO_TOKEN_FILES', {'nguoi': tep, 'kho': tmp_path / 'token' / 'kho.dpapi'})
-    so_lan = [0]
-
-    def ghi():
-        so_lan[0] += 1
-        tep.write_bytes(b'token %d' % so_lan[0])
-        os.utime(tep, (1_900_000_000 + so_lan[0], 1_900_000_000 + so_lan[0]))
-    ghi()                                                                        # An đã đăng nhập sẵn
-    dang = {'email': AN, 'lan': 0, 'het_han': set()}
-    ket_noi_cua_lan = {}
-
-    def mo_theo_dang_nhap(vai=None, viec=None):
-        if dang['email'] is None:
-            raise KhoChuaDangNhap('Máy này chưa đăng nhập Gmail của bạn')
-        lan = dang['lan']
-        if lan not in ket_noi_cua_lan:
-            k, b = kg.mo('MAY_A', dang['email'])
-            k.dr = _PhienDrive(k.dr, lan, dang)
-            ket_noi_cua_lan[lan] = (k, b)
-        return ket_noi_cua_lan[lan]
-
-    def dang_xuat(vai='nguoi'):
-        dang['email'] = None
-        tep.unlink(missing_ok=True)
-        return True
-    monkeypatch.setattr(kho, 'mo_kho_bang', mo_theo_dang_nhap)
-    monkeypatch.setattr(kho_ui, 'ket_noi', lambda: mo_theo_dang_nhap())
-    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': vai == 'nguoi' and dang['email'] is not None)
-    monkeypatch.setattr(xac_thuc, 'dang_xuat', dang_xuat)
-
-    def dang_nhap_moi(email):
-        dang['email'], dang['lan'] = email, dang['lan'] + 1
-        ghi()
-        kho_ui.lam_moi()
-    dang['dang_nhap_moi'] = dang_nhap_moi
-    kho_ui.lam_moi()
-    return dang
-
-
-def _so_tren_kho_va_spy(monkeypatch):
-    """An chạy Bước 2 trên kho (sổ Google Sheet 2 thửa); spy ghi Gmail của kết nối mà máy chủ dùng để đọc sổ."""
-    T.chay_tren_kho(nguon(('1_1',), ('1_2',)))
-    dung, goc = [], tracker_io.so_kho
-
-    def so_kho(k, dia_ban):
-        dung.append(k.ai.email)
-        return goc(k, dia_ban)
-    monkeypatch.setattr(tracker_io, 'so_kho', so_kho)
-    return dung
-
-
-# ------------------------------------------------------------------------------------------------ NEW-1
-def test_so_theo_doi_doi_gmail_doc_bang_ket_noi_moi(kg, dang_nhap, may, monkeypatch):
-    """Thay test_t7_101_doi_gmail_trang_so_theo_doi_van_dung_ket_noi_gmail_cu và test_t5_104b_so_theo_doi_doi_gmail_trang_van_ghi_bang_gmail_cu:
-    An đăng xuất, Bình đăng nhập — sổ đọc bằng kết nối của Bình, không còn kết nối của An."""
-    dung = _so_tren_kho_va_spy(monkeypatch)
-    r = may.get(SO)
-    assert r.status_code == 200 and r.json()['cau_dong'] == 'Dòng 1–2 / 2' and dung[-1] == AN
-    assert may.post('/api/kho/dang-xuat').status_code == 200
-    r = may.get(SO)
-    assert r.status_code == 401 and r.json()['ma'] == 'chua_dang_nhap_kho'                      # đăng xuất rồi: không đọc bằng An
-    dang_nhap['dang_nhap_moi'](BINH)
-    r = may.get(SO)
-    assert r.status_code == 200 and r.json()['cau_dong'] == 'Dòng 1–2 / 2'
-    assert dung[-1] == BINH, f'Bình đã đăng nhập mà máy chủ đọc sổ bằng kết nối của {dung[-1]} (các lượt: {dung})'
-
-
-def test_so_theo_doi_dang_nhap_lai_sau_token_het_han(kg, dang_nhap, may, monkeypatch):
-    """Thay test_t7_101b_dang_nhap_lai_sau_token_het_han_trang_so_van_bao_loi và test_t5_104_so_theo_doi_dang_nhap_lai_sau_het_han_van_bao_loi_toi_30_phut:
-    token hết hạn → báo lỗi kho; đăng nhập lại (token mới cùng Gmail) → sổ đọc được ngay, không còn dùng phiên cũ."""
-    dung = _so_tren_kho_va_spy(monkeypatch)
-    assert may.get(SO).status_code == 200 and dung[-1] == AN
-    dang_nhap['het_han'].add(dang_nhap['lan'])                                                   # phiên Google của lần 0 hết hiệu lực
-    kho_ui.lam_moi()
-    r = may.get(SO)
-    assert r.status_code in (401, 502) and r.json()['ma'] in ('chua_dang_nhap_kho', 'loi_kho')
-    assert 'Token Google hết hiệu lực' in r.json()['loi'] and 'Traceback' not in r.text
-    dang_nhap['dang_nhap_moi'](AN)                                                               # Đăng nhập lại xong
-    r = may.get(SO)
-    assert r.status_code == 200, f'Đã đăng nhập lại mà máy chủ vẫn báo: {r.json()}'
-    assert r.json()['cau_dong'] == 'Dòng 1–2 / 2' and dung[-1] == AN
-
-
-def test_so_theo_doi_gmail_khong_duoc_chia_se_khong_thay_so(kg, dang_nhap, may, monkeypatch):
-    """Thay test_t7_101c_gmail_khong_co_quyen_van_xem_so_bang_ket_noi_gmail_cu và test_t7_104_gmail_khong_duoc_chia_se_dia_ban_dang_lam_trang_so_bao_chua_co_so:
-    Gmail Chi chưa được chia sẻ t/p → 403 'chưa được chia sẻ' (không hiện sổ bằng quyền của An, không nói 'chưa có sổ')."""
-    _so_tren_kho_va_spy(monkeypatch)
-    assert may.get(SO).status_code == 200
-    assert may.post('/api/kho/dang-xuat').status_code == 200
-    dang_nhap['dang_nhap_moi'](CHI)
-    assert T.mo_so_kho(kho_ui.ket_noi()[0], DB, chuyen_xlsx=False) is None                     # Chi tự đọc thì không thấy sổ t/p
-    r = may.get(SO)
-    assert r.status_code == 403 and r.json()['ma'] == 'dia_ban_chua_chia_se' and DB in r.json()['loi']
-    assert 'Dòng 1–2' not in r.text and 'Chưa có sổ theo dõi' not in r.text
-    d = may.get('/api/dia-ban/danh-sach').json()
-    assert d['chua_chia_se'] is True and d['loi'] == '' and d['ds'][0]['ma'] == DB             # ô Địa bàn giữ t/p, cờ chưa chia sẻ
-
-
-def test_ra_soat_danh_sach_phien_theo_gmail_dang_nhap(kg, dang_nhap, may, monkeypatch):
-    """Thay test_t7_101_ra_soat_ket_noi_va_danh_sach_phien_theo_dang_nhap: danh sách phiên Rà soát trên kho (nhớ 60 s) liệt kê lại
-    bằng Gmail mới khi đổi Gmail."""
-    dung = []
-    monkeypatch.setattr(ra_soat, 'phien_kho', lambda k, db: dung.append(k.ai.email) or [])
-    for email in (AN, BINH):
-        dang_nhap['dang_nhap_moi'](email)
-        r = may.get('/api/ra-soat/phien')
-        assert r.status_code == 200 and r.json()['phien'] == [], r.json()
-    assert dung == [AN, BINH], dung
-
-
-# ------------------------------------------------------------------------------------------------ NEW-2
-def _giai_phong_loi_drive(kg, monkeypatch):
-    def mat_mang(*a, **kw):
-        raise KhoMatKetNoi('Drive không phản hồi sau 8 lần thử (ReadTimeout)')
-    monkeypatch.setattr(kg.k.dr, 'vao_thung_rac', mat_mang)
-    return 'Drive không phản hồi'
-
-
-def _giai_phong_mat_mang(kg, monkeypatch):
-    def nem(k, ten=None):
-        raise KhoMatKetNoi('Drive không phản hồi sau 8 lần thử (mất mạng)')
-    monkeypatch.setattr(khoa, 'giai_phong_cua_may', nem)
-    return 'mất mạng'
-
-
-@pytest.mark.parametrize('lam_loi', [_giai_phong_loi_drive, _giai_phong_mat_mang], ids=['xoa_khoa_loi', 'mat_mang'])
-def test_giai_phong_khoa_kho_loi_502_khoa_con_giu(kg, may, monkeypatch, lam_loi):
-    """Thay test_t2_103_giai_phong_khoa_loi_kho_khong_vo_thanh_ben và test_t2_304_giai_phong_khoa_mat_ket_noi_vo_thanh_ben:
-    Giải phóng khóa lúc Drive lỗi → 502 câu tiếng Việt kèm lỗi kho, không traceback; khóa vẫn còn, khối Kho Drive vẫn đọc được."""
-    assert khoa.gianh_khoa(kg.k, f'{DB}:theo_doi', cho=0) is not None
-    kho_ui.lam_moi()
-    chu = lam_loi(kg, monkeypatch)
-    r = may.post('/api/kho/giai-phong-khoa')
-    assert r.status_code == 502 and r.json()['ma'] == 'loi_kho'
-    loi = r.json()['loi']
-    assert loi.startswith('Không giải phóng được khóa:') and chu in loi, loi
-    assert 'Traceback' not in r.text and 'KhoMatKetNoi' not in r.text
-    assert khoa.khoa_cua_may(kg.k)
-    assert may.get('/api/kho/tom-tat').status_code == 200
-
-
-# ------------------------------------------------------------------------------------------------ NEW-3
-def test_danh_sach_dia_ban_loi_kho_khong_thanh_chua_chia_se(kg, may, monkeypatch):
-    """Thay test_t2_301_thanh_ben_bao_chua_duoc_chia_se_khi_kho_mat_ket_noi, test_t2_104_loi_liet_ke_dia_ban_khong_thanh_cau_chua_duoc_chia_se,
-    test_t2_104_da_co_dia_ban_loi_liet_ke_thi_bao_khong_chan_trang, test_t2_an_toan_kho_chua_duoc_chia_se_dia_ban_nao: lỗi mạng khi
-    liệt kê địa bàn báo đúng lỗi kho, không thành 'chưa được chia sẻ'; danh sách rỗng thật thì không có câu lỗi."""
-    def mat_mang():
-        raise KhoMatKetNoi('Drive không phản hồi sau 8 lần thử (ConnectionError)')
-    monkeypatch.setattr(kg.k, 'liet_ke_dia_ban', mat_mang)
-    kho_ui.lam_moi()
-    # đã có địa bàn t/p: báo lỗi kho, địa bàn đang làm vẫn ở ô, trang dữ liệu 502 (không 403)
-    d = may.get('/api/dia-ban/danh-sach').json()
-    assert 'Drive không phản hồi' in d['loi'] and d['chua_chia_se'] is False and d['tren_kho'] is True
-    assert [x['ma'] for x in d['ds']] == [DB]
-    r = may.get(SO)
-    assert r.status_code == 502 and r.json()['ma'] == 'loi_kho' and 'chưa được chia sẻ' not in r.json()['loi']
-    # máy chưa chọn địa bàn
-    monkeypatch.setattr(config, 'DIA_BAN', '')
-    d = may.c.get('/api/dia-ban/danh-sach', headers={'X-GTDD': '1'}).json()
-    assert 'Drive không phản hồi' in d['loi'] and d['chua_chia_se'] is False and d['ds'] == []
-    # rỗng thật: không câu lỗi, không lẫn với lỗi mạng
-    monkeypatch.setattr(kg.k, 'liet_ke_dia_ban', lambda: [])
-    kho_ui.lam_moi()
-    d = may.c.get('/api/dia-ban/danh-sach', headers={'X-GTDD': '1'}).json()
-    assert d['ds'] == [] and d['loi'] == '' and d['chua_chia_se'] is False
-    monkeypatch.setattr(config, 'DIA_BAN', DB)
-    d = may.get('/api/dia-ban/danh-sach').json()
-    assert d['chua_chia_se'] is True and d['loi'] == '' and [x['ma'] for x in d['ds']] == [DB]
 
 
 # ================================================================================================ NEW-4 bản chỉ Rà soát / chỉ Đổi tên
@@ -266,7 +65,7 @@ def test_ban_chi_ra_soat_nhan_dia_ban_chi_co_dot(dia_ban_tam, web_gia, runner_ta
     from ocr import review
     app, m, goc = _app_ban_rieng(monkeypatch, tmp_path, 'CHI_RA_SOAT', web_gia, runner_tam)
     try:
-        assert m.get('/api/kho/trang-thai').json()['che_do'] == 'local'
+        assert config.loi_kho_drive_da_go() == ''                  # bản một trang không xét KHO_BACKEND còn sót
         nc = m.lay_nc()
         assert nc['dia_ban'] is None and nc['co_o_thon'] is False
         assert m.get('/api/dia-ban/danh-sach').json()['ds'] == []
@@ -299,7 +98,7 @@ def test_ban_chi_doi_ten_khong_o_dia_ban_khong_o_thon(dia_ban_tam, web_gia, runn
     try:
         nc = m.lay_nc()
         assert nc['co_o_dia_ban'] is False and nc['co_o_thon'] is False and nc['dia_ban'] is None
-        assert m.get('/api/kho/trang-thai').json() == {'che_do': 'local', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False}
+        assert config.loi_kho_drive_da_go() == ''
     finally:
         app.state.dv.noi_bo.dung_het()
 
@@ -308,13 +107,13 @@ def test_ban_chi_doi_ten_khong_o_dia_ban_khong_o_thon(dia_ban_tam, web_gia, runn
 def test_nhac_doc_ban_do_xong_cau_va_han_30_phut(dv, may):
     """Thay test_app_bao_doc_ban_do_xong_o_trang_khac: Đọc bản đồ xong → câu kết quả đúng; xong quá 30 phút trước hoặc việc gần nhất
     không phải Đọc bản đồ thì không nhắc."""
-    from test_ban_do import LOG_DOC_KHO
+    from test_ban_do import LOG_DOC
     r = dv.viec.runner
     with r._lock:
         r.label, r.returncode, r._finished = 'Đọc bản đồ', 0, 3
         r.started_at, r.ended_at = datetime.now() - timedelta(minutes=6), datetime.now()
         r._lines.clear()
-        r._lines.extend(LOG_DOC_KHO.splitlines())
+        r._lines.extend(LOG_DOC.splitlines())
     assert may.get('/api/vo/doc-ban-do').json() == {'co': True, 'so_viec_xong': 3, 'muc': 'success',
                                                     'cau': 'Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo'}
     r.ended_at = datetime.now() - timedelta(hours=1)
@@ -426,7 +225,7 @@ def test_ket_qua_doc_nhieu_to_sap_theo_so_to_va_ten_bo_da_doc(hai_bo, may, dv, k
             'XONG: 3/3 tờ ghi vào x']
     ma = ''.join(f'print({json.dumps(x, ensure_ascii=False)})\n' for x in dong)
     dv.viec.chay(LOAI_DOC, NHAN_DOC, kich_ban('doc.py', ma), [], dia_ban=DB,
-                 du_lieu={'bo': 'truoc_quy_hoach', 'file': None, 'to_du_kien': [], 'kho': False})
+                 du_lieu={'bo': 'truoc_quy_hoach', 'file': None, 'to_du_kien': []})
     for _ in range(100):
         if not dv.viec.dang_chay():
             break

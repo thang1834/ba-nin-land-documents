@@ -1,7 +1,7 @@
 """API trang Chạy bước OCR (router api/routers/luong_ocr.py + api/chay_buoc.py + api/tai_len.py) — danh sách kiểm 03-chay-buoc.md "Bổ sung
 sau soát" mục D, nhãn [OCR] và [Chung], chế độ máy. Thay các test AppTest: test_ui_pages (theo đơn vị trên máy, tên đơn vị sai, Ép chạy lại
 một lần, khóa tải lên khi Bước 4 của đơn vị chạy, khóa nút khi không gọi được model), test_thon (cả xã), test_xuat_ho_so,
-test_rs_ddk_giao_dien, test_ocr_lai_chua_xong (câu đếm). Chế độ kho: tests/api/test_api_luong_kho.py."""
+test_rs_ddk_giao_dien, test_ocr_lai_chua_xong (câu đếm)."""
 
 import io
 import json

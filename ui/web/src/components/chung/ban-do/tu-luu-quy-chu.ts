@@ -12,11 +12,11 @@ import type { ThuocTinh } from './ban-do-leaflet'
 export interface GhiNen { cho: number; dang: string; loi: string; xong_luc: string }
 export interface O { chu: string; ghi_chu: string }
 export interface The {
-  ma: string; to: string; so_thua: unknown; trang_thai: string; tdp: string; che_do: 'may' | 'kho' | 'trung_tam'; chu_b1: string; sheet: string
+  ma: string; to: string; so_thua: unknown; trang_thai: string; tdp: string; che_do: 'may' | 'trung_tam'; chu_b1: string; sheet: string
   ly_do: '' | 'tdp_khac'; sua_luc: string; phien: string; o: O
   /** Thửa không có trong danh sách phân loại Bước 1: vẫn quy chủ được, tên chỉ để nhận diện (không vào danh sách — 18/11/2026). */
   ngoai_ds?: boolean
-  ban_ghi: Record<string, string> | null; ghi_nen: GhiNen | null
+  ghi_nen: GhiNen | null
   /** Máy chủ trung tâm: người sửa lần cuối trên máy chủ (giá trị đang hiện là của lần sửa đó). */
   sua_boi?: string
 }
@@ -79,13 +79,13 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
     dangLuu.value = true
     loiLuu.value = ''
     try {
-      const kq = await dich().luu({ so_to: t.to, ma: t.ma, gia_tri: gui, goc: t.o, ban_ghi_goc: t.ban_ghi,
+      const kq = await dich().luu({ so_to: t.to, ma: t.ma, gia_tri: gui, goc: t.o,
         ...(cachThe ? { cach: cachThe } : {}) })
       if (kq.thua) daLuu(t.ma, kq.thua)                     // bản đồ tô lại thửa vừa lưu, kể cả khi thẻ đã sang thửa khác
       if (khoa() !== k) return
       the.value = kq.the
       napO(gui, kq.the.o)
-      canhBao.value = kq.xung_dot.map(x => `Không lưu "${x.cot}": ${x.ly_do}` + (x.hien_tai !== undefined ? ` — trên kho giờ là "${x.hien_tai}"` : '')
+      canhBao.value = kq.xung_dot.map(x => `Không lưu "${x.cot}": ${x.ly_do}` + (x.hien_tai !== undefined ? ` — giờ là "${x.hien_tai}"` : '')
         + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
       if (kq.cau) thongBao(kq.cau, kq.xung_dot.length ? 'error' : 'success')
     } catch (e) {

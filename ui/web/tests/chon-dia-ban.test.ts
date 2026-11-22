@@ -17,13 +17,13 @@ const NC: NguCanh = { dia_ban: 'bac_ninh/cam_ly', ten_tinh: 'Bắc Ninh', ten_xa
 const db = (ma: string, ten_xa: string, cap_tinh: string, cap_xa: string) =>
   ({ ma, tinh: ma.split('/')[0], ten_tinh: 'Bắc Ninh', ten_xa, cap_tinh, cap_xa })
 const trang = (ma: string): Trang =>
-  ({ ma, tieu_de: ma, nhom: '', bieu_tuong: 'help', duong_dan: `/${ma}`, mac_dinh: false, can_dia_ban: true, can_kho: true })
+  ({ ma, tieu_de: ma, nhom: '', bieu_tuong: 'help', duong_dan: `/${ma}`, mac_dinh: false, can_dia_ban: true })
 
 async function dung(ds: ReturnType<typeof db>[], nc: NguCanh = NC, quanTri = false) {
   vi.spyOn(api, 'get').mockImplementation(((url: string) => Promise.resolve(
-    url.endsWith('/dia-ban/danh-sach') ? { ds, loi: '', chua_chia_se: false } : { lua_chon: ['An Đức', 'Hố Trúc'] })) as typeof api.get)
+    url.endsWith('/dia-ban/danh-sach') ? { ds } : { lua_chon: ['An Đức', 'Hố Trúc'] })) as typeof api.get)
   trangThai.nguCanh = nc
-  trangThai.khoiDong = { che_do_kho: 'local', trang: [trang('tien_do'), ...(quanTri ? [trang('quan_tri')] : [])] } as KhoiDong
+  trangThai.khoiDong = { trang: [trang('tien_do'), ...(quanTri ? [trang('quan_tri')] : [])] } as KhoiDong
   const w = mount(ChonDiaBan, { global: { plugins: [ui], stubs: { RouterLink: true } }, attachTo: document.body })
   await flushPromises()
   return w

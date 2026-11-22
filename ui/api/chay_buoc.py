@@ -2,30 +2,26 @@
 (phần "# Bổ sung sau soát" có hiệu lực cao hơn thân). Router của hai trang: api/routers/luong_excel.py, api/routers/luong_ocr.py — mỗi
 trang một tiền tố (/api/luong-excel, /api/luong-ocr), các tuyến chung dựng bằng gan_tuyen_chung(router, luong).
 
-Nghiệp vụ vẫn ở ui/core (commands.build_argv, tien_trinh, paths, kho_ui) — ở đây chỉ phần trước đây nằm lẫn trong ui/trang/chay_buoc.py:
+Nghiệp vụ vẫn ở ui/core (commands.build_argv, tien_trinh, paths) — ở đây chỉ phần trước đây nằm lẫn trong ui/trang/chay_buoc.py:
 - dung_p(): tham số trình duyệt gửi (TÊN file, mã phiên, chế độ, tùy chọn) → dict `p` cho commands.build_argv. MỌI định danh đối chiếu
   danh sách máy chủ tự liệt kê (file Excel của dau_vao/excel/, phiên, bảng rà soát, thôn); máy chủ tự kẹp / bỏ cờ mà Streamlit chỉ chặn
-  bằng ô bị ẩn (03 B.2–B.4: workers 1…số nhân, Kể cả hồ sơ đã làm chỉ chế độ máy, Ép chạy lại chỉ khi có kết quả để làm lại; Bước 5 trên
-  kho không xuất kèm hồ sơ); lệnh Bước 1 vừa xong lấy từ runner (không nhận từ trình duyệt);
+  bằng ô bị ẩn (03 B.2–B.4: workers 1…số nhân, Ép chạy lại chỉ khi có kết quả để làm lại); lệnh Bước 1 vừa xong lấy từ runner (không
+  nhận từ trình duyệt);
 - kiem_lenh(): lỗi dựng lệnh + cảnh báo (không trả argv — giao diện không hiện lệnh);
-- chay(): kiểm lại MỌI điều kiện lúc bấm (đang chạy việc → 423, lỗi dựng lệnh → 422, không gọi được model OCR → 422, chốt ghi đè Bước 1
-  trên kho → 409) rồi dv.viec.chay(...) với đường dẫn kết quả giữ ở máy chủ (mọi tab thấy đúng kết quả — 03 câu hỏi 1, T21);
+- chay(): kiểm lại MỌI điều kiện lúc bấm (đang chạy việc → 423, lỗi dựng lệnh → 422, không gọi được model OCR → 422) rồi
+  dv.viec.chay(...) với đường dẫn kết quả giữ ở máy chủ (mọi tab thấy đúng kết quả — 03 câu hỏi 1, T21);
 - ket_qua(): khung kết quả của việc gần nhất (đọc runner lúc gọi, không theo tab bấm).
-Chế độ kho: lỗi đọc danh sách của kho_ui (@_an_toan nuốt vào một biến chung) được bắt lại theo từng yêu cầu và trả `loi_kho` — không
-đổi thành câu "chưa có …" sai nguyên nhân (03 A.6, A.7, D.36).
 """
 
 import os
 from datetime import date
 from pathlib import Path
 from typing import Literal
-from urllib.parse import quote
 
 import config
 import da_lam
 from core import commands, paths, thong_bao, tien_trinh
 from fastapi import Depends
-from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from api import dinh_danh
@@ -76,34 +72,9 @@ class YeuCau(BaseModel):
     model_config = ConfigDict(extra='forbid')
     buoc: int
     tham_so: ThamSo = ThamSo()
-    da_thay_ghi_de: str | None = None         # Bước 1 trên kho: mã phiên mà lần kiểm lệnh trước đã hiện cảnh báo ghi đè (03 D.15)
 
 
 # ------------------------------------------------------------------------------------------------ đọc chung
-class LoiKho:
-    """Bắt lỗi kho của các lần đọc danh sách trong một yêu cầu (kho_ui._an_toan ghi câu vào biến chung rồi trả mặc định)."""
-
-    def __init__(self, nc):
-        self.tren = nc.tren_kho
-        self.cau = ''
-        if self.tren:
-            from core import kho_ui
-            kho_ui.xoa_loi()
-
-    def lay(self):
-        if self.tren and not self.cau:
-            from core import kho_ui
-            self.cau = kho_ui.loi_gan_nhat()
-        return self.cau
-
-
-def lam_moi_kho(nc, dv):
-    """Chế độ kho: việc vừa xong → bỏ đúng phần nhớ kho việc đó đổi, một lần cho cả tiến trình, TRƯỚC mọi lần đọc danh sách (03 D.26)."""
-    if nc.tren_kho:
-        from core import kho_ui
-        kho_ui.lam_moi_sau_viec(dv.viec.runner)
-
-
 def so_nhan():
     return max(1, os.cpu_count() or 1)
 
@@ -146,7 +117,7 @@ def ten_excel(raw):
     out = []
     for f in raw:
         f = Path(f)
-        ten = f.name + ('/' if paths.la_thu_muc(f) else '')
+        ten = f.name + ('/' if f.is_dir() else '')
         if sum(1 for x in raw if Path(x).name == f.name) > 1:
             ten = f'{f.parent.name}/{ten}'
         out.append({'ten': f.name, 'ten_hien': ten})
@@ -197,23 +168,11 @@ def phien_excel(ma):
     return ma
 
 
-def tinh_trang_dv(don_vi, loi_kho):
-    """paths.tinh_trang_don_vi; trên kho lỗi → None và câu lỗi vào loi_kho (03 A.7)."""
-    tt = paths.tinh_trang_don_vi(don_vi)
-    loi_kho.lay()
-    return tt
-
-
 def co_the_ep4(tt_dv, dots, ma_dot):
-    return bool(tt_dv and (tt_dv['da_ocr'] or (dots.get(ma_dot) or {}).get('ocr')))
+    return bool(tt_dv['da_ocr'] or (dots.get(ma_dot) or {}).get('ocr'))
 
 
 ho_so_ocr_lai_duoc = commands.ho_so_ocr_lai_duoc      # chung với máy chủ trung tâm (trung_tam/may_tho.tinh_trang_ocr)
-
-
-def ds_da_lam(nc):
-    """(DaLam | None, câu cảnh báo) — chỉ chế độ máy; kho không đọc danh sách này (03 D.33)."""
-    return (None, '') if nc.tren_kho else da_lam.hay_none()
 
 
 def dung_p(luong, buoc, ts, nc, dv):
@@ -261,18 +220,18 @@ def dung_p(luong, buoc, ts, nc, dv):
         p['engine'] = ts.engine                                                  # tesseract khi đang tắt: build_argv từ chối (D.34)
         if ts.ghi_de and co_the_ep4(tt_dv, dots, ma_dot):                       # 03 B.4 / D.13
             p['ghi_de'] = True
-        dl, _ = ds_da_lam(nc)
+        dl, _ = da_lam.hay_none()
         if ts.ke_ca_da_lam and dl is not None:                                   # 03 B.3 / D.33
             p['ke_ca_da_lam'] = True
         if ts.ocr_lai and not p.get('ghi_de'):                                   # OCR lại hồ sơ chọn (14/11/2026)
-            duoc = ho_so_ocr_lai_duoc(tt_dv or {}, ma_dot)
+            duoc = ho_so_ocr_lai_duoc(tt_dv, ma_dot)
             p['ocr_lai'] = list(dict.fromkeys([dinh_danh.trong_danh_sach(m, duoc, 'ocr_lai', khoa=config.khoa_ma_ho_so)
                                                for m in ts.ocr_lai[:500]]))
     elif buoc == 4 and ts.che_do4 == 'ddk' and not xa:
         ma_ddk = config.phien_ddk_cua(don_vi)
         p['don_vi'], p['batch_id'], p['loai'], p['engine'] = don_vi, ma_ddk, 'ddk', 'llm'
         tt_dk = paths.tinh_trang_ddk(don_vi)
-        if ts.ghi_de and tt_dk is not None and (tt_dk['da_ocr'] or (dots.get(ma_ddk) or {}).get('ocr')):
+        if ts.ghi_de and (tt_dk['da_ocr'] or (dots.get(ma_ddk) or {}).get('ocr')):
             p['ghi_de'] = True
     elif buoc == 4 and ts.che_do4 == 'tao_lai':
         co = [b for b, _ in paths.list_batches()]
@@ -297,9 +256,9 @@ def dung_p(luong, buoc, ts, nc, dv):
                 elif bang:
                     p['ra_soat'] = str(bang[0])
         p['tach_chua_dat'] = bool(ts.tach_chua_dat)
-        p['xuat_ho_so'] = None if nc.tren_kho else XUAT_HO_SO5[ts.xuat_ho_so]          # 03 D.20
-        p['pham_vi'] = ts.pham_vi5                                                       # sổ bàn giao (máy và kho)
-        p['thong_bao'] = bool(ts.thong_bao5) and not nc.tren_kho
+        p['xuat_ho_so'] = XUAT_HO_SO5[ts.xuat_ho_so]          # 03 D.20
+        p['pham_vi'] = ts.pham_vi5                            # sổ bàn giao
+        p['thong_bao'] = bool(ts.thong_bao5)
         if p['thong_bao']:
             p['tb_so_dau'] = ts.tb_so5
             if ts.tb_ngay5:
@@ -333,12 +292,10 @@ def khoa_tai_len(dv, dia_ban, don_vi):
 
 
 def kiem_lenh(luong, yc, nc, dv):
-    lam_moi_kho(nc, dv)
-    loi_kho = LoiKho(nc)
     p = dung_p(luong, yc.buoc, yc.tham_so, nc, dv)
     _, _, warns, loi = dung_lenh(yc.buoc, p)
     return {'loi': loi, 'canh_bao': warns, 'ghi_de_buoc1': any(GHI_DE_B1 in w for w in warns),
-            'kiem_ocr': yc.buoc == 4 and p.get('engine') == 'llm', 'loi_kho': loi_kho.lay()}
+            'kiem_ocr': yc.buoc == 4 and p.get('engine') == 'llm'}
 
 
 def ket_noi_ocr():
@@ -351,37 +308,21 @@ def ket_noi_ocr():
 def chay(luong, yc, nc, dv):
     """▶ Chạy: máy chủ tự dựng lệnh và kiểm lại mọi điều kiện lúc bấm (03 D.1, D.27); một việc một lúc → 423 (D.24)."""
     dv.viec.can_ranh()
-    lam_moi_kho(nc, dv)
     p = dung_p(luong, yc.buoc, yc.tham_so, nc, dv)
-    script, args, warns, loi = dung_lenh(yc.buoc, p)
+    script, args, _, loi = dung_lenh(yc.buoc, p)
     if loi:
         raise LoiApi(422, 'loi_lenh', loi)
     if yc.buoc == 4 and p.get('engine') == 'llm':
         kn = ket_noi_ocr()
         if not kn['ok']:
             raise LoiApi(422, 'khong_goi_duoc_ocr', kn['cau'])
-    if nc.tren_kho and yc.buoc == 1 and dinh_danh.nfc(yc.da_thay_ghi_de or '') != p['run_id']:     # run_id đã NFC (soát PR #145)
-        # Chốt kho (03 D.15, ui/trang/chay_buoc._ghi_de_buoc1_moi): trình duyệt chưa thấy cảnh báo ghi đè của phiên này → bỏ nhớ, hỏi thẳng
-        # kho; có kết quả (máy khác vừa chạy) → không chạy, trả cảnh báo để trang hiện; bấm lần nữa (kèm da_thay_ghi_de) mới chạy
-        moi = [w for w in warns if GHI_DE_B1 in w]
-        if not moi:
-            from core import kho_ui
-            kho_ui.quen_buoc1()
-            script, args, warns, loi = dung_lenh(1, p)
-            if loi:
-                raise LoiApi(422, 'loi_lenh', loi)
-            moi = [w for w in warns if GHI_DE_B1 in w]
-        if moi:
-            raise LoiApi(409, 'ghi_de_buoc1', moi[0] + ' (máy khác vừa chạy Bước 1) — chưa chạy; kiểm lại rồi bấm ▶ Chạy lần '
-                         'nữa nếu vẫn muốn ghi đè.', canh_bao=warns, phien=p['run_id'])
     du_lieu = {'luong': luong, 'buoc': yc.buoc, 'phien': p.get('run_id') or p.get('dot') or p.get('batch_id') or '',
-               'don_vi': p.get('don_vi') or '', 'qua_kho': nc.tren_kho, 'chi_tao_ra_soat': bool(p.get('chi_tao_ra_soat')),
-               'trang': TRANG[luong]}
+               'don_vi': p.get('don_vi') or '', 'chi_tao_ra_soat': bool(p.get('chi_tao_ra_soat')), 'trang': TRANG[luong]}
     if p.get('batch_ids'):
         du_lieu['phien'] = ', '.join(p['batch_ids'])
     kw = dict(du_lieu=du_lieu, dia_ban=nc.dia_ban, ket_qua_duong_dan=commands.ket_qua_duong_dan(yc.buoc, p))
     if p.get('don_vi') and p.get('loai') != 'ddk':
-        # Bước 4 OCR mới đọc dau_vao/ho_so_quet/<đơn vị>/ — 📎 đang tải vào đó (kho có thể đẩy vài phút) thì không chạy, kẻo OCR bộ hồ sơ dở
+        # Bước 4 OCR mới đọc dau_vao/ho_so_quet/<đơn vị>/ — 📎 đang tải vào đó thì không chạy, kẻo OCR bộ hồ sơ dở
         # (soát PR #145; chiều ngược lại: tai-len-ho-so → 423 khi Bước 0 / 4 của đơn vị đang chạy)
         with dv.khoa.giu(khoa_tai_len(dv, nc.dia_ban, p['don_vi']), cau=CAU_DANG_TAI.format(don_vi=p['don_vi'])):
             out = dv.viec.chay(LOAI, commands.nhan_buoc(yc.buoc, luong), script, args, **kw)
@@ -398,7 +339,7 @@ def trang_cua_viec(dv):
     """Mã trang của việc đang chạy / gần nhất — trường `trang` của /api/viec/trang-thai (12/11/2026: dấu hiệu việc đang chạy ở dải thu gọn
     của thanh bên bấm sang đúng trang; thông báo nổi "việc … xong" chỉ hiện khi đang ở trang khác). Cùng quy tắc với ket_qua(): một bước →
     trang Chạy bước của luồng; không phải bước → loại việc nếu là mã trang, không thì theo script (TRANG_CUA_VIEC). '' = chưa có việc,
-    hoặc không xác định được (Bước 0 kiểm cả hai luồng, Đẩy tiếp kết quả lên kho…)."""
+    hoặc không xác định được (Bước 0 kiểm cả hai luồng…)."""
     s = dv.viec.runner.status()
     if not s['label']:
         return ''
@@ -419,8 +360,8 @@ def _viec_cua_luong(dv, luong):
 
 def ket_qua(luong, nc, dv):
     """Khung kết quả lần chạy gần nhất (03 mục 3.10): việc của luồng này → xong / lỗi + đường dẫn kết quả (máy chủ giữ — mọi tab), dòng
-    thống kê, câu OCR theo đơn vị, bước kế; việc của luồng kia / không phải bước → câu trỏ trang. Không chạm Drive ngoài link / tên tải
-    về (nhớ 600 s) — SPA chỉ gọi khi mở trang và khi việc vừa xong (03 B.14)."""
+    thống kê, câu OCR theo đơn vị, bước kế; việc của luồng kia / không phải bước → câu trỏ trang. SPA chỉ gọi khi mở trang và khi việc vừa
+    xong (03 B.14)."""
     s, vt, cua = _viec_cua_luong(dv, luong)
     dang = dv.viec.dang_chay()
     if not s['label']:
@@ -432,7 +373,7 @@ def ket_qua(luong, nc, dv):
         goc = Path(str((s.get('argv') or [''])[0])).stem
         from api import trang as T
         trang = v.get('loai') if v.get('loai') in T.MA_TRANG else TRANG_CUA_VIEC.get(goc)   # trỏ đúng trang khởi chạy (03 câu hỏi 7)
-        return {**out, 'loai': 'khong_phai_buoc', 'day_tiep': goc == 'chay_tren_kho', 'trang': trang or ''}
+        return {**out, 'loai': 'khong_phai_buoc', 'trang': trang or ''}
     if not cua:
         return {**out, 'loai': 'luong_kia', 'trang': TRANG[vt[0]]}
     if dang:
@@ -442,26 +383,14 @@ def ket_qua(luong, nc, dv):
     tt = tien_trinh.tom_tat_log(dong)
     sc = vt[1]
     xong = s['returncode'] == 0
-    out.update(loai='cua_luong', buoc=sc, xong=xong, kho=nc.tren_kho)
+    out.update(loai='cua_luong', buoc=sc, xong=xong)
     if not xong:
         out['da_dung'] = bool(v.get('dung'))              # người dùng bấm ⏹ Dừng: khung ghi "đã dừng theo yêu cầu", không phải lỗi (12/11/2026)
         out['dong_loi'] =list(dict.fromkeys([c for c in map(thong_bao.dong_log, tt['loi']) if c]))
         return out
     kq = v.get('ket_qua_duong_dan') or ''                 # đường dẫn thật máy chủ giữ; ra giao diện qua paths.rel
     out['duong_dan'] = paths.rel(kq) if kq else ''
-    if nc.tren_kho:
-        from core import kho_ui
-        out['dong_thong_ke'] = [kho_ui.bo_vung_tam(ln) for ln in tt['ket_qua'][1:]]
-        if kq:
-            try:
-                lg = kho_ui.logic(kq)
-                out['duong_dan'] = lg
-                out['link'] = kho_ui.link(lg)
-                out['ten_tai_ve'] = kho_ui.tai_ve(lg)[0] if out['link'] else ''
-            except Exception:  # noqa: BLE001 — chỉ là nút mở / tải; lỗi kho báo ở chỗ khác
-                out['link'], out['ten_tai_ve'] = None, ''
-    else:
-        out['dong_thong_ke'] = list(tt['ket_qua'][1:])
+    out['dong_thong_ke'] = list(tt['ket_qua'][1:])
     chi_tao = '--chi-tao-ra-soat' in [str(a) for a in s.get('argv') or []] or bool((v.get('du_lieu') or {}).get('chi_tao_ra_soat'))
     out['chi_tao_ra_soat'] = chi_tao
     if sc == 4 and not chi_tao:
@@ -488,8 +417,6 @@ def _viec_xong_cua_luong(luong, dv):
 def mo_thu_muc(luong, nc, dv):
     """📂 Mở thư mục kết quả của việc gần nhất (đường dẫn máy chủ tự giữ — không nhận đường dẫn từ trình duyệt; 03 B.13 dùng
     paths.mo_thu_muc, thư mục không còn thì báo)."""
-    if nc.tren_kho:
-        raise LoiApi(409, 'chi_che_do_may', 'Kết quả nằm trên kho Drive — dùng Mở trên Drive / ⬇ Tải về.')
     kq = _viec_xong_cua_luong(luong, dv)
     p = Path(kq)
     p = p if p.is_dir() else p.parent
@@ -499,20 +426,8 @@ def mo_thu_muc(luong, nc, dv):
     return {'da_mo': paths.rel(p)}
 
 
-def tai_ve(luong, nc, dv):
-    """⬇ Tải về (chế độ kho): đọc thẳng kho lúc bấm vào RAM (file, hoặc thư mục nén zip) — kho_ui.tai_ve (03 D.44)."""
-    if not nc.tren_kho:
-        raise LoiApi(409, 'chi_che_do_kho', 'Chế độ máy: kết quả nằm trên máy — dùng 📂 Mở thư mục.')
-    kq = _viec_xong_cua_luong(luong, dv)
-    from core import kho_ui
-    ten, doc = kho_ui.tai_ve(kho_ui.logic(kq))
-    nd = doc()
-    kieu = 'application/zip' if ten.lower().endswith('.zip') else 'application/octet-stream'
-    return Response(nd, media_type=kieu, headers={'Content-Disposition': f"attachment; filename*=utf-8''{quote(ten)}"})
-
-
 def gan_tuyen_chung(router, luong):
-    """Tuyến giống nhau ở hai trang: kiểm lệnh, chạy, kết quả, mở thư mục, tải về."""
+    """Tuyến giống nhau ở hai trang: kiểm lệnh, chạy, kết quả, mở thư mục."""
 
     @router.post('/kiem-lenh')
     def _kiem_lenh(yc: YeuCau, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
@@ -530,16 +445,3 @@ def gan_tuyen_chung(router, luong):
     @router.post('/mo-thu-muc')
     def _mo_thu_muc(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
         return mo_thu_muc(luong, nc, dv)
-
-    @router.get('/tai-ve-ket-qua')
-    def _tai_ve(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-        return tai_ve(luong, nc, dv)
-
-    @router.post('/doc-lai-kho')
-    def _doc_lai_kho(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-        """↻ Đọc lại kho: bỏ nhớ danh sách của kho (nhớ 60 s) — chỉ chế độ kho; không ghi dữ liệu."""
-        if not nc.tren_kho:
-            raise LoiApi(409, 'chi_che_do_kho', 'Chế độ máy đọc thẳng đĩa mỗi lần — không có nhớ để đọc lại.')
-        from core import kho_ui
-        kho_ui.doc_lai()
-        return {'da_doc_lai': True}

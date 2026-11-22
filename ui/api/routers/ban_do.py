@@ -1,23 +1,21 @@
 """Trang Bản đồ — tab "Bản đồ": xem tờ + thẻ thửa + quy chủ (06-ban-do.md, phần A và B; "Bổ sung sau soát" mục D nhãn [BĐ], [chung]).
 
 Lõi dùng lại nguyên: ui/core/ban_do.py (BD: bộ, Bước 1, trạng thái + màu, ghép hai bộ, GeoJSON), scripts/quy_chu.py (QC: nhật ký
-ban_do/nhat_ky_quy_chu.xlsx + luồng ghi nền file phân loại Bước 1, chế độ máy), core/kho_ui (chế độ kho). Trang Streamlit tương ứng:
+ban_do/nhat_ky_quy_chu.xlsx + luồng ghi nền file phân loại Bước 1). Trang Streamlit tương ứng:
 ui/views/5_ban_do.py. Quản lý bản đồ (bộ, .dgn, đọc) là mục "Bộ bản đồ" của trang Quản trị từ 13/11/2026: quan_tri_ban_do.py (chỉ bản
 đầy đủ; bản phát hành chỉ có module này) — dùng chung các hàm đọc ở đây.
 
 - Tờ đang mở dựng từng tờ (GET /to); công tắc "Hiện tất cả tờ" xin lớp chính gọn của nhiều tờ một lần (GET /nhieu-to). Trình duyệt
   không tự tính trạng thái / màu / ghép hai bộ — luật ở BD, có test.
-- Nhớ đệm ở máy chủ (dv.nho) theo (file, mtime) / (ID Drive, phiên bản): tờ, từng file phân loại Bước 1 (khóa mtime qua QC.moc_doc: file
-  vừa do luồng quy chủ ghi không làm đọc lại), bản gộp theo TDP (đổi TDP không đọc lại file), nhật ký quy chủ, bảng cập nhật trên kho.
-- Quy chủ: chỉ ghi ô đã đổi so với giá trị lúc mở thẻ (so bằng T.chuan_so ở máy chủ). Máy: ô đổi mà giá trị hiện có (Bước 1 phủ nhật ký)
-  khác giá trị lúc mở thẻ → 409 du_lieu_doi, không ghi (tab / máy khác vừa sửa cùng ô); kho: giá trị kỳ vọng (BD.luu_cap_nhat_kho).
+- Nhớ đệm ở máy chủ (dv.nho) theo (file, mtime): tờ, từng file phân loại Bước 1 (khóa mtime qua QC.moc_doc: file
+  vừa do luồng quy chủ ghi không làm đọc lại), bản gộp theo TDP (đổi TDP không đọc lại file), nhật ký quy chủ.
+- Quy chủ: chỉ ghi ô đã đổi so với giá trị lúc mở thẻ (so bằng T.chuan_so ở máy chủ): ô đổi mà giá trị hiện có (Bước 1 phủ nhật ký)
+  khác giá trị lúc mở thẻ → 409 du_lieu_doi, không ghi (tab / máy khác vừa sửa cùng ô).
 """
 
-import io
 import json
 import re
 import threading
-import time
 import zipfile
 
 import config
@@ -39,7 +37,6 @@ router = APIRouter(prefix='/api/ban-do', tags=['ban-do'])
 NHAN_DOC = 'Đọc bản đồ'                 # nhãn việc của runner (trang khác / thanh bên nhận ra việc của trang này theo nhãn)
 LOAI_DOC = 'doc_ban_do'
 NHO_TO = 40                             # số tờ giữ trong nhớ (mỗi tờ ~150–650 KB JSON)
-NHO_CN_KHO_GIAY = 20                    # thông tin bảng CAP_NHAT_THUA trên kho: hỏi lại sau ngần này giây (như _tep_cap_nhat ttl=20)
 MUC_QUAN_TRI = 'trang Quản trị, mục Bộ bản đồ'      # nơi quản lý bộ / .dgn / đọc (chỉ quản trị viên — bản phát hành không có trang này)
 DOC_LAI = f'quản trị viên đọc lại file .dgn của tờ ở {MUC_QUAN_TRI} (chọn file → Đọc lại)'
 LOI_DOC_FILE = (ValueError, OSError, zipfile.BadZipFile, KeyError)
@@ -100,21 +97,6 @@ def bo_nho(dv, *nhom):
             dv.nho.pop(x, None)
 
 
-def nho_lay(dv, k, mac_dinh=None):
-    with _KHOA_NHO:
-        return dv.nho.get(k, mac_dinh)
-
-
-def nho_dat(dv, k, v):
-    with _KHOA_NHO:
-        dv.nho[k] = v
-
-
-def nho_xoa(dv, k):
-    with _KHOA_NHO:
-        dv.nho.pop(k, None)
-
-
 _RE_DUONG_DAN = re.compile(r"'?(?:[A-Za-z]:[\\/]|\\\\|/)[^'\n]*?([^\\/'\n]+)'?(?=[\s:;,)]|$)")
 _RE_WINERR = re.compile(r'\[(?:WinError|Errno) \d+\]\s*')
 
@@ -127,16 +109,6 @@ def ghi_nen():
         loi = _RE_DUONG_DAN.sub(lambda m: m[1], _RE_WINERR.sub('', tt['loi']))
         tt['loi'] = thong_bao.cau_loi(loi)
     return tt
-
-
-def _kho_ui():
-    from core import kho_ui
-    return kho_ui
-
-
-def _khoi_loi():
-    from kho.loi import KhoLoi
-    return KhoLoi
 
 
 # ------------------------------------------------------------------------------------------------ bộ, tờ
@@ -208,18 +180,7 @@ def dang_doc(dv):
 
 
 def nap_to(dv, nc, so_to, ma_bo):
-    """JSON tờ của một bộ (nhớ theo file + mtime / ID + phiên bản). Đọc lỗi → tờ rỗng mang 'loi' (câu báo, không traceback)."""
-    if nc.tren_kho:
-        kho_ui, KhoLoi = _kho_ui(), _khoi_loi()
-        try:
-            t = kho_ui.tep_to(so_to, ma_bo)
-            if t is None:
-                return {'to': so_to, 'thua': [], 'loi': 'không có trên kho'}
-            return nho(dv, 'bd_to_kho', (t.id, t.phien_ban), lambda: kho_ui.doc_json(t.id), NHO_TO)
-        except KhoLoi as e:
-            return {'to': so_to, 'thua': [], 'loi': f'không đọc được trên kho ({thong_bao.cau_loi(e)})'}
-        except ValueError as e:
-            return {'to': so_to, 'thua': [], 'loi': f'không đọc được JSON tờ trên kho ({thong_bao.cau_loi(e)}) — {DOC_LAI}'}
+    """JSON tờ của một bộ (nhớ theo file + mtime). Đọc lỗi → tờ rỗng mang 'loi' (câu báo, không traceback)."""
     p = thu_muc_bo(nc, ma_bo)['JSON'] / f'{so_to}.json'
     try:
         st = p.stat()
@@ -229,43 +190,29 @@ def nap_to(dv, nc, so_to, ma_bo):
 
 
 def khoa_file_to(nc, so_to, ma_bo):
-    """Phiên bản file tờ như khóa nhớ của nap_to: máy (đường dẫn, mtime, cỡ), kho (ID, phiên bản); None = không có / đọc lỗi."""
+    """Phiên bản file tờ như khóa nhớ của nap_to (đường dẫn, mtime, cỡ); None = không có / đọc lỗi."""
     try:
-        if nc.tren_kho:
-            t = _kho_ui().tep_to(so_to, ma_bo)
-            return ('kho', t.id, t.phien_ban) if t is not None else None
         p = thu_muc_bo(nc, ma_bo)['JSON'] / f'{so_to}.json'
         st = p.stat()
         return (str(p), st.st_mtime_ns, st.st_size)
-    except (OSError, _khoi_loi()):
+    except OSError:
         return None
 
 
-# ------------------------------------------------------------------------------------------------ Bước 1 + quy chủ / bảng cập nhật
+# ------------------------------------------------------------------------------------------------ Bước 1 + quy chủ
 def nap_gd1(dv, nc, tdp_chon):
-    """(gd1 gộp theo TDP, {TDP: phiên Bước 1 mới nhất}, câu lỗi). Đọc từng file nhớ theo file + mốc (máy: QC.moc_doc — file vừa do
+    """(gd1 gộp theo TDP, {TDP: phiên Bước 1 mới nhất}, câu lỗi). Đọc từng file nhớ theo file + mốc (QC.moc_doc — file vừa do
     luồng quy chủ ghi thì giữ bản đã đọc, trang phủ nhật ký lên), gộp nhớ theo TDP đang chọn: đổi TDP không đọc lại file nào."""
     dot_theo_tdp = {tdp: ds[0] for tdp, ds in paths.list_tdp(ca_chua_gan=True).items()}
     if not dot_theo_tdp:
         return {}, {}, ''
     ds, khoa = [], []
     try:
-        if nc.tren_kho:
-            kho_ui = _kho_ui()
-            for tdp, m in dot_theo_tdp.items():
-                t = kho_ui.tep_phan_loai(m)
-                if t:
-                    k = (t.id, t.phien_ban, t.kieu)
-                    ds.append((tdp, nho(dv, 'bd_gd1_kho', k, lambda t=t: BD.nap_gd1(io.BytesIO(kho_ui.doc_bang(t.id, t.kieu))), 40)))
-                    khoa.append((tdp, *k))
-        else:
-            for tdp, m in dot_theo_tdp.items():
-                p = BD.duong_dan_gd1(m)
-                moc = QC.moc_doc(p, p.stat().st_mtime)
-                ds.append((tdp, nho(dv, 'bd_gd1', (str(p), moc), lambda p=p: BD.nap_gd1(p), 40)))
-                khoa.append((tdp, str(p), moc))
-    except _khoi_loi() as e:
-        return {}, dot_theo_tdp, f'Không đọc được kết quả Bước 1 trên kho: {thong_bao.cau_loi(e)}'
+        for tdp, m in dot_theo_tdp.items():
+            p = BD.duong_dan_gd1(m)
+            moc = QC.moc_doc(p, p.stat().st_mtime)
+            ds.append((tdp, nho(dv, 'bd_gd1', (str(p), moc), lambda p=p: BD.nap_gd1(p), 40)))
+            khoa.append((tdp, str(p), moc))
     except LOI_DOC_FILE as e:
         return {}, dot_theo_tdp, f'Không đọc được kết quả Bước 1: {thong_bao.cau_loi(e)}'
     gd1 = nho(dv, 'bd_gop', (nc.dia_ban, tdp_chon, tuple(khoa)), lambda: BD.gop_gd1_theo_tdp(ds, tdp_chon), 4)
@@ -273,7 +220,7 @@ def nap_gd1(dv, nc, tdp_chon):
 
 
 def _nhat_ky(dv, nc):
-    """Nhật ký quy chủ (chế độ máy) → (giá trị mới nhất theo thửa của danh sách phân loại — QC.moi_nhat, mọi TDP; tên của thửa ngoài
+    """Nhật ký quy chủ → (giá trị mới nhất theo thửa của danh sách phân loại — QC.moi_nhat, mọi TDP; tên của thửa ngoài
     danh sách — QC.ngoai_danh_sach); hỏng → 422 câu nêu file."""
     p = nc.dd['BAN_DO_NHAT_KY']
     moc = p.stat().st_mtime_ns if p.exists() else 0
@@ -288,56 +235,20 @@ def _nhat_ky(dv, nc):
 
 
 def nap_nhat_ky(dv, nc):
-    """Nhật ký quy chủ (chế độ máy) → giá trị mới nhất theo thửa (QC.moi_nhat, mọi TDP — không gồm thửa ngoài danh sách phân loại)."""
+    """Nhật ký quy chủ → giá trị mới nhất theo thửa (QC.moi_nhat, mọi TDP — không gồm thửa ngoài danh sách phân loại)."""
     return _nhat_ky(dv, nc)[0]
 
 
-def ket_noi_kho(dv):
-    kho_ui = _kho_ui()
-    return nho(dv, 'bd_ket_noi', (kho_ui.moc_dang_nhap(),), BD.ket_noi_kho, 1)
-
-
-def nap_cap_nhat_kho(dv, nc, lam_moi=False):
-    """(TepKho bảng CAP_NHAT_THUA hoặc None, {mã: bản ghi}) — thông tin bảng hỏi lại sau 20 giây; bảng nhớ theo ID + phiên bản; thửa tab
-    / tiến trình này vừa lưu phủ lên (khỏi đọc lại cả bảng sau mỗi ô — mỗi ô giữ 2 đọc + 2 ghi Sheets). Lỗi kho → 502 câu nguyên văn."""
-    try:
-        k, b = ket_noi_kho(dv)
-        khoa_tt = ('bd_tep_cn', nc.dia_ban)
-        luc, t = nho_lay(dv, khoa_tt, (0.0, None))
-        if lam_moi or time.monotonic() - luc > NHO_CN_KHO_GIAY:
-            t = k.thong_tin(BD.cap_nhat_tren_kho(nc.dia_ban))
-            nho_dat(dv, khoa_tt, (time.monotonic(), t))
-        if t is None:
-            return None, {}
-        cn = nho(dv, 'bd_cn_kho', (t.id, t.phien_ban), lambda: BD.nap_cap_nhat_kho(b, t.id), 2)
-    except _khoi_loi() as e:
-        raise LoiApi(502, 'loi_kho', f'Không đọc được bảng cập nhật trên kho: {thong_bao.cau_loi(e)}') from None
-    vua = nho_lay(dv, ('bd_vua_luu', nc.dia_ban))
-    if vua and vua[0] == (t.id, t.phien_ban):
-        cn = {**cn, **vua[1]}
-    return t, cn
-
-
 def du_lieu(dv, nc):
-    """Mọi thứ cần để ghép tờ / Cần quy chủ / thẻ: {'tdp', 'gd1' (máy: đã phủ nhật ký), 'dot', 'cap_nhat' (máy: kèm tên của thửa ngoài
-    danh sách phân loại — BD.cap_nhat_may), 'moi_nk' (máy), 'ngoai' (máy: QC.ngoai_danh_sach), 'loi_gd1', 't_cn' (kho), 'moc'}. Lỗi đọc nhật ký / bảng cập nhật → LoiApi (tab Bản đồ dừng ở khung đỏ, tab Quản lý vẫn dùng — D.46).
-    'moc': phiên bản dữ liệu ghép (cung_moc) — chính các đối tượng trong nhớ đệm (Bước 1 gộp, nhật ký / mục "vừa lưu" của kho) cùng TDP,
-    loi_gd1, bảng cập nhật trên kho: đọc lại / lưu quy chủ là đối tượng mới, bản gọn của lớp tất cả tờ tính lại."""
+    """Mọi thứ cần để ghép tờ / Cần quy chủ / thẻ: {'tdp', 'gd1' (đã phủ nhật ký), 'dot', 'cap_nhat' (kèm tên của thửa ngoài danh sách
+    phân loại — BD.cap_nhat_may), 'moi_nk', 'ngoai' (QC.ngoai_danh_sach), 'loi_gd1', 'moc'}. Lỗi đọc nhật ký → LoiApi (tab Bản đồ dừng ở khung đỏ, tab Quản lý vẫn dùng — D.46).
+    'moc': phiên bản dữ liệu ghép (cung_moc) — chính các đối tượng trong nhớ đệm (Bước 1 gộp, nhật ký) cùng TDP, loi_gd1: đọc lại / lưu
+    quy chủ là đối tượng mới, bản gọn của lớp tất cả tờ tính lại."""
     tdp = paths.tdp_loc()
     gd1, dot, loi = nap_gd1(dv, nc, tdp)
-    out = {'tdp': tdp, 'dot': dot, 'loi_gd1': loi, 'moi_nk': None, 'ngoai': {}, 't_cn': None}
-    if nc.tren_kho:
-        out['t_cn'], out['cap_nhat'] = nap_cap_nhat_kho(dv, nc)
-        out['gd1'] = gd1
-        t = out['t_cn']
-        out['moc'] = (gd1, nho_lay(dv, ('bd_vua_luu', nc.dia_ban)), tdp, loi, (t.id, t.phien_ban) if t is not None else None)
-    else:
-        moi, ngoai = _nhat_ky(dv, nc)
-        out['moi_nk'], out['ngoai'] = moi, ngoai
-        out['gd1'] = BD.phu_nhat_ky(gd1, moi)
-        out['cap_nhat'] = BD.cap_nhat_may(moi, ngoai, gd1)
-        out['moc'] = (gd1, moi, tdp, loi)
-    return out
+    moi, ngoai = _nhat_ky(dv, nc)
+    return {'tdp': tdp, 'dot': dot, 'loi_gd1': loi, 'moi_nk': moi, 'ngoai': ngoai, 'gd1': BD.phu_nhat_ky(gd1, moi),
+            'cap_nhat': BD.cap_nhat_may(moi, ngoai, gd1), 'moc': (gd1, moi, tdp, loi)}
 
 
 def cung_moc(a, b):
@@ -354,27 +265,19 @@ def ds_to(bo, theo_bo):
 
 @router.get('/tong-quan')
 def tong_quan(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Mở trang: chế độ, bố cục phẳng (máy), bộ + số tờ, danh sách tờ (hợp mọi bộ, nhãn), TDP lọc, có Bước 1, đang đọc, máy đọc .dgn được
-    không, gợi ý bộ kế tiếp. Không ghi dữ liệu (chế độ kho: bỏ nhớ danh sách kho khi việc Đọc bản đồ vừa xong — như app.py mỗi lượt)."""
+    """Mở trang: bố cục phẳng, bộ + số tờ, danh sách tờ (hợp mọi bộ, nhãn), TDP lọc, có Bước 1, đang đọc, máy đọc .dgn được
+    không, gợi ý bộ kế tiếp. Không ghi dữ liệu."""
     from ban_do import doc_dgn
     doc_duoc, ly_do = doc_dgn.co_the_doc()
-    out = {'dia_ban': nc.dia_ban, 'che_do': 'kho' if nc.tren_kho else 'may', 'doc_duoc': doc_duoc, 'ly_do_khong_doc': ly_do,
-           'phang': None, 'loi_kho': '', 'dang_doc': dang_doc(dv), 'so_viec_xong': dv.viec.runner.finished_count()}
-    if nc.tren_kho:
-        kho_ui = _kho_ui()
-        kho_ui.xoa_loi()
-        kho_ui.lam_moi_sau_viec(dv.viec.runner)
-    else:
-        dd = {k: nc.dd[k] for k in ('INPUT_BAN_DO', 'BAN_DO_DIR', 'BAN_DO_BO')}
-        ph = _cct().bo_ban_do_phang(dd)
-        if ph:
-            ma, ten = config.bo_ban_do_mac_dinh(nc.dia_ban, root=dv.root)
-            out['phang'] = {'so_dgn': len(ph['dgn']), 'so_to': len(ph['json']), 'ma_bo': ma, 'ten_bo': ten,
-                            'thu_muc': f'{paths.rel(nc.dd["INPUT_BAN_DO"])}\\{ma}, {paths.rel(nc.dd["BAN_DO_DIR"])}\\{ma}'}
-            return out
+    out = {'dia_ban': nc.dia_ban, 'che_do': 'may', 'doc_duoc': doc_duoc, 'ly_do_khong_doc': ly_do, 'phang': None, 'dang_doc': dang_doc(dv), 'so_viec_xong': dv.viec.runner.finished_count()}
+    dd = {k: nc.dd[k] for k in ('INPUT_BAN_DO', 'BAN_DO_DIR', 'BAN_DO_BO')}
+    ph = _cct().bo_ban_do_phang(dd)
+    if ph:
+        ma, ten = config.bo_ban_do_mac_dinh(nc.dia_ban, root=dv.root)
+        out['phang'] = {'so_dgn': len(ph['dgn']), 'so_to': len(ph['json']), 'ma_bo': ma, 'ten_bo': ten,
+                        'thu_muc': f'{paths.rel(nc.dd["INPUT_BAN_DO"])}\\{ma}, {paths.rel(nc.dd["BAN_DO_DIR"])}\\{ma}'}
+        return out
     bo = cac_bo()
-    if nc.tren_kho:
-        out['loi_kho'] = _kho_ui().loi_gan_nhat()
     theo_bo = to_theo_bo(bo)
     tdp = paths.tdp_loc()
     co_b1 = bool(paths.list_tdp(ca_chua_gan=True))
@@ -401,7 +304,7 @@ def tong_quan(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
         # ô Phạm vi của công tắc Hiện tất cả tờ (14/11/2026): tờ 2 cấp của từng thôn (thon.json "to_ban_do", trang Quản trị mục Tờ bản đồ)
         'to_thon': [{'ten': t, 'to': ds} for t, ds in config.doc_to_thon(nc.dd['THON_PATH']).items()],
         'goi_y_bo': {'ten': goi_y_ten, 'mau': config.BAN_DO_BO_MAU[len(bo['bo']) % len(config.BAN_DO_BO_MAU)]},
-        'thu_muc_dgn_chinh': paths.rel(thu_muc_bo(nc, bo['chinh'])['DGN']) if bo['chinh'] and not nc.tren_kho else '',
+        'thu_muc_dgn_chinh': paths.rel(thu_muc_bo(nc, bo['chinh'])['DGN']) if bo['chinh'] else '',
     })
     return out
 
@@ -475,7 +378,7 @@ NHO_GON_TOI_DA = 2000                   # số bản gọn giữ trong một l�
 
 def lua_gon(dv, nc, dl):
     """Lứa nhớ bản gọn của lớp tất cả tờ (14/11/2026, người dùng: "mỗi lần f5 thì load lâu"): {'moc', 'to': {khóa: bytes JSON một tờ}}
-    theo địa bàn. Dữ liệu ghép đổi (Bước 1, nhật ký quy chủ, bảng cập nhật trên kho, TDP — dl['moc']) → bỏ cả lứa, khỏi giữ bản cũ."""
+    theo địa bàn. Dữ liệu ghép đổi (Bước 1, nhật ký quy chủ, TDP — dl['moc']) → bỏ cả lứa, khỏi giữ bản cũ."""
     k = ('bd_gon', nc.dia_ban)
     with _KHOA_NHO:
         g = dv.nho.get(k)
@@ -551,34 +454,19 @@ def _tim_thua(dv, nc, bo, so_to, ma, cach=''):
     return {**tj, 'ma_bo': chinh}, t
 
 
-def _o_kho(cn, chu_b1):
-    """Giá trị khởi tạo các cột của bảng cập nhật (kho): bản ghi, chưa có thì tên chủ Bước 1 điền sẵn; giá trị danh mục lạ → trống
-    (V:1670–1679)."""
-    goc = cn if cn else {'Chủ sử dụng xác minh': chu_b1}
-    kt = {c: BD.T.chuan_so(goc.get(c, '')) for c in BD.CAP_NHAT_SUA}
-    for c, ds in BD.DROPDOWNS.items():
-        if kt[c] not in ds:
-            kt[c] = ''
-    return kt
-
-
 def _the(dv, nc, bo, dl, tj, t):
     """Dữ liệu tab Quy chủ của một thửa bộ chính (giá trị khởi tạo ô = giá trị lúc mở thẻ). 'ngoai_ds': thửa không có trong danh sách
-    phân loại Bước 1 — vẫn quy chủ được (18/11/2026) nhưng tên chỉ để nhận diện: máy ghi nhật ký với Sheet = QC.NGOAI_DS, không ghi file
-    phân loại; kho ghi CAP_NHAT_THUA như mọi thửa."""
+    phân loại Bước 1 — vẫn quy chủ được (18/11/2026) nhưng tên chỉ để nhận diện: ghi nhật ký với Sheet = QC.NGOAI_DS, không ghi file
+    phân loại."""
     ma = BD.ma_to_thua(tj['to'], t['so_thua'])
     g = BD.ghep({'to': tj['to'], 'thua': [t]}, dl['gd1'], dl['cap_nhat'], dl['tdp'])[0]
     r = dl['gd1'].get(ma)
     cn = dl['cap_nhat'].get(ma) or {}
-    out = {'ma': ma, 'to': str(tj['to']), 'so_thua': t['so_thua'], 'trang_thai': g['trang_thai'], 'tdp': g['tdp'], 'che_do': 'kho' if nc.tren_kho else 'may',
+    out = {'ma': ma, 'to': str(tj['to']), 'so_thua': t['so_thua'], 'trang_thai': g['trang_thai'], 'tdp': g['tdp'], 'che_do': 'may',
            'chu_b1': g['chu_gd1'], 'sheet': g['sheet_nguon'], 'ly_do': '', 'sua_luc': cn.get('Cập nhật lúc', ''), 'phien': '',
-           'o': {'chu': '', 'ghi_chu': ''}, 'ban_ghi': None, 'ghi_nen': None, 'ngoai_ds': r is None}
+           'o': {'chu': '', 'ghi_chu': ''}, 'ghi_nen': None, 'ngoai_ds': r is None}
     if g['trang_thai'] == 'TDP khác':
         out['ly_do'] = 'tdp_khac'
-    elif nc.tren_kho:
-        kt = _o_kho(cn, g['chu_gd1'])
-        out['o'] = {'chu': kt['Chủ sử dụng xác minh'], 'ghi_chu': kt['Ghi chú']}
-        out['ban_ghi'] = {c: BD.T.chuan_so(cn.get(c, '')) for c in BD.CAP_NHAT_SUA}
     elif r is None:
         n = dl['ngoai'].get(ma) or {}
         out['o'] = {k: BD.T.chuan_so(n.get(c)) for k, c in COT_MAY.items()}
@@ -592,8 +480,7 @@ def _the(dv, nc, bo, dl, tj, t):
 @router.get('/thua')
 def the_thua(so_to: str = Query(...), ma: str = Query(...), cach: str = Query(''), nc: NC = Depends(nc_doc()),
              dv: DichVu = Depends(dich_vu)):
-    """Mở tab Quy chủ của thẻ thửa: giá trị khởi tạo các ô (máy: cột Tên chủ / Ghi chú của file phân loại đã phủ nhật ký; kho: bản ghi
-    CAP_NHAT_THUA, chưa có thì tên chủ Bước 1), lý do không sửa được, sheet / phiên, giờ sửa cuối, trạng thái ghi nền. Không ghi gì.
+    """Mở tab Quy chủ của thẻ thửa: giá trị khởi tạo các ô (cột Tên chủ / Ghi chú của file phân loại đã phủ nhật ký), lý do không sửa được, sheet / phiên, giờ sửa cuối, trạng thái ghi nền. Không ghi gì.
     cach=hai_cap: so_to là tờ 2 cấp (_tim_thua)."""
     bo = cac_bo()
     tj, t = _tim_thua(dv, nc, bo, so_to, ma, cach)
@@ -602,7 +489,7 @@ def the_thua(so_to: str = Query(...), ma: str = Query(...), cach: str = Query(''
 
 @router.get('/quy-chu/ghi-nen')
 def trang_thai_ghi_nen(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Hàng chờ ghi nền file phân loại (chế độ máy): {cho, dang, loi, xong_luc}."""
+    """Hàng chờ ghi nền file phân loại: {cho, dang, loi, xong_luc}."""
     return ghi_nen()
 
 
@@ -611,7 +498,6 @@ class QuyChu(BaseModel):
     ma: str
     gia_tri: dict[str, str]                 # {'chu': …, 'ghi_chu': …} — ô đang có trên thẻ
     goc: dict[str, str]                     # giá trị các ô lúc mở thẻ (lần nạp gần nhất)
-    ban_ghi_goc: dict[str, str] | None = None   # kho: bản ghi CAP_NHAT_THUA lúc mở thẻ (kỳ vọng cho ô đã đổi)
     cach: str = ''                          # 'hai_cap': so_to là tờ 2 cấp (cách xem tờ 2 cấp); '' = tờ của bộ chính
 
 
@@ -628,10 +514,10 @@ def _props(dl, tj, t, bo):
 
 @router.put('/quy-chu')
 def quy_chu(than: QuyChu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Tự lưu một ô quy chủ (không có nút Lưu): chỉ ô đổi so với lúc mở thẻ (so bằng T.chuan_so). Máy: mỗi ô đổi một dòng nhật ký rồi
+    """Tự lưu một ô quy chủ (không có nút Lưu): chỉ ô đổi so với lúc mở thẻ (so bằng T.chuan_so): mỗi ô đổi một dòng nhật ký rồi
     xếp ghi nền file phân loại (phiên Bước 1 mới nhất của TDP của thửa); ô đổi mà giá trị hiện có khác lúc mở thẻ → 409 du_lieu_doi, không
-    ghi. Kho: ghi CAP_NHAT_THUA kèm giá trị kỳ vọng, ô người khác vừa sửa không bị đè (xung_dot). Hai tab lưu hai thửa: lần lượt.
-    Thửa không có trong danh sách phân loại (the['ngoai_ds'], 18/11/2026): máy chỉ ghi nhật ký với Sheet = QC.NGOAI_DS (tên để nhận diện,
+    ghi. Hai tab lưu hai thửa: lần lượt.
+    Thửa không có trong danh sách phân loại (the['ngoai_ds'], 18/11/2026): chỉ ghi nhật ký với Sheet = QC.NGOAI_DS (tên để nhận diện,
     không vào file phân loại / Cần quy chủ / Tiến độ)."""
     for k in (*than.gia_tri, *than.goc):
         if k not in O:
@@ -641,7 +527,6 @@ def quy_chu(than: QuyChu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_
         tj, t = _tim_thua(dv, nc, bo, than.so_to, than.ma, than.cach)
         dl = du_lieu(dv, nc)
         the = _the(dv, nc, bo, dl, tj, t)
-        ma = the['ma']
         if the['ly_do'] == 'tdp_khac':
             raise LoiApi(422, 'khong_sua_duoc', f'Thửa thuộc TDP {the["tdp"]} — ngoài phạm vi đang làm. Đổi Thôn / TDP ở ô Địa bàn làm việc đầu trang để cập nhật.')
         moi = {k: BD.T.chuan_so(v) for k, v in than.gia_tri.items()}
@@ -649,8 +534,6 @@ def quy_chu(than: QuyChu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_
         doi = [k for k in O if k in moi and moi[k] != goc[k]]
         if not doi:
             return {'da_luu': [], 'cau': '', 'the': the, 'thua': None, 'xung_dot': []}
-        if nc.tren_kho:
-            return _luu_kho(dv, nc, bo, dl, tj, t, the, moi, doi, than.ban_ghi_goc or {})
         return _luu_may(dv, nc, bo, dl, tj, t, the, moi, goc, doi)
 
 
@@ -682,44 +565,6 @@ def _luu_may(dv, nc, bo, dl, tj, t, the, moi, goc, doi):
     return {'da_luu': [O[k] for k in doi], 'cau': cau, 'the': the2, 'thua': _props(dl2, tj, t, bo), 'xung_dot': []}
 
 
-def _luu_kho(dv, nc, bo, dl, tj, t, the, moi, doi, ban_ghi_goc):
-    ma = the['ma']
-    cn = dl['cap_nhat'].get(ma) or {}
-    kt = _o_kho(cn, the['chu_b1'])                       # ô không đổi / không hiện: giá trị mới nhất
-    ghi = {c: (moi[k] if k in doi else kt[c]) for k, c in O.items()}
-    ghi = {**{c: kt[c] for c in BD.CAP_NHAT_SUA}, **ghi}
-    if not BD.T.chuan_so(ghi['Chủ sử dụng xác minh']) and ghi['Xác minh chủ'] == 'Đã xác minh':
-        ghi['Xác minh chủ'] = ''                          # xóa tên chủ của thửa đã xác minh: bỏ luôn xác minh (V:1696–1697)
-    loi = BD.kiem_cap_nhat(ghi)
-    if loi:
-        raise LoiApi(422, 'du_lieu_sai', '; '.join(e + ' — chưa lưu.' for e in loi))
-    ky_vong = {**cn, **{O[k]: BD.T.chuan_so((ban_ghi_goc or {}).get(O[k], '')) for k in doi}}
-    try:
-        k_kho, b_kho = ket_noi_kho(dv)
-        rec, kq = BD.luu_cap_nhat_kho(k_kho, b_kho, nc.dia_ban, ma, tj['to'], t['so_thua'], ghi, ky_vong, t=dl['t_cn'])
-    except OSError as e:
-        raise LoiApi(500, 'khong_ghi_duoc', f'Không ghi được bảng cập nhật: {thong_bao.cau_loi(e)} — giá trị vẫn còn trong ô, sửa lại ô '
-                     'để lưu lại.') from None
-    except _khoi_loi() as e:
-        raise LoiApi(502, 'loi_kho', f'Không lưu được lên kho: {thong_bao.cau_loi(e)} (giá trị vẫn còn trong ô)') from None
-    t_cn = dl['t_cn']
-    if t_cn and not kq.xung_dot:                          # ghi đủ: phủ bản vừa lưu, không đọc lại cả bảng
-        moc = (t_cn.id, t_cn.phien_ban)
-        with _KHOA_NHO:
-            cu = dv.nho.get(('bd_vua_luu', nc.dia_ban))
-            dv.nho[('bd_vua_luu', nc.dia_ban)] = (moc, {**(cu[1] if cu and cu[0] == moc else {}), ma: rec})
-        dl['cap_nhat'] = {**dl['cap_nhat'], ma: rec}
-    else:                                                 # bảng vừa tạo / có ô không ghi được → đọc lại
-        nho_xoa(dv, ('bd_tep_cn', nc.dia_ban))
-        bo_nho(dv, 'bd_cn_kho')
-        dl = du_lieu(dv, nc)
-    xd = [{'cot': x.get('cot', ''), 'ly_do': x.get('ly_do', ''), **({'hien_tai': x['hien_tai']} if 'hien_tai' in x else {})}
-          for x in (kq.xung_dot or [])]
-    the2 = _the(dv, nc, bo, dl, tj, t)
-    cau = f'Đã lưu thửa {ma}' + (' (có ô không lưu — xem cảnh báo)' if xd else '')
-    return {'da_luu': [O[k] for k in doi], 'cau': cau, 'the': the2, 'thua': _props(dl, tj, t, bo), 'xung_dot': xd}
-
-
 # ------------------------------------------------------------------------------------------------ Cần quy chủ
 @router.get('/can-quy-chu')
 def can_quy_chu(cach: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
@@ -730,7 +575,7 @@ def can_quy_chu(cach: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = 
     theo_bo = to_theo_bo(bo)
     hc = hai_cap(nc, bo, theo_bo, cach)
     to_hc = [str(t) for t in paths.sap_xep_to(hc)]
-    tu_ban_do = None if nc.tren_kho else {m for m, d in (dl['moi_nk'] or {}).items() if 'Tên chủ' in d}
+    tu_ban_do = {m for m, d in dl['moi_nk'].items() if 'Tên chủ' in d}
     ds = BD.danh_sach_quy_chu(dl['gd1'], dl['cap_nhat'], dl['tdp'], tu_ban_do=tu_ban_do)
     return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'con': sum(1 for r in ds if not r['Đã quy chủ']), 'tong': len(ds),
             'to_co_ban_do': to_hc if hc else ds_to(bo, theo_bo),
@@ -748,7 +593,7 @@ TIM_CHU_TOI_DA = 200
 def tim_chu(q: str = Query(..., max_length=100), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Ô tìm trên bản đồ gõ tên (14/11/2026, người dùng: "cho phép tìm kiếm theo tên … hiển thị ra danh sách các thửa đất với chủ có tên
     như vậy"): thửa Bước 1 của cả xã (mọi TDP) có tên chủ chứa mọi từ đã gõ, không dấu cũng được (BD.tim_theo_chu) — tối đa
-    TIM_CHU_TOI_DA dòng theo tờ, thửa kèm 'tong'. Tên đã quy chủ trên bản đồ tính luôn (máy: nhật ký; kho: bảng cập nhật). Trình duyệt
+    TIM_CHU_TOI_DA dòng theo tờ, thửa kèm 'tong'. Tên đã quy chủ trên bản đồ tính luôn (nhật ký). Trình duyệt
     tự xét tờ nào mở được theo danh sách tờ của cách xem đang chọn. Đọc Bước 1 lỗi → câu lỗi (không báo nhầm "không thấy")."""
     dl = du_lieu(dv, nc)
     ds, tong = BD.tim_theo_chu(dl['gd1'], dl['cap_nhat'], q, TIM_CHU_TOI_DA)
@@ -763,4 +608,3 @@ def can_khong_doc(dv):
         raise LoiApi(423, 'dang_chay_viec', f'Đang đọc bản đồ — chờ xong (hoặc ⏹ Dừng ở {MUC_QUAN_TRI}) rồi làm lại.')
     if d == 'ngam':
         raise LoiApi(423, 'dang_chay_viec', 'Đang có lần đọc bản đồ ngầm (mở bằng xuat_ban_do_ngam.bat) — chờ xong rồi làm lại.')
-

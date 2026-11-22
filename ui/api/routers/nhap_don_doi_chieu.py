@@ -1,5 +1,5 @@
 """Bảng "Đối chiếu chủ" của trang Nhập đơn đăng ký (14/11/2026; phần thuần ở core/doi_chieu_chu.py): họ tên trên các đơn đã lưu khác cột
-Thông tin chủ của danh sách phân loại Bước 1 — xem, "Dùng tên trên đơn" (ghi qua nhật ký quy chủ), "Giữ nguyên". Chỉ chế độ máy."""
+Thông tin chủ của danh sách phân loại Bước 1 — xem, "Dùng tên trên đơn" (ghi qua nhật ký quy chủ), "Giữ nguyên"."""
 
 from typing import Annotated
 
@@ -11,9 +11,9 @@ from pydantic import BaseModel, Field, StringConstraints
 from api.dich_vu import DichVu, dich_vu
 from api.loi import FILE_DANG_MO, LOI_NGHIEP_VU, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
-from api.routers.nhap_don import _chi_che_do_may, _gd1_phu, _sach
+from api.routers.nhap_don import _gd1_phu, _sach
 
-router = APIRouter(prefix='/api/nhap-don/doi-chieu-chu', tags=['nhap-don'], dependencies=[Depends(_chi_che_do_may)])
+router = APIRouter(prefix='/api/nhap-don/doi-chieu-chu', tags=['nhap-don'])
 IdDong = Annotated[str, StringConstraints(max_length=200)]
 CAU_CHUA_CO_BUOC1 = 'Địa bàn chưa có danh sách phân loại Bước 1 — chưa có gì để đối chiếu.'
 

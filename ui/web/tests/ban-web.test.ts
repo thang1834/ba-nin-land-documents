@@ -220,7 +220,6 @@ describe('khung trang của bản web', () => {
     expect(kd.trang.filter(t => !t.can_dia_ban).map(t => t.ma)).toEqual(['huong_dan'])       // Hỏi đáp mở được khi chưa được cấp địa bàn
     for (const ma of ['cai_dat', 'quan_tri']) expect(kd.trang.some(t => t.ma === ma)).toBe(false)
     expect(kd.trang).not.toBe(TRANG_WEB)
-    expect(kd.che_do_kho).toBe('local')
   })
 
   it('trang Quản trị trên web: các mục làm được trên máy chủ trung tâm, đều là mục có thật', () => {

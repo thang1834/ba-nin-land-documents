@@ -2,11 +2,10 @@
 Tiến độ và trạng thái cho hai trang Chạy bước (Excel / OCR; máy chủ giao diện ui/api/chay_buoc.py) — thuần Python, test bằng pytest:
 - trang_thai_dot(ma_dot): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○); trả đủ Bước 0–5, trang lấy các bước của luồng.
 - doc_tien_do(lines, ...): đọc "i/N hồ sơ", pha đang chạy, ước thời gian còn lại từ log Bước 4 (dòng "• [i/N] …" của _done);
-  việc chạy qua bộ chạy kho thêm pha Kéo về / Chạy / Đẩy lên / Kiểm (dòng mốc "[kho] …"), thanh_pha_kho vẽ dải pha đó.
 - tom_tat_log(lines): dòng ✗ cuối và dòng kết quả để hiện sau khi chạy; tom_tat_ocr_don_vi / cau_ket_qua_ocr_don_vi: Bước 4 theo đơn
   vị OCR thêm bao nhiêu hồ sơ, bỏ qua bao nhiêu hồ sơ đã có.
 - uoc_thoi_gian_ocr(so_trang, workers): ước giây OCR trước khi chạy.
-- gio_may(luc): mốc giờ ISO (giờ Drive UTC hay giờ máy) → giờ máy dd/mm/yyyy HH:MM, dùng chung cho mọi trang.
+- gio_may(luc): mốc giờ ISO (giờ UTC hay giờ máy) → giờ máy dd/mm/yyyy HH:MM, dùng chung cho mọi trang.
 """
 
 import re
@@ -18,14 +17,6 @@ from core import paths
 RE_DONE = re.compile(r'•\s*\[(\d+)/(\d+)\]')                       # Bước 4: hồ sơ thứ i / N xong
 RE_PHA = re.compile(r'^\s*\[(\d+[a-z]?)\]\s*(.+)$')                 # "[2] Đọc và OCR 66 hồ sơ ..."
 RE_KET_THUC = re.compile(r'--- kết thúc, mã thoát (-?\d+) ---')
-# Dòng mốc của bộ chạy kho → pha bắt đầu SAU dòng đó: "Chạy …" in lúc mở đầu (rồi giữ khóa, kéo đầu vào), "✓ Kéo về N file" lúc kéo
-# xong (script chạy ngay sau), "Script xong" (rồi đẩy), "✓ Đẩy lên: …" (rồi kiểm sha256), "✓ Kiểm trên kho: khớp" (rồi ghi
-# TRANG_THAI, đề nghị chuyển sở hữu, xóa vùng tạm).
-RE_PHA_KHO = re.compile(r'^\[kho\] (?:[✓⚠] )?(Chạy|Kéo về|Script xong|Đẩy lên|Kiểm trên kho)\b')
-PHA_THEO_DONG_KHO = {'Chạy': 'keo', 'Kéo về': 'chay', 'Script xong': 'day', 'Đẩy lên': 'kiem', 'Kiểm trên kho': 'don'}
-PHA_KHO = (('keo', 'Kéo về'), ('chay', 'Chạy'), ('day', 'Đẩy lên'), ('kiem', 'Kiểm'))     # 'don': cả bốn xong, bộ chạy đang dọn
-MO_TA_PHA_KHO = {'keo': 'kéo đầu vào từ kho về máy', 'day': 'đẩy kết quả lên kho', 'kiem': 'kiểm kết quả trên kho',
-                 'don': 'ghi trạng thái phiên, dọn vùng tạm'}
 RE_LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(Error|Exception|Exit)\b')  # dòng cuối traceback Python: "RuntimeError: …", "PermissionError: …"
 GIAY_MOI_TRANG = 12          # LLM kể cả dò hướng + đọc lại viết tay (đo 22/10/2026)
 TRANG_SONG_SONG = 4          # config.LLM_PAGE_WORKERS
@@ -35,13 +26,6 @@ SCRIPT_BUOC = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2,
                '4_ocr_processor': 4, '5_export_ocr_report': 5, 'danh_gia_ocr': 4, 'xuat_ban_do': None, 'bao_cao_ngay': None}
 
 
-def mo_goi_kho(argv):
-    """argv của runner [script, *args]: việc chạy qua bộ chạy kho (chay_tren_kho.py --buoc N -- <script> …) → argv của script bên trong."""
-    if argv and Path(str(argv[0])).stem == 'chay_tren_kho' and '--' in argv:
-        return list(argv[argv.index('--') + 1:])
-    return list(argv)
-
-
 def trang_thai_dot(ma_dot):
     """{bước: 'xong' | 'dang' | 'chua' | 'cu' | None} cho đợt `ma_dot` ở địa bàn đang chọn. Bước 0 không để lại kết quả → None;
     Bước 2 là sổ theo dõi dùng chung của địa bàn; Bước 5 'cu' = có báo cáo nhưng bảng rà soát đổi sau báo cáo mới nhất (BAO_CAO_CU_GIAY)."""
@@ -49,9 +33,6 @@ def trang_thai_dot(ma_dot):
     out = {0: None, 1: 'chua', 2: 'chua', 4: 'chua', 5: 'chua'}
     if not cfg.DIA_BAN or not ma_dot:
         return out
-    if paths.tren_kho():                       # chế độ kho: xét phiên trên kho
-        from core import kho_ui
-        return kho_ui.trang_thai_phien(ma_dot)
     td = cfg.thu_muc_dot(ma_dot)
     if (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
         out[1] = 'xong'
@@ -97,8 +78,8 @@ def dinh_dang_giay(s):
 
 
 def gio_may(luc, dang='%d/%m/%Y %H:%M'):
-    """Mốc giờ ISO → chuỗi theo giờ máy này (mặc định dd/mm/yyyy HH:MM — một định dạng cho mọi trang). Giờ của Drive / khóa / bản ghi
-    dung lượng là UTC (đuôi Z) → đổi múi; giờ không múi (ghi bằng datetime.now() trên máy, ngày yyyy-mm-dd) giữ nguyên. Trống / sai
+    """Mốc giờ ISO → chuỗi theo giờ máy này (mặc định dd/mm/yyyy HH:MM — một định dạng cho mọi trang). Giờ UTC
+    (đuôi Z) → đổi múi; giờ không múi (ghi bằng datetime.now() trên máy, ngày yyyy-mm-dd) giữ nguyên. Trống / sai
     dạng → ''. Trước 29/10/2026 vài trang cắt thẳng chuỗi UTC (lệch 7 giờ, có khi khác ngày — rà soát T6-105)."""
     try:
         t = datetime.fromisoformat(str(luc or '').replace('Z', '+00:00'))
@@ -107,18 +88,14 @@ def gio_may(luc, dang='%d/%m/%Y %H:%M'):
     return (t.astimezone() if t.tzinfo else t).strftime(dang)
 
 
-def doc_tien_do(lines, giay_troi=None, kho=False):
-    """Đọc log (danh sách dòng hoặc chuỗi) → {'i', 'n', 'pha', 'pha_kho', 'xong', 'eta_giay', 'thong_diep'}.
+def doc_tien_do(lines, giay_troi=None):
+    """Đọc log (danh sách dòng hoặc chuỗi) → {'i', 'n', 'pha', 'xong', 'eta_giay', 'thong_diep'}.
     i/n từ dòng "• [i/N]" cuối cùng (Bước 4); pha từ dòng "[k] …" cuối; xong khi gặp "--- kết thúc" hoặc "✅".
-    pha_kho (việc chạy qua bộ chạy kho): 'keo' | 'chay' | 'day' | 'kiem' | 'don' theo dòng mốc "[kho] …" cuối (PHA_THEO_DONG_KHO);
-    kho=True mà đoạn log không còn dòng mốc nào → 'chay' (script in nhiều, dòng đầu đã trôi khỏi đoạn đang xem), log trống → 'keo'.
-    Ngoài pha 'chay', thong_diep là việc bộ chạy đang làm (MO_TA_PHA_KHO) thay cho pha cuối của script.
     eta_giay = giay_troi / i × (n − i) khi biết giay_troi và i > 0."""
     if isinstance(lines, str):
         lines = lines.split('\n')
     i = n = None
     pha = ''
-    pha_kho = None
     xong = False
     for ln in lines:
         m = RE_DONE.search(ln)
@@ -127,32 +104,18 @@ def doc_tien_do(lines, giay_troi=None, kho=False):
         m = RE_PHA.match(ln)
         if m:
             pha = m.group(2).strip().rstrip('.')
-        m = RE_PHA_KHO.match(ln)
-        if m:
-            pha_kho = PHA_THEO_DONG_KHO[m.group(1)]
         if RE_KET_THUC.search(ln) or ln.strip().startswith('✅'):
             xong = True
-    if kho and pha_kho is None:
-        pha_kho = 'chay' if any(ln.strip() for ln in lines) else 'keo'
     eta = None
     if giay_troi is not None and i and n and i < n:
         eta = giay_troi / i * (n - i)
-    if pha_kho in MO_TA_PHA_KHO:
-        msg = MO_TA_PHA_KHO[pha_kho]
-    elif i is not None and n:
+    if i is not None and n:
         msg = f'{i}/{n} hồ sơ'
         if eta is not None:
             msg += f' — còn khoảng {dinh_dang_giay(eta)}'
     else:
         msg = pha or 'đang chạy'
-    return {'i': i, 'n': n, 'pha': pha, 'pha_kho': pha_kho, 'xong': xong, 'eta_giay': eta, 'thong_diep': msg}
-
-
-def thanh_pha_kho(pha_kho):
-    """Dải pha của bộ chạy kho cho khung đang chạy: '✓ Kéo về → ● Chạy → ○ Đẩy lên → ○ Kiểm' ('don': cả bốn ✓)."""
-    hien = len(PHA_KHO) if pha_kho == 'don' else [k for k, _ in PHA_KHO].index(pha_kho)
-    return ' → '.join(f'{bieu_tuong("xong" if j < hien else "dang" if j == hien else "chua")} {ten}'
-                      for j, (_, ten) in enumerate(PHA_KHO))
+    return {'i': i, 'n': n, 'pha': pha, 'xong': xong, 'eta_giay': eta, 'thong_diep': msg}
 
 
 def tom_tat_log(lines, so_loi=3):

@@ -210,7 +210,7 @@ def test_vo_sua_file_bo_qua_bao_can_khoi_dong_lai_khong_tinh_ban_moi(goi_vo, tmp
 
 def test_bo_qua_gom_vo_va_hang_ghi_nen():
     from core import nap_lai
-    assert {'api.vo_nap_lai', 'core.runner', 'core.so_nen', 'quy_chu', 'kho.loi', 'core.nap_lai'} <= nap_lai.BO_QUA
+    assert {'api.vo_nap_lai', 'core.runner', 'core.so_nen', 'quy_chu', 'core.nap_lai'} <= nap_lai.BO_QUA
 
 
 @pytest.mark.ma_nguon
