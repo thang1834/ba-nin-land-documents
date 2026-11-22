@@ -5,7 +5,6 @@
 // việc liên tiếp không tới được máy chủ; dính đầu vùng trang để cuộn xuống vẫn thấy, tự mất khi nối lại), dải vàng "Việc … đã bị ngắt"
 // (việc đang chạy thì máy chủ tắt / khởi động lại; hiện tới khi bấm đóng), vùng trang. Trang chỉ vẽ sau khi khởi động xong (mọi
 // yêu cầu của trang đã mang ngữ cảnh). Thanh bên mở thì ĐẨY vùng trang sang phải (lề trái = bề rộng thanh bên), thu gọn thì lề 60 px.
-// Chế độ kho: trạng thái khối Kho Drive nạp ngay lúc khởi động (ô Địa bàn ở hàng đầu ẩn khi chưa đăng nhập — 01 mục 3.2).
 // Hàng đầu vùng trang (thành phần Nuxt UI), dồn về bên phải: ô Địa bàn làm việc (ChonDiaBan — nút ghi xã · thôn đang làm, bấm mở khung
 // chọn tỉnh / xã / thôn; từ 12/11/2026 đây là chỗ DUY NHẤT đổi địa bàn, thôn — khối ở thanh bên đã bỏ), nút Tìm trang + UKbd Ctrl K mở
 // UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một trang không có nút này). Không có gì để hiện (bản chỉ Đổi tên theo mã
@@ -28,7 +27,6 @@ import { defineShortcuts, useToast } from '@nuxt/ui/composables'
 import { api, LoiApi } from '../../api/client'
 import { baoBanDoNgoaiTuyen } from '../../api/app-ba-nin'
 import { banWeb, ganTheoDoiBanWeb, maBanTrang } from '../../api/ban-web'
-import { napKho } from '../../api/kho'
 import { themTrangCaiDat } from '../../api/noi-lam'
 import { themTrangQuanTri } from '../../api/quan-tri-goi'
 import { GOC_WEB, laWeb } from '../../api/la-web'
@@ -67,7 +65,7 @@ const router = useRouter()
 
 const dsTrang = computed(() => trangThai.khoiDong?.trang ?? [])
 const trang = computed(() => trangCuaDuong(dsTrang.value, route.path))
-// Trang có file .vue trong bản dựng chung nhưng máy chủ không đưa vào danh sách của bản này (Quản trị kho ở bản đóng gói, Đổi tên theo
+// Trang có file .vue trong bản dựng chung nhưng máy chủ không đưa vào danh sách của bản này (Đổi tên theo
 // mã GCN ở bản không chạy OCR): gõ thẳng đường dẫn thì ra trang 404, không vẽ vỏ trang mà mọi lời gọi máy chủ đều 404. Bản một trang
 // (danh sách chỉ một trang) để nguyên.
 const khongCoTrang = computed(() => !trang.value && dsTrang.value.length > 1)
@@ -204,7 +202,6 @@ onMounted(async () => {
     if (vuaNapLai(trangThai.khoiDong.nap_lai ?? '')) thongBao(CAU_NAP_LAI, 'success')
     await themTrangCaiDat()                              // trang Cài đặt (Nơi làm) chỉ có trong app trao được phiên máy chủ trung tâm
     await themTrangQuanTri()                             // bản đóng gói: trang Quản trị chỉ cho Gmail quản trị viên
-    if (trangThai.khoiDong.che_do_kho === 'drive') await napKho()
     let nc = await api.get<NguCanh>('/api/ngu-canh')
     if (!nc.dia_ban && nc.co_o_dia_ban) nc = await api.post<NguCanh>('/api/ngu-canh/tu-chon')
     datNguCanh(nc, false)

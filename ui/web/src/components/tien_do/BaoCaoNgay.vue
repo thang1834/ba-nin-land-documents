@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Tab Báo cáo ngày của trang Tiến độ (trang riêng đến 11/11/2026; pages/tien_do.vue chỉ dựng thành phần này khi tab được mở lần đầu) —
 // TRANG MẪU cho các phiên trang (docs/chuyen-giao-dien/quy-uoc.md). Máy chủ: ui/api/routers/tien_do_bao_cao_ngay.py.
-// Từ 12/11/2026 theo khung file "BÁO CÁO CÔNG VIỆC". Thứ tự: cổng (chế độ kho / thôn / tự tạo file) → hàng file + tải → khung việc
+// Từ 12/11/2026 theo khung file "BÁO CÁO CÔNG VIỆC". Thứ tự: cổng (thôn / tự tạo file) → hàng file + tải → khung việc
 // (▶ Cập nhật hôm nay, đang chạy + ⏹ Dừng, kết quả) + lần cập nhật gần nhất → bảng TỔNG HỢP (kỳ theo dõi sửa tại chỗ) → bảng của một
 // thôn (sáu dòng loại đất; ô Phân khai và Đã bàn giao VPĐK nhập tay, 💾 Lưu ghi vào file). Việc vừa xong / ngữ cảnh đổi → nạp lại.
 // Từ 17/11/2026: cột Tổng phân khai 2026–2027 tự tính từ danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ (ô Phân khai

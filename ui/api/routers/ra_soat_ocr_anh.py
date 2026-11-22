@@ -17,9 +17,9 @@ from fastapi.responses import Response
 
 from api import anh_ho_so
 from api.dich_vu import DichVu, dich_vu
-from api.loi import DU_LIEU_SAI, KHONG_CO, LOI_KHO, LoiApi
+from api.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from api.ngu_canh import NC, nc_doc
-from api.routers.ra_soat_ocr import ban_tren_phien, chon_bang, cau_loi_kho, doc_bang, ket_noi_kho
+from api.routers.ra_soat_ocr import ban_tren_phien, chon_bang, doc_bang
 
 router = APIRouter(prefix='/api/ra-soat', tags=['ra-soat'])
 
@@ -36,35 +36,23 @@ def _dong(dv, nc, phien, bang, _id):
 
 
 def _trang(dv, nc, ma_phien, row, rows):
-    """(kho | None, trang, nguon_o, khung_o, json_path) — lỗi kho → 502 với câu "Không đọc được ảnh trang trên kho Drive: …"."""
+    """(trang, nguon_o, khung_o, json_path)."""
     import config
-    kho = None
-    an = anh_ho_so.cua(dv)
-    if nc.tren_kho:
-        from kho.loi import KhoLoi
-        try:
-            kho, _ = ket_noi_kho(dv)
-            return (kho, *an.trang_dong(None, row, rows, kho=kho, dia_ban=nc.dia_ban, phien=ma_phien))
-        except KhoLoi as e:
-            raise LoiApi(502, LOI_KHO, cau_loi_kho(e, 'ảnh trang trên kho Drive')) from None
     dot = config.thu_muc_dot(ma_phien, dot_dir=nc.dd['DOT_DIR'])['DOT']
-    return (None, *an.trang_dong(dot, row, rows))
+    return anh_ho_so.cua(dv).trang_dong(dot, row, rows)
 
 
 @router.get('/trang-anh')
 def trang_anh(phien: str, bang: str, id: str, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     ma_phien, ten, row, rows = _dong(dv, nc, phien, bang, id)
-    kho, pgs, nguon_o, khung_o, jp = _trang(dv, nc, ma_phien, row, rows)
+    pgs, nguon_o, khung_o, jp = _trang(dv, nc, ma_phien, row, rows)
     an = anh_ho_so.cua(dv)
     out = []
     for i, p in enumerate(pgs):
         loi = ''
         try:
-            w, h = _co_anh(an, p, kho)
+            w, h = _co_anh(an, p)
         except Exception as e:                                     # noqa: BLE001 — PDF hỏng / vừa dời: CHỈ trang đó báo, trang tốt vẫn hiện (Q13)
-            from kho.loi import KhoLoi
-            if isinstance(e, KhoLoi):
-                raise LoiApi(502, LOI_KHO, cau_loi_kho(e, 'ảnh trang trên kho Drive')) from None
             from core import thong_bao
             w, h, loi = 1131, 1600, f'Không dựng được ảnh trang {p["label"]} ({p["file"]}): {thong_bao.cau_loi(e)}'
         # v đổi khi file / trang / phiên bản file / góc đổi → URL mới (ảnh nhớ 1 ngày ở trình duyệt)
@@ -74,27 +62,24 @@ def trang_anh(phien: str, bang: str, id: str, nc: NC = Depends(nc_doc()), dv: Di
                     'url': f'/api/ra-soat/anh?{q}', 'loi': loi})
     vi_tri = ra_soat.vi_tri_o(row, [(p['k'], p['kind'], p['text']) for p in pgs], nguon_o, khung_o)
     dang = False
-    if jp is not None and pgs:                                    # máy: tính tọa độ ô ở nền khi JSON còn trang chưa có khung
+    if pgs:                                                       # tính tọa độ ô ở nền khi JSON còn trang chưa có khung
         dang = an.tinh_toa_do_nen(jp, lambda: ban_tren_phien(dv, ma_phien)) is not None
     return {'trang': out, 'vi_tri': vi_tri, 'dang_tinh_toa_do': dang}
 
 
-def _co_anh(an, p, kho):
+def _co_anh(an, p):
     from core import images
-    return images.jpeg_size(an.jpeg(p, kho))
+    return images.jpeg_size(an.jpeg(p))
 
 
 @router.get('/anh')
 def anh(phien: str, bang: str, id: str, trang: int = Query(..., ge=0), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     ma_phien, _, row, rows = _dong(dv, nc, phien, bang, id)
-    kho, pgs, _, _, _ = _trang(dv, nc, ma_phien, row, rows)
+    pgs, _, _, _ = _trang(dv, nc, ma_phien, row, rows)
     if trang >= len(pgs):
         raise LoiApi(422, DU_LIEU_SAI, 'Không có trang này của dòng — bấm ↻ Đọc lại.', truong='trang')
     try:
-        data = anh_ho_so.cua(dv).jpeg(pgs[trang], kho)
-    except Exception as e:                                         # noqa: BLE001
-        from kho.loi import KhoLoi
-        if isinstance(e, KhoLoi):
-            raise LoiApi(502, LOI_KHO, cau_loi_kho(e, 'ảnh trang trên kho Drive')) from None
+        data = anh_ho_so.cua(dv).jpeg(pgs[trang])
+    except Exception:                                              # noqa: BLE001
         raise LoiApi(422, 'loi_anh', 'Không dựng được ảnh trang.') from None
     return Response(data, media_type='image/jpeg', headers={'Cache-Control': f'private, max-age={NHO_ANH_GIAY}'})

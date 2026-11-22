@@ -1,4 +1,4 @@
-"""Quyền dùng phần quản trị (trang Quản trị: địa bàn, bộ bản đồ, kho Drive) của BẢN ĐÓNG GÓI — theo Gmail đăng nhập app Bá Nin.
+"""Quyền dùng phần quản trị (trang Quản trị: địa bàn, bộ bản đồ) của BẢN ĐÓNG GÓI — theo Gmail đăng nhập app Bá Nin.
 
 16/11/2026, người dùng: "giờ đóng gói thì đóng gói full trừ ocr thôi. Đăng nhập tài khoản admin thì hiển thị phần admin". Gói gửi người
 dùng có đủ phần quản trị, nhưng chỉ người đăng nhập app bằng Gmail quản trị viên của máy chủ trung tâm mới dùng được:

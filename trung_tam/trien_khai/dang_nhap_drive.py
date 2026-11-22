@@ -43,7 +43,7 @@ def gmail_kho():
     try:
         from google.auth.transport.requests import Request
         from kho import xac_thuc
-        kho = xac_thuc.doc_token('kho')
+        kho = xac_thuc.doc_token()
     except Exception:  # noqa: BLE001 — không phải Windows / thiếu thư viện kho: không so
         return None
     if kho is None:
@@ -73,8 +73,8 @@ def main(argv=None):
     if not creds.refresh_token:
         sys.exit('Google không trả refresh token — chạy lại')
     if kho is not None and kho != _email(creds.token):
-        # KHÔNG thu hồi token vừa cấp: cùng client OAuth với kho, Google thu hồi cả quyền đã cấp cho client đó → token làm việc của
-        # máy này (kho.xac_thuc, vai 'nguoi') cũng chết theo. Token chỉ nằm trong bộ nhớ, thoát là mất.
+        # KHÔNG thu hồi token vừa cấp: cùng client OAuth với kho, Google thu hồi cả quyền đã cấp cho client đó → token khác của
+        # Gmail ấy cũng chết theo. Token chỉ nằm trong bộ nhớ, thoát là mất.
         sys.exit('Dừng: Gmail vừa chọn không phải Gmail kho của máy này — chạy lại và chọn đúng Gmail kho (không gửi gì lên máy chủ)')
     noi_dung = json.dumps(json.loads(creds.to_json()), ensure_ascii=False)
     subprocess.run(['ssh', '-i', a.khoa, '-o', 'BatchMode=yes', a.may,

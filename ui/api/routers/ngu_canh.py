@@ -31,19 +31,16 @@ def tu_chon(dv: DichVu = Depends(dich_vu)):
 
 @router.get('/dia-ban/danh-sach')
 def danh_sach(dv: DichVu = Depends(dich_vu)):
-    """Danh sách cho ô Tỉnh / Phường: địa bàn đang làm không có trong danh sách vẫn chèn đầu; chế độ kho kèm câu lỗi kho hoặc cờ
-    chưa chia sẻ (không chặn trang ở đây — cổng ở các tuyến dữ liệu). Mỗi địa bàn kèm cấp đơn vị để thanh bên ghi đúng chữ trước ô
+    """Danh sách cho ô Tỉnh / Phường: địa bàn đang làm không có trong danh sách vẫn chèn đầu. Mỗi địa bàn kèm cấp đơn vị để thanh bên ghi đúng chữ trước ô
     chọn (11/11/2026): cap_tinh 'Thành phố' / 'Tỉnh', cap_xa 'Xã' / 'Phường' / 'Đặc khu'; '' = chưa biết (config.cap_tinh, cap_xa)."""
     nc = dv.ngu_canh
-    ds, loi = nc.ds_dia_ban()
+    ds = nc.ds_dia_ban()
     hien = config.DIA_BAN
-    chua_chia_se = dv.kho.tren_kho() and bool(hien) and hien not in ds and not loi
     if hien and hien not in ds:
         ds = [hien] + ds
     da_nho = config.ten_dia_ban(dv.root)
     return {'ds': [{'ma': d, 'tinh': d.split('/')[0], 'ten_tinh': config.ten_co_dau(d, da_nho)[0],
-                    'ten_xa': config.ten_co_dau(d, da_nho)[1], 'cap_tinh': config.cap_tinh(d), 'cap_xa': config.cap_xa(d)} for d in ds],
-            'loi': loi, 'chua_chia_se': chua_chia_se, 'tren_kho': dv.kho.tren_kho()}
+                    'ten_xa': config.ten_co_dau(d, da_nho)[1], 'cap_tinh': config.cap_tinh(d), 'cap_xa': config.cap_xa(d)} for d in ds]}
 
 
 @router.put('/dia-ban/dang-chon')

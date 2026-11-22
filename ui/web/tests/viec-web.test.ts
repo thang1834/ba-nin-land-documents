@@ -17,7 +17,7 @@ function viec(id: number, them: Partial<ViecWeb> = {}): ViecWeb {
     qua_han: false, tao_luc: null, xong_luc: null, bat_dau_luc: null, nguoi_tao_id: MINH, ...them }
 }
 function trang(ma: string, duong_dan: string): Trang {
-  return { ma, tieu_de: ma, nhom: '', bieu_tuong: '', duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true, can_kho: true }
+  return { ma, tieu_de: ma, nhom: '', bieu_tuong: '', duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true }
 }
 function json(than: unknown) {
   return new Response(JSON.stringify(than), { status: 200, headers: { 'Content-Type': 'application/json' } })

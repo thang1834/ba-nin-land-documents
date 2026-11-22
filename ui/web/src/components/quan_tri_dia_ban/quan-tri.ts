@@ -1,7 +1,5 @@
 // Logic thuần của trang Quản trị (13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt … có phần quản trị cho thành phố, xã,
-// thôn, tờ bản đồ"; cùng ngày: "đổi thành /quan_tri, tích hợp cả phần quản trị kho vào đây"): danh sách mục của thanh bên quản trị (các
-// mục địa bàn + nhóm Kho Drive — trước đó là trang Quản trị kho riêng; nhóm LUÔN hiện, kể cả khi máy ở chế độ máy: quản trị viên chạy
-// chế độ máy vẫn quản trị kho cho các máy thành viên dùng Drive — người dùng 13/11/2026; máy chủ chặn khi máy không có token kho), gom các địa bàn của GET /tong-quan theo tỉnh / thành phố (tỉnh
+// thôn, tờ bản đồ"): danh sách mục của thanh bên quản trị (nhóm Kho Drive gỡ 22/11/2026), gom các địa bàn của GET /tong-quan theo tỉnh / thành phố (tỉnh
 // không có file riêng — là thư mục cha của các xã), tổng số liệu cho hàng ô số, và danh sách việc khai báo của một địa bàn (đã khai / còn
 // thiếu, mở ở mục nào).
 
@@ -11,9 +9,8 @@ export interface DiaBan {
   quy_doi_to: boolean; dia_chi_2_cap: boolean; xa_cu: string[]; tren_may: boolean
 }
 
-export type MaMucKho = 'kho_thanh_vien' | 'kho_viec_nen' | 'kho_khoa' | 'kho_che_do'
 export type MaMucTrungTam = 'tt_nguoi_dung' | 'tt_thiet_bi' | 'tt_nhat_ky' | 'tt_may_chu'
-export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'bo_ban_do' | 'to' | MaMucKho | MaMucTrungTam | 'dong_goi'
+export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'bo_ban_do' | 'to' | MaMucTrungTam | 'dong_goi'
 
 export interface Muc { ma: MaMuc; nhan: string; nhom: string; bieu_tuong: string }
 
@@ -25,10 +22,6 @@ export const MUC: Muc[] = [
   { ma: 'thon', nhan: 'Thôn / TDP', nhom: 'Đơn vị hành chính', bieu_tuong: 'holiday_village' },
   { ma: 'bo_ban_do', nhan: 'Bộ bản đồ', nhom: 'Bản đồ', bieu_tuong: 'map' },      // bộ, file .dgn, đọc bản đồ (13/11/2026 — trước là tab của trang Bản đồ)
   { ma: 'to', nhan: 'Tờ bản đồ', nhom: 'Bản đồ', bieu_tuong: 'grid_on' },
-  { ma: 'kho_thanh_vien', nhan: 'Địa bàn & thành viên', nhom: 'Kho Drive', bieu_tuong: 'admin_panel_settings' },
-  { ma: 'kho_viec_nen', nhan: 'Việc nền', nhom: 'Kho Drive', bieu_tuong: 'autorenew' },
-  { ma: 'kho_khoa', nhan: 'Khóa', nhom: 'Kho Drive', bieu_tuong: 'lock_open' },
-  { ma: 'kho_che_do', nhan: 'Chế độ kho', nhom: 'Kho Drive', bieu_tuong: 'settings' },
   // máy chủ trung tâm (16/11/2026 — trước là thẻ Quản trị của cửa sổ app; người dùng: "ở ngoài chỉ đăng nhập thôi vào giao diện chính có
   // page của quản trị"): chỉ hiện khi trang chạy trong app Bá Nin (components/quan_tri_trung_tam/)
   { ma: 'tt_nguoi_dung', nhan: 'Người dùng', nhom: 'Máy chủ trung tâm', bieu_tuong: 'admin_panel_settings' },
@@ -38,10 +31,9 @@ export const MUC: Muc[] = [
   { ma: 'dong_goi', nhan: 'Đóng gói', nhom: 'Phát hành', bieu_tuong: 'inventory_2' },     // dựng gói ZIP cho máy khác (14/11/2026)
 ]
 
-/** Phần mục của đường dẫn (/quan_tri/<mục>; tham số `muc` của đường dẫn cũ /quan_tri?muc=<mục>) → mã mục (lạ / thiếu → Tổng quan).
- *  `kho` (đường dẫn cũ của trang Quản trị kho chuyển sang) = mục đầu của nhóm Kho Drive. */
+/** Phần mục của đường dẫn (/quan_tri/<mục>; tham số `muc` của đường dẫn cũ /quan_tri?muc=<mục>) → mã mục (lạ / thiếu → Tổng quan). */
 export function mucTu(q: unknown): MaMuc {
-  return MUC.find(m => m.ma === (q === 'kho' ? 'kho_thanh_vien' : q))?.ma ?? 'tong_quan'
+  return MUC.find(m => m.ma === q)?.ma ?? 'tong_quan'
 }
 
 /** Đường dẫn của một mục (13/11/2026, người dùng: "lẽ ra phải kiểu /quan_tri/tinh chứ"): Tổng quan là /quan_tri, mục khác /quan_tri/<mục>. */

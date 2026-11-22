@@ -8,8 +8,7 @@ import pytest
 
 import config
 from core import paths, tracker_io
-from test_giao_dien_kho import kg  # noqa: F401 — fixture chế độ kho (Drive + Sheets giả)
-from test_so_theo_doi_kho import nguon
+from test_tracker_io import nguon
 
 URL = '/api/so-theo-doi'
 T = tracker_io.T
@@ -78,7 +77,7 @@ def test_dong_cot_dung_thu_tu_khoa_va_an_san(so, may):
     assert {c['ten']: c['lua_chon'] for c in d['cot'] if c['lua_chon']} == T.DROPDOWNS            # D.191
     assert [r['Mã tờ-thửa'] for r in d['dong']] == ['1_1', '1_2', '1_3'] and d['cau_dong'] == 'Dòng 1–3 / 3'   # D.188
     assert d['dong'][0]['_mo'] is None and d['dong'][1]['_mo'] == {'ma': 'AB 1', 'phien': 'ocr_x'}  # D.198
-    assert d['sheets'] == [{'ma': T.TRACKER_SHEET, 'nhan': 'Thửa phân loại'}] and d['link_sheet'] is None   # D.180: một sheet → không ô Sheet
+    assert d['sheets'] == [{'ma': T.TRACKER_SHEET, 'nhan': 'Thửa phân loại'}]   # D.180: một sheet → không ô Sheet
     assert d['phien_ban'] and d['che_do'] == 'local' and not d['thieu']
 
 
@@ -350,50 +349,3 @@ def test_mo_ho_so_thua_phu_cua_don_nhieu_thua(so, may, monkeypatch):
     assert r.status_code == 200 and mo == [d]
     assert r.json()['cau'] == 'Đã mở thư mục hồ sơ CHUACOGIAY_1_9_9 (phiên ddk_x — đơn chung của thửa chuacogiay_1_9_10) trong Explorer.'
     assert may.post(f'{URL}/mo-ho-so', json={'ma': 'CHUACOGIAY_1_9_11', 'phien': 'ddk_x'}).status_code == 404
-
-
-# ------------------------------------------------------------------------------------------------ chế độ kho
-@pytest.fixture
-def so_kho(kg):
-    T.chay_tren_kho(nguon(('1_1',), ('1_2',)))
-    return kg
-
-
-def test_kho_doc_luu_xung_dot_va_buoc2_dang_chay(so_kho, may, dv, monkeypatch):
-    d = may.get(f'{URL}/dong').json()
-    assert d['che_do'] == 'drive' and [r['Mã tờ-thửa'] for r in d['dong']] == ['1_1', '1_2']
-    assert d['link_sheet']['url'].startswith('https://docs.google.com/spreadsheets/d/')            # D.202
-    assert d['sheets'] == [{'ma': T.TRACKER_SHEET, 'nhan': 'Thửa phân loại'}]
-    # người khác sửa Ghi chú của 1_1 trên trình duyệt sau khi mình nạp
-    k, b = so_kho.mo()
-    t = tracker_io.so_kho(k, 't/p')
-    tracker_io.apply_changes_kho(b, t, {'1_1': {'Ghi chú': 'Bình'}}, {'1_1': {'Ghi chú': ''}})
-    monkeypatch.setattr(dv.viec.runner, 'is_running', lambda: True)                                # Bước 2 đang chạy: kho vẫn lưu (D.167)
-    monkeypatch.setattr(dv.viec.runner, 'status', lambda: {'argv': ['2_gcn_tracker.py']})
-    r = _luu(may, _td(**{'1_1': {'Ghi chú': ('', 'An')}, '1_2': {'Ghi chú': ('', 'An 2')}, '9_9': {'Ghi chú': ('', 'x')}}))
-    assert r.status_code == 200, r.json()
-    j = r.json()
-    assert j['ghi'] == [['1_2', 'Ghi chú']] and j['cau'] == 'Đã lưu 1 thửa lên Google Sheet.'      # D.196
-    assert [(x['khoa'], x['cot'], x.get('hien_tai')) for x in j['xung_dot']] == [('1_1', 'Ghi chú', 'Bình')]   # D.152
-    assert j['khong_co'] == ['9_9']                                                                # D.153
-    rows = tracker_io.load_kho(b, tracker_io.so_kho(k, 't/p'))
-    assert {r['Mã tờ-thửa']: r['Ghi chú'] for r in rows} == {'1_1': 'Bình', '1_2': 'An 2'}
-    monkeypatch.setattr(dv.viec.runner, 'is_running', lambda: False)
-
-
-def test_kho_loi_doc_cau_khong_traceback(so_kho, may, monkeypatch):
-    from kho.loi import KhoMatKetNoi
-
-    def nem(*a, **k):
-        raise KhoMatKetNoi('mất mạng')
-    monkeypatch.setattr(tracker_io, 'so_kho_nho', nem)
-    r = may.get(f'{URL}/dong')
-    assert r.status_code == 502 and r.json()['loi'].startswith('Không đọc được sổ trên kho Drive: ')    # D.175
-    assert 'Traceback' not in r.text and 'KhoMatKetNoi' not in r.text
-
-
-def test_kho_chua_co_so(kg, may):
-    r = may.get(f'{URL}/dong')
-    assert r.status_code == 404 and r.json()['loi'] == ('Chưa có sổ theo dõi trên kho. Chạy Bước 1 (Phân loại) ở '
-                                                                  'trang Chạy bước Excel — xong là sổ tự tạo.')   # D.173
-    assert may.post(f'{URL}/mo-ho-so', json={'ma': 'AB 1'}).status_code == 409

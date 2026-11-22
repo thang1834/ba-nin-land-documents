@@ -542,42 +542,15 @@ def test_nap_gd1_tu_xlsx(tmp_path):
 
 
 def test_danh_sach_quy_chu():
-    """Chỉ sheet "Chưa có chủ" và "Đất khác" không tên; đã có "Chủ sử dụng xác minh" trên bản đồ → Đã quy chủ."""
+    """Chỉ sheet "Chưa có chủ" và "Đất khác" không tên; Tên chủ đã sửa trên bản đồ (phủ nhật ký) → Đã quy chủ."""
     from core import ban_do as BD
     gd1 = dict(_gd1())
     gd1['81_3'] = {**gd1['81_2'], 'Mã tờ-thửa': '81_3', 'Số thứ tự thửa đất': '3', 'Sheet nguồn': 'Đất khác'}
     gd1['81_4'] = {**gd1['81_3'], 'Mã tờ-thửa': '81_4', 'Số thứ tự thửa đất': '4', 'Thông tin chủ': 'Có tên'}
-    cn = {**_cap_nhat(), '81_3': {'Mã tờ-thửa': '81_3', 'Chủ sử dụng xác minh': 'Bà B', 'Xác minh chủ': 'Đã xác minh', 'Cập nhật lúc': 'y'}}
-    ds = BD.danh_sach_quy_chu(gd1, cn)
+    gd1['81_3']['Tên chủ'] = 'Bà B'
+    ds = BD.danh_sach_quy_chu(gd1, _cap_nhat(), tu_ban_do={'81_3'})
     assert [(r['Mã tờ-thửa'], r['Đã quy chủ'], r['Chủ xác minh']) for r in ds] == [('81_2', False, ''), ('81_3', True, 'Bà B')]
     assert ds[0]['Sheet'] == 'NN - Chưa có chủ' and ds[0]['Tờ'] == '81' and ds[0]['Thửa'] == '2'
-
-
-def test_luu_va_nap_cap_nhat(tmp_path):
-    from core import ban_do as BD
-    p = tmp_path / 'CAP_NHAT_THUA.xlsx'
-    assert BD.nap_cap_nhat(p) == {}
-    rec = BD.luu_cap_nhat(p, '81_1', 81, 1, {'Chủ sử dụng xác minh': 'Nguyễn Văn A', 'Xác minh chủ': 'Đã xác minh',
-                                           'Tình trạng cấp GCN': 'Đã cấp', 'Số điện thoại': '0912', 'Ghi chú': ''}, backup_dir=tmp_path / 'sl')
-    assert rec['Cập nhật lúc'] and not (tmp_path / 'sl').exists()               # lần đầu chưa có file → không sao lưu
-    BD.luu_cap_nhat(p, '81_5', 81, 5, {'Ghi chú': 'đi vắng'}, backup_dir=tmp_path / 'sl')
-    assert len(list((tmp_path / 'sl').glob('*.xlsx'))) == 1
-    d = BD.nap_cap_nhat(p)
-    assert list(d) == ['81_1', '81_5'] and d['81_1']['Số điện thoại'] == '0912' and d['81_5']['Ghi chú'] == 'đi vắng'
-    assert d['81_5']['Xác minh chủ'] == '' and d['81_1']['Số tờ bản đồ'] == '81'
-    BD.luu_cap_nhat(p, '81_1', 81, 1, {'Xác minh chủ': 'Chưa xác minh'}, backup_dir=tmp_path / 'sl')    # ghi đè thửa
-    assert BD.nap_cap_nhat(p)['81_1']['Chủ sử dụng xác minh'] == '' and len(BD.nap_cap_nhat(p)) == 2
-    BD.luu_cap_nhat(p, '81_7', 81, 7, {'Ghi chú': '=> hẹn lại', 'Chủ sử dụng xác minh': ' Bà B '}, backup_dir=tmp_path / 'sl')
-    d = BD.nap_cap_nhat(p)
-    assert d['81_7']['Ghi chú'] == '=> hẹn lại' and d['81_7']['Chủ sử dụng xác minh'] == 'Bà B'   # không thành công thức; đã strip
-    with pytest.raises(ValueError):                                         # thửa chưa vẽ (không số) → không có khóa để lưu
-        BD.luu_cap_nhat(p, '81_9', 81, None, {'Ghi chú': 'x'}, backup_dir=tmp_path / 'sl')
-    assert not BD.ngoai_pham_vi({'TDP': 'BÍCH ĐỘNG'}, 'Bích Động') and BD.ngoai_pham_vi({'TDP': 'Dục Quang'}, 'Bích Động')
-    with pytest.raises(ValueError):
-        BD.luu_cap_nhat(p, '81_1', 81, 1, {'Xác minh chủ': 'Sai'}, backup_dir=tmp_path / 'sl')
-    with pytest.raises(ValueError):
-        BD.luu_cap_nhat(p, '81_1', 81, 1, {'Xác minh chủ': 'Đã xác minh', 'Chủ sử dụng xác minh': ''}, backup_dir=tmp_path / 'sl')
-    assert BD.kiem_cap_nhat({'Tên chủ': 'x'})
 
 
 def test_danh_sach_xoa_dgn_va_tien_do(tmp_path):
@@ -620,66 +593,44 @@ def test_danh_sach_xoa_dgn_va_tien_do(tmp_path):
     assert BD.tien_do_doc('')['giai_doan'] == 0
 
 
-# log thật của lần đọc tờ 79 trên kho (29/10/2026), thêm dòng báo bước đề nghị chuyển sở hữu
-LOG_DOC_KHO = '''[kho] Chạy xuat_ban_do.py trên kho Drive — địa bàn bac_ninh/viet_yen, phiên -
-[kho] Người làm: an@gmail.com trên máy MAY_A; vùng tạm C:\\GTDD_TAM\\MAY_A\\x
-[kho] ✓ Giữ khóa: bac_ninh/viet_yen:ban_do_ban_do_moi
-[kho] ✓ Kéo về 1 file
-GIAI ĐOẠN 1/2: đọc 1 file DGN qua MicroStation (1 phiên ngầm)
+# log thật của lần đọc tờ 79 (29/10/2026)
+LOG_DOC = '''GIAI ĐOẠN 1/2: đọc 1 file DGN qua MicroStation (1 phiên ngầm)
 [1/1] [dc79.dgn] tờ 79 (ứng viên [79])
   khởi động MicroStation (ngầm)…
   MicroStation đã mở file, đang xuất DXF…
   DXF 1.3 MB sau 2 giây
 GIAI ĐOẠN 2/2: dựng thửa 1 tờ, 15 tiến trình song song…
   [1/1] tờ 79 (dc79.dgn): level "Level 10", 241 thửa, 232 có số thửa, 1 đoạn cụt bị bỏ, trùng số không, 31 cảnh báo, tờ ghi 240 thửa
-XONG: 1/1 tờ ghi vào C:\\GTDD_TAM\\MAY_A\\x\\data\\ban_do\\ban_do_moi
-[kho] Script xong, mã thoát 0
-[kho] ✓ Đẩy lên: 2 tạo
-[kho] ✓ Kiểm trên kho: khớp
-[kho] Đang đề nghị chuyển sở hữu file mới về tài khoản kho (vừa đọc nhiều tờ thì mất vài phút)…
-[kho] ✓ Đề nghị chuyển 110 file/thư mục mới về tài khoản kho
-[kho] ✓ Đã xóa vùng tạm trên máy
+XONG: 1/1 tờ ghi vào C:\\x\\data\\ban_do\\ban_do_moi
 --- kết thúc, mã thoát 0 ---'''
 
 
-def test_thong_bao_doc_theo_pha_tren_kho():
-    """Mỗi mốc log → dải pha và câu thường; pha không đếm được (chờ khóa, kéo về, lưu lên kho) không có thanh tiến độ."""
+def test_thong_bao_doc_theo_pha():
+    """Mỗi mốc log → dải pha và câu thường; pha không đếm được không có thanh tiến độ."""
     from core import ban_do as BD
-    dong = LOG_DOC_KHO.splitlines()
+    dong = LOG_DOC.splitlines()
 
     def tt(den):
-        return BD.trang_thai_doc('\n'.join(dong[:dong.index(den) + 1]), kho=True)
-    t = BD.trang_thai_doc(dong[0], kho=True)
-    assert t['pha'] == 'keo' and t['ti_le'] is None and t['cau'].startswith('Đang chờ lượt đọc')
-    assert t['dai_pha'] == '● Kéo về → ○ Đọc (MicroStation) → ○ Dựng thửa → ○ Lưu lên kho'
-    assert tt('[kho] ✓ Giữ khóa: bac_ninh/viet_yen:ban_do_ban_do_moi')['cau'] == 'Đang tải file .dgn từ kho về máy…'
+        return BD.trang_thai_doc('\n'.join(dong[:dong.index(den) + 1]))
     assert tt('  khởi động MicroStation (ngầm)…')['cau'].startswith('Đang mở MicroStation ngầm')
     t = tt('  MicroStation đã mở file, đang xuất DXF…')
     assert t['cau'] == 'Đang đọc dc79.dgn (tờ 79) — file 1/1' and t['ti_le'] == 0.0
-    assert t['dai_pha'].startswith('✓ Kéo về → ● Đọc')
-    t = tt(dong[10])
+    assert t['dai_pha'].startswith('● Đọc')
+    t = tt(next(x for x in dong if x.startswith('  [1/1] tờ 79')))
     assert t['pha'] == 'dung' and t['ti_le'] == 1.0 and t['cau'] == 'Đang dựng thửa — xong 1/1 tờ · tờ 79: 241 thửa'
-    t = tt('[kho] ✓ Đẩy lên: 2 tạo')
-    assert t['pha'] == 'luu' and t['ti_le'] is None and t['cau'] == 'Đang kiểm tờ vừa lưu trên kho…'
-    assert 'chuyển sở hữu' in tt(dong[15])['cau'] and tt(dong[16])['cau'] == 'Đang dọn vùng tạm trên máy…'
-    # chế độ máy: chỉ hai pha, XONG là xong cả hai
-    may = '\n'.join(ln for ln in dong if not ln.startswith('[kho]'))
-    t = BD.trang_thai_doc(may)
+    t = BD.trang_thai_doc(LOG_DOC)                              # XONG là xong cả hai pha
     assert t['dai_pha'] == '✓ Đọc (MicroStation) → ✓ Dựng thửa' and t['ti_le'] is None
     assert BD.trang_thai_doc('')['dai_pha'] == '● Đọc (MicroStation) → ○ Dựng thửa'
-    assert BD.viec_doc(['chay_tren_kho.py', '--buoc', 'ban_do', '--', 'xuat_ban_do.py', '--bo', 'ban_do_moi',
-                        '--dgn', 'kho:dau_vao/ban_do/ban_do_moi/dc79.dgn', 'kho:dau_vao/ban_do/ban_do_moi/dc81.dgn', '--ghi-de']) \
-        == ('ban_do_moi', ['dc79.dgn', 'dc81.dgn'])
     assert BD.viec_doc(['xuat_ban_do.py', '--bo', 'sqh', '--dgn', 'C:\\d\\DC85-4.dgn', '--to', '85']) == ('sqh', ['DC85-4.dgn'])
     assert BD.viec_doc(['xuat_ban_do.py', '--bo', 'sqh', '--ghi-de', '--doc-lai']) == ('sqh', None)   # Đọc lại tất cả
 
 
 def test_ket_qua_doc_va_log_gon():
     from core import ban_do as BD
-    kq = BD.ket_qua_doc(LOG_DOC_KHO)
+    kq = BD.ket_qua_doc(LOG_DOC)
     assert kq['to'] == [{'to': '79', 'file': 'dc79.dgn', 'so_thua': 241, 'co_so': 232, 'canh_bao': 31, 'tong_ghi': 240, 'thieu': None, 'so_moi': None,
                          'khong_so': None, 'trung': None, 'loi': ''}]         and kq['loi'] == []
-    assert BD.tom_tat_ket_qua(kq, 0, kho=True) == ('Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo · đã lưu lên kho', 'success')
+    assert BD.tom_tat_ket_qua(kq, 0) == ('Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo', 'success')
     loi = ('GIAI ĐOẠN 1/2: đọc 3 file DGN qua MicroStation\n[1/3] [ban ve.dgn] tờ None (ứng viên [])\n  ✗ không đoán được số tờ từ tên file, dùng --to\n'
            '[2/3] [DC81.dgn] tờ 81 (ứng viên [81])\n[3/3] [DC82.dgn] tờ 82 (ứng viên [82])\n'
            'GIAI ĐOẠN 2/2: dựng thửa 2 tờ, 4 tiến trình song song…\n'
@@ -690,16 +641,13 @@ def test_ket_qua_doc_va_log_gon():
     assert [(l['ten'], l['goi_y'] != '') for l in kq['loi']] == [('ban ve.dgn', True), ('Tờ 81 (DC81.dgn)', True), ('Tờ 82 (DC82.dgn)', False)]
     assert kq['to'][0]['loi'].startswith('Bản vẽ không có đoạn') and (kq['ok'], kq['tong']) == (0, 2)
     assert BD.tom_tat_ket_qua(kq, 1) == ('Đọc xong 1/2 tờ: 1.200 thửa (1.190 có số) · 3 lỗi (xem bên dưới)', 'warning')
-    kho_loi = BD.ket_qua_doc('[kho] Chạy xuat_ban_do.py trên kho Drive\n[kho] ✗ Đang có người giữ "t/p:ban_do_sqh": binh — chờ họ xong\n')
-    assert kho_loi['loi'][0]['ten'] == 'Kho' and 'máy khác' in kho_loi['loi'][0]['goi_y']
-    assert BD.tom_tat_ket_qua(kho_loi, 1, kho=True) == ('Không đọc được tờ nào · 1 lỗi (xem bên dưới)', 'error')
     huy = BD.ket_qua_doc(loi.split('  [2/2]')[0] + '--- đã dừng theo yêu cầu ---')
     assert BD.tom_tat_ket_qua(huy, 1) == ('Đã hủy — 1 tờ dựng xong trước đó vẫn giữ · 2 lỗi (xem bên dưới)', 'warning')
     tb = BD.ket_qua_doc('GIAI ĐOẠN 1/2: x\nTraceback (most recent call last):\n  File "a.py", line 1\nRuntimeError: hỏng hẳn\n')
     assert tb['loi'] == [{'ten': 'Lỗi chương trình', 'ly_do': 'hỏng hẳn', 'goi_y': ''}]       # không hiện tên lớp lỗi Python
-    gon = BD.log_gon(LOG_DOC_KHO).splitlines()
+    gon = BD.log_gon(LOG_DOC).splitlines()
     assert '  DXF 1.3 MB sau 2 giây' not in gon and '  MicroStation đã mở file, đang xuất DXF…' not in gon
-    assert gon[:4] == LOG_DOC_KHO.splitlines()[:4] and '  khởi động MicroStation (ngầm)…' in gon and gon[-1] == '--- kết thúc, mã thoát 0 ---'
+    assert gon[:3] == LOG_DOC.splitlines()[:3] and '  khởi động MicroStation (ngầm)…' in gon and gon[-1] == '--- kết thúc, mã thoát 0 ---'
 
 
 def test_danh_sach_dgn_so_sha_khong_so_gio(tmp_path):
@@ -722,36 +670,6 @@ def test_danh_sach_dgn_so_sha_khong_so_gio(tmp_path):
     (inp / 'DC2.dgn').write_bytes(b'hai da sua')
     tt = {f['ten']: f['trang_thai'] for f in BD.danh_sach_dgn(inp, out)[0]}
     assert tt == {'DC1.dgn': 'Đã đọc', 'DC2.dgn': 'Cần đọc lại', 'DC3.dgn': 'Cần đọc lại'}, tt
-
-
-def test_danh_sach_dgn_kho_tu_thuoc_tinh_to():
-    """Chế độ kho: trạng thái file .dgn từ thuộc tính tờ trên kho (nguồn, lúc đọc, số thửa, lỗi) — không tải tờ; giờ Drive là UTC."""
-    from datetime import datetime
-    from types import SimpleNamespace
-    from core import ban_do as BD
-
-    def tep(ten, tt=None, sua_luc='2026-10-27T03:00:00Z', sha=None):
-        return SimpleNamespace(duong_dan=f't/p/x/{ten}', sua_luc=sua_luc, thuoc_tinh=tt or {}, kich_thuoc=10, sha256=sha)
-
-    def gio(utc):                                    # giờ đọc ghi trong tờ là giờ máy
-        return datetime.fromisoformat(utc.replace('Z', '+00:00')).astimezone().replace(tzinfo=None).isoformat(timespec='seconds')
-    sau, truoc = gio('2026-10-27T04:00:00Z'), gio('2026-10-27T02:00:00Z')
-    dgn = [tep('Tong.dgn'), tep('DC82.dgn'), tep('DC81.dgn'), tep('DC83.dgn'),
-           tep('DC84.dgn', sha='a' * 64),            # Drive đổi giờ sửa khi chuyển sở hữu: cùng sha256 vẫn là đã đọc
-           tep('DC85.dgn', sha='c' * 64, sua_luc='2026-10-27T01:00:00Z')]                  # tải bản khác lên: sha256 khác → đọc lại
-    to = {'81': tep('81.json', {'bn': 'DC81.dgn', 'bd': sau, 'bt': '5', 'bl': '0'}),
-          '82': tep('82.json', {'bn': 'DC82.dgn', 'bd': truoc, 'bt': '3', 'bl': '0'}),     # đọc trước khi tải lại .dgn
-          '84': tep('84.json', {'bn': 'DC84.dgn', 'bs': 'A' * 64, 'bd': truoc, 'bt': '2', 'bl': '0'}),
-          '85': tep('85.json', {'bn': 'DC85.dgn', 'bs': 'b' * 64, 'bd': sau, 'bt': '2', 'bl': '0'}),
-          '90': tep('90.json', {'bn': 'Tong.dgn', 'bd': sau, 'bt': '1', 'bl': '1'}),
-          '91': tep('91.json', {'bn': 'Tong.dgn', 'bd': sau, 'bt': '1', 'bl': '1'}),
-          '99': tep('99.json')}                                                             # đưa lên kho khi chưa ghi nguồn
-    ds, khong_ro = BD.danh_sach_dgn_kho(dgn, to)
-    assert [(f['ten'], f['trang_thai'], f['to'], f['so_thua']) for f in ds] == [
-        ('DC81.dgn', 'Đã đọc', ['81'], 5), ('DC82.dgn', 'Cần đọc lại', ['82'], 3), ('DC83.dgn', 'Chưa đọc', [], 0),
-        ('DC84.dgn', 'Đã đọc', ['84'], 2), ('DC85.dgn', 'Cần đọc lại', ['85'], 2), ('Tong.dgn', 'Lỗi', ['90', '91'], 2)]
-    assert ds[0]['doc_luc'] == sau and ds[0]['sua_luc'].isoformat(timespec='seconds') == gio('2026-10-27T03:00:00Z')
-    assert [(t['to'], t['nguon']) for t in khong_ro] == [('99', '')]
 
 
 # ---------------------------------------------------------------- bộ bản đồ (tên bộ trong test là tên bất kỳ; bộ tạo đầu tiên là bộ chính)

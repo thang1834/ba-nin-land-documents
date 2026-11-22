@@ -276,7 +276,7 @@ def tong_quan(phien, db):
     có Bước 1, kèm `su_kien_id`. Không có phần đọc .dgn (việc của máy quản trị)."""
     BD, config, paths = loi()
     bo, theo_bo, _ = cac_bo(phien, db.id)
-    out = {'dia_ban': db.ma, 'che_do': 'trung_tam', 'doc_duoc': False, 'ly_do_khong_doc': '', 'phang': None, 'loi_kho': '', 'dang_doc': None,
+    out = {'dia_ban': db.ma, 'che_do': 'trung_tam', 'doc_duoc': False, 'ly_do_khong_doc': '', 'phang': None, 'dang_doc': None,
            'so_viec_xong': 0}
     qd = quy_doi(db)
     hc, doi_thua = BD.to_hai_cap(bo, theo_bo, qd), BD.to_doi_thua(qd)
@@ -530,7 +530,7 @@ def _the(phien, db, dl, tj, t):
     cn = dl['cap_nhat'].get(ma) or {}
     out = {'ma': ma, 'to': str(tj['to']), 'so_thua': t['so_thua'], 'trang_thai': g['trang_thai'], 'tdp': g['tdp'], 'che_do': 'trung_tam',
            'chu_b1': g['chu_gd1'], 'sheet': g['sheet_nguon'], 'ly_do': '', 'sua_luc': cn.get('Cập nhật lúc', ''), 'phien': '',
-           'o': {'chu': '', 'ghi_chu': ''}, 'ban_ghi': None, 'ghi_nen': None, 'sua_boi': '', 'ngoai_ds': r is None}
+           'o': {'chu': '', 'ghi_chu': ''}, 'ghi_nen': None, 'sua_boi': '', 'ngoai_ds': r is None}
     if g['trang_thai'] == 'TDP khác':
         out['ly_do'] = 'tdp_khac'
     elif r is None:

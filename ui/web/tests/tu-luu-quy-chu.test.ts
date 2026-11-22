@@ -8,7 +8,7 @@ import { useTuLuuQuyChu, type The } from '../src/components/chung/ban-do/tu-luu-
 
 function the(ma: string, chu = '', ghi_chu = ''): The {
   return { ma, to: '81', so_thua: Number(ma.split('_')[1]), trang_thai: 'Chưa có chủ', tdp: '', che_do: 'may', chu_b1: '', sheet: 'NN - Chưa có chủ',
-    ly_do: '', sua_luc: '', phien: 'p1', o: { chu, ghi_chu }, ban_ghi: null, ghi_nen: null }
+    ly_do: '', sua_luc: '', phien: 'p1', o: { chu, ghi_chu }, ghi_nen: null }
 }
 function json(than: unknown, status = 200) {
   return new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })

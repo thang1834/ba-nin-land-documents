@@ -41,39 +41,6 @@ def test_doc_tien_do_va_tom_tat():
     assert tien_trinh.tom_tat_log('   · P 1-GCN.pdf trang 1: 12.0s\n   Error: x')['loi'] == ['Error: x']   # dòng thường không bị bắt nhầm
 
 
-LOG_KHO = ['[kho] Chạy 4_ocr_processor.py trên kho Drive — địa bàn t/p, phiên d1',
-           '[kho] Người làm: an@gmail.com trên máy MAY_A; vùng tạm C:\\GTDD_TAM\\x',
-           '[kho] ✓ Giữ khóa: t/p:phien_d1_ocr',
-           '[kho] ✓ Kéo về 130 file',
-           *LOG_B4.strip().split('\n'),
-           '[kho] Script xong, mã thoát 0',
-           '[kho] ⚠ Đẩy lên: 140 tạo, 1 XUNG ĐỘT (kho đã đổi, đẩy bản riêng)',
-           '[kho]    ⚠ t/p/dot/d1/x.json: XUNG ĐỘT (kho đã đổi, đẩy bản riêng) → t/p/dot/d1/x (xung đột MAY_A).json',
-           '[kho] ✓ Kiểm trên kho: khớp',
-           '[kho] ✓ Đề nghị chuyển 141 file/thư mục mới về tài khoản kho']
-
-
-def test_doc_tien_do_pha_bo_chay_kho():
-    """Việc chạy qua bộ chạy kho: pha Kéo về / Chạy / Đẩy lên / Kiểm từ dòng mốc [kho] (trước đây chỉ đọc dòng [k] của script nên lúc
-    kéo / đẩy / kiểm vẫn hiện pha cuối của script); pha Chạy giữ tiến độ của script."""
-    def pha(n):
-        return tien_trinh.doc_tien_do(LOG_KHO[:n], giay_troi=120, kho=True)
-    assert tien_trinh.doc_tien_do('', kho=True)['pha_kho'] == 'keo'                       # vừa bấm Chạy, chưa có dòng nào
-    t = pha(3)
-    assert t['pha_kho'] == 'keo' and t['thong_diep'] == 'kéo đầu vào từ kho về máy'
-    t = pha(LOG_KHO.index('[kho] Script xong, mã thoát 0'))
-    assert t['pha_kho'] == 'chay' and (t['i'], t['n']) == (2, 66) and t['thong_diep'].startswith('2/66 hồ sơ — còn khoảng')
-    t = pha(LOG_KHO.index('[kho] Script xong, mã thoát 0') + 1)
-    assert t['pha_kho'] == 'day' and t['thong_diep'] == 'đẩy kết quả lên kho' and (t['i'], t['n']) == (2, 66)
-    assert pha(LOG_KHO.index('[kho] ✓ Kiểm trên kho: khớp'))['pha_kho'] == 'kiem'         # dòng con "[kho]    ⚠ …" không đổi pha
-    t = pha(len(LOG_KHO))
-    assert t['pha_kho'] == 'don' and t['thong_diep'] == 'ghi trạng thái phiên, dọn vùng tạm'
-    giua = LOG_B4.split('\n')[6:]                     # script in nhiều: dòng đầu của bộ chạy đã trôi khỏi đoạn log đang xem
-    assert tien_trinh.doc_tien_do(giua, kho=True)['pha_kho'] == 'chay'
-    assert tien_trinh.doc_tien_do(giua)['pha_kho'] is None and tien_trinh.doc_tien_do(LOG_B4)['pha_kho'] is None   # chạy trên máy
-    assert tien_trinh.thanh_pha_kho('keo') == '● Kéo về → ○ Chạy → ○ Đẩy lên → ○ Kiểm'
-    assert tien_trinh.thanh_pha_kho('day') == '✓ Kéo về → ✓ Chạy → ● Đẩy lên → ○ Kiểm'
-    assert tien_trinh.thanh_pha_kho('don') == '✓ Kéo về → ✓ Chạy → ✓ Đẩy lên → ✓ Kiểm'
 
 
 def test_dinh_dang_giay_va_uoc():

@@ -51,7 +51,7 @@ def test_danh_sach_va_doi_dia_ban(dia_ban_tam, app_api, may):
     cfg = dia_ban_tam
     cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
     d = may.get('/api/dia-ban/danh-sach').json()
-    assert [x['ma'] for x in d['ds']] == ['bac_ninh/cam_ly', 't/p'] and d['ds'][0]['ten_xa'] == 'Cẩm Lý' and not d['loi']
+    assert [x['ma'] for x in d['ds']] == ['bac_ninh/cam_ly', 't/p'] and d['ds'][0]['ten_xa'] == 'Cẩm Lý'
     r = may.put('/api/dia-ban/dang-chon', json={'dia_ban': 'bac_ninh/cam_ly'})
     assert r.status_code == 200 and cfg.DIA_BAN == 'bac_ninh/cam_ly' and _cau_hinh(cfg)['dia_ban'] == 'bac_ninh/cam_ly'
     assert may.nc['dia_ban'] == 'bac_ninh/cam_ly'
@@ -149,29 +149,6 @@ def test_cong_chua_co_dia_ban(dia_ban_tam, app_api, may):
     r = may.c.get('/api/thu/doc')
     assert r.status_code == 409 and r.json()['ma'] == 'chua_co_dia_ban' and r.json()['loi'].startswith('Chọn địa bàn ở ô **Địa bàn làm việc** đầu trang')
     assert '--dia-ban' not in r.json()['loi']                                    # không phải câu dòng lệnh của can_dia_ban
-
-
-def test_cong_che_do_kho(app_api, may, dv, monkeypatch):
-    """Chưa đăng nhập Gmail → 401; đăng nhập rồi mà địa bàn chưa được chia sẻ → 403; đọc kho lỗi → 502 câu lỗi kho (01 mục 1.3)."""
-    _tuyen_ghi(app_api)
-    trang_thai = {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False}
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-    monkeypatch.setattr(dv.kho, 'trang_thai', lambda: dict(trang_thai))
-    r = may.get('/api/thu/doc')
-    assert r.status_code == 401 and r.json()['ma'] == 'chua_dang_nhap_kho' and r.json()['loi'].startswith('Đăng nhập Gmail')
-    trang_thai['da_dang_nhap'] = True
-    monkeypatch.setattr(dv.kho, 'ds_dia_ban', lambda: [('khac/xa', True, 'id1')])
-    r = may.get('/api/thu/doc')
-    assert r.status_code == 403 and r.json()['ma'] == 'dia_ban_chua_chia_se' and 't/p' in r.json()['loi']
-    from kho.loi import KhoMatKetNoi
-
-    def mat_mang():
-        raise KhoMatKetNoi('Không kết nối được Google Drive — kiểm mạng')
-    monkeypatch.setattr(dv.kho, 'ds_dia_ban', mat_mang)
-    r = may.get('/api/thu/doc')
-    assert r.status_code == 502 and r.json()['ma'] == 'loi_kho'
-    monkeypatch.setattr(dv.kho, 'ds_dia_ban', lambda: [('t/p', True, 'id1')])
-    assert may.get('/api/thu/doc').status_code == 200
 
 
 def test_khoa_doc_ghi_doi_dia_ban_cho_yeu_cau_dang_doc():

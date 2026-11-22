@@ -1,6 +1,6 @@
 """
 Logic thuần Python của trang Rà soát OCR (mức cảnh báo của dòng, so sánh thay đổi, bố cục form, ô ngày / diện tích / loại đất,
-vị trí ô trên ảnh, bảng trên kho) — máy chủ giao diện (ui/api/routers/ra_soat_ocr.py) dùng; test bằng pytest.
+vị trí ô trên ảnh) — máy chủ giao diện (ui/api/routers/ra_soat_ocr.py) dùng; test bằng pytest.
 """
 
 import math
@@ -192,7 +192,7 @@ def ly_do_khong_xoa(rows, row):
 def dong_chep(row, rows=()):
     """Dòng mới cho nút ➕ Thêm dòng chép (trong form): chép đủ mọi ô dữ liệu của dòng (trang truyền giá trị đang có trên form), cùng Mã
     hồ sơ, File GCN / File GT (ảnh của hồ sơ — file_anh), trạng thái Chưa kiểm (người kiểm sửa Họ tên / CCCD… của người kia rồi đặt
-    Đã kiểm), ghi chú nói chép từ dòng nào. Dạng new_rows của update_review / sua_ra_soat_sheets."""
+    Đã kiểm), ghi chú nói chép từ dòng nào. Dạng new_rows của update_review."""
     moi = {c: row.get(c, '') for c, _ in review.DATA_COLUMNS}
     f_gcn, f_gt = file_anh(row, rows)
     moi.update({'_ma_ho_so': row['_ma_ho_so'], '_file_gcn': f_gcn, '_file_gt': f_gt, '_trang_thai': review.STATUS_CHUA,
@@ -619,68 +619,6 @@ def gia_tri_widget(col, v):
     if col in review.NUM_COLS:
         return chuoi_dien_tich(v)
     return str(v or '')
-
-
-# ---------- chế độ kho Drive (KHO_BACKEND=drive): bảng là Google Sheet, ảnh trang đọc từ kho vào bộ nhớ ----------
-
-
-def ket_noi_kho():
-    """(Kho, Bang) bằng Gmail đang đăng nhập máy này; việc 'ra_soat' ghi vào tab _NHAT_KY của bảng."""
-    import kho
-    return kho.mo_kho_bang('nguoi', 'ra_soat')
-
-
-def xep_dong(rows):
-    """Dòng bảng trên kho theo (Mã hồ sơ, n) như bảng một máy: phiên nhiều máy thêm dòng lên Sheet theo thứ tự hồ sơ xong
-    (kho/dieu_phoi) và app không sắp xếp lại Sheet đang có người sửa. Dòng thêm tay (<Mã>#tay<n>) sau dòng máy của cùng hồ sơ."""
-    def khoa(r):
-        m = re.fullmatch(r'.*#(tay)?(\d+)', str(r.get('_id') or ''))
-        return r.get('_ma_ho_so') or '', (1 if m[1] else 0, int(m[2])) if m else (2, 0)
-    return sorted(rows, key=khoa)
-
-
-def ten_bang(h):
-    """Tên hiển thị của bảng rà soát: file xlsx (Path) hoặc Google Sheet trên kho (TepKho, tên logic có .xlsx)."""
-    from kho import dinh_danh as dd
-    return h.name if hasattr(h, 'name') else dd.ten(h.duong_dan)
-
-
-def phien_kho(k, dia_ban):
-    """[(mã phiên, [TepKho bảng rà soát mới sửa trước])] của địa bàn trên kho — chỉ phiên đã có bảng, phiên mới sửa trước."""
-    from kho import dinh_danh as dd
-    goc = f'{dia_ban}/dot'
-    if k.thong_tin(goc) is None:
-        return []
-    out = []
-    for d in k.liet_ke(goc):
-        if d.kieu != dd.THU_MUC:
-            continue
-        bang = sorted((x for x in k.liet_ke(d.duong_dan) if x.kieu == dd.SHEET and dd.ten(x.duong_dan).startswith('ra_soat')),
-                      key=lambda x: x.sua_luc, reverse=True)
-        if bang:
-            out.append((dd.ten(d.duong_dan), bang))
-    return sorted(out, key=lambda x: x[1][0].sua_luc, reverse=True)
-
-
-def trang_kho(k, dia_ban, ma_phien, ma_ho_so, file_gcn, file_gt):
-    """Như image_viewer.danh_sach_trang nhưng trên kho (một lượt liệt kê thư mục hồ sơ; số trang đọc từ bản sao PDF tải về bộ nhớ):
-    → ([{'kind', 'file', 'tep': TepKho PDF, 'page', 'label', 'k'}], TepKho JSON hồ sơ hoặc None)."""
-    from kho import dinh_danh as dd
-    from ocr import ingest
-
-    from core import image_viewer, images
-    thu_muc = f'{dia_ban}/dot/{ma_phien}/ho_so/{ingest.ten_thu_muc_ho_so(ma_ho_so)}'
-    ds = {dd.ten(x.duong_dan): x for x in k.liet_ke(thu_muc)} if k.thong_tin(thu_muc) else {}
-    out = []
-    for kind, gia_tri in (('gcn', file_gcn), ('gt', file_gt)):
-        pgs = []
-        for f in image_viewer.tach_file(gia_tri):
-            t = ds.get(f)
-            if t is not None:
-                pgs += [(f, n, t) for n in range(1, images.so_trang(k.doc_bytes(t.duong_dan)) + 1)]
-        for i, (f, page, t) in enumerate(pgs, 1):
-            out.append({'kind': kind, 'file': f, 'tep': t, 'page': page, 'label': f'{kind.upper()} {i}/{len(pgs)}', 'k': f'{f}#{page}'})
-    return out, ds.get(f'{ingest.safe_stem(ma_ho_so)}.json')
 
 
 def da_lam_cua_phien(rows, nguon=None):

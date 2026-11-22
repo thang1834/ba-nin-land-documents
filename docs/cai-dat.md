@@ -1,6 +1,6 @@
 # Cài đặt (Windows)
 
-Cài đặt đầy đủ cho một máy chạy bộ công cụ **từ mã nguồn**: Python và thư viện, công cụ ngoài, khóa OCR, những thứ phải tự đặt vào sau khi clone kho mã, kiểm tra môi trường. Máy chỉ dùng app (không có mã nguồn) cài từ gói ZIP: dựng gói ở [dong-goi.md](dong-goi.md), cách cài cho người vận hành ở [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 8 (câu *Cài app lên máy mới thế nào?*). Bản rút gọn ở [README](../README.md); cấu hình `scripts/config.py` ở [kien-truc.md](kien-truc.md) mục 6; đăng nhập Google và client OAuth của kho dữ liệu chung ở [kho-drive.md](kho-drive.md) mục 2 và 4.
+Cài đặt đầy đủ cho một máy chạy bộ công cụ **từ mã nguồn**: Python và thư viện, công cụ ngoài, khóa OCR, những thứ phải tự đặt vào sau khi clone kho mã, kiểm tra môi trường. Máy chỉ dùng app (không có mã nguồn) cài từ gói ZIP: dựng gói ở [dong-goi.md](dong-goi.md), cách cài cho người vận hành ở [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 8 (câu *Cài app lên máy mới thế nào?*). Bản rút gọn ở [README](../README.md); cấu hình `scripts/config.py` ở [kien-truc.md](kien-truc.md) mục 6.
 
 Mục lục
 
@@ -74,7 +74,7 @@ Sau khi clone kho mã (git), những thứ không có trong kho phải tự đ�
 1. `tools/tessdata/*.traineddata` — chỉ khi bật lại Tesseract.
 2. `.secrets/khoa_api.env` hoặc biến `NINE_ROUTER_API_KEY` như trên.
 3. Địa bàn: mở giao diện, vào trang Quản trị (mục Quản trị ở thanh bên), thêm tỉnh ở mục Tỉnh / thành phố rồi tạo xã bằng nút Thêm xã / phường ở mục Xã / phường — hoặc chọn địa bàn đã có ở ô Địa bàn làm việc đầu trang (sinh `data/<tỉnh>/<phường>/dau_vao/` và `data/cau_hinh.json`), rồi đặt file đầu vào vào `dau_vao/`.
-4. Chỉ khi dùng kho dữ liệu chung: `.secrets/google_client.json` (client OAuth loại Desktop app của tài khoản kho) và đăng nhập Gmail của mình bằng `kho_dang_nhap.py` — xem [kho-drive.md](kho-drive.md) mục 2 và 3.
+4. Chỉ máy quản trị cấp quyền Drive cho máy chủ trung tâm: `.secrets/google_client.json` (client OAuth loại Desktop app của tài khoản kho) và đăng nhập tài khoản kho bằng `kho_dang_nhap.py --kho` — xem [kho-drive.md](kho-drive.md) mục 2.
 
 ---
 

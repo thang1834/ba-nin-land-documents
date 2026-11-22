@@ -6,7 +6,6 @@ from pathlib import Path
 from fastapi import Request
 
 from api.cau_hinh import ConfigStore
-from api.kho import KhoFacade
 from api.khoa import KhoaDocGhi, KhoaTheoTen
 from api.ngu_canh import NguCanh
 from api.viec import JobService
@@ -37,7 +36,6 @@ class DichVu:
         self.ma_nap = ma_nap              # '' hoặc dấu lần nạp lại code (vỏ api/vo_nap_lai) — SPA hiện "Đã cập nhật giao diện bản mới"
         # dịch vụ có trạng thái sống qua lần nạp lại code (giu); NguCanh (chỉ giữ dv) và nhớ đệm dựng mới — nạp lại = xóa nhớ đệm
         self.cau_hinh = giu(ben, 'cau_hinh', ConfigStore(root, root_mau))
-        self.kho = giu(ben, 'kho', KhoFacade())
         self.viec = giu(ben, 'viec', JobService(runner, self.root))
         self.khoa_nc = giu(ben, 'khoa_nc', KhoaDocGhi())
         self.khoa = giu(ben, 'khoa', KhoaTheoTen())

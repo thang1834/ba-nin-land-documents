@@ -691,7 +691,7 @@ def ap_ket_qua_ocr(phien, ai, viec_id, lan_nhan, vao, kho=None):
 
 # ------------------------------------------------------------------------------------------------------------ việc chạy script trên cây tệp
 # Việc mà đầu vào / kết quả là file của địa bàn (trung_tam/tep_dia_ban.py): máy chủ lập KẾ HOẠCH (script, đối số, file kéo về, phạm vi
-# đẩy lên — như kho/ke_hoach.py của bộ chạy kho Drive), máy thợ kéo file, chạy script không đổi, đẩy file mới / đổi trong phạm vi.
+# đẩy lên), máy thợ kéo file, chạy script không đổi, đẩy file mới / đổi trong phạm vi.
 # 18/11/2026: Bước 1 (`buoc_1`) theo cùng kế hoạch nhưng do máy làm việc CỦA MÁY CHỦ chạy ngay (trung_tam/buoc_1.py) — máy thợ không nhận
 # nữa (viec.CHI_MAY_CHU); đọc bản đồ DGN (`doc_ban_do`) vẫn ở máy thợ (MicroStation).
 LOAI_BUOC_1 = 'buoc_1'
@@ -883,7 +883,7 @@ def xep_buoc_1(phien, ai, dia_ban, kho=None, da_thay_ghi_de=None, **vao):
     tham số như tham_so_buoc_1. → Viec; một phiên một việc Bước 1 mở (409
     da_co). da_thay_ghi_de (trang gửi mã phiên mà người dùng đã thấy câu "sẽ bị ghi đè", '' = chưa thấy; None = không kiểm — lời gọi
     cũ): phiên đã có kết quả Bước 1 mà chưa thấy cảnh báo (người khác vừa chạy Bước 1 phiên này) → 409 ghi_de_buoc1 kèm `canh_bao`, chưa
-    xếp — như lệnh chạy của giao diện trên máy ở chế độ kho."""
+    xếp."""
     ts = tham_so_buoc_1(phien, dia_ban, kho, **vao)
     if da_thay_ghi_de is not None:
         warn, ghi_de = canh_bao_buoc_1(phien, dia_ban, ts)

@@ -5,7 +5,7 @@ soát an đức", "đơn DKDD an đức""; chốt đổi tên file thật).
 
 Thôn lấy từ manifest.json ("don_vi") của phiên; phiên không theo thôn (không có don_vi) giữ tên cũ. Bảng phụ ra_soat_moi_<giờ>.xlsx,
 sao lưu trong log/ giữ nguyên. Mọi nơi khác đọc bảng chính qua config.bang_ra_soat (còn ra_soat.xlsx thì dùng nó) nên đổi hay chưa đổi
-đều chạy; máy chủ trung tâm / kho Drive giữ tên ra_soat.xlsx (config.khoa_bang).
+đều chạy; máy chủ trung tâm giữ tên ra_soat.xlsx (config.khoa_bang).
 
 Bỏ qua phiên: đã có file tên mới, hoặc bảng đang mở trong Excel (có file khóa "~$ra_soat.xlsx") — đóng Excel rồi chạy lại.
 
