@@ -9,6 +9,7 @@ PUT    /api/v1/dia-ban/{id}/tep/{sha256}       quyền sửa — thân = nội d
 POST   /api/v1/dia-ban/{id}/don                quyền sửa — lưu đơn {ma_khach, ma, thon, ho_ten, mau, form, so_thua, nguon, tep{…}} → 201
                                                (ma_khach đã có → cập nhật đơn đó, giữ ngày lưu); mã trùng đơn khác → 409 trung_ma;
                                                kèm phien_ban (bản đã đọc — sửa đơn đã lưu trên bản web) mà đơn đã đổi → 409 du_lieu_doi.
+                                               don_id (bản web: đơn đang mở): giữ kết quả đọc thẻ của nó kèm đơn (form.cccd)
                                                Mã đã OCR ở một phiên của địa bàn (bảng ho_so) → 409 trung_ma "đã OCR ở phiên …" (đơn mới
                                                hoặc đổi mã). Sửa đơn máy tính đổi mẫu → 422. Đơn đã chuyển vào OCR mà đổi mã / thôn / file
                                                đơn / CCCD → gỡ phần của đơn ở OCR (dòng rà soát Loại bỏ) rồi về da_luu, trả go_ocr
@@ -92,6 +93,7 @@ LOAI_TEP = {'don': ('tep_don_id', 'application/pdf', 'GCN.pdf'), 'cccd': ('tep_c
 # được bằng nguoi=0; người khác không thấy (như đơn của người khác).
 MA_KHACH_MAY = 'may_quan_tri:'
 TEN_MAY_QUAN_TRI = 'Máy quản trị'
+O_THE = ('so', 'ho_ten', 'ngay_sinh', 'gioi_tinh', 'dia_chi', 'nguon')      # kết quả đọc thẻ CCCD giữ kèm đơn: form.cccd (như sổ đơn trên máy)
 ID_MAY_QUAN_TRI = 0
 
 
@@ -118,6 +120,7 @@ class DonVao(BaseModel):
     nguon: Literal['may_tinh', 'dien_thoai'] = 'may_tinh'
     tep: TepDon = TepDon()
     phien_ban: int | None = None            # sửa đơn đã lưu (bản web): bản đã đọc — đơn đã đổi từ đó → 409 du_lieu_doi, không đè
+    don_id: str = Field(default='', max_length=40)      # đơn đang mở (bản web): giữ kết quả đọc thẻ của nó kèm đơn (form.cccd)
 
 
 class KyBuVao(BaseModel):
@@ -253,6 +256,17 @@ def _tep_ids(phien, kho, dia_ban_id, tep):
     if thieu:
         raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp của đơn chưa có trên máy chủ — tải tệp lên trước.', thieu=thieu)
     return {LOAI_TEP[k][0]: co[v] for k, v in gui.items()}
+
+
+def _the_da_doc(phien, ai, dia_ban_id, don_id):
+    """Kết quả đọc thẻ CCCD của đơn đang mở `don_id` (của chính người gọi) để giữ kèm đơn; chưa đọc được ngày sinh (đơn đã lưu mở lại: chỉ
+    số + họ tên) / không có → None."""
+    if not don_id.isdigit() or len(don_id) > 18:
+        return None
+    c = phien.execute(select(M.DonMo.ket_qua).where(M.DonMo.id == int(don_id), M.DonMo.nguoi_dung_id == ai.nguoi.id,
+                                                    M.DonMo.dia_ban_id == dia_ban_id)).scalar()
+    c = (c or {}).get('cccd') or {}
+    return {k: c.get(k) or '' for k in O_THE} if c.get('so') and c.get('ngay_sinh') else None
 
 
 def _ghi_tai_len(phien, ai, dia_ban_id, sha256, co):
@@ -470,6 +484,9 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
     gia_tri = {'ma': ma, 'khoa_ma': khoa, 'thon': thon, 'ho_ten': ' '.join(vao.ho_ten.split()), 'mau': vao.mau, 'form': vao.form,
                'so_thua': vao.so_thua, **tep}
     go_ocr = None
+    the = _the_da_doc(phien, ai, id_, vao.don_id)
+    if the:
+        gia_tri['form'] = {**gia_tri['form'], 'cccd': the}
     if d is None:
         d = M.DonDkdd(dia_ban_id=id_, ma_khach=vao.ma_khach, ngay_luu=TN.hom_nay(), nguon=vao.nguon, nguoi_dung_id=ai.nguoi.id,
                       thiet_bi_id=ai.thiet_bi.id, **gia_tri)
@@ -508,6 +525,9 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
         if isinstance((d.form or {}).get('may_quan_tri'), dict):
             # đơn sổ đơn máy quản trị đẩy lên: giữ dấu lần đẩy để lượt đẩy sau (máy không đổi) không đè bản sửa ở đây (routers/nhap.py)
             gia_tri['form'] = {**gia_tri['form'], 'may_quan_tri': d.form['may_quan_tri']}
+        the = the or (d.form or {}).get('cccd')         # sửa đơn không chụp lại thẻ: kết quả đọc lần trước đi theo đơn (_du_the xét đúng số CCCD)
+        if the:
+            gia_tri['form'] = {**gia_tri['form'], 'cccd': the}
         truoc = {'ma': d.ma, 'thon': d.thon, 'ho_ten': d.ho_ten}
         if d.trang_thai == 'da_chuyen' and (khoa != d.khoa_ma or thon != d.thon
                                             or any(c in gia_tri and gia_tri[c] != getattr(d, c) for c in ('tep_don_id', 'tep_cccd_id'))):
