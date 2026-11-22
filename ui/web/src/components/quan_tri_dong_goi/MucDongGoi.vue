@@ -2,7 +2,7 @@
 // Mục Đóng gói của trang Quản trị (14/11/2026, người dùng: "cái việc đóng gói ấy, cho vào giao diện admin luôn được chứ"): chạy
 // dong_goi/dong_goi.py từ giao diện thay gõ lệnh. Chốt với người dùng: đóng gói chạy riêng, không chặn việc khác (chỉ chặn bấm đóng gói
 // lần hai); hiện đủ tùy chọn của script; gói dựng xong hiện ở bảng, có nút tải về và mở thư mục dist.
-//   Dựng gói mới: loại gói, chế độ của gói (Máy — mặc định / Kho Drive; 14/11/2026, ẩn với hai bản một trang — luôn chế độ máy), địa bàn kèm cấu hình (mọi / chọn / không — bản Chỉ Đổi tên không kèm), số lần biên dịch cùng lúc, cho dựng khi
+//   Dựng gói mới: loại gói, địa bàn kèm cấu hình (mọi / chọn / không — bản Chỉ Đổi tên không kèm), số lần biên dịch cùng lúc, cho dựng khi
 //     còn sửa chưa commit; dòng commit đang dựng.
 //   Lần đóng gói: bước đang làm (script in [1]…[8]), thời gian, Dừng (tắt cả Nuitka / pytest con), lỗi, nhật ký bám đuôi.
 //   Gói đã dựng: ZIP trong dist/ (mới nhất trước) — Tải về (liên kết thẳng, không đọc cả ZIP vào trình duyệt), Mở thư mục dist.
@@ -18,14 +18,13 @@ import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import OTruong from '../chung/OTruong.vue'
 
 const API = '/api/quan-tri-dong-goi'
-interface Loai { ma: string; nhan: string; mo_ta: string; co_che_do: boolean }
-interface CheDo { ma: string; nhan: string; mo_ta: string }
+interface Loai { ma: string; nhan: string; mo_ta: string }
 interface Goi { ten: string; loai: string; commit: string; luc: string; dung_luong_mb: number }
 interface Viec {
   id: number; nhan: string; trang_thai: 'dang_chay' | 'xong' | 'loi' | 'dung'; dang_chay: boolean; dang_dung: boolean
   tien_do: { i: number; n: number; cau: string }; ket_qua: { goi?: string }; loi: string; da_chay_giay: number; luc: string; nhat_ky: string[]
 }
-interface TongQuan { loai: Loai[]; che_do: CheDo[]; dia_ban: string[]; commit: string; nhanh: string; chua_commit: boolean; goi: Goi[]; viec: Viec | null }
+interface TongQuan { loai: Loai[]; dia_ban: string[]; commit: string; nhanh: string; chua_commit: boolean; goi: Goi[]; viec: Viec | null }
 
 const tq = ref<TongQuan | null>(null)
 const viec = ref<Viec | null>(null)
@@ -43,13 +42,11 @@ void nap()
 
 // ---- tùy chọn
 const loai = ref('day_du')
-const cheDo = ref('may')
 const cachDiaBan = ref<'tat_ca' | 'chon' | 'khong'>('tat_ca')
 const chon = ref<string[]>([])
 const songSong = ref(4)
 const chuaCommit = ref(false)
 watch(tq, t => { if (t && !t.loai.some(l => l.ma === loai.value)) loai.value = t.loai[0]?.ma ?? '' })
-const coCheDo = computed(() => !!tq.value?.loai.find(l => l.ma === loai.value)?.co_che_do)
 const kemDiaBan = computed(() => loai.value !== 'chi_doi_ten')
 const LUA_DIA_BAN = [{ label: 'Mọi địa bàn', value: 'tat_ca' }, { label: 'Chọn địa bàn', value: 'chon' },
   { label: 'Không kèm', value: 'khong' }]
@@ -63,7 +60,7 @@ const chan = computed(() => {
 
 const batDau = useHanhDong(async () => {
   const d = await api.post<{ viec: Viec }>(`${API}/bat-dau`, {
-    loai: loai.value, che_do: cheDo.value, dia_ban: cachDiaBan.value, chon: chon.value, song_song: songSong.value, chua_commit: chuaCommit.value,
+    loai: loai.value, dia_ban: cachDiaBan.value, chon: chon.value, song_song: songSong.value, chua_commit: chuaCommit.value,
   })
   viec.value = d.viec
 })
@@ -127,9 +124,6 @@ const COT_GOI: Cot<Goi>[] = [
       <div class="flex flex-col gap-4">
         <OTruong nhan="Loại gói">
           <URadioGroup v-model="loai" :items="tq.loai" value-key="ma" label-key="nhan" description-key="mo_ta" :disabled="dangChay" />
-        </OTruong>
-        <OTruong v-if="coCheDo" nhan="Chế độ của gói">
-          <URadioGroup v-model="cheDo" :items="tq.che_do" value-key="ma" label-key="nhan" description-key="mo_ta" :disabled="dangChay" />
         </OTruong>
         <OTruong v-if="kemDiaBan" nhan="Địa bàn kèm cấu hình" goi-y="Đổi cấu hình địa bàn thì phải dựng lại gói.">
           <URadioGroup v-model="cachDiaBan" :items="LUA_DIA_BAN" orientation="horizontal" :disabled="dangChay" />

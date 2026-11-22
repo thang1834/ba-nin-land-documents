@@ -1,6 +1,6 @@
 """Gói mã của thư mục Bá Nin để app cập nhật cả phần trang + bước xử lý (docs/app-windows.md mục 5e, trung_tam/goi_ma.py).
 
-Khác bộ cài app (routers/ban_app.py, không cần đăng nhập): gói mã chứa mã đã biên dịch của dự án và client OAuth của kho Drive nên
+Khác bộ cài app (routers/ban_app.py, không cần đăng nhập): gói mã chứa mã đã biên dịch của dự án nên
 PHẢI đăng nhập. Không kiểm bản app (426): app cũ hơn bản tối thiểu vẫn lấy được gói để cập nhật.
 
 GET /api/v1/goi-ma/{loai}             goi.json của loại đó (+ url tải từng tệp); chưa phát hành → 404 khong_co
