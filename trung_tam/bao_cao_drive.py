@@ -19,7 +19,7 @@ from pathlib import Path
 
 from trung_tam import muc_luc_drive as ML
 
-KHOA_THU_MUC = 'banin_bao_cao'          # thuộc tính của thư mục `Bá Nin — báo cáo công việc` cũ (muc_luc_drive dời Sheet đi rồi bỏ)
+KHOA_THU_MUC = 'banin_bao_cao'          # thuộc tính của thư mục `Bá Nin — báo cáo công việc` cũ (muc_luc_drive dời Sheet đi, thư mục để lại)
 KHOA_DIA_BAN = 'banin_bao_cao_ngay'
 KHOA_SHA = 'banin_sha256'
 MIME_SHEET = 'application/vnd.google-apps.spreadsheet'
