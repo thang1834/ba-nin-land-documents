@@ -1131,7 +1131,7 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                 </div>
               </template>
               <template #phai>
-                <ImageViewer ref="xem" :trang="anh.trang" :vi-tri="anh.vi_tri" :id-dong="dong._id" :loi="anh.loi"
+                <ImageViewer ref="xem" :trang="anh.trang" :vi-tri="anh.vi_tri" :id-dong="dong._id" :id-ho-so="dong._ma_ho_so" :loi="anh.loi"
                              :khoa-nho="`gtdd_viewer:${bang.phien}/${bang.bang}`" />
               </template>
             </SplitPane>

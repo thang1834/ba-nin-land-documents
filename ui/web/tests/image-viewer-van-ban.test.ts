@@ -77,3 +77,59 @@ describe('ImageViewer — bảng Văn bản gọn', () => {
     expect(nut(w2, '📍').classes()).not.toContain('on')
   })
 })
+
+// 22/11/2026 người dùng: "khi tắt chức năng theo ô, ấn vào dòng excel vẫn tự nhảy hình ảnh" — bấm dòng khác của cùng hồ sơ trong lưới
+describe('ImageViewer — sang dòng khác khi 📍 tắt', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(500)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700)
+  })
+  afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = '' })
+
+  /** Mở dòng 1, sang trang 2, xoay, phóng, mở bảng Văn bản — rồi đổi dòng như trang làm: ID đổi trước, danh sách trang (mảng mới) về sau. */
+  async function xemDo(tat: boolean) {
+    const w = mount(ImageViewer, { attachTo: document.body,
+      props: { trang: TRANG, idDong: 'HS1#1', idHoSo: 'HS1', khoaNho: 'gtdd_viewer:thu', viTri: VI_TRI } })
+    await flushPromises()
+    if (tat) await nut(w, '📍').trigger('click')
+    await nut(w, '▶').trigger('click')
+    await nut(w, '⟳').trigger('click')
+    await flushPromises()
+    ;(w.vm as unknown as { lam: (a: string) => void }).lam('in')
+    await nut(w, 'Văn bản').trigger('click')
+    await flushPromises()
+    return w
+  }
+  const kieu = (w: ReturnType<typeof gan>) => ({ nhan: w.find('.nhan').text(), hop: (w.find('.hop').element as HTMLElement).style.transform,
+    xoay: (w.find('.anh').element as HTMLElement).style.transform, vanBan: w.find('.van-ban').exists() })
+  async function sangDong(w: ReturnType<typeof gan>, idDong: string, idHoSo: string) {
+    await w.setProps({ idDong, idHoSo })
+    await flushPromises()
+    await w.setProps({ trang: TRANG.map(t => ({ ...t })) })
+    await flushPromises()
+  }
+
+  it('📍 tắt, dòng khác cùng hồ sơ: giữ trang, phóng, vị trí, góc xoay, bảng Văn bản', async () => {
+    const w = await xemDo(true)
+    const truoc = kieu(w)
+    expect(truoc).toMatchObject({ nhan: 'GCN 2/2', xoay: 'rotate(90deg)', vanBan: true })
+    await sangDong(w, 'HS1#2', 'HS1')
+    expect(kieu(w)).toEqual(truoc)
+    await sangDong(w, 'HS1#1', 'HS1')
+    expect(kieu(w)).toEqual(truoc)
+  })
+
+  it('📍 tắt, sang hồ sơ khác: về trang đầu cùng loại giấy, vừa khung', async () => {
+    const w = await xemDo(true)
+    await sangDong(w, 'HS2#1', 'HS2')
+    expect(kieu(w)).toEqual({ nhan: 'GCN 1/2', hop: 'translate(0px,0px) scale(0.5)', xoay: 'rotate(0deg)', vanBan: false })
+  })
+
+  it('📍 bật: sang dòng khác cùng hồ sơ như trước — trang đầu cùng loại giấy, vừa khung', async () => {
+    const w = await xemDo(false)
+    await sangDong(w, 'HS1#2', 'HS1')
+    expect(kieu(w)).toEqual({ nhan: 'GCN 1/2', hop: 'translate(0px,0px) scale(0.5)', xoay: 'rotate(0deg)', vanBan: false })
+  })
+})
