@@ -12,6 +12,8 @@
 // `kieuXoay` 'ngoai' = nút ⟳ phát sự kiện `xoay` (trang cha xoay thật trên máy chủ) và để phím R / Shift + R cho trang cha, 'tat' = không
 // xoay; `coVanBan` false = bỏ nút Văn bản (trang chưa OCR). Phóng / vị trí chỉ giữ lại khi cùng dòng và cùng `k` của trang (k đổi khi ảnh
 // đổi — xoay, nắn — thì vừa khung lại).
+// 22/11/2026 người dùng ("khi tắt chức năng theo ô, ấn vào dòng excel vẫn tự nhảy hình ảnh"): 📍 tắt thì sang dòng khác của CÙNG hồ sơ
+// (`idHoSo`) giữ nguyên ảnh như cùng dòng; sang hồ sơ khác vẫn về trang đầu cùng loại giấy.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { thongBao } from '../../api/thong-bao'
 
@@ -23,8 +25,8 @@ export interface TrangAnh { k: string; kind: string; label: string; w: number; h
 export interface ViTriO { k: string; y?: number; dong?: string; bbox?: number[] }
 
 const props = withDefaults(defineProps<{ trang: TrangAnh[]; idDong: string; khoaNho: string; viTri?: Record<string, ViTriO>; loi?: string
-  chiSo?: number; kieuXoay?: 'xem' | 'ngoai' | 'tat'; coVanBan?: boolean }>(),
-  { viTri: () => ({}), loi: '', chiSo: undefined, kieuXoay: 'xem', coVanBan: true })
+  chiSo?: number; kieuXoay?: 'xem' | 'ngoai' | 'tat'; coVanBan?: boolean; idHoSo?: string }>(),
+  { viTri: () => ({}), loi: '', chiSo: undefined, kieuXoay: 'xem', coVanBan: true, idHoSo: '' })
 const emit = defineEmits<{ trang: [number]; xoay: [] }>()
 
 const TEN: Record<string, string> = { gcn: 'GCN', gt: 'GT (thẻ)' }
@@ -51,15 +53,19 @@ const daChep = ref('')                                   // khóa mục vừa ch
 let kt = ''
 let keo: [number, number] | null = null
 
-interface Nho { row?: string; i?: number; k?: string; kind?: string; s?: number; tx?: number; ty?: number; rot?: Record<string, number>; txt?: boolean; sw?: number; sh?: number }
+interface Nho { row?: string; hs?: string; i?: number; k?: string; kind?: string; s?: number; tx?: number; ty?: number; rot?: Record<string, number>; txt?: boolean; sw?: number; sh?: number }
 function docNho(): Nho {
   try { return JSON.parse(sessionStorage.getItem(props.khoaNho) || '{}') as Nho } catch { return {} }
+}
+/** Trạng thái nhớ còn dùng cho dòng đang mở: cùng dòng, hoặc 📍 tắt và cùng hồ sơ. */
+function conGiu(nho: Nho): boolean {
+  return nho.row === props.idDong || (!theoO.value && !!props.idHoSo && nho.hs === props.idHoSo)
 }
 function luu() {
   const p = props.trang[i.value]
   if (!p || !san.value) return
   try {
-    sessionStorage.setItem(props.khoaNho, JSON.stringify({ row: props.idDong, i: i.value, k: p.k, kind: p.kind, s: s.value, tx: tx.value, ty: ty.value,
+    sessionStorage.setItem(props.khoaNho, JSON.stringify({ row: props.idDong, hs: props.idHoSo, i: i.value, k: p.k, kind: p.kind, s: s.value, tx: tx.value, ty: ty.value,
       rot: xoay.value, txt: moVanBan.value, sw: san.value.clientWidth, sh: san.value.clientHeight }))
   } catch { /* trình duyệt chặn lưu */ }
 }
@@ -99,7 +105,7 @@ function show(j: number, khoiPhuc = false, nho: Nho = {}) {
   i.value = ((j % n) + n) % n
   const el = san.value
   kt = el ? `${el.clientWidth}x${el.clientHeight}` : ''
-  if (khoiPhuc && el && nho.row === props.idDong && (nho.k === undefined || nho.k === props.trang[i.value]!.k) && nho.sw === el.clientWidth
+  if (khoiPhuc && el && conGiu(nho) && (nho.k === undefined || nho.k === props.trang[i.value]!.k) && nho.sw === el.clientWidth
       && nho.sh === el.clientHeight && typeof nho.s === 'number') {
     s.value = nho.s; tx.value = nho.tx ?? 0; ty.value = nho.ty ?? 0
   } else fit()
@@ -110,7 +116,7 @@ function show(j: number, khoiPhuc = false, nho: Nho = {}) {
 // nạp dòng mới / danh sách trang mới
 function napDong() {
   const nho = docNho()
-  const cung = nho.row === props.idDong
+  const cung = conGiu(nho)
   xoay.value = (cung && nho.rot) || {}
   moVanBan.value = cung && !!nho.txt
   dau.value = null
