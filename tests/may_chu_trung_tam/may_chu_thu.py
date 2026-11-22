@@ -47,7 +47,11 @@ def main(argv=None):
     from trung_tam.ung_dung import tao_ung_dung
 
     kiem_csdl_thu(os.environ['TRUNG_TAM_DB_URL'])
-    threading.Thread(target=lambda: (sys.stdin.buffer.read(), os._exit(0)), daemon=True).start()     # lượt pytest tắt ngang: dừng theo
+    # lượt pytest tắt ngang: dừng theo. Canh ở bản sao của stdin, stdin thật trỏ vào rỗng: script con (Bước 0, 1…) thừa kế ống mà luồng
+    # canh đang đọc thì treo ngay lúc khởi động trên Windows
+    ong = os.dup(0)
+    os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
+    threading.Thread(target=lambda: (os.read(ong, 1), os._exit(0)), daemon=True).start()
     cau_hinh.doc_env = lambda tep=None: {}                          # chỉ biến môi trường test đặt, không lẫn cấu hình máy dev
     tiep_nhan.loi()                                                 # nạp sys.path của scripts/
     from ocr import toa_do
