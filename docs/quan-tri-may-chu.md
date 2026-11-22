@@ -134,7 +134,9 @@ Chuyển từ cây cũ sang là một lượt `muc-luc` bình thường, dùng l
 python trung_tam/trien_khai/dang_nhap_drive.py ubuntu@129.221.140.229 --khoa .secrets/oracle_vps [--client <file OAuth client>] [--tai-khoan-khac]
 ```
 
-Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản trị đã đăng nhập kho (`scripts/kho_dang_nhap.py --kho`) thì lệnh so Gmail vừa chọn với Gmail kho — khác thì dừng, không gửi gì (`--tai-khoan-khac` để cố ý dùng Gmail khác). Token đi thẳng qua ssh vào máy chủ, không ghi ra đĩa máy quản trị. **Đừng thu hồi** token này ở trang tài khoản Google: cùng client OAuth với kho, thu hồi là mất luôn quyền của app kho trên mọi máy của Gmail đó.
+Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản trị đã đăng nhập kho (`scripts/kho_dang_nhap.py --kho`) thì lệnh so Gmail vừa chọn với Gmail kho — khác thì dừng, không gửi gì (`--tai-khoan-khac` để cố ý dùng Gmail khác, không so). Token kho trên máy quản trị đã hết hạn thì lệnh dừng trước khi mở trình duyệt: chạy `python -X utf8 scripts/kho_dang_nhap.py --kho` trước, hoặc thêm `--tai-khoan-khac`. Token đi thẳng qua ssh vào máy chủ, không ghi ra đĩa máy quản trị; file trên máy chủ là `root:banin` 640 như `cai_van_hanh.sh` đặt (dịch vụ `banin` đọc được), không phải chạy thêm lệnh nào. **Đừng thu hồi** token này ở trang tài khoản Google: cùng client OAuth với kho, thu hồi là mất luôn quyền của app kho trên mọi máy của Gmail đó.
+
+**Token chỉ sống 7 ngày khi app OAuth còn ở Testing** (Google Auth Platform → *Audience*; 22/11/2026 máy chủ mất quyền Drive vì vậy). Tự kiểm (mục 4) nhắc mỗi ngày một lần từ ngày thứ 5 sau khi cấp. Muốn hết hẳn: chuyển app sang **In production**, cấp lại token một lần, rồi đặt `NHAC_TOKEN_DRIVE=0` trong `/etc/banin/van_hanh.env` để thôi nhắc (token vẫn được gọi thử).
 
 ## 4. Theo dõi và báo
 
@@ -144,7 +146,8 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 - API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày). Tên miền kiểm là dòng `TEN_MIEN=` của `/etc/banin/van_hanh.env` — chỉ một tên (tên chính); đổi tên chính thì `sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh <tên mới>` (ghi đè đúng dòng đó, các dòng khác giữ) hoặc sửa tay dòng đó;
 - đĩa: ≥ 85 % báo, ≥ 95 % báo "SẮP ĐẦY";
 - bản sao lưu mới nhất không cũ quá 3 giờ;
-- khi Drive giữ bản gốc kho tệp (mục 3): không có tệp nào nằm trên đĩa quá 1 giờ mà chưa lên Drive.
+- khi Drive giữ bản gốc kho tệp (mục 3): không có tệp nào nằm trên đĩa quá 1 giờ mà chưa lên Drive;
+- token Drive (khi đã có `/etc/banin/sao_luu_drive.json`): gọi thử Drive một lượt, tối đa 15 phút một lần (kết quả giữ ở `/var/lib/banin-van-hanh/token_drive.json`). Google từ chối token → báo ngay kèm cách cấp lại; lỗi mạng hay Google bận → chỉ báo khi hỏng hai lượt liền; token mới thì thử ngay. Token cấp từ 5 ngày (theo giờ sửa file) → một tin nhắc mỗi ngày, không tính là vấn đề nên không gọi Healthchecks; tắt bằng `NHAC_TOKEN_DRIVE=0` (mục 3).
 
 **Báo về đâu** (người dùng chọn 15/11/2026: ntfy + Healthchecks):
 
@@ -164,7 +167,7 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 | ssh | Chỉ đăng nhập bằng khóa, mật khẩu tắt, **không vào thẳng root** (`/etc/ssh/sshd_config.d/60-banin.conf`, `cai_van_hanh.sh` kiểm `sshd -t` trước khi nạp). Không cài fail2ban: không có mật khẩu nào để dò, và fail2ban có thể chặn nhầm chính máy quản trị |
 | Cập nhật bảo mật | `unattended-upgrades` của Ubuntu chạy hằng ngày; cần khởi động lại (nhân Linux mới) thì máy tự khởi động lại lúc **03:30 giờ Việt Nam** khi không ai đang ssh (`/etc/apt/apt.conf.d/52banin-tu-khoi-dong-lai`) — app mất kết nối khoảng một phút rồi tự nối lại |
 | HTTP ra Internet | Caddy: chỉ HTTPS, HSTS một năm, thân yêu cầu ≤ 320 MiB. API (`trung_tam/bao_mat.py`, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o): đăng nhập tối đa 10 lần / phút mỗi IP (`429`), thân ≤ 300 MB khi đã đăng nhập và ≤ 1 MB khi chưa (`413`), header bảo mật / CSP. Xem IP bị chặn: `journalctl -u banin-api \| grep 'quá giới hạn'`. Nhiều người sau cùng một mạng (một IP công cộng) cùng đăng nhập dồn trong một phút có thể chạm giới hạn — đợi theo số giây máy chủ báo |
-| Bí mật trên máy | `/etc/banin/van_hanh.env`, `/etc/banin/sao_luu_drive.json`: root, 600. CSDL không có mật khẩu (vào qua socket, role trùng người dùng hệ thống) |
+| Bí mật trên máy | `/etc/banin/van_hanh.env`: root, 600; `/etc/banin/sao_luu_drive.json`: root:banin, 640 (dịch vụ `banin` đọc, người khác không). CSDL không có mật khẩu (vào qua socket, role trùng người dùng hệ thống) |
 | Bản web `https://banin.id.vn/lam-viec/` (từ GĐ9-1, 16/11/2026) | Mở ra Internet; `app.banin.id.vn` (tên app gọi API) cùng máy chủ. Trang có CSP chặt, phiên trình duyệt hạn 7 ngày tính từ lần dùng cuối — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5p. **Bật đăng nhập web** (một lần): thêm `https://banin.id.vn` vào *Authorized JavaScript origins* của client Web trong Google Cloud Console, thêm dòng `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID=<client Web>` (và `TRUNG_TAM_WEB_GOC=https://banin.id.vn` khi tên đó đã chạy) vào `/etc/banin/trung_tam.env`, rồi `sudo systemctl restart banin-api` ([ban-web.md](ban-web.md) mục 4). Thu hồi trình duyệt như mọi thiết bị (loại `web`) |
 
 Đổi cấu hình ssh / tường lửa theo cách có thể khóa mất đường vào máy (đổi cổng ssh, đóng 22, bật fail2ban…) thì giữ một phiên ssh đang mở trong lúc thử bằng phiên thứ hai. Mất hẳn đường vào: *Console connection* trong trang Oracle.
