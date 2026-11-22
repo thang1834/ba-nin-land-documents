@@ -10,6 +10,7 @@ import pytest
 from tests.may_chu_trung_tam.test_tien_do_bao_cao_ngay import db, tren_may  # noqa: F401 (fixture)
 from trung_tam import bao_cao_drive as BCD
 from trung_tam import mo_hinh as M
+from trung_tam import muc_luc_drive as ML
 from trung_tam import tep_dia_ban as TDB
 
 CHU = 'kho@gmail.com'
@@ -37,13 +38,14 @@ class GiaDrive:
         self._kiem()
         ten = re.search(r"name = '([^']*)'", q)
         tt = re.search(r"properties has \{ key='([^']+)' and value='([^']*)' \}", q)
+        cha = re.search(r"'([^']+)' in parents", q)
         out = []
         for i, f in self.tep.items():
-            if f.get('trashed') or (ten and f['name'] != ten.group(1)):
+            if f.get('trashed') or (ten and f['name'] != ten.group(1)) or (cha and cha.group(1) not in f.get('parents', ())):
                 continue
             if tt and (f.get('properties') or {}).get(tt.group(1)) != tt.group(2):
                 continue
-            out.append({'id': i, 'name': f['name'], 'properties': dict(f.get('properties') or {})})
+            out.append({'id': i, 'name': f['name'], 'parents': list(f.get('parents') or ()), 'properties': dict(f.get('properties') or {})})
         return out
 
     def tao(self, meta, fields=None):
@@ -81,6 +83,13 @@ class GiaDrive:
     def quyen_bo(self, file_id, quyen_id):
         self.tep[file_id]['quyen'] = [p for p in self.tep[file_id]['quyen'] if p['id'] != quyen_id]
 
+    def duong(self, i):
+        out = []
+        while i in self.tep:
+            out.insert(0, self.tep[i]['name'])
+            i = (self.tep[i].get('parents') or [None])[0]
+        return out
+
     def sheet(self):
         return [(i, f) for i, f in self.tep.items() if f.get('mimeType') == BCD.MIME_SHEET]
 
@@ -102,13 +111,12 @@ def test_mot_sheet_moi_dia_ban_thay_noi_dung_khi_file_doi(db, phien, may_khach, 
     u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
     sua = vao('sua@gmail.com', quyen={db.id: 'sua'})
     assert may_khach.get(f'{u}/trang-thai', headers=sua).json()['google_sheet'] is True
-    # tạo file + cập nhật: việc nền đưa lên một Sheet (thư mục riêng, tên theo xã), nội dung = bản xlsx đang có trong cây tệp
+    # tạo file + cập nhật: việc nền đưa lên một Sheet (thư mục Bảng theo dõi của xã, tên theo xã), nội dung = bản xlsx đang có trong cây tệp
     assert may_khach.post(f'{u}/tao-file', headers=sua).status_code == 200
     assert may_khach.post(f'{u}/cap-nhat', headers=sua).status_code == 200
     (id_s, f), = drive.sheet()
     assert f['name'] == 'Báo cáo công việc — p' and f['properties'][BCD.KHOA_DIA_BAN] == str(db.id)
-    tm = drive.tep[f['parents'][0]]
-    assert tm['name'] == BCD.TEN_THU_MUC and tm['mimeType'] == BCD.MIME_THU_MUC
+    assert drive.duong(id_s)[:-1] == [ML.TEN_GOC, 'p', ML.BANG]
     sha = _ban_hien(phien, db)
     assert f['properties'][BCD.KHOA_SHA] == sha and f['du_lieu'] == app_thu.state.kho_tep.mo(sha).read_bytes()
     # sửa số nhập tay: CHÍNH Sheet đó đổi nội dung, không thêm Sheet

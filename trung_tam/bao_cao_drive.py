@@ -2,8 +2,9 @@
 
 File báo cáo của địa bàn nằm trong cây tệp (bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx); kho tệp đưa nó lên Drive dưới tên = sha256 nên mỗi lần
 sửa là một file mới, không có chỗ cố định để mở / chia sẻ. Ở đây máy chủ giữ MỘT Google Sheet mỗi địa bàn trên Drive tài khoản kho
-(token TRUNG_TAM_KHO_DRIVE_TOKEN, phạm vi drive.file), thư mục `Bá Nin — báo cáo công việc`, tên `Báo cáo công việc — <xã>`: lần đầu tải
-xlsx lên thành Sheet, các lần sau THAY NỘI DUNG chính Sheet đó (giữ ID → link và người được chia sẻ không đổi).
+(token TRUNG_TAM_KHO_DRIVE_TOKEN, phạm vi drive.file), thư mục `Bá Nin — Dữ liệu/<xã>/0. Bảng theo dõi` (muc_luc_drive.thu_muc_bang), tên
+`Báo cáo công việc — <xã>`: lần đầu tải xlsx lên thành Sheet, các lần sau THAY NỘI DUNG chính Sheet đó (giữ ID → link và người được chia
+sẻ không đổi). Sheet tạo trước 22/11/2026 nằm ở thư mục `Bá Nin — báo cáo công việc`: lệnh muc-luc dời sang (giữ ID).
 
 Không bảng mới: Sheet nhận ra bằng properties {banin_bao_cao_ngay: <id địa bàn>}, sha256 của bản xlsx đã đưa lên ở banin_sha256 (bản
 trên Drive đã đúng thì không tải lại). Máy chủ chạy một tiến trình (workers=1) nên khóa + nhớ id trong tiến trình là đủ để hai lượt đồng
@@ -16,12 +17,12 @@ import re
 import threading
 from pathlib import Path
 
-TEN_THU_MUC = 'Bá Nin — báo cáo công việc'
-KHOA_THU_MUC = 'banin_bao_cao'
+from trung_tam import muc_luc_drive as ML
+
+KHOA_THU_MUC = 'banin_bao_cao'          # thuộc tính của thư mục `Bá Nin — báo cáo công việc` cũ (muc_luc_drive dời Sheet đi, thư mục để lại)
 KHOA_DIA_BAN = 'banin_bao_cao_ngay'
 KHOA_SHA = 'banin_sha256'
 MIME_SHEET = 'application/vnd.google-apps.spreadsheet'
-MIME_THU_MUC = 'application/vnd.google-apps.folder'
 MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 EMAIL = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 
@@ -44,15 +45,6 @@ def quen():
     _nho.clear()
 
 
-def _thu_muc(dr):
-    q = (f"name = '{TEN_THU_MUC}' and mimeType = '{MIME_THU_MUC}' and trashed = false"
-         f" and properties has {{ key='{KHOA_THU_MUC}' and value='1' }}")
-    co = dr.files_list(q, fields='id', order_by='createdTime')
-    if co:
-        return co[0]['id']
-    return dr.tao({'name': TEN_THU_MUC, 'mimeType': MIME_THU_MUC, 'properties': {KHOA_THU_MUC: '1'}}, fields='id')['id']
-
-
 def _tim(dr, dia_ban_id, khoa=KHOA_DIA_BAN):
     """(id Sheet, sha256 đã đưa) của địa bàn trên Drive, hoặc None. Có hai (tạo đồng thời từ hai tiến trình) → lấy cái tạo trước.
     khoa: thuộc tính nhận ra loại Sheet (Báo cáo ngày, Sổ theo dõi theo thôn — trung_tam/so_theo_doi_sheet.py)."""
@@ -65,10 +57,10 @@ def _la_khong_co(e):
     return getattr(e, 'status', None) == 404
 
 
-def dong_bo_chung(dr, nho, khoa, dia_ban_id, ten, dau, noi_dung):
+def dong_bo_chung(dr, nho, khoa, dia_ban_id, ten_xa, ten, dau, noi_dung):
     """Sheet loại `khoa` của địa bàn mang đúng bản `dau` (chuỗi nhận ra bản: sha256 file, dấu của dữ liệu…) → id Sheet. Đã đúng thì không
-    gọi noi_dung() (→ bytes xlsx), không tải lên. nho: {id địa bàn: (id Sheet, dấu)} của loại đó (nhớ trong tiến trình); ten: tên Sheet
-    khi phải tạo mới."""
+    gọi noi_dung() (→ bytes xlsx), không tải lên. nho: {id địa bàn: (id Sheet, dấu)} của loại đó (nhớ trong tiến trình); ten_xa, ten:
+    thư mục xã và tên Sheet khi phải tạo mới."""
     with _khoa_cua((khoa, dia_ban_id)):
         co = nho.get(dia_ban_id) or _tim(dr, dia_ban_id, khoa)
         if co and co[1] == dau:
@@ -83,7 +75,7 @@ def dong_bo_chung(dr, nho, khoa, dia_ban_id, ten, dau, noi_dung):
                 if not _la_khong_co(e):            # Sheet đã bị xóa hẳn trên Drive → tạo lại
                     raise
         if f is None:
-            f = dr.tai_len(nd, {'name': ten, 'mimeType': MIME_SHEET, 'parents': [_thu_muc(dr)],
+            f = dr.tai_len(nd, {'name': ten, 'mimeType': MIME_SHEET, 'parents': [ML.thu_muc_bang(dr, dia_ban_id, ten_xa)],
                                 'properties': {khoa: str(int(dia_ban_id)), KHOA_SHA: dau}}, mime=MIME_XLSX, fields='id')
         nho[dia_ban_id] = (f['id'], dau)
         return f['id']
@@ -91,7 +83,7 @@ def dong_bo_chung(dr, nho, khoa, dia_ban_id, ten, dau, noi_dung):
 
 def dong_bo(dr, kho, dia_ban_id, ten_xa, sha256):
     """Sheet Báo cáo ngày của địa bàn mang đúng nội dung xlsx `sha256` (tệp trong kho tệp) → id Sheet. Đã đúng thì không gọi tải lên."""
-    return dong_bo_chung(dr, _nho, KHOA_DIA_BAN, dia_ban_id, f'Báo cáo công việc — {ten_xa}', sha256,
+    return dong_bo_chung(dr, _nho, KHOA_DIA_BAN, dia_ban_id, ten_xa, f'Báo cáo công việc — {ten_xa}', sha256,
                          lambda: Path(kho.mo(sha256)).read_bytes())
 
 
