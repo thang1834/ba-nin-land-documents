@@ -11,6 +11,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
+import loi_rust
 from ocr import review, validate
 
 # Bảng phím tắt của nút ? (Hướng dẫn và phím tắt). Cách làm (trước 13/11/2026 ở đây) đã sang Hỏi đáp, nhóm huong_dan.NHOM_RA_SOAT —
@@ -32,6 +33,7 @@ HUONG_DAN_NGAN = '''| Phím (ngoài ảnh) | |
 | `F` / `Esc` | Toàn màn hình / thoát |'''
 
 
+@loi_rust.chon('doc_ngay')
 def doc_ngay(s, nam=False):
     """Ô ngày (D, J) gõ / dán dạng chữ → date; trống → None. Nhận dd/mm/yyyy (dấu / - . hoặc khoảng trắng, ngày tháng một chữ số),
     ddmmyyyy, yyyy-mm-dd (kèm giờ "00:00:00" khi chép từ Excel), "ngày d tháng m năm yyyy"; mọi năm 1800–2100 (st.date_input cũ chỉ
@@ -381,6 +383,7 @@ def vi_tri_gioi_tinh(v):
     return {'nam': 0, 'nữ': 1, 'nu': 1}.get(unicodedata.normalize('NFC', str(v or '')).strip().lower())
 
 
+@loi_rust.chon('chuan_loai_dat')
 def chuan_loai_dat(v):
     """Giá trị ô chọn Loại đất → chuỗi ghi bảng: chưa chọn (None) → ''; mã gõ tay viết thường ('odt') → chữ hoa; chữ khác giữ nguyên."""
     s = str(v or '').strip()

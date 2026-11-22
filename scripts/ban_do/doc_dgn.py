@@ -323,7 +323,8 @@ def _xuat_dxf(path, tmp, pid_dir, log, cho_toi_da, ms):
 
 
 def _diem_text(e):
-    """Điểm gốc chữ: TEXT căn khác trái-dưới dùng align_point."""
+    """Điểm gốc chữ, tọa độ bản vẽ: TEXT căn khác trái-dưới dùng align_point; TEXT ghi trong hệ của phần tử (OCS — cell lật gương thì x đổi
+    dấu) nên đổi ra, MTEXT đã là tọa độ bản vẽ."""
     try:
         if e.dxftype() == 'TEXT' and (e.dxf.halign or e.dxf.valign) and e.dxf.hasattr('align_point'):
             p = e.dxf.align_point
@@ -331,6 +332,8 @@ def _diem_text(e):
             p = e.dxf.insert
     except Exception:
         p = e.dxf.insert
+    if e.dxftype() == 'TEXT':
+        p = e.ocs().to_wcs(p)
     return float(p[0]), float(p[1])
 
 
@@ -356,11 +359,12 @@ def doc_dxf(dxf_path, log=print):
                 doan.append({'level': lv, 'kind': 'line',
                              'pts': [(float(e.dxf.start[0]), float(e.dxf.start[1])), (float(e.dxf.end[0]), float(e.dxf.end[1]))]})
             elif t == 'LWPOLYLINE':
-                pts = [(float(p[0]), float(p[1])) for p in e.get_points()]
+                pts = [(float(p[0]), float(p[1])) for p in e.vertices_in_wcs()]
                 if len(pts) >= 2:
                     doan.append({'level': lv, 'kind': 'shape' if e.closed else 'line', 'pts': pts})
             elif t == 'POLYLINE':
-                pts = [(float(v.dxf.location[0]), float(v.dxf.location[1])) for v in e.vertices]
+                cac = [v.dxf.location for v in e.vertices]
+                pts = [(float(p[0]), float(p[1])) for p in (e.ocs().points_to_wcs(cac) if e.is_2d_polyline else cac)]
                 if len(pts) >= 2:
                     doan.append({'level': lv, 'kind': 'shape' if e.is_closed else 'line', 'pts': pts})
             elif t == 'TEXT':

@@ -1,0 +1,19 @@
+[package]
+name = "loi"
+description = "Lõi nghiệp vụ thuần của Bá Nin (chuẩn hóa chữ, mã, tờ / thửa, địa chỉ, ngày, số, nhãn và hình học bản đồ): không đọc ghi gì"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+caseless.workspace = true
+regex.workspace = true
+unicode-normalization.workspace = true
+unicode-properties.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -51,10 +51,10 @@ def tren_may(dia_ban_tam):
 
 
 @pytest.fixture
-def db(tren_may, phien, app_thu, tmp_path):
+def db(tren_may, phien, app_thu, goc_may_chu):
     """Cùng địa bàn giả trong CSDL: thôn, Bước 1 + nhật ký quy chủ đưa lên bằng chính hàm của lệnh đẩy, phiên OCR + dòng rà soát. Máy chủ
     thử có kho tệp tạm. → DiaBan."""
-    app_thu.state.kho_tep = KhoTep(tmp_path / 'kho_tep')
+    app_thu.state.kho_tep = KhoTep(goc_may_chu / 'kho_tep')
     d = M.DiaBan(ma='t/p', ten_tinh='t', ten_xa='p')
     phien.add(d)
     phien.flush()

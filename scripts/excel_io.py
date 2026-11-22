@@ -34,6 +34,7 @@ from openpyxl.utils.cell import column_index_from_string
 from openpyxl.utils.datetime import from_excel
 
 import config
+import loi_rust
 
 OPENPYXL_SUFFIXES = {'.xlsx', '.xlsm'}
 LO_TIMEOUT = 300                                # giây chờ tối đa một lệnh LibreOffice headless
@@ -60,6 +61,7 @@ def pham_vi_du_lieu(ws):
     return r_max, c_max
 
 
+@loi_rust.chon('chuan_hoa_ten_cot')
 def chuan_hoa_ten_cot(s):
     """Tên cột / tên sheet để so khớp: NFC (file gõ kiểu tổ hợp vẫn khớp), khoảng trắng cứng và xuống dòng trong ô thành một dấu cách,
     bỏ khoảng trắng hai đầu. None → ''."""

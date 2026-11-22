@@ -412,16 +412,14 @@ def test_dang_nhap_loi_thu_vien_mot_dong_tieng_viet(monkeypatch, capsys, e, cau)
 
 
 def test_may_chu_dang_nhap_drive_so_gmail_voi_token_kho(monkeypatch):
-    """trung_tam/trien_khai/dang_nhap_drive.py: Gmail vừa chọn khác token kho của máy → không cấp; máy chưa đăng nhập kho → không so."""
+    """trung_tam/trien_khai/dang_nhap_drive.py: lấy Gmail của token kho trên máy để so; máy chưa đăng nhập kho → không so."""
     dn = pytest.importorskip('trung_tam.trien_khai.dang_nhap_drive')
-    email = {'t-kho': 'kho@gmail.com', 't-dung': 'kho@gmail.com', 't-sai': 'khac@gmail.com'}
-    monkeypatch.setattr(dn, '_email', lambda token: email[token])
+    monkeypatch.setattr(dn, '_email', {'t-kho': 'kho@gmail.com'}.__getitem__)
     kho = type('C', (), {'token': 't-kho', 'refresh': lambda self, req: None})()
     monkeypatch.setattr(xac_thuc, 'doc_token', lambda: kho)
-    creds = lambda t: type('C', (), {'token': t})()                          # noqa: E731
-    assert dn.cung_tai_khoan_kho(creds('t-dung')) and not dn.cung_tai_khoan_kho(creds('t-sai'))
+    assert dn.gmail_kho() == 'kho@gmail.com'
     monkeypatch.setattr(xac_thuc, 'doc_token', lambda: None)
-    assert dn.cung_tai_khoan_kho(creds('t-sai'))
+    assert dn.gmail_kho() is None
 
 
 def test_cau_hinh_gmail_kho_mac_dinh_va_bien_moi_truong_de(monkeypatch):

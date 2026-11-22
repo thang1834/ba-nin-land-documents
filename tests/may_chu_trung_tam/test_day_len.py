@@ -55,8 +55,8 @@ def goc(tmp_path):
 
 
 @pytest.fixture
-def kho(tmp_path, app_thu):
-    k = KhoTep(tmp_path / 'kho_may_chu')
+def kho(goc_may_chu, app_thu):
+    k = KhoTep(goc_may_chu / 'kho_tep')
     app_thu.state.kho_tep = k
     return k
 

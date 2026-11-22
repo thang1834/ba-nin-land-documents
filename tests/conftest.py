@@ -28,6 +28,8 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'ma_nguon: kiểm trên mã nguồn (đọc file .py, inspect.getsource, nạp lại code) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.thu_muc_ho_so_lo() thật (không thay bằng hồ sơ LibreOffice của lần test)')
     config.addinivalue_line('markers', 'thu_model_that: dùng llm_ocr.thu_model thật (test tự thay requests) thay vì bản giả "đạt"')
+    config.addinivalue_line('markers', 'chi_python(ly_do): test máy chủ trung tâm cần ruột tiến trình Python — bỏ qua ở chế độ HTTP thật'
+                                       ' (tests/may_chu_trung_tam/conftest.py)')
     config.addinivalue_line('markers', 'doc_dgn_that: dùng doc_dgn.co_the_doc thật (máy không phải Windows → không đọc được .dgn)')
 
 
