@@ -84,12 +84,14 @@ export interface DonSuaTt { ma_khach?: string; phien_ban?: number }
 
 /** Thân POST /api/v1/dia-ban/{id}/don của nút Lưu lên máy chủ. Đơn mới: ma_khach mới theo phiên đơn. Đang sửa đơn đã lưu (`sua` có
  *  ma_khach): gửi lại ma_khach đó + phien_ban đã đọc → máy chủ CẬP NHẬT đúng đơn (giữ ngày lưu), đơn đã đổi từ lúc nạp → 409, không đè.
- *  form giữ thân đã dựng (ký bù dựng lại), ô nhập (nạp lại để sửa) và ngày in trên đơn. */
+ *  form giữ thân đã dựng (ký bù dựng lại), ô nhập (nạp lại để sửa) và ngày in trên đơn. Bản web gửi kèm đơn đang mở (don_id): máy chủ
+ *  giữ kết quả đọc thẻ của nó kèm đơn — sửa đơn sau này dòng báo cáo không mất ngày sinh, giới tính (22/11/2026). */
 export function thanLuuDon(d: DungDon, than: { mau: string; du_lieu: unknown; don_id?: string }, oNhap: Record<string, unknown>,
   sha: Record<string, string>, sua: DonSuaTt | null, web: boolean) {
   return {
     ma_khach: sua?.ma_khach || `${web ? 'web' : 'may'}-${than.don_id || crypto.randomUUID()}`,
     ...(sua?.ma_khach && sua.phien_ban != null ? { phien_ban: sua.phien_ban } : {}),
+    ...(web && than.don_id ? { don_id: than.don_id } : {}),
     ma: d.ma, thon: d.thon, ho_ten: d.ho_ten, mau: d.mau, so_thua: d.so_thua, nguon: 'may_tinh',
     form: { than: { mau: than.mau, du_lieu: than.du_lieu }, o_nhap: oNhap, ...(d.ngay ? { ngay_don: d.ngay } : {}) }, tep: sha,
   }
