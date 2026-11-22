@@ -1,8 +1,8 @@
 // Form Rà soát OCR (FormDong.vue): ô có danh sách gợi ý là OChon — 18/11/2026 thay <datalist> của trình duyệt (Chrome cắt chữ mục dài,
 // người dùng: "hiển thị chưa đủ nội dung nên không nhìn được để chọn"). Dữ liệu giả.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { h } from 'vue'
+import { h, nextTick, reactive } from 'vue'
 import { TooltipProvider } from 'reka-ui'
 import ui from '@nuxt/ui/vue-plugin'
 import FormDong from '../src/components/ra_soat_ocr/FormDong.vue'
@@ -12,6 +12,14 @@ import type { DongRs, NhapForm } from '../src/components/ra_soat_ocr/ra-soat'
 const DAI = 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất'
 const DONG = { _id: '1', _ma_ho_so: 'HS1', _trang_thai: 'Chưa kiểm', _ghi_chu_kiem: '', _phan_loai: '', _issues: [], _yellow: [], muc: '',
   la_dong_don: false, ly_do_khong_xoa: '' } as DongRs
+
+function dungI(nhap: NhapForm) {
+  return mount({ render: () => h(TooltipProvider, null, () => h(FormDong, {
+    nhap, 'onUpdate:nhap': (v: NhapForm) => Object.assign(nhap, v), dong: DONG, dang: false, xungDot: [],
+    boCuc: [[['I', 'J'], [1, 1]]], tenCot: { I: 'Số định danh / CCCD', J: 'Ngày sinh' },
+    goiY: { loai_dat: [], dia_chi: [], co_dinh: { I: ['Chết'] } },
+  })) }, { global: { plugins: [ui] }, attachTo: document.body })
+}
 
 function dung(nhap: NhapForm) {
   return mount({ render: () => h(TooltipProvider, null, () => h(FormDong, {
@@ -55,6 +63,36 @@ describe('FormDong — ô có gợi ý', () => {
     expect(f.emitted('luu')).toBeUndefined()
     await w.get('input:not([role="combobox"])').trigger('keydown', { key: 'Enter' })
     expect(f.emitted('luu')).toEqual([['luu']])
+    w.unmount()
+  })
+
+  it('ô I (22/11/2026): gõ số CCCD rồi Enter là Lưu; bấm chọn hoặc gõ "chet" + Enter ra "Chết" mà không Lưu', async () => {
+    const nhap: NhapForm = reactive({ o: { I: '', J: '' }, tt: 'Chưa kiểm', gc: '' })
+    const w = dungI(nhap)
+    const f = w.findComponent(FormDong)
+    const vao = w.findComponent(OChon).get('input')
+    const o = vao.element as HTMLInputElement
+    const boiDen = vi.spyOn(o, 'select')
+    await vao.trigger('focus')
+    await nextTick()
+    expect(boiDen).not.toHaveBeenCalled()                             // bấm chuột: giữ con trỏ, sửa được một chữ số
+    expect(w.findComponent(OChon).findAll('li').map(li => li.text())).toEqual(['Chết'])
+    await vao.setValue('012345678901')
+    expect(w.findComponent(OChon).findAll('li')).toHaveLength(0)      // gõ số: danh sách tự ẩn, không che ô dưới
+    await vao.trigger('keydown', { key: 'Enter' })
+    expect(nhap.o.I).toBe('012345678901')
+    expect(f.emitted('luu')).toEqual([['luu']])
+
+    await vao.setValue('chet')
+    await vao.trigger('keydown', { key: 'Enter' })
+    expect(nhap.o.I).toBe('Chết')
+    expect(f.emitted('luu')).toHaveLength(1)                          // Enter nhận "Chết": không Lưu
+    await vao.setValue('')
+    await vao.trigger('blur')
+    expect(nhap.o.I).toBe('')                                         // xóa trắng: bỏ giá trị
+    await vao.trigger('focus')
+    await w.findComponent(OChon).get('li').trigger('mousedown')
+    expect(nhap.o.I).toBe('Chết')
     w.unmount()
   })
 })

@@ -374,6 +374,9 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
   loại đất (`validate.nguon_goc(…, la_don=True)`; `ap_dung_nguon_goc` nhận dòng đơn bằng `don_dkdd.la_dong_ddk`), ở Bước 5 như trên.
 - **AZ** số CMND (9 số) ghi trên GCN của người đó (trang cấp, số đính chính, hoặc người cùng tên ở trang Những thay đổi); không có → trống.
   **BB** = `1` khi AZ có số; **BE** = `2` khi I là CCCD 12 số (Bước 5 tính, `validate.cot_giay_to`). BA, BC, BD là công thức của mẫu.
+- **I = `Chết`** (`validate.I_CHET`, 22/11/2026): người kiểm chọn cho người đã chết (máy không bao giờ tự ghi). BIEU 01 ghi "Chết" ở cột I,
+  dòng không thiếu I; BC / BD / BE trống như khi I không phải CCCD 12 số. Thông báo kết quả (đơn giấy) để trống số CCCD, không in "CCCD
+  Chết"; chấm điểm OCR (`danh_gia_ocr.rows_to_chuan`) ghép người đó theo tên.
 - **AY** = `Loại 4`. Diện tích có dấu tách hàng nghìn: `3,863.8` = 3863,8; `1.410` (ba chữ số sau dấu chấm) = 1410; `193.1` = 193,1.
 
 ### Kết quả và màu hàng trong `Rà soát <thôn>.xlsx`

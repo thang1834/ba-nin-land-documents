@@ -179,7 +179,8 @@ def du_lieu_dong(dong, tra_loai=None):
     r0 = dong[0]
     j = r0.get('J')
     nam = str(j.year) if isinstance(j, date) else (_chu(j) if re.fullmatch(r'\d{4}', _chu(j)) else '')
-    d = {'ho_ten': _chu(r0.get('H')), 'nam_sinh': nam, 'cccd': _chu(r0.get('I')), 'dia_chi': _chu(r0.get('L')),
+    i = _chu(r0.get('I'))
+    d = {'ho_ten': _chu(r0.get('H')), 'nam_sinh': nam, 'cccd': '' if i == validate.I_CHET else i, 'dia_chi': _chu(r0.get('L')),
          'giay_to': ['CCCD'] if any(r.get('_file_gt') for r in dong) else []}
     thua, bu = [], 0
     for r in dong:
