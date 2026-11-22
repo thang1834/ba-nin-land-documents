@@ -181,7 +181,7 @@ describe('Nhập đơn trên bản web', () => {
     const d = { ...d0, ngay: '2026-11-17' }
     const than = { mau: 'dat_o', du_lieu: { ho_ten: 'A' }, don_id: '77', don_rev: 2 }
     const moi = thanLuuDon(d, than, { ho_ten: 'A' }, { don: 'f'.repeat(64) }, null, true)
-    expect(moi).toEqual({ ma_khach: 'web-77', ma: 'CHUACOGIAY_1_23_67', thon: 'Một', ho_ten: 'A', mau: 'dat_o', so_thua: 1, nguon: 'may_tinh',
+    expect(moi).toEqual({ ma_khach: 'web-77', don_id: '77', ma: 'CHUACOGIAY_1_23_67', thon: 'Một', ho_ten: 'A', mau: 'dat_o', so_thua: 1, nguon: 'may_tinh',
       form: { than: { mau: 'dat_o', du_lieu: { ho_ten: 'A' } }, o_nhap: { ho_ten: 'A' }, ngay_don: '2026-11-17' }, tep: { don: 'f'.repeat(64) } })
     expect('phien_ban' in moi).toBe(false)
     const sua = thanLuuDon(d, than, { ho_ten: 'A' }, {}, { ma_khach: 'web-41', phien_ban: 3 }, true)
@@ -189,7 +189,7 @@ describe('Nhập đơn trên bản web', () => {
     // đơn đã lưu trên máy (không có ma_khach) đang mở mà lưu lên máy chủ: là đơn mới; máy chủ giao diện trên máy không trả ngày
     const may = thanLuuDon(d0, { ...than, don_id: 'abc' }, {}, {}, {}, false)
     expect(may.ma_khach).toBe('may-abc')
-    expect('phien_ban' in may || 'ngay_don' in may.form).toBe(false)
+    expect('phien_ban' in may || 'ngay_don' in may.form || 'don_id' in may).toBe(false)      // don_id: chỉ bản web (giữ kết quả đọc thẻ kèm đơn)
   })
 
   it('đơn nào bấm thì sửa: bản web, chưa hủy (cả đơn điện thoại gửi — lượt ba; cả đơn đã chuyển vào OCR — 18/11/2026); trong app bấm mở PDF', () => {
