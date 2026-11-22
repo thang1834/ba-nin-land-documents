@@ -31,7 +31,7 @@ TEN_NGUON = {'tay': 'Sửa tay', 'ocr': 'Máy đọc', 'gop': 'Gộp bảng', 'n
 
 # mọi hành động / loại mà mã ghi vào nhat_ky (test_nhat_ky_trang.py quét mã); không có ở đây thì trang hiện nguyên mã
 TEN_HANH_DONG = {
-    'dang_nhap': 'Đăng nhập', 'dang_xuat': 'Đăng xuất', 'them': 'Thêm', 'sua': 'Sửa', 'xoa': 'Xóa', 'nhap': 'Nhập dữ liệu',
+    'dang_nhap': 'Đăng nhập', 'dang_xuat': 'Đăng xuất', 'dang_nhap_hong': 'Đăng nhập không được', 'tai_ve': 'Tải về', 'nhan': 'Máy thợ nhận', 'them': 'Thêm', 'sua': 'Sửa', 'xoa': 'Xóa', 'nhap': 'Nhập dữ liệu',
     'cap_nhat': 'Cập nhật', 'khoi_phuc': 'Khôi phục', 'day_len': 'Đẩy dữ liệu', 'tai_len': 'Tải lên', 'tai_zip': 'Tải gói ZIP',
     'xuat_excel': 'Xuất Excel', 'cap_quyen': 'Cấp quyền', 'bo_quyen': 'Bỏ quyền', 'thu_hoi': 'Thu hồi', 'tao_ma_ghep': 'Tạo mã ghép',
     'cap_khoa_tho': 'Cấp khóa máy thợ', 'tho_ocr': 'Máy thợ trả kết quả OCR', 'tho_tep': 'Máy thợ trả tệp', 'tho_buoc_1': 'Áp kết quả Bước 1',
@@ -42,7 +42,7 @@ TEN_HANH_DONG = {
     'xoay_trang': 'Xoay trang', 'sua_trang': 'Sửa trang', 'doi_nhom': 'Đổi nhóm GCN / GT', 'nan_trang': 'Chỉnh 4 góc trang',
     'sua_ma': 'Sửa mã', 'doi_thon': 'Đổi thôn', 'hoan_tat': 'Hoàn tất', 'mo_lai': 'Mở lại', 'chep_gt': 'Chép GT', 'tu_do_gt': 'Tự dò thẻ GT',
     'goi_y_ma': 'Tự đọc mã bìa', 'don_anh': 'Dọn ảnh', 'them_bo': 'Thêm bộ bản đồ', 'sua_bo': 'Sửa bộ bản đồ', 'bo_chinh': 'Đổi bộ chính',
-    'bo_bo': 'Bỏ bộ bản đồ', 'xoa_to_khong_ro': 'Xóa tờ không rõ nguồn',
+    'sua_thang': 'Sửa thẳng CSDL', 'bo_bo': 'Bỏ bộ bản đồ', 'xoa_to_khong_ro': 'Xóa tờ không rõ nguồn',
 }
 TEN_DOI_TUONG = {
     'ra_soat_dong': 'dòng rà soát', 'ra_soat_bang': 'bảng rà soát', 'ho_so_phien': 'hồ sơ đã OCR', 'phien_ocr': 'phiên OCR', 'don_dkdd': 'đơn ĐKĐĐ',
@@ -52,6 +52,7 @@ TEN_DOI_TUONG = {
     'nguoi_dung': 'người dùng', 'thiet_bi': 'thiết bị', 'quyen_dia_ban': 'quyền địa bàn', 'ma_ghep': 'mã ghép điện thoại', 'dia_ban': 'địa bàn',
     'thon': 'thôn', 'tinh': 'tỉnh', 'so_theo_doi_chia_se': 'chia sẻ Sheet sổ theo dõi', 'phan_loai_chia_se': 'chia sẻ Sheet phân loại',
     'bao_cao_ngay_chia_se': 'chia sẻ Sheet báo cáo ngày', 'nhat_ky': 'nhật ký',
+    'csdl': 'cơ sở dữ liệu', 'dang_nhap': 'đăng nhập',
 }
 # loại của dòng nhat_ky về đúng một bản ghi → bảng của lich_su
 BANG_CUA = {'ra_soat_dong': 'ra_soat_dong', 'theo_doi_thua': 'theo_doi_thua', 'quy_chu': 'quy_chu_sua', 'don_dkdd': 'don_dkdd'}
@@ -66,7 +67,7 @@ TEN_O = {
     'khoa': 'Khóa', 'loai': 'Loại', 'so_dong': 'Số dòng', 'so_ho_so': 'Số hồ sơ', 'ly_do': 'Lý do', 'tham_so': 'Tham số', 'loi': 'Lỗi',
     'bao_cao': 'Báo cáo', 'thu_tu': 'Thứ tự', 'to_ban_do': 'Tờ bản đồ', 'thon_cu': 'Thôn cũ', 'ten_tinh': 'Tỉnh', 'ten_xa': 'Xã', 'ma_xa': 'Mã xã',
     'trang': 'Trang', 'xoay': 'Xoay', 'goc': '4 góc', 'cap': 'Cấp', 'ghi_de': 'Ghi đè', 'them': 'Thêm', 'sua': 'Sửa', 'xoa': 'Xóa',
-    'don_vi': 'Đơn vị', 'gia_tri': 'Giá trị', 'may': 'Máy đọc', 'so_tep': 'Số tệp', 'loc': 'Bộ lọc',
+    'don_vi': 'Đơn vị', 'bang_csdl': 'Bảng', 'role': 'Tài khoản CSDL', 'gia_tri': 'Giá trị', 'may': 'Máy đọc', 'so_tep': 'Số tệp', 'loc': 'Bộ lọc',
     '_phan_loai': 'Phân loại C, D, I, J (OCR)', '_rel': 'Quan hệ theo tài liệu', '_issues': 'Vấn đề tự phát hiện', '_file_gcn': 'File GCN',
     '_file_gt': 'File GT', '_so_trang': 'Trang GCN / GT', '_yellow': 'Ô tô vàng', '_khong_cot': 'Cột bảng không có',
 }
@@ -139,8 +140,9 @@ def _tom_tat(v):
 # ------------------------------------------------------------------------------------------------------------ lọc, dòng
 def dieu_kien(nguoi_dung_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=None, nguon=None, luot=None, tim=None, tu_luc=None, den_luc=None,
               truoc_id=None):
-    """Điều kiện WHERE của bộ lọc. `tim`: mã hồ sơ / đơn / dòng / tờ-thửa (cột ma, doi_tuong_id) có chứa chữ này, không phân biệt hoa thường."""
-    N = M.NhatKy
+    """Điều kiện WHERE của bộ lọc. `tim`: mã hồ sơ / đơn / dòng / tờ-thửa có chứa chữ này, không phân biệt hoa thường — cột ma, doi_tuong_id
+    của dòng nhật ký, hoặc dòng lịch sử cùng lượt (việc cả lô: OCR, gộp, đẩy dữ liệu)."""
+    N, L = M.NhatKy, M.LichSu
     dk = [cot == v for cot, v in ((N.nguoi_dung_id, nguoi_dung_id), (N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong),
                                   (N.hanh_dong, hanh_dong), (N.nguon, nguon), (N.luot, luot)) if v is not None]
     if tu_luc is not None:
@@ -150,7 +152,9 @@ def dieu_kien(nguoi_dung_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=Non
     if truoc_id is not None:
         dk.append(N.id < truoc_id)
     if tim:
-        dk.append(or_(*(func.strpos(func.lower(c), func.lower(tim)) > 0 for c in (N.ma, N.doi_tuong_id))))
+        def co(*cot):
+            return or_(*(func.strpos(func.lower(c), func.lower(tim)) > 0 for c in cot))
+        dk.append(or_(co(N.ma, N.doi_tuong_id), N.luot.in_(select(L.luot).where(co(L.ma, L.ma_ho_so)))))
     return dk
 
 

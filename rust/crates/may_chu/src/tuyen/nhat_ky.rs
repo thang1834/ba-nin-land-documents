@@ -65,7 +65,11 @@ pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             .push_bind(v.to_string())
             .push(")) > 0 OR strpos(lower(doi_tuong_id), lower(")
             .push_bind(v.to_string())
-            .push(")) > 0)");
+            .push(")) > 0 OR luot IN (SELECT luot FROM lich_su WHERE strpos(lower(ma), lower(")
+            .push_bind(v.to_string())
+            .push(")) > 0 OR strpos(lower(ma_ho_so), lower(")
+            .push_bind(v.to_string())
+            .push(")) > 0))");
     }
     cau.push(" ORDER BY nhat_ky.id DESC LIMIT ").push_bind(gioi_han);
 
