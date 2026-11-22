@@ -374,6 +374,40 @@ def test_doc_ban_ve_gan_nhu_trong_ghi_to_kem_loi(tmp_path, capsys):
     assert 'max() iterable argument is empty' not in o and 'XONG: 0/1 tờ' in o
 
 
+def test_doc_dxf_phan_tu_lat_guong_ra_toa_do_that(tmp_path):
+    """Phần tử lật gương (extrusion 0,0,−1) ghi tọa độ trong hệ riêng (OCS, x đổi dấu): TEXT (cả căn khác trái-dưới), LWPOLYLINE, POLYLINE 2D
+    — đặt thẳng hay nằm trong block lật — phải ra đúng tọa độ bản vẽ như phần tử thường; LINE, MTEXT vốn đã ghi tọa độ bản vẽ."""
+    import ezdxf
+    from ezdxf.enums import TextEntityAlignment
+    from ban_do import doc_dgn
+    goc = [(600100.5, 2346000.25), (600120.5, 2346000.25), (600120.5, 2346010.25)]
+
+    def ve(dich, lat):
+        doc = ezdxf.new('R2010')
+        msp, o = doc.modelspace(), {'extrusion': (0, 0, -1)} if lat else {}
+        ocs = [(-x, y) for x, y in goc] if lat else goc
+        msp.add_lwpolyline(ocs, close=True, dxfattribs={'layer': 'lw', **o})
+        msp.add_polyline2d(ocs, dxfattribs={'layer': 'pl', **o})
+        msp.add_text('15', dxfattribs={'layer': 'chu', **o}).set_placement(ocs[0])
+        msp.add_text('16', dxfattribs={'layer': 'giua', **o}).set_placement(ocs[1], align=TextEntityAlignment.MIDDLE_CENTER)
+        msp.add_line(goc[0], goc[1], dxfattribs={'layer': 'ln', **o})
+        msp.add_mtext('17', dxfattribs={'layer': 'mt', 'insert': goc[2], **o})
+        khoi = doc.blocks.new('K')
+        khoi.add_text('18', dxfattribs={'layer': 'trong'}).set_placement((-2 if lat else 2, 3))
+        khoi.add_lwpolyline([(-1 if lat else 1, 0), (-5 if lat else 5, 4)], dxfattribs={'layer': 'trong'})
+        msp.add_blockref('K', goc[0], dxfattribs={'xscale': -1 if lat else 1})      # cell lật gương quanh điểm chèn
+        doc.saveas(dich)
+        return doc_dgn.doc_dxf(dich, log=lambda s: None)
+
+    thuong, lat = ve(tmp_path / 'thuong.dxf', False), ve(tmp_path / 'lat.dxf', True)
+    assert len(thuong['texts']) == 4 and len(thuong['doan']) == 4
+    assert thuong['doan'][0]['pts'] == goc and [(t['x'], t['y']) for t in thuong['texts'][:2]] == goc[:2]
+    for a, b in zip(thuong['doan'], lat['doan']):
+        assert (a['level'], a['kind']) == (b['level'], b['kind']) and [p for q in b['pts'] for p in q] == pytest.approx([p for q in a['pts'] for p in q], abs=1e-9)
+    for a, b in zip(thuong['texts'], lat['texts']):
+        assert (a['level'], a['lines']) == (b['level'], b['lines']) and (b['x'], b['y']) == pytest.approx((a['x'], a['y']), abs=1e-9)
+
+
 @pytest.mark.doc_dgn_that
 @pytest.mark.ma_nguon
 def test_may_khong_doc_duoc_dgn_mot_loi_khong_lo_lenh(tmp_path, monkeypatch, capsys):
