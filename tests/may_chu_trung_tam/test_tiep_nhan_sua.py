@@ -370,6 +370,8 @@ def test_thu_hoi_ho_so_da_ocr_go_ket_qua(may_khach, nv, dia_ban, phien, goi_y):
     assert dong['AB 10000001#1'].trang_thai == 'Loại bỏ' and dong['AB 10000001#1'].ghi_chu.startswith('Thu hồi ở trang Tiếp nhận')
     assert dong['AB 10000001#2'].trang_thai == 'Loại bỏ' and dong['AB 10000001#2'].ghi_chu == 'người kiểm ghi'
     assert dong['XY 9#1'].trang_thai == 'Chưa kiểm'
+    ls = phien.execute(select(M.LichSu).where(M.LichSu.phien_ocr_id == po.id, M.LichSu.viec == 'sua')).scalars().all()
+    assert sorted(x.ma for x in ls) == ['AB 10000001#1', 'AB 10000001#2'] and {x.nguon for x in ls} == {'thu_hoi'}
     assert [h.ma for h in phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalars()] == ['XY 9']
     assert [f['ma_ho_so'] for f in phien.get(M.PhienOcr, po.id).manifest['files']] == ['XY 9']
     assert not any(d.startswith('AB 10000001/') for d in HQ.doc(phien, dia_ban.id, 'gcn', 'Thôn Một'))

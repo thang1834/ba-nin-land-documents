@@ -273,6 +273,8 @@ def test_ca_vong_voi_quy_tac_buoc_5_that(phien, may_khach, app_thu, vao, du_lieu
     assert v.ket_qua['so_theo_doi'] == {'sua': 1, 'them': 0, 'giu_cua_nguoi_khac': 0}
     bg = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.ma_to_thua == '12_34')).scalar_one()
     assert bg.gia_tri[T.DA_THU] == T.DA_THU and bg.gia_tri[T.HO_SO_GCN] == 'HS1' and bg.gia_tri[T.PHIEN_GCN] == PHIEN_MAY
+    ls = phien.execute(select(M.LichSu).where(M.LichSu.bang == 'theo_doi_thua')).scalars().all()
+    assert [(x.viec, x.ma, x.nguon, x.email, x.thiet_bi_id) for x in ls] == [('sua', '12_34', 'tu_dong', 'a@gmail.com', None)]   # người đã lưu
     khac = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.ma_to_thua == '47_5')).scalar_one()
     assert khac.phien_ban == 1 and T.HO_SO_GCN not in khac.gia_tri                                # hồ sơ chưa kiểm hết dòng: chưa ghi
     assert _bang(may_khach, h, po)['so_nen'].endswith(': 1 thửa đánh dấu · 1 hồ sơ chờ kiểm hết dòng')

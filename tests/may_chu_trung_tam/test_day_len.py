@@ -96,7 +96,10 @@ def test_mot_luot_day_dua_du_moi_thu_len_may_chu(phien, may_khach, vao, goc, kho
     assert len([p for p in kho.goc.rglob('*') if p.is_file()]) == 3 and any('tải 2 tệp' in s for s in da_in)
     bo_chay.dung_vung_tam(phien, goc.parent / 'vung_tam', po, db)                               # đủ đầu vào cho Bước 5 trên máy chủ
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'day_len')).scalars().all()
-    assert {n.doi_tuong for n in nk} == {'dia_ban', 'da_lam', 'ban_giao', 'theo_doi', 'ho_so_phien', 'ra_soat_bang', 'tep_dia_ban'} and all(n.nguoi_dung_id for n in nk)
+    assert {n.doi_tuong for n in nk} == {'dia_ban', 'da_lam', 'ban_giao', 'theo_doi', 'phien_ocr', 'ho_so_phien', 'ra_soat_bang', 'tep_dia_ban'}
+    assert all(n.nguoi_dung_id for n in nk)
+    ls = phien.execute(select(M.LichSu)).scalars().all()
+    assert {(x.bang, x.viec, x.nguon) for x in ls} == {('ra_soat_dong', 'them', 'day_len')}     # sổ trống nhập lần đầu: không ghi từng thửa
 
     # đẩy lại: địa bàn / hồ sơ không đổi, không tải lại tệp; sổ + bảng đã có trên máy chủ thì bị từ chối, không đè
     da_in.clear()

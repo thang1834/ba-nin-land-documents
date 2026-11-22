@@ -197,6 +197,9 @@ def test_gop_ba_chieu_tu_gop_xung_dot_them_xoa(phien, may_khach, vao, du_lieu, k
     tay = _dong_db(phien, 'HS1#tay1')
     assert (tay.gia_tri['H'], tay.trang_thai, tay.ghi_chu, tay.may['_rel']) == ('NGƯỜI THÊM', 'Đã kiểm', 'thêm ở máy riêng', RS.REL_THEM_TAY)
     assert _dong_db(phien, 'HS3#1') is not None
+    ls = phien.execute(select(M.LichSu).where(M.LichSu.bang == 'ra_soat_dong', M.LichSu.nguon == 'gop')).scalars().all()
+    assert sorted((x.viec, x.ma) for x in ls) == [('sua', 'HS1#1'), ('sua', 'HS1#2'), ('sua', 'HS2#1'), ('them', 'HS1#tay1')]
+    assert len({x.luot for x in ls}) == 1 and all(x.email for x in ls)
     # nhật ký từng dòng + một dòng tổng; sự kiện cho người đang mở bảng; lần chia ghi giờ gộp của cả hai phần
     assert phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_bang', M.NhatKy.hanh_dong == 'gop')).scalar_one().sau['ket_qua']['o'] == 4
     sk = [json.loads(x.split('data: ', 1)[1].splitlines()[0]) for x in may_khach.get('/api/v1/su-kien?tu=0&mot_lan=1', headers=sua).text.split('\n\n')

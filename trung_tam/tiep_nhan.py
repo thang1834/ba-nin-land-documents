@@ -26,7 +26,7 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from trung_tam import dong_bo, nhat_ky, viec
+from trung_tam import dong_bo, lich_su, nhat_ky, viec
 from trung_tam import mo_hinh as M
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
@@ -675,6 +675,7 @@ def xu_ly_gt_nen(nha_may, kho, ho_so_id, trang_id):
     if not goc and not xoay:                           # ảnh đã cắt sẵn đúng chiều / không ra thẻ: bản làm rõ (nếu có) đã ghi, CSDL không đổi
         return
     with nha_may() as phien, phien.begin():
+        lich_su.dat(phien, nguon='tu_dong')
         h = phien.execute(select(M.TnHoSo).where(M.TnHoSo.id == ho_so_id).with_for_update()).scalar()
         t = phien.get(M.TnTrang, trang_id)
         if h is None or h.trang_thai in XONG or t is None or t.ho_so_id != h.id or t.tep_id != tid or t.goc is not None or t.xoay:
@@ -751,6 +752,7 @@ def doc_bia_nen(nha_may, kho, ho_so_id, bia_rev):
     if kq.get('ly_do') == 'khong_rapidocr':            # máy chủ chưa cài RapidOCR: không ghi gì (Hoàn tất không mã thì cần kiểm như cũ)
         return
     with nha_may() as phien, phien.begin():
+        lich_su.dat(phien, nguon='tu_dong')
         h = phien.execute(select(M.TnHoSo).where(M.TnHoSo.id == ho_so_id).with_for_update()).scalar()
         if h is None or h.bia_rev != bia_rev:
             return
@@ -976,14 +978,15 @@ def go_ket_qua_ocr(phien, dia_ban_id, ma, phien_ocr, ghi_chu, lan):
     if po is None:
         return None
     so_dong = 0
-    for bg in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id).with_for_update()).scalars():
-        if config.khoa_ma_ho_so(bg.ma_ho_so) != khoa or bg.trang_thai == review.STATUS_LOAI:
-            continue
-        bg.trang_thai = review.STATUS_LOAI
-        if not bg.ghi_chu:
-            bg.ghi_chu = ghi_chu
-        bg.phien_ban, bg.sua_luc = bg.phien_ban + 1, func.now()
-        so_dong += 1
+    with lich_su.voi_nguon(phien, 'thu_hoi'):              # chỉ đoạn này: gỡ thường là một phần của tuyến tay (sửa / hủy đơn, gửi lại trang)
+        for bg in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id).with_for_update()).scalars():
+            if config.khoa_ma_ho_so(bg.ma_ho_so) != khoa or bg.trang_thai == review.STATUS_LOAI:
+                continue
+            bg.trang_thai = review.STATUS_LOAI
+            if not bg.ghi_chu:
+                bg.ghi_chu = ghi_chu
+            bg.phien_ban, bg.sua_luc = bg.phien_ban + 1, func.now()
+            so_dong += 1
     hs = [x for x in phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalars() if config.khoa_ma_ho_so(x.ma) == khoa]
     if not so_dong and not hs:
         return None
