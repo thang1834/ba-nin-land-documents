@@ -181,7 +181,7 @@ def dung_xlsx(phien, db, bay_gio=None):
 # ------------------------------------------------------------------------------------------------------------ đồng bộ
 def dong_bo(dr, phien, db):
     """Sheet của địa bàn mang đúng dữ liệu hiện có (dựng + tải lên khi dấu đổi; chưa có thì tạo) → id Sheet."""
-    return BCD.dong_bo_chung(dr, _nho, KHOA_DIA_BAN, db.id, ten(db.ten_xa), dau(phien, db), lambda: dung_xlsx(phien, db))
+    return BCD.dong_bo_chung(dr, _nho, KHOA_DIA_BAN, db.id, db.ten_xa, ten(db.ten_xa), dau(phien, db), lambda: dung_xlsx(phien, db))
 
 
 def dong_bo_neu_co(app, dr, dia_ban_id):

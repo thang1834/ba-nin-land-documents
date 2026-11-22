@@ -3,17 +3,22 @@ mục 5d, docs/quan-tri-may-chu.md mục 3).
 
   python -m trung_tam.kho_drive dong-bo [--tran-gb N]
   python -m trung_tam.kho_drive danh-dau-lai
-  python -m trung_tam.kho_drive muc-luc
+  python -m trung_tam.kho_drive muc-luc [--thu]
+  python -m trung_tam.kho_drive doi-ten-he-thong [--thu]
 
-`muc-luc`: dựng / cập nhật thư mục "Bá Nin — xem theo hồ sơ" trên Drive — lối tắt mang tên thật trỏ vào tệp kho (trung_tam/muc_luc_drive.py,
-timer banin-muc-luc 15 phút / lần).
+`muc-luc`: dựng / cập nhật thư mục "Bá Nin — Dữ liệu" trên Drive — lối tắt mang tên thật trỏ vào tệp kho (trung_tam/muc_luc_drive.py,
+timer banin-muc-luc 15 phút / lần). `--thu`: chỉ in số mục sẽ thêm / dời / bỏ, không ghi gì lên Drive.
+
+`doi-ten-he-thong`: đổi tên TẠI CHỖ (giữ ID, không đụng gì bên trong) thư mục hệ thống — nơi giữ bản gốc kho tệp + bản sao lưu — từ
+"Bá Nin — sao lưu máy chủ" thành "Bá Nin — hệ thống (không sửa)". Chỉ chạy tay, một lần. `--thu`: chỉ in thư mục tìm thấy.
 
 `danh-dau-lai`: ghi dấu cho mọi tệp kho đang có trên Drive — dựng lại máy chủ từ bản sao lưu (khôi phục CSDL) thì chạy lệnh này thay vì
 tải cả kho về: tệp được tải về dần khi có người mở.
 
 Dùng chung đăng nhập Drive của bản sao lưu (tài khoản kho, phạm vi drive.file — trung_tam/trien_khai/dang_nhap_drive.py) và **chung
-thư mục** `Bá Nin — sao lưu máy chủ/kho_tep` của nó: tệp kho chỉ có một bản trên Drive, vừa là bản gốc vừa là bản sao lưu. Tên file
-Drive = sha256 nội dung.
+thư mục** `<thư mục hệ thống>/kho_tep` của nó: tệp kho chỉ có một bản trên Drive, vừa là bản gốc vừa là bản sao lưu. Tên file
+Drive = sha256 nội dung. Thư mục hệ thống nhận ra bằng thuộc tính banin_sao_luu, tên gì cũng được (goc_he_thong); có hai thư mục khớp
+thì dừng, báo.
 
 `dong-bo` (timer banin-kho-drive, 2 phút / lần, chạy bằng người dùng banin):
   1. tệp trên đĩa chưa có dấu .drive/…: Drive đã có đúng nội dung (sha256Checksum) thì chỉ ghi dấu, chưa có thì tải lên (6 tệp một
@@ -38,8 +43,10 @@ from pathlib import Path
 
 from trung_tam.kho_tep import THU_MUC_DAU, KhoTep
 
-TEN_GOC = 'Bá Nin — sao lưu máy chủ'            # = van_hanh.TEN_GOC (test_kho_drive kiểm)
+TEN_GOC = 'Bá Nin — hệ thống (không sửa)'       # = van_hanh.TEN_GOC (test_kho_drive kiểm); trước 22/11/2026 'Bá Nin — sao lưu máy chủ'
 TEN_KHO = 'kho_tep'
+CON_HE_THONG = ('csdl', TEN_KHO)                # hai thư mục con của thư mục hệ thống
+VAN_HANH_DA_CAI = Path('/opt/banin/van_hanh/van_hanh.py')       # bản cài riêng của trien_khai/van_hanh.py (cai_van_hanh.sh)
 PHAM_VI = ('https://www.googleapis.com/auth/drive.file',)
 SO_LUONG = 6
 GIU_GAN_GIAY = 24 * 3600
@@ -70,26 +77,57 @@ def tao_kho(cau_hinh):
     return KhoTep(cau_hinh.kho_tep, tao_drive(cau_hinh.kho_drive_token) if cau_hinh.kho_drive_token else None)
 
 
-def _q(s):
-    return s.replace('\\', '\\\\').replace("'", "\\'")
+class LoiThuMucHeThong(Exception):
+    """Thư mục hệ thống trên Drive không như mong đợi (hai thư mục khớp, thư mục con bị đổi tên) — dừng, không đoán, không tạo thêm."""
 
 
-def _thu_muc(dr, ten, cha=None):
-    """Thư mục `ten` token này đã tạo (cùng cách tìm với van_hanh.thu_muc — dấu properties.banin_sao_luu); chưa có thì tạo."""
-    q = (f"name = '{_q(ten)}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
-         " and properties has { key='banin_sao_luu' and value='1' }")
-    q += f" and '{cha}' in parents" if cha else ''
-    co = dr.files_list(q, fields='id,name,createdTime', order_by='createdTime')
-    if co:
-        return co[0]['id']
+def _tao_thu_muc(dr, ten, cha=None):
     meta = {'name': ten, 'mimeType': 'application/vnd.google-apps.folder', 'properties': {'banin_sao_luu': '1'}}
     if cha:
         meta['parents'] = [cha]
     return dr.tao(meta, fields='id')['id']
 
 
+def goc_he_thong(dr):
+    """(thư mục hệ thống {id, name} | None, các thư mục con của nó) — cùng cách tìm với van_hanh.goc_he_thong: thư mục mang thuộc tính
+    banin_sao_luu không nằm trong thư mục banin_sao_luu nào khác, tên gì cũng được (tên cũ, tên mới, người dùng tự đổi). Có hai →
+    LoiThuMucHeThong: không chọn bừa, không tạo thêm."""
+    ds = dr.files_list("mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+                       " and properties has { key='banin_sao_luu' and value='1' }", fields='id,name,parents', order_by='createdTime')
+    cac_id = {f['id'] for f in ds}
+    goc = [f for f in ds if not cac_id.intersection(f.get('parents') or ())]
+    if len(goc) > 1:
+        raise LoiThuMucHeThong('Drive có %d thư mục hệ thống (banin_sao_luu): %s — dừng, không chọn bừa; giữ lại thư mục đang có kho_tep, '
+                               'bỏ thư mục kia rồi chạy lại' % (len(goc), '; '.join(f'"{f["name"]}" ({f["id"]})' for f in goc)))
+    if not goc:
+        return None, []
+    return goc[0], [f for f in ds if goc[0]['id'] in (f.get('parents') or ())]
+
+
 def thu_muc_kho(dr):
-    return _thu_muc(dr, TEN_KHO, _thu_muc(dr, TEN_GOC))
+    """id thư mục kho_tep trên Drive; chưa có thì tạo. Thư mục con lạ mà không thấy kho_tep (người dùng đổi tên?) → dừng, không tạo."""
+    goc, con = goc_he_thong(dr)
+    kho = [f for f in con if f['name'] == TEN_KHO]
+    if kho:
+        return kho[0]['id']
+    la = [f['name'] for f in con if f['name'] not in CON_HE_THONG]
+    if la:
+        raise LoiThuMucHeThong(f'Không thấy thư mục {TEN_KHO} trong "{goc["name"]}" mà có thư mục lạ {la} — đổi lại tên cũ trên Drive; '
+                               'không tạo thư mục thứ hai')
+    return _tao_thu_muc(dr, TEN_KHO, goc['id'] if goc else _tao_thu_muc(dr, TEN_GOC))
+
+
+def doi_ten_he_thong(dr, thu=False):
+    """Đổi tên tại chỗ thư mục hệ thống thành TEN_GOC → {id, ten_cu, ten_moi, da_doi}. Không có, có hai, hay không chứa kho_tep → dừng."""
+    goc, con = goc_he_thong(dr)
+    if goc is None:
+        raise LoiThuMucHeThong('Drive chưa có thư mục hệ thống nào.')
+    if not any(f['name'] == TEN_KHO for f in con):
+        raise LoiThuMucHeThong(f'Thư mục "{goc["name"]}" ({goc["id"]}) không có thư mục con {TEN_KHO} — không đổi tên.')
+    doi = goc['name'] != TEN_GOC and not thu
+    if doi:
+        dr.sua(goc['id'], {'name': TEN_GOC}, fields='id')
+    return {'id': goc['id'], 'ten_cu': goc['name'], 'ten_moi': TEN_GOC, 'da_doi': doi}
 
 
 def tep_tren_dia(kho):
@@ -275,7 +313,10 @@ def main(argv=None):
     d = sub.add_parser('dong-bo', help='đưa tệp mới lên Drive, dọn tệp của việc đã xong, dọn bộ đệm quá trần')
     d.add_argument('--tran-gb', type=float, help=f'trần bộ đệm (GB) — mặc định TRUNG_TAM_KHO_TEP_TRAN_GB, {TRAN_GB_MAC_DINH:g}')
     sub.add_parser('danh-dau-lai', help='ghi dấu cho mọi tệp kho đang có trên Drive (sau khi dựng lại máy chủ)')
-    sub.add_parser('muc-luc', help='dựng / cập nhật thư mục "Bá Nin — xem theo hồ sơ" (lối tắt tên thật) trên Drive')
+    m = sub.add_parser('muc-luc', help='dựng / cập nhật thư mục "Bá Nin — Dữ liệu" (lối tắt tên thật) trên Drive')
+    m.add_argument('--thu', action='store_true', help='chỉ in số mục sẽ thêm / dời / bỏ, không ghi gì lên Drive')
+    h = sub.add_parser('doi-ten-he-thong', help=f'đổi tên thư mục hệ thống trên Drive thành "{TEN_GOC}" (chạy tay, một lần)')
+    h.add_argument('--thu', action='store_true', help='chỉ in thư mục hệ thống tìm thấy, không đổi tên')
     a = p.parse_args(argv)
     from trung_tam.cau_hinh import CauHinh
     ch = CauHinh.tu_moi_truong()
@@ -289,17 +330,27 @@ def main(argv=None):
         tong, moi = danh_dau_lai(kho, tao_dr)
         print(json.dumps({'tren_drive': tong, 'dau_moi': moi}, ensure_ascii=False), flush=True)
         return 0
+    if a.lenh == 'doi-ten-he-thong':
+        if not a.thu and VAN_HANH_DA_CAI.is_file() and TEN_GOC not in VAN_HANH_DA_CAI.read_text(encoding='utf-8'):
+            raise SystemExit(f'{VAN_HANH_DA_CAI} là bản cũ: chỉ tìm thư mục theo tên cũ, đổi tên bây giờ thì lượt sao lưu kế tiếp tạo thư mục '
+                             'thứ hai. Chạy cai_van_hanh.sh của bản đang chạy rồi đổi tên.')
+        try:
+            kq = doi_ten_he_thong(tao_dr(), a.thu)
+        except LoiThuMucHeThong as e:
+            raise SystemExit(str(e)) from None
+        print(json.dumps(kq, ensure_ascii=False), flush=True)
+        return 0
     if a.lenh == 'muc-luc':
         from trung_tam import muc_luc_drive as ML
         from trung_tam.csdl import tao_engine
         engine = tao_engine(ch.db_url)
         try:
             with engine.connect() as kn:
-                cay = ML.cay_mong_muon(kn)
+                cay, sheet = ML.cay_mong_muon(kn), ML.sheet_mong_muon(kn)
         finally:
             engine.dispose()
         try:
-            kq = ML.dong_bo_muc_luc(tao_dr, kho, cay)
+            kq = ML.dong_bo_muc_luc(tao_dr, kho, cay, sheet, thu=a.thu)
         except Exception as e:                   # Drive không trả lời: lượt sau làm lại
             kq = {'loi': [f'{type(e).__name__}: {e}']}
         print(json.dumps(kq, ensure_ascii=False), flush=True)
