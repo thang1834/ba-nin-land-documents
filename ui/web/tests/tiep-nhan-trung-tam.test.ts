@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { nhanTripod } from '../src/components/tiep_nhan/tripod'
 import {
-  cauChuyen, cauThuHoi, dauHoSo, demNhom, type DsTt, duongAnhTrang, goiYMa, type HoSoTt, khoaAnh, maHien, nhanPhuHoSo, nhanKetQua, nhanNgay, nhomHoSo, trangChoKhung,
+  cauChuyen, cauThuHoi, danhSachHien, dauHoSo, demNhom, type DsTt, duongAnhTrang, goiYMa, type HoSoTt, khoaAnh, maHien, nhanPhuHoSo, nhanKetQua, nhanNgay, nhomHoSo, trangChoKhung,
   trangLa, type TrangTt, tripodTuMayChu,
 } from '../src/components/tiep_nhan/trung-tam'
 
@@ -30,6 +30,7 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
     expect(dauHoSo(hs({ trang_thai: 'dang_chup', dang_nhan: true })).bieu_tuong).toBe('photo_camera')
     expect(dauHoSo(hs({ trang_thai: 'dang_chup' })).bieu_tuong).toBe('check_circle')      // đang chụp đã yên: như chờ chuyển
     expect(dauHoSo(hs({ trang_thai: 'da_chuyen' })).chu).toBe('Đã chuyển')
+    expect(dauHoSo(hs({ trang_thai: 'trung' })).chu).toBe('Trùng mã — không chuyển')       // trước đó hiện dấu xanh "chờ chuyển"
     expect(dauHoSo(hs({ muc: 'loi' })).mau).toBe('text-error')
     expect(dauHoSo(hs({ muc: 'kiem' })).chu).toBe('Cần kiểm mã')
     expect(dauHoSo(hs({ muc: 'canh_bao' })).bieu_tuong).toBe('warning')
@@ -106,9 +107,21 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
     expect(nhomHoSo(hs({ trang_thai: 'dang_chup', muc: 'kiem' }))).toBe('kiem')        // bỏ nhóm Đang chụp (20/11/2026)
     expect(nhomHoSo(hs({ trang_thai: 'da_chuyen' }))).toBe('da_chuyen')
     expect(nhomHoSo(hs({ muc: 'kiem' }))).toBe('kiem')
+    expect(nhomHoSo(hs({ trang_thai: 'trung', muc: 'canh_bao' }))).toBe('trung')
     expect(nhomHoSo(hs())).toBe('cho')
     const n = demNhom([hs({ muc: 'loi' }), hs(), hs({ trang_thai: 'dang_chup', dang_nhan: true }), hs({ trang_thai: 'dang_chup' })])
     expect(n).toEqual([{ nhom: 'dang_nhan', ten: 'Đang nhận ảnh', so: 1 }, { nhom: 'loi', ten: 'Lỗi', so: 1 }, { nhom: 'cho', ten: 'Chờ chuyển', so: 2 }])
     expect(demNhom([])).toEqual([])
+    expect(demNhom([hs({ trang_thai: 'da_chuyen' }), hs({ trang_thai: 'trung' }), hs()]).map(x => x.ten)).toEqual(['Chờ chuyển', 'Trùng', 'Đã chuyển'])
+  })
+
+  it('thư mục Trùng: hồ sơ trùng ra khỏi danh sách, mở thư mục thì đứng đầu; đang lọc thì không có thư mục', () => {
+    const cac = [hs({ id: 1 }), hs({ id: 2, trang_thai: 'trung' }), hs({ id: 3, trang_thai: 'da_chuyen' }), hs({ id: 4, trang_thai: 'trung' })]
+    const ids = (ds: HoSoTt[]) => ds.map(h => h.id)
+    const dong = danhSachHien(cac, '', false), mo = danhSachHien(cac, '', true), loc = danhSachHien(cac, 'trung', false)
+    expect([ids(dong.trung), ids(dong.hien)]).toEqual([[2, 4], [1, 3]])
+    expect([ids(mo.trung), ids(mo.hien)]).toEqual([[2, 4], [2, 4, 1, 3]])
+    expect([ids(loc.trung), ids(loc.hien)]).toEqual([[], [2, 4]])
+    expect(danhSachHien([hs()], '', true)).toEqual({ trung: [], hien: [hs()] })
   })
 })

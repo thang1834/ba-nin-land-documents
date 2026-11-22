@@ -51,6 +51,7 @@ export function maHien(h: HoSoTt): string {
 export function dauHoSo(h: HoSoTt): { bieu_tuong: string; mau: string; chu: string } {
   if (h.trang_thai === 'huy') return { bieu_tuong: 'block', mau: 'text-muted', chu: 'Đã hủy' }
   if (h.trang_thai === 'da_chuyen') return { bieu_tuong: 'done_all', mau: 'text-muted', chu: 'Đã chuyển' }
+  if (h.trang_thai === 'trung') return { bieu_tuong: 'content_copy', mau: 'text-warning', chu: 'Trùng mã — không chuyển' }
   if (h.dang_nhan) return { bieu_tuong: 'photo_camera', mau: 'text-muted', chu: 'Đang nhận ảnh — 2 phút sau ảnh cuối mới chuyển' }
   if (h.muc === 'loi') return { bieu_tuong: 'error', mau: 'text-error', chu: 'Lỗi — không chuyển' }
   if (h.muc === 'kiem') return { bieu_tuong: 'help', mau: 'text-warning', chu: 'Cần kiểm mã' }
@@ -62,15 +63,17 @@ export function dauHoSo(h: HoSoTt): { bieu_tuong: string; mau: string; chu: stri
 // bấm lọc). Nhóm theo đúng thứ tự dấu đầu hàng (dauHoSo) để nút và dấu luôn khớp nhau. Bỏ nhóm Đang chụp (20/11/2026, người dùng: "bỏ
 // cái trạng thái đang chụp đi … chụp xong kiểm tra không vấn đề là xong rồi"): hồ sơ chưa Hoàn tất vào nhóm theo kiểm lô như hồ sơ đã
 // Hoàn tất; chỉ hồ sơ vừa nhận ảnh trong 2 phút ở nhóm Đang nhận ảnh.
-export type NhomHs = 'dang_nhan' | 'kiem' | 'loi' | 'canh_bao' | 'cho' | 'da_chuyen' | 'huy'
+export type NhomHs = 'dang_nhan' | 'kiem' | 'loi' | 'canh_bao' | 'cho' | 'trung' | 'da_chuyen' | 'huy'
 export const TEN_NHOM: Record<NhomHs, string> = {
-  dang_nhan: 'Đang nhận ảnh', kiem: 'Cần kiểm mã', loi: 'Lỗi', canh_bao: 'Cảnh báo', cho: 'Chờ chuyển', da_chuyen: 'Đã chuyển', huy: 'Đã hủy',
+  dang_nhan: 'Đang nhận ảnh', kiem: 'Cần kiểm mã', loi: 'Lỗi', canh_bao: 'Cảnh báo', cho: 'Chờ chuyển', trung: 'Trùng', da_chuyen: 'Đã chuyển',
+  huy: 'Đã hủy',
 }
-const THU_TU_NHOM: NhomHs[] = ['dang_nhan', 'kiem', 'loi', 'canh_bao', 'cho', 'da_chuyen', 'huy']
+const THU_TU_NHOM: NhomHs[] = ['dang_nhan', 'kiem', 'loi', 'canh_bao', 'cho', 'trung', 'da_chuyen', 'huy']
 /** Nhóm của một hồ sơ cho nút lọc. */
 export function nhomHoSo(h: HoSoTt): NhomHs {
   if (h.trang_thai === 'huy') return 'huy'
   if (h.trang_thai === 'da_chuyen') return 'da_chuyen'
+  if (h.trang_thai === 'trung') return 'trung'
   if (h.dang_nhan) return 'dang_nhan'
   if (h.muc === 'loi' || h.muc === 'kiem' || h.muc === 'canh_bao') return h.muc
   return 'cho'
@@ -80,6 +83,13 @@ export function demNhom(ds: readonly HoSoTt[]): { nhom: NhomHs; ten: string; so:
   const dem = new Map<NhomHs, number>()
   for (const h of ds) dem.set(nhomHoSo(h), (dem.get(nhomHoSo(h)) ?? 0) + 1)
   return THU_TU_NHOM.filter(n => dem.get(n)).map(n => ({ nhom: n, ten: TEN_NHOM[n], so: dem.get(n)! }))
+}
+/** Danh sách hồ sơ của ngày đang hiện. Không lọc: hồ sơ Trùng mã gom vào thư mục Trùng ở đầu cột (22/11/2026, người dùng: "để vào 1 folder
+ *  trùng đi") — `trung` là ruột thư mục, chỉ vào `hien` (↑ ↓, Enter đi theo) khi thư mục mở. Đang lọc một nhóm: không có thư mục. */
+export function danhSachHien(ds: readonly HoSoTt[], loc: NhomHs | '', moTrung: boolean): { trung: HoSoTt[]; hien: HoSoTt[] } {
+  if (loc) return { trung: [], hien: ds.filter(h => nhomHoSo(h) === loc) }
+  const trung = ds.filter(h => nhomHoSo(h) === 'trung')
+  return { trung, hien: [...(moTrung ? trung : []), ...ds.filter(h => nhomHoSo(h) !== 'trung')] }
 }
 
 /** Số trang lạ (tô cam, trừ hồ sơ đang nhận ảnh): GCN khác 2 trang; GT 0 trang hoặc lẻ. */

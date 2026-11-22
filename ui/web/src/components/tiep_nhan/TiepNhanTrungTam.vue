@@ -26,7 +26,7 @@ import type { Diem } from './cham-anh'
 import ChamAnh from './ChamAnh.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
-  cauChuyen, cauThuHoi, CHO, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
+  cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
   maHien, type MaGhep, duongAnhTrang, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, type TrangTt,
   trangChoKhung, trangLa, type TripodTt, tripodTuMayChu,
 } from './trung-tam'
@@ -121,7 +121,8 @@ async function nap() {
     ds.value = d
     emit('loi', '')
     if (chonId.value == null || !d.ho_so.some(h => h.id === chonId.value) && !ketQuaTim.value) {
-      chonId.value = (d.ho_so.find(h => h.muc === 'kiem' || h.muc === 'loi') ?? d.ho_so[0])?.id ?? null
+      const ngoai = d.ho_so.filter(h => nhomHoSo(h) !== 'trung')             // thư mục Trùng đóng sẵn: chọn hồ sơ ngoài thư mục trước
+      chonId.value = (ngoai.find(h => h.muc === 'kiem' || h.muc === 'loi') ?? ngoai[0] ?? d.ho_so[0])?.id ?? null
     }
     batNghe(d.su_kien_id)
   } catch (e) {
@@ -537,8 +538,9 @@ const soLieu = computed(() => {
 })
 const nhanLuuMa = computed(() => (ct.value?.can_kiem && ct.value.ma ? 'Xác nhận' : 'Lưu mã'))
 const TIEU_DE_HOI = { huy: 'Hủy hồ sơ?', xoa_trang: 'Xóa trang?', chuyen: 'Chuyển vào OCR?', thu_hoi: 'Thu hồi hồ sơ đã chuyển?', don_anh: 'Dọn ảnh cũ?' }
-const dsHien = computed(() => ketQuaTim.value
-  ?? (loc.value ? (ds.value?.ho_so ?? []).filter(h => nhomHoSo(h) === loc.value) : ds.value?.ho_so ?? []))
+const moTrung = ref(false)                                   // thư mục Trùng ở đầu danh sách: đóng sẵn
+const cot = computed(() => (ketQuaTim.value ? { trung: [], hien: ketQuaTim.value } : danhSachHien(ds.value?.ho_so ?? [], loc.value, moTrung.value)))
+const dsHien = computed(() => cot.value.hien)
 const MUC_THEM = [[{ label: 'Dọn ảnh cũ…', icon: bieuTuong('cleaning_services'), onSelect: () => { hoi.value = 'don_anh' } }]]
 const nhanTrang = computed(() => {
   const t = trangXem.value
@@ -594,8 +596,14 @@ const nhanTrang = computed(() => {
         <div v-if="dangTai && !ds" class="flex flex-col gap-2 p-1" role="status" aria-label="Đang đọc hồ sơ…">
           <USkeleton v-for="i in 8" :key="i" class="h-11 w-full" />
         </div>
-        <p v-else-if="!dsHien.length" class="dl-trong-chu">{{ ketQuaTim ? `Không có hồ sơ nào có mã chứa “${tim.trim()}”.` : loc ? `Không còn hồ sơ ${TEN_NHOM[loc].toLowerCase()}.` : 'Ngày này chưa có hồ sơ.' }}</p>
-        <div v-for="h in dsHien" :key="h.id" class="dl-hang" :class="{ chon: h.id === chonId }">
+        <p v-else-if="!dsHien.length && !cot.trung.length" class="dl-trong-chu">{{ ketQuaTim ? `Không có hồ sơ nào có mã chứa “${tim.trim()}”.` : loc ? `Không còn hồ sơ ${TEN_NHOM[loc].toLowerCase()}.` : 'Ngày này chưa có hồ sơ.' }}</p>
+        <!-- 22/11/2026 (người dùng: "để vào 1 folder trùng đi"): hồ sơ Trùng mã nằm trong thư mục, bấm mở / đóng -->
+        <UButton v-if="cot.trung.length" :label="`${TEN_NHOM.trung} ${cot.trung.length}`" :icon="bieuTuong(moTrung ? 'folder_open' : 'folder')"
+                 :trailing-icon="bieuTuong(moTrung ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" :ui="{ trailingIcon: 'ms-auto' }" color="neutral"
+                 variant="ghost" block class="justify-start" :aria-expanded="moTrung" title="Hồ sơ có mã đã OCR hoặc đã chuyển — không chuyển được"
+                 @click="moTrung = !moTrung" />
+        <div v-for="h in dsHien" :key="h.id" class="dl-hang"
+             :class="{ chon: h.id === chonId, 'tn-trong-thu-muc': cot.trung.length && nhomHoSo(h) === 'trung' }">
           <button type="button" class="dl-mo tn-hang" :class="{ chon: h.id === chonId }"
                   :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map(k => k.cau), h.thiet_bi.ten].filter(Boolean).join('\n')" @click="chonHoSo(h.id)">
             <span class="dl-ten">
@@ -819,6 +827,7 @@ const nhanTrang = computed(() => {
   .tn-khung > .dl-cot:not(.thu) { height: 60vh; }
 }
 .tn-hang { cursor: pointer; }
+.tn-trong-thu-muc { margin-left: 16px; }
 .dl-mo .dl-ten { align-items: center; }
 /* dải ảnh nhỏ các trang */
 .tn-dai { display: flex; flex: none; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
