@@ -113,8 +113,8 @@ def test_chot_ghi_de_buoc1_tren_kho(kho_may, may, dv, monkeypatch):
     kho_may.mo('MAY_B', BINH)[0].ghi_bytes(f'{DB}/dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', b'x')    # máy khác vừa chạy Bước 1 phiên p1
     r = may.post(f'{EX}/chay', json=yc)
     assert r.status_code == 409 and r.json()['ma'] == 'ghi_de_buoc1' and goi == []
-    assert r.json()['loi'] == ('Mã phiên "p1" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới (máy khác vừa chạy Bước 1 '
-                               'phiên này) — chưa chạy; kiểm lại rồi bấm ▶ Chạy lần nữa nếu vẫn muốn ghi đè.')
+    assert r.json()['loi'] == ('Danh sách phân loại đã có kết quả Bước 1 trên kho — sẽ bị ghi đè (máy khác vừa chạy Bước 1'
+                               ') — chưa chạy; kiểm lại rồi bấm ▶ Chạy lần nữa nếu vẫn muốn ghi đè.')
     assert may.post(f'{EX}/kiem-lenh', json=yc).json()['ghi_de_buoc1']
     assert may.post(f'{EX}/chay', json={**yc, 'da_thay_ghi_de': 'p2'}).status_code == 409             # thấy cảnh báo của phiên khác
     import unicodedata
@@ -184,7 +184,7 @@ def test_loi_kho_hien_kho_drive_khong_noi_chua_co(kho_may, may, monkeypatch):
     monkeypatch.setattr(KhoFacade, 'can_chia_se', lambda self, d: None)       # cổng của vỏ đã qua (danh sách địa bàn nhớ từ trước)
     kho_ui.lam_moi()
     d = may.get(f'{EX}/ngu-canh').json()
-    assert d['phien'] == [] and 'Mất kết nối' in d['loi_kho']
+    assert d['danh_sach'] == [] and 'Mất kết nối' in d['loi_kho']         # không thành "chưa có Bước 1" rồi mở phiên mới
     h = may.get(f'{OCR}/ho-so-don-vi').json()
     assert h['co_ho_so'] is None and 'Mất kết nối' in h['loi_kho']
 

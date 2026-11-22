@@ -6,7 +6,7 @@ import { banDem, boDoiGoc, docDem, soO } from '../src/components/chung/dem-nho'
 import { datO, type DemSua } from '../src/components/chung/dem-sua'
 import { cauDan, khopDanhMuc, traiKhoi, type CotDan } from '../src/components/chung/luoi-dan'
 import { cungQuery, docPhien, ghepQuery, ghiPhien, locSangQuery, locTuQuery, type KhoPhien } from '../src/components/chung/nho-phien'
-import { apNhoLuong, banNhoLuong, trangThaiLuong, type TrangThaiLuong } from '../src/components/chay_buoc/trang-thai'
+import { apNhoLuong, banNhoLuong, chonDanhSach, trangThaiLuong, type TrangThaiLuong } from '../src/components/chay_buoc/trang-thai'
 import { tachDan } from '../src/components/nhap_don/bo-cuc'
 
 function khoGia(): KhoPhien & { m: Map<string, string> } {
@@ -127,17 +127,15 @@ describe('bang-du-lieu: nhớ tìm / lọc / trang (nhoLoc)', () => {
 describe('chay_buoc: lựa chọn nhớ qua F5', () => {
   const sach = (): TrangThaiLuong => JSON.parse(JSON.stringify(trangThaiLuong('ocr'))) as TrangThaiLuong
 
-  it('không nhớ Ép chạy lại, Kể cả đã làm, OCR lại, Chỉ tạo lại bảng, số / ngày Thông báo, cờ vừa chạy Phiên mới', () => {
+  it('không nhớ Ép chạy lại, Kể cả đã làm, OCR lại, Chỉ tạo lại bảng, số / ngày Thông báo', () => {
     const t = sach()
     Object.assign(t.ts, { ghi_de: true, ke_ca_da_lam: true, ocr_lai: ['GCN1'], che_do4: 'tao_lai', tb_so5: 12, tb_ngay5: '2026-11-18',
       workers: 4, engine: 'tesseract', thon5: ['Chợ Sa'] })
     t.buoc = 5
-    t.chonSau = 'phien_x'
     const ban = banNhoLuong(t)
     const ts = ban.ts as Record<string, unknown>
     for (const k of ['ghi_de', 'ke_ca_da_lam', 'ocr_lai', 'che_do4', 'tb_so5', 'tb_ngay5']) expect(k in ts).toBe(false)
-    expect('chonSau' in ban).toBe(false)
-    const lai = apNhoLuong(sach(), JSON.parse(JSON.stringify({ ...ban, ts: { ...ts, ghi_de: true, ocr_lai: ['X'] }, chonSau: 'y' })))
+    const lai = apNhoLuong(sach(), JSON.parse(JSON.stringify({ ...ban, ts: { ...ts, ghi_de: true, ocr_lai: ['X'] } })))
     expect(lai.buoc).toBe(5)
     expect(lai.ts.workers).toBe(4)
     expect(lai.ts.engine).toBe('tesseract')
@@ -145,7 +143,6 @@ describe('chay_buoc: lựa chọn nhớ qua F5', () => {
     expect(lai.ts.ghi_de).toBe(false)
     expect(lai.ts.ocr_lai).toEqual([])
     expect(lai.ts.che_do4).toBe('moi')
-    expect(lai.chonSau).toBeNull()
   })
 
   it('bản nhớ sai kiểu / hỏng: giữ mặc định', () => {
@@ -156,5 +153,24 @@ describe('chay_buoc: lựa chọn nhớ qua F5', () => {
     expect(t.ts.thon5).toBeNull()
     expect(t.ts.phien5).toBe('ocr_a')
     expect(apNhoLuong(sach(), 'hỏng').buoc).toBe(4)
+  })
+
+  it('bản nhớ cũ còn các ô đã bỏ (phiên, Khác…): bỏ qua, không hỏng', () => {
+    const t = apNhoLuong(sach(), { chonPhien: 'p1', maMoi: 'x', chonSau: 'y', tdpGo: 'z', tdpChon: 'Khác…' })
+    expect(t).not.toHaveProperty('chonPhien')
+    expect(chonDanhSach([{ tdp: 'A' }, { tdp: 'B' }], t.tdpChon)).toBeNull()
+  })
+})
+
+describe('trang Excel: danh sách phân loại để làm việc (22/11/2026)', () => {
+  const [a, b] = [{ tdp: 'Bích Động', phien: 'p1' }, { tdp: 'Dục Quang', phien: 'p2' }]
+
+  it('một danh sách thì dùng luôn; nhiều tổ thì theo ô Tổ dân phố, chưa chọn thì không tự chọn; chưa đọc xong thì chưa có', () => {
+    expect(chonDanhSach([a], '')).toBe(a)
+    expect(chonDanhSach([a], 'tổ cũ')).toBe(a)
+    expect(chonDanhSach([a, b], '')).toBeNull()
+    expect(chonDanhSach([a, b], 'Dục Quang')).toBe(b)
+    expect(chonDanhSach([], '')).toBeNull()
+    expect(chonDanhSach(undefined, 'Bích Động')).toBeNull()
   })
 })
