@@ -71,7 +71,7 @@ python3 scripts/make-icon.py
 
 Bản chuyển của app iPhone sang Kotlin + Jetpack Compose, ở `App/Android/` (đang làm theo giai đoạn). Xem [App/Android/README.md](App/Android/README.md).
 
-Đơn ĐKĐĐ làm trọn trên điện thoại (chụp căn cước, điền, ký, lưu) **tự gửi lên máy chủ trung tâm khi lưu** (18/11/2026), không cần máy tính: mỗi đơn hiện *Đã gửi máy chủ* / *Chờ gửi* / *Lỗi gửi*, mất mạng thì tự gửi lại; nút máy chủ của lô đơn là *Gửi lại tất cả* — mục *Lô đơn — tự gửi khi lưu* trong README của bản Android.
+Đơn ĐKĐĐ làm trọn trên điện thoại (chụp căn cước, điền, ký, lưu) **tự gửi lên máy chủ trung tâm khi lưu** (18/11/2026), không cần máy tính: mỗi đơn hiện *Đã gửi máy chủ* / *Chờ gửi* / *Lỗi gửi*, mất mạng thì tự gửi lại; đơn vào phiên của thôn ở ô **Thôn**, chọn địa chỉ thửa của thôn khác thì ô Thôn đổi theo (22/11/2026, cả iPhone); nút máy chủ của lô đơn là *Gửi lại tất cả* — mục *Lô đơn — tự gửi khi lưu* trong README của bản Android.
 
 Bản Android nối máy chủ trung tâm Bá Nin và **tự cập nhật** từ đó (17/11/2026): máy chủ phát APK mới thì app báo lúc mở (khi đã đăng nhập) hay khi bấm *Kiểm tra bản mới* ở Cài đặt; người dùng bấm **Cập nhật** mới tải, rồi trình cài của Android hỏi lại trước khi cài. Số bản ghi một nơi (`versionName` trong `App/Android/app/build.gradle.kts`, `versionCode` tính từ đó); mỗi lần phát hành tăng số đó rồi chạy `trung_tam/trien_khai/phat_hanh_android.py` của kho chung — mục *Tự cập nhật* và *Số bản và phát hành* trong README của bản Android.
 

@@ -561,3 +561,14 @@ Máy ảo Pixel_8_API_36 + máy chủ trung tâm chạy trên máy (PostgreSQL r
 - Chụp hai mặt căn cước bằng camera máy ảo → gửi lại kèm `<Mã> - GT.pdf` (`tep_cccd` có), vẫn một đơn.
 
 Chưa thử: điện thoại thật, máy chủ Oracle thật, tắt hẳn app khi đang chờ gửi rồi mở lại (mã đi cùng đường lúc mở app sau cập nhật đã thử ở trên).
+
+## Đơn trên điện thoại: địa chỉ thửa đổi thì Thôn đổi theo (22/11/2026)
+
+Test đơn vị Android: `./gradlew testDebugUnitTest assembleDebug` 160 test qua (`LandFormTest` thêm 4: thôn khớp đúng địa chỉ; mẫu một thửa; dòng thửa đầu của mẫu nhiều thửa; thôn tự chọn không bị kéo lại). SmartDocCore thêm `theHamletFollowsTheParcelAddress` trong `LandFormStoreTests` — **chưa chạy, chưa dựng**: sửa trên máy Windows, không có Swift.
+
+Máy ảo Pixel_8_API_36 (bản debug kèm cấu hình Cẩm Lý, không đăng nhập máy chủ):
+- Đất ở: chọn Thôn Tam Kiệu → đổi *Địa chỉ* của chủ sang Vũ Xá: Thôn vẫn Tam Kiệu → đổi *Địa chỉ thửa đất* sang Trung Tâm: Thôn thành Trung Tâm. Chọn Thôn An Đức: địa chỉ thửa dời sang An Đức.
+- Địa chỉ thửa Trung Tâm rồi đổi sang NN nhiều thửa: *Địa chỉ chung* là Trung Tâm, gõ dòng đầu Thôn giữ Trung Tâm; *Địa chỉ chung* sang Liên Phong: Thôn thành Liên Phong; chọn Thôn Vũ Xá: *Địa chỉ chung* dời sang Vũ Xá.
+- Đơn mới mẫu nhiều thửa, Thôn Vũ Xá, địa chỉ chủ Đan Hội, sang camera rồi quay lại: *Địa chỉ chung* vẫn Vũ Xá; đổi sang Trung Tâm rồi gõ nhanh `7 10 300`: Thôn thành Trung Tâm, lô đơn ghi "Tờ 7 · Thửa 10 · Trung Tâm".
+
+Chưa thử: điện thoại thật, gửi lên máy chủ, app iPhone.

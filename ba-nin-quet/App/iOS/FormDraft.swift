@@ -320,6 +320,7 @@ final class FormDraft: ObservableObject {
             let rows = padded(record.form.parcels)
             if rows != record.form.parcels { record.form.parcels = rows }
         }
+        record.followSiteAddress(from: old.form.siteAddress)
         guessHamlet()
     }
 
@@ -339,6 +340,10 @@ final class FormDraft: ObservableObject {
                                             address: first.address, area: first.area, landUse: code, term: first.term,
                                             origin: first.origin)
         }
+        // Sang NN nhiều thửa mà bảng còn trống: địa chỉ chung lấy địa chỉ thửa đang có; còn địa chỉ thôn cũ thì dòng thửa gõ
+        // sau kéo thôn về.
+        if now.hasParcelTable, !old.hasParcelTable, record.form.filledParcels.isEmpty,
+           !LandForm.tidy(record.form.parcel.address).isEmpty { defaults.address = record.form.parcel.address }
         // Sang Đất ở / NN 1 thửa mà ô Địa chỉ thửa đất còn trống (đơn mới mở bằng mẫu nhiều thửa chỉ điền địa chỉ chung của
         // bảng): lấy địa chỉ chung đó, không có thì Địa chỉ mục 1, rồi địa chỉ của thôn.
         if !now.hasParcelTable, old.hasParcelTable { record.fillParcelAddress(shared: defaults.address) }
@@ -387,7 +392,9 @@ final class FormDraft: ObservableObject {
         next.hamlet = hamlet
         if moves {
             if follows(next.form.address) { next.form.address = address }
-            if !next.form.template.hasParcelTable, follows(next.form.parcel.address) { next.form.parcel.address = address }
+            // Đang ở mẫu nhiều thửa: ô một thửa còn địa chỉ của thôn trước cũng dời, để đổi mẫu không kéo thôn về.
+            if !next.form.template.hasParcelTable || !LandForm.tidy(next.form.parcel.address).isEmpty,
+               follows(next.form.parcel.address) { next.form.parcel.address = address }
         }
         record = next
         if moves, record.form.template.hasParcelTable, follows(defaults.address) {

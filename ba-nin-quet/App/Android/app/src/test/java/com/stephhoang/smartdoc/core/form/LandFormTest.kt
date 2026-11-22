@@ -93,6 +93,75 @@ class LandFormTest {
         assertFalse(r.copy(form = r.form.copy(phone = "0912")).isBlank)
     }
 
+    private val camLy = LandLocality(name = "Cẩm Lý", province = "Tỉnh Bắc Ninh", communeCode = "07519", hamlets = listOf("Tam Kiệu", "Trung Tâm"))
+    private val tamKieu = camLy.address("Tam Kiệu")
+    private val trungTam = camLy.address("Trung Tâm")
+
+    @Test fun hamletAtExactAddressOnly() {
+        assertEquals("Trung Tâm", camLy.hamletAt(trungTam))
+        assertEquals("Trung Tâm", camLy.hamletAt("  Thôn  Trung Tâm, Xã Cẩm Lý, Tỉnh Bắc Ninh "))
+        assertNull(camLy.hamletAt("Xóm 3, $trungTam"))
+        assertNull(camLy.hamletAt("Thôn Trung Tâm"))
+        assertNull(camLy.hamletAt(""))
+        assertNull(camLy.copy(hamlets = emptyList()).hamletAt(trungTam))
+    }
+
+    @Test fun singleParcelAddressMovesHamlet() {
+        // 22/11/2026: đổi địa chỉ thửa từ Tam Kiệu về Trung Tâm mà đơn vẫn gửi vào phiên Tam Kiệu
+        for (t in listOf(LandFormTemplate.RESIDENTIAL, LandFormTemplate.FARM_SINGLE)) {
+            val r = LandFormRecord(LandForm(template = t, address = tamKieu, parcel = LandParcel(address = tamKieu)), camLy, "Tam Kiệu")
+            fun at(address: String) = r.form.copy(parcel = r.form.parcel.copy(address = address))
+            assertEquals("Trung Tâm", r.edited(at(trungTam), camLy).hamlet)
+            assertEquals(at(trungTam), r.edited(at(trungTam), camLy).form)
+            // gõ tay không khớp thôn nào, hay xóa trống: giữ thôn đang chọn
+            for (typed in listOf("Xóm 3, $trungTam", "Thôn Trung Tâm", "")) assertEquals("Tam Kiệu", r.edited(at(typed), camLy).hamlet)
+            // địa chỉ của chủ, dòng của bảng thửa không quyết định thôn
+            assertEquals("Tam Kiệu", r.edited(r.form.copy(address = trungTam), camLy).hamlet)
+            assertEquals("Tam Kiệu", r.edited(r.form.copy(parcels = listOf(LandParcel(number = "1", address = trungTam))), camLy).hamlet)
+            // địa bàn chưa khai thôn, chưa có địa bàn
+            assertEquals("Tam Kiệu", r.edited(at(trungTam), camLy.copy(hamlets = emptyList())).hamlet)
+            assertEquals("Tam Kiệu", r.edited(at(trungTam), null).hamlet)
+        }
+        // đơn chưa có địa bàn, chưa chọn thôn: nhận cả địa bàn đang làm, như chọn ở ô Thôn
+        val fresh = LandFormRecord(LandForm()).edited(LandForm(parcel = LandParcel(address = trungTam)), camLy)
+        assertEquals("Trung Tâm", fresh.hamlet)
+        assertEquals(camLy, fresh.locality)
+    }
+
+    @Test fun firstFilledRowMovesHamlet() {
+        fun row(number: String, address: String) = LandParcel(number = number, sheet = "7", address = address)
+        val r = LandFormRecord(LandForm(template = LandFormTemplate.FARM_MULTI, address = tamKieu, parcel = LandParcel(address = tamKieu),
+            parcels = listOf(LandParcel(), row("10", tamKieu), row("11", tamKieu))), camLy, "Tam Kiệu")
+        fun with(vararg rows: LandParcel) = r.edited(r.form.copy(parcels = rows.toList()), camLy).hamlet
+        // Địa chỉ chung đổi: mọi dòng đổi theo
+        assertEquals("Trung Tâm", with(LandParcel(), row("10", trungTam), row("11", trungTam)))
+        // chỉ dòng đầu có dữ liệu quyết định; dòng sau khác thôn thì thôi
+        assertEquals("Trung Tâm", with(LandParcel(), row("10", trungTam), row("11", tamKieu)))
+        assertEquals("Tam Kiệu", with(LandParcel(), row("10", tamKieu), row("11", trungTam)))
+        // bỏ dòng đầu: dòng kế thành dòng đầu
+        assertEquals("Trung Tâm", with(row("11", trungTam)))
+        assertEquals("Tam Kiệu", with(row("10", "Xứ đồng Cửa, $trungTam")))
+        assertEquals("Tam Kiệu", with())
+        // ô một thửa không dùng ở mẫu nhiều thửa
+        assertEquals("Tam Kiệu", r.edited(r.form.copy(parcel = LandParcel(address = trungTam)), camLy).hamlet)
+        // đơn chưa có dòng nào: dòng dán từ bảng mang địa chỉ chung
+        val empty = r.copy(form = r.form.copy(parcels = emptyList()))
+        assertEquals("Trung Tâm", empty.edited(empty.form.copy(parcels = listOf(row("10", trungTam))), camLy).hamlet)
+        // đổi mẫu: theo địa chỉ thửa của mẫu mới
+        val mixed = r.copy(form = r.form.copy(parcel = row("5", trungTam)))
+        assertEquals("Trung Tâm", mixed.edited(mixed.form.copy(template = LandFormTemplate.FARM_SINGLE), camLy).hamlet)
+    }
+
+    @Test fun pickedHamletStaysUntilParcelAddressChanges() {
+        // thôn tự chọn khác địa chỉ thửa (địa chỉ thửa đã sửa riêng): sửa ô khác không kéo thôn về
+        val r = LandFormRecord(LandForm(address = trungTam, parcel = LandParcel(address = tamKieu)), camLy, "Trung Tâm")
+        val f = r.form
+        for (next in listOf(f.copy(fullName = "Nguyễn Văn Mẫu"), f.copy(address = tamKieu), f.copy(parcel = f.parcel.copy(number = "10"))))
+            assertEquals("Trung Tâm", r.edited(next, camLy).hamlet)
+        assertEquals("Tam Kiệu", r.edited(f.copy(parcel = f.parcel.copy(address = trungTam)), camLy)
+            .edited(f.copy(parcel = f.parcel.copy(address = tamKieu)), camLy).hamlet)
+    }
+
     @Test fun manifestRoundTripKeepsForm() {
         val loc = LandLocality(name = "Cẩm Lý", province = "Tỉnh Bắc Ninh", communeCode = "07519", hamlets = listOf("An Đức"))
         val form = LandForm(template = LandFormTemplate.FARM_MULTI, fullName = "Nguyễn Văn Mẫu",
