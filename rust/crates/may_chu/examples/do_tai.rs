@@ -86,9 +86,11 @@ async fn goi(url: &str, phien: &str, so_noi: usize, so: u64) {
 }
 
 /// Mở `so_noi` luồng sự kiện rồi giữ `lau`: bao nhiêu luồng nhận được gì, tới sau bao lâu, bao nhiêu bị cắt.
+/// Mở cách nhau 20 ms: mở cùng một lúc là đo chỗ nghẽn khác (bể kết nối CSDL của Python cạn khi hàng trăm luồng cùng xác thực).
 async fn sse(url: &str, phien: &str, so_noi: usize, lau: Duration) {
     let mut viec = Vec::new();
     for _ in 0..so_noi {
+        tokio::time::sleep(Duration::from_millis(20)).await;
         let (url, phien) = (url.to_string(), phien.to_string());
         viec.push(tokio::spawn(async move {
             let luc = Instant::now();
