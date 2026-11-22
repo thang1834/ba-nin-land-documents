@@ -290,11 +290,12 @@ def test_lua_chon_o_chon_x_r_m_n(dia_ban_tam, monkeypatch):
     assert ra_soat.lua_chon('R', '') == ['', 'Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế']
     assert ra_soat.lua_chon('R', 'Tặng cho') == ['', 'Tặng cho', 'Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế']
     assert ra_soat.lua_chon('M', 'Vợ chồng') == ['', 'Hộ gia đình', 'Vợ chồng', 'Đồng sử dụng', 'Cộng đồng dân cư', 'Tổ chức', 'Cá nhân']
+    assert ra_soat.lua_chon('I', '012345678901') == ['', '012345678901', 'Chết']        # 22/11/2026: gõ số CCCD hoặc chọn Chết
     assert ra_soat.lua_chon('N', '') == ['', 'Cá nhân', 'Chủ hộ', 'Chồng', 'Vợ', 'Người đại diện', 'Thành viên']
     ng = ra_soat.lua_chon('AB', '')
     assert ng[1:3] == ['Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', 'Công nhận QSDĐ như giao đất không thu tiền sử dụng đất']
     assert len(ng) == 5 and ng[3].startswith('Nhà nước công nhận') and ra_soat.lua_chon('AG', '') == ng == ra_soat.lua_chon('AL', '')
-    assert set(ra_soat.LUA_CHON_CO_DINH) == {'R', 'M', 'N', 'AB', 'AG', 'AL'} and not set(ra_soat.LUA_CHON_CO_DINH) & set(ra_soat.COT_LOAI_DAT)
+    assert set(ra_soat.LUA_CHON_CO_DINH) == {'I', 'R', 'M', 'N', 'AB', 'AG', 'AL'} and not set(ra_soat.LUA_CHON_CO_DINH) & set(ra_soat.COT_LOAI_DAT)
 
 
 def test_vi_tri_o_theo_van_ban_ocr():

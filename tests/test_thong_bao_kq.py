@@ -64,6 +64,7 @@ def test_du_lieu_dong_chon_mau_va_o():
     assert mau == 'dat_o' and d['nam_sinh'] == '1974' and d['dien_tich'] == '1250,5' and d['giay_to'] == ['CCCD']
     assert (d['thua'], d['to'], d['thoi_diem'], d['thoi_han']) == ('67', '23', '1993', 'Lâu dài')
     assert TB.du_lieu_dong([{**r, 'Z': 'LUC', 'AA': 300.0, '_file_gt': ''}])[0] == 'nn1'
+    assert d['cccd'] == '012345678901' and TB.du_lieu_dong([{**r, 'I': 'Chết'}])[1]['cccd'] == ''       # không in "CCCD Chết" (22/11/2026)
     mau, d, _ = TB.du_lieu_dong([r, {**r, 'U': '68', 'AA': 300.0}])
     assert mau == 'nnN' and [t['thua'] for t in d['cac_thua']] == ['67', '68'] and d['cac_thua'][1]['dien_tich'] == '300'
 

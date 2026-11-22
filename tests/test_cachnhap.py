@@ -570,6 +570,8 @@ def test_buoc5_tinh_lai_nguon_goc_ngoai_danh_sach():
 def test_az_bb_be():
     assert validate.cot_giay_to({'AZ': '120000031', 'I': '024058000030'}) == {'BB': '1', 'BE': '2'}
     assert validate.cot_giay_to({'AZ': '', 'I': '120000031'}) == {'BB': '', 'BE': ''}
+    chet = {'C': 'AB 1', 'D': date(2019, 10, 29), 'I': validate.I_CHET, 'J': date(1950, 1, 1)}      # người đã chết (22/11/2026)
+    assert validate.cot_giay_to({'AZ': '120000031', **chet}) == {'BB': '1', 'BE': ''} and validate.classify(chet) == 'Đủ C, D, I, J'
     rows, _ = _rows('Ông: Nguyễn Văn An, CCCD: 024060000001\nThửa đất số: 1\n')
     assert rows[0]['AZ'] == '' and rows[0]['I'] == '024060000001'                # GCN ghi CCCD → không phải CMND
     text = ('Ông: Vũ Văn Kiểm, sinh năm 1975\nThửa đất số: 1\nNHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'

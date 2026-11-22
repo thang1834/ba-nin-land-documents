@@ -279,7 +279,8 @@ def lua_chon_loai_dat(hien='', ma_khac=(), dem=None):
 # Ô chọn gõ được (07/11/2026, người dùng yêu cầu): R / M / N danh mục cố định; X (địa chỉ thửa) theo thôn của địa bàn + địa chỉ đang có
 # trong bảng. Máy đọc có thể ghi chữ khác danh mục (R "Tặng cho", "Phân chia quyền sử dụng đất chung của hộ gia đình"): giá trị đang có
 # ngoài danh sách đứng ngay sau ô trống như ô Loại đất, không bị đổi khi Lưu.
-LUA_CHON_CO_DINH = {'R': ['Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế'],
+LUA_CHON_CO_DINH = {'I': [validate.I_CHET],                        # I: gõ số CCCD, hoặc chọn Chết (22/11/2026)
+                    'R': ['Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế'],
                     'M': ['Hộ gia đình', 'Vợ chồng', 'Đồng sử dụng', 'Cộng đồng dân cư', 'Tổ chức', 'Cá nhân'],
                     'N': ['Cá nhân', 'Chủ hộ', 'Chồng', 'Vợ', 'Người đại diện', 'Thành viên'],
                     # Nguồn gốc 1/2/3: sổ đỏ / sổ hồng × đất ở (có thu tiền) / loại khác (không thu tiền) — đúng chữ Bước 5 ghi
@@ -351,7 +352,7 @@ def dia_chi_cua_phien(ma_phien, thon, ds):
 
 def lua_chon(cot, hien='', goi_y_x=()):
     """Lựa chọn của ô chọn gõ được theo cột (X và các cột của LUA_CHON_CO_DINH): '' (để trống), giá trị đang có nếu ngoài danh sách, rồi danh sách của cột
-    (X: goi_y_x = lua_chon_dia_chi(rows); R / M / N: LUA_CHON_CO_DINH)."""
+    (X: goi_y_x = lua_chon_dia_chi(rows); I / R / M / N: LUA_CHON_CO_DINH)."""
     ds = ['', *dict.fromkeys(goi_y_x if cot == 'X' else LUA_CHON_CO_DINH[cot])]
     return ds if hien in ds else ['', hien, *ds[1:]]
 

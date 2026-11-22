@@ -78,7 +78,7 @@ GUIDE = [
     'Trạng thái rà soát: Chưa kiểm (mặc định) / Đã kiểm / Loại bỏ. GĐ 5 chỉ xuất bình thường khi mọi dòng đã kiểm.',
     'Thêm dòng mới cho người/thửa máy không đọc được: để trống ID dòng, điền Mã hồ sơ và các cột dữ liệu, đặt Đã kiểm.',
     'Ngày nhập dạng ngày đầy đủ dd/mm/yyyy; J (ngày sinh) chỉ có năm thì ghi năm (1965), chữ khác được giữ nguyên nhưng tính là chưa '
-    'đủ ngày. Số định danh/mã là chữ (giữ 0 đầu).',
+    'đủ ngày. Số định danh/mã là chữ (giữ 0 đầu); I: gõ số CCCD, người đã chết ghi Chết.',
     'Ký hiệu đất cũ trên GCN (T, Vườn, RT.S, Lúa, Màu, Ao) đã tự quy đổi sang mã hiện hành (ONT, CLN, RSX, LUC, HNK, NTS): '
     'ô Loại đất tô vàng kèm ghi chú ở cột Vấn đề — đối chiếu ảnh, sửa nếu sai (ví dụ Lúa là LUK).',
     'H = tên trên GCN (tên đã đính chính nếu trang Những thay đổi có đính chính). I/J: thẻ GT cùng tên với H → CCCD 12 số / ngày sinh '

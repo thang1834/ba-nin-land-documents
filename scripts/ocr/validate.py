@@ -149,6 +149,11 @@ def la_cccd(v):
     return bool(re.fullmatch(r'\d{12}', str(v or '').strip()))
 
 
+# Ô I của người đã chết (22/11/2026, người dùng: "cột I … cho phép điền cccd hoặc select Chết"): chữ ghi thay số định danh, vào báo cáo
+# như đã ghi; I đã có giá trị nên dòng không thiếu I, BC / BD / BE để trống (không phải CCCD 12 số)
+I_CHET = 'Chết'
+
+
 def la_cmnd(v):
     """Số CMND 9 chữ số."""
     return bool(re.fullmatch(r'\d{9}', str(v or '').strip()))

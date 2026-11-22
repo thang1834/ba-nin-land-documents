@@ -650,7 +650,7 @@ const mucDong = (d: DongBang) => {
             <span v-if="khoaCot(d, c.khoa)" class="rs-chu">{{ c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa) }}</span>
             <input v-else-if="c.ngay" :value="chuNgay(d, c.khoa)" :aria-label="c.nhan" placeholder="dd/mm/yyyy" inputmode="numeric"
                    @input="goNgay = { id: d.id, cot: c.khoa, v: ($event.target as HTMLInputElement).value }" @blur="chotNgay">
-            <OChon v-else-if="c.luaChon" luoi :model-value="gt(d, c.khoa)" :items="c.luaChon" :aria-label="c.nhan"
+            <OChon v-else-if="c.luaChon" luoi :model-value="gt(d, c.khoa)" :items="c.luaChon" :aria-label="c.nhan" :giu-con-tro="c.khoa === 'I'"
                    @update:model-value="(v: string) => emit('sua', d.id, c.khoa, v)" />
             <input v-else :value="gt(d, c.khoa)" :aria-label="c.nhan" :inputmode="c.so ? 'decimal' : undefined"
                    @input="emit('sua', d.id, c.khoa, ($event.target as HTMLInputElement).value)">
@@ -697,7 +697,7 @@ const mucDong = (d: DongBang) => {
             <span v-if="khoaCot(d, c.khoa)" class="rs-chu">{{ c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa) }}</span>
             <input v-else-if="c.ngay" :value="chuNgay(d, c.khoa)" :aria-label="c.nhan" placeholder="dd/mm/yyyy" inputmode="numeric"
                    @input="goNgay = { id: d.id, cot: c.khoa, v: ($event.target as HTMLInputElement).value }" @blur="chotNgay">
-            <OChon v-else-if="c.luaChon" luoi :model-value="gt(d, c.khoa)" :items="c.luaChon" :aria-label="c.nhan"
+            <OChon v-else-if="c.luaChon" luoi :model-value="gt(d, c.khoa)" :items="c.luaChon" :aria-label="c.nhan" :giu-con-tro="c.khoa === 'I'"
                    @update:model-value="(v: string) => emit('sua', d.id, c.khoa, v)" />
             <input v-else :value="gt(d, c.khoa)" :aria-label="c.nhan" :inputmode="c.so ? 'decimal' : undefined"
                    @input="emit('sua', d.id, c.khoa, ($event.target as HTMLInputElement).value)">
