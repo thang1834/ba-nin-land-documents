@@ -1,0 +1,4 @@
+# Dựng chéo cho máy Oracle (Ubuntu ARM64) từ Windows / Linux x64: rust-lld và musl đi kèm bộ Rust, không cần trình liên kết ngoài — chỉ
+# đúng khi mọi crate thuần Rust (không có crate nào dựng mã C).
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
