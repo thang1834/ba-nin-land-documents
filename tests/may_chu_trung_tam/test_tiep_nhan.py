@@ -24,8 +24,8 @@ def dia_ban(phien):
 
 
 @pytest.fixture
-def kho(app_thu, tmp_path):
-    k = KhoTep(tmp_path / 'kho_tep')
+def kho(app_thu, goc_may_chu):
+    k = KhoTep(goc_may_chu / 'kho_tep')
     app_thu.state.kho_tep = k
     return k
 

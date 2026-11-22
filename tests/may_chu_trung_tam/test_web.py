@@ -11,14 +11,14 @@ WEB_ID = '957-web.apps.googleusercontent.com'
 
 
 @pytest.fixture
-def ban_dung(app_thu, tmp_path):
+def ban_dung(app_thu, goc_may_chu):
     """Bản dựng giả của ui/web (dist) + một tệp bí mật NGOÀI thư mục bản dựng → thư mục dist."""
-    dist = tmp_path / 'dist'
+    dist = goc_may_chu / 'dist'
     (dist / 'assets').mkdir(parents=True)
     (dist / 'index.html').write_text(INDEX, encoding='utf-8')
     (dist / 'assets' / 'a.js').write_text('console.log(1)', encoding='utf-8')
     (dist / 'favicon.svg').write_text('<svg/>', encoding='utf-8')
-    (tmp_path / 'bi_mat.txt').write_text('BI MAT', encoding='utf-8')
+    (goc_may_chu / 'bi_mat.txt').write_text('BI MAT', encoding='utf-8')
     app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist=str(dist), google_web_client_id=WEB_ID)
     return dist
 
@@ -141,10 +141,10 @@ def test_ten_cua_app_chuyen_sang_ten_cua_ban_web(app_thu, may_khach, ban_dung):
     assert trang.index('Vào làm việc') < trang.index('Tải app Windows')                              # nút chính lên đầu
 
 
-def test_tep_cua_ban_truoc_van_tai_duoc(app_thu, may_khach, ban_dung, tmp_path):
+def test_tep_cua_ban_truoc_van_tai_duoc(app_thu, may_khach, ban_dung, goc_may_chu):
     """Đưa bản mới lên: tab đang mở từ bản trước xin assets/* tên cũ → lấy ở bản dựng của bản trước (web_dist_cu), cache lâu như thường;
     chỉ assets/*, không ra ngoài thư mục assets của bản trước; bản trước không có tệp / không cấu hình → 404."""
-    cu = tmp_path / 'cu_dist'
+    cu = goc_may_chu / 'cu_dist'
     (cu / 'assets').mkdir(parents=True)
     (cu / 'assets' / 'nhap_don-cu.js').write_text('console.log("cu")', encoding='utf-8')
     (cu / 'index.html').write_text('BAN CU', encoding='utf-8')

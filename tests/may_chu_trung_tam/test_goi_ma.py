@@ -143,8 +143,8 @@ def test_doc_goi_chi_khi_du_tep(tmp_path):
 
 
 @pytest.fixture
-def kho_goi(app_thu, tmp_path):
-    goc = tmp_path / 'phat'
+def kho_goi(app_thu, tmp_path, goc_may_chu):
+    goc = goc_may_chu / 'phat'
     app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, goi_ma=str(goc))
     return phat(goc, tmp_path)
 

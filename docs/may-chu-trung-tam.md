@@ -1097,11 +1097,23 @@ Bản web / app Bá Nin 0.7.0 không có máy chủ giao diện 8501, nên trang
 
 `python -X utf8 -m pytest tests/may_chu_trung_tam -q` (`tests/may_chu_trung_tam/conftest.py`):
 - Cần `TRUNG_TAM_DB_THU`; không có thì mọi test dùng CSDL **bỏ qua** kèm lý do (máy chạy CI hiện chưa có CSDL thử), test không cần CSDL vẫn chạy.
-- Đầu mỗi lượt pytest: xóa sạch schema `public` của CSDL thử rồi `alembic upgrade head`.
+- Đầu mỗi lượt pytest: xóa sạch schema `public` của CSDL thử rồi `alembic upgrade head`. Trước khi xóa kiểm chuỗi kết nối (`http_that.kiem_csdl_thu`): phải ở chính máy này và tên CSDL có khúc `thu` (`banin_thu`, `banin_thu_x`…), không thì dừng ngay.
 - **Mỗi CSDL thử chỉ một lượt pytest dùng một lúc** (15/11/2026, `conftest.cho_luot`): fixture `engine_thu` giữ một khóa của PostgreSQL (advisory lock, theo kết nối và riêng từng CSDL) trước khi xóa bảng. Lượt khác đang chạy trên cùng CSDL thì lượt sau in *CSDL thử của máy chủ trung tâm đang được một lượt pytest khác dùng — chờ lượt đó chạy xong…* rồi chờ (hỏi lại mỗi 2 giây); quá 10 phút thì các test dùng CSDL dừng kèm câu nói rõ lý do. Lượt bị tắt ngang không để lại khóa (kết nối đóng là nhả). `engine_thu` có phạm vi là gói test này nên chạy cả bộ `pytest tests/` thì khóa nhả ngay khi xong các test máy chủ trung tâm. Khóa **không** giữ dữ liệu gieo tay trong CSDL thử — lượt test nào cũng xóa bảng; thử tay thì dùng CSDL khác.
-- Mỗi test chạy trong một giao dịch ngoài và rollback khi xong; phiên của yêu cầu commit vào savepoint (`join_transaction_mode='create_savepoint'`), nên test sau không thấy gì của test trước.
-- Riêng `test_them_chep_va_xoa_song_song_tren_cung_ho_so` (`test_ra_soat.py`) cho app dùng thẳng engine — mỗi yêu cầu một kết nối, commit thật — để có hai giao dịch chạy cùng lúc (điều các test dùng chung một kết nối không thử được); dữ liệu nó tạo được xóa ở cuối test.
-- Fixture: `phien` (phiên ORM trong giao dịch của test), `app_thu`, `may_khach` (TestClient). Test danh tính thay `xac_thuc.kiem_google` bằng bản giả (`gia:<email>`), không gọi Google; fixture `vao(email, vai, quyen={id địa bàn: 'xem'|'sua'})` tạo người và trả header đăng nhập.
+- **Hai chế độ, cùng một bộ test** (22/11/2026, GĐ0 của [kế hoạch Rust](ke-hoach-rust.md)):
+  - *Trong tiến trình* (mặc định): app FastAPI chạy chung tiến trình với test; mỗi test trong một giao dịch ngoài và rollback khi xong; phiên của yêu cầu commit vào savepoint (`join_transaction_mode='create_savepoint'`), nên test sau không thấy gì của test trước.
+  - *HTTP thật*: máy chủ ở tiến trình riêng, dữ liệu commit thật; `phien` được commit trước mỗi yêu cầu, xong test thì `DELETE` mọi bảng theo thứ tự khóa ngoại (8 ms một lần; `TRUNCATE` 0,24 giây, `CREATE DATABASE … TEMPLATE` 0,4–0,9 giây — đo trên máy dev). Bộ đếm id giữ nguyên vì máy chủ nhớ đệm theo id.
+
+    ```powershell
+    $env:BANIN_THU_HTTP = "1" ; python -X utf8 -m pytest tests/may_chu_trung_tam -q -rs          # bản Python (tests/may_chu_trung_tam/may_chu_thu.py)
+    $env:BANIN_THU_LENH = "C:\duong\toi\may-chu.exe --cong {cong}"                             # máy chủ khác (bản Rust): đặt lệnh bật máy chủ, {cong} là cổng phải nghe
+    ```
+
+    Máy chủ nhận cấu hình ở biến môi trường `TRUNG_TAM_*` như máy chủ thật (CSDL thử, kho tệp, bản dựng web…), sẵn sàng khi `GET /api/v1/suc-khoe` trả 200. Mỗi cấu hình một tiến trình, bật khi test đầu tiên cần: test đổi `app_thu.state.cau_hinh` / `kho_tep` là chuyển sang tiến trình có cấu hình đó. Nhật ký máy chủ: `may_chu_thu0/may_chu_<n>.log` trong thư mục tạm của pytest.
+  - **Phần giả** (Google, trình duyệt in PDF, đọc thẻ CCCD, đọc mã bìa) và việc nền xong rồi mới gửi nốt trả lời: hợp đồng ở đầu `tests/may_chu_trung_tam/gia_lap.py`, máy chủ bản Rust làm đúng hợp đồng đó ở bản dựng để thử (không bao giờ bật ở máy chủ thật).
+  - Nhãn **`chi_python(lý do)`**: test cần ruột tiến trình Python (monkeypatch, `app.state`, Drive giả trong bộ nhớ) — chỉ chạy ở chế độ trong tiến trình. Test không gọi máy chủ (hàm, lệnh, script, ràng buộc CSDL) tự nhận nhãn này. `-m "not chi_python"` là bộ phải xanh với bản Rust. Test không có nhãn mà không gọi tuyến nào thì chế độ HTTP thật báo lỗi.
+  - Viết test mới: dựng dữ liệu bằng `phien` hay qua API, gọi bằng `may_khach` / `khach_moi`, thư mục máy chủ đọc / ghi dưới `goc_may_chu`, phần giả qua `gia_lap`, máy chủ khởi động lại bằng `khoi_dong_lai` — là chạy được cả hai chế độ.
+- Ba test nhiều yêu cầu cùng lúc (`test_ra_soat.py`, `test_so_sach.py`, `test_viec.py`) dùng `may_khach_that`: mỗi yêu cầu một kết nối, commit thật — để có hai giao dịch chạy cùng lúc (điều các test trong tiến trình dùng chung một kết nối không thử được); dữ liệu chúng tạo được xóa ở cuối test.
+- Fixture: `phien` (phiên ORM), `app_thu`, `may_khach` (TestClient hay `httpx.Client`). Đăng nhập dùng ID token giả (`gia:<email>` — `gia_lap.kiem_google`), không gọi Google; fixture `vao(email, vai, quyen={id địa bàn: 'xem'|'sua'})` tạo người và trả header đăng nhập.
 
 ## 8. Các giai đoạn
 

@@ -147,6 +147,7 @@ def test_su_kien_theo_quyen_va_con_tro(phien, may_khach, vao, dia_ban):
     assert may_khach.get('/api/v1/su-kien?mot_lan=1', headers=admin).text == ''                # không gửi tu: chỉ sự kiện mới
 
 
+@pytest.mark.chi_python('chạy thẳng bộ sinh SSE với đồng hồ giả')
 def test_luong_su_kien_ping_va_het_phien(phien, app_thu, vao, dia_ban):
     """Bộ sinh bất đồng bộ: 2 giây im lặng → ping; thiết bị bị thu hồi giữa chừng → het_phien rồi đóng."""
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
