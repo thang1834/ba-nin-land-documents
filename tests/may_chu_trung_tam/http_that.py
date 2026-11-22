@@ -44,6 +44,11 @@ def kiem_csdl_thu(url):
     return u.database
 
 
+def cho_xoa_nhat_ky(kn):
+    """Trong giao dịch này được xóa nhat_ky / lich_su và không ghi lịch sử — CSDL chỉ chịu ở CSDL thử (migration c4f8a1e6d2b7)."""
+    kn.execute(text("SET LOCAL banin.don_nhat_ky = 'on'"))
+
+
 def don_bang(engine, ten_csdl):
     """Xóa mọi dòng của mọi bảng, giữ bộ đếm id: máy chủ còn nhớ đệm theo id của test trước, không cấp lại id cũ. DELETE theo thứ tự khóa
     ngoại — đo 22/11/2026 trên dữ liệu cỡ một test: DELETE 8 ms, TRUNCATE 0,24 giây, CREATE DATABASE … TEMPLATE 0,4–0,9 giây (chưa kể
@@ -53,6 +58,7 @@ def don_bang(engine, ten_csdl):
         if kn.execute(text('SELECT current_database()')).scalar() != ten_csdl:
             raise SystemExit('kết nối không ở CSDL thử — dừng, không xóa gì')
         kn.execute(text("SET LOCAL lock_timeout = '20s'"))
+        cho_xoa_nhat_ky(kn)
         kn.execute(text('; '.join(f'DELETE FROM "{b.name}"' for b in reversed(M.Base.metadata.sorted_tables))))
 
 
