@@ -205,7 +205,7 @@ def test_loi_chua_co_phan_loai_chua_noi_drive_va_quyen(may_khach, vao, db, kho, 
     app_thu.state.drive_kho = lambda: gia
     PLS.quen()
     r = _mo(may_khach, xem, db.id, 'phien_khac')
-    assert r.status_code == 404 and r.json()['ma'] == 'chua_co_phan_loai' and 'phien_khac' in r.json()['loi']
+    assert r.status_code == 404 and r.json()['ma'] == 'chua_co_phan_loai' and 'chưa có danh sách phân loại' in r.json()['loi']
     assert _mo(may_khach, vao('nguoi_ngoai@gmail.com'), db.id, 'phien_a').status_code == 403
     gia.hong = True
     r = _mo(may_khach, xem, db.id, 'phien_a')
