@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // Thân chung hai trang Chạy bước Excel ('/') và Chạy bước OCR (/luong_ocr) — 03-chay-buoc.md mục 3, phần "Bổ sung sau soát" mục D.
 // Máy chủ: ui/api/routers/luong_excel.py, luong_ocr.py, ui/api/chay_buoc.py. Thứ tự từ trên xuống: hàng ngữ cảnh (↻ Đọc lại kho, lỗi kho;
-// Excel: mã phiên; OCR: cả xã / đơn vị trùng mã phiên) → thanh bước → khung đang chạy (việc của luồng này) hoặc câu trỏ trang kia → khung
+// Excel: ô Tổ dân phố khi địa bàn có danh sách phân loại của nhiều tổ; OCR: cả xã / đơn vị trùng mã phiên) → thanh bước → khung đang chạy (việc của luồng này) hoặc câu trỏ trang kia → khung
 // tham số (tiêu đề + nhãn trạng thái, ô của bước, lỗi dựng lệnh, cảnh báo, ▶ Chạy) → khung kết quả lần chạy gần nhất → khối Log.
 // Máy chủ tự dựng lệnh và kiểm lại mọi điều kiện lúc bấm; trang chỉ gửi lựa chọn (tên file, mã phiên…) và hiện câu máy chủ trả.
+// 22/11/2026 — luồng Excel không còn ô Mã phiên đang làm / Mã phiên mới / Tổ dân phố của phiên: phiên và TDP do máy chủ tự chọn
+// (ngu-canh → danh_sach, core/commands.danh_sach_buoc_1).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, laCong, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -21,17 +23,11 @@ import FormOcr4 from './FormOcr4.vue'
 import FormOcr5 from './FormOcr5.vue'
 import KetQuaChay from './KetQuaChay.vue'
 import KhoiLog from './KhoiLog.vue'
-import type { BuocNC, KiemLenh, NguCanhTrang, TtPhien } from './kieu'
-import { mucPhien, UI_O_PHIEN } from './nhan-phien'
-import { KHAC, MOI, trangThaiLuong, type Luong } from './trang-thai'
+import type { BuocNC, KiemLenh, NguCanhTrang } from './kieu'
+import { chonDanhSach, CHUA_CHON_TDP, HELP_TDP, trangThaiLuong, type Luong } from './trang-thai'
 
 const props = defineProps<{ luong: Luong }>()
 
-const HELP_PHIEN = 'Một mã phiên dùng chung cho các bước của luồng này; mỗi tổ dân phố một phiên. Mọi kết quả nằm trong dot/<mã phiên>/. '
-  + 'Chọn phiên đã có hoặc đặt mã mới.'
-const HELP_MA_MOI = 'Chữ, số, gạch dưới/gạch ngang; không dùng / \\ : (ngày gõ 29-10). Phiên đã có của luồng này thì chọn ở ô Mã phiên đang '
-  + 'làm. Mặc định phien_<ngày>. Luồng hồ sơ quét không dùng mã này: mỗi đơn vị OCR có phiên riêng ocr_<đơn vị>, hai luồng không đè '
-  + 'kết quả của nhau'
 const CANH_BAO_DUNG = 'Dừng sẽ giết cả tiến trình con. Bước 4 dừng giữa chừng: bấm ▶ Chạy (OCR mới) lần nữa — chỉ hồ sơ chưa có kết quả '
   + 'hoặc chưa OCR xong (kể cả hồ sơ đang OCR lại dở) được OCR; dòng mới đánh số tiếp, không trùng dòng cũ.'
 const TEN_TRANG: Record<Luong, string> = { excel: 'Chạy bước Excel', ocr: 'Chạy bước OCR' }
@@ -41,7 +37,6 @@ const goc = computed(() => (props.luong === 'excel' ? '/api/luong-excel' : '/api
 const st = trangThaiLuong(props.luong)
 const cong = ref<LoiApi | null>(null)
 const nc = ref<NguCanhTrang | null>(null)
-const ttPhien = ref<TtPhien | null>(null)
 const kiem = ref<KiemLenh | null>(null)
 const loiKiem = ref('')
 const ketNoi = ref<{ ok: boolean; cau: string } | null>(null)
@@ -49,15 +44,16 @@ const canhBaoChay = ref('')
 const lanNap = ref(0)
 const dangTai = ref(false)                                       // 📎 / ⬆ đang tải lên: không chạy bước (máy chủ cũng khóa — 423)
 
-const v = useViec(() => { void napLai(true) })
+const v = useViec(() => { void napLai() })
 const kho = computed(() => nc.value?.che_do === 'drive')
 
 // ---------------------------------------------------------------------------------------------------- ngữ cảnh
-// 12/11/2026: ô Mã phiên mới để trống (kể cả chỉ có khoảng trắng) → mã gợi ý phien_<hôm nay>; ô nay rỗng thật, mã gợi ý là chữ mờ của ô
-const maPhien = computed(() => (st.chonPhien === MOI ? st.maMoi.trim() || nc.value?.ma_phien_goi_y || '' : st.chonPhien))
-const loiMa = computed(() => (props.luong === 'excel' ? ttPhien.value?.loi_ma ?? '' : ''))
+// Excel (22/11/2026): danh sách phân loại làm việc — máy chủ chọn phiên + TDP; nhiều tổ dân phố thì theo ô Tổ dân phố (chưa chọn → null)
+const danhSach = computed(() => (props.luong === 'excel' ? chonDanhSach(nc.value?.danh_sach, st.tdpChon) : null))
+const nhieuTdp = computed(() => props.luong === 'excel' && (nc.value?.danh_sach?.length ?? 0) > 1)
+const tdpChon = computed({ get: () => danhSach.value?.tdp, set: (x: string | undefined) => { st.tdpChon = x ?? '' } })
 const donVi = computed(() => nc.value?.don_vi)
-const dungTrang = computed(() => !!(props.luong === 'ocr' ? donVi.value?.loi : loiMa.value))
+const dungTrang = computed(() => props.luong === 'ocr' && !!donVi.value?.loi)
 // 14/11/2026: luồng OCR — trạng thái mỗi bước theo phiên đang xem (Bước 4: ocr_<đơn vị> / ddk_<đơn vị> / phiên Chỉ tạo lại bảng theo ô
 // Chế độ; Bước 5: phiên ở ô Phiên OCR), lấy trong nc.buoc_phien; thiếu thì như cũ (phiên ocr_<đơn vị>)
 function phienBuoc(so: number): string | null | undefined {
@@ -66,7 +62,7 @@ function phienBuoc(so: number): string | null | undefined {
   return nc.value?.don_vi?.ca_xa ? nc.value?.don_vi?.phien : t.phien5
 }
 const buocDs = computed<BuocNC[]>(() => {
-  if (props.luong === 'excel') return ttPhien.value?.buoc ?? nc.value?.buoc ?? []
+  if (props.luong === 'excel') return danhSach.value?.buoc ?? nc.value?.buoc ?? []
   return (nc.value?.buoc ?? []).map((b) => {
     const p = phienBuoc(b.so)
     return (p && nc.value?.buoc_phien?.[p]?.find(x => x.so === b.so)) || b
@@ -75,11 +71,9 @@ const buocDs = computed<BuocNC[]>(() => {
 const buocHien = computed(() => buocDs.value.find(b => b.so === st.buoc) ?? buocDs.value[0])
 // Bước đang chọn không có trên thanh bước (bản không chạy OCR: trang OCR chỉ còn Bước 5) → về bước đầu của thanh
 watch(buocDs, ds => { if (ds.length && !ds.some(b => b.so === st.buoc)) st.buoc = ds[0].so }, { immediate: true })
-// 12/11/2026: mục ghi kèm TDP và bước đã có ("phien_2026-10-28 · TDP Bích Động · đã có B1, B2" — trước chỉ mã trần); giá trị vẫn là mã
-const phienLuaChon = computed(() => [{ label: MOI, value: MOI }, ...(nc.value?.phien ?? []).map(p => mucPhien(p.ma, p))])
-const loiKho = computed(() => [nc.value?.loi_kho, ttPhien.value?.loi_kho, kiem.value?.loi_kho].find(Boolean) ?? '')
+const loiKho = computed(() => [nc.value?.loi_kho, kiem.value?.loi_kho].find(Boolean) ?? '')
 
-async function napNguCanh(sauViec = false) {
+async function napNguCanh() {
   try {
     nc.value = await api.get<NguCanhTrang>(`${goc.value}/ngu-canh`)
     cong.value = null
@@ -87,44 +81,11 @@ async function napNguCanh(sauViec = false) {
     if (laCong(e)) cong.value = e
     else if (e instanceof LoiApi) cong.value = e
     nc.value = null
-    return
-  }
-  if (props.luong === 'excel') {
-    chuyenPhienVuaChay(sauViec)
-    if (st.chonPhien !== MOI && !(nc.value?.phien ?? []).some(p => p.ma === st.chonPhien)) st.chonPhien = MOI   // phiên không còn / địa bàn khác
   }
 }
 
-/** Vừa bấm Chạy với Phiên mới: phiên đã xuất hiện → ô chuyển sang; người dùng đã chọn ô khác, hoặc việc xong mà không tạo phiên → bỏ cờ. */
-function chuyenPhienVuaChay(sauViec: boolean) {
-  const sau = st.chonSau
-  if (!sau) return
-  if (st.chonPhien !== MOI) st.chonSau = null
-  else if ((nc.value?.phien ?? []).some(p => p.ma === sau)) {
-    st.chonPhien = sau
-    st.chonSau = null
-  } else if (sauViec && !v.tt?.dang_chay) st.chonSau = null
-}
-
-let henPhien: ReturnType<typeof setTimeout> | null = null
-async function napTtPhien() {
-  if (props.luong !== 'excel' || !nc.value) return
-  const ma = maPhien.value
-  try {
-    const t = await api.get<TtPhien>(`${goc.value}/trang-thai-phien`, { ma })
-    if (ma === maPhien.value) ttPhien.value = t
-  } catch {
-    /* lỗi tạm: lần đổi sau thử lại */
-  }
-}
-watch(maPhien, () => {
-  if (henPhien) clearTimeout(henPhien)
-  henPhien = setTimeout(() => { void napTtPhien() }, 250)
-})
-
-async function napLai(sauViec = false) {
-  await napNguCanh(sauViec)
-  await napTtPhien()
+async function napLai() {
+  await napNguCanh()
   lanNap.value++
 }
 
@@ -150,12 +111,11 @@ const docLaiKho = useHanhDong(async () => {
 })
 
 // ---------------------------------------------------------------------------------------------------- tham số, kiểm lệnh
-const tdp = computed(() => (st.tdpChon === KHAC ? st.tdpGo : st.tdpChon))
 function thamSo() {
   const t = st.ts
   if (props.luong === 'excel') {
-    return { phien: maPhien.value, moi: t.moi, cu: t.cu, da_xu_ly: t.da_xu_ly, da_xu_ly_sheet: t.da_xu_ly_sheet || 'BIEU 01',
-      tdp: tdp.value, phien_buoc1: t.phien_buoc1, che_do1: st.buoc === 1 ? t.che_do1 : 'moi', loc_chu1: t.loc_chu1 }
+    return { phien: danhSach.value?.phien ?? '', moi: t.moi, cu: t.cu, da_xu_ly: t.da_xu_ly, da_xu_ly_sheet: t.da_xu_ly_sheet || 'BIEU 01',
+      tdp: danhSach.value?.tdp ?? '', phien_buoc1: t.phien_buoc1, che_do1: st.buoc === 1 ? t.che_do1 : 'moi', loc_chu1: t.loc_chu1 }
   }
   if (st.buoc === 4) {
     return { che_do4: t.che_do4, workers: t.workers, sap_xep: t.sap_xep, engine: t.engine, ghi_de: t.ghi_de, ke_ca_da_lam: t.ke_ca_da_lam,
@@ -171,6 +131,11 @@ let soKiem = 0
 async function kiemLenh() {
   if (!nc.value || dungTrang.value || cong.value) return
   const n = ++soKiem
+  if (props.luong === 'excel' && !danhSach.value) {               // chưa chọn tổ dân phố, hoặc lỗi đọc kho: không có gì để kiểm
+    kiem.value = null
+    loiKiem.value = ''
+    return
+  }
   try {
     const k = await api.post<KiemLenh>(`${goc.value}/kiem-lenh`, yeuCau.value)
     if (n !== soKiem) return
@@ -210,23 +175,23 @@ const lyDoKhoa = computed(() => {
       : 'Đang có việc chạy ở trang khác — chờ xong hoặc dừng ở trang đó.'
   }
   if (dangTai.value) return 'Đang tải file lên — chờ tải xong rồi bấm ▶ Chạy.'
+  if (nhieuTdp.value && !danhSach.value) return CHUA_CHON_TDP
   return chanOcr.value ? 'OCR chỉ chạy ở máy có 9router.' : ''
 })
 const khoaChay = computed(() => !kiem.value || !!kiem.value.loi || !!loiKiem.value || !!chanOcr.value || viecDangChay.value || dangTai.value)
 
 const chay = useHanhDong(async () => {
-  const daThay = kiem.value?.ghi_de_buoc1 ? maPhien.value : null
+  const daThay = kiem.value?.ghi_de_buoc1 ? danhSach.value?.phien ?? null : null
   try {
-    const r = await api.post<{ ghi_de_da_dung: boolean; phien_moi: string }>(`${goc.value}/chay`,
+    const r = await api.post<{ ghi_de_da_dung: boolean }>(`${goc.value}/chay`,
       { ...yeuCau.value, da_thay_ghi_de: daThay })
     canhBaoChay.value = ''
-    if (props.luong === 'excel' && st.chonPhien === MOI) st.chonSau = r.phien_moi || maPhien.value
     // Ép chạy lại chỉ cho lần bấm này (03 D.12) — mọi chế độ: trước 12/11/2026 chế độ OCR đơn ĐKĐĐ giữ ô tích, lần ▶ Chạy kế lại OCR cả thôn
     if (r.ghi_de_da_dung) st.ts.ghi_de = false
     // OCR lại hồ sơ chọn cũng chỉ cho lần bấm này (14/11/2026): lần sau OCR mới thường, không lặng lẽ OCR lại lần nữa
     if (props.luong === 'ocr' && st.buoc === 4) st.ts.ocr_lai = []
   } catch (e) {
-    if (e instanceof LoiApi && e.ma === 'ghi_de_buoc1') {               // kho: máy khác vừa chạy Bước 1 phiên này — chưa chạy (03 D.15)
+    if (e instanceof LoiApi && e.ma === 'ghi_de_buoc1') {               // kho: máy khác vừa chạy Bước 1 — chưa chạy (03 D.15)
       canhBaoChay.value = e.loi
       if (kiem.value) kiem.value = { ...kiem.value, ghi_de_buoc1: true, canh_bao: (e.than.canh_bao as string[]) ?? kiem.value.canh_bao }
       return
@@ -252,16 +217,9 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
         <UTooltip v-if="kho" text="Danh sách lấy từ kho nhớ 60 giây; bấm để đọc lại ngay">
           <UButton label="↻ Đọc lại kho" color="neutral" variant="outline" :loading="docLaiKho.dang.value" @click="docLaiKho.chay()" />
         </UTooltip>
-        <template v-if="luong === 'excel'">
-          <OTruong nhan="Mã phiên đang làm" :goi-y="HELP_PHIEN" class="w-72">
-            <USelect v-model="st.chonPhien" :items="phienLuaChon" :ui="UI_O_PHIEN" class="w-full" />
-          </OTruong>
-          <!-- 12/11/2026: ô rỗng thật, mã gợi ý là chữ mờ (trước: xóa tới ký tự cuối thì ô bật lại nguyên mã gợi ý, không gõ mã khác được) -->
-          <OTruong v-if="st.chonPhien === MOI" nhan="Mã phiên mới" :goi-y="HELP_MA_MOI" class="w-72">
-            <UInput v-model="st.maMoi" :placeholder="nc.ma_phien_goi_y" class="w-full" />
-          </OTruong>
-          <span v-else-if="ttPhien?.chu_thich" class="pb-2 text-sm text-[var(--gtdd-chu-phu)]">{{ ttPhien.chu_thich }}</span>
-        </template>
+        <OTruong v-if="nhieuTdp" nhan="Tổ dân phố" :goi-y="HELP_TDP" class="w-72">
+          <USelect v-model="tdpChon" :items="(nc.danh_sach ?? []).map(d => d.tdp)" placeholder="(chưa chọn)" class="w-full" />
+        </OTruong>
         <p v-else-if="donVi?.ca_xa" class="text-sm">
           <strong>Cả xã</strong> — {{ donVi.thon?.length }} thôn: {{ donVi.thon?.join(', ') }}. OCR theo từng thôn (chọn thôn ở ô Địa bàn làm
           việc đầu trang); ở đây xuất báo cáo gom nhiều thôn.
@@ -269,12 +227,11 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
       </div>
       <HopThongBao v-if="loiKho" muc="error" :cau="`Kho Drive: ${loiKho}`" />
       <UAlert v-if="luong === 'ocr' && donVi?.loi" color="error" variant="subtle" :description="donVi.loi" />
-      <UAlert v-else-if="loiMa" color="error" variant="subtle" :description="loiMa" />
       <UAlert v-if="donVi?.trung_phien?.length" color="warning" variant="subtle">
         <template #description>
           Đơn vị {{ donVi.trung_phien.join(', ') }} cũng ra mã phiên <code>{{ donVi.phien }}</code> (tên chỉ khác dấu / ký tự) nhưng hồ sơ nằm ở
           thư mục khác — hai đơn vị không dùng chung được một phiên: đơn vị nào OCR trước giữ phiên, Bước 4 của đơn vị kia sẽ dừng. Đổi tên một
-          thôn / tổ cho khác chữ ({{ cauKhaiDiaBan('thon') }}, hoặc ô Tổ dân phố của phiên Bước 1).
+          thôn / tổ cho khác chữ ({{ cauKhaiDiaBan('thon') }}).
         </template>
       </UAlert>
 
@@ -296,10 +253,11 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
             <h4 class="min-w-0 text-lg font-semibold">{{ buocHien.nhan }}</h4>
             <NhanTrangThai :mau="buocHien.mau" :bt="buocHien.bieu_tuong" :chu="buocHien.chu" class="shrink-0" />
           </div>
-          <FormExcel v-if="luong === 'excel'" :nc="nc" :buoc="st.buoc" :ma-phien="maPhien" :lan-nap="lanNap" @tai-len="napLai()" @dang-tai="dangTai = $event" />
+          <FormExcel v-if="luong === 'excel'" :nc="nc" :buoc="st.buoc" @tai-len="napLai()" @dang-tai="dangTai = $event" />
           <FormOcr4 v-else-if="st.buoc === 4" :nc="nc" :lan-nap="lanNap" @tai-len="napLai()" @dang-tai="dangTai = $event" />
           <FormOcr5 v-else :nc="nc" :lan-nap="lanNap" />
 
+          <UAlert v-if="nhieuTdp && !danhSach" color="warning" variant="subtle" :description="CHUA_CHON_TDP" />
           <UAlert v-if="kiem?.loi || loiKiem" color="error" variant="subtle" :description="kiem?.loi || loiKiem" />
           <UAlert v-for="(w, i) in kiem?.canh_bao ?? []" :key="i" color="warning" variant="subtle" :description="w" />
           <UAlert v-if="canhBaoChay" color="warning" variant="subtle" :description="canhBaoChay" />

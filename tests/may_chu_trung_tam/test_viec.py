@@ -67,7 +67,12 @@ def test_xep_nhan_gia_han_xong(phien, may_khach, dia_ban, nguoi):
     assert x.status_code == 200 and (x.json()['trang_thai'], x.json()['tien_do'], x.json()['ket_qua']) == ('xong', 100, {'so_ho_so': 30})
     assert x.json()['han_thue'] is None and x.json()['xong_luc']
     assert may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nguoi['nv']).json()['trang_thai'] == 'xong'
-    assert [s['du_lieu']['trang_thai'] for s in _su_kien(may_khach, nguoi['nv'])] == ['cho', 'dang_lam', 'dang_lam', 'xong']
+    sk = _su_kien(may_khach, nguoi['nv'])
+    assert [s['du_lieu']['trang_thai'] for s in sk] == ['cho', 'dang_lam', 'dang_lam', 'xong']
+    # giao diện áp thẳng sự kiện vào danh sách đang hiện (ui/web/src/api/hang-viec.ts): sự kiện mang đủ khóa của một dòng danh sách
+    dong = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/viec?gon=true', headers=nguoi['nv']).json()[0]
+    assert all(set(s['du_lieu']) == set(dong) and s['dia_ban_id'] == dia_ban.id for s in sk) and sk[-1]['du_lieu'] == dong
+    assert (sk[2]['du_lieu']['tien_do'], sk[2]['du_lieu']['thong_bao'], sk[2]['du_lieu']['lan_nhan']) == (40, '12/30 hồ sơ', 1)
     assert [n.hanh_dong for n in phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'viec').order_by(M.NhatKy.id)).scalars()] == ['them', 'xong']
     # gia hạn không đổi tiến độ: không phát thêm sự kiện
     v2 = _tao(may_khach, nguoi['nv'], dia_ban.id).json()

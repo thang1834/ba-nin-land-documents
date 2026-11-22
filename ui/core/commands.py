@@ -103,14 +103,38 @@ def viec_tren_phien(status, phien):
         return False
 
 
-def loc_dot_theo_luong(dots, luong):
-    """Phiên thuộc một luồng, từ paths.list_dot(): excel = đã có Bước 1 hoặc chưa có gì; ocr = đã có Bước 4 hoặc chưa có gì.
-    Phiên chưa có kết quả nào hiện ở cả hai (mới đặt mã, hoặc chỉ mới chạy Bước 0)."""
-    if luong == 'excel':
-        return [(m, i) for m, i in dots if i.get('phan_loai') or not i.get('ocr')]
-    if luong == 'ocr':
-        return [(m, i) for m, i in dots if i.get('ocr') or not i.get('phan_loai')]
-    return list(dots)
+# 22/11/2026 (người dùng: "trên giao diện có cái phiên này với tạo phiên chắc không cần"): trang Chạy bước Excel không còn ô phiên / ô Tổ
+# dân phố của phiên — máy tự chọn phiên Bước 1 của địa bàn. Phía sau vẫn là dot/<phiên>/phan_loai/, script vẫn nhận --dot / --tdp.
+MA_BUOC_1 = 'buoc_1'                        # mã phiên của lần Bước 1 đầu tiên ở một địa bàn
+CAU_GHI_DE_B1 = 'Danh sách phân loại đã có kết quả Bước 1'
+
+
+def danh_sach_buoc_1(cac_phien, ten_xa):
+    """Phiên Bước 1 mà trang Chạy bước Excel làm việc — chung cho máy cục bộ (routers/luong_excel) và máy chủ trung tâm (may_tho).
+    cac_phien: [(mã phiên, TDP)] đã có kết quả Bước 1, mới nhất trước → [{'phien', 'tdp', 'co'}], mỗi tổ dân phố một mục với phiên mới
+    nhất của tổ và TDP đã gắn (phiên chưa gắn TDP: tên xã / phường); chưa có kết quả nào → một mục phiên mới MA_BUOC_1 (co False), TDP =
+    tên xã / phường. Từ hai mục trở lên (phường nhập theo từng tổ): trang hỏi ô Tổ dân phố, không tự chọn."""
+    out, da = {}, set()
+    for ma, tdp in cac_phien:
+        if ma not in da:                                  # một phiên một mục, theo TDP gặp trước
+            out.setdefault(paths.config.chuan_tdp(tdp or ten_xa), {'phien': ma, 'tdp': tdp or ten_xa, 'co': True})
+        da.add(ma)
+    return list(out.values()) or [{'phien': MA_BUOC_1, 'tdp': ten_xa, 'co': False}]
+
+
+def tdp_theo_file(ds, tep):
+    """TDP của mục trong danh_sach_buoc_1 trùng tên suy từ tên File TDP mới ("TDP Bích Động_1.xlsx" → Bích Động); không có → ''."""
+    cfg = paths.config
+    goi_y = cfg.chuan_tdp(cfg.tdp_tu_ten_file(tep)) if tep else ''
+    return next((d['tdp'] for d in ds if goi_y and cfg.chuan_tdp(d['tdp']) == goi_y), '')
+
+
+def canh_bao_lech_tdp(tep, tdp, ten_xa):
+    """Câu cảnh báo khi sắp ghi đè danh sách của một tổ dân phố (không phải danh sách cả xã) bằng file mang tên khác; không lệch → ''."""
+    chuan, goi_y = paths.config.chuan_tdp, paths.config.tdp_tu_ten_file(tep)
+    if not goi_y or not tdp or chuan(tdp) in (chuan(ten_xa), chuan(goi_y)):
+        return ''
+    return f'Tên File TDP mới ("{goi_y}") khác tổ dân phố của danh sách phân loại đang có ("{tdp}") — kiểm lại đúng file trước khi chạy'
 
 
 KET_NOI_OCR_GIAY = 30                       # kết quả kiểm model OCR nhớ ngần này giây: vẽ trang không gọi mạng mỗi lượt
@@ -245,7 +269,7 @@ def build_argv(stage, p):
         script, args = 'chay_tren_kho.py', boc
         warn = warn + ['Chế độ kho Drive: kéo đầu vào về vùng tạm, chạy, đẩy kết quả lên kho rồi xóa bản trên máy']
     if stage == 1 and p.get('lenh_vua_xong') == [script, *args]:
-        warn = [w for w in warn if not w.startswith(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1')]
+        warn = [w for w in warn if not w.startswith(CAU_GHI_DE_B1)]
     return script, args, warn
 
 
@@ -298,8 +322,7 @@ def _build_argv(stage, p):
                 raise ValueError(f'Tách theo {ten} chưa chạy được trên kho Drive — chạy trên máy')
             pl = cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI']
             if not (pl / cfg.PHAN_LOAI_FILE).exists():
-                raise ValueError(f'Phiên "{p["run_id"]}" chưa có kết quả Bước 1 — chọn phiên đã có ở ô Mã phiên đang làm, hoặc chạy '
-                                 'chế độ Phân loại trước')
+                raise ValueError('Địa bàn chưa có kết quả Bước 1 — chạy chế độ Phân loại trước')
             to_thon = cfg.doc_to_thon()
             if not to_thon:
                 raise ValueError(f'Chưa thôn nào khai tờ bản đồ — {cfg.cau_khai_dia_ban("to")}')
@@ -314,7 +337,7 @@ def _build_argv(stage, p):
                 warn.append(f'Thôn chưa khai tờ bản đồ (không có file): {", ".join(thieu)}')
             mau = f'* phân loại đất - {loc}.xlsx' if loc else '* phân loại đất.xlsx'
             if any((pl / (cfg.PHAN_LOAI_THEO_THON_CU if theo_cu else cfg.PHAN_LOAI_THEO_THON)).glob(mau)):
-                warn.append(f'Phiên đã có file tách theo {ten}' + (f' (chỉ thửa {loc})' if loc else '')
+                warn.append(f'Đã có file tách theo {ten}' + (f' (chỉ thửa {loc})' if loc else '')
                             + f' — chạy lại ghi đè file của từng {ten}')
             return script, args, warn
         if not p.get('moi'):
@@ -335,10 +358,13 @@ def _build_argv(stage, p):
         warn.append('Phân loại xong tự chạy Bước 2: thêm thửa mới vào sổ theo dõi — dữ liệu nhập tay trong sổ giữ nguyên, bản cũ tự sao lưu')
         if _che_do_kho() == 'drive':                      # kết quả Bước 1 nằm trên kho (data/ trên máy trống): hỏi thẳng kho
             from core import kho_ui
-            if kho_ui.co_ket_qua_buoc1(p['run_id']):
-                warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 trên kho — sẽ bị ghi đè; nên dùng mã mới')
-        elif (cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
-            warn.append(f'Mã phiên "{p["run_id"]}" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới')
+            da_co, noi = kho_ui.co_ket_qua_buoc1(p['run_id']), ' trên kho'
+        else:
+            da_co, noi = (cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists(), ''
+        if da_co:
+            warn.append(f'{CAU_GHI_DE_B1}{noi} — sẽ bị ghi đè')
+            if lech := canh_bao_lech_tdp(p['moi'], p['tdp'], cfg.ten_co_dau(cfg.DIA_BAN)[1]):
+                warn.append(lech)
         if not p.get('cu'):                          # câu cho trang: tên ô trên trang, không phải tham số dòng lệnh (T6-107)
             warn.append('Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp')
         if not p.get('da_xu_ly'):

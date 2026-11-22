@@ -71,11 +71,11 @@ def dung_vung_tam(phien, kho, goc, dia_ban, dot):
     cfg, _, _ = SS.loi()
     tep = TDB.mot(phien, dia_ban.id, duong_nguon(dot))
     if tep is None:
-        raise KhongChayDuoc(f'Phiên {dot} không còn danh sách phân loại trên máy chủ — chạy Bước 1 phân loại rồi chạy lại.')
+        raise KhongChayDuoc('Máy chủ không còn danh sách phân loại — chạy Bước 1 chế độ Phân loại rồi chạy lại.')
     try:
         trong_kho = kho.mo(tep[1])
     except KhongCoTep:
-        raise KhongChayDuoc(f'Máy chủ thiếu tệp danh sách phân loại của phiên {dot} — quản trị viên đưa file của phiên lên lại.') from None
+        raise KhongChayDuoc('Máy chủ thiếu tệp danh sách phân loại — quản trị viên đưa file lên lại.') from None
     dd = bo_chay.dung_dia_ban(phien, goc, dia_ban)
     nguon = cfg.thu_muc_dot(dot, dot_dir=dd['DOT_DIR'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
     nguon.parent.mkdir(parents=True, exist_ok=True)
