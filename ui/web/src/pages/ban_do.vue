@@ -446,7 +446,7 @@ const chuaCo = computed(() => {
   if (!t || coTab.value) return null
   if (t.phang) return { tieu_de: 'Dữ liệu bản đồ chưa chia bộ', mo_ta: `Còn ${t.phang.so_dgn} file .dgn, ${t.phang.so_to} tờ nằm phẳng (bố cục cũ) — cần chuyển vào bộ "${t.phang.ten_bo}" trước khi xem. ${cauNho.value}` }
   if (!dsBo.value.length) return { tieu_de: 'Chưa có bộ bản đồ nào', mo_ta: `Địa bàn chưa có bộ bản đồ và file .dgn. ${cauNho.value}` }
-  return { tieu_de: t.che_do === 'kho' ? 'Chưa có tờ nào trên kho' : t.che_do === 'trung_tam' ? 'Chưa có tờ nào trên máy chủ trung tâm' : 'Chưa có tờ nào được đọc', mo_ta: `Các bộ bản đồ chưa có tờ đã đọc từ file .dgn. ${cauNho.value}` }
+  return { tieu_de: t.che_do === 'trung_tam' ? 'Chưa có tờ nào trên máy chủ trung tâm' : 'Chưa có tờ nào được đọc', mo_ta: `Các bộ bản đồ chưa có tờ đã đọc từ file .dgn. ${cauNho.value}` }
 })
 </script>
 
@@ -456,7 +456,6 @@ const chuaCo = computed(() => {
     <BlockedPageNotice v-if="cong && !trenTt" :loi="cong" />
     <HopThongBao v-else-if="loiTt && trenTt" muc="error" :cau="loiTt" />
     <template v-else-if="tq">
-      <HopThongBao v-if="tq.loi_kho" muc="error" :cau="`Không đọc được bản đồ trên kho: ${tq.loi_kho}`" />
       <!-- bố cục phẳng cũ / chưa có bộ / chưa có tờ: khung trống + lối sang mục Bộ bản đồ của trang Quản trị (bản đóng gói: chỉ câu nhờ) -->
       <template v-if="chuaCo">
         <HopThongBao v-if="tq.dang_doc" muc="info" cau="Đang đọc bản đồ — đọc xong trang tự hiện tờ." />

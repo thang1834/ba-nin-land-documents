@@ -106,7 +106,7 @@ describe('trang Quản trị của bản đóng gói hiện theo đăng nhập (
     const g = gia({ phien_trung_tam: vai === null ? null : PHIEN })
     _datMoiTruong((async () => json({ nguoi: { email: 'a@gmail.com', ho_ten: '', vai: vai ?? 'nhan_vien' }, quyen: [] })) as unknown as typeof fetch, g.invoke)
     trangThai.khoiDong = { trang: trang.map(ma => ({ ma, tieu_de: ma, nhom: '', bieu_tuong: '', duong_dan: `/${ma}`, mac_dinh: false,
-      can_dia_ban: false, can_kho: false })) } as unknown as KhoiDong
+      can_dia_ban: false })) } as unknown as KhoiDong
     await themTrangQuanTri()
     return trangThai.khoiDong!.trang.map((t: Trang) => t.ma)
   }

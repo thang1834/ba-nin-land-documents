@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // Trang Hướng dẫn & Hỏi đáp (url `huong_dan` giữ nguyên — 07 D.90). Máy chủ: ui/api/routers/huong_dan.py; nội dung: ui/core/huong_dan.py.
-// Bản web / app Bá Nin 0.7.0: nội dung lấy từ máy chủ trung tâm (api/hoi-dap.ts) — mục Bản web đứng đầu, không phần thư mục trên máy / kho Drive.
+// Bản web / app Bá Nin 0.7.0: nội dung lấy từ máy chủ trung tâm (api/hoi-dap.ts) — mục Bản web đứng đầu, không phần thư mục trên máy.
 // Hai tab (11/11/2026, viết lại cho dễ đọc): **Hướng dẫn chi tiết** — mục lục bên trái (các mục của huong_dan.MUC), nội dung mục đang
 // chọn bên phải, nút mục trước / mục sau ở cuối; mở thẳng một mục bằng `?muc=<khóa>` (ví dụ huong_dan?muc=buoc_5); tab và mục đang xem
 // nhớ trong trình duyệt. **Hỏi đáp** — ô Tìm lọc ở máy chủ bằng đúng tim_hoi_dap (gõ tới đâu lọc tới đó, trễ ngắn, bỏ kết quả về muộn);
 // mỗi nhóm một UAccordion (Nuxt UI), mỗi câu một mục gập, đóng sẵn, đang tìm thì mở sẵn câu khớp; nút Mở hết / Thu hết; không câu nào
 // khớp → UEmpty + nút Xóa ô tìm. Đầu tab Hỏi đáp: nút Mở bảng phím tắt (hộp Phím tắt chung — api/phim-trang.moHopPhim, 19/11/2026). `?nhom=<tên nhóm>` mở tab Hỏi đáp, mở sẵn các câu của nhóm đó và cuộn tới. Đang nạp: khung chờ
-// USkeleton. Nạp lại khi ngữ cảnh đổi (mục 3 chèn địa bàn đang chọn). Trang mở được khi chưa chọn địa bàn / chưa đăng nhập kho (07 D.55).
+// USkeleton. Nạp lại khi ngữ cảnh đổi (mục 3 chèn địa bàn đang chọn). Trang mở được khi chưa chọn địa bàn (07 D.55).
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { LoiApi } from '../api/client'

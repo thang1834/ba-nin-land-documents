@@ -9,6 +9,8 @@ import multiprocessing
 import os
 from pathlib import Path
 
+import config
+
 TEN_KHOA = 'may_chu_giao_dien.lock'
 
 
@@ -18,6 +20,12 @@ def kiem_bien_moi_truong(env=None):
     env = os.environ if env is None else env
     return [f'Biến môi trường {k} đang đặt ({env[k]!r}) cho máy chủ giao diện — bỏ biến này (địa bàn / thôn chọn ở ô Địa bàn làm việc đầu trang, '
             f'ghi data/cau_hinh.json; việc chạy tự nhận {k} từ máy chủ).' for k in ('GTDD_DIA_BAN', 'GTDD_TDP') if env.get(k)]
+
+
+def kiem_kho_drive_da_go():
+    """Máy còn đặt chế độ kho Drive đã gỡ (22/11/2026): không mở giao diện trên data/ của máy (thường trống) mà không ai biết."""
+    loi = config.loi_kho_drive_da_go()
+    return [loi] if loi else []
 
 
 def kiem_mot_tien_trinh():

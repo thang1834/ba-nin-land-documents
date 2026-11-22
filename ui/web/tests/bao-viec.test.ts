@@ -13,7 +13,7 @@ function tt(them: Partial<TrangThaiViec> = {}): TrangThaiViec {
   }
 }
 function trang(ma: string, duong_dan: string): Trang {
-  return { ma, tieu_de: ma, nhom: '', bieu_tuong: '', duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true, can_kho: true }
+  return { ma, tieu_de: ma, nhom: '', bieu_tuong: '', duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true }
 }
 
 const DS_TRANG = [trang('luong_excel', '/'), trang('luong_ocr', '/luong_ocr'), trang('tien_do', '/tien_do')]
@@ -29,7 +29,7 @@ describe('trang của việc (theo mã trang máy chủ trả)', () => {
 
   it('máy chủ không xác định được, bản không có trang đó, chưa có trạng thái → rỗng', () => {
     expect(duongDanCuaViec(tt({ trang: '' }), DS_TRANG)).toBe('')
-    expect(duongDanCuaViec(tt({ trang: 'quan_tri_kho' }), DS_TRANG)).toBe('')
+    expect(duongDanCuaViec(tt({ trang: 'trang_da_bo' }), DS_TRANG)).toBe('')
     expect(duongDanCuaViec(tt(), DS_TRANG)).toBe('')
     expect(duongDanCuaViec(null, DS_TRANG)).toBe('')
   })
@@ -49,7 +49,7 @@ describe('có nên báo việc vừa kết thúc không', () => {
   })
 
   it('không biết trang của việc → trang nào cũng báo', () => {
-    expect(cauViecXong(xong('v1', { nhan: 'Đẩy tiếp kết quả lên kho', trang: '' }), '/', '', chua)).toBe('Đẩy tiếp kết quả lên kho — xong')
+    expect(cauViecXong(xong('v1', { nhan: 'Việc lạ', trang: '' }), '/', '', chua)).toBe('Việc lạ — xong')
   })
 
   it('việc còn chạy, chưa có kết quả, chưa có việc → không báo', () => {

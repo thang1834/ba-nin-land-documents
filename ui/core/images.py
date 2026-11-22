@@ -2,7 +2,7 @@
 Ảnh trang của một đợt OCR cho màn rà soát: dựng thẳng từ bản sao PDF trong ho_so/<Mã>/ (pypdfium2, như Bước 4 dựng ảnh để OCR) thành
 JPEG cạnh dài ≤ max_side, lấy văn bản OCR của trang từ ho_so/<mã>.json. Từ 07/11/2026 Bước 4 không lưu ảnh trang PNG nữa (PNG 300 dpi
 ~8 MB/trang chỉ là bản phóng to của ảnh JPEG đã nhúng trong PDF quét, 54 GB cho 4 phiên Cẩm Lý): ảnh dựng khi xem, 0,05 s/trang.
-PDF và JSON nhận cả đường dẫn lẫn bytes (chế độ kho Drive: tải vào bộ nhớ, không ghi đĩa).
+PDF và JSON nhận cả đường dẫn lẫn bytes (máy chủ trung tâm: nội dung từ kho tệp, không ghi đĩa).
 """
 
 import functools

@@ -15,6 +15,16 @@ from core import tracker_io  # noqa: E402
 T = tracker_io.T
 
 
+def nguon(*dong):
+    """DataFrame như read_source của Bước 2: (mã, TDP, diện tích, loại đất); xã 2 / 3 cấp cố định, tờ 3 cấp = tờ + 20."""
+    return pd.DataFrame([{'Mã tờ-thửa': ma, 'TDP': tdp, 'Xã 2 cấp': 'Xã X', 'Xã 3 cấp': 'Xã Y', 'Loại đất': loai,
+                          'Số tờ bản đồ': int(ma.split('_')[0]), 'Số thứ tự thửa đất': int(ma.split('_')[1]),
+                          'Số tờ bản đồ (3 cấp)': int(ma.split('_')[0]) + 20, 'Số thứ tự thửa đất (3 cấp)': int(ma.split('_')[1]),
+                          'Mã loại đất': 'ODT' if loai == 'Đất ở' else 'LUC', 'Diện tích': dt, 'Thông tin chủ': 'Nguyễn Văn A',
+                          'Địa chỉ thửa đất chi tiết': 'TDP X', 'Sheet nguồn': 'Đất ở - Có chủ'}
+                         for ma, tdp, dt, loai in [d + ('', 100.0, 'Đất ở')[len(d) - 1:] for d in dong]])
+
+
 def _tracker(tmp_path):
     src = pd.DataFrame([
         {'Mã tờ-thửa': '1_1', 'Loại đất': 'Đất ở', 'Xã 2 cấp': 'Xã Mới', 'Xã 3 cấp': 'Xã Cũ', 'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': 1,

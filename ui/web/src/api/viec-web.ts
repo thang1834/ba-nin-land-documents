@@ -47,7 +47,7 @@ export function ttTuViec(v: ViecWeb): TrangThaiViec {
     dang_chay: mo, nhan: nhanViec(v), ma_viec: `tt:${v.id}`, da_chay: cauTrangThai(v),
     ket_qua: mo ? null : KET_QUA[v.trang_thai as keyof typeof KET_QUA] ?? null,
     so_viec_xong: 0, bat_dau_luc: v.bat_dau_luc ?? '', ket_thuc_luc: v.xong_luc ?? '', loai: v.loai, du_lieu: v.tham_so ?? {}, tong_dong: 0,
-    dau_vet: '', tien_do: pt === null ? undefined : { i: pt, n: 100, thong_diep: v.thong_bao ?? '', eta_giay: null, pha_kho: null, pha: '' },
+    dau_vet: '', tien_do: pt === null ? undefined : { i: pt, n: 100, thong_diep: v.thong_bao ?? '', eta_giay: null, pha: '' },
     trang: TRANG_CUA_LOAI[v.loai] ?? '', duong_dan: DUONG_RIENG[v.loai],
   }
 }

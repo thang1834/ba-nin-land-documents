@@ -198,7 +198,7 @@ const cauNoi = taoCauNoi({
 })
 watch([trenTt, () => nl.tt.diaBanId, () => don.id, md], ([tt, db, id, m]) => {
   if (!tt || db == null || !m || laTrangWeb) return
-  if (!id) void moPhien('')                        // chế độ kho: trang chưa mở phiên đơn
+  if (!id) void moPhien('')                        // trang chưa mở phiên đơn
   else void cauNoi.mo().catch(() => undefined)     // mất mạng: lần hỏi sau tự thử lại
 }, { immediate: true })
 let henTt: ReturnType<typeof setInterval> | undefined

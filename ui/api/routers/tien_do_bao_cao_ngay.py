@@ -4,8 +4,7 @@ soát"). Từ 12/11/2026 theo khung file "BÁO CÁO CÔNG VIỆC": bảng TỔNG
 đã bàn giao VPĐK, kỳ theo dõi và Phân khai 2026 / 2027 (không bắt buộc) nhập tay ngay trên trang (ghi thẳng vào file báo cáo). Từ
 17/11/2026 Tổng phân khai tự tính từ danh sách phân loại Bước 1 theo thôn; trang hiện thêm hai sheet tờ bản đồ thôn cũ / quy đổi tờ.
 
-Đủ mẫu hình mọi trang dùng: cổng riêng của trang (chỉ chế độ máy — dừng TRƯỚC cổng kho của vỏ nên 0 lời gọi Drive), ngữ cảnh (nc_doc /
-nc_ghi), đọc file + nhớ đệm theo (đường dẫn, mtime, cỡ), lệnh ghi có khóa theo tên (tạo file, lưu số nhập tay), chạy việc qua JobService
+Đủ mẫu hình mọi trang dùng: ngữ cảnh (nc_doc / nc_ghi), đọc file + nhớ đệm theo (đường dẫn, mtime, cỡ), lệnh ghi có khóa theo tên (tạo file, lưu số nhập tay), chạy việc qua JobService
 (dừng / log ở /api/viec), tải file, câu lỗi tiếng Việt. Nghiệp vụ nằm trọn trong scripts/bao_cao_ngay.py.
 """
 
@@ -28,7 +27,6 @@ LOAI = 'bao_cao_ngay'
 MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 LOI_DOC = (ValueError, OSError, zipfile.BadZipFile, KeyError)       # BadZipFile: xlsx hỏng / 0 byte (07 A.7, B.22)
 SO_TOI_DA = 9_999_999
-CAU_KHO = 'Báo cáo ngày chưa dùng được ở chế độ kho Drive — xem trên máy quản trị.'
 
 
 def cau_chua_co_thon():
@@ -39,13 +37,7 @@ def cau_chua_co_thon():
 CAU_DANG_MO = 'Không ghi được file báo cáo — file đang mở trong Excel? Đóng file rồi lưu lại.'
 
 
-def _chi_che_do_may(dv: DichVu = Depends(dich_vu)):
-    """Cổng riêng của trang (chạy trước cổng của vỏ): chế độ kho → 409 chi_che_do_may, mọi endpoint, không chạm Drive (07 D.25)."""
-    if dv.kho.tren_kho():
-        raise LoiApi(409, 'chi_che_do_may', CAU_KHO)
-
-
-router = APIRouter(prefix='/api/bao-cao-ngay', tags=['bao-cao-ngay'], dependencies=[Depends(_chi_che_do_may)])
+router = APIRouter(prefix='/api/bao-cao-ngay', tags=['bao-cao-ngay'])
 
 
 class BanGiao(BaseModel):

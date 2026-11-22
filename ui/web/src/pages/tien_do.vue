@@ -5,7 +5,7 @@
 // đến 11/11/2026 — components/tien_do/BaoCaoNgay.vue) chỉ dựng khi mở lần đầu (file báo cáo tự tạo lúc đó), rồi giữ nguyên khi đổi tab;
 // url ?tab=bao_cao_ngay mở thẳng tab này (url cũ /bao_cao_ngay chuyển về đây — main.ts); tab đang xem luôn ghi vào ?tab= nên F5 /
 // mở lại giữ tab (components/tien_do/tab.ts — 12/11/2026). ↻ Đọc lại: gửi lam_moi = mã lượt
-// bấm cho cả hai khối — số mới ngay, không chụp lại mốc (07 D.72). Chỉ chế độ máy: cổng 409 chi_che_do_may thay thân trang.
+// bấm cho cả hai khối — số mới ngay, không chụp lại mốc (07 D.72).
 // Bản web / app Bá Nin 0.7.0 (17/11/2026): ô số, thanh và đủ năm tab lấy từ máy chủ trung tâm, cùng khuôn (components/tien_do/nguon.ts);
 // mốc chụp và file báo cáo ngày nằm trên máy chủ; ↻ Đọc lại không gửi lam_moi (máy chủ trung tâm tính từ CSDL mỗi lần, không nhớ đệm);
 // tab Quy chủ chưa có Bước 1 có nút "Mở Chạy bước Excel" như bản trên máy (18/11/2026). Lượt ba: trang nghe luồng sự kiện của địa bàn đang xem (nguon.ts: tuNapLai, từ

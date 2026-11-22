@@ -4,7 +4,7 @@ này (api/trang.module_duoc_gan) và gói không chép file này (dong_goi QUAN_
 bàn / thôn đang làm (mọi bản) ở api/routers/ngu_canh.py.
 
 Bảng Các địa bàn: GET /tong-quan (mỗi địa bàn kèm số thôn, hồ sơ, phiên, các khai báo đã có), POST /cat (cất địa bàn không làm nữa — đổi tên
-thư mục sang data/_cu_/…, chỉ chế độ máy), PUT /xa (hộp Sửa của dòng xã: tên có dấu + mã xã của xã bất kỳ trên máy — 13/11/2026, thay
+thư mục sang data/_cu_/…), PUT /xa (hộp Sửa của dòng xã: tên có dấu + mã xã của xã bất kỳ trên máy — 13/11/2026, thay
 PUT /ten, /ma-xa của tab Thông tin đã bỏ; 14/11/2026 thêm cấp xã + các xã cũ của Địa chỉ 2 cấp — thay GET / PUT /dia-chi-2-cap). Danh sách đã làm khai ở ô "Tổng hợp thửa đã xử lý" của Bước 1 (api/routers/luong_excel.py PUT
 /da-lam — có ở bản đóng gói). Khai báo của địa bàn đang làm (dia_ban.json): PUT /quy-doi-to (+ POST /quy-doi-to/thu tính thử — không
 gửi bảng thì theo bảng đã lưu, khung Thử quy đổi tờ ở mục Tổng quan); thon.json: GET / PUT /thon (tên, tờ bản đồ, thôn cũ, tên thôn cũ
@@ -15,18 +15,15 @@ mục Tỉnh / thành phố · Xã / phường · Thôn / TDP · Tờ bản đ�
 /tinh tên có dấu + chữ cấp của tỉnh, ghi tinh.json và dia_ban.json của mọi xã của tỉnh; GET /tong-quan trả cả danh sách tỉnh.
 
 Thêm địa bàn (hộp "Thêm xã / phường": tỉnh chọn trong danh sách → `tinh_ma`, gõ tên xã): POST /kiem-ten (kiểm từng lần gõ — câu chữ do máy
-chủ sinh), /tao (máy), /tao-tren-kho (quản trị kho), /yeu-cau (thành viên kho). Sửa xã, Danh sách thôn / TDP, quy đổi tờ: lệnh ghi
+chủ sinh), /tao. Sửa xã, Danh sách thôn / TDP, quy đổi tờ: lệnh ghi
 qua cổng ngữ cảnh (nc_ghi) — mở cho địa bàn X, tab khác đổi sang Y, bấm Lưu → 409, file của Y không đổi (B1, D.5). Đang chạy việc → 423
 (Q6, D.61, D.66). dia_ban.json và thon.json: khóa theo file ở máy chủ (D.11) và từ chối ghi khi file đang có mà hỏng (B7 — config đọc
-file hỏng thành rỗng rồi ghi đè). Chế độ kho: các file này vẫn là file TRÊN MÁY (R10).
+file hỏng thành rỗng rồi ghi đè).
 """
 
-import re
-
 import config
-from core import kho_ui, paths, thong_bao
+from core import paths, thong_bao
 from core import quan_tri_dia_ban as QT
-from core.tien_trinh import gio_may
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
@@ -40,8 +37,6 @@ from api.ngu_canh import NC, nc_doc, nc_ghi
 router = APIRouter(prefix='/api/quan-tri-dia-ban', tags=['quan_tri_dia_ban'], dependencies=[Depends(can_quan_tri)])
 
 CAU_TEN_SAI, ten_go = QT.CAU_TEN_SAI, QT.ten_go     # phần kiểm thuần dùng chung với máy chủ trung tâm (core/quan_tri_dia_ban.py)
-KHONG_DU_QUYEN = 'khong_du_quyen'
-CHI_CHE_DO_MAY = 'chi_che_do_may'
 
 
 # ---------------------------------------------------------------- Thêm địa bàn
@@ -52,18 +47,14 @@ class TenDiaBan(BaseModel):
     tinh_ma: str = ''          # mã thư mục của tỉnh đã có (hộp Thêm xã / phường chọn tỉnh trong danh sách); '' = gõ tên tỉnh như cũ
 
 
-class TaoTrenKho(TenDiaBan):
-    chia_se: str = ''
-
-
 def _ds_hien(dv):
     """Danh sách địa bàn đang hiện ở ô Địa bàn (+ địa bàn đang làm nếu thiếu) — 'đã có' so với danh sách này (01 mục 4.1)."""
-    ds, _ = dv.ngu_canh.ds_dia_ban()
+    ds = dv.ngu_canh.ds_dia_ban()
     return ([config.DIA_BAN] if config.DIA_BAN and config.DIA_BAN not in ds else []) + ds
 
 
 def _ds_tren_may(dv):
-    """Địa bàn đang hiện mà có thư mục trên máy (chế độ kho: địa bàn chưa kéo về máy không có file khai báo để đọc / ghi)."""
+    """Địa bàn đang hiện mà có thư mục trên máy."""
     return [d for d in _ds_hien(dv) if config.duong_dan(dv.root, d)['DIA_BAN_DIR'].is_dir()]
 
 
@@ -81,8 +72,8 @@ def _ten_tinh(dv, ma, ten=None):
     return config.ten_co_dau(xa, ten, root=dv.root)[0] if xa else config.TEN_TINH_CHUAN.get(ma, ma)
 
 
-def kiem_ten(than, dv, dung_ma_xa=True):
-    """→ dict: tinh, phuong (đã gọn), loi [câu], ma, du, da_co, ma_tinh. dung_ma_xa=False: nhánh thành viên không dùng ô mã xã (B10a).
+def kiem_ten(than, dv):
+    """→ dict: tinh, phuong (đã gọn), loi [câu], ma, du, da_co, ma_tinh.
     than.tinh_ma (hộp Thêm xã / phường chọn tỉnh trong danh sách — 13/11/2026): mã thư mục của tỉnh đã có, dùng thẳng làm mã (tên có dấu
     của tỉnh có thể đã sửa khác mã); 'tinh' là tên của tỉnh đó. Mã không có trong danh sách tỉnh → lỗi."""
     ma_tinh = (than.tinh_ma or '').strip()
@@ -93,7 +84,7 @@ def kiem_ten(than, dv, dung_ma_xa=True):
     loi = [] if co_tinh else ['Chọn tỉnh / thành phố trong danh sách — tỉnh mới thêm ở mục Tỉnh / thành phố.']
     if not (ok_tinh and ok_phuong):
         loi.append(CAU_TEN_SAI)
-    loi_ma = config.loi_ma_xa(ma_xa) if ma_xa and dung_ma_xa else ''
+    loi_ma = config.loi_ma_xa(ma_xa) if ma_xa else ''
     if loi_ma:
         loi.append(loi_ma)
     ct, cp = (ma_tinh if ma_tinh else config.chuan_hoa_ten(tinh)), config.chuan_hoa_ten(phuong)
@@ -108,17 +99,10 @@ def kiem_ten(than, dv, dung_ma_xa=True):
             'ma_tinh': ma_tinh}
 
 
-def _ten_kho(k):
-    """'Tỉnh/Phường' gửi kho (thư mục trên Drive mang tên có dấu, mã suy từ tên): tỉnh chọn trong danh sách mà tên có dấu đã sửa khác mã
-    thì gửi mã — kho nhận đúng tỉnh đang có, không sinh tỉnh mới."""
-    tinh = k['tinh'] if not k['ma_tinh'] or config.chuan_hoa_ten(k['tinh']) == k['ma_tinh'] else k['ma_tinh']
-    return f'{tinh}/{k["phuong"]}'
-
-
 def ghi_de(k, dv):
     """Q8 (ke-hoach.md, 10-tong-hop.md): "Chuyển sang" một địa bàn đã có vẫn ghi tên có dấu / mã xã vừa gõ (như Streamlit) nhưng PHẢI
     BÁO RÕ giá trị cũ → mới — tên có dấu in trên đơn Word / báo cáo ngày, mã xã vào cột B BIEU 01 và mã CHUACOGIAY_ (01 B11).
-    → [câu] (rỗng khi không đổi gì). Chỉ tính khi đã có địa bàn và chế độ máy (config.tao_dia_ban ghi như dưới)."""
+    → [câu] (rỗng khi không đổi gì). Chỉ tính khi đã có địa bàn (config.tao_dia_ban ghi như dưới)."""
     if not (k['du'] and k['da_co']):
         return []
     out = []
@@ -139,43 +123,21 @@ def _can_du(k):
         raise LoiApi(422, DU_LIEU_SAI, '; '.join(k['loi']) or 'Gõ tên tỉnh / thành phố và phường / xã.', truong='ten')
 
 
-def _la_quan_tri(dv):
-    return dv.kho.la_quan_tri()
-
-
 @router.post('/kiem-ten')
 def kiem(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
-    """Kiểm tên đang gõ trong hộp Thêm địa bàn (không ghi gì): lỗi, mã, đã có, nhánh (may / kho_quan_tri / kho_thanh_vien) + câu."""
-    tren = dv.kho.tren_kho()
-    if not tren:
-        k = kiem_ten(than, dv)
-        cau = ''
-        if k['du']:
-            cau = (f'Đã có địa bàn `{k["ma"]}` — bấm Chuyển sang để làm việc ở đó.' if k['da_co'] else
-                   f'Sẽ tạo địa bàn `{k["ma"]}`.')
-        return {**k, 'nhanh': 'may', 'chu_thich': cau, 'nut': 'Chuyển sang' if k['da_co'] else 'Tạo địa bàn', 'ghi_de': ghi_de(k, dv)}
-    dv.kho.can_dang_nhap()
-    quan_tri = _la_quan_tri(dv)
-    k = kiem_ten(than, dv, dung_ma_xa=quan_tri)
-    email = dv.kho.email()
-    if quan_tri:
-        return {**k, 'nhanh': 'kho_quan_tri', 'email': email,
-                'chu_thich_dau': 'Tạo ngay trên kho bằng tài khoản kho và cấp quyền cho các Gmail dưới đây.',
-                'chu_thich': f'Sẽ tạo `{k["ma"]}` — tên trên Drive "{k["tinh"]}/{k["phuong"]}".' if k['du'] and not k['da_co'] else ''}
-    cho = next((y for y in kho_ui.yeu_cau_dia_ban_cua_toi() if y.get('ma') == k['ma']), None) if k['du'] else None
-    return {**k, 'nhanh': 'kho_thanh_vien', 'email': email,
-            'chu_thich_dau': 'Địa bàn mới do quản trị tạo trên kho — bấm gửi yêu cầu cho quản trị.',
-            'yeu_cau_dang_cho': (f'Đã gửi yêu cầu tạo "{cho.get("dia_ban")}" lúc {gio_may(cho.get("luc"))} — đang chờ quản trị.') if cho else '',
-            'chu_thich': (f'Sẽ gửi quản trị yêu cầu tạo "{k["tinh"]}/{k["phuong"]}" và chia sẻ cho Gmail {email}.'
-                          if k['du'] and not k['da_co'] and not cho else '')}
+    """Kiểm tên đang gõ trong hộp Thêm địa bàn (không ghi gì): lỗi, mã, đã có + câu."""
+    k = kiem_ten(than, dv)
+    cau = ''
+    if k['du']:
+        cau = (f'Đã có địa bàn `{k["ma"]}` — bấm Chuyển sang để làm việc ở đó.' if k['da_co'] else
+               f'Sẽ tạo địa bàn `{k["ma"]}`.')
+    return {**k, 'chu_thich': cau, 'nut': 'Chuyển sang' if k['da_co'] else 'Tạo địa bàn', 'ghi_de': ghi_de(k, dv)}
 
 
 @router.post('/tao')
 def tao(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
-    """Chế độ máy: tạo data/<tinh>/<phuong>/dau_vao/ (hoặc chuyển sang địa bàn đã có, nhớ tên có dấu + mã xã vừa gõ — Q8: vẫn ghi
+    """Tạo data/<tinh>/<phuong>/dau_vao/ (hoặc chuyển sang địa bàn đã có, nhớ tên có dấu + mã xã vừa gõ — Q8: vẫn ghi
     như Streamlit nhưng báo rõ: phản hồi kèm 'ghi_de' [câu cũ → mới]) rồi đổi địa bàn → ngữ cảnh mới. Đây là lệnh đổi ngữ cảnh (như PUT /dia-ban/dang-chon), không so header cũ."""
-    if dv.kho.tren_kho():
-        raise LoiApi(409, CHI_CHE_DO_MAY, 'Chế độ kho: địa bàn mới tạo trên kho (máy quản trị) hoặc gửi yêu cầu cho quản trị.')
     with dv.khoa_nc.ghi():
         dv.viec.can_ranh()
         k = kiem_ten(than, dv)
@@ -187,61 +149,6 @@ def tao(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
             raise LoiApi(500, 'loi_chuong_trinh', f'Không tạo được thư mục địa bàn: {thong_bao.cau_loi(e)}') from None
         dv.cau_hinh.dat_dia_ban(moi)
         return {**dv.ngu_canh.hien_tai(), 'ghi_de': [c.replace(' sẽ đổi thành ', ' → đã đổi thành ') for c in doi]}
-
-
-@router.post('/tao-tren-kho')
-def tao_tren_kho(than: TaoTrenKho, dv: DichVu = Depends(dich_vu)):
-    """(Máy quản trị, chế độ kho) tạo địa bàn trên kho bằng tài khoản kho + cấp trọn gói cho các Gmail (tách theo khoảng trắng , ;),
-    rồi chuyển sang; nhớ tên có dấu trên máy (B10b) và mã xã (file trên máy). Gmail sai → 422, không tạo gì trên kho (D.24)."""
-    from kho.loi import KhoLoi
-    if not dv.kho.tren_kho():
-        raise LoiApi(409, 'chi_che_do_kho', 'Máy này đang ở chế độ máy (không dùng kho Drive).')
-    dv.kho.can_dang_nhap()
-    dv.viec.can_ranh()
-    with dv.khoa.giu('dia_ban:tao', 'Đang tạo địa bàn ở tab khác — chờ xong.'):
-        if not _la_quan_tri(dv):
-            raise LoiApi(403, KHONG_DU_QUYEN, 'Chỉ máy quản trị tạo được địa bàn trên kho — máy này gửi yêu cầu cho quản trị.')
-        k = kiem_ten(than, dv)
-        _can_du(k)
-        if k['da_co']:
-            raise LoiApi(422, DU_LIEU_SAI, 'Địa bàn này đã có trong ô Địa bàn — chọn ở đó.', truong='ten')
-        dv.viec.can_ranh()                                    # kiểm lại ngay trước khi ghi lên Drive
-        try:
-            moi = kho_ui.tao_dia_ban(_ten_kho(k), [e for e in re.split(r'[\s,;]+', than.chia_se or '') if e])
-        except ValueError as e:
-            raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='chia_se') from None
-        except KhoLoi as e:
-            raise LoiApi(502, 'loi_kho', thong_bao.cau_loi(e)) from None
-        with dv.khoa_nc.ghi():
-            dv.viec.can_ranh()
-            dv.cau_hinh.dat_dia_ban(moi)
-            config.luu_ten_dia_ban(moi, k['tinh'], k['phuong'], root=dv.root)
-            if k['ma_xa']:
-                config.luu_ma_xa(k['ma_xa'], config.can_dia_ban()['DIA_BAN_PATH'])
-            return dv.ngu_canh.hien_tai()
-
-
-@router.post('/yeu-cau')
-def yeu_cau(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
-    """(Thành viên, chế độ kho) gửi quản trị yêu cầu tạo địa bàn — không tạo gì trên máy; đã có yêu cầu cùng mã đang chờ thì không gửi
-    thêm (D.23, kể cả bấm hai lần liền: khóa theo tên)."""
-    from kho.loi import KhoLoi
-    if not dv.kho.tren_kho():
-        raise LoiApi(409, 'chi_che_do_kho', 'Máy này đang ở chế độ máy (không dùng kho Drive).')
-    dv.kho.can_dang_nhap()
-    dv.viec.can_ranh()
-    with dv.khoa.giu('dia_ban:yeu_cau', 'Đang gửi yêu cầu ở tab khác — chờ xong.'):
-        k = kiem_ten(than, dv, dung_ma_xa=False)
-        _can_du(k)
-        if k['da_co']:
-            raise LoiApi(422, DU_LIEU_SAI, 'Địa bàn này đã có trong ô Địa bàn — chọn ở đó.', truong='ten')
-        ten, email = _ten_kho(k), dv.kho.email()
-        try:
-            kho_ui.gui_yeu_cau_dia_ban(ten)
-        except (KhoLoi, ValueError) as e:
-            raise LoiApi(502, 'loi_kho', f'Không gửi được yêu cầu ({thong_bao.cau_loi(e)}) — nhắn quản trị tên địa bàn "{ten}" và Gmail '
-                         f'{email}.') from None
-        return {'cau': f'Đã gửi quản trị yêu cầu tạo "{ten}" cho Gmail {email} — tạo xong thì địa bàn hiện ở ô Địa bàn.'}
 
 
 # ---------------------------------------------------------------- hộp Sửa của dòng xã: tên có dấu + mã xã (dia_ban.json)
@@ -328,8 +235,7 @@ class BangThon(BaseModel):
 
 def _dich_thon(dv, dia_ban):
     """Địa bàn của lệnh thôn → (mã, bộ đường dẫn). Gửi kèm `dia_ban`: xã đó, phải có thư mục trên máy (lạ → 422) — mục Thôn / TDP của trang
-    Quản trị làm trên mọi xã không cần đổi địa bàn đang làm; không gửi: địa bàn đang làm, qua đủ cổng như trước (chưa chọn → 409,
-    chế độ kho chưa được chia sẻ → 403)."""
+    Quản trị làm trên mọi xã không cần đổi địa bàn đang làm; không gửi: địa bàn đang làm, qua đủ cổng như trước (chưa chọn → 409)."""
     if not (dia_ban or '').strip():
         dv.ngu_canh.kiem_cong()
         return config.DIA_BAN, config.can_dia_ban()
@@ -339,7 +245,7 @@ def _dich_thon(dv, dia_ban):
 
 def _nguon_thon(db, dd):
     """(thôn trong thon.json, tờ đã đọc bản đồ, gợi ý tên thôn, hàm đếm hồ sơ của một thôn) của địa bàn db. Địa bàn đang làm: core.paths như
-    trước (chế độ kho: tờ và phiên Bước 1 trên kho); xã khác: file trên máy (QT)."""
+    trước; xã khác: file trên máy (QT)."""
     if db == config.DIA_BAN:
         return paths.list_thon(), paths.list_to_dia_ban(), paths.goi_y_thon(), paths.so_ho_so_thon
     ds = config.doc_thon(dd['THON_PATH'])
@@ -496,14 +402,11 @@ def to_luu(than: BangTo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
 @router.get('/tong-quan')
 def tong_quan(dv: DichVu = Depends(dich_vu)):
     """Mọi địa bàn đang hiện ở ô Địa bàn, mỗi địa bàn kèm tên / cấp và số liệu trên máy (QT.so_lieu): số thôn, hồ sơ quét, phiên, mã xã,
-    file đã làm, đã có bảng quy đổi tờ / địa chỉ 2 cấp. Chế độ kho: danh sách theo kho, số liệu vẫn đếm trên máy.
+    file đã làm, đã có bảng quy đổi tờ / địa chỉ 2 cấp.
     'tinh': mọi tỉnh / thành phố — tỉnh của các địa bàn (theo thứ tự gặp) rồi tỉnh chỉ có bản ghi riêng (chưa có xã) — kèm tên (tinh.json >
     tên xã đầu tiên ghi), cấp (tinh.json > Địa chỉ 2 cấp của xã), 'rieng' = đã có tinh.json. Xã chưa khai Địa chỉ 2 cấp lấy cấp tỉnh trong
     tinh.json."""
-    tren = dv.kho.tren_kho()
-    if tren:
-        dv.kho.can_dang_nhap()
-    ds, loi = dv.ngu_canh.ds_dia_ban()
+    ds = dv.ngu_canh.ds_dia_ban()
     ten = config.ten_dia_ban(dv.root)
     out = []
     for db in ([config.DIA_BAN] if config.DIA_BAN and config.DIA_BAN not in ds else []) + list(ds):
@@ -518,7 +421,7 @@ def tong_quan(dv: DichVu = Depends(dich_vu)):
             x['cap_tinh'] = x['cap_tinh'] or r.get('cap', '')
         ds_tinh.append({'ma': m, 'ten': r.get('ten') or (xa[0]['ten_tinh'] if xa else config.TEN_TINH_CHUAN.get(m, m)),
                         'cap': r.get('cap') or next((x['cap_tinh'] for x in xa if x['cap_tinh']), ''), 'rieng': bool(r)})
-    return {'ds': out, 'tinh': ds_tinh, 'loi': loi or '', 'tren_kho': tren}
+    return {'ds': out, 'tinh': ds_tinh}
 
 
 class Cat(BaseModel):
@@ -527,11 +430,9 @@ class Cat(BaseModel):
 
 @router.post('/cat')
 def cat(than: Cat, dv: DichVu = Depends(dich_vu)):
-    """Cất địa bàn không làm nữa (chế độ máy): đổi tên thư mục sang data/_cu_/<tỉnh>/<xã>_<ngày giờ>/ — không xóa gì. Đang là địa bàn làm
+    """Cất địa bàn không làm nữa: đổi tên thư mục sang data/_cu_/<tỉnh>/<xã>_<ngày giờ>/ — không xóa gì. Đang là địa bàn làm
     việc thì chuyển sang địa bàn còn lại đầu tiên (không còn → chưa chọn). → ngữ cảnh mới + 'cat_vao'. Đây là lệnh đổi ngữ cảnh, không so
     header cũ."""
-    if dv.kho.tren_kho():
-        raise LoiApi(409, CHI_CHE_DO_MAY, 'Chế độ kho không cất địa bàn — thu quyền từng người ở mục Địa bàn & thành viên.')
     with dv.khoa_nc.ghi():
         dv.viec.can_ranh()
         ds = config.liet_ke_dia_ban(dv.root)
@@ -562,8 +463,7 @@ class TinhMoi(BaseModel):
 @router.post('/tinh')
 def them_tinh(than: TinhMoi, dv: DichVu = Depends(dich_vu)):
     """Thêm tỉnh / thành phố chưa có xã (13/11/2026, người dùng: mục Tỉnh / thành phố "dùng để thêm tỉnh / thành phố"): thư mục data/<mã>/
-    + tinh.json (tên có dấu, cấp Tỉnh / Thành phố — QT.tao_tinh); xã thêm sau ở mục Xã / phường, chọn tỉnh này. Chế độ kho cũng là bản
-    ghi trên máy: trên kho, tỉnh có khi tạo xã đầu tiên của nó. Tên sai, cấp lạ, trùng tỉnh đã có → 422 không ghi gì; đang chạy việc →
+    + tinh.json (tên có dấu, cấp Tỉnh / Thành phố — QT.tao_tinh); xã thêm sau ở mục Xã / phường, chọn tỉnh này. Tên sai, cấp lạ, trùng tỉnh đã có → 422 không ghi gì; đang chạy việc →
     423. → {'ma', 'ten', 'cap'}."""
     with dv.khoa_nc.ghi():
         dv.viec.can_ranh()
@@ -675,4 +575,3 @@ def thu_quy_doi_to(than: ThuQuyDoi, nc: NC = Depends(nc_doc())):
     xa = config.ten_don_vi(than.xa_cu)
     v, _, ly_do = validate.to_thua_bddc(to, '', f'xã {xa}' if xa else '', bang or None)
     return {'to': v, 'ly_do': ly_do}
-

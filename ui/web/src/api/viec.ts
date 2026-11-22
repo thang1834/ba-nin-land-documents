@@ -35,8 +35,7 @@ export interface TrangThaiViec {
   du_lieu: Record<string, unknown>
   tong_dong: number
   dau_vet: string
-  tien_do?: { i: number | null; n: number | null; thong_diep: string; eta_giay: number | null; pha_kho: string | null; pha: string
-    thanh_pha?: string }
+  tien_do?: { i: number | null; n: number | null; thong_diep: string; eta_giay: number | null; pha: string }
   dong_loi?: string[]
   /** (luồng, bước, đơn vị OCR) đọc từ lệnh của việc — null khi không phải một bước (Bản đồ, Báo cáo ngày…) */
   buoc?: { luong: 'excel' | 'ocr' | null; so: number; don_vi: string | null } | null

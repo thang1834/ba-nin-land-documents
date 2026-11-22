@@ -1,106 +1,25 @@
-"""Rà soát — giao diện chung (phần lõi còn lại sau khi bỏ giao diện Streamlit, 11/11/2026): kết nối kho khóa theo token đăng nhập,
-Quản trị kho chịu bản ghi dung lượng lạ, kho_dang_nhap in một dòng ✗, runner đếm việc xong một lần, build_argv so cả lệnh vừa xong,
-chữ trên giao diện / tài liệu khớp hành vi, bảng lỗi của trang Hướng dẫn, nhớ đệm kho dùng chung / mã chết.
+"""Rà soát — giao diện chung (phần lõi còn lại sau khi bỏ giao diện Streamlit, 11/11/2026): runner đếm việc xong một lần, build_argv so cả lệnh vừa xong,
+chữ trên giao diện / tài liệu khớp hành vi, bảng lỗi của trang Hướng dẫn, mã chết.
 
 Gộp ngày 02/11/2026 từ 11 file test_rs_c* theo chủ đề; mỗi lớp Test<Nguồn> là một file cũ, giữ nguyên test, docstring và mốc ngày của
 file đó (docstring của lớp = docstring của file cũ). Các test AppTest của trang Streamlit đã bỏ cùng giao diện cũ (phần còn giá trị đã có
 test API ở tests/api/)."""
 
-import json
-import os
 import re
 import shutil
 import sys
 import threading
 from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
 
-import config
-import kho
 import pytest
-from kho import dung_luong, xac_thuc
 
 from conftest import load_script, ROOT
-from test_giao_dien_kho import DB, KHO
 from test_rs_cac_buoc import _chay_b5, _dong_c2c_buoc5 as _dong, _phien
-import test_giao_dien_kho
 
 sys.path.insert(0, str(ROOT / 'ui'))
 
-from core import commands, huong_dan, kho_ui, runner, tien_trinh  # noqa: E402
-
-
-# ======================================================================== từ test_rs_c1a_ket_noi_kho.py
-_KET_NOI_GOC = kho_ui.ket_noi                # bản gốc, lấy lúc nạp module (trước khi fixture kg vá)
-
-
-class TestC1aKetNoiKho:
-    """Rà soát C1a — kết nối kho đổi theo Gmail đang đăng nhập (T7-101, T5-104): kho_ui.ket_noi khóa theo mtime file token 'nguoi'
-    (kho_ui.moc_dang_nhap) — đăng xuất / đổi Gmail / đăng nhập lại là mở kết nối mới. File token nằm trong tmp_path của test, không đụng
-    token thật."""
-
-    kg = staticmethod(test_giao_dien_kho.kg)
-
-    def test_control_t7_101_kho_ui_ket_noi_doi_theo_token(self, kg, monkeypatch, tmp_path):
-        """Rào chắn có thật ở tầng kho_ui: ket_noi() (bản gốc) khóa theo mtime file token → đăng xuất / đăng nhập lại là mở kết nối mới."""
-        tep = tmp_path / 'nguoi.dpapi'
-        monkeypatch.setattr(xac_thuc, 'duong_dan_token', lambda vai: tep)
-        goi = []
-        monkeypatch.setattr(kho, 'mo_kho_bang', lambda vai=None, viec=None: goi.append(vai) or (object(), object()))
-        kho_ui._kn.clear()
-        try:
-            tep.write_bytes(b'a')
-            k1 = _KET_NOI_GOC()
-            assert _KET_NOI_GOC() is k1 and len(goi) == 1
-            tep.unlink()                                                             # đăng xuất
-            tep.write_bytes(b'b')                                                    # đăng nhập Gmail khác
-            os.utime(tep, (1_900_000_000, 1_900_000_000))
-            assert _KET_NOI_GOC() is not k1 and len(goi) == 2
-        finally:
-            kho_ui._kn.clear()
-
-
-# ======================================================================== từ test_rs_c2a_thanh_ben.py
-# ---------------------------------------------------------------- T2-311: đăng nhập không xong vì lỗi ngoài KhoLoi
-class AccessDeniedError(Exception):
-    """Cùng tên lớp oauthlib ném khi người dùng bấm Hủy / không cho phép trên trang đồng ý của Google (error=access_denied)."""
-
-
-class TestC2aThanhBen:
-    """Rà soát C2a — khối kho không traceback, báo đúng nguyên nhân: Quản trị kho đọc bản ghi dung lượng kho lạ dạng (T7-102), đăng
-    nhập không xong vì lỗi ngoài KhoLoi (T2-311). Chỉ Drive / Sheets giả (fixture kg của test_giao_dien_kho), không gọi Google."""
-
-    kg = staticmethod(test_giao_dien_kho.kg)
-
-    @pytest.mark.ngoai_goi
-    def test_control_t7_102_quan_tri_tom_tat_chiu_ban_ghi_la(self, kg, monkeypatch):
-        """Đối chứng: trang Quản trị kho đọc cùng file đã bắt (KhoLoi, ValueError, TypeError) → ban_ghi None, không vỡ. (Sau review RV-1
-        bản ghi thêm trường đọc được nên đối chứng dùng JSON cụt.)"""
-        monkeypatch.setattr(kho, 'mo_kho', lambda vai='nguoi', viec=None: kg.kk)
-        kg.kk.ghi_bytes(dung_luong.BAN_GHI_KHO, b'{"email": "kho.gtdd@gmail.com", "gioi_han": 10')
-        kho_ui.lam_moi()
-        tt = kho_ui.quan_tri_tom_tat()
-        assert tt['ban_ghi'] is None and tt['email'] == KHO
-
-    @pytest.mark.parametrize('loi,cau', [
-        (AccessDeniedError('(access_denied) '), 'bấm Hủy'),
-        (Warning('Scope has changed from "a b" to "a".'), 'tích đủ quyền'),
-        (ConnectionError("HTTPSConnectionPool(host='oauth2.googleapis.com', port=443): Max retries exceeded"), 'kiểm mạng'),
-    ])
-    def test_t2_311_kho_dang_nhap_loi_ngoai_kholoi_in_dong_x(self, monkeypatch, capsys, loi, cau):
-        """T2-311: kho_dang_nhap.main chỉ bắt KhoLoi → bấm Hủy trên trang Google (oauthlib AccessDeniedError), bỏ tích quyền (Warning
-        'Scope has changed'), mất mạng lúc đổi mã (ConnectionError) ra traceback, thanh bên in dòng cuối tiếng Anh. ĐÚNG: một dòng
-        '✗ <câu tiếng Việt kèm cách xử lý>', mã thoát 1."""
-        dn = load_script('kho_dang_nhap.py')
-
-        def hong(vai):
-            raise loi
-        monkeypatch.setattr(dn, 'dang_nhap', hong)
-        assert dn.main([]) == 1
-        ra = capsys.readouterr().out.strip().splitlines()
-        assert len(ra) == 1 and ra[0].startswith('✗ ') and cau in ra[0], ra
-        assert not tien_trinh.RE_LOI_PY.match(ra[0][2:]), ra
+from core import commands, huong_dan, runner  # noqa: E402
 
 
 # ======================================================================== từ test_rs_c2b_khoi_dong_lai.py
@@ -280,28 +199,6 @@ class TestC3ChuGiaoDien:
         b4.main()
         assert 'Bước 5 chọn bảng' not in capsys.readouterr().out
 
-    def test_t8_903_ten_bang_kho_liet_ke_bang_cua_phien(self, dia_ban_tam, monkeypatch):
-        """Chạy trên kho: tên các bảng ra_soat* của phiên lấy bằng một lượt liệt kê; lỗi kho → [] (cảnh báo bỏ qua, Bước 5 chạy tiếp)."""
-        import kho
-        from kho.loi import KhoLoi
-        b5 = load_script('5_export_ocr_report.py')
-
-        class _Tep:
-            def __init__(self, p):
-                self.duong_dan = p
-
-        class _Kho:
-            def liet_ke(self, p):
-                assert p == f'{config.DIA_BAN}/dot/p1'
-                return [_Tep(f'{p}/{t}') for t in ('ho_so', 'manifest.json', 'ra_soat.xlsx', 'ra_soat_moi_20261029_120000.xlsx')]
-        monkeypatch.setattr(kho, 'mo_kho_bang', lambda *a, **kw: (_Kho(), None))
-        assert b5.ten_bang_kho('p1') == ['ra_soat.xlsx', 'ra_soat_moi_20261029_120000.xlsx']
-
-        def hong(*a, **kw):
-            raise KhoLoi('Drive không phản hồi')
-        monkeypatch.setattr(kho, 'mo_kho_bang', hong)
-        assert b5.ten_bang_kho('p1') == []
-
     @pytest.mark.parametrize('tep', ['docs/HUONG_DAN_SU_DUNG.md', 'docs/cac-buoc.md', 'docs/bao-tri.md', 'docs/loi-thuong-gap.md'])
     def test_t8_903_tai_lieu_nhac_chon_bang_moi_sau_phan_tich_lai(self, tep):
         assert 'Phiên có bảng rà soát tạo sau bảng đang dùng' in (ROOT / tep).read_text(encoding='utf-8'), tep
@@ -340,70 +237,11 @@ def _so_lan(ten):
 
 
 class TestC6GiaoDien:
-    """Rà soát C6 — kho dùng chung, mã chết (T7-204, T7-205, T9-104). Chép từ hunter T7 / T9. Drive / Sheets giả (fixture kg của
-    test_giao_dien_kho), không mạng.
+    """Rà soát C6 — mã chết (T9-104). Chép từ hunter T9.
 
     Khác bản hunter:
     - T9-104: hunter đếm bốn tên mã chết phải có nơi gọi (> 1 lần); bản sửa xóa chúng, nên test kiểm "tên nào còn định nghĩa thì phải có
-      nơi dùng" — chặn tái phát, không đòi tên phải tồn tại.
-    - T7-204: hunter gọi là test_t7_203 (ID nhóm của nó); giữ tên hàm, ID đề bài là T7-204. T7-205 tương tự (hàm test_t7_204…)."""
-
-    kg = staticmethod(test_giao_dien_kho.kg)
-
-    # ---------------------------------------------------------------- T7-204 / T7-205: kho dùng chung cho mọi phiên
-    @pytest.fixture
-    def dong_ho(self, monkeypatch):
-        """Đồng hồ giả cho kho_ui._nho_tam (chỉ dùng time.monotonic): tiến được để thử 'hết 60 s nhớ'."""
-        import time as _time
-        lech = [0.0]
-        monkeypatch.setattr(kho_ui, 'time', SimpleNamespace(monotonic=lambda: _time.monotonic() + lech[0]))
-        return lech
-
-    def test_t7_203_nho_tam_giu_moi_phien_ban_toi_lam_moi(self, kg, dong_ho):
-        """T7-204. kho_ui._nho_tam không bỏ mục hết hạn và khóa ('tdp', id, phiên bản) / ('bo_ban_do', id, phiên bản) đổi theo phiên bản
-        Drive → mỗi phiên bản mới của phan_loai.json để lại một mục 24 h trong _nho tới khi lam_moi(). MONG ĐỢI: ≤ 2 mục 'tdp'."""
-        p = f'{DB}/dot/p1/phan_loai/phan_loai.json'
-        kg.k.ghi_bytes(f'{DB}/dot/p1/phan_loai/{config.PHAN_LOAI_FILE}', b'x')
-        kg.k.ghi_bytes(p, json.dumps({'tdp': 'Bích Động'}).encode())
-        kho_ui.lam_moi()
-        for _ in range(30):
-            kg.mc.files[kg.k.thong_tin(p).id]['version'] += 1                    # người khác ghi lại phan_loai.json (Drive tăng version)
-            dong_ho[0] += 61                                                      # hết 60 s nhớ danh sách phiên
-            assert dict(kho_ui.ds_phien())['p1']['tdp'] == 'Bích Động'
-        tdp = [kk for kk in kho_ui._nho if kk[0] == 'tdp']
-        assert len(tdp) <= 2, f'{len(tdp)} mục ("tdp", id, phiên bản) còn trong _nho sau 30 phiên bản; tổng _nho = {len(kho_ui._nho)}'
-        assert len(kho_ui._nho) <= 6, f'_nho giữ {len(kho_ui._nho)} mục (mục đã hết hạn không được dọn)'
-
-    def test_t7_204_kho_dung_chung_hai_luong_id_moi_indexerror(self, kg):
-        """T7-205. kho_ui.ket_noi() trả MỘT (Kho, Bang) cho mọi phiên trình duyệt / luồng. Kho._id_moi kiểm-rồi-lấy (if not _id_san … pop())
-        không khóa: hai luồng cùng tạo file mới khi lô ID dựng sẵn còn đúng 1 → luồng sau IndexError (ép xen kẽ bằng Barrier ở bước kiểm,
-        tương đương GIL đổi luồng giữa hai câu lệnh)."""
-        k = kg.k
-        rao = threading.Barrier(2, timeout=10)
-
-        class LoId(list):
-            def __bool__(self):
-                co = len(self) > 0
-                try:
-                    rao.wait()
-                except threading.BrokenBarrierError:
-                    pass
-                return co
-        k._id_san = LoId(k.dr.generate_ids(1))
-        loi, ids = [], []
-
-        def lam():
-            try:
-                ids.append(k._id_moi())
-            except Exception as e:  # noqa: BLE001
-                loi.append(repr(e))
-        ts = [threading.Thread(target=lam) for _ in range(2)]
-        for t in ts:
-            t.start()
-        for t in ts:
-            t.join(15)
-        assert not loi, loi
-        assert len(set(ids)) == 2
+      nơi dùng" — chặn tái phát, không đòi tên phải tồn tại."""
 
     @pytest.mark.ma_nguon
     def test_control_ham_dang_dung_co_nguoi_goi(self):
