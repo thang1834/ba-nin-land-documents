@@ -207,19 +207,18 @@ def test_chuyen_tu_cay_cu_dung_lai_muc_cu_sheet_giu_id(cu):
     kq = _chay(dr, kho)
     assert kq['loi'] == []
     _dung_cay(dr)
-    assert {k: v for k, v in thu.items() if k != 'thu'} == {**kq, 'lenh_ghi': kq['lenh_ghi'] - 1, 'bo_vao_thung_rac': kq['bo_vao_thung_rac'] - 1}
-    # (chạy thử không tính thư mục báo cáo cũ — chỉ biết nó trống sau khi đã dời Sheet)
+    assert {k: v for k, v in thu.items() if k != 'thu'} == kq
     assert dr.goc() == [(tm[()], ML.TEN_GOC)]                                # thư mục gốc đổi tên tại chỗ
     # dời cả nhánh thay vì từng lối tắt: cả nhánh quét là một lệnh, mỗi phiên OCR một lệnh, không tạo lại lối tắt nào
     assert kq['loi_tat_moi'] == 0 and kq['loi_tat_doi'] <= 4 and kq['lenh_ghi'] == dr.so_ghi < so_lt * 0.6
     assert dr.mot(X, ML.DAU_VAO, 'Scan GCN-GT') == tm[(X, 'Bản quét')]
     assert dr.mot(X, ML.XU_LY, ML.GCN, 'An Đức') == tm[(X, 'Hồ sơ OCR', 'ocr_an_duc')]
     assert dr.mot(X, ML.XU_LY, ML.DON, 'Vũ Xá') == tm[(X, 'Hồ sơ OCR', 'ddk_vu_xa')]
-    # Sheet: cùng ID, quyền và thuộc tính nguyên vẹn, vào Bảng theo dõi; tên danh sách phân loại bỏ mã phiên; thư mục cũ trống → bỏ
+    # Sheet: cùng ID, quyền và thuộc tính nguyên vẹn, vào Bảng theo dõi; tên danh sách phân loại bỏ mã phiên; thư mục cũ để lại
     assert [dr.tep[i]['name'] for i in sheet] == [f'Báo cáo công việc — {X}', f'Sổ theo dõi theo thôn — {X}', f'Danh sách phân loại — {X}']
     for i in sheet:
         assert dr.duong(i)[:-1] == (X, ML.BANG) and dr.tep[i]['quyen'] == ['sep'] and dr.tep[i]['properties'][BCD.KHOA_SHA] == 'x'
-    assert dr.tep[tm_bc]['trashed'] and not any(dr._bo(i) for i in sheet)
+    assert not dr.tep[tm_bc].get('trashed') and not any(dr._bo(i) for i in sheet)
     # kho tệp / thư mục hệ thống không bị chạm
     assert {i: dr.tep[i] for i in kho_truoc} == kho_truoc
 

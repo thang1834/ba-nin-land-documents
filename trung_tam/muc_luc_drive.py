@@ -462,7 +462,5 @@ def dong_bo_muc_luc(tao_dr, kho, cay, sheet=None, so_luong=SO_LUONG, thu=False):
         while k is not None and k not in da_bo:
             k = cha_that[k] if cha_that[k] in bo_tm else None
         kq['bo_vao_thung_rac'] += k is not None
-    for i in tm_cu:                              # thư mục "Bá Nin — báo cáo công việc" cũ: trống thì bỏ
-        if not thu and not dr.files_list(f"'{i}' in parents and trashed = false", fields='id'):
-            kq['bo_vao_thung_rac'] += len(chay(mot_bo, [i]))
+    # thư mục "Bá Nin — báo cáo công việc" cũ để lại cho người dùng tự bỏ: file người dùng tự thả vào đó máy chủ không thấy (drive.file)
     return kq
