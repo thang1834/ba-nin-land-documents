@@ -7,18 +7,26 @@ router gọi hen(): một VIỆC HẸN GIỜ `cap_nhat_so` của (phiên, bảng
   - việc đang chờ    → dời giờ giao tới GOM_GIAY giây sau lần lưu này (gom các lần lưu liên tiếp thành một lượt ghi), nhưng không quá
                        GOM_TOI_DA giây kể từ lúc tạo — nhiều người lưu liên tục thì sổ vẫn được ghi;
   - việc đang chạy   → đánh dấu `lai`: lượt đang chạy đã đọc bảng trước lần lưu này, xong thì máy làm việc hẹn thêm một lượt.
-Máy làm việc của máy chủ (trung_tam/lam_viec.py) làm việc đó bằng lam(): dựng đúng vùng tạm của Bước 5 (bo_chay.dung_vung_tam), chạy
-    scripts/5_export_ocr_report.py --dot <phiên> --chi-cap-nhat-so
-KHÔNG ĐỔI — quy tắc "chỉ hồ sơ đã rà soát hết dòng", đánh dấu Đã thu GCN / CCCD, mã + phiên hồ sơ, thêm thửa vào HỒ SƠ OCR vẫn là mã
-của Bước 5 — rồi đưa những ô script đã đổi trên file sổ vào CSDL (theo_doi.ap_tu_file: ô người khác vừa sửa thì giữ của họ). Tóm tắt
-script ghi (cap_nhat_so.json) nằm ở ket_qua.tom_tat của việc; trang Rà soát hiện một câu từ đó (cau()), cùng chữ với bản trên máy."""
+Máy làm việc của máy chủ (trung_tam/lam_viec.py) làm việc đó bằng lam(). Từ 22/11/2026 đi THẲNG TRÊN CSDL (_luot_thang): đọc bảng rà soát,
+dòng máy đọc, danh sách đã làm và sổ từ CSDL, gọi 5_export_ocr_report.cap_nhat_so_thang ngay trong tiến trình — cùng các hàm mà
+`--chi-cap-nhat-so` dùng, nên quy tắc "chỉ hồ sơ đã rà soát hết dòng", đánh dấu Đã thu GCN / CCCD, mã + phiên hồ sơ, thêm thửa vào HỒ SƠ
+OCR vẫn là mã của Bước 5 / Bước 2 — rồi đưa đúng ô đã đổi vào CSDL (theo_doi.ap_so: ô người khác vừa sửa thì giữ của họ). Không file xlsx
+nào: sổ một xã ~30.000 dòng dựng thành file rồi nạp, ghi lại mất gần một phút mỗi lượt.
+Đường cũ (_luot_qua_file: vùng tạm của Bước 5 rồi chạy script trong tiến trình con) giữ làm đường lùi: đặt biến môi trường
+TRUNG_TAM_SO_NEN_CU=1 cho máy làm việc rồi khởi động lại nó.
+Tóm tắt (như script ghi cap_nhat_so.json) nằm ở ket_qua.tom_tat của việc; trang Rà soát hiện một câu từ đó (cau()), cùng chữ với bản trên
+máy."""
 
+import importlib
+import io
 import json
 import logging
 import os
 import subprocess
 import sys
 import tempfile
+import traceback
+from contextlib import contextmanager, redirect_stdout
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -38,6 +46,7 @@ GOM_GIAY = 60                       # giây chờ kể từ lần lưu cuối r�
 GOM_TOI_DA = 300                    # việc đang chờ không bị dời quá ngần này giây kể từ lúc tạo
 HAN_SCRIPT = 600
 TOM_TAT = 'cap_nhat_so.json'        # khớp 5_export_ocr_report.TOM_TAT_SO
+DUONG_CU = 'TRUNG_TAM_SO_NEN_CU'    # biến môi trường: 1 = chạy Bước 5 trên vùng tạm như trước 22/11/2026
 CAU_LOI = 'Sổ theo dõi: lần ghi nền không chạy được — báo quản trị viên'
 nhat_ky_may = logging.getLogger('trung_tam.so_nen')
 
@@ -125,14 +134,88 @@ def doc_tom_tat(dot):
         tt = json.loads((Path(dot) / 'log' / TOM_TAT).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
-    tt['thoi_gian'] = datetime.now(SS.GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds')
+    tt['thoi_gian'] = _gio_vn()
     return tt
 
 
+def _gio_vn():
+    """Giờ Việt Nam lúc ghi xong (`thoi_gian` của tóm tắt): Bước 5 lấy giờ của máy chạy, máy chủ ở múi giờ khác."""
+    return datetime.now(SS.GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds')
+
+
+def _luot_qua_file(phien, goc, po, dia_ban, bang, chay):
+    """Đường cũ: dựng vùng tạm → chạy Bước 5 --chi-cap-nhat-so (chay) → so file sổ. → hàm tinh() như _luot_thang."""
+    ma_dia_ban, ma_phien, dia_ban_id = dia_ban.ma, po.ma, dia_ban.id
+    tt = bo_chay.dung_vung_tam(phien, goc, po, dia_ban, bang)
+
+    def tinh():
+        if tt['so_truoc'] is None:                               # sổ vừa bị gỡ khỏi CSDL sau lúc hẹn
+            return {'cap_nhat_so': {'bo_qua': 'chua_co_so'}}, '', None
+        ma, log = chay(goc, ma_dia_ban, ma_phien, bang)
+        log_sach = (log or '').replace(str(goc), '')[-6000:]
+        if ma != 0:
+            raise KhongChayDuoc(bo_chay.cau_loi(log, goc, 'Ghi sổ theo dõi'), log_sach)
+        ap = (lambda p: TD.ap_tu_file(p, dia_ban_id, tt['so_theo_doi'], tt['so_truoc'])) if tt['so_theo_doi'].is_file() else None
+        return doc_tom_tat(tt['dot']), log_sach, ap
+    return tinh
+
+
+@contextmanager
+def _config_dia_ban(goc, ma_dia_ban):
+    """scripts/config trỏ vào địa bàn của việc trong vùng tạm `goc` (bảng quy đổi tờ, mã xã… đọc từ dia_ban.json, thon.json ở đó), xong
+    thì trả lại như cũ. Hằng của module là chung cho cả tiến trình: chỉ dùng trong máy làm việc (một việc một lúc), không dùng trong tiến
+    trình phục vụ yêu cầu."""
+    cfg, _, _ = SS.loi()
+    cu = {k: getattr(cfg, k) for k in (*cfg.duong_dan(goc, ma_dia_ban), 'DATA_ROOT', 'MAU_ROOT')}
+    cfg.dat_dia_ban(ma_dia_ban, root=goc, root_mau=cfg.PROJECT_ROOT)
+    try:
+        yield
+    finally:
+        vars(cfg).update(cu)
+
+
+def _luot_thang(phien, goc, po, dia_ban, bang):
+    """Đọc mọi thứ một lượt ghi sổ cần từ CSDL → hàm tinh() (không đụng CSDL) → (tóm tắt, nhật ký, ap): ap(phiên) ghi phần đã đổi vào
+    CSDL, None khi không có sổ."""
+    _, review = RS.loi()
+    _, T = TD.loi()
+    ma_dia_ban, ma_phien, dia_ban_id, manifest = dia_ban.ma, po.ma, dia_ban.id, po.manifest
+    ban_ghi = bo_chay.bang_cac_phien(phien, [po], bang)[po.id]
+    so_truoc = TD.doc_so(phien, dia_ban_id)
+    if not so_truoc:                                             # sổ vừa bị gỡ khỏi CSDL sau lúc hẹn
+        return lambda: ({'cap_nhat_so': {'bo_qua': 'chua_co_so'}}, '', None)
+    bo_chay.dung_dia_ban(phien, goc, dia_ban, bieu_1=False)
+    dl, _ = SS.doc_da_lam(phien, dia_ban_id)
+    reviewed = bo_chay.dong_nhu_buoc_5(phien, po, bang, ban_ghi)
+    for d in reviewed:                                           # bốn cột nhận dạng cũng như đọc lại từ file bảng
+        for k in ('_id', '_ma_ho_so', '_trang_thai', '_ghi_chu_kiem'):
+            d[k] = review._chu(review.sach(d[k]))
+    # chỉ ba khóa Bước 5 đọc trong JSON hồ sơ, theo thứ tự mã như thư mục ho_so/ — phần còn lại (chữ OCR từng trang) rất lớn
+    cac_hs = [{k: v for k, v in (('ma_ho_so', ma), ('id_dau', id_dau), ('rows', rows)) if v is not None}
+              for ma, id_dau, rows in phien.execute(select(M.HoSo.ket_qua['ma_ho_so'], M.HoSo.ket_qua['id_dau'], M.HoSo.ket_qua['rows'])
+                                                    .where(M.HoSo.phien_ocr_id == po.id).order_by(M.HoSo.ma))]
+
+    def tinh():
+        buoc_5 = importlib.import_module('5_export_ocr_report')  # tên file bắt đầu bằng số: không import thường được
+        so, chu = T.SoDong(so_truoc), io.StringIO()
+        try:
+            with _config_dia_ban(goc, ma_dia_ban), redirect_stdout(chu):
+                tom_tat = buoc_5.cap_nhat_so_thang(ma_phien, manifest, cac_hs, Path(bang), reviewed, dl,
+                                                   lambda cap_nhat, **kw: T.danh_dau(so, cap_nhat, **kw)[0])
+        except (Exception, SystemExit) as e:                     # noqa: BLE001 — như script dừng giữa chừng: việc báo lỗi kèm nhật ký
+            log = chu.getvalue() + (f'{e}' if isinstance(e, SystemExit) else traceback.format_exc())
+            raise KhongChayDuoc(bo_chay.cau_loi(log, goc, 'Ghi sổ theo dõi'), log.replace(str(goc), '')[-6000:]) from e
+        tom_tat['thoi_gian'] = _gio_vn()
+        return tom_tat, chu.getvalue().replace(str(goc), '')[-6000:], lambda p: TD.ap_so(p, dia_ban_id, so)
+    return tinh
+
+
 def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
-    """Thực hiện việc `cap_nhat_so` đã nhận (đúng lần nhận `lan_nhan`): dựng vùng tạm → chạy Bước 5 --chi-cap-nhat-so → đưa ô đã đổi
-    của sổ vào CSDL → báo xong; có lần lưu trong lúc chạy (`lai`) thì hẹn thêm một lượt. Hỏng thì báo lỗi. → 'xong' | 'loi'."""
-    chay = chay or chay_cap_nhat_so
+    """Thực hiện việc `cap_nhat_so` đã nhận (đúng lần nhận `lan_nhan`): đọc CSDL → áp quy tắc của Bước 5 → đưa ô đã đổi của sổ vào CSDL
+    → báo xong; có lần lưu trong lúc chạy (`lai`) thì hẹn thêm một lượt. Hỏng thì báo lỗi. chay: hàm chạy script thay cho bản thật — đi
+    đường cũ qua file (test; DUONG_CU=1 cũng đi đường đó). → 'xong' | 'loi'."""
+    if chay is None and os.environ.get(DUONG_CU) == '1':
+        chay = chay_cap_nhat_so
     with tempfile.TemporaryDirectory(prefix='banin_so_nen_') as tam:
         goc = Path(tam)
         try:
@@ -143,20 +226,13 @@ def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
                     raise KhongChayDuoc('Việc ghi sổ theo dõi này không gắn với phiên OCR nào.')
                 dia_ban = p.get(M.DiaBan, v.dia_ban_id)
                 bang = (v.tham_so or {}).get('bang') or bo_chay.BANG_MAC_DINH
-                ma_dia_ban, ma_phien, dia_ban_id, po_id = dia_ban.ma, po.ma, dia_ban.id, po.id
-                tt = bo_chay.dung_vung_tam(p, goc, po, dia_ban, bang)
+                ma_phien, dia_ban_id, po_id = po.ma, dia_ban.id, po.id
+                tinh = _luot_qua_file(p, goc, po, dia_ban, bang, chay) if chay else _luot_thang(p, goc, po, dia_ban, bang)
                 p.rollback()
-            if tt['so_truoc'] is None:                           # sổ vừa bị gỡ khỏi CSDL sau lúc hẹn
-                tom_tat, so, log_sach = {'cap_nhat_so': {'bo_qua': 'chua_co_so'}}, None, ''
-            else:
-                ma, log = chay(goc, ma_dia_ban, ma_phien, bang)
-                log_sach = (log or '').replace(str(goc), '')[-6000:]
-                if ma != 0:
-                    raise KhongChayDuoc(bo_chay.cau_loi(log, goc, 'Ghi sổ theo dõi'), log_sach)
-                tom_tat, so = doc_tom_tat(tt['dot']), None
+            tom_tat, log_sach, ap = tinh()
             with nha_may.begin() as p:
-                if tt['so_truoc'] is not None and tt['so_theo_doi'].is_file():
-                    so = TD.ap_tu_file(p, dia_ban_id, tt['so_theo_doi'], tt['so_truoc'])
+                so = ap(p) if ap else None
+                if so is not None:
                     if so['sua'] or so['them']:
                         nhat_ky.ghi(p, None, 'cap_nhat', 'theo_doi', dia_ban_id, sau={**so, 'ra_soat': ma_phien}, dia_ban_id=dia_ban_id)
                         dong_bo.phat(p, 'sua', 'theo_doi', dia_ban_id, dia_ban_id, {**so, 'ra_soat': ma_phien})
