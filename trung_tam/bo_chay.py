@@ -140,13 +140,14 @@ def _ngay_json(r):
     return r
 
 
-def dung_dia_ban(phien, goc, dia_ban):
+def dung_dia_ban(phien, goc, dia_ban, bieu_1=True):
     """Phần địa bàn của vùng tạm (dùng chung Bước 5 và Bước 4 trên máy thợ): dia_ban.json (+ Biểu 1 dựng lại, "da_lam" trỏ về nó),
-    thon.json → bảng đường dẫn config.duong_dan của địa bàn trong vùng tạm."""
+    thon.json → bảng đường dẫn config.duong_dan của địa bàn trong vùng tạm. bieu_1=False: chỉ hai file json (ghi sổ nền đọc danh sách đã
+    làm thẳng từ CSDL)."""
     cfg, _, _ = SS.loi()
     dd = cfg.duong_dan(goc, dia_ban.ma)
     cau_hinh = {k: v for k, v in (dia_ban.cau_hinh or {}).items() if k != 'da_lam'}
-    dl, ng = SS.doc_da_lam(phien, dia_ban.id)
+    dl, ng = SS.doc_da_lam(phien, dia_ban.id) if bieu_1 else (None, None)
     if dl is not None:
         ghi_bieu_1(Path(dd['INPUT_EXCEL']) / ng.ten, dl)
         cau_hinh['da_lam'] = {'file': ng.ten, 'sheet': dl.sheet}
@@ -312,13 +313,8 @@ def keo_pdf(kho, goc, can):
     nhat_ky_may.info('xuất kèm hồ sơ: đặt %s tệp (%s MB) vào vùng tạm, %s tệp không còn trong kho', len(can) - thieu, tong // (1024 * 1024), thieu)
 
 
-def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None):
-    """Dựng cây data/ của Bước 5 dưới thư mục `goc` cho phiên `po` — hoặc DANH SÁCH phiên (báo cáo gom: mỗi phiên bảng `bang`, Bước 5
-    ghi báo cáo vào bao_cao_ocr/ của địa bàn) → {'dot': thư mục phiên (đầu tiên), 'bao_cao' / 'log': nơi Bước 5 ghi báo cáo / file kiểm,
-    'so_dong': số dòng bảng rà soát, 'so_ho_so': số JSON hồ sơ}. Thiếu thứ Bước 5 bắt buộc có → KhongChayDuoc (câu cho người dùng).
-    `kho` (kho tệp — chỉ truyền khi việc xuất kèm hồ sơ GCN/GT): đặt thêm PDF của hồ sơ có dòng Đã kiểm vào ho_so/ của từng phiên."""
-    cfg, ban_giao, _ = SS.loi()
-    cac_po = list(po) if isinstance(po, (list, tuple)) else [po]
+def bang_cac_phien(phien, cac_po, bang):
+    """{id phiên: bản ghi của bảng `bang`}; phiên chưa có tổng kết Bước 4 / chưa có bảng đó → KhongChayDuoc (câu cho người dùng)."""
     gom = len(cac_po) > 1
     bang_cua = {}
     for p in cac_po:
@@ -329,6 +325,18 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None):
         if not bang_cua[p.id]:
             raise KhongChayDuoc(f'{ten} chưa có bảng rà soát {bang} trên máy chủ — bỏ thôn đó khỏi báo cáo gom.' if gom else
                                 'Phiên này chưa có bảng rà soát đó trên máy chủ.')
+    return bang_cua
+
+
+def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None):
+    """Dựng cây data/ của Bước 5 dưới thư mục `goc` cho phiên `po` — hoặc DANH SÁCH phiên (báo cáo gom: mỗi phiên bảng `bang`, Bước 5
+    ghi báo cáo vào bao_cao_ocr/ của địa bàn) → {'dot': thư mục phiên (đầu tiên), 'bao_cao' / 'log': nơi Bước 5 ghi báo cáo / file kiểm,
+    'so_dong': số dòng bảng rà soát, 'so_ho_so': số JSON hồ sơ}. Thiếu thứ Bước 5 bắt buộc có → KhongChayDuoc (câu cho người dùng).
+    `kho` (kho tệp — chỉ truyền khi việc xuất kèm hồ sơ GCN/GT): đặt thêm PDF của hồ sơ có dòng Đã kiểm vào ho_so/ của từng phiên."""
+    cfg, ban_giao, _ = SS.loi()
+    cac_po = list(po) if isinstance(po, (list, tuple)) else [po]
+    gom = len(cac_po) > 1
+    bang_cua = bang_cac_phien(phien, cac_po, bang)
     # --- cấu hình địa bàn + hai sổ
     dd = dung_dia_ban(phien, goc, dia_ban)
     so_truoc = TD.dung_file(phien, dia_ban.id, Path(dd['THEO_DOI_PATH']))      # None: địa bàn chưa có sổ theo dõi trong CSDL

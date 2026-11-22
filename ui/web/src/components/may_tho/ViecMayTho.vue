@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Bảng "Việc ở máy thợ" của một địa bàn trên máy chủ trung tâm: các việc thuộc `loai` (mới nhất trước), trạng thái + tiến độ, Hủy việc đang
-// mở, xem nhật ký. Có việc đang mở thì hỏi lại mỗi 3 giây, không thì mỗi 20 giây (người khác xếp việc). `lanNap` đổi (trang vừa xếp việc)
-// → đọc lại ngay. Phát `xong` khi một việc đang theo dõi vừa kết thúc ở trạng thái xong — trang đọc lại dữ liệu của nó; phát `ds` (danh
+// mở, xem nhật ký. Danh sách theo api/hang-viec.ts (chung với thanh bên: áp sự kiện của máy chủ, đứt luồng thì hỏi định kỳ). `lanNap` đổi
+// (trang vừa xếp việc) → đọc lại ngay. Phát `xong` khi một việc đang theo dõi vừa kết thúc ở trạng thái xong — trang đọc lại dữ liệu của nó; phát `ds` (danh
 // sách việc vừa đọc) sau mỗi lượt đọc — trang dựng khung kết quả lần chạy gần nhất từ đó.
 // 17/11/2026 — nút Nhật ký mở hộp có LogView.vue (như khối Log của trang trên máy: Chỉ cảnh báo & lỗi, ⬇ Tải log): việc máy thợ (hay máy
 // chủ — Bước 1) đang làm thì xem nhật ký chạy trực tiếp (gửi dần — nhat-ky-viec.ts, hỏi lại mỗi NHIP_HOI_MS khi hộp mở, chỉ lấy phần
@@ -9,13 +9,14 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
+import { theoDoiHangViec } from '../../api/hang-viec'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import LogView from '../chung/LogView.vue'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
-import { cauTrangThai, coNhatKy, dangMo, dsViec, huyViec, luuNhatKy, moTa, NHIP_HOI_MS, type ViecTho } from './may-tho'
+import { cauTrangThai, coNhatKy, dangMo, huyViec, luuNhatKy, moTa, type ViecTho } from './may-tho'
 import { useNhatKyViec } from './nhat-ky-viec'
 
 const props = withDefaults(defineProps<{ diaBanId: number; loai: string[]; lanNap?: number; tieuDe?: string; trong?: string }>(),
@@ -28,47 +29,43 @@ const loi = ref('')
 const nhatKy = ref<ViecTho | null>(null)
 const moNhatKy = computed({ get: () => !!nhatKy.value, set: (x: boolean) => { if (!x) nhatKy.value = null } })
 
-let hen: ReturnType<typeof setTimeout> | null = null
-let luot = 0
+/** Đọc 100 việc mới nhất của địa bàn, giữ tối đa 30 việc thuộc `loai`. */
+const GIOI_HAN = 100
+let theo: ReturnType<typeof theoDoiHangViec> | null = null
 const dangMoTruoc = new Set<number>()
-async function nap() {
-  const l = ++luot
-  if (hen) clearTimeout(hen)
-  try {
-    const moi = await dsViec(props.diaBanId, props.loai)
-    if (l !== luot) return
-    for (const v of moi) {
-      if (dangMoTruoc.has(v.id) && !dangMo(v)) {
-        dangMoTruoc.delete(v.id)
-        if (v.trang_thai === 'xong') emit('xong', v)
-      }
-      if (dangMo(v)) dangMoTruoc.add(v.id)
+function nhan(tatCa: ViecTho[]) {
+  const moi = tatCa.filter(v => props.loai.includes(v.loai)).slice(0, 30)
+  for (const v of moi) {
+    if (dangMoTruoc.has(v.id) && !dangMo(v)) {
+      dangMoTruoc.delete(v.id)
+      if (v.trang_thai === 'xong') emit('xong', v)
     }
-    ds.value = moi
-    loi.value = ''
-    emit('ds', moi)
-  } catch (e) {
-    if (l !== luot) return
-    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách việc.'
-  } finally {
-    if (l === luot) {
-      dangTai.value = false
-      hen = setTimeout(() => { void nap() }, ds.value.some(dangMo) ? NHIP_HOI_MS : 20_000)
-    }
+    if (dangMo(v)) dangMoTruoc.add(v.id)
   }
+  ds.value = moi
+  loi.value = ''
+  dangTai.value = false
+  emit('ds', moi)
 }
-watch(() => [props.diaBanId, props.loai.join(','), props.lanNap], (m, c) => {
-  if (c && m[0] !== c[0]) {
+const nap = async () => { await theo?.docLai() }
+watch(() => props.diaBanId, (id, cu) => {
+  if (cu !== undefined) {
     ds.value = []
     dangMoTruoc.clear()
     dangTai.value = true
   }
-  void nap()
+  const bo = theo
+  theo = theoDoiHangViec(id, {
+    gioiHan: GIOI_HAN, nhan,
+    loi: e => {
+      loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách việc.'
+      dangTai.value = false
+    },
+  })
+  bo?.dung()
 }, { immediate: true })
-onBeforeUnmount(() => {
-  luot++
-  if (hen) clearTimeout(hen)
-})
+watch(() => [props.loai.join(','), props.lanNap], () => { void nap() })
+onBeforeUnmount(() => theo?.dung())
 
 const huy = useHanhDong(async (v: ViecTho) => {
   await huyViec(v.id)

@@ -526,11 +526,9 @@ def _so(v):
     return int(s) if s.isdigit() else s
 
 
-def _mot_gia_tri(ws, hm, cot):
-    """Giá trị duy nhất của cột trong sổ (Xã 2 cấp — sổ Cẩm Lý một giá trị cho mọi dòng) cho dòng thêm mới; nhiều giá trị → ''."""
-    if cot not in hm:
-        return ''
-    gt = {_s(ws.cell(r, hm[cot]).value) for r in range(2, ws.max_row + 1)} - {''}
+def _mot_gia_tri(so, cot):
+    """Giá trị duy nhất của cột trong sheet THEO DÕI (Xã 2 cấp — sổ Cẩm Lý một giá trị cho mọi dòng) cho dòng thêm mới; nhiều giá trị → ''."""
+    gt = {_s(v) for v in so.cac_gia_tri(cot)} - {''}
     return gt.pop() if len(gt) == 1 else ''
 
 
@@ -564,12 +562,12 @@ def _ghi_chu_them(ma, phien, t, cung_ten):
     return s
 
 
-def _ghi_chu_lech(ws, hm, r, ma, t):
+def _ghi_chu_lech(so, tab, k, ma, t):
     """Ghi chú khi hồ sơ GCN/GT khớp một thửa đã có trong sổ nhưng chủ / diện tích khác sổ ('' khi không khác hoặc dòng do hồ sơ thêm)."""
-    if _s(ws.cell(r, hm['Sheet nguồn']).value) == SHEET_OCR:
+    if _s(so.doc(tab, k, 'Sheet nguồn')) == SHEET_OCR:
         return ''
-    chu_so = _s(ws.cell(r, hm['Thông tin chủ']).value)
-    dt_so = ws.cell(r, hm['Diện tích']).value
+    chu_so = _s(so.doc(tab, k, 'Thông tin chủ'))
+    dt_so = so.doc(tab, k, 'Diện tích')
     lech = []
     if chu_so and t.get('chu') and config.khong_dau(chu_so) not in {config.khong_dau(x) for x in t['chu']}:
         lech.append(f'sổ ghi chủ {chu_so}')
@@ -578,6 +576,159 @@ def _ghi_chu_lech(ws, hm, r, ma, t):
     if not lech:
         return ''
     return f'GCN {ma}: chủ {", ".join(t.get("chu") or []) or "?"}, {_m2(t.get("dien_tich"))} — khác sổ ({"; ".join(lech)}).'
+
+
+class SoXlsx:
+    """Sổ .xlsx đã nạp (mo_so) cho danh_dau: đọc / ghi từng ô theo (sheet, Mã tờ-thửa, cột). Cùng giao tiếp với SoDong."""
+
+    def __init__(self, wb, ws, hm, row_of):
+        self.wb, self.tab = wb, {TRACKER_SHEET: (ws, hm, row_of)}
+        if OCR_SHEET in wb.sheetnames:          # sheet riêng của thửa từ hồ sơ OCR (06/11/2026)
+            self.tab[OCR_SHEET] = (wb[OCR_SHEET], *_doc_tab(wb[OCR_SHEET]))
+
+    def tab_cua(self, k):
+        """Sheet đang có thửa k (THEO DÕI trước HỒ SƠ OCR) hoặc None."""
+        return next((t for t in CAC_SHEET_THUA if t in self.tab and k in self.tab[t][2]), None)
+
+    def cac_khoa(self):
+        """Mã tờ-thửa của sheet THEO DÕI, theo thứ tự trong sổ."""
+        return self.tab[TRACKER_SHEET][2]
+
+    def cac_gia_tri(self, cot):
+        """Mọi ô của một cột của sheet THEO DÕI (không có cột → rỗng)."""
+        ws, hm, _ = self.tab[TRACKER_SHEET]
+        return [ws.cell(r, hm[cot]).value for r in range(2, ws.max_row + 1)] if cot in hm else []
+
+    def co_cot(self, tab, cot):
+        return cot in self.tab[tab][1]
+
+    def doc(self, tab, k, cot):
+        ws, hm, row_of = self.tab[tab]
+        return ws.cell(row_of[k], hm[cot]).value
+
+    def ghi(self, tab, k, cot, v):
+        ws, hm, row_of = self.tab[tab]
+        dat_o(ws, hm, row_of[k], cot, v)
+
+    def them(self, k, gia_tri):
+        """Thêm thửa k vào cuối sheet HỒ SƠ OCR (chưa có sheet thì tạo)."""
+        if OCR_SHEET not in self.tab:
+            ws = self.wb.create_sheet(OCR_SHEET, self.wb.sheetnames.index(TRACKER_SHEET) + 1)
+            _ghi_tab(ws, pd.DataFrame(columns=ALL_COLUMNS))
+            self.tab[OCR_SHEET] = (ws, *_doc_tab(ws))
+        ws, hm, row_of = self.tab[OCR_SHEET]
+        stt = max([int(v) for rr in row_of.values() if str(v := ws.cell(rr, hm['STT']).value or '').isdigit()] or [0]) + 1
+        _them_dong(ws, hm, row_of, k, {'STT': stt, **gia_tri})
+
+
+class SoDong:
+    """Sổ ở dạng dòng trong bộ nhớ cho danh_dau — máy chủ trung tâm đọc thẳng từ CSDL, không qua file (22/11/2026). theo_tab: {sheet:
+    {Mã tờ-thửa: {cột: chữ}}}, theo thứ tự trong sổ; không bị sửa. Kết quả: `doi` {sheet: {Mã tờ-thửa: {cột: chữ mới}}} của dòng đã có,
+    `moi` {Mã tờ-thửa: dòng} của thửa thêm vào HỒ SƠ OCR — giá trị ở đúng dạng chữ như đọc lại từ file (chuan_so)."""
+
+    def __init__(self, theo_tab):
+        self.goc = {t: {chuan_so(k): d for k, d in theo_tab.get(t, {}).items()} for t in CAC_SHEET_THUA}
+        self.doi, self.moi = {t: {} for t in CAC_SHEET_THUA}, {}
+
+    def tab_cua(self, k):
+        return next((t for t in CAC_SHEET_THUA if k in self.goc[t]), OCR_SHEET if k in self.moi else None)
+
+    def cac_khoa(self):
+        return self.goc[TRACKER_SHEET]
+
+    def cac_gia_tri(self, cot):
+        return [d.get(cot) for d in self.goc[TRACKER_SHEET].values()]
+
+    def co_cot(self, tab, cot):
+        return cot in ALL_COLUMNS
+
+    def doc(self, tab, k, cot):
+        if k in self.goc[tab]:
+            return self.doi[tab].get(k, {}).get(cot, self.goc[tab][k].get(cot))
+        return self.moi[k].get(cot)
+
+    def ghi(self, tab, k, cot, v):
+        (self.doi[tab].setdefault(k, {}) if k in self.goc[tab] else self.moi[k])[cot] = chuan_so(v)
+
+    def them(self, k, gia_tri):
+        self.moi[k] = {c: chuan_so(v) for c, v in gia_tri.items() if v not in (None, '')}
+
+
+def _cung_ten(so):
+    """Tên chủ (không dấu) → [(Mã tờ-thửa, diện tích, xã 3 cấp không dấu)] của sheet THEO DÕI, cho Ghi chú dòng thêm."""
+    ra = defaultdict(list)
+    cot_ten = [c for c in ('Thông tin chủ', 'Chủ sử dụng xác minh') if so.co_cot(TRACKER_SHEET, c)]
+    co_xa = so.co_cot(TRACKER_SHEET, 'Xã 3 cấp')
+    for k in so.cac_khoa():
+        xa3 = config.khong_dau(_s(so.doc(TRACKER_SHEET, k, 'Xã 3 cấp'))) if co_xa else ''
+        for c in cot_ten:
+            if ten := _s(so.doc(TRACKER_SHEET, k, c)):
+                ra[config.khong_dau(ten)].append((k, so.doc(TRACKER_SHEET, k, 'Diện tích'), xa3))
+    return ra
+
+
+def danh_dau(so, cap_nhat, loai='gcn', thua=None, tep=None):
+    """Quy tắc đánh dấu sổ của Bước 5 (tham số và kết quả: danh_dau_da_thu) trên sổ dạng bất kỳ: SoXlsx (file) hay SoDong (dòng trong
+    bộ nhớ). → (kết quả, có ô nào được ghi không)."""
+    cot_da_thu, cot_ma, cot_phien = COT_HO_SO[loai]
+    kq = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': [], 'them': [], 'ghi_chu': []}
+    sua = False
+    thua_k = {chuan_so(k): v for k, v in (thua or {}).items()} if loai == 'gcn' else {}
+    tep_k = {chuan_so(k): v for k, v in (tep or {}).items()}
+    cung_ten = None                   # đọc tên chủ của cả sổ: chỉ khi có thửa phải thêm
+    for k, (ma, phien) in cap_nhat.items():
+        k, ma, phien = chuan_so(k), _s(ma), _s(phien)
+        t = thua_k.get(k)
+        tab = so.tab_cua(k)
+        if tab is None and t:         # hồ sơ GCN/GT của thửa không có trong bảng phân loại Bước 1 → thêm dòng vào OCR_SHEET (06/11/2026)
+            if cung_ten is None:
+                cung_ten, xa2 = _cung_ten(so), _mot_gia_tri(so, 'Xã 2 cấp')
+            xa = config.khong_dau(t.get('xa_cu') or '')       # cùng tên nhưng ở xã cũ khác: thường là người khác, không kể
+            ten = {x: [d[:2] for d in cung_ten.get(config.khong_dau(x), []) if d[0] != k and (not xa or f' {xa} ' in f' {d[2]} ')]
+                   for x in t.get('chu') or []}
+            so.them(k, {
+                'Mã tờ-thửa': k, 'Xã 2 cấp': xa2, 'Xã 3 cấp': f'Xã {t["xa_cu"]}' if t.get('xa_cu') else '',
+                'Số tờ bản đồ': _so(t.get('V')), 'Số thứ tự thửa đất': _so(t.get('W')), 'Số tờ bản đồ (3 cấp)': _so(t.get('T')),
+                'Số thứ tự thửa đất (3 cấp)': _so(t.get('U')), 'Mã loại đất': _s(t.get('ma_loai')),
+                'Diện tích': _so_m2(t.get('dien_tich')), 'Địa chỉ thửa đất chi tiết': _s(t.get('dia_chi')), 'Sheet nguồn': SHEET_OCR,
+                **DEFAULTS, 'Tình trạng cấp GCN': 'Đã cấp', cot_da_thu: cot_da_thu, cot_ma: ma, cot_phien: phien,
+                **_o_tep(loai, tep_k.get(k)), 'Ghi chú': _ghi_chu_them(ma, phien, t, {x: d for x, d in ten.items() if d})})
+            kq['them'].append(k)
+            sua = True
+            continue
+        if tab is None:
+            kq['khong_co'].append(k)
+            continue
+        if t and (lech := _ghi_chu_lech(so, tab, k, ma, t)) and f'GCN {ma}:' not in _s(so.doc(tab, k, 'Ghi chú')):
+            cu = _s(so.doc(tab, k, 'Ghi chú'))
+            so.ghi(tab, k, 'Ghi chú', f'{cu}; {lech}' if cu else lech)
+            kq['ghi_chu'].append(k)
+            sua = True
+        da_thu = _s(so.doc(tab, k, cot_da_thu))
+        ma_so = _s(so.doc(tab, k, cot_ma))
+        if da_thu == 'Không áp dụng':
+            kq['khong_ap_dung'].append(k)
+        elif da_thu in ('', 'Chưa'):
+            so.ghi(tab, k, cot_da_thu, cot_da_thu)
+            kq['danh_dau'].append(k)
+            sua = True
+        else:
+            kq['da_co'].append(k)
+        if ma and not ma_so:
+            so.ghi(tab, k, cot_ma, ma)
+            ma_so = ma
+            sua = True
+        elif ma and ma_so != ma:
+            kq['xung_dot'].append((k, ma_so, ma))
+        if ma and ma_so == ma and phien and _s(so.doc(tab, k, cot_phien)) != phien:
+            so.ghi(tab, k, cot_phien, phien)
+            sua = True
+        if ma and ma_so == ma:                  # tên file + Đã thu CCCD theo file của hồ sơ, chỉ điền ô trống (ô "Chưa" của Đã thu CCCD)
+            for c, v in _o_tep(loai, tep_k.get(k)).items():
+                if so.co_cot(tab, c) and _s(so.doc(tab, k, c)) in (('', 'Chưa') if c == DA_THU_CCCD else ('',)):
+                    so.ghi(tab, k, c, v)
+                    sua = True
+    return kq, sua
 
 
 def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None, tep=None):
@@ -595,7 +746,6 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
     trước) điền "Tên file GCN" / "Tên file CCCD" vào ô trống (_o_tep); hồ sơ GCN/GT có file GT thì "Đã thu CCCD" trống / "Chưa" →
     "Đã thu CCCD" (hồ sơ -GT.pdf là CCCD của người trên GCN). Không đụng cột khác.
     → {'danh_dau', 'da_co', 'khong_co', 'khong_ap_dung', 'them', 'ghi_chu': [khóa], 'xung_dot': [(khóa, mã trong sổ, mã OCR)]}."""
-    cot_da_thu, cot_ma, cot_phien = COT_HO_SO[loai]
     for lan in range(lan_thu):
         wb, ws, hm, row_of, dau = mo_so(path)
         thieu = [c for c in COT_HO_SO[loai] if c not in hm]
@@ -603,78 +753,7 @@ def danh_dau_da_thu(path, cap_nhat, backup_dir, lan_thu=3, loai='gcn', thua=None
             wb.close()
             raise SoCauTrucCu(f'Sổ theo dõi còn cấu trúc cũ (chưa có cột {", ".join(thieu)}) — chạy Bước 2 một lần để chuyển sổ sang '
                               'cấu trúc mới rồi chạy lại Bước 5')
-        kq = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': [], 'them': [], 'ghi_chu': []}
-        sua = False
-        thua_k = {chuan_so(k): v for k, v in (thua or {}).items()} if loai == 'gcn' else {}
-        tep_k = {chuan_so(k): v for k, v in (tep or {}).items()}
-        cung_ten = defaultdict(list)     # tên chủ (không dấu) → [(Mã tờ-thửa, diện tích, xã 3 cấp không dấu)] của sổ, cho Ghi chú dòng thêm
-        if thua_k:
-            for kk, rr in row_of.items():
-                xa3 = config.khong_dau(_s(ws.cell(rr, hm['Xã 3 cấp']).value)) if 'Xã 3 cấp' in hm else ''
-                for c in ('Thông tin chủ', 'Chủ sử dụng xác minh'):
-                    if c in hm and _s(ws.cell(rr, hm[c]).value):
-                        cung_ten[config.khong_dau(_s(ws.cell(rr, hm[c]).value))].append((kk, ws.cell(rr, hm['Diện tích']).value, xa3))
-            xa2 = _mot_gia_tri(ws, hm, 'Xã 2 cấp')
-        ws_o = wb[OCR_SHEET] if OCR_SHEET in wb.sheetnames else None          # sheet riêng của thửa từ hồ sơ OCR (06/11/2026)
-        hm_o, row_o = _doc_tab(ws_o) if ws_o is not None else ({}, {})
-        for k, (ma, phien) in cap_nhat.items():
-            k, ma, phien = chuan_so(k), _s(ma), _s(phien)
-            t = thua_k.get(k)
-            if k in row_of:
-                w_, h_, r = ws, hm, row_of[k]
-            elif k in row_o:
-                w_, h_, r = ws_o, hm_o, row_o[k]
-            elif t:                   # hồ sơ GCN/GT của thửa không có trong bảng phân loại Bước 1 → thêm dòng vào OCR_SHEET (06/11/2026)
-                if ws_o is None:
-                    ws_o = wb.create_sheet(OCR_SHEET, wb.sheetnames.index(TRACKER_SHEET) + 1)
-                    _ghi_tab(ws_o, pd.DataFrame(columns=ALL_COLUMNS))
-                    hm_o, row_o = _doc_tab(ws_o)
-                stt = max([int(v) for rr in row_o.values() if str(v := ws_o.cell(rr, hm_o['STT']).value or '').isdigit()] or [0]) + 1
-                xa = config.khong_dau(t.get('xa_cu') or '')       # cùng tên nhưng ở xã cũ khác: thường là người khác, không kể
-                ten = {x: [d[:2] for d in cung_ten.get(config.khong_dau(x), []) if d[0] != k and (not xa or f' {xa} ' in f' {d[2]} ')]
-                       for x in t.get('chu') or []}
-                _them_dong(ws_o, hm_o, row_o, k, {
-                    'STT': stt, 'Mã tờ-thửa': k, 'Xã 2 cấp': xa2, 'Xã 3 cấp': f'Xã {t["xa_cu"]}' if t.get('xa_cu') else '',
-                    'Số tờ bản đồ': _so(t.get('V')), 'Số thứ tự thửa đất': _so(t.get('W')), 'Số tờ bản đồ (3 cấp)': _so(t.get('T')),
-                    'Số thứ tự thửa đất (3 cấp)': _so(t.get('U')), 'Mã loại đất': _s(t.get('ma_loai')),
-                    'Diện tích': _so_m2(t.get('dien_tich')), 'Địa chỉ thửa đất chi tiết': _s(t.get('dia_chi')), 'Sheet nguồn': SHEET_OCR,
-                    **DEFAULTS, 'Tình trạng cấp GCN': 'Đã cấp', cot_da_thu: cot_da_thu, cot_ma: ma, cot_phien: phien,
-                    **_o_tep(loai, tep_k.get(k)), 'Ghi chú': _ghi_chu_them(ma, phien, t, {x: d for x, d in ten.items() if d})})
-                kq['them'].append(k)
-                sua = True
-                continue
-            else:
-                kq['khong_co'].append(k)
-                continue
-            if t and (lech := _ghi_chu_lech(w_, h_, r, ma, t)) and f'GCN {ma}:' not in _s(w_.cell(r, h_['Ghi chú']).value):
-                cu = _s(w_.cell(r, h_['Ghi chú']).value)
-                dat_o(w_, h_, r, 'Ghi chú', f'{cu}; {lech}' if cu else lech)
-                kq['ghi_chu'].append(k)
-                sua = True
-            da_thu = _s(w_.cell(r, h_[cot_da_thu]).value)
-            ma_so = _s(w_.cell(r, h_[cot_ma]).value)
-            if da_thu == 'Không áp dụng':
-                kq['khong_ap_dung'].append(k)
-            elif da_thu in ('', 'Chưa'):
-                dat_o(w_, h_, r, cot_da_thu, cot_da_thu)
-                kq['danh_dau'].append(k)
-                sua = True
-            else:
-                kq['da_co'].append(k)
-            if ma and not ma_so:
-                dat_o(w_, h_, r, cot_ma, ma)
-                ma_so = ma
-                sua = True
-            elif ma and ma_so != ma:
-                kq['xung_dot'].append((k, ma_so, ma))
-            if ma and ma_so == ma and phien and _s(w_.cell(r, h_[cot_phien]).value) != phien:
-                dat_o(w_, h_, r, cot_phien, phien)
-                sua = True
-            if ma and ma_so == ma:                  # tên file + Đã thu CCCD theo file của hồ sơ, chỉ điền ô trống (ô "Chưa" của Đã thu CCCD)
-                for c, v in _o_tep(loai, tep_k.get(k)).items():
-                    if c in h_ and _s(w_.cell(r, h_[c]).value) in (('', 'Chưa') if c == DA_THU_CCCD else ('',)):
-                        dat_o(w_, h_, r, c, v)
-                        sua = True
+        kq, sua = danh_dau(SoXlsx(wb, ws, hm, row_of), cap_nhat, loai, thua, tep)
         if not sua:
             wb.close()
             return kq
