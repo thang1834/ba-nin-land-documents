@@ -10,6 +10,7 @@ import pytest
 from tests.may_chu_trung_tam.test_bao_cao_drive import CHU, GiaDrive
 from trung_tam import bao_cao_drive as BCD
 from trung_tam import mo_hinh as M
+from trung_tam import muc_luc_drive as ML
 from trung_tam import phan_loai_phu as PLP
 from trung_tam import phan_loai_sheet as PLS
 from trung_tam import tep_dia_ban as TDB
@@ -77,6 +78,14 @@ def drive(app_thu):
     PLS.quen()
 
 
+def test_ten_sheet_theo_so_tdp():
+    xa = 'Danh sách phân loại — Xã S'
+    assert PLS.ten('Xã S', 'p1', {'p1': 'TDP A'}) == PLS.ten('Xã S', 'p1', {'p1': ''}) == xa
+    hai = {'p1': 'TDP A', 'p2': ''}
+    assert [PLS.ten('Xã S', p, hai) for p in ('p1', 'p2', 'p_cu')] == [f'{xa} — TDP A', f'{xa} — p2', f'{xa} — p_cu']
+    assert PLS.ten('Xã S', 'p_cu', {'p1': 'TDP A'}) == PLS.ten('Xã S', 'p_cu', {}) == f'{xa} — p_cu'
+
+
 def _mo(kh, h, db_id, dot):
     return kh.post(f'/api/v1/dia-ban/{db_id}/buoc-1/google-sheet', headers=h, json={'dot': dot})
 
@@ -123,7 +132,7 @@ def test_mo_danh_sach_phan_loai_phu_quy_chu(may_khach, vao, db, kho, drive, phie
     assert r.status_code == 200, r.text
     (id_s, f), = drive.sheet()
     assert r.json() == {'url': BCD.url(id_s)}
-    assert f['name'] == 'Danh sách phân loại — Xã S — phien_a' and f['properties'][PLS.khoa('phien_a')] == str(db.id)
+    assert f['name'] == 'Danh sách phân loại — Xã S' and drive.duong(id_s)[:-1] == [ML.TEN_GOC, 'Xã S', ML.BANG] and f['properties'][PLS.khoa('phien_a')] == str(db.id)
     d = _doc(f['du_lieu'])
     assert d['NN - Có chủ']['12_35']['Tên chủ'] == ('Tên Máy', True) and d['NN - Có chủ']['12_34']['Tên chủ'] == (None, False)
     assert [p['emailAddress'] for p in f['quyen']] == [CHU, 'xem@gmail.com'] and drive.thu == []
