@@ -12,7 +12,7 @@ import { useNhatKyViec } from './nhat-ky-viec'
 
 const props = defineProps<{ viec: ViecTho }>()
 const emit = defineEmits<{ dung: [] }>()
-const CANH_BAO_DUNG = 'Dừng giữa chừng: máy chủ bỏ kết quả của lần chạy này, file của phiên giữ như trước. Bấm ▶ Chạy Bước 1 khi muốn chạy lại.'
+const CANH_BAO_DUNG = 'Dừng giữa chừng: máy chủ bỏ kết quả của lần chạy này, danh sách phân loại giữ như trước. Bấm ▶ Chạy Bước 1 khi muốn chạy lại.'
 
 const { nk, loi } = useNhatKyViec(() => props.viec)
 const bayGio = ref(Date.now())

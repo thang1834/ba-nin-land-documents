@@ -42,8 +42,7 @@ export function moTa(v: ViecTho): string {
     const lo = t.lo && t.so_lo ? ` · lô ${String(t.lo)}/${String(t.so_lo)}` : ''
     return `${loai} — ${dv}${t.loai === 'ddk' || t.loai_ho_so === 'ddk' ? ' (đơn ĐKĐĐ)' : ''}${lo}`
   }
-  if (v.loai === 'buoc_2') return `${loai} · phiên ${String(t.dot ?? '')}`
-  if (v.loai === 'buoc_1') return `${loai} — ${NHAN_KIEU_BUOC_1[String(t.kieu)] ?? t.kieu} · phiên ${String(t.dot ?? '')}`
+  if (v.loai === 'buoc_1') return `${loai} — ${NHAN_KIEU_BUOC_1[String(t.kieu)] ?? t.kieu}${t.tdp ? ` · ${String(t.tdp)}` : ''}`
   if (v.loai === 'doc_ban_do') {
     const dgn = Array.isArray(t.dgn) ? t.dgn.length : 0
     return `${loai} — bộ ${String(t.bo ?? '')}${dgn ? ` · ${dgn} tờ` : ' · mọi tờ'}`
@@ -78,7 +77,7 @@ function cauSo(kq: Record<string, unknown>): string {
     if (so.sua) y.push(`điền ô xã / tờ-thửa 3 cấp ở ${n(so.sua)} dòng`)
     const xd = Number((kq.xung_dot as { tong?: number } | undefined)?.tong ?? 0)
     if (xd) y.push(`${n(xd)} dòng xung đột nguồn`)
-    return ` — ${y.length ? y.join(', ') : 'sổ đã đủ thửa của phiên'}`
+    return ` — ${y.length ? y.join(', ') : 'sổ đã đủ thửa'}`
   }
   return kq.buoc_2 ? ' — đã xếp Bước 2 vào sổ theo dõi' : ''
 }
@@ -92,11 +91,12 @@ export function thoiGian(giay: number): string {
 
 /**
  * Việc của địa bàn thuộc các loại cho trước, mới nhất trước — bản GỌN (?gon=true): `ket_qua` không mang khóa nặng (kế hoạch đổi tên, hai
- * nhật ký, kết quả từng file — tên khóa đã bỏ ở `ket_qua.rut_gon`); cần đủ thì đọc một việc bằng motViec.
+ * nhật ký, kết quả từng file — tên khóa đã bỏ ở `ket_qua.rut_gon`); cần đủ thì đọc một việc bằng motViec. `loai` null: mọi loại. Cần theo
+ * dõi lâu thì dùng api/hang-viec.ts (đọc một lần rồi áp sự kiện), đừng hẹn giờ gọi hàm này.
  */
-export async function dsViec(diaBanId: number, loai: string[]): Promise<ViecTho[]> {
-  const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: 100, gon: true })
-  return ds.filter(v => loai.includes(v.loai)).slice(0, 30)
+export async function dsViec(diaBanId: number, loai: string[] | null, gioiHan = 100): Promise<ViecTho[]> {
+  const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: gioiHan, gon: true })
+  return loai ? ds.filter(v => loai.includes(v.loai)).slice(0, 30) : ds
 }
 export const huyViec = (id: number) => trungTam.post<ViecTho>(`/api/v1/viec/${id}/huy`)
 /** Một việc, `ket_qua` đầy đủ. */
@@ -326,17 +326,17 @@ export function thanBuoc1(t: ThamSoBuoc1) {
  */
 export const xepBuoc1 = (diaBanId: number, t: ThamSoBuoc1, daThayGhiDe?: string) =>
   xep(`/api/v1/dia-ban/${diaBanId}/buoc-1`, daThayGhiDe === undefined ? thanBuoc1(t) : { ...thanBuoc1(t), da_thay_ghi_de: daThayGhiDe })
-/** Một phiên có file Bước 1 trên máy chủ (TDP đọc từ phan_loai.json của phiên; da_co: số các bước đã có kết quả). */
-export interface PhienBuoc1 { ma: string; tdp: string; tdp_suy: boolean; phan_loai: boolean; da_co: number[]; sua_luc: string }
+/** Một danh sách phân loại để làm việc: phiên + TDP máy chủ tự chọn (trung_tam/may_tho.danh_sach_buoc_1); co: đã có kết quả Bước 1. */
+export interface DanhSachBuoc1 { phien: string; tdp: string; co: boolean }
 export interface NguCanhBuoc1 {
-  phien: PhienBuoc1[]; ma_phien_goi_y: string
+  danh_sach: DanhSachBuoc1[]
+  /** Mục của danh_sach trùng tên File TDP mới ('' = không có). */
+  tdp_theo_file: string
   da_lam: { co: boolean; ten: string; sheet: string; so_ma: number; so_thua: number }
-  phien_chon: { ma: string; loi_ma: string; chu_thich: string; co_buoc_1: boolean }
-  tdp: { goi_y: string; lua_chon: string[]; mac_dinh: string }
 }
-/** Mở trang / đổi mã phiên / đổi File TDP mới: phiên Bước 1, câu lỗi mã phiên + dòng "TDP … · Đã có: Bước …", gợi ý Tổ dân phố của phiên. */
-export const nguCanhBuoc1 = (diaBanId: number, ma: string, moi: string) =>
-  trungTam.get<NguCanhBuoc1>(`/api/v1/dia-ban/${diaBanId}/buoc-1/ngu-canh`, { ma, moi })
+/** Mở trang / đổi File TDP mới: danh sách phân loại để làm việc (phiên, TDP), danh sách đã làm của địa bàn. */
+export const nguCanhBuoc1 = (diaBanId: number, moi: string) =>
+  trungTam.get<NguCanhBuoc1>(`/api/v1/dia-ban/${diaBanId}/buoc-1/ngu-canh`, { moi })
 export interface KiemBuoc1 { loi: string; truong: string; canh_bao: string[]; ghi_de: boolean }
 /** Kiểm lựa chọn trước khi bấm chạy: câu lỗi (khóa nút) + cảnh báo (phiên đã có kết quả Bước 1 sẽ bị ghi đè…) — máy chủ dựng câu. */
 export const kiemBuoc1 = (diaBanId: number, t: ThamSoBuoc1) => trungTam.post<KiemBuoc1>(`/api/v1/dia-ban/${diaBanId}/buoc-1/kiem`, thanBuoc1(t))

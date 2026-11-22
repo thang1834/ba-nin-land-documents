@@ -203,11 +203,19 @@ def test_luong_buoc_ke_nhan_viec_thuoc():
     assert commands.viec_thuoc({'argv': ['2_gcn_tracker.py', '--input', 'x']}) == ('excel', 2)
     assert commands.viec_thuoc({'argv': ['xuat_ban_do.py']}) is None and commands.viec_thuoc({'argv': []}) is None
     assert commands.viec_thuoc({}) is None and commands.viec_thuoc(None) is None
-    dots = [('a', {'phan_loai': True, 'ocr': False}), ('b', {'phan_loai': False, 'ocr': True}),
-            ('c', {'phan_loai': True, 'ocr': True}), ('d', {'phan_loai': False, 'ocr': False})]
-    assert [m for m, _ in commands.loc_dot_theo_luong(dots, 'excel')] == ['a', 'c', 'd']
-    assert [m for m, _ in commands.loc_dot_theo_luong(dots, 'ocr')] == ['b', 'c', 'd']
-    assert commands.loc_dot_theo_luong(dots, None) == dots
+
+
+def test_danh_sach_buoc_1():
+    """Phiên Bước 1 trang Chạy bước Excel làm việc (22/11/2026, chung máy cục bộ và máy chủ trung tâm)."""
+    ds = commands.danh_sach_buoc_1
+    assert ds([], 'Cẩm Lý') == [{'phien': 'buoc_1', 'tdp': 'Cẩm Lý', 'co': False}]
+    assert ds([('p2', 'Cẩm Lý'), ('p1', 'CẨM LÝ')], 'Cẩm Lý') == [{'phien': 'p2', 'tdp': 'Cẩm Lý', 'co': True}]       # mới nhất trước
+    assert ds([('p1', '')], 'Cẩm Lý') == [{'phien': 'p1', 'tdp': 'Cẩm Lý', 'co': True}]                              # chưa gắn TDP
+    hai = ds([('p3', 'Dục Quang'), ('p2', 'Bích Động'), ('p1', 'dục quang')], 'Việt Yên')
+    assert [(d['phien'], d['tdp']) for d in hai] == [('p3', 'Dục Quang'), ('p2', 'Bích Động')]
+    assert [d['tdp'] for d in ds([('p1', 'Dục Quang'), ('p1', 'Bích Động')], 'Việt Yên')] == ['Dục Quang']            # một phiên một mục
+    assert commands.tdp_theo_file(hai, 'dau_vao/excel/TDP bích động_2.xlsx') == 'Bích Động'
+    assert commands.tdp_theo_file(hai, 'Tong hop.xlsx') == commands.tdp_theo_file(hai, '') == commands.tdp_theo_file(hai, None) == ''
 
 
 def test_build_argv_stage4_tesseract_off(monkeypatch):
