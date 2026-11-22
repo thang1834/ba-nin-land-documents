@@ -64,9 +64,9 @@ POST /api/v1/dia-ban/{id}/buoc-1               quyền sửa — {kieu?, dot, mo
                                                da_thay_ghi_de?} → 201 việc `buoc_1` (Bước 1 phân loại / tách theo thôn — máy làm việc
                                                của máy chủ chạy ngay, trung_tam/buoc_1.py); phiên đang có việc Bước 1 → 409 da_co; phiên đã có kết quả Bước 1 mà trang chưa cho thấy cảnh báo
                                                (da_thay_ghi_de khác mã phiên) → 409 ghi_de_buoc1 kèm canh_bao
-GET  /api/v1/dia-ban/{id}/buoc-1/ngu-canh?ma=&moi=   quyền xem — mở trang Chạy bước Excel của bản web: phiên Bước 1 trên máy chủ (TDP, bước
-                                               đã có), mã phiên gợi ý, danh sách đã làm của địa bàn; `ma`: câu lỗi mã phiên + dòng "TDP … ·
-                                               Đã có: Bước …"; `moi`: gợi ý ô Tổ dân phố của phiên theo tên file TDP mới
+GET  /api/v1/dia-ban/{id}/buoc-1/ngu-canh?moi=   quyền xem — mở trang Chạy bước Excel của bản web: danh_sach [{phien, tdp, co}] máy chủ
+                                               tự chọn (một mục: dùng luôn; từ hai: trang hỏi ô Tổ dân phố), tdp_theo_file (mục trùng tên
+                                               file TDP mới `moi`), danh sách đã làm của địa bàn
 POST /api/v1/dia-ban/{id}/buoc-1/kiem          quyền xem — thân như buoc-1 → {loi, truong, canh_bao, ghi_de}: kiểm lựa chọn + câu cảnh báo
                                                trước khi chạy (phiên đã có kết quả Bước 1 sẽ bị ghi đè…), không xếp việc
 POST /api/v1/dia-ban/{id}/buoc-0               quyền sửa — {dot, moi, cu?, da_xu_ly?, da_xu_ly_sheet?, da_lam_dia_ban?} → {nhan, ma_thoat, giay,
@@ -579,10 +579,10 @@ async def tai_len_excel(id_: int, ten: str, request: Request, ai: NguoiHienTai =
 
 
 @router.get('/dia-ban/{id_}/buoc-1/ngu-canh')
-def ngu_canh_buoc_1(id_: int, request: Request, ma: str = '', moi: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def ngu_canh_buoc_1(id_: int, request: Request, moi: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     db = _dia_ban(phien, id_)
     kiem_quyen(phien, ai, id_, 'xem')
-    return MT.ngu_canh_buoc_1(phien, request.app.state.kho_tep, db, ma[:200], moi[:600])
+    return MT.ngu_canh_buoc_1(phien, request.app.state.kho_tep, db, moi[:600])
 
 
 @router.post('/dia-ban/{id_}/buoc-1/kiem')
@@ -646,7 +646,7 @@ def _sheet_phan_loai(request, phien, db, dot):
     from trung_tam import tep_dia_ban as TDB
     r = TDB.mot(phien, db.id, PLS.duong(dot))
     if r is None:
-        raise LoiApi(404, 'chua_co_phan_loai', f'Phiên {dot} chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.')
+        raise LoiApi(404, 'chua_co_phan_loai', 'Địa bàn chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.')
     if getattr(request.app.state, 'drive_kho', None) is None:
         raise LoiApi(503, 'chua_co_drive', 'Máy chủ chưa nối Google Drive nên chưa mở được trên Google Sheets — báo quản trị viên.')
     kho, dr = _kho(request), request.app.state.drive_kho()

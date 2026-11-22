@@ -209,20 +209,19 @@ class TestC3ChuGiaoDien:
     """Rà soát C3 (29/10/2026) — chữ trên giao diện / dòng lệnh khớp hành vi, và cảnh báo bảng rà soát cũ sau --phan-tich-lai.
     Dữ liệu đều bịa (địa bàn giả 't/p'), không gọi LibreOffice, Google hay 9router thật.
 
-    T2-106  ô Mã phiên mới mặc định phien_<ngày> (trang Excel); từ 29/10/2026 luồng hồ sơ quét không dùng mã này (phiên ocr_<đơn vị>
-            theo ô Tổ dân phố) — help và tài liệu nói rõ hai luồng không đè nhau (trước: help "không trùng phiên đã có").
+    T2-106  hai luồng không đè kết quả của nhau; từ 22/11/2026 cả hai không có ô mã phiên (Excel: máy tự chọn phiên Bước 1; hồ sơ quét:
+            ocr_<đơn vị>) — tài liệu nói rõ.
     T2-107  cảnh báo Bước 4 Ép chạy lại nói "dời … _cu_ (không xóa)" (trước: "tích Ép chạy lại để xóa kết quả cũ" — trái help ô tích).
     T10-112 HUONG_DAN trỏ quy tắc cột sang câu Hỏi đáp (trước: README trong dau_vao/excel/ — không ai tạo).
     T8-903  --phan-tich-lai tạo ra_soat_moi_<giờ>, bảng cũ không đổi: lệnh in nhắc chọn bảng mới; Bước 5 trên bảng cũ in ⚠.
     """
 
-    # ---------------------------------------------------------------- T2-106: mã phiên mặc định chung hai luồng
-    def test_t2_106_tai_lieu_dat_ma_phien_noi_ro_hai_luong_dung_chung(self):
-        """Câu Hỏi đáp 'Đặt mã phiên thế nào?' (trang Hỏi đáp = HUONG_DAN mục 8) và Hướng dẫn chi tiết mục 4 nói cùng ý: luồng Excel đặt
-        mã phiên, luồng hồ sơ quét không có ô mã phiên (ocr_<đơn vị> theo ô Tổ dân phố)."""
-        tl = _hoi_dap('Đặt mã phiên thế nào?')
-        assert 'không trùng phiên đã có' not in tl
-        assert '`phien_<ngày>`' in tl and '`ocr_<đơn vị>`' in tl and 'không đè kết quả của nhau' in tl, tl
+    # ---------------------------------------------------------------- T2-106: phiên của hai luồng
+    def test_t2_106_tai_lieu_khong_phai_dat_ma_phien(self):
+        """Câu Hỏi đáp 'Có phải đặt mã phiên không?' (trang Hỏi đáp = HUONG_DAN mục 8) và Hướng dẫn chi tiết mục 4 nói cùng ý: luồng Excel
+        máy tự chọn phiên, luồng hồ sơ quét ocr_<đơn vị>."""
+        tl = _hoi_dap('Có phải đặt mã phiên không?')
+        assert '`buoc_1`' in tl and '`ocr_<đơn vị>`' in tl and 'không đè kết quả của nhau' in tl, tl
         assert tl in HD.read_text(encoding='utf-8')
         muc4 = huong_dan.noi_dung('t/p').split('\n## 4. ')[1].split('\n## ')[0]
         assert 'không có ô mã phiên' in muc4 and '`ocr_<tên dạng mã>`' in muc4
