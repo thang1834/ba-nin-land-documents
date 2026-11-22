@@ -684,7 +684,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
 
 **Dòng đơn ĐKĐĐ (hồ sơ chưa có GCN) rà soát khác gì?** Dòng của phiên `ddk_<thôn>`: ảnh là **Đơn ĐKĐĐ** + **CCCD**; ô **C** khóa, tự thành `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` theo tờ / thửa bản đồ địa chính ở **V**/**W** — V hoặc W còn trống thì theo **T**/**U** — và đổi ngay khi gõ (máy không đọc được tờ/thửa → điền T / U hoặc V / W rồi Lưu); tờ / thửa ghi trên đơn đã là bản đồ địa chính nên **V**/**W** chép đúng **T**/**U** (máy ghi ở Bước 4 / Bước 5, form hiện sẵn khi hai ô còn trống; sửa T / U thì V / W đang chép theo đổi cùng); form không có D, E, M, N, O–R, AZ; **AY** là *Loại 5*.
 
-**Xóa dòng thừa (trùng) khỏi bảng rà soát thế nào?** Bấm **🗑** (thùng rác, hàng nút bên phải) → **Xóa dòng này**: dòng bị xóa hẳn khỏi bảng; bảng được sao lưu trước, trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.
+**Xóa dòng thừa (trùng) khỏi bảng rà soát thế nào?** Bấm **🗑** (thùng rác, hàng nút bên phải) → **Xóa dòng này**: dòng bị xóa hẳn khỏi bảng; bảng được sao lưu trước, trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*. Hồ sơ đã OCR lại: xóa hết dòng mới cũng được, lần OCR mới sau không thêm lại (từ 22/11/2026) — nhưng xem dòng cũ: các dòng cũ đều *Loại bỏ* thì hồ sơ không còn dòng nào vào báo cáo.
 
 **Lưu xong thì dòng biến mất khỏi danh sách? Sửa bảng bằng Excel rồi thì sao?** **Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. Sửa bảng bằng Excel xong bấm **↻ Đọc lại** để trang đọc lại bảng; ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm ↻ Đọc lại (người khác sửa bảng không xóa).
 

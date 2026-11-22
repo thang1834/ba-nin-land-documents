@@ -16,6 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from core import paths
+import loi_rust
 from ban_do import hinh_hoc  # scripts/ đã trong sys.path qua core.paths
 
 S1 = paths.load_script('1_process_land_data.py')
@@ -367,6 +368,7 @@ def danh_sach_quy_chu(gd1, cap_nhat=None, tdp_chon='', tu_ban_do=()):
     return sorted(out, key=lambda r: _khoa_sap(r['Mã tờ-thửa']))
 
 
+@loi_rust.chon('khong_dau_gon')
 def khong_dau(s):
     """Chữ thường bỏ dấu (đ → d), khoảng trắng gộp một — so tên chủ khi tìm."""
     s = unicodedata.normalize('NFD', str(s or '').casefold())

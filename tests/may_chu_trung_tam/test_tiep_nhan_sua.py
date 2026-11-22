@@ -2,6 +2,7 @@
 (GCN ↔ GT, dời, đổi nhóm), Chỉnh 4 góc, thay / thêm trang bằng file khi hồ sơ đã Hoàn tất, máy chủ đọc mã bìa (RapidOCR giả) + khoanh
 vùng đọc mã, thu hồi hồ sơ đã chuyển (việc còn chờ / đã OCR / đang OCR), dọn ảnh cũ, chế độ tripod. Ảnh, mã đều là dữ liệu giả."""
 
+import json
 import threading
 import time
 from datetime import timedelta
@@ -13,16 +14,16 @@ from tests.may_chu_trung_tam.test_tiep_nhan import _du, _jpeg, _tao, _trang, dia
 from trung_tam import mo_hinh as M
 from trung_tam import tiep_nhan as TN
 
+from .conftest import HTTP
+
 
 @pytest.fixture
-def goi_y(monkeypatch, app_thu):
+def goi_y(gia_lap, app_thu):
     """RapidOCR giả: doc_ma trả mã đặt sẵn, đếm số lần gọi; bật máy chủ đọc mã bìa (conftest tắt sẵn)."""
-    app_thu.state.doc_ma_bia = True
-    gy = TN.mod('goi_y_ma')
-    goi = []
-    kq = {'ma': 'AB 12345678', 'can_kiem': False, 'ung_vien': ['AB 12345678'], 'ly_do': ''}
-    monkeypatch.setattr(gy, 'doc_ma', lambda anh, *a, **k: goi.append(anh) or dict(kq))
-    return goi, kq
+    if not HTTP:
+        app_thu.state.doc_ma_bia = True
+    gia_lap.dat('doc_ma', ma='AB 12345678', can_kiem=False, ung_vien=['AB 12345678'], ly_do='')
+    return gia_lap.cac_lan('doc_ma'), gia_lap
 
 
 def _hs(kh, h, id_):
@@ -163,6 +164,7 @@ def test_trang_gt_pdf_camscanner_giu_ca_the(may_khach, nv, dia_ban, kho, doc):
     assert TN._la_the(*hien.size) and hien.size[0] > hien.size[1]
 
 
+@pytest.mark.chi_python('giữ lại việc nền (monkeypatch xu_ly_gt_nen) rồi tự chạy sau')
 def test_trang_gt_nen_bo_ket_qua_khi_da_chinh(may_khach, nv, dia_ban, kho, app_thu, monkeypatch):
     """Trang đã được chỉnh góc / xoay (hay bị xóa) trước khi việc nền ghi → không ghi đè."""
     pytest.importorskip('cv2')
@@ -208,7 +210,7 @@ def test_may_chu_tu_do_goc_khi_nhan_trang(may_khach, nv, dia_ban, goi_y, phien):
 
 # ------------------------------------------------------------------------------------------------------------ đọc mã bìa
 def test_may_chu_doc_ma_bia(may_khach, nv, dia_ban, goi_y, app_thu, kho):
-    goi, kq = goi_y
+    goi, gia = goi_y
     hs = _tao(may_khach, nv, dia_ban.id)
     _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0001')
     assert goi == []                                   # trang GT không phải bìa
@@ -218,7 +220,7 @@ def test_may_chu_doc_ma_bia(may_khach, nv, dia_ban, goi_y, app_thu, kho):
     _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0002')
     assert len(goi) == 1                               # trang GCN 2: bìa không đổi
     # đọc không chắc → cần kiểm; kết quả của bìa cũ (bia_rev lệch) bị bỏ
-    kq.update(ma='CD 22222222', can_kiem=True, ly_do='mot_phieu', ung_vien=['CD 22222222', 'CD 22222223'])
+    gia.dat('doc_ma', ma='CD 22222222', can_kiem=True, ly_do='mot_phieu', ung_vien=['CD 22222222', 'CD 22222223'])
     t1 = x['trang'][0]
     may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang', headers=nv, data={'loai': 'GCN', 'thay': str(t1['id']), 'op': 'op-g-0003'},
                    files={'anh': ('b.jpg', _jpeg((90, 90, 90)), 'image/jpeg')})
@@ -233,10 +235,9 @@ def test_may_chu_doc_ma_bia(may_khach, nv, dia_ban, goi_y, app_thu, kho):
     assert x['ma'] == 'EF 33333333' and len(goi) == 2
 
 
-def test_khoanh_vung_doc_ma(may_khach, nv, dia_ban, goi_y, monkeypatch):
-    gy = TN.mod('goi_y_ma')
-    vung = []
-    monkeypatch.setattr(gy, 'doc_ma_vung', lambda anh, v, *a, **k: vung.append(v) or {'ma': 'GH 44444444', 'ung_vien': ['GH 44444444']})
+def test_khoanh_vung_doc_ma(may_khach, nv, dia_ban, goi_y, gia_lap):
+    gia_lap.dat('doc_ma_vung', ma='GH 44444444', ung_vien=['GH 44444444'])
+    vung = gia_lap.cac_lan('doc_ma_vung', json.loads)
     hs = _tao(may_khach, nv, dia_ban.id)
     t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
     duong = f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/doc-vung'
@@ -407,14 +408,27 @@ def test_don_anh_cu(may_khach, nv, dia_ban, phien, kho, goi_y):
 
 
 # ------------------------------------------------------------------------------------------------------------ tripod
-def _cho(dk, giay=5):
+def _cho(dk, giay=10):
     han = time.monotonic() + giay
     while not dk():
         assert time.monotonic() < han, 'quá giờ chờ'
         time.sleep(0.02)
 
 
-def test_tripod_may_chu_khoi_dong_lai_dien_thoai_dang_cho_van_la_may_tripod(may_khach, vao, nv, dia_ban, app_thu):
+def _cho_tripod(app, kh, duong, h, dk, tt):
+    """Chờ máy chủ tới trạng thái tripod cần: trong tiến trình xem thẳng bộ nhớ (dk), HTTP thật hỏi tuyến tóm tắt (khóa tt) — không hỏi
+    qua tuyến ở trong tiến trình vì luồng kia đang dùng chung một kết nối CSDL."""
+    if HTTP:
+        _cho(lambda: kh.get(duong, headers=h).json()[tt])
+    else:
+        _cho(lambda: any(dk(tp) for tp in getattr(app.state, 'tripod', {}).values()))
+
+
+def _cho_lenh(app, kh, duong, h):
+    _cho_tripod(app, kh, duong, h, lambda tp: tp.lenh is not None, 'dang_chup')
+
+
+def test_tripod_may_chu_khoi_dong_lai_dien_thoai_dang_cho_van_la_may_tripod(may_khach, vao, nv, dia_ban, app_thu, khoi_dong_lai):
     """Trạng thái tripod chỉ trong bộ nhớ: máy chủ khởi động lại (đưa bản mới) là mất. Điện thoại đang chờ lệnh hỏi lại → được nhận lại
     làm máy tripod, máy tính chụp được ngay; điện thoại khác của cùng tài khoản hỏi sau → vẫn 409 bi_thay."""
     dt = vao('nv@gmail.com', thiet_bi={'ten': 'Điện thoại giá', 'loai': 'web'})
@@ -422,11 +436,11 @@ def test_tripod_may_chu_khoi_dong_lai_dien_thoai_dang_cho_van_la_may_tripod(may_
     hs = _tao(may_khach, nv, dia_ban.id)
     duong = f'/api/v1/dia-ban/{dia_ban.id}/tripod'
     assert may_khach.post(f'{duong}/bat', headers=dt, json={'rong': 3000, 'cao': 4000, 'kieu': 'khung'}).status_code == 200
-    app_thu.state.tripod = {}                                     # máy chủ khởi động lại
+    khoi_dong_lai()
     kq = {}
     th = threading.Thread(target=lambda: kq.setdefault('l', may_khach.get(f'{duong}/lenh', headers=dt)))
     th.start()
-    _cho(lambda: app_thu.state.tripod and next(iter(app_thu.state.tripod.values())).dang_cho == 1)
+    _cho_tripod(app_thu, may_khach, duong, nv, lambda tp: tp.dang_cho == 1, 'san_sang')
     tt = may_khach.get(duong, headers=nv).json()
     assert tt['san_sang'] and tt['thiet_bi']['ten'] == 'Điện thoại giá'
     assert may_khach.get(f'{duong}/lenh', headers=dt2).json()['ma'] == 'bi_thay'
@@ -458,15 +472,16 @@ def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, ap
         kq['r'] = may_khach.post(f'{duong}/chup', headers=nv, json=than)
 
     luc_doc, lenh_dang = [], {}
-    gy = TN.mod('goi_y_ma')
-    doc_cu = gy.doc_ma
-    gy.doc_ma = lambda anh, *a, **k: luc_doc.append(lenh_dang['l']['xong']) or doc_cu(anh, *a, **k)     # monkeypatch của goi_y hoàn lại
+    if not HTTP:                                       # thứ tự trong máy chủ: chỉ xem được trong tiến trình
+        gy = TN.mod('goi_y_ma')
+        doc_cu = gy.doc_ma
+        gy.doc_ma = lambda anh, *a, **k: luc_doc.append(lenh_dang['l']['xong']) or doc_cu(anh, *a, **k)     # monkeypatch của gia_lap hoàn lại
     for than, loai in (({'ho_so_id': hs['id'], 'loai': 'gcn'}, 'GCN'), ({'ho_so_id': hs['id'], 'loai': 'GT'}, 'GT')):
-        tp = next(iter(app_thu.state.tripod.values()))
         th = threading.Thread(target=chup, args=(than,))
         th.start()
-        _cho(lambda: tp.lenh is not None)
-        lenh_dang['l'] = tp.lenh
+        _cho_lenh(app_thu, may_khach, duong, nv)
+        if not HTTP:
+            lenh_dang['l'] = next(iter(app_thu.state.tripod.values())).lenh
         l = may_khach.get(f'{duong}/lenh', headers=dt).json()['lenh']
         assert l['kieu'] == 'ho_so' and loai in l['nhan']
         r = may_khach.post(f'/api/v1/tripod/lenh/{l["id"]}/anh', headers=dt, data={'kieu': 'anh'},
@@ -480,12 +495,12 @@ def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, ap
                               files={'anh': ('a.jpg', _jpeg(), 'image/jpeg')}).json()['ma'] == 'het_han'
     assert _hs(may_khach, nv, hs['id'])['so_trang'] == {'GCN': 1, 'GT': 1}
     assert len(goi_y[0]) == 1                          # bìa vào bằng tripod cũng được đọc mã
-    assert luc_doc == [True]                           # máy tính được báo ảnh TRƯỚC khi đọc mã bìa (OCR chậm không giữ máy tính chờ)
+    assert HTTP or luc_doc == [True]                   # máy tính được báo ảnh TRƯỚC khi đọc mã bìa (OCR chậm không giữ máy tính chờ)
 
     # điện thoại báo lỗi → máy tính nhận 502 ngay; đơn đang mở: ảnh vào mặt thẻ đã chọn
     th = threading.Thread(target=chup, args=({'ho_so_id': hs['id'], 'loai': 'GT'},))
     th.start()
-    _cho(lambda: tp.lenh is not None)
+    _cho_lenh(app_thu, may_khach, duong, nv)
     l = may_khach.get(f'{duong}/lenh', headers=dt).json()['lenh']
     may_khach.post(f'/api/v1/tripod/lenh/{l["id"]}/loi', headers=dt, json={'loi': 'camera bận'})
     th.join(10)
@@ -493,7 +508,7 @@ def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, ap
     m = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv, json={}).json()
     th = threading.Thread(target=chup, args=({'kieu': 'don', 'don_mo_id': m['id'], 'loai': 'sau'},))
     th.start()
-    _cho(lambda: tp.lenh is not None)
+    _cho_lenh(app_thu, may_khach, duong, nv)
     l = may_khach.get(f'{duong}/lenh', headers=dt).json()['lenh']
     assert l['kieu'] == 'don' and l['nhan'] == 'CCCD mặt sau'
     may_khach.post(f'/api/v1/tripod/lenh/{l["id"]}/anh', headers=dt, files={'anh': ('a.jpg', _jpeg(), 'image/jpeg')})

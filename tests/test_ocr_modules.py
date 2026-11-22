@@ -948,6 +948,33 @@ def test_sap_xep_cay_de_quy(tmp_path):
     assert ingest.tim_json_ho_so(tmp_path / 'khong_co') == []
 
 
+def test_write_report_chep_kieu_dong_mau(tmp_path):
+    """22/11/2026: kiểu dòng mẫu chép bằng chỉ số `_style` (nhanh) phải ra đúng như chép từng phần phông / viền / căn lề / nền / dạng số —
+    ở BIEU 01 lẫn sheet "Chưa đạt chuẩn"; bảo vệ ô, kiểu đặt tên, quotePrefix của dòng mẫu không chép xuống, kiểu hai dòng không dính nhau."""
+    from openpyxl.styles import Protection
+    wb = openpyxl.load_workbook(config.EXCEL_OCR_TEMPLATE)
+    ws = wb['BIEU 01']
+    ws['H5'].style = 'Good'
+    ws['G5'].protection = Protection(locked=False, hidden=True)
+    ws['F5']._style.quotePrefix = 1
+    ws['S5'].number_format = '#,##0.000'
+    mau = tmp_path / 'mau.xlsx'
+    wb.save(mau)
+    chua = _dong_bao_cao(_ly_do_chua_dat='Chưa kiểm')
+    path, _ = excel_report.write_report(mau, [_dong_bao_cao(), _dong_bao_cao(D='')], tmp_path / 'bc' / 'BaoCao_kieu.xlsx', 'test', {'bo_qua': []}, [chua])
+    goc = openpyxl.load_workbook(mau)['BIEU 01']
+    ra = openpyxl.load_workbook(path)
+    ghi = {'A', 'B', *(k for k in excel_report._gia_tri_dong(chua) if chua.get(k, '') != '')}       # cột nhập tự đặt dạng số
+    for ten, dong in (('BIEU 01', 5), (excel_report.SHEET_CHUA_DAT, 5), ('BIEU 01', 6)):
+        for o in goc[5]:
+            x = ra[ten].cell(dong, o.column)
+            assert all(repr(getattr(x, k)) == repr(getattr(o, k)) for k in ('font', 'border', 'alignment')), x.coordinate
+            assert repr(x.fill) == repr(o.fill if dong == 5 else excel_report.YELLOW), x.coordinate            # dòng 6 thiếu D: tô vàng
+            assert o.column_letter in ghi or x.number_format == o.number_format, x.coordinate
+            assert repr(x.protection) == repr(Protection()) and not x._style.quotePrefix and not x._style.xfId, x.coordinate
+    assert ra['BIEU 01']['S5'].number_format == '#,##0.000' and ra['BIEU 01']['H5'].fill.fgColor.rgb == goc['H5'].fill.fgColor.rgb
+
+
 def test_write_report_tach_chua_dat(tmp_path):
     """--tach-chua-dat: BIEU 01 chỉ có dòng đạt chuẩn; dòng chưa đạt sang sheet riêng cùng cột + cột lý do."""
     dat = _dong_bao_cao(_ly_do_chua_dat='')

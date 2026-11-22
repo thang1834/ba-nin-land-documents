@@ -13,6 +13,8 @@ import re
 import threading
 from pathlib import Path
 
+import loi_rust
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # Khóa API lưu lâu dài trên máy này: .secrets/khoa_api.env (mỗi dòng TEN=giá_trị; .gitignore đã loại thư mục này).
@@ -97,6 +99,7 @@ THU_MUC_DAU_VAO = ('excel', 'ho_so_quet', 'ban_do', 'bieu_mau_da_ky')
 _TEN_KHONG_DIA_BAN = {'templates', 'chuan'}
 
 
+@loi_rust.chon('chuan_hoa_ten')
 def chuan_hoa_ten(s):
     """Tên thư mục địa bàn: bỏ dấu, chữ thường, ký tự khác chữ/số thành '_' ("Việt Yên" → "viet_yen")."""
     import re
@@ -151,6 +154,7 @@ def nfc_o(v):
     return nfc(v) if isinstance(v, str) else v
 
 
+@loi_rust.chon('khong_dau')
 def khong_dau(s):
     """Khóa tìm kiếm không dấu: chữ thường, tách dấu tổ hợp rồi bỏ, đ → d — gõ có dấu hay không, dấu gộp hay dấu rời đều khớp
     ('Phạm Văn Sắc' dạng NFD, 'pham van sac' → cùng một khóa)."""
@@ -159,6 +163,7 @@ def khong_dau(s):
     return ''.join(c for c in s if unicodedata.category(c) != 'Mn').replace('đ', 'd')
 
 
+@loi_rust.chon('chuan_tdp')
 def chuan_tdp(ten):
     """Khóa so sánh tên tổ dân phố (và tên gõ tay khác: bộ bản đồ, tên sheet): NFC, gộp khoảng trắng, không phân biệt hoa/thường
     ('TDP BÍCH ĐỘNG' ≡ 'Bích Động' dạng NFD)."""
@@ -166,6 +171,7 @@ def chuan_tdp(ten):
     return re.sub(r'\s+', ' ', nfc(ten)).casefold()
 
 
+@loi_rust.chon('tdp_tu_ten_file')
 def tdp_tu_ten_file(ten):
     """Tên tổ dân phố suy từ tên file Excel TDP: 'TDP Bích Động 2026_2027_1.xlsx' → 'Bích Động', 'TDP Dục Quang (1).xlsx' →
     'Dục Quang', 'Thôn Trung_2.xlsx' → 'Trung'. Chỉ bỏ hậu tố bản sao `_N` / `(N)` / năm; số cách bằng dấu cách là một phần
@@ -409,6 +415,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
 _KY_TU_CAM_MA_PHIEN = '/\\:*?"<>|'
 
 
+@loi_rust.chon('loi_ma_phien')
 def loi_ma_phien(ma_dot):
     """'' khi mã phiên dùng được làm MỘT tên thư mục dưới dot/; ngược lại câu lỗi (rà soát T8-105, 29/10/2026): mã rỗng (trỏ vào chính
     dot/), '.' / '..' (ra thư mục địa bàn), '/' '\\' (thư mục lồng, phiên không hiện trong danh sách — hay gặp khi gõ ngày '29/10'),
@@ -574,6 +581,7 @@ def ten_don_vi(ten):
     return ' '.join(nfc(ten).split())
 
 
+@loi_rust.chon('loi_don_vi')
 def loi_don_vi(ten):
     """'' khi tên đơn vị dùng được làm MỘT tên thư mục dưới dau_vao/ho_so_quet/ và cho ra mã phiên ocr_<…>; ngược lại câu lỗi (cùng
     luật ký tự với loi_ma_phien)."""
@@ -623,6 +631,7 @@ def chuan_to(v):
     return (s.lstrip('0') or '0') if s.isdigit() else s
 
 
+@loi_rust.chon('doc_day_to')
 def doc_day_to(chuoi):
     """Chuỗi tờ bản đồ người gõ ("232, 234-236; 240") → ['232', '234', '235', '236', '240'] (bỏ trùng, giữ thứ tự; dãy a-b chỉ với số,
     tối đa 500 tờ). Danh sách (ô chọn nhiều của hộp sửa thôn, 09/11/2026) đọc như chuỗi nối bằng dấu phẩy — phần tử "234-236" vẫn là
@@ -1099,6 +1108,7 @@ def tinh_trang_ddk_tu_tep(don_vi, thu_muc, ma_xa, files, da_ocr_cua, thu_muc_con
     return out
 
 
+@loi_rust.chon('khoa_ma_ho_so')
 def khoa_ma_ho_so(ma):
     """Khóa so khớp một mã hồ sơ giữa nguồn và các phiên: tên thư mục hồ sơ (ingest.ten_thu_muc_ho_so) dạng NFC, không phân biệt
     hoa/thường (NTFS, Drive qua vùng tạm Windows)."""

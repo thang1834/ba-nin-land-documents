@@ -455,7 +455,7 @@ def _ghi_review(path, changes, new_rows, backup_dir):
         ma = str(nr.get('_ma_ho_so') or '').strip()
         if not ma:
             raise ValueError('Dòng thêm tay phải có Mã hồ sơ')
-        # số lớn nhất + 1 (như sua_ra_soat_sheets): đếm số dòng tay thì xóa tay1 (nút 🗑) xong thêm mới trùng ID tay2 còn lại
+        # số lớn nhất + 1: đếm số dòng tay thì xóa tay1 (nút 🗑) xong thêm mới trùng ID tay2 còn lại
         n = max((int(m[1]) for k in rows_by_id if (m := re.fullmatch(re.escape(ma) + r'#tay(\d+)', k))), default=0) + 1
         new_id = f'{ma}#tay{n}'
         r = ws.max_row + 1

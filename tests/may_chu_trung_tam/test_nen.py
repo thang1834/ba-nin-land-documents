@@ -13,6 +13,7 @@ from trung_tam import mo_hinh as M
 from trung_tam.csdl import cau_hinh_alembic
 
 from .conftest import KHOA_LUOT, cho_luot
+from .http_that import kiem_csdl_thu
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -35,6 +36,7 @@ def test_dia_chi_la_tra_loi_dung_dang(may_khach):
     assert r.status_code == 405 and r.json()['ma'] == 'sai_phuong_thuc'
 
 
+@pytest.mark.chi_python('gắn thêm một tuyến hỏng vào app')
 def test_loi_khong_luong_truoc_co_ma_loi_khong_lo_chu_python(app_thu, may_khach):
     @app_thu.get('/api/v1/thu-loi')
     def _hong():
@@ -224,3 +226,15 @@ def test_moi_csdl_thu_chi_mot_luot_pytest_dung_mot_luc(engine_thu):
         for kn in (a, b):
             kn.execute(text('SELECT pg_advisory_unlock_all()'))
             kn.close()
+
+
+@pytest.mark.parametrize('url, duoc', [
+    ('postgresql+psycopg://a:b@127.0.0.1:5432/banin_thu', True), ('postgresql+psycopg://a:b@localhost/banin_thu_http', True),
+    ('postgresql+psycopg://a:b@127.0.0.1:5432/banin', False), ('postgresql+psycopg://a:b@127.0.0.1:5432/banin_dev', False),
+    ('postgresql+psycopg://a:b@127.0.0.1:5432/thuong_tin', False), ('postgresql+psycopg://a:b@129.0.0.1:5432/banin_thu', False)])
+def test_chi_xoa_csdl_thu_tren_chinh_may(url, duoc):
+    if duoc:
+        assert kiem_csdl_thu(url)
+    else:
+        with pytest.raises(SystemExit, match='không phải CSDL thử'):
+            kiem_csdl_thu(url)

@@ -1,0 +1,817 @@
+{
+"tdp": [
+[
+"bai bang",
+[
+[
+null,
+"TDP Lý Nhân"
+]
+]
+],
+[
+"bich dong",
+[
+[
+null,
+"TDP Bích Động"
+],
+[
+null,
+"TDP Bích Động"
+]
+]
+],
+[
+"bich son",
+[
+[
+null,
+"TDP Bích Sơn"
+],
+[
+null,
+"TDP Bích Sơn"
+],
+[
+null,
+"TDP Bích Sơn"
+]
+]
+],
+[
+"binh minh",
+[
+[
+null,
+"TDP Minh Đức"
+]
+]
+],
+[
+"cau",
+[
+[
+null,
+"TDP Minh Đức"
+]
+]
+],
+[
+"cau treo",
+[
+[
+null,
+"TDP Lý Nhân"
+]
+]
+],
+[
+"chua",
+[
+[
+null,
+"TDP Thiết Sơn"
+]
+]
+],
+[
+"chung nghia",
+[
+[
+null,
+"TDP Trung Xuân"
+]
+]
+],
+[
+"dai son",
+[
+[
+null,
+"TDP Ngân Xuân"
+]
+]
+],
+[
+"danh",
+[
+[
+null,
+"TDP Minh Đức"
+]
+]
+],
+[
+"don luong",
+[
+[
+null,
+"TDP Đông Lương"
+]
+]
+],
+[
+"dong",
+[
+[
+null,
+"TDP Đông Lương"
+]
+]
+],
+[
+"dong luong",
+[
+[
+null,
+"TDP Đông Lương"
+],
+[
+null,
+"TDP Đông Lương"
+],
+[
+null,
+"TDP Đông Lương"
+]
+]
+],
+[
+"dong xuan",
+[
+[
+null,
+"TDP Trung Xuân"
+]
+]
+],
+[
+"duc lien",
+[
+[
+null,
+"TDP Đức Liễn"
+],
+[
+null,
+"TDP Đức Liễn"
+]
+]
+],
+[
+"duc quang",
+[
+[
+null,
+"TDP Dục Quang"
+],
+[
+null,
+"TDP Dục Quang"
+]
+]
+],
+[
+"duc thang",
+[
+[
+null,
+"TDP Thiết Sơn"
+]
+]
+],
+[
+"hau",
+[
+[
+null,
+"TDP Minh Đức"
+]
+]
+],
+[
+"hung lam",
+[
+[
+null,
+"TDP Hùng Lãm"
+],
+[
+null,
+"TDP Hùng Lãm"
+],
+[
+null,
+"TDP Hùng Lãm"
+]
+]
+],
+[
+"hung lam 1",
+[
+[
+null,
+"TDP Hùng Lãm"
+]
+]
+],
+[
+"hung lam 2",
+[
+[
+null,
+"TDP Hùng Lãm"
+]
+]
+],
+[
+"hung lam 3",
+[
+[
+null,
+"TDP Hùng Lãm"
+]
+]
+],
+[
+"ke",
+[
+[
+null,
+"TDP Lý Nhân"
+]
+]
+],
+[
+"kem",
+[
+[
+null,
+"TDP Ngân Xuân"
+]
+]
+],
+[
+"kieu",
+[
+[
+null,
+"TDP Bích Sơn"
+]
+]
+],
+[
+"lai",
+[
+[
+null,
+"TDP Tĩnh Lai"
+]
+]
+],
+[
+"ly nhan",
+[
+[
+null,
+"TDP Lý Nhân"
+],
+[
+null,
+"TDP Lý Nhân"
+],
+[
+null,
+"TDP Lý Nhân"
+],
+[
+null,
+"TDP Lý Nhân"
+],
+[
+null,
+"TDP Lý Nhân"
+]
+]
+],
+[
+"me",
+[
+[
+null,
+"TDP Yên Liễn"
+]
+]
+],
+[
+"minh duc",
+[
+[
+null,
+"TDP Minh Đức"
+],
+[
+null,
+"TDP Minh Đức"
+],
+[
+null,
+"TDP Minh Đức"
+],
+[
+null,
+"TDP Minh Đức"
+],
+[
+null,
+"TDP Minh Đức"
+]
+]
+],
+[
+"mo tho",
+[
+[
+null,
+"TDP Mỏ Thổ"
+],
+[
+null,
+"TDP Mỏ Thổ"
+]
+]
+],
+[
+"ngan xuan",
+[
+[
+null,
+"TDP Ngân Xuân"
+],
+[
+null,
+"TDP Ngân Xuân"
+]
+]
+],
+[
+"nghia thuong",
+[
+[
+null,
+"TDP Lý Nhân"
+]
+]
+],
+[
+"nghia trung",
+[
+[
+null,
+"TDP Nghĩa Trung"
+],
+[
+null,
+"TDP Nghĩa Trung"
+]
+]
+],
+[
+"nghia vu",
+[
+[
+null,
+"TDP Nghĩa Trung"
+]
+]
+],
+[
+"nhu thiet",
+[
+[
+null,
+"TDP Như Thiết"
+],
+[
+null,
+"TDP Như Thiết"
+]
+]
+],
+[
+"nong lam",
+[
+[
+null,
+"TDP Tiên Nghiên"
+]
+]
+],
+[
+"ren",
+[
+[
+null,
+"TDP Minh Đức"
+]
+]
+],
+[
+"so i",
+[
+[
+null,
+"TDP Tự"
+]
+]
+],
+[
+"so ii",
+[
+[
+null,
+"TDP Bích Động"
+]
+]
+],
+[
+"so iii",
+[
+[
+null,
+"TDP Đông Lương"
+]
+]
+],
+[
+"tang quang",
+[
+[
+null,
+"TDP Bích Sơn"
+]
+]
+],
+[
+"thiet nham",
+[
+[
+null,
+"TDP Thiết Sơn"
+]
+]
+],
+[
+"thiet son",
+[
+[
+null,
+"TDP Thiết Sơn"
+],
+[
+null,
+"TDP Thiết Sơn"
+],
+[
+null,
+"TDP Thiết Sơn"
+]
+]
+],
+[
+"thuong",
+[
+[
+null,
+"TDP Bích Sơn"
+]
+]
+],
+[
+"tien nghien",
+[
+[
+null,
+"TDP Tiên Nghiên"
+],
+[
+null,
+"TDP Tiên Nghiên"
+],
+[
+null,
+"TDP Tiên Nghiên"
+]
+]
+],
+[
+"tinh lai",
+[
+[
+null,
+"TDP Tĩnh Lai"
+],
+[
+null,
+"TDP Tĩnh Lai"
+]
+]
+],
+[
+"tinh loc",
+[
+[
+null,
+"TDP Tĩnh Lai"
+]
+]
+],
+[
+"trai doi",
+[
+[
+null,
+"TDP Lý Nhân"
+]
+]
+],
+[
+"trung",
+[
+[
+"bich dong",
+"TDP Bích Động"
+],
+[
+"nghia trung",
+"TDP Nghĩa Trung"
+]
+]
+],
+[
+"trung xuan",
+[
+[
+null,
+"TDP Trung Xuân"
+],
+[
+null,
+"TDP Trung Xuân"
+],
+[
+null,
+"TDP Trung Xuân"
+],
+[
+null,
+"TDP Trung Xuân"
+]
+]
+],
+[
+"tu",
+[
+[
+null,
+"TDP Tự"
+],
+[
+null,
+"TDP Tự"
+],
+[
+null,
+"TDP Tự"
+]
+]
+],
+[
+"van xa",
+[
+[
+null,
+"TDP Tiên Nghiên"
+]
+]
+],
+[
+"vang",
+[
+[
+null,
+"TDP Tiên Nghiên"
+]
+]
+],
+[
+"yen lien",
+[
+[
+null,
+"TDP Yên Liễn"
+],
+[
+null,
+"TDP Yên Liễn"
+]
+]
+],
+[
+"yen son",
+[
+[
+null,
+"TDP Yên Liễn"
+]
+]
+]
+],
+"phuong": [
+[
+"bich dong",
+[
+[
+"Phường Việt Yên",
+"07777"
+]
+]
+],
+[
+"bich son",
+[
+[
+"Phường Việt Yên",
+"07777"
+]
+]
+],
+[
+"hoang ninh",
+[
+[
+"Phường Nếnh",
+"07795"
+]
+]
+],
+[
+"hong thai",
+[
+[
+"Phường Việt Yên",
+"07777"
+]
+]
+],
+[
+"huong mai",
+[
+[
+"Phường Tự Lạn",
+"07774"
+]
+]
+],
+[
+"minh duc",
+[
+[
+"Phường Việt Yên",
+"07777"
+]
+]
+],
+[
+"nenh",
+[
+[
+"Phường Nếnh",
+"07795"
+]
+]
+],
+[
+"nghia trung",
+[
+[
+"Phường Việt Yên",
+"07777"
+]
+]
+],
+[
+"ninh son",
+[
+[
+"Phường Vân Hà",
+"07798"
+]
+]
+],
+[
+"quang chau",
+[
+[
+"Phường Nếnh",
+"07795"
+]
+]
+],
+[
+"quang minh",
+[
+[
+"Phường Nếnh",
+"07795"
+],
+[
+"Phường Vân Hà",
+"07798"
+]
+]
+],
+[
+"tang tien",
+[
+[
+"Phường Nếnh",
+"07795"
+]
+]
+],
+[
+"thuong lan",
+[
+[
+"Phường Tự Lạn",
+"07774"
+]
+]
+],
+[
+"tien son",
+[
+[
+"Phường Vân Hà",
+"07798"
+]
+]
+],
+[
+"trung son",
+[
+[
+"Phường Vân Hà",
+"07798"
+]
+]
+],
+[
+"tu lan",
+[
+[
+"Phường Tự Lạn",
+"07774"
+]
+]
+],
+[
+"van ha",
+[
+[
+"Phường Vân Hà",
+"07798"
+]
+]
+],
+[
+"van trung",
+[
+[
+"Phường Nếnh",
+"07795"
+]
+]
+],
+[
+"viet tien",
+[
+[
+"Phường Tự Lạn",
+"07774"
+]
+]
+],
+[
+"viet yen",
+[
+[
+"Phường Việt Yên",
+"07777"
+]
+]
+]
+]
+}
