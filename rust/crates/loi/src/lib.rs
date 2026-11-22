@@ -4,18 +4,28 @@
 //! tham số. Chỗ Python và Rust khác nhau gom ở [`py`]; đầu vào mà bản Rust không chắc làm trùng thì trả [`Loi::KhongChac`] để người gọi
 //! dùng bản Python, không đoán.
 
+mod bang_gcn;
 pub mod chu;
+mod chu_gcn;
 pub mod dia_chi;
+pub mod don;
+pub mod dong;
+pub mod gcn;
+pub mod gia;
 pub mod hinh_hoc;
 mod loi;
 pub mod ma;
+mod mau;
 pub mod ngay;
 pub mod nhan;
 pub mod py;
 pub mod quy_doi;
+pub mod quy_tac;
 pub mod so;
 mod tap;
+pub mod the;
 pub mod thon;
 pub mod to;
+pub mod trang;
 
 pub use loi::{Kq, Loi};

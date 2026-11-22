@@ -100,6 +100,25 @@ def test_kieu_tra_ve_va_nhuong(m):
         boc('5-3')
 
 
+def test_doc_giay_to_nhu_ban_python(m):
+    """Thứ tự khóa, kiểu số, đối tượng dùng chung; trang có tọa độ từ (cần Tesseract đọc lại dòng tên) thì nhường bản Python."""
+    from ocr import extract
+    bang = ('Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng\n9 | 108 | 300 | T | Lâu dài\n9 | 108 | 50 | Vườn | Lâu dài\n'
+            'Ngày 02 tháng 11 năm 2003')
+    trang = [extract.PageRead(file='a.pdf', page=1, status='ok', text=bang), extract.PageRead(file='a.pdf', page=2, status='loi', error='x')]
+    kq = m.parse_gcn_pages(trang, 'CV 1')
+    assert repr(kq) == repr(C.lay_ham('parse_gcn_pages')(trang, 'CV 1'))
+    assert kq['thua'][0]['muc_dich_ds'][0] is kq['muc_dich'][0] and kq['thua'][0]['dien_tich']['value'] == 350.0
+    the = extract.PageRead(file='b.pdf', page=1, status='ok', text='CĂN CƯỚC CÔNG DÂN\nSố: 012345678901\nHọ và tên:\nNGUYỄN VĂN A')
+    the.words, the.offsets = [extract.Word('', 90.0, 1, 2, 3, 4, 0)], [(0, len(the.text), 0)]
+    assert repr(m.parse_gt_page(the)) == repr(C.lay_ham('parse_gt_page')(the))
+    the.image = 'b.png'
+    with pytest.raises(m.KhongChac):
+        m.parse_gt_page(the)
+    with pytest.raises(TypeError):
+        m.parse_gcn_pages(iter(trang))
+
+
 def test_che_do_0_khong_boc_gi():
     def f(x):
         return x

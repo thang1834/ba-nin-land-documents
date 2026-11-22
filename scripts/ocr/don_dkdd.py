@@ -100,6 +100,7 @@ def ma_tu_don(ma_xa, don):
 
 
 # ---------------------------------------------------------------- nhận dạng trang
+@loi_rust.chon('loai_trang')
 def loai_trang(text):
     """'DON' (trang đơn ĐKĐĐ hoặc bảng danh sách thửa), 'GT' (thẻ căn cước / CMND), '' (không rõ: trang trắng, trang lỗi)."""
     f = fold(text or '')
@@ -224,6 +225,7 @@ def _hang_bang(pages):
     return out
 
 
+@loi_rust.chon('parse_don_pages')
 def parse_don_pages(pages):
     """Trường của đơn ĐKĐĐ từ các trang đơn (PageRead có text). → dict:
     ho_ten, so_cccd, dia_chi_chu, dien_thoai, thoi_diem, so_luong_thua, ngay_ky (trường {'raw','value','src','status'}),

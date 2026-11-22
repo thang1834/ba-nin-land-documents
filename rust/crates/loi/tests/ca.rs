@@ -5,13 +5,16 @@
 use std::collections::{BTreeMap, HashSet};
 
 use loi::dia_chi::{BangTra, CauHinh, DiaChi2Cap};
+use loi::dong::{DiaBan, HaiCap};
+use loi::gia::{Tu, V};
 use loi::hinh_hoc::Diem;
 use loi::ngay::{Ngay, OoNgay};
 use loi::nhan::{LoaiNhan, Ma, Nhan};
 use loi::quy_doi::{Bang, Muc};
 use loi::thon::{Nhom, ThonCu};
 use loi::to::{Doan, KhoaSap};
-use loi::{Loi, chu, dia_chi, hinh_hoc, ma, ngay, nhan, py, quy_doi, so, thon, to};
+use loi::trang::{Trang, Tu as TuOcr};
+use loi::{Loi, chu, dia_chi, don, dong, gcn, hinh_hoc, ma, ngay, nhan, py, quy_doi, quy_tac, so, the, thon, to};
 use serde_json::{Value, json};
 
 fn doc(tep: &str) -> Value {
@@ -146,7 +149,94 @@ fn cac_duong(v: &Value) -> Vec<Vec<Diem>> {
     v.as_array().unwrap().iter().map(duong).collect()
 }
 
+/// Giá trị bất kỳ.
+fn gia(v: &Value) -> V {
+    match v {
+        Value::Null => V::Rong,
+        Value::Bool(b) => V::Dung(*b),
+        Value::Number(n) => n.as_i64().map_or_else(|| V::Thuc(n.as_f64().unwrap()), V::So),
+        Value::String(s) => V::Chu(s.clone()),
+        Value::Array(ds) => V::Ds(ds.iter().map(gia).collect()),
+        Value::Object(o) => {
+            let (loai, x) = o.iter().next().unwrap();
+            match loai.as_str() {
+                "$t" => V::Bo(x.as_array().unwrap().iter().map(gia).collect()),
+                "$ngay" => V::Ngay(ngay::ngay(x.as_str().unwrap()).unwrap()),
+                "$d" => V::Tu(tu(v)),
+                _ => panic!("chưa đọc {loai}"),
+            }
+        }
+    }
+}
+
+fn tu(v: &Value) -> Tu {
+    Tu(cap(v).into_iter().map(|(k, x)| (k.into(), gia(x))).collect())
+}
+
+fn cac_gia(v: &Value) -> Vec<V> {
+    v.as_array().unwrap().iter().map(gia).collect()
+}
+
+fn trang(v: &Value) -> Trang {
+    let chu = |k: &str| lay(v, k).map_or(String::new(), chuoi);
+    let so = |x: &Value| x.as_i64().unwrap();
+    let ds = |k: &str| lay(v, k).map_or(Vec::new(), |x| x.as_array().unwrap().iter().map(|t| con(t, "$t").clone()).collect());
+    Trang {
+        file: chu("file"),
+        page: lay(v, "page").and_then(Value::as_i64).unwrap(),
+        image: chu("image"),
+        engine: chu("engine"),
+        status: chu("status"),
+        error: chu("error"),
+        text: chu("text"),
+        mean_conf: lay(v, "mean_conf").map_or(V::Thuc(0.0), gia),
+        words: ds("words")
+            .iter()
+            .map(|w| TuOcr {
+                conf: w[0].as_f64().unwrap(),
+                x: so(&w[1]),
+                y: so(&w[2]),
+                w: so(&w[3]),
+                h: so(&w[4]),
+            })
+            .collect(),
+        offsets: ds("offsets")
+            .iter()
+            .map(|o| (so(&o[0]), so(&o[1]), usize::try_from(so(&o[2])).unwrap()))
+            .collect(),
+        alt: lay(v, "alt").map(|a| Box::new(trang(a))),
+        text_focus: chu("text_focus"),
+    }
+}
+
+fn cac_trang(v: &Value) -> Vec<Trang> {
+    v.as_array().unwrap().iter().map(trang).collect()
+}
+
 // ---------------------------------------------------------------- mã hóa kết quả
+fn ra_gia(v: &V) -> Value {
+    match v.that() {
+        V::Rong => Value::Null,
+        V::Dung(b) => json!(b),
+        V::So(n) => json!(n),
+        V::Thuc(x) => so_thuc(*x),
+        V::Chu(s) => json!(s),
+        V::Ngay(n) => ra_ngay(Some(*n)),
+        V::Ds(ds) => ds.iter().map(ra_gia).collect(),
+        V::Bo(ds) => t(ds.iter().map(ra_gia).collect()),
+        V::Tu(d) => ra_tu(d),
+        V::Chung(_) => unreachable!(),
+    }
+}
+
+fn ra_tu(d: &Tu) -> Value {
+    ra_dict(d.0.iter().map(|(k, x)| (k.to_string(), ra_gia(x))).collect())
+}
+
+fn ra_cac(ds: &[V]) -> Value {
+    ds.iter().map(ra_gia).collect()
+}
+
 fn t(ds: Vec<Value>) -> Value {
     json!({ "$t": ds })
 }
@@ -361,6 +451,66 @@ fn chay(ten: &str, v: &[Value], bt: &BangTra) -> Result<Value, Loi> {
             let k = hinh_hoc::dung_da_giac(&cac_duong(&v[0]), v[1].as_bool().unwrap())?;
             let tk = [("dinh", k.dinh), ("canh", k.canh), ("canh_cut", k.canh_cut)];
             t(vec![ra_duong(k.da_giac), ra_dict(tk.map(|(a, b)| (a.to_string(), b)).to_vec())])
+        }
+        "la_dong_ddk" if v[0].get("$d").is_none() => json!(false),
+        "la_dong_ddk" => json!(quy_tac::la_dong_ddk(&tu(&v[0]))?),
+        "nguon_goc" => json!(quy_tac::nguon_goc(&gia(&v[0]), &gia(&v[1]), v[2].as_bool().unwrap())?),
+        "ap_dung_nguon_goc" => {
+            let mut d = tu(&v[0]);
+            let doi = quy_tac::ap_dung_nguon_goc(&d, v[1].as_bool().unwrap())?;
+            for (cot, _, moi) in &doi {
+                d.dat(cot, *moi);
+            }
+            let doi = doi.into_iter().map(|(a, b, c)| t(vec![json!(a), json!(b), json!(c)])).collect();
+            t(vec![doi, ra_tu(&d)])
+        }
+        "cot_giay_to" => {
+            let (bb, be) = quy_tac::cot_giay_to(&tu(&v[0]))?;
+            ra_dict(vec![("BB".to_string(), bb), ("BE".to_string(), be)])
+        }
+        "cot_bat_buoc" => t(quy_tac::cot_bat_buoc(&tu(&v[0]))?.iter().map(|x| json!(x)).collect()),
+        "ly_do_xem_lai" => json!(quy_tac::ly_do_xem_lai(&tu(&v[0]))?),
+        "classify" => json!(quy_tac::classify(&tu(&v[0]))?),
+        "ap_dung_dia_chi_bddc" => {
+            let mut d = tu(&v[0]);
+            let ma_xa = chuoi(&v[1]);
+            quy_tac::ap_dung_dia_chi_bddc(&mut d, &|_| Ok(ma_xa.clone()), bang(&v[2]).as_ref(), v[3].as_str())?;
+            ra_tu(&d)
+        }
+        "parse_gt_page" => ra_cac(&the::parse_gt_page(&trang(&v[0]), 26)?),
+        "merge_cards" => {
+            let cards = cac_gia(&v[0]);
+            let (nguoi, le, _) = the::merge_cards(&cards)?;
+            t(vec![ra_cac(&nguoi), le.into_iter().map(|i| ra_gia(&cards[i])).collect()])
+        }
+        "parse_gcn_pages" => ra_gia(&gcn::parse_gcn_pages(&cac_trang(&v[0]), &v.get(1).map_or(String::new(), chuoi))?),
+        "loai_trang" => json!(don::loai_trang(&c(&v[0]))?),
+        "parse_don_pages" => ra_gia(&don::parse_don_pages(&cac_trang(&v[0]))?),
+        "ma_tu_don" => json!(don::ma_tu_don(&c(&v[0]), &gia(&v[1]))?),
+        "build_rows_don" => {
+            let (p, o) = (cac_gia(&v[2]), cac_gia(&v[3]));
+            let (rows, ghi) = don::build_rows_don(&chuoi(&v[0]), &gia(&v[1]), &p, &o, &gia(&v[4]), &c(&v[5]), &chuoi(&v[6]))?;
+            t(vec![ra_cac(&rows), json!(ghi)])
+        }
+        "build_rows" => {
+            let cert = Some(gia(&v[3])).filter(V::co);
+            let hai_cap = |s: &str| {
+                let d = lay(&v[6], s).unwrap();
+                Ok(HaiCap {
+                    x: chuoi(lay(d, "X").unwrap()),
+                    ok: lay(d, "ok").unwrap() == true,
+                    ly_do: chuoi(lay(d, "ly_do").unwrap()),
+                })
+            };
+            let bang = bang(&v[7]);
+            let db = DiaBan {
+                ma_xa: &|s| Ok(lay(&v[5], s).map_or(String::new(), chuoi)),
+                hai_cap: &hai_cap,
+                bang: bang.as_ref(),
+                don_vi: v[8].as_str(),
+            };
+            let (rows, ghi) = dong::build_rows(&chuoi(&v[0]), &cac_gia(&v[1]), &cac_gia(&v[2]), cert.as_ref(), &gia(&v[4]), &db)?;
+            t(vec![ra_cac(&rows), json!(ghi)])
         }
         _ => panic!("chưa nối hàm {ten}"),
     })

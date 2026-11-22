@@ -570,6 +570,7 @@ def _mrz(seg):
     return out
 
 
+@loi_rust.chon('parse_gt_page')
 def parse_gt_page(pr):
     """→ danh sách thẻ (mặt trước/mặt sau) đọc được trên trang."""
     cards = []
@@ -1296,6 +1297,7 @@ def _check_so_do(pr, ft, cert):
                 cert['issues'].append(f'Sơ đồ trang {pr.page} ghi thửa {", ".join(sorted(near))}, mục II ghi {so} (lệch 1 chữ số): xem ảnh')
 
 
+@loi_rust.chon('parse_gcn_pages')
 def parse_gcn_pages(pages, ma_ho_so=''):
     """Đọc toàn bộ trang GCN; trả cấu trúc certificate với các ứng viên có nguồn."""
     cert = {

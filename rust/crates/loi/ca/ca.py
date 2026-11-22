@@ -19,11 +19,13 @@ import os
 import sys
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 DAY = Path(__file__).resolve().parent
 GOC = DAY.parents[3]
 TOI_DA_MOI_HAM = 400                  # số ca thu từ pytest giữ cho mỗi hàm (chọn đều trong các ca khác nhau)
-TOI_DA_CO = 6000                      # ca dài hơn từng này ký tự JSON thì bỏ (bản đồ lớn)
+TOI_DA_TONG = 300_000                 # số ký tự JSON giữ cho mỗi hàm (trang giấy tờ, dòng rà soát dài)
+TOI_DA_CO = 6000                      # ca dài hơn từng này ký tự JSON thì bỏ (bản đồ lớn); hàm đọc giấy tờ và dựng dòng: gấp năm
 
 # tên ca → (module, hàm). Tên ca = tên hàm của module Rust `banin_loi`.
 HAM = {
@@ -62,7 +64,17 @@ HAM = {
     'dien_tich': ('ban_do.hinh_hoc', 'dien_tich'), 'tam': ('ban_do.hinh_hoc', 'tam'), 'khung_bao': ('ban_do.hinh_hoc', 'khung_bao'),
     'diem_trong_da_giac': ('ban_do.hinh_hoc', 'diem_trong_da_giac'), 'noi_dau_mut': ('ban_do.hinh_hoc', 'noi_dau_mut'),
     'tach_giao_cat': ('ban_do.hinh_hoc', 'tach_giao_cat'), 'dung_da_giac': ('ban_do.hinh_hoc', 'dung_da_giac'),
+    'la_dong_ddk': ('ocr.don_dkdd', 'la_dong_ddk'), 'nguon_goc': ('ocr.validate', 'nguon_goc'),
+    'ap_dung_nguon_goc': ('ocr.validate', 'ap_dung_nguon_goc'), 'cot_giay_to': ('ocr.validate', 'cot_giay_to'),
+    'cot_bat_buoc': ('ocr.validate', 'cot_bat_buoc'), 'ly_do_xem_lai': ('ocr.validate', 'ly_do_xem_lai'),
+    'classify': ('ocr.validate', 'classify'), 'ap_dung_dia_chi_bddc': ('ocr.validate', 'ap_dung_dia_chi_bddc'),
+    'parse_gt_page': ('ocr.extract', 'parse_gt_page'), 'merge_cards': ('ocr.extract', 'merge_cards'),
+    'parse_gcn_pages': ('ocr.extract', 'parse_gcn_pages'), 'loai_trang': ('ocr.don_dkdd', 'loai_trang'),
+    'parse_don_pages': ('ocr.don_dkdd', 'parse_don_pages'), 'ma_tu_don': ('ocr.don_dkdd', 'ma_tu_don'),
+    'build_rows_don': ('ocr.don_dkdd', 'build_rows_don'), 'build_rows': ('ocr.validate', 'build_rows'),
 }
+DOC_TRANG = {'parse_gt_page', 'parse_gcn_pages', 'parse_don_pages'}          # nhận PageRead: ca ghi các trường khác mặc định
+TRANG = {'image': '', 'engine': '', 'status': '', 'error': '', 'text': '', 'mean_conf': 0.0, 'text_focus': ''}
 
 
 class KhongLuu(TypeError):
@@ -95,6 +107,24 @@ def giai_ma(v):
         return {'$f': float, '$ngay': date.fromisoformat, '$t': lambda x: tuple(giai_ma(y) for y in x),
                 '$s': lambda x: {giai_ma(y) for y in x}, '$d': lambda x: {giai_ma(a): giai_ma(b) for a, b in x}}[k](x)
     return v
+
+
+def trang_thanh_dict(pr):
+    d = {'file': getattr(pr, 'file', ''), 'page': getattr(pr, 'page', 0), 'status': getattr(pr, 'status', 'ok')}
+    d.update({k: getattr(pr, k) for k, v in TRANG.items() if getattr(pr, k, v) != v})
+    if getattr(pr, 'offsets', None):
+        d['words'] = [(w.conf, w.x, w.y, w.w, w.h) for w in pr.words]
+        d['offsets'] = list(pr.offsets)
+    if getattr(pr, 'alt', None) is not None:
+        d['alt'] = trang_thanh_dict(pr.alt)
+    return d
+
+
+def dict_thanh_trang(d):
+    """Trang đủ thuộc tính như extract.PageRead (không cần thư viện của dự án)."""
+    words = [SimpleNamespace(text='', conf=c, x=x, y=y, w=w, h=h, line=0) for c, x, y, w, h in d.get('words', [])]
+    alt = dict_thanh_trang(d['alt']) if 'alt' in d else None
+    return SimpleNamespace(**{**TRANG, 'offsets': [], **d, 'words': words, 'alt': alt})
 
 
 def _nap_duong():
@@ -145,6 +175,24 @@ def _du_tham_so(ten, a, k):
         return [*a[:2], a[2] if len(a) > 2 else k.get('quy_doi')] if len(a) >= 2 else None
     if ten == 'phan_loai_nhan':
         return [a[0], set(a[1])]
+    if ten in DOC_TRANG:
+        dau, *con = [*a, *k.values()]
+        return [trang_thanh_dict(dau) if ten == 'parse_gt_page' else [trang_thanh_dict(p) for p in dau], *con]
+    if ten == 'ap_dung_nguon_goc':
+        return [a[0], bool(k.get('giu_trong_danh_sach', a[1] if len(a) > 1 else False))]
+    if ten == 'nguon_goc':
+        return [*a[:2], bool(k.get('la_don', a[2] if len(a) > 2 else False))]
+    if ten == 'build_rows_don':
+        return [*a, k.get('so_trang', '')] if len(a) == 6 else list(a) if len(a) == 7 else None
+    if ten in ('ap_dung_dia_chi_bddc', 'build_rows'):
+        V, D = sys.modules['ocr.validate'], sys.modules['ocr.dia_chi']
+        bang, don_vi = V.bang_quy_doi_to(), os.environ.get(V.DON_VI_ENV)
+        if ten == 'ap_dung_dia_chi_bddc':
+            goc = a[0].get('_dia_chi_goc', a[0].get('X') or '')
+            return [a[0], D.ma_xa(D.goc(a[0].get('X')) or goc), bang, don_vi]
+        dc = {D.goc(x['value']) for x in (a[3] or {}).get('dia_chi_thua', [])} | {''}
+        tt = {p['thuong_tru']['value'] for p in a[1] if p['thuong_tru']['value']}
+        return [*a, {x: D.ma_xa(x) for x in sorted(dc)}, {x: D.hai_cap(x) for x in sorted(tt)}, bang, don_vi]
     return list(a) if not k else None
 
 
@@ -172,6 +220,22 @@ def goi_goc(ten, vao):
             D._cau_hinh, D._thon_dia_ban, D._thon_cu_dia_ban = cu
     if ten == 'dung_da_giac':
         return f(vao[0], tach_cat=vao[1])
+    if ten in DOC_TRANG:
+        return f(dict_thanh_trang(vao[0]) if ten == 'parse_gt_page' else [dict_thanh_trang(d) for d in vao[0]], *vao[1:])
+    if ten == 'ap_dung_nguon_goc':
+        return f(*vao), vao[0]
+    if ten in ('ap_dung_dia_chi_bddc', 'build_rows'):
+        V, D = sys.modules['ocr.validate'], sys.modules['ocr.dia_chi']
+        *a, bang, don_vi = vao
+        ma_xa, hai_cap = (a.pop(), None) if ten == 'ap_dung_dia_chi_bddc' else (a.pop(-2), a.pop())
+        cu = V.dat_don_vi(don_vi), V.bang_quy_doi_to, D.ma_xa, D.hai_cap
+        V.bang_quy_doi_to, D.hai_cap = lambda: bang, lambda s: hai_cap[s]
+        D.ma_xa = (lambda s: ma_xa) if hai_cap is None else lambda s: ma_xa.get(s, '')
+        try:
+            return f(*a)
+        finally:
+            V.dat_don_vi(cu[0])
+            _, V.bang_quy_doi_to, D.ma_xa, D.hai_cap = cu
     return f(*vao)
 
 
@@ -206,7 +270,12 @@ def ham_rust(m):
     """{tên ca: hàm của module Rust nhận đúng các tham số của ca}."""
     b = json.loads((DAY / 'bang_dia_chi.json').read_text(encoding='utf-8'))
     bang = m.BangDiaChi({k: [tuple(x) for x in v] for k, v in b['tdp']}, {k: {tuple(x) for x in v} for k, v in b['phuong']})
-    rieng = {'dia_chi_chuan_hoa': bang.chuan_hoa, 'hai_cap': bang.hai_cap, 'dung_da_giac': lambda doan, tach: m.dung_da_giac(doan, tach_cat=tach)}
+    rieng = {'dia_chi_chuan_hoa': bang.chuan_hoa, 'hai_cap': bang.hai_cap, 'dung_da_giac': lambda doan, tach: m.dung_da_giac(doan, tach_cat=tach),
+             'parse_gt_page': lambda d: m.parse_gt_page(dict_thanh_trang(d)),
+             'parse_gcn_pages': lambda ds, *a: m.parse_gcn_pages([dict_thanh_trang(d) for d in ds], *a),
+             'parse_don_pages': lambda ds: m.parse_don_pages([dict_thanh_trang(d) for d in ds]),
+             'ap_dung_nguon_goc': lambda r, giu: (m.ap_dung_nguon_goc(r, giu), r),
+             'build_rows': lambda *a: m.build_rows(*a[:5], lambda s: a[5].get(s, ''), a[6].__getitem__, *a[7:])}
     return {ten: rieng.get(ten) or getattr(m, ten) for ten in HAM}
 
 
@@ -237,9 +306,9 @@ def _vo(ten, f):
         try:
             vao = _du_tham_so(ten, a, k)
             khoa = json.dumps(ma_hoa(vao), ensure_ascii=True, separators=(',', ':')) if vao is not None else ''
-        except Exception:  # noqa: BLE001 — tham số không lưu được: chạy như thường
+        except (Exception, SystemExit):  # noqa: BLE001 — tham số không lưu được (SystemExit: test chưa chọn địa bàn): chạy như thường
             khoa = ''
-        luu = 0 < len(khoa) < TOI_DA_CO
+        luu = 0 < len(khoa) < TOI_DA_CO * (5 if ten in DOC_TRANG or ten.startswith(('build_rows', 'merge')) else 1)
         try:
             kq = f(*a, **k)
         except ValueError as e:
@@ -248,7 +317,7 @@ def _vo(ten, f):
             raise
         if luu:
             try:
-                _THU.setdefault(ten, {}).setdefault(khoa, ma_hoa(kq))
+                _THU.setdefault(ten, {}).setdefault(khoa, ma_hoa((kq, a[0]) if ten == 'ap_dung_nguon_goc' else kq))
             except KhongLuu:
                 pass
         return kq
@@ -275,7 +344,8 @@ def pytest_unconfigure(config):
     ra = {}
     for ten, d in _THU.items():
         ds = sorted(d.items())
-        ra[ten] = [[json.loads(k), v] for k, v in ds[::max(1, math.ceil(len(ds) / TOI_DA_MOI_HAM))]]
+        dai = sum(len(k) + len(json.dumps(v)) for k, v in ds)
+        ra[ten] = [[json.loads(k), v] for k, v in ds[::max(1, math.ceil(len(ds) / TOI_DA_MOI_HAM), math.ceil(dai / TOI_DA_TONG))]]
     ghi_ca('thu.json', ra)
     print(f'Đã ghi {sum(map(len, ra.values()))} ca vào thu.json')
 
