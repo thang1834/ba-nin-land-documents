@@ -328,9 +328,14 @@ function napLaiNhap(daGui?: NhapForm, khoaGui?: string) {   // sau Lưu / ＋ / 
 }
 
 // ---------------------------------------------------------------- ảnh
+// dòng của ảnh = dòng đang mở; chế độ Bảng bấm ô của dòng NGOÀI bộ lọc (dòng đó không thành dòng đang mở) → ảnh + vị trí ô theo dòng đó
+// (22/11/2026 — trước đó khung đỏ nằm ở ô của dòng đang mở: bấm người này hiện chỗ người khác)
+const idNgoaiLoc = ref('')
+const dongAnh = computed(() => (idNgoaiLoc.value && bang.value?.dong.find(r => r._id === idNgoaiLoc.value && r._ma_ho_so === dong.value?._ma_ho_so)) || dong.value)
+watch(() => dong.value?._id, () => { idNgoaiLoc.value = '' })
 let lanAnh = 0
 async function napAnh() {
-  const d = dong.value, b = bang.value
+  const d = dongAnh.value, b = bang.value
   if (!d || !b) { anh.value = { trang: [], vi_tri: {}, loi: '' }; return }
   const lan = ++lanAnh
   try {
@@ -352,7 +357,7 @@ async function napAnh() {
   void taiTruoc()
 }
 // khóa nạp ảnh là CHUỖI (id dòng, phiên bản bảng, phiên bản của chính dòng đó): dòng khác đổi (sự kiện, lưu) không nạp lại ảnh dòng đang mở
-watch(() => `${dong.value?._id}|${bang.value?.phien_ban}|${dong.value?.phien_ban ?? ''}`, napAnh)
+watch(() => `${dongAnh.value?._id}|${bang.value?.phien_ban}|${dongAnh.value?.phien_ban ?? ''}`, napAnh)
 const daTaiTruoc = new Set<string>()
 async function taiTruoc() {                            // ảnh hồ sơ KẾ trong danh sách: lần "Lưu và sang dòng kế" có ảnh ngay (D.131)
   const d = dong.value, b = bang.value
@@ -544,6 +549,7 @@ const cheDo = ref<'form' | 'bang'>(docCheDo())
 const laBang = computed(() => cheDo.value === 'bang')
 function doiCheDo() {
   nhaO()
+  idNgoaiLoc.value = ''
   cheDo.value = laBang.value ? 'form' : 'bang'
   try { localStorage.setItem(NHO_CHE_DO, cheDo.value) } catch { /* trình duyệt chặn lưu: chỉ mất phần nhớ */ }
 }
@@ -646,11 +652,13 @@ function suaLuoi(id: string, cot: string, moi: string) {
   const d = dongHoSo.value.find(r => r._id === id)
   if (d) datOCua(d, cot, moi)
 }
-// ô nhận tiêu điểm: dòng đó thành dòng đang mở (ảnh theo dòng) nếu nằm trong bộ lọc; khung ảnh tới ô
+// ô nhận tiêu điểm: dòng đó thành dòng đang mở nếu nằm trong bộ lọc, ngoài bộ lọc thì chỉ ảnh theo dòng đó; khung ảnh tới ô
 let idODang = ''                                         // dòng của ô lưới đang gõ (Alt+1/2/3 ở chế độ Bảng)
 function chonO(id: string, cot: string) {
   idODang = id
-  if (id !== dong.value?._id && view.value.some(r => r._id === id)) curId.value = id
+  const trongLoc = view.value.some(r => r._id === id)
+  idNgoaiLoc.value = trongLoc ? '' : id
+  if (trongLoc && id !== dong.value?._id) curId.value = id
   if (!cot.startsWith('_')) void nextTick(() => toiO(cot))
 }
 function dongBo() {
@@ -1131,7 +1139,7 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                 </div>
               </template>
               <template #phai>
-                <ImageViewer ref="xem" :trang="anh.trang" :vi-tri="anh.vi_tri" :id-dong="dong._id" :id-ho-so="dong._ma_ho_so" :loi="anh.loi"
+                <ImageViewer ref="xem" :trang="anh.trang" :vi-tri="anh.vi_tri" :id-dong="(dongAnh ?? dong)._id" :id-ho-so="dong._ma_ho_so" :loi="anh.loi"
                              :khoa-nho="`gtdd_viewer:${bang.phien}/${bang.bang}`" />
               </template>
             </SplitPane>
