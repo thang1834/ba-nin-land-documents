@@ -12,6 +12,9 @@ tính cả hồ sơ GCN/GT lẫn đơn ĐKĐĐ): thửa sổ theo dõi ghi đã 
 tô vàng cả dòng ở mọi sheet có thửa, cột "Tên hồ sơ" ghi mã hồ sơ GCN/GT và / hoặc mã đơn (cách nhau "; "); thửa đã nộp mà sổ không có
 mã thì chỉ tô, giữ ô cũ.
 
+Bản Rust cùng đầu vào, cùng kết quả: rust/crates/phu_phan_loai (phan_loai_sheet._phu dùng khi máy chủ có, hỏng thì lùi về đây). Sửa quy tắc ở
+đây thì sửa cả bản đó.
+
 Chạy ở TIẾN TRÌNH RIÊNG (`python -m trung_tam.phan_loai_phu <vào.xlsx> <quy_chu.json> <ra.xlsx>`): openpyxl nạp + ghi lại file Cẩm Lý
 (4,5 MB, ~50.000 dòng) mất ~20 giây trên máy bàn, giữ GIL suốt lúc đó — chạy trong tiến trình API thì mọi yêu cầu khác chậm theo. Chỉ cần
 openpyxl, không nạp config / CSDL."""
