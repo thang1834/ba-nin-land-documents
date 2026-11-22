@@ -79,7 +79,7 @@ describe('ImageViewer — bảng Văn bản gọn', () => {
 })
 
 // 22/11/2026 người dùng: "khi tắt chức năng theo ô, ấn vào dòng excel vẫn tự nhảy hình ảnh" — bấm dòng khác của cùng hồ sơ trong lưới
-describe('ImageViewer — sang dòng khác khi 📍 tắt', () => {
+describe('ImageViewer — sang dòng khác', () => {
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
@@ -121,6 +121,17 @@ describe('ImageViewer — sang dòng khác khi 📍 tắt', () => {
     expect(kieu(w)).toEqual(truoc)
   })
 
+  it('📍 tắt, phóng ảnh trong lúc trang của dòng mới chưa về: giữ chỗ vừa phóng', async () => {
+    const w = await xemDo(true)
+    await w.setProps({ idDong: 'HS1#2', idHoSo: 'HS1' })
+    ;(w.vm as unknown as { lam: (a: string) => void }).lam('in')
+    await flushPromises()
+    const truoc = kieu(w)
+    await w.setProps({ trang: TRANG.map(t => ({ ...t })) })
+    await flushPromises()
+    expect(kieu(w)).toEqual(truoc)
+  })
+
   it('📍 tắt, sang hồ sơ khác: về trang đầu cùng loại giấy, vừa khung', async () => {
     const w = await xemDo(true)
     await sangDong(w, 'HS2#1', 'HS2')
@@ -131,5 +142,53 @@ describe('ImageViewer — sang dòng khác khi 📍 tắt', () => {
     const w = await xemDo(false)
     await sangDong(w, 'HS1#2', 'HS1')
     expect(kieu(w)).toEqual({ nhan: 'GCN 1/2', hop: 'translate(0px,0px) scale(0.5)', xoay: 'rotate(0deg)', vanBan: false })
+  })
+
+  // 22/11/2026: bấm ô của dòng KHÁC — toiO gọi ngay khi dòng đổi, lúc ảnh + vị trí ô của dòng đó chưa về (trước đó ảnh về trang đầu, bấm lần hai mới tới)
+  const toiO = (w: ReturnType<typeof gan>, c: string) => (w.vm as unknown as { toiO: (c: string) => void }).toiO(c)
+  const khung = (w: ReturnType<typeof gan>) => { const o = w.find('.o'); return o.exists() ? (o.element as HTMLElement).style.top : '' }
+  const VI_TRI_2 = { H: { k: 'a.pdf#2', bbox: [0.1, 0.5, 0.5, 0.6] }, E: { k: 'a.pdf#1', bbox: [0.1, 0.7, 0.5, 0.8] } }
+  const trangVe = (w: ReturnType<typeof gan>, viTri: Record<string, unknown>) => w.setProps({ trang: TRANG.map(t => ({ ...t })), viTri } as never)
+
+  it('📍 bật, bấm ô của dòng khác: đợi ảnh dòng đó về rồi tới đúng ô; trong lúc đợi ảnh đứng yên', async () => {
+    const w = gan()
+    await flushPromises()
+    toiO(w, 'H')
+    await flushPromises()
+    const truoc = kieu(w)
+    expect(khung(w)).toBe('274.4px')
+    await w.setProps({ idDong: 'HS1#2' })
+    toiO(w, 'H')
+    await flushPromises()
+    expect(kieu(w)).toEqual(truoc)                                              // chưa về: không nhảy về trang đầu
+    expect(khung(w)).toBe('')                                                   // khung đỏ của dòng trước thì bỏ
+    await trangVe(w, VI_TRI_2)
+    await flushPromises()
+    expect(kieu(w).nhan).toBe('GCN 2/2')
+    expect(khung(w)).toBe('694.4px')
+  })
+
+  it('📍 bật, bấm hai ô liền của dòng khác lúc ảnh chưa về: tới ô bấm sau', async () => {
+    const w = gan()
+    await flushPromises()
+    await w.setProps({ idDong: 'HS1#2' })
+    toiO(w, 'H')
+    toiO(w, 'E')
+    await trangVe(w, VI_TRI_2)
+    await flushPromises()
+    expect(kieu(w).nhan).toBe('GCN 1/2')
+    expect(khung(w)).toBe('974.4px')
+  })
+
+  it('📍 bật, đã bấm ô rồi lại sang dòng nữa không bấm ô: không tới ô bấm trước', async () => {
+    const w = gan()
+    await flushPromises()
+    await w.setProps({ idDong: 'HS1#2' })
+    toiO(w, 'H')
+    await w.setProps({ idDong: 'HS1#3' })
+    await trangVe(w, VI_TRI_2)
+    await flushPromises()
+    expect(kieu(w).nhan).toBe('GCN 1/2')
+    expect(khung(w)).toBe('')
   })
 })
