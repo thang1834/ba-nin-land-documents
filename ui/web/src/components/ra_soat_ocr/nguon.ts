@@ -127,11 +127,13 @@ export const LOAI_VIEC_SO_NEN = 'cap_nhat_so'
 /** Nguồn máy chủ trung tâm cho địa bàn `diaBanId()` (id trên máy chủ; đổi địa bàn thì các lời gọi sau theo id mới). */
 export function taoNguonTrungTam(diaBanId: () => number | null): NguonRaSoat {
   const idPhien = new Map<string, number>()                // mã phiên → id phiên OCR trên máy chủ (của lần đọc danh sách gần nhất)
-  const anhNho = new Map<string, string>()                 // đường ảnh trên máy chủ (mang dấu nội dung `v=`) → URL blob
+  const anhNho = new Map<string, string>()                 // khóa ảnh → URL blob
+  // trang (file#trang) + dấu nội dung `v=`, không mang ID dòng: mọi dòng của một hồ sơ dùng chung ảnh đã tải
+  const khoaAnh = (t: TrangAnh) => `${t.k}|${t.url.split('&v=')[1]}`
 
-  function nhoAnh(duong: string, url: string) {
-    anhNho.delete(duong)
-    anhNho.set(duong, url)
+  function nhoAnh(khoa: string, url: string) {
+    anhNho.delete(khoa)
+    anhNho.set(khoa, url)
     for (const [k, u] of anhNho) {
       if (anhNho.size <= SO_ANH_NHO) break
       anhNho.delete(k)
@@ -157,14 +159,13 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonRaSoat {
     },
     async trangAnh(_b, d) {
       const r = await trungTam.get<{ trang: TrangAnh[]; vi_tri: Record<string, ViTriO> }>(`/api/v1/ra-soat-dong/${idCua(d)}/trang-anh`)
-      const duong = r.trang.map(t => t.url)
       return {
-        trang: r.trang.map(t => ({ ...t, url: anhNho.get(t.url) ?? '' })), vi_tri: r.vi_tri,
+        trang: r.trang.map(t => ({ ...t, url: anhNho.get(khoaAnh(t)) ?? '' })), vi_tri: r.vi_tri,
         async taiAnh(i) {
-          const dg = duong[i]!
-          let url = anhNho.get(dg)
-          if (!url) url = URL.createObjectURL(await trungTam.blob(dg))
-          nhoAnh(dg, url)
+          const t = r.trang[i]!
+          let url = anhNho.get(khoaAnh(t))
+          if (!url) url = URL.createObjectURL(await trungTam.blob(t.url))
+          nhoAnh(khoaAnh(t), url)
           return url
         },
       }
