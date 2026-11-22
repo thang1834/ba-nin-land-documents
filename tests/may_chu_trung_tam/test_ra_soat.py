@@ -317,21 +317,14 @@ def test_su_kien_cho_nguoi_dang_mo_bang(may_khach, vao, dia_ban, bang):
 
 
 # ------------------------------------------------------------------------------------------------------------ nhiều giao dịch thật
-def test_them_chep_va_xoa_song_song_tren_cung_ho_so(engine_thu, url_thu, monkeypatch):
+def test_them_chep_va_xoa_song_song_tren_cung_ho_so(may_khach_that):
     """Các test trên dùng chung MỘT kết nối nên không có hai giao dịch thật chạy cùng lúc. Ở đây app dùng thẳng engine (mỗi yêu cầu một
     kết nối, commit thật): 6 người thêm dòng chép cùng hồ sơ cùng lúc → đủ 6 ID #tay<n> khác nhau, không ai lỗi (người sau phải đọc
     lại sau khi chờ khóa); hai người xóa hai dòng máy đọc của một hồ sơ cùng lúc → chỉ một dòng bị xóa. Dữ liệu commit thật, xong xóa."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from fastapi.testclient import TestClient
     from sqlalchemy import delete
-    from sqlalchemy.orm import sessionmaker
-
-    from trung_tam import xac_thuc
-    from trung_tam.cau_hinh import CauHinh
-    from trung_tam.ung_dung import tao_ung_dung
-    monkeypatch.setattr(xac_thuc, 'kiem_google', lambda token, _ids: {'email': token.partition(':')[2], 'email_verified': True})
-    nm = sessionmaker(bind=engine_thu, expire_on_commit=False)
+    kh, nm = may_khach_that
     dong = [_dong(i, 'HS1', H='NGƯỜI GIẢ') for i in ('HS1#1', 'HS1#2')]
     for r in dong:
         r.update({'_trang_thai': 'Chưa kiểm', '_ghi_chu_kiem': '', '_issues': '', '_yellow': set()})
@@ -343,19 +336,18 @@ def test_them_chep_va_xoa_song_song_tren_cung_ho_so(engine_thu, url_thu, monkeyp
         RS.nhap_bang(p, db, 'p', 'ra_soat.xlsx', dong)
         db_id, nd_id = db.id, nd.id
     try:
-        with TestClient(tao_ung_dung(CauHinh(db_url=url_thu), engine=engine_thu), raise_server_exceptions=False) as kh:
-            r = kh.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:song-song@gmail.com', 'thiet_bi': {'ten': 'Máy', 'loai': 'windows'}})
-            h = {'Authorization': f'Bearer {r.json()["phien"]}'}
-            po_id = kh.get(f'/api/v1/dia-ban/{db_id}/phien-ocr', headers=h).json()[0]['id']
-            m = _theo_ma(_doc(kh, h, po_id))
-            with ThreadPoolExecutor(6) as ex:
-                kq = list(ex.map(lambda i: _luu(kh, h, m['HS1#1' if i % 2 else 'HS1#2'], chep=True), range(6)))
-            assert [r.status_code for r in kq] == [201] * 6, [r.text for r in kq if r.status_code != 201]
-            assert sorted(r.json()['dong_moi']['_id'] for r in kq) == [f'HS1#tay{n}' for n in range(1, 7)]
-            with ThreadPoolExecutor(2) as ex:
-                xoa = list(ex.map(lambda k: kh.delete(f'/api/v1/ra-soat-dong/{m[k]["id"]}?phien_ban=1', headers=h).status_code,
-                                  ['HS1#1', 'HS1#2']))
-            assert sorted(xoa) == [200, 422]
+        r = kh.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:song-song@gmail.com', 'thiet_bi': {'ten': 'Máy', 'loai': 'windows'}})
+        h = {'Authorization': f'Bearer {r.json()["phien"]}'}
+        po_id = kh.get(f'/api/v1/dia-ban/{db_id}/phien-ocr', headers=h).json()[0]['id']
+        m = _theo_ma(_doc(kh, h, po_id))
+        with ThreadPoolExecutor(6) as ex:
+            kq = list(ex.map(lambda i: _luu(kh, h, m['HS1#1' if i % 2 else 'HS1#2'], chep=True), range(6)))
+        assert [r.status_code for r in kq] == [201] * 6, [r.text for r in kq if r.status_code != 201]
+        assert sorted(r.json()['dong_moi']['_id'] for r in kq) == [f'HS1#tay{n}' for n in range(1, 7)]
+        with ThreadPoolExecutor(2) as ex:
+            xoa = list(ex.map(lambda k: kh.delete(f'/api/v1/ra-soat-dong/{m[k]["id"]}?phien_ban=1', headers=h).status_code,
+                              ['HS1#1', 'HS1#2']))
+        assert sorted(xoa) == [200, 422]
     finally:
         with nm.begin() as p:
             p.execute(delete(M.NhatKy).where((M.NhatKy.dia_ban_id == db_id) | (M.NhatKy.nguoi_dung_id == nd_id)))

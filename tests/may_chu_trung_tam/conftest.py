@@ -1,11 +1,21 @@
 """Fixture của máy chủ trung tâm (tests/may_chu_trung_tam/) — cần PostgreSQL thử: TRUNG_TAM_DB_THU (biến môi trường hoặc
 .secrets/trung_tam.env, tạo bằng trung_tam/tao_csdl_dev.ps1). Không có → mọi test dùng CSDL bỏ qua kèm lý do; test không cần CSDL vẫn chạy.
 
-CSDL thử bị XÓA SẠCH (schema public) đầu mỗi lượt pytest rồi `alembic upgrade head` — đừng trỏ TRUNG_TAM_DB_THU vào CSDL thật.
+CSDL thử bị XÓA SẠCH (schema public) đầu mỗi lượt pytest rồi `alembic upgrade head` — đừng trỏ TRUNG_TAM_DB_THU vào CSDL thật (tên CSDL
+không có khúc "thu" là dừng ngay: http_that.kiem_csdl_thu).
 Mỗi CSDL thử chỉ MỘT lượt pytest dùng một lúc (cho_luot — khóa của PostgreSQL): nhiều phiên làm việc cùng chạy test trên một máy thì
 lượt sau chờ lượt trước chạy xong các test của gói này, không xóa bảng dưới chân nhau.
-Mỗi test chạy trong một giao dịch ngoài, xong thì rollback: phiên của yêu cầu commit vào savepoint, test sau không thấy gì của test trước."""
 
+Hai chế độ, cùng một bộ test:
+- Trong tiến trình (mặc định): app FastAPI chạy chung tiến trình với test, mỗi test trong một giao dịch ngoài, xong thì rollback; phiên của
+  yêu cầu commit vào savepoint, test sau không thấy gì của test trước.
+- HTTP thật (BANIN_THU_HTTP=1: bản Python ở tiến trình riêng; BANIN_THU_LENH="<lệnh> {cong}": máy chủ khác, vd bản Rust — http_that.py):
+  dữ liệu commit thật, phiên `phien` được commit trước mỗi yêu cầu, xong test thì xóa mọi bảng. Chỉ chạy test gọi máy chủ qua
+  may_khach / may_khach_that và không đánh dấu `chi_python(lý do)` (test cần ruột tiến trình Python: monkeypatch, app.state, hàm nội bộ).
+Test viết mới: dựng dữ liệu bằng `phien` hay qua API, gọi bằng may_khach / khach_moi, thư mục máy chủ đọc / ghi dưới goc_may_chu, phần
+giả qua gia_lap — là chạy được cả hai chế độ."""
+
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -27,12 +37,31 @@ from sqlalchemy.orm import sessionmaker                       # noqa: E402
 from trung_tam.cau_hinh import CauHinh, lay                   # noqa: E402
 from trung_tam.csdl import cau_hinh_alembic                   # noqa: E402
 
+from . import gia_lap as GL                                   # noqa: E402
+from . import http_that                                       # noqa: E402
+
+HTTP = http_that.bat()
+
+
+def pytest_collection_modifyitems(items):
+    """Test không gọi máy chủ tự nhận nhãn chi_python (chọn được bằng `-m chi_python` / `-m "not chi_python"`); chế độ HTTP thật bỏ qua mọi
+    test có nhãn đó."""
+    for it in items:
+        if Path(__file__).parent not in it.path.parents:
+            continue
+        if not it.get_closest_marker('chi_python') and not {'may_khach', 'may_khach_that', 'khach_moi', 'app_that'} & set(it.fixturenames):
+            it.add_marker(pytest.mark.chi_python('không gọi máy chủ: thử hàm, lệnh, script, ràng buộc CSDL'))
+        nhan = it.get_closest_marker('chi_python')
+        if HTTP and nhan:
+            it.add_marker(pytest.mark.skip(reason='chi_python: ' + nhan.args[0]))
+
 
 @pytest.fixture(scope='session')
 def url_thu():
     url = lay('TRUNG_TAM_DB_THU')
     if not url:
         pytest.skip('chưa có CSDL thử TRUNG_TAM_DB_THU (chạy trung_tam/tao_csdl_dev.ps1 một lần)')
+    http_that.kiem_csdl_thu(url)
     return url
 
 
@@ -85,8 +114,46 @@ def engine_thu(url_thu, request):
         engine.dispose()
 
 
+@pytest.fixture(scope='package')
+def cum_may_chu(tmp_path_factory, engine_thu):
+    """Chế độ HTTP thật: các tiến trình máy chủ thử của lượt này."""
+    cum = http_that.CumMayChu(tmp_path_factory.mktemp('may_chu_thu'))
+    yield cum
+    cum.dong()
+
+
+@pytest.fixture
+def goc_may_chu(request, tmp_path):
+    """Thư mục đặt mọi thứ máy chủ đọc / ghi trên đĩa (kho tệp, bản app, gói mã, bản dựng web). HTTP thật: cố định suốt lượt (nằm trong
+    cấu hình của tiến trình máy chủ), dọn trước và sau mỗi test."""
+    if not HTTP:
+        yield tmp_path
+        return
+    goc = request.getfixturevalue('cum_may_chu').thu_muc / 'tep'
+    shutil.rmtree(goc, ignore_errors=True)
+    goc.mkdir(exist_ok=True)
+    yield goc
+    shutil.rmtree(goc, ignore_errors=True)
+
+
+@pytest.fixture
+def gia_lap(request, tmp_path, monkeypatch):
+    """Phần giả của máy chủ (gia_lap.py): gia_lap.dat('pdf_tu_html', pdf=…), gia_lap.cac_lan('pdf_tu_html')."""
+    if HTTP:
+        gl = GL.GiaLap(request.getfixturevalue('cum_may_chu').thu_muc / 'gia_lap')
+        gl.xoa()
+        yield gl
+        gl.xoa()
+    else:
+        gl = GL.GiaLap(tmp_path / 'gia_lap')
+        GL.cai(gl, monkeypatch.setattr)
+        yield gl
+
+
 @pytest.fixture
 def ket_noi(engine_thu):
+    if HTTP:
+        pytest.fail('ket_noi là giao dịch ngoài của chế độ trong tiến trình — test dùng thẳng nó thì đánh dấu chi_python', pytrace=False)
     kn = engine_thu.connect()
     gd = kn.begin()
     yield kn
@@ -95,16 +162,31 @@ def ket_noi(engine_thu):
 
 
 @pytest.fixture
-def phien(ket_noi):
-    """Phiên ORM trong giao dịch của test (dữ liệu chuẩn bị cho test)."""
-    p = sessionmaker(bind=ket_noi, join_transaction_mode='create_savepoint', expire_on_commit=False)()
+def phien(request, engine_thu, url_thu):
+    """Phiên ORM để test dựng và đọc dữ liệu. Trong tiến trình: nằm trong giao dịch của test. HTTP thật: phiên thường trên CSDL thử, được
+    commit trước mỗi yêu cầu gửi máy chủ; xong test thì xóa mọi bảng."""
+    if not HTTP:
+        p = sessionmaker(bind=request.getfixturevalue('ket_noi'), join_transaction_mode='create_savepoint', expire_on_commit=False)()
+        yield p
+        p.close()
+        return
+    ten = http_that.kiem_csdl_thu(url_thu)
+    http_that.don_bang(engine_thu, ten)
+    p = sessionmaker(bind=engine_thu, expire_on_commit=False)()
     yield p
     p.close()
+    http_that.don_bang(engine_thu, ten)
 
 
 @pytest.fixture
-def app_thu(ket_noi, url_thu):
+def app_thu(request, url_thu, phien):
+    if HTTP:
+        nha_may = http_that.NhaMay(bind=phien.get_bind(), expire_on_commit=False)
+        nha_may.truoc = phien.commit
+        cau_hinh = CauHinh(db_url=url_thu)
+        return http_that.UngDungXa(request.getfixturevalue('cum_may_chu'), cau_hinh, nha_may)
     from trung_tam.ung_dung import tao_ung_dung
+    ket_noi = request.getfixturevalue('ket_noi')
     app = tao_ung_dung(CauHinh(db_url=url_thu), engine=ket_noi.engine)
     app.state.nha_may_phien = sessionmaker(bind=ket_noi, join_transaction_mode='create_savepoint', expire_on_commit=False)
     app.state.doc_ma_bia = False            # máy chủ đọc mã bìa bằng RapidOCR: chỉ test của nó bật (test_tiep_nhan_sua.py, RapidOCR giả)
@@ -112,10 +194,61 @@ def app_thu(ket_noi, url_thu):
 
 
 @pytest.fixture
-def may_khach(app_thu):
+def khach_moi(app_thu, phien):
+    """khach_moi(headers) → máy khách khác của cùng máy chủ (đã mở; đóng khi xong test)."""
+    import threading
+    mo = []
+
+    def tao(headers=None):
+        if HTTP:
+            luong = threading.get_ident()
+            kh = http_that.may_khach(app_thu, lambda: phien.commit() if threading.get_ident() == luong else None, headers)
+        else:
+            from fastapi.testclient import TestClient
+            kh = TestClient(app_thu, raise_server_exceptions=False, headers=headers)
+        mo.append(kh.__enter__())
+        return kh
+    yield tao
+    for kh in mo:
+        kh.__exit__(None, None, None)
+    if HTTP and not sum(kh.so_yeu_cau for kh in mo):
+        pytest.fail('test không gọi tuyến nào của máy chủ (ngoài đăng nhập của vao) — đánh dấu chi_python', pytrace=False)
+
+
+@pytest.fixture
+def khoi_dong_lai(app_thu):
+    """khoi_dong_lai() — máy chủ khởi động lại: mọi thứ chỉ giữ trong bộ nhớ tiến trình mất."""
+    def lam():
+        if HTTP:
+            app_thu.state.cum.tat(app_thu.state.cau_hinh)
+            return
+        from trung_tam.dang_lam import DangLam
+        for ten in ('gop_ra_soat', 've_tai_zip', 've_tai_ho_so', 'tripod'):
+            app_thu.state._state.pop(ten, None)
+        app_thu.state.dang_lam = DangLam()
+    return lam
+
+
+@pytest.fixture
+def may_khach(khach_moi):
+    return khach_moi()
+
+
+@pytest.fixture
+def may_khach_that(request, monkeypatch):
+    """(máy khách, nhà máy phiên) của một máy chủ mà mỗi yêu cầu một kết nối, commit thật — thử nhiều giao dịch cùng lúc. Trong tiến trình
+    dữ liệu KHÔNG tự hoàn lại: test tự xóa thứ nó tạo."""
+    if HTTP:
+        yield request.getfixturevalue('may_khach'), request.getfixturevalue('app_thu').state.nha_may_phien
+        return
     from fastapi.testclient import TestClient
-    with TestClient(app_thu, raise_server_exceptions=False) as kh:
-        yield kh
+
+    from trung_tam import xac_thuc
+    from trung_tam.ung_dung import tao_ung_dung
+    engine = request.getfixturevalue('engine_thu')
+    monkeypatch.setattr(xac_thuc, 'kiem_google', GL.kiem_google)
+    with TestClient(tao_ung_dung(CauHinh(db_url=request.getfixturevalue('url_thu')), engine=engine), raise_server_exceptions=False) as kh:
+        yield kh, sessionmaker(bind=engine, expire_on_commit=False)
 
 
 @pytest.fixture
@@ -124,7 +257,8 @@ def vao(phien, may_khach, monkeypatch):
     đăng nhập bằng ID token giả — không gọi Google)."""
     from trung_tam import mo_hinh as M
     from trung_tam import xac_thuc
-    monkeypatch.setattr(xac_thuc, 'kiem_google', lambda token, _ids: {'email': token.partition(':')[2], 'email_verified': True})
+    if not HTTP:
+        monkeypatch.setattr(xac_thuc, 'kiem_google', GL.kiem_google)
 
     def _vao(email, vai='nhan_vien', quyen=None, thiet_bi=None):
         nd = phien.query(M.NguoiDung).filter_by(email=email).one_or_none()
@@ -138,5 +272,7 @@ def vao(phien, may_khach, monkeypatch):
         r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': f'gia:{email}',
                                                             'thiet_bi': thiet_bi or {'ten': 'Máy thử', 'loai': 'windows'}})
         assert r.status_code == 200, r.text
+        if HTTP:
+            may_khach.so_yeu_cau -= 1
         return {'Authorization': f'Bearer {r.json()["phien"]}'}
     return _vao

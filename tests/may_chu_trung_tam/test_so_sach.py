@@ -247,19 +247,12 @@ def test_lenh_nhap_hai_so(monkeypatch, phien, dia_ban, goc, capsys):
 
 
 # ------------------------------------------------------------------------------------------------------------ nhiều giao dịch thật
-def test_hai_nguoi_danh_dau_cung_bao_cao_cung_luc(engine_thu, url_thu, monkeypatch):
+def test_hai_nguoi_danh_dau_cung_bao_cao_cung_luc(may_khach_that):
     """Kết nối thật: 6 yêu cầu đánh dấu CÙNG một báo cáo cùng lúc (mỗi yêu cầu một danh sách 3 hồ sơ) → không ai lỗi, sổ còn đúng 3
     dòng của một yêu cầu trọn vẹn (ghi sổ của địa bàn đi lần lượt — không trộn, không vi phạm ràng buộc duy nhất)."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from fastapi.testclient import TestClient
-    from sqlalchemy.orm import sessionmaker
-
-    from trung_tam import xac_thuc
-    from trung_tam.cau_hinh import CauHinh
-    from trung_tam.ung_dung import tao_ung_dung
-    monkeypatch.setattr(xac_thuc, 'kiem_google', lambda token, _ids: {'email': token.partition(':')[2], 'email_verified': True})
-    nm = sessionmaker(bind=engine_thu, expire_on_commit=False)
+    kh, nm = may_khach_that
     with nm.begin() as p:
         db = M.DiaBan(ma='song_song/ban_giao', ten_tinh='T', ten_xa='X')
         nd = M.NguoiDung(email='bg-song-song@gmail.com', vai='admin')
@@ -267,16 +260,15 @@ def test_hai_nguoi_danh_dau_cung_bao_cao_cung_luc(engine_thu, url_thu, monkeypat
         p.flush()
         db_id, nd_id = db.id, nd.id
     try:
-        with TestClient(tao_ung_dung(CauHinh(db_url=url_thu), engine=engine_thu), raise_server_exceptions=False) as kh:
-            r = kh.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:bg-song-song@gmail.com', 'thiet_bi': {'ten': 'Máy', 'loai': 'windows'}})
-            h = {'Authorization': f'Bearer {r.json()["phien"]}'}
-            duong = f'/api/v1/dia-ban/{db_id}/ban-giao'
-            with ThreadPoolExecutor(6) as ex:
-                kq = list(ex.map(lambda i: kh.post(duong, headers=h, json={'bao_cao': BC1, 'ghi_chu': f'lượt {i}',
-                                                                           'ho_so': {f'HS{k}': _hs(dau=f'luot{i}') for k in range(3)}}), range(6)))
-            assert [r.status_code for r in kq] == [200] * 6, [r.text for r in kq if r.status_code != 200]
-            ds = kh.get(duong + '/ho-so', headers=h).json()
-            assert len(ds) == 3 and len({x['dau'] for x in ds}) == 1 and len({x['ghi_chu'] for x in ds}) == 1
+        r = kh.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:bg-song-song@gmail.com', 'thiet_bi': {'ten': 'Máy', 'loai': 'windows'}})
+        h = {'Authorization': f'Bearer {r.json()["phien"]}'}
+        duong = f'/api/v1/dia-ban/{db_id}/ban-giao'
+        with ThreadPoolExecutor(6) as ex:
+            kq = list(ex.map(lambda i: kh.post(duong, headers=h, json={'bao_cao': BC1, 'ghi_chu': f'lượt {i}',
+                                                                       'ho_so': {f'HS{k}': _hs(dau=f'luot{i}') for k in range(3)}}), range(6)))
+        assert [r.status_code for r in kq] == [200] * 6, [r.text for r in kq if r.status_code != 200]
+        ds = kh.get(duong + '/ho-so', headers=h).json()
+        assert len(ds) == 3 and len({x['dau'] for x in ds}) == 1 and len({x['ghi_chu'] for x in ds}) == 1
     finally:
         with nm.begin() as p:
             p.execute(delete(M.NhatKy).where((M.NhatKy.dia_ban_id == db_id) | (M.NhatKy.nguoi_dung_id == nd_id)))

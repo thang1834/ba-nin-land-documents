@@ -107,6 +107,7 @@ def _ban_hien(phien, d):
     return TDB.mot(phien, d.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx')[1]
 
 
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
 def test_mot_sheet_moi_dia_ban_thay_noi_dung_khi_file_doi(db, phien, may_khach, vao, drive, app_thu):  # noqa: F811
     u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
     sua = vao('sua@gmail.com', quyen={db.id: 'sua'})
@@ -141,6 +142,7 @@ def test_mot_sheet_moi_dia_ban_thay_noi_dung_khi_file_doi(db, phien, may_khach, 
     assert id_moi != id_s and id_moi in url
 
 
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
 def test_chia_se_theo_gmail_va_quyen(db, phien, may_khach, vao, drive, app_thu):  # noqa: F811
     u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
     sua = vao('sua@gmail.com', quyen={db.id: 'sua'})
@@ -182,6 +184,7 @@ def test_chia_se_theo_gmail_va_quyen(db, phien, may_khach, vao, drive, app_thu):
     assert may_khach.post(f'{u}/google-sheet', headers=sua).json()['ma'] == 'chua_co_drive'
 
 
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
 def test_day_len_file_bao_cao_cung_dua_len_sheet(tren_may, db, phien, may_khach, vao, drive, app_thu):  # noqa: F811
     """Lượt `day_len --tep bao_cao_ngay` thay file của máy chủ → Sheet theo bản vừa đẩy."""
     kho = app_thu.state.kho_tep

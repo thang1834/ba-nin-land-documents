@@ -16,16 +16,9 @@ KIEM_GOOGLE_THAT = xac_thuc.kiem_google          # trước khi fixture google_g
 
 
 @pytest.fixture(autouse=True)
-def google_gia(monkeypatch):
-    """ID token giả 'gia:<email>' → claims đã xác minh; 'chua-xac-minh:<email>' → email chưa xác minh; còn lại → token sai."""
-    def kiem(token, _ids):
-        loai, _, email = token.partition(':')
-        if loai == 'gia':
-            return {'email': email, 'email_verified': True, 'name': 'Tên Google'}
-        if loai == 'chua-xac-minh':
-            raise LoiApi(401, 'token_sai', 'Tài khoản Google chưa xác minh email — không dùng được.')
-        raise LoiApi(401, 'token_sai', 'Đăng nhập Google không hợp lệ hoặc đã hết hạn — đăng nhập lại.')
-    monkeypatch.setattr(xac_thuc, 'kiem_google', kiem)
+def google_gia(gia_lap):
+    """ID token giả 'gia-ten:<email>' → claims đã xác minh, kèm tên; 'chua-xac-minh:<email>' → email chưa xác minh; còn lại → token sai
+    (gia_lap.py)."""
 
 
 def _nguoi(phien, email, vai='nhan_vien', **kw):
@@ -36,7 +29,7 @@ def _nguoi(phien, email, vai='nhan_vien', **kw):
 
 
 def _dang_nhap(kh, email, tb=None, **kw):
-    r = kh.post('/api/v1/dang-nhap/google', json={'id_token': f'gia:{email}', 'thiet_bi': tb or TB, **kw})
+    r = kh.post('/api/v1/dang-nhap/google', json={'id_token': f'gia-ten:{email}', 'thiet_bi': tb or TB, **kw})
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -64,7 +57,7 @@ def test_dang_nhap_cap_phien_chi_luu_bam(phien, may_khach):
     assert toi['nguoi']['email'] == 'a@gmail.com' and toi['thiet_bi']['ten'] == 'Máy văn phòng' and toi['quyen'] == []
 
 
-@pytest.mark.parametrize('token, ma', [('gia:la@gmail.com', 'chua_duoc_cap'), ('chua-xac-minh:a@gmail.com', 'token_sai'),
+@pytest.mark.parametrize('token, ma', [('gia-ten:la@gmail.com', 'chua_duoc_cap'), ('chua-xac-minh:a@gmail.com', 'token_sai'),
                                        ('rac-rac-rac-rac', 'token_sai')])
 def test_dang_nhap_bi_tu_choi(phien, may_khach, token, ma):
     _nguoi(phien, 'a@gmail.com')
@@ -80,7 +73,7 @@ def test_nguoi_bi_khoa_khong_dang_nhap_va_mat_phien_ngay(phien, may_khach):
     nd.khoa = True
     phien.commit()
     assert may_khach.get('/api/v1/toi', headers=_h(dn)).json()['ma'] == 'chua_duoc_cap'
-    r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:a@gmail.com', 'thiet_bi': TB})
+    r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': 'gia-ten:a@gmail.com', 'thiet_bi': TB})
     assert r.status_code == 403 and r.json()['ma'] == 'chua_duoc_cap'
 
 
@@ -142,7 +135,7 @@ def test_app_cu_bi_chan_426(phien, may_khach, app_thu):
     assert may_khach.get('/api/v1/toi', headers={**_h(dn), 'X-BaNin-Ban': '5'}).status_code == 200
     # không gửi mã bản (day_len, máy thợ, điện thoại) thì không chặn — chỉ app gửi mã cũ mới bị chặn
     assert may_khach.get('/api/v1/toi', headers=_h(dn)).status_code == 200
-    r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:a@gmail.com', 'thiet_bi': TB}, headers={'X-BaNin-Ban': '4'})
+    r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': 'gia-ten:a@gmail.com', 'thiet_bi': TB}, headers={'X-BaNin-Ban': '4'})
     assert r.status_code == 426
     assert may_khach.get('/api/v1/suc-khoe').status_code == 200          # kiểm sức khỏe không cần bản app
     assert phien.execute(select(M.ThietBi.ban_app)).scalar() in (None, 5)

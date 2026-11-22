@@ -68,8 +68,8 @@ def du_lieu(phien):
 
 
 @pytest.fixture
-def kho(tmp_path, app_thu):
-    k = KhoTep(tmp_path / 'kho_tep')
+def kho(goc_may_chu, app_thu):
+    k = KhoTep(goc_may_chu / 'kho_tep')
     app_thu.state.kho_tep = k
     return k
 

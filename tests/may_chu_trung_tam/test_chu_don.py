@@ -39,9 +39,9 @@ def buoc_1(phien, dia_ban):
 
 
 @pytest.fixture
-def kho(app_thu, tmp_path):
+def kho(app_thu, goc_may_chu):
     from trung_tam.kho_tep import KhoTep
-    app_thu.state.kho_tep = KhoTep(tmp_path / 'kho_tep')
+    app_thu.state.kho_tep = KhoTep(goc_may_chu / 'kho_tep')
 
 
 @pytest.fixture

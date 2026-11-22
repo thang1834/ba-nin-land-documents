@@ -136,6 +136,7 @@ def _bang(nd):
     return {ws.title: [list(r) for r in ws.iter_rows(values_only=True)] for ws in wb.worksheets}
 
 
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
 def test_sheet_tong_hop_va_tab_tung_thon_con_thieu(may_khach, vao, db, drive, app_thu):
     u = f'/api/v1/dia-ban/{db.id}/so-theo-doi'
     xem = vao('xem@gmail.com', quyen={db.id: 'xem'})
@@ -165,6 +166,7 @@ def test_sheet_tong_hop_va_tab_tung_thon_con_thieu(may_khach, vao, db, drive, ap
     assert may_khach.post(f'{u}/google-sheet', headers=xem).status_code == 200 and drive.so_tai_len == n
 
 
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
 def test_sheet_tu_cap_nhat_khi_so_doi_chi_dia_ban_da_co_sheet(may_khach, vao, db, drive, app_thu, phien):
     _, T = TD.loi()
     u = f'/api/v1/dia-ban/{db.id}/so-theo-doi'
@@ -196,6 +198,7 @@ def test_sheet_tu_cap_nhat_khi_so_doi_chi_dia_ban_da_co_sheet(may_khach, vao, db
     assert SDS.chay_mot_luot(app_thu) == {db.id: None}
 
 
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
 def test_chia_se_theo_gmail_va_quyen(may_khach, vao, db, drive):
     u = f'/api/v1/dia-ban/{db.id}/so-theo-doi'
     sua = vao('sua@gmail.com', quyen={db.id: 'sua'})
