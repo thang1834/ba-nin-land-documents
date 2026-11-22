@@ -91,6 +91,7 @@ trung_tam/
   dong_bo.py         cap_nhat / xoa (khóa lạc quan), lap_lai / tra_loi (Idempotency-Key), phat / doc_su_kien (sự kiện) — mục 5c
   nhat_ky.py         ghi(): một dòng nhật ký trong cùng giao dịch với thay đổi
   lich_su.py         dat(): ngữ cảnh (ai, máy, nguồn, lượt) cho trigger ghi lịch sử từng ô — mục 4
+  nhat_ky_xem.py     đọc nhật ký cho trang Quản trị → Nhật ký: tên tiếng Việt, bộ lọc, chi tiết từng ô, Excel (tuyến: routers/nhat_ky.py) — mục 5c
   ra_soat.py         bảng rà soát OCR trong CSDL: bản ghi ↔ dòng bảng của lõi, đọc bảng, ID dòng thêm tay, nhập bảng xlsx — mục 5d
   ho_so.py           hồ sơ của phiên OCR: nhập thư mục ho_so/ (JSON → CSDL, PDF → kho tệp), trang ảnh của một dòng, JPEG — mục 5d
   kho_tep.py         KhoTep: file gốc trên đĩa máy chủ theo sha256 (nhap, mo) — mục 5d
@@ -270,7 +271,10 @@ Mọi tuyến ghi làm đúng thứ tự của `trung_tam/routers/dia_ban.py` (m
 | `PATCH /api/v1/thon/{id}` | quyền sửa | `{phien_ban, …}` |
 | `DELETE /api/v1/thon/{id}?phien_ban=` | quyền sửa | Bản cũ còn nguyên trong nhật ký (`truoc`) |
 | `GET /api/v1/su-kien` | đã đăng nhập | Luồng sự kiện (trên) |
-| `GET /api/v1/nhat-ky` | admin | Lọc `nguoi_dung_id`, `dia_ban_id`, `doi_tuong`, `tu_luc`, `den_luc`; mới trước; trang kế bằng `truoc_id` |
+| `GET /api/v1/nhat-ky` | admin | Lọc `nguoi_dung_id`, `dia_ban_id`, `doi_tuong`, `hanh_dong`, `nguon`, `luot`, `tu_luc`, `den_luc` (không kể), `tim` (chữ có trong `ma` / `doi_tuong_id`, không phân biệt hoa thường); mới trước; trang kế bằng `truoc_id`. Dòng có thêm `email`, `nguon`, `luot`, `ma` (23/11/2026) |
+| `GET /api/v1/nhat-ky/loc` | admin | `{hanh_dong: {mã: tên}, doi_tuong: {mã: tên}}` — tên tiếng Việt (`trung_tam/nhat_ky_xem.py`; thêm việc / loại mới thì thêm tên ở đó, test quét mã) |
+| `GET /api/v1/nhat-ky/{id}/chi-tiet` | admin | Dòng nhật ký + `o` (ô khác nhau của `truoc` / `sau`) + `dong`: lịch sử từng ô cùng `luot`, mỗi dòng `{bang, ten_bang, viec, ma, nhom, o: [{cot, ten, cu, moi}]}` (giá trị là chữ, form đơn trải từng ô), dòng của đúng bản ghi trước, tối đa 200; `con` = số dòng chưa trả |
+| `GET /api/v1/nhat-ky/xuat` | admin | File Excel theo cùng bộ lọc (Lúc giờ VN, Người, Máy, Địa bàn, Nguồn, Việc, Loại, Mã, Ô, Giá trị cũ, Giá trị mới): mỗi ô sửa một dòng, việc không có lịch sử từng ô thì một dòng tóm tắt. Chữ bắt đầu bằng `=` `+` `-` `@` ghi là chữ thuần. Quá 50.000 dòng → 422. Mỗi lượt xuất ghi một dòng nhật ký `xuat_excel` (bộ lọc, số dòng) |
 
 **Nhập địa bàn đang có trên máy** (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri nhap-dia-ban bac_ninh/cam_ly [--goc <thư mục dự án có data/>]` đọc `thon.json` + `dia_ban.json` bằng chính hàm của `scripts/config.py` (`doc_thon`, `doc_to_thon`, `doc_thon_cu`, `doc_ma_xa`, `ten_co_dau`), thêm / cập nhật địa bàn và từng thôn theo tên. Chạy lại không tạo trùng, file không đổi thì không ghi gì; thôn chỉ còn trong CSDL giữ nguyên và được liệt kê. Mỗi thay đổi có nhật ký + sự kiện.
 
