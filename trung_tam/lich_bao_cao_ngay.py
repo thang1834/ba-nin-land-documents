@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 
 from trung_tam import mo_hinh as M
-from trung_tam import nhat_ky
+from trung_tam import lich_su, nhat_ky
 from trung_tam import so_sach as SS
 from trung_tam.routers import tien_do_bao_cao_ngay as R
 
@@ -37,6 +37,7 @@ def cap_nhat_mot(app, id_):
     """▶ Cập nhật hôm nay cho một địa bàn, không người bấm. → số thôn có số liệu; không cập nhật được → None (giao dịch bỏ, không tạo
     file)."""
     with app.state.nha_may_phien() as phien:
+        lich_su.dat(phien, nguon='tu_dong')
         db = phien.get(M.DiaBan, id_)
         ng = R.NguonCsdl(phien, db, app.state.kho_tep)
         R._khoa(phien, id_)

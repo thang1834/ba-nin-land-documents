@@ -212,6 +212,36 @@ def test_nhat_ky_ghi_dang_nhap_va_viec_quan_tri(phien, may_khach, admin):
     assert all('bam' not in (d.sau or {}) for d in dong)
 
 
+def test_dang_nhap_hong_ghi_nhat_ky(phien, may_khach, admin):
+    """Token sai, Gmail chưa được cấp, người bị khóa, mã ghép sai → một dòng dang_nhap_hong kèm IP (phiên riêng: giao dịch của yêu cầu bị
+    bỏ). Email chỉ ghi khi token đã xác minh; lượt bị 429 không ghi."""
+    _nguoi(phien, 'khoa@gmail.com', khoa=True)
+    phien.commit()
+    ip = {'X-Forwarded-For': '203.0.113.50'}
+
+    def thu(token):
+        return may_khach.post('/api/v1/dang-nhap/google', json={'id_token': token, 'thiet_bi': TB}, headers=ip)
+    ma = [thu(t).json()['ma'] for t in ('gia-ten:La@gmail.com', 'chua-xac-minh:a@gmail.com', 'token-hong-hong', 'gia-ten:khoa@gmail.com')]
+    assert ma == ['chua_duoc_cap', 'token_sai', 'token_sai', 'chua_duoc_cap']
+    r = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': 'x' * 30, 'thiet_bi': TB}, headers=ip)
+    assert r.status_code == 401
+    phien.expire_all()
+
+    def hong():
+        return phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'dang_nhap_hong').order_by(M.NhatKy.id)).scalars().all()
+    nk = hong()
+    assert [(n.email, n.sau['cach'], n.sau['ly_do']) for n in nk] == [
+        ('la@gmail.com', 'google', 'chua_duoc_cap'), (None, 'google', 'token_sai'), (None, 'google', 'token_sai'),
+        ('khoa@gmail.com', 'google', 'chua_duoc_cap'), (None, 'ma_ghep', 'token_sai')]
+    assert all(n.sau['ip'] in ('testclient', '203.0.113.50') and n.sau['loai'] == 'windows' and n.nguoi_dung_id is None and n.ma is None for n in nk)
+    assert not any('token-hong' in str(n.sau) or 'a@gmail.com' in str(n.sau) for n in nk)
+    for _ in range(12):
+        r = thu('token-hong-hong')
+    assert r.status_code == 429
+    so = len(hong())
+    assert thu('token-hong-hong').status_code == 429 and len(hong()) == so
+
+
 # ---------------------------------------------------------------------------------------------------------------- lệnh quản trị
 def test_lenh_them_admin_dau_tien(phien):
     nd, da_co = them_nguoi(phien, ' Sep@Gmail.com ', 'Sếp', 'admin')

@@ -32,7 +32,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from sqlalchemy import func, select, text, update
 
-from trung_tam import bo_chay, dong_bo, nhat_ky
+from trung_tam import bo_chay, dong_bo, lich_su, nhat_ky
 from trung_tam import ho_so_quet as HQ
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
@@ -653,6 +653,7 @@ def ap_ket_qua_ocr(phien, ai, viec_id, lan_nhan, vao, kho=None):
     """Máy thợ báo xong việc OCR: kiểm máy còn giữ việc (409 mat_viec nếu không), rồi trong CÙNG giao dịch — tổng kết của phiên, các
     bảng rà soát (cắt bảng cũ nếu Ép chạy lại, áp thêm / sửa), thư mục nguồn, nhật ký + sự kiện, báo xong. vao: dict đã kiểm dạng
     (routers/tho.py KetQuaOcr). → Viec."""
+    lich_su.dat(phien, ai, nguon='ocr')
     v = V._dang_giu(phien, ai.thiet_bi.id, viec_id, lan_nhan)
     ts = v.tham_so or {}
     from trung_tam import ho_so as HS
