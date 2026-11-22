@@ -1,0 +1,21 @@
+[package]
+name = "banin_loi_py"
+description = "Cầu PyO3: module Python `banin_loi` gọi lõi nghiệp vụ Rust (crates/loi); bên Python chọn bản ở scripts/loi_rust.py"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "banin_loi"
+crate-type = ["cdylib"]
+# cargo test không nạp được module Python: cầu kiểm bằng pytest (tests/test_loi_rust.py)
+test = false
+doctest = false
+
+[dependencies]
+loi = { path = "../loi" }
+pyo3.workspace = true

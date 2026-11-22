@@ -25,6 +25,7 @@ from PIL import Image, ImageOps
 from pypdf import PdfReader
 
 import config
+import loi_rust
 
 RENDER_SCALE = 300 / 72          # ~300 dpi
 MAX_RENDER_SIDE = 3600           # px: PDF CamScanner có trang khổ rất lớn (130 Mpx ở 300 dpi) → chặn cạnh dài, A4 vẫn ≥ 300 dpi
@@ -408,12 +409,14 @@ def empty_field(pr=None, note=''):
     return {'raw': '', 'value': '', 'src': src, 'status': 'trong', 'note': note}
 
 
+@loi_rust.chon('strip_accents')
 def strip_accents(s):
     s = unicodedata.normalize('NFD', s)
     s = ''.join(c for c in s if unicodedata.category(c) != 'Mn')
     return s.replace('Đ', 'D').replace('đ', 'd')
 
 
+@loi_rust.chon('fold')
 def fold(s):
     """Bỏ dấu + chữ thường, GIỮ NGUYÊN độ dài ký tự để offset khớp text gốc (nhãn OCR hay mất dấu)."""
     out = []
@@ -423,6 +426,7 @@ def fold(s):
     return ''.join(out)
 
 
+@loi_rust.chon('norm_name')
 def norm_name(s):
     return re.sub(r'\s+', ' ', strip_accents(s or '')).strip().upper()
 
@@ -502,6 +506,7 @@ def _clean_addr(s):
     return s.strip(' ,.:;-')
 
 
+@loi_rust.chon('clean_upper_name')
 def clean_upper_name(s):
     """Giữ các mảnh chữ HOA ≥2 ký tự có nguyên âm (bỏ nhiễu 'Ã', 'S', 'Boe')."""
     s = re.sub(r'[^A-Za-zĐđÀ-ỹ\s]', ' ', s or '')
@@ -864,6 +869,7 @@ KY_HIEU_CU = {'t': 'đất ở (thổ cư)', 'vuon': 'đất vườn (cây lâu 
 KY_HIEU_CU_MA = {'t': 'ONT', 'vuon': 'CLN', 'lnk': 'CLN', 'rts': 'RSX', 'lua': 'LUC', 'mau': 'HNK', 'ao': 'NTS'}
 
 
+@loi_rust.chon('khoa_ky_hieu_cu')
 def khoa_ky_hieu_cu(raw):
     """'RT.S' → 'rts', 'Vườn' → 'vuon': khóa tra KY_HIEU_CU / KY_HIEU_CU_MA."""
     return re.sub(r'[^a-z]', '', fold(raw or ''))
@@ -1146,12 +1152,14 @@ def _all_f(pr, ft, regex, group=1, conv=None, bo=()):
     return out
 
 
+@loi_rust.chon('chuan_serial')
 def _chuan_serial(raw):
     """Số phát hành về dạng "CV 300012": chữ hoa + một dấu cách + số (LLM có lúc chép "Y900013", "cv 300012"); chữ Đ giữ ("Đ 700024")."""
     v = re.sub(r'\s+', ' ', (raw or '').strip().upper())
     return re.sub(r'^([A-ZĐ]{1,2})\s*(\d+)$', r'\1 \2', v)
 
 
+@loi_rust.chon('digits_close')
 def _digits_close(a, b):
     da, db = re.sub(r'\D', '', a or ''), re.sub(r'\D', '', b or '')
     if not da or not db:

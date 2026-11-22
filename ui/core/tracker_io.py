@@ -15,6 +15,7 @@ from pathlib import Path
 import openpyxl
 
 from core import paths
+import loi_rust
 from excel_io import dong_nhanh  # noqa: E402 — core.paths đưa scripts/ vào sys.path
 
 T = paths.load_script('2_gcn_tracker.py')
@@ -84,6 +85,7 @@ _SO = re.compile(r'^-?\d+(?:[.,]\d+)?$')
 _CHU_SO = re.compile(r'(\d+)')
 
 
+@loi_rust.chon('khoa_sap')
 def khoa_sap(v):
     """Khóa sắp một ô (13/11/2026, bảng dùng chung — sắp xếp như BangDuLieu): ô trống → None (luôn xuống cuối, kể cả khi giảm dần);
     số (kể cả "1,5") → (0, số); chữ → (1, chữ không dấu, chữ thường, các đoạn số so theo giá trị: "Tờ 2" trước "Tờ 10")."""

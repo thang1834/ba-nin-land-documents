@@ -20,6 +20,7 @@ from functools import lru_cache
 import openpyxl
 
 import config
+import loi_rust
 from ocr.extract import fold
 
 TINH_MOI = 'TP. Bắc Ninh'
@@ -29,6 +30,7 @@ PREFIX_BO = re.compile(r'^(?:mot phan\s+)')
 NGOAC_RE = re.compile(r'\s*\([^)]*\)\s*')
 
 
+@loi_rust.chon('khoa_dia_chi')
 def _f(s):
     """Khóa tra: NFC trước khi fold (fold giữ độ dài nên dấu rời còn nguyên, không khớp bảng tra), bỏ dấu, gộp khoảng trắng."""
     return re.sub(r'\s+', ' ', fold(unicodedata.normalize('NFC', str(s or '')))).strip(' .')
@@ -64,6 +66,7 @@ def bang_tra():
     return tdp, phuong
 
 
+@loi_rust.chon('bo_nhan')
 def _bo_nhan(s):
     """Bỏ nhãn đầu ("Địa chỉ thửa đất:", "thường trú:"), ghi chú trong ngoặc ("(Nay là TT Bích Động)"), dấu chấm cuối."""
     s = str(s or '').strip()
@@ -122,6 +125,7 @@ TACH_PHAN_RE = re.compile(r'\s*(?:,|\s-\s|\s–\s)\s*')
 PREFIX_THON = re.compile(r'^(?:thon|xom|lang|khu|tdp|to dan pho)\s*[:.]?\s*')
 
 
+@loi_rust.chon('dia_chi_goc')
 def goc(dia_chi):
     """Địa chỉ như GCN: bỏ nhãn đầu ("Địa chỉ thửa đất:"), gộp khoảng trắng, bỏ dấu câu cuối — không đổi cấp hành chính."""
     s = str(dia_chi or '').strip()

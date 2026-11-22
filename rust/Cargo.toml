@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# crates/py là cdylib nạp vào Python: không dựng được cho musl tĩnh, nên `cargo build` trần bỏ qua (dựng bằng -p banin_loi_py)
+default-members = ["crates/loi", "crates/phu_phan_loai"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,9 +12,14 @@ publish = false
 
 # Phiên bản thư viện khai một chỗ, crate dùng `<tên>.workspace = true`. axum, sqlx… thêm vào đây khi có crate cần (GĐ4).
 [workspace.dependencies]
+caseless = "0.2"
+pyo3 = { version = "0.30", features = ["abi3-py312"] }
 quick-xml = "0.42"
-serde_json = "1"
+regex = "1"
+# float_roundtrip: đọc số thực đúng từng bit như json của Python (mặc định lệch tới một đơn vị cuối)
+serde_json = { version = "1", features = ["float_roundtrip"] }
 unicode-normalization = "0.1"
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]

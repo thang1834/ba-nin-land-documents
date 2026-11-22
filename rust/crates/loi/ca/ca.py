@@ -1,0 +1,292 @@
+"""Bộ ca chuẩn của lõi Rust (rust/crates/loi): chạy bản Python, lưu đầu vào và kết quả thành JSON để cargo test và pytest so lại.
+
+Cách dùng (từ gốc dự án):
+    python -X utf8 rust/crates/loi/ca/sinh_ca.py            # ca biên + ca ngẫu nhiên → sinh.json (chạy lại khi sửa hàm Python đã chuyển)
+    PYTHONPATH=rust/crates/loi/ca python -X utf8 -m pytest tests -q -p ca        # thu mọi lời gọi của bộ test → thu.json, rồi `sinh_ca.py loc`
+    python -X utf8 rust/crates/loi/ca/ca.py so <file .pyd / .so>                 # chạy lại mọi ca bằng module Rust, không cần thư viện Python nào
+
+Chỉ dữ liệu giả: ca sinh viết trong file này, ca thu lấy từ bộ test (tests/ không dùng hồ sơ thật). Mỗi ca là [vào, ra]; "ra" là giá trị
+đã mã hóa, hoặc {"$loi": "ValueError", "cau": "…"}. Mã hóa: tuple {"$t"}, set {"$s"} (đã sắp), dict {"$d": [[khóa, giá trị]…]} (giữ thứ
+tự), ngày {"$ngay"}, số thực không hữu hạn {"$f"}; kiểu khác không lưu ca.
+"""
+
+import importlib
+import importlib.machinery
+import importlib.util
+import json
+import math
+import os
+import sys
+from datetime import date
+from pathlib import Path
+
+DAY = Path(__file__).resolve().parent
+GOC = DAY.parents[3]
+TOI_DA_MOI_HAM = 400                  # số ca thu từ pytest giữ cho mỗi hàm (chọn đều trong các ca khác nhau)
+TOI_DA_CO = 6000                      # ca dài hơn từng này ký tự JSON thì bỏ (bản đồ lớn)
+
+# tên ca → (module, hàm). Tên ca = tên hàm của module Rust `banin_loi`.
+HAM = {
+    'nfc': ('config', 'nfc'), 'khong_dau': ('config', 'khong_dau'), 'chuan_tdp': ('config', 'chuan_tdp'),
+    'chuan_hoa_ten': ('config', 'chuan_hoa_ten'), 'tdp_tu_ten_file': ('config', 'tdp_tu_ten_file'),
+    'ten_don_vi': ('config', 'ten_don_vi'), 'loi_ma_phien': ('config', 'loi_ma_phien'), 'loi_don_vi': ('config', 'loi_don_vi'),
+    'loi_ma_xa': ('config', 'loi_ma_xa'), 'chuan_to': ('config', 'chuan_to'), 'doc_day_to': ('config', 'doc_day_to'),
+    'chuoi_day_to': ('config', 'chuoi_day_to'), 'thon_theo_to': ('config', 'thon_theo_to'),
+    'thon_cu_theo_thon_moi': ('config', 'thon_cu_theo_thon_moi'), 'thon_cua_thua': ('config', 'thon_cua_thua'),
+    'khoa_ma_ho_so': ('config', 'khoa_ma_ho_so'), 'chuan_hoa_ten_cot': ('excel_io', 'chuan_hoa_ten_cot'),
+    'strip_accents': ('ocr.extract', 'strip_accents'), 'fold': ('ocr.extract', 'fold'), 'norm_name': ('ocr.extract', 'norm_name'),
+    'parse_date': ('ocr.extract', 'parse_date'), 'parse_area': ('ocr.extract', 'parse_area'),
+    'clean_upper_name': ('ocr.extract', 'clean_upper_name'), 'khoa_ky_hieu_cu': ('ocr.extract', 'khoa_ky_hieu_cu'),
+    'chuan_serial': ('ocr.extract', '_chuan_serial'), 'digits_close': ('ocr.extract', '_digits_close'),
+    'khoa_dia_chi': ('ocr.dia_chi', '_f'), 'bo_nhan': ('ocr.dia_chi', '_bo_nhan'), 'dia_chi_goc': ('ocr.dia_chi', 'goc'),
+    'dia_chi_chuan_hoa': ('ocr.dia_chi', 'chuan_hoa'), 'hai_cap': ('ocr.dia_chi', 'hai_cap'),
+    'la_cccd': ('ocr.validate', 'la_cccd'), 'la_cmnd': ('ocr.validate', 'la_cmnd'), 'ngay': ('ocr.validate', 'ngay'),
+    'so_to_thua': ('ocr.validate', 'so_to_thua'), 'chuan_so_vao_so': ('ocr.validate', 'chuan_so_vao_so'),
+    'names_close': ('ocr.validate', '_names_close'), 'ten_cut': ('ocr.validate', '_ten_cut'), 'khoa_dia_danh': ('ocr.validate', '_k'),
+    'xa_ngoai': ('ocr.validate', '_xa_ngoai'), 'chon_xa_cu': ('ocr.validate', 'chon_xa_cu'),
+    'to_thua_bddc': ('ocr.validate', 'to_thua_bddc'), 'la_ma_ddk': ('ocr.don_dkdd', 'la_ma_ddk'),
+    'tach_ma': ('ocr.don_dkdd', 'tach_ma'), 'ma_tam': ('ocr.don_dkdd', 'ma_tam'), 'c_tu_to_thua': ('ocr.don_dkdd', 'c_tu_to_thua'),
+    'c_dong': ('ocr.don_dkdd', 'c_dong'), 'ma_loai_dat_don': ('ocr.don_dkdd', 'ma_loai_dat'),
+    'ten_thu_muc_ho_so': ('ocr.ingest', 'ten_thu_muc_ho_so'), 'ma_tu_thu_muc': ('ocr.ingest', 'ma_tu_thu_muc'),
+    'nam_sinh': ('ocr.review', 'nam_sinh'), 'norm_number_text': ('1_process_land_data', 'norm_number_text'),
+    'make_key': ('1_process_land_data', 'make_key'), 'primary_land_code': ('1_process_land_data', 'primary_land_code'),
+    'get_land_category': ('1_process_land_data', 'get_land_category'), 'khoa_to_thua': ('5_export_ocr_report', 'khoa_to_thua'),
+    'khoa_sap': ('core.tracker_io', 'khoa_sap'), 'chu_chuan': ('core.doi_chieu_chu', 'chuan'),
+    'chu_khong_dau': ('core.doi_chieu_chu', 'khong_dau'), 'kieu_lech': ('core.doi_chieu_chu', 'kieu_lech'),
+    'khong_dau_gon': ('core.ban_do', 'khong_dau'), 'khoa_sap_to_thua': ('core.ban_do', '_khoa_sap'),
+    'doc_ngay': ('core.ra_soat', 'doc_ngay'), 'chuan_loai_dat': ('core.ra_soat', 'chuan_loai_dat'),
+    'xa_cu_cua_thon_cu': ('core.tien_do', 'xa_cu_cua_thon_cu'),
+    'bang_ma': ('ban_do.nhan', 'bang_ma'), 'go_ma_kep': ('ban_do.nhan', 'go_ma_kep'), 'sua_ky_tu_thay': ('ban_do.nhan', 'sua_ky_tu_thay'),
+    'tcvn3_sang_unicode': ('ban_do.nhan', 'tcvn3_sang_unicode'), 'giai_ma_texts': ('ban_do.nhan', 'giai_ma_texts'),
+    'phan_loai_nhan': ('ban_do.nhan', 'phan_loai'), 'tach_dong': ('ban_do.nhan', 'tach_dong'),
+    'dien_tich': ('ban_do.hinh_hoc', 'dien_tich'), 'tam': ('ban_do.hinh_hoc', 'tam'), 'khung_bao': ('ban_do.hinh_hoc', 'khung_bao'),
+    'diem_trong_da_giac': ('ban_do.hinh_hoc', 'diem_trong_da_giac'), 'noi_dau_mut': ('ban_do.hinh_hoc', 'noi_dau_mut'),
+    'tach_giao_cat': ('ban_do.hinh_hoc', 'tach_giao_cat'), 'dung_da_giac': ('ban_do.hinh_hoc', 'dung_da_giac'),
+}
+
+
+class KhongLuu(TypeError):
+    pass
+
+
+def ma_hoa(v):
+    if v is None or isinstance(v, (bool, str)) or type(v) is int:
+        return v
+    if type(v) is float:
+        return v if math.isfinite(v) else {'$f': repr(v)}
+    if type(v) is date:
+        return {'$ngay': v.isoformat()}
+    if type(v) is list:
+        return [ma_hoa(x) for x in v]
+    if type(v) is tuple:
+        return {'$t': [ma_hoa(x) for x in v]}
+    if type(v) in (set, frozenset):
+        return {'$s': sorted((ma_hoa(x) for x in v), key=json.dumps)}
+    if type(v) is dict:
+        return {'$d': [[ma_hoa(k), ma_hoa(x)] for k, x in v.items()]}
+    raise KhongLuu(type(v).__name__)
+
+
+def giai_ma(v):
+    if isinstance(v, list):
+        return [giai_ma(x) for x in v]
+    if isinstance(v, dict):
+        (k, x), = v.items()
+        return {'$f': float, '$ngay': date.fromisoformat, '$t': lambda x: tuple(giai_ma(y) for y in x),
+                '$s': lambda x: {giai_ma(y) for y in x}, '$d': lambda x: {giai_ma(a): giai_ma(b) for a, b in x}}[k](x)
+    return v
+
+
+def _nap_duong():
+    for d in (GOC / 'ui', GOC / 'scripts'):
+        if str(d) not in sys.path:
+            sys.path.insert(0, str(d))
+
+
+def _module(ten):
+    if ten.startswith('core.'):
+        importlib.import_module('core.paths')
+    return importlib.import_module(ten)
+
+
+def lay_ham(ten):
+    """Hàm Python gốc (bỏ vỏ chọn bản của scripts/loi_rust.py)."""
+    mod, ham = HAM[ten]
+    f = getattr(_module(mod), ham)
+    while hasattr(f, '__wrapped__'):
+        f = f.__wrapped__
+    return f
+
+
+# ---------------------------------------------------------------- hàm đọc cấu hình ngoài tham số: ca ghi đủ cấu hình đã dùng
+def _du_tham_so(ten, a, k):
+    """Tham số như bản Rust nhận (cấu hình địa bàn truyền vào thay vì đọc biến toàn cục); None = kiểu gọi không lưu."""
+    if ten in ('chon_xa_cu', 'to_thua_bddc'):
+        V = sys.modules['ocr.validate']
+        ten_so = {'chon_xa_cu': ('dia_chi_goc', 'bang'), 'to_thua_bddc': ('t', 'u', 'dia_chi_goc', 'bang')}[ten]
+        du = {'dia_chi_goc': '', 'bang': None, **dict(zip(ten_so, a)), **k}
+        a, so = [du[x] for x in ten_so], len(ten_so) - 1
+        a[so] = V.bang_quy_doi_to() if a[so] is None else a[so]
+        return [*a, os.environ.get(V.DON_VI_ENV)]
+    if ten == 'hai_cap':
+        D = sys.modules['ocr.dia_chi']
+        return [*a, D._cau_hinh(), D._thon_dia_ban(), D._thon_cu_dia_ban()]
+    if ten == 'dung_da_giac':
+        return [a[0], bool(k.get('tach_cat', False))] if len(a) == 1 and set(k) <= {'tach_cat'} else None
+    if ten in ('noi_dau_mut', 'tach_giao_cat'):                  # lời gọi bên trong dung_da_giac truyền đủ dung sai mặc định
+        return [a[0]] if not k and a[1:] in ((), (0.002,), (0.05, 0.002)) else None
+    if ten == 'doc_ngay':
+        return [a[0], bool(k.get('nam', a[1] if len(a) > 1 else False))]
+    if ten == 'tcvn3_sang_unicode':
+        return [a[0], k.get('mac_dinh', a[1] if len(a) > 1 else None)]
+    if ten == 'thon_cua_thua':
+        return [*a[:4], bool(k.get('theo_cu', a[4] if len(a) > 4 else False))] if len(a) >= 4 else None
+    if ten == 'xa_cu_cua_thon_cu':
+        return [*a[:2], a[2] if len(a) > 2 else k.get('quy_doi')] if len(a) >= 2 else None
+    if ten == 'phan_loai_nhan':
+        return [a[0], set(a[1])]
+    return list(a) if not k else None
+
+
+def goi_goc(ten, vao):
+    """Chạy bản Python với tham số đủ của một ca (đặt tạm cấu hình ngoài tham số cho các hàm đọc nó)."""
+    f = lay_ham(ten)
+    if ten in ('chon_xa_cu', 'to_thua_bddc'):
+        V = sys.modules['ocr.validate']
+        *a, don_vi = vao
+        cu, cu_bang = V.dat_don_vi(don_vi), V.bang_quy_doi_to
+        V.bang_quy_doi_to = lambda: None
+        try:
+            return f(*a)
+        finally:
+            V.dat_don_vi(cu)
+            V.bang_quy_doi_to = cu_bang
+    if ten == 'hai_cap':
+        D = sys.modules['ocr.dia_chi']
+        dc, cfg, thon, thon_cu = vao
+        cu = D._cau_hinh, D._thon_dia_ban, D._thon_cu_dia_ban
+        D._cau_hinh, D._thon_dia_ban, D._thon_cu_dia_ban = lambda: cfg, lambda: thon, lambda: thon_cu
+        try:
+            return f(dc)
+        finally:
+            D._cau_hinh, D._thon_dia_ban, D._thon_cu_dia_ban = cu
+    if ten == 'dung_da_giac':
+        return f(vao[0], tach_cat=vao[1])
+    return f(*vao)
+
+
+def ket_qua(ham, *vao):
+    """Kết quả đã mã hóa của một lời gọi; ValueError thành {"$loi", "cau"}."""
+    try:
+        return ma_hoa(ham(*vao))
+    except ValueError as e:
+        return {'$loi': type(e).__name__, 'cau': str(e)}
+
+
+def ghi_ca(tep, theo_ham):
+    """Mỗi ca một dòng để git diff đọc được."""
+    khoi = []
+    for ten in HAM:
+        if theo_ham.get(ten):
+            dong = (json.dumps(c, ensure_ascii=False, separators=(',', ':')) for c in theo_ham[ten])
+            khoi.append(json.dumps(ten) + ': [\n' + ',\n'.join(dong) + '\n]')
+    (DAY / tep).write_text('{\n' + ',\n'.join(khoi) + '\n}\n', encoding='utf-8', newline='\n')
+
+
+# ---------------------------------------------------------------- chạy lại ca bằng module Rust
+def doc_ca():
+    """(tên hàm, vào đã mã hóa, ra đã mã hóa) của mọi ca."""
+    for tep in ('sinh.json', 'thu.json'):
+        for ten, ds in json.loads((DAY / tep).read_text(encoding='utf-8')).items():
+            for vao, ra in ds:
+                yield ten, vao, ra
+
+
+def ham_rust(m):
+    """{tên ca: hàm của module Rust nhận đúng các tham số của ca}."""
+    b = json.loads((DAY / 'bang_dia_chi.json').read_text(encoding='utf-8'))
+    bang = m.BangDiaChi({k: [tuple(x) for x in v] for k, v in b['tdp']}, {k: {tuple(x) for x in v} for k, v in b['phuong']})
+    rieng = {'dia_chi_chuan_hoa': bang.chuan_hoa, 'hai_cap': bang.hai_cap, 'dung_da_giac': lambda doan, tach: m.dung_da_giac(doan, tach_cat=tach)}
+    return {ten: rieng.get(ten) or getattr(m, ten) for ten in HAM}
+
+
+def so_moi_ca(m):
+    """Chạy mọi ca qua module Rust → ({hàm: [số ca, nhường bản Python, lệch]}, vài ca lệch)."""
+    ham, dem, lech = ham_rust(m), {}, []
+    for ten, vao, ra in doc_ca():
+        d = dem.setdefault(ten, [0, 0, 0])
+        d[0] += 1
+        try:
+            kq = ket_qua(ham[ten], *giai_ma(vao))
+        except (TypeError, m.KhongChac):
+            d[1] += 1
+            continue
+        if kq != ra:
+            d[2] += 1
+            lech.append((ten, vao, ra, kq))
+    return dem, lech[:10]
+
+
+# ---------------------------------------------------------------- thu từ pytest (-p ca)
+_THU, _GOI = {}, {}
+
+
+def _vo(ten, f):
+    def goi(*a, **k):
+        _GOI[ten] = _GOI.get(ten, 0) + 1
+        try:
+            vao = _du_tham_so(ten, a, k)
+            khoa = json.dumps(ma_hoa(vao), ensure_ascii=True, separators=(',', ':')) if vao is not None else ''
+        except Exception:  # noqa: BLE001 — tham số không lưu được: chạy như thường
+            khoa = ''
+        luu = 0 < len(khoa) < TOI_DA_CO
+        try:
+            kq = f(*a, **k)
+        except ValueError as e:
+            if luu:
+                _THU.setdefault(ten, {}).setdefault(khoa, {'$loi': type(e).__name__, 'cau': str(e)})
+            raise
+        if luu:
+            try:
+                _THU.setdefault(ten, {}).setdefault(khoa, ma_hoa(kq))
+            except KhongLuu:
+                pass
+        return kq
+    goi.__wrapped__, goi.__name__, goi.__doc__ = f, f.__name__, f.__doc__
+    return goi
+
+
+def pytest_collection_finish(session):
+    _nap_duong()
+    doi = {}
+    for ten, (mod, ham) in HAM.items():
+        f = getattr(_module(mod), ham)
+        doi[id(f)] = (f, _vo(ten, f))
+    for m in list(sys.modules.values()):                    # mọi nơi đã `from … import` hàm gốc
+        for k, v in list(getattr(m, '__dict__', {}).items()):
+            if id(v) in doi and doi[id(v)][0] is v:
+                setattr(m, k, doi[id(v)][1])
+
+
+def pytest_unconfigure(config):
+    print('\nSố lời gọi trong bộ test:')
+    for ten, n in sorted(_GOI.items(), key=lambda x: -x[1]):
+        print(f'  {ten:24} {n:8}  ca khác nhau {len(_THU.get(ten, {}))}')
+    ra = {}
+    for ten, d in _THU.items():
+        ds = sorted(d.items())
+        ra[ten] = [[json.loads(k), v] for k, v in ds[::max(1, math.ceil(len(ds) / TOI_DA_MOI_HAM))]]
+    ghi_ca('thu.json', ra)
+    print(f'Đã ghi {sum(map(len, ra.values()))} ca vào thu.json')
+
+
+if __name__ == '__main__':
+    _spec = importlib.util.spec_from_file_location('banin_loi', sys.argv[2], loader=importlib.machinery.ExtensionFileLoader('banin_loi', sys.argv[2]))
+    _m = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_m)
+    _dem, _lech = so_moi_ca(_m)
+    for _ten, _d in _dem.items():
+        print(f'{_ten:24} {_d[0]:6} ca  nhường {_d[1]:4}  lệch {_d[2]:4}')
+    for _c in _lech:
+        print(*_c)
+    sys.exit(1 if _lech else 0)
