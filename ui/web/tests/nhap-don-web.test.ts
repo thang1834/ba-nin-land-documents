@@ -14,7 +14,7 @@ import {
   boSungCccdTt, CAU_BO_SUNG_CHUA_THE, CAU_KY_BU_CHUA_KY, CAU_KY_BU_KHONG_FORM, cauBamDon, cauChuaGhiPhien, cauDaCo, cauInNgay, type DaCoTt,
   dungDon, duongInNgay, ghiVaoHoSoTt,
   goiWeb, kiemTuDungDon, kyBuDonTt, luaChonNguoiLam, luuVaoHoSoTt, MOI_NGUOI, thamNguoiLam, thieuTuLoi,
-  napAnhDon, suaDuocDon, thanLuuDon,
+  napAnhDon, suaDuocDon, thanLuuDon, thonChonSan,
 } from '../src/components/nhap_don/don-tt'
 
 interface Goi { duong: string; method: string; than: unknown; auth: string }
@@ -324,6 +324,16 @@ describe('Nhập đơn trên bản web', () => {
       .toEqual(['Chưa có tờ bản đồ / số thửa', 'Địa bàn chưa có danh sách thôn'])
     expect(thieuTuLoi(new LoiApi(422, 'du_lieu_sai', 'Thôn "X" không có trong danh sách thôn của địa bàn.'))).toBeNull()
     expect(thieuTuLoi(new Error('x'))).toBeNull()
+  })
+
+  it('thôn chọn sẵn ở hộp Lưu: theo địa chỉ thửa đang hiện, cả khi sửa đơn đã lưu ở thôn khác (22/11/2026)', () => {
+    const ds = ['An Đức', 'Tam Kiệu', 'Trung Tâm']
+    expect(thonChonSan(ds, 'Trung Tâm')).toBe('Trung Tâm')                  // đơn mới
+    expect(thonChonSan(ds, 'Trung Tâm', 'Tam Kiệu')).toBe('Trung Tâm')      // sửa đơn: đổi địa chỉ thửa → sang phiên của thôn mới
+    expect(thonChonSan(ds, '', 'Tam Kiệu')).toBe('Tam Kiệu')                // địa chỉ gõ tay / trống → giữ thôn đang lưu
+    expect(thonChonSan(ds, 'Thôn lạ', 'Tam Kiệu')).toBe('Tam Kiệu')
+    expect(thonChonSan(ds, '', 'Thôn đã bỏ')).toBe('An Đức')                // thôn đang lưu không còn trong danh sách
+    expect(thonChonSan([], 'Trung Tâm', null)).toBe('')
   })
 
   it('quản trị viên xem đơn của mọi người: ô Người làm, tham số lọc, đường và câu của In cả ngày', () => {

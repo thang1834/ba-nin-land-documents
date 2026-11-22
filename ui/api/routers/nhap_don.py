@@ -989,11 +989,12 @@ def _luu_thay(than, nc, dv, so, mau, d, ma, thon, anh, co, co_the, doc):
         raise _sai('mau', f'Đơn đã lưu là mẫu {DD.nhan_mau(cu["mau"])} — sửa được nội dung, không đổi được loại đơn. '
                           'Muốn đổi loại: xóa đơn này ở cột Theo ngày rồi nhập đơn mới.')
     ma_cu, thon_cu = cu.get('ma') or '', cu.get('thon') or ''
-    cung = thon == thon_cu and config.khoa_ma_ho_so(ma) == config.khoa_ma_ho_so(ma_cu)
-    if not cung:
+    cung_ma = config.khoa_ma_ho_so(ma) == config.khoa_ma_ho_so(ma_cu)
+    if not (cung_ma and thon == thon_cu):
         _trung_so_don(so, ma, bo_qua_id=than.sua_id)
         try:
-            ly_do = chuyen.kiem_trung(ma, thon, nc.dd, ddk=True)
+            # giữ mã, đổi thôn (22/11/2026): kết quả của chính đơn ở phiên thôn cũ sắp được gỡ (_go_phien) — không phải trùng
+            ly_do = chuyen.kiem_trung(ma, thon, nc.dd, ddk=True, bo_qua_phien=[config.phien_ddk_cua(thon_cu)] if cung_ma and thon_cu else ())
         except OSError as e:
             raise loi_os(e, 'Không kiểm được hồ sơ trùng') from None
         if ly_do:
