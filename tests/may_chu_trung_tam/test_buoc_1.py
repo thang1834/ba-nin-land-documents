@@ -95,7 +95,7 @@ def test_buoc_1_phan_loai_tren_may_chu(phien, may_khach, vao, goc, kho, tho_khac
     assert v['ket_qua']['nhat_ky'] == '✅ xong ' and 'may' not in v['ket_qua'] and v['thiet_bi_nhan_id'] is None   # bỏ đường dẫn vùng tạm
     assert v['ket_qua']['tep'] == ['dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', 'dot/p1/phan_loai/phan_loai.json']
     # file kết quả (giả) không đọc được: việc vẫn xong, bảng Bước 1 của máy chủ giữ như cũ, kết quả ghi câu
-    assert v['ket_qua']['phan_loai']['loi'].startswith('Không đọc được danh sách phân loại của phiên p1')
+    assert v['ket_qua']['phan_loai']['loi'].startswith('Không đọc được danh sách phân loại vừa chạy')
     assert phien.query(M.PhanLoaiThua).filter_by(dia_ban_id=db_id).count() == 0
     r = may_khach.get(f'/api/v1/dia-ban/{db_id}/tep/tai', params={'duong': 'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx'}, headers=nv)
     assert r.content == b'ket qua' and 'PHAN_LOAI_DAT.xlsx' in r.headers['content-disposition']
@@ -252,7 +252,7 @@ def test_buoc_1_xong_ghi_bang_phan_loai(phien, may_khach, vao, goc, kho, tho_kha
 
 
 def test_ngu_canh_kiem_va_canh_bao_ghi_de(phien, may_khach, vao, goc, kho, tho_khach, app_thu, tmp_path):
-    """Trang Chạy bước Excel của bản web: phiên Bước 1 kèm TDP, kiểm mã phiên lúc gõ, gợi ý Tổ dân phố theo tên file, câu cảnh báo ghi đè
+    """Trang Chạy bước Excel của bản web: phiên + TDP máy chủ tự chọn (22/11/2026), câu cảnh báo ghi đè
     trước khi chạy (và 409 khi trang chưa cho thấy), tên TDP gõ tay về đúng tên đã có, danh sách đã làm của địa bàn thay file Biểu 1."""
     admin, _, _ = tho_khach
     db_id = _dua_dia_ban(may_khach, admin, goc, {'dau_vao/excel/TDP Thôn A_1.xlsx': b'moi'})
@@ -260,11 +260,12 @@ def test_ngu_canh_kiem_va_canh_bao_ghi_de(phien, may_khach, vao, goc, kho, tho_k
     xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
     url = f'/api/v1/dia-ban/{db_id}/buoc-1'
     assert may_khach.get(f'{url}/ngu-canh', headers=vao('la@gmail.com')).status_code == 403
-    nc = may_khach.get(f'{url}/ngu-canh', params={'ma': 'a/b', 'moi': 'dau_vao/excel/TDP Thôn A_1.xlsx'}, headers=xem).json()
-    assert nc['phien'] == [] and nc['ma_phien_goi_y'].startswith('phien_20') and nc['phien_chon']['loi_ma'].startswith('Mã phiên "a/b" không dùng được')
-    assert nc['tdp'] == {'goi_y': 'Thôn A', 'lua_chon': ['Thôn A'], 'mac_dinh': 'Thôn A'}
+    nc = may_khach.get(f'{url}/ngu-canh', params={'moi': 'dau_vao/excel/TDP Thôn A_1.xlsx'}, headers=xem).json()
+    ten_xa = phien.get(M.DiaBan, db_id).ten_xa
+    assert nc['danh_sach'] == [{'phien': 'buoc_1', 'tdp': ten_xa, 'co': False}] and nc['tdp_theo_file'] == ''         # chưa có Bước 1 nào
     assert nc['da_lam'] == {'co': True, 'ten': 'Bieu 1.xlsx', 'sheet': 'BIEU 01', 'so_ma': 2, 'so_thua': 2}       # day_len đã đưa Biểu 1 lên
-    assert may_khach.get(f'{url}/ngu-canh', params={'ma': '-x'}, headers=xem).json()['phien_chon']['loi_ma'].startswith('Mã phiên không được bắt đầu')
+    assert may_khach.post(f'{url}/kiem', json={'dot': '-x', 'moi': 'dau_vao/excel/TDP Thôn A_1.xlsx', 'tdp': 'A'},
+                          headers=xem).json()['loi'].startswith('Mã phiên không được bắt đầu')                  # API vẫn nhận `dot`
     than = {'dot': 'p1', 'moi': 'dau_vao/excel/TDP Thôn A_1.xlsx', 'tdp': 'Thôn A'}
     k = may_khach.post(f'{url}/kiem', json=than, headers=xem).json()
     assert k['loi'] == '' and k['ghi_de'] is False and k['canh_bao'] == [
@@ -291,13 +292,14 @@ def test_ngu_canh_kiem_va_canh_bao_ghi_de(phien, may_khach, vao, goc, kho, tho_k
     assert _lam(app_thu, kho, chay) == 'xong'
     assert thay['bieu_1'] and thay['doi_so'] == ['--dot', 'p1', '--moi', '<db>/dau_vao/excel/TDP Thôn A_1.xlsx',
                                                 '--da-xu-ly', '<db>/dau_vao/excel/Bieu 1.xlsx', '--da-xu-ly-sheet', 'BIEU 01', '--tdp', 'Thôn A']
-    # phiên đã có kết quả: danh sách phiên kèm TDP + bước đã có, dòng chú thích, câu ghi đè
-    nc = may_khach.get(f'{url}/ngu-canh', params={'ma': 'p1'}, headers=xem).json()
-    assert [(p['ma'], p['tdp'], p['da_co']) for p in nc['phien']] == [('p1', 'Thôn A', [1])]
-    assert nc['phien_chon'] == {'ma': 'p1', 'loi_ma': '', 'chu_thich': 'TDP Thôn A · Đã có: Bước 1', 'co_buoc_1': True}
-    assert nc['tdp'] == {'goi_y': '', 'lua_chon': ['Thôn A'], 'mac_dinh': ''}
+    # đã có kết quả: phiên đó (máy chủ chọn), giữ TDP đã gắn; câu ghi đè; file mang tên khác → thêm câu cảnh báo
+    nc = may_khach.get(f'{url}/ngu-canh', params={'moi': than['moi']}, headers=xem).json()
+    assert nc['danh_sach'] == [{'phien': 'p1', 'tdp': 'Thôn A', 'co': True}] and nc['tdp_theo_file'] == 'Thôn A'
+    k = may_khach.post(f'{url}/kiem', json={**than, 'tdp': 'Thôn C'}, headers=xem).json()
+    assert any('kiểm lại đúng file' in c for c in k['canh_bao'])
     k = may_khach.post(f'{url}/kiem', json=than, headers=xem).json()
-    assert k['ghi_de'] is True and 'Mã phiên "p1" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới' in k['canh_bao']
+    assert k['ghi_de'] is True and 'Danh sách phân loại đã có kết quả Bước 1 — sẽ bị ghi đè' in k['canh_bao']
+    assert not any('kiểm lại đúng file' in c for c in k['canh_bao'])
     # trang chưa cho thấy cảnh báo (người khác vừa chạy) → 409 kèm câu, chưa xếp; đã thấy thì xếp; lời gọi cũ không gửi cờ vẫn xếp như trước
     r = may_khach.post(url, json={**than, 'da_thay_ghi_de': ''}, headers=nv)
     assert (r.status_code, r.json()['ma'], r.json()['phien']) == (409, 'ghi_de_buoc1', 'p1') and r.json()['canh_bao'] == k['canh_bao']
@@ -311,6 +313,29 @@ def test_ngu_canh_kiem_va_canh_bao_ghi_de(phien, may_khach, vao, goc, kho, tho_k
     k = may_khach.post(f'{url}/kiem', json={'dot': 'p1', 'kieu': 'tach_thon', 'loc_chu': 'co_chu'}, headers=xem).json()
     assert k['loi'] == '' and k['canh_bao'] == ['Thôn chưa khai tờ bản đồ (không có file): Thôn B']
     assert may_khach.post(f'{url}/kiem', json={'dot': 'p9', 'kieu': 'tach_thon'}, headers=xem).json()['truong'] == 'dot'
+
+
+def test_danh_sach_buoc_1_phien_moi_nhat_moi_tdp(phien, may_khach, vao, goc, kho, tho_khach):
+    """22/11/2026: máy chủ chọn phiên theo bảng phan_loai_thua (phiên mới nhất của từng TDP), rồi phiên trong cây tệp của TDP chưa có ở
+    bảng; từ hai TDP thì mỗi tổ một mục, tên file khớp tổ nào thì trả tổ đó."""
+    from trung_tam import ban_do as BDT
+    admin, _, _ = tho_khach
+    log = json.dumps({'tdp': 'Thôn B'}, ensure_ascii=False).encode()
+    db_id = _dua_dia_ban(may_khach, admin, goc, {f'dot/{ma}/phan_loai/PHAN_LOAI_DAT.xlsx': b'x' for ma in ('p_cu', 'p_moi', 'p_b')}
+                         | {f'dot/{ma}/phan_loai/phan_loai.json': json.dumps({'tdp': 'Thôn A'}).encode() for ma in ('p_cu', 'p_moi')}
+                         | {'dot/p_b/phan_loai/phan_loai.json': log})
+    db = phien.get(M.DiaBan, db_id)
+    BDT.ap_phan_loai(phien, db, [{'tdp': 'Thôn A', 'phien': 'p_moi', 'dong': {'1_1': {}}}], {})
+    phien.commit()
+    xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
+    nc = may_khach.get(f'/api/v1/dia-ban/{db_id}/buoc-1/ngu-canh', params={'moi': 'dau_vao/excel/TDP Thôn b_2.xlsx'}, headers=xem).json()
+    assert nc['danh_sach'] == [{'phien': 'p_moi', 'tdp': 'Thôn A', 'co': True}, {'phien': 'p_b', 'tdp': 'Thôn B', 'co': True}]
+    assert nc['tdp_theo_file'] == 'Thôn B'
+    # bảng có, cây tệp không có file: vẫn là phiên đó (không mở phiên mới), trạng thái chưa có kết quả
+    BDT.ap_phan_loai(phien, db, [{'tdp': 'Thôn A', 'phien': 'p_xa', 'dong': {'1_1': {}}}], {})
+    phien.commit()
+    nc = may_khach.get(f'/api/v1/dia-ban/{db_id}/buoc-1/ngu-canh', headers=xem).json()
+    assert nc['danh_sach'][0] == {'phien': 'p_xa', 'tdp': 'Thôn A', 'co': False} and nc['tdp_theo_file'] == ''
 
 
 def test_tai_len_excel_tu_trang(phien, may_khach, vao, goc, kho, tho_khach):
