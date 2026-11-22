@@ -59,6 +59,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 import excel_io  # noqa: E402
+import loi_rust  # noqa: E402
 
 COL_TO = 'Số tờ bản đồ'
 COL_THUA = 'Số thứ tự thửa đất'
@@ -136,6 +137,7 @@ def is_thu_hoi(value):
     return norm_number_text(value) == '1'
 
 
+@loi_rust.chon('primary_land_code')
 def primary_land_code(ma_loai_dat):
     """'ODT+CLN', 'ODT(100)+CLN(227.3)' → 'ODT'. Giá trị gốc được giữ ở cột Mã loại đất."""
     if ma_loai_dat is None or (isinstance(ma_loai_dat, float) and pd.isna(ma_loai_dat)):
@@ -145,6 +147,7 @@ def primary_land_code(ma_loai_dat):
     return re.sub(r'\(.*', '', first).strip()
 
 
+@loi_rust.chon('get_land_category')
 def get_land_category(ma_loai_dat):
     """Đất ở / Đất nông nghiệp / Đất khác theo mã chính. Không suy ra UBND từ mã."""
     code = primary_land_code(ma_loai_dat)
