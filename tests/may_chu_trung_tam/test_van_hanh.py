@@ -183,3 +183,136 @@ def test_nhieu_ten_mien_ten_dau_la_ten_chinh(tmp_path):
     env_tep.write_text('SAO_LUU_GIU=30\n', encoding='utf-8', newline='\n')
     assert chay(ghi, VH_ENV=env_tep.as_posix())[0] == 0
     assert env_tep.read_bytes().decode('utf-8') == 'SAO_LUU_GIU=30\nTEN_MIEN=app.banin.id.vn\n'
+
+
+# ---------- token Drive (22/11/2026: token hết hạn 7 ngày mà kiem-tra vẫn báo ổn) ----------
+
+def _vh_token(tmp_path, monkeypatch):
+    vh = _vh()
+    monkeypatch.setattr(vh, 'TEP_TOKEN', tmp_path / 'sao_luu_drive.json')
+    monkeypatch.setattr(vh, 'THU_MUC_TT', tmp_path / 'tt')
+    vh.TEP_TOKEN.write_text('{"refresh_token": "r", "client_id": "c", "client_secret": "s"}', encoding='utf-8')
+    return vh
+
+
+def test_thu_drive_phan_biet_token_bi_tu_choi_va_loi_tam(tmp_path, monkeypatch):
+    import requests
+    from google.auth.exceptions import RefreshError, TransportError
+    from google.auth.transport import requests as gr
+    vh = _vh_token(tmp_path, monkeypatch)
+    tra = []
+
+    class PhienGia:
+        def __init__(self, creds):
+            assert creds.refresh_token == 'r'
+
+        def get(self, url, **kw):
+            assert url.endswith('/drive/v3/about') and kw['timeout'] <= 10         # kiem-tra có hạn 2 phút
+            if isinstance(tra[0], Exception):
+                raise tra[0]
+            r = requests.Response()
+            r.status_code, r._content = tra[0]
+            return r
+
+    monkeypatch.setattr(gr, 'AuthorizedSession', PhienGia)
+    for kq, loai in (((200, b'{}'), 'on'), ((401, b''), 'token'), ((403, b'insufficientPermissions'), 'token'),
+                     ((403, b'userRateLimitExceeded'), 'tam'), ((503, b''), 'tam'),
+                     (RefreshError('invalid_grant: Token has been expired or revoked.', {}), 'token'),
+                     (RefreshError('internal_failure', retryable=True), 'tam'), (TransportError('x'), 'tam'),
+                     (requests.ConnectionError('x'), 'tam'), (requests.Timeout('x'), 'tam')):
+        tra[:] = [kq]
+        assert vh.thu_drive()[0] == loai, kq
+    vh.TEP_TOKEN.write_text('{hỏng', encoding='utf-8')
+    assert vh.thu_drive()[0] == 'token'
+
+
+def test_kiem_token_drive_nhip_bao_ngay_va_loi_tam_phai_lap(tmp_path, monkeypatch):
+    import os
+    vh = _vh_token(tmp_path, monkeypatch)
+    kq, goi = [('on', '')], []
+    monkeypatch.setattr(vh, 'thu_drive', lambda: (goi.append(1), kq[0])[1])
+    t0 = datetime(2026, 11, 22, 8, 0, tzinfo=timezone.utc)
+
+    def luc(phut):
+        return vh.kiem_token_drive(t0 + timedelta(minutes=phut))
+
+    assert luc(0) is None and luc(5) is None and luc(10) is None and len(goi) == 1      # 5 phút / lần mà chỉ gọi Drive mỗi 15 phút
+    kq[0] = ('token', 'invalid_grant')
+    cau = luc(15)                                                                        # token bị từ chối: báo ngay
+    assert len(goi) == 2 and 'dang_nhap_drive.py' in cau and 'invalid_grant' in cau
+    assert luc(20) == cau and len(goi) == 2                                              # giữa hai lượt gọi giữ câu, không báo "đã ổn"
+    kq[0] = ('tam', 'ConnectionError')
+    assert luc(30) == cau                                                                # mất mạng không xóa câu đang báo
+    kq[0] = ('on', '')
+    os.utime(vh.TEP_TOKEN, (t0.timestamp(), t0.timestamp()))                             # cấp lại token (file mới) → thử ngay
+    assert luc(31) is None and len(goi) == 4
+    kq[0] = ('tam', 'ConnectionError')
+    assert luc(46) is None and luc(51) is None                                           # lỗi tạm lượt đầu: chưa báo
+    assert 'ConnectionError' in luc(61) and 'dang_nhap_drive' not in luc(61)             # lặp lại: báo
+    kq[0] = ('on', '')
+    assert luc(76) is None
+    kq[0] = ('tam', 'x')
+    assert luc(91) is None                                                               # đếm lại từ đầu
+    vh.TEP_TOKEN.unlink()
+    assert luc(200) is None and len(goi) == 8                                            # máy chưa có token: không gọi gì
+
+
+def test_nhac_token_tu_5_ngay_moi_ngay_mot_lan_va_tat_duoc(tmp_path, monkeypatch):
+    import os
+    vh = _vh_token(tmp_path, monkeypatch)
+    tin, hc, vd = [], [], {}
+    monkeypatch.setattr(vh, 'gui_ntfy', lambda env, td, nd, **kw: tin.append(td + ' ' + nd))
+    monkeypatch.setattr(vh, 'goi_healthchecks', lambda env, loi=None: hc.append(loi))
+    monkeypatch.setattr(vh, 'kiem', lambda env: dict(vd))
+    cap = datetime(2026, 11, 15, 2, 0, tzinfo=timezone.utc)
+    os.utime(vh.TEP_TOKEN, (cap.timestamp(), cap.timestamp()))
+
+    def chay(ngay, gio=0, **env):
+        monkeypatch.setattr(vh, 'bay_gio', lambda: cap + timedelta(days=ngay, hours=gio))
+        n = len(tin)
+        vh.kiem_tra(env)
+        return tin[n:]
+
+    assert chay(4, 23) == []
+    t = chay(5)
+    assert len(t) == 1 and 'đã cấp 5 ngày' in t[0] and 'dang_nhap_drive.py' in t[0] and 'NHAC_TOKEN_DRIVE=0' in t[0]
+    assert chay(5, 12) == [] and len(chay(6, 1)) == 1                                    # mỗi ngày một lần
+    assert chay(8, NHAC_TOKEN_DRIVE='0') == []                                           # app đã In production: tắt
+    assert hc == [None] * len(hc)                                                        # nhắc không phải vấn đề
+    vd['token_drive'] = 'máy chủ hết quyền vào Google Drive'
+    assert [x for x in chay(9) if 'sắp hết hạn' in x] == [] and len(tin) == 3            # đã hết hạn: chỉ báo vấn đề
+
+
+def test_dang_nhap_drive_ghi_token_dung_quyen_cai_van_hanh(tmp_path):
+    """Token ghi root:banin 640 như cai_van_hanh.sh — umask 077 để lại root 600 thì dịch vụ banin không đọc được."""
+    import os
+    import subprocess
+    from trung_tam.trien_khai import dang_nhap_drive as dn
+    assert "'" not in dn.LENH_GHI                                                        # nằm trong sudo sh -c '…'
+    bash, dich = _bash(), tmp_path / 't.json'
+    gia = 'getent() { [ "$CO_NHOM" = 1 ]; }; chown() { echo "chown $1"; }; chmod() { echo "chmod $1"; }\n'
+    for co, ra in (('1', 'chown root:banin\nchmod 640\n'), ('0', '')):
+        r = subprocess.run([bash, '-c', gia + dn.LENH_GHI.replace(dn.DICH, dich.as_posix())], input=b'{"x": 1}', capture_output=True,
+                           env={**os.environ, 'CO_NHOM': co})
+        assert (r.returncode, r.stdout.decode()) == (0, ra), r.stderr
+        assert dich.read_bytes() == b'{"x": 1}' and not (tmp_path / 't.json.tmp').exists()
+        dich.unlink()
+
+
+def test_dang_nhap_drive_token_kho_het_han_dung_truoc_khi_mo_trinh_duyet(monkeypatch):
+    import pytest
+    from google.auth.exceptions import RefreshError
+    from trung_tam.trien_khai import dang_nhap_drive as dn
+    from kho import xac_thuc
+
+    class KhoGia:
+        token = 'k'
+
+        def refresh(self, _req):
+            raise RefreshError('invalid_grant', {})
+
+    monkeypatch.setattr(xac_thuc, 'doc_token', lambda vai: KhoGia())
+    import google_auth_oauthlib.flow as gf
+    monkeypatch.setattr(gf.InstalledAppFlow, 'from_client_secrets_file', lambda *a: pytest.fail('không được mở trình duyệt'))
+    with pytest.raises(SystemExit, match='kho_dang_nhap.py --kho.*--tai-khoan-khac'):
+        dn.main(['u@may', '--khoa', 'k', '--client', 'c.json'])
