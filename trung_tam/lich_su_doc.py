@@ -38,7 +38,7 @@ TEN_KHOA_DON = {'ho_ten': 'Họ và tên', 'nam_sinh': 'Năm sinh', 'cccd': 'CCC
                 'attachments': 'Giấy tờ nộp kèm', 'parcel': '', 'parcels': 'Dòng thửa', 'number': 'Thửa', 'sheet': 'Tờ', 'area': 'Diện tích',
                 'landUse': 'Loại đất', 'term': 'Thời hạn', 'origin': 'Nguồn gốc', 'since': 'Thời điểm sử dụng', 'template': 'Mẫu đơn',
                 'year': 'Năm', 'month': 'Tháng', 'day': 'Ngày'}
-FORM_HIEN = {'form.than': ('mau', 'du_lieu'), 'form.form': None, 'form.cccd': None, 'form.ngay_don': None}      # nhánh của form được hiện
+FORM_HIEN = {'form.than': ('du_lieu',), 'form.form': None, 'form.cccd': None, 'form.ngay_don': None}      # nhánh của form được hiện
 NGAY_RE = re.compile(r'(\d{4})-(\d\d)-(\d\d)')
 GIO_RE = re.compile(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d.*')
 

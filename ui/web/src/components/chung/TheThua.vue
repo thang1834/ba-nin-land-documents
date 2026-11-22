@@ -13,9 +13,10 @@ import { useTuLuuQuyChu, type DichQuyChu, type GhiNen } from './ban-do/tu-luu-qu
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
 // chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
 // dich: nơi đọc thẻ / lưu ô (máy chủ trung tâm — components/ban_do/nguon.ts); không truyền = máy này
+// coLichSu: nút Lịch sử cuối tab Quy chủ (máy chủ trung tâm, chỉ xem — trang mở khung lich_su/LichSu.vue)
 const props = defineProps<{ p: ThuocTinh | null; phuRieng: ThuocTinh | null; bo: { chinh: BoBd; phu: BoBd | null } | null; coBoPhu: boolean; cach?: string
-  chiXem?: boolean; dich?: DichQuyChu }>()
-const emit = defineEmits<{ daLuu: [ma: string, p: ThuocTinh] }>()
+  chiXem?: boolean; dich?: DichQuyChu; coLichSu?: boolean }>()
+const emit = defineEmits<{ daLuu: [ma: string, p: ThuocTinh]; lichSu: [ma: string] }>()
 
 const tab = ref('thong_tin')
 
@@ -197,7 +198,13 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
             <UTextarea v-model="o.ghi_chu" :rows="3" class="w-full" @change="luu" />
           </UFormField>
           <UAlert v-if="loiLuu" color="error" variant="subtle" :description="loiLuu" />
-          <p class="tt-phu">{{ dongCuoi }}</p>
+          <div class="flex items-center gap-1">
+            <p class="tt-phu min-w-0 flex-1">{{ dongCuoi }}</p>
+            <UTooltip v-if="coLichSu" text="Lịch sử quy chủ của thửa">
+              <UButton :icon="bieuTuong('lich_su')" color="neutral" variant="ghost" size="xs" aria-label="Lịch sử quy chủ của thửa"
+                       @click="emit('lichSu', the.ma)" />
+            </UTooltip>
+          </div>
         </template>
       </div>
     </template>
