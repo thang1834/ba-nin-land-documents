@@ -90,6 +90,17 @@ public struct LandFormRecord: Codable, Hashable, Sendable {
         return true
     }
 
+    /// Địa chỉ thửa (`LandForm.siteAddress`) vừa đổi từ `old` (người dùng 22/11/2026: "khi đổi địa chỉ thì nhớ cập nhật cho
+    /// phiên nhé"): đúng bằng địa chỉ một thôn của địa bàn thì thôn của đơn đổi theo; địa chỉ gõ tay không khớp thôn nào thì
+    /// giữ thôn đang chọn. Địa chỉ của chủ (mục 1) không quyết định thôn. Chỉ xét khi địa chỉ thửa vừa đổi: thôn tự chọn ở
+    /// ô Thôn không bị kéo lại khi sửa ô khác. Trả true khi đã đổi thôn.
+    @discardableResult
+    public mutating func followSiteAddress(from old: String) -> Bool {
+        guard form.siteAddress != old, let found = locality?.hamlet(at: form.siteAddress), found != hamlet else { return false }
+        hamlet = found
+        return true
+    }
+
     /// Chưa có gì của người dùng: chưa gõ ô nào (xem `LandForm.isBlank`), chưa ký. Địa bàn và thôn không tính vì đơn mới
     /// mang sẵn địa bàn và thôn chọn lần trước; ô địa chỉ còn đúng là địa chỉ của thôn đó cũng không tính (app điền theo
     /// thôn). Nhờ vậy đơn mới mở ra rồi để đó vẫn được dọn, và xuất lô bỏ qua nó.
