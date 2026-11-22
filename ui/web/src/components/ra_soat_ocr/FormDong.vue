@@ -9,6 +9,7 @@
 import { computed } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import OChon from '../chung/OChon.vue'
+import { cauDau, type DauDong } from '../lich_su/lich-su'
 import { chuanNgay, CHUA, DA, LOAI, type DongRs, type NhapForm } from './ra-soat'
 
 type BoCuc = [string[], (number | string)[]][]
@@ -16,6 +17,7 @@ type BoCuc = [string[], (number | string)[]][]
 const props = defineProps<{
   dong: DongRs; boCuc: BoCuc; tenCot: Record<string, string>; goiY: { loai_dat: string[]; dia_chi: string[]; co_dinh: Record<string, string[]> }
   dang: boolean; xungDot: { cot: string; ly_do: string; hien_tai?: string; moi?: string }[]
+  dau?: DauDong                  // ô đã có người sửa (máy chủ trung tâm): chấm ở nhãn, rê chuột thấy ai · lúc · giá trị cũ
 }>()
 const nhap = defineModel<NhapForm>('nhap', { required: true })
 const emit = defineEmits<{ 'tieu-diem': [cot: string]; luu: [kieu: 'luu' | 'ke' | 'them'] }>()
@@ -78,7 +80,10 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
             :description="`Không lưu &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` — giờ là &quot;${x.hien_tai}&quot;` : ''}${x.moi !== undefined ? `, bạn nhập &quot;${x.moi}&quot;` : ''}. Form đã theo giá trị hiện có — sửa lại nếu cần rồi Lưu.`" />
     <div v-for="(h, ih) in hang" :key="ih" class="hang" :style="{ gridTemplateColumns: h.luoi }">
       <label v-for="c in h.cot" :key="c" class="o" @focusin="emit('tieu-diem', c)" @click="emit('tieu-diem', c)">
-        <span class="nhan">{{ nhan(c) }}</span>
+        <UTooltip v-if="dau?.[c]" :text="cauDau(dau[c]!)" :content="{ side: 'top', align: 'start' }" :ui="{ content: 'h-auto max-w-sm', text: 'whitespace-normal' }">
+          <span class="nhan nhan--sua">{{ nhan(c) }}</span>
+        </UTooltip>
+        <span v-else class="nhan">{{ nhan(c) }}</span>
         <!-- D: ô lịch dd/mm/yyyy, năm 1800–2100 -->
         <input v-if="c === 'D'" v-model="nhap.o.D" type="date" min="1800-01-01" max="2100-12-31" :title="dong._goi_y_D || undefined"
                @keydown.enter="enter($event)" />
@@ -105,6 +110,7 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
     </div>
     <div class="cuoi">
       <input v-model="nhap.gc" class="ghi-chu" placeholder="Ghi chú người kiểm" aria-label="Ghi chú người kiểm"
+             :title="dau?.ghi_chu ? cauDau(dau.ghi_chu) : undefined"
              @keydown.enter="enter($event)" />
       <UTooltip text="Lưu" :kbds="['meta', 'enter']">
         <UButton :icon="bieuTuong('save')" color="primary" :loading="dang" aria-label="Lưu" block @click="emit('luu', 'luu')" />
@@ -126,6 +132,10 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
 .hang { display: grid; gap: 8px; align-items: end; }
 .o { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .nhan { font-size: 13px; line-height: 1.3; color: #374151; }
+/* ô đã có người sửa: chấm xanh cuối nhãn (tooltip: ai · lúc · giá trị cũ) */
+.nhan--sua { align-self: flex-start; max-width: 100%; }
+.nhan--sua::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: #3b82f6;
+  vertical-align: 1px; }
 .o input, .ghi-chu { height: 34px; border: 1px solid var(--gtdd-vien); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px; background: #fff;
   min-width: 0; width: 100%; }
 .o input:focus, .ghi-chu:focus { outline: 2px solid var(--gtdd-chinh); outline-offset: -1px; }

@@ -41,6 +41,9 @@ import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDon
 import { apSuKienDong, CHE_DO_TRUNG_TAM, nguonMay, taoGiuSuKien, taoNguonTrungTam, type Bang, type DsPhien, type SuKienDong, type XungDot } from '../components/ra_soat_ocr/nguon'
 import { nhomNguoi, taoDangLam, type NguoiDangLam, type NguoiNhom, type ViTriLam } from '../components/ra_soat_ocr/dang-lam'
 import AvatarDangLam from '../components/ra_soat_ocr/AvatarDangLam.vue'
+import LichSu from '../components/lich_su/LichSu.vue'
+import { dauLuoi, dongDaXoa, khoiPhucDong, khoiPhucLuot, khoiPhucO, lichSuPhien, oDaSua, type DauBang, type DongLs, type KhoiPhuc,
+  type PhamVi } from '../components/lich_su/lich-su'
 
 const cong = ref<LoiApi | null>(null)
 const loi = ref('')
@@ -125,6 +128,7 @@ async function napBang() {
     bang.value = b
     loiBang.value = ''
     batNghe(b)
+    henNapDau()
   } catch (e) {
     if (lan !== lanBang) return
     bang.value = null
@@ -199,6 +203,7 @@ function xuLySuKien(sk: SuKienDong) {
     thongBao(conMo ? 'Người khác vừa sửa dòng đang mở — ô bạn chưa gõ đã theo bản mới.'
       : 'Người khác vừa sửa dòng đang mở, dòng không còn khớp bộ lọc — đã sang dòng kế.', 'info')
   }
+  if (kq === 'thay') henNapDau()
   if (kq !== 'doc_lai') return
   if (dangMo && sk.loai === 'xoa') thongBao('Dòng đang mở vừa bị người khác xóa khỏi bảng.', 'warning')
   window.clearTimeout(henDocLai)
@@ -841,6 +846,71 @@ async function luuBangThat() {
     'warning', 8)                                          // 19/11/2026: lưu trọn vẹn thì không báo nổi
 }
 
+// ---------------------------------------------------------------- lịch sử từng ô (máy chủ trung tâm, 23/11/2026)
+// Khung Lịch sử (lich_su/LichSu.vue): dòng đang mở lúc bấm nút / cả hồ sơ / dòng đã xóa của bảng, khôi phục được. Dấu "ô đã có người sửa"
+// đọc một lần cho cả bảng, đọc lại sau mỗi lần bảng đọc lại và sau khi người khác lưu (gộp các lần dồn dập).
+const dauBang = ref<DauBang>({})
+let henDau = 0
+let lanDau = 0
+function henNapDau() {
+  window.clearTimeout(henDau)
+  henDau = window.setTimeout(() => void napDau(), 600)
+}
+async function napDau() {
+  const b = bang.value
+  const lan = ++lanDau
+  if (b?.phien_id === undefined) { dauBang.value = {}; return }
+  try {
+    const d = await oDaSua(b.phien_id, b.bang)
+    if (lan === lanDau) dauBang.value = d
+  } catch { /* chỉ mất dấu ô đã sửa: lần đọc sau */ }
+}
+const dauDong = computed(() => (dong.value ? dauBang.value[dong.value._id] : undefined))
+const dauSuaLuoi = computed(() => dauLuoi(dauBang.value, dongHoSo.value.map(d => d._id)))
+const coLichSu = computed(() => trenTrungTam.value && bang.value?.phien_id !== undefined)
+const moLichSu = ref(false)
+const lichSuCua = ref<{ phienId: number; bang: string; maDong: string; maHoSo: string } | null>(null)
+function xemLichSu(id?: string) {
+  const b = bang.value, d = (id !== undefined && dongHoSo.value.find(r => r._id === id)) || dong.value
+  if (b?.phien_id === undefined || !d) return
+  nhaO()
+  lichSuCua.value = { phienId: b.phien_id, bang: b.bang, maDong: d._id, maHoSo: d._ma_ho_so }
+  moLichSu.value = true
+}
+const phamViLichSu = computed<PhamVi[]>(() => {
+  const c = lichSuCua.value
+  if (!c) return []
+  const nap = (tham: Record<string, string>) => (truoc_id: number | null) => lichSuPhien(c.phienId, { bang: c.bang, ...tham, truoc_id })
+  return [{ ma: 'dong', nhan: 'Dòng này', nap: nap({ ma_dong: c.maDong }) },
+    { ma: 'ho_so', nhan: 'Cả hồ sơ', nap: nap({ ma_ho_so: c.maHoSo }), nhieuDong: true },
+    { ma: 'da_xoa', nhan: 'Dòng đã xóa', napXoa: () => dongDaXoa(c.phienId, c.bang) }]
+})
+const dongCuaLs = (d: Pick<DongLs, 'ban_ghi_id' | 'ma_dong'>) =>
+  bang.value?.dong.find(r => Number(r.id) === d.ban_ghi_id) ?? bang.value?.dong.find(r => r._id === d.ma_dong)
+/** Ghi khôi phục rồi đọc lại bảng; ô đang gõ dở của mọi dòng giữ trong kho nháp. */
+function ghiKhoiPhuc(ds: DongRs[], ghi: () => Promise<{ thong_bao: string }>): Promise<string> {
+  return trongLucGhi(ds, async () => {
+    try {
+      return (await ghi()).thong_bao
+    } finally {
+      catNhapDangMo()
+      khoaDangNhap = ''
+      await napBang()
+      moLaiNhap()
+    }
+  })
+}
+const khoiPhuc: KhoiPhuc = {
+  conDong: d => !!dongCuaLs(d),
+  async o(d, cot, dongY) {
+    const r = dongCuaLs(d)
+    if (!r) throw new LoiApi(404, 'khong_co', 'Dòng không còn trong bảng — bấm ↻ Đọc lại.')
+    return ghiKhoiPhuc([r], () => khoiPhucO(Number(r.id), { phien_ban: Number(r.phien_ban), lich_su_id: d.lich_su_id, o: cot, dong_y: dongY }))
+  },
+  luot: luot => ghiKhoiPhuc(bang.value?.dong ?? [], () => khoiPhucLuot(lichSuCua.value!.phienId, luot)),
+  dong: id => ghiKhoiPhuc([], () => khoiPhucDong(lichSuCua.value!.phienId, id)),
+}
+
 // ---------------------------------------------------------------- phím tắt (ngoài khung ảnh)
 /** Hồ sơ kế (+1) / trước (−1) trong danh sách đang lọc — dòng đầu của hồ sơ đó (như chọn ở ô Hồ sơ). */
 function sangHoSo(huong: 1 | -1) {
@@ -943,7 +1013,7 @@ function canhBaoRoi(e: BeforeUnloadEvent) {
 // chuyển trang trong ứng dụng khi còn ô chưa lưu: hỏi lại (bản nháp không giữ khi rời trang)
 useHoiRoiTrang(() => cauRoiTrang(dsChuaLuu.value))
 onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
-onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); tatNghe(); nguonTt.dong(); dl.dung() })
+onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); tatNghe(); window.clearTimeout(henDau); nguonTt.dong(); dl.dung() })
 
 const DS_TT: string[] = [...TRANG_THAI]
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({
@@ -1039,6 +1109,9 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
           <UTooltip v-if="trenTrungTam && bang.phien_id !== undefined" text="Báo cáo Bước 5">
             <UButton :icon="bieuTuong('description')" color="neutral" variant="ghost" aria-label="Báo cáo Bước 5" @click="moBaoCao = true" />
           </UTooltip>
+          <UTooltip v-if="coLichSu" text="Lịch sử — ai sửa ô nào, lúc nào; khôi phục giá trị cũ">
+            <UButton :icon="bieuTuong('lich_su')" color="neutral" variant="ghost" :disabled="!dong" aria-label="Lịch sử" @click="xemLichSu()" />
+          </UTooltip>
           <UTooltip text="Đọc lại bảng (bỏ ô chưa lưu)">
             <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại bảng"
                      @click="docLai.chay()" />
@@ -1105,7 +1178,7 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                   </div>
                   <UAlert v-for="(c, i) in cauLechThua" :key="`lt${i}`" color="warning" variant="subtle" :icon="bieuTuong('warning')"
                           :description="`${c} Bấm Đồng bộ thửa để chép từ dòng đầu, hoặc sửa tay.`" />
-                  <LuoiHoSo ref="luoi" nho-rong="gtdd_rs_rong" :doc="kieuBang === 'doc'" :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" @sua="suaLuoi" @chon="chonO"
+                  <LuoiHoSo ref="luoi" nho-rong="gtdd_rs_rong" :doc="kieuBang === 'doc'" :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :da-sua="daSuaLuoi" :dau-sua="dauSuaLuoi" :co-lich-su="coLichSu" @sua="suaLuoi" @chon="chonO" @lich-su="xemLichSu"
                             @them="id => themLuoi.chay(id, 1)" @xoa="xoaODong" />
                   <UModal v-model:open="moHoiXoa" :title="hoiXoa.length > 1 ? `Xóa ${hoiXoa.length} dòng?` : 'Xóa dòng?'" :ui="{ content: 'max-w-md' }">
                     <template #body>
@@ -1133,7 +1206,7 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
                   </div>
                   <div ref="khungForm" class="min-h-0 flex-1 overflow-auto rounded-xl border border-[var(--gtdd-vien)]">
                     <FormDong v-model:nhap="nhap" :dong="dong" :bo-cuc="dong.la_dong_don ? bang.bo_cuc.don : bang.bo_cuc.thuong" :ten-cot="bang.ten_cot"
-                              :goi-y="bang.goi_y" :dang="luu.dang.value" :xung-dot="xdHien" @tieu-diem="toiO" @luu="bamLuu" />
+                              :goi-y="bang.goi_y" :dang="luu.dang.value" :xung-dot="xdHien" :dau="dauDong" @tieu-diem="toiO" @luu="bamLuu" />
                   </div>
                 </div>
               </template>
@@ -1148,6 +1221,8 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
       <KhungCho v-else-if="dangTai" kieu="chia" cau="Đang đọc bảng rà soát…" />
       <BaoCaoTrungTam v-if="trenTrungTam && bang && bang.phien_id !== undefined && diaBanTt !== null" v-model:open="moBaoCao" :dia-ban-id="diaBanTt"
                       :phien-id="bang.phien_id" :phien="bang.phien" :bang="bang.bang" :chua-kiem="tk.chua" />
+      <LichSu v-if="coLichSu && lichSuCua" v-model:open="moLichSu" :tieu-de="`Lịch sử — ${lichSuCua.maDong}`" :pham-vi="phamViLichSu"
+              :khoi-phuc="khoiPhuc" />
       <template v-if="coChiaGop && bang">
         <ChiaPhien v-model:open="moChia" :phien="bang.phien" :bang="bang.bang" :nguon="nguonChiaGop" />
         <GopBang v-model:open="moGop" :phien="bang.phien" :bang="bang.bang" :nguon="nguonChiaGop" @xong="sauGop" />
