@@ -57,7 +57,7 @@ import ONoiLam from '../components/chung/ONoiLam.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
 import {
   boSungCccdTt, cauDaCo, type DaCoTt, type DungDon, dungDon, ghiVaoHoSoTt, goiWeb, type KiemLuu, kiemTuDungDon, kyBuDonTt, luuVaoHoSoTt,
-  napAnhDon, taiTepLen, taoCauNoi, thanLuuDon, thieuTuLoi,
+  napAnhDon, taiTepLen, taoCauNoi, thanLuuDon, thieuTuLoi, thonChonSan,
 } from '../components/nhap_don/don-tt'
 import { laWeb } from '../api/la-web'
 import { layPhien, type PhienTrungTam, trungTam } from '../api/trung-tam'
@@ -219,11 +219,11 @@ async function kiemTtLai() {
   const k = await dungDon(db, { ...thanTt, chi_kiem: true, ...(suaTt.value ? { sua_id: suaTt.value.id } : {}) })
   kiemTt.value = k
   if (k.da_co && !suaTt.value && k.thon_ds.includes(k.da_co.thon)) thonTt.value = k.da_co.thon      // bổ sung CCCD: thôn của đơn đã lưu
-  else if (!thonTt.value || !k.thon_ds.includes(thonTt.value)) thonTt.value = k.thon || k.thon_ds[0] || ''
+  else if (!thonTt.value || !k.thon_ds.includes(thonTt.value)) thonTt.value = thonChonSan(k.thon_ds, k.thon, sua.value?.thon)
   return true
 }
 const moHopLuuTt = useHanhDong(async () => {
-  thonTt.value = sua.value?.thon ?? ''                            // đang sửa đơn đã lưu: thôn của đơn đó (kiemTtLai giữ khi còn trong danh sách)
+  thonTt.value = ''                                               // mở hộp: chọn lại theo địa chỉ thửa đang hiện (kiemTtLai — thonChonSan)
   if (await kiemTtLai()) moLuuTt.value = true
 })
 // Đơn đã lưu TRÊN MÁY CHỦ đang sửa (bản web — có ma_khach): hộp Lưu lên máy chủ thành Lưu thay đổi, lưu = cập nhật đúng đơn đó
@@ -773,9 +773,8 @@ const moHopLuu = useHanhDong(async () => {
   kiem.value = null
   const k = await kiemLai()
   if (!k) return
-  thonLuu.value = k.sua?.thon && k.thon.includes(k.sua.thon) ? k.sua.thon
-    : k.da_co?.thon && k.thon.includes(k.da_co.thon) ? k.da_co.thon
-      : k.thon.includes(k.thon_mac_dinh) ? k.thon_mac_dinh : (k.thon[0] ?? '')
+  // bổ sung CCCD (đơn mới trùng mã đã lưu): thôn của đơn đó; còn lại theo địa chỉ thửa đang hiện, cả khi sửa đơn đã lưu
+  thonLuu.value = !k.sua && k.da_co?.thon && k.thon.includes(k.da_co.thon) ? k.da_co.thon : thonChonSan(k.thon, k.thon_mac_dinh, k.sua?.thon)
   moLuu.value = true
 })
 // Hồ sơ đã lưu thiếu CCCD và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD (chỉ thêm "<Mã> - GT.pdf" + cập nhật phiên)
