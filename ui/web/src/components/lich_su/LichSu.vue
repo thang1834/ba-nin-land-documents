@@ -1,0 +1,220 @@
+<script setup lang="ts">
+// Khung Lịch sử (23/11/2026) — trượt ra từ mép phải, dùng chung cho Rà soát OCR (dòng / cả hồ sơ / dòng đã xóa, khôi phục được), Sổ theo dõi,
+// Nhập đơn, Bản đồ (chỉ xem). Dòng thời gian theo lượt ghi (mới nhất trước): ai, lúc nào, nguồn nào, từng ô giá trị cũ → mới; lọc theo người
+// và nguồn; Xem cũ hơn tải tiếp. Mốc đầu là lần thêm dòng (giá trị máy đọc). Khôi phục (chỉ khi trang truyền `khoiPhuc` và máy chủ nói
+// được sửa): một ô, cả lần sửa của dòng, cả lượt, hoặc thêm lại dòng đã xóa — hỏi lại trước; ô đã sửa tiếp thì hỏi thêm lần nữa.
+import { useOverlay } from '@nuxt/ui/composables'
+import { computed, ref, watch } from 'vue'
+import { LoiApi } from '../../api/client'
+import { useHanhDong } from '../../api/hanh-dong'
+import { thongBao } from '../../api/thong-bao'
+import { bieuTuong } from '../../bieu-tuong'
+import HopHoiRoiTrang from '../chung/HopHoiRoiTrang.vue'
+import { dsNguoi, dsNguon, gioLs, locLuot, mauNguon, noiTrang, TAT_CA, tenNguoi, tenNguon, tenO, type DongDaXoa, type DongLs, type KhoiPhuc,
+  type LuotLs, type OLs, type PhamVi } from './lich-su'
+
+const props = defineProps<{ tieuDe: string; phamVi: PhamVi[]; khoiPhuc?: KhoiPhuc }>()
+const mo = defineModel<boolean>('open', { required: true })
+const overlay = useOverlay()
+
+const chon = ref('')
+const pv = computed(() => props.phamVi.find(p => p.ma === chon.value) ?? props.phamVi[0])
+const the = computed(() => props.phamVi.map(p => ({ label: p.nhan, value: p.ma })))
+const luot = ref<LuotLs[]>([])
+const daXoa = ref<DongDaXoa[]>([])
+const truocId = ref<number | null>(null)
+const duocSua = ref(false)
+const dangNap = ref(false)
+const loi = ref('')
+const nguoi = ref(TAT_CA)
+const nguon = ref(TAT_CA)
+let lan = 0
+
+async function nap(them = false) {
+  const p = pv.value
+  if (!p) return
+  const l = ++lan
+  dangNap.value = true
+  loi.value = ''
+  try {
+    if (p.napXoa) {
+      const r = await p.napXoa()
+      if (l !== lan) return
+      daXoa.value = r.dong
+      duocSua.value = r.duoc_sua
+      truocId.value = null
+    } else if (p.nap) {
+      const r = await p.nap(them ? truocId.value : null)
+      if (l !== lan) return
+      luot.value = them ? noiTrang(luot.value, r.luot) : r.luot
+      truocId.value = r.truoc_id
+      duocSua.value = r.duoc_sua
+    }
+  } catch (e) {
+    if (l === lan) loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được lịch sử — thử lại.'
+  } finally {
+    if (l === lan) dangNap.value = false
+  }
+}
+/** Mở khung / đổi thẻ: đọc lại từ đầu. */
+watch(mo, m => {
+  if (!m) return
+  chon.value = props.phamVi[0]?.ma ?? ''
+  nguoi.value = nguon.value = TAT_CA
+}, { immediate: true, flush: 'sync' })
+watch([mo, chon], ([m]) => {
+  lan++
+  luot.value = []
+  daXoa.value = []
+  truocId.value = null
+  if (m) void nap()
+}, { immediate: true })
+
+const hien = computed(() => locLuot(luot.value, nguoi.value, nguon.value))
+const coLoc = computed(() => luot.value.length > 1)
+
+// ---------------------------------------------------------------- mở / thu các ô của dòng thêm, xóa (mốc đầu thường hơn 20 ô)
+const moO = ref(new Set<number>())
+function batTat(id: number) {
+  const s = new Set(moO.value)
+  if (!s.delete(id)) s.add(id)
+  moO.value = s
+}
+const cacO = (d: DongLs): OLs[] => (d.viec === 'sua' || moO.value.has(d.lich_su_id) ? d.o : [])
+const cauDong = (d: DongLs, l: LuotLs) => (d.viec === 'them' ? (l.nguon === 'ocr' ? 'Máy đọc lần đầu' : props.khoiPhuc ? 'Thêm dòng' : 'Tạo mới')
+  : props.khoiPhuc ? 'Xóa dòng' : 'Xóa')
+
+// ---------------------------------------------------------------- khôi phục
+const kpO = (d: DongLs) => !!props.khoiPhuc && duocSua.value && d.viec === 'sua' && d.phien_ocr_id !== null && props.khoiPhuc.conDong(d)
+const kpDong = (d: DongLs) => !!props.khoiPhuc && duocSua.value && d.viec === 'xoa' && d.phien_ocr_id !== null && !props.khoiPhuc.conDong(d)
+const kpLuot = (l: LuotLs) => !!props.khoiPhuc && duocSua.value && !!pv.value?.nhieuDong && l.cac_dong.length > 1
+  && l.cac_dong.some(d => d.phien_ocr_id !== null && d.viec !== 'them')
+
+async function hoi(cau: string, nhan: string, tieuDe: string): Promise<boolean> {
+  const hop = overlay.create(HopHoiRoiTrang, { destroyOnClose: true })
+  return (await hop.open({ cau, tieuDe, nhanRoi: nhan, nhanO: 'Thôi', mau: 'primary' })) === true
+}
+const lam = useHanhDong(async (viec: () => Promise<string>) => {
+  thongBao(await viec(), 'success')
+  await nap()
+})
+async function khoiPhucO(d: DongLs, o: OLs | null) {
+  const kp = props.khoiPhuc
+  if (!kp) return
+  const cau = o ? `Đặt lại ${tenO(o)} của ${d.ma_dong} thành "${o.cu || '(trống)'}"?`
+    : `Đặt lại ${d.o.length} ô của ${d.ma_dong} về giá trị trước lần sửa này?`
+  if (!(await hoi(cau, 'Khôi phục', 'Khôi phục ô?'))) return
+  await lam.chay(async () => {
+    try {
+      return await kp.o(d, o ? [o.cot] : null, false)
+    } catch (e) {
+      if (!(e instanceof LoiApi) || e.ma !== 'o_da_sua_tiep') throw e
+      if (!(await hoi(e.loi, 'Vẫn khôi phục', 'Ô đã được sửa tiếp'))) return 'Không khôi phục — ô giữ giá trị đang có.'
+      return await kp.o(d, o ? [o.cot] : null, true)
+    }
+  })
+}
+async function khoiPhucLuot(l: LuotLs) {
+  if (!props.khoiPhuc || !(await hoi('Trả mọi ô lượt này đã đổi về giá trị trước lượt, kể cả dòng / hồ sơ khác của phiên không hiện ở đây. Ô đã '
+    + 'sửa tiếp sau đó giữ nguyên; dòng lượt này thêm không bị xóa.', 'Khôi phục cả lượt', 'Khôi phục cả lượt?'))) return
+  await lam.chay(() => props.khoiPhuc!.luot(l.luot))
+}
+async function themLai(id: number, maDong: string) {
+  if (!props.khoiPhuc || !(await hoi(`Thêm lại dòng ${maDong} vào bảng đúng như lúc bị xóa?`, 'Thêm lại dòng', 'Thêm lại dòng?'))) return
+  await lam.chay(() => props.khoiPhuc!.dong(id))
+}
+</script>
+
+<template>
+  <USlideover v-model:open="mo" :title="tieuDe" :ui="{ content: 'sm:max-w-xl', body: 'flex flex-col gap-3' }">
+    <template #body>
+      <UTabs v-if="phamVi.length > 1" :model-value="pv?.ma" :items="the" :content="false" size="sm" @update:model-value="(v: string | number) => (chon = String(v))" />
+      <div v-if="coLoc && pv?.nap" class="flex flex-wrap gap-2">
+        <USelect v-model="nguoi" :items="dsNguoi(luot)" size="sm" class="w-48 max-w-full" aria-label="Lọc theo người" />
+        <USelect v-model="nguon" :items="dsNguon(luot)" size="sm" class="w-44 max-w-full" aria-label="Lọc theo nguồn" />
+      </div>
+      <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
+
+      <!-- dòng thời gian: một lượt một khối -->
+      <template v-if="pv?.nap">
+        <article v-for="l in hien" :key="l.luot" class="ls-luot" data-luot>
+          <header class="ls-dau">
+            <strong class="truncate" :title="l.email || undefined">{{ tenNguoi(l) }}</strong>
+            <UTooltip :text="l.thiet_bi || tenNguon(l.nguon)"><UBadge :label="tenNguon(l.nguon)" :color="mauNguon(l.nguon)" variant="subtle" size="sm" /></UTooltip>
+            <time class="ls-phu ml-auto" :datetime="l.luc">{{ gioLs(l.luc) }}</time>
+            <UTooltip v-if="kpLuot(l)" text="Khôi phục cả lượt">
+              <UButton :icon="bieuTuong('restore_page')" color="neutral" variant="ghost" size="xs" aria-label="Khôi phục cả lượt" :disabled="lam.dang.value"
+                       @click="khoiPhucLuot(l)" />
+            </UTooltip>
+          </header>
+          <section v-for="d in l.cac_dong" :key="d.lich_su_id" class="ls-dong">
+            <div v-if="pv.nhieuDong || d.viec !== 'sua' || d.o.length > 1" class="flex items-center gap-2">
+              <span v-if="pv.nhieuDong" class="ls-phu">{{ d.ma_dong }}</span>
+              <UButton v-if="d.viec !== 'sua'" :label="`${cauDong(d, l)} · ${d.o.length} ô`" color="neutral" variant="link" size="xs" class="px-0"
+                       :trailing-icon="bieuTuong(moO.has(d.lich_su_id) ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" @click="batTat(d.lich_su_id)" />
+              <UTooltip v-if="kpO(d) && d.o.length > 1" :text="`Khôi phục ${d.o.length} ô của lần sửa này`">
+                <UButton :icon="bieuTuong('undo')" :label="`${d.o.length} ô`" color="neutral" variant="ghost" size="xs" class="ml-auto"
+                         :aria-label="`Khôi phục ${d.o.length} ô của lần sửa này`" :disabled="lam.dang.value" @click="khoiPhucO(d, null)" />
+              </UTooltip>
+              <UTooltip v-if="kpDong(d)" text="Thêm lại dòng này vào bảng">
+                <UButton :icon="bieuTuong('undo')" label="Thêm lại" color="neutral" variant="ghost" size="xs" class="ml-auto" :disabled="lam.dang.value"
+                         @click="themLai(d.lich_su_id, d.ma_dong)" />
+              </UTooltip>
+            </div>
+            <div v-for="o in cacO(d)" :key="o.cot" class="ls-o">
+              <span class="ls-phu">{{ tenO(o) }}</span>
+              <span class="ls-gt">
+                <template v-if="d.viec !== 'them'"><del v-if="o.cu">{{ o.cu }}</del><i v-else class="ls-phu">(trống)</i></template>
+                <UIcon v-if="d.viec === 'sua'" :name="bieuTuong('arrow_forward')" class="size-4 shrink-0" />
+                <template v-if="d.viec !== 'xoa'"><ins v-if="o.moi">{{ o.moi }}</ins><i v-else class="ls-phu">(trống)</i></template>
+              </span>
+              <UTooltip v-if="kpO(d)" text="Khôi phục ô này về giá trị cũ">
+                <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" size="xs" :aria-label="`Khôi phục ${tenO(o)} về giá trị cũ`"
+                         :disabled="lam.dang.value" @click="khoiPhucO(d, o)" />
+              </UTooltip>
+            </div>
+          </section>
+        </article>
+        <UEmpty v-if="!dangNap && !loi && !hien.length" :icon="bieuTuong('lich_su')" :title="luot.length ? 'Không có lượt nào khớp bộ lọc' : 'Chưa có lịch sử'"
+                variant="naked" size="sm" />
+        <UButton v-if="truocId !== null" label="Xem cũ hơn" :icon="bieuTuong('keyboard_arrow_down')" color="neutral" variant="outline" size="sm" class="self-start"
+                 :loading="dangNap" @click="nap(true)" />
+      </template>
+
+      <!-- dòng đã xóa -->
+      <template v-else>
+        <article v-for="d in daXoa" :key="d.lich_su_id" class="ls-luot" data-da-xoa>
+          <header class="ls-dau">
+            <strong class="truncate">{{ d.ma_dong }}</strong><span class="truncate">{{ d.ho_ten }}</span>
+            <UTooltip v-if="khoiPhuc && duocSua" text="Thêm lại dòng này vào bảng">
+              <UButton :icon="bieuTuong('undo')" label="Thêm lại" color="neutral" variant="ghost" size="xs" class="ml-auto" :disabled="lam.dang.value"
+                       @click="themLai(d.lich_su_id, d.ma_dong)" />
+            </UTooltip>
+          </header>
+          <div class="flex items-center gap-2">
+            <span class="ls-phu">{{ tenNguoi(d) }} xóa {{ gioLs(d.luc) }} · {{ tenNguon(d.nguon) }}</span>
+            <UButton :label="`${d.o.length} ô`" color="neutral" variant="link" size="xs" class="px-0"
+                     :trailing-icon="bieuTuong(moO.has(d.lich_su_id) ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" @click="batTat(d.lich_su_id)" />
+          </div>
+          <template v-if="moO.has(d.lich_su_id)">
+            <div v-for="o in d.o" :key="o.cot" class="ls-o"><span class="ls-phu">{{ tenO(o) }}</span><span class="ls-gt">{{ o.cu }}</span></div>
+          </template>
+        </article>
+        <UEmpty v-if="!dangNap && !loi && !daXoa.length" :icon="bieuTuong('delete')" title="Không có dòng nào bị xóa" variant="naked" size="sm" />
+      </template>
+      <div v-if="dangNap && !luot.length && !daXoa.length" class="flex flex-col gap-2"><USkeleton v-for="i in 4" :key="i" class="h-16 w-full" /></div>
+    </template>
+  </USlideover>
+</template>
+
+<style scoped>
+.ls-luot { border: 1px solid var(--gtdd-vien); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.ls-dau { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ls-dong + .ls-dong { border-top: 1px solid var(--gtdd-thanh-ben-vien); padding-top: 6px; }
+.ls-phu { font-size: 12px; color: var(--gtdd-chu-phu); white-space: nowrap; }
+.ls-o { display: grid; grid-template-columns: 10rem minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 28px; }
+.ls-o > .ls-phu { overflow: hidden; text-overflow: ellipsis; }
+.ls-gt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; overflow-wrap: anywhere; }
+.ls-gt del { color: #9f1239; text-decoration-thickness: 1px; }
+.ls-gt ins { color: #166534; text-decoration: none; font-weight: 500; }
+</style>

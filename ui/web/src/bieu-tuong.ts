@@ -126,6 +126,8 @@ export const BIEU_TUONG = {
   ky_bu: 'material-symbols-light:history-edu-outline',               // Nhập đơn: Ký bù (20/11/2026)
   id_card: 'material-symbols-light:id-card-outline',                // Nhập đơn: đơn thiếu CCCD ở dòng đáy cột (20/11/2026)
   wrong_location: 'material-symbols-light:wrong-location-outline',  // Nhập đơn: thửa ngoài danh sách phân khai ở dòng đáy cột (20/11/2026)
+  lich_su: 'material-symbols-light:history',                       // khung Lịch sử (23/11/2026)
+  restore_page: 'material-symbols-light:restore-page-outline',     // Lịch sử: khôi phục cả lượt
   group: 'material-symbols-light:group-outline',                   // Rà soát OCR: người khác cũng đang mở hồ sơ (20/11/2026)
 } as const
 

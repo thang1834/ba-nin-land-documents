@@ -37,6 +37,8 @@ import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
 import CotTheoNgay from '../chung/CotTheoNgay.vue'
 import { MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, tieuDeXem, type XemPdf } from './da-luu'
+import LichSu from '../lich_su/LichSu.vue'
+import { phamViDiaBan, type PhamVi } from '../lich_su/lich-su'
 import DoiChieuChu from './DoiChieuChu.vue'
 import { usePhimCotDon } from './phim-cot-don'
 import { blobSangB64, cauBamDon, cauInNgay, type DonTt, duongInNgay, kyBuDonTt, luaChonNguoiLam, MOI_NGUOI, type NguoiLam, suaDuocDon,
@@ -240,6 +242,14 @@ function cauDon(d: DonTt): string {
 }
 const duongIn = computed(() => duongInNgay(diaBan.value ?? 0, ds.value?.ngay ?? '', nguoi.value))
 const cauIn = computed(() => cauInNgay(xemTatCa.value, tenNguoiLoc.value))
+// lịch sử của một đơn (chỉ xem) — khung Lịch sử dùng chung
+const lichSuDon = ref<{ ma: string; phamVi: PhamVi[] } | null>(null)
+const moLichSu = ref(false)
+function xemLichSu(d: DonTt) {
+  if (diaBan.value == null) return
+  lichSuDon.value = { ma: d.ma, phamVi: phamViDiaBan(diaBan.value, { loai: 'don', ma: d.ma, don_id: d.id }) }
+  moLichSu.value = true
+}
 function mucChuotPhai(d: DonTt) {
   return [
     ...(suaDuocDon(d, !!props.suaDuoc) ? [{ label: MUC_SUA, icon: bieuTuong('edit'), onSelect: () => { emit('mo', String(d.id)) } }] : []),
@@ -249,6 +259,7 @@ function mucChuotPhai(d: DonTt) {
       onSelect: () => { void taiVeTep(`/api/v1/dia-ban/${diaBan.value}/nhap-don/da-luu/${d.id}/word`, 'Don_dang_ky.docx') } },
     ...(d.tep.don ? [{ label: MUC_XUAT_PDF, icon: bieuTuong('tai'), onSelect: () => { void taiVeTep(duongPdf(d), `${d.ma} - GCN.pdf`) } }] : []),
     ...(d.chu_ky_cho ? [{ label: 'Ghép chữ ký', icon: bieuTuong('edit'), onSelect: () => { void ghepChuKy(d) } }] : []),
+    { label: 'Lịch sử', icon: bieuTuong('lich_su'), onSelect: () => { xemLichSu(d) } },
     // đơn đã chuyển vào OCR cũng hủy được (18/11/2026 — như Xóa đơn trên máy): máy chủ gỡ phần của đơn ở OCR trước
     ...(d.trang_thai !== 'huy' ? [{ label: 'Hủy đơn', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
   ]
@@ -327,6 +338,7 @@ function mucChuotPhai(d: DonTt) {
       </template>
     </template>
     <template #sau>
+      <LichSu v-if="lichSuDon" v-model:open="moLichSu" :tieu-de="`Lịch sử — đơn ${lichSuDon.ma}`" :pham-vi="lichSuDon.phamVi" />
       <DoiChieuChu v-if="moDoiChieu && diaBan != null" v-model:open="moDoiChieu" :dia-ban="diaBan" />
 
       <UModal :open="hoi !== ''" :title="hoi === 'chuyen' ? 'Chuyển đơn vào OCR?' : 'Hủy đơn?'" :ui="{ content: 'max-w-md' }" @update:open="(v: boolean) => { if (!v) hoi = '' }">

@@ -57,10 +57,12 @@ const props = defineProps<{
   khoaO: Set<string>             // 'ID|cột' chỉ đọc
   oCanh: Set<string>             // 'ID|cột' tô cam (dòng cùng thửa khác dòng đầu)
   daSua: Set<string>             // 'ID|cột' khác bảng (chưa Lưu) — tô vàng
+  dauSua?: Map<string, string>   // 'ID|cột' đã có người sửa (máy chủ trung tâm) → chú thích; góc ô có dấu xanh
+  coLichSu?: boolean             // menu chuột phải của dòng có mục Lịch sử dòng
   nhoRong?: string               // khóa localStorage nhớ độ rộng cột kéo tay
   doc?: boolean                  // kiểu Dọc: mỗi dòng hồ sơ một cột (xem đầu file)
 }>()
-const emit = defineEmits<{ sua: [id: string, cot: string, v: string]; chon: [id: string, cot: string]; them: [id: string]; xoa: [ids: string[]] }>()
+const emit = defineEmits<{ sua: [id: string, cot: string, v: string]; chon: [id: string, cot: string]; them: [id: string]; xoa: [ids: string[]]; lichSu: [id: string] }>()
 
 // ---- cột đang hiện: thứ tự người dùng kéo + bỏ cột ẩn (nhớ trên máy)
 interface BoCot { thu_tu: string[]; an: string[] }
@@ -606,6 +608,7 @@ const mucDong = (d: DongBang) => {
   const nhieu = daChon.value.has(d.id) && chon.value.length > 1
   return [
     { label: 'Thêm dòng (chép cột người, cột thửa trống)', icon: bieuTuong('add'), onSelect: () => emit('them', d.id) },
+    ...(props.coLichSu ? [{ label: 'Lịch sử dòng', icon: bieuTuong('lich_su'), onSelect: () => emit('lichSu', d.id) }] : []),
     { label: nhieu ? `Xóa ${chon.value.length} dòng đã chọn` : 'Xóa dòng', icon: bieuTuong('delete'), color: 'error' as const,
       onSelect: () => emit('xoa', nhieu ? [...chon.value] : [d.id]) },
   ]
@@ -644,7 +647,7 @@ const mucDong = (d: DongBang) => {
           <td v-for="(d, i) in dong" :key="d.id" :data-cot="c.khoa" :data-dong="i"
               :class="{ 'rs-khoa': khoaCot(d, c.khoa), 'rs-da-sua': daSua.has(khoa(d, c.khoa)), 'rs-canh': oCanh.has(khoa(d, c.khoa)),
                         'rs-se-dien': seDien(i, c.khoa), 'rs-o-dang': oDang?.dong === i && oDang.cot === c.khoa, 'rs-vung': trongVung(i, j),
-                        'rs-o-dong-chon': daChon.has(d.id) }"
+                        'rs-o-dong-chon': daChon.has(d.id), 'rs-nguoi-sua': dauSua?.has(khoa(d, c.khoa)) }" :title="dauSua?.get(khoa(d, c.khoa))"
               @focusin="vao(i, c.khoa)" @keydown="phim($event, i, c.khoa)" @paste="dan($event, i, c.khoa)"
               @pointerdown="bamO($event, i, c.khoa)" @pointerenter="keoQuaO($event, i, c.khoa)">
             <span v-if="khoaCot(d, c.khoa)" class="rs-chu">{{ c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa) }}</span>
@@ -691,7 +694,7 @@ const mucDong = (d: DongBang) => {
           <td v-for="(c, j) in cotHien" :key="c.khoa" :data-cot="c.khoa" :data-dong="i"
               :class="{ 'rs-khoa': khoaCot(d, c.khoa), 'rs-da-sua': daSua.has(khoa(d, c.khoa)), 'rs-canh': oCanh.has(khoa(d, c.khoa)),
                         'rs-se-dien': seDien(i, c.khoa), 'rs-o-dang': oDang?.dong === i && oDang.cot === c.khoa, 'rs-ghim': c.ghim,
-                        'rs-vung': trongVung(i, j) }"
+                        'rs-vung': trongVung(i, j), 'rs-nguoi-sua': dauSua?.has(khoa(d, c.khoa)) }" :title="dauSua?.get(khoa(d, c.khoa))"
               @focusin="vao(i, c.khoa)" @keydown="phim($event, i, c.khoa)" @paste="dan($event, i, c.khoa)"
               @pointerdown="bamO($event, i, c.khoa)" @pointerenter="keoQuaO($event, i, c.khoa)">
             <span v-if="khoaCot(d, c.khoa)" class="rs-chu">{{ c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa) }}</span>
@@ -736,6 +739,9 @@ const mucDong = (d: DongBang) => {
 .rs-luoi td.rs-khoa { background: #f7f7f7; }
 .rs-luoi td.rs-da-sua { background: #fef3c7; }
 .rs-luoi td.rs-canh { background: #ffedd5; box-shadow: inset 0 0 0 1px #f97316; }
+/* ô đã có người sửa (Lịch sử): góc phải trên có dấu xanh như ghi chú ô của Excel */
+.rs-luoi td.rs-nguoi-sua::after { content: ''; position: absolute; top: 0; right: 0; border: 4px solid; border-color: #3b82f6 #3b82f6 transparent transparent;
+  pointer-events: none; }
 .rs-luoi td.rs-o-dang { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
 .rs-luoi td.rs-se-dien { background: #ededed; box-shadow: inset 0 0 0 1px #8f8f8f; }
 /* cột ghim (Họ tên) cạnh ID; tiêu đề cột đang gõ tô đậm; tay kéo độ rộng ở mép phải tiêu đề */

@@ -36,6 +36,8 @@ import Paginator from '../components/chung/Paginator.vue'
 import { banDem, boDoiGoc, docDem, khoaDemNho, soO } from '../components/chung/dem-nho'
 import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
 import { cungQuery, docPhien, ghepQuery, ghiPhien, locSangQuery, locTuQuery } from '../components/chung/nho-phien'
+import LichSu from '../components/lich_su/LichSu.vue'
+import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import ChiaSeSheet from '../components/so_theo_doi/ChiaSeSheet.vue'
 import TongHopThon from '../components/so_theo_doi/TongHopThon.vue'
 import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
@@ -45,6 +47,7 @@ import { apSuKienDong, doiMaHoSo, nguonMay, sheetSo, taoNguonTrungTam, type Dong
 const KHOA = 'Mã tờ-thửa'
 const MO = 'Mở hồ sơ'
 const XEM = 'Xem hồ sơ'                         // tên cột đó khi làm trên máy chủ trung tâm (hồ sơ trong kho tệp: xem PDF, không mở thư mục)
+const LS = 'Lịch sử'                            // cột nút mở lịch sử của thửa (máy chủ trung tâm, 23/11/2026)
 const LOC_NOP = ['(tất cả)', 'Đã nộp', 'Chưa nộp']
 
 const cong = ref<LoiApi | null>(null)
@@ -255,6 +258,7 @@ const cot = computed<CotSua[]>(() => {
   return [
     // máy chủ trung tâm: cùng cột, tên Xem hồ sơ (hồ sơ nằm trong kho tệp của máy chủ — xem PDF thay vì mở thư mục)
     { khoa: MO, nhan: trenTt.value ? XEM : MO, rieng: true, ghim: true, rong: trenTt.value ? 78 : 70, goiY: goiYMo },
+    ...(trenTt.value ? [{ khoa: LS, nhan: LS, rieng: true, rong: 66, goiY: 'Ai sửa ô nào của thửa, lúc nào' }] : []),
     // cột STT của file sổ không hiện: bảng có cột STT riêng (số dòng đang hiện — 13/11/2026), file giữ nguyên
     ...so.value.cot.filter(c => c.ten !== 'STT').map(c => ({ khoa: c.ten, nhan: c.ten, sua: c.sua, luaChon: c.lua_chon, anSan: c.an_san })),
   ]
@@ -265,6 +269,16 @@ function sua(khoa: string, c: string, moi: string, dong: Record<string, unknown>
   datO(dem.value, khoa, dong, c, moi)
   ketQua.value = null                              // kết quả lần lưu trước ở lại tới khi sửa tiếp (D.196)
   loiLuu.value = null
+}
+
+// lịch sử của một thửa (chỉ xem): khung Lịch sử dùng chung
+const lichSuThua = ref<{ ten: string; phamVi: PhamVi[] } | null>(null)
+const moLichSu = ref(false)
+function xemLichSu(d: Dong) {
+  const ma = String(d[KHOA] ?? ''), id = nl.tt.diaBanId
+  if (!ma || id === null) return
+  lichSuThua.value = { ten: ma, phamVi: phamViDiaBan(id, { loai: 'theo_doi', ma, tab: sheetHien.value }) }
+  moLichSu.value = true
 }
 
 const moHoSo = useHanhDong(async (m: MoHoSo) => {
@@ -514,8 +528,13 @@ const moSheet = useHanhDong(async () => {
             <button type="button" class="gtdd-o-mo" :disabled="moHoSo.dang.value" @click="moHoSo.chay((dong as Dong)._mo!)">Mở</button>
           </template>
         </template>
+        <template #[`o-${LS}`]="{ dong }">
+          <UButton v-if="(dong as Dong)[KHOA]" :icon="bieuTuong('lich_su')" color="neutral" variant="ghost" size="xs" class="mx-auto flex"
+                   :aria-label="`Lịch sử ${(dong as Dong)[KHOA]}`" @click="xemLichSu(dong as Dong)" />
+        </template>
       </EditableGrid>
       <Paginator :trang="so.trang" :so-trang="so.so_trang" :cau="so.cau_dong" @update:trang="sangTrang" />
+      <LichSu v-if="lichSuThua" v-model:open="moLichSu" :tieu-de="`Lịch sử — thửa ${lichSuThua.ten}`" :pham-vi="lichSuThua.phamVi" />
       <XemHoSo v-if="trenTt" :dong-id="xemHoSo" @dong="xemHoSo = null" />
     </template>
   </div>
