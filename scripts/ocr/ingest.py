@@ -365,7 +365,6 @@ def ten_dich(rel):
 # ----------------------------------------------------------------------------
 DUOI_ANH = ('.jpg', '.jpeg', '.png', '.tif', '.tiff')
 LY_DO_ANH_KHONG_MA = ('Ảnh không rõ mã hồ sơ — đặt ảnh trong thư mục <Mã>/ hoặc đặt tên "<Mã> - GCN 1.jpg" / "<Mã> - GT 1.jpg"')
-LY_DO_ANH_TREN_KHO = 'Ảnh chụp trên kho chưa được ghép thành PDF — ghép trên máy rồi tải PDF lên kho'
 
 
 def la_anh(ten):
@@ -467,12 +466,11 @@ def ghep_anh_cay(root):
     return out
 
 
-def phan_tich_nguon(files, ghep_anh=True):
+def phan_tich_nguon(files):
     """Nguồn OCR của một đơn vị (đường dẫn tương đối dạng 'Mã/x.pdf' của mọi file trong cây) → ({mã: [đường dẫn]} theo mã trong tên
     file — tên đầy đủ hoặc mã của thư mục, [(đường dẫn, lý do)] tên sai / không phải PDF, [đường dẫn ZIP]). Bỏ _bo_qua/, _anh_da_ghep/,
-    README, file khóa Office (~$…), file tạm, file ẩn (tên bắt đầu bằng dấu chấm: file phụ '._…' của máy Mac). Ảnh chụp: ghep_anh
-    (trên máy) → ảnh có mã bỏ qua không báo (Bước 4 ghép thành PDF — ghep_anh_cay), ảnh không rõ mã vào danh sách sai; trên kho
-    (ghep_anh=False) mọi ảnh vào danh sách sai."""
+    README, file khóa Office (~$…), file tạm, file ẩn (tên bắt đầu bằng dấu chấm: file phụ '._…' của máy Mac). Ảnh chụp có mã
+    bỏ qua không báo (Bước 4 ghép thành PDF — ghep_anh_cay), ảnh không rõ mã vào danh sách sai."""
     ho_so, sai, zips = {}, [], []
     for rel in sorted(files, key=lambda r: [x.casefold() for x in str(r).replace('\\', '/').split('/')]):
         rel = str(rel).replace('\\', '/')
@@ -484,9 +482,8 @@ def phan_tich_nguon(files, ghep_anh=True):
             zips.append(rel)
             continue
         if la_anh(ten):
-            why = ma_loai_anh(rel)[3]
-            if why or not ghep_anh:
-                sai.append((rel, why or LY_DO_ANH_TREN_KHO))
+            if why := ma_loai_anh(rel)[3]:
+                sai.append((rel, why))
             continue
         if not ten.lower().endswith('.pdf'):
             sai.append((rel, 'Không phải PDF'))
@@ -606,7 +603,7 @@ def ingest_bo_sung(source, ho_so_dir, chi_tep):
 
 
 # ----------------------------------------------------------------------------
-# Tải lên từ giao diện (chế độ máy: luu_tai_len; kho: ui/core/kho_ui.tai_len_ho_so) → dau_vao/ho_so_quet/<đơn vị>/<Mã>/
+# Tải lên từ giao diện (luu_tai_len) → dau_vao/ho_so_quet/<đơn vị>/<Mã>/
 # ----------------------------------------------------------------------------
 LOI_LOAI_TAI_LEN = 'chỉ nhận PDF hoặc ZIP'
 LOI_LOAI_TAI_LEN_ANH = 'chỉ nhận PDF, ảnh (JPG, PNG, TIF) hoặc ZIP'
@@ -650,7 +647,7 @@ def dich_tai_len(ten, anh=False):
 
 def tep_tai_len(tep, anh=False):
     """[(tên, bytes)] người tải lên → lần lượt (tên hiện, đường dẫn trong thư mục đơn vị | None, lý do, bytes | None): PDF / file trong
-    thư mục theo dich_tai_len (anh: nhận cả ảnh chụp — chế độ máy); ZIP được kiểm (check_zip: đường dẫn tuyệt đối, '..', symlink, quá
+    thư mục theo dich_tai_len (anh: nhận cả ảnh chụp); ZIP được kiểm (check_zip: đường dẫn tuyệt đối, '..', symlink, quá
     lớn, zip bomb) rồi mở trong bộ nhớ, từng PDF bên trong như file tải lên kèm đường dẫn trong ZIP ('<tên zip>/<đường dẫn>'). Sinh dần
     (một file bên trong ZIP mỗi lần)."""
     import io
@@ -729,7 +726,7 @@ def thu_muc_ho_so_ket_qua(dot_dir, ma):
 
 def tim_json_ho_so(dot_dir):
     """Mọi JSON hồ sơ của đợt: ho_so/<Mã>/*.json (cấu trúc mới) — đợt cũ không còn ho_so/*.json phẳng thì rỗng. Bỏ file tên bắt đầu
-    bằng '_' (_xong.json, _tk.json của phiên nhiều máy — kho/dieu_phoi; safe_stem không bao giờ ra tên như vậy)."""
+    bằng '_' (_xong.json, _tk.json của phiên nhiều máy cũ; safe_stem không bao giờ ra tên như vậy)."""
     d = Path(dot_dir) / 'ho_so'
     if not d.exists():
         return []
@@ -738,7 +735,7 @@ def tim_json_ho_so(dot_dir):
 
 
 def ke_hoach_sap_xep(files, bam):
-    """Kế hoạch của sap_xep_cay, thuần — dùng chung cho cây trên máy và cây trên kho Drive (kho/sap_xep.py). files: đường dẫn tương
+    """Kế hoạch của sap_xep_cay, thuần. files: đường dẫn tương
     đối dạng 'bộ/x.pdf' của MỌI file trong cây (để biết đích đã có chưa); bam(rel) → băm nội dung, chỉ gọi khi đích trùng tên.
     → [(rel, thư mục đích tương đối hoặc None, ghi chú)] như sap_xep_cay; ghi chú '' là một lần dời rel → <đích>/<ten_dich(rel)>,
     theo đúng thứ tự phải làm (file dời trước có thể làm đích của file sau đã có). File chỉ tên loại trong thư mục <Mã>/ ("GCN.pdf")
@@ -780,7 +777,7 @@ def sap_xep_cay(root):
     thư mục hồ sơ khác → ra <Mã>/ đúng của nó; file chỉ tên loại trong <Mã>/ ("GCN.pdf") đổi tên tại chỗ thành "<Mã> - GCN.pdf"
     (ten_dich). Tên sai để nguyên; trùng tên: cùng nội dung để nguyên bản cũ, khác thì không ghi đè.
     → [(đường dẫn tương đối của file, đường dẫn tương đối thư mục đích hoặc None, ghi chú)] — ghi chú '' nghĩa là đã chuyển.
-    Đường dẫn dạng 'bộ/x.pdf'; kế hoạch: ke_hoach_sap_xep (trên kho Drive: kho/sap_xep.py)."""
+    Đường dẫn dạng 'bộ/x.pdf'; kế hoạch: ke_hoach_sap_xep."""
     root = Path(root)
     files = [p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file() and not p.is_symlink()]
     out = ke_hoach_sap_xep(files, lambda r: sha256_of(root / r))

@@ -133,8 +133,8 @@ def test_buoc1_chay_lai_ap_lai_nhat_ky(dia_ban_tam, tmp_path, monkeypatch):
     assert _o(pl, 'Đất ở - Có chủ', '1_1', 'Thông tin chủ') == ['Nguyễn Văn A']
 
 
-def test_ban_do_phu_nhat_ky_va_danh_sach_quy_chu_che_do_may():
-    """Trang Bản đồ chế độ máy: phủ giá trị nhật ký lên Bước 1 (cùng TDP); Cần quy chủ đếm 'Đã quy chủ' theo cột Tên chủ, thửa
+def test_ban_do_phu_nhat_ky_va_danh_sach_quy_chu():
+    """Trang Bản đồ: phủ giá trị nhật ký lên Bước 1 (cùng TDP); Cần quy chủ đếm 'Đã quy chủ' theo cột Tên chủ, thửa
     'Đất khác' quy chủ trên bản đồ vẫn trong danh sách dù giờ đã có Tên chủ; cap_nhat_tu_nhat_ky cho viền / giờ sửa."""
     from core import ban_do as BD
     gd1 = {'1_2': {'Mã tờ-thửa': '1_2', 'Sheet nguồn': 'Đất ở - Chưa có chủ', 'TDP': 'Bích Động', 'Tên chủ': ''},
@@ -146,7 +146,7 @@ def test_ban_do_phu_nhat_ky_va_danh_sach_quy_chu_che_do_may():
     assert [phu[m]['Tên chủ'] for m in ('1_2', '1_3', '1_4')] == ['A', 'B', ''] and gd1['1_2']['Tên chủ'] == ''   # 1_4 khác TDP
     ds = BD.danh_sach_quy_chu(phu, BD.cap_nhat_tu_nhat_ky(moi), tu_ban_do={'1_2', '1_3'})
     assert [(r['Mã tờ-thửa'], r['Đã quy chủ'], r['Cập nhật lúc']) for r in ds] == [('1_2', True, 't1'), ('1_3', True, 't2'), ('1_4', False, 't3')]
-    assert [r['Mã tờ-thửa'] for r in BD.danh_sach_quy_chu(phu, {})] == ['1_2', '1_4']   # chế độ kho: Đất khác có tên → bỏ như trước
+    assert [r['Mã tờ-thửa'] for r in BD.danh_sach_quy_chu(phu, {})] == ['1_2', '1_4']   # Đất khác có tên, không sửa trên bản đồ → bỏ
     # 12/11/2026: lưu đơn ở trang Nhập đơn tự điền Thông tin chủ qua cùng nhật ký — phủ lên Bước 1, không tính là sửa trên bản đồ
     don = {'1_2': {'Thông tin chủ': 'Đ', 'Thời điểm': 't4', 'TDP': 'Bích Động'}}
     assert BD.phu_nhat_ky(gd1, don)['1_2']['Thông tin chủ'] == 'Đ' and BD.cap_nhat_tu_nhat_ky(don) == {}

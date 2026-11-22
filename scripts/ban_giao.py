@@ -12,9 +12,6 @@ chưa bàn giao nhưng vẫn tạo báo cáo … Những cái bàn giao rồi th
   tính ghi chú người kiểm). Bước 5 ghi dấu lúc xuất vào <tên báo cáo>_kiem.json ("ho_so"), đánh dấu bàn giao chép dấu đó vào sổ; dấu hiện
   tại khác dấu trong sổ → hồ sơ "sửa sau bàn giao". Báo cáo xuất trước 14/11/2026 không có dấu: danh sách hồ sơ đọc ở sheet DoiChieu
   (dòng có STT), không xét sửa sau bàn giao.
-Kho Drive (14/11/2026): sổ là file xlsx (không phải Google Sheet) cùng đường dẫn logic <địa bàn>/ban_giao/so_ban_giao.xlsx — giao diện đọc /
-ghi qua core/kho_ui (doc_so_ban_giao / sua_so_ban_giao: đọc bản mới nhất, sửa bằng them_bao_cao / bo_khoi, ghi kèm kiểm phiên bản), bộ
-chạy Bước 5 kéo sổ về vùng tạm (kho/ke_hoach keo_neu_co) nên script đọc như chế độ máy. Lịch sử thay cho sao_luu/: phiên bản của file trên Drive.
 """
 
 import hashlib
@@ -71,7 +68,7 @@ def dau_ho_so(reviewed):
 
 
 # ---------------------------------------------------------------- đọc / ghi sổ
-CAU_SAO_LUU = 'lấy bản trong ban_giao/sao_luu/ của địa bàn (kho Drive: Quản lý phiên bản của file trên Drive)'
+CAU_SAO_LUU = 'lấy bản trong ban_giao/sao_luu/ của địa bàn'
 
 
 def doc(path):
@@ -81,7 +78,7 @@ def doc(path):
 
 
 def doc_noi_dung(nd):
-    """Sổ dạng bytes xlsx (máy: đọc file; kho Drive: tải về — 14/11/2026) → [dict theo KHOA]. Hỏng → ValueError nêu cách sửa."""
+    """Sổ dạng bytes xlsx → [dict theo KHOA]. Hỏng → ValueError nêu cách sửa."""
     try:
         wb = openpyxl.load_workbook(io.BytesIO(nd), read_only=True, data_only=True)
     except Exception as e:  # noqa: BLE001 — file hỏng / không phải xlsx: một câu cho người dùng
@@ -192,15 +189,14 @@ def bo_bao_cao(path, bao_cao):
 def ho_so_cua_bao_cao(xlsx, kiem=None):
     """Hồ sơ có dòng trong BIEU 01 của một báo cáo → {mã: {'phien', 'thon', 'dong', 'dau'}}. kiem: nội dung <tên>_kiem.json (có khóa
     "ho_so" từ 14/11/2026); không có → đọc sheet DoiChieu (dòng có STT: cột B mã hồ sơ, ghi chú mở đầu "Thôn: …" ở báo cáo gom), dấu trống.
-    xlsx: đường dẫn hoặc bytes (báo cáo tải từ kho Drive), hoặc hàm không đối số trả một trong hai (chỉ gọi khi cần đọc DoiChieu)."""
+    xlsx: đường dẫn báo cáo (chỉ đọc khi cần DoiChieu)."""
     kiem = kiem or {}
     if isinstance(kiem.get('ho_so'), dict):
         return {ma: dict(h) for ma, h in kiem['ho_so'].items()}
     phien = kiem.get('batch_id') if isinstance(kiem.get('batch_id'), str) and ',' not in kiem.get('batch_id', '') else ''
     from ocr import excel_report
     out = {}
-    xlsx = xlsx() if callable(xlsx) else xlsx
-    wb = openpyxl.load_workbook(io.BytesIO(xlsx) if isinstance(xlsx, (bytes, bytearray)) else xlsx, read_only=True, data_only=True)
+    wb = openpyxl.load_workbook(xlsx, read_only=True, data_only=True)
     try:
         if excel_report.SHEET_DOI_CHIEU not in wb.sheetnames:
             return {}

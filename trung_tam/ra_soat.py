@@ -111,7 +111,7 @@ def anh(bg):
 
 # ------------------------------------------------------------------------------------------------------------ đọc
 def _thu_tu(bg):
-    """Như ui/core/ra_soat.xep_dong (bảng trên kho): theo mã hồ sơ, dòng máy đọc #n trước, dòng thêm tay #tay<n> sau."""
+    """Theo mã hồ sơ, dòng máy đọc #n trước, dòng thêm tay #tay<n> sau."""
     m = re.fullmatch(r'.*#(tay)?(\d+)', bg.ma_dong)
     return bg.ma_ho_so, (1 if m[1] else 0, int(m[2])) if m else (2, 0), bg.ma_dong
 

@@ -1,33 +1,21 @@
 """16/11/2026 (người dùng: "bước 1 có kết quả thì cứ chạy luôn bước 2"): trang Chạy bước Excel không còn Bước 2 / Bước 3 — Bước 1
-phân loại kèm --roi-buoc-2 tự chạy 2_gcn_tracker.py với PHAN_LOAI_DAT vừa ghi (máy và kho Drive: tiến trình con cùng môi trường; kho
-giữ thêm khóa sổ theo dõi). Chỉ dữ liệu giả."""
+phân loại kèm --roi-buoc-2 tự chạy 2_gcn_tracker.py với PHAN_LOAI_DAT vừa ghi (tiến trình con cùng môi trường). Chỉ dữ liệu giả."""
 
 import subprocess
 import sys
 
 import pytest
 
-import config
 from conftest import load_script
 
 
-def test_build_argv_buoc1_luon_kem_buoc2_va_thanh_buoc_con_0_1(monkeypatch, dia_ban_tam):
+def test_build_argv_buoc1_luon_kem_buoc2_va_thanh_buoc_con_0_1(dia_ban_tam):
     from core import commands
     moi = dia_ban_tam.INPUT_EXCEL / 'TDP Bích Động.xlsx'
     p = {'moi': str(moi), 'run_id': 'p1', 'tdp': 'Bích Động'}
     script, args, warn = commands.build_argv(1, p)
     assert script == '1_process_land_data.py' and args[-1] == '--roi-buoc-2' and any('tự chạy Bước 2' in w for w in warn)
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
-    script, args, _ = commands.build_argv(1, p)                      # kho: cờ đi vào script (bộ chạy kho giữ thêm khóa sổ)
-    assert script == 'chay_tren_kho.py' and args[-1] == '--roi-buoc-2'
     assert commands.buoc_cua('excel') == (0, 1) and commands.buoc_ke(1, 'excel') is None and 3 not in commands.STAGES
-
-
-def test_ke_hoach_kho_buoc1_giu_khoa_so_theo_doi():
-    from kho import ke_hoach
-    assert ke_hoach.lap(1, 't/p', 'p1', ['--dot', 'p1', '--roi-buoc-2']).khoa == ('t/p:phien_p1_excel', 't/p:theo_doi')
-    assert ke_hoach.lap(1, 't/p', 'p1', ['--dot', 'p1']).khoa == ('t/p:phien_p1_excel',)
-    assert 3 not in ke_hoach.HO_TRO
 
 
 def _buoc1(dia_ban_tam, tmp_path, monkeypatch, *them):

@@ -174,24 +174,16 @@ def test_buoc5_thong_bao_phien_gcn_khong_co(dia_ban_tam, monkeypatch, capsys):
     assert 'không có hồ sơ đơn ĐKĐĐ' in capsys.readouterr().out
 
 
-def test_cli_tham_so_va_kho(dia_ban_tam, monkeypatch):
+def test_cli_tham_so(dia_ban_tam, monkeypatch):
     for tham_so, cau in ((['--tb-ngay', '20/11/2026'], 'chỉ đi với --thong-bao'), (['--thong-bao', '--tb-ngay', '31/02/2026'], 'không hợp lệ'),
                          (['--thong-bao', '--tb-so-dau', '0'], 'phải từ 1')):
         monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', 't/p', '--dot', 'ddk_x', *tham_so])
         with pytest.raises(SystemExit):
             load_script('5_export_ocr_report.py').main()
-    import kho
-    monkeypatch.setattr(kho, 'tren_kho', lambda: True)
-    monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', 't/p', '--dot', 'ddk_x', '--thong-bao'])
-    with pytest.raises(SystemExit, match='Thông báo kết quả đăng ký chưa chạy được trên kho Drive'):
-        load_script('5_export_ocr_report.py').main()
 
 
-def test_build_argv(dia_ban_tam, monkeypatch):
+def test_build_argv(dia_ban_tam):
     _, a, _ = commands.build_argv(5, {'batch_id': 'ddk_an_duc', 'thong_bao': True, 'tb_so_dau': 12, 'tb_ngay': '2026-11-20'})
     assert a[-5:] == ['--thong-bao', '--tb-so-dau', '12', '--tb-ngay', '2026-11-20']
     _, a, _ = commands.build_argv(5, {'batch_id': 'ddk_an_duc', 'thong_bao': True})
     assert a[-1] == '--thong-bao' and '--tb-so-dau' not in a
-    monkeypatch.setattr(commands, '_che_do_kho', lambda: 'drive')
-    with pytest.raises(ValueError, match='chưa chạy được trên kho Drive'):
-        commands.build_argv(5, {'batch_id': 'ddk_an_duc', 'thong_bao': True})

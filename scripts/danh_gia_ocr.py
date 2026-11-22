@@ -10,15 +10,9 @@ Bộ chuẩn là JSON {mã hồ sơ: {"gcn": {C, D, E, T, U, Z, AA, AE, AF}, "ng
 So sánh: trường GCN lấy ở dòng đầu của hồ sơ; người ghép theo số CCCD (I), không có thì theo tên; H so không phân biệt
 hoa/thường/dấu, L so sau khi bỏ dấu và ký tự không phải chữ số. Kết quả in ra màn hình và ghi data/<địa bàn>/dot/<mã phiên>/danh_gia/<mã phiên>.md.
 
-Kho Drive (KHO_BACKEND=drive): chấm qua bộ chạy — chay_tren_kho.py --buoc danh_gia kéo bộ chuẩn chuan/bo_chuan.json của kho và JSON
-hồ sơ của phiên về vùng tạm (bộ chuẩn mặc định nằm dưới gốc dữ liệu nên đọc đúng bản kéo về), đẩy danh_gia/ lên; --chuan kho:<file trong
-địa bàn> chấm theo bộ chuẩn riêng thay cho bộ chuẩn chung. Tạo bộ chuẩn (--tao-chuan-tu-…) chưa chạy trên kho: chuan/ dùng chung cả kho,
-người làm chỉ có quyền xem.
-
 Ví dụ:
   python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-dot dot_2026-10-22
   python -X utf8 scripts/danh_gia_ocr.py --dot dot_2026-10-22-1
-  python -X utf8 scripts/chay_tren_kho.py --buoc danh_gia --dot dot_2026-10-22-1 -- danh_gia_ocr.py --dot dot_2026-10-22-1
 """
 
 import argparse
@@ -204,8 +198,7 @@ def main():
     ap = argparse.ArgumentParser(description='Chấm điểm phiên OCR theo bộ chuẩn')
     ap.add_argument('--dot', '--phien', dest='dot', help='mã phiên Bước 4 cần chấm')
     ap.add_argument('--chuan', default=str(CHUAN_MAC_DINH),
-                    help='file bộ chuẩn JSON (mặc định data/chuan/bo_chuan.json; qua bộ chạy kho: chuan/bo_chuan.json của kho, '
-                         'hoặc kho:<file trong địa bàn> để chấm theo bộ chuẩn riêng)')
+                    help='file bộ chuẩn JSON (mặc định data/chuan/bo_chuan.json)')
     ap.add_argument('--tao-chuan-tu-ra-soat', metavar='XLSX', help='tạo bộ chuẩn từ các dòng Đã kiểm của bảng rà soát')
     ap.add_argument('--tao-chuan-tu-dot', metavar='MA_PHIEN', help='tạo bộ chuẩn tạm từ kết quả một phiên đã đối chiếu ảnh')
     config.them_tham_so_dia_ban(ap)

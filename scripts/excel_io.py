@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unicodedata
@@ -117,11 +118,43 @@ def thu_muc_ho_so_lo():
     return d
 
 
+def _pid_song(pid):
+    """PID còn là một tiến trình python đang chạy (PID đã bị cấp lại cho chương trình khác thì coi như đã chết)."""
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name != 'nt':
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.OpenProcess.argtypes, k32.OpenProcess.restype = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE
+    k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k32.OpenProcess(0x1000, False, pid)              # PROCESS_QUERY_LIMITED_INFORMATION; không mở được = không phải của mình
+    if not h:
+        return False
+    try:
+        ma, n = wintypes.DWORD(), wintypes.DWORD(1024)
+        if not k32.GetExitCodeProcess(h, ctypes.byref(ma)) or ma.value != 259:      # 259 = STILL_ACTIVE
+            return False
+        ten = ctypes.create_unicode_buffer(1024)
+        if not k32.QueryFullProcessImageNameW(h, 0, ten, ctypes.byref(n)):
+            return True
+        exe = Path(ten.value).name.lower()
+        return 'python' in exe or exe == Path(sys.executable).name.lower()
+    finally:
+        k32.CloseHandle(h)
+
+
 def _don_ho_so_cu(goc):
     """Xóa hồ sơ p<pid> dưới goc của tiến trình không còn chạy."""
     if not goc.is_dir():
         return
-    from kho.vung_tam import _pid_song
     for d in goc.glob('p*'):
         so = d.name[1:]
         if d.is_dir() and so.isdigit() and int(so) != os.getpid() and not _pid_song(int(so)):

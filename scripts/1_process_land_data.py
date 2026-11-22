@@ -892,8 +892,7 @@ def main():
 
 def chay_buoc_2(phan_loai):
     """Bước 2 ngay sau Bước 1 (16/11/2026, người dùng: "bước 1 có kết quả thì cứ chạy luôn bước 2" — trang Chạy bước Excel không còn
-    Bước 2 riêng): tiến trình con 2_gcn_tracker.py --input <PHAN_LOAI_DAT vừa ghi>, cùng địa bàn, cùng môi trường — trong bộ chạy kho
-    (chay_tren_kho.py) nó đọc file ở vùng tạm và ghi thẳng sổ Google Sheet trên kho như Bước 2 chạy riêng. Lỗi → thoát khác 0, kết quả
+    Bước 2 riêng): tiến trình con 2_gcn_tracker.py --input <PHAN_LOAI_DAT vừa ghi>, cùng địa bàn, cùng môi trường. Lỗi → thoát khác 0, kết quả
     Bước 1 vẫn còn."""
     import subprocess
     lenh = [sys.executable, '-X', 'utf8', str(Path(__file__).with_name('2_gcn_tracker.py')), '--input', str(phan_loai)]

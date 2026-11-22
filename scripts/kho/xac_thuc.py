@@ -1,11 +1,9 @@
 """
-Đăng nhập Google cho kho: OAuth "Desktop" (trình duyệt mở trang Google, chuyển về 127.0.0.1, PKCE), phạm vi drive + spreadsheets.
-
-Hai vai, mỗi vai một file token trong .secrets/ (config.KHO_TOKEN_FILES), mã hóa bằng Windows DPAPI — chỉ đúng tài khoản Windows
-trên đúng máy giải mã được, chép sang máy khác là vô dụng:
-  'nguoi'  Gmail của người đang làm trên máy này (mọi thao tác thường ngày; lịch sử Drive/Sheets ghi đúng người)
-  'kho'    tài khoản kho — chỉ máy quản trị (nhận chuyển sở hữu, chuyển dữ liệu lên, đổi cấu trúc bảng)
-Token không bao giờ đi qua biến môi trường, tham số dòng lệnh hay log; tiến trình con tự đọc file.
+Đăng nhập tài khoản kho trên máy quản trị (scripts/kho_dang_nhap.py --kho): OAuth "Desktop" (trình duyệt mở trang Google, chuyển về
+127.0.0.1, PKCE), phạm vi drive + spreadsheets. Token ở .secrets/ (config.KHO_TOKEN_FILE), mã hóa bằng Windows DPAPI — chỉ đúng tài khoản
+Windows trên đúng máy giải mã được, chép sang máy khác là vô dụng. trung_tam/trien_khai/dang_nhap_drive.py so Gmail vừa chọn với token này
+trước khi cấp quyền Drive cho máy chủ trung tâm.
+Token không bao giờ đi qua biến môi trường, tham số dòng lệnh hay log.
 
 Màn hình đồng ý của Cloud project phải ở trạng thái "In production": để "Testing" thì refresh token hết hạn sau 7 ngày.
 """
@@ -20,7 +18,6 @@ import config
 from kho.loi import KhoChuaDangNhap, KhoLoi
 
 PHAM_VI = ('https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/spreadsheets')
-VAI = ('nguoi', 'kho')
 URL_THU_HOI = 'https://oauth2.googleapis.com/revoke'
 UA_GZIP = 'GTDD-kho (gzip)'          # User-Agent có "gzip": điều kiện để Google nén phản hồi
 
@@ -41,19 +38,17 @@ def giai_ma(b):
     return _dpapi().CryptUnprotectData(b, None, None, None, 0)[1]
 
 
-def duong_dan_token(vai):
-    if vai not in VAI:
-        raise ValueError(f'Vai không hợp lệ: {vai!r} (chỉ {VAI})')
-    return Path(config.KHO_TOKEN_FILES[vai])
+def duong_dan_token():
+    return Path(config.KHO_TOKEN_FILE)
 
 
-def co_token(vai='nguoi'):
-    return duong_dan_token(vai).is_file()
+def co_token():
+    return duong_dan_token().is_file()
 
 
-def luu_token(creds, vai):
+def luu_token(creds):
     """Ghi token (mã hóa) — ghi file tạm rồi thay thế, không để lại nửa file khi lỗi."""
-    f = duong_dan_token(vai)
+    f = duong_dan_token()
     f.parent.mkdir(parents=True, exist_ok=True)
     tam = f.with_suffix(f.suffix + '.tmp')
     tam.write_bytes(ma_hoa(creds.to_json().encode('utf-8')))
@@ -61,27 +56,18 @@ def luu_token(creds, vai):
     return f
 
 
-def doc_token(vai='nguoi'):
-    """Credentials đã lưu, hoặc None nếu máy này chưa đăng nhập vai đó."""
-    f = duong_dan_token(vai)
+def doc_token():
+    """Credentials tài khoản kho đã lưu, hoặc None nếu máy này chưa đăng nhập."""
+    f = duong_dan_token()
     if not f.is_file():
         return None
     from google.oauth2.credentials import Credentials
     try:
         info = json.loads(giai_ma(f.read_bytes()).decode('utf-8'))
     except Exception as e:
-        raise KhoChuaDangNhap(f'Token {vai} trên máy này không giải mã được (chép từ máy/tài khoản Windows khác?) — '
-                              'đăng nhập lại: python -X utf8 scripts/kho_dang_nhap.py' + (' --kho' if vai == 'kho' else '')) from e
+        raise KhoChuaDangNhap('Token tài khoản kho trên máy này không giải mã được (chép từ máy/tài khoản Windows khác?) — '
+                              'đăng nhập lại: python -X utf8 scripts/kho_dang_nhap.py --kho') from e
     return Credentials.from_authorized_user_info(info, PHAM_VI)
-
-
-def moc_token(vai='nguoi'):
-    """Mốc của file token (giờ sửa ns, cỡ) — đổi khi đăng nhập lại; None nếu chưa có. Không đọc nội dung token."""
-    try:
-        st = duong_dan_token(vai).stat()
-    except OSError:
-        return None
-    return st.st_mtime_ns, st.st_size
 
 
 def phien_tu_creds(creds):
@@ -96,11 +82,10 @@ def phien_tu_creds(creds):
     return s
 
 
-def phien_http(vai='nguoi'):
-    creds = doc_token(vai)
+def phien_http():
+    creds = doc_token()
     if creds is None:
-        raise KhoChuaDangNhap(('Máy này chưa đăng nhập Gmail của bạn' if vai == 'nguoi' else 'Máy này chưa đăng nhập tài khoản kho')
-                              + ' — chạy: python -X utf8 scripts/kho_dang_nhap.py' + (' --kho' if vai == 'kho' else ''))
+        raise KhoChuaDangNhap('Máy này chưa đăng nhập tài khoản kho — chạy: python -X utf8 scripts/kho_dang_nhap.py --kho')
     return phien_tu_creds(creds)
 
 
@@ -142,23 +127,23 @@ def dang_nhap_trinh_duyet(client_file=None, email_goi_y=None):
     return creds
 
 
-def dang_xuat(vai='nguoi'):
+def dang_xuat():
     """Bỏ token trên máy này (không báo Google). Trả True nếu có token để bỏ."""
-    f = duong_dan_token(vai)
+    f = duong_dan_token()
     if f.is_file():
         f.unlink()
         return True
     return False
 
 
-def thu_hoi(vai='nguoi'):
+def thu_hoi():
     """Báo Google thu hồi token rồi bỏ token trên máy. Google thu hồi cả lượt cấp quyền nên các máy khác đăng nhập cùng Gmail
     với app này cũng có thể phải đăng nhập lại — dùng khi mất máy hoặc lộ token."""
-    creds = doc_token(vai)
+    creds = doc_token()
     if creds is None:
         return False
     r = requests.post(URL_THU_HOI, data={'token': creds.refresh_token}, timeout=30)
     if r.status_code not in (200, 400):    # 400 = token đã vô hiệu từ trước
         raise KhoLoi(f'Google không nhận lệnh thu hồi (HTTP {r.status_code}); token trên máy vẫn giữ')
-    dang_xuat(vai)
+    dang_xuat()
     return True
