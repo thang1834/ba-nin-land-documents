@@ -24,6 +24,7 @@ import openpyxl
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.formula.translate import Translator
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles.cell_style import StyleArray
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
@@ -103,23 +104,18 @@ def _clear_rows(ws, first_row):
 def _style_row(ws, row, max_col, template_row_styles):
     ws.row_dimensions[row].height = ROW_HEIGHT
     for col in range(1, max_col + 1):
-        cell = ws.cell(row, col)
-        st = template_row_styles.get(col)
-        if st:
-            cell.font = copy.copy(st['font'])
-            cell.border = copy.copy(st['border'])
-            cell.alignment = copy.copy(st['alignment'])
-            cell.fill = copy.copy(st['fill'])
-            cell.number_format = st['number_format']
-        else:
-            cell.font = FONT
+        ws.cell(row, col)._style = copy.copy(template_row_styles[col])
 
 
 def _capture_styles(ws, row, max_col):
+    """{cột: kiểu của ô mẫu}. `_style` là chỉ số vào bảng kiểu của workbook nên chỉ dùng được trong CÙNG workbook (kể cả sheet sao bằng
+    copy_worksheet); chép thẳng chỉ số thay vì từng đối tượng phông / viền / nền, nhanh hơn nhiều lần ở phiên dài (22/11/2026). Chỉ năm
+    phần dưới: bảo vệ ô và kiểu đặt tên của dòng mẫu không chép xuống, như trước nay."""
     styles = {}
     for col in range(1, max_col + 1):
-        c = ws.cell(row, col)
-        styles[col] = {'font': c.font, 'border': c.border, 'alignment': c.alignment, 'fill': c.fill, 'number_format': c.number_format}
+        goc, styles[col] = ws.cell(row, col)._style, StyleArray()
+        for phan in ('fontId', 'borderId', 'alignmentId', 'fillId', 'numFmtId'):
+            setattr(styles[col], phan, getattr(goc, phan))
     return styles
 
 
