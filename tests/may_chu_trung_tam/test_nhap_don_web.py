@@ -915,6 +915,10 @@ def test_huy_va_ky_bu_don_da_chuyen_da_ocr(may_khach, nv, dia_ban, chua_the, phi
     assert quet() == [] and phien.get(M.HoSo, hs_id) is None
     dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po_id)).scalar_one()
     assert dong.trang_thai == 'Loại bỏ' and 'đã hủy ở trang Nhập đơn' in dong.ghi_chu
+    # gỡ khỏi OCR mang nguồn 'thu_hoi', phần của đơn trong cùng lượt vẫn là sửa tay
+    ls = {x.bang: x for x in phien.execute(select(M.LichSu).order_by(M.LichSu.id)).scalars()}
+    assert ls['ra_soat_dong'].nguon == 'thu_hoi' and ls['ra_soat_dong'].sau['trang_thai'] == 'Loại bỏ'
+    assert ls['don_dkdd'].nguon == 'tay' and ls['don_dkdd'].sau == {'trang_thai': 'huy'} and ls['don_dkdd'].luot == ls['ra_soat_dong'].luot
 
 
 # ------------------------------------------------------------------------------------------------------------ Lưu vào hồ sơ đơn ĐKĐĐ (18/11/2026)
@@ -972,6 +976,8 @@ def test_luu_vao_ho_so_ghi_thang_phien_ddk_da_kiem(may_khach, nv, xem, dia_ban, 
     dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalar_one()
     assert (dong.bang, dong.ma_dong, dong.trang_thai, dong.ghi_chu) == ('ra_soat.xlsx', f'{don["ma"]}#1', 'Đã kiểm', DP.GHI_CHU_NHAP_DON)
     assert dong.gia_tri['C'] == don['ma'] and dong.gia_tri['I'] == SO_GIA
+    ls = phien.execute(select(M.LichSu).where(M.LichSu.nguon == 'nhap_don')).scalars().all()
+    assert {(x.bang, x.viec) for x in ls} >= {('ra_soat_dong', 'them'), ('don_dkdd', 'sua')} and len({x.luot for x in ls}) == 1
     quet = sorted(phien.execute(select(M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.dia_ban_id == dia_ban.id,
                                                                                   M.HoSoQuet.loai == 'ddk')).all())
     assert quet == [('Một', f'{don["ma"]}/{don["ma"]} - GCN.pdf'), ('Một', f'{don["ma"]}/{don["ma"]} - GT.pdf')]

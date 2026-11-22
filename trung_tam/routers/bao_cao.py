@@ -302,6 +302,7 @@ def tai_bao_cao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien:
         duong = _kho(request).mo(phien.get(M.Tep, bc.tep_id).sha256)
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'File báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
+    nhat_ky.ghi(phien, ai, 'tai_ve', 'bao_cao', bc.id, sau={'bao_cao': bc.ten}, dia_ban_id=bc.dia_ban_id)
     return FileResponse(duong, media_type=XLSX, filename=bc.ten)
 
 
@@ -315,7 +316,9 @@ def tai_thong_bao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phie
         duong = _kho(request).mo(phien.get(M.Tep, tb['tep_id']).sha256)
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'File thông báo này không còn trên máy chủ — xuất lại báo cáo.') from None
-    return FileResponse(duong, media_type=DOCX, filename=tb.get('ten') or 'ThongBao_KetQua.docx')
+    ten = tb.get('ten') or 'ThongBao_KetQua.docx'
+    nhat_ky.ghi(phien, ai, 'tai_ve', 'bao_cao', bc.id, sau={'bao_cao': bc.ten, 'tep': ten}, dia_ban_id=bc.dia_ban_id)
+    return FileResponse(duong, media_type=DOCX, filename=ten)
 
 
 # ------------------------------------------------------------------------------------------------------------ gói hồ sơ GCN / GT xuất kèm
