@@ -51,11 +51,7 @@ struct Lenh {
 }
 
 fn f32_tu(b: &[u8]) -> Vec<f32> {
-    b.as_chunks::<4>()
-        .0
-        .iter()
-        .map(|v| f32::from_le_bytes(*v))
-        .collect()
+    b.as_chunks::<4>().0.iter().map(|v| f32::from_le_bytes(*v)).collect()
 }
 
 fn hop_tu(so: &[f64]) -> Result<[hinh::Diem; 4]> {
@@ -85,10 +81,7 @@ fn chay(l: &Lenh, du: Vec<u8>, may: &mut Option<MayDoc>) -> Result<(Value, Vec<u
             }
             let nap_dll = t.elapsed().as_secs_f64();
             *may = Some(MayDoc::nap(&l.mo_hinh, m, l.luong.max(1))?);
-            (
-                json!({"giay": t.elapsed().as_secs_f64(), "giay_dll": nap_dll}),
-                vec![],
-            )
+            (json!({"giay": t.elapsed().as_secs_f64(), "giay_dll": nap_dll}), vec![])
         }
         "ocr" | "ocr_tep" => {
             let t = Instant::now();
@@ -107,18 +100,11 @@ fn chay(l: &Lenh, du: Vec<u8>, may: &mut Option<MayDoc>) -> Result<(Value, Vec<u
                 cls: co("cls"),
             };
             let kq = may.as_mut().context("chưa nạp mô hình")?.doc(&a, k)?;
-            (
-                json!({"dong": kq.dong, "thoi_gian": kq.thoi_gian, "giai_nen": giai_nen}),
-                vec![],
-            )
+            (json!({"dong": kq.dong, "thoi_gian": kq.thoi_gian, "giai_nen": giai_nen}), vec![])
         }
         "giai_nen" => {
             let im = image::load_from_memory(&du)?.into_rgb8();
-            anh_tra(Anh::moi(
-                im.width() as usize,
-                im.height() as usize,
-                im.into_raw(),
-            )?)
+            anh_tra(Anh::moi(im.width() as usize, im.height() as usize, im.into_raw())?)
         }
         "co_thumbnail" => {
             let (w, h) = anh::co_thumbnail(l.w, l.h, 1400);
@@ -128,19 +114,12 @@ fn chay(l: &Lenh, du: Vec<u8>, may: &mut Option<MayDoc>) -> Result<(Value, Vec<u
         "resize_cv" => anh_tra(anh::resize_cv(&Anh::moi(l.w, l.h, du)?, l.rw, l.rh)),
         "warp" => {
             let (w, h) = (l.rw as f32, l.rh as f32);
-            let m =
-                hinh::ma_tran_phoi_canh(&hop_tu(&l.so)?, &[(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)])
-                    .context("suy biến")?;
+            let m = hinh::ma_tran_phoi_canh(&hop_tu(&l.so)?, &[(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]).context("suy biến")?;
             let a = Anh::moi(l.w, l.h, du)?;
             anh_tra(anh::warp_cubic(&a, &m, l.rw, l.rh).context("suy biến")?)
         }
         "hop_nho" => {
-            let p: Vec<(i32, i32)> =
-                l.so.as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|v| (v[0] as i32, v[1] as i32))
-                    .collect();
+            let p: Vec<(i32, i32)> = l.so.as_chunks::<2>().0.iter().map(|v| (v[0] as i32, v[1] as i32)).collect();
             (json!({"hop": hinh::hop_nho(&p)}), vec![])
         }
         "vien" => {
@@ -149,12 +128,7 @@ fn chay(l: &Lenh, du: Vec<u8>, may: &mut Option<MayDoc>) -> Result<(Value, Vec<u
             (json!({"vien": v}), vec![])
         }
         "min_rect" => {
-            let p: Vec<(i32, i32)> =
-                l.so.as_chunks::<2>()
-                    .0
-                    .iter()
-                    .map(|v| (v[0] as i32, v[1] as i32))
-                    .collect();
+            let p: Vec<(i32, i32)> = l.so.as_chunks::<2>().0.iter().map(|v| (v[0] as i32, v[1] as i32)).collect();
             let r = hinh::min_area_rect(&p).map(|r| [r.cx, r.cy, r.w, r.h, r.goc]);
             (json!({"r": r}), vec![])
         }
@@ -183,8 +157,7 @@ fn main() -> Result<()> {
         let l: Lenh = serde_json::from_str(&dong)?;
         let mut du = vec![0u8; l.n];
         vao.read_exact(&mut du)?;
-        let (mut j, b) =
-            chay(&l, du, &mut may).unwrap_or_else(|e| (json!({"loi": format!("{e:#}")}), vec![]));
+        let (mut j, b) = chay(&l, du, &mut may).unwrap_or_else(|e| (json!({"loi": format!("{e:#}")}), vec![]));
         j["n"] = json!(b.len());
         writeln!(ra, "{j}")?;
         ra.write_all(&b)?;

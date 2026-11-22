@@ -8,10 +8,10 @@ Kế hoạch: [docs/ke-hoach-rust.md](../../../docs/ke-hoach-rust.md), GĐ0. Đo
 
 Bốn điều kiện trước khi làm bản dùng thật:
 
-1. **Viết lại đúng số học của OpenCV / Pillow**, không dùng hàm sẵn của `image` / `imageproc` (mục 3: dùng hàm sẵn chỉ còn 69 % dòng trùng). Phần này đã viết xong ở đây, khoảng 800 dòng, thuần Rust.
+1. **Viết lại đúng số học của OpenCV / Pillow**, không dùng hàm sẵn của `image` / `imageproc` (mục 3: dùng hàm sẵn chỉ còn 69 % dòng trùng). Phần này đã viết xong ở đây (`anh.rs` + `hinh.rs`, khoảng 720 dòng), thuần Rust.
 2. **Giải nén JPEG bằng libjpeg-turbo** (crate có C), hoặc chấp nhận lệch 3 % dòng: `zune-jpeg` ra điểm ảnh hơi khác. Trang dựng từ PDF (pdfium) không bị.
 3. **Tự nạp đủ DLL cuDNN và khóa phiên bản `ort` + onnxruntime đi cùng nhau** (mục 5).
-4. **Đo lại trên máy Oracle ARM64**: ở đây mới `cargo check` được, chưa liên kết, chưa chạy.
+4. **Đo lại trên máy Oracle ARM64**: ở đây mới `cargo check` được, chưa liên kết, chưa chạy; và đích musl tĩnh của `rust/` không dùng được cho OCR (mục 5).
 
 Chưa thuộc thử nghiệm này: dò góc, làm rõ, QR thẻ (khoảng 35 hàm OpenCV khác, mục 6).
 
@@ -102,6 +102,7 @@ Một ca nhạy: điểm xoay dòng 0,9008 so với ngưỡng 0,9, một điểm
 - **CUDA:** chạy được với DLL của gói pip `nvidia-*`. `ort::ep::cuda::preload_dylibs` **thiếu `cudnn_engines_tensor_ir64_9.dll`** (cuDNN 9.28; `onnxruntime.preload_dlls` của Python có). Thiếu thì phiên vẫn dựng được rồi hỏng ở Conv đầu tiên (`CUDNN_STATUS_SUBLIBRARY_LOADING_FAILED`). Đã nạp thêm trong `main.rs`. Mỗi lần nâng cuDNN phải so lại danh sách.
 - **DirectML:** máy không có gói `onnxruntime-directml`, nên thử bằng `onnxruntime.dll` 1.24 có DirectML cài sẵn theo Office (chỉ để lấy bằng chứng, không dùng cho sản phẩm). Chạy được, trùng 100 %, chọn được card mạnh nhất qua `performance_preference` + `device_filter`, không cần vá như `_va_dml_rapidocr`. Phải thử lại với đúng bản sẽ kèm gói.
 - **Linux ARM64:** `cargo check --target aarch64-unknown-linux-gnu` sạch; không phụ thuộc thư viện C nào (load-dynamic). Chưa liên kết (máy không có trình liên kết chéo, Docker đang tắt), chưa chạy. Trên Oracle cần `libonnxruntime.so` 1.31 aarch64: lấy bản phát hành chính thức, hoặc bản tĩnh của pyke (`ort-sys` có liệt kê `aarch64-unknown-linux-gnu`). Chưa kiểm wheel pip ARM có kèm `.so` dùng chung hay không. Kết quả chữ trên ARM có thể khác x86 chút ít như khác biệt CPU / CUDA ở trên.
+- **Vướng với cách dựng máy chủ hiện tại:** `rust/` dựng `aarch64-unknown-linux-musl` **tĩnh** bằng rust-lld. Chương trình musl tĩnh không `dlopen` được `libonnxruntime.so` (glibc). Phần OCR trên Oracle phải là nhị phân riêng đích `aarch64-unknown-linux-gnu` (dựng trên máy ARM hay có trình liên kết chéo), hoặc máy chủ musl gọi nó như tiến trình phụ. Nên chốt trước GĐ4 vì quyết định cách dựng cửa Rust.
 - **OpenCV:** không cần cho RapidOCR. Crate `opencv` (gọi C++) sẽ phải dựng / kèm OpenCV cho cả Windows và ARM64, và trùng bản với Python lúc chuyển tiếp.
 
 ## 6. Rủi ro và ước lượng GĐ5
