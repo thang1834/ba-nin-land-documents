@@ -422,6 +422,7 @@ def tai_file(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Se
         nd = ng.doc_bao_cao()
     except ValueError:
         raise LoiApi(404, 'chua_co_tep', 'File báo cáo không còn trong kho tệp của máy chủ — báo quản trị viên.') from None
+    nhat_ky.ghi(phien, ai, 'tai_ve', 'bao_cao_ngay', id_, sau={'tep': ng.cfg.BAO_CAO_NGAY_FILE}, dia_ban_id=id_)
     return Response(nd, media_type=MIME_XLSX, headers={'Content-Disposition': f'attachment; filename="{ng.cfg.BAO_CAO_NGAY_FILE}"'})
 
 

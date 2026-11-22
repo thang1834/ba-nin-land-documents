@@ -13,7 +13,7 @@ from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 
 from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
@@ -168,21 +168,26 @@ def dia_chi_thon(phien, dia_ban):
 
 def nhap_bang(phien, dia_ban, ma_phien, ten_bang, dong, ghi_de=False):
     """Đưa các dòng (dạng read_review(full=True)) của một bảng vào CSDL → số dòng. Bảng đã có dòng trong CSDL: ghi_de=False → SystemExit
-    (không đè việc người kiểm đã làm trên máy chủ); ghi_de=True → xóa hết dòng cũ của bảng rồi nhập lại. Dòng không có ID (thêm bằng
-    Excel) được đặt <mã hồ sơ>#tay<n>. Một dòng nhật ký + một sự kiện cho cả bảng."""
+    (không đè việc người kiểm đã làm trên máy chủ); ghi_de=True → bảng thành đúng các dòng gửi vào: dòng cùng ID sửa khi khác (giữ id,
+    tăng phien_ban), dòng mới thêm, dòng không còn xóa — lịch sử từng ô chỉ có phần thật sự đổi. Dòng không có ID (thêm bằng Excel) được
+    đặt <mã hồ sơ>#tay<n>. Một dòng nhật ký (kèm số thêm / sửa / xóa) + một sự kiện cho cả bảng."""
     _, review = loi()
     po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == ma_phien)).scalar()
     if po is None:
         po = M.PhienOcr(dia_ban_id=dia_ban.id, ma=ma_phien)
         phien.add(po)
         phien.flush()
-    cu = phien.execute(select(func.count()).select_from(M.RaSoatDong)
-                       .where(M.RaSoatDong.phien_ocr_id == po.id, M.RaSoatDong.bang == ten_bang)).scalar_one()
+    cua_bang = (M.RaSoatDong.phien_ocr_id == po.id, M.RaSoatDong.bang == ten_bang)
+    cu = phien.execute(select(func.count()).select_from(M.RaSoatDong).where(*cua_bang)).scalar_one()
     if cu and not ghi_de:
         raise SystemExit(f'Bảng {ten_bang} của phiên {ma_phien} đã có {cu} dòng trong CSDL — không nhập đè. Muốn bỏ hết dòng trên máy '
                          'chủ (kể cả phần đã kiểm ở đó) và nhập lại từ file: thêm --ghi-de.')
+    co, luc = {}, None
     if cu:
-        phien.execute(delete(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id, M.RaSoatDong.bang == ten_bang))
+        co = {b.ma_dong: b for b in phien.execute(select(M.RaSoatDong).where(*cua_bang).order_by(M.RaSoatDong.id).with_for_update()
+                                                  .execution_options(populate_existing=True)).scalars()}
+        luc = phien.execute(select(func.now())).scalar_one()         # giá trị thay func.now(): các UPDATE gộp được thành lô
+    so = {'them': 0, 'sua': 0, 'xoa': 0}
     da_co = {d['_id'] for d in dong if d['_id']}
     trung = sorted(i for i, n in Counter(d['_id'] for d in dong if d['_id']).items() if n > 1)
     if trung:
@@ -199,10 +204,22 @@ def nhap_bang(phien, dia_ban, ma_phien, ten_bang, dong, ghi_de=False):
         if not ma_dong:
             ma_dong = ma_dong_tay(ma, da_co)
             da_co.add(ma_dong)
-        phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang=ten_bang, ma_dong=ma_dong, ma_ho_so=ma, trang_thai=d['_trang_thai'],
-                               ghi_chu=d.get('_ghi_chu_kiem') or '', gia_tri=gia_tri_tu_dong(d), may=may_tu_dong(d)))
+        gia_tri = {'ma_ho_so': ma, 'trang_thai': d['_trang_thai'], 'ghi_chu': d.get('_ghi_chu_kiem') or '', 'gia_tri': gia_tri_tu_dong(d),
+                   'may': may_tu_dong(d)}
+        bg = co.pop(ma_dong, None)
+        if bg is None:
+            phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang=ten_bang, ma_dong=ma_dong, **gia_tri))
+            so['them'] += 1
+        elif any(getattr(bg, c) != v for c, v in gia_tri.items()):
+            for c, v in gia_tri.items():
+                setattr(bg, c, v)
+            bg.phien_ban, bg.sua_luc = bg.phien_ban + 1, luc
+            so['sua'] += 1
+    for bg in co.values():
+        phien.delete(bg)
+        so['xoa'] += 1
     phien.flush()
     tom_tat = {'phien_ocr_id': po.id, 'phien': ma_phien, 'bang': ten_bang, 'so_dong': len(dong), 'ghi_de': bool(cu)}
-    nhat_ky.ghi(phien, None, 'nhap', 'ra_soat_bang', po.id, truoc={'so_dong': cu} if cu else None, sau=tom_tat, dia_ban_id=dia_ban.id)
+    nhat_ky.ghi(phien, None, 'nhap', 'ra_soat_bang', po.id, truoc={'so_dong': cu} if cu else None, sau={**tom_tat, **so}, dia_ban_id=dia_ban.id)
     dong_bo.phat(phien, 'nhap', 'ra_soat_bang', po.id, dia_ban.id, tom_tat)
     return len(dong)

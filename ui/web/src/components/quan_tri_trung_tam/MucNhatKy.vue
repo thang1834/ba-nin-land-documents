@@ -1,59 +1,163 @@
 <script setup lang="ts">
-// Mục Nhật ký của máy chủ trung tâm ở trang Quản trị: 50 dòng mới nhất (giờ Việt Nam, Gmail + số máy, việc đã làm), lọc theo người, nút
-// Xem cũ hơn tải tiếp 50 dòng trước dòng cuối đang có. Trước app 0.5.0 là phần Nhật ký của thẻ Quản trị trong cửa sổ vỏ (vo_app
-// QuanTri.vue); 16/11/2026 người dùng: "ở ngoài chỉ đăng nhập thôi vào giao diện chính có page của quản trị chứ không để ở màn chờ này
-// nha" → chuyển vào trang Quản trị, gọi thẳng máy chủ trung tâm (quan-tri-trung-tam.ts). Bảng chỉ đọc (BangDuLieu), không chia trang:
-// các trang cũ hơn nối vào cuối bảng.
-import { computed, onMounted } from 'vue'
+// Mục Nhật ký của máy chủ trung tâm ở trang Quản trị (chỉ quản trị viên — máy chủ tự kiểm): 50 dòng mới nhất (giờ Việt Nam, Gmail + số máy,
+// địa bàn, nguồn, việc đã làm), nút Xem cũ hơn tải tiếp 50 dòng trước dòng cuối đang có. 23/11/2026 (người dùng: "Lên Plan thực hiện phần
+// auditlog luôn"): hàng lọc theo người, địa bàn, loại, việc, nguồn, mã, ngày; bấm dòng mở khung chi tiết từng ô cũ → mới (lịch sử do CSDL
+// ghi, trung_tam/nhat_ky_xem.py); nút Xuất Excel theo bộ lọc. Trước app 0.5.0 là phần Nhật ký của thẻ Quản trị trong cửa sổ vỏ; gọi thẳng
+// máy chủ trung tâm (quan-tri-trung-tam.ts). Bảng chỉ đọc (BangDuLieu), không chia trang: các trang cũ hơn nối vào cuối bảng.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import { useHanhDong } from '../../api/hanh-dong'
 import { bieuTuong } from '../../bieu-tuong'
-import { gio, moTaNhatKy, taoQuanTri, type DongNhatKy } from './quan-tri-trung-tam'
+import { NHAN_NGUON } from '../lich_su/nhan-nguon'
+import {
+  dongO, gio, hienTomTat, locTrong, moTaNhatKy, taoQuanTri, thamLoc, type ChiTietNhatKy, type DongNhatKy, type DongO, type OSua,
+} from './quan-tri-trung-tam'
 
-const { tt, napNhatKy, emailCua } = taoQuanTri()
+const { tt, napNhatKy, chiTietNhatKy, xuatNhatKy, emailCua } = taoQuanTri()
 onMounted(() => napNhatKy())
 
-const nguoiCua = (d: DongNhatKy) => emailCua(d.nguoi_dung_id) || 'lệnh trên máy chủ'
+const nhan = computed(() => tt.nhan ?? { hanh_dong: {}, doi_tuong: {} })
+const nguoiCua = (d: DongNhatKy) => d.email || emailCua(d.nguoi_dung_id) || 'lệnh trên máy chủ'
+const xaCua = (d: DongNhatKy) => (d.dia_ban_id == null ? '' : tt.diaBan.find(x => x.id === d.dia_ban_id)?.ten_xa ?? `số ${d.dia_ban_id}`)
+const nguonCua = (d: DongNhatKy) => NHAN_NGUON[d.nguon ?? ''] ?? d.nguon ?? ''
+const viecCua = (d: DongNhatKy) => moTaNhatKy(d, nhan.value)
 const COT: Cot<DongNhatKy>[] = [
   { khoa: 'luc', nhan: 'Lúc' },
   { khoa: 'nguoi', nhan: 'Người', giaTri: nguoiCua },
   { khoa: 'thiet_bi_id', nhan: 'Máy số', so: true },
-  { khoa: 'viec', nhan: 'Việc', giaTri: moTaNhatKy, lop: 'whitespace-normal' },
+  { khoa: 'dia_ban', nhan: 'Địa bàn', giaTri: xaCua },
+  { khoa: 'nguon', nhan: 'Nguồn', giaTri: nguonCua },
+  { khoa: 'viec', nhan: 'Việc', giaTri: viecCua, lop: 'whitespace-normal' },
+  { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
 
-// 0 = mọi người (USelect cần giá trị, không nhận null)
-const CHON_NGUOI = computed(() => [{ label: 'Mọi người', value: 0 }, ...tt.nguoi.map(n => ({ label: n.email, value: n.id }))])
-const loc = computed({
-  get: () => tt.locNguoi ?? 0,
-  set: v => {
-    tt.locNguoi = Number(v) || null
-    void napNhatKy()
-  },
+// ---- bộ lọc: ô chọn cần giá trị khác trống, TAT_CA = không lọc
+const TAT_CA = '*'
+type KhoaLoc = 'nguoi' | 'diaBan' | 'loai' | 'viec' | 'nguon'
+const oChon = (k: KhoaLoc) => computed<string | number>({
+  get: () => tt.loc[k] || TAT_CA,
+  set: v => { Object.assign(tt.loc, { [k]: v === TAT_CA ? (k === 'nguoi' || k === 'diaBan' ? null : '') : v }) },
 })
+const chonNguoi = oChon('nguoi')
+const chonDiaBan = oChon('diaBan')
+const chonLoai = oChon('loai')
+const chonViec = oChon('viec')
+const chonNguon = oChon('nguon')
+const muc = (tatCa: string, ds: { label: string; value: string | number }[]) => [{ label: tatCa, value: TAT_CA }, ...ds]
+const mucTen = (m: Record<string, string>) => Object.entries(m).map(([value, label]) => ({ label: label[0]!.toUpperCase() + label.slice(1), value }))
+  .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
+const CHON_NGUOI = computed(() => muc('Mọi người', tt.nguoi.map(n => ({ label: n.email, value: n.id }))))
+const CHON_DIA_BAN = computed(() => muc('Mọi địa bàn', tt.diaBan.map(d => ({ label: d.ten_xa, value: d.id }))))
+const CHON_LOAI = computed(() => muc('Mọi loại', mucTen(nhan.value.doi_tuong)))
+const CHON_VIEC = computed(() => muc('Mọi việc', mucTen(nhan.value.hanh_dong)))
+const CHON_NGUON = muc('Mọi nguồn', Object.entries(NHAN_NGUON).map(([value, label]) => ({ label, value })))
+const dangLoc = computed(() => Object.keys(thamLoc(tt.loc)).length > 0)
+
+const CHO_GO_MS = 400
+let hen: ReturnType<typeof setTimeout> | undefined
+function napLai() {
+  clearTimeout(hen)
+  void napNhatKy()
+}
+watch(() => ({ ...tt.loc }), (moi, cu) => {
+  clearTimeout(hen)
+  if (moi.tim !== cu.tim) hen = setTimeout(napLai, CHO_GO_MS)          // đang gõ mã
+  else napLai()
+})
+onBeforeUnmount(() => clearTimeout(hen))
+
+const xuat = useHanhDong(xuatNhatKy)
+
+// ---- khung chi tiết
+const dangXem = ref<DongNhatKy | null>(null)
+const ct = ref<ChiTietNhatKy | null>(null)
+const mo = computed({ get: () => !!dangXem.value, set: m => { if (!m) dangXem.value = null } })
+const docChiTiet = useHanhDong(async (d: DongNhatKy) => {
+  const kq = await chiTietNhatKy(d.id)
+  if (dangXem.value?.id === d.id) ct.value = kq
+})
+function xem(d: DongNhatKy) {
+  dangXem.value = d
+  ct.value = null
+  void docChiTiet.chay(d)
+}
+const dongChiTiet = computed(() => (ct.value ? dongO(ct.value) : []))
+const COT_O: Cot<DongO>[] = [
+  { khoa: 'ma', nhan: 'Dòng' },
+  { khoa: 'viec', nhan: 'Việc' },
+  { khoa: 'ten', nhan: 'Ô', lop: 'whitespace-normal min-w-40' },
+  { khoa: 'cu', nhan: 'Giá trị cũ', lop: 'whitespace-normal min-w-44' },
+  { khoa: 'moi', nhan: 'Giá trị mới', lop: 'whitespace-normal min-w-44' },
+]
+const COT_TOM_TAT: Cot<OSua>[] = [
+  { khoa: 'ten', nhan: 'Mục', lop: 'whitespace-normal' },
+  { khoa: 'cu', nhan: 'Trước', lop: 'whitespace-normal' },
+  { khoa: 'moi', nhan: 'Sau', lop: 'whitespace-normal' },
+]
+const moTaDong = (d: DongNhatKy) =>
+  [gio(d.luc), nguoiCua(d), d.thiet_bi_id != null && `máy số ${d.thiet_bi_id}`, xaCua(d), nguonCua(d)].filter(Boolean).join(' · ')
 </script>
 
 <template>
   <section class="gtdd-qt-the">
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="min-w-0 flex-1 font-semibold">Nhật ký</h2>
-      <USelect v-model="loc" :items="CHON_NGUOI" class="w-64 max-w-full" aria-label="Lọc theo người" />
-      <UButton label="Tải lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="sm" :loading="tt.dang" @click="napNhatKy()" />
+      <UButton label="Tải lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="sm" :loading="tt.dang" @click="napLai" />
+      <UButton label="Xuất Excel" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="sm" :loading="xuat.dang.value" @click="xuat.chay()" />
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <UInput v-model="tt.loc.tim" :icon="bieuTuong('search')" placeholder="Mã hồ sơ, đơn, thửa" class="w-52 max-w-full" aria-label="Tìm theo mã"
+              @keydown.enter="napLai" />
+      <USelect v-model="chonNguoi" :items="CHON_NGUOI" class="w-52 max-w-full" aria-label="Lọc theo người" />
+      <USelect v-model="chonDiaBan" :items="CHON_DIA_BAN" class="w-40 max-w-full" aria-label="Lọc theo địa bàn" />
+      <USelect v-model="chonLoai" :items="CHON_LOAI" class="w-44 max-w-full" aria-label="Lọc theo loại" />
+      <USelect v-model="chonViec" :items="CHON_VIEC" class="w-44 max-w-full" aria-label="Lọc theo việc" />
+      <USelect v-model="chonNguon" :items="CHON_NGUON" class="w-40 max-w-full" aria-label="Lọc theo nguồn" />
+      <div class="flex items-center gap-2">
+        <UInput v-model="tt.loc.tuNgay" type="date" :max="tt.loc.denNgay || undefined" class="w-36" aria-label="Từ ngày" />
+        <span class="text-[var(--gtdd-chu-phu)]">–</span>
+        <UInput v-model="tt.loc.denNgay" type="date" :min="tt.loc.tuNgay || undefined" class="w-36" aria-label="Đến ngày" />
+        <UTooltip v-if="dangLoc" text="Bỏ lọc">
+          <UButton :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm" aria-label="Bỏ lọc" @click="Object.assign(tt.loc, locTrong())" />
+        </UTooltip>
+      </div>
     </div>
     <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
 
-    <BangDuLieu v-if="tt.nhatKy.length || !tt.daNap" :cot="COT" :dong="tt.nhatKy" :khoa-dong="d => String(d.id)" :co-trang="0"
-                :nhan-dong="d => `dòng ${d.id}`" :dang-tai="!tt.daNap" nho-loc="quan_tri_nhat_ky">
+    <BangDuLieu v-if="tt.nhatKy.length || !tt.daNap" :cot="COT" :dong="tt.nhatKy" :khoa-dong="d => String(d.id)" :co-trang="0" khong-tim
+                :nhan-dong="d => `dòng ${d.id}`" :dang-tai="!tt.daNap" @bam="xem">
       <template #o-luc="{ dong }">{{ gio(dong.luc) }}</template>
       <template #o-nguoi="{ dong }">
         <span :class="{ 'text-[var(--gtdd-chu-phu)]': dong.nguoi_dung_id == null }">{{ nguoiCua(dong) }}</span>
       </template>
       <template #o-thiet_bi_id="{ dong }">{{ dong.thiet_bi_id ?? '' }}</template>
+      <template #o-thao_tac="{ dong }">
+        <UTooltip text="Xem từng ô">
+          <UButton :icon="bieuTuong('visibility')" color="neutral" variant="ghost" size="xs" :aria-label="`Xem từng ô: ${viecCua(dong)}`" @click="xem(dong)" />
+        </UTooltip>
+      </template>
     </BangDuLieu>
-    <UEmpty v-else-if="!tt.loi" :icon="bieuTuong('schedule')" title="Chưa có gì trong nhật ký" variant="naked" />
+    <UEmpty v-else-if="!tt.loi" :icon="bieuTuong('schedule')" :title="dangLoc ? 'Không có dòng nào khớp bộ lọc' : 'Chưa có gì trong nhật ký'" variant="naked" />
 
     <div v-if="tt.conNhatKy">
       <UButton label="Xem cũ hơn" :icon="bieuTuong('keyboard_arrow_down')" color="neutral" variant="outline" size="sm" :loading="tt.dang"
                @click="napNhatKy(true)" />
     </div>
+
+    <USlideover v-model:open="mo" :title="dangXem ? viecCua(dangXem) : ''" :description="dangXem ? moTaDong(dangXem) : ''" :ui="{ content: 'sm:max-w-5xl' }">
+      <template #body>
+        <div v-if="dangXem" class="flex flex-col gap-4">
+          <UAlert v-if="docChiTiet.loi.value" color="error" variant="subtle" :description="docChiTiet.loi.value.loi" />
+          <template v-else>
+            <BangDuLieu v-if="!ct || dongChiTiet.length" :cot="COT_O" :dong="dongChiTiet" khoa-dong="khoa" :dang-tai="!ct" />
+            <UAlert v-if="ct?.con" color="warning" variant="subtle"
+                    :description="`Lượt ghi này còn ${ct.con} dòng chưa hiện — bấm Xuất Excel để lấy đủ.`" />
+            <BangDuLieu v-if="ct && hienTomTat(ct)" :cot="COT_TOM_TAT" :dong="ct.o" khoa-dong="cot" />
+            <UEmpty v-if="ct && !dongChiTiet.length && !hienTomTat(ct)" :icon="bieuTuong('schedule')" title="Việc này không kèm thay đổi ô nào" variant="naked" />
+          </template>
+        </div>
+      </template>
+    </USlideover>
   </section>
 </template>

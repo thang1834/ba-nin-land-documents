@@ -1,6 +1,7 @@
 // Nút Lịch sử (23/11/2026, chỉ máy chủ trung tâm — trung_tam/routers/lich_su.py): kiểu dữ liệu, lời gọi và phần thuần của LichSu.vue
 // (gộp trang, lọc, chữ hiển thị) cùng dấu "ô đã sửa" của trang Rà soát OCR.
 import { trungTam } from '../../api/trung-tam'
+import { NHAN_NGUON } from './nhan-nguon'
 
 export interface OLs { cot: string; ten: string; cu: string; moi: string }
 export interface DongLs {
@@ -34,11 +35,8 @@ export interface KhoiPhuc {
   dong(lichSuId: number): Promise<string>
 }
 
-export const TEN_NGUON: Record<string, string> = {
-  tay: 'Sửa tay', ocr: 'Máy đọc', gop: 'Gộp bảng', nhap_don: 'Nhập đơn', thu_hoi: 'Thu hồi', day_len: 'Đẩy dữ liệu', khoi_phuc: 'Khôi phục',
-  tu_dong: 'Tự động', khac: 'Sửa thẳng máy chủ',
-}
-export const tenNguon = (n: string) => TEN_NGUON[n] ?? n
+export { NHAN_NGUON as TEN_NGUON }
+export const tenNguon = (n: string) => NHAN_NGUON[n] ?? n
 export const mauNguon = (n: string) => (n === 'khoi_phuc' ? 'info' : n === 'thu_hoi' || n === 'khac' ? 'warning' : 'neutral') as 'info' | 'warning' | 'neutral'
 export const tenNguoi = (l: Pick<LuotLs, 'ten' | 'nguon'>) => l.ten || (l.nguon === 'ocr' ? 'Máy thợ' : 'Máy chủ')
 

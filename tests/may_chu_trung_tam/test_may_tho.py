@@ -196,6 +196,8 @@ def test_may_tho_lam_viec_ocr_dua_ket_qua_len_may_chu(phien, may_khach, vao, goc
     assert list(dong) == ['HS1#1', 'HS1#2', 'HS2#1']
     assert (dong['HS1#2'].trang_thai, dong['HS1#2'].ghi_chu) == (review.STATUS_LOAI, 'người kiểm ghi')     # trạng thái của Bước 4, ghi chú của người
     assert dong['HS2#1'].gia_tri['H'] == 'LÊ VĂN GIẢ' and dong['HS1#1'].phien_ban == 1                      # dòng Bước 4 không đụng: không đổi
+    ls = phien.execute(select(M.LichSu).where(M.LichSu.phien_ocr_id == po_id, M.LichSu.nguon == 'ocr')).scalars().all()
+    assert {(x.viec, x.ma) for x in ls} == {('sua', 'HS1#2'), ('them', 'HS2#1')} and {x.thiet_bi_id for x in ls} == {tb_id}
     po = phien.get(M.PhienOcr, po_id)
     assert po.tong_ket == {'ho_so': 2}
     hs2 = phien.execute(select(M.HoSo).where(M.HoSo.ma == 'HS2')).scalar_one()

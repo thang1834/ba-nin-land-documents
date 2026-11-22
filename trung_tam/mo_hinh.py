@@ -182,7 +182,7 @@ class NhatKy(Base):
 
 class LichSu(Base):
     """Lịch sử từng ô: mỗi lần một dòng của ra_soat_dong / theo_doi_thua / quy_chu_sua / don_dkdd được thêm, sửa, xóa — TRIGGER của CSDL
-    ghi (migration c4f8a1e6d2b7), mã không thêm tay. Chỉ thêm như nhat_ky. `truoc` / `sau`: {ô: giá trị} phẳng (ô của gia_tri, may, form và
+    ghi (migration c4f8a1e6d2b7, d7b3e9f2a5c8), mã không thêm tay. Chỉ thêm như nhat_ky. `truoc` / `sau`: {ô: giá trị} phẳng (ô của gia_tri, may, form và
     các cột đơn); sửa: chỉ ô đổi, ô trống thì vắng khóa; thêm: chỉ `sau`; xóa: chỉ `truoc`.
     - `nhom`: bảng rà soát / tab của sổ; `ma`: ID dòng rà soát, mã tờ-thửa, mã đơn; `ma_ho_so`: mã hồ sơ / mã đơn."""
     __tablename__ = 'lich_su'

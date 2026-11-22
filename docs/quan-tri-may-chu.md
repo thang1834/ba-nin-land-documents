@@ -42,6 +42,8 @@ Lệnh `sudo banin-quan-tri …` (= `python -m trung_tam.quan_tri` với ngườ
 
 Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ **Quản trị** (từ bản app 0.4.0 — [app-windows.md](app-windows.md) mục 5f), kể cả xem nhật ký; lệnh trên máy chủ vẫn dùng được khi chưa ai đăng nhập được app (tạo admin đầu tiên, mất hết máy quản trị).
 
+**Ai thử đăng nhập mà không được** (23/11/2026): nhật ký có dòng `dang_nhap_hong` (Gmail khi Google đã xác minh, lý do, IP, loại máy) — xem ở nhật ký của app hoặc `sudo -u postgres psql banin -c "SELECT luc, email, sau FROM nhat_ky WHERE hanh_dong = 'dang_nhap_hong' ORDER BY id DESC LIMIT 50"`.
+
 **Người làm "Máy quản trị"** (18/11/2026): đơn ĐKĐĐ lưu ở trang Nhập đơn trên máy quản trị rồi đẩy lên bằng `day_len` (sổ đơn trên máy không ghi Gmail) không thuộc tài khoản nào — chỉ quản trị viên thấy, ô *Người làm* của trang Nhập đơn trên bản web ghi *Máy quản trị*. Không cần thêm người nào cho các đơn đó ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5i).
 
 **Chặn app bản cũ:** app gửi mã số bản ở header `X-BaNin-Ban` (0.2.0 → 200, 1.2.3 → 10203 — [app-windows.md](app-windows.md)). Muốn buộc mọi máy lên bản mới: thêm / sửa dòng `TRUNG_TAM_BAN_TOI_THIEU=<mã số>` trong `/etc/banin/trung_tam.env` rồi `sudo systemctl restart banin-api` (xem mục 6 trước). App cũ hơn nhận 426 "App đã cũ — cập nhật bản mới rồi mở lại" (dải cập nhật vẫn hiện, app tự lên bản mới được). Chỉ chặn yêu cầu có gửi mã bản: lệnh `day_len`, máy thợ, Bá Nin Quét trên điện thoại không gửi nên không bị chặn. Đang để `200` (từ 16/11/2026, sau khi app 0.2.0 trở lên có tự cập nhật). Lần đặt thử 15/11/2026 với bản máy chủ cũ hơn đã chặn cả các yêu cầu không gửi mã bản; đã sửa ở máy chủ, nên yêu cầu không có header không còn bị chặn.

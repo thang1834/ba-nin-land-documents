@@ -61,6 +61,7 @@ def test_them_sua_xoa_dong_ra_soat(phien, po):
     assert len({x.luot for x in (them, sua, xoa)}) == 1                             # cùng một giao dịch
 
 
+@pytest.mark.chi_python('thử trung_tam.lich_su trên phiên của test')
 def test_ngu_canh_theo_phien_va_bo_them(phien, po, vao):
     vao('a@gmail.com', quyen={po.dia_ban_id: 'sua'})
     nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'a@gmail.com')).scalar_one()
@@ -163,9 +164,10 @@ def test_nang_cap_noi_lich_su_cu(phien, po, ket_noi):
     them('sua', 'ra_soat_dong', str(d.id), '{"ma_dong": "HS1#1", "C": "z", "W": null}', '{"C": "a"}')
     them('sua', 'ra_soat_dong', str(d.id + 900), '{"ma_dong": "HS1#1", "trang_thai": "Chưa kiểm"}', '{"trang_thai": "Đã kiểm"}')
     them('xoa', 'ra_soat_dong', str(d.id + 901), '{"ma_dong": "HS9#1", "ma_ho_so": "HS9", "trang_thai": "Chưa kiểm", "ghi_chu": "", '
-         '"gia_tri": {"C": "q"}, "may": {"_rel": "r"}}', None)
+         '"gia_tri": {"C": "q"}, "may": {"_rel": "r"}}', 'null')                    # ORM cũ lưu None thành JSON null
     them('sua', 'quy_chu', '5_6', '{"Tên chủ": "x"}', '{"Tên chủ": "y"}')
-    them('sua', 'dia_ban', 'abc', None, None)
+    them('sua', 'dia_ban', 'abc', 'null', 'null')
+    them('them', 'ra_soat_dong', str(d.id + 902), 'null', '{"ma_dong": "HS8#1", "ma_ho_so": "HS8", "gia_tri": {"C": "t"}, "may": {}}')
     command.upgrade(cfg, 'head')
     phien.expire_all()
     ls = _ls(phien)
@@ -173,6 +175,7 @@ def test_nang_cap_noi_lich_su_cu(phien, po, ket_noi):
         ('sua', 'HS1#1', po.id, 'ra_soat.xlsx', 'HS1', {'C': 'z'}, {'C': 'a'}),
         ('sua', 'HS1#1', po.id, 'ra_soat.xlsx', 'HS1', {'trang_thai': 'Chưa kiểm'}, {'trang_thai': 'Đã kiểm'}),
         ('xoa', 'HS9#1', None, None, 'HS9', {'ma_dong': 'HS9#1', 'ma_ho_so': 'HS9', 'trang_thai': 'Chưa kiểm', 'ghi_chu': '', 'C': 'q', '_rel': 'r'},
-         None)]
+         None),
+        ('them', 'HS8#1', None, None, 'HS8', None, {'ma_dong': 'HS8#1', 'ma_ho_so': 'HS8', 'C': 't'})]
     assert {(x.email, x.nguon, x.nguoi_dung_id) for x in ls} == {('cu@gmail.com', 'tay', nd)}
     assert [(x.ma, x.sau) for x in _ls(phien, 'quy_chu_sua')] == [('5_6', {'Tên chủ': 'y'})]
