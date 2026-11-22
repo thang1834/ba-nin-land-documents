@@ -61,6 +61,7 @@ def test_them_sua_xoa_dong_ra_soat(phien, po):
     assert len({x.luot for x in (them, sua, xoa)}) == 1                             # cùng một giao dịch
 
 
+@pytest.mark.chi_python('thử trung_tam.lich_su trên phiên của test')
 def test_ngu_canh_theo_phien_va_bo_them(phien, po, vao):
     vao('a@gmail.com', quyen={po.dia_ban_id: 'sua'})
     nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'a@gmail.com')).scalar_one()
