@@ -13,7 +13,8 @@
 // xoay; `coVanBan` false = bỏ nút Văn bản (trang chưa OCR). Phóng / vị trí chỉ giữ lại khi cùng dòng và cùng `k` của trang (k đổi khi ảnh
 // đổi — xoay, nắn — thì vừa khung lại).
 // 22/11/2026 người dùng ("khi tắt chức năng theo ô, ấn vào dòng excel vẫn tự nhảy hình ảnh"): 📍 tắt thì sang dòng khác của CÙNG hồ sơ
-// (`idHoSo`) giữ nguyên ảnh như cùng dòng; sang hồ sơ khác vẫn về trang đầu cùng loại giấy.
+// (`idHoSo`) giữ nguyên ảnh như cùng dòng; sang hồ sơ khác vẫn về trang đầu cùng loại giấy. Dòng đổi trước, danh sách trang + vị trí ô của
+// dòng đó về sau: trong lúc chờ ảnh đứng yên, ô bấm lúc đó (bấm ô của dòng KHÁC trong lưới) nhớ lại, trang về mới tới ô.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { thongBao } from '../../api/thong-bao'
 
@@ -52,6 +53,9 @@ const theoO = ref(docTheoO())
 const daChep = ref('')                                   // khóa mục vừa chép (nháy xanh)
 let kt = ''
 let keo: [number, number] | null = null
+let choTrang = false                                     // đã sang dòng khác mà trang + vị trí ô của dòng đó chưa về
+let oCho = ''                                            // ô bấm trong lúc chờ
+let cua = { row: '', hs: '' }                            // dòng, hồ sơ của ảnh đang hiện (trong lúc chờ: vẫn là dòng trước)
 
 interface Nho { row?: string; hs?: string; i?: number; k?: string; kind?: string; s?: number; tx?: number; ty?: number; rot?: Record<string, number>; txt?: boolean; sw?: number; sh?: number }
 function docNho(): Nho {
@@ -65,7 +69,7 @@ function luu() {
   const p = props.trang[i.value]
   if (!p || !san.value) return
   try {
-    sessionStorage.setItem(props.khoaNho, JSON.stringify({ row: props.idDong, hs: props.idHoSo, i: i.value, k: p.k, kind: p.kind, s: s.value, tx: tx.value, ty: ty.value,
+    sessionStorage.setItem(props.khoaNho, JSON.stringify({ ...cua, i: i.value, k: p.k, kind: p.kind, s: s.value, tx: tx.value, ty: ty.value,
       rot: xoay.value, txt: moVanBan.value, sw: san.value.clientWidth, sh: san.value.clientHeight }))
   } catch { /* trình duyệt chặn lưu */ }
 }
@@ -117,6 +121,7 @@ function show(j: number, khoiPhuc = false, nho: Nho = {}) {
 function napDong() {
   const nho = docNho()
   const cung = conGiu(nho)
+  cua = { row: props.idDong, hs: props.idHoSo }
   xoay.value = (cung && nho.rot) || {}
   moVanBan.value = cung && !!nho.txt
   dau.value = null
@@ -127,9 +132,19 @@ function napDong() {
     const k = props.trang.findIndex(p => p.kind === nho.kind)
     j = k < 0 ? 0 : k
   }
-  void nextTick(() => show(j, true, nho))
+  void nextTick(() => {
+    show(j, true, nho)
+    const c = oCho
+    oCho = ''
+    if (c) toiO(c)
+  })
 }
-watch(() => [props.idDong, props.trang], napDong)
+watch([() => props.idDong, () => props.trang], ([id, trang], [idCu, trangCu]) => {
+  if (id !== idCu) oCho = ''
+  choTrang = trang === trangCu
+  if (choTrang) dau.value = null
+  else napDong()
+})
 watch(() => props.chiSo, j => { if (j != null && j !== i.value && j < props.trang.length) show(j) })
 
 function zoomAt(k: number, mx: number, my: number) {
@@ -227,6 +242,7 @@ function dup(e: MouseEvent) {
 function toiO(cot: string) {
   if (!theoO.value) return                                // nút 📍 đang tắt
   cotDau.value = cot
+  if (choTrang) { oCho = cot; return }
   const v = props.viTri[cot]
   if (!v) return
   const j = props.trang.findIndex(p => p.k === v.k)
