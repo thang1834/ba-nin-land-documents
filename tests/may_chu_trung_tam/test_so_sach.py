@@ -14,6 +14,8 @@ from trung_tam import so_sach as SS
 from trung_tam.quan_tri import main as lenh_quan_tri
 from trung_tam.quan_tri import nhap_ban_giao, nhap_da_lam
 
+from . import http_that
+
 MA_DB = 'tinh_t/xa_p'
 BC1 = 'dot/ocr_thon_a/bao_cao/BaoCao_ThuThap_OCR_thon_a_14-11-2026_09h00.xlsx'
 BC2 = 'dot/ocr_thon_a/bao_cao/BaoCao_ThuThap_OCR_thon_a_15-11-2026_10h30_dot2.xlsx'
@@ -271,6 +273,8 @@ def test_hai_nguoi_danh_dau_cung_bao_cao_cung_luc(may_khach_that):
         assert len(ds) == 3 and len({x['dau'] for x in ds}) == 1 and len({x['ghi_chu'] for x in ds}) == 1
     finally:
         with nm.begin() as p:
+            http_that.cho_xoa_nhat_ky(p)
             p.execute(delete(M.NhatKy).where((M.NhatKy.dia_ban_id == db_id) | (M.NhatKy.nguoi_dung_id == nd_id)))
+            p.execute(delete(M.LichSu).where(M.LichSu.dia_ban_id == db_id))
             p.execute(delete(M.DiaBan).where(M.DiaBan.id == db_id))
             p.execute(delete(M.NguoiDung).where(M.NguoiDung.id == nd_id))

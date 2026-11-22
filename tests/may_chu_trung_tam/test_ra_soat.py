@@ -12,6 +12,8 @@ from trung_tam import ra_soat as RS
 from trung_tam.quan_tri import main as lenh_quan_tri
 from trung_tam.quan_tri import nhap_ra_soat
 
+from . import http_that
+
 PHIEN_MAY = 'phien_2026-11-15'
 MA_DON = 'CHUACOGIAY_01234_5_67'
 
@@ -350,7 +352,9 @@ def test_them_chep_va_xoa_song_song_tren_cung_ho_so(may_khach_that):
         assert sorted(xoa) == [200, 422]
     finally:
         with nm.begin() as p:
+            http_that.cho_xoa_nhat_ky(p)
             p.execute(delete(M.NhatKy).where((M.NhatKy.dia_ban_id == db_id) | (M.NhatKy.nguoi_dung_id == nd_id)))
+            p.execute(delete(M.LichSu).where(M.LichSu.dia_ban_id == db_id))
             p.execute(delete(M.DiaBan).where(M.DiaBan.id == db_id))
             p.execute(delete(M.NguoiDung).where(M.NguoiDung.id == nd_id))
 
