@@ -90,6 +90,7 @@ trung_tam/
   xac_thuc.py        kiểm ID token Google, cấp / kiểm phiên, nguoi_hien_tai (DANG_NHAP), chi_admin (ADMIN), kiem_quyen, chặn app cũ
   dong_bo.py         cap_nhat / xoa (khóa lạc quan), lap_lai / tra_loi (Idempotency-Key), phat / doc_su_kien (sự kiện) — mục 5c
   nhat_ky.py         ghi(): một dòng nhật ký trong cùng giao dịch với thay đổi
+  lich_su.py         dat(): ngữ cảnh (ai, máy, nguồn, lượt) cho trigger ghi lịch sử từng ô — mục 4
   ra_soat.py         bảng rà soát OCR trong CSDL: bản ghi ↔ dòng bảng của lõi, đọc bảng, ID dòng thêm tay, nhập bảng xlsx — mục 5d
   ho_so.py           hồ sơ của phiên OCR: nhập thư mục ho_so/ (JSON → CSDL, PDF → kho tệp), trang ảnh của một dòng, JPEG — mục 5d
   kho_tep.py         KhoTep: file gốc trên đĩa máy chủ theo sha256 (nhap, mo) — mục 5d
@@ -145,7 +146,8 @@ Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của 
 | `quyen_dia_ban` | người × địa bàn × vai `sua` / `xem` (admin không cần dòng) | quyền chia sẻ thư mục Drive |
 | `thiet_bi` | máy tính / điện thoại đã đăng nhập, loại (`tho` = máy thợ giữ khóa thợ — mục 5n), bản app, lúc thu hồi, `thong_tin` (máy thợ tự báo: loại việc, thư mục đổi tên, tên máy `ten_may` / `ten_may_nb`, 9router `llm` {ok, ly_do} — 18/11/2026) | `thiet_bi.json` của máy chủ tiếp nhận 8510 (đã bỏ 16/11/2026) |
 | `phien_dang_nhap` | sha256 của chuỗi phiên (app giữ chuỗi gốc), hạn, lúc đăng xuất | PIN + cookie LAN của máy chủ 8510 (đã bỏ) |
-| `nhat_ky` | ai, thiết bị, địa bàn, hành động, đối tượng, trước / sau (JSONB) | log rải rác |
+| `nhat_ky` | ai, thiết bị, địa bàn, hành động, đối tượng, trước / sau (JSONB); `email` lúc ghi, `nguon`, `luot`, `ma` (mã hồ sơ / đơn / dòng) trigger tự điền; chỉ thêm, không khóa ngoại (23/11/2026, migration `c4f8a1e6d2b7`) | log rải rác |
+| `lich_su` | lịch sử từng ô (23/11/2026, migration `c4f8a1e6d2b7`): mỗi lần một dòng của `ra_soat_dong`, `theo_doi_thua`, `quy_chu_sua`, `don_dkdd` được thêm / sửa / xóa — **trigger của PostgreSQL ghi**, nên tuyến API, máy thợ, lệnh trên máy chủ, sửa thẳng bằng psql đều có; `truoc` / `sau` phẳng theo ô, lần sửa chỉ giữ ô đổi. Ai / máy / nguồn (`tay`, `ocr`, `gop`, `nhap_don`, `thu_hoi`, `day_len`, `khoi_phuc`, `tu_dong`, `khac`) / lượt lấy từ biến phiên `banin.*` do `trung_tam/lich_su.py` đặt; `luot` trùng với `nhat_ky.luot` của cùng lần ghi. Chỉ thêm: UPDATE / DELETE / TRUNCATE trên `nhat_ky`, `lich_su` bị CSDL từ chối (trừ CSDL thử có khúc `thu` trong tên, bật `banin.don_nhat_ky` trong giao dịch). Giữ không hạn | — |
 | `khoa_lap` | khóa chống gửi trùng (`Idempotency-Key`) + phản hồi đã trả, giữ 48 giờ | `op` của trang điện thoại |
 | `su_kien` | sự kiện thay đổi cho app, `id` tăng dần làm con trỏ | — |
 | `phien_ocr` | phiên Bước 4 của một địa bàn (`ma` = tên thư mục `dot/<mã phiên>/`), `manifest` + `tong_ket` (hai file JSON của phiên); duy nhất theo (địa bàn, mã) | thư mục `dot/<mã phiên>/` |

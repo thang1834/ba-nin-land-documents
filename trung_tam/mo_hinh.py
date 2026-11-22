@@ -160,19 +160,51 @@ class PhienDangNhap(Base):
 
 
 class NhatKy(Base):
-    """Nhật ký kiểm toán: mỗi lần ghi một dòng, cùng giao dịch với thay đổi — ai, thiết bị nào, lúc nào, trước / sau."""
+    """Nhật ký kiểm toán: mỗi lần ghi một dòng, cùng giao dịch với thay đổi — ai, thiết bị nào, lúc nào, trước / sau. Chỉ thêm: trigger
+    chặn sửa / xóa; không khóa ngoại để xóa người / thiết bị / địa bàn không mất tên. `email`, `nguon`, `luot`, `ma` trigger tự điền."""
     __tablename__ = 'nhat_ky'
-    __table_args__ = (Index(None, 'dia_ban_id', 'luc'), Index(None, 'nguoi_dung_id', 'luc'))
+    __table_args__ = (Index(None, 'dia_ban_id', 'luc'), Index(None, 'nguoi_dung_id', 'luc'), Index(None, 'luot'), Index(None, 'dia_ban_id', 'ma'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     luc: Mapped[datetime] = _luc()
-    nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
-    thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
-    dia_ban_id: Mapped[int | None] = mapped_column(ForeignKey('dia_ban.id', ondelete='SET NULL'))
+    nguoi_dung_id: Mapped[int | None] = mapped_column(BigInteger)
+    thiet_bi_id: Mapped[int | None] = mapped_column(BigInteger)
+    dia_ban_id: Mapped[int | None] = mapped_column(BigInteger)
     hanh_dong: Mapped[str] = mapped_column(String(40), nullable=False)               # them / sua / xoa / dang_nhap / thu_hoi…
     doi_tuong: Mapped[str] = mapped_column(String(60), nullable=False)               # tên bảng / loại bản ghi
     doi_tuong_id: Mapped[str | None] = mapped_column(String(120))
     truoc: Mapped[dict | None] = mapped_column(JSONB)
     sau: Mapped[dict | None] = mapped_column(JSONB)
+    email: Mapped[str | None] = mapped_column(String(320))                           # Gmail lúc ghi
+    nguon: Mapped[str | None] = mapped_column(String(20))                            # trung_tam/lich_su.NGUON
+    luot: Mapped[str | None] = mapped_column(String(60))                             # chung cho mọi dòng một lần ghi (nối với lich_su)
+    ma: Mapped[str | None] = mapped_column(String(300))                              # mã hồ sơ / đơn / dòng / tờ-thửa để tra
+
+
+class LichSu(Base):
+    """Lịch sử từng ô: mỗi lần một dòng của ra_soat_dong / theo_doi_thua / quy_chu_sua / don_dkdd được thêm, sửa, xóa — TRIGGER của CSDL
+    ghi (migration c4f8a1e6d2b7), mã không thêm tay. Chỉ thêm như nhat_ky. `truoc` / `sau`: {ô: giá trị} phẳng (ô của gia_tri, may, form và
+    các cột đơn); sửa: chỉ ô đổi, ô trống thì vắng khóa; thêm: chỉ `sau`; xóa: chỉ `truoc`.
+    - `nhom`: bảng rà soát / tab của sổ; `ma`: ID dòng rà soát, mã tờ-thửa, mã đơn; `ma_ho_so`: mã hồ sơ / mã đơn."""
+    __tablename__ = 'lich_su'
+    __table_args__ = (Index(None, 'bang', 'ban_ghi_id'), Index(None, 'phien_ocr_id', 'ma_ho_so'), Index(None, 'dia_ban_id', 'bang', 'ma'),
+                      Index(None, 'luot'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    luc: Mapped[datetime] = _luc()
+    bang: Mapped[str] = mapped_column(String(40), nullable=False)
+    viec: Mapped[str] = mapped_column(String(10), nullable=False)                    # them / sua / xoa
+    ban_ghi_id: Mapped[int | None] = mapped_column(BigInteger)
+    dia_ban_id: Mapped[int | None] = mapped_column(BigInteger)
+    phien_ocr_id: Mapped[int | None] = mapped_column(BigInteger)
+    nhom: Mapped[str | None] = mapped_column(String(200))
+    ma: Mapped[str | None] = mapped_column(String(300))
+    ma_ho_so: Mapped[str | None] = mapped_column(String(250))
+    truoc: Mapped[dict | None] = mapped_column(JSONB)
+    sau: Mapped[dict | None] = mapped_column(JSONB)
+    nguoi_dung_id: Mapped[int | None] = mapped_column(BigInteger)
+    email: Mapped[str | None] = mapped_column(String(320))
+    thiet_bi_id: Mapped[int | None] = mapped_column(BigInteger)
+    nguon: Mapped[str] = mapped_column(String(20), nullable=False)
+    luot: Mapped[str] = mapped_column(String(60), nullable=False)
 
 
 class KhoaLap(Base):

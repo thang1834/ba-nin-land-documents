@@ -22,7 +22,7 @@ from sqlalchemy import func, select, update
 from starlette.requests import Request
 
 from trung_tam import mo_hinh as M
-from trung_tam import nhat_ky
+from trung_tam import lich_su, nhat_ky
 from trung_tam.csdl import PHIEN
 from trung_tam.loi import CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, KHONG_DU_QUYEN, TOKEN_SAI, LoiApi
 
@@ -171,7 +171,10 @@ def _nguoi(request, phien, ban):
         phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.id == pdn.id,
                                                     M.PhienDangNhap.het_han_luc < func.now() + han - CHAM_GIA_HAN)
                       .values(het_han_luc=func.now() + han))
-    return NguoiHienTai(nd, tb, pdn.id)
+    ai = NguoiHienTai(nd, tb, pdn.id)
+    if request.method not in ('GET', 'HEAD', 'OPTIONS'):
+        lich_su.dat(phien, ai, nguon='ocr' if tb.loai == 'tho' else 'tay')
+    return ai
 
 
 DANG_NHAP = Depends(nguoi_hien_tai)
