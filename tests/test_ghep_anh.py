@@ -73,7 +73,7 @@ def test_ghep_theo_thu_muc_va_ten_du(tmp_path):
     assert not any(ingest.THU_MUC_ANH_DA_GHEP in e.duong_dan for e in ingest.build_manifest(root))
 
 
-def test_pdf_trung_ten_va_tren_kho(tmp_path):
+def test_pdf_trung_ten(tmp_path):
     root = tmp_path / 'Thôn A'
     (root / 'HS1').mkdir(parents=True)
     (root / 'HS1' / 'HS1 - GCN.pdf').write_bytes(b'%PDF ban cu')                    # đã có PDF cùng tên, khác nội dung
@@ -81,8 +81,6 @@ def test_pdf_trung_ten_va_tren_kho(tmp_path):
     [(tm, pdf, n, note, _)] = ingest.ghep_anh_cay(root)
     assert pdf == 'HS1/HS1 - GCN (2).pdf' and n == 1 and 'KHÁC nội dung' in note and '1 ảnh' in note
     assert (root / 'HS1' / 'HS1 - GCN.pdf').read_bytes() == b'%PDF ban cu'
-    ho_so, sai, _ = ingest.phan_tich_nguon(['HS3/GCN 1.jpg'], ghep_anh=False)     # trên kho: ảnh chưa ghép → bỏ qua có lý do
-    assert ho_so == {} and sai == [('HS3/GCN 1.jpg', ingest.LY_DO_ANH_TREN_KHO)]
 
 
 def test_anh_hong_de_nguyen_cho(tmp_path):

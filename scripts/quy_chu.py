@@ -1,7 +1,6 @@
 """
 Quy chủ trên trang Bản đồ (chế độ máy) ghi thẳng vào file phân loại Bước 1 — PHAN_LOAI_DAT.xlsx của phiên Bước 1 mới nhất của tổ dân
-phố — kèm nhật ký (người dùng chốt 05/11/2026; trước đó ghi riêng vào ban_do/CAP_NHAT_THUA.xlsx. Chế độ kho Drive vẫn dùng bảng
-CAP_NHAT_THUA trên kho, nhật ký là tab _NHAT_KY của Sheet).
+phố — kèm nhật ký (người dùng chốt 05/11/2026; trước đó ghi riêng vào ban_do/CAP_NHAT_THUA.xlsx).
 
 - Mỗi ô sửa trên thẻ thửa (cột Tên chủ, Ghi chú) ghi NGAY một dòng vào ban_do/nhat_ky_quy_chu.xlsx (ghi_nhat_ky): Thời điểm, Máy,
   TDP, Phiên, Sheet, Mã tờ-thửa, Cột, Cũ, Mới — biết sửa gì, ở đâu, ai (máy) sửa, lúc nào.

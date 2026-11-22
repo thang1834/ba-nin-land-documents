@@ -1,12 +1,10 @@
 """Bước 5 xuất kèm thư mục hồ sơ (05/11/2026, --xuat-ho-so): chép file GCN/GT của hồ sơ có dòng trong Data gốc vào
 <tên báo cáo>_ho_so/ cạnh báo cáo — mỗi hồ sơ một thư mục con <Mã>/ (theo-ho-so) hoặc chung một thư mục, tên file mở đầu bằng mã
-(chung); trùng tên thêm " (2)", không đè; file gốc giữ nguyên; chưa chạy trên kho Drive."""
+(chung); trùng tên thêm " (2)", không đè; file gốc giữ nguyên."""
 
 import json
 import sys
 from pathlib import Path
-
-import pytest
 
 import config
 from conftest import load_script
@@ -97,22 +95,11 @@ def test_buoc5_xuat_ho_so_hai_cach(dia_ban_tam, monkeypatch, capsys):
     assert '[6] Xuất kèm' not in out and not list(bc.glob('*_ho_so'))
 
 
-def test_build_argv_va_kho(dia_ban_tam, monkeypatch):
+def test_build_argv(dia_ban_tam):
     _, a, _ = commands.build_argv(5, {'batch_id': 'ocr_an_duc', 'xuat_ho_so': 'chung'})
     assert a[-2:] == ['--xuat-ho-so', 'chung']
     _, a, _ = commands.build_argv(5, {'batch_id': 'ocr_an_duc', 'xuat_ho_so': None})
     assert '--xuat-ho-so' not in a
-    monkeypatch.setattr(commands, '_che_do_kho', lambda: 'drive')
-    with pytest.raises(ValueError, match='chưa chạy được trên kho Drive'):
-        commands.build_argv(5, {'batch_id': 'ocr_an_duc', 'xuat_ho_so': 'theo-ho-so'})
-
-
-def test_cli_tu_choi_tren_kho(dia_ban_tam, monkeypatch):
-    import kho
-    monkeypatch.setattr(kho, 'tren_kho', lambda: True)
-    monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', 't/p', '--dot', 'ocr_x', '--xuat-ho-so', 'chung'])
-    with pytest.raises(SystemExit, match='Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive'):
-        load_script('5_export_ocr_report.py').main()
 
 
 def test_buoc5_phien_ddk_xuat_theo_c_loai_5_va_so(dia_ban_tam, monkeypatch, capsys):

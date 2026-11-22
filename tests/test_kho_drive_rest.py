@@ -1,4 +1,5 @@
-"""Nền kho Drive (scripts/kho/): định danh, token, gọi REST Drive và Sheets — chạy với phiên HTTP giả, không gọi mạng."""
+"""Phần scripts/kho/ còn dùng sau khi gỡ chế độ kho Drive (22/11/2026): token tài khoản kho, gọi REST Drive (máy chủ trung tâm), lệnh
+kho_dang_nhap.py --kho — phiên HTTP giả, không gọi mạng; và câu báo máy còn đặt chế độ kho."""
 
 import json
 import os
@@ -8,7 +9,7 @@ import requests
 from requests.structures import CaseInsensitiveDict
 
 import config
-from kho import dinh_danh, drive_rest, xac_thuc
+from kho import drive_rest, xac_thuc
 from kho.drive_rest import DriveRest
 from kho.loi import KhoChuaDangNhap, KhoHetDungLuong, KhoKhongCoQuyen, KhoLoi, KhoMatKetNoi
 
@@ -62,50 +63,11 @@ def drive(xu_ly):
     return dr, ngu
 
 
-# ---------- định danh ----------
-
-def test_chuan_duong_dan_nfc_gach_cheo_va_khoa_so_sanh():
-    nfd = 'bac_ninh\\viet_yen/dot/Bích Động/'
-    assert dinh_danh.chuan_duong_dan(nfd) == 'bac_ninh/viet_yen/dot/Bích Động'
-    assert dinh_danh.ma_gp(nfd) == dinh_danh.ma_gp('bac_ninh/viet_yen/dot/Bích Động') and len(dinh_danh.ma_gp(nfd)) == 32
-    assert dinh_danh.khoa_so_sanh('A/Ra_Soat.xlsx') == dinh_danh.khoa_so_sanh('a/ra_soat.XLSX')
-    assert dinh_danh.ma_gp('A/Ra_Soat.xlsx') != dinh_danh.ma_gp('a/ra_soat.xlsx')
-    assert dinh_danh.cha('a/b/c.json') == 'a/b' and dinh_danh.ten('a/b/c.json') == 'c.json' and dinh_danh.cha('a') == ''
-
-
-@pytest.mark.parametrize('xau', ['', '/', 'a/../b', 'a/./b', 'a/b:c', 'a/b?'])
-def test_chuan_duong_dan_tu_choi(xau):
-    with pytest.raises(ValueError):
-        dinh_danh.chuan_duong_dan(xau)
-
-
-def test_thuoc_tinh_vua_gioi_han_124_byte():
-    dai = 'Phiên rà soát tổ dân phố Bích Động ' * 6
-    tt = dinh_danh.thuoc_tinh('bac_ninh/viet_yen/dot/x/ra_soat.xlsx', dinh_danh.SHEET, ma_phien=dai, may='MAY01')
-    assert tt['gk'] == 'sheet' and tt['gm'] == 'MAY01' and 'gj' not in tt
-    assert all(len(k.encode()) + len(v.encode()) <= 124 for k, v in tt.items())
-    assert dai.startswith(tt['gd'])                       # cắt đúng biên ký tự, không vỡ chữ có dấu
-    with pytest.raises(ValueError):
-        dinh_danh.thuoc_tinh('a', 'la')
-
-
-def test_ten_tren_drive_truy_van_va_chon_ban_chinh():
-    assert dinh_danh.ten_tren_drive('dot/p/ra_soat.xlsx', dinh_danh.SHEET) == 'ra_soat'
-    assert dinh_danh.ten_tren_drive('dot/p/bao_cao/BaoCao.xlsx', dinh_danh.NHI_PHAN) == 'BaoCao.xlsx'
-    q = dinh_danh.truy_van_theo_gp("id'x", 'a/b')
-    assert "'id\\'x' in parents" in q and dinh_danh.ma_gp('a/b') in q and 'trashed = false' in q
-    files = [{'id': 'b', 'createdTime': '2026-10-26T01:00:00Z'}, {'id': 'a', 'createdTime': '2026-10-26T01:00:00Z'},
-             {'id': 'c', 'createdTime': '2026-10-26T00:59:00Z'}]
-    chinh, thua = dinh_danh.chon_ban_chinh(files)
-    assert chinh['id'] == 'c' and [f['id'] for f in thua] == ['a', 'b']
-    assert dinh_danh.chon_ban_chinh([]) == (None, [])
-
-
 # ---------- token ----------
 
 @pytest.fixture
 def token_tam(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'KHO_TOKEN_FILES', {'nguoi': tmp_path / 'nguoi.dpapi', 'kho': tmp_path / 'kho.dpapi'})
+    monkeypatch.setattr(config, 'KHO_TOKEN_FILE', tmp_path / 'kho.dpapi')
     return tmp_path
 
 
@@ -114,22 +76,19 @@ def test_token_ma_hoa_dpapi_khu_hoi(token_tam):
     from google.oauth2.credentials import Credentials
     creds = Credentials(token=None, refresh_token='rt-bi-mat-123', client_id='cid', client_secret='cs',
                         token_uri='https://oauth2.googleapis.com/token', scopes=list(xac_thuc.PHAM_VI))
-    f = xac_thuc.luu_token(creds, 'nguoi')
+    f = xac_thuc.luu_token(creds)
     assert b'rt-bi-mat-123' not in f.read_bytes() and not list(token_tam.glob('*.tmp'))
-    assert xac_thuc.co_token('nguoi') and not xac_thuc.co_token('kho')
-    assert xac_thuc.doc_token('nguoi').refresh_token == 'rt-bi-mat-123'
-    assert xac_thuc.dang_xuat('nguoi') and not xac_thuc.co_token('nguoi') and not xac_thuc.dang_xuat('nguoi')
+    assert xac_thuc.co_token() and xac_thuc.doc_token().refresh_token == 'rt-bi-mat-123'
+    assert xac_thuc.dang_xuat() and not xac_thuc.co_token() and not xac_thuc.dang_xuat()
 
 
 def test_token_hong_hoac_chua_dang_nhap_bao_dang_nhap_lai(token_tam):
     pytest.importorskip('win32crypt')
     with pytest.raises(KhoChuaDangNhap, match='kho_dang_nhap.py --kho'):
-        xac_thuc.phien_http('kho')
-    (token_tam / 'nguoi.dpapi').write_bytes(b'khong phai dpapi')
+        xac_thuc.phien_http()
+    (token_tam / 'kho.dpapi').write_bytes(b'khong phai dpapi')
     with pytest.raises(KhoChuaDangNhap, match='không giải mã được'):
-        xac_thuc.doc_token('nguoi')
-    with pytest.raises(ValueError):
-        xac_thuc.duong_dan_token('admin')
+        xac_thuc.doc_token()
 
 
 def test_thieu_client_file(tmp_path):
@@ -178,6 +137,16 @@ def test_mat_mang_het_lan_thu_va_token_bi_thu_hoi():
     dr, _ = drive(lambda m, u, kw: RefreshError('invalid_grant'))
     with pytest.raises(KhoChuaDangNhap, match='đăng nhập lại'):
         dr.about()
+
+
+def test_het_lan_thu_vi_429_bao_qua_han_muc_khong_phai_mat_mang():
+    """T7-201c: hết lần thử vì 429 → câu quá hạn mức, chờ một phút; vì 5xx → "Drive không phản hồi"."""
+    dr, _ = drive(lambda m, u, kw: Resp(429, {'error': {}}))
+    with pytest.raises(KhoMatKetNoi, match='quá hạn mức'):
+        dr.files_get('x')
+    dr, _ = drive(lambda m, u, kw: Resp(503, {'error': {}}))
+    with pytest.raises(KhoMatKetNoi, match='không phản hồi'):
+        dr.files_get('x')
 
 
 def test_khong_co_lenh_xoa_vinh_vien():
@@ -376,49 +345,14 @@ def test_tai_ve_part_sot_khac_ban_thi_tai_lai_tu_dau(tmp_path):
     assert dr.tai_ve('F1', dich) == drive_rest.hashlib.sha256(moi).hexdigest() and tra == [None]
 
 
+MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+
 def test_xuat_sheet_ra_xlsx_dung_export(tmp_path):
     dr, _ = drive(lambda m, u, kw: Resp(200, content=b'PK...'))
-    dr.tai_ve('S1', tmp_path / 'ra_soat.xlsx', xuat_mime=dinh_danh.MIME_XLSX)
+    dr.tai_ve('S1', tmp_path / 'ra_soat.xlsx', xuat_mime=MIME_XLSX)
     m, u, kw = dr.phien.goi[0]
-    assert u.endswith('/files/S1/export') and kw['params']['mimeType'] == dinh_danh.MIME_XLSX
-
-
-# ---------- Sheets API (kho/sheets_rest.py) và kiểm thử độ trung thực (kho_thu_sheets.py) ----------
-
-def test_sheets_doc_nhieu_vung_va_them_dong_chen_moi():
-    from kho.sheets_rest import SheetsRest
-    tra = iter([Resp(200, {'valueRanges': [{'values': [['k1', 1]]}, {}]}), Resp(200, {'updates': {'updatedRows': 1}}),
-                loi(429, 'rateLimitExceeded'), Resp(200, {'replies': [{}]})])
-    sr = SheetsRest(Phien(lambda m, u, kw: next(tra)), ngu=lambda s: None)
-    assert sr.sheets_doc('S1', ['A1:B2', 'Z1']) == [[['k1', 1]], []]                 # vùng trống → []
-    sr.sheets_noi_dong('S1', 'A1:B1', [['k2', 2]])
-    sr.sheets_cap_nhat('S1', [{'repeatCell': {}}])                                  # 429 → thử lại như Drive
-    (_, u0, kw0), (m1, u1, kw1), *_, (_, u3, kw3) = sr.phien.goi
-    assert u0.endswith('/spreadsheets/S1/values:batchGet') and kw0['params']['valueRenderOption'] == 'UNFORMATTED_VALUE'
-    assert m1 == 'POST' and u1.endswith('/values/A1%3AB1:append')                 # vùng mã hóa (tên tab có dấu, khoảng trắng)
-    assert kw1['params'] == {'valueInputOption': 'RAW', 'insertDataOption': 'INSERT_ROWS'}   # F-09: chỉ INSERT_ROWS không mất dòng
-    assert u3.endswith('/spreadsheets/S1:batchUpdate') and len(sr.phien.goi) == 4
-
-
-@pytest.mark.ngoai_goi
-def test_so_sanh_workbook_bo_qua_byte_alpha_cua_mau(tmp_path):
-    import openpyxl
-    from openpyxl.styles import PatternFill
-    import kho_thu_sheets
-    a, b = tmp_path / 'a.xlsx', tmp_path / 'b.xlsx'
-    for f, mau, an, cccd in ((a, '00FFF2CC', 'hidden', '012345678901'), (b, 'FFFFF2CC', 'visible', '12345678901')):
-        wb = openpyxl.Workbook()
-        ws = wb.active
-        ws['A1'] = 'Mã'
-        ws['A1'].fill = PatternFill('solid', fgColor=mau)
-        ws['A2'] = cccd
-        ws['A2'].number_format = '@' if f == a else 'General'
-        wb.create_sheet('_DANH_MUC').sheet_state = an
-        wb.save(f)
-    kh = kho_thu_sheets.so_sanh_workbook(a, b)
-    assert kh['mau'] == [] and kh['tab_an'] == ['_DANH_MUC: hidden → visible']
-    assert kh['gia_tri'] == ["Sheet!A2: '012345678901' → '12345678901'"] and kh['dinh_dang_chu'] == ['Sheet!A2: @ → General']
-    assert not any(kho_thu_sheets.so_sanh_workbook(a, a).values())
+    assert u.endswith('/files/S1/export') and kw['params']['mimeType'] == MIME_XLSX
 
 
 # ---------- kho_dang_nhap.py ----------
@@ -430,43 +364,137 @@ class CredsGia:
         return '{}'
 
 
-def _gia_dang_nhap(monkeypatch, email, quyen_sua=True):
+def _gia_dang_nhap(monkeypatch, email):
     import kho_dang_nhap
     luu = []
     monkeypatch.setattr(xac_thuc, 'dang_nhap_trinh_duyet', lambda email_goi_y=None: CredsGia())
-    monkeypatch.setattr(xac_thuc, 'luu_token', lambda creds, vai: luu.append(vai) or config.KHO_TOKEN_FILES[vai])
-    dia_ban = {'id': 'DB1', 'name': 'viet_yen', 'mimeType': dinh_danh.MIME_THU_MUC, 'createdTime': '2026-10-26T00:00:00Z',
-               'properties': {'gv': 'bac_ninh/viet_yen', 'gl': 'dia_ban'}, 'capabilities': {'canEdit': quyen_sua},
-               'owners': [{'emailAddress': 'kho.gtdd@gmail.com'}]}
-
-    def xu_ly(m, u, kw):
-        if u.endswith('/about'):
-            return Resp(200, {'user': {'emailAddress': email}})
-        if u.endswith('/files'):
-            return Resp(200, {'files': [dia_ban]})
-        return Resp(200, {'id': 'GOC', 'name': 'GTDD', 'capabilities': {'canEdit': quyen_sua}})
-    monkeypatch.setattr(xac_thuc, 'phien_tu_creds', lambda creds: Phien(xu_ly))
+    monkeypatch.setattr(xac_thuc, 'luu_token', lambda creds: luu.append(creds) or config.KHO_TOKEN_FILE)
+    monkeypatch.setattr(xac_thuc, 'phien_tu_creds', lambda creds: Phien(lambda m, u, kw: Resp(200, {'user': {'emailAddress': email}})))
     monkeypatch.setenv(config.KHO_EMAIL_ENV, 'kho.gtdd@gmail.com')
-    monkeypatch.setenv(config.KHO_GOC_ID_ENV, 'GOC')
     return kho_dang_nhap, luu
 
 
-def test_dang_nhap_nguoi_luu_token_va_bao_quyen(monkeypatch, capsys):
-    mod, luu = _gia_dang_nhap(monkeypatch, 'nguoi.lam@gmail.com')
-    assert mod.main([]) == 0 and luu == ['nguoi']
-    out = capsys.readouterr().out
-    assert 'nguoi.lam@gmail.com' in out and 'Được chia sẻ 1 địa bàn: bac_ninh/viet_yen' in out and '(chỉ xem)' not in out
-
-
-def test_dang_nhap_kho_sai_tai_khoan_khong_luu(monkeypatch, capsys):
+def test_dang_nhap_kho_luu_token_chi_khi_dung_tai_khoan(monkeypatch, capsys):
     mod, luu = _gia_dang_nhap(monkeypatch, 'nguoi.lam@gmail.com')
     assert mod.main(['--kho']) == 1 and luu == []
     assert 'KHÔNG lưu token' in capsys.readouterr().out
+    mod, luu = _gia_dang_nhap(monkeypatch, 'Kho.GTDD@gmail.com')             # Gmail không phân biệt hoa thường
+    assert mod.main(['--kho']) == 0 and len(luu) == 1
+    assert 'Kho.GTDD@gmail.com (tài khoản kho)' in capsys.readouterr().out
 
 
-def test_nguoi_dang_nhap_bang_tai_khoan_kho_bi_tu_choi(monkeypatch, capsys):
-    mod, luu = _gia_dang_nhap(monkeypatch, 'Kho.GTDD@gmail.com')
-    assert mod.main([]) == 1 and luu == []
-    assert 'Gmail của mình' in capsys.readouterr().out
-    assert mod.main(['--kho']) == 0 and luu == ['kho']
-    assert 'Thư mục gốc kho "GTDD" sửa được' in capsys.readouterr().out
+def test_dang_nhap_bat_buoc_kho_va_trang_thai(monkeypatch, capsys):
+    """Đăng nhập Gmail từng người đã gỡ: thiếu --kho là lỗi tham số, không mở trình duyệt."""
+    mod, luu = _gia_dang_nhap(monkeypatch, 'kho.gtdd@gmail.com')
+    with pytest.raises(SystemExit) as e:
+        mod.main([])
+    assert e.value.code == 2 and luu == []
+    capsys.readouterr()
+    assert mod.main(['--kho', '--trang-thai']) == 1 and 'chưa đăng nhập tài khoản kho' in capsys.readouterr().out
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda: True)
+    monkeypatch.setattr(xac_thuc, 'phien_http', lambda: Phien(lambda m, u, kw: Resp(200, {
+        'user': {'emailAddress': 'kho.gtdd@gmail.com'}, 'storageQuota': {'usage': str(2 * 1024 ** 3)}})))
+    assert mod.main(['--kho', '--trang-thai']) == 0
+    assert 'kho.gtdd@gmail.com — đã dùng 2.0 GB / không giới hạn' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('e, cau', [(RuntimeError('access_denied'), 'bấm Hủy'), (Warning('Scope has changed from a to b'), 'Chưa tích đủ quyền'),
+                                    (RuntimeError('mất mạng giả'), 'Lỗi RuntimeError (mất mạng giả)')])
+def test_dang_nhap_loi_thu_vien_mot_dong_tieng_viet(monkeypatch, capsys, e, cau):
+    mod, _ = _gia_dang_nhap(monkeypatch, 'kho.gtdd@gmail.com')
+
+    def hong(email_goi_y=None):
+        raise e
+    monkeypatch.setattr(xac_thuc, 'dang_nhap_trinh_duyet', hong)
+    assert mod.main(['--kho']) == 1
+    ra = capsys.readouterr().out
+    assert ra.startswith('✗ ') and cau in ra and 'Traceback' not in ra
+
+
+def test_may_chu_dang_nhap_drive_so_gmail_voi_token_kho(monkeypatch):
+    """trung_tam/trien_khai/dang_nhap_drive.py: Gmail vừa chọn khác token kho của máy → không cấp; máy chưa đăng nhập kho → không so."""
+    dn = pytest.importorskip('trung_tam.trien_khai.dang_nhap_drive')
+    email = {'t-kho': 'kho@gmail.com', 't-dung': 'kho@gmail.com', 't-sai': 'khac@gmail.com'}
+    monkeypatch.setattr(dn, '_email', lambda token: email[token])
+    kho = type('C', (), {'token': 't-kho', 'refresh': lambda self, req: None})()
+    monkeypatch.setattr(xac_thuc, 'doc_token', lambda: kho)
+    creds = lambda t: type('C', (), {'token': t})()                          # noqa: E731
+    assert dn.cung_tai_khoan_kho(creds('t-dung')) and not dn.cung_tai_khoan_kho(creds('t-sai'))
+    monkeypatch.setattr(xac_thuc, 'doc_token', lambda: None)
+    assert dn.cung_tai_khoan_kho(creds('t-sai'))
+
+
+def test_cau_hinh_gmail_kho_mac_dinh_va_bien_moi_truong_de(monkeypatch):
+    monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', 'mac.dinh@gmail.com')
+    assert config.kho_email() == 'mac.dinh@gmail.com'
+    monkeypatch.setenv(config.KHO_EMAIL_ENV, ' khac@gmail.com ')
+    assert config.kho_email() == 'khac@gmail.com'
+
+
+def test_phien_xin_gzip_va_tai_ve_khong_nen(tmp_path):
+    """Phiên HTTP xin gzip đúng điều kiện của Google (Accept-Encoding: gzip + "gzip" trong User-Agent); tải nội dung file xin bản
+    không nén (Range tính đúng byte khi tải tiếp)."""
+    from google.oauth2.credentials import Credentials
+    s = xac_thuc.phien_tu_creds(Credentials(token='gia'))
+    assert s.headers['Accept-Encoding'] == 'gzip' and 'gzip' in s.headers['User-Agent']
+    # tai_ve hỏi version + md5 trước (rà soát 11/11/2026) rồi mới tải nội dung — lời gọi cuối là lời tải nội dung
+    dr, _ = drive(lambda m, u, kw: Resp(200, {'version': '1', 'md5Checksum': ''}) if _thong_tin(kw) else Resp(200, content=b'abc'))
+    dr.tai_ve('F1', tmp_path / 'x.bin')
+    assert dr.phien.goi[-1][2]['headers']['Accept-Encoding'] == 'identity' and (tmp_path / 'x.bin').read_bytes() == b'abc'
+
+
+# ---------- máy còn đặt chế độ kho Drive đã gỡ ----------
+
+@pytest.fixture
+def may_chua_dat(tmp_path, monkeypatch):
+    """Máy không đặt gì, data/cau_hinh.json trong cây tạm (dia_ban_tam trỏ DATA_ROOT; CAU_HINH_FILE theo đó)."""
+    f = tmp_path / 'cau_hinh.json'
+    monkeypatch.delenv(config.KHO_BACKEND_ENV, raising=False)
+    monkeypatch.setattr(config, 'CAU_HINH_FILE', f)
+    return f
+
+
+def test_may_dat_che_do_kho_bao_ro_va_khong_tu_sua_cau_hinh(may_chua_dat, monkeypatch):
+    f = may_chua_dat
+    assert config.loi_kho_drive_da_go() == ''
+    f.write_text('hỏng{', encoding='utf-8')
+    assert config.loi_kho_drive_da_go() == ''                                 # file hỏng: như không đặt
+    noi_dung = json.dumps({'kho': 'Drive', 'dia_ban': 't/p'})
+    f.write_text(noi_dung, encoding='utf-8')
+    cau = config.loi_kho_drive_da_go()
+    for x in ('Chế độ kho Drive (GTDD) đã gỡ', '"kho": "drive" trong data/cau_hinh.json', 'Dữ liệu vẫn nguyên trên Google Drive', 'Về chế độ máy', 'docs/kho-drive.md'):
+        assert x in cau, x
+    with pytest.raises(SystemExit, match='Chế độ kho Drive'):
+        config.chan_kho_drive_da_go()
+    assert f.read_text(encoding='utf-8') == noi_dung
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')                       # biến đè cau_hinh.json như trước
+    assert config.loi_kho_drive_da_go() == ''
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, ' DRIVE ')
+    assert 'biến môi trường KHO_BACKEND=drive' in config.loi_kho_drive_da_go()
+
+
+def test_kho_da_go_bo_qua_goc_du_lieu_chi_ro_va_ban_mot_trang(may_chua_dat, monkeypatch, tmp_path):
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    with pytest.raises(SystemExit):
+        config.ap_dung_dia_ban(type('A', (), {'dia_ban': None})())
+    monkeypatch.setenv(config.DATA_ROOT_ENV, str(tmp_path))                   # máy thợ / máy chủ: gốc do bên gọi chỉ rõ
+    config.chan_kho_drive_da_go()
+    monkeypatch.delenv(config.DATA_ROOT_ENV)
+    for co in ('CHI_RA_SOAT', 'CHI_DOI_TEN'):
+        with monkeypatch.context() as m:
+            m.setattr(config, co, True)
+            assert config.loi_kho_drive_da_go() == ''
+
+
+def test_may_chu_giao_dien_khong_mo_khi_con_dat_che_do_kho(may_chua_dat, monkeypatch, capsys):
+    """scripts/may_chu_giao_dien.py: in câu ✗ rồi thoát 2 trước khi giữ khóa / mở cổng (không chạy nhầm trên data/ trống)."""
+    import sys
+    sys.path.insert(0, str(config.PROJECT_ROOT / 'ui'))
+    import may_chu_giao_dien
+    from api import khoi_dong
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    monkeypatch.setattr(khoi_dong.KhoaMotBan, 'giu', lambda self: pytest.fail('không được giữ khóa'))
+    with pytest.raises(SystemExit) as e:
+        may_chu_giao_dien.main([])
+    assert e.value.code == 2
+    assert '✗ Chế độ kho Drive (GTDD) đã gỡ' in capsys.readouterr().err

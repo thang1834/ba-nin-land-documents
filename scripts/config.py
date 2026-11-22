@@ -11,7 +11,6 @@ import json
 import os
 import re
 import threading
-from functools import lru_cache
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -58,7 +57,6 @@ THEO_DOI_FILE = 'THEO_DOI_GCN.xlsx'
 PHAN_LOAI_FILE = 'PHAN_LOAI_DAT.xlsx'
 PHAN_LOAI_THEO_THON = 'theo_thon'                 # phan_loai/theo_thon/<thôn> phân loại đất.xlsx — Bước 1 --tach-theo-thon (12/11/2026)
 PHAN_LOAI_THEO_THON_CU = 'theo_thon_cu'           # phan_loai/theo_thon_cu/<thôn cũ> phân loại đất.xlsx — Bước 1 --tach-theo-thon-cu (13/11/2026)
-BAN_DO_CAP_NHAT_FILE = 'CAP_NHAT_THUA.xlsx'
 BAN_DO_NHAT_KY_FILE = 'nhat_ky_quy_chu.xlsx'     # quy chủ trên bản đồ, chế độ máy: sửa gì, ở đâu (scripts/quy_chu.py)
 BAO_CAO_NGAY_FILE = 'BAO_CAO_CONG_VIEC.xlsx'      # báo cáo công việc hằng ngày theo mẫu 12/11/2026 (scripts/bao_cao_ngay.py)
 THON_FILE = 'thon.json'                           # danh sách thôn / TDP của địa bàn — đơn vị OCR (doc_thon / luu_thon)
@@ -142,7 +140,7 @@ def chon_dia_ban(root=None):
 
 def nfc(s):
     """Chuỗi về dạng Unicode NFC (dấu gộp) và bỏ khoảng trắng hai đầu; None → ''. Gọi ở mọi BIÊN ĐỌC dữ liệu (ô Excel, text OCR,
-    tên file trên kho, ô nhập trên giao diện) — quyết định 28/10/2026 sau khi file Cẩm Lý có 11 ô gõ dấu tổ hợp (NFD: "a" + dấu
+    ô nhập trên giao diện) — quyết định 28/10/2026 sau khi file Cẩm Lý có 11 ô gõ dấu tổ hợp (NFD: "a" + dấu
     nặng rời) làm Bước 2 báo xung đột giả: phía trong chương trình chỉ còn chuỗi NFC nên mọi phép so chuỗi tiếng Việt về sau khớp."""
     import unicodedata
     return '' if s is None else unicodedata.normalize('NFC', str(s)).strip()
@@ -204,7 +202,7 @@ _KHOA_CAU_HINH = threading.Lock()     # đọc-sửa-ghi cau_hinh.json của cá
 def _ghi_cau_hinh(f, d):
     """Ghi data/cau_hinh.json qua file tạm riêng (tiến trình + luồng) rồi os.replace: tiến trình / tab khác đọc đúng lúc đang ghi luôn
     thấy bản cũ hoặc bản mới, không thấy file rỗng — write_text cắt file về 0 byte trước khi ghi, người đọc trúng khe đó nhận
-    chon_dia_ban None, kho.che_do() 'local' (rà soát T3-307 / T4-102, 29/10/2026). Windows: đích đang có người mở đọc thì os.replace
+    chon_dia_ban None (rà soát T3-307 / T4-102, 29/10/2026). Windows: đích đang có người mở đọc thì os.replace
     báo PermissionError — thử lại vài lần. Người gọi cầm _KHOA_CAU_HINH suốt lượt đọc-sửa-ghi."""
     import time
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -342,7 +340,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
     """Mọi thư mục/file của dự án tính từ root — nguồn duy nhất của cây dữ liệu (tinh_trang.py, script chuyển cấu trúc
     và test gọi với root khác). dia_ban=None → các khóa theo địa bàn bằng None (gọi can_dia_ban() để báo lỗi rõ).
     root_mau: thư mục chứa data/templates nếu khác root (test dùng mẫu thật với dữ liệu tạm). data/chuan (bộ chuẩn chấm OCR) là
-    dữ liệu nên theo root: bộ chạy kho trỏ root vào vùng tạm, script đọc đúng bộ chuẩn chuan/bo_chuan.json kéo từ kho về."""
+    dữ liệu nên theo root."""
     root = Path(root)
     data = root / 'data'
     tpl = Path(root_mau or root) / 'data' / 'templates'
@@ -372,7 +370,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
         'BO_CHUAN_JSON': d['CHUAN_DIR'] / 'bo_chuan.json',
     })
     khoa_dia_ban = ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO', 'INPUT_BIEU_MAU_DA_KY',
-                    'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR', 'THEO_DOI_PATH',
+                    'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR', 'THEO_DOI_PATH',
                     'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH', 'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR',
                     'TIEP_NHAN_DIR', 'NHAP_DON_DIR')
     if dia_ban:
@@ -389,9 +387,8 @@ def duong_dan(root, dia_ban=None, root_mau=None):
             'INPUT_BIEU_MAU_DA_KY': inp / 'bieu_mau_da_ky',  # đơn Word đã ký, quét lại
             'BAN_DO_DIR': db / 'ban_do',                     # <bộ>/<tờ>.json thửa đọc từ DGN (scripts/xuat_ban_do.py) + file dùng chung bên dưới
             'BAN_DO_BO': db / 'ban_do' / BAN_DO_BO_FILE,     # danh sách bộ bản đồ + bộ chính
-            'BAN_DO_CAP_NHAT': db / 'ban_do' / BAN_DO_CAP_NHAT_FILE,   # cập nhật thửa nhập từ trang Bản đồ (Bước 1 là nguồn, file này riêng)
             'BAN_DO_BACKUP': db / 'ban_do' / 'sao_luu',      # sao lưu file cập nhật trước mỗi lần ghi
-            'BAN_DO_NHAT_KY': db / 'ban_do' / BAN_DO_NHAT_KY_FILE,   # nhật ký quy chủ trên bản đồ (chế độ máy ghi thẳng file phân loại)
+            'BAN_DO_NHAT_KY': db / 'ban_do' / BAN_DO_NHAT_KY_FILE,   # nhật ký quy chủ trên bản đồ (ghi thẳng file phân loại)
             'THEO_DOI_DIR': db / 'theo_doi',                 # sổ theo dõi Bước 2 (dùng chung mọi đợt)
             'THEO_DOI_PATH': db / 'theo_doi' / THEO_DOI_FILE,
             'THEO_DOI_BACKUP': db / 'theo_doi' / 'sao_luu',  # sao lưu sổ theo dõi trước mỗi lần ghi
@@ -455,8 +452,8 @@ def file_bao_cao(goc):
 # đức"", chốt đổi tên file thật). Bảng chính của phiên ddk_<thôn> là "Đơn ĐKĐĐ <đơn vị>.xlsx", phiên khác "Rà soát <đơn vị>.xlsx" (đơn vị
 # = manifest.json "don_vi" — thôn của phiên). Phiên còn file tên cũ ra_soat.xlsx (chưa đổi tên, máy thợ dựng lại phiên từ máy chủ, phiên
 # không theo đơn vị) thì dùng file đó — mọi nơi lấy bảng chính qua thu_muc_dot()['RA_SOAT'] / bang_ra_soat(). Bảng phụ (Bước 4 dựng lại
-# khi đã có bảng) giữ tên ra_soat_moi_<giờ>.xlsx. Máy chủ trung tâm và kho Drive giữ khóa / tên cũ ra_soat.xlsx cho bảng chính:
-# khoa_bang() đổi tên file về khóa đó khi đẩy lên / chuyển lên kho.
+# khi đã có bảng) giữ tên ra_soat_moi_<giờ>.xlsx. Máy chủ trung tâm giữ khóa / tên cũ ra_soat.xlsx cho bảng chính:
+# khoa_bang() đổi tên file về khóa đó khi đẩy lên.
 TEN_BANG_CU = 'ra_soat.xlsx'
 MAU_BANG_PHU = 'ra_soat_moi_*.xlsx'
 DAU_BANG = 'Rà soát'
@@ -494,7 +491,7 @@ def la_bang_ra_soat(ten):
 
 
 def khoa_bang(ten):
-    """Tên bảng trên máy chủ trung tâm / kho Drive: bảng chính (tên nào cũng vậy) → ra_soat.xlsx, bảng phụ giữ tên."""
+    """Tên bảng trên máy chủ trung tâm: bảng chính (tên nào cũng vậy) → ra_soat.xlsx, bảng phụ giữ tên."""
     return TEN_BANG_CU if la_bang_chinh(ten) else nfc(str(ten))
 
 
@@ -534,8 +531,8 @@ def cac_bang_ra_soat(d):
 
 
 def thu_muc_dot(ma_dot, dot_dir=None):
-    """Thư mục/file của một đợt dưới DOT_DIR (địa bàn đang chọn) — nơi duy nhất ghép tên đợt vào đường dẫn (mã đợt về NFC như
-    đường dẫn logic trên kho). Mã không hợp lệ (loi_ma_phien) → ValueError: kết quả không bao giờ ghi ra ngoài dot/<mã>/."""
+    """Thư mục/file của một đợt dưới DOT_DIR (địa bàn đang chọn) — nơi duy nhất ghép tên đợt vào đường dẫn (mã đợt về
+    NFC). Mã không hợp lệ (loi_ma_phien) → ValueError: kết quả không bao giờ ghi ra ngoài dot/<mã>/."""
     base = Path(dot_dir) if dot_dir is not None else can_dia_ban()['DOT_DIR']
     loi = loi_ma_phien(ma_dot)
     if loi:
@@ -1006,7 +1003,7 @@ def luu_ten(tinh, xa, dia_ban_path=None):
 
 def don_vi_ocr(tdp='', dia_ban=None, tdp_ds=()):
     """Đơn vị OCR theo ô "Thôn / TDP" của thanh bên: tên thôn / tổ; '' ("(cả xã)") → tổ trong tdp_ds (danh sách TDP của địa bàn, từ
-    kết quả Bước 1 — trên kho là dữ liệu chung) trùng tên thư mục phường khi bỏ dấu (xã 2 cấp: TDP "Cẩm Lý" là cả xã cam_ly), không có
+    kết quả Bước 1) trùng tên thư mục phường khi bỏ dấu (xã 2 cấp: TDP "Cẩm Lý" là cả xã cam_ly), không có
     thì tên thư mục phường ('cam_ly'). Không lấy tên có dấu đã nhớ trong data/cau_hinh.json: tên đó riêng từng máy (chỉ máy tạo địa
     bàn có) — hai máy ra hai thư mục nguồn cho cùng phiên ocr_<…> (rà soát RV-2, 30/10/2026)."""
     t = ten_don_vi(tdp)
@@ -1019,46 +1016,9 @@ def don_vi_ocr(tdp='', dia_ban=None, tdp_ds=()):
     return next((ten_don_vi(x) for x in tdp_ds if chuan_hoa_ten(x) == ma and not loi_don_vi(x)), ma)
 
 
-@lru_cache(maxsize=4)
-def _phuong_xa_bang_tra(f):
-    """{tên thư mục: tên có dấu} của phường/xã sau sáp nhập trong bảng tra địa chỉ 2 cấp f (cột E của dòng có mã ĐVHC ở cột A, như
-    ocr/dia_chi.bang_tra), bỏ tiền tố "Phường" / "Xã" / "Thị trấn": 'Phường Việt Yên' → {'viet_yen': 'Việt Yên'}. Nhớ theo file (nút
-    tải ở trang Chạy bước gọi mỗi lượt vẽ); không có file → {}."""
-    import re
-    import openpyxl
-    if not Path(f).is_file():
-        return {}
-    wb = openpyxl.load_workbook(f, read_only=True, data_only=True)
-    try:
-        out = {}
-        for row in wb.worksheets[0].iter_rows(min_row=2, values_only=True):
-            r = list(row) + [None] * 5
-            ma, moi = r[0], r[4]
-            if ma is None or not re.fullmatch(r'\d+', str(ma).strip()) or not moi:
-                continue
-            ten = re.sub(r'^(?:phường|xã|thị trấn)\s+', '', ' '.join(nfc(moi).split()), flags=re.IGNORECASE)
-            out.setdefault(chuan_hoa_ten(ten), ten)
-        return out
-    finally:
-        wb.close()
-
-
-def ten_phan_loai(dia_ban, tdp_ds=()):
-    """Tên người dùng nhìn thấy của kết quả Bước 1 (người dùng chốt 30/10/2026): '<phường/xã> phân loại đất' ('Cẩm Lý phân loại
-    đất') — tên Google Sheet trên kho (kho/chuyen_doi.ten_hien_thi) và tên file tải về, thêm '.xlsx' (ui/core/kho_ui.tai_ve). Tên nội
-    bộ (file trên máy, đường dẫn logic trên kho) vẫn là PHAN_LOAI_FILE. Tên phường/xã phải ra cùng một chữ trên mọi máy nên không lấy
-    data/cau_hinh.json["ten_dia_ban"] (chỉ máy tạo địa bàn có — rà soát RV-2): (1) phường/xã trong bảng tra địa chỉ 2 cấp
-    (DIA_CHI_2_CAP_XLSX, đi theo mã nguồn) trùng tên thư mục địa bàn khi bỏ dấu ('viet_yen' → 'Việt Yên'); (2) TDP trong tdp_ds (TDP
-    của phiên) trùng tên thư mục khi bỏ dấu — xã 2 cấp: TDP "Cẩm Lý" là cả xã cam_ly; (3) tên thư mục ('cam_ly')."""
-    ma = str(dia_ban).replace('\\', '/').rstrip('/').split('/')[-1]
-    ten = (_phuong_xa_bang_tra(str(globals()['DIA_CHI_2_CAP_XLSX'])).get(ma)
-           or next((ten_don_vi(x) for x in tdp_ds if chuan_hoa_ten(x) == ma), ma))
-    return f'{ten} phân loại đất'
-
-
 def phien_ocr_cua(don_vi):
     """Mã phiên OCR lâu dài của đơn vị: 'ocr_' + tên bỏ dấu, chữ thường, khoảng trắng → '_' ('Bích Động' → 'ocr_bich_dong').
-    Một hàm duy nhất cho giao diện, Bước 0, Bước 4 và bộ chạy kho. Tên không hợp lệ (loi_don_vi) → ValueError."""
+    Một hàm duy nhất cho giao diện, Bước 0, Bước 4. Tên không hợp lệ (loi_don_vi) → ValueError."""
     return PHIEN_OCR_TIEN_TO + chuan_hoa_ten(_can_don_vi(don_vi))
 
 
@@ -1146,13 +1106,11 @@ def khoa_ma_ho_so(ma):
     return ingest.ten_thu_muc_ho_so(nfc(ma)).casefold()
 
 
-def ho_so_da_ocr(chi_ma=None, kho=None, dot_dir=None):
+def ho_so_da_ocr(chi_ma=None, dot_dir=None):
     """Hồ sơ đã có kết quả OCR (JSON hồ sơ ho_so/<Mã>/<tên>.json; không tính _xong.json / _tk.json của phiên nhiều máy) trong MỌI
     phiên của địa bàn → {khoa_ma_ho_so: [{'phien', 'thu_muc' (tên thư mục <Mã>), 'json' [tên], 'pdf' {tên: (kích thước, md5 | None)}}]}
     theo tên phiên. Kết quả đã dời vào _cu_<giờ>/ (Ép chạy lại) không tính; hồ sơ lỗi khi OCR (không có JSON) không tính.
-    chi_ma: chỉ xét các mã này (None = mọi mã). Máy: duyệt dot/*/ho_so/<Mã>/ (md5 None — bên gọi băm khi cần). Kho (kho=Kho): bốn
-    lượt liệt kê theo lô (dot/, mọi phiên, ho_so/ của các phiên, rồi thư mục <Mã> cần xét — Kho.liet_ke_nhieu), không tải gì; md5 do
-    Drive tính sẵn."""
+    chi_ma: chỉ xét các mã này (None = mọi mã). Duyệt dot/*/ho_so/<Mã>/ (md5 luôn None)."""
     chi = None if chi_ma is None else {khoa_ma_ho_so(m) for m in chi_ma}
     out = {}
 
@@ -1164,18 +1122,6 @@ def ho_so_da_ocr(chi_ma=None, kho=None, dot_dir=None):
 
     def can(ten):
         return not ten.startswith('_') and (chi is None or khoa_ma_ho_so(ten) in chi)
-    if kho is not None:
-        from kho import dinh_danh as dd
-        goc = f'{can_dia_ban()["DIA_BAN"]}/dot'
-        phien = [t.duong_dan for t in kho.liet_ke(goc) if t.kieu == dd.THU_MUC and not dd.ten(t.duong_dan).startswith('_')]
-        t2 = kho.liet_ke_nhieu(phien) if phien else {}
-        hs = [f'{p}/ho_so' for p, ds in t2.items() if any(dd.ten(x.duong_dan) == 'ho_so' and x.kieu == dd.THU_MUC for x in ds)]
-        t3 = kho.liet_ke_nhieu(hs) if hs else {}
-        ma = [x.duong_dan for ds in t3.values() for x in ds if x.kieu == dd.THU_MUC and can(dd.ten(x.duong_dan))]
-        t4 = kho.liet_ke_nhieu(ma) if ma else {}
-        for p in sorted(t4, key=lambda p: (p.split('/')[-3], p)):
-            ghi(p.split('/')[-3], dd.ten(p), [(dd.ten(x.duong_dan), (x.kich_thuoc, x.md5)) for x in t4[p] if x.kieu != dd.THU_MUC])
-        return out
     base = Path(dot_dir) if dot_dir is not None else can_dia_ban()['DOT_DIR']
     if not base.is_dir():
         return out
@@ -1187,47 +1133,35 @@ def ho_so_da_ocr(chi_ma=None, kho=None, dot_dir=None):
     return out
 
 
-def tinh_trang_don_vi(don_vi, kho=None):
+def tinh_trang_don_vi(don_vi):
     """Hồ sơ trong thư mục nguồn của đơn vị và phần chưa OCR (giao diện hiện trước khi bấm OCR, Bước 0) → {'don_vi', 'phien',
     'thu_muc', 'ho_so' {Mã: [đường dẫn tương đối]}, 'sai' [(đường dẫn, lý do)], 'zip' [đường dẫn], 'da_ocr' {Mã: [phiên]},
-    'chua_ocr' [Mã], 'chua_xong' {Mã: số trang chưa OCR được}, 'thay' {Mã: [đường dẫn]}, 'anh' {Mã: số ảnh chờ ghép}}. 'anh' (chỉ trên
-    máy): ảnh chụp Bước 4 sẽ ghép thành PDF (ingest.ghep_anh_cay) — hồ sơ của chúng tính vào 'ho_so' như đã có PDF ghép. 'chua_xong': hồ sơ đã OCR ở chính phiên
+    'chua_ocr' [Mã], 'chua_xong' {Mã: số trang chưa OCR được}, 'thay' {Mã: [đường dẫn]}, 'anh' {Mã: số ảnh chờ ghép}}. 'anh': ảnh chụp Bước 4 sẽ ghép thành PDF (ingest.ghep_anh_cay) — hồ sơ của chúng tính vào 'ho_so' như đã có PDF ghép. 'chua_xong': hồ sơ đã OCR ở chính phiên
     ocr_<đơn vị> mà còn trang lỗi (tong_ket.json 'ho_so_chua_xong' — không đọc JSON hồ sơ; rà soát RV-4): OCR mới OCR lại chúng (vẫn
     nằm trong 'da_ocr'). 'thay': hồ sơ đã OCR (trừ 'chua_xong') mà nguồn có PDF bản đã OCR không có (so theo tên — bổ sung GT sau khi
-    đã OCR…): OCR mới bỏ qua hồ sơ đó (Bước 4 so thêm nội dung). Máy: duyệt thư mục; kho (kho=Kho): một lượt liệt kê cây trên Drive +
-    ho_so_da_ocr(kho=) + đọc tong_ket.json của phiên khi phiên có hồ sơ đã OCR."""
+    đã OCR…): OCR mới bỏ qua hồ sơ đó (Bước 4 so thêm nội dung)."""
     import json
-    from ocr import ingest
     don_vi = _can_don_vi(don_vi)
     thu_muc = thu_muc_nguon_ocr(don_vi)
     phien = phien_ocr_cua(don_vi)
-    if kho is not None:
-        from kho import dinh_danh as dd
-        goc = dd.chuan_duong_dan(f'{can_dia_ban()["DIA_BAN"]}/dau_vao/ho_so_quet/{don_vi}')
-        files = [x.duong_dan[len(goc) + 1:] for x in kho.liet_ke(goc, de_quy=True) if x.kieu != dd.THU_MUC]
-    else:
-        files = [p.relative_to(thu_muc).as_posix() for p in thu_muc.rglob('*') if p.is_file()] if thu_muc.is_dir() else []
+    files = [p.relative_to(thu_muc).as_posix() for p in thu_muc.rglob('*') if p.is_file()] if thu_muc.is_dir() else []
 
     def tong_ket_cua():
         try:
-            if kho is not None:
-                p = f'{can_dia_ban()["DIA_BAN"]}/dot/{phien}/tong_ket.json'
-                return json.loads(kho.doc_bytes(p)) if kho.thong_tin(p) is not None else {}
             return json.loads(thu_muc_dot(phien)['TONG_KET'].read_text(encoding='utf-8'))
         except (OSError, ValueError):
             return {}
-    return tinh_trang_don_vi_tu_tep(don_vi, phien, thu_muc, files, lambda ma: ho_so_da_ocr(chi_ma=ma, kho=kho), tong_ket_cua,
-                                    ghep_anh=kho is None)
+    return tinh_trang_don_vi_tu_tep(don_vi, phien, thu_muc, files, lambda ma: ho_so_da_ocr(chi_ma=ma), tong_ket_cua)
 
 
-def tinh_trang_don_vi_tu_tep(don_vi, phien, thu_muc, files, da_ocr_cua, tong_ket_cua, ghep_anh=True):
-    """Phần tính của tinh_trang_don_vi, không đọc đĩa / kho — dùng chung cho thư mục trên máy, kho Drive và bảng hồ sơ quét của máy chủ
+def tinh_trang_don_vi_tu_tep(don_vi, phien, thu_muc, files, da_ocr_cua, tong_ket_cua):
+    """Phần tính của tinh_trang_don_vi, không đọc đĩa — dùng chung cho thư mục trên máy và bảng hồ sơ quét của máy chủ
     trung tâm (trung_tam/may_tho.py): files = đường dẫn tương đối mọi file trong nguồn của đơn vị; da_ocr_cua([mã]) → như
     ho_so_da_ocr(chi_ma=…); tong_ket_cua() → nội dung tong_ket.json của phiên ({} khi không có / hỏng), chỉ gọi khi phiên có hồ sơ đã
-    OCR của nguồn; ghep_anh: ảnh có mã tính vào hồ sơ như PDF sẽ ghép (trên máy / máy thợ), False = kho Drive."""
+    OCR của nguồn. Ảnh có mã tính vào hồ sơ như PDF sẽ ghép."""
     from ocr import ingest
-    ho_so, sai, zips = ingest.phan_tich_nguon(files, ghep_anh=ghep_anh)
-    anh = ingest.ke_hoach_ghep_anh(files)[0] if ghep_anh else {}
+    ho_so, sai, zips = ingest.phan_tich_nguon(files)
+    anh = ingest.ke_hoach_ghep_anh(files)[0]
     for tm, ma, loai in anh:                     # ảnh Bước 4 sẽ ghép thành PDF: tính vào hồ sơ ngay (chưa OCR thì OCR luôn lần này)
         pdf = f'{tm}/{ingest.ten_thu_muc_ho_so(ma)} - {loai}.pdf'.lstrip('/')
         if pdf not in ho_so.get(ma, []):
@@ -1274,7 +1208,7 @@ def doc_bo_ban_do(ban_do_dir=None):
 
 def bo_ban_do_tu(d, thu_muc_co_to):
     """Cấu hình bộ bản đồ từ nội dung bo_ban_do.json (d; {} khi chưa có) và tên các thư mục con của ban_do/ có tờ JSON (theo thứ
-    tự tên) — dùng chung cho cây trên máy (doc_bo_ban_do) và trên kho (ui/core/kho_ui). Bỏ thư mục raw/, sao_luu/, _…
+    tự tên). Bỏ thư mục raw/, sao_luu/, _…
     Bộ có ghi "xa_cu" (tên xã cũ của QUY_DOI_TO mà bộ thuộc về, '' = không thuộc xã cũ nào — cách xem tờ 2 cấp của trang Bản đồ) thì giữ."""
     cfg = {'chinh': None, 'bo': {}}
     try:
@@ -1326,7 +1260,7 @@ def can_dia_ban():
         raise SystemExit('✗ Chưa chọn địa bàn: thêm --dia-ban <tinh>/<phuong> (ví dụ bac_ninh/viet_yen), đặt biến GTDD_DIA_BAN, '
                          f'hoặc chọn ở ô Địa bàn làm việc đầu trang của giao diện (ghi vào data/{CAU_HINH_FILE_NAME}). Địa bàn đã có: {liet_ke_dia_ban() or "chưa có"}')
     return {k: g[k] for k in ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO',
-                               'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR',
+                               'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR',
                                'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH',
                                'THON_PATH', 'DIA_BAN_PATH', 'BAO_CAO_OCR_DIR', 'TIEP_NHAN_DIR', 'NHAP_DON_DIR')}
 
@@ -1565,23 +1499,39 @@ def them_tham_so_dia_ban(parser):
     return parser
 
 
-def chan_chay_thang_tren_kho():
-    """Chế độ kho Drive (KHO_BACKEND=drive) mà script bước chạy thẳng, không qua bộ chạy (không có GTDD_DATA_ROOT) → dừng:
-    data/ trên máy không phải dữ liệu thật, chạy ở đó sẽ ra kết quả sai và không lên kho."""
-    if os.environ.get(DATA_ROOT_ENV):
-        return
-    from kho import che_do
-    if che_do() == 'drive':
-        raise SystemExit('✗ Đang ở chế độ kho Drive (KHO_BACKEND=drive): chạy bước qua bộ chạy, ví dụ\n'
-                         '  python -X utf8 scripts/chay_tren_kho.py --buoc 1 --dot <mã phiên> -- 1_process_land_data.py '
-                         '--moi "kho:dau_vao/excel/<file>.xlsx" --dot <mã phiên> --tdp "<tổ>"\n'
-                         '  (giao diện tự làm việc này khi KHO_BACKEND=drive)')
+CAU_KHO_DRIVE_DA_GO = ('Chế độ kho Drive (GTDD) đã gỡ khỏi phần mềm ngày 22/11/2026 mà máy này còn đặt {cho} — chưa chạy gì. Dữ liệu '
+                       'vẫn nguyên trên Google Drive của tài khoản kho (thư mục GTDD). Về chế độ máy: {cach} (phần mềm không tự sửa), chép '
+                       'dữ liệu địa bàn từ Drive về data/<tỉnh>/<xã>/ rồi chạy lại — docs/kho-drive.md.')
+
+
+def loi_kho_drive_da_go():
+    """Câu báo khi máy còn đặt chế độ kho Drive đã gỡ (biến KHO_BACKEND=drive, hoặc data/cau_hinh.json "kho": "drive" — biến đè
+    cau_hinh.json như trước) — data/ trên máy đó thường trống, chạy tiếp là ra kết quả sai mà không ai biết; '' = không đặt.
+    Hai bản một trang (CHI_RA_SOAT, CHI_DOI_TEN) xưa nay luôn làm trên máy, biến còn sót cũng bỏ qua."""
+    if CHI_RA_SOAT or CHI_DOI_TEN:
+        return ''
+    v = (os.environ.get(KHO_BACKEND_ENV) or '').strip().lower()
+    if v:
+        return CAU_KHO_DRIVE_DA_GO.format(cho=f'biến môi trường {KHO_BACKEND_ENV}=drive', cach=f'xóa biến {KHO_BACKEND_ENV}') if v == 'drive' else ''
+    import json
+    try:
+        v = str(json.loads(globals()['CAU_HINH_FILE'].read_text(encoding='utf-8')).get('kho') or '').strip().lower()
+    except (OSError, ValueError, AttributeError):
+        v = ''
+    return CAU_KHO_DRIVE_DA_GO.format(cho='"kho": "drive" trong data/cau_hinh.json', cach='xóa dòng "kho" trong data/cau_hinh.json') if v == 'drive' else ''
+
+
+def chan_kho_drive_da_go():
+    """Script bước chạy trên data/ của máy còn đặt chế độ kho Drive → dừng với câu loi_kho_drive_da_go. Có GTDD_DATA_ROOT (máy thợ, máy
+    chủ trung tâm, máy chủ giao diện — đã tự kiểm lúc khởi động): gốc dữ liệu do bên gọi chỉ rõ, không kiểm."""
+    if not os.environ.get(DATA_ROOT_ENV) and (loi := loi_kho_drive_da_go()):
+        raise SystemExit(f'✗ {loi}')
 
 
 def ap_dung_dia_ban(args):
     """Gọi đầu main() của script: chọn địa bàn theo --dia-ban / mặc định; chưa có → SystemExit rõ ràng. Trả 'tinh/phuong'.
     Mã phiên (--dot, dest dot / run_id / batch_id) không hợp lệ (loi_ma_phien) → SystemExit '✗ …' trước khi ghi gì."""
-    chan_chay_thang_tren_kho()
+    chan_kho_drive_da_go()
     for ten in ('dot', 'run_id', 'batch_id'):
         ma = getattr(args, ten, None)
         if ma is not None and loi_ma_phien(ma):
@@ -1593,13 +1543,13 @@ def ap_dung_dia_ban(args):
     return db
 
 
-DATA_ROOT_ENV = 'GTDD_DATA_ROOT'  # bộ chạy kho (scripts/chay_tren_kho.py) trỏ gốc data/ vào vùng tạm của job
+DATA_ROOT_ENV = 'GTDD_DATA_ROOT'  # máy thợ / máy chủ trung tâm trỏ gốc data/ vào vùng tạm của việc
 DATA_ROOT = Path(os.environ.get(DATA_ROOT_ENV) or PROJECT_ROOT)   # gốc cây data/ đang dùng (test đổi qua dat_dia_ban(root=...))
 MAU_ROOT = PROJECT_ROOT           # gốc chứa data/templates (mẫu Word, bảng tra đi theo mã nguồn); data/chuan theo DATA_ROOT
 globals().update(duong_dan(DATA_ROOT, chon_dia_ban(DATA_ROOT), root_mau=MAU_ROOT))
 # Hằng số có sẵn sau dòng trên (xem khóa trong duong_dan): DATA_DIR, CAU_HINH_FILE, TEMPLATES_*, LAND_CODES_JSON, WORD_*,
 # EXCEL_OCR_TEMPLATE, CHUAN_DIR, BO_CHUAN_JSON, HE_THONG_*, và theo địa bàn (None khi chưa chọn): DIA_BAN, DIA_BAN_DIR,
-# INPUT_DIR, INPUT_EXCEL, INPUT_HO_SO, INPUT_BAN_DO, INPUT_BIEU_MAU_DA_KY, BAN_DO_DIR, BAN_DO_BO, BAN_DO_CAP_NHAT, BAN_DO_BACKUP, BAN_DO_NHAT_KY,
+# INPUT_DIR, INPUT_EXCEL, INPUT_HO_SO, INPUT_BAN_DO, INPUT_BIEU_MAU_DA_KY, BAN_DO_DIR, BAN_DO_BO, BAN_DO_BACKUP, BAN_DO_NHAT_KY,
 # THEO_DOI_DIR, THEO_DOI_PATH, THEO_DOI_BACKUP, DOT_DIR, BAO_CAO_NGAY_DIR, BAO_CAO_NGAY_PATH, THON_PATH, BAO_CAO_OCR_DIR, TIEP_NHAN_DIR, NHAP_DON_DIR. Thư mục của một bộ bản đồ: thu_muc_bo_ban_do(ma_bo).
 # Thư mục của một đợt: thu_muc_dot(ma_dot).
 
@@ -1722,22 +1672,16 @@ MAY_CHU_CAT_GIAY = False                # cắt trang GCN theo tờ giấy lúc 
 MAY_CHU_LAM_RO_PDF = False              # làm rõ màu ảnh lúc ghép PDF khi chuyển hồ sơ (may_chu/lam_ro.py; ảnh trong vùng chờ không đổi) — tắt tới khi đo đủ
 
 
-# Kho dữ liệu chung trên Google Drive + Sheets (kế hoạch người dùng duyệt 26/10/2026, kèm phê duyệt đưa dữ liệu cá nhân CCCD/GCN
-# lên Drive). Một Gmail kho sở hữu mọi file; mỗi người đăng nhập Gmail của mình (token 'nguoi'); chỉ máy quản trị giữ thêm token
-# 'kho'. Mã nằm ở scripts/kho/. Gmail kho và ID thư mục gốc không phải bí mật nên ghi thẳng ở đây (đi theo mã khi đóng gói, máy
-# nào cũng có, khỏi cấu hình từng máy); biến môi trường cùng tên vẫn đè được (chạy thử với kho khác). Token thì mỗi người tự đăng
-# nhập trên từng máy, không đóng gói được.
-KHO_BACKEND_ENV = 'KHO_BACKEND'                   # 'local' (mặc định, như trước) | 'drive'
-# Bản đóng gói phát cho người dùng (dong_goi/dong_goi.py ghi PHIEN_BAN.txt ở gốc; 28/10/2026): không có phần quản trị (trang
-# Quản trị kho, script quản trị kho), không đặt KHO_BACKEND thì chạy chế độ kho Drive thay cho local
+KHO_BACKEND_ENV = 'KHO_BACKEND'                   # chế độ kho Drive gỡ 22/11/2026: 'drive' → loi_kho_drive_da_go; 'local' = như không đặt
+# Bản đóng gói phát cho người dùng (dong_goi/dong_goi.py ghi PHIEN_BAN.txt ở gốc; 28/10/2026)
 BAN_PHAT_HANH = (PROJECT_ROOT / 'PHIEN_BAN.txt').is_file()
 # Bản chỉ Rà soát OCR (dong_goi --chi-ra-soat, 01/11/2026): PHIEN_BAN.txt có thêm dòng DAU_CHI_RA_SOAT — app chỉ có trang Rà soát OCR,
-# luôn đọc data/ trên máy (kho.che_do 'local' kể cả máy còn KHO_BACKEND=drive), không đăng nhập Google
+# không đăng nhập Google
 DAU_CHI_RA_SOAT = 'Bản: chỉ Rà soát OCR'
 CHI_RA_SOAT = BAN_PHAT_HANH and DAU_CHI_RA_SOAT in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
 # Bản chỉ Đổi tên theo mã GCN (dong_goi --chi-doi-ten, 10/11/2026 — người dùng: "đóng gói riêng chỉ phần doi_ten_gcn"): PHIEN_BAN.txt
-# có dòng DAU_CHI_DOI_TEN — app chỉ có trang Đổi tên theo mã GCN (làm trên thư mục bất kỳ của máy, không cần địa bàn), luôn chế độ
-# local, không đăng nhập Google, không máy chủ tiếp nhận
+# có dòng DAU_CHI_DOI_TEN — app chỉ có trang Đổi tên theo mã GCN (làm trên thư mục bất kỳ của máy, không cần địa bàn),
+# không đăng nhập Google, không máy chủ tiếp nhận
 DAU_CHI_DOI_TEN = 'Bản: chỉ Đổi tên theo mã GCN'
 CHI_DOI_TEN = BAN_PHAT_HANH and DAU_CHI_DOI_TEN in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
 # Bản không chạy OCR (dong_goi --khong-ocr, 11/11/2026 — người dùng: "đóng gói 1 version có đủ, trừ doi_ten_gcn và Bước 4 — OCR hồ sơ
@@ -1755,30 +1699,18 @@ KHONG_OCR = BAN_PHAT_HANH and DAU_KHONG_OCR in (PROJECT_ROOT / 'PHIEN_BAN.txt').
 # của gói hiện theo đăng nhập, 16/11/2026). Đọc địa chỉ app Bá Nin đang dùng (cài đặt của app); chưa có thì địa chỉ gắn sẵn trong app.
 MAY_CHU_TRUNG_TAM_MAC_DINH = 'https://app.banin.id.vn'     # 16/11/2026, trước là https://129-221-140-229.sslip.io (cùng máy chủ)
 CAI_DAT_APP = Path(os.environ.get('APPDATA', str(Path.home() / 'AppData' / 'Roaming'))) / 'vn.banin.desktop' / 'cai_dat.json'
-# Gói chế độ máy (dong_goi --che-do may, mặc định từ 14/11/2026 — người dùng chọn "Chế độ máy" khi thấy gói kho Drive không có trang
-# Tiếp nhận, mã QR điện thoại ở Nhập đơn, Tiến độ, Báo cáo ngày): PHIEN_BAN.txt có dòng DAU_CHE_DO_MAY → không đặt KHO_BACKEND thì
-# chạy 'local' (data\ trên máy) thay cho 'drive'. Gói dựng trước đó (không có dòng này) vẫn mặc định kho Drive
-DAU_CHE_DO_MAY = 'Chế độ: máy'
-GOI_CHE_DO_MAY = BAN_PHAT_HANH and DAU_CHE_DO_MAY in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
+# Tài khoản kho: Gmail sở hữu dữ liệu trên Google Drive (kho tệp, Sheet, sao lưu của máy chủ trung tâm). Máy quản trị đăng nhập nó bằng
+# scripts/kho_dang_nhap.py --kho; trung_tam/trien_khai/dang_nhap_drive.py so Gmail vừa chọn với token này trước khi cấp cho máy chủ. Gmail
+# không phải bí mật nên ghi thẳng ở đây; biến môi trường đè được.
 KHO_EMAIL_ENV = 'GTDD_KHO_EMAIL'                  # biến đè KHO_EMAIL_MAC_DINH
-KHO_GOC_ID_ENV = 'GTDD_KHO_GOC_ID'                # biến đè KHO_GOC_ID_MAC_DINH
 KHO_EMAIL_MAC_DINH = 'quythaibacninh@gmail.com'               # tài khoản kho (người dùng cấp 26/10/2026, gói 5 TB): chủ mọi file
-KHO_GOC_ID_MAC_DINH = '1_BnjsZgqEqFaxcL1nhOlCEXwyQ8cG4I9'     # thư mục gốc GTDD trong Drive của tài khoản kho (↔ data/)
-KHO_TAM_ENV = 'GTDD_KHO_TAM'                      # gốc vùng tạm khi chạy bước (đường dẫn ASCII)
-KHO_TAM_MAC_DINH = Path(r'C:\GTDD_TAM')
-KHO_CLIENT_FILE = PROJECT_ROOT / '.secrets' / 'google_client.json'     # OAuth client loại Desktop (quản trị viên chép vào từng máy)
-KHO_TOKEN_FILES = {'nguoi': PROJECT_ROOT / '.secrets' / 'google_token_nguoi.dpapi',   # token người đang đăng nhập máy này (DPAPI)
-                   'kho': PROJECT_ROOT / '.secrets' / 'google_token_kho.dpapi'}       # chỉ máy quản trị
+KHO_CLIENT_FILE = PROJECT_ROOT / '.secrets' / 'google_client.json'     # OAuth client loại Desktop (chỉ máy quản trị)
+KHO_TOKEN_FILE = PROJECT_ROOT / '.secrets' / 'google_token_kho.dpapi'  # token tài khoản kho (DPAPI), chỉ máy quản trị
 
 
 def kho_email():
     """Gmail tài khoản kho: biến GTDD_KHO_EMAIL > KHO_EMAIL_MAC_DINH."""
     return (os.environ.get(KHO_EMAIL_ENV) or KHO_EMAIL_MAC_DINH or '').strip()
-
-
-def kho_goc_id():
-    """ID thư mục gốc GTDD trên Drive: biến GTDD_KHO_GOC_ID > KHO_GOC_ID_MAC_DINH."""
-    return (os.environ.get(KHO_GOC_ID_ENV) or KHO_GOC_ID_MAC_DINH or '').strip()
 
 
 def find_tesseract():

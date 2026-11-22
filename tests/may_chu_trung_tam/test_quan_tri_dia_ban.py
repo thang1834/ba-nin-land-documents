@@ -42,11 +42,11 @@ def test_tinh_them_sua_va_tao_xa(may_khach, qt, phien):
     r = may_khach.post(f'{URL}/tinh', headers=qt, json={'ten': 'Thử Nghiệm', 'cap': 'Tỉnh'})
     assert r.status_code == 422 and 'Đã có tỉnh' in r.json()['loi']
     tq = may_khach.get(f'{URL}/tong-quan', headers=qt).json()
-    assert tq['ds'] == [] and tq['tinh'] == [{'ma': 'thu_nghiem', 'ten': 'Thử Nghiệm', 'cap': 'Tỉnh', 'rieng': True}] and tq['tren_kho'] is False
+    assert tq['ds'] == [] and tq['tinh'] == [{'ma': 'thu_nghiem', 'ten': 'Thử Nghiệm', 'cap': 'Tỉnh', 'rieng': True}]
 
     # hộp Thêm xã / phường: kiểm từng lần gõ rồi tạo
     k = may_khach.post(f'{URL}/kiem-ten', headers=qt, json={'tinh_ma': 'thu_nghiem', 'phuong': 'Quế Thử', 'ma_xa': '0751'}).json()
-    assert k['du'] is False and k['loi'] and k['nhanh'] == 'may'
+    assert k['du'] is False and k['loi']
     k = may_khach.post(f'{URL}/kiem-ten', headers=qt, json={'tinh_ma': 'tinh_la', 'phuong': 'Quế Thử', 'ma_xa': ''}).json()
     assert k['du'] is False and 'Chọn tỉnh / thành phố trong danh sách' in k['loi'][0]
     k = may_khach.post(f'{URL}/kiem-ten', headers=qt, json={'tinh_ma': 'thu_nghiem', 'phuong': 'Quế Thử', 'ma_xa': '07519'}).json()

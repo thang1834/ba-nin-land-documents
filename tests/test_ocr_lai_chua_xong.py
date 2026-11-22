@@ -2,8 +2,7 @@
 trang status != 'ok') vẫn có JSON nên trước đây bị coi là đã OCR: "OCR mới" lần sau bỏ qua, chỉ còn Ép chạy lại cả đơn vị. Nay hồ sơ có
 JSON ở CHÍNH phiên ocr_<đơn vị> mà còn trang lỗi là "chưa OCR xong" (tong_ket.json 'ho_so_chua_xong'): OCR mới tự OCR lại cả hồ sơ vào
 cùng phiên — ho_so/<Mã>/ cũ dời vào _cu_<giờ>/ho_so/, dòng máy đọc mới đánh số tiếp, dòng cũ còn "Chưa kiểm" đặt Loại bỏ, dòng cũ đã rà
-soát giữ nguyên + ⚠; vẫn lỗi thì lần sau thử lại (đếm số lần). Máy và kho Drive / Sheets giả, giao diện. OCR giả, dữ liệu bịa, không gọi
-9router hay Google thật."""
+soát giữ nguyên + ⚠; vẫn lỗi thì lần sau thử lại (đếm số lần). OCR giả, dữ liệu bịa, không gọi 9router thật."""
 
 import json
 import sys
@@ -13,7 +12,7 @@ import pytest
 import config
 from conftest import load_script
 from ocr import extract, ingest, review
-from test_ocr_theo_don_vi import AN, DV, PHIEN, P, _bang, _bang_kho, _chay, _chay_trong, _dong, b4, kgu  # noqa: F401 (fixture)
+from test_ocr_theo_don_vi import DV, PHIEN, P, _bang, _chay, _dong, b4  # noqa: F401 (fixture)
 
 HET = 'het_han_muc: 9router báo 429 (giả)'
 
@@ -415,98 +414,6 @@ def test_rv4_process_ho_so_danh_so_tiep_va_ghi_chu_theo_phien(b4, tmp_path, monk
     rows, _, _ = b4.process_ho_so('HS1', {'GCN': [e], 'GT': []}, tmp_path / 'nguon', tmp_path / 'b', False, 'llm')
     assert rows[0]['_id'] == 'HS1#1' and 'mã phiên mới' in rows[0]['_issues'][-1]
     assert 'id_dau' not in json.loads((tmp_path / 'b' / 'ho_so' / 'HS1' / 'HS1.json').read_text(encoding='utf-8'))
-
-
-# ---------------------------------------------------------------- kho Drive / Sheets giả
-def test_rv4_kho_ocr_lai_ho_so_chua_xong_khong_xung_dot(b4, kgu, monkeypatch, capsys):
-    """Trên kho: tinh_trang_don_vi biết hồ sơ chưa OCR xong qua tong_ket (không tải JSON); bộ chạy kéo PDF nguồn của hồ sơ OCR lại (bản vừa thay
-    trên Drive), dời ho_so/<Mã>/ cũ trên Drive vào _cu_<giờ>/ho_so/, không sinh bản xung_dot; Sheet: dòng cũ Loại bỏ, dòng mới đánh số
-    tiếp, dòng đã rà soát giữ chỉnh sửa; tong_ket trên kho bỏ hồ sơ khỏi 'ho_so_chua_xong'."""
-    import chay_tren_kho
-    from kho import dinh_danh as dd
-    from kho.bang import BangRef
-    from kho.kho import Kho
-    k, b, kho_ui = kgu.k, kgu.b, kgu.kho_ui
-    goi, het, keo = [], {'HS1'}, []
-    _chuan_bi(b4, monkeypatch, goi, het)
-    goc_tai_ve = Kho.tai_ve
-    monkeypatch.setattr(Kho, 'tai_ve', lambda self, p, dich, t=None: keo.append(p) or goc_tai_ve(self, p, dich, t=t))
-    kho_ui.tai_len_ho_so(DV, [('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))])
-    argv = ['--buoc', '4', '--dia-ban', 't/p', '--', '4_ocr_processor.py', '--don-vi', DV, '--dia-ban', 't/p', '--engine', 'llm']
-    chay = _chay_trong(b4, monkeypatch, kgu.root)
-    assert chay_tren_kho.main(argv, kho=k, chay=chay, sr=kgu.ms.ket_noi(AN)) == 0, capsys.readouterr().out
-    capsys.readouterr()
-    goc = f't/p/dot/{PHIEN}'
-    assert json.loads(k.doc_bytes(f'{goc}/tong_ket.json'))['ho_so_chua_xong'] == {'HS1': 1}
-    bang, t = _bang_kho(k, b)
-    assert set(bang) == {'HS1#1', 'HS2#1'}
-    review.sua_ra_soat_sheets(b, BangRef(t.id, review.SHEET), {'HS2#1': {'_trang_thai': review.STATUS_DA, 'H': 'TRAN SUA TAY'}}, bang)
-    kho_ui.lam_moi()
-    tt = kho_ui.tinh_trang_don_vi(DV)
-    assert tt['chua_xong'] == {'HS1': 1} and tt['chua_ocr'] == [] and not tt['thay'], tt
-
-    k.ghi_bytes(f't/p/dau_vao/ho_so_quet/{DV}/HS1/HS1 - GT.pdf', P('1x'))              # thay GT ngay trên Drive
-    het.clear()
-    goi.clear()
-    keo.clear()
-    k.quen_thu_muc()
-    assert chay_tren_kho.main(argv, kho=k, chay=chay, sr=kgu.ms.ket_noi(AN)) == 0, capsys.readouterr().out
-    out = capsys.readouterr().out
-    assert goi == ['HS1'] and 'OCR lại 1 hồ sơ chưa OCR xong: 1 xong hẳn' in out, out
-    assert sorted(dd.ten(p) for p in keo if '/dau_vao/' in p) == ['HS1 - GCN.pdf', 'HS1 - GT.pdf']
-    assert k.doc_bytes(f'{goc}/ho_so/HS1/HS1 - GT.pdf') == P('1x')
-    assert json.loads(k.doc_bytes(f'{goc}/ho_so/HS1/HS1.json'))['id_dau'] == 2
-    cu = [x for x in k.liet_ke(goc) if dd.ten(x.duong_dan).startswith('_cu_')]
-    assert len(cu) == 1 and k.doc_bytes(f'{cu[0].duong_dan}/ho_so/HS1/HS1 - GT.pdf') == P('1t')
-    assert k.thong_tin(f'{cu[0].duong_dan}/ho_so/HS1/HS1.json') is not None
-    assert not [x for x in k.liet_ke(goc, de_quy=True) if 'xung_dot' in x.duong_dan]
-    bang, t2 = _bang_kho(k, b)
-    assert t2.id == t.id and set(bang) == {'HS1#1', 'HS1#2', 'HS2#1'}, set(bang)
-    assert bang['HS1#1']['_trang_thai'] == review.STATUS_LOAI and 'Đã OCR lại' in bang['HS1#1']['_ghi_chu_kiem']
-    assert bang['HS1#2']['_trang_thai'] == review.STATUS_CHUA
-    assert bang['HS2#1']['_trang_thai'] == review.STATUS_DA and bang['HS2#1']['H'] == 'TRAN SUA TAY'
-    tk = json.loads(k.doc_bytes(f'{goc}/tong_ket.json'))
-    assert 'ho_so_chua_xong' not in tk and tk['ocr_lai']['HS1']['lan'] == 1 and tk['dong_sau_tach'] == 2, tk
-    kho_ui.lam_moi()
-    assert kho_ui.tinh_trang_don_vi(DV)['chua_xong'] == {}
-
-
-def test_r44_kho_dong_cu_sua_tren_trinh_duyet_khong_bi_loai_bo(b4, kgu, monkeypatch, capsys):
-    """Sheet: dòng cũ người kiểm đã gõ tay giá trị (vẫn "Chưa kiểm") trước khi bấm OCR mới thì giữ; dòng cũ khác bị người kiểm sửa ô trên
-    trình duyệt ĐÚNG lúc bộ chạy đã đọc bảng mà chưa ghi (R4-4: trước đây kỳ vọng chỉ cột trạng thái + ghi chú nên vẫn đặt Loại bỏ) thì
-    cũng giữ (kỳ vọng cả dòng — upsert_theo_khoa(ky_vong_ca_dong=True)) và báo ⚠; dòng chưa ai đụng → Loại bỏ."""
-    import chay_tren_kho
-    from kho import bang as B
-    from kho.bang import BangRef
-    k, b, kho_ui = kgu.k, kgu.b, kgu.kho_ui
-    goi, het = [], {'HS1'}
-    _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 3})
-    kho_ui.tai_len_ho_so(DV, [('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))])
-    argv = ['--buoc', '4', '--dia-ban', 't/p', '--', '4_ocr_processor.py', '--don-vi', DV, '--dia-ban', 't/p', '--engine', 'llm']
-    chay = _chay_trong(b4, monkeypatch, kgu.root)
-    assert chay_tren_kho.main(argv, kho=k, chay=chay, sr=kgu.ms.ket_noi(AN)) == 0
-    bang, t = _bang_kho(k, b)
-    review.sua_ra_soat_sheets(b, BangRef(t.id, review.SHEET), {'HS1#1': {'H': 'GO TAY'}}, bang)
-    goc_upsert = B.Bang.upsert_theo_khoa
-
-    def sua_giua_chung(self, ref, cot, khoa, dong, **kw):
-        if any(d.get('ID dòng') == 'HS1#2' and d.get('Trạng thái rà soát') == review.STATUS_LOAI for d in dong):
-            hien, _ = _bang_kho(k, b)                                                  # người kiểm sửa ô trên trình duyệt lúc này
-            review.sua_ra_soat_sheets(b, ref, {'HS1#2': {'I': '001122334455'}}, hien)
-        return goc_upsert(self, ref, cot, khoa, dong, **kw)
-    monkeypatch.setattr(B.Bang, 'upsert_theo_khoa', sua_giua_chung)
-    het.clear()
-    k.quen_thu_muc()
-    capsys.readouterr()
-    assert chay_tren_kho.main(argv, kho=k, chay=chay, sr=kgu.ms.ket_noi(AN)) == 0
-    out = capsys.readouterr().out
-    bang, _ = _bang_kho(k, b)
-    assert set(bang) == {f'HS1#{n}' for n in range(1, 7)}, set(bang)
-    assert bang['HS1#1']['_trang_thai'] == review.STATUS_CHUA and bang['HS1#1']['H'] == 'GO TAY'
-    assert bang['HS1#2']['_trang_thai'] == review.STATUS_CHUA and bang['HS1#2']['I'] == '001122334455'
-    assert bang['HS1#3']['_trang_thai'] == review.STATUS_LOAI and 'Đã OCR lại' in bang['HS1#3']['_ghi_chu_kiem']
-    assert '1 dòng "Chưa OCR xong" cũ đặt Loại bỏ' in out and 'giữ nguyên: HS1#1, HS1#2;' in out, out[-2500:]
-    assert json.loads(k.doc_bytes(f't/p/dot/{PHIEN}/ho_so/HS1/HS1.json'))['id_dau'] == 4
 
 
 # ---------------------------------------------------------------- giao diện

@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / 'ui'))
 
 from core import commands, paths, tracker_io  # noqa: E402
 from test_ocr_theo_don_vi import P, _bang, _chay, _chuan_bi  # noqa: E402
-from test_so_theo_doi_kho import nguon  # noqa: E402
+from test_tracker_io import nguon  # noqa: E402
 
 T = load_script('2_gcn_tracker.py')
 

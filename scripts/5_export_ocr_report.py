@@ -13,8 +13,6 @@ Giá trị trong ra_soat.xlsx là giá trị nhập; ô khác giá trị máy đ
 Mẫu (05/11/2026): template BIEU 01 người dùng gửi (bản trắng ở data/templates/excel), cột theo quy định nhập cachnhap.txt — giữ công thức
 của mẫu ở Y, AC, AD, AH, AI, AM, AN, AX, BA, BC, BD, BG, BI, BJ (BC/BD chỉ khi I là CCCD 12 số); báo cáo thêm sheet DoiChieu.
 
-Chạy trên kho Drive (bộ chạy chay_tren_kho.py): đọc bảng rà soát thẳng trên Google Sheet dot/<mã phiên>/ra_soat (--ra-soat <tên bảng>
-chọn bảng khác của phiên, ví dụ ra_soat_moi_20261026_101500); JSON hồ sơ, manifest, tong_ket do bộ chạy kéo về (không kéo ảnh trang).
 Dòng "Loại bỏ" không vào báo cáo (liệt kê ở DoiChieu, STT trống).
 Danh sách đã làm (Biểu 1 — da_lam.py, 07/11/2026; dia_ban.json "da_lam"): dòng có C hoặc mã hồ sơ trong danh sách KHÔNG vào báo cáo và không
 đánh dấu sổ (DoiChieu "Bỏ qua / lỗi", log ⚠ liệt kê); dòng có tờ/thửa V/W trùng một dòng của danh sách dưới mã khác (hoặc thửa UBND đã rà)
@@ -28,7 +26,7 @@ Dòng ĐẠT CHUẨN = người kiểm đã đặt "Đã kiểm" VÀ đủ bốn
 Báo cáo gom nhiều thôn (02/11/2026): nhiều --dot (--dot ocr_an_duc ocr_cho_sa) hoặc --ca-xa (mọi phiên ocr_<thôn> của thon.json đã
 OCR xong; thôn chưa xong chỉ được liệt kê) → mỗi phiên ghép bảng ra_soat.xlsx của nó, nối dòng; cột ghi chú DoiChieu mở đầu "Thôn: <tên>".
 Ghi ở data/<địa bàn>/bao_cao_ocr/<dd-mm-yyyy>/BaoCao_ThuThap_OCR_<xã>_<dd-mm-yyyy>_<HHhMM>.xlsx (mỗi ngày một thư mục, cùng thư mục
-hồ sơ xuất kèm và file Thông báo — 18/11/2026), file kiểm ở bao_cao_ocr/log/. Chưa chạy trên kho.
+hồ sơ xuất kèm và file Thông báo — 18/11/2026), file kiểm ở bao_cao_ocr/log/.
 Phiên đơn ĐKĐĐ chưa có GCN (dot/ddk_<thôn>, Bước 4 --loai ddk, 05/11/2026): tên báo cáo thêm _ddk; dòng đơn (ocr/don_dkdd.la_dong_ddk) C tính lại
 từ mã xã + T/U của bảng rà soát, V/W trống, AY Loại 5; --xuat-ho-so chép theo cột C của từng dòng (<C>-GCN.pdf = đơn, <C>-GT.pdf = CCCD, khớp
 công thức AX); sổ theo dõi đánh dấu "Đã thu CCCD" + "Đơn ĐKĐĐ" = C + "Phiên ĐKĐĐ" theo T/U.
@@ -37,16 +35,16 @@ Cập nhật sổ theo dõi (02/11/2026, mặc định; --khong-cap-nhat-so đ�
 BĐĐC (V/W) đánh dấu thửa "<V>_<W>" của sổ THEO_DOI_GCN.xlsx: "Đã thu GCN" = Đã thu GCN khi ô trống / "Chưa" (không đổi "Không áp
 dụng"), "Hồ sơ GCN/GT" (mã hồ sơ) + "Phiên GCN/GT" (phiên OCR) điền khi ô mã trống (ô đã có mã khác giữ nguyên, báo xung đột);
 "Tên file GCN" / "Tên file CCCD" ghi tên PDF của hồ sơ vào ô trống, hồ sơ có -GT.pdf thì "Đã thu CCCD" (09/11/2026).
-Không đụng cột khác; sao lưu theo_doi/sao_luu/ trước khi ghi. Chưa có sổ, sổ cấu trúc cũ (chạy Bước 2 một lần để chuyển), chế độ kho,
+Không đụng cột khác; sao lưu theo_doi/sao_luu/ trước khi ghi. Chưa có sổ, sổ cấu trúc cũ (chạy Bước 2 một lần để chuyển),
 sổ đang mở trong Excel → chỉ cảnh báo, báo cáo vẫn đã ghi.
 
 Xuất kèm thư mục hồ sơ (05/11/2026, --xuat-ho-so): chép file GCN/GT (theo manifest.json của phiên: mục 'ok', loại GCN/GT, nằm ở
 ho_so/<Mã>/) của mọi hồ sơ có dòng trong BIEU 01 vào thư mục <tên báo cáo>_ho_so/ cạnh file báo cáo:
   theo-ho-so  mỗi hồ sơ một thư mục con <Mã hồ sơ>/ (ví dụ "AA 123456/"), giữ tên file gốc
   chung       mọi file chung một thư mục; tên file chưa mở đầu bằng mã hồ sơ thì thêm "<Mã> - " phía trước
-Trùng tên thì thêm " (2)", " (3)"… — không đè. Chỉ chép, không dời / sửa file gốc. Chưa chạy trên kho Drive.
+Trùng tên thì thêm " (2)", " (3)"… — không đè. Chỉ chép, không dời / sửa file gốc.
 
-Sổ bàn giao (14/11/2026, ban_giao.py; kho Drive: bộ chạy kéo sổ về vùng tạm): hồ sơ đã có trong data/<địa bàn>/ban_giao/so_ban_giao.xlsx (người dùng bấm "Đánh dấu
+Sổ bàn giao (14/11/2026, ban_giao.py): hồ sơ đã có trong data/<địa bàn>/ban_giao/so_ban_giao.xlsx (người dùng bấm "Đánh dấu
 đã bàn giao" cho báo cáo đã mang đi) KHÔNG xuất lại — liệt kê ở DoiChieu "Bỏ qua / lỗi" ("Đã bàn giao ngày …"), tên báo cáo thêm _dot<N>
 (đợt bàn giao thứ N). Hồ sơ đã bàn giao mà bảng rà soát đổi sau đó (dấu nội dung khác) → log ⚠. --ke-ca-da-ban-giao xuất cả;
 --chi-sua-sau-ban-giao chỉ xuất hồ sơ đã bàn giao bị sửa sau đó (bản bổ sung, tên _bo_sung). <tên báo cáo>_kiem.json ghi "ho_so"
@@ -57,7 +55,7 @@ nút Thông báo của trang Nhập đơn), gộp một file Word ThongBao_KetQu
 hai trang) và bắt đầu ở trang lẻ — in hai mặt. Thông tin lấy từ đơn đã lưu ở trang Nhập đơn (sổ nhap_don/), đơn giấy thì từ bảng rà
 soát; loại đất trống lấy theo danh sách phân loại Bước 1, thời hạn trống như cột Thời hạn của báo cáo. Số <n>/TB-ĐKĐĐ đánh tự động theo thứ tự STT, tiếp sau số
 lớn nhất đã cấp trong năm (--tb-so-dau: số bắt đầu), ngày --tb-ngay (mặc định hôm nay); sổ số đã cấp thong_bao/so_thong_bao.json —
-không cấp trùng, hồ sơ đã có số giữ số cũ. Hồ sơ GCN không có thông báo. Chưa chạy trên kho Drive.
+không cấp trùng, hồ sơ đã có số giữ số cũ. Hồ sơ GCN không có thông báo.
 
 Cách chạy:
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21
@@ -75,7 +73,7 @@ import re
 import sys
 import unicodedata
 from datetime import date, datetime
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ban_giao  # noqa: E402
@@ -297,42 +295,12 @@ def _bao_da_lam(dl, da_lam_bo, da_lam_tt):
             print(f'     ↳ {i}: thửa {k} — {m or "UBND xã"} (dòng {dong})')
 
 
-def doc_ra_soat_kho(ma_phien, ten=None):
-    """Bảng rà soát của phiên trên kho (Google Sheet) → (đường dẫn logic, dòng như review.read_review)."""
-    import kho
-    from kho import dinh_danh as dd
-    from kho.bang import BangRef
-    from kho.loi import KhoLoi
-    ten = Path(ten).name if ten else 'ra_soat.xlsx'
-    p = f'{config.DIA_BAN}/dot/{ma_phien}/{ten if ten.endswith(".xlsx") else ten + ".xlsx"}'
-    try:
-        k, b = kho.mo_kho_bang()
-        t = k.thong_tin(p)
-        if t is None or t.kieu != dd.SHEET:
-            raise SystemExit(f'✗ Không thấy bảng rà soát {p} (Google Sheet) trên kho; chạy Bước 4 --chi-tao-ra-soat nếu cần')
-        return PurePosixPath(p), review.doc_ra_soat_sheets(b, BangRef(t.id, review.SHEET))
-    except KhoLoi as e:
-        raise SystemExit(f'✗ Không đọc được bảng rà soát trên kho: {e}') from None
-
-
-def ten_bang_kho(ma_phien):
-    """Tên các bảng rà soát (ra_soat*) của phiên trên kho — chỉ để cảnh báo bang_tao_sau; lỗi kho → [] (không chặn Bước 5)."""
-    import kho
-    from kho import dinh_danh as dd
-    from kho.loi import KhoLoi
-    try:
-        k, _ = kho.mo_kho_bang()
-        return [dd.ten(x.duong_dan) for x in k.liet_ke(f'{config.DIA_BAN}/dot/{ma_phien}') if dd.ten(x.duong_dan).startswith('ra_soat')]
-    except KhoLoi:
-        return []
-
-
 def bang_tao_sau(dang_dung, cac_ten):
     """Bảng rà soát của phiên tạo SAU bảng đang dùng → tên, mới nhất trước. ra_soat.xlsx là bảng đầu; --phan-tich-lai /
     --chi-tao-ra-soat không ghi đè bảng cũ mà tạo ra_soat_moi_<giờ>. Rà soát T8-903 (29/10/2026): xuất trên bảng cũ sau
     --phan-tich-lai thì mọi ô máy đọc mới khác bảng bị ghi "Người kiểm sửa" — Bước 5 cảnh báo. Bảng tên khác (tự đặt) → [].
-    ra_soat.xlsx tạo lại sau ra_soat_moi_* (đổi tên bảng hỏng rồi --chi-tao-ra-soat) thì không biết được: giờ tạo Sheet trên Drive là
-    lúc chuyển phiên lên kho, bảng kéo về máy là file xuất mới, giờ sửa đổi mỗi lần Lưu — chữ cảnh báo dặn bỏ qua trường hợp đó."""
+    ra_soat.xlsx tạo lại sau ra_soat_moi_* (đổi tên bảng hỏng rồi --chi-tao-ra-soat) thì không biết được: giờ sửa đổi mỗi lần Lưu — chữ
+    cảnh báo dặn bỏ qua trường hợp đó."""
     def moc(ten):
         ten = Path(str(ten)).name
         if ten == 'ra_soat' or config.la_bang_chinh(ten):
@@ -452,13 +420,9 @@ def khoa_to_thua(to, thua):
 def _cap_nhat_so(rows, khong_cap_nhat):
     """Bước [5]: đánh dấu sổ theo dõi; lỗi chỉ cảnh báo — báo cáo đã ghi. → tóm tắt cho _kiem.json."""
     print('\n[5] Cập nhật sổ theo dõi (Đã thu GCN + Hồ sơ GCN/GT + phiên theo Mã tờ-thửa = Số tờ/Số thửa BĐĐC V/W; đơn ĐKĐĐ theo T/U)...')
-    import kho
     if khong_cap_nhat:
         print('   - bỏ qua cập nhật sổ (--khong-cap-nhat-so)')
         return {'bo_qua': '--khong-cap-nhat-so'}
-    if kho.tren_kho():
-        print('   - bỏ qua cập nhật sổ: chế độ kho chưa hỗ trợ — đánh dấu Đã thu GCN trên trang Sổ theo dõi')
-        return {'bo_qua': 'kho'}
     so = config.THEO_DOI_PATH
     if not so or not Path(so).exists():
         print('   - bỏ qua cập nhật sổ: chưa có sổ theo dõi (Bước 2 tạo sổ)')
@@ -748,7 +712,7 @@ def main():
     config.them_tham_so_dia_ban(parser)
     parser.add_argument('--template', default=str(config.EXCEL_OCR_TEMPLATE))
     parser.add_argument('--out-dir', default=None)
-    parser.add_argument('--ra-soat', default=None, help='Bảng rà soát (mặc định bảng chính của phiên: "Rà soát <thôn>.xlsx" / "Đơn ĐKĐĐ <thôn>.xlsx" hoặc ra_soat.xlsx; trên kho: tên bảng của phiên) — '
+    parser.add_argument('--ra-soat', default=None, help='Bảng rà soát (mặc định bảng chính của phiên: "Rà soát <thôn>.xlsx" / "Đơn ĐKĐĐ <thôn>.xlsx" hoặc ra_soat.xlsx) — '
                                                         'chỉ với một phiên; báo cáo gom dùng bảng chính của từng phiên')
     parser.add_argument('--tach-chua-dat', action='store_true',
                         help='Xuất dòng đạt chuẩn (Đã kiểm, đủ C/D/I/J) vào BIEU 01; dòng chưa đạt sang sheet "Chưa đạt chuẩn". '
@@ -762,12 +726,11 @@ def main():
     parser.add_argument('--xuat-ho-so', choices=XUAT_HO_SO, default=None,
                         help='Chép kèm file GCN/GT của hồ sơ có dòng trong BIEU 01 vào thư mục <tên báo cáo>_ho_so/ cạnh báo cáo: '
                              'theo-ho-so = mỗi hồ sơ một thư mục con <Mã hồ sơ>/; chung = mọi file chung một thư mục, tên file mở '
-                             'đầu bằng mã hồ sơ. Chỉ chép, không đổi file gốc; chưa chạy trên kho Drive')
+                             'đầu bằng mã hồ sơ. Chỉ chép, không đổi file gốc')
     parser.add_argument('--thong-bao', action='store_true',
                         help='Kèm Thông báo kết quả đăng ký đất đai cho mọi hồ sơ đơn ĐKĐĐ (chưa có GCN) trong BIEU 01: một file Word '
                              'ThongBao_KetQua_<…>.docx cạnh báo cáo, mỗi thông báo vừa một trang và bắt đầu ở trang lẻ (in hai mặt); số tự đánh, '
-                             'ghi sổ thong_bao/so_thong_bao.json. '
-                             'Chưa chạy trên kho Drive')
+                             'ghi sổ thong_bao/so_thong_bao.json')
     parser.add_argument('--tb-so-dau', type=int, default=None,
                         help='Với --thong-bao: số thông báo bắt đầu (mặc định: tiếp sau số lớn nhất đã cấp trong năm); số đã cấp thì bỏ qua')
     parser.add_argument('--tb-ngay', default=None,
@@ -812,15 +775,8 @@ def main():
         if not cac_phien:
             raise SystemExit('✗ --ca-xa: chưa thôn nào OCR xong — chọn một thôn ở ô Địa bàn làm việc đầu trang và chạy Bước 4 trước')
     gom = len(cac_phien) > 1 or args.ca_xa
-    import kho
     if gom and args.ra_soat:
         raise SystemExit('✗ --ra-soat chỉ dùng với một phiên; báo cáo gom lấy bảng chính của từng phiên')
-    if gom and kho.tren_kho():
-        raise SystemExit('✗ Báo cáo gom nhiều phiên chưa chạy được trên kho Drive — xuất từng thôn, hoặc chạy trên máy (KHO_BACKEND=local)')
-    if args.xuat_ho_so and kho.tren_kho():      # PDF hồ sơ nằm trên Drive, bộ chạy không kéo về: chưa hỗ trợ
-        raise SystemExit('✗ Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive — bỏ tùy chọn này, hoặc chạy trên máy (KHO_BACKEND=local)')
-    if args.thong_bao and kho.tren_kho():
-        raise SystemExit('✗ Thông báo kết quả đăng ký chưa chạy được trên kho Drive — bỏ tùy chọn này, hoặc chạy trên máy (KHO_BACKEND=local)')
     doc = [(ma, *_doc_phien(ma)) for ma in cac_phien]
     template = Path(args.template)
     if args.chi_cap_nhat_so:
@@ -841,8 +797,7 @@ def main():
         print(f'   ⚠ {canh_dl}')
     da_lam_bo, da_lam_tt = {}, []             # {mã hồ sơ: [dòng Biểu 1]} không xuất; [(ID, V_W, mã Biểu 1, dòng)] tờ/thửa trùng dưới mã khác
     pham_vi = 'tat-ca' if args.ke_ca_da_ban_giao else 'sua-sau-ban-giao' if args.chi_sua_sau_ban_giao else 'chua-ban-giao'
-    # sổ bàn giao (14/11/2026); --chi-cap-nhat-so không lọc. Kho Drive: bộ chạy đã kéo sổ về vùng tạm (kho/ke_hoach keo_neu_co) nên
-    # ban_giao.duong_dan() của gốc dữ liệu vùng tạm là bản trên kho — đọc như chế độ máy
+    # sổ bàn giao (14/11/2026); --chi-cap-nhat-so không lọc
     so_bg, so_bg_dong = {}, []
     if not args.chi_cap_nhat_so:
         try:
@@ -1033,17 +988,11 @@ def _ghep_phien(batch_id, batch_dir, ra_soat_arg, nhan=''):
         for p in ingest.tim_json_ho_so(batch_dir):
             with open(p, encoding='utf-8') as f:
                 yield json.load(f)
-    import kho
-    if kho.tren_kho() and not (ra_soat_arg and Path(ra_soat_arg).exists()):
-        ra_soat, reviewed = doc_ra_soat_kho(batch_id, ra_soat_arg)
-        cac_bang, thu_muc_bang = ten_bang_kho(batch_id), None
-    else:
-        ra_soat = Path(ra_soat_arg) if ra_soat_arg else config.bang_ra_soat(batch_dir)
-        if not ra_soat.exists():
-            raise SystemExit(f'✗ {nhan}Không thấy bảng rà soát {ra_soat}; chạy 4_ocr_processor.py --chi-tao-ra-soat nếu cần')
-        reviewed = review.read_review(ra_soat)
-        cac_bang, thu_muc_bang = [p.name for p in batch_dir.glob('ra_soat_moi_*.xlsx')], batch_dir
-    return ghep_bang(cac_hs(), ra_soat, reviewed, cac_bang, thu_muc_bang, nhan)
+    ra_soat = Path(ra_soat_arg) if ra_soat_arg else config.bang_ra_soat(batch_dir)
+    if not ra_soat.exists():
+        raise SystemExit(f'✗ {nhan}Không thấy bảng rà soát {ra_soat}; chạy 4_ocr_processor.py --chi-tao-ra-soat nếu cần')
+    reviewed = review.read_review(ra_soat)
+    return ghep_bang(cac_hs(), ra_soat, reviewed, [p.name for p in batch_dir.glob('ra_soat_moi_*.xlsx')], batch_dir, nhan)
 
 
 def ghep_bang(cac_hs, ra_soat, reviewed, cac_bang=(), thu_muc_bang=None, nhan=''):
