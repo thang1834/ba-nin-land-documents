@@ -1,0 +1,140 @@
+"""Phần giả của máy chủ thử — thứ ngoài tầm test: Google, trình duyệt in PDF, đọc thẻ CCCD, đọc mã bìa. Một bản cho cả hai chế độ chạy test
+(conftest.py): trong tiến trình thì conftest cài bằng monkeypatch; HTTP thật thì máy chủ thử (may_chu_thu.py) cài lúc khởi động. Cả hai
+đọc / ghi một thư mục, nên máy chủ viết bằng ngôn ngữ khác muốn chạy bộ test này chỉ cần làm đúng hợp đồng dưới ở bản dựng để thử.
+
+HỢP ĐỒNG (chế độ HTTP thật)
+- POST /api/v1/dang-nhap/google không gọi Google; id_token là `gia:<email>` (email đã xác minh, không kèm tên), `gia-ten:<email>` (kèm tên
+  "Tên Google"), `chua-xac-minh:<email>` hay chuỗi khác (401 token_sai).
+- Thư mục BANIN_THU_GIA_LAP: `<hàm>.json` là kết quả phải trả của hàm đó, đọc lại ở MỖI lần gọi (test đổi giữa chừng). Không có tệp =
+  hàm chạy thật; riêng doc_ma không có tệp = không đọc mã bìa. Mỗi lần gọi ghi thêm một tệp `goi/<hàm>/<số thứ tự 6 chữ số>.bin`, ghi
+  xong mới đổi sang tên đó (test đọc ngay không thấy tệp dở).
+      hàm              kết quả                                                         nội dung ghi
+      tim_trinh_duyet  {"co": true | false}                                            (không ghi)
+      pdf_tu_html      {"pdf": base64} | {"loi": câu}                                  HTML (utf-8)
+      tach_pdf         {"don": base64, "gt": base64}                                   PDF nhận được
+      quet_the         {"anh": base64, "cat", "canh_bao"} | {"loi": câu ảnh hỏng}      ảnh nhận được
+      doc_cccd         {các trường CCCD}                                               rỗng
+      doc_ma           {"ma", "can_kiem", "ung_vien", "ly_do"}                         ảnh bìa
+      doc_ma_vung      {"ma", "ung_vien"}                                              vùng (JSON)
+- Việc nền của một yêu cầu (chạy sau khi đã trả lời: dò thẻ GT, đọc mã bìa, báo máy tính ảnh tripod…) xong rồi mới gửi nốt khúc cuối
+  của trả lời — như TestClient: test hỏi tiếp là thấy kết quả.
+- Không chạy lịch nền (Báo cáo ngày 23:00, đồng bộ Sheet), không nối Drive, không đọc .secrets/."""
+
+import base64
+import json
+import os
+import shutil
+import time
+from collections.abc import Sequence
+from pathlib import Path
+
+HAM = ('tim_trinh_duyet', 'pdf_tu_html', 'tach_pdf', 'quet_the', 'doc_cccd', 'doc_ma', 'doc_ma_vung')
+
+
+def kiem_google(token, _ids):
+    """Thay xac_thuc.kiem_google."""
+    from trung_tam.loi import LoiApi
+    loai, _, email = token.partition(':')
+    if loai in ('gia', 'gia-ten'):
+        return {'email': email, 'email_verified': True, **({'name': 'Tên Google'} if loai == 'gia-ten' else {})}
+    if loai == 'chua-xac-minh':
+        raise LoiApi(401, 'token_sai', 'Tài khoản Google chưa xác minh email — không dùng được.')
+    raise LoiApi(401, 'token_sai', 'Đăng nhập Google không hợp lệ hoặc đã hết hạn — đăng nhập lại.')
+
+
+def b64(b):
+    return base64.b64encode(b).decode('ascii')
+
+
+class CacLan(Sequence):
+    """Các lần gọi một hàm giả, theo thứ tự — đọc lại thư mục mỗi lần xem (như danh sách mà hàm giả thêm dần vào)."""
+
+    def __init__(self, thu_muc, doc):
+        self.thu_muc, self.doc = thu_muc, doc
+
+    def _ds(self):
+        return sorted(self.thu_muc.glob('*.bin'))
+
+    def __len__(self):
+        return len(self._ds())
+
+    def __getitem__(self, i):
+        return self.doc(self._ds()[i].read_bytes())
+
+    def __eq__(self, khac):
+        return list(self) == list(khac)
+
+
+class GiaLap:
+    """Kết quả đặt sẵn và các lần gọi, trong một thư mục."""
+
+    def __init__(self, thu_muc):
+        self.thu_muc = Path(thu_muc)
+        (self.thu_muc / 'goi').mkdir(parents=True, exist_ok=True)
+
+    # ---- phía test
+    def dat(self, ham, **kq):
+        assert ham in HAM
+        tam = self.thu_muc / f'{ham}.tam'
+        tam.write_text(json.dumps(kq, ensure_ascii=False), encoding='utf-8')
+        os.replace(tam, self.thu_muc / f'{ham}.json')
+
+    def cac_lan(self, ham, doc=bytes):
+        return CacLan(self.thu_muc / 'goi' / ham, doc)
+
+    def xoa(self):
+        for f in self.thu_muc.iterdir():
+            shutil.rmtree(f, ignore_errors=True) if f.is_dir() else f.unlink(missing_ok=True)
+        (self.thu_muc / 'goi').mkdir(exist_ok=True)
+
+    # ---- phía máy chủ
+    def lay(self, ham):
+        f = self.thu_muc / f'{ham}.json'
+        return json.loads(f.read_text(encoding='utf-8')) if f.is_file() else None
+
+    def ghi(self, ham, du_lieu):
+        tm = self.thu_muc / 'goi' / ham
+        tm.mkdir(parents=True, exist_ok=True)
+        tam = tm / f'{time.monotonic_ns()}.tam'
+        tam.write_bytes(du_lieu)
+        os.replace(tam, tm / f'{len(list(tm.glob("*.bin"))) + 1:06d}.bin')
+
+
+def cai(gl, dat):
+    """Cài các hàm giả: dat(đối tượng, tên, hàm mới) là monkeypatch.setattr (trong tiến trình) hay setattr (máy chủ thử)."""
+    from trung_tam import tiep_nhan as TN
+    from trung_tam import xac_thuc
+    from trung_tam.routers import nhap_don as ND
+    DD, cccd, goi_y_ma, anh = ND.loi()[0], TN.mod('cccd'), TN.mod('goi_y_ma'), TN.mod('anh')
+    b = base64.b64decode
+
+    def gia(mod, ten, tra, ghi):
+        that = getattr(mod, ten)
+
+        def ham(*a, **k):
+            kq = gl.lay(ten)
+            if kq is None:
+                return that(*a, **k)
+            if ghi is not None:
+                gl.ghi(ten, ghi(*a, **k))
+            return tra(kq)
+        dat(mod, ten, ham)
+
+    def pdf(kq):
+        if 'loi' in kq:
+            raise DD.LoiPdf(kq['loi'])
+        return b(kq['pdf'])
+
+    def the(kq):
+        if 'loi' in kq:
+            raise anh.AnhHong(kq['loi'])
+        return {**kq, 'anh': b(kq['anh'])}
+
+    dat(xac_thuc, 'kiem_google', kiem_google)
+    gia(DD, 'tim_trinh_duyet', lambda kq: '/trinh/duyet' if kq['co'] else None, None)
+    gia(DD, 'pdf_tu_html', pdf, lambda h, *a, **k: h.encode('utf-8'))
+    gia(DD, 'tach_pdf', lambda kq: (b(kq['don']), b(kq['gt'])), lambda p, *a, **k: p)
+    gia(cccd, 'quet_the', the, lambda jpeg, *a, **k: jpeg)
+    gia(cccd, 'doc_cccd', dict, lambda *a, **k: b'')
+    gia(goi_y_ma, 'doc_ma', dict, lambda anh, *a, **k: anh)
+    gia(goi_y_ma, 'doc_ma_vung', dict, lambda anh, v, *a, **k: json.dumps(v).encode('utf-8'))

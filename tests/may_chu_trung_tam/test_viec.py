@@ -241,19 +241,12 @@ def test_nhan_viec_cu_nhat_truoc(may_khach, dia_ban, nguoi):
 
 
 # ------------------------------------------------------------------------------------------------------------ nhiều giao dịch thật
-def test_nhieu_may_nhan_cung_luc_moi_viec_mot_may(engine_thu, url_thu, monkeypatch):
+def test_nhieu_may_nhan_cung_luc_moi_viec_mot_may(may_khach_that):
     """App dùng thẳng engine (mỗi yêu cầu một kết nối, commit thật): 8 máy hỏi việc cùng lúc khi hàng đợi có 5 việc → đúng 5 máy nhận,
     5 việc khác nhau, 3 máy nhận "không có việc" (SKIP LOCKED: không máy nào chờ máy nào, không việc nào giao hai lần)."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from fastapi.testclient import TestClient
-    from sqlalchemy.orm import sessionmaker
-
-    from trung_tam import xac_thuc
-    from trung_tam.cau_hinh import CauHinh
-    from trung_tam.ung_dung import tao_ung_dung
-    monkeypatch.setattr(xac_thuc, 'kiem_google', lambda token, _ids: {'email': token.partition(':')[2], 'email_verified': True})
-    nm = sessionmaker(bind=engine_thu, expire_on_commit=False)
+    kh, nm = may_khach_that
     with nm.begin() as p:
         db = M.DiaBan(ma='song_song/viec', ten_tinh='T', ten_xa='X')
         nd = M.NguoiDung(email='tho-song-song@gmail.com', vai='admin')
@@ -263,18 +256,17 @@ def test_nhieu_may_nhan_cung_luc_moi_viec_mot_may(engine_thu, url_thu, monkeypat
             V.tao(p, nd.id, db.id, 'ocr_song_song')
         db_id, nd_id = db.id, nd.id
     try:
-        with TestClient(tao_ung_dung(CauHinh(db_url=url_thu), engine=engine_thu), raise_server_exceptions=False) as kh:
-            may = []
-            for i in range(8):
-                r = kh.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:tho-song-song@gmail.com',
-                                                             'thiet_bi': {'ten': f'Máy {i}', 'loai': 'windows'}})
-                may.append({'Authorization': f'Bearer {r.json()["phien"]}'})
-            with ThreadPoolExecutor(8) as ex:
-                kq = list(ex.map(lambda h: kh.post('/api/v1/viec/nhan', headers=h, json={'loai': ['ocr_song_song']}), may))
-            assert all(r.status_code == 200 for r in kq), [r.text for r in kq if r.status_code != 200]
-            nhan = [r.json()['viec'] for r in kq if r.json()['viec']]
-            assert len(nhan) == 5 and len({v['id'] for v in nhan}) == 5 and len({v['thiet_bi_nhan_id'] for v in nhan}) == 5
-            assert all(v['lan_nhan'] == 1 for v in nhan)
+        may = []
+        for i in range(8):
+            r = kh.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:tho-song-song@gmail.com',
+                                                         'thiet_bi': {'ten': f'Máy {i}', 'loai': 'windows'}})
+            may.append({'Authorization': f'Bearer {r.json()["phien"]}'})
+        with ThreadPoolExecutor(8) as ex:
+            kq = list(ex.map(lambda h: kh.post('/api/v1/viec/nhan', headers=h, json={'loai': ['ocr_song_song']}), may))
+        assert all(r.status_code == 200 for r in kq), [r.text for r in kq if r.status_code != 200]
+        nhan = [r.json()['viec'] for r in kq if r.json()['viec']]
+        assert len(nhan) == 5 and len({v['id'] for v in nhan}) == 5 and len({v['thiet_bi_nhan_id'] for v in nhan}) == 5
+        assert all(v['lan_nhan'] == 1 for v in nhan)
     finally:
         with nm.begin() as p:
             p.execute(delete(M.NhatKy).where((M.NhatKy.dia_ban_id == db_id) | (M.NhatKy.nguoi_dung_id == nd_id)))

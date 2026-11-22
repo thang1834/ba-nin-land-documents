@@ -32,8 +32,8 @@ def _dong(_id, ma, **kw):
 
 
 @pytest.fixture
-def kho(tmp_path, app_thu):
-    k = KhoTep(tmp_path / 'kho_tep')
+def kho(goc_may_chu, app_thu):
+    k = KhoTep(goc_may_chu / 'kho_tep')
     app_thu.state.kho_tep = k
     return k
 
@@ -269,7 +269,7 @@ def test_bang_khong_co_tab_chia_va_file_khong_dung(phien, may_khach, vao, du_lie
 
 
 # ------------------------------------------------------------------------------------------------------------ vé tải ZIP dạng luồng
-def test_ve_tai_zip_dung_mot_lan_khong_can_header_dang_nhap(phien, may_khach, app_thu, vao, du_lieu, kho):
+def test_ve_tai_zip_dung_mot_lan_khong_can_header_dang_nhap(phien, may_khach, vao, du_lieu, kho):
     db, po = du_lieu
     sua, xem = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'})
     lan = _chia(may_khach, sua, po)['lan_chia']
@@ -286,14 +286,21 @@ def test_ve_tai_zip_dung_mot_lan_khong_can_header_dang_nhap(phien, may_khach, ap
     assert may_khach.get('/api/v1/tai-zip-chia/ve-khong-co').status_code == 404
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip')).scalar_one()
     assert nk.sau['phan'] == 'Phần 1' and nk.sau['so_tep'] == 1 and nk.nguoi_dung_id is not None
-    # vé hết hạn; người vừa bị thu quyền sửa thì vé đã cấp cũng hết dùng
-    ve2 = may_khach.post(duong, headers=sua, json={'phan': 'Phần 2'}).json()
-    app_thu.state.ve_tai_zip[ve2['duong'].rsplit('/', 1)[-1]]['het'] = 0
-    assert may_khach.get(ve2['duong']).status_code == 404
+    # người vừa bị thu quyền sửa thì vé đã cấp cũng hết dùng
     ve3 = may_khach.post(duong, headers=sua, json={'phan': 'Phần 2'}).json()
     phien.execute(M.QuyenDiaBan.__table__.update().where(M.QuyenDiaBan.dia_ban_id == db.id).values(vai='xem'))
     phien.commit()
     assert may_khach.get(ve3['duong']).status_code == 404
+
+
+@pytest.mark.chi_python('chỉnh hạn của vé trong bộ nhớ máy chủ')
+def test_ve_tai_zip_het_han(may_khach, app_thu, vao, du_lieu, kho):
+    db, po = du_lieu
+    sua = vao('a@gmail.com', quyen={db.id: 'sua'})
+    lan = _chia(may_khach, sua, po)['lan_chia']
+    ve = may_khach.post(f'/api/v1/phien-ocr/{po.id}/chia-gop/{lan["id"]}/ve-tai', headers=sua, json={'phan': 'Phần 2'}).json()
+    app_thu.state.ve_tai_zip[ve['duong'].rsplit('/', 1)[-1]]['het'] = 0
+    assert may_khach.get(ve['duong']).status_code == 404
 
 
 def test_luong_zip_phat_tung_khuc_va_bo_tep_vua_roi_kho(kho, tmp_path):
@@ -307,7 +314,7 @@ def test_luong_zip_phat_tung_khuc_va_bo_tep_vua_roi_kho(kho, tmp_path):
 
 
 # ------------------------------------------------------------------------------------------------------------ lần nạp sống qua khởi động lại
-def test_lan_nap_con_sau_khi_may_chu_khoi_dong_lai(phien, may_khach, app_thu, vao, du_lieu, kho, tmp_path):
+def test_lan_nap_con_sau_khi_may_chu_khoi_dong_lai(phien, may_khach, khoi_dong_lai, vao, du_lieu, kho, tmp_path):
     db, po = du_lieu
     sua = vao('a@gmail.com', quyen={db.id: 'sua'})
     lan = _chia(may_khach, sua, po, [{'ten': 'Phần 1', 'ma': ['HS1']}])['lan_chia']
@@ -316,7 +323,7 @@ def test_lan_nap_con_sau_khi_may_chu_khoi_dong_lai(phien, may_khach, app_thu, va
     luu = phien.execute(select(M.GopNapBang)).scalar_one()
     assert (luu.token, luu.ten_tep, luu.bang, luu.thong_tin['nguoi'], luu.thong_tin['ma'], len(luu.dong)) == (nap['token'], 'tra_ve.xlsx', BANG, 'Phần 1', ['HS1'], 2)
     assert _so(may_khach, sua, po, nap['token'])['thong_ke']['tu_gop'] == 1
-    app_thu.state.gop_ra_soat.clear()                                                            # máy chủ khởi động lại: bộ nhớ tiến trình mất
+    khoi_dong_lai()                                                                              # bộ nhớ tiến trình mất
     duong = f'/api/v1/phien-ocr/{po.id}/chia-gop/ghi'
     r = may_khach.post(duong, headers=sua, json={'token': nap['token'], 'chon': {}})
     assert r.status_code == 409 and r.json()['ma'] == 'chua_so_sanh'                             # kết quả so mất, bảng đã nạp vẫn còn

@@ -16,10 +16,10 @@ TEP = 'BaNin_0.2.0_x64-setup.exe'
 
 
 @pytest.fixture
-def kho_ban(app_thu, tmp_path):
+def kho_ban(app_thu, goc_may_chu):
     """Thư mục bản app của máy chủ thử, đã phát hành bản 0.2.0 → trả thư mục của nền Windows."""
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, ban_app=str(tmp_path))
-    thu_muc = tmp_path / NEN
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, ban_app=str(goc_may_chu))
+    thu_muc = goc_may_chu / NEN
     thu_muc.mkdir()
     (thu_muc / TEP).write_bytes(b'bo cai gia')
     (thu_muc / 'ban.json').write_text(json.dumps({'ban': '0.2.0', 'tep': TEP, 'chu_ky': 'CHU-KY', 'ghi_chu': 'Sửa lỗi đăng nhập',

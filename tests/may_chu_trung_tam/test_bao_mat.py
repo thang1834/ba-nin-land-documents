@@ -14,17 +14,21 @@ from trung_tam import bao_mat
 from trung_tam.bao_mat import CSP_WEB, GioiHan, LopBaoMat, ip_that
 from trung_tam.cau_hinh import CauHinh
 
+from .conftest import HTTP
+
 URL_GIA = 'postgresql+psycopg://khong_co@127.0.0.1:1/khong_co'
 
 
 @pytest.fixture
-def app_that():
+def app_that(request):
+    if HTTP:
+        return request.getfixturevalue('khach_moi')
     from trung_tam.ung_dung import tao_ung_dung
     return tao_ung_dung(CauHinh(db_url=URL_GIA), engine=create_engine(URL_GIA))
 
 
 def _khach(app, ip='127.0.0.1'):
-    return TestClient(app, raise_server_exceptions=False, client=(ip, 50000))
+    return app() if HTTP else TestClient(app, raise_server_exceptions=False, client=(ip, 50000))
 
 
 # ------------------------------------------------------------------------------------------------------------ IP thật

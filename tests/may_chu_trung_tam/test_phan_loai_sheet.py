@@ -119,6 +119,7 @@ def test_phu_quy_chu_len_file(tmp_path):
     assert openpyxl.load_workbook(io.BytesIO(b2)).sheetnames.count(PLP.TAB_QUY_CHU) == 1
 
 
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
 def test_mo_danh_sach_phan_loai_phu_quy_chu(may_khach, vao, db, kho, drive, phien, tmp_path):  # noqa: F811
     xem = vao('xem@gmail.com', quyen={db.id: 'xem'})
     _dua(phien, kho, db, tmp_path, 'phien_a', {'NN - Có chủ': [('12_34', 'Chủ Giả', None), ('12_35', None, None)]})
@@ -158,6 +159,7 @@ def test_mo_danh_sach_phan_loai_phu_quy_chu(may_khach, vao, db, kho, drive, phie
     assert may_khach.get(u, headers=xem).content == kho.mo(goc).read_bytes()
 
 
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
 def test_chia_se_danh_sach_phan_loai(may_khach, vao, db, kho, drive, phien, tmp_path):  # noqa: F811
     sua, xem = vao('sua@gmail.com', quyen={db.id: 'sua'}), vao('xem@gmail.com', quyen={db.id: 'xem'})
     _dua(phien, kho, db, tmp_path, 'phien_a', {'NN - Có chủ': [('1_1', None, None)]})
@@ -205,6 +207,7 @@ def test_luong_nen_tao_va_cap_nhat_sheet(app_thu, db, kho, drive, phien, tmp_pat
     assert PLS.chay_mot_luot(app_thu) == {}
 
 
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
 def test_loi_chua_co_phan_loai_chua_noi_drive_va_quyen(may_khach, vao, db, kho, phien, tmp_path, app_thu):  # noqa: F811
     xem = vao('xem@gmail.com', quyen={db.id: 'xem'})
     _dua(phien, kho, db, tmp_path, 'phien_a', {'NN - Có chủ': []})
