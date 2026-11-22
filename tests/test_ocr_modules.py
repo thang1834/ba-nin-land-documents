@@ -255,6 +255,25 @@ def _dong_bao_cao(**kw):
     return r
 
 
+def test_write_report_i_chet(tmp_path):
+    """22/11/2026: I = "Chết" (người đã chết) vào BIEU 01 như đã ghi, dòng không thiếu I; BC / BD / BE trống; qua cổng kiểm công thức."""
+    path, extra = excel_report.write_report(config.EXCEL_OCR_TEMPLATE, [_dong_bao_cao(I=validate.I_CHET)], tmp_path / 'bc' / 'BaoCao_chet.xlsx',
+                                            'test', {'bo_qua': []})
+    ws = openpyxl.load_workbook(path)['BIEU 01']
+    assert extra['du_CDIJ'] == 1 and ws['I5'].value == 'Chết' and (ws['BC5'].value, ws['BD5'].value, ws['BE5'].value) == (None, None, None)
+    if config.find_libreoffice():
+        assert excel_report.recalc_check(path, 1, tmp_path / 'log')['loi'] == []
+
+
+def test_danh_gia_ghep_nguoi_chet_theo_ten():
+    """22/11/2026: bộ chuẩn từ dòng người kiểm ghi I = "Chết" ghép người theo tên, không tính là thiếu người."""
+    import danh_gia_ocr as dg
+    chuan = dg.rows_to_chuan([{'_ma_ho_so': 'HS1', 'C': 'AB 1', 'H': 'Nguyễn Văn Giả', 'I': 'Chết', 'J': date(1950, 1, 1)}])
+    assert chuan['HS1']['nguoi'][0]['I'] == ''
+    _, lech, tong = dg.cham(chuan, [{'_ma_ho_so': 'HS1', 'C': 'AB 1', 'H': 'Nguyễn Văn Giả', 'I': '120000031', 'J': date(1950, 1, 1)}])
+    assert tong['nguoi_thieu'] == 0 and lech == []
+
+
 def test_write_report_structure(tmp_path):
     rows = [
         _dong_bao_cao(),

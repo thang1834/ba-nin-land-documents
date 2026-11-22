@@ -32,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
-from ocr import review  # noqa: E402
+from ocr import review, validate  # noqa: E402
 from ocr.extract import norm_name, strip_accents  # noqa: E402
 
 GCN_FIELDS = ['C', 'D', 'E', 'T', 'U', 'Z', 'AA', 'AE', 'AF']
@@ -77,6 +77,8 @@ def rows_to_chuan(rows):
         if not hs['gcn']:
             hs['gcn'] = {k: _s(r.get(k)) for k in GCN_FIELDS}
         person = {k: _s(r.get(k)) for k in ['I'] + NGUOI_FIELDS}
+        if person['I'] == validate.I_CHET:                      # người kiểm ghi Chết: không phải số, ghép người theo tên
+            person['I'] = ''
         if person['I'] or person['H']:
             if not any(p['I'] == person['I'] and p['H'] == person['H'] for p in hs['nguoi']):
                 hs['nguoi'].append(person)
