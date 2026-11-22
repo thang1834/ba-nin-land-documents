@@ -1,5 +1,5 @@
 """dong_goi/dong_goi.py: chọn file vào gói, phần biến đổi mã (vỏ script, kiểm vỏ) và bản phát hành không có phần quản trị
-(config.BAN_PHAT_HANH: ẩn trang Quản trị kho và câu Hỏi đáp của quản trị, mặc định chế độ kho Drive — trừ gói chế độ máy, config.GOI_CHE_DO_MAY). Không chạy Nuitka."""
+(config.BAN_PHAT_HANH: ẩn trang Quản trị và câu Hỏi đáp của quản trị). Không chạy Nuitka."""
 import ast
 import importlib
 import subprocess
@@ -15,16 +15,14 @@ import dong_goi as dg  # noqa: E402
 
 
 def test_chon_file():
-    ds = ['scripts/config.py', 'scripts/kho/kho.py', 'scripts/kho_thu_song.py', 'ui/api/ung_dung.py', 'tests/test_x.py', 'docs/a.md',
+    ds = ['scripts/config.py', 'scripts/kho/drive_rest.py', 'ui/api/ung_dung.py', 'tests/test_x.py', 'docs/a.md',
           'README.md', 'data/README.md', 'data/templates/word/Mẫu đất ở.docx', 'chay_giao_dien.bat', 'docs/HUONG_DAN_SU_DUNG.md',
-          'dong_goi/dong_goi.py', 'requirements.txt', 'ui/api/routers/quan_tri_kho.py', 'ui/core/quan_tri_kho.py',
-          'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py', 'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py',
+          'dong_goi/dong_goi.py', 'requirements.txt', 'ui/api/routers/quan_tri_dia_ban.py',
           'scripts/kho_dang_nhap.py', 'ui/api/routers/huong_dan.py']
-    # 16/11/2026: phần quản trị (kho, địa bàn) vào gói — chặn theo đăng nhập ở API; HUONG_DAN_SU_DUNG.md, kho_thu_* vẫn không
-    assert dg.chon_file(ds) == ['chay_giao_dien.bat', 'data/templates/word/Mẫu đất ở.docx', 'scripts/config.py', 'scripts/kho/kho.py',
-                                'scripts/kho_chia_se.py', 'scripts/kho_chuyen_len.py', 'scripts/kho_dang_nhap.py', 'scripts/kho_keo_ve.py',
-                                'scripts/kho_nhan_so_huu.py', 'ui/api/routers/huong_dan.py', 'ui/api/routers/quan_tri_kho.py',
-                                'ui/api/ung_dung.py', 'ui/core/quan_tri_kho.py']
+    # 16/11/2026: phần quản trị (địa bàn) vào gói — chặn theo đăng nhập ở API; HUONG_DAN_SU_DUNG.md vẫn không
+    assert dg.chon_file(ds) == ['chay_giao_dien.bat', 'data/templates/word/Mẫu đất ở.docx', 'scripts/config.py', 'scripts/kho/drive_rest.py',
+                                'scripts/kho_dang_nhap.py', 'ui/api/routers/huong_dan.py', 'ui/api/routers/quan_tri_dia_ban.py',
+                                'ui/api/ung_dung.py']
     assert all((ROOT / f).is_file() for f in dg.QUAN_TRI)      # đổi tên file quản trị thì phải sửa QUAN_TRI
 
 
@@ -90,12 +88,12 @@ def _cap_module(tree):
 
 def test_ma_phat_hanh_khong_import_quan_tri_o_cap_module():
     """Gói không có file QUAN_TRI: module phát cho người dùng import / nạp chúng ở cấp module thì hỏng ngay lúc mở. Import trong hàm
-    chỉ phần quản trị gọi thì được (vd kho_ui.quan_tri_tom_tat)."""
+    chỉ phần quản trị gọi thì được."""
     cam = {Path(f).stem for f in dg.QUAN_TRI}
     sai = []
     for p in sorted((ROOT / 'scripts').rglob('*.py')) + sorted((ROOT / 'ui').rglob('*.py')):
         f = p.relative_to(ROOT).as_posix()
-        if f in dg.BO_QUA:
+        if f in dg.QUAN_TRI:
             continue
         for n in _cap_module(ast.parse(p.read_text(encoding='utf-8'))):
             ten = ([a.name for a in n.names] if isinstance(n, ast.Import) else
@@ -106,69 +104,16 @@ def test_ma_phat_hanh_khong_import_quan_tri_o_cap_module():
     assert not sai, sai
 
 
-def test_ban_phat_hanh_mac_dinh_che_do_kho_drive(monkeypatch, tmp_path):
-    import config
-    import kho
-    monkeypatch.delenv(config.KHO_BACKEND_ENV, raising=False)
-    monkeypatch.setattr(config, 'CAU_HINH_FILE', tmp_path / 'khong_co.json')
-    assert (kho.che_do(), kho.nguon_che_do()) == ('local', 'mac_dinh')
-    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    assert (kho.che_do(), kho.nguon_che_do()) == ('drive', 'mac_dinh')
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')
-    assert kho.che_do() == 'local'                              # biến môi trường vẫn đè
-
-
-def test_goi_che_do_may(monkeypatch, tmp_path):
-    """Gói chế độ máy (dong_goi --che-do may, mặc định từ 14/11/2026 — gói kho Drive chặn Tiếp nhận, mã QR điện thoại, Tiến độ, Báo cáo
-    ngày): dòng dấu dong_goi ghi là chữ config tìm, không lẫn dấu ba bản kia; bật thì máy không đặt gì chạy local, biến KHO_BACKEND hay
-    data/cau_hinh.json["kho"] vẫn đè (quản trị chuyển máy đó sang kho Drive được). Mặc định --che-do là may."""
-    import config
-    import kho
-    dau = (config.DAU_CHE_DO_MAY, config.DAU_KHONG_OCR, config.DAU_KHONG_KEM_OCR, config.DAU_CHI_RA_SOAT, config.DAU_CHI_DOI_TEN)
-    assert dg.DAU_CHE_DO_MAY == config.DAU_CHE_DO_MAY and not any(a in b for a in dau for b in dau if a is not b)
-    assert dg.CHE_DO_GOI[0] == 'may' and not config.GOI_CHE_DO_MAY      # cây mã nguồn không có PHIEN_BAN.txt
-    monkeypatch.delenv(config.KHO_BACKEND_ENV, raising=False)
-    monkeypatch.setattr(config, 'CAU_HINH_FILE', tmp_path / 'khong_co.json')
-    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    monkeypatch.setattr(config, 'GOI_CHE_DO_MAY', True)
-    assert (kho.che_do(), kho.nguon_che_do()) == ('local', 'mac_dinh')
-    monkeypatch.setattr(config, 'KHONG_OCR', True)                    # gói không kèm OCR cũng theo dấu chế độ
-    assert kho.che_do() == 'local'
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
-    assert (kho.che_do(), kho.nguon_che_do()) == ('drive', 'bien')    # biến môi trường vẫn đè
-    monkeypatch.delenv(config.KHO_BACKEND_ENV)
-    (tmp_path / 'cau_hinh.json').write_text('{"kho": "drive"}', encoding='utf-8')
-    monkeypatch.setattr(config, 'CAU_HINH_FILE', tmp_path / 'cau_hinh.json')
-    assert (kho.che_do(), kho.nguon_che_do()) == ('drive', 'cau_hinh')
-    hd = dg.huong_dan_goi(dg.TEN_GOC).read_text(encoding='utf-8')      # hướng dẫn gửi kèm viết theo chế độ máy, nhắc bản kho Drive
-    assert config.DAU_CHE_DO_MAY in hd and 'Lưu vào hồ sơ' in hd and 'tường lửa' not in hd
-
-
-def test_ban_phat_hanh_quan_tri_kho_theo_token(monkeypatch):
-    """16/11/2026: gói có phần quản trị cho Gmail quản trị viên (cổng ở api/quyen_quan_tri.py) — kho_ui.la_quan_tri không còn luôn False
-    ở bản phát hành mà theo token tài khoản kho như bản mã nguồn."""
-    import config
-    from core import kho_ui
-    from kho import xac_thuc
-    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': True)
-    assert kho_ui.la_quan_tri() is True
-    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': False)
-    assert kho_ui.la_quan_tri() is False
-
-
 def test_hoi_dap_ban_phat_hanh_an_phan_quan_tri():
     from core import huong_dan as hd
     assert hd.CAU_QUAN_TRI <= {q for _, q, _ in hd.HOI_DAP}      # đổi chữ câu hỏi thì phải sửa CAU_QUAN_TRI
     con = hd.tim_hoi_dap('', quan_tri=False)
     assert not {q for _, q, _ in con} & hd.CAU_QUAN_TRI and len(con) == len(hd.HOI_DAP) - len(hd.CAU_QUAN_TRI)
     md = hd.noi_dung(quan_tri=False)
-    assert 'Máy quản trị — nhóm Kho Drive của trang Quản trị' not in md and 'Nhóm Kho Drive của trang Quản trị là gì' not in md and '## 3b.' in md
     day_du = hd.noi_dung()
-    assert 'Máy quản trị — nhóm Kho Drive của trang Quản trị' in day_du and 'Nhóm Kho Drive của trang Quản trị là gì' in day_du
-    # 13/11/2026: tải / đọc .dgn là mục Bộ bản đồ của trang Quản trị — đoạn "bộ bản đồ trên kho" của mục 3b và ba câu Hỏi đáp về đọc .dgn
+    # 13/11/2026: tải / đọc .dgn là mục Bộ bản đồ của trang Quản trị — câu Hỏi đáp về đọc .dgn
     # chỉ có ở bản của quản trị viên; nhóm Bản đồ của Hỏi đáp vẫn còn câu cho người dùng gói
-    for chi_quan_tri in ('Quản trị viên — bộ bản đồ trên kho', 'Đọc file .dgn bản đồ thế nào?', 'Chép file .dgn thẳng lên Drive'):
+    for chi_quan_tri in ('Đọc file .dgn bản đồ thế nào?', 'Dựng gói ZIP cài cho máy khác ở đâu?'):
         assert chi_quan_tri in day_du and chi_quan_tri not in md, chi_quan_tri
     assert 'Tờ bản đồ tải lên theo phường hay theo tổ dân phố?' in md
 
@@ -376,21 +321,17 @@ Write-Output ("4 " + (Doi-So-Shortcut))
     assert lnk.is_file() and not (startup / 'BaNinLandDocuments.lnk').exists()
 
 
-def test_ban_chi_ra_soat_luon_che_do_may(monkeypatch, tmp_path):
-    """Dòng dấu dong_goi ghi vào PHIEN_BAN.txt là chữ config tìm; bật thì chế độ kho luôn local — kể cả máy còn KHO_BACKEND=drive
-    hay data/cau_hinh.json["kho"] = drive (máy từng cài bản kho Drive)."""
+def test_dong_dau_loai_goi_khop_config_va_may_chu():
+    """Dòng dấu dong_goi ghi vào PHIEN_BAN.txt là chữ config (bản một trang, không kèm OCR) và máy chủ trung tâm (loại gói — chế độ máy)
+    tìm; không dòng nào chứa dòng khác."""
     import config
-    import kho
-    assert dg.DAU_CHI_RA_SOAT == config.DAU_CHI_RA_SOAT
-    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
-    assert kho.che_do() == 'drive'
-    monkeypatch.setattr(config, 'CHI_RA_SOAT', True)
-    assert kho.che_do() == 'local'
-    monkeypatch.delenv(config.KHO_BACKEND_ENV)
-    (tmp_path / 'cau_hinh.json').write_text('{"kho": "drive"}', encoding='utf-8')
-    monkeypatch.setattr(config, 'CAU_HINH_FILE', tmp_path / 'cau_hinh.json')
-    assert kho.che_do() == 'local'
+    sys.path.insert(0, str(ROOT))
+    from trung_tam import goi_ma
+    dau = (dg.DAU_CHE_DO_MAY, config.DAU_KHONG_OCR, config.DAU_KHONG_KEM_OCR, config.DAU_CHI_RA_SOAT, config.DAU_CHI_DOI_TEN)
+    assert dg.DAU_CHE_DO_MAY == goi_ma.DAU_CHE_DO_MAY and not any(a in b for a in dau for b in dau if a is not b)
+    assert dg.DAU_CHI_RA_SOAT == config.DAU_CHI_RA_SOAT and dg.DAU_CHI_DOI_TEN == config.DAU_CHI_DOI_TEN
+    hd = dg.huong_dan_goi(dg.TEN_GOC).read_text(encoding='utf-8')
+    assert 'Lưu vào hồ sơ' in hd and 'tường lửa' not in hd
 
 
 def test_chon_file_chi_doi_ten():
@@ -399,19 +340,6 @@ def test_chon_file_chi_doi_ten():
     ds = ['chay_giao_dien.bat', 'ui/api/routers/doi_ten_gcn.py', 'scripts/doi_ten_gcn.py']
     assert dg.chon_file(ds) == sorted(ds)
     assert dg.TEN_GOC_DOI_TEN not in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT)
-
-
-def test_ban_chi_doi_ten_che_do_may(monkeypatch):
-    """Dòng dấu dong_goi ghi là chữ config tìm; bật thì chế độ kho luôn local."""
-    import config
-    import kho
-    assert dg.DAU_CHI_DOI_TEN == config.DAU_CHI_DOI_TEN and config.DAU_CHI_DOI_TEN != config.DAU_CHI_RA_SOAT
-    assert config.DAU_CHI_DOI_TEN not in config.DAU_CHI_RA_SOAT and config.DAU_CHI_RA_SOAT not in config.DAU_CHI_DOI_TEN
-    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
-    assert kho.che_do() == 'drive'
-    monkeypatch.setattr(config, 'CHI_DOI_TEN', True)
-    assert kho.che_do() == 'local'
 
 
 def test_chay_test_qua_gio_khong_treo_lan_dung(monkeypatch):
@@ -520,8 +448,8 @@ def test_goi_mac_dinh_khong_kem_ocr(monkeypatch):
     monkeypatch.setattr(config, 'KHONG_OCR', True)
     co = trang.ma_trong_ban()
     assert {'doi_ten_gcn', 'quan_tri', 'luong_ocr', 'ra_soat_ocr', 'tiep_nhan', 'nhap_don'} <= set(co)
-    assert [t['ma'] for t in trang.ds_trang(False)] == du
-    assert trang.module_duoc_gan('doi_ten_gcn') and trang.module_duoc_gan('quan_tri_kho') and not trang.module_duoc_gan('quan_tri_dong_goi')
+    assert [t['ma'] for t in trang.ds_trang()] == du
+    assert trang.module_duoc_gan('doi_ten_gcn') and not trang.module_duoc_gan('quan_tri_dong_goi')
     assert commands.buoc_cua('ocr') == (5,) and commands.buoc_cua('excel') == (0, 1)
     monkeypatch.setattr(config, 'KHONG_KEM_OCR', False)                 # gói --khong-ocr cũ (còn trên máy): không có trang Đổi tên
     assert 'doi_ten_gcn' not in trang.ma_trong_ban()

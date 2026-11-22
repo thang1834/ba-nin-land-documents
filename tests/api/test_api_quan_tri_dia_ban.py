@@ -32,7 +32,7 @@ def _hai_dia_ban(cfg, may):
 # ---------------------------------------------------------------- Thêm địa bàn (máy)
 def test_kiem_ten_may(dia_ban_tam, may):
     d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': ' Bắc  Ninh ', 'phuong': 'Cẩm Lý'}).json()
-    assert d['du'] and d['ma'] == 'bac_ninh/cam_ly' and d['nhanh'] == 'may' and d['nut'] == 'Tạo địa bàn' and not d['da_co']
+    assert d['du'] and d['ma'] == 'bac_ninh/cam_ly' and d['nut'] == 'Tạo địa bàn' and not d['da_co']
     assert d['tinh'] == 'Bắc Ninh' and d['chu_thich'] == 'Sẽ tạo địa bàn `bac_ninh/cam_ly`.'
     d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'T', 'phuong': 'P'}).json()
     assert d['da_co'] and d['nut'] == 'Chuyển sang' and d['chu_thich'].startswith('Đã có địa bàn `t/p` — bấm Chuyển sang')
@@ -67,12 +67,6 @@ def test_tao_dia_ban_may(dia_ban_tam, may, dv, kich_ban):
     assert json.loads((goc / 'cam_ly' / 'dia_ban.json').read_text(encoding='utf-8'))['ma_xa'] == '07519'
     r = may.post('/api/quan-tri-dia-ban/tao', json={'tinh': 'T', 'phuong': 'P'})                                          # đã có → chuyển sang
     assert r.status_code == 200 and r.json()['dia_ban'] == 't/p' and len(cfg.liet_ke_dia_ban(cfg.DATA_ROOT)) == 2   # D.21
-
-
-def test_tao_dia_ban_che_do_kho_409(dia_ban_tam, may, dv, monkeypatch):
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-    r = may.post('/api/quan-tri-dia-ban/tao', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'})
-    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may' and not (dia_ban_tam.DATA_ROOT / 'data' / 'bac_ninh').exists()
 
 
 # ---------------------------------------------------------------- Mã xã + dòng phụ
@@ -280,7 +274,7 @@ def test_tong_quan_va_cat_dia_ban(dia_ban_tam, may, may_khac, dv, kich_ban, monk
     cfg.luu_ma_xa('01234')
     cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
     d = may.get(f'{URL}/tong-quan').json()
-    assert [x['ma'] for x in d['ds']] == ['bac_ninh/cam_ly', 't/p'] and d['loi'] == '' and d['tren_kho'] is False
+    assert [x['ma'] for x in d['ds']] == ['bac_ninh/cam_ly', 't/p']
     tp = d['ds'][1]
     assert {k: tp[k] for k in ('so_thon', 'so_ho_so', 'so_phien', 'ma_xa', 'da_lam', 'quy_doi_to', 'dia_chi_2_cap', 'tren_may')} == {
         'so_thon': 2, 'so_ho_so': 2, 'so_phien': 1, 'ma_xa': '01234', 'da_lam': '', 'quy_doi_to': False, 'dia_chi_2_cap': False, 'tren_may': True}
@@ -303,8 +297,6 @@ def test_tong_quan_va_cat_dia_ban(dia_ban_tam, may, may_khac, dv, kich_ban, monk
     assert may.get(f'{URL}/tong-quan').json()['ds'] == []
     assert may.post(f'{URL}/tao', json={'tinh': 'T', 'phuong': 'P'}).json()['dia_ban'] == 't/p'     # tạo lại cùng tên: thư mục mới, bản cất còn
     assert len(list((goc / '_cu_' / 't').glob('p_*'))) == 1
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-    assert may.post(f'{URL}/cat', json={'dia_ban': 't/p'}).json()['ma'] == 'chi_che_do_may' and (goc / 't' / 'p').is_dir()
 
 
 def test_ten_quy_doi_to_dia_chi_2_cap(dia_ban_tam, may, may_khac, dv, kich_ban):

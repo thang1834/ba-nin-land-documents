@@ -1,5 +1,5 @@
 // Nguồn dữ liệu của trang Rà soát OCR (15/11/2026): cùng một trang, bảng nằm ở MÁY NÀY (máy chủ giao diện trên máy —
-// ui/api/routers/ra_soat_ocr.py, kể cả chế độ kho Drive) hoặc ở MÁY CHỦ TRUNG TÂM (trung_tam/routers/ra_soat.py + ra_soat_anh.py,
+// ui/api/routers/ra_soat_ocr.py) hoặc ở MÁY CHỦ TRUNG TÂM (trung_tam/routers/ra_soat.py + ra_soat_anh.py,
 // docs/may-chu-trung-tam.md mục 5d). Hai nguồn trả cùng một dạng cho trang; khác nhau ở chỗ:
 // - máy chủ trung tâm khóa THEO DÒNG (mỗi dòng mang `id` + `phien_ban`): hai người cùng sửa một dòng thì người sau nhận 409
 //   `du_lieu_doi`, trang đọc lại bảng và giữ các ô người đó đã gõ; hai người sửa hai dòng khác nhau không vướng nhau;

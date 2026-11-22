@@ -1,6 +1,5 @@
 """Bộ chạy Bước 5 trên máy chủ trung tâm: dựng một VÙNG TẠM có đúng cây data/ mà scripts/5_export_ocr_report.py đọc — từ CSDL — rồi
-chạy script đó KHÔNG ĐỔI (GTDD_DATA_ROOT trỏ vào vùng tạm), cất báo cáo vào kho tệp. Cùng cách với bộ chạy kho Drive
-(scripts/chay_tren_kho.py + kho/ke_hoach.py), chỉ khác nguồn kéo: CSDL thay cho Drive. Nhờ vậy báo cáo trên máy chủ ra đúng như bản
+chạy script đó KHÔNG ĐỔI (GTDD_DATA_ROOT trỏ vào vùng tạm), cất báo cáo vào kho tệp. Nhờ vậy báo cáo trên máy chủ ra đúng như bản
 Windows: mọi quy tắc (ghép bảng rà soát, đạt chuẩn C/D/I/J, quy đổi tờ, danh sách đã làm, sổ bàn giao, DoiChieu, kiểm công thức bằng
 LibreOffice) vẫn là mã của Bước 5.
 

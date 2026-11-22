@@ -25,7 +25,7 @@ hai nơi khớp nhau. Mỗi lệnh ghi khóa dòng địa bàn (FOR UPDATE): hai
 báo ít người sửa, không dùng phien_ban từng dòng như tuyến /dia-ban, /thon của app.
 
 Khác bản trên máy: Cất địa bàn là cất mềm (cột dia_ban.cat_luc — 18/11/2026; máy dời thư mục sang data/_cu_/), tạo lại xã cùng tên thì
-đưa lại; không tạo trên kho Drive / gửi yêu cầu; số hồ sơ quét đếm
+đưa lại; số hồ sơ quét đếm
 theo bảng ho_so_quet (thư mục <Mã>/ của từng đơn vị), số phiên theo phien_ocr; gợi ý tên thôn = đơn vị đã có hồ sơ quét."""
 
 import json
@@ -226,7 +226,7 @@ def tong_quan(ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
         for x in xa:
             x['cap_tinh'] = x['cap_tinh'] or cap
         ds_tinh.append({'ma': m, 'ten': (r.ten if r else '') or (xa[0]['ten_tinh'] if xa else cfg.TEN_TINH_CHUAN.get(m, m)), 'cap': cap, 'rieng': bool(r)})
-    return {'ds': out, 'tinh': ds_tinh, 'loi': '', 'tren_kho': False}
+    return {'ds': out, 'tinh': ds_tinh}
 
 
 class Cat(BaseModel):
@@ -383,7 +383,7 @@ def kiem(than: TenDiaBan, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
                f'Đã có địa bàn `{k["ma"]}` trên máy chủ — chuyển sang địa bàn này.' if k['da_co'] else
                f'Mã địa bàn sẽ tạo: `{k["ma"]}`. Tạo xong thì cấp quyền cho từng người ở mục Người dùng.')
     nut = 'Đưa lại' if k['da_cat'] else 'Chuyển sang' if k['da_co'] else 'Tạo địa bàn'
-    return {**k, 'nhanh': 'may', 'chu_thich': cau, 'nut': nut, 'ghi_de': []}
+    return {**k, 'chu_thich': cau, 'nut': nut, 'ghi_de': []}
 
 
 @router.post('/tao')

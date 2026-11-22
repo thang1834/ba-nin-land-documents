@@ -21,5 +21,5 @@ def doc_ban_do(dv: DichVu = Depends(dich_vu)):
             or datetime.now() - r.ended_at > timedelta(minutes=30)):
         return {'co': False}
     from core import ban_do as BD
-    cau, muc = BD.tom_tat_ket_qua(BD.ket_qua_doc(r.tail(5000)), r.returncode, kho=dv.kho.tren_kho())
+    cau, muc = BD.tom_tat_ket_qua(BD.ket_qua_doc(r.tail(5000)), r.returncode)
     return {'co': True, 'so_viec_xong': r.finished_count(), 'cau': cau, 'muc': 'success' if muc == 'success' else 'warning'}

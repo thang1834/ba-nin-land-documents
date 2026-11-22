@@ -6,7 +6,7 @@ Bọc ĐÚNG MỘT JobRunner (ui/core/runner.py, get_runner()) — mỗi lúc m�
   con (test API không bao giờ chạy script trên data/ thật — 02 D.23); trạng thái KHÔNG lộ argv, đường dẫn log, mã thoát, pid
   (02 D.75), nhưng kèm dữ liệu việc (loại, địa bàn, phiên, đơn vị, bộ…) và đường dẫn kết quả do máy chủ giữ;
 - "xong" tính khi luồng đọc log của runner kết thúc (đủ dòng cuối), không chỉ khi tiến trình thoát (10-tong-hop T21);
-- dừng rẽ theo loại việc: trang đăng ký móc dừng (Đọc bản đồ tắt MicroStation, kho đang đẩy thì không dừng…), mặc định runner.stop().
+- dừng rẽ theo loại việc: trang đăng ký móc dừng (Đọc bản đồ tắt MicroStation…), mặc định runner.stop().
 """
 
 import secrets
@@ -77,7 +77,7 @@ class JobService:
 
     # ---- đăng ký của trang
     def dang_ky_dung(self, loai, ham):
-        """Trang có việc cần dừng đặc biệt (Đọc bản đồ: tắt MicroStation theo PID, bỏ raw dở; kho đang đẩy: từ chối) gọi khi import."""
+        """Trang có việc cần dừng đặc biệt (Đọc bản đồ: tắt MicroStation theo PID, bỏ raw dở) gọi khi import."""
         self._moc_dung[loai] = ham
 
     # ---- trạng thái
@@ -120,17 +120,14 @@ class JobService:
             'loai': v.get('loai', ''), 'du_lieu': dict(v.get('du_lieu') or {}), 'tong_dong': tong, 'may_chu': r.ma_may_chu,
         }
         out['dau_vet'] = f'{out["ma_viec"]}|{tong}|{out["so_viec_xong"]}|{int(dang)}'
-        # (luồng, bước, đơn vị OCR) của việc đọc từ argv (đúng cả việc do trang Tiếp nhận / tab khác bấm, cả khi bọc bộ chạy kho) — trang
+        # (luồng, bước, đơn vị OCR) của việc đọc từ argv (đúng cả việc do trang Tiếp nhận / tab khác bấm) — trang
         # Chạy bước nhận việc của luồng mình, khóa 📎 của đơn vị đang OCR; không lộ argv (02 D.75)
         vt = commands.viec_thuoc(s)
         out['buoc'] = ({'luong': vt[0], 'so': vt[1], 'don_vi': commands.don_vi_cua_viec({**s, 'running': dang})}
                        if vt is not None else None)
         if dang:
             giay = (datetime.now() - r.started_at).total_seconds() if r.started_at else None
-            qua_kho = bool(v.get('du_lieu', {}).get('qua_kho')) or tien_trinh.mo_goi_kho(list(s.get('argv') or [])) != list(s.get('argv') or [])
-            td = tien_trinh.doc_tien_do(dong_ds[-400:], giay_troi=giay, kho=qua_kho)
-            td['thanh_pha'] = tien_trinh.thanh_pha_kho(td['pha_kho']) if td['pha_kho'] else ''     # ✓ Kéo về → ● Chạy → ○ Đẩy lên → ○ Kiểm
-            out['tien_do'] = td
+            out['tien_do'] = tien_trinh.doc_tien_do(dong_ds[-400:], giay_troi=giay)
         if ket_qua in ('loi', 'dung'):
             from core import thong_bao
             out['dong_loi'] = [c for c in (thong_bao.dong_log(x) for x in tien_trinh.tom_tat_log(dong_ds)['loi']) if c]

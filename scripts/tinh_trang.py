@@ -4,24 +4,17 @@ Tổng hợp tình trạng toàn trình: bước nào đã chạy, số liệu c
 Chỉ đọc các kết quả đã có trong data/<địa bàn>/dot/<mã phiên>/ và đếm file đầu vào; không OCR, không gọi dịch vụ ngoài,
 không sửa gì. In ra màn hình và ghi data/_he_thong/tinh_trang/TINH_TRANG_<ngày_giờ>.md để gửi cho tổ.
 
-Chế độ kho Drive (KHO_BACKEND=drive): đọc thẳng cây của địa bàn trên kho bằng Gmail đang đăng nhập (NguonKho — mỗi thư mục liệt
-kê một lần, JSON đọc vào bộ nhớ, bảng Google Sheet đọc giá trị qua API; không cần cây trên máy), báo cáo ghi lên kho
-_he_thong/tinh_trang/; --dung-lai-chi-muc dựng lại bảng TRANG_THAI của địa bàn (kho/trang_thai.py) từ chính dữ liệu đó.
-
 Cách chạy:
   python -X utf8 scripts/tinh_trang.py            # toàn bộ
   python -X utf8 scripts/tinh_trang.py --khong-ghi  # chỉ in, không ghi file
-  python -X utf8 scripts/tinh_trang.py --dung-lai-chi-muc   # (kho) dựng lại bảng TRANG_THAI
 """
 
 import argparse
 import collections
-import io
 import re
 import json
 import sys
 from datetime import datetime
-from fnmatch import fnmatch
 from pathlib import Path
 
 import openpyxl
@@ -47,8 +40,7 @@ def _load_json(p):
 
 
 def _luoi(rows):
-    """Dòng giá trị (dòng đầu là tiêu đề) → (tiêu đề, list dict theo tiêu đề), bỏ dòng trống. Tiêu đề và ô chuỗi về NFC (biên đọc
-    chung cho xlsx trên máy lẫn Sheet trên kho)."""
+    """Dòng giá trị (dòng đầu là tiêu đề) → (tiêu đề, list dict theo tiêu đề), bỏ dòng trống. Tiêu đề và ô chuỗi về NFC."""
     if not rows:
         return [], []
     hdr = [config.nfc(h) for h in rows[0]]
@@ -56,8 +48,7 @@ def _luoi(rows):
 
 
 def _sheet_rows(path, sheet, header_row=1):
-    """Đọc một sheet thành list dict theo header (chỉ giá trị), bỏ dòng trống. sheet None: sheet đầu tiên. path: đường dẫn hoặc
-    file-like (bản tải từ kho vào bộ nhớ)."""
+    """Đọc một sheet thành list dict theo header (chỉ giá trị), bỏ dòng trống. sheet None: sheet đầu tiên."""
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
         sheet = sheet or wb.sheetnames[0]
@@ -73,11 +64,9 @@ def _blank(v):
 
 
 # ----------------------------------------------------------------------------
-# Nguồn đọc: cây data/ trên máy hoặc cây trên kho Drive — các bước dưới chỉ gọi qua đây. Đường dẫn luôn là Path trong cây data/
-# (config.duong_dan / thu_muc_dot); NguonKho đổi sang đường dẫn logic trên kho.
+# Nguồn đọc: cây data/ trên máy — các bước dưới chỉ gọi qua đây. Đường dẫn luôn là Path trong cây data/ (config.duong_dan / thu_muc_dot).
 # ----------------------------------------------------------------------------
 class NguonMay:
-    tren_kho = False
 
     def co(self, p):
         return Path(p).exists()
@@ -86,7 +75,7 @@ class NguonMay:
         return sorted((d.name for d in Path(p).iterdir() if d.is_dir()), key=str.casefold) if p and Path(p).exists() else []
 
     def tep(self, p, mau, chi_file=False):
-        """File trong p khớp mẫu glob (không đệ quy). chi_file: bỏ bảng Google Sheet (trên máy không có)."""
+        """File trong p khớp mẫu glob (không đệ quy)."""
         return [x for x in Path(p).glob(mau) if x.is_file()] if Path(p).exists() else []
 
     def dem(self, p, duoi):
@@ -116,114 +105,6 @@ class NguonMay:
 
     def dia_ban_co(self, root):
         return config.liet_ke_dia_ban(root)
-
-    def tien_do_ocr(self, ma_dot):
-        return None
-
-
-class NguonKho:
-    """Cây của địa bàn trên kho Drive: mỗi thư mục liệt kê một lần trong lượt, file nhỏ (JSON, .md) đọc vào bộ nhớ, bảng là Google
-    Sheet thì đọc giá trị qua Sheets API (file xlsx thì tải vào bộ nhớ đọc bằng openpyxl), không ghi gì ra máy."""
-    tren_kho = True
-
-    def __init__(self, k, b, root, dia_ban):
-        self.k, self.b, self.data, self.dia_ban = k, b, Path(root) / 'data', dia_ban
-        self._ds, self._cay = {}, {}
-
-    def _logic(self, p):
-        from kho import dinh_danh as dd
-        return dd.chuan_duong_dan(Path(p).relative_to(self.data).as_posix())
-
-    def _con(self, logic):
-        """{tên: TepKho} con của thư mục logic (nhớ trong lượt)."""
-        from kho import dinh_danh as dd
-        if logic not in self._ds:
-            self._ds[logic] = {dd.ten(x.duong_dan): x for x in self.k.liet_ke(logic)}
-        return self._ds[logic]
-
-    def _tep(self, p):
-        from kho import dinh_danh as dd
-        lg = self._logic(p)
-        return self._con(dd.cha(lg)).get(dd.ten(lg))
-
-    def co(self, p):
-        return self._tep(p) is not None
-
-    def thu_muc_con(self, p):
-        from kho import dinh_danh as dd
-        return sorted((t for t, x in self._con(self._logic(p)).items() if x.kieu == dd.THU_MUC), key=str.casefold) if p else []
-
-    def tep(self, p, mau, chi_file=False):
-        from kho import dinh_danh as dd
-        return [Path(p) / t for t, x in self._con(self._logic(p)).items()
-                if fnmatch(t, mau) and x.kieu != dd.THU_MUC and (not chi_file or x.kieu == dd.NHI_PHAN)]
-
-    def dem(self, p, duoi):
-        from kho import dinh_danh as dd
-        lg = self._logic(p)
-        if lg not in self._cay:
-            self._cay[lg] = [x for x in self.k.liet_ke(lg, de_quy=True) if x.kieu != dd.THU_MUC]
-        return sum(1 for x in self._cay[lg] if x.duong_dan.lower().endswith(duoi))
-
-    def _bytes(self, p):
-        from kho import dinh_danh as dd
-        from kho.loi import KhoLoi
-        t = self._tep(p)
-        if t is None or t.kieu != dd.NHI_PHAN:
-            return None
-        try:
-            return self.k.dr.doc_noi_dung(t.id)
-        except KhoLoi:
-            return None
-
-    def json(self, p):
-        b = self._bytes(p)
-        try:
-            return json.loads(b) if b is not None else None
-        except ValueError:
-            return None
-
-    def chu(self, p):
-        b = self._bytes(p)
-        return b.decode('utf-8', 'replace') if b is not None else None
-
-    def moc(self, p):
-        t = self._tep(p)
-        return datetime.fromisoformat(t.sua_luc.replace('Z', '+00:00')).astimezone().replace(tzinfo=None) if t else datetime.min
-
-    def luc(self, p):
-        return self.moc(p).strftime('%d/%m/%Y %H:%M') if self._tep(p) else '?'
-
-    def bang(self, p, sheet):
-        from kho import dinh_danh as dd
-        from kho.loi import KhoLoi
-        t = self._tep(p)
-        if t is None:
-            return [], []
-        if t.kieu != dd.SHEET:
-            b = self._bytes(p)
-            return _sheet_rows(io.BytesIO(b), sheet) if b else ([], [])
-        try:
-            if sheet is None:
-                sheet = self.b.sr.sheets_lay(t.id, fields='sheets.properties.title')['sheets'][0]['properties']['title']
-            return _luoi(self.b.sr.sheets_doc(t.id, ["'" + sheet.replace("'", "''") + "'"])[0])
-        except KhoLoi:                                     # không có tab đó
-            return [], []
-
-    def chi_dan(self, p):
-        return Path(p).name                                # trên kho: --ra-soat nhận tên bảng của phiên
-
-    def mo_ta(self, root):
-        return f'Kho Drive (Gmail `{self.k.ai.email}`)'
-
-    def dia_ban_co(self, root):
-        return [t.duong_dan for t in self.k.liet_ke_dia_ban()]
-
-    def tien_do_ocr(self, ma_dot):
-        """Phiên nhiều máy chưa tổng hợp: (hồ sơ đã có dấu hoàn tất, số hồ sơ) — kho/dieu_phoi.tom_tat; còn lại None."""
-        from kho import dieu_phoi
-        tt = dieu_phoi.tom_tat(self.k, dieu_phoi.Phien(self.dia_ban, ma_dot))
-        return (tt['ho_so_xong'], tt['so_ho_so']) if tt['tiep_nhan'] and tt['tong_ket'] is None and tt['ho_so_xong'] else None
 
 
 MAY = NguonMay()
@@ -287,7 +168,7 @@ def stage4(dd, ng=MAY):
         tk = ng.json(d / 'tong_ket.json')
         sheets = sorted((x for x in ng.tep(d, '*.xlsx') if config.la_bang_ra_soat(x.name)), key=ng.moc)
         item = {'batch_id': d.name, 'dang_chay': tk is None, 'tong_ket': tk or {}, 'ra_soat': sheets[-1] if sheets else None,
-                'luc': ng.luc(d / 'tong_ket.json') if tk else ng.luc(d), 'tien_do': None if tk else ng.tien_do_ocr(d.name)}
+                'luc': ng.luc(d / 'tong_ket.json') if tk else ng.luc(d)}
         if sheets:
             hdr, rows = ng.bang(sheets[-1], 'Rà soát')
             item['dong'] = len(rows)
@@ -310,7 +191,7 @@ def stage5(dd, ng=MAY):
     out = []
     for ma_dot, td in _cac_dot(dd, ng):
         d = td['BAO_CAO']
-        files = sorted(ng.tep(d, '*.xlsx', chi_file=True), key=ng.moc)       # trên kho: bỏ bản Google Sheet <tên>_xem
+        files = sorted(ng.tep(d, '*.xlsx', chi_file=True), key=ng.moc)
         if not files:
             continue
         k = (ng.json(td['LOG'] / f'{files[-1].stem}_kiem.json')          # file kiểm của đúng báo cáo mới nhất
@@ -324,9 +205,8 @@ def stage5(dd, ng=MAY):
 # ----------------------------------------------------------------------------
 # Dựng báo cáo
 # ----------------------------------------------------------------------------
-def build(root, dia_ban=None, ng=MAY, ket_qua=None):
-    """Báo cáo Markdown cho một địa bàn (mặc định: địa bàn trong data/cau_hinh.json của root). ng: NguonMay (data/ dưới root) hoặc
-    NguonKho (cây trên kho Drive). ket_qua: dict nhận lại số liệu từng bước (dd, s1…s5) cho --dung-lai-chi-muc."""
+def build(root, dia_ban=None, ng=MAY):
+    """Báo cáo Markdown cho một địa bàn (mặc định: địa bàn trong data/cau_hinh.json của root). ng: NguonMay (data/ dưới root)."""
     root = Path(root)
     dia_ban = dia_ban or config.chon_dia_ban(root)
     L = []
@@ -341,12 +221,7 @@ def build(root, dia_ban=None, ng=MAY, ket_qua=None):
     dd = config.duong_dan(root, dia_ban)
     inp = inputs(dd, ng)
     s1, s2, s4, s5 = stage1(dd, ng), stage2(dd, ng), stage4(dd, ng), stage5(dd, ng)
-    if ket_qua is not None:
-        ket_qua.update(dd=dd, s1=s1, s4=s4, s5=s5)
-    add(f'{ng.mo_ta(root)} — địa bàn `{dia_ban}`' + ('' if ng.tren_kho else f' (`{dd["DIA_BAN_DIR"].relative_to(root)}`)'))
-    if ng.tren_kho:
-        add('_Chế độ kho Drive: chạy các lệnh gợi ý dưới qua giao diện hoặc `python -X utf8 scripts/chay_tren_kho.py --buoc <N> '
-            '--dot <mã phiên> -- <script> <tham số>` (file trong địa bàn viết `kho:<đường dẫn>`)._')
+    add(f'{ng.mo_ta(root)} — địa bàn `{dia_ban}` (`{dd["DIA_BAN_DIR"].relative_to(root)}`)')
     add('')
     add('## Đầu vào')
     add(f'- Excel trong `dau_vao/excel`: {len(inp["excel"])} file' + (' — ' + ', '.join(inp['excel']) if inp['excel'] else ' — **chưa có**'))
@@ -393,8 +268,7 @@ def build(root, dia_ban=None, ng=MAY, ket_qua=None):
         for b in s4:
             tk = b['tong_ket']
             if b['dang_chay']:
-                ocr = (f'đang OCR nhiều máy: {b["tien_do"][0]}/{b["tien_do"][1]} hồ sơ xong (chưa tổng hợp)' if b.get('tien_do')
-                       else 'đang chạy / dở dang (chưa có tong_ket.json)')
+                ocr = 'đang chạy / dở dang (chưa có tong_ket.json)'
             else:
                 ocr = (f'{tk.get("ho_so")} hồ sơ, {tk.get("trang_ok")} trang LLM'
                        + (f' (Tesseract {tk.get("trang_tesseract")})' if tk.get('trang_tesseract') else '')
@@ -448,10 +322,6 @@ def next_ocr(inp, s4, s5, ng=MAY):
     rep = {r['batch_id']: r for r in s5}
     todo = []
     for b in s4:
-        if b['dang_chay'] and b.get('tien_do'):
-            todo.append(f'`{b["batch_id"]}`: đang OCR nhiều máy ({b["tien_do"][0]}/{b["tien_do"][1]} hồ sơ xong) — thêm máy Bước 4 '
-                        '`--tham-gia` hoặc chờ; máy xong cuối tự tổng hợp (hoặc Bước 4 `--che-do tong-hop`).')
-            continue
         if b['dang_chay']:
             todo.append(f'`{b["batch_id"]}`: Bước 4 chưa xong (chờ chạy xong hoặc chạy lại với mã phiên mới).')
             continue
@@ -471,71 +341,17 @@ def next_ocr(inp, s4, s5, ng=MAY):
     return ' '.join(todo)
 
 
-def chi_muc(ng, kq):
-    """Dòng bảng TRANG_THAI dựng lại từ số liệu từng bước của build (--dung-lai-chi-muc): {mã phiên: {cột: giá trị}}. Bước 4 lấy
-    đúng như bộ chạy ghi (kho/dieu_phoi.tom_tat). Bước 2 (sổ theo dõi chung của địa bàn) không gắn được với một phiên → giữ nguyên."""
-    from kho import dieu_phoi, trang_thai
-
-    def gio(luc):                                          # 'dd/mm/YYYY HH:MM' → 'dd/mm HH:MM' như bộ chạy ghi
-        return f'{luc[:5]} {luc[11:]}' if luc and len(luc) >= 16 else luc or ''
-    out = collections.defaultdict(dict)
-    for r in kq['s1']:
-        out[r['run_id']][trang_thai.COT_BUOC[1]] = f'xong {gio(r["luc"])}'
-    for b in kq['s4']:
-        chu, so = trang_thai.buoc4(dieu_phoi.tom_tat(ng.k, dieu_phoi.Phien(ng.dia_ban, b['batch_id'])))
-        out[b['batch_id']].update(so)
-        out[b['batch_id']][trang_thai.COT_BUOC[4]] = f'{chu or "chưa có kết quả"} {gio(b["luc"])}'
-    for r in kq['s5']:
-        dat = 'đạt' if r['dat'] else 'chưa đạt' if r['dat'] is False else 'đã xuất'
-        out[r['batch_id']][trang_thai.COT_BUOC[5]] = f'{dat} {gio(r["luc"])}'
-    return dict(out)
-
-
 def main():
     parser = argparse.ArgumentParser(description='Tổng hợp tình trạng toàn trình')
     parser.add_argument('--khong-ghi', action='store_true', help='Chỉ in, không ghi file')
     parser.add_argument('--root', default=None, help='Thư mục dự án khác (mặc định thư mục chứa scripts/)')
-    parser.add_argument('--dung-lai-chi-muc', action='store_true',
-                        help='Chế độ kho Drive: dựng lại bảng TRANG_THAI của địa bàn (mỗi phiên một dòng) từ dữ liệu trên kho')
     config.them_tham_so_dia_ban(parser)
     args = parser.parse_args()
     root = Path(args.root).resolve() if args.root else config.PROJECT_ROOT
-    import kho
-    from kho.loi import KhoLoi
-    ng = MAY
-    if kho.che_do() == 'drive':                            # đọc thẳng trên kho, cây data/ trên máy không có gì
-        try:
-            k, b = kho.mo_kho_bang('nguoi', 'tinh_trang')
-        except KhoLoi as e:
-            raise SystemExit(f'✗ Kho Drive: {e}') from None
-        ng = NguonKho(k, b, root, args.dia_ban or config.chon_dia_ban(root))
-    elif args.dung_lai_chi_muc:
-        raise SystemExit('✗ --dung-lai-chi-muc chỉ dùng ở chế độ kho Drive (KHO_BACKEND=drive)')
-    kq = {}
-    try:
-        truoc = None
-        if args.dung_lai_chi_muc and ng.tren_kho:
-            from kho import trang_thai
-            truoc = trang_thai.doc(ng.k, ng.b, ng.dia_ban)      # bảng lúc bắt đầu dựng: ô bộ chạy ghi sau đó không bị ảnh chụp đè
-        text = build(root, args.dia_ban, ng, kq)
-        print(text)
-        if args.dung_lai_chi_muc and kq:
-            from kho import trang_thai
-            dong = chi_muc(ng, kq)
-            moi_hon = trang_thai.ghi(ng.k, ng.b, ng.dia_ban, dong, truoc=truoc).xung_dot if dong else []
-            print(f'\n📋 Đã dựng lại bảng TRANG_THAI của {ng.dia_ban}: {len(dong)} phiên')
-            if moi_hon:
-                print(f'⚠ Giữ {len(moi_hon)} ô bộ chạy vừa ghi trong lúc dựng (mới hơn ảnh chụp): '
-                      + ', '.join(sorted({f'{x["khoa"]} {x["cot"]}' for x in moi_hon})[:5]))
-        if not args.khong_ghi and ng.tren_kho:
-            t = ng.k.ghi_bytes(f'_he_thong/tinh_trang/TINH_TRANG_{datetime.now().strftime("%Y-%m-%d_%H%M")}.md', text.encode('utf-8'))
-            print(f'\n📄 Đã ghi lên kho: {t.duong_dan}')
-        if ng.tren_kho:
-            from kho import so_huu
-            so_huu.de_nghi_cua_toi(ng.k)                    # báo cáo / bảng vừa tạo về tài khoản kho
-    except KhoLoi as e:
-        raise SystemExit(f'✗ Kho Drive: {e}') from None
-    if not args.khong_ghi and not ng.tren_kho:
+    config.chan_kho_drive_da_go()
+    text = build(root, args.dia_ban)
+    print(text)
+    if not args.khong_ghi:
         out = config.duong_dan(root)['HE_THONG_TINH_TRANG'] / f'TINH_TRANG_{datetime.now().strftime("%Y-%m-%d_%H%M")}.md'
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text, encoding='utf-8')

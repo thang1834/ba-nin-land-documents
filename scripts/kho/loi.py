@@ -1,4 +1,4 @@
-"""Lỗi của kho Drive — thông báo bằng tiếng Việt để giao diện/script in thẳng cho người vận hành."""
+"""Lỗi khi gọi Google Drive (drive_rest, xac_thuc) — thông báo bằng tiếng Việt để in thẳng cho người vận hành."""
 
 
 class KhoLoi(Exception):
@@ -14,27 +14,15 @@ class KhoKhongCoQuyen(KhoLoi):
 
 
 class KhoHetDungLuong(KhoLoi):
-    """Drive báo hết dung lượng (storageQuotaExceeded) — của người tạo file, không phải của kho."""
+    """Drive báo hết dung lượng (storageQuotaExceeded) — của người tạo file."""
 
 
 class KhoMatKetNoi(KhoLoi):
     """Mất mạng / Drive quá tải sau khi đã thử lại đủ số lần."""
 
 
-class KhoKhongCo(KhoLoi):
-    """Đường dẫn logic không có trong kho (chưa tạo, đã vào thùng rác, hoặc chưa được chia sẻ)."""
-
-
-class KhoXungDot(KhoLoi):
-    """File trên Drive đã đổi so với lúc đọc (người/máy khác ghi xen giữa)."""
-
-
 class KhoLechSha(KhoLoi):
     """Nội dung tải về lệch sha256 bên gọi mong đợi (hỏng trên đường, hoặc file vừa bị thay nội dung sau lúc đọc / liệt kê)."""
-
-
-class KhoDangGiu(KhoLoi):
-    """Khóa thuê đang có người/máy khác giữ (kho/khoa.GiuKhoa) — chờ họ xong hoặc khóa hết hạn."""
 
 
 class KhoLoiHttp(KhoLoi):

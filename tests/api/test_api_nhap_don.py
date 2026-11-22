@@ -175,8 +175,8 @@ def test_du_lieu_sai_422(co_thon, may):
     assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
 
 
-def test_ngu_canh_lech_409_va_cong(co_thon, may, may_khac, dv, monkeypatch):
-    """ND-04: tab đang hiện địa bàn cũ không xem trước / tải được đơn — 409 ngu_canh_doi (SPA đặt lại các ô và báo). C-05, C-06."""
+def test_ngu_canh_lech_409_va_cong(co_thon, may, may_khac):
+    """ND-04: tab đang hiện địa bàn cũ không xem trước / tải được đơn — 409 ngu_canh_doi (SPA đặt lại các ô và báo). C-05."""
     co_thon.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=co_thon.DATA_ROOT)
     may.put('/api/dia-ban/dang-chon', json={'dia_ban': 'bac_ninh/cam_ly'})
     for u in ('xem-truoc', 'word'):
@@ -187,11 +187,6 @@ def test_ngu_canh_lech_409_va_cong(co_thon, may, may_khac, dv, monkeypatch):
     co_thon.dat_dia_ban(None, root=co_thon.DATA_ROOT, root_mau=co_thon.MAU_ROOT)
     r = may.c.get(f'{URL}/mac-dinh')
     assert r.status_code == 409 and r.json()['ma'] == 'chua_co_dia_ban'                                           # C-05: không 500
-    co_thon.dat_dia_ban('t/p', root=co_thon.DATA_ROOT, root_mau=co_thon.MAU_ROOT)
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-    monkeypatch.setattr(dv.kho, 'trang_thai', lambda: {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False})
-    r = may.c.get(f'{URL}/mac-dinh')
-    assert r.status_code == 401 and r.json()['ma'] == 'chua_dang_nhap_kho'                                          # C-06
 
 
 def test_dang_chay_viec_van_dung_duoc(co_thon, may, dv, kich_ban):
@@ -297,17 +292,10 @@ def test_chua_doc_duoc_cccd(co_thon, may):
     assert may.get(f'{URL}/dien-thoai/phien', params={'id': a}).json()['chua_doc']
 
 
-def test_dien_thoai_chi_che_do_may(co_thon, may, dv, monkeypatch):
-    """Chế độ kho: Lưu vào hồ sơ → 409 chi_che_do_may trước cổng kho (không chạm Drive). Phiên đơn + ảnh của nó dùng được cả chế
-    độ kho (16/11/2026 — Nơi làm = Máy chủ trung tâm nạp ảnh điện thoại gửi máy chủ vào phiên): xem trước có chữ ký của phiên."""
+def test_anh_phien_don_dung_khi_xem_truoc(co_thon, may, dv):
+    """Phiên đơn + ảnh của nó: xem trước có chữ ký của phiên."""
     a = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
     _gui(_kho_don(co_thon), a, 'chu_ky')
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-    monkeypatch.setattr(dv.kho, 'trang_thai', lambda: {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False})
-    for phuong, u, than in (('post', 'luu-ho-so/kiem', _don()), ('post', 'luu-ho-so', _don())):
-        kw = {'json': than} if than is not None else {}
-        r = getattr(may, phuong)(f'{URL}/{u}', **kw)
-        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may', (u, r.json())
     from api.routers import nhap_don as R
     assert set(R.anh_don(dv, R.Don(**_don(), don_id=a))) == {'chu_ky'}
 
@@ -609,8 +597,7 @@ def test_luu_khong_anh_roi_bo_sung_cccd(du_luu, may, pdf_gia):
 
 def test_mo_thu_muc_ho_so_va_cac_don(du_luu, may, dv, pdf_gia, monkeypatch):
     """📂 Mở thư mục (chế độ máy): thân có `don` → thư mục hồ sơ đã lưu của đơn đang nhập (mã theo tờ / thửa, tìm ở mọi thôn), chưa lưu
-    → 404, chưa đủ tờ / thửa → 422; thân trống → dau_vao/bieu_mau_da_ky/ (các đơn đã lưu, để gửi in), chưa lưu đơn nào → 404; chế độ
-    kho → 409. Không ghi gì."""
+    → 404, chưa đủ tờ / thửa → 422; thân trống → dau_vao/bieu_mau_da_ky/ (các đơn đã lưu, để gửi in), chưa lưu đơn nào → 404. Không ghi gì."""
     from core import paths
     mo = []
     monkeypatch.setattr(paths, 'mo_thu_muc', mo.append)
@@ -630,10 +617,6 @@ def test_mo_thu_muc_ho_so_va_cac_don(du_luu, may, dv, pdf_gia, monkeypatch):
     r = may.post(f'{URL}/mo-thu-muc', json={})
     assert r.status_code == 200 and mo[-1] == goc and r.json()['cau'].startswith('Đã mở thư mục các đơn đã lưu')
     assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-    monkeypatch.setattr(dv.kho, 'trang_thai', lambda: {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False})
-    r = may.post(f'{URL}/mo-thu-muc', json={})
-    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may' and len(mo) == 2
 
 
 # ------------------------------------------------------------------------------------------------ đơn đã lưu theo ngày, sửa, xóa (11/11/2026)
@@ -872,7 +855,7 @@ def test_sua_don_giu_ma_doi_thon_thi_doi_phien(du_luu, may, pdf_gia):
 
 def test_xoa_don_da_luu_va_bo_sung_cap_nhat_so(du_luu, may, dv, kich_ban, pdf_gia, monkeypatch):
     """Xóa đơn đã lưu: dòng rà soát Loại bỏ, thư mục hồ sơ vào _cu_ của bản ghi, không còn trong danh sách, lưu lại cùng mã được; đang
-    chạy việc → 423; bổ sung CCCD cập nhật ảnh của bản ghi; chế độ kho → 409."""
+    chạy việc → 423; bổ sung CCCD cập nhật ảnh của bản ghi."""
     import time
     from ocr import review
     hom_nay = date.today().isoformat()
@@ -907,12 +890,6 @@ def test_xoa_don_da_luu_va_bo_sung_cap_nhat_so(du_luu, may, dv, kich_ban, pdf_gi
     r = may.post(f'{URL}/luu-ho-so', json=than)                                                     # lưu lại cùng mã: không còn trùng
     assert r.status_code == 200 and r.json()['da_luu_id'] != id_a
     assert [(i, tt) for i, tt, *_ in _dong_phien(du_luu, 'ddk_cho_sa')] == [(f'{MA}#1', review.STATUS_LOAI), (f'{MA}#2', review.STATUS_DA)]
-    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
-    monkeypatch.setattr(dv.kho, 'trang_thai', lambda: {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False})
-    for goi in (lambda: may.get(f'{URL}/da-luu'), lambda: may.get(f'{URL}/da-luu/tim', params={'tu': 'a'}),
-                lambda: may.post(f'{URL}/da-luu/mo', json={'id': id_a}), lambda: may.post(f'{URL}/da-luu/xoa', json={'id': id_a})):
-        r = goi()
-        assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may', r.json()
 
 
 def test_sua_xoa_don_bang_ra_soat_dang_mo_thi_chua_doi_gi(du_luu, may, pdf_gia, monkeypatch):

@@ -139,7 +139,7 @@ def _chu(v):
 
 def loai_dat_buoc_1():
     """Danh sách phân loại Bước 1 của địa bàn (phiên mới nhất mỗi TDP, gộp như trang Bản đồ) → hàm (tờ, thửa) → mã loại đất ('' khi
-    không có); không đọc được → hàm luôn trả ''. Chỉ chế độ máy (trên kho / máy chủ không có file Bước 1 → '')."""
+    không có); không đọc được → hàm luôn trả ''. (Máy chủ trung tâm không có file Bước 1 → '')."""
     try:
         _core()
         from core import ban_do as BD, paths
