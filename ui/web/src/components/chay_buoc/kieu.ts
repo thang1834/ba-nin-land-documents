@@ -8,9 +8,10 @@ export interface NguCanhTrang {
   loi_kho: string
   buoc?: BuocNC[]
   // Excel
-  phien?: { ma: string; tdp: string; tdp_suy: boolean; phan_loai: boolean; da_co?: number[] }[]
-  ma_phien_goi_y?: string
-  tep_excel?: { ten: string; ten_hien: string }[]
+  /** Danh sách phân loại để làm việc (phiên + TDP máy chủ tự chọn, 22/11/2026): một mục, hoặc mỗi tổ dân phố một mục; rỗng = lỗi đọc kho. */
+  danh_sach?: { phien: string; tdp: string; co: boolean; buoc: BuocNC[] }[]
+  /** tdp: mục của danh_sach trùng tên file ('' = không có). */
+  tep_excel?: { ten: string; ten_hien: string; tdp: string }[]
   thu_muc_excel?: string
   phien_buoc1?: string[]
   /** Danh sách đã làm đang lưu của địa bàn (dia_ban.json "da_lam") — ô Tổng hợp thửa đã xử lý mở ra là file này (13/11/2026). */
@@ -29,7 +30,6 @@ export interface NguCanhTrang {
   chua_chia_thon?: number
 }
 export interface KiemLenh { loi: string; canh_bao: string[]; ghi_de_buoc1: boolean; kiem_ocr: boolean; loi_kho: string }
-export interface TtPhien { loi_ma: string; ma?: string; buoc?: BuocNC[]; chu_thich?: string; loi_kho?: string }
 
 
 export interface OSo { nhan: string; gia_tri: number; goi_y?: string }

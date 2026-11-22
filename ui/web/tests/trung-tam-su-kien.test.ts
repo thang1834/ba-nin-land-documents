@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { _datMoiTruong, CHO_NOI_LAI_MS, docKhoi, layPhien, ngheSuKien, type SuKien } from '../src/api/trung-tam'
+import { describe, expect, it, vi } from 'vitest'
+import { _datMoiTruong, CHO_NOI_LAI_MS, docKhoi, IM_TOI_DA_MS, layPhien, ngheSuKien, type SuKien } from '../src/api/trung-tam'
 import { apSuKienDong, taoGiuSuKien, taoNguonTrungTam, type SuKienDong } from '../src/components/ra_soat_ocr/nguon'
 import type { DongRs } from '../src/components/ra_soat_ocr/ra-soat'
 
@@ -67,6 +67,97 @@ describe('luồng sự kiện của máy chủ trung tâm', () => {
     dung()
     await new Promise(r => setTimeout(r, 30))
     expect(mo).toBe(1)
+  })
+})
+
+describe('một luồng sự kiện cho mọi nơi nghe của trang (22/11/2026)', () => {
+  /** Máy chủ giả: mỗi lần mở luồng giữ lại để đẩy dần; `signal` dừng thì đọc hỏng như fetch thật. */
+  function mayChu() {
+    const mo: { url: string; day: (chu: string) => void; dut: () => void; dung: () => boolean }[] = []
+    _datMoiTruong(async (url, init) => {
+      let c!: ReadableStreamDefaultController<Uint8Array>
+      const than = new ReadableStream<Uint8Array>({ start(x) { c = x } })
+      const tin = init!.signal!
+      tin.addEventListener('abort', () => { try { c.error(new DOMException('dừng', 'AbortError')) } catch { /* đã đóng */ } })
+      mo.push({ url: String(url).split('/su-kien')[1]!, day: chu => c.enqueue(new TextEncoder().encode(chu)), dut: () => c.close(), dung: () => tin.aborted })
+      return new Response(than)
+    }, async () => PHIEN)
+    return mo
+  }
+  const sk = (id: number) => khoi(id, 'sua', SUA)
+
+  it('nơi đến sau vào chung luồng và biết luồng đang nối; nơi cuối thôi nghe thì đóng luồng', async () => {
+    const mo = mayChu()
+    const a: number[] = [], b: number[] = [], noiB: boolean[] = []
+    const dungA = ngheSuKien(10, x => a.push(x.id))
+    await cho(() => mo.length === 1)
+    mo[0]!.day(sk(11))
+    await cho(() => a.length === 1)
+    const dungB = ngheSuKien(12, x => b.push(x.id), { ketNoi: c => noiB.push(c) })       // dữ liệu của B đã gồm sự kiện 12
+    await cho(() => noiB.length === 1)
+    mo[0]!.day(sk(12) + sk(13))
+    await cho(() => b.length === 1)
+    expect([a, b, noiB, mo.length]).toEqual([[11, 12, 13], [13], [true], 1])
+    dungA()
+    expect(mo[0]!.dung()).toBe(false)
+    dungB()
+    expect(mo[0]!.dung()).toBe(true)
+  })
+
+  it('cần từ trước con trỏ của luồng → mở lại luồng từ đó, nơi cũ không nhận lặp; nơi nghe từ lúc nối (tu null) không gửi ?tu', async () => {
+    const mo = mayChu()
+    const a: number[] = [], b: number[] = [], noiA: boolean[] = []
+    const dungA = ngheSuKien(null, x => a.push(x.id), { ketNoi: c => noiA.push(c) })
+    await cho(() => noiA.length === 1)
+    mo[0]!.day(sk(20))
+    await cho(() => a.length === 1)
+    const dungB = ngheSuKien(18, x => b.push(x.id))
+    await cho(() => mo.length === 2 && noiA.length === 2)
+    expect(mo[0]!.dung()).toBe(true)
+    mo[1]!.day(sk(19) + sk(20) + sk(21))
+    await cho(() => b.length === 3)
+    expect([mo.map(m => m.url), a, b, noiA]).toEqual([['', '?tu=18'], [20, 21], [19, 20, 21], [true, true]])
+    mo[1]!.dut()                                                                // đứt: nối lại từ sự kiện cuối
+    await cho(() => noiA.length === 3)
+    expect(noiA.at(-1)).toBe(false)
+    const c: boolean[] = []
+    const dungC = ngheSuKien(21, () => undefined, { ketNoi: x => c.push(x) })   // đang chờ nối lại: nơi mới mở ngay, không chờ theo
+    await cho(() => mo.length === 3 && c.length === 1)
+    expect([mo[2]!.url, c]).toEqual(['?tu=21', [true]])
+    for (const d of [dungA, dungB, dungC]) d()
+  })
+
+  it('một nơi nghe ném lỗi không làm đứt luồng hay mất sự kiện của nơi khác; hết phiên báo `het` cho mọi nơi', async () => {
+    const mo = mayChu()
+    const loi = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const b: number[] = []
+    let het = 0
+    ngheSuKien(1, () => { throw new Error('hỏng') }, { het: () => { het++ } })
+    ngheSuKien(1, x => b.push(x.id), { het: () => { het++ } })
+    await cho(() => mo.length === 1)
+    mo[0]!.day(sk(2) + sk(3) + 'event: het_phien\ndata: {}\n\n')
+    await cho(() => het === 2)
+    expect([b, mo.length]).toEqual([[2, 3], 1])
+    loi.mockRestore()
+  })
+
+  it('luồng im quá 45 giây (không có cả `: ping`) coi như đứt và nối lại từ chỗ cũ; có ping thì giữ', async () => {
+    vi.useFakeTimers()
+    try {
+      const mo = mayChu()
+      const noi: boolean[] = []
+      const dung = ngheSuKien(5, () => undefined, { ketNoi: c => noi.push(c), ngu: async () => undefined })
+      await vi.advanceTimersByTimeAsync(0)
+      for (let i = 0; i < 6; i++) {
+        await vi.advanceTimersByTimeAsync(15_000)
+        mo[0]!.day(': ping\n\n')
+      }
+      await vi.advanceTimersByTimeAsync(IM_TOI_DA_MS - 1000)
+      expect([mo.length, noi]).toEqual([1, [true]])
+      await vi.advanceTimersByTimeAsync(2000)
+      expect([mo.map(m => m.url), noi]).toEqual([['?tu=5', '?tu=5'], [true, false, true]])
+      dung()
+    } finally { vi.useRealTimers() }
   })
 })
 

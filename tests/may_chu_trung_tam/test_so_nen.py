@@ -1,7 +1,7 @@
 """Ghi sổ theo dõi nền trên máy chủ trung tâm (trung_tam/so_nen.py): lưu ở Rà soát với trạng thái Đã kiểm / Loại bỏ → việc hẹn giờ
-`cap_nhat_so` (gom các lần lưu, lưu trong lúc đang ghi thì ghi thêm một lượt) → máy làm việc chạy Bước 5 --chi-cap-nhat-so trên vùng
-tạm → ô đã đổi của sổ vào CSDL; câu trạng thái cho trang Rà soát; gợi ý địa chỉ theo thôn của bảng. Một test chạy script Bước 5 thật
-trên dữ liệu giả."""
+`cap_nhat_so` (gom các lần lưu, lưu trong lúc đang ghi thì ghi thêm một lượt) → máy làm việc ghi sổ → ô đã đổi của sổ vào CSDL; câu
+trạng thái cho trang Rà soát; gợi ý địa chỉ theo thôn của bảng. Các test truyền `chay` giả đi đường cũ qua file; test cuối đi đường
+thật (thẳng trên CSDL). So hai đường: test_so_nen_thang.py."""
 
 import json
 from datetime import date, datetime, timedelta, timezone
@@ -255,9 +255,9 @@ def test_goi_y_dia_chi_co_dia_chi_2_cap_cua_tung_thon(phien, may_khach, vao, du_
     assert g['dia_chi'] == ['Thôn A, Xã P, Tỉnh T', 'Thôn B, Xã P, Tỉnh T'] and g['dia_chi_phien'] == 'Thôn B, Xã P, Tỉnh T'
 
 
-# ------------------------------------------------------------------------------------------------------------ script Bước 5 thật
-def test_ca_vong_voi_script_buoc_5_that(phien, may_khach, app_thu, vao, du_lieu, kho):
-    """Không giả script: Bước 5 --chi-cap-nhat-so chạy trên vùng tạm dựng từ CSDL, đánh dấu thửa của hồ sơ đã kiểm hết dòng."""
+# ------------------------------------------------------------------------------------------------------------ quy tắc Bước 5 thật
+def test_ca_vong_voi_quy_tac_buoc_5_that(phien, may_khach, app_thu, vao, du_lieu, kho):
+    """Không giả gì: quy tắc --chi-cap-nhat-so của Bước 5 đánh dấu thửa của hồ sơ đã kiểm hết dòng."""
     db, po = du_lieu
     _, T = TD.loi()
     h = vao('a@gmail.com', quyen={db.id: 'sua'})
