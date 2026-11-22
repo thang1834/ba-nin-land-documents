@@ -12,6 +12,8 @@ import pytest
 from trung_tam import mo_hinh as M
 from trung_tam.routers import nhap_don as ND
 
+from .gia_lap import b64
+
 PDF_GIA = b'%PDF-1.4 gia'
 
 
@@ -37,13 +39,11 @@ def xem(vao, dia_ban):
 
 
 @pytest.fixture
-def pdf_gia(monkeypatch):
-    """Trình duyệt giả: nhận HTML, trả PDF giả (test không chạy Chromium / Edge)."""
-    DD = ND.loi()[0]
-    da_goi = []
-    monkeypatch.setattr(DD, 'tim_trinh_duyet', lambda: '/trinh/duyet')
-    monkeypatch.setattr(DD, 'pdf_tu_html', lambda h, *a, **k: da_goi.append(h) or PDF_GIA)
-    return da_goi
+def pdf_gia(gia_lap):
+    """Trình duyệt giả: nhận HTML, trả PDF giả (test không chạy Chromium / Edge) → các HTML đã nhận."""
+    gia_lap.dat('tim_trinh_duyet', co=True)
+    gia_lap.dat('pdf_tu_html', pdf=b64(PDF_GIA))
+    return gia_lap.cac_lan('pdf_tu_html', lambda b: b.decode('utf-8'))
 
 
 def _url(db, duoi):
@@ -124,6 +124,7 @@ def test_word_nhieu_thua(may_khach, xem, dia_ban):
     assert 'NGUYỄN VĂN THỬ' in xml and 'Ủy ban nhân dân xã Quế Thử' in xml and '{{' not in xml
 
 
+@pytest.mark.chi_python('monkeypatch tao_don cho hỏng')
 def test_mau_hong_422_khong_lo_loi(may_khach, xem, dia_ban, monkeypatch):
     DD = ND.loi()[0]
     monkeypatch.setattr(DD, 'tao_don', lambda *a, **k: (_ for _ in ()).throw(KeyError('word/document.xml')))
@@ -139,19 +140,15 @@ def test_pdf_trinh_duyet_gia(may_khach, xem, dia_ban, pdf_gia):
     assert 'Ủy ban nhân dân xã Quế Thử' in pdf_gia[0]
 
 
-def test_pdf_thieu_trinh_duyet_503(may_khach, xem, dia_ban, monkeypatch):
-    monkeypatch.setattr(ND.loi()[0], 'tim_trinh_duyet', lambda: None)
+def test_pdf_thieu_trinh_duyet_503(may_khach, xem, dia_ban, gia_lap):
+    gia_lap.dat('tim_trinh_duyet', co=False)
     r = may_khach.post(_url(dia_ban, 'pdf'), headers=xem, json=_don())
     assert r.status_code == 503 and r.json()['ma'] == 'thieu_trinh_duyet'
 
 
-def test_pdf_loi_trinh_duyet_422(may_khach, xem, dia_ban, monkeypatch):
-    DD = ND.loi()[0]
-    monkeypatch.setattr(DD, 'tim_trinh_duyet', lambda: '/trinh/duyet')
-
-    def hong(_h, *a, **k):
-        raise DD.LoiPdf('Trình duyệt tạo PDF quá 90 giây — thử lại')
-    monkeypatch.setattr(DD, 'pdf_tu_html', hong)
+def test_pdf_loi_trinh_duyet_422(may_khach, xem, dia_ban, gia_lap):
+    gia_lap.dat('tim_trinh_duyet', co=True)
+    gia_lap.dat('pdf_tu_html', loi='Trình duyệt tạo PDF quá 90 giây — thử lại')
     r = may_khach.post(_url(dia_ban, 'pdf'), headers=xem, json=_don())
     assert r.status_code == 422 and r.json() == {'loi': 'Trình duyệt tạo PDF quá 90 giây — thử lại', 'ma': 'loi_pdf'}
 
@@ -252,29 +249,26 @@ def _chu_ky():
 
 
 @pytest.fixture
-def kho(app_thu, tmp_path):
+def kho(app_thu, goc_may_chu):
     from trung_tam.kho_tep import KhoTep
-    k = KhoTep(tmp_path / 'kho_tep')
+    k = KhoTep(goc_may_chu / 'kho_tep')
     app_thu.state.kho_tep = k
     return k
 
 
 @pytest.fixture
-def the_gia(monkeypatch):
+def the_gia(gia_lap):
     """quet_the / doc_cccd giả → danh sách lần cắt thẻ (đếm xử lý)."""
-    from may_chu import cccd
-    goi = []
-    monkeypatch.setattr(cccd, 'quet_the', lambda jpeg, lam_ro=True: goi.append(len(jpeg)) or {'anh': _anh('JPEG'), 'cat': True, 'canh_bao': []})
-    monkeypatch.setattr(cccd, 'doc_cccd', lambda truoc=None, sau=None, anh_goc=(): {'so': SO_GIA, 'ho_ten': TEN_GIA, 'ngay_sinh': '15/10/1980',
-                                                                                  'gioi_tinh': 'Nam', 'dia_chi': 'Thôn 1', 'nguon': 'qr'})
-    return goi
+    gia_lap.dat('quet_the', anh=b64(_anh('JPEG')), cat=True, canh_bao=[])
+    gia_lap.dat('doc_cccd', so=SO_GIA, ho_ten=TEN_GIA, ngay_sinh='15/10/1980', gioi_tinh='Nam', dia_chi='Thôn 1', nguon='qr')
+    return gia_lap.cac_lan('quet_the')
 
 
 def _nap(kh, h, db, don_id, loai, du_lieu, ten='a.png'):
     return kh.post(_url(db, 'anh'), headers=h, data={'don_id': don_id, 'loai': loai}, files={'tep': (ten, du_lieu, 'image/png')})
 
 
-def test_phien_anh_tu_file_xu_ly_mot_lan_va_dien_thoai_thay(may_khach, nv, dia_ban, kho, the_gia, tmp_path):
+def test_phien_anh_tu_file_xu_ly_mot_lan_va_dien_thoai_thay(may_khach, nv, dia_ban, kho, the_gia, goc_may_chu):
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={})
     assert p.status_code == 200, p.text
     p = p.json()
@@ -290,9 +284,10 @@ def test_phien_anh_tu_file_xu_ly_mot_lan_va_dien_thoai_thay(may_khach, nv, dia_b
     dt = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv).json()
     assert dt['id'] == int(p['id']) and dt['anh']['truoc']['cat'] is True and dt['cccd']['so'] == SO_GIA
     # ảnh đã xử lý nằm cạnh kho tệp, không trong kho tệp
-    assert (tmp_path / 'don_web' / '_don' / f'{int(p["id"]):016x}' / 'truoc.jpg').is_file()
+    assert (goc_may_chu / 'don_web' / '_don' / f'{int(p["id"]):016x}' / 'truoc.jpg').is_file()
 
 
+@pytest.mark.chi_python('nghe từng câu SQL của máy chủ, monkeypatch KhoDon.dam_bao')
 def test_xu_ly_khoa_hang_don_truoc_khong_khoa_python(may_khach, nv, dia_ban, kho, the_gia, ket_noi, monkeypatch):
     """20/11/2026 máy chủ treo: _xu_ly giữ khóa Python theo đơn rồi chờ khóa hàng don_mo, còn nap_anh giữ khóa hàng (+ khóa sự kiện chung)
     rồi chờ khóa Python → kẹt chéo PostgreSQL không thấy, hết kết nối. Nay _xu_ly khóa HÀNG đơn trong CSDL trước mọi việc xử lý ảnh
@@ -354,15 +349,9 @@ def test_trang_chup_dien_thoai_doi_ma_ghep_roi_chup_va_ky(may_khach, nv, dia_ban
     assert may_khach.post('/api/v1/ma-ghep', headers=nv, json={'goc': 'https://may.chu.thu', 'trang': 'khac'}).status_code == 422
 
 
-def test_anh_hong_ghi_loi_khong_xu_ly_lai(may_khach, nv, dia_ban, kho, monkeypatch):
-    from may_chu import anh as ANH
-    from may_chu import cccd
-    goi = []
-
-    def hong(jpeg, lam_ro=True):
-        goi.append(1)
-        raise ANH.AnhHong('Ảnh hỏng — chụp lại')
-    monkeypatch.setattr(cccd, 'quet_the', hong)
+def test_anh_hong_ghi_loi_khong_xu_ly_lai(may_khach, nv, dia_ban, kho, gia_lap):
+    gia_lap.dat('quet_the', loi='Ảnh hỏng — chụp lại')
+    goi = gia_lap.cac_lan('quet_the')
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
     t = _nap(may_khach, nv, dia_ban, p['id'], 'truoc', _anh()).json()
     assert t['anh'] == {} and len(goi) == 1
@@ -372,9 +361,8 @@ def test_anh_hong_ghi_loi_khong_xu_ly_lai(may_khach, nv, dia_ban, kho, monkeypat
     assert dt['anh']['truoc'] == {'cat': False, 'canh_bao': ['Ảnh hỏng — chụp lại']}
 
 
-def test_ban_dung_kem_anh_va_dung_don_tach_cccd(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, monkeypatch):
-    DD = ND.loi()[0]
-    monkeypatch.setattr(DD, 'tach_pdf', lambda pdf_, so_trang_cuoi=1: (b'%PDF don', b'%PDF gt'))
+def test_ban_dung_kem_anh_va_dung_don_tach_cccd(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, gia_lap):
+    gia_lap.dat('tach_pdf', don=b64(b'%PDF don'), gt=b64(b'%PDF gt'))
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
     khong_anh = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=nv, json=_don()).json()['html']
     for loai, du_lieu in (('truoc', _anh()), ('sau', _anh()), ('chu_ky', _chu_ky())):
@@ -430,9 +418,9 @@ def _luu_don(kh, h, db, don_id='', ma_khach='web-don-1', o_nhap=O_NHAP, **them):
 
 
 @pytest.fixture
-def da_luu(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, monkeypatch):
+def da_luu(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, gia_lap):
     """Một đơn đã lưu từ bản web, đủ chữ ký + hai mặt thẻ → (đơn, id đơn đang mở lúc lưu — đã đóng)."""
-    monkeypatch.setattr(ND.loi()[0], 'tach_pdf', lambda pdf_, so_trang_cuoi=1: (b'%PDF don', b'%PDF gt'))
+    gia_lap.dat('tach_pdf', don=b64(b'%PDF don'), gt=b64(b'%PDF gt'))
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
     for loai, du_lieu in (('truoc', _anh()), ('sau', _anh()), ('chu_ky', _chu_ky())):
         assert _nap(may_khach, nv, dia_ban, p['id'], loai, du_lieu).status_code == 200
@@ -442,7 +430,7 @@ def da_luu(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, monkeypatch):
     return r.json(), p['id']
 
 
-def test_mo_da_luu_nap_form_va_anh_khong_xu_ly_lai(may_khach, nv, dia_ban, da_luu, the_gia, tmp_path):
+def test_mo_da_luu_nap_form_va_anh_khong_xu_ly_lai(may_khach, nv, dia_ban, da_luu, the_gia, goc_may_chu):
     import shutil
     don, phien_cu = da_luu
     da_cat = len(the_gia)
@@ -468,7 +456,7 @@ def test_mo_da_luu_nap_form_va_anh_khong_xu_ly_lai(may_khach, nv, dia_ban, da_lu
     assert {k: hashlib.sha256(base64.b64decode(d['tep'][k])).hexdigest() for k in ('chu_ky', 'truoc', 'sau')} \
         == {k: don['tep'][k] for k in ('chu_ky', 'truoc', 'sau')}
     # thư mục ảnh đã xử lý bị dọn (quá 24 giờ) → lần hỏi sau chép lại từ kho tệp, vẫn không cắt thẻ lại
-    shutil.rmtree(tmp_path / 'don_web' / '_don' / f'{int(p["id"]):016x}')
+    shutil.rmtree(goc_may_chu / 'don_web' / '_don' / f'{int(p["id"]):016x}')
     h = may_khach.get(_url(dia_ban, 'phien'), headers=nv, params={'id': p['id']}).json()
     assert h['anh'] == p['anh'] and h['cccd']['so'] == '001070000001' and len(the_gia) == da_cat
     # chụp lại một mặt thẻ trong lúc sửa → mặt đó xử lý như ảnh mới
@@ -634,7 +622,7 @@ def _gt_anh(*co):
     return b.getvalue()
 
 
-def test_sua_don_dien_thoai_tach_gt_thanh_hai_mat_the(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, monkeypatch):
+def test_sua_don_dien_thoai_tach_gt_thanh_hai_mat_the(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, gia_lap):
     """19/11/2026 — người dùng: "ở app mobile có chụp ảnh cccd, ký rồi nhưng sao gửi lên máy chủ ở đây lại chưa có cccd": đơn điện
     thoại chỉ có GT.pdf → mở để sửa thì trang 1, 2 thành mặt trước / sau của phiên (thẻ app đã cắt: dùng thẳng, không cắt lại),
     form và bản xem trước có trang CCCD; Lưu thay đổi dựng lại GT.pdf từ hai mặt đó."""
@@ -646,7 +634,7 @@ def test_sua_don_dien_thoai_tach_gt_thanh_hai_mat_the(may_khach, nv, dia_ban, kh
     truoc = may_khach.get(f'/api/v1/don-mo/{mo["phien"]["id"]}/anh/truoc', headers=nv)
     assert truoc.status_code == 200 and truoc.content[:3] == b'\xff\xd8\xff'
     # bản xem trước / dựng đơn có ảnh thẻ của phiên (không nhắc thiếu CCCD); Lưu thay đổi gửi GT.pdf mới dựng từ hai mặt thẻ
-    monkeypatch.setattr(ND.loi()[0], 'tach_pdf', lambda pdf_, so_trang_cuoi=1: (b'%PDF don moi', b'%PDF gt moi'))
+    gia_lap.dat('tach_pdf', don=b64(b'%PDF don moi'), gt=b64(b'%PDF gt moi'))
     than = {**_don(), 'don_id': mo['phien']['id'], 'thon': 'Một', 'sua_id': mo['id']}
     k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json=than).json()
     assert ND.loi()[1].CANH_BAO_THE not in k['canh_bao'] and k['tep']['truoc'] and k['tep']['sau'] and k['tep']['cccd']
@@ -722,9 +710,9 @@ def _tai_len(kh, h, db, tep):
 
 
 @pytest.fixture
-def chua_the(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, monkeypatch):
+def chua_the(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, gia_lap):
     """Một đơn đã lưu từ bản web CHƯA có chữ ký, CHƯA có CCCD."""
-    monkeypatch.setattr(ND.loi()[0], 'tach_pdf', lambda pdf_, so_trang_cuoi=1: (b'%PDF don', b'%PDF gt'))
+    gia_lap.dat('tach_pdf', don=b64(b'%PDF don'), gt=b64(b'%PDF gt'))
     r = _luu_don(may_khach, nv, dia_ban)
     assert r.status_code == 201 and not r.json()['co_gt'] and not r.json()['co_chu_ky'], r.text
     return r.json()
@@ -938,12 +926,11 @@ def _pdf_mau(mau):
 
 
 @pytest.fixture
-def pdf_that(monkeypatch):
+def pdf_that(gia_lap):
     """PDF đơn / trang CCCD thật (một trang mỗi file) — ingest của Bước 4 đọc được số trang."""
-    DD = ND.loi()[0]
-    monkeypatch.setattr(DD, 'tim_trinh_duyet', lambda: '/trinh/duyet')
-    monkeypatch.setattr(DD, 'pdf_tu_html', lambda h, *a, **k: _pdf_mau((250, 250, 250)))
-    monkeypatch.setattr(DD, 'tach_pdf', lambda pdf_, so_trang_cuoi=1: (_pdf_mau((255, 255, 255)), _pdf_mau((200, 210, 220))))
+    gia_lap.dat('tim_trinh_duyet', co=True)
+    gia_lap.dat('pdf_tu_html', pdf=b64(_pdf_mau((250, 250, 250))))
+    gia_lap.dat('tach_pdf', don=b64(_pdf_mau((255, 255, 255))), gt=b64(_pdf_mau((200, 210, 220))))
 
 
 def _luu_ho_so(kh, h, db, don, don_id=''):
@@ -1012,11 +999,10 @@ def _the_cua_dong(phien):
     return d.get('I'), (d.get('J') or {}).get('ngay'), d.get('K'), d.get('L')
 
 
-def test_sua_don_dong_bao_cao_khong_mat_ngay_sinh_gioi_tinh(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien, monkeypatch):
+def test_sua_don_dong_bao_cao_khong_mat_ngay_sinh_gioi_tinh(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien, gia_lap):
     """22/11/2026: mở đơn đã lưu để sửa chỉ giữ số + họ tên của thẻ nên Lưu vào hồ sơ lần sau mất cột J, K. Nay kết quả đọc thẻ giữ kèm đơn
     (form.cccd) lúc lưu, sửa nhiều lần (không chụp lại thẻ) vẫn đủ — không đọc lại ảnh; trang không nhận ngày sinh (không tự điền Năm sinh
     vào đơn chỉ mở xem)."""
-    from may_chu import cccd
     o_nhap = {**O_NHAP, 'cccd': SO_GIA}
     don_id = _phien_moi_du_anh(may_khach, nv, dia_ban)
     don = _luu_don(may_khach, nv, dia_ban, don_id, o_nhap=o_nhap).json()
@@ -1025,7 +1011,8 @@ def test_sua_don_dong_bao_cao_khong_mat_ngay_sinh_gioi_tinh(may_khach, nv, dia_b
     don = _luu_ho_so(may_khach, nv, dia_ban, don, don_id).json()
     du = (SO_GIA, '1980-10-15', 'Nam', 'Thôn 1')
     assert _the_cua_dong(phien) == du
-    monkeypatch.setattr(cccd, 'doc_cccd', lambda *a, **k: pytest.fail('không đọc lại thẻ'))
+    doc_the = gia_lap.cac_lan('doc_cccd')
+    da_doc = len(doc_the)
     for _ in range(2):
         mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(don['id'])}).json()
         assert mo['phien']['cccd'] == {'so': SO_GIA, 'ho_ten': 'Nguyễn Văn Thử', 'ngay_sinh': '', 'nguon': 'da_luu'}
@@ -1037,12 +1024,12 @@ def test_sua_don_dong_bao_cao_khong_mat_ngay_sinh_gioi_tinh(may_khach, nv, dia_b
         don = _luu_ho_so(may_khach, nv, dia_ban, don, p).json()
         assert don['trang_thai'] == 'da_chuyen' and _the_cua_dong(phien) == du
     assert phien.get(M.DonDkdd, don['id']).form['cccd']['ngay_sinh'] == '15/10/1980'
+    assert len(doc_the) == da_doc                           # không đọc lại thẻ
 
 
 @pytest.mark.parametrize('so_the, ra', [(SO_GIA, (SO_GIA, '1980-10-15', 'Nam', 'Thôn 1')), ('001999999999', (SO_GIA, None, None, None))])
-def test_sua_don_cu_chua_giu_ket_qua_doc_thi_doc_lai_the_da_luu(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien, monkeypatch, so_the, ra):
+def test_sua_don_cu_chua_giu_ket_qua_doc_thi_doc_lai_the_da_luu(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien, gia_lap, so_the, ra):
     """Đơn lưu trước 22/11/2026 (không có form.cccd): Lưu vào hồ sơ đọc lại hai mặt thẻ đã lưu, đúng số CCCD của đơn mới dùng; giữ kèm đơn."""
-    from may_chu import cccd
     o_nhap = {**O_NHAP, 'cccd': SO_GIA}
     don = _luu_don(may_khach, nv, dia_ban, _phien_moi_du_anh(may_khach, nv, dia_ban), o_nhap=o_nhap).json()
     d = phien.get(M.DonDkdd, don['id'])
@@ -1052,8 +1039,7 @@ def test_sua_don_cu_chua_giu_ket_qua_doc_thi_doc_lai_the_da_luu(may_khach, nv, d
     don = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], o_nhap=o_nhap, phien_ban=mo['phien_ban']).json()
     phien.expire_all()
     assert 'cccd' not in phien.get(M.DonDkdd, don['id']).form
-    monkeypatch.setattr(cccd, 'doc_cccd', lambda truoc=None, sau=None, anh_goc=(): {
-        'so': so_the, 'ho_ten': TEN_GIA, 'ngay_sinh': '15/10/1980', 'gioi_tinh': 'Nam', 'dia_chi': 'Thôn 1', 'nguon': 'qr'})
+    gia_lap.dat('doc_cccd', so=so_the, ho_ten=TEN_GIA, ngay_sinh='15/10/1980', gioi_tinh='Nam', dia_chi='Thôn 1', nguon='qr')
     assert _luu_ho_so(may_khach, nv, dia_ban, don, mo['phien']['id']).status_code == 200
     kq = _the_cua_dong(phien)
     assert kq[:3] == ra[:3] and (kq[3] == 'Thôn 1') == (so_the == SO_GIA)

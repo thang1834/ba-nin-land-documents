@@ -41,11 +41,11 @@ def _ghi_to(cfg, ma_bo, so, thua, loi=''):
 
 
 @pytest.fixture
-def ban_do_gia(dia_ban_tam, monkeypatch):
+def ban_do_gia(dia_ban_tam):
     """Địa bàn t/p như Cẩm Lý thật: bảng xã cũ (Xã Mới +0, Bắc Giả +10, Nam Giả +20), bộ Nam Giả-Ở / Nam giả-NN (cùng xã cũ, tờ 5 ở cả
     hai), Xã Mới, Bắc Giả, Sau quy hoạch (bộ chính); Bước 1 theo tờ 2 cấp; nhật ký quy chủ sửa tên chủ 25_3 và ghi chú 1_1; hai thôn."""
     cfg = dia_ban_tam
-    monkeypatch.setitem(cfg.QUY_DOI_TO, 't/p', QUY_DOI_GIA)
+    cfg.luu_quy_doi_to(QUY_DOI_GIA)
     for ten in ('Nam Giả-Ở', 'Nam giả-NN', 'Xã Mới', 'Bắc Giả', 'Sau quy hoạch'):
         BD.tao_bo(ten)
     BD.dat_bo_chinh('xa_moi')
