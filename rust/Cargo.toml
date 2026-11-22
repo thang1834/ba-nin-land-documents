@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # crates/py là cdylib nạp vào Python: không dựng được cho musl tĩnh, nên `cargo build` trần bỏ qua (dựng bằng -p banin_loi_py)
-default-members = ["crates/loi", "crates/phu_phan_loai"]
+default-members = ["crates/loi", "crates/may_chu", "crates/phu_phan_loai"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,14 +10,26 @@ edition = "2024"
 rust-version = "1.89"
 publish = false
 
-# Phiên bản thư viện khai một chỗ, crate dùng `<tên>.workspace = true`. axum, sqlx… thêm vào đây khi có crate cần (GĐ4).
+# Phiên bản thư viện khai một chỗ, crate dùng `<tên>.workspace = true`.
 [workspace.dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 caseless = "0.2"
+form_urlencoded = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+http-body = "1"
+hyper = { version = "1", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "server", "server-graceful", "service", "tokio"] }
 pyo3 = { version = "0.30", features = ["abi3-py312"] }
 quick-xml = "0.42"
 regex = "1"
+serde = { version = "1", features = ["derive"] }
 # float_roundtrip: đọc số thực đúng từng bit như json của Python (mặc định lệch tới một đơn vị cuối)
 serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
+# không bật tính năng TLS: PostgreSQL ở cùng máy, và TLS kéo theo crate dựng mã C (ring / aws-lc) làm hỏng dựng chéo
+sqlx = { version = "0.9", default-features = false, features = ["json", "postgres", "runtime-tokio"] }
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "time"] }
+tower-service = "0.3"
 unicode-normalization = "0.1"
 unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

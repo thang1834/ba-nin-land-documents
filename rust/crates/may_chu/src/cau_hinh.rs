@@ -1,0 +1,179 @@
+//! Cấu hình như `trung_tam/cau_hinh.py`: biến môi trường trước, rồi file `.secrets/trung_tam.env`. Biến riêng của cửa là `BANIN_CUA_*`.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use hyper::http::uri::Authority;
+use sqlx::postgres::PgConnectOptions;
+
+const NGUON_GOC_APP: [&str; 3] = ["http://127.0.0.1:8501", "http://tauri.localhost", "tauri://localhost"];
+
+pub const CACH_DUNG: &str =
+    "banin-may-chu [--dia-chi 127.0.0.1] [--cong 8600] [--python http://127.0.0.1:8601] [--bat-python \"<lệnh có {cong_sau}>\"]";
+
+pub struct CauHinh {
+    pub nghe: SocketAddr,
+    /// Máy chủ Python đứng sau.
+    pub python: Authority,
+    pub db_url: String,
+    pub ban_toi_thieu: i64,
+    pub han_phien_web_gio: i32,
+    pub nguon_goc: Vec<String>,
+    pub google_web_client_id: String,
+    pub web_dist: PathBuf,
+    /// File công tắc từng tuyến (cong_tac.rs).
+    pub tep_cong_tac: Option<PathBuf>,
+    /// Dòng công tắc cố định trong biến môi trường.
+    pub cong_tac: String,
+    pub so_ket_noi: u32,
+    /// Chờ dòng đầu trả lời của Python tối đa.
+    pub han_tra_loi: Duration,
+    /// Múi giờ của phiên CSDL; trống = theo máy chủ CSDL (csdl.rs).
+    pub mui_gio: Option<String>,
+}
+
+pub struct ThamSo {
+    pub cau_hinh: CauHinh,
+    /// Chỉ để thử: lệnh bật máy chủ Python phía sau, {cong_sau} thay bằng cổng trống.
+    pub bat_python: Option<String>,
+}
+
+pub fn doc(tham_so: impl Iterator<Item = String>) -> Result<ThamSo, String> {
+    let (mut dia_chi, mut cong, mut python, mut bat_python) = (
+        "127.0.0.1".to_string(),
+        "8600".to_string(),
+        "http://127.0.0.1:8601".to_string(),
+        None,
+    );
+    let mut ts = tham_so;
+    while let Some(t) = ts.next() {
+        let gia_tri = ts.next().ok_or_else(|| format!("{t} thiếu giá trị. Cách dùng: {CACH_DUNG}"))?;
+        match t.as_str() {
+            "--dia-chi" => dia_chi = gia_tri,
+            "--cong" => cong = gia_tri,
+            "--python" => python = gia_tri,
+            "--bat-python" => bat_python = Some(gia_tri),
+            _ => return Err(format!("Không có tham số {t}. Cách dùng: {CACH_DUNG}")),
+        }
+    }
+    let nghe = format!("{dia_chi}:{cong}")
+        .parse()
+        .map_err(|_| format!("--dia-chi / --cong sai: {dia_chi}:{cong}"))?;
+    let python = python
+        .strip_prefix("http://")
+        .and_then(|a| a.trim_end_matches('/').parse().ok())
+        .ok_or_else(|| format!("--python phải là http://máy:cổng, đang là {python}"))?;
+
+    // máy chủ thử (hợp đồng tests/may_chu_trung_tam/gia_lap.py): chỉ biến môi trường test đặt, không lẫn cấu hình máy dev
+    let tep = if std::env::var_os("BANIN_THU_GIA_LAP").is_some() {
+        HashMap::new()
+    } else {
+        doc_env(&tep_env())
+    };
+    let lay = |khoa: &str| {
+        std::env::var(khoa)
+            .ok()
+            .filter(|v| !v.is_empty())
+            .or_else(|| tep.get(khoa).filter(|v| !v.is_empty()).cloned())
+    };
+    let so = |khoa: &str, mac_dinh: i64| match lay(khoa) {
+        None => Ok(mac_dinh),
+        Some(v) => v
+            .trim()
+            .parse::<i64>()
+            .map_err(|_| format!("{khoa} phải là số nguyên, đang là {v}")),
+    };
+    let cua = |khoa: &str| std::env::var(khoa).ok().filter(|v| !v.trim().is_empty());
+
+    let nguon_goc: Vec<String> = lay("TRUNG_TAM_NGUON_GOC")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+        .map(String::from)
+        .collect();
+    let cau_hinh = CauHinh {
+        nghe,
+        python,
+        db_url: lay("TRUNG_TAM_DB_URL").ok_or("Thiếu TRUNG_TAM_DB_URL (biến môi trường hoặc .secrets/trung_tam.env)")?,
+        ban_toi_thieu: so("TRUNG_TAM_BAN_TOI_THIEU", 0)?,
+        han_phien_web_gio: i32::try_from(so("TRUNG_TAM_HAN_PHIEN_WEB_GIO", 168)?).map_err(|_| "TRUNG_TAM_HAN_PHIEN_WEB_GIO quá lớn")?,
+        nguon_goc: if nguon_goc.is_empty() {
+            NGUON_GOC_APP.map(String::from).to_vec()
+        } else {
+            nguon_goc
+        },
+        google_web_client_id: lay("TRUNG_TAM_GOOGLE_WEB_CLIENT_ID").unwrap_or_default().trim().to_string(),
+        web_dist: lay("TRUNG_TAM_WEB_DIST").map_or_else(|| Path::new("ui").join("web").join("dist"), PathBuf::from),
+        tep_cong_tac: cua("BANIN_CUA_TUYEN").map(PathBuf::from),
+        cong_tac: cua("BANIN_CUA_TAT").unwrap_or_default(),
+        so_ket_noi: u32::try_from(so("BANIN_CUA_SO_KET_NOI", 5)?)
+            .map_err(|_| "BANIN_CUA_SO_KET_NOI sai")?
+            .max(1),
+        han_tra_loi: Duration::from_secs(so("BANIN_CUA_HAN_GIAY", 600)?.max(1).unsigned_abs()),
+        mui_gio: cua("BANIN_CUA_MUI_GIO"),
+    };
+    Ok(ThamSo { cau_hinh, bat_python })
+}
+
+/// Chuỗi kết nối kiểu SQLAlchemy (`postgresql+psycopg://…`) → tùy chọn của sqlx.
+pub fn ket_noi_csdl(db_url: &str) -> Result<PgConnectOptions, String> {
+    let url = match db_url.split_once("://") {
+        Some((dau, con)) => format!("{}://{con}", dau.split('+').next().unwrap_or(dau)),
+        None => return Err("TRUNG_TAM_DB_URL không phải chuỗi kết nối".into()),
+    };
+    // câu lỗi của sqlx có thể chép lại chuỗi kết nối (mật khẩu): không đưa ra
+    url.parse().map_err(|_| "TRUNG_TAM_DB_URL không đọc được".into())
+}
+
+/// `.secrets/trung_tam.env` của thư mục đang chạy; worktree (.claude/worktrees/<tên>) thì của thư mục dự án chính.
+fn tep_env() -> PathBuf {
+    let goc = std::env::current_dir().unwrap_or_default();
+    let tep = |g: &Path| g.join(".secrets").join("trung_tam.env");
+    let ten = |p: Option<&Path>| p.and_then(Path::file_name).map(|x| x.to_os_string()).unwrap_or_default();
+    if !tep(&goc).is_file()
+        && ten(goc.parent()) == "worktrees"
+        && ten(goc.ancestors().nth(2)) == ".claude"
+        && let Some(chinh) = goc.ancestors().nth(3)
+    {
+        return tep(chinh);
+    }
+    tep(&goc)
+}
+
+fn doc_env(tep: &Path) -> HashMap<String, String> {
+    let Ok(chu) = std::fs::read_to_string(tep) else {
+        return HashMap::new();
+    };
+    chu.lines()
+        .map(str::trim)
+        .filter(|d| !d.starts_with('#'))
+        .filter_map(|d| d.split_once('='))
+        .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        .collect()
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn chuoi_ket_noi_nhu_sqlalchemy() {
+        // máy Oracle: qua socket, không mật khẩu
+        let o = ket_noi_csdl("postgresql+psycopg:///banin?host=/var/run/postgresql").unwrap();
+        assert_eq!(
+            o.get_socket().map(|p| p.to_string_lossy().into_owned()),
+            Some("/var/run/postgresql".to_string())
+        );
+        assert_eq!(o.get_database(), Some("banin"));
+        // máy dev
+        let o = ket_noi_csdl("postgresql+psycopg://nguoi:mat%40khau@127.0.0.1:5433/banin_thu").unwrap();
+        assert_eq!(
+            (o.get_host(), o.get_port(), o.get_username(), o.get_database()),
+            ("127.0.0.1", 5433, "nguoi", Some("banin_thu"))
+        );
+        assert!(ket_noi_csdl("không phải").is_err());
+    }
+}

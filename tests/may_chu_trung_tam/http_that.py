@@ -63,18 +63,24 @@ def _cong_trong():
         return s.getsockname()[1]
 
 
+def bien_may_chu(cau_hinh, thu_muc):
+    """Biến môi trường của một máy chủ thử có cấu hình này (cửa Rust — test_cua_rust.py — dùng cùng bộ biến)."""
+    bien = {k: v for k, v in os.environ.items() if not k.startswith(('TRUNG_TAM_', 'GTDD_'))}
+    bien.update({
+        'TRUNG_TAM_DB_URL': cau_hinh.db_url, 'TRUNG_TAM_BAN_TOI_THIEU': str(cau_hinh.ban_toi_thieu),
+        'TRUNG_TAM_HAN_PHIEN_NGAY': str(cau_hinh.han_phien_ngay), 'TRUNG_TAM_HAN_PHIEN_WEB_GIO': str(cau_hinh.han_phien_web_gio),
+        'TRUNG_TAM_KHO_TEP': cau_hinh.kho_tep, 'TRUNG_TAM_BAN_APP': cau_hinh.ban_app, 'TRUNG_TAM_GOI_MA': cau_hinh.goi_ma,
+        'TRUNG_TAM_GOOGLE_CLIENT_IDS': 'thu', 'TRUNG_TAM_GOOGLE_WEB_CLIENT_ID': cau_hinh.google_web_client_id,
+        'TRUNG_TAM_WEB_DIST': cau_hinh.web_dist, 'TRUNG_TAM_WEB_DIST_CU': cau_hinh.web_dist_cu, 'TRUNG_TAM_WEB_GOC': cau_hinh.web_goc,
+        'BANIN_THU_GIA_LAP': str(thu_muc / 'gia_lap'), 'GTDD_DATA_ROOT': str(thu_muc / 'du_lieu'), 'PYTHONUTF8': '1'})
+    return bien
+
+
 class _May:
     def __init__(self, cau_hinh, thu_muc, so):
         self.cong = _cong_trong()
         self.nhat_ky = thu_muc / f'may_chu_{so}.log'
-        bien = {k: v for k, v in os.environ.items() if not k.startswith(('TRUNG_TAM_', 'GTDD_'))}
-        bien.update({
-            'TRUNG_TAM_DB_URL': cau_hinh.db_url, 'TRUNG_TAM_BAN_TOI_THIEU': str(cau_hinh.ban_toi_thieu),
-            'TRUNG_TAM_HAN_PHIEN_NGAY': str(cau_hinh.han_phien_ngay), 'TRUNG_TAM_HAN_PHIEN_WEB_GIO': str(cau_hinh.han_phien_web_gio),
-            'TRUNG_TAM_KHO_TEP': cau_hinh.kho_tep, 'TRUNG_TAM_BAN_APP': cau_hinh.ban_app, 'TRUNG_TAM_GOI_MA': cau_hinh.goi_ma,
-            'TRUNG_TAM_GOOGLE_CLIENT_IDS': 'thu', 'TRUNG_TAM_GOOGLE_WEB_CLIENT_ID': cau_hinh.google_web_client_id,
-            'TRUNG_TAM_WEB_DIST': cau_hinh.web_dist, 'TRUNG_TAM_WEB_DIST_CU': cau_hinh.web_dist_cu, 'TRUNG_TAM_WEB_GOC': cau_hinh.web_goc,
-            'BANIN_THU_GIA_LAP': str(thu_muc / 'gia_lap'), 'GTDD_DATA_ROOT': str(thu_muc / 'du_lieu'), 'PYTHONUTF8': '1'})
+        bien = bien_may_chu(cau_hinh, thu_muc)
         lenh = os.environ.get(BIEN_LENH)
         lenh = ([x.strip('"') for x in shlex.split(lenh.replace('{cong}', str(self.cong)), posix=False)] if lenh else
                 [sys.executable, '-X', 'utf8', str(Path(__file__).with_name('may_chu_thu.py')), '--cong', str(self.cong)])
