@@ -74,12 +74,7 @@ pub struct MayDoc {
     bang_chu: Vec<String>,
 }
 
-fn phien(
-    env: &ort::environment::Environment,
-    tep: &Path,
-    may: May,
-    luong: usize,
-) -> ort::Result<Session> {
+fn phien(env: &ort::environment::Environment, tep: &Path, may: May, luong: usize) -> ort::Result<Session> {
     let mut eps = vec![];
     match may {
         May::Cuda => eps.push(
@@ -118,8 +113,7 @@ pub fn tach_dong(s: &str) -> Vec<String> {
     while let Some((i, c)) = it.next() {
         if !matches!(
             c,
-            '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{1c}'
-                ..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+            '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}'
         ) {
             continue;
         }
@@ -160,12 +154,7 @@ impl MayDoc {
     pub fn nap(thu_muc: &Path, may: May, luong: usize) -> Result<Self> {
         let env = ort::init().build()?;
         let det = phien(&env, &thu_muc.join("PP-OCRv6_det_small.onnx"), may, luong)?;
-        let cls = phien(
-            &env,
-            &thu_muc.join("ch_ppocr_mobile_v2.0_cls_mobile.onnx"),
-            may,
-            luong,
-        )?;
+        let cls = phien(&env, &thu_muc.join("ch_ppocr_mobile_v2.0_cls_mobile.onnx"), may, luong)?;
         let rec = phien(&env, &thu_muc.join("PP-OCRv6_rec_small.onnx"), may, luong)?;
         let chu = rec
             .metadata()?
@@ -188,12 +177,7 @@ impl MayDoc {
             return Ok(anh::resize_cv(a, w, h));
         }
         let im = a.rgb().context("ảnh hỏng")?;
-        let r = image::imageops::resize(
-            &im,
-            w as u32,
-            h as u32,
-            image::imageops::FilterType::Triangle,
-        );
+        let r = image::imageops::resize(&im, w as u32, h as u32, image::imageops::FilterType::Triangle);
         Anh::moi(w, h, r.into_raw())
     }
 
@@ -212,10 +196,7 @@ impl MayDoc {
         let ngan = img.w.min(img.h);
         if ngan < 30 {
             let r = 30.0 / ngan as f64;
-            let (nw, nh) = (
-                chuan((img.w as f64 * r) as i32, 32, 32),
-                chuan((img.h as f64 * r) as i32, 32, 32),
-            );
+            let (nw, nh) = (chuan((img.w as f64 * r) as i32, 32, 32), chuan((img.h as f64 * r) as i32, 32, 32));
             ensure!(nw > 0 && nh > 0, "ảnh quá nhỏ");
             ty = (img.w as f64 / nw as f64, img.h as f64 / nh as f64);
             img = Self::resize(&img, nw, nh, k)?;
@@ -254,10 +235,7 @@ impl MayDoc {
             })
             .collect();
         tg.tong = ms(t0);
-        Ok(KetQua {
-            dong: ra,
-            thoi_gian: tg,
-        })
+        Ok(KetQua { dong: ra, thoi_gian: tg })
     }
 
     fn phat_hien(&mut self, img: &Anh, k: Kieu, tg: &mut ThoiGian) -> Result<Vec<[Diem; 4]>> {
@@ -282,10 +260,9 @@ impl MayDoc {
         }
         tg.det_truoc = ms(t);
         let t = Instant::now();
-        let ra = self.det.run(ort::inputs![TensorRef::from_array_view((
-            [1usize, 3, h, w],
-            vao.as_slice()
-        ))?])?;
+        let ra = self
+            .det
+            .run(ort::inputs![TensorRef::from_array_view(([1usize, 3, h, w], vao.as_slice()))?])?;
         let (cha, xs) = ra[0].try_extract_tensor::<f32>()?;
         ensure!(
             cha.len() == 4 && cha[2] as usize == h && cha[3] as usize == w,
@@ -312,8 +289,7 @@ impl MayDoc {
                 .and_then(|m| anh::warp_cubic(img, &m, w, c))
                 .context("hộp suy biến")?
         } else {
-            let p = imageproc::geometric_transformations::Projection::from_control_points(*h, dich)
-                .context("hộp suy biến")?;
+            let p = imageproc::geometric_transformations::Projection::from_control_points(*h, dich).context("hộp suy biến")?;
             let mut ra = image::RgbImage::new(w as u32, c as u32);
             imageproc::geometric_transformations::warp_into(
                 &img.rgb().context("ảnh hỏng")?,
@@ -324,11 +300,7 @@ impl MayDoc {
             );
             Anh::moi(w, c, ra.into_raw())?
         };
-        Ok(if ra.h as f64 / ra.w as f64 >= 1.5 {
-            ra.xoay_90()
-        } else {
-            ra
-        })
+        Ok(if ra.h as f64 / ra.w as f64 >= 1.5 { ra.xoay_90() } else { ra })
     }
 
     /// Thứ tự theo tỷ lệ rộng / cao tăng dần, như `np.argsort` trước khi chia mẻ.
@@ -349,10 +321,9 @@ impl MayDoc {
                 let rw = ((48.0 * (a.w as f64 / a.h as f64)).ceil() as usize).min(w);
                 ghi_chw(&anh::resize_cv(a, rw, h), w, o);
             }
-            let ra = self.cls.run(ort::inputs![TensorRef::from_array_view((
-                [me.len(), 3, h, w],
-                vao.as_slice()
-            ))?])?;
+            let ra = self
+                .cls
+                .run(ort::inputs![TensorRef::from_array_view(([me.len(), 3, h, w], vao.as_slice()))?])?;
             let (_, p) = ra[0].try_extract_tensor::<f32>()?;
             for (p, i) in p.as_chunks::<2>().0.iter().zip(me) {
                 if p[1] > p[0] && p[1] > 0.9 {
@@ -382,10 +353,9 @@ impl MayDoc {
             }
             tg.rec_truoc += ms(t);
             let t = Instant::now();
-            let ra = self.rec.run(ort::inputs![TensorRef::from_array_view((
-                [me.len(), 3, h, w],
-                vao.as_slice()
-            ))?])?;
+            let ra = self
+                .rec
+                .run(ort::inputs![TensorRef::from_array_view(([me.len(), 3, h, w], vao.as_slice()))?])?;
             let (cha, p) = ra[0].try_extract_tensor::<f32>()?;
             tg.rec_chay += ms(t);
             let t = Instant::now();
@@ -411,10 +381,7 @@ fn lon_nhat(hang: &[f32]) -> (usize, f32) {
             *l = if *v > *l { *v } else { *l };
         }
     }
-    let lon = lan
-        .iter()
-        .chain(du)
-        .fold(f32::NEG_INFINITY, |a, b| if *b > a { *b } else { a });
+    let lon = lan.iter().chain(du).fold(f32::NEG_INFINITY, |a, b| if *b > a { *b } else { a });
     (hang.iter().position(|v| *v == lon).unwrap_or(0), lon)
 }
 
@@ -444,14 +411,7 @@ pub fn vien(m: &image::GrayImage) -> Vec<Vec<(i32, i32)>> {
 }
 
 /// `DBPostProcess`: bản đồ xác suất → hộp 4 góc trên ảnh `rw`×`rh`, đã xếp theo thứ tự đọc.
-pub fn hop_tu_ban_do(
-    xs: &[f32],
-    w: usize,
-    h: usize,
-    rw: usize,
-    rh: usize,
-    k: Kieu,
-) -> Vec<[Diem; 4]> {
+pub fn hop_tu_ban_do(xs: &[f32], w: usize, h: usize, rw: usize, rh: usize, k: Kieu) -> Vec<[Diem; 4]> {
     let m: Vec<u8> = xs.iter().map(|v| if *v > 0.3 { 255 } else { 0 }).collect();
     let m = hinh::gian_2x2(&m, w, h);
     let Some(m) = image::GrayImage::from_raw(w as u32, h as u32, m) else {
@@ -471,11 +431,7 @@ pub fn hop_tu_ban_do(
         if canh < 5.0 {
             continue;
         }
-        let doi = |v: f32, n: usize, r: usize| {
-            (v / n as f32 * r as f32)
-                .round_ties_even()
-                .clamp(0.0, r as f32)
-        };
+        let doi = |v: f32, n: usize, r: usize| (v / n as f32 * r as f32).round_ties_even().clamp(0.0, r as f32);
         let g = g.map(|p| (doi(p.0, w, rw), doi(p.1, h, rh)));
         if let Some(g) = loc_hop(g, rw, rh) {
             hop.push(g);
@@ -491,10 +447,7 @@ fn hop_nho(p: &[(i32, i32)], k: Kieu) -> Option<([Diem; 4], f32)> {
     if p.len() < 3 {
         return None;
     }
-    let q: Vec<_> = p
-        .iter()
-        .map(|v| imageproc::point::Point::new(v.0, v.1))
-        .collect();
+    let q: Vec<_> = p.iter().map(|v| imageproc::point::Point::new(v.0, v.1)).collect();
     let g = imageproc::geometry::min_area_rect(&q).map(|v| (v.x as f32, v.y as f32));
     let d = |a: Diem, b: Diem| (a.0 - b.0).hypot(a.1 - b.1);
     Some(hinh::sap_goc(g, d(g[0], g[1]).min(d(g[1], g[2]))))
@@ -506,12 +459,7 @@ fn loc_hop(g: [Diem; 4], rw: usize, rh: usize) -> Option<[Diem; 4]> {
     p.sort_by(|a, b| a.0.total_cmp(&b.0));
     let cap = |a: Diem, b: Diem| if a.1 <= b.1 { (a, b) } else { (b, a) };
     let ((tl, bl), (tr, br)) = (cap(p[0], p[1]), cap(p[2], p[3]));
-    let g = [tl, tr, br, bl].map(|p| {
-        (
-            p.0.clamp(0.0, rw as f32 - 1.0),
-            p.1.clamp(0.0, rh as f32 - 1.0),
-        )
-    });
+    let g = [tl, tr, br, bl].map(|p| (p.0.clamp(0.0, rw as f32 - 1.0), p.1.clamp(0.0, rh as f32 - 1.0)));
     let d = |a: Diem, b: Diem| {
         let (x, y) = (a.0 - b.0, a.1 - b.1);
         (x * x + y * y).sqrt() as i32

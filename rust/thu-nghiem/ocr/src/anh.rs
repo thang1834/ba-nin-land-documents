@@ -13,11 +13,7 @@ pub struct Anh {
 
 impl Anh {
     pub fn moi(w: usize, h: usize, d: Vec<u8>) -> Result<Self> {
-        ensure!(
-            w > 0 && h > 0 && d.len() == w * h * 3,
-            "cỡ ảnh {w}x{h} không khớp {} byte",
-            d.len()
-        );
+        ensure!(w > 0 && h > 0 && d.len() == w * h * 3, "cỡ ảnh {w}x{h} không khớp {} byte", d.len());
         Ok(Self { w, h, d })
     }
 
@@ -43,11 +39,7 @@ impl Anh {
         for p in self.d.as_chunks::<3>().0.iter().rev() {
             d.extend_from_slice(p);
         }
-        Self {
-            w: self.w,
-            h: self.h,
-            d,
-        }
+        Self { w: self.w, h: self.h, d }
     }
 
     /// `cv2.copyMakeBorder` viền đen trên / dưới.
@@ -90,11 +82,7 @@ pub fn co_thumbnail(w: usize, h: usize, canh: usize) -> (usize, usize) {
         (chon(c * aspect, &|n| (aspect - n / c).abs()) as usize, canh)
     } else {
         let khoa = |n: f64| {
-            if n == 0.0 {
-                0.0
-            } else {
-                (aspect - c / n).abs()
-            }
+            if n == 0.0 { 0.0 } else { (aspect - c / n).abs() }
         };
         (canh, chon(c / aspect, &khoa) as usize)
     }
@@ -122,9 +110,7 @@ fn he_so_pil(vao: usize, ra: usize) -> Vec<(usize, Vec<i32>)> {
             let giua = (xx as f64 + 0.5) * scale;
             let dau = ((giua - support + 0.5) as i64).max(0);
             let cuoi = ((giua + support + 0.5) as i64).min(vao as i64);
-            let mut k: Vec<f64> = (dau..cuoi)
-                .map(|x| bicubic_pil((x as f64 - giua + 0.5) * ss))
-                .collect();
+            let mut k: Vec<f64> = (dau..cuoi).map(|x| bicubic_pil((x as f64 - giua + 0.5) * ss)).collect();
             let tong: f64 = k.iter().sum();
             if tong != 0.0 {
                 k.iter_mut().for_each(|v| *v /= tong);
@@ -202,12 +188,7 @@ fn he_so_cv(vao: usize, ra: usize, ngang: bool) -> Vec<(usize, usize, i32, i32)>
                 f = 0.0;
             }
             let he = |v: f32| tron(f64::from(v * 2048.0)) as i32;
-            (
-                s.clamp(0, cuoi) as usize,
-                (s + 1).clamp(0, cuoi) as usize,
-                he(1.0 - f),
-                he(f),
-            )
+            (s.clamp(0, cuoi) as usize, (s + 1).clamp(0, cuoi) as usize, he(1.0 - f), he(f))
         })
         .collect()
 }
@@ -221,17 +202,11 @@ pub fn resize_cv(a: &Anh, w: usize, h: usize) -> Anh {
     if w * 2 == a.w && h * 2 == a.h {
         let mut d = Vec::with_capacity(w * h * 3);
         for y in 0..h {
-            let (t, u) = (
-                &a.d[2 * y * dong..(2 * y + 1) * dong],
-                &a.d[(2 * y + 1) * dong..(2 * y + 2) * dong],
-            );
+            let (t, u) = (&a.d[2 * y * dong..(2 * y + 1) * dong], &a.d[(2 * y + 1) * dong..(2 * y + 2) * dong]);
             for x in 0..w {
                 for c in 0..3 {
                     let i = x * 6 + c;
-                    let s = u32::from(t[i])
-                        + u32::from(t[i + 3])
-                        + u32::from(u[i])
-                        + u32::from(u[i + 3]);
+                    let s = u32::from(t[i]) + u32::from(t[i + 3]) + u32::from(u[i]) + u32::from(u[i + 3]);
                     d.push(((s + 2) >> 2) as u8);
                 }
             }
@@ -262,9 +237,11 @@ pub fn resize_cv(a: &Anh, w: usize, h: usize) -> Anh {
             nho[1] = (y1, ngang(y1));
         }
         d.extend(
-            nho[0].1.iter().zip(&nho[1].1).map(|(s0, s1)| {
-                kep((((b0 * (s0 >> 4)) >> 16) + ((b1 * (s1 >> 4)) >> 16) + 2) >> 2)
-            }),
+            nho[0]
+                .1
+                .iter()
+                .zip(&nho[1].1)
+                .map(|(s0, s1)| kep((((b0 * (s0 >> 4)) >> 16) + ((b1 * (s1 >> 4)) >> 16) + 2) >> 2)),
         );
     }
     Anh { w, h, d }

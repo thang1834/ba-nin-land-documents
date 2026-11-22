@@ -18,8 +18,7 @@ fn anh_thu(w: usize, h: usize) -> Anh {
 }
 
 fn ma(a: &Anh) -> u32 {
-    a.d.iter()
-        .fold(0u32, |s, v| s.wrapping_mul(131).wrapping_add(u32::from(*v)))
+    a.d.iter().fold(0u32, |s, v| s.wrapping_mul(131).wrapping_add(u32::from(*v)))
 }
 
 #[test]
@@ -67,10 +66,7 @@ fn hinh_chu_nhat_nho_nhat_nhu_opencv() {
 
 #[test]
 fn noi_hop_nhu_pyclipper() {
-    let p = hinh::noi_hop(
-        &[(10.5, 20.2), (110.9, 20.2), (110.9, 38.7), (10.5, 38.7)],
-        1.6,
-    );
+    let p = hinh::noi_hop(&[(10.5, 20.2), (110.9, 20.2), (110.9, 38.7), (10.5, 38.7)], 1.6);
     let x = || p.iter().map(|v| v.0);
     let y = || p.iter().map(|v| v.1);
     assert_eq!((x().min(), x().max()), (Some(-2), Some(122)));
@@ -100,8 +96,5 @@ fn to_da_giac_nhu_opencv() {
 
 #[test]
 fn tach_dong_nhu_python() {
-    assert_eq!(
-        ocr::tach_dong("a\r\nb\u{2028}c\n\nd\n"),
-        ["a", "b", "c", "", "d"]
-    );
+    assert_eq!(ocr::tach_dong("a\r\nb\u{2028}c\n\nd\n"), ["a", "b", "c", "", "d"]);
 }

@@ -29,20 +29,14 @@ pub fn gian_2x2(m: &[u8], w: usize, h: usize) -> Vec<u8> {
 /// hoặc giảm dần. Điểm bắt đầu quyết định cạnh nào được chọn khi nhiều hình chữ nhật cùng diện tích, và sai số f32 của cạnh đó làm lệch
 /// cả hộp 1 điểm ảnh (pyclipper cắt phần lẻ).
 pub fn bao_loi(diem: &[(i32, i32)]) -> Vec<(i32, i32)> {
-    let mut p: Vec<(i32, i32, usize)> = diem
-        .iter()
-        .enumerate()
-        .map(|(i, v)| (v.0, v.1, i))
-        .collect();
+    let mut p: Vec<(i32, i32, usize)> = diem.iter().enumerate().map(|(i, v)| (v.0, v.1, i)).collect();
     p.sort_unstable();
     p.dedup_by_key(|v| (v.0, v.1));
     if p.len() < 3 {
         return p.iter().map(|v| (v.0, v.1)).collect();
     }
     type P = (i32, i32, usize);
-    let cheo = |o: P, a: P, b: P| -> i64 {
-        i64::from(a.0 - o.0) * i64::from(b.1 - o.1) - i64::from(a.1 - o.1) * i64::from(b.0 - o.0)
-    };
+    let cheo = |o: P, a: P, b: P| -> i64 { i64::from(a.0 - o.0) * i64::from(b.1 - o.1) - i64::from(a.1 - o.1) * i64::from(b.0 - o.0) };
     let nua = |it: &mut dyn Iterator<Item = &P>| {
         let mut v: Vec<P> = vec![];
         for &q in it {
@@ -57,11 +51,7 @@ pub fn bao_loi(diem: &[(i32, i32)]) -> Vec<(i32, i32)> {
     let mut h = nua(&mut p.iter());
     h.extend(nua(&mut p.iter().rev()));
     let n = h.len();
-    let cuc = |lon: bool| {
-        (0..n)
-            .reduce(|a, b| if (h[b].2 > h[a].2) == lon { b } else { a })
-            .unwrap_or(0)
-    };
+    let cuc = |lon: bool| (0..n).reduce(|a, b| if (h[b].2 > h[a].2) == lon { b } else { a }).unwrap_or(0);
     let (be, lon) = (cuc(false), cuc(true));
     let tang = (lon + 1) % n == be;
     let dau = if tang { be } else { lon };
@@ -87,10 +77,7 @@ pub struct ChuNhat {
 
 /// Thước kẹp xoay của OpenCV, tính bằng f32 như bản gốc.
 pub fn min_area_rect(diem: &[(i32, i32)]) -> Option<ChuNhat> {
-    let h: Vec<Diem> = bao_loi(diem)
-        .into_iter()
-        .map(|(x, y)| (x as f32, y as f32))
-        .collect();
+    let h: Vec<Diem> = bao_loi(diem).into_iter().map(|(x, y)| (x as f32, y as f32)).collect();
     let n = h.len();
     match n {
         0 => return None,
@@ -154,9 +141,7 @@ pub fn min_area_rect(diem: &[(i32, i32)]) -> Option<ChuNhat> {
             }
         }
         let p = vec[seq[c]];
-        let nghich = (1.0
-            / (f64::from(p.0) * f64::from(p.0) + f64::from(p.1) * f64::from(p.1)).sqrt())
-            as f32;
+        let nghich = (1.0 / (f64::from(p.0) * f64::from(p.0) + f64::from(p.1) * f64::from(p.1)).sqrt()) as f32;
         let (lx, ly) = (p.0 * nghich, p.1 * nghich);
         let (a, b) = [(lx, ly), (ly, -lx), (-lx, -ly), (-ly, lx)][c];
         seq[c] = (seq[c] + 1) % n;
@@ -256,15 +241,9 @@ pub fn to_da_giac(g: &[(i32, i32)], w: usize, h: usize) -> Vec<bool> {
         }
         let (p16, q16) = (i64::from(p.0) << 16, i64::from(q.0) << 16);
         let dx = (q16 - p16) / i64::from(q.1 - p.1);
-        canh.push(if p.1 < q.1 {
-            (p.1, q.1, p16, dx)
-        } else {
-            (q.1, p.1, q16, dx)
-        });
+        canh.push(if p.1 < q.1 { (p.1, q.1, p16, dx) } else { (q.1, p.1, q16, dx) });
     }
-    let (y0, y1) = canh
-        .iter()
-        .fold((i32::MAX, i32::MIN), |t, c| (t.0.min(c.0), t.1.max(c.1)));
+    let (y0, y1) = canh.iter().fold((i32::MAX, i32::MIN), |t, c| (t.0.min(c.0), t.1.max(c.1)));
     for y in y0..y1.max(y0) {
         let mut xs: Vec<i64> = canh
             .iter()
@@ -289,10 +268,7 @@ pub fn diem_hop(xs: &[f32], w: usize, h: usize, hop: &[Diem; 4]) -> f64 {
     let (x0, x1) = (kep(lo(|p| p.0).floor(), w), kep(hi(|p| p.0).ceil(), w));
     let (y0, y1) = (kep(lo(|p| p.1).floor(), h), kep(hi(|p| p.1).ceil(), h));
     let (mw, mh) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
-    let g: Vec<(i32, i32)> = hop
-        .iter()
-        .map(|p| ((p.0 - x0 as f32) as i32, (p.1 - y0 as f32) as i32))
-        .collect();
+    let g: Vec<(i32, i32)> = hop.iter().map(|p| ((p.0 - x0 as f32) as i32, (p.1 - y0 as f32) as i32)).collect();
     let m = to_da_giac(&g, mw, mh);
     let (mut tong, mut dem) = (0f64, 0u32);
     for (y, hang) in m.chunks_exact(mw).enumerate() {
@@ -308,10 +284,7 @@ pub fn diem_hop(xs: &[f32], w: usize, h: usize, hop: &[Diem; 4]) -> f64 {
 /// `DBPostProcess.unclip`: nới hộp ra bằng `pyclipper` JT_ROUND (Clipper 6.4.2, arc_tolerance 0,25). Hộp lồi nên không cần bước hợp đa
 /// giác của Clipper; kết quả chỉ dùng để lấy hình chữ nhật nhỏ nhất.
 pub fn noi_hop(hop: &[Diem; 4], ty_le: f64) -> Vec<(i32, i32)> {
-    let f: Vec<(f64, f64)> = hop
-        .iter()
-        .map(|p| (f64::from(p.0), f64::from(p.1)))
-        .collect();
+    let f: Vec<(f64, f64)> = hop.iter().map(|p| (f64::from(p.0), f64::from(p.1))).collect();
     let (mut dt, mut cv) = (0.0, 0.0);
     for i in 0..4 {
         let (a, b) = (f[i], f[(i + 1) % 4]);
@@ -359,19 +332,10 @@ pub fn noi_hop(hop: &[Diem; 4], ty_le: f64) -> Vec<(i32, i32)> {
     let (sin, cos) = (2.0 * PI / buoc).sin_cos();
     let buoc_rad = buoc / (2.0 * PI);
     let tr = |v: f64| {
-        if v < 0.0 {
-            (v - 0.5) as i64
-        } else {
-            (v + 0.5) as i64
-        }
+        if v < 0.0 { (v - 0.5) as i64 } else { (v + 0.5) as i64 }
     };
     let mut ra = vec![];
-    let mut them = |c: (i64, i64), x: f64, y: f64| {
-        ra.push((
-            tr(c.0 as f64 + x * delta) as i32,
-            tr(c.1 as f64 + y * delta) as i32,
-        ))
-    };
+    let mut them = |c: (i64, i64), x: f64, y: f64| ra.push((tr(c.0 as f64 + x * delta) as i32, tr(c.1 as f64 + y * delta) as i32));
     let mut k = n - 1;
     for j in 0..n {
         let (nk, nj) = (phap[k], phap[j]);
@@ -409,28 +373,8 @@ pub fn ma_tran_phoi_canh(nguon: &[Diem; 4], dich: &[Diem; 4]) -> Option<[f64; 9]
     for i in 0..4 {
         let ((sx, sy), (dx, dy)) = (nguon[i], dich[i]);
         let f = f64::from;
-        a[i] = [
-            f(sx),
-            f(sy),
-            1.0,
-            0.0,
-            0.0,
-            0.0,
-            f(-sx * dx),
-            f(-sy * dx),
-            f(dx),
-        ];
-        a[i + 4] = [
-            0.0,
-            0.0,
-            0.0,
-            f(sx),
-            f(sy),
-            1.0,
-            f(-sx * dy),
-            f(-sy * dy),
-            f(dy),
-        ];
+        a[i] = [f(sx), f(sy), 1.0, 0.0, 0.0, 0.0, f(-sx * dx), f(-sy * dx), f(dx)];
+        a[i + 4] = [0.0, 0.0, 0.0, f(sx), f(sy), 1.0, f(-sx * dy), f(-sy * dy), f(dy)];
     }
     for c in 0..8 {
         let tru = (c..8).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))?;
@@ -457,8 +401,7 @@ pub fn ma_tran_phoi_canh(nguon: &[Diem; 4], dich: &[Diem; 4]) -> Option<[f64; 9]
 
 /// Nghịch đảo 3×3 theo phần phụ đại số như `cv::invert`.
 pub fn nghich_dao(m: &[f64; 9]) -> Option<[f64; 9]> {
-    let d = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6])
-        + m[2] * (m[3] * m[7] - m[4] * m[6]);
+    let d = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
     if d == 0.0 {
         return None;
     }
