@@ -16,7 +16,7 @@ Chế độ kho: lỗi đọc danh sách của kho_ui (@_an_toan nuốt vào m�
 """
 
 import os
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
@@ -43,12 +43,12 @@ XUAT_HO_SO5 = {'khong': None, 'theo-ho-so': 'theo-ho-so', 'chung': 'chung'}
 class ThamSo(BaseModel):
     """Lựa chọn trên trang (03 mục 4.1). Tên file / phiên / bảng là TÊN — máy chủ quy ra đường dẫn (03 câu hỏi 11)."""
     model_config = ConfigDict(extra='forbid')
-    phien: str | None = None                  # Excel: mã phiên đang làm (đã có, hoặc mã mới khi chọn ＋ Phiên mới…)
+    phien: str | None = None                  # Excel: mã phiên (ngu-canh → danh_sach[].phien — máy chủ tự chọn, 22/11/2026)
     moi: str | None = None                    # Bước 0/1: tên file trong dau_vao/excel/
     cu: str | None = None
     da_xu_ly: str | None = None
     da_xu_ly_sheet: str = 'BIEU 01'
-    tdp: str | None = None                    # Bước 1: Tổ dân phố của phiên (chọn hoặc gõ tay)
+    tdp: str | None = None                    # Bước 1: TDP của phiên (ngu-canh → danh_sach[].tdp)
     che_do1: Literal['moi', 'theo_thon', 'theo_thon_cu'] = 'moi'   # Bước 1: Phân loại | Tách theo thôn | Tách theo thôn cũ (từ kết quả đã có của phiên)
     loc_chu1: Literal['tat_ca', 'co_chu', 'can_quy_chu'] = 'tat_ca'   # Bước 1, hai chế độ tách: Tất cả | Đã có chủ | Cần quy chủ
     phien_buoc1: str | None = None            # Bước 2: Kết quả Bước 1 làm đầu vào
@@ -125,8 +125,8 @@ def ds_buoc(luong, trang_thai):
 
 
 def buoc_da_co(ma, luong):
-    """Số các bước của luồng đã có kết quả (xong / dở dang) ở phiên `ma` — nhãn mục các ô chọn phiên "<mã> · TDP … · đã có B1, B2"
-    (12/11/2026: trước chỉ hiện mã trần, phải chọn từng mục mới biết phiên nào). Cùng cách xét với dòng "Đã có: Bước …" của phiên."""
+    """Số các bước của luồng đã có kết quả (xong / dở dang) ở phiên `ma` — nhãn mục các ô chọn phiên "<mã> · <thôn> · đã có B4, B5"
+    (12/11/2026: trước chỉ hiện mã trần, phải chọn từng mục mới biết phiên nào)."""
     tt = tien_trinh.trang_thai_dot(ma)
     return [s for s in commands.LUONG[luong]['buoc'] if s != 0 and tt.get(s) in ('xong', 'dang', 'cu')]
 
@@ -165,7 +165,7 @@ def _tep(ten, raw, truong):
 
 
 def quy_tdp(go):
-    """Tên TDP gõ tay: NFC, gộp khoảng trắng; trùng TDP đã có (khác hoa / thường, cách gõ dấu) → đúng tên đã có (03 D.18)."""
+    """Tên TDP gửi lên: NFC, gộp khoảng trắng; trùng TDP đã có (khác hoa / thường, cách gõ dấu) → đúng tên đã có (03 D.18)."""
     go = ' '.join(dinh_danh.nfc(go).split())
     if not go:
         return ''
@@ -173,16 +173,6 @@ def quy_tdp(go):
     if loi:
         raise dinh_danh.sai('tdp', loi.replace('đơn vị OCR', 'tổ dân phố'))
     return next((t for t in paths.list_tdp() if config.chuan_tdp(t) == config.chuan_tdp(go)), go)
-
-
-def goi_y_tdp(tep):
-    """Ô Tổ dân phố của phiên (03 mục 3.5): gợi ý từ tên File TDP mới; có gợi ý → [TDP đã có trùng gợi ý hoặc chính gợi ý] + TDP khác;
-    không → mặc định Khác… (gõ tay, không tự gán TDP của phiên khác)."""
-    goi_y = config.tdp_tu_ten_file(tep) if tep else ''
-    tdp_ds = list(paths.list_tdp())
-    trung = next((t for t in tdp_ds if config.chuan_tdp(t) == config.chuan_tdp(goi_y)), '') if goi_y else ''
-    lua_chon = ([trung or goi_y] if goi_y else []) + [t for t in tdp_ds if t != trung]
-    return {'goi_y': goi_y, 'lua_chon': lua_chon, 'mac_dinh': (trung or goi_y) if goi_y else ''}
 
 
 def lenh_buoc1_vua_xong(dv):
@@ -382,7 +372,7 @@ def chay(luong, yc, nc, dv):
                 raise LoiApi(422, 'loi_lenh', loi)
             moi = [w for w in warns if GHI_DE_B1 in w]
         if moi:
-            raise LoiApi(409, 'ghi_de_buoc1', moi[0] + ' (máy khác vừa chạy Bước 1 phiên này) — chưa chạy; kiểm lại rồi bấm ▶ Chạy lần '
+            raise LoiApi(409, 'ghi_de_buoc1', moi[0] + ' (máy khác vừa chạy Bước 1) — chưa chạy; kiểm lại rồi bấm ▶ Chạy lần '
                          'nữa nếu vẫn muốn ghi đè.', canh_bao=warns, phien=p['run_id'])
     du_lieu = {'luong': luong, 'buoc': yc.buoc, 'phien': p.get('run_id') or p.get('dot') or p.get('batch_id') or '',
                'don_vi': p.get('don_vi') or '', 'qua_kho': nc.tren_kho, 'chi_tao_ra_soat': bool(p.get('chi_tao_ra_soat')),
@@ -553,8 +543,3 @@ def gan_tuyen_chung(router, luong):
         from core import kho_ui
         kho_ui.doc_lai()
         return {'da_doc_lai': True}
-
-
-def hom_nay():
-    return datetime.now().strftime('%Y-%m-%d')
-
