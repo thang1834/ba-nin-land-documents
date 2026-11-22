@@ -179,6 +179,32 @@ CHEN = ['|', '\n', ' ', '\t', '.', ',', '1', '09', 'a\u0301', '²', '٣', 'Đ', 
         'Sơ đồ thửa đất\n32\n100,5\n', 'Số vào sổ cấp GCN: CH 00012\n', 'ngày 1 tháng 2 năm 2012', 'Thửa đất số: 5\n', 'Những thay đổi sau khi cấp\n']
 
 
+# trang GCN giả thêm vào trang thu từ bộ test: (chữ trang, lượt đọc lại dòng viết tay)
+GCN_MAU = [
+    ('GIẤY CHỨNG NHẬN\nSố phát hành: CV 300012\nÔng: Nguyễn Văn Giả Sinh năm: 1962 CMND số 120000019\nĐịa chỉ thường trú: Thôn Triệu, xã Đan Hội\n'
+     'Thửa đất số: 32; Tờ bản đồ số: 3\nDiện tích: 100,5 m²\nMục đích sử dụng: Đất ở tại nông thôn\nThời hạn sử dụng: Lâu dài\n'
+     'Số vào sổ cấp GCN: CH 00012\nBắc Giang, ngày 02 tháng 11 năm 2012\nIII. Sơ đồ thửa đất\n33\n94.0\n128,5\n',
+     'ngày 03 tháng 11 năm 2012\nSố vào sổ cấp GCN: CH 00013'),
+    ('Thửa đất số: 1\nTờ bản đồ số: 2\nSố vào sổ cấp giấy chứng nhận QSDĐ số ...00006... QSDĐ/2136\n', 'Ngày .. 28. . tháng . . 10. năm .. 20 03\nvào sổ CN. 1.0.02'),
+    ('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\nHộ ông (bà): Tống Văn Tra + Vũ Thị Nháp và Lê Giả Sinh năm: 1954\nThôn Trung\nTại: Thị Trấn Bích Động\n'
+     'Huyện Việt Yên\nTỉnh Bắc Giang\nĐược quyền sử dụng ( 1.407,4 ) m² đất\n'
+     'Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm\n| | 300 | T | Lâu dài | Tờ 114 TH 59 + 60\n'
+     '| | 12a | Vườn | Lâu dài |\nKiệu Đông 68 | - 32 | 40 | RT.S | 2043 |\nThôn Triệu | | 5 | XYZ | Lâu Dài |\nNgày 28 tháng [không đọc được] năm 2003', ''),
+    ('c. Loại đất: Đất ở tại đô thị 300,0m²; Đất trồng cây lâu năm 256,1m²; Đất nuôi trồng thủy sản 20,0m²; Đất rừng 7,5m²\n'
+     'd. Mục đích sử dụng: Đất ở đô thị (ODT): 100 m². Đất trồng cây lâu năm (CLN): 281 m².\nMảnh trích đo số 09-2016\nThửa đất số: 152a\n'
+     'Hộ gia đình: Ông Lê Văn A Sinh ngày 02/11/1974 và vợ là Bà: Ngô Thị B CCCD: 0240 8900 0023\nĐịa chỉ thửa đất: Thôn Giếng, xã Khám Lạng.\n', ''),
+    ('Ông Trịnh Văn Giả\nBà Lê Thị Mượn\nThửa đất số: 5\nNhững thay đổi sau khi cấp Giấy chứng nhận\n'
+     '01/02/2015 Đính chính nội dung họ tên của ông Trịnh Văn Giả có sai sót, đính chính lại là: ông Trịnh Xuân Giả\n'
+     '03/04/2016 Nội dung tên đệm, nay đính chính lại là Hoàng Thị Khác\n'
+     '05/06/2017 Số giấy tờ của bà Lê Thị Mượn có sai sót, được đính chính lại là số giấy tờ: 037157000004\n'
+     '07/08/2018 Tặng cho quyền sử dụng đất cho ông Trần Văn Nhận (SN 1980), CCCD số 024080000001, Địa chỉ thường trú: thôn Triệu, xã Đan Hội; theo hồ sơ 12\n'
+     'Người được cấp Giấy chứng nhận không được sửa chữa\n', ''),
+    ('Bà Lê Thị Mượn\nNhững thay đổi sau khi cấp\nChuyển nhượng cho ông Phạm Văn Mua, sinh năm 1975 | PHÓ GIÁM ĐỐC | và vợ là bà Vũ Thị Hà, địa chỉ tại thôn Bưởi\n'
+     'Giảm diện tích 45 m2 do chuyển nhượng thửa 11 cho ông Đỗ Văn D. Diện tích còn lại 10\n', ''),
+    ('Hộ bà Ngô Thị X\nNhững thay đổi sau khi cấp\n2/3/2010 Nay thuộc quyền sử dụng của ông Ngô Văn Y và bà Ngô Thị X do nhận thỏa thuận phân chia QSD đất chung\n', ''),
+]
+
+
 def pha(t, rd):
     """Chữ trang giả bị làm hỏng ngẫu nhiên."""
     for _ in range(rd.choice([1, 1, 2, 4])):
@@ -206,6 +232,11 @@ def ca_giay(them, rd):
     thu = json.loads((C.DAY / 'thu.json').read_text(encoding='utf-8'))
     goc = {ten: [C.giai_ma(v) for v, _ in thu[ten]] for ten in C.DOC_TRANG}
 
+    goc['parse_gcn_pages'] += [[[{'file': 'a-GCN.pdf', 'page': 1, 'status': 'ok', 'text': t, **({'text_focus': f} if f else {})}], 'CV 300012'] for t, f in GCN_MAU]
+    for v in goc['parse_gcn_pages'][-len(GCN_MAU):]:
+        them('parse_gcn_pages', *v)
+        them('build_rows', 'CV 300012', [], [], C.goi_goc('parse_gcn_pages', v), {'GCN': ['a.pdf']}, {}, {}, QUY_DOI_CAM_LY, None)
+
     def trang(d):
         d = {**d, 'text': pha(d.get('text', ''), rd)}
         if rd.random() < .7:
@@ -213,7 +244,7 @@ def ca_giay(them, rd):
         if rd.random() < .15:
             d['alt'] = {'file': d['file'], 'page': d['page'], 'status': 'ok', 'text': pha(d['text'], rd)}
         if rd.random() < .2:
-            d['text_focus'] = pha(d['text'], rd)[-300:]
+            d['text_focus'] = pha(d.get('text_focus') or d['text'][-300:], rd)
         return d
 
     def chep(v):
