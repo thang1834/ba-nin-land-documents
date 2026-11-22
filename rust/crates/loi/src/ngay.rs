@@ -1,5 +1,7 @@
 //! Đọc ngày (scripts/ocr/validate.ngay, extract.parse_date, review.nam_sinh; ui/core/ra_soat.doc_ngay).
 
+use std::fmt;
+
 use regex::{Captures, Regex};
 
 use crate::loi::{Kq, Loi};
@@ -31,6 +33,18 @@ impl Ngay {
             thang: u8::try_from(thang).ok()?,
             ngay: u8::try_from(ngay).ok()?,
         })
+    }
+
+    /// `str(d)`
+    pub fn iso(self) -> String {
+        format!("{:04}-{:02}-{:02}", self.nam, self.thang, self.ngay)
+    }
+}
+
+/// `f'{d:%d/%m/%Y}'`
+impl fmt::Display for Ngay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:02}/{:02}/{:04}", self.ngay, self.thang, self.nam)
     }
 }
 

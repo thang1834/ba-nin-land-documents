@@ -1,4 +1,4 @@
-"""Sinh ca biên và ca ngẫu nhiên cho lõi Rust bằng bản Python (dữ liệu bịa) — cách dùng, cách mã hóa ở ca.py.
+"""Sinh ca biên và ca ngẫu nhiên cho lõi Rust bằng bản Python (dữ liệu bịa; trang giấy tờ lấy từ thu.json) — cách dùng, cách mã hóa ở ca.py.
 
     python -X utf8 rust/crates/loi/ca/sinh_ca.py            # → sinh.json, bang_dia_chi.json
     python -X utf8 rust/crates/loi/ca/sinh_ca.py loc        # bỏ khỏi thu.json ca phụ thuộc ngữ cảnh riêng của một test (chạy lại không ra như cũ)
@@ -9,6 +9,7 @@ import math
 import random
 import sys
 import unicodedata
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -172,6 +173,114 @@ def ca_hinh(them, rd):
         them('dung_da_giac', [[(0.0, 0.0), (lon, 1.0)]], False)
 
 
+# chèn vào chữ trang giả: ký tự ngoài ASCII, NFD, khoảng trắng lạ, nhãn và đoạn câu mà mẫu đọc giấy tờ tìm
+CHEN = ['|', '\n', ' ', '\t', '.', ',', '1', '09', 'a\u0301', '²', '٣', 'Đ', 'ſ', 'ng', ':', '+', ' và ', '(', ')', '/', '-', '–', '\xa0', 'İ', 'Ông ', 'bà ',
+        'số ', '[không đọc được]', ' | ', '\r', '\u2028', 'Sinh năm: 19', 'CCCD ', '\x1c', 'ﬁ', '\nTại: Xã B', '\nThôn A', 'Hộ gia đình: Ông ', ' cho ', 'tặng cho ',
+        'Sơ đồ thửa đất\n32\n100,5\n', 'Số vào sổ cấp GCN: CH 00012\n', 'ngày 1 tháng 2 năm 2012', 'Thửa đất số: 5\n', 'Những thay đổi sau khi cấp\n']
+
+
+def pha(t, rd):
+    """Chữ trang giả bị làm hỏng ngẫu nhiên."""
+    for _ in range(rd.choice([1, 1, 2, 4])):
+        k, i = rd.randrange(7), rd.randrange(len(t) + 1)
+        j = min(len(t), i + rd.choice([1, 2, 5, 20, 80]))
+        if k == 0:
+            t = t[:i] + t[j:]
+        elif k in (1, 2):
+            t = t[:i] + rd.choice(CHEN) + t[i:]
+        elif k == 3:
+            t = t[:i] + t[i:j].swapcase() + t[j:]
+        elif k == 4:
+            d = t.split('\n')
+            d.insert(rd.randrange(len(d) + 1), rd.choice(d))
+            t = '\n'.join(d)
+        elif k == 5:
+            t = t[:i] + unicodedata.normalize('NFD', t[i:j]) + t[j:]
+        else:
+            t = t[:i] + ''.join(rd.sample(t[i:j], j - i)) + t[j:]
+    return t
+
+
+def ca_giay(them, rd):
+    """Trang giấy tờ giả: lấy trang thu từ bộ test (thu.json) rồi làm hỏng chữ; chạy tiếp cả luồng tới dòng BIEU 01."""
+    thu = json.loads((C.DAY / 'thu.json').read_text(encoding='utf-8'))
+    goc = {ten: [C.giai_ma(v) for v, _ in thu[ten]] for ten in C.DOC_TRANG}
+
+    def trang(d):
+        d = {**d, 'text': pha(d.get('text', ''), rd)}
+        if rd.random() < .7:
+            d.pop('words', None), d.pop('offsets', None)
+        if rd.random() < .15:
+            d['alt'] = {'file': d['file'], 'page': d['page'], 'status': 'ok', 'text': pha(d['text'], rd)}
+        if rd.random() < .2:
+            d['text_focus'] = pha(d['text'], rd)[-300:]
+        return d
+
+    def chep(v):
+        return C.giai_ma(C.ma_hoa(v))
+
+    def mot_gt():
+        while True:
+            d = trang(rd.choice(goc['parse_gt_page'])[0])
+            the = C.goi_goc('parse_gt_page', [d])
+            nam = [getattr((c.get('mrz') or {}).get('ngay_sinh'), 'year', 0) for c in the]
+            if not any(1926 <= n <= 1960 for n in nam):          # năm sinh MRZ 2 số: kết quả tùy năm hiện tại
+                return d, the
+
+    def mot_gcn():
+        ds, *con = rd.choice(goc['parse_gcn_pages'])
+        return [[trang(d) for d in ds], *con]
+
+    def dong(rows):
+        for r in rows:
+            r = {k: v for k, v in r.items() if k not in ('_issues', '_fields_src')}
+            for k in rd.sample(['C', 'D', 'I', 'J', 'T', 'U', 'V', 'W', 'X', 'Z', 'AA', 'AB', 'AE', 'AF', 'AG', 'AZ', '_ma_ho_so'], 4):
+                r[k] = rd.choice(['', None, '1962', '12a', 'ONT', 'x ', 100.5, 'CHUACOGIAY_07519_1_2', '012345678901', date(2005, 1, 2), '05/06/2011',
+                                  'Nhà nước giao đất để quản lý', 'Thôn Triệu, xã Đan Hội', 0])
+            for ten in ('la_dong_ddk', 'cot_bat_buoc', 'cot_giay_to', 'ly_do_xem_lai', 'classify'):
+                them(ten, r)
+            them('ap_dung_nguon_goc', r, rd.random() < .5)
+            them('ap_dung_dia_chi_bddc', r, rd.choice(['', '07519']), rd.choice([None, QUY_DOI_CAM_LY, QUY_DOI_VIET_YEN]), rd.choice([None, 'An Đức']))
+
+    for _ in range(170):
+        v = mot_gcn()
+        them('parse_gcn_pages', *v)
+        them('loai_trang', v[0][0]['text'] if v[0] else '')
+    for _ in range(90):
+        d, _ = mot_gt()
+        them('parse_gt_page', d)
+        them('loai_trang', d['text'])
+    for _ in range(45):
+        ds, = rd.choice(goc['parse_don_pages'])
+        them('parse_don_pages', [trang(d) for d in ds])
+    for i in range(60):
+        the = [c for _ in range(rd.randint(0, 3)) for c in mot_gt()[1]]
+        if rd.random() < .4:
+            the += chep(the[:1])
+        them('merge_cards', the)
+        nguoi, le = C.goi_goc('merge_cards', [chep(the)])
+        files = {'GCN': ['a-GCN.pdf', 'b.pdf'][:rd.randint(0, 2)], 'GT': ['a-GT.pdf'], '_gt_pages': len(the)}
+        if i % 3:
+            cert = C.goi_goc('parse_gcn_pages', mot_gcn()) if rd.random() < .9 else None
+            if cert and nguoi and cert['chu'] and rd.random() < .6:                 # cho thẻ khớp chủ
+                nguoi[0]['ho_ten']['value'] = rd.choice(cert['chu'])['value'].upper()
+            hc = {p['thuong_tru']['value']: {'X': 'Thôn An Đức, Xã Cẩm Lý', 'ok': rd.random() < .5, 'ly_do': 'địa chỉ không ghi thôn'} for p in nguoi}
+            vao = ['CV 300012', nguoi, le, chep(cert), files, {'': '07519'}, hc, rd.choice([None, QUY_DOI_CAM_LY]), rd.choice([None, 'An Đức'])]
+            ten = 'build_rows'
+        else:
+            don = C.goi_goc('parse_don_pages', [[trang(d) for d in rd.choice(goc['parse_don_pages'])[0]]])
+            if nguoi and rd.random() < .6:
+                don['ho_ten']['value'] = nguoi[0]['ho_ten']['value']
+            vao, ten = ['CHUACOGIAY_07519_1_2', don, nguoi, le, files, rd.choice(['', '07519']), rd.choice(['', '2 / 1'])], 'build_rows_don'
+            them('ma_tu_don', '07519', don)
+        them(ten, *vao)
+        dong(C.goi_goc(ten, chep(vao))[0])
+    for ma in ('ONT', ' odt ', 'CLN', '', None, 5):
+        for d in (None, '', date(2009, 12, 9), date(2009, 12, 10), '10/12/2009', '2009-12-09', '2009', 1999):
+            them('nguon_goc', ma, d, False)
+            them('nguon_goc', ma, d, True)
+
+
 def chay(ten, vao):
     """[vào, ra] hoặc None khi bản Python không nhận đầu vào này, hay kết quả tùy hệ điều hành (đường dẫn kiểu Windows)."""
     if ten == 'tdp_tu_ten_file' and set(str(vao[0])) & {'\\', ':'} or 'pytest-of-' in json.dumps(vao):
@@ -196,6 +305,7 @@ def sinh():
     ca_chu(them, rd)
     ca_to(them)
     ca_hinh(them, rd)
+    ca_giay(them, rd)
     ra = {ten: [c for c in (chay(ten, v) for v in ds.values()) if c] for ten, ds in vao.items()}
     C.ghi_ca('sinh.json', ra)
     so = sum(map(len, ra.values()))
