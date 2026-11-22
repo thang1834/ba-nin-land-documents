@@ -1005,6 +1005,26 @@ def test_luu_vao_ho_so_ghi_thang_phien_ddk_da_kiem(may_khach, nv, xem, dia_ban, 
     assert dong == {f'{don["ma"]}#1': 'Loại bỏ', f'{don["ma"]}#2': 'Đã kiểm'}
 
 
+def test_sua_don_da_chuyen_doi_thon_thi_doi_phien(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien):
+    """22/11/2026 (đơn đổi địa chỉ Tam Kiệu → Trung Tâm): Lưu thay đổi đơn đã ở phiên ddk_mot sang thôn Hai → cột Theo ngày ghi Hai, hồ sơ
+    quét + hồ sơ + dòng rà soát rời ddk_mot (dòng Loại bỏ); Lưu vào hồ sơ ghi dòng Đã kiểm vào ddk_hai."""
+    from sqlalchemy import select
+    don = _luu_ho_so(may_khach, nv, dia_ban, _luu_don(may_khach, nv, dia_ban).json()).json()
+    assert don['thon'] == 'Một' and don['chuyen']['phien'] == 'ddk_mot'
+    r = _luu_don(may_khach, nv, dia_ban, phien_ban=don['phien_ban'], thon='Hai')
+    assert r.status_code == 200 and r.json()['thon'] == 'Hai' and r.json()['trang_thai'] == 'da_luu', r.text
+    assert r.json()['go_ocr']['phien'] == [{'phien': 'ddk_mot', 'so_dong': 1}]
+    r = _luu_ho_so(may_khach, nv, dia_ban, r.json())
+    assert r.status_code == 200 and r.json()['phien'] == {'phien': 'ddk_hai', 'so_dong': 1}, r.text
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()['ds']
+    assert [(d['id'], d['thon'], d['trang_thai']) for d in ds] == [(don['id'], 'Hai', 'da_chuyen')]
+    phien.expire_all()
+    dong = phien.execute(select(M.PhienOcr.ma, M.RaSoatDong.trang_thai).join(M.PhienOcr, M.PhienOcr.id == M.RaSoatDong.phien_ocr_id)).all()
+    assert sorted(dong) == [('ddk_hai', 'Đã kiểm'), ('ddk_mot', 'Loại bỏ')]
+    assert phien.execute(select(M.PhienOcr.ma).join(M.HoSo, M.HoSo.phien_ocr_id == M.PhienOcr.id)).scalars().all() == ['ddk_hai']
+    assert set(phien.execute(select(M.HoSoQuet.don_vi).where(M.HoSoQuet.loai == 'ddk')).scalars()) == {'Hai'}
+
+
 def test_luu_vao_ho_so_tu_choi_khi_dang_ocr_hay_trung_ho_so_quet(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien):
     """Máy thợ đang OCR phiên ddk_<thôn> → 409 dang_ocr; mã đã có trong hồ sơ quét đơn ĐKĐĐ (thôn khác) → 409 trung_ma; không ghi gì, đơn
     vẫn Đã lưu (bấm Chuyển vào OCR được)."""

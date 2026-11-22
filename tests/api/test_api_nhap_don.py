@@ -847,6 +847,29 @@ def test_sua_don_da_luu_thay_ho_so(du_luu, may, pdf_gia):
     assert r.status_code == 422 and r.json()['truong'] == 'form' and not (goc / MA).exists()            # form quá lớn: chưa ghi gì
 
 
+def test_sua_don_giu_ma_doi_thon_thi_doi_phien(du_luu, may, pdf_gia):
+    """22/11/2026: giữ tờ / thửa, đổi địa chỉ sang thôn khác → kết quả của chính đơn ở phiên thôn cũ không tính là trùng mã (trước: 409
+    trung_ma "đã OCR ở phiên …"); phiên cũ Loại bỏ, phiên thôn mới Đã kiểm. Mã còn ở phiên OCR khác thì vẫn 409."""
+    from ocr import review
+    id_a = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': _du_anh(du_luu, may), 'thon': 'Chợ Sa'}).json()['da_luu_id']
+    p = may.post(f'{URL}/da-luu/mo', json={'id': id_a}).json()['phien']['id']
+    than = {**_don(dia_chi_thua='Thôn An Đức, p, t'), 'don_id': p, 'sua_id': id_a}
+    k = may.post(f'{URL}/luu-ho-so/kiem', json=than).json()
+    assert k['thon_mac_dinh'] == 'An Đức' and k['sua']['thon'] == 'Chợ Sa' and k['da_co'] is None
+    khac = du_luu.thu_muc_dot('ocr_lien_phong')['HO_SO'] / MA
+    khac.mkdir(parents=True)
+    (khac / f'{MA}.json').write_text('{}', encoding='utf-8')
+    r = may.post(f'{URL}/luu-ho-so', json={**than, 'thon': 'An Đức'})
+    assert r.status_code == 409 and 'ocr_lien_phong' in r.json()['loi'] and 'ddk_cho_sa' not in r.json()['loi']
+    (khac / f'{MA}.json').unlink()
+    r = may.post(f'{URL}/luu-ho-so', json={**than, 'thon': 'An Đức'})
+    assert r.status_code == 200 and r.json()['phien']['phien'] == 'ddk_an_duc', r.json()
+    assert [(i, tt) for i, tt, *_ in _dong_phien(du_luu, 'ddk_cho_sa')] == [(f'{MA}#1', review.STATUS_LOAI)]
+    assert [(i, tt) for i, tt, *_ in _dong_phien(du_luu, 'ddk_an_duc')] == [(f'{MA}#1', review.STATUS_DA)]
+    assert not (du_luu.thu_muc_nguon_ddk('Chợ Sa', du_luu.INPUT_BIEU_MAU_DA_KY) / MA).exists()
+    assert [x['thon'] for x in may.get(f'{URL}/da-luu').json()['ds']] == ['An Đức']
+
+
 def test_xoa_don_da_luu_va_bo_sung_cap_nhat_so(du_luu, may, dv, kich_ban, pdf_gia, monkeypatch):
     """Xóa đơn đã lưu: dòng rà soát Loại bỏ, thư mục hồ sơ vào _cu_ của bản ghi, không còn trong danh sách, lưu lại cùng mã được; đang
     chạy việc → 423; bổ sung CCCD cập nhật ảnh của bản ghi; chế độ kho → 409."""
