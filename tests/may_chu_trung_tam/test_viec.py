@@ -9,6 +9,8 @@ from sqlalchemy import delete, func, select, text
 from trung_tam import mo_hinh as M
 from trung_tam import viec as V
 
+from . import http_that
+
 
 @pytest.fixture
 def dia_ban(phien):
@@ -269,6 +271,8 @@ def test_nhieu_may_nhan_cung_luc_moi_viec_mot_may(may_khach_that):
         assert all(v['lan_nhan'] == 1 for v in nhan)
     finally:
         with nm.begin() as p:
+            http_that.cho_xoa_nhat_ky(p)
             p.execute(delete(M.NhatKy).where((M.NhatKy.dia_ban_id == db_id) | (M.NhatKy.nguoi_dung_id == nd_id)))
+            p.execute(delete(M.LichSu).where(M.LichSu.dia_ban_id == db_id))
             p.execute(delete(M.DiaBan).where(M.DiaBan.id == db_id))
             p.execute(delete(M.NguoiDung).where(M.NguoiDung.id == nd_id))
