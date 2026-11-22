@@ -1,0 +1,165 @@
+# Kế hoạch chuyển toàn bộ sang Rust
+
+Trạng thái: **bản đề xuất 22/11/2026, chưa làm gì**. Người dùng: "Lên plan chuyển toàn bộ sang luôn đi", tham khảo [rust-anything](https://github.com/erkamyaman/rust-anything). Số đo trong file này lấy ngày 22/11/2026 trên `main` và máy Oracle; chỗ nào là ước lượng thì ghi rõ.
+
+## 1. Đích đến
+
+Không còn Python trên máy chủ, máy thợ và gói gửi người dùng. Cơ sở dữ liệu PostgreSQL, giao diện Vue, đường dẫn API và tên thư mục dữ liệu **giữ nguyên**: người dùng không phải học lại, app điện thoại không phải cập nhật theo.
+
+| Giữ nguyên, không viết lại | Lý do |
+|---|---|
+| Giao diện Vue (`ui/web`) | Chạy trong trình duyệt, gọi API như cũ |
+| App Bá Nin Quét (Swift, Kotlin, .NET) | Giao diện máy ảnh phải là mã gốc của từng hệ; chỉ xét dùng chung lõi ở GĐ7 |
+| PostgreSQL, Caddy, Google Drive | Không liên quan ngôn ngữ |
+| LibreOffice, Chromium (in PDF), MicroStation | Chương trình ngoài, Rust gọi như Python đang gọi |
+| RapidOCR: file mô hình ONNX | Chạy bằng ONNX Runtime; chỉ viết lại phần trước và sau mô hình |
+
+Vỏ app Windows (`vo_app`, Tauri) đã là Rust.
+
+## 2. Khối lượng
+
+Khoảng **79.600 dòng Python** (không tính test), 37 bảng CSDL, 253 tuyến API máy chủ trung tâm, 163 tuyến giao diện cục bộ, 1.828 hàm test.
+
+| Phần | Dòng | Ghi chú |
+|---|---:|---|
+| `scripts/` gốc (Bước 0–5, báo cáo, quy chủ…) | 16.083 | |
+| `scripts/ocr` | 6.600 | Tách trường, kiểm tra, bảng rà soát |
+| `scripts/kho` | 6.355 | Chế độ kho Drive; máy chính thôi dùng từ 01/11, máy khác chưa kiểm. `drive_rest`, `loi`, `to_ban_do` máy chủ trung tâm còn nạp |
+| `scripts/may_chu` | 3.714 | CCCD, dò góc, làm rõ ảnh |
+| `scripts/ban_do` | 1.383 | Đọc DGN, hình học |
+| `ui/core` | 11.204 | Quy tắc dùng chung, máy chủ trung tâm nạp trực tiếp |
+| `ui/api` | 9.506 | Máy chủ giao diện cục bộ 8501 |
+| `trung_tam` (lõi + tuyến + migration + triển khai) | 24.071 | |
+| Đóng gói | 720 | |
+
+Chia `scripts` + `ui/core` + `trung_tam` theo thư viện: 23.034 dòng thuần (dễ chuyển nhất), 20.442 dòng CSDL / web, 16.410 dòng Excel, 7.109 dòng ảnh / OCR / PDF, 2.415 dòng khác.
+
+**Giảm khối lượng trước khi chuyển (cần người dùng chốt, mục 8):** bỏ chế độ kho Drive và máy chủ giao diện cục bộ thì khỏi viết lại **tối đa** 15.900 dòng (20 %), trừ phần máy chủ trung tâm còn nạp (gọi Drive, đọc tờ bản đồ).
+
+## 3. Cách chuyển
+
+**Thay dần sau một cửa, không viết lại rồi đổi một lần.**
+
+```
+Trình duyệt / app ─ Caddy ─► cửa Rust (axum) ─┬─► tuyến đã chuyển: Rust trả lời
+                                              └─► tuyến chưa chuyển: chuyển tiếp sang Python
+                                      cùng một PostgreSQL, cùng một kho tệp
+```
+
+Mỗi phần đi qua năm bước (cách của rust-anything):
+
+1. **Ghi:** chạy bản Python trên bộ ca, lưu kết quả làm chuẩn.
+2. **Viết** bản Rust.
+3. **So:** mọi ca phải trùng. Excel so từng ô, màu, công thức; API so mã trả về, thân, dòng CSDL thay đổi.
+4. **Chạy song song:** Python trả lời, Rust chạy kèm để so, ghi chỗ lệch. Chỉ áp dụng cho phần đọc; phần ghi thì so trên CSDL bản sao.
+5. **Bật:** Rust trả lời, Python còn đó để quay về. Sau 7 ngày không lệch mới xóa bản Python của phần ấy.
+
+Quy tắc giữ an toàn:
+
+- Mỗi tuyến và mỗi bước có **công tắc về Python**, đổi không cần đưa bản mới.
+- Trong lúc chuyển, **Alembic là nơi duy nhất đổi cấu trúc CSDL**. Chỉ thêm, không xóa hay đổi tên cột. Xong GĐ6 mới chuyển sang migration của sqlx.
+- Phần đang chuyển thì **đóng băng**: sửa nghiệp vụ chờ xong hoặc sửa cả hai bản. Từ 15/11 tới nay `trung_tam` có 223 commit và `scripts` có 49, nên không đóng băng thì bản chuẩn đổi liên tục.
+- Phần đã chuyển: tính năng mới chỉ viết bằng Rust.
+- Bộ ca chỉ dùng **dữ liệu giả**. Ca lấy từ hồ sơ thật chứa CCCD thì để ngoài git và chỉ trên máy quản trị.
+- Biên dịch trên máy dựng riêng (Linux ARM64 và Windows x64), không biên dịch trên máy Oracle đang chạy thật.
+
+**Về công cụ rust-anything:** tạo ngày 16/11/2026, giấy phép MIT. Thử ở GĐ0 trên **một** hàm thuần, trong bản sao cách ly, ghim phiên bản, không chạy lệnh `setup` (lệnh này sửa cấu hình Claude). `record` chạy mã gốc nhiều lần nên không được trỏ vào CSDL hay dữ liệu thật. Thử thấy lợi thì dùng tiếp cho phần thuần; không thì chỉ giữ cách làm.
+
+## 4. Thư viện thay thế (tra crates.io 22/11/2026)
+
+| Đang dùng | Thay bằng | Rủi ro |
+|---|---|---|
+| FastAPI, uvicorn | axum 0.8, utoipa 6.0 | Thấp |
+| SQLAlchemy, psycopg | sqlx 0.9 | Vừa: phải viết lại truy vấn |
+| requests, google-auth | reqwest 0.13, yup-oauth2 12.1 | Thấp |
+| pandas, openpyxl (đọc) | calamine 0.38 | Thấp |
+| openpyxl (tạo mới) | rust_xlsxwriter 0.103 | Thấp |
+| openpyxl (**sửa file mẫu giữ định dạng**) | umya-spreadsheet 3.1 hoặc sửa thẳng XML | **Cao** |
+| python-docx (**điền mẫu Word**) | Sửa thẳng XML; docx-rs 0.4 chủ yếu để tạo mới | **Cao** |
+| pypdfium2, pypdf | pdfium-render 0.9, lopdf 0.47 | Thấp |
+| OpenCV | opencv 0.102 (gọi thư viện C++) hoặc imageproc 0.27 | Vừa |
+| RapidOCR, onnxruntime-gpu | ort 2.0.0-rc.15 (**chưa có bản ổn định**) + viết lại trước / sau mô hình | **Cao** |
+| zxing-cpp | zxing-cpp 0.5 hoặc rxing 0.9 | Vừa |
+| pyproj, ezdxf | proj4rs 0.3, dxf 0.6 | Vừa |
+| pywin32 (MicroStation) | windows 0.62 | Vừa |
+| `re` (210 mẫu, 72 chỗ dùng nhìn trước / sau) | regex, fancy-regex 0.20 | Vừa: chữ có dấu, NFC |
+| Nuitka, gói ZIP | Một file chạy duy nhất, Tauri | Thấp, gói nhẹ hơn |
+
+## 5. Các giai đoạn
+
+Thời lượng là **ước lượng, chưa đo**, tính theo nhịp làm hiện tại; ước lượng lại sau GĐ1.
+
+### GĐ0 — Chuẩn bị (1–2 tuần)
+
+- Sửa bằng Python hai chỗ nóng: ghi sổ nền (261 lượt / 48 giờ, trung bình 48,7 giây) và số lượt hỏi danh sách việc (25.954 / 24 giờ).
+- Làm xong hai việc đã bàn: bỏ ô phiên ở Chạy bước Excel, sắp lại Drive. Làm trước để khỏi chuyển mã sắp bỏ.
+- Chốt mục 8; gỡ phần không chuyển.
+- Workspace `rust/`, CI dựng Linux ARM64 + Windows, kiểm `fmt`, `clippy`, test. Máy chạy CI riêng phải bật lại.
+- **Bốn thử nghiệm quyết định:** (a) điền mẫu Excel Bước 5, (b) điền mẫu Word đơn / thông báo, (c) RapidOCR qua `ort` trên CUDA, (d) đọc DGN qua MicroStation. Làm trước vì hỏng ở đây thì "toàn bộ" phải đổi phạm vi.
+- Đổi test máy chủ: 433 hàm đang chạy chung tiến trình, 36 / 41 file chèn dữ liệu bằng ORM trong giao dịch chưa commit, máy chủ Rust không nhìn thấy. Chuyển sang CSDL bản sao cho từng test và gọi HTTP thật, chạy được với cả hai bản.
+
+**Qua cổng khi:** bốn thử nghiệm đạt, test mới chạy xanh với bản Python.
+
+### GĐ1 — Thí điểm: phủ Sheet phân loại (1 tuần)
+
+`phan_loai_phu` (28,7 giây trên Oracle, tiến trình riêng, chỉ file vào, file ra).
+
+**Qua cổng khi:** nhanh ≥ 5 lần, trùng mọi ô và màu. Từ đây ước lượng lại toàn bộ.
+
+### GĐ2 — Lõi nghiệp vụ thuần (3–4 tuần)
+
+`config`, chuẩn hóa tên / địa chỉ / mã GCN, quy đổi tờ, `ocr/extract`, `ocr/validate`, `dia_chi`, quy tắc của `ui/core`, hình học bản đồ. Python gọi qua PyO3 nên mọi nơi đang dùng được lợi ngay, và một quy tắc chỉ có một bản.
+
+**Qua cổng khi:** 967 hàm test ngoài API xanh khi gọi lõi Rust, so đủ các bảng rà soát trên máy quản trị, không lệch ô nào.
+
+### GĐ3 — Excel và Word: Bước 0, 1, 2, 5, báo cáo ngày, thông báo (4–5 tuần)
+
+Thành lệnh `banin buoc-1 …` cùng tham số, cùng log, cùng mã thoát. Máy chủ và máy thợ gọi lệnh Rust thay script.
+
+**Qua cổng khi:** báo cáo Bước 5 của cả 11 phiên Cẩm Lý trùng từng ô; mở bằng Excel thật và LibreOffice không báo sửa lỗi.
+
+### GĐ4 — Máy chủ trung tâm (6–8 tuần)
+
+Thứ tự: cửa Rust + đăng nhập / quyền → tuyến chỉ đọc (100 GET) → bản đồ → sổ theo dõi, rà soát → tiếp nhận, nhập đơn → quản trị. Sau đó tới máy làm việc, lịch 23:00, luồng Sheet, kho tệp Drive, sao lưu.
+
+Phải tách trước: trạng thái đang giữ trong một tiến trình (ai đang làm hồ sơ nào, tripod, nhớ đệm bản đồ, khóa tạo Sheet). Hai bản chạy cùng lúc thì phải đưa xuống PostgreSQL, nếu không sẽ sai hoặc tạo hai Sheet.
+
+**Qua cổng khi:** 433 hàm test xanh với bản Rust, 7 ngày chạy thật không lệch, tải giờ cao điểm không chậm hơn.
+
+### GĐ5 — OCR và ảnh: Bước 4, Tiếp nhận, Đổi tên theo mã GCN (4–6 tuần)
+
+RapidOCR, dò góc, làm rõ, QR thẻ, gọi LLM, chạy nhiều tiến trình, chia GPU.
+
+**Qua cổng khi:** trên bộ chuẩn, tỷ lệ đúng từng trường **không thấp hơn** bản Python và thời gian mỗi trang không chậm hơn. Ở đây không đòi trùng từng byte vì phép tính ảnh có sai số.
+
+### GĐ6 — Máy thợ, gói cài, gỡ Python (2–3 tuần)
+
+Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đóng gói, tự cập nhật. Gỡ Python khỏi Oracle sau 30 ngày chạy ổn, giữ nhánh `python-cuoi` để quay về.
+
+### GĐ7 — Tùy chọn: lõi chung cho app quét (chưa tính giờ)
+
+Dò góc và quy tắc mã / địa chỉ đang viết lặp bằng Python, Kotlin, Swift. Dùng chung qua UniFFI. Trái quy ước "không import qua lại" của `ba-nin-quet/` nên cần người dùng chốt riêng.
+
+**Tổng GĐ0–GĐ6: khoảng 21–29 tuần** nếu làm lần lượt; GĐ3 và GĐ4 có thể chạy chồng một phần.
+
+## 6. Được và mất
+
+| Được | Mất / rủi ro |
+|---|---|
+| Gói cài một file, không cần Python và Nuitka | Vài tháng tính năng mới ra chậm hơn |
+| Kiểm lỗi kiểu dữ liệu lúc biên dịch | Biên dịch lâu hơn, hết "sửa Python rồi F5" |
+| Excel lớn, bản đồ, API nhẹ hơn | Phần OCR gần như không nhanh thêm (đã là C++) |
+| Nhiều nhân, không vướng khóa GIL | Sai khác ngầm: làm tròn số, ngày, Unicode, thứ tự sắp xếp |
+
+## 7. Điểm dừng
+
+- Hỏng thử nghiệm (a) hoặc (b) ở GĐ0: giữ phần xuất Excel / Word bằng Python làm tiến trình phụ, phần còn lại vẫn chuyển.
+- Hỏng (c): giữ OCR Python trên máy thợ, máy chủ vẫn sạch Python trừ phần đọc mã bìa, dò góc.
+- GĐ1 không đạt 5 lần, hoặc GĐ2 chậm quá gấp đôi ước lượng: dừng, báo người dùng chọn lại phạm vi.
+- Dừng ở bất kỳ cổng nào hệ thống vẫn chạy đủ, vì phần chưa chuyển còn nguyên Python.
+
+## 8. Cần người dùng chốt trước GĐ0
+
+1. **Chế độ kho Drive** (GTDD): gỡ hẳn? Đề nghị gỡ.
+2. **Giao diện cục bộ 8501** và chế độ "Trên máy này": gỡ, mọi người dùng web / app? Đề nghị gỡ ở GĐ6; trước đó vẫn dùng.
+3. **Đóng băng tính năng** theo phần đang chuyển: chấp nhận?
