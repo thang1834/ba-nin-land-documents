@@ -5,8 +5,6 @@ import { docPhien, ghiPhien } from '../chung/nho-phien'
 
 export type Luong = 'excel' | 'ocr'
 
-export const MOI = '＋ Phiên mới…'
-export const KHAC = 'Khác…'
 export const NONE = '— không —'
 
 /** Tham số gửi máy chủ (api/chay_buoc.ThamSo): TÊN file / phiên / bảng — máy chủ quy ra đường dẫn và kiểm lại. */
@@ -40,19 +38,15 @@ export interface ThamSo {
 
 export interface TrangThaiLuong {
   buoc: number
-  chonPhien: string           // Excel: MOI hoặc mã phiên đã có
-  maMoi: string               // Excel: mã phiên mới đang gõ ('' = chưa gõ → lấy gợi ý phien_<hôm nay>)
-  chonSau: string | null      // Excel: vừa chạy với Phiên mới → khi phiên xuất hiện thì ô chuyển sang (03 D.38)
-  tdpChon: string             // Bước 1: ô Tổ dân phố của phiên (một TDP hoặc KHAC)
-  tdpGo: string               // Bước 1: Tên tổ dân phố gõ tay
-  tdpCuaTep: string | null    // file TDP mới mà ô TDP đang theo (đổi file → ô tạo lại, gợi ý mới — 03 D.37)
+  tdpChon: string             // Excel: ô Tổ dân phố (chỉ khi địa bàn có danh sách phân loại của nhiều tổ; '' = chưa chọn)
+  tdpCuaTep: string | null    // Excel: file TDP mới mà ô Tổ dân phố đang theo (đổi file → theo tên file mới)
   dvPhien5: string | null     // OCR: thôn / đơn vị lúc chọn ô phiên Bước 5 — đổi thôn (kể cả lúc ở bước / trang khác) → ô về phiên thôn mới
   ts: ThamSo
 }
 
 function moi(luong: Luong): TrangThaiLuong {
   return {
-    buoc: luong === 'excel' ? 0 : 4, chonPhien: MOI, maMoi: '', chonSau: null, tdpChon: KHAC, tdpGo: '', tdpCuaTep: null, dvPhien5: null,
+    buoc: luong === 'excel' ? 0 : 4, tdpChon: '', tdpCuaTep: null, dvPhien5: null,
     ts: { moi: null, cu: null, da_xu_ly: null, da_xu_ly_sheet: 'BIEU 01', phien_buoc1: null, che_do1: 'moi', loc_chu1: 'tat_ca', che_do4: 'moi', workers: null, sap_xep: true,
       engine: 'llm', ghi_de: false, ke_ca_da_lam: false, ocr_lai: [], phien_tao_lai: null, phien5: null, ra_soat: null, thon5: null,
       kem_ddk5: false, tach_chua_dat: false,
@@ -62,7 +56,7 @@ function moi(luong: Luong): TrangThaiLuong {
 
 // 18/11/2026: lựa chọn còn qua F5 — mỗi luồng một bản trong sessionStorage của tab (khóa gtdd_chay_buoc_<luồng>), TRỪ các ô có thể làm
 // lại / ghi đè việc đã xong: Ép chạy lại (ghi_de), Kể cả hồ sơ đã làm, hồ sơ chọn OCR lại, chế độ Chỉ tạo lại bảng rà soát (về OCR mới),
-// số / ngày Thông báo (số tiếp theo do máy chủ cấp — số cũ nhớ lại dễ trùng); cờ "vừa chạy Phiên mới" (chonSau) cũng không nhớ.
+// số / ngày Thông báo (số tiếp theo do máy chủ cấp — số cũ nhớ lại dễ trùng).
 const KHONG_NHO: readonly (keyof ThamSo)[] = ['ghi_de', 'ke_ca_da_lam', 'ocr_lai', 'tb_so5', 'tb_ngay5']
 export const khoaNhoLuong = (luong: Luong) => `gtdd_chay_buoc_${luong}`
 
@@ -71,9 +65,7 @@ export function banNhoLuong(t: TrangThaiLuong): Record<string, unknown> {
   const tsNho: Record<string, unknown> = { ...t.ts }
   for (const k of KHONG_NHO) delete tsNho[k]
   if (t.ts.che_do4 === 'tao_lai') delete tsNho.che_do4
-  const out: Record<string, unknown> = { ...t, ts: tsNho }
-  delete out.chonSau
-  return out
+  return { ...t, ts: tsNho }
 }
 
 /** Ô mặc định null mà giá trị không phải chữ: số (workers) hoặc mảng chữ (thon5). */
@@ -93,7 +85,7 @@ export function apNhoLuong(t: TrangThaiLuong, nho: unknown): TrangThaiLuong {
   const n = nho as Record<string, unknown>
   const goc = t as unknown as Record<string, unknown>
   for (const k of Object.keys(goc)) {
-    if (k === 'ts' || k === 'chonSau' || !(k in n)) continue
+    if (k === 'ts' || !(k in n)) continue
     if (hopKieu(k, goc[k], n[k])) goc[k] = n[k]
   }
   const ts = n.ts && typeof n.ts === 'object' && !Array.isArray(n.ts) ? n.ts as Record<string, unknown> : {}
@@ -117,6 +109,16 @@ const ban: Record<Luong, TrangThaiLuong> = { excel: taoBan('excel'), ocr: taoBan
 export function trangThaiLuong(luong: Luong): TrangThaiLuong {
   return ban[luong]
 }
+
+/** Danh sách phân loại trang Excel làm việc, từ `danh_sach` máy chủ đã chọn (ui/core/commands.danh_sach_buoc_1): một mục → dùng luôn; nhiều
+ *  mục (phường nhập theo từng tổ) → mục ở ô Tổ dân phố, chưa chọn → null (nút Chạy khóa, không tự chọn thay người dùng). */
+export function chonDanhSach<T extends { tdp: string }>(ds: T[] | undefined, tdp: string): T | null {
+  return (ds?.length === 1 ? ds[0] : ds?.find(d => d.tdp === tdp)) ?? null
+}
+/** Câu của ô Tổ dân phố (chỉ hiện khi có từ hai danh sách) — dùng chung trang trên máy và bản web. */
+export const HELP_TDP = 'Địa bàn có danh sách phân loại riêng của nhiều tổ dân phố: chọn danh sách để làm việc — chạy Bước 1 thay kết quả của '
+  + 'đúng tổ đó. Đổi File TDP mới thì ô theo tên file ("TDP Bích Động_1.xlsx" → Bích Động).'
+export const CHUA_CHON_TDP = 'Chọn tổ dân phố ở ô Tổ dân phố đầu trang — địa bàn có danh sách phân loại của nhiều tổ.'
 
 /** Khóa so tên TDP / đơn vị như config.chuan_tdp: NFC, gộp khoảng trắng, không phân biệt hoa / thường. */
 export function chuanTdp(s: string | null | undefined): string {

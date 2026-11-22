@@ -712,15 +712,14 @@ def _loi_gach_dau(gia_tri, ten):
 
 
 def loi_ma_phien_buoc_1(dot):
-    """Câu lỗi của một mã phiên Bước 1 ('' khi dùng được) — như GET /api/luong-excel/trang-thai-phien của giao diện trên máy."""
+    """Câu lỗi của một mã phiên Bước 1 ('' khi dùng được) — như ui/api/chay_buoc.phien_excel của giao diện trên máy."""
     cfg, _, _ = SS.loi()
     return cfg.loi_ma_phien(dot) or _loi_gach_dau(dot, 'Mã phiên')
 
 
 def cac_phien_buoc_1(phien, kho, dia_ban_id):
-    """Phiên có file Bước 1 trong cây tệp của địa bàn (dot/<mã>/phan_loai/…) → [{'ma', 'tdp', 'tdp_suy', 'phan_loai' (đã có
-    PHAN_LOAI_DAT.xlsx), 'da_co' (số các bước đã có kết quả — nhãn "<mã> · TDP … · đã có B1"), 'sua_luc'}], file mới sửa nhất trước. TDP
-    đọc từ phan_loai.json của phiên bằng paths.tdp_tu_log như giao diện trên máy (kho None / thiếu tệp: TDP '')."""
+    """Phiên đã có PHAN_LOAI_DAT.xlsx trong cây tệp của địa bàn (dot/<mã>/phan_loai/) → [(mã phiên, TDP)], file mới nhất trước. TDP đọc
+    từ phan_loai.json của phiên bằng paths.tdp_tu_log như giao diện trên máy (kho None / thiếu tệp: TDP '')."""
     from trung_tam import tep_dia_ban as TDB
     cfg = SS.loi()[0]
     from core import paths
@@ -729,54 +728,54 @@ def cac_phien_buoc_1(phien, kho, dia_ban_id):
         m = re.fullmatch(r'dot/([^/]+)/phan_loai/(.+)', duong)
         if not m:
             continue
-        p = theo.setdefault(m[1], {'ma': m[1], 'tdp': '', 'tdp_suy': False, 'phan_loai': False, 'da_co': [], 'sua_luc': ''})
-        p['sua_luc'] = max(p['sua_luc'], x['sua_luc'])
+        p = theo.setdefault(m[1], {'tdp': '', 'moc': ''})
         if m[2] == cfg.PHAN_LOAI_FILE:
-            p['phan_loai'], p['da_co'] = True, [1]
+            p['moc'] = x['sua_luc']
         elif m[2] == 'phan_loai.json' and kho is not None:
             try:
-                p['tdp'], p['tdp_suy'] = paths.tdp_tu_log(json.loads(Path(kho.mo(x['sha256'])).read_text(encoding='utf-8')))
+                p['tdp'] = paths.tdp_tu_log(json.loads(Path(kho.mo(x['sha256'])).read_text(encoding='utf-8')))[0]
             except (OSError, ValueError, AttributeError):          # thiếu tệp trong kho, JSON hỏng / không phải dict: coi như chưa gắn TDP
                 pass
-    return sorted(theo.values(), key=lambda p: p['sua_luc'], reverse=True)
+    return [(ma, p['tdp']) for ma, p in sorted(theo.items(), key=lambda t: t[1]['moc'], reverse=True) if p['moc']]
 
 
-def cac_tdp_buoc_1(phien, kho, dia_ban_id, cac_phien=None):
+def danh_sach_buoc_1(phien, kho, dia_ban):
+    """Phiên Bước 1 mà trang Chạy bước Excel của bản web làm việc (22/11/2026 — trang không còn ô phiên): commands.danh_sach_buoc_1 như
+    giao diện trên máy, từ phiên Bước 1 mới nhất của từng TDP (bảng phan_loai_thua — phiên mà trang Bản đồ, Tiến độ, Google Sheet danh
+    sách phân loại đang theo), rồi phiên trong cây tệp của TDP chưa có ở bảng. `co`: phiên đã có PHAN_LOAI_DAT.xlsx trên máy chủ."""
+    RS.loi()
+    from core import commands
+    bang = phien.execute(select(M.PhanLoaiThua.phien, M.PhanLoaiThua.tdp)
+                         .where(M.PhanLoaiThua.dia_ban_id == dia_ban.id, M.PhanLoaiThua.phien != '')
+                         .group_by(M.PhanLoaiThua.phien, M.PhanLoaiThua.tdp).order_by(func.min(M.PhanLoaiThua.thu_tu_tdp))).all()
+    cay = cac_phien_buoc_1(phien, kho, dia_ban.id)
+    co = {ma for ma, _ in cay}
+    return [{**d, 'co': d['phien'] in co} for d in commands.danh_sach_buoc_1([*bang, *cay], dia_ban.ten_xa)]
+
+
+def cac_tdp_buoc_1(phien, kho, dia_ban_id):
     """TDP đã có Bước 1 trên máy chủ (như paths.list_tdp của máy): TDP của các phiên trong cây tệp (mới nhất trước) rồi TDP của bảng
     phan_loai_thua (máy quản trị đẩy lên) — gom theo config.chuan_tdp, giữ tên gặp trước."""
     from trung_tam import ban_do as BDT
     cfg = SS.loi()[0]
     out = {}
-    cac_phien = cac_phien_buoc_1(phien, kho, dia_ban_id) if cac_phien is None else cac_phien
-    for t in [p['tdp'] for p in cac_phien if p['phan_loai']] + BDT.cac_tdp(phien, dia_ban_id):
+    for t in [t for _, t in cac_phien_buoc_1(phien, kho, dia_ban_id)] + BDT.cac_tdp(phien, dia_ban_id):
         if t:
             out.setdefault(cfg.chuan_tdp(t), t)
     return list(out.values())
 
 
-def ngu_canh_buoc_1(phien, kho, dia_ban, ma='', moi=''):
-    """Dữ liệu mở trang Chạy bước Excel của bản web — như /api/luong-excel/ngu-canh + trang-thai-phien + goi-y-tdp của giao diện trên máy:
-    các phiên Bước 1 (kèm TDP, bước đã có), mã phiên gợi ý, danh sách đã làm của địa bàn trên máy chủ (bảng da_lam — mục 5f); `ma`: câu
-    lỗi của mã phiên + dòng "TDP … · Đã có: Bước …" của phiên đã có; `moi` (đường dẫn file TDP mới): gợi ý ô Tổ dân phố của phiên."""
-    cfg = SS.loi()[0]
-    ds = cac_phien_buoc_1(phien, kho, dia_ban.id)
-    tdp_ds = cac_tdp_buoc_1(phien, kho, dia_ban.id, ds)
+def ngu_canh_buoc_1(phien, kho, dia_ban, moi=''):
+    """Dữ liệu mở trang Chạy bước Excel của bản web — như /api/luong-excel/ngu-canh của giao diện trên máy: danh_sach (phiên, TDP do máy
+    chủ tự chọn — danh_sach_buoc_1; từ hai mục thì trang hỏi ô Tổ dân phố), tdp_theo_file (TDP của mục trùng tên file TDP mới `moi`), danh
+    sách đã làm của địa bàn trên máy chủ (bảng da_lam — mục 5f)."""
+    RS.loi()
+    from core import commands
+    ds = danh_sach_buoc_1(phien, kho, dia_ban)
     dl, ng = SS.doc_da_lam(phien, dia_ban.id)
-    out = {'phien': ds, 'ma_phien_goi_y': f'phien_{datetime.now(SS.GIO_VN).date().isoformat()}',
-           'da_lam': {'co': dl is not None, 'ten': ng.ten if ng else '', 'sheet': ng.sheet if ng else '',
-                      'so_ma': len(dl.ma) if dl else 0, 'so_thua': len(dl.to_thua) if dl else 0}}
-    ma = cfg.nfc(ma or '')
-    tt = {'ma': ma, 'loi_ma': loi_ma_phien_buoc_1(ma) if ma else '', 'chu_thich': '', 'co_buoc_1': False}
-    p = next((p for p in ds if p['ma'] == ma), None)
-    if p and not tt['loi_ma']:
-        tdp = (f'TDP {p["tdp"]}' + (' (suy từ tên file)' if p['tdp_suy'] else '') + ' · ') if p['tdp'] else ''
-        tt.update(chu_thich=tdp + 'Đã có: ' + ('Bước 1' if p['phan_loai'] else '(trống)'), co_buoc_1=p['phan_loai'])
-    out['phien_chon'] = tt
-    goi_y = cfg.tdp_tu_ten_file(moi) if moi else ''
-    trung = next((t for t in tdp_ds if cfg.chuan_tdp(t) == cfg.chuan_tdp(goi_y)), '') if goi_y else ''
-    out['tdp'] = {'goi_y': goi_y, 'lua_chon': ([trung or goi_y] if goi_y else []) + [t for t in tdp_ds if t != trung],
-                  'mac_dinh': (trung or goi_y) if goi_y else ''}
-    return out
+    return {'danh_sach': ds, 'tdp_theo_file': commands.tdp_theo_file(ds, moi),
+            'da_lam': {'co': dl is not None, 'ten': ng.ten if ng else '', 'sheet': ng.sheet if ng else '',
+                       'so_ma': len(dl.ma) if dl else 0, 'so_thua': len(dl.to_thua) if dl else 0}}
 
 
 def tham_so_buoc_1(phien, dia_ban, kho=None, kieu='phan_loai', dot='', moi='', cu='', da_xu_ly='', da_xu_ly_sheet='', tdp='',
@@ -830,7 +829,7 @@ def tham_so_buoc_1(phien, dia_ban, kho=None, kieu='phan_loai', dot='', moi='', c
             tham_so['da_lam_dia_ban'] = True
     else:
         if TDB.mot(phien, dia_ban.id, f'dot/{dot}/phan_loai/{cfg.PHAN_LOAI_FILE}') is None:
-            raise LoiApi(422, 'chua_co_tep', f'Phiên {dot} chưa có danh sách phân loại trên máy chủ — chạy Bước 1 phân loại trước.', truong='dot')
+            raise LoiApi(422, 'chua_co_tep', 'Địa bàn chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.', truong='dot')
         tham_so['loc_chu'] = loc_chu
     return tham_so
 
@@ -840,6 +839,8 @@ def canh_bao_buoc_1(phien, dia_ban, ts):
     Cùng câu với ui/core/commands.build_argv của giao diện trên máy, chỉ khác nơi xét là cây tệp của địa bàn trên máy chủ."""
     from trung_tam import tep_dia_ban as TDB
     cfg, _, _ = SS.loi()
+    RS.loi()
+    from core import commands
     pl = f'dot/{ts["dot"]}/phan_loai/'
     if ts['kieu'] != 'phan_loai':
         cu = ts['kieu'] == 'tach_thon_cu'
@@ -851,12 +852,14 @@ def canh_bao_buoc_1(phien, dia_ban, ts):
             warn.append(f'Thôn chưa khai tờ bản đồ (không có file): {", ".join(thieu)}')
         duoi = f' phân loại đất - {loc}.xlsx' if loc else ' phân loại đất.xlsx'
         if any(d.endswith(duoi) for d in TDB.doc(phien, dia_ban.id, pl + (cfg.PHAN_LOAI_THEO_THON_CU if cu else cfg.PHAN_LOAI_THEO_THON) + '/')):
-            warn.append(f'Phiên đã có file tách theo {ten}' + (f' (chỉ thửa {loc})' if loc else '') + f' — chạy lại ghi đè file của từng {ten}')
+            warn.append(f'Đã có file tách theo {ten}' + (f' (chỉ thửa {loc})' if loc else '') + f' — chạy lại ghi đè file của từng {ten}')
         return warn, False
     warn = ['Phân loại xong tự chạy Bước 2: thêm thửa mới vào sổ theo dõi — dữ liệu nhập tay trong sổ giữ nguyên']
     ghi_de = TDB.mot(phien, dia_ban.id, pl + cfg.PHAN_LOAI_FILE) is not None
     if ghi_de:
-        warn.append(f'Mã phiên "{ts["dot"]}" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới')
+        warn.append(f'{commands.CAU_GHI_DE_B1} — sẽ bị ghi đè')
+        if lech := commands.canh_bao_lech_tdp(ts['moi'], ts['tdp'], dia_ban.ten_xa):
+            warn.append(lech)
     if not ts.get('cu'):
         warn.append('Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp')
     if not ts.get('da_xu_ly') and not ts.get('da_lam_dia_ban'):
@@ -885,8 +888,8 @@ def xep_buoc_1(phien, ai, dia_ban, kho=None, da_thay_ghi_de=None, **vao):
     if da_thay_ghi_de is not None:
         warn, ghi_de = canh_bao_buoc_1(phien, dia_ban, ts)
         if ghi_de and da_thay_ghi_de != ts['dot']:
-            raise LoiApi(409, GHI_DE_BUOC_1, f'Mã phiên "{ts["dot"]}" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới (người khác vừa '
-                         'chạy Bước 1 phiên này) — chưa chạy; kiểm lại rồi bấm lần nữa nếu vẫn muốn ghi đè.', canh_bao=warn, phien=ts['dot'])
+            raise LoiApi(409, GHI_DE_BUOC_1, 'Danh sách phân loại đã có kết quả Bước 1 — sẽ bị ghi đè (người khác vừa chạy Bước 1) — chưa '
+                         'chạy; kiểm lại rồi bấm lần nữa nếu vẫn muốn ghi đè.', canh_bao=warn, phien=ts['dot'])
     return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_BUOC_1, ts, None, f'excel:{ts["dot"]}')
 
 
@@ -1211,12 +1214,12 @@ def ghi_phan_loai_sau_buoc_1(phien, ai, v, kho):
     thu_muc = f'dot/{dot}/phan_loai/'
     tep = TDB.mot(phien, v.dia_ban_id, thu_muc + cfg.PHAN_LOAI_FILE)
     if tep is None or kho is None:
-        return {'loi': f'Phiên {dot} không có danh sách phân loại trên máy chủ — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.'}
+        return {'loi': 'Máy chủ không có danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.'}
     try:
         dong = BD.nap_gd1(kho.mo(tep[1]))
     except Exception:                                  # noqa: BLE001 — file hỏng kiểu nào cũng không được làm hỏng lượt báo xong của máy thợ
         nhat_ky_may.exception('việc %s: không đọc được danh sách phân loại phiên %s', v.id, dot)
-        return {'loi': f'Không đọc được danh sách phân loại của phiên {dot} — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.'}
+        return {'loi': 'Không đọc được danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.'}
     tdp = ''
     if (log := TDB.mot(phien, v.dia_ban_id, thu_muc + 'phan_loai.json')) is not None:
         try:

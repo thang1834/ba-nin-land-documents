@@ -37,6 +37,8 @@ export function _datMoiTruong(f: typeof fetch, invoke: HamInvoke | null) {
   fetchHam = f
   invokeHam = () => invoke
   nho = null
+  nguoiNghe.clear()
+  dongLuong()
 }
 
 function laPhien(v: unknown): v is PhienTrungTam {
@@ -168,11 +170,15 @@ export interface SuKien { id: number; loai: string; doi_tuong: string; doi_tuong
 export interface TuyChonNghe {
   /** Kết nối đang có (true) hay vừa mất, đang thử nối lại (false). */
   ketNoi?: (co: boolean) => void
+  /** Luồng đóng hẳn (hết phiên / chưa đăng nhập): nơi nghe này đã thôi nghe. */
+  het?: () => void
   /** Chỉ cho test: thay cách chờ giữa hai lần nối lại. */
   ngu?: (ms: number) => Promise<void>
 }
 /** Chờ bao lâu trước mỗi lần nối lại (lần sau cùng lặp lại mãi). */
 export const CHO_NOI_LAI_MS = [1000, 3000, 10_000, 30_000]
+/** Luồng không có byte nào trong khoảng này coi như đứt (máy chủ gửi `: ping` mỗi 15 giây): máy vừa thức dậy, đổi mạng mà không báo lỗi. */
+export const IM_TOI_DA_MS = 45_000
 
 /** Một khối SSE ("id: …\nevent: …\ndata: …") → sự kiện; khối chỉ có chú thích (`: ping`) hay thiếu phần → null. */
 export function docKhoi(khoi: string): SuKien | 'het_phien' | null {
@@ -191,54 +197,116 @@ export function docKhoi(khoi: string): SuKien | 'het_phien' | null {
   }
 }
 
-/** Nghe sự kiện từ sau sự kiện `tu` (con trỏ `su_kien_id` máy chủ trả kèm dữ liệu vừa đọc). Thẻ EventSource không gửi được header
- *  Authorization nên đọc luồng bằng fetch. Đứt kết nối thì tự nối lại từ sự kiện cuối đã nhận — không mất, không lặp. Phiên hết hiệu
- *  lực (máy chủ gửi `het_phien` hoặc trả 401) thì báo mất kết nối rồi dừng hẳn. Trả hàm dừng. */
-export function ngheSuKien(tu: number, nhan: (sk: SuKien) => void, tc: TuyChonNghe = {}): () => void {
-  const huy = new AbortController()
-  const ngu = tc.ngu ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)))
-  let conTro = tu
+// MỘT luồng cho mọi nơi nghe của trang (22/11/2026): máy chủ đọc CSDL mỗi giây cho mỗi luồng. Nơi nghe đến sau vào chung luồng đang mở;
+// cần từ trước con trỏ của luồng thì mở lại luồng từ đó (nơi đã nhận rồi không nhận lặp).
+interface NguoiNghe { conTro: number; nhan: (sk: SuKien) => void; tc: TuyChonNghe }
+const nguoiNghe = new Set<NguoiNghe>()
+let luong: AbortController | null = null                 // luồng đang giữ
+let conTroLuong: number | null = null                    // sự kiện cuối luồng đã nhận; null: mở từ sự kiện mới nhất, chưa nhận gì
+let dangNoi = false                                      // luồng đang nối
+let choNoiLai = false                                    // đứt, đang chờ tới lượt nối lại
+
+function dongLuong() {
+  luong?.abort()
+  luong = null
+  conTroLuong = null
+  dangNoi = choNoiLai = false
+}
+function baoNoi(co: boolean) {
+  dangNoi = co
+  for (const ng of [...nguoiNghe]) ng.tc.ketNoi?.(co)
+}
+/** Luồng đóng hẳn (hết phiên / chưa đăng nhập): mọi nơi đang nghe thôi nghe. */
+function hetLuong(baoMat: boolean) {
+  if (baoMat) baoNoi(false)
+  const ds = [...nguoiNghe]
+  nguoiNghe.clear()
+  dongLuong()
+  for (const ng of ds) ng.tc.het?.()
+}
+function phatSuKien(sk: SuKien) {
+  conTroLuong = sk.id
+  for (const ng of [...nguoiNghe]) {
+    if (sk.id <= ng.conTro) continue
+    ng.conTro = sk.id
+    try { ng.nhan(sk) } catch (e) { console.error(e) }   // một nơi nghe hỏng không kéo các nơi khác theo
+  }
+}
+
+function moLuong(ngu: (ms: number) => Promise<void>) {
+  luong?.abort()
+  const huy = luong = new AbortController()
+  dangNoi = choNoiLai = false
   void (async () => {
     for (let hong = 0; !huy.signal.aborted;) {
       const p = await layPhien()
-      if (!p) return
+      if (huy.signal.aborted) return
+      if (!p) { hetLuong(false); return }
+      const noi = new AbortController()                  // một lần nối: bỏ khi luồng bị dừng hoặc im quá lâu
+      const boNoi = () => noi.abort()
+      huy.signal.addEventListener('abort', boNoi)
+      let canh: ReturnType<typeof setTimeout> | undefined
+      const conSong = () => { clearTimeout(canh); canh = setTimeout(boNoi, IM_TOI_DA_MS) }
       try {
         const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, Accept: 'text/event-stream' }
         if (p.ban) h['X-BaNin-Ban'] = p.ban
-        const r = await fetchHam(`${p.may_chu}/api/v1/su-kien?tu=${conTro}`, { headers: h, signal: huy.signal })
+        conSong()
+        const r = await fetchHam(`${p.may_chu}/api/v1/su-kien${conTroLuong === null ? '' : `?tu=${conTroLuong}`}`, { headers: h, signal: noi.signal })
+        if (huy.signal.aborted) return
         if (r.status === 401) {
           nho = null
-          tc.ketNoi?.(false)
+          hetLuong(true)
           return
         }
         if (!r.ok || !r.body) throw new Error('luồng sự kiện không mở được')
-        tc.ketNoi?.(true)
+        baoNoi(true)
         hong = 0
         const doc = r.body.getReader(), giai = new TextDecoder()
         let dem = ''
         for (;;) {
           const { done, value } = await doc.read()
+          if (huy.signal.aborted) return
           if (done) break
+          conSong()
           dem += giai.decode(value, { stream: true })
           for (let i = dem.indexOf('\n\n'); i >= 0; i = dem.indexOf('\n\n')) {
             const sk = docKhoi(dem.slice(0, i))
             dem = dem.slice(i + 2)
             if (sk === 'het_phien') {
               nho = null
-              tc.ketNoi?.(false)
+              hetLuong(true)
               return
             }
-            if (sk) {
-              conTro = sk.id
-              nhan(sk)
-            }
+            if (sk) phatSuKien(sk)
+            if (huy.signal.aborted) return               // nơi nghe vừa dừng luồng / mở lại luồng từ chỗ khác
           }
         }
-      } catch { /* đứt mạng / máy chủ khởi động lại: nối lại bên dưới */ }
+      } catch { /* đứt mạng / máy chủ khởi động lại / im quá lâu: nối lại bên dưới */ } finally {
+        clearTimeout(canh)
+        huy.signal.removeEventListener('abort', boNoi)
+        noi.abort()
+      }
       if (huy.signal.aborted) return
-      tc.ketNoi?.(false)
+      choNoiLai = true
+      baoNoi(false)
       await ngu(CHO_NOI_LAI_MS[Math.min(hong++, CHO_NOI_LAI_MS.length - 1)]!)
+      if (!huy.signal.aborted) choNoiLai = false
     }
   })()
-  return () => huy.abort()
+}
+
+/** Nghe sự kiện từ sau sự kiện `tu` (con trỏ `su_kien_id` máy chủ trả kèm dữ liệu vừa đọc; null: từ lúc nối — nơi nghe phải chịu được sự
+ *  kiện cũ phát lại và tự đọc lại dữ liệu mỗi lần `ketNoi(true)`). Thẻ EventSource không gửi được header Authorization nên đọc luồng bằng
+ *  fetch. Đứt kết nối thì tự nối lại từ sự kiện cuối đã nhận — không mất, không lặp. Phiên hết hiệu lực (máy chủ gửi `het_phien` hoặc trả
+ *  401) thì báo mất kết nối rồi dừng hẳn. Trả hàm dừng. */
+export function ngheSuKien(tu: number | null, nhan: (sk: SuKien) => void, tc: TuyChonNghe = {}): () => void {
+  const ng: NguoiNghe = { conTro: tu ?? conTroLuong ?? 0, nhan, tc }
+  nguoiNghe.add(ng)
+  const luiLai = tu !== null && (conTroLuong === null || tu < conTroLuong)
+  if (luiLai) conTroLuong = tu
+  if (!luong || luiLai || choNoiLai) moLuong(tc.ngu ?? (ms => new Promise<void>(r => setTimeout(r, ms))))
+  else if (dangNoi) queueMicrotask(() => { if (dangNoi && nguoiNghe.has(ng)) tc.ketNoi?.(true) })
+  return () => {
+    if (nguoiNghe.delete(ng) && !nguoiNghe.size) dongLuong()
+  }
 }

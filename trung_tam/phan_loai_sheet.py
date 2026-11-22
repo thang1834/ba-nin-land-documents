@@ -24,11 +24,13 @@ Khi nào cập nhật: dấu = sha256 file + quy chủ đang áp + hồ sơ củ
 import hashlib
 import json
 import logging
+import os
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 from sqlalchemy import select
@@ -44,6 +46,8 @@ LOG = logging.getLogger(__name__)
 PHIEN_BAN = 2                   # đổi cách phủ (cột, tab, màu) thì tăng: mọi Sheet được dựng lại ở lượt sau
 CHU_KY = 300                    # giây giữa hai lượt đồng bộ nền
 HAN_PHU_GIAY = 900              # tiến trình phủ quá lâu (file rất lớn, máy quá tải) → bỏ lượt này
+HAN_RUST_GIAY = 120             # như trên cho bản Rust (file Cẩm Lý vài giây): quá thì lùi về bản Python
+PHU_RUST = '/opt/banin/rust/banin-phu-phan-loai'        # dua_len.py --rust đặt (docs/may-chu-trung-tam.md mục 9)
 GOC = Path(__file__).resolve().parent.parent
 
 _nho = {}                       # khóa thuộc tính của phiên → {id địa bàn: (id Sheet, dấu bản đã đưa lên)}
@@ -127,12 +131,25 @@ def dau(sha256, can, ngoai, hs=None):
 
 # ------------------------------------------------------------------------------------------------------------ dựng bản phủ
 def _phu(kho, sha256, can, ngoai, hs):
-    """bytes xlsx đã phủ — chạy trung_tam.phan_loai_phu ở tiến trình riêng (không giữ GIL của tiến trình API)."""
+    """bytes xlsx đã phủ — chạy ở tiến trình riêng (không giữ GIL của tiến trình API): nhị phân Rust (PHU_RUST; biến TRUNG_TAM_PHU_RUST trỏ
+    chỗ khác, "0" = không dùng) khi có; không có hay lỗi thì trung_tam.phan_loai_phu. Hai bản ra cùng kết quả từng ô."""
     with tempfile.TemporaryDirectory(prefix='banin_pl_') as t:
         qc, ra = Path(t) / 'quy_chu.json', Path(t) / 'ra.xlsx'
         qc.write_text(json.dumps({'can': can, 'ngoai': ngoai, 'ho_so': hs}, ensure_ascii=False), encoding='utf-8')
-        r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'trung_tam.phan_loai_phu', str(kho.mo(sha256)), str(qc), str(ra)],
-                           cwd=GOC, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=HAN_PHU_GIAY)
+
+        def chay(lenh, han):
+            return subprocess.run([*lenh, str(kho.mo(sha256)), str(qc), str(ra)], cwd=GOC, capture_output=True, text=True, encoding='utf-8',
+                                  errors='replace', timeout=han)
+        rust = os.environ.get('TRUNG_TAM_PHU_RUST') or PHU_RUST
+        if rust != '0' and os.path.isfile(rust):
+            try:
+                r = chay([rust], HAN_RUST_GIAY)
+                if r.returncode == 0 and zipfile.is_zipfile(ra):
+                    return ra.read_bytes()
+                LOG.warning('Phủ danh sách phân loại bằng Rust hỏng (mã %s), dùng bản Python: %s', r.returncode, (r.stderr or '').strip()[-800:])
+            except (OSError, subprocess.SubprocessError) as e:
+                LOG.warning('Phủ danh sách phân loại bằng Rust hỏng, dùng bản Python: %s', type(e).__name__)
+        r = chay([sys.executable, '-X', 'utf8', '-m', 'trung_tam.phan_loai_phu'], HAN_PHU_GIAY)
         if r.returncode != 0:
             raise RuntimeError(f'Phủ quy chủ lên danh sách phân loại hỏng: {(r.stderr or "").strip()[-800:]}')
         return ra.read_bytes()

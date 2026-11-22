@@ -6,7 +6,7 @@ import { computed, ref } from 'vue'
 import LogView from '../chung/LogView.vue'
 import { khungKetQuaBuoc0, luuNhatKy, type KetQuaBuoc0 } from './may-tho'
 
-const props = defineProps<{ kq: KetQuaBuoc0; phien: string }>()
+const props = defineProps<{ kq: KetQuaBuoc0 }>()
 const k = computed(() => khungKetQuaBuoc0(props.kq))
 const mo = ref(true)
 </script>
@@ -23,7 +23,7 @@ const mo = ref(true)
       <UButton label="Log" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
       <template #content>
         <div class="pt-2">
-          <LogView :dong="kq.nhat_ky" :cao="420" :tai-ve="() => luuNhatKy(kq.nhat_ky, `buoc_0_${phien}.txt`)" />
+          <LogView :dong="kq.nhat_ky" :cao="420" :tai-ve="() => luuNhatKy(kq.nhat_ky, 'buoc_0.txt')" />
         </div>
       </template>
     </UCollapsible>

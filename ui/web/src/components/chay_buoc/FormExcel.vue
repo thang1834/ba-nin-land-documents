@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Ô tham số trang Chạy bước Excel (03 mục 3.5): Bước 0 và 1 dùng chung ô Excel (chọn ở Bước 0 giữ sang Bước 1); chế độ kho có khung
-// "⬆ Tải Excel TDP từ máy này lên kho"; Bước 1 thêm ô Tổ dân phố của phiên (gợi ý theo tên file — đổi file là ô nhận gợi ý mới).
+// "⬆ Tải Excel TDP từ máy này lên kho". Phiên và TDP do máy chủ tự chọn (22/11/2026 — ChayBuoc.vue): không còn ô Tổ dân phố của phiên.
 // Giá trị gửi là TÊN file — máy chủ đối chiếu dau_vao/excel/. 16/11/2026: không còn Bước 2 (Bước 1 phân loại xong tự chạy — sổ theo
 // dõi) và Bước 3 (đơn Word hàng loạt, gỡ hẳn).
 // Ô "Tổng hợp thửa đã xử lý" (13/11/2026, người dùng: "Gộp về Bước 1, bỏ ở Quản trị") là nơi DUY NHẤT chọn danh sách đã làm của địa bàn:
@@ -13,9 +13,9 @@ import type { TepChon } from '../../api/tai-len'
 import OTruong from '../chung/OTruong.vue'
 import Uploader from '../chung/Uploader.vue'
 import type { NguCanhTrang } from './kieu'
-import { KHAC, NONE, trangThaiLuong } from './trang-thai'
+import { NONE, trangThaiLuong } from './trang-thai'
 
-const props = defineProps<{ nc: NguCanhTrang; buoc: number; maPhien: string; lanNap: number }>()
+const props = defineProps<{ nc: NguCanhTrang; buoc: number }>()
 const emit = defineEmits<{ taiLen: []; dangTai: [dang: boolean] }>()
 
 const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
@@ -23,12 +23,10 @@ const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với 
 const HELP_DA_XU_LY = 'Danh sách đã làm của địa bàn — bảng tổng hợp hồ sơ / thửa đã xử lý (Biểu 1, sheet mặc định BIEU 01). Chọn là lưu cho '
   + 'địa bàn, dùng chung: Bước 1 bỏ thửa có trong bảng (theo số tờ / số thửa), Bước 4 không OCR và Bước 5 không xuất hồ sơ có mã GCN trong '
   + 'bảng, trang Rà soát OCR ghi nhãn Hồ sơ đã làm. — không — là bỏ danh sách (Bước 1 KHÔNG lọc thửa đã xử lý).'
-const HELP_TDP = 'Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và dùng làm phạm vi lọc theo thôn chọn ở ô Địa bàn làm việc đầu trang. '
-  + 'Gợi ý từ tên file TDP mới ("TDP Bích Động_1.xlsx" → Bích Động).'
 const HELP_TAI_LEN = 'Chọn file Excel trên máy này rồi bấm ⬆ Tải lên kho; tên đã có trên kho thì không đè.'
 const CHE_DO1 = [
   { value: 'moi', label: 'Phân loại', mo_ta: 'Gộp, lọc, phân loại từ Excel của tổ dân phố.' },
-  { value: 'theo_thon', label: 'Tách theo thôn', mo_ta: 'Không đọc lại Excel: tách danh sách phân loại đã có của phiên thành mỗi thôn một file theo tờ bản đồ của thôn.' },
+  { value: 'theo_thon', label: 'Tách theo thôn', mo_ta: 'Không đọc lại Excel: tách danh sách phân loại đã có thành mỗi thôn một file theo tờ bản đồ của thôn.' },
   { value: 'theo_thon_cu', label: 'Tách theo thôn cũ', mo_ta: 'Như Tách theo thôn nhưng mỗi thôn cũ (trước sáp nhập) một file, theo tờ của thôn cũ.' },
 ] as const
 const HELP_CHE_DO = CHE_DO1.map(c => `${c.label}: ${c.mo_ta}`).join(' · ')
@@ -100,27 +98,12 @@ function henLuuDaLam(cho = 0) {
 const dxl = computed({ get: () => st.ts.da_xu_ly ?? NONE, set: (x: string) => { st.ts.da_xu_ly = x === NONE ? null : x; henLuuDaLam() } })
 const sheetDxl = computed({ get: () => st.ts.da_xu_ly_sheet, set: (x: string) => { st.ts.da_xu_ly_sheet = x; henLuuDaLam(800) } })
 
-// ---- Tổ dân phố của phiên (Bước 1)
-const tdpLuaChon = ref<string[]>([KHAC])
-async function napGoiY() {
-  if (props.buoc !== 1) return
-  const f = st.ts.moi
-  try {
-    const g = await api.get<{ goi_y: string; lua_chon: string[]; mac_dinh: string }>('/api/luong-excel/goi-y-tdp', { tep: f ?? '' })
-    if (f !== st.ts.moi) return
-    tdpLuaChon.value = g.goi_y ? [...g.lua_chon, KHAC] : [KHAC, ...g.lua_chon]
-    if (st.tdpCuaTep !== f) {                          // đổi file → ô tạo lại: gợi ý mới, không giữ TDP của file trước
-      st.tdpCuaTep = f
-      st.tdpChon = g.mac_dinh || KHAC
-      st.tdpGo = ''
-    } else if (!tdpLuaChon.value.includes(st.tdpChon)) st.tdpChon = KHAC
-  } catch {
-    /* lỗi tạm */
-  }
-}
-watch(() => [st.ts.moi, props.buoc, props.lanNap], () => { void napGoiY() }, { immediate: true })
-const canTdp = computed(() => props.buoc === 1 && !(st.tdpChon === KHAC ? st.tdpGo.trim() : st.tdpChon))
-
+// ---- ô Tổ dân phố đầu trang (chỉ khi địa bàn có danh sách của nhiều tổ): đổi file (hay chưa chọn) → theo tên file, không giữ tổ của file trước
+watch([() => st.ts.moi, tep], ([f]) => {
+  if (st.tdpCuaTep === f && st.tdpChon) return
+  st.tdpCuaTep = f
+  st.tdpChon = tep.value.find(t => t.ten === f)?.tdp ?? ''
+}, { immediate: true })
 
 // ---- tải Excel lên kho
 interface KqExcel { ket_qua: { ten: string; dich: string | null; ghi_chu: string }[] }
@@ -148,13 +131,13 @@ function loi(e: LoiApi) {
       </OTruong>
     </div>
     <p v-if="tachThon" class="text-sm text-[var(--gtdd-chu-phu)]">
-      Tách danh sách phân loại đã có của phiên <strong>{{ maPhien }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn một file Excel đủ các sheet,
+      Tách danh sách phân loại đã có (kể cả tên đã quy chủ) thành mỗi thôn một file Excel đủ các sheet,
       theo tờ bản đồ của thôn (quản trị viên khai ở trang Quản trị, cột Tờ bản đồ). Thửa ở tờ chung nằm trong file của mọi thôn có
       tờ đó, cột <em>Tờ chung với</em> ghi các thôn kia; cột <em>Thôn cũ</em> ghi thôn cũ có tờ của thửa (thôn cũ đã tách về nhiều thôn mới: thửa vào file của mọi thôn mới ấy); tờ chưa gán thôn nào ra file
       <em>Chưa gán thôn</em>. Chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn để lấy bản mới.
     </p>
     <p v-else-if="tachThonCu" class="text-sm text-[var(--gtdd-chu-phu)]">
-      Tách danh sách phân loại đã có của phiên <strong>{{ maPhien }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn cũ một file Excel đủ các
+      Tách danh sách phân loại đã có (kể cả tên đã quy chủ) thành mỗi thôn cũ một file Excel đủ các
       sheet: thửa về thôn cũ khi tờ của thửa thuộc thôn mới chứa thôn cũ ấy và số tờ 3 cấp (số của xã cũ) có trong tờ của thôn cũ (quản
       trị viên khai ở trang Quản trị). Thửa ở tờ chung nằm trong file của mọi thôn cũ có tờ đó, cột <em>Tờ chung với</em> ghi các
       thôn cũ kia; cột <em>Thôn mới</em> ghi thôn mới của thôn cũ; thửa không về thôn cũ nào ra file <em>Chưa gán thôn cũ</em>. Chạy lại
@@ -183,37 +166,24 @@ function loi(e: LoiApi) {
           <template v-else>Chưa có Excel trong <code>{{ nc.thu_muc_excel }}</code>.</template>
         </template>
       </UAlert>
-      <!-- lưới 2 cột cho mọi hàng ô (Bước 0 cột phải trống) để các ô thẳng mép với nhau -->
+      <!-- lưới 2 cột cho mọi hàng ô để các ô thẳng mép với nhau -->
       <div class="grid gap-3 md:grid-cols-2">
         <OTruong nhan="File TDP mới" goi-y="Ưu tiên khi trùng thửa với file cũ">
           <USelect v-model="moi" :items="luaChonTep" placeholder="(chưa có file)" class="w-full" />
         </OTruong>
-        <div v-if="buoc === 1" class="flex flex-col gap-3">
-          <OTruong nhan="Tổ dân phố của phiên" :goi-y="HELP_TDP">
-            <USelect v-model="st.tdpChon" :items="tdpLuaChon" class="w-full" />
-          </OTruong>
-          <OTruong v-if="st.tdpChon === KHAC" nhan="Tên tổ dân phố">
-            <UInput v-model="st.tdpGo" placeholder="Bích Động" class="w-full" />
-          </OTruong>
-        </div>
-      </div>
-      <div class="grid gap-3 md:grid-cols-2">
         <OTruong nhan="File TDP cũ để gộp" :goi-y="HELP_CU">
           <USelect v-model="cu" :items="luaChonTepNone" class="w-full" />
         </OTruong>
         <OTruong nhan="Tổng hợp thửa đã xử lý" :goi-y="HELP_DA_XU_LY">
           <USelect v-model="dxl" :items="luaChonTepNone" :disabled="dangLuuDl" class="w-full" />
         </OTruong>
-      </div>
-      <div v-if="st.ts.da_xu_ly" class="grid gap-3 md:grid-cols-2">
-        <OTruong nhan="Sheet đã xử lý">
+        <OTruong v-if="st.ts.da_xu_ly" nhan="Sheet đã xử lý">
           <UInput v-model="sheetDxl" class="w-full" />
         </OTruong>
       </div>
       <p v-if="dangLuuDl" class="text-sm text-[var(--gtdd-chu-phu)]">Đang đọc và lưu danh sách đã làm…</p>
       <p v-else-if="cauDl" class="text-sm text-[var(--gtdd-chu-phu)]">{{ cauDl }}</p>
       <UAlert v-if="loiDl" color="error" variant="subtle" :description="`Chưa lưu danh sách đã làm: ${loiDl}`" />
-      <UAlert v-if="canTdp" color="warning" variant="subtle" description="Cần tên tổ dân phố — nút Chạy chỉ bật khi đã có." />
     </template>
 
   </div>
