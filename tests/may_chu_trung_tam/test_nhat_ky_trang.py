@@ -110,7 +110,9 @@ def test_loc_va_tim(may_khach, admin, du_lieu, po, phien):
         return [d['hanh_dong'] for d in _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, **tham)]
     assert hd() == ['gop', 'sua', 'sua', 'tho_ocr']
     assert hd(hanh_dong='sua', nguon='tay') == ['sua'] and hd(nguon='ocr') == ['tho_ocr'] and hd(doi_tuong='ra_soat_bang') == ['gop']
-    assert hd(luot=lt[2]) == ['gop', 'sua'] and hd(tim='hs1#') == ['sua', 'sua'] and hd(tim='S1') == ['sua', 'sua']
+    assert hd(luot=lt[2]) == ['gop', 'sua'] and hd(tim='hs1#', doi_tuong='ra_soat_dong') == ['sua', 'sua']
+    assert hd(tim='hs1#') == hd(tim='S1') == ['gop', 'sua', 'sua', 'tho_ocr']                       # cả việc cả lô, theo lich_su cùng lượt
+    assert hd(tim='hs2') == ['gop', 'sua', 'tho_ocr']
     assert hd(tim='%') == [] and hd(tim='_#') == [] and len(hd(tim='')) == 4                    # không phải ký tự đại diện
     phien.add(M.NhatKy(hanh_dong='cap_quyen', doi_tuong='quyen_dia_ban', doi_tuong_id='5:Bac_Ninh'))
     phien.commit()
@@ -120,6 +122,17 @@ def test_loc_va_tim(may_khach, admin, du_lieu, po, phien):
     ngay = datetime.now(timezone(timedelta(hours=7))).date()
     assert len(hd(tu_luc=f'{ngay - timedelta(days=1)}T00:00:00+07:00', den_luc=f'{ngay + timedelta(days=1)}T00:00:00+07:00')) == 4
     assert hd(den_luc=f'{ngay - timedelta(days=1)}T00:00:00+07:00') == []
+
+
+def test_sua_thang_csdl_len_nhat_ky(phien, may_khach, admin, du_lieu, po):
+    """Không có ngữ cảnh (psql, script): mỗi giao dịch mỗi bảng một dòng nhật ký, nối được với từng ô; mã có ngữ cảnh thì không thêm dòng."""
+    a, b, _ = du_lieu
+    phien.execute(text("UPDATE ra_soat_dong SET ghi_chu = 'thẳng' WHERE id IN (:a, :b)"), {'a': a.id, 'b': b.id})
+    phien.commit()
+    ds = _hoi(may_khach, admin, hanh_dong='sua_thang')
+    assert [(d['nguon'], d['email'], d['dia_ban_id'], d['sau']['bang_csdl']) for d in ds] == [('khac', None, po.dia_ban_id, 'ra_soat_dong')]
+    ct = may_khach.get(f'/api/v1/nhat-ky/{ds[0]["id"]}/chi-tiet', headers=admin).json()
+    assert sorted((x['ma'], x['o'][0]['moi']) for x in ct['dong']) == [('HS1#1', 'thẳng'), ('HS2#1', 'thẳng')]
 
 
 def test_chi_tiet_tung_o(may_khach, admin, du_lieu, phien):
