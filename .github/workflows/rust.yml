@@ -1,5 +1,5 @@
 # Kiểm phần Rust (rust/, docs/ke-hoach-rust.md) — chỉ chạy khi đổi rust/**, trên máy của GitHub: fmt + clippy + test trên Linux, dựng nhị phân
-# máy chủ (Oracle: Ubuntu ARM64 → musl tĩnh) và Windows. Trùng bản Python từng ô thì kiểm ở pytest (tests/may_chu_trung_tam/test_phu_rust.py).
+# máy chủ (Oracle: Ubuntu ARM64 → musl tĩnh) và Windows, module Python banin_loi (Windows, Linux ARM64). Trùng bản Python từng ô thì kiểm ở pytest (tests/may_chu_trung_tam/test_phu_rust.py).
 name: Rust
 
 on:
@@ -42,4 +42,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal --no-self-update
-      - run: cargo +stable build --release --locked --target x86_64-pc-windows-msvc
+      - run: cargo +stable build --workspace --release --locked --target x86_64-pc-windows-msvc
+      # module Python banin_loi: chạy lại mọi ca chuẩn (rust/crates/loi/ca) bằng Python có sẵn của máy
+      - run: python -X utf8 crates/loi/ca/ca.py so target/x86_64-pc-windows-msvc/release/banin_loi.dll
+
+  # Module Python banin_loi cho máy Oracle (Ubuntu 24.04 ARM64, Python 3.12): phải cùng glibc nên dựng trên đúng hệ đó, không dùng musl
+  python-arm64:
+    name: module Python ARM64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - run: cargo +stable build --release --locked -p banin_loi_py
+      - run: python3 -X utf8 crates/loi/ca/ca.py so target/release/libbanin_loi.so
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libbanin_loi-aarch64-linux-gnu
+          path: rust/target/release/libbanin_loi.so
+          retention-days: 7

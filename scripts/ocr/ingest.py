@@ -31,6 +31,7 @@ import pypdfium2 as pdfium
 from pypdf import PdfReader
 
 import config
+import loi_rust
 
 # Chuẩn: <Mã>-GCN.pdf / <Mã>-GT.pdf. Nới (chốt 22/10/2026): dấu phân cách trước loại có thể là "-", "_" hoặc
 # khoảng trắng; sau loại nhận hậu tố ghi chú bất kỳ ("_1", " thửa 221_1", "- Nháp Thử") — ghi cảnh báo, không đổi tên file.
@@ -304,6 +305,7 @@ def build_manifest(batch_dir, chi=None):
 # ----------------------------------------------------------------------------
 # Thư mục theo hồ sơ (Bước 0 --sap-xep): <thư mục>/<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf
 # ----------------------------------------------------------------------------
+@loi_rust.chon('ten_thu_muc_ho_so')
 def ten_thu_muc_ho_so(ma):
     """Tên thư mục cho một mã hồ sơ: gộp khoảng trắng, bỏ ký tự Windows cấm và ký tự điều khiển, bỏ dấu chấm cuối (Windows tự bỏ → đường
     dẫn lệch, 11/11/2026); giữ khoảng trắng ("CV 300012")."""
@@ -326,6 +328,7 @@ def is_ho_so_folder_name(name):
     return bool(re.fullmatch(r'[A-Za-z]{1,3}\s?\d{3,9}', name.strip()))
 
 
+@loi_rust.chon('ma_tu_thu_muc')
 def ma_tu_thu_muc(ten):
     """Tên thư mục dùng làm mã hồ sơ cho file chỉ tên loại bên trong ("GCN.pdf" trong "CV 300012/"): NFC, gộp khoảng trắng; phải có
     chữ số (mã GCN luôn có số sê-ri — thư mục bộ / đơn vị như "Bích Động" không bị nhận nhầm), không ký tự Windows cấm, ≤ 40 ký tự.

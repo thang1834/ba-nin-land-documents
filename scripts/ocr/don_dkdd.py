@@ -26,6 +26,7 @@ import openpyxl
 from openpyxl.cell.cell import ERROR_CODES
 
 import excel_io
+import loi_rust
 from ocr import dia_chi, validate
 from ocr.extract import BACK_F, CARD_HEAD_F, fold, norm_name, parse_area
 
@@ -76,6 +77,7 @@ def la_dong_ddk(row):
     return c.startswith(TIEN_TO + '_') or la_ma_ddk(ma) or ma.startswith(MA_TAM_TIEN_TO)
 
 
+@loi_rust.chon('c_tu_to_thua')
 def c_tu_to_thua(ma_xa, t, u):
     """C của dòng đơn tính lại từ T/U (người kiểm sửa tờ/thửa ở trang Rà soát → C đổi theo): T, U hợp lệ (validate.so_to_thua) và có
     mã xã → mã; thiếu một trong ba → ''."""
@@ -83,6 +85,7 @@ def c_tu_to_thua(ma_xa, t, u):
     return ma_ho_so(ma_xa, t, u) if ma_xa and t and u else ''
 
 
+@loi_rust.chon('c_dong')
 def c_dong(ma_xa, v, w, t, u):
     """C của dòng đơn (19/11/2026, người dùng: "CHUACOGIAY_MASA_SOTOBDDC_SOTHUABDĐC, lấy … ở cột V và W"): V, W (tờ / thửa bản đồ địa
     chính) hợp lệ cả hai → mã theo V/W; thiếu một trong hai → theo T/U như trước (người dùng chốt: "Lấy T / U thay")."""
@@ -182,6 +185,7 @@ TEN_LOAI_DAT = (
 )
 
 
+@loi_rust.chon('ma_loai_dat_don')
 def ma_loai_dat(raw):
     """'Đất ở (ONT)' / 'ONT' / 'LUC, từ…' → mã loại đất (chữ in hoa 2–4 ký tự, ưu tiên trong ngoặc); không có mã → tên thường gọi theo
     TEN_LOAI_DAT ("Đất ở" → ONT, "Lúa nước" → LUC…); không nhận ra → nguyên văn gọn ("[không đọc được]" → '')."""

@@ -1,0 +1,159 @@
+"""Lõi nghiệp vụ Rust (rust/crates/loi, module `banin_loi`) trùng bản Python, và cách chọn bản ở scripts/loi_rust.py. Dữ liệu giả.
+
+Phần cần module bỏ qua khi máy chưa dựng (`cargo build --release -p banin_loi_py` trong rust/). Ca Python lệch ca đã lưu nghĩa là hàm đã
+chuyển vừa bị sửa: sửa cả bản Rust rồi sinh lại ca (rust/README.md)."""
+
+import os
+import sys
+import unicodedata
+from pathlib import Path
+
+import pytest
+
+GOC = Path(__file__).resolve().parents[1]
+CA = GOC / 'rust' / 'crates' / 'loi' / 'ca'
+pytestmark = pytest.mark.skipif(not CA.is_dir(), reason='bản đóng gói không có rust/')
+if CA.is_dir():
+    sys.path.insert(0, str(CA))
+    import ca as C
+
+import loi_rust  # noqa: E402
+
+
+def _tep():
+    """Module đã dựng cho máy này: BANIN_LOI_RUST_TEP, rồi thư mục dựng của cargo."""
+    ten = 'banin_loi.dll' if os.name == 'nt' else 'libbanin_loi.dylib' if sys.platform == 'darwin' else 'libbanin_loi.so'
+    ung = [os.environ.get(loi_rust.BIEN_TEP)]
+    ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
+    return next((str(u) for u in ung if u and os.path.isfile(u)), None)
+
+
+@pytest.fixture(scope='module')
+def m():
+    tep = _tep()
+    mod = loi_rust.nap(tep) if tep else None
+    if mod is None:
+        pytest.skip('chưa dựng module banin_loi (cargo build --release -p banin_loi_py trong rust/)')
+    return mod
+
+
+def test_ca_con_dung_voi_ban_python():
+    C._nap_duong()
+    lech = []
+    for ten, vao, ra in C.doc_ca():
+        try:
+            kq = C.ket_qua(C.goi_goc, ten, C.giai_ma(vao))
+        except Exception as e:  # noqa: BLE001
+            kq = repr(e)
+        if kq != ra:
+            lech.append((ten, vao, ra, kq))
+    assert not lech, f'{len(lech)} ca lệch: {lech[:3]}'
+
+
+def test_moi_ca_qua_module_rust(m):
+    dem, lech = C.so_moi_ca(m)
+    assert not lech, lech[:3]
+    assert set(dem) == set(C.HAM)
+    nhuong = sum(d[1] for d in dem.values())
+    assert nhuong * 50 < sum(d[0] for d in dem.values()), dem
+
+
+def test_tung_ma_ky_tu(m):
+    """Khoảng trắng, chữ số, \\w, dấu rời, casefold, upper, NFC… của mọi mã ký tự (trừ mã chưa có trong bảng Unicode của Python này)."""
+    cap = [(C.lay_ham(t), getattr(m, t)) for t in ('khong_dau', 'chuan_tdp', 'chuan_hoa_ten', 'ten_don_vi', 'fold', 'norm_name', 'chuan_to', 'nfc')]
+    cap.append((C.lay_ham('phan_loai_nhan'), m.phan_loai_nhan))
+    lech = []
+    for i in range(0x110000):
+        c = chr(i)
+        if unicodedata.category(c) in ('Cn', 'Cs', 'Co'):
+            continue
+        for k, (f, g) in enumerate(cap):
+            a = (f'a{c}1', set()) if k == 8 else (f'{c}a{c}',)
+            if f(*a) != g(*a):
+                lech.append((hex(i), f.__name__))
+    # Unicode 16+ của Rust đổi chữ hoa / loại của vài ký tự đã có ở 15.1 (Python 3.13): IPA và chữ Ahom, không có trong tiếng Việt
+    moi = {'0x19b', '0x264', '0x277', '0x27c', '0xa7d3', '0xa7d5', '0xab4b', '0xab4c', '0x1171e'}
+    lech = [x for x in lech if x[0] not in moi]
+    assert not lech, f'{len(lech)}: {lech[:20]}'
+
+
+def test_kieu_tra_ve_va_nhuong(m):
+    import config
+    assert m.nfc(' á ') == 'á' and m.nfc(None) == '' and m.chuan_to(47.0) == '47'
+    with pytest.raises(TypeError):
+        m.chuan_tdp([])
+    with pytest.raises(UnicodeEncodeError):
+        m.chuan_tdp('a\udc80')
+    with pytest.raises(m.KhongChac):
+        m.tdp_tu_ten_file('a/b.xlsx')
+    with pytest.raises(ValueError, match='không hợp lệ'):
+        m.doc_day_to('5-3')
+    # iterator không bị đọc dở rồi mới nhường
+    with pytest.raises(TypeError):
+        m.dung_da_giac(iter([]))
+    boc = loi_rust.chon('chuan_tdp', m, '1')(C.lay_ham('chuan_tdp'))
+    assert boc('a\udc80  B') == 'a\udc80 b' and boc.__wrapped__ is C.lay_ham('chuan_tdp')
+    boc = loi_rust.chon('tdp_tu_ten_file', m, '1')(C.lay_ham('tdp_tu_ten_file'))
+    assert boc('C:/x/TDP Trung.xlsx') == 'Trung'
+    boc = loi_rust.chon('doc_day_to', m, '1')(config.doc_day_to)
+    with pytest.raises(ValueError, match='không hợp lệ'):
+        boc('5-3')
+
+
+def test_che_do_0_khong_boc_gi():
+    def f(x):
+        return x
+    assert loi_rust.chon('nfc', object(), '0')(f) is f
+    assert loi_rust.chon('khong_co_ham_nay', object(), '1')(f) is f
+
+
+class _Gia:
+    """Module Rust giả trả sai để thử chế độ so."""
+    class KhongChac(Exception):
+        pass
+
+    class PanicException(BaseException):
+        pass
+
+    @staticmethod
+    def ham(x):
+        if x == 'nhuong':
+            raise _Gia.KhongChac
+        if x == 'hong':
+            raise _Gia.PanicException
+        if x == 'loi':
+            raise ValueError('khác câu')
+        return x
+
+
+def test_che_do_so_ghi_lech_khong_ghi_gia_tri(caplog, monkeypatch):
+    monkeypatch.setattr(loi_rust, 'LECH', loi_rust.Counter())
+
+    def ham(x):
+        if x in ('loi', 'loi2'):
+            raise ValueError('câu đúng')
+        return x if x != 'bí mật' else 'khác'
+    f = loi_rust.chon('ham', _Gia, 'so')(ham)
+    assert [f(x) for x in ('a', 'nhuong', 'hong', 'bí mật', 'bí mật')] == ['a', 'nhuong', 'hong', 'khác', 'khác']
+    assert loi_rust.LECH == {'ham': 2}
+    for x in ('loi', 'loi2'):
+        with pytest.raises(ValueError, match='câu đúng'):
+            f(x)
+    assert loi_rust.LECH == {'ham': 4}
+    assert 'ham' in caplog.text and 'mật' not in caplog.text
+    g = loi_rust.chon('ham', _Gia, '1')(ham)
+    assert g('hong') == 'hong' and g('bí mật') == 'bí mật'
+
+
+def test_cac_ham_dang_noi_deu_co_ca_va_ban_rust():
+    """Tên ở @loi_rust.chon('…') phải là hàm có ca, đặt đúng trên hàm Python của ca đó."""
+    import re
+    thay = {}
+    for goc in ('scripts', 'ui/core'):
+        for p in (GOC / goc).rglob('*.py'):
+            for ten, ham in re.findall(r"@loi_rust\.chon\('(\w+)'\)\ndef (\w+)\(", p.read_text(encoding='utf-8')):
+                thay[ten] = (p.stem, ham)
+    assert len(thay) > 30
+    for ten, (tep, ham) in thay.items():
+        mod, f = C.HAM[ten]
+        assert (mod.split('.')[-1], f) == (tep, ham), ten

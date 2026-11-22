@@ -2,3 +2,7 @@
 # đúng khi mọi crate thuần Rust (không có crate nào dựng mã C).
 [target.aarch64-unknown-linux-musl]
 linker = "rust-lld"
+
+# crates/py là module Python: trên Linux không liên kết libpython (Windows liên kết python3.dll của ABI ổn định)
+[env]
+PYO3_BUILD_EXTENSION_MODULE = "1"

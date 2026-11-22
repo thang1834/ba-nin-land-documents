@@ -10,6 +10,8 @@ topology trước khi tạo thửa) nên chỉ cần gom điểm theo dung sai, 
 import math
 from collections import defaultdict
 
+import loi_rust
+
 DUNG_SAI = 0.002       # m: hai đầu mút cách nhau dưới mức này coi là một đỉnh
 DUNG_SAI_NOI = 0.05    # m: đầu mút cách một đoạn khác dưới mức này coi là giao chữ T chưa nối → chèn đỉnh
 
@@ -29,6 +31,7 @@ def dien_tich(pts):
     return s / 2.0
 
 
+@loi_rust.chon('tam')
 def tam(pts):
     """Tâm hình học (centroid) của đa giác; suy biến thì trả trung bình các đỉnh."""
     a = dien_tich(pts)
@@ -188,6 +191,7 @@ def tach_giao_cat(doan, dung_sai=DUNG_SAI, o=O_LUOI):
     return ket_qua
 
 
+@loi_rust.chon('dung_da_giac')
 def dung_da_giac(doan, dung_sai=DUNG_SAI, dung_sai_noi=DUNG_SAI_NOI, tach_cat=False):
     """
     doan: danh sách đường gấp khúc [[(x, y), ...], ...] (đoạn thẳng, linestring, hoặc shape đã khép kín).
