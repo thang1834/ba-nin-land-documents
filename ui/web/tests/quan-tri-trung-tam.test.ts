@@ -1,9 +1,10 @@
 // Ba mục quản trị máy chủ trung tâm ở trang Quản trị (components/quan_tri_trung_tam/quan-tri-trung-tam.ts) — chuyển từ thẻ Quản trị
 // của cửa sổ vỏ (vo_app tests/quan-tri.test.ts, 16/11/2026). fetch giả giữ dữ liệu như máy chủ, qua _datMoiTruong của trung-tam.ts.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import {
-  gio, KHONG_TU_KHOA, moTaNhatKy, taoHaiLan, taoQuanTri, TRANG_NHAT_KY, tenBan, type NguoiDung,
+  dongO, gio, hienTomTat, KHONG_TU_KHOA, locTrong, moTaNhatKy, taoHaiLan, taoQuanTri, thamLoc, TRANG_NHAT_KY, tenBan,
+  type ChiTietNhatKy, type NguoiDung,
 } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '400' }
@@ -50,6 +51,7 @@ beforeEach(() => {
         { id: 11, nguoi_dung_id: 1, ten: 'THANGDZ', loai: 'windows', ban_app: 200, tao_luc: '2026-11-15T16:28:00Z', dung_cuoi_luc: '2026-11-15T16:28:00Z', thu_hoi_luc: null },
       ])
     }
+    if (duong === '/api/v1/nhat-ky/loc') return json({ hanh_dong: { sua: 'Sửa' }, doi_tuong: { thon: 'thôn' } })
     if (duong.startsWith('/api/v1/nhat-ky')) {
       const truoc = Number(new URLSearchParams(duong.split('?')[1]).get('truoc_id') ?? 1e9)
       return json(Array.from({ length: TRANG_NHAT_KY }, (_, i) => truoc - 1 - i).filter(id => id > 0)
@@ -135,8 +137,9 @@ describe('thiết bị và nhật ký', () => {
 
   it('nhật ký lật trang bằng truoc_id và lọc theo người', async () => {
     const qt = taoQuanTri()
-    qt.tt.locNguoi = 1
+    qt.tt.loc.nguoi = 1
     await qt.napNhatKy()
+    expect(qt.tt.nhan?.hanh_dong.sua).toBe('Sửa')
     expect(qt.tt.nhatKy).toHaveLength(TRANG_NHAT_KY)
     expect(qt.tt.conNhatKy).toBe(true)
     const dau = goi.filter(g => g[1].startsWith('/api/v1/nhat-ky')).at(-1)![1]
@@ -149,7 +152,7 @@ describe('thiết bị và nhật ký', () => {
     expect(hoi.get('nguoi_dung_id')).toBe('1')
     expect(hoi.get('gioi_han')).toBe(String(TRANG_NHAT_KY))
     expect(qt.tt.nhatKy).toHaveLength(TRANG_NHAT_KY * 2)
-    qt.tt.locNguoi = null
+    qt.tt.loc.nguoi = null
     await qt.napNhatKy()
     const moi = goi.filter(g => g[1].startsWith('/api/v1/nhat-ky')).at(-1)![1]
     expect(new URLSearchParams(moi.split('?')[1]).get('nguoi_dung_id')).toBeNull()
@@ -171,12 +174,56 @@ describe('thiết bị và nhật ký', () => {
     expect(lam).toBe(1)
   })
 
+  it('đổi bộ lọc giữa lúc đang tải: lượt tải cũ không đè kết quả mới', async () => {
+    const qt = taoQuanTri()
+    await qt.napNhatKy()
+    const tra: (() => void)[] = []
+    _datMoiTruong((url) => new Promise(r => {
+      const ten = new URLSearchParams(String(url).split('?')[1]).get('tim')
+      tra.push(() => r(json([{ id: 1, luc: '', hanh_dong: ten, doi_tuong: 'x', doi_tuong_id: null }])))
+    }), async () => PHIEN)
+    qt.tt.loc.tim = 'cu'
+    const a = qt.napNhatKy()
+    qt.tt.loc.tim = 'moi'
+    const b = qt.napNhatKy()
+    await vi.waitFor(() => expect(tra).toHaveLength(2))
+    tra[1]!()
+    tra[0]!()
+    await Promise.all([a, b])
+    expect(qt.tt.nhatKy.map(d => d.hanh_dong)).toEqual(['moi'])
+  })
+
+  it('bộ lọc thành tham số: bỏ ô trống, ngày theo giờ Việt Nam kể cả ngày cuối', () => {
+    expect(thamLoc(locTrong())).toEqual({})
+    expect(thamLoc({ nguoi: 2, diaBan: 5, loai: 'don_dkdd', viec: 'sua', nguon: 'tay', tim: '  AB 1 ', tuNgay: '2026-11-01', denNgay: '2026-11-30' })).toEqual({
+      nguoi_dung_id: 2, dia_ban_id: 5, doi_tuong: 'don_dkdd', hanh_dong: 'sua', nguon: 'tay', tim: 'AB 1',
+      tu_luc: '2026-11-01T00:00:00+07:00', den_luc: '2026-12-01T00:00:00+07:00' })
+    expect(thamLoc({ ...locTrong(), tim: '  ', tuNgay: '2026' })).toEqual({})
+  })
+
+  it('chi tiết: mỗi ô một dòng; bảng tóm tắt ẩn khi dòng thêm / sửa / xóa đã có lịch sử từng ô', () => {
+    const o = (cot: string) => ({ cot, ten: `Ô ${cot}`, cu: 'a', moi: 'b' })
+    const ct: ChiTietNhatKy = { id: 1, luc: '', nguoi_dung_id: 1, thiet_bi_id: 1, dia_ban_id: 5, hanh_dong: 'sua', doi_tuong: 'ra_soat_dong', doi_tuong_id: '9',
+      o: [o('C')], con: 0, dong: [
+        { bang: 'ra_soat_dong', ten_bang: 'dòng rà soát', viec: 'sua', ma: 'HS1#1', nhom: 'ra_soat.xlsx', o: [o('C'), o('D')] },
+        { bang: 'ra_soat_dong', ten_bang: 'dòng rà soát', viec: 'xoa', ma: null, nhom: null, o: [o('C')] }] }
+    expect(dongO(ct).map(d => [d.khoa, d.ma, d.viec, d.ten])).toEqual([
+      ['0:C', 'HS1#1', 'Sửa dòng rà soát', 'Ô C'], ['0:D', 'HS1#1', 'Sửa dòng rà soát', 'Ô D'], ['1:C', '', 'Xóa dòng rà soát', 'Ô C']])
+    expect(hienTomTat(ct)).toBe(false)
+    expect(hienTomTat({ ...ct, hanh_dong: 'gop' })).toBe(true)
+    expect(hienTomTat({ ...ct, dong: [] })).toBe(true)
+    expect(hienTomTat({ ...ct, dong: [], o: [] })).toBe(false)
+  })
+
   it('chữ hiển thị: bản app, giờ Việt Nam, mô tả nhật ký', () => {
+    const nhan = { hanh_dong: { thu_hoi: 'Thu hồi', sua: 'Sửa', dang_nhap: 'Đăng nhập' }, doi_tuong: { thiet_bi: 'thiết bị', ra_soat_dong: 'dòng rà soát', thon: 'thôn' } }
+    const goc = { id: 1, luc: '', nguoi_dung_id: 1, thiet_bi_id: 1, dia_ban_id: null }
     expect([tenBan(200), tenBan(10203), tenBan(null)]).toEqual(['0.2.0', '1.2.3', '—'])
     expect(gio('2026-11-15T16:28:00Z')).toBe('15/11/2026 23:28')
-    expect(moTaNhatKy({ id: 1, luc: '', nguoi_dung_id: 1, thiet_bi_id: 1, dia_ban_id: null, hanh_dong: 'thu_hoi', doi_tuong: 'thiet_bi', doi_tuong_id: '9' }))
-      .toBe('Thu hồi thiết bị 9')
-    expect(moTaNhatKy({ id: 1, luc: '', nguoi_dung_id: 1, thiet_bi_id: 1, dia_ban_id: null, hanh_dong: 'la', doi_tuong: 'moi', doi_tuong_id: null }))
-      .toBe('la moi')
+    expect(moTaNhatKy({ ...goc, hanh_dong: 'thu_hoi', doi_tuong: 'thiet_bi', doi_tuong_id: '9' }, nhan)).toBe('Thu hồi · thiết bị 9')
+    expect(moTaNhatKy({ ...goc, hanh_dong: 'sua', doi_tuong: 'ra_soat_dong', doi_tuong_id: '9', ma: 'HS1#1' }, nhan)).toBe('Sửa · dòng rà soát HS1#1')
+    expect(moTaNhatKy({ ...goc, hanh_dong: 'sua', doi_tuong: 'thon', doi_tuong_id: '9', truoc: { ten: 'Cũ' }, sau: { ten: 'Mới' } }, nhan)).toBe('Sửa · thôn Mới')
+    expect(moTaNhatKy({ ...goc, hanh_dong: 'dang_nhap', doi_tuong: 'thiet_bi', doi_tuong_id: '9' }, nhan)).toBe('Đăng nhập')
+    expect(moTaNhatKy({ ...goc, hanh_dong: 'la', doi_tuong: 'moi', doi_tuong_id: null }, nhan)).toBe('la · moi')
   })
 })
