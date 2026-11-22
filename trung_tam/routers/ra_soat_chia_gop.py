@@ -37,7 +37,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from trung_tam import chia_gop as CG
-from trung_tam import dong_bo, may_tho, nhat_ky
+from trung_tam import dong_bo, lich_su, may_tho, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_nen as SN
@@ -435,6 +435,7 @@ def ghi(id_: int, vao: GhiVao, request: Request, ai: NguoiHienTai = DANG_NHAP, l
     kho = _kho(request)
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
+    lich_su.dat(phien, nguon='gop')
     n = _lan_nap(request, phien, ai, po, vao.token)
     if not n['ss']:
         raise LoiApi(409, CHUA_SO_SANH, CAU_CHUA_SO)

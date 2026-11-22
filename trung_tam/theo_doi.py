@@ -14,9 +14,9 @@ sau khi chạy với bản lúc dựng và đưa đúng những ô Bước 5 đ�
 Ghi sổ nền (trung_tam/so_nen.py, 22/11/2026) không qua file: doc_so() đọc sổ thành dòng cho quy tắc đánh dấu của Bước 2
 (2_gcn_tracker.SoDong + danh_dau), ap_so() đưa ô đã đổi vào CSDL bằng cùng phần ghi với ap_tu_file."""
 
-from sqlalchemy import delete, func, insert, or_, select
+from sqlalchemy import bindparam, delete, func, insert, or_, select, update
 
-from trung_tam import dong_bo, nhat_ky
+from trung_tam import dong_bo, lich_su, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 
@@ -57,14 +57,14 @@ def ra_dong(bg):
 # ------------------------------------------------------------------------------------------------------------ nhập
 def nhap_so(phien, dia_ban, theo_tab, ghi_de=False):
     """Đưa sổ đọc từ file ({tab: [dòng dạng tracker_io.load]}) vào CSDL → {tab: số dòng}. Sổ trong CSDL đã có dòng: ghi_de=False →
-    SystemExit; ghi_de=True → thay cả sổ. Dòng thiếu Mã tờ-thửa (gõ tay dưới bảng) hoặc trùng mã trong cùng tab → SystemExit kèm cách sửa."""
+    SystemExit; ghi_de=True → sổ thành đúng file: thửa cùng (tab, Mã tờ-thửa) sửa khi khác (giữ id, tăng phien_ban), thửa mới thêm, thửa
+    không còn xóa — lịch sử từng ô chỉ có phần thật sự đổi (sổ trống: không ghi hàng chục nghìn dòng "thêm" vào lịch sử). Dòng thiếu Mã tờ-thửa (gõ tay
+    dưới bảng) hoặc trùng mã trong cùng tab → SystemExit kèm cách sửa."""
     tio, _ = loi()
     co = phien.execute(select(func.count()).select_from(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == dia_ban.id)).scalar_one()
     if co and not ghi_de:
         raise SystemExit(f'Sổ theo dõi của {dia_ban.ma} trong CSDL đã có {co} dòng — không nhập đè. Muốn bỏ sổ trên máy chủ (kể cả phần '
                          'mọi người đã sửa ở đó) và nhập lại từ file: thêm --ghi-de.')
-    if co:
-        phien.execute(delete(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == dia_ban.id))
     kq, ban_ghi = {}, []
     for tab, ds in theo_tab.items():
         da_gap = set()
@@ -76,12 +76,47 @@ def nhap_so(phien, dia_ban, theo_tab, ghi_de=False):
             da_gap.add(khoa)
             ban_ghi.append({'dia_ban_id': dia_ban.id, 'tab': tab, 'ma_to_thua': khoa, 'thu_tu': i, **_tu_dong(dong)})
         kq[tab] = len(ds)
+    sua, xoa = [], []
+    if co:
+        ban_ghi, sua, xoa = _so_voi_csdl(phien, dia_ban.id, ban_ghi)
+        for dau in range(0, len(xoa), LO_KHOA):
+            phien.execute(delete(M.TheoDoiThua).where(M.TheoDoiThua.id.in_(xoa[dau:dau + LO_KHOA])).execution_options(synchronize_session=False))
+        if sua:
+            b = M.TheoDoiThua.__table__
+            phien.execute(update(b).where(b.c.id == bindparam('b_id')).values(
+                {c: bindparam(f'b_{c}') for c in COT_GHI} | {'phien_ban': b.c.phien_ban + 1, 'sua_luc': func.now()}),
+                [{'b_id': id_, **{f'b_{c}': d[c] for c in COT_GHI}} for id_, d in sua])
+        phien.expire_all()                                       # ghi thẳng bảng: bản ghi ORM đang giữ (nếu có) phải đọc lại
+    else:
+        lich_su.dat(phien, bo_them=True)
     for dau in range(0, len(ban_ghi), 2000):
         phien.execute(insert(M.TheoDoiThua), ban_ghi[dau:dau + 2000])
+    if not co:
+        lich_su.dat(phien, bo_them=False)
     tom_tat = {'so_dong': kq, 'ghi_de': bool(co)}
-    nhat_ky.ghi(phien, None, 'nhap', 'theo_doi', dia_ban.id, truoc={'so_dong': co} if co else None, sau=tom_tat, dia_ban_id=dia_ban.id)
+    nhat_ky.ghi(phien, None, 'nhap', 'theo_doi', dia_ban.id, truoc={'so_dong': co} if co else None, dia_ban_id=dia_ban.id,
+                sau={**tom_tat, 'them': len(ban_ghi), 'sua': len(sua), 'xoa': len(xoa)})
     dong_bo.phat(phien, 'nhap', 'theo_doi', dia_ban.id, dia_ban.id, tom_tat)
     return kq
+
+
+COT_GHI = ('thu_tu', 'gia_tri', 'khoa_tim', 'da_nop_gcn', 'da_nop_don')
+
+
+def _so_voi_csdl(phien, dia_ban_id, ban_ghi):
+    """So các dòng sắp ghi với sổ trong CSDL (khóa cả sổ) → (dòng phải thêm, [(id, dòng)] phải sửa, [id] phải xóa)."""
+    phien.flush()
+    T = M.TheoDoiThua
+    co = {(d.tab, d.ma_to_thua): d for d in phien.execute(select(T.id, T.tab, T.ma_to_thua, *(getattr(T, c) for c in COT_GHI))
+                                                         .where(T.dia_ban_id == dia_ban_id).order_by(T.id).with_for_update())}
+    them, sua = [], []
+    for d in ban_ghi:
+        cu = co.pop((d['tab'], d['ma_to_thua']), None)
+        if cu is None:
+            them.append(d)
+        elif any(getattr(cu, c) != d[c] for c in COT_GHI):
+            sua.append((cu.id, d))
+    return them, sua, [d.id for d in co.values()]
 
 
 # ------------------------------------------------------------------------------------------------------------ đọc / sửa

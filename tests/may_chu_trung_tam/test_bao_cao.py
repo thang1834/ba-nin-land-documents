@@ -213,6 +213,8 @@ def test_xep_viec_lam_xong_tai_ve_danh_dau_ban_giao(phien, may_khach, app_thu, v
     assert t.status_code == 200 and t.content == b'PK-bao-cao-gia' and TEN_BC in t.headers['content-disposition']
     assert may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/tai', headers=vao('la@gmail.com')).status_code == 403
     assert may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/tai').status_code == 401
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_ve')).scalar_one()                 # lượt bị từ chối không ghi
+    assert (nk.doi_tuong, nk.doi_tuong_id, nk.email, nk.sau) == ('bao_cao', str(bc['id']), 'x@gmail.com', {'bao_cao': bc['ten']})
     # đánh dấu bàn giao từ chính báo cáo: danh sách hồ sơ lấy ở máy chủ
     assert may_khach.post(f'/api/v1/bao-cao/{bc["id"]}/ban-giao', headers=xem, json={}).status_code == 403
     g = may_khach.post(f'/api/v1/bao-cao/{bc["id"]}/ban-giao', headers=sua, json={'ngay': '2026-11-15', 'ghi_chu': 'giao VPĐK'})

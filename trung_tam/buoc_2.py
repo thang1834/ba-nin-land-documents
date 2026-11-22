@@ -31,7 +31,7 @@ from pathlib import Path
 import openpyxl
 from sqlalchemy import select
 
-from trung_tam import bo_chay, dong_bo, nhat_ky
+from trung_tam import bo_chay, dong_bo, lich_su, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import so_sach as SS
 from trung_tam import tep_dia_ban as TDB
@@ -131,7 +131,7 @@ def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
             with nha_may() as p:
                 v = p.get(M.Viec, viec_id)
                 dia_ban = p.get(M.DiaBan, v.dia_ban_id)
-                dot, ma_dia_ban, dia_ban_id = (v.tham_so or {}).get('dot') or '', dia_ban.ma, dia_ban.id
+                dot, ma_dia_ban, dia_ban_id, nguoi_xep = (v.tham_so or {}).get('dot') or '', dia_ban.ma, dia_ban.id, v.nguoi_tao_id
                 nguon, so, so_truoc = dung_vung_tam(p, kho, goc, dia_ban, dot)
                 p.rollback()
             ma, log = chay(goc, ma_dia_ban, nguon)
@@ -142,7 +142,9 @@ def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
                 raise KhongChayDuoc('Bước 2 chạy xong nhưng không thấy sổ theo dõi — báo quản trị viên xem nhật ký của việc.', log_sach)
             xung_dot = doc_xung_dot(so)
             with nha_may.begin() as p:
+                lich_su.dat_viec(p, nguoi_xep, bo_them=True)         # thửa thêm hàng loạt: không ghi từng dòng thêm vào lịch sử
                 kq = TD.ap_tu_file(p, dia_ban_id, so, so_truoc or {}, chi_cot=T.COT_DIEN)
+                lich_su.dat(p, bo_them=False)
                 tom_tat = {**kq, 'buoc_2': dot, 'so_moi': so_truoc is None, 'xung_dot': xung_dot['tong']}
                 if kq['sua'] or kq['them']:
                     nhat_ky.ghi(p, None, 'cap_nhat', 'theo_doi', dia_ban_id, sau=tom_tat, dia_ban_id=dia_ban_id)

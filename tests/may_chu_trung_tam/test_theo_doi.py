@@ -111,6 +111,47 @@ def test_nhap_roi_doc_ra_dung_dong_cua_trang_so_theo_doi_tren_may(may_khach, vao
         assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/so-theo-doi', headers=h, params=q).status_code == 422, q
 
 
+def test_nhap_de_chi_sua_thua_khac(phien, dia_ban):
+    """Nhập đè so theo (tab, Mã tờ-thửa): thửa không đổi giữ nguyên, thửa khác thì sửa, thêm / xóa phần chênh, thứ tự theo file — sổ cuối
+    như nhập mới. Sổ trống nhập lần đầu không ghi từng thửa vào lịch sử."""
+    _, T = TD.loi()
+    db2 = M.DiaBan(ma='tinh_t/xa_q', ten_tinh='Tỉnh T', ten_xa='Xã Q')
+    phien.add(db2)
+    phien.commit()
+    COT = ('tab', 'ma_to_thua', *TD.COT_GHI)
+
+    def doc(db_id):
+        return phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == db_id)
+                             .order_by(M.TheoDoiThua.tab, M.TheoDoiThua.thu_tu).execution_options(populate_existing=True)).scalars().all()
+
+    def lich_su():
+        return [(x.viec, x.nhom, x.ma) for x in phien.execute(select(M.LichSu).where(M.LichSu.dia_ban_id == dia_ban.id).order_by(M.LichSu.id)).scalars()]
+    cu = {T.TRACKER_SHEET: [_dong_so('1_1', 'A'), _dong_so('1_2', 'B'), _dong_so('1_3', 'C')], T.OCR_SHEET: [_dong_so('1_1', 'A', T.SHEET_OCR)]}
+    moi = {T.TRACKER_SHEET: [_dong_so('1_4', 'D'), _dong_so('1_1', 'A'), _dong_so('1_3', 'C khác', **{T.DA_THU: T.DA_THU})],
+           T.OCR_SHEET: [_dong_so('1_1', 'A', T.SHEET_OCR)]}
+    TD.nhap_so(phien, dia_ban, cu)
+    phien.commit()
+    assert lich_su() == []
+    truoc = {(b.tab, b.ma_to_thua): (b.id, b.phien_ban, b.sua_luc) for b in doc(dia_ban.id)}
+    TD.nhap_so(phien, dia_ban, cu, ghi_de=True)                                                 # không đổi gì
+    phien.commit()
+    assert lich_su() == [] and {(b.tab, b.ma_to_thua): (b.id, b.phien_ban, b.sua_luc) for b in doc(dia_ban.id)} == truoc
+    TD.nhap_so(phien, dia_ban, moi, ghi_de=True)
+    TD.nhap_so(phien, db2, moi)
+    phien.commit()
+    sau = doc(dia_ban.id)
+    assert [[getattr(b, c) for c in COT] for b in sau] == [[getattr(b, c) for c in COT] for b in doc(db2.id)]
+    ban = {(b.tab, b.ma_to_thua): b for b in sau}
+    for k in ((T.TRACKER_SHEET, '1_1'), (T.TRACKER_SHEET, '1_3'), (T.OCR_SHEET, '1_1')):
+        assert ban[k].id == truoc[k][0]
+    assert ban[T.TRACKER_SHEET, '1_3'].phien_ban == 2 and ban[T.TRACKER_SHEET, '1_3'].da_nop_gcn and ban[T.OCR_SHEET, '1_1'].phien_ban == 1
+    # 1_1 chỉ đổi thứ tự: không vào lịch sử
+    assert sorted(lich_su()) == [('sua', T.TRACKER_SHEET, '1_3'), ('them', T.TRACKER_SHEET, '1_4'), ('xoa', T.TRACKER_SHEET, '1_2')]
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'theo_doi', M.NhatKy.dia_ban_id == dia_ban.id).order_by(M.NhatKy.id)).scalars().all()
+    assert [{k: n.sau[k] for k in ('them', 'sua', 'xoa')} for n in nk] == [
+        {'them': 4, 'sua': 0, 'xoa': 0}, {'them': 0, 'sua': 0, 'xoa': 0}, {'them': 1, 'sua': 2, 'xoa': 1}]
+
+
 def test_dia_ban_chua_co_so(may_khach, vao, dia_ban):
     d = _doc(may_khach, vao('xem@gmail.com', quyen={dia_ban.id: 'xem'}), dia_ban.id)
     assert d['cac_tab'] == [] and d['dong'] == [] and d['tong'] == 0 and d['cot_vang']
