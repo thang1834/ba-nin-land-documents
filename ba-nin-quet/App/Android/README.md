@@ -220,14 +220,14 @@ Test: `AppUpdateTest` (so số bản như máy chủ, số bản trong tên tệ
 - Phát hành (máy quản trị, từ thư mục dự án chính — `docs/may-chu-trung-tam.md` mục 5k của kho chung): tăng `versionName`, gộp vào `main`, rồi chạy `python trung_tam/trien_khai/phat_hanh_android.py <người>@<máy> --khoa <khóa SSH>`. Script đọc đúng dòng `versionName` đó làm số bản, dựng `assembleRelease` (cần `banin.signing`) và chép `BaNinQuet_<bản>.apk` lên máy chủ; app đã cài thấy bản mới ở lần kiểm kế. Phát lại mà không tăng số bản thì app coi như chưa có gì mới.
 - Luôn ký bằng cùng một khóa phát hành: đổi khóa là Android không cho cài đè, người dùng phải gỡ app (mất lô chưa gửi).
 - Script ghi `sha256`, cỡ và ghi chú (`--ghi-chu "…"`, hiện trong hộp *Có bản mới*) vào `ban.json` của máy chủ. APK phát bằng script cũ (trước 17/11/2026) không có băm: app tải như bản 0.2.0 cho tới lần phát kế tiếp.
-- Đã phát: 0.1.0 (nút trang đầu), 0.2.0 (17/11/2026 — tự cập nhật), 0.3.0 (18/11/2026 — đơn tự gửi lên máy chủ trung tâm khi lưu).
+- Đã phát: 0.1.0 (nút trang đầu), 0.2.0 (17/11/2026 — tự cập nhật), 0.3.0 (18/11/2026 — đơn tự gửi lên máy chủ trung tâm khi lưu), … 0.3.9 (22/11/2026 — địa chỉ thửa đổi thì thôn của đơn đổi theo).
 
 ## Đơn đăng ký đất đai (giai đoạn 3)
 
 Như tab Đơn của iPhone, làm hẳn trên điện thoại, không cần máy chủ.
 
 - **Địa bàn** (Cài đặt › Đơn › Địa bàn làm đơn, hay "…" trong đơn): chọn trong cấu hình trang Quản trị của Bá Nin (tên, cấp, mã xã, xã cũ, thôn, thôn cũ, tờ bản đồ của thôn), không gõ tay. Cấu hình đóng vào APK lúc dựng (mục *Cấu hình địa bàn* dưới); đã ghép nối máy chủ trung tâm thì app lấy bản của máy chủ lúc mở app, lúc ghép nối và khi bấm **Cập nhật từ máy chủ Bá Nin** (bản máy chủ thay địa bàn cùng mã). Đơn đã làm theo cấu hình mới nhất của địa bàn đó.
-- **Đơn mới** (nút chụp giữa thanh dưới ở khu Đơn) vào lô đơn của hôm nay — hay vào lô đang mở (menu "…" của lô: *Đơn mới vào lô này*) — (`kind = landForm`, cùng `manifest.json` schema 10 với iPhone / Mac). Ba mẫu: *Đất ở*, *Nông nghiệp 1 thửa*, *Nông nghiệp nhiều thửa*; đổi mẫu giữ số liệu thửa. Chọn thôn điền địa chỉ người và thửa (ô còn là địa chỉ thôn cũ thì đổi theo). Tự lưu sau 0,7 giây ngừng gõ (rời màn hình cũng lưu); lưu xong đơn tự gửi lên máy chủ trung tâm (mục *Gửi lên máy chủ trung tâm Bá Nin* → Lô đơn), trạng thái gửi hiện ở nhóm đầu màn đơn (lỗi máy chủ hiện đủ câu).
+- **Đơn mới** (nút chụp giữa thanh dưới ở khu Đơn) vào lô đơn của hôm nay — hay vào lô đang mở (menu "…" của lô: *Đơn mới vào lô này*) — (`kind = landForm`, cùng `manifest.json` schema 10 với iPhone / Mac). Ba mẫu: *Đất ở*, *Nông nghiệp 1 thửa*, *Nông nghiệp nhiều thửa*; đổi mẫu giữ số liệu thửa. Chọn thôn điền địa chỉ người và thửa (ô còn là địa chỉ thôn cũ thì đổi theo); địa chỉ thửa sang đúng địa chỉ thôn khác thì thôn đổi theo (*Thôn của đơn* ở mục *Giao diện*). Tự lưu sau 0,7 giây ngừng gõ (rời màn hình cũng lưu); lưu xong đơn tự gửi lên máy chủ trung tâm (mục *Gửi lên máy chủ trung tâm Bá Nin* → Lô đơn), trạng thái gửi hiện ở nhóm đầu màn đơn (lỗi máy chủ hiện đủ câu).
 - **Bảng thửa** (mẫu nhiều thửa): dòng mẫu chung (địa chỉ chung, loại đất, thời hạn, nguồn gốc) áp cho mọi thửa có số liệu; mỗi dòng chỉ tờ / thửa / diện tích, luôn có một dòng trống cuối; nút bàn phím ở tiêu đề *2. Thửa đất* (**Gõ nhanh nhiều thửa**) nhận `tờ thửa diện tích` mỗi dòng (dán được bảng Excel).
 - **Căn cước**: chụp mặt trước / mặt sau trong đơn (camera chỉ GT, không gửi Bá Nin); app đọc mã QR thẻ (ML Kit Barcode) điền họ tên + số CCCD khi ô còn trống. **Ký** trên màn hình ký, chữ ký lưu vào hồ sơ.
 - **Mã hồ sơ** `<GCN hoặc CHUACOGIAY>_<mã xã>_<tờ>_<thửa>` như lõi; đơn cùng thửa trong lô được đánh số `(2)`, `(3)`.
@@ -236,7 +236,7 @@ Như tab Đơn của iPhone, làm hẳn trên điện thoại, không cần máy
 
 Bộ dựng: mẫu Word lấy thẳng từ lõi `Packages/SmartDocCore/Sources/SmartDocCore/Resources/LandForms` (gradle thêm thư mục đó vào assets, không chép), điền bằng DOM rồi dàn trang bằng bộ Kotlin chuyển từ lõi Swift (cùng cỡ chữ, lề, độ rộng cột bảng thửa, thu nhỏ tối đa 18 % để đơn vừa một trang) và vẽ ra PDF bằng `PdfDocument`. Phông Liberation Serif cùng số đo với Times New Roman của mẫu. Test JVM (`LandFormDocxTest`) đo chữ bằng AWT trên đúng các file phông đó; `XEM_DON=1 ./gradlew testDebugUnitTest` ghi ảnh xem thử vào `app/build/xem-thu-don/`.
 
-Khác iPhone / chưa làm: chưa nhập đơn từ PDF / docx đã có, chưa xuất file Word (.docx), chưa gợi ý thôn theo địa chỉ, chưa nhập thửa từ bản đồ (giai đoạn 4).
+Khác iPhone / chưa làm: chưa nhập đơn từ PDF / docx đã có, chưa xuất file Word (.docx), chưa đoán thôn khi địa chỉ chỉ chứa tên thôn (phải đúng cả địa chỉ của thôn), chưa nhập thửa từ bản đồ (giai đoạn 4).
 
 ## Bản đồ (giai đoạn 4)
 
