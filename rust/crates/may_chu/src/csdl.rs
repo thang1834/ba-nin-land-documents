@@ -1,0 +1,122 @@
+//! Kết nối PostgreSQL. Truy vấn viết bằng `sqlx::query` (không macro): CI không có CSDL và mô hình bảng do Alembic giữ, nên kiểm bằng bộ so
+//! với bản Python chạy thật (tests/may_chu_trung_tam/test_cua_rust.py) thay cho kiểm lúc biên dịch.
+
+use std::ops::{Deref, DerefMut};
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::value::RawValue;
+use sqlx::pool::PoolConnection;
+use sqlx::postgres::{PgPool, PgPoolOptions, PgRow};
+use sqlx::types::Json;
+use sqlx::{PgConnection, Postgres, Row, Transaction};
+
+use crate::cau_hinh::{CauHinh, ket_noi_csdl};
+use crate::loi_api::{Kq, Loi};
+
+/// Chờ một kết nối rảnh tối đa; quá thì nhường Python.
+const HAN_KET_NOI: Duration = Duration::from_secs(2);
+const TUOI_KET_NOI: Duration = Duration::from_secs(600);
+
+/// Bể kết nối: nối khi có yêu cầu đầu tiên, CSDL chưa lên thì cửa vẫn chạy (yêu cầu về Python).
+pub fn be(ch: &CauHinh) -> Result<PgPool, String> {
+    let mui_gio = ch.mui_gio.clone();
+    Ok(PgPoolOptions::new()
+        .max_connections(ch.so_ket_noi)
+        .acquire_timeout(HAN_KET_NOI)
+        .max_lifetime(TUOI_KET_NOI)
+        .test_before_acquire(true) // như pool_pre_ping của bản Python
+        .after_connect(move |kn, _| {
+            let mui_gio = mui_gio.clone();
+            Box::pin(async move {
+                // sqlx ép phiên về UTC; bản Python giữ múi giờ của máy chủ CSDL và in giờ theo nó. Máy chủ không cho đọc lại giá trị gốc của
+                // TimeZone khi phiên đã đặt khác, nhưng initdb đặt log_timezone cùng giá trị.
+                sqlx::query("SELECT set_config('TimeZone', coalesce($1, current_setting('log_timezone')), false)")
+                    .bind(mui_gio)
+                    .execute(kn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .connect_lazy_with(ket_noi_csdl(&ch.db_url)?.application_name("banin-may-chu")))
+}
+
+/// Biểu thức SQL: thời điểm dạng chữ như `datetime.isoformat()` của Python (psycopg trả giờ theo múi giờ phiên); đọc bằng [`gio`].
+#[macro_export]
+macro_rules! sql_gio {
+    ($cot:literal) => {
+        concat!("to_char(", $cot, ", 'YYYY-MM-DD\"T\"HH24:MI:SS.USTZH:TZM')")
+    };
+}
+
+/// isoformat bỏ phần giây lẻ khi bằng 0.
+fn bo_giay_le(s: String) -> String {
+    if s.get(19..26) == Some(".000000") {
+        format!("{}{}", &s[..19], &s[26..])
+    } else {
+        s
+    }
+}
+
+pub fn gio(r: &PgRow, cot: &str) -> Kq<String> {
+    Ok(bo_giay_le(r.try_get::<String, _>(cot)?))
+}
+
+pub fn gio_hay_trong(r: &PgRow, cot: &str) -> Kq<Option<String>> {
+    Ok(r.try_get::<Option<String>, _>(cot)?.map(bo_giay_le))
+}
+
+/// Cột JSONB chép nguyên văn vào trả lời (không phải đọc rồi viết lại). NULL của SQL thành null.
+pub fn json(r: &PgRow, cot: &str) -> Kq<Option<Box<RawValue>>> {
+    Ok(r.try_get::<Option<Json<Box<RawValue>>>, _>(cot)?.map(|j| j.0))
+}
+
+/// Kết nối của một yêu cầu: thường, hoặc đang trong giao dịch (khi phải ghi lần dùng cuối / gia hạn phiên). Giao dịch chỉ được ghi ở
+/// [`KetNoi::tra`] — tuyến trả lỗi thì hủy hết, như csdl.phien_csdl của bản Python.
+pub enum KetNoi {
+    Thuong(PoolConnection<Postgres>),
+    GiaoDich(Transaction<'static, Postgres>),
+}
+
+impl KetNoi {
+    pub async fn tra<T: Serialize>(self, than: &T) -> Kq<Vec<u8>> {
+        let than = serde_json::to_vec(than).map_err(|_| Loi::Nhuong("không viết được JSON"))?;
+        if let KetNoi::GiaoDich(gd) = self {
+            gd.commit().await?;
+        }
+        Ok(than)
+    }
+}
+
+impl Deref for KetNoi {
+    type Target = PgConnection;
+    fn deref(&self) -> &PgConnection {
+        match self {
+            KetNoi::Thuong(k) => k,
+            KetNoi::GiaoDich(g) => g,
+        }
+    }
+}
+
+impl DerefMut for KetNoi {
+    fn deref_mut(&mut self) -> &mut PgConnection {
+        match self {
+            KetNoi::Thuong(k) => k,
+            KetNoi::GiaoDich(g) => g,
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::bo_giay_le;
+
+    #[test]
+    fn gio_nhu_isoformat() {
+        assert_eq!(bo_giay_le("2026-11-23T08:09:10.000000+07:00".into()), "2026-11-23T08:09:10+07:00");
+        assert_eq!(
+            bo_giay_le("2026-11-23T08:09:10.120000-03:30".into()),
+            "2026-11-23T08:09:10.120000-03:30"
+        );
+    }
+}

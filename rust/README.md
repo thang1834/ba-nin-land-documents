@@ -6,6 +6,7 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 |---|---|---|
 | `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
 | `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi` | `scripts/loi_rust.py` chọn bản |
+| `crates/may_chu` | Cửa `banin-may-chu` trước máy chủ trung tâm: tuyến đã chuyển thì Rust trả lời, còn lại chuyển tiếp sang Python (GĐ4, **chưa bật**; mục *Cửa máy chủ*) | `trung_tam/` |
 | `crates/phu_phan_loai` | Lệnh `banin-phu-phan-loai <vào.xlsx> <quy_chu.json> <ra.xlsx>`: phủ quy chủ / hồ sơ lên danh sách phân loại ([docs/may-chu-trung-tam.md](../docs/may-chu-trung-tam.md) mục 5n) | `trung_tam/phan_loai_phu.py` |
 
 ## Quy tắc
@@ -38,7 +39,7 @@ rustup target add aarch64-unknown-linux-musl
 cargo build --release --locked --target aarch64-unknown-linux-musl
 ```
 
-File ra: `<CARGO_TARGET_DIR>/aarch64-unknown-linux-musl/release/banin-phu-phan-loai`. Đưa lên máy chủ: `dua_len.py … --rust <file đó>` (docs/may-chu-trung-tam.md mục 9).
+File ra ở `<CARGO_TARGET_DIR>/aarch64-unknown-linux-musl/release/`: `banin-phu-phan-loai`, `banin-may-chu`. Đưa lên máy chủ (hiện chỉ `banin-phu-phan-loai`): `dua_len.py … --rust <file đó>` (docs/may-chu-trung-tam.md mục 9).
 
 ## So với bản Python
 
@@ -82,3 +83,34 @@ Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn b
 Sửa thẳng XML trong gói zip, không nạp cả bảng tính: quét các dòng, chỉ viết lại dòng có quy chủ / hồ sơ; phần khác của sheet và mọi phần khác của gói chép nguyên từng byte (sheet không đổi không phải nén lại). Nhờ vậy nhanh và không mất những thứ openpyxl bỏ khi ghi lại (chữ nhiều định dạng ở ô không sửa, giá trị công thức đã tính, phần mở rộng của Excel).
 
 Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các thứ vừa nêu còn lại; `docProps` không bị ghi lại; ô ngày ngoài giới hạn giữ số gốc thay vì thành `#VALUE!`. Chỗ nào không chắc trùng openpyxl thì báo lỗi, thoát mã 1, để `phan_loai_sheet._phu` lùi về Python: dòng phải sửa có ô gộp, mã / ô quy chủ là số có thể là ngày mà giá trị mới trùng, công thức dùng chung, hàng hay ô không đúng thứ tự, XML không phải UTF-8, tab quy chủ cũ có phần phụ, mã thửa rỗng.
+
+## Cửa máy chủ: `crates/may_chu`
+
+```text
+banin-may-chu [--dia-chi 127.0.0.1] [--cong 8600] [--python http://127.0.0.1:8601]
+```
+
+Cấu hình lấy từ các biến `TRUNG_TAM_*` như bản Python (biến môi trường, rồi `.secrets/trung_tam.env` của thư mục đang chạy). Biến riêng:
+
+| Biến | Nghĩa |
+|---|---|
+| `BANIN_CUA_TUYEN` | File công tắc từng tuyến, đọc lại trong một giây sau khi sửa, không khởi động lại. Mỗi dòng `[python \| so \| rust] <tuyến>`, ví dụ `GET /api/v1/toi` (tuyến này về Python), `so *` (Python trả lời, Rust chạy kèm rồi ghi chỗ lệch), `rust GET /api/v1/dia-ban/{id}/viec`; `*` là mọi tuyến, dòng đích danh thắng. Không đặt: mọi tuyến Rust chạy. Đặt mà không đọc được file: **mọi tuyến về Python** |
+| `BANIN_CUA_TAT` | Dòng công tắc cố định, phân cách dấu phẩy |
+| `BANIN_CUA_SO_KET_NOI` | Số kết nối PostgreSQL (mặc định 5) |
+| `BANIN_CUA_HAN_GIAY` | Chờ Python trả lời tối đa (mặc định 600 giây; luồng đã mở thì không giới hạn) |
+| `BANIN_CUA_MUI_GIO` | Múi giờ của phiên CSDL (mặc định: theo `log_timezone` của máy chủ CSDL) |
+
+**Cách làm**
+
+- Bảng tuyến: `src/tuyen/mod.rs` (`BANG`). Chỉ GET, đường dẫn và tham số viết thường; mọi thứ khác — phương thức khác, `%` trong đường dẫn, số viết lạ, tham số lặp, lọc theo ngày giờ — chuyển sang Python, nên câu 422 luôn do Python viết. Tuyến gặp lỗi CSDL, dữ liệu dạng lạ hay quá 15 giây thì cũng chuyển sang Python (một dòng `nhường Python` trong nhật ký).
+- Xác thực (`src/xac_thuc.rs`) như `trung_tam/xac_thuc.py`: cùng thứ tự kiểm, cùng câu lỗi, cùng hai lệnh ghi (lần dùng cuối của thiết bị, hạn phiên web) với cùng điều kiện; tuyến trả lỗi thì lệnh ghi bị hủy theo, như giao dịch của bản Python. Chỉ mở giao dịch khi có gì phải ghi.
+- Trả lời mang đủ header của các lớp Python (CORS, `nosniff`, `Referrer-Policy`, `X-BaNin-Ban-Web`) và thêm `x-banin-cua: rust` để biết bản nào trả lời. JSONB chép nguyên văn, không đọc rồi viết lại. Giờ in theo múi giờ của máy chủ CSDL như psycopg (sqlx ép phiên về UTC nên cửa đặt lại).
+- Truy vấn dùng `sqlx::query` không macro: macro cần CSDL lúc biên dịch hoặc thư mục `.sqlx` phải dựng lại mỗi lần Alembic đổi bảng; ở đây kiểm bằng cách chạy thật hai bản rồi so.
+- Chuyển tiếp (`src/chuyen_tiep.rs`): thân và trả lời dạng luồng, không gom vào bộ nhớ; Host, `X-Forwarded-*` giữ nguyên khi kết nối đến từ chính máy (Caddy); cỡ thân như `bao_mat.py` (413 cùng câu); Python không trả lời thì 502 / 504 mã `may_chu_dang_ban`. Giới hạn tần suất đăng nhập vẫn ở Python.
+- `GET /api/v1/suc-khoe` cố ý để Python trả lời: `cap_nhat.sh` và tự kiểm dùng nó để biết cả đường còn chạy.
+
+**Kiểm:** `cargo test -p may_chu` (chuyển tiếp, ngắt hai chiều, SSE, 206, 413, tắt êm; không cần CSDL); `tests/may_chu_trung_tam/test_cua_rust.py` (so từng tuyến với Python trên CSDL thử, ghi CSDL khi xác thực, công tắc); cả bộ test đứng sau cửa — [docs/may-chu-trung-tam.md](../docs/may-chu-trung-tam.md) mục 7. So hai máy chủ đang chạy: `tests/may_chu_trung_tam/so_cua.py`. Đo tải: `cargo run --release -p may_chu --example do_tai`.
+
+**Thêm một tuyến:** viết hàm trong `src/tuyen/`, thêm dòng vào `BANG`, thêm đường dẫn vào `so_cua.cac_tuyen` (test báo thiếu nếu quên) và dữ liệu giả phủ mọi nhánh vào `test_cua_rust.py`.
+
+**TLS:** chưa crate nào cần (PostgreSQL và Python ở cùng máy), nên dựng chéo ARM64 musl không vướng mã C. Phần gọi Google (đăng nhập, Drive) sẽ cần rustls; `ring` và `aws-lc-rs` đều dựng mã C, Windows không có bộ dịch C cho ARM64 Linux → khi tới đó dựng nhị phân trên máy `ubuntu-24.04-arm` của CI (đã có job `python-arm64`), không dựng từ Windows nữa.
