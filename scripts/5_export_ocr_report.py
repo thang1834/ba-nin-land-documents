@@ -268,6 +268,35 @@ def tach_dat_chuan(rows):
     return dat, [r for r in rows if r.get('_ly_do_chua_dat')]
 
 
+def _thieu_cot(chua_dat):
+    return sum(1 for r in chua_dat if not str(r.get('_phan_loai') or '').startswith('Đủ'))
+
+
+def _tach_va_dem(all_rows, n_json, n_rev, n_loai, unreviewed):
+    """tach_dat_chuan + dòng đếm của bước [2]."""
+    rows, chua_dat = tach_dat_chuan(all_rows)
+    print(f'   Máy đọc {n_json} dòng; bảng rà soát {n_rev} dòng → loại bỏ {n_loai}; '
+          f'đạt chuẩn {len(rows)}; chưa đạt {len(chua_dat)} (chưa kiểm {unreviewed}, thiếu C/D/I/J {_thieu_cot(chua_dat)})')
+    return rows, chua_dat
+
+
+def _bao_trang_thai_la(la):
+    if la:
+        print(f'   ⚠ Trạng thái rà soát không hợp lệ: {la} — tính là chưa kiểm (chỉ nhận {" / ".join(review.STATUSES)})')
+
+
+def _bao_da_lam(dl, da_lam_bo, da_lam_tt):
+    """In hồ sơ đã làm bị bỏ và dòng trùng tờ/thửa (_loc_da_lam)."""
+    if da_lam_bo:
+        print(f'   ⚠ {len(da_lam_bo)} hồ sơ đã có trong {dl.ten} (đã làm) — không xuất, không đánh dấu sổ (liệt kê ở DoiChieu):')
+        for m, ds in sorted(da_lam_bo.items()):
+            print(f'     ↳ {m} ({da_lam.cau_dong(ds)})')
+    if da_lam_tt:
+        print(f'   ⚠ {len(da_lam_tt)} dòng có tờ/thửa V/W trùng {dl.ten} dưới mã khác hoặc thửa UBND đã rà — ghi ở DoiChieu, vẫn xuất:')
+        for i, k, m, dong in da_lam_tt:
+            print(f'     ↳ {i}: thửa {k} — {m or "UBND xã"} (dòng {dong})')
+
+
 def doc_ra_soat_kho(ma_phien, ten=None):
     """Bảng rà soát của phiên trên kho (Google Sheet) → (đường dẫn logic, dòng như review.read_review)."""
     import kho
@@ -357,15 +386,19 @@ def khoa_dong(r):
     return khoa_to_thua(r.get('T'), r.get('U')) if don_dkdd.la_dong_ddk(r) else khoa_to_thua(r.get('V'), r.get('W'))
 
 
-def cap_nhat_so(rows, so_path, backup_dir):
+def cap_nhat_so(rows, so_path, backup_dir, danh_dau=None):
     """Bước 5 → sổ theo dõi (người dùng chốt 02/11/2026; mã + phiên 06/11/2026): mỗi dòng đạt chuẩn có Số tờ / Số thửa BĐĐC (V/W)
     đánh dấu thửa make_key(V, W) của sổ là "Đã thu GCN", điền "Hồ sơ GCN/GT" (mã hồ sơ) + "Phiên GCN/GT" (phiên của dòng, '_phien')
     (2_gcn_tracker.danh_dau_da_thu). Dòng đơn ĐKĐĐ (05/11/2026): khóa theo T/U, đánh dấu "Đã thu CCCD" (không có GCN), "Đơn ĐKĐĐ" = C
     (CHUACOGIAY_…) + "Phiên ĐKĐĐ". Tên file GCN / GT của hồ sơ ('_file_gcn' / '_file_gt' — dòng thêm tay trống, lấy từ dòng khác cùng
-    hồ sơ) → "Tên file GCN" / "Tên file CCCD" + "Đã thu CCCD" (danh_dau_da_thu tep=, 09/11/2026). → (kết quả, [mã hồ sơ của dòng thiếu
-    tờ/thửa])."""
-    import importlib
-    T = importlib.import_module('2_gcn_tracker')
+    hồ sơ) → "Tên file GCN" / "Tên file CCCD" + "Đã thu CCCD" (danh_dau_da_thu tep=, 09/11/2026). danh_dau(cap_nhat, loai=, thua=, tep=)
+    → kết quả: đánh dấu sổ không phải file (cap_nhat_so_thang); None = file so_path. → (kết quả, [mã hồ sơ của dòng thiếu tờ/thửa])."""
+    if danh_dau is None:
+        import importlib
+        T = importlib.import_module('2_gcn_tracker')
+
+        def danh_dau(cap_nhat, **kw):
+            return T.danh_dau_da_thu(so_path, cap_nhat, backup_dir, **kw)
     cap_nhat, cap_nhat_don, thua, thieu, tep, tep_don = {}, {}, {}, [], {}, {}
 
     def gop_tep(d, k, r):
@@ -396,9 +429,9 @@ def cap_nhat_so(rows, so_path, backup_dir):
         if ten and config.khong_dau(ten) not in {config.khong_dau(x) for x in t['chu']}:
             t['chu'].append(ten)              # mọi người đứng tên GCN (mỗi người một dòng báo cáo)
     vo = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': [], 'them': [], 'ghi_chu': []}
-    kq = T.danh_dau_da_thu(so_path, cap_nhat, backup_dir, thua=thua, tep=tep) if cap_nhat else vo
+    kq = danh_dau(cap_nhat, thua=thua, tep=tep) if cap_nhat else vo
     if cap_nhat_don:
-        kq2 = T.danh_dau_da_thu(so_path, cap_nhat_don, backup_dir, loai='ddk', tep=tep_don)
+        kq2 = danh_dau(cap_nhat_don, loai='ddk', tep=tep_don)
         for k in kq:
             kq[k] = kq[k] + kq2[k]
     return kq, thieu
@@ -446,7 +479,13 @@ def _cap_nhat_so(rows, khong_cap_nhat):
     except (OSError, KeyError, ValueError) as e:
         print(f'   ⚠ Không cập nhật được sổ ({type(e).__name__}: {e}); báo cáo vẫn đã ghi')
         return {'loi': f'{type(e).__name__}: {e}'}
+    return _bao_cap_nhat_so(rows, kq, thieu)
 
+
+def _bao_cap_nhat_so(rows, kq, thieu):
+    """In kết quả cap_nhat_so (số thửa, danh sách dưới từng dòng ⚠) → tóm tắt {việc: số thửa}."""
+    import importlib
+    T = importlib.import_module('2_gcn_tracker')
     ho_so_cua = {}                            # mã tờ-thửa → mọi hồ sơ có dòng ở thửa đó (cap_nhat_so chỉ giữ hồ sơ đầu)
     for r in rows:
         if k := khoa_dong(r):
@@ -497,23 +536,49 @@ def chi_cap_nhat_so(rows, all_rows, log_dir, nhan_phien):
     dòng đạt chuẩn (rows) của hồ sơ đã rà soát hết dòng (ho_so_chua_kiem_het), cùng quy tắc bước [5]; không xuất báo cáo. Tóm tắt ghi
     log_dir/TOM_TAT_SO (ghi đè mỗi lần) để trang Rà soát hiện; lỗi sổ (đang mở trong Excel…) chỉ ghi vào đó, mã thoát vẫn 0 — lần lưu
     sau chạy lại. → dict tóm tắt."""
+    kq = _ghi_so_ho_so_xong(rows, all_rows, nhan_phien, lambda ghi: _cap_nhat_so(ghi, False))
+    # tên tạm theo pid (config.ghi_json): so_nen của giao diện chạy --chi-cap-nhat-so nền đúng lúc người dùng chạy tay cùng phiên không tráo
+    # file tạm của nhau (11/11/2026)
+    config.ghi_json(log_dir / TOM_TAT_SO, json.loads(json.dumps(kq, default=str)))
+    print(f'\n✓ Tóm tắt: {log_dir / TOM_TAT_SO}')
+    return kq
+
+
+def _ghi_so_ho_so_xong(rows, all_rows, nhan_phien, ghi_so):
+    """Phần chung của chi_cap_nhat_so và cap_nhat_so_thang: chọn dòng của hồ sơ đã rà soát hết dòng, ghi_so(dòng) → tóm tắt sổ. → dict
+    tóm tắt."""
     cho = ho_so_chua_kiem_het(all_rows)
     ghi = [r for r in rows if r['_ma_ho_so'] not in cho]
     print(f'   Ghi sổ cho {len(ghi)} dòng đạt chuẩn của {len({r["_ma_ho_so"] for r in ghi})} hồ sơ đã rà soát hết dòng'
           + (f'; {len(cho)} hồ sơ còn dòng chưa kiểm — chờ lần sau: {", ".join(sorted(cho)[:5])}{" …" if len(cho) > 5 else ""}'
              if cho else ''))
     if ghi:
-        so = _cap_nhat_so(ghi, False)
+        so = ghi_so(ghi)
     else:
         print('\n[5] Không có dòng để ghi sổ')
         so = {'bo_qua': 'khong_co_dong'}
-    kq = {'batch_id': nhan_phien, 'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'dong': len(ghi),
-          'ho_so': sorted({r['_ma_ho_so'] for r in ghi}), 'ho_so_cho': sorted(cho), 'cap_nhat_so': so}
-    # tên tạm theo pid (config.ghi_json): so_nen của giao diện chạy --chi-cap-nhat-so nền đúng lúc người dùng chạy tay cùng phiên không tráo
-    # file tạm của nhau (11/11/2026)
-    config.ghi_json(log_dir / TOM_TAT_SO, json.loads(json.dumps(kq, default=str)))
-    print(f'\n✓ Tóm tắt: {log_dir / TOM_TAT_SO}')
-    return kq
+    return {'batch_id': nhan_phien, 'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'dong': len(ghi),
+            'ho_so': sorted({r['_ma_ho_so'] for r in ghi}), 'ho_so_cho': sorted(cho), 'cap_nhat_so': so}
+
+
+def cap_nhat_so_thang(ma_phien, manifest, cac_hs, ra_soat, reviewed, dl, danh_dau):
+    """--chi-cap-nhat-so của MỘT phiên trên dữ liệu đã có trong bộ nhớ, không đọc / ghi file nào của phiên hay của sổ (máy chủ trung tâm,
+    trung_tam/so_nen.py, 22/11/2026) — cùng các bước, cùng hàm với main(): ghép bảng rà soát, quy đổi tờ theo thôn của phiên, bỏ hồ sơ
+    trong danh sách đã làm, chỉ hồ sơ rà soát hết dòng. config đang ở địa bàn của phiên (bảng quy đổi tờ, mã xã).
+    cac_hs: JSON hồ sơ (dict như ho_so/<Mã>/<Mã>.json); ra_soat: Path tên bảng rà soát (chỉ để in); reviewed: dòng của bảng như
+    review.read_review; dl: da_lam.DaLam | None; danh_dau: hàm đánh dấu sổ (cap_nhat_so). Lỗi ném ra người gọi. → dict tóm tắt."""
+    g = _ghep_don_vi(ma_phien, manifest, lambda: ghep_bang(cac_hs, ra_soat, reviewed))
+    da_lam_bo, da_lam_tt = {}, []
+    if dl is not None:
+        g['rows'] = _loc_da_lam(g, dl, da_lam_bo, da_lam_tt)
+    _bao_da_lam(dl, da_lam_bo, da_lam_tt)
+    rows, _ = _tach_va_dem(g['rows'], len(g['json_rows']), len(reviewed), len(g['removed']), g['unreviewed'])
+    _bao_trang_thai_la(g['la'])
+
+    def ghi_so(ghi):
+        print('\n[5] Cập nhật sổ theo dõi…')
+        return _bao_cap_nhat_so(ghi, *cap_nhat_so(ghi, None, None, danh_dau))
+    return _ghi_so_ho_so_xong(rows, g['rows'], ma_phien, ghi_so)
 
 
 def chi_tiet(dong):
@@ -792,14 +857,7 @@ def main():
     nguon_ho_so = []                          # --xuat-ho-so: (ho_so/ của phiên, manifest, [mã hồ sơ có dòng đạt chuẩn])
     for ma, td, stats, manifest in doc:
         thon = manifest.get('don_vi') or ma
-        cu = validate.dat_don_vi(manifest.get('don_vi'))      # quy đổi tờ theo xã cũ mặc định của thôn (An Đức → Đan Hội, 06/11/2026)
-        try:
-            g = _ghep_phien(ma, td['DOT'], args.ra_soat, f'[{thon}] ' if gom else '')
-            for r in g['rows']:
-                r['_phien'] = ma              # sổ theo dõi: cột Phiên GCN/GT / Phiên ĐKĐĐ (cap_nhat_so)
-                r['_xa_cu'] = (validate.chon_xa_cu(r.get('_dia_chi_goc') or r.get('X'))[0] or {}).get('ten', '')   # Ghi chú dòng thêm vào sổ
-        finally:
-            validate.dat_don_vi(cu)
+        g = _ghep_don_vi(ma, manifest, lambda: _ghep_phien(ma, td['DOT'], args.ra_soat, f'[{thon}] ' if gom else ''))
         if dl is not None:
             g['rows'] = _loc_da_lam(g, dl, da_lam_bo, da_lam_tt)
         dau = ban_giao.dau_ho_so(g['reviewed'])
@@ -827,14 +885,7 @@ def main():
             if don_dkdd.la_dong_ddk(r):
                 c_don.setdefault(r['_ma_ho_so'], []).append(str(r.get('C') or ''))
         nguon_ho_so.append((td['HO_SO'], manifest, list(dict.fromkeys([r['_ma_ho_so'] for r in dat])), c_don))
-    if da_lam_bo:
-        print(f'   ⚠ {len(da_lam_bo)} hồ sơ đã có trong {dl.ten} (đã làm) — không xuất, không đánh dấu sổ (liệt kê ở DoiChieu):')
-        for m, ds in sorted(da_lam_bo.items()):
-            print(f'     ↳ {m} ({da_lam.cau_dong(ds)})')
-    if da_lam_tt:
-        print(f'   ⚠ {len(da_lam_tt)} dòng có tờ/thửa V/W trùng {dl.ten} dưới mã khác hoặc thửa UBND đã rà — ghi ở DoiChieu, vẫn xuất:')
-        for i, k, m, dong in da_lam_tt:
-            print(f'     ↳ {i}: thửa {k} — {m or "UBND xã"} (dòng {dong})')
+    _bao_da_lam(dl, da_lam_bo, da_lam_tt)
     if bg_bo:
         theo_bc = {}
         for d in bg_bo.values():
@@ -853,14 +904,11 @@ def main():
         if bg_bo:
             raise SystemExit(f'✗ Không còn hồ sơ nào chưa bàn giao để xuất ({len(bg_bo)} hồ sơ đã bàn giao). Rà soát / OCR thêm rồi xuất lại; '
                              'xuất lại cả hồ sơ đã bàn giao: --ke-ca-da-ban-giao (giao diện: Phạm vi "Tất cả")')
-    rows, chua_dat = tach_dat_chuan(all_rows)
-    thieu = sum(1 for r in chua_dat if not str(r.get('_phan_loai') or '').startswith('Đủ'))
-    print(f'   Máy đọc {n_json} dòng; bảng rà soát {n_rev} dòng → loại bỏ {len(removed)}; '
-          f'đạt chuẩn {len(rows)}; chưa đạt {len(chua_dat)} (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu})')
+    rows, chua_dat = _tach_va_dem(all_rows, n_json, n_rev, len(removed), unreviewed)
+    thieu = _thieu_cot(chua_dat)
     la = ' · '.join(la)
     if args.chi_cap_nhat_so:
-        if la:
-            print(f'   ⚠ Trạng thái rà soát không hợp lệ: {la} — tính là chưa kiểm (chỉ nhận {" / ".join(review.STATUSES)})')
+        _bao_trang_thai_la(la)
         chi_cap_nhat_so(rows, all_rows, config.BAO_CAO_OCR_DIR / 'log' if gom else doc[0][1]['LOG'], ', '.join(cac_phien))
         return
     if chua_dat and not args.tach_chua_dat:
@@ -870,8 +918,7 @@ def main():
                             if la else '')
                          + 'Đối chiếu ảnh, điền đủ C/D/I/J và đặt Đã kiểm / Loại bỏ; hoặc chạy với --tach-chua-dat để xuất dòng đạt chuẩn, '
                          'dòng chưa đạt sang sheet "Chưa đạt chuẩn".')
-    if la:
-        print(f'   ⚠ Trạng thái rà soát không hợp lệ: {la} — tính là chưa kiểm (chỉ nhận {" / ".join(review.STATUSES)})')
+    _bao_trang_thai_la(la)
     stats = _cong_stats(cac_stats) if gom else cac_stats[0]
     stats['bo_qua'] = bo_qua
     if gom:                                   # báo cáo gom: thôn của từng dòng đứng đầu cột ghi chú DoiChieu / lý do Chưa đạt chuẩn
@@ -964,19 +1011,28 @@ def main():
     print('=' * 80)
 
 
+def _ghep_don_vi(ma, manifest, ghep):
+    """ghep() (→ dict của ghep_bang) của phiên `ma` với thôn của phiên đang đặt, kèm '_phien' và '_xa_cu' của từng dòng."""
+    cu = validate.dat_don_vi(manifest.get('don_vi'))      # quy đổi tờ theo xã cũ mặc định của thôn (An Đức → Đan Hội, 06/11/2026)
+    try:
+        g = ghep()
+        for r in g['rows']:
+            r['_phien'] = ma                  # sổ theo dõi: cột Phiên GCN/GT / Phiên ĐKĐĐ (cap_nhat_so)
+            r['_xa_cu'] = (validate.chon_xa_cu(r.get('_dia_chi_goc') or r.get('X'))[0] or {}).get('ten', '')   # Ghi chú dòng thêm vào sổ
+    finally:
+        validate.dat_don_vi(cu)
+    return g
+
+
 def _ghep_phien(batch_id, batch_dir, ra_soat_arg, nhan=''):
     """Dòng máy đọc (ho_so/*.json) + bảng rà soát của MỘT phiên → merge_review, in cảnh báo của phiên (nhan: '[thôn] ' khi gom).
-    → dict rows (chưa tách đạt / chưa đạt), removed, unreviewed, ra_soat, json_rows, reviewed, la (trạng thái lạ, chuỗi)."""
-    json_rows, id_dau = [], {}
+    → dict của ghep_bang."""
     from ocr import ingest
-    for p in ingest.tim_json_ho_so(batch_dir):
-        with open(p, encoding='utf-8') as f:
-            hs = json.load(f)
-        if hs.get('id_dau'):                  # hồ sơ OCR lại vào cùng phiên (Bước 4 theo đơn vị): dòng của lần trước có số ID nhỏ hơn
-            id_dau[hs['ma_ho_so']] = hs['id_dau']
-        for n, r in enumerate(hs['rows'], 1):
-            r.setdefault('_id', f"{hs['ma_ho_so']}#{n}")
-            json_rows.append(_restore_dates(review.sach_sau(r)))      # JSON đợt cũ có thể còn ký tự điều khiển
+
+    def cac_hs():
+        for p in ingest.tim_json_ho_so(batch_dir):
+            with open(p, encoding='utf-8') as f:
+                yield json.load(f)
     import kho
     if kho.tren_kho() and not (ra_soat_arg and Path(ra_soat_arg).exists()):
         ra_soat, reviewed = doc_ra_soat_kho(batch_id, ra_soat_arg)
@@ -987,6 +1043,20 @@ def _ghep_phien(batch_id, batch_dir, ra_soat_arg, nhan=''):
             raise SystemExit(f'✗ {nhan}Không thấy bảng rà soát {ra_soat}; chạy 4_ocr_processor.py --chi-tao-ra-soat nếu cần')
         reviewed = review.read_review(ra_soat)
         cac_bang, thu_muc_bang = [p.name for p in batch_dir.glob('ra_soat_moi_*.xlsx')], batch_dir
+    return ghep_bang(cac_hs(), ra_soat, reviewed, cac_bang, thu_muc_bang, nhan)
+
+
+def ghep_bang(cac_hs, ra_soat, reviewed, cac_bang=(), thu_muc_bang=None, nhan=''):
+    """Phần ghép của _ghep_phien, không đọc file: cac_hs (JSON hồ sơ) + reviewed (dòng bảng rà soát `ra_soat`) → merge_review, in cảnh
+    báo. cac_bang / thu_muc_bang: các bảng khác của phiên (bang_tao_sau). → dict rows (chưa tách đạt / chưa đạt), removed, unreviewed,
+    ra_soat, json_rows, reviewed, la (trạng thái lạ, chuỗi)."""
+    json_rows, id_dau = [], {}
+    for hs in cac_hs:
+        if hs.get('id_dau'):                  # hồ sơ OCR lại vào cùng phiên (Bước 4 theo đơn vị): dòng của lần trước có số ID nhỏ hơn
+            id_dau[hs['ma_ho_so']] = hs['id_dau']
+        for n, r in enumerate(hs['rows'], 1):
+            r.setdefault('_id', f"{hs['ma_ho_so']}#{n}")
+            json_rows.append(_restore_dates(review.sach_sau(r)))      # JSON đợt cũ có thể còn ký tự điều khiển
     lech = {}
     all_rows, removed, unreviewed = merge_review(json_rows, reviewed, lech)
     moi_hon = bang_tao_sau(ra_soat.name, cac_bang)
