@@ -183,7 +183,7 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     assert [c.value for c in wb[BCN.SHEET_THON_CU][5]][:6] == [1, 'An Đức', '1', 'Triệu', None, '26-27']
     assert wb[BCN.SHEET_TONG]['A2'].value == 'Kỳ theo dõi: 05/11–30/11/2026' and wb['An Đức']['I8'].value == 1
     nk = [(n.hanh_dong, n.doi_tuong) for n in phien.query(M.NhatKy).filter_by(doi_tuong='bao_cao_ngay').order_by(M.NhatKy.id)]
-    assert nk == [('them', 'bao_cao_ngay')] + [('sua', 'bao_cao_ngay')] * 4                        # mọi lần ghi có nhật ký
+    assert nk == [('them', 'bao_cao_ngay')] + [('sua', 'bao_cao_ngay')] * 4 + [('tai_ve', 'bao_cao_ngay')]     # mọi lần ghi, lượt tải có nhật ký
 
 
 def test_quyen_va_cac_truong_hop_khong_lam_duoc(db, phien, may_khach, vao, app_thu):

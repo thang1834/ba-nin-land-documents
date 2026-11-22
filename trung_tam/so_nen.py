@@ -32,7 +32,7 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
-from trung_tam import bo_chay, dong_bo, nhat_ky
+from trung_tam import bo_chay, dong_bo, lich_su, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -226,11 +226,12 @@ def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
                     raise KhongChayDuoc('Việc ghi sổ theo dõi này không gắn với phiên OCR nào.')
                 dia_ban = p.get(M.DiaBan, v.dia_ban_id)
                 bang = (v.tham_so or {}).get('bang') or bo_chay.BANG_MAC_DINH
-                ma_phien, dia_ban_id, po_id = po.ma, dia_ban.id, po.id
+                ma_phien, dia_ban_id, po_id, nguoi_xep = po.ma, dia_ban.id, po.id, v.nguoi_tao_id
                 tinh = _luot_qua_file(p, goc, po, dia_ban, bang, chay) if chay else _luot_thang(p, goc, po, dia_ban, bang)
                 p.rollback()
             tom_tat, log_sach, ap = tinh()
             with nha_may.begin() as p:
+                lich_su.dat_viec(p, nguoi_xep)
                 so = ap(p) if ap else None
                 if so is not None:
                     if so['sua'] or so['them']:
