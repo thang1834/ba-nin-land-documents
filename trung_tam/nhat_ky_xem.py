@@ -154,7 +154,9 @@ def dieu_kien(nguoi_dung_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=Non
     if tim:
         def co(*cot):
             return or_(*(func.strpos(func.lower(c), func.lower(tim)) > 0 for c in cot))
-        dk.append(or_(co(N.ma, N.doi_tuong_id), N.luot.in_(select(L.luot).where(co(L.ma, L.ma_ho_so)))))
+        # không viết "… OR luot IN (…)": lịch sử vài trăm nghìn dòng thì PostgreSQL dò danh sách lượt lại cho từng dòng nhật ký (hàng phút)
+        luot_khop = select(L.luot).where(co(L.ma, L.ma_ho_so)).distinct().subquery()
+        dk.append(N.id.in_(select(N.id).where(co(N.ma, N.doi_tuong_id)).union(select(N.id).join(luot_khop, luot_khop.c.luot == N.luot))))
     return dk
 
 
