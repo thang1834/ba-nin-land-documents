@@ -1276,7 +1276,7 @@ Caddy ──▶ 127.0.0.1:8600 banin-may-chu ──┬─▶ PostgreSQL         
                                          └─▶ 127.0.0.1:8601 python -m trung_tam   phần còn lại
 ```
 
-**Tuyến đã chuyển (51, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
+**Tuyến đã chuyển (54, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
 
 | Nhóm | Tuyến |
 |---|---|
@@ -1289,10 +1289,11 @@ Caddy ──▶ 127.0.0.1:8600 banin-may-chu ──┬─▶ PostgreSQL         
 | Tiếp nhận | `/dia-ban/{id}/tiep-nhan`, `/dia-ban/{id}/tiep-nhan/tim`, `/dia-ban/{id}/tiep-nhan/bo-sung`, `/tiep-nhan/{id}`, `/tiep-nhan/{id}/nguon-gt` |
 | Nhập đơn | `/dia-ban/{id}/don`, `/dia-ban/{id}/don/tim`, `/dia-ban/{id}/don/chua-ky`, `/don/{id}`, `/dia-ban/{id}/don-mo`, `/don-mo/{id}` |
 | Bản đồ (`ban_do.rs`) | `/dia-ban/{id}/ban-do/tong-quan`, `…/to`, `…/nhieu-to`, `…/can-quy-chu`, `…/tim-chu`, `…/thua`, `…/dien-thoai`, `…/dien-thoai/to` |
+| Tiến độ (`tien_do.rs`) | `/dia-ban/{id}/tien-do`, `/dia-ban/{id}/tien-do/theo-thoi-gian` (`ky=tuan` / `thang`; kỳ khác để Python trả 422), `/tien-do/tong-quan` |
 
 Trạng thái lạ (ngày không viết `yyyy-mm-dd`, ô lọc lạ, JSON không đúng khuôn…) thì nhường Python như trước.
 
-**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/phien-ocr/{id}/ra-soat`, `/so-nen`, `/ban-giao`, `/chia-gop`, trang ảnh), `/dia-ban/{id}/bao-cao-gom`, tiến độ, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, ai đang làm, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
+**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/phien-ocr/{id}/ra-soat`, `/so-nen`, `/ban-giao`, `/chia-gop`, trang ảnh), `/dia-ban/{id}/bao-cao-gom`, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, ai đang làm, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
 
 **Đo 23/11/2026, máy dev (Windows, CSDL thử, dữ liệu giả, `examples/do_tai.rs`)** — mili giây, p50 / p95:
 
@@ -1323,9 +1324,11 @@ Trạng thái lạ (ngày không viết `yyyy-mm-dd`, ô lọc lạ, JSON không
 | Tìm theo tên | 170 / 165 | 48 / 51 |
 | Thẻ thửa | 22 / 22 | 16 / 16 |
 | App điện thoại: 3 tờ | 108 / 87 | 121 / 112 |
+| Tiến độ (`…/tien-do`, đo lại 23/11/2026 khi chuyển) | 1.753 / 361 | 538 / 203 |
 
 - Nhớ đệm riêng của cửa (đầu `rust/crates/may_chu/src/tuyen/ban_do/du_lieu.rs`): tờ đã giải nén theo (id, sha256); các dòng Bước 1 đã đọc theo mốc phan_loai_thua; dữ liệu ghép theo (địa bàn, TDP) + mốc ba bảng như bản Python; thân từng tờ (lớp tất cả tờ, `…/to`) kèm dấu dữ liệu ghép của chính các thửa trong tờ — sửa quy chủ một thửa thì chỉ tờ chứa thửa đó đóng gói lại (bản Python bỏ cả lứa). Các tờ phải đóng gói tính song song tối đa 4 luồng.
-- App điện thoại (`…/dien-thoai/to`) không nhớ thân, chậm hơn Python một chút; tiến độ (`/tien-do`) chưa chuyển (cần `ui/core/tien_do_hien.py`).
+- App điện thoại (`…/dien-thoai/to`) không nhớ thân, chậm hơn Python một chút.
+- Tiến độ (`rust/crates/may_chu/src/tuyen/tien_do.rs`) không nhớ đệm như bản Python: mỗi lượt đọc lại 28.000 dòng Bước 1 + sổ theo dõi rồi tính; phần dựng khuôn của `ui/core/tien_do_hien.py` viết lại trong file đó.
 
 **Bật trên máy Oracle (sau này)** — làm ngoài giờ, mỗi bước quay lại được:
 
