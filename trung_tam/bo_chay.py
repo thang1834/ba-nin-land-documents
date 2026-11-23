@@ -44,7 +44,6 @@ import logging
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import unicodedata
 from datetime import date
@@ -376,7 +375,8 @@ def chay_buoc_5(goc, ma_dia_ban, ma_phien, bang, tham_so):
     (báo cáo gom: `--dot a b c` như ui/core/commands.py dựng cho "(cả xã)" — Bước 5 lấy ra_soat.xlsx của từng phiên)."""
     cfg, _, _ = SS.loi()
     cac = [ma_phien] if isinstance(ma_phien, str) else list(ma_phien)
-    lenh = [sys.executable, '-X', 'utf8', str(GOC_DU_AN / 'scripts' / '5_export_ocr_report.py'), '--dot', *cac]
+    import lenh_rust
+    lenh = lenh_rust.lenh(GOC_DU_AN / 'scripts' / '5_export_ocr_report.py', ['--dot', *cac])
     if not Path(cfg.duong_dan(goc, ma_dia_ban)['THEO_DOI_PATH']).is_file():     # vùng tạm không có sổ (địa bàn chưa nhập sổ vào CSDL)
         lenh.append('--khong-cap-nhat-so')
     if bang != BANG_MAC_DINH and len(cac) == 1:                                 # --ra-soat chỉ dùng với một phiên
