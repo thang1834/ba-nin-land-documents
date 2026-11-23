@@ -367,6 +367,11 @@ impl Sheet {
             .collect()
     }
 
+    /// Mọi ô có trong sheet (kể cả ô trống có kiểu, ô bị gộp có trong file): (dòng, cột) theo thứ tự.
+    pub fn cac_o(&self) -> Vec<(u32, u32)> {
+        self.hang.iter().flat_map(|(r, h)| h.o.iter().map(move |(c, _)| (*r, *c))).collect()
+    }
+
     /// Các dòng có ô trong file.
     pub fn cac_dong(&self) -> impl Iterator<Item = u32> {
         self.hang.iter().filter(|(_, h)| !h.o.is_empty()).map(|(r, _)| *r)
