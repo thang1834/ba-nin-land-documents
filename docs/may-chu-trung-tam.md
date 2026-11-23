@@ -1324,6 +1324,19 @@ So tuyến ghi (`tests/may_chu_trung_tam/test_cua_rust_ghi.py`): CSDL thử ch�
 - 200 luồng sự kiện mở cách nhau 20 ms: mở đủ cả khi qua cửa (lâu nhất 56–164 ms) lẫn gọi thẳng (47–50 ms), giữ 20 giây không luồng nào bị cắt. Lúc đó `/viec` qua Python p50 15 ms, p95 54–63 ms; bản Rust 1,5 / 1,9 ms.
 - 200 luồng mở **cùng một lúc** thì máy chủ Python kẹt (bể 10 kết nối CSDL, mỗi yêu cầu chờ tối đa 30 giây): gọi thẳng 90–96 luồng không mở được ở cả ba lần đo, qua cửa 51 ở một trong ba lần, hai lần kia mở đủ. Đây là chỗ nghẽn có sẵn của bản Python, cửa không gây ra; tuyến sự kiện là ứng viên chuyển sớm. Chưa đo trên Oracle.
 
+**Trang Tiếp nhận / đơn đang mở / tripod qua cửa** (23/11/2026, `tests/may_chu_trung_tam/do_tiep_nhan.py`: 300 hồ sơ × 5 trang trong ngày, ảnh JPEG 3 MB 3000 × 4000; máy dev, trung vị 5 lần sau một lần làm nóng; cửa bật `rust ghi *`). So từng byte ở `test_cua_rust_tiep_nhan.py`: chuỗi 140 yêu cầu (nhánh 401 / 403 / 404 / 409 / 415 / 422, gửi lại cùng khóa, ca nhường; ảnh quá 25 MB thì nhường Python trả 413 — chưa có ca test) trả lời, ảnh chụp mọi bảng và tệp trong kho trùng Python; tripod: hỏi lệnh / chụp / bị thay / khách ngắt giữa lượt chờ.
+
+| Mục | Python | qua cửa |
+|---|---|---|
+| Danh sách theo ngày (300 hồ sơ) | 95 ms | 19 ms |
+| Gửi một trang 3 MB (tuyến ở lại Python — cửa chỉ chuyển tiếp) | 1.052 ms | 1.014 ms |
+| 20 điện thoại cùng gửi một trang (tổng / chậm nhất) | 8.991 / 8.983 ms | 6.681 / 6.676 ms |
+| Đơn đang mở nhận ảnh 3 MB (Rust: ghi nguyên tệp vào kho) | 81 ms | 12 ms |
+| Đổi thôn một hồ sơ khi 20 điện thoại tripod giữ lượt hỏi lệnh | 86 ms | 24 ms |
+| Danh sách khi 20 điện thoại tripod giữ lượt hỏi lệnh | 148 ms | 13 ms |
+
+Gửi trang vẫn do Python chuẩn hóa ảnh nên qua cửa không nhanh hơn; 20 máy cùng gửi qua cửa thấp hơn ở lượt đo này nhưng chỉ đo một lượt, chưa tách được phần dao động. Chưa đo trên Oracle.
+
 **Trang Bản đồ qua cửa** (23/11/2026, `tests/may_chu_trung_tam/do_ban_do.py`: bộ giả 40 tờ bộ chính + 20 tờ bộ xã cũ × 750 thửa, Bước 1 28.002 dòng, 2.000 quy chủ; máy dev, mili giây, lần đầu / trung vị 5 lần sau; thân trả lời trùng từng byte với Python ở mọi mục):
 
 | Mục | Python | bản Rust |
