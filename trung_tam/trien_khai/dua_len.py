@@ -1,7 +1,8 @@
 """Đưa một bản mã lên máy chủ trung tâm thật rồi chạy lại dịch vụ — chạy ở máy quản trị (docs/may-chu-trung-tam.md mục 9).
 
 python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban HEAD] [--cai-dat <tên miền>] [--chi-van-hanh]
-                                                                    [--bat-chap-viec] [--rust <banin-phu-phan-loai>]
+                                                                    [--bat-chap-viec] [--rust-ci [THƯ_MỤC] | --rust <banin-phu-phan-loai>]
+                                                                    [--chi-in]
 
 Đóng gói đúng phần máy chủ cần từ một commit (`git archive`: trung_tam/, scripts/, ui/ (của ui/web chỉ dist/), data/templates, hai file thư viện)
 — thay đổi chưa commit không đi theo — chép sang bằng scp, giải nén vào /opt/banin/moi rồi gọi cap_nhat.sh trên máy chủ.
@@ -9,13 +10,22 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 (16/11/2026: --cai-dat app.banin.id.vn,129-221-140-229.sslip.io). Máy chủ không cần quyền đọc kho GitHub.
 Trước khi đổi bản: hỏi máy chủ `banin-van-hanh dang-chay` — còn việc đang làm trong hàng đợi thì dừng (--bat-chap-viec: vẫn đưa lên).
 --chi-van-hanh: chỉ cài lại phần vận hành (cai_van_hanh.sh: sao lưu, tự kiểm…) từ commit đó, KHÔNG đổi bản mã đang chạy.
---rust: gửi kèm nhị phân Rust đã dựng cho máy chủ (Linux ARM64 — rust/README.md): cap_nhat.sh kiểm sha256, chạy thử (thu_rust.py) rồi mới đặt
-vào /opt/banin/rust/; hỏng thì dừng khi chưa đổi gì. Không có cờ này thì máy chủ giữ nhị phân đang có."""
+--rust-ci: gửi kèm cả bộ Rust cho máy chủ (banin, banin-may-chu, banin-phu-phan-loai, libbanin_loi.so — Linux ARM64) mà CI dựng từ đúng
+cây rust/ của bản đưa lên (.github/workflows/rust.yml, artifact banin-rust-oracle-<12 ký tự mã cây>): tải bằng `gh` (hay lấy THƯ_MỤC đã tải
+sẵn), kiểm sha256 và mã cây rust/ khớp --ban. Chưa có bộ (CI chưa chạy / đã hết hạn) thì báo rồi vẫn đưa phần Python, máy chủ giữ bộ Rust
+đang có. Trên máy chủ cap_nhat.sh cài vào /opt/banin/rust/<bản>/ sau khi chạy thử; mọi công tắc giữ nguyên (mặc định tắt) — bật / tắt:
+`sudo banin-van-hanh rust bat|tat <phần>` (docs/quan-tri-may-chu.md mục 7).
+--rust: cách cũ, gửi kèm một nhị phân banin-phu-phan-loai đã dựng (các phần Rust khác mượn của bản đang có).
+--chi-in: chỉ in các bước (lệnh ssh / scp / gh), không gọi máy chủ hay GitHub; git archive và kiểm bộ Rust có sẵn vẫn chạy trên máy này."""
 
 import argparse
 import hashlib
+import json
+import re
+import shlex
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -27,12 +37,94 @@ from trung_tam import cau_hinh  # noqa: E402
 PHAN_MA = ['trung_tam', 'scripts', 'ui', ':(exclude,glob)ui/web/*', ':(exclude)ui/web/src', ':(exclude)ui/web/tests', ':(exclude)ui/web/public',
            'data/templates', 'requirements.txt', 'constraints.txt']
 GOI = '/tmp/banin-ma.tar.gz'
+GOI_RUST = '/tmp/banin-rust.tar.gz'
 MOI = '/opt/banin/moi'
 RUST = 'banin-phu-phan-loai'
+BO_RUST = ('banin', 'banin-may-chu', 'banin-phu-phan-loai', 'libbanin_loi.so')     # = van_hanh.NHI_PHAN
+TEN_BO = 'banin-rust-oracle-{}'                                                       # + 12 ký tự đầu mã cây rust/ — rust.yml đặt
+NGOAI = ('ssh', 'scp', 'gh')                                                          # --chi-in: các lệnh này chỉ in
+
+
+class BoHong(Exception):
+    """Bộ Rust có mà không dùng được (lệch sha256, khác cây rust/) — dừng hẳn, không đưa gì."""
 
 
 def chay(lenh, **kw):
     return subprocess.run(lenh, check=True, **kw)
+
+
+def doc_nguon(tep):
+    out = {}
+    for dong in Path(tep).read_text(encoding='utf-8').splitlines():
+        k, co, v = dong.partition('=')
+        if co:
+            out[k.strip()] = v.strip()
+    return out
+
+
+def kiem_bo(thu_muc, cay):
+    """Kiểm bộ Rust trong thu_muc (dạng artifact của rust.yml): đủ nhị phân, SHA256SUMS khớp từng file, NGUON ghi cùng mã cây rust/ với
+    bản đưa lên. → dict NGUON; hỏng → BoHong."""
+    d = Path(thu_muc)
+    if not (d / 'NGUON').is_file() or not (d / 'SHA256SUMS').is_file():
+        raise BoHong(f'{d} không phải bộ Rust của CI (thiếu NGUON / SHA256SUMS)')
+    nguon = doc_nguon(d / 'NGUON')
+    if nguon.get('cay_rust') != cay:
+        raise BoHong(f'bộ Rust dựng từ cây rust/ {nguon.get("cay_rust", "?")[:12]} (commit {nguon.get("commit", "?")[:12]}), '
+                     f'bản đưa lên có cây {cay[:12]} — không khớp')
+    co = set()
+    for dong in (d / 'SHA256SUMS').read_text(encoding='utf-8').splitlines():
+        if not dong.strip():
+            continue
+        m = re.fullmatch(r'([0-9a-f]{64}) [ *](.+)', dong.strip())
+        if not m or m.group(2).startswith('/') or '..' in m.group(2).split('/'):
+            raise BoHong(f'dòng SHA256SUMS lạ: {dong[:80]}')
+        p = d / m.group(2)
+        if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest() != m.group(1):
+            raise BoHong(f'{m.group(2)}: ' + ('thiếu' if not p.is_file() else 'lệch sha256'))
+        co.add(m.group(2))
+    thieu = [t for t in BO_RUST if t not in co]
+    if thieu:
+        raise BoHong(f'bộ Rust thiếu {", ".join(thieu)}')
+    return nguon
+
+
+def tai_bo(cay, dich, goi_ngoai):
+    """Tải artifact của rust.yml dựng từ cây rust/ này (lần chạy mới nhất trên main còn hạn) vào dich bằng gh. → dich, hoặc None + in lý do."""
+    ten = TEN_BO.format(cay[:12])
+    try:
+        r = goi_ngoai(['gh', 'api', '-X', 'GET', 'repos/{owner}/{repo}/actions/artifacts', '-f', f'name={ten}', '-f', 'per_page=30'],
+                      cwd=GOC, capture_output=True, text=True, encoding='utf-8')
+        if not r.stdout:                     # --chi-in
+            print(f'Rust: (--chi-in) lần chạy thật tải bộ {ten} của lần chạy CI mới nhất trên main, kiểm sha256 + cây rust/ rồi gửi kèm')
+            return None
+        ds = [a for a in json.loads(r.stdout).get('artifacts', [])
+              if not a.get('expired') and (a.get('workflow_run') or {}).get('head_branch') == 'main']
+        if not ds:
+            print(f'Rust: chưa có bộ {ten} trên GitHub (CI chưa dựng từ cây rust/ này, hoặc đã hết hạn 90 ngày) — chạy lại: GitHub › Actions › '
+                  'Rust › Run workflow trên main, hoặc đưa --rust-ci <thư mục đã tải>')
+            return None
+        a = max(ds, key=lambda a: a.get('created_at', ''))
+        goi_ngoai(['gh', 'run', 'download', str(a['workflow_run']['id']), '-n', ten, '-D', str(dich)], cwd=GOC)
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as e:
+        print(f'Rust: không tải được bộ {ten} bằng gh ({type(e).__name__}: {e}) — cần gh đã đăng nhập (gh auth status)')
+        return None
+    return Path(dich)
+
+
+def goi_bo(thu_muc, dich):
+    """tar.gz các file của bộ (đường dẫn tương đối, chủ root): máy chủ giải nén vào /opt/banin/moi/rust."""
+    d = Path(thu_muc)
+
+    def lam_sach(ti):
+        ti.uid = ti.gid = 0
+        ti.uname = ti.gname = 'root'
+        ti.mode = 0o755 if ti.isdir() else 0o644            # van_hanh.py rust cai đặt lại quyền chạy cho nhị phân
+        return ti
+    with tarfile.open(dich, 'w:gz') as tar:
+        for p in sorted(d.rglob('*')):
+            if p.is_file():
+                tar.add(p, arcname=p.relative_to(d).as_posix(), filter=lam_sach)
 
 
 def main(argv=None):
@@ -44,27 +136,66 @@ def main(argv=None):
                                                         'phân cách dấu phẩy, tên đầu là tên chính), người dùng, tường lửa')
     p.add_argument('--chi-van-hanh', action='store_true', help='chỉ cài lại phần vận hành (sao lưu, tự kiểm), không đổi bản mã đang chạy')
     p.add_argument('--bat-chap-viec', action='store_true', help='vẫn đổi bản khi máy chủ còn việc đang làm trong hàng đợi')
-    p.add_argument('--rust', metavar='FILE', type=Path, help=f'nhị phân {RUST} dựng cho máy chủ (Linux ARM64) gửi kèm — rust/README.md')
+    rust = p.add_mutually_exclusive_group()
+    rust.add_argument('--rust-ci', nargs='?', const='', metavar='THƯ_MỤC',
+                      help='gửi kèm cả bộ Rust CI dựng từ cây rust/ của bản đưa lên (tải bằng gh, hoặc thư mục đã tải sẵn)')
+    rust.add_argument('--rust', metavar='FILE', type=Path, help=f'cách cũ: một nhị phân {RUST} (Linux ARM64) gửi kèm — rust/README.md')
+    p.add_argument('--chi-in', action='store_true', help='chỉ in các bước ssh / scp / gh, không gọi máy chủ hay GitHub')
     a = p.parse_args(argv)
     if a.rust and (a.chi_van_hanh or not a.rust.is_file()):
         p.error('--rust không đi cùng --chi-van-hanh' if a.chi_van_hanh else f'--rust: không thấy file {a.rust}')
+    if a.rust_ci is not None and a.chi_van_hanh:
+        p.error('--rust-ci không đi cùng --chi-van-hanh')
+    if a.rust_ci and not Path(a.rust_ci).is_dir():
+        p.error(f'--rust-ci: không thấy thư mục {a.rust_ci}')
+
+    def ngoai(lenh, **kw):
+        """ssh / scp / gh: --chi-in thì chỉ in."""
+        if a.chi_in:
+            print('  $ ' + shlex.join(lenh))
+            return subprocess.CompletedProcess(lenh, 0, '', '')
+        return chay(lenh, **kw)
     ssh = ['-i', a.khoa, '-o', 'BatchMode=yes']
     if not a.chi_van_hanh and not a.cai_dat:
         # Việc đang làm sẽ bị cắt ngang và chỉ được nhận lại khi hết hạn thuê (mục 5e); app đang nghe sự kiện thì tự nối lại
-        r = subprocess.run(['ssh', *ssh, a.may, 'if command -v banin-van-hanh >/dev/null; then sudo banin-van-hanh dang-chay; fi'])
+        hoi = ['ssh', *ssh, a.may, 'if command -v banin-van-hanh >/dev/null; then sudo banin-van-hanh dang-chay; fi']
+        r = ngoai(hoi) if a.chi_in else subprocess.run(hoi)
         if r.returncode == 2 and not a.bat_chap_viec:
             sys.exit('Dừng: máy chủ còn việc đang làm — chờ xong, hoặc thêm --bat-chap-viec')
     ban = chay(['git', 'rev-parse', '--short', a.ban], cwd=GOC, capture_output=True, text=True).stdout.strip()
     with tempfile.TemporaryDirectory() as tam:
+        bo = None
+        if a.rust_ci is not None:
+            cay = chay(['git', 'rev-parse', f'{a.ban}:rust'], cwd=GOC, capture_output=True, text=True).stdout.strip()
+            bo = Path(a.rust_ci) if a.rust_ci else tai_bo(cay, Path(tam) / 'rust', ngoai)
+            if bo is not None:
+                try:
+                    nguon = kiem_bo(bo, cay)
+                except BoHong as e:
+                    sys.exit(f'Dừng: {e}. Chưa đưa gì lên.')
+                print(f'Rust: bộ dựng từ commit {nguon.get("commit", "?")[:12]} (lần chạy CI {nguon.get("chay", "?")}), cây rust/ {cay[:12]} '
+                      f'trùng bản {ban}; sha256 khớp')
+            elif not a.chi_in:
+                print('Rust: KHÔNG gửi kèm bộ Rust — đưa phần Python như cũ, máy chủ giữ bộ Rust đang có')
         goi = Path(tam) / 'banin-ma.tar.gz'
         chay(['git', 'archive', '--format=tar.gz', '-o', str(goi), a.ban, '--', *PHAN_MA], cwd=GOC)
         print(f'Bản {ban}: {goi.stat().st_size / 1e6:.1f} MB → {a.may}')
-        chay(['scp', *ssh, '-q', str(goi), f'{a.may}:{GOI}'])
+        ngoai(['scp', *ssh, '-q', str(goi), f'{a.may}:{GOI}'])
+        if bo is not None:
+            goi_rust = Path(tam) / 'banin-rust.tar.gz'
+            goi_bo(bo, goi_rust)
+            print(f'Bộ Rust: {goi_rust.stat().st_size / 1e6:.1f} MB')
+            ngoai(['scp', *ssh, '-q', str(goi_rust), f'{a.may}:{GOI_RUST}'])
+        elif a.chi_in and a.rust_ci == '':
+            bo = '<bộ Rust tải về>'
+            ngoai(['scp', *ssh, '-q', bo, f'{a.may}:{GOI_RUST}'])
     if a.rust:
-        chay(['scp', *ssh, '-q', str(a.rust), f'{a.may}:/tmp/{RUST}'])
+        ngoai(['scp', *ssh, '-q', str(a.rust), f'{a.may}:/tmp/{RUST}'])
     lenh = [f'sudo rm -rf {MOI}', f'sudo mkdir -p {MOI}', f'sudo tar -xzf {GOI} -C {MOI}', f'rm -f {GOI}']
     if a.rust:
         lenh += [f'sudo install -D -m 755 /tmp/{RUST} {MOI}/rust/{RUST}', f'rm -f /tmp/{RUST}']
+    if bo is not None:
+        lenh += [f'sudo mkdir -p {MOI}/rust', f'sudo tar -xzf {GOI_RUST} -C {MOI}/rust', f'rm -f {GOI_RUST}']
     if a.cai_dat:
         lenh.append(f"sudo bash {MOI}/trung_tam/trien_khai/cai_dat.sh '{a.cai_dat}' '{','.join(cau_hinh.client_id_mac_dinh())}'")
     if a.chi_van_hanh:
@@ -72,7 +203,7 @@ def main(argv=None):
     else:
         lenh.append(f'sudo bash {MOI}/trung_tam/trien_khai/cap_nhat.sh {ban}'
                     + (f' {hashlib.sha256(a.rust.read_bytes()).hexdigest()}' if a.rust else ''))
-    chay(['ssh', *ssh, a.may, ' && '.join(lenh)])
+    ngoai(['ssh', *ssh, a.may, ' && '.join(lenh)])
 
 
 if __name__ == '__main__':

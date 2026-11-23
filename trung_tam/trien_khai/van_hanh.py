@@ -12,12 +12,21 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
                                 của kho vào thư mục đó (kiểm sha256 từng tệp)
   khoi-phuc --thu               thử khôi phục: bản mới nhất vào CSDL tạm, so số dòng từng bảng với CSDL đang chạy, tải thử --mau tệp
                                 kho rồi kiểm sha256, xóa CSDL tạm — chạy hằng tuần theo lịch
-  kiem-tra                      dịch vụ, API trong máy và qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive
+  kiem-tra                      dịch vụ (cả cửa Rust khi đã bật), API trong máy và qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive
                                 (gọi thử, tối đa 15 phút một lần); báo ntfy khi có chuyện / khi hết chuyện, nhắc lại mỗi NHAC_LAI_GIO; token cấp
                                 từ 5 ngày thì nhắc mỗi ngày; gọi Healthchecks (HC_URL) để biết khi cả máy chết — 5 phút / lần
   dang-chay                     việc đang làm trong hàng đợi + số kết nối đang mở vào API (xem trước khi đưa bản lên / khởi động lại);
                                 mã thoát 2 khi còn việc đang làm
   bao-thu                       gửi một tin thử qua ntfy
+  rust trang-thai               phần Rust: bản đang dùng / bản trước, công tắc từng phần, cửa
+  rust bat <phần> [giá trị]     bật một phần (phu | lenh | loi | don | cua): chạy thử phần đó, ghi /etc/banin/rust.env, khởi động
+                                lại đúng dịch vụ; cua: chạy banin-cua (8602) rồi trỏ Caddy vào (Caddy tự về Python khi cửa chết)
+  rust tat <phần>               tắt một phần (cua: trả Caddy về Python trước, rồi dừng banin-cua)
+  rust kiem [--thu-muc …]       chạy thử nhị phân của bản đang dùng (hay thư mục đó): sha256, banin --help / buoc-0 --help,
+                                thu_rust.py, nạp module bằng Python của máy + ca.py so, cửa ở cổng trống
+  rust lui                      đổi về bản Rust trước (/opt/banin/rust/truoc)
+  rust cai <thư mục> [--sha256] cap_nhat.sh gọi: kiểm, chạy thử rồi mới đổi /opt/banin/rust/hien_tai
+  rust chuan-bi                 cap_nhat.sh gọi: rust.env (đường dẫn trỏ hien_tai, công tắc giữ nguyên), chuyển bố cục cũ
 
 Cấu hình /etc/banin/van_hanh.env (root, 600): TEN_MIEN, NTFY_URL, HC_URL, SAO_LUU_GIU, NHAC_TOKEN_DRIVE (0: thôi nhắc token Drive
 đã cấp lâu — app OAuth đã In production). Token Drive (tài khoản kho, phạm vi drive.file —
@@ -53,7 +62,8 @@ TEN_GOC = 'Bá Nin — hệ thống (không sửa)'          # = trung_tam.kho_d
 CON_HE_THONG = ('csdl', 'kho_tep')
 DICH_VU = ('banin-api', 'banin-tho', 'caddy')
 # Thứ trong gói cấu hình hằng ngày (không có token / khóa nào: van_hanh.env và sao_luu_drive.json không đi theo)
-GOI_HE_THONG = ('/etc/banin/trung_tam.env', '/etc/caddy/Caddyfile', '/opt/banin/app/BAN', '/var/lib/banin/ban_app')
+GOI_HE_THONG = ('/etc/banin/trung_tam.env', '/etc/banin/rust.env', '/etc/banin/cua_tuyen.txt', '/etc/caddy/Caddyfile', '/opt/banin/app/BAN',
+                '/var/lib/banin/ban_app')
 NGUONG_DIA = (85, 95)              # % dùng: cảnh báo / nguy
 TUOI_SAO_LUU_GIO = 3               # bản CSDL mới nhất cũ hơn chừng này giờ → báo (sao lưu mỗi giờ — người dùng chốt 18/11/2026)
 GIU_GIO = 48                       # giữ mọi bản sao lưu của chừng này lần gần nhất (mỗi giờ một lần ≈ 2 ngày)
@@ -593,6 +603,9 @@ def kiem(env):
         except Exception:  # noqa: BLE001 — đã báo ở 'https'
             pass
     pt = phan_tram_dia('/')
+    if cua_dang_bat() and not _hoat_dong('banin-cua'):
+        vd['cua'] = ('cửa Rust (banin-cua) không chạy — Caddy tự gửi thẳng sang Python (journalctl -u banin-cua; tắt hẳn: '
+                     'sudo banin-van-hanh rust tat cua)')
     if pt >= NGUONG_DIA[0]:
         vd['dia'] = f'đĩa đã dùng {pt}%' + (' — SẮP ĐẦY' if pt >= NGUONG_DIA[1] else '')
     cau = danh_gia_sao_luu(doc_json(THU_MUC_TT / 'sao_luu.json', {}), bay_gio())
@@ -639,6 +652,538 @@ def dang_chay():
     return 2 if viec else 0
 
 
+# ---------- phần Rust (docs/quan-tri-may-chu.md mục 7) ----------
+# /opt/banin/rust/<bản>/  mỗi bản một thư mục (tên = 12 ký tự đầu commit nguồn; phu-<sha256> cho một nhị phân gửi bằng dua_len --rust)
+#                 hien_tai → bản đang dùng, truoc → bản trước (rust lui); banin-phu-phan-loai → hien_tai/… (đường cũ trung_tam/phan_loai_sheet)
+# /etc/banin/rust.env      biến của banin-api / banin-tho (EnvironmentFile đọc sau trung_tam.env): đường dẫn trỏ hien_tai, công tắc trống
+RUST_GOC = Path('/opt/banin/rust')
+TEP_RUST_ENV = Path('/etc/banin/rust.env')
+TEP_CUA_TUYEN = Path('/etc/banin/cua_tuyen.txt')
+CADDYFILE = Path('/etc/caddy/Caddyfile')
+APP = Path('/opt/banin/app')
+PY_MAY = '/opt/banin/venv/bin/python'          # Python 3.12 của máy chủ — module banin_loi phải nạp được bằng chính nó
+CONG_API, CONG_CUA = 8600, 8602
+HIEN_TAI, TRUOC = 'hien_tai', 'truoc'
+NHI_PHAN = {'banin': 0o755, 'banin-may-chu': 0o755, 'banin-phu-phan-loai': 0o755, 'libbanin_loi.so': 0o644}   # = dua_len.BO_RUST
+# phần → (tệp trong bản Rust, biến công tắc trong rust.env, giá trị bật mặc định, dịch vụ phải khởi động lại khi đổi)
+PHAN_RUST = {
+    'phu': ('banin-phu-phan-loai', 'TRUNG_TAM_PHU_RUST', None, ('banin-api',)),
+    'lenh': ('banin', 'BANIN_LENH_RUST', 'buoc-0', ('banin-tho',)),
+    'loi': ('libbanin_loi.so', 'BANIN_LOI_RUST', 'so', ('banin-api', 'banin-tho')),
+    'don': ('libbanin_loi.so', 'BANIN_DON_RUST', 'so', ('banin-api', 'banin-tho')),
+    'cua': ('banin-may-chu', None, None, ('banin-cua', 'caddy')),
+}
+KHOA_RUST_ENV = ('TRUNG_TAM_PHU_RUST', 'BANIN_LENH_RUST_TEP', 'BANIN_LENH_RUST', 'BANIN_LOI_RUST_TEP', 'BANIN_LOI_RUST', 'BANIN_DON_RUST')
+DAU_RUST_ENV = """# Phần Rust của banin-api / banin-tho (docs/quan-tri-may-chu.md mục 7) — systemd đọc SAU trung_tam.env, dòng ở đây thắng.
+# Đổi bằng: sudo banin-van-hanh rust bat|tat <phu|lenh|loi|don> (tự khởi động lại đúng dịch vụ). Công tắc trống = bản Python;
+# TRUNG_TAM_PHU_RUST=0 = phủ danh sách phân loại bằng Python. Đường dẫn luôn trỏ /opt/banin/rust/hien_tai (rust lui đổi bản).
+"""
+CUA_TUYEN_MAC_DINH = """# Công tắc từng tuyến của cửa Rust (rust/README.md mục Cửa máy chủ) — cửa đọc lại trong một giây, không khởi động lại.
+# Mỗi dòng: [python | so | rust] <tuyến>, * = mọi tuyến, dòng đích danh thắng *. so = Python trả lời, Rust chạy kèm rồi ghi chỗ lệch.
+so *
+"""
+DONG_CADDY_PY = f'\treverse_proxy 127.0.0.1:{CONG_API}'
+KHOI_CADDY_CUA = f"""\t# banin-cua: bật bằng `banin-van-hanh rust bat cua`, tắt bằng `banin-van-hanh rust tat cua` (docs/quan-tri-may-chu.md mục 7).
+\t# Cửa ({CONG_CUA}) chết hay không qua kiểm sức khỏe thì Caddy tự gửi thẳng sang Python ({CONG_API}).
+\treverse_proxy 127.0.0.1:{CONG_CUA} 127.0.0.1:{CONG_API} {{
+\t\tlb_policy first
+\t\tlb_try_duration 5s
+\t\tfail_duration 30s
+\t\thealth_uri /api/v1/suc-khoe
+\t\thealth_interval 5s
+\t\thealth_timeout 3s
+\t}}
+\t# hết banin-cua"""
+MAU_DONG_PY = re.compile(rf'^[ \t]*reverse_proxy 127\.0\.0\.1:{CONG_API}[ \t]*$', re.M)
+MAU_KHOI_CUA = re.compile(r'^[ \t]*# banin-cua:.*?# hết banin-cua[ \t]*$', re.M | re.S)
+# nạp module banin_loi như scripts/loi_rust.nap, in phiên bản Python + số hàm
+MA_NAP_MODULE = ("import importlib.machinery as M, importlib.util as U, sys\n"
+                 "assert sys.version_info >= (3, 12), 'cần Python 3.12+ (abi3-py312)'\n"
+                 "t = sys.argv[1]\n"
+                 "s = U.spec_from_file_location('banin_loi', t, loader=M.ExtensionFileLoader('banin_loi', t))\n"
+                 "m = U.module_from_spec(s)\n"
+                 "s.loader.exec_module(m)\n"
+                 "print('Python %d.%d.%d' % sys.version_info[:3], len([k for k in dir(m) if not k.startswith('_')]), 'hàm')\n")
+
+
+def _doc_lien_ket(p):
+    """Tên đích của liên kết mềm p (tương đối trong RUST_GOC), None khi không phải liên kết."""
+    return os.readlink(p) if os.path.islink(p) else None
+
+
+def _dat_lien_ket(p, dich):
+    """p → dich, đổi một lần (liên kết tạm rồi rename): tiến trình đang đọc không bao giờ thấy p thiếu."""
+    p = Path(p)
+    tam = p.with_name(f'.{p.name}.tmp')
+    if os.path.lexists(tam):
+        os.unlink(tam)
+    os.symlink(dich, tam)
+    os.replace(tam, p)
+
+
+def ban_rust(ten=HIEN_TAI):
+    """Thư mục thật của bản Rust mà liên kết `ten` (hien_tai | truoc) trỏ tới; None khi chưa có."""
+    dich = _doc_lien_ket(RUST_GOC / ten)
+    return RUST_GOC / dich if dich and (RUST_GOC / dich).is_dir() else None
+
+
+def _la_root():
+    return hasattr(os, 'geteuid') and os.geteuid() == 0
+
+
+def _quyen_rieng(p, mode=0o640):
+    """root:banin, chế độ mode (file cấu hình dịch vụ đọc qua nhóm banin) — chỉ khi đang là root."""
+    os.chmod(p, mode)
+    if _la_root():
+        shutil.chown(p, 'root', 'banin')
+
+
+def ghi_tep(p, noi_dung, mode=0o640):
+    p = Path(p)
+    tam = p.with_name(f'.{p.name}.tmp')
+    tam.write_text(noi_dung, encoding='utf-8', newline='\n')
+    _quyen_rieng(tam, mode)
+    os.replace(tam, p)
+
+
+def ghi_sha(d):
+    """SHA256SUMS (dạng sha256sum) của mọi file trong thư mục bản d."""
+    d = Path(d)
+    dong = [f'{sha256_tep(p)}  {p.relative_to(d).as_posix()}' for p in sorted(d.rglob('*')) if p.is_file() and p.name != 'SHA256SUMS']
+    (d / 'SHA256SUMS').write_text(''.join(x + '\n' for x in dong), encoding='utf-8', newline='\n')
+
+
+def kiem_sha(d):
+    """Các câu lỗi khi so file trong d với d/SHA256SUMS (trống = khớp). Đường dẫn tuyệt đối / có '..' là lỗi."""
+    d, loi = Path(d), []
+    try:
+        dong = (d / 'SHA256SUMS').read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return ['thiếu SHA256SUMS']
+    if not any(x.strip() for x in dong):
+        return ['SHA256SUMS trống']
+    for x in dong:
+        if not x.strip():
+            continue
+        m = re.fullmatch(r'([0-9a-f]{64}) [ *](.+)', x.strip())
+        if not m or m.group(2).startswith('/') or '..' in m.group(2).split('/'):
+            loi.append(f'dòng SHA256SUMS lạ: {x[:80]}')
+            continue
+        p = d / m.group(2)
+        if not p.is_file():
+            loi.append(f'thiếu {m.group(2)}')
+        elif sha256_tep(p) != m.group(1):
+            loi.append(f'{m.group(2)} lệch sha256')
+    return loi
+
+
+def _dat_quyen_ban(d):
+    for p in [d, *Path(d).rglob('*')]:
+        os.chmod(p, 0o755 if p.is_dir() else NHI_PHAN.get(p.name if p.parent == Path(d) else '', 0o644))
+
+
+def env_rust(cu):
+    """Nội dung rust.env: đường dẫn luôn trỏ bản hien_tai; công tắc giữ như cu. Phủ danh sách phân loại bật như trước nay (có nhị phân
+    thì dùng) trừ khi cu đặt TRUNG_TAM_PHU_RUST=0; công tắc khác mặc định trống (bản Python)."""
+    def ht(tep):
+        return (RUST_GOC / HIEN_TAI / tep).as_posix()
+    return {'TRUNG_TAM_PHU_RUST': '0' if cu.get('TRUNG_TAM_PHU_RUST') == '0' else ht('banin-phu-phan-loai'),
+            'BANIN_LENH_RUST_TEP': ht('banin'), 'BANIN_LENH_RUST': cu.get('BANIN_LENH_RUST', ''),
+            'BANIN_LOI_RUST_TEP': ht('libbanin_loi.so'), 'BANIN_LOI_RUST': cu.get('BANIN_LOI_RUST', ''),
+            'BANIN_DON_RUST': cu.get('BANIN_DON_RUST', '')}
+
+
+def ghi_env_rust(gt):
+    ghi_tep(TEP_RUST_ENV, DAU_RUST_ENV + ''.join(f'{k}={gt[k]}\n' for k in KHOA_RUST_ENV))
+
+
+def _nhap_mot_tep(p):
+    """Bố cục trước 23/11/2026 (một file /opt/banin/rust/banin-phu-phan-loai) → thư mục bản phu-<sha256>. → tên bản."""
+    sha = sha256_tep(p)
+    d = RUST_GOC / f'phu-{sha[:12]}'
+    d.mkdir(exist_ok=True)
+    os.replace(p, d / 'banin-phu-phan-loai')
+    (d / 'NGUON').write_text(f'phu={sha}\nghi_chu=dua_len --rust, trước 23/11/2026\n', encoding='utf-8', newline='\n')
+    ghi_sha(d)
+    _dat_quyen_ban(d)
+    return d.name
+
+
+def chuan_bi_rust(in_ra=print):
+    """Chạy lại được (cap_nhat.sh gọi mỗi lần đổi bản): chuyển bố cục cũ, liên kết đường cũ của phủ phân loại, ghi rust.env — đường dẫn mới,
+    công tắc giữ nguyên. Lần đầu lấy công tắc đã đặt trong trung_tam.env (nếu có) để rust.env không âm thầm tắt / bật gì."""
+    RUST_GOC.mkdir(parents=True, exist_ok=True)
+    cu_tep = RUST_GOC / 'banin-phu-phan-loai'
+    if cu_tep.is_file() and not os.path.islink(cu_tep) and ban_rust() is None:
+        ten = _nhap_mot_tep(cu_tep)
+        if (RUST_GOC / 'banin-phu-phan-loai.cu').is_file():
+            _dat_lien_ket(RUST_GOC / TRUOC, _nhap_mot_tep(RUST_GOC / 'banin-phu-phan-loai.cu'))
+        _dat_lien_ket(RUST_GOC / HIEN_TAI, ten)
+        in_ra(f'rust: chuyển nhị phân phủ phân loại sang bố cục mới — bản {ten}')
+    if os.path.islink(cu_tep) or not os.path.lexists(cu_tep):
+        _dat_lien_ket(cu_tep, f'{HIEN_TAI}/banin-phu-phan-loai')
+    if TEP_RUST_ENV.is_file():
+        cu = doc_env(TEP_RUST_ENV)
+    else:
+        cu = {k: v for k, v in doc_env(TEP_ENV_TT).items() if k in KHOA_RUST_ENV}
+    ghi_env_rust(env_rust(cu))
+
+
+def doi_ban(ten):
+    """hien_tai → ten, truoc → bản vừa thôi dùng; bỏ các bản khác."""
+    cu = _doc_lien_ket(RUST_GOC / HIEN_TAI)
+    if cu and cu != ten and (RUST_GOC / cu).is_dir():
+        _dat_lien_ket(RUST_GOC / TRUOC, cu)
+    _dat_lien_ket(RUST_GOC / HIEN_TAI, ten)
+    giu = {ten, _doc_lien_ket(RUST_GOC / TRUOC)}
+    for d in RUST_GOC.iterdir():
+        if d.is_dir() and not os.path.islink(d) and not d.name.startswith('.') and d.name not in giu:
+            shutil.rmtree(d)
+
+
+def _chay_banin(lenh, env_them=None, cwd=None, timeout=120):
+    """Chạy như dịch vụ: bằng người dùng banin khi đang là root, biến môi trường truyền qua `env` (runuser không giữ hết)."""
+    env_them = env_them or {}
+    if _la_root():
+        lenh, env = ['runuser', '-u', 'banin', '--', 'env', *(f'{k}={v}' for k, v in env_them.items()), *lenh], None
+    else:
+        env = {**os.environ, **env_them}
+    return subprocess.run(lenh, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, cwd=cwd, env=env)
+
+
+def _ket_qua(lenh, **kw):
+    """(đạt, chi tiết) của một lần chạy thử — mã thoát 0 là đạt."""
+    try:
+        r = _chay_banin(lenh, **kw)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, f'không chạy được: {type(e).__name__} {e}'[:300]
+    ra = ((r.stdout or '').strip().splitlines() or [''])[-1]
+    if r.returncode != 0:
+        return False, f'thoát mã {r.returncode}: {((r.stderr or "").strip() or ra)[-300:]}'
+    return True, ra[:200]
+
+
+def _lay(url, gioi_han=2):
+    """(mã HTTP, header) của GET url; (None, {}) khi không nối được."""
+    import urllib.error
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url, timeout=gioi_han) as r:
+            return r.status, dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers or {})
+    except (OSError, ValueError):
+        return None, {}
+
+
+def cho_suc_khoe(cong, giay=20, ngu=0.5):
+    for _ in range(max(1, int(giay / ngu))):
+        if _lay(f'http://127.0.0.1:{cong}/api/v1/suc-khoe')[0] == 200:
+            return True
+        time.sleep(ngu)
+    return False
+
+
+def thu_cua(f, ma=APP):
+    """Bật thử banin-may-chu ở một cổng trống, đứng trước API đang chạy (8600): /api/v1/suc-khoe (Python trả lời qua cửa) phải 200,
+    /api/v1/web/ban do Rust trả lời. → (đạt, chi tiết). API không chạy (máy đang dựng lần đầu) thì bỏ qua, coi như đạt."""
+    import signal
+    if _lay(f'http://127.0.0.1:{CONG_API}/api/v1/suc-khoe')[0] is None:
+        return True, f'bỏ qua — API {CONG_API} không chạy'
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        cong = s.getsockname()[1]
+    tm = Path(tempfile.mkdtemp(prefix='banin_cua_'))
+    try:
+        tm.chmod(0o755)
+        tuyen = tm / 'cua_tuyen.txt'
+        tuyen.write_text('python *\nrust GET /api/v1/web/ban\n', encoding='utf-8')
+        tuyen.chmod(0o644)
+        env = {**doc_env(TEP_ENV_TT), 'BANIN_CUA_TUYEN': str(tuyen), 'TZ': 'Asia/Ho_Chi_Minh', 'HOME': '/var/lib/banin'}
+        lenh = [str(f), '--dia-chi', '127.0.0.1', '--cong', str(cong), '--python', f'http://127.0.0.1:{CONG_API}']
+        if _la_root():
+            lenh = ['runuser', '-u', 'banin', '--', 'env', *(f'{k}={v}' for k, v in env.items()), *lenh]
+        nhat_ky = tm / 'nhat_ky.txt'          # ra file, không ra ống: ống đầy thì cửa đứng
+        with open(nhat_ky, 'wb') as nk:
+            p = subprocess.Popen(lenh, cwd=ma, stdout=nk, stderr=nk, start_new_session=True,
+                                 env=None if _la_root() else {**os.environ, **env})
+        try:
+            if not cho_suc_khoe(cong, 15):
+                return False, f'không trả lời /api/v1/suc-khoe ở cổng {cong} sau 15 giây'
+            ma_web, header = _lay(f'http://127.0.0.1:{cong}/api/v1/web/ban')
+            ai = {k.lower(): v for k, v in header.items()}.get('x-banin-cua') or 'python'
+            return True, f'suc-khoe 200 qua cửa; /api/v1/web/ban {ma_web} ({ai} trả lời)'
+        finally:
+            try:
+                os.killpg(p.pid, signal.SIGTERM)
+                p.wait(10)
+            except (OSError, subprocess.TimeoutExpired):
+                p.kill()
+            if p.returncode not in (0, -signal.SIGTERM):
+                print(f'  banin-may-chu thoát mã {p.returncode}: {nhat_ky.read_text(encoding="utf-8", errors="replace").strip()[-300:]}')
+    finally:
+        shutil.rmtree(tm, ignore_errors=True)
+
+
+def kiem_rust(d, ma=APP, chi=None, in_ra=print):
+    """Chạy thử các nhị phân của thư mục bản d (chi: chỉ những tệp này) bằng người dùng banin → [câu lỗi] (trống = đạt). Tệp không có
+    trong bản thì bỏ qua (bản cũ chỉ có phủ phân loại)."""
+    d, ma, loi = Path(d), Path(ma), []
+
+    def ket(ten, kq):
+        dat, chi_tiet = kq
+        in_ra(f'  {ten:<30} {"đạt" if dat else "HỎNG"}{" — " + chi_tiet if chi_tiet else ""}')
+        if not dat:
+            loi.append(f'{ten}: {chi_tiet}')
+
+    def co(tep):
+        return (chi is None or tep in chi) and (d / tep).is_file()
+    in_ra(f'Bản Rust {d.name}: ' + (', '.join(f'{k} {v[:12]}' for k, v in doc_env(d / 'NGUON').items()) or 'không có NGUON'))
+    if (d / 'SHA256SUMS').is_file():
+        sai = kiem_sha(d)
+        ket('sha256', (not sai, '; '.join(sai[:3])))
+    if co('banin'):
+        for ts in (['--help'], ['buoc-0', '--help']):
+            ket('banin ' + ' '.join(ts), _ket_qua([str(d / 'banin'), *ts], env_them={'BANIN_GOC': str(ma)}, cwd=ma))
+    if co('banin-phu-phan-loai'):
+        ket('banin-phu-phan-loai (thu_rust)', _ket_qua([PY_MAY, '-X', 'utf8', str(ma / 'trung_tam' / 'trien_khai' / 'thu_rust.py'),
+                                                        str(d / 'banin-phu-phan-loai')], cwd=ma))
+    if co('libbanin_loi.so'):
+        so = str(d / 'libbanin_loi.so')
+        ket('libbanin_loi.so: nạp', _ket_qua([PY_MAY, '-I', '-c', MA_NAP_MODULE, so]))
+        if (d / 'ca' / 'ca.py').is_file():
+            ket('libbanin_loi.so: ca.py so', _ket_qua([PY_MAY, '-X', 'utf8', str(d / 'ca' / 'ca.py'), 'so', so], timeout=900))
+    if co('banin-may-chu'):
+        ket('banin-may-chu (cổng thử)', thu_cua(d / 'banin-may-chu', ma))
+    return loi
+
+
+def cai_rust(nguon, sha256=None, ma=APP, in_ra=print):
+    """Cài bộ Rust gửi kèm (cap_nhat.sh): kiểm sha256 → dựng bản ở .moi (gửi một nhị phân: mượn phần còn lại của bản đang dùng) →
+    chạy thử bằng người dùng banin → hien_tai trỏ bản mới, truoc trỏ bản cũ. Hỏng ở bước nào thì dừng (SystemExit), bản đang dùng còn
+    nguyên. → tên bản."""
+    nguon = Path(nguon)
+    if (nguon / 'SHA256SUMS').is_file():
+        sai = kiem_sha(nguon)
+        if sai:
+            raise SystemExit('rust cai: bộ Rust gửi kèm hỏng — ' + '; '.join(sai[:5]))
+        commit = doc_env(nguon / 'NGUON').get('commit', '')
+        if not re.fullmatch(r'[0-9a-f]{12,40}', commit):
+            raise SystemExit('rust cai: NGUON thiếu commit nguồn')
+        thieu = [t for t in NHI_PHAN if not (nguon / t).is_file()]
+        if thieu:
+            raise SystemExit(f'rust cai: bộ thiếu {", ".join(thieu)}')
+        ten = commit[:12]
+    elif sha256:
+        f = nguon / 'banin-phu-phan-loai'
+        if not f.is_file() or sha256_tep(f) != sha256:
+            raise SystemExit('rust cai: banin-phu-phan-loai không đúng sha256 đã gửi')
+        ten = f'phu-{sha256[:12]}'
+    else:
+        raise SystemExit('rust cai: thư mục gửi kèm không có SHA256SUMS mà cũng không đưa --sha256')
+    chuan_bi_rust(in_ra)
+    ht = ban_rust()
+    if ht is not None and ht.name == ten:
+        in_ra(f'rust cai: bản {ten} đang dùng sẵn — giữ nguyên')
+        return ten
+    tam = RUST_GOC / '.moi'
+    shutil.rmtree(tam, ignore_errors=True)
+    if sha256 and ht is not None:
+        shutil.copytree(ht, tam)
+    tam.mkdir(parents=True, exist_ok=True)
+    for p in sorted(nguon.rglob('*')):
+        if p.is_file():
+            (tam / p.relative_to(nguon)).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(p, tam / p.relative_to(nguon))
+    if sha256:
+        nguon_cu = (tam / 'NGUON').read_text(encoding='utf-8') if (tam / 'NGUON').is_file() else ''
+        (tam / 'NGUON').write_text(nguon_cu + f'phu={sha256}\n', encoding='utf-8', newline='\n')
+    ghi_sha(tam)
+    _dat_quyen_ban(tam)
+    in_ra(f'rust cai: chạy thử bản {ten} (bản đang dùng: {ht.name if ht else "chưa có"})')
+    loi = kiem_rust(tam, ma, in_ra=in_ra)
+    if loi:
+        shutil.rmtree(tam, ignore_errors=True)
+        raise SystemExit('rust cai: chạy thử hỏng, giữ bản đang dùng — ' + '; '.join(loi))
+    if (RUST_GOC / ten).exists():
+        shutil.rmtree(RUST_GOC / ten)
+    os.replace(tam, RUST_GOC / ten)
+    doi_ban(ten)
+    in_ra(f'rust cai: đang dùng bản {ten}' + (f', bản trước {ht.name} (sudo banin-van-hanh rust lui)' if ht else ''))
+    return ten
+
+
+def con_viec():
+    """Còn việc đang làm trong hàng đợi (khởi động lại banin-tho sẽ cắt ngang)? Không hỏi được CSDL thì coi như không."""
+    try:
+        return bool(_psql("select 1 from viec where trang_thai = 'dang_lam' limit 1"))
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
+def kiem_viec(dich_vu, bat_chap_viec):
+    """Trước khi đổi gì: sẽ khởi động lại banin-tho mà còn việc đang làm thì dừng."""
+    if 'banin-tho' in dich_vu and not bat_chap_viec and con_viec():
+        raise SystemExit('Dừng: còn việc đang làm, khởi động lại banin-tho sẽ cắt ngang (sudo banin-van-hanh dang-chay) — chờ xong, hoặc '
+                         'thêm --bat-chap-viec. Chưa đổi gì.')
+
+
+def khoi_dong_lai(dich_vu, in_ra=print):
+    if dich_vu:
+        chay(['systemctl', 'restart', *dich_vu])
+        in_ra(f'Đã khởi động lại {", ".join(dich_vu)}')
+
+
+def gia_tri_bat(phan, gia_tri):
+    tep, bien, mac_dinh, _ = PHAN_RUST[phan]
+    if phan == 'phu':
+        if gia_tri:
+            raise SystemExit('rust bat phu không nhận giá trị')
+        return (RUST_GOC / HIEN_TAI / tep).as_posix()
+    gt = (gia_tri or mac_dinh).replace(' ', '')
+    if phan == 'lenh' and not re.fullmatch(r'[a-z0-9-]+(,[a-z0-9-]+)*', gt):
+        raise SystemExit(f'rust bat lenh: giá trị sai dạng "{gt}" — các lệnh cách nhau dấu phẩy, ví dụ buoc-0,tinh-trang')
+    if phan in ('loi', 'don') and gt not in ('1', 'so'):
+        raise SystemExit(f'rust bat {phan}: giá trị là 1 (bản Rust) hay so (Python trả lời, Rust chạy kèm ghi chỗ lệch), không phải "{gt}"')
+    return gt
+
+
+def cua_dang_bat(txt=None):
+    if txt is None:
+        try:
+            txt = CADDYFILE.read_text(encoding='utf-8')
+        except OSError:
+            return False
+    return bool(MAU_KHOI_CUA.search(txt))
+
+
+def caddy_bat_cua(txt):
+    if cua_dang_bat(txt):
+        return txt
+    if len(MAU_DONG_PY.findall(txt)) != 1:
+        raise SystemExit(f'Caddyfile không có đúng một dòng "reverse_proxy 127.0.0.1:{CONG_API}" (đã sửa tay?) — không đổi Caddy')
+    return MAU_DONG_PY.sub(lambda _: KHOI_CADDY_CUA, txt)
+
+
+def caddy_tat_cua(txt):
+    return MAU_KHOI_CUA.sub(lambda _: DONG_CADDY_PY, txt)
+
+
+def ghi_caddy(txt):
+    """Kiểm bằng `caddy validate` rồi mới thay Caddyfile và nạp lại Caddy; nạp lại hỏng thì trả bản cũ."""
+    tam = CADDYFILE.with_name(CADDYFILE.name + '.banin-moi')
+    tam.write_text(txt, encoding='utf-8', newline='\n')
+    shutil.copymode(CADDYFILE, tam)
+    r = subprocess.run(['caddy', 'validate', '--config', str(tam), '--adapter', 'caddyfile'], capture_output=True, text=True)
+    if r.returncode != 0:
+        tam.unlink()
+        raise SystemExit(f'Caddyfile mới không hợp lệ, giữ bản cũ: {(r.stderr or r.stdout).strip()[-400:]}')
+    sao = CADDYFILE.with_name(CADDYFILE.name + '.truoc-rust')
+    shutil.copy2(CADDYFILE, sao)
+    os.replace(tam, CADDYFILE)
+    if subprocess.run(['systemctl', 'reload', 'caddy']).returncode != 0:
+        shutil.copy2(sao, CADDYFILE)
+        subprocess.run(['systemctl', 'reload', 'caddy'])
+        raise SystemExit('Nạp lại Caddy hỏng — đã trả Caddyfile cũ (journalctl -u caddy -n 30)')
+
+
+def bat_cua(in_ra=print):
+    ht = ban_rust()
+    if ht is None or not (ht / 'banin-may-chu').is_file():
+        raise SystemExit('rust bat cua: bản Rust hiện tại không có banin-may-chu — đưa lên bằng dua_len.py --rust-ci')
+    if not TEP_CUA_TUYEN.exists():
+        ghi_tep(TEP_CUA_TUYEN, CUA_TUYEN_MAC_DINH)
+    chay(['systemctl', 'enable', '-q', 'banin-cua'])
+    chay(['systemctl', 'restart', 'banin-cua'])
+    if not cho_suc_khoe(CONG_CUA):
+        subprocess.run(['systemctl', 'disable', '-q', '--now', 'banin-cua'])
+        raise SystemExit(f'Cửa không trả lời /api/v1/suc-khoe ở cổng {CONG_CUA} sau 20 giây — đã tắt lại, Caddy chưa đổi '
+                         '(journalctl -u banin-cua -n 50)')
+    txt = CADDYFILE.read_text(encoding='utf-8')
+    moi = caddy_bat_cua(txt)
+    if moi != txt:
+        ghi_caddy(moi)
+    in_ra(f'Cửa Rust đang chạy ({CONG_CUA}), Caddy gửi vào cửa (cửa chết thì tự về Python {CONG_API}); công tắc tuyến: {TEP_CUA_TUYEN}')
+
+
+def tat_cua(in_ra=print):
+    """Trả Caddy về Python TRƯỚC (ngay cả khi cửa đang hỏng), rồi mới dừng banin-cua."""
+    try:
+        txt = CADDYFILE.read_text(encoding='utf-8')
+    except OSError:
+        txt = ''
+    moi = caddy_tat_cua(txt)
+    if moi != txt:
+        ghi_caddy(moi)
+    subprocess.run(['systemctl', 'disable', '-q', '--now', 'banin-cua'])
+    in_ra(f'Caddy gửi thẳng sang Python ({CONG_API}); banin-cua đã dừng')
+
+
+def doi_phan(phan, bat, gia_tri=None, bat_chap_viec=False, ma=APP, in_ra=print):
+    """rust bat / tat <phần>: bật thì chạy thử phần đó trước; ghi rust.env; khởi động lại đúng dịch vụ."""
+    if phan == 'cua':
+        if gia_tri:
+            raise SystemExit('rust bat cua không nhận giá trị — công tắc từng tuyến ở ' + str(TEP_CUA_TUYEN))
+        return bat_cua(in_ra) if bat else tat_cua(in_ra)
+    tep, bien, _, dich_vu = PHAN_RUST[phan]
+    if bat:
+        gt = gia_tri_bat(phan, gia_tri)
+        ht = ban_rust()
+        if ht is None or not (ht / tep).is_file():
+            raise SystemExit(f'rust bat {phan}: bản Rust hiện tại không có {tep} — đưa lên bằng dua_len.py --rust-ci')
+        loi = kiem_rust(ht, ma, chi={tep}, in_ra=in_ra)
+        if loi:
+            raise SystemExit(f'rust bat {phan}: chạy thử hỏng, chưa bật — ' + '; '.join(loi))
+    else:
+        gt = '0' if phan == 'phu' else ''
+    kiem_viec(dich_vu, bat_chap_viec)
+    env = env_rust(doc_env(TEP_RUST_ENV))
+    env[bien] = gt
+    ghi_env_rust(env)
+    in_ra(f'{bien}={gt}  ({TEP_RUST_ENV})')
+    khoi_dong_lai(dich_vu, in_ra)
+
+
+def lui_rust(bat_chap_viec=False, in_ra=print):
+    """hien_tai ↔ truoc; khởi động lại dịch vụ đang nạp phần Rust (module trong banin-api / banin-tho, cửa)."""
+    ht, truoc = _doc_lien_ket(RUST_GOC / HIEN_TAI), _doc_lien_ket(RUST_GOC / TRUOC)
+    if not truoc or not (RUST_GOC / truoc).is_dir():
+        raise SystemExit('rust lui: không có bản trước')
+    env = doc_env(TEP_RUST_ENV)
+    dich_vu = ['banin-api', 'banin-tho'] if env.get('BANIN_LOI_RUST') or env.get('BANIN_DON_RUST') else []
+    if _hoat_dong('banin-cua'):
+        dich_vu.append('banin-cua')
+    kiem_viec(dich_vu, bat_chap_viec)
+    _dat_lien_ket(RUST_GOC / HIEN_TAI, truoc)
+    if ht:
+        _dat_lien_ket(RUST_GOC / TRUOC, ht)
+    chuan_bi_rust(in_ra)
+    in_ra(f'rust lui: đang dùng bản {truoc}' + (f', bản trước {ht}' if ht else ''))
+    khoi_dong_lai(dich_vu, in_ra)
+
+
+def trang_thai_rust(in_ra=print):
+    ht, truoc = ban_rust(), ban_rust(TRUOC)
+    for nhan, d in (('Bản đang dùng', ht), ('Bản trước', truoc)):
+        nguon = doc_env(d / 'NGUON') if d else {}
+        in_ra(f'{nhan:14} {d.name if d else "chưa có"}' + (f'  (commit {nguon["commit"][:12]})' if nguon.get('commit') else ''))
+    if not TEP_RUST_ENV.is_file():
+        in_ra(f'Chưa có {TEP_RUST_ENV} — cap_nhat.sh tạo ở lần đưa bản sau (sudo banin-van-hanh rust chuan-bi để tạo ngay)')
+    env = doc_env(TEP_RUST_ENV)
+    for phan, (tep, bien, _, dich_vu) in PHAN_RUST.items():
+        if phan == 'cua':
+            bat = cua_dang_bat()
+            cong_tac = f'Caddy → {"cửa " + str(CONG_CUA) if bat else "Python " + str(CONG_API)}, banin-cua ' + \
+                ('đang chạy' if _hoat_dong('banin-cua') else 'không chạy')
+        else:
+            gt = env.get(bien, '')
+            bat = gt != '0' if phan == 'phu' else bool(gt)
+            cong_tac = f'{bien}={gt}'
+        co = bool(ht and (ht / tep).is_file())
+        nhan = ('BẬT' if co else 'bật, thiếu tệp → Python') if bat else 'tắt'
+        in_ra(f'  {phan:5} {nhan:24} {tep + (" có" if co else " CHƯA CÓ"):28} ({", ".join(dich_vu)})  {cong_tac}')
+
+
 # ---------- dòng lệnh ----------
 
 def main(argv=None):
@@ -656,6 +1201,26 @@ def main(argv=None):
     con.add_parser('kiem-tra', help='tự kiểm, báo ntfy / Healthchecks')
     con.add_parser('dang-chay', help='việc đang làm + kết nối đang mở (mã thoát 2 khi còn việc)')
     con.add_parser('bao-thu', help='gửi một tin thử qua ntfy')
+    r = con.add_parser('rust', help='phần Rust: trạng thái, bật / tắt từng phần, tự kiểm, lùi bản')
+    rc = r.add_subparsers(dest='viec', required=True)
+    rc.add_parser('trang-thai', help='bản đang dùng / bản trước, công tắc từng phần, cửa')
+    for ten, giai in (('bat', 'bật'), ('tat', 'tắt')):
+        x = rc.add_parser(ten, help=f'{giai} một phần, khởi động lại đúng dịch vụ')
+        x.add_argument('phan', choices=list(PHAN_RUST), help='phu: phủ danh sách phân loại; lenh: lệnh banin (Bước 0); loi: lõi nghiệp vụ '
+                                                             '(module banin_loi); don: đơn / Thông báo Word; cua: cửa banin-may-chu')
+        if ten == 'bat':
+            x.add_argument('gia_tri', nargs='?', help='lenh: các lệnh, cách nhau dấu phẩy (mặc định buoc-0); loi / don: 1 = bản Rust, '
+                                                      'so = Python trả lời, Rust chạy kèm ghi chỗ lệch (mặc định so)')
+        x.add_argument('--bat-chap-viec', action='store_true', help='vẫn khởi động lại banin-tho khi còn việc đang làm')
+    k2 = rc.add_parser('kiem', help='chạy thử nhị phân của bản đang dùng (mã thoát 1 khi hỏng)')
+    k2.add_argument('--thu-muc', help='thư mục bản khác để chạy thử (mặc định /opt/banin/rust/hien_tai)')
+    k2.add_argument('--ma', default=str(APP), help='thư mục mã Python (mặc định /opt/banin/app)')
+    rc.add_parser('lui', help='đổi về bản Rust trước').add_argument('--bat-chap-viec', action='store_true')
+    c2 = rc.add_parser('cai', help='cap_nhat.sh gọi: cài bộ Rust gửi kèm')
+    c2.add_argument('nguon', help='thư mục gửi kèm (/opt/banin/moi/rust)')
+    c2.add_argument('--sha256', help='một nhị phân banin-phu-phan-loai (dua_len.py --rust): sha256 của nó')
+    c2.add_argument('--ma', default=str(APP), help='thư mục mã Python dùng để chạy thử (cap_nhat.sh: bản mới /opt/banin/moi)')
+    rc.add_parser('chuan-bi', help='cap_nhat.sh gọi: rust.env, liên kết, chuyển bố cục cũ')
     a = p.parse_args(argv)
     if os.geteuid() != 0:
         raise SystemExit('Chạy bằng root: sudo banin-van-hanh …')
@@ -696,6 +1261,24 @@ def main(argv=None):
         kiem_tra(env)
     elif a.lenh == 'dang-chay':
         sys.exit(dang_chay())
+    elif a.lenh == 'rust':
+        if a.viec == 'trang-thai':
+            trang_thai_rust()
+        elif a.viec in ('bat', 'tat'):
+            doi_phan(a.phan, a.viec == 'bat', getattr(a, 'gia_tri', None), a.bat_chap_viec)
+        elif a.viec == 'kiem':
+            d = Path(a.thu_muc) if a.thu_muc else ban_rust()
+            if d is None:
+                raise SystemExit('Chưa có bản Rust nào (/opt/banin/rust/hien_tai) — đưa lên bằng dua_len.py --rust-ci')
+            loi = kiem_rust(d, a.ma)
+            print('Đạt' if not loi else f'HỎNG {len(loi)} mục')
+            sys.exit(1 if loi else 0)
+        elif a.viec == 'lui':
+            lui_rust(a.bat_chap_viec)
+        elif a.viec == 'cai':
+            cai_rust(a.nguon, a.sha256, a.ma)
+        elif a.viec == 'chuan-bi':
+            chuan_bi_rust()
     elif a.lenh == 'bao-thu':
         if not gui_ntfy(env, 'Bá Nin: tin thử', f'Máy chủ {env.get("TEN_MIEN", socket.gethostname())} gửi tin thử lúc {nhan_gio()}.'):
             raise SystemExit('Không gửi được (thiếu NTFY_URL trong /etc/banin/van_hanh.env?)')
