@@ -338,6 +338,18 @@ def test_bat_tat_tung_phan_ghi_rust_env_khoi_dong_lai_dung_dich_vu(vh, tmp_path,
     assert vh.doc_env(vh.TEP_RUST_ENV)['BANIN_LENH_RUST'] == 'buoc-0,tinh-trang'
 
 
+def test_rust_env_giu_dong_them_tay_va_chua_co_thi_lay_cong_tac_trung_tam_env(vh):
+    vh.TEP_ENV_TT.write_text('TRUNG_TAM_DB_URL=x\nTRUNG_TAM_PHU_RUST=0\nBANIN_LOI_RUST=so\n', encoding='utf-8')
+    vh.doi_phan('lenh', False, in_ra=lambda *_: None)                 # chưa có rust.env (chuan-bi chưa chạy): không âm thầm bật phủ
+    env = vh.doc_env(vh.TEP_RUST_ENV)
+    assert env['TRUNG_TAM_PHU_RUST'] == '0' and env['BANIN_LOI_RUST'] == 'so' and 'TRUNG_TAM_DB_URL' not in env
+    vh.TEP_RUST_ENV.write_text(vh.TEP_RUST_ENV.read_text(encoding='utf-8') + 'RUST_BACKTRACE=1\n', encoding='utf-8')
+    vh.doi_phan('loi', False, in_ra=lambda *_: None)
+    vh.chuan_bi_rust(in_ra=lambda *_: None)
+    dong = vh.TEP_RUST_ENV.read_text(encoding='utf-8').splitlines()
+    assert dong.count('RUST_BACKTRACE=1') == 1 and dong.count('BANIN_LOI_RUST=') == 1     # giữ dòng thêm tay, không nhân đôi dòng
+
+
 def _caddyfile():
     """Caddyfile như cai_dat.sh ghi (thay ${DIA_CHI_CADDY})."""
     sh = (TK / 'cai_dat.sh').read_text(encoding='utf-8')
@@ -379,6 +391,39 @@ def test_bat_cua_chay_cua_truoc_roi_moi_doi_caddy_tat_cua_tra_caddy_truoc(vh, tm
     vh.doi_phan('cua', False, in_ra=lambda *_: None)
     assert len(ghi) == 2 and not vh.cua_dang_bat() and run == [['systemctl', 'disable', '-q', '--now', 'banin-cua']]
     assert vh.CADDYFILE.read_text(encoding='utf-8') == _caddyfile()
+    # Caddy không nhận cấu hình mới (caddy validate / nạp lại hỏng, Caddyfile sửa tay): tắt lại cửa, không để banin-cua bật không ai dùng
+    run.clear()
+    monkeypatch.setattr(vh, 'ghi_caddy', lambda txt: (_ for _ in ()).throw(SystemExit('Caddyfile mới không hợp lệ')))
+    with pytest.raises(SystemExit, match='không hợp lệ'):
+        vh.doi_phan('cua', True, in_ra=lambda *_: None)
+    assert run == [['systemctl', 'disable', '-q', '--now', 'banin-cua']] and not vh.cua_dang_bat()
+
+
+def test_thu_cua_bang_root_khong_dua_bien_len_dong_lenh(tmp_path, monkeypatch):
+    """trung_tam.env có khóa (TRUNG_TAM_KHOA_THO…): truyền qua môi trường, không qua dòng lệnh runuser (/proc/<pid>/cmdline ai cũng đọc)."""
+    vh = _nap('van_hanh')
+    tt = tmp_path / 'trung_tam.env'
+    tt.write_text('TRUNG_TAM_DB_URL=postgresql:///banin\nTRUNG_TAM_KHOA_THO=bi-mat\n', encoding='utf-8')
+    monkeypatch.setattr(vh, 'TEP_ENV_TT', tt)
+    monkeypatch.setattr(vh, '_la_root', lambda: True)
+    monkeypatch.setattr(vh, '_lay', lambda url, gioi_han=2: (200, {'X-Banin-Cua': 'rust'}))
+    monkeypatch.setattr(vh.os, 'killpg', lambda *a: None, raising=False)
+    goi = {}
+
+    class Gia:
+        pid, returncode = 1, 0
+
+        def __init__(self, lenh, **kw):
+            goi.update(lenh=lenh, env=kw.get('env'))
+
+        def wait(self, *_):
+            return 0
+    monkeypatch.setattr(vh.subprocess, 'Popen', Gia)
+    dat, chi_tiet = vh.thu_cua(tmp_path / 'banin-may-chu', tmp_path)
+    assert dat and 'rust trả lời' in chi_tiet
+    assert goi['lenh'][:4] == ['runuser', '-u', 'banin', '--'] and goi['lenh'][4] == str(tmp_path / 'banin-may-chu')
+    assert not any('bi-mat' in x or '=' in x for x in goi['lenh'])
+    assert goi['env']['TRUNG_TAM_KHOA_THO'] == 'bi-mat' and goi['env']['BANIN_CUA_TUYEN'].endswith('cua_tuyen.txt')
 
 
 def test_kiem_rust_chay_thu_tung_nhi_phan_bang_nguoi_dung_banin(tmp_path, monkeypatch):
@@ -506,6 +551,25 @@ def test_ci_dung_bo_oracle_khi_day_main_va_danh_sach_tep_khop():
     assert tai['if'] == "github.event_name != 'pull_request'" and tai['with']['retention-days'] == 90
     for job in ('linux', 'windows'):
         assert wf['jobs'][job]['if'] == "github.event_name != 'push'"
+    # main: mỗi lần chạy một nhóm — cùng nhóm thì GitHub hủy lượt đang chờ, cây rust/ của lần gộp ở giữa không có bộ
+    assert 'github.run_id' in wf['concurrency']['group'] and 'github.ref' in wf['concurrency']['group']
+
+
+@pytest.mark.parametrize('ra, dat', [
+    ('ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, stripped', True),     # đúng dòng `file` của CI 23/11
+    ('ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), static-pie linked, stripped', True),
+    ('ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-aarch64.so.1', False),
+    ('ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, stripped', False)])
+def test_ci_kiem_nhi_phan_musl_tinh_arm64(tmp_path, ra, dat):
+    """Vòng kiểm `file` trong bước gói bộ Oracle, chạy bằng bash với `file` giả trả đúng dòng của máy CI."""
+    bash = _bash()
+    wf = yaml.safe_load((GOC / '.github' / 'workflows' / 'rust.yml').read_text(encoding='utf-8'))
+    goi = next(b for b in wf['jobs']['python-arm64']['steps'] if b.get('id') == 'goi')['run'].splitlines()
+    i = next(n for n, d in enumerate(goi) if d.startswith('for f in banin'))
+    j = next(n for n in range(i, len(goi)) if goi[n].strip() == 'done')
+    ma = f'set -euo pipefail\nD=/khong-co\nfile() {{ echo "{ra}"; }}\n' + '\n'.join(goi[i:j + 1]) + '\necho dat'
+    r = subprocess.run([bash, '-c', ma], capture_output=True, text=True, encoding='utf-8')
+    assert (r.returncode == 0 and r.stdout.strip() == 'dat') == dat, r.stdout + r.stderr
 
 
 def test_goi_bo_tar_duong_dan_tuong_doi_chu_root(tmp_path):

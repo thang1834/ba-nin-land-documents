@@ -793,8 +793,17 @@ def env_rust(cu):
             'BANIN_DON_RUST': cu.get('BANIN_DON_RUST', '')}
 
 
+def cong_tac_cu():
+    """Công tắc đang đặt: rust.env; chưa có rust.env thì các dòng Rust trong trung_tam.env (để không âm thầm tắt / bật gì)."""
+    if TEP_RUST_ENV.is_file():
+        return doc_env(TEP_RUST_ENV)
+    return {k: v for k, v in doc_env(TEP_ENV_TT).items() if k in KHOA_RUST_ENV}
+
+
 def ghi_env_rust(gt):
-    ghi_tep(TEP_RUST_ENV, DAU_RUST_ENV + ''.join(f'{k}={gt[k]}\n' for k in KHOA_RUST_ENV))
+    """Ghi rust.env (một lần đổi tên): các khóa KHOA_RUST_ENV theo gt; dòng khác đã có trong file (người thêm tay) giữ nguyên."""
+    them = [(k, v) for k, v in doc_env(TEP_RUST_ENV).items() if k not in KHOA_RUST_ENV]
+    ghi_tep(TEP_RUST_ENV, DAU_RUST_ENV + ''.join(f'{k}={v}\n' for k, v in [*((k, gt[k]) for k in KHOA_RUST_ENV), *them]))
 
 
 def _nhap_mot_tep(p):
@@ -822,11 +831,7 @@ def chuan_bi_rust(in_ra=print):
         in_ra(f'rust: chuyển nhị phân phủ phân loại sang bố cục mới — bản {ten}')
     if os.path.islink(cu_tep) or not os.path.lexists(cu_tep):
         _dat_lien_ket(cu_tep, f'{HIEN_TAI}/banin-phu-phan-loai')
-    if TEP_RUST_ENV.is_file():
-        cu = doc_env(TEP_RUST_ENV)
-    else:
-        cu = {k: v for k, v in doc_env(TEP_ENV_TT).items() if k in KHOA_RUST_ENV}
-    ghi_env_rust(env_rust(cu))
+    ghi_env_rust(env_rust(cong_tac_cu()))
 
 
 def doi_ban(ten):
@@ -902,11 +907,12 @@ def thu_cua(f, ma=APP):
         env = {**doc_env(TEP_ENV_TT), 'BANIN_CUA_TUYEN': str(tuyen), 'TZ': 'Asia/Ho_Chi_Minh', 'HOME': '/var/lib/banin'}
         lenh = [str(f), '--dia-chi', '127.0.0.1', '--cong', str(cong), '--python', f'http://127.0.0.1:{CONG_API}']
         if _la_root():
-            lenh = ['runuser', '-u', 'banin', '--', 'env', *(f'{k}={v}' for k, v in env.items()), *lenh]
+            # biến (trung_tam.env có khóa) qua môi trường — runuser giữ, như banin-quan-tri / alembic trong cap_nhat.sh — không qua dòng
+            # lệnh: /proc/<pid>/cmdline của runuser người dùng nào trên máy cũng đọc được suốt lúc chạy thử
+            lenh = ['runuser', '-u', 'banin', '--', *lenh]
         nhat_ky = tm / 'nhat_ky.txt'          # ra file, không ra ống: ống đầy thì cửa đứng
         with open(nhat_ky, 'wb') as nk:
-            p = subprocess.Popen(lenh, cwd=ma, stdout=nk, stderr=nk, start_new_session=True,
-                                 env=None if _la_root() else {**os.environ, **env})
+            p = subprocess.Popen(lenh, cwd=ma, stdout=nk, stderr=nk, start_new_session=True, env={**os.environ, **env})
         try:
             if not cho_suc_khoe(cong, 15):
                 return False, f'không trả lời /api/v1/suc-khoe ở cổng {cong} sau 15 giây'
@@ -1099,10 +1105,15 @@ def bat_cua(in_ra=print):
         subprocess.run(['systemctl', 'disable', '-q', '--now', 'banin-cua'])
         raise SystemExit(f'Cửa không trả lời /api/v1/suc-khoe ở cổng {CONG_CUA} sau 20 giây — đã tắt lại, Caddy chưa đổi '
                          '(journalctl -u banin-cua -n 50)')
-    txt = CADDYFILE.read_text(encoding='utf-8')
-    moi = caddy_bat_cua(txt)
-    if moi != txt:
-        ghi_caddy(moi)
+    try:
+        txt = CADDYFILE.read_text(encoding='utf-8')
+        moi = caddy_bat_cua(txt)
+        if moi != txt:
+            ghi_caddy(moi)
+    except BaseException:
+        # Caddy chưa trỏ vào cửa: tắt lại, không để banin-cua bật mà không ai dùng (cai_dat.sh thấy enabled thì thử bật lại mỗi lần)
+        subprocess.run(['systemctl', 'disable', '-q', '--now', 'banin-cua'])
+        raise
     in_ra(f'Cửa Rust đang chạy ({CONG_CUA}), Caddy gửi vào cửa (cửa chết thì tự về Python {CONG_API}); công tắc tuyến: {TEP_CUA_TUYEN}')
 
 
@@ -1137,7 +1148,7 @@ def doi_phan(phan, bat, gia_tri=None, bat_chap_viec=False, ma=APP, in_ra=print):
     else:
         gt = '0' if phan == 'phu' else ''
     kiem_viec(dich_vu, bat_chap_viec)
-    env = env_rust(doc_env(TEP_RUST_ENV))
+    env = env_rust(cong_tac_cu())
     env[bien] = gt
     ghi_env_rust(env)
     in_ra(f'{bien}={gt}  ({TEP_RUST_ENV})')
@@ -1149,7 +1160,7 @@ def lui_rust(bat_chap_viec=False, in_ra=print):
     ht, truoc = _doc_lien_ket(RUST_GOC / HIEN_TAI), _doc_lien_ket(RUST_GOC / TRUOC)
     if not truoc or not (RUST_GOC / truoc).is_dir():
         raise SystemExit('rust lui: không có bản trước')
-    env = doc_env(TEP_RUST_ENV)
+    env = cong_tac_cu()
     dich_vu = ['banin-api', 'banin-tho'] if env.get('BANIN_LOI_RUST') or env.get('BANIN_DON_RUST') else []
     if _hoat_dong('banin-cua'):
         dich_vu.append('banin-cua')
