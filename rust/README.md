@@ -82,7 +82,7 @@ Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn b
 
 Sửa thẳng XML trong gói zip, không nạp cả bảng tính: quét các dòng, chỉ viết lại dòng có quy chủ / hồ sơ; phần khác của sheet và mọi phần khác của gói chép nguyên từng byte (sheet không đổi không phải nén lại). Nhờ vậy nhanh và không mất những thứ openpyxl bỏ khi ghi lại (chữ nhiều định dạng ở ô không sửa, giá trị công thức đã tính, phần mở rộng của Excel).
 
-Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các thứ vừa nêu còn lại; `docProps` không bị ghi lại; ô ngày ngoài giới hạn giữ số gốc thay vì thành `#VALUE!`. Chỗ nào không chắc trùng openpyxl thì báo lỗi, thoát mã 1, để `phan_loai_sheet._phu` lùi về Python: dòng phải sửa có ô gộp, mã / ô quy chủ là số có thể là ngày mà giá trị mới trùng, công thức dùng chung, hàng hay ô không đúng thứ tự, XML không phải UTF-8, tab quy chủ cũ có phần phụ, mã thửa rỗng.
+Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các thứ vừa nêu còn lại; `docProps` không bị ghi lại; ô ngày ngoài giới hạn giữ số gốc thay vì thành `#VALUE!`. Chỗ nào không chắc trùng openpyxl thì báo lỗi, thoát mã 1, để `phan_loai_sheet._phu` lùi về Python: dòng phải sửa có ô gộp, mã / ô quy chủ là số có thể là ngày mà giá trị mới trùng, công thức dùng chung, hàng hay ô không đúng thứ tự, XML không phải UTF-8, tab quy chủ cũ có phần phụ, mã thửa rỗng; gói mà openpyxl đọc theo cách khác (workbook / sharedStrings trong `[Content_Types].xml` khác quan hệ, styles không ở `xl/styles.xml`, file .xlsm / .xltx, phần tử lạ trong `<sheets>` hay `<cellXfs>`, `r:id` không thuộc không gian tên quan hệ, sheet trỏ phần không có, chỉ số phông / nền ngoài bảng); hai mã quy chủ trùng nhau sau chuẩn hóa, số nguyên vượt 64 bit trong quy chủ. Còn hai chỗ khác: `<col>` hỏng (max < min) giữ nguyên, openpyxl sửa lại khi ghi; file không có `<calcPr>` hay có `fullCalcOnLoad="0"` vẫn được đặt tính lại khi mở (giá trị công thức cũ còn trong file, openpyxl thì bỏ hết giá trị đó).
 
 ## Cửa máy chủ: `crates/may_chu`
 
@@ -94,10 +94,10 @@ Cấu hình lấy từ các biến `TRUNG_TAM_*` như bản Python (biến môi 
 
 | Biến | Nghĩa |
 |---|---|
-| `BANIN_CUA_TUYEN` | File công tắc từng tuyến, đọc lại trong một giây sau khi sửa, không khởi động lại. Mỗi dòng `[python \| so \| rust] <tuyến>`, ví dụ `GET /api/v1/toi` (tuyến này về Python), `so *` (Python trả lời, Rust chạy kèm rồi ghi chỗ lệch), `rust GET /api/v1/dia-ban/{id}/viec`; `*` là mọi tuyến, dòng đích danh thắng. Không đặt: mọi tuyến Rust chạy. Đặt mà không đọc được file: **mọi tuyến về Python** |
+| `BANIN_CUA_TUYEN` | File công tắc từng tuyến (UTF-8, có BOM cũng được), đọc lại trong một giây sau khi sửa, không khởi động lại. Mỗi dòng `[python \| so \| rust] <tuyến>`, ví dụ `GET /api/v1/toi` (tuyến này về Python), `so *` (Python trả lời, Rust chạy kèm rồi ghi chỗ lệch; trả lời quá 16 MB thì chuyển nguyên, không so), `rust GET /api/v1/dia-ban/{id}/viec`; `*` là mọi tuyến, dòng đích danh thắng. Không đặt: mọi tuyến Rust chạy. Đặt mà không đọc được file: **mọi tuyến về Python** |
 | `BANIN_CUA_TAT` | Dòng công tắc cố định, phân cách dấu phẩy |
 | `BANIN_CUA_SO_KET_NOI` | Số kết nối PostgreSQL (mặc định 5) |
-| `BANIN_CUA_HAN_GIAY` | Chờ Python trả lời tối đa (mặc định 600 giây; luồng đã mở thì không giới hạn) |
+| `BANIN_CUA_HAN_GIAY` | Chờ Python trả lời tối đa, tính từ khúc thân yêu cầu cuối cùng nhận được — tải tệp lớn trên mạng chậm không bị cắt (mặc định 600 giây; luồng đã mở thì không giới hạn) |
 | `BANIN_CUA_MUI_GIO` | Múi giờ của phiên CSDL (mặc định: theo `log_timezone` của máy chủ CSDL) |
 
 **Cách làm**
