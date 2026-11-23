@@ -182,7 +182,7 @@ def _chan(ca, da_luu):
     tep = ca.get('tep') or {}
 
     def load_values(path, log=None):
-        t = tep[str(path)]
+        t = next(v for k, v in tep.items() if Path(k) == Path(path))      # Windows: str(Path('vao/x')) là 'vao\x'
         if 'loi' in t:
             raise RuntimeError(t['loi'])
         if 'thoat' in t:
@@ -338,9 +338,19 @@ def chay_tach(ca):
         shutil.rmtree(tam, ignore_errors=True)
 
 
+def _posix(kq):
+    """Đường dẫn in ra / ghi nhật ký về dạng POSIX như ca (bản Rust nhận đường dẫn POSIX — cua.rs), để so được trên Windows."""
+    if os.sep == '/':
+        return kq
+    s = json.dumps(kq, ensure_ascii=False)
+    for thu_muc in ('ra', 'vao'):                      # thư mục ca dùng (sinh_ca.py); không đụng dấu '\' trong dữ liệu
+        s = s.replace(thu_muc + json.dumps(os.sep)[1:-1], thu_muc + '/')
+    return json.loads(s)
+
+
 def goi(ca):
     if ca['lenh'] == 'phan_loai':
-        return chay_phan_loai(ca)
+        return _posix(chay_phan_loai(ca))
     if ca['lenh'] == 'tach':
-        return chay_tach(ca)
+        return _posix(chay_tach(ca))
     raise ValueError(ca['lenh'])

@@ -71,9 +71,14 @@ pub fn export_land_sheet(df: &Bang, ten: &str, dm: &DanhMuc) -> Result<Trang, Th
         out.chen(2, COL_TDP, c);
     }
     if let Some(i) = out.vi_tri("Có chủ") {
+        // Cột số (int64 / float64 — cột "Có chủ" có sẵn trong file nguồn, đi theo dòng UBND): map tra chỉ mục bool nên mọi ô ra nan
+        let cot_so = out.cot.get(i).is_some_and(|c| matches!(c.kieu, Kieu::I64 | Kieu::F64));
         let gt: Vec<P> = (0..n)
             .map(|r| {
-                // map({True: …, False: …}): khóa so bằng == của Python (1 và 1.0 cũng là True); khác → nan
+                // map({True: …, False: …}) trên cột object: khóa so bằng == của Python (1 và 1.0 cũng là True); khác → nan
+                if cot_so {
+                    return P::Nan;
+                }
                 let so = match out.gia(r, "Có chủ").py() {
                     P::Dung(b) => Some(f64::from(u8::from(b))),
                     P::Nguyen(n) => Some(n as f64),
