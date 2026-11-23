@@ -267,8 +267,9 @@ impl Than {
         }
     }
 
-    /// dict[str, str] giữ thứ tự khóa (khóa lặp: giá trị sau, chỗ của lần đầu). Giá trị không phải chữ là lỗi lồng (loc = (ten, khóa)) → nhường.
-    pub fn tu_dien_chu(&mut self, ten: &'static str) -> Co<Vec<(String, String)>> {
+    /// dict[str, str] giữ thứ tự khóa (khóa lặp: giá trị sau, chỗ của lần đầu); `it_nhat` = Field(min_length) — ít hơn thì lỗi của trường.
+    /// Giá trị không phải chữ → lỗi lồng (nhường).
+    pub fn tu_dien_chu(&mut self, ten: &'static str, it_nhat: usize) -> Co<Vec<(String, String)>> {
         match self.tho(ten) {
             None => Co::Thieu,
             Some((b'n', _)) => Co::Rong,
@@ -276,18 +277,19 @@ impl Than {
                 let cap = serde_json::from_str::<CapCoThuTu>(v.get()).ok().and_then(|c| {
                     let mut ra: Vec<(String, String)> = Vec::with_capacity(c.0.len());
                     for (k, v) in c.0 {
-                        let s = Self::chuoi(&v)?;
+                        let gt = Self::chuoi(&v).filter(|_| v.get().trim_start().starts_with('"'))?;
                         if k.contains('\0') {
                             return None;
                         }
                         match ra.iter_mut().find(|x| x.0 == k) {
-                            Some(x) => x.1 = s,
-                            None => ra.push((k, s)),
+                            Some(x) => x.1 = gt,
+                            None => ra.push((k, gt)),
                         }
                     }
                     Some(ra)
                 });
                 match cap {
+                    Some(ra) if ra.len() < it_nhat => self.sai_co(ten),
                     Some(ra) => Co::Gt(ra),
                     None => self.nhuong("từ điển có giá trị không phải chữ"),
                 }
@@ -316,6 +318,47 @@ impl Than {
     pub fn kiem_dai<T>(&mut self, ten: &'static str, ds: &[T], it: usize, nhieu: usize) {
         if ds.len() < it || ds.len() > nhieu {
             self.sai(ten);
+        }
+    }
+
+    /// `dict` (giá trị tự do): chữ JSON nguyên văn của đối tượng. Không phải đối tượng → dict_type; có NUL / khóa `_sa…` → nhường.
+    pub fn tu_dien_tho(&mut self, ten: &'static str) -> Co<String> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((b'{', v)) if v.get().contains("\\u0000") || crate::csdl::co_chu_sa(v.get()) => self.nhuong("dict có NUL hay khóa _sa"),
+            Some((b'{', v)) => Co::Gt(v.get().to_string()),
+            Some(_) => self.sai_co(ten),
+        }
+    }
+
+    /// Mô hình con có các trường `str | None` theo mẫu `mau` (TepDon, …): → giá trị từng trường theo thứ tự `cac`. Không phải đối tượng →
+    /// lỗi của trường; trường con sai → lỗi lồng (nhường).
+    pub fn mo_hinh_chu(&mut self, ten: &'static str, cac: &[&str], mau: &LazyLock<Option<Regex>>) -> Co<Vec<Option<String>>> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((b'{', v)) => {
+                let Some(m) = mau.as_ref() else {
+                    return self.nhuong("mẫu regex không dịch được");
+                };
+                let ra = serde_json::from_str::<CapCoThuTu>(v.get()).ok().and_then(|c| {
+                    cac.iter()
+                        .map(|k| match c.0.iter().rev().find(|(x, _)| x == k) {
+                            None => Some(None),
+                            Some((_, v)) if v.get().trim() == "null" => Some(None),
+                            Some((_, v)) => Self::chuoi(v)
+                                .filter(|s| v.get().trim_start().starts_with('"') && m.is_match(s))
+                                .map(Some),
+                        })
+                        .collect::<Option<Vec<_>>>()
+                });
+                match ra {
+                    Some(ra) => Co::Gt(ra),
+                    None => self.nhuong("trường con sai: lỗi lồng của pydantic"),
+                }
+            }
+            Some(_) => self.sai_co(ten),
         }
     }
 
@@ -571,5 +614,45 @@ mod test {
         };
         assert_eq!(z, "chữ");
         assert_eq!(loi(t.xong()).unwrap()["truong"], serde_json::json!(["x2", "z"]));
+    }
+
+    #[test]
+    fn tu_dien_va_mo_hinh_con() {
+        mau!(SHA, r"^[0-9a-f]{2}$");
+        let mut t = doc(r#"{"a": {"x": "1", "y": "2", "x": "3"}, "b": {}, "c": [], "d": {"k": 5}, "e": {"don": "ab", "cccd": null, "x": 1}, "f": {"a": 1.0}}"#)
+            .unwrap();
+        let a = t.tu_dien_chu("a", 1);
+        assert_eq!(t.bat_buoc("a", a), vec![("x".into(), "3".into()), ("y".into(), "2".into())]);
+        let b = t.tu_dien_chu("b", 1);
+        t.bat_buoc("b", b);
+        let c = t.tu_dien_chu("c", 0);
+        t.bat_buoc("c", c);
+        let e = t.mo_hinh_chu("e", &["don", "cccd", "sau"], &SHA);
+        assert_eq!(t.bat_buoc("e", e), vec![Some("ab".into()), None, None]);
+        let f = t.tu_dien_tho("f");
+        assert_eq!(t.bat_buoc("f", f), r#"{"a": 1.0}"#);
+        assert_eq!(
+            loi(t.xong()),
+            Some(serde_json::json!({"loi": "Dữ liệu gửi lên thiếu hoặc sai kiểu: b, c", "ma": "du_lieu_sai", "truong": ["b", "c"]}))
+        );
+        for (than, ten) in [
+            (r#"{"d": {"k": 5}}"#, "d"),
+            (r#"{"e": {"don": "AB"}}"#, "e"),
+            (r#"{"g": {"_sa": 1}}"#, "g"),
+        ] {
+            let mut t = doc(than).unwrap();
+            match ten {
+                "d" => {
+                    let _ = t.tu_dien_chu("d", 0);
+                }
+                "e" => {
+                    let _ = t.mo_hinh_chu("e", &["don"], &SHA);
+                }
+                _ => {
+                    let _ = t.tu_dien_tho("g");
+                }
+            }
+            assert_eq!(loi(t.xong()), Some("nhuong".into()), "{ten}");
+        }
     }
 }
