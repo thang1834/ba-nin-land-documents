@@ -188,6 +188,28 @@ def test_goc_tu_do_anh_khong_giai_duoc(m):
     assert AR.goc_tu_do(b'khong phai jpeg', 'GT', CG.goc_tu_do, m=m, che_do='1') is None
 
 
+@pytest.mark.parametrize('w, h', [(2000, 1), (1, 2000), (2, 2000)])
+def test_goc_tu_do_dai_hep_nhuong_python(m, w, h):
+    """Kiểm chéo 23/11/2026: ảnh dải hẹp — bản Python ném (cv2.resize ra cạnh 0); bản Rust trước đó PanicException (BaseException, lọt
+    qua `except Exception`) hay lặp không dừng. Nay KhongChac → bản Python, lỗi của nó như cũ."""
+    img = np.random.default_rng(3).integers(0, 255, (h, w, 3)).astype(np.uint8)
+    jpeg = cv2.imencode('.jpg', img)[1].tobytes()
+    with pytest.raises(m.KhongChac):
+        m.anh_goc_tu_do(img.tobytes(), w, h, True)
+    with pytest.raises(cv2.error):
+        AR.goc_tu_do(jpeg, 'GT', CG.goc_tu_do, m=m, che_do='1')
+
+
+def test_nan_goc_la_nhuong_python(m):
+    """Góc NaN / vô cực / ngoài ảnh (máy chủ chỉ nắn theo góc nan.kiem_goc đã kiểm): trước đó panic hay cấp phát hàng tỉ tỉ byte làm dừng
+    cả tiến trình; nay KhongChac."""
+    im = np.zeros((40, 60, 3), np.uint8)
+    for g in ([[float('nan'), 0], [1, 0], [1, 1], [0, 1]], [[float('inf'), 0], [1, 0], [1, 1], [0, 1]],
+              [[0, 0], [1e6, 0], [1e6, 1e6], [0, 1e6]], [[-0.5, 0], [1, 0], [1, 1], [0, 1]]):
+        with pytest.raises(m.KhongChac):
+            m.anh_nan(im.tobytes(), 60, 40, g)
+
+
 def test_xoay_the_lam_ro_trung_ban_python(m):
     the = _the()
     for k, do in ((None, 0), (cv2.ROTATE_180, 180), (cv2.ROTATE_90_CLOCKWISE, 270)):

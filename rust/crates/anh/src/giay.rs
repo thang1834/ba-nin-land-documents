@@ -404,8 +404,21 @@ fn kiem_goc(goc: &Tu) -> Option<Tu> {
     (crate::da_giac::dien_tich(&d) >= 0.05).then_some(d)
 }
 
-/// `goc_tu_do`: góc 0–1 theo ảnh, None khi không chắc.
+/// Ảnh dải hẹp mà bản Python thu về một cạnh 0 điểm ảnh — `cv2.resize` báo lỗi nên `goc_tu_do` của Python ném (GT: `cccd._goc_the`
+/// thu về 900 px cắt phần lẻ; GCN: `tim_gcn` thu về `GCN_PX` làm tròn): bản Rust không tự trả lời (ảnh rộng 0 làm vòng lặp không dừng /
+/// đọc ngoài mảng).
+pub fn goc_tu_do_nhuong(img: &M8, gt: bool) -> bool {
+    let (px, w, h) = (if gt { 900.0 } else { GCN_PX }, img.w as f64, img.h as f64);
+    let k = (px / w.max(h)).min(1.0);
+    let ve_0 = |v: f64| if gt { v < 1.0 } else { tron(v) == 0 };
+    k < 1.0 && (ve_0(w * k) || ve_0(h * k))
+}
+
+/// `goc_tu_do`: góc 0–1 theo ảnh, None khi không chắc (gồm ảnh `goc_tu_do_nhuong` — cầu Python nhường bản Python trước khi gọi).
 pub fn goc_tu_do(img: &M8, gt: bool) -> Option<Tu> {
+    if goc_tu_do_nhuong(img, gt) {
+        return None;
+    }
     let (w, h) = (img.w as f64, img.h as f64);
     let (q, toi_da) = if gt {
         if (w.max(h) / w.min(h) / TY_LE_THE - 1.0).abs() < 0.04 {
