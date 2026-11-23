@@ -5,11 +5,18 @@ use loi::{Kq, Loi};
 use crate::khong_chac;
 use crate::xml::{Nut, The};
 
+/// Số cột gộp nhiều nhất (Word: 63 cột): `row.cells` lặp ô theo số này, số bậy trong file là hết bộ nhớ.
+const GOP_TOI_DA: usize = 1000;
+
 /// Số nguyên ở w:val của thẻ con (`int()` của python-docx); không có → `md`.
 fn so_o(cha: Option<&The>, ten: &str, md: usize) -> Kq<usize> {
     match cha.and_then(|t| t.con_dau(ten)) {
         None => Ok(md),
-        Some(t) => t.lay("w:val").and_then(|v| v.parse().ok()).ok_or(Loi::KhongChac("số ô gộp lạ")),
+        Some(t) => t
+            .lay("w:val")
+            .and_then(|v| v.parse().ok())
+            .filter(|n| *n <= GOP_TOI_DA)
+            .ok_or(Loi::KhongChac("số ô gộp lạ")),
     }
 }
 
@@ -136,5 +143,9 @@ mod tests {
         );
         let la = xml::doc(b"<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr></w:tc></w:tr></w:tbl>").unwrap();
         assert!(cac_o(&la).is_err());
+        for n in ["1001", "4000000000", "18446744073709551615"] {
+            let la = format!("<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val=\"{n}\"/></w:tcPr></w:tc></w:tr></w:tbl>");
+            assert!(cac_o(&xml::doc(la.as_bytes()).unwrap()).is_err());
+        }
     }
 }
