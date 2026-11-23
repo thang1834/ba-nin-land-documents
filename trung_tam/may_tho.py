@@ -23,7 +23,6 @@ import re
 import secrets
 import shutil
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -973,7 +972,8 @@ def dung_vung_buoc_0(phien, kho, goc, dia_ban, ts):
 def chay_buoc_0(goc, ma_dia_ban, doi_so):
     """Chạy scripts/0_kiem_tra.py trên vùng tạm → (mã thoát, toàn bộ chữ script in ra) — như bo_chay.chay_buoc_5."""
     cfg, _, _ = SS.loi()
-    lenh = [sys.executable, '-X', 'utf8', str(bo_chay.GOC_DU_AN / 'scripts' / '0_kiem_tra.py'), *doi_so]
+    import lenh_rust
+    lenh = lenh_rust.lenh(bo_chay.GOC_DU_AN / 'scripts' / '0_kiem_tra.py', doi_so)
     env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local'}
     try:
         p = subprocess.run(lenh, env=env, cwd=str(bo_chay.GOC_DU_AN), capture_output=True, text=True, encoding='utf-8', errors='replace',

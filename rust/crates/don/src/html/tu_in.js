@@ -1,0 +1,1 @@
+window.addEventListener('load', function () { setTimeout(function () { window.focus(); window.print(); }, 150); });

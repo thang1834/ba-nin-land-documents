@@ -17,6 +17,8 @@ from pathlib import Path
 
 from core import paths
 
+import lenh_rust
+
 LOG_DIR = paths.config.HE_THONG_LOG_UI       # log giao diện dùng chung mọi địa bàn (data/_he_thong/log_giao_dien)
 
 
@@ -72,7 +74,7 @@ class JobRunner:
             bat_dau = datetime.now()
             log_file = self.log_dir / f'{bat_dau.strftime("%Y%m%d_%H%M%S")}_{Path(script).stem}.log'
             env = {**os.environ, 'PYTHONUNBUFFERED': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1', **(extra_env or {})}
-            cmd = [self.python, '-X', 'utf8', str(paths.SCRIPTS / script), *[str(a) for a in args]]
+            cmd = lenh_rust.lenh(paths.SCRIPTS / script, [str(a) for a in args], self.python)
             flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
             try:
                 self.log_dir.mkdir(parents=True, exist_ok=True)
