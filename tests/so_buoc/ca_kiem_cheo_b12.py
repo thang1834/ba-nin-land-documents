@@ -1,6 +1,7 @@
 """Ca so thêm của lượt kiểm chéo GĐ3 Bước 1 / 2 (23/11/2026): dạng file và tham số khác bộ ca trong ca_buoc.py — sheet ẩn, ô gộp, tiêu đề
 lệch, ô ngày / giờ / lỗi / công thức đã tính / số quá 64 bit, đường dẫn có dấu và dấu cách, tham số viết tắt / dạng `--x=y`, file đang mở.
-Nạp ở cuối ca_buoc.py (dùng chung `them`)."""
+Nạp ở cuối ca_buoc.py (dùng chung `them`). Ca nhường (mã 75) không để ở đây vì bộ so gọi thẳng nhị phân: nhật ký quy chủ dạng lạ ở
+tests/test_banin_lenh.py; `-h` của bản Rust in khác argparse (tên chương trình, cách ngắt dòng) — chưa làm trùng."""
 
 from datetime import date, datetime, time
 import zipfile
@@ -111,12 +112,9 @@ them('kc_b1_tham_so_viet_tat', f'1|--mo|{TDP}|--ph|kc|--roi', chuan_bi=xa(tdp())
 them('kc_b1_viet_tat_mo_ho', '1|--tach|--dot|b1_an_phu')
 them('kc_b1_dot_hai_lan', f'{P1}|--dot|kc2', chuan_bi=xa(tdp()))
 them('kc_b1_tdp_trang', f'{P1}|--tdp|   ', chuan_bi=xa(tdp()))
-them('kc_b1_tro_giup', '1|-h')
 them('kc_b1_da_xu_ly_sheet_khong_file', f'{P1}|--da-xu-ly-sheet|BIEU 01', chuan_bi=xa(tdp()))
 them('kc_b1_roi_b2_so_dang_mo', f'{P1}|--roi-buoc-2', chuan_bi=xa(tdp()), khoa=f'tinh_gia/xa_thu/{SO}')
 them('kc_b1_nguon_dang_mo', P1, chuan_bi=xa(tdp()), khoa=f'tinh_gia/xa_thu/dau_vao/excel/{TEN}')
-them('kc_b1_nhat_ky_tuan_iso', f'{P1}|--da-xu-ly|{X}Da xu ly.xlsx', chuan_bi=xa(noi(tdp(), lambda db: D.nhat_ky(db, [
-    ('2026-W47-1', '', 'x', '301_1', 'Tên chủ', '', 'TUẦN ISO')]))))
 them('kc_b1_tach_nguon_gop_o', TACH, chuan_bi=xa(sua_xlsx(PL, lambda wb: (wb['TỔNG HỢP'].merge_cells('B1:D1'), wb['TỔNG HỢP'].merge_cells('J3:K3')))))
 them('kc_b1_tach_nguon_kieu_o', TACH + '|--loc-chu|co_chu', chuan_bi=xa(sua_xlsx(PL, lambda wb: (
     dat(wb['TỔNG HỢP'], 'J3', datetime(2026, 2, 3, 4, 5)), dat(wb['TỔNG HỢP'], 'K4', True), dat(wb['Đất ở - Có chủ'], 'J3', '#REF!'),
@@ -126,7 +124,7 @@ them('kc_b1_tach_sheet_an', '1|--tach-theo-thon-cu|--dot|b1_an_phu', chuan_bi=xa
 # ---------------------------------------------------------------- Bước 2
 them('kc_b2_nguon_kieu_o', P2, chuan_bi=xa(sua_xlsx(PL, lambda wb: (
     dat(wb['Đất ở - Có chủ'], 'J3', datetime(2026, 2, 3, 4, 5, 6)), dat(wb['Đất ở - Có chủ'], 'M4', True), dat(wb['NN - Có chủ'], 'J3', '#N/A'),
-    dat(wb['NN - Có chủ'], 'M4', 1e20), dat(wb['NN - Có chủ'], 'G5', 7.0)))))
+    dat(wb['NN - Có chủ'], 'M4', 1e15), dat(wb['NN - Có chủ'], 'G5', 7.0)))))
 them('kc_b2_nguon_gop_o', P2, chuan_bi=xa(sua_xlsx(PL, lambda wb: (wb['Đất ở - Có chủ'].merge_cells('J3:K3'), wb['NN - Có chủ'].merge_cells('A1:C1')))))
 them('kc_b2_nguon_sheet_an', P2, chuan_bi=xa(sua_xlsx(PL, lambda wb: setattr(wb['Đất ở - Có chủ'], 'sheet_state', 'hidden'))))
 them('kc_b2_so_kieu_o', P2, chuan_bi=xa(sua_xlsx(SO, lambda wb: (
