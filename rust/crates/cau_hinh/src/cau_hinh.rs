@@ -656,7 +656,8 @@ pub const KHONG_LIBREOFFICE_ENV: &str = "BANIN_KHONG_LIBREOFFICE";
 
 /// `find_libreoffice`
 pub fn find_libreoffice() -> Option<PathBuf> {
-    if std::env::var_os(KHONG_LIBREOFFICE_ENV).is_some_and(|v| v == "1") {
+    // bộ so tests/so_buoc: như máy không cài LibreOffice (bản Python: chay_py.py thay config.find_libreoffice)
+    if std::env::var_os("BANIN_KHONG_LIBREOFFICE").is_some_and(|v| v == "1") {
         return None;
     }
     let cac = [

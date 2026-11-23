@@ -187,7 +187,7 @@ class BoSo:
                 ts = [thay(str(x)) for x in ts]
                 lenh = tao_lenh(buoc, ts, boc=khong_lo or bool(phu))
                 r = _goi(lenh, env)
-                if tao_lenh is lenh_rust and r.returncode == MA_NHUONG:      # như tấm đệm scripts/lenh_rust.py: chạy bản Python
+                if tao_lenh is lenh_rust and r.returncode == MA_NHUONG:      # như lớp bọc scripts/lenh_rust.py: chạy bản Python
                     nhuong += 1
                     r = _goi(lenh_py(buoc, ts, boc=khong_lo or bool(phu)), env)
                 ma.append(r.returncode)

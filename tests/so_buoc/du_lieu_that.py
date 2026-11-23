@@ -5,11 +5,14 @@ Chỉ in loại lệch + vị trí + số lượng, không in giá trị ô, tê
   python -X utf8 tests/so_buoc/du_lieu_that.py … --phien ddk_vu_xa                    # Bước 5 một phiên, không cập nhật sổ
   python -X utf8 tests/so_buoc/du_lieu_that.py … --lenh "1|--tach-theo-thon|--dot|phien_2026-10-28"
 
---cong-gd3: cổng GĐ3 — Bước 5 của 11 phiên Cẩm Lý (PHIEN_CAM_LY), từng phiên, --khong-cap-nhat-so. Thư mục --tam nên ngắn (hồ sơ LibreOffice
+--cong-gd3: cổng GĐ3 — Bước 5 của 11 phiên Cẩm Lý (PHIEN_CAM_LY), từng phiên, --khong-cap-nhat-so. --cong-buoc-1-2: Bước 1 (phân loại từ file
+TDP của phiên đã có + file đã xử lý của địa bàn, áp quy chủ, --roi-buoc-2 trên sổ thật; gộp hai file; tách theo thôn / thôn cũ, lọc chủ) và
+Bước 2 của mỗi phiên có PHAN_LOAI_DAT.xlsx (lenh_cong_b12). Thư mục --tam nên ngắn (hồ sơ LibreOffice
 nằm trong đó, đường dẫn dài quá 140 ký tự thì soffice dừng); --khong-lo: như máy không có LibreOffice (nhanh; Biểu 1 có công thức chưa tính
 thì không đọc được, hai bản cùng cảnh báo rồi chạy tiếp)."""
 
 import argparse
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -55,12 +58,43 @@ def lenh_cong_gd3(dia_ban, phien=PHIEN_CAM_LY):
                        dia_ban=dia_ban) for p in phien]
 
 
+def lenh_cong_b12(data, dia_ban):
+    """Bước 1 + 2 trên địa bàn thật: file vào lấy từ phan_loai.json của phiên đã có (tên file trong dau_vao/excel) và dia_ban.json (da_lam)."""
+    db = Path(data) / Path(*dia_ban.split('/'))
+    ex = db / 'dau_vao' / 'excel'
+    phien = sorted(p.parent.parent.name for p in (db / 'dot').glob('*/phan_loai/PHAN_LOAI_DAT.xlsx'))
+    tdp_vao, tdp = [], ''
+    for p in phien:
+        nk = db / 'dot' / p / 'phan_loai' / 'phan_loai.json'
+        if nk.is_file():
+            d = json.loads(nk.read_text(encoding='utf-8'))
+            tdp = tdp or d.get('tdp') or ''
+            tdp_vao += [Path(str(x['file'])).name for x in d.get('doc_file', []) if x.get('file') and (ex / Path(str(x['file'])).name).is_file()]
+    tdp_vao = list(dict.fromkeys(tdp_vao))
+    da_lam = json.loads((db / 'dia_ban.json').read_text(encoding='utf-8')).get('da_lam') or {}
+    dxl = ['--da-xu-ly', f'{{db}}/dau_vao/excel/{da_lam["file"]}', '--da-xu-ly-sheet', da_lam.get('sheet', 'BIEU 01')] if da_lam.get('file') else []
+    ds = []
+    if tdp_vao:
+        moi = f'{{db}}/dau_vao/excel/{tdp_vao[0]}'
+        cu = f'{{db}}/dau_vao/excel/{tdp_vao[1] if len(tdp_vao) > 1 else tdp_vao[0]}'
+        ds += [('b1_phan_loai_roi_b2', [('1', ['--moi', moi, *dxl, '--dot', 'gd3_b1', '--tdp', tdp, '--roi-buoc-2'])]),
+               ('b1_gop_hai_file', [('1', ['--moi', moi, '--cu', cu, '--dot', 'gd3_b1_gop', '--tdp', tdp, '--out-dir', '{goc}/ra', '--log-dir', '{goc}/log'])])]
+    for p in phien:
+        ds += [(f'b1_tach_thon {p}', [('1', ['--tach-theo-thon', '--dot', p])]),
+               (f'b1_tach_thon_cu {p}', [('1', ['--tach-theo-thon-cu', '--dot', p])]),
+               (f'b1_tach_thon_co_chu {p}', [('1', ['--tach-theo-thon', '--dot', p, '--loc-chu', 'co_chu'])]),
+               (f'b1_tach_thon_cu_can_quy_chu {p}', [('1', ['--tach-theo-thon-cu', '--dot', p, '--loc-chu', 'can_quy_chu'])]),
+               (f'b2 {p}', [('2', ['--input', f'{{db}}/dot/{p}/phan_loai/PHAN_LOAI_DAT.xlsx', '--dia-ban', dia_ban])])]
+    return [ca_buoc.Ca(ten, lenh, dia_ban=dia_ban) for ten, lenh in ds]
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description='So hai bản trên bản sao của một địa bàn thật (không in giá trị)')
     p.add_argument('--data', required=True, help='thư mục data/ nguồn (chỉ đọc)')
     p.add_argument('--dia-ban', required=True, help='tinh/xa')
     p.add_argument('--tam', required=True, help='thư mục tạm chứa bản chép (xóa khi xong)')
     p.add_argument('--cong-gd3', action='store_true', help='Bước 5 của 11 phiên Cẩm Lý')
+    p.add_argument('--cong-buoc-1-2', action='store_true', help='Bước 1 (phân loại, gộp, tách theo thôn / thôn cũ) và Bước 2 trên địa bàn')
     p.add_argument('--phien', nargs='*', default=[], help='Bước 5 của các phiên này')
     p.add_argument('--lenh', nargs='*', default=[], help='lệnh khác, dạng "buoc|tham số|…" (buoc: 1, 2, 5, ngay)')
     p.add_argument('--b', choices=('rust', 'python'), default='rust')
@@ -69,10 +103,10 @@ def main(argv=None):
     p.add_argument('--noi-loi', action='store_true')
     a = p.parse_args(argv)
     phien = [*(PHIEN_CAM_LY if a.cong_gd3 else ()), *a.phien]
-    ds = lenh_cong_gd3(a.dia_ban, phien)
+    ds = lenh_cong_gd3(a.dia_ban, phien) + (lenh_cong_b12(a.data, a.dia_ban) if a.cong_buoc_1_2 else [])
     ds += [ca_buoc.Ca(f'lệnh {i}', [(x.split('|')[0], x.split('|')[1:])], dia_ban=a.dia_ban) for i, x in enumerate(a.lenh, 1)]
     if not ds:
-        p.error('cần --cong-gd3, --phien hoặc --lenh')
+        p.error('cần --cong-gd3, --cong-buoc-1-2, --phien hoặc --lenh')
     Path(a.tam).mkdir(parents=True, exist_ok=True)
     hong, o = [], 0
     with S.BoSo(tam=a.tam, dung=lambda d: print(f'Chép {chep(a.data, a.dia_ban, d, a.pdf, None if a.lenh else phien)} file', flush=True)) as bo:

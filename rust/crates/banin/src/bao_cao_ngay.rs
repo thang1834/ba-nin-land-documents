@@ -2,7 +2,7 @@
 //! liệu trên máy (`NguonMay`), cầu file xlsx ↔ mô hình (`bang_xlsx`), `chay` (tường thuật, mã thoát), `bao_cao_ngay.json`, tính thử bằng
 //! LibreOffice (chương trình ngoài, như bản Python).
 //!
-//! Nhường bản Python (mã [`MA_NHUONG`], đã hoàn tác file vừa ghi): `--lich` / `--cai-lich` / `--go-lich` (Task Scheduler, log lịch), mọi
+//! Nhường bản Python (mã [`nhuong::MA_NHUONG`], đã hoàn tác file vừa ghi): `--lich` / `--cai-lich` / `--go-lich` (Task Scheduler, log lịch), mọi
 //! `KhongChac` (đầu vào lạ, lệnh sửa không dịch được sang xlsx), lỗi mà bản Python báo bằng câu của thư viện (OSError khác
 //! PermissionError…). Chữ in ra gom tới cuối lượt rồi in một lần.
 
@@ -31,7 +31,7 @@ use serde_json::Value;
 use xlsx::{GiaTri, So};
 
 use crate::bang_xlsx;
-use crate::nhuong::{MA_NHUONG, SoGhi};
+use crate::nhuong::{self, SoGhi};
 use crate::so_theo_doi::la_quyen;
 use crate::tham_so::{DIA_BAN, GiaTri as Ts, Kieu, Lenh, mot};
 
@@ -793,7 +793,7 @@ fn chay_mot(c: &CauHinh, ng: &NguonMay, tinh: bool, in_ra: &mut dyn FnMut(&str),
 /// Lệnh con: `main()` của script (trừ lịch)
 pub fn chay(c: &mut CauHinh, g: &Ts) -> cau_hinh::Kq<u8> {
     if g.co("--lich") || g.co("--cai-lich") || g.co("--go-lich") {
-        return Ok(MA_NHUONG);
+        return nhuong::ket("bao-cao-ngay", nhuong::nhuong("lịch (Task Scheduler)"));
     }
     let dd = c.ap_dung_dia_ban(g.lay("--dia-ban"), None)?;
     let dia_ban = c.dia_ban.clone().unwrap_or_default();
@@ -822,9 +822,9 @@ pub fn chay(c: &mut CauHinh, g: &Ts) -> cau_hinh::Kq<u8> {
             in_ra(&format!("{ERR} {dia_ban}: {cau}"));
             1
         }
-        Err(LoiGhi::Loi(Loi::KhongChac(_))) => {
+        Err(LoiGhi::Loi(Loi::KhongChac(l))) => {
             ghi.hoan_tac();
-            return Ok(MA_NHUONG);
+            return nhuong::ket("bao-cao-ngay", nhuong::nhuong(l.to_string()));
         }
     };
     let mut o = io::stdout().lock();

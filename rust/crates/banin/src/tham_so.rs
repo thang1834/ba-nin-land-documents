@@ -197,9 +197,9 @@ impl Lenh {
             for v in &gt {
                 match &t.kieu {
                     Kieu::Chon(c) if !c.contains(&v.as_str()) => {
-                        // Python 3.13 (máy chạy giao diện): các lựa chọn in bằng repr
-                        let chon: Vec<String> = c.iter().map(|x| repr_chu(x)).collect();
-                        return Err(loi(format!("invalid choice: {} (choose from {})", repr_chu(v), chon.join(", "))));
+                        // argparse của Python 3.12 / 3.13 (máy chủ, máy quản trị): repr từng lựa chọn (3.14 đổi sang str)
+                        let cac: Vec<String> = c.iter().map(|x| repr_chu(x)).collect();
+                        return Err(loi(format!("invalid choice: {} (choose from {})", repr_chu(v), cac.join(", "))));
                     }
                     Kieu::SoNguyen if py::cat(v).parse::<i64>().is_err() => {
                         return Err(loi(format!("invalid int value: {}", repr_chu(v))));
