@@ -86,6 +86,7 @@ User=banin
 Group=banin
 WorkingDirectory=/opt/banin/app
 EnvironmentFile=/etc/banin/trung_tam.env
+EnvironmentFile=-/etc/banin/rust.env
 Environment=PYTHONUTF8=1 PYTHONUNBUFFERED=1 HOME=/var/lib/banin TZ=Asia/Ho_Chi_Minh
 ExecStart=/opt/banin/venv/bin/python -m trung_tam.kho_drive dong-bo
 TimeoutStartSec=6h

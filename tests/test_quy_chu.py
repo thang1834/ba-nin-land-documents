@@ -35,6 +35,13 @@ def _o(path, sheet, ma, cot):
     return df.loc[df['Mã tờ-thửa'] == ma, cot].tolist()
 
 
+def _ban_python(monkeypatch, *ten):
+    """Test thay openpyxl / datetime của quy_chu: chạy thân bản Python cả khi bật lõi Rust (BANIN_LOI_RUST=1 — bản Rust không qua
+    openpyxl; ca tương ứng của bản Rust ở tests/test_so_sach_rust.py)."""
+    for t in ten:
+        monkeypatch.setattr(QC, t, getattr(getattr(QC, t), '__wrapped__', getattr(QC, t)))
+
+
 def _sua(nk, ma, cot, cu, moi, tdp='Bích Động', sheet='Đất ở - Chưa có chủ'):
     QC.ghi_nhat_ky(nk, [{'TDP': tdp, 'Phiên': 'p1', 'Sheet': sheet, 'Mã tờ-thửa': ma, 'Cột': cot, 'Cũ': cu, 'Mới': moi}])
 
@@ -107,6 +114,7 @@ def test_ap_dung_khong_de_file_vua_bi_ghi_lai(tmp_path, monkeypatch):
         wb = tai(p, *a, **k)
         _phan_loai(pl, {'TỔNG HỢP': [{'Mã tờ-thửa': '1_2', 'TDP': 'Bích Động', 'Ghi chú': 'bản Bước 1 mới'}, {'Mã tờ-thửa': '1_3'}]})
         return wb
+    _ban_python(monkeypatch, '_ap_file')
     monkeypatch.setattr(QC.openpyxl, 'load_workbook', tai_roi_ghi_lai)
     with pytest.raises(RuntimeError):
         QC.ap_dung(pl, nk, 'Bích Động')
@@ -204,6 +212,7 @@ def test_ap_dung_khong_de_file_bi_thay_trong_luc_save(tmp_path, monkeypatch):
     def luu_roi_buoc1_thay_file(wb, ten):
         luu(wb, ten)
         os.replace(moi, pl)                                                # Bước 1 ghi xong file mới giữa lúc save và lúc đổi tên
+    _ban_python(monkeypatch, '_ap_file')
     monkeypatch.setattr(openpyxl.Workbook, 'save', luu_roi_buoc1_thay_file)
     with pytest.raises(RuntimeError, match='thử lại'):
         QC.ap_dung(pl, nk, 'Bích Động')
@@ -253,6 +262,7 @@ def test_nhat_ky_sao_luu_truoc_lan_ghi_dau_moi_ngay(tmp_path, monkeypatch):
         def now(cls, tz=None):
             return cls(2026, 11, hom[0], 8, 30, 0)
     monkeypatch.setattr(QC, 'datetime', Gio)
+    _ban_python(monkeypatch, '_ghi_nk')
     nk = tmp_path / 'ban_do' / 'nhat_ky_quy_chu.xlsx'
     sl = nk.parent / 'sao_luu'
     _sua(nk, '1_2', 'Tên chủ', '', 'A')                                    # tạo file: chưa có gì để sao lưu
