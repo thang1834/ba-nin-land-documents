@@ -148,7 +148,18 @@ pub fn mo_so<'a>(b: impl Into<Cow<'a, [u8]>>) -> Kq<xlsx::So<'a>> {
         let cau = format!("\"There is no item named '{LOAI}' in the archive\"");
         return Err(Loi::Khac("KeyError", cau));
     }
-    xlsx::So::tu_goi(goi).map_err(loi_xlsx)
+    // gói thiếu xl/workbook.xml: openpyxl ném KeyError khi đọc phần đó
+    let thieu_wb = !goi.co("xl/workbook.xml");
+    xlsx::So::tu_goi(goi).map_err(|e| {
+        if thieu_wb {
+            Loi::Khac(
+                "KeyError",
+                "\"There is no item named 'xl/workbook.xml' in the archive\"".to_string(),
+            )
+        } else {
+            loi_xlsx(e)
+        }
+    })
 }
 
 /// None: ô trống.
@@ -377,6 +388,20 @@ pub fn chuyen_libreoffice(c: &CauHinh, p: &Path, ra: &Path, bao: &mut dyn FnMut(
 /// Thư mục tạm xóa khi xong.
 struct Tam(PathBuf);
 
+impl Tam {
+    /// Như tempfile.mkdtemp: thư mục mới (có sẵn là lỗi), chỉ chủ vào được (Linux) — bản chuyển đổi có họ tên, CCCD.
+    fn tao() -> Kq<Tam> {
+        let luc = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+        let d = std::env::temp_dir().join(format!("gtdd_xlsx_{}_{luc}", std::process::id()));
+        #[cfg(unix)]
+        let tao = std::os::unix::fs::DirBuilderExt::mode(&mut fs::DirBuilder::new(), 0o700).create(&d);
+        #[cfg(not(unix))]
+        let tao = fs::create_dir(&d);
+        tao.map_err(loi_tep(&d))?;
+        Ok(Tam(d))
+    }
+}
+
 impl Drop for Tam {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
@@ -415,12 +440,22 @@ pub fn load_values(c: &CauHinh, p: &Path, bao: &mut dyn FnMut(&str)) -> Kq<(Box<
         format!("định dạng {goc} — chuyển sang .xlsx bằng LibreOffice")
     };
     bao(&format!("   ⚠ {ten}: {ly_do}"));
-    let luc = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let tam = Tam(std::env::temp_dir().join(format!("gtdd_xlsx_{}_{luc}", std::process::id())));
+    let tam = Tam::tao()?;
     let so = mo(&chuyen_libreoffice(c, p, &tam.0, bao)?)?;
     let cach = CachDoc {
         doc_bang: "libreoffice→openpyxl",
         ly_do: Some(ly_do),
     };
     Ok((so, cach))
+}
+
+#[cfg(all(test, unix))]
+mod test {
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn thu_muc_tam_chi_chu_vao() {
+        let t = super::Tam::tao().unwrap();
+        assert_eq!(std::fs::metadata(&t.0).unwrap().permissions().mode() & 0o777, 0o700);
+    }
 }

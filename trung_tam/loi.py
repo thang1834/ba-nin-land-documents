@@ -9,7 +9,8 @@ import secrets
 
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.responses import JSONResponse
+from starlette.requests import ClientDisconnect
+from starlette.responses import JSONResponse, Response
 
 nhat_ky = logging.getLogger('trung_tam')
 
@@ -63,6 +64,10 @@ def gan_bo_bat_loi(app):
         if exc.status_code == 405:
             return _json(405, {'loi': 'Địa chỉ này không nhận kiểu yêu cầu đó.', 'ma': SAI_PHUONG_THUC})
         return _json(exc.status_code, {'loi': 'Yêu cầu không hợp lệ.', 'ma': DU_LIEU_SAI})
+
+    @app.exception_handler(ClientDisconnect)
+    async def _ngat(_req, _exc):
+        return Response(status_code=499)            # máy khách ngắt khi đang gửi thân: không ai nhận trả lời, không phải lỗi máy chủ
 
     @app.exception_handler(Exception)
     async def _khac(req, exc):

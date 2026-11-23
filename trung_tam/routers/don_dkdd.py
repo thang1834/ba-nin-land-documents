@@ -73,7 +73,7 @@ from trung_tam import mo_hinh as M
 from trung_tam import viec as V
 from trung_tam import ra_soat as RS
 from trung_tam import tiep_nhan as TN
-from trung_tam.csdl import PHIEN
+from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, LoiApi
@@ -436,6 +436,7 @@ async def tai_tep(id_: int, sha256: str, request: Request, ai: NguoiHienTai = DA
         raise LoiApi(422, DU_LIEU_SAI, 'sha256 sai dạng.', truong='sha256')
     if int(request.headers.get('content-length') or 0) > CO_TEP_TOI_DA:
         raise LoiApi(413, 'tep_qua_lon', f'Tệp lớn hơn {CO_TEP_TOI_DA // (1024 * 1024)} MB.')
+    await run_in_threadpool(nha, phien)                     # tệp lớn / mạng chậm: không giữ kết nối CSDL trong lúc nhận
     than = await request.body()
     if len(than) > CO_TEP_TOI_DA:
         raise LoiApi(413, 'tep_qua_lon', f'Tệp lớn hơn {CO_TEP_TOI_DA // (1024 * 1024)} MB.')

@@ -277,7 +277,8 @@ impl Doc<'_> {
         }
         match chu.parse() {
             Ok(n) => Ok(J::Nguyen(n)),
-            Err(_) if chu.len() > 4300 => Err(Hong("số quá dài")),
+            // giới hạn chữ số của int(), không tính dấu
+            Err(_) if chu.trim_start_matches('-').len() > 4300 => Err(Hong("số quá dài")),
             Err(_) => Ok(J::Lon(chu.to_string())),
         }
     }
@@ -526,6 +527,8 @@ mod test {
             assert!(doc(s).is_err(), "{s}");
         }
         assert!(doc(&"[".repeat(5000)).is_err());
+        let am = |n: usize| format!("-{}", "9".repeat(n));
+        assert!(matches!(doc(&am(4300)), Ok(J::Lon(_))) && doc(&am(4301)).is_err());
         assert!(doc_byte(b"\xff\xfe").is_err());
     }
 }

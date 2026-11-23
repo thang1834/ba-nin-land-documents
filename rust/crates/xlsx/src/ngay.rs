@@ -68,8 +68,8 @@ pub enum Luc {
     Ngay(Ngay),
     NgayGio(NgayGio),
     Gio(Gio),
-    /// timedelta, micro giây
-    Khoang(i64),
+    /// timedelta, micro giây (tới 999.999.999 ngày: quá i64)
+    Khoang(i128),
 }
 
 /// Số ngày từ 01/01/1970 (lịch Gregory).
@@ -95,16 +95,23 @@ pub fn tu_so_ngay(z: i64) -> Option<Ngay> {
 /// from_excel: số của ô kiểu ngày → giá trị; None: ngoài giới hạn (openpyxl coi là ô lỗi #VALUE!).
 #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)] // đã kiểm giới hạn trước khi ép
 pub fn tu_so(v: f64, moc: i64, khoang: bool) -> Option<Luc> {
+    if khoang {
+        // timedelta(days=v): phần nguyên ngày + phần lẻ làm tròn micro giây (nửa về chẵn), rồi chính xác tới mili giây; timedelta tới
+        // 999.999.999 ngày (quá thì OverflowError, openpyxl coi là ô lỗi)
+        if !v.is_finite() || v.abs() > 1e9 {
+            return None;
+        }
+        let ngay = v.trunc();
+        let us = ngay as i128 * i128::from(US_NGAY) + ((v - ngay) * 86400.0 * 1e6).round_ties_even() as i128;
+        if !(-999_999_999..=999_999_999).contains(&us.div_euclid(i128::from(US_NGAY))) {
+            return None;
+        }
+        let le = us.rem_euclid(1_000_000);
+        let le = (le as f64 / 1000.0).round_ties_even() as i128 * 1000;
+        return Some(Luc::Khoang(us.div_euclid(1_000_000) * 1_000_000 + le));
+    }
     if !v.is_finite() || v.abs() > 4_000_000.0 {
         return None;
-    }
-    if khoang {
-        // timedelta(days=v): phần nguyên ngày + phần lẻ làm tròn micro giây (nửa về chẵn), rồi chính xác tới mili giây
-        let ngay = v.trunc();
-        let us = ngay as i64 * US_NGAY + ((v - ngay) * 86400.0 * 1e6).round_ties_even() as i64;
-        let le = us.rem_euclid(1_000_000);
-        let le = (le as f64 / 1000.0).round_ties_even() as i64 * 1000;
-        return Some(Luc::Khoang(us.div_euclid(1_000_000) * 1_000_000 + le));
     }
     let mut ngay = v.floor();
     let ms = ((v - ngay) * 86400.0 * 1000.0).round_ties_even() as i64;
@@ -155,7 +162,8 @@ impl fmt::Display for Luc {
             Luc::NgayGio(n) => n.fmt(f),
             Luc::Gio(g) => g.fmt(f),
             Luc::Khoang(us) => {
-                let (ngay, g) = (us.div_euclid(US_NGAY), Gio::tu_us(us.rem_euclid(US_NGAY)));
+                let ngay = us.div_euclid(i128::from(US_NGAY));
+                let g = Gio::tu_us(i64::try_from(us.rem_euclid(i128::from(US_NGAY))).unwrap_or(0));
                 if ngay != 0 {
                     write!(f, "{ngay} day{}, ", if ngay.abs() == 1 { "" } else { "s" })?;
                 }
@@ -279,6 +287,15 @@ mod tests {
             assert_eq!(tu_so(v, MOC_1900, false).unwrap().to_string(), s, "{v}");
         }
         assert_eq!(tu_so(1.5, MOC_1900, true).unwrap().to_string(), "1 day, 12:00:00");
+        assert_eq!(tu_so(-0.25, MOC_1900, true).unwrap().to_string(), "-1 day, 18:00:00");
+        // tới giới hạn của timedelta, quá i64 micro giây
+        assert_eq!(tu_so(9_999_999.0, MOC_1900, true).unwrap().to_string(), "9999999 days, 0:00:00");
+        assert_eq!(
+            tu_so(999_999_999.5, MOC_1900, true).unwrap().to_string(),
+            "999999999 days, 12:00:00"
+        );
+        assert_eq!(tu_so(1_000_000_000.0, MOC_1900, true), None);
+        assert_eq!(tu_so(-999_999_999.5, MOC_1900, true), None);
         assert_eq!(tu_so(3_000_000.0, MOC_1900, false), None);
         assert_eq!(tu_so(0.0, MOC_1904, false).unwrap().to_string(), "00:00:00");
         assert_eq!(tu_so(2.0, MOC_1904, false).unwrap().to_string(), "1904-01-03 00:00:00");

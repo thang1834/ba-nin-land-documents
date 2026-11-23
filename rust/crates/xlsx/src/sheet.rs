@@ -14,6 +14,9 @@ use crate::o::{self, GiaTri, KieuCt, MoiTruong, so_g16};
 use crate::toa_do::{CacVung, Vung, ten_o, toa_do};
 use crate::xml::{self, KHAI_BAO, Nut, The};
 
+/// Dòng cuối của trang tính Excel.
+pub const DONG_TOI_DA: u32 = 1_048_576;
+
 pub const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
 /// Thứ tự con của <worksheet>.
@@ -123,6 +126,8 @@ pub struct Sheet {
     pub(crate) ghi_chu_cu: Vec<(u32, u32)>,
     /// (hàng, cột, chữ, tác giả) thêm mới.
     pub(crate) ghi_chu: Vec<(u32, u32, String, String)>,
+    /// `ws._current_row` của openpyxl: `append` ghi vào dòng sau dòng này.
+    dong_them: u32,
 }
 
 fn u(x: usize) -> Kq<u32> {
@@ -146,6 +151,7 @@ impl Sheet {
             loc_moi: false,
             ghi_chu_cu: Vec::new(),
             ghi_chu: Vec::new(),
+            dong_them: 0,
         };
         let (a, b) = s.cat(x)?;
         s.goc = xml::cay(&[&x[..a], &x[b..]].concat())?;
@@ -154,6 +160,9 @@ impl Sheet {
         if let Some(g) = s.khoi("mergeCells") {
             s.gop = g.cac().filter_map(|t| t.lay("ref")).map(Vung::doc).collect::<Kq<_>>()?;
         }
+        // openpyxl: dòng cuối có ô lúc nạp (chưa tính vùng gộp), rồi ô đầu của vùng gộp chưa có thì tạo bằng ws.cell
+        let o = s.hang.iter().rev().find(|(_, h)| !h.o.is_empty()).map_or(0, |(r, _)| *r);
+        s.dong_them = s.gop.iter().map(|v| v.hang.0).fold(o, u32::max);
         Ok(s)
     }
 
@@ -223,6 +232,9 @@ impl Sheet {
                 k => tt.push((k.to_string(), xml::thuoc_tinh(e, k)?.unwrap_or_default())),
             }
         }
+        if !(1..=DONG_TOI_DA).contains(&h) {
+            return loi("số dòng ngoài trang tính");
+        }
         let o = self.hang.entry(h).or_default();
         if !tt.is_empty() {
             o.tt = tt;
@@ -248,7 +260,7 @@ impl Sheet {
         for &(h, c) in ds {
             let Some(O {
                 kieu,
-                than: Than::Goc { tu, den, .. },
+                than: Than::Goc { tu, den, doi_cho, .. },
             }) = self.o(h, c).cloned()
             else {
                 continue;
@@ -256,17 +268,26 @@ impl Sheet {
             let n = o::doc(&self.x[tu as usize..den as usize], &self.mt.chung)?;
             let Some(f) = n.cong_thuc else { continue };
             let KieuCt::Chung { ma, .. } = f.kieu else { continue };
+            let chu = format!("={}", f.chu);
+            // ô thiếu thuộc tính r: openpyxl dời tới ô None (lệch 0); ô gốc thiếu r thì openpyxl lỗi
+            let lech = |a: u32, b: u32| if doi_cho { 0 } else { i64::from(a) - i64::from(b) };
             let chu = match goc.get(&ma) {
-                Some((g, h0, c0)) => dich(g, i64::from(h) - i64::from(*h0), i64::from(c) - i64::from(*c0)),
+                Some((g, h0, c0)) => match dich(g, lech(h, *h0), lech(c, *c0)) {
+                    Some(s) => s,
+                    None => return loi("công thức dùng chung không dời được"),
+                },
                 None => {
-                    if !f.chu.is_empty() {
-                        goc.insert(ma, (f.chu.clone(), h, c));
+                    if doi_cho && chu != "=" {
+                        return loi("công thức dùng chung: ô gốc thiếu tọa độ");
                     }
-                    f.chu
+                    if chu != "=" {
+                        goc.insert(ma, (chu.clone(), h, c));
+                    }
+                    chu
                 }
             };
             let nho = self.mt.gia_tri(n.gia_tri, n.kieu)?;
-            let than = Than::Moi(GiaTri::CongThuc(format!("={chu}")), Some(nho));
+            let than = Than::Moi(GiaTri::CongThuc(chu), Some(nho));
             self.hang.entry(h).or_default().dat(c, O { kieu, than });
         }
         Ok(())
@@ -281,6 +302,10 @@ impl Sheet {
         let i = match hang.o.binary_search_by_key(&c, |o| o.0) {
             Ok(i) => i,
             Err(i) => {
+                // ô bị gộp đã có sẵn trong openpyxl (MergedCell): không tính là ô mới
+                if h > self.dong_them && !self.gop.iter().any(|v| v.che(h, c)) {
+                    self.dong_them = h;
+                }
                 let moi = O {
                     kieu: None,
                     than: Than::Moi(GiaTri::Rong, None),
@@ -450,10 +475,11 @@ impl Sheet {
 
     /// `ws.append([...])` → số dòng vừa thêm.
     pub fn them_dong(&mut self, k: &mut Kieu, gia_tri: impl IntoIterator<Item = GiaTri>) -> Kq<u32> {
-        let h = self.dong_cuoi_() + 1;
+        let h = self.dong_them.saturating_add(1);
         for (c, v) in (1..).zip(gia_tri) {
             self.dat(k, h, c, v)?;
         }
+        self.dong_them = h;
         Ok(h)
     }
 
@@ -496,6 +522,7 @@ impl Sheet {
                 dich.danh_dau_doi();
             }
         }
+        self.dong_them = self.dong_cuoi_();
         Ok(())
     }
 
@@ -507,10 +534,11 @@ impl Sheet {
             if !h.tt.is_empty() {
                 self.hang.entry(r).or_default().tt = h.tt;
             }
-            let dich = self.hang.entry(r + n).or_default();
+            let dich = self.hang.entry(r.saturating_add(n)).or_default();
             dich.o = h.o;
             dich.danh_dau_doi();
         }
+        self.dong_them = self.dong_cuoi();
         Ok(())
     }
 
@@ -642,30 +670,48 @@ impl Sheet {
         self.con.retain(|t| t.ten != ten);
     }
 
-    /// `ws.freeze_panes = o` (trên sheet chưa khóa).
+    /// `ws.freeze_panes = o`.
     pub fn khoa_khung(&mut self, o: &str) -> Kq<()> {
         let Some((h, c)) = toa_do(o) else {
             return loi("ô khóa khung hỏng");
         };
         let sv = self.khoi_mut("sheetViews");
         if sv.con("sheetView").is_none() {
-            sv.them(The::voi("sheetView", &[("workbookViewId", "0")]));
+            // SheetView() mặc định của openpyxl: một vùng chọn A1
+            let mut v = The::voi("sheetView", &[("workbookViewId", "0")]);
+            v.them(The::voi("selection", &[("activeCell", "A1"), ("sqref", "A1")]));
+            sv.them(v);
         }
         let Some(v) = sv.con_mut("sheetView") else {
             return loi("sheet thiếu khung nhìn");
         };
-        v.con
-            .retain(|n| !matches!(n, Nut::The(t) if matches!(t.ten.as_str(), "pane" | "selection")));
-        if (h, c) == (1, 1) {
-            v.con
-                .insert(0, Nut::The(The::voi("selection", &[("activeCell", "A1"), ("sqref", "A1")])));
+        v.con.retain(|n| !matches!(n, Nut::The(t) if t.ten == "pane"));
+        if o == "A1" {
             return Ok(());
         }
+        // như setter freeze_panes: vùng chọn đầu tiên giữ ô / vùng chọn, đổi khung; các vùng chọn khác giữ nguyên
+        // SheetView đọc từ file không có vùng chọn: openpyxl cho một vùng chọn A1 mặc định
+        let dau = match v.con.iter().position(|n| matches!(n, Nut::The(t) if t.ten == "selection")) {
+            Some(i) => i,
+            None => {
+                let i = v
+                    .con
+                    .iter()
+                    .position(|n| matches!(n, Nut::The(t) if t.ten != "pane"))
+                    .unwrap_or(v.con.len());
+                v.con
+                    .insert(i, Nut::The(The::voi("selection", &[("activeCell", "A1"), ("sqref", "A1")])));
+                i
+            }
+        };
         let o_khung = match (h > 1, c > 1) {
             (true, true) => "bottomRight",
             (true, false) => "bottomLeft",
             _ => "topRight",
         };
+        if let Some(Nut::The(t)) = v.con.get_mut(dau) {
+            t.dat("pane", o_khung);
+        }
         let mut p = The::moi("pane");
         if c > 1 {
             p.dat("xSplit", &(c - 1).to_string());
@@ -681,8 +727,7 @@ impl Sheet {
             ds.push(The::voi("selection", &[("pane", "topRight")]));
             ds.push(The::voi("selection", &[("pane", "bottomLeft")]));
         }
-        ds.push(The::voi("selection", &[("pane", o_khung), ("activeCell", "A1"), ("sqref", "A1")]));
-        v.con.splice(0..0, ds.into_iter().map(Nut::The));
+        v.con.splice(dau..dau, ds.into_iter().map(Nut::The));
         Ok(())
     }
 
@@ -739,9 +784,9 @@ impl Sheet {
         kieu: (Option<&Phong>, Option<&Nen>),
     ) -> Kq<()> {
         let dxf = k.dxf(kieu.0, kieu.1).to_string();
-        let uu_tien = |t: &The| t.lay("priority").and_then(|p| p.parse::<u32>().ok()).unwrap_or(0);
+        // openpyxl: max_priority là SỐ quy tắc đã thêm (kể cả lúc nạp), không phải ưu tiên lớn nhất
         let co = self.con.iter().filter(|t| t.ten == "conditionalFormatting");
-        let p = co.flat_map(The::cac).map(uu_tien).max().unwrap_or(0) + 1;
+        let p = co.flat_map(The::cac).filter(|t| t.ten == "cfRule").count() + 1;
         let p = p.to_string();
         let mut r = The::voi(
             "cfRule",
@@ -762,6 +807,9 @@ impl Sheet {
 
     /// `cell.comment = Comment(chu, tac_gia)`
     pub fn them_ghi_chu(&mut self, h: u32, c: u32, chu: &str, tac_gia: &str) -> Kq<()> {
+        if h == 0 || c == 0 {
+            return loi("ô ghi chú hỏng");
+        }
         if self.khoi("legacyDrawing").is_some() {
             return loi("thêm ghi chú vào sheet đã có ghi chú");
         }
@@ -807,6 +855,7 @@ impl Sheet {
         ];
         let mut s = self.clone();
         s.loc_moi = false;
+        s.dong_them = self.dong_cuoi_(); // copy_worksheet tạo lại mọi ô, kể cả ô bị gộp
         s.con.retain(|t| GIU.contains(&t.ten.as_str()));
         let mut v = The::voi("sheetView", &[("workbookViewId", "0")]);
         v.them(The::voi("selection", &[("activeCell", "A1"), ("sqref", "A1")]));
@@ -830,8 +879,8 @@ impl Sheet {
         )
     }
 
-    /// XML của sheet.
-    pub(crate) fn xong(&self) -> Kq<String> {
+    /// XML của sheet. `trang(i)`: kiểu `i` là kiểu trắng của openpyxl (ô trống kiểu đó không ghi).
+    pub(crate) fn xong(&self, trang: &dyn Fn(usize) -> bool) -> Kq<String> {
         let mut g = self.goc.clone();
         g.con = self.con.iter().cloned().map(Nut::The).collect();
         if let Some(d) = g.con_mut("dimension") {
@@ -860,7 +909,7 @@ impl Sheet {
                         }
                     }
                     // như openpyxl: ô không giá trị, không kiểu thì không ghi
-                    Than::Moi(GiaTri::Rong, _) if o.kieu.unwrap_or(0) == 0 => {}
+                    Than::Moi(GiaTri::Rong, _) if o.kieu.is_none_or(trang) => {}
                     Than::Moi(v, nho) => o::ghi(&mut x, &ten_o(*r, *c), o.kieu.unwrap_or(0), v, nho.as_ref(), self.mt.moc),
                 }
             }
@@ -912,6 +961,9 @@ fn doc_the_o(e: &BytesStart<'_>, h: u32, truoc: u32) -> Kq<(u32, usize, bool)> {
             },
             _ => {}
         }
+    }
+    if c > 16_384 {
+        return loi("cột ngoài trang tính");
     }
     Ok((c, kieu, co_r))
 }

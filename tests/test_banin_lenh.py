@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -99,6 +100,10 @@ def cay(root):
     wb.active.append([' ', 1, '', None])
     wb.save(ex / 'thieu_cot.xlsx')
     openpyxl.Workbook().save(ex / 'trong.xlsx')
+    with zipfile.ZipFile(ex / 'trong.xlsx') as z, zipfile.ZipFile(ex / 'khong_wb.xlsx', 'w') as ra:      # gói thiếu xl/workbook.xml
+        for m in z.namelist():
+            if m != 'xl/workbook.xml':
+                ra.writestr(m, z.read(m))
     (ex / 'hong.xlsx').write_bytes(b'khong phai xlsx')
     (ex / 'rong.xlsx').write_bytes(b'')
     bieu_1(ex / 'Bieu 1.xlsx')
@@ -142,6 +147,7 @@ CA = [
     ['--luong', 'excel', '--moi', EX + 'tdp.xlsx', '--cu', EX + 'tdp_lech.xlsx', '--da-xu-ly', EX + 'Bieu 1.xlsx', '--dot', 'moi'],
     ['--luong=excel', '--moi', EX + 'thieu_cot.xlsx', '--cu', EX + 'trong.xlsx', '--da-xu-ly', EX + 'bieu_thieu.xlsx', '--phien', 'excel_co'],
     ['--luong', 'excel', '--moi', EX + 'hong.xlsx', '--cu', EX + 'rong.xlsx', '--da-xu-ly', EX + 'Bieu cu.xlsx', '--run-id', 'excel_tam', '--incoming', 'x'],
+    ['--luong', 'excel', '--moi', EX + 'khong_wb.xlsx', '--da-xu-ly', EX + 'khong_wb.xlsx'],
     ['--luong', 'excel', '--moi', EX + './khong_co.xlsx', '--da-xu-ly', EX + 'Bieu cu.xlsx', '--da-xu-ly-sheet', ' sheet  khác', '--sap-xep'],
     ['--luong', 'excel', '--moi', EX + 'tdp.xlsx', '--da-xu-ly', EX + 'Bieu cu.xlsx', '--da-xu-ly-sheet', 'Sheet khác', '--dot', 'ocr_an_duc'],
     ['--luong', 'excel', '--moi', EX + 'tdp.xlsx', '--da-xu-ly', EX + 'Bieu 1.xlsx', '--da-xu-ly-sheet', '', '--batch-id', 'bao_cao_co'],

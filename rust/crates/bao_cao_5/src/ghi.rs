@@ -167,7 +167,10 @@ fn cac_o(row: &Tu, stt: usize, mau: &Mau, dong: u32) -> Kq<CacO> {
         let v = if COT_CCCD.contains(&cot.as_str()) && !cccd {
             GiaTri::Rong
         } else {
-            GiaTri::tu_chu(&dich(f, i64::from(dong) - i64::from(DONG_DAU), 0))?
+            match dich(f, i64::from(dong) - i64::from(DONG_DAU), 0) {
+                Some(f) => GiaTri::tu_chu(&f)?,
+                None => return khong_chac("công thức mẫu không dời được"),
+            }
         };
         dat_o(&mut o, *c, (v, None));
     }

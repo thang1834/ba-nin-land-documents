@@ -9,6 +9,9 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::loi::{Kq, loi};
 
+/// Cỡ tối đa một phần sau khi giải nén (danh sách phân loại Cẩm Lý ~50.000 dòng: sheet vài chục MB). Lớn hơn thì nhường bản Python.
+pub const PHAN_TOI_DA: u64 = 256 << 20;
+
 /// Gói zip rỗng (chỉ có phần cuối thư mục zip).
 const RONG: &[u8] = b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
 
@@ -47,9 +50,13 @@ impl<'a> Goi<'a> {
         if self.bo.contains(ten) {
             return loi(format!("gói xlsx thiếu {ten}"));
         }
-        let mut f = self.zip.by_name(ten)?;
-        let mut b = Vec::with_capacity(usize::try_from(f.size()).unwrap_or(0).min(1 << 28));
-        f.read_to_end(&mut b)?;
+        let f = self.zip.by_name(ten)?;
+        let mut b = Vec::with_capacity(usize::try_from(f.size().min(PHAN_TOI_DA + 1)).unwrap_or(0));
+        // zip bom: phần giải nén lớn bất thường thì nhường, không để hết bộ nhớ (cả tiến trình Python chết theo)
+        f.take(PHAN_TOI_DA + 1).read_to_end(&mut b)?;
+        if b.len() as u64 > PHAN_TOI_DA {
+            return loi(format!("{ten}: phần giải nén quá lớn"));
+        }
         Ok(b)
     }
 

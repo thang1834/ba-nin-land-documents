@@ -141,6 +141,7 @@ dependencies = [
  "bao_cao_5",
  "cau_hinh",
  "chrono",
+ "don",
  "loi",
  "pyo3",
  "so_sach",
@@ -442,6 +443,28 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "docx"
+version = "0.1.0"
+dependencies = [
+ "loi",
+ "quick-xml",
+ "zip",
+]
+
+[[package]]
+name = "don"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "docx",
+ "loi",
+ "regex",
+ "serde",
+ "serde_json",
+ "unicode-properties",
 ]
 
 [[package]]
