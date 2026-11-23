@@ -179,6 +179,9 @@ fn mot_luot(path: &Path, backup_dir: &Path, ts: &ThamSo, ghi: &mut SoGhi) -> Res
         }
         ap_sheet(&mut so, *i, a, s)?;
     }
+    // như openpyxl lưu sổ: bỏ giá trị tính sẵn của ô công thức, bật tính lại khi mở (sổ đã qua Excel có số cũ của cột Kiểm tra…)
+    crate::bang_xlsx::bo_gia_tri_nho(&mut so).or_else(|e| khong_chac(format!("bỏ giá trị tính sẵn của sổ: {e}")))?;
+    so.tinh_lai_mac_dinh();
     let ra = so.xong().or_else(|e| khong_chac(format!("ghi sổ: {e}")))?;
     // luu_so: sao lưu, dọn sao lưu cũ, ghi file tạm, kiểm dấu, đổi tên
     ghi.tao_thu_muc(backup_dir)

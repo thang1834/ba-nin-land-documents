@@ -66,7 +66,8 @@ enum Viec {
 pub struct Chup {
     thu_muc: PathBuf,
     co: bool,
-    tep: HashSet<PathBuf>,
+    /// file đang có (chưa có trong sổ) và nội dung lúc chụp
+    tep: Vec<(PathBuf, Option<Vec<u8>>)>,
 }
 
 /// Sổ các việc ghi đĩa của một lượt, để hoàn tác khi nhường.
@@ -102,19 +103,24 @@ impl SoGhi {
         }
     }
 
-    /// Trước khi gọi một việc tự ghi vào thư mục `d` (đệm `_he_thong/da_lam/`…): nhớ nội dung các file đang có. Sau việc đó gọi
-    /// [`SoGhi::sau_chup`] để nhớ file / thư mục mới.
+    /// Trước khi gọi một việc tự ghi vào thư mục `d` (đệm `_he_thong/da_lam/`…): chụp nội dung các file đang có. Sau việc đó gọi
+    /// [`SoGhi::sau_chup`]: chỉ file đã đổi / mới / thư mục mới vào sổ — file việc đó không đụng (khóa của máy chủ giao diện…) không bị
+    /// ghi lại khi hoàn tác, kẻo đè lên thay đổi của tiến trình khác.
     pub fn chup_thu_muc(&mut self, d: &Path) -> Chup {
-        let tep: Vec<PathBuf> = fs::read_dir(d)
-            .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect())
-            .unwrap_or_default();
-        for p in &tep {
-            self.truoc_khi_ghi(p);
-        }
+        let tep = fs::read_dir(d)
+            .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect::<Vec<_>>())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| !self.da_ghi.contains(p))
+            .map(|p| {
+                let b = fs::read(&p).ok();
+                (p, b)
+            })
+            .collect();
         Chup {
             thu_muc: d.to_path_buf(),
             co: d.is_dir(),
-            tep: tep.into_iter().collect(),
+            tep,
         }
     }
 
@@ -123,12 +129,21 @@ impl SoGhi {
         if !c.co && c.thu_muc.is_dir() {
             self.viec.push(Viec::TaoThuMuc(c.thu_muc.clone()));
         }
+        for (p, b) in &c.tep {
+            // không đọc được lúc chụp (file đang khóa…) thì không hoàn tác được: bỏ qua như truoc_khi_ghi
+            if let Some(b) = b
+                && fs::read(p).ok().as_ref() != Some(b)
+                && self.da_ghi.insert(p.clone())
+            {
+                self.viec.push(Viec::SuaTep(p.clone(), b.clone()));
+            }
+        }
         for e in fs::read_dir(&c.thu_muc)
             .map(|r| r.flatten().collect::<Vec<_>>())
             .unwrap_or_default()
         {
             let p = e.path();
-            if p.is_file() && !c.tep.contains(&p) && self.da_ghi.insert(p.clone()) {
+            if p.is_file() && !c.tep.iter().any(|(x, _)| *x == p) && self.da_ghi.insert(p.clone()) {
                 self.viec.push(Viec::TaoTep(p));
             }
         }
@@ -176,6 +191,28 @@ mod tests {
         s.hoan_tac();
         assert_eq!(fs::read(&cu).unwrap(), b"cu");
         assert!(!goc.join("a").exists());
+        fs::remove_dir_all(&goc).unwrap();
+    }
+
+    #[test]
+    fn chup_chi_hoan_tac_file_da_doi() {
+        let goc = std::env::temp_dir().join(format!("banin_nhuong_chup_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&goc);
+        fs::create_dir_all(&goc).unwrap();
+        let (giu, doi) = (goc.join("khoa.lock"), goc.join("dem.json"));
+        fs::write(&giu, b"1").unwrap();
+        fs::write(&doi, b"cu").unwrap();
+        let mut s = SoGhi::default();
+        let c = s.chup_thu_muc(&goc);
+        fs::write(&doi, b"moi").unwrap();
+        fs::write(goc.join("them.json"), b"x").unwrap();
+        s.sau_chup(c);
+        // tiến trình khác ghi file mà việc kia không đụng: hoàn tác không được đè
+        fs::write(&giu, b"2").unwrap();
+        s.hoan_tac();
+        assert_eq!(fs::read(&giu).unwrap(), b"2");
+        assert_eq!(fs::read(&doi).unwrap(), b"cu");
+        assert!(!goc.join("them.json").exists());
         fs::remove_dir_all(&goc).unwrap();
     }
 }

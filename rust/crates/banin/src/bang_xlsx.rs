@@ -7,8 +7,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use bao_cao_ngay::bang::{self as b, Canh, GiaTri as G, Kieu as K, Nen, Phong, Sua, Vien};
 use loi::{Kq, Loi};
-use xlsx::xml::The;
-use xlsx::{GiaTri, Kieu, Luc, So, Vung};
+use xlsx::xml::{Nut, The};
+use xlsx::{GiaTri, Kieu, Luc, Sheet, So, Vung};
 
 fn kc<T>(s: &'static str) -> Kq<T> {
     Err(Loi::KhongChac(s))
@@ -269,6 +269,55 @@ fn vi_tri(so: &So<'_>, ten: &str) -> Kq<usize> {
     so.vi_tri(ten).map_or_else(|| kc("không có sheet"), Ok)
 }
 
+/// Cột `n` nằm giữa một dải `<col>` bắt đầu trước nó và chưa có `<col>` riêng (Excel lưu các cột liền nhau giống nhau thành một dải — H:I
+/// ẩn của TỔNG HỢP): openpyxl coi `column_dimensions[chữ cột]` là chiều MỚI chỉ của cột đó (rộng mặc định 13) và giữ nguyên dải cũ, nên
+/// file ra có hai `<col>` chồng nhau (Excel, LibreOffice vẫn mở bình thường); crate `xlsx` thì tách dải. Thêm `<col>` riêng ngay sau dải
+/// như openpyxl để `rong_cot` / `an_cot` sửa đúng nó.
+fn cot_rieng_nhu_openpyxl(ws: &mut Sheet, n: u32) {
+    let so = |t: &The, k: &str| t.lay(k).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
+    let Some(cols) = ws.khoi("cols") else { return };
+    if cols.cac().any(|t| so(t, "min") == n) {
+        return;
+    }
+    let phu = |nut: &Nut| matches!(nut, Nut::The(t) if t.ten == "col" && so(t, "min") < n && so(t, "max") >= n);
+    let Some(i) = cols.con.iter().rposition(phu) else { return };
+    let moi = The::voi("col", &[("min", &n.to_string()), ("max", &n.to_string())]);
+    ws.khoi_mut("cols").con.insert(i + 1, Nut::The(moi));
+}
+
+/// openpyxl lưu sổ đã mở thì bỏ mọi giá trị tính sẵn của ô công thức (chỉ ghi công thức); crate `xlsx` giữ nguyên ô không đụng tới. Sổ
+/// đã qua Excel (người dùng mở, sửa, lưu) có giá trị tính sẵn cũ: LibreOffice (tính thử, người mở bằng LibreOffice) dùng luôn số cũ thay vì
+/// tính lại. Sheet có ô công thức còn giá trị tính sẵn thì ghi lại mọi ô công thức của nó (công thức, không giá trị) như openpyxl; sheet
+/// không có ô nào như vậy thì không đụng.
+pub fn bo_gia_tri_nho(so: &mut So<'_>) -> xlsx::Kq<()> {
+    let la_sheet: Vec<bool> = so.cac_sheet().iter().map(|m| m.la_sheet).collect();
+    for (i, la) in la_sheet.into_iter().enumerate() {
+        if !la {
+            continue;
+        }
+        let ws = so.sheet(i)?;
+        let (mut sua, mut co_so) = (Vec::new(), false);
+        for (h, c) in ws.cac_o() {
+            if ws.che(h, c) {
+                continue;
+            }
+            if let GiaTri::CongThuc(f) = ws.gia_tri(h, c)? {
+                co_so |= !matches!(ws.gia_tri_nho(h, c)?, GiaTri::Rong);
+                sua.push((h, c, f));
+            }
+        }
+        // ghi lại MỌI ô công thức của sheet (như openpyxl), kẻo ô công thức dùng chung (t="shared") mất ô gốc
+        if !co_so {
+            continue;
+        }
+        let (ws, k) = so.sua(i)?;
+        for (h, c, f) in sua {
+            ws.dat(k, h, c, GiaTri::CongThuc(f))?;
+        }
+    }
+    Ok(())
+}
+
 /// Áp danh sách sửa (theo thứ tự) vào sổ
 pub fn ap(so: &mut So<'_>, sua: &[Sua]) -> Kq<()> {
     for s in sua {
@@ -333,11 +382,15 @@ pub fn ap(so: &mut So<'_>, sua: &[Sua]) -> Kq<()> {
             }
             Sua::RongCot { sheet, cot, rong } => {
                 let i = vi_tri(so, sheet)?;
-                x(so.sua(i))?.0.rong_cot(*cot, *rong);
+                let ws = x(so.sua(i))?.0;
+                cot_rieng_nhu_openpyxl(ws, *cot);
+                ws.rong_cot(*cot, *rong);
             }
             Sua::AnCot { sheet, cot } => {
                 let i = vi_tri(so, sheet)?;
-                x(so.sua(i))?.0.an_cot(*cot);
+                let ws = x(so.sua(i))?.0;
+                cot_rieng_nhu_openpyxl(ws, *cot);
+                ws.an_cot(*cot);
             }
             Sua::KhoaKhung { sheet, o } => {
                 let i = vi_tri(so, sheet)?;
