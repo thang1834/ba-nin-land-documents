@@ -10,7 +10,9 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 | `crates/so_sach` | Sổ sách xlsx: bảng rà soát (đọc, tạo, sửa ô, thêm dòng tay, xóa dòng, nối dòng Bước 4), sổ bàn giao (ghi), nhật ký quy chủ và áp vào PHAN_LOAI_DAT.xlsx, chia bảng rà soát thành ZIP (mục *Sổ sách xlsx*) | `scripts/ocr/review.py`, `scripts/ban_giao.py`, `scripts/quy_chu.py`, `ui/core/chia_gop_ra_soat.py` |
 | `crates/docx` | Sửa thẳng file Word: gói zip, cây XML, đoạn / run / bảng / ảnh / section, cùng kết quả với các hàm python-docx mà dự án dùng (mục *File Word*) | python-docx |
 | `crates/don` | Đơn ĐKĐĐ, Thông báo kết quả, gộp, HTML xem trước, sổ số thông báo | `scripts/don_word.py`, `scripts/thong_bao_kq.py`, `ui/core/don_dang_ky.py` |
-| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/bao_cao_5`, `crates/so_sach`, `crates/don` | `scripts/loi_rust.py`, `scripts/loi_rust_tep.py` chọn bản |
+| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/bao_cao_5`, `crates/so_sach`, `crates/don`, `crates/anh`, `crates/ocr` | `scripts/loi_rust.py`, `scripts/loi_rust_tep.py`, `scripts/anh_rust.py`, `scripts/ocr_rust.py` chọn bản |
+| `crates/anh` | Ảnh của Tiếp nhận / Nhập đơn, Rust thuần: dò 4 góc GCN / thẻ, nắn, chiều thẻ, làm rõ thẻ, QR CCCD, thumbnail, xoay EXIF (mục *Ảnh và OCR*) | `scripts/may_chu/cat_giay.py`, `cccd.py`, `nan.py` |
+| `crates/ocr` | RapidOCR (PP-OCRv6) qua onnxruntime nạp động — CPU, CUDA, DirectML; lệnh `banin-ocr`. Không thuộc `default-members` (cần glibc) | `scripts/ocr/toa_do.py` (`khung_dong`) |
 | `crates/cau_hinh` | Cây dữ liệu và cấu hình địa bàn (`CauHinh` là tham số, không có biến toàn cục): đường dẫn, địa bàn đang chọn, `dia_ban.json` / `thon.json` / `bo_ban_do.json`, phiên, JSON kiểu Python trùng byte, đã làm, sổ bàn giao (đọc), tình trạng, tên file hồ sơ quét (mục *Cấu hình và lệnh*) | `scripts/config.py`, `da_lam.py`, `ban_giao.py`, `tinh_trang.py`, phần tên file của `ocr/ingest.py`, `excel_io.load_values` |
 | `crates/banin` | Lệnh `banin buoc-0`, `banin tinh-trang`: cùng tham số, nhật ký, mã thoát với script; mặc định tắt | `scripts/0_kiem_tra.py`, `scripts/tinh_trang.py`; `scripts/lenh_rust.py` chọn bản |
 | `crates/may_chu` | Cửa `banin-may-chu` trước máy chủ trung tâm: tuyến đã chuyển thì Rust trả lời, còn lại chuyển tiếp sang Python (GĐ4, **chưa bật**; mục *Cửa máy chủ*) | `trung_tam/` |
@@ -35,9 +37,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo build --release
 cargo build --release -p banin_loi_py
+cargo build --release -p ocr          # lệnh banin-ocr
 ```
 
-`cargo build` trần không dựng `crates/py` (`default-members`): cdylib không dựng được cho musl tĩnh. CI chạy lại cả bốn và dựng hai nền dưới mỗi khi PR đổi `rust/**` (`.github/workflows/rust.yml`, trên máy chạy riêng Windows — [docs/bao-tri.md](../docs/bao-tri.md) mục 3b).
+`banin-ocr --ort <onnxruntime.dll | libonnxruntime.so> --mo-hinh <thư mục mô hình của gói rapidocr> [--may cpu|cuda|dml] [--luong N] [--cuda <thư mục>] [--cudnn <thư mục>] <ảnh…>`: mỗi ảnh một dòng JSON `{"tep", "dong": [[chữ, x0, y0, x1, y1, điểm], …], "ms"}` (mục *Ảnh và OCR*).
+
+`cargo build` trần không dựng `crates/py` và `crates/ocr` (`default-members`): cdylib không dựng được cho musl tĩnh, onnxruntime nạp động cần glibc. CI chạy lại cả bốn và dựng hai nền dưới mỗi khi PR đổi `rust/**` (`.github/workflows/rust.yml`, trên máy chạy riêng Windows — [docs/bao-tri.md](../docs/bao-tri.md) mục 3b).
 
 **Máy Oracle (Ubuntu 24.04 ARM64)** — dựng ngay trên Windows / Linux x64, không cần trình liên kết ngoài (`.cargo/config.toml` dùng `rust-lld` đi kèm Rust; musl tĩnh nên chạy được trên mọi Linux ARM64):
 
@@ -93,6 +98,41 @@ Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần
 Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python. Hàm `ui/core` đã nối: `ra_soat.muc_canh_bao`, `dong_json`, `vi_tri_o`, `loc_thong_tin.loc`, `ban_do.tim_theo_chu` (đo trên dữ liệu thật Cẩm Lý 23/11/2026, kể cả đổi kiểu: nhanh 10,5 / 6,1 / 6,8 / 3,6 / 3,3 lần); hàm theo từng ô (`check_rules`, `khoa_tim`, `gia_tri_widget`) và `sap_xep` qua module chậm hơn nên chưa nối.
 
 **Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64, bộ Oracle` của `rust.yml` (chỉ khi bấm *Run workflow* trên main — máy này tính phí) dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi đưa vào bộ Oracle (mục *Dựng và kiểm*); trên máy chủ bật bằng `sudo banin-van-hanh rust bat loi|don [so|1]` (đặt `BANIN_LOI_RUST` / `BANIN_DON_RUST` trong `/etc/banin/rust.env`, `BANIN_LOI_RUST_TEP` trỏ sẵn `/opt/banin/rust/hien_tai/libbanin_loi.so`). Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
+
+## Ảnh và OCR: `crates/anh`, `crates/ocr` (GĐ5)
+
+Từ hai thử nghiệm `thu-nghiem/anh` và `thu-nghiem/ocr` (đọc README của chúng cho cách viết lại số học OpenCV 5 / Pillow 13 / RapidOCR 3.10 và lý do từng chỗ). Bản Python là chuẩn; công tắc mặc định tắt.
+
+- **`anh`** (thuần Rust, dựng được `aarch64-unknown-linux-musl`; phụ thuộc `image`, `rxing`): `goc_tu_do` (`cat_giay.goc_tu_do`: `tim_gcn`, `_the_kin_khung`, `cccd.tim_the` gồm LSD, GrabCut, bám mép, bù tỉ lệ), `xoay_the`, `lam_ro_the`, `doc_qr`, `nan` (`nan.nan`, BICUBIC của Pillow), `thumbnail`, `pil::mo` (mở + xoay EXIF). Ảnh vào là điểm ảnh đã giải nén.
+- **`ocr`** (phụ thuộc `ort` =2.0.0-rc.15, `load-dynamic` + `api-31`: không tải gì lúc dựng, không mã C): `MayDoc::nap(CauHinh)` nạp thư viện onnxruntime theo **đường dẫn tuyệt đối** (để Windows tự tìm thì có thể vớ onnxruntime 1.17 của System32) và ba mô hình của gói `rapidocr`; `khung_dong` = `toa_do.khung_dong` (thu về cạnh 1.400 như `Image.thumbnail`, lọc điểm 0,5, làm tròn như `round` của Python, xếp theo y0, x0). CUDA: DLL CUDA / cuDNN nạp trước (bên Python gọi `onnxruntime.preload_dlls()`; lệnh `banin-ocr` nhận `--cuda` / `--cudnn`, nạp thêm `cudnn_engines_tensor_ir64_9.dll` mà `ort` thiếu); thiếu DLL thì báo lỗi, không lặng lẽ lùi CPU.
+- **Cầu** (`crates/py/src/anh.rs`): `anh_goc_tu_do`, `anh_xoay_the`, `anh_lam_ro_the`, `anh_doc_qr`, `anh_nan`, `anh_thumbnail` nhận bytes điểm ảnh + rộng, cao; `ocr_nap` (một máy đọc mỗi tiến trình, giữ suốt tiến trình) và `ocr_khung_dong`. Mọi hàm nhả GIL khi tính. Không chắc trùng → `KhongChac`.
+
+**Hai điều kiện của thử nghiệm ảnh, cách giải:**
+
+1. *Giải nén JPEG trùng libjpeg-turbo*: không có crate thuần Rust nào trùng (đã thử `image` / `zune-jpeg` 14 % điểm ảnh khác, `jpeg-decoder` 6 %); viết lại libjpeg-turbo (IDCT ISLOW, nội suy sắc độ, bảng YCbCr) chưa làm. **Nhường**: phía Python giải nén bằng OpenCV / Pillow như cũ rồi đưa điểm ảnh sang Rust — trên máy chủ không còn lệch do giải nén. Ghi JPEG cũng ở Python (bộ ghi của `image` to hơn 25–43 %, chậm hơn 7–8 lần). Lệnh `banin-ocr` (không có Python) giải nén bằng `image`: có thể lệch vài dòng chữ so với bản Python trên ảnh JPEG.
+2. *Dò vị trí mã QR không giải được yếu hơn zxing-cpp*: **nhường**. `xoay_the` không thấy ba dòng MRZ rõ ở một phía thì chỉ tự trả lời khi giải được mã QR (vị trí lúc đó trùng zxing-cpp); không thì `KhongChac` → bản Python. Trên 179 ảnh thẻ thật: Rust tự trả lời 77, nhường 102 (nên thời gian chiều thẻ ngang bản Python). Viết bộ dò ô định vị kiểu OpenCV (đường viền lồng nhau) để bớt nhường: chưa làm.
+
+**Công tắc** (đặt rồi khởi động lại; module tìm như `BANIN_LOI_RUST_TEP`): `BANIN_ANH_RUST` (`scripts/anh_rust.py`, gắn ở `trung_tam/tiep_nhan.py`: `_goc_tu_do`, `_nhan_gt` / `_ghi_lam_ro`, `_the_bgr`, `jpeg_trang` — phần ảnh của đọc mã bìa) và `BANIN_OCR_RUST` (`scripts/ocr_rust.py`, bọc `toa_do.khung_dong`; thư viện onnxruntime của gói Python, hay `BANIN_ORT_TEP`). `0` / không đặt: bản Python, không nạp gì; `1`: bản Rust, lỗi / không chắc → Python; `so`: trả bản Python, chỉ đếm lệch (góc khác kết luận, góc lệch > 0,002, chiều khác, ảnh lệch > 3 ở > 0,01 % điểm; OCR: lời gọi và dòng lệch). Bảng đầy đủ: [docs/cac-buoc.md](../docs/cac-buoc.md) mục 5c. QR (`anh_doc_qr`) và `thumbnail` có trong module, chưa nối (Nhập đơn đọc QR trên máy quản trị).
+
+**Cổng GĐ5 trên ảnh thật** (23/11/2026, máy quản trị Ryzen 9 5900HS, Windows 11, CPU; máy đang có 4–5 phiên khác dịch mã / chạy test nên thời gian chỉ để so hai bên, dao động ± 30 %). `python -X utf8 rust/so_gd5.py <data> --so-trang 40 --luong 8`: chỉ đọc `data/`, ảnh không chép ra đĩa, chỉ in số tổng hợp. Trang GT / GCN: ảnh JPEG nhúng trong trang đầu PDF hồ sơ quét, bốc ngẫu nhiên; thẻ: ảnh mặt trước / sau đã cắt của 132 đơn Nhập đơn.
+
+| Trường (đáp án) | Số ảnh | Đúng / trùng Python – Rust | ms mỗi ảnh một luồng Python → Rust | nhiều luồng (8) Python → Rust |
+|---|---:|---|---:|---:|
+| Góc trang GT (`goc_tu_do`; không có đáp án: so hai bên) | 40 | cùng kết luận 40/40 (9 có góc), lệch 0 px | 2.242 → 1.107 | 461 → 298 |
+| Góc trang GCN (như trên) | 40 | cùng kết luận 40/40 (0 có góc: trang quét kín) | 1.724 → 354 | 1.614 → 92 |
+| Góc thẻ thật ghép nền giả (góc thật, ≤ 15 px) | 80 | đúng 63 / 63 | — | — |
+| Góc GCN thật ghép nền giả (góc thật, ≤ 15 px sau khi bỏ phần nới 1,5 % xấp xỉ quanh tâm) | 40 | đúng 12 / 12 | — | — |
+| Chiều thẻ `xoay_the` (thẻ đúng chiều xoay 0 / 90 / 180 / 270) | 179 | đúng 133 / 133, trùng 179/179 (Rust tự trả lời 77) | 292 → 290 (gồm nhường) | — |
+| Làm rõ thẻ `lam_ro_the` (so điểm ảnh) | 80 | 1 điểm lệch > 3 trên 155 triệu (lớn nhất 4), 0 ảnh vượt ngưỡng | 881 → 121 | 297 → 24 |
+| Số CCCD từ QR (số CCCD đã lưu trong đơn) | 132 | đúng 103 / 103, cùng kết quả 130/132 | 1.593 → 136 | — |
+| Chữ RapidOCR `khung_dong` (so ký tự, CPU 8 luồng onnxruntime) | 80 trang (40 GCN, 40 GT) | 1.566 / 1.566 dòng, ký tự trùng 99,998 % (1 sửa / 42.417), dòng trùng hệt cả khung và điểm 98,9 % | 3.156 → 1.659 (1 luồng onnxruntime) | 8.672 → 5.510 |
+| Mã bìa `doc_ma` (mã trong tên file PDF) | 40 | đúng 32 / 32; "chắc" 25 / 25, chắc mà sai 0 / 0; cùng mã và cùng "cần kiểm" 40/40 | — | 9,53 → 8,93 s (8 luồng onnxruntime, đo xen kẽ từng trang) |
+
+**Kết luận: cổng GĐ5 đạt trên máy Windows x86** — không trường nào đúng ít hơn bản Python, không việc nào chậm hơn (chiều thẻ ngang vì nhường). **Chưa đo trên Oracle ARM64**: chưa có `libbanin_loi.so` bản mới (job ARM của `rust.yml` chỉ chạy khi bấm tay) và gói onnxruntime aarch64 của pip có thể không kèm `libonnxruntime.so` (đặt `BANIN_ORT_TEP`); hàm toán học của glibc ARM có thể khác bit cuối (thử nghiệm ảnh mục 6).
+
+Phần còn lại của GĐ5: Bước 4 (tiến trình con RapidOCR + LLM, `gan_khung`) và Đổi tên theo mã GCN (`doi_ten_gcn.py`: nhận loại trang, bỏ phiếu biến thể — đã chạy được qua `BANIN_OCR_RUST` vì gọi `toa_do.khung_dong`, chưa có bản Rust cả đường); `goi_y_ma` bằng Rust; `quet_the` / `cat_the` của Nhập đơn (nắn + lẹm + `_bo_goc` + `danh_gia`), `chuan_chu_ky`; bộ dò QR kiểu OpenCV; bộ ghi JPEG thuần Rust đủ tốt; nối `banin-van-hanh rust bat anh|ocr`.
+
+**Kiểm:** `cargo test -p anh -p ocr` (số chuẩn lấy từ OpenCV / Pillow, không cần Python); `tests/test_anh_rust.py` (công tắc với module giả; dò góc, chiều thẻ, làm rõ, nắn trùng bản Python trên ảnh dựng — cần module đã dựng; bộ pytest không chạy RapidOCR thật).
 
 ## Thư viện xlsx: `crates/xlsx`
 
