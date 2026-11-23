@@ -61,6 +61,8 @@ pub struct TuyenGhi {
     pub co_than: bool,
     /// Thân lớn hơn mức này thì chuyển nguyên sang Python (tuyến nhận ảnh: lớn hơn [`TRAN_THAN`]).
     pub tran_than: usize,
+    /// Hàm của tuyến có tham số form (File / Form) — FastAPI đọc form trước khi xác thực (nhieu_phan::hong_truoc_xac_thuc).
+    pub form: bool,
     pub lam: for<'a> fn(&'a mut Ghi<'a>) -> KetQua<'a>,
 }
 
@@ -69,15 +71,20 @@ macro_rules! tuyen_ghi {
         tuyen_ghi!($pt, $duong, $lam, true)
     };
     ($pt:ident, $duong:literal, $lam:path, $than:literal) => {
-        tuyen_ghi!($pt, $duong, $lam, $than, TRAN_THAN)
+        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false)
     };
-    ($pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr) => {
+    // tuyến nhận tệp (multipart): thân không phải JSON, trần riêng
+    ($pt:ident, $duong:literal, $lam:path, form $tran:expr) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true)
+    };
+    (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal) => {
         TuyenGhi {
             phuong_thuc: Method::$pt,
             duong: $duong,
             ten: concat!(stringify!($pt), " ", $duong),
             co_than: $than,
             tran_than: $tran,
+            form: $form,
             lam: |g| Box::pin($lam(g)),
         }
     };
@@ -113,7 +120,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/gt-tu/{id}", tiep_nhan::gt_tu),
     // Đơn đang mở (tuyen_ghi/don_mo.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don-mo", don_mo::mo),
-    tuyen_ghi!(POST, "/api/v1/don-mo/{id}/anh", don_mo::gui_anh, false, TRAN_ANH),
+    tuyen_ghi!(POST, "/api/v1/don-mo/{id}/anh", don_mo::gui_anh, form TRAN_ANH),
     tuyen_ghi!(DELETE, "/api/v1/don-mo/{id}/anh/{ma}", don_mo::xoa_anh, false),
     tuyen_ghi!(PUT, "/api/v1/don-mo/{id}/ket-qua", don_mo::ket_qua),
     tuyen_ghi!(POST, "/api/v1/don-mo/{id}/dong", don_mo::dong, false),
@@ -280,6 +287,12 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
     let t = BANG.get(i)?;
     if t.co_than
         && let Err(Loi::Nhuong(vi)) = than::json_hong_truoc_xac_thuc(dau, than)
+    {
+        ghi!("{} nhường Python: {vi}", t.ten);
+        return None;
+    }
+    if t.form
+        && let Err(Loi::Nhuong(vi)) = nhieu_phan::hong_truoc_xac_thuc(&dau.headers, than)
     {
         ghi!("{} nhường Python: {vi}", t.ten);
         return None;

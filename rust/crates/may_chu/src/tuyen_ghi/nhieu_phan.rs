@@ -9,6 +9,8 @@ use crate::loi_api::{Kq, Loi};
 const LA: Loi = Loi::Nhuong("multipart dạng lạ");
 /// Starlette: phần không phải tệp tối đa 1 MB (max_part_size) — lớn hơn thì 400.
 const TRUONG_TOI_DA: usize = 1024 * 1024;
+/// Starlette (Request.form): tối đa 1.000 tệp và 1.000 trường chữ — hơn thì 400.
+const SO_PHAN_TOI_DA: usize = 1000;
 
 pub struct Phan<'a> {
     pub ten: &'a str,
@@ -61,6 +63,9 @@ pub fn doc<'a>(dau: &HeaderMap, than: &'a [u8]) -> Kq<Vec<Phan<'a>>> {
             return Err(LA);
         }
         ra.push(Phan { ten, la_tep, du_lieu });
+        if ra.iter().filter(|p| p.la_tep == la_tep).count() > SO_PHAN_TOI_DA {
+            return Err(LA);
+        }
         let tiep = sau_dau.get(m.end()..).ok_or(LA)?;
         if let Some(x) = tiep.strip_prefix(b"\r\n") {
             con = x;
@@ -69,6 +74,22 @@ pub fn doc<'a>(dau: &HeaderMap, than: &'a [u8]) -> Kq<Vec<Phan<'a>>> {
         } else {
             return Err(LA);
         }
+    }
+}
+
+/// Tuyến có tham số form (File / Form): FastAPI đọc form (`request.form()`) TRƯỚC mọi dependency, kể cả xác thực — multipart mà
+/// python-multipart báo lỗi (thiếu ranh giới, thân hỏng, quá nhiều phần…) hay form urlencoded quá nhiều trường là 400 ngay, chưa cần
+/// đăng nhập. Bản Rust không viết lại lỗi đó: thân form mà bản Rust không đọc chắc được → nhường trước khi xác thực. Content-Type khác
+/// (hay không có): Starlette không đọc thân, xác thực chạy trước như thường.
+pub fn hong_truoc_xac_thuc(dau: &HeaderMap, than: &[u8]) -> Kq<()> {
+    let Some(loai) = dau.get(header::CONTENT_TYPE) else {
+        return Ok(());
+    };
+    let loai = loai.to_str().map_err(|_| LA)?;
+    match loai.split(';').next().unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+        "multipart/form-data" => doc(dau, than).map(|_| ()),
+        "application/x-www-form-urlencoded" => Err(Loi::Nhuong("form urlencoded: Starlette đọc trước khi xác thực")),
+        _ => Ok(()),
     }
 }
 
@@ -180,5 +201,25 @@ mod test {
         let lap = "--b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n1\r\n--b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n2\r\n--b--";
         let cac = doc(&dau("multipart/form-data; boundary=b"), lap.as_bytes()).unwrap();
         assert!(mot(&cac, "x").is_err());
+    }
+
+    #[test]
+    fn form_hong_thi_nhuong_truoc_xac_thuc() {
+        let ok = "--b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n1\r\n--b--";
+        assert!(hong_truoc_xac_thuc(&dau("multipart/form-data; boundary=b"), ok.as_bytes()).is_ok());
+        assert!(hong_truoc_xac_thuc(&HeaderMap::new(), b"rac").is_ok());
+        assert!(hong_truoc_xac_thuc(&dau("application/json"), b"rac").is_ok());
+        for (ct, than) in [
+            ("multipart/form-data; boundary=b", "rac"),
+            ("Multipart/Form-Data", ok),
+            ("multipart/form-data; boundary=b", ""),
+            ("application/x-www-form-urlencoded", "a=1"),
+        ] {
+            assert!(hong_truoc_xac_thuc(&dau(ct), than.as_bytes()).is_err(), "{ct} {than:?}");
+        }
+        let nhieu: String = (0..=SO_PHAN_TOI_DA)
+            .map(|i| format!("--b\r\nContent-Disposition: form-data; name=\"x{i}\"\r\n\r\n1\r\n"))
+            .collect();
+        assert!(doc(&dau("multipart/form-data; boundary=b"), format!("{nhieu}--b--").as_bytes()).is_err());
     }
 }
