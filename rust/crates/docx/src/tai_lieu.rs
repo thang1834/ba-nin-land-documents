@@ -35,6 +35,13 @@ impl TaiLieu {
         if goc.ten != "w:document" || goc.lay("xmlns:w") != Some(W) {
             return khong_chac("gốc tài liệu lạ");
         }
+        let mut la = false;
+        // khoảng trắng đứng cạnh chú thích / chỉ thị trong w:t: python-docx (lxml remove_blank_text) bỏ lúc đọc
+        let trang = |n: &Nut| matches!(n, Nut::Chu(s) if s.trim_matches([' ', '\t', '\n', '\r']).is_empty());
+        goc.duyet(&mut |t| la |= t.ten == "w:t" && t.con.len() > 1 && t.con.iter().any(trang));
+        if la {
+            return khong_chac("khoảng trắng cạnh chú thích trong w:t");
+        }
         Ok(TaiLieu { goi, goc, phan })
     }
 
@@ -120,7 +127,11 @@ impl TaiLieu {
     pub fn rong_chu(&self) -> Kq<i64> {
         let ds = self.cac_section()?;
         let s = ds.last().ok_or(Loi::KhongChac("tài liệu không có section"))?;
-        let so = |the: &str, k: &str| do_dai(s, the, k)?.ok_or(Loi::KhongChac("section thiếu khổ giấy / lề"));
+        // 0: python-docx coi như thiếu (`or Inches(1)`)
+        let so = |the: &str, k: &str| {
+            let x = do_dai(s, the, k)?.filter(|x| *x != 0);
+            x.ok_or(Loi::KhongChac("section thiếu khổ giấy / lề"))
+        };
         let rong = so("w:pgSz", "w:w")? - so("w:pgMar", "w:left")? - so("w:pgMar", "w:right")?;
         if rong <= 0 {
             return khong_chac("vùng chữ rộng 0");
@@ -160,7 +171,10 @@ fn bat(v: Option<&str>) -> bool {
 pub fn do_dai(cha: &The, the: &str, k: &str) -> Kq<Option<i64>> {
     match cha.con_dau(the).and_then(|t| t.lay(k)) {
         None => Ok(None),
-        Some(v) => v.parse::<i64>().map(|n| Some(n * 635)).map_err(|_| Loi::KhongChac("độ dài lạ")),
+        Some(v) => v
+            .parse::<i32>()
+            .map(|n| Some(i64::from(n) * 635))
+            .map_err(|_| Loi::KhongChac("độ dài lạ")),
     }
 }
 

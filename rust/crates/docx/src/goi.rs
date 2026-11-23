@@ -15,6 +15,22 @@ pub const R_ANH: &str = "http://schemas.openxmlformats.org/officeDocument/2006/r
 pub const R_TAI_LIEU: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
 pub const R_KIEU: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles";
 const LOAI_NOI_DUNG: &str = "[Content_Types].xml";
+const NS_LOAI: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
+const NS_QUAN_HE: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+/// Giới hạn cho file độc (mẫu thật vài chục KB, dưới 30 phần): một phần giải nén ra, số phần, số bước đi theo quan hệ.
+const PHAN_TOI_DA: u64 = 64 << 20;
+const SO_PHAN: usize = 2000;
+const SAU_QUAN_HE: usize = 100;
+/// Phần (ngoài phần tài liệu chính) mà python-docx đọc thành cây XML lúc mở: hỏng thì nó báo lỗi ngay.
+const DOC_CAY: [&str; 7] = [
+    "application/vnd.openxmlformats-package.core-properties+xml",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml",
+];
 
 /// Một quan hệ; `dich` là tên phần trong zip, hay nguyên văn khi trỏ ra ngoài.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,6 +117,9 @@ fn tuong_doi(phan: &str, goc: &str) -> String {
 impl Goi {
     pub fn doc(b: &[u8]) -> Kq<Goi> {
         let mut zip = ZipArchive::new(Cursor::new(Arc::from(b))).map_err(zip_hong)?;
+        if zip.len() > SO_PHAN {
+            return khong_chac("gói quá nhiều phần");
+        }
         let mut phan: Vec<(String, NoiDung)> = Vec::new();
         for i in 0..zip.len() {
             let ten = zip.by_index_raw(i).map_err(zip_hong)?.name().map_err(zip_hong)?.into_owned();
@@ -118,17 +137,28 @@ impl Goi {
             loai_doi: false,
         };
         g.loai = g.xml(LOAI_NOI_DUNG)?;
-        if g.loai.ten != "Types" {
+        if g.loai.ten != "Types" || g.loai.lay("xmlns") != Some(NS_LOAI) {
             return khong_chac("[Content_Types].xml lạ");
         }
         // đi theo quan hệ như python-docx: phần không tới được thì bỏ
         let mut toi = vec![LOAI_NOI_DUNG.to_string()];
-        g.di("", &mut toi)?;
+        g.di("", &mut toi, 0)?;
         g.phan.retain(|(t, _)| toi.contains(t));
+        // như python-docx: phần nào cũng đọc (CRC), phần XML nó dùng thì phải đọc được
+        for (ten, _) in &g.phan {
+            if ten != LOAI_NOI_DUNG && !ten.ends_with(".rels") && DOC_CAY.contains(&g.loai_cua(ten)?) {
+                xml::kiem(&g.lay(ten)?)?;
+            } else {
+                g.lay(ten)?;
+            }
+        }
         Ok(g)
     }
 
-    fn di(&mut self, nguon: &str, toi: &mut Vec<String>) -> Kq<()> {
+    fn di(&mut self, nguon: &str, toi: &mut Vec<String>, sau: usize) -> Kq<()> {
+        if sau > SAU_QUAN_HE {
+            return khong_chac("quan hệ quá nhiều bước");
+        }
         let rels = ten_rels(nguon);
         let ds = if self.co(&rels) {
             self.doc_quan_he(&rels, nguon)?
@@ -151,13 +181,16 @@ impl Goi {
             }
             self.loai_cua(&q.dich)?;
             toi.push(q.dich.clone());
-            self.di(&q.dich, toi)?;
+            self.di(&q.dich, toi, sau + 1)?;
         }
         Ok(())
     }
 
     fn doc_quan_he(&self, rels: &str, nguon: &str) -> Kq<Vec<QuanHe>> {
         let t = self.xml(rels)?;
+        if t.ten != "Relationships" || t.lay("xmlns") != Some(NS_QUAN_HE) || t.con.len() > SO_PHAN {
+            return khong_chac("file quan hệ lạ");
+        }
         let mut ds: Vec<QuanHe> = Vec::new();
         for r in t.cac() {
             let (Some(id), Some(loai), Some(dich)) = (r.lay("Id"), r.lay("Type"), r.lay("Target")) else {
@@ -186,9 +219,12 @@ impl Goi {
             Some((_, NoiDung::Moi(b))) => Ok(b.clone()),
             Some((_, NoiDung::Cu(i))) => {
                 let mut z = self.zip.clone();
-                let mut f = z.by_index(*i).map_err(zip_hong)?;
+                let f = z.by_index(*i).map_err(zip_hong)?;
                 let mut v = Vec::new();
-                f.read_to_end(&mut v).map_err(zip_hong)?;
+                f.take(PHAN_TOI_DA + 1).read_to_end(&mut v).map_err(zip_hong)?;
+                if v.len() as u64 > PHAN_TOI_DA {
+                    return khong_chac("phần của gói quá lớn");
+                }
                 Ok(v.into())
             }
             None => khong_chac("gói thiếu phần"),
@@ -204,7 +240,9 @@ impl Goi {
     }
 
     pub fn xml(&self, ten: &str) -> Kq<The> {
-        xml::doc(&self.lay(ten)?)
+        let t = xml::doc(&self.lay(ten)?)?;
+        xml::kiem_khai(&t, &mut Vec::new())?;
+        Ok(t)
     }
 
     pub fn dat_xml(&mut self, ten: &str, t: &The) {
@@ -273,10 +311,7 @@ impl Goi {
             dich: dich.to_string(),
             ngoai: false,
         });
-        let mut t = The::voi(
-            "Relationships",
-            &[("xmlns", "http://schemas.openxmlformats.org/package/2006/relationships")],
-        );
+        let mut t = The::voi("Relationships", &[("xmlns", NS_QUAN_HE)]);
         for q in ds.iter() {
             let dich = if q.ngoai {
                 q.dich.clone()

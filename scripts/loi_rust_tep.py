@@ -37,6 +37,8 @@ class TaiLieu:
         self.rust, self.doc = rust, None
 
     def __getattr__(self, ten):
+        if ten in ('rust', 'doc') or ten.startswith('__'):      # copy / pickle hỏi lúc chưa chạy __init__
+            raise AttributeError(ten)
         if self.doc is None:
             from docx import Document
             self.doc = Document(io.BytesIO(self.rust.ghi()))
@@ -71,32 +73,38 @@ def _chon(goi, so_kq, boc_kq, m, che_do):
     def boc(f):
         if m is None or che_do not in ('1', 'so'):
             return f
-        nhuong = (TypeError, UnicodeEncodeError, m.KhongChac, m.PanicException)
+
+        def thu(a, k):
+            """(kết quả bản Rust, ValueError của bản Rust); (None, None) = để bản Python làm."""
+            try:
+                return goi(m, *a, **k), None
+            except (UnicodeEncodeError, m.PanicException):
+                return None, None
+            except ValueError as e:
+                return None, e
+            except Exception:  # noqa: BLE001 — KhongChac, TypeError, lỗi đọc mẫu…: bản Python chạy và báo lỗi của nó
+                return None, None
 
         @wraps(f)
         def chay(*a, **k):
-            try:
-                r = goi(m, *a, **k)
-            except nhuong:
-                r = None
+            r, loi = thu(a, k)
+            if loi is not None:
+                raise loi
             return f(*a, **k) if r is None else boc_kq(r)
 
         @wraps(f)
         def so(*a, **k):
-            loi = r = None
-            try:
-                r = goi(m, *a, **k)
-            except nhuong:
-                pass
-            except ValueError as e:
-                loi = str(e)
+            r, loi = thu(a, k)
             try:
                 kq = f(*a, **k)
-            except ValueError as e:
-                if r is not None or (loi is not None and loi != str(e)):
+            except Exception as e:
+                if r is not None or (loi is not None and str(loi) != str(e)):
                     _lech(f.__name__, 1)
                 raise
-            n = 1 if loi is not None else 0 if r is None else so_kq(kq, r)
+            try:
+                n = 1 if loi is not None else 0 if r is None else so_kq(kq, r)
+            except Exception:  # noqa: BLE001 — phần so không bao giờ làm hỏng kết quả
+                n = 1
             if n:
                 _lech(f.__name__, n)
             return kq
@@ -169,9 +177,9 @@ def _quan_he(b, ten):
 def _loai(b, cac_phan):
     from lxml import etree
     t = etree.fromstring(b)
-    rieng = {e.get('PartName'): e.get('ContentType') for e in t if e.get('PartName')}
+    rieng = {e.get('PartName').lower(): e.get('ContentType') for e in t if e.get('PartName')}
     chung = {e.get('Extension').lower(): e.get('ContentType') for e in t if e.get('Extension')}
-    return {p: rieng.get('/' + p, chung.get(p.rsplit('.', 1)[-1].lower())) for p in cac_phan}
+    return {p: rieng.get('/' + p.lower(), chung.get(p.rsplit('.', 1)[-1].lower())) for p in cac_phan}
 
 
 def so_docx(a, b):

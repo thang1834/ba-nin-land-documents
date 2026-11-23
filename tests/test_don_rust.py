@@ -304,6 +304,74 @@ def test_loi_mau(m, mau, dia_ban, monkeypatch, tmp_path):
         m.tb_tao('dat_o', don('dat_o', thua=object()), {}, KG, DDANH, NGAY)
 
 
+def _sua_mau(tep, sua=None, phan=None):
+    """Mẫu (bytes) với document.xml đổi bằng hàm `sua`, thay / thêm các phần trong `phan`."""
+    import zipfile
+    z = zipfile.ZipFile(tep)
+    d = {t: z.read(t) for t in z.namelist()}
+    if sua:
+        d['word/document.xml'] = sua(d['word/document.xml'])
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as w:
+        for t, x in {**d, **(phan or {})}.items():
+            w.writestr(t, x)
+    return b.getvalue()
+
+
+def _than(x):
+    return lambda doc: doc.replace(b'<w:body>', b'<w:body>' + x.encode(), 1)
+
+
+def test_file_doc_hai(m, mau, tmp_path):
+    """File độc / hỏng: bản Rust nhường, không chết tiến trình (tràn ngăn xếp, hết bộ nhớ), không treo."""
+    import zipfile
+    g = mau['git', 'dat_o']
+    R, NS = 'word/_rels/document.xml.rels', 'http://schemas.openxmlformats.org/package/2006/relationships'
+    rels = zipfile.ZipFile(g).read(R).decode()
+    q = '<Relationship Id="rIdz{}" Type="x" Target="{}"/>'
+
+    def noi(x):
+        return {R: rels.replace('</Relationships>', x + '</Relationships>')}
+    chuoi = {f'word/z{i}.xml': '<a/>' for i in range(401)}
+    chuoi |= {f'word/_rels/z{i}.xml.rels': f'<Relationships xmlns="{NS}">{q.format(i, f"z{i + 1}.xml")}</Relationships>' for i in range(400)}
+    o_gop = '<w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="4000000000"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl>'
+    ca = {'sâu': _sua_mau(g, _than('<w:sdt>' * 300000 + '</w:sdt>' * 300000)),
+          'bảng sâu': _sua_mau(g, _than('<w:tbl><w:tr><w:tc>' * 5000 + '</w:tc></w:tr></w:tbl>' * 5000)),
+          'chuỗi quan hệ': _sua_mau(g, None, {**noi(q.format('', 'z0.xml')), **chuoi}),
+          'nhiều quan hệ': _sua_mau(g, None, noi(''.join(q.format(i, 'styles.xml') for i in range(50000)))),
+          'nhiều phần': _sua_mau(g, None, {f'a/{i}': '' for i in range(3000)}),
+          'bom': _sua_mau(g, _than(' ' * (65 << 20))), 'bom phần khác': _sua_mau(g, None, {'word/settings.xml': ' ' * (65 << 20)}),
+          'ô gộp': _sua_mau(g, _than(o_gop)), 'thực thể': _sua_mau(g, lambda d: d.replace(b'{{HO_TEN}}', b'&la;')),
+          'DOCTYPE': _sua_mau(g, lambda d: d.replace(b'<w:document', b'<!DOCTYPE a [<!ENTITY x "y">]><w:document', 1)),
+          'ký tự cấm': _sua_mau(g, _than('<w:p a="&#1;"/>')), 'tiền tố chưa khai': _sua_mau(g, _than('<zz:a/>')),
+          'ra ngoài gói': _sua_mau(g, None, noi(q.format('', '../../../ngoai.xml'))), 'kiểu hỏng': _sua_mau(g, None, {'word/styles.xml': '<w:styles'})}
+    hong = bytearray(g.read_bytes())
+    hong[hong.index(b'word/styles.xml') + 400] ^= 0x55
+    ca['CRC'] = bytes(hong)
+    f = tmp_path / 'x.docx'
+    chay_duoc = []
+    for ten, b in ca.items():
+        f.write_bytes(b)
+        try:
+            rust_don(m, f, 'dat_o', don('dat_o'))
+            chay_duoc.append(ten)
+        except m.KhongChac:
+            pass
+    assert not chay_duoc
+
+
+def test_mau_le_0_chu_thich(m, mau, dia_ban, monkeypatch, tmp_path):
+    """Lề 0 (python-docx coi như thiếu → 1 inch), khoảng trắng trước chú thích trong w:t (python-docx bỏ): nhường, không ra file lệch."""
+    import re
+    f = tmp_path / 'x.docx'
+    for ma, sua in (('nnN', lambda d: re.sub(rb'w:left="[0-9]+"', b'w:left="0"', d)), ('dat_o', _than('<w:p><w:r><w:t> <!--c-->b</w:t></w:r></w:p>'))):
+        f.write_bytes(_sua_mau(mau['git', ma], sua))
+        monkeypatch.setattr(config, DD.MAU[ma][1], f)
+        tao_don(ma, don(ma, 2))                                   # bản Python chạy được
+        with pytest.raises(m.KhongChac):
+            rust_don(m, f, ma, don(ma, 2))
+
+
 def test_anh_nhieu_dang(m, mau, dia_ban):
     """Ảnh chữ ký / thẻ nhiều dạng: cùng cỡ với python-docx hay nhường."""
     from PIL import Image
@@ -492,6 +560,56 @@ def test_che_do_1_chay_ban_rust(m, dia_ban, tmp_path):
     assert not isinstance(q, LT.TaiLieu) and t_html(q) == html_don(q)
     with pytest.raises(ValueError, match='XML compatible'):
         t_don('dat_o', don('dat_o', ho_ten='a\x01'))
+
+
+def test_tai_lieu_nhu_document(m, dia_ban, tmp_path):
+    """Vỏ TaiLieu: ghi nhiều lần / nhiều luồng, chép, đóng gói không vòng lặp vô tận, lỗi ghi file cùng loại với python-docx."""
+    import copy
+    import pickle
+    from concurrent.futures import ThreadPoolExecutor
+    t = LT.chon(DD._rust_don, m, '1')(tao_don)('dat_o', don('dat_o', chu_ky=KY))
+    t_html = LT.chon_html(m, '1')(html_don)
+    b = DD.docx_bytes(t)
+    with ThreadPoolExecutor(8) as ex:
+        assert set(ex.map(lambda _: DD.docx_bytes(t), range(40))) == {b}
+        assert len(set(ex.map(lambda _: t_html(t), range(40)))) == 1
+    assert DD.docx_bytes(copy.copy(t)) == b
+    for ham in (copy.deepcopy, pickle.dumps):                     # Document của python-docx cũng không đóng gói được
+        with pytest.raises(TypeError):
+            ham(t)
+    assert t.nguyen() and not hasattr(t, 'khong_co')
+    for f in (tmp_path, tmp_path / 'chua_co' / 'a.docx'):
+        with pytest.raises(OSError):
+            t.save(f)
+
+
+def test_loi_la_o_ban_rust_khong_lot_ra(m, dia_ban, caplog):
+    """Lỗi bất kỳ ở phần gọi Rust hay phần so: chế độ 1 chạy bản Python, chế độ so trả bản Python và chỉ ghi tên hàm."""
+    LT.LECH.clear()
+    d = don('dat_o')
+    a = DD.docx_bytes(tao_don('dat_o', d))
+
+    def hong(m_, mau, d):
+        raise RuntimeError('Nguyễn Văn Giả')
+    for che in ('1', 'so'):
+        assert LT.so_docx(a, DD.docx_bytes(LT.chon(hong, m, che)(tao_don)('dat_o', d))) == []
+    assert not LT.LECH
+
+    class Hong:
+        def ghi(self):
+            raise m.KhongChac('Nguyễn Văn Giả')
+    with caplog.at_level('WARNING', logger='loi_rust'):
+        assert LT.so_docx(a, DD.docx_bytes(LT.chon(lambda *x: Hong(), m, 'so')(tao_don)('dat_o', d))) == []
+    assert LT.LECH['tao_don'] == 1 and 'Nguyễn' not in caplog.text
+
+    def loi_py(mau, d):                                           # bản Python lỗi khác ValueError trong khi bản Rust chạy được
+        raise IndexError('x')
+    with pytest.raises(IndexError):
+        LT.chon(DD._rust_don, m, 'so')(loi_py)('dat_o', d)
+    assert LT.LECH['loi_py'] == 1
+    with pytest.raises(AttributeError, match='element'):          # không phải file Word: lỗi của bản Python, không phải của phần so
+        LT.chon_html(m, 'so')(html_don)('không phải Document')
+    LT.LECH.clear()
 
 
 def test_che_do_so(m, dia_ban, caplog):
