@@ -35,6 +35,7 @@ pub fn phu(du_lieu: &[u8], qc: &QuyChu) -> Kq<(Vec<u8>, KetQua)> {
     for phan in cac.map(|s| s.phan.clone()).collect::<Vec<_>>() {
         let x = so.goi.doc(&phan)?;
         sheet::kiem_kieu(&x, &phan, so_xf)?;
+        sheet::kiem_cot(&x, &phan)?;
         if let Some(moi) = sheet::phu(&x, &phan, qc, &ngay, &mut so, &mut dem)? {
             so.goi.thay(&phan, moi);
         }

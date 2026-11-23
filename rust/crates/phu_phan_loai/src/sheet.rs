@@ -455,6 +455,30 @@ pub fn kiem_kieu(x: &str, ten: &str, so_xf: usize) -> Kq<()> {
     Ok(())
 }
 
+/// <col> hỏng (min / max không phải số, max < min, ngoài XFD): openpyxl sửa lại khi ghi, bản phủ chép nguyên → lỗi để Python làm.
+pub fn kiem_cot(x: &str, ten: &str) -> Kq<()> {
+    let (Some(a), Some(b)) = (x.find("<cols"), x.find("</cols>")) else {
+        return Ok(());
+    };
+    if b < a {
+        return Ok(());
+    }
+    let mut d = xml::doc(&x[a..b], a);
+    loop {
+        match d.tiep()?.1 {
+            Event::Eof => return Ok(()),
+            Event::Start(e) | Event::Empty(e) if e.name().as_ref() == "col" => {
+                let so = |k: &str| -> Kq<Option<u32>> { Ok(xml::thuoc_tinh(&e, k)?.and_then(|v| v.parse().ok())) };
+                match (so("min")?, so("max")?) {
+                    (Some(a), Some(b)) if 1 <= a && a <= b && b <= 16_384 => {}
+                    _ => return loi(format!("{ten}: <col> hỏng")),
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Số hàng của <row>; hàng phải tăng dần (openpyxl gộp theo tọa độ, ở đây đi theo thứ tự).
 fn so_hang(e: &BytesStart<'_>, truoc: u32, ten: &str) -> Kq<u32> {
     let h = match xml::thuoc_tinh(e, "r")? {
