@@ -18,6 +18,7 @@ use serde::Deserializer;
 use serde::de::{MapAccess, Visitor};
 use serde_json::value::RawValue;
 
+use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, api};
 
 /// Giá trị của một trường: không gửi, null, có giá trị, hay đã sai (đã ghi lỗi / đã đánh dấu nhường).
@@ -221,6 +222,51 @@ impl Than {
         }
     }
 
+    /// `dict` (Any bên trong): đối tượng JSON → chữ JSON như `json.dumps` của dict Python đọc từ thân (số thực viết như Python, NUL /
+    /// surrogate lẻ → nhường: PostgreSQL từ chối); kiểu khác → dict_type.
+    pub fn dict_py(&mut self, ten: &'static str) -> Co<String> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((b'{', v)) => match J::doc(v.get()).and_then(|j| j.dumps()) {
+                Ok(s) if !s.contains(r"\u0000") => Co::Gt(s),
+                _ => self.nhuong("dict có chữ / số bản Rust không ghi trùng Python"),
+            },
+            Some(_) => self.sai_co(ten),
+        }
+    }
+
+    /// Mô hình lồng (đối tượng JSON) → thân con để đọc các trường của nó; lỗi bên trong báo bằng [`Than::nhan_con`].
+    pub fn con(&mut self, ten: &'static str) -> Co<Than> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((b'{', v)) => match Self::doi_tuong(v) {
+                Some(c) => Co::Gt(c),
+                None => self.nhuong("mô hình lồng đọc không được"),
+            },
+            Some(_) => self.nhuong("mô hình lồng gặp kiểu khác"),
+        }
+    }
+
+    /// list[mô hình]: không phải mảng → list_type; phần tử không phải đối tượng → lỗi lồng (nhường).
+    pub fn ds_con(&mut self, ten: &'static str) -> Co<Vec<Than>> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((b'[', v)) => {
+                let ds = serde_json::from_str::<Vec<Box<RawValue>>>(v.get())
+                    .ok()
+                    .and_then(|ds| ds.iter().map(|x| Self::doi_tuong(x)).collect::<Option<Vec<_>>>());
+                match ds {
+                    Some(ds) => Co::Gt(ds),
+                    None => self.nhuong("danh sách có phần tử không phải đối tượng"),
+                }
+            }
+            Some(_) => self.sai_co(ten),
+        }
+    }
+
     /// dict[str, str] giữ thứ tự khóa (khóa lặp: giá trị sau, chỗ của lần đầu); `it_nhat` = Field(min_length) — ít hơn thì lỗi của trường.
     /// Giá trị không phải chữ → lỗi lồng (nhường).
     pub fn tu_dien_chu(&mut self, ten: &'static str, it_nhat: usize) -> Co<Vec<(String, String)>> {
@@ -249,6 +295,29 @@ impl Than {
                 }
             }
             Some(_) => self.sai_co(ten),
+        }
+    }
+
+    fn doi_tuong(v: &RawValue) -> Option<Than> {
+        let truong = serde_json::from_str(v.get()).ok()?;
+        Some(Self {
+            truong,
+            sai: Vec::new(),
+            nhuong: None,
+        })
+    }
+
+    /// Đọc xong một thân con: lỗi bên trong (pydantic báo ở loc lồng) → nhường, bản Rust không viết lại dạng lỗi đó.
+    pub fn nhan_con(&mut self, con: Than) {
+        if con.nhuong.is_some() || !con.sai.is_empty() {
+            self.nhuong.get_or_insert("lỗi lồng trong mô hình con");
+        }
+    }
+
+    /// Trường danh sách sai độ dài (Field(min_length, max_length) của list).
+    pub fn kiem_dai<T>(&mut self, ten: &'static str, ds: &[T], it: usize, nhieu: usize) {
+        if ds.len() < it || ds.len() > nhieu {
+            self.sai(ten);
         }
     }
 

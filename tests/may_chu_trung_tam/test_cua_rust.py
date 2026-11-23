@@ -682,7 +682,8 @@ def test_dau_vao_la_trung_ban_python(may, ten):
     lech = []
     for d in goc:
         for q in _LA:
-            b, kq = _hai(may, f'{d}?{q}', dau)
+            # luồng sự kiện: thêm mot_lan để luồng đóng (không thì cả hai bản giữ kết nối mãi)
+            b, kq = _hai(may, f'{d}?{q}' + ('&mot_lan=1' if d == '/api/v1/su-kien' else ''), dau)
             lech += [(d, q, kq)] if kq else []
             assert not (b.status_code >= 500 and b.headers.get('x-banin-cua') == 'rust'), (d, q)
     assert not lech, ' ; '.join(map(str, lech[:20]))
