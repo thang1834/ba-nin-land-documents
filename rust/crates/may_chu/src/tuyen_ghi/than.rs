@@ -276,6 +276,10 @@ fn la_json(dau: &Parts) -> Kq<bool> {
     };
     let loai = loai.to_str().map_err(|_| Loi::Nhuong("Content-Type không phải ASCII"))?;
     let chinh = loai.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    // email.message.Message.get_content_type: không đúng một dấu '/' → text/plain (FastAPI không đọc JSON)
+    if chinh.matches('/').count() != 1 {
+        return Ok(false);
+    }
     Ok(chinh == "application/json" || (chinh.starts_with("application/") && chinh.ends_with("+json")))
 }
 
@@ -430,6 +434,15 @@ mod test {
         assert!(json_hong_truoc_xac_thuc(&dau, b"{").is_err());
         assert!(json_hong_truoc_xac_thuc(&dau, b"").is_ok());
         assert!(Than::doc(&dau, b"{}").is_ok());
+        // hai dấu '/': email.message coi là text/plain → FastAPI không đọc JSON
+        let dau = Request::post("/")
+            .header("content-type", "application/a/b+json")
+            .body(())
+            .unwrap()
+            .into_parts()
+            .0;
+        assert!(json_hong_truoc_xac_thuc(&dau, b"{").is_ok());
+        assert!(matches!(Than::doc(&dau, b"{}"), Err(Loi::Nhuong(_))));
         let dai = format!(r#"{{"a": "{}"}}"#, "1".repeat(DAY_SO_TOI_DA + 1));
         assert!(matches!(doc(&dai), Err(Loi::Nhuong(_))));
     }
