@@ -1,128 +1,304 @@
-//! Dời công thức như openpyxl Translator: chỉ tham chiếu không có $ được cộng; chuỗi "…", tên sheet '…', tên hàm, tên định nghĩa, #REF!
-//! giữ nguyên.
+//! Dời công thức như openpyxl `Translator(f, origin).translate_formula(dest)`: tách từ như `openpyxl.formula.tokenizer.Tokenizer`, chỉ toán
+//! hạng kiểu RANGE được dời (`translate_range`), mọi chỗ lạ của openpyxl làm giống — khoảng trắng liền nhau chỉ còn ký tự đầu, xuống dòng
+//! không tách từ, tên có tên sheet (`Sheet1!Ten`) mất phần tên sheet, `A1:INDEX(` là tên hàm, `@A1` / `tax` không phải ô, sheet 3D
+//! `T1:T3!A1` chỉ dời phần sau dấu `!`.
 
-use crate::toa_do::{chu_cot, so_cot};
+use loi::py;
 
-const LOI: [&str; 7] = ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"];
-const NGOAI: &str = "#REF!";
+const MA_LOI: [&str; 8] = ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA"];
+const KET_TU: &str = ",;}) +-*/^&=><%";
 
-fn tu_khoa(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b'$' || b >= 0x80
+/// Token.make_operand: chỉ toán hạng RANGE được dời.
+fn la_vung(v: &str) -> bool {
+    !(v.starts_with('"') || v.starts_with('#') || v == "TRUE" || v == "FALSE" || py::float(v).is_some())
 }
 
-fn cong(n: u32, lech: i64, toi_da: u32) -> Option<u32> {
-    u32::try_from(i64::from(n) + lech).ok().filter(|n| (1..=toi_da).contains(n))
-}
-
-/// Một từ (không dấu nháy) → từ đã dời nếu là tham chiếu ô / dải dòng / dải cột.
-fn dich_tu(tu: &str, hang: i64, cot: i64, dai: bool) -> Option<String> {
-    let (cot_d, r) = match tu.strip_prefix('$') {
-        Some(r) => ("$", r),
-        None => ("", tu),
-    };
-    let dich_cot = |c: &str| -> Option<String> {
-        let n = so_cot(c)?;
-        // openpyxl viết hoa cột tương đối, giữ chữ của cột có $
-        Some(match cot_d {
-            "" => cong(n, cot, 18_278).map_or_else(|| NGOAI.to_string(), chu_cot),
-            _ => format!("${c}"),
-        })
-    };
-    let Some(i) = r.find(|c: char| c.is_ascii_digit() || c == '$') else {
-        return if dai { dich_cot(r) } else { None }; // dải cột A:B
-    };
-    let (c, so) = r.split_at(i);
-    let (c, dong_d, so) = if c.is_empty() {
-        if !dai {
-            return None;
+/// Độ dài chuỗi "…" / '…' bắt đầu ở `c[0]` (cặp dấu đôi là dấu trong chuỗi); None: chuỗi không đóng.
+fn chuoi(c: &[char]) -> Option<usize> {
+    let d = c.first()?;
+    let mut i = 1;
+    loop {
+        let k = i + c.get(i..)?.iter().position(|x| x == d)?;
+        if c.get(k + 1) == Some(d) {
+            i = k + 2;
+        } else {
+            return Some(k + 1);
         }
-        (String::new(), cot_d, so) // dải dòng 5:5 / $5:$5
-    } else {
-        let c = dich_cot(c)?;
-        match so.strip_prefix('$') {
-            Some(s) => (c, "$", s),
-            None => (c, "", so),
-        }
-    };
-    if so.is_empty() || so.len() > 7 || so.starts_with('0') || !so.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
     }
-    if c == NGOAI {
-        return Some(c);
-    }
-    if dong_d == "$" {
-        return Some(format!("{c}${so}"));
-    }
-    Some(cong(so.parse().ok()?, hang, u32::MAX).map_or_else(|| NGOAI.to_string(), |n| format!("{c}{n}")))
 }
 
-/// Công thức (có hay không dấu "=" đầu) dời `hang` hàng, `cot` cột.
-pub fn dich(f: &str, hang: i64, cot: i64) -> String {
-    let b = f.as_bytes();
-    let mut ra = String::with_capacity(f.len() + 16);
+/// Phần chữ cột `\$?[A-Za-z]{1,3}` + phần số dòng `\$?[1-9][0-9]{0,6}` của `s` (cả chuỗi).
+fn tach(s: &str) -> Option<(&str, &str)> {
+    let i = usize::from(s.starts_with('$'));
+    let n = s[i..].bytes().take_while(u8::is_ascii_alphabetic).count();
+    ((1..=3).contains(&n)).then_some(())?;
+    let (cot, dong) = s.split_at(i + n);
+    la_dong(dong).then_some((cot, dong))
+}
+
+fn la_dong(s: &str) -> bool {
+    let s = s.strip_prefix('$').unwrap_or(s);
+    (1..=7).contains(&s.len()) && !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn la_cot(s: &str) -> bool {
+    let s = s.strip_prefix('$').unwrap_or(s);
+    (1..=3).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphabetic())
+}
+
+/// translate_row; None: TranslatorError.
+fn dong(s: &str, lech: i64) -> Option<String> {
+    if s.starts_with('$') {
+        return Some(s.to_string());
+    }
+    let n = s.parse::<i64>().ok()?.checked_add(lech)?;
+    (n > 0).then(|| n.to_string())
+}
+
+/// translate_col (column_index_from_string / get_column_letter: tới ZZZ = 18278).
+fn cot(s: &str, lech: i64) -> Option<String> {
+    if s.starts_with('$') {
+        return Some(s.to_string());
+    }
+    let n = s.bytes().fold(0i64, |n, b| n * 26 + i64::from(b.to_ascii_uppercase() - b'A') + 1);
+    let n = u32::try_from(n.checked_add(lech)?).ok().filter(|n| (1..=18_278).contains(n))?;
+    Some(crate::toa_do::chu_cot(n))
+}
+
+/// translate_range
+fn vung(s: &str, hang: i64, c: i64) -> Option<String> {
+    let (ten, s) = match s.rsplit_once('!') {
+        Some((t, s)) => (format!("{t}!"), s),
+        None => (String::new(), s),
+    };
+    if let Some((a, b)) = s.split_once(':') {
+        if la_dong(a) && la_dong(b) {
+            return Some(format!("{ten}{}:{}", dong(a, hang)?, dong(b, hang)?));
+        }
+        if la_cot(a) && la_cot(b) {
+            return Some(format!("{ten}{}:{}", cot(a, c)?, cot(b, c)?));
+        }
+        let ds = s.split(':').map(|p| vung(p, hang, c)).collect::<Option<Vec<_>>>()?;
+        return Some(format!("{ten}{}", ds.join(":")));
+    }
+    match tach(s) {
+        Some((a, b)) => Some(format!("{ten}{}{}", cot(a, c)?, dong(b, hang)?)),
+        None => Some(s.to_string()), // tên: openpyxl bỏ cả phần tên sheet
+    }
+}
+
+/// Công thức `f` ("=…"; không có "=" thì giữ nguyên như openpyxl) dời `hang` hàng, `cot` cột. None: openpyxl báo lỗi (công thức hỏng, tham
+/// chiếu ra ngoài trang tính) — nơi gọi dùng bản Python.
+pub fn dich(f: &str, hang: i64, c: i64) -> Option<String> {
+    let Some(than) = f.strip_prefix('=') else {
+        return Some(f.to_string());
+    };
+    let k: Vec<char> = than.chars().collect();
+    let mut ra = String::from("=");
+    let mut tu = String::new();
+    let mut chong: Vec<char> = Vec::new();
+    // toán hạng: dời khi là vùng
+    let luu = |tu: &mut String, ra: &mut String| -> Option<()> {
+        if !tu.is_empty() {
+            ra.push_str(&if la_vung(tu) { vung(tu, hang, c)? } else { tu.clone() });
+            tu.clear();
+        }
+        Some(())
+    };
     let mut i = 0;
-    while i < b.len() {
-        let dau = i;
-        match b[i] {
-            q @ (b'"' | b'\'') => {
-                i += 1;
-                while i < b.len() && b[i] != q {
-                    i += 1;
+    while let Some(&ch) = k.get(i) {
+        // số dạng 1E+5
+        if matches!(ch, '+' | '-') && la_mu(&tu) {
+            tu.push(ch);
+            i += 1;
+            continue;
+        }
+        if KET_TU.contains(ch) {
+            luu(&mut tu, &mut ra)?;
+        }
+        match ch {
+            '"' | '\'' => {
+                if !tu.is_empty() && !tu.ends_with(':') {
+                    return None;
                 }
-                i = (i + 1).min(b.len());
-                ra.push_str(&f[dau..i]);
-            }
-            // [Sổ khác] hay bảng có cấu trúc
-            b'[' => {
-                while i < b.len() && b[i] != b']' {
-                    i += 1;
-                }
-                i = (i + 1).min(b.len());
-                ra.push_str(&f[dau..i]);
-            }
-            b'#' => {
-                i += LOI.iter().find(|l| f[i..].starts_with(**l)).map_or(1, |l| l.len());
-                ra.push_str(&f[dau..i]);
-            }
-            c if tu_khoa(c) => {
-                while i < b.len() && tu_khoa(b[i]) {
-                    i += 1;
-                }
-                let tu = &f[dau..i];
-                let sau = b.get(i).copied();
-                let dai = sau == Some(b':') || (dau > 0 && b[dau - 1] == b':');
-                let moi = if matches!(sau, Some(b'(' | b'!')) {
-                    None
+                let n = chuoi(&k[i..])?;
+                let s: String = k[i..i + n].iter().collect();
+                if ch == '"' {
+                    ra.push_str(&s); // toán hạng chữ, ghi trước phần toán hạng đang dở
                 } else {
-                    dich_tu(tu, hang, cot, dai)
-                };
-                ra.push_str(moi.as_deref().unwrap_or(tu));
+                    tu.push_str(&s);
+                }
+                i += n;
+            }
+            '[' => {
+                let mut mo = 0;
+                let het = k[i..].iter().position(|x| {
+                    mo += i32::from(*x == '[') - i32::from(*x == ']');
+                    mo == 0
+                })?;
+                tu.extend(&k[i..=i + het]);
+                i += het + 1;
+            }
+            '#' => {
+                if !tu.is_empty() && !tu.ends_with('!') {
+                    return None;
+                }
+                let sau: String = k[i..].iter().collect();
+                let ma = MA_LOI.into_iter().find(|m| sau.starts_with(m))?;
+                tu.push_str(ma);
+                luu(&mut tu, &mut ra)?;
+                i += ma.chars().count();
+            }
+            ' ' | '\n' => {
+                ra.push(ch); // openpyxl giữ một ký tự cho cả dãy khoảng trắng
+                i += k[i..].iter().take_while(|x| matches!(x, ' ' | '\n')).count();
+            }
+            '>' | '<' if matches!((ch, k.get(i + 1)), ('>' | '<', Some('=')) | ('<', Some('>'))) => {
+                ra.push(ch);
+                ra.push(k[i + 1]);
+                i += 2;
+            }
+            '+' | '-' | '*' | '/' | '^' | '&' | '=' | '>' | '<' | '%' | ';' | ',' => {
+                ra.push(ch);
+                i += 1;
+            }
+            '{' | '(' => {
+                if ch == '{' && !tu.is_empty() {
+                    return None;
+                }
+                ra.push_str(&tu); // tên hàm
+                tu.clear();
+                ra.push(ch);
+                chong.push(if ch == '{' { '}' } else { ')' });
+                i += 1;
+            }
+            ')' | '}' => {
+                if chong.pop()? != ch {
+                    return None;
+                }
+                ra.push(ch);
+                i += 1;
             }
             _ => {
+                tu.push(ch);
                 i += 1;
-                ra.push_str(&f[dau..i]);
             }
         }
     }
-    ra
+    luu(&mut tu, &mut ra)?;
+    Some(if than.is_empty() { String::new() } else { ra })
+}
+
+/// `^[1-9](\.[0-9]+)?[Ee]$`
+fn la_mu(t: &str) -> bool {
+    let b = t.as_bytes();
+    let (Some(d), Some(e)) = (b.first(), b.last()) else { return false };
+    let giua = &b[1..b.len().saturating_sub(1).max(1)];
+    b.len() >= 2
+        && (b'1'..=b'9').contains(d)
+        && matches!(e, b'E' | b'e')
+        && (giua.is_empty() || (giua.len() >= 2 && giua[0] == b'.' && giua[1..].iter().all(u8::is_ascii_digit)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// (công thức ở B2, đích, kết quả của openpyxl Translator; "LỖI": openpyxl báo lỗi). Thu bằng openpyxl 3.1.
+    const CA: &[(&str, &str, &str)] = &[
+        ("=AA5+AF5+AK5", "C9", "=AB12+AG12+AL12"),
+        ("=IF($A$5>0,A$5&$B5,\"A5\")", "B9", "=IF($A$5>0,A$5&$B12,\"A5\")"),
+        ("=SUM('Tờ A5'!A5:B$6,LOG10(C5))", "B9", "=SUM('Tờ A5'!A12:B$6,LOG10(C12))"),
+        ("=SUM(5:5)+SUM(A:A)+#REF!+TT23", "C3", "=SUM(6:6)+SUM(B:B)+#REF!+TU24"),
+        ("=Sheet1!A5+ten_A5+X5.y", "B9", "=Sheet1!A12+ten_A5+X5.y"),
+        ("=$A1+B$2+SUM(C:$D)+SUM(1:2)", "D3", "=$A2+D$2+SUM(E:$D)+SUM(2:3)"),
+        ("=A1", "B1", "LỖI"),
+        ("=A1#", "C3", "LỖI"),
+        ("=XFE1", "C3", "=XFF2"),
+        ("=ZZZ1", "C3", "LỖI"),
+        ("=ZZZ1", "B3", "=ZZZ2"),
+        ("=A1:INDEX(B1:B9,3)", "C3", "=A1:INDEX(C2:C10,3)"),
+        ("=SUM(A1:tax)", "C3", "=SUM(B2:tax)"),
+        ("=T1:T3!A1", "C3", "=T1:T3!B2"),
+        ("=@A1", "C3", "=@A1"),
+        ("=A1:5", "C3", "=B2:5"),
+        ("=5:A1", "C3", "=5:B2"),
+        ("=A1\nB2", "C3", "=\nA1B2"),
+        ("=[0]!Ten", "C3", "=Ten"),
+        ("=A1:A", "C3", "=B2:A"),
+        ("=A:A1", "C3", "=A:B2"),
+        ("=Sheet1!A1:Sheet1!B2", "C3", "=Sheet1!A1:Sheet1!C3"),
+        ("=A1  +   B1", "C3", "=B2 + C2"),
+        ("=1E+5+A1", "C3", "=1E+5+B2"),
+        ("=1.5e-3*A1", "C3", "=1.5e-3*B2"),
+        ("=\"x\"\"A1\"&A1", "C3", "=\"x\"\"A1\"&B2"),
+        ("=A1:\"x\"", "C3", "=\"x\"B2:"),
+        ("=a\"x\"", "C3", "LỖI"),
+        ("=\"x", "C3", "LỖI"),
+        ("=SUM(A1", "C3", "=SUM(B2"),
+        ("=A1)", "C3", "LỖI"),
+        ("=SUM(A1}", "C3", "LỖI"),
+        ("=x{1}", "C3", "LỖI"),
+        ("={1,2;3,A1}", "C3", "={1,2;3,B2}"),
+        ("=Table1[[#This Row],[A1]]", "C3", "=Table1[[#This Row],[A1]]"),
+        ("=[1]S!A1", "C3", "=[1]S!B2"),
+        ("=Sheet1!#REF!", "C3", "="),
+        ("=A1#REF!", "C3", "LỖI"),
+        ("=#XYZ", "C3", "LỖI"),
+        ("=TRUE+FALSE+true", "C3", "=TRUE+FALSE+true"),
+        ("=nan+inf1+INF", "C3", "=nan+ING2+INF"),
+        ("=a1>=b2<>c3<=d4", "C3", "=B2>=C3<>D4<=E5"),
+        ("=$a$1+$a1", "C3", "=$a$1+$a2"),
+        ("=A1048576+A9999999", "C3", "=B1048577+B10000000"),
+        ("=A01", "C3", "=A01"),
+        ("=", "C3", ""),
+        ("A1", "C3", "A1"),
+        ("", "C3", ""),
+        ("='It''s A1'!C3", "C3", "='It''s A1'!D4"),
+        ("='a'b'!A1", "C3", "LỖI"),
+        ("=OFFSET(A1,1,1):B2", "C3", "=OFFSET(B2,1,1):C3"),
+        ("=A1:B2:C3", "C3", "=B2:C3:D4"),
+        ("=A1%", "C3", "=B2%"),
+        ("=-A1", "C3", "=-B2"),
+        ("=R1C1", "C3", "=R1C1"),
+        ("=Ạ1+A1", "C3", "=Ạ1+B2"),
+        ("=A1 :B2", "C3", "=B2 :C3"),
+        ("=SUM(A1,B2;C3)", "A1", "LỖI"),
+        ("=1:1048576", "B9", "=8:1048583"),
+        ("=XFD1+1", "C2", "=XFE1+1"),
+        ("=$XFD$1+XFC1", "C2", "=$XFD$1+XFD1"),
+        ("=A1+'S'!$1:2", "D9", "=C8+'S'!$1:9"),
+        ("=10E-5", "C3", "=10E-5"),
+        ("=1e+A1", "C3", "=1e+A1"),
+        ("=1.e+5", "C3", "=1.e+5"),
+        ("=12E+5", "C3", "=12E+5"),
+        ("=SUM( A1 , B1 )", "C3", "=SUM( B2 , C2 )"),
+        ("=A1&\"\"", "C3", "=B2&\"\""),
+        ("='x'!A1:'x'!B1", "C3", "='x'!A1:'x'!C2"),
+        ("=A1 B1", "C3", "=B2 C2"),
+        ("=IF(A1=\"=\",A1)", "C3", "=IF(B2=\"=\",B2)"),
+        ("={\"a\",A1;B1}", "C3", "={\"a\",B2;C2}"),
+        ("=_xlfn.XLOOKUP(A1,B:B,C:C)", "C3", "=_xlfn.XLOOKUP(B2,C:C,D:D)"),
+        ("=Sheet1!Ten", "C3", "=Ten"),
+        ("=A1 \n B1", "C3", "=B2 C2"),
+        ("=x:y!A1", "C3", "=x:y!B2"),
+        ("=1:1:A1", "C3", "=1:1:B2"),
+        ("=A:B:C", "C3", "=A:B:C"),
+        ("=1_0+A1", "C3", "=1_0+B2"),
+        ("=A1:$B$2", "C3", "=B2:$B$2"),
+        ("=Ten:C2", "C3", "=Ten:D3"),
+    ];
+
+    fn o(s: &str) -> (i64, i64) {
+        crate::toa_do::toa_do(s).map_or((0, 0), |(h, c)| (i64::from(h), i64::from(c)))
+    }
+
     #[test]
     fn dich_dung_nhu_openpyxl() {
-        for (v, r) in [
-            ("=AA5+AF5+AK5", "=AA12+AF12+AK12"),
-            ("IF($A$5>0,A$5&$B5,\"A5\")", "IF($A$5>0,A$5&$B12,\"A5\")"),
-            ("SUM('Tờ A5'!A5:B$6,LOG10(C5))", "SUM('Tờ A5'!A12:B$6,LOG10(C12))"),
-            ("SUM(5:5)+SUM(A:A)+#REF!+TT23", "SUM(12:12)+SUM(A:A)+#REF!+TT30"),
-            ("Sheet1!A5+ten_A5+X5.y", "Sheet1!A12+ten_A5+X5.y"),
-        ] {
-            assert_eq!(dich(v, 7, 0), r);
+        for (f, dich_toi, py) in CA {
+            let (h, c) = o(dich_toi);
+            let rs = dich(f, h - 2, c - 2);
+            assert_eq!(rs.as_deref().unwrap_or("LỖI"), *py, "{f:?} → {dich_toi}");
         }
-        assert_eq!(dich("=$A1+B$2+SUM(C:$D)+SUM(1:2)", 1, 2), "=$A2+D$2+SUM(E:$D)+SUM(2:3)");
-        assert_eq!(dich("=A1", -1, 0), "=#REF!");
     }
 }

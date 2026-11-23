@@ -258,7 +258,7 @@ impl Kieu {
 
     fn cat(&mut self, x: &str) -> Kq<()> {
         let mut d = xml::doc(x, 0);
-        let mut sau = 0; // độ sâu: 1 = trong styleSheet
+        let mut sau = 0usize; // độ sâu: 1 = trong styleSheet
         let mut dang: Option<(&'static str, DanhSach)> = None;
         let mut dau_con = 0;
         let mut da_qua = 0; // số danh sách của PHAN đã đứng trước
@@ -311,7 +311,10 @@ impl Kieu {
                     }
                 }
                 Event::End(_) => {
-                    sau -= 1;
+                    let Some(s) = sau.checked_sub(1) else {
+                        return loi("styles.xml: thẻ đóng thừa");
+                    };
+                    sau = s;
                     if sau == 2
                         && let Some((_, p)) = &mut dang
                     {
@@ -418,6 +421,44 @@ impl Kieu {
         } else {
             LoaiSo::Ngay
         })
+    }
+
+    /// Kiểu `i` là kiểu trắng theo openpyxl (`not cell.has_style`): mọi chỉ số 0, căn lề / bảo vệ (nếu có) bằng mặc định. Ô trống kiểu
+    /// trắng openpyxl không ghi ra file.
+    pub fn la_trang(&self, i: usize) -> Kq<bool> {
+        let xf = self.xf(i)?;
+        let so = |k: &str| xf.lay(k).is_none_or(|v| v.trim() == "0");
+        let dung = |k: &str| xf.lay(k).is_some_and(|v| matches!(v, "1" | "true"));
+        let (id, ma) = self.ma_dang(i)?;
+        let dang_0 = match ma {
+            Some(m) => m == "General",
+            None => id == 0,
+        };
+        let so_hoa = |v: &str| match v.trim() {
+            "true" => Some(1.0),
+            "false" => Some(0.0),
+            v => v.parse::<f64>().ok(),
+        };
+        let mac_dinh = |t: &str, cho: &[(&str, f64)]| {
+            xf.con(t).is_none_or(|a| {
+                a.tt.iter()
+                    .all(|(k, v)| cho.iter().any(|(ck, cv)| ck == k && so_hoa(v) == Some(*cv)))
+            })
+        };
+        Ok(["fontId", "fillId", "borderId", "xfId"].into_iter().all(so)
+            && dang_0
+            && !dung("pivotButton")
+            && !dung("quotePrefix")
+            && mac_dinh(
+                "alignment",
+                &[
+                    ("textRotation", 0.0),
+                    ("indent", 0.0),
+                    ("relativeIndent", 0.0),
+                    ("readingOrder", 0.0),
+                ],
+            )
+            && mac_dinh("protection", &[("locked", 1.0), ("hidden", 0.0)]))
     }
 
     /// `cell.fill.fgColor.rgb` của nền có kiểu; None: không có / màu theo theme.
