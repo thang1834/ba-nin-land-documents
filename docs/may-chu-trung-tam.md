@@ -1324,7 +1324,7 @@ Trạng thái lạ (ngày không viết `yyyy-mm-dd`, ô lọc lạ, JSON không
 | Thẻ thửa | 22 / 22 | 16 / 16 |
 | App điện thoại: 3 tờ | 108 / 87 | 121 / 112 |
 
-- Nhớ đệm riêng của cửa (đầu `rust/crates/may_chu/src/tuyen/ban_do/du_lieu.rs`): tờ đã giải nén theo (id, sha256); các dòng Bước 1 đã đọc theo mốc phan_loai_thua; dữ liệu ghép theo (địa bàn, TDP) + mốc ba bảng như bản Python; thân từng tờ (lớp tất cả tờ, `…/to`) kèm dấu dữ liệu ghép của chính các thửa trong tờ — sửa quy chủ một thửa thì chỉ tờ chứa thửa đó đóng gói lại (bản Python bỏ cả lứa). Các tờ phải đóng gói tính song song tối đa 4 luồng.
+- Nhớ đệm riêng của cửa (đầu `rust/crates/may_chu/src/tuyen/ban_do/du_lieu.rs`): tờ đã giải nén theo (id, sha256); các dòng Bước 1 đã đọc theo mốc phan_loai_thua; dữ liệu ghép theo (địa bàn, TDP) + mốc ba bảng như bản Python; thân từng tờ (lớp tất cả tờ, `…/to`) kèm dấu dữ liệu ghép của chính các thửa trong tờ — sửa quy chủ một thửa thì chỉ tờ chứa thửa đó đóng gói lại (bản Python bỏ cả lứa). Các tờ phải đóng gói tính song song tối đa 4 luồng. Nhiều lượt cùng gặp mốc mới (mọi trang đang mở đọc lại sau một lần lưu quy chủ) thì một lượt tính dữ liệu ghép, lượt khác chờ bản đó (khóa theo địa bàn + TDP); lứa thân từng tờ có trần 2.000 tờ và 128 MB. 20 người cùng mở trang ngay sau một lần sửa (`do_ban_do.py`, `BANIN_DO_NGUOI`): Python 13,2 s, Rust 2,4 s; bộ nhớ đỉnh của cửa 932 MB khi tính song song → 387 MB khi một lượt tính (một người: 361 MB, nghỉ ~220 MB).
 - App điện thoại (`…/dien-thoai/to`) không nhớ thân, chậm hơn Python một chút; tiến độ (`/tien-do`) chưa chuyển (cần `ui/core/tien_do_hien.py`).
 
 **Bật trên máy Oracle (sau này)** — làm ngoài giờ, mỗi bước quay lại được:

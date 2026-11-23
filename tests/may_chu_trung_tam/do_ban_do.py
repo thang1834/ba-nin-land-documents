@@ -9,7 +9,9 @@ Dữ liệu giả, không PII."""
 import os
 import random
 import statistics
+import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -109,7 +111,7 @@ def hai(engine_thu, url_thu, tmp_path_factory):
                     p.execute(delete(M.QuyChuSua).where(M.QuyChuSua.dia_ban_id == db_id))
                     p.add(M.QuyChuSua(dia_ban_id=db_id, ma_to_thua='5_15', phien_ban=i, gia_tri={
                         'TDP': 'TDP Đông', 'Phiên': 'p_0', 'Sheet': 'Đất khác', 'Tên chủ': f'Sửa Lần {i}', 'luc': {'Tên chủ': f'2026-11-23 0{i}:00:00'}}))
-            yield db_id, py, rs, so_dong, sua
+            yield db_id, py, rs, so_dong, sua, cua.tt.pid
     finally:
         if cua:
             cua.dong()
@@ -141,8 +143,17 @@ def _do(kh, ds, lan):
     return t[0], statistics.median(t[1:])
 
 
+def _bo_nho(pid, luc):
+    """Bộ nhớ đang dùng / đỉnh của tiến trình cửa (Windows)."""
+    if os.name == 'nt':
+        lenh = f'$p = Get-Process -Id {pid}; "$($p.WorkingSet64) $($p.PeakWorkingSet64)"'
+        hien, dinh = (int(x) / 2**20 for x in subprocess.run(['powershell', '-NoProfile', '-Command', lenh], capture_output=True,
+                                                            text=True).stdout.split())
+        print(f'bộ nhớ cửa {luc}: đang dùng {hien:.0f} MB, đỉnh {dinh:.0f} MB')
+
+
 def test_do(hai):
-    db_id, py, rs, so_dong, sua = hai
+    db_id, py, rs, so_dong, sua, pid = hai
     lan = int(os.environ.get('BANIN_DO_LAN') or 5)
     print(f'\n{SO_TO} + {SO_TO_CU} tờ × {THUA_MOI_TO} thửa, Bước 1 {so_dong} dòng; mỗi ô: lần đầu / trung vị {lan} lần sau (ms)')
     lech = []
@@ -173,3 +184,16 @@ def test_do(hai):
         lech += [f'sau lần sửa {i}: khác byte'] if tl['py'] != tl['rs'] else []
     print(f'{"sửa 1 thửa → mọi tờ":24} Python {statistics.median(t["py"]):17.0f}   Rust {statistics.median(t["rs"]):17.0f}')
     print('\n'.join(lech) or 'mọi tuyến trùng')
+    # 20 người cùng mở trang ngay sau một lần sửa quy chủ (mốc đổi, mọi bản nhớ dữ liệu ghép hết hạn): mỗi người tổng quan + mọi tờ + Cần
+    # quy chủ + tìm theo tên; mỗi bản một lượt, đo thời gian cả lượt và bộ nhớ đỉnh của tiến trình cửa
+    _bo_nho(pid, 'trước 20 người')
+    nguoi = int(os.environ.get('BANIN_DO_NGUOI') or 20)
+    mot = [d for ten, ds in _tuyen(db_id) if ten in ('tổng quan', 'mọi tờ (lô 20)', 'cần quy chủ', 'tìm theo tên') for d in ds]
+    for ten, kh in (('Python', py), ('Rust', rs)):
+        sua(lan + 2 + (ten == 'Rust'))
+        a = time.perf_counter()
+        with ThreadPoolExecutor(nguoi) as tp:
+            ma = list(tp.map(lambda _: [kh.get(d).status_code for d in mot], range(nguoi)))
+        assert all(m == 200 for x in ma for m in x)
+        print(f'{nguoi} người cùng lúc sau khi sửa ({ten}): {(time.perf_counter() - a) * 1000:.0f} ms')
+    _bo_nho(pid, 'sau 20 người')

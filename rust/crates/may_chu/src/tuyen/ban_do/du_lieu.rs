@@ -25,6 +25,8 @@ use crate::loi_api::{Kq, Loi};
 pub const NHO_TO: usize = 60;
 pub const NHO_DL: usize = 4;
 pub const NHO_GON_TOI_DA: usize = 2000;
+/// trần byte của một lứa bản gọn (Cẩm Lý cả hai cách xem ~70 MB)
+pub const NHO_GON_BYTE: usize = 128 << 20;
 /// = scripts/quy_chu.NGOAI_DS
 pub const NGOAI_DS: &str = "Ngoài danh sách phân loại";
 const COT_QUY_CHU: [&str; 3] = ["Tên chủ", "Ghi chú", "Thông tin chủ"];
@@ -428,6 +430,17 @@ pub fn cat_b1(db: i64, moc: &Moc, b: Arc<Buoc1>) {
     cat(&mut nho().b1, (db, moc.phan_loai), b, NHO_B1);
 }
 
+/// Khóa tính dữ liệu ghép của (địa bàn, TDP): nhiều lượt đọc cùng gặp mốc mới (vd mọi trang đang mở đọc lại thẻ thửa sau một lần lưu quy
+/// chủ) thì một lượt tính, các lượt khác chờ rồi lấy bản đã nhớ — không tính song song cùng một thứ (bộ nhớ đỉnh nhân theo số người).
+pub fn khoa_tinh(db: i64, tdp: &str) -> Arc<tokio::sync::Mutex<()>> {
+    let mut k = KHOA_TINH.lock().unwrap_or_else(PoisonError::into_inner);
+    k.entry((db, tdp.to_string())).or_default().clone()
+}
+
+/// (địa bàn, TDP đã qua chon_tdp) → khóa tính: số mục theo số TDP có thật, không theo đầu vào.
+type KhoaTinh = HashMap<(i64, String), Arc<tokio::sync::Mutex<()>>>;
+static KHOA_TINH: LazyLock<Mutex<KhoaTinh>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
 pub fn lay_dl(db: i64, tdp: &str, moc: &Moc) -> Option<Arc<DuLieu>> {
     lay(&mut nho().dl, &(db, tdp.to_string())).filter(|d| d.moc == *moc)
 }
@@ -438,8 +451,12 @@ pub fn cat_dl(db: i64, d: Arc<DuLieu>) {
 
 /// Bản gọn của một tờ trong lứa (địa bàn, TDP) — bên gọi so dấu với dữ liệu ghép hiện tại.
 pub fn lay_gon(db: i64, tdp: &str, k: &str) -> Option<Ban> {
-    let n = nho();
-    n.gon.iter().find(|x| x.0.0 == db && x.0.1 == tdp).and_then(|x| x.1.get(k).cloned())
+    let mut n = nho();
+    let i = n.gon.iter().position(|x| x.0.0 == db && x.0.1 == tdp)?;
+    let lua = n.gon.remove(i);
+    let b = lua.1.get(k).cloned();
+    n.gon.push(lua); // lứa vừa dùng: không bị bỏ trước lứa ít dùng
+    b
 }
 
 pub fn cat_gon(db: i64, tdp: &str, k: String, b: Ban) {
@@ -449,11 +466,19 @@ pub fn cat_gon(db: i64, tdp: &str, k: String, b: Ban) {
         Some(i) => n.gon.remove(i).1,
         None => HashMap::new(),
     };
-    if lua.len() >= NHO_GON_TOI_DA {
+    them_lua(&mut lua, k, b);
+    cat(&mut n.gon, khoa, lua, NHO_DL);
+}
+
+/// Thêm một thân vào lứa; lứa đã đủ [`NHO_GON_TOI_DA`] tờ hay [`NHO_GON_BYTE`] byte thì bỏ cả lứa trước (như bản Python bỏ cả lứa khi
+/// đủ số tờ). Khóa mang sha256 tờ / tên, màu bộ: bản vẽ đẩy lại hay bộ đổi tên thì thân cũ nằm lại tới trần — trần theo byte giữ bộ nhớ
+/// của cửa có hạn cả khi thân từng tờ lớn.
+fn them_lua(lua: &mut HashMap<String, Ban>, k: String, b: Ban) {
+    let co = lua.values().map(|x| x.than.len()).sum::<usize>() + b.than.len();
+    if lua.len() >= NHO_GON_TOI_DA || co > NHO_GON_BYTE {
         lua.clear();
     }
     lua.insert(k, b);
-    cat(&mut n.gon, khoa, lua, NHO_DL);
 }
 
 pub fn lay_mot(k: &str) -> Option<Ban> {
@@ -470,6 +495,32 @@ mod test {
 
     fn j(s: &str) -> J {
         json::doc(s.as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn lua_gon_co_tran_byte() {
+        let ban = |n: usize| Ban {
+            ma: Arc::new(Vec::new()),
+            dau: 0,
+            than: Arc::new(vec![b' '; n]),
+        };
+        let mut lua = HashMap::new();
+        for i in 0..3 {
+            them_lua(&mut lua, format!("a{i}"), ban(NHO_GON_BYTE / 4));
+        }
+        assert_eq!(lua.len(), 3);
+        them_lua(&mut lua, "b".into(), ban(NHO_GON_BYTE / 2));
+        assert_eq!(lua.keys().collect::<Vec<_>>(), ["b"]);
+        for i in 0..NHO_GON_TOI_DA {
+            them_lua(&mut lua, format!("c{i}"), ban(1));
+        }
+        assert!(lua.len() <= NHO_GON_TOI_DA && !lua.contains_key("b"));
+    }
+
+    #[test]
+    fn khoa_tinh_chung_mot_ban_moi_dia_ban_tdp() {
+        assert!(Arc::ptr_eq(&khoa_tinh(-9, "A"), &khoa_tinh(-9, "A")));
+        assert!(!Arc::ptr_eq(&khoa_tinh(-9, "A"), &khoa_tinh(-9, "")));
     }
 
     #[test]
