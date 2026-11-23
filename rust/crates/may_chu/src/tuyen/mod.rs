@@ -13,6 +13,7 @@ mod ra_soat;
 mod so_sach;
 mod so_theo_doi;
 mod tho;
+mod tien_do;
 mod tiep_nhan;
 mod viec;
 mod web;
@@ -106,6 +107,9 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/quan-tri-dia-ban/tong-quan", quan_tri::tong_quan),
     tuyen!("/api/v1/quan-tri-dia-ban/quy-doi-to", quan_tri::quy_doi_to),
     tuyen!("/api/v1/dia-ban/{id}/quan-tri-ban-do/bo", quan_tri::so_dgn),
+    tuyen!("/api/v1/dia-ban/{id}/tien-do", tien_do::dia_ban),
+    tuyen!("/api/v1/dia-ban/{id}/tien-do/theo-thoi-gian", tien_do::theo_thoi_gian_tuyen),
+    tuyen!("/api/v1/tien-do/tong-quan", tien_do::tong_quan),
 ];
 
 /// Tuyến khớp đường dẫn (nguyên văn, chưa giải mã %) kèm các số ở chỗ `{id}`.
