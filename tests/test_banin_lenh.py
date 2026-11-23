@@ -1,5 +1,6 @@
-"""Lệnh Rust `banin` (rust/crates/banin) thay script Python: cách chọn bản (scripts/lenh_rust.py), và `banin buoc-0`, `banin tinh-trang` in
-từng dòng, trả mã thoát như scripts/0_kiem_tra.py, scripts/tinh_trang.py trên cùng cây dữ liệu giả.
+"""Lệnh Rust `banin` (rust/crates/banin) thay script Python: cách chọn bản (scripts/lenh_rust.py, lớp bọc nhường bản Python), và `banin buoc-0`,
+`banin tinh-trang` in từng dòng, trả mã thoát như scripts/0_kiem_tra.py, scripts/tinh_trang.py trên cùng cây dữ liệu giả. `banin buoc-1` /
+`buoc-2` so cả lệnh ở tests/so_buoc/ (BANIN_LENH_RUST_TEP, BANIN_SO_BUOC=1,2); ở đây chỉ ca nhường.
 
 Phần cần nhị phân bỏ qua khi chưa dựng (`cargo build --release -p banin` trong rust/)."""
 
@@ -23,7 +24,7 @@ from test_stage1 import make_tdp
 
 GOC = Path(__file__).resolve().parents[1]
 TEN = 'banin.exe' if os.name == 'nt' else 'banin'
-SCRIPT = {'buoc-0': '0_kiem_tra.py', 'tinh-trang': 'tinh_trang.py'}
+SCRIPT = {'buoc-0': '0_kiem_tra.py', 'buoc-1': '1_process_land_data.py', 'tinh-trang': 'tinh_trang.py'}
 
 
 def nhi_phan():
@@ -50,9 +51,13 @@ def test_chon_ban(monkeypatch, tmp_path, caplog):
         monkeypatch.setenv(lenh_rust.BIEN, bat)
         assert lenh() == [str(tep), 'buoc-0', '--dot', 'a b']
         assert lenh('scripts/5_export_ocr_report.py')[0] == 'py'                  # buoc-5 chưa bật
+    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-1, buoc-0')                           # lệnh có thể nhường: qua lớp bọc
+    b1 = Path('scripts/1_process_land_data.py')
+    assert lenh_rust.lenh(b1, ['--moi', 'a b'], 'py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep), 'buoc-1',
+                                                          str(b1), '--moi', 'a b']
     monkeypatch.setenv(lenh_rust.BIEN, 'buoc-5 buoc')
     assert lenh() == py
-    # lệnh có thể nhường: chạy qua tấm đệm lenh_rust.py
+    # buoc-5 cũng qua lớp bọc
     assert lenh('scripts/5_export_ocr_report.py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep), 'buoc-5',
                                                       str(Path('scripts/5_export_ocr_report.py')), '--dot', 'a b']
     monkeypatch.setenv(lenh_rust.BIEN, 'buoc-0')
@@ -60,16 +65,16 @@ def test_chon_ban(monkeypatch, tmp_path, caplog):
     assert lenh() == py and 'chạy bản Python' in caplog.text
 
 
-def test_tam_dem_nhuong(tmp_path):
-    """Tấm đệm: nhị phân thoát MA_NHUONG (không in gì) → chạy script Python cùng tham số, mã thoát của script; mã khác → giữ."""
-    script = tmp_path / 's.py'
-    script.write_text('import sys\nprint("py", *sys.argv[1:])\nsys.exit(3)\n', encoding='utf-8')
-    gia = tmp_path / 'gia.py'                 # "nhị phân" giả = python gia.py <mã> …: mã 75 thì không in gì
-    gia.write_text('import sys\nma = int(sys.argv[1])\nif ma != 75:\n    print("rust", *sys.argv[1:])\nsys.exit(ma)\n', encoding='utf-8')
-    for ma, ra in ((lenh_rust.MA_NHUONG, 'py 75 x y'), (0, 'rust 0 x y'), (1, 'rust 1 x y')):
-        r = subprocess.run([sys.executable, '-X', 'utf8', str(Path(lenh_rust.__file__)), sys.executable, str(gia), str(script), str(ma), 'x', 'y'],
-                           capture_output=True, text=True, encoding='utf-8')
-        assert (r.returncode, r.stdout.strip()) == (3 if ma == lenh_rust.MA_NHUONG else ma, ra)
+def test_boc_nhuong(tmp_path):
+    """Lớp bọc: nhị phân trả MA_NHUONG thì chạy script Python cùng tham số (mã thoát của script); mã khác giữ nguyên, không chạy script."""
+    ra, script = tmp_path / 'ra.txt', tmp_path / 's.py'
+    script.write_text(f'import os, sys\nopen({str(ra)!r}, "w", encoding="utf-8").write(" ".join(sys.argv[1:]) + "|" + os.environ.get("BANIN_PYTHON", ""))'
+                      '\nsys.exit(3)\n', encoding='utf-8')
+    nhuong = f'import sys; sys.exit({lenh_rust.MA_NHUONG})'
+    assert lenh_rust.chay_boc([sys.executable, '-c', str(script), nhuong]) == 3
+    assert ra.read_text(encoding='utf-8') == nhuong + '|'                      # BANIN_PYTHON chỉ đặt cho nhị phân
+    ra.unlink()
+    assert lenh_rust.chay_boc([sys.executable, '-c', str(script), 'import sys; sys.exit(4)']) == 4 and not ra.exists()
 
 
 @can_nhi_phan
@@ -307,3 +312,62 @@ def test_tinh_trang(tmp_path):
         assert py[0] == rs[0] == 0 and bo[0] == bo[1] and len(bo[0]) > 15
     md = list((tmp_path / 'data/_he_thong/tinh_trang').glob('*.md'))
     assert len(md) in (1, 2) and md[0].read_text(encoding='utf-8').startswith('# Tình trạng xử lý')
+
+
+@can_nhi_phan
+def test_buoc_1_nhuong_chay_python(tmp_path, monkeypatch):
+    """Ô khoảng thời gian (timedelta) trong file TDP: `banin buoc-1` nhường (mã 75, chưa in gì, chưa ghi kết quả); qua lớp bọc thì script
+    Python chạy và kết quả như chạy thẳng script."""
+    from datetime import timedelta
+    tdp = tmp_path / 'TDP Thử.xlsx'
+    make_tdp(tdp, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None), ('1_2', 2, 1, 2, 'B', 'y', 200, 'LUC', 1)])
+    wb = openpyxl.load_workbook(tdp)
+    wb.worksheets[0]['J3'] = timedelta(hours=30)
+    wb.save(tdp)
+    nk = tmp_path / 'nhuong.txt'
+
+    def tham(ra):
+        return ['--moi', str(tdp), '--out-dir', str(tmp_path / ra), '--log-dir', str(tmp_path / ra)]
+    ma, dong, _ = chay([nhi_phan(), 'buoc-1'], tmp_path, tham('rs'), BANIN_LENH_NHUONG=str(nk))
+    assert (ma, dong) == (lenh_rust.MA_NHUONG, []) and not (tmp_path / 'rs/PHAN_LOAI_DAT.xlsx').exists()
+    assert nk.read_text(encoding='utf-8').startswith('buoc-1' + chr(9))
+    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-1')
+    monkeypatch.setenv(lenh_rust.BIEN_TEP, nhi_phan())
+    boc = chay(lenh_rust.lenh(GOC / 'scripts' / SCRIPT['buoc-1'], []), tmp_path, tham('boc'))
+    py = chay(lenh_py('buoc-1'), tmp_path, tham('py'))
+    assert boc[0] == py[0] == 0 and [x.replace('boc', 'py') for x in boc[1]] == py[1]
+    assert (tmp_path / 'boc/PHAN_LOAI_DAT.xlsx').exists()
+
+
+@can_nhi_phan
+def test_buoc_1_nhuong_quy_chu_truoc_khi_ghi(tmp_path):
+    """Nhật ký quy chủ có thời điểm bản Rust chưa chắc đọc như Python (ngày tuần ISO): nhường TRƯỚC khi ghi PHAN_LOAI_DAT.xlsx — bản Python
+    chạy lại thì không thấy kết quả dở của bản Rust (kiểm chéo 23/11/2026: trước đó nhường sau khi đã ghi sổ và file đệm đã làm)."""
+    cay(tmp_path)
+    tdp = tmp_path / 'TDP Thử.xlsx'
+    make_tdp(tdp, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None), ('1_2', 2, 1, 2, 'B', 'y', 200, 'LUC', 1)])
+    wb = openpyxl.Workbook()
+    wb.active.title = 'NHAT KY'
+    wb.active.append(['Thời điểm', 'Máy', 'TDP', 'Phiên', 'Sheet', 'Mã tờ-thửa', 'Cột', 'Cũ', 'Mới'])
+    wb.active.append(['2026-W47-1', 'M', '', 'p', 'x', '1_1', 'Tên chủ', '', 'TÊN MỚI'])
+    (tmp_path / 'data' / DB / 'ban_do').mkdir(parents=True)
+    wb.save(tmp_path / 'data' / DB / 'ban_do' / 'nhat_ky_quy_chu.xlsx')
+    ma, dong, _ = chay([nhi_phan(), 'buoc-1'], tmp_path, ['--moi', str(tdp), '--dot', 'thu', '--dia-ban', DB])
+    assert (ma, dong) == (lenh_rust.MA_NHUONG, [])
+    assert not (tmp_path / 'data' / DB / 'dot' / 'thu' / 'phan_loai').exists() or not list((tmp_path / 'data' / DB / 'dot' / 'thu' / 'phan_loai').iterdir())
+
+
+@can_nhi_phan
+def test_buoc_1_roi_buoc_2_theo_cong_tac(tmp_path):
+    """`banin buoc-1 --roi-buoc-2`: BANIN_LENH_RUST bật buoc-1 mà không bật buoc-2 thì Bước 2 là script Python (qua BANIN_PYTHON — ở đây
+    trỏ chỗ không có để thấy đường đã chọn); bật cả hai, hay gọi thẳng không đặt biến, thì Bước 2 là chính nhị phân (kiểm chéo 23/11/2026)."""
+    cay(tmp_path)
+    tdp = tmp_path / 'TDP Thử.xlsx'
+    make_tdp(tdp, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None), ('1_2', 2, 1, 2, 'B', 'y', 200, 'LUC', 1)])
+
+    def chay_b1(ra, **bien):
+        return chay([nhi_phan(), 'buoc-1'], tmp_path, ['--moi', str(tdp), '--out-dir', str(tmp_path / ra), '--log-dir', str(tmp_path / ra),
+                                                       '--roi-buoc-2', '--dia-ban', DB], BANIN_PYTHON=str(tmp_path / 'khong_co_python'), **bien)
+    assert chay_b1('chi_b1', BANIN_LENH_RUST='buoc-1')[0] == 1                # thử chạy Python, không có → lỗi
+    assert chay_b1('ca_hai', BANIN_LENH_RUST='buoc-1, buoc-2')[0] == 0
+    assert chay_b1('thang', BANIN_LENH_RUST='')[0] == 0

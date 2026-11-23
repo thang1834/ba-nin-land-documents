@@ -2,7 +2,7 @@
 //! `buoc_5::chay::Nguon`): file phiên, bảng rà soát (`so_sach`), mẫu và BIEU 01 (`bao_cao_5`), LibreOffice tính lại, sổ theo dõi
 //! (`so_theo_doi`), chép hồ sơ, file kiểm.
 //!
-//! Nhường bản Python (mã [`MA_NHUONG`], đã hoàn tác file vừa ghi): `--thong-bao` (Word: `thong_bao_kq.xuat`), mọi lỗi mà bản Python báo
+//! Nhường bản Python (mã [`nhuong::MA_NHUONG`], đã hoàn tác file vừa ghi): `--thong-bao` (Word: `thong_bao_kq.xuat`), mọi lỗi mà bản Python báo
 //! bằng câu của thư viện (JSON / xlsx hỏng, lỗi đọc ghi lạ), địa bàn chưa khai mã xã (tra bảng địa chỉ 2 cấp), sổ phải thêm sheet HỒ SƠ
 //! OCR, và mọi `KhongChac` của phần tính. Chữ in ra gom tới cuối lượt rồi in một lần.
 
@@ -31,7 +31,7 @@ use loi::gia::{Tu, V};
 use loi::ngay::Ngay;
 use loi::quy_doi::Bang;
 
-use crate::nhuong::{MA_NHUONG, SoGhi};
+use crate::nhuong::{self, SoGhi};
 use crate::so_theo_doi::{self, chep2, o_tu_v};
 use crate::tham_so::{GiaTri, Kieu, Lenh, ThamSo as Ts};
 
@@ -94,10 +94,10 @@ pub fn chay(c: &mut CauHinh, g: &GiaTri) -> cau_hinh::Kq<u8> {
     let mau = tep::chu(&c.duong_chung().excel_ocr_template);
     let ts = tham_so(g, &mau);
     if ts.thong_bao {
-        return Ok(MA_NHUONG);
+        return nhuong::ket("buoc-5", nhuong::nhuong("--thong-bao: Word thong_bao_kq"));
     }
     let Ok(ngay_tb) = ts5::kiem_tham_so(&ts) else {
-        return Ok(MA_NHUONG);
+        return nhuong::ket("buoc-5", nhuong::nhuong("tham số"));
     };
     let ra = Rc::new(RefCell::new(String::new()));
     let mut nk = NhatKy::theo({
@@ -112,7 +112,8 @@ pub fn chay(c: &mut CauHinh, g: &GiaTri) -> cau_hinh::Kq<u8> {
         nhuong: None,
     };
     let kq = chay::chay(&ts, ngay_tb, &mut ng, &mut nk);
-    let nhuong = ng.nhuong.is_some();
+    let ly_do = ng.nhuong.take();
+    let nhuong = ly_do.is_some();
     let in_ra = |ra: &Rc<RefCell<String>>| {
         let mut o = std::io::stdout().lock();
         let _ = o.write_all(ra.borrow().as_bytes());
@@ -127,9 +128,15 @@ pub fn chay(c: &mut CauHinh, g: &GiaTri) -> cau_hinh::Kq<u8> {
             in_ra(&ra);
             Err(cau_hinh::Loi::Dung(cau))
         }
-        _ => {
+        kq => {
             ng.ghi.hoan_tac();
-            Ok(MA_NHUONG)
+            let ly_do = match (ly_do, kq) {
+                (Some(l), _) => l,
+                (None, Err(Loi::KhongChac(l))) => l.to_string(),
+                (None, Err(Loi::CauHinh(e))) => e.ten().to_string(),
+                _ => String::new(),
+            };
+            nhuong::ket("buoc-5", nhuong::nhuong(ly_do))
         }
     }
 }

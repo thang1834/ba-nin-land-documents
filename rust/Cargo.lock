@@ -148,6 +148,7 @@ version = "0.1.0"
 dependencies = [
  "bao_cao_5",
  "bao_cao_ngay",
+ "buoc_1",
  "buoc_2",
  "buoc_5",
  "cau_hinh",

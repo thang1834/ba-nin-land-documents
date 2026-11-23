@@ -104,7 +104,7 @@ def chuan_loi(chu, k, noi_loi=False):
         if bo and d.startswith('  '):
             continue
         bo = False
-        if m := re.match(r'(?:banin \S+: |\S+: )?error: (.*)', d):     # argparse: "<script>.py: error:" / "banin <lệnh>: error:"
+        if m := re.match(r'(?:\S+(?: [\w-]+)?: )?error: (.*)', d):         # prog của argparse: "2_gcn_tracker.py", "banin buoc-2"
             return [f'error: {m.group(1)}']
         if d.strip():
             out.append(d)
