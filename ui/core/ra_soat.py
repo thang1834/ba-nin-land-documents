@@ -168,6 +168,7 @@ def hang_cho_canh_bao(row):
     return r
 
 
+@loi_rust.chon('muc_canh_bao')
 def muc_canh_bao(row):
     return review.muc_canh_bao(hang_cho_canh_bao(row))
 
@@ -415,6 +416,7 @@ def o_ngay_D(v):
     return '', (f'Giá trị cũ không đọc được thành ngày: "{cu}" — chọn ngày đúng' if cu else None)
 
 
+@loi_rust.chon('dong_json')
 def dong_json(r, cung_ho_so):
     """Một dòng bảng → JSON cho form (giá trị đã ở dạng ô hiển thị) + mức cảnh báo, loại dòng, lý do không xóa."""
     o = {'_id': r['_id'], '_ma_ho_so': r['_ma_ho_so'], '_trang_thai': r['_trang_thai'], '_ghi_chu_kiem': r.get('_ghi_chu_kiem') or '',
@@ -559,6 +561,7 @@ def khop_gia_tri(c, v, g):
     return len(tu) >= 2 and sum(t in g for t in tu) >= max(2, math.ceil(0.6 * len(tu)))
 
 
+@loi_rust.chon('vi_tri_o')
 def vi_tri_o(row, trang, nguon=None, khung=None):
     """Vị trí của mỗi ô dữ liệu trên ảnh trang. trang: [(k 'file#trang', kind 'gcn'|'gt', text OCR)] theo thứ tự khung ảnh;
     nguon: {cột: k} trang đã đọc ô (images.ho_so_nguon_o của dòng); khung: {cột: {'k', 'bbox'}} hộp thật 0–1 (images.ho_so_khung_o —

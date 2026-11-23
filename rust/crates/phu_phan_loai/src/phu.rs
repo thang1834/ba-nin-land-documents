@@ -29,9 +29,13 @@ pub fn phu(du_lieu: &[u8], qc: &QuyChu) -> Kq<(Vec<u8>, KetQua)> {
     let mut so = So::mo(du_lieu)?;
     let ngay = co_the_ngay(so.kieu())?;
     let mut dem = Dem::default();
+    // số xf của file, trước khi thêm kiểu mới
+    let so_xf = so.kieu().so_xf();
     let cac = so.cac_sheet().iter().filter(|s| s.la_sheet && s.ten != tab::TEN);
     for phan in cac.map(|s| s.phan.clone()).collect::<Vec<_>>() {
         let x = so.goi.doc(&phan)?;
+        sheet::kiem_kieu(&x, &phan, so_xf)?;
+        sheet::kiem_cot(&x, &phan)?;
         if let Some(moi) = sheet::phu(&x, &phan, qc, &ngay, &mut so, &mut dem)? {
             so.goi.thay(&phan, moi);
         }

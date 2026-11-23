@@ -1,0 +1,16 @@
+[package]
+name = "thu-nghiem-anh"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Thử nghiệm: dò góc giấy, dò thẻ, làm rõ ảnh, đọc QR bằng Rust thuần, so với bản Python (OpenCV, Pillow, zxing-cpp)"
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+jpeg-decoder = { version = "0.3", default-features = false }
+rxing = { version = "0.9", default-features = false, features = ["qrcode", "decoders", "encoding_rs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -35,9 +35,6 @@ sau số đã cấp của địa bàn), ngày `tb_ngay` (trống: hôm nay).
 Việc do tiến trình `python -m trung_tam.lam_viec` làm; chưa chạy tiến trình đó thì việc nằm ở trạng thái chờ."""
 
 import json
-import secrets
-import time
-from collections import OrderedDict
 from datetime import date
 from pathlib import PurePosixPath
 from typing import Literal
@@ -55,6 +52,7 @@ from trung_tam import chia_gop as CG
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
+from trung_tam import ve_tai as VT
 from trung_tam import viec as V
 from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
@@ -66,7 +64,7 @@ router = APIRouter(prefix='/api/v1')
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 HAN_VE_GIAY = 120                      # vé tải gói hồ sơ: dùng một lần, hết hạn sau ngần này giây (như vé tải ZIP của Chia / Gộp)
-SO_VE_NHO = 200
+LOAI_VE = 'ho_so'
 
 
 class _CheDoXuat(BaseModel):
@@ -352,27 +350,13 @@ def tai_ho_so(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: S
     return _tra_goi_ho_so(phien, _kho(request), ai.nguoi.id, bc)
 
 
-def _cac_ve(request):
-    st = request.app.state
-    if not hasattr(st, 've_tai_ho_so'):
-        st.ve_tai_ho_so = OrderedDict()
-    return st.ve_tai_ho_so
-
-
 @router.post('/bao-cao/{id_}/ho-so/ve-tai')
 def cap_ve_tai_ho_so(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Gói có thể nhiều GB: tải bằng fetch thì cả gói nằm trong bộ nhớ trang, thẻ <a> thì không gửi được header Authorization — nên cấp
     vé như Tải ZIP của Chia / Gộp (routers/ra_soat_chia_gop.py)."""
     bc = _bao_cao(phien, ai, id_, 'xem')
     ten, _, co = _goi_ho_so(phien, _kho(request), bc)
-    cac = _cac_ve(request)
-    bay_gio = time.monotonic()
-    for k in [k for k, v in cac.items() if v['het'] < bay_gio]:
-        del cac[k]
-    ve = secrets.token_urlsafe(32)
-    cac[ve] = {'het': bay_gio + HAN_VE_GIAY, 'nguoi_id': ai.nguoi.id, 'bao_cao_id': bc.id}
-    while len(cac) > SO_VE_NHO:
-        cac.popitem(last=False)
+    ve = VT.cap(phien, LOAI_VE, {'nguoi_id': ai.nguoi.id, 'bao_cao_id': bc.id}, HAN_VE_GIAY)
     return {'duong': f'/api/v1/tai-zip-ho-so/{ve}', 'ten': ten, 'co': co, 'het_han_giay': HAN_VE_GIAY}
 
 
@@ -380,8 +364,8 @@ def cap_ve_tai_ho_so(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, p
 def tai_ho_so_bang_ve(ve: str, request: Request, phien: Session = PHIEN):
     """Không có header đăng nhập (trình duyệt mở liên kết này để tải thẳng xuống đĩa): vé cấp cho đúng người có quyền xem, dùng MỘT
     lần, hết hạn sau 2 phút, không đoán được (256 bit). Quyền kiểm lại lúc dùng vé — vừa bị thu quyền / bị khóa thì vé cũng hết dùng."""
-    v = _cac_ve(request).pop(ve, None)
-    if v is None or v['het'] < time.monotonic():
+    v = VT.dung(phien, ve, LOAI_VE)
+    if v is None:
         raise LoiApi(404, KHONG_CO, 'Liên kết tải này đã dùng rồi hoặc đã hết hạn — bấm nút Hồ sơ lại.')
     bc, nd = phien.get(M.BaoCao, v['bao_cao_id']), phien.get(M.NguoiDung, v['nguoi_id'])
     try:

@@ -10,6 +10,8 @@ use xlsx::{Kieu, Kq, Loi, So, Vung, loi, ten_o, toa_do, xml};
 use crate::kieu::{self, Phong};
 use crate::quy_chu::{COT_HO_SO, COT_MA, COT_SUA, OMoi, QuyChu, cat, chu, chu_json, giong_ngay, repr};
 
+const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
 /// Số ô ghi quy chủ, mã quy chủ thấy, mã có hồ sơ thấy (gộp mọi sheet).
 #[derive(Default)]
 pub struct Dem {
@@ -67,7 +69,8 @@ pub fn phu(x: &str, ten: &str, qc: &QuyChu, ngay: &[bool], so: &mut So<'_>, dem:
     let mut d = xml::doc(x, 0);
     loop {
         match d.tiep()?.1 {
-            Event::Start(e) if e.name().as_ref() == "worksheet" => break,
+            // openpyxl tìm phần tử theo không gian tên: sai không gian tên thì nó thấy sheet rỗng
+            Event::Start(e) if e.name().as_ref() == "worksheet" && xml::thuoc_tinh(&e, "xmlns")?.as_deref() == Some(NS) => break,
             Event::Text(_) | Event::Comment(_) | Event::PI(_) | Event::Decl(_) => {}
             _ => return loi(format!("{ten}: phần tử gốc lạ")),
         }
@@ -413,6 +416,65 @@ pub fn ghi_o(ra: &mut String, ten: &str, kieu: Option<usize>, v: Option<&OMoi>) 
         Some(v) => {
             let giu = if cat(&v.chu) == v.chu { "" } else { " xml:space=\"preserve\"" };
             ra.push_str(&format!(" t=\"inlineStr\"><is><t{giu}>{}</t></is></c>", xml::thoat(&v.chu)));
+        }
+    }
+}
+
+/// Mọi thuộc tính `s` / `style` (ô, dòng, cột) là chỉ số trong bảng cellXfs cũ (`so_xf` xf). openpyxl đọc "-1" là xf cuối, "1_0" là 10:
+/// bảng có thêm xf mới thì những ô đó đổi kiểu. Quét chữ thô nên chữ trong ô trông như thuộc tính cũng làm lỗi (Python làm thay).
+pub fn kiem_kieu(x: &str, ten: &str, so_xf: usize) -> Kq<()> {
+    let b = x.as_bytes();
+    for (i, _) in x.match_indices(['s', 'S']) {
+        let truoc = i.checked_sub(1).and_then(|j| b.get(j));
+        if !truoc.is_some_and(u8::is_ascii_whitespace) {
+            continue;
+        }
+        let sau = &b[i..];
+        let ten_tt = if sau.starts_with(b"style") { 5 } else { 1 };
+        let mut j = ten_tt;
+        while sau.get(j).is_some_and(u8::is_ascii_whitespace) {
+            j += 1;
+        }
+        if sau.get(j) != Some(&b'=') || (ten_tt == 1 && sau.get(1).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')) {
+            continue;
+        }
+        j += 1;
+        while sau.get(j).is_some_and(u8::is_ascii_whitespace) {
+            j += 1;
+        }
+        let Some(&nhay @ (b'"' | b'\'')) = sau.get(j) else { continue };
+        let gia_tri = sau.get(j + 1..).and_then(|r| r.split(|&c| c == nhay).next()).unwrap_or_default();
+        let so = std::str::from_utf8(gia_tri)
+            .ok()
+            .filter(|v| v.bytes().all(|c| c.is_ascii_digit()))
+            .and_then(|v| v.parse::<usize>().ok());
+        if !so.is_some_and(|s| s < so_xf) {
+            return loi(format!("{ten}: kiểu ô ngoài bảng cellXfs"));
+        }
+    }
+    Ok(())
+}
+
+/// <col> hỏng (min / max không phải số, max < min, ngoài XFD): openpyxl sửa lại khi ghi, bản phủ chép nguyên → lỗi để Python làm.
+pub fn kiem_cot(x: &str, ten: &str) -> Kq<()> {
+    let (Some(a), Some(b)) = (x.find("<cols"), x.find("</cols>")) else {
+        return Ok(());
+    };
+    if b < a {
+        return Ok(());
+    }
+    let mut d = xml::doc(&x[a..b], a);
+    loop {
+        match d.tiep()?.1 {
+            Event::Eof => return Ok(()),
+            Event::Start(e) | Event::Empty(e) if e.name().as_ref() == "col" => {
+                let so = |k: &str| -> Kq<Option<u32>> { Ok(xml::thuoc_tinh(&e, k)?.and_then(|v| v.parse().ok())) };
+                match (so("min")?, so("max")?) {
+                    (Some(a), Some(b)) if 1 <= a && a <= b && b <= 16_384 => {}
+                    _ => return loi(format!("{ten}: <col> hỏng")),
+                }
+            }
+            _ => {}
         }
     }
 }

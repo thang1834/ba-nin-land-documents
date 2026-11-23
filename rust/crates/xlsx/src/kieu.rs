@@ -253,12 +253,13 @@ impl Kieu {
                 k.dang.insert(id, ma.to_string());
             }
         }
+        k.kiem_danh_sach()?;
         Ok(k)
     }
 
     fn cat(&mut self, x: &str) -> Kq<()> {
         let mut d = xml::doc(x, 0);
-        let mut sau = 0; // độ sâu: 1 = trong styleSheet
+        let mut sau = 0usize; // độ sâu: 1 = trong styleSheet
         let mut dang: Option<(&'static str, DanhSach)> = None;
         let mut dau_con = 0;
         let mut da_qua = 0; // số danh sách của PHAN đã đứng trước
@@ -311,7 +312,10 @@ impl Kieu {
                     }
                 }
                 Event::End(_) => {
-                    sau -= 1;
+                    let Some(s) = sau.checked_sub(1) else {
+                        return loi("styles.xml: thẻ đóng thừa");
+                    };
+                    sau = s;
                     if sau == 2
                         && let Some((_, p)) = &mut dang
                     {
@@ -333,6 +337,46 @@ impl Kieu {
                 _ => {}
             }
         }
+    }
+
+    /// openpyxl bỏ phần tử con lạ của <numFmts> / <fonts> / <fills> / <borders> / <cellXfs> (chỉ số sau đó lệch đi) và đọc fontId
+    /// "1_0" là 10: chỉ nhận danh sách đúng tên, chỉ số phông / nền / viền trong bảng, dạng số tự đặt (≥ 164) phải có trong <numFmts>
+    /// (không thì nơi gọi dùng bản Python).
+    fn kiem_danh_sach(&self) -> Kq<()> {
+        let mut so = HashMap::new();
+        for (ds, ten) in [
+            ("numFmts", "numFmt"),
+            ("fonts", "font"),
+            ("fills", "fill"),
+            ("borders", "border"),
+            ("cellXfs", "xf"),
+        ] {
+            let Some(p) = self.phan.get(ds) else { continue };
+            for r in &p.con {
+                let la = |e: &quick_xml::events::BytesStart<'_>| e.name().as_ref() == ten;
+                if !matches!(xml::doc(&self.x[r.clone()], 0).tiep()?.1, Event::Start(e) | Event::Empty(e) if la(&e)) {
+                    return loi(format!("styles.xml: <{ten}> lạ"));
+                }
+            }
+            so.insert(ds, p.con.len());
+        }
+        for i in 0..self.so("cellXfs") {
+            let xf = self.xf(i)?;
+            for (k, ds) in [("fontId", "fonts"), ("fillId", "fills"), ("borderId", "borders")] {
+                if let Some(v) = xf.lay(k)
+                    && v.parse::<usize>().ok().is_none_or(|v| v >= so.get(ds).copied().unwrap_or(0))
+                {
+                    return loi(format!("styles.xml: {k} ngoài bảng"));
+                }
+            }
+            if let Some(v) = xf.lay("numFmtId") {
+                match v.parse::<u32>() {
+                    Ok(id) if id < 164 || self.dang.contains_key(&id) => {}
+                    _ => return loi("styles.xml: numFmtId ngoài bảng"),
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Gặp phần tử `ten` ở vị trí `dau`: các danh sách phải đứng trước nó mà chưa thấy thì chèn ở đây.
@@ -418,6 +462,44 @@ impl Kieu {
         } else {
             LoaiSo::Ngay
         })
+    }
+
+    /// Kiểu `i` là kiểu trắng theo openpyxl (`not cell.has_style`): mọi chỉ số 0, căn lề / bảo vệ (nếu có) bằng mặc định. Ô trống kiểu
+    /// trắng openpyxl không ghi ra file.
+    pub fn la_trang(&self, i: usize) -> Kq<bool> {
+        let xf = self.xf(i)?;
+        let so = |k: &str| xf.lay(k).is_none_or(|v| v.trim() == "0");
+        let dung = |k: &str| xf.lay(k).is_some_and(|v| matches!(v, "1" | "true"));
+        let (id, ma) = self.ma_dang(i)?;
+        let dang_0 = match ma {
+            Some(m) => m == "General",
+            None => id == 0,
+        };
+        let so_hoa = |v: &str| match v.trim() {
+            "true" => Some(1.0),
+            "false" => Some(0.0),
+            v => v.parse::<f64>().ok(),
+        };
+        let mac_dinh = |t: &str, cho: &[(&str, f64)]| {
+            xf.con(t).is_none_or(|a| {
+                a.tt.iter()
+                    .all(|(k, v)| cho.iter().any(|(ck, cv)| ck == k && so_hoa(v) == Some(*cv)))
+            })
+        };
+        Ok(["fontId", "fillId", "borderId", "xfId"].into_iter().all(so)
+            && dang_0
+            && !dung("pivotButton")
+            && !dung("quotePrefix")
+            && mac_dinh(
+                "alignment",
+                &[
+                    ("textRotation", 0.0),
+                    ("indent", 0.0),
+                    ("relativeIndent", 0.0),
+                    ("readingOrder", 0.0),
+                ],
+            )
+            && mac_dinh("protection", &[("locked", 1.0), ("hidden", 0.0)]))
     }
 
     /// `cell.fill.fgColor.rgb` của nền có kiểu; None: không có / màu theo theme.
@@ -787,5 +869,12 @@ mod tests {
     fn thieu_phan_thi_loi() {
         assert!(Kieu::doc("<styleSheet><fonts/></styleSheet>".to_string()).is_err());
         assert!(Kieu::doc("<a:styleSheet/>".to_string()).is_err());
+        // openpyxl bỏ phần tử lạ trong danh sách, đọc "1_0" là 10: chỉ số lệch nên lỗi
+        assert!(Kieu::doc(X.replace("<cellXfs count=\"2\">", "<cellXfs count=\"2\"><row/>")).is_err());
+        assert!(Kieu::doc(X.replace("<fills count=\"2\">", "<fills count=\"2\"><x/>")).is_err());
+        assert!(Kieu::doc(X.replace(r#"fontId="0" fillId="1""#, r#"fontId="0" fillId="1_0""#)).is_err());
+        assert!(Kieu::doc(X.replace(r#"fontId="0" fillId="1""#, r#"fontId="1" fillId="1""#)).is_err());
+        assert!(Kieu::doc(X.replace("<numFmt ", "<numt ")).is_err());
+        assert!(Kieu::doc(X.replace(r#"numFmtId="170" fontId"#, r#"numFmtId="171" fontId"#)).is_err());
     }
 }

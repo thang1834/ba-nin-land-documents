@@ -24,7 +24,7 @@ và ghi sổ nền gộp theo ô nên không chặn)."""
 
 import unicodedata
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -164,8 +164,9 @@ def _thay_doi(phien, bg, po, vao):
     return goc, vals, ra_soat.tinh_thay_doi(goc, vals, vao.trang_thai, _nfc(vao.ghi_chu))
 
 
-def _ghi_thay_doi(phien, ai, bg, po, phien_ban_doc, thay_doi):
-    """Ghi thay đổi của một dòng đúng phiên bản app đã đọc (lệch → 409 kèm bản mới) + nhật ký trước / sau từng ô đổi → bản ghi mới."""
+def _ghi_thay_doi(phien, ai, bg, po, phien_ban_doc, thay_doi, vang_lai=()):
+    """Ghi thay đổi của một dòng đúng phiên bản app đã đọc (lệch → 409 kèm bản mới) + nhật ký trước / sau từng ô đổi → bản ghi mới.
+    vang_lai (khôi phục): cột trước lần sửa thuộc nhóm "bảng không có" — ô trống lại thì lại vắng, không thành ô người kiểm đã xóa."""
     if phien_ban_doc != bg.phien_ban:              # giá trị mới dựng từ bản đang có: bản app đọc phải đúng là bản đó
         raise LoiApi(409, DU_LIEU_DOI, 'Dòng này vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.',
                      hien_tai=RS.ra_dong(bg, RS.cung_ho_so(phien, bg)))
@@ -184,6 +185,8 @@ def _ghi_thay_doi(phien, ai, bg, po, phien_ban_doc, thay_doi):
             else:
                 gia_tri[k] = moi
     vang = [c for c in bg.may.get(RS.KHONG_COT, ()) if c not in gia_tri]
+    if set(vang_lai) - set(vang):
+        vang = [c for c, _ in RS.loi()[1].DATA_COLUMNS if c in vang or c in vang_lai and c not in gia_tri]
     if vang != list(bg.may.get(RS.KHONG_COT, ())):           # người kiểm điền ô của cột bảng không có: từ nay dòng này có cột đó
         cot['may'] = {**{k: v for k, v in bg.may.items() if k != RS.KHONG_COT}, **({RS.KHONG_COT: vang} if vang else {})}
     moi_bg = dong_bo.cap_nhat(phien, M.RaSoatDong, bg.id, phien_ban_doc, {**cot, 'gia_tri': gia_tri},
@@ -279,7 +282,7 @@ def _ten(nguoi):
 
 
 @router.put('/dia-ban/{id_}/dang-lam')
-def dang_lam(id_: int, vao: DangLamVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def dang_lam(id_: int, vao: DangLamVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     if phien.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     kiem_quyen(phien, ai, id_, 'xem')
@@ -288,14 +291,13 @@ def dang_lam(id_: int, vao: DangLamVao, request: Request, ai: NguoiHienTai = DAN
         po = phien.get(M.PhienOcr, vao.phien_ocr_id)
         if po is None or po.dia_ban_id != id_:
             raise LoiApi(404, KHONG_CO, 'Không có phiên OCR này ở địa bàn.')
-        muc = DL.Muc(ai.nguoi.id, _ten(ai.nguoi), po.id, po.ma, vao.bang, vao.ma_ho_so, vao.ma_dong, 0.0)
-    kho = request.app.state.dang_lam
-    kho.dat(id_, ai.nguoi.id, vao.tab, muc)
+        muc = DL.Muc(_ten(ai.nguoi), po.id, po.ma, vao.bang, vao.ma_ho_so, vao.ma_dong)
+    DL.dat(phien, id_, ai.nguoi.id, vao.tab, muc)
     return {'nguoi': [{'nguoi_dung_id': m.nguoi_dung_id, 'ten': m.ten, 'phien_ocr_id': m.phien_ocr_id, 'phien': m.phien, 'bang': m.bang,
-                       'ma_ho_so': m.ma_ho_so, 'ma_dong': m.ma_dong} for m in kho.cua_dia_ban(id_, ai.nguoi.id)]}
+                       'ma_ho_so': m.ma_ho_so, 'ma_dong': m.ma_dong} for m in DL.cua_dia_ban(phien, id_, ai.nguoi.id)]}
 
 
 @router.delete('/dia-ban/{id_}/dang-lam', status_code=204)
-def roi_dang_lam(id_: int, request: Request, tab: str = Query(min_length=1, max_length=64), ai: NguoiHienTai = DANG_NHAP):
-    request.app.state.dang_lam.dat(id_, ai.nguoi.id, tab, None)
+def roi_dang_lam(id_: int, tab: str = Query(min_length=1, max_length=64), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    DL.dat(phien, id_, ai.nguoi.id, tab, None)
     return Response(status_code=204)

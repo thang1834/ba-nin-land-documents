@@ -341,8 +341,12 @@ def dong_bo_nen(app, id_):
             db = phien.get(M.DiaBan, id_)
             dong = TDB.mot(phien, id_, f'{THU_MUC}/{_loi()[0].BAO_CAO_NGAY_FILE}')
             ten = db.ten_xa if db else ''
+
+        def sha256():                           # đọc lại khi tới lượt: hai lần sửa gần nhau thì lượt sau không đưa bản cũ
+            with app.state.nha_may_phien() as phien:
+                return (TDB.mot(phien, id_, f'{THU_MUC}/{_loi()[0].BAO_CAO_NGAY_FILE}') or dong)[1]
         if dong is not None:
-            BCD.dong_bo(app.state.drive_kho(), app.state.kho_tep, id_, ten, dong[1])
+            BCD.dong_bo(app.state.engine, app.state.drive_kho(), app.state.kho_tep, id_, ten, sha256)
     except Exception:                           # Drive chậm / hết hạn mức / token hết hiệu lực: không làm hỏng gì, chỉ ghi log
         LOG.warning('Không đưa được file Báo cáo ngày của địa bàn %s lên Google Sheet', id_, exc_info=True)
 
@@ -370,7 +374,8 @@ def _sheet(request, ng):
     if dong is None:
         raise LoiApi(404, 'chua_co_file', CAU_CHUA_CO_FILE)
     dr = request.app.state.drive_kho()
-    return dr, BCD.dong_bo(dr, ng.kho, ng.db.id, ng.db.ten_xa, dong[1])
+    return dr, BCD.dong_bo(request.app.state.engine, dr, ng.kho, ng.db.id, ng.db.ten_xa,
+                           lambda: (TDB.mot(ng.gd, ng.db.id, ng.duong) or dong)[1])
 
 
 # ------------------------------------------------------------------------------------------------------------ đọc
@@ -518,7 +523,7 @@ def google_sheet(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien
 
     def lam():
         dr, id_sheet = _sheet(request, ng)
-        return id_sheet, BCD.them_nguoi_xem(dr, id_sheet, ai.nguoi.email, gui_thu=False)
+        return id_sheet, BCD.them_nguoi_xem(request.app.state.engine, dr, id_sheet, ai.nguoi.email, gui_thu=False)
     id_sheet, moi = _goi_drive(lam)
     if moi:
         nhat_ky.ghi(phien, ai, 'them', 'bao_cao_ngay_chia_se', id_, sau={'email': ai.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
@@ -547,7 +552,7 @@ def them_chia_se(id_: int, than: ChiaSe, request: Request, ai: NguoiHienTai = DA
 
     def lam():
         dr, id_sheet = _sheet(request, ng)
-        return BCD.them_nguoi_xem(dr, id_sheet, email, gui_thu=True)
+        return BCD.them_nguoi_xem(request.app.state.engine, dr, id_sheet, email, gui_thu=True)
     if not _goi_drive(lam):
         return {'cau': f'{email} đã xem được Google Sheet này.'}
     nhat_ky.ghi(phien, ai, 'them', 'bao_cao_ngay_chia_se', id_, sau={'email': email}, dia_ban_id=id_)
@@ -562,7 +567,7 @@ def bo_chia_se(id_: int, email: str, request: Request, ai: NguoiHienTai = DANG_N
 
     def lam():
         dr, id_sheet = _sheet(request, ng)
-        return BCD.bo_nguoi_xem(dr, id_sheet, email)
+        return BCD.bo_nguoi_xem(request.app.state.engine, dr, id_sheet, email)
     if not _goi_drive(lam):
         raise LoiApi(404, KHONG_CO, f'{email} không có trong danh sách chia sẻ.')
     nhat_ky.ghi(phien, ai, 'xoa', 'bao_cao_ngay_chia_se', id_, truoc={'email': email}, dia_ban_id=id_)

@@ -20,6 +20,7 @@ doctest = false
 bao_cao_5 = { path = "../bao_cao_5" }
 cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
+don = { path = "../don" }
 loi = { path = "../loi" }
 pyo3.workspace = true
 so_sach = { path = "../so_sach" }

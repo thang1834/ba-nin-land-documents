@@ -765,6 +765,24 @@ def test_inspect_pdf(so, tmp_path):
         assert n == 0 and loi.startswith('PDF lỗi')
 
 
+def test_inspect_pdf_cay_trang_va_duoi_file(so, tmp_path):
+    """Số trang đếm theo cây như pypdf (không tin /Count), /Count 0 mà có trang vẫn mở được (pdfium), thiếu startxref, %%EOF lặp."""
+    r = tmp_path / 'Gốc dữ liệu'
+
+    def dung(root):
+        _pdf(root / 'tot.pdf', 3)
+        b = (root / 'tot.pdf').read_bytes()
+        assert b.count(b'/Count 3') == 1
+        for ten, cu, moi in (('count_lon', b'/Count 3', b'/Count 4294967295'), ('count_it', b'/Count 3', b'/Count 1'),
+                             ('count_0', b'/Count 3', b'/Count 0'), ('mat_startxref', b'startxref', b'startxreX')):
+            (root / f'{ten}.pdf').write_bytes(b.replace(cu, moi))
+        (root / 'eof_lap.pdf').write_bytes(b + b'%%EOF\n%%EOF\r\n')
+        (root / 'html.pdf').write_bytes(b'<html>%PDF-1.4 %%EOF</html>\n%%EOF\n')
+    ten = ('tot', 'count_lon', 'count_it', 'count_0', 'mat_startxref', 'eof_lap', 'html')
+    kq = so(dung, [['inspect_pdf', str(r / f'{t}.pdf')] for t in ten])
+    assert [k['kq'][0] for k in kq] == [3, 3, 3, 3, 0, 3, 0] and kq[4]['kq'][1] == 'PDF lỗi: PdfReadError: startxref not found'
+
+
 def test_don_file(so, tmp_path):
     r = tmp_path / 'Gốc dữ liệu'
 
