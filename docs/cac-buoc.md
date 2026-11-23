@@ -48,6 +48,7 @@ Phạm vi kiểm:
 - Mã thoát 1 nếu có lỗi chặn (✗), 0 khi chỉ có cảnh báo (⚠).
 - `--sap-xep` (chỉ dòng lệnh; trên giao diện việc này do Bước 4 làm — ô *Tự xếp hồ sơ vào thư mục riêng*) **di chuyển** PDF rời trong `--incoming` vào `<Mã>/<Mã>-GCN.pdf`, `<Mã>-GT.pdf` (`ingest.sap_xep_ho_so`: giữ tên, không ghi đè, tên sai để nguyên); đây là việc duy nhất Bước 0 ghi vào đĩa.
 - `scripts/tinh_trang.py` gợi ý lệnh Bước 0 cũng kèm `--luong`.
+- **Bản Rust** (23/11/2026, mặc định tắt): `banin buoc-0` và `banin tinh-trang` (`rust/crates/banin`, cách dựng ở [rust/README.md](../rust/README.md)) cùng tham số, cùng nhật ký từng dòng, cùng mã thoát với `0_kiem_tra.py` / `tinh_trang.py`; riêng dòng `[1] Công cụ` ghi `(banin 0.1.0, …)` thay cho `(Python 3.x, …)`, PDF hỏng kiểu lạ thì câu trong ngoặc khác (hai bản đọc PDF bằng thư viện khác nhau), thư mục junction trong cây hồ sơ quét không được tính (bản Python có tính) — các khác biệt đã biết ở [rust/README.md](../rust/README.md) mục *Cấu hình và lệnh*. Bật: đặt `BANIN_LENH_RUST=buoc-0` và `BANIN_LENH_RUST_TEP=<đường dẫn banin>` rồi khởi động lại chương trình gọi (`chay_giao_dien.bat`, dịch vụ máy chủ); bỏ biến là về Python (`scripts/lenh_rust.py`).
 
 ---
 

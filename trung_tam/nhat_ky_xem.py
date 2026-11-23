@@ -143,8 +143,11 @@ def dieu_kien(nguoi_dung_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=Non
     """Điều kiện WHERE của bộ lọc. `tim`: mã hồ sơ / đơn / dòng / tờ-thửa có chứa chữ này, không phân biệt hoa thường — cột ma, doi_tuong_id
     của dòng nhật ký, hoặc dòng lịch sử cùng lượt (việc cả lô: OCR, gộp, đẩy dữ liệu)."""
     N, L = M.NhatKy, M.LichSu
-    dk = [cot == v for cot, v in ((N.nguoi_dung_id, nguoi_dung_id), (N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong),
-                                  (N.hanh_dong, hanh_dong), (N.nguon, nguon), (N.luot, luot)) if v is not None]
+    dk = [cot == v for cot, v in ((N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong), (N.hanh_dong, hanh_dong), (N.nguon, nguon),
+                                  (N.luot, luot)) if v is not None]
+    if nguoi_dung_id is not None:                        # việc nền, đẩy dữ liệu: dòng chỉ có email của người đó (cột Người của trang)
+        email = select(M.NguoiDung.email).where(M.NguoiDung.id == nguoi_dung_id).scalar_subquery()
+        dk.append(or_(N.nguoi_dung_id == nguoi_dung_id, and_(N.nguoi_dung_id.is_(None), N.email == email)))
     if tu_luc is not None:
         dk.append(N.luc >= tu_luc)
     if den_luc is not None:
@@ -154,7 +157,9 @@ def dieu_kien(nguoi_dung_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=Non
     if tim:
         def co(*cot):
             return or_(*(func.strpos(func.lower(c), func.lower(tim)) > 0 for c in cot))
-        dk.append(or_(co(N.ma, N.doi_tuong_id), N.luot.in_(select(L.luot).where(co(L.ma, L.ma_ho_so)))))
+        # không viết "… OR luot IN (…)": lịch sử vài trăm nghìn dòng thì PostgreSQL dò danh sách lượt lại cho từng dòng nhật ký (hàng phút)
+        luot_khop = select(L.luot).where(co(L.ma, L.ma_ho_so)).distinct().subquery()
+        dk.append(N.id.in_(select(N.id).where(co(N.ma, N.doi_tuong_id)).union(select(N.id).join(luot_khop, luot_khop.c.luot == N.luot))))
     return dk
 
 

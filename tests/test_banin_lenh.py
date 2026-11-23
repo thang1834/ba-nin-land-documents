@@ -1,0 +1,294 @@
+"""Lệnh Rust `banin` (rust/crates/banin) thay script Python: cách chọn bản (scripts/lenh_rust.py), và `banin buoc-0`, `banin tinh-trang` in
+từng dòng, trả mã thoát như scripts/0_kiem_tra.py, scripts/tinh_trang.py trên cùng cây dữ liệu giả.
+
+Phần cần nhị phân bỏ qua khi chưa dựng (`cargo build --release -p banin` trong rust/)."""
+
+import ctypes
+import os
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import openpyxl
+import pytest
+
+import config
+import lenh_rust
+from test_cau_hinh_rust import DB, _cay, _pdf, _so_theo_doi, bieu_1, ghi
+from test_stage1 import make_tdp
+
+GOC = Path(__file__).resolve().parents[1]
+TEN = 'banin.exe' if os.name == 'nt' else 'banin'
+SCRIPT = {'buoc-0': '0_kiem_tra.py', 'tinh-trang': 'tinh_trang.py'}
+
+
+def nhi_phan():
+    ung = [os.environ.get(lenh_rust.BIEN_TEP)]
+    ung += [Path(g) / k / TEN for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g for k in ('release', 'debug')]
+    return next((str(u) for u in ung if u and os.path.isfile(u)), None)
+
+
+can_nhi_phan = pytest.mark.skipif(nhi_phan() is None, reason='chưa dựng nhị phân banin (cargo build --release -p banin trong rust/)')
+
+
+# ---------------------------------------------------------------- chọn bản
+def test_chon_ban(monkeypatch, tmp_path, caplog):
+    tep = tmp_path / TEN
+    tep.write_bytes(b'')
+    py = ['py', '-X', 'utf8', str(Path('scripts/0_kiem_tra.py')), '--dot', 'a b']
+
+    def lenh(script='scripts/0_kiem_tra.py'):
+        return lenh_rust.lenh(Path(script), ['--dot', 'a b'], 'py')
+    monkeypatch.delenv(lenh_rust.BIEN, raising=False)
+    monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tep))
+    assert lenh() == py and lenh_rust.lenh('x.py', [])[0] == sys.executable       # mặc định: Python
+    for bat in ('buoc-0', ' buoc-5, buoc-0', 'tinh-trang buoc-0'):
+        monkeypatch.setenv(lenh_rust.BIEN, bat)
+        assert lenh() == [str(tep), 'buoc-0', '--dot', 'a b']
+        assert lenh('scripts/5_export_ocr_report.py')[0] == 'py'                  # chưa có bản Rust
+    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-5 buoc')
+    assert lenh() == py
+    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-0')
+    monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tmp_path / 'khong_co'))
+    assert lenh() == py and 'chạy bản Python' in caplog.text
+
+
+@can_nhi_phan
+def test_bang_lenh_khop_nhi_phan():
+    r = subprocess.run([nhi_phan(), '--help'], capture_output=True, text=True, encoding='utf-8')
+    assert r.returncode == 0
+    assert dict(re.findall(r'^  (\S+)\s+scripts/(\S+)$', r.stdout, re.M)) == {v: k for k, v in lenh_rust.LENH.items()}
+    assert subprocess.run([nhi_phan(), 'la'], capture_output=True).returncode == 2
+
+
+@can_nhi_phan
+def test_runner_chay_lenh_rust(monkeypatch, tmp_path):
+    """JobRunner chạy nhị phân khi bật: nhật ký từng dòng UTF-8 và mã thoát như script."""
+    sys.path.insert(0, str(GOC / 'ui'))
+    from core.runner import JobRunner
+    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-0')
+    monkeypatch.setenv(lenh_rust.BIEN_TEP, nhi_phan())
+    r = JobRunner(log_dir=tmp_path / 'log')
+    r.start('Bước 0', '0_kiem_tra.py', ['--luong', 'excel', '--dia-ban', 't/p'], {config.DATA_ROOT_ENV: str(tmp_path)})
+    assert r.wait(60) == 1
+    log = r.tail().splitlines()
+    assert log[1] == 'BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY — LUỒNG EXCEL ĐẤT ĐAI (Bước 1 → 2)' and log[4].startswith('[1] Công cụ (banin ')
+    assert log[-2].startswith('   - --moi: bắt buộc') and log[-1] == '--- kết thúc, mã thoát 1 ---'
+
+
+# ---------------------------------------------------------------- cây giả
+def cay(root):
+    data = root / 'data'
+    for db in (DB, 'bac_ninh/viet_yen'):
+        (data / db / 'dau_vao').mkdir(parents=True)
+    xa = data / DB
+    ghi(xa / 'dia_ban.json', {'da_lam': {'file': 'x.xlsx', 'sheet': 'BIEU 01'}})
+    ex = xa / 'dau_vao' / 'excel'
+    ex.mkdir()
+    make_tdp(ex / 'tdp.xlsx', [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None), ('1_2', 2, 1, 2, 'B', 'y', 200, 'LUC', 1), (None,) * 9])
+    wb = openpyxl.load_workbook(ex / 'tdp.xlsx')
+    wb.worksheets[0].insert_rows(1, 3)
+    wb.save(ex / 'tdp_lech.xlsx')
+    wb = openpyxl.Workbook()
+    wb.active.title = 'Sheet lạ'
+    wb.active.append(['a', None, 'Số tờ bản đồ', 'a'])
+    wb.active.append(['Xã 2  cấp', 'Số tờ bản đồ', 'Số tờ bản đồ', None, 'b\nc'])
+    wb.active.append([' ', 1, '', None])
+    wb.save(ex / 'thieu_cot.xlsx')
+    openpyxl.Workbook().save(ex / 'trong.xlsx')
+    with zipfile.ZipFile(ex / 'trong.xlsx') as z, zipfile.ZipFile(ex / 'khong_wb.xlsx', 'w') as ra:      # gói thiếu xl/workbook.xml
+        for m in z.namelist():
+            if m != 'xl/workbook.xml':
+                ra.writestr(m, z.read(m))
+    (ex / 'hong.xlsx').write_bytes(b'khong phai xlsx')
+    (ex / 'rong.xlsx').write_bytes(b'')
+    bieu_1(ex / 'Bieu 1.xlsx')
+    bieu_1(ex / 'Bieu cu.xlsx', 1, False, 'Sheet  khác')
+    wb = openpyxl.Workbook()
+    wb.active.title = 'BIEU 01'
+    wb.active.append(['Số hiệu tờ trên bản đồ địa chính'])
+    wb.save(ex / 'bieu_thieu.xlsx')
+    # phiên đã có kết quả
+    d = xa / 'dot'
+    ghi(d / 'excel_co/phan_loai/PHAN_LOAI_DAT.xlsx', b'')
+    ghi(d / 'excel_tam/phan_loai/x.tmp', b'')
+    ghi(d / 'excel_tam/bieu_mau/_cu_1/a', b'')
+    ghi(d / 'ocr_an_duc/manifest.json', {'don_vi': 'An Đức'})
+    ghi(d / 'ocr_an_duc/tong_ket.json', {'ho_so_chua_xong': {'AA 00123456': 3, 'x': 1}})
+    ghi(d / 'ocr_an_duc/Rà soát An Đức.xlsx', b'')
+    ghi(d / 'ocr_an_duc/ho_so/AA 00123456/a.json', '{}')
+    ghi(d / 'cu/ho_so/BB 00123456/a.json', '{}')
+    ghi(d / 'ocr_xuan_dong/manifest.json', {'don_vi': 'Xuân Đông'})
+    (d / 'bao_cao_co' / 'bao_cao').mkdir(parents=True)
+    ghi(d / 'bao_cao_co/bao_cao/b.xlsx', b'')
+    # hồ sơ quét
+    q = xa / 'dau_vao/ho_so_quet'
+    for dv in ('An Đức', 'Xuân Động'):
+        for f in ('AA 00123456/AA 00123456 - GCN.pdf', 'AA 00123456/GT.pdf', 'BB 00123456/GCN 1.pdf', 'CC 111 - GCN.pdf', 'CC 111/CC 999 - GT.pdf'):
+            _pdf(q / dv / f, 2)
+        for f in ('sai.pdf', 'x-DDK.pdf', 'ghi chú.txt', 'goi.zip'):
+            ghi(q / dv / f, b'x')
+        _pdf(q / dv / 'DD 222 - GCN.pdf', 1, 'khoa')
+        ghi(q / dv / 'EE 333 - GCN.pdf', b'')
+        ghi(q / dv / 'FF 444 - GT.PDF', b'khong phai pdf')
+        for i in range(10):
+            ghi(q / dv / f'sai {i}.pdf', b'')
+    (q / 'trong').mkdir()
+
+
+XA = '{xa}'
+EX = XA + '/dau_vao/excel/'
+CA = [
+    ['--luong', 'excel'],
+    ['--luong', 'excel', '--moi', EX + 'tdp.xlsx', '--cu', EX + 'tdp_lech.xlsx', '--da-xu-ly', EX + 'Bieu 1.xlsx', '--dot', 'moi'],
+    ['--luong=excel', '--moi', EX + 'thieu_cot.xlsx', '--cu', EX + 'trong.xlsx', '--da-xu-ly', EX + 'bieu_thieu.xlsx', '--phien', 'excel_co'],
+    ['--luong', 'excel', '--moi', EX + 'hong.xlsx', '--cu', EX + 'rong.xlsx', '--da-xu-ly', EX + 'Bieu cu.xlsx', '--run-id', 'excel_tam', '--incoming', 'x'],
+    ['--luong', 'excel', '--moi', EX + 'khong_wb.xlsx', '--da-xu-ly', EX + 'khong_wb.xlsx'],
+    ['--luong', 'excel', '--moi', EX + './khong_co.xlsx', '--da-xu-ly', EX + 'Bieu cu.xlsx', '--da-xu-ly-sheet', ' sheet  khác', '--sap-xep'],
+    ['--luong', 'excel', '--moi', EX + 'tdp.xlsx', '--da-xu-ly', EX + 'Bieu cu.xlsx', '--da-xu-ly-sheet', 'Sheet khác', '--dot', 'ocr_an_duc'],
+    ['--luong', 'excel', '--moi', EX + 'tdp.xlsx', '--da-xu-ly', EX + 'Bieu 1.xlsx', '--da-xu-ly-sheet', '', '--batch-id', 'bao_cao_co'],
+    ['--luong', 'ocr'],
+    ['--luong', 'ocr', '--incoming', XA + '/khong_co', '--dot', 'ocr_an_duc', '--moi', 'x'],
+    ['--luong', 'ocr', '--incoming', XA + '/dau_vao/ho_so_quet/An Đức/', '--dot', 'moi'],
+    ['--luong', 'ocr', '--incoming', XA + '/dau_vao/ho_so_quet/trong', '--dot', 'cu'],
+    ['--luong', 'ocr', '--incoming', XA + '/dau_vao/ho_so_quet/An Đức/goi.zip', '--sap-xep'],
+    ['--luong', 'ocr', '--sap-xep', '--incoming', XA + '/dau_vao/ho_so_quet'],
+    ['--don-vi', ' An  Đức '],
+    ['--don-vi', 'An Đức', '--sap-xep'],
+    ['--don-vi', 'Xuân Động'],
+    ['--don-vi', 'Chưa có'],
+    ['--don-vi', 'An Đức', '--dot', 'cu', '--incoming', XA + '/dau_vao/ho_so_quet/Xuân Động'],
+    ['--don-vi', 'An Đức', '--luong', 'excel'],
+    ['--moi', EX + 'tdp.xlsx', '--incoming', XA + '/dau_vao/ho_so_quet/An Đức', '--dot', 'bao_cao_co'],
+    ['--dot', 'ocr_an_duc'],
+    ['--dia-ban', 'bac_ninh/viet_yen'],
+    ['--dia-ban', 'x/y', '--dot', 'a'],
+    [],
+]
+CA_SAI = [['--dot', '../x'], ['--dot', ''], ['--don-vi', 'CON'], ['--don-vi', ''], ['--luong', 'x'], ['--moi'], ['--la', 'x'], ['thừa'], ['--da', 'x'],
+          ['--dia-ban', 'Bắc/x'], ['--sap-xep=1'], ['--moi', '--cu']]
+
+
+def chay(lenh, root, argv, **bien):
+    xa = root / 'data' / DB
+    argv = [a.replace(XA, xa.as_posix()) for a in argv]
+    bo = {'GTDD_DIA_BAN', 'NINE_ROUTER_API_KEY', 'BANIN_GOC', 'GTDD_TDP'}
+    env = {**{k: v for k, v in os.environ.items() if k not in bo}, config.DATA_ROOT_ENV: str(root), 'PYTHONIOENCODING': 'utf-8', 'GTDD_DIA_BAN': DB, **bien}
+    r = subprocess.run([*lenh, *argv], capture_output=True, env=env, cwd=GOC, timeout=300)
+    ra = r.stdout.decode('utf-8').replace('\r\n', '\n')
+    ra = ra.replace(str(root), '<GỐC>').replace(root.as_posix(), '<GỐC>')
+    ra = re.sub(r'\[1\] Công cụ \((?:Python|banin) [\d.]+, ', '[1] Công cụ (', ra)
+    return r.returncode, ra.splitlines(), r.stderr.decode('utf-8', 'replace').replace('\r\n', '\n')
+
+
+def lenh_py(ten):
+    return [sys.executable, '-X', 'utf8', str(GOC / 'scripts' / SCRIPT[ten])]
+
+
+@can_nhi_phan
+def test_buoc_0_tung_dong(tmp_path):
+    """Mọi ca: cùng dòng, cùng mã thoát; ca có --sap-xep: cùng cây file sau khi chạy."""
+    def mot(i, argv):
+        goc = [tmp_path / f'{i}_{b}' for b in ('py', 'rs')]
+        for g in goc:
+            cay(g)
+        if i == 0:
+            for g in goc:
+                _so_theo_doi(g / 'data' / DB / 'theo_doi/THEO_DOI_GCN.xlsx')
+        # hai cây dựng riêng: PDF có mật khẩu mã hóa ngẫu nhiên nên lấy một cây làm gốc
+        shutil.rmtree(goc[1])
+        shutil.copytree(goc[0], goc[1])
+        kq = [chay(lenh, g, argv) for lenh, g in zip((lenh_py('buoc-0'), [nhi_phan(), 'buoc-0']), goc)]
+        return kq, [_cay(g) for g in goc]
+    with ThreadPoolExecutor(6) as ex:
+        ket = list(ex.map(lambda x: mot(*x), enumerate(CA)))
+    for argv, ((py, rs), (cay_py, cay_rs)) in zip(CA, ket):
+        assert py[1] == rs[1], (argv, py[2][-500:], rs[2][-500:])
+        assert py[0] == rs[0] and len(py[1]) > 8, argv
+        assert {k: v for k, v in cay_py.items() if '_he_thong' not in k} == {k: v for k, v in cay_rs.items() if '_he_thong' not in k}, argv
+    ma = [k[0][0][0] for k in ket]
+    assert ma.count(0) >= 8 and ma.count(1) >= 8
+
+
+@can_nhi_phan
+def test_buoc_0_tham_so_sai(tmp_path):
+    cay(tmp_path)
+    with ThreadPoolExecutor(6) as ex:
+        ket = list(ex.map(lambda a: (chay(lenh_py('buoc-0'), tmp_path, a), chay([nhi_phan(), 'buoc-0'], tmp_path, a)), CA_SAI))
+    for argv, (py, rs) in zip(CA_SAI, ket):
+        assert (py[0], py[1]) == (rs[0], rs[1]) and py[0] in (1, 2), argv
+        a, b = py[2].splitlines()[-1], rs[2].splitlines()[-1]
+        a, b = (re.sub(r"^\S*(?: buoc-0)?: error: |'", '', x) for x in (a, b))        # tên chương trình; Python 3.12 viết nháy quanh lựa chọn
+        assert a == b, argv
+    # chưa chọn địa bàn, còn đặt chế độ kho Drive
+    for bien in ({'GTDD_DIA_BAN': ''}, {'KHO_BACKEND': 'drive', config.DATA_ROOT_ENV: ''}):
+        (py, rs) = (chay(x, tmp_path, [], **bien) for x in (lenh_py('buoc-0'), [nhi_phan(), 'buoc-0']))
+        assert py[0] == rs[0] == 1 and py[1] == rs[1] == [] and py[2].splitlines()[-1] == rs[2].splitlines()[-1]
+
+
+@can_nhi_phan
+def test_buoc_0_help():
+    r = subprocess.run([nhi_phan(), 'buoc-0', '-h'], capture_output=True, text=True, encoding='utf-8', cwd=GOC)
+    p = subprocess.run([*lenh_py('buoc-0'), '-h'], capture_output=True, text=True, encoding='utf-8', cwd=GOC)
+    ten = [set(re.findall(r'--[a-z-]+', x.stdout.split('options:')[0])) for x in (p, r)]
+    assert r.returncode == 0 and ten[0] == ten[1] and set(re.findall(r'--[a-z-]+', p.stdout)) <= set(re.findall(r'--[a-z-]+', r.stdout))
+
+
+@can_nhi_phan
+@pytest.mark.skipif(sys.platform != 'win32', reason='khóa file của Windows')
+def test_buoc_0_file_bi_khoa(tmp_path):
+    """Excel và PDF đang bị chương trình khác giữ."""
+    cay(tmp_path)
+    xa = tmp_path / 'data' / DB
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.CreateFileW.restype = ctypes.c_void_p
+    tep = [xa / 'dau_vao/excel/tdp.xlsx', xa / 'dau_vao/ho_so_quet/An Đức/CC 111 - GCN.pdf']
+    h = [k32.CreateFileW(str(f), 0x80000000, 0, None, 3, 0, None) for f in tep]
+    try:
+        for argv in (['--luong', 'excel', '--moi', EX + 'tdp.xlsx'], ['--don-vi', 'An Đức']):
+            py, rs = chay(lenh_py('buoc-0'), tmp_path, argv), chay([nhi_phan(), 'buoc-0'], tmp_path, argv)
+            assert py[:2] == rs[:2] and 'Permission denied' in '\n'.join(rs[1])
+    finally:
+        for x in h:
+            k32.CloseHandle(ctypes.c_void_p(x))
+
+
+@can_nhi_phan
+@pytest.mark.skipif(config.find_libreoffice() is None, reason='máy không có LibreOffice')
+def test_buoc_0_qua_libreoffice(tmp_path):
+    """File .ods và .xlsx có công thức chưa lưu giá trị: LibreOffice chuyển rồi đọc; hồ sơ LibreOffice của tiến trình được dọn."""
+    cay(tmp_path)
+    ex = tmp_path / 'data' / DB / 'dau_vao/excel'
+    wb = openpyxl.load_workbook(ex / 'tdp.xlsx')
+    wb.worksheets[0]['G4'] = '=100+50'
+    wb.save(ex / 'cong_thuc.xlsx')
+    d = tmp_path / 'o'
+    d.mkdir()
+    subprocess.run([str(config.find_libreoffice()), '--headless', f'-env:UserInstallation={(tmp_path / "lo").as_uri()}', '--convert-to', 'ods', '--outdir',
+                    str(d), str(ex / 'tdp.xlsx')], capture_output=True, timeout=200)
+    shutil.copy(d / 'tdp.ods', ex / 'tdp.ods')
+    ds = ['--luong', 'excel', '--moi', EX + 'cong_thuc.xlsx', '--cu', EX + 'tdp.ods']
+    py, rs = (chay(x, tmp_path, ds) for x in (lenh_py('buoc-0'), [nhi_phan(), 'buoc-0']))
+    giay = [[re.sub(r'sau \d+ s', 'sau N s', x) for x in k[1] if 'Dung lượng' not in x] for k in (py, rs)]
+    assert py[0] == rs[0] == 0 and giay[0] == giay[1] and any('LibreOffice chuyển xong' in x for x in giay[1])
+    assert not list((tmp_path / 'data/_he_thong/libreoffice').glob('r*'))
+
+
+@can_nhi_phan
+def test_tinh_trang(tmp_path):
+    cay(tmp_path)
+    _so_theo_doi(tmp_path / 'data' / DB / 'theo_doi/THEO_DOI_GCN.xlsx')
+    for f in (tmp_path / 'data' / DB / 'dot').rglob('*.xlsx'):
+        if f.stat().st_size == 0 and 'phan_loai' not in f.parts:
+            f.unlink()
+    (tmp_path / 'data' / 'templates').mkdir()
+    for argv in (['--khong-ghi', '--root', str(tmp_path)], ['--root', str(tmp_path), '--dia-ban', DB]):
+        py, rs = (chay(x, tmp_path, argv) for x in (lenh_py('tinh-trang'), [nhi_phan(), 'tinh-trang']))
+        bo = [[re.sub(r'\d\d/\d\d/\d{4} \d\d:\d\d|TINH_TRANG_\S+', 'GIỜ', x) for x in k[1]] for k in (py, rs)]
+        assert py[0] == rs[0] == 0 and bo[0] == bo[1] and len(bo[0]) > 15
+    md = list((tmp_path / 'data/_he_thong/tinh_trang').glob('*.md'))
+    assert len(md) in (1, 2) and md[0].read_text(encoding='utf-8').startswith('# Tình trạng xử lý')
