@@ -291,7 +291,13 @@ impl Nguon for May<'_> {
             ra.push_str(s);
             ra.push('\n');
         };
-        Ok(cau_hinh::da_lam::hay_none(self.c, &dd.dia_ban, &dd.input_excel, &mut bao)?)
+        // đệm data/_he_thong/da_lam/ (dùng chung với bản Python): nhường thì bỏ cả đệm vừa ghi
+        let he_thong = self.c.duong_chung().he_thong;
+        let (c1, c2) = (self.ghi.chup_thu_muc(&he_thong), self.ghi.chup_thu_muc(&he_thong.join("da_lam")));
+        let kq = cau_hinh::da_lam::hay_none(self.c, &dd.dia_ban, &dd.input_excel, &mut bao);
+        self.ghi.sau_chup(c1);
+        self.ghi.sau_chup(c2);
+        Ok(kq?)
     }
 
     fn so_ban_giao(&mut self) -> Kq<Result<Vec<JTu>, String>> {
@@ -363,7 +369,9 @@ impl Nguon for May<'_> {
         let mut bo_qua = Vec::new();
         if let Some(V::Ds(d)) = stats.0.iter().find(|(x, _)| x == "bo_qua").map(|(_, v)| v) {
             for e in d {
-                let V::Tu(t) = e else { return kc("mục bỏ qua không phải dict") };
+                let V::Tu(t) = e else {
+                    return kc("mục bỏ qua không phải dict");
+                };
                 let mut r = Tu::default();
                 for k in ["ma_ho_so", "ten_file", "loai", "ly_do"] {
                     if let Some((_, v)) = t.0.iter().find(|(x, _)| x == k) {
