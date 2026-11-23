@@ -100,8 +100,11 @@ class Chuong:
                     return
             try:
                 moi, con = self._hoi({n.bam for n in ds})
+                cu = set(ds)
+                with self._khoa:                # luồng vào trong lúc hỏi: lần đọc đầu của nó có thể trước sự kiện câu hỏi vừa thấy
+                    ds = list(self._nghe)
                 for n in ds:
-                    if moi != moc or n.bam not in con:
+                    if moi != moc or n.bam not in con or n not in cu:
                         n.danh_thuc()
                 moc = moi
             except Exception:                   # CSDL mất kết nối…: lượt sau hỏi lại, luồng canh không chết
