@@ -148,6 +148,7 @@ dependencies = [
 name = "banin_loi_py"
 version = "0.1.0"
 dependencies = [
+ "don",
  "loi",
  "pyo3",
 ]
@@ -473,6 +474,28 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "docx"
+version = "0.1.0"
+dependencies = [
+ "loi",
+ "quick-xml",
+ "zip",
+]
+
+[[package]]
+name = "don"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "docx",
+ "loi",
+ "regex",
+ "serde",
+ "serde_json",
+ "unicode-properties",
 ]
 
 [[package]]
