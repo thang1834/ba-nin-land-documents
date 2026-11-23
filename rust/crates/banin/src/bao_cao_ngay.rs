@@ -460,7 +460,8 @@ impl NguonMay<'_> {
         }
     }
 
-    fn luu(&self, so: So<'_>, ghi: &mut SoGhi) -> Result<Vec<u8>, LoiGhi> {
+    fn luu(&self, mut so: So<'_>, ghi: &mut SoGhi) -> Result<Vec<u8>, LoiGhi> {
+        bang_xlsx::bo_gia_tri_nho(&mut so).map_err(|_| LoiGhi::Loi(Loi::KhongChac("bỏ giá trị tính sẵn")))?;
         let nd = so.xong().map_err(|_| LoiGhi::Loi(Loi::KhongChac("ghi xlsx")))?;
         ghi_tep(self.tep(), &nd, ghi)?;
         Ok(nd)
