@@ -5,9 +5,9 @@
 //! `{"$ngay": "YYYY-MM-DD"}`) và tóm tắt ra file JSON (`--tom-tat`: `{"co_tep": bool, "tom_tat": {…}}`); `thong_bao_kq.xuat` gọi lệnh
 //! này khi `BANIN_LENH_RUST` bật `thong-bao`.
 //!
-//! Mã thoát 0; tham số sai 2; lỗi 1; [`MA_NHUONG`] khi gặp chỗ bản Rust chưa chắc làm trùng (`Loi::KhongChac` của crate `don`, sổ / đơn /
-//! danh sách Bước 1 đọc không được, file Word không ghi được…) — lúc đó chưa in, chưa ghi gì, bản Python làm lại từ đầu. Mọi dòng in ra
-//! sau khi đã ghi xong file.
+//! Mã thoát 0; tham số sai 2; lỗi 1; [`nhuong::MA_NHUONG`] khi gặp chỗ bản Rust chưa chắc làm trùng (`Loi::KhongChac` của crate `don`,
+//! sổ / đơn / danh sách Bước 1 đọc không được, file Word không ghi được…) — lúc đó chưa in, chưa ghi gì, bản Python làm lại từ đầu. Mọi
+//! dòng in ra sau khi đã ghi xong file; JSON của sổ số và tóm tắt dựng xong trước khi ghi file đầu tiên.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -26,13 +26,10 @@ use loi::gia::{Tu, V};
 use loi::ngay::Ngay;
 use loi::{quy_tac, to};
 
+use crate::nhuong::{self, Ngung};
 use crate::tham_so::{DIA_BAN, GiaTri, Kieu, Lenh, ThamSo, mot};
 use crate::tra_buoc_1;
 
-/// Mã thoát "nhường bản Python" (EX_TEMPFAIL; script Python không thoát mã này).
-pub const MA_NHUONG: u8 = 75;
-/// File (tùy chọn) nhận thêm một dòng `thong-bao\t<lý do>` mỗi lần nhường; lý do không mang giá trị ô.
-pub const BIEN_GHI: &str = "BANIN_LENH_NHUONG";
 /// thong_bao_kq.FILE_SO
 const FILE_SO: &str = "so_thong_bao.json";
 /// config.DIA_DANH_KY: địa danh khi chưa chọn địa bàn
@@ -90,29 +87,20 @@ fn ngay_iso(s: &str) -> Option<Ngay> {
     so_tb::ngay_iso(s).ok().flatten()
 }
 
-/// Dừng giữa chừng: lỗi như bản Python, hay nhường bản Python.
-#[derive(Debug)]
-pub enum Ngung {
-    Loi(Loi),
-    Nhuong(&'static str),
-}
-
-impl From<Loi> for Ngung {
-    fn from(e: Loi) -> Ngung {
-        Ngung::Loi(e)
+/// Lỗi của các crate tính (`don`, `loi`) → nhường bản Python.
+fn kc(e: loi::Loi) -> Ngung {
+    match e {
+        loi::Loi::KhongChac(l) => Ngung::Nhuong(l.into()),
+        loi::Loi::GiaTri(_) => Ngung::Nhuong("ValueError ngoài chỗ bản Python bắt".into()),
     }
 }
 
-impl From<loi::Loi> for Ngung {
-    fn from(e: loi::Loi) -> Ngung {
-        match e {
-            loi::Loi::KhongChac(l) => Ngung::Nhuong(l),
-            loi::Loi::GiaTri(_) => Ngung::Nhuong("ValueError ngoài chỗ bản Python bắt"),
-        }
-    }
+/// Nhường với lý do cố định (không mang giá trị ô).
+fn nh(ly_do: &'static str) -> Ngung {
+    Ngung::Nhuong(ly_do.into())
 }
 
-type KqN<T> = Result<T, Ngung>;
+type KqN<T> = nhuong::Kq<T>;
 
 /// Kết quả của `xuat`: dòng in (đã ghi xong file), đường dẫn file Word (None: không có), tóm tắt cho _kiem.json.
 pub struct KetQua {
@@ -123,7 +111,7 @@ pub struct KetQua {
 
 fn hom_nay() -> KqN<Ngay> {
     let d = Local::now().date_naive();
-    Ngay::moi(i64::from(d.year()), i64::from(d.month()), i64::from(d.day())).ok_or(Ngung::Nhuong("ngày hôm nay lạ"))
+    Ngay::moi(i64::from(d.year()), i64::from(d.month()), i64::from(d.day())).ok_or_else(|| nh("ngày hôm nay lạ"))
 }
 
 /// `don_word.kinh_gui_tu(xa_moi)`
@@ -142,7 +130,7 @@ fn kinh_gui(c: &CauHinh) -> KqN<String> {
     let s = match xa {
         None | Some(J::Rong | J::Dung(false) | J::Nguyen(0)) => String::new(),
         Some(J::Chu(s)) => kinh_gui_tu(&s),
-        Some(_) => return Err(Ngung::Nhuong("xa_moi không phải chuỗi")),
+        Some(_) => return Err(nh("xa_moi không phải chuỗi")),
     };
     if !s.is_empty() {
         return Ok(s);
@@ -150,9 +138,9 @@ fn kinh_gui(c: &CauHinh) -> KqN<String> {
     let b = match fs::read(c.duong_chung().word_dat_o) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
-        Err(_) => return Err(Ngung::Nhuong("không đọc được mẫu đơn đất ở")),
+        Err(_) => return Err(nh("không đọc được mẫu đơn đất ở")),
     };
-    Ok(kinh_gui_trong_mau(&TaiLieu::doc(&b)?)?)
+    kinh_gui_trong_mau(&TaiLieu::doc(&b).map_err(kc)?).map_err(kc)
 }
 
 /// `config.ten_co_dau(DIA_BAN)[1]` / `DIA_DANH_KY`
@@ -189,7 +177,7 @@ fn sang_j(v: &V) -> KqN<J> {
         V::Tu(t) => J::Tu(cj::Tu(
             t.0.iter().map(|(k, x)| Ok((k.to_string(), sang_j(x)?))).collect::<KqN<_>>()?,
         )),
-        V::Ngay(_) | V::Chung(_) => return Err(Ngung::Nhuong("giá trị ngày trong sổ / tóm tắt")),
+        V::Ngay(_) | V::Chung(_) => return Err(nh("giá trị ngày trong sổ / tóm tắt")),
     })
 }
 
@@ -197,8 +185,8 @@ fn sang_j(v: &V) -> KqN<J> {
 fn giai_ngay(v: V) -> KqN<V> {
     Ok(match v {
         V::Tu(t) if t.0.len() == 1 && t.0.first().is_some_and(|x| x.0 == "$ngay") => match t.0.into_iter().next() {
-            Some((_, V::Chu(s))) => V::Ngay(ngay_iso(&s).ok_or(Ngung::Nhuong("ngày trong dòng lạ"))?),
-            _ => return Err(Ngung::Nhuong("ngày trong dòng lạ")),
+            Some((_, V::Chu(s))) => V::Ngay(ngay_iso(&s).ok_or_else(|| nh("ngày trong dòng lạ"))?),
+            _ => return Err(nh("ngày trong dòng lạ")),
         },
         V::Tu(t) => V::Tu(Tu(t.0.into_iter().map(|(k, x)| Ok((k, giai_ngay(x)?))).collect::<KqN<_>>()?)),
         V::Ds(d) => V::Ds(d.into_iter().map(giai_ngay).collect::<KqN<_>>()?),
@@ -208,13 +196,13 @@ fn giai_ngay(v: V) -> KqN<V> {
 
 /// Nội dung file `--dong` → các dòng.
 pub fn doc_dong(s: &str) -> KqN<Vec<Tu>> {
-    let Some(V::Ds(ds)) = don::json::doc(s)? else {
-        return Err(Ngung::Nhuong("file dòng không phải danh sách JSON"));
+    let Some(V::Ds(ds)) = don::json::doc(s).map_err(kc)? else {
+        return Err(nh("file dòng không phải danh sách JSON"));
     };
     ds.into_iter()
         .map(|x| match giai_ngay(x)? {
             V::Tu(t) => Ok(t),
-            _ => Err(Ngung::Nhuong("dòng không phải dict")),
+            _ => Err(nh("dòng không phải dict")),
         })
         .collect()
 }
@@ -245,7 +233,7 @@ pub fn xuat(c: &CauHinh, rows: &[Tu], bao_cao: &Path, ngay: Option<Ngay>, so_dau
     };
     let mut co_don = false;
     for r in rows {
-        co_don |= quy_tac::la_dong_ddk(r)?;
+        co_don |= quy_tac::la_dong_ddk(r).map_err(kc)?;
     }
     if !co_don {
         return Ok(khong_co_don(dong));
@@ -253,7 +241,7 @@ pub fn xuat(c: &CauHinh, rows: &[Tu], bao_cao: &Path, ngay: Option<Ngay>, so_dau
     let dd: CuaDiaBan = c.can_dia_ban()?;
     let so_path = dd.dir.join("thong_bao").join(FILE_SO);
     let van_ban = if so_path.exists() {
-        Some(fs::read_to_string(&so_path).map_err(|_| Ngung::Nhuong("không đọc được sổ số"))?)
+        Some(fs::read_to_string(&so_path).map_err(|_| nh("không đọc được sổ số"))?)
     } else {
         None
     };
@@ -265,10 +253,10 @@ pub fn xuat(c: &CauHinh, rows: &[Tu], bao_cao: &Path, ngay: Option<Ngay>, so_dau
             tom_tat.dat("loi", e);
             return Ok(KetQua { dong, tep: None, tom_tat });
         }
-        Err(e) => return Err(e.into()),
+        Err(e) => return Err(kc(e)),
     };
     let don = cac_don(&dd.nhap_don)?;
-    let da_luu = so_tb::don_da_luu(don.iter().map(String::as_str))?;
+    let da_luu = so_tb::don_da_luu(don.iter().map(String::as_str)).map_err(kc)?;
     let md = MacDinh {
         kinh_gui: kinh_gui(c)?,
         dia_danh: dia_danh(c),
@@ -297,24 +285,29 @@ pub fn xuat(c: &CauHinh, rows: &[Tu], bao_cao: &Path, ngay: Option<Ngay>, so_dau
         tra: &tra as Tra,
         luc: &luc,
         md: &md,
-    })?;
+    })
+    .map_err(kc)?;
+    // mọi chỗ có thể nhường nằm trước lần ghi đầu tiên: nhường sau khi đã ghi thì bản Python làm lại trên sổ đã đổi
+    sang_j(&V::Tu(x.tom_tat.clone()))?;
+    let so_moi = if x.cap.is_empty() {
+        None
+    } else {
+        let cap = so_ds
+            .iter()
+            .chain(&x.cap)
+            .map(|c| sang_j(&V::Tu(c.clone())))
+            .collect::<KqN<Vec<_>>>()?;
+        Some(J::Tu(cj::Tu(vec![("cap".to_string(), J::Ds(cap))])))
+    };
     let mut tep_ra = None;
     if let Some((ten, tl)) = &x.tep {
         let out = bao_cao.parent().unwrap_or(Path::new("")).join(ten);
-        tep::ghi_byte(&out, &tl.ghi()?).map_err(|_| Ngung::Nhuong("không ghi được file Word"))?;
-        if !x.cap.is_empty() {
-            let cap = so_ds
-                .iter()
-                .chain(&x.cap)
-                .map(|c| sang_j(&V::Tu(c.clone())))
-                .collect::<KqN<Vec<_>>>()?;
-            let noi_dung = J::Tu(cj::Tu(vec![("cap".to_string(), J::Ds(cap))]));
-            if let Err(e) = tep::ghi_json(&so_path, &noi_dung, 1) {
-                dong.push(format!(
-                    "   ⚠ Không ghi được sổ số {FILE_SO} ({}: {e}) — lần xuất sau có thể cấp lại các số này",
-                    ten_loi(&e)
-                ));
-            }
+        tep::ghi_byte(&out, &tl.ghi().map_err(kc)?).map_err(|_| nh("không ghi được file Word"))?;
+        if let Some(Err(e)) = so_moi.as_ref().map(|j| tep::ghi_json(&so_path, j, 1)) {
+            dong.push(format!(
+                "   ⚠ Không ghi được sổ số {FILE_SO} ({}: {e}) — lần xuất sau có thể cấp lại các số này",
+                ten_loi(&e)
+            ));
         }
         tep_ra = Some(out);
     }
@@ -326,25 +319,15 @@ pub fn xuat(c: &CauHinh, rows: &[Tu], bao_cao: &Path, ngay: Option<Ngay>, so_dau
     })
 }
 
-/// Ghi lý do nhường vào file của [`BIEN_GHI`] (nếu đặt); lỗi ghi thì bỏ qua.
-fn ghi_ly_do(ly_do: &str) {
-    let Some(f) = std::env::var_os(BIEN_GHI).filter(|t| !t.is_empty()) else {
-        return;
-    };
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(f) {
-        let _ = writeln!(f, "thong-bao\t{}", ly_do.replace(['\n', '\t'], " "));
-    }
-}
-
 fn chay_that(c: &mut CauHinh, ts: &GiaTri) -> KqN<u8> {
     if let Some(db) = ts.lay("--dia-ban").filter(|d| !d.is_empty()) {
         c.dat_dia_ban(Some(db))?;
     }
     let f_dong = Path::new(ts.lay("--dong").unwrap_or_default());
-    let s = fs::read_to_string(f_dong).map_err(|_| Ngung::Nhuong("không đọc được file dòng"))?;
+    let s = fs::read_to_string(f_dong).map_err(|_| nh("không đọc được file dòng"))?;
     let rows = doc_dong(&s)?;
     let so_dau = match ts.lay("--tb-so-dau") {
-        Some(n) => Some(loi::py::cat(n).parse::<i64>().map_err(|_| Ngung::Nhuong("--tb-so-dau ngoài i64"))?),
+        Some(n) => Some(loi::py::cat(n).parse::<i64>().map_err(|_| nh("--tb-so-dau ngoài i64"))?),
         None => None,
     };
     let kq = xuat(
@@ -368,14 +351,7 @@ fn chay_that(c: &mut CauHinh, ts: &GiaTri) -> KqN<u8> {
 }
 
 pub fn chay(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
-    match chay_that(c, ts) {
-        Ok(m) => Ok(m),
-        Err(Ngung::Loi(e)) => Err(e),
-        Err(Ngung::Nhuong(l)) => {
-            ghi_ly_do(l);
-            Ok(MA_NHUONG)
-        }
-    }
+    nhuong::ket("thong-bao", chay_that(c, ts))
 }
 
 #[cfg(test)]

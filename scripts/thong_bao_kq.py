@@ -264,22 +264,23 @@ def _xuat_rust(rows, bao_cao, ngay, so_dau, dd):
     tep = lenh_rust.nhi_phan('thong-bao')
     if not tep or dd is not None or not config.DIA_BAN:
         return None
-    try:
-        noi_dung = json.dumps([_ma_json(r) for r in rows], ensure_ascii=False, allow_nan=False)
+    try:                                # chữ không mã hóa UTF-8 được (nửa cặp surrogate) cũng làm bằng Python
+        noi_dung = json.dumps([_ma_json(r) for r in rows], ensure_ascii=False, allow_nan=False).encode('utf-8')
     except (TypeError, ValueError):
         return None
-    with tempfile.TemporaryDirectory(prefix='banin_tb_') as tam:
-        f_dong, f_tom = Path(tam) / 'dong.json', Path(tam) / 'tom_tat.json'
-        f_dong.write_text(noi_dung, encoding='utf-8')
-        lenh = [tep, 'thong-bao', '--dong', str(f_dong), '--bao-cao', str(bao_cao), '--dia-ban', config.DIA_BAN, '--tom-tat', str(f_tom)]
-        lenh += ['--tb-ngay', ngay.isoformat()] if ngay else []
-        lenh += ['--tb-so-dau', str(so_dau)] if so_dau is not None else []
-        env = {**os.environ, config.DATA_ROOT_ENV: str(config.DATA_ROOT), 'BANIN_GOC': str(config.PROJECT_ROOT)}
-        try:
+    # BANIN_GOC = gốc mẫu Word (config.MAU_ROOT, thường là PROJECT_ROOT): lệnh đọc mẫu đất ở từ <gốc>/data/templates như WORD_DAT_O
+    env = {**os.environ, config.DATA_ROOT_ENV: str(config.DATA_ROOT), 'BANIN_GOC': str(config.MAU_ROOT)}
+    try:
+        with tempfile.TemporaryDirectory(prefix='banin_tb_') as tam:
+            f_dong, f_tom = Path(tam) / 'dong.json', Path(tam) / 'tom_tat.json'
+            f_dong.write_bytes(noi_dung)
+            lenh = [tep, 'thong-bao', '--dong', str(f_dong), '--bao-cao', str(bao_cao), '--dia-ban', config.DIA_BAN, '--tom-tat', str(f_tom)]
+            lenh += ['--tb-ngay', ngay.isoformat()] if ngay else []
+            lenh += ['--tb-so-dau', str(so_dau)] if so_dau is not None else []
             r = subprocess.run(lenh, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
             kq = json.loads(f_tom.read_text(encoding='utf-8')) if r.returncode == 0 else None
-        except (OSError, ValueError):
-            r, kq = None, None
+    except (OSError, ValueError):
+        r, kq = None, None
     if r is None or r.returncode == lenh_rust.MA_NHUONG:
         return None
     if kq is None:

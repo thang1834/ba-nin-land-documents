@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 
@@ -26,6 +27,12 @@ DB = 'bac_ninh/gia'
 BC = 'BaoCao_ThuThap_OCR_gia_05-11-2026.xlsx'
 COT = ['STT', 'Mã tờ-thửa', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Tên chủ', 'Mã loại đất']
 GIO = re.compile(r'"luc": "\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d"')
+DAI = 'Nguyễn Thị Ánh Tuyết ' * 15
+LA = 'A<&>"\'B 😀 \u200b\u00a0x\ty ² ½ Ⅳ Ⓐ ǅ ﬁ \u0301 ٣ ß İ'
+
+
+def NFD(s):
+    return unicodedata.normalize('NFD', s)
 
 # chạy xuat() trong tiến trình riêng: config đọc GTDD_DATA_ROOT / GTDD_DIA_BAN lúc nạp
 CHAY = r'''
@@ -141,6 +148,29 @@ CA = {
     # bản Rust nhường: ô Bước 1 dạng số (pandas đổi kiểu), ngày giờ trong dòng (không đưa sang Rust)
     'b1_dang_so': dict(rows=ROWS, b1_la=True, nhuong=True),
     'ngay_gio': dict(rows=[*ROWS, dong('CHUACOGIAY_1_2_12', J={'$gio': '1971-07-05T00:00:00'})], nhuong=None),
+    # kiểm chéo 23/11/2026: chữ NFD / rất dài / ký tự lạ (đổi mức trình bày cho vừa trang), nhiều chủ một mã, nhiều thửa, ô trống,
+    # số thực, sổ có mục lạ (nhường — sổ vẫn y như bản Python ghi, không cấp số hai lần), số đầu 0 / âm
+    'nfd_dai': dict(rows=[dong('CHUACOGIAY_1_3_1', H=NFD('Nguyễn Thị Ánh Tuyết'), L=NFD('Thôn Đông, xã Giả'), X=NFD('Đồng Ổ')),
+                          dong('CHUACOGIAY_1_3_2', H=DAI, L=DAI * 3, X=DAI, AB=DAI * 2),
+                          dong('CHUACOGIAY_1_3_3', H=NFD(DAI)), dong('CHUACOGIAY_1_3_3', H='Khác', T=NFD('Tờ'), U='7')]),
+    'ky_tu_la': dict(rows=[dong('CHUACOGIAY_1_3_1', H=LA, L=LA, X=LA, AB=LA, I=LA, Z=' ont + cln '),
+                           dong('CHUACOGIAY_1_3_2', H='x' * 400, L='', T=' 5 ', U=' 6 ', Z='odt'),
+                           dong('CHUACOGIAY_1_3_4', H='Ａ全角', T='①', U='²', Z='lúc'), dong('CHUACOGIAY_1_3_5', H=' ', T=' 5', U='6 ')]),
+    'nhieu_chu': dict(rows=[dong('CHUACOGIAY_1_3_1', H='Người A, Người B'), dong('CHUACOGIAY_1_3_1', H='Người C', I='999'),
+                            dong('chuacogiay_1_3_1', H='chữ thường'), dong(' CHUACOGIAY_1_3_1', H='khoảng trắng'),
+                            dong('CHUACOGIAY_1_2_3', H='đơn đã lưu thắng')]),
+    'nhieu_thua': dict(rows=[dong('CHUACOGIAY_1_3_1', T=str(i), U=str(i + 1), AA=i * 10.5, Z='LUC' if i % 3 else '') for i in range(45)]),
+    'o_trong': dict(rows=[{'_ma_ho_so': 'CHUACOGIAY_1_3_1', 'C': 'CHUACOGIAY_1_3_1'},
+                          {'_ma_ho_so': 'CHUACOGIAY_1_3_2', **dict.fromkeys(['C', 'H', 'I', 'J', 'L', 'T', 'U', 'X', 'AA', 'Z', 'AB', '_phien'])},
+                          {'_ma_ho_so': 'CHUACOGIAY_1_3_3', 'H': '', 'T': '', 'U': '', 'AA': '', '_phien': 5}]),
+    'so_thuc': dict(rows=[dong('CHUACOGIAY_1_3_1', AA=0.1 + 0.2, J=1971.0, T=5.0, U=6.0), dong('CHUACOGIAY_1_3_2', AA=1e-7, U=-0.0),
+                          dong('CHUACOGIAY_1_3_3', AA=123456789.125, _thoi_diem=1993.5, _thoi_han=50.0),
+                          dong('CHUACOGIAY_1_3_3', AA=-3, T=True, U=False), dong('CHUACOGIAY_1_3_4', AA=1e16)], nhuong=None),
+    'so_muc_la': dict(rows=ROWS, nhuong=True, so={'cap': [
+        {'nam': 2026, 'so': True, 'ma': 'X1'}, {'nam': True, 'so': 2, 'ma': 'X2'}, {'nam': 2026, 'so': 3.0, 'ma': 'X3'},
+        {'nam': 2026, 'so': 4, 'ma': 'CHUACOGIAY_1_2_3', 'ngay': None}, {'nam': 2026, 'so': 5, 'ma': 'chuacogiay_1_2_4 ', 'ngay': 123}]}),
+    'so_dau_0': dict(rows=ROWS, so_dau=0),
+    'so_dau_am': dict(rows=ROWS, so_dau=-3),
 }
 
 
@@ -210,3 +240,13 @@ def test_tat_thi_khong_goi_rust(monkeypatch):
     monkeypatch.delenv(lenh_rust.BIEN, raising=False)
     assert lenh_rust.nhi_phan('thong-bao') is None
     assert TK._xuat_rust([], 'x.xlsx', None, None, None) is None
+
+
+def test_chu_khong_ma_hoa_duoc_lam_bang_python(monkeypatch, tmp_path):
+    """Nửa cặp surrogate trong ô: không ghi được file dòng UTF-8 → bản Python làm (trước đây UnicodeEncodeError làm hỏng Bước 5)."""
+    tep = tmp_path / 'banin.exe'
+    tep.write_bytes(b'')                                                # không được gọi tới
+    monkeypatch.setenv(lenh_rust.BIEN, 'thong-bao')
+    monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tep))
+    monkeypatch.setattr(TK.config, 'DIA_BAN', DB)
+    assert TK._xuat_rust([dong('CHUACOGIAY_1_2_3', H='a\ud800b')], tmp_path / BC, None, None, None) is None
