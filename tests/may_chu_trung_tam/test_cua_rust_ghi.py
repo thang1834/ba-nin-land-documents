@@ -370,7 +370,8 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     da_lam = {(b['pt'], re.sub(r'\{(id_\w+|nd_moi|tb_nv_web|thon_moi|db\d)\}|(?<=/)\d+(?=/|$)', '{id}', b['duong'].split('?')[0]))
               for b, r in zip(BUOC, ra_rs) if r.headers.get('x-banin-cua') == 'rust' and r.status_code < 300}
     da_lam = {(pt, re.sub(r'/quyen/.*', '/quyen/{ma}', d)) for pt, d in da_lam}
-    assert set(bang) <= da_lam, set(bang) - da_lam
+    from .test_cua_rust_tiep_nhan import TUYEN as TIEP_NHAN      # tuyến của trang Tiếp nhận / đơn đang mở / tripod: phủ ở file đó
+    assert set(bang) - TIEP_NHAN <= da_lam, set(bang) - TIEP_NHAN - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
 
