@@ -175,7 +175,74 @@ def _du_lieu(p):
             'thu_hoi': _thu_hoi(p, _phien(p, nv))}
 
 
-    _ban_do(p, db, admin, nv)
+def _thua_gia(so, x0, **kw):
+    """Một thửa của tờ JSON gọn (BDT.COT_THUA) — tọa độ có số thực in dài, số nguyên; giá trị ... = bỏ khóa đó."""
+    vn = [[x0, 0], [x0 + 10, 0.5], [x0 + 10, 10], [x0, 10]]
+    w = [[106.1 + x0 / 1e4, 21.200000000000003], [106.1 + (x0 + 10) / 1e4, 21.2], [106.10000000000001 + x0 / 1e4, 21.3]]
+    t = {'so_thua': so, 'so_khac': [], 'ma_loai_dat': 'ODT', 'dien_tich': 100.0, 'dien_tich_tinh': 99.95, 'chu': 'Chủ Vẽ', 'dia_chi': '',
+         'ghi_chu': '', 'canh_bao': '', 'vn2000': vn, 'wgs84': w, 'tam': [106.1 + (x0 + 5) / 1e4, 21.25]}
+    t.update(kw)
+    return {k: v for k, v in t.items() if v is not ...}
+
+
+def _ban_do(p, db, admin, nv):
+    """Bản đồ giả: db[0] (bảng quy đổi của chương trình — Cẩm Lý, Vũ Xá +129, Đan Hội +176) bốn bộ đang dùng + một bộ đã bỏ, Bước 1 hai
+    TDP + phiên chưa gắn TDP, quy chủ máy quản trị / sửa trên máy chủ / thửa ngoài danh sách; db[1] không có bộ nào; db[4] một bộ, không
+    Bước 1."""
+    bo = {}
+    for i, (ma, ten, mau, xa_cu, chinh, bo_luc) in enumerate((
+            ('cam_ly', 'Cẩm Lý', '#e53935', None, True, None), ('vu_xa', 'Vũ Xá', '#1e88e5', 'Vũ Xá', False, None),
+            ('dan_hoi_nn', 'Đan hội-NN', '#43a047', None, False, None), ('sau_qh', 'Sau quy hoạch', '#fb8c00', '', False, None),
+            ('bo_cu', 'Bộ cũ', '#000000', None, True, func.now()))):
+        bo[ma] = M.BoBanDo(dia_ban_id=db[0].id, ma=ma, ten=ten, mau=mau, xa_cu=xa_cu, thu_tu=i, chinh=chinh, bo_luc=bo_luc)
+    bo['d'] = M.BoBanDo(dia_ban_id=db[4].id, ma='d', ten='D "một"', mau='#111111', thu_tu=0)
+    p.add_all(bo.values())
+    p.flush()
+    to = {
+        ('cam_ly', '1'): [_thua_gia(1, 0, chu=''), _thua_gia(2, 20, dien_tich=120, so_khac=[7, 8.5]), _thua_gia(3, 40, wgs84=[]),
+                          _thua_gia(None, 60, canh_bao='không số'), _thua_gia('5a', 80, dien_tich=None, dien_tich_tinh=None), _thua_gia(7, 100),
+                          _thua_gia(8, 120, vn2000=...)],
+        ('cam_ly', '2'): [_thua_gia(1, 0), _thua_gia(9, 20, chu='Ngô "Ấ"\n')],
+        ('cam_ly', '10'): [],
+        ('vu_xa', '1'): [_thua_gia(1, 0), _thua_gia(2, 25)],
+        ('vu_xa', '2'): [_thua_gia(4, 0)],
+        ('dan_hoi_nn', '1'): [_thua_gia(1, 0, ma_loai_dat='CLN')],
+        ('dan_hoi_nn', 'A1'): [_thua_gia(1, 0)],
+        ('sau_qh', '1'): [_thua_gia(1, 0, ma_loai_dat='CLN', chu='Khác'), _thua_gia(12, 21, dien_tich_tinh=150.5), _thua_gia(13, 300)],
+        ('sau_qh', '10'): [_thua_gia(1, 0)],
+        ('bo_cu', '1'): [_thua_gia(1, 0)],
+        ('d', '3'): [_thua_gia(1, 0, dien_tich=1e20)],
+    }
+    for (ma, so), thua in to.items():
+        tj = {'to': int(so) if so.isdigit() else so, 'loi': 'thiếu ranh tờ' if (ma, so) == ('vu_xa', '2') else '', 'thua': thua}
+        sha, nd = BDT.dong_goi_to(tj)
+        p.add(M.ToBanDo(bo_id=bo[ma].id, so_to=so, sha256=sha, noi_dung=nd, so_thua=len(thua)))
+
+    def b1(ma, sheet, chu='', **kw):
+        to_, thua = ma.split('_')
+        return {'Mã tờ-thửa': ma, 'Số tờ bản đồ': to_, 'Số thứ tự thửa đất': thua, 'Tên chủ': chu, 'Thông tin chủ': kw.pop('tt', ''),
+                'Địa chỉ thửa đất chi tiết': 'Xóm 1', 'Diện tích': '100', 'Mã loại đất': 'ONT', 'Tên loại đất': 'Đất ở', 'Ghi chú': '',
+                'Sheet nguồn': sheet, 'Lý do rà soát': kw.pop('ly_do', ''), **kw}
+    dong = [('TDP Một', 0, 'p1', b1('1_1', 'Đất ở - Có chủ', 'Nguyễn Văn Một')), ('TDP Một', 0, 'p1', b1('1_2', 'Đất ở - Chưa có chủ')),
+            ('TDP Một', 0, 'p1', b1('1_7', 'Đất khác', 'Đồng Bảy', tt='ông Bảy')), ('TDP Một', 0, 'p1', b1('130_1', 'NN - Chưa có chủ')),
+            ('TDP Hai', 1, 'p2', b1('1_2', 'NN - Có chủ', 'Trần Thị Hai')), ('TDP Hai', 1, 'p2', b1('2_1', 'Đất UBND', 'UBND xã')),
+            ('TDP Hai', 1, 'p2', b1('2_9', 'Đất ở - Có chủ', 'Lê Chín', ly_do='lệch diện tích')), ('TDP Hai', 1, 'p2', b1('177_1', 'Đất khác')),
+            ('', 2, 'p0', b1('10_1', 'NN - Chưa có chủ'))]
+    p.execute(insert(M.PhanLoaiThua), [{'dia_ban_id': db[0].id, 'tdp': t, 'thu_tu_tdp': i, 'phien': ph, 'ma_to_thua': g['Mã tờ-thửa'],
+                                        'gia_tri': g} for t, i, ph, g in dong])
+    p.execute(insert(M.QuyChuThua), [{'dia_ban_id': db[0].id, 'ma_to_thua': m, 'gia_tri': g} for m, g in (
+        ('1_2', {'TDP': 'TDP Một', 'Phiên': 'p1', 'Sheet': 'Đất ở - Chưa có chủ', 'Tên chủ': 'Quy Chủ Hai', 'Thời điểm': '2026-11-20 10:00:00'}),
+        ('130_1', {'TDP': 'TDP Một', 'Phiên': 'p1', 'Tên chủ': 'Vũ Một', 'Ghi chú': 'ghi', 'luc': {'Tên chủ': '2026-11-21 08:00:00'}}),
+        ('1_8', {'TDP': '', 'Phiên': '', 'Sheet': BDT.NGOAI_DS, 'Tên chủ': 'Ngoài Tám', 'Thời điểm': '2026-11-19 09:00:00'}))])
+    p.add_all([M.QuyChuSua(dia_ban_id=db[0].id, ma_to_thua='1_2', nguoi_dung_id=admin.id, phien_ban=3,
+                           gia_tri={'TDP': 'TDP Một', 'Phiên': 'p1', 'Sheet': 'Đất ở - Chưa có chủ', 'Ghi chú': 'sửa web',
+                                    'luc': {'Ghi chú': '2026-11-22 07:00:00'}}),
+               M.QuyChuSua(dia_ban_id=db[0].id, ma_to_thua='1_7', nguoi_dung_id=nv.id,
+                           gia_tri={'TDP': 'TDP Một', 'Phiên': 'p1', 'Tên chủ': 'Cũ hơn', 'luc': {'Tên chủ': '2020-01-01 00:00:00'}}),
+               M.QuyChuSua(dia_ban_id=db[0].id, ma_to_thua='1_8', nguoi_dung_id=nv.id,
+                           gia_tri={'Sheet': BDT.NGOAI_DS, 'Ghi chú': 'ngoài', 'luc': {'Ghi chú': '2026-11-22 08:00:00'}})])
+
+
 NGAY = date(2026, 11, 3)
 
 

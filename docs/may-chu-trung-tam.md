@@ -1276,7 +1276,7 @@ Caddy ──▶ 127.0.0.1:8600 banin-may-chu ──┬─▶ PostgreSQL         
                                          └─▶ 127.0.0.1:8601 python -m trung_tam   phần còn lại
 ```
 
-**Tuyến đã chuyển (43, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
+**Tuyến đã chuyển (51, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
 
 | Nhóm | Tuyến |
 |---|---|
@@ -1288,10 +1288,11 @@ Caddy ──▶ 127.0.0.1:8600 banin-may-chu ──┬─▶ PostgreSQL         
 | Sổ theo dõi | `/dia-ban/{id}/so-theo-doi`, `/so-theo-doi/{id}/ho-so` |
 | Tiếp nhận | `/dia-ban/{id}/tiep-nhan`, `/dia-ban/{id}/tiep-nhan/tim`, `/dia-ban/{id}/tiep-nhan/bo-sung`, `/tiep-nhan/{id}`, `/tiep-nhan/{id}/nguon-gt` |
 | Nhập đơn | `/dia-ban/{id}/don`, `/dia-ban/{id}/don/tim`, `/dia-ban/{id}/don/chua-ky`, `/don/{id}`, `/dia-ban/{id}/don-mo`, `/don-mo/{id}` |
+| Bản đồ (`ban_do.rs`) | `/dia-ban/{id}/ban-do/tong-quan`, `…/to`, `…/nhieu-to`, `…/can-quy-chu`, `…/tim-chu`, `…/thua`, `…/dien-thoai`, `…/dien-thoai/to` |
 
 Trạng thái lạ (ngày không viết `yyyy-mm-dd`, ô lọc lạ, JSON không đúng khuôn…) thì nhường Python như trước.
 
-**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/phien-ocr/{id}/ra-soat`, `/so-nen`, `/ban-giao`, `/chia-gop`, trang ảnh), `/dia-ban/{id}/bao-cao-gom`, tiến độ, bản đồ, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, ai đang làm, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
+**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/phien-ocr/{id}/ra-soat`, `/so-nen`, `/ban-giao`, `/chia-gop`, trang ảnh), `/dia-ban/{id}/bao-cao-gom`, tiến độ, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, ai đang làm, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
 
 **Đo 23/11/2026, máy dev (Windows, CSDL thử, dữ liệu giả, `examples/do_tai.rs`)** — mili giây, p50 / p95:
 
