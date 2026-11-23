@@ -6,6 +6,9 @@ Biến môi trường, đọc ở mỗi lần chạy:
   BANIN_LENH_RUST_TEP  đường dẫn nhị phân `banin`; không có file thì chạy Python và ghi một dòng cảnh báo
   BANIN_LENH_NHUONG    (tùy chọn) file nhận thêm một dòng "<lệnh>\t<lý do>" mỗi lần lệnh Rust nhường bản Python
 
+`thong-bao` (Bước 5 --thong-bao, scripts/thong_bao_kq.xuat) không phải script riêng: xuat() hỏi nhi_phan('thong-bao'), gọi
+`banin thong-bao` rồi tự làm bằng Python khi lệnh thoát mã MA_NHUONG (bản Rust chưa chắc làm trùng, chưa in / ghi gì) hay lỗi.
+
 Lệnh Rust cùng tham số, cùng nhật ký từng dòng và mã thoát với script, nên nơi gọi không phải biết đang chạy bản nào.
 Lệnh trong NHUONG có thể gặp đầu vào bản Rust chưa chắc làm trùng: khi đó nó thoát mã MA_NHUONG mà không để lại gì (Bước 1, 2 nhường
 trước khi in / ghi; Bước 5, báo cáo ngày hoàn tác file đã ghi và gom chữ in ra tới cuối lượt), và lớp bọc (chạy file này:
@@ -20,24 +23,34 @@ import sys
 from pathlib import Path
 
 BIEN, BIEN_TEP = 'BANIN_LENH_RUST', 'BANIN_LENH_RUST_TEP'
-# script đã có bản Rust → lệnh con (rust/crates/banin/src/main.rs BANG)
+# script đã có bản Rust → lệnh con (rust/crates/banin/src/main.rs BANG); thong_bao_kq.py không chạy như script: xuat() gọi nhi_phan()
 LENH = {'0_kiem_tra.py': 'buoc-0', '1_process_land_data.py': 'buoc-1', '2_gcn_tracker.py': 'buoc-2', 'tinh_trang.py': 'tinh-trang',
-        '5_export_ocr_report.py': 'buoc-5', 'bao_cao_ngay.py': 'bao-cao-ngay'}
+        '5_export_ocr_report.py': 'buoc-5', 'bao_cao_ngay.py': 'bao-cao-ngay', 'thong_bao_kq.py': 'thong-bao'}
 NHUONG = {'buoc-1', 'buoc-2', 'buoc-5', 'bao-cao-ngay'}   # lệnh có thể nhường bản Python (chạy qua lớp bọc)
 MA_NHUONG = 75                          # rust/crates/banin/src/nhuong.rs
+
+
+def nhi_phan(ten):
+    """Đường dẫn nhị phân `banin` khi lệnh `ten` đang bật và có file; không thì None (bật mà thiếu file: một dòng cảnh báo). lenh() dùng,
+    và phần gọi bản Rust trong cùng tiến trình Python (thong_bao_kq.xuat: None hay lệnh nhường → tự chạy bản Python)."""
+    if ten not in os.environ.get(BIEN, '').replace(',', ' ').split():
+        return None
+    tep = os.environ.get(BIEN_TEP, '')
+    if os.path.isfile(tep):
+        return tep
+    logging.getLogger('lenh_rust').warning('%s bật %s nhưng %s không trỏ tới file nào — chạy bản Python', BIEN, ten, BIEN_TEP)
+    return None
 
 
 def lenh(script, doi_so, python=None):
     """Dòng lệnh chạy `script` (đường dẫn file .py) với `doi_so`: bản Rust khi lệnh của nó đang bật và có nhị phân, không thì Python."""
     ten = LENH.get(Path(script).name)
     python = python or sys.executable
-    if ten and ten in os.environ.get(BIEN, '').replace(',', ' ').split():
-        tep = os.environ.get(BIEN_TEP, '')
-        if os.path.isfile(tep):
-            if ten in NHUONG:
-                return [python, '-X', 'utf8', str(Path(__file__).resolve()), tep, ten, str(script), *doi_so]
-            return [tep, ten, *doi_so]
-        logging.getLogger('lenh_rust').warning('%s bật %s nhưng %s không trỏ tới file nào — chạy bản Python', BIEN, ten, BIEN_TEP)
+    tep = nhi_phan(ten) if ten else None
+    if tep:
+        if ten in NHUONG:
+            return [python, '-X', 'utf8', str(Path(__file__).resolve()), tep, ten, str(script), *doi_so]
+        return [tep, ten, *doi_so]
     return [python, '-X', 'utf8', str(script), *doi_so]
 
 

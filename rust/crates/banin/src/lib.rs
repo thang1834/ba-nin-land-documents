@@ -12,4 +12,6 @@ pub mod ghi_xlsx;
 pub mod nhuong;
 pub mod so_theo_doi;
 pub mod tham_so;
+pub mod thong_bao;
 pub mod tinh_trang;
+pub mod tra_buoc_1;
