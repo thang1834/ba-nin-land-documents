@@ -7,6 +7,7 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 | `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
 | `crates/xlsx` | Đọc / sửa / tạo file xlsx cho mọi bước Excel (mục *Thư viện xlsx*) | openpyxl, `scripts/excel_io.py` |
 | `crates/bao_cao_5` | Báo cáo Bước 5: cổng kiểm mẫu, điền BIEU 01 / "Chưa đạt chuẩn" / DoiChieu, kiểm bản tính lại (mục *Báo cáo Bước 5*) | `scripts/ocr/excel_report.py` |
+| `crates/buoc_5` | Phần tính của Bước 5: ghép JSON hồ sơ với bảng rà soát, lọc đã làm / bàn giao, tách đạt chuẩn, dựng cập nhật sổ theo dõi, kế hoạch xuất thư mục hồ sơ, câu in và mã thoát của `main()` (mục *Bước 5: phần tính*) | `scripts/5_export_ocr_report.py` |
 | `crates/docx` | Sửa thẳng file Word: gói zip, cây XML, đoạn / run / bảng / ảnh / section, cùng kết quả với các hàm python-docx mà dự án dùng (mục *File Word*) | python-docx |
 | `crates/don` | Đơn ĐKĐĐ, Thông báo kết quả, gộp, HTML xem trước, sổ số thông báo | `scripts/don_word.py`, `scripts/thong_bao_kq.py`, `ui/core/don_dang_ky.py` |
 | `crates/cau_hinh` | Cây dữ liệu và cấu hình địa bàn (`CauHinh` là tham số, không có biến toàn cục): đường dẫn, địa bàn đang chọn, `dia_ban.json` / `thon.json` / `bo_ban_do.json`, phiên, JSON kiểu Python trùng byte, đã làm, sổ bàn giao (đọc), tình trạng, tên file hồ sơ quét (mục *Cấu hình và lệnh*) | `scripts/config.py`, `da_lam.py`, `ban_giao.py`, `tinh_trang.py`, phần tên file của `ocr/ingest.py`, `excel_io.load_values` |
@@ -118,6 +119,22 @@ Làm giống cả chỗ lạ của openpyxl: dời công thức dùng chung theo
 `kiem_mau` (check_template), `ghi` (write_report), `kiem_tinh_lai` (phần đọc của recalc_check; mở LibreOffice vẫn ở bên gọi). Quy tắc dòng lấy ở `crates/loi`. Lộ qua `banin_loi` (`kiem_mau_5`, `ghi_bao_cao_5`, `kiem_tinh_lai_5`), chọn bằng công tắc `BANIN_LOI_RUST` ở trên. Chế độ `so`: file Python là file thật, bản Rust ghi file tạm, so từng ô rồi xóa, nhật ký chỉ có số chỗ lệch. Mẫu không đạt, đã có file báo cáo, ngày kèm giờ ở ô, khóa lạ, liên kết ở ô trống của mẫu: nhường bản Python.
 
 `tests/test_bao_cao_5_rust.py` so hai bản trên dữ liệu giả với mẫu trắng và mẫu khó. Đo 23/11/2026, mẫu trắng kèm 10 % dòng chưa đạt: 500 dòng 1,65 → 0,07 giây, 3.000 dòng 8,3 → 0,42 giây.
+
+## Bước 5: phần tính — `crates/buoc_5`
+
+Bản Rust của mọi hàm tính trong `scripts/5_export_ocr_report.py`: `merge_review` (ghép giá trị người kiểm vào dòng máy đọc, cột vắng khác ô trống, ID trùng / mất JSON / trạng thái lạ), `ghep_bang`, `_ghep_don_vi`, `bang_tao_sau`, `_loc_da_lam`, `_loc_ban_giao`, `tach_dat_chuan`, `ho_so_chua_kiem_het`, `khoa_dong`, `cap_nhat_so` (hàm đánh dấu sổ là tham số), `cap_nhat_so_thang` (máy chủ trung tâm), `tep_ho_so`, `tep_theo_c`, kế hoạch chép thư mục hồ sơ (không tự chép), `_cong_stats`, khai báo tham số và câu `parser.error`, và `main()` (`chay::chay`). Không đọc ghi file: dòng, JSON hồ sơ, manifest là `loi::gia::V`; `main()` gọi phần đọc ghi (file phiên, bảng rà soát, mẫu, sổ, chép, thông báo, file kiểm) qua trait `chay::Nguon` đúng thứ tự như script, nên chữ in ra và mã thoát trùng. Quy tắc trên một dòng lấy ở `crates/loi`, đã làm / sổ bàn giao / tên bảng ở `crates/cau_hinh`. Ô kiểu lạ (danh sách ở cột dữ liệu, mã hồ sơ không phải chuỗi, `_issues` không phải danh sách, số quá 18 chữ số…) trả `Loi::KhongChac` để dùng bản Python. Chưa nối vào lệnh `banin buoc-5` hay `trung_tam/so_nen.py`.
+
+Làm giống cả chỗ lạ của bản Python: `_same(None, 'None')` là cùng (so `str`); `date.fromisoformat` của Python 3.11+ nhận ngày tuần ISO (`2021-W03-2`) và dạng liền `YYYYMMDD` dài 10 byte bỏ hai byte cuối (`_ngay_vn('20261120xx')`); `strptime('%d/%m/%Y')` của `--tb-ngay` nhận ngày có khoảng trắng đầu (`' 5/3/2026'`) và chữ số Unicode ở chỗ `\d`; `_fmt` in năm dưới 1000 không thêm số 0 (`02/01/5`, như glibc); `xuat_ho_so_theo_c` tránh trùng tên nhờ file vừa chép đã nằm trên đĩa — kế hoạch Rust nhớ file đã định chép (Windows không phân biệt hoa thường). Bản Python tự ngã (Rust nhường): `_thu_tu_to_thua` / `to_thua_bddc` với chữ số mũ (`'²'`: `isdigit` đúng mà `int` lỗi), `_cong_stats` khi một khóa lúc là chữ lúc là số.
+
+**Kiểm:** `cargo test -p buoc_5` chạy mọi ca trong `crates/buoc_5/ca/*.json` (dữ liệu giả; mỗi ca [hàm, tham số, kết quả bản Python]; ca `chay` chạy cả `main()` của script trên cây thư mục giả, so chữ in ra, mã thoát và mọi lần gọi phần đọc ghi). Sinh lại ca và so hai bản trên hàng nghìn ca ngẫu nhiên qua ví dụ `so` (JSON stdin → stdout):
+
+```text
+python -X utf8 rust/crates/buoc_5/ca/sinh_ca.py
+cd rust && cargo build --release -p buoc_5 --examples
+python -X utf8 rust/crates/buoc_5/ca/so_ngau_nhien.py 3000 <hạt giống>
+```
+
+Sửa một hàm của script đã chuyển thì `cargo test` báo ca lệch: sửa cả bản Rust rồi sinh lại ca.
 
 ## Cấu hình và lệnh: `crates/cau_hinh`, `crates/banin`
 
