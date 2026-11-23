@@ -1,0 +1,17 @@
+[package]
+name = "buoc_1"
+description = "Phần tính của Bước 1 (scripts/1_process_land_data.py): đọc tiêu đề, gộp, lọc, phân loại, dựng sheet, tách theo thôn — không đọc ghi file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+loi = { path = "../loi" }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
