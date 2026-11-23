@@ -5,8 +5,8 @@
 //! Đọc CSDL ở phần async, mọi giá trị [`V`] chỉ sống trong phần tính đồng bộ (`block_in_place`, không qua điểm chờ): `V` không gửi
 //! được qua luồng, và tính một lượt tất cả tờ không giữ luồng phục vụ yêu cầu khác.
 
-mod du_lieu;
-mod json;
+pub(super) mod du_lieu;
+pub(super) mod json;
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
@@ -125,7 +125,13 @@ async fn vao(yc: &YeuCau<'_>) -> Kq<(KetNoi, Ai, DiaBan)> {
         .fetch_one(&mut *kn)
         .await?;
     let ma: String = r.try_get("ma")?;
-    let ch = match r.try_get::<Option<String>, _>("ch")? {
+    let quy_doi = quy_doi(&ma, r.try_get("ch")?)?;
+    Ok((kn, ai, DiaBan { id, ma, quy_doi }))
+}
+
+/// trung_tam/ban_do.quy_doi(db): "quy_doi_to" của cột cau_hinh (chữ JSON), không thì bảng của chương trình, không thì None.
+pub(super) fn quy_doi(ma: &str, cau_hinh: Option<String>) -> Kq<J> {
+    let ch = match cau_hinh {
         Some(s) => json::doc(s.as_bytes())?,
         None => J::Rong,
     };
@@ -134,11 +140,10 @@ async fn vao(yc: &YeuCau<'_>) -> Kq<(KetNoi, Ai, DiaBan)> {
         J::Tu(_) => ch.lay("quy_doi_to").filter(|v| matches!(v, J::Tu(_))).cloned(),
         _ => return Err(Loi::Nhuong("cau_hinh không phải dict")),
     };
-    let quy_doi = match qd {
+    Ok(match qd {
         Some(q) => q,
-        None => json::doc(QUY_DOI_TO.as_bytes())?.lay(&ma).cloned().unwrap_or(J::Rong),
-    };
-    Ok((kn, ai, DiaBan { id, ma, quy_doi }))
+        None => json::doc(QUY_DOI_TO.as_bytes())?.lay(ma).cloned().unwrap_or(J::Rong),
+    })
 }
 
 /// xac_thuc.kiem_quyen(…, 'sua') không lỗi.
@@ -339,7 +344,7 @@ async fn moc(kn: &mut PgConnection, db: i64) -> Kq<Moc> {
     })
 }
 
-async fn ma_gia_tri(kn: &mut PgConnection, sql: &'static str, db: i64) -> Kq<Vec<(String, J)>> {
+pub(super) async fn ma_gia_tri(kn: &mut PgConnection, sql: &'static str, db: i64) -> Kq<Vec<(String, J)>> {
     let mut ra = Vec::new();
     for r in sqlx::query(sql).bind(db).fetch_all(kn).await? {
         ra.push((r.try_get("ma_to_thua")?, json::doc(r.try_get::<String, _>("gt")?.as_bytes())?));
