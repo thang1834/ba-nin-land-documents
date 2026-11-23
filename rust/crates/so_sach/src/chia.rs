@@ -39,6 +39,9 @@ pub fn loc_bang(nguon: &Path, dich: &Path, mas: &BTreeSet<String>, dau: &J) -> K
         return khoa_loi("Mã hồ sơ".to_string());
     };
     let cuoi = ws.dong_cuoi();
+    // bản Python: `_mo_ghi` (iter_rows từ dòng 2) và `_header_map` (ws[1]) tạo ô trống tới cột cuối ở mọi dòng, nên `ws.max_column` sau
+    // khi xóa dòng vẫn là cột cuối lúc trước (ô xa nhất có thể nằm ở dòng bị xóa)
+    let cot_truoc = ws.cot_cuoi();
     let mut bo = Vec::new();
     for r in 2..=cuoi {
         if !mas.contains(&chu_o(&ws.gia_tri(r, cm)?)?) {
@@ -57,7 +60,7 @@ pub fn loc_bang(nguon: &Path, dich: &Path, mas: &BTreeSet<String>, dau: &J) -> K
         ws.xoa_dong(r, n)?;
     }
     if ws.khoi("autoFilter").and_then(|t| t.lay("ref")).is_some_and(|r| !r.is_empty()) {
-        ws.loc(&format!("A1:{}{}", chu_cot(ws.cot_cuoi()), 2.max(con + 1)));
+        ws.loc(&format!("A1:{}{}", chu_cot(cot_truoc), 2.max(con + 1)));
     }
     if let Some(j) = so.vi_tri(TAB_CHIA) {
         so.xoa_sheet(j)?;

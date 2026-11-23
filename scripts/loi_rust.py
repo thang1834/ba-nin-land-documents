@@ -23,6 +23,7 @@ import shutil
 import sys
 import tempfile
 from collections import Counter
+from contextlib import ExitStack
 from functools import wraps
 from pathlib import Path
 
@@ -147,7 +148,8 @@ def chon_sua(ten, goi=_goi_ra, tep=0, m=None, che_do=None):
     goi(hàm Rust, ra, *tham số): ra None = làm đúng việc của hàm Python; ra khác None = ghi kết quả ra `ra` (không sao lưu, không kiểm giờ
     sửa). Chế độ so: chép file trước khi bản Python chạy; bản Python chạy thật và là bản trả về; bản Rust chạy trên bản chép (cùng tên file,
     cùng tên thư mục cha — câu lỗi, tên sao lưu như nhau) ghi ra file tạm; so kết quả trả về, có ghi / không ghi, và từng ô (trung_tam/
-    so_xlsx.py); chỉ ghi số chỗ lệch."""
+    so_xlsx.py); chỉ ghi số chỗ lệch. Bản Rust ném lỗi (trừ OSError của thư mục tạm) khi bản Python chạy được cũng là lệch; chuẩn bị so
+    hỏng thì chỉ chạy bản Python."""
     m = m or _M
     che_do = che_do or CHE_DO
 
@@ -166,26 +168,40 @@ def chon_sua(ten, goi=_goi_ra, tep=0, m=None, che_do=None):
 
         @wraps(f)
         def so(*a, **k):
-            p = Path(a[tep])
-            with tempfile.TemporaryDirectory(prefix='banin_so_', ignore_cleanup_errors=True) as tam:
-                truoc = p.stat().st_mtime_ns if p.is_file() else None
-                a2 = list(a)
-                if tep == 0:
-                    a2[0] = Path(tam) / 'goc' / p.parent.name / p.name
-                    a2[0].parent.mkdir(parents=True)
-                    if truoc is not None:
-                        shutil.copy2(p, a2[0])
-                kq = f(*a, **k)
+            with ExitStack() as st:
                 try:
-                    ra = Path(tam) / 'rust.xlsx'
+                    tam = st.enter_context(tempfile.TemporaryDirectory(prefix='banin_so_', ignore_cleanup_errors=True))
+                    p = Path(a[tep])
+                    truoc = p.stat().st_mtime_ns if p.is_file() else None
+                    a2 = list(a)
+                    if tep == 0:
+                        a2[0] = Path(tam) / 'goc' / p.parent.name / p.name
+                        a2[0].parent.mkdir(parents=True)
+                        if truoc is not None:
+                            shutil.copy2(p, a2[0])
+                except Exception as e:                      # noqa: BLE001 — chuẩn bị so hỏng (thư mục tạm đầy, file bị khóa…): chỉ chạy bản Python
+                    _log.warning('không so được bản Rust: %s, %s', ten, type(e).__name__)
+                    return f(*a, **k)
+                kq = f(*a, **k)
+                ra = Path(tam) / 'rust.xlsx'
+                try:
                     rs = goi(g, ra, *a2, **k)
+                except nhuong as e:
+                    _log.info('lõi Rust nhường bản Python: %s, %s', ten, type(e).__name__)
+                    return kq
+                except OSError as e:                        # đọc / ghi trong thư mục tạm hỏng: không so được
+                    _log.warning('không so được bản Rust: %s, %s', ten, type(e).__name__)
+                    return kq
+                except (Exception, SystemExit) as e:        # noqa: BLE001 — bản Python chạy được mà bản Rust ném lỗi: lệch
+                    LECH[ten] += 1
+                    _log.warning('lõi Rust lệch bản Python: %s, bản Rust ném %s', ten, type(e).__name__)
+                    return kq
+                try:
                     ghi = p.is_file() and p.stat().st_mtime_ns != truoc
                     lech = (rs != kq) + (ghi != ra.is_file())
                     if ghi and ra.is_file():
                         with open(p, 'rb') as x, open(ra, 'rb') as y:          # đối tượng file: openpyxl không xét đuôi (.xlsx.tmp)
                             lech += len(_so_xlsx().so(x, y))
-                except nhuong as e:
-                    _log.info('lõi Rust nhường bản Python: %s, %s', ten, type(e).__name__)
                 except Exception as e:                      # noqa: BLE001 — so hỏng không được làm hỏng việc đã ghi xong
                     _log.warning('không so được bản Rust: %s, %s', ten, type(e).__name__)
                 else:
