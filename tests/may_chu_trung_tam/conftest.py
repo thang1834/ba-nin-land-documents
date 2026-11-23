@@ -12,9 +12,13 @@ Hai chế độ, cùng một bộ test:
 - HTTP thật (BANIN_THU_HTTP=1: bản Python ở tiến trình riêng; BANIN_THU_LENH="<lệnh> {cong}": máy chủ khác, vd bản Rust — http_that.py):
   dữ liệu commit thật, phiên `phien` được commit trước mỗi yêu cầu, xong test thì xóa mọi bảng. Chỉ chạy test gọi máy chủ qua
   may_khach / may_khach_that và không đánh dấu `chi_python(lý do)` (test cần ruột tiến trình Python: monkeypatch, app.state, hàm nội bộ).
+Test đánh dấu `nhieu_ket_noi` (nhiều yêu cầu cùng lúc, hai tiến trình): trong tiến trình cũng commit thật, bể kết nối như máy chủ thật,
+xong thì xóa mọi bảng như chế độ HTTP. may_hai() = tiến trình máy chủ thứ hai trên cùng CSDL; dia_chi(app) = địa chỉ HTTP thật của máy chủ
+(socket, SSE) ở cả hai chế độ.
 Test viết mới: dựng dữ liệu bằng `phien` hay qua API, gọi bằng may_khach / khach_moi, thư mục máy chủ đọc / ghi dưới goc_may_chu, phần
 giả qua gia_lap — là chạy được cả hai chế độ."""
 
+import dataclasses
 import shutil
 import sys
 import time
@@ -161,11 +165,15 @@ def ket_noi(engine_thu):
     kn.close()
 
 
+def _commit_that(request):
+    return HTTP or request.node.get_closest_marker('nhieu_ket_noi') is not None
+
+
 @pytest.fixture
 def phien(request, engine_thu, url_thu):
     """Phiên ORM để test dựng và đọc dữ liệu. Trong tiến trình: nằm trong giao dịch của test. HTTP thật: phiên thường trên CSDL thử, được
-    commit trước mỗi yêu cầu gửi máy chủ; xong test thì xóa mọi bảng."""
-    if not HTTP:
+    commit trước mỗi yêu cầu gửi máy chủ; xong test thì xóa mọi bảng (nhieu_ket_noi cũng vậy, test tự commit)."""
+    if not _commit_that(request):
         p = sessionmaker(bind=request.getfixturevalue('ket_noi'), join_transaction_mode='create_savepoint', expire_on_commit=False)()
         yield p
         p.close()
@@ -179,6 +187,61 @@ def phien(request, engine_thu, url_thu):
 
 
 @pytest.fixture
+def engine_that(url_thu):
+    """Bể kết nối như máy chủ thật."""
+    from trung_tam.csdl import tao_engine
+    engine = tao_engine(url_thu)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def may_hai(request, app_thu, url_thu):
+    """may_hai() → app của tiến trình máy chủ thứ hai (cùng CSDL, cùng thư mục), theo cấu hình của app_thu lúc gọi."""
+    mo = []
+
+    def tao():
+        if HTTP:                            # cấu hình khác một số không dùng tới trong test → CumMayChu bật tiến trình khác
+            cfg = app_thu.state.cau_hinh
+            app = http_that.UngDungXa(app_thu.state.cum, dataclasses.replace(cfg, han_phien_ngay=cfg.han_phien_ngay + 1), app_thu.state.nha_may_phien)
+        else:
+            from trung_tam.csdl import tao_engine
+            from trung_tam.ung_dung import tao_ung_dung
+            mo.append(tao_engine(url_thu))
+            app = tao_ung_dung(app_thu.state.cau_hinh, engine=mo[-1])
+            app.state.kho_tep, app.state.doc_ma_bia = app_thu.state.kho_tep, False
+        return app
+    yield tao
+    for e in mo:
+        e.dispose()
+
+
+@pytest.fixture
+def dia_chi():
+    """dia_chi(app) → (máy, cổng) HTTP thật của máy chủ: HTTP thật là tiến trình của nó, trong tiến trình thì bật uvicorn ở một luồng."""
+    import threading
+    mo = []
+
+    def lay_dia_chi(app):
+        if HTTP:
+            return '127.0.0.1', app.cong
+        import uvicorn
+        sv = uvicorn.Server(uvicorn.Config(app, host='127.0.0.1', port=http_that._cong_trong(), log_level='warning', timeout_graceful_shutdown=1))
+        th = threading.Thread(target=sv.run, daemon=True)
+        th.start()
+        mo.append((sv, th))
+        het = time.monotonic() + 20
+        while not sv.started:
+            assert time.monotonic() < het and th.is_alive(), 'uvicorn không chạy'
+            time.sleep(0.02)
+        return '127.0.0.1', sv.config.port
+    yield lay_dia_chi
+    for sv, th in mo:
+        sv.should_exit = True
+        th.join(10)
+
+
+@pytest.fixture
 def app_thu(request, url_thu, phien):
     if HTTP:
         nha_may = http_that.NhaMay(bind=phien.get_bind(), expire_on_commit=False)
@@ -186,6 +249,10 @@ def app_thu(request, url_thu, phien):
         cau_hinh = CauHinh(db_url=url_thu)
         return http_that.UngDungXa(request.getfixturevalue('cum_may_chu'), cau_hinh, nha_may)
     from trung_tam.ung_dung import tao_ung_dung
+    if _commit_that(request):
+        app = tao_ung_dung(CauHinh(db_url=url_thu), engine=request.getfixturevalue('engine_that'))
+        app.state.doc_ma_bia = False
+        return app
     ket_noi = request.getfixturevalue('ket_noi')
     app = tao_ung_dung(CauHinh(db_url=url_thu), engine=ket_noi.engine)
     app.state.nha_may_phien = sessionmaker(bind=ket_noi, join_transaction_mode='create_savepoint', expire_on_commit=False)
@@ -195,17 +262,17 @@ def app_thu(request, url_thu, phien):
 
 @pytest.fixture
 def khach_moi(app_thu, phien):
-    """khach_moi(headers) → máy khách khác của cùng máy chủ (đã mở; đóng khi xong test)."""
+    """khach_moi(headers, app=…) → máy khách khác của cùng máy chủ, hay của app (may_hai()) — đã mở; đóng khi xong test."""
     import threading
     mo = []
 
-    def tao(headers=None):
+    def tao(headers=None, app=app_thu):
         if HTTP:
             luong = threading.get_ident()
-            kh = http_that.may_khach(app_thu, lambda: phien.commit() if threading.get_ident() == luong else None, headers)
+            kh = http_that.may_khach(app, lambda: phien.commit() if threading.get_ident() == luong else None, headers)
         else:
             from fastapi.testclient import TestClient
-            kh = TestClient(app_thu, raise_server_exceptions=False, headers=headers)
+            kh = TestClient(app, raise_server_exceptions=False, headers=headers)
         mo.append(kh.__enter__())
         return kh
     yield tao
@@ -222,10 +289,11 @@ def khoi_dong_lai(app_thu):
         if HTTP:
             app_thu.state.cum.tat(app_thu.state.cau_hinh)
             return
-        from trung_tam.dang_lam import DangLam
-        for ten in ('gop_ra_soat', 've_tai_zip', 've_tai_ho_so', 'tripod'):
-            app_thu.state._state.pop(ten, None)
-        app_thu.state.dang_lam = DangLam()
+        from trung_tam.khoa_chung import MotMinh
+        from trung_tam.routers.su_kien import Chuong
+        app_thu.state.nen.nha()
+        app_thu.state.nen = MotMinh(app_thu.state.engine, 'nen')
+        app_thu.state.chuong_su_kien = Chuong(lambda: app_thu.state.nha_may_phien())
     return lam
 
 

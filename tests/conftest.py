@@ -19,8 +19,8 @@ BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
 # fixture của test API giao diện mới (tests/api/): app trên cây tạm, máy khách mang header ngữ cảnh — tests/co_dinh_api.py
 pytest_plugins = ['co_dinh_api']
 # test API của trang Quản trị địa bàn gọi /api/quan-tri-dia-ban/… — router đó không có trong gói (12/11/2026)
-# máy chủ trung tâm (trung_tam/, 14/11/2026) không vào gói
-collect_ignore = ['api/test_api_quan_tri_dia_ban.py', 'api/test_api_quan_tri_dong_goi.py', 'may_chu_trung_tam'] if BAN_PHAT_HANH else []
+# máy chủ trung tâm (trung_tam/, 14/11/2026) không vào gói; bộ so Python ↔ Rust (so_buoc/) cần trung_tam.so_xlsx và script .py
+collect_ignore = ['api/test_api_quan_tri_dia_ban.py', 'api/test_api_quan_tri_dong_goi.py', 'may_chu_trung_tam', 'so_buoc'] if BAN_PHAT_HANH else []
 
 
 def pytest_configure(config):
@@ -28,6 +28,8 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'ma_nguon: kiểm trên mã nguồn (đọc file .py, inspect.getsource, nạp lại code) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.thu_muc_ho_so_lo() thật (không thay bằng hồ sơ LibreOffice của lần test)')
     config.addinivalue_line('markers', 'thu_model_that: dùng llm_ocr.thu_model thật (test tự thay requests) thay vì bản giả "đạt"')
+    config.addinivalue_line('markers', 'nhieu_ket_noi: test máy chủ trung tâm cần nhiều kết nối CSDL cùng lúc — trong tiến trình cũng commit thật'
+                                       ' (tests/may_chu_trung_tam/conftest.py)')
     config.addinivalue_line('markers', 'chi_python(ly_do): test máy chủ trung tâm cần ruột tiến trình Python — bỏ qua ở chế độ HTTP thật'
                                        ' (tests/may_chu_trung_tam/conftest.py)')
     config.addinivalue_line('markers', 'doc_dgn_that: dùng doc_dgn.co_the_doc thật (máy không phải Windows → không đọc được .dgn)')

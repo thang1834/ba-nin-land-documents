@@ -1,11 +1,14 @@
 //! Cửa Rust trước máy chủ trung tâm (docs/ke-hoach-rust.md GĐ4): tuyến có trong [`tuyen::BANG`] (đọc) hay [`tuyen_ghi::BANG`] (ghi) và đang
 //! bật thì Rust trả lời, mọi yêu cầu khác chuyển tiếp nguyên vẹn sang Python. Bản Rust không chắc hay gặp lỗi thì cũng chuyển sang Python — cửa chỉ làm nhanh hơn, không làm sai.
 
+#[rustfmt::skip]
+pub mod bang_py;
 pub mod ban_web;
 pub mod cau_hinh;
 pub mod chuyen_tiep;
 pub mod cong_tac;
 pub mod csdl;
+pub mod json_py;
 pub mod loi_api;
 pub mod may;
 pub mod so;
