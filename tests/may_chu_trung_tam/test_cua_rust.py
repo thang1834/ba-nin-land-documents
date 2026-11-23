@@ -336,6 +336,11 @@ def _du_lieu_doc(p, db, po, admin, nv):
         for j, c in enumerate(trang):
             them(M.TnTrang(ho_so_id=h.id, loai='GCN' if c == 'C' else 'GT', stt=j + 1, tep_id=tep[j], rong=100, cao=50, xoay=(i + j) * 90 % 360, goc=goc if j % 2 == 0 else None,
                            canh_bao=['mờ', 'tối'] if j == 1 else [], tao_luc=luc))
+    # ------------------------------------------------------------------ tripod (GET …/tripod: máy tính xem điện thoại tripod của chính tài khoản)
+    for d, nd, tbi, ten, ts, kw in ((db[0], nv, tb.id, 'S22 "a"', {'rong': 1, 'cao': 2, 'kieu': 'anh'}, dict(lan_cuoi=mai)),
+                                    (db[0], admin, None, 'cũ', {}, dict(lan_cuoi=mai, lenh_id='abc', lenh_luc=mai)),
+                                    (db[1], nv, tb.id, 'x', {'a': [1.5, 2]}, dict(lan_cuoi=luc, lenh_id='d', lenh_luc=mai, lenh_xong=True))):
+        them(M.Tripod(dia_ban_id=d.id, nguoi_dung_id=nd.id, thiet_bi_id=tbi, ten=ten, thong_so=ts, **kw))
     # ------------------------------------------------------------------ sổ theo dõi
     hs = [them(M.HoSo(phien_ocr_id=po[i].id, ma=ma)) for i, ma in ((1, 'AB 123456'), (2, 'ab 123456'), (0, 'CHUACOGIAY_07519_1_1'), (1, 'm'))]
     p.add_all([M.HoSoTep(ho_so_id=hs[0].id, ten=t, tep_id=tep[i], so_trang=i) for i, t in enumerate(('b - GT.PDF', 'B - GCN.pdf', 'x.jpg', 'Ấ.pdf'))])

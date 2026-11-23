@@ -597,28 +597,20 @@ pub async fn dang_mo(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     }
 }
 
-pub async fn xem_mo(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
-    #[derive(Serialize)]
-    struct DayDu {
-        #[serde(flatten)]
-        gon: Gon,
-        dia_ban_id: i64,
-        dong: bool,
-        anh_goc: Theo<AnhGoc>,
-    }
-    let id = yc.id()?;
-    let (mut kn, ai) = yc.vao().await?;
-    let r = sqlx::query(chon_mo!("id = $1")).bind(id).fetch_optional(&mut *kn).await?;
-    // đơn của người khác: như không có (không lộ có hay không)
-    let Some(r) = r.filter(|r| r.try_get("nguoi_dung_id").ok() == Some(ai.nguoi_id)) else {
-        return Err(khong_co("Không có đơn đang mở này."));
-    };
-    let dia_ban_id = r.try_get("dia_ban_id")?;
-    kiem_quyen(&mut kn, &ai, dia_ban_id, true).await?;
-    let goc = J::cot(json(&r, "anh")?)?;
-    let ra = DayDu {
-        gon: don_gon(&r, &goc)?,
-        dia_ban_id,
+#[derive(Serialize)]
+struct DayDu {
+    #[serde(flatten)]
+    gon: Gon,
+    dia_ban_id: i64,
+    dong: bool,
+    anh_goc: Theo<AnhGoc>,
+}
+
+/// don_mo.day_du
+fn day_du(r: &PgRow, goc: &J) -> Kq<DayDu> {
+    Ok(DayDu {
+        gon: don_gon(r, goc)?,
+        dia_ban_id: r.try_get("dia_ban_id")?,
         dong: r.try_get("dong")?,
         anh_goc: Theo(
             goc.dict()
@@ -629,8 +621,35 @@ pub async fn xem_mo(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
                 })
                 .collect(),
         ),
+    })
+}
+
+/// Một đơn đang mở cho tuyến ghi (tuyen_ghi/don_mo.rs), đọc trong giao dịch của tuyến.
+pub(crate) const CHON_MO_ID: &str = chon_mo!("id = $1");
+
+/// don_mo.gon / day_du cho tuyến ghi: dòng đọc bằng [`CHON_MO_ID`], `goc` = cột `anh` theo thứ tự khóa của bản Python (ảnh vừa nhận nằm
+/// cuối dict nếu loại đó chưa có).
+pub(crate) fn json_mo(r: &PgRow, goc: &J, du: bool) -> Kq<Vec<u8>> {
+    let than = if du {
+        serde_json::to_vec(&day_du(r, goc)?)
+    } else {
+        serde_json::to_vec(&don_gon(r, goc)?)
     };
-    kn.tra(&ra).await
+    than.map_err(|_| Loi::Nhuong("không viết được JSON"))
+}
+
+pub async fn xem_mo(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
+    let id = yc.id()?;
+    let (mut kn, ai) = yc.vao().await?;
+    let r = sqlx::query(chon_mo!("id = $1")).bind(id).fetch_optional(&mut *kn).await?;
+    // đơn của người khác: như không có (không lộ có hay không)
+    let Some(r) = r.filter(|r| r.try_get("nguoi_dung_id").ok() == Some(ai.nguoi_id)) else {
+        return Err(khong_co("Không có đơn đang mở này."));
+    };
+    let dia_ban_id = r.try_get("dia_ban_id")?;
+    kiem_quyen(&mut kn, &ai, dia_ban_id, true).await?;
+    let goc = J::cot(json(&r, "anh")?)?;
+    kn.tra(&day_du(&r, &goc)?).await
 }
 
 #[cfg(test)]
