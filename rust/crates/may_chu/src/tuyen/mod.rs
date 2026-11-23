@@ -1,6 +1,7 @@
 //! Các tuyến đã chuyển. Thêm tuyến = thêm một dòng ở [`BANG`] và hàm của nó; yêu cầu nào không chắc trả lời trùng bản Python thì trả
 //! [`Loi::Nhuong`], cửa chuyển sang Python.
 
+mod ban_do;
 mod dia_ban;
 mod nguoi;
 mod nhat_ky;
@@ -59,6 +60,14 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/phien-ocr", ra_soat::danh_sach_phien),
     tuyen!("/api/v1/dia-ban/{id}/ban-giao/ho-so", so_sach::ho_so_ban_giao),
     tuyen!("/api/v1/viec/{id}", viec::xem),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/tong-quan", ban_do::tong_quan),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/to", ban_do::mot_to),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/nhieu-to", ban_do::nhieu_to),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/can-quy-chu", ban_do::can_quy_chu),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/tim-chu", ban_do::tim_chu),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/thua", ban_do::the_thua),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/dien-thoai", ban_do::dien_thoai),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/dien-thoai/to", ban_do::dien_thoai_to),
 ];
 
 /// Tuyến khớp đường dẫn (nguyên văn, chưa giải mã %) kèm các số ở chỗ `{id}`.

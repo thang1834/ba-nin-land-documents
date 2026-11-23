@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 axum.workspace = true
+flate2.workspace = true
 form_urlencoded.workspace = true
 http-body.workspace = true
 hyper.workspace = true
