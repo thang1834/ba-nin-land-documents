@@ -255,7 +255,7 @@ pub(crate) fn int_py(v: &V) -> Kq<Option<i64>> {
             Some(t as i64)
         }
         V::Chu(s) => {
-            let s = py::cat(s);
+            let s = py::cat_so(s);
             let (am, than) = match s.strip_prefix('-') {
                 Some(x) => (true, x),
                 None => (false, s.strip_prefix('+').unwrap_or(s)),

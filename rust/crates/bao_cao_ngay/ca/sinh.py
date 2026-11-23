@@ -116,7 +116,9 @@ def sinh(rd, n, n_so=None):
         them('khoang_quy_doi', {'bang': qd})
         them('nhom_quy_doi', {'quy_doi': qd})
     them('khoang_quy_doi', {'bang': {'mac_dinh': [{'to_tu': 1, 'to_den': 5}, {'to_tu': 'x', 'to_den': 2, 'cong': 1},
-                                                  {'to_tu': '3', 'to_den': '9', 'cong': '2'}, {'to_den': 1}]}})
+                                                  {'to_tu': '3', 'to_den': '9', 'cong': '2'}, {'to_den': 1},
+                                                  {'to_tu': '\x1c3', 'to_den': 9, 'cong': 2},
+                                                  {'to_tu': '　4', 'to_den': '9 ', 'cong': '\x1f2'}]}})
     for _ in range(10 * n):
         thon = D.ds_thon(rd)
         to_thon, thon_cu, qd = D.dia_ban(rd, thon)
@@ -138,7 +140,9 @@ def sinh(rd, n, n_so=None):
         them('so_lieu_hien_tai', {'nguon': ng, 'cac_sheet': cac, 'ban_phat_hanh': rd.random() < .2})
     for v in [None, '', 0, 3, 2.5, 3.5, -2.5, 1e300, True, False, '12', ' 7 ', '1e3', 'nan', 'inf', '1_000', '٣', 'abc', '=SUM(A1)',
               date(2026, 1, 2), D.datetime(2026, 11, 3, 8, 0), '20/11/2026', '2026-11-03', ' 3/1/2026 ', '31/02/2026', '١/٢/٢٠٢٦',
-              '3/1/26', '03/01/2026x', D.time(8, 30), D.timedelta(0), 10 ** 20, 2.0 ** 70, -0.5, 0.5]:
+              '3/1/26', '03/01/2026x', D.time(8, 30), D.timedelta(0), 10 ** 20, 2.0 ** 70, -0.5, 0.5,
+              # float() không bỏ \x1c–\x1f ở hai đầu như str.strip() (kiểm chéo 23/11/2026)
+              '\x1c4', '4\x1f', '\x1c\x1f+4', '\x851_000\x1f　', '　4\x85']:
         them('so', {'v': v})
         them('so_tay', {'v': v})
         them('ngay', {'v': v})
