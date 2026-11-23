@@ -71,7 +71,8 @@ def _nap(m, td):
                 _may['tra'] = m.ocr_nap(ort, str(Path(rapidocr.__file__).parent / 'models'), may, td['luong_toi_da']())
                 _log.info('RapidOCR bản Rust: %s', _may['tra'])
             except Exception as e:  # noqa: BLE001 — không nạp được thì dùng bản Python suốt tiến trình
-                _log.warning('không nạp được RapidOCR bản Rust, dùng bản Python: %s: %s', type(e).__name__, e)
+                # chỉ tên lớp lỗi: câu lỗi của onnxruntime / ort mang đường dẫn thư viện, mô hình (kiểm chéo 23/11/2026)
+                _log.warning('không nạp được RapidOCR bản Rust, dùng bản Python: %s', type(e).__name__)
         return _may['tra'] is not None
 
 

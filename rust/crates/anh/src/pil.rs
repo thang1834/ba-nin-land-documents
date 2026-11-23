@@ -255,8 +255,11 @@ pub fn nan(im: &M8, goc: &Tu) -> Option<M8> {
         v[1] + d * (p2 + d * (p3 + d * p4))
     };
     let mut ra = M8::moi(rong, cao, 3);
-    for y in 0..cao {
-        for x in 0..rong {
+    let cuoi = im.h as i64 - 1;
+    // Kiểm chéo 23/11/2026: một luồng, từng kênh riêng thì chậm hơn Pillow ~35 % (trang quét 2.500 px ~300 ms) — nay ba kênh một lượt
+    // và chia hàng cho tối đa 4 luồng; phép tính mỗi điểm ảnh giữ nguyên thứ tự nên kết quả không đổi.
+    let dong_ra = |y: usize, dong: &mut [u8]| {
+        for (x, o) in dong.as_chunks_mut::<3>().0.iter_mut().enumerate() {
             let (xo, yo) = (x as f64 + 0.5, y as f64 + 0.5);
             let mau = a[6] * xo + a[7] * yo + 1.0;
             let (xi, yi) = ((a[0] * xo + a[1] * yo + a[2]) / mau, (a[3] * xo + a[4] * yo + a[5]) / mau);
@@ -266,23 +269,34 @@ pub fn nan(im: &M8, goc: &Tu) -> Option<M8> {
             let (xi, yi) = (xi - 0.5, yi - 0.5);
             let (x0, y0) = (xi.floor(), yi.floor());
             let (dx, dy) = (xi - x0, yi - y0);
-            let cot = [-1.0, 0.0, 1.0, 2.0].map(|k| (x0 + k).clamp(0.0, w - 1.0) as usize);
+            let cot = [-1.0, 0.0, 1.0, 2.0].map(|k| (x0 + k).clamp(0.0, w - 1.0) as usize * 3);
             let y0 = y0 as i64;
-            for k in 0..3 {
-                let hang = |yy: i64| {
-                    let s = im.hang(yy as usize);
-                    bac_ba(cot.map(|c| f64::from(s[c * 3 + k])), dx)
-                };
-                let mut v = [0f64; 4];
-                v[0] = hang((y0 - 1).clamp(0, im.h as i64 - 1));
-                for j in 1..4 {
-                    let yy = y0 - 1 + j as i64;
-                    v[j] = if yy >= 0 && yy < im.h as i64 { hang(yy) } else { v[j - 1] };
-                }
-                ra.d[(y * rong + x) * 3 + k] = bac_ba(v, dy).clamp(0.0, 255.0) as u8;
+            let hang = |yy: i64| {
+                let s = im.hang(yy as usize);
+                [0, 1, 2].map(|k| bac_ba(cot.map(|c| f64::from(s[c + k])), dx))
+            };
+            let mut v = [[0f64; 3]; 4];
+            v[0] = hang((y0 - 1).clamp(0, cuoi));
+            for j in 1..4 {
+                let yy = y0 - 1 + j as i64;
+                v[j] = if (0..=cuoi).contains(&yy) { hang(yy) } else { v[j - 1] };
+            }
+            for (k, o) in o.iter_mut().enumerate() {
+                *o = bac_ba([v[0][k], v[1][k], v[2][k], v[3][k]], dy).clamp(0.0, 255.0) as u8;
             }
         }
-    }
+    };
+    let luong = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 4);
+    let moi_phan = cao.div_ceil(luong);
+    std::thread::scope(|s| {
+        for (i, phan) in ra.d.chunks_mut(moi_phan * rong * 3).enumerate() {
+            s.spawn(move || {
+                for (j, dong) in phan.chunks_exact_mut(rong * 3).enumerate() {
+                    dong_ra(i * moi_phan + j, dong);
+                }
+            });
+        }
+    });
     Some(ra)
 }
 

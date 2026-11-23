@@ -21,30 +21,46 @@ fn mat(d: &[u8], w: usize, h: usize, c: usize) -> PyResult<a::M8> {
     a::tu_byte(d.to_vec(), w, h, c).map_err(|_| KhongChac::new_err("ảnh sai cỡ"))
 }
 
+/// Tính không giữ GIL; bản Rust panic (đọc ngoài mảng trên ảnh lạ…) → `KhongChac` để bên Python nhường bản Python — PanicException
+/// của PyO3 là BaseException, `except Exception` của scripts/anh_rust.py và trung_tam/tiep_nhan.py không bắt được.
+fn tinh<T: Send>(py: Python<'_>, f: impl FnOnce() -> T + Send) -> PyResult<T> {
+    py.detach(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)))
+        .map_err(|_| KhongChac::new_err("bản Rust hỏng giữa chừng"))
+}
+
+/// Góc 0–1 như `nan.kiem_goc` trả (máy chủ chỉ nắn theo góc đã kiểm). Góc khác (NaN, vô cực, ngoài ảnh — 1e6 làm ảnh ra cỡ hàng tỉ tỉ
+/// điểm, cấp phát hỏng thì cả tiến trình dừng, không bắt được) → `KhongChac`: bản Python làm (và báo lỗi của nó).
 fn goc4(goc: Vec<[f64; 2]>) -> PyResult<Tu> {
-    <Tu>::try_from(goc).map_err(|_| KhongChac::new_err("cần 4 góc"))
+    let g = <Tu>::try_from(goc).map_err(|_| KhongChac::new_err("cần 4 góc"))?;
+    if g.iter().flatten().all(|v| (0.0..=1.0).contains(v)) {
+        Ok(g)
+    } else {
+        Err(KhongChac::new_err("góc ngoài ảnh"))
+    }
 }
 
 /// `cat_giay.goc_tu_do` (ảnh BGR đã giải nén): [[x, y] × 4] 0–1 hoặc None.
 #[pyfunction]
 fn anh_goc_tu_do(py: Python<'_>, bgr: &[u8], w: usize, h: usize, gt: bool) -> PyResult<Option<Vec<[f64; 2]>>> {
     let m = mat(bgr, w, h, 3)?;
-    Ok(py.detach(|| a::goc_tu_do(&m, gt)).map(|g| g.to_vec()))
+    if a::goc_tu_do_nhuong(&m, gt) {
+        return Err(KhongChac::new_err("ảnh dải hẹp"));
+    }
+    Ok(tinh(py, || a::goc_tu_do(&m, gt))?.map(|g| g.to_vec()))
 }
 
 /// `cccd.xoay_the` (ảnh thẻ BGR): 0 / 90 / 180 / 270; KhongChac khi chiều thẻ dựa vào vị trí mã QR không giải được.
 #[pyfunction]
 fn anh_xoay_the(py: Python<'_>, bgr: &[u8], w: usize, h: usize) -> PyResult<u32> {
     let m = mat(bgr, w, h, 3)?;
-    py.detach(|| a::xoay_the(&m))
-        .ok_or_else(|| KhongChac::new_err("chiều thẻ dựa vào mã QR không giải được"))
+    tinh(py, || a::xoay_the(&m))?.ok_or_else(|| KhongChac::new_err("chiều thẻ dựa vào mã QR không giải được"))
 }
 
 /// `cccd.lam_ro_the` (ảnh thẻ BGR) → bytes BGR cùng cỡ.
 #[pyfunction]
 fn anh_lam_ro_the<'py>(py: Python<'py>, bgr: &[u8], w: usize, h: usize) -> PyResult<Bound<'py, PyBytes>> {
     let m = mat(bgr, w, h, 3)?;
-    let r = py.detach(|| a::lam_ro_the(&m));
+    let r = tinh(py, || a::lam_ro_the(&m))?;
     Ok(PyBytes::new(py, &r.d))
 }
 
@@ -52,7 +68,7 @@ fn anh_lam_ro_the<'py>(py: Python<'py>, bgr: &[u8], w: usize, h: usize) -> PyRes
 #[pyfunction]
 fn anh_doc_qr(py: Python<'_>, bgr: &[u8], w: usize, h: usize) -> PyResult<Option<String>> {
     let m = mat(bgr, w, h, 3)?;
-    Ok(py.detach(|| a::doc_qr(&m)))
+    tinh(py, || a::doc_qr(&m))
 }
 
 /// `nan.nan` (ảnh RGB 3 kênh) → (bytes RGB, rộng, cao); KhongChac khi vùng quá hẹp (bản Python ném câu lỗi của nó).
@@ -60,7 +76,7 @@ fn anh_doc_qr(py: Python<'_>, bgr: &[u8], w: usize, h: usize) -> PyResult<Option
 fn anh_nan<'py>(py: Python<'py>, rgb: &[u8], w: usize, h: usize, goc: Vec<[f64; 2]>) -> PyResult<(Bound<'py, PyBytes>, usize, usize)> {
     let m = mat(rgb, w, h, 3)?;
     let g = goc4(goc)?;
-    let r = py.detach(|| a::nan(&m, &g)).ok_or_else(|| KhongChac::new_err("vùng nắn quá hẹp"))?;
+    let r = tinh(py, || a::nan(&m, &g))?.ok_or_else(|| KhongChac::new_err("vùng nắn quá hẹp"))?;
     Ok((PyBytes::new(py, &r.d), r.w, r.h))
 }
 
@@ -68,7 +84,7 @@ fn anh_nan<'py>(py: Python<'py>, rgb: &[u8], w: usize, h: usize, goc: Vec<[f64; 
 #[pyfunction]
 fn anh_thumbnail<'py>(py: Python<'py>, rgb: &[u8], w: usize, h: usize, canh: usize) -> PyResult<(Bound<'py, PyBytes>, usize, usize)> {
     let m = mat(rgb, w, h, 3)?;
-    let r = py.detach(|| a::thumbnail(&m, canh));
+    let r = tinh(py, || a::thumbnail(&m, canh))?;
     Ok((PyBytes::new(py, &r.d), r.w, r.h))
 }
 
@@ -120,10 +136,10 @@ fn ocr_nap(
 fn ocr_khung_dong(py: Python<'_>, rgb: &[u8], w: usize, h: usize) -> PyResult<Vec<o::DongKhung>> {
     let m = MAY.get().ok_or_else(|| PyRuntimeError::new_err("chưa nạp mô hình OCR"))?;
     let anh = o::Anh::moi(w, h, rgb.to_vec()).map_err(|_| KhongChac::new_err("ảnh sai cỡ"))?;
-    py.detach(|| {
+    tinh(py, || {
         let mut may = m.lock().map_err(|_| o::Loi("máy OCR hỏng".into()))?;
         may.khung_dong(&anh)
-    })
+    })?
     .map_err(loi_ocr)
 }
 

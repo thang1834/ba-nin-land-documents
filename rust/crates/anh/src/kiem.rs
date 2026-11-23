@@ -167,3 +167,26 @@ fn xoay_the_khong_mrz_khong_qr_la_khong_chac() {
     };
     assert_eq!(crate::xoay_the(&nguoc), Some(180));
 }
+
+#[test]
+fn goc_tu_do_dai_hep_nhuong() {
+    // kiểm chéo 23/11/2026: ảnh dải hẹp thu về còn cạnh 0 — bản Python ném (cv2.resize), bản Rust trước đó đọc ngoài mảng (2000 × 1)
+    // hay lặp không dừng (1 × 2000, 2 × 2000 trang GT): nay nhường, goc_tu_do trả None ngay
+    for (w, h, gt, nhuong) in [
+        (2000, 1, true, true),
+        (1, 2000, true, true),
+        (2, 2000, true, true),
+        (3, 2000, true, false),
+        (2000, 1, false, true),
+        (1, 2000, false, true),
+        (1, 1000, false, false),
+        (1, 3000, false, true),
+        (2, 2000, false, false),
+    ] {
+        let a = bgr(w, h, |x, y| [(x * 7 + y * 13) as u8, 90, 200]);
+        assert_eq!(crate::goc_tu_do_nhuong(&a, gt), nhuong, "{w} × {h} gt={gt}");
+        if nhuong {
+            assert_eq!(crate::goc_tu_do(&a, gt), None);
+        }
+    }
+}

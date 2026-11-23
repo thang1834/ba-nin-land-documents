@@ -51,6 +51,11 @@ pub fn goc_tu_do(bgr: &M8, gt: bool) -> Option<Tu> {
     giay::goc_tu_do(bgr, gt)
 }
 
+/// Ảnh dải hẹp bản Python ném lỗi ở `goc_tu_do` (thu về còn cạnh 0): người gọi nhường bản Python thay vì nhận None.
+pub fn goc_tu_do_nhuong(bgr: &M8, gt: bool) -> bool {
+    giay::goc_tu_do_nhuong(bgr, gt)
+}
+
 /// `cccd.xoay_the` trên ảnh thẻ BGR đã cắt: số độ xoay theo chiều kim đồng hồ; None khi không chắc trùng bản Python (mã QR không giải
 /// được mà phải dựa vào vị trí mã — `the::xoay_the`).
 pub fn xoay_the(bgr: &M8) -> Option<u32> {
