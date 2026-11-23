@@ -37,7 +37,7 @@ cargo build --release
 cargo build --release -p banin_loi_py
 ```
 
-`cargo build` trần không dựng `crates/py` (`default-members`): cdylib không dựng được cho musl tĩnh. CI chạy lại cả bốn và dựng hai nền dưới mỗi khi PR đổi `rust/**` (`.github/workflows/rust.yml`).
+`cargo build` trần không dựng `crates/py` (`default-members`): cdylib không dựng được cho musl tĩnh. CI chạy lại cả bốn và dựng hai nền dưới mỗi khi PR đổi `rust/**` (`.github/workflows/rust.yml`, trên máy chạy riêng Windows — [docs/bao-tri.md](../docs/bao-tri.md) mục 3b).
 
 **Máy Oracle (Ubuntu 24.04 ARM64)** — dựng ngay trên Windows / Linux x64, không cần trình liên kết ngoài (`.cargo/config.toml` dùng `rust-lld` đi kèm Rust; musl tĩnh nên chạy được trên mọi Linux ARM64):
 
@@ -90,7 +90,7 @@ Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần
 
 Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python. Hàm `ui/core` đã nối: `ra_soat.muc_canh_bao`, `dong_json`, `vi_tri_o`, `loc_thong_tin.loc`, `ban_do.tim_theo_chu` (đo trên dữ liệu thật Cẩm Lý 23/11/2026, kể cả đổi kiểu: nhanh 10,5 / 6,1 / 6,8 / 3,6 / 3,3 lần); hàm theo từng ô (`check_rules`, `khoa_tim`, `gia_tri_widget`) và `sap_xep` qua module chậm hơn nên chưa nối.
 
-**Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64` của `rust.yml` dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi để file ở mục Artifacts. Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
+**Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64` của `rust.yml` (chỉ khi bấm *Run workflow* — máy này tính phí) dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi để file ở mục Artifacts. Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
 
 ## Thư viện xlsx: `crates/xlsx`
 
