@@ -64,6 +64,13 @@ def mod(ten):
     return importlib.import_module(f'may_chu.{ten}')
 
 
+def anh_rust():
+    """scripts/anh_rust.py: BANIN_ANH_RUST chọn bản Python / Rust cho dò góc, nắn, chiều thẻ, làm rõ thẻ (tắt: gọi thẳng bản Python)."""
+    loi()
+    import anh_rust as m
+    return m
+
+
 def hom_nay():
     return datetime.now(GIO_VN).date()
 
@@ -334,7 +341,7 @@ def _goc_tu_do(jpeg, loai):
     như người kiểm bấm Chỉnh 4 góc: ảnh gốc giữ nguyên, trang hiện / ghép PDF đã nắn, "Lấy lại ảnh gốc" bỏ. Ảnh điện thoại đã cắt sẵn,
     không chắc, thiếu OpenCV hay lỗi bất ngờ → None (giữ toàn ảnh; lỗi chỉ ghi nhật ký máy chủ, không làm hỏng việc nhận trang)."""
     try:
-        return mod('cat_giay').goc_tu_do(jpeg, loai)
+        return anh_rust().goc_tu_do(jpeg, loai, mod('cat_giay').goc_tu_do)
     except Exception as e:
         print(f'[tiếp nhận] không tự dò được góc trang: {e!r}', file=sys.stderr)
         return None
@@ -619,7 +626,7 @@ def _the_bgr(du_lieu, goc):
     from PIL import Image
     im = Image.open(io.BytesIO(du_lieu)).convert('RGB')
     if goc:
-        im = mod('nan').nan(im, goc)
+        im = anh_rust().nan(im, goc, mod('nan').nan)
         w, h = im.size
         if not _la_the(w, h) and abs(max(w, h) / min(w, h) / (85.6 / 54) - 1) < LECH_THE_GOC:
             im = im.resize((w, round(w * 54 / 85.6)) if w >= h else (round(h * 54 / 85.6), h), Image.LANCZOS)
@@ -629,7 +636,7 @@ def _the_bgr(du_lieu, goc):
 def _ghi_lam_ro(kho, sha, goc, bgr):
     """Làm rõ tấm thẻ như CCCD của đơn (cccd.lam_ro_the) → ghi vào _duong_lam_ro (tên tạm rồi đổi tên) → bytes JPEG."""
     import cv2
-    ok, buf = cv2.imencode('.jpg', mod('cccd').lam_ro_the(bgr), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    ok, buf = cv2.imencode('.jpg', anh_rust().lam_ro_the(bgr, mod('cccd').lam_ro_the), [cv2.IMWRITE_JPEG_QUALITY, 92])
     if not ok:
         return None
     dich = _duong_lam_ro(kho, sha, goc)
@@ -650,7 +657,7 @@ def _nhan_gt(kho, sha, jpeg, goc):
         if bgr is None:
             return 0
         _ghi_lam_ro(kho, sha, goc, bgr)
-        return mod('cccd').xoay_the(bgr)
+        return anh_rust().xoay_the(bgr, mod('cccd').xoay_the)
     except Exception as e:
         print(f'[tiếp nhận] không xử lý được trang GT: {e!r}', file=sys.stderr)
         return 0
@@ -722,7 +729,7 @@ def jpeg_trang(kho, phien, t, canh=None, nan=True):
         return du_lieu
     im = Image.open(io.BytesIO(du_lieu))
     if goc:
-        im = mod('nan').nan(im.convert('RGB'), goc)
+        im = anh_rust().nan(im.convert('RGB'), goc, mod('nan').nan)
     if t.xoay:
         im = im.rotate(-t.xoay, expand=True)          # xoay theo chiều kim đồng hồ
     if canh:
