@@ -16,6 +16,9 @@ Không ném lỗi ra ngoài: gặp văn bản lạ thì trả những gì đã l
 import re
 import unicodedata
 
+from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
+import loi_rust
+
 PHIEN_BAN = 1
 
 
@@ -568,6 +571,7 @@ def _doc(lines, kind, chi_nhan_ra):
     return kq
 
 
+@loi_rust.chon('loc_thong_tin')
 def loc(text, focus=None, kind='gcn'):
     """Xem mô tả đầu file."""
     kq = []

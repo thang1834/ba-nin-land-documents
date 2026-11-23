@@ -243,19 +243,25 @@ pub fn lam_tron(x: f64, n: usize) -> f64 {
 
 /// `f'{x:g}'`
 pub fn dang_g(x: f64) -> String {
+    dang_g_n(x, 6)
+}
+
+/// `f'{x:.<n>g}'`
+pub fn dang_g_n(x: f64, n: i32) -> String {
+    let le = |x: i32| usize::try_from(x).unwrap_or(0);
     if x == 0.0 || !x.is_finite() {
         let t = repr(x);
         return t.strip_suffix(".0").unwrap_or(&t).to_string();
     }
-    let s = format!("{x:.5e}");
+    let s = format!("{x:.*e}", le(n - 1));
     let (so, mu) = s.split_once('e').unwrap_or((&s, "0"));
     let mu: i32 = mu.parse().unwrap_or(0);
     let gon = |t: &str| {
         let t = if t.contains('.') { t.trim_end_matches('0') } else { t };
         t.trim_end_matches('.').to_string()
     };
-    if (-4..6).contains(&mu) {
-        return gon(&format!("{x:.*}", usize::try_from(5 - mu).unwrap_or(0)));
+    if (-4..n).contains(&mu) {
+        return gon(&format!("{x:.*}", le(n - 1 - mu)));
     }
     format!("{}e{}{:02}", gon(so), if mu < 0 { '-' } else { '+' }, mu.abs())
 }
