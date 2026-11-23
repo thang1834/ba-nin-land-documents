@@ -4,7 +4,7 @@ Chọn bản Python hay bản Rust (module `banin_loi`, mã ở rust/crates/loi 
 Biến môi trường BANIN_LOI_RUST, đọc một lần lúc nạp:
   0 / không đặt   bản Python (mặc định; hàm không bị bọc, không nạp gì)
   1               bản Rust; không có module thì bản Python
-  so              chạy cả hai, trả bản Python, ghi chỗ lệch: tên hàm + số lần, không ghi giá trị (họ tên, CCCD)
+  so              chạy cả hai, trả bản Python, ghi chỗ lệch: tên hàm + số lần (hàm ghi file: số chỗ lệch), không ghi giá trị (họ tên, CCCD)
 
 Module tìm ở: BANIN_LOI_RUST_TEP (đường dẫn file .pyd / .so / .dll đã dựng), rồi `import banin_loi`.
 
@@ -17,8 +17,10 @@ import importlib.util
 import logging
 import os
 import sys
+import tempfile
 from collections import Counter
 from functools import wraps
+from pathlib import Path
 
 BIEN, BIEN_TEP = 'BANIN_LOI_RUST', 'BANIN_LOI_RUST_TEP'
 CHE_DO = os.environ.get(BIEN, '').strip().lower()
@@ -85,6 +87,59 @@ def chon(ten, m=None, che_do=None):
             return kq[0]
         return chay if che_do == '1' else so
     return boc
+
+
+chon_doc = chon         # cho hàm đọc file: không có ca JSON như hàm thuần, so ở tests/test_bao_cao_5_rust.py
+
+
+def chon_ghi(ten, goi, m=None, che_do=None):
+    """Như `chon`, cho hàm GHI một file xlsx. goi(ham Rust, ra, *tham số) gọi bản Rust ghi ra file `ra` (None: đúng file của tham số) rồi trả
+    kết quả cùng dạng (file ra, phần còn lại) với hàm Python. Chế độ so: bản Python ghi thật và là bản trả về; bản Rust ghi file tạm, so từng
+    ô (trung_tam/so_xlsx.py) rồi xóa, chỉ ghi số chỗ lệch."""
+    m = m or _M
+    che_do = che_do or CHE_DO
+
+    def boc(f):
+        g = getattr(m, ten, None) if che_do in ('1', 'so') else None
+        if g is None:
+            return f
+        nhuong = (TypeError, UnicodeEncodeError, m.KhongChac, m.PanicException)
+
+        @wraps(f)
+        def chay(*a, **k):
+            try:
+                return goi(g, None, *a, **k)
+            except nhuong:
+                return f(*a, **k)
+
+        @wraps(f)
+        def so(*a, **k):
+            kq = f(*a, **k)
+            try:
+                with tempfile.TemporaryDirectory(prefix='banin_so_', ignore_cleanup_errors=True) as tam:
+                    ra = Path(tam) / 'rust.xlsx'
+                    rs = goi(g, ra, *a, **k)
+                    lech = len(_so_xlsx().so(kq[0], ra)) + (rs[1:] != kq[1:])
+            except nhuong as e:
+                _log.info('lõi Rust nhường bản Python: %s, %s', ten, type(e).__name__)
+            except Exception as e:                          # noqa: BLE001 — so hỏng không được làm hỏng việc đã ghi xong
+                _log.warning('không so được bản Rust: %s, %s', ten, type(e).__name__)
+            else:
+                if lech:
+                    LECH[ten] += lech
+                    _log.warning('lõi Rust lệch bản Python: %s, %d chỗ', ten, lech)
+            return kq
+        return chay if che_do == '1' else so
+    return boc
+
+
+def _so_xlsx():
+    """Module trung_tam/so_xlsx.py nạp theo đường dẫn: script chạy ngoài máy chủ không có trung_tam trong sys.path."""
+    tep = Path(__file__).resolve().parents[1] / 'trung_tam' / 'so_xlsx.py'
+    spec = importlib.util.spec_from_file_location('so_xlsx', tep)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def _lech(ten):

@@ -4,17 +4,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 use quick_xml::events::{BytesStart, Event};
+use xlsx::o::{self, ChuO, KieuCt, Tho};
+use xlsx::{Kieu, Kq, Loi, So, Vung, loi, ten_o, toa_do, xml};
 
-use crate::kieu::{Kieu, Phong};
-use crate::loi::{Kq, Loi, loi};
+use crate::kieu::{self, Phong};
 use crate::quy_chu::{COT_HO_SO, COT_MA, COT_SUA, OMoi, QuyChu, cat, chu, chu_json, giong_ngay, repr};
-use crate::xml;
-
-/// Chữ một ô / một chuỗi của bảng sharedStrings (như openpyxl đọc); `giau`: có các đoạn định dạng riêng trong ô.
-pub struct ChuO {
-    pub chu: String,
-    pub giau: bool,
-}
 
 /// Số ô ghi quy chủ, mã quy chủ thấy, mã có hồ sơ thấy (gộp mọi sheet).
 #[derive(Default)]
@@ -55,30 +49,21 @@ struct Sua {
     gia_tri: Option<Option<OMoi>>, // Some(None) = xóa giá trị
 }
 
-struct Vung {
-    hang: (u32, u32),
-    cot: (u32, u32),
-}
-
-impl Vung {
-    /// Ô bị gộp vào ô góc trên trái: openpyxl coi là trống.
-    fn che(&self, h: u32, c: u32) -> bool {
-        (self.hang.0..=self.hang.1).contains(&h) && (self.cot.0..=self.cot.1).contains(&c) && (h, c) != (self.hang.0, self.cot.0)
-    }
-}
-
 struct May<'a> {
     x: &'a str,
     ten: &'a str,
     qc: &'a QuyChu,
     chung: &'a [ChuO],
+    ngay: &'a [bool], // kiểu ô có thể là ngày
     gop: Vec<Vung>,
     cot: Option<HashMap<String, u32>>, // tên cột → số cột của dòng tiêu đề; None: chưa thấy
     so_cot: u32,
 }
 
 /// XML sheet đã sửa; None = sheet không có gì phải sửa.
-pub fn phu(x: &str, ten: &str, qc: &QuyChu, chung: &[ChuO], kieu: &mut Kieu, dem: &mut Dem) -> Kq<Option<String>> {
+pub fn phu(x: &str, ten: &str, qc: &QuyChu, ngay: &[bool], so: &mut So<'_>, dem: &mut Dem) -> Kq<Option<String>> {
+    let mt = so.moi_truong();
+    let kieu = so.kieu_mut();
     let mut d = xml::doc(x, 0);
     loop {
         match d.tiep()?.1 {
@@ -91,7 +76,8 @@ pub fn phu(x: &str, ten: &str, qc: &QuyChu, chung: &[ChuO], kieu: &mut Kieu, dem
         x,
         ten,
         qc,
-        chung,
+        chung: &mt.chung,
+        ngay,
         gop: vung_gop(x, ten)?,
         cot: None,
         so_cot: 0,
@@ -194,7 +180,7 @@ impl May<'_> {
         if self.gop.iter().any(|v| v.che(hang, cot_ma)) {
             return Ok(None);
         }
-        let Some(ma) = self.khoa(hang, &self.doc(&o_ma.doan)?, kieu)? else {
+        let Some(ma) = self.khoa(hang, &self.doc(&o_ma.doan)?)? else {
             return Ok(None);
         };
         if !self.qc.co(&ma) {
@@ -238,7 +224,7 @@ impl May<'_> {
                     None => (!moi.is_empty(), None),
                     Some(o) => {
                         let n = self.doc(&o.doan)?;
-                        let khac = self.khac(hang, &n, &moi, kieu)?;
+                        let khac = self.khac(hang, &n, &moi)?;
                         (
                             khac,
                             if let GiaTri::Chu(ChuO { chu, giau: true }) = n.gia_tri {
@@ -262,7 +248,7 @@ impl May<'_> {
     }
 
     /// Mã tờ-thửa của dòng để tra quy chủ; None = chắc chắn không phải mã nào.
-    fn khoa(&self, hang: u32, n: &NoiDung, kieu: &Kieu) -> Kq<Option<String>> {
+    fn khoa(&self, hang: u32, n: &NoiDung) -> Kq<Option<String>> {
         Ok(match &n.gia_tri {
             GiaTri::Rong | GiaTri::DoiTuong => None,
             GiaTri::Chu(c) => Some(chu(&c.chu)),
@@ -273,7 +259,7 @@ impl May<'_> {
             GiaTri::NgayIso => return self.sai(hang, "mã là ngày ISO"),
             GiaTri::So(v) => {
                 let s = self.so(hang, v)?;
-                if !kieu.co_the_ngay(n.kieu) {
+                if !self.co_the_ngay(n.kieu) {
                     Some(s)
                 } else if self.qc.khoa_giong_ngay || self.qc.co(&s) {
                     return self.sai(hang, "mã có thể là ngày");
@@ -285,7 +271,7 @@ impl May<'_> {
     }
 
     /// Giá trị ô khác `moi`?
-    fn khac(&self, hang: u32, n: &NoiDung, moi: &str, kieu: &Kieu) -> Kq<bool> {
+    fn khac(&self, hang: u32, n: &NoiDung, moi: &str) -> Kq<bool> {
         let khac = match &n.gia_tri {
             GiaTri::Rong => !moi.is_empty(),
             GiaTri::Chu(c) => chu(&c.chu) != moi,
@@ -296,7 +282,7 @@ impl May<'_> {
             GiaTri::NgayIso => return self.sai(hang, "ô quy chủ là ngày ISO"),
             GiaTri::So(v) => {
                 let s = self.so(hang, v)?;
-                if kieu.co_the_ngay(n.kieu) && (giong_ngay(moi) || s == moi) {
+                if self.co_the_ngay(n.kieu) && (giong_ngay(moi) || s == moi) {
                     return self.sai(hang, "ô quy chủ có thể là ngày");
                 }
                 s != moi
@@ -322,47 +308,36 @@ impl May<'_> {
         }
     }
 
+    fn co_the_ngay(&self, kieu: usize) -> bool {
+        self.ngay.get(kieu) == Some(&true)
+    }
+
     /// Nội dung ô ở đoạn XML `r`.
     fn doc(&self, r: &Range<usize>) -> Kq<NoiDung> {
-        let hong = || Loi(format!("{}: ô hỏng", self.ten));
-        let n = xml::cay(&self.x[r.clone()])?;
-        let kieu = n.thuoc_tinh("s").map_or(Ok(0), str::parse).map_err(|_| hong())?;
-        let t = n.thuoc_tinh("t").unwrap_or("n");
-        if let Some(f) = n.con("f") {
-            let t = f.thuoc_tinh("t");
-            let gia_tri = match t {
-                Some("array" | "dataTable") => GiaTri::DoiTuong,
-                Some("shared") => GiaTri::CongThucChung,
-                _ => GiaTri::CongThuc(f.chu.clone()),
-            };
-            return Ok(NoiDung {
-                gia_tri,
-                kieu,
-                goc_chung: t == Some("shared") && f.thuoc_tinh("ref").is_some(),
-            });
-        }
-        let gia_tri = match (t, n.con("is"), n.con("v").map(|v| v.chu.as_str()).filter(|v| !v.is_empty())) {
-            ("inlineStr", Some(i), _) => GiaTri::Chu(chu_o(i)),
-            ("inlineStr", None, _) | (_, _, None) => GiaTri::Rong,
-            ("n", _, Some(v)) => GiaTri::So(v.to_string()),
-            ("s", _, Some(v)) => {
-                let c = v.trim().parse().ok().and_then(|i: usize| self.chung.get(i)).ok_or_else(hong)?;
-                GiaTri::Chu(ChuO {
-                    chu: c.chu.clone(),
-                    giau: c.giau,
-                })
-            }
-            ("b", _, Some(v)) => GiaTri::Bool(v.trim() != "0"),
-            ("d", _, Some(_)) => GiaTri::NgayIso,
-            (_, _, Some(v)) => GiaTri::Chu(ChuO {
-                chu: v.to_string(),
-                giau: false,
-            }),
+        let n = o::doc(&self.x[r.clone()], self.chung).map_err(|_| Loi(format!("{}: ô hỏng", self.ten)))?;
+        let mut goc_chung = false;
+        let gia_tri = match n.cong_thuc {
+            Some(f) => match f.kieu {
+                KieuCt::Thuong => GiaTri::CongThuc(f.chu),
+                KieuCt::DoiTuong => GiaTri::DoiTuong,
+                KieuCt::Chung { goc, .. } => {
+                    goc_chung = goc;
+                    GiaTri::CongThucChung
+                }
+            },
+            None => match n.gia_tri {
+                Tho::Rong => GiaTri::Rong,
+                Tho::Chu(c) => GiaTri::Chu(c),
+                Tho::So(v) => GiaTri::So(v),
+                Tho::Bool(b) => GiaTri::Bool(b),
+                Tho::NgayIso(_) => GiaTri::NgayIso,
+                Tho::Loi(chu) => GiaTri::Chu(ChuO { chu, giau: false }),
+            },
         };
         Ok(NoiDung {
             gia_tri,
-            kieu,
-            goc_chung: false,
+            kieu: n.kieu,
+            goc_chung,
         })
     }
 
@@ -392,9 +367,9 @@ impl May<'_> {
                 Some(Ok(k)) => k,
                 Some(Err(_)) => return self.sai(hang, "kiểu ô hỏng"),
             };
-            let k = kieu.lay(Some(goc), s.vang, if s.do_dam { Phong::DoDam } else { Phong::Giu })?;
+            let k = kieu::lay(kieu, Some(goc), s.vang, if s.do_dam { Phong::DoDam } else { Phong::Giu })?;
             match s.gia_tri {
-                Some(v) => ghi_o(&mut than, &ten_o(o.cot, hang), Some(k), v.as_ref()),
+                Some(v) => ghi_o(&mut than, &ten_o(hang, o.cot), Some(k), v.as_ref()),
                 None => {
                     than.push_str(&xml::the_moi(&e, &[("s", Some(&k.to_string()))], dong)?);
                     than.push_str(&cu[den..]);
@@ -421,22 +396,9 @@ fn chu_bool(b: bool) -> &'static str {
 
 /// Ô chưa có trong XML: kiểu trắng + nền / phông mới (openpyxl cũng không lấy kiểu của cột / dòng).
 fn tao_o(ra: &mut String, hang: u32, cot: u32, s: Sua, kieu: &mut Kieu) -> Kq<()> {
-    let k = kieu.lay(None, s.vang, if s.do_dam { Phong::DoDam } else { Phong::Giu })?;
-    ghi_o(ra, &ten_o(cot, hang), Some(k), s.gia_tri.flatten().as_ref());
+    let k = kieu::lay(kieu, None, s.vang, if s.do_dam { Phong::DoDam } else { Phong::Giu })?;
+    ghi_o(ra, &ten_o(hang, cot), Some(k), s.gia_tri.flatten().as_ref());
     Ok(())
-}
-
-/// Chữ của <si> / <is>: như Text.content của openpyxl (chữ trơn rồi tới các đoạn, bỏ phiên âm).
-pub fn chu_o(n: &xml::Nut) -> ChuO {
-    let mut chu = n.con("t").map(|t| t.chu.clone()).unwrap_or_default();
-    let mut giau = false;
-    for r in n.con.iter().filter(|c| c.ten == "r") {
-        giau = true;
-        if let Some(t) = r.con("t") {
-            chu.push_str(&t.chu);
-        }
-    }
-    ChuO { chu, giau }
 }
 
 /// Ghi một ô như openpyxl ghi: chữ nằm trong ô (inlineStr), mã lỗi Excel là ô lỗi.
@@ -455,32 +417,6 @@ pub fn ghi_o(ra: &mut String, ten: &str, kieu: Option<usize>, v: Option<&OMoi>) 
     }
 }
 
-/// (cột, hàng) 1-based → "B12".
-pub fn ten_o(cot: u32, hang: u32) -> String {
-    let mut chu = Vec::new();
-    let mut c = cot;
-    while c > 0 {
-        c -= 1;
-        chu.push(char::from_digit(c % 26 + 10, 36).unwrap_or('A').to_ascii_uppercase());
-        c /= 26;
-    }
-    chu.iter().rev().collect::<String>() + &hang.to_string()
-}
-
-/// "B12" / "$B$12" → (cột, hàng).
-fn toa_do(s: &str) -> Option<(u32, u32)> {
-    let s = s.replace('$', "");
-    let i = s.find(|c: char| c.is_ascii_digit())?;
-    let mut cot = 0u32;
-    for b in s[..i].bytes() {
-        if !b.is_ascii_alphabetic() {
-            return None;
-        }
-        cot = cot.checked_mul(26)?.checked_add(u32::from(b.to_ascii_uppercase() - b'A') + 1)?;
-    }
-    if cot == 0 { None } else { Some((cot, s[i..].parse().ok()?)) }
-}
-
 /// Số hàng của <row>; hàng phải tăng dần (openpyxl gộp theo tọa độ, ở đây đi theo thứ tự).
 fn so_hang(e: &BytesStart<'_>, truoc: u32, ten: &str) -> Kq<u32> {
     let h = match xml::thuoc_tinh(e, "r")? {
@@ -496,7 +432,7 @@ fn so_hang(e: &BytesStart<'_>, truoc: u32, ten: &str) -> Kq<u32> {
 fn so_cot(e: &BytesStart<'_>, hang: u32, truoc: u32, ten: &str) -> Kq<u32> {
     let cot = match xml::thuoc_tinh(e, "r")? {
         None => truoc.checked_add(1),
-        Some(r) => toa_do(&r).filter(|(_, h)| *h == hang).map(|(c, _)| c),
+        Some(r) => toa_do(&r).filter(|(h, _)| *h == hang).map(|(_, c)| c),
     };
     match cot {
         Some(c) if c > truoc => Ok(c),
@@ -514,37 +450,12 @@ fn vung_gop(x: &str, ten: &str) -> Kq<Vec<Vung>> {
             Event::Eof => return Ok(ds),
             Event::Start(e) | Event::Empty(e) if e.name().as_ref() == "mergeCell" => {
                 let r = xml::thuoc_tinh(&e, "ref")?.unwrap_or_default();
-                let (a, b) = r.split_once(':').unwrap_or((&r, &r));
-                let (Some(a), Some(b)) = (toa_do(a), toa_do(b)) else {
+                let Ok(v) = Vung::doc(&r) else {
                     return loi(format!("{ten}: vùng gộp lạ"));
                 };
-                ds.push(Vung {
-                    hang: (a.1, b.1),
-                    cot: (a.0, b.0),
-                });
+                ds.push(v);
             }
             _ => {}
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn toa_do_hai_chieu() {
-        for (s, v) in [
-            ("A1", (1, 1)),
-            ("Z9", (26, 9)),
-            ("AA10", (27, 10)),
-            ("XFD1048576", (16384, 1_048_576)),
-        ] {
-            assert_eq!(toa_do(s), Some(v));
-            assert_eq!(ten_o(v.0, v.1), s);
-        }
-        assert_eq!(toa_do("$B$2"), Some((2, 2)));
-        assert_eq!(toa_do("12"), None);
-        assert_eq!(toa_do("A"), None);
     }
 }

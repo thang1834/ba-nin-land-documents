@@ -30,7 +30,6 @@ tu_loi! {
     quick_xml::Error => "XML",
     quick_xml::events::attributes::AttrError => "thuộc tính XML",
     std::string::FromUtf8Error => "XML không phải UTF-8",
-    serde_json::Error => "JSON quy chủ",
 }
 
 /// `Err` với câu đã định dạng.

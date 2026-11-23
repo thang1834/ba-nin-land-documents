@@ -4,8 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 use unicode_normalization::UnicodeNormalization;
-
-use crate::loi::{Kq, loi};
+use xlsx::{Kq, Loi, loi};
 
 pub const COT_MA: &str = "Mã tờ-thửa";
 /// Cột quy chủ ghi đè (= trung_tam/phan_loai_phu.COT_SUA).
@@ -86,7 +85,7 @@ fn dong(v: Value) -> Kq<Map<String, Value>> {
 
 impl QuyChu {
     pub fn doc(b: &[u8]) -> Kq<Self> {
-        let Value::Object(qc) = serde_json::from_slice(b)? else {
+        let Value::Object(qc) = serde_json::from_slice(b).map_err(|e| Loi(format!("JSON quy chủ: {e}")))? else {
             return loi("quy chủ: JSON không phải bảng");
         };
         let mut can = HashMap::new();
