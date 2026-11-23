@@ -79,7 +79,26 @@ pub fn gio_hay_trong(r: &PgRow, cot: &str) -> Kq<Option<String>> {
 
 /// Cột JSONB chép nguyên văn vào trả lời (không phải đọc rồi viết lại). NULL của SQL thành null.
 pub fn json(r: &PgRow, cot: &str) -> Kq<Option<Box<RawValue>>> {
-    Ok(r.try_get::<Option<Json<Box<RawValue>>>, _>(cot)?.map(|j| j.0))
+    let v = r.try_get::<Option<Json<Box<RawValue>>>, _>(cot)?.map(|j| j.0);
+    match v {
+        Some(v) if co_chu_sa(v.get()) => Err(Loi::Nhuong("JSONB có khóa _sa…")),
+        v => Ok(v),
+    }
+}
+
+/// FastAPI (jsonable_encoder, sqlalchemy_safe) bỏ mọi khóa dict bắt đầu bằng `_sa` ở mọi tầng của trả lời; bản Rust không bỏ, nên JSONB có
+/// chữ đó (khóa — hay giá trị, thừa cũng không sao) thì nhường Python.
+pub fn co_chu_sa(json: &str) -> bool {
+    json.contains("\"_sa")
+}
+
+/// Khóa dict bản Rust tự dựng từ dữ liệu (mã dòng, mã bộ…): `_sa…` thì Python bỏ khỏi trả lời → nhường.
+pub fn khoa_py(k: &str) -> Kq<&str> {
+    if k.starts_with("_sa") {
+        Err(Loi::Nhuong("khóa _sa… FastAPI bỏ"))
+    } else {
+        Ok(k)
+    }
 }
 
 /// Kết nối của một yêu cầu: thường, hoặc đang trong giao dịch (khi phải ghi lần dùng cuối / gia hạn phiên). Giao dịch chỉ được ghi ở
@@ -120,7 +139,14 @@ impl DerefMut for KetNoi {
 
 #[cfg(test)]
 mod test {
-    use super::bo_giay_le;
+    use super::{bo_giay_le, co_chu_sa, khoa_py};
+
+    #[test]
+    fn khoa_fastapi_bo() {
+        assert!(co_chu_sa(r#"{"a": {"_sau": 1}}"#) && co_chu_sa(r#"["_sach"]"#));
+        assert!(!co_chu_sa(r#"{"_s": 1, "x_sa": "_Sa"}"#));
+        assert!(khoa_py("_sa#1").is_err() && khoa_py("m#_sa").is_ok());
+    }
 
     #[test]
     fn gio_nhu_isoformat() {

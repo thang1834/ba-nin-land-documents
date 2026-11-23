@@ -466,9 +466,10 @@ pub async fn nhat_ky_truc_tiep(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         let nguon = if ds.is_empty() { "" } else { "ket_qua" };
         (ds, tong, nguon)
     };
-    let dau = tong - so(ds.len())? + 1;
-    let tu = (sau + 1).max(dau);
-    let bo = usize::try_from(tu - dau).map_err(|_| LA)?;
+    // `tong` do máy thợ ghi: số cực lớn / cực nhỏ thì bản Python (số nguyên không giới hạn) mới tính đúng
+    let dau = tong.checked_sub(so(ds.len())?).and_then(|x| x.checked_add(1)).ok_or(LA)?;
+    let tu = sau.checked_add(1).ok_or(LA)?.max(dau);
+    let bo = tu.checked_sub(dau).and_then(|x| usize::try_from(x).ok()).ok_or(LA)?;
     let ra = Ra {
         nguon,
         tong,

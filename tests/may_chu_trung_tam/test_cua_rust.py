@@ -165,7 +165,9 @@ def _du_lieu(p):
         p.add(M.BanGiao(dia_ban_id=db[0].id, bao_cao=bc, ma_ho_so=f'M {i}', khoa_ma=f'm{i}', ngay=date(2026, 11, 3), so_dong=so, nguoi_dung_id=nv.id if i else None,
                         tao_luc=luc + timedelta(hours=20, microseconds=999999)))
     nv2 = _du_lieu_doc(p, db, po, admin, nv)
-    return {'admin': _phien(p, admin), 'nv': _phien(p, nv), 'nv2': _phien(p, nv2), 'web': _phien(p, nv, 'web'), 'tho': tho, 'khoa': _phien(p, khoa),
+    nv3 = them(M.NguoiDung(email='khong.quyen@gmail.com'))                              # không quyền địa bàn nào
+    return {'admin': _phien(p, admin), 'nv': _phien(p, nv), 'nv2': _phien(p, nv2), 'nv3': _phien(p, nv3), 'web': _phien(p, nv, 'web'),
+            'tho': tho, 'khoa': _phien(p, khoa),
             'het_han': _phien(p, nv, het_han_luc=func.now() - timedelta(seconds=1)), 'dang_xuat': _phien(p, nv, ket_thuc_luc=func.now()),
             'thu_hoi': _thu_hoi(p, _phien(p, nv))}
 
@@ -301,7 +303,8 @@ def _du_lieu_doc(p, db, po, admin, nv):
                                                                                'quy_doi_to': {'xa_cu': [], 'a': 1.50}, 'da_lam': {'file': 'bieu.xlsx'}}))
     # ------------------------------------------------------------------ nhật ký của việc, nhật ký có lượt
     for tt, nk, kq in (('dang_lam', {'tong': 5, 'dong': ['[1/2] x', '✗ lỗi', '  - y']}, None), ('xong', {'tong': 2, 'dong': ['cũ']}, {'canh_bao': '⚠ a', 'nhat_ky': 'b\r\nc\x0bd', 'nhat_ky_chay': 5}),
-                       ('loi', {'tong': None, 'dong': ['✓ z']}, {'nhat_ky': ''}), ('huy', {'dong': []}, ['x']), ('cho', {'dong': [1]}, None)):
+                       ('loi', {'tong': None, 'dong': ['✓ z']}, {'nhat_ky': ''}), ('huy', {'dong': []}, ['x']), ('cho', {'dong': [1]}, None),
+                       ('dang_lam', {'tong': -9223372036854775807, 'dong': ['a', 'b']}, None)):        # tràn i64: bản Rust nhường
         them(M.Viec(dia_ban_id=db[0].id, loai='ocr', trang_thai=tt, nhat_ky_truc_tiep=nk, ket_qua=kq, tien_do=7, thong_bao='Ấ'))
     for dt, di, lt, t, s in (('ra_soat_dong', str(dong[0].id), 'luot-1', {'ma_dong': 'm#0', 'C': 'a', 'x': {'y': [{'z': 1}]}}, {'C': 'b', 'D': {'ngay': '2026-11-03'}, 'ds': [1, 2.50, 'b', None]}),
                              ('quy_chu', '1_1', 'l-qc', None, {'Tên chủ': 'Ấ', 'form.a.b': True, 'lon': 12345678901234567890123, 'nho': 1e-7}), ('don_dkdd', str(don[0].id), 'l-don', {}, []),
@@ -339,8 +342,8 @@ def test_moi_tuyen_trung_ban_python_voi_moi_nguoi(may):
     lech, cua = [], {}
     ids = {k: _id(may, m) for k, m in (('phien_ocr', M.PhienOcr), ('don', M.DonDkdd), ('don_mo', M.DonMo), ('tiep_nhan', M.TnHoSo),
                                        ('theo_doi', M.TheoDoiThua), ('nhat_ky', M.NhatKy))}
-    for ten in ('admin', 'nv', 'nv2', 'web', 'tho', 'khoa', 'het_han', 'dang_xuat', 'thu_hoi'):
-        du = ten in ('admin', 'nv', 'nv2')
+    for ten in ('admin', 'nv', 'nv2', 'nv3', 'web', 'tho', 'khoa', 'het_han', 'dang_xuat', 'thu_hoi'):
+        du = ten in ('admin', 'nv', 'nv2', 'nv3', 'web')
         for d in so_cua.cac_tuyen(db if du else db[:1], viec if du else viec[:1], ids if du else {k: v[:1] for k, v in ids.items()}):
             b, kq = _hai(may, d, _h(may.nguoi[ten]))
             lech += [(ten, d, kq)] if kq else []
@@ -350,6 +353,159 @@ def test_moi_tuyen_trung_ban_python_voi_moi_nguoi(may):
     # mọi tuyến trong bảng của cửa thật sự do bản Rust trả lời (200) ít nhất một lần
     bang = set(re.findall(r'tuyen!\("([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen/mod.rs').read_text('utf-8')))
     assert {d for d, ma in cua.items() if 200 in ma} == bang
+
+
+_LA = ['gioi_han=1e2', 'gioi_han=%2B5', 'gioi_han=05', 'gioi_han=500', 'gioi_han=1', 'gioi_han=', 'bo_qua=99999999999999999', 'bo_qua=999999999999999999999',
+       'truoc_id=0', 'truoc_id=-5', 'truoc_id=99999999999999999999', 'nguoi=00', 'nguoi=9223372036854775807', 'nguoi=9223372036854775808',
+       'nguoi=%D9%A3', 'ngay=2026-11-3', 'ngay=%EF%BC%92026-11-03', 'ngay=0001-01-01', 'ngay=9999-12-31', 'ngay=2026-11-03%00', 'cua_toi=True',
+       'cua_toi=yes', 'tu=%00', 'tu=%ZZ', 'tu=%C3%28', 'tu=%E2%80%A8', 'tu=%F0%9F%98%80', 'tu=' + 'ấ' * 60, 'tu=' + 'ấ' * 61, 'tim=%25%25',
+       'tim=a%5C', 'tim=%F0%9F%98%80', 'tim=' + 'ấ' * 200, 'tim=' + 'ấ' * 201, 'sap=STT%00', 'sap=Di%E1%BB%87n%20t%C3%ADch&sap=STT', 'tab=',
+       'thon=', 'theo=', 'giam=TRUE', 'canh_bao=on', 'ma=%E2%80%A8', 'ma=' + 'x' * 300, 'ma=' + 'x' * 301, 'loai=don&ma=%25', 'loai=don&ma=_',
+       'loai=theo_doi&ma=1_1&tab=%00', 'bang=%25', 'bang=ra_soat.xlsx&bang=x', 'don_vi=%25', 'tien_to=%25', 'tien_to=%5C', 'sau=0',
+       'sau=99999999999999999', 'ten_may=%20MAY-A%20', 'ten_may=' + 'a' * 150, 'dia_ban=%25', 't%69m=a', '=x', '&&', 'x']
+
+
+@pytest.mark.parametrize('ten', ['admin', 'nv'])
+def test_dau_vao_la_trung_ban_python(may, ten):
+    """Tham số lạ (số lạ / quá lớn, ngày lạ, chữ điều khiển, %, unicode, lặp, biên độ dài): bản Rust trả trùng hoặc nhường Python, không 500
+    của cửa."""
+    db, dau = _id(may, M.DiaBan)[0], _h(may.nguoi[ten])
+    ids = {k: _id(may, m) for k, m in (('phien_ocr', M.PhienOcr), ('don', M.DonDkdd), ('don_mo', M.DonMo), ('tiep_nhan', M.TnHoSo),
+                                       ('theo_doi', M.TheoDoiThua), ('nhat_ky', M.NhatKy), ('viec', M.Viec))}
+    bang = [re.compile('^' + re.escape(t).replace(r'\{id\}', r'\d+') + '$')
+            for t in re.findall(r'tuyen!\("([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen/mod.rs').read_text('utf-8'))]
+    goc = sorted({p for d in so_cua.cac_tuyen([db], ids['viec'][:1], {k: v[:1] for k, v in ids.items()})
+                  if not re.search(r'/(0|999999999)(/|$)', p := d.partition('?')[0]) and any(b.match(p) for b in bang)})
+    assert len(goc) >= 40
+    lech = []
+    for d in goc:
+        for q in _LA:
+            b, kq = _hai(may, f'{d}?{q}', dau)
+            lech += [(d, q, kq)] if kq else []
+            assert not (b.status_code >= 500 and b.headers.get('x-banin-cua') == 'rust'), (d, q)
+    assert not lech, ' ; '.join(map(str, lech[:20]))
+
+
+def _bo_trang(b):
+    """Thân JSON bỏ khoảng trắng ngoài chuỗi — chữ trong chuỗi (cách thoát) giữ nguyên từng byte."""
+    ra, trong, thoat = bytearray(), False, False
+    for c in b:
+        if trong:
+            thoat, trong = (not thoat and c == 0x5C), trong and not (c == 0x22 and not thoat)
+        elif c == 0x22:
+            trong = True
+        elif c in b' \t\r\n':
+            continue
+        ra.append(c)
+    return bytes(ra)
+
+
+def test_json_chu_dac_biet_trung_tung_byte(may):
+    """Chữ điều khiển, \\u2028, ngoài BMP, nháy, gạch chéo trong JSONB và trong chữ bản Rust tự viết (json.dumps của ô nhật ký): trùng từng byte
+    với JSONResponse của Python (ensure_ascii=False, không khoảng trắng)."""
+    chu = 'a\x01\x08\x0b\x0c\x1f\x7f\t\n\r"\\/</script>  ﻿￿😀𝕏 ấ'
+    gt = {chu: chu, 'ds': [chu, 1, -2, 12345678901234567890123, True, None, {'k': chu}], 'o': {'x': {'y': chu}}, '': '', 'ngay': {'ngay': chu}}
+    db = _id(may, M.DiaBan)[0]
+    with may.nha_may.begin() as p:
+        nk = M.NhatKy(hanh_dong='sua', doi_tuong='quy_chu', doi_tuong_id=chu, dia_ban_id=db, truoc=gt, sau={**gt, 'moi': [chu]}, luot='luot-json')
+        td = M.TheoDoiThua(dia_ban_id=db, tab='THEO DÕI', ma_to_thua='json_1', thu_tu=9999, gia_tri={'Mã tờ-thửa': chu, 'Thông tin chủ': chu, 'x': gt},
+                           khoa_tim='json')
+        p.add_all([nk, td])
+        p.flush()
+        nk_id = nk.id
+    try:
+        for d in (f'/api/v1/nhat-ky/{nk_id}/chi-tiet', '/api/v1/nhat-ky?luot=luot-json', f'/api/v1/dia-ban/{db}/so-theo-doi?tim=json&gioi_han=500'):
+            a, b = may.py.get(d, headers=_h(may.nguoi['admin'])), may.rs.get(d, headers=_h(may.nguoi['admin']))
+            assert b.headers['x-banin-cua'] == 'rust' and a.status_code == b.status_code == 200, d
+            assert _bo_trang(a.content) == _bo_trang(b.content), d        # JSONB chép nguyên văn mang khoảng trắng của PostgreSQL
+    finally:
+        with may.nha_may.begin() as p:
+            http_that.cho_xoa_nhat_ky(p)
+            p.execute(text("DELETE FROM theo_doi_thua WHERE ma_to_thua = 'json_1'"))
+            p.execute(text("DELETE FROM nhat_ky WHERE luot = 'luot-json'"))
+
+
+def test_khoa_sa_fastapi_bo_thi_nhuong(may):
+    """FastAPI (jsonable_encoder) bỏ mọi khóa dict bắt đầu bằng `_sa` ở mọi tầng: JSONB / mã dòng / mã bộ mang khóa đó thì trả lời vẫn trùng."""
+    db = _id(may, M.DiaBan)[0]
+    with may.nha_may.begin() as p:
+        p.add_all([M.NhatKy(hanh_dong='sua', doi_tuong='khac', dia_ban_id=db, truoc={'_sach': 1}, sau={'a': {'_sau': [1]}, '_s': 2}, luot='luot-sa'),
+                   M.BoBanDo(dia_ban_id=db, ma='_sa1', ten='_sa1', mau='#000', thu_tu=9)])
+        p.flush()
+        nk = p.execute(select(M.NhatKy.id).where(M.NhatKy.luot == 'luot-sa')).scalar()
+    try:
+        for d in ('/api/v1/nhat-ky?luot=luot-sa', f'/api/v1/nhat-ky/{nk}/chi-tiet', f'/api/v1/dia-ban/{db}/quan-tri-ban-do/bo'):
+            b, kq = _hai(may, d, _h(may.nguoi['admin']))
+            assert kq == [] and b.status_code == 200, (d, kq)
+    finally:
+        with may.nha_may.begin() as p:
+            http_that.cho_xoa_nhat_ky(p)
+            p.execute(text("DELETE FROM nhat_ky WHERE luot = 'luot-sa'"))
+            p.execute(text("DELETE FROM bo_ban_do WHERE ma = '_sa1'"))
+
+
+def test_so_lon_khach_ngat_giua_chung_khong_ro_ket_noi(may):
+    """Sổ theo dõi 30.000 dòng: sắp / lọc trùng bản Python; khách ngắt giữa chừng nhiều lần thì bể kết nối của cửa (2 kết nối) không rò —
+    yêu cầu sau vẫn do bản Rust trả lời."""
+    import concurrent.futures
+    db = _id(may, M.DiaBan)[6]
+    with may.nha_may.begin() as p:
+        http_that.cho_xoa_nhat_ky(p)                 # không ghi 30.000 dòng lịch sử
+        p.execute(text("""INSERT INTO theo_doi_thua (dia_ban_id, tab, ma_to_thua, thu_tu, gia_tri, khoa_tim, da_nop_gcn, da_nop_don)
+                          SELECT :db, 'THEO DÕI', 'l_' || i, i, jsonb_build_object('Mã tờ-thửa', 'l_' || i, 'Thông tin chủ', 'Ông ' || (i * 7919 % 30011),
+                                 'Diện tích', ((i * 31) % 997)::text || ',5', 'Số tờ bản đồ', (i % 40)::text,
+                                 'Tình trạng cấp GCN', CASE WHEN i % 13 = 0 THEN 'Chưa cấp' ELSE '' END), 'goc ' || i, i % 3 = 0, i % 5 = 0
+                            FROM generate_series(1, 30000) i"""), {'db': db})
+    try:
+        cua = may.bat_cua(BANIN_CUA_SO_KET_NOI='2')
+        dau = _h(may.nguoi['admin'])
+        goc = f'/api/v1/dia-ban/{db}/so-theo-doi'
+        for q in ('?sap=Th%C3%B4ng+tin+ch%E1%BB%A7&giam=true&gioi_han=500', '?canh_bao=true&gioi_han=50&bo_qua=100', '?sap=Di%E1%BB%87n+t%C3%ADch&bo_qua=29990',
+                  '?gcn=%C4%90%C3%A3+n%E1%BB%99p&tim=goc+1&sap=STT&giam=1'):
+            a, b = may.py.get(goc + q, headers=dau), httpx.get(cua.goc + goc + q, headers={**dau, **so_cua.CUNG_HOST}, timeout=60)
+            assert b.headers.get('x-banin-cua') == 'rust' and so_cua.so(a, b) == [], q
+
+        def ngat(_):
+            try:
+                httpx.get(cua.goc + goc + '?sap=Th%C3%B4ng+tin+ch%E1%BB%A7&gioi_han=500', headers=dau, timeout=0.02)
+            except httpx.TimeoutException:
+                pass
+        with concurrent.futures.ThreadPoolExecutor(8) as tp:
+            list(tp.map(ngat, range(24)))
+        het = time.monotonic() + 30
+        while (r := httpx.get(cua.goc + goc + '?gioi_han=1', headers=dau, timeout=30)).headers.get('x-banin-cua') != 'rust' and time.monotonic() < het:
+            time.sleep(0.5)
+        assert r.headers.get('x-banin-cua') == 'rust' and r.json()['tong'] == 30000
+    finally:
+        with may.nha_may.begin() as p:
+            http_that.cho_xoa_nhat_ky(p)
+            p.execute(text('DELETE FROM theo_doi_thua WHERE dia_ban_id = :db'), {'db': db})
+
+
+def test_tuyen_qua_15_giay_thi_nhuong_python(may):
+    """Bảng sổ theo dõi bị khóa 17 giây: bản Rust bỏ ở giây 15, Python trả lời (sau khi khóa nhả); bể kết nối vẫn dùng được."""
+    import threading
+    cua = may.bat_cua(BANIN_CUA_SO_KET_NOI='1')
+    duong = f'{cua.goc}/api/v1/dia-ban/{_id(may, M.DiaBan)[0]}/so-theo-doi'
+    dau = {**_h(may.nguoi['admin']), **so_cua.CUNG_HOST}
+    da_khoa = threading.Event()
+
+    def khoa():
+        with may.nha_may.begin() as p:
+            p.execute(text('LOCK TABLE theo_doi_thua IN ACCESS EXCLUSIVE MODE'))
+            da_khoa.set()
+            time.sleep(17)
+    t = threading.Thread(target=khoa)
+    t.start()
+    try:
+        da_khoa.wait(10)
+        bat_dau = time.monotonic()
+        r = httpx.get(duong, headers=dau, timeout=60)
+        assert r.status_code == 200 and 'x-banin-cua' not in r.headers and time.monotonic() - bat_dau >= 15
+        assert 'so-theo-doi nhường Python: quá giờ' in cua.nhat_ky.read_text('utf-8')
+    finally:
+        t.join()
+    assert httpx.get(duong, headers=dau, timeout=60).headers.get('x-banin-cua') == 'rust'
 
 
 def test_phien_ocr_don_vi_la_thi_nhuong_python(may):
@@ -517,6 +673,26 @@ def test_bang_hang_khop_ban_python():
     bang = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bang)
     assert bang.TEP.read_text('utf-8') == bang.noi_dung()
+
+
+def test_hang_so_chep_tay_khop_ban_python():
+    """Hằng số các tuyến Rust chép tay (không qua bang_py.py) bằng giá trị bên Python."""
+    from trung_tam import lich_su_doc, may_tho, nhat_ky_xem, tiep_nhan
+    from trung_tam.routers import don_dkdd
+    tuyen = GOC / 'rust/crates/may_chu/src/tuyen'
+
+    def hang(tep, ten):
+        return re.search(rf'const {ten}: [^=]+= ([^;]+);', (tuyen / tep).read_text('utf-8'))[1]
+    for tep, ten, gt in (('lich_su.rs', 'SO_DONG_TRANG', lich_su_doc.SO_DONG_TRANG), ('lich_su.rs', 'CHU_TOI_DA', lich_su_doc.CHU_TOI_DA),
+                         ('lich_su.rs', 'DONG_DA_XOA_TOI_DA', lich_su_doc.DONG_DA_XOA_TOI_DA), ('nhat_ky.rs', 'TRAN_CHI_TIET', nhat_ky_xem.TRAN_CHI_TIET),
+                         ('tho.rs', 'PHUT_HOAT_DONG', may_tho.PHUT_HOAT_DONG), ('don.rs', 'ID_MAY_QUAN_TRI', don_dkdd.ID_MAY_QUAN_TRI)):
+        assert hang(tep, ten) == str(gt), ten
+    for tep, ten, gt in (('don.rs', 'MA_KHACH_MAY', don_dkdd.MA_KHACH_MAY), ('don.rs', 'TEN_MAY_QUAN_TRI', don_dkdd.TEN_MAY_QUAN_TRI)):
+        assert hang(tep, ten) == f'"{gt}"', ten
+    assert re.findall(r'"([^"]+)"', hang('tiep_nhan.rs', 'CHO')) == list(tiep_nhan.CHO)
+    assert f"LIKE '{don_dkdd.MA_KHACH_MAY}%'" in (tuyen / 'don.rs').read_text('utf-8')
+    assert re.findall(r'"([^"]+)"', re.search(r'contains\(&trang_thai\.as_str\(\)\)', (tuyen / 'tho.rs').read_text('utf-8')) and
+                      re.search(r'\[("cho", "dang_lam")\]', (tuyen / 'tho.rs').read_text('utf-8'))[1]) == list(__import__('trung_tam.viec').viec.DANG_MO)
 
 
 def test_bang_dia_chi_2_cap_khop_config():
