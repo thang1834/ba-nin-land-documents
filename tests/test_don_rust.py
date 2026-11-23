@@ -1,0 +1,516 @@
+"""Đơn ĐKĐĐ, Thông báo kết quả, gộp, HTML xem trước bằng Rust (rust/crates/docx, rust/crates/don; module `banin_loi`) trùng bản Python:
+từng phần của file Word so C14N (loi_rust_tep.so_docx), HTML so từng byte. Chỉ dữ liệu giả, ảnh vẽ.
+
+Phần cần module bỏ qua khi máy chưa dựng (`cargo build --release -p banin_loi_py` trong rust/)."""
+
+import contextlib
+import io
+import json
+import os
+import random
+import sys
+import unicodedata
+from datetime import date
+from pathlib import Path
+
+import pytest
+from docx import Document
+
+GOC = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(GOC / 'ui'))
+
+import config  # noqa: E402
+import loi_rust  # noqa: E402
+import loi_rust_tep as LT  # noqa: E402
+import thong_bao_kq as TK  # noqa: E402
+from core import don_dang_ky as DD  # noqa: E402
+from core import so_don as SD  # noqa: E402
+
+pytestmark = pytest.mark.skipif(not (GOC / 'rust').is_dir(), reason='bản đóng gói không có rust/')
+NGAY = date(2026, 11, 5)
+KG, DDANH = 'Ủy ban nhân dân xã Giả', 'Xã Giả'
+TRONG = {'kinh_gui': 'UBND phường Giả', 'dia_danh': 'Giả', 'ngay': NGAY}
+TB = {'so': '17', 'ngay': date(2026, 2, 3), 'ngay_dk': '01/02/2026'}
+
+
+def goc(f):
+    """Hàm Python chưa bọc (bộ test có thể chạy với BANIN_DON_RUST đặt sẵn)."""
+    return getattr(f, '__wrapped__', f)
+
+
+tao_don, tao_thong_bao, html_don, gop = goc(DD.tao_don), goc(DD.tao_thong_bao), goc(DD.html_don), goc(TK.gop)
+
+
+def _tep():
+    ten = 'banin_loi.dll' if os.name == 'nt' else 'libbanin_loi.dylib' if sys.platform == 'darwin' else 'libbanin_loi.so'
+    ung = [os.environ.get(loi_rust.BIEN_TEP)]
+    ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
+    return next((str(u) for u in ung if u and os.path.isfile(u)), None)
+
+
+@pytest.fixture(scope='module')
+def m():
+    tep = _tep()
+    mod = loi_rust.nap(tep) if tep else None
+    if mod is None or not hasattr(mod, 'don_tao'):
+        pytest.skip('chưa dựng module banin_loi (cargo build --release -p banin_loi_py trong rust/)')
+    return mod
+
+
+def _anh(che_do, co, mau=None, **kw):
+    from PIL import Image, ImageDraw
+    k = Image.new(che_do, co, mau or (0, 0, 0, 0))
+    ImageDraw.Draw(k).line([(20, 180), (200, 30), (380, 190), (620, 40)], fill=(0, 0, 120), width=6)
+    b = io.BytesIO()
+    k.save(b, **kw)
+    return b.getvalue()
+
+
+KY = _anh('RGBA', (640, 221), format='PNG', dpi=(144, 144))
+THE = (_anh('RGB', (1013, 639), (200, 220, 240), format='JPEG', dpi=(300, 300)), _anh('RGB', (1013, 639), (240, 220, 200), format='JPEG'))
+
+
+def don(mau, n=0, **kw):
+    r = random.Random(n)
+    d = {'ho_ten': 'Nguyễn  Văn Giả', 'nam_sinh': '05/07/1971', 'cccd': '012345678901', 'dia_chi': 'Thôn C & D <mới>, xã Giả, tỉnh Bắc Ninh',
+         'dien_thoai': '0900000000', 'email': 'gia@example.com', 'giay_to': ['CCCD', 'Giấy tờ khác (bản sao)'], 'kinh_gui': KG,
+         'dia_danh': DDANH, 'ngay': NGAY}
+    if mau == 'nnN':
+        d['cac_thua'] = [{'thua': str(r.randint(1, 900)), 'to': str(r.randint(1, 99)), 'dia_chi': 'Thôn C, xã Giả',
+                          'dien_tich': f'{r.randint(1, 9)}.{r.randint(100, 999)},{r.randint(0, 99)}',
+                          'loai_dat': r.choice(['LUC', 'cln', 'odt + cln']), 'thoi_han': r.choice(['15/10/2043', 'Lâu dài', '']),
+                          'nguon_goc': r.choice(['Nhận chuyển nhượng', 'Nhà nước công nhận quyền sử dụng đất như giao đất có thu tiền', ''])}
+                         for _ in range(n)]
+        d['cac_thua'].append({'dia_chi': 'Thôn C', 'thoi_han': 'Lâu dài', 'thua': ''})          # dòng chưa nhập
+    else:
+        d.update(thua='12a', to='34', dia_chi_thua='Xứ đồng Mẫu, thôn C', dien_tich='1.436,35', dt_chung='36,3', loai_dat='ont+cln',
+                 thoi_diem=date(1993, 10, 15), thoi_han='5/1/2043', nguon_goc='Ông cha để lại')
+    return {**d, **kw}
+
+
+# ô khó: kiểu lạ, chữ rời dấu, chữ dài, ô {{…}} gõ trong ô, số viết nhiều kiểu
+KHO = [
+    {'ho_ten': unicodedata.normalize('NFD', 'nguyễn văn tổ hợp'), 'cccd': 12345678901, 'nam_sinh': 1971, 'dien_tich': 1436.35, 'dt_chung': float('nan')},
+    {'ho_ten': 'straße ǆ İ', 'dien_tich': 'khoảng 300 m2', 'dt_chung': 'x', 'thoi_han': 'ĐẾN NGÀY 1.2.2043', 'giay_to': ['', None, 'Ba', 'Bốn']},
+    {'dia_chi': 'dòng một\ndòng hai\tba\x1cbốn\xa0năm', 'dien_tich': '100', 'dt_chung': '100,05', 'thoi_diem': '1993', 'loai_dat': 'Đất ở + vườn'},
+    {'nguon_goc': 'có {{NGAY}} và {{HO_TEN}}', 'dia_chi': '{{EMAIL}}', 'email': '{{NGAY}}', 'thoi_diem': None, 'dien_tich': '-5,25', 'giay_to': ()},
+    {'ho_ten': 'x' * 300, 'kinh_gui': 'Uỷ  ban nhân dân xã ' + 'Dài ' * 40, 'dia_danh': 'Đ', 'dien_tich': '1,2,3', 'thoi_han': '٣/٤/2043',
+     'giay_to': ['a' * 500, '', 'c']},
+    {'ngay': None, 'kinh_gui': '', 'dia_danh': None, 'thoi_han': '-/-', 'dien_tich': '300', 'dt_chung': '0'},
+]
+
+
+def mau_kho(tu, ra):
+    """Ô {{…}} chia ba run khác định dạng, đầu / chân trang có ảnh + số trang, bảng lồng, dấu trang, chú thích XML, ô gộp dọc, ảnh sẵn trong
+    mẫu trùng ảnh CCCD, phần không tới được, đích quan hệ tuyệt đối."""
+    import zipfile
+
+    from docx.oxml import OxmlElement, parse_xml
+    from docx.oxml.ns import nsdecls, qn
+    from docx.shared import Mm
+    from docx.text.run import Run
+    doc = Document(tu)
+    for p in doc.paragraphs:
+        if '{{HO_TEN}}' in p.text:
+            for r in list(p.runs):
+                if r.text == '{{HO_TEN}}':
+                    r.text = '{{HO'
+                    for chu, kieu in (('_T', 'italic'), ('EN}}', 'underline')):
+                        x = OxmlElement('w:r')
+                        r._r.addnext(x)
+                        k = Run(x, p)
+                        k.text = chu
+                        setattr(k, kieu, True)
+                        r = k
+        if p.text.startswith('c) Địa chỉ'):
+            s = p.runs[0].text
+            p.runs[0].text = s[:20]
+            p.add_run(s[20:]).bold = True
+            b = OxmlElement('w:bookmarkStart')
+            b.set(qn('w:id'), '7')
+            b.set(qn('w:name'), 'dau_trang')
+            p._p.insert(1, b)
+            e = OxmlElement('w:bookmarkEnd')
+            e.set(qn('w:id'), '7')
+            p._p.append(e)
+    s = doc.sections[0]
+    s.header.paragraphs[0].text = 'Mẫu số 15 — {{KHONG_DUNG}}'
+    s.header.paragraphs[0].add_run().add_picture(io.BytesIO(KY), height=Mm(6))
+    f = s.footer.paragraphs[0]
+    f.text = 'Trang '
+    for loai, chu in (('begin', None), (None, 'PAGE'), ('end', None)):
+        x = OxmlElement('w:fldChar' if loai else 'w:instrText')
+        if loai:
+            x.set(qn('w:fldCharType'), loai)
+        else:
+            x.text = chu
+        f.add_run()._r.append(x)
+    doc.add_picture(io.BytesIO(THE[0]), width=Mm(30))
+    doc.tables[0].rows[0].cells[0].add_table(1, 2).rows[0].cells[0].text = 'bảng lồng'
+    t = doc.add_table(3, 3)
+    t.cell(0, 0).merge(t.cell(2, 1)).text = 'gộp {{NAM}}'
+    t.cell(0, 2).text = 'X, ngày {{NGAY}} tháng {{THANG}} năm {{NAM}} x'
+    t.cell(1, 2).text = '(Ký, ghi rõ họ tên)'
+    doc.element.body.insert(1, parse_xml(f'<w:p {nsdecls("w")}><w:r><w:t xml:space="preserve">a </w:t><w:ptab w:relativeTo="margin" w:alignment="left" w:leader="none"/><w:t><!--c-->b</w:t>'
+                                         '<w:br w:type="page"/><w:t>sau ngắt trang</w:t></w:r></w:p>'))
+    b = io.BytesIO()
+    doc.save(b)
+    z = zipfile.ZipFile(b)
+    with zipfile.ZipFile(ra, 'w', zipfile.ZIP_DEFLATED) as w:
+        for ten in z.namelist():
+            x = z.read(ten)
+            if ten == 'word/_rels/document.xml.rels':
+                x = x.replace(b'Target="styles.xml"', b'Target="/word/styles.xml"')
+            w.writestr(ten, x)
+        w.writestr('word/thua_ra.xml', '<a/>')
+
+
+@pytest.fixture(scope='module')
+def mau(tmp_path_factory):
+    """{(loại, mẫu): đường dẫn}"""
+    ra = {('git', k): Path(getattr(config, v[1])) for k, v in DD.MAU.items()}
+    tm = tmp_path_factory.mktemp('mau')
+    for k, v in DD.MAU.items():
+        mau_kho(getattr(config, v[1]), tm / f'{k}.docx')
+        ra['kho', k] = tm / f'{k}.docx'
+    return ra
+
+
+def rust_don(m, tep, ma, d):
+    ky, the = d.get('chu_ky'), [a for a in (d.get('anh_cccd') or ()) if a]
+    o = {k: v for k, v in d.items() if k not in ('chu_ky', 'anh_cccd')}
+    return m.don_tao(Path(tep).read_bytes(), Path(tep).name, ma, o, KG, DDANH, date.today(), ky, the)
+
+
+def _mac_dinh(mp):
+    """Giá trị mặc định khi ô Kính gửi / địa danh trống, cố định cho cả hai bản."""
+    mp.setattr(DD, 'kinh_gui_mac_dinh', lambda *a: KG)
+    mp.setattr(DD, 'dia_danh_mac_dinh', lambda: DDANH)
+
+
+@pytest.fixture
+def dia_ban(monkeypatch):
+    _mac_dinh(monkeypatch)
+
+
+def cac_don():
+    for ma in DD.MAU:
+        for n in ((0, 3, 25) if ma == 'nnN' else (0,)):
+            yield ma, {**don(ma, n), 'chu_ky': KY, 'anh_cccd': THE}
+            yield ma, don(ma, n, dt_chung='', thoi_diem='1993', anh_cccd=(None, THE[1]))
+            yield ma, dict(TRONG)
+        yield from ((ma, {**don(ma, 2), **k}) for k in KHO)
+    yield 'nnN', don('nnN', 0, cac_thua=[{'thua': 1, 'to': 2.5, 'dien_tich': None, 'nguon_goc': 'a\nb'}, {'ghi_chu': 'x'}, {}])
+
+
+@pytest.mark.parametrize('loai', ['git', 'kho'])
+def test_don_trung_ban_python(m, mau, dia_ban, monkeypatch, loai):
+    n, lech = 0, []
+    for ma, d in cac_don():
+        monkeypatch.setattr(config, DD.MAU[ma][1], mau[loai, ma])
+        p = tao_don(ma, d)
+        r = rust_don(m, mau[loai, ma], ma, d)
+        n += 1
+        khac = LT.so_docx(DD.docx_bytes(p), r.ghi())
+        # HTML dựng từ cây đang có và từ file đã ghi
+        khac += ['html'] * (html_don(p) != r.html()) + ['html2'] * (html_don(p, 'a<b', tu_in=True) != m.docx_mo(r.ghi()).html('a<b', tu_in=True))
+        if khac:
+            lech.append((ma, n, khac))
+    assert n == 34 and not lech, lech
+
+
+def cac_thong_bao():
+    for ma in DD.MAU:
+        for n in (range(0, 46) if ma == 'nnN' else (0,)):
+            yield ma, don(ma, n), TB
+            yield ma, don(ma, n, giay_to=[], nam_sinh=''), {'so': '', 'ngay': NGAY, 'xac_nhan': '  - Ý một;\n\n- Ý hai.  ' + 'dài ' * 60, 'noi_nhan': 'a\nb\nc'}
+    yield 'dat_o', dict(TRONG), TB
+    yield 'dat_o', don('dat_o', giay_to=['.' * 136]), {'so': '5/KHAC', 'ngay': None, 'noi_nhan': None}
+    for k in KHO:
+        yield 'dat_o', {**don('dat_o'), **k}, {}
+        yield 'nnN', {**don('nnN', 4), **k}, None
+
+
+@pytest.fixture(scope='module')
+def thong_bao_py():
+    """[(mẫu, ô đơn, ô thông báo, file bản Python, HTML bản Python)] — dựng một lần, bản Python chậm."""
+    ra = []
+    with pytest.MonkeyPatch.context() as mp:
+        _mac_dinh(mp)
+        for ma, d, tb in cac_thong_bao():
+            p = tao_thong_bao(ma, d, tb)
+            ra.append((ma, d, tb, DD.docx_bytes(p), html_don(p, 'Thông báo', phong='Times New Roman')))
+    return ra
+
+
+def test_thong_bao_trung_ban_python(m, thong_bao_py):
+    lech = []
+    for i, (ma, d, tb, p, h) in enumerate(thong_bao_py):
+        r = m.tb_tao(ma, d, tb or {}, KG, DDANH, date.today())
+        khac = LT.so_docx(p, r.ghi()) + ['html'] * (h != r.html('Thông báo', phong='Times New Roman'))
+        if khac:
+            lech.append((ma, i, khac))
+    assert len(thong_bao_py) == 110 and not lech, lech[:5]
+
+
+@pytest.mark.parametrize('so', [1, 30, 300])
+def test_gop_trung_ban_python(m, thong_bao_py, so):
+    ds = (thong_bao_py * (so // len(thong_bao_py) + 1))[:so]
+    p = DD.docx_bytes(gop([Document(io.BytesIO(x[3])) for x in ds]))
+    r = m.tb_gop([m.tb_tao(ma, d, tb or {}, KG, DDANH, date.today()) for ma, d, tb, *_ in ds]).ghi()
+    assert LT.so_docx(p, r) == []
+    assert LT.so_docx(p, m.tb_gop([m.docx_mo(x[3]) for x in ds]).ghi()) == []
+
+
+def loi_cua(f, *a):
+    try:
+        f(*a)
+    except Exception as e:  # noqa: BLE001
+        return type(e).__name__, str(e)
+    return None
+
+
+def test_ky_tu_dieu_khien_nem_loi_nhu_python(m, mau, dia_ban):
+    for ma in DD.MAU:
+        for kt in '\x00\x01\x08\x0b\x0e\x1b\x1f\x7f\x85\ufffe\uffff':
+            for k in ('ho_ten', 'giay_to', 'kinh_gui', 'ho_ten_khong_dung'):
+                d = don(ma, 1, **{k: [f'a{kt}b'] if k == 'giay_to' else f'a{kt}b'})
+                p = loi_cua(tao_don, ma, d)
+                assert p == loi_cua(rust_don, m, mau['git', ma], ma, d), (ma, kt, k)
+                assert p is None or p[0] == 'ValueError'
+                q = loi_cua(tao_thong_bao, ma, d, {'xac_nhan': f'x{kt}y'})
+                assert q == loi_cua(m.tb_tao, ma, d, {'xac_nhan': f'x{kt}y'}, KG, DDANH, NGAY), (ma, kt, k)
+
+
+def test_loi_mau(m, mau, dia_ban, monkeypatch, tmp_path):
+    """Mẫu thêm ô lạ: cùng ValueError; file hỏng / không phải Word / mẫu thiếu kiểu bảng: bản Rust nhường."""
+    doc = Document(mau['git', 'dat_o'])
+    doc.add_paragraph('{{O_LA}} {{A_KHAC}}')
+    doc.add_table(1, 1).cell(0, 0).text = '{{TRONG_BANG}}'
+    f = tmp_path / 'Mẫu lạ.docx'
+    doc.save(f)
+    monkeypatch.setattr(config, DD.MAU['dat_o'][1], f)
+    p = loi_cua(tao_don, 'dat_o', don('dat_o'))
+    assert p[0] == 'ValueError' and p == loi_cua(rust_don, m, f, 'dat_o', don('dat_o'))
+    (tmp_path / 'hong.docx').write_bytes(b'PK\x03\x04hong')
+    for tep, ma in ((tmp_path / 'hong.docx', 'dat_o'), (GOC / 'README.md', 'nn1')):
+        with pytest.raises(m.KhongChac):
+            rust_don(m, tep, ma, don(ma))
+    with pytest.raises(m.KhongChac):
+        rust_don(m, mau['git', 'dat_o'], 'dat_o', don('dat_o', chu_ky=b'GIF89a' + b'\0' * 60))
+    with pytest.raises(m.KhongChac):
+        rust_don(m, mau['git', 'dat_o'], 'dat_o', don('dat_o', dien_tich='1e3'))
+    with pytest.raises(TypeError):
+        m.tb_tao('dat_o', don('dat_o', thua=object()), {}, KG, DDANH, NGAY)
+
+
+def test_anh_nhieu_dang(m, mau, dia_ban):
+    """Ảnh chữ ký / thẻ nhiều dạng: cùng cỡ với python-docx hay nhường."""
+    from PIL import Image
+    ra = []
+    k = Image.new('RGB', (300, 111), (1, 2, 3))
+    for dinh_dang, kw in (('PNG', {}), ('PNG', {'dpi': (96.5, 72)}), ('JPEG', {'dpi': (0, 0)}), ('JPEG', {'dpi': (113, 57), 'progressive': True}), ('GIF', {}),
+                          ('BMP', {}), ('JPEG', {'exif': b'Exif\0\0II*\0\x08\0\0\0\0\0\0\0\0\0'}), ('TIFF', {})):
+        b = io.BytesIO()
+        k.save(b, dinh_dang, **kw)
+        ra.append(b.getvalue())
+    exif = ra[6]
+    i = exif.index(b'\xff\xe1')
+    ra.append(b'\xff\xd8' + exif[i:])                             # chỉ Exif, không JFIF
+    nhuong = 0
+    for a in ra:
+        d = don('nn1', chu_ky=a, anh_cccd=(a,))
+        try:
+            r = rust_don(m, mau['git', 'nn1'], 'nn1', d).ghi()
+        except m.KhongChac:
+            nhuong += 1
+            continue
+        assert LT.so_docx(DD.docx_bytes(tao_don('nn1', d)), r) == []
+    assert nhuong == 3                                            # GIF, BMP, TIFF
+
+
+def test_css_js_chep_dung(m):
+    d = GOC / 'rust' / 'crates' / 'don' / 'src' / 'html'
+    assert [(d / f).read_text(encoding='utf-8') for f in ('don.css', 'don.js', 'tu_in.js')] == [DD._CSS, DD._JS, DD._JS_IN]
+
+
+def test_mau_trang_la_mau_cua_python_docx():
+    import docx
+    assert (GOC / 'rust/crates/don/src/mac_dinh.docx').read_bytes() == (Path(docx.__file__).parent / 'templates' / 'default.docx').read_bytes()
+
+
+# ---------------------------------------------------------------- chữ, sổ số
+def test_chu_ten_file(m, mau):
+    import don_word as DW
+    for ma in DD.MAU:
+        for d in (don(ma, 3), TRONG, *KHO, {'ho_ten': 'a/b:c* "d"', 'to': '1/2', 'thua': ' 3 4'}):
+            assert m.don_ten_file(ma, d) == DD.ten_file(ma, d)
+            assert m.don_ten_file_tb(ma, d) == DD.ten_file_tb(ma, d)
+        assert m.don_kinh_gui_trong_mau(mau['git', ma].read_bytes()) == 'Ủy ban nhân dân phường Việt Yên'
+    for x in ('Xã Cẩm Lý', 'Phường', '', 'PHƯỜNG  A B', ' x'):
+        assert m.don_kinh_gui_tu(x) == DW.kinh_gui_tu(x)
+    r = random.Random(1)
+    for v in ['1.436,35', '12,05', 'x', None, 3, 2.25, '0,05', '-1', '1_0,5', 'nan', *(''.join(r.choices('0123456789.,- ', k=r.randint(1, 9))) for _ in range(3000))]:
+        try:
+            x = m.don_dien_tich_in(v)
+        except m.KhongChac:
+            continue
+        assert x == DD._dien_tich(v), v
+
+
+SO_DS = [{'nam': 2026, 'so': 1, 'ma': 'A', 'ngay': '2026-11-01', 'phien': 'p'}, {'nam': 2026, 'so': 2, 'ma': 'B', 'ngay': '2026-11-01'},
+         {'nam': 2026, 'so': 5, 'ma': 'E', 'ngay': '2026-11-02', 'them': [1]}, {'nam': 2025, 'so': 9, 'ma': 'Z', 'ngay': '2025-12-30'}]
+
+
+def test_so_thong_bao(m, tmp_path):
+    for so_dau in (None, 0, 4, 100):
+        for ma in (['b', 'C', 'D'], [], ['Z', 'x', 'y', 'a']):
+            for ngay in (date(2026, 11, 20), date(2027, 1, 3)):
+                p = TK.cap_so(SO_DS, ma, ngay, so_dau)
+                assert m.tb_cap_so(SO_DS, ma, ngay, so_dau) == p
+    f = tmp_path / 'so_thong_bao.json'
+    assert m.tb_doc_so(f.name, None) == TK.doc_so(f)
+    for s in (json.dumps({'cap': SO_DS}), '{"cap": [{"nam": 2026, "so": 3, "ma": "A"}, {"so": "x"}, 5]}', '[]', '{"cap": {}}', '{}', '"x"', '3', 'null', '2.5', 'true'):
+        f.write_text(s, encoding='utf-8')
+        assert loi_cua(m.tb_doc_so, f.name, s) == loi_cua(TK.doc_so, f)
+        if loi_cua(TK.doc_so, f) is None:
+            assert m.tb_doc_so(f.name, s) == TK.doc_so(f)
+    with pytest.raises(m.KhongChac):
+        m.tb_doc_so('a', '{hỏng')
+    for x in ('/x/BaoCao_ThuThap_OCR_an_duc_16-11-2026.xlsx', 'a.b.xlsx', 'khac', '.an'):
+        assert m.tb_ten_file(x) == TK.ten_file(x)
+
+
+def tra(to, thua):
+    """Danh sách Bước 1 giả (như hàm loai_dat_buoc_1 trả về)."""
+    to, thua = TK._chu(to).strip(), TK._chu(thua).strip()
+    return {('5', '6'): 'LUC', ('7', '8'): 'ONT'}.get((to, thua), '') if to and thua else ''
+
+
+GTRI = [None, '', ' ', '5', 5, 5.0, 6, '6', 2.5, 'ONT', 'ONT+CLN', 'luc', date(2001, 2, 3), '1999', '٣٤٥٦', 'Chết', True]
+
+
+def test_du_lieu_dong_va_don(m):
+    r = random.Random(7)
+    cot = ['H', 'I', 'J', 'L', 'T', 'U', 'V', 'W', 'X', 'Z', 'AA', 'AB', '_thoi_han', '_thoi_diem', '_file_gt']
+    for i in range(400):
+        dong = [{c: r.choice(GTRI) for c in cot if r.random() < 0.9} for _ in range(r.choice([1, 1, 2, 4]))]
+        t = tra if i % 3 else None
+        assert m.tb_du_lieu_dong(dong, t) == TK.du_lieu_dong(dong, t), dong
+        th = {k: r.choice(GTRI) for k in ('thua', 'to', 'loai_dat', 'thoi_han') if r.random() < 0.8}
+        bd = (r.choice(GTRI), r.choice(GTRI))
+        th2 = dict(th)
+        n = TK.bu_o_trong(th2, t, bd)
+        assert m.tb_bu_o_trong(th, t, bd) == (n, th2)
+    for rr in ({'mau': 'nn1', 'du_lieu': {'a': 1, 'thoi_diem_ngay': '1993-10-15', 'thoi_diem': 'x'}, 'tao_luc': '2026-11-05T10:00:00'},
+               {'mau': 'nn1', 'du_lieu': {'thoi_diem_ngay': 'sai'}, 'tao_luc': 'sai'}, {'mau': 'x', 'du_lieu': {}}, {'mau': 'nn1', 'du_lieu': None},
+               {'mau': None, 'du_lieu': {}}, {'mau': 'nnN', 'du_lieu': {'thoi_diem_ngay': ''}, 'tao_luc': None},
+               {'mau': 'dat_o', 'du_lieu': {'thoi_diem_ngay': '19931015', 'b': 2}, 'tao_luc': '20261105'}):
+        assert m.tb_du_lieu_don(rr) == TK.du_lieu_don(rr, DD.MAU)
+
+
+def _ghi_don(goc_, i, r):
+    p = goc_ / f'{i:02d}.11' / str(i) / SD.TEP
+    p.parent.mkdir(parents=True)
+    p.write_text(r if isinstance(r, str) else json.dumps(r, ensure_ascii=False), encoding='utf-8')
+
+
+def test_don_da_luu_va_xuat(m, tmp_path, monkeypatch, capsys, dia_ban):
+    """Bước 5 [7] trọn: cùng file Word, cùng sổ, cùng dòng in, cùng tóm tắt."""
+    kho = tmp_path / 'nhap_don'
+    luu = {'trang_thai': SD.DA_LUU, 'mau': 'nn1', 'du_lieu': don('nn1', loai_dat='', thua='6', to='5', ngay=None, thoi_diem='1993')}
+    _ghi_don(kho, 1, {**luu, 'ma': 'CHUACOGIAY_1_2_3', 'tao_luc': '2026-11-01T08:00:00', 'cap_nhat_luc': '2026-11-02T08:00:00'})
+    _ghi_don(kho, 2, {**luu, 'ma': 'chuacogiay_1_2_3', 'tao_luc': '2026-11-01T09:00:00', 'du_lieu': {'ho_ten': 'cũ'}})
+    _ghi_don(kho, 3, {**luu, 'ma': 'CHUACOGIAY_1_2_4', 'mau': 'nnN', 'tao_luc': 'x',
+                      'du_lieu': {'cac_thua': [{'thua': '8', 'to': '7'}, {'thua': '1', 'to': '1'}, {'thua': ''}]}})
+    _ghi_don(kho, 4, {**luu, 'ma': 'CHUACOGIAY_1_2_5', 'trang_thai': SD.DA_XOA})
+    _ghi_don(kho, 5, '{hỏng')
+    _ghi_don(kho, 6, '[]')
+    tep = [f.read_text(encoding='utf-8') for f in sorted(kho.glob(f'*/*/{SD.TEP}'))]
+    da_luu = TK.don_da_luu(kho)
+    assert m.tb_don_da_luu(tep) == da_luu and len(da_luu) == 2
+
+    def dong(ma, **kw):
+        return {'_ma_ho_so': ma, 'C': ma, '_phien': 'ddk_thu', 'H': 'Người Giả', 'T': '5', 'U': '6', 'X': 'Thôn', 'AA': 12.5, **kw}
+    rows = [dong('CHUACOGIAY_1_2_3'), dong('GCN1', C='AA 123456'), dong('CHUACOGIAY_1_2_4'), dong('CHUACOGIAY_1_2_5', Z='ONT'),
+            dong('CHUACOGIAY_1_2_6', T='9'), dong('CHUACOGIAY_1_2_6', U='7'), dong('CHUACOGIAY_1_2_7', H='a\x01b'), dong('CHUACOGIAY_1_2_8', T='9')]
+    # đơn đã lưu của CHUACOGIAY_1_2_7 không có → theo dòng; chữ có ký tự điều khiển: _gon không bỏ → hồ sơ lỗi ở cả hai bản
+    so_ds = [{'nam': 2026, 'so': 3, 'ma': 'CHUACOGIAY_1_2_5', 'ngay': '2026-10-01', 'phien': 'cu'},
+             {'nam': 2026, 'so': 4, 'ma': 'CHUACOGIAY_1_2_6', 'ngay': None}, {'nam': 2026, 'so': 8, 'ma': 'khac', 'ngay': '2026-10-01'}]
+    td = {'DIA_BAN_DIR': str(tmp_path / 'db'), 'NHAP_DON_DIR': str(kho)}
+    monkeypatch.setattr(TK, 'loai_dat_buoc_1', lambda: tra)
+    monkeypatch.setattr(TK, 'don_da_luu', lambda g: da_luu)
+    monkeypatch.setattr(TK, '_core', lambda: (DD, SD))
+    for cac, so_dau in ((rows, None), (rows, 7), (rows[1:2], None), (rows[6:7], None), ([], None), (rows[:1], 1)):
+        so_p = TK.duong_dan(td)
+        so_p.parent.mkdir(parents=True, exist_ok=True)
+        so_p.write_text(json.dumps({'cap': so_ds}), encoding='utf-8')
+        bc = tmp_path / 'BaoCao_ThuThap_OCR_thu.xlsx'
+        capsys.readouterr()
+        out, tom = TK.xuat(cac, bc, NGAY, so_dau, td)
+        in_ra = capsys.readouterr().out.splitlines()
+        cap = json.loads(so_p.read_text(encoding='utf-8'))['cap'][len(so_ds):]
+        luc = cap[0]['luc'] if cap else ''
+        tep_r, cap_r, dong_r, tom_r = m.tb_xuat(cac, bc.name, so_ds, da_luu, NGAY, so_dau, tra, luc, KG, DDANH, NGAY)
+        assert in_ra[1:] == ['[7] Thông báo kết quả đăng ký đất đai (hồ sơ đơn ĐKĐĐ chưa có GCN)...', *dong_r]
+        assert tom_r == tom and list(tom_r) == list(tom) and cap_r == cap
+        assert (tep_r is None) == (out is None)
+        if out:
+            assert tep_r[0] == out.name and LT.so_docx(out.read_bytes(), tep_r[1].ghi()) == []
+
+
+# ---------------------------------------------------------------- công tắc
+def test_mac_dinh_khong_boc():
+    if not LT.CHE_DO:
+        assert not any(hasattr(f, '__wrapped__') for f in (DD.tao_don, DD.tao_thong_bao, DD.html_don, TK.gop))
+
+
+def test_che_do_1_chay_ban_rust(m, dia_ban, tmp_path):
+    t_don = LT.chon(DD._rust_don, m, '1')(tao_don)
+    t_tb = LT.chon(DD._rust_thong_bao, m, '1')(tao_thong_bao)
+    t_html, t_gop = LT.chon_html(m, '1')(html_don), LT.chon_gop(m, '1')(gop)
+    d = don('nnN', 3, chu_ky=KY, anh_cccd=THE)
+    a = t_don('nnN', d)
+    p = tao_don('nnN', d)
+    assert isinstance(a, LT.TaiLieu) and t_html(a, 'x') == html_don(p, 'x') and a.nguyen()
+    assert LT.so_docx(DD.docx_bytes(p), DD.docx_bytes(a)) == []
+    a.save(tmp_path / 'a.docx')
+    assert LT.so_docx(DD.docx_bytes(p), (tmp_path / 'a.docx').read_bytes()) == []
+    g = t_gop([t_tb('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(3)])
+    gp = gop([tao_thong_bao('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(3)])
+    assert isinstance(g, LT.TaiLieu) and LT.so_docx(DD.docx_bytes(gp), DD.docx_bytes(g)) == []
+    # hỏi thứ khác → python-docx; đã sửa qua python-docx thì ghi bản đã sửa, gộp bằng Python
+    assert [x.text for x in a.paragraphs] == [x.text for x in p.paragraphs] and not a.nguyen()
+    a.add_paragraph('thêm')
+    assert 'thêm' in Document(io.BytesIO(DD.docx_bytes(a))).paragraphs[-1].text
+    b = t_tb('nn1', don('nn1'), {'ngay': NGAY})
+    b.paragraphs  # noqa: B018
+    g = t_gop([b, t_tb('nn1', don('nn1'), {'ngay': NGAY}), t_tb('nn1', don('nn1'), {'ngay': NGAY})])
+    assert LT.so_docx(DD.docx_bytes(gp), DD.docx_bytes(g)) == []
+    # nhường
+    q = t_don('dat_o', don('dat_o', chu_ky=_anh('RGB', (50, 50), format='GIF')))
+    assert not isinstance(q, LT.TaiLieu) and t_html(q) == html_don(q)
+    with pytest.raises(ValueError, match='XML compatible'):
+        t_don('dat_o', don('dat_o', ho_ten='a\x01'))
+
+
+def test_che_do_so(m, dia_ban, caplog):
+    LT.LECH.clear()
+    d = don('dat_o')
+    s = LT.chon(DD._rust_don, m, 'so')(tao_don)
+    assert not isinstance(s('dat_o', d), LT.TaiLieu)
+    assert LT.chon_html(m, 'so')(html_don)(tao_don('dat_o', d)) and not LT.LECH
+    LT.chon_gop(m, 'so')(gop)([tao_thong_bao('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(2)])
+    with pytest.raises(ValueError):
+        s('dat_o', don('dat_o', ho_ten='a\x01'))
+    assert not LT.LECH
+
+    def sai(m_, mau, d):
+        return DD._rust_don(m_, mau, {**d, 'ho_ten': 'Nguyễn Văn Sai'})
+    with caplog.at_level('WARNING', logger='loi_rust'):
+        LT.chon(sai, m, 'so')(tao_don)('dat_o', d)
+    assert LT.LECH['tao_don'] == 1 and 'tao_don, 1 phần' in caplog.text and 'Nguyễn' not in caplog.text
+    with contextlib.suppress(ValueError):
+        LT.chon(sai, m, 'so')(tao_don)('dat_o', don('dat_o', ho_ten='a\x01'))
+    assert LT.LECH['tao_don'] == 2
+    LT.LECH.clear()
