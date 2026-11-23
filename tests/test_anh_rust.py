@@ -1,0 +1,267 @@
+"""Phần ảnh (rust/crates/anh) và OCR (rust/crates/ocr) bằng Rust qua module `banin_loi`, công tắc BANIN_ANH_RUST (scripts/anh_rust.py)
+và BANIN_OCR_RUST (scripts/ocr_rust.py): tắt thì nguyên bản Python; 1 thì bản Rust, nhường bản Python khi không chắc / lỗi; so thì trả
+bản Python và chỉ đếm lệch. Ảnh dựng bằng numpy / OpenCV (giấy, thẻ, chữ giả), không dùng ảnh thật.
+
+Phần cần module bỏ qua khi máy chưa dựng (`cargo build --release -p banin_loi_py` trong rust/). OCR chỉ kiểm phần bọc bằng module giả
+(bộ test không chạy RapidOCR thật — conftest); so hai bản trên ảnh thật: rust/so_gd5.py."""
+
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+cv2 = pytest.importorskip('cv2')
+
+GOC = Path(__file__).resolve().parents[1]
+
+import anh_rust as AR  # noqa: E402
+import loi_rust  # noqa: E402
+import ocr_rust as OR  # noqa: E402
+from may_chu import cat_giay as CG  # noqa: E402
+from may_chu import cccd as THE  # noqa: E402
+from may_chu import nan as NAN  # noqa: E402
+from ocr import toa_do  # noqa: E402
+
+
+# ---------------------------------------------------------------- công tắc, với module giả
+class KhongChac(Exception):
+    pass
+
+
+class Gia:
+    """Module banin_loi giả: trả `tra` hoặc ném `nem`."""
+    KhongChac = KhongChac
+
+    def __init__(self, tra=None, nem=None):
+        self.tra, self.nem, self.goi = tra, nem, 0
+
+    def __getattr__(self, ten):
+        if not ten.startswith('anh_'):
+            raise AttributeError(ten)
+
+        def f(*a):
+            self.goi += 1
+            if self.nem:
+                raise self.nem
+            return self.tra
+        return f
+
+
+def _py(kq):
+    dem = []
+
+    def f(*a):
+        dem.append(a)
+        return kq
+    f.dem = dem
+    return f
+
+
+GOC_A = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+
+
+def test_tat_la_nguyen_ban_python(monkeypatch):
+    monkeypatch.setattr(AR, '_M', None)                                      # bộ test có thể chạy với BANIN_ANH_RUST=1 / so
+    py, m = _py(GOC_A), Gia(tra=None)
+    assert AR.goc_tu_do(b'x', 'GT', py, m=m, che_do='0') == GOC_A and m.goi == 0 and len(py.dem) == 1
+    assert AR.goc_tu_do(b'x', 'GT', py, m=None, che_do='1') == GOC_A          # không có module
+    f = toa_do.khung_dong
+    assert OR.chon_khung_dong(f, m=Gia(), che_do='0') is f
+    assert OR.chon_khung_dong(f, m=Gia(), che_do='1') is f                     # module bản cũ, không có ocr_khung_dong
+
+
+def test_che_do_1_nhuong_khi_khong_chac_hay_loi():
+    the = np.zeros((54, 86, 3), np.uint8)
+    AR.NHUONG.clear()
+    assert AR.xoay_the(the, _py(180), m=Gia(tra=90), che_do='1') == 90
+    assert AR.xoay_the(the, _py(180), m=Gia(nem=KhongChac('qr')), che_do='1') == 180
+    assert AR.xoay_the(the, _py(180), m=Gia(nem=RuntimeError('hỏng')), che_do='1') == 180
+    assert AR.NHUONG['xoay_the'] == 2
+
+
+def test_che_do_so_tra_python_va_dem_lech():
+    AR.LECH.clear()
+    jpeg = cv2.imencode('.jpg', np.zeros((8, 8, 3), np.uint8))[1].tobytes()
+    lech = [[v + 0.01 for v in p] for p in GOC_A]
+    gan = [[v + 0.001 for v in p] for p in GOC_A]
+    assert AR.goc_tu_do(jpeg, 'GCN', _py(GOC_A), m=Gia(tra=gan), che_do='so') == GOC_A
+    assert AR.goc_tu_do(jpeg, 'GCN', _py(GOC_A), m=Gia(tra=lech), che_do='so') == GOC_A
+    assert AR.goc_tu_do(jpeg, 'GCN', _py(None), m=Gia(tra=GOC_A), che_do='so') is None
+    assert AR.goc_tu_do(jpeg, 'GCN', _py(GOC_A), m=Gia(nem=KhongChac()), che_do='so') == GOC_A
+    the = np.zeros((54, 86, 3), np.uint8)
+    assert AR.xoay_the(the, _py(0), m=Gia(tra=180), che_do='so') == 0
+    assert dict(AR.LECH) == {'goc_tu_do:goc': 1, 'goc_tu_do:ket_luan': 1, 'xoay_the:chieu': 1}
+
+
+def test_so_anh_nguong():
+    a = np.full((100, 100, 3), 100, np.uint8)
+    b = a.copy()
+    b[0, 0] = 110                                                              # 1 / 30.000 điểm: dưới TI_LE_DIEM
+    assert AR.so_anh(a, b) == '' and AR.so_anh(a, a[:50]) == 'co'
+    b[:2] = 110
+    assert AR.so_anh(a, b) == 'diem'
+
+
+def test_so_dong_ocr():
+    d = [['AB 123456', 0.1, 0.2, 0.3, 0.25, 0.97], ['CONG HOA', 0.2, 0.05, 0.8, 0.08, 0.99]]
+    assert OR.so_dong(d, [list(x) for x in d]) == 0
+    assert OR.so_dong(d, [d[0], ['CONG H0A', *d[1][1:]]]) == 1
+    assert OR.so_dong(d, [d[0]]) == 1
+    assert OR.so_dong(d, [d[0], [d[1][0], 0.21, *d[1][2:]]]) == 1           # khung lệch 0,01
+
+
+# ---------------------------------------------------------------- module thật
+def _tep():
+    ten = 'banin_loi.dll' if os.name == 'nt' else 'libbanin_loi.dylib' if sys.platform == 'darwin' else 'libbanin_loi.so'
+    ung = [os.environ.get(loi_rust.BIEN_TEP)]
+    ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
+    return next((str(u) for u in ung if u and os.path.isfile(u)), None)
+
+
+@pytest.fixture(scope='module')
+def m():
+    if not (GOC / 'rust').is_dir():
+        pytest.skip('bản đóng gói không có rust/')
+    tep = _tep()
+    mod = loi_rust.nap(tep) if tep else None
+    if mod is None or not hasattr(mod, 'anh_goc_tu_do'):
+        pytest.skip('chưa dựng module banin_loi (cargo build --release -p banin_loi_py trong rust/)')
+    return mod
+
+
+def goc(f):
+    return getattr(f, '__wrapped__', f)
+
+
+def _giay():
+    rng = np.random.default_rng(1)
+    g = np.full((1190, 840, 3), (228, 232, 236), np.uint8)
+    for y in range(120, 1070, 46):
+        x = 90
+        while x < 680:
+            dai = int(rng.integers(30, 110))
+            cv2.rectangle(g, (x, y), (x + dai, y + 14), (40, 40, 40), -1)
+            x += dai + 18
+    return g
+
+
+def _the():
+    """Mặt sau thẻ giả (BGR, 1012 × 638): nền sáng, khối chữ, ba dòng kiểu MRZ ở dưới."""
+    t = np.full((638, 1012, 3), (215, 222, 226), np.uint8)
+    for y in (90, 140, 190):
+        cv2.rectangle(t, (360, y), (900, y + 18), (60, 60, 60), -1)
+    for y in (470, 520, 570):
+        cv2.rectangle(t, (40, y), (970, y + 26), (30, 30, 30), -1)
+    return t
+
+
+def _dan(anh, vat, q, nen=(58, 60, 55), size=(1600, 2000)):
+    W, H = size
+    rng = np.random.default_rng(2)
+    img = np.clip(np.full((H, W, 3), nen, np.int16) + rng.integers(-6, 7, (H, W, 3)), 0, 255).astype(np.uint8)
+    h, w = vat.shape[:2]
+    M = cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), np.float32(q))
+    phu = cv2.warpPerspective(vat, M, (W, H))
+    mat = cv2.warpPerspective(np.full((h, w), 255, np.uint8), M, (W, H)) > 127
+    img[mat] = phu[mat]
+    return cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes()
+
+
+@pytest.mark.parametrize('loai, vat, q', [
+    ('GCN', _giay, [[260, 330], [1290, 290], [1370, 1720], [200, 1680]]),
+    ('GT', _the, [[300, 700], [1300, 650], [1330, 1290], [280, 1320]]),
+])
+def test_goc_tu_do_trung_ban_python(m, loai, vat, q):
+    jpeg = _dan(None, vat(), q)
+    py = CG.goc_tu_do(jpeg, loai)
+    AR.LECH.clear()
+    assert AR.goc_tu_do(jpeg, loai, CG.goc_tu_do, m=m, che_do='1') == py
+    assert py is not None
+    AR.goc_tu_do(jpeg, loai, CG.goc_tu_do, m=m, che_do='so')
+    assert not AR.LECH
+
+
+def test_goc_tu_do_anh_khong_giai_duoc(m):
+    assert AR.goc_tu_do(b'khong phai jpeg', 'GT', CG.goc_tu_do, m=m, che_do='1') is None
+
+
+def test_xoay_the_lam_ro_trung_ban_python(m):
+    the = _the()
+    for k, do in ((None, 0), (cv2.ROTATE_180, 180), (cv2.ROTATE_90_CLOCKWISE, 270)):
+        t = the if k is None else cv2.rotate(the, k)
+        assert THE.xoay_the(t) == do
+        assert AR.xoay_the(t, THE.xoay_the, m=m, che_do='1') == do
+    AR.LECH.clear()
+    r = AR.lam_ro_the(the, THE.lam_ro_the, m=m, che_do='1')
+    assert r.shape == the.shape and AR.so_anh(THE.lam_ro_the(the), r) == ''
+    AR.lam_ro_the(the, THE.lam_ro_the, m=m, che_do='so')
+    assert not AR.LECH
+
+
+def test_xoay_the_khong_mrz_khong_qr_nhuong_python(m):
+    t = np.full((638, 1012, 3), 200, np.uint8)
+    with pytest.raises(m.KhongChac):
+        m.anh_xoay_the(t.tobytes(), 1012, 638)
+    assert AR.xoay_the(t, THE.xoay_the, m=m, che_do='1') == THE.xoay_the(t)
+
+
+def test_nan_trung_ban_python(m):
+    im = Image.fromarray(_giay()[..., ::-1].copy())
+    q = [[0.05, 0.02], [0.93, 0.06], [0.97, 0.98], [0.02, 0.9]]
+    r = AR.nan(im, q, NAN.nan, m=m, che_do='1')
+    assert r.size == NAN.nan(im, q).size and AR.so_anh(np.asarray(NAN.nan(im, q)), np.asarray(r)) == ''
+    with pytest.raises(ValueError):                                          # vùng quá hẹp: bản Python báo câu của nó
+        AR.nan(im, [[0.1, 0.1], [0.11, 0.1], [0.11, 0.11], [0.1, 0.11]], NAN.nan, m=m, che_do='1')
+    with pytest.raises(m.KhongChac):
+        m.anh_nan(b'123', 2, 2, q)                                           # sai cỡ
+
+
+class OcrGia:
+    """banin_loi giả cho phần OCR: ocr_nap ghi tham số, ocr_khung_dong ghi cỡ ảnh nhận được và trả `tra` (hoặc ném `nem`)."""
+    KhongChac = KhongChac
+
+    def __init__(self, tra=(), nem=None):
+        self.tra, self.nem, self.nap, self.co = list(tra), nem, [], []
+
+    def ocr_nap(self, ort, mo_hinh, may, luong):
+        self.nap.append((may, luong))
+        return f'CPU {luong} luồng'
+
+    def ocr_khung_dong(self, b, w, h):
+        self.co.append((w, h, len(b)))
+        if self.nem:
+            raise self.nem
+        return self.tra
+
+
+def test_ocr_boc_khung_dong(monkeypatch, tmp_path):
+    p = tmp_path / 'to.png'
+    Image.new('RGB', (2800, 2100), 'white').save(p)
+    py = _py([['GIAY CHUNG NHAN', 0.1, 0.1, 0.5, 0.2, 0.98]])
+    td = {'_anh': toa_do._anh, 'CANH_ANH': toa_do.CANH_ANH, 'loai_gpu': lambda: '', 'luong_toi_da': lambda: 4, '_lay_engine': None}
+    monkeypatch.setattr(OR, '_tep_ort', lambda: 'onnxruntime.dll')
+    monkeypatch.setitem(sys.modules, 'rapidocr', type(sys)('rapidocr'))
+    sys.modules['rapidocr'].__file__ = str(tmp_path / 'rapidocr' / '__init__.py')
+    OR._may.clear()
+    m = OcrGia(tra=[('AB 01234567', 0.1, 0.2, 0.3, 0.25, 0.97)])
+    f = OR.chon_khung_dong(py, m=m, che_do='1', td=td)
+    assert f(str(p)) == [['AB 01234567', 0.1, 0.2, 0.3, 0.25, 0.97]] and not py.dem
+    assert m.co == [(1400, 1050, 1400 * 1050 * 3)] and m.nap == [('cpu', 4)]   # Pillow thu về CANH_ANH trước
+    m.nem = RuntimeError('hỏng')
+    assert f(str(p)) == py() and len(py.dem) == 2                              # bản Rust lỗi: bản Python đọc
+    OR.LECH.clear()
+    m.nem = None
+    assert OR.chon_khung_dong(py, m=m, che_do='so', td=td)(str(p)) == py()
+    assert OR.LECH == {'loi_goi': 1, 'dong': 1}
+    f = OR.chon_khung_dong(py, m=m, che_do='1', td=td)
+    td['_lay_engine'] = lambda luong=None: 'RapidOCR giả'                    # RapidOCR bị thay sau khi bọc (test): bản Python
+    n = len(m.co)
+    assert f(str(p)) == py() and len(m.co) == n
+    td['_lay_engine'] = None
+    OR._may.clear()
+    monkeypatch.setattr(OR, '_tep_ort', lambda: None)                         # không thấy onnxruntime: bản Python suốt tiến trình
+    assert OR.chon_khung_dong(py, m=OcrGia(), che_do='1', td=td)(str(p)) == py()
+    OR._may.clear()
