@@ -466,16 +466,22 @@ def test_dang_lam_quyen_va_phien_sai(may_khach, vao, phien, dia_ban, bang):
     assert may_khach.put(duong, headers=h, json={'tab': ''}).status_code == 422
 
 
-def test_dang_lam_het_han():
+def test_dang_lam_het_han(phien):
+    from datetime import timedelta
+
     from trung_tam import dang_lam as DL
-    gio = [1000.0]
-    kho = DL.DangLam(dong_ho=lambda: gio[0])
-    kho.dat(1, 7, 'x', DL.Muc(7, 'An', 3, 'p', 'b', 'HS1', 'HS1#1', 0.0))
-    kho.dat(1, 7, 'y', DL.Muc(7, 'An', 3, 'p', 'b', 'HS2', 'HS2#1', 0.0))           # hai tab của cùng một người: hai mục
-    assert [m.ma_ho_so for m in kho.cua_dia_ban(1, tru_nguoi_dung_id=8)] == ['HS1', 'HS2']
-    assert kho.cua_dia_ban(1, tru_nguoi_dung_id=7) == []
-    assert kho.cua_dia_ban(2) == []
-    gio[0] += DL.HET_HAN - 1
-    kho.dat(1, 7, 'y', DL.Muc(7, 'An', 3, 'p', 'b', 'HS2', 'HS2#1', 0.0))           # tab y vẫn gửi nhịp, tab x im
-    gio[0] += 2
-    assert [m.ma_ho_so for m in kho.cua_dia_ban(1)] == ['HS2']
+
+    def lui(tab, giay):
+        phien.execute(M.DangLam.__table__.update().where(M.DangLam.tab == tab).values(luc=M.DangLam.luc - timedelta(seconds=giay)))
+
+    DL.dat(phien, 1, 7, 'x', DL.Muc('An', 3, 'p', 'b', 'HS1', 'HS1#1'))
+    DL.dat(phien, 1, 7, 'y', DL.Muc('An', 3, 'p', 'b', 'HS2', 'HS2#1'))             # hai tab của cùng một người: hai dòng
+    assert [m.ma_ho_so for m in DL.cua_dia_ban(phien, 1, tru_nguoi_dung_id=8)] == ['HS1', 'HS2']
+    assert DL.cua_dia_ban(phien, 1, tru_nguoi_dung_id=7) == []
+    assert DL.cua_dia_ban(phien, 2) == []
+    lui('x', DL.HET_HAN + 1)
+    lui('y', DL.HET_HAN - 2)
+    assert [m.ma_ho_so for m in DL.cua_dia_ban(phien, 1)] == ['HS2']
+    DL.dat(phien, 1, 7, 'y', DL.Muc('An', 3, 'p', 'b', 'HS3', 'HS3#1'))             # tab y vẫn gửi nhịp, tab x im → dòng x bị dọn
+    assert [m.ma_ho_so for m in DL.cua_dia_ban(phien, 1)] == ['HS3']
+    assert phien.execute(select(M.DangLam.tab)).scalars().all() == ['y']

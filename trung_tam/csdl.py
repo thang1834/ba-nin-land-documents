@@ -36,6 +36,14 @@ def phien_csdl(request: Request):
 PHIEN = Depends(phien_csdl, scope='function')
 
 
+def nha(phien):
+    """Trả kết nối về bể giữa yêu cầu — trước khi chờ lâu (thân yêu cầu, long-poll). Phiên dùng tiếp được: câu sau mở giao dịch mới, ngữ
+    cảnh lịch sử (lich_su) được đặt lại; bản ghi đã đọc tách khỏi phiên — cần sửa thì đọc lại. Gọi trong nhóm luồng: câu SQL sau đó phải
+    xin kết nối từ bể, chạy trên vòng sự kiện thì bể cạn là đứng cả máy chủ."""
+    phien.commit()
+    phien.close()
+
+
 def cau_hinh_alembic(ket_noi=None):
     """Config Alembic của trung_tam/alembic.ini; ket_noi: chạy migration trên kết nối sẵn có (test, lệnh quản trị) thay vì tự mở."""
     from pathlib import Path

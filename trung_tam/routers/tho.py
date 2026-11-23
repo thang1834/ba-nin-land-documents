@@ -100,7 +100,7 @@ from trung_tam import ho_so_quet as HQ
 from trung_tam import mo_hinh as M
 from trung_tam import may_tho as MT
 from trung_tam import viec as V
-from trung_tam.csdl import PHIEN
+from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
@@ -353,6 +353,7 @@ async def tai_len_zip_ho_so_quet(id_: int, don_vi: str, request: Request, loai: 
     qua_lon = LoiApi(413, 'tep_qua_lon', f'File ZIP lớn hơn {HQ.CO_ZIP_TOI_DA // (1024 * 1024)} MB — chia nhỏ hoặc đưa cả thư mục lên.')
     if int(request.headers.get('content-length') or 0) > HQ.CO_ZIP_TOI_DA:
         raise qua_lon
+    await run_in_threadpool(nha, phien)                     # ZIP lớn: không giữ kết nối CSDL trong lúc nhận
     fd = tempfile.NamedTemporaryFile(prefix='banin_zip_', suffix='.zip', delete=False)
     try:
         co = 0
@@ -557,16 +558,15 @@ CO_EXCEL_TOI_DA = 60 * 1024 * 1024
 async def tai_len_excel(id_: int, ten: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Người dùng (trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm) đưa một file TDP lên cây tệp dau_vao/excel/<ten> của địa bàn — đầu
     vào Bước 1 chạy trên máy chủ. Trùng tên thì thay."""
-    from trung_tam import nhat_ky
-    from trung_tam import tep_dia_ban as TDB
-    _dia_ban(phien, id_)
-    kiem_quyen(phien, ai, id_, 'sua')
+    await run_in_threadpool(_dia_ban, phien, id_)
+    await run_in_threadpool(kiem_quyen, phien, ai, id_, 'sua')
     ten = ten.strip()
     if not TEP_EXCEL.fullmatch(ten) or ten.startswith('.'):
         raise LoiApi(422, DU_LIEU_SAI, 'Chỉ nhận file Excel (.xlsx, .xlsm, .xls); tên file không chứa / \\ : * ? " < > |.', truong='ten')
     qua_lon = LoiApi(413, 'tep_qua_lon', f'File lớn hơn {CO_EXCEL_TOI_DA // (1024 * 1024)} MB.')
     if int(request.headers.get('content-length') or 0) > CO_EXCEL_TOI_DA:
         raise qua_lon
+    await run_in_threadpool(nha, phien)
     than = await request.body()
     if len(than) > CO_EXCEL_TOI_DA:
         raise qua_lon
@@ -574,7 +574,13 @@ async def tai_len_excel(id_: int, ten: str, request: Request, ai: NguoiHienTai =
         raise LoiApi(422, DU_LIEU_SAI, 'File rỗng.')
     sha = hashlib.sha256(than).hexdigest()
     co, _ = await run_in_threadpool(_kho(request).nhan, sha, [than])
-    duong = f'dau_vao/excel/{ten}'
+    return await run_in_threadpool(_ghi_excel, phien, ai, id_, f'dau_vao/excel/{ten}', sha, co)
+
+
+def _ghi_excel(phien, ai, id_, duong, sha, co):
+    from trung_tam import nhat_ky
+    from trung_tam import tep_dia_ban as TDB
+    kiem_quyen(phien, ai, id_, 'sua')
     kq = TDB.ghi(phien, id_, [(duong, sha, co)], ai.nguoi.id)
     nhat_ky.ghi(phien, ai, 'tai_len', 'tep_dia_ban', duong, sau={'sha256': sha, **kq}, dia_ban_id=id_)
     return {'duong': duong, 'sha256': sha, 'co': co, **kq}
@@ -629,7 +635,7 @@ def google_sheet_phan_loai(id_: int, vao: PhienVao, request: Request, ai: NguoiH
 
     def lam():
         dr, id_s = _sheet_phan_loai(request, phien, db, dot)
-        return id_s, BCD.them_nguoi_xem(dr, id_s, ai.nguoi.email, gui_thu=False)
+        return id_s, BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, ai.nguoi.email, gui_thu=False)
     id_s, moi = _goi_drive_pl(lam)
     if moi:
         nhat_ky.ghi(phien, ai, 'them', 'phan_loai_chia_se', id_, sau={'phien': dot, 'email': ai.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
@@ -656,7 +662,7 @@ def _sheet_phan_loai(request, phien, db, dot):
         id_s = PLS.dong_bo(dr, kho, phien, db, dot, r[1])
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có file danh sách phân loại này.') from None
-    PLS.da_mo(db.id, dot)
+    PLS.da_mo(phien, db.id, dot)
     return dr, id_s
 
 
@@ -692,7 +698,7 @@ def them_chia_se_phan_loai(id_: int, dot: str, than: ChiaSePhanLoai, request: Re
 
     def lam():
         dr, id_s = _sheet_phan_loai(request, phien, db, dot)
-        return BCD.them_nguoi_xem(dr, id_s, email, gui_thu=True)
+        return BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, email, gui_thu=True)
     if not _goi_drive_pl(lam):
         return {'cau': f'{email} đã xem được Google Sheet này.'}
     nhat_ky.ghi(phien, ai, 'them', 'phan_loai_chia_se', id_, sau={'phien': dot, 'email': email}, dia_ban_id=id_)
@@ -710,7 +716,7 @@ def bo_chia_se_phan_loai(id_: int, dot: str, email: str, request: Request, ai: N
 
     def lam():
         dr, id_s = _sheet_phan_loai(request, phien, db, dot)
-        return BCD.bo_nguoi_xem(dr, id_s, email)
+        return BCD.bo_nguoi_xem(request.app.state.engine, dr, id_s, email)
     if not _goi_drive_pl(lam):
         raise LoiApi(404, KHONG_CO, f'{email} không có trong danh sách chia sẻ.')
     nhat_ky.ghi(phien, ai, 'xoa', 'phan_loai_chia_se', id_, truoc={'phien': dot, 'email': email}, dia_ban_id=id_)
