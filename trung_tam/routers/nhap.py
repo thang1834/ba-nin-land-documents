@@ -73,7 +73,7 @@ from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam import theo_doi as TD
 from trung_tam import tiep_nhan as TN
-from trung_tam.csdl import PHIEN
+from trung_tam.csdl import PHIEN, nha
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.xac_thuc import ADMIN, NguoiHienTai
 
@@ -454,12 +454,13 @@ def tep_thieu(vao: DanhSachBam, request: Request, ai: NguoiHienTai = ADMIN):
 
 
 @router.put('/tep/{sha256}')
-async def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN):
+async def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     kho = _kho(request)
     if not re.fullmatch(r'[0-9a-f]{64}', sha256):
         raise LoiApi(422, DU_LIEU_SAI, 'sha256 sai dạng.', truong='sha256')
     if int(request.headers.get('content-length') or 0) > CO_TEP_TOI_DA:
         raise LoiApi(413, 'tep_qua_lon', f'Tệp lớn hơn {CO_TEP_TOI_DA // (1024 * 1024)} MB.')
+    await run_in_threadpool(nha, phien)                     # tệp tới 300 MB: không giữ kết nối CSDL trong lúc nhận
     than = await request.body()
     try:
         co, moi = await run_in_threadpool(kho.nhan, sha256, [than])

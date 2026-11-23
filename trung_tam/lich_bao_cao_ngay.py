@@ -4,7 +4,8 @@ Mỗi ngày lúc 23:00 giờ Việt Nam, máy chủ làm đúng việc của nú
 đã khai thôn / TDP: tạo file nếu chưa có, ghi số lũy kế của từng thôn, tóm tắt ghi "máy chủ trung tâm (tự động lúc 23:00)", nhật ký
 `bao_cao_ngay` không người, rồi đưa bản mới lên Google Sheet của địa bàn (nếu máy chủ nối Drive).
 
-- Chạy trong chính tiến trình API (một luồng nền, `python -m trung_tam` bật — trung_tam/__main__.py); app dựng trong test không bật.
+- Chạy trong chính tiến trình API (một luồng nền, `python -m trung_tam` bật — trung_tam/__main__.py); app dựng trong test không bật. Nhiều
+  tiến trình cùng bật thì chỉ tiến trình giữ khóa nền (app.state.nen, giữ suốt đời tiến trình) chạy.
 - Mỗi địa bàn một giao dịch riêng, dưới cùng khóa với nút (lệnh ghi của tab đang chạy thì chờ nhau); địa bàn không cập nhật được (chưa
   thôn nào có thửa Bước 1 hay hồ sơ, file hỏng) → bỏ qua, không tạo file, chỉ ghi log; địa bàn sau vẫn chạy.
 - Máy chủ tắt đúng lúc 23:00 thì hôm đó không chạy bù (người vận hành bấm nút như trước)."""
@@ -84,7 +85,8 @@ def _vong(app):
         cho = (lan_toi(datetime.now(SS.GIO_VN)) - datetime.now(SS.GIO_VN)).total_seconds()
         time.sleep(max(cho, 1))
         try:
-            chay_mot_luot(app)
+            if app.state.nen.la_minh():
+                chay_mot_luot(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
             LOG.exception('Báo cáo ngày tự động: lượt hỏng')
         time.sleep(60)                          # qua hẳn phút 23:00 rồi mới tính lần tới
