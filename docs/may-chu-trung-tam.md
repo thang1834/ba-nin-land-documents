@@ -1310,6 +1310,23 @@ Trạng thái lạ (ngày không viết `yyyy-mm-dd`, ô lọc lạ, JSON không
 - 200 luồng sự kiện mở cách nhau 20 ms: mở đủ cả khi qua cửa (lâu nhất 56–164 ms) lẫn gọi thẳng (47–50 ms), giữ 20 giây không luồng nào bị cắt. Lúc đó `/viec` qua Python p50 15 ms, p95 54–63 ms; bản Rust 1,5 / 1,9 ms.
 - 200 luồng mở **cùng một lúc** thì máy chủ Python kẹt (bể 10 kết nối CSDL, mỗi yêu cầu chờ tối đa 30 giây): gọi thẳng 90–96 luồng không mở được ở cả ba lần đo, qua cửa 51 ở một trong ba lần, hai lần kia mở đủ. Đây là chỗ nghẽn có sẵn của bản Python, cửa không gây ra; tuyến sự kiện là ứng viên chuyển sớm. Chưa đo trên Oracle.
 
+**Trang Bản đồ qua cửa** (23/11/2026, `tests/may_chu_trung_tam/do_ban_do.py`: bộ giả 40 tờ bộ chính + 20 tờ bộ xã cũ × 750 thửa, Bước 1 28.002 dòng, 2.000 quy chủ; máy dev, mili giây, lần đầu / trung vị 5 lần sau; thân trả lời trùng từng byte với Python ở mọi mục):
+
+| Mục | Python | bản Rust |
+|---|---|---|
+| Tổng quan | 1.331 / 29 | 668 / 24 |
+| Một tờ | 50 / 41 | 43 / 10 |
+| Mọi tờ (2 lô 20 tờ) | 1.299 / 81 | 467 / 77 |
+| Mọi tờ 2 cấp (3 lô) | 1.715 / 239 | 1.019 / 196 |
+| Sửa quy chủ một thửa rồi nạp lại mọi tờ | 1.630 | 600 |
+| Cần quy chủ | 245 / 353 | 184 / 155 |
+| Tìm theo tên | 170 / 165 | 48 / 51 |
+| Thẻ thửa | 22 / 22 | 16 / 16 |
+| App điện thoại: 3 tờ | 108 / 87 | 121 / 112 |
+
+- Nhớ đệm riêng của cửa (đầu `rust/crates/may_chu/src/tuyen/ban_do/du_lieu.rs`): tờ đã giải nén theo (id, sha256); các dòng Bước 1 đã đọc theo mốc phan_loai_thua; dữ liệu ghép theo (địa bàn, TDP) + mốc ba bảng như bản Python; thân từng tờ (lớp tất cả tờ, `…/to`) kèm dấu dữ liệu ghép của chính các thửa trong tờ — sửa quy chủ một thửa thì chỉ tờ chứa thửa đó đóng gói lại (bản Python bỏ cả lứa). Các tờ phải đóng gói tính song song tối đa 4 luồng.
+- App điện thoại (`…/dien-thoai/to`) không nhớ thân, chậm hơn Python một chút; tiến độ (`/tien-do`) chưa chuyển (cần `ui/core/tien_do_hien.py`).
+
 **Bật trên máy Oracle (sau này)** — làm ngoài giờ, mỗi bước quay lại được:
 
 1. Chép nhị phân ARM64 vào `/opt/banin/rust/banin-may-chu`, chạy thử bằng người dùng `banin` với cổng khác (`--cong 8602 --python http://127.0.0.1:8600`, cùng `EnvironmentFile`, `BANIN_CUA_TUYEN` trỏ tới file chỉ có dòng `so *`). Chạy `so_cua.py` giữa 8600 và 8602: không lệch mới đi tiếp. Bước này không đụng người dùng.
