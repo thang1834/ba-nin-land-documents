@@ -1,8 +1,10 @@
 # Kiểm phần Rust (rust/, docs/ke-hoach-rust.md) — chỉ chạy khi đổi rust/**. Từ 23/11/2026 chạy trên MÁY CHẠY RIÊNG (Windows, như kiem.yml —
 # không tốn phút GitHub; máy của GitHub cho kho riêng tư tính phí): fmt + clippy + test, dựng Windows và nhị phân máy chủ Oracle (Ubuntu ARM64 →
-# musl tĩnh, dựng chéo bằng rust-lld), chạy lại bộ ca chuẩn bằng module Python banin_loi bản Windows. Module Python cho Oracle (glibc ARM64)
-# phải dựng trên Linux ARM thật: job python-arm64 chỉ chạy khi bấm Run workflow (máy ubuntu-24.04-arm của GitHub, tính phí). Trùng bản
-# Python từng ô thì kiểm ở pytest (tests/may_chu_trung_tam/test_phu_rust.py). Cách cài máy chạy riêng: docs/bao-tri.md mục 3b.
+# musl tĩnh, dựng chéo bằng rust-lld), chạy lại bộ ca chuẩn bằng module Python banin_loi bản Windows. Trùng bản Python từng ô thì kiểm ở pytest
+# (tests/may_chu_trung_tam/test_phu_rust.py). Cách cài máy chạy riêng: docs/bao-tri.md mục 3b.
+# Bộ cho máy Oracle (3 nhị phân musl + module Python glibc ARM64, artifact banin-rust-oracle-<12 ký tự mã cây rust/>, giữ 90 ngày — dua_len.py
+# --rust-ci tải đúng bộ theo mã cây rust/ của bản đưa lên): job python-arm64 trên máy ubuntu-24.04-arm của GitHub (tính phí), chỉ khi bấm
+# Run workflow trên main lúc sắp đưa lên.
 name: Rust
 
 on:
@@ -10,11 +12,18 @@ on:
     paths:
       - 'rust/**'
       - '.github/workflows/rust.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'rust/**'
+      - '.github/workflows/rust.yml'
   workflow_dispatch:
 
+# PR: lượt mới hủy lượt cũ. main / chạy tay: mỗi lần chạy một nhóm riêng — cùng nhóm thì GitHub vẫn hủy lượt ĐANG CHỜ khi có lượt mới,
+# cây rust/ của lần gộp ở giữa sẽ không có bộ
 concurrency:
-  group: rust-${{ github.ref }}
-  cancel-in-progress: true
+  group: rust-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -44,22 +53,58 @@ jobs:
       - run: cargo +stable build --release --locked --target aarch64-unknown-linux-musl
 
   # Module Python banin_loi cho máy Oracle (Ubuntu 24.04 ARM64, Python 3.12): phải cùng glibc nên dựng trên đúng hệ đó, không dùng musl.
-  # Chỉ khi bấm Run workflow (lúc sắp đưa module lên Oracle) — máy này tính phí với kho riêng tư.
+  # Cùng job dựng nhị phân musl tĩnh rồi gói cả bộ cho máy Oracle, chạy thử ngay trên máy ARM64 này. Chỉ khi bấm Run workflow
+  # (lúc sắp đưa lên Oracle) — máy này tính phí với kho riêng tư.
   python-arm64:
-    name: module Python ARM64
+    name: module Python ARM64, bộ Oracle
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: rust
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal --no-self-update
+      - run: rustup toolchain install stable --profile minimal --target aarch64-unknown-linux-musl --no-self-update
       - run: cargo +stable build --release --locked -p banin_loi_py
       - run: python3 -X utf8 crates/loi/ca/ca.py so target/release/libbanin_loi.so
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request'
         with:
           name: libbanin_loi-aarch64-linux-gnu
           path: rust/target/release/libbanin_loi.so
           retention-days: 7
+      - run: cargo +stable build --release --locked --target aarch64-unknown-linux-musl
+      # Bộ cho máy Oracle: 3 nhị phân musl + module + bộ ca (ca.py so trên máy chủ) + NGUON (commit, mã cây rust/, lần chạy) + SHA256SUMS.
+      # Danh sách tệp = trung_tam/trien_khai/dua_len.py BO_RUST = van_hanh.py NHI_PHAN (test_trien_khai_rust kiểm).
+      - name: gói và chạy thử bộ Oracle
+        id: goi
+        run: |
+          set -euo pipefail
+          B=target/aarch64-unknown-linux-musl/release
+          D="$RUNNER_TEMP/bo"
+          rm -rf "$D" && mkdir -p "$D/ca"
+          cp "$B/banin" "$B/banin-may-chu" "$B/banin-phu-phan-loai" target/release/libbanin_loi.so "$D/"
+          cp crates/loi/ca/ca.py crates/loi/ca/*.json "$D/ca/"
+          CAY=$(git rev-parse HEAD:rust)
+          printf 'commit=%s\ncay_rust=%s\nchay=%s\n' "$GITHUB_SHA" "$CAY" "$GITHUB_RUN_ID" > "$D/NGUON"
+          file "$D/banin" "$D/banin-may-chu" "$D/banin-phu-phan-loai" "$D/libbanin_loi.so"
+          for f in banin banin-may-chu banin-phu-phan-loai; do
+            t=$(file -b "$D/$f")      # "… ARM aarch64 … statically linked" (static-pie: "static-pie linked")
+            grep -q 'ARM aarch64' <<<"$t" && grep -Eq 'static(ally|-pie) linked' <<<"$t" || { echo "$f không phải musl tĩnh ARM64: $t"; exit 1; }
+          done
+          "$D/banin" --help >/dev/null
+          BANIN_GOC="$GITHUB_WORKSPACE" "$D/banin" buoc-0 --help >/dev/null
+          ra=$("$D/banin-phu-phan-loai" 2>&1 || true); grep -q 'cách dùng' <<<"$ra"
+          ra=$("$D/banin-may-chu" --khong-co 1 2>&1 || true); grep -q 'Không có tham số' <<<"$ra"
+          python3 -X utf8 "$D/ca/ca.py" so "$D/libbanin_loi.so" >/dev/null
+          (cd "$D" && find . -type f ! -name SHA256SUMS -printf '%P\n' | sort | xargs sha256sum > SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
+          echo "ten=banin-rust-oracle-${CAY:0:12}" >> "$GITHUB_OUTPUT"
+          cat "$D/NGUON"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: ${{ steps.goi.outputs.ten }}
+          path: ${{ runner.temp }}/bo/
+          retention-days: 90
+          if-no-files-found: error
