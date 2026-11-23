@@ -133,6 +133,10 @@ Người dùng 13/11/2026: "tách theo thôn thì có thêm option (tất cả, 
 - Cẩm Lý 13/11/2026 (21.517 thửa `TỔNG HỢP`): 19.200 thửa có *Thông tin chủ*, 2.317 thửa trống; cột *Tên chủ* trống hết.
 - Test: `tests/test_tach_theo_thon.py::test_tach_theo_thon_loc_chu`, `tests/api/test_api_luong_excel.py::test_buoc1_tach_theo_thon_loc_chu`.
 
+### Bản Rust của Bước 1 / 2 (`banin buoc-1`, `banin buoc-2`, 23/11/2026, mặc định tắt)
+
+`rust/crates/banin` (cách dựng ở [rust/README.md](../rust/README.md)) nối phần tính của crate `buoc_1` / `buoc_2` với đọc ghi xlsx: cùng tham số, cùng dòng in, mã thoát, file ra (từng ô, kiểu, gộp, độ rộng, danh sách chọn), sao lưu sổ, `phan_loai.json`, áp quy chủ, `--roi-buoc-2`, tách theo thôn / thôn cũ với `1_process_land_data.py` / `2_gcn_tracker.py`. Khác: in cả nhật ký một lần lúc xong (bản Python in dần); lỗi chương trình chỉ một dòng `TênLỗi: câu` thay cho traceback. Đầu vào bản Rust chưa chắc làm trùng (ô ngày không kèm giờ, ô khoảng thời gian, số quá 64 bit, tên cột trùng sau khi đánh số, sổ mà crate `xlsx` không đọc như openpyxl…) thì lệnh **nhường**: thoát mã 75 trước khi in hay ghi gì, `scripts/lenh_rust.py` chạy script Python cùng tham số. Bật: `BANIN_LENH_RUST=buoc-1,buoc-2` và `BANIN_LENH_RUST_TEP=<đường dẫn banin>` rồi khởi động lại chương trình gọi (giao diện qua `core/runner`, máy chủ qua `trung_tam/buoc_1.py`, `trung_tam/buoc_2.py`); `BANIN_LENH_NHUONG=<file>` ghi lý do mỗi lần nhường. Chỉ bật `buoc-1` thì Bước 2 chạy sau `--roi-buoc-2` vẫn là script Python. Bỏ biến là về Python.
+
 ## 3. Bước 2 — sổ theo dõi
 
 ```bash
