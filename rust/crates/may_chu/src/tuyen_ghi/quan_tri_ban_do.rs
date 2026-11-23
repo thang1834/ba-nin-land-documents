@@ -661,6 +661,11 @@ pub async fn doc(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     )
 }
 
+/// Đường dẫn đã ở dạng ho_so_quet.chuan_duong trả nguyên (không '\\', ':', '.', '..', đoạn rỗng, trắng đầu / cuối).
+fn la_duong_chuan(d: &str) -> bool {
+    !d.contains(['\\', ':']) && py::cat(d) == d && d.split('/').all(|x| !x.is_empty() && x != "." && x != "..")
+}
+
 /// DELETE /api/v1/dia-ban/{id}/quan-tri-ban-do/to-khong-ro-nguon?ma=&da_thay= → {da_xoa}
 pub async fn xoa_khong_ro(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     g.ai.chi_admin()?;
@@ -684,16 +689,21 @@ pub async fn xoa_khong_ro(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let to: Vec<String> = khong_ro.into_iter().map(|(t, _)| t.to).collect();
     if !to.is_empty() {
         let (bo_id, ma_bo) = (b.id, b.ma.clone());
-        sqlx::query("DELETE FROM to_ban_do WHERE bo_id = $1 AND so_to = ANY($2)")
-            .bind(bo_id)
-            .bind(&to)
-            .execute(&mut *g.kn)
-            .await?;
         let duong: Vec<String> = to
             .iter()
             .map(|t| format!("{TO}{ma_bo}/{t}.json"))
             .chain(to.iter().map(|t| format!("{TO}{ma_bo}/raw/{t}.raw.json")))
             .collect();
+        // TDB.xoa chuẩn hóa đường dẫn (ho_so_quet.chuan_duong): dạng khác chuẩn thì bản Python xóa đường khác hoặc lỗi 500 → nhường
+        // (trước khi ghi gì)
+        if !duong.iter().all(|d| la_duong_chuan(d)) {
+            return Err(Loi::Nhuong("tờ không rõ nguồn có tên không làm đường dẫn được"));
+        }
+        sqlx::query("DELETE FROM to_ban_do WHERE bo_id = $1 AND so_to = ANY($2)")
+            .bind(bo_id)
+            .bind(&to)
+            .execute(&mut *g.kn)
+            .await?;
         sqlx::query("DELETE FROM tep_dia_ban WHERE dia_ban_id = $1 AND duong = ANY($2)")
             .bind(db_id)
             .bind(&duong)
@@ -725,5 +735,16 @@ mod test {
         assert_eq!(so_to_doc(" 85 ").unwrap(), "85");
         assert_eq!(so_to_doc("").unwrap(), "");
         assert!(so_to_doc("0").is_err() && so_to_doc("8a").is_err());
+    }
+
+    #[test]
+    fn duong_chuan_nhu_chuan_duong() {
+        // tờ "x/y": chuan_duong giữ nguyên chữ nên bản Python xóa đúng đường đó — làm giống
+        for ok in ["ban_do/cam_ly/77.json", "ban_do/cam_ly/raw/7 7.raw.json", "ban_do/a/x/y.json"] {
+            assert!(la_duong_chuan(ok), "{ok}");
+        }
+        for la in ["ban_do/a/../b.json", "ban_do/a/./b.json", "ban_do/a/c:d.json", "ban_do/a/b\\c.json", "ban_do/a/7.json ", "ban_do//b.json"] {
+            assert!(!la_duong_chuan(la), "{la}");
+        }
     }
 }

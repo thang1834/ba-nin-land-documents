@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use cau_hinh::json::{self as cj, J, Tu};
 use cau_hinh::khai_bao as kb;
 use hyper::StatusCode;
-use loi::chu::{chuan_hoa_ten, chuan_tdp, loi_don_vi, nfc, ten_don_vi};
+use loi::chu::{chuan_hoa_ten, chuan_tdp, nfc, ten_don_vi};
 use loi::ma::loi_ma_xa;
 use loi::py;
-use loi::quy_doi::Bang;
+use loi::quy_doi::{Bang, Muc};
 use loi::ui_core::quan_tri_dia_ban::{self as qt, CAP_TINH, CAU_TEN_SAI, DiaChi, DongThon};
 use serde::Serialize;
 use serde_json::Value;
@@ -23,15 +23,10 @@ use sqlx::postgres::PgRow;
 
 use super::than::Than;
 use super::{Ghi, NhatKy, TraLoi, tra};
-use crate::bang_py::{QUY_DOI_TO, TEN_TINH_CHUAN};
+use crate::bang_py::{DIA_CHI_2_CAP, QUY_DOI_TO, TEN_TINH_CHUAN};
 use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::sql_gio;
 
-/// config.DIA_CHI_2_CAP (đủ các khóa) — dự phòng khi địa bàn chưa khai Địa chỉ 2 cấp. test_cua_rust_ghi_quan_tri.py giữ khớp config.py.
-const DIA_CHI_2_CAP: &[(&str, &str)] = &[(
-    "bac_ninh/cam_ly",
-    r#"{"ma_xa": "07519", "xa_moi": "Xã Cẩm Lý", "tinh_moi": "Thành phố Bắc Ninh", "xa_cu": ["Cẩm Lý", "Vũ Xá", "Đan Hội"], "thon_doi": {"Triệu": "An Đức", "Bưởi": "An Đức"}}"#,
-)];
 /// config._TEN_KHONG_DIA_BAN
 const TEN_KHONG_DIA_BAN: [&str; 2] = ["templates", "chuan"];
 const CAU_KHONG_CO: &str = "Không có địa bàn này trên máy chủ — tải lại trang rồi chọn lại.";
@@ -86,8 +81,85 @@ fn kq_ch<T>(kq: cau_hinh::Kq<T>) -> Kq<T> {
     kq.map_err(|_| Loi::Nhuong("khai báo địa bàn: lỗi ở vùng tạm"))
 }
 
-fn doc_j(s: &str) -> Kq<J> {
+pub(crate) fn doc_j(s: &str) -> Kq<J> {
     cj::doc(s).map_err(|_| Loi::Nhuong("JSON của CSDL không đọc được"))
+}
+
+/// Cột cau_hinh dạng chữ → dict (`db.cau_hinh or {}`); NULL / giá trị rỗng → {}; kiểu khác → nhường.
+pub(crate) fn cau_hinh_dict(ch: Option<&str>) -> Kq<Tu> {
+    match ch.map(doc_j).transpose()? {
+        Some(J::Tu(t)) => Ok(t),
+        Some(v) if !v.co() => Ok(Tu::default()),
+        None => Ok(Tu::default()),
+        Some(_) => Err(Loi::Nhuong("cau_hinh không phải dict")),
+    }
+}
+
+/// _dc: Địa chỉ 2 cấp — "dia_chi_2_cap" của cau_hinh (dict) → bảng có sẵn của chương trình (config.DIA_CHI_2_CAP) → {}.
+pub(crate) fn dia_chi_2_cap(ma: &str, cau_hinh: &Tu) -> Kq<Tu> {
+    if let Some(J::Tu(t)) = cau_hinh.lay("dia_chi_2_cap") {
+        return Ok(t.clone());
+    }
+    match DIA_CHI_2_CAP.iter().find(|x| x.0 == ma) {
+        Some(x) => match doc_j(x.1)? {
+            J::Tu(t) => Ok(t),
+            _ => Err(Loi::Nhuong("DIA_CHI_2_CAP dạng lạ")),
+        },
+        None => Ok(Tu::default()),
+    }
+}
+
+/// BD.quy_doi: "quy_doi_to" của cau_hinh (dict) → QUY_DOI_TO[mã] → None.
+pub(crate) fn quy_doi(ma: &str, cau_hinh: &Tu) -> Kq<Option<J>> {
+    if let Some(v @ J::Tu(_)) = cau_hinh.lay("quy_doi_to") {
+        return Ok(Some(v.clone()));
+    }
+    QUY_DOI_TO.iter().find(|x| x.0 == ma).map(|x| doc_j(x.1)).transpose()
+}
+
+/// Bảng quy đổi → dạng `qt::nguon_to` tính, đúng phần `QT.nguon_to` đọc: danh sách `bang.get('xa_cu') or bang.get('mac_dinh')` (đặt
+/// vào `xa_cu`), mục có `m.get('cong') or 0` khác 0 (mục số cộng 0 bỏ — không bao giờ khớp). Chỗ bản Python lỗi (danh sách không phải
+/// list, mục không phải dict) hay đổi kiểu (`int('5')`, `int(True)`) → nhường.
+pub(crate) fn bang_nguon_to(bang: Option<&J>) -> Kq<Option<Bang>> {
+    let la = || Loi::Nhuong("bảng quy đổi tờ dạng lạ");
+    let Some(bang) = bang.filter(|v| v.co()) else {
+        return Ok(None);
+    };
+    let co = |k: &str| bang.lay(k).filter(|v| v.co());
+    let cac = match co("xa_cu").or_else(|| co("mac_dinh")) {
+        None => return Ok(Some(Bang::default())),
+        Some(J::Ds(ds)) => ds,
+        Some(_) => return Err(la()),
+    };
+    let mut xa_cu = Vec::new();
+    for m in cac {
+        if !matches!(m, J::Tu(_)) {
+            return Err(la());
+        }
+        let so = |k: &str| match m.lay(k) {
+            Some(J::Nguyen(n)) => Ok(*n),
+            _ => Err(la()),
+        };
+        let cong = match m.lay("cong").filter(|v| v.co()) {
+            None => continue,
+            Some(_) => so("cong")?,
+        };
+        let ten = match m.lay("ten").filter(|v| v.co()) {
+            None => String::new(),
+            Some(J::Chu(s)) => s.clone(),
+            Some(_) => return Err(la()),
+        };
+        xa_cu.push(Muc {
+            ten,
+            to_tu: so("to_tu")?,
+            to_den: so("to_den")?,
+            cong,
+        });
+    }
+    Ok(Some(Bang {
+        xa_cu,
+        ..Bang::default()
+    }))
 }
 
 // ------------------------------------------------------------------------------------------------------------ đọc CSDL
@@ -111,19 +183,13 @@ macro_rules! cot_db {
 impl DiaBan {
     fn doc(r: &PgRow) -> Kq<Self> {
         let ch: Option<String> = r.try_get("cau_hinh")?;
-        let cau_hinh = match ch.as_deref().map(doc_j).transpose()? {
-            Some(J::Tu(t)) => t,
-            Some(v) if !v.co() => Tu::default(), // `db.cau_hinh or {}`
-            None => Tu::default(),
-            Some(_) => return Err(Loi::Nhuong("cau_hinh không phải dict")),
-        };
         Ok(Self {
             id: r.try_get("id")?,
             ma: r.try_get("ma")?,
             ten_tinh: r.try_get("ten_tinh")?,
             ten_xa: r.try_get("ten_xa")?,
             ma_xa: r.try_get("ma_xa")?,
-            cau_hinh,
+            cau_hinh: cau_hinh_dict(ch.as_deref())?,
         })
     }
 
@@ -131,26 +197,12 @@ impl DiaBan {
         self.ma.split('/').next().unwrap_or_default()
     }
 
-    /// _dc: Địa chỉ 2 cấp — cột cau_hinh → bảng có sẵn của chương trình → {}.
     fn dc(&self) -> Kq<Tu> {
-        if let Some(J::Tu(t)) = self.cau_hinh.lay("dia_chi_2_cap") {
-            return Ok(t.clone());
-        }
-        match DIA_CHI_2_CAP.iter().find(|x| x.0 == self.ma) {
-            Some(x) => match doc_j(x.1)? {
-                J::Tu(t) => Ok(t),
-                _ => Err(Loi::Nhuong("DIA_CHI_2_CAP dạng lạ")),
-            },
-            None => Ok(Tu::default()),
-        }
+        dia_chi_2_cap(&self.ma, &self.cau_hinh)
     }
 
-    /// BD.quy_doi: cột cau_hinh "quy_doi_to" (dict) → QUY_DOI_TO[mã] → None.
     fn quy_doi(&self) -> Kq<Option<J>> {
-        if let Some(v @ J::Tu(_)) = self.cau_hinh.lay("quy_doi_to") {
-            return Ok(Some(v.clone()));
-        }
-        QUY_DOI_TO.iter().find(|x| x.0 == self.ma).map(|x| doc_j(x.1)).transpose()
+        quy_doi(&self.ma, &self.cau_hinh)
     }
 }
 
@@ -310,15 +362,17 @@ fn ds_chu(v: Option<&J>) -> Kq<Option<Vec<String>>> {
     }
 }
 
-/// thon_doi của Địa chỉ 2 cấp → [(thôn cũ, [thôn mới])] (chuỗi → một thôn).
-fn thon_doi(dc: &Tu) -> Kq<Vec<(String, Vec<String>)>> {
+/// thon_doi của Địa chỉ 2 cấp → [(thôn cũ, [thôn mới])] (chuỗi → một thôn) cho `qt::cap_doi`. Giá trị không phải chữ / danh sách chữ
+/// (cả null: `for m in None` của QT.cap_doi lỗi 500) → nhường.
+pub(crate) fn thon_doi(dc: &Tu) -> Kq<Vec<(String, Vec<String>)>> {
     match dc.lay("thon_doi") {
         None | Some(J::Rong) => Ok(Vec::new()),
         Some(J::Tu(t)) => {
             t.0.iter()
                 .map(|(k, v)| match v {
                     J::Chu(s) => Ok((k.clone(), vec![s.clone()])),
-                    v => Ok((k.clone(), ds_chu(Some(v))?.unwrap_or_default())),
+                    J::Ds(_) => Ok((k.clone(), ds_chu(Some(v))?.unwrap_or_default())),
+                    _ => Err(Loi::Nhuong("thon_doi dạng lạ")),
                 })
                 .collect()
         }
@@ -350,7 +404,17 @@ impl VungTam {
         getrandom::fill(&mut b).map_err(|_| Loi::Nhuong("không lấy được số ngẫu nhiên"))?;
         let ten: String = b.iter().map(|x| format!("{x:02x}")).collect();
         let p = std::env::temp_dir().join(format!("banin_quan_tri_{ten}"));
-        std::fs::create_dir_all(&p).map_err(|_| Loi::Nhuong("không tạo được thư mục tạm"))?;
+        // chỉ chủ tiến trình đọc được (như tempfile.TemporaryDirectory: 0700); thư mục đã có → lỗi, không dùng chung với ai
+        #[cfg(unix)]
+        let tao = {
+            use std::os::unix::fs::DirBuilderExt as _;
+            let mut b = std::fs::DirBuilder::new();
+            b.mode(0o700);
+            b
+        };
+        #[cfg(not(unix))]
+        let tao = std::fs::DirBuilder::new();
+        tao.create(&p).map_err(|_| Loi::Nhuong("không tạo được thư mục tạm"))?;
         Ok(Self(p))
     }
 
@@ -405,6 +469,10 @@ async fn ve_csdl(g: &mut Ghi<'_>, db: &DiaBan, tep: &Tep) -> Kq<()> {
         Some(J::Nguyen(n)) => n.to_string(),
         Some(_) => return Err(Loi::Nhuong("ma_xa dạng lạ")),
     };
+    // re.fullmatch(r'\d{5}') nhận cả chữ số Unicode ('٠١٢٣٤'): năm ký tự có chữ ngoài ASCII → nhường
+    if ma_xa.chars().count() == 5 && !ma_xa.is_ascii() {
+        return Err(Loi::Nhuong("ma_xa có ký tự ngoài ASCII"));
+    }
     let ma_xa = if ma_xa.len() == 5 && ma_xa.bytes().all(|b| b.is_ascii_digit()) {
         Some(ma_xa)
     } else {
@@ -1287,7 +1355,7 @@ async fn ho_so(g: &mut Ghi<'_>, db_id: i64) -> Kq<Vec<(String, i64)>> {
     let mut ra = Vec::new();
     for r in sqlx::query(
         "SELECT don_vi, count(DISTINCT split_part(duong, '/', 1)) AS n FROM ho_so_quet
-          WHERE dia_ban_id = $1 AND loai = 'gcn' AND strpos(duong, '/') > 0 GROUP BY don_vi ORDER BY don_vi COLLATE \"C\"",
+          WHERE dia_ban_id = $1 AND loai = 'gcn' AND strpos(duong, '/') > 0 GROUP BY don_vi",
     )
     .bind(db_id)
     .fetch_all(&mut *g.kn)
@@ -1306,20 +1374,6 @@ fn dem_ho_so(ho_so: &[(String, i64)]) -> impl Fn(&str) -> i64 + '_ {
     }
 }
 
-/// _goi_y: đơn vị đã có hồ sơ quét mà chưa có trong danh sách thôn (sorted theo tên đơn vị).
-fn goi_y(ma_db: &str, ho_so: &[(String, i64)], ds_thon: &[String]) -> Vec<String> {
-    let xa = ma_db.rsplit('/').next().unwrap_or_default();
-    let mut da: std::collections::HashSet<String> = ds_thon.iter().map(|t| chuan_tdp(t)).collect();
-    let mut ra = Vec::new();
-    for (t, _) in ho_so {
-        let t = ten_don_vi(t);
-        if !t.is_empty() && loi_don_vi(&t).is_empty() && chuan_hoa_ten(&t) != xa && da.insert(chuan_tdp(&t)) {
-            ra.push(t);
-        }
-    }
-    ra
-}
-
 /// _kiem_thon → (kết quả của QT.kiem_thon, lỗi gộp loi_doi, Địa chỉ 2 cấp đang có, thon_doi mới).
 async fn kiem_bang_thon(
     g: &mut Ghi<'_>,
@@ -1329,7 +1383,7 @@ async fn kiem_bang_thon(
 ) -> Kq<(qt::KiemThon, Tu, Option<qt::Cap<Vec<String>>>)> {
     let goc: Vec<String> = cac_thon(g, db.id).await?.into_iter().map(|t| t.ten).collect();
     let hs = ho_so(g, db.id).await?;
-    let gy = goi_y(&db.ma, &hs, &goc);
+    let gy = qt::goi_y(&db.ma, hs.iter().map(|x| x.0.as_str()), &goc);
     // chon_them: tên phải là một gợi ý (so NFC) — lỗi ở tên đầu tiên lạ
     let mut ten_them = Vec::new();
     for x in them {
@@ -1490,7 +1544,7 @@ async fn bang_to(g: &mut Ghi<'_>, db: &DiaBan) -> Kq<TraLoi> {
         }
     }
     let (theo_bo, _) = to_theo_bo(g, db.id).await?;
-    let bang = bang_loi(db.quy_doi()?.as_ref())?;
+    let bang = bang_nguon_to(db.quy_doi()?.as_ref())?;
     let dong = qt::bang_to(&to_thon, &theo_bo, bang.as_ref())?
         .into_iter()
         .map(|d| Dong {
@@ -1665,16 +1719,47 @@ mod test {
     }
 
     #[test]
-    fn goi_y_bo_ten_da_co_va_ten_xa() {
-        let hs = vec![
-            ("Alpha".to_string(), 2),
-            ("Cẩm Lý".to_string(), 1),
-            ("Gamma".to_string(), 1),
-            ("_x".to_string(), 1),
-        ];
-        assert_eq!(goi_y("bac_ninh/cam_ly", &hs, &["alpha".to_string()]), ["Gamma", "_x"]);
-        let dem = dem_ho_so(&hs);
-        assert_eq!(dem("ALPHA"), 2);
+    fn dem_ho_so_theo_chuan_tdp() {
+        let hs = vec![("Alpha".to_string(), 2), ("alpha ".to_string(), 1), ("Gamma".to_string(), 1)];
+        assert_eq!(dem_ho_so(&hs)("ALPHA"), 3);
+    }
+
+    #[test]
+    fn bang_nguon_to_nhu_python() {
+        let j = |s: &str| doc_j(s).unwrap();
+        let ok = |s: &str| bang_nguon_to(Some(&j(s))).unwrap().map(|b| b.xa_cu.iter().map(|m| (m.ten.clone(), m.cong)).collect::<Vec<_>>());
+        assert_eq!(ok("{}"), None);
+        assert_eq!(ok(r#"{"xa_cu": [], "mac_dinh": [{"to_tu": 1, "to_den": 9, "cong": 5}]}"#), Some(vec![(String::new(), 5)]));
+        // mục số cộng 0 / thiếu bỏ (kể cả thiếu to_tu); tên rỗng / null → không tiền tố
+        assert_eq!(ok(r#"{"xa_cu": [{"ten": "A", "cong": 0}, {"ten": null, "to_tu": 1, "to_den": 2, "cong": 3}]}"#), Some(vec![(String::new(), 3)]));
+        for la in [
+            r#"{"xa_cu": true}"#,
+            r#"{"xa_cu": "abc"}"#,
+            r#"{"xa_cu": {"a": 1}}"#,
+            r#"{"xa_cu": [1]}"#,
+            r#"{"xa_cu": [{"to_tu": "1", "to_den": 2, "cong": 3}]}"#,
+            r#"{"xa_cu": [{"to_tu": 1, "to_den": 2, "cong": true}]}"#,
+            r#"{"xa_cu": [{"to_tu": 1, "cong": 3}]}"#,
+            r#"{"xa_cu": [{"ten": 5, "to_tu": 1, "to_den": 2, "cong": 3}]}"#,
+        ] {
+            assert!(bang_nguon_to(Some(&j(la))).is_err(), "{la}");
+        }
+    }
+
+    #[test]
+    fn thon_doi_gia_tri_la_nhuong() {
+        let dc = |s: &str| match doc_j(s).unwrap() {
+            J::Tu(t) => t,
+            _ => Tu::default(),
+        };
+        assert_eq!(
+            thon_doi(&dc(r#"{"thon_doi": {"A": "B", "C": ["D", "E"], "F": []}}"#)).unwrap(),
+            vec![("A".into(), vec!["B".into()]), ("C".into(), vec!["D".into(), "E".into()]), ("F".into(), vec![])]
+        );
+        assert!(thon_doi(&dc(r#"{"thon_doi": []}"#)).unwrap().is_empty());
+        for la in [r#"{"thon_doi": {"A": null}}"#, r#"{"thon_doi": {"A": 1}}"#, r#"{"thon_doi": {"A": {"x": 1}}}"#, r#"{"thon_doi": "x"}"#] {
+            assert!(thon_doi(&dc(la)).is_err(), "{la}");
+        }
     }
 
     #[test]
