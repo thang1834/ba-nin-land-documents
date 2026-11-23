@@ -382,8 +382,43 @@ def _du_lieu_doc(p, db, po, admin, nv):
                              ('khac', '', 'luot-1', {'a': [], 'b': {}, 'c': 0.0, 'e': [{'f': None}, {'f': 'x'}]}, {'a': ['x'], 'b': {'ngay': 'lạ'}, 'c': False, 'e.1.f': 1}),
                              ('theo_doi_thua', 'x', 'khong-co', 'chữ', 5), ('viec', '1', 'l0', {'d': {'ngay': '20261103'}}, None)):
         p.add(M.NhatKy(luc=luc, hanh_dong='sua', doi_tuong=dt, doi_tuong_id=di, nguoi_dung_id=nv.id, dia_ban_id=db[0].id, truoc=t, sau=s, luot=lt))
+    _tien_do(p, db, po, tep, luc)
     p.flush()
     return nv2
+
+
+def _tien_do(p, db, po, tep, luc):
+    """Thêm cho trang Tiến độ: phiên đã có tong_ket (lần chạy hỏng / không phải dict, giờ xong), lần chạy trong manifest, phiên OCR thôn
+    Alpha có báo cáo chưa đạt, báo cáo gom cả xã trong thư mục ngày, hồ sơ quét bị bỏ (_…), nhật ký Bước 1 của máy quản trị / máy thợ,
+    mốc chụp (db[0] ba mốc, db[4] một mốc); db[2] không có gì."""
+    po[2].tong_ket = {'don_vi': 'Zeta', 'ho_so': 3, 'ocr_ket_thuc': '2026-11-10T09:45:12', 'lan_chay': [
+        {'thoi_gian': '2026-11-02T08:00:00', 'ho_so_moi': 2}, {'thoi_gian': '2026-11-10T09:30:00.250000', 'ho_so_moi': 1},
+        {'thoi_gian': 'hỏng', 'ho_so_moi': 5}, 'x', {'thoi_gian': '2026-11-11T07:00:00', 'ho_so_moi': 0}]}
+    po[3].tong_ket = {}
+    po[4].manifest = {'don_vi': 5, 'lan_chay': [{'thoi_gian': '2026-11-15T10:00:00', 'ho_so_moi': 4}]}
+    alpha = M.PhienOcr(dia_ban_id=db[0].id, ma='ocr_alpha', tong_ket={'don_vi': 'Alpha', 'ho_so': 1, 'thoi_gian': '2026-10-05T07:10:00',
+                                                                       'lan_chay': [{'thoi_gian': '2026-10-05T07:00:00', 'ho_so_moi': 1}]})
+    p.add(alpha)
+    p.flush()
+    p.add_all([M.HoSo(phien_ocr_id=alpha.id, ma='ZZ 1'), M.HoSo(phien_ocr_id=alpha.id, ma='ZZ 2'),
+               M.RaSoatDong(phien_ocr_id=alpha.id, bang='ra_soat.xlsx', ma_dong='a#1', ma_ho_so='ZZ 1', trang_thai='Đã kiểm'),
+               M.RaSoatDong(phien_ocr_id=alpha.id, bang='ra_soat.xlsx', ma_dong='a#2', ma_ho_so='ZZ 2', trang_thai='Chưa kiểm')])
+    for ten, pid, kiem, lc in (('BaoCao_Alpha.xlsx', alpha.id, {'kiem_cong_thuc': {'dat': False}, 'dong': 2, 'chua_kiem': 1}, luc - timedelta(days=30)),
+                               ('bao_cao_ocr/18-11-2026/Gom.xlsx', None, {'kiem_cong_thuc': 'lạ'}, luc + timedelta(days=16, hours=3)),
+                               ('a/./', po[2].id, {'kiem_cong_thuc': {'dat': 1}}, luc + timedelta(days=9))):
+        p.add(M.BaoCao(dia_ban_id=db[0].id, phien_ocr_id=pid, ten=ten, duong_dan=f'td/{ten}', tep_id=tep[0], kiem=kiem, tao_luc=lc))
+    p.add_all([M.HoSoQuet(dia_ban_id=db[0].id, loai='gcn', don_vi=dv, duong=du, tep_id=tep[0]) for dv, du in (
+        ('_cu', 'B/1.pdf'), ('Zeta', '_tam/1.pdf'), ('ALPHA', 'ZZ 1/1.pdf'), ('Bêta', 'K/1.pdf'))])
+    for hd, sau, lc in (('day_len', {'luc': {'p1': '2026-11-17T10:00:00', 'p2': 'hỏng', 'p0': None}}, luc), ('day_len', {'bo': 'cam_ly'}, luc),
+                        ('tho_buoc_1', {'phan_loai': {'phien': 'p2'}}, luc + timedelta(days=15)),
+                        ('tho_buoc_1', {'phan_loai': {'phien': 'p1'}}, luc - timedelta(days=1)), ('tho_buoc_1', {'phan_loai': None}, luc),
+                        ('tho_buoc_1', None, luc), ('them', {'phan_loai': {'phien': 'p0'}}, luc)):
+        p.add(M.NhatKy(luc=lc, hanh_dong=hd, doi_tuong='ban_do', dia_ban_id=db[0].id, sau=sau))
+    tong = {'da_kiem': 1, 'chua_kiem': 2, 'loai_bo': 0, 'dong': 3, 'da_ocr': 4, 'da_thu_gcn': None, 'don_da_nop': 1, 'so_thua': 6,
+            'ngoai_so_thua': 1, 'ngoai_da_thu_gcn': 0, 'b1_da_quy_chu': 2}
+    p.add_all([M.TienDoMoc(dia_ban_id=db[0].id, ngay=n, du_lieu={'luc': f'{n}T08:00:00', 'tong': {**tong, 'da_kiem': k, 'da_ocr': k + 3}})
+               for n, k in ((date(2026, 11, 1), 1), (date(2026, 11, 5), 4), (date(2026, 11, 20), 9))])
+    p.add(M.TienDoMoc(dia_ban_id=db[4].id, ngay=date(2026, 11, 3), du_lieu={'tong': {'da_kiem': 2, 'da_thu_gcn': None, 'da_ocr': 1.5}}))
 
 
 def _thu_hoi(p, x):
