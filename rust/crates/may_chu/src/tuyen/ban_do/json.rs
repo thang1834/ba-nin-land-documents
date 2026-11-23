@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 
 use loi::gia::{Tu, V};
 use loi::py;
+use loi::ui_core::gio::DAU_GIO;
 
 use crate::loi_api::{Kq, Loi};
 
@@ -135,6 +136,10 @@ impl Doc<'_> {
                 loop {
                     self.trang();
                     let k = self.chuoi()?;
+                    if k == DAU_GIO {
+                        // dict một khóa "$gio" là dạng datetime của loi::ui_core (Gio::tu_v): Python thấy dict thường
+                        return Err(Loi::Nhuong("JSON có khóa $gio"));
+                    }
                     self.cho(b':')?;
                     let v = self.gia_tri(sau + 1)?;
                     match tu.iter_mut().find(|(x, _)| x.as_ref() == k) {
@@ -484,9 +489,12 @@ mod test {
             "{\"a\":1,}",
             "\"\u{1}\"",
             "1 2",
+            r#"{"$gio":"2026-11-10T09:00:00"}"#,
+            r#"[{"a":{"b":1,"$gio":"x"}}]"#,
         ] {
             assert!(doc(x.as_bytes()).is_err(), "{x}");
         }
+        assert_eq!(vong(r#"{"a":"$gio","$gi":1}"#), r#"{"a":"$gio","$gi":1}"#);
         assert!(in_ra(&doc(b"1E400").unwrap().v()).is_err());
     }
 }
