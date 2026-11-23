@@ -75,11 +75,14 @@ def test_tat_la_nguyen_ban_python(monkeypatch):
 
 def test_che_do_1_nhuong_khi_khong_chac_hay_loi():
     the = np.zeros((54, 86, 3), np.uint8)
+    rust = np.full_like(the, 7)
     AR.NHUONG.clear()
-    assert AR.xoay_the(the, _py(180), m=Gia(tra=90), che_do='1') == 90
-    assert AR.xoay_the(the, _py(180), m=Gia(nem=KhongChac('qr')), che_do='1') == 180
-    assert AR.xoay_the(the, _py(180), m=Gia(nem=RuntimeError('hỏng')), che_do='1') == 180
-    assert AR.NHUONG['xoay_the'] == 2
+    assert (AR.lam_ro_the(the, _py(the), m=Gia(tra=rust.tobytes()), che_do='1') == 7).all()
+    assert not AR.lam_ro_the(the, _py(the), m=Gia(nem=KhongChac('x')), che_do='1').any()
+    assert not AR.lam_ro_the(the, _py(the), m=Gia(nem=RuntimeError('hỏng')), che_do='1').any()
+    assert AR.NHUONG['lam_ro_the'] == 2
+    py, m = _py(180), Gia(tra=90)            # chiều thẻ: chế độ 1 vẫn bản Python (kiểm chéo 23/11/2026), không gọi bản Rust
+    assert AR.xoay_the(the, py, m=m, che_do='1') == 180 and m.goi == 0
 
 
 def test_che_do_so_tra_python_va_dem_lech():
@@ -215,8 +218,9 @@ def test_xoay_the_lam_ro_trung_ban_python(m):
     for k, do in ((None, 0), (cv2.ROTATE_180, 180), (cv2.ROTATE_90_CLOCKWISE, 270)):
         t = the if k is None else cv2.rotate(the, k)
         assert THE.xoay_the(t) == do
-        assert AR.xoay_the(t, THE.xoay_the, m=m, che_do='1') == do
+        assert m.anh_xoay_the(t.tobytes(), t.shape[1], t.shape[0]) == do
     AR.LECH.clear()
+    AR.xoay_the(the, THE.xoay_the, m=m, che_do='so')
     r = AR.lam_ro_the(the, THE.lam_ro_the, m=m, che_do='1')
     assert r.shape == the.shape and AR.so_anh(THE.lam_ro_the(the), r) == ''
     AR.lam_ro_the(the, THE.lam_ro_the, m=m, che_do='so')

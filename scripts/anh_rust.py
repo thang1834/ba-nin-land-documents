@@ -5,7 +5,8 @@ trung_tam/tiep_nhan.py (_goc_tu_do, _nhan_gt, _the_bgr, jpeg_trang — cả ph�
 
 Biến môi trường BANIN_ANH_RUST, đọc một lần lúc nạp (module tìm như scripts/loi_rust.py):
   0 / không đặt   bản Python (mặc định; không nạp gì, hàm Python chạy như cũ)
-  1               bản Rust; không có module, bản Rust không chắc (KhongChac) hay lỗi → bản Python
+  1               bản Rust; không có module, bản Rust không chắc (KhongChac) hay lỗi → bản Python. Chiều thẻ (xoay_the) vẫn bản
+                  Python: bản Rust không nhanh hơn (kiểm chéo 23/11/2026)
   so              chạy cả hai, trả bản Python, chỉ đếm lệch (LECH): góc khác kết luận (một bên có góc, một bên không), góc lệch quá
                   NGUONG_GOC, chiều thẻ khác, ảnh làm rõ / nắn khác quá NGUONG_DIEM ở quá TI_LE_DIEM điểm ảnh — không ghi ảnh, góc, giá trị
 
@@ -129,7 +130,11 @@ def goc_tu_do(jpeg, loai, py, m=None, che_do=None):
 
 
 def xoay_the(bgr, py, m=None, che_do=None):
-    """cccd.xoay_the(bgr)."""
+    """cccd.xoay_the(bgr). Chế độ 1 vẫn là bản Python (chế độ so vẫn đếm lệch): kiểm chéo 23/11/2026 trên 1.052 ảnh thẻ thật ×4 chiều,
+    bản Rust nhường 618 lần (mặt trước không giải được mã QR) nên tính hai lần — chậm hơn bản Python ~55 % (bỏ hẳn phần mã QR, chỉ
+    dựa ba dòng MRZ: vẫn chậm hơn ~45 %); một thẻ rxing giải được mã mà zxing-cpp không thấy → khác chiều bản Python."""
+    if (che_do or CHE_DO) == '1':
+        return py(bgr)
     return _chon('xoay_the', lambda: py(bgr), lambda: (m or _M).anh_xoay_the(*_bgr(bgr)), lambda a, b: '' if a == b else 'chieu',
                  m, che_do)
 
