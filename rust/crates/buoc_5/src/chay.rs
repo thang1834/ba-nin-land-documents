@@ -517,11 +517,12 @@ pub fn chay(ts: &ThamSo, ngay_tb: Option<Ngay>, ng: &mut dyn Nguon, nk: &mut Nha
             None => doc.first().map(|(_, p)| p.thu_muc.log.clone()).unwrap_or_default(),
         };
         let so = ng.so_theo_doi();
-        let gio = ng_bay_gio_iso(ng);
         let mut ghi_so = |ghi: &[Tu], nk: &mut NhatKy| -> Kq<TomTatSo> {
             buoc_cap_nhat_so(ghi, false, so.as_deref(), &mut |v: &DanhDauVao| ng.danh_dau(v), nk)
         };
-        let tom_tat = ghi_so_ho_so_xong(&rows, &all_rows, &cac_phien.join(", "), &|| gio.clone(), &mut ghi_so, nk)?;
+        let mut tom_tat = ghi_so_ho_so_xong(&rows, &all_rows, &cac_phien.join(", "), &String::new, &mut ghi_so, nk)?;
+        // như bản Python: datetime.now() của tóm tắt lấy SAU khi ghi sổ (ghi_so giữ ng nên không gọi được bên trong)
+        tom_tat.thoi_gian = ng_bay_gio_iso(ng);
         let p = log_dir.join(TOM_TAT_SO);
         ng.ghi_tom_tat(&p, &tom_tat.tu())?;
         nk.in_ra(format!("\n✓ Tóm tắt: {}", duong(&p)));
