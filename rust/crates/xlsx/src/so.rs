@@ -2,6 +2,8 @@
 
 use std::rc::Rc;
 
+use quick_xml::events::Event;
+
 use crate::doc_nhanh;
 use crate::goi::{Goi, duong, rels_cua};
 use crate::kieu::Kieu;
@@ -169,7 +171,7 @@ impl<'a> So<'a> {
     }
 
     fn tu_goi(mut g: Goi<'a>) -> Kq<Self> {
-        let goc = xml::cay(&g.doc("_rels/.rels")?)?;
+        let goc = doc_rels(&mut g, "_rels/.rels")?;
         let Some(wb_phan) = dich(&goc, "", "officeDocument") else {
             return loi("gói xlsx không có workbook");
         };
@@ -178,13 +180,21 @@ impl<'a> So<'a> {
             return loi("workbook.xml: phần tử gốc lạ");
         }
         let (thu_muc, rels_ten) = rels_cua(&wb_phan);
-        let rels = xml::cay(&g.doc(&rels_ten)?)?;
+        let rels = doc_rels(&mut g, &rels_ten)?;
+        let loai = xml::cay(&g.doc(LOAI_GOI)?)?;
+        kiem_loai_phan(&loai, &wb_phan, &rels, &thu_muc)?;
         let Some(kieu_phan) = dich(&rels, &thu_muc, "styles") else {
             return loi("gói xlsx không có styles.xml");
         };
-        let kieu = Kieu::doc(g.doc(&kieu_phan)?)?;
+        let x = g.doc(&kieu_phan)?;
+        goc_dung(&x, "styleSheet")?;
+        let kieu = Kieu::doc(x)?;
         let chung = match dich(&rels, &thu_muc, "sharedStrings") {
-            Some(p) if g.co(&p) => chuoi_chung(&g.doc(&p)?)?,
+            Some(p) if g.co(&p) => {
+                let x = g.doc(&p)?;
+                goc_dung(&x, "sst")?;
+                chuoi_chung(&x)?
+            }
             _ => Vec::new(),
         };
         let date1904 = wb
@@ -200,26 +210,36 @@ impl<'a> So<'a> {
             return loi("workbook.xml không có <sheets>");
         };
         let mut ds = Vec::new();
-        for (i, t) in sheets.cac().filter(|t| t.ten == "sheet").enumerate() {
-            let id = t.lay_cuoi("id").unwrap_or_default();
+        let tien_to = tien_to_quan_he(&wb);
+        for (i, t) in sheets.cac().enumerate() {
+            // openpyxl đọc mọi phần tử con của <sheets> là một sheet
+            if t.ten != "sheet" {
+                return loi("workbook.xml: phần tử lạ trong <sheets>");
+            }
+            let id = id_quan_he(t, &tien_to)?;
             let q = rels
                 .cac()
                 .find(|q| q.lay("Id") == Some(id) && q.lay("TargetMode") != Some("External"));
             let Some((q, dich)) = q.and_then(|q| Some((q, q.lay("Target")?))) else {
                 return loi("workbook.xml: sheet không có phần trong gói");
             };
+            let phan = duong(&thu_muc, dich);
+            // openpyxl bỏ qua sheet có phần không nằm trong gói
+            if !g.co(&phan) {
+                return loi("workbook.xml: sheet trỏ tới phần không có trong gói");
+            }
             ds.push(MucSheet {
                 ten: t.lay("name").unwrap_or_default().to_string(),
-                phan: duong(&thu_muc, dich),
+                phan,
                 trang_thai: t.lay("state").unwrap_or("visible").to_string(),
-                la_sheet: la(q, "worksheet"),
+                // openpyxl đọc mọi quan hệ không phải chartsheet là worksheet
+                la_sheet: !q.lay("Type").is_some_and(|t| t.contains("chartsheet")),
                 the: t.clone(),
                 cu: Some(i),
                 sheet: None,
                 doi: false,
             });
         }
-        let loai = xml::cay(&g.doc(LOAI_GOI)?)?;
         let so = |s: &MucSheet| s.the.lay("sheetId").and_then(|v| v.parse().ok()).unwrap_or(0);
         Ok(So {
             sheet_id: ds.iter().map(so).max().unwrap_or(0),
@@ -762,6 +782,81 @@ impl<'a> So<'a> {
     }
 }
 
+/// File .rels; <Relationship> có thẻ đóng riêng thì lỗi (bản phủ cũ bỏ qua quan hệ đó; không đọc khác openpyxl, nhưng giữ đường lùi).
+fn doc_rels(g: &mut Goi<'_>, ten: &str) -> Kq<The> {
+    let x = g.doc(ten)?;
+    if x.contains("</Relationship>") {
+        return loi("file .rels lạ");
+    }
+    xml::cay(&x)
+}
+
+/// Phần tử gốc đúng tên, đúng không gian tên: openpyxl tìm phần tử theo không gian tên, sai thì thấy phần rỗng.
+fn goc_dung(x: &str, ten: &str) -> Kq<()> {
+    let mut d = xml::doc(x, 0);
+    loop {
+        match d.tiep()?.1 {
+            Event::Start(e) | Event::Empty(e) => {
+                if e.name().as_ref() == ten && xml::thuoc_tinh(&e, "xmlns")?.as_deref() == Some(NS) {
+                    return Ok(());
+                }
+                return loi(format!("<{ten}>: phần tử gốc / không gian tên lạ"));
+            }
+            Event::Eof => return loi(format!("<{ten}>: phần cụt")),
+            _ => {}
+        }
+    }
+}
+
+/// Các tiền tố `xmlns:<t>` trỏ tới NS_QUAN_HE khai trên phần tử.
+fn tien_to_quan_he(t: &The) -> Vec<&str> {
+    t.tt.iter()
+        .filter(|(k, v)| v == NS_QUAN_HE && k.starts_with("xmlns:"))
+        .map(|(k, _)| &k[6..])
+        .collect()
+}
+
+/// r:id của <sheet>: tiền tố phải là của NS_QUAN_HE (khai ở <workbook> hay ngay trên thẻ), như openpyxl đọc theo không gian tên.
+fn id_quan_he<'t>(t: &'t The, goc: &[&str]) -> Kq<&'t str> {
+    let cua_the = tien_to_quan_he(t);
+    let id = t.tt.iter().find_map(|(k, v)| {
+        let (p, ten) = k.split_once(':')?;
+        (ten == "id" && p != "xmlns" && (goc.contains(&p) || cua_the.contains(&p))).then_some(v.as_str())
+    });
+    id.map_or_else(|| loi("workbook.xml: sheet không có r:id"), Ok)
+}
+
+const LOAI_SO: [&str; 4] = [
+    "application/vnd.ms-excel.template.macroEnabled.main+xml",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml",
+    "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+];
+const LOAI_CHUOI_CHUNG: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml";
+
+/// openpyxl tìm workbook và sharedStrings theo [Content_Types].xml, styles ở đúng xl/styles.xml; ở đây theo quan hệ: hai cách phải chỉ
+/// cùng một phần, và workbook phải là .xlsx thường (openpyxl ghi .xlsm / .xltx thành .xlsx, bỏ macro).
+fn kiem_loai_phan(loai: &The, wb_phan: &str, rels: &The, thu_muc: &str) -> Kq<()> {
+    let tim = |kieu: &str| {
+        loai.cac()
+            .filter(|t| t.ten == "Override")
+            .find(|t| t.lay("ContentType") == Some(kieu))
+            .and_then(|t| t.lay("PartName"))
+            .map(|p| p.strip_prefix('/').unwrap_or(p).to_string())
+    };
+    let so = LOAI_SO.iter().find_map(|l| tim(l).map(|p| (p, *l)));
+    if so.as_ref().map(|(p, l)| (p.as_str(), *l)) != Some((wb_phan, LOAI_SO[3])) {
+        return loi("[Content_Types].xml: workbook không như quan hệ");
+    }
+    if tim(LOAI_CHUOI_CHUNG) != dich(rels, thu_muc, "sharedStrings") {
+        return loi("[Content_Types].xml: sharedStrings không như quan hệ");
+    }
+    if dich(rels, thu_muc, "styles").as_deref() != Some("xl/styles.xml") {
+        return loi("styles không ở xl/styles.xml");
+    }
+    Ok(())
+}
+
 type GhiChu = (u32, u32, String, String);
 
 fn ghi_chu_xml(ds: &[GhiChu]) -> String {
@@ -1096,6 +1191,20 @@ mod tests {
             |w| w,
         );
         assert!(So::mo(&b).unwrap().dong_ro(0, 1, true).is_err());
+        // gói openpyxl đọc khác: styles / sharedStrings sai không gian tên, .xlsm, r:id sai không gian tên, phần tử lạ trong <sheets>
+        let b = So::moi("S").unwrap().xong().unwrap();
+        let sua = |ten: &str, f: &dyn Fn(String) -> String| {
+            let mut g = Goi::mo(&b).unwrap();
+            let x = f(g.doc(ten).unwrap());
+            g.thay(ten, x);
+            g.xong().unwrap()
+        };
+        assert!(So::mo(&b).is_ok());
+        let ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        assert!(So::mo(&sua("xl/styles.xml", &|x| x.replacen(ns, "khac", 1))).is_err());
+        assert!(So::mo(&sua(LOAI_GOI, &|x| x.replace("sheet.main+xml", "sheet.macroEnabled.main+xml"))).is_err());
+        assert!(So::mo(&sua("xl/workbook.xml", &|x| x.replace("xmlns:r=", "xmlns:r=\"khac\" xmlns:q="))).is_err());
+        assert!(So::mo(&sua("xl/workbook.xml", &|x| x.replace("</sheets>", "<la/></sheets>"))).is_err());
         // XML lồng sâu (file độc): lỗi, không tràn ngăn xếp
         let sau = format!("<extLst>{}{}</extLst>", "<a>".repeat(100_000), "</a>".repeat(100_000));
         assert!(So::mo(&so_tu("<sheetData/>", None, |w| w.replace("</workbook>", &format!("{sau}</workbook>")))).is_err());

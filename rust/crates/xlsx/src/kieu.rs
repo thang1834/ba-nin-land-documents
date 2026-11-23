@@ -247,6 +247,7 @@ impl Kieu {
             }
         }
         k.x = x;
+        k.kiem_danh_sach()?;
         for i in 0..k.so("numFmts") {
             let t = k.phan_tu("numFmts", i)?;
             if let (Some(Ok(id)), Some(ma)) = (t.lay("numFmtId").map(str::parse), t.lay("formatCode")) {
@@ -336,6 +337,33 @@ impl Kieu {
                 _ => {}
             }
         }
+    }
+
+    /// openpyxl bỏ phần tử con lạ của <fonts> / <fills> / <cellXfs> (chỉ số sau đó lệch đi) và đọc fontId / fillId "1_0" là 10: chỉ
+    /// nhận danh sách đúng tên, chỉ số phông / nền trong bảng (không thì nơi gọi dùng bản Python).
+    fn kiem_danh_sach(&self) -> Kq<()> {
+        let mut so = HashMap::new();
+        for (ds, ten) in [("fonts", "font"), ("fills", "fill"), ("cellXfs", "xf")] {
+            let Some(p) = self.phan.get(ds) else { continue };
+            for r in &p.con {
+                let la = |e: &quick_xml::events::BytesStart<'_>| e.name().as_ref() == ten;
+                if !matches!(xml::doc(&self.x[r.clone()], 0).tiep()?.1, Event::Start(e) | Event::Empty(e) if la(&e)) {
+                    return loi(format!("styles.xml: <{ten}> lạ"));
+                }
+            }
+            so.insert(ds, p.con.len());
+        }
+        for i in 0..self.so("cellXfs") {
+            let xf = self.xf(i)?;
+            for (k, ds) in [("fontId", "fonts"), ("fillId", "fills")] {
+                if let Some(v) = xf.lay(k)
+                    && v.parse::<usize>().ok().is_none_or(|v| v >= so.get(ds).copied().unwrap_or(0))
+                {
+                    return loi(format!("styles.xml: {k} ngoài bảng"));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Gặp phần tử `ten` ở vị trí `dau`: các danh sách phải đứng trước nó mà chưa thấy thì chèn ở đây.
@@ -828,5 +856,10 @@ mod tests {
     fn thieu_phan_thi_loi() {
         assert!(Kieu::doc("<styleSheet><fonts/></styleSheet>".to_string()).is_err());
         assert!(Kieu::doc("<a:styleSheet/>".to_string()).is_err());
+        // openpyxl bỏ phần tử lạ trong danh sách, đọc "1_0" là 10: chỉ số lệch nên lỗi
+        assert!(Kieu::doc(X.replace("<cellXfs count=\"2\">", "<cellXfs count=\"2\"><row/>")).is_err());
+        assert!(Kieu::doc(X.replace("<fills count=\"2\">", "<fills count=\"2\"><x/>")).is_err());
+        assert!(Kieu::doc(X.replace(r#"fontId="0" fillId="1""#, r#"fontId="0" fillId="1_0""#)).is_err());
+        assert!(Kieu::doc(X.replace(r#"fontId="0" fillId="1""#, r#"fontId="1" fillId="1""#)).is_err());
     }
 }

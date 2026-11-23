@@ -354,6 +354,15 @@ fn goi_doc_khac_openpyxl_thi_loi() {
         });
         assert!(phu(&b, &qc).is_err(), "{phan}");
     }
+    // <col> hỏng: openpyxl sửa lại khi ghi, bản phủ chép nguyên
+    let b = goi_sua(dong, SO, |t, x| {
+        if t == "xl/worksheets/sheet1.xml" {
+            x.replace("<sheetData>", r#"<cols><col min="4" max="0" width="9"/></cols><sheetData>"#)
+        } else {
+            x
+        }
+    });
+    assert!(phu(&b, &qc).map(|_| ()).unwrap_err().to_string().contains("<col> hỏng"));
     // quan hệ kiểu lạ không phải chartsheet: openpyxl vẫn đọc là worksheet
     let b = goi_sua(dong, SO, |t, x| {
         if t == "xl/_rels/workbook.xml.rels" {
