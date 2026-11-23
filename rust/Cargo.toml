@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # crates/py là cdylib nạp vào Python: không dựng được cho musl tĩnh, nên `cargo build` trần bỏ qua (dựng bằng -p banin_loi_py)
-default-members = ["crates/docx", "crates/don", "crates/loi", "crates/may_chu", "crates/phu_phan_loai"]
+default-members = ["crates/banin", "crates/cau_hinh", "crates/docx", "crates/don", "crates/loi", "crates/may_chu", "crates/phu_phan_loai"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,19 +14,23 @@ publish = false
 [workspace.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.22"
+calamine = { version = "0.38", features = ["chrono"] }
 caseless = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fancy-regex = "0.20"
 form_urlencoded = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body = "1"
 hyper = { version = "1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "server", "server-graceful", "service", "tokio"] }
+lopdf = { version = "0.47", default-features = false }
 pyo3 = { version = "0.30", features = ["abi3-py312"] }
 quick-xml = "0.42"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 # float_roundtrip: đọc số thực đúng từng bit như json của Python (mặc định lệch tới một đơn vị cuối)
 serde_json = { version = "1", features = ["float_roundtrip"] }
+sha1 = "0.11"
 sha2 = "0.11"
 # không bật tính năng TLS: PostgreSQL ở cùng máy, và TLS kéo theo crate dựng mã C (ring / aws-lc) làm hỏng dựng chéo
 sqlx = { version = "0.9", default-features = false, features = ["json", "postgres", "runtime-tokio"] }
