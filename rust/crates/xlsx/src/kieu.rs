@@ -583,6 +583,55 @@ impl Kieu {
         Ok(i)
     }
 
+    /// Phần tử thứ `i` của danh sách `ten` ("fonts", "fills", "borders") — để đọc kiểu ô như openpyxl.
+    pub fn phan(&self, ten: &str, i: usize) -> Kq<The> {
+        self.phan_tu(ten, i)
+    }
+
+    /// Kiểu = `goc` (None: ô mới tạo) với các thành phần thay NGUYÊN bằng phần tử cho sẵn, như `cell.font = Font(…)`, `cell.fill = …`,
+    /// `cell.border = …`, `cell.number_format = …`, `cell.alignment = …` của openpyxl. `canh`: `Some(None)` = Alignment() mặc định.
+    pub fn thay(
+        &mut self,
+        goc: Option<usize>,
+        phong: Option<&The>,
+        nen: Option<&The>,
+        vien: Option<&The>,
+        dang_so: Option<&str>,
+        canh: Option<Option<&The>>,
+    ) -> Kq<usize> {
+        let mut xf = match goc {
+            None => xml::cay(XF_TRANG)?,
+            Some(i) => self.xf(i)?,
+        };
+        for (ten, k, ap, t) in [
+            ("fonts", "fontId", "applyFont", phong),
+            ("fills", "fillId", "applyFill", nen),
+            ("borders", "borderId", "applyBorder", vien),
+        ] {
+            if let Some(t) = t {
+                let i = self.them(ten, t);
+                xf.dat(k, &i.to_string());
+                xf.dat(ap, "1");
+            }
+        }
+        if let Some(m) = dang_so {
+            let i = self.id_dang(m);
+            xf.dat("numFmtId", &i.to_string());
+            xf.dat("applyNumberFormat", "1");
+        }
+        if let Some(c) = canh {
+            xf.bo_con("alignment");
+            match c.filter(|t| !t.tt.is_empty()) {
+                None => xf.bo("applyAlignment"),
+                Some(t) => {
+                    xf.dat("applyAlignment", "1");
+                    xf.con.insert(0, xml::Nut::The(t.clone()));
+                }
+            }
+        }
+        Ok(self.them("cellXfs", &xf))
+    }
+
     /// Như `doi`; không có gì phải đổi thì giữ `goc`.
     pub fn doi_neu(&mut self, goc: Option<usize>, d: &Doi) -> Kq<Option<usize>> {
         if *d == Doi::default() {
@@ -802,6 +851,22 @@ mod tests {
 
     fn vang() -> Doi {
         Doi::default().nen("FFF2CC")
+    }
+
+    #[test]
+    fn thay_nguyen_thanh_phan() {
+        let mut k = Kieu::doc(X.to_string()).unwrap();
+        let mut f = The::moi("font");
+        f.them(The::voi("name", &[("val", "Times New Roman")]));
+        let i = k.thay(Some(1), Some(&f), None, None, Some("#,##0"), Some(None)).unwrap();
+        let xf = k.xf(i).unwrap();
+        assert_eq!(k.phan("fonts", xf.lay("fontId").unwrap().parse().unwrap()).unwrap(), f);
+        assert_eq!(k.dang_so(i).unwrap(), "#,##0");
+        assert!(xf.con("alignment").is_none() && xf.con("protection").is_some() && xf.lay("fillId") == Some("1"));
+        assert_eq!(k.thay(Some(1), Some(&f), None, None, Some("#,##0"), Some(None)).unwrap(), i);
+        let c = The::voi("alignment", &[("vertical", "center")]);
+        let j = k.thay(None, None, None, None, None, Some(Some(&c))).unwrap();
+        assert_eq!(k.xf(j).unwrap().con("alignment"), Some(&c));
     }
 
     #[test]

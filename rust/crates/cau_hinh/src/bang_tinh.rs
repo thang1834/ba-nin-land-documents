@@ -390,6 +390,42 @@ pub fn chuyen_libreoffice(c: &CauHinh, p: &Path, ra: &Path, bao: &mut dyn FnMut(
     Ok(dich)
 }
 
+/// Phần LibreOffice của `excel_report.recalc_check`: chép `bao_cao` vào thư mục tạm, `--convert-to xlsx` (chờ tối đa `giay` giây, thoát
+/// mà không ra file thì chạy lại một lần, không in gì) → byte bản đã tính lại, hay `Err(ly_do_soffice)` khi LibreOffice không tạo file.
+/// Máy chưa cài LibreOffice / hết giờ → `Loi::Chay`.
+pub fn tinh_lai_libreoffice(c: &CauHinh, bao_cao: &Path, giay: u64) -> Kq<Result<Vec<u8>, String>> {
+    let Some(soffice) = find_libreoffice() else {
+        return Err(Loi::Chay("Không tìm thấy LibreOffice".to_string()));
+    };
+    let tam = Tam::tao()?;
+    let vao = tam.0.join("in.xlsx");
+    fs::copy(bao_cao, &vao).map_err(loi_tep(bao_cao))?;
+    let ra = tam.0.join("out");
+    fs::create_dir_all(&ra).map_err(loi_tep(&ra))?;
+    let ho_so = HoSoLo::tao(&c.duong_chung().he_thong)?;
+    let dich = ra.join("in.xlsx");
+    let mut lan = 0;
+    let x = loop {
+        let mut lenh = Command::new(&soffice);
+        lenh.args(["--headless", "--norestore"])
+            .arg(format!("-env:UserInstallation={}", uri(&tep::that(&ho_so.0))))
+            .args(["--convert-to", "xlsx", "--outdir"])
+            .arg(&ra)
+            .arg(&vao);
+        let Some(x) = chay_han(&mut lenh, giay).map_err(loi_tep(&soffice))? else {
+            return Err(Loi::Chay(format!("LibreOffice không trả lời sau {giay} s")));
+        };
+        lan += 1;
+        if x.ma == Some(0) || dich.exists() || lan == 2 {
+            break x;
+        }
+    };
+    if !dich.exists() {
+        return Ok(Err(ly_do(&x, &ho_so.0)));
+    }
+    Ok(Ok(fs::read(&dich).map_err(loi_tep(&dich))?))
+}
+
 /// Thư mục tạm xóa khi xong.
 struct Tam(PathBuf);
 
