@@ -239,6 +239,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "buoc_2"
+version = "0.1.0"
+dependencies = [
+ "loi",
+ "serde_json",
+]
+
+[[package]]
 name = "buoc_5"
 version = "0.1.0"
 dependencies = [
