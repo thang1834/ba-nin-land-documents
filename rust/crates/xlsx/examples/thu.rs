@@ -1,13 +1,15 @@
 //! Lái thư viện xlsx bằng JSON, để tests/test_xlsx_rust.py làm cùng việc bằng openpyxl rồi so.
 //!
 //!   thu doc <xlsx>                          in JSON mọi ô như thư viện đọc
+//!   thu nap <tệp> <soffice> <thư mục hồ sơ>   excel_io::load_values: in JSON {doc_bang, ly_do, log, o của sheet đầu}
 //!   thu lam <vào.xlsx | -> <việc.json> <ra> làm lần lượt các việc ("-": sổ mới)
 
 use std::error::Error;
+use std::path::Path;
 
 use serde_json::{Value, json};
 use xlsx::ngay::{NgayGio, tu_iso};
-use xlsx::{CacVung, Canh, Cua, Doi, GiaTri, Luc, Nen, Phong, Sheet, So, Vung, doc_nhanh};
+use xlsx::{CacVung, Canh, Cua, Doi, GiaTri, Luc, Nen, Phong, Sheet, So, Vung, doc_nhanh, excel_io};
 
 type Kq<T> = Result<T, Box<dyn Error>>;
 
@@ -44,7 +46,8 @@ fn doc(tep: &str) -> Kq<Value> {
             (m.ten.clone(), m.trang_thai.clone(), m.phan.clone())
         };
         let x = so.goi.doc(&phan)?;
-        let nhanh = doc_nhanh::dong_nhanh(&x, &mt)?.map(|d| dong_json(&d));
+        let nhanh = so.dong_nhanh(i)?.map(|d| dong_json(&d));
+        let (ro, ro3) = (dong_json(&so.dong_ro(i, 1, true)?), dong_json(&so.dong_ro(i, 3, true)?));
         let s: &Sheet = so.sheet(i)?;
         let mut o = Vec::new();
         for h in s.cac_dong() {
@@ -55,8 +58,7 @@ fn doc(tep: &str) -> Kq<Value> {
         ra.push(json!({
             "ten": ten, "trang_thai": trang_thai, "dong": s.dong_cuoi(), "cot": s.cot_cuoi(), "o": o,
             "pham_vi": s.pham_vi_du_lieu(true)?, "nhanh": nhanh,
-            "ro": dong_json(&doc_nhanh::cac_dong(&x, &mt, 1, true)?), "ro3": dong_json(&doc_nhanh::cac_dong(&x, &mt, 3, true)?),
-            "chua_tinh": doc_nhanh::cong_thuc_chua_tinh(&x, &mt)?,
+            "ro": ro, "ro3": ro3, "chua_tinh": doc_nhanh::cong_thuc_chua_tinh(&x, &mt)?,
         }));
     }
     Ok(Value::Array(ra))
@@ -175,6 +177,18 @@ fn chay() -> Kq<()> {
     let ts: Vec<&str> = ts.iter().map(String::as_str).collect();
     match ts[..] {
         ["doc", tep] => println!("{}", doc(tep)?),
+        ["nap", tep, soffice, ho_so] => {
+            let mut log = Vec::new();
+            let office = || {
+                let co = !soffice.is_empty();
+                co.then(|| excel_io::Soffice::moi(Path::new(soffice), Path::new(ho_so))).transpose()
+            };
+            let t = excel_io::load_values(Path::new(tep), &office, &mut |s| log.push(s.to_string()))?;
+            let mut so = So::mo(&t.du_lieu)?;
+            let ws = so.sheet(0)?;
+            let o: Vec<Value> = ws.cac_dong().map(|h| Ok(dong_json(&[ws.dong(h, 3, true)?]))).collect::<Kq<_>>()?;
+            println!("{}", json!({"doc_bang": t.doc_bang, "ly_do": t.ly_do, "log": log, "o": o}));
+        }
         ["lam", vao, viec, ra] => {
             let b = if vao == "-" { Vec::new() } else { std::fs::read(vao)? };
             let mut so = if vao == "-" { So::moi("Sheet")? } else { So::mo(&b)? };

@@ -19,10 +19,10 @@ mod so;
 pub mod toa_do;
 pub mod xml;
 
-pub use self::kieu::{Canh, Cua, Doi, Kieu, Nen, Phong, Vien};
+pub use self::kieu::{Canh, Cua, Doi, Kieu, Nen, Phan, Phong, Vien};
 pub use self::loi::{Kq, Loi, loi};
 pub use self::ngay::Luc;
 pub use self::o::{GiaTri, sach};
-pub use self::sheet::{KiemDuLieu, Sheet, chep_phong_vien};
+pub use self::sheet::{KiemDuLieu, Sheet};
 pub use self::so::{MucSheet, So};
 pub use self::toa_do::{CacVung, Vung, chu_cot, so_cot, ten_o, toa_do};

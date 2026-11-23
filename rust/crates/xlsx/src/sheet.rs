@@ -7,7 +7,7 @@ use std::rc::Rc;
 use quick_xml::events::{BytesStart, Event};
 
 use crate::cong_thuc::dich;
-use crate::kieu::{Cua, Doi, Kieu, Nen, Phong, VienGop};
+use crate::kieu::{Doi, Kieu, Nen, Phan, Phong, VienGop};
 use crate::loi::{Kq, loi};
 use crate::ngay::la_dang_ngay;
 use crate::o::{self, GiaTri, KieuCt, MoiTruong, so_g16};
@@ -441,6 +441,13 @@ impl Sheet {
         Ok(())
     }
 
+    /// `o.font, o.border… = copy(mau.font)…`: chép các phần kiểu của kiểu `mau` (None: kiểu trắng).
+    pub fn chep_kieu(&mut self, k: &mut Kieu, h: u32, c: u32, mau: Option<usize>, phan: &[Phan]) -> Kq<()> {
+        let moi = k.chep(self.kieu(h, c), mau, phan)?;
+        self.dat_kieu(h, c, Some(moi));
+        Ok(())
+    }
+
     /// `ws.append([...])` → số dòng vừa thêm.
     pub fn them_dong(&mut self, k: &mut Kieu, gia_tri: impl IntoIterator<Item = GiaTri>) -> Kq<u32> {
         let h = self.dong_cuoi_() + 1;
@@ -810,8 +817,8 @@ impl Sheet {
         s
     }
 
-    /// Vùng có ô "A1:BJ40" (calculate_dimension).
-    fn kich_thuoc(&self) -> String {
+    /// `ws.dimensions`: vùng có ô "A1:BJ40".
+    pub fn kich_thuoc(&self) -> String {
         let hang = self.hang.iter().filter(|(_, h)| !h.o.is_empty());
         let dau_h = hang.clone().map(|(r, _)| *r).chain(self.gop.iter().map(|v| v.hang.0)).min();
         let dau_c = hang.flat_map(|(_, h)| h.o.first()).map(|o| o.0);
@@ -907,17 +914,4 @@ fn doc_the_o(e: &BytesStart<'_>, h: u32, truoc: u32) -> Kq<(u32, usize, bool)> {
         }
     }
     Ok((c, kieu, co_r))
-}
-
-/// Phông / viền của một kiểu có sẵn để chép sang ô khác (`o.font = copy(p.font)`); None: ô chưa có.
-pub fn chep_phong_vien(k: &Kieu, kieu: Option<usize>) -> Kq<Doi> {
-    let i = match kieu {
-        Some(i) => (k.phong_cua(i)?, k.vien_cua(i)?),
-        None => (0, 0),
-    };
-    Ok(Doi {
-        phong: Some(Cua::So(i.0)),
-        vien: Some(Cua::So(i.1)),
-        ..Doi::default()
-    })
 }
