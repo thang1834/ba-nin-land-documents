@@ -7,7 +7,8 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 | `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
 | `crates/xlsx` | Đọc / sửa / tạo file xlsx cho mọi bước Excel (mục *Thư viện xlsx*) | openpyxl, `scripts/excel_io.py` |
 | `crates/bao_cao_5` | Báo cáo Bước 5: cổng kiểm mẫu, điền BIEU 01 / "Chưa đạt chuẩn" / DoiChieu, kiểm bản tính lại (mục *Báo cáo Bước 5*) | `scripts/ocr/excel_report.py` |
-| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/bao_cao_5` | `scripts/loi_rust.py` chọn bản |
+| `crates/so_sach` | Sổ sách xlsx: bảng rà soát (đọc, tạo, sửa ô, thêm dòng tay, xóa dòng, nối dòng Bước 4), sổ bàn giao (ghi), nhật ký quy chủ và áp vào PHAN_LOAI_DAT.xlsx, chia bảng rà soát thành ZIP (mục *Sổ sách xlsx*) | `scripts/ocr/review.py`, `scripts/ban_giao.py`, `scripts/quy_chu.py`, `ui/core/chia_gop_ra_soat.py` |
+| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/bao_cao_5`, `crates/so_sach` | `scripts/loi_rust.py` chọn bản |
 | `crates/cau_hinh` | Cây dữ liệu và cấu hình địa bàn (`CauHinh` là tham số, không có biến toàn cục): đường dẫn, địa bàn đang chọn, `dia_ban.json` / `thon.json` / `bo_ban_do.json`, phiên, JSON kiểu Python trùng byte, đã làm, sổ bàn giao (đọc), tình trạng, tên file hồ sơ quét (mục *Cấu hình và lệnh*) | `scripts/config.py`, `da_lam.py`, `ban_giao.py`, `tinh_trang.py`, phần tên file của `ocr/ingest.py`, `excel_io.load_values` |
 | `crates/banin` | Lệnh `banin buoc-0`, `banin tinh-trang`: cùng tham số, nhật ký, mã thoát với script; mặc định tắt | `scripts/0_kiem_tra.py`, `scripts/tinh_trang.py`; `scripts/lenh_rust.py` chọn bản |
 | `crates/may_chu` | Cửa `banin-may-chu` trước máy chủ trung tâm: tuyến đã chuyển thì Rust trả lời, còn lại chuyển tiếp sang Python (GĐ4, **chưa bật**; mục *Cửa máy chủ*) | `trung_tam/` |
@@ -106,11 +107,28 @@ Khác openpyxl đã biết: giữ nhiều hơn (sharedStrings, `docProps/custom.
 
 `tests/test_bao_cao_5_rust.py` so hai bản trên dữ liệu giả với mẫu trắng và mẫu khó. Đo 23/11/2026, mẫu trắng kèm 10 % dòng chưa đạt: 500 dòng 1,65 → 0,07 giây, 3.000 dòng 8,3 → 0,42 giây.
 
+## Sổ sách xlsx: `crates/so_sach`
+
+Trên `crates/xlsx`, cùng kết quả từng ô và cùng câu lỗi với bản Python (bảng hỏng → SystemExit, ID không có → KeyError, file đang mở trong Excel → PermissionError, bảng đổi giữa chừng → BangDaDoi). Khóa trong tiến trình (`_KHOA_GHI`, `_KHOA_NK`, `_KHOA_FILE`), kiểm giờ sửa của trang Rà soát và luồng ghi nền quy chủ vẫn ở bản Python; bản Rust làm phần thân bên trong khóa.
+
+| Module | Hàm | Bản Python | Nối công tắc |
+|---|---|---|---|
+| `ra_soat` | `doc`, `cac_id`, `tao`, `sua` / `cap_nhat`, `xoa_dong` / `xoa`, `noi` | `read_review`, `cac_id_review`, `write_review`, `_ghi_review` / `update_review`, `_xoa_dong` / `xoa_dong_review`, `_noi` / `noi_review` | có (`doc_ra_soat`, `cac_id_ra_soat`, `tao_ra_soat`, `sua_ra_soat`, `xoa_dong_ra_soat`, `noi_ra_soat`) |
+| `quy_chu` | `doc_nhat_ky`, `ghi_nhat_ky`, `moi_nhat`, `ngoai_danh_sach`, `ap_file` | cùng tên; `_ghi_nk`, `_ap_file` là thân của `ghi_nhat_ky`, `ap_dung` | `ghi_nhat_ky_quy_chu`, `ap_quy_chu` |
+| `chia` | `loc_bang`, `doc_dau_chia`, `chia_phien`, `ghi_gop` (phần ghi của `ap_dung`, nhận kết quả so ba chiều) | `chia_gop_ra_soat` | `loc_bang_ra_soat` |
+| `ban_giao` | `noi_dung`, `ghi`, `ghi_bao_cao`, `bo_bao_cao` | `ban_giao.py` (đọc ở `cau_hinh::ban_giao`) | không (sổ nhỏ) |
+
+Chỉ nối công tắc ở chỗ chậm (đo trên bảng rà soát thật lớn nhất, nhật ký và PHAN_LOAI_DAT thật, máy đang bận): xem bảng đo trong `docs/cac-buoc.md` mục *Bảng rà soát, nhật ký quy chủ bản Rust*. Phần không nối (`doc_nhat_ky` 0,2 s, sổ bàn giao, `doc_dau_chia`) để sẵn cho lệnh `banin`.
+
+Công tắc là `BANIN_LOI_RUST` ở trên; hàm ghi dùng `loi_rust.chon_sua`: chế độ `so` chép file trước, bản Python ghi thật, bản Rust chạy trên bản chép (cùng tên file và thư mục cha) ra file tạm, so kết quả trả về, có / không ghi, và từng ô. Bản Rust nhường bản Python (KhongChac) khi: đuôi file openpyxl không nhận, sổ hỏng kiểu khác "không phải zip" / "thiếu [Content_Types].xml", ô công thức mảng, giá trị không ghi được vào ô (ký tự điều khiển ở chỗ không `sach`, số không hữu hạn, danh sách), dời dòng có vùng gộp / ghi chú / liên kết, giờ ghi nhật ký dạng lạ (tuần ISO, múi giờ, giờ viết liền), lỗi file khác FileNotFound / Permission / FileExists / IsADirectory.
+
+`tests/test_so_sach_rust.py` so hai bản trên dữ liệu giả (bảng sạch và bảng "đã qua tay Excel": công thức, NFD, ô vàng, số ở cột chữ, ID trùng, dòng không ID).
+
 ## Cấu hình và lệnh: `crates/cau_hinh`, `crates/banin`
 
-`CauHinh::nap()` làm việc của lúc nạp `config.py`: gốc dự án (biến `BANIN_GOC`, không có thì thư mục gần nhất chứa `data/templates` tính từ thư mục đang chạy rồi từ file chạy), `.secrets/khoa_api.env`, `GTDD_DATA_ROOT`, địa bàn theo `GTDD_DIA_BAN` / `data/cau_hinh.json`; mỗi lệnh gọi `ap_dung_dia_ban` như script. Lỗi (`Loi`) mang loại ngoại lệ và đúng câu của bản Python. Ghi JSON qua file tạm rồi thay thế, cùng byte với `config.ghi_json` (trên Windows xuống dòng CRLF như `write_text`). Chưa có: khóa trong tiến trình quanh lượt đọc-sửa-ghi (`khoa_json`), ghi sổ bàn giao xlsx, các hằng của OCR / máy chủ / bản đồ chưa bước nào cần.
+`CauHinh::nap()` làm việc của lúc nạp `config.py`: gốc dự án (biến `BANIN_GOC`, không có thì thư mục gần nhất chứa `data/templates` tính từ thư mục đang chạy rồi từ file chạy), `.secrets/khoa_api.env`, `GTDD_DATA_ROOT`, địa bàn theo `GTDD_DIA_BAN` / `data/cau_hinh.json`; mỗi lệnh gọi `ap_dung_dia_ban` như script. Lỗi (`Loi`) mang loại ngoại lệ và đúng câu của bản Python. Ghi JSON qua file tạm rồi thay thế, cùng byte với `config.ghi_json` (trên Windows xuống dòng CRLF như `write_text`). Chưa có: khóa trong tiến trình quanh lượt đọc-sửa-ghi (`khoa_json`), các hằng của OCR / máy chủ / bản đồ chưa bước nào cần.
 
-Đọc xlsx qua trait `bang_tinh::So` (tạm dùng calamine, đổi sang crate xlsx của dự án thì viết lại `bang_tinh::mo`). LibreOffice là tiến trình ngoài như bản Python; hồ sơ riêng tên `r<pid>` vì bản Python dọn `p<pid>` của tiến trình không phải python. PDF đọc bằng lopdf: file tốt, rỗng, cụt, có mật khẩu kết luận và câu như pypdf; hỏng kiểu khác thì câu trong ngoặc khác.
+Đọc xlsx qua trait `bang_tinh::So` trên crate `xlsx` (`bang_tinh::mo_so` mở sổ, lỗi "không phải zip" / thiếu phần như openpyxl). LibreOffice là tiến trình ngoài như bản Python; hồ sơ riêng tên `r<pid>` vì bản Python dọn `p<pid>` của tiến trình không phải python. PDF đọc bằng lopdf: file tốt, rỗng, cụt, có mật khẩu kết luận và câu như pypdf; hỏng kiểu khác thì câu trong ngoặc khác.
 
 Thêm một bước: viết module trong `crates/banin/src`, thêm dòng vào `BANG` (`main.rs`) và `LENH` (`scripts/lenh_rust.py`) — test báo thiếu nếu quên một bên. Tham số khai bằng `tham_so::mot`, đọc đúng kiểu argparse (viết tắt, `--a=b`, lặp lấy lần cuối, nhóm loại trừ, câu lỗi, mã 2).
 

@@ -88,9 +88,7 @@ def _don_vi(don_vi, db):
 
 
 def _o(v):
-    """Ô openpyxl → 'loại chữ' như ví dụ goi: số thực nguyên coi là số nguyên (openpyxl phân biệt theo chữ trong XML)."""
-    if isinstance(v, float) and v.is_integer() and abs(v) < 9e15:
-        v = int(v)
+    """Ô openpyxl → 'loại chữ' như ví dụ goi (số nguyên / số thực theo chữ trong XML như openpyxl)."""
     loai = {bool: 'b', int: 'i', float: 'f', str: 's', datetime: 'd'}.get(type(v), '?')
     return f'{loai} {v}'
 

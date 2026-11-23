@@ -6,6 +6,9 @@ Biến môi trường BANIN_LOI_RUST, đọc một lần lúc nạp:
   1               bản Rust; không có module thì bản Python
   so              chạy cả hai, trả bản Python, ghi chỗ lệch: tên hàm + số lần (hàm ghi file: số chỗ lệch), không ghi giá trị (họ tên, CCCD)
 
+Hàm đọc / ghi file xlsx (chon_doc, chon_ghi, chon_sua): báo cáo Bước 5, bảng rà soát (ocr/review.py), nhật ký quy chủ và áp vào file phân loại
+(quy_chu.py), chia bảng rà soát (ui/core/chia_gop_ra_soat.py) — danh sách ở rust/README.md.
+
 Module tìm ở: BANIN_LOI_RUST_TEP (đường dẫn file .pyd / .so / .dll đã dựng), rồi `import banin_loi`.
 
 Bản Rust nhường bản Python khi: kiểu tham số không nhận (TypeError), đầu vào ngoài phạm vi làm trùng (KhongChac), chuỗi có surrogate lẻ
@@ -16,6 +19,7 @@ import importlib.machinery
 import importlib.util
 import logging
 import os
+import shutil
 import sys
 import tempfile
 from collections import Counter
@@ -74,11 +78,11 @@ def chon(ten, m=None, che_do=None):
                 rs = g(*a, **k), None
             except nhuong:
                 return f(*a, **k)
-            except ValueError as e:
+            except (ValueError, SystemExit) as e:          # SystemExit: câu dừng của hàm đọc file (review.read_review)
                 rs = None, str(e)
             try:
                 kq = f(*a, **k), None
-            except ValueError as e:
+            except (ValueError, SystemExit) as e:
                 if rs != (None, str(e)):
                     _lech(ten)
                 raise
@@ -128,6 +132,66 @@ def chon_ghi(ten, goi, m=None, che_do=None):
                 if lech:
                     LECH[ten] += lech
                     _log.warning('lõi Rust lệch bản Python: %s, %d chỗ', ten, lech)
+            return kq
+        return chay if che_do == '1' else so
+    return boc
+
+
+def _goi_ra(g, ra, *a, **k):
+    """Gọi bản Rust của hàm sửa tại chỗ: tham số `ra` thêm ở cuối."""
+    return g(*a, **k, ra=ra)
+
+
+def chon_sua(ten, goi=_goi_ra, tep=0, m=None, che_do=None):
+    """Như `chon_ghi`, cho hàm ghi một file xlsx mà tham số thứ `tep` là đường dẫn file đó (0: sửa tại chỗ file của tham số đầu).
+    goi(hàm Rust, ra, *tham số): ra None = làm đúng việc của hàm Python; ra khác None = ghi kết quả ra `ra` (không sao lưu, không kiểm giờ
+    sửa). Chế độ so: chép file trước khi bản Python chạy; bản Python chạy thật và là bản trả về; bản Rust chạy trên bản chép (cùng tên file,
+    cùng tên thư mục cha — câu lỗi, tên sao lưu như nhau) ghi ra file tạm; so kết quả trả về, có ghi / không ghi, và từng ô (trung_tam/
+    so_xlsx.py); chỉ ghi số chỗ lệch."""
+    m = m or _M
+    che_do = che_do or CHE_DO
+
+    def boc(f):
+        g = getattr(m, ten, None) if che_do in ('1', 'so') else None
+        if g is None:
+            return f
+        nhuong = (TypeError, UnicodeEncodeError, m.KhongChac, m.PanicException)
+
+        @wraps(f)
+        def chay(*a, **k):
+            try:
+                return goi(g, None, *a, **k)
+            except nhuong:
+                return f(*a, **k)
+
+        @wraps(f)
+        def so(*a, **k):
+            p = Path(a[tep])
+            with tempfile.TemporaryDirectory(prefix='banin_so_', ignore_cleanup_errors=True) as tam:
+                truoc = p.stat().st_mtime_ns if p.is_file() else None
+                a2 = list(a)
+                if tep == 0:
+                    a2[0] = Path(tam) / 'goc' / p.parent.name / p.name
+                    a2[0].parent.mkdir(parents=True)
+                    if truoc is not None:
+                        shutil.copy2(p, a2[0])
+                kq = f(*a, **k)
+                try:
+                    ra = Path(tam) / 'rust.xlsx'
+                    rs = goi(g, ra, *a2, **k)
+                    ghi = p.is_file() and p.stat().st_mtime_ns != truoc
+                    lech = (rs != kq) + (ghi != ra.is_file())
+                    if ghi and ra.is_file():
+                        with open(p, 'rb') as x, open(ra, 'rb') as y:          # đối tượng file: openpyxl không xét đuôi (.xlsx.tmp)
+                            lech += len(_so_xlsx().so(x, y))
+                except nhuong as e:
+                    _log.info('lõi Rust nhường bản Python: %s, %s', ten, type(e).__name__)
+                except Exception as e:                      # noqa: BLE001 — so hỏng không được làm hỏng việc đã ghi xong
+                    _log.warning('không so được bản Rust: %s, %s', ten, type(e).__name__)
+                else:
+                    if lech:
+                        LECH[ten] += lech
+                        _log.warning('lõi Rust lệch bản Python: %s, %d chỗ', ten, lech)
             return kq
         return chay if che_do == '1' else so
     return boc
