@@ -163,6 +163,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bao_cao_ngay"
+version = "0.1.0"
+dependencies = [
+ "loi",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
