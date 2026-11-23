@@ -131,6 +131,12 @@ fn dich(mau: &str, co: &str, bo_nhin: bool) -> (String, bool) {
     if !co.is_empty() {
         ra = format!("(?{co})");
     }
+    // (?i) gấp cả lớp chữ: dấu rời U+0345 (gấp với ι) thành chữ. Lớp chữ / số không phân biệt hoa thường nên tắt i ở đó.
+    let tu = if co.contains('i') {
+        format!("(?-i:[{TU}])")
+    } else {
+        format!("[{TU}]")
+    };
     let mut nhin = false;
     let mut trong_lop = false;
     let mut sau = 0; // độ sâu ngoặc đang bỏ
@@ -149,11 +155,11 @@ fn dich(mau: &str, co: &str, bo_nhin: bool) -> (String, bool) {
                 ('s', false) => ghi = format!("[{TRANG}]"),
                 ('S', false) => ghi = format!("[^{TRANG}]"),
                 ('w', true) => ghi += TU,
-                ('w', false) => ghi = format!("[{TU}]"),
+                ('w', false) => ghi += &tu,
                 ('b', false) => {
                     nhin = true;
                     if !bo_nhin {
-                        ghi = format!("(?:(?<=[{TU}])(?![{TU}])|(?<![{TU}])(?=[{TU}]))");
+                        ghi = format!("(?:(?<={tu})(?!{tu})|(?<!{tu})(?={tu}))");
                     }
                 }
                 _ => ghi.extend(['\\', x]),
@@ -313,6 +319,13 @@ mod tests {
         assert_eq!(dich(r"(?<!\d)a(?=x|[)](b))\b.(?!c)$", "s", true), ("(?s)a.".to_string(), true));
         assert_eq!(dich("^a$", "m", false), ("(?m)^a$".to_string(), false));
         assert_eq!(dich(r"d\i[i]i", "i", false).0, r"(?i)d\i[i][iIİı]");
+    }
+
+    #[test]
+    fn dau_roi_khong_thanh_chu_khi_khong_phan_biet_hoa_thuong() {
+        let m = Mau::moi(r"\bcan\s*cuoc\w", "i");
+        assert!(m.co("\u{345}CAN cuoc1").unwrap());
+        assert!(!m.co("ιcan cuoc1").unwrap() && !m.co("can cuoc\u{345}").unwrap());
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use quick_xml::events::Event;
+use quick_xml::events::{BytesStart, Event};
 
 use crate::goi::{Goi, duong};
 use crate::loi::{Kq, Loi, loi};
@@ -34,7 +34,7 @@ fn quan_he(x: &str, goc: &str) -> Kq<Vec<QuanHe>> {
         let (dau, e, den) = d.tiep()?;
         match e {
             Event::Eof => return Ok(ds),
-            Event::Start(_) if !ds.is_empty() => return loi("file .rels lạ"),
+            Event::Start(e) if !ds.is_empty() || e.name().as_ref() == "Relationship" => return loi("file .rels lạ"),
             Event::Empty(e) if e.name().as_ref() == "Relationship" => {
                 let lay = |t: &str| Ok::<_, Loi>(xml::thuoc_tinh(&e, t)?.unwrap_or_default());
                 if lay("TargetMode")? == "External" {
@@ -56,7 +56,7 @@ pub struct Sheet {
     pub ten: String,
     pub phan: String,
     hien: bool,
-    la_sheet: bool, // worksheet (không phải chartsheet)
+    la_sheet: bool, // không phải chartsheet (openpyxl đọc mọi quan hệ khác là worksheet)
     doan: Range<usize>,
 }
 
@@ -79,6 +79,7 @@ pub struct So {
     ten: Vec<Ten>,
     view: Option<(Range<usize>, usize)>, // <workbookView> đầu tiên, activeTab
     calc: Option<Range<usize>>,
+    ns_quan_he: Vec<String>, // tiền tố khai báo NS_QUAN_HE ở <workbook>
 }
 
 fn rels_cua(phan: &str) -> (String, String) {
@@ -97,6 +98,7 @@ impl So {
         let (thu_muc, rels_ten) = rels_cua(&phan);
         let rels_x = g.doc(&rels_ten)?;
         let rels = quan_he(&rels_x, &thu_muc)?;
+        kiem_loai_phan(g, &phan, &rels)?;
         let mut s = So {
             x: String::new(),
             phan,
@@ -110,8 +112,13 @@ impl So {
             ten: Vec::new(),
             view: None,
             calc: None,
+            ns_quan_he: Vec::new(),
         };
         s.cat(&x)?;
+        // openpyxl bỏ qua sheet có phần không nằm trong gói
+        if s.sheets.iter().any(|t| !g.co(&t.phan)) {
+            return loi("workbook.xml: sheet trỏ tới phần không có trong gói");
+        }
         s.x = x;
         Ok(s)
     }
@@ -119,6 +126,7 @@ impl So {
     fn cat(&mut self, x: &str) -> Kq<()> {
         let mut d = xml::doc(x, 0);
         let mut sau = 0;
+        let mut cha = String::new(); // phần tử cấp 1 đang ở trong
         loop {
             let (dau, e, den) = d.tiep()?;
             let mo = matches!(e, Event::Start(_));
@@ -126,11 +134,19 @@ impl So {
                 Event::Eof => break,
                 Event::Start(e) | Event::Empty(e) => {
                     let ten = e.name().as_ref().to_string();
+                    if sau == 1 {
+                        cha.clone_from(&ten);
+                    }
+                    let trong = |t: &str| sau == 2 && cha == t;
                     match (sau, ten.as_str()) {
-                        (0, "workbook") if xml::thuoc_tinh(&e, "xmlns")?.as_deref() == Some(NS_SHEET) => {}
+                        (0, "workbook") if xml::thuoc_tinh(&e, "xmlns")?.as_deref() == Some(NS_SHEET) => {
+                            self.ns_quan_he = tien_to_quan_he(&e)?;
+                        }
                         (0, _) => return loi("workbook.xml: phần tử gốc lạ"),
-                        (2, "sheet") => {
-                            let id = xml::thuoc_tinh_cuoi(&e, "id")?.unwrap_or_default();
+                        // openpyxl đọc mọi phần tử con của <sheets> là một sheet
+                        (2, t) if trong("sheets") && t != "sheet" => return loi("workbook.xml: phần tử lạ trong <sheets>"),
+                        (2, "sheet") if trong("sheets") => {
+                            let id = id_quan_he(&e, &self.ns_quan_he)?;
                             let Some(q) = self.rels.iter().find(|q| q.id == id) else {
                                 return loi("workbook.xml: sheet không có phần trong gói");
                             };
@@ -140,14 +156,14 @@ impl So {
                                 ten: xml::thuoc_tinh(&e, "name")?.unwrap_or_default(),
                                 phan: q.dich.clone(),
                                 hien: xml::thuoc_tinh(&e, "state")?.is_none_or(|t| t == "visible"),
-                                la_sheet: q.la("worksheet"),
+                                la_sheet: !q.loai.contains("chartsheet"),
                                 doan: dau..den,
                             });
                             if mo {
                                 return loi("workbook.xml: <sheet> có phần con");
                             }
                         }
-                        (2, "definedName") => {
+                        (2, "definedName") if trong("definedNames") => {
                             let cuc_bo = xml::thuoc_tinh(&e, "localSheetId")?.and_then(|v| v.parse().ok());
                             let the_moi = cuc_bo.map(|i| (i, x[dau..den].to_string()));
                             self.ten.push(Ten {
@@ -156,7 +172,7 @@ impl So {
                                 the_moi,
                             });
                         }
-                        (2, "workbookView") if self.view.is_none() => {
+                        (2, "workbookView") if trong("bookViews") && self.view.is_none() => {
                             let i = xml::thuoc_tinh(&e, "activeTab")?.and_then(|v| v.parse().ok()).unwrap_or(0);
                             self.view = Some((dau..den, i));
                         }
@@ -174,7 +190,7 @@ impl So {
                     let ten = e.name().as_ref().to_string();
                     match (sau, ten.as_str()) {
                         (1, "sheets") => self.dong_sheets = dau,
-                        (2, "definedName") => {
+                        (2, "definedName") if cha == "definedNames" => {
                             if let Some(t) = self.ten.last_mut() {
                                 t.doan.end = den;
                             }
@@ -315,6 +331,78 @@ impl So {
 
 const NS_RELS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 const NS_LOAI: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
+
+/// Các tiền tố `xmlns:<t>` trỏ tới NS_QUAN_HE khai báo trên phần tử.
+fn tien_to_quan_he(e: &BytesStart<'_>) -> Kq<Vec<String>> {
+    let mut ds = Vec::new();
+    for a in e.attributes().with_checks(false) {
+        let a = a?;
+        if let Some(t) = a.key.as_ref().strip_prefix("xmlns:")
+            && a.value.as_ref() == NS_QUAN_HE
+        {
+            ds.push(t.to_string());
+        }
+    }
+    Ok(ds)
+}
+
+/// r:id của <sheet>: tiền tố phải là của NS_QUAN_HE (khai ở <workbook> hay ngay trên thẻ) như openpyxl đọc theo không gian tên.
+fn id_quan_he(e: &BytesStart<'_>, goc: &[String]) -> Kq<String> {
+    let cua_the = tien_to_quan_he(e)?;
+    for a in e.attributes().with_checks(false) {
+        let a = a?;
+        if let Some((t, "id")) = a.key.as_ref().split_once(':')
+            && t != "xmlns"
+            && (goc.iter().any(|g| g == t) || cua_the.iter().any(|g| g == t))
+        {
+            return Ok(a.value.into_owned());
+        }
+    }
+    loi("workbook.xml: sheet không có r:id")
+}
+
+const LOAI_SO: [&str; 4] = [
+    "application/vnd.ms-excel.template.macroEnabled.main+xml",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml",
+    "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+];
+const LOAI_CHUOI_CHUNG: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml";
+
+/// openpyxl tìm workbook và sharedStrings theo [Content_Types].xml, styles ở đúng xl/styles.xml; ở đây theo quan hệ: hai cách phải chỉ
+/// cùng một phần (workbook phải là .xlsx thường — openpyxl ghi lại .xlsm / .xltx thành .xlsx và bỏ macro).
+fn kiem_loai_phan(g: &mut Goi<'_>, phan: &str, rels: &[QuanHe]) -> Kq<()> {
+    let x = g.doc(LOAI_GOI)?;
+    let mut ds: Vec<(String, String)> = Vec::new();
+    let mut d = xml::doc(&x, 0);
+    loop {
+        match d.tiep()?.1 {
+            Event::Eof => break,
+            Event::Start(e) | Event::Empty(e) if e.name().as_ref() == "Override" => {
+                let lay = |t: &str| Ok::<_, Loi>(xml::thuoc_tinh(&e, t)?.unwrap_or_default());
+                ds.push((lay("PartName")?, lay("ContentType")?));
+            }
+            _ => {}
+        }
+    }
+    let tim = |loai: &str| {
+        ds.iter()
+            .find(|(_, l)| l == loai)
+            .map(|(p, _)| p.strip_prefix('/').unwrap_or(p).to_string())
+    };
+    let so = LOAI_SO.iter().find_map(|l| tim(l).map(|p| (p, *l)));
+    if so.as_ref().map(|(p, l)| (p.as_str(), *l)) != Some((phan, LOAI_SO[3])) {
+        return loi("[Content_Types].xml: workbook không như quan hệ");
+    }
+    let theo_rels = |loai: &str| rels.iter().find(|q| q.la(loai)).map(|q| q.dich.clone());
+    if tim(LOAI_CHUOI_CHUNG) != theo_rels("sharedStrings") {
+        return loi("[Content_Types].xml: sharedStrings không như quan hệ");
+    }
+    if theo_rels("styles").as_deref() != Some("xl/styles.xml") {
+        return loi("styles không ở xl/styles.xml");
+    }
+    Ok(())
+}
 
 /// Các phần tử đứng trước <calcPr> trong workbook.xml (thứ tự bắt buộc của CT_Workbook).
 fn truoc_calc(ten: &str) -> bool {
