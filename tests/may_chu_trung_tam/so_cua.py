@@ -70,7 +70,9 @@ def cac_tuyen(dia_ban, viec, ids=None):
     for i in ids['phien_ocr']:
         ds += [f'/api/v1/phien-ocr/{i}/{x}' for x in (
             'lich-su', 'lich-su?bang=ra_soat.xlsx', 'lich-su?ma_ho_so=m', 'lich-su?ma_dong=m%231&bang=ra_soat.xlsx', 'lich-su?truoc_id=999999999', 'lich-su?truoc_id=5',
-            'lich-su?truoc_id=x', 'o-da-sua', 'o-da-sua?bang=', 'o-da-sua?bang=ra_soat.xlsx', 'dong-da-xoa', 'dong-da-xoa?bang=ra_soat.xlsx', 'dong-da-xoa?bang=khac', 'bao-cao')]
+            'lich-su?truoc_id=x', 'o-da-sua', 'o-da-sua?bang=', 'o-da-sua?bang=ra_soat.xlsx', 'dong-da-xoa', 'dong-da-xoa?bang=ra_soat.xlsx', 'dong-da-xoa?bang=khac', 'bao-cao',
+            'ra-soat', 'ra-soat?bang=zz.xlsx', 'ra-soat?bang=kh%C3%B4ng', 'ra-soat?bang=ra_soat.xlsx&bang=zz.xlsx', 'ra-soat?bang=%00', 'so-nen',
+            'so-nen?bang=zz.xlsx')]
     ds += [f'/api/v1/don/{i}' for i in ids['don']] + [f'/api/v1/don-mo/{i}' for i in ids['don_mo']] + [f'/api/v1/so-theo-doi/{i}/ho-so' for i in ids['theo_doi']]
     ds += [f'/api/v1/dia-ban/{i}/lich-su?loai=don&ma=x&don_id={d}' for i in dia_ban[:1] for d in ids['don']]
     ds += [f'/api/v1/tiep-nhan/{i}{x}' for i in ids['tiep_nhan'] for x in ('', '/nguon-gt')] + [f'/api/v1/nhat-ky/{i}/chi-tiet' for i in ids['nhat_ky']]

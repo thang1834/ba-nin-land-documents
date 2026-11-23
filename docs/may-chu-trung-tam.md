@@ -1284,7 +1284,7 @@ Caddy ──▶ 127.0.0.1:8602 banin-may-chu ──┬─▶ PostgreSQL         
 
 Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nhat.sh`, `dang-chay`, tự kiểm không đổi, và Caddy (khối `reverse_proxy 127.0.0.1:8602 127.0.0.1:8600` + kiểm sức khỏe do `rust bat cua` ghi) tự gửi thẳng sang Python khi cửa chết.
 
-**Tuyến đã chuyển (54, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
+**Tuyến đã chuyển (56, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
 
 | Nhóm | Tuyến |
 |---|---|
@@ -1298,14 +1298,15 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 | Nhập đơn | `/dia-ban/{id}/don`, `/dia-ban/{id}/don/tim`, `/dia-ban/{id}/don/chua-ky`, `/don/{id}`, `/dia-ban/{id}/don-mo`, `/don-mo/{id}` |
 | Bản đồ (`ban_do.rs`) | `/dia-ban/{id}/ban-do/tong-quan`, `…/to`, `…/nhieu-to`, `…/can-quy-chu`, `…/tim-chu`, `…/thua`, `…/dien-thoai`, `…/dien-thoai/to` |
 | Tiến độ (`tien_do.rs`) | `/dia-ban/{id}/tien-do`, `/dia-ban/{id}/tien-do/theo-thoi-gian` (`ky=tuan` / `thang`; kỳ khác để Python trả 422), `/tien-do/tong-quan` |
+| Rà soát OCR (`ra_soat_dong.rs`) | `/phien-ocr/{id}/ra-soat` (bảng, gợi ý ô chọn, đã làm, bố cục form), `/phien-ocr/{id}/so-nen` |
 
 Trạng thái lạ (ngày không viết `yyyy-mm-dd`, ô lọc lạ, JSON không đúng khuôn…) thì nhường Python như trước.
 
-**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/phien-ocr/{id}/ra-soat`, `/so-nen`, `/ban-giao`, `/chia-gop`, trang ảnh), `/dia-ban/{id}/bao-cao-gom`, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, ai đang làm, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
+**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/ban-giao`; `/chia-gop` và ảnh trang cần kho tệp — tệp có thể phải tải từ Drive — và ZIP / xlsx / dựng ảnh), `/dia-ban/{id}/bao-cao-gom`, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
 
-**Tuyến ghi đã chuyển (13, mặc định vẫn Python — bật bằng dòng `rust <tuyến>` hay `rust ghi *` của file công tắc):** `POST /api/v1/quan-tri/nguoi-dung`, `PATCH /quan-tri/nguoi-dung/{id}`, `PUT` / `DELETE /quan-tri/nguoi-dung/{id}/quyen/{mã địa bàn}`, `POST /quan-tri/thiet-bi/{id}/thu-hoi`, `POST /dia-ban`, `PATCH /dia-ban/{id}`, `POST /dia-ban/{id}/thon`, `PATCH` / `DELETE /thon/{id}`, `POST /quan-tri-dia-ban/cat`, `POST /dang-xuat`, `POST /ma-ghep` (không có `goc`). Một giao dịch mỗi yêu cầu, cùng biến `banin.*` cho trigger nhật ký / lịch sử, cùng khóa lạc quan, `Idempotency-Key` (bảng `khoa_lap` dùng chung — hai bản xen kẽ vẫn đúng), cùng khóa tư vấn khi phát sự kiện; cách làm ở [rust/README.md](../rust/README.md) mục *Cửa máy chủ*. **Chế độ `so` không áp cho tuyến ghi**: dòng `so …` / `so *` để tuyến ghi ở Python, bản Rust không chạy kèm (chạy kèm là ghi hai lần). Ở lại Python: hai tuyến đăng nhập (đếm lần đăng nhập mỗi IP trong tiến trình Python), `POST /ma-ghep` có `goc` (mã QR), các tuyến ghi khác của trang Quản trị địa bàn (gọi `ui/core`).
+**Tuyến ghi đã chuyển (21, mặc định vẫn Python — bật bằng dòng `rust <tuyến>` hay `rust ghi *` của file công tắc):** `POST /api/v1/quan-tri/nguoi-dung`, `PATCH /quan-tri/nguoi-dung/{id}`, `PUT` / `DELETE /quan-tri/nguoi-dung/{id}/quyen/{mã địa bàn}`, `POST /quan-tri/thiet-bi/{id}/thu-hoi`, `POST /dia-ban`, `PATCH /dia-ban/{id}`, `POST /dia-ban/{id}/thon`, `PATCH` / `DELETE /thon/{id}`, `POST /quan-tri-dia-ban/cat`, `POST /dang-xuat`, `POST /ma-ghep` (không có `goc`); trang Rà soát OCR: `PATCH /ra-soat-dong/{id}`, `POST /ra-soat-dong/{id}/chep`, `DELETE /ra-soat-dong/{id}`, `PUT` / `DELETE /dia-ban/{id}/dang-lam`, `POST /ra-soat-dong/{id}/khoi-phuc`, `POST /phien-ocr/{id}/khoi-phuc-dong`, `POST /phien-ocr/{id}/khoi-phuc-luot` (quy tắc ô của `loi::ui_core::ra_soat`, hẹn ghi sổ nền vào bảng `viec`, 423 khi phiên đang Ép chạy lại — như bản Python). Một giao dịch mỗi yêu cầu, cùng biến `banin.*` cho trigger nhật ký / lịch sử, cùng khóa lạc quan, `Idempotency-Key` (bảng `khoa_lap` dùng chung — hai bản xen kẽ vẫn đúng), cùng khóa tư vấn khi phát sự kiện; cách làm ở [rust/README.md](../rust/README.md) mục *Cửa máy chủ*. **Chế độ `so` không áp cho tuyến ghi**: dòng `so …` / `so *` để tuyến ghi ở Python, bản Rust không chạy kèm (chạy kèm là ghi hai lần). Ở lại Python: hai tuyến đăng nhập (đếm lần đăng nhập mỗi IP trong tiến trình Python), `POST /ma-ghep` có `goc` (mã QR), các tuyến ghi khác của trang Quản trị địa bàn (gọi `ui/core`), chia / gộp bảng rà soát (`routers/ra_soat_chia_gop.py`: kho tệp, xlsx, ZIP).
 
-So tuyến ghi (`tests/may_chu_trung_tam/test_cua_rust_ghi.py`): CSDL thử chỉ có một nên chạy **lần lượt** — xóa bảng, đặt bộ đếm id về 1, gieo cùng dữ liệu, chạy cùng chuỗi 105 yêu cầu (đúng, 401 / 403 / 404 / 409 / 422 / 423, gửi lại cùng khóa, khóa khác thân, thân sai, 18 ca phải nhường Python) lần một thẳng vào Python, lần hai qua cửa — rồi so từng trả lời và ảnh chụp mọi bảng (giữ id; che giờ, `luot`, chuỗi băm ngẫu nhiên). Thêm: khóa gửi lại xen kẽ hai bản, hai lần gửi cùng lúc (test giữ khóa phát sự kiện để lần sau phải chờ ở ràng buộc duy nhất), chế độ `so` chỉ Python ghi, CSDL lỗi thì nhường.
+So tuyến ghi (`tests/may_chu_trung_tam/test_cua_rust_ghi.py`): CSDL thử chỉ có một nên chạy **lần lượt** — xóa bảng, đặt bộ đếm id về 1, gieo cùng dữ liệu, chạy cùng chuỗi 105 yêu cầu (đúng, 401 / 403 / 404 / 409 / 422 / 423, gửi lại cùng khóa, khóa khác thân, thân sai, 18 ca phải nhường Python) lần một thẳng vào Python, lần hai qua cửa — rồi so từng trả lời và ảnh chụp mọi bảng (giữ id; che giờ, `luot`, chuỗi băm ngẫu nhiên). Thêm: khóa gửi lại xen kẽ hai bản, hai lần gửi cùng lúc (test giữ khóa phát sự kiện để lần sau phải chờ ở ràng buộc duy nhất), chế độ `so` chỉ Python ghi, CSDL lỗi thì nhường. Trang Rà soát OCR so riêng ở `test_cua_rust_ra_soat.py` cùng cách: bảng giả có dòng máy đọc / thêm tay / dòng chờ #0 / dòng đơn ĐKĐĐ / bảng cũ thiếu cột, phiên đang Ép chạy lại, việc ghi sổ nền đã xong / đang chạy; chuỗi lưu (mọi lỗi 422 của form, 409 hai kiểu, 423), thêm chép, xóa (dòng máy đọc cuối, dòng chờ), ai đang làm, khôi phục (ô đã sửa tiếp, đồng ý, thêm lại dòng đã xóa, cả một lượt) rồi đọc lại bảng; hai lần thêm chép cùng hồ sơ cùng lúc (Python / cửa xen kẽ) không trùng `#tay<n>`. Ca kiểm chéo `test_cua_rust_ra_soat_kiem.py`: đầu vào lạ (chữ NFD, khóa form lạ, số lạ, trường thừa / null / sai kiểu), khóa gửi lại dùng sai, khôi phục khi Ép chạy lại và khi chưa có việc ghi sổ nền mở, so thân từng byte và cách chia lượt `lich_su` / `nhat_ky`; hai người lưu cùng dòng, lưu và xóa cùng dòng, thêm lại cùng dòng, chép và xóa cùng hồ sơ.
 
 **Đo 23/11/2026, máy dev (Windows, CSDL thử, dữ liệu giả, `examples/do_tai.rs`)** — mili giây, p50 / p95:
 
@@ -1354,6 +1355,18 @@ So tuyến ghi (`tests/may_chu_trung_tam/test_cua_rust_ghi.py`): CSDL thử ch�
 | `/tien-do/tong-quan` 40 người cùng lúc | 21.261 / 19.603 | 3.839 / 2.305 – 5.195 / 3.452, 0–2/40 lượt sang Python (trước: 15/40) |
 
 Bộ nhớ đỉnh của cửa khi 40 người cùng lúc ~450 MB (mỗi lượt giữ ~11 MB dữ liệu thô của xã cỡ thật trong lúc tính), Python ~430 MB. Lượt còn sang Python khi 40 người là chờ bể ngay trong phần đọc CSDL (~200 ms mỗi lượt × 8 lứa trên 5 kết nối) — đông hơn thế thì tăng `BANIN_CUA_SO_KET_NOI`.
+
+**Trang Rà soát OCR qua cửa** (23/11/2026, `tests/may_chu_trung_tam/do_ra_soat.py`: bảng giả 400 hồ sơ × 5 = 2.000 dòng đủ ô, danh sách đã làm 1.500 dòng, sổ theo dõi có nên mỗi lần lưu Đã kiểm hẹn ghi sổ nền; máy dev, mili giây; thân bảng trùng từng byte, không lượt nào nhường Python):
+
+| Mục | Python | bản Rust |
+|---|---|---|
+| Mở bảng (lần đầu / trung vị 10 lần sau) | 1.181 / 881 | 348 / 242 |
+| Lưu một dòng Đã kiểm (lần đầu / trung vị) | 104 / 45 | 53 / 10 |
+| 20 người cùng lưu, mỗi người một dòng (trung vị / lâu nhất, hai lượt) | 669 / 764 · 574 / 715 | 117 / 217 · 88 / 112 |
+| 20 tab cùng báo đang làm (trung vị / lâu nhất) | 238 / 372 | 75 / 80 |
+| 20 người cùng mở bảng (cả đợt / lâu nhất) | 20.266 / 18.901 | 2.965 / 1.136 |
+
+Bộ nhớ đỉnh: Python 225 MB, cửa 259 MB (20 lượt mở bảng cùng lúc, mỗi lượt dựng dòng của cả 2.000 dòng). Cửa đọc CSDL xong thì trả kết nối về bể rồi mới tính bảng, như trang Tiến độ.
 
 **Bật trên máy Oracle (sau này)** — làm ngoài giờ, mỗi bước quay lại được:
 
