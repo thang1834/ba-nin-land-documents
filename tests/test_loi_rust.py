@@ -88,6 +88,13 @@ def test_kieu_tra_ve_va_nhuong(m):
         m.tdp_tu_ten_file('a/b.xlsx')
     with pytest.raises(ValueError, match='không hợp lệ'):
         m.doc_day_to('5-3')
+    # bản Python ném TypeError / AttributeError với None: bản Rust nhường chứ không trả '' (kiểm chéo 23/11/2026)
+    for ten in ('strip_accents', 'fold', 'ten_thu_muc_ho_so'):
+        with pytest.raises(TypeError):
+            getattr(m, ten)(None)
+    with pytest.raises(TypeError):
+        m.tcvn3_sang_unicode(None, 'tcvn3')
+    assert m.tcvn3_sang_unicode(None) is None and m.tcvn3_sang_unicode(None, 'unicode') is None
     # iterator không bị đọc dở rồi mới nhường
     with pytest.raises(TypeError):
         m.dung_da_giac(iter([]))
@@ -111,6 +118,12 @@ def test_doc_giay_to_nhu_ban_python(m):
     assert kq['thua'][0]['muc_dich_ds'][0] is kq['muc_dich'][0] and kq['thua'][0]['dien_tich']['value'] == 350.0
     the = extract.PageRead(file='b.pdf', page=1, status='ok', text='CĂN CƯỚC CÔNG DÂN\nSố: 012345678901\nHọ và tên:\nNGUYỄN VĂN A')
     the.words, the.offsets = [extract.Word('', 90.0, 1, 2, 3, 4, 0)], [(0, len(the.text), 0)]
+    assert repr(m.parse_gt_page(the)) == repr(C.lay_ham('parse_gt_page')(the))
+    # độ tin cậy số nguyên (≥ 0): sum() của Python cộng khác số thực → nhường; -1 (không đọc được) không vào tổng nên vẫn nhận
+    the.words = [extract.Word('', 90, 1, 2, 3, 4, 0)]
+    with pytest.raises(m.KhongChac):
+        m.parse_gt_page(the)
+    the.words = [extract.Word('', -1, 1, 2, 3, 4, 0)]
     assert repr(m.parse_gt_page(the)) == repr(C.lay_ham('parse_gt_page')(the))
     the.image = 'b.png'
     with pytest.raises(m.KhongChac):
