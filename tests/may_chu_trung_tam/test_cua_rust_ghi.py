@@ -7,7 +7,9 @@ lời (mã, header, JSON; giờ và chuỗi ngẫu nhiên thay bằng dấu) và
 (mong = 'python'). Thêm: Idempotency-Key xen kẽ Python / Rust, hai lần gửi cùng lúc, chế độ `so` không chạy lệnh ghi hai lần.
 Bỏ qua khi chưa dựng nhị phân banin-may-chu hay đang chạy ở chế độ HTTP thật."""
 
+import json
 import re
+import socket
 import threading
 import time
 from pathlib import Path
@@ -298,7 +300,11 @@ def _so_tra_loi(a, b, bo):
         x, y = a.json(), b.json()
     except ValueError:
         return lech + (['thân'] if a.content != b.content else [])
-    return lech + so_cua.cho_lech(_chuan(x, bo), _chuan(y, bo))
+    lech += so_cua.cho_lech(_chuan(x, bo), _chuan(y, bo))
+    # app đọc thứ tự khóa (thôn cũ, câu lỗi…): cùng nội dung mà khác thứ tự cũng là lệch
+    if not lech and json.dumps(_chuan(x, bo)) != json.dumps(_chuan(y, bo)):
+        lech.append('thứ tự khóa')
+    return lech
 
 
 # ------------------------------------------------------------------------------------------------------------ ảnh chụp bảng
@@ -538,3 +544,154 @@ def test_dong_thiet_bi_dang_bi_giu_thi_xac_thuc_khong_cho(may):
         finally:
             gd.rollback()
     assert _dem(may, f"SELECT extract(epoch FROM now() - dung_cuoi_luc) > 600 FROM thiet_bi WHERE id = {tb}")
+
+
+# ------------------------------------------------------------------------------------------------------------ kiểm chéo (PR #656)
+CUA_BAN = ("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'banin-may-chu' AND datname = current_database() "
+           "AND state IN ('idle in transaction', 'idle in transaction (aborted)')")
+CUA_GIU_KHOA = ("SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE a.application_name = 'banin-may-chu' "
+                "AND a.datname = current_database() AND l.locktype IN ('advisory', 'tuple', 'transactionid')")
+
+
+def _cho_cua_sach(m, han=10):
+    """Mọi kết nối của cửa đã trả về bể sạch: không giao dịch nào còn mở, không giữ khóa tư vấn / khóa dòng."""
+    het = time.monotonic() + han
+    while _dem(m, CUA_BAN) or _dem(m, CUA_GIU_KHOA):
+        assert time.monotonic() < het, 'kết nối của cửa còn giữ giao dịch / khóa'
+        time.sleep(0.05)
+
+
+@pytest.mark.parametrize('loai', ['application/a/b+json', 'application/json/x'])
+def test_content_type_hai_gach_nhu_fastapi(may, loai):
+    """FastAPI (email.message) coi Content-Type có hai dấu '/' là text/plain: thân không đọc thành JSON → 422, không ghi. Bản Rust không được
+    đọc thân đó như JSON rồi ghi."""
+    c = _gieo(may)
+    ra = []
+    for kh in (may.py, may.rs):
+        r = kh.post(f'/api/v1/dia-ban/{c["db0"]}/thon', headers={**c['h']['nv'], 'Content-Type': loai},
+                    content=json.dumps({'ten': 'Hai Gạch'}).encode())
+        ra.append((r.status_code, r.json()))
+    assert ra[0] == ra[1] and ra[0][0] == 422, ra
+    assert _dem(may, "SELECT count(*) FROM thon WHERE ten = 'Hai Gạch'") == 0
+
+
+def test_khoa_lap_qua_48_gio_thi_lam_lai(may):
+    """Khóa gửi lại giữ 48 giờ (dong_bo.GIU_KHOA_LAP): chỗ giữ cũ hơn bị dọn rồi làm như lần đầu; trong hạn mà khác thân → 422."""
+    c = _gieo(may)
+    nv = c['id_nv']
+    for kh, ten in ((may.py, 'Hạn P'), (may.rs, 'Hạn R')):
+        with may.engine.begin() as kn:
+            kn.execute(text("DELETE FROM khoa_lap"))
+            kn.execute(text("INSERT INTO khoa_lap (nguoi_dung_id, khoa, bam_than, ma_http, tao_luc) VALUES "
+                            "(:n, 'k-cu', 'khac', 201, now() - interval '49 hours'), (:n, 'k-moi', 'khac', 201, now() - interval '47 hours')"),
+                       {'n': nv})
+        cu = _thon(may, c, ten, 'k-cu', kh)
+        moi = _thon(may, c, ten + ' 2', 'k-moi', kh)
+        assert (cu.status_code, moi.status_code, moi.json()['ma']) == (201, 422, 'khoa_lap_khac'), (kh, cu.text, moi.text)
+        assert ('x-banin-cua' in cu.headers) == (kh is may.rs)
+        assert _dem(may, "SELECT count(*) FROM khoa_lap WHERE khoa = 'k-cu' AND ma_http = 201 AND bam_than <> 'khac'") == 1
+    _cho_cua_sach(may)
+
+
+def test_python_va_rust_cung_cho_mot_khoa_su_kien(may):
+    """dong_bo.phat: Python và cửa giữ CÙNG khóa tư vấn tới commit — hai giao dịch phát sự kiện xếp hàng, id sự kiện theo thứ tự commit."""
+    c = _gieo(may)
+    cho_khoa = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+    kq = {}
+    with may.engine.connect().execution_options(isolation_level='AUTOCOMMIT') as giu:
+        giu.execute(text('SELECT pg_advisory_lock(:k)'), {'k': KHOA_SU_KIEN})
+        luong = [threading.Thread(target=lambda i=i, kh=kh, ten=ten: kq.__setitem__(i, kh.post(
+            f'/api/v1/dia-ban/{c["db0"]}/thon', headers=c['h']['nv'], json={'ten': ten})))
+            for i, (kh, ten) in enumerate(((may.py, 'Sự Kiện P'), (may.rs, 'Sự Kiện R')))]
+        try:
+            luong[0].start()
+            _cho(may, cho_khoa, 1)
+            luong[1].start()
+            _cho(may, cho_khoa, 2)                                  # cửa đứng chờ đúng khóa Python đang chờ
+        finally:
+            giu.execute(text('SELECT pg_advisory_unlock(:k)'), {'k': KHOA_SU_KIEN})
+        for t in luong:
+            t.join(30)
+    assert (kq[0].status_code, kq[1].status_code) == (201, 201)
+    assert ('x-banin-cua' in kq[0].headers, kq[1].headers.get('x-banin-cua')) == (False, 'rust')
+    with may.engine.connect() as kn:
+        ten = kn.execute(text("SELECT du_lieu ->> 'ten' FROM su_kien WHERE doi_tuong = 'thon' ORDER BY id")).scalars().all()
+    assert ten == ['Sự Kiện P', 'Sự Kiện R']
+    _cho_cua_sach(may)
+
+
+def test_khach_ngat_giua_chung_khong_ghi_nua_voi(may):
+    """Khách ngắt kết nối khi lệnh ghi của cửa đang chờ khóa dòng: hoặc không ghi gì, hoặc ghi trọn một lần (thôn + nhật ký + sự kiện cùng
+    nhau) — không nửa vời; kết nối của cửa trả về bể sạch, yêu cầu sau vẫn chạy."""
+    c = _gieo(may)
+    id_ = _dem(may, "SELECT id FROM thon WHERE ten = 'Alpha'")
+    cua_cho = "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'banin-may-chu' AND wait_event_type = 'Lock'"
+    than = json.dumps({'phien_ban': 1, 'thu_tu': 7}).encode()
+    host, cong = may.cua.goc.removeprefix('http://').split(':')
+    with may.engine.connect() as giu:
+        gd = giu.begin()
+        giu.execute(text('SELECT id FROM thon WHERE id = :i FOR UPDATE'), {'i': id_})
+        try:
+            s = socket.create_connection((host, int(cong)), timeout=10)
+            s.sendall(f'PATCH /api/v1/thon/{id_} HTTP/1.1\r\nHost: so-cua.test\r\nAuthorization: {c["h"]["nv"]["Authorization"]}\r\n'
+                      f'Content-Type: application/json\r\nContent-Length: {len(than)}\r\n\r\n'.encode() + than)
+            _cho(may, cua_cho, 1)
+            s.close()
+            time.sleep(1)
+        finally:
+            gd.rollback()
+    time.sleep(1)
+    _cho_cua_sach(may)
+    pb, sk, nk = (_dem(may, f'SELECT phien_ban FROM thon WHERE id = {id_}'),
+                  _dem(may, "SELECT count(*) FROM su_kien WHERE doi_tuong = 'thon'"),
+                  _dem(may, "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'thon'"))
+    assert (pb, sk, nk) in ((1, 0, 0), (2, 1, 1)), (pb, sk, nk)
+    r = may.rs.patch(f'/api/v1/thon/{id_}', headers=c['h']['nv'], json={'phien_ban': pb, 'thu_tu': 8})
+    assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust' and r.json()['thu_tu'] == 8
+
+
+def test_ket_noi_cua_sach_sau_chuoi_yeu_cau(may):
+    """Sau đủ loại kết thúc (201, 409 rollback, 422, 404, nhường Python, gửi lại): không kết nối nào của cửa còn giao dịch mở / giữ khóa."""
+    c = _gieo(may)
+    h = c['h']['nv']
+    duong = f'/api/v1/dia-ban/{c["db0"]}/thon'
+    for kw in ({'json': {'ten': 'S1'}}, {'json': {'ten': 'S1'}}, {'json': {'ten': ''}}, {'json': {'ten': 'S2', 'thu_tu': '1'}},
+               {'json': {'ten': 'S3'}, 'headers': {**h, 'Idempotency-Key': 'k-s'}}, {'json': {'ten': 'S3'}, 'headers': {**h, 'Idempotency-Key': 'k-s'}}):
+        may.rs.post(duong, **({'headers': h} | kw))
+    id_ = _dem(may, "SELECT id FROM thon WHERE ten = 'Alpha'")
+    assert may.rs.patch(f'/api/v1/thon/{id_}', headers=h, json={'phien_ban': 99}).status_code == 409
+    assert may.rs.patch('/api/v1/thon/999999', headers=h, json={'phien_ban': 1}).status_code == 404
+    _cho_cua_sach(may)
+
+
+@pytest.mark.parametrize('dau, sau', [('rs', 'py'), ('py', 'rs')])
+def test_hai_nguoi_sua_cung_ban_mot_thang_mot_409(may, dau, sau):
+    """Khóa lạc quan khi Python và cửa cùng sửa một thôn từ cùng phien_ban: đúng một lần ghi (200), lần kia 409 kèm `hien_tai` = bản vừa ghi."""
+    c = _gieo(may)
+    id_ = _dem(may, "SELECT id FROM thon WHERE ten = 'Alpha'")
+    cho = "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+    kq = {}
+    with may.engine.connect() as giu:
+        gd = giu.begin()
+        giu.execute(text('SELECT id FROM thon WHERE id = :i FOR UPDATE'), {'i': id_})
+        luong = [threading.Thread(target=lambda i=i, kh=kh: kq.__setitem__(i, kh.patch(
+            f'/api/v1/thon/{id_}', headers=c['h']['nv'], json={'phien_ban': 1, 'thu_tu': 10 + i})))
+            for i, kh in enumerate((getattr(may, dau), getattr(may, sau)))]
+        try:
+            luong[0].start()
+            _cho(may, cho, 1)
+            luong[1].start()
+            _cho(may, cho, 2)
+        finally:
+            gd.rollback()
+        for t in luong:
+            t.join(30)
+    ma = sorted((kq[0].status_code, kq[1].status_code))
+    assert ma == [200, 409], ma
+    thang, thua = (kq[0], kq[1]) if kq[0].status_code == 200 else (kq[1], kq[0])
+    assert thua.json()['ma'] == 'du_lieu_doi' and thua.json()['hien_tai'] == thang.json()
+    assert list(thua.json()['hien_tai']['thon_cu']) == ['Zulu', 'A']
+    assert _dem(may, f'SELECT phien_ban FROM thon WHERE id = {id_}') == 2
+    assert _dem(may, "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'thon'") == 1
+    assert _dem(may, "SELECT count(*) FROM su_kien WHERE doi_tuong = 'thon'") == 1
+    _cho_cua_sach(may)

@@ -170,4 +170,13 @@ mod test {
         cho();
         assert_eq!(xem(), [Python, Python, Python]);
     }
+
+    #[test]
+    fn file_hong_thi_moi_tuyen_ghi_ve_python() {
+        let tep = std::env::temp_dir().join(format!("banin_cong_tac_hong_{}.txt", std::process::id()));
+        std::fs::write(&tep, b"rust ghi *\n\xff\xfe").unwrap();
+        let c = CongTac::moi(Some(tep.clone()), "rust ghi *".into(), CO_GHI.to_vec());
+        assert_eq!((0..4).map(|i| c.che_do(i)).collect::<Vec<_>>(), [Python; 4]);
+        std::fs::remove_file(&tep).unwrap();
+    }
 }
