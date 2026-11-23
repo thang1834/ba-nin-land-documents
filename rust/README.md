@@ -8,11 +8,12 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 | `crates/xlsx` | Đọc / sửa / tạo file xlsx cho mọi bước Excel (mục *Thư viện xlsx*) | openpyxl, `scripts/excel_io.py` |
 | `crates/buoc_1` | Phần tính của Bước 1: tiêu đề hai dòng, gộp / loại trùng, lọc thu hồi / UBND / đã xử lý, phân loại, các sheet PHAN_LOAI_DAT (ô, kiểu, gộp, độ rộng, danh sách chọn), tách theo thôn / thôn cũ; câu in, mã thoát, phan_loai.json. Không đọc ghi file (mục *Bước 1*) | `scripts/1_process_land_data.py` |
 | `crates/bao_cao_5` | Báo cáo Bước 5: cổng kiểm mẫu, điền BIEU 01 / "Chưa đạt chuẩn" / DoiChieu, kiểm bản tính lại (mục *Báo cáo Bước 5*) | `scripts/ocr/excel_report.py` |
+| `crates/so_sach` | Sổ sách xlsx: bảng rà soát (đọc, tạo, sửa ô, thêm dòng tay, xóa dòng, nối dòng Bước 4), sổ bàn giao (ghi), nhật ký quy chủ và áp vào PHAN_LOAI_DAT.xlsx, chia bảng rà soát thành ZIP (mục *Sổ sách xlsx*) | `scripts/ocr/review.py`, `scripts/ban_giao.py`, `scripts/quy_chu.py`, `ui/core/chia_gop_ra_soat.py` |
 | `crates/docx` | Sửa thẳng file Word: gói zip, cây XML, đoạn / run / bảng / ảnh / section, cùng kết quả với các hàm python-docx mà dự án dùng (mục *File Word*) | python-docx |
 | `crates/don` | Đơn ĐKĐĐ, Thông báo kết quả, gộp, HTML xem trước, sổ số thông báo | `scripts/don_word.py`, `scripts/thong_bao_kq.py`, `ui/core/don_dang_ky.py` |
+| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/bao_cao_5`, `crates/so_sach`, `crates/don` | `scripts/loi_rust.py`, `scripts/loi_rust_tep.py` chọn bản |
 | `crates/cau_hinh` | Cây dữ liệu và cấu hình địa bàn (`CauHinh` là tham số, không có biến toàn cục): đường dẫn, địa bàn đang chọn, `dia_ban.json` / `thon.json` / `bo_ban_do.json`, phiên, JSON kiểu Python trùng byte, đã làm, sổ bàn giao (đọc), tình trạng, tên file hồ sơ quét (mục *Cấu hình và lệnh*) | `scripts/config.py`, `da_lam.py`, `ban_giao.py`, `tinh_trang.py`, phần tên file của `ocr/ingest.py`, `excel_io.load_values` |
 | `crates/banin` | Lệnh `banin buoc-0`, `banin tinh-trang`: cùng tham số, nhật ký, mã thoát với script; mặc định tắt | `scripts/0_kiem_tra.py`, `scripts/tinh_trang.py`; `scripts/lenh_rust.py` chọn bản |
-| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/bao_cao_5`, `crates/don` | `scripts/loi_rust.py`, `scripts/loi_rust_tep.py` chọn bản |
 | `crates/may_chu` | Cửa `banin-may-chu` trước máy chủ trung tâm: tuyến đã chuyển thì Rust trả lời, còn lại chuyển tiếp sang Python (GĐ4, **chưa bật**; mục *Cửa máy chủ*) | `trung_tam/` |
 | `crates/phu_phan_loai` | Lệnh `banin-phu-phan-loai <vào.xlsx> <quy_chu.json> <ra.xlsx>`: phủ quy chủ / hồ sơ lên danh sách phân loại ([docs/may-chu-trung-tam.md](../docs/may-chu-trung-tam.md) mục 5n) | `trung_tam/phan_loai_phu.py` |
 
@@ -37,7 +38,7 @@ cargo build --release
 cargo build --release -p banin_loi_py
 ```
 
-`cargo build` trần không dựng `crates/py` (`default-members`): cdylib không dựng được cho musl tĩnh. CI chạy lại cả bốn và dựng hai nền dưới mỗi khi PR đổi `rust/**` (`.github/workflows/rust.yml`).
+`cargo build` trần không dựng `crates/py` (`default-members`): cdylib không dựng được cho musl tĩnh. CI chạy lại cả bốn và dựng hai nền dưới mỗi khi PR đổi `rust/**` (`.github/workflows/rust.yml`, trên máy chạy riêng Windows — [docs/bao-tri.md](../docs/bao-tri.md) mục 3b).
 
 **Máy Oracle (Ubuntu 24.04 ARM64)** — dựng ngay trên Windows / Linux x64, không cần trình liên kết ngoài (`.cargo/config.toml` dùng `rust-lld` đi kèm Rust; musl tĩnh nên chạy được trên mọi Linux ARM64):
 
@@ -46,7 +47,9 @@ rustup target add aarch64-unknown-linux-musl
 cargo build --release --locked --target aarch64-unknown-linux-musl
 ```
 
-File ra ở `<CARGO_TARGET_DIR>/aarch64-unknown-linux-musl/release/`: `banin`, `banin-phu-phan-loai`, `banin-may-chu`. Đưa lên máy chủ (hiện chỉ `banin-phu-phan-loai`): `dua_len.py … --rust <file đó>` (docs/may-chu-trung-tam.md mục 9).
+File ra ở `<CARGO_TARGET_DIR>/aarch64-unknown-linux-musl/release/`: `banin`, `banin-phu-phan-loai`, `banin-may-chu`.
+
+**Đưa lên máy chủ:** không dùng file dựng ở máy quản trị nữa — bấm *Run workflow* của `rust.yml` trên `main` (từ 23/11/2026 job này chỉ chạy khi bấm tay vì máy `ubuntu-24.04-arm` của GitHub tính phí với kho riêng tư — kiểm thường chạy trên máy chạy riêng), job *module Python ARM64, bộ Oracle* dựng cả bộ: ba nhị phân musl trên, `libbanin_loi.so`, `crates/loi/ca/` (để máy chủ chạy lại `ca.py so`), `NGUON` (commit, mã cây `rust/`), `SHA256SUMS`; chạy thử ngay trên máy đó và để ở Artifacts 90 ngày tên `banin-rust-oracle-<12 ký tự đầu git rev-parse HEAD:rust>`. `dua_len.py … --rust-ci` tải đúng bộ của cây `rust/` đang đưa lên, kiểm rồi gửi kèm; máy chủ cài vào `/opt/banin/rust/<bản>/` ở trạng thái tắt, bật / tắt / lùi từng phần bằng `sudo banin-van-hanh rust …` ([docs/quan-tri-may-chu.md](../docs/quan-tri-may-chu.md) mục 7). Thêm tệp vào bộ: sửa bước *gói và chạy thử bộ Oracle* của `rust.yml`, `BO_RUST` (`dua_len.py`) và `NHI_PHAN` (`van_hanh.py`) cùng lần — `tests/may_chu_trung_tam/test_trien_khai_rust.py` báo khi lệch. Cách cũ `dua_len.py … --rust <banin-phu-phan-loai>` (một file dựng ở máy quản trị) vẫn chạy.
 
 ## So với bản Python
 
@@ -90,7 +93,7 @@ Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần
 
 Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python. Hàm `ui/core` đã nối: `ra_soat.muc_canh_bao`, `dong_json`, `vi_tri_o`, `loc_thong_tin.loc`, `ban_do.tim_theo_chu` (đo trên dữ liệu thật Cẩm Lý 23/11/2026, kể cả đổi kiểu: nhanh 10,5 / 6,1 / 6,8 / 3,6 / 3,3 lần); hàm theo từng ô (`check_rules`, `khoa_tim`, `gia_tri_widget`) và `sap_xep` qua module chậm hơn nên chưa nối.
 
-**Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64` của `rust.yml` dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi để file ở mục Artifacts. Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
+**Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64, bộ Oracle` của `rust.yml` (chỉ khi bấm *Run workflow* trên main — máy này tính phí) dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi đưa vào bộ Oracle (mục *Dựng và kiểm*); trên máy chủ bật bằng `sudo banin-van-hanh rust bat loi|don [so|1]` (đặt `BANIN_LOI_RUST` / `BANIN_DON_RUST` trong `/etc/banin/rust.env`, `BANIN_LOI_RUST_TEP` trỏ sẵn `/opt/banin/rust/hien_tai/libbanin_loi.so`). Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
 
 ## Thư viện xlsx: `crates/xlsx`
 
@@ -131,11 +134,28 @@ python -X utf8 rust/crates/buoc_1/ca/so_ngau_nhien.py --so 3000 --hat 1
 
 `tests/test_bao_cao_5_rust.py` so hai bản trên dữ liệu giả với mẫu trắng và mẫu khó. Đo 23/11/2026, mẫu trắng kèm 10 % dòng chưa đạt: 500 dòng 1,65 → 0,07 giây, 3.000 dòng 8,3 → 0,42 giây.
 
+## Sổ sách xlsx: `crates/so_sach`
+
+Trên `crates/xlsx`, cùng kết quả từng ô và cùng câu lỗi với bản Python (bảng hỏng → SystemExit, ID không có → KeyError, file đang mở trong Excel → PermissionError, bảng đổi giữa chừng → BangDaDoi). Khóa trong tiến trình (`_KHOA_GHI`, `_KHOA_NK`, `_KHOA_FILE`), kiểm giờ sửa của trang Rà soát và luồng ghi nền quy chủ vẫn ở bản Python; bản Rust làm phần thân bên trong khóa.
+
+| Module | Hàm | Bản Python | Nối công tắc |
+|---|---|---|---|
+| `ra_soat` | `doc`, `cac_id`, `tao`, `sua` / `cap_nhat`, `xoa_dong` / `xoa`, `noi` | `read_review`, `cac_id_review`, `write_review`, `_ghi_review` / `update_review`, `_xoa_dong` / `xoa_dong_review`, `_noi` / `noi_review` | có (`doc_ra_soat`, `cac_id_ra_soat`, `tao_ra_soat`, `sua_ra_soat`, `xoa_dong_ra_soat`, `noi_ra_soat`) |
+| `quy_chu` | `doc_nhat_ky`, `ghi_nhat_ky`, `moi_nhat`, `ngoai_danh_sach`, `ap_file` | cùng tên; `_ghi_nk`, `_ap_file` là thân của `ghi_nhat_ky`, `ap_dung` | `ghi_nhat_ky_quy_chu`, `ap_quy_chu` |
+| `chia` | `loc_bang`, `doc_dau_chia`, `chia_phien`, `ghi_gop` (phần ghi của `ap_dung`, nhận kết quả so ba chiều) | `chia_gop_ra_soat` | `loc_bang_ra_soat` |
+| `ban_giao` | `noi_dung`, `ghi`, `ghi_bao_cao`, `bo_bao_cao` | `ban_giao.py` (đọc ở `cau_hinh::ban_giao`) | không (sổ nhỏ) |
+
+Chỉ nối công tắc ở chỗ chậm (đo trên bảng rà soát thật lớn nhất, nhật ký và PHAN_LOAI_DAT thật, máy đang bận): xem bảng đo trong `docs/cac-buoc.md` mục *Bảng rà soát, nhật ký quy chủ bản Rust*. Phần không nối (`doc_nhat_ky` 0,2 s, sổ bàn giao, `doc_dau_chia`) để sẵn cho lệnh `banin`.
+
+Công tắc là `BANIN_LOI_RUST` ở trên; hàm ghi dùng `loi_rust.chon_sua`: chế độ `so` chép file trước, bản Python ghi thật, bản Rust chạy trên bản chép (cùng tên file và thư mục cha) ra file tạm, so kết quả trả về, có / không ghi, và từng ô; bản Rust ném lỗi khi bản Python chạy được cũng tính là lệch, không chuẩn bị được bản chép / thư mục tạm thì chỉ chạy bản Python. Bản Rust nhường bản Python (KhongChac) khi: đuôi file openpyxl không nhận, sổ hỏng kiểu khác "không phải zip" / "thiếu [Content_Types].xml", ô công thức mảng, giá trị không ghi được vào ô (ký tự điều khiển ở chỗ không `sach`, số không hữu hạn, danh sách), dời dòng có vùng gộp / ghi chú / liên kết, giờ ghi nhật ký dạng lạ (tuần ISO, múi giờ, giờ viết liền), lỗi file khác FileNotFound / Permission / FileExists / IsADirectory.
+
+`tests/test_so_sach_rust.py` so hai bản trên dữ liệu giả (bảng sạch và bảng "đã qua tay Excel": công thức, NFD, ô vàng, số ở cột chữ, ID trùng, dòng không ID).
+
 ## Cấu hình và lệnh: `crates/cau_hinh`, `crates/banin`
 
-`CauHinh::nap()` làm việc của lúc nạp `config.py`: gốc dự án (biến `BANIN_GOC`, không có thì thư mục gần nhất chứa `data/templates` tính từ thư mục đang chạy rồi từ file chạy), `.secrets/khoa_api.env`, `GTDD_DATA_ROOT`, địa bàn theo `GTDD_DIA_BAN` / `data/cau_hinh.json`; mỗi lệnh gọi `ap_dung_dia_ban` như script. Lỗi (`Loi`) mang loại ngoại lệ và đúng câu của bản Python. Ghi JSON qua file tạm rồi thay thế, cùng byte với `config.ghi_json` (trên Windows xuống dòng CRLF như `write_text`). Chưa có: khóa trong tiến trình quanh lượt đọc-sửa-ghi (`khoa_json`), ghi sổ bàn giao xlsx, các hằng của OCR / máy chủ / bản đồ chưa bước nào cần.
+`CauHinh::nap()` làm việc của lúc nạp `config.py`: gốc dự án (biến `BANIN_GOC`, không có thì thư mục gần nhất chứa `data/templates` tính từ thư mục đang chạy rồi từ file chạy), `.secrets/khoa_api.env`, `GTDD_DATA_ROOT`, địa bàn theo `GTDD_DIA_BAN` / `data/cau_hinh.json`; mỗi lệnh gọi `ap_dung_dia_ban` như script. Lỗi (`Loi`) mang loại ngoại lệ và đúng câu của bản Python. Ghi JSON qua file tạm rồi thay thế, cùng byte với `config.ghi_json` (trên Windows xuống dòng CRLF như `write_text`). Chưa có: khóa trong tiến trình quanh lượt đọc-sửa-ghi (`khoa_json`), các hằng của OCR / máy chủ / bản đồ chưa bước nào cần.
 
-Đọc xlsx qua trait `bang_tinh::So` (tạm dùng calamine, đổi sang crate xlsx của dự án thì viết lại `bang_tinh::mo`). LibreOffice là tiến trình ngoài như bản Python; hồ sơ riêng tên `r<pid>` vì bản Python dọn `p<pid>` của tiến trình không phải python. PDF đọc bằng lopdf: file tốt, rỗng, cụt (thiếu %%EOF / startxref), có mật khẩu kết luận và câu như pypdf; số trang đếm theo cây trang như pypdf (không tin /Count); hỏng kiểu khác thì câu trong ngoặc khác và có file một bên sửa được mà bên kia không (đo trên PDF giả hỏng ngẫu nhiên). Khác đã biết: thư mục là junction (Windows) trong cây hồ sơ quét thì bản Python đi vào, bản Rust bỏ qua như liên kết; gói xlsx dạng Strict OOXML / có tiền tố namespace thì calamine đọc được còn openpyxl không; dòng cảnh báo pypdf / openpyxl in ra stderr chỉ có ở bản Python.
+Đọc xlsx qua trait `bang_tinh::So` trên crate `xlsx` (`bang_tinh::mo_so` mở sổ, lỗi "không phải zip" / thiếu phần như openpyxl). LibreOffice là tiến trình ngoài như bản Python; hồ sơ riêng tên `r<pid>` vì bản Python dọn `p<pid>` của tiến trình không phải python. PDF đọc bằng lopdf: file tốt, rỗng, cụt (thiếu %%EOF / startxref), có mật khẩu kết luận và câu như pypdf; số trang đếm theo cây trang như pypdf (không tin /Count); hỏng kiểu khác thì câu trong ngoặc khác và có file một bên sửa được mà bên kia không (đo trên PDF giả hỏng ngẫu nhiên). Khác đã biết: thư mục là junction (Windows) trong cây hồ sơ quét thì bản Python đi vào, bản Rust bỏ qua như liên kết; dòng cảnh báo pypdf / openpyxl in ra stderr chỉ có ở bản Python.
 
 Thêm một bước: viết module trong `crates/banin/src`, thêm dòng vào `BANG` (`main.rs`) và `LENH` (`scripts/lenh_rust.py`) — test báo thiếu nếu quên một bên. Tham số khai bằng `tham_so::mot`, đọc đúng kiểu argparse (viết tắt, `--a=b`, lặp lấy lần cuối, nhóm loại trừ, câu lỗi, mã 2).
 
@@ -163,6 +183,8 @@ Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các t
 banin-may-chu [--dia-chi 127.0.0.1] [--cong 8600] [--python http://127.0.0.1:8601]
 ```
 
+Trên máy chủ thật: đơn vị `banin-cua.service` (`trung_tam/trien_khai/`) chạy `--cong 8602 --python http://127.0.0.1:8600`, cài sẵn nhưng chỉ chạy sau `sudo banin-van-hanh rust bat cua` — lệnh này mới trỏ Caddy vào, Caddy tự về Python khi cửa chết ([docs/quan-tri-may-chu.md](../docs/quan-tri-may-chu.md) mục 7).
+
 Cấu hình lấy từ các biến `TRUNG_TAM_*` như bản Python (biến môi trường, rồi `.secrets/trung_tam.env` của thư mục đang chạy). Biến riêng:
 
 | Biến | Nghĩa |
@@ -182,6 +204,7 @@ Cấu hình lấy từ các biến `TRUNG_TAM_*` như bản Python (biến môi 
 - Bảng hằng của bản Python (tên việc, tên cột, câu) nằm ở `src/bang_py.rs`, sinh bằng `python -X utf8 rust/crates/may_chu/bang_py.py`; test báo khi bảng ở Python đổi. JSONB cần đọc theo quy tắc Python thì qua `src/json_py.rs` (giữ thứ tự khóa và chữ của số: `1` khác `1.0`).
 - Truy vấn dùng `sqlx::query` không macro: macro cần CSDL lúc biên dịch hoặc thư mục `.sqlx` phải dựng lại mỗi lần Alembic đổi bảng; ở đây kiểm bằng cách chạy thật hai bản rồi so.
 - Chuyển tiếp (`src/chuyen_tiep.rs`): thân và trả lời dạng luồng, không gom vào bộ nhớ; Host, `X-Forwarded-*` giữ nguyên khi kết nối đến từ chính máy (Caddy); cỡ thân như `bao_mat.py` (413 cùng câu); Python không trả lời thì 502 / 504 mã `may_chu_dang_ban`. Giới hạn tần suất đăng nhập vẫn ở Python.
+- Trang Bản đồ (`src/tuyen/ban_do.rs`, quy tắc của `loi::ui_core::ban_do`): `gia::V` có `Rc` nên không qua điểm chờ, không nhớ chung giữa các luồng — đọc CSDL ở phần async, dữ liệu nhớ ở dạng `J` (bản Send + Sync, `ban_do/json.rs`, đọc / in JSON như module `json` của Python), đổi sang `V` trong phần tính đồng bộ (`block_in_place`; các tờ thiếu của lớp tất cả tờ tính song song tối đa 4 luồng). Nhớ đệm và cách làm mất hiệu lực ở đầu `ban_do/du_lieu.rs`: mốc của ba bảng Bước 1 / quy chủ như bản Python, thân từng tờ kèm dấu dữ liệu ghép của chính các thửa trong tờ — sửa quy chủ một thửa chỉ tính lại tờ đó; nhiều lượt cùng gặp mốc mới thì một lượt tính dữ liệu ghép (khóa `tokio::sync::Mutex` theo địa bàn + TDP), lứa thân từng tờ trần 2.000 tờ / 128 MB. Đo: `tests/may_chu_trung_tam/do_ban_do.py`.
 - `GET /api/v1/suc-khoe` cố ý để Python trả lời: `cap_nhat.sh` và tự kiểm dùng nó để biết cả đường còn chạy.
 
 **Tuyến ghi** (`src/tuyen_ghi/`, 13 tuyến: quản trị người dùng / quyền / thiết bị, địa bàn, thôn, Cất địa bàn, đăng xuất, tạo mã ghép):
