@@ -10,6 +10,7 @@ Mục lục
 4. [Theo dõi và báo](#4-theo-dõi-và-báo)
 5. [Bảo mật của máy](#5-bảo-mật-của-máy)
 6. [Trước khi đưa bản lên / khởi động lại](#6-trước-khi-đưa-bản-lên--khởi-động-lại)
+7. [Phần Rust: bật / tắt / lùi](#7-phần-rust-bật--tắt--lùi)
 
 ---
 
@@ -146,6 +147,7 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 
 - ba dịch vụ `banin-api`, `banin-tho`, `caddy` đang chạy; PostgreSQL nhận kết nối; đơn vị systemd nào hỏng (kể cả lượt sao lưu hỏng);
 - API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày). Tên miền kiểm là dòng `TEN_MIEN=` của `/etc/banin/van_hanh.env` — chỉ một tên (tên chính); đổi tên chính thì `sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh <tên mới>` (ghi đè đúng dòng đó, các dòng khác giữ) hoặc sửa tay dòng đó;
+- cửa Rust (chỉ khi đã bật — mục 7): `banin-cua` phải đang chạy; không chạy thì báo (Caddy tự gửi thẳng sang Python trong lúc đó);
 - đĩa: ≥ 85 % báo, ≥ 95 % báo "SẮP ĐẦY";
 - bản sao lưu mới nhất không cũ quá 3 giờ;
 - khi Drive giữ bản gốc kho tệp (mục 3): không có tệp nào nằm trên đĩa quá 1 giờ mà chưa lên Drive;
@@ -181,3 +183,51 @@ sudo banin-van-hanh dang-chay
 ```
 
 In các việc đang làm trong hàng đợi (xuất báo cáo Bước 5, Bước 2 thêm thửa vào sổ, ghi sổ theo dõi nền sau khi lưu ở Rà soát…) và số kết nối đang mở vào API. Còn việc đang làm thì chờ xong: dừng `banin-tho` giữa chừng thì việc chỉ được nhận lại khi hết hạn thuê. Kết nối mở phần lớn là app đang nghe sự kiện — chúng tự nối lại sau vài giây. `dua_len.py` tự hỏi lệnh này trước khi đổi bản và dừng khi còn việc (`--bat-chap-viec` để vẫn đưa lên). Chỉ cài lại phần vận hành (sao lưu, tự kiểm…) mà không đổi bản mã đang chạy: `dua_len.py … --chi-van-hanh` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9).
+
+## 7. Phần Rust: bật / tắt / lùi
+
+Các phần Rust ([kế hoạch](ke-hoach-rust.md), mã ở `rust/`) nằm sẵn trên máy chủ ở trạng thái **tắt** — riêng phủ danh sách phân loại bật từ 22/11/2026 (có nhị phân thì dùng, như trước nay). Bật / tắt / lùi từng phần bằng một lệnh `banin-van-hanh rust …`, không phải đưa bản mới. Mã: `trung_tam/trien_khai/van_hanh.py` (phần `rust`), `cap_nhat.sh`, `banin-cua.service`.
+
+**Đưa bộ Rust lên** (máy quản trị, cùng lúc đưa bản mã):
+
+```text
+python trung_tam/trien_khai/dua_len.py ubuntu@<IP> --khoa .secrets/oracle_vps --rust-ci            # bộ của CI, đúng cây rust/ của bản đưa lên
+python trung_tam/trien_khai/dua_len.py ubuntu@<IP> --khoa .secrets/oracle_vps --rust-ci --chi-in   # chỉ in các bước, không gọi máy chủ / GitHub
+```
+
+- CI (`.github/workflows/rust.yml`, job *module Python ARM64, bộ Oracle* trên máy `ubuntu-24.04-arm`) dựng bộ mỗi khi `main` có đổi `rust/**` (hoặc *Actions › Rust › Run workflow*): ba nhị phân musl tĩnh `banin`, `banin-may-chu`, `banin-phu-phan-loai`, module `libbanin_loi.so` (glibc, Python 3.12), bộ ca `ca/` để chạy lại trên máy chủ, `NGUON` (commit, mã cây `rust/`, lần chạy), `SHA256SUMS`; chạy thử ngay trên máy ARM64 đó rồi để ở mục Artifacts 90 ngày với tên `banin-rust-oracle-<12 ký tự đầu mã cây rust/>`.
+- `--rust-ci` tính mã cây `rust/` của `--ban` (`git rev-parse <bản>:rust`), tải artifact cùng tên của lần chạy mới nhất trên `main` bằng `gh` (phải `gh auth login` một lần) — chỉ nhận lần chạy `push` / chạy tay của `rust.yml` trong chính kho này (không nhận artifact của PR, kể cả PR từ fork có nhánh tên `main`), `commit` trong `NGUON` phải trùng commit của lần chạy — rồi kiểm sha256 từng file và mã cây trong `NGUON`; sai chỗ nào thì **dừng, chưa đưa gì**. Bộ chỉ có sau khi bấm *Run workflow* của `rust.yml` trên `main` (máy ARM của GitHub, tính phí — từ 23/11/2026 không tự chạy khi gộp). Chưa có bộ (chưa bấm chạy, hết hạn, máy chưa có `gh`) thì báo và vẫn đưa phần Python, máy chủ giữ bộ Rust đang có. Bộ đã tải tay: `--rust-ci <thư mục>`. Cách cũ `--rust <banin-phu-phan-loai>` vẫn dùng được (phần Rust khác mượn của bản đang có).
+- Trên máy chủ, `cap_nhat.sh` gọi `van_hanh.py rust cai /opt/banin/moi/rust --ma /opt/banin/moi` (thêm `--sha256 <sha256>` khi gửi bằng `--rust`) **trước khi dừng dịch vụ**: kiểm lại sha256, dựng bản ở `/opt/banin/rust/.moi`, chạy thử (như `rust kiem` dưới) bằng người dùng `banin`, rồi mới đổi liên kết `hien_tai` (bản vừa thôi dùng → `truoc`, bản cũ hơn bị xóa). Hỏng ở bước nào thì giữ bản đang dùng, vẫn đưa phần Python lên và in `cap_nhat: CẢNH BÁO — bộ Rust gửi kèm KHÔNG cài` ở cuối. Cùng bản đang dùng thì bỏ qua (không chạy thử lại). Mỗi lần đổi bản, `rust chuan-bi` ghi lại `rust.env` (đường dẫn mới, **công tắc giữ nguyên**) và `banin-cua` chỉ được khởi động lại khi đang chạy.
+
+| Trên máy chủ | Là gì |
+|---|---|
+| `/opt/banin/rust/<bản>/` | Một bộ: nhị phân, `libbanin_loi.so`, `ca/`, `NGUON`, `SHA256SUMS`. Tên = 12 ký tự đầu commit nguồn; `phu-<sha256>` = một nhị phân gửi bằng `--rust` (hay nhị phân cũ trước 23/11/2026, `rust chuan-bi` tự chuyển sang) |
+| `/opt/banin/rust/hien_tai`, `truoc` | Liên kết tới bản đang dùng / bản trước. Mọi đường dẫn trong cấu hình đi qua `hien_tai` |
+| `/opt/banin/rust/banin-phu-phan-loai` | Liên kết tới `hien_tai/banin-phu-phan-loai` — đường mặc định cũ trong `trung_tam/phan_loai_sheet.py` |
+| `/etc/banin/rust.env` | Biến của `banin-api`, `banin-tho` (và hai timer Drive); systemd đọc **sau** `trung_tam.env` nên dòng ở đây thắng. Lần đầu lấy công tắc đã đặt trong `trung_tam.env` (nếu có) để không âm thầm đổi gì; từ đó chỉnh ở đây |
+| `/etc/banin/cua_tuyen.txt` | Công tắc từng tuyến của cửa (`BANIN_CUA_TUYEN`, [rust/README.md](../rust/README.md) mục *Cửa máy chủ*); `rust bat cua` tạo với dòng `so *` khi chưa có, không đè |
+| `banin-cua.service` | Cửa `banin-may-chu` ở `127.0.0.1:8602`, chuyển tiếp sang Python `8600`. Cài theo mỗi lần đổi bản nhưng **không bật** |
+
+| Phần | Tệp | Công tắc | Bật (mặc định) | Khởi động lại |
+|---|---|---|---|---|
+| `phu` — phủ danh sách phân loại | `banin-phu-phan-loai` | `TRUNG_TAM_PHU_RUST` (`0` = tắt) | đường dẫn `hien_tai/…` (đang bật) | `banin-api` |
+| `lenh` — lệnh `banin` (Bước 0 của máy làm việc) | `banin` | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,tinh-trang` | `banin-tho` |
+| `loi` — lõi nghiệp vụ | `libbanin_loi.so` | `BANIN_LOI_RUST` | `so` (Python trả lời, Rust chạy kèm ghi chỗ lệch) hay `1` | `banin-api`, `banin-tho` |
+| `don` — đơn / Thông báo Word | `libbanin_loi.so` | `BANIN_DON_RUST` | `so` hay `1` | `banin-api`, `banin-tho` |
+| `cua` — cửa trước API | `banin-may-chu` | Caddyfile + `banin-cua` | — | `banin-cua`, nạp lại Caddy |
+
+```text
+sudo banin-van-hanh rust trang-thai                   # bản đang dùng / bản trước, công tắc từng phần, Caddy đang trỏ đâu
+sudo banin-van-hanh rust bat loi                      # = so; "bat loi 1" để bản Rust trả lời
+sudo banin-van-hanh rust bat lenh buoc-0,tinh-trang
+sudo banin-van-hanh rust tat loi
+sudo banin-van-hanh rust bat cua                      # tat cua: trả Caddy về Python ngay
+sudo banin-van-hanh rust kiem                         # chạy thử bản đang dùng (--thu-muc <bản khác>, --ma <thư mục mã>), mã thoát 1 khi hỏng
+sudo banin-van-hanh rust lui                          # về bản trước
+```
+
+- **Bật** một phần thì chạy thử đúng phần đó trước (hỏng thì không bật), ghi `rust.env`, khởi động lại đúng dịch vụ ở bảng trên. **Tắt** chỉ ghi và khởi động lại. Lệnh nào phải khởi động lại `banin-tho` mà còn việc đang làm (mục 6) thì dừng trước khi đổi gì — chờ xong hoặc thêm `--bat-chap-viec`. Khởi động lại `banin-api` làm app đang nghe sự kiện nối lại sau vài giây.
+- **Cửa:** `rust bat cua` chạy `banin-cua`, chờ `/api/v1/suc-khoe` qua cổng 8602 trả lời (20 giây; không thì tắt lại, Caddy chưa đổi; Caddy không nhận cấu hình mới cũng tắt lại cửa), rồi thay dòng `reverse_proxy 127.0.0.1:8600` trong Caddyfile bằng khối `reverse_proxy 127.0.0.1:8602 127.0.0.1:8600` + `lb_policy first` + kiểm sức khỏe 5 giây một lần (`caddy validate` trước; nạp lại hỏng thì trả Caddyfile cũ — bản trước giữ ở `Caddyfile.truoc-rust`). Cửa chết hay không qua kiểm sức khỏe thì Caddy tự gửi thẳng sang Python, `kiem-tra` báo ntfy. Kiểm sức khỏe của cả hai đích đều là `/api/v1/suc-khoe` của Python (qua cửa hay thẳng): Python báo hỏng (CSDL không tới được) hay quá 3 giây chưa trả lời thì Caddy coi cả hai đích hỏng và trả 503 cho mọi yêu cầu tới lượt kiểm đạt sau (5 giây một lần) — xem `banin-api`; `rust tat cua` đưa Caddy về gửi thẳng như trước. Mặc định `so *`: Python trả lời mọi tuyến, Rust chạy kèm và ghi `LỆCH …` vào `journalctl -u banin-cua`; mở dần từng tuyến cho Rust bằng dòng `rust …` trong `cua_tuyen.txt` (đọc lại trong một giây). `rust tat cua` trả Caddyfile về Python **trước** rồi mới dừng `banin-cua`. Chạy lại `dua_len.py --cai-dat` ghi lại Caddyfile; `cai_dat.sh` tự trỏ lại vào cửa khi `banin-cua` đang bật.
+- **Lùi bản:** `rust lui` đổi `hien_tai` ↔ `truoc`, khởi động lại dịch vụ đang nạp module (`loi` / `don` bật) và `banin-cua` (đang chạy); phủ phân loại và lệnh `banin` gọi nhị phân mỗi lần nên không cần. Tắt hẳn một phần thì dùng `rust tat`, không cần lùi.
+- **Tự kiểm** (`rust kiem`; `rust cai` và `rust bat` chạy cùng các bước, bằng người dùng `banin`): sha256 từng file; `banin --help`, `banin buoc-0 --help`; `thu_rust.py` (phủ phân loại trùng bản Python trên file giả); nạp `libbanin_loi.so` bằng Python của máy (`/opt/banin/venv`, phải ≥ 3.12) rồi `ca/ca.py so` chạy lại mọi ca chuẩn; bật `banin-may-chu` ở một cổng trống trước API đang chạy, `/api/v1/suc-khoe` phải 200 và `/api/v1/web/ban` do Rust trả lời (API không chạy thì bỏ qua bước này).
+- **Xem lệch / lùi về Python:** `journalctl -u banin-api -u banin-tho | grep -E "lõi Rust lệch|dùng bản Python|không nạp được lõi Rust"`, `journalctl -u banin-cua | grep LỆCH`.

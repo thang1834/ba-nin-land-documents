@@ -1,6 +1,7 @@
 //! Các tuyến đã chuyển. Thêm tuyến = thêm một dòng ở [`BANG`] và hàm của nó; yêu cầu nào không chắc trả lời trùng bản Python thì trả
 //! [`Loi::Nhuong`], cửa chuyển sang Python.
 
+mod ban_do;
 mod chung;
 mod dia_ban;
 mod don;
@@ -12,6 +13,7 @@ mod ra_soat;
 mod so_sach;
 mod so_theo_doi;
 mod tho;
+mod tien_do;
 mod tiep_nhan;
 mod viec;
 mod web;
@@ -66,6 +68,14 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/phien-ocr", ra_soat::danh_sach_phien),
     tuyen!("/api/v1/dia-ban/{id}/ban-giao/ho-so", so_sach::ho_so_ban_giao),
     tuyen!("/api/v1/viec/{id}", viec::xem),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/tong-quan", ban_do::tong_quan),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/to", ban_do::mot_to),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/nhieu-to", ban_do::nhieu_to),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/can-quy-chu", ban_do::can_quy_chu),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/tim-chu", ban_do::tim_chu),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/thua", ban_do::the_thua),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/dien-thoai", ban_do::dien_thoai),
+    tuyen!("/api/v1/dia-ban/{id}/ban-do/dien-thoai/to", ban_do::dien_thoai_to),
     tuyen!("/api/v1/viec/{id}/nhat-ky-truc-tiep", tho::nhat_ky_truc_tiep),
     tuyen!("/api/v1/nhat-ky/loc", nhat_ky::o_loc),
     tuyen!("/api/v1/nhat-ky/{id}/chi-tiet", nhat_ky::chi_tiet),
@@ -97,6 +107,9 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/quan-tri-dia-ban/tong-quan", quan_tri::tong_quan),
     tuyen!("/api/v1/quan-tri-dia-ban/quy-doi-to", quan_tri::quy_doi_to),
     tuyen!("/api/v1/dia-ban/{id}/quan-tri-ban-do/bo", quan_tri::so_dgn),
+    tuyen!("/api/v1/dia-ban/{id}/tien-do", tien_do::dia_ban),
+    tuyen!("/api/v1/dia-ban/{id}/tien-do/theo-thoi-gian", tien_do::theo_thoi_gian_tuyen),
+    tuyen!("/api/v1/tien-do/tong-quan", tien_do::tong_quan),
 ];
 
 /// Tuyến khớp đường dẫn (nguyên văn, chưa giải mã %) kèm các số ở chỗ `{id}`.
