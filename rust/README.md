@@ -6,8 +6,11 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 |---|---|---|
 | `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
 | `crates/xlsx` | Đọc / sửa / tạo file xlsx cho mọi bước Excel (mục *Thư viện xlsx*) | openpyxl, `scripts/excel_io.py` |
+| `crates/buoc_1` | Phần tính của Bước 1: tiêu đề hai dòng, gộp / loại trùng, lọc thu hồi / UBND / đã xử lý, phân loại, các sheet PHAN_LOAI_DAT (ô, kiểu, gộp, độ rộng, danh sách chọn), tách theo thôn / thôn cũ; câu in, mã thoát, phan_loai.json. Không đọc ghi file (mục *Bước 1*) | `scripts/1_process_land_data.py` |
 | `crates/bao_cao_5` | Báo cáo Bước 5: cổng kiểm mẫu, điền BIEU 01 / "Chưa đạt chuẩn" / DoiChieu, kiểm bản tính lại (mục *Báo cáo Bước 5*) | `scripts/ocr/excel_report.py` |
 | `crates/buoc_2` | Phần tính của Bước 2: đọc nguồn / sổ cũ từ bảng ô (theo cách `pd.read_excel` hiểu ô), ghép, xung đột, sổ ghi ra dạng mô tả sheet, quy tắc đánh dấu của Bước 5 trên sổ dòng (máy chủ) hay bảng ô, `main()` một lượt; chưa nối vào lệnh ([crates/buoc_2/README.md](crates/buoc_2/README.md)) | `scripts/2_gcn_tracker.py` |
+| `crates/buoc_5` | Phần tính của Bước 5: ghép JSON hồ sơ với bảng rà soát, lọc đã làm / bàn giao, tách đạt chuẩn, dựng cập nhật sổ theo dõi, kế hoạch xuất thư mục hồ sơ, câu in và mã thoát của `main()` (mục *Bước 5: phần tính*) | `scripts/5_export_ocr_report.py` |
+| `crates/bao_cao_ngay` | Phần tính của báo cáo công việc hằng ngày: số liệu lũy kế từng thôn, nội dung từng sheet (mẫu, điền, khung, ba sheet phụ, đọc lại cho trang) thành danh sách sửa ô cho crate `xlsx` (mục *Báo cáo ngày*) | `scripts/bao_cao_ngay.py` (trừ đọc ghi file, LibreOffice, lịch) |
 | `crates/so_sach` | Sổ sách xlsx: bảng rà soát (đọc, tạo, sửa ô, thêm dòng tay, xóa dòng, nối dòng Bước 4), sổ bàn giao (ghi), nhật ký quy chủ và áp vào PHAN_LOAI_DAT.xlsx, chia bảng rà soát thành ZIP (mục *Sổ sách xlsx*) | `scripts/ocr/review.py`, `scripts/ban_giao.py`, `scripts/quy_chu.py`, `ui/core/chia_gop_ra_soat.py` |
 | `crates/docx` | Sửa thẳng file Word: gói zip, cây XML, đoạn / run / bảng / ảnh / section, cùng kết quả với các hàm python-docx mà dự án dùng (mục *File Word*) | python-docx |
 | `crates/don` | Đơn ĐKĐĐ, Thông báo kết quả, gộp, HTML xem trước, sổ số thông báo | `scripts/don_word.py`, `scripts/thong_bao_kq.py`, `ui/core/don_dang_ky.py` |
@@ -117,11 +120,35 @@ Làm giống cả chỗ lạ của openpyxl: dời công thức dùng chung theo
 
 `tests/test_xlsx_rust.py` làm cùng việc bằng openpyxl và bằng `examples/thu.rs` rồi so từng ô (`cargo build --release -p xlsx --examples`; chưa dựng thì bỏ qua).
 
+## Bước 1: `crates/buoc_1`
+
+Làm trùng `main()` (chế độ phân loại) và `chay_tach_theo_thon` của script trên bảng ô trong bộ nhớ: đầu vào là sheet như openpyxl đọc (`data_only`; sổ read_only khi tách), file đã xử lý như `da_lam.doc_file` trả, cấu hình thôn / thôn cũ và danh mục loại đất là tham số; đầu ra là dòng in, mã thoát, phan_loai.json và mô tả từng sheet (`trang::Trang`: ô, kiểu, dạng số, vùng gộp, chiều cao, độ rộng, danh sách chọn, ghi chú, định dạng có điều kiện) để nối vào `crates/xlsx`. Hai pha: `phan_loai` (tới hết "✓ Sheet …") rồi `ket_thuc` (sau khi bên gọi ghi sổ và áp quy chủ). Hành vi pandas 3 / openpyxl phải làm theo (kiểu cột suy từ giá trị, nan thay None ở cột chuỗi, `.loc` trả vô hướng numpy, concat, bảng rỗng sau lọc làm bản Python chết…) ghi ở đầu `src/lib.rs`; tên cột trùng sau khi đánh số thì nhường bản Python.
+
+**Kiểm:** `cargo test -p buoc_1` so mọi ca trong `ca/*.json` (dữ liệu giả; `ca/sinh_ca.py` sinh bằng cách gọi thẳng hàm của script qua `ca/py_b1.py`, chỉ thay phần đọc ghi file). So ngẫu nhiên hàng nghìn ca qua ví dụ `so_json`:
+
+```text
+cargo build --release -p buoc_1 --examples
+python -X utf8 rust/crates/buoc_1/ca/so_ngau_nhien.py --so 3000 --hat 1
+```
+
 ## Báo cáo Bước 5: `crates/bao_cao_5`
 
 `kiem_mau` (check_template), `ghi` (write_report), `kiem_tinh_lai` (phần đọc của recalc_check; mở LibreOffice vẫn ở bên gọi). Quy tắc dòng lấy ở `crates/loi`. Lộ qua `banin_loi` (`kiem_mau_5`, `ghi_bao_cao_5`, `kiem_tinh_lai_5`), chọn bằng công tắc `BANIN_LOI_RUST` ở trên. Chế độ `so`: file Python là file thật, bản Rust ghi file tạm, so từng ô rồi xóa, nhật ký chỉ có số chỗ lệch. Mẫu không đạt, đã có file báo cáo, ngày kèm giờ ở ô, khóa lạ, liên kết ở ô trống của mẫu: nhường bản Python.
 
 `tests/test_bao_cao_5_rust.py` so hai bản trên dữ liệu giả với mẫu trắng và mẫu khó. Đo 23/11/2026, mẫu trắng kèm 10 % dòng chưa đạt: 500 dòng 1,65 → 0,07 giây, 3.000 dòng 8,3 → 0,42 giây.
+
+## Báo cáo ngày: `crates/bao_cao_ngay`
+
+Chỉ phần TÍNH của `scripts/bao_cao_ngay.py`, không đọc ghi file: workbook đang sửa là `bang::So` (dựng từ bảng ô hiện có: giá trị, kiểu, vùng gộp, cao dòng, cột, khóa khung, trang in), mỗi hàm ghi (`tao_mau`, `dien_sheet_thon`, `cap_nhat_khung`, `dien_ky_tu_dong`, `dien_bao_cao`, `dung_sheet_dia_ban`, `dung_sheet_luu_y`, `ghi_nhap_tay`, `ghi_ky`) áp vào mô hình và ghi danh sách `bang::Sua` theo thứ tự (đặt giá trị / công thức, thay thành phần kiểu, gộp ô, cao dòng, rộng / ẩn cột, khóa khung, trang in, thêm / xóa / đổi tên sheet, sheet mở, tính lại khi mở) — mỗi lệnh đúng nghĩa lệnh openpyxl tương ứng, để nối vào crate `xlsx`. Nguồn số liệu (`NguonMay` / `NguonCsdl`) là trait `so_lieu::Nguon`; câu `config.cau_khai_dia_ban` là trait `CauKhai`. Đọc lại cho trang (`doc_noi_dung`) và phần đọc của `kiem_tinh_lai` nhận sổ đã mở (LibreOffice vẫn ở bên gọi). Chưa chuyển: `chay` (tường thuật, mã thoát), `NguonMay`, đọc / ghi `bao_cao_ngay.json`, lịch Task Scheduler. Ghi vào ô bị gộp, tên sheet có `\` / `:`, số vượt i64: nhường bản Python.
+
+**Kiểm:** `cargo test -p bao_cao_ngay` chạy mọi ca của `ca/ham.json`, `ca/so.json` (sinh bằng chính hàm Python trên dữ liệu giả, gồm file người dùng sửa tay và file khung cũ; ca workbook kiểm thêm áp lại danh sách sửa ra đúng sổ). Sinh lại sau khi sửa script: `python -X utf8 rust/crates/bao_cao_ngay/ca/sinh_ca.py`. So ngẫu nhiên hàng nghìn ca qua ví dụ `goi` (JSON từng dòng qua stdin; chỉ in tên hàm và số đếm):
+
+```text
+cargo build --release -p bao_cao_ngay --example goi
+python -X utf8 rust/crates/bao_cao_ngay/ca/so_ngau_nhien.py --hat 1 --so-hat 10
+```
+
+`tests/test_bao_cao_ngay_rust.py` chạy lại bản Python trên đầu vào của `ca/ham.json` (script đổi mà quên sinh lại ca thì hỏng) và so ngẫu nhiên một hạt khi đã dựng ví dụ `goi`.
 
 ## Sổ sách xlsx: `crates/so_sach`
 
@@ -139,6 +166,22 @@ Chỉ nối công tắc ở chỗ chậm (đo trên bảng rà soát thật lớ
 Công tắc là `BANIN_LOI_RUST` ở trên; hàm ghi dùng `loi_rust.chon_sua`: chế độ `so` chép file trước, bản Python ghi thật, bản Rust chạy trên bản chép (cùng tên file và thư mục cha) ra file tạm, so kết quả trả về, có / không ghi, và từng ô; bản Rust ném lỗi khi bản Python chạy được cũng tính là lệch, không chuẩn bị được bản chép / thư mục tạm thì chỉ chạy bản Python. Bản Rust nhường bản Python (KhongChac) khi: đuôi file openpyxl không nhận, sổ hỏng kiểu khác "không phải zip" / "thiếu [Content_Types].xml", ô công thức mảng, giá trị không ghi được vào ô (ký tự điều khiển ở chỗ không `sach`, số không hữu hạn, danh sách), dời dòng có vùng gộp / ghi chú / liên kết, giờ ghi nhật ký dạng lạ (tuần ISO, múi giờ, giờ viết liền), lỗi file khác FileNotFound / Permission / FileExists / IsADirectory.
 
 `tests/test_so_sach_rust.py` so hai bản trên dữ liệu giả (bảng sạch và bảng "đã qua tay Excel": công thức, NFD, ô vàng, số ở cột chữ, ID trùng, dòng không ID).
+
+## Bước 5: phần tính — `crates/buoc_5`
+
+Bản Rust của mọi hàm tính trong `scripts/5_export_ocr_report.py`: `merge_review` (ghép giá trị người kiểm vào dòng máy đọc, cột vắng khác ô trống, ID trùng / mất JSON / trạng thái lạ), `ghep_bang`, `_ghep_don_vi`, `bang_tao_sau`, `_loc_da_lam`, `_loc_ban_giao`, `tach_dat_chuan`, `ho_so_chua_kiem_het`, `khoa_dong`, `cap_nhat_so` (hàm đánh dấu sổ là tham số), `cap_nhat_so_thang` (máy chủ trung tâm), `tep_ho_so`, `tep_theo_c`, kế hoạch chép thư mục hồ sơ (không tự chép), `_cong_stats`, khai báo tham số và câu `parser.error`, và `main()` (`chay::chay`). Không đọc ghi file: dòng, JSON hồ sơ, manifest là `loi::gia::V`; `main()` gọi phần đọc ghi (file phiên, bảng rà soát, mẫu, sổ, chép, thông báo, file kiểm) qua trait `chay::Nguon` đúng thứ tự như script, nên chữ in ra và mã thoát trùng. Quy tắc trên một dòng lấy ở `crates/loi`, đã làm / sổ bàn giao / tên bảng ở `crates/cau_hinh`. Ô kiểu lạ (danh sách ở cột dữ liệu, mã hồ sơ không phải chuỗi, `_issues` không phải danh sách, số quá 18 chữ số…) trả `Loi::KhongChac` để dùng bản Python. Chưa nối vào lệnh `banin buoc-5` hay `trung_tam/so_nen.py`.
+
+Làm giống cả chỗ lạ của bản Python: `_same(None, 'None')` là cùng (so `str`); `date.fromisoformat` của Python 3.11+ nhận ngày tuần ISO (`2021-W03-2`) và dạng liền `YYYYMMDD` dài 10 byte bỏ hai byte cuối (`_ngay_vn('20261120xx')`); `strptime('%d/%m/%Y')` của `--tb-ngay` nhận ngày có khoảng trắng đầu (`' 5/3/2026'`) và chữ số Unicode ở chỗ `\d`; `_fmt` in năm dưới 1000 không thêm số 0 (`02/01/5`, như glibc); `xuat_ho_so_theo_c` tránh trùng tên nhờ file vừa chép đã nằm trên đĩa — kế hoạch Rust nhớ file đã định chép (Windows không phân biệt hoa thường). Bản Python tự ngã (Rust nhường): `_thu_tu_to_thua` / `to_thua_bddc` với chữ số mũ (`'²'`: `isdigit` đúng mà `int` lỗi), `_cong_stats` khi một khóa lúc là chữ lúc là số.
+
+**Kiểm:** `cargo test -p buoc_5` chạy mọi ca trong `crates/buoc_5/ca/*.json` (dữ liệu giả; mỗi ca [hàm, tham số, kết quả bản Python]; ca `chay` chạy cả `main()` của script trên cây thư mục giả, so chữ in ra, mã thoát và mọi lần gọi phần đọc ghi). Sinh lại ca và so hai bản trên hàng nghìn ca ngẫu nhiên qua ví dụ `so` (JSON stdin → stdout):
+
+```text
+python -X utf8 rust/crates/buoc_5/ca/sinh_ca.py
+cd rust && cargo build --release -p buoc_5 --examples
+python -X utf8 rust/crates/buoc_5/ca/so_ngau_nhien.py 3000 <hạt giống>
+```
+
+Sửa một hàm của script đã chuyển thì `cargo test` báo ca lệch: sửa cả bản Rust rồi sinh lại ca.
 
 ## Cấu hình và lệnh: `crates/cau_hinh`, `crates/banin`
 
