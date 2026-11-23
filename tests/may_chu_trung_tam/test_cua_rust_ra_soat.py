@@ -185,9 +185,13 @@ def _chay(m, kh, buoc):
     return ra, _anh(m)
 
 
-def _so_chuoi(may, buoc):
+def _so_chuoi(may, buoc, che_bam=False):
+    """che_bam: thân có mã lượt lịch sử (uuid mỗi yêu cầu, khác giữa hai lần chạy) — băm thân của khoa_lap khác nhau là đúng, không so."""
     ra_py, anh_py = _chay(may, may.py, buoc)
     ra_rs, anh_rs = _chay(may, may.rs, buoc)
+    for anh in (anh_py, anh_rs) if che_bam else ():
+        for d in anh['khoa_lap']:
+            d['bam_than'] = 'CHE'
     lech = []
     for b, a, r in zip(buoc, ra_py, ra_rs):
         if 'sql' in b:
@@ -283,7 +287,7 @@ BUOC_KHOI_PHUC = [
 
 
 def test_khoi_phuc_trung_ban_python(may):
-    ra = _so_chuoi(may, BUOC_KHOI_PHUC)
+    ra = _so_chuoi(may, BUOC_KHOI_PHUC, che_bam=True)
     phat_lai = [b['ten'] for b, r in zip(BUOC_KHOI_PHUC, ra) if r is not None and r.headers.get('idempotent-replayed') == 'true']
     assert phat_lai == ['kp_dong_y_lai', 'kpd_lai', 'kpl_lai'], phat_lai
     tb = {b['ten']: r.json().get('thong_bao') for b, r in zip(BUOC_KHOI_PHUC, ra) if r is not None and r.status_code == 200}

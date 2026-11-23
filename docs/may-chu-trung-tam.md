@@ -1356,7 +1356,17 @@ So tuyến ghi (`tests/may_chu_trung_tam/test_cua_rust_ghi.py`): CSDL thử ch�
 
 Bộ nhớ đỉnh của cửa khi 40 người cùng lúc ~450 MB (mỗi lượt giữ ~11 MB dữ liệu thô của xã cỡ thật trong lúc tính), Python ~430 MB. Lượt còn sang Python khi 40 người là chờ bể ngay trong phần đọc CSDL (~200 ms mỗi lượt × 8 lứa trên 5 kết nối) — đông hơn thế thì tăng `BANIN_CUA_SO_KET_NOI`.
 
-**Trang Rà soát OCR qua cửa** (23/11/2026, `tests/may_chu_trung_tam/do_ra_soat.py`: bảng giả 400 hồ sơ × 5 = 2.000 dòng đủ ô, danh sách đã làm 1.500 dòng, sổ theo dõi có nên mỗi lần lưu Đã kiểm hẹn ghi sổ nền; máy dev, mili giây; thân bảng trùng từng byte): SO_RA_SOAT
+**Trang Rà soát OCR qua cửa** (23/11/2026, `tests/may_chu_trung_tam/do_ra_soat.py`: bảng giả 400 hồ sơ × 5 = 2.000 dòng đủ ô, danh sách đã làm 1.500 dòng, sổ theo dõi có nên mỗi lần lưu Đã kiểm hẹn ghi sổ nền; máy dev, mili giây; thân bảng trùng từng byte, không lượt nào nhường Python):
+
+| Mục | Python | bản Rust |
+|---|---|---|
+| Mở bảng (lần đầu / trung vị 10 lần sau) | 1.181 / 881 | 348 / 242 |
+| Lưu một dòng Đã kiểm (lần đầu / trung vị) | 104 / 45 | 53 / 10 |
+| 20 người cùng lưu, mỗi người một dòng (trung vị / lâu nhất, hai lượt) | 669 / 764 · 574 / 715 | 117 / 217 · 88 / 112 |
+| 20 tab cùng báo đang làm (trung vị / lâu nhất) | 238 / 372 | 75 / 80 |
+| 20 người cùng mở bảng (cả đợt / lâu nhất) | 20.266 / 18.901 | 2.965 / 1.136 |
+
+Bộ nhớ đỉnh: Python 225 MB, cửa 259 MB (20 lượt mở bảng cùng lúc, mỗi lượt dựng dòng của cả 2.000 dòng). Cửa đọc CSDL xong thì trả kết nối về bể rồi mới tính bảng, như trang Tiến độ.
 
 **Bật trên máy Oracle (sau này)** — làm ngoài giờ, mỗi bước quay lại được:
 
