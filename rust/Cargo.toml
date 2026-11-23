@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # crates/py là cdylib nạp vào Python: không dựng được cho musl tĩnh, nên `cargo build` trần bỏ qua (dựng bằng -p banin_loi_py)
-default-members = ["crates/banin", "crates/bao_cao_5", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/loi", "crates/may_chu", "crates/phu_phan_loai", "crates/xlsx"]
+default-members = ["crates/banin", "crates/bao_cao_5", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/loi", "crates/may_chu", "crates/phu_phan_loai", "crates/so_sach", "crates/xlsx"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,10 +14,11 @@ publish = false
 [workspace.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 base64 = "0.22"
-calamine = { version = "0.38", features = ["chrono"] }
 caseless = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fancy-regex = "0.20"
+# gzip thuần Rust (zlib-rs), không dựng mã C
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 form_urlencoded = "1"
 # getrandom: lấy số ngẫu nhiên của hệ điều hành bằng lời gọi hệ thống (không dựng mã C) — chuỗi mã ghép, lượt lịch sử của cửa máy chủ
 getrandom = "0.4"
