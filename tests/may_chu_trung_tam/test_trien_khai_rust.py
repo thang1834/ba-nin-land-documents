@@ -94,24 +94,55 @@ def test_dua_len_rust_ci_bo_hong_thi_dung_truoc_khi_gui(dl, tmp_path, hong):
     assert not any(c[0] in ('scp', 'ssh') for c in dl.lenh)
 
 
-def test_dua_len_rust_ci_tai_bang_gh_dung_lan_chay_main_moi_nhat(dl, tmp_path):
-    ten = 'banin-rust-oracle-abc1234'
+SHA_CHAY = '0123456789abcdef0123456789abcdef01234567'         # = commit mặc định của _bo
+RUN_TOT = {'id': 4, 'event': 'push', 'head_branch': 'main', 'path': '.github/workflows/rust.yml', 'head_sha': SHA_CHAY,
+           'repository': {'id': 7}, 'head_repository': {'id': 7}}
+
+
+def _gh_tai(ten, run, tai=None):
+    """gh giả: danh sách artifact (một lần chạy hết hạn, một của nhánh khác, một của fork có nhánh tên main, hai lần chạy main), lần chạy
+    run, tải → bộ giả."""
+    def wr(i, nhanh, kho=7):
+        return {'id': i, 'head_branch': nhanh, 'repository_id': 7, 'head_repository_id': kho}
     ds = {'artifacts': [
-        {'name': ten, 'expired': True, 'created_at': '2026-11-23T09:00:00Z', 'workflow_run': {'id': 1, 'head_branch': 'main'}},
-        {'name': ten, 'expired': False, 'created_at': '2026-11-23T10:00:00Z', 'workflow_run': {'id': 2, 'head_branch': 'claude/x'}},
-        {'name': ten, 'expired': False, 'created_at': '2026-11-22T10:00:00Z', 'workflow_run': {'id': 3, 'head_branch': 'main'}},
-        {'name': ten, 'expired': False, 'created_at': '2026-11-23T08:00:00Z', 'workflow_run': {'id': 4, 'head_branch': 'main'}}]}
+        {'name': ten, 'expired': True, 'created_at': '2026-11-23T09:00:00Z', 'workflow_run': wr(1, 'main')},
+        {'name': ten, 'expired': False, 'created_at': '2026-11-23T10:00:00Z', 'workflow_run': wr(2, 'claude/x')},
+        {'name': ten, 'expired': False, 'created_at': '2026-11-23T11:00:00Z', 'workflow_run': wr(5, 'main', kho=99)},
+        {'name': ten, 'expired': False, 'created_at': '2026-11-22T10:00:00Z', 'workflow_run': wr(3, 'main')},
+        {'name': ten, 'expired': False, 'created_at': '2026-11-23T08:00:00Z', 'workflow_run': wr(4, 'main')}]}
 
     def gh(ds_lenh):
+        if ds_lenh[1] == 'api' and ds_lenh[-1].endswith('/actions/runs/4'):
+            return subprocess.CompletedProcess(ds_lenh, 0, json.dumps(run), '')
         if ds_lenh[1] == 'api':
             assert f'name={ten}' in ds_lenh
             return subprocess.CompletedProcess(ds_lenh, 0, json.dumps(ds), '')
         assert ds_lenh[:3] == ['gh', 'run', 'download'] and ds_lenh[3] == '4' and ds_lenh[ds_lenh.index('-n') + 1] == ten
-        _bo(Path(ds_lenh[ds_lenh.index('-D') + 1]))
+        (tai or _bo)(Path(ds_lenh[ds_lenh.index('-D') + 1]))
         return subprocess.CompletedProcess(ds_lenh, 0, '', '')
-    dl.gia_gh = gh
+    return gh
+
+
+def test_dua_len_rust_ci_tai_bang_gh_dung_lan_chay_main_moi_nhat(dl, tmp_path):
+    dl.gia_gh = _gh_tai('banin-rust-oracle-abc1234', RUN_TOT)
     dl.main([*CHUNG, '--rust-ci'])
     assert 'banin-may-chu' in dl.tar and '-C /opt/banin/moi/rust' in dl.lenh[-1][-1]
+    assert ['gh', 'api', 'repos/{owner}/{repo}/actions/runs/4'] in dl.lenh
+
+
+@pytest.mark.parametrize('sua', [{'event': 'pull_request'}, {'head_branch': 'claude/x'}, {'head_repository': {'id': 99}},
+                                 {'path': '.github/workflows/khac.yml'}, {'repository': None}, 'commit'])
+def test_dua_len_rust_ci_khong_nhan_bo_sai_nguon_goc(dl, sua):
+    """Artifact phải của lần chạy push / chạy tay trên main của chính kho, đúng rust.yml, NGUON ghi đúng commit lần chạy đó (bản rà soát
+    bảo mật 23/11/2026: PR từ fork có nhánh tên main, workflow do PR sửa, cũng tạo được artifact cùng tên)."""
+    run = {**RUN_TOT, **(sua if isinstance(sua, dict) else {})}
+    tai = (lambda d: _bo(d, commit='f' * 40)) if sua == 'commit' else None
+    dl.gia_gh = _gh_tai('banin-rust-oracle-abc1234', run, tai)
+    with pytest.raises(SystemExit, match='Dừng'):
+        dl.main([*CHUNG, '--rust-ci'])
+    assert not any(c[0] in ('scp', 'ssh') for c in dl.lenh)
+    if sua != 'commit':
+        assert not any(c[:3] == ['gh', 'run', 'download'] for c in dl.lenh)          # dừng trước khi tải
 
 
 @pytest.mark.parametrize('kieu', ['khong_co', 'khong_gh'])
