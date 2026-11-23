@@ -7,14 +7,23 @@ use loi::py;
 
 const MA_LOI: [&str; 8] = ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA"];
 const KET_TU: &str = ",;}) +-*/^&=><%";
+/// Ký tự bộ tách từ xử riêng; ký tự khác nối vào toán hạng đang dựng.
+const DAC_BIET: &[u8] = b"\"'[# 
++-*/^&=><%{}(),;";
 
 /// Token.make_operand: chỉ toán hạng RANGE được dời.
 fn la_vung(v: &str) -> bool {
-    !(v.starts_with('"') || v.starts_with('#') || v == "TRUE" || v == "FALSE" || py::float(v).is_some())
+    if v.starts_with('"') || v.starts_with('#') || v == "TRUE" || v == "FALSE" {
+        return false;
+    }
+    // float() chỉ nhận chữ cái e / E, inf, nan, infinity: lọc trước cho nhanh (mỗi dòng báo cáo dời 14 công thức)
+    let co_the_so = !v.bytes().any(|b| b.is_ascii_alphabetic() && !matches!(b, b'e' | b'E'))
+        || ["inf", "nan", "infinity"].iter().any(|t| v.eq_ignore_ascii_case(t));
+    !(co_the_so && py::float(v).is_some())
 }
 
-/// Độ dài chuỗi "…" / '…' bắt đầu ở `c[0]` (cặp dấu đôi là dấu trong chuỗi); None: chuỗi không đóng.
-fn chuoi(c: &[char]) -> Option<usize> {
+/// Độ dài (byte) chuỗi "…" / '…' bắt đầu ở `c[0]` (cặp dấu đôi là dấu trong chuỗi); None: chuỗi không đóng.
+fn chuoi(c: &[u8]) -> Option<usize> {
     let d = c.first()?;
     let mut i = 1;
     loop {
@@ -93,100 +102,107 @@ pub fn dich(f: &str, hang: i64, c: i64) -> Option<String> {
     let Some(than) = f.strip_prefix('=') else {
         return Some(f.to_string());
     };
-    let k: Vec<char> = than.chars().collect();
-    let mut ra = String::from("=");
+    if than.is_empty() {
+        return Some(String::new());
+    }
+    // ký tự đặc biệt của bộ tách từ đều là ASCII: cắt chuỗi theo byte ở các vị trí đó vẫn đúng ranh giới ký tự
+    let b = than.as_bytes();
+    let mut ra = String::with_capacity(f.len() + 8);
+    ra.push('=');
     let mut tu = String::new();
-    let mut chong: Vec<char> = Vec::new();
+    let mut chong: Vec<u8> = Vec::new();
     // toán hạng: dời khi là vùng
     let luu = |tu: &mut String, ra: &mut String| -> Option<()> {
         if !tu.is_empty() {
-            ra.push_str(&if la_vung(tu) { vung(tu, hang, c)? } else { tu.clone() });
+            if la_vung(tu) {
+                ra.push_str(&vung(tu, hang, c)?);
+            } else {
+                ra.push_str(tu);
+            }
             tu.clear();
         }
         Some(())
     };
     let mut i = 0;
-    while let Some(&ch) = k.get(i) {
+    while let Some(&ch) = b.get(i) {
         // số dạng 1E+5
-        if matches!(ch, '+' | '-') && la_mu(&tu) {
-            tu.push(ch);
+        if matches!(ch, b'+' | b'-') && la_mu(&tu) {
+            tu.push(char::from(ch));
             i += 1;
             continue;
         }
-        if KET_TU.contains(ch) {
+        if KET_TU.as_bytes().contains(&ch) {
             luu(&mut tu, &mut ra)?;
         }
         match ch {
-            '"' | '\'' => {
+            b'"' | b'\'' => {
                 if !tu.is_empty() && !tu.ends_with(':') {
                     return None;
                 }
-                let n = chuoi(&k[i..])?;
-                let s: String = k[i..i + n].iter().collect();
-                if ch == '"' {
-                    ra.push_str(&s); // toán hạng chữ, ghi trước phần toán hạng đang dở
+                let n = chuoi(&b[i..])?;
+                if ch == b'"' {
+                    ra.push_str(&than[i..i + n]); // toán hạng chữ, ghi trước phần toán hạng đang dở
                 } else {
-                    tu.push_str(&s);
+                    tu.push_str(&than[i..i + n]);
                 }
                 i += n;
             }
-            '[' => {
+            b'[' => {
                 let mut mo = 0;
-                let het = k[i..].iter().position(|x| {
-                    mo += i32::from(*x == '[') - i32::from(*x == ']');
+                let het = b[i..].iter().position(|x| {
+                    mo += i32::from(*x == b'[') - i32::from(*x == b']');
                     mo == 0
                 })?;
-                tu.extend(&k[i..=i + het]);
+                tu.push_str(&than[i..=i + het]);
                 i += het + 1;
             }
-            '#' => {
+            b'#' => {
                 if !tu.is_empty() && !tu.ends_with('!') {
                     return None;
                 }
-                let sau: String = k[i..].iter().collect();
-                let ma = MA_LOI.into_iter().find(|m| sau.starts_with(m))?;
+                let ma = MA_LOI.into_iter().find(|m| than[i..].starts_with(m))?;
                 tu.push_str(ma);
                 luu(&mut tu, &mut ra)?;
-                i += ma.chars().count();
+                i += ma.len();
             }
-            ' ' | '\n' => {
-                ra.push(ch); // openpyxl giữ một ký tự cho cả dãy khoảng trắng
-                i += k[i..].iter().take_while(|x| matches!(x, ' ' | '\n')).count();
+            b' ' | b'\n' => {
+                ra.push(char::from(ch)); // openpyxl giữ một ký tự cho cả dãy khoảng trắng
+                i += b[i..].iter().take_while(|x| matches!(x, b' ' | b'\n')).count();
             }
-            '>' | '<' if matches!((ch, k.get(i + 1)), ('>' | '<', Some('=')) | ('<', Some('>'))) => {
-                ra.push(ch);
-                ra.push(k[i + 1]);
+            b'>' | b'<' if matches!((ch, b.get(i + 1)), (_, Some(b'=')) | (b'<', Some(b'>'))) => {
+                ra.push_str(&than[i..i + 2]);
                 i += 2;
             }
-            '+' | '-' | '*' | '/' | '^' | '&' | '=' | '>' | '<' | '%' | ';' | ',' => {
-                ra.push(ch);
+            b'+' | b'-' | b'*' | b'/' | b'^' | b'&' | b'=' | b'>' | b'<' | b'%' | b';' | b',' => {
+                ra.push(char::from(ch));
                 i += 1;
             }
-            '{' | '(' => {
-                if ch == '{' && !tu.is_empty() {
+            b'{' | b'(' => {
+                if ch == b'{' && !tu.is_empty() {
                     return None;
                 }
                 ra.push_str(&tu); // tên hàm
                 tu.clear();
-                ra.push(ch);
-                chong.push(if ch == '{' { '}' } else { ')' });
+                ra.push(char::from(ch));
+                chong.push(if ch == b'{' { b'}' } else { b')' });
                 i += 1;
             }
-            ')' | '}' => {
+            b')' | b'}' => {
                 if chong.pop()? != ch {
                     return None;
                 }
-                ra.push(ch);
+                ra.push(char::from(ch));
                 i += 1;
             }
             _ => {
-                tu.push(ch);
-                i += 1;
+                let het = b[i + 1..].iter().position(|x| DAC_BIET.contains(x)).map_or(b.len(), |j| i + 1 + j);
+                tu.push_str(&than[i..het]);
+                i = het;
             }
         }
     }
     luu(&mut tu, &mut ra)?;
-    Some(if than.is_empty() { String::new() } else { ra })
+    Some(ra)
 }
 
 /// `^[1-9](\.[0-9]+)?[Ee]$`

@@ -647,8 +647,9 @@ impl<'a> So<'a> {
         }
         let m = &self.ds[i];
         let Some(s) = &m.sheet else { return Ok(()) };
-        let k = &self.kieu;
-        let x = s.xong(&|i| k.la_trang(i).unwrap_or(false))?;
+        // tính một lần cho mọi kiểu: đọc lại XML của xf ở từng ô trống thì chậm gấp đôi cả báo cáo
+        let trang: Vec<bool> = (0..self.kieu.so_xf()).map(|i| self.kieu.la_trang(i).unwrap_or(false)).collect();
+        let x = s.xong(&|i| trang.get(i).copied().unwrap_or(false))?;
         if s.loc_moi {
             let vung = s.khoi("autoFilter").and_then(|t| t.lay("ref")).map(str::to_string);
             let ten = m.ten.clone();
