@@ -157,6 +157,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bao_cao_ngay"
+version = "0.1.0"
+dependencies = [
+ "loi",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -219,6 +228,33 @@ name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
+
+[[package]]
+name = "buoc_1"
+version = "0.1.0"
+dependencies = [
+ "loi",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "buoc_2"
+version = "0.1.0"
+dependencies = [
+ "loi",
+ "serde_json",
+]
+
+[[package]]
+name = "buoc_5"
+version = "0.1.0"
+dependencies = [
+ "cau_hinh",
+ "chrono",
+ "loi",
+ "serde_json",
+]
 
 [[package]]
 name = "byteorder"
