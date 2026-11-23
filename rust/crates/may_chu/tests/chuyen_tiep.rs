@@ -171,7 +171,14 @@ async fn phia_sau() -> (SocketAddr, Arc<Thay>) {
                 }
             }),
         )
-        .route("/som", any(|| async { (StatusCode::PAYLOAD_TOO_LARGE, "câu của Python") }))
+        .route(
+            "/som",
+            // như uvicorn: trả lời ngay, phần thân còn lại đọc rồi bỏ (không đóng kết nối khi còn byte chưa đọc)
+            any(|yc: Request<Body>| async move {
+                tokio::spawn(to_bytes(yc.into_body(), usize::MAX));
+                (StatusCode::PAYLOAD_TOO_LARGE, "câu của Python")
+            }),
+        )
         .route(
             "/206",
             get(|yc: Request<Body>| async move {
