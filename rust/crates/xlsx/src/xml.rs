@@ -200,6 +200,9 @@ impl The {
     }
 }
 
+/// Độ sâu tối đa của cây: cây dựng, chép, ghi, bỏ bằng đệ quy — XML lồng quá sâu (file độc) làm tràn ngăn xếp, cả tiến trình chết.
+pub const SAU_TOI_DA: usize = 256;
+
 /// Phần tử đầu tiên của `x`.
 pub fn cay(x: &str) -> Kq<The> {
     let mut d = doc(x, 0);
@@ -207,6 +210,9 @@ pub fn cay(x: &str) -> Kq<The> {
     loop {
         let xong = match d.tiep()?.1 {
             Event::Start(e) => {
+                if chong.len() >= SAU_TOI_DA {
+                    return loi("XML lồng quá sâu");
+                }
                 chong.push(The::tu(&e)?);
                 continue;
             }
@@ -359,5 +365,8 @@ mod tests {
         );
         assert_eq!(cay("<a b='x\ny'/>").unwrap().lay("b"), Some("x y"));
         assert!(cay("<a>").is_err());
+        let sau = |n: usize| format!("{}{}", "<a>".repeat(n), "</a>".repeat(n));
+        assert!(cay(&sau(SAU_TOI_DA)).is_ok());
+        assert!(cay(&sau(SAU_TOI_DA + 1)).is_err());
     }
 }

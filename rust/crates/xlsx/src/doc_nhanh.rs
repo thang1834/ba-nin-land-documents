@@ -4,8 +4,12 @@ use quick_xml::events::Event;
 
 use crate::loi::{Kq, loi};
 use crate::o::{GiaTri, MoiTruong, doc};
+use crate::sheet::DONG_TOI_DA;
 use crate::toa_do::{Vung, toa_do};
 use crate::xml;
+
+/// Số ô tối đa `cac_dong` dựng (kể cả ô đệm theo <dimension>).
+const O_TOI_DA: u64 = 50_000_000;
 
 struct Dong<'a> {
     so: u32,
@@ -67,6 +71,9 @@ impl<'a> Quet<'a> {
                                 Err(_) => return loi("số dòng hỏng"),
                             },
                         };
+                        if !(1..=DONG_TOI_DA).contains(&self.hang) {
+                            return loi("số dòng ngoài trang tính");
+                        }
                         let d = Dong {
                             so: self.hang,
                             o: Vec::new(),
@@ -84,6 +91,9 @@ impl<'a> Quet<'a> {
                                 None => return loi("tọa độ ô hỏng"),
                             },
                         };
+                        if c > 16_384 {
+                            return loi("cột ngoài trang tính");
+                        }
                         dau_o = dau;
                         if rong && let Some(d) = &mut dong {
                             d.o.push((c, &self.x[dau..den]));
@@ -125,11 +135,18 @@ pub fn cac_dong(x: &str, mt: &MoiTruong, tu: u32, nho: bool) -> Kq<Vec<Vec<GiaTr
     let (cot_cuoi, hang_cuoi) = (q.cuoi.map(|c| c.0), q.cuoi.map(|c| c.1));
     let trong = vec![GiaTri::Rong; cot_cuoi.unwrap_or(0) as usize];
     let mut ra = Vec::new();
-    let (mut dem, mut cuoi) = (tu.max(1), 1);
+    let (mut dem, mut cuoi, mut dung) = (tu.max(1), 1, 0u64);
     while let Some(d) = q.tiep()? {
         cuoi = d.so;
         if hang_cuoi.is_some_and(|h| d.so > h) {
             break;
+        }
+        // <dimension> khai rộng (A1:XFD1048576) mà có ô ở xa: openpyxl trả bảng khổng lồ, ở đây nhường thay vì ngốn bộ nhớ
+        let o_cuoi = d.o.last().map_or(0, |o| o.0);
+        let du = (u64::from(d.so.saturating_sub(dem)) + 1).saturating_mul(u64::from(cot_cuoi.unwrap_or(o_cuoi).max(1)));
+        dung = dung.saturating_add(du);
+        if dung > O_TOI_DA {
+            return loi("sheet quá nhiều ô để đọc");
         }
         while dem < d.so {
             dem += 1;
@@ -149,6 +166,11 @@ pub fn cac_dong(x: &str, mt: &MoiTruong, tu: u32, nho: bool) -> Kq<Vec<Vec<GiaTr
             }
         }
         ra.push(hang);
+    }
+    if hang_cuoi.is_some_and(|h| h < cuoi)
+        && u64::from(hang_cuoi.unwrap_or(0).saturating_sub(dem)).saturating_mul(u64::from(cot_cuoi.unwrap_or(0))) + dung > O_TOI_DA
+    {
+        return loi("sheet quá nhiều ô để đọc");
     }
     if hang_cuoi.is_some_and(|h| h < cuoi) {
         for _ in dem..=hang_cuoi.unwrap_or(0) {

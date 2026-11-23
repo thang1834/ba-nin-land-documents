@@ -94,7 +94,11 @@ Sửa thẳng XML trong gói zip: phần không đụng tới giữ nguyên từ
 | `excel_io` | `load_values`, gọi LibreOffice (tiến trình ngoài, chờ tối đa 300 giây, chạy lại một lần, hồ sơ riêng `r<pid>`), `chuan_hoa_ten_cot` |
 | `cong_thuc`, `toa_do`, `ngay`, `xml`, `goi` | dời công thức, tọa độ, ngày của Excel, XML theo vị trí byte / cây nhỏ, gói zip |
 
-Khác openpyxl đã biết: giữ nhiều hơn (sharedStrings, `docProps/custom.xml`, `x14ac`, phông riêng từng đoạn ở ô không sửa, kiểu ô bị gộp); số thứ tự `dxfId` của định dạng có điều kiện không bị đánh lại; độ rộng một cột nằm giữa dải `<col>` thì tách dải (openpyxl ghi hai dải chồng nhau, Excel báo sửa file); dời dòng có ghi chú ô, liên kết hay vùng gộp ở đoạn dời thì lỗi. Biểu đồ, bảng (`tableParts`), bảng xoay: giữ nguyên nhưng không có hàm sửa.
+Khác openpyxl đã biết: giữ nhiều hơn (sharedStrings, `docProps/custom.xml`, `x14ac`, phông riêng từng đoạn ở ô không sửa, kiểu ô bị gộp); ô không sửa giữ nguyên văn nên không mất như openpyxl khi ghi lại (số quá 16 chữ số, `inf`, `-0.0`, `1.0` thành `1`, ô `t="d"`, ô kiểu "trắng" `s≠0` bị openpyxl ghi bỏ `s` thành kiểu xf 0); số thứ tự `dxfId` của định dạng có điều kiện không bị đánh lại; độ rộng một cột nằm giữa dải `<col>` thì tách dải, phần tách giữ thuộc tính của dải (openpyxl ghi hai dải chồng nhau, Excel báo sửa file); dời dòng có ghi chú ô, liên kết hay vùng gộp ở đoạn dời thì lỗi; vùng gộp khổng lồ không dựng từng ô (openpyxl treo). `doc_nhanh::dong_nhanh` đọc như `iter_rows`; bản Python `excel_io.dong_nhanh` coi ô thiếu thuộc tính `s` là không có định dạng ngày dù xf 0 là ngày (lệch `iter_rows`, chưa sửa bên Python). Biểu đồ, bảng (`tableParts`), bảng xoay: giữ nguyên nhưng không có hàm sửa.
+
+Làm giống cả chỗ lạ của openpyxl: dời công thức dùng chung theo đúng bộ tách từ của openpyxl (`cong_thuc.rs`: khoảng trắng liền nhau còn một ký tự, `Sheet1!Ten` mất tên sheet, `A1:INDEX(` / `@A1` / `A1:tax` không dời phần tên, công thức dời ra ngoài trang tính hay hỏng thì nhường); ô thiếu `r` không dời; `append` theo `_current_row`; `freeze_panes` giữ vùng chọn đầu; ưu tiên định dạng có điều kiện mới = số quy tắc + 1; không có `<calcPr>` thì không thêm (trừ sổ mới); tab đang mở là sheet ẩn thì chuyển dù sổ không sửa gì; ô trống chỉ ghi khi kiểu không "trắng" theo `has_style`.
+
+Đầu vào độc thì nhường bản Python, không làm chết tiến trình: phần giải nén quá 256 MB (zip bom), XML lồng quá 256 tầng, dòng ngoài 1–1.048.576 / cột quá XFD, `<dimension>` giả làm `dong_ro` phải dựng quá 50 triệu ô, thực thể XML (DOCTYPE) không mở rộng.
 
 `tests/test_xlsx_rust.py` làm cùng việc bằng openpyxl và bằng `examples/thu.rs` rồi so từng ô (`cargo build --release -p xlsx --examples`; chưa dựng thì bỏ qua).
 
@@ -108,7 +112,7 @@ Khác openpyxl đã biết: giữ nhiều hơn (sharedStrings, `docProps/custom.
 
 Sửa thẳng XML trong gói zip, không nạp cả bảng tính: quét các dòng, chỉ viết lại dòng có quy chủ / hồ sơ; phần khác của sheet và mọi phần khác của gói chép nguyên từng byte (sheet không đổi không phải nén lại). Nhờ vậy nhanh và không mất những thứ openpyxl bỏ khi ghi lại (chữ nhiều định dạng ở ô không sửa, giá trị công thức đã tính, phần mở rộng của Excel).
 
-Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các thứ vừa nêu còn lại; `docProps` không bị ghi lại; ô ngày ngoài giới hạn giữ số gốc thay vì thành `#VALUE!`. Chỗ nào không chắc trùng openpyxl thì báo lỗi, thoát mã 1, để `phan_loai_sheet._phu` lùi về Python: dòng phải sửa có ô gộp, mã / ô quy chủ là số có thể là ngày mà giá trị mới trùng, công thức dùng chung, hàng hay ô không đúng thứ tự, XML không phải UTF-8, tab quy chủ cũ có phần phụ, mã thửa rỗng.
+Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các thứ vừa nêu còn lại; `docProps` không bị ghi lại; ô ngày ngoài giới hạn giữ số gốc thay vì thành `#VALUE!`. File không có `<calcPr>`: bản Rust thêm `fullCalcOnLoad="1"` (openpyxl không ghi `<calcPr>`), như bản trên máy chủ từ trước. Chỗ nào không chắc trùng openpyxl thì báo lỗi, thoát mã 1, để `phan_loai_sheet._phu` lùi về Python: dòng phải sửa có ô gộp, mã / ô quy chủ là số có thể là ngày mà giá trị mới trùng, công thức dùng chung, hàng hay ô không đúng thứ tự, XML không phải UTF-8, tab quy chủ cũ có phần phụ, mã thửa rỗng.
 
 ## Cửa máy chủ: `crates/may_chu`
 
