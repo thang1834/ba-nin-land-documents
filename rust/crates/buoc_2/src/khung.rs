@@ -442,8 +442,11 @@ fn ten_cot(tieu_de: Vec<O>) -> Kq<Vec<O>> {
 
 /// `parsers.sanitize_objects`: chữ NA → NaN; giá trị bằng (`==`, cùng băm) một giá trị gặp trước được thay bằng giá trị đó (0 sau False
 /// thành False, 1.0 sau 1 thành 1).
+///
+/// Chữ / ngày / giờ chỉ bằng chính nó (`bang_py`) nên thay bằng giá trị gặp trước cũng là chính nó: không cần tìm. Số / bool tìm theo
+/// giá trị số (băm bit của số thực, -0.0 như 0.0) — trước đây tìm tuần tự, cột 30.000 ô khác nhau tốn bình phương.
 fn lam_sach(gt: Vec<O>) -> Vec<O> {
-    let mut da: Vec<O> = Vec::new();
+    let mut da: std::collections::HashMap<u64, O> = std::collections::HashMap::new();
     gt.into_iter()
         .map(|v| {
             if matches!(&v, O::Chu(s) if la_chu_na(s)) {
@@ -452,11 +455,9 @@ fn lam_sach(gt: Vec<O>) -> Vec<O> {
             if v.la_rong() {
                 return v;
             }
-            if let Some(x) = da.iter().find(|x| bang_py(x, &v)) {
-                return x.clone();
-            }
-            da.push(v.clone());
-            v
+            let Some(x) = so_py(&v) else { return v };
+            let khoa = if x == 0.0 { 0 } else { x.to_bits() };
+            da.entry(khoa).or_insert(v).clone()
         })
         .collect()
 }
