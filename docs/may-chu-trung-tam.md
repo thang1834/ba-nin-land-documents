@@ -1134,7 +1134,7 @@ Bản web / app Bá Nin 0.7.0 không có máy chủ giao diện 8501, nên trang
     $env:BANIN_THU_LENH = "C:\duong\toi\may-chu.exe --cong {cong}"                             # máy chủ khác (bản Rust): đặt lệnh bật máy chủ, {cong} là cổng phải nghe
     ```
 
-    Đứng sau cửa Rust (mục 10): `BANIN_THU_LENH` = `<đường tới>/banin-may-chu --cong {cong} --bat-python "python -X utf8 tests/may_chu_trung_tam/may_chu_thu.py --cong {cong_sau}"` — cửa tự bật bản Python phía sau ở một cổng trống (tham số chỉ để thử); chạy với `-m "not chi_python"`.
+    Đứng sau cửa Rust (mục 10): `BANIN_THU_LENH` = `<đường tới>/banin-may-chu --cong {cong} --bat-python "python -X utf8 tests/may_chu_trung_tam/may_chu_thu.py --cong {cong_sau}"` — cửa tự bật bản Python phía sau ở một cổng trống (tham số chỉ để thử); chạy với `-m "not chi_python"`. Thêm `BANIN_CUA_TAT=rust ghi *` (biến môi trường của lượt pytest, cửa thừa hưởng) để các tuyến ghi đã chuyển cũng do bản Rust làm.
 
     Máy chủ nhận cấu hình ở biến môi trường `TRUNG_TAM_*` như máy chủ thật (CSDL thử, kho tệp, bản dựng web…), sẵn sàng khi `GET /api/v1/suc-khoe` trả 200. Mỗi cấu hình một tiến trình, bật khi test đầu tiên cần: test đổi `app_thu.state.cau_hinh` / `kho_tep` là chuyển sang tiến trình có cấu hình đó. Nhật ký máy chủ: `may_chu_thu0/may_chu_<n>.log` trong thư mục tạm của pytest.
   - **Phần giả** (Google, trình duyệt in PDF, đọc thẻ CCCD, đọc mã bìa) và việc nền xong rồi mới gửi nốt trả lời: hợp đồng ở đầu `tests/may_chu_trung_tam/gia_lap.py`, máy chủ bản Rust làm đúng hợp đồng đó ở bản dựng để thử (không bao giờ bật ở máy chủ thật).
@@ -1284,7 +1284,7 @@ Caddy ──▶ 127.0.0.1:8602 banin-may-chu ──┬─▶ PostgreSQL         
 
 Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nhat.sh`, `dang-chay`, tự kiểm không đổi, và Caddy (khối `reverse_proxy 127.0.0.1:8602 127.0.0.1:8600` + kiểm sức khỏe do `rust bat cua` ghi) tự gửi thẳng sang Python khi cửa chết.
 
-**Tuyến đã chuyển (43, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
+**Tuyến đã chuyển (51, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
 
 | Nhóm | Tuyến |
 |---|---|
@@ -1296,10 +1296,15 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 | Sổ theo dõi | `/dia-ban/{id}/so-theo-doi`, `/so-theo-doi/{id}/ho-so` |
 | Tiếp nhận | `/dia-ban/{id}/tiep-nhan`, `/dia-ban/{id}/tiep-nhan/tim`, `/dia-ban/{id}/tiep-nhan/bo-sung`, `/tiep-nhan/{id}`, `/tiep-nhan/{id}/nguon-gt` |
 | Nhập đơn | `/dia-ban/{id}/don`, `/dia-ban/{id}/don/tim`, `/dia-ban/{id}/don/chua-ky`, `/don/{id}`, `/dia-ban/{id}/don-mo`, `/don-mo/{id}` |
+| Bản đồ (`ban_do.rs`) | `/dia-ban/{id}/ban-do/tong-quan`, `…/to`, `…/nhieu-to`, `…/can-quy-chu`, `…/tim-chu`, `…/thua`, `…/dien-thoai`, `…/dien-thoai/to` |
 
 Trạng thái lạ (ngày không viết `yyyy-mm-dd`, ô lọc lạ, JSON không đúng khuôn…) thì nhường Python như trước.
 
-**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/phien-ocr/{id}/ra-soat`, `/so-nen`, `/ban-giao`, `/chia-gop`, trang ảnh), `/dia-ban/{id}/bao-cao-gom`, tiến độ, bản đồ, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, ai đang làm, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
+**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/phien-ocr/{id}/ra-soat`, `/so-nen`, `/ban-giao`, `/chia-gop`, trang ảnh), `/dia-ban/{id}/bao-cao-gom`, tiến độ, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, ai đang làm, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
+
+**Tuyến ghi đã chuyển (13, mặc định vẫn Python — bật bằng dòng `rust <tuyến>` hay `rust ghi *` của file công tắc):** `POST /api/v1/quan-tri/nguoi-dung`, `PATCH /quan-tri/nguoi-dung/{id}`, `PUT` / `DELETE /quan-tri/nguoi-dung/{id}/quyen/{mã địa bàn}`, `POST /quan-tri/thiet-bi/{id}/thu-hoi`, `POST /dia-ban`, `PATCH /dia-ban/{id}`, `POST /dia-ban/{id}/thon`, `PATCH` / `DELETE /thon/{id}`, `POST /quan-tri-dia-ban/cat`, `POST /dang-xuat`, `POST /ma-ghep` (không có `goc`). Một giao dịch mỗi yêu cầu, cùng biến `banin.*` cho trigger nhật ký / lịch sử, cùng khóa lạc quan, `Idempotency-Key` (bảng `khoa_lap` dùng chung — hai bản xen kẽ vẫn đúng), cùng khóa tư vấn khi phát sự kiện; cách làm ở [rust/README.md](../rust/README.md) mục *Cửa máy chủ*. **Chế độ `so` không áp cho tuyến ghi**: dòng `so …` / `so *` để tuyến ghi ở Python, bản Rust không chạy kèm (chạy kèm là ghi hai lần). Ở lại Python: hai tuyến đăng nhập (đếm lần đăng nhập mỗi IP trong tiến trình Python), `POST /ma-ghep` có `goc` (mã QR), các tuyến ghi khác của trang Quản trị địa bàn (gọi `ui/core`).
+
+So tuyến ghi (`tests/may_chu_trung_tam/test_cua_rust_ghi.py`): CSDL thử chỉ có một nên chạy **lần lượt** — xóa bảng, đặt bộ đếm id về 1, gieo cùng dữ liệu, chạy cùng chuỗi 105 yêu cầu (đúng, 401 / 403 / 404 / 409 / 422 / 423, gửi lại cùng khóa, khóa khác thân, thân sai, 18 ca phải nhường Python) lần một thẳng vào Python, lần hai qua cửa — rồi so từng trả lời và ảnh chụp mọi bảng (giữ id; che giờ, `luot`, chuỗi băm ngẫu nhiên). Thêm: khóa gửi lại xen kẽ hai bản, hai lần gửi cùng lúc (test giữ khóa phát sự kiện để lần sau phải chờ ở ràng buộc duy nhất), chế độ `so` chỉ Python ghi, CSDL lỗi thì nhường.
 
 **Đo 23/11/2026, máy dev (Windows, CSDL thử, dữ liệu giả, `examples/do_tai.rs`)** — mili giây, p50 / p95:
 
@@ -1316,6 +1321,23 @@ Trạng thái lạ (ngày không viết `yyyy-mm-dd`, ô lọc lạ, JSON không
 - Bộ nhớ: Python 150 MB lúc rỗi, 209 MB sau tải; cửa 11 → 16 MB, 19 MB khi giữ 200 luồng sự kiện. Nhị phân ARM64 3,0 MB.
 - 200 luồng sự kiện mở cách nhau 20 ms: mở đủ cả khi qua cửa (lâu nhất 56–164 ms) lẫn gọi thẳng (47–50 ms), giữ 20 giây không luồng nào bị cắt. Lúc đó `/viec` qua Python p50 15 ms, p95 54–63 ms; bản Rust 1,5 / 1,9 ms.
 - 200 luồng mở **cùng một lúc** thì máy chủ Python kẹt (bể 10 kết nối CSDL, mỗi yêu cầu chờ tối đa 30 giây): gọi thẳng 90–96 luồng không mở được ở cả ba lần đo, qua cửa 51 ở một trong ba lần, hai lần kia mở đủ. Đây là chỗ nghẽn có sẵn của bản Python, cửa không gây ra; tuyến sự kiện là ứng viên chuyển sớm. Chưa đo trên Oracle.
+
+**Trang Bản đồ qua cửa** (23/11/2026, `tests/may_chu_trung_tam/do_ban_do.py`: bộ giả 40 tờ bộ chính + 20 tờ bộ xã cũ × 750 thửa, Bước 1 28.002 dòng, 2.000 quy chủ; máy dev, mili giây, lần đầu / trung vị 5 lần sau; thân trả lời trùng từng byte với Python ở mọi mục):
+
+| Mục | Python | bản Rust |
+|---|---|---|
+| Tổng quan | 1.331 / 29 | 668 / 24 |
+| Một tờ | 50 / 41 | 43 / 10 |
+| Mọi tờ (2 lô 20 tờ) | 1.299 / 81 | 467 / 77 |
+| Mọi tờ 2 cấp (3 lô) | 1.715 / 239 | 1.019 / 196 |
+| Sửa quy chủ một thửa rồi nạp lại mọi tờ | 1.630 | 600 |
+| Cần quy chủ | 245 / 353 | 184 / 155 |
+| Tìm theo tên | 170 / 165 | 48 / 51 |
+| Thẻ thửa | 22 / 22 | 16 / 16 |
+| App điện thoại: 3 tờ | 108 / 87 | 121 / 112 |
+
+- Nhớ đệm riêng của cửa (đầu `rust/crates/may_chu/src/tuyen/ban_do/du_lieu.rs`): tờ đã giải nén theo (id, sha256); các dòng Bước 1 đã đọc theo mốc phan_loai_thua; dữ liệu ghép theo (địa bàn, TDP) + mốc ba bảng như bản Python; thân từng tờ (lớp tất cả tờ, `…/to`) kèm dấu dữ liệu ghép của chính các thửa trong tờ — sửa quy chủ một thửa thì chỉ tờ chứa thửa đó đóng gói lại (bản Python bỏ cả lứa). Các tờ phải đóng gói tính song song tối đa 4 luồng. Nhiều lượt cùng gặp mốc mới (mọi trang đang mở đọc lại sau một lần lưu quy chủ) thì một lượt tính dữ liệu ghép, lượt khác chờ bản đó (khóa theo địa bàn + TDP); lứa thân từng tờ có trần 2.000 tờ và 128 MB. 20 người cùng mở trang ngay sau một lần sửa (`do_ban_do.py`, `BANIN_DO_NGUOI`): Python 13,2 s, Rust 2,4 s; bộ nhớ đỉnh của cửa 932 MB khi tính song song → 387 MB khi một lượt tính (một người: 361 MB, nghỉ ~220 MB).
+- App điện thoại (`…/dien-thoai/to`) không nhớ thân, chậm hơn Python một chút; tiến độ (`/tien-do`) chưa chuyển (cần `ui/core/tien_do_hien.py`).
 
 **Bật trên máy Oracle (sau này)** — làm ngoài giờ, mỗi bước quay lại được:
 
