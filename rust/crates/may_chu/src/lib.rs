@@ -110,7 +110,13 @@ pub async fn chay(app: &UngDung, i: usize, so: Vec<i64>, dau: &Parts, chi_doc: b
     let t = BANG.get(i)?;
     let yc = YeuCau::moi(app, dau, t, so, chi_doc);
     let ly_do = match tokio::time::timeout(HAN_TUYEN, (t.lam)(&yc)).await {
-        Ok(Ok(than)) => return Some(tra_loi::cua_tuyen(app, dau, hyper::StatusCode::OK, than)),
+        Ok(Ok(than)) => {
+            let mut tl = tra_loi::cua_tuyen(app, dau, hyper::StatusCode::OK, than);
+            for (k, v) in t.dau {
+                tl.headers_mut().insert(*k, hyper::header::HeaderValue::from_static(v));
+            }
+            return Some(tl);
+        }
         Ok(Err(Loi::Api { status, than })) => return Some(tra_loi::cua_tuyen(app, dau, status, than.to_string().into_bytes())),
         Ok(Err(Loi::Nhuong(vi))) => vi.to_string(),
         Ok(Err(Loi::Csdl(e))) => format!("CSDL — {}", loai_csdl(&e)),
