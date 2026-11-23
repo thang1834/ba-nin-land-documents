@@ -63,15 +63,20 @@ Cùng đầu vào thì cùng kết quả với bản Python ở mọi ca; chỗ 
 
 **Đọc giấy tờ** (`trang`, `the`, `gcn`, `bang_gcn`, `chu_gcn`, `don`, `quy_tac`, `dong`): kết quả là `gia::V` — dict lồng nhau giữ thứ tự khóa như bản Python, vì JSON hồ sơ và dòng rà soát dùng thẳng. Mẫu `re` chép nguyên văn vào `mau!(TEN, r"…", "cờ")`; `mau.rs` đổi `\s` `\w` `\b` `$` và IGNORECASE cho đúng nghĩa Python, vị trí tính theo ký tự, mẫu có nhìn trước / sau chạy bằng fancy-regex (đã tắt phần tối ưu của nó) sau khi lọc bằng crate regex. `$` ở cuối đoạn nhìn trước viết `\n?\z`. Trang có tọa độ từ (Tesseract) mà cần đọc lại dòng tên thì nhường bản Python.
 
-**Bộ ca** (`crates/loi/ca/`, dữ liệu giả): `sinh.json` (ca biên, ca ngẫu nhiên; trang giấy tờ lấy từ `thu.json` rồi làm hỏng chữ) và `thu.json` (lời gọi thu từ bộ pytest), mỗi ca là [tham số, kết quả bản Python]. `cargo test` so bản Rust, `tests/test_loi_rust.py` so cả bản Python lẫn module `banin_loi`. Sửa một hàm Python đã chuyển thì test báo ca lệch: sửa cả bản Rust, rồi
+**Quy tắc của `ui/core`** (`ui_core/`: trang Rà soát OCR, Sổ theo dõi, chia / gộp bảng rà soát, Đối chiếu chủ và tự điền chủ khi lưu đơn, lọc văn bản OCR, Bản đồ, log đọc DGN, Tiến độ, ô form Nhập đơn): dòng, bản ghi là dict của `gia::V` cùng khóa và thứ tự khóa với bản Python. `V` không có datetime và set nên trong V chúng là dict một khóa `{"$gio": iso}`, `{"$s": […]}` (như file ca). FormSai / LoiForm (lỗi gắn với một ô) là `ui_core::LoiO`, ra Python thành `banin_loi.LoiO` (ValueError có thuộc tính `truong`). `ui_core::cua::goi(tên, tham số)` gọi theo tên ca với tham số dạng V — `cargo test` và module dùng chung, mỗi tên ca là một hàm của `banin_loi`. Hàm đọc ghi file (xlsx, JSON, ZIP, ảnh, PDF) ở lại Python; phần tính của `chia_gop_ra_soat.ap_dung` tách ra `ke_hoach_ghi` để có bản Rust.
+
+**Bộ ca** (`crates/loi/ca/`, dữ liệu giả): `sinh.json` (ca biên, ca ngẫu nhiên; trang giấy tờ lấy từ `thu.json` rồi làm hỏng chữ) và `thu.json` (lời gọi thu từ bộ pytest), mỗi ca là [tham số, kết quả bản Python]; hàm của `ui/core` ở `sinh_ui.json` / `thu_ui.json` (`ca_ui.py`: tên ca → hàm, tham số của ca ↔ tham số thật; `sinh_ui.py` sinh ca). `cargo test` so bản Rust, `tests/test_loi_rust.py` so cả bản Python lẫn module `banin_loi`. Sửa một hàm Python đã chuyển thì test báo ca lệch: sửa cả bản Rust, rồi
 
 ```text
 python -X utf8 rust/crates/loi/ca/sinh_ca.py
 PYTHONPATH=rust/crates/loi/ca python -X utf8 -m pytest tests -q -p ca      # thu lại, khoảng 17 phút; chỉ khi cần ca mới
 python -X utf8 rust/crates/loi/ca/sinh_ca.py loc
+python -X utf8 rust/crates/loi/ca/sinh_ui.py                                  # hàm của ui/core
+BANIN_CA_THU=ui PYTHONPATH=rust/crates/loi/ca python -X utf8 -m pytest tests -q -p ca   # thu lời gọi hàm ui/core → thu_ui.json
+python -X utf8 rust/crates/loi/ca/sinh_ui.py loc
 ```
 
-Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần: `python -X utf8 rust/crates/loi/ca/ca.py so <file .dll / .so>`.
+Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần: `python -X utf8 rust/crates/loi/ca/ca.py so <file .dll / .so>`. So hàm `ui/core` trên dữ liệu thật của một địa bàn (chỉ đọc, chỉ in tên hàm và số đếm): `python -X utf8 rust/crates/loi/ca/so_that_ui.py <thư mục data> <tỉnh/xã> <file module>`.
 
 **Bật ở máy** (mặc định tắt): đặt rồi khởi động lại chương trình Python.
 
@@ -80,7 +85,7 @@ Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần
 | `BANIN_LOI_RUST` | `0` / không đặt: bản Python, hàm không bị bọc. `1`: bản Rust. `so`: chạy cả hai, trả bản Python, ghi tên hàm và số lần lệch (không ghi giá trị) |
 | `BANIN_LOI_RUST_TEP` | Đường dẫn file module đã dựng (`banin_loi.dll` / `libbanin_loi.so`, không phải đổi đuôi). Không đặt thì `import banin_loi` |
 
-Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python.
+Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python. Hàm `ui/core` đã nối: `ra_soat.muc_canh_bao`, `dong_json`, `vi_tri_o`, `loc_thong_tin.loc`, `ban_do.tim_theo_chu` (đo trên dữ liệu thật Cẩm Lý 23/11/2026, kể cả đổi kiểu: nhanh 10,5 / 6,1 / 6,8 / 3,6 / 3,3 lần); hàm theo từng ô (`check_rules`, `khoa_tim`, `gia_tri_widget`) và `sap_xep` qua module chậm hơn nên chưa nối.
 
 **Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64` của `rust.yml` dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi để file ở mục Artifacts. Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
 

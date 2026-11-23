@@ -27,5 +27,6 @@ pub mod the;
 pub mod thon;
 pub mod to;
 pub mod trang;
+pub mod ui_core;
 
 pub use loi::{Kq, Loi};
