@@ -15,7 +15,7 @@ use crate::xac_thuc::{dia_ban_duoc_xem, kiem_quyen};
 const TRANG_THAI: [&str; 5] = ["cho", "dang_lam", "xong", "loi", "huy"];
 
 #[derive(Serialize)]
-struct Viec {
+pub(super) struct Viec {
     id: i64,
     dia_ban_id: i64,
     phien_ocr_id: Option<i64>,
@@ -89,9 +89,9 @@ const DANH_SACH_GON: &str = chon!(
     ket_qua_gon!(),
     "dia_ban_id = $1 AND ($3 = '' OR trang_thai = $3) ORDER BY viec.id DESC LIMIT $2"
 );
-const MOT: &str = chon!("ket_qua", "id = $1");
+pub(super) const MOT: &str = chon!("ket_qua", "id = $1");
 
-fn ra_viec(r: &PgRow) -> Kq<Viec> {
+pub(super) fn ra_viec(r: &PgRow) -> Kq<Viec> {
     Ok(Viec {
         id: r.try_get("id")?,
         dia_ban_id: r.try_get("dia_ban_id")?,
