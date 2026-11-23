@@ -334,3 +334,37 @@ def test_buoc_1_nhuong_chay_python(tmp_path, monkeypatch):
     py = chay(lenh_py('buoc-1'), tmp_path, tham('py'))
     assert boc[0] == py[0] == 0 and [x.replace('boc', 'py') for x in boc[1]] == py[1]
     assert (tmp_path / 'boc/PHAN_LOAI_DAT.xlsx').exists()
+
+
+@can_nhi_phan
+def test_buoc_1_nhuong_quy_chu_truoc_khi_ghi(tmp_path):
+    """Nhật ký quy chủ có thời điểm bản Rust chưa chắc đọc như Python (ngày tuần ISO): nhường TRƯỚC khi ghi PHAN_LOAI_DAT.xlsx — bản Python
+    chạy lại thì không thấy kết quả dở của bản Rust (kiểm chéo 23/11/2026: trước đó nhường sau khi đã ghi sổ và file đệm đã làm)."""
+    cay(tmp_path)
+    tdp = tmp_path / 'TDP Thử.xlsx'
+    make_tdp(tdp, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None), ('1_2', 2, 1, 2, 'B', 'y', 200, 'LUC', 1)])
+    wb = openpyxl.Workbook()
+    wb.active.title = 'NHAT KY'
+    wb.active.append(['Thời điểm', 'Máy', 'TDP', 'Phiên', 'Sheet', 'Mã tờ-thửa', 'Cột', 'Cũ', 'Mới'])
+    wb.active.append(['2026-W47-1', 'M', '', 'p', 'x', '1_1', 'Tên chủ', '', 'TÊN MỚI'])
+    (tmp_path / 'data' / DB / 'ban_do').mkdir(parents=True)
+    wb.save(tmp_path / 'data' / DB / 'ban_do' / 'nhat_ky_quy_chu.xlsx')
+    ma, dong, _ = chay([nhi_phan(), 'buoc-1'], tmp_path, ['--moi', str(tdp), '--dot', 'thu', '--dia-ban', DB])
+    assert (ma, dong) == (lenh_rust.MA_NHUONG, [])
+    assert not (tmp_path / 'data' / DB / 'dot' / 'thu' / 'phan_loai').exists() or not list((tmp_path / 'data' / DB / 'dot' / 'thu' / 'phan_loai').iterdir())
+
+
+@can_nhi_phan
+def test_buoc_1_roi_buoc_2_theo_cong_tac(tmp_path):
+    """`banin buoc-1 --roi-buoc-2`: BANIN_LENH_RUST bật buoc-1 mà không bật buoc-2 thì Bước 2 là script Python (qua BANIN_PYTHON — ở đây
+    trỏ chỗ không có để thấy đường đã chọn); bật cả hai, hay gọi thẳng không đặt biến, thì Bước 2 là chính nhị phân (kiểm chéo 23/11/2026)."""
+    cay(tmp_path)
+    tdp = tmp_path / 'TDP Thử.xlsx'
+    make_tdp(tdp, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None), ('1_2', 2, 1, 2, 'B', 'y', 200, 'LUC', 1)])
+
+    def chay_b1(ra, **bien):
+        return chay([nhi_phan(), 'buoc-1'], tmp_path, ['--moi', str(tdp), '--out-dir', str(tmp_path / ra), '--log-dir', str(tmp_path / ra),
+                                                       '--roi-buoc-2', '--dia-ban', DB], BANIN_PYTHON=str(tmp_path / 'khong_co_python'), **bien)
+    assert chay_b1('chi_b1', BANIN_LENH_RUST='buoc-1')[0] == 1                # thử chạy Python, không có → lỗi
+    assert chay_b1('ca_hai', BANIN_LENH_RUST='buoc-1, buoc-2')[0] == 0
+    assert chay_b1('thang', BANIN_LENH_RUST='')[0] == 0

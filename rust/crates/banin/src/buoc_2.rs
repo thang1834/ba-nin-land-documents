@@ -93,6 +93,28 @@ fn doc_so(p: &Path, dong: &[String]) -> Kq<BangSo> {
     }
 }
 
+/// Nguồn Bước 1 như `_doc_sheet` (`pd.read_excel` đoán định dạng theo byte đầu — `inspect_excel_format`): không phải zip / xls (cả file
+/// rỗng) → ValueError ở mọi sheet → không có sheet nào (script in "⚠ Không có sheet …" rồi dừng); xls, hay zip mà crate `xlsx` không mở
+/// được (pandas đọc .ods, hay chết kiểu khác) → nhường. Không đọc được byte đầu (thư mục, không có quyền) → như sổ thường.
+fn doc_nguon(p: &Path, dong: &[String]) -> Kq<BangSo> {
+    use std::io::Read;
+    let mut dau = Vec::with_capacity(8);
+    let doc = fs::File::open(p).and_then(|f| f.take(8).read_to_end(&mut dau));
+    if doc.is_ok() {
+        if matches!(dau.first(), Some(0x09 | 0xD0)) {
+            return nhuong::nhuong("nguồn dạng xls");
+        }
+        if !dau.starts_with(b"PK\x03\x04") {
+            return Ok(BangSo { sheet: Vec::new() });
+        }
+        return match mo(p).and_then(|mut so| bang_b2(&mut so)) {
+            Err(Ngung::Loi(_)) => nhuong::nhuong("nguồn zip không mở được như xlsx"),
+            r => r,
+        };
+    }
+    doc_so(p, dong)
+}
+
 /// Kết quả của crate: lỗi SystemExit / Python chết thì in các dòng đã có rồi dừng; nhường thì không in.
 fn hoac<T>(r: buoc_2::Kq<T>, dong: &[String]) -> Kq<T> {
     r.map_err(|e| {
@@ -121,7 +143,7 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
         return Err(Ngung::Loi(Loi::Dung(format!("✗ Không thấy nguồn {duong_nguon}"))));
     }
     dong.push(format!("\n📂 Nguồn Bước 1: {duong_nguon}"));
-    let nguon = doc_so(&src, &dong)?;
+    let nguon = doc_nguon(&src, &dong)?;
     let src_df = hoac(read_source(&nguon, &mut dong), &dong)?;
     dong.push(format!("   ✓ {} thửa từ {} sheet", src_df.so_dong, SOURCE_SHEETS.len()));
     let dien = hoac(read_dien(&nguon), &dong)?;
