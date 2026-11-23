@@ -23,9 +23,11 @@ mod quy_chu;
 mod ra_soat;
 mod so_theo_doi;
 mod than;
+mod tho;
 mod tiep_nhan;
 mod tra_v;
 mod tripod;
+mod viec;
 
 use std::pin::Pin;
 use std::sync::Arc;
@@ -68,6 +70,8 @@ pub struct TuyenGhi {
     pub ten: &'static str,
     /// Hàm của tuyến có tham số thân (mô hình pydantic) — FastAPI đọc JSON trước khi xác thực.
     pub co_than: bool,
+    /// Thiết bị máy thợ được gọi (xac_thuc.TUYEN_CUA_THO); lệnh ghi của nó mang nguồn lịch sử `ocr`.
+    pub cho_tho: bool,
     /// Thân lớn hơn mức này thì chuyển nguyên sang Python (tuyến nhận ảnh: lớn hơn [`TRAN_THAN`]).
     pub tran_than: usize,
     /// Hàm của tuyến có tham số form (File / Form) — FastAPI đọc form trước khi xác thực (nhieu_phan::hong_truoc_xac_thuc).
@@ -80,18 +84,23 @@ macro_rules! tuyen_ghi {
         tuyen_ghi!($pt, $duong, $lam, true)
     };
     ($pt:ident, $duong:literal, $lam:path, $than:literal) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, false)
+    };
+    // tuyến trong TUYEN_CUA_THO của bản Python: thiết bị máy thợ gọi được
+    ($pt:ident, $duong:literal, $lam:path, $than:literal, tho) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, true)
     };
     // tuyến nhận tệp (multipart): thân không phải JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, form $tran:expr) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true)
+        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false)
     };
-    (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal) => {
+    (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal, $tho:literal) => {
         TuyenGhi {
             phuong_thuc: Method::$pt,
             duong: $duong,
             ten: concat!(stringify!($pt), " ", $duong),
             co_than: $than,
+            cho_tho: $tho,
             tran_than: $tran,
             form: $form,
             lam: |g| Box::pin($lam(g)),
@@ -180,6 +189,15 @@ pub const BANG: &[TuyenGhi] = &[
         quan_tri_ban_do::xoa_khong_ro,
         false
     ),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/viec", viec::tao),
+    tuyen_ghi!(POST, "/api/v1/viec/nhan", viec::nhan, true, tho),
+    tuyen_ghi!(POST, "/api/v1/viec/{id}/huy", viec::huy, false),
+    tuyen_ghi!(POST, "/api/v1/viec/{id}/gia-han", viec::gia_han, true, tho),
+    tuyen_ghi!(POST, "/api/v1/viec/{id}/xong", viec::xong, true, tho),
+    tuyen_ghi!(POST, "/api/v1/viec/{id}/loi", viec::bao_loi, true, tho),
+    tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/nhat-ky", tho::nhat_ky, true, tho),
+    tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
+    tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
@@ -412,8 +430,8 @@ async fn truoc_commit(
 }
 
 async fn lam(app: &UngDung, t: &TuyenGhi, so: Vec<i64>, ma: Option<&str>, dau: &Parts, than: &[u8], kn: &mut PgConnection) -> Kq<TraLoi> {
-    let (ai, phien_id) = xac_thuc::vao_ghi(app, dau, &mut *kn).await?;
-    dat_ngu_canh(&mut *kn, &ai).await?;
+    let (ai, phien_id, tho) = xac_thuc::vao_ghi(app, dau, &mut *kn, t.cho_tho).await?;
+    dat_ngu_canh(&mut *kn, &ai, if tho { "ocr" } else { "tay" }).await?;
     let mut g = Ghi {
         app,
         dau,
@@ -423,21 +441,23 @@ async fn lam(app: &UngDung, t: &TuyenGhi, so: Vec<i64>, ma: Option<&str>, dau: &
         kn,
         ai,
         phien_id,
+        tho,
     };
     (t.lam)(&mut g).await
 }
 
-/// lich_su.dat(phien, ai, nguon='tay') — biến của giao dịch (set_config(…, true)); lượt mới mỗi yêu cầu.
-async fn dat_ngu_canh(kn: &mut PgConnection, ai: &Ai) -> Kq<()> {
+/// lich_su.dat(phien, ai, nguon='ocr' nếu thiết bị máy thợ, không thì 'tay') — biến của giao dịch (set_config(…, true)); lượt mới mỗi yêu cầu.
+async fn dat_ngu_canh(kn: &mut PgConnection, ai: &Ai, nguon: &str) -> Kq<()> {
     sqlx::query(
         "SELECT set_config('banin.nguoi_dung_id', $1, true), set_config('banin.email', $2, true),
-                set_config('banin.thiet_bi_id', $3, true), set_config('banin.nguon', 'tay', true), set_config('banin.luot', $4, true),
+                set_config('banin.thiet_bi_id', $3, true), set_config('banin.nguon', $5, true), set_config('banin.luot', $4, true),
                 set_config('banin.bo_them', '', true)",
     )
     .bind(ai.nguoi_id.to_string())
     .bind(&ai.email)
     .bind(ai.thiet_bi_id.to_string())
     .bind(uuid4_hex()?)
+    .bind(nguon)
     .execute(kn)
     .await?;
     Ok(())
@@ -484,6 +504,8 @@ pub struct Ghi<'a> {
     pub kn: &'a mut PgConnection,
     pub ai: Ai,
     pub phien_id: i64,
+    /// Người gọi là thiết bị máy thợ (`thiet_bi.loai = 'tho'`).
+    pub tho: bool,
 }
 
 /// Idempotency-Key của yêu cầu (dong_bo.YeuCauLap): khóa + băm phương thức, đường, thân; id chỗ đã giữ.
@@ -727,6 +749,15 @@ fn tra<T: Serialize>(status: StatusCode, than: &T) -> Kq<TraLoi> {
 
 /// 409 du_lieu_doi kèm `hien_tai` = bản mới nhất (dong_bo._con_khong), giữ thứ tự khóa của bản ghi (thôn cũ); giao dịch rollback.
 fn du_lieu_doi<T: Serialize>(hien: &T) -> Kq<TraLoi> {
+    xung_dot(
+        "du_lieu_doi",
+        "Dữ liệu vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.",
+        hien,
+    )
+}
+
+/// LoiApi(409, ma, cau, hien_tai=…) — thân `{loi, ma, hien_tai}` đúng thứ tự khóa của bản ghi; giao dịch rollback.
+fn xung_dot<T: Serialize>(ma: &str, cau: &str, hien: &T) -> Kq<TraLoi> {
     #[derive(Serialize)]
     struct Than<'a, T> {
         loi: &'a str,
@@ -734,8 +765,8 @@ fn du_lieu_doi<T: Serialize>(hien: &T) -> Kq<TraLoi> {
         hien_tai: &'a T,
     }
     let than = Than {
-        loi: "Dữ liệu vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.",
-        ma: "du_lieu_doi",
+        loi: cau,
+        ma,
         hien_tai: hien,
     };
     Ok(TraLoi {

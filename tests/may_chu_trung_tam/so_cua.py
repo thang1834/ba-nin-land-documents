@@ -80,6 +80,8 @@ def cac_tuyen(dia_ban, viec, ids=None):
     ds += [f'/api/v1/viec/{i}/nhat-ky-truc-tiep{x}' for i in [*viec, 0] for x in ('', '?sau=1', '?sau=99', '?sau=-1')]
     ds += ['/api/v1/quan-tri/may-tho', '/api/v1/may-tho/doi-ten', '/api/v1/quan-tri-dia-ban/tong-quan', '/api/v1/may-tho/cua-toi']
     ds += ['/api/v1/tien-do/tong-quan', '/api/v1/tien-do/tong-quan?x=1']
+    # luồng sự kiện: chỉ dạng đóng ngay (mot_lan) — không có tu thì bắt đầu từ sự kiện mới nhất (thân rỗng), dạng lạ Python trả lời
+    ds += ['/api/v1/su-kien' + x for x in ('?mot_lan=1', '?mot_lan=true&tu=999999999', '?tu=x&mot_lan=1', '?mot_lan=yes')]
     ds += [f'/api/v1/may-tho/cua-toi?{x}' for x in ('ten_may=may-a', 'ten_may=MAY-B&cung_may=true', 'ten_may=may-b', 'ten_may=may-c', 'ten_may=khong-co&cung_may=1', 'cung_may=x')]
     ds += ['/api/v1/quan-tri-dia-ban/quy-doi-to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong')]
     ds += ['/api/v1/quan-tri-dia-ban/to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong',
