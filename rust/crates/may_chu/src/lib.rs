@@ -12,6 +12,7 @@ pub mod json_py;
 pub mod loi_api;
 pub mod may;
 pub mod so;
+pub mod su_kien;
 pub mod tra_loi;
 pub mod tuyen;
 pub mod tuyen_ghi;
@@ -48,6 +49,8 @@ pub struct UngDung {
     pub khach: chuyen_tiep::Khach,
     pub cong_tac: cong_tac::CongTac,
     pub ban_web: ban_web::BanWeb,
+    /// Tác vụ canh chung của các luồng sự kiện (GET /api/v1/su-kien).
+    pub su_kien: Arc<su_kien::Chuong>,
 }
 
 /// IP của kết nối tới cửa (Caddy trên cùng máy: 127.0.0.1).
@@ -65,6 +68,7 @@ impl UngDung {
                 BANG.iter().map(|t| t.ten).chain(tuyen_ghi::BANG.iter().map(|t| t.ten)).collect(),
             ),
             ban_web: ban_web::BanWeb::moi(cau_hinh.web_dist.clone()),
+            su_kien: Arc::default(),
             cau_hinh,
         }))
     }
@@ -81,6 +85,13 @@ async fn xu_ly(State(app): State<Arc<UngDung>>, yeu_cau: Request<Body>) -> Respo
     let Some((i, so)) = tuyen::tim(yeu_cau.uri().path()) else {
         return chuyen_tiep::chuyen(&app, yeu_cau).await;
     };
+    if BANG.get(i).is_some_and(|t| t.duong == su_kien::DUONG) {
+        // luồng không so được: chế độ `so` cũng là Python
+        return match app.cong_tac.che_do(i) {
+            CheDo::Rust => su_kien::xu_ly(app, yeu_cau).await,
+            CheDo::Python | CheDo::So => chuyen_tiep::chuyen(&app, yeu_cau).await,
+        };
+    }
     match app.cong_tac.che_do(i) {
         CheDo::Python => chuyen_tiep::chuyen(&app, yeu_cau).await,
         CheDo::So => so::chay_kem(app, i, so, yeu_cau).await,

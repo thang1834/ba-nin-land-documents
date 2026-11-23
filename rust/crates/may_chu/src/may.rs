@@ -20,6 +20,7 @@ const HAN_DUNG: Duration = Duration::from_secs(5);
 const HAN_DAU: Duration = Duration::from_secs(75);
 
 pub async fn chay(app: Arc<UngDung>, nghe: TcpListener, dung: impl Future<Output = ()>) {
+    let su_kien = app.su_kien.clone();
     let router = router(app);
     let em = GracefulShutdown::new();
     tokio::pin!(dung);
@@ -51,6 +52,7 @@ pub async fn chay(app: Arc<UngDung>, nghe: TcpListener, dung: impl Future<Output
         });
     }
     drop(nghe);
+    su_kien.tat(); // luồng sự kiện mở mãi: đóng ngay, không chờ hết hạn
     tokio::select! {
         () = em.shutdown() => {}
         () = tokio::time::sleep(HAN_DUNG) => ghi!("tắt khi còn kết nối mở"),

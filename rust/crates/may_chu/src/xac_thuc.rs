@@ -204,8 +204,8 @@ fn chuoi_phien(dau: &Parts) -> Kq<&str> {
 }
 
 /// xac_thuc.nguoi_hien_tai cho tuyến ghi (tuyen_ghi.rs): mọi thứ trên kết nối của giao dịch yêu cầu — lỗi ở bước sau thì hủy cả hai lệnh ghi
-/// lần dùng cuối / gia hạn như bản Python. Không tuyến ghi nào thuộc TUYEN_CUA_THO. → (người gọi, id phiên đăng nhập).
-pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection) -> Kq<(Ai, i64)> {
+/// lần dùng cuối / gia hạn như bản Python. `cho_tho`: tuyến nằm trong TUYEN_CUA_THO. → (người gọi, id phiên đăng nhập, là thiết bị máy thợ).
+pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection, cho_tho: bool) -> Kq<(Ai, i64, bool)> {
     let ban = kiem_ban_app(dau, app.cau_hinh.ban_toi_thieu)?;
     let chuoi = chuoi_phien(dau)?;
     if chuoi.is_empty() {
@@ -221,7 +221,8 @@ pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection) -> Kq<(A
             None,
         ));
     }
-    if d.loai == "tho" {
+    let tho = d.loai == "tho";
+    if tho && !cho_tho {
         return Err(cam("Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi."));
     }
     sqlx::query(GHI_DUNG_CUOI)
@@ -232,7 +233,7 @@ pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection) -> Kq<(A
     if d.loai == "web" {
         sqlx::query(GIA_HAN_WEB).bind(d.phien_id).bind(han).execute(&mut *kn).await?;
     }
-    Ok((d.ai, d.phien_id))
+    Ok((d.ai, d.phien_id, tho))
 }
 
 #[cfg(test)]
