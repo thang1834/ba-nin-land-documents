@@ -1,5 +1,6 @@
 //! Cả sổ: workbook.xml, quan hệ, loại nội dung, danh sách sheet. Sheet chỉ được đọc khi cần; phần không đụng tới chép nguyên từng byte.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use quick_xml::events::Event;
@@ -166,11 +167,12 @@ impl So<'static> {
 }
 
 impl<'a> So<'a> {
-    pub fn mo(b: &'a [u8]) -> Kq<Self> {
+    /// `b`: `&[u8]`, hay `Vec<u8>` khi sổ phải giữ byte của nó.
+    pub fn mo(b: impl Into<Cow<'a, [u8]>>) -> Kq<Self> {
         So::tu_goi(Goi::mo(b)?)
     }
 
-    fn tu_goi(mut g: Goi<'a>) -> Kq<Self> {
+    pub fn tu_goi(mut g: Goi<'a>) -> Kq<Self> {
         let goc = doc_rels(&mut g, "_rels/.rels")?;
         let Some(wb_phan) = dich(&goc, "", "officeDocument") else {
             return loi("gói xlsx không có workbook");
@@ -1121,7 +1123,7 @@ mod tests {
         let b = s.xong().unwrap();
         let s = So::mo(&b).unwrap();
         assert!(!s.wb.chuoi().contains("calcPr"), "{}", s.wb.chuoi());
-        let x = So::mo(&s.xong().unwrap()).unwrap().wb.chuoi();
+        let x = So::mo(s.xong().unwrap()).unwrap().wb.chuoi();
         assert!(!x.contains("activeTab"), "{x}");
         let b = so_tu("<sheetData/>", None, |w| w.replace(r#" fullCalcOnLoad="1""#, ""));
         let mut s = So::mo(&b).unwrap();
@@ -1182,7 +1184,7 @@ mod tests {
             r#"<sheetData><row r="0"><c><v>1</v></c></row></sheetData>"#,
             r#"<sheetData><row r="2"><c r="XFD2"><v>1</v></c><c><v>2</v></c></row></sheetData>"#,
         ] {
-            assert!(So::mo(&so_tu(x, None, |w| w)).unwrap().sheet(0).is_err(), "{x}");
+            assert!(So::mo(so_tu(x, None, |w| w)).unwrap().sheet(0).is_err(), "{x}");
         }
         // <dimension> khai cả trang tính: đọc dòng read_only không dựng bảng 17 tỉ ô
         let b = so_tu(
@@ -1201,19 +1203,14 @@ mod tests {
         };
         assert!(So::mo(&b).is_ok());
         let ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-        assert!(So::mo(&sua("xl/styles.xml", &|x| x.replacen(ns, "khac", 1))).is_err());
-        assert!(So::mo(&sua(LOAI_GOI, &|x| x.replace("sheet.main+xml", "sheet.macroEnabled.main+xml"))).is_err());
-        assert!(So::mo(&sua("xl/workbook.xml", &|x| x.replace("xmlns:r=", "xmlns:r=\"khac\" xmlns:q="))).is_err());
-        assert!(So::mo(&sua("xl/workbook.xml", &|x| x.replace("</sheets>", "<la/></sheets>"))).is_err());
+        assert!(So::mo(sua("xl/styles.xml", &|x| x.replacen(ns, "khac", 1))).is_err());
+        assert!(So::mo(sua(LOAI_GOI, &|x| x.replace("sheet.main+xml", "sheet.macroEnabled.main+xml"))).is_err());
+        assert!(So::mo(sua("xl/workbook.xml", &|x| x.replace("xmlns:r=", "xmlns:r=\"khac\" xmlns:q="))).is_err());
+        assert!(So::mo(sua("xl/workbook.xml", &|x| x.replace("</sheets>", "<la/></sheets>"))).is_err());
         // XML lồng sâu (file độc): lỗi, không tràn ngăn xếp
         let sau = format!("<extLst>{}{}</extLst>", "<a>".repeat(100_000), "</a>".repeat(100_000));
-        assert!(So::mo(&so_tu("<sheetData/>", None, |w| w.replace("</workbook>", &format!("{sau}</workbook>")))).is_err());
-        assert!(
-            So::mo(&so_tu(&format!("<sheetData/>{sau}"), None, |w| w))
-                .unwrap()
-                .sheet(0)
-                .is_err()
-        );
+        assert!(So::mo(so_tu("<sheetData/>", None, |w| w.replace("</workbook>", &format!("{sau}</workbook>")))).is_err());
+        assert!(So::mo(so_tu(&format!("<sheetData/>{sau}"), None, |w| w)).unwrap().sheet(0).is_err());
     }
 
     #[test]
