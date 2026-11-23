@@ -361,6 +361,11 @@ fn tham_so_tu(v: &Value) -> ThamSo {
 }
 
 // ---------------------------------------------------------------- Nguon giả cho main()
+/// Khóa file có sẵn: ca sinh trên Linux ghi đường dẫn '/…'; trên Windows bản Rust nối bằng '\' — so sau khi đổi về '/'.
+fn khoa_tep(s: &str) -> String {
+    if cfg!(windows) { s.replace('\\', "/") } else { s.to_string() }
+}
+
 struct Gia {
     c: Value,
     so: SoGia,
@@ -422,7 +427,7 @@ impl Nguon for Gia {
         })
     }
     fn co_tep(&mut self, p: &Path) -> bool {
-        self.co_san.contains(&gia_tri::duong(p))
+        self.co_san.contains(&khoa_tep(&gia_tri::duong(p)))
     }
     fn kiem_mau(&mut self, _: &Path) -> buoc_5::Kq<KiemMau> {
         let m = lay(&self.c, "mau");
@@ -511,10 +516,10 @@ impl Nguon for Gia {
         kq
     }
     fn la_tep(&self, p: &Path) -> bool {
-        self.co_san.contains(&gia_tri::duong(p))
+        self.co_san.contains(&khoa_tep(&gia_tri::duong(p)))
     }
     fn da_co(&self, p: &Path) -> bool {
-        self.co_san.contains(&gia_tri::duong(p))
+        self.co_san.contains(&khoa_tep(&gia_tri::duong(p)))
     }
     fn chep(&mut self, kh: &KeHoachChep) -> Result<(), (String, String)> {
         let l = lay(&self.c, "chep_loi");
@@ -565,7 +570,7 @@ fn chay_main(c: &Value) -> Value {
     let mut g = Gia {
         c: c.clone(),
         so: SoGia::moi(lay(c, "so_gia")),
-        co_san: cac_chuoi(lay(c, "tep_co_san")).into_iter().collect(),
+        co_san: cac_chuoi(lay(c, "tep_co_san")).iter().map(|x| khoa_tep(x)).collect(),
         su_kien: Rc::clone(&su_kien),
     };
     let mut nk = NhatKy::moi();

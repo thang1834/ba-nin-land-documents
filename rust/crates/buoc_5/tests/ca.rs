@@ -8,6 +8,13 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+/// Ca sinh trên Linux mang đường dẫn giả kiểu POSIX ('/tmp/buoc5_ca_gia/…'); trên Windows bản Rust nối thêm bằng '\' (như
+/// `WindowsPath` của Python): so sau khi đổi '\' về '/'.
+fn chuan(v: &Value) -> String {
+    let s = v.to_string();
+    if cfg!(windows) { s.replace("\\\\", "/") } else { s }
+}
+
 #[test]
 fn moi_ca_trung_ban_python() {
     let thu_muc = format!("{}/ca", env!("CARGO_MANIFEST_DIR"));
@@ -33,7 +40,7 @@ fn moi_ca_trung_ban_python() {
                     .or_default() += 1;
                 continue;
             }
-            if &ra != mong {
+            if chuan(&ra) != chuan(mong) {
                 lech.push(format!("{ham} (ca {so_ca}):\n  Python: {mong}\n  Rust:   {ra}"));
             }
         }
