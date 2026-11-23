@@ -14,7 +14,7 @@ use crate::thon::xa_cu_cua_thon_cu;
 use crate::to::{chuan_to, chuoi_day_to};
 use crate::ui_core::chu_don::co_ten;
 use crate::ui_core::gio::{Gio, cong_ngay, thanh_tap, thu, tuan_iso};
-use crate::ui_core::o::{self, Dict, chi_chu, chu, get, muc_luc, nfc_none, nguyen, nguyen_hoac, o as lay_o, o_chu, tu};
+use crate::ui_core::o::{self, Dict, chi_chu, chu, cong_so, get, muc_luc, nfc_none, nguyen, nguyen_hoac, o as lay_o, o_chu, tu};
 
 const DA_KIEM: &str = "Đã kiểm";
 const CHUA_KIEM: &str = "Chưa kiểm";
@@ -37,7 +37,7 @@ fn chep(d: &Tu, k: &str) -> Kq<V> {
 /// `d[k] += n`
 fn cong(d: &mut Tu, k: &'static str, n: i64) -> Kq<()> {
     let cu = nguyen(lay_o(d, k)?)?;
-    d.dat(k, cu + n);
+    d.dat(k, cong_so(cu, n)?);
     Ok(())
 }
 
@@ -218,7 +218,7 @@ pub fn gop_phan_loai(cac_ds: &[V]) -> Kq<V> {
     for k in COT_GOP {
         let mut n = 0;
         for r in &gop {
-            n += nguyen(lay_o(r, k)?)?;
+            n = cong_so(n, nguyen(lay_o(r, k)?)?)?;
         }
         tong.dat(k, n);
     }
@@ -507,7 +507,7 @@ pub fn thua_buoc1(log: &Tu) -> Kq<Tu> {
     let Some(tong) = so("tong_hop")? else {
         return ra(None, None, None);
     };
-    let so_thua = tong + so("ubnd")?.unwrap_or(0);
+    let so_thua = cong_so(tong, so("ubnd")?.unwrap_or(0))?;
     let buoc = get(log, "buoc");
     let pl = if dict(buoc) { get(tu(buoc)?, "phan_loai") } else { &V::Rong };
     if !dict(pl) {
@@ -587,7 +587,10 @@ pub fn viec_tiep_theo(thon: &Tu) -> Kq<String> {
     }
     let mut cau: Vec<String> = Vec::new();
     if ho_so > da_ocr {
-        cau.push(format!("{} hồ sơ mới chưa OCR — chạy Bước 4.", ho_so - da_ocr));
+        let Some(moi) = ho_so.checked_sub(da_ocr) else {
+            return khong_chac("tràn số nguyên");
+        };
+        cau.push(format!("{moi} hồ sơ mới chưa OCR — chạy Bước 4."));
     }
     let chua_kiem = so("chua_kiem")?;
     if chua_kiem != 0 {
@@ -659,7 +662,7 @@ pub fn theo_thon_tu(ds_thon: &[&str], nguon: &Tu, phien: &[V], so_bg: &V) -> Kq<
         let mut ho_so = 0;
         for (tn, n) in &nguon.0 {
             if chuan_tdp(tn) == *k {
-                ho_so += nguyen(n)?;
+                ho_so = cong_so(ho_so, nguyen(n)?)?;
             }
         }
         let (mut dem, mut dang_chay) = ([0_i64; 6], false); // da_ocr, dong, da_kiem, chua_kiem, loai_bo, so_bao_cao
@@ -694,7 +697,7 @@ pub fn theo_thon_tu(ds_thon: &[&str], nguon: &Tu, phien: &[V], so_bg: &V) -> Kq<
                 i64::try_from(cac_bc.len()).unwrap_or(0),
             ];
             for (a, b) in dem.iter_mut().zip(so) {
-                *a += b;
+                *a = cong_so(*a, b)?;
             }
             if let Some(b) = cac_bc.last() {
                 let l = luc(lay_o(tu(b)?, "luc")?)?; // None như datetime.min
@@ -771,14 +774,14 @@ pub fn tong_hop(x: &PhanDaTinh) -> Kq<Tu> {
         for p in &pl {
             let v = lay_o(p, k)?;
             co = co || !v.rong();
-            n += nguyen_hoac(v)?;
+            n = cong_so(n, nguyen_hoac(v)?)?;
         }
         Ok::<(i64, bool), Loi>((n, co))
     };
     let cong_thon = |k: &str| {
         let mut n = 0;
         for t in &thon {
-            n += nguyen(lay_o(t, k)?)?;
+            n = cong_so(n, nguyen(lay_o(t, k)?)?)?;
         }
         Ok::<i64, Loi>(n)
     };
@@ -787,7 +790,7 @@ pub fn tong_hop(x: &PhanDaTinh) -> Kq<Tu> {
         for t in &thon {
             let d = lay_o(t, "don")?;
             if d.co() {
-                n += nguyen(lay_o(tu(d)?, k)?)?;
+                n = cong_so(n, nguyen(lay_o(tu(d)?, k)?)?)?;
             }
         }
         Ok::<i64, Loi>(n)
@@ -960,6 +963,8 @@ pub fn cac_ky(tu_ngay: Ngay, den: Ngay, tuan: bool) -> Kq<Vec<Ngay>> {
             cong_ngay(d, 7)?
         } else if d.thang < 12 {
             Ngay { thang: d.thang + 1, ..d }
+        } else if d.nam >= 9999 {
+            return khong_chac("năm 10000"); // Python: ValueError "year 10000 is out of range"
         } else {
             Ngay {
                 nam: d.nam + 1,
@@ -995,14 +1000,15 @@ pub fn gom(su_kien: &[V], loai: &V, tuan: bool, den: Ngay) -> Kq<V> {
     thon.sort_unstable();
     let mut dem: BTreeMap<(Ngay, &str), i64> = BTreeMap::new();
     for (g, t, n) in &sk {
-        *dem.entry((dau_ky(g.ngay, tuan)?, t)).or_default() += n;
+        let o_dem = dem.entry((dau_ky(g.ngay, tuan)?, t)).or_default();
+        *o_dem = cong_so(*o_dem, *n)?;
     }
     let (mut nhan, mut bang, mut cong_don, mut tong) = (Vec::new(), Vec::new(), Vec::new(), 0);
     for k in ks {
         let nh = nhan_ky(k, tuan)?;
         for (_, t) in &thon {
             let n = dem.get(&(k, *t)).copied().unwrap_or(0);
-            tong += n;
+            tong = cong_so(tong, n)?;
             let mut d = Tu::default();
             d.dat("Kỳ", nh.as_str());
             d.dat("Thôn", *t);

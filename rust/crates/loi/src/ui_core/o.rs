@@ -118,6 +118,11 @@ pub fn nguyen_hoac(v: &V) -> Kq<i64> {
     if v.co() { nguyen(v) } else { Ok(0) }
 }
 
+/// `a + b` của hai số nguyên Python: tràn i64 → KhongChac (int của Python không tràn; bản dựng release không kiểm tràn).
+pub fn cong_so(a: i64, b: i64) -> Kq<i64> {
+    a.checked_add(b).map_or_else(|| khong_chac("tràn số nguyên"), Ok)
+}
+
 /// `int(s)` với chuỗi `isdigit`; số mũ, số quá dài → KhongChac.
 pub fn int_chu(s: &str) -> Kq<i64> {
     py::so_nguyen(s).map_or_else(|| khong_chac("số quá dài hay số mũ"), Ok)

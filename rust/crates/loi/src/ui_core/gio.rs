@@ -24,17 +24,20 @@ fn hai(b: &[u8], i: usize) -> Option<u32> {
 }
 
 /// `date.fromisoformat(s)`; None = ValueError. Dạng có tuần → KhongChac.
+/// Như CPython: độ dài tính theo byte UTF-8 (7, 8 hoặc 10); dạng không gạch dài 10 byte chỉ đọc 8 byte đầu, bỏ qua 2 byte cuối
+/// ("19741102 ," → 1974-11-02).
 pub fn doc_ngay_iso(s: &str) -> Kq<Option<Ngay>> {
     let b = s.as_bytes();
-    if !s.is_ascii() || !matches!(b.len(), 7 | 8 | 10) {
+    if !matches!(b.len(), 7 | 8 | 10) {
         return Ok(None);
     }
-    if s.contains('W') {
+    let gach = b.get(4) == Some(&b'-');
+    if b.get(if gach { 5 } else { 4 }) == Some(&b'W') {
         return khong_chac("ngày theo tuần");
     }
-    let (m, d) = match b.len() {
-        8 => (4, 6),
-        10 if b.get(4) == Some(&b'-') && b.get(7) == Some(&b'-') => (5, 8),
+    let (m, d) = match (gach, b.len()) {
+        (false, _) => (4, 6),
+        (true, 10) if b.get(7) == Some(&b'-') => (5, 8),
         _ => return Ok(None),
     };
     let so = |i| hai(b, i).map(i64::from);

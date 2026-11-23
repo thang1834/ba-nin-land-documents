@@ -101,7 +101,7 @@ pub fn to_hai_cap(bo: &Tu, theo_bo: &Tu, quy_doi: &V) -> Kq<V> {
             if py::isdigit(&t) {
                 let n = o::int_chu(&t)?;
                 if (tu_so..=den).contains(&n) {
-                    moi = (n + cong).to_string();
+                    moi = o::cong_so(n, cong)?.to_string();
                 }
             }
             let mut d = Tu::default();
