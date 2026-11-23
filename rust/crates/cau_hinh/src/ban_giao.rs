@@ -1,6 +1,6 @@
 //! Sổ bàn giao báo cáo Bước 5 (scripts/ban_giao.py): đọc sổ, thêm / bỏ dòng, dấu nội dung, hồ sơ của một báo cáo.
 //!
-//! Chưa có phần ghi file sổ (`noi_dung`, `_ghi`): chờ crate ghi xlsx.
+//! Phần ghi file sổ (`noi_dung`, `_ghi`): `so_sach::ban_giao`.
 
 use std::path::{Path, PathBuf};
 

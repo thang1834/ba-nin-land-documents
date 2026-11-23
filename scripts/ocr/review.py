@@ -21,6 +21,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 import config
+import loi_rust
 from ocr.extract import fold
 from ocr.validate import REL_GT_NGUOI_KHAC, TRANSFER_RE, cot_bat_buoc, ngay
 
@@ -196,6 +197,7 @@ def muc_canh_bao(r):
     return ''
 
 
+@loi_rust.chon_sua('tao_ra_soat')
 def write_review(path, rows, skipped, ho_so_counts):
     """rows: dict theo chữ cột + khóa '_...' (từ validate.build_rows, đã có '_id')."""
     wb = openpyxl.Workbook()
@@ -333,6 +335,7 @@ def _number_format(c):
     return 'dd/mm/yyyy' if c in DATE_COLS else '@' if c in TEXT_COLS else '0.0' if c in NUM_COLS else None
 
 
+@loi_rust.chon_doc('doc_ra_soat')
 def read_review(path, full=False):
     """→ danh sách dict: {'_id', '_ma_ho_so', '_trang_thai', '_ghi_chu_kiem', <cột dữ liệu>...} theo thứ tự bảng.
     full=True (giao diện web) thêm: '_row' (dòng Excel), '_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt',
@@ -403,6 +406,7 @@ def update_review(path, changes, new_rows=(), backup_dir=None, mtime=None):
         return _ghi_review(path, changes, new_rows, backup_dir)
 
 
+@loi_rust.chon_sua('sua_ra_soat')
 def _ghi_review(path, changes, new_rows, backup_dir):
     """Thân update_review (chạy trong khóa ghi)."""
     import os
@@ -500,28 +504,34 @@ def xoa_dong_review(path, row_id, backup_dir=None, mtime=None):
     """Xóa hẳn dòng ID `row_id` khỏi tab Rà soát của bảng xlsx (dòng thừa — nút 🗑 của trang Rà soát). Cùng khóa ghi, kiểm mtime
     (BangDaDoi), sao lưu và ghi qua tên tạm như update_review. → {tiêu đề: giá trị} của dòng vừa xóa. KeyError khi không có ID,
     ValueError khi ID có ở nhiều dòng (không đoán dòng nào thừa), PermissionError khi file đang mở."""
-    import shutil
-    from datetime import datetime as _dt
     path = Path(path)
     with _KHOA_GHI:
         if mtime is not None and path.stat().st_mtime != mtime:
             raise BangDaDoi(f'{path.name} đã đổi sau khi nạp')
-        wb = _mo_ghi(path)
-        ws = wb[SHEET]
-        hm = _header_map(ws)
-        hang =[r for r in range(2, ws.max_row + 1) if _chu(ws.cell(r, hm['ID dòng']).value) == row_id]
-        if not hang:
-            raise KeyError(f'Không có dòng ID "{row_id}" trong {path.name}')
-        if len(hang) > 1:
-            raise ValueError(f'ID "{row_id}" có ở {len(hang)} dòng (dòng {", ".join(map(str, hang))} của {path.name}) — xóa dòng thừa bằng '
-                             'Excel')
-        cu = {ten: ws.cell(hang[0], c).value for ten, c in hm.items()}
-        ws.delete_rows(hang[0])
-        if backup_dir:
-            Path(backup_dir).mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
-            config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
-        _luu_qua_tam(wb, path)
+        return _xoa_dong(path, row_id, backup_dir)
+
+
+@loi_rust.chon_sua('xoa_dong_ra_soat')
+def _xoa_dong(path, row_id, backup_dir):
+    """Thân xoa_dong_review (trong khóa ghi, đã kiểm mtime)."""
+    import shutil
+    from datetime import datetime as _dt
+    wb = _mo_ghi(path)
+    ws = wb[SHEET]
+    hm = _header_map(ws)
+    hang =[r for r in range(2, ws.max_row + 1) if _chu(ws.cell(r, hm['ID dòng']).value) == row_id]
+    if not hang:
+        raise KeyError(f'Không có dòng ID "{row_id}" trong {path.name}')
+    if len(hang) > 1:
+        raise ValueError(f'ID "{row_id}" có ở {len(hang)} dòng (dòng {", ".join(map(str, hang))} của {path.name}) — xóa dòng thừa bằng '
+                         'Excel')
+    cu = {ten: ws.cell(hang[0], c).value for ten, c in hm.items()}
+    ws.delete_rows(hang[0])
+    if backup_dir:
+        Path(backup_dir).mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
+        config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
+    _luu_qua_tam(wb, path)
     return cu
 
 
@@ -554,6 +564,7 @@ def da_ra_soat(trang_thai, ghi_chu, gia_tri, may=None):
     return False
 
 
+@loi_rust.chon_doc('cac_id_ra_soat')
 def cac_id_review(path):
     """ID dòng của bảng rà soát xlsx (chỉ đọc)."""
     wb = openpyxl.load_workbook(path, read_only=True)
@@ -625,78 +636,84 @@ def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_b
     Sao lưu bảng cũ vào backup_dir (log/sao_luu_ra_soat) trước khi ghi; ghi qua tên tạm rồi os.replace; bảng đổi trên đĩa giữa lúc
     nối (trang Rà soát / Excel vừa lưu) thì đọc lại và nối lại, quá lan_thu lần → BangDaDoi. Không có gì đổi thì không ghi.
     → (số dòng thêm, số dòng đặt Loại bỏ, [ID dòng cũ của dong_cu đã rà soát nên giữ — trừ dòng đã "Loại bỏ"])."""
+    path = Path(path)
+    with _KHOA_GHI:
+        return _noi(path, rows, skipped, ho_so_counts, cho_loai_bo, ghi_chu_loai_bo, backup_dir, lan_thu, dong_cu)
+
+
+@loi_rust.chon_sua('noi_ra_soat')
+def _noi(path, rows, skipped, ho_so_counts, cho_loai_bo, ghi_chu_loai_bo, backup_dir, lan_thu, dong_cu):
+    """Thân noi_review (trong khóa ghi)."""
     import os
     import shutil
     import tempfile
     from datetime import datetime as _dt
-    path = Path(path)
-    with _KHOA_GHI:
-        for _ in range(lan_thu):
-            mtime = path.stat().st_mtime
-            wb = _mo_ghi(path)
-            ws = wb[SHEET]
-            hm = _header_map(ws)
-            id_col, st_col, gc_col = hm['ID dòng'], hm['Trạng thái rà soát'], hm['Ghi chú người kiểm']
-            co = {}
-            for r in range(2, ws.max_row + 1):
-                v = ws.cell(r, id_col).value
-                if v not in (None, ''):
-                    co[_chu(v)] = r
-            n_loai = 0
-            for ma in cho_loai_bo:
-                r = co.get(id_cho_loi(ma))
-                if r and (_chu(ws.cell(r, st_col).value) or STATUS_CHUA) == STATUS_CHUA:
-                    ws.cell(r, st_col).value = STATUS_LOAI
-                    if not _chu(ws.cell(r, gc_col).value):
-                        ws.cell(r, gc_col).value = _sach(ghi_chu_loai_bo)
-                    n_loai += 1
-            giu = []
-            for i, may in (dong_cu or {}).items():
-                r = co.get(i)
-                if not r:
-                    continue
-                tt = _chu(ws.cell(r, st_col).value) or STATUS_CHUA
-                gt = {c: _norm_read(c, ws.cell(r, hm[data_header(c, n)]).value) for c, n in DATA_COLUMNS if data_header(c, n) in hm}
-                if not da_ra_soat(tt, _chu(ws.cell(r, gc_col).value), gt, may):
-                    ws.cell(r, st_col).value = STATUS_LOAI
+    for _ in range(lan_thu):
+        mtime = path.stat().st_mtime
+        wb = _mo_ghi(path)
+        ws = wb[SHEET]
+        hm = _header_map(ws)
+        id_col, st_col, gc_col = hm['ID dòng'], hm['Trạng thái rà soát'], hm['Ghi chú người kiểm']
+        co = {}
+        for r in range(2, ws.max_row + 1):
+            v = ws.cell(r, id_col).value
+            if v not in (None, ''):
+                co[_chu(v)] = r
+        n_loai = 0
+        for ma in cho_loai_bo:
+            r = co.get(id_cho_loi(ma))
+            if r and (_chu(ws.cell(r, st_col).value) or STATUS_CHUA) == STATUS_CHUA:
+                ws.cell(r, st_col).value = STATUS_LOAI
+                if not _chu(ws.cell(r, gc_col).value):
                     ws.cell(r, gc_col).value = _sach(ghi_chu_loai_bo)
-                    n_loai += 1
-                elif tt != STATUS_LOAI:
-                    giu.append(i)
-            n_them = 0
-            col_letter = get_column_letter(st_col)
-            for d in rows:
-                if not d.get('_id') or d['_id'] in co:
-                    continue
-                r = _dong_xlsx(ws, d, hm)
-                co[d['_id']] = r
-                n_them += 1
-                for dv in ws.data_validations.dataValidation:
-                    if col_letter in str(dv.sqref) and not dv.sqref.__contains__(f'{col_letter}{r}'):
-                        dv.add(f'{col_letter}{r}')
-            if n_them:
-                ws.auto_filter.ref = f'A1:{get_column_letter(ws.max_column)}{max(2, ws.max_row)}'
-            doi_tab = _thay_tab_xlsx(wb, TAB_BO_QUA, COT_BO_QUA, [[s.get(k, '') for k in KHOA_BO_QUA] for s in skipped])
-            doi_tab = _thay_tab_xlsx(wb, TAB_HO_SO, ['Mã hồ sơ', 'GCN', 'GT'],
-                                     [[ma, g, t] for ma, (g, t) in ho_so_counts.items()]) or doi_tab
-            if not (n_them or n_loai or doi_tab):
-                return 0, 0, giu
-            if backup_dir:
-                Path(backup_dir).mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
-                config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
-            fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
-            os.close(fd)
-            try:
-                wb.save(tmp)
-                if path.stat().st_mtime != mtime:          # trang Rà soát / Excel vừa lưu bảng: đọc lại, nối lại trên bản mới
-                    Path(tmp).unlink(missing_ok=True)
-                    continue
-                os.replace(tmp, path)
-            except BaseException:
+                n_loai += 1
+        giu = []
+        for i, may in (dong_cu or {}).items():
+            r = co.get(i)
+            if not r:
+                continue
+            tt = _chu(ws.cell(r, st_col).value) or STATUS_CHUA
+            gt = {c: _norm_read(c, ws.cell(r, hm[data_header(c, n)]).value) for c, n in DATA_COLUMNS if data_header(c, n) in hm}
+            if not da_ra_soat(tt, _chu(ws.cell(r, gc_col).value), gt, may):
+                ws.cell(r, st_col).value = STATUS_LOAI
+                ws.cell(r, gc_col).value = _sach(ghi_chu_loai_bo)
+                n_loai += 1
+            elif tt != STATUS_LOAI:
+                giu.append(i)
+        n_them = 0
+        col_letter = get_column_letter(st_col)
+        for d in rows:
+            if not d.get('_id') or d['_id'] in co:
+                continue
+            r = _dong_xlsx(ws, d, hm)
+            co[d['_id']] = r
+            n_them += 1
+            for dv in ws.data_validations.dataValidation:
+                if col_letter in str(dv.sqref) and not dv.sqref.__contains__(f'{col_letter}{r}'):
+                    dv.add(f'{col_letter}{r}')
+        if n_them:
+            ws.auto_filter.ref = f'A1:{get_column_letter(ws.max_column)}{max(2, ws.max_row)}'
+        doi_tab = _thay_tab_xlsx(wb, TAB_BO_QUA, COT_BO_QUA, [[s.get(k, '') for k in KHOA_BO_QUA] for s in skipped])
+        doi_tab = _thay_tab_xlsx(wb, TAB_HO_SO, ['Mã hồ sơ', 'GCN', 'GT'],
+                                 [[ma, g, t] for ma, (g, t) in ho_so_counts.items()]) or doi_tab
+        if not (n_them or n_loai or doi_tab):
+            return 0, 0, giu
+        if backup_dir:
+            Path(backup_dir).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
+            config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
+        os.close(fd)
+        try:
+            wb.save(tmp)
+            if path.stat().st_mtime != mtime:          # trang Rà soát / Excel vừa lưu bảng: đọc lại, nối lại trên bản mới
                 Path(tmp).unlink(missing_ok=True)
-                raise
-            return n_them, n_loai, giu
+                continue
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        return n_them, n_loai, giu
     raise BangDaDoi(f'{path.name} đổi liên tục trong lúc nối dòng — đóng Excel / dừng lưu ở trang Rà soát rồi chạy lại')
 
 
