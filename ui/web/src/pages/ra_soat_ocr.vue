@@ -125,6 +125,11 @@ async function napBang() {
   try {
     const b = await nguon.value.bang(phien.value, bangTen.value)
     if (lan !== lanBang) return
+    if (b.phien_id !== bang.value?.phien_id || b.bang !== bang.value?.bang) {      // dấu ô đã sửa, khung Lịch sử là của bảng cũ
+      lanDau++
+      dauBang.value = {}
+      moLichSu.value = false
+    }
     bang.value = b
     loiBang.value = ''
     batNghe(b)
@@ -933,7 +938,8 @@ function phimAlt(e: KeyboardEvent): boolean {
   return false
 }
 function phim(e: KeyboardEvent) {
-  if (!dong.value || (e.target as HTMLElement | null)?.closest?.('.gtdd-anh, [role="dialog"]')) return
+  // khung Lịch sử đang mở: khôi phục xong tiêu điểm về trang, phím tắt không được lưu dòng đang nằm dưới khung
+  if (!dong.value || moLichSu.value || (e.target as HTMLElement | null)?.closest?.('.gtdd-anh, [role="dialog"]')) return
   if (phimAlt(e)) { e.preventDefault(); return }
   const tt = ttTuPhim(e)
   if (laBang.value) {                                    // chế độ Bảng: Ctrl+Enter = Lưu cả hồ sơ; Alt+1/2/3 = trạng thái của dòng đang gõ
@@ -958,7 +964,7 @@ function phim(e: KeyboardEvent) {
 // Phím / lệnh của trang trong hộp Phím tắt (`?`) và Ctrl K (api/phim-trang.ts); Ctrl/⌘ S = Lưu (Form: dòng đang mở; Bảng: cả hồ sơ)
 const NHOM_LUOI = 'Lưới (chế độ Bảng)', NHOM_ANH = 'Khung ảnh (cả khi đang gõ)', NHOM_ANH_BAM = 'Khung ảnh (bấm vào ảnh trước)'
 usePhimTrang(() => {
-  if (!dong.value) return []
+  if (!dong.value || moLichSu.value) return []
   const chung: PhimTrang[] = [
     { nhan: laBang.value ? 'Lưu, Đã kiểm cả hồ sơ' : 'Lưu dòng', kbds: ['meta', 'enter'], luu: true, icon: bieuTuong('save'),
       chay: () => { if (laBang.value) void luuBang.chay(); else bamLuu('luu') } },

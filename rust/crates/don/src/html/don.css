@@ -1,0 +1,36 @@
+
+@page { size: A4; margin: 0; }
+html { background: #ececec; }
+body { margin: 0; padding: 12px 0; font-family: Cambria, 'Times New Roman', serif; font-size: 11pt; color: #000; }
+.to { box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 0 auto 12px; padding: TRENmm PHAImm DUOImm TRAImm;
+      background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.to:last-child { margin-bottom: 0; }
+.to:not(.an) { margin-bottom: 0; }
+.to.an { display: none; }
+html.trong-trang { cursor: grab; -webkit-user-select: none; user-select: none; }
+html.dang-keo, html.dang-keo * { cursor: grabbing !important; }
+#lat { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 2px;
+       padding: 3px; border-radius: 999px; background: rgba(32, 33, 36, .82); color: #fff; font: 13px/1 system-ui, sans-serif;
+       user-select: none; }
+#lat[hidden] { display: none; }
+#lat button { width: 30px; height: 28px; border: 0; border-radius: 999px; background: transparent; color: #fff; font-size: 20px;
+              line-height: 1; cursor: pointer; }
+#lat button:hover:not(:disabled) { background: rgba(255, 255, 255, .18); }
+#lat button:disabled { opacity: .35; cursor: default; }
+#lat-so { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+#khung { overflow: hidden; }
+#giay { width: 210mm; transform-origin: 0 0; }
+p { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; }
+.bang { width: 100%; border-collapse: collapse; }
+.bang td { padding: 0 5.4pt; vertical-align: top; }
+.bang tr { break-inside: avoid; }
+.luoi td { border: 0.5pt solid #000; }
+@media print {
+  html, body { background: #fff; padding: 0; }
+  #khung { height: auto !important; overflow: visible; }
+  #giay { width: auto; margin: 0 !important; transform: none !important; }
+  .to { width: auto; min-height: 0; margin: 0; box-shadow: none; }
+  .to + .to { break-before: page; }
+  .to.an { display: block !important; }
+  #lat { display: none !important; }
+}

@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from trung_tam import lich_su, lich_su_doc
 from trung_tam import mo_hinh as M
+from trung_tam import ra_soat as RS
 from trung_tam.routers import lich_su as RL
 
 MA_DON = 'CHUACOGIAY_01234_5_67'
@@ -287,6 +288,53 @@ def test_khoi_phuc_ca_luot(phien, may_khach, po, h):
     lai = may_khach.post(f'/api/v1/phien-ocr/{po.id}/khoi-phuc-luot', headers=h, json={'luot': luot}).json()
     assert (lai['so_o'], lai['them_lai']) == (0, 0)
     assert may_khach.post(f'/api/v1/phien-ocr/{po.id}/khoi-phuc-luot', headers=h, json={'luot': 'khong-co'}).status_code == 404
+
+
+def test_khoi_phuc_luot_tinh_gop_cac_lan_ghi_cua_tung_dong(phien, may_khach, po, h):
+    """Một lượt ghi nhiều lần trên cùng dòng: khôi phục so trước lượt với sau lượt, không theo từng lần ghi."""
+    luot = _luot_moi(phien, 'gop')
+    bg = {d.ma_dong: d for d in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalars()}
+    a, b, don = bg['HS1#1'], bg['HS1#2'], bg[f'{MA_DON}#1']
+    them = [M.RaSoatDong(phien_ocr_id=po.id, bang=BANG, ma_dong=f'HS1#tay{i}', ma_ho_so='HS1', gia_tri={'H': 'A'}, may={}) for i in (1, 2)]
+    phien.add_all(them)
+    phien.flush()
+    for d in them:
+        d.gia_tri = {'H': 'B'}
+    for v in ('B', 'C'):
+        a.gia_tri, b.gia_tri = {**a.gia_tri, 'H': v}, {**b.gia_tri, 'H': v}
+        phien.flush()
+    for v in ('6', '5'):                                            # đổi rồi đổi lại: trước lượt = sau lượt
+        don.gia_tri = {**don.gia_tri, 'T': v}
+        phien.flush()
+    phien.delete(a)                                                 # sửa rồi xóa; thêm, sửa rồi xóa
+    phien.delete(them[1])
+    phien.commit()
+    _luu(may_khach, h, po, 'HS1#2', {'H': 'B'})                     # người sửa tiếp về đúng giá trị giữa lượt: vẫn là sửa tiếp
+    v = may_khach.post(f'/api/v1/phien-ocr/{po.id}/khoi-phuc-luot', headers=h, json={'luot': luot}).json()
+    assert (v['so_o'], v['so_dong'], v['them_lai'], v['bo_qua_o'], v['bo_qua_dong'], v['dong_giu']) == (1, 0, 1, 1, 0, 1)
+    m = _bang(may_khach, h, po)
+    assert set(m) == {'HS1#1', 'HS1#2', 'HS1#tay1', f'{MA_DON}#1'}  # dòng lượt đó thêm rồi xóa không sống lại
+    assert (m['HS1#1']['H'], m['HS1#1']['D'], m['HS1#2']['H'], m['HS1#tay1']['H']) == ('NGUYỄN VĂN GIẢ', '2003-10-06', 'B', 'B')
+
+
+def test_khoi_phuc_tra_lai_cot_bang_khong_co(phien, may_khach, po, h):
+    """Cột bảng không có (Bước 5 giữ giá trị máy đọc) khác ô trống (người kiểm đã xóa): khôi phục lần điền ô đó thì cột lại vắng."""
+    bg = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == 'HS1#1')).scalar_one()
+    bg.may = {**bg.may, RS.KHONG_COT: ['AJ', 'AZ']}
+    phien.commit()
+    id_ = bg.id
+
+    def vang():
+        phien.expire_all()
+        return phien.get(M.RaSoatDong, id_).may.get(RS.KHONG_COT)
+    for ca_luot in (False, True):
+        d = _luu(may_khach, h, po, 'HS1#1', {'AJ': 'ONT'})
+        assert vang() == ['AZ']
+        lan = _xem(may_khach, h, po, ma_dong='HS1#1')['luot'][0]
+        r = (may_khach.post(f'/api/v1/phien-ocr/{po.id}/khoi-phuc-luot', headers=h, json={'luot': lan['luot']}) if ca_luot
+             else _khoi_phuc(may_khach, h, d, lan['cac_dong'][0]['lich_su_id']))
+        assert r.status_code == 200, r.text
+        assert vang() == ['AJ', 'AZ']
 
 
 def test_luot_qua_lon(phien, may_khach, po, h):

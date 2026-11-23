@@ -1,0 +1,85 @@
+//! `banin <lệnh> [tham số]`: các bước chạy bằng Rust, cùng tham số, nhật ký (UTF-8, từng dòng một) và mã thoát với script Python.
+//! Mã thoát: như script; tham số sai 2; lỗi giữa chừng 1 kèm câu ở stderr (dòng cuối "TênLỗi: câu" như traceback của Python).
+
+use std::process::ExitCode;
+
+use banin::tham_so::{GiaTri, Lenh, Thoat};
+use banin::{buoc_0, tinh_trang};
+use cau_hinh::{CauHinh, Kq, Loi};
+
+/// Một lệnh con.
+struct Muc {
+    ten: &'static str,
+    /// Script Python cùng việc
+    script: &'static str,
+    lenh: fn() -> Lenh,
+    /// Câu `parser.error` sau khi đọc tham số; '' là được
+    kiem: fn(&GiaTri) -> String,
+    chay: fn(&mut CauHinh, &GiaTri) -> Kq<u8>,
+}
+
+/// Thêm bước mới: thêm dòng ở đây và ở scripts/lenh_rust.py (LENH).
+const BANG: [Muc; 2] = [
+    Muc {
+        ten: "buoc-0",
+        script: "0_kiem_tra.py",
+        lenh: buoc_0::lenh,
+        kiem: buoc_0::kiem_tham_so,
+        chay: buoc_0::chay,
+    },
+    Muc {
+        ten: "tinh-trang",
+        script: "tinh_trang.py",
+        lenh: tinh_trang::lenh,
+        kiem: |_| String::new(),
+        chay: tinh_trang::chay,
+    },
+];
+
+fn cach_dung() -> String {
+    let cac: Vec<String> = BANG.iter().map(|m| format!("  {:<12} scripts/{}", m.ten, m.script)).collect();
+    format!("usage: banin <lệnh> [-h] [tham số]\n\nlệnh:\n{}", cac.join("\n"))
+}
+
+fn chay(m: &Muc, argv: &[String]) -> Result<u8, Thoat> {
+    let dung = |e: Loi| {
+        match e {
+            Loi::Dung(cau) => eprintln!("{cau}"),
+            e => eprintln!("{}: {e}", e.ten()),
+        }
+        Ok(1)
+    };
+    let mut c = match CauHinh::nap() {
+        Ok(c) => c,
+        Err(e) => return dung(e),
+    };
+    let lenh = (m.lenh)();
+    let ts = lenh.doc(argv)?;
+    let loi = (m.kiem)(&ts);
+    if !loi.is_empty() {
+        return Err(lenh.sai(&loi));
+    }
+    (m.chay)(&mut c, &ts).or_else(dung)
+}
+
+fn main() -> ExitCode {
+    let argv: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let muc = argv.first().and_then(|ten| BANG.iter().find(|m| m.ten == ten));
+    let kq = match (muc, argv.first()) {
+        (Some(m), _) => chay(m, argv.get(1..).unwrap_or_default()),
+        (_, Some(ten)) if ten == "-h" || ten == "--help" => Err(Thoat::GiupDo(cach_dung())),
+        (_, Some(ten)) => Err(Thoat::Sai(format!("{}\nbanin: error: không có lệnh {ten}", cach_dung()))),
+        (_, None) => Err(Thoat::Sai(cach_dung())),
+    };
+    match kq {
+        Ok(ma) => ExitCode::from(ma),
+        Err(Thoat::GiupDo(s)) => {
+            println!("{s}");
+            ExitCode::SUCCESS
+        }
+        Err(Thoat::Sai(s)) => {
+            eprintln!("{s}");
+            ExitCode::from(2)
+        }
+    }
+}

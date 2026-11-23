@@ -1,6 +1,7 @@
 //! Module Python `banin_loi`: mỗi hàm cùng kết quả, cùng kiểu trả với hàm Python tương ứng (danh sách ở rust/crates/loi/ca/ca.py).
 //! Gọi qua scripts/loi_rust.py: TypeError (kiểu tham số không nhận), KhongChac, UnicodeEncodeError (chuỗi có surrogate lẻ) → bản Python.
 
+mod don;
 mod gia;
 
 use std::borrow::Cow;
@@ -879,6 +880,7 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("KhongChac", m.py().get_type::<KhongChac>())?;
     m.add("PanicException", m.py().get_type::<pyo3::panic::PanicException>())?;
     m.add_class::<BangDiaChi>()?;
+    don::dang_ky(m)?;
     macro_rules! ham {
         ($($ten:ident),* $(,)?) => { $(m.add_function(wrap_pyfunction!($ten, m)?)?;)* };
     }

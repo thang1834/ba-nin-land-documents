@@ -39,6 +39,7 @@ from docx.opc.exceptions import PackageNotFoundError
 from docx.oxml.ns import qn
 
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
+import loi_rust_tep
 from ocr import validate
 
 config = paths.config
@@ -246,6 +247,26 @@ def _dat_giay_to(doc, giay_to):
         thay_doan(p, f'({k}) {v}' if v else f'({k}){DONG_CHAM}')
 
 
+def _rust_mac_dinh(d):
+    """Tham số (Kính gửi, địa danh, hôm nay) cho bản Rust: hai giá trị theo địa bàn chỉ lấy khi ô trống, như bản Python."""
+    return '' if d.get('kinh_gui') else kinh_gui_mac_dinh(), '' if d.get('dia_danh') else dia_danh_mac_dinh(), date.today()
+
+
+def _rust_o(d):
+    return {k: v for k, v in d.items() if k not in ('chu_ky', 'anh_cccd')}
+
+
+def _rust_don(m, mau, d):
+    tep = Path(getattr(config, MAU[mau][1]))
+    return m.don_tao(tep.read_bytes(), tep.name, mau, _rust_o(d), *_rust_mac_dinh(d), d.get('chu_ky') or None,
+                     [a for a in (d.get('anh_cccd') or ()) if a]) if tep.is_file() else None
+
+
+def _rust_thong_bao(m, mau, d, tb=None):
+    return m.tb_tao(mau, _rust_o(d), tb or {}, *_rust_mac_dinh(d))
+
+
+@loi_rust_tep.chon(_rust_don)
 def tao_don(mau, d):
     """Điền mẫu `mau` ('dat_o' / 'nn1' / 'nnN') bằng các ô nhập `d` → Document. d: ho_ten, nam_sinh (ô {{NAM_SINH}} của mẫu — PL01 (2)),
     cccd, dia_chi, dien_thoai, email, giay_to
@@ -451,6 +472,7 @@ def _bang_khong_vien(doc, rong_mm):
     return t
 
 
+@loi_rust_tep.chon(_rust_thong_bao)
 def tao_thong_bao(mau, d, tb=None):
     """THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI — dựng ở mức trình bày lớn nhất vừa một trang A4 (MUC_TB); không mức nào vừa thì mức lớn nhất
     vừa hai trang (một tờ in hai mặt), không có thì mức nhỏ nhất. Tham số như _tao_thong_bao."""
@@ -1010,6 +1032,7 @@ _JS = """(function () {
 _JS_IN = "window.addEventListener('load', function () { setTimeout(function () { window.focus(); window.print(); }, 150); });"
 
 
+@loi_rust_tep.chon_html()
 def html_don(doc, tieu_de='Đơn đăng ký đất đai', tu_in=False, phong=None):
     """Trang HTML đầy đủ của đơn đã điền: mỗi trang giấy một tờ A4 (ngắt trang của mẫu — mẫu nhiều thửa: trang đơn + trang Danh sách
     các thửa đất), lề theo mẫu. Mọi chữ đi qua html.escape (tên người gõ trên trang). tu_in=True: tự mở hộp in khi nạp xong. phong: phông
