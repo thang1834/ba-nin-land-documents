@@ -1,0 +1,638 @@
+//! Tuyến ghi đã chuyển (docs/may-chu-trung-tam.md mục 10). Cách làm giống bản Python từng bước:
+//!
+//! - Một giao dịch mỗi yêu cầu (`trung_tam/csdl.py`): xác thực, đặt ngữ cảnh `banin.*` cho trigger lịch sử / nhật ký (`lich_su.dat` ở
+//!   `xac_thuc._nguoi`), việc của tuyến, nhật ký (`nhat_ky.ghi`), sự kiện (`dong_bo.phat`), lưu phản hồi cho `Idempotency-Key`
+//!   (`dong_bo.tra_loi`) — commit xong mới trả lời. Lỗi ở bước nào thì rollback hết.
+//! - Thứ tự kiểm như FastAPI: xác thực và quyền admin (dependency) → header `Idempotency-Key` (dependency `KHOA_LAP`) → tham số / thân
+//!   (422 gộp) → thân hàm tuyến.
+//! - Nhường Python: thân / tham số bản Rust không chắc đọc trùng pydantic, lỗi CSDL, quá giờ — CHỈ trước khi commit (rollback rồi chuyển
+//!   nguyên yêu cầu, Python làm lại từ đầu). Commit hỏng thì trả 500 như Python (không chuyển: có thể đã ghi).
+
+mod dang_nhap;
+mod dia_ban;
+mod nguoi;
+mod than;
+
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use axum::body::{Body, Bytes};
+use http_body::{Body as _, Frame, SizeHint};
+use hyper::header::{self, HeaderValue};
+use hyper::http::request::Parts;
+use hyper::{Method, Request, Response, StatusCode};
+use serde::Serialize;
+use sqlx::types::Json;
+use sqlx::{PgConnection, Postgres, Row, Transaction};
+
+use crate::ban_web::bam_hex;
+use crate::loi_api::{Kq, Loi, api, cam, loai_csdl};
+use crate::xac_thuc::{self, Ai};
+use crate::{UngDung, chuyen_tiep, ghi, tra_loi, tuyen};
+
+pub use than::Than;
+
+/// Thân JSON tối đa bản Rust đọc; lớn hơn thì chuyển nguyên sang Python (trần của nó lớn hơn nhiều — bao_mat.TRAN_THAN).
+const TRAN_THAN: usize = 1024 * 1024;
+/// Phần trước commit chậm quá mức này thì bỏ (rollback), nhường Python.
+const HAN_TUYEN: Duration = Duration::from_secs(15);
+/// dong_bo.KHOA_SU_KIEN
+const KHOA_SU_KIEN: i64 = 731_420_001;
+const HEADER_KHOA_LAP: &str = "idempotency-key";
+const KHOA_LAP_TOI_DA: usize = 100;
+/// Chữ cho mã lỗi 500 (loi._CHU_MA).
+const CHU_MA: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+pub type KetQua<'a> = Pin<Box<dyn Future<Output = Kq<TraLoi>> + Send + 'a>>;
+
+pub struct TuyenGhi {
+    pub phuong_thuc: Method,
+    /// Mẫu đường dẫn: `{id}` khớp số nguyên không âm; `{ma}` (chỉ ở cuối) khớp phần còn lại gồm a-z 0-9 _ / (mã địa bàn) — dạng khác → Python.
+    pub duong: &'static str,
+    /// Tên trong file công tắc.
+    pub ten: &'static str,
+    /// Hàm của tuyến có tham số thân (mô hình pydantic) — FastAPI đọc JSON trước khi xác thực.
+    pub co_than: bool,
+    pub lam: for<'a> fn(&'a mut Ghi<'a>) -> KetQua<'a>,
+}
+
+macro_rules! tuyen_ghi {
+    ($pt:ident, $duong:literal, $lam:path) => {
+        tuyen_ghi!($pt, $duong, $lam, true)
+    };
+    ($pt:ident, $duong:literal, $lam:path, $than:literal) => {
+        TuyenGhi {
+            phuong_thuc: Method::$pt,
+            duong: $duong,
+            ten: concat!(stringify!($pt), " ", $duong),
+            co_than: $than,
+            lam: |g| Box::pin($lam(g)),
+        }
+    };
+}
+
+/// Tuyến ghi không cần quy tắc của ui/core. POST /api/v1/dang-nhap/ma-ghep cố ý ở lại Python: bộ đếm lần đăng nhập mỗi IP
+/// (bao_mat.GioiHan) nằm trong tiến trình Python.
+pub const BANG: &[TuyenGhi] = &[
+    tuyen_ghi!(POST, "/api/v1/quan-tri/nguoi-dung", nguoi::them),
+    tuyen_ghi!(PATCH, "/api/v1/quan-tri/nguoi-dung/{id}", nguoi::sua),
+    tuyen_ghi!(PUT, "/api/v1/quan-tri/nguoi-dung/{id}/quyen/{ma}", nguoi::cap_quyen),
+    tuyen_ghi!(DELETE, "/api/v1/quan-tri/nguoi-dung/{id}/quyen/{ma}", nguoi::bo_quyen, false),
+    tuyen_ghi!(POST, "/api/v1/quan-tri/thiet-bi/{id}/thu-hoi", nguoi::thu_hoi, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban", dia_ban::them_dia_ban),
+    tuyen_ghi!(PATCH, "/api/v1/dia-ban/{id}", dia_ban::sua_dia_ban),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/thon", dia_ban::them_thon),
+    tuyen_ghi!(PATCH, "/api/v1/thon/{id}", dia_ban::sua_thon),
+    tuyen_ghi!(DELETE, "/api/v1/thon/{id}", dia_ban::xoa_thon, false),
+    tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/cat", dia_ban::cat),
+    tuyen_ghi!(POST, "/api/v1/dang-xuat", dang_nhap::dang_xuat, false),
+    tuyen_ghi!(POST, "/api/v1/ma-ghep", dang_nhap::tao_ma_ghep),
+];
+
+/// Tuyến ghi khớp phương thức + đường dẫn (nguyên văn) → (chỗ trong BANG, các số `{id}`, phần `{ma}`).
+pub fn tim<'d>(pt: &Method, duong: &'d str) -> Option<(usize, Vec<i64>, Option<&'d str>)> {
+    BANG.iter().enumerate().filter(|(_, t)| t.phuong_thuc == pt).find_map(|(i, t)| {
+        let (so, ma) = khop(t.duong, duong)?;
+        Some((i, so, ma))
+    })
+}
+
+fn khop<'d>(mau: &str, duong: &'d str) -> Option<(Vec<i64>, Option<&'d str>)> {
+    let mut so = Vec::new();
+    let mut vi_tri = 0; // đầu đoạn đang xét trong `duong`
+    for m in mau.split('/') {
+        let con = duong.get(vi_tri..)?;
+        if m == "{ma}" {
+            let hop = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'/';
+            return (!con.is_empty() && con.bytes().all(hop)).then_some((so, Some(con)));
+        }
+        let doan = con.split('/').next()?;
+        match m {
+            "{id}" => so.push(so_thuan(doan)?),
+            _ if m == doan => {}
+            _ => return None,
+        }
+        vi_tri += doan.len() + 1;
+    }
+    (vi_tri == duong.len() + 1).then_some((so, None))
+}
+
+/// Như tuyen::so_thuan: số viết bằng chữ số thường, vừa bigint; dạng khác pydantic tự hiểu, để Python đọc.
+fn so_thuan(s: &str) -> Option<i64> {
+    (!s.is_empty() && s.len() <= 18 && s.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| s.parse().ok())
+        .flatten()
+}
+
+/// Yêu cầu không phải GET: tuyến ghi đang bật thì bản Rust làm, còn lại (kể cả chế độ `so`) chuyển Python.
+pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> {
+    let Some((i, so, ma)) = tim(yeu_cau.method(), yeu_cau.uri().path()) else {
+        return chuyen_tiep::chuyen(&app, yeu_cau).await;
+    };
+    let ma = ma.map(str::to_string);
+    if app.cong_tac.che_do(tuyen::BANG.len() + i) != crate::cong_tac::CheDo::Rust {
+        return chuyen_tiep::chuyen(&app, yeu_cau).await;
+    }
+    let (dau, than) = yeu_cau.into_parts();
+    let than = match doc_than(than, &dau).await {
+        Ok(b) => b,
+        Err(DocThan::Nhuong(con)) => return chuyen_tiep::chuyen(&app, Request::from_parts(dau, con)).await,
+        Err(DocThan::Ngat) => {
+            return tra_loi::loi(&app, &dau.headers, StatusCode::BAD_REQUEST, "du_lieu_sai", "Yêu cầu không hợp lệ.");
+        }
+    };
+    match chay(&app, i, so, ma.as_deref(), &dau, &than).await {
+        Some(tl) => tl,
+        None => chuyen_tiep::chuyen(&app, Request::from_parts(dau, Body::from(than))).await,
+    }
+}
+
+enum DocThan {
+    /// Quá trần: thân để chuyển nguyên (phần đã đọc + phần còn lại).
+    Nhuong(Body),
+    /// Phía gọi ngắt giữa chừng.
+    Ngat,
+}
+
+async fn doc_than(mut than: Body, dau: &Parts) -> Result<Bytes, DocThan> {
+    let dai = dau
+        .headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    if dai.is_some_and(|d| d > TRAN_THAN as u64) {
+        return Err(DocThan::Nhuong(than));
+    }
+    let mut gom: Vec<u8> = Vec::new();
+    while let Some(khuc) = std::future::poll_fn(|cx| Pin::new(&mut than).poll_frame(cx)).await {
+        let Ok(f) = khuc else { return Err(DocThan::Ngat) };
+        if let Some(b) = f.data_ref() {
+            gom.extend_from_slice(b);
+            if gom.len() > TRAN_THAN {
+                return Err(DocThan::Nhuong(Body::new(NoiThan {
+                    dau: Some(Bytes::from(gom)),
+                    con: than,
+                })));
+            }
+        }
+    }
+    Ok(Bytes::from(gom))
+}
+
+/// Phần thân đã đọc rồi tới phần còn lại.
+struct NoiThan {
+    dau: Option<Bytes>,
+    con: Body,
+}
+
+impl http_body::Body for NoiThan {
+    type Data = Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+        if let Some(b) = self.dau.take() {
+            return Poll::Ready(Some(Ok(Frame::data(b))));
+        }
+        Pin::new(&mut self.con).poll_frame(cx)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.dau.is_none() && self.con.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        let mut h = self.con.size_hint();
+        let them = self.dau.as_ref().map_or(0, |b| b.len() as u64);
+        h.set_lower(h.lower().saturating_add(them));
+        if let Some(t) = h.upper() {
+            h.set_upper(t.saturating_add(them));
+        }
+        h
+    }
+}
+
+/// Trả lời của tuyến ghi, đã sẵn sàng gửi sau commit.
+pub struct TraLoi {
+    status: StatusCode,
+    than: Vec<u8>,
+    /// Lần gửi lại cùng Idempotency-Key: trả phản hồi đã lưu.
+    phat_lai: bool,
+    /// Lỗi chủ động mà thân phải giữ thứ tự khóa (Loi::Api mang serde_json::Value, xếp lại khóa): trả lời nhưng rollback.
+    huy: bool,
+}
+
+/// Chạy tuyến → trả lời, hoặc None khi phải nhường Python (đã rollback, đã ghi nhật ký).
+async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Parts, than: &[u8]) -> Option<Response<Body>> {
+    let t = BANG.get(i)?;
+    if t.co_than
+        && let Err(Loi::Nhuong(vi)) = than::json_hong_truoc_xac_thuc(dau, than)
+    {
+        ghi!("{} nhường Python: {vi}", t.ten);
+        return None;
+    }
+    let ly_do = match tokio::time::timeout(HAN_TUYEN, truoc_commit(app, t, so, ma, dau, than)).await {
+        Ok(Ok((gd, tl))) if tl.huy => {
+            let _ = gd.rollback().await;
+            return Some(tra_loi::cua_tuyen(app, dau, tl.status, tl.than));
+        }
+        Ok(Ok((gd, tl))) => {
+            return Some(match gd.commit().await {
+                Ok(()) => {
+                    let mut r = tra_loi::cua_tuyen(app, dau, tl.status, tl.than);
+                    if tl.phat_lai {
+                        r.headers_mut().insert("idempotent-replayed", HeaderValue::from_static("true"));
+                    }
+                    r
+                }
+                Err(e) => loi_500(app, dau, t.ten, &e),
+            });
+        }
+        Ok(Err(Loi::Api { status, than })) => return Some(tra_loi::cua_tuyen(app, dau, status, than.to_string().into_bytes())),
+        Ok(Err(Loi::Nhuong(vi))) => vi.to_string(),
+        Ok(Err(Loi::Csdl(e))) => format!("CSDL — {}", loai_csdl(&e)),
+        Err(_) => "quá giờ".to_string(),
+    };
+    ghi!("{} nhường Python: {ly_do}", t.ten);
+    None
+}
+
+/// Mở giao dịch, làm mọi thứ trừ commit. Lỗi thì rollback ngay (nhả khóa dòng trước khi Python làm lại).
+async fn truoc_commit(
+    app: &UngDung,
+    t: &TuyenGhi,
+    so: Vec<i64>,
+    ma: Option<&str>,
+    dau: &Parts,
+    than: &[u8],
+) -> Kq<(Transaction<'static, Postgres>, TraLoi)> {
+    let mut gd = app.be.begin().await?;
+    match lam(app, t, so, ma, dau, than, &mut gd).await {
+        Ok(tl) => Ok((gd, tl)),
+        Err(e) => {
+            let _ = gd.rollback().await;
+            Err(e)
+        }
+    }
+}
+
+async fn lam(app: &UngDung, t: &TuyenGhi, so: Vec<i64>, ma: Option<&str>, dau: &Parts, than: &[u8], kn: &mut PgConnection) -> Kq<TraLoi> {
+    let (ai, phien_id) = xac_thuc::vao_ghi(app, dau, &mut *kn).await?;
+    dat_ngu_canh(&mut *kn, &ai).await?;
+    let mut g = Ghi {
+        app,
+        dau,
+        than,
+        so,
+        ma,
+        kn,
+        ai,
+        phien_id,
+    };
+    (t.lam)(&mut g).await
+}
+
+/// lich_su.dat(phien, ai, nguon='tay') — biến của giao dịch (set_config(…, true)); lượt mới mỗi yêu cầu.
+async fn dat_ngu_canh(kn: &mut PgConnection, ai: &Ai) -> Kq<()> {
+    sqlx::query(
+        "SELECT set_config('banin.nguoi_dung_id', $1, true), set_config('banin.email', $2, true),
+                set_config('banin.thiet_bi_id', $3, true), set_config('banin.nguon', 'tay', true), set_config('banin.luot', $4, true),
+                set_config('banin.bo_them', '', true)",
+    )
+    .bind(ai.nguoi_id.to_string())
+    .bind(&ai.email)
+    .bind(ai.thiet_bi_id.to_string())
+    .bind(uuid4_hex()?)
+    .execute(kn)
+    .await?;
+    Ok(())
+}
+
+fn ngau_nhien<const N: usize>() -> Kq<[u8; N]> {
+    let mut b = [0u8; N];
+    getrandom::fill(&mut b).map_err(|_| Loi::Nhuong("không lấy được số ngẫu nhiên"))?;
+    Ok(b)
+}
+
+/// uuid.uuid4().hex
+fn uuid4_hex() -> Kq<String> {
+    let mut b = ngau_nhien::<16>()?;
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    Ok(b.iter().map(|x| format!("{x:02x}")).collect())
+}
+
+/// Commit hỏng (mất kết nối, ràng buộc hoãn): như lỗi không lường trước của bản Python (loi.py) — 500 kèm mã lỗi để tra nhật ký.
+fn loi_500(app: &UngDung, dau: &Parts, ten: &str, e: &sqlx::Error) -> Response<Body> {
+    let ma: String = ngau_nhien::<6>()
+        .unwrap_or_default()
+        .iter()
+        .map(|b| char::from(CHU_MA.get(usize::from(*b) % CHU_MA.len()).copied().unwrap_or(b'X')))
+        .collect();
+    ghi!("lỗi {ma} · {ten}: commit hỏng ({})", loai_csdl(e));
+    let than = serde_json::json!({
+        "loi": format!("Máy chủ gặp lỗi không lường trước — mã lỗi {ma}"),
+        "ma": "loi_chuong_trinh",
+        "ma_loi": ma,
+    });
+    tra_loi::cua_tuyen(app, dau, StatusCode::INTERNAL_SERVER_ERROR, than.to_string().into_bytes())
+}
+
+/// Một yêu cầu ghi đang chạy trong giao dịch của nó.
+pub struct Ghi<'a> {
+    pub app: &'a UngDung,
+    pub dau: &'a Parts,
+    than: &'a [u8],
+    so: Vec<i64>,
+    ma: Option<&'a str>,
+    pub kn: &'a mut PgConnection,
+    pub ai: Ai,
+    pub phien_id: i64,
+}
+
+/// Idempotency-Key của yêu cầu (dong_bo.YeuCauLap): khóa + băm phương thức, đường, thân; id chỗ đã giữ.
+pub struct Lap {
+    khoa: Option<String>,
+    bam: String,
+    id: Option<i64>,
+}
+
+impl<'a> Ghi<'a> {
+    fn id(&self) -> Kq<i64> {
+        self.so.first().copied().ok_or(Loi::Nhuong("thiếu id"))
+    }
+
+    fn ma(&self) -> Kq<&'a str> {
+        self.ma.ok_or(Loi::Nhuong("thiếu mã"))
+    }
+
+    /// Thân JSON của tuyến có tham số thân là một mô hình pydantic.
+    fn than(&self) -> Kq<Than> {
+        Than::doc(self.dau, self.than)
+    }
+
+    /// Tham số truy vấn kiểu int bắt buộc (FastAPI lấy giá trị cuối khi lặp). Thiếu → lỗi 422 của trường; dạng khác số thường → Python.
+    fn so_truy_van(&self, ten: &'static str, than: &mut Than) -> Kq<i64> {
+        let gt = form_urlencoded::parse(self.dau.uri.query().unwrap_or_default().as_bytes())
+            .filter(|(k, _)| k == ten)
+            .last()
+            .map(|(_, v)| v.into_owned());
+        match gt {
+            None => {
+                than.sai(ten);
+                Ok(0)
+            }
+            Some(v) => so_thuan(&v)
+                .filter(|s| i32::try_from(*s).is_ok())
+                .ok_or(Loi::Nhuong("tham số không phải số thường")),
+        }
+    }
+
+    /// dong_bo.doc_khoa_lap (dependency): đọc header, kiểm độ dài.
+    fn doc_khoa_lap(&self) -> Kq<Lap> {
+        let Some(v) = self.dau.headers.get(HEADER_KHOA_LAP) else {
+            return Ok(Lap {
+                khoa: None,
+                bam: String::new(),
+                id: None,
+            });
+        };
+        let khoa = v.to_str().map_err(|_| Loi::Nhuong("Idempotency-Key không phải ASCII"))?;
+        let khoa = khoa.trim_matches([' ', '\t']);
+        if khoa.is_empty() || khoa.len() > KHOA_LAP_TOI_DA {
+            let cau = format!("Idempotency-Key phải có 1–{KHOA_LAP_TOI_DA} ký tự.");
+            return Err(api(StatusCode::UNPROCESSABLE_ENTITY, "du_lieu_sai", &cau, None));
+        }
+        let mut goc = format!("{} {}\n", self.dau.method, self.dau.uri.path()).into_bytes();
+        goc.extend_from_slice(self.than);
+        Ok(Lap {
+            khoa: Some(khoa.to_string()),
+            bam: bam_hex(&goc),
+            id: None,
+        })
+    }
+
+    /// dong_bo.lap_lai: gửi lại thì → phản hồi lần đầu; lần đầu thì giữ chỗ khóa (chờ ở ràng buộc duy nhất nếu lần khác đang làm).
+    async fn lap_lai(&mut self, lap: &mut Lap) -> Kq<Option<TraLoi>> {
+        let Some(khoa) = &lap.khoa else { return Ok(None) };
+        let nd = self.ai.nguoi_id;
+        sqlx::query("DELETE FROM khoa_lap WHERE nguoi_dung_id = $1 AND tao_luc < now() - interval '2 days'")
+            .bind(nd)
+            .execute(&mut *self.kn)
+            .await?;
+        lap.id = sqlx::query_scalar(
+            "INSERT INTO khoa_lap (nguoi_dung_id, khoa, bam_than, ma_http) VALUES ($1, $2, $3, 0)
+             ON CONFLICT (nguoi_dung_id, khoa) DO NOTHING RETURNING id",
+        )
+        .bind(nd)
+        .bind(khoa)
+        .bind(&lap.bam)
+        .fetch_optional(&mut *self.kn)
+        .await?;
+        if lap.id.is_some() {
+            return Ok(None);
+        }
+        let cu = sqlx::query("SELECT bam_than, ma_http, than_phan_hoi::text AS than FROM khoa_lap WHERE nguoi_dung_id = $1 AND khoa = $2")
+            .bind(nd)
+            .bind(khoa)
+            .fetch_one(&mut *self.kn)
+            .await?;
+        if cu.try_get::<String, _>("bam_than")? != lap.bam {
+            let cau = "Khóa gửi lại này đã dùng cho một thao tác khác — app phải sinh khóa mới cho mỗi thao tác.";
+            return Err(api(StatusCode::UNPROCESSABLE_ENTITY, "khoa_lap_khac", cau, None));
+        }
+        let ma: i32 = cu.try_get("ma_http")?;
+        let status = u16::try_from(ma)
+            .ok()
+            .and_then(|m| StatusCode::from_u16(m).ok())
+            .filter(|s| s.as_u16() >= 200)
+            .ok_or(Loi::Nhuong("phản hồi đã lưu có mã lạ"))?;
+        let than: Option<String> = cu.try_get("than")?;
+        Ok(Some(TraLoi {
+            status,
+            than: than.unwrap_or_else(|| "null".into()).into_bytes(),
+            phat_lai: true,
+            huy: false,
+        }))
+    }
+
+    /// dong_bo.tra_loi: lưu phản hồi vào chỗ đã giữ (cùng giao dịch) → trả lời.
+    async fn tra_lap<T: Serialize + Sync>(&mut self, lap: &Lap, status: StatusCode, than: &T) -> Kq<TraLoi> {
+        if let (Some(_), Some(id)) = (&lap.khoa, lap.id) {
+            sqlx::query("UPDATE khoa_lap SET ma_http = $2, than_phan_hoi = $3 WHERE id = $1")
+                .bind(id)
+                .bind(i32::from(status.as_u16()))
+                .bind(Json(than))
+                .execute(&mut *self.kn)
+                .await?;
+        }
+        tra(status, than)
+    }
+
+    /// nhat_ky.ghi — trước / sau None là JSON null như cột JSONB của bản Python (should_evaluate_none). email, nguon, luot, ma: trigger điền.
+    async fn nhat_ky<T: Serialize + Sync, S: Serialize + Sync>(&mut self, viec: NhatKy<'_, T, S>) -> Kq<()> {
+        sqlx::query(
+            "INSERT INTO nhat_ky (nguoi_dung_id, thiet_bi_id, dia_ban_id, hanh_dong, doi_tuong, doi_tuong_id, truoc, sau)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(self.ai.nguoi_id)
+        .bind(self.ai.thiet_bi_id)
+        .bind(viec.dia_ban_id)
+        .bind(viec.hanh_dong)
+        .bind(viec.doi_tuong)
+        .bind(viec.doi_tuong_id)
+        .bind(Json(viec.truoc))
+        .bind(Json(viec.sau))
+        .execute(&mut *self.kn)
+        .await?;
+        Ok(())
+    }
+
+    /// dong_bo.phat: khóa tư vấn của giao dịch (giữ tới commit — id sự kiện tăng theo thứ tự commit) rồi thêm sự kiện.
+    async fn phat<T: Serialize + Sync>(&mut self, loai: &str, doi_tuong: &str, id: i64, dia_ban_id: i64, du_lieu: &T) -> Kq<()> {
+        sqlx::query("SELECT pg_advisory_xact_lock($1)")
+            .bind(KHOA_SU_KIEN)
+            .execute(&mut *self.kn)
+            .await?;
+        sqlx::query("INSERT INTO su_kien (dia_ban_id, loai, doi_tuong, doi_tuong_id, du_lieu) VALUES ($1, $2, $3, $4, $5)")
+            .bind(dia_ban_id)
+            .bind(loai)
+            .bind(doi_tuong)
+            .bind(id.to_string())
+            .bind(Json(du_lieu))
+            .execute(&mut *self.kn)
+            .await?;
+        Ok(())
+    }
+
+    /// xac_thuc.kiem_quyen: admin được mọi địa bàn; không thì 403.
+    async fn kiem_quyen(&mut self, dia_ban_id: i64, can_sua: bool) -> Kq<()> {
+        if self.ai.la_admin() {
+            return Ok(());
+        }
+        let vai: Option<String> = sqlx::query_scalar("SELECT vai FROM quyen_dia_ban WHERE nguoi_dung_id = $1 AND dia_ban_id = $2")
+            .bind(self.ai.nguoi_id)
+            .bind(dia_ban_id)
+            .fetch_optional(&mut *self.kn)
+            .await?;
+        match vai.as_deref() {
+            Some("sua") => Ok(()),
+            Some(_) if !can_sua => Ok(()),
+            _ if can_sua => Err(cam("Bạn không có quyền sửa ở địa bàn này.")),
+            _ => Err(cam("Bạn không có quyền xem ở địa bàn này.")),
+        }
+    }
+}
+
+/// Một dòng nhật ký: `None` ở trước / sau ghi thành JSON null.
+struct NhatKy<'a, T, S> {
+    hanh_dong: &'a str,
+    doi_tuong: &'a str,
+    doi_tuong_id: Option<String>,
+    truoc: Option<T>,
+    sau: Option<S>,
+    dia_ban_id: Option<i64>,
+}
+
+/// Không có trước / sau (kiểu cho None).
+type Rong = ();
+
+fn tra<T: Serialize>(status: StatusCode, than: &T) -> Kq<TraLoi> {
+    Ok(TraLoi {
+        status,
+        than: serde_json::to_vec(than).map_err(|_| Loi::Nhuong("không viết được JSON"))?,
+        phat_lai: false,
+        huy: false,
+    })
+}
+
+/// 409 du_lieu_doi kèm `hien_tai` = bản mới nhất (dong_bo._con_khong), giữ thứ tự khóa của bản ghi (thôn cũ); giao dịch rollback.
+fn du_lieu_doi<T: Serialize>(hien: &T) -> Kq<TraLoi> {
+    #[derive(Serialize)]
+    struct Than<'a, T> {
+        loi: &'a str,
+        ma: &'a str,
+        hien_tai: &'a T,
+    }
+    let than = Than {
+        loi: "Dữ liệu vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.",
+        ma: "du_lieu_doi",
+        hien_tai: hien,
+    };
+    Ok(TraLoi {
+        huy: true,
+        ..tra(StatusCode::CONFLICT, &than)?
+    })
+}
+
+/// Lỗi ràng buộc của CSDL (lớp SQLSTATE 23 — IntegrityError của SQLAlchemy): trùng, khóa ngoại, NOT NULL, CHECK.
+fn vi_pham_rang_buoc(e: &sqlx::Error) -> bool {
+    matches!(e, sqlx::Error::Database(d) if d.code().is_some_and(|c| c.starts_with("23")))
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn khop_duong_dan_ghi() {
+        let tim = |pt: Method, d| tim(&pt, d).map(|(i, so, ma)| (BANG[i].ten, so, ma));
+        assert_eq!(
+            tim(Method::PATCH, "/api/v1/thon/12"),
+            Some(("PATCH /api/v1/thon/{id}", vec![12], None))
+        );
+        assert_eq!(
+            tim(Method::PUT, "/api/v1/quan-tri/nguoi-dung/3/quyen/bac_ninh/cam_ly"),
+            Some(("PUT /api/v1/quan-tri/nguoi-dung/{id}/quyen/{ma}", vec![3], Some("bac_ninh/cam_ly")))
+        );
+        assert_eq!(tim(Method::POST, "/api/v1/dia-ban"), Some(("POST /api/v1/dia-ban", vec![], None)));
+        for (pt, d) in [
+            (Method::GET, "/api/v1/thon/12"),
+            (Method::PUT, "/api/v1/thon/12"),
+            (Method::PATCH, "/api/v1/thon/12/"),
+            (Method::PATCH, "/api/v1/thon/-1"),
+            (Method::PATCH, "/api/v1/thon/1%32"),
+            (Method::POST, "/api/v1/dia-ban/"),
+            (Method::POST, "/api/v1/dia-ban/5/thon/x"),
+            (Method::PUT, "/api/v1/quan-tri/nguoi-dung/3/quyen/"),
+            (Method::PUT, "/api/v1/quan-tri/nguoi-dung/3/quyen/bac_ninh%2Fcam_ly"),
+            (Method::PUT, "/api/v1/quan-tri/nguoi-dung/3/quyen/Bac/x"),
+            (Method::DELETE, "/api/v1/quan-tri/nguoi-dung/x/quyen/a/b"),
+            (Method::POST, "/api/v1/toi"),
+        ] {
+            assert_eq!(tim(pt.clone(), d), None, "{pt} {d}");
+        }
+    }
+
+    #[test]
+    fn ten_cong_tac_khong_trung_va_la_tuyen_ghi() {
+        let mut ten: Vec<_> = BANG.iter().map(|t| t.ten).collect();
+        assert!(ten.iter().all(|t| !t.starts_with("GET ")));
+        ten.sort_unstable();
+        ten.dedup();
+        assert_eq!(ten.len(), BANG.len());
+    }
+
+    #[test]
+    fn uuid_va_ma_ngau_nhien() {
+        let u = uuid4_hex().unwrap();
+        assert_eq!((u.len(), &u[12..13]), (32, "4"));
+        assert!(matches!(&u[16..17], "8" | "9" | "a" | "b"));
+        assert_ne!(u, uuid4_hex().unwrap());
+    }
+
+    #[tokio::test]
+    async fn than_qua_tran_chuyen_nguyen_ca_phan_da_doc() {
+        use futures_util::stream;
+        let khuc: Vec<Result<Bytes, std::io::Error>> = vec![Ok(Bytes::from(vec![b'a'; TRAN_THAN])), Ok(Bytes::from_static(b"bc"))];
+        let dau = Request::post("/").body(()).unwrap().into_parts().0;
+        let Err(DocThan::Nhuong(con)) = doc_than(Body::from_stream(stream::iter(khuc)), &dau).await else {
+            panic!("phải nhường");
+        };
+        let b = axum::body::to_bytes(con, usize::MAX).await.unwrap();
+        assert_eq!((b.len(), &b[b.len() - 2..]), (TRAN_THAN + 2, &b"bc"[..]));
+        let nho = doc_than(Body::from("{}"), &dau).await.ok().unwrap();
+        assert_eq!(&nho[..], b"{}");
+    }
+}

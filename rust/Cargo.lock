@@ -1139,12 +1139,15 @@ name = "may_chu"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64",
  "form_urlencoded",
  "futures-util",
+ "getrandom",
  "http-body",
  "hyper",
  "hyper-util",
  "loi",
+ "regex",
  "serde",
  "serde_json",
  "sha2",
