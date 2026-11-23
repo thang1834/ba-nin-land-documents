@@ -298,13 +298,14 @@ impl Sheet {
     }
 
     fn o_mut(&mut self, h: u32, c: u32) -> &mut O {
-        // ô bị gộp đã có sẵn trong openpyxl (MergedCell): không tính là ô mới
-        let them = if self.che(h, c) { 0 } else { h };
         let hang = self.hang.entry(h).or_default();
         let i = match hang.o.binary_search_by_key(&c, |o| o.0) {
             Ok(i) => i,
             Err(i) => {
-                self.dong_them = self.dong_them.max(them);
+                // ô bị gộp đã có sẵn trong openpyxl (MergedCell): không tính là ô mới
+                if h > self.dong_them && !self.gop.iter().any(|v| v.che(h, c)) {
+                    self.dong_them = h;
+                }
                 let moi = O {
                     kieu: None,
                     than: Than::Moi(GiaTri::Rong, None),
