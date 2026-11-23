@@ -2,13 +2,16 @@
 //! [`Loi::Nhuong`], cửa chuyển sang Python.
 
 mod ban_do;
+mod cau_hinh_app;
 mod chung;
 mod dia_ban;
 mod don;
+mod hoi_dap;
 mod lich_su;
 mod nguoi;
 mod nhat_ky;
 mod quan_tri;
+mod quan_tri_thon;
 mod ra_soat;
 pub(crate) mod ra_soat_dong;
 mod so_sach;
@@ -113,6 +116,11 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/tien-do", tien_do::dia_ban),
     tuyen!("/api/v1/dia-ban/{id}/tien-do/theo-thoi-gian", tien_do::theo_thoi_gian_tuyen),
     tuyen!("/api/v1/tien-do/tong-quan", tien_do::tong_quan),
+    tuyen!("/api/v1/hoi-dap/cau-hoi", hoi_dap::cau_hoi),
+    tuyen!("/api/v1/hoi-dap/huong-dan", hoi_dap::huong_dan),
+    tuyen!("/api/v1/quan-tri-dia-ban/to", quan_tri_thon::bang_to),
+    tuyen!("/api/v1/quan-tri-dia-ban/thon-moi-xa", quan_tri_thon::thon_moi_xa),
+    tuyen!("/api/v1/dia-ban/{id}/cau-hinh-app", cau_hinh_app::cau_hinh_app),
 ];
 
 /// Tuyến khớp đường dẫn (nguyên văn, chưa giải mã %) kèm các số ở chỗ `{id}`.
