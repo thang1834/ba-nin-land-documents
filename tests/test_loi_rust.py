@@ -132,6 +132,31 @@ def test_doc_giay_to_nhu_ban_python(m):
         m.parse_gcn_pages(iter(trang))
 
 
+def test_ui_core_qua_module(m):
+    """Hàm ui/core: lỗi gắn với ô (FormSai / LoiForm) ra LoiO có `truong`, datetime và set đi hai chiều, tham số theo tên."""
+    from datetime import date, datetime
+    from core import nhap_don_form, ra_soat
+    with pytest.raises(m.LoiO, match='Giới tính') as e:
+        m.gia_tri_form({'K': 'x'}, {}, False, '')
+    assert isinstance(e.value, ValueError) and e.value.truong == 'form.K'
+    with pytest.raises(ra_soat.FormSai) as e2:
+        ra_soat.gia_tri_form({'K': 'x'}, {}, False, '')
+    assert (str(e.value), e.value.truong) == (e2.value.cau, e2.value.truong)
+    dau = datetime(2026, 11, 2, 10, 0, 5, 7)
+    assert m.gio_tu_chu('2026-11-02T10:00:05.000007') == C.lay_ham('gio_tu_chu')('2026-11-02T10:00:05.000007') == dau.replace(microsecond=0)
+    assert m.gio_tu_chu(dau) == dau and m.dau_ky(dau, 'tuan') == date(2026, 11, 2)
+    assert m.to_doi_thua({'xa_cu': [{'to_doi_thua': [5, '6']}]}) == {'5', '6'}
+    assert m.phien_trong('ocr_a')['ma_da_kiem'] == set()
+    assert m.rut_gon(ds=['a', 'b', 'a'], n=1) == 'a … (+1)'
+    with pytest.raises(TypeError):
+        m.rut_gon(['a'], 1, 2)
+    with pytest.raises(TypeError):
+        m.gio_tu_chu(datetime(2026, 1, 1, tzinfo=__import__('datetime').timezone.utc))
+    gd1 = {'5_1': {'Tên chủ': 'Nguyễn Văn A', 'TDP': 'An Đức'}, '5_2': {'Thông tin chủ': 'Lê Văn A'}}
+    assert m.tim_theo_chu(gd1, chuoi='van a') == C.lay_ham('tim_theo_chu')(gd1, None, 'van a')
+    assert m.loai_dien_thoai('odt + cln') == nhap_don_form._loai('odt + cln') == ['ODT', 'CLN']
+
+
 def test_che_do_0_khong_boc_gi():
     def f(x):
         return x

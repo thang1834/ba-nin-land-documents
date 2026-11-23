@@ -3,6 +3,7 @@
 
 mod don;
 mod gia;
+mod ui_core;
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -881,6 +882,7 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("PanicException", m.py().get_type::<pyo3::panic::PanicException>())?;
     m.add_class::<BangDiaChi>()?;
     don::dang_ky(m)?;
+    ui_core::dang_ky(m)?;
     macro_rules! ham {
         ($($ten:ident),* $(,)?) => { $(m.add_function(wrap_pyfunction!($ten, m)?)?;)* };
     }
