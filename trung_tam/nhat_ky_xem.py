@@ -143,8 +143,11 @@ def dieu_kien(nguoi_dung_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=Non
     """Điều kiện WHERE của bộ lọc. `tim`: mã hồ sơ / đơn / dòng / tờ-thửa có chứa chữ này, không phân biệt hoa thường — cột ma, doi_tuong_id
     của dòng nhật ký, hoặc dòng lịch sử cùng lượt (việc cả lô: OCR, gộp, đẩy dữ liệu)."""
     N, L = M.NhatKy, M.LichSu
-    dk = [cot == v for cot, v in ((N.nguoi_dung_id, nguoi_dung_id), (N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong),
-                                  (N.hanh_dong, hanh_dong), (N.nguon, nguon), (N.luot, luot)) if v is not None]
+    dk = [cot == v for cot, v in ((N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong), (N.hanh_dong, hanh_dong), (N.nguon, nguon),
+                                  (N.luot, luot)) if v is not None]
+    if nguoi_dung_id is not None:                        # việc nền, đẩy dữ liệu: dòng chỉ có email của người đó (cột Người của trang)
+        email = select(M.NguoiDung.email).where(M.NguoiDung.id == nguoi_dung_id).scalar_subquery()
+        dk.append(or_(N.nguoi_dung_id == nguoi_dung_id, and_(N.nguoi_dung_id.is_(None), N.email == email)))
     if tu_luc is not None:
         dk.append(N.luc >= tu_luc)
     if den_luc is not None:
