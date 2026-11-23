@@ -36,6 +36,18 @@ fn moi_ca_trung_ban_python() {
 }
 
 #[test]
+fn ca_kiem_cheo_trung_ban_python() {
+    // lệch gặp ở lượt kiểm chéo độc lập (ca/kiem_cheo.py): bản Rust phải tự làm đúng, không nhường bản Python
+    let f = format!("{}/ca/kiem_cheo.json", env!("CARGO_MANIFEST_DIR"));
+    let ca: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    assert!(!ca.is_empty());
+    for (i, x) in ca.iter().enumerate() {
+        let ra = buoc_2::cua::goi_ca(&x[0]);
+        assert_eq!(&ra, &x[1], "ca {i} ({})", x[0][0]);
+    }
+}
+
+#[test]
 fn ca_dung_tay_khong_nhuong() {
     // 23 ca đầu là hằng + ca dựng tay theo từng nhánh của script: bản Rust phải tự làm, không nhường bản Python
     let f = format!("{}/ca/sinh.json", env!("CARGO_MANIFEST_DIR"));

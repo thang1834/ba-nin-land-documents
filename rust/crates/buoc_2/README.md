@@ -25,6 +25,7 @@ cargo test -p buoc_2                                                     # mọi
 python -X utf8 rust/crates/buoc_2/ca/sinh_ca.py                          # sinh lại ca từ bản Python (dữ liệu bịa)
 python -X utf8 rust/crates/buoc_2/ca/sinh_ca.py kiem                     # bản Python hiện tại còn ra đúng sinh.json không
 python -X utf8 rust/crates/buoc_2/ca/so_ngau_nhien.py --so 5000 --hat 7  # so hai bản trên ca ngẫu nhiên có cấu trúc
+python -X utf8 rust/crates/buoc_2/ca/kiem_cheo.py                        # sinh lại ca/kiem_cheo.json (lệch gặp khi kiểm chéo)
 python -X utf8 rust/crates/buoc_2/ca/do.py                               # đo danh_dau: sổ 30.000 thửa, 5.000 cập nhật
 ```
 
@@ -40,10 +41,12 @@ python -X utf8 rust/crates/buoc_2/ca/do.py                               # đo d
 - **`nfc_khung` đổi kiểu số:** `map(...).astype(dtype)` đoán lại kiểu — cột object chỉ có số mà có NaN (thường do một sheet thiếu ô) thành số thực: số tờ 12 ghi lại vào sổ là 12.0; cột chữ có None thành NaN; cột ngày có NaN thành NaT.
 - **`concat`:** cột số nguyên mà một sheet khác không có cột đó → số thực (12 → 12.0); bool ghép số nguyên → 1 / 0.
 - **Khóa là cột ngày có ô trống:** `fillna('')` không thay NaT nên dòng không bị bỏ như "thiếu Mã tờ-thửa" (bản Rust nhường Python).
+- **Khóa là cột ngày không ô trống:** `astype(str)` của cột datetime64 định dạng chung cả cột — mọi ô nửa đêm thì chỉ còn ngày
+  ("2026-01-01"), có phần lẻ giây thì cả cột cùng số chữ số lẻ (khác `str()` từng ô; ca ở `ca/kiem_cheo.json`).
 - **Chuỗi số trong nguồn:** cả cột là chuỗi số thì thành số (" 12 " → 12, "1e3" → 1000.0, "047" → 47); tiêu đề trùng so bằng `==` (`1 == True` → "True.1").
 - **Sheet nguồn chỉ có một dòng** (thiếu dòng tiêu đề) bị coi như không có sheet ("⚠ Không có sheet …").
 - **Dòng sổ thiếu Mã tờ-thửa** vào "Xung đột nguồn" với khóa NaN (ô số NaN trong sheet).
-- **`text()`** bỏ ".0" cả khi phần trước là chữ số không phải ASCII ("١٢.0" → "١٢"); `SO_RE` dùng `\d` Unicode nên "١٢" ở cột số ghi thành số 12.
+- **`text()`** bỏ ".0" cả khi phần trước là chữ số không phải ASCII ("١٢.0" → "١٢"); `SO_RE` dùng `\d` Unicode sau chữ số đầu ASCII nên "1٢" ở cột số ghi thành số 12 ("١٢" thì không: chữ số đầu phải là `[1-9]`).
 - **`_so()` / STT của `SoXlsx.them`:** `isdigit()` đúng nhưng `int()` hỏng với "²" → ValueError giữa chừng (Bước 5 in "Không cập nhật được sổ (ValueError: …)").
 - **`_so_m2`** nhận mọi chuỗi `float()` nhận ("inf", "1_000", chữ số Ả Rập); diện tích "nan" khác mọi số kể cả chính nó nên `_ghi_chu_lech` luôn báo lệch "sổ ghi nan m²".
 - **`SoXlsx.doc` / `ghi`** ném KeyError khi sheet thiếu cột (ví dụ "Diện tích", "Ghi chú"), còn `SoDong.co_cot` luôn đúng; `chuyen_cau_truc_cu` so "CHUACOGIAY_" sau `upper()`; "cùng xã cũ" là `f' {xa} ' in f' {xã 3 cấp} '`.
