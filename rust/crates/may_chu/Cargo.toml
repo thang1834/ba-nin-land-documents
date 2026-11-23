@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 axum.workspace = true
 base64.workspace = true
+cau_hinh = { path = "../cau_hinh" }
 flate2.workspace = true
 form_urlencoded.workspace = true
 getrandom.workspace = true
