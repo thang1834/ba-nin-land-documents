@@ -29,6 +29,16 @@ impl From<sqlx::Error> for Loi {
     }
 }
 
+impl From<loi::Loi> for Loi {
+    /// Câu của lõi có thể mang giá trị nên không giữ.
+    fn from(e: loi::Loi) -> Self {
+        Loi::Nhuong(match e {
+            loi::Loi::KhongChac(vi) => vi,
+            loi::Loi::GiaTri(_) => "lõi báo lỗi giá trị",
+        })
+    }
+}
+
 pub fn api(status: StatusCode, ma: &str, loi: &str, them: Option<(&str, Value)>) -> Loi {
     let mut than = Map::new();
     than.insert("loi".into(), loi.into());

@@ -17,7 +17,7 @@ Bước 1 thì bản phủ dựng lại từ file mới, quy chủ vẫn giữ (
 
 Khi nào cập nhật: dấu = sha256 file + quy chủ đang áp + hồ sơ của sổ (dau); dấu đổi mới dựng lại + tải lên (thay nội dung chính Sheet đó, giữ link).
 - Luồng nền bat_dau(): mỗi CHU_KY giây, cho phiên Bước 1 mới nhất của từng TDP (bảng phan_loai_thua) CÓ file trong cây tệp — chưa có
-  Sheet thì tạo luôn — và các phiên đã có người bấm Mở trong tiến trình này.
+  Sheet thì tạo luôn — và các phiên có người bấm Mở trong DA_MO_NGAY ngày qua (bảng phan_loai_da_mo).
 - Nút Mở danh sách phân loại (POST /dia-ban/{id}/buoc-1/google-sheet): đồng bộ ngay rồi trả link.
 - Nút Tải về của file này ở trang Chạy bước Excel (GET …/tep/tai?phu_quy_chu=true): cùng bản phủ (ban_phu)."""
 
@@ -31,9 +31,11 @@ import tempfile
 import threading
 import time
 import zipfile
+from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from trung_tam import ban_do as BDT
 from trung_tam import bao_cao_drive as BCD
@@ -50,17 +52,9 @@ HAN_RUST_GIAY = 120             # như trên cho bản Rust (file Cẩm Lý vài
 PHU_RUST = '/opt/banin/rust/banin-phu-phan-loai'        # dua_len.py --rust đặt (docs/may-chu-trung-tam.md mục 9)
 GOC = Path(__file__).resolve().parent.parent
 
-_nho = {}                       # khóa thuộc tính của phiên → {id địa bàn: (id Sheet, dấu bản đã đưa lên)}
+DA_MO_NGAY = 7
 _ban = {}                       # (id địa bàn, phiên) → (dấu, bytes xlsx đã phủ) — bản gần nhất, khỏi phủ lại khi không đổi
-_da_mo = set()                  # (id địa bàn, phiên) đã có người bấm Mở — luồng nền đồng bộ thêm các phiên này
 _khoa = threading.Lock()
-
-
-def quen():
-    """Bỏ mọi thứ đã nhớ (test)."""
-    _nho.clear()
-    _ban.clear()
-    _da_mo.clear()
 
 
 def khoa(dot):
@@ -178,24 +172,26 @@ def ban_phu(kho, phien, db, dot, sha256):
 def dong_bo(dr, kho, phien, db, dot, sha256):
     """Sheet danh sách phân loại phiên `dot` của địa bàn `db` mang đúng file `sha256` (tệp trong kho tệp) phủ quy chủ hiện có → id
     Sheet. Đã đúng thì không dựng, không tải lại."""
-    can, ngoai = quy_chu(phien, db.id, tdp_cua(phien, db.id, dot))
-    hs = ho_so(phien, db.id)
-    d, k = dau(sha256, can, ngoai, hs), khoa(dot)
-    return BCD.dong_bo_chung(dr, _nho.setdefault(k, {}), k, db.id, db.ten_xa, ten(db.ten_xa, dot, cac_tdp(phien, db.id)), d,
-                             lambda: _lay_ban(kho, db.id, dot, sha256, d, can, ngoai, hs))
+    def ban():
+        can, ngoai = quy_chu(phien, db.id, tdp_cua(phien, db.id, dot))
+        hs = ho_so(phien, db.id)
+        d = dau(sha256, can, ngoai, hs)
+        return d, lambda: _lay_ban(kho, db.id, dot, sha256, d, can, ngoai, hs)
+    return BCD.dong_bo_chung(phien.get_bind().engine, dr, khoa(dot), db.id, db.ten_xa, ten(db.ten_xa, dot, cac_tdp(phien, db.id)), ban)
 
 
-def da_mo(db_id, dot):
+def da_mo(phien, db_id, dot):
     """Ghi nhớ phiên vừa có người bấm Mở — luồng nền giữ Sheet đó theo kịp quy chủ."""
-    with _khoa:
-        _da_mo.add((db_id, dot))
+    luc = {'luc': func.clock_timestamp()}
+    phien.execute(pg_insert(M.PhanLoaiDaMo).values(dia_ban_id=db_id, phien=dot, **luc)
+                  .on_conflict_do_update(index_elements=['dia_ban_id', 'phien'], set_=luc))
 
 
 def cac_phien(phien):
-    """[(id địa bàn, phiên)] luồng nền đồng bộ: phiên Bước 1 mới nhất của từng TDP (phan_loai_thua) + các phiên đã có người bấm Mở."""
+    """[(id địa bàn, phiên)] luồng nền đồng bộ: phiên Bước 1 mới nhất của từng TDP (phan_loai_thua) + các phiên vừa có người bấm Mở."""
     ds = {(d, p) for d, p in phien.execute(select(M.PhanLoaiThua.dia_ban_id, M.PhanLoaiThua.phien).distinct()).all() if p}
-    with _khoa:
-        ds |= _da_mo
+    ds |= {tuple(r) for r in phien.execute(select(M.PhanLoaiDaMo.dia_ban_id, M.PhanLoaiDaMo.phien).where(
+        M.PhanLoaiDaMo.luc > func.clock_timestamp() - timedelta(days=DA_MO_NGAY)))}
     return sorted(ds)
 
 
@@ -223,11 +219,12 @@ def _vong(app):
     while True:
         time.sleep(CHU_KY)
         try:
-            chay_mot_luot(app)
+            if app.state.nen.la_minh():
+                chay_mot_luot(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
             LOG.exception('Danh sách phân loại: lượt đồng bộ Google Sheet hỏng')
 
 
 def bat_dau(app):
-    """Bật luồng nền đồng bộ (daemon: tắt theo tiến trình)."""
+    """Bật luồng nền đồng bộ (daemon: tắt theo tiến trình); nhiều tiến trình cùng bật thì chỉ một làm (app.state.nen)."""
     threading.Thread(target=_vong, args=(app,), name='phan_loai_sheet', daemon=True).start()
