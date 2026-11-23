@@ -1284,7 +1284,7 @@ Caddy ──▶ 127.0.0.1:8602 banin-may-chu ──┬─▶ PostgreSQL         
 
 Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nhat.sh`, `dang-chay`, tự kiểm không đổi, và Caddy (khối `reverse_proxy 127.0.0.1:8602 127.0.0.1:8600` + kiểm sức khỏe do `rust bat cua` ghi) tự gửi thẳng sang Python khi cửa chết.
 
-**Tuyến đã chuyển (51, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
+**Tuyến đã chuyển (54, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
 
 | Nhóm | Tuyến |
 |---|---|
@@ -1297,10 +1297,11 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 | Tiếp nhận | `/dia-ban/{id}/tiep-nhan`, `/dia-ban/{id}/tiep-nhan/tim`, `/dia-ban/{id}/tiep-nhan/bo-sung`, `/tiep-nhan/{id}`, `/tiep-nhan/{id}/nguon-gt` |
 | Nhập đơn | `/dia-ban/{id}/don`, `/dia-ban/{id}/don/tim`, `/dia-ban/{id}/don/chua-ky`, `/don/{id}`, `/dia-ban/{id}/don-mo`, `/don-mo/{id}` |
 | Bản đồ (`ban_do.rs`) | `/dia-ban/{id}/ban-do/tong-quan`, `…/to`, `…/nhieu-to`, `…/can-quy-chu`, `…/tim-chu`, `…/thua`, `…/dien-thoai`, `…/dien-thoai/to` |
+| Tiến độ (`tien_do.rs`) | `/dia-ban/{id}/tien-do`, `/dia-ban/{id}/tien-do/theo-thoi-gian` (`ky=tuan` / `thang`; kỳ khác để Python trả 422), `/tien-do/tong-quan` |
 
 Trạng thái lạ (ngày không viết `yyyy-mm-dd`, ô lọc lạ, JSON không đúng khuôn…) thì nhường Python như trước.
 
-**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/phien-ocr/{id}/ra-soat`, `/so-nen`, `/ban-giao`, `/chia-gop`, trang ảnh), `/dia-ban/{id}/bao-cao-gom`, tiến độ, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, ai đang làm, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
+**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/phien-ocr/{id}/ra-soat`, `/so-nen`, `/ban-giao`, `/chia-gop`, trang ảnh), `/dia-ban/{id}/bao-cao-gom`, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, ai đang làm, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
 
 **Tuyến ghi đã chuyển (13, mặc định vẫn Python — bật bằng dòng `rust <tuyến>` hay `rust ghi *` của file công tắc):** `POST /api/v1/quan-tri/nguoi-dung`, `PATCH /quan-tri/nguoi-dung/{id}`, `PUT` / `DELETE /quan-tri/nguoi-dung/{id}/quyen/{mã địa bàn}`, `POST /quan-tri/thiet-bi/{id}/thu-hoi`, `POST /dia-ban`, `PATCH /dia-ban/{id}`, `POST /dia-ban/{id}/thon`, `PATCH` / `DELETE /thon/{id}`, `POST /quan-tri-dia-ban/cat`, `POST /dang-xuat`, `POST /ma-ghep` (không có `goc`). Một giao dịch mỗi yêu cầu, cùng biến `banin.*` cho trigger nhật ký / lịch sử, cùng khóa lạc quan, `Idempotency-Key` (bảng `khoa_lap` dùng chung — hai bản xen kẽ vẫn đúng), cùng khóa tư vấn khi phát sự kiện; cách làm ở [rust/README.md](../rust/README.md) mục *Cửa máy chủ*. **Chế độ `so` không áp cho tuyến ghi**: dòng `so …` / `so *` để tuyến ghi ở Python, bản Rust không chạy kèm (chạy kèm là ghi hai lần). Ở lại Python: hai tuyến đăng nhập (đếm lần đăng nhập mỗi IP trong tiến trình Python), `POST /ma-ghep` có `goc` (mã QR), các tuyến ghi khác của trang Quản trị địa bàn (gọi `ui/core`).
 
@@ -1335,9 +1336,24 @@ So tuyến ghi (`tests/may_chu_trung_tam/test_cua_rust_ghi.py`): CSDL thử ch�
 | Tìm theo tên | 170 / 165 | 48 / 51 |
 | Thẻ thửa | 22 / 22 | 16 / 16 |
 | App điện thoại: 3 tờ | 108 / 87 | 121 / 112 |
+| Tiến độ (`…/tien-do`, đo lại 23/11/2026 khi chuyển) | 1.753 / 361 | 538 / 203 |
 
 - Nhớ đệm riêng của cửa (đầu `rust/crates/may_chu/src/tuyen/ban_do/du_lieu.rs`): tờ đã giải nén theo (id, sha256); các dòng Bước 1 đã đọc theo mốc phan_loai_thua; dữ liệu ghép theo (địa bàn, TDP) + mốc ba bảng như bản Python; thân từng tờ (lớp tất cả tờ, `…/to`) kèm dấu dữ liệu ghép của chính các thửa trong tờ — sửa quy chủ một thửa thì chỉ tờ chứa thửa đó đóng gói lại (bản Python bỏ cả lứa). Các tờ phải đóng gói tính song song tối đa 4 luồng. Nhiều lượt cùng gặp mốc mới (mọi trang đang mở đọc lại sau một lần lưu quy chủ) thì một lượt tính dữ liệu ghép, lượt khác chờ bản đó (khóa theo địa bàn + TDP); lứa thân từng tờ có trần 2.000 tờ và 128 MB. 20 người cùng mở trang ngay sau một lần sửa (`do_ban_do.py`, `BANIN_DO_NGUOI`): Python 13,2 s, Rust 2,4 s; bộ nhớ đỉnh của cửa 932 MB khi tính song song → 387 MB khi một lượt tính (một người: 361 MB, nghỉ ~220 MB).
-- App điện thoại (`…/dien-thoai/to`) không nhớ thân, chậm hơn Python một chút; tiến độ (`/tien-do`) chưa chuyển (cần `ui/core/tien_do_hien.py`).
+- App điện thoại (`…/dien-thoai/to`) không nhớ thân, chậm hơn Python một chút.
+- Tiến độ (`rust/crates/may_chu/src/tuyen/tien_do.rs`) không nhớ đệm như bản Python: mỗi lượt đọc lại 28.000 dòng Bước 1 + sổ theo dõi rồi tính; phần dựng khuôn của `ui/core/tien_do_hien.py` viết lại trong file đó. Đọc CSDL xong thì trả kết nối về bể rồi mới tính: bể của cửa chỉ 5 kết nối, chờ quá 2 giây là nhường Python — giữ kết nối suốt phần tính thì 40 người mở trang cùng lúc có 13–15 lượt bị đẩy sang Python (mỗi lượt tới 10 giây).
+
+**Trang Tiến độ qua cửa** (23/11/2026, kiểm chéo PR #662, `tests/may_chu_trung_tam/do_tien_do.py`: xã giả Bước 1 28.000 thửa, sổ theo dõi 28.500 dòng, 12 phiên OCR / 3.450 hồ sơ, 17.250 dòng rà soát, 6.300 hồ sơ quét, 1.500 dòng bàn giao, 30 mốc; máy dev, mili giây; thân trùng từng byte):
+
+| Mục | Python | bản Rust |
+|---|---|---|
+| `…/tien-do` một người (lần đầu / trung vị 5 lần) | 1.476 / 665 | 411 / 325 |
+| `…/theo-thoi-gian` tuần / tháng (trung vị) | 566 / 554 | 350 / 321 |
+| `/tien-do/tong-quan` (trung vị) | 563 | 318 |
+| `…/tien-do` 20 người cùng lúc (cả đợt / lâu nhất) | 11.496 / 10.663 | 2.174 / 1.409 |
+| `…/tien-do` 40 người cùng lúc (cả đợt / lâu nhất) | 22.474 / 20.897 | 4.028 / 2.427 – 6.302 / 4.608, 0–5/40 lượt sang Python (trước khi trả kết nối sớm: 10.373 / 8.814, 13–15/40) |
+| `/tien-do/tong-quan` 40 người cùng lúc | 21.261 / 19.603 | 3.839 / 2.305 – 5.195 / 3.452, 0–2/40 lượt sang Python (trước: 15/40) |
+
+Bộ nhớ đỉnh của cửa khi 40 người cùng lúc ~450 MB (mỗi lượt giữ ~11 MB dữ liệu thô của xã cỡ thật trong lúc tính), Python ~430 MB. Lượt còn sang Python khi 40 người là chờ bể ngay trong phần đọc CSDL (~200 ms mỗi lượt × 8 lứa trên 5 kết nối) — đông hơn thế thì tăng `BANIN_CUA_SO_KET_NOI`.
 
 **Bật trên máy Oracle (sau này)** — làm ngoài giờ, mỗi bước quay lại được:
 
