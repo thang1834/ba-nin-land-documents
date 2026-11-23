@@ -221,6 +221,35 @@ impl Than {
         }
     }
 
+    /// dict[str, str] giữ thứ tự khóa (khóa lặp: giá trị sau, chỗ của lần đầu). Giá trị không phải chữ là lỗi lồng (loc = (ten, khóa)) → nhường.
+    pub fn tu_dien_chu(&mut self, ten: &'static str) -> Co<Vec<(String, String)>> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((b'{', v)) => {
+                let cap = serde_json::from_str::<CapCoThuTu>(v.get()).ok().and_then(|c| {
+                    let mut ra: Vec<(String, String)> = Vec::with_capacity(c.0.len());
+                    for (k, v) in c.0 {
+                        let s = Self::chuoi(&v)?;
+                        if k.contains('\0') {
+                            return None;
+                        }
+                        match ra.iter_mut().find(|x| x.0 == k) {
+                            Some(x) => x.1 = s,
+                            None => ra.push((k, s)),
+                        }
+                    }
+                    Some(ra)
+                });
+                match cap {
+                    Some(ra) => Co::Gt(ra),
+                    None => self.nhuong("từ điển có giá trị không phải chữ"),
+                }
+            }
+            Some(_) => self.sai_co(ten),
+        }
+    }
+
     /// Trường bắt buộc không nhận null (str, int, Literal không Optional).
     pub fn bat_buoc<T: Default>(&mut self, ten: &'static str, co: Co<T>) -> T {
         match co {
