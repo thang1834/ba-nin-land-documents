@@ -6,7 +6,9 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 |---|---|---|
 | `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
 | `crates/xlsx` | Đọc / sửa / tạo file xlsx cho mọi bước Excel (mục *Thư viện xlsx*) | openpyxl, `scripts/excel_io.py` |
+| `crates/buoc_1` | Phần tính của Bước 1: tiêu đề hai dòng, gộp / loại trùng, lọc thu hồi / UBND / đã xử lý, phân loại, các sheet PHAN_LOAI_DAT (ô, kiểu, gộp, độ rộng, danh sách chọn), tách theo thôn / thôn cũ; câu in, mã thoát, phan_loai.json. Không đọc ghi file (mục *Bước 1*) | `scripts/1_process_land_data.py` |
 | `crates/bao_cao_5` | Báo cáo Bước 5: cổng kiểm mẫu, điền BIEU 01 / "Chưa đạt chuẩn" / DoiChieu, kiểm bản tính lại (mục *Báo cáo Bước 5*) | `scripts/ocr/excel_report.py` |
+| `crates/bao_cao_ngay` | Phần tính của báo cáo công việc hằng ngày: số liệu lũy kế từng thôn, nội dung từng sheet (mẫu, điền, khung, ba sheet phụ, đọc lại cho trang) thành danh sách sửa ô cho crate `xlsx` (mục *Báo cáo ngày*) | `scripts/bao_cao_ngay.py` (trừ đọc ghi file, LibreOffice, lịch) |
 | `crates/so_sach` | Sổ sách xlsx: bảng rà soát (đọc, tạo, sửa ô, thêm dòng tay, xóa dòng, nối dòng Bước 4), sổ bàn giao (ghi), nhật ký quy chủ và áp vào PHAN_LOAI_DAT.xlsx, chia bảng rà soát thành ZIP (mục *Sổ sách xlsx*) | `scripts/ocr/review.py`, `scripts/ban_giao.py`, `scripts/quy_chu.py`, `ui/core/chia_gop_ra_soat.py` |
 | `crates/docx` | Sửa thẳng file Word: gói zip, cây XML, đoạn / run / bảng / ảnh / section, cùng kết quả với các hàm python-docx mà dự án dùng (mục *File Word*) | python-docx |
 | `crates/don` | Đơn ĐKĐĐ, Thông báo kết quả, gộp, HTML xem trước, sổ số thông báo | `scripts/don_word.py`, `scripts/thong_bao_kq.py`, `ui/core/don_dang_ky.py` |
@@ -116,11 +118,35 @@ Làm giống cả chỗ lạ của openpyxl: dời công thức dùng chung theo
 
 `tests/test_xlsx_rust.py` làm cùng việc bằng openpyxl và bằng `examples/thu.rs` rồi so từng ô (`cargo build --release -p xlsx --examples`; chưa dựng thì bỏ qua).
 
+## Bước 1: `crates/buoc_1`
+
+Làm trùng `main()` (chế độ phân loại) và `chay_tach_theo_thon` của script trên bảng ô trong bộ nhớ: đầu vào là sheet như openpyxl đọc (`data_only`; sổ read_only khi tách), file đã xử lý như `da_lam.doc_file` trả, cấu hình thôn / thôn cũ và danh mục loại đất là tham số; đầu ra là dòng in, mã thoát, phan_loai.json và mô tả từng sheet (`trang::Trang`: ô, kiểu, dạng số, vùng gộp, chiều cao, độ rộng, danh sách chọn, ghi chú, định dạng có điều kiện) để nối vào `crates/xlsx`. Hai pha: `phan_loai` (tới hết "✓ Sheet …") rồi `ket_thuc` (sau khi bên gọi ghi sổ và áp quy chủ). Hành vi pandas 3 / openpyxl phải làm theo (kiểu cột suy từ giá trị, nan thay None ở cột chuỗi, `.loc` trả vô hướng numpy, concat, bảng rỗng sau lọc làm bản Python chết…) ghi ở đầu `src/lib.rs`; tên cột trùng sau khi đánh số thì nhường bản Python.
+
+**Kiểm:** `cargo test -p buoc_1` so mọi ca trong `ca/*.json` (dữ liệu giả; `ca/sinh_ca.py` sinh bằng cách gọi thẳng hàm của script qua `ca/py_b1.py`, chỉ thay phần đọc ghi file). So ngẫu nhiên hàng nghìn ca qua ví dụ `so_json`:
+
+```text
+cargo build --release -p buoc_1 --examples
+python -X utf8 rust/crates/buoc_1/ca/so_ngau_nhien.py --so 3000 --hat 1
+```
+
 ## Báo cáo Bước 5: `crates/bao_cao_5`
 
 `kiem_mau` (check_template), `ghi` (write_report), `kiem_tinh_lai` (phần đọc của recalc_check; mở LibreOffice vẫn ở bên gọi). Quy tắc dòng lấy ở `crates/loi`. Lộ qua `banin_loi` (`kiem_mau_5`, `ghi_bao_cao_5`, `kiem_tinh_lai_5`), chọn bằng công tắc `BANIN_LOI_RUST` ở trên. Chế độ `so`: file Python là file thật, bản Rust ghi file tạm, so từng ô rồi xóa, nhật ký chỉ có số chỗ lệch. Mẫu không đạt, đã có file báo cáo, ngày kèm giờ ở ô, khóa lạ, liên kết ở ô trống của mẫu: nhường bản Python.
 
 `tests/test_bao_cao_5_rust.py` so hai bản trên dữ liệu giả với mẫu trắng và mẫu khó. Đo 23/11/2026, mẫu trắng kèm 10 % dòng chưa đạt: 500 dòng 1,65 → 0,07 giây, 3.000 dòng 8,3 → 0,42 giây.
+
+## Báo cáo ngày: `crates/bao_cao_ngay`
+
+Chỉ phần TÍNH của `scripts/bao_cao_ngay.py`, không đọc ghi file: workbook đang sửa là `bang::So` (dựng từ bảng ô hiện có: giá trị, kiểu, vùng gộp, cao dòng, cột, khóa khung, trang in), mỗi hàm ghi (`tao_mau`, `dien_sheet_thon`, `cap_nhat_khung`, `dien_ky_tu_dong`, `dien_bao_cao`, `dung_sheet_dia_ban`, `dung_sheet_luu_y`, `ghi_nhap_tay`, `ghi_ky`) áp vào mô hình và ghi danh sách `bang::Sua` theo thứ tự (đặt giá trị / công thức, thay thành phần kiểu, gộp ô, cao dòng, rộng / ẩn cột, khóa khung, trang in, thêm / xóa / đổi tên sheet, sheet mở, tính lại khi mở) — mỗi lệnh đúng nghĩa lệnh openpyxl tương ứng, để nối vào crate `xlsx`. Nguồn số liệu (`NguonMay` / `NguonCsdl`) là trait `so_lieu::Nguon`; câu `config.cau_khai_dia_ban` là trait `CauKhai`. Đọc lại cho trang (`doc_noi_dung`) và phần đọc của `kiem_tinh_lai` nhận sổ đã mở (LibreOffice vẫn ở bên gọi). Chưa chuyển: `chay` (tường thuật, mã thoát), `NguonMay`, đọc / ghi `bao_cao_ngay.json`, lịch Task Scheduler. Ghi vào ô bị gộp, tên sheet có `\` / `:`, số vượt i64: nhường bản Python.
+
+**Kiểm:** `cargo test -p bao_cao_ngay` chạy mọi ca của `ca/ham.json`, `ca/so.json` (sinh bằng chính hàm Python trên dữ liệu giả, gồm file người dùng sửa tay và file khung cũ; ca workbook kiểm thêm áp lại danh sách sửa ra đúng sổ). Sinh lại sau khi sửa script: `python -X utf8 rust/crates/bao_cao_ngay/ca/sinh_ca.py`. So ngẫu nhiên hàng nghìn ca qua ví dụ `goi` (JSON từng dòng qua stdin; chỉ in tên hàm và số đếm):
+
+```text
+cargo build --release -p bao_cao_ngay --example goi
+python -X utf8 rust/crates/bao_cao_ngay/ca/so_ngau_nhien.py --hat 1 --so-hat 10
+```
+
+`tests/test_bao_cao_ngay_rust.py` chạy lại bản Python trên đầu vào của `ca/ham.json` (script đổi mà quên sinh lại ca thì hỏng) và so ngẫu nhiên một hạt khi đã dựng ví dụ `goi`.
 
 ## Sổ sách xlsx: `crates/so_sach`
 
