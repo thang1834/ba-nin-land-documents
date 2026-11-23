@@ -34,6 +34,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils.exceptions import InvalidFileException
 
 import config
+import loi_rust
 
 SHEET = 'NHAT KY'
 COT = ['Thời điểm', 'Máy', 'TDP', 'Phiên', 'Sheet', 'Mã tờ-thửa', 'Cột', 'Cũ', 'Mới']
@@ -100,28 +101,34 @@ def ghi_nhat_ky(path, dong):
     path = Path(path)
     luc = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     with _KHOA_NK:
-        if path.exists():
-            wb = _mo_nhat_ky(path)
-            ws = wb[SHEET]
-            _sao_luu_dau_ngay(path)                    # nhật ký là nguồn duy nhất của tên chủ sửa trên Bản đồ (12/11/2026)
-        else:
-            wb = openpyxl.Workbook()
-            ws = wb.active
-            ws.title = SHEET
-            ws.append(COT)
-            for c in ws[1]:
-                c.font = Font(bold=True)
-                c.fill = PatternFill('solid', fgColor='DDEBF7')
-            for chu_cot, rong in zip('ABCDEFGHI', (20, 12, 14, 18, 22, 12, 10, 30, 30)):
-                ws.column_dimensions[chu_cot].width = rong
-            ws.freeze_panes = 'A2'
-        for d in dong:
-            ws.append([_chu(d.get(c)) or (luc if c == 'Thời điểm' else ten_may() if c == 'Máy' else None) for c in COT])
-            for c in ws[ws.max_row]:
-                if isinstance(c.value, str) and c.value.startswith('='):
-                    c.data_type = 's'                  # ghi chú "=> ..." là chữ, không phải công thức
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _luu_tam(wb, path)
+        _ghi_nk(path, dong, luc, ten_may())
+
+
+@loi_rust.chon_sua('ghi_nhat_ky_quy_chu')
+def _ghi_nk(path, dong, luc, may):
+    """Thân ghi_nhat_ky (trong khóa nhật ký): ô Thời điểm / Máy trống nhận `luc` / `may`."""
+    if path.exists():
+        wb = _mo_nhat_ky(path)
+        ws = wb[SHEET]
+        _sao_luu_dau_ngay(path)                    # nhật ký là nguồn duy nhất của tên chủ sửa trên Bản đồ (12/11/2026)
+    else:
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = SHEET
+        ws.append(COT)
+        for c in ws[1]:
+            c.font = Font(bold=True)
+            c.fill = PatternFill('solid', fgColor='DDEBF7')
+        for chu_cot, rong in zip('ABCDEFGHI', (20, 12, 14, 18, 22, 12, 10, 30, 30)):
+            ws.column_dimensions[chu_cot].width = rong
+        ws.freeze_panes = 'A2'
+    for d in dong:
+        ws.append([_chu(d.get(c)) or (luc if c == 'Thời điểm' else may if c == 'Máy' else None) for c in COT])
+        for c in ws[ws.max_row]:
+            if isinstance(c.value, str) and c.value.startswith('='):
+                c.data_type = 's'                  # ghi chú "=> ..." là chữ, không phải công thức
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _luu_tam(wb, path)
 
 
 def _theo_thoi_diem(nhat_ky):
@@ -213,41 +220,50 @@ def ap_dung(path, nhat_ky_path, tdp=''):
         return {'o': 0, 'thua': 0, 'thieu': []}
     with _KHOA_FILE:
         dau = path.stat()
-        wb = openpyxl.load_workbook(path)
-        co, doi, so_o = set(), set(), 0              # mã có trong file / mã có ô đổi / số ô đổi
-        for ws in wb.worksheets:
-            hang_dau, cot = _dau_cot(ws)
-            if not hang_dau:
-                continue
-            for hang in ws.iter_rows(min_row=hang_dau + 1):
-                ma = _chu(hang[cot[COT_MA] - 1].value) if cot[COT_MA] <= len(hang) else ''
-                if ma not in can:
-                    continue
-                co.add(ma)
-                for c in COT_SUA:
-                    if c not in can[ma] or c not in cot or cot[c] > len(hang):
-                        continue
-                    o, moi = hang[cot[c] - 1], can[ma][c]
-                    if _chu(o.value) != moi:
-                        o.value = moi or None
-                        if moi.startswith('='):
-                            o.data_type = 's'
-                        so_o += 1
-                        doi.add(ma)
-        kq = {'o': so_o, 'thua': len(doi), 'thieu': sorted(set(can) - co)}
-        if so_o:
-            def con_nguyen():
-                # So dấu SAU khi save ra file tạm (save ~15 giây với Cẩm Lý), ngay trước os.replace — như 2_gcn_tracker.luu_so. Trước
-                # 12/11/2026 so trước khi save: Bước 1 (tiến trình con) thay file đúng lúc đang save thì bản cũ đè lên kết quả Bước 1.
-                sau = path.stat()
-                if (sau.st_mtime_ns, sau.st_size) != (dau.st_mtime_ns, dau.st_size):
-                    raise RuntimeError(f'{path.name} vừa được ghi lại trong lúc áp nhật ký — thử lại')
-            con_nguyen()                               # đã đổi ngay từ lúc nạp: khỏi sao lưu, khỏi save
-            _sao_luu_dau_ngay(path)
-            _luu_tam(wb, path, con_nguyen)
+        kq = _ap_file(path, can, (dau.st_mtime_ns, dau.st_size))
+        if kq['o']:
             cu = _MOC.get(str(path))
             _MOC[str(path)] = (cu[0] if cu and cu[1] == dau.st_mtime else dau.st_mtime, path.stat().st_mtime)
-        wb.close()
+    return kq
+
+
+@loi_rust.chon_sua('ap_quy_chu')
+def _ap_file(path, can, dau):
+    """Thân ap_dung (trong khóa file): ghi `can` (moi_nhat) vào file phân loại. dau: (st_mtime_ns, st_size) lúc bắt đầu; file đổi trước
+    khi thay → RuntimeError."""
+    wb = openpyxl.load_workbook(path)
+    co, doi, so_o = set(), set(), 0              # mã có trong file / mã có ô đổi / số ô đổi
+    for ws in wb.worksheets:
+        hang_dau, cot = _dau_cot(ws)
+        if not hang_dau:
+            continue
+        for hang in ws.iter_rows(min_row=hang_dau + 1):
+            ma = _chu(hang[cot[COT_MA] - 1].value) if cot[COT_MA] <= len(hang) else ''
+            if ma not in can:
+                continue
+            co.add(ma)
+            for c in COT_SUA:
+                if c not in can[ma] or c not in cot or cot[c] > len(hang):
+                    continue
+                o, moi = hang[cot[c] - 1], can[ma][c]
+                if _chu(o.value) != moi:
+                    o.value = moi or None
+                    if moi.startswith('='):
+                        o.data_type = 's'
+                    so_o += 1
+                    doi.add(ma)
+    kq = {'o': so_o, 'thua': len(doi), 'thieu': sorted(set(can) - co)}
+    if so_o:
+        def con_nguyen():
+            # So dấu SAU khi save ra file tạm (save ~15 giây với Cẩm Lý), ngay trước os.replace — như 2_gcn_tracker.luu_so. Trước
+            # 12/11/2026 so trước khi save: Bước 1 (tiến trình con) thay file đúng lúc đang save thì bản cũ đè lên kết quả Bước 1.
+            sau = path.stat()
+            if (sau.st_mtime_ns, sau.st_size) != dau:
+                raise RuntimeError(f'{path.name} vừa được ghi lại trong lúc áp nhật ký — thử lại')
+        con_nguyen()                               # đã đổi ngay từ lúc nạp: khỏi sao lưu, khỏi save
+        _sao_luu_dau_ngay(path)
+        _luu_tam(wb, path, con_nguyen)
+    wb.close()
     return kq
 
 
