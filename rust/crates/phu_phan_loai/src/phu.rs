@@ -1,12 +1,9 @@
-use quick_xml::events::Event;
+use xlsx::{Kq, So, loi};
 
-use crate::goi::Goi;
-use crate::kieu::Kieu;
-use crate::loi::{Kq, loi};
+use crate::kieu::co_the_ngay;
 use crate::quy_chu::QuyChu;
-use crate::sheet::{self, ChuO, Dem};
-use crate::so_lam_viec::So;
-use crate::{tab, xml};
+use crate::sheet::{self, Dem};
+use crate::tab;
 
 /// Số ô quy chủ, số thửa quy chủ có trong file, số mã quy chủ không thấy, số thửa có hồ sơ thấy trong file.
 #[derive(Debug, PartialEq, Eq)]
@@ -29,65 +26,45 @@ impl KetQua {
 
 /// Byte xlsx Bước 1 + quy chủ → (byte xlsx đã phủ, số liệu).
 pub fn phu(du_lieu: &[u8], qc: &QuyChu) -> Kq<(Vec<u8>, KetQua)> {
-    let mut g = Goi::mo(du_lieu)?;
-    let so = So::doc(&mut g)?;
-    let Some(p_kieu) = so.phan("styles") else {
-        return loi("gói xlsx không có styles.xml");
-    };
-    let mut kieu = Kieu::doc(g.doc(&p_kieu)?)?;
-    let chung = match so.phan("sharedStrings") {
-        Some(p) if g.co(&p) => chuoi_chung(&g.doc(&p)?)?,
-        _ => Vec::new(),
-    };
+    let mut so = So::mo(du_lieu)?;
+    let ngay = co_the_ngay(so.kieu())?;
     let mut dem = Dem::default();
-    for s in so.worksheets(tab::TEN) {
-        let x = g.doc(&s.phan)?;
-        sheet::kiem_kieu(&x, &s.phan, kieu.so_xf())?;
-        if let Some(moi) = sheet::phu(&x, &s.phan, qc, &chung, &mut kieu, &mut dem)? {
-            g.thay(&s.phan, moi);
+    // số xf của file, trước khi thêm kiểu mới
+    let so_xf = so.kieu().so_xf();
+    let cac = so.cac_sheet().iter().filter(|s| s.la_sheet && s.ten != tab::TEN);
+    for phan in cac.map(|s| s.phan.clone()).collect::<Vec<_>>() {
+        let x = so.goi.doc(&phan)?;
+        sheet::kiem_kieu(&x, &phan, so_xf)?;
+        sheet::kiem_cot(&x, &phan)?;
+        if let Some(moi) = sheet::phu(&x, &phan, qc, &ngay, &mut so, &mut dem)? {
+            so.goi.thay(&phan, moi);
         }
     }
-    let t = tab::dung(qc, &dem.co, &mut kieu)?;
-    so.thay_tab(&mut g, tab::TEN, t)?;
-    g.thay(&p_kieu, kieu.xong());
+    let t = tab::dung(qc, &dem.co, so.kieu_mut())?;
+    thay_tab(&mut so, t)?;
     let kq = KetQua {
         o: dem.o,
         thua: dem.co.len(),
         thieu: qc.can.len() - dem.co.len(),
         ho_so: dem.co_hs.len(),
     };
-    Ok((g.xong(du_lieu.len())?, kq))
+    Ok((so.xong()?, kq))
 }
 
-const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-
-/// Bảng sharedStrings (openpyxl bỏ 'x005F_' trong chuỗi).
-fn chuoi_chung(x: &str) -> Kq<Vec<ChuO>> {
-    let mut d = xml::doc(x, 0);
-    let mut ds = Vec::new();
-    let mut dau_si = 0;
-    loop {
-        let (dau, e, den) = d.tiep()?;
-        let het = match e {
-            Event::Eof => return Ok(ds),
-            Event::Start(e) if e.name().as_ref() == "sst" && xml::thuoc_tinh(&e, "xmlns")?.as_deref() != Some(NS) => {
-                return loi("sharedStrings.xml: không gian tên lạ");
-            }
-            Event::Start(e) if e.name().as_ref() == "si" => {
-                dau_si = dau;
-                false
-            }
-            Event::Empty(e) if e.name().as_ref() == "si" => {
-                dau_si = dau;
-                true
-            }
-            Event::End(e) => e.name().as_ref() == "si",
-            _ => false,
-        };
-        if het {
-            let mut c = sheet::chu_o(&xml::cay(&x[dau_si..den])?);
-            c.chu = c.chu.replace("x005F_", "");
-            ds.push(c);
-        }
+/// Bỏ tab quy chủ cũ nếu có, thêm tab mới ở cuối; như openpyxl: mở file là tính lại mọi công thức.
+fn thay_tab(so: &mut So<'_>, noi_dung: String) -> Kq<()> {
+    let ten = |s: &xlsx::MucSheet| s.ten == tab::TEN;
+    if so.cac_sheet().iter().filter(|s| ten(s)).count() > 1 {
+        return loi("hai tab quy chủ cũ");
     }
+    if let Some(i) = so.cac_sheet().iter().position(ten) {
+        so.xoa_sheet(i)?;
+    }
+    // openpyxl thêm số vào tên khi trùng không phân biệt hoa thường
+    if so.cac_sheet().iter().any(|s| s.ten.to_lowercase() == tab::TEN.to_lowercase()) {
+        return loi("đã có tab trùng tên tab quy chủ khác hoa thường");
+    }
+    so.them_sheet_xml(tab::TEN, noi_dung)?;
+    so.dat_tinh_lai();
+    Ok(())
 }

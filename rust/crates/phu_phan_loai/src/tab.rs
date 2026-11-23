@@ -3,11 +3,11 @@
 use std::collections::HashSet;
 
 use serde_json::{Map, Value};
+use xlsx::{Kieu, Kq, loi, ten_o};
 
-use crate::kieu::{Kieu, Phong};
-use crate::loi::{Kq, loi};
+use crate::kieu::{self, Phong};
 use crate::quy_chu::{COT_MA, COT_SUA, OMoi, QuyChu, chu_json};
-use crate::sheet::{ghi_o, ten_o};
+use crate::sheet::ghi_o;
 
 pub const TEN: &str = "Quy chủ trên bản đồ";
 const LUC: &str = "Thời điểm";
@@ -18,7 +18,7 @@ const COT: [&str; 6] = [COT_MA, COT_SUA[0], COT_SUA[1], COT_SUA[2], "Sửa lúc"
 const RONG: [u32; 6] = [14, 30, 30, 40, 20, 26];
 
 /// XML của tab; `co`: mã quy chủ thấy trong file.
-pub fn dung(qc: &QuyChu, co: &HashSet<String>, kieu: &mut Kieu) -> Kq<String> {
+pub fn dung(qc: &QuyChu, co: &HashSet<String>, k: &mut Kieu) -> Kq<String> {
     let mut ds: Vec<(&str, &Map<String, Value>, &str)> = Vec::new();
     ds.extend(
         qc.can
@@ -44,14 +44,14 @@ pub fn dung(qc: &QuyChu, co: &HashSet<String>, kieu: &mut Kieu) -> Kq<String> {
         r#"<selection pane="bottomLeft" activeCell="A1" sqref="A1"/></sheetView></sheetViews>"#,
         r#"<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/><cols>"#
     ));
-    let trang = kieu.lay(None, false, Phong::Giu)?;
+    let trang = k.trang()?;
     for (j, r) in (1..).zip(RONG) {
         x.push_str(&format!(
             r#"<col width="{r}" customWidth="1" style="{trang}" min="{j}" max="{j}"/>"#
         ));
     }
     x.push_str("</cols><sheetData>");
-    let dam = kieu.lay(None, false, Phong::Dam)?;
+    let dam = kieu::lay(k, None, false, Phong::Dam)?;
     hang(&mut x, 1, COT.map(str::to_string), Some(dam))?;
     for (i, (ma, d, trong)) in (2..).zip(ds) {
         let o = [
@@ -72,7 +72,7 @@ fn hang(x: &mut String, so: u32, o: [String; 6], kieu: Option<usize>) -> Kq<()> 
     x.push_str(&format!(r#"<row r="{so}">"#));
     for (c, v) in (1..).zip(o) {
         if !v.is_empty() {
-            ghi_o(x, &ten_o(c, so), kieu, Some(&OMoi::tu(&v)?));
+            ghi_o(x, &ten_o(so, c), kieu, Some(&OMoi::tu(&v)?));
         }
     }
     x.push_str("</row>");
