@@ -422,11 +422,9 @@ def chua_chon(kq, chon):
     return thieu + [x['khoa'] for x in kq['xoa'] if (chon.get(x['khoa']) or x['chon']) is None]
 
 
-def ap_dung(path, kq, chon, chinh, backup_dir=None, mtime=None):
-    """Ghi kết quả gộp vào bảng chính `path`. kq: kết quả so_sanh; chon: {khóa mục: lựa chọn} — ô: 'goc' | 'chinh' | 'b<i>'; xóa: 'xoa'
-    | 'giu'; thêm: True | False (thiếu → mặc định của so_sanh; thêm mặc định True). chinh: dòng bảng chính lúc so.
-    Một lần update_review cho mọi ô sửa + dòng thêm (một bản sao lưu, kiểm mtime), rồi xóa từng dòng. Còn xung đột chưa chọn →
-    ValueError. → {'o', 'dong', 'them', 'xoa', 'co_trang_thai', 'canh_bao'}; lỗi ghi ném như update_review."""
+def ke_hoach_ghi(kq, chon, chinh):
+    """Phần tính của ap_dung (không đọc ghi) → {'changes', 'moi' (như update_review nhận), 'xoa': [ID dòng xóa được, theo thứ tự xóa], 'o':
+    số ô sửa, 'co_trang_thai', 'canh_bao'}. Còn xung đột chưa chọn, lựa chọn không hợp lệ → ValueError."""
     thieu = chua_chon(kq, chon)
     if thieu:
         raise ValueError(f'Còn {len(thieu)} chỗ xung đột chưa chọn — chọn hết rồi ghi.')
@@ -455,22 +453,33 @@ def ap_dung(path, kq, chon, chinh, backup_dir=None, mtime=None):
         nr.update({c: gia_tri(r, c) for c, _ in review.DATA_COLUMNS})
         moi.append(nr)
         co_tt = co_tt or r['_trang_thai'] != review.STATUS_CHUA
-    path = Path(path)
-    if changes or moi:
-        review.update_review(path, changes, new_rows=moi, backup_dir=backup_dir, mtime=mtime)
-        mtime = None
-    con, da_xoa, canh_bao = list(chinh), 0, []
+    con, xoa, canh_bao = list(chinh), [], []
     for x in ds_xoa:
         row = next((r for r in con if r['_id'] == x['id']), None)
         ly_do = ra_soat.ly_do_khong_xoa(con, row) if row else 'dòng không còn trong bảng'
         if ly_do:
             canh_bao.append(f'Không xóa dòng {x["id"]}: {ly_do}')
             continue
-        review.xoa_dong_review(path, x['id'], backup_dir=backup_dir, mtime=mtime)
-        mtime = None
         con.remove(row)
-        da_xoa += 1
-    return {'o': so_o, 'dong': len(changes), 'them': len(moi), 'xoa': da_xoa, 'co_trang_thai': co_tt, 'canh_bao': canh_bao}
+        xoa.append(x['id'])
+    return {'changes': changes, 'moi': moi, 'xoa': xoa, 'o': so_o, 'co_trang_thai': co_tt, 'canh_bao': canh_bao}
+
+
+def ap_dung(path, kq, chon, chinh, backup_dir=None, mtime=None):
+    """Ghi kết quả gộp vào bảng chính `path`. kq: kết quả so_sanh; chon: {khóa mục: lựa chọn} — ô: 'goc' | 'chinh' | 'b<i>'; xóa: 'xoa'
+    | 'giu'; thêm: True | False (thiếu → mặc định của so_sanh; thêm mặc định True). chinh: dòng bảng chính lúc so.
+    Một lần update_review cho mọi ô sửa + dòng thêm (một bản sao lưu, kiểm mtime), rồi xóa từng dòng. Còn xung đột chưa chọn →
+    ValueError. → {'o', 'dong', 'them', 'xoa', 'co_trang_thai', 'canh_bao'}; lỗi ghi ném như update_review."""
+    kh = ke_hoach_ghi(kq, chon, chinh)
+    path = Path(path)
+    if kh['changes'] or kh['moi']:
+        review.update_review(path, kh['changes'], new_rows=kh['moi'], backup_dir=backup_dir, mtime=mtime)
+        mtime = None
+    for _id in kh['xoa']:
+        review.xoa_dong_review(path, _id, backup_dir=backup_dir, mtime=mtime)
+        mtime = None
+    return {'o': kh['o'], 'dong': len(kh['changes']), 'them': len(kh['moi']), 'xoa': len(kh['xoa']), 'co_trang_thai': kh['co_trang_thai'],
+            'canh_bao': kh['canh_bao']}
 
 
 def ghi_nhat_ky(td, noi_dung, luc=None):

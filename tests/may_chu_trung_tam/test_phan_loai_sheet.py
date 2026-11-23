@@ -7,7 +7,7 @@ import io
 import openpyxl
 import pytest
 
-from tests.may_chu_trung_tam.test_bao_cao_drive import CHU, GiaDrive
+from tests.may_chu_trung_tam.test_bao_cao_drive import CHU, GiaDrive, quen
 from trung_tam import bao_cao_drive as BCD
 from trung_tam import mo_hinh as M
 from trung_tam import muc_luc_drive as ML
@@ -71,11 +71,11 @@ def db(phien):
 
 @pytest.fixture
 def drive(app_thu):
-    PLS.quen()
+    quen(app_thu)
     gia = GiaDrive()
     app_thu.state.drive_kho = lambda: gia
     yield gia
-    PLS.quen()
+    quen(app_thu)
 
 
 def test_ten_sheet_theo_so_tdp():
@@ -120,7 +120,7 @@ def test_phu_quy_chu_len_file(tmp_path):
 
 
 @pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
-def test_mo_danh_sach_phan_loai_phu_quy_chu(may_khach, vao, db, kho, drive, phien, tmp_path):  # noqa: F811
+def test_mo_danh_sach_phan_loai_phu_quy_chu(may_khach, vao, db, kho, drive, phien, tmp_path, app_thu):  # noqa: F811
     xem = vao('xem@gmail.com', quyen={db.id: 'xem'})
     _dua(phien, kho, db, tmp_path, 'phien_a', {'NN - Có chủ': [('12_34', 'Chủ Giả', None), ('12_35', None, None)]})
     phien.add(M.PhanLoaiThua(dia_ban_id=db.id, tdp='TDP A', phien='phien_a', ma_to_thua='12_34', gia_tri={}))
@@ -148,7 +148,7 @@ def test_mo_danh_sach_phan_loai_phu_quy_chu(may_khach, vao, db, kho, drive, phie
     assert _doc(drive.tep[id_s]['du_lieu'])['NN - Có chủ']['12_35']['Tên chủ'] == ('Tên Web', True)
     # chạy lại Bước 1 (file mới) sau khi máy chủ khởi động lại: Sheet cũ, quy chủ vẫn phủ
     _dua(phien, kho, db, tmp_path, 'phien_a', {'NN - Chưa có chủ': [('12_35', None, None)]})
-    PLS.quen()
+    quen(app_thu)
     assert _mo(may_khach, xem, db.id, 'phien_a').json() == {'url': BCD.url(id_s)} and drive.so_tai_len == n + 2
     assert _doc(drive.tep[id_s]['du_lieu'])['NN - Chưa có chủ']['12_35']['Tên chủ'] == ('Tên Web', True)
     # Tải về bản phủ = nội dung Sheet; không phu_quy_chu → file gốc
@@ -215,11 +215,11 @@ def test_loi_chua_co_phan_loai_chua_noi_drive_va_quyen(may_khach, vao, db, kho, 
     assert r.status_code == 503 and r.json()['ma'] == 'chua_co_drive'
     gia = GiaDrive()
     app_thu.state.drive_kho = lambda: gia
-    PLS.quen()
+    quen(app_thu)
     r = _mo(may_khach, xem, db.id, 'phien_khac')
     assert r.status_code == 404 and r.json()['ma'] == 'chua_co_phan_loai' and 'chưa có danh sách phân loại' in r.json()['loi']
     assert _mo(may_khach, vao('nguoi_ngoai@gmail.com'), db.id, 'phien_a').status_code == 403
     gia.hong = True
     r = _mo(may_khach, xem, db.id, 'phien_a')
     assert r.status_code == 502 and 'Google Drive' in r.json()['loi']
-    PLS.quen()
+    quen(app_thu)
