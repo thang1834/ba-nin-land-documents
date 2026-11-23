@@ -49,7 +49,11 @@ struct Cua {
 }
 
 async fn bat_cua(python: SocketAddr, han: Duration) -> Cua {
-    let app = UngDung::moi(cau_hinh(python, han)).unwrap();
+    bat_cua_voi(cau_hinh(python, han)).await
+}
+
+async fn bat_cua_voi(ch: CauHinh) -> Cua {
+    let app = UngDung::moi(ch).unwrap();
     let nghe = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let dia_chi = nghe.local_addr().unwrap();
     let (tat, nhan) = oneshot::channel::<()>();
@@ -534,4 +538,46 @@ async fn csdl_chet_thi_ve_phia_sau() {
     );
     assert_eq!(chu(goi("/api/v1/toi?x=1", Some("Bearer abc")).await.unwrap()).await, "Python");
     assert_eq!(chu(goi("/api/v1/viec/1%32", None).await.unwrap()).await, "Python");
+}
+
+/// Tải tệp lớn trên mạng chậm: hạn chờ Python tính từ khúc thân cuối, không tính thời gian tải lên (uvicorn không có hạn này).
+#[tokio::test]
+async fn tai_len_cham_khong_bi_cat() {
+    let (sau, thay) = phia_sau().await;
+    let cua = bat_cua(sau, Duration::from_millis(500)).await;
+    let khuc = stream::unfold(0, |i| async move {
+        if i == 8 {
+            return None;
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        Some((Ok::<_, std::io::Error>(Bytes::from(vec![7u8; 1000])), i + 1))
+    });
+    let yc = Request::put(format!("http://{}/nhan", cua.dia_chi))
+        .header("authorization", "Bearer x")
+        .header("content-length", "8000")
+        .body(Body::from_stream(khuc))
+        .unwrap();
+    let tl = khach().request(yc).await.unwrap();
+    assert_eq!((tl.status(), chu(tl).await), (StatusCode::OK, "xong".to_string()));
+    assert_eq!(thay.byte_than.load(Ordering::SeqCst), 8000);
+}
+
+/// Chế độ so: trả lời của Python lớn hơn phần cửa giữ lại để so thì người dùng vẫn nhận đủ, không thành 502.
+#[tokio::test]
+async fn so_tra_loi_lon_van_nguyen_ven() {
+    const CO: usize = 17 * 1024 * 1024;
+    let nghe = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let sau = nghe.local_addr().unwrap();
+    let r = Router::new().fallback(any(|| async { vec![b'a'; CO] }));
+    tokio::spawn(async move { axum::serve(nghe, r).await.unwrap() });
+    let mut ch = cau_hinh(sau, GIO);
+    ch.cong_tac = "so *".into();
+    let cua = bat_cua_voi(ch).await;
+    let tl = khach()
+        .get(format!("http://{}/api/v1/web/ban", cua.dia_chi).parse().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(tl.status(), StatusCode::OK);
+    let b = to_bytes(Body::new(tl.into_body()), usize::MAX).await.unwrap();
+    assert!(b.len() == CO && b.iter().all(|&x| x == b'a'));
 }
