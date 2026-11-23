@@ -42,6 +42,7 @@ pub fn phu(du_lieu: &[u8], qc: &QuyChu) -> Kq<(Vec<u8>, KetQua)> {
     let mut dem = Dem::default();
     for s in so.worksheets(tab::TEN) {
         let x = g.doc(&s.phan)?;
+        sheet::kiem_kieu(&x, &s.phan, kieu.so_xf())?;
         if let Some(moi) = sheet::phu(&x, &s.phan, qc, &chung, &mut kieu, &mut dem)? {
             g.thay(&s.phan, moi);
         }
@@ -58,6 +59,8 @@ pub fn phu(du_lieu: &[u8], qc: &QuyChu) -> Kq<(Vec<u8>, KetQua)> {
     Ok((g.xong(du_lieu.len())?, kq))
 }
 
+const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
 /// Bảng sharedStrings (openpyxl bỏ 'x005F_' trong chuỗi).
 fn chuoi_chung(x: &str) -> Kq<Vec<ChuO>> {
     let mut d = xml::doc(x, 0);
@@ -67,6 +70,9 @@ fn chuoi_chung(x: &str) -> Kq<Vec<ChuO>> {
         let (dau, e, den) = d.tiep()?;
         let het = match e {
             Event::Eof => return Ok(ds),
+            Event::Start(e) if e.name().as_ref() == "sst" && xml::thuoc_tinh(&e, "xmlns")?.as_deref() != Some(NS) => {
+                return loi("sharedStrings.xml: không gian tên lạ");
+            }
             Event::Start(e) if e.name().as_ref() == "si" => {
                 dau_si = dau;
                 false
