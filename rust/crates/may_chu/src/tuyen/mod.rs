@@ -11,6 +11,7 @@ mod nguoi;
 mod nhat_ky;
 mod quan_tri;
 mod ra_soat;
+pub(crate) mod ra_soat_dong;
 mod so_sach;
 mod so_theo_doi;
 mod tho;
@@ -73,6 +74,8 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/thon", dia_ban::thon),
     tuyen!("/api/v1/dia-ban/{id}/viec", viec::danh_sach),
     tuyen!("/api/v1/dia-ban/{id}/phien-ocr", ra_soat::danh_sach_phien),
+    tuyen!("/api/v1/phien-ocr/{id}/ra-soat", ra_soat_dong::bang),
+    tuyen!("/api/v1/phien-ocr/{id}/so-nen", ra_soat_dong::so_nen),
     tuyen!("/api/v1/dia-ban/{id}/ban-giao/ho-so", so_sach::ho_so_ban_giao),
     tuyen!("/api/v1/viec/{id}", viec::xem),
     tuyen!("/api/v1/dia-ban/{id}/ban-do/tong-quan", ban_do::tong_quan),
