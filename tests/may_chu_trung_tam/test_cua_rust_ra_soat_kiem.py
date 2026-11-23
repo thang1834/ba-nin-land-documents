@@ -269,7 +269,7 @@ HEN = [
 def test_khoi_phuc_hen_ghi_so_nen_trung_ban_python(may):
     ra = _so(may, HEN)
     assert (ra['kpd9'].status_code, ra['kpl9'].status_code, ra['kp9'].status_code) == (201, 200, 200)
-    assert _dem(may, "SELECT count(*) FROM viec WHERE loai = 'cap_nhat_so' AND tham_so ->> 'bang' = 'ra_soat.xlsx'") == 4    # 1 gieo + 3 hẹn
+    assert _dem(may, "SELECT count(*) FROM viec WHERE loai = 'cap_nhat_so' AND tham_so ->> 'bang' = 'ra_soat.xlsx'") == 3    # kpd9, kpl9, kp9 (việc gieo không có tham_so.bang)
     assert ra['kp9'].json()['da_hen_so_nen'] is True
 
 
