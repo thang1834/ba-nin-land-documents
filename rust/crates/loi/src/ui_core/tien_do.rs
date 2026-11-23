@@ -16,9 +16,11 @@ use crate::ui_core::chu_don::co_ten;
 use crate::ui_core::gio::{Gio, cong_ngay, thanh_tap, thu, tuan_iso};
 use crate::ui_core::o::{self, Dict, chi_chu, chu, cong_so, get, muc_luc, nfc_none, nguyen, nguyen_hoac, o as lay_o, o_chu, tu};
 
-const DA_KIEM: &str = "Đã kiểm";
+/// Trạng thái rà soát (`tien_do.DA_KIEM`)
+pub const DA_KIEM: &str = "Đã kiểm";
 const CHUA_KIEM: &str = "Chưa kiểm";
-const LOAI_BO: &str = "Loại bỏ";
+/// Trạng thái rà soát (`tien_do.LOAI_BO`)
+pub const LOAI_BO: &str = "Loại bỏ";
 const SHEET_THEO_DOI: &str = "THEO DÕI";
 const PHIEN_OCR: &str = "ocr_";
 const PHIEN_DDK: &str = "ddk_";
