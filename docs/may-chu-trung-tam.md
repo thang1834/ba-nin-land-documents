@@ -72,6 +72,8 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 | `TRUNG_TAM_BAN_APP` | Thư mục giữ bản app Bá Nin đã phát hành (bộ cài + `ban.json` theo từng nền) để app tự cập nhật — mục 5k. Không đặt thì máy chủ luôn trả lời "không có bản mới" |
 | `TRUNG_TAM_GOI_MA` | Thư mục giữ gói mã của thư mục Bá Nin đã phát hành (`<loại>/goi.json` + hai tệp ZIP) để app cập nhật cả phần trang + bước xử lý — mục 5l. Không đặt thì tuyến gói mã trả "chưa phát hành" |
 | `TRUNG_TAM_PHU_RUST` | Nhị phân Rust phủ danh sách phân loại (mục 5n; mặc định `/opt/banin/rust/banin-phu-phan-loai`, có thì dùng). `0` = luôn dùng bản Python |
+| `BANIN_LENH_RUST` | Các lệnh chạy bằng nhị phân Rust `banin` thay script Python, cách nhau dấu phẩy (hiện có `buoc-0` — Bước 0 Kiểm tra, `tinh-trang`). Không đặt (mặc định) = Python hết. Cùng biến với giao diện trên máy (`scripts/lenh_rust.py`) |
+| `BANIN_LENH_RUST_TEP` | Đường dẫn nhị phân `banin`; không có file đó thì vẫn chạy Python (một dòng cảnh báo ở nhật ký) |
 | `TRUNG_TAM_SO_NEN_CU` | `1` = máy làm việc ghi sổ theo dõi nền theo đường cũ (vùng tạm xlsx + script Bước 5, chậm) — đường lùi của mục 5h. Không đặt thì đi thẳng trên CSDL |
 
 Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, hai dịch vụ systemd đọc file đó (mục 9).
