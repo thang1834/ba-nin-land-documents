@@ -1,0 +1,697 @@
+"""Tuyến ghi của cửa Rust (rust/crates/may_chu/src/tuyen_ghi) ghi CSDL đúng như máy chủ Python.
+
+Cách so: CSDL thử chỉ có một (tạo CSDL thứ hai cần quyền CREATEDB — không dùng), nên chạy LẦN LƯỢT trên cùng CSDL: xóa bảng, đặt lại
+mọi bộ đếm id về 1, gieo cùng dữ liệu, chạy cùng chuỗi yêu cầu — lần một gọi thẳng Python, lần hai qua cửa (`rust ghi *`) — rồi so từng trả
+lời (mã, header, JSON; giờ và chuỗi ngẫu nhiên thay bằng dấu) và ảnh chụp MỌI bảng sau mỗi lần (giữ id: bộ đếm hai lần đi y nhau; giờ,
+`luot`, chuỗi băm phiên / mã ghép thay bằng dấu; NULL của SQL khác JSON null). Ca bản Rust phải nhường Python cũng nằm trong chuỗi
+(mong = 'python'). Thêm: Idempotency-Key xen kẽ Python / Rust, hai lần gửi cùng lúc, chế độ `so` không chạy lệnh ghi hai lần.
+Bỏ qua khi chưa dựng nhị phân banin-may-chu hay đang chạy ở chế độ HTTP thật."""
+
+import json
+import re
+import socket
+import threading
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy import DateTime, func, select, text
+
+from trung_tam import mo_hinh as M
+from trung_tam.cau_hinh import CauHinh
+
+from . import http_that, so_cua
+from .test_cua_rust import Cua, _nhi_phan, _phien
+
+KHOA_SU_KIEN = 731_420_001                      # dong_bo.KHOA_SU_KIEN
+GIO = re.compile(r'\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}(?::?\d{2})?)?')
+BO_HEADER = so_cua.BO_HEADER
+
+
+class May:
+    pass
+
+
+@pytest.fixture(scope='module')
+def may(engine_thu, url_thu, tmp_path_factory):
+    """Máy chủ Python + cửa Rust bật mọi tuyến ghi, cùng CSDL thử."""
+    if not _nhi_phan():
+        pytest.skip('chưa dựng nhị phân banin-may-chu (cargo build trong rust/)')
+    if http_that.bat():
+        pytest.skip('chế độ HTTP thật dùng máy chủ khác')
+    tm = tmp_path_factory.mktemp('cua_rust_ghi')
+    dist = tm / 'dist'
+    dist.mkdir()
+    (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
+    m = May()
+    m.tm, m.engine, m.ten = tm, engine_thu, http_that.kiem_csdl_thu(url_thu)
+    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist))
+    m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
+    cum = http_that.CumMayChu(tm)
+    m.ds_cua = []
+    bo_dem_dau = _bo_dem(engine_thu)
+    try:
+        m.cong_py = cum.cong(m.cau_hinh)
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60)
+
+        def bat_cua(**bien):
+            c = Cua(m.cong_py, {**m.bien, **bien}, tm / f'cua_{len(m.ds_cua)}.log')
+            m.ds_cua.append(c)
+            return c
+        m.bat_cua = bat_cua
+        m.cua = bat_cua(BANIN_CUA_TAT='rust ghi *')
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60)
+        yield m
+        m.py.close()
+        m.rs.close()
+    finally:
+        for c in m.ds_cua:
+            c.dong()
+        cum.dong()
+        http_that.don_bang(engine_thu, m.ten)
+        _tra_bo_dem(engine_thu, bo_dem_dau)          # bộ đếm không lùi so với trước module (máy chủ khác có thể nhớ đệm theo id)
+
+
+def _bo_dem(engine):
+    with engine.connect() as kn:
+        return dict(kn.execute(text("SELECT sequencename, coalesce(last_value, 0) FROM pg_sequences WHERE schemaname = 'public'")).all())
+
+
+def _dat_lai_bo_dem(engine):
+    with engine.begin() as kn:
+        for ten in _bo_dem(engine):
+            kn.execute(text('SELECT setval(:s, 1, false)'), {'s': f'public."{ten}"'})
+
+
+def _tra_bo_dem(engine, cu):
+    moi = _bo_dem(engine)
+    with engine.begin() as kn:
+        for ten, gt in moi.items():
+            kn.execute(text('SELECT setval(:s, :v, true)'), {'s': f'public."{ten}"', 'v': max(gt, cu.get(ten, 0), 1)})
+
+
+# ------------------------------------------------------------------------------------------------------------ dữ liệu gieo
+def _gieo(m):
+    """Xóa bảng, bộ đếm về 1, gieo dữ liệu → ngữ cảnh (id, header đăng nhập). Hai lần gieo cho cùng id."""
+    http_that.don_bang(m.engine, m.ten)
+    _dat_lai_bo_dem(m.engine)
+    c = {}
+    with sessionmaker_(m) as p:
+        def them(x):
+            p.add(x)
+            p.flush()
+            return x
+        nd = {ten: them(M.NguoiDung(email=f'{ten}@gmail.com', vai=vai, ho_ten=ht, khoa=khoa)) for ten, vai, ht, khoa in (
+            ('admin', 'admin', 'Quản Trị', False), ('admin2', 'admin', '', False), ('nv', 'nhan_vien', 'Nhân viên', False),
+            ('nv2', 'nhan_vien', '', False), ('xem', 'nhan_vien', '', False), ('khoa', 'nhan_vien', '', True))}
+        db = [them(M.DiaBan(ma=ma, ten_tinh=t, ten_xa=x, ma_xa=mx, **kw)) for ma, t, x, mx, kw in (
+            ('bac_ninh/cam_ly', 'Bắc Ninh', 'Cẩm Lý', '07519', {}), ('bac_ninh/x_a', 'Bắc Ninh', 'Xã A', None, {}),
+            ('hue/d', 'Huế', 'D', None, {}), ('hue/e', 'Huế', 'E', None, {}), ('ha_noi/c', 'Hà Nội', 'C', None, {'cat_luc': func.now()}))]
+        p.add_all([M.QuyenDiaBan(nguoi_dung_id=nd[n].id, dia_ban_id=db[i].id, vai=v) for n, i, v in (
+            ('nv', 0, 'sua'), ('nv', 1, 'xem'), ('xem', 0, 'xem'))])
+        p.add_all([M.Thon(dia_ban_id=db[0].id, ten='Alpha', thu_tu=0, to_ban_do=['3'], thon_cu={'Zulu': ['9'], 'A': ['1']}),
+                   M.Thon(dia_ban_id=db[0].id, ten='Beta', thu_tu=1)])
+        them(M.Viec(dia_ban_id=db[2].id, loai='ocr', trang_thai='cho'))
+        them(M.Viec(dia_ban_id=db[3].id, loai='ocr', trang_thai='xong'))
+        phien = {'admin': _phien(p, nd['admin']), 'nv': _phien(p, nd['nv']), 'nv_web': _phien(p, nd['nv'], 'web'),
+                 'nv_xuat': _phien(p, nd['nv']), 'nv2': _phien(p, nd['nv2']), 'xem': _phien(p, nd['xem']),
+                 'khoa': _phien(p, nd['khoa']), 'tho': _phien(p, nd['admin'], 'tho')}
+        p.commit()
+    c.update({f'id_{k}': v.id for k, v in nd.items()})
+    c.update({f'db{i}': d.id for i, d in enumerate(db)})
+    c['tb_nv_web'] = phien['nv_web']['tb']
+    c['h'] = {k: {'Authorization': f'Bearer {v["chuoi"]}'} for k, v in phien.items()}
+    c['h'][None] = {}
+    return c
+
+
+def sessionmaker_(m):
+    from sqlalchemy.orm import Session
+    return Session(m.engine, expire_on_commit=False)
+
+
+# ------------------------------------------------------------------------------------------------------------ chuỗi yêu cầu
+def B(ten, ai, pt, duong, mong='rust', khoa=None, luu=None, bo=(), **kw):
+    return {'ten': ten, 'ai': ai, 'pt': pt, 'duong': duong, 'mong': mong, 'khoa': khoa, 'luu': luu, 'bo': bo, 'kw': kw}
+
+
+ND, Q, TB = '/api/v1/quan-tri/nguoi-dung', '/api/v1/quan-tri/nguoi-dung/{id_nv}/quyen', '/api/v1/quan-tri/thiet-bi'
+THON_MOI = {'ten': '  Thôn   Mới ', 'to_ban_do': ['012', '12', ' ', '3'], 'thon_cu': {' B ': ['01'], 'A': [], 'B': ['2'], ' ': ['7']}}
+JSON = {'Content-Type': 'application/json'}
+MA_GHEP = ('ma', 'lien_ket', 'qr')
+
+BUOC = [
+    # --- quản trị người dùng
+    B('them', 'admin', 'POST', ND, json={'email': 'Moi.Nguoi@Gmail.com', 'ho_ten': ' Người  Mới', 'vai': 'nhan_vien'}, luu='nd_moi'),
+    B('them_email_ky_tu_1f', 'admin', 'POST', ND, json={'email': 'f@gmail.com'}),
+    B('them_trung', 'admin', 'POST', ND, json={'email': 'moi.nguoi@gmail.com'}),
+    B('them_mac_dinh', 'admin', 'POST', ND, json={'email': 'ba@gmail.com', 'thua': [1, {'x': None}]}),
+    B('them_khong_content_type', 'admin', 'POST', ND, 'python', content=b'{"email": "e@gmail.com", "vai": "admin"}'),
+    B('them_nv', 'nv', 'POST', ND, json={'email': 'x@gmail.com'}),
+    B('them_chua_dang_nhap', None, 'POST', ND, json={'email': 'x@gmail.com'}),
+    B('them_khoa', 'khoa', 'POST', ND, json={'email': 'x@gmail.com'}),
+    B('them_tho', 'tho', 'POST', ND, json={'email': 'x@gmail.com'}),
+    B('them_email_sai', 'admin', 'POST', ND, json={'email': 'khong-a-cong'}),
+    B('them_email_dai', 'admin', 'POST', ND, json={'email': 'a@' + 'b' * 320}),
+    B('them_thieu', 'admin', 'POST', ND, json={}),
+    B('them_kieu_sai', 'admin', 'POST', ND, json={'email': 'c@gmail.com', 'vai': 'sep', 'ho_ten': 5}),
+    B('them_null', 'admin', 'POST', ND, json={'email': None, 'ho_ten': None, 'vai': None}),
+    B('them_json_hong', 'admin', 'POST', ND, 'python', content=b'{"email": ', headers=JSON),
+    B('them_json_hong_chua_dang_nhap', None, 'POST', ND, 'python', content=b'{', headers=JSON),
+    B('them_text', 'admin', 'POST', ND, 'python', content=b'{"email": "d@gmail.com"}', headers={'Content-Type': 'text/plain'}),
+    B('them_mang', 'admin', 'POST', ND, 'python', json=[1]),
+    B('them_rong', 'admin', 'POST', ND, 'python', content=b'', headers=JSON),
+    B('them_dau', 'admin', 'POST', ND, 'python', json={'email': 'Đ@gmail.com'}),
+    B('them_nul', 'admin', 'POST', ND, 'python', json={'email': 'n@gmail.com', 'ho_ten': 'a\x00b'}, bo=('loi', 'ma_loi')),
+    B('sua', 'admin', 'PATCH', ND + '/{id_nv}', json={'phien_ban': 1, 'ho_ten': 'Nhân Viên', 'khoa': False}),
+    B('sua_ban_cu', 'admin', 'PATCH', ND + '/{id_nv}', json={'phien_ban': 1, 'ho_ten': 'Khác'}),
+    B('sua_khong_co', 'admin', 'PATCH', ND + '/999999', json={'phien_ban': 1}),
+    B('sua_tu_khoa', 'admin', 'PATCH', ND + '/{id_admin}', json={'phien_ban': 1, 'khoa': True}),
+    B('sua_tu_bo_admin', 'admin', 'PATCH', ND + '/{id_admin}', json={'phien_ban': 1, 'vai': 'nhan_vien'}),
+    B('sua_tu_giu', 'admin', 'PATCH', ND + '/{id_admin}', json={'phien_ban': 1, 'vai': 'admin', 'khoa': False}),
+    B('sua_so_chu', 'admin', 'PATCH', ND + '/{id_nv}', 'python', json={'phien_ban': '2'}),
+    B('sua_thieu', 'admin', 'PATCH', ND + '/{id_nv}', json={'ho_ten': 'x', 'vai': 'sep'}),
+    B('sua_null', 'admin', 'PATCH', ND + '/{id_nv}', json={'phien_ban': 3, 'ho_ten': None, 'vai': None, 'khoa': None}),
+    B('sua_khoa_nguoi', 'admin', 'PATCH', ND + '/{id_admin2}', json={'phien_ban': 1, 'khoa': True, 'vai': 'nhan_vien'}),
+    B('sua_khoa_chu', 'admin', 'PATCH', ND + '/{id_nv2}', 'python', json={'phien_ban': 1, 'khoa': 'yes'}),
+    B('sua_nv', 'nv', 'PATCH', ND + '/{id_nv2}', json={'phien_ban': 2}),
+    B('quyen_doi', 'admin', 'PUT', Q + '/bac_ninh/x_a', json={'vai': 'sua'}),
+    B('quyen_moi', 'admin', 'PUT', ND + '/{nd_moi}/quyen/bac_ninh/cam_ly', json={'vai': 'xem'}),
+    B('quyen_giu', 'admin', 'PUT', ND + '/{nd_moi}/quyen/bac_ninh/cam_ly', json={'vai': 'xem'}),
+    B('quyen_khong_dia_ban', 'admin', 'PUT', Q + '/khong/co', json={'vai': 'xem'}),
+    B('quyen_khong_nguoi', 'admin', 'PUT', ND + '/999999/quyen/bac_ninh/cam_ly', json={'vai': 'xem'}),
+    B('quyen_vai_sai', 'admin', 'PUT', Q + '/bac_ninh/cam_ly', json={'vai': 'doc'}),
+    B('quyen_ma_hoa', 'admin', 'PUT', Q + '/bac_ninh%2Fx_a', 'python', json={'vai': 'xem'}),
+    B('quyen_nv', 'nv', 'PUT', Q + '/bac_ninh/cam_ly', json={'vai': 'sua'}),
+    B('bo_quyen', 'admin', 'DELETE', ND + '/{nd_moi}/quyen/bac_ninh/cam_ly'),
+    B('bo_quyen_lai', 'admin', 'DELETE', ND + '/{nd_moi}/quyen/bac_ninh/cam_ly'),
+    B('bo_quyen_khong_dia_ban', 'admin', 'DELETE', ND + '/{nd_moi}/quyen/khong/co'),
+    B('thu_hoi', 'admin', 'POST', TB + '/{tb_nv_web}/thu-hoi', content=b'bo qua', headers={'Content-Type': 'text/plain'}),
+    B('thu_hoi_lai', 'admin', 'POST', TB + '/{tb_nv_web}/thu-hoi'),
+    B('thu_hoi_khong_co', 'admin', 'POST', TB + '/999999/thu-hoi'),
+    B('thu_hoi_nv', 'nv', 'POST', TB + '/{tb_nv_web}/thu-hoi'),
+    B('may_da_thu_hoi', 'nv_web', 'POST', '/api/v1/ma-ghep', json={}),
+    # --- địa bàn
+    B('db_them', 'admin', 'POST', '/api/v1/dia-ban', khoa='k-db', json={'ma': 'tinh_moi/xa_moi', 'ten_tinh': 'Tỉnh Mới', 'ten_xa': 'Xã Mới'}),
+    B('db_them_lai', 'admin', 'POST', '/api/v1/dia-ban', khoa='k-db', json={'ma': 'tinh_moi/xa_moi', 'ten_tinh': 'Tỉnh Mới', 'ten_xa': 'Xã Mới'}),
+    B('db_them_khoa_khac_than', 'admin', 'POST', '/api/v1/dia-ban', khoa='k-db', json={'ma': 'tinh_moi/xa_moi', 'ten_tinh': 'T', 'ten_xa': 'X'}),
+    B('db_khoa_rong', 'admin', 'POST', '/api/v1/dia-ban', khoa='', json={'ma': 'a/b', 'ten_tinh': 'A', 'ten_xa': 'B'}),
+    B('db_khoa_dai', 'admin', 'POST', '/api/v1/dia-ban', khoa='x' * 101, json={'ma': 'a/b', 'ten_tinh': 'A', 'ten_xa': 'B'}),
+    B('db_khoa_dai_body_sai', 'admin', 'POST', '/api/v1/dia-ban', khoa='x' * 101, json={}),
+    B('db_trung', 'admin', 'POST', '/api/v1/dia-ban', json={'ma': 'bac_ninh/cam_ly', 'ten_tinh': 'X', 'ten_xa': 'Y'}),
+    B('db_sai', 'admin', 'POST', '/api/v1/dia-ban', json={'ma': 'Bac/x', 'ten_tinh': '', 'ma_xa': '123'}),
+    B('db_nv', 'nv', 'POST', '/api/v1/dia-ban', khoa='k-nv', json={'ma': 'a/b', 'ten_tinh': 'A', 'ten_xa': 'B'}),
+    B('db_sua', 'admin', 'PATCH', '/api/v1/dia-ban/{db0}', khoa='k-sua', json={'phien_ban': 1, 'ten_xa': 'Cẩm Lý Mới', 'ma_xa': None}),
+    B('db_sua_lai', 'admin', 'PATCH', '/api/v1/dia-ban/{db0}', khoa='k-sua', json={'phien_ban': 1, 'ten_xa': 'Cẩm Lý Mới', 'ma_xa': None}),
+    B('db_sua_ban_cu', 'admin', 'PATCH', '/api/v1/dia-ban/{db0}', json={'phien_ban': 1, 'ten_tinh': 'X'}),
+    B('db_sua_khong_co', 'admin', 'PATCH', '/api/v1/dia-ban/999999', khoa='k-404', json={'phien_ban': 1}),
+    B('db_sua_null', 'admin', 'PATCH', '/api/v1/dia-ban/{db0}', 'python', json={'phien_ban': 2, 'ten_tinh': None}, bo=('loi', 'ma_loi')),
+    B('db_sua_ma_xa', 'admin', 'PATCH', '/api/v1/dia-ban/{db0}', json={'phien_ban': 2, 'ma_xa': '07520'}),
+    # --- thôn
+    B('thon_them', 'nv', 'POST', '/api/v1/dia-ban/{db0}/thon', khoa='k-thon', json=THON_MOI, luu='thon_moi'),
+    B('thon_them_lai', 'nv', 'POST', '/api/v1/dia-ban/{db0}/thon', khoa='k-thon', json=THON_MOI),
+    B('thon_them_chi_xem', 'xem', 'POST', '/api/v1/dia-ban/{db0}/thon', json={'ten': 'X'}),
+    B('thon_them_khong_quyen', 'nv2', 'POST', '/api/v1/dia-ban/{db1}/thon', json={'ten': 'X'}),
+    B('thon_them_khong_dia_ban', 'nv', 'POST', '/api/v1/dia-ban/999999/thon', json={'ten': 'X'}),
+    B('thon_trung', 'nv', 'POST', '/api/v1/dia-ban/{db0}/thon', khoa='k-trung', json={'ten': 'Thôn Mới'}),
+    B('thon_long_sai', 'nv', 'POST', '/api/v1/dia-ban/{db0}/thon', 'python', json={'ten': 'X', 'thon_cu': {'a': [1]}}),
+    B('thon_rong', 'nv', 'POST', '/api/v1/dia-ban/{db0}/thon', json={'ten': '', 'to_ban_do': 'x', 'thon_cu': []}),
+    B('thon_so_chu', 'nv', 'POST', '/api/v1/dia-ban/{db0}/thon', 'python', json={'ten': 'Y', 'thu_tu': '3'}),
+    B('thon_lon', 'nv', 'POST', '/api/v1/dia-ban/{db0}/thon', 'python', json={'ten': 'Lớn', 'to_ban_do': ['1'] * 300000}),
+    B('thon_sua', 'nv', 'PATCH', '/api/v1/thon/{thon_moi}', json={'phien_ban': 1, 'thon_cu': {'Z': ['1'], 'A': ['02']}, 'thu_tu': 5}),
+    B('thon_sua_ban_cu', 'nv', 'PATCH', '/api/v1/thon/{thon_moi}', json={'phien_ban': 1, 'ten': 'X'}),
+    B('thon_doi_ten_trung', 'nv', 'PATCH', '/api/v1/thon/{thon_moi}', khoa='k-ten', json={'phien_ban': 2, 'ten': ' Alpha '}),
+    B('thon_sua_null', 'nv', 'PATCH', '/api/v1/thon/{thon_moi}', 'python', json={'phien_ban': 2, 'thu_tu': None}),
+    B('thon_sua_khong_co', 'nv', 'PATCH', '/api/v1/thon/999999', json={'phien_ban': 1}),
+    B('thon_sua_chi_xem', 'xem', 'PATCH', '/api/v1/thon/{thon_moi}', json={'phien_ban': 2}),
+    B('thon_sua_rong', 'nv', 'PATCH', '/api/v1/thon/{thon_moi}', json={'phien_ban': 2}),
+    B('thon_xoa_ban_cu', 'nv', 'DELETE', '/api/v1/thon/{thon_moi}?phien_ban=1'),
+    B('thon_xoa_thieu', 'nv', 'DELETE', '/api/v1/thon/{thon_moi}'),
+    B('thon_xoa_chu', 'nv', 'DELETE', '/api/v1/thon/{thon_moi}?phien_ban=abc', 'python'),
+    B('thon_xoa', 'nv', 'DELETE', '/api/v1/thon/{thon_moi}?phien_ban=2&phien_ban=3', khoa='k-xoa'),
+    B('thon_xoa_lai_404', 'nv', 'DELETE', '/api/v1/thon/{thon_moi}?phien_ban=2&phien_ban=3', khoa='k-xoa'),
+    B('thon_xoa_het', 'nv', 'DELETE', '/api/v1/thon/{thon_moi}?phien_ban=3'),
+    B('thon_khoa_dai', 'nv', 'POST', '/api/v1/dia-ban/{db0}/thon', khoa='y' * 101, json={'ten': 'Z'}),
+    # --- cất địa bàn
+    B('cat', 'admin', 'POST', '/api/v1/quan-tri-dia-ban/cat', json={'dia_ban': ' hue/e '}),
+    B('cat_lai', 'admin', 'POST', '/api/v1/quan-tri-dia-ban/cat', json={'dia_ban': 'hue/e'}),
+    B('cat_dang_co_viec', 'admin', 'POST', '/api/v1/quan-tri-dia-ban/cat', json={'dia_ban': 'hue/d'}),
+    B('cat_da_cat_tu_truoc', 'admin', 'POST', '/api/v1/quan-tri-dia-ban/cat', json={'dia_ban': 'ha_noi/c'}),
+    B('cat_trong', 'admin', 'POST', '/api/v1/quan-tri-dia-ban/cat', json={}),
+    B('cat_kieu_sai', 'admin', 'POST', '/api/v1/quan-tri-dia-ban/cat', json={'dia_ban': 5}),
+    B('cat_nv', 'nv', 'POST', '/api/v1/quan-tri-dia-ban/cat', json={'dia_ban': 'hue/d'}),
+    # --- đăng xuất, mã ghép
+    B('ma_ghep', 'nv', 'POST', '/api/v1/ma-ghep', json={}, bo=MA_GHEP),
+    B('ma_ghep_dia_ban', 'nv', 'POST', '/api/v1/ma-ghep', json={'dia_ban_id': '{db0}', 'trang': None}, bo=MA_GHEP),
+    B('ma_ghep_khong_quyen', 'nv2', 'POST', '/api/v1/ma-ghep', json={'dia_ban_id': '{db0}'}),
+    B('ma_ghep_khong_dia_ban', 'nv', 'POST', '/api/v1/ma-ghep', json={'dia_ban_id': 999999}),
+    B('ma_ghep_goc', 'nv', 'POST', '/api/v1/ma-ghep', 'python', json={'goc': 'http://a.b:8000', 'trang': 'chup'}, bo=MA_GHEP),
+    B('ma_ghep_goc_sai', 'nv', 'POST', '/api/v1/ma-ghep', json={'goc': 'ftp://x', 'trang': 'x'}),
+    B('ma_ghep_tho', 'tho', 'POST', '/api/v1/ma-ghep', json={}),
+    B('dang_xuat', 'nv_xuat', 'POST', '/api/v1/dang-xuat', content=b'{', headers=JSON),
+    B('dang_xuat_lai', 'nv_xuat', 'POST', '/api/v1/dang-xuat'),
+    B('dang_xuat_khoa', 'khoa', 'POST', '/api/v1/dang-xuat'),
+]
+
+
+def _dien(x, c):
+    """Thay {tên} trong chuỗi / giá trị JSON bằng id của ngữ cảnh (chuỗi chỉ gồm một chỗ thay → số)."""
+    if isinstance(x, str):
+        if re.fullmatch(r'\{\w+\}', x) and x[1:-1] in c:
+            return c[x[1:-1]]
+        return re.sub(r'\{(\w+)\}', lambda m: str(c[m[1]]), x)
+    if isinstance(x, dict):
+        return {k: _dien(v, c) for k, v in x.items()}
+    if isinstance(x, list) and len(x) < 1000:
+        return [_dien(v, c) for v in x]
+    return x
+
+
+def _chay(m, kh):
+    c = _gieo(m)
+    ra = []
+    for b in BUOC:
+        dau = {**c['h'][b['ai']], **b['kw'].get('headers', {})}
+        if b['khoa'] is not None:
+            dau['Idempotency-Key'] = b['khoa']
+        kw = {k: _dien(v, c) for k, v in b['kw'].items() if k != 'headers'}
+        r = kh.request(b['pt'], _dien(b['duong'], c), headers=dau, **kw)
+        if b['luu']:
+            assert r.status_code in (200, 201), (b['ten'], r.status_code, r.text[:500])
+            c[b['luu']] = r.json()['id']
+        ra.append(r)
+    return ra, _anh(m)
+
+
+def _chuan(v, bo=()):
+    if isinstance(v, dict):
+        return {k: ('BỎ' if k in bo else _chuan(x, bo)) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_chuan(x, bo) for x in v]
+    return GIO.sub('GIỜ', v) if isinstance(v, str) else v
+
+
+def _so_tra_loi(a, b, bo):
+    lech = [f'mã {a.status_code} / {b.status_code}'] if a.status_code != b.status_code else []
+    h = [{k: v for k, v in t.headers.multi_items() if k not in BO_HEADER} for t in (a, b)]
+    lech += [f'header {k}' for k in sorted(set(h[0]) | set(h[1])) if h[0].get(k) != h[1].get(k)]
+    try:
+        x, y = a.json(), b.json()
+    except ValueError:
+        return lech + (['thân'] if a.content != b.content else [])
+    lech += so_cua.cho_lech(_chuan(x, bo), _chuan(y, bo))
+    # app đọc thứ tự khóa (thôn cũ, câu lỗi…): cùng nội dung mà khác thứ tự cũng là lệch
+    if not lech and json.dumps(_chuan(x, bo)) != json.dumps(_chuan(y, bo)):
+        lech.append('thứ tự khóa')
+    return lech
+
+
+# ------------------------------------------------------------------------------------------------------------ ảnh chụp bảng
+CHE = {'luot', 'bam'}             # lượt lịch sử (uuid mỗi yêu cầu), băm chuỗi phiên / mã ghép (ngẫu nhiên)
+
+
+def _anh(m):
+    """{bảng: [dòng]} — mọi cột dạng chữ của PostgreSQL (NULL → None, JSON null → 'null'), theo khóa chính."""
+    ra = {}
+    with m.engine.connect() as kn:
+        for b in M.Base.metadata.sorted_tables:
+            cot = list(b.columns)
+            sql = (f'SELECT {", ".join(f"{chr(34)}{c.name}{chr(34)}::text" for c in cot)} FROM "{b.name}" ORDER BY '
+                   + ', '.join(f'"{c.name}"' for c in b.primary_key.columns))
+            dong = []
+            for r in kn.execute(text(sql)):
+                d = {}
+                for c, v in zip(cot, r):
+                    if v is not None and (isinstance(c.type, DateTime) or c.name in CHE):
+                        v = 'CHE'
+                    d[c.name] = GIO.sub('GIỜ', v) if isinstance(v, str) else v
+                dong.append(d)
+            ra[b.name] = dong
+    return ra
+
+
+def _so_anh(a, b):
+    lech = []
+    for bang in a:
+        x, y = a[bang], b[bang]
+        if len(x) != len(y):
+            lech.append(f'{bang}: {len(x)} / {len(y)} dòng')
+            continue
+        lech += [f'{bang}[{d1.get("id", i)}].{k}: {d1[k]!r} / {d2[k]!r}' for i, (d1, d2) in enumerate(zip(x, y)) for k in d1 if d1[k] != d2[k]]
+    return lech
+
+
+# ------------------------------------------------------------------------------------------------------------ test
+def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
+    t0 = time.perf_counter()
+    ra_py, anh_py = _chay(may, may.py)
+    t1 = time.perf_counter()
+    ra_rs, anh_rs = _chay(may, may.rs)
+    t2 = time.perf_counter()
+    lech = []
+    for b, a, r in zip(BUOC, ra_py, ra_rs):
+        if kq := _so_tra_loi(a, r, b['bo']):
+            lech.append(f'{b["ten"]}: {", ".join(kq[:6])}')
+        ai = r.headers.get('x-banin-cua', 'python')
+        if ai != b['mong']:
+            lech.append(f'{b["ten"]}: {ai} trả lời, mong {b["mong"]}')
+    assert not lech, '\n'.join(lech)
+    assert not (kq := _so_anh(anh_py, anh_rs)), '\n'.join(kq[:30])
+    # chuỗi có đủ các loại trả lời đã định, và mọi tuyến ghi trong bảng của cửa đều được bản Rust làm ít nhất một lần
+    ma = {r.status_code for r in ra_rs}
+    assert {200, 201, 401, 403, 404, 409, 422, 423, 500} <= ma
+    phat_lai = [b['ten'] for b, r in zip(BUOC, ra_rs) if r.headers.get('idempotent-replayed') == 'true']
+    # xóa thôn đã thành công rồi gửi lại cùng khóa: 404 — bản Python tìm thôn (404) TRƯỚC lap_lai, bản Rust giữ đúng thứ tự đó
+    assert phat_lai == ['db_them_lai', 'db_sua_lai', 'thon_them_lai'], phat_lai
+    bang = re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)"', (Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs')
+                      .read_text('utf-8'))
+    da_lam = {(b['pt'], re.sub(r'\{(id_\w+|nd_moi|tb_nv_web|thon_moi|db\d)\}|(?<=/)\d+(?=/|$)', '{id}', b['duong'].split('?')[0]))
+              for b, r in zip(BUOC, ra_rs) if r.headers.get('x-banin-cua') == 'rust' and r.status_code < 300}
+    da_lam = {(pt, re.sub(r'/quyen/.*', '/quyen/{ma}', d)) for pt, d in da_lam}
+    assert set(bang) <= da_lam, set(bang) - da_lam
+    print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
+
+
+def _thon(m, c, ten, khoa, kh, cho=None):
+    if cho is not None:
+        cho.wait()
+    return kh.post(f'/api/v1/dia-ban/{c["db0"]}/thon', headers={**c['h']['nv'], 'Idempotency-Key': khoa}, json={'ten': ten})
+
+
+def _dem(m, sql, **ts):
+    with m.engine.connect() as kn:
+        return kn.execute(text(sql), ts).scalar()
+
+
+@pytest.mark.parametrize('dau, sau', [('py', 'rs'), ('rs', 'py'), ('rs', 'rs')])
+def test_idempotency_xen_ke_python_rust(may, dau, sau):
+    """Khóa gửi lại dùng chung bảng khoa_lap và cùng cách băm: lần đầu ở bản này, gửi lại ở bản kia vẫn nhận đúng phản hồi đã lưu."""
+    c = _gieo(may)
+    a = _thon(may, c, 'Thôn K', 'k-xen', getattr(may, dau))
+    b = _thon(may, c, 'Thôn K', 'k-xen', getattr(may, sau))
+    assert a.status_code == b.status_code == 201 and a.json() == b.json()
+    assert b.headers.get('idempotent-replayed') == 'true' and 'idempotent-replayed' not in a.headers
+    assert ('x-banin-cua' in a.headers, 'x-banin-cua' in b.headers) == (dau == 'rs', sau == 'rs')
+    assert _dem(may, "SELECT count(*) FROM thon WHERE ten = 'Thôn K'") == 1
+    assert _dem(may, "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'thon'") == 1
+    khac = _thon(may, c, 'Thôn Khác', 'k-xen', getattr(may, sau))
+    assert khac.status_code == 422 and khac.json()['ma'] == 'khoa_lap_khac'
+
+
+@pytest.mark.parametrize('dau, sau', [('rs', 'rs'), ('py', 'rs'), ('rs', 'py')])
+def test_hai_lan_gui_cung_luc(may, dau, sau):
+    """Lần đầu giữ chỗ khóa rồi đứng ở khóa phát sự kiện (test giữ khóa đó); lần sau phải chờ ở ràng buộc duy nhất của khoa_lap tới khi
+    lần đầu commit, rồi trả đúng phản hồi đã lưu — không thêm thôn thứ hai, không 500."""
+    c = _gieo(may)
+    with may.engine.connect().execution_options(isolation_level='AUTOCOMMIT') as giu:
+        giu.execute(text('SELECT pg_advisory_lock(:k)'), {'k': KHOA_SU_KIEN})
+        kq = {}
+        luong = [threading.Thread(target=lambda i=i, kh=kh: kq.__setitem__(i, _thon(may, c, 'Thôn Đồng Thời', 'k-dong', kh)))
+                 for i, kh in enumerate((getattr(may, dau), getattr(may, sau)))]
+        try:
+            luong[0].start()
+            _cho(may, "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted", 1)
+            luong[1].start()
+            _cho(may, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()", 2)
+        finally:
+            giu.execute(text('SELECT pg_advisory_unlock(:k)'), {'k': KHOA_SU_KIEN})
+        for t in luong:
+            t.join(30)
+    a, b = kq[0], kq[1]
+    assert a.status_code == b.status_code == 201 and a.json() == b.json()
+    assert ('idempotent-replayed' in a.headers, b.headers.get('idempotent-replayed')) == (False, 'true')
+    assert _dem(may, "SELECT count(*) FROM thon WHERE ten = 'Thôn Đồng Thời'") == 1
+    assert _dem(may, "SELECT count(*) FROM su_kien WHERE doi_tuong = 'thon'") == 1
+
+
+def _cho(m, sql, n, han=10):
+    het = time.monotonic() + han
+    while _dem(m, sql) < n:
+        assert time.monotonic() < het, f'chờ quá {han} giây: {sql}'
+        time.sleep(0.02)
+
+
+@pytest.mark.parametrize('bien', [{}, {'BANIN_CUA_TAT': 'so *\nso ghi *\nso POST /api/v1/dia-ban/{id}/thon'}], ids=['mac_dinh', 'so'])
+def test_tuyen_ghi_mac_dinh_va_che_do_so_chi_python_lam(may, bien):
+    """Không bật (mặc định) hay chế độ so: chỉ Python làm, một lần — bản Rust không chạy kèm lệnh ghi."""
+    cua = may.bat_cua(**bien)
+    c = _gieo(may)
+    r = httpx.post(f'{cua.goc}/api/v1/dia-ban/{c["db0"]}/thon', headers=c['h']['nv'], json={'ten': 'Một Lần'})
+    assert r.status_code == 201 and 'x-banin-cua' not in r.headers
+    time.sleep(0.3)
+    assert _dem(may, "SELECT count(*) FROM thon WHERE ten = 'Một Lần'") == 1
+    assert _dem(may, "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'thon'") == 1
+    nk = cua.nhat_ky.read_text('utf-8')
+    assert 'LỆCH' not in nk and 'nhường' not in nk
+
+
+def test_dat_ngu_canh_lich_su_nhu_python(may):
+    """Trigger điền email / nguồn / lượt của nhat_ky từ biến banin.* bản Rust đặt đầu giao dịch: mỗi yêu cầu một lượt mới."""
+    c = _gieo(may)
+    for kh in (may.rs, may.rs, may.py):
+        r = kh.post('/api/v1/quan-tri-dia-ban/cat', headers=c['h']['admin'], json={'dia_ban': 'hue/e'})
+        assert r.status_code in (200, 404)
+        kh.post('/api/v1/ma-ghep', headers=c['h']['nv'], json={})
+    with may.engine.connect() as kn:
+        dong = kn.execute(select(M.NhatKy.email, M.NhatKy.nguon, M.NhatKy.luot, M.NhatKy.nguoi_dung_id).order_by(M.NhatKy.id)).all()
+    assert [(e, n) for e, n, _, _ in dong] == [('admin@gmail.com', 'tay'), ('nv@gmail.com', 'tay'), ('nv@gmail.com', 'tay'), ('nv@gmail.com', 'tay')]
+    assert len({lu for _, _, lu, _ in dong}) == 4 and all(re.fullmatch(r'[0-9a-f]{32}', lu) for _, _, lu, _ in dong)
+
+
+def test_nhuong_python_khi_csdl_loi_khong_ghi_gi(may):
+    """Cửa không nối được CSDL: tuyến ghi nhường Python (chưa ghi gì), người dùng vẫn nhận trả lời đúng."""
+    cua = may.bat_cua(BANIN_CUA_TAT='rust ghi *', TRUNG_TAM_DB_URL='postgresql+psycopg://khong:co@127.0.0.1:1/khong_co')
+    c = _gieo(may)
+    r = httpx.post(f'{cua.goc}/api/v1/dia-ban/{c["db0"]}/thon', headers=c['h']['nv'], json={'ten': 'Qua Python'}, timeout=30)
+    assert r.status_code == 201 and 'x-banin-cua' not in r.headers
+    assert _dem(may, "SELECT count(*) FROM thon WHERE ten = 'Qua Python'") == 1
+    assert 'POST /api/v1/dia-ban/{id}/thon nhường Python' in cua.nhat_ky.read_text('utf-8')
+
+
+def test_han_phien_web_va_lan_dung_cuoi_ghi_cung_giao_dich(may):
+    """Lệnh ghi bị từ chối (403): hai lệnh ghi của xác thực cũng hủy theo, như bản Python."""
+    c = _gieo(may)
+    with may.engine.begin() as kn:
+        kn.execute(text("UPDATE thiet_bi SET dung_cuoi_luc = now() - interval '1 hour'"))
+    ra = []
+    for kh in (may.py, may.rs):
+        kh.post('/api/v1/quan-tri-dia-ban/cat', headers=c['h']['nv_web'], json={'dia_ban': 'hue/d'})
+        ra.append(_dem(may, f"SELECT extract(epoch FROM now() - dung_cuoi_luc) > 600 FROM thiet_bi WHERE id = {c['tb_nv_web']}"))
+    assert ra == [True, True]
+    r = may.rs.post('/api/v1/ma-ghep', headers=c['h']['nv_web'], json={})
+    assert r.status_code == 201
+    assert _dem(may, f"SELECT extract(epoch FROM now() - dung_cuoi_luc) < 60 FROM thiet_bi WHERE id = {c['tb_nv_web']}")
+
+
+def test_khong_con_phien_dang_xuat_bi_dung_lai(may):
+    c = _gieo(may)
+    assert may.rs.post('/api/v1/dang-xuat', headers=c['h']['nv']).json() == {'ok': True}
+    r = may.rs.post('/api/v1/ma-ghep', headers=c['h']['nv'], json={})
+    assert r.status_code == 401 and r.json()['ma'] == 'chua_dang_nhap'
+    assert _dem(may, "SELECT count(*) FROM phien_dang_nhap WHERE ket_thuc_luc IS NOT NULL") == 1
+
+
+def test_cau_cua_da_bo_khong_chay_tiep_trong_csdl(may):
+    """Lệnh ghi đứng chờ khóa dòng quá hạn tuyến (15 giây): cửa nhường Python VÀ PostgreSQL hủy câu của cửa (statement_timeout) — không còn
+    câu nào của cửa chạy song song với lần làm lại của Python. Python xong khi khóa được nhả, ghi đúng một lần."""
+    c = _gieo(may)
+    id_ = _dem(may, "SELECT id FROM thon WHERE ten = 'Alpha'")
+    cua_cho = "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'banin-may-chu' AND wait_event_type = 'Lock'"
+    kq = {}
+    with may.engine.connect() as giu:
+        gd = giu.begin()
+        giu.execute(text('SELECT id FROM thon WHERE id = :i FOR UPDATE'), {'i': id_})
+        t = threading.Thread(target=lambda: kq.setdefault('r', may.rs.patch(f'/api/v1/thon/{id_}', headers=c['h']['nv'],
+                                                                            json={'phien_ban': 1, 'thu_tu': 9})))
+        bat_dau = time.monotonic()
+        t.start()
+        try:
+            _cho(may, cua_cho, 1)
+            het = time.monotonic() + 25
+            while _dem(may, cua_cho) > 0:
+                assert time.monotonic() < het, 'câu của cửa vẫn chờ khóa sau khi cửa đã bỏ'
+                time.sleep(0.1)
+            assert 14 < time.monotonic() - bat_dau < 25
+            assert 'r' not in kq                                   # Python đang chờ cùng khóa
+        finally:
+            gd.rollback()
+        t.join(30)
+    r = kq['r']
+    assert r.status_code == 200 and 'x-banin-cua' not in r.headers and (r.json()['thu_tu'], r.json()['phien_ban']) == (9, 2)
+    assert _dem(may, "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'thon'") == 1
+    assert 'PATCH /api/v1/thon/{id} nhường Python: quá giờ' in may.cua.nhat_ky.read_text('utf-8')
+
+
+def test_dong_thiet_bi_dang_bi_giu_thi_xac_thuc_khong_cho(may):
+    """xac_thuc._nguoi: ghi lần dùng cuối bằng câu con FOR NO KEY UPDATE SKIP LOCKED — dòng thiết bị đang bị giữ thì bỏ qua, không chờ.
+    Cả tuyến đọc lẫn tuyến ghi của cửa, như Python."""
+    c = _gieo(may)
+    tb = c['tb_nv_web']
+    with may.engine.begin() as kn:
+        kn.execute(text("UPDATE thiet_bi SET dung_cuoi_luc = now() - interval '1 hour' WHERE id = :i"), {'i': tb})
+    with may.engine.connect() as giu:
+        gd = giu.begin()
+        # như một yêu cầu khác đang ghi dòng này (FOR UPDATE thì chặn cả khóa KEY SHARE của khóa ngoại khi thêm ma_ghep)
+        giu.execute(text('SELECT id FROM thiet_bi WHERE id = :i FOR NO KEY UPDATE'), {'i': tb})
+        try:
+            for kh, pt, duong, kw in ((may.py, 'POST', '/api/v1/ma-ghep', {'json': {}}), (may.rs, 'POST', '/api/v1/ma-ghep', {'json': {}}),
+                                      (may.rs, 'GET', '/api/v1/toi', {})):
+                t0 = time.monotonic()
+                r = kh.request(pt, duong, headers=c['h']['nv_web'], timeout=10, **kw)
+                assert r.status_code in (200, 201) and time.monotonic() - t0 < 3, (pt, duong, r.status_code)
+                assert (kh is may.rs) == (r.headers.get('x-banin-cua') == 'rust')
+        finally:
+            gd.rollback()
+    assert _dem(may, f"SELECT extract(epoch FROM now() - dung_cuoi_luc) > 600 FROM thiet_bi WHERE id = {tb}")
+
+
+# ------------------------------------------------------------------------------------------------------------ kiểm chéo (PR #656)
+CUA_BAN = ("SELECT count(*) FROM pg_stat_activity WHERE application_name = 'banin-may-chu' AND datname = current_database() "
+           "AND state IN ('idle in transaction', 'idle in transaction (aborted)')")
+CUA_GIU_KHOA = ("SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE a.application_name = 'banin-may-chu' "
+                "AND a.datname = current_database() AND l.locktype IN ('advisory', 'tuple', 'transactionid')")
+
+
+def _cho_cua_sach(m, han=10):
+    """Mọi kết nối của cửa đã trả về bể sạch: không giao dịch nào còn mở, không giữ khóa tư vấn / khóa dòng."""
+    het = time.monotonic() + han
+    while _dem(m, CUA_BAN) or _dem(m, CUA_GIU_KHOA):
+        assert time.monotonic() < het, 'kết nối của cửa còn giữ giao dịch / khóa'
+        time.sleep(0.05)
+
+
+@pytest.mark.parametrize('loai', ['application/a/b+json', 'application/json/x'])
+def test_content_type_hai_gach_nhu_fastapi(may, loai):
+    """FastAPI (email.message) coi Content-Type có hai dấu '/' là text/plain: thân không đọc thành JSON → 422, không ghi. Bản Rust không được
+    đọc thân đó như JSON rồi ghi."""
+    c = _gieo(may)
+    ra = []
+    for kh in (may.py, may.rs):
+        r = kh.post(f'/api/v1/dia-ban/{c["db0"]}/thon', headers={**c['h']['nv'], 'Content-Type': loai},
+                    content=json.dumps({'ten': 'Hai Gạch'}).encode())
+        ra.append((r.status_code, r.json()))
+    assert ra[0] == ra[1] and ra[0][0] == 422, ra
+    assert _dem(may, "SELECT count(*) FROM thon WHERE ten = 'Hai Gạch'") == 0
+
+
+def test_khoa_lap_qua_48_gio_thi_lam_lai(may):
+    """Khóa gửi lại giữ 48 giờ (dong_bo.GIU_KHOA_LAP): chỗ giữ cũ hơn bị dọn rồi làm như lần đầu; trong hạn mà khác thân → 422."""
+    c = _gieo(may)
+    nv = c['id_nv']
+    for kh, ten in ((may.py, 'Hạn P'), (may.rs, 'Hạn R')):
+        with may.engine.begin() as kn:
+            kn.execute(text("DELETE FROM khoa_lap"))
+            kn.execute(text("INSERT INTO khoa_lap (nguoi_dung_id, khoa, bam_than, ma_http, tao_luc) VALUES "
+                            "(:n, 'k-cu', 'khac', 201, now() - interval '49 hours'), (:n, 'k-moi', 'khac', 201, now() - interval '47 hours')"),
+                       {'n': nv})
+        cu = _thon(may, c, ten, 'k-cu', kh)
+        moi = _thon(may, c, ten + ' 2', 'k-moi', kh)
+        assert (cu.status_code, moi.status_code, moi.json()['ma']) == (201, 422, 'khoa_lap_khac'), (kh, cu.text, moi.text)
+        assert ('x-banin-cua' in cu.headers) == (kh is may.rs)
+        assert _dem(may, "SELECT count(*) FROM khoa_lap WHERE khoa = 'k-cu' AND ma_http = 201 AND bam_than <> 'khac'") == 1
+    _cho_cua_sach(may)
+
+
+def test_python_va_rust_cung_cho_mot_khoa_su_kien(may):
+    """dong_bo.phat: Python và cửa giữ CÙNG khóa tư vấn tới commit — hai giao dịch phát sự kiện xếp hàng, id sự kiện theo thứ tự commit."""
+    c = _gieo(may)
+    cho_khoa = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+    kq = {}
+    with may.engine.connect().execution_options(isolation_level='AUTOCOMMIT') as giu:
+        giu.execute(text('SELECT pg_advisory_lock(:k)'), {'k': KHOA_SU_KIEN})
+        luong = [threading.Thread(target=lambda i=i, kh=kh, ten=ten: kq.__setitem__(i, kh.post(
+            f'/api/v1/dia-ban/{c["db0"]}/thon', headers=c['h']['nv'], json={'ten': ten})))
+            for i, (kh, ten) in enumerate(((may.py, 'Sự Kiện P'), (may.rs, 'Sự Kiện R')))]
+        try:
+            luong[0].start()
+            _cho(may, cho_khoa, 1)
+            luong[1].start()
+            _cho(may, cho_khoa, 2)                                  # cửa đứng chờ đúng khóa Python đang chờ
+        finally:
+            giu.execute(text('SELECT pg_advisory_unlock(:k)'), {'k': KHOA_SU_KIEN})
+        for t in luong:
+            t.join(30)
+    assert (kq[0].status_code, kq[1].status_code) == (201, 201)
+    assert ('x-banin-cua' in kq[0].headers, kq[1].headers.get('x-banin-cua')) == (False, 'rust')
+    with may.engine.connect() as kn:
+        ten = kn.execute(text("SELECT du_lieu ->> 'ten' FROM su_kien WHERE doi_tuong = 'thon' ORDER BY id")).scalars().all()
+    assert ten == ['Sự Kiện P', 'Sự Kiện R']
+    _cho_cua_sach(may)
+
+
+def test_khach_ngat_giua_chung_khong_ghi_nua_voi(may):
+    """Khách ngắt kết nối khi lệnh ghi của cửa đang chờ khóa dòng: hoặc không ghi gì, hoặc ghi trọn một lần (thôn + nhật ký + sự kiện cùng
+    nhau) — không nửa vời; kết nối của cửa trả về bể sạch, yêu cầu sau vẫn chạy."""
+    c = _gieo(may)
+    id_ = _dem(may, "SELECT id FROM thon WHERE ten = 'Alpha'")
+    cua_cho = "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'banin-may-chu' AND wait_event_type = 'Lock'"
+    than = json.dumps({'phien_ban': 1, 'thu_tu': 7}).encode()
+    host, cong = may.cua.goc.removeprefix('http://').split(':')
+    with may.engine.connect() as giu:
+        gd = giu.begin()
+        giu.execute(text('SELECT id FROM thon WHERE id = :i FOR UPDATE'), {'i': id_})
+        try:
+            s = socket.create_connection((host, int(cong)), timeout=10)
+            s.sendall(f'PATCH /api/v1/thon/{id_} HTTP/1.1\r\nHost: so-cua.test\r\nAuthorization: {c["h"]["nv"]["Authorization"]}\r\n'
+                      f'Content-Type: application/json\r\nContent-Length: {len(than)}\r\n\r\n'.encode() + than)
+            _cho(may, cua_cho, 1)
+            s.close()
+            time.sleep(1)
+        finally:
+            gd.rollback()
+    time.sleep(1)
+    _cho_cua_sach(may)
+    pb, sk, nk = (_dem(may, f'SELECT phien_ban FROM thon WHERE id = {id_}'),
+                  _dem(may, "SELECT count(*) FROM su_kien WHERE doi_tuong = 'thon'"),
+                  _dem(may, "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'thon'"))
+    assert (pb, sk, nk) in ((1, 0, 0), (2, 1, 1)), (pb, sk, nk)
+    r = may.rs.patch(f'/api/v1/thon/{id_}', headers=c['h']['nv'], json={'phien_ban': pb, 'thu_tu': 8})
+    assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust' and r.json()['thu_tu'] == 8
+
+
+def test_ket_noi_cua_sach_sau_chuoi_yeu_cau(may):
+    """Sau đủ loại kết thúc (201, 409 rollback, 422, 404, nhường Python, gửi lại): không kết nối nào của cửa còn giao dịch mở / giữ khóa."""
+    c = _gieo(may)
+    h = c['h']['nv']
+    duong = f'/api/v1/dia-ban/{c["db0"]}/thon'
+    for kw in ({'json': {'ten': 'S1'}}, {'json': {'ten': 'S1'}}, {'json': {'ten': ''}}, {'json': {'ten': 'S2', 'thu_tu': '1'}},
+               {'json': {'ten': 'S3'}, 'headers': {**h, 'Idempotency-Key': 'k-s'}}, {'json': {'ten': 'S3'}, 'headers': {**h, 'Idempotency-Key': 'k-s'}}):
+        may.rs.post(duong, **({'headers': h} | kw))
+    id_ = _dem(may, "SELECT id FROM thon WHERE ten = 'Alpha'")
+    assert may.rs.patch(f'/api/v1/thon/{id_}', headers=h, json={'phien_ban': 99}).status_code == 409
+    assert may.rs.patch('/api/v1/thon/999999', headers=h, json={'phien_ban': 1}).status_code == 404
+    _cho_cua_sach(may)
+
+
+@pytest.mark.parametrize('dau, sau', [('rs', 'py'), ('py', 'rs')])
+def test_hai_nguoi_sua_cung_ban_mot_thang_mot_409(may, dau, sau):
+    """Khóa lạc quan khi Python và cửa cùng sửa một thôn từ cùng phien_ban: đúng một lần ghi (200), lần kia 409 kèm `hien_tai` = bản vừa ghi."""
+    c = _gieo(may)
+    id_ = _dem(may, "SELECT id FROM thon WHERE ten = 'Alpha'")
+    cho = "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+    kq = {}
+    with may.engine.connect() as giu:
+        gd = giu.begin()
+        giu.execute(text('SELECT id FROM thon WHERE id = :i FOR UPDATE'), {'i': id_})
+        luong = [threading.Thread(target=lambda i=i, kh=kh: kq.__setitem__(i, kh.patch(
+            f'/api/v1/thon/{id_}', headers=c['h']['nv'], json={'phien_ban': 1, 'thu_tu': 10 + i})))
+            for i, kh in enumerate((getattr(may, dau), getattr(may, sau)))]
+        try:
+            luong[0].start()
+            _cho(may, cho, 1)
+            luong[1].start()
+            _cho(may, cho, 2)
+        finally:
+            gd.rollback()
+        for t in luong:
+            t.join(30)
+    ma = sorted((kq[0].status_code, kq[1].status_code))
+    assert ma == [200, 409], ma
+    thang, thua = (kq[0], kq[1]) if kq[0].status_code == 200 else (kq[1], kq[0])
+    assert thua.json()['ma'] == 'du_lieu_doi' and thua.json()['hien_tai'] == thang.json()
+    assert list(thua.json()['hien_tai']['thon_cu']) == ['Zulu', 'A']
+    assert _dem(may, f'SELECT phien_ban FROM thon WHERE id = {id_}') == 2
+    assert _dem(may, "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'thon'") == 1
+    assert _dem(may, "SELECT count(*) FROM su_kien WHERE doi_tuong = 'thon'") == 1
+    _cho_cua_sach(may)
