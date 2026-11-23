@@ -130,6 +130,11 @@ pub fn mo(p: &Path) -> Kq<Box<dyn So>> {
     mo_byte(fs::read(p).map_err(loi_tep(p))?)
 }
 
+/// Mở sổ .xlsx / .xlsm thành sổ của crate `xlsx` (đọc ô đúng kiểu openpyxl: ngày, giờ, ô lỗi…).
+pub fn mo_xlsx(p: &Path) -> Kq<xlsx::So<'static>> {
+    mo_so(fs::read(p).map_err(loi_tep(p))?)
+}
+
 pub fn mo_byte(b: Vec<u8>) -> Kq<Box<dyn So>> {
     Ok(Box::new(SoXlsx(mo_so(b)?)))
 }
@@ -417,6 +422,12 @@ pub struct CachDoc {
 
 /// `excel_io.load_values`: sổ với giá trị đúng. `bao` nhận các dòng nhật ký.
 pub fn load_values(c: &CauHinh, p: &Path, bao: &mut dyn FnMut(&str)) -> Kq<(Box<dyn So>, CachDoc)> {
+    let (so, cach) = load_values_xlsx(c, p, bao)?;
+    Ok((Box::new(SoXlsx(so)), cach))
+}
+
+/// `excel_io.load_values` trả sổ của crate `xlsx` (lệnh cần ô đúng kiểu openpyxl).
+pub fn load_values_xlsx(c: &CauHinh, p: &Path, bao: &mut dyn FnMut(&str)) -> Kq<(xlsx::So<'static>, CachDoc)> {
     let Ok(m) = fs::metadata(p) else {
         return Err(Loi::Dung(format!("✗ Không thấy file: {}", tep::chu(p))));
     };
@@ -424,14 +435,14 @@ pub fn load_values(c: &CauHinh, p: &Path, bao: &mut dyn FnMut(&str)) -> Kq<(Box<
     bao(&format!("   · {ten} ({}): đang đọc…", tep::mb(m.len())));
     let duoi = tep::duoi(&ten);
     let ly_do = if duoi == ".xlsx" || duoi == ".xlsm" {
-        let mut so = mo(p)?;
+        let mut so = SoXlsx(mo_xlsx(p)?);
         match so.cong_thuc_chua_tinh()? {
             0 => {
                 let cach = CachDoc {
                     doc_bang: "openpyxl",
                     ly_do: None,
                 };
-                return Ok((so, cach));
+                return Ok((so.0, cach));
             }
             n => format!("{n} ô công thức chưa có giá trị lưu — tính lại bằng LibreOffice"),
         }
@@ -441,7 +452,7 @@ pub fn load_values(c: &CauHinh, p: &Path, bao: &mut dyn FnMut(&str)) -> Kq<(Box<
     };
     bao(&format!("   ⚠ {ten}: {ly_do}"));
     let tam = Tam::tao()?;
-    let so = mo(&chuyen_libreoffice(c, p, &tam.0, bao)?)?;
+    let so = mo_xlsx(&chuyen_libreoffice(c, p, &tam.0, bao)?)?;
     let cach = CachDoc {
         doc_bang: "libreoffice→openpyxl",
         ly_do: Some(ly_do),
