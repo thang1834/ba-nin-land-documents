@@ -38,7 +38,9 @@ fn khong_chac<T>(s: impl Into<String>) -> Result<T, LoiSo> {
 
 /// `dau_so`: (giờ sửa, cỡ) của file; chưa có → None
 fn dau_so(p: &Path) -> Option<(SystemTime, u64)> {
-    fs::metadata(p).ok().map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()))
+    fs::metadata(p)
+        .ok()
+        .map(|m| (m.modified().unwrap_or(SystemTime::UNIX_EPOCH), m.len()))
 }
 
 /// Ô như openpyxl (không data_only) đọc.
@@ -179,7 +181,8 @@ fn mot_luot(path: &Path, backup_dir: &Path, ts: &ThamSo, ghi: &mut SoGhi) -> Res
     }
     let ra = so.xong().or_else(|e| khong_chac(format!("ghi sổ: {e}")))?;
     // luu_so: sao lưu, dọn sao lưu cũ, ghi file tạm, kiểm dấu, đổi tên
-    ghi.tao_thu_muc(backup_dir).or_else(|e| khong_chac(format!("thư mục sao lưu: {}", e.kind())))?;
+    ghi.tao_thu_muc(backup_dir)
+        .or_else(|e| khong_chac(format!("thư mục sao lưu: {}", e.kind())))?;
     let ban_sao = backup_dir.join(format!(
         "{}_{}.xlsx",
         cau_hinh::tep::than(&ten_file),
@@ -192,7 +195,9 @@ fn mot_luot(path: &Path, backup_dir: &Path, ts: &ThamSo, ghi: &mut SoGhi) -> Res
         "{}.{}{}.tmp",
         cau_hinh::tep::than(&ten_file),
         std::process::id(),
-        SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos())
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos())
     ));
     fs::write(&tam, &ra).or_else(|e| khong_chac(format!("ghi file tạm của sổ: {}", e.kind())))?;
     if dau_so(path) != dau {
@@ -254,4 +259,3 @@ pub fn o_tu_v(v: &loi::gia::V) -> Result<O, LoiSo> {
         _ => return khong_chac("giá trị thửa không phải kiểu đơn"),
     })
 }
-

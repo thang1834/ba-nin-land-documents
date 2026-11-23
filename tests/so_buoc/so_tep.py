@@ -104,7 +104,7 @@ def chuan_loi(chu, k, noi_loi=False):
         if bo and d.startswith('  '):
             continue
         bo = False
-        if m := re.match(r'(?:\S+: )?error: (.*)', d):
+        if m := re.match(r'(?:banin \S+: |\S+: )?error: (.*)', d):     # prog của script / của `banin <lệnh>`
             return [f'error: {m.group(1)}']
         if d.strip():
             out.append(d)

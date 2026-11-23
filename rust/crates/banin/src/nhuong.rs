@@ -16,6 +16,13 @@ enum Viec {
     TaoThuMuc(PathBuf),
 }
 
+/// Ảnh chụp một thư mục trước một việc tự ghi vào đó.
+pub struct Chup {
+    thu_muc: PathBuf,
+    co: bool,
+    tep: HashSet<PathBuf>,
+}
+
 /// Sổ các việc ghi đĩa của một lượt, để hoàn tác khi nhường.
 #[derive(Default)]
 pub struct SoGhi {
@@ -46,6 +53,38 @@ impl SoGhi {
             Ok(b) => self.viec.push(Viec::SuaTep(p.to_path_buf(), b)),
             Err(_) if !p.exists() => self.viec.push(Viec::TaoTep(p.to_path_buf())),
             Err(_) => {}
+        }
+    }
+
+    /// Trước khi gọi một việc tự ghi vào thư mục `d` (đệm `_he_thong/da_lam/`…): nhớ nội dung các file đang có. Sau việc đó gọi
+    /// [`SoGhi::sau_chup`] để nhớ file / thư mục mới.
+    pub fn chup_thu_muc(&mut self, d: &Path) -> Chup {
+        let tep: Vec<PathBuf> = fs::read_dir(d)
+            .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect())
+            .unwrap_or_default();
+        for p in &tep {
+            self.truoc_khi_ghi(p);
+        }
+        Chup {
+            thu_muc: d.to_path_buf(),
+            co: d.is_dir(),
+            tep: tep.into_iter().collect(),
+        }
+    }
+
+    /// Xem [`SoGhi::chup_thu_muc`].
+    pub fn sau_chup(&mut self, c: Chup) {
+        if !c.co && c.thu_muc.is_dir() {
+            self.viec.push(Viec::TaoThuMuc(c.thu_muc.clone()));
+        }
+        for e in fs::read_dir(&c.thu_muc)
+            .map(|r| r.flatten().collect::<Vec<_>>())
+            .unwrap_or_default()
+        {
+            let p = e.path();
+            if p.is_file() && !c.tep.contains(&p) && self.da_ghi.insert(p.clone()) {
+                self.viec.push(Viec::TaoTep(p));
+            }
         }
     }
 

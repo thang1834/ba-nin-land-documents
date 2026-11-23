@@ -197,7 +197,9 @@ impl Lenh {
             for v in &gt {
                 match &t.kieu {
                     Kieu::Chon(c) if !c.contains(&v.as_str()) => {
-                        return Err(loi(format!("invalid choice: {} (choose from {})", repr_chu(v), c.join(", "))));
+                        // Python 3.13 (máy chạy giao diện): các lựa chọn in bằng repr
+                        let chon: Vec<String> = c.iter().map(|x| repr_chu(x)).collect();
+                        return Err(loi(format!("invalid choice: {} (choose from {})", repr_chu(v), chon.join(", "))));
                     }
                     Kieu::SoNguyen if py::cat(v).parse::<i64>().is_err() => {
                         return Err(loi(format!("invalid int value: {}", repr_chu(v))));
@@ -329,7 +331,7 @@ mod test {
             ("--input", "argument --input: expected one argument"),
             ("--input|--a", "argument --input: expected one argument"),
             ("--dot", "argument --dot/--phien: expected at least one argument"),
-            ("--luong|x", "argument --luong: invalid choice: 'x' (choose from excel, ocr)"),
+            ("--luong|x", "argument --luong: invalid choice: 'x' (choose from 'excel', 'ocr')"),
             ("--so|1.5", "argument --so: invalid int value: '1.5'"),
             ("--a|--b", "argument --b: not allowed with argument --a"),
             ("--a=1", "argument --a: ignored explicit argument '1'"),
