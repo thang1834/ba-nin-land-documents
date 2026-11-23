@@ -1137,7 +1137,7 @@ Bản web / app Bá Nin 0.7.0 không có máy chủ giao diện 8501, nên trang
   - **Phần giả** (Google, trình duyệt in PDF, đọc thẻ CCCD, đọc mã bìa) và việc nền xong rồi mới gửi nốt trả lời: hợp đồng ở đầu `tests/may_chu_trung_tam/gia_lap.py`, máy chủ bản Rust làm đúng hợp đồng đó ở bản dựng để thử (không bao giờ bật ở máy chủ thật).
   - Nhãn **`chi_python(lý do)`**: test cần ruột tiến trình Python (monkeypatch, `app.state`, Drive giả trong bộ nhớ) — chỉ chạy ở chế độ trong tiến trình. Test không gọi máy chủ (hàm, lệnh, script, ràng buộc CSDL) tự nhận nhãn này. `-m "not chi_python"` là bộ phải xanh với bản Rust. Test không có nhãn mà không gọi tuyến nào thì chế độ HTTP thật báo lỗi.
   - Viết test mới: dựng dữ liệu bằng `phien` hay qua API, gọi bằng `may_khach` / `khach_moi`, thư mục máy chủ đọc / ghi dưới `goc_may_chu`, phần giả qua `gia_lap`, máy chủ khởi động lại bằng `khoi_dong_lai` — là chạy được cả hai chế độ.
-- **Cửa Rust trùng bản Python** (`tests/may_chu_trung_tam/test_cua_rust.py`, cần nhị phân `banin-may-chu` đã dựng: tìm ở `BANIN_MAY_CHU_RUST`, `CARGO_TARGET_DIR`, `rust/target`; không có thì bỏ qua): bật cả hai trên CSDL thử, gọi mọi tuyến đã chuyển bằng tám loại người gọi, so mã / header / JSON đúng kiểu (`tests/may_chu_trung_tam/so_cua.py`), so dòng CSDL sau khi xác thực. Chạy tay trên hai máy chủ đang chạy: `python -X utf8 tests/may_chu_trung_tam/so_cua.py --python http://127.0.0.1:8601 --rust http://127.0.0.1:8600 --phien <file chuỗi phiên>` (chỉ in tuyến và chỗ lệch).
+- **Cửa Rust trùng bản Python** (`tests/may_chu_trung_tam/test_cua_rust.py`, cần nhị phân `banin-may-chu` đã dựng: tìm ở `BANIN_MAY_CHU_RUST`, `CARGO_TARGET_DIR`, `rust/target`; không có thì bỏ qua): bật cả hai trên CSDL thử, gọi mọi tuyến đã chuyển bằng mười loại người gọi (có người không quyền địa bàn nào, người chỉ quyền xem, đơn / hồ sơ của người khác), so mã / header / JSON đúng kiểu và thứ tự khóa (`tests/may_chu_trung_tam/so_cua.py`), so dòng CSDL sau khi xác thực; thêm tham số lạ (số quá lớn, ngày lạ, chữ điều khiển, `%`, lặp, biên độ dài), chữ đặc biệt trong JSONB trùng từng byte, sổ 30.000 dòng với khách ngắt giữa chừng, tuyến quá 15 giây nhường Python. Chạy tay trên hai máy chủ đang chạy: `python -X utf8 tests/may_chu_trung_tam/so_cua.py --python http://127.0.0.1:8601 --rust http://127.0.0.1:8600 --phien <file chuỗi phiên>` (chỉ in tuyến và chỗ lệch).
 - Ba test nhiều yêu cầu cùng lúc (`test_ra_soat.py`, `test_so_sach.py`, `test_viec.py`) dùng `may_khach_that`: mỗi yêu cầu một kết nối, commit thật — để có hai giao dịch chạy cùng lúc (điều các test trong tiến trình dùng chung một kết nối không thử được); dữ liệu chúng tạo được xóa ở cuối test.
 - Fixture: `phien` (phiên ORM), `app_thu`, `may_khach` (TestClient hay `httpx.Client`). Đăng nhập dùng ID token giả (`gia:<email>` — `gia_lap.kiem_google`), không gọi Google; fixture `vao(email, vai, quyen={id địa bàn: 'xem'|'sua'})` tạo người và trả header đăng nhập.
 
@@ -1272,7 +1272,22 @@ Caddy ──▶ 127.0.0.1:8600 banin-may-chu ──┬─▶ PostgreSQL         
                                          └─▶ 127.0.0.1:8601 python -m trung_tam   phần còn lại
 ```
 
-**Tuyến đã chuyển (12, chỉ đọc):** `GET` `/api/v1/web/ban`, `/web/cau-hinh`, `/toi`, `/quan-tri/nguoi-dung`, `/quan-tri/thiet-bi`, `/nhat-ky` (không lọc giờ), `/dia-ban`, `/dia-ban/{id}/thon`, `/dia-ban/{id}/viec`, `/dia-ban/{id}/phien-ocr`, `/dia-ban/{id}/ban-giao/ho-so`, `/viec/{id}`.
+**Tuyến đã chuyển (43, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
+
+| Nhóm | Tuyến |
+|---|---|
+| Chung, người | `/web/ban`, `/web/cau-hinh`, `/toi`, `/quan-tri/nguoi-dung`, `/quan-tri/thiet-bi` |
+| Địa bàn | `/dia-ban`, `/dia-ban/{id}/thon`, `/dia-ban/{id}/phien-ocr`, `/quan-tri-dia-ban/tong-quan`, `/quan-tri-dia-ban/quy-doi-to`, `/dia-ban/{id}/quan-tri-ban-do/bo` |
+| Việc, máy thợ | `/dia-ban/{id}/viec`, `/viec/{id}`, `/viec/{id}/nhat-ky-truc-tiep`, `/quan-tri/may-tho`, `/may-tho/doi-ten`, `/may-tho/cua-toi`, `/dia-ban/{id}/ho-so-quet`, `/dia-ban/{id}/tep` |
+| Nhật ký, lịch sử | `/nhat-ky` (không lọc giờ), `/nhat-ky/loc`, `/nhat-ky/{id}/chi-tiet`, `/phien-ocr/{id}/lich-su`, `/phien-ocr/{id}/o-da-sua`, `/phien-ocr/{id}/dong-da-xoa`, `/dia-ban/{id}/lich-su` |
+| Sổ sách, báo cáo | `/dia-ban/{id}/da-lam`, `/dia-ban/{id}/ban-giao`, `/dia-ban/{id}/ban-giao/ho-so`, `/phien-ocr/{id}/bao-cao` |
+| Sổ theo dõi | `/dia-ban/{id}/so-theo-doi`, `/so-theo-doi/{id}/ho-so` |
+| Tiếp nhận | `/dia-ban/{id}/tiep-nhan`, `/dia-ban/{id}/tiep-nhan/tim`, `/dia-ban/{id}/tiep-nhan/bo-sung`, `/tiep-nhan/{id}`, `/tiep-nhan/{id}/nguon-gt` |
+| Nhập đơn | `/dia-ban/{id}/don`, `/dia-ban/{id}/don/tim`, `/dia-ban/{id}/don/chua-ky`, `/don/{id}`, `/dia-ban/{id}/don-mo`, `/don-mo/{id}` |
+
+Trạng thái lạ (ngày không viết `yyyy-mm-dd`, ô lọc lạ, JSON không đúng khuôn…) thì nhường Python như trước.
+
+**GET chưa chuyển:** cần quy tắc `ui/core` chưa có ở `crates/loi` — rà soát (`/phien-ocr/{id}/ra-soat`, `/so-nen`, `/ban-giao`, `/chia-gop`, trang ảnh), `/dia-ban/{id}/bao-cao-gom`, tiến độ, bản đồ, `ocr/tinh-trang`, `cau-hinh-app`, `nhap-don/*`, hỏi đáp, `quan-tri-dia-ban/to`, `thon-moi-xa`, `quan-tri-ban-do/bo/file`; trả tệp / ảnh / PDF / ZIP hay ghi nhật ký tải; xlsx (`nhat-ky/xuat`, báo cáo ngày, `buoc-1/ngu-canh`); gọi Drive (`chia-se`); trạng thái trong tiến trình (tripod, ai đang làm, vé tải); `/nhap/…` (chỉ `day_len` gọi); luồng sự kiện.
 
 **Đo 23/11/2026, máy dev (Windows, CSDL thử, dữ liệu giả, `examples/do_tai.rs`)** — mili giây, p50 / p95:
 
