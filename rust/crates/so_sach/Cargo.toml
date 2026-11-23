@@ -1,0 +1,18 @@
+[package]
+name = "so_sach"
+description = "Sổ sách xlsx của các bước: bảng rà soát, sổ bàn giao, nhật ký quy chủ, chia bảng rà soát (bản Rust của review.py, ban_giao.py, quy_chu.py, chia_gop_ra_soat.py)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cau_hinh = { path = "../cau_hinh" }
+chrono.workspace = true
+loi = { path = "../loi" }
+regex.workspace = true
+xlsx = { path = "../xlsx" }
+zip.workspace = true
