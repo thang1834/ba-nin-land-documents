@@ -19,7 +19,7 @@ apt-get install -y -q postgresql python3-venv libreoffice-calc-nogui caddy
 # Dịch vụ chạy bằng người dùng riêng, không đăng nhập được; thư mục nhà giữ kho tệp
 id banin >/dev/null 2>&1 || useradd --system --home-dir /var/lib/banin --create-home --shell /usr/sbin/nologin banin
 install -d -o banin -g banin -m 700 /var/lib/banin /var/lib/banin/kho_tep /var/lib/banin/ban_app /var/lib/banin/goi_ma
-install -d -m 755 /opt/banin
+install -d -m 755 /opt/banin /opt/banin/rust
 
 # CSDL: role trùng tên người dùng hệ thống → vào qua socket của máy (peer), không có mật khẩu nào để lộ; PostgreSQL chỉ nghe 127.0.0.1
 co() { runuser -u postgres -- psql -tAc "$1" | grep -q 1; }
@@ -76,4 +76,8 @@ ${DIA_CHI_CADDY} {
 EOF
 systemctl enable -q caddy
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
+# Cửa Rust đang bật (banin-van-hanh rust bat cua): Caddyfile vừa ghi lại trỏ thẳng Python — trỏ lại vào cửa
+if systemctl is-enabled -q banin-cua 2>/dev/null && command -v banin-van-hanh >/dev/null; then
+    banin-van-hanh rust bat cua || echo 'cai_dat: CẢNH BÁO — chưa trỏ lại Caddy vào cửa Rust (Caddy đang gửi thẳng Python)'
+fi
 echo "cai_dat: xong (${DIA_CHI_CADDY})"
