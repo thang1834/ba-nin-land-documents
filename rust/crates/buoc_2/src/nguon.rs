@@ -39,7 +39,12 @@ fn cot_khoa(df: &mut Khung) -> Kq<()> {
         return Err(Loi::KhongChac("Mã tờ-thửa là cột ngày có ô trống"));
     }
     if let Some(c) = df.cot_mut(KHOA) {
-        c.gt = c.gt.iter().map(|v| O::Chu(khung::chu_khoa(v))).collect();
+        c.gt = if c.kieu == Kieu::Ngay {
+            // cột datetime64: astype(str) định dạng chung cả cột (toàn nửa đêm → chỉ ngày), không phải str() từng ô
+            khung::chu_cot_ngay(&c.gt)?.into_iter().map(O::Chu).collect()
+        } else {
+            c.gt.iter().map(|v| O::Chu(khung::chu_khoa(v))).collect()
+        };
         c.kieu = Kieu::Doi;
     }
     Ok(())

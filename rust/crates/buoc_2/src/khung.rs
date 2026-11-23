@@ -666,6 +666,44 @@ fn suy_kieu(gt: Vec<O>) -> Kq<(Kieu, Vec<O>)> {
     Ok((Kieu::Doi, gt))
 }
 
+/// `Series.astype(str)` của cột datetime64 không có NaT: định dạng chung cả cột — mọi ô nửa đêm → "YYYY-MM-DD"; còn lại
+/// "YYYY-MM-DD HH:MM:SS" kèm phần lẻ giây theo độ phân giải cần cho cả cột (3 chữ số nếu chỉ có mili giây, 6 nếu có micro giây).
+pub fn chu_cot_ngay(gt: &[O]) -> Kq<Vec<String>> {
+    let mut phan = Vec::with_capacity(gt.len());
+    for v in gt {
+        let O::Ngay(s) = v else {
+            return khong_chac("cột ngày có ô khác ngày");
+        };
+        let (ngay, gio) = s.split_once('T').unwrap_or((s.as_str(), "00:00:00"));
+        let (gio, le) = gio.split_once('.').unwrap_or((gio, ""));
+        if ngay.len() != 10 || gio.len() != 8 || !(le.is_empty() || le.len() == 6) || ngay.starts_with('0') {
+            return khong_chac("ngày giờ ngoài dạng YYYY-MM-DDTHH:MM:SS[.ffffff], năm trước 1000");
+        }
+        phan.push((ngay, gio, le));
+    }
+    if phan.iter().all(|(_, g, l)| *g == "00:00:00" && l.trim_matches('0').is_empty()) {
+        return Ok(phan.iter().map(|(n, _, _)| (*n).to_string()).collect());
+    }
+    let so_le = if phan.iter().any(|(_, _, l)| l.get(3..).is_some_and(|x| x != "000")) {
+        6
+    } else if phan.iter().any(|(_, _, l)| l.get(..3).is_some_and(|x| x != "000")) {
+        3
+    } else {
+        0
+    };
+    Ok(phan
+        .iter()
+        .map(|(n, g, l)| {
+            if so_le == 0 {
+                format!("{n} {g}")
+            } else {
+                let l = format!("{l:0<6}");
+                format!("{n} {g}.{}", l.get(..so_le).unwrap_or_default())
+            }
+        })
+        .collect())
+}
+
 /// `Series.fillna('').astype(str).str.strip()` (cột khóa).
 pub fn chu_khoa(v: &O) -> String {
     if v.la_na() {

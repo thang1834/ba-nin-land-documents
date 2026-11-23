@@ -486,6 +486,24 @@ pub fn goi(ten: &str, t: &[Value]) -> Kq<Value> {
             });
             ket(r, in_ra)
         }
+        "danh_dau_dong_chuoi" => {
+            // như máy chủ (trung_tam/so_nen.py): nhiều lượt danh_dau (GCN/GT rồi đơn ĐKĐĐ) trên cùng một SoDong
+            let mut so = SoDong::new(&theo_tab_tu(tham(t, 0))?);
+            let mut cac = Vec::new();
+            for x in ds(tham(t, 1))? {
+                let ts = tham_so_tu(x)?;
+                match danh_dau(&mut so, &ts) {
+                    Ok((kq, sua)) => cac.push(json!({"kq": kq_ra(&kq), "sua": sua})),
+                    Err(e @ (Loi::KeyError(_) | Loi::CauTrucCu(_))) => return Ok(json!({"loi": e.cau_py(), "luot": cac})),
+                    Err(e) => return Err(e),
+                }
+            }
+            let mut v = dong_doi_ra(&so);
+            if let Some(m) = v.as_object_mut() {
+                m.insert("luot".into(), Value::Array(cac));
+            }
+            Ok(v)
+        }
         "danh_dau_bang" => {
             let sheet = so_nap_tu(tham(t, 0))?;
             let ts = tham_so_tu(tham(t, 2))?;
