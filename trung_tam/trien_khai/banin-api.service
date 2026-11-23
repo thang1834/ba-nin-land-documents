@@ -12,6 +12,8 @@ User=banin
 Group=banin
 WorkingDirectory=/opt/banin/app
 EnvironmentFile=/etc/banin/trung_tam.env
+# Phần Rust (đường dẫn trỏ /opt/banin/rust/hien_tai, công tắc) — banin-van-hanh rust ghi; đọc sau nên dòng ở đây thắng
+EnvironmentFile=-/etc/banin/rust.env
 Environment=PYTHONUTF8=1 HOME=/var/lib/banin
 # Giờ Việt Nam cho mọi thứ mã tính theo giờ máy (tên báo cáo Bước 5 có ngày giờ, ngày ghi sổ) — máy chủ đặt giờ UTC
 Environment=TZ=Asia/Ho_Chi_Minh

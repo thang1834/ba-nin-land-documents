@@ -1,0 +1,29 @@
+# Máy chủ trung tâm Bá Nin — cửa Rust banin-may-chu (docs/may-chu-trung-tam.md mục 10, docs/quan-tri-may-chu.md mục 7).
+# cap_nhat.sh chép file này vào /etc/systemd/system/ nhưng KHÔNG bật: chỉ `sudo banin-van-hanh rust bat cua` bật (rồi mới trỏ Caddy vào
+# cổng 8602), `… rust tat cua` trả Caddy về Python 8600 rồi dừng. banin-api vẫn nghe 8600; cửa chuyển tiếp mọi tuyến chưa chuyển sang đó.
+[Unit]
+Description=Ba Nin - cua Rust truoc may chu trung tam (banin-may-chu)
+After=network-online.target postgresql.service banin-api.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=banin
+Group=banin
+WorkingDirectory=/opt/banin/app
+EnvironmentFile=/etc/banin/trung_tam.env
+Environment=HOME=/var/lib/banin TZ=Asia/Ho_Chi_Minh
+# Công tắc từng tuyến (banin-van-hanh rust bat cua tạo với dòng "so *": Python trả lời, Rust chạy kèm rồi ghi chỗ lệch); không đọc được
+# file thì mọi tuyến về Python
+Environment=BANIN_CUA_TUYEN=/etc/banin/cua_tuyen.txt
+ExecStart=/opt/banin/rust/hien_tai/banin-may-chu --dia-chi 127.0.0.1 --cong 8602 --python http://127.0.0.1:8600
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
