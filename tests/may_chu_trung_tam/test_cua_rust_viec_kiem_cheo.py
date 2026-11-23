@@ -677,3 +677,188 @@ def test_nhieu_nguoi_nghe_thu_tu_va_mot_lan_sau_ghi_rust(may):
             dia_ban = {d['dia_ban_id'] for d in dl}
             assert len(dl) == {'admin': 12, 'nv': 6, 'nv_khac': 6}[a], (a, len(dl))
             assert dia_ban == {'admin': {db0, db1}, 'nv': {db0}, 'nv_khac': {db1}}[a]
+
+
+# ------------------------------------------------------------------------------------------------------------ kiểm chéo lượt 2
+def _goi(m, ben, chuoi, duong, than, khoa=None):
+    h = {**so_cua.CUNG_HOST, 'Authorization': f'Bearer {chuoi}'}
+    if khoa is not None:
+        h['Idempotency-Key'] = khoa
+    goc = m.cua.goc if ben == 'rs' else m.py_goc
+    return httpx.post(f'{goc}{duong}', headers=h, json=than, timeout=60)
+
+
+def _cung_luc(viec):
+    """Chạy các hàm cùng lúc (rào) → kết quả theo thứ tự."""
+    rao, kq = threading.Barrier(len(viec)), [None] * len(viec)
+
+    def chay(i, f):
+        rao.wait()
+        kq[i] = f()
+    ds = [threading.Thread(target=chay, args=(i, f)) for i, f in enumerate(viec)]
+    for t in ds:
+        t.start()
+    for t in ds:
+        t.join(60)
+    return kq
+
+
+def test_huy_va_bao_xong_cung_luc_dung_mot_ben_thang(may):
+    """Người hủy và máy thợ báo xong cùng lúc (xen Python / cửa): đúng một bên 200, bên kia 409 đúng mã (mat_viec / viec_da_ket_thuc);
+    trạng thái cuối khớp bên thắng, đúng hai sự kiện của việc (nhận + bên thắng), nhật ký đúng `nhan` rồi bên thắng."""
+    c = _gieo(may)
+    db0 = c['db'][0]
+    for vong in range(8):
+        j = _viec_sql(may, db0, f'dua_huy_{vong}')
+        ben_tho, ben_nguoi = ('rs', 'py') if vong % 2 else ('py', 'rs')
+        if vong % 4 >= 2:
+            ben_nguoi = ben_tho
+        v = _goi(may, 'rs', c['chuoi']['tho_a'], '/api/v1/viec/nhan', {'loai': [f'dua_huy_{vong}']}).json()['viec']
+        assert v['id'] == j
+        xong, huy = _cung_luc([
+            lambda: _goi(may, ben_tho, c['chuoi']['tho_a'], f'/api/v1/viec/{j}/xong', {'lan_nhan': 1, 'ket_qua': {'v': vong}}),
+            lambda: _goi(may, ben_nguoi, c['chuoi']['nv'], f'/api/v1/viec/{j}/huy', None)])
+        assert sorted([xong.status_code, huy.status_code]) == [200, 409], (vong, xong.text[:200], huy.text[:200])
+        thang = 'xong' if xong.status_code == 200 else 'huy'
+        thua = huy if thang == 'xong' else xong
+        assert thua.json()['ma'] == ('viec_da_ket_thuc' if thang == 'xong' else 'mat_viec')
+        assert thua.json()['hien_tai']['trang_thai'] == thang
+        assert _dem(may, 'SELECT trang_thai FROM viec WHERE id = :i', i=j) == thang
+        assert _dem(may, "SELECT count(*) FROM su_kien WHERE doi_tuong = 'viec' AND doi_tuong_id = :i", i=str(j)) == 2
+        assert _dem(may, "SELECT string_agg(hanh_dong, ',' ORDER BY id) FROM nhat_ky WHERE doi_tuong = 'viec' AND doi_tuong_id = :i",
+                    i=str(j)) == f'nhan,{thang}'
+
+
+def test_gia_han_va_may_khac_nhan_lai_viec_qua_han_cung_luc(may):
+    """Việc vừa quá hạn thuê: máy cũ gia hạn đúng lúc máy khác xin việc (xen Python / cửa). Hai kết cục hợp lệ — máy cũ giữ (gia hạn 200,
+    máy kia không được gì) hay máy kia lấy (lần nhận 2, máy cũ 409 mat_viec); không bao giờ cả hai cùng giữ."""
+    c = _gieo(may)
+    db0 = c['db'][0]
+    for vong in range(10):
+        loai = f'qua_han_{vong}'
+        j = _viec_sql(may, db0, loai, trang_thai="'dang_lam'", so_lan_nhan='1', han_thue="now() - interval '1 second'",
+                      thiet_bi_nhan_id=str(c['tb']['tho_a']))
+        b_a, b_b = ('rs', 'py') if vong % 2 else ('py', 'rs')
+        if vong % 4 >= 2:
+            b_b = b_a
+        gh, nh = _cung_luc([
+            lambda: _goi(may, b_a, c['chuoi']['tho_a'], f'/api/v1/viec/{j}/gia-han', {'lan_nhan': 1, 'tien_do': 5}),
+            lambda: _goi(may, b_b, c['chuoi']['tho_b'], '/api/v1/viec/nhan', {'loai': [loai]})])
+        assert nh.status_code == 200, nh.text
+        v = nh.json()['viec']
+        tb, lan = _sql(may, 'SELECT thiet_bi_nhan_id, so_lan_nhan FROM viec WHERE id = :i', i=j).one()
+        if gh.status_code == 200:
+            assert v is None and (tb, lan) == (c['tb']['tho_a'], 1) and gh.json()['tien_do'] == 5, (vong, nh.text)
+        else:
+            assert gh.status_code == 409 and gh.json()['ma'] == 'mat_viec', gh.text
+            assert v['id'] == j and (tb, lan) == (c['tb']['tho_b'], 2), (vong, v)
+
+
+@pytest.mark.parametrize('ben', ['py', 'rs', 'xen'])
+def test_xong_cung_khoa_gui_cung_luc(may, ben):
+    """Máy thợ mất mạng gửi lại báo xong cùng Idempotency-Key, hai lần cùng lúc: cả hai 200 cùng thân từng byte (lần sau nhận phản hồi đã
+    lưu, không 409 mat_viec), một nhật ký `xong`, một sự kiện xong."""
+    c = _gieo(may)
+    db0 = c['db'][0]
+    for vong in range(4):
+        j = _viec_sql(may, db0, f'lap_{ben}_{vong}')
+        v = _goi(may, 'py', c['chuoi']['tho_a'], '/api/v1/viec/nhan', {'loai': [f'lap_{ben}_{vong}']}).json()['viec']
+        assert v['id'] == j
+        b1, b2 = {'py': ('py', 'py'), 'rs': ('rs', 'rs'), 'xen': ('py', 'rs') if vong % 2 else ('rs', 'py')}[ben]
+        than = {'lan_nhan': 1, 'ket_qua': {'so': 1.5, 'chu': 'Thôn Ấ', 'ds': [None, True]}}
+        k = f'kc2-xong-{ben}-{vong}'
+        r1, r2 = _cung_luc([lambda: _goi(may, b1, c['chuoi']['tho_a'], f'/api/v1/viec/{j}/xong', than, k),
+                            lambda: _goi(may, b2, c['chuoi']['tho_a'], f'/api/v1/viec/{j}/xong', than, k)])
+        assert r1.status_code == r2.status_code == 200, (r1.text[:200], r2.text[:200])
+        assert r1.json() == r2.json()
+        # phản hồi phát lại (cả bản Python) viết theo thứ tự khóa của JSONB, khác lần đầu; hai bản phát lại trùng từng byte
+        r3 = _goi(may, 'py', c['chuoi']['tho_a'], f'/api/v1/viec/{j}/xong', than, k)
+        r4 = _goi(may, 'rs', c['chuoi']['tho_a'], f'/api/v1/viec/{j}/xong', than, k)
+        assert r3.status_code == r4.status_code == 200 and r4.headers['x-banin-cua'] == 'rust'
+        assert r3.content == r4.content and r3.content in (r1.content, r2.content) and r1.content != r2.content
+        assert _dem(may, "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'viec' AND doi_tuong_id = :i AND hanh_dong = 'xong'", i=str(j)) == 1
+        assert _dem(may, "SELECT count(*) FROM su_kien WHERE doi_tuong = 'viec' AND doi_tuong_id = :i", i=str(j)) == 2
+
+
+def test_nhat_ky_gui_lai_cung_luc_khong_trung_dong(may):
+    """Máy thợ gửi lại cùng một lô nhật ký nhiều lần cùng lúc (xen Python / cửa): khóa dòng việc giữ cho đuôi nhật ký không trùng — cuối
+    cùng đúng `tong` và các dòng của lô, như gửi một lần."""
+    c = _gieo(may)
+    db0 = c['db'][0]
+    j = _viec_sql(may, db0, 'nk_lap')
+    assert _goi(may, 'rs', c['chuoi']['tho_a'], '/api/v1/viec/nhan', {'loai': ['nk_lap']}).json()['viec']['id'] == j
+    NK = f'/api/v1/tho/viec/{j}/nhat-ky'
+    for dot in range(3):
+        than = {'lan_nhan': 1, 'dau': 1 + 40 * dot, 'dong': [f'đợt {dot} dòng {i} — é́' for i in range(40)]}
+        kq = _cung_luc([lambda b=b: _goi(may, b, c['chuoi']['tho_a'], NK, than) for b in ('py', 'rs') * 4])
+        assert all(r.status_code == 200 for r in kq), [r.text[:200] for r in kq]
+    nk = _dem(may, 'SELECT nhat_ky_truc_tiep FROM viec WHERE id = :i', i=j)
+    assert nk['tong'] == 120 and nk['dong'] == [f'đợt {d} dòng {i} — é́' for d in range(3) for i in range(40)]
+
+
+def test_khoa_tho_cap_qua_cua_dung_duoc_o_hai_ban(may):
+    """Khóa máy thợ cấp qua cửa (POST /quan-tri/may-tho): chuỗi dạng token_urlsafe(32), CSDL chỉ giữ sha256; khóa dùng được ngay để nhận
+    việc / gia hạn ở cả hai bản, mọi ghi của nó mang nguồn `ocr`; khóa đó gọi tuyến không phải của máy thợ thì 403 như Python."""
+    c = _gieo(may)
+    db0 = c['db'][0]
+    r = may.rs.post('/api/v1/quan-tri/may-tho', headers=c['h']['admin'], json={'ten': 'Máy thợ kiểm chéo'})
+    assert r.status_code == 200 and r.headers['x-banin-cua'] == 'rust', r.text
+    khoa, tb = r.json()['khoa'], r.json()['thiet_bi']
+    assert len(khoa) == 43 and all(ch.isalnum() or ch in '-_' for ch in khoa)
+    assert tb['loai'] == 'tho' and tb['ten'] == 'Máy thợ kiểm chéo'
+    assert khoa not in json.dumps(_dem(may, 'SELECT json_agg(p) FROM phien_dang_nhap p WHERE thiet_bi_id = :t', t=tb['id']))
+    j = _viec_sql(may, db0, 'khoa_moi')
+    v = _goi(may, 'py', khoa, '/api/v1/viec/nhan', {'loai': ['khoa_moi']}).json()['viec']
+    assert v['id'] == j and v['thiet_bi_nhan_id'] == tb['id']
+    r = _goi(may, 'rs', khoa, f'/api/v1/viec/{j}/xong', {'lan_nhan': 1})
+    assert r.status_code == 200 and r.headers['x-banin-cua'] == 'rust'
+    assert _dem(may, "SELECT string_agg(nguon, ',' ORDER BY id) FROM nhat_ky WHERE doi_tuong = 'viec' AND doi_tuong_id = :i",
+                i=str(j)) == 'ocr,ocr'
+    assert _dem(may, "SELECT count(*) FROM nhat_ky WHERE hanh_dong = 'cap_khoa_tho' AND doi_tuong_id = :t AND nguon = 'tay'",
+                t=str(tb['id'])) == 1
+    for ben in ('py', 'rs'):
+        r = _goi(may, ben, khoa, f'/api/v1/dia-ban/{db0}/viec', {'loai': 'x'})
+        assert r.status_code == 403 and r.json()['ma'] == 'khong_du_quyen', (ben, r.text)
+
+
+def test_luong_dong_mo_lien_tuc_khong_ro_ket_noi_csdl(may):
+    """Mở / đóng luồng qua cửa liên tục trong lúc sự kiện tới (đóng thường, RST, `mot_lan`, đóng ngay sau khi gửi yêu cầu — lúc cửa còn
+    đang kiểm phiên): sau đó không kết nối nào của cửa còn đứng trong giao dịch hay đang chạy câu hỏi, tác vụ canh thôi hỏi."""
+    c = _gieo(may)
+    db0 = c['db'][0]
+    dung = threading.Event()
+
+    def ban():
+        with Session(may.engine) as p:
+            while not dung.wait(0.05):
+                dong_bo.phat(p, 'them', 'thu', 'ro', db0, {'a': 'x' * 2000})
+                p.commit()
+    t = threading.Thread(target=ban)
+    t.start()
+    try:
+        for vong in range(60):
+            kieu = vong % 4
+            if kieu == 2:
+                r = may.rs.get(f'{SK}?tu=0&mot_lan=1', headers=c['h']['admin'])
+                assert r.status_code == 200 and r.headers['x-banin-cua'] == 'rust'
+                continue
+            s = _mo(may.cua.goc, c['chuoi'][('admin', 'nv', 'nv_web')[vong % 3]])
+            if kieu == 0:
+                _doc_toi(s, b'\r\n\r\n')
+                _doc(s, 0.2)
+            if kieu in (1, 3):
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, b'\x01\x00\x00\x00\x00\x00\x00\x00')
+            s.close()
+    finally:
+        dung.set()
+        t.join(10)
+    het = time.monotonic() + 8
+    while True:
+        dang = _dem(may, "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'banin-may-chu' AND datname = current_database() "
+                         "AND (state <> 'idle' OR xact_start IS NOT NULL)")
+        if not dang and not _canh_con_hoi(may):
+            break
+        assert time.monotonic() < het, f'{dang} kết nối của cửa chưa về nghỉ'
+        time.sleep(0.5)
+    r = may.rs.get(f'{SK}?mot_lan=1', headers=c['h']['nv'])
+    assert r.status_code == 200 and r.headers['x-banin-cua'] == 'rust' and r.content == b''
