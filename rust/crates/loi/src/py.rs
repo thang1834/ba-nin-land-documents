@@ -301,10 +301,16 @@ pub fn repr_ds<S: AsRef<str>>(ds: &[S]) -> String {
     format!("[{}]", ds.iter().map(|s| repr_chu(s.as_ref())).collect::<Vec<_>>().join(", "))
 }
 
-/// `float(s)`; None = ValueError. Nhận như Python: khoảng trắng hai đầu, "1_000", "inf", "nan", chữ số mọi bộ.
+/// Khoảng trắng hai đầu mà `float()` / `int()` bỏ: khác `str.strip()` ở chỗ KHÔNG bỏ \x1c–\x1f (Python chỉ đổi khoảng trắng ngoài
+/// ASCII thành dấu cách rồi bỏ khoảng trắng ASCII ' \t\n\v\f\r': `float('\x1c4')` là ValueError dù `'\x1c4'.strip()` ra '4').
+pub fn cat_so(s: &str) -> &str {
+    s.trim_matches(char::is_whitespace)
+}
+
+/// `float(s)`; None = ValueError. Nhận như Python: khoảng trắng hai đầu (`cat_so`), "1_000", "inf", "nan", chữ số mọi bộ.
 pub fn float(s: &str) -> Option<f64> {
     let mut t = String::with_capacity(s.len());
-    for c in cat(s).chars() {
+    for c in cat_so(s).chars() {
         match gia_tri_so(c) {
             Some(d) => t.push(char::from_digit(d, 10)?),
             None if c.is_ascii() => t.push(c),

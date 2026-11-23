@@ -1,0 +1,15 @@
+[package]
+name = "bao_cao_ngay"
+description = "Phần tính của báo cáo công việc hằng ngày (scripts/bao_cao_ngay.py): số liệu theo thôn, nội dung từng sheet thành danh sách sửa ô"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+loi = { path = "../loi" }
+regex.workspace = true
+serde_json.workspace = true
