@@ -277,35 +277,13 @@ pub(crate) fn int_py(v: &V) -> Kq<Option<i64>> {
     })
 }
 
-pub(crate) fn lay_v<'a>(v: &'a V, k: &str) -> Option<&'a V> {
-    match v {
-        V::Tu(t) => t.0.iter().find(|(x, _)| x == k).map(|(_, y)| y),
-        _ => None,
-    }
-}
-
-/// `bool(v)`
-pub(crate) fn v_dung(v: &V) -> bool {
-    match v {
-        V::Rong => false,
-        V::Dung(b) => *b,
-        V::So(n) => *n != 0,
-        V::Thuc(f) => *f != 0.0,
-        V::Chu(s) => !s.is_empty(),
-        V::Ds(x) | V::Bo(x) => !x.is_empty(),
-        V::Tu(t) => !t.0.is_empty(),
-        V::Ngay(_) => true,
-        V::Chung(x) => v_dung(x),
-    }
-}
-
 /// `(bang or {}).get(k) or []` khi là danh sách; bảng không phải dict / mục không phải danh sách → nhường
 pub(crate) fn ds_cua<'a>(bang: Option<&'a V>, k: &str) -> Kq<&'a [V]> {
-    let bang = bang.filter(|b| v_dung(b));
+    let bang = bang.filter(|b| b.co());
     if bang.is_some_and(|b| !matches!(b, V::Tu(_))) {
         return Err(Loi::KhongChac("bảng quy đổi không phải dict"));
     }
-    match bang.and_then(|b| lay_v(b, k)).filter(|x| v_dung(x)) {
+    match bang.and_then(|b| b.lay(k)).filter(|x| x.co()) {
         None => Ok(&[]),
         Some(V::Ds(x)) => Ok(x),
         Some(_) => Err(Loi::KhongChac("mục của bảng quy đổi không phải danh sách")),
@@ -316,11 +294,11 @@ pub(crate) fn ds_cua<'a>(bang: Option<&'a V>, k: &str) -> Kq<&'a [V]> {
 pub fn khoang_quy_doi(bang: Option<&V>) -> Kq<Vec<(i64, i64, i64)>> {
     let mut ra = Vec::new();
     for m in ds_cua(bang, "mac_dinh")?.iter().chain(ds_cua(bang, "xa_cu")?) {
-        let lay_int = |k: &str| -> Kq<Option<i64>> { lay_v(m, k).map_or(Ok(None), int_py) };
+        let lay_int = |k: &str| -> Kq<Option<i64>> { m.lay(k).map_or(Ok(None), int_py) };
         let (Some(tu), Some(den)) = (lay_int("to_tu")?, lay_int("to_den")?) else {
             continue;
         };
-        let cong = match lay_v(m, "cong").filter(|c| v_dung(c)) {
+        let cong = match m.lay("cong").filter(|c| c.co()) {
             None => Some(0),
             Some(c) => int_py(c)?,
         };

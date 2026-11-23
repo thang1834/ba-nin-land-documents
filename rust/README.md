@@ -134,6 +134,8 @@ cargo build --release -p bao_cao_ngay --example goi
 python -X utf8 rust/crates/bao_cao_ngay/ca/so_ngau_nhien.py --hat 1 --so-hat 10
 ```
 
+`tests/test_bao_cao_ngay_rust.py` chạy lại bản Python trên đầu vào của `ca/ham.json` (script đổi mà quên sinh lại ca thì hỏng) và so ngẫu nhiên một hạt khi đã dựng ví dụ `goi`.
+
 ## Sổ sách xlsx: `crates/so_sach`
 
 Trên `crates/xlsx`, cùng kết quả từng ô và cùng câu lỗi với bản Python (bảng hỏng → SystemExit, ID không có → KeyError, file đang mở trong Excel → PermissionError, bảng đổi giữa chừng → BangDaDoi). Khóa trong tiến trình (`_KHOA_GHI`, `_KHOA_NK`, `_KHOA_FILE`), kiểm giờ sửa của trang Rà soát và luồng ghi nền quy chủ vẫn ở bản Python; bản Rust làm phần thân bên trong khóa.

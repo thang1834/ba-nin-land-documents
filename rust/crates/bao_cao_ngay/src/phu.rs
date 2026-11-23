@@ -4,14 +4,14 @@
 use loi::chu::chuan_tdp;
 use loi::gia::V;
 use loi::ngay::Ngay;
-use loi::quy_doi::Muc;
 use loi::thon::{Nhom, ThonCu, xa_cu_cua_thon_cu};
 use loi::to::chuoi_day_to;
+use loi::ui_core::tien_do::muc_xa_cu;
 use loi::{Kq, Loi, py};
 
 use crate::bang::{GiaTri, So, Sua, Vung};
 use crate::mau::{Dang, o, trang_in};
-use crate::so_lieu::{ThongKe, ds_cua, lay_v, v_dung};
+use crate::so_lieu::{ThongKe, ds_cua};
 use crate::{
     CAU_LY_DO_CHUA_KHOP, CHUA_KHAI, CauKhai, DONG_COT_PHU, LY_DO_CHUA_KHOP, MAU_DAU_BANG, SHEET_LUU_Y, SHEET_QUY_DOI, SHEET_THON_CU,
     TIEU_DE_NGOAI,
@@ -83,24 +83,6 @@ fn nguyen(v: Option<&V>) -> Kq<i64> {
     }
 }
 
-/// Các mục 'xa_cu' của bảng quy đổi tờ (tờ từ, tờ đến, cộng là số nguyên; mục sai → nhường)
-fn muc_xa_cu(quy_doi: Option<&V>) -> Kq<Vec<Muc>> {
-    let mut ra = Vec::new();
-    for m in ds_cua(quy_doi, "xa_cu")? {
-        let ten = match lay_v(m, "ten") {
-            Some(V::Chu(s)) => s.clone(),
-            _ => return Err(Loi::KhongChac("mục xã cũ không có tên")),
-        };
-        ra.push(Muc {
-            ten,
-            to_tu: nguyen(lay_v(m, "to_tu"))?,
-            to_den: nguyen(lay_v(m, "to_den"))?,
-            cong: nguyen(lay_v(m, "cong"))?,
-        });
-    }
-    Ok(ra)
-}
-
 /// {k: v} theo `chuan_tdp(k)`: khóa trùng thì giá trị sau thắng (dict comprehension)
 fn tra<'a, T>(ds: &'a [(String, T)], khoa: &str) -> Option<&'a T> {
     ds.iter().rev().find(|(k, _)| chuan_tdp(k) == khoa).map(|(_, v)| v)
@@ -108,7 +90,7 @@ fn tra<'a, T>(ds: &'a [(String, T)], khoa: &str) -> Option<&'a T> {
 
 /// `nhom_thon_cu(thon, to_thon, thon_cu, quy_doi)`: dòng của sheet TỜ BẢN ĐỒ THÔN CŨ
 pub fn nhom_thon_cu<S: AsRef<str>>(thon: &[S], to_thon: &Nhom, thon_cu: &ThonCu, quy_doi: Option<&V>) -> Kq<Vec<Vec<Vec<String>>>> {
-    let xa_cu = muc_xa_cu(quy_doi)?;
+    let xa_cu = muc_xa_cu(quy_doi.unwrap_or(&V::Rong))?;
     let mac_dinh: Nhom = vec![(CHUA_KHAI.to_string(), Vec::new())];
     let mut ra = Vec::new();
     for t in thon.iter().map(AsRef::as_ref) {
@@ -174,16 +156,16 @@ pub fn nhom_quy_doi(quy_doi: Option<&V>) -> Kq<NhomDong> {
         }
     } else {
         for x in xa_cu {
-            let ten = lay_v(x, "ten").filter(|t| v_dung(t)).map_or(Ok(GiaTri::from("")), o_v)?;
+            let ten = x.lay("ten").filter(|t| t.co()).map_or(Ok(GiaTri::from("")), o_v)?;
             muc.push((ten, x));
         }
     }
     let mut ra = NhomDong::new();
     for (ten, x) in muc {
-        let (tu, den) = (nguyen(lay_v(x, "to_tu"))?, nguyen(lay_v(x, "to_den"))?);
-        let cong_v = lay_v(x, "cong").ok_or(Loi::KhongChac("mục của bảng quy đổi thiếu cộng"))?;
+        let (tu, den) = (nguyen(x.lay("to_tu"))?, nguyen(x.lay("to_den"))?);
+        let cong_v = x.lay("cong").ok_or(Loi::KhongChac("mục của bảng quy đổi thiếu cộng"))?;
         let cong = nguyen(Some(cong_v))?;
-        let doi: Vec<String> = match lay_v(x, "to_doi_thua").filter(|v| v_dung(v)) {
+        let doi: Vec<String> = match x.lay("to_doi_thua").filter(|v| v.co()) {
             None => Vec::new(),
             Some(V::Ds(d)) => d.iter().map(chu_v).collect::<Kq<_>>()?,
             Some(_) => return Err(Loi::KhongChac("to_doi_thua không phải danh sách")),
@@ -391,8 +373,8 @@ pub fn dung_sheet_dia_ban<S: AsRef<str>>(so: &mut So, thon: &[S], to_thon: &Nhom
         &nhom,
         2,
     )?;
-    let quy_doi_dung = quy_doi.filter(|q| v_dung(q));
-    let thon_xa = match quy_doi_dung.and_then(|q| lay_v(q, "thon_xa_cu")).filter(|x| v_dung(x)) {
+    let quy_doi_dung = quy_doi.filter(|q| q.co());
+    let thon_xa = match quy_doi_dung.and_then(|q| q.lay("thon_xa_cu")).filter(|x| x.co()) {
         None => Vec::new(),
         Some(V::Tu(t)) => {
             t.0.iter()
