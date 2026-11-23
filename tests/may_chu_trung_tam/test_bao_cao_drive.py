@@ -9,6 +9,7 @@ import pytest
 
 from tests.may_chu_trung_tam.test_tien_do_bao_cao_ngay import db, tren_may  # noqa: F401 (fixture)
 from trung_tam import bao_cao_drive as BCD
+from trung_tam import khoa_chung as KC
 from trung_tam import mo_hinh as M
 from trung_tam import muc_luc_drive as ML
 from trung_tam import tep_dia_ban as TDB
@@ -94,13 +95,19 @@ class GiaDrive:
         return [(i, f) for i, f in self.tep.items() if f.get('mimeType') == BCD.MIME_SHEET]
 
 
+def quen(app, **doi):
+    """Bỏ (doi: sửa) mọi id Sheet đã nhớ."""
+    with KC.ket_noi_rieng(app.state.engine) as kn:
+        kn.execute(M.SheetNho.__table__.update().values(**doi) if doi else M.SheetNho.__table__.delete())
+
+
 @pytest.fixture
 def drive(app_thu):
-    BCD.quen()
+    quen(app_thu)
     gia = GiaDrive()
     app_thu.state.drive_kho = lambda: gia
     yield gia
-    BCD.quen()
+    quen(app_thu)
 
 
 def _ban_hien(phien, d):
@@ -130,13 +137,13 @@ def test_mot_sheet_moi_dia_ban_thay_noi_dung_khi_file_doi(db, phien, may_khach, 
     assert r.json() == {'url': f'https://docs.google.com/spreadsheets/d/{id_s}/edit'} and drive.so_tai_len == n
     assert may_khach.post(f'{u}/google-sheet', headers=xem).status_code == 200
     assert [p['emailAddress'] for p in drive.tep[id_s]['quyen']] == [CHU, 'xem@gmail.com'] and drive.thu == []
-    # máy chủ khởi động lại (quên id): tìm lại đúng Sheet theo properties, không tạo thêm
-    BCD.quen()
+    # quên id (CSDL dựng lại, bản nhớ quá hạn): tìm lại đúng Sheet theo properties, không tạo thêm
+    quen(app_thu)
     assert may_khach.post(f'{u}/google-sheet', headers=sua).status_code == 200
     assert [i for i, _ in drive.sheet()] == [id_s] and drive.so_tai_len == n
     # Sheet bị xóa hẳn trên Drive → lượt sau tạo Sheet mới
     del drive.tep[id_s]
-    BCD._nho[db.id] = (id_s, 'cu')
+    quen(app_thu, dau='cu')
     url = may_khach.post(f'{u}/google-sheet', headers=sua).json()['url']
     (id_moi, _), = drive.sheet()
     assert id_moi != id_s and id_moi in url

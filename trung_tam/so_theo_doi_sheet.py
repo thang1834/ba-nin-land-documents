@@ -44,13 +44,6 @@ COT_SO = {'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Số tờ b
 RONG = {'Mã tờ-thửa': 12, 'Xã 3 cấp': 16, 'Thôn cũ': 18, 'Tờ chung với': 18, 'Loại đất': 16, 'Thông tin chủ': 40,
         'Địa chỉ thửa đất chi tiết': 40, 'Lý do chưa thu': 24, 'Ghi chú': 30}
 
-_nho = {}                       # id địa bàn → (id Sheet, dấu bản đã đưa lên)
-
-
-def quen():
-    """Bỏ mọi id đã nhớ (test)."""
-    _nho.clear()
-
 
 def ten(ten_xa):
     return f'Sổ theo dõi theo thôn — {ten_xa}'
@@ -181,16 +174,14 @@ def dung_xlsx(phien, db, bay_gio=None):
 # ------------------------------------------------------------------------------------------------------------ đồng bộ
 def dong_bo(dr, phien, db):
     """Sheet của địa bàn mang đúng dữ liệu hiện có (dựng + tải lên khi dấu đổi; chưa có thì tạo) → id Sheet."""
-    return BCD.dong_bo_chung(dr, _nho, KHOA_DIA_BAN, db.id, db.ten_xa, ten(db.ten_xa), dau(phien, db), lambda: dung_xlsx(phien, db))
+    return BCD.dong_bo_chung(phien.get_bind().engine, dr, KHOA_DIA_BAN, db.id, db.ten_xa, ten(db.ten_xa),
+                             lambda: (dau(phien, db), lambda: dung_xlsx(phien, db)))
 
 
 def dong_bo_neu_co(app, dr, dia_ban_id):
     """Lượt nền cho một địa bàn: chỉ khi địa bàn ĐÃ có Sheet (đã có người bấm Mở) → id Sheet, không thì None."""
-    if dia_ban_id not in _nho:
-        co = BCD._tim(dr, dia_ban_id, KHOA_DIA_BAN)
-        if co is None:
-            return None
-        _nho[dia_ban_id] = co
+    if not BCD.co_sheet(app.state.engine, dr, KHOA_DIA_BAN, dia_ban_id):
+        return None
     with app.state.nha_may_phien() as phien:
         db = phien.get(M.DiaBan, dia_ban_id)
         return dong_bo(dr, phien, db) if db is not None and co_so(phien, dia_ban_id) else None
@@ -217,11 +208,12 @@ def _vong(app):
     while True:
         time.sleep(CHU_KY)
         try:
-            chay_mot_luot(app)
+            if app.state.nen.la_minh():
+                chay_mot_luot(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
             LOG.exception('Sổ theo dõi theo thôn: lượt đồng bộ Google Sheet hỏng')
 
 
 def bat_dau(app):
-    """Bật luồng nền đồng bộ (daemon: tắt theo tiến trình)."""
+    """Bật luồng nền đồng bộ (daemon: tắt theo tiến trình); nhiều tiến trình cùng bật thì chỉ một làm (app.state.nen)."""
     threading.Thread(target=_vong, args=(app,), name='so_theo_doi_sheet', daemon=True).start()
