@@ -87,7 +87,9 @@ DEM = [0]
 
 
 def _don(i_thua, nhan):
+    """i_thua None: thửa 'Đất ở - Chưa có chủ' chưa đơn nào dùng (bộ đếm chung của cả lượt đo)."""
     DEM[0] += 1
+    i_thua = 3 * (100 + DEM[0]) if i_thua is None else i_thua
     return {'ma_khach': f'do-{nhan}-{DEM[0]}', 'ma': f'DO {nhan} {DEM[0]}', 'thon': 'Thôn 1', 'ho_ten': f'Người Đo {DEM[0]}', 'mau': 'dat_o',
             'form': {'than': {'mau': 'dat_o', 'du_lieu': {'to': str(i_thua // 700 + 1), 'thua': str(i_thua)}}}}
 
@@ -104,7 +106,7 @@ def _gio(f, lan):
 def _cung_luc(kh, g, n, nhan):
     rao = threading.Barrier(n)
     t, cua = [0.0] * n, [False] * n
-    than = [_don(3 * (5000 + i), f'{nhan}{i}') for i in range(n)]
+    than = [_don(None, f'{nhan}{i}') for i in range(n)]
 
     def mot(i):
         with httpx.Client(base_url=kh.base_url, headers=kh.headers, timeout=600) as k:
@@ -129,11 +131,8 @@ def test_do(hai):
     g = f'/api/v1/dia-ban/{db_id}'
     print(f'\nmột người — lần đầu / trung vị {lan} lần sau (ms)')
     for ten, kh in (('Python', py), ('Rust', rs)):
-        dem = [0]
-
         def luu():
-            dem[0] += 1
-            r = kh.post(f'{g}/don', json=_don(3 * (100 + dem[0]), ten))      # thửa 'Đất ở - Chưa có chủ' trống: tự điền Thông tin chủ
+            r = kh.post(f'{g}/don', json=_don(None, ten))      # thửa 'Đất ở - Chưa có chủ' trống: tự điền Thông tin chủ
             assert r.status_code == 201 and r.json()['dien_chu'] == 1, r.text[:300]
             assert (r.headers.get('x-banin-cua') == 'rust') == (kh is rs)
         print(f'lưu một đơn       {ten:6} {"%7.0f / %7.0f" % _gio(luu, lan)}')
