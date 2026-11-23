@@ -130,6 +130,18 @@ def chuoi_phien(request: Request):
     return chuoi.strip() if loai.lower() == 'bearer' else ''
 
 
+def _con_hieu_luc():
+    """Điều kiện của phiên còn hiệu lực (PhienDangNhap nối ThietBi): chưa đăng xuất, chưa hết hạn, thiết bị chưa thu hồi."""
+    return M.PhienDangNhap.ket_thuc_luc.is_(None), M.PhienDangNhap.het_han_luc > func.now(), M.ThietBi.thu_hoi_luc.is_(None)
+
+
+def con_dung_duoc(phien, cac_bam):
+    """Những băm chuỗi phiên trong `cac_bam` còn hiệu lực và người chưa bị khóa."""
+    return set(phien.execute(select(M.PhienDangNhap.bam).join(M.ThietBi, M.ThietBi.id == M.PhienDangNhap.thiet_bi_id)
+                             .join(M.NguoiDung, M.NguoiDung.id == M.ThietBi.nguoi_dung_id)
+                             .where(M.PhienDangNhap.bam.in_(cac_bam), M.NguoiDung.khoa.is_(False), *_con_hieu_luc())).scalars())
+
+
 def tim_phien(phien, chuoi):
     """(PhienDangNhap, ThietBi, NguoiDung) của chuỗi phiên còn hiệu lực (chưa đăng xuất, chưa hết hạn, thiết bị chưa thu hồi) → None
     khi không có. Không xét người bị khóa (nơi gọi xét)."""
@@ -137,8 +149,7 @@ def tim_phien(phien, chuoi):
         select(M.PhienDangNhap, M.ThietBi, M.NguoiDung)
         .join(M.ThietBi, M.ThietBi.id == M.PhienDangNhap.thiet_bi_id)
         .join(M.NguoiDung, M.NguoiDung.id == M.ThietBi.nguoi_dung_id)
-        .where(M.PhienDangNhap.bam == bam(chuoi), M.PhienDangNhap.ket_thuc_luc.is_(None),
-               M.PhienDangNhap.het_han_luc > func.now(), M.ThietBi.thu_hoi_luc.is_(None))).first() if chuoi else None
+        .where(M.PhienDangNhap.bam == bam(chuoi), *_con_hieu_luc())).first() if chuoi else None
 
 
 def nguoi_hien_tai(request: Request, phien=PHIEN):
@@ -164,12 +175,17 @@ def _nguoi(request, phien, ban):
         raise LoiApi(403, CHUA_DUOC_CAP, 'Tài khoản đã bị khóa — liên hệ quản trị.')
     if tb.loai == 'tho' and not tuyen_cua_tho(request):
         raise LoiApi(403, KHONG_DU_QUYEN, 'Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi.')
-    phien.execute(update(M.ThietBi).where(M.ThietBi.id == tb.id, M.ThietBi.dung_cuoi_luc < func.now() - CHAM_DUNG_CUOI)
+    # dòng đang bị yêu cầu khác của cùng máy giữ (vd Mở trên Google Sheets, hàng chục giây) thì bỏ qua: chỉ là mốc giờ, không đáng chờ
+    phien.execute(update(M.ThietBi).where(M.ThietBi.id == select(M.ThietBi.id)
+                                          .where(M.ThietBi.id == tb.id, M.ThietBi.dung_cuoi_luc < func.now() - CHAM_DUNG_CUOI)
+                                          .with_for_update(key_share=True, skip_locked=True).scalar_subquery())
                   .values(dung_cuoi_luc=func.now(), **({'ban_app': ban} if ban is not None else {})))
     if tb.loai == 'web':
         han = timedelta(hours=request.app.state.cau_hinh.han_phien_web_gio)
-        phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.id == pdn.id,
-                                                    M.PhienDangNhap.het_han_luc < func.now() + han - CHAM_GIA_HAN)
+        phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.id == select(M.PhienDangNhap.id)
+                                                    .where(M.PhienDangNhap.id == pdn.id,
+                                                           M.PhienDangNhap.het_han_luc < func.now() + han - CHAM_GIA_HAN)
+                                                    .with_for_update(key_share=True, skip_locked=True).scalar_subquery())
                       .values(het_han_luc=func.now() + han))
     ai = NguoiHienTai(nd, tb, pdn.id)
     if request.method not in ('GET', 'HEAD', 'OPTIONS'):

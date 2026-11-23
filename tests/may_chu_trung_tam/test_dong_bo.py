@@ -10,7 +10,7 @@ from sqlalchemy import func, select, text
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
 from trung_tam.quan_tri import nhap_dia_ban
-from trung_tam.routers.su_kien import luong_su_kien
+from trung_tam.routers import su_kien as RSK
 
 
 @pytest.fixture
@@ -147,24 +147,68 @@ def test_su_kien_theo_quyen_va_con_tro(phien, may_khach, vao, dia_ban):
     assert may_khach.get('/api/v1/su-kien?mot_lan=1', headers=admin).text == ''                # không gửi tu: chỉ sự kiện mới
 
 
-@pytest.mark.chi_python('chạy thẳng bộ sinh SSE với đồng hồ giả')
-def test_luong_su_kien_ping_va_het_phien(phien, app_thu, vao, dia_ban):
-    """Bộ sinh bất đồng bộ: 2 giây im lặng → ping; thiết bị bị thu hồi giữa chừng → het_phien rồi đóng."""
+@pytest.mark.nhieu_ket_noi
+@pytest.mark.chi_python('chạy thẳng bộ sinh SSE')
+def test_luong_su_kien_ping_danh_thuc_va_het_phien(phien, app_thu, vao, dia_ban, monkeypatch):
+    """Bộ sinh bất đồng bộ: im lặng → ping; sự kiện mới đánh thức ngay ở nhịp sau, sự kiện của địa bàn khác thì không tới; thiết bị bị thu
+    hồi giữa chừng → het_phien rồi đóng; đóng xong không còn ai thì luồng canh tự dừng."""
+    monkeypatch.setattr(RSK, 'NHIP_GIAY', 0.05)
+    khac = M.DiaBan(ma='t/khac', ten_tinh='T', ten_xa='Khác')
+    phien.add(khac)
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
-    chuoi = h['Authorization'].split(' ', 1)[1]
+    chuong, nha_may = app_thu.state.chuong_su_kien, app_thu.state.nha_may_phien
 
-    async def khong_ngu(_s):
-        return None
+    def phat(*ds):
+        for i, db_id in ds:
+            with nha_may.begin() as p:
+                dong_bo.phat(p, 'them', 'thu', i, db_id)
 
     async def chay():
-        luong = luong_su_kien(app_thu.state.nha_may_phien, chuoi, 10 ** 9, False, nhip=1, ping=2, ngu=khong_ngu)
-        dau = await anext(luong)
+        luong = RSK.luong_su_kien(nha_may, chuong, h['Authorization'].split(' ', 1)[1], 0, False, ping=0.4)
+        ra = [await anext(luong)]
+        await asyncio.to_thread(phat, (1, dia_ban.id), (2, khac.id), (3, dia_ban.id))
+        while len(ra) < 3 or ': ping' in ra[-1]:
+            ra.append(await anext(luong))
         phien.execute(text('UPDATE thiet_bi SET thu_hoi_luc = now()'))
         phien.commit()
-        con = [x async for x in luong]
-        return dau, con
+        return ra, [x async for x in luong]
 
-    assert asyncio.run(chay()) == (': ping\n\n', ['event: het_phien\ndata: {}\n\n'])
+    ra, con = asyncio.run(asyncio.wait_for(chay(), 20))
+    assert ra[0] == ': ping\n\n'
+    assert [json.loads(x.split('data: ')[1])['doi_tuong_id'] for x in ra if x.startswith('id: ')] == ['1', '3']
+    assert con[-1] == 'event: het_phien\ndata: {}\n\n' and set(con[:-1]) <= {': ping\n\n'}
+    canh = chuong._luong
+    if canh is not None:
+        canh.join(5)
+    assert chuong._luong is None and not chuong._nghe
+
+
+@pytest.mark.nhieu_ket_noi
+@pytest.mark.chi_python('chạy thẳng bộ sinh SSE')
+def test_luong_su_kien_khong_ngu_quen_khi_su_kien_den_giua_luc_doc(phien, app_thu, vao, dia_ban, monkeypatch):
+    """Sự kiện commit ngay SAU lần đọc mà trước khi luồng ngủ: vẫn tới ở nhịp sau."""
+    monkeypatch.setattr(RSK, 'NHIP_GIAY', 0.05)
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
+    nha_may, doc_that, lan = app_thu.state.nha_may_phien, RSK._mot_vong, []
+
+    def doc(*a):
+        kq = doc_that(*a)
+        if len(lan) < 5:
+            lan.append(1)
+            with nha_may.begin() as p:
+                dong_bo.phat(p, 'them', 'thu', len(lan), dia_ban.id)
+        return kq
+
+    monkeypatch.setattr(RSK, '_mot_vong', doc)
+
+    async def chay():
+        luong = RSK.luong_su_kien(nha_may, app_thu.state.chuong_su_kien, h['Authorization'].split(' ', 1)[1], 0, False, ping=30)
+        ra = [await anext(luong) for _ in range(5)]
+        await luong.aclose()
+        return ra
+
+    ra = asyncio.run(asyncio.wait_for(chay(), 20))
+    assert [json.loads(x.split('data: ')[1])['doi_tuong_id'] for x in ra] == ['1', '2', '3', '4', '5']
 
 
 def test_phat_su_kien_giu_khoa_tu_van_toi_commit(phien):
