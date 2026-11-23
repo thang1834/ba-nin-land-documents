@@ -1,0 +1,89 @@
+"""Ghi src/bang_py.rs: các bảng hằng (tên việc, tên cột, câu) mà tuyến Rust lấy nguyên từ mã Python. Đổi bảng ở Python rồi chạy lại:
+
+    python -X utf8 rust/crates/may_chu/bang_py.py
+
+tests/may_chu_trung_tam/test_cua_rust.py báo khi file sinh ra cũ."""
+
+import json
+import sys
+from pathlib import Path
+
+GOC = Path(__file__).resolve().parents[3]
+TEP = Path(__file__).with_name('src') / 'bang_py.rs'
+
+
+def _chu(v):
+    return json.dumps(v, ensure_ascii=False)
+
+
+def _ds(ds, sau=1):
+    le = '    ' * sau
+    return '&[\n' + ''.join(f'{le}{x},\n' for x in ds) + '    ' * (sau - 1) + ']'
+
+
+def _cap(d):
+    return _ds(f'({_chu(k)}, {_chu(v)})' for k, v in d)
+
+
+def noi_dung():
+    for t in ('', 'scripts', 'ui'):
+        if str(GOC / t) not in sys.path:
+            sys.path.insert(0, str(GOC / t))
+    from trung_tam import lich_su_doc as LSD
+    from trung_tam import may_tho as MT
+    from trung_tam import nhat_ky_xem as NKX
+    from trung_tam import ra_soat as RS
+    from trung_tam import theo_doi as TD
+    from trung_tam import theo_doi_thon as TT
+    from trung_tam import tiep_nhan as TN
+    _, review = RS.loi()
+    tio, T = TD.loi()
+    cfg = TN.loi()[0]
+    ly_do = TN.mod('goi_y_ma').TEN_LY_DO
+    ra = ['//! Sinh bằng bang_py.py từ mã Python — không sửa tay.', '']
+
+    def hang(ten, kieu, gt):
+        ra.append(f'pub const {ten}: {kieu} = {gt};')
+
+    def cap(ten, d):
+        hang(ten, '&[(&str, &str)]', _cap(d.items() if isinstance(d, dict) else d))
+
+    def chu(ten, ds):
+        hang(ten, '&[&str]', _ds(map(_chu, ds)))
+    # nhật ký (trung_tam/nhat_ky_xem.py), lịch sử (trung_tam/lich_su_doc.py)
+    cap('TEN_HANH_DONG', NKX.TEN_HANH_DONG)
+    cap('TEN_DOI_TUONG', NKX.TEN_DOI_TUONG)
+    cap('NHAT_KY_BANG_CUA', NKX.BANG_CUA)
+    cap('TEN_O', NKX.TEN_O)
+    cap('COT_RA_SOAT', review.DATA_COLUMNS)
+    chu('COT_NGAY', sorted(review.DATE_COLS))
+    chu('COT_SO', sorted(review.NUM_COLS))
+    cap('TEN_RA_SOAT', LSD.TEN_RA_SOAT)
+    hang('LICH_SU_AN', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, sorted(v)), 2)})' for k, v in LSD.AN.items()))
+    cap('TEN_DON', LSD.TEN_DON)
+    hang('CHU_DON', '&[(&str, &[(&str, &str)])]',
+         _ds(f'({_chu(k)}, {_ds((f"({_chu(a)}, {_chu(b)})" for a, b in v.items()), 2)})' for k, v in LSD.CHU_DON.items()))
+    cap('TEN_KHOA_DON', LSD.TEN_KHOA_DON)
+    # sổ theo dõi (scripts/2_gcn_tracker.py, ui/core/tracker_io.py)
+    chu('SO_COT', T.ALL_COLUMNS)
+    chu('SO_COT_VANG', T.MANUAL_COLUMNS)
+    hang('SO_LUA_CHON', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, v), 2)})' for k, v in T.DROPDOWNS.items()))
+    chu('SO_AN_SAN', tio.AN_MAC_DINH)
+    chu('SO_LOC_NOP', tio.LOC_NOP)
+    chu('SO_COT_MO', tio.COT_MO_HO_SO)
+    chu('SO_COT_KIEM_TRA', tio.COT_KIEM_TRA)
+    cap('SO_TAB', [(t, tio.TEN_SHEET.get(t, t)) for t in T.CAC_SHEET_THUA])
+    cap('SO_CHUA_GAN', [(t, TT.chua_gan(t)) for t in TT.THEO])
+    # tiếp nhận, máy thợ, quản trị địa bàn
+    cap('TN_TEN_TRANG_THAI', TN.TEN_TRANG_THAI)
+    cap('TN_TEN_LY_DO', ly_do)
+    hang('LENH_BAT_MAY_THO', '&str', _chu(MT.LENH_BAT_MAY_THO))
+    hang('CAU_BAT_MAY_THO', '&str', _chu(MT.CAU_BAT_MAY_THO))
+    cap('TEN_TINH_CHUAN', cfg.TEN_TINH_CHUAN)
+    cap('QUY_DOI_TO', {k: json.dumps(v, ensure_ascii=False) for k, v in cfg.QUY_DOI_TO.items()})
+    hang('DIA_CHI_XA_CU', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, v.get("xa_cu") or []), 2)})' for k, v in cfg.DIA_CHI_2_CAP.items()))
+    return '\n'.join(ra) + '\n'
+
+
+if __name__ == '__main__':
+    TEP.write_text(noi_dung(), encoding='utf-8', newline='\n')
