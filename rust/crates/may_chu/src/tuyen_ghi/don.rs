@@ -250,6 +250,7 @@ fn doc_don(r: &PgRow) -> Kq<Don> {
     if crate::csdl::co_chu_sa(&in_j(&form)?) || crate::csdl::co_chu_sa(&in_j(&ra[15].1)?) {
         return Err(Loi::Nhuong("JSONB có khóa _sa…"));
     }
+    kiem_gio_ro(&form)?;
     Ok(Don {
         id,
         dia_ban_id,
@@ -270,6 +271,19 @@ fn doc_don(r: &PgRow) -> Kq<Don> {
         ra,
         sha,
     })
+}
+
+/// don_dkdd.gio_ro: `((d.form or {}).get('may_quan_tri') or {}).get(…)` — form hay form.may_quan_tri có giá trị mà không phải dict thì
+/// ra_don của Python lỗi 500 (giao dịch bỏ, đơn không được lưu): nhường — kiểm trước khi ghi để khỏi tốn số id của đơn.
+fn kiem_gio_ro(form: &J) -> Kq<()> {
+    let hong = match form {
+        J::Tu(_) => form.lay("may_quan_tri").is_some_and(|v| dung(v) && !matches!(v, J::Tu(_))),
+        v => dung(v),
+    };
+    if hong {
+        return Err(Loi::Nhuong("form.may_quan_tri không phải dict: ra_don của Python lỗi"));
+    }
+    Ok(())
 }
 
 fn in_j(v: &J) -> Kq<String> {
@@ -622,6 +636,7 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             if let Some(th) = &the {
                 dat_khoa(&mut form_vao, "cccd", th.clone());
             }
+            kiem_gio_ro(&form_vao)?;
             let id: i64 = sqlx::query_scalar(
                 "INSERT INTO don_dkdd (dia_ban_id, ma_khach, ngay_luu, nguon, nguoi_dung_id, thiet_bi_id, ma, khoa_ma, thon, ho_ten, mau, form,
                                        so_thua, tep_don_id, tep_cccd_id, tep_chu_ky_id, tep_truoc_id, tep_sau_id)
@@ -729,6 +744,7 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             {
                 return Err(Loi::Nhuong("đơn đã chuyển vào OCR: gỡ phần ở OCR"));
             }
+            kiem_gio_ro(&form_vao)?;
             sqlx::query(
                 "UPDATE don_dkdd SET ma = $2, khoa_ma = $3, thon = $4, ho_ten = $5, mau = $6, form = $7::jsonb, so_thua = $8,
                         tep_don_id = coalesce($9, tep_don_id), tep_cccd_id = coalesce($10, tep_cccd_id),
