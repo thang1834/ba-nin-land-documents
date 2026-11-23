@@ -371,7 +371,9 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
               for b, r in zip(BUOC, ra_rs) if r.headers.get('x-banin-cua') == 'rust' and r.status_code < 300}
     da_lam = {(pt, re.sub(r'/quyen/.*', '/quyen/{ma}', d)) for pt, d in da_lam}
     from .test_cua_rust_ghi_nhap_don import TUYEN as TUYEN_NHAP_DON      # chuỗi riêng (kho tệp, bản đồ, đơn) phủ các tuyến đó
-    assert set(bang) - TUYEN_NHAP_DON <= da_lam, set(bang) - TUYEN_NHAP_DON - da_lam
+    from .test_cua_rust_tiep_nhan import TUYEN as TIEP_NHAN      # tuyến của trang Tiếp nhận / đơn đang mở / tripod: phủ ở file đó
+    rieng = TUYEN_NHAP_DON | TIEP_NHAN
+    assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
 

@@ -5,7 +5,7 @@ pub(crate) mod ban_do;
 mod chung;
 mod dia_ban;
 mod doi_chieu_chu;
-mod don;
+pub(crate) mod don;
 mod lich_su;
 mod nguoi;
 mod nhat_ky;
@@ -16,7 +16,8 @@ mod so_sach;
 mod so_theo_doi;
 mod tho;
 mod tien_do;
-mod tiep_nhan;
+pub(crate) mod tiep_nhan;
+mod tripod;
 mod viec;
 mod web;
 
@@ -121,6 +122,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/tien-do/theo-thoi-gian", tien_do::theo_thoi_gian_tuyen),
     tuyen!("/api/v1/tien-do/tong-quan", tien_do::tong_quan),
     tuyen!("/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu", doi_chieu_chu::bang, false, KHONG_LUU),
+    tuyen!("/api/v1/dia-ban/{id}/tripod", tripod::tom_tat),
 ];
 
 /// Cache-Control của trả lời mang dữ liệu cá nhân (KHONG_LUU của routers/doi_chieu_chu.py, nhap_don.py).

@@ -24,8 +24,8 @@ pub struct CauHinh {
     pub google_web_client_id: String,
     /// Máy chủ nối Google Drive (chỉ để báo trang có nút Google Sheet; cửa không gọi Drive).
     pub co_drive: bool,
-    /// TRUNG_TAM_KHO_TEP: thư mục kho tệp ('' = máy chủ chưa có kho tệp — tuyến cần tệp trả 503 như bản Python).
-    pub kho_tep: String,
+    /// Thư mục kho tệp (TRUNG_TAM_KHO_TEP, trung_tam/kho_tep.py) — tuyến nhận ảnh ghi vào đây; không đặt thì Python trả 503.
+    pub kho_tep: Option<PathBuf>,
     pub web_dist: PathBuf,
     /// File công tắc từng tuyến (cong_tac.rs).
     pub tep_cong_tac: Option<PathBuf>,
@@ -111,7 +111,7 @@ pub fn doc(tham_so: impl Iterator<Item = String>) -> Result<ThamSo, String> {
         },
         google_web_client_id: lay("TRUNG_TAM_GOOGLE_WEB_CLIENT_ID").unwrap_or_default().trim().to_string(),
         co_drive: lay("TRUNG_TAM_KHO_DRIVE_TOKEN").is_some(),
-        kho_tep: lay("TRUNG_TAM_KHO_TEP").unwrap_or_default(),
+        kho_tep: lay("TRUNG_TAM_KHO_TEP").map(PathBuf::from),
         web_dist: lay("TRUNG_TAM_WEB_DIST").map_or_else(|| Path::new("ui").join("web").join("dist"), PathBuf::from),
         tep_cong_tac: cua("BANIN_CUA_TUYEN").map(PathBuf::from),
         cong_tac: cua("BANIN_CUA_TAT").unwrap_or_default(),

@@ -86,20 +86,15 @@ const CHU_SHA: Chu = Chu {
 // ------------------------------------------------------------------------------------------------------------ kho tệp
 /// Kho tệp (trung_tam/kho_tep.KhoTep): chưa đặt → 503; đường dẫn tương đối (hai tiến trình khác thư mục chạy) → nhường.
 fn kho(g: &Ghi<'_>) -> Kq<PathBuf> {
-    let goc = &g.app.cau_hinh.kho_tep;
-    if goc.is_empty() {
-        return Err(api(
+    match &g.app.cau_hinh.kho_tep {
+        None => Err(api(
             StatusCode::SERVICE_UNAVAILABLE,
             "chua_co_kho_tep",
             "Máy chủ chưa đặt thư mục kho tệp nên chưa nhận được tệp — báo quản trị viên.",
             None,
-        ));
-    }
-    let p = PathBuf::from(goc);
-    if p.is_relative() {
-        Err(Loi::Nhuong("kho tệp là đường dẫn tương đối"))
-    } else {
-        Ok(p)
+        )),
+        Some(p) if p.is_relative() => Err(Loi::Nhuong("kho tệp là đường dẫn tương đối")),
+        Some(p) => Ok(p.clone()),
     }
 }
 
@@ -410,6 +405,7 @@ pub async fn tep_thieu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         than: than.into_bytes(),
         phat_lai: false,
         huy: false,
+        sau: None,
     })
 }
 

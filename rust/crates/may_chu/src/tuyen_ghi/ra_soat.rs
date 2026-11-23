@@ -92,6 +92,7 @@ pub(super) fn tra_tho(status: StatusCode, than: Vec<u8>, huy: bool) -> TraLoi {
         than,
         phat_lai: false,
         huy,
+        sau: None,
     }
 }
 
