@@ -241,7 +241,7 @@ fn tu_dem_thon(v: &Value) -> Kq<Option<TuDemThon>> {
         .map(Some)
 }
 
-fn tu_dem(v: &Value) -> Kq<Option<TuDem>> {
+pub fn tu_dem(v: &Value) -> Kq<Option<TuDem>> {
     if v.is_null() {
         return Ok(None);
     }
@@ -678,7 +678,7 @@ fn so_lieu_thon_json(s: &SoLieuThon, doi: Option<usize>) -> Value {
     d(c)
 }
 
-fn thong_ke_json(tk: &ThongKe) -> Value {
+pub fn thong_ke_json(tk: &ThongKe) -> Value {
     let to = tk.to_chua_gan.iter().map(|(a, b)| (json!(a), json!(b))).collect();
     let ly = LY_DO_CHUA_KHOP
         .iter()
@@ -879,7 +879,7 @@ fn ket_qua_so(so: &So, kq: Value) -> Value {
     json!({"so": chup(so), "kq": kq, "sua": so.cac_sua().iter().map(sua_json).collect::<Vec<_>>()})
 }
 
-fn kq_dien_json(kq: &crate::KqDien) -> Value {
+pub fn kq_dien_json(kq: &crate::KqDien) -> Value {
     d(vec![
         (json!("ngay"), json!(kq.ngay.iso())),
         (
