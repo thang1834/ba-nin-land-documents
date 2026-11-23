@@ -6,6 +6,8 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 |---|---|---|
 | `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
 | `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi` | `scripts/loi_rust.py` chọn bản |
+| `crates/cau_hinh` | Cây dữ liệu và cấu hình địa bàn (`CauHinh` là tham số, không có biến toàn cục): đường dẫn, địa bàn đang chọn, `dia_ban.json` / `thon.json` / `bo_ban_do.json`, phiên, JSON kiểu Python trùng byte, đã làm, sổ bàn giao (đọc), tình trạng, tên file hồ sơ quét (mục *Cấu hình và lệnh*) | `scripts/config.py`, `da_lam.py`, `ban_giao.py`, `tinh_trang.py`, phần tên file của `ocr/ingest.py`, `excel_io.load_values` |
+| `crates/banin` | Lệnh `banin buoc-0`, `banin tinh-trang`: cùng tham số, nhật ký, mã thoát với script; mặc định tắt | `scripts/0_kiem_tra.py`, `scripts/tinh_trang.py`; `scripts/lenh_rust.py` chọn bản |
 | `crates/may_chu` | Cửa `banin-may-chu` trước máy chủ trung tâm: tuyến đã chuyển thì Rust trả lời, còn lại chuyển tiếp sang Python (GĐ4, **chưa bật**; mục *Cửa máy chủ*) | `trung_tam/` |
 | `crates/phu_phan_loai` | Lệnh `banin-phu-phan-loai <vào.xlsx> <quy_chu.json> <ra.xlsx>`: phủ quy chủ / hồ sơ lên danh sách phân loại ([docs/may-chu-trung-tam.md](../docs/may-chu-trung-tam.md) mục 5n) | `trung_tam/phan_loai_phu.py` |
 
@@ -39,7 +41,7 @@ rustup target add aarch64-unknown-linux-musl
 cargo build --release --locked --target aarch64-unknown-linux-musl
 ```
 
-File ra ở `<CARGO_TARGET_DIR>/aarch64-unknown-linux-musl/release/`: `banin-phu-phan-loai`, `banin-may-chu`. Đưa lên máy chủ (hiện chỉ `banin-phu-phan-loai`): `dua_len.py … --rust <file đó>` (docs/may-chu-trung-tam.md mục 9).
+File ra ở `<CARGO_TARGET_DIR>/aarch64-unknown-linux-musl/release/`: `banin`, `banin-phu-phan-loai`, `banin-may-chu`. Đưa lên máy chủ (hiện chỉ `banin-phu-phan-loai`): `dua_len.py … --rust <file đó>` (docs/may-chu-trung-tam.md mục 9).
 
 ## So với bản Python
 
@@ -77,6 +79,16 @@ Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần
 Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python.
 
 **Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64` của `rust.yml` dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi để file ở mục Artifacts. Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
+
+## Cấu hình và lệnh: `crates/cau_hinh`, `crates/banin`
+
+`CauHinh::nap()` làm việc của lúc nạp `config.py`: gốc dự án (biến `BANIN_GOC`, không có thì thư mục gần nhất chứa `data/templates` tính từ thư mục đang chạy rồi từ file chạy), `.secrets/khoa_api.env`, `GTDD_DATA_ROOT`, địa bàn theo `GTDD_DIA_BAN` / `data/cau_hinh.json`; mỗi lệnh gọi `ap_dung_dia_ban` như script. Lỗi (`Loi`) mang loại ngoại lệ và đúng câu của bản Python. Ghi JSON qua file tạm rồi thay thế, cùng byte với `config.ghi_json` (trên Windows xuống dòng CRLF như `write_text`). Chưa có: khóa trong tiến trình quanh lượt đọc-sửa-ghi (`khoa_json`), ghi sổ bàn giao xlsx, các hằng của OCR / máy chủ / bản đồ chưa bước nào cần.
+
+Đọc xlsx qua trait `bang_tinh::So` (tạm dùng calamine, đổi sang crate xlsx của dự án thì viết lại `bang_tinh::mo`). LibreOffice là tiến trình ngoài như bản Python; hồ sơ riêng tên `r<pid>` vì bản Python dọn `p<pid>` của tiến trình không phải python. PDF đọc bằng lopdf: file tốt, rỗng, cụt, có mật khẩu kết luận và câu như pypdf; hỏng kiểu khác thì câu trong ngoặc khác.
+
+Thêm một bước: viết module trong `crates/banin/src`, thêm dòng vào `BANG` (`main.rs`) và `LENH` (`scripts/lenh_rust.py`) — test báo thiếu nếu quên một bên. Tham số khai bằng `tham_so::mot`, đọc đúng kiểu argparse (viết tắt, `--a=b`, lặp lấy lần cuối, nhóm loại trừ, câu lỗi, mã 2).
+
+**Kiểm:** `cargo test -p cau_hinh -p banin`; `tests/test_cau_hinh_rust.py` gọi từng hàm của hai bản trên cùng cây giả qua ví dụ `goi` (`cargo build --release -p cau_hinh --examples`), so kết quả và byte mọi file ghi ra; `tests/test_banin_lenh.py` so từng dòng in ra và mã thoát. Không có nhị phân thì bỏ qua.
 
 ## `phu_phan_loai`: cách làm
 
