@@ -87,10 +87,10 @@ Sửa thẳng XML trong gói zip: phần không đụng tới giữ nguyên từ
 | Phần | Có gì |
 |---|---|
 | `So` | mở byte xlsx / sổ mới (`So::moi`, phông và theme mặc định của openpyxl), danh sách sheet, thêm / bỏ / đổi tên / ẩn / sao sheet, tab đang mở, tính lại khi mở, tên định nghĩa, ngày sửa, ghi ra byte. `so.sheet(i)` để đọc, `so.sua(i)` → (`Sheet`, `Kieu`) để sửa |
-| `Sheet` | `gia_tri` (công thức) / `gia_tri_nho` (data_only), `dong`, `dong_cuoi`, `cot_cuoi`, `pham_vi_du_lieu`; `dat`, `doi_kieu`, `them_dong` (append), `xoa_dong` / `chen_dong` (như `delete_rows` / `insert_rows`: công thức, vùng gộp, chiều cao dòng không dời), `gop`, chiều cao dòng, độ rộng / ẩn cột, khóa khung, lọc, kiểm dữ liệu, định dạng có điều kiện "ô bằng…", ghi chú ô, trang in; phần khác của `<worksheet>` qua `khoi` / `khoi_mut` |
+| `Sheet` | `gia_tri` (công thức) / `gia_tri_nho` (data_only), `dong`, `dong_cuoi`, `cot_cuoi`, `pham_vi_du_lieu`; `dat`, `doi_kieu`, `chep_kieu`, `them_dong` (append), `xoa_dong` / `chen_dong` (như `delete_rows` / `insert_rows`: công thức, vùng gộp, chiều cao dòng không dời), `gop`, chiều cao dòng, độ rộng / ẩn cột, khóa khung, lọc, kiểm dữ liệu, định dạng có điều kiện "ô bằng…", ghi chú ô, trang in; phần khác của `<worksheet>` qua `khoi` / `khoi_mut` |
 | `GiaTri` | cùng kiểu như `cell.value`: chữ, số nguyên, số thực, đúng / sai, ngày giờ theo định dạng số, ô lỗi, công thức. `GiaTri::tu_chu` như gán chuỗi cho ô ("=…" thành công thức, mã lỗi thành ô lỗi, ký tự điều khiển thì lỗi) |
 | `Kieu`, `Doi` | styles.xml: kiểu mới = kiểu cũ + phông / nền / viền / canh lề / dạng số, không sinh trùng. `None` là ô vừa tạo (kiểu trắng của openpyxl), khác `Some(0)` là xf 0 của file |
-| `doc_nhanh` | đọc theo luồng: `cac_dong` = `iter_rows(values_only=True)` của sổ read_only (đệm theo `<dimension>`), `dong_nhanh` = `excel_io.dong_nhanh`, đếm công thức chưa tính |
+| `doc_nhanh` (`so.dong_ro`, `so.dong_nhanh`) | đọc theo luồng: `cac_dong` = `iter_rows(values_only=True)` của sổ read_only (đệm theo `<dimension>`), `dong_nhanh` = `excel_io.dong_nhanh`, đếm công thức chưa tính |
 | `excel_io` | `load_values`, gọi LibreOffice (tiến trình ngoài, chờ tối đa 300 giây, chạy lại một lần, hồ sơ riêng `r<pid>`), `chuan_hoa_ten_cot` |
 | `cong_thuc`, `toa_do`, `ngay`, `xml`, `goi` | dời công thức, tọa độ, ngày của Excel, XML theo vị trí byte / cây nhỏ, gói zip |
 

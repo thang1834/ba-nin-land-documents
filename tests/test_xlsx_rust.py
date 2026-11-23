@@ -149,6 +149,29 @@ def test_doc_xml_kieu_excel(thu, tmp_path):
     _so_doc(thu, g)
 
 
+def test_load_values_qua_libreoffice(thu, tmp_path):
+    f, g, c = tmp_path / 'đủ.xlsx', tmp_path / 'thiếu.xlsx', tmp_path / 'bảng.csv'
+    wb = openpyxl.Workbook()
+    wb.active.append([1, 'a'])
+    wb.save(f)
+    wb.active['C1'] = '=A1+1'
+    wb.save(g)
+    c.write_text('5,x' + chr(10), encoding='utf-8')
+    kq = json.loads(thu('nap', f, '', tmp_path))
+    assert (kq['doc_bang'], kq['ly_do'], kq['o']) == ('openpyxl', None, [[[['i', '1'], ['s', 'a'], None]]])
+    soffice = config.find_libreoffice()
+    if not soffice:
+        pytest.skip('máy không có LibreOffice')
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix='x', ignore_cleanup_errors=True) as ngan:     # hồ sơ LibreOffice ở đường dẫn dài hay tự dừng
+        for tep, ly_do, o in ((g, '1 ô công thức chưa có giá trị lưu — tính lại bằng LibreOffice', [['i', '1'], ['s', 'a'], ['i', '2']]),
+                              (c, 'định dạng .csv — chuyển sang .xlsx bằng LibreOffice', [['i', '5'], ['s', 'x'], None])):
+            kq = json.loads(thu('nap', tep, soffice, ngan))
+            assert (kq['doc_bang'], kq['ly_do'], kq['o']) == ('libreoffice→openpyxl', ly_do, [[o]]), kq
+            assert kq['log'][1] == f'   ⚠ {tep.name}: {ly_do}' and kq['log'][-1].startswith('   · LibreOffice chuyển xong sau ')
+        assert not list(Path(ngan).glob('r*'))                                            # hồ sơ riêng đã xóa
+
+
 # ---------------------------------------------------------------- sửa / tạo: cùng danh sách việc cho hai bản
 def _gia_tri(v):
     if isinstance(v, dict):

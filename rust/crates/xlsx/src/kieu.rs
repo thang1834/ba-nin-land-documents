@@ -152,6 +152,16 @@ impl Canh {
     }
 }
 
+/// Phần kiểu chép được từ ô khác.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phan {
+    Phong,
+    Nen,
+    Vien,
+    Canh,
+    DangSo,
+}
+
 /// Phần tử mới, hay số thứ tự phần tử có sẵn trong danh sách.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Cua<T> {
@@ -195,22 +205,11 @@ impl Doi {
         self.dang_so = Some(ma.to_string());
         self
     }
-
-    /// Ô tiêu đề DataFrame.to_excel của pandas.
-    pub fn tieu_de_pandas() -> Self {
-        Doi::default()
-            .phong(Phong {
-                dam: true,
-                ..Phong::default()
-            })
-            .vien("thin")
-            .canh(Some("center"), Some("top"), false)
-    }
 }
 
 /// Một danh sách con của styleSheet.
 #[derive(Debug, Default)]
-struct Phan {
+struct DanhSach {
     /// Thẻ mở, hay cả thẻ tự đóng.
     the: Range<usize>,
     the_moi: String, // thẻ mở không có count, chưa đóng '>'
@@ -223,7 +222,7 @@ struct Phan {
 #[derive(Debug)]
 pub struct Kieu {
     x: String,
-    phan: HashMap<&'static str, Phan>,
+    phan: HashMap<&'static str, DanhSach>,
     /// Vị trí chèn danh sách chưa có.
     cho: HashMap<&'static str, usize>,
     dang: HashMap<u32, String>, // numFmts
@@ -260,7 +259,7 @@ impl Kieu {
     fn cat(&mut self, x: &str) -> Kq<()> {
         let mut d = xml::doc(x, 0);
         let mut sau = 0; // độ sâu: 1 = trong styleSheet
-        let mut dang: Option<(&'static str, Phan)> = None;
+        let mut dang: Option<(&'static str, DanhSach)> = None;
         let mut dau_con = 0;
         let mut da_qua = 0; // số danh sách của PHAN đã đứng trước
         loop {
@@ -276,10 +275,10 @@ impl Kieu {
                         if let Some(t) = PHAN.into_iter().find(|t| *t == e.name().as_ref()) {
                             dang = Some((
                                 t,
-                                Phan {
+                                DanhSach {
                                     the: dau..den,
                                     the_moi: xml::the_moi(&e, &[("count", None)], false)?.trim_end_matches('>').to_string(),
-                                    ..Phan::default()
+                                    ..DanhSach::default()
                                 },
                             ));
                         }
@@ -296,11 +295,11 @@ impl Kieu {
                             let moi = xml::the_moi(&e, &[("count", None)], false)?;
                             self.phan.insert(
                                 t,
-                                Phan {
+                                DanhSach {
                                     the: dau..den,
                                     the_moi: moi.trim_end_matches('>').to_string(),
                                     tu_dong: true,
-                                    ..Phan::default()
+                                    ..DanhSach::default()
                                 },
                             );
                         }
@@ -372,9 +371,9 @@ impl Kieu {
     }
 
     fn them(&mut self, ten: &'static str, t: &The) -> usize {
-        let p = self.phan.entry(ten).or_insert_with(|| Phan {
+        let p = self.phan.entry(ten).or_insert_with(|| DanhSach {
             the_moi: format!("<{ten}"),
-            ..Phan::default()
+            ..DanhSach::default()
         });
         let x = t.chuoi();
         let so = p.con.len();
@@ -428,12 +427,7 @@ impl Kieu {
         Ok(p.and_then(|p| p.con("fgColor")).and_then(|c| c.lay("rgb")).map(str::to_string))
     }
 
-    /// Số thứ tự phông / viền của kiểu `i` (để chép sang ô khác).
-    pub fn phong_cua(&self, i: usize) -> Kq<usize> {
-        self.so_cua(i, "fontId")
-    }
-
-    pub fn vien_cua(&self, i: usize) -> Kq<usize> {
+    fn vien_cua(&self, i: usize) -> Kq<usize> {
         self.so_cua(i, "borderId")
     }
 
@@ -513,6 +507,35 @@ impl Kieu {
             return Ok(goc);
         }
         self.doi(goc, d).map(Some)
+    }
+
+    /// Kiểu `goc` với các phần chép từ kiểu `mau` (None: kiểu trắng), như `o.font = copy(mau.font)` của openpyxl.
+    pub fn chep(&mut self, goc: Option<usize>, mau: Option<usize>, phan: &[Phan]) -> Kq<usize> {
+        let lay = |i: Option<usize>| match i {
+            Some(i) => self.xf(i),
+            None => xml::cay(XF_TRANG),
+        };
+        let (mut xf, mau) = (lay(goc)?, lay(mau)?);
+        for p in phan {
+            let (k, ap) = match p {
+                Phan::Phong => ("fontId", "applyFont"),
+                Phan::Nen => ("fillId", "applyFill"),
+                Phan::Vien => ("borderId", "applyBorder"),
+                Phan::DangSo => ("numFmtId", "applyNumberFormat"),
+                Phan::Canh => {
+                    xf.bo_con("alignment");
+                    xf.bo("applyAlignment");
+                    if let Some(a) = mau.con("alignment") {
+                        xf.dat("applyAlignment", "1");
+                        xf.con.insert(0, xml::Nut::The(a.clone()));
+                    }
+                    continue;
+                }
+            };
+            xf.dat(k, mau.lay(k).unwrap_or("0"));
+            xf.dat(ap, "1");
+        }
+        Ok(self.them("cellXfs", &xf))
     }
 
     /// Kiểu trắng như ô openpyxl vừa tạo (không phải xf 0 của file).

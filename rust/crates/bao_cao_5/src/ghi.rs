@@ -9,7 +9,7 @@ use loi::py;
 use loi::quy_tac::{cot_giay_to, ly_do_xem_lai};
 use xlsx::cong_thuc::dich;
 use xlsx::xml::The;
-use xlsx::{CacVung, Cua, Doi, GiaTri, Kieu, Luc, Nen, Phong, Sheet, So, Vung, chep_phong_vien, sach, so_cot};
+use xlsx::{CacVung, Cua, Doi, GiaTri, Kieu, Luc, Nen, Phan, Phong, Sheet, So, Vung, sach, so_cot};
 
 use crate::mau::{Mau, doc_mau};
 use crate::{COT_CCCD, DONG_DAU, Kq, Loi, SHEET_CHUA_DAT, SHEET_DATA, doi_chieu, khong_chac, noi_khac};
@@ -281,14 +281,10 @@ pub fn ghi(mau: &[u8], rows: &[Tu], chua_dat: &[Tu], stats: &ThongKe, phien: &st
         let i = so.sao_sheet(i_data, SHEET_CHUA_DAT)?;
         let (ws, k) = so.sua(i)?;
         let c = m.cot_cuoi + 1;
-        let canh = Doi::default().canh(Some("center"), Some("center"), true);
         let mau_td = ws.kieu_thay(k, 2, m.cot_cuoi)?;
-        let d = Doi {
-            canh: canh.canh,
-            ..chep_phong_vien(k, mau_td)?
-        };
         ws.dat(k, 2, c, GiaTri::tu_chu(TIEU_DE_CHUA_DAT)?)?;
-        ws.doi_kieu(k, 2, c, &d)?;
+        ws.chep_kieu(k, 2, c, mau_td, &[Phan::Phong, Phan::Vien])?;
+        ws.doi_kieu(k, 2, c, &Doi::default().canh(Some("center"), Some("center"), true))?;
         ws.dat(k, 4, c, GiaTri::tu_chu("-")?)?;
         ws.rong_cot(c, 70.0);
         Some(i)

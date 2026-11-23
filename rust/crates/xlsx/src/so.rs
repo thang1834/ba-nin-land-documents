@@ -2,11 +2,12 @@
 
 use std::rc::Rc;
 
+use crate::doc_nhanh;
 use crate::goi::{Goi, duong, rels_cua};
 use crate::kieu::Kieu;
 use crate::loi::{Kq, loi};
 use crate::ngay::{MOC_1900, MOC_1904, iso_utc};
-use crate::o::{MoiTruong, chuoi_chung};
+use crate::o::{GiaTri, MoiTruong, chuoi_chung};
 use crate::sheet::{NS, Sheet};
 use crate::toa_do::{Vung, toa_do};
 use crate::xml::{self, Nut, The};
@@ -282,6 +283,18 @@ impl<'a> So<'a> {
             Some(s) => Ok(s),
             None => loi("không có sheet"),
         }
+    }
+
+    /// Các dòng như sổ mở read_only: `list(ws.iter_rows(min_row=tu, values_only=True))`. `nho`: data_only.
+    pub fn dong_ro(&mut self, i: usize, tu: u32, nho: bool) -> Kq<Vec<Vec<GiaTri>>> {
+        let phan = self.muc(i)?.phan.clone();
+        doc_nhanh::cac_dong(&self.goi.doc(&phan)?, &self.mt, tu, nho)
+    }
+
+    /// `excel_io.dong_nhanh`
+    pub fn dong_nhanh(&mut self, i: usize) -> Kq<Option<Vec<Vec<GiaTri>>>> {
+        let phan = self.muc(i)?.phan.clone();
+        doc_nhanh::dong_nhanh(&self.goi.doc(&phan)?, &self.mt)
     }
 
     /// Sheet theo tên để đọc.
@@ -802,8 +815,7 @@ fn ghi_chu_vml(ds: &[GhiChu]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kieu::{Doi, Phong};
-    use crate::o::GiaTri;
+    use crate::kieu::{Doi, Phan, Phong};
 
     fn chu(s: &str) -> GiaTri {
         GiaTri::tu_chu(s).unwrap()
@@ -877,6 +889,17 @@ mod tests {
         ws.chen_dong(1, 1).unwrap();
         assert_eq!(ws.gia_tri(1, 1).unwrap(), GiaTri::Rong);
         assert_eq!(ws.gia_tri(4, 1).unwrap(), GiaTri::Nguyen(4));
+        ws.doi_kieu(k, 4, 1, &Doi::default().nen("FF0000").dang_so("0.0").canh(Some("left"), None, true))
+            .unwrap();
+        let mau = ws.kieu(4, 1);
+        ws.chep_kieu(k, 4, 2, mau, &[Phan::Nen, Phan::Canh]).unwrap();
+        let i = ws.kieu(4, 2).unwrap();
+        assert_eq!(
+            (k.mau_nen(i).unwrap().as_deref(), k.dang_so(i).unwrap().as_str()),
+            (Some("00FF0000"), "General")
+        );
+        assert!(k.xf(i).unwrap().con("alignment").is_some());
+        assert_eq!(ws.kich_thuoc(), "A2:B4");
         let b = s.xong().unwrap();
         // ô nguyên văn cũng dời được
         let mut s = So::mo(&b).unwrap();
@@ -885,6 +908,8 @@ mod tests {
         ws.dat(k, 6, 2, chu("y")).unwrap();
         let b = s.xong().unwrap();
         let mut s = So::mo(&b).unwrap();
+        assert_eq!(s.dong_ro(0, 5, true).unwrap()[0], [GiaTri::Nguyen(3), chu("x")]);
+        assert_eq!(s.dong_nhanh(0).unwrap(), None); // sheet không có dòng 1
         let ws = s.sheet(0).unwrap();
         assert_eq!(ws.gia_tri(5, 1).unwrap(), GiaTri::Nguyen(3));
         assert_eq!(ws.gia_tri(6, 2).unwrap(), chu("y"));
