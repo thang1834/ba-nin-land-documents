@@ -454,6 +454,7 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     bang = re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)"', (Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs')
                       .read_text('utf-8'))
     bang = [x for x in bang if not re.search(r'/ra-soat-dong/|/dang-lam$|/khoi-phuc', x[1])]      # trang Rà soát: test_cua_rust_ra_soat.py
+    bang = [x for x in bang if not re.search(r'/quan-tri-ban-do/|/quan-tri-dia-ban/(?!cat$)', x[1])]      # test_cua_rust_ghi_quan_tri.py
     da_lam = {(b['pt'], re.sub(r'\{(id_\w+|nd_moi|tb_nv_web|thon_moi|db\d)\}|(?<=/)\d+(?=/|$)', '{id}', b['duong'].split('?')[0]))
               for b, r in zip(BUOC, ra_rs) if r.headers.get('x-banin-cua') == 'rust' and r.status_code < 300}
     da_lam = {(pt, re.sub(r'/quyen/.*', '/quyen/{ma}', d)) for pt, d in da_lam}

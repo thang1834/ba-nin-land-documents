@@ -165,11 +165,11 @@ async fn su_kien_id(kn: &mut PgConnection) -> Kq<i64> {
 }
 
 /// cac_bo: bộ đang dùng theo thứ tự, bộ chính, tờ của từng bộ (xếp như paths.sap_xep_to), (mã bộ, tờ) → (id, sha256).
-struct CacBo {
+pub(super) struct CacBo {
     /// (mã, tên, màu, xã cũ)
-    bo: Vec<(String, String, String, Option<String>)>,
+    pub(super) bo: Vec<(String, String, String, Option<String>)>,
     chinh: Option<String>,
-    theo_bo: Vec<Vec<String>>,
+    pub(super) theo_bo: Vec<Vec<String>>,
     tep: HashMap<(String, String), (i64, String)>,
 }
 
@@ -213,7 +213,7 @@ impl CacBo {
     }
 
     /// ds_to: mọi tờ của mọi bộ, không lặp, xếp như paths.sap_xep_to.
-    fn ds_to(&self) -> Kq<Vec<String>> {
+    pub(super) fn ds_to(&self) -> Kq<Vec<String>> {
         let tap: HashSet<&String> = self.theo_bo.iter().flatten().collect();
         sap_xep_to(tap.into_iter().cloned().collect())
     }
@@ -233,7 +233,7 @@ impl CacBo {
 }
 
 /// paths.sap_xep_to: số trước (theo giá trị), chữ sau (theo mã ký tự). Hai tờ cùng khóa ('01', '1') thì thứ tự tùy CSDL → nhường.
-fn sap_xep_to(mut ds: Vec<String>) -> Kq<Vec<String>> {
+pub(super) fn sap_xep_to(mut ds: Vec<String>) -> Kq<Vec<String>> {
     let khoa = |s: &str| -> Kq<(bool, i64)> {
         if py::isdigit(s) {
             py::so_nguyen(s).map(|n| (false, n)).ok_or(Loi::Nhuong("số tờ lạ"))
@@ -255,7 +255,7 @@ fn sap_xep_to(mut ds: Vec<String>) -> Kq<Vec<String>> {
     Ok(k.into_iter().map(|x| x.1).collect())
 }
 
-async fn cac_bo(kn: &mut PgConnection, db: i64) -> Kq<CacBo> {
+pub(super) async fn cac_bo(kn: &mut PgConnection, db: i64) -> Kq<CacBo> {
     let mut cb = CacBo {
         bo: Vec::new(),
         chinh: None,

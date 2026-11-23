@@ -17,6 +17,8 @@ mod kho;
 mod khoi_phuc;
 mod nguoi;
 mod nhieu_phan;
+mod quan_tri_ban_do;
+pub(crate) mod quan_tri_dia_ban;
 mod quy_chu;
 mod ra_soat;
 mod so_theo_doi;
@@ -166,6 +168,27 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/ra-soat-dong/{id}/khoi-phuc", khoi_phuc::khoi_phuc_o),
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/khoi-phuc-dong", khoi_phuc::khoi_phuc_dong),
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/khoi-phuc-luot", khoi_phuc::khoi_phuc_luot),
+    tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/tinh", quan_tri_dia_ban::them_tinh),
+    tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/tinh", quan_tri_dia_ban::luu_tinh),
+    tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/kiem-ten", quan_tri_dia_ban::kiem),
+    tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/tao", quan_tri_dia_ban::tao),
+    tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/xa", quan_tri_dia_ban::sua_xa),
+    tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/thon/kiem", quan_tri_dia_ban::thon_kiem),
+    tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/thon", quan_tri_dia_ban::thon_luu),
+    tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/to", quan_tri_dia_ban::to_luu),
+    tuyen_ghi!(PUT, "/api/v1/quan-tri-dia-ban/quy-doi-to", quan_tri_dia_ban::luu_quy_doi_to),
+    tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/quy-doi-to/thu", quan_tri_dia_ban::thu_quy_doi_to),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/quan-tri-ban-do/bo", quan_tri_ban_do::tao_bo),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/quan-tri-ban-do/bo", quan_tri_ban_do::sua_bo),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/quan-tri-ban-do/bo-chinh", quan_tri_ban_do::dat_bo_chinh),
+    tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/quan-tri-ban-do/bo", quan_tri_ban_do::bo_bo, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/quan-tri-ban-do/doc", quan_tri_ban_do::doc),
+    tuyen_ghi!(
+        DELETE,
+        "/api/v1/dia-ban/{id}/quan-tri-ban-do/to-khong-ro-nguon",
+        quan_tri_ban_do::xoa_khong_ro,
+        false
+    ),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/viec", viec::tao),
     tuyen_ghi!(POST, "/api/v1/viec/nhan", viec::nhan, true, tho),
     tuyen_ghi!(POST, "/api/v1/viec/{id}/huy", viec::huy, false),
