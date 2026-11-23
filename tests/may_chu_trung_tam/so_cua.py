@@ -24,6 +24,7 @@ _BD = [f'?tim={t}' for t in ('g%E1%BB%91c', 'GOC+dau', '%25', '/', '_', '%20%20'
 THEO_DIA_BAN = {
     'lich-su': ['?loai=theo_doi&ma=1_1', '?loai=theo_doi&ma=1_1&tab=THEO+D%C3%95I', '?loai=theo_doi&ma=1_1&tab=x&truoc_id=999999', '?loai=quy_chu&ma=1_1',
                 '?loai=don&ma=CHUACOGIAY_07519_1_1', '?loai=don&ma=x&don_id=1', '?loai=don&ma=', '?loai=khac&ma=1', '?ma=1', '?loai=don&ma=x&don_id=y'],
+    'tien-do': [], 'tien-do/theo-thoi-gian': ['?ky=thang', '?ky=tuan&x=1', '?ky=x', '?ky=', '?ky=tuan&ky=thang'],
     'da-lam': [], 'ban-giao': [], 'quan-tri-ban-do/bo': [], 'don-mo': [], 'don/chua-ky': [], 'tiep-nhan/bo-sung': [],
     'so-theo-doi': [*_BD, '?gcn=%C4%90%C3%A3+n%E1%BB%99p', '?don=Ch%C6%B0a+n%E1%BB%99p&gcn=(t%E1%BA%A5t+c%E1%BA%A3)', '?gcn=x',
                     '?gcn=%C4%90%C3%A3+n%E1%BB%99p&don=%C4%90%C3%A3+n%E1%BB%99p&hoac=1', '?gcn=%C4%90%C3%A3+n%E1%BB%99p&don=%C4%90%C3%A3+n%E1%BB%99p', '?canh_bao=true',
@@ -75,6 +76,7 @@ def cac_tuyen(dia_ban, viec, ids=None):
     ds += [f'/api/v1/tiep-nhan/{i}{x}' for i in ids['tiep_nhan'] for x in ('', '/nguon-gt')] + [f'/api/v1/nhat-ky/{i}/chi-tiet' for i in ids['nhat_ky']]
     ds += [f'/api/v1/viec/{i}/nhat-ky-truc-tiep{x}' for i in [*viec, 0] for x in ('', '?sau=1', '?sau=99', '?sau=-1')]
     ds += ['/api/v1/quan-tri/may-tho', '/api/v1/may-tho/doi-ten', '/api/v1/quan-tri-dia-ban/tong-quan', '/api/v1/may-tho/cua-toi']
+    ds += ['/api/v1/tien-do/tong-quan', '/api/v1/tien-do/tong-quan?x=1']
     ds += [f'/api/v1/may-tho/cua-toi?{x}' for x in ('ten_may=may-a', 'ten_may=MAY-B&cung_may=true', 'ten_may=may-b', 'ten_may=may-c', 'ten_may=khong-co&cung_may=1', 'cung_may=x')]
     ds += ['/api/v1/quan-tri-dia-ban/quy-doi-to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong')]
     ds += ['/api/v1/dia-ban/x/thon', '/api/v1/toi/', '/api/v1/khong-co', '/api/v1/suc-khoe']
