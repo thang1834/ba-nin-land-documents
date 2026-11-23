@@ -358,6 +358,11 @@ async fn du_lieu(kn: &mut PgConnection, db: i64, tdp: &str) -> Kq<Arc<DuLieu>> {
     if let Some(d) = du_lieu::lay_dl(db, tdp, &m) {
         return Ok(d);
     }
+    let khoa = du_lieu::khoa_tinh(db, tdp);
+    let _giu = khoa.lock().await;
+    if let Some(d) = du_lieu::lay_dl(db, tdp, &m) {
+        return Ok(d); // lượt khác vừa tính xong cùng mốc
+    }
     let b1 = match du_lieu::lay_b1(db, &m) {
         Some(b) => b,
         None => {
