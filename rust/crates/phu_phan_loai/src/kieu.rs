@@ -54,10 +54,25 @@ impl Kieu {
         let (mut phan, so_ngay) = cat_phan(&x)?;
         let mut lay = |t: &str| phan.remove(t).ok_or_else(|| crate::Loi(format!("styles.xml thiếu <{t}>")));
         let (fonts, fills, xfs) = (lay("fonts")?, lay("fills")?, lay("cellXfs")?);
+        // openpyxl bỏ phần tử con lạ (chỉ số ô lệch đi) và đọc "1_0" là 10: chỉ nhận danh sách đúng tên, chỉ số trong bảng
+        for (p, ten) in [(&fonts, "font"), (&fills, "fill"), (&xfs, "xf")] {
+            for r in &p.con {
+                if !matches!(xml::doc(&x[r.clone()], 0).tiep()?.1, Event::Start(e) | Event::Empty(e) if e.name().as_ref() == ten) {
+                    return loi(format!("styles.xml: <{ten}> lạ"));
+                }
+            }
+        }
         let mut co_the_ngay = HashSet::new();
         for (i, r) in xfs.con.iter().enumerate() {
             let mut d = xml::doc(&x[r.clone()], 0);
             if let (_, Event::Start(e) | Event::Empty(e), _) = d.tiep()? {
+                for (k, so) in [("fontId", fonts.con.len()), ("fillId", fills.con.len())] {
+                    if let Some(v) = xml::thuoc_tinh(&e, k)?
+                        && v.parse::<usize>().ok().is_none_or(|v| v >= so)
+                    {
+                        return loi(format!("styles.xml: {k} ngoài bảng"));
+                    }
+                }
                 let id: u32 = xml::thuoc_tinh(&e, "numFmtId")?.and_then(|v| v.parse().ok()).unwrap_or(0);
                 if matches!(id, 14..=22 | 27..=36 | 45..=47 | 50..=58) || so_ngay.contains(&id) {
                     co_the_ngay.insert(i);
@@ -72,6 +87,11 @@ impl Kieu {
             nho: HashMap::new(),
             co_the_ngay,
         })
+    }
+
+    /// Số xf của bảng cellXfs trong file.
+    pub fn so_xf(&self) -> usize {
+        self.xfs.con.len()
     }
 
     /// Ô kiểu `s` mang số có thể được openpyxl đọc thành ngày / giờ.
@@ -143,7 +163,10 @@ fn cat_phan(x: &str) -> Kq<(HashMap<&'static str, Phan>, HashSet<u32>)> {
         match e {
             Event::Eof => return Ok((phan, so_ngay)),
             Event::Start(e) => {
-                if sau == 0 && e.name().as_ref() != "styleSheet" {
+                if sau == 0
+                    && (e.name().as_ref() != "styleSheet"
+                        || xml::thuoc_tinh(&e, "xmlns")?.as_deref() != Some("http://schemas.openxmlformats.org/spreadsheetml/2006/main"))
+                {
                     return loi("styles.xml: phần tử gốc lạ");
                 }
                 if sau == 1 {
@@ -216,7 +239,7 @@ mod tests {
     use super::*;
 
     const X: &str = concat!(
-        r#"<?xml version="1.0"?><styleSheet xmlns="u"><numFmts count="1"><numFmt numFmtId="170" formatCode="dd/mm"/></numFmts>"#,
+        r#"<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="170" formatCode="dd/mm"/></numFmts>"#,
         r#"<fonts count="1"><font><b/></font></fonts><fills count="2"><fill/><fill><patternFill/></fill></fills>"#,
         r#"<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" applyFill="0"/>"#,
         r#"<xf numFmtId="170" fontId="0" fillId="1" xfId="0"><alignment wrapText="1"/></xf></cellXfs>"#,
@@ -248,5 +271,6 @@ mod tests {
     fn thieu_phan_thi_loi() {
         assert!(Kieu::doc("<styleSheet><fonts/></styleSheet>".to_string()).is_err());
         assert!(Kieu::doc("<a:styleSheet/>".to_string()).is_err());
+        assert!(Kieu::doc(X.replace("spreadsheetml/2006/main", "khac")).is_err());
     }
 }

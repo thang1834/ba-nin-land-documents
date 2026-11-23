@@ -2,9 +2,12 @@
 //! (chỉ tuyến, mã, đường dẫn trong JSON — không ghi giá trị). Lệch ở lần chạy song song thì chạy lại sau khi Python xong: cả hai lần lệch mới
 //! báo (dữ liệu đổi đúng lúc đọc thì lần sau khớp).
 
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 
-use axum::body::{Body, to_bytes};
+use axum::body::{Body, Bytes, to_bytes};
+use http_body::{Body as _, Frame, SizeHint};
 use hyper::{Request, Response, StatusCode};
 use serde_json::Value;
 
@@ -18,9 +21,21 @@ pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Reques
     let (a, d, s) = (app.clone(), dau.clone(), so.clone());
     let rust = tokio::spawn(async move { doc(chay(&a, i, s, &d, true).await).await });
     let (dau_tl, than_tl) = chuyen_tiep::chuyen(&app, Request::from_parts(dau.clone(), than)).await.into_parts();
-    let Ok(b) = to_bytes(than_tl, TRAN_SO).await else {
-        let cau = "Máy chủ ngắt giữa chừng — thử lại.";
-        return crate::tra_loi::loi(&app, &dau.headers, StatusCode::BAD_GATEWAY, "may_chu_dang_ban", cau);
+    let b = match gom(than_tl).await {
+        Gom::Du(b) => b,
+        // trả lời lớn: người dùng vẫn nhận nguyên trả lời của Python, chỉ không so
+        Gom::Qua(dau_than, con) => {
+            ghi!(
+                "{}: trả lời quá {} MB, không so",
+                tuyen::BANG.get(i).map_or("?", |t| t.ten),
+                TRAN_SO >> 20
+            );
+            return Response::from_parts(dau_tl, Body::new(Noi { dau: Some(dau_than), con }));
+        }
+        Gom::Hong => {
+            let cau = "Máy chủ ngắt giữa chừng — thử lại.";
+            return crate::tra_loi::loi(&app, &dau.headers, StatusCode::BAD_GATEWAY, "may_chu_dang_ban", cau);
+        }
     };
     let (ma_py, tl_py) = (dau_tl.status, b.clone());
     tokio::spawn(async move {
@@ -38,6 +53,65 @@ pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Reques
         }
     });
     Response::from_parts(dau_tl, Body::from(b))
+}
+
+enum Gom {
+    Du(Bytes),
+    /// Phần đã đọc (vượt TRAN_SO) và phần thân còn lại.
+    Qua(Bytes, Body),
+    Hong,
+}
+
+/// Đọc thân tới TRAN_SO.
+async fn gom(mut than: Body) -> Gom {
+    let mut b = Vec::new();
+    loop {
+        match std::future::poll_fn(|cx| Pin::new(&mut than).poll_frame(cx)).await {
+            None => return Gom::Du(b.into()),
+            Some(Err(_)) => return Gom::Hong,
+            Some(Ok(f)) => {
+                if let Some(d) = f.data_ref() {
+                    b.extend_from_slice(d);
+                    if b.len() > TRAN_SO {
+                        return Gom::Qua(b.into(), than);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Phần đã đọc rồi tới phần còn lại.
+struct Noi {
+    dau: Option<Bytes>,
+    con: Body,
+}
+
+impl http_body::Body for Noi {
+    type Data = Bytes;
+    type Error = axum::Error;
+
+    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
+        if let Some(d) = self.dau.take() {
+            return Poll::Ready(Some(Ok(Frame::data(d))));
+        }
+        Pin::new(&mut self.con).poll_frame(cx)
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.dau.is_none() && self.con.is_end_stream()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        let con = self.con.size_hint();
+        let n = self.dau.as_ref().map_or(0, |d| d.len() as u64);
+        let mut h = SizeHint::new();
+        if let Some(c) = con.upper() {
+            h.set_upper(c + n); // trước set_lower: cận dưới không được vượt cận trên
+        }
+        h.set_lower(con.lower() + n);
+        h
+    }
 }
 
 async fn doc(tl: Option<Response<Body>>) -> Option<(StatusCode, Vec<u8>)> {

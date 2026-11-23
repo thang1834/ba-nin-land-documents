@@ -135,8 +135,13 @@ pub fn trang(v: &Vat<'_>) -> PyResult<Trang> {
     for w in crate::duyet(&v.getattr("words")?)? {
         let w = w?;
         let so = |k: &str| w.getattr(k)?.extract::<i64>();
+        let o_conf = w.getattr("conf")?;
+        let conf: f64 = o_conf.extract()?;
+        if conf >= 0.0 && o_conf.is_instance_of::<PyInt>() {
+            return Err(khong_chac(())); // sum() của Python cộng số nguyên xen số thực theo cách khác
+        }
         words.push(TuOcr {
-            conf: w.getattr("conf")?.extract()?,
+            conf,
             x: so("x")?,
             y: so("y")?,
             w: so("w")?,
