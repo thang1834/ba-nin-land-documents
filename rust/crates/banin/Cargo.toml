@@ -10,6 +10,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+bao_cao_5 = { path = "../bao_cao_5" }
+buoc_2 = { path = "../buoc_2" }
+buoc_5 = { path = "../buoc_5" }
 cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
 loi = { path = "../loi" }
+so_sach = { path = "../so_sach" }
+xlsx = { path = "../xlsx" }
