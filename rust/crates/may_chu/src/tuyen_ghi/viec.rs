@@ -52,8 +52,8 @@ macro_rules! null_json {
     };
 }
 
-/// Việc đọc lại sau khi ghi, tham_so / ket_qua viết như `json.dumps` của dict Python đọc từ JSONB (số thực theo repr) — giá trị ghi vào
-/// sự kiện, nhật ký, phản hồi đã lưu trùng bản Python.
+/// Việc đọc lại sau khi ghi, tham_so / ket_qua viết gọn như JSONResponse của dict Python đọc từ JSONB (`","` / `":"`, số thực theo repr)
+/// — thân trả lời (cả `hien_tai` của 409) trùng từng byte; sự kiện, nhật ký, phản hồi đã lưu qua JSONB nên khoảng trắng không đổi gì.
 pub(super) async fn doc_viec(g: &mut Ghi<'_>, id: i64) -> Kq<Viec> {
     let r = sqlx::query(MOT).bind(id).fetch_one(&mut *g.kn).await?;
     chuan(ra_viec(&r)?)
@@ -66,7 +66,7 @@ fn chuan(mut v: Viec) -> Kq<Viec> {
 }
 
 fn chuan_json(v: Option<Box<RawValue>>) -> Kq<Option<Box<RawValue>>> {
-    v.map(|r| RawValue::from_string(J::doc(r.get())?.dumps()?).map_err(|_| Loi::Nhuong("JSON đọc lại hỏng")))
+    v.map(|r| RawValue::from_string(super::than_gon(r.get())?).map_err(|_| Loi::Nhuong("JSON đọc lại hỏng")))
         .transpose()
 }
 
