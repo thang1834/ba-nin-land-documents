@@ -15,27 +15,27 @@ use crate::xac_thuc::{dia_ban_duoc_xem, kiem_quyen};
 const TRANG_THAI: [&str; 5] = ["cho", "dang_lam", "xong", "loi", "huy"];
 
 #[derive(Serialize)]
-struct Viec {
-    id: i64,
-    dia_ban_id: i64,
-    phien_ocr_id: Option<i64>,
-    loai: String,
-    khoa_trung: Option<String>,
-    tham_so: Option<Box<RawValue>>,
-    trang_thai: String,
-    tien_do: i32,
-    thong_bao: String,
-    ket_qua: Option<Box<RawValue>>,
-    loi: Option<String>,
-    nguoi_tao_id: Option<i64>,
-    thiet_bi_nhan_id: Option<i64>,
-    lan_nhan: i32,
-    han_thue: Option<String>,
-    khong_truoc: Option<String>,
-    qua_han: bool,
-    tao_luc: String,
-    bat_dau_luc: Option<String>,
-    xong_luc: Option<String>,
+pub(crate) struct Viec {
+    pub(crate) id: i64,
+    pub(crate) dia_ban_id: i64,
+    pub(crate) phien_ocr_id: Option<i64>,
+    pub(crate) loai: String,
+    pub(crate) khoa_trung: Option<String>,
+    pub(crate) tham_so: Option<Box<RawValue>>,
+    pub(crate) trang_thai: String,
+    pub(crate) tien_do: i32,
+    pub(crate) thong_bao: String,
+    pub(crate) ket_qua: Option<Box<RawValue>>,
+    pub(crate) loi: Option<String>,
+    pub(crate) nguoi_tao_id: Option<i64>,
+    pub(crate) thiet_bi_nhan_id: Option<i64>,
+    pub(crate) lan_nhan: i32,
+    pub(crate) han_thue: Option<String>,
+    pub(crate) khong_truoc: Option<String>,
+    pub(crate) qua_han: bool,
+    pub(crate) tao_luc: String,
+    pub(crate) bat_dau_luc: Option<String>,
+    pub(crate) xong_luc: Option<String>,
 }
 
 macro_rules! chon {
@@ -58,6 +58,8 @@ macro_rules! chon {
         )
     };
 }
+
+pub(crate) use chon;
 
 /// routers/viec.KHOA_NANG, đúng thứ tự (thứ tự trong `rut_gon`).
 macro_rules! khoa_nang {
@@ -89,9 +91,9 @@ const DANH_SACH_GON: &str = chon!(
     ket_qua_gon!(),
     "dia_ban_id = $1 AND ($3 = '' OR trang_thai = $3) ORDER BY viec.id DESC LIMIT $2"
 );
-const MOT: &str = chon!("ket_qua", "id = $1");
+pub(crate) const MOT: &str = chon!("ket_qua", "id = $1");
 
-fn ra_viec(r: &PgRow) -> Kq<Viec> {
+pub(crate) fn ra_viec(r: &PgRow) -> Kq<Viec> {
     Ok(Viec {
         id: r.try_get("id")?,
         dia_ban_id: r.try_get("dia_ban_id")?,

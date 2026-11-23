@@ -114,6 +114,11 @@ def _gieo(m):
                    M.Thon(dia_ban_id=db[0].id, ten='Beta', thu_tu=1)])
         them(M.Viec(dia_ban_id=db[2].id, loai='ocr', trang_thai='cho'))
         them(M.Viec(dia_ban_id=db[3].id, loai='ocr', trang_thai='xong'))
+        # hàng đợi việc: quá hạn thuê đã nhận đủ 3 lần (nhận việc đặt `loi`), quá hạn còn lượt (nhận lại; nhật ký trực tiếp → JSON null)
+        qua_han = text("now() - interval '1 hour'")
+        them(M.Viec(dia_ban_id=db[0].id, loai='doc_ban_do', trang_thai='dang_lam', so_lan_nhan=3, han_thue=qua_han))
+        viec_qh = them(M.Viec(dia_ban_id=db[0].id, loai='doc_ban_do', trang_thai='dang_lam', so_lan_nhan=1, han_thue=qua_han, tien_do=40,
+                              thong_bao='Cũ', ket_qua={'x': 1}, nhat_ky_truc_tiep={'tong': 2, 'dong': ['a', 'b']}))
         phien = {'admin': _phien(p, nd['admin']), 'nv': _phien(p, nd['nv']), 'nv_web': _phien(p, nd['nv'], 'web'),
                  'nv_xuat': _phien(p, nd['nv']), 'nv2': _phien(p, nd['nv2']), 'xem': _phien(p, nd['xem']),
                  'khoa': _phien(p, nd['khoa']), 'tho': _phien(p, nd['admin'], 'tho')}
@@ -121,6 +126,7 @@ def _gieo(m):
     c.update({f'id_{k}': v.id for k, v in nd.items()})
     c.update({f'db{i}': d.id for i, d in enumerate(db)})
     c['tb_nv_web'] = phien['nv_web']['tb']
+    c['id_viec_qh'] = viec_qh.id
     c['h'] = {k: {'Authorization': f'Bearer {v["chuoi"]}'} for k, v in phien.items()}
     c['h'][None] = {}
     return c
@@ -140,6 +146,11 @@ ND, Q, TB = '/api/v1/quan-tri/nguoi-dung', '/api/v1/quan-tri/nguoi-dung/{id_nv}/
 THON_MOI = {'ten': '  Thôn   Mới ', 'to_ban_do': ['012', '12', ' ', '3'], 'thon_cu': {' B ': ['01'], 'A': [], 'B': ['2'], ' ': ['7']}}
 JSON = {'Content-Type': 'application/json'}
 MA_GHEP = ('ma', 'lien_ket', 'qr')
+V_DB, NHAN, TT, MT = '/api/v1/dia-ban/{db0}/viec', '/api/v1/viec/nhan', '/api/v1/tho/thong-tin', '/api/v1/quan-tri/may-tho'
+VA, VB, VC, NK = '/api/v1/viec/{id_viec_a}', '/api/v1/viec/{id_viec_b}', '/api/v1/viec/{id_viec_c}', '/api/v1/tho/viec/{id_viec_a}/nhat-ky'
+VIEC_A = b'{"loai": "doi_ten_doi", "tham_so": {"a": 1.10, "b": 1e2, "c": [true, null, -0], "d": "\\u00e9", "a": 2.50}}'
+THU_MUC = [{'goc': 'D:/Quét', 'so_pdf': 3, 'con': [{'ten': 'Thôn A', 'so_pdf': 2}]}]
+MAY_A = {'loai': ['doi_ten_doi', 'buoc_1'], 'dia_ban_id': '{db0}', 'giay_thue': 60, 'may': {'ten_may': 'MAY-A', 'llm': {'ok': True}}}
 
 BUOC = [
     # --- quản trị người dùng
@@ -252,6 +263,82 @@ BUOC = [
     B('dang_xuat', 'nv_xuat', 'POST', '/api/v1/dang-xuat', content=b'{', headers=JSON),
     B('dang_xuat_lai', 'nv_xuat', 'POST', '/api/v1/dang-xuat'),
     B('dang_xuat_khoa', 'khoa', 'POST', '/api/v1/dang-xuat'),
+    # --- hàng đợi việc (routers/viec.py), máy thợ (routers/tho.py)
+    B('viec_tao', 'nv', 'POST', V_DB, khoa='k-viec', content=VIEC_A, headers=JSON, luu='id_viec_a'),
+    B('viec_tao_lai', 'nv', 'POST', V_DB, khoa='k-viec', content=VIEC_A, headers=JSON),
+    B('viec_tao_khoa_trung', 'nv', 'POST', V_DB, json={'loai': 'ocr', 'tham_so': {'chi_tao_ra_soat': True, 'don_vi': 'Zeta'}, 'khoa_trung': 'ocr:Zeta'},
+      luu='id_viec_b'),
+    B('viec_tao_trung', 'nv', 'POST', V_DB, json={'loai': 'ocr', 'khoa_trung': 'ocr:Zeta'}),
+    B('viec_tao_llm_nv', 'nv', 'POST', V_DB, json={'loai': 'ocr', 'tham_so': {'thon': 'A'}}),
+    B('viec_tao_llm_doi_ten', 'nv', 'POST', V_DB, json={'loai': 'doi_ten_doc', 'tham_so': {'llm': 1}}),
+    B('viec_tao_may_tho_cua', 'nv', 'POST', V_DB, json={'loai': 'x', 'tham_so': {'may_tho_cua': None}}),
+    B('viec_tao_llm_admin', 'admin', 'POST', V_DB, json={'loai': 'ocr', 'tham_so': {'don_vi': 'Zeta', 'chi_tao_ra_soat': 0}}, luu='id_viec_c'),
+    B('viec_tao_phien_ocr_sai', 'nv', 'POST', V_DB, json={'loai': 'x', 'phien_ocr_id': 999999}),
+    B('viec_tao_sai', 'nv', 'POST', V_DB, json={'loai': 'A b', 'tham_so': [1], 'khoa_trung': ''}),
+    B('viec_tao_thieu', 'nv', 'POST', V_DB, json={'tham_so': None}),
+    B('viec_tao_so_chu', 'nv', 'POST', V_DB, 'python', json={'loai': 'x', 'phien_ocr_id': '5'}),
+    B('viec_tao_xem', 'xem', 'POST', V_DB, json={'loai': 'x'}),
+    B('viec_tao_khong_dia_ban', 'nv', 'POST', '/api/v1/dia-ban/999999/viec', json={'loai': 'x'}),
+    B('viec_tao_tho', 'tho', 'POST', V_DB, json={'loai': 'x'}),
+    B('nhan', 'tho', 'POST', NHAN, khoa='k-nhan', json=MAY_A),
+    B('nhan_lai', 'tho', 'POST', NHAN, khoa='k-nhan', json=MAY_A),
+    B('nhan_het', 'tho', 'POST', NHAN, json={'loai': ['doi_ten_doi'], 'dia_ban_id': '{db0}'}),
+    B('nhan_qua_han', 'tho', 'POST', NHAN, json={'loai': ['doc_ban_do'], 'may': {'ten_may': 'MAY-A', 'ten_may_nb': 'may-a', 'llm': None}}),
+    B('nhan_admin', 'admin', 'POST', NHAN, json={'loai': ['ocr'], 'dia_ban_id': '{db0}', 'may': {'ten_may': 'X'}}),
+    B('nhan_nv', 'nv', 'POST', NHAN, json={'loai': ['ocr']}),
+    B('nhan_sai', 'tho', 'POST', NHAN, json={'loai': [], 'giay_thue': 10}),
+    B('nhan_thieu', 'tho', 'POST', NHAN, json={}),
+    B('nhan_qua_nhieu_loai', 'tho', 'POST', NHAN, json={'loai': ['a'] * 21}),
+    B('nhan_may_long_sai', 'tho', 'POST', NHAN, 'python', json={'loai': ['x'], 'may': {'ten_may': 5}}),
+    B('nhan_chi_may_chu', 'tho', 'POST', NHAN, json={'loai': ['buoc_1']}),
+    B('gia_han', 'tho', 'POST', VA + '/gia-han', json={'lan_nhan': 1, 'tien_do': 50, 'thong_bao': 'Đang đọc'}),
+    B('gia_han_giu', 'tho', 'POST', VA + '/gia-han', json={'lan_nhan': 1, 'tien_do': 50, 'thong_bao': 'Đang đọc'}),
+    B('gia_han_chi_han', 'tho', 'POST', VA + '/gia-han', json={'lan_nhan': 1, 'giay_thue': 3600}),
+    B('gia_han_sai_lan', 'tho', 'POST', VA + '/gia-han', json={'lan_nhan': 2}),
+    B('gia_han_may_khac', 'admin', 'POST', VA + '/gia-han', json={'lan_nhan': 1}),
+    B('gia_han_sai', 'tho', 'POST', VA + '/gia-han', json={'lan_nhan': 1, 'tien_do': 101, 'thong_bao': 'x' * 501, 'giay_thue': 4000}),
+    B('gia_han_khong_co', 'tho', 'POST', '/api/v1/viec/999999/gia-han', json={'lan_nhan': 1}),
+    B('gia_han_nv', 'nv', 'POST', VA + '/gia-han', json={'lan_nhan': 1}),
+    B('nhat_ky', 'tho', 'POST', NK, json={'lan_nhan': 1, 'dau': 1, 'dong': ['dòng 1', 'dòng 2'], 'tien_do': 60}),
+    B('nhat_ky_gui_lai', 'tho', 'POST', NK, json={'lan_nhan': 1, 'dau': 1, 'dong': ['dòng 1', 'dòng 2', 'dòng 3']}),
+    B('nhat_ky_cu', 'tho', 'POST', NK, json={'lan_nhan': 1, 'dau': 2, 'dong': ['dòng 2']}),
+    B('nhat_ky_hut', 'tho', 'POST', NK, json={'lan_nhan': 1, 'dau': 10, 'dong': ['é' * 2100, '']}),
+    B('nhat_ky_sai', 'tho', 'POST', NK, json={'lan_nhan': 1, 'dau': 0, 'dong': 'abc'}),
+    B('nhat_ky_qua_lo', 'tho', 'POST', NK, json={'lan_nhan': 1, 'dau': 1, 'dong': ['a'] * 501}),
+    B('nhat_ky_mat', 'tho', 'POST', NK, json={'lan_nhan': 9, 'dau': 1, 'dong': ['a']}),
+    B('nhat_ky_viec_nhan_lai', 'tho', 'POST', '/api/v1/tho/viec/{id_viec_qh}/nhat-ky', json={'lan_nhan': 2, 'dau': 3, 'dong': ['c']}),
+    B('xong', 'tho', 'POST', VA + '/xong', khoa='k-xong', json={'lan_nhan': 1, 'ket_qua': {'giay': 1.5, 'nhat_ky': ['x'], 'ke_hoach': []}}),
+    B('xong_lai', 'tho', 'POST', VA + '/xong', khoa='k-xong', json={'lan_nhan': 1, 'ket_qua': {'giay': 1.5, 'nhat_ky': ['x'], 'ke_hoach': []}}),
+    B('xong_mat', 'tho', 'POST', VA + '/xong', json={'lan_nhan': 1}),
+    B('xong_sai', 'tho', 'POST', VA + '/xong', json={'ket_qua': []}),
+    B('xong_so_chu', 'tho', 'POST', VA + '/xong', 'python', json={'lan_nhan': '1'}),
+    B('xong_viec_qh', 'tho', 'POST', '/api/v1/viec/{id_viec_qh}/xong', json={'lan_nhan': 2}),
+    B('nhan_c', 'tho', 'POST', NHAN, json={'loai': ['ocr'], 'dia_ban_id': '{db0}'}),
+    B('loi_thu_lai', 'tho', 'POST', VC + '/loi', khoa='k-loi', json={'lan_nhan': 1, 'loi': 'Hỏng mạng', 'thu_lai': True, 'ket_qua': {'nhat_ky': 'a'}}),
+    B('loi_thu_lai_lai', 'tho', 'POST', VC + '/loi', khoa='k-loi', json={'lan_nhan': 1, 'loi': 'Hỏng mạng', 'thu_lai': True, 'ket_qua': {'nhat_ky': 'a'}}),
+    B('nhan_c2', 'tho', 'POST', NHAN, json={'loai': ['ocr'], 'dia_ban_id': '{db0}'}),
+    B('loi_het', 'tho', 'POST', VC + '/loi', json={'lan_nhan': 2, 'loi': 'Hỏng hẳn', 'ket_qua': {'nhat_ky': 'b', 's': 0.1}}),
+    B('loi_mat', 'tho', 'POST', VC + '/loi', json={'lan_nhan': 2, 'loi': 'x'}),
+    B('loi_sai', 'tho', 'POST', VC + '/loi', json={'lan_nhan': 2, 'loi': '', 'thu_lai': None}),
+    B('loi_thu_lai_chu', 'tho', 'POST', VC + '/loi', 'python', json={'lan_nhan': 2, 'loi': 'x', 'thu_lai': 'yes'}),
+    B('huy', 'nv', 'POST', VB + '/huy', khoa='k-huy'),
+    B('huy_lai', 'nv', 'POST', VB + '/huy', khoa='k-huy'),
+    B('huy_da_ket_thuc', 'nv', 'POST', VB + '/huy'),
+    B('huy_xem', 'xem', 'POST', VA + '/huy'),
+    B('huy_khong_co', 'nv', 'POST', '/api/v1/viec/999999/huy'),
+    B('huy_tho', 'tho', 'POST', VA + '/huy'),
+    B('gia_han_da_huy', 'admin', 'POST', VB + '/gia-han', json={'lan_nhan': 1}),
+    B('thong_tin', 'tho', 'PUT', TT, json={'loai': ['ocr', 'doi_ten_doi'], 'thu_muc_doi_ten': THU_MUC, 'ten_may': 'MAY-B'}),
+    B('thong_tin_giu', 'tho', 'PUT', TT, json={'loai': ['ocr', 'doi_ten_doi'], 'thu_muc_doi_ten': THU_MUC, 'ten_may': 'MAY-B'}),
+    B('thong_tin_null', 'tho', 'PUT', TT, json={'ten_may': None, 'ten_may_nb': 'nb'}),
+    B('thong_tin_admin', 'admin', 'PUT', TT, json={}),
+    B('thong_tin_long_sai', 'tho', 'PUT', TT, 'python', json={'thu_muc_doi_ten': [{'goc': ''}]}),
+    B('thong_tin_sai', 'tho', 'PUT', TT, json={'loai': 'x', 'ten_may': 'x' * 101}),
+    B('thong_tin_nv', 'nv', 'PUT', TT, json={}),
+    B('cap_khoa', 'admin', 'POST', MT, json={'ten': 'Máy thợ MAY-C'}, bo=('khoa',)),
+    B('cap_khoa_sai', 'admin', 'POST', MT, json={'ten': ''}),
+    B('cap_khoa_tho', 'tho', 'POST', MT, json={'ten': 'x'}),
+    B('cap_khoa_nv', 'nv', 'POST', MT, json={'ten': 'x'}),
 ]
 
 
@@ -363,7 +450,7 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     assert {200, 201, 401, 403, 404, 409, 422, 423, 500} <= ma
     phat_lai = [b['ten'] for b, r in zip(BUOC, ra_rs) if r.headers.get('idempotent-replayed') == 'true']
     # xóa thôn đã thành công rồi gửi lại cùng khóa: 404 — bản Python tìm thôn (404) TRƯỚC lap_lai, bản Rust giữ đúng thứ tự đó
-    assert phat_lai == ['db_them_lai', 'db_sua_lai', 'thon_them_lai'], phat_lai
+    assert phat_lai == ['db_them_lai', 'db_sua_lai', 'thon_them_lai', 'viec_tao_lai', 'nhan_lai', 'xong_lai', 'loi_thu_lai_lai', 'huy_lai'], phat_lai
     bang = re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)"', (Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs')
                       .read_text('utf-8'))
     da_lam = {(b['pt'], re.sub(r'\{(id_\w+|nd_moi|tb_nv_web|thon_moi|db\d)\}|(?<=/)\d+(?=/|$)', '{id}', b['duong'].split('?')[0]))
