@@ -21,7 +21,7 @@ mod tho;
 mod tien_do;
 pub(crate) mod tiep_nhan;
 mod tripod;
-mod viec;
+pub(crate) mod viec;
 mod web;
 
 use std::pin::Pin;
@@ -131,6 +131,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/quan-tri-dia-ban/to", quan_tri_thon::bang_to),
     tuyen!("/api/v1/quan-tri-dia-ban/thon-moi-xa", quan_tri_thon::thon_moi_xa),
     tuyen!("/api/v1/dia-ban/{id}/cau-hinh-app", cau_hinh_app::cau_hinh_app),
+    tuyen!("/api/v1/su-kien", crate::su_kien::khong_dung),
 ];
 
 /// Cache-Control của trả lời mang dữ liệu cá nhân (KHONG_LUU của routers/doi_chieu_chu.py, nhap_don.py).
