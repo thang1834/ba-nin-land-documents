@@ -247,13 +247,13 @@ impl Kieu {
             }
         }
         k.x = x;
-        k.kiem_danh_sach()?;
         for i in 0..k.so("numFmts") {
             let t = k.phan_tu("numFmts", i)?;
             if let (Some(Ok(id)), Some(ma)) = (t.lay("numFmtId").map(str::parse), t.lay("formatCode")) {
                 k.dang.insert(id, ma.to_string());
             }
         }
+        k.kiem_danh_sach()?;
         Ok(k)
     }
 
@@ -339,11 +339,18 @@ impl Kieu {
         }
     }
 
-    /// openpyxl bỏ phần tử con lạ của <fonts> / <fills> / <cellXfs> (chỉ số sau đó lệch đi) và đọc fontId / fillId "1_0" là 10: chỉ
-    /// nhận danh sách đúng tên, chỉ số phông / nền trong bảng (không thì nơi gọi dùng bản Python).
+    /// openpyxl bỏ phần tử con lạ của <numFmts> / <fonts> / <fills> / <borders> / <cellXfs> (chỉ số sau đó lệch đi) và đọc fontId
+    /// "1_0" là 10: chỉ nhận danh sách đúng tên, chỉ số phông / nền / viền trong bảng, dạng số tự đặt (≥ 164) phải có trong <numFmts>
+    /// (không thì nơi gọi dùng bản Python).
     fn kiem_danh_sach(&self) -> Kq<()> {
         let mut so = HashMap::new();
-        for (ds, ten) in [("fonts", "font"), ("fills", "fill"), ("cellXfs", "xf")] {
+        for (ds, ten) in [
+            ("numFmts", "numFmt"),
+            ("fonts", "font"),
+            ("fills", "fill"),
+            ("borders", "border"),
+            ("cellXfs", "xf"),
+        ] {
             let Some(p) = self.phan.get(ds) else { continue };
             for r in &p.con {
                 let la = |e: &quick_xml::events::BytesStart<'_>| e.name().as_ref() == ten;
@@ -355,11 +362,17 @@ impl Kieu {
         }
         for i in 0..self.so("cellXfs") {
             let xf = self.xf(i)?;
-            for (k, ds) in [("fontId", "fonts"), ("fillId", "fills")] {
+            for (k, ds) in [("fontId", "fonts"), ("fillId", "fills"), ("borderId", "borders")] {
                 if let Some(v) = xf.lay(k)
                     && v.parse::<usize>().ok().is_none_or(|v| v >= so.get(ds).copied().unwrap_or(0))
                 {
                     return loi(format!("styles.xml: {k} ngoài bảng"));
+                }
+            }
+            if let Some(v) = xf.lay("numFmtId") {
+                match v.parse::<u32>() {
+                    Ok(id) if id < 164 || self.dang.contains_key(&id) => {}
+                    _ => return loi("styles.xml: numFmtId ngoài bảng"),
                 }
             }
         }
@@ -861,5 +874,7 @@ mod tests {
         assert!(Kieu::doc(X.replace("<fills count=\"2\">", "<fills count=\"2\"><x/>")).is_err());
         assert!(Kieu::doc(X.replace(r#"fontId="0" fillId="1""#, r#"fontId="0" fillId="1_0""#)).is_err());
         assert!(Kieu::doc(X.replace(r#"fontId="0" fillId="1""#, r#"fontId="1" fillId="1""#)).is_err());
+        assert!(Kieu::doc(X.replace("<numFmt ", "<numt ")).is_err());
+        assert!(Kieu::doc(X.replace(r#"numFmtId="170" fontId"#, r#"numFmtId="171" fontId"#)).is_err());
     }
 }
