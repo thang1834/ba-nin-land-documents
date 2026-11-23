@@ -13,7 +13,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import func, insert, select, text, update
+from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.orm import sessionmaker
 
 from trung_tam import ban_do as BDT
@@ -509,6 +509,124 @@ def test_json_chu_dac_biet_trung_tung_byte(may):
             http_that.cho_xoa_nhat_ky(p)
             p.execute(text("DELETE FROM theo_doi_thua WHERE ma_to_thua = 'json_1'"))
             p.execute(text("DELETE FROM nhat_ky WHERE luot = 'luot-json'"))
+
+
+def _so_ban_do(may, ds, ten='admin'):
+    """Gọi Python rồi Rust từng đường dẫn → (chỗ lệch như so_cua.so, thêm 'byte' khi hai thân 200 khác từng byte; số lượt Rust trả 200)."""
+    lech, rust = [], 0
+    for d in ds:
+        a, b = may.py.get(d, headers=_h(may.nguoi[ten])), may.rs.get(d, headers=_h(may.nguoi[ten]))
+        kq = so_cua.so(a, b) or (['byte'] if a.status_code == 200 and a.content != b.content else [])
+        lech += [(ten, d, kq)] if kq else []
+        rust += b.status_code == 200 and b.headers.get('x-banin-cua') == 'rust'
+        assert not (b.status_code >= 500 and b.headers.get('x-banin-cua') == 'rust'), d
+    return lech, rust
+
+
+_BAN_DO_LA = ['to?so_to=+1+', 'to?so_to=%EF%BC%91', 'to?so_to=-1', 'to?so_to=1.0', 'to?so_to=%00', 'to?so_to=1&tdp=%00', 'to?so_to=1&tdp=' + 'x' * 200,
+              'to?so_to=1&tdp=' + 'x' * 201, 'to?so_to=1&tdp=TDP%20M%E1%BB%99t&cach=hai_cap&bo_phu=vu_xa', 'to?so_to=1&bo_phu=bo_cu',
+              'to?so_to=1&tdp=TDP%20Mo%CC%A3%CC%82t', 'nhieu-to?so_to=' + ',' * 2000, 'nhieu-to?so_to=' + ',' * 1999 + '1',
+              'nhieu-to?so_to=1,1,1', 'nhieu-to?so_to=2&tdp=tdp%20hai', 'nhieu-to?so_to=%EF%BC%91', 'nhieu-to?so_to=1&cach=HAI_CAP',
+              'thua?so_to=1&ma=1_5a', 'thua?so_to=1&ma=1_5A', 'thua?so_to=1&ma=1%E2%80%8B_1', 'thua?so_to=1&ma=%EF%BC%91_1', 'thua?so_to=1&ma=1_01',
+              'thua?so_to=1&ma=1_3', 'thua?so_to=1&ma=1_1&tdp=TDP%20M%E1%BB%99t', 'thua?so_to=10&ma=10_1', 'thua?so_to=1&ma=' + 'x' * 81,
+              'tim-chu?q=%C3%9F', 'tim-chu?q=STRASSE', 'tim-chu?q=nguye%CC%82%CC%83n', 'tim-chu?q=%00', 'tim-chu?q=%C4%91', 'tim-chu?q=%25',
+              'tim-chu?q=_', 'tim-chu?q=a%2Bb', 'tim-chu?q=%E2%80%A8', 'tim-chu?q=' + 'đ' * 100, 'tim-chu?q=%F0%9F%98%80', 'tim-chu?q=ngoai',
+              'tim-chu?q=TAM', 'tim-chu?q=b%E1%BA%A3y', 'can-quy-chu?tdp=TDP%20HAI', 'can-quy-chu?tdp=x', 'dien-thoai?cach=hai_cap&bo=',
+              'dien-thoai?bo=%20cam_ly%20', 'dien-thoai?bo=bo_cu', 'dien-thoai/to?so_to=1&cach=&bo=bo_cu', 'dien-thoai/to?so_to=1,1',
+              'dien-thoai/to?so_to=301&cach=hai_cap', 'tong-quan?tdp=x']
+
+
+@pytest.mark.parametrize('ten', ['admin', 'nv', 'nv2', 'nv3'])
+def test_ban_do_trung_tung_byte_va_dau_vao_la(may, ten):
+    """Tám tuyến bản đồ: mọi đường dẫn của so_cua + đầu vào lạ (chữ toàn khổ, NFD, ß, rỗng, %, quá dài, TDP lạ, bộ đã bỏ) trùng TỪNG BYTE
+    với bản Python khi 200 (json.dumps / Response bytes), mã lỗi trùng khi không; nhân viên không quyền / chỉ xem như Python."""
+    db = _id(may, M.DiaBan)
+    ds = so_cua.cac_tuyen_ban_do(db) + [f'/api/v1/dia-ban/{db[0]}/ban-do/{d}' for d in _BAN_DO_LA]
+    lech, rust = _so_ban_do(may, ds, ten)
+    assert not lech, lech[:10]
+    assert rust >= (30 if ten == 'admin' else 0)
+
+
+def _ve_lai_to(p, db_id, ma_bo, so_to, thua):
+    db = p.get(M.DiaBan, db_id)
+    sha, nd = BDT.dong_goi_to({'to': int(so_to), 'loi': '', 'thua': thua})
+    return BDT.ap_to(p, db, ma_bo, so_to, sha, nd)
+
+
+def test_ban_do_nho_dem_moi_duong_ghi_cua_python(may):
+    """Nhớ đệm của cửa (dữ liệu ghép theo mốc, Bước 1 theo mốc, thân từng tờ theo dấu) sau mỗi đường ghi của bản Python ở tiến trình
+    khác: lưu quy chủ trên thẻ thửa (qua cửa → Python; thửa trong / ngoài danh sách, TDP đang chọn), máy quản trị đẩy lại tờ khác sha256,
+    đổi tên / màu bộ, sửa tờ của thôn, đổi bảng quy đổi tờ (cách xem 2 cấp), đẩy lại nguyên Bước 1 + quy chủ, đổi họ tên người sửa, bỏ
+    một TDP — lượt đọc ngay sau trùng từng byte với Python."""
+    db = _id(may, M.DiaBan)[0]
+    ds = so_cua.cac_tuyen_ban_do([db]) + [f'/api/v1/dia-ban/{db}/ban-do/{d}' for d in _BAN_DO_LA]
+    h = _h(may.nguoi['admin'])
+    with may.nha_may.begin() as p:                                              # test trước có thể đã đổi bộ chính
+        p.execute(update(M.BoBanDo).where(M.BoBanDo.ma.in_(('cam_ly', 'sau_qh'))).values(chinh=M.BoBanDo.ma == 'cam_ly'))
+    nen = {d: may.rs.get(d, headers=h).content for d in ds}                     # nhớ đệm của cửa đã nóng
+    lech, doi = [], set()
+
+    def kiem(buoc):
+        lo, _ = _so_ban_do(may, ds)
+        lech.extend((buoc, *x) for x in lo)
+        doi.update(d for d in ds if may.rs.get(d, headers=h).content != nen[d])
+
+    def quy_chu(ma, so_to, o, tdp=''):
+        q = f'so_to={so_to}&ma={ma}&tdp={tdp}'
+        goc = may.py.get(f'/api/v1/dia-ban/{db}/ban-do/thua?{q}', headers=h).json()['o']
+        r = may.rs.put(f'/api/v1/dia-ban/{db}/ban-do/quy-chu', headers=h, json={'so_to': so_to, 'ma': ma, 'gia_tri': o, 'goc': goc, 'tdp': tdp})
+        assert r.status_code == 200 and r.json()['da_luu'], r.text
+
+    quy_chu('1_1', '1', {'chu': 'Tên Sửa Một'})
+    kiem('quy chủ trong danh sách')
+    quy_chu('1_1', '1', {'chu': 'Tên Sửa Lần Hai', 'ghi_chu': 'g2'})
+    kiem('quy chủ lần hai')
+    quy_chu('1_3', '1', {'chu': 'Ngoài Ba'})
+    kiem('quy chủ ngoài danh sách')
+    quy_chu('1_2', '1', {'ghi_chu': 'ghi TDP Hai'}, 'TDP Hai')
+    kiem('quy chủ theo TDP')
+    with may.nha_may.begin() as p:
+        w = [[-0.0, 0.0], [0, -0.0], [1e-7, 21], [106.10000000000001, 1e16]]
+        assert _ve_lai_to(p, db, 'cam_ly', '2', [
+            {'so_thua': 1, 'so_khac': [3, 'b'], 'dien_tich': -0.0, 'dien_tich_tinh': 1e-7, 'chu': 'Vẽ Lại', 'vn2000': [[0, 0], [5, 0], [5, 5]],
+             'wgs84': w, 'tam': [0, -0.0]},
+            {'so_thua': 9, 'chu': None, 'vn2000': [[9, 9], [10, 9], [10, 10]], 'wgs84': [[106.2, 21.1], [106.3, 21.1], [106.3, 21.2]],
+             'tam': [106.25, 21.15], 'dien_tich': 123456789012345, 'dien_tich_tinh': 2.5e-320}]) == 'sua'
+    kiem('đẩy lại tờ')
+    with may.nha_may.begin() as p:
+        p.execute(update(M.BoBanDo).where(M.BoBanDo.ma == 'vu_xa').values(ten='Vũ Xá mới', mau='#123456'))
+        p.execute(update(M.BoBanDo).where(M.BoBanDo.ma == 'cam_ly').values(ten='Cẩm Lý "mới"'))
+    kiem('đổi tên / màu bộ')
+    with may.nha_may.begin() as p:
+        p.execute(update(M.Thon).where(M.Thon.dia_ban_id == db, M.Thon.ten == 'Zeta').values(to_ban_do=['1', '2', '130']))
+    kiem('sửa tờ của thôn')
+    with may.nha_may.begin() as p:
+        d = p.get(M.DiaBan, db)
+        d.cau_hinh = {**(d.cau_hinh or {}), 'quy_doi_to': {'xa_moi': 'Cẩm Lý', 'xa_cu': [
+            {'ten': 'Cẩm Lý', 'to_tu': 1, 'to_den': 250, 'cong': 0}, {'ten': 'Vũ Xá', 'to_tu': 1, 'to_den': 47, 'cong': 300, 'to_doi_thua': [301]}]}}
+    kiem('đổi bảng quy đổi tờ')
+    with may.nha_may.begin() as p:
+        dong = p.execute(select(M.PhanLoaiThua.tdp, M.PhanLoaiThua.phien, M.PhanLoaiThua.ma_to_thua, M.PhanLoaiThua.gia_tri)
+                         .where(M.PhanLoaiThua.dia_ban_id == db).order_by(M.PhanLoaiThua.thu_tu_tdp, M.PhanLoaiThua.id)).all()
+        cac = {}
+        for t, ph, ma, gt in dong:
+            cac.setdefault(t, {'tdp': t, 'phien': ph, 'dong': {}})['dong'][ma] = gt
+        qc = dict(p.execute(select(M.QuyChuThua.ma_to_thua, M.QuyChuThua.gia_tri).where(M.QuyChuThua.dia_ban_id == db)).all())
+        BDT.ap_phan_loai(p, p.get(M.DiaBan, db), list(cac.values()), qc)
+    kiem('đẩy lại nguyên Bước 1 (id mới, nội dung cũ)')
+    with may.nha_may.begin() as p:
+        cac['TDP Một']['dong']['1_1'] = {**cac['TDP Một']['dong']['1_1'], 'Tên chủ': 'Bước 1 Mới', 'Sheet nguồn': 'Đất ở - Chưa có chủ'}
+        qc['1_7'] = {'TDP': 'TDP Một', 'Phiên': 'p1', 'Tên chủ': 'Máy Quản Trị', 'Thời điểm': '2030-01-01 00:00:00'}
+        BDT.ap_phan_loai(p, p.get(M.DiaBan, db), list(cac.values()), qc)
+    kiem('đẩy lại Bước 1 + quy chủ khác')
+    with may.nha_may.begin() as p:
+        p.execute(update(M.NguoiDung).where(M.NguoiDung.id == may.nguoi['admin']['nd']).values(ho_ten='Tên Người Sửa Mới'))
+    kiem('đổi họ tên người sửa')
+    with may.nha_may.begin() as p:
+        p.execute(delete(M.PhanLoaiThua).where(M.PhanLoaiThua.dia_ban_id == db, M.PhanLoaiThua.tdp == 'TDP Hai'))
+    kiem('bỏ một TDP')
+    assert not lech, lech[:10]
+    assert len(doi) >= 20                                                       # các lượt ghi thật sự đổi trả lời
 
 
 def test_khoa_sa_fastapi_bo_thi_nhuong(may):
