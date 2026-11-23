@@ -1,0 +1,15 @@
+[package]
+name = "banin"
+description = "Lệnh `banin <bước>`: các bước chạy bằng Rust, cùng tham số, nhật ký và mã thoát với script Python"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cau_hinh = { path = "../cau_hinh" }
+chrono.workspace = true
+loi = { path = "../loi" }

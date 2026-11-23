@@ -5,7 +5,11 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 | Crate | Làm gì | Bản Python |
 |---|---|---|
 | `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
-| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi` | `scripts/loi_rust.py` chọn bản |
+| `crates/docx` | Sửa thẳng file Word: gói zip, cây XML, đoạn / run / bảng / ảnh / section, cùng kết quả với các hàm python-docx mà dự án dùng (mục *File Word*) | python-docx |
+| `crates/don` | Đơn ĐKĐĐ, Thông báo kết quả, gộp, HTML xem trước, sổ số thông báo | `scripts/don_word.py`, `scripts/thong_bao_kq.py`, `ui/core/don_dang_ky.py` |
+| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/don` | `scripts/loi_rust.py`, `scripts/loi_rust_tep.py` chọn bản |
+| `crates/cau_hinh` | Cây dữ liệu và cấu hình địa bàn (`CauHinh` là tham số, không có biến toàn cục): đường dẫn, địa bàn đang chọn, `dia_ban.json` / `thon.json` / `bo_ban_do.json`, phiên, JSON kiểu Python trùng byte, đã làm, sổ bàn giao (đọc), tình trạng, tên file hồ sơ quét (mục *Cấu hình và lệnh*) | `scripts/config.py`, `da_lam.py`, `ban_giao.py`, `tinh_trang.py`, phần tên file của `ocr/ingest.py`, `excel_io.load_values` |
+| `crates/banin` | Lệnh `banin buoc-0`, `banin tinh-trang`: cùng tham số, nhật ký, mã thoát với script; mặc định tắt | `scripts/0_kiem_tra.py`, `scripts/tinh_trang.py`; `scripts/lenh_rust.py` chọn bản |
 | `crates/may_chu` | Cửa `banin-may-chu` trước máy chủ trung tâm: tuyến đã chuyển thì Rust trả lời, còn lại chuyển tiếp sang Python (GĐ4, **chưa bật**; mục *Cửa máy chủ*) | `trung_tam/` |
 | `crates/phu_phan_loai` | Lệnh `banin-phu-phan-loai <vào.xlsx> <quy_chu.json> <ra.xlsx>`: phủ quy chủ / hồ sơ lên danh sách phân loại ([docs/may-chu-trung-tam.md](../docs/may-chu-trung-tam.md) mục 5n) | `trung_tam/phan_loai_phu.py` |
 
@@ -39,7 +43,7 @@ rustup target add aarch64-unknown-linux-musl
 cargo build --release --locked --target aarch64-unknown-linux-musl
 ```
 
-File ra ở `<CARGO_TARGET_DIR>/aarch64-unknown-linux-musl/release/`: `banin-phu-phan-loai`, `banin-may-chu`. Đưa lên máy chủ (hiện chỉ `banin-phu-phan-loai`): `dua_len.py … --rust <file đó>` (docs/may-chu-trung-tam.md mục 9).
+File ra ở `<CARGO_TARGET_DIR>/aarch64-unknown-linux-musl/release/`: `banin`, `banin-phu-phan-loai`, `banin-may-chu`. Đưa lên máy chủ (hiện chỉ `banin-phu-phan-loai`): `dua_len.py … --rust <file đó>` (docs/may-chu-trung-tam.md mục 9).
 
 ## So với bản Python
 
@@ -79,6 +83,26 @@ Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần
 Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python.
 
 **Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64` của `rust.yml` dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi để file ở mục Artifacts. Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
+
+## Cấu hình và lệnh: `crates/cau_hinh`, `crates/banin`
+
+`CauHinh::nap()` làm việc của lúc nạp `config.py`: gốc dự án (biến `BANIN_GOC`, không có thì thư mục gần nhất chứa `data/templates` tính từ thư mục đang chạy rồi từ file chạy), `.secrets/khoa_api.env`, `GTDD_DATA_ROOT`, địa bàn theo `GTDD_DIA_BAN` / `data/cau_hinh.json`; mỗi lệnh gọi `ap_dung_dia_ban` như script. Lỗi (`Loi`) mang loại ngoại lệ và đúng câu của bản Python. Ghi JSON qua file tạm rồi thay thế, cùng byte với `config.ghi_json` (trên Windows xuống dòng CRLF như `write_text`). Chưa có: khóa trong tiến trình quanh lượt đọc-sửa-ghi (`khoa_json`), ghi sổ bàn giao xlsx, các hằng của OCR / máy chủ / bản đồ chưa bước nào cần.
+
+Đọc xlsx qua trait `bang_tinh::So` (tạm dùng calamine, đổi sang crate xlsx của dự án thì viết lại `bang_tinh::mo`). LibreOffice là tiến trình ngoài như bản Python; hồ sơ riêng tên `r<pid>` vì bản Python dọn `p<pid>` của tiến trình không phải python. PDF đọc bằng lopdf: file tốt, rỗng, cụt (thiếu %%EOF / startxref), có mật khẩu kết luận và câu như pypdf; số trang đếm theo cây trang như pypdf (không tin /Count); hỏng kiểu khác thì câu trong ngoặc khác và có file một bên sửa được mà bên kia không (đo trên PDF giả hỏng ngẫu nhiên). Khác đã biết: thư mục là junction (Windows) trong cây hồ sơ quét thì bản Python đi vào, bản Rust bỏ qua như liên kết; gói xlsx dạng Strict OOXML / có tiền tố namespace thì calamine đọc được còn openpyxl không; dòng cảnh báo pypdf / openpyxl in ra stderr chỉ có ở bản Python.
+
+Thêm một bước: viết module trong `crates/banin/src`, thêm dòng vào `BANG` (`main.rs`) và `LENH` (`scripts/lenh_rust.py`) — test báo thiếu nếu quên một bên. Tham số khai bằng `tham_so::mot`, đọc đúng kiểu argparse (viết tắt, `--a=b`, lặp lấy lần cuối, nhóm loại trừ, câu lỗi, mã 2).
+
+**Kiểm:** `cargo test -p cau_hinh -p banin`; `tests/test_cau_hinh_rust.py` gọi từng hàm của hai bản trên cùng cây giả qua ví dụ `goi` (`cargo build --release -p cau_hinh --examples`), so kết quả và byte mọi file ghi ra; `tests/test_banin_lenh.py` so từng dòng in ra và mã thoát. Không có nhị phân thì bỏ qua.
+
+## File Word: `crates/docx`, `crates/don`
+
+**Cách làm.** `docx` đọc gói như python-docx (chỉ phần tới được theo quan hệ), đọc mỗi `document.xml` thành cây rồi sửa tại chỗ; phần khác chép nguyên byte, không nén lại, nên nhanh và không mất gì của mẫu. Không dùng docx-rs (mở rồi lưu đã mất nội dung — `thu-nghiem/mau-word`). Chỗ python-docx làm lạ thì làm theo: ô gộp lặp lại trong `row.cells`, thứ tự chèn thẻ theo danh sách chứ không theo vị trí, ảnh trùng nội dung dùng chung phần, số ảnh / rId trống đầu tiên. `don` nhận ô đơn dạng `gia::Tu` (dict), địa bàn / ngày hôm nay / mẫu Word / hàm tra Bước 1 là tham số; thông báo dựng từ `src/mac_dinh.docx` (mẫu trắng của python-docx 1.2, giấy phép MIT), ước chiều cao trên mô hình rồi mới ghi XML.
+
+**Nhường bản Python** (`KhongChac`): gói / XML hỏng (kể cả CRC sai, phần kiểu chữ / cài đặt / đầu trang… sai cú pháp — python-docx đọc các phần đó lúc mở), tiền tố XML khác thường hay chưa khai, XML không UTF-8 hay có ký tự cấm, file độc (XML quá 250 tầng, một phần quá 64 MB, quá 2.000 phần, quan hệ quá 100 bước, ô gộp quá 1.000 cột — không tràn ngăn xếp, không hết bộ nhớ), lề trang 0 (python-docx coi như thiếu), khoảng trắng cạnh chú thích trong `w:t` (lxml bỏ lúc đọc), ảnh không phải PNG / JPEG hay dpi 0, mẫu thiếu kiểu *Table Grid* / khổ giấy, diện tích dạng `1e3` hay quá 14 chữ số, ngày dạng tuần ISO, JSON sổ số hỏng. Ký tự điều khiển trong chữ là ValueError cùng câu với bản Python (câu của lxml).
+
+**Bật ở máy** (mặc định tắt, đặt rồi khởi động lại): `BANIN_DON_RUST` = `1` (bản Rust; nhường thì Python) hay `so` (chạy cả hai, trả bản Python, ghi tên hàm + số phần lệch, không ghi giá trị); module tìm như `BANIN_LOI_RUST_TEP` ở trên. Gắn vào `tao_don`, `tao_thong_bao`, `html_don` (`ui/core/don_dang_ky.py`) và `gop` (`scripts/thong_bao_kq.py`); bật thì các hàm đó trả `loi_rust_tep.TaiLieu` thay cho Document của python-docx. Hàm sổ số (`tb_cap_so`, `tb_xuat`…) có trong module nhưng chưa nối vào Python.
+
+**Kiểm:** `cargo test -p docx -p don`; `tests/test_don_rust.py` so hai bản trên dữ liệu giả (file Word từng phần C14N, HTML từng byte). Sửa `_CSS` / `_JS` của `html_don` thì chép sang `crates/don/src/html/`; sửa hàm Python đã chuyển thì sửa cả bản Rust (test báo lệch). Nâng python-docx thì chép lại `mac_dinh.docx` (test báo).
 
 ## `phu_phan_loai`: cách làm
 
