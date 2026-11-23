@@ -4,7 +4,7 @@
 mod ban_do;
 mod chung;
 mod dia_ban;
-mod don;
+pub(crate) mod don;
 mod lich_su;
 mod nguoi;
 mod nhat_ky;
@@ -15,7 +15,8 @@ mod so_sach;
 mod so_theo_doi;
 mod tho;
 mod tien_do;
-mod tiep_nhan;
+pub(crate) mod tiep_nhan;
+mod tripod;
 pub(crate) mod viec;
 mod web;
 
@@ -113,6 +114,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/tien-do", tien_do::dia_ban),
     tuyen!("/api/v1/dia-ban/{id}/tien-do/theo-thoi-gian", tien_do::theo_thoi_gian_tuyen),
     tuyen!("/api/v1/tien-do/tong-quan", tien_do::tong_quan),
+    tuyen!("/api/v1/dia-ban/{id}/tripod", tripod::tom_tat),
     tuyen!("/api/v1/su-kien", crate::su_kien::khong_dung),
 ];
 
