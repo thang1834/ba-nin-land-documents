@@ -131,7 +131,20 @@ fn gia_tri(mt: &MoiTruong, x: &str, nho: bool) -> Kq<GiaTri> {
 
 /// `list(ws.iter_rows(min_row=tu, values_only=True))` của sổ mở read_only.
 pub fn cac_dong(x: &str, mt: &MoiTruong, tu: u32, nho: bool) -> Kq<Vec<Vec<GiaTri>>> {
+    cac_dong_theo(x, mt, tu, nho, true)
+}
+
+/// Như [`cac_dong`] sau `ws.reset_dimensions()` (cách pandas đọc): bỏ `<dimension>`, mỗi dòng dài tới ô cuối của chính nó, dòng thiếu là
+/// dòng rỗng.
+pub fn cac_dong_het(x: &str, mt: &MoiTruong, nho: bool) -> Kq<Vec<Vec<GiaTri>>> {
+    cac_dong_theo(x, mt, 1, nho, false)
+}
+
+fn cac_dong_theo(x: &str, mt: &MoiTruong, tu: u32, nho: bool, kich_thuoc: bool) -> Kq<Vec<Vec<GiaTri>>> {
     let mut q = Quet::moi(x)?;
+    if !kich_thuoc {
+        q.cuoi = None;
+    }
     let (cot_cuoi, hang_cuoi) = (q.cuoi.map(|c| c.0), q.cuoi.map(|c| c.1));
     let trong = vec![GiaTri::Rong; cot_cuoi.unwrap_or(0) as usize];
     let mut ra = Vec::new();

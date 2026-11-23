@@ -22,16 +22,26 @@ Số thông báo (<số>/TB-ĐKĐĐ) đánh tự động theo thứ tự hồ s�
 nhất đã cấp của năm đó; --tb-so-dau cho số bắt đầu (số nào đã cấp thì bỏ qua, không cấp trùng). Sổ số đã cấp:
 data/<địa bàn>/thong_bao/so_thong_bao.json {'cap': [{'nam', 'so', 'ma', 'phien', 'ngay', 'tep', 'luc'}]} — ghi sau khi file Word đã lưu.
 Hồ sơ đã có số (xuất lại) giữ số và ngày cũ. Máy chủ trung tâm dựng lại sổ này từ các báo cáo đã cất (trung_tam/bo_chay.py).
+
+Bản Rust (`banin thong-bao`, rust/crates/banin/src/thong_bao.rs; docs/ke-hoach-rust.md GĐ3): BANIN_LENH_RUST có `thong-bao` và
+BANIN_LENH_RUST_TEP trỏ nhị phân (scripts/lenh_rust.py) thì xuat() đưa các dòng qua file JSON cho lệnh đó làm trọn phần trên (cùng dòng in,
+file Word, sổ số, tóm tắt); lệnh nhường (mã lenh_rust.MA_NHUONG — chưa in, chưa ghi gì) hay lỗi, hoặc dòng có kiểu không chắc trùng → làm
+bằng Python như cũ. Mặc định tắt.
 """
 
 import json
+import logging
+import os
 import re
+import subprocess
 import sys
+import tempfile
 from copy import deepcopy
 from datetime import date, datetime
 from pathlib import Path
 
 import config
+import lenh_rust
 import loi_rust_tep
 from ocr import don_dkdd, validate
 
@@ -233,9 +243,60 @@ def ten_file(bao_cao):
     return TIEN_TO + Path(bao_cao).stem.removeprefix(TIEN_TO_BAO_CAO) + '.docx'
 
 
+def _ma_json(v):
+    """Giá trị một dòng → JSON cho `banin thong-bao` (ngày: {'$ngay': 'YYYY-MM-DD'}); kiểu khác (datetime, tuple, số numpy…) → TypeError:
+    làm bằng Python."""
+    t = type(v)
+    if v is None or t in (str, bool, int, float):
+        return v
+    if t is date:
+        return {'$ngay': v.isoformat()}
+    if t is list:
+        return [_ma_json(x) for x in v]
+    if t is dict and all(type(k) is str for k in v) and '$ngay' not in v:
+        return {k: _ma_json(x) for k, x in v.items()}
+    raise TypeError(t.__name__)
+
+
+def _xuat_rust(rows, bao_cao, ngay, so_dau, dd):
+    """xuat() bằng `banin thong-bao` khi bật → (Path | None, tóm tắt); None = làm bằng Python (chưa bật, dd riêng, chưa chọn địa bàn, dòng
+    kiểu lạ, lệnh nhường hay lỗi — các trường hợp này lệnh chưa in, chưa ghi gì)."""
+    tep = lenh_rust.nhi_phan('thong-bao')
+    if not tep or dd is not None or not config.DIA_BAN:
+        return None
+    try:                                # chữ không mã hóa UTF-8 được (nửa cặp surrogate) cũng làm bằng Python
+        noi_dung = json.dumps([_ma_json(r) for r in rows], ensure_ascii=False, allow_nan=False).encode('utf-8')
+    except (TypeError, ValueError):
+        return None
+    # BANIN_GOC = gốc mẫu Word (config.MAU_ROOT, thường là PROJECT_ROOT): lệnh đọc mẫu đất ở từ <gốc>/data/templates như WORD_DAT_O
+    env = {**os.environ, config.DATA_ROOT_ENV: str(config.DATA_ROOT), 'BANIN_GOC': str(config.MAU_ROOT)}
+    try:
+        with tempfile.TemporaryDirectory(prefix='banin_tb_') as tam:
+            f_dong, f_tom = Path(tam) / 'dong.json', Path(tam) / 'tom_tat.json'
+            f_dong.write_bytes(noi_dung)
+            lenh = [tep, 'thong-bao', '--dong', str(f_dong), '--bao-cao', str(bao_cao), '--dia-ban', config.DIA_BAN, '--tom-tat', str(f_tom)]
+            lenh += ['--tb-ngay', ngay.isoformat()] if ngay else []
+            lenh += ['--tb-so-dau', str(so_dau)] if so_dau is not None else []
+            r = subprocess.run(lenh, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace')
+            kq = json.loads(f_tom.read_text(encoding='utf-8')) if r.returncode == 0 else None
+    except (OSError, ValueError):
+        r, kq = None, None
+    if r is None or r.returncode == lenh_rust.MA_NHUONG:
+        return None
+    if kq is None:
+        cuoi = (r.stderr.strip().splitlines() or [''])[-1][:200]
+        logging.getLogger('lenh_rust').warning('banin thong-bao thoát mã %d (%s) — chạy bản Python', r.returncode, cuoi)
+        return None
+    sys.stdout.write(r.stdout)
+    return (Path(bao_cao).parent / ten_file(bao_cao) if kq['co_tep'] else None), kq['tom_tat']
+
+
 def xuat(rows, bao_cao, ngay=None, so_dau=None, dd=None):
     """Bước 5 [7]: thông báo kết quả cho hồ sơ đơn ĐKĐĐ có dòng trong `rows` (dòng BIEU 01, thứ tự STT) → file cạnh `bao_cao`; lỗi chỉ
-    cảnh báo — báo cáo đã ghi. → (Path | None, tóm tắt cho _kiem.json)."""
+    cảnh báo — báo cáo đã ghi. → (Path | None, tóm tắt cho _kiem.json). Bật bản Rust (BANIN_LENH_RUST=thong-bao) thì lệnh đó làm."""
+    rust = _xuat_rust(rows, bao_cao, ngay, so_dau, dd)
+    if rust is not None:
+        return rust
     print('\n[7] Thông báo kết quả đăng ký đất đai (hồ sơ đơn ĐKĐĐ chưa có GCN)...')
     ngay = ngay or date.today()
     theo_ma = {}
