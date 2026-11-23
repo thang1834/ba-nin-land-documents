@@ -46,7 +46,9 @@ rustup target add aarch64-unknown-linux-musl
 cargo build --release --locked --target aarch64-unknown-linux-musl
 ```
 
-File ra ở `<CARGO_TARGET_DIR>/aarch64-unknown-linux-musl/release/`: `banin`, `banin-phu-phan-loai`, `banin-may-chu`. Đưa lên máy chủ (hiện chỉ `banin-phu-phan-loai`): `dua_len.py … --rust <file đó>` (docs/may-chu-trung-tam.md mục 9).
+File ra ở `<CARGO_TARGET_DIR>/aarch64-unknown-linux-musl/release/`: `banin`, `banin-phu-phan-loai`, `banin-may-chu`.
+
+**Đưa lên máy chủ:** không dùng file dựng ở máy quản trị nữa — bấm *Run workflow* của `rust.yml` trên `main` (từ 23/11/2026 job này chỉ chạy khi bấm tay vì máy `ubuntu-24.04-arm` của GitHub tính phí với kho riêng tư — kiểm thường chạy trên máy chạy riêng), job *module Python ARM64, bộ Oracle* dựng cả bộ: ba nhị phân musl trên, `libbanin_loi.so`, `crates/loi/ca/` (để máy chủ chạy lại `ca.py so`), `NGUON` (commit, mã cây `rust/`), `SHA256SUMS`; chạy thử ngay trên máy đó và để ở Artifacts 90 ngày tên `banin-rust-oracle-<12 ký tự đầu git rev-parse HEAD:rust>`. `dua_len.py … --rust-ci` tải đúng bộ của cây `rust/` đang đưa lên, kiểm rồi gửi kèm; máy chủ cài vào `/opt/banin/rust/<bản>/` ở trạng thái tắt, bật / tắt / lùi từng phần bằng `sudo banin-van-hanh rust …` ([docs/quan-tri-may-chu.md](../docs/quan-tri-may-chu.md) mục 7). Thêm tệp vào bộ: sửa bước *gói và chạy thử bộ Oracle* của `rust.yml`, `BO_RUST` (`dua_len.py`) và `NHI_PHAN` (`van_hanh.py`) cùng lần — `tests/may_chu_trung_tam/test_trien_khai_rust.py` báo khi lệch. Cách cũ `dua_len.py … --rust <banin-phu-phan-loai>` (một file dựng ở máy quản trị) vẫn chạy.
 
 ## So với bản Python
 
@@ -90,7 +92,7 @@ Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần
 
 Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python. Hàm `ui/core` đã nối: `ra_soat.muc_canh_bao`, `dong_json`, `vi_tri_o`, `loc_thong_tin.loc`, `ban_do.tim_theo_chu` (đo trên dữ liệu thật Cẩm Lý 23/11/2026, kể cả đổi kiểu: nhanh 10,5 / 6,1 / 6,8 / 3,6 / 3,3 lần); hàm theo từng ô (`check_rules`, `khoa_tim`, `gia_tri_widget`) và `sap_xep` qua module chậm hơn nên chưa nối.
 
-**Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64` của `rust.yml` (chỉ khi bấm *Run workflow* — máy này tính phí) dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi để file ở mục Artifacts. Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
+**Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64, bộ Oracle` của `rust.yml` (chỉ khi bấm *Run workflow* trên main — máy này tính phí) dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi đưa vào bộ Oracle (mục *Dựng và kiểm*); trên máy chủ bật bằng `sudo banin-van-hanh rust bat loi|don [so|1]` (đặt `BANIN_LOI_RUST` / `BANIN_DON_RUST` trong `/etc/banin/rust.env`, `BANIN_LOI_RUST_TEP` trỏ sẵn `/opt/banin/rust/hien_tai/libbanin_loi.so`). Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
 
 ## Thư viện xlsx: `crates/xlsx`
 
@@ -168,6 +170,8 @@ Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các t
 ```text
 banin-may-chu [--dia-chi 127.0.0.1] [--cong 8600] [--python http://127.0.0.1:8601]
 ```
+
+Trên máy chủ thật: đơn vị `banin-cua.service` (`trung_tam/trien_khai/`) chạy `--cong 8602 --python http://127.0.0.1:8600`, cài sẵn nhưng chỉ chạy sau `sudo banin-van-hanh rust bat cua` — lệnh này mới trỏ Caddy vào, Caddy tự về Python khi cửa chết ([docs/quan-tri-may-chu.md](../docs/quan-tri-may-chu.md) mục 7).
 
 Cấu hình lấy từ các biến `TRUNG_TAM_*` như bản Python (biến môi trường, rồi `.secrets/trung_tam.env` của thư mục đang chạy). Biến riêng:
 
