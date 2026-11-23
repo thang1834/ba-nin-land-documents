@@ -1,5 +1,6 @@
 //! Cả sổ: workbook.xml, quan hệ, loại nội dung, danh sách sheet. Sheet chỉ được đọc khi cần; phần không đụng tới chép nguyên từng byte.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use crate::doc_nhanh;
@@ -164,11 +165,12 @@ impl So<'static> {
 }
 
 impl<'a> So<'a> {
-    pub fn mo(b: &'a [u8]) -> Kq<Self> {
+    /// `b`: `&[u8]`, hay `Vec<u8>` khi sổ phải giữ byte của nó.
+    pub fn mo(b: impl Into<Cow<'a, [u8]>>) -> Kq<Self> {
         So::tu_goi(Goi::mo(b)?)
     }
 
-    fn tu_goi(mut g: Goi<'a>) -> Kq<Self> {
+    pub fn tu_goi(mut g: Goi<'a>) -> Kq<Self> {
         let goc = xml::cay(&g.doc("_rels/.rels")?)?;
         let Some(wb_phan) = dich(&goc, "", "officeDocument") else {
             return loi("gói xlsx không có workbook");

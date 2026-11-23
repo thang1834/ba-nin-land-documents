@@ -1,17 +1,19 @@
 //! Đọc bảng tính như openpyxl `data_only=True`, và `excel_io.load_values` (LibreOffice chuyển .xls / tính lại công thức chưa có giá trị).
 //!
-//! Đọc qua trait [`So`]: calamine chỉ dùng tạm trong file này, đổi sang crate `xlsx` của dự án thì viết lại [`mo`].
+//! Đọc qua trait [`So`] trên crate `xlsx`.
 
+use std::borrow::Cow;
 use std::fs;
-use std::io::{Cursor, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};
 
-use calamine::{DataRef, Reader, SheetType, Xlsx, XlsxError};
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use loi::chu::{chuan_hoa_ten_cot, nfc};
 use loi::py;
+use xlsx::goi::Goi;
+use xlsx::{GiaTri, Luc, doc_nhanh};
 
 use crate::cau_hinh::{CauHinh, find_libreoffice};
 use crate::json::J;
@@ -83,28 +85,6 @@ pub struct Sheet {
 }
 
 impl Sheet {
-    /// Dựng từ các ô theo thứ tự trong file.
-    pub fn moi(ten: &str, o: Vec<((u32, u32), O)>) -> Sheet {
-        let mut o = o;
-        o.sort_by_key(|x| x.0); // sắp ổn định: ô lặp thì cái sau thắng
-        let mut s = Sheet {
-            ten: ten.to_string(),
-            hang: Vec::new(),
-        };
-        for ((r, c), v) in o {
-            if s.hang.last().is_none_or(|h| h.0 != r) {
-                s.hang.push((r, Vec::new()));
-            }
-            if let Some((_, h)) = s.hang.last_mut() {
-                match h.last_mut() {
-                    Some(x) if x.0 == c => x.1 = v,
-                    _ => h.push((c, v)),
-                }
-            }
-        }
-        s
-    }
-
     /// `ws.cell(r, c).value`
     pub fn o(&self, r: u32, c: u32) -> Option<&O> {
         let (_, h) = self.hang.get(self.hang.binary_search_by_key(&r, |h| h.0).ok()?)?;
@@ -139,14 +119,10 @@ pub trait So {
     fn cong_thuc_chua_tinh(&mut self) -> Kq<usize>;
 }
 
-struct SoXlsx(Xlsx<Cursor<Vec<u8>>>);
+struct SoXlsx(xlsx::So<'static>);
 
-fn loi_xlsx(e: XlsxError) -> Loi {
-    match e {
-        XlsxError::Zip(_) => Loi::Khac("BadZipFile", "File is not a zip file".to_string()),
-        XlsxError::FileNotFound(f) => Loi::Khac("KeyError", format!("\"There is no item named '{f}' in the archive\"")),
-        e => Loi::Khac("ValueError", e.to_string()),
-    }
+fn loi_xlsx(e: xlsx::Loi) -> Loi {
+    Loi::Khac("ValueError", e.0)
 }
 
 /// Mở sổ .xlsx / .xlsm.
@@ -155,76 +131,79 @@ pub fn mo(p: &Path) -> Kq<Box<dyn So>> {
 }
 
 pub fn mo_byte(b: Vec<u8>) -> Kq<Box<dyn So>> {
-    Ok(Box::new(SoXlsx(Xlsx::new(Cursor::new(b)).map_err(loi_xlsx)?)))
+    Ok(Box::new(SoXlsx(mo_so(b)?)))
 }
 
-fn gia_tri(v: DataRef<'_>) -> Option<O> {
-    #[allow(clippy::cast_possible_truncation)]
-    let so = |x: f64| {
-        if x.fract() == 0.0 && x.abs() < 9e15 {
-            O::Nguyen(x as i64)
-        } else {
-            O::Thuc(x)
-        }
-    };
+/// Mở sổ; byte không phải zip / thiếu phần bắt buộc thì cùng loại ngoại lệ với openpyxl.
+pub fn mo_so<'a>(b: impl Into<Cow<'a, [u8]>>) -> Kq<xlsx::So<'a>> {
+    const CUOI: &[u8] = b"PK\x05\x06";
+    const LOAI: &str = "[Content_Types].xml";
+    let b = b.into();
+    let duoi = b.get(b.len().saturating_sub(22 + 65_535)..).unwrap_or_default();
+    if !duoi.windows(CUOI.len()).any(|x| x == CUOI) {
+        return Err(Loi::Khac("BadZipFile", "File is not a zip file".to_string()));
+    }
+    let goi = Goi::mo(b).map_err(|e| Loi::Khac("BadZipFile", e.0))?;
+    if !goi.co(LOAI) {
+        let cau = format!("\"There is no item named '{LOAI}' in the archive\"");
+        return Err(Loi::Khac("KeyError", cau));
+    }
+    xlsx::So::tu_goi(goi).map_err(loi_xlsx)
+}
+
+/// None: ô trống.
+fn gia_tri(v: GiaTri) -> Option<O> {
     Some(match v {
-        DataRef::Empty => return None,
-        DataRef::String(s) if s.is_empty() => return None, // công thức ra chuỗi rỗng: openpyxl cho None
-        DataRef::Int(n) => O::Nguyen(n),
-        DataRef::Float(x) => so(x),
-        DataRef::String(s) | DataRef::DateTimeIso(s) | DataRef::DurationIso(s) => O::Chu(s),
-        DataRef::SharedString(s) => O::Chu(s.to_string()),
-        DataRef::Bool(b) => O::Dung(b),
-        DataRef::DateTime(d) => match d.as_datetime().filter(|_| !d.is_duration()) {
-            Some(t) => O::Ngay(t),
-            None => so(d.as_f64()),
-        },
-        DataRef::Error(e) => O::Chu(e.to_string()),
+        GiaTri::Rong | GiaTri::DoiTuong => return None,
+        GiaTri::Dung(b) => O::Dung(b),
+        GiaTri::Nguyen(n) => i64::try_from(n).map_or_else(|_| O::Chu(n.to_string()), O::Nguyen),
+        GiaTri::Thuc(x) => O::Thuc(x),
+        GiaTri::Chu(s) | GiaTri::Loi(s) | GiaTri::CongThuc(s) => O::Chu(s),
+        GiaTri::Luc(l) => ngay_gio(l).map_or_else(|| O::Chu(l.to_string()), O::Ngay),
     })
 }
 
-impl SoXlsx {
-    fn cac_sheet(&self) -> Vec<String> {
-        let md = self.0.sheets_metadata();
-        md.iter()
-            .filter(|s| s.typ == SheetType::WorkSheet)
-            .map(|s| s.name.clone())
-            .collect()
-    }
+/// datetime; giờ / khoảng thời gian không kèm ngày → None.
+fn ngay_gio(l: Luc) -> Option<NaiveDateTime> {
+    let Luc::NgayGio(n) = l else { return None };
+    let (d, g) = (n.ngay, n.gio);
+    NaiveDate::from_ymd_opt(d.nam, d.thang.into(), d.ngay.into())?.and_hms_micro_opt(g.gio, g.phut, g.giay, g.micro)
 }
 
 impl So for SoXlsx {
     fn ten_sheet(&self) -> Vec<String> {
-        self.0.sheet_names()
+        self.0.cac_sheet().iter().map(|s| s.ten.clone()).collect()
     }
 
     fn dau(&self) -> Option<String> {
-        self.cac_sheet().into_iter().next()
+        self.0.cac_sheet().iter().find(|s| s.la_sheet).map(|s| s.ten.clone())
     }
 
     fn sheet(&mut self, ten: &str) -> Kq<Sheet> {
-        let mut doc = self.0.worksheet_cells_reader(ten).map_err(loi_xlsx)?;
-        let mut o = Vec::new();
-        while let Some(x) = doc.next_cell().map_err(loi_xlsx)? {
-            let (r, c) = x.get_position();
-            if let Some(v) = gia_tri(x.get_value().clone()) {
-                o.push(((r + 1, c + 1), v));
+        let ws = self.0.sheet_ten(ten).map_err(loi_xlsx)?;
+        let mut s = Sheet {
+            ten: ten.to_string(),
+            hang: Vec::new(),
+        };
+        for r in ws.cac_dong() {
+            let o = ws.o_cua_dong(r, true).map_err(loi_xlsx)?;
+            let o: Vec<(u32, O)> = o.into_iter().filter_map(|(c, v)| Some((c, gia_tri(v)?))).collect();
+            if !o.is_empty() {
+                s.hang.push((r, o));
             }
         }
-        Ok(Sheet::moi(ten, o))
+        Ok(s)
     }
 
     fn cong_thuc_chua_tinh(&mut self) -> Kq<usize> {
+        let mt = self.0.moi_truong();
+        let trang = self.0.cac_sheet().iter().filter(|s| s.la_sheet);
+        let cac: Vec<String> = trang.map(|s| s.phan.clone()).collect();
         let mut n = 0;
-        for ten in self.cac_sheet() {
-            let mut doc = self.0.worksheet_cells_reader(&ten).map_err(loi_xlsx)?;
-            while let Some(x) = doc.next_cell_with_formula_metadata().map_err(loi_xlsx)? {
-                let trong = match &x.value {
-                    DataRef::Empty => true,
-                    DataRef::String(s) => s.is_empty(),
-                    _ => false,
-                };
-                n += usize::from(x.formula.is_some() && trong);
+        for p in cac {
+            let x = self.0.goi.doc(&p).map_err(loi_xlsx)?;
+            if x.contains("<f") {
+                n += doc_nhanh::cong_thuc_chua_tinh(&x, &mt).map_err(loi_xlsx)?;
             }
         }
         Ok(n)

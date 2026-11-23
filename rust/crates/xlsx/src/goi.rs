@@ -1,5 +1,6 @@
 //! Gói zip của file xlsx: đọc từng phần, ghi lại với vài phần thay / thêm / bỏ, phần còn lại chép nguyên (không nén lại).
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read, Write};
 
@@ -12,7 +13,7 @@ use crate::loi::{Kq, loi};
 const RONG: &[u8] = b"PK\x05\x06\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
 
 pub struct Goi<'a> {
-    zip: ZipArchive<Cursor<&'a [u8]>>,
+    zip: ZipArchive<Cursor<Cow<'a, [u8]>>>,
     dai: usize,
     thay: HashMap<String, Vec<u8>>,
     moi: Vec<String>, // phần thêm, theo thứ tự thêm
@@ -20,10 +21,11 @@ pub struct Goi<'a> {
 }
 
 impl<'a> Goi<'a> {
-    pub fn mo(b: &'a [u8]) -> Kq<Self> {
+    pub fn mo(b: impl Into<Cow<'a, [u8]>>) -> Kq<Self> {
+        let b = b.into();
         Ok(Goi {
-            zip: ZipArchive::new(Cursor::new(b))?,
             dai: b.len(),
+            zip: ZipArchive::new(Cursor::new(b))?,
             thay: HashMap::new(),
             moi: Vec::new(),
             bo: HashSet::new(),

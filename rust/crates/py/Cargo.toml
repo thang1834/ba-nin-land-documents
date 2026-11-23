@@ -18,5 +18,9 @@ doctest = false
 
 [dependencies]
 bao_cao_5 = { path = "../bao_cao_5" }
+cau_hinh = { path = "../cau_hinh" }
+chrono.workspace = true
 loi = { path = "../loi" }
 pyo3.workspace = true
+so_sach = { path = "../so_sach" }
+xlsx = { path = "../xlsx" }

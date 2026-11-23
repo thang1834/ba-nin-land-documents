@@ -3,6 +3,7 @@
 
 mod bao_cao;
 mod gia;
+mod so_sach;
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -974,5 +975,6 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
         build_rows,
     );
     bao_cao::them(m)?;
+    so_sach::them(m)?;
     Ok(())
 }

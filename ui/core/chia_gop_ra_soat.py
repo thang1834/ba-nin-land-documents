@@ -26,6 +26,7 @@ from pathlib import Path
 
 import openpyxl
 
+import loi_rust
 from core import ra_soat
 from ocr import ingest, review
 
@@ -116,6 +117,7 @@ def _kiem_giao(giao, ma_bang):
     return kq
 
 
+@loi_rust.chon_sua('loc_bang_ra_soat', lambda g, ra, nguon, dich, mas, dau: g(nguon, ra or dich, mas, dau), tep=1)
 def loc_bang(nguon, dich, mas, dau):
     """Chép bảng rà soát `nguon` sang `dich`, tab Rà soát chỉ còn dòng của các mã hồ sơ `mas` (giữ định dạng, ô vàng, tab phụ), thêm tab
     ẩn `_CHIA`: ô A1 = JSON `dau`, từ A2 mỗi ô một mã hồ sơ. → số dòng còn lại."""
