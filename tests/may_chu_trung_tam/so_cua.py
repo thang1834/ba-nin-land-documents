@@ -62,6 +62,7 @@ def cac_tuyen(dia_ban, viec, ids=None):
                f'/api/v1/dia-ban/{i}/viec?trang_thai=&gioi_han=0&gon=0', f'/api/v1/dia-ban/{i}/viec?trang_thai=sai', f'/api/v1/dia-ban/{i}/viec?gon=yes',
                f'/api/v1/dia-ban/{i}/viec?gioi_han=-3', f'/api/v1/dia-ban/{i}/viec?gioi_han=1&gioi_han=2', f'/api/v1/dia-ban/{i}/viec?gioi_han=abc']
     ds += [f'/api/v1/viec/{i}' for i in [*viec, 0, 999999999, 'nhan', '%31', '-1', '+1', '1.0', '99999999999999999999']]
+    ds += cac_tuyen_ban_do(dia_ban)
     for n, i in enumerate([*dia_ban, 0, 999999999]):
         for duong, bien_the in THEO_DIA_BAN.items():
             ds += [f'/api/v1/dia-ban/{i}/{duong}{b}' for b in ['', *(bien_the if n == 0 else bien_the[:1])]]
@@ -78,6 +79,32 @@ def cac_tuyen(dia_ban, viec, ids=None):
     ds += ['/api/v1/quan-tri-dia-ban/quy-doi-to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong')]
     ds += ['/api/v1/dia-ban/x/thon', '/api/v1/toi/', '/api/v1/khong-co', '/api/v1/suc-khoe']
     return ds
+
+
+def cac_tuyen_ban_do(dia_ban):
+    """Tuyến đọc của trang Bản đồ (routers/ban_do.py): đủ ở địa bàn đầu (bộ, tờ 2 cấp, so sánh, TDP, lỗi 422 / 409), vài tuyến ở các địa
+    bàn còn lại (không có bộ, một bộ, không có quyền, không có)."""
+    tdp1, tdp2 = 'TDP%20M%E1%BB%99t', 'tdp%20%20hai'                    # 'TDP Một', 'tdp  hai' (chuan_tdp khớp 'TDP Hai')
+    day = ['tong-quan', 'tong-quan?x=1', 'to?so_to=1', 'to?so_to=%201%20&bo_phu=sau_qh', 'to?so_to=1&bo_phu=cam_ly', 'to?so_to=1&bo_phu=%20',
+           'to?so_to=1&bo_phu=khong', 'to?so_to=99', 'to?so_to=10&bo_phu=sau_qh', 'to?so_to=A1', 'to?so_to=2', 'to', 'to?so_to=' + '1' * 31,
+           f'to?so_to=1&tdp={tdp1}', f'to?so_to=1&tdp={tdp2}', 'to?so_to=1&tdp=kh%C3%B4ng', 'to?so_to=1&cach=la', 'to?so_to=1&so_to=2',
+           'to?so_to=130&cach=hai_cap', 'to?so_to=130&cach=hai_cap&bo_phu=vu_xa', 'to?so_to=131&cach=hai_cap', 'to?so_to=177&cach=hai_cap',
+           'to?so_to=1&cach=hai_cap&bo_phu=sau_qh', 'to?so_to=1&cach=hai_cap&tdp=' + tdp1, 'to?so_to=A1&cach=hai_cap', 'to?so_to=2&cach=hai_cap',
+           'nhieu-to?so_to=1,2,10', 'nhieu-to?so_to=1,2,10', f'nhieu-to?so_to=%201,,2%20&tdp={tdp2}', 'nhieu-to?so_to=1,99', 'nhieu-to?so_to=',
+           'nhieu-to?so_to=' + ','.join(['1'] * 41), 'nhieu-to?so_to=1,130,131,177,A1,2&cach=hai_cap', 'nhieu-to?so_to=131&cach=hai_cap',
+           'nhieu-to?so_to=1&cach=x', 'nhieu-to', 'can-quy-chu', 'can-quy-chu?cach=hai_cap', f'can-quy-chu?tdp={tdp1}', 'can-quy-chu?cach=la',
+           'tim-chu?q=nguyen', 'tim-chu?q=', 'tim-chu?q=%20', 'tim-chu?q=%C4%90%E1%BB%93NG', 'tim-chu?q=ngoai%20tam', 'tim-chu?q=quy%20chu',
+           'tim-chu', 'tim-chu?q=' + 'a' * 101, 'thua?so_to=1&ma=1_1', 'thua?so_to=1&ma=%201_2%20', f'thua?so_to=1&ma=1_2&tdp={tdp2}',
+           f'thua?so_to=1&ma=1_7&tdp={tdp2}', 'thua?so_to=1&ma=1_8', 'thua?so_to=1&ma=1_99', 'thua?so_to=1&ma=', 'thua?so_to=2&ma=2_9',
+           'thua?so_to=130&ma=130_1&cach=hai_cap', 'thua?so_to=177&ma=177_1&cach=hai_cap', 'thua?so_to=1&ma=1_3&cach=la', 'thua?so_to=1',
+           'thua?so_to=99&ma=99_1', 'dien-thoai', 'dien-thoai?cach=', 'dien-thoai?cach=&bo=sau_qh', 'dien-thoai?cach=hai_cap',
+           'dien-thoai?cach=hai_cap&bo=vu_xa', 'dien-thoai?bo=khong', 'dien-thoai?cach=la', 'dien-thoai/to?so_to=1,130,A1',
+           'dien-thoai/to?so_to=1,2&cach=', 'dien-thoai/to?so_to=1&cach=&bo=sau_qh', 'dien-thoai/to?so_to=999', 'dien-thoai/to?so_to=131',
+           'dien-thoai/to']
+    it = ['tong-quan', 'to?so_to=1', 'to?so_to=3', 'nhieu-to?so_to=3', 'can-quy-chu', 'tim-chu?q=a', 'thua?so_to=3&ma=3_1',
+          'dien-thoai', 'dien-thoai/to?so_to=3', 'dien-thoai?cach=hai_cap']
+    ds = [f'/api/v1/dia-ban/{dia_ban[0]}/ban-do/{d}' for d in day] if dia_ban else []
+    return ds + [f'/api/v1/dia-ban/{i}/ban-do/{d}' for i in [*dia_ban[1:], 999999999] for d in it]
 
 
 def _chuan(v, khoa=None):
