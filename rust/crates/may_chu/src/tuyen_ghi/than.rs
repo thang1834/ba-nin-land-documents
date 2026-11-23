@@ -101,6 +101,11 @@ impl Than {
         Some((v.get().trim_start().bytes().next().unwrap_or(b' '), v))
     }
 
+    /// Giá trị thô của trường (mô hình lồng nhau tuyến tự đọc); None khi không gửi.
+    pub fn tho_gt(&self, ten: &str) -> Option<&RawValue> {
+        self.truong.get(ten).map(|v| &**v)
+    }
+
     /// Chuỗi JSON → String; NUL hay surrogate lẻ → None (nhường).
     fn chuoi(v: &RawValue) -> Option<String> {
         serde_json::from_str::<String>(v.get()).ok().filter(|s| !s.contains('\0'))
