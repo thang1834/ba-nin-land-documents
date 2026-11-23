@@ -136,6 +136,14 @@ RapidOCR, dò góc, làm rõ, QR thẻ, gọi LLM, chạy nhiều tiến trình,
 
 Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đóng gói, tự cập nhật. Gỡ Python khỏi Oracle sau 30 ngày chạy ổn, giữ nhánh `python-cuoi` để quay về.
 
+### Sau GĐ6 — Dọn cấu trúc (chưa tính giờ)
+
+Chốt 23/11/2026: không làm lại theo Clean Architecture đủ bốn lớp (dự án một người, nghiệp vụ hẹp; DTO / mapper khắp nơi thêm mã mà ít lợi), chỉ giữ ý cốt lõi — lõi nghiệp vụ không đọc ghi, đọc ghi sau trait. Làm sau khi gỡ Python, lúc không còn phải trùng từng byte với bản Python:
+
+1. **Gom chỗ viết lặp** mà các lượt kiểm chéo đã ghi ([bao-tri.md](bao-tri.md) mục 7, 23/11/2026) về `crates/loi`: `date.fromisoformat` (4 bản: `buoc_5`, `loi::ui_core::gio`, `don`, `xlsx::ngay`), đọc tiêu đề hai dòng (`banin/bang_tdp`, `buoc_1::doc`), `chu_cot`, `J` (`cau_hinh::json`), lọc ký tự điều khiển (`xlsx::o::sach`, `loi::ma::sach`), `co_ten_chu`, `cau_khai_dia_ban`, kiểu ô / ngày (`buoc_1::gia`, `buoc_2::o`, `xlsx::o::GiaTri`), lớp chuyển `buoc_5` ↔ `buoc_2` (`DanhDauVao` / `KqSo` ↔ `ThamSo` / `KqDanhDau`).
+2. **Tách câu SQL của cửa máy chủ ra một crate kho** (repository) dùng chung: hiện mỗi tuyến trong `may_chu/src/tuyen*` tự viết câu đọc ghi bảng, đổi bảng là sửa nhiều chỗ.
+3. **Giữ "lõi không đọc ghi" bằng kiểm tự động**: test / CI chặn crate lõi (`loi`, phần tính `buoc_*`, `bao_cao_ngay`) phụ thuộc `sqlx`, `tokio`, `std::fs` hay mạng.
+
 ### GĐ7 — Tùy chọn: lõi chung cho app quét (chưa tính giờ)
 
 Dò góc và quy tắc mã / địa chỉ đang viết lặp bằng Python, Kotlin, Swift. Dùng chung qua UniFFI. Trái quy ước "không import qua lại" của `ba-nin-quet/` nên cần người dùng chốt riêng.
