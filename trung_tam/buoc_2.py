@@ -24,7 +24,6 @@ import logging
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
@@ -87,7 +86,8 @@ def dung_vung_tam(phien, kho, goc, dia_ban, dot):
 def chay_buoc_2(goc, ma_dia_ban, nguon):
     """Chạy scripts/2_gcn_tracker.py trên vùng tạm → (mã thoát, toàn bộ chữ script in ra)."""
     cfg, _, _ = SS.loi()
-    lenh = [sys.executable, '-X', 'utf8', str(bo_chay.GOC_DU_AN / 'scripts' / '2_gcn_tracker.py'), '--input', str(nguon)]
+    import lenh_rust                       # BANIN_LENH_RUST có buoc-2: lệnh Rust `banin buoc-2` (mặc định Python)
+    lenh = lenh_rust.lenh(bo_chay.GOC_DU_AN / 'scripts' / '2_gcn_tracker.py', ['--input', str(nguon)])
     env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local'}
     try:
         p = subprocess.run(lenh, env=env, cwd=str(bo_chay.GOC_DU_AN), capture_output=True, text=True, encoding='utf-8', errors='replace',

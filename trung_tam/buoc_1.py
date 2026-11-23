@@ -77,8 +77,8 @@ def chay_buoc_1(goc, tho, gui):
     dừng script rồi ném tiếp."""
     cfg, _, _ = SS.loi()
     thu_muc = str(goc / tho['thu_muc_dia_ban'])
-    lenh = [sys.executable, '-X', 'utf8', str(bo_chay.GOC_DU_AN / 'scripts' / tho['script']),
-            *(a.replace(MT.DAT, thu_muc) for a in tho['doi_so'])]
+    import lenh_rust                       # BANIN_LENH_RUST có buoc-1: lệnh Rust `banin buoc-1` (mặc định Python)
+    lenh = lenh_rust.lenh(bo_chay.GOC_DU_AN / 'scripts' / tho['script'], [a.replace(MT.DAT, thu_muc) for a in tho['doi_so']])
     env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': tho['ma_dia_ban'], 'PYTHONIOENCODING': 'utf-8',
            cfg.KHO_BACKEND_ENV: 'local', 'PYTHONUNBUFFERED': '1'}
     rieng = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == 'win32' else {'start_new_session': True}

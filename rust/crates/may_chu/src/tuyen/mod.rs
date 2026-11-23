@@ -1,10 +1,11 @@
 //! Các tuyến đã chuyển. Thêm tuyến = thêm một dòng ở [`BANG`] và hàm của nó; yêu cầu nào không chắc trả lời trùng bản Python thì trả
 //! [`Loi::Nhuong`], cửa chuyển sang Python.
 
-mod ban_do;
+pub(crate) mod ban_do;
 mod cau_hinh_app;
 mod chung;
 mod dia_ban;
+mod doi_chieu_chu;
 pub(crate) mod don;
 mod hoi_dap;
 mod lich_su;
@@ -41,6 +42,8 @@ pub struct Tuyen {
     pub ten: &'static str,
     /// Thiết bị máy thợ được gọi (xac_thuc.TUYEN_CUA_THO).
     pub cho_tho: bool,
+    /// Header thêm vào trả lời thành công (JSONResponse(…, headers=…) của bản Python).
+    pub dau: &'static [(&'static str, &'static str)],
     pub lam: for<'a> fn(&'a YeuCau<'a>) -> KetQua<'a>,
 }
 
@@ -49,10 +52,14 @@ macro_rules! tuyen {
         tuyen!($duong, $lam, false)
     };
     ($duong:literal, $lam:expr, $cho_tho:literal) => {
+        tuyen!($duong, $lam, $cho_tho, &[])
+    };
+    ($duong:literal, $lam:expr, $cho_tho:literal, $dau:expr) => {
         Tuyen {
             duong: $duong,
             ten: concat!("GET ", $duong),
             cho_tho: $cho_tho,
+            dau: $dau,
             lam: |yc| Box::pin($lam(yc)),
         }
     };
@@ -117,6 +124,7 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/dia-ban/{id}/tien-do", tien_do::dia_ban),
     tuyen!("/api/v1/dia-ban/{id}/tien-do/theo-thoi-gian", tien_do::theo_thoi_gian_tuyen),
     tuyen!("/api/v1/tien-do/tong-quan", tien_do::tong_quan),
+    tuyen!("/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu", doi_chieu_chu::bang, false, KHONG_LUU),
     tuyen!("/api/v1/dia-ban/{id}/tripod", tripod::tom_tat),
     tuyen!("/api/v1/hoi-dap/cau-hoi", hoi_dap::cau_hoi),
     tuyen!("/api/v1/hoi-dap/huong-dan", hoi_dap::huong_dan),
@@ -124,6 +132,9 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/quan-tri-dia-ban/thon-moi-xa", quan_tri_thon::thon_moi_xa),
     tuyen!("/api/v1/dia-ban/{id}/cau-hinh-app", cau_hinh_app::cau_hinh_app),
 ];
+
+/// Cache-Control của trả lời mang dữ liệu cá nhân (KHONG_LUU của routers/doi_chieu_chu.py, nhap_don.py).
+const KHONG_LUU: &[(&str, &str)] = &[("cache-control", "private, no-store")];
 
 /// Tuyến khớp đường dẫn (nguyên văn, chưa giải mã %) kèm các số ở chỗ `{id}`.
 pub fn tim(duong: &str) -> Option<(usize, Vec<i64>)> {

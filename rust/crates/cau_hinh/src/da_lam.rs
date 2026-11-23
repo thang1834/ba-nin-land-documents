@@ -267,6 +267,27 @@ fn tep_dem(c: &CauHinh, path: &Path) -> Option<PathBuf> {
 
 /// `doc_file`: đọc file đã làm, dùng chung file đệm với bản Python. Kèm cách đã đọc (None khi lấy từ đệm).
 pub fn doc_file(c: &CauHinh, path: &Path, sheet: &str, bao: &mut dyn FnMut(&str)) -> Kq<(DaLam, Option<CachDoc>)> {
+    let (dl, cach, dem) = doc_file_hoan(c, path, sheet, bao)?;
+    if let Some(dem) = dem {
+        dem.ghi();
+    }
+    Ok((dl, cach))
+}
+
+/// File đệm chưa ghi của [`doc_file_hoan`].
+#[derive(Debug)]
+pub struct DemCho(PathBuf, String);
+
+impl DemCho {
+    /// Ghi file đệm; không ghi được thì lần sau đọc lại.
+    pub fn ghi(self) {
+        let _ = tep::ghi_chu(&self.0, &self.1);
+    }
+}
+
+/// Như [`doc_file`] nhưng chưa ghi file đệm: lệnh còn có thể nhường bản Python thì chỉ ghi khi chạy xong (đệm có sẵn làm bản Python
+/// không in các dòng đọc file).
+pub fn doc_file_hoan(c: &CauHinh, path: &Path, sheet: &str, bao: &mut dyn FnMut(&str)) -> Kq<(DaLam, Option<CachDoc>, Option<DemCho>)> {
     let Ok(m) = fs::metadata(path) else {
         return Err(Loi::DaLam(format!("Không thấy file đã làm {}", tep::chu(path))));
     };
@@ -283,18 +304,15 @@ pub fn doc_file(c: &CauHinh, path: &Path, sheet: &str, bao: &mut dyn FnMut(&str)
         && j.lay("khoa") == Some(&khoa)
         && let Some(dl) = DaLam::tu_json(&path, &j)
     {
-        return Ok((dl, None));
+        return Ok((dl, None, None));
     }
     let (mut wb, cach) = bang_tinh::load_values(c, &path, bao).map_err(|e| match e {
         Loi::Dung(_) | Loi::Chay(_) => Loi::DaLam(format!("Không đọc được file đã làm {}: {e}", tep::ten(&path))),
         e => e,
     })?;
     let dl = doc_tu_so(wb.as_mut(), sheet, &tep::ten(&path), &path)?;
-    if let Some(dem) = dem {
-        // không ghi được đệm thì lần sau đọc lại
-        let _ = tep::ghi_chu(&dem, &crate::json::ghi(&dl.json(khoa), None, false));
-    }
-    Ok((dl, Some(cach)))
+    let dem = dem.map(|d| DemCho(d, crate::json::ghi(&dl.json(khoa), None, false)));
+    Ok((dl, Some(cach), dem))
 }
 
 /// Khai báo {"file", "sheet"} trong dia_ban.json (`doc_khai_bao`).

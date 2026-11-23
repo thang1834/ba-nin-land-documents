@@ -653,6 +653,10 @@ impl CauHinh {
 
 /// `find_libreoffice`
 pub fn find_libreoffice() -> Option<PathBuf> {
+    // bộ so tests/so_buoc: như máy không cài LibreOffice (bản Python: chay_py.py thay config.find_libreoffice)
+    if std::env::var_os("BANIN_KHONG_LIBREOFFICE").is_some_and(|v| v == "1") {
+        return None;
+    }
     let cac = [
         r"C:\Program Files\LibreOffice\program\soffice.exe",
         r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
