@@ -41,11 +41,15 @@ pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         sql_gio!("luc"),
         " AS luc, nguoi_dung_id, thiet_bi_id, dia_ban_id, hanh_dong, doi_tuong, doi_tuong_id, truoc, sau, email, nguon, luot, ma FROM nhat_ky WHERE true"
     ));
-    for (ten, dieu_kien) in [
-        ("nguoi_dung_id", " AND nguoi_dung_id = "),
-        ("dia_ban_id", " AND dia_ban_id = "),
-        ("truoc_id", " AND id < "),
-    ] {
+    // việc nền, đẩy dữ liệu: dòng chỉ có email của người đó (như nhat_ky_xem.dieu_kien)
+    if let Some(v) = tv.so("nguoi_dung_id")? {
+        cau.push(" AND (nguoi_dung_id = ")
+            .push_bind(v)
+            .push(" OR (nguoi_dung_id IS NULL AND email = (SELECT email FROM nguoi_dung WHERE id = ")
+            .push_bind(v)
+            .push(")))");
+    }
+    for (ten, dieu_kien) in [("dia_ban_id", " AND dia_ban_id = "), ("truoc_id", " AND id < ")] {
         if let Some(v) = tv.so(ten)? {
             cau.push(dieu_kien).push_bind(v);
         }
@@ -61,15 +65,19 @@ pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         }
     }
     if let Some(v) = tv.chu("tim")?.filter(|v| !v.is_empty()) {
-        cau.push(" AND (strpos(lower(ma), lower(")
-            .push_bind(v.to_string())
-            .push(")) > 0 OR strpos(lower(doi_tuong_id), lower(")
-            .push_bind(v.to_string())
-            .push(")) > 0 OR luot IN (SELECT luot FROM lich_su WHERE strpos(lower(ma), lower(")
-            .push_bind(v.to_string())
-            .push(")) > 0 OR strpos(lower(ma_ho_so), lower(")
-            .push_bind(v.to_string())
-            .push(")) > 0))");
+        // không "… OR luot IN (…)": lịch sử lớn thì PostgreSQL dò lại danh sách lượt cho từng dòng (như nhat_ky_xem.dieu_kien)
+        let co = |cau: &mut QueryBuilder<Postgres>, a: &str, b: &str| {
+            cau.push(format!(" strpos(lower({a}), lower("))
+                .push_bind(v.to_string())
+                .push(format!(")) > 0 OR strpos(lower({b}), lower("))
+                .push_bind(v.to_string())
+                .push(")) > 0");
+        };
+        cau.push(" AND id IN (SELECT id FROM nhat_ky WHERE");
+        co(&mut cau, "ma", "doi_tuong_id");
+        cau.push(" UNION SELECT n.id FROM nhat_ky n JOIN (SELECT DISTINCT luot FROM lich_su WHERE");
+        co(&mut cau, "ma", "ma_ho_so");
+        cau.push(") k ON k.luot = n.luot)");
     }
     cau.push(" ORDER BY nhat_ky.id DESC LIMIT ").push_bind(gioi_han);
 
