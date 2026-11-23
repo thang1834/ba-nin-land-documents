@@ -211,7 +211,7 @@ python trung_tam/trien_khai/dua_len.py ubuntu@<IP> --khoa .secrets/oracle_vps --
 | Phần | Tệp | Công tắc | Bật (mặc định) | Khởi động lại |
 |---|---|---|---|---|
 | `phu` — phủ danh sách phân loại | `banin-phu-phan-loai` | `TRUNG_TAM_PHU_RUST` (`0` = tắt) | đường dẫn `hien_tai/…` (đang bật) | `banin-api` |
-| `lenh` — lệnh `banin` (Bước 0 của máy làm việc) | `banin` | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,tinh-trang` | `banin-tho` |
+| `lenh` — lệnh `banin` (Bước 0 của máy làm việc) | `banin` | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,tinh-trang,buoc-5,bao-cao-ngay` | `banin-tho` |
 | `loi` — lõi nghiệp vụ | `libbanin_loi.so` | `BANIN_LOI_RUST` | `so` (Python trả lời, Rust chạy kèm ghi chỗ lệch) hay `1` | `banin-api`, `banin-tho` |
 | `don` — đơn / Thông báo Word | `libbanin_loi.so` | `BANIN_DON_RUST` | `so` hay `1` | `banin-api`, `banin-tho` |
 | `cua` — cửa trước API | `banin-may-chu` | Caddyfile + `banin-cua` | — | `banin-cua`, nạp lại Caddy |

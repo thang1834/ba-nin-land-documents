@@ -23,7 +23,7 @@ python -X utf8 tests/so_buoc/do_phu.py                                       # �
 python -X utf8 -m pytest tests/so_buoc -q -p no:cacheprovider                # kiểm bộ so; thêm SO_BUOC_DAI=1: mọi ca
 ```
 
-Bản Rust: đặt `BANIN_LENH_RUST_TEP` = đường dẫn nhị phân. Bộ so gọi `<nhị phân> buoc-1 | buoc-2 | buoc-5 | bao-cao-ngay <cùng tham số với script>`. Mới xong vài bước: `BANIN_SO_BUOC=2` (pytest) hay `--buoc 2`.
+Bản Rust: đặt `BANIN_LENH_RUST_TEP` = đường dẫn nhị phân. Bộ so gọi `<nhị phân> buoc-1 | buoc-2 | buoc-5 | bao-cao-ngay <cùng tham số với script>`. Mới xong vài bước: `BANIN_SO_BUOC=2` (pytest) hay `--buoc 2`. Nhị phân thoát mã 75 (nhường bản Python, `scripts/lenh_rust.py`) thì bộ so chạy bản Python cho lệnh đó như tấm đệm và đếm "nhường Python" ở dòng kết quả của ca.
 
 Bản Rust được chạy với:
 

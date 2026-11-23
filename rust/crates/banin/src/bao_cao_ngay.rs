@@ -602,11 +602,10 @@ fn j_gia_tri(v: &G) -> Kq<J> {
     })
 }
 
-/// `ten_may()` của quy_chu
+/// `ten_may()` của quy_chu: GTDD_MAY, COMPUTERNAME, tên máy hệ điều hành (`platform.node()`), "may"
 fn ten_may() -> String {
-    ["GTDD_MAY", "COMPUTERNAME"]
-        .iter()
-        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
+    Some(cau_hinh::ban_giao::ten_may())
+        .filter(|t| !t.is_empty())
         .unwrap_or_else(|| "may".to_string())
 }
 
