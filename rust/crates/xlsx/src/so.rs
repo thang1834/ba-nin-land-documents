@@ -313,6 +313,12 @@ impl<'a> So<'a> {
         doc_nhanh::cac_dong(&self.goi.doc(&phan)?, &self.mt, tu, nho)
     }
 
+    /// Các dòng như pandas đọc sổ read_only (`ws.reset_dimensions()` rồi `ws.rows`). `nho`: data_only.
+    pub fn dong_ro_het(&mut self, i: usize, nho: bool) -> Kq<Vec<Vec<GiaTri>>> {
+        let phan = self.muc(i)?.phan.clone();
+        doc_nhanh::cac_dong_het(&self.goi.doc(&phan)?, &self.mt, nho)
+    }
+
     /// `excel_io.dong_nhanh`
     pub fn dong_nhanh(&mut self, i: usize) -> Kq<Option<Vec<Vec<GiaTri>>>> {
         let phan = self.muc(i)?.phan.clone();
