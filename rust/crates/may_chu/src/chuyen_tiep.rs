@@ -264,6 +264,7 @@ mod test {
             nguon_goc: vec![],
             google_web_client_id: String::new(),
             co_drive: false,
+            kho_tep: None,
             web_dist: "x".into(),
             tep_cong_tac: None,
             cong_tac: String::new(),
