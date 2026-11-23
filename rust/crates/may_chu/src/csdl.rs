@@ -11,6 +11,7 @@ use sqlx::postgres::{PgPool, PgPoolOptions, PgRow};
 use sqlx::types::Json;
 use sqlx::{PgConnection, Postgres, Row, Transaction};
 
+use crate::HAN_TUYEN;
 use crate::cau_hinh::{CauHinh, ket_noi_csdl};
 use crate::loi_api::{Kq, Loi};
 
@@ -31,10 +32,16 @@ pub fn be(ch: &CauHinh) -> Result<PgPool, String> {
             Box::pin(async move {
                 // sqlx ép phiên về UTC; bản Python giữ múi giờ của máy chủ CSDL và in giờ theo nó. Máy chủ không cho đọc lại giá trị gốc của
                 // TimeZone khi phiên đã đặt khác, nhưng initdb đặt log_timezone cùng giá trị.
-                sqlx::query("SELECT set_config('TimeZone', coalesce($1, current_setting('log_timezone')), false)")
-                    .bind(mui_gio)
-                    .execute(kn)
-                    .await?;
+                // statement_timeout = hạn tuyến: câu cửa đã bỏ (nhường Python) không chạy tiếp trong PostgreSQL — tránh tải gấp đôi và giữ khóa
+                // dòng trong lúc Python làm lại. Lệnh ghi của cửa không câu nào cần lâu hơn.
+                sqlx::query(
+                    "SELECT set_config('TimeZone', coalesce($1, current_setting('log_timezone')), false),
+                            set_config('statement_timeout', $2, false)",
+                )
+                .bind(mui_gio)
+                .bind(format!("{}ms", HAN_TUYEN.as_millis()))
+                .execute(kn)
+                .await?;
                 Ok(())
             })
         })

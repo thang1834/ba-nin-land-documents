@@ -215,6 +215,18 @@ def test_rust_loi_thi_thoat_1_khong_ra_file(rust):
     assert subprocess.run([_nhi_phan()], capture_output=True).returncode == 1
 
 
+def test_bo_so_file_co_bang_khong_calcpr():
+    """so_xlsx không hỏng với sheet có bảng (TableList.items() là (tên, vùng)) hay file không có <calcPr> (wb.calculation = None)."""
+    from openpyxl.worksheet.table import Table
+    wb = openpyxl.Workbook()
+    wb.active.append(['a', 'b'])
+    wb.active.add_table(Table(displayName='Bang1', ref='A1:B2'))
+    goc = _bytes(wb)
+    assert so_xlsx.so(io.BytesIO(goc), io.BytesIO(goc)) == []
+    wb.calculation = None
+    assert so_xlsx.so(io.BytesIO(goc), io.BytesIO(_bytes(wb))) == ['tính lại khi mở']
+
+
 def test_bo_so_bat_duoc_lech():
     goc = _file_day_du()
     assert so_xlsx.so(io.BytesIO(goc), io.BytesIO(goc)) == []

@@ -29,6 +29,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 import config
+import loi_rust
 from ocr import validate
 from ocr.review import COT_NGAY_TU_DO, nam_sinh, sach
 
@@ -64,6 +65,7 @@ DOI_CHIEU_HEADERS = ['STT BIEU 01', 'Mã hồ sơ', 'Họ và tên', 'CCCD / s�
 DOI_CHIEU_WIDTH = [8, 16, 24, 16, 12, 12, 12, 12, 26, 26, 10, 26, 90, 30]
 
 
+@loi_rust.chon_doc('kiem_mau_5')
 def check_template(path):
     """Cổng kiểm mẫu: đủ sheet, tiêu đề đúng vị trí, đủ công thức ở dòng 5 của BIEU 01 → (mô tả mẫu, [vấn đề])."""
     wb_f = openpyxl.load_workbook(path)
@@ -181,6 +183,13 @@ def _extend_validations(ws, last_row):
         ws.add_data_validation(ndv)
 
 
+def _ban_rust(ham, ra, template, rows, out_path, batch_id, stats, chua_dat=()):
+    """Gọi bản Rust (rust/crates/bao_cao_5) của write_report. Mẫu không đạt, đã có file, đầu vào lạ → KhongChac, bản Python làm."""
+    out_path = Path(out_path)
+    return out_path, ham(Path(template), list(rows), ra or out_path, str(batch_id), stats, list(chua_dat), datetime.now().strftime('%d-%m-%Y'))
+
+
+@loi_rust.chon_ghi('ghi_bao_cao_5', _ban_rust)
 def write_report(template, rows, out_path, batch_id, stats, chua_dat=()):
     """
     rows: danh sách dict từ validate.build_rows (khóa là chữ cột + các khóa '_...') — dòng đạt chuẩn, vào BIEU 01.
@@ -371,8 +380,19 @@ def recalc_check(report_path, expected_rows, log_dir):
         keep = log_dir / f'{Path(report_path).stem}_recalc_check.xlsx'
         shutil.copy2(conv, keep)
         result['ban_tinh_lai'] = str(keep)
-        wb = openpyxl.load_workbook(conv, data_only=True)
-        wb_f = openpyxl.load_workbook(report_path)
+        loi, kiem = _kiem_tinh_lai(conv, report_path, expected_rows)
+    result['loi'] += loi
+    result['kiem'] += kiem
+    result['dat'] = not result['loi']
+    return result
+
+
+@loi_rust.chon_doc('kiem_tinh_lai_5')
+def _kiem_tinh_lai(conv, report_path, expected_rows):
+    """Phần kiểm của recalc_check: bản LibreOffice đã tính lại + báo cáo gốc → ([lỗi], [dòng kiểm])."""
+    result = {'loi': [], 'kiem': []}
+    wb = openpyxl.load_workbook(conv, data_only=True)
+    wb_f = openpyxl.load_workbook(report_path)
     ws = wb[SHEET_DATA]
     for row in ws.iter_rows(min_row=DATA_FIRST_ROW):
         for c in row:
@@ -417,5 +437,4 @@ def recalc_check(report_path, expected_rows, log_dir):
         result['loi'].append(f'Mất danh sách chọn (data validation) ở {SHEET_DATA}')
     result['kiem'].append(f'Danh sách chọn {SHEET_DATA}: {len(wf.data_validations.dataValidation)} vùng; '
                           f'external links: {len(wb_f._external_links)}')
-    result['dat'] = not result['loi']
-    return result
+    return result['loi'], result['kiem']

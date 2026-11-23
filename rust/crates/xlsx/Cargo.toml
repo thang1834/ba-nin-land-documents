@@ -1,0 +1,18 @@
+[package]
+name = "xlsx"
+description = "Đọc / sửa / tạo file xlsx: sửa thẳng XML trong gói, đọc ô ra cùng giá trị như openpyxl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+loi = { path = "../loi" }
+quick-xml.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
