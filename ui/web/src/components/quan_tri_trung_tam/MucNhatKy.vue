@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { bieuTuong } from '../../bieu-tuong'
 import { NHAN_NGUON } from '../lich_su/nhan-nguon'
@@ -72,15 +73,19 @@ const xuat = useHanhDong(xuatNhatKy)
 // ---- khung chi tiết
 const dangXem = ref<DongNhatKy | null>(null)
 const ct = ref<ChiTietNhatKy | null>(null)
+const loiCt = ref('')
 const mo = computed({ get: () => !!dangXem.value, set: m => { if (!m) dangXem.value = null } })
-const docChiTiet = useHanhDong(async (d: DongNhatKy) => {
-  const kq = await chiTietNhatKy(d.id)
-  if (dangXem.value?.id === d.id) ct.value = kq
-})
-function xem(d: DongNhatKy) {
+// không qua useHanhDong: dòng trước còn đang đọc mà đã mở dòng khác thì lần đọc sau vẫn phải chạy
+async function xem(d: DongNhatKy) {
   dangXem.value = d
   ct.value = null
-  void docChiTiet.chay(d)
+  loiCt.value = ''
+  try {
+    const kq = await chiTietNhatKy(d.id)
+    if (dangXem.value?.id === d.id) ct.value = kq
+  } catch (e) {
+    if (dangXem.value?.id === d.id) loiCt.value = e instanceof LoiApi ? e.loi : 'Không đọc được chi tiết — thử lại.'
+  }
 }
 const dongChiTiet = computed(() => (ct.value ? dongO(ct.value) : []))
 const COT_O: Cot<DongO>[] = [
@@ -148,7 +153,7 @@ const moTaDong = (d: DongNhatKy) =>
     <USlideover v-model:open="mo" :title="dangXem ? viecCua(dangXem) : ''" :description="dangXem ? moTaDong(dangXem) : ''" :ui="{ content: 'sm:max-w-5xl' }">
       <template #body>
         <div v-if="dangXem" class="flex flex-col gap-4">
-          <UAlert v-if="docChiTiet.loi.value" color="error" variant="subtle" :description="docChiTiet.loi.value.loi" />
+          <UAlert v-if="loiCt" color="error" variant="subtle" :description="loiCt" />
           <template v-else>
             <BangDuLieu v-if="!ct || dongChiTiet.length" :cot="COT_O" :dong="dongChiTiet" khoa-dong="khoa" :dang-tai="!ct" />
             <UAlert v-if="ct?.con" color="warning" variant="subtle"

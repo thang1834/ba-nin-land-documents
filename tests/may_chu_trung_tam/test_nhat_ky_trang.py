@@ -124,6 +124,26 @@ def test_loc_va_tim(may_khach, admin, du_lieu, po, phien):
     assert hd(den_luc=f'{ngay - timedelta(days=1)}T00:00:00+07:00') == []
 
 
+def test_loc_theo_nguoi_ca_dong_chi_co_email(may_khach, admin, vao, phien, po):
+    """Việc nền, đẩy dữ liệu: nhat_ky không có nguoi_dung_id nhưng cột Người hiện email người đó — lọc theo người phải ra."""
+    nv = vao('nv@gmail.com')
+    assert nv
+    ai, khac = _ai(phien, 'admin@gmail.com'), _ai(phien, 'nv@gmail.com')
+    _luot(phien, ai, 'tu_dong')
+    nhat_ky.ghi(phien, None, 'cap_nhat', 'theo_doi', po.dia_ban_id, dia_ban_id=po.dia_ban_id)
+    phien.commit()
+    d, = _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, nguoi_dung_id=ai.nguoi.id)
+    assert (d['nguoi_dung_id'], d['email'], d['hanh_dong']) == (None, 'admin@gmail.com', 'cap_nhat')
+    assert _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, nguoi_dung_id=khac.nguoi.id) == []
+
+
+def test_tim_khong_do_lai_lich_su_cho_tung_dong():
+    """`… OR luot IN (SELECT … lich_su)`: quá work_mem thì PostgreSQL dò lại cả danh sách lượt cho từng dòng nhật ký (726.000 dòng: hơn 30
+    giây chưa xong; viết dạng UNION với DISTINCT: 0,6 giây)."""
+    cau = str(select(M.NhatKy.id).where(*X.dieu_kien(tim='x')))
+    assert 'UNION' in cau and 'SELECT DISTINCT lich_su.luot' in cau and 'luot IN' not in cau
+
+
 def test_sua_thang_csdl_len_nhat_ky(phien, may_khach, admin, du_lieu, po):
     """Không có ngữ cảnh (psql, script): mỗi giao dịch mỗi bảng một dòng nhật ký, nối được với từng ô; mã có ngữ cảnh thì không thêm dòng."""
     a, b, _ = du_lieu
