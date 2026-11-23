@@ -1,0 +1,20 @@
+[package]
+name = "ocr"
+description = "RapidOCR (PP-OCRv6, cùng mô hình / tham số với scripts/ocr/toa_do.py) qua onnxruntime nạp động — CPU, CUDA, DirectML; lệnh banin-ocr"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "banin-ocr"
+path = "src/main.rs"
+
+[dependencies]
+image.workspace = true
+imageproc.workspace = true
+ort.workspace = true
+serde_json.workspace = true
