@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # crates/py là cdylib nạp vào Python: không dựng được cho musl tĩnh, nên `cargo build` trần bỏ qua (dựng bằng -p banin_loi_py)
-default-members = ["crates/banin", "crates/cau_hinh", "crates/loi", "crates/may_chu", "crates/phu_phan_loai"]
+default-members = ["crates/banin", "crates/cau_hinh", "crates/docx", "crates/don", "crates/loi", "crates/may_chu", "crates/phu_phan_loai"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +13,7 @@ publish = false
 # Phiên bản thư viện khai một chỗ, crate dùng `<tên>.workspace = true`.
 [workspace.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+base64 = "0.22"
 calamine = { version = "0.38", features = ["chrono"] }
 caseless = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
