@@ -164,9 +164,152 @@ def _du_lieu(p):
     for i, (bc, so) in enumerate((('dot/a/báo cáo.xlsx', None), ('dot/a/báo cáo.xlsx', 3), ('dot/b.xlsx', 0))):
         p.add(M.BanGiao(dia_ban_id=db[0].id, bao_cao=bc, ma_ho_so=f'M {i}', khoa_ma=f'm{i}', ngay=date(2026, 11, 3), so_dong=so, nguoi_dung_id=nv.id if i else None,
                         tao_luc=luc + timedelta(hours=20, microseconds=999999)))
-    return {'admin': _phien(p, admin), 'nv': _phien(p, nv), 'web': _phien(p, nv, 'web'), 'tho': tho, 'khoa': _phien(p, khoa),
+    nv2 = _du_lieu_doc(p, db, po, admin, nv)
+    return {'admin': _phien(p, admin), 'nv': _phien(p, nv), 'nv2': _phien(p, nv2), 'web': _phien(p, nv, 'web'), 'tho': tho, 'khoa': _phien(p, khoa),
             'het_han': _phien(p, nv, het_han_luc=func.now() - timedelta(seconds=1)), 'dang_xuat': _phien(p, nv, ket_thuc_luc=func.now()),
             'thu_hoi': _thu_hoi(p, _phien(p, nv))}
+
+
+NGAY = date(2026, 11, 3)
+
+
+def _du_lieu_doc(p, db, po, admin, nv):
+    """Dữ liệu giả của các tuyến đọc: lịch sử, sổ theo dõi, tiếp nhận, đơn, sổ sách, máy thợ, quản trị. → người thứ hai (quyền sửa db[0])."""
+    luc, mai = datetime(2026, 11, 2, 18, 30, 5, 120000, tzinfo=timezone.utc), datetime.now(timezone.utc) + timedelta(days=1)
+
+    def them(x, **kw):
+        for k, v in kw.items():
+            setattr(x, k, v)
+        p.add(x)
+        p.flush()
+        return x
+    nv2 = them(M.NguoiDung(email='anh.hai@gmail.com', ho_ten='  Ấn "B" '))
+    ad2 = them(M.NguoiDung(email='b2@gmail.com', vai='admin', ho_ten='an'))
+    p.add(M.QuyenDiaBan(nguoi_dung_id=nv2.id, dia_ban_id=db[0].id, vai='sua'))
+    tep = [them(M.Tep(sha256=f'{i:064x}', co=10 * i)).id for i in range(1, 7)]
+    tb = them(M.ThietBi(nguoi_dung_id=nv2.id, ten='S22 của Ấn', loai='android'))
+    # máy thợ: đang chạy (mốc tương lai), nghỉ lâu, của người khác, đã thu hồi
+    for nd, ten, lc, tt, th in ((admin, 'Máy thợ MAY-A', luc, {'ten_may': 'may-a', 'llm': {'ok': True, 'ly_do': None}}, None),
+                                (admin, 'Khác', mai, {'ten_may_nb': ' May-D ', 'llm': 'x', 'thu_muc_doi_ten': [{'goc': 'D:\\Quét', 'con': [{'ten': 'Ấ', 'so_pdf': 2}]}]}, None),
+                                (ad2, 'Máy thợ may-b', mai, {'llm': {'ok': 0, 'ly_do': 'ấ' * 305}, 'thu_muc_doi_ten': []}, None),
+                                (ad2, 'Máy thợ MAY-C', luc, None, None), (admin, 'Máy thợ may-a', mai, {}, luc)):
+        them(M.ThietBi(nguoi_dung_id=nd.id, ten=ten, loai='tho', thong_tin=tt, dung_cuoi_luc=lc, thu_hoi_luc=th))
+    # ------------------------------------------------------------------ rà soát, lịch sử
+    dong = [them(M.RaSoatDong(phien_ocr_id=po[1].id, bang='ra_soat.xlsx', ma_dong=f'm#{i}', ma_ho_so='m', gia_tri=gt, trang_thai='Đã kiểm'))
+            for i, gt in enumerate(({'C': 'AB 123456', 'AA': 95.0, 'D': {'ngay': '2026-11-03'}}, {'C': ' chuacogiay_07519_1_9 '}, {'H': 'x'}))]
+
+    def ls(viec, truoc, sau, nguon='tay', bang='ra_soat_dong', **kw):
+        mac = {'dia_ban_id': db[0].id, 'phien_ocr_id': po[1].id, 'nhom': 'ra_soat.xlsx', 'ma': 'm#0', 'ma_ho_so': 'm', 'ban_ghi_id': dong[0].id, 'nguoi_dung_id': nv.id,
+               'email': 'nv@gmail.com', 'thiet_bi_id': tb.id, 'luot': 'luot-1', 'luc': luc}
+        them(M.LichSu(bang=bang, viec=viec, truoc=truoc, sau=sau, nguon=nguon, **{**mac, **kw}))
+    ls('sua', {'AA': 95.0, 'D': {'ngay': '2026-11-03'}, 'T': 12, 'ghi_chu': None}, {'AA': 3.7606, 'D': '1965', 'T': '12', 'ghi_chu': 'ấ' * 400})
+    ls('sua', {'C': 'a', '_issues': 'x'}, {'C': 'b', '_issues': 'y'}, nguon='gop', luot='luot-2', nguoi_dung_id=nv2.id, email=None)
+    ls('sua', {'_issues': 'x'}, {'_issues': 'y'}, nguon='ocr', luot='luot-3')                    # chỉ phần máy: không hiện
+    ls('sua', {'C': 'a'}, {'C': 'a', 'ma_ho_so': 'x'}, luot='luot-3b')                           # khóa của dòng: có ô nhưng không hiện
+    ls('them', None, {'H': 'Mới', 'trang_thai': 'Chưa kiểm', 'AA': 12345678901}, ban_ghi_id=dong[1].id, ma='m#1', nguoi_dung_id=999, thiet_bi_id=None)
+    ls('xoa', {'H': 'Ấ cũ', 'gia': 1, 'AK': 0.5}, None, ban_ghi_id=987654, ma='m#xoa', nguoi_dung_id=admin.id, email='admin@gmail.com', nguon='khoi_phuc')
+    ls('xoa', {'H': None}, None, ban_ghi_id=987655, ma='m#xoa', nguoi_dung_id=None, email=None)
+    ls('xoa', {'H': 'còn'}, None, ban_ghi_id=987656, ma='m#2')                                   # mã dòng nay vẫn có
+    ls('sua', {'H': 'a'}, {'H': 'b'}, phien_ocr_id=None, luot='luot-cu', ban_ghi_id=555)         # lần sửa cũ không rõ phiên
+    ls('sua', {'H': 'a'}, {'H': 'c'}, ban_ghi_id=777, nhom='ra_soat_moi.xlsx', ma='m#1')
+    for i in range(105):                                                                         # quá một trang lịch sử
+        ls('sua', {'E': str(i)}, {'E': str(i + 1)}, phien_ocr_id=po[2].id, luot=f'l{i // 3}', ban_ghi_id=dong[2].id, ma='m#2')
+    ls('sua', {'D': 1965, 'H': True}, {'D': 1966}, phien_ocr_id=po[3].id, luot='luot-la')        # dạng lạ: nhường Python
+    ls('sua', {'A': '1', '_x': 1, 'TDP': 'a'}, {'A': '2', 'B': [1, True, ''], 'TDP': 'b'}, bang='theo_doi_thua', nhom='THEO DÕI', ma='1_1', phien_ocr_id=None, luot='l-td')
+    ls('sua', {'A': 1.5}, {'A': {'ngay': '2026-01-02'}}, bang='theo_doi_thua', nhom=None, ma='1_1', phien_ocr_id=None, luot='l-td2')
+    ls('them', None, {'Tên chủ': 'Ấ', 'luc': {'a': 1}, 'Phiên': 'x'}, bang='quy_chu_sua', nhom=None, ma='1_1', phien_ocr_id=None, luot='l-qc')
+    # ------------------------------------------------------------------ đơn
+    than = {'mau': 'nnN', 'du_lieu': {'cac_thua': [{'to': ' 01 ', 'thua': 1}, {'to': '9', 'thua': '9'}, {'to': '', 'thua': '3'}, {}]}}
+    don = [them(M.DonDkdd(dia_ban_id=d.id, ma_khach=f'khach-{i}' if mk is None else mk, ma=f'CHUACOGIAY_07519_{i}_1', khoa_ma=f'chuacogiay_07519_{i}_1', thon='Zeta', nguon=ng,
+                          ngay_luu=n, nguoi_dung_id=nd.id if nd else None, tao_luc=luc, **kw))
+           for i, (d, nd, mk, ng, n, kw) in enumerate((
+               (db[0], nv, None, 'may_tinh', NGAY, dict(ho_ten='Ấ B', mau='nnN', form={'than': than}, so_thua=3, tep_don_id=tep[0], tep_cccd_id=tep[1])),
+               (db[0], nv2, None, 'dien_thoai', NGAY, dict(form={'form': {'parcel': {'sheet': '1', 'number': '1'}, 'parcels': None}, 'cccd': {'so': '0'}}, so_thua=1, mau='dat_o',
+                                                           tep_chu_ky_id=tep[2], tep_truoc_id=tep[3], tep_sau_id=tep[4], ky_bu_luc=luc, trang_thai='da_chuyen',
+                                                           chuyen={'luc': 'x', 'tep': [], 'viec_id': 1})),
+               (db[0], None, 'may_quan_tri:a1', 'may_tinh', NGAY, dict(form={'may_quan_tri': {'gio_ro': False}}, chu_ky_cho_tep_id=tep[5], chu_ky_cho_luc=luc, chu_ky_cho_boi='S22')),
+               (db[0], None, 'mayXquan_tri:b', 'may_tinh', date(2026, 11, 4), dict(form={'may_quan_tri': {}, 'than': {'du_lieu': {'to': '5', 'thua': '7\x01'}}})),
+               (db[0], nv, None, 'may_tinh', NGAY, dict(trang_thai='huy')), (db[0], nv, None, 'may_tinh', date(2099, 1, 1), {}),
+               (db[0], admin, None, 'may_tinh', NGAY, dict(form={'than': 5, 'form': {'parcels': []}}, mau='nnN', chuyen=None)),
+               (db[1], admin, None, 'may_tinh', NGAY, {}), (db[4], nv, None, 'may_tinh', NGAY, {})))]
+    p.add_all([M.PhanLoaiThua(dia_ban_id=db[0].id, tdp='Zeta', phien='b1', ma_to_thua=m) for m in ('1_1', '5_7')])
+    ls('sua', {'tep_don_id': 1, 'ngay_luu': '2026-11-03', 'form.than': {'mau': 'x', 'du_lieu': {'cac_thua': [{'to': '1'}, {'to': '2', 'la': {'sau': 1}}]}}, 'trang_thai': 'da_luu',
+               'ky_bu_luc': '2026-11-03T23:30:10.12+00:00', 'so_thua': 1},
+       {'tep_don_id': 2, 'trang_thai': 'huy', 'mau': 'nnN', 'nguon': 'khác', 'form.cccd': {'so': '0', 'ngay_sinh': '1965-02-03'}, 'form.o_nhap': 1, 'form.form': [[1], {'parcel': {'sheet': '3'}}],
+        'form.than': {'du_lieu': {'cac_thua': [{'to': '1'}]}}, 'form.ngay_don': '2026-11-05', 'so_thua': 2, 'ho_ten': 'Ấ'},
+       bang='don_dkdd', nhom=None, ma=don[0].ma, ban_ghi_id=don[0].id, phien_ocr_id=None, luot='l-don')
+    ls('them', None, {'ho_ten': 'của nv2', 'ky_bu_luc': 'mai'}, bang='don_dkdd', nhom=None, ma=don[1].ma, ban_ghi_id=don[1].id, phien_ocr_id=None, luot='l-don2', nguoi_dung_id=nv2.id)
+    for d, nd, anh, kq, kw in ((db[0], nv2, {'truoc': {'tep_id': tep[0], 'sha256': 'a', 'luc': 'x'}, 'sau': {'sha256': 'b'}, 'chu_ky': {}},
+                                {'anh': {'truoc': {'cat': True, 'canh_bao': ['mờ'], 'sha256': 'a'}, 'sau': {'cat': 1, 'sha256': 'cũ'}, 'chu_ky': None},
+                                 'cccd': {'so': '0123', 'ho_ten': None}}, dict(sua_luc=mai)),
+                               (db[0], nv2, {}, {}, dict(mo_luc=luc, sua_luc=mai)), (db[0], nv2, {}, {}, dict(dong_luc=luc, sua_luc=mai)),
+                               (db[4], nv, {}, {'cccd': None, 'anh': None}, dict(sua_luc=luc)), (db[0], admin, {}, {}, dict(sua_luc=luc)), (db[0], nv, {}, {}, dict(sua_luc=mai))):
+        them(M.DonMo(dia_ban_id=d.id, nguoi_dung_id=nd.id, anh=anh, ket_qua=kq, **kw))
+    # ------------------------------------------------------------------ tiếp nhận
+    hom_nay = datetime.now(timezone(timedelta(hours=7))).date()
+    goc = [[0, 0.1], [1, 0.05], [0.98765, 1], [0.0, 1.0]]
+    for i, (d, nd, ngay, ma, tt, trang, kw) in enumerate((
+            (db[0], nv, NGAY, 'AB 123456', 'cho_chuyen', 'CCTT', {}), (db[0], nv2, NGAY, 'ab  123456', 'da_chuyen', 'CCT', dict(chuyen={'luc': 'x', 'ly_do': None})),
+            (db[0], nv2, NGAY, None, 'dang_chup', '', dict(tao_luc=mai, ma_goi_y='CD 1', ma_ung_vien=['CD 1', 'x'])), (db[0], nv, NGAY, 'CHUARO_20261103_1', 'dang_chup', 'C', dict(can_kiem=True)),
+            (db[0], nv, NGAY, 'XYZ 12', 'trung', 'T', dict(chuyen={'ly_do': 'đã có.'}, can_kiem=True, ly_do_kiem='mot_phieu')),
+            (db[0], nv, NGAY, 'CD 12345678', 'loi_chuyen', 'CCTT', dict(chuyen={}, thiet_bi_id=tb.id, ten_thiet_bi='S22')),
+            (db[0], nv2, NGAY, 'AB123456', 'cho_chuyen', 'CCTT', dict(can_kiem=True, ly_do_kiem='trung_ngay', mo_lai=True)),
+            (db[0], nv, NGAY, 'AB 123456', 'huy', 'CC', {}), (db[0], None, NGAY, 'S 086448', 'cho_chuyen', 'CCTT', dict(can_kiem=True, ly_do_kiem='la')),
+            (db[0], admin, NGAY, 'AB 123456', 'dang_chup', 'CCTTT', dict(chuyen={'ly_do': 'x'})), (db[0], nv, hom_nay, 'ĐĐ 123456', 'dang_chup', 'CC', {}),
+            (db[0], nv2, hom_nay, 'EF 654321', 'cho_chuyen', 'CCTT', {}), (db[0], nv, date(2099, 1, 1), 'GH 1', 'huy', '', {}), (db[1], admin, NGAY, 'KL 123456', 'cho_chuyen', 'C', {}),
+            (db[0], nv2, NGAY, 'MN 111111', 'cho_chuyen', 'CCTT', {}))):
+        h = them(M.TnHoSo(dia_ban_id=d.id, ngay=ngay, thon='Zeta "x"', ma=ma, khoa_ma=ma and ma.lower(), trang_thai=tt, nguoi_dung_id=nd.id if nd else None,
+                          **{'tao_luc': luc + timedelta(minutes=i), 'ten_thiet_bi': 'Máy', **kw}))
+        for j, c in enumerate(trang):
+            them(M.TnTrang(ho_so_id=h.id, loai='GCN' if c == 'C' else 'GT', stt=j + 1, tep_id=tep[j], rong=100, cao=50, xoay=(i + j) * 90 % 360, goc=goc if j % 2 == 0 else None,
+                           canh_bao=['mờ', 'tối'] if j == 1 else [], tao_luc=luc))
+    # ------------------------------------------------------------------ sổ theo dõi
+    hs = [them(M.HoSo(phien_ocr_id=po[i].id, ma=ma)) for i, ma in ((1, 'AB 123456'), (2, 'ab 123456'), (0, 'CHUACOGIAY_07519_1_1'), (1, 'm'))]
+    p.add_all([M.HoSoTep(ho_so_id=hs[0].id, ten=t, tep_id=tep[i], so_trang=i) for i, t in enumerate(('b - GT.PDF', 'B - GCN.pdf', 'x.jpg', 'Ấ.pdf'))])
+    gcn, pg, dd, pd_ = 'Hồ sơ GCN/GT', 'Phiên GCN/GT', 'Đơn ĐKĐĐ', 'Phiên ĐKĐĐ'
+    for i, (d, tab, gt, g, dn) in enumerate((
+            (db[0], 'THEO DÕI', {'Mã tờ-thửa': '1_1', 'Số tờ bản đồ': '012', 'Số tờ bản đồ (3 cấp)': '9', 'Thông tin chủ': 'Ông Ấ', 'Diện tích': '1,5', gcn: 'AB 123456', pg: 'OCR_Y'}, True, False),
+            (db[0], 'THEO DÕI', {'Mã tờ-thửa': '1_2', 'Số tờ bản đồ': '3', 'Diện tích': '10', 'Thông tin chủ': 'Tờ 10', 'Tình trạng cấp GCN': 'Chưa cấp', 'Đã thu GCN': 'Chưa', dd: 'CHUACOGIAY_07519_1_9'}, False, True),
+            (db[0], 'THEO DÕI', {'Mã tờ-thửa': '1_3', 'Số tờ bản đồ': '99', 'Diện tích': '9', 'Thông tin chủ': 'Tờ 2', 'Tình trạng giấy': 'Báo mất', gcn: 'a/b'}, False, False),
+            (db[0], 'THEO DÕI', {'Mã tờ-thửa': '1_4', 'Xác minh chủ': 'Đã xác minh', 'Diện tích': 'lạ', gcn: 'KHONG CO', pg: 'ocr_x', dd: 'x'}, True, True),
+            (db[0], 'THEO DÕI', {'Mã tờ-thửa': '1_5', gcn: 'ab 123456', pg: 'sai', 'Tình trạng cấp GCN': 'Chưa cấp', 'Đã thu GCN': 'Không áp dụng', 'Ghi chú': None}, False, False),
+            (db[0], 'THEO DÕI', {'Mã tờ-thửa': '1_6', dd: 'chuacogiay_07519_1_1', pd_: 'DDK_AN_DUC', 'Số tờ bản đồ': '12', 'Diện tích': '9'}, False, True),
+            (db[0], 'HỒ SƠ OCR', {'Mã tờ-thửa': '2_1', gcn: 'M', 'Số tờ bản đồ': '7'}, True, False), (db[0], 'THEO DÕI', {}, False, False),
+            (db[4], 'HỒ SƠ OCR', {'Mã tờ-thửa': '1_1'}, False, False), (db[5], 'THEO DÕI', {'Mã tờ-thửa': '1_1', 'Diện tích': 5}, False, False),
+            (db[1], 'THEO DÕI', {'Mã tờ-thửa': '1_1', gcn: 'AB 123456'}, False, False))):
+        them(M.TheoDoiThua(dia_ban_id=d.id, tab=tab, ma_to_thua=gt.get('Mã tờ-thửa', f'trong{i}'), thu_tu=i, gia_tri=gt, khoa_tim=f'goc dau % _ / {i}', da_nop_gcn=g, da_nop_don=dn))
+    # ------------------------------------------------------------------ sổ sách, báo cáo, hồ sơ quét, cây tệp, bản đồ, quản trị
+    p.add(M.DaLamNguon(dia_ban_id=db[0].id, ten='Biểu 1.xlsx', sheet='S', so_dong=4, tao_luc=luc))
+    p.add_all([M.DaLamDong(dia_ban_id=db[0].id, dong=i, ma='x', khoa_ma=k, to_thua=t) for i, (k, t) in enumerate((('a', '1_1'), ('a', '1_2'), (None, '1_2'), ('', '')))])
+    p.add(M.DaLamNguon(dia_ban_id=db[4].id, ten='', sheet=''))
+    p.add_all([M.BanGiao(dia_ban_id=db[0].id, bao_cao='dot/b.xlsx', ma_ho_so='M 0', khoa_ma='khac', ngay=NGAY, tao_luc=luc, may='PC'),
+               M.BanGiao(dia_ban_id=db[0].id, bao_cao='dot/c.xlsx', ma_ho_so='m  0', khoa_ma='k', ngay=NGAY, tao_luc=luc, ghi_chu='Ấ')])
+    for i, (d, kiem, cp) in enumerate(((po[1].id, {'dong': 5, 'chua_dat_chuan': None, 'ho_so': {'a': {}, 'b': 1}, 'kiem_cong_thuc': {'dat': True}, 'pham_vi': 'tat-ca',
+                                                   'thong_bao': {'tep_id': 3, 'ten': None, 'ho_so': 2, 'cap': [{'so': 12}, 'x', {'so': 3}]},
+                                                   'xuat_ho_so': {'tep_id': 1, 'ten': 'gói', 'cach': 'chung', 'ho_so': 2, 'so_tep': 3, 'co': 99, 'thieu': 1}}, []),
+                                       (po[1].id, {}, ['a']), (po[1].id, {'ho_so': None, 'thong_bao': {'tep_id': 0}, 'xuat_ho_so': {'tep_id': 2}, 'kiem_cong_thuc': None}, []),
+                                       (po[2].id, {'ho_so': [1]}, []), (None, {}, []))):
+        them(M.BaoCao(dia_ban_id=db[0].id, phien_ocr_id=d, ten=f'bc{i}.xlsx', duong_dan='dot/b.xlsx' if i == 0 else f'dot/bc{i}.xlsx', tep_id=tep[0], kiem=kiem, cac_phien=cp,
+                      tham_so={'b': 1, 'aa': None}, nguoi_tao_id=nv.id, tao_luc=luc))
+    p.add_all([M.HoSoQuet(dia_ban_id=d.id, loai=l, don_vi=dv, duong=du, tep_id=tep[i % 6]) for i, (d, l, dv, du) in enumerate((
+        (db[0], 'gcn', 'Zeta', 'A/1.pdf'), (db[0], 'gcn', 'Zeta', 'A/2.pdf'), (db[0], 'gcn', 'Zeta', 'roi.pdf'), (db[0], 'gcn', 'alpha', 'A/1.pdf'), (db[0], 'ddk', 'Zeta', 'B/c/1.pdf'),
+        (db[1], 'gcn', 'x', 'y/z')))])
+    p.add_all([M.TepDiaBan(dia_ban_id=db[0].id, duong=du, tep_id=tep[i % 6], sua_luc=luc) for i, du in enumerate((
+        'dau_vao/ban_do/a/1.DGN', 'dau_vao/ban_do/a/2.dgn', 'dau_vao/ban_do/a/con/3.dgn', 'dau_vao/ban_do/a%/4.dgn', 'dau_vao/ban_do/a/5.pdf', 'dau_vao/excel/Ấ.xlsx', 'dot/x'))])
+    p.add_all([M.BoBanDo(dia_ban_id=db[0].id, ma=m, ten=m, mau='#fff', thu_tu=t, bo_luc=b) for m, t, b in (('b', 1, None), ('a', 2, None), ('a%', 0, None), ('cu', 0, luc))])
+    p.execute(update(M.DiaBan).where(M.DiaBan.id == db[3].id).values(cau_hinh={'dia_chi_2_cap': {'xa_moi': 'đặc khu C', 'tinh_moi': 'tỉnh Hà Nội', 'xa_cu': ['Ấ', 'B']}, 'khac': 1,
+                                                                               'quy_doi_to': {'xa_cu': [], 'a': 1.50}, 'da_lam': {'file': 'bieu.xlsx'}}))
+    # ------------------------------------------------------------------ nhật ký của việc, nhật ký có lượt
+    for tt, nk, kq in (('dang_lam', {'tong': 5, 'dong': ['[1/2] x', '✗ lỗi', '  - y']}, None), ('xong', {'tong': 2, 'dong': ['cũ']}, {'canh_bao': '⚠ a', 'nhat_ky': 'b\r\nc\x0bd', 'nhat_ky_chay': 5}),
+                       ('loi', {'tong': None, 'dong': ['✓ z']}, {'nhat_ky': ''}), ('huy', {'dong': []}, ['x']), ('cho', {'dong': [1]}, None)):
+        them(M.Viec(dia_ban_id=db[0].id, loai='ocr', trang_thai=tt, nhat_ky_truc_tiep=nk, ket_qua=kq, tien_do=7, thong_bao='Ấ'))
+    for dt, di, lt, t, s in (('ra_soat_dong', str(dong[0].id), 'luot-1', {'ma_dong': 'm#0', 'C': 'a', 'x': {'y': [{'z': 1}]}}, {'C': 'b', 'D': {'ngay': '2026-11-03'}, 'ds': [1, 2.50, 'b', None]}),
+                             ('quy_chu', '1_1', 'l-qc', None, {'Tên chủ': 'Ấ', 'form.a.b': True, 'lon': 12345678901234567890123, 'nho': 1e-7}), ('don_dkdd', str(don[0].id), 'l-don', {}, []),
+                             ('khac', '', 'luot-1', {'a': [], 'b': {}, 'c': 0.0, 'e': [{'f': None}, {'f': 'x'}]}, {'a': ['x'], 'b': {'ngay': 'lạ'}, 'c': False, 'e.1.f': 1}),
+                             ('theo_doi_thua', 'x', 'khong-co', 'chữ', 5), ('viec', '1', 'l0', {'d': {'ngay': '20261103'}}, None)):
+        p.add(M.NhatKy(luc=luc, hanh_dong='sua', doi_tuong=dt, doi_tuong_id=di, nguoi_dung_id=nv.id, dia_ban_id=db[0].id, truoc=t, sau=s, luot=lt))
+    p.flush()
+    return nv2
 
 
 def _thu_hoi(p, x):
@@ -194,8 +337,11 @@ def _hai(m, duong, dau):
 def test_moi_tuyen_trung_ban_python_voi_moi_nguoi(may):
     db, viec = _id(may, M.DiaBan), _id(may, M.Viec)
     lech, cua = [], {}
-    for ten in ('admin', 'nv', 'web', 'tho', 'khoa', 'het_han', 'dang_xuat', 'thu_hoi'):
-        for d in so_cua.cac_tuyen(db if ten in ('admin', 'nv') else db[:1], viec if ten in ('admin', 'nv') else viec[:1]):
+    ids = {k: _id(may, m) for k, m in (('phien_ocr', M.PhienOcr), ('don', M.DonDkdd), ('don_mo', M.DonMo), ('tiep_nhan', M.TnHoSo),
+                                       ('theo_doi', M.TheoDoiThua), ('nhat_ky', M.NhatKy))}
+    for ten in ('admin', 'nv', 'nv2', 'web', 'tho', 'khoa', 'het_han', 'dang_xuat', 'thu_hoi'):
+        du = ten in ('admin', 'nv', 'nv2')
+        for d in so_cua.cac_tuyen(db if du else db[:1], viec if du else viec[:1], ids if du else {k: v[:1] for k, v in ids.items()}):
             b, kq = _hai(may, d, _h(may.nguoi[ten]))
             lech += [(ten, d, kq)] if kq else []
             if b.headers.get('x-banin-cua') == 'rust':
@@ -354,6 +500,23 @@ def test_mat_csdl_thi_nhuong_python(may):
     r = httpx.get(cua.goc + '/api/v1/toi', headers=_h(may.nguoi['admin']), timeout=30)
     assert r.status_code == 200 and 'x-banin-cua' not in r.headers
     assert 'GET /api/v1/toi nhường Python' in cua.nhat_ky.read_text('utf-8')
+
+
+def test_so_theo_doi_bao_da_noi_drive_theo_cau_hinh(may):
+    """Python: app.state.drive_kho có khi đặt TRUNG_TAM_KHO_DRIVE_TOKEN (ung_dung.tao_app)."""
+    duong = f'/api/v1/dia-ban/{_id(may, M.DiaBan)[0]}/so-theo-doi'
+    for token, mong in (('x.json', True), ('', False)):
+        r = httpx.get(may.bat_cua(TRUNG_TAM_KHO_DRIVE_TOKEN=token).goc + duong, headers=_h(may.nguoi['nv']))
+        assert r.json()['google_sheet'] is mong and r.headers['x-banin-cua'] == 'rust'
+
+
+def test_bang_hang_khop_ban_python():
+    """src/bang_py.rs sinh từ mã Python; bảng ở Python đổi thì sinh lại: python -X utf8 rust/crates/may_chu/bang_py.py"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('bang_py', GOC / 'rust/crates/may_chu/bang_py.py')
+    bang = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bang)
+    assert bang.TEP.read_text('utf-8') == bang.noi_dung()
 
 
 def test_bang_dia_chi_2_cap_khop_config():
