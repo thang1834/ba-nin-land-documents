@@ -239,6 +239,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "buoc_5"
+version = "0.1.0"
+dependencies = [
+ "cau_hinh",
+ "chrono",
+ "loi",
+ "serde_json",
+]
+
+[[package]]
 name = "byteorder"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

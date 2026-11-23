@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # crates/py là cdylib nạp vào Python: không dựng được cho musl tĩnh, nên `cargo build` trần bỏ qua (dựng bằng -p banin_loi_py)
-default-members = ["crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/cau_hinh", "crates/docx", "crates/don", "crates/loi", "crates/may_chu", "crates/phu_phan_loai", "crates/so_sach", "crates/xlsx"]
+default-members = ["crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/loi", "crates/may_chu", "crates/phu_phan_loai", "crates/so_sach", "crates/xlsx"]
 
 [workspace.package]
 version = "0.1.0"

@@ -1,0 +1,18 @@
+[package]
+name = "buoc_5"
+description = "Phần tính của Bước 5 (scripts/5_export_ocr_report.py): ghép bảng rà soát, lọc đã làm / bàn giao, tách đạt chuẩn, cập nhật sổ, kế hoạch xuất hồ sơ, nhật ký"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cau_hinh = { path = "../cau_hinh" }
+chrono.workspace = true
+loi = { path = "../loi" }
+
+[dev-dependencies]
+serde_json.workspace = true
