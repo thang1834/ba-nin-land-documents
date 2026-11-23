@@ -534,7 +534,7 @@ def test_cap_nhat_doan_rust_bang_bash_gia(tmp_path, sha, ma_py):
     assert ('KHÔNG cài' in r.stdout.splitlines()[-1]) == bool(ma_py) and not (moi / 'rust').exists()
 
 
-def test_ci_dung_bo_oracle_khi_day_main_va_danh_sach_tep_khop():
+def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
     vh, dl = _nap('van_hanh'), _nap('dua_len')
     assert tuple(vh.NHI_PHAN) == dl.BO_RUST
     wf = yaml.safe_load((GOC / '.github' / 'workflows' / 'rust.yml').read_text(encoding='utf-8'))
@@ -549,8 +549,9 @@ def test_ci_dung_bo_oracle_khi_day_main_va_danh_sach_tep_khop():
     assert dl.TEN_BO.format('x') == 'banin-rust-oracle-x'
     tai = next(b for b in buoc if b.get('with', {}).get('name') == '${{ steps.goi.outputs.ten }}')
     assert tai['if'] == "github.event_name != 'pull_request'" and tai['with']['retention-days'] == 90
-    for job in ('linux', 'windows'):
-        assert wf['jobs'][job]['if'] == "github.event_name != 'push'"
+    # 23/11/2026: kiểm chạy trên máy chạy riêng (mọi sự kiện); bộ Oracle cần máy ARM của GitHub (tính phí) nên chỉ khi bấm tay
+    assert wf['jobs']['may-rieng']['runs-on'] == ['self-hosted', 'Windows']
+    assert wf['jobs']['python-arm64']['if'] == "github.event_name == 'workflow_dispatch'"
     # main: mỗi lần chạy một nhóm — cùng nhóm thì GitHub hủy lượt đang chờ, cây rust/ của lần gộp ở giữa không có bộ
     assert 'github.run_id' in wf['concurrency']['group'] and 'github.ref' in wf['concurrency']['group']
 
