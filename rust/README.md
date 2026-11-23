@@ -6,6 +6,7 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 |---|---|---|
 | `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
 | `crates/xlsx` | Đọc / sửa / tạo file xlsx cho mọi bước Excel (mục *Thư viện xlsx*) | openpyxl, `scripts/excel_io.py` |
+| `crates/buoc_1` | Phần tính của Bước 1: tiêu đề hai dòng, gộp / loại trùng, lọc thu hồi / UBND / đã xử lý, phân loại, các sheet PHAN_LOAI_DAT (ô, kiểu, gộp, độ rộng, danh sách chọn), tách theo thôn / thôn cũ; câu in, mã thoát, phan_loai.json. Không đọc ghi file (mục *Bước 1*) | `scripts/1_process_land_data.py` |
 | `crates/bao_cao_5` | Báo cáo Bước 5: cổng kiểm mẫu, điền BIEU 01 / "Chưa đạt chuẩn" / DoiChieu, kiểm bản tính lại (mục *Báo cáo Bước 5*) | `scripts/ocr/excel_report.py` |
 | `crates/docx` | Sửa thẳng file Word: gói zip, cây XML, đoạn / run / bảng / ảnh / section, cùng kết quả với các hàm python-docx mà dự án dùng (mục *File Word*) | python-docx |
 | `crates/don` | Đơn ĐKĐĐ, Thông báo kết quả, gộp, HTML xem trước, sổ số thông báo | `scripts/don_word.py`, `scripts/thong_bao_kq.py`, `ui/core/don_dang_ky.py` |
@@ -112,6 +113,17 @@ Làm giống cả chỗ lạ của openpyxl: dời công thức dùng chung theo
 Đầu vào độc thì nhường bản Python, không làm chết tiến trình: phần giải nén quá 256 MB (zip bom), XML lồng quá 256 tầng, dòng ngoài 1–1.048.576 / cột quá XFD, `<dimension>` giả làm `dong_ro` phải dựng quá 50 triệu ô, thực thể XML (DOCTYPE) không mở rộng. Gói mà openpyxl đọc theo cách khác cũng nhường (kiểm lúc `So::mo`): workbook / sharedStrings trong `[Content_Types].xml` khác quan hệ, styles không ở `xl/styles.xml`, .xlsm / .xltx, styles / sharedStrings sai không gian tên, phần tử lạ trong `<sheets>` / `<fonts>` / `<fills>` / `<cellXfs>`, `r:id` không thuộc không gian tên quan hệ, sheet trỏ phần không có, fontId / fillId ngoài bảng.
 
 `tests/test_xlsx_rust.py` làm cùng việc bằng openpyxl và bằng `examples/thu.rs` rồi so từng ô (`cargo build --release -p xlsx --examples`; chưa dựng thì bỏ qua).
+
+## Bước 1: `crates/buoc_1`
+
+Làm trùng `main()` (chế độ phân loại) và `chay_tach_theo_thon` của script trên bảng ô trong bộ nhớ: đầu vào là sheet như openpyxl đọc (`data_only`; sổ read_only khi tách), file đã xử lý như `da_lam.doc_file` trả, cấu hình thôn / thôn cũ và danh mục loại đất là tham số; đầu ra là dòng in, mã thoát, phan_loai.json và mô tả từng sheet (`trang::Trang`: ô, kiểu, dạng số, vùng gộp, chiều cao, độ rộng, danh sách chọn, ghi chú, định dạng có điều kiện) để nối vào `crates/xlsx`. Hai pha: `phan_loai` (tới hết "✓ Sheet …") rồi `ket_thuc` (sau khi bên gọi ghi sổ và áp quy chủ). Hành vi pandas 3 / openpyxl phải làm theo (kiểu cột suy từ giá trị, nan thay None ở cột chuỗi, `.loc` trả vô hướng numpy, concat, bảng rỗng sau lọc làm bản Python chết…) ghi ở đầu `src/lib.rs`; tên cột trùng sau khi đánh số thì nhường bản Python.
+
+**Kiểm:** `cargo test -p buoc_1` so mọi ca trong `ca/*.json` (dữ liệu giả; `ca/sinh_ca.py` sinh bằng cách gọi thẳng hàm của script qua `ca/py_b1.py`, chỉ thay phần đọc ghi file). So ngẫu nhiên hàng nghìn ca qua ví dụ `so_json`:
+
+```text
+cargo build --release -p buoc_1 --examples
+python -X utf8 rust/crates/buoc_1/ca/so_ngau_nhien.py --so 3000 --hat 1
+```
 
 ## Báo cáo Bước 5: `crates/bao_cao_5`
 
