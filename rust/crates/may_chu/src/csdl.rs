@@ -49,6 +49,17 @@ macro_rules! sql_gio {
     };
 }
 
+/// Biểu thức SQL: thời điểm theo giờ Việt Nam không kèm múi; `$mau` là mẫu `to_char`.
+#[macro_export]
+macro_rules! sql_gio_vn {
+    ($cot:literal, $mau:literal) => {
+        concat!("to_char(", $cot, " AT TIME ZONE interval '7 hours', '", $mau, "')")
+    };
+    ($cot:literal) => {
+        $crate::sql_gio_vn!($cot, "YYYY-MM-DD\"T\"HH24:MI:SS")
+    };
+}
+
 /// isoformat bỏ phần giây lẻ khi bằng 0.
 fn bo_giay_le(s: String) -> String {
     if s.get(19..26) == Some(".000000") {
