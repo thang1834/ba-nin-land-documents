@@ -32,6 +32,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import config
+import loi_rust_tep
 from ocr import don_dkdd, validate
 
 FILE_SO = 'so_thong_bao.json'
@@ -198,6 +199,7 @@ def du_lieu_dong(dong, tra_loai=None):
     return ('dat_o' if dat_o else 'nn1'), d, bu
 
 
+@loi_rust_tep.chon_gop()
 def gop(docs):
     """Nhiều Document (cùng khổ / lề — tao_thong_bao) → một Document, mỗi thông báo một section bắt đầu ở TRANG LẺ (18/11/2026, người dùng
     in hai mặt): thông báo hai trang nằm trọn một tờ, thông báo sau luôn ở mặt trước tờ mới — Word / LibreOffice tự chèn trang trắng khi

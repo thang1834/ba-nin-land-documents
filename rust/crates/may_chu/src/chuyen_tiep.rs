@@ -2,8 +2,8 @@
 //! nhớ — SSE, tải tệp lớn, 206). Hai phía ngắt thì phía kia ngắt theo: bỏ future / thân là đóng kết nối.
 
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -16,6 +16,7 @@ use hyper::{Method, Request, Response, StatusCode, Uri, Version};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::{TokioExecutor, TokioTimer};
+use tokio::time::Instant;
 
 use crate::{TuIp, UngDung, ghi, tra_loi};
 
@@ -72,26 +73,31 @@ pub async fn chuyen(app: &UngDung, yeu_cau: Request<Body>) -> Response<Body> {
     };
 
     let qua = Arc::new(AtomicBool::new(false));
+    let nhip = Arc::new(Mutex::new(Instant::now()));
     let khong_than = than.is_end_stream();
-    let than = if dai.is_none() && !khong_than {
+    let than = if khong_than {
+        than
+    } else {
         Body::new(DemThan {
             than,
-            con: tran,
+            // có Content-Length thì hyper đã chặn thân dài hơn: chỉ đếm khi không khai độ dài
+            con: if dai.is_none() { tran } else { u64::MAX },
             bo: DOC_BO,
             qua: qua.clone(),
+            nhip: nhip.clone(),
         })
-    } else {
-        than
     };
     // GET / HEAD không thân gặp kết nối giữ sẵn vừa bị Python đóng: gửi lại một lần
     let gui_lai = (khong_than && matches!(dau.method, Method::GET | Method::HEAD)).then(|| gui.clone());
 
     let han = app.cau_hinh.han_tra_loi;
-    let mut kq = tokio::time::timeout(han, app.khach.request(Request::from_parts(gui, than))).await;
+    let mut kq = cho_tra_loi(han, &nhip, app.khach.request(Request::from_parts(gui, than))).await;
     if let (Ok(Err(e)), Some(gui)) = (&kq, gui_lai)
         && !e.is_connect()
     {
-        kq = tokio::time::timeout(han, app.khach.request(Request::from_parts(gui, Body::empty()))).await;
+        kq = tokio::time::timeout(han, app.khach.request(Request::from_parts(gui, Body::empty())))
+            .await
+            .map_err(|_| ());
     }
     match kq {
         Ok(Ok(tl)) => {
@@ -119,6 +125,22 @@ pub async fn chuyen(app: &UngDung, yeu_cau: Request<Body>) -> Response<Body> {
             ghi!("{} {} → Python quá {} giây chưa trả lời", dau.method, dau.uri.path(), han.as_secs());
             let cau = "Máy chủ xử lý quá lâu — thử lại sau.";
             tra_loi::loi(app, &dau.headers, StatusCode::GATEWAY_TIMEOUT, "may_chu_dang_ban", cau)
+        }
+    }
+}
+
+/// Chờ trả lời của Python: quá `han` kể từ byte thân cuối cùng người gọi gửi (như uvicorn không đặt hạn cho việc tải lên) → Err.
+async fn cho_tra_loi<F: Future>(han: Duration, nhip: &Mutex<Instant>, tl: F) -> Result<F::Output, ()> {
+    tokio::pin!(tl);
+    loop {
+        let cuoi = *nhip.lock().unwrap_or_else(PoisonError::into_inner);
+        tokio::select! {
+            r = &mut tl => return Ok(r),
+            () = tokio::time::sleep_until(cuoi + han) => {
+                if nhip.lock().unwrap_or_else(PoisonError::into_inner).elapsed() >= han {
+                    return Err(());
+                }
+            }
         }
     }
 }
@@ -178,12 +200,14 @@ async fn doc_bo(mut than: Body) {
     }
 }
 
-/// Thân không khai độ dài: đếm khi đọc; quá trần thì đọc bỏ thêm tối đa DOC_BO rồi ngắt (chuyen() trả 413).
+/// Thân yêu cầu: ghi lúc nhận mỗi khúc (hạn chờ Python tính từ đó). Không khai độ dài thì còn đếm: quá trần thì đọc bỏ thêm tối đa DOC_BO
+/// rồi ngắt (chuyen() trả 413).
 struct DemThan {
     than: Body,
     con: u64,
     bo: u64,
     qua: Arc<AtomicBool>,
+    nhip: Arc<Mutex<Instant>>,
 }
 
 impl http_body::Body for DemThan {
@@ -193,6 +217,7 @@ impl http_body::Body for DemThan {
     fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
         loop {
             let khuc = std::task::ready!(Pin::new(&mut self.than).poll_frame(cx));
+            *self.nhip.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
             let dai = match &khuc {
                 Some(Ok(f)) => f.data_ref().map_or(0, |b| b.len() as u64),
                 _ => 0,
