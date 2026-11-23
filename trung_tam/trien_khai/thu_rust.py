@@ -1,5 +1,5 @@
-"""Chạy thử nhị phân Rust trước khi bật (cap_nhat.sh gọi trên máy chủ, sau khi kiểm sha256): file giả nhỏ, kết quả phải trùng bản Python từng ô
-(docs/may-chu-trung-tam.md mục 9). Chỉ cần openpyxl.
+"""Chạy thử nhị phân Rust trước khi bật (van_hanh.py `rust cai` / `rust kiem` / `rust bat phu` gọi trên máy chủ, sau khi kiểm sha256): file
+giả nhỏ, kết quả phải trùng bản Python từng ô (docs/quan-tri-may-chu.md mục 7). Chỉ cần openpyxl.
 
 python trung_tam/trien_khai/thu_rust.py <banin-phu-phan-loai> — trùng: thoát 0; không chạy được / lệch: in lý do, thoát 1."""
 
