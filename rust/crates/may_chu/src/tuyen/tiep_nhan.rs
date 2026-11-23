@@ -793,6 +793,30 @@ pub async fn nguon_gt(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     kn.tra(&HoSoRa { ho_so }).await
 }
 
+/// routers/tiep_nhan._json cho tuyến ghi (tuyen_ghi/tiep_nhan.rs), trong giao dịch của tuyến: một hồ sơ như trang hiện; `kiem`: kèm kiểm lô
+/// khi hồ sơ chưa chuyển. Các hồ sơ cùng ngày đọc KHÔNG ORDER BY như câu của bản Python (thứ tự quyết định hồ sơ trùng mã nào được nêu).
+pub(crate) async fn json_mot(kn: &mut PgConnection, ai: &Ai, id: i64, kiem: bool) -> Kq<Box<RawValue>> {
+    let hang = sqlx::query(chon!("h.id = $1")).bind(id).fetch_all(&mut *kn).await?;
+    let Some(h) = kem_trang(kn, &hang).await?.pop() else {
+        return Err(Loi::Nhuong("hồ sơ vừa ghi không còn"));
+    };
+    let kiem = kiem && h.chua_chuyen();
+    let cac = if kiem {
+        let hang = sqlx::query(chon!("h.dia_ban_id = $1 AND h.ngay = $2::text::date"))
+            .bind(h.dia_ban_id)
+            .bind(&h.ngay)
+            .fetch_all(&mut *kn)
+            .await?;
+        kiem_ngay(&kem_trang(kn, &hang).await?)?
+    } else {
+        Kiem::new()
+    };
+    let ten = ten_cac(kn, ai, &[&h]).await?;
+    let cua = kiem.then(|| cac.get(&id).map(Vec::as_slice).unwrap_or_default());
+    let than = serde_json::to_string(&ra(&h, ai, cua, ten.as_deref())).map_err(|_| Loi::Nhuong("không viết được JSON"))?;
+    RawValue::from_string(than).map_err(|_| Loi::Nhuong("không viết được JSON"))
+}
+
 #[cfg(test)]
 mod test {
     use super::*;

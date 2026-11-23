@@ -49,7 +49,7 @@ fn doc_luu(g: &Ghi<'_>) -> Kq<Luu> {
     let mut t = g.than()?;
     let pb = t.so("phien_ban", i64::MIN, i64::MAX);
     let phien_ban = t.bat_buoc("phien_ban", pb);
-    let f = t.tu_dien_chu("form");
+    let f = t.tu_dien_chu("form", 0);
     let form = t.mac_dinh("form", f, Vec::new());
     let tt = t.chu("trang_thai", &CHU_TU_DO);
     let trang_thai = t.bat_buoc("trang_thai", tt);
@@ -92,6 +92,7 @@ pub(super) fn tra_tho(status: StatusCode, than: Vec<u8>, huy: bool) -> TraLoi {
         than,
         phat_lai: false,
         huy,
+        sau: None,
     }
 }
 
