@@ -217,7 +217,7 @@ def test_ra_soat_trung_ban_python(may):
     cau = {b['ten']: r.json().get('so_nen') for b, r in zip(BUOC, ra) if b['pt'] == 'PATCH' and r.status_code == 200}
     assert cau['luu_khong_doi'].startswith('Sổ theo dõi 08:09: 3 thửa') and 'ghi sau 60 giây' in cau['luu'] and cau['luu_dang_ghi_so'].endswith('đang ghi…')
     with may.engine.connect() as kn:
-        assert kn.execute(text("SELECT tham_so -> 'lai' FROM viec WHERE trang_thai = 'dang_lam'")).scalar() is True
+        assert kn.execute(text("SELECT tham_so -> 'lai' FROM viec WHERE loai = 'cap_nhat_so' AND trang_thai = 'dang_lam'")).scalar() is True
 
 
 def test_moi_tuyen_ra_soat_cua_bang_deu_duoc_lam():
