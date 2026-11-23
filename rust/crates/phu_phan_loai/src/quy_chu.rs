@@ -37,6 +37,10 @@ pub fn chu_json(v: Option<&Value>) -> Kq<String> {
         Some(Value::String(s)) => chu(s),
         Some(Value::Bool(b)) => if *b { "True" } else { "False" }.to_string(),
         Some(Value::Number(n)) => match n.as_f64() {
+            // số nguyên vượt u64 / "-0": serde_json đọc thành số thực, json của Python giữ số nguyên
+            Some(f) if n.is_f64() && f.fract() == 0.0 && (f.abs() >= 9.2e18 || f.is_sign_negative() && f == 0.0) => {
+                return loi("quy chủ: số không chắc đọc như Python");
+            }
             Some(f) if n.is_f64() => repr(f),
             _ => n.to_string(),
         },
@@ -89,8 +93,11 @@ impl QuyChu {
             return loi("quy chủ: JSON không phải bảng");
         };
         let mut can = HashMap::new();
+        // serde_json::Map duyệt theo thứ tự khóa, dict của Python theo thứ tự trong file: hai mã trùng sau _chu thì không biết mã nào thắng
         for (m, v) in bang(&qc, "can")? {
-            can.insert(chu(&m), dong(v)?);
+            if can.insert(chu(&m), dong(v)?).is_some() {
+                return loi("quy chủ: hai mã trùng nhau sau chuẩn hóa");
+            }
         }
         let ngoai = bang(&qc, "ngoai")?
             .into_iter()
@@ -98,7 +105,9 @@ impl QuyChu {
             .collect::<Kq<Vec<_>>>()?;
         let mut ho_so = HashMap::new();
         for (m, v) in bang(&qc, "ho_so")? {
-            ho_so.insert(chu(&m), chu_json(Some(&v))?);
+            if ho_so.insert(chu(&m), chu_json(Some(&v))?).is_some() {
+                return loi("quy chủ: hai mã hồ sơ trùng nhau sau chuẩn hóa");
+            }
         }
         let khoa: HashSet<&String> = can.keys().chain(ho_so.keys()).collect();
         if khoa.iter().any(|k| k.is_empty()) {
@@ -181,6 +190,14 @@ mod tests {
         assert!(QuyChu::doc(r#"{"can":{" ":{}}}"#.as_bytes()).is_err());
         assert!(QuyChu::doc(r#"{"can":{"1":[]}}"#.as_bytes()).is_err());
         assert!(QuyChu::doc(b"[]").is_err());
+        // trùng sau NFC / bỏ khoảng trắng: thứ tự khóa của Python quyết định giá trị nào thắng
+        assert!(QuyChu::doc(r#"{"can":{"1_2 ":{"Tên chủ":"a"},"1_2":{"Tên chủ":"b"}}}"#.as_bytes()).is_err());
+        assert!(QuyChu::doc("{\"ho_so\":{\"T\u{1ed9}\":\"a\",\"To\u{302}\u{323}\":\"b\"}}".as_bytes()).is_err());
+        // số nguyên lớn / -0: json của Python giữ số nguyên
+        for so in ["100000000000000000000", "-0", "1e19"] {
+            assert!(QuyChu::doc(format!(r#"{{"ho_so":{{"1_2":{so}}}}}"#).as_bytes()).is_err(), "{so}");
+        }
+        assert_eq!(QuyChu::doc(br#"{"ho_so":{"1_2":-5,"1_3":2.5}}"#).unwrap().ho_so["1_2"], "-5");
     }
 
     #[test]
