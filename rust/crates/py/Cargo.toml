@@ -17,6 +17,7 @@ test = false
 doctest = false
 
 [dependencies]
+bao_cao_5 = { path = "../bao_cao_5" }
 don = { path = "../don" }
 loi = { path = "../loi" }
 pyo3.workspace = true
