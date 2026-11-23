@@ -12,4 +12,5 @@ workspace = true
 [dependencies]
 cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
+don = { path = "../don" }
 loi = { path = "../loi" }

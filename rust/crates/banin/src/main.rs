@@ -1,10 +1,11 @@
 //! `banin <lệnh> [tham số]`: các bước chạy bằng Rust, cùng tham số, nhật ký (UTF-8, từng dòng một) và mã thoát với script Python.
-//! Mã thoát: như script; tham số sai 2; lỗi giữa chừng 1 kèm câu ở stderr (dòng cuối "TênLỗi: câu" như traceback của Python).
+//! Mã thoát: như script; tham số sai 2; lỗi giữa chừng 1 kèm câu ở stderr (dòng cuối "TênLỗi: câu" như traceback của Python);
+//! `thong-bao`: 75 (`thong_bao::MA_NHUONG`) khi bản Rust chưa chắc làm trùng, chưa in / ghi gì — `thong_bao_kq.xuat` làm bằng Python.
 
 use std::process::ExitCode;
 
 use banin::tham_so::{GiaTri, Lenh, Thoat};
-use banin::{buoc_0, tinh_trang};
+use banin::{buoc_0, thong_bao, tinh_trang};
 use cau_hinh::{CauHinh, Kq, Loi};
 
 /// Một lệnh con.
@@ -19,7 +20,7 @@ struct Muc {
 }
 
 /// Thêm bước mới: thêm dòng ở đây và ở scripts/lenh_rust.py (LENH).
-const BANG: [Muc; 2] = [
+const BANG: [Muc; 3] = [
     Muc {
         ten: "buoc-0",
         script: "0_kiem_tra.py",
@@ -33,6 +34,13 @@ const BANG: [Muc; 2] = [
         lenh: tinh_trang::lenh,
         kiem: |_| String::new(),
         chay: tinh_trang::chay,
+    },
+    Muc {
+        ten: "thong-bao",
+        script: "thong_bao_kq.py",
+        lenh: thong_bao::lenh,
+        kiem: thong_bao::kiem_tham_so,
+        chay: thong_bao::chay,
     },
 ];
 
