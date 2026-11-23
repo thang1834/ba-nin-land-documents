@@ -130,11 +130,13 @@ name = "banin"
 version = "0.1.0"
 dependencies = [
  "bao_cao_5",
+ "bao_cao_ngay",
  "buoc_2",
  "buoc_5",
  "cau_hinh",
  "chrono",
  "loi",
+ "serde_json",
  "so_sach",
  "xlsx",
 ]

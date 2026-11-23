@@ -22,8 +22,8 @@ from pathlib import Path
 
 BIEN, BIEN_TEP = 'BANIN_LENH_RUST', 'BANIN_LENH_RUST_TEP'
 # script đã có bản Rust → lệnh con (rust/crates/banin/src/main.rs BANG)
-LENH = {'0_kiem_tra.py': 'buoc-0', 'tinh_trang.py': 'tinh-trang', '5_export_ocr_report.py': 'buoc-5'}
-NHUONG = {'buoc-5'}                       # lệnh có thể nhường bản Python (rust/crates/banin/src/nhuong.rs)
+LENH = {'0_kiem_tra.py': 'buoc-0', 'tinh_trang.py': 'tinh-trang', '5_export_ocr_report.py': 'buoc-5', 'bao_cao_ngay.py': 'bao-cao-ngay'}
+NHUONG = {'buoc-5', 'bao-cao-ngay'}                       # lệnh có thể nhường bản Python (rust/crates/banin/src/nhuong.rs)
 MA_NHUONG = 75
 
 
