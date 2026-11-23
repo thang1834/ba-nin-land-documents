@@ -23,7 +23,7 @@ python -X utf8 tests/so_buoc/do_phu.py                                       # �
 python -X utf8 -m pytest tests/so_buoc -q -p no:cacheprovider                # kiểm bộ so; thêm SO_BUOC_DAI=1: mọi ca
 ```
 
-Bản Rust: đặt `BANIN_LENH_RUST_TEP` = đường dẫn nhị phân. Bộ so gọi `<nhị phân> buoc-1 | buoc-2 | buoc-5 | bao-cao-ngay <cùng tham số với script>`. Mới xong vài bước: `BANIN_SO_BUOC=2` (pytest) hay `--buoc 2`.
+Bản Rust: đặt `BANIN_LENH_RUST_TEP` = đường dẫn nhị phân. Bộ so gọi `<nhị phân> buoc-1 | buoc-2 | buoc-5 | bao-cao-ngay <cùng tham số với script>` thẳng, không qua lớp bọc của `scripts/lenh_rust.py`: ca mà bản Rust nhường bản Python (mã 75) hiện thành lệch mã thoát — `BANIN_LENH_NHUONG=<file>` ghi lý do. Mới xong vài bước: `BANIN_SO_BUOC=2` (pytest) hay `--buoc 2`.
 
 Bản Rust được chạy với:
 
@@ -48,5 +48,7 @@ Một dòng `them('tên', 'buoc|tham số|…')` trong `ca_buoc.py`; nhiều l�
 ```text
 python -X utf8 tests/so_buoc/du_lieu_that.py --data "<…>/data" --dia-ban bac_ninh/cam_ly --tam C:/tam/so --cong-gd3
 ```
+
+`--cong-buoc-1-2` (thay hoặc kèm `--cong-gd3`): Bước 1 phân loại từ file TDP của phiên đã có + file đã xử lý của địa bàn (áp quy chủ, `--roi-buoc-2` trên sổ thật), gộp hai file, tách theo thôn / thôn cũ (kèm lọc chủ), Bước 2 của mỗi phiên có `PHAN_LOAI_DAT.xlsx`.
 
 Chép phần cần ra `--tam` (nguồn chỉ đọc, không PDF), chạy Bước 5 của 11 phiên Cẩm Lý (`PHIEN_CAM_LY`, `--tach-chua-dat --khong-cap-nhat-so --ke-ca-da-ban-giao`), chỉ in loại lệch và số lượng, xóa bản chép. `--phien <mã>`: một phiên; `--lenh "1|--tach-theo-thon|--dot|…"`: lệnh khác; `--khong-lo`: bỏ LibreOffice. Thư mục `--tam` nên ngắn (hồ sơ LibreOffice dài quá 140 ký tự thì soffice dừng).

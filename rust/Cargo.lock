@@ -129,9 +129,13 @@ dependencies = [
 name = "banin"
 version = "0.1.0"
 dependencies = [
+ "buoc_1",
+ "buoc_2",
  "cau_hinh",
  "chrono",
  "loi",
+ "so_sach",
+ "xlsx",
 ]
 
 [[package]]
