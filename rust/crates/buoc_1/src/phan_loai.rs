@@ -416,9 +416,9 @@ fn chay(v: &VaoPhanLoai, dm: &DanhMuc, kq: &mut KetQua) -> Kq<Result<(), Thoat>>
         else {
             return Ok(Err(Thoat::Hong("KeyError")));
         };
-        for (dong_so, dia_chi) in processed
-            .iter()
-            .find(|(x, _)| *x == k)
+        for (dong_so, dia_chi) in vi_tri_xu_ly
+            .get(&k)
+            .and_then(|&j| processed.get(j))
             .map(|(_, h)| h.as_slice())
             .unwrap_or_default()
         {
