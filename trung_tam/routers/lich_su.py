@@ -15,7 +15,8 @@ POST /api/v1/ra-soat-dong/{id}/khoi-phuc        quyền sửa — {phien_ban, li
                                           đó (o null: mọi ô của lần đó). Ô nay khác giá trị của lần đó (đã sửa tiếp) → 409 o_da_sua_tiep
                                           kèm `o`; gửi lại dong_y = true thì ghi. Trả như PATCH /ra-soat-dong/{id}
 POST /api/v1/phien-ocr/{id}/khoi-phuc-luot      quyền sửa — {luot}: trả mọi ô của lượt đó (chỉ bảng rà soát của phiên này) về trước lượt; ô
-                                          đã sửa tiếp bỏ qua và đếm, dòng lượt đó xóa thì thêm lại, dòng lượt đó thêm thì giữ và đếm.
+                                          đã sửa tiếp bỏ qua và đếm, dòng lượt đó xóa thì thêm lại, dòng lượt đó thêm thì giữ nguyên và
+                                          đếm (thêm rồi xóa trong cùng lượt: không thêm lại). Nhiều lần ghi một ô: so trước / sau cả lượt.
                                           Quá 500 dòng → 422 luot_qua_lon
 POST /api/v1/phien-ocr/{id}/khoi-phuc-dong      quyền sửa — {lich_su_id}: thêm lại dòng đã xóa (đúng mã dòng, trạng thái, ô, phần máy) → 201;
                                           mã dòng đã có → 409 da_co
@@ -134,6 +135,12 @@ def _cot_khoi_phuc(bg, ls):
     return [c for c in LSD.o_cua_lan(ls) if not (don and c == 'C')]
 
 
+def _vang_lai(dat, cac_lan):
+    """Cột của `dat` ({cột: giá trị đặt lại}) mà trước lần sửa bảng không có (RS.may_tu_dong) — khôi phục thì trả về đúng như vậy."""
+    vang = {c for ls in cac_lan for c in (ls.truoc or {}).get(RS.KHONG_COT, ())}
+    return [c for c, v in dat.items() if v is None and c in vang]
+
+
 @router.post('/ra-soat-dong/{id_}/khoi-phuc')
 def khoi_phuc_o(id_: int, vao: KhoiPhucO, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     bg, po = R._dong(phien, id_)
@@ -157,12 +164,13 @@ def khoi_phuc_o(id_: int, vao: KhoiPhucO, ai: NguoiHienTai = DANG_NHAP, lap: Yeu
         raise LoiApi(409, 'o_da_sua_tiep', f'{len(lech)} ô đã được sửa tiếp sau lần đó ({", ".join(x["ten"] for x in lech)}) — khôi phục sẽ bỏ '
                      'giá trị đang có.', o=lech)
     lich_su.dat(phien, nguon='khoi_phuc')
-    thay_doi = _thay_doi_tho(phien, bg, po, {c: truoc.get(c) for c in cot})
+    dat = {c: truoc.get(c) for c in cot}
+    thay_doi = _thay_doi_tho(phien, bg, po, dat)
     if not thay_doi:
         return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': True, 'thong_bao': 'Các ô đó đang đúng giá trị cũ — không có gì để khôi phục.',
                                                  'dong': RS.ra_dong(bg, RS.cung_ho_so(phien, bg)), 'so_nen': SN.cau(phien, po, bg.bang),
                                                  'da_hen_so_nen': False})
-    bg = R._ghi_thay_doi(phien, ai, bg, po, vao.phien_ban, thay_doi)
+    bg = R._ghi_thay_doi(phien, ai, bg, po, vao.phien_ban, thay_doi, _vang_lai(dat, [ls]))
     dong = RS.ra_dong(bg, RS.cung_ho_so(phien, bg))
     dong_bo.phat(phien, 'sua', R.DOI_TUONG, bg.id, po.dia_ban_id, R._du_lieu_su_kien(bg, dong))
     da_hen, cau_so = R._hen_so_nen(phien, ai, po, bg.bang, bg.trang_thai)
@@ -225,7 +233,7 @@ def khoi_phuc_luot(id_: int, vao: KhoiPhucLuot, ai: NguoiHienTai = DANG_NHAP, la
         raise LoiApi(422, 'luot_qua_lon', f'Lượt này đổi {n} dòng (tối đa {LUOT_TOI_DA} dòng một lần) — khôi phục từng dòng.')
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
-    ds = phien.execute(select(L).where(*cua_luot).order_by(L.id.desc())).scalars().all()           # lần sau của lượt trả về trước
+    ds = phien.execute(select(L).where(*cua_luot).order_by(L.id)).scalars().all()
     ban_ghi = phien.execute(select(D).where(D.phien_ocr_id == po.id, or_(D.id.in_({x.ban_ghi_id for x in ds} - {None}),
                                                                           D.ma_dong.in_({x.ma for x in ds})))
                             .order_by(D.id).with_for_update().execution_options(populate_existing=True)).scalars().all()
@@ -233,36 +241,38 @@ def khoi_phuc_luot(id_: int, vao: KhoiPhucLuot, ai: NguoiHienTai = DANG_NHAP, la
     for bang in {d.bang for d in ban_ghi} | {x.nhom for x in ds if x.viec == 'xoa'}:
         may_tho.chan_khi_ep_chay_lai(phien, po, bang)
     lich_su.dat(phien, nguon='khoi_phuc')
-    tho, so_o, bo_qua_o, bo_qua_dong, dong_giu, them_lai = {}, 0, 0, 0, 0, []      # tho: {id: ô sẽ đặt}
+    theo_dong = {}                                  # các lần ghi của lượt trên từng dòng, theo thứ tự ghi
     for ls in ds:
-        bg = theo_id.get(ls.ban_ghi_id) or theo_ma.get((ls.nhom, ls.ma))
-        if ls.viec == 'them':
-            dong_giu += bg is not None
-        elif ls.viec == 'xoa':
-            bg = None if (ls.nhom, ls.ma) in theo_ma else _them_lai(phien, ai, po, ls)
-            if bg is None:
-                bo_qua_dong += 1
-            else:
-                theo_id[ls.ban_ghi_id] = theo_ma[ls.nhom, ls.ma] = bg
+        theo_dong.setdefault(ls.ban_ghi_id or (ls.nhom, ls.ma), []).append(ls)
+    tho, vang, so_o, bo_qua_o, bo_qua_dong, dong_giu, them_lai = {}, {}, 0, 0, 0, 0, []      # tho: {id: ô sẽ đặt}
+    for lan in theo_dong.values():
+        cuoi = lan[-1]
+        bg = theo_id.get(cuoi.ban_ghi_id) or theo_ma.get((cuoi.nhom, cuoi.ma))
+        if lan[0].viec == 'them':                   # trước lượt chưa có dòng này: giữ nguyên (lượt thêm rồi xóa luôn: không thêm lại)
+            dong_giu += bg is not None and cuoi.viec != 'xoa'
+            continue
+        if cuoi.viec == 'xoa':
+            bg = None if (cuoi.nhom, cuoi.ma) in theo_ma else _them_lai(phien, ai, po, cuoi)
+            if bg is not None:
+                theo_ma[cuoi.nhom, cuoi.ma] = bg
                 them_lai.append(bg)
-        elif bg is None:
+        if bg is None:
             bo_qua_dong += 1
-        else:
-            dat = tho.setdefault(bg.id, {})
-            hien = {**LSD.gia_tri_tho(bg), **dat}
-            for c in _cot_khoi_phuc(bg, ls):
-                cu_c, sau_c = (ls.truoc or {}).get(c), (ls.sau or {}).get(c)
-                if LSD.bang_nhau(hien.get(c), sau_c):
-                    dat[c] = cu_c
-                    so_o += 1
-                elif not LSD.bang_nhau(hien.get(c), cu_c):
-                    bo_qua_o += 1
+            continue
+        hien, o = LSD.gia_tri_tho(bg), {}           # o: {cột: (trước lượt, sau lượt)}
+        for ls in lan:
+            for c in _cot_khoi_phuc(bg, ls) if ls.viec == 'sua' else ():
+                o[c] = (o[c][0] if c in o else (ls.truoc or {}).get(c), (ls.sau or {}).get(c))
+        dat = {c: cu for c, (cu, sau) in o.items() if LSD.bang_nhau(hien.get(c), sau) and not LSD.bang_nhau(cu, sau)}
+        bo_qua_o += sum(not LSD.bang_nhau(hien.get(c), cu) and not LSD.bang_nhau(hien.get(c), sau) for c, (cu, sau) in o.items())
+        so_o += len(dat)
+        tho[bg.id], vang[bg.id] = dat, _vang_lai(dat, lan)
     them_ids = {bg.id for bg in them_lai}
     doi = []
     for bg in sorted({*ban_ghi, *them_lai}, key=lambda d: d.id):
         thay_doi = _thay_doi_tho(phien, bg, po, tho[bg.id]) if tho.get(bg.id) else {}
         if thay_doi:
-            bg = R._ghi_thay_doi(phien, ai, bg, po, bg.phien_ban, thay_doi)
+            bg = R._ghi_thay_doi(phien, ai, bg, po, bg.phien_ban, thay_doi, vang[bg.id])
         if thay_doi or bg.id in them_ids:
             doi.append(('them' if bg.id in them_ids else 'sua', bg))
     _xong(phien, ai, po, doi)
