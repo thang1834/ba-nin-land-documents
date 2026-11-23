@@ -82,6 +82,16 @@ def noi_dung():
     cap('TEN_TINH_CHUAN', cfg.TEN_TINH_CHUAN)
     cap('QUY_DOI_TO', {k: json.dumps(v, ensure_ascii=False) for k, v in cfg.QUY_DOI_TO.items()})
     hang('DIA_CHI_XA_CU', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, v.get("xa_cu") or []), 2)})' for k, v in cfg.DIA_CHI_2_CAP.items()))
+    cap('DIA_CHI_2_CAP', {k: json.dumps(v, ensure_ascii=False) for k, v in cfg.DIA_CHI_2_CAP.items()})
+    hang('CAU_HINH_APP_PHIEN_BAN', 'i64', str(cfg.CAU_HINH_APP_PHIEN_BAN))
+    # trang Hỏi đáp của bản web (ui/core/huong_dan.py, routers/hoi_dap.py): câu không phải của quản trị kèm chữ để tìm đã bỏ dấu (_khong_dau
+    # của câu hỏi + trả lời); thân Hướng dẫn chi tiết viết sẵn như JSONResponse
+    from core import huong_dan as HD
+    hang('HD_MO_DAU', '&str', _chu(HD.HOI_DAP_MO_DAU_WEB))
+    chu('HD_NHOM', HD.NHOM_HOI_DAP)
+    hang('HD_CAU', '&[(&str, &str, &str, &str)]',
+         _ds(f'({_chu(n)}, {_chu(q)}, {_chu(a)}, {_chu(HD._khong_dau(q + " " + a))})' for n, q, a in HD.tim_hoi_dap_web('')))
+    hang('HD_HUONG_DAN', '&str', _chu(json.dumps({'muc': HD.muc_ban_web()}, ensure_ascii=False, separators=(',', ':'))))
     return '\n'.join(ra) + '\n'
 
 

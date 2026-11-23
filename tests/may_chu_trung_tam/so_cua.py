@@ -25,7 +25,7 @@ THEO_DIA_BAN = {
     'lich-su': ['?loai=theo_doi&ma=1_1', '?loai=theo_doi&ma=1_1&tab=THEO+D%C3%95I', '?loai=theo_doi&ma=1_1&tab=x&truoc_id=999999', '?loai=quy_chu&ma=1_1',
                 '?loai=don&ma=CHUACOGIAY_07519_1_1', '?loai=don&ma=x&don_id=1', '?loai=don&ma=', '?loai=khac&ma=1', '?ma=1', '?loai=don&ma=x&don_id=y'],
     'tien-do': [], 'tien-do/theo-thoi-gian': ['?ky=thang', '?ky=tuan&x=1', '?ky=x', '?ky=', '?ky=tuan&ky=thang'],
-    'da-lam': [], 'ban-giao': [], 'quan-tri-ban-do/bo': [], 'don-mo': [], 'don/chua-ky': [], 'tiep-nhan/bo-sung': [],
+    'da-lam': [], 'ban-giao': [], 'quan-tri-ban-do/bo': [], 'don-mo': [], 'don/chua-ky': [], 'tiep-nhan/bo-sung': [], 'cau-hinh-app': [],
     'so-theo-doi': [*_BD, '?gcn=%C4%90%C3%A3+n%E1%BB%99p', '?don=Ch%C6%B0a+n%E1%BB%99p&gcn=(t%E1%BA%A5t+c%E1%BA%A3)', '?gcn=x',
                     '?gcn=%C4%90%C3%A3+n%E1%BB%99p&don=%C4%90%C3%A3+n%E1%BB%99p&hoac=1', '?gcn=%C4%90%C3%A3+n%E1%BB%99p&don=%C4%90%C3%A3+n%E1%BB%99p', '?canh_bao=true',
                     '?gioi_han=2&bo_qua=1', '?gioi_han=0', '?gioi_han=501', '?bo_qua=-1', '?giam=true', '?sap=STT&giam=1', '?sap=Di%E1%BB%87n+t%C3%ADch',
@@ -81,6 +81,12 @@ def cac_tuyen(dia_ban, viec, ids=None):
     ds += ['/api/v1/tien-do/tong-quan', '/api/v1/tien-do/tong-quan?x=1']
     ds += [f'/api/v1/may-tho/cua-toi?{x}' for x in ('ten_may=may-a', 'ten_may=MAY-B&cung_may=true', 'ten_may=may-b', 'ten_may=may-c', 'ten_may=khong-co&cung_may=1', 'cung_may=x')]
     ds += ['/api/v1/quan-tri-dia-ban/quy-doi-to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong')]
+    ds += ['/api/v1/quan-tri-dia-ban/to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong',
+                                                     '?dia_ban=hue/da_cat', '?dia_ban=a&dia_ban=b')]
+    ds += ['/api/v1/quan-tri-dia-ban/thon-moi-xa', '/api/v1/hoi-dap/huong-dan', '/api/v1/hoi-dap/huong-dan?x=1']
+    ds += ['/api/v1/hoi-dap/cau-hoi' + x for x in ('', '?tim=', '?tim=b%E1%BA%A3n+%C4%91%E1%BB%93', '?tim=BAN++DO', '?tim=%20%C4%90%E1%BB%92NG%20',
+                                                 '?tim=khongcocaunao', '?tim=bo%CC%81', '?tim=%C3%9F', '?tim=' + 'x' * 200, '?tim=' + 'x' * 201,
+                                                 '?tim=a&tim=b', '?tim=%25', '?tim=%00')]
     ds += ['/api/v1/dia-ban/x/thon', '/api/v1/toi/', '/api/v1/khong-co', '/api/v1/suc-khoe']
     return ds
 
@@ -131,6 +137,14 @@ def cho_lech(a, b, duong='$', khoa=None):
     return [f'{duong} ({type(a).__name__} / {type(b).__name__})']
 
 
+def _gan_giay(x, y):
+    from datetime import datetime
+    try:
+        return abs((datetime.fromisoformat(x) - datetime.fromisoformat(y)).total_seconds()) <= 2
+    except (TypeError, ValueError):
+        return False
+
+
 def so(tl_py, tl_rs):
     """Chỗ lệch của hai trả lời httpx → danh sách câu ([] = trùng)."""
     lech = [f'mã {tl_py.status_code} / {tl_rs.status_code}'] if tl_py.status_code != tl_rs.status_code else []
@@ -142,6 +156,8 @@ def so(tl_py, tl_rs):
         a, b = json.loads(tl_py.content), json.loads(tl_rs.content)
     except ValueError:
         return lech + (['thân'] if tl_py.content != tl_rs.content else [])
+    if '/cau-hinh-app' in str(tl_py.request.url) and isinstance(a, dict) and isinstance(b, dict) and _gan_giay(a.get('tao_luc'), b.get('tao_luc')):
+        b = {**b, 'tao_luc': a['tao_luc']}           # giờ tạo của mỗi bản: lệch nhau dưới 2 giây là cùng một lúc
     lech += cho_lech(a, b)
     # 426 và ket_qua rút gọn của việc: cùng nội dung, thứ tự khóa do mỗi bản tự xếp
     if not lech and tl_py.status_code != 426 and 'gon=' not in str(tl_py.request.url) and json.dumps(a) != json.dumps(b):
