@@ -41,6 +41,14 @@ SELECT p.id AS phien_id, t.id AS thiet_bi_id, t.loai, n.id AS nguoi_id, n.email,
   FROM phien_dang_nhap p JOIN thiet_bi t ON t.id = p.thiet_bi_id JOIN nguoi_dung n ON n.id = t.nguoi_dung_id
  WHERE p.bam = $1 AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now() AND t.thu_hoi_luc IS NULL";
 
+/// Hai lệnh ghi khi xác thực (xac_thuc._nguoi): dòng đang bị yêu cầu khác của cùng máy giữ thì bỏ qua (SKIP LOCKED), không chờ — chỉ là mốc
+/// giờ. Câu con FOR NO KEY UPDATE SKIP LOCKED như with_for_update(key_share=True, skip_locked=True) của SQLAlchemy.
+const GHI_DUNG_CUOI: &str = "UPDATE thiet_bi SET dung_cuoi_luc = now(), ban_app = coalesce($2, ban_app)
+  WHERE id = (SELECT id FROM thiet_bi WHERE id = $1 AND dung_cuoi_luc < now() - interval '5 minutes' FOR NO KEY UPDATE SKIP LOCKED)";
+const GIA_HAN_WEB: &str = "UPDATE phien_dang_nhap SET het_han_luc = now() + make_interval(hours => $2)
+  WHERE id = (SELECT id FROM phien_dang_nhap WHERE id = $1 AND het_han_luc < now() + make_interval(hours => $2) - interval '1 hour'
+              FOR NO KEY UPDATE SKIP LOCKED)";
+
 /// Dòng của TIM_PHIEN.
 struct Dong {
     phien_id: i64,
@@ -106,22 +114,13 @@ pub async fn vao(app: &UngDung, dau: &Parts, cho_tho: bool, chi_doc: bool) -> Kq
         return Err(cam("Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi."));
     }
     if let KetNoi::GiaoDich(gd) = &mut kn {
-        sqlx::query(
-            "UPDATE thiet_bi SET dung_cuoi_luc = now(), ban_app = coalesce($2, ban_app) WHERE id = $1 AND dung_cuoi_luc < now() - interval '5 minutes'",
-        )
-        .bind(d.ai.thiet_bi_id)
-        .bind(ban)
-        .execute(&mut **gd)
-        .await?;
-        if d.loai == "web" {
-            sqlx::query(
-                "UPDATE phien_dang_nhap SET het_han_luc = now() + make_interval(hours => $2)
-                  WHERE id = $1 AND het_han_luc < now() + make_interval(hours => $2) - interval '1 hour'",
-            )
-            .bind(d.phien_id)
-            .bind(han)
+        sqlx::query(GHI_DUNG_CUOI)
+            .bind(d.ai.thiet_bi_id)
+            .bind(ban)
             .execute(&mut **gd)
             .await?;
+        if d.loai == "web" {
+            sqlx::query(GIA_HAN_WEB).bind(d.phien_id).bind(han).execute(&mut **gd).await?;
         }
     }
     Ok((kn, d.ai))
@@ -202,6 +201,38 @@ fn chuoi_phien(dau: &Parts) -> Kq<&str> {
         Some((loai, con)) if loai.eq_ignore_ascii_case("bearer") => con.trim(),
         _ => "",
     })
+}
+
+/// xac_thuc.nguoi_hien_tai cho tuyến ghi (tuyen_ghi.rs): mọi thứ trên kết nối của giao dịch yêu cầu — lỗi ở bước sau thì hủy cả hai lệnh ghi
+/// lần dùng cuối / gia hạn như bản Python. Không tuyến ghi nào thuộc TUYEN_CUA_THO. → (người gọi, id phiên đăng nhập).
+pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection) -> Kq<(Ai, i64)> {
+    let ban = kiem_ban_app(dau, app.cau_hinh.ban_toi_thieu)?;
+    let chuoi = chuoi_phien(dau)?;
+    if chuoi.is_empty() {
+        return Err(api(StatusCode::UNAUTHORIZED, CHUA_DANG_NHAP, "Chưa đăng nhập.", None));
+    }
+    let han = app.cau_hinh.han_phien_web_gio;
+    let d = tim(&mut *kn, &bam_hex(chuoi.as_bytes()), han).await?;
+    if d.khoa {
+        return Err(api(
+            StatusCode::FORBIDDEN,
+            CHUA_DUOC_CAP,
+            "Tài khoản đã bị khóa — liên hệ quản trị.",
+            None,
+        ));
+    }
+    if d.loai == "tho" {
+        return Err(cam("Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi."));
+    }
+    sqlx::query(GHI_DUNG_CUOI)
+        .bind(d.ai.thiet_bi_id)
+        .bind(ban)
+        .execute(&mut *kn)
+        .await?;
+    if d.loai == "web" {
+        sqlx::query(GIA_HAN_WEB).bind(d.phien_id).bind(han).execute(&mut *kn).await?;
+    }
+    Ok((d.ai, d.phien_id))
 }
 
 #[cfg(test)]
