@@ -19,6 +19,8 @@ caseless = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fancy-regex = "0.20"
 form_urlencoded = "1"
+# getrandom: lấy số ngẫu nhiên của hệ điều hành bằng lời gọi hệ thống (không dựng mã C) — chuỗi mã ghép, lượt lịch sử của cửa máy chủ
+getrandom = "0.4"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body = "1"
 hyper = { version = "1", features = ["client", "http1", "server"] }

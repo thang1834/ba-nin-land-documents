@@ -1,9 +1,11 @@
 //! Công tắc từng tuyến: bản Rust trả lời, hay về Python, hay chạy kèm để so. Đọc từ file (BANIN_CUA_TUYEN) mỗi khi file đổi, không phải
 //! khởi động lại; biến BANIN_CUA_TAT thêm dòng cố định (phân cách dấu phẩy hoặc xuống dòng).
 //!
-//! Mỗi dòng `[chế độ] <tuyến>`: chế độ `python` (mặc định), `so`, `rust`; tuyến như bảng `tuyen::BANG` (`GET /api/v1/dia-ban/{id}/viec`) hoặc
-//! `*` = mọi tuyến. Dòng nêu đích danh thắng dòng `*`; cùng loại thì dòng sau thắng. `#` mở đầu chú thích.
-//! Không đặt file: mọi tuyến chạy bản Rust. Đặt mà không đọc được (thiếu, sai mã): MỌI tuyến về Python.
+//! Mỗi dòng `[chế độ] <tuyến>`: chế độ `python` (mặc định), `so`, `rust`; tuyến như bảng `tuyen::BANG` (`GET /api/v1/dia-ban/{id}/viec`) hay
+//! `tuyen_ghi::BANG` (`PATCH /api/v1/thon/{id}`), `*` = mọi tuyến đọc (GET), `ghi *` = mọi tuyến ghi. Dòng nêu đích danh thắng dòng `*` /
+//! `ghi *`; cùng loại thì dòng sau thắng. `#` mở đầu chú thích.
+//! Tuyến đọc: không đặt file thì chạy bản Rust. Tuyến ghi: chỉ chạy bản Rust khi có dòng `rust <tuyến>` hay `rust ghi *`; chế độ `so` của
+//! tuyến ghi là Python (không chạy một lệnh ghi hai lần). Đặt file mà không đọc được (thiếu, sai mã): MỌI tuyến về Python.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
@@ -80,8 +82,13 @@ impl CongTac {
     }
 }
 
+/// Tuyến ghi: mọi phương thức trừ GET.
+fn la_ghi(ten: &str) -> bool {
+    !ten.starts_with("GET ")
+}
+
 fn tinh(chu: &str, ten: &[&str]) -> Vec<CheDo> {
-    let mut chung = CheDo::Rust;
+    let (mut chung, mut chung_ghi) = (CheDo::Rust, CheDo::Python);
     let mut rieng = vec![None; ten.len()];
     for dong in chu.split([',', '\n']) {
         let dong = dong.split('#').next().unwrap_or_default().split_whitespace().collect::<Vec<_>>();
@@ -94,13 +101,25 @@ fn tinh(chu: &str, ten: &[&str]) -> Vec<CheDo> {
         };
         if tuyen == "*" {
             chung = che_do;
+        } else if tuyen == "ghi *" {
+            chung_ghi = che_do;
         } else if let Some(o) = ten.iter().position(|t| *t == tuyen).and_then(|i| rieng.get_mut(i)) {
             *o = Some(che_do);
         } else {
             ghi!("công tắc: không có tuyến {tuyen:?} trong bảng của cửa — bỏ qua dòng này");
         }
     }
-    rieng.into_iter().map(|r| r.unwrap_or(chung)).collect()
+    rieng
+        .into_iter()
+        .zip(ten)
+        .map(|(r, t)| match (la_ghi(t), r) {
+            (false, r) => r.unwrap_or(chung),
+            (true, r) => match r.unwrap_or(chung_ghi) {
+                CheDo::So => CheDo::Python, // Python làm một lần; bản Rust không chạy kèm vì sẽ ghi lần hai
+                c => c,
+            },
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -109,6 +128,7 @@ mod test {
     use super::*;
 
     const TEN: [&str; 3] = ["GET /a", "GET /b/{id}", "GET /c"];
+    const CO_GHI: [&str; 4] = ["GET /a", "POST /a", "PATCH /b/{id}", "DELETE /b/{id}"];
 
     #[test]
     fn dong_cong_tac() {
@@ -120,6 +140,16 @@ mod test {
         );
         assert_eq!(tinh("rust GET /a, so *, GET /khong-co", &TEN), [Rust, So, So]);
         assert_eq!(tinh("GET /a\nrust GET /a", &TEN), [Rust, Rust, Rust]);
+    }
+
+    #[test]
+    fn tuyen_ghi_mac_dinh_python_va_khong_chay_kem() {
+        assert_eq!(tinh("", &CO_GHI), [Rust, Python, Python, Python]);
+        assert_eq!(tinh("rust *\nso *", &CO_GHI), [So, Python, Python, Python]);
+        assert_eq!(tinh("rust PATCH /b/{id}", &CO_GHI), [Rust, Python, Rust, Python]);
+        assert_eq!(tinh("rust ghi *\nDELETE /b/{id}", &CO_GHI), [Rust, Rust, Rust, Python]);
+        assert_eq!(tinh("so ghi *\nso POST /a", &CO_GHI), [Rust, Python, Python, Python]);
+        assert_eq!(tinh("rust ghi *, python ghi *", &CO_GHI), [Rust, Python, Python, Python]);
     }
 
     #[test]
