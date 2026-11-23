@@ -5,11 +5,13 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 | Crate | Làm gì | Bản Python |
 |---|---|---|
 | `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
+| `crates/xlsx` | Đọc / sửa / tạo file xlsx cho mọi bước Excel (mục *Thư viện xlsx*) | openpyxl, `scripts/excel_io.py` |
+| `crates/bao_cao_5` | Báo cáo Bước 5: cổng kiểm mẫu, điền BIEU 01 / "Chưa đạt chuẩn" / DoiChieu, kiểm bản tính lại (mục *Báo cáo Bước 5*) | `scripts/ocr/excel_report.py` |
 | `crates/docx` | Sửa thẳng file Word: gói zip, cây XML, đoạn / run / bảng / ảnh / section, cùng kết quả với các hàm python-docx mà dự án dùng (mục *File Word*) | python-docx |
 | `crates/don` | Đơn ĐKĐĐ, Thông báo kết quả, gộp, HTML xem trước, sổ số thông báo | `scripts/don_word.py`, `scripts/thong_bao_kq.py`, `ui/core/don_dang_ky.py` |
-| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/don` | `scripts/loi_rust.py`, `scripts/loi_rust_tep.py` chọn bản |
 | `crates/cau_hinh` | Cây dữ liệu và cấu hình địa bàn (`CauHinh` là tham số, không có biến toàn cục): đường dẫn, địa bàn đang chọn, `dia_ban.json` / `thon.json` / `bo_ban_do.json`, phiên, JSON kiểu Python trùng byte, đã làm, sổ bàn giao (đọc), tình trạng, tên file hồ sơ quét (mục *Cấu hình và lệnh*) | `scripts/config.py`, `da_lam.py`, `ban_giao.py`, `tinh_trang.py`, phần tên file của `ocr/ingest.py`, `excel_io.load_values` |
 | `crates/banin` | Lệnh `banin buoc-0`, `banin tinh-trang`: cùng tham số, nhật ký, mã thoát với script; mặc định tắt | `scripts/0_kiem_tra.py`, `scripts/tinh_trang.py`; `scripts/lenh_rust.py` chọn bản |
+| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/bao_cao_5`, `crates/don` | `scripts/loi_rust.py`, `scripts/loi_rust_tep.py` chọn bản |
 | `crates/may_chu` | Cửa `banin-may-chu` trước máy chủ trung tâm: tuyến đã chuyển thì Rust trả lời, còn lại chuyển tiếp sang Python (GĐ4, **chưa bật**; mục *Cửa máy chủ*) | `trung_tam/` |
 | `crates/phu_phan_loai` | Lệnh `banin-phu-phan-loai <vào.xlsx> <quy_chu.json> <ra.xlsx>`: phủ quy chủ / hồ sơ lên danh sách phân loại ([docs/may-chu-trung-tam.md](../docs/may-chu-trung-tam.md) mục 5n) | `trung_tam/phan_loai_phu.py` |
 
@@ -65,26 +67,59 @@ Cùng đầu vào thì cùng kết quả với bản Python ở mọi ca; chỗ 
 
 **Đọc giấy tờ** (`trang`, `the`, `gcn`, `bang_gcn`, `chu_gcn`, `don`, `quy_tac`, `dong`): kết quả là `gia::V` — dict lồng nhau giữ thứ tự khóa như bản Python, vì JSON hồ sơ và dòng rà soát dùng thẳng. Mẫu `re` chép nguyên văn vào `mau!(TEN, r"…", "cờ")`; `mau.rs` đổi `\s` `\w` `\b` `$` và IGNORECASE cho đúng nghĩa Python, vị trí tính theo ký tự, mẫu có nhìn trước / sau chạy bằng fancy-regex (đã tắt phần tối ưu của nó) sau khi lọc bằng crate regex. `$` ở cuối đoạn nhìn trước viết `\n?\z`. Trang có tọa độ từ (Tesseract) mà cần đọc lại dòng tên thì nhường bản Python.
 
-**Bộ ca** (`crates/loi/ca/`, dữ liệu giả): `sinh.json` (ca biên, ca ngẫu nhiên; trang giấy tờ lấy từ `thu.json` rồi làm hỏng chữ) và `thu.json` (lời gọi thu từ bộ pytest), mỗi ca là [tham số, kết quả bản Python]. `cargo test` so bản Rust, `tests/test_loi_rust.py` so cả bản Python lẫn module `banin_loi`. Sửa một hàm Python đã chuyển thì test báo ca lệch: sửa cả bản Rust, rồi
+**Quy tắc của `ui/core`** (`ui_core/`: trang Rà soát OCR, Sổ theo dõi, chia / gộp bảng rà soát, Đối chiếu chủ và tự điền chủ khi lưu đơn, lọc văn bản OCR, Bản đồ, log đọc DGN, Tiến độ, ô form Nhập đơn): dòng, bản ghi là dict của `gia::V` cùng khóa và thứ tự khóa với bản Python. `V` không có datetime và set nên trong V chúng là dict một khóa `{"$gio": iso}`, `{"$s": […]}` (như file ca). FormSai / LoiForm (lỗi gắn với một ô) là `ui_core::LoiO`, ra Python thành `banin_loi.LoiO` (ValueError có thuộc tính `truong`). `ui_core::cua::goi(tên, tham số)` gọi theo tên ca với tham số dạng V — `cargo test` và module dùng chung, mỗi tên ca là một hàm của `banin_loi`. Hàm đọc ghi file (xlsx, JSON, ZIP, ảnh, PDF) ở lại Python; phần tính của `chia_gop_ra_soat.ap_dung` tách ra `ke_hoach_ghi` để có bản Rust.
+
+**Bộ ca** (`crates/loi/ca/`, dữ liệu giả): `sinh.json` (ca biên, ca ngẫu nhiên; trang giấy tờ lấy từ `thu.json` rồi làm hỏng chữ) và `thu.json` (lời gọi thu từ bộ pytest), mỗi ca là [tham số, kết quả bản Python]; hàm của `ui/core` ở `sinh_ui.json` / `thu_ui.json` (`ca_ui.py`: tên ca → hàm, tham số của ca ↔ tham số thật; `sinh_ui.py` sinh ca). `cargo test` so bản Rust, `tests/test_loi_rust.py` so cả bản Python lẫn module `banin_loi`. Sửa một hàm Python đã chuyển thì test báo ca lệch: sửa cả bản Rust, rồi
 
 ```text
 python -X utf8 rust/crates/loi/ca/sinh_ca.py
 PYTHONPATH=rust/crates/loi/ca python -X utf8 -m pytest tests -q -p ca      # thu lại, khoảng 17 phút; chỉ khi cần ca mới
 python -X utf8 rust/crates/loi/ca/sinh_ca.py loc
+python -X utf8 rust/crates/loi/ca/sinh_ui.py                                  # hàm của ui/core
+BANIN_CA_THU=ui PYTHONPATH=rust/crates/loi/ca python -X utf8 -m pytest tests -q -p ca   # thu lời gọi hàm ui/core → thu_ui.json
+python -X utf8 rust/crates/loi/ca/sinh_ui.py loc
 ```
 
-Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần: `python -X utf8 rust/crates/loi/ca/ca.py so <file .dll / .so>`.
+Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần: `python -X utf8 rust/crates/loi/ca/ca.py so <file .dll / .so>`. So hàm `ui/core` trên dữ liệu thật của một địa bàn (chỉ đọc, chỉ in tên hàm và số đếm): `python -X utf8 rust/crates/loi/ca/so_that_ui.py <thư mục data> <tỉnh/xã> <file module>`.
 
 **Bật ở máy** (mặc định tắt): đặt rồi khởi động lại chương trình Python.
 
 | Biến | Giá trị |
 |---|---|
-| `BANIN_LOI_RUST` | `0` / không đặt: bản Python, hàm không bị bọc. `1`: bản Rust. `so`: chạy cả hai, trả bản Python, ghi tên hàm và số lần lệch (không ghi giá trị) |
+| `BANIN_LOI_RUST` | `0` / không đặt: bản Python, hàm không bị bọc. `1`: bản Rust. `so`: chạy cả hai, trả bản Python, ghi tên hàm và số lần lệch (hàm ghi file: số chỗ lệch; không ghi giá trị) |
 | `BANIN_LOI_RUST_TEP` | Đường dẫn file module đã dựng (`banin_loi.dll` / `libbanin_loi.so`, không phải đổi đuôi). Không đặt thì `import banin_loi` |
 
-Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python.
+Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python. Hàm `ui/core` đã nối: `ra_soat.muc_canh_bao`, `dong_json`, `vi_tri_o`, `loc_thong_tin.loc`, `ban_do.tim_theo_chu` (đo trên dữ liệu thật Cẩm Lý 23/11/2026, kể cả đổi kiểu: nhanh 10,5 / 6,1 / 6,8 / 3,6 / 3,3 lần); hàm theo từng ô (`check_rules`, `khoa_tim`, `gia_tri_widget`) và `sap_xep` qua module chậm hơn nên chưa nối.
 
 **Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64, bộ Oracle` của `rust.yml` dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi đưa vào bộ Oracle (mục *Dựng và kiểm*); trên máy chủ bật bằng `sudo banin-van-hanh rust bat loi|don [so|1]` (đặt `BANIN_LOI_RUST` / `BANIN_DON_RUST` trong `/etc/banin/rust.env`, `BANIN_LOI_RUST_TEP` trỏ sẵn `/opt/banin/rust/hien_tai/libbanin_loi.so`). Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
+
+## Thư viện xlsx: `crates/xlsx`
+
+Sửa thẳng XML trong gói zip: phần không đụng tới giữ nguyên từng byte, ô không sửa chép nguyên đoạn XML. Cách hiểu ô, kiểu ô, vùng gộp, dời dòng, sao sheet theo đúng openpyxl (cả chỗ lạ); chỗ chưa làm trùng được thì trả lỗi để nơi gọi dùng bản Python.
+
+| Phần | Có gì |
+|---|---|
+| `So` | mở byte xlsx / sổ mới (`So::moi`, phông và theme mặc định của openpyxl), danh sách sheet, thêm / bỏ / đổi tên / ẩn / sao sheet, tab đang mở, tính lại khi mở, tên định nghĩa, ngày sửa, ghi ra byte. `so.sheet(i)` để đọc, `so.sua(i)` → (`Sheet`, `Kieu`) để sửa |
+| `Sheet` | `gia_tri` (công thức) / `gia_tri_nho` (data_only), `dong`, `dong_cuoi`, `cot_cuoi`, `pham_vi_du_lieu`; `dat`, `doi_kieu`, `chep_kieu`, `them_dong` (append), `xoa_dong` / `chen_dong` (như `delete_rows` / `insert_rows`: công thức, vùng gộp, chiều cao dòng không dời), `gop`, chiều cao dòng, độ rộng / ẩn cột, khóa khung, lọc, kiểm dữ liệu, định dạng có điều kiện "ô bằng…", ghi chú ô, trang in; phần khác của `<worksheet>` qua `khoi` / `khoi_mut` |
+| `GiaTri` | cùng kiểu như `cell.value`: chữ, số nguyên, số thực, đúng / sai, ngày giờ theo định dạng số, ô lỗi, công thức. `GiaTri::tu_chu` như gán chuỗi cho ô ("=…" thành công thức, mã lỗi thành ô lỗi, ký tự điều khiển thì lỗi) |
+| `Kieu`, `Doi` | styles.xml: kiểu mới = kiểu cũ + phông / nền / viền / canh lề / dạng số, không sinh trùng. `None` là ô vừa tạo (kiểu trắng của openpyxl), khác `Some(0)` là xf 0 của file |
+| `doc_nhanh` (`so.dong_ro`, `so.dong_nhanh`) | đọc theo luồng: `cac_dong` = `iter_rows(values_only=True)` của sổ read_only (đệm theo `<dimension>`), `dong_nhanh` = `excel_io.dong_nhanh`, đếm công thức chưa tính |
+| `excel_io` | `load_values`, gọi LibreOffice (tiến trình ngoài, chờ tối đa 300 giây, chạy lại một lần, hồ sơ riêng `r<pid>`), `chuan_hoa_ten_cot` |
+| `cong_thuc`, `toa_do`, `ngay`, `xml`, `goi` | dời công thức, tọa độ, ngày của Excel, XML theo vị trí byte / cây nhỏ, gói zip |
+
+Khác openpyxl đã biết: giữ nhiều hơn (sharedStrings, `docProps/custom.xml`, `x14ac`, phông riêng từng đoạn ở ô không sửa, kiểu ô bị gộp); ô không sửa giữ nguyên văn nên không mất như openpyxl khi ghi lại (số quá 16 chữ số, `inf`, `-0.0`, `1.0` thành `1`, ô `t="d"`, ô kiểu "trắng" `s≠0` bị openpyxl ghi bỏ `s` thành kiểu xf 0); số thứ tự `dxfId` của định dạng có điều kiện không bị đánh lại; độ rộng một cột nằm giữa dải `<col>` thì tách dải, phần tách giữ thuộc tính của dải (openpyxl ghi hai dải chồng nhau, Excel báo sửa file); dời dòng có ghi chú ô, liên kết hay vùng gộp ở đoạn dời thì lỗi; vùng gộp khổng lồ không dựng từng ô (openpyxl treo). `doc_nhanh::dong_nhanh` đọc như `iter_rows`; bản Python `excel_io.dong_nhanh` coi ô thiếu thuộc tính `s` là không có định dạng ngày dù xf 0 là ngày (lệch `iter_rows`, chưa sửa bên Python). Biểu đồ, bảng (`tableParts`), bảng xoay: giữ nguyên nhưng không có hàm sửa.
+
+Làm giống cả chỗ lạ của openpyxl: dời công thức dùng chung theo đúng bộ tách từ của openpyxl (`cong_thuc.rs`: khoảng trắng liền nhau còn một ký tự, `Sheet1!Ten` mất tên sheet, `A1:INDEX(` / `@A1` / `A1:tax` không dời phần tên, công thức dời ra ngoài trang tính hay hỏng thì nhường); ô thiếu `r` không dời; `append` theo `_current_row`; `freeze_panes` giữ vùng chọn đầu; ưu tiên định dạng có điều kiện mới = số quy tắc + 1; không có `<calcPr>` thì không thêm (trừ sổ mới); tab đang mở là sheet ẩn thì chuyển dù sổ không sửa gì; ô trống chỉ ghi khi kiểu không "trắng" theo `has_style`.
+
+Đầu vào độc thì nhường bản Python, không làm chết tiến trình: phần giải nén quá 256 MB (zip bom), XML lồng quá 256 tầng, dòng ngoài 1–1.048.576 / cột quá XFD, `<dimension>` giả làm `dong_ro` phải dựng quá 50 triệu ô, thực thể XML (DOCTYPE) không mở rộng. Gói mà openpyxl đọc theo cách khác cũng nhường (kiểm lúc `So::mo`): workbook / sharedStrings trong `[Content_Types].xml` khác quan hệ, styles không ở `xl/styles.xml`, .xlsm / .xltx, styles / sharedStrings sai không gian tên, phần tử lạ trong `<sheets>` / `<fonts>` / `<fills>` / `<cellXfs>`, `r:id` không thuộc không gian tên quan hệ, sheet trỏ phần không có, fontId / fillId ngoài bảng.
+
+`tests/test_xlsx_rust.py` làm cùng việc bằng openpyxl và bằng `examples/thu.rs` rồi so từng ô (`cargo build --release -p xlsx --examples`; chưa dựng thì bỏ qua).
+
+## Báo cáo Bước 5: `crates/bao_cao_5`
+
+`kiem_mau` (check_template), `ghi` (write_report), `kiem_tinh_lai` (phần đọc của recalc_check; mở LibreOffice vẫn ở bên gọi). Quy tắc dòng lấy ở `crates/loi`. Lộ qua `banin_loi` (`kiem_mau_5`, `ghi_bao_cao_5`, `kiem_tinh_lai_5`), chọn bằng công tắc `BANIN_LOI_RUST` ở trên. Chế độ `so`: file Python là file thật, bản Rust ghi file tạm, so từng ô rồi xóa, nhật ký chỉ có số chỗ lệch. Mẫu không đạt, đã có file báo cáo, ngày kèm giờ ở ô, khóa lạ, liên kết ở ô trống của mẫu: nhường bản Python.
+
+`tests/test_bao_cao_5_rust.py` so hai bản trên dữ liệu giả với mẫu trắng và mẫu khó. Đo 23/11/2026, mẫu trắng kèm 10 % dòng chưa đạt: 500 dòng 1,65 → 0,07 giây, 3.000 dòng 8,3 → 0,42 giây.
 
 ## Cấu hình và lệnh: `crates/cau_hinh`, `crates/banin`
 
@@ -110,7 +145,7 @@ Thêm một bước: viết module trong `crates/banin/src`, thêm dòng vào `B
 
 Sửa thẳng XML trong gói zip, không nạp cả bảng tính: quét các dòng, chỉ viết lại dòng có quy chủ / hồ sơ; phần khác của sheet và mọi phần khác của gói chép nguyên từng byte (sheet không đổi không phải nén lại). Nhờ vậy nhanh và không mất những thứ openpyxl bỏ khi ghi lại (chữ nhiều định dạng ở ô không sửa, giá trị công thức đã tính, phần mở rộng của Excel).
 
-Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các thứ vừa nêu còn lại; `docProps` không bị ghi lại; ô ngày ngoài giới hạn giữ số gốc thay vì thành `#VALUE!`. Chỗ nào không chắc trùng openpyxl thì báo lỗi, thoát mã 1, để `phan_loai_sheet._phu` lùi về Python: dòng phải sửa có ô gộp, mã / ô quy chủ là số có thể là ngày mà giá trị mới trùng, công thức dùng chung, hàng hay ô không đúng thứ tự, XML không phải UTF-8, tab quy chủ cũ có phần phụ, mã thửa rỗng; gói mà openpyxl đọc theo cách khác (workbook / sharedStrings trong `[Content_Types].xml` khác quan hệ, styles không ở `xl/styles.xml`, file .xlsm / .xltx, phần tử lạ trong `<sheets>` hay `<cellXfs>`, `r:id` không thuộc không gian tên quan hệ, sheet trỏ phần không có, chỉ số phông / nền ngoài bảng); hai mã quy chủ trùng nhau sau chuẩn hóa, số nguyên vượt 64 bit trong quy chủ. Còn hai chỗ khác: `<col>` hỏng (max < min) giữ nguyên, openpyxl sửa lại khi ghi; file không có `<calcPr>` hay có `fullCalcOnLoad="0"` vẫn được đặt tính lại khi mở (giá trị công thức cũ còn trong file, openpyxl thì bỏ hết giá trị đó).
+Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các thứ vừa nêu còn lại; `docProps` không bị ghi lại; ô ngày ngoài giới hạn giữ số gốc thay vì thành `#VALUE!`. Chỗ nào không chắc trùng openpyxl thì báo lỗi, thoát mã 1, để `phan_loai_sheet._phu` lùi về Python: dòng phải sửa có ô gộp, mã / ô quy chủ là số có thể là ngày mà giá trị mới trùng, công thức dùng chung, hàng hay ô không đúng thứ tự, XML không phải UTF-8, tab quy chủ cũ có phần phụ, mã thửa rỗng; gói mà openpyxl đọc theo cách khác (workbook / sharedStrings trong `[Content_Types].xml` khác quan hệ, styles không ở `xl/styles.xml`, file .xlsm / .xltx, phần tử lạ trong `<sheets>` hay `<cellXfs>`, `r:id` không thuộc không gian tên quan hệ, sheet trỏ phần không có, chỉ số phông / nền ngoài bảng); hai mã quy chủ trùng nhau sau chuẩn hóa, số nguyên vượt 64 bit trong quy chủ; `s=` / `style=` không phải chỉ số trong bảng cellXfs; `<col>` hỏng (min / max không phải số, max < min). Phần đọc gói (`[Content_Types].xml`, không gian tên của workbook / styles / sharedStrings / worksheet, `<sheets>`, `r:id`, phần không có, `<Relationship>` có thẻ đóng riêng, quan hệ Type lạ đọc là worksheet) và danh sách `<fonts>` / `<fills>` / `<cellXfs>` kiểm ở `crates/xlsx` (`So::mo`, `Kieu::doc`) nên báo cáo Bước 5 cũng nhường; `s=` / `<col>` / worksheet kiểm ở `sheet.rs` của crate này; quy chủ ở `quy_chu.rs`. Còn một chỗ khác: file không có `<calcPr>` hay có `fullCalcOnLoad="0"` vẫn được đặt tính lại khi mở (giá trị công thức cũ còn trong file, openpyxl thì bỏ hết giá trị đó).
 
 ## Cửa máy chủ: `crates/may_chu`
 
@@ -134,13 +169,14 @@ Cấu hình lấy từ các biến `TRUNG_TAM_*` như bản Python (biến môi 
 
 - Bảng tuyến: `src/tuyen/mod.rs` (`BANG`). Chỉ GET, đường dẫn và tham số viết thường; mọi thứ khác — phương thức khác, `%` trong đường dẫn, số viết lạ, tham số lặp, lọc theo ngày giờ — chuyển sang Python, nên câu 422 luôn do Python viết. Tuyến gặp lỗi CSDL, dữ liệu dạng lạ hay quá 15 giây thì cũng chuyển sang Python (một dòng `nhường Python` trong nhật ký).
 - Xác thực (`src/xac_thuc.rs`) như `trung_tam/xac_thuc.py`: cùng thứ tự kiểm, cùng câu lỗi, cùng hai lệnh ghi (lần dùng cuối của thiết bị, hạn phiên web) với cùng điều kiện; tuyến trả lỗi thì lệnh ghi bị hủy theo, như giao dịch của bản Python. Chỉ mở giao dịch khi có gì phải ghi.
-- Trả lời mang đủ header của các lớp Python (CORS, `nosniff`, `Referrer-Policy`, `X-BaNin-Ban-Web`) và thêm `x-banin-cua: rust` để biết bản nào trả lời. JSONB chép nguyên văn, không đọc rồi viết lại. Giờ in theo múi giờ của máy chủ CSDL như psycopg (sqlx ép phiên về UTC nên cửa đặt lại).
+- Trả lời mang đủ header của các lớp Python (CORS, `nosniff`, `Referrer-Policy`, `X-BaNin-Ban-Web`) và thêm `x-banin-cua: rust` để biết bản nào trả lời. JSONB chép nguyên văn, không đọc rồi viết lại; FastAPI (`jsonable_encoder`) bỏ mọi khóa dict bắt đầu bằng `_sa`, nên JSONB / khóa tự dựng mang chữ đó thì nhường Python (`csdl::json`, `csdl::khoa_py`). Giờ in theo múi giờ của máy chủ CSDL như psycopg (sqlx ép phiên về UTC nên cửa đặt lại).
+- Bảng hằng của bản Python (tên việc, tên cột, câu) nằm ở `src/bang_py.rs`, sinh bằng `python -X utf8 rust/crates/may_chu/bang_py.py`; test báo khi bảng ở Python đổi. JSONB cần đọc theo quy tắc Python thì qua `src/json_py.rs` (giữ thứ tự khóa và chữ của số: `1` khác `1.0`).
 - Truy vấn dùng `sqlx::query` không macro: macro cần CSDL lúc biên dịch hoặc thư mục `.sqlx` phải dựng lại mỗi lần Alembic đổi bảng; ở đây kiểm bằng cách chạy thật hai bản rồi so.
 - Chuyển tiếp (`src/chuyen_tiep.rs`): thân và trả lời dạng luồng, không gom vào bộ nhớ; Host, `X-Forwarded-*` giữ nguyên khi kết nối đến từ chính máy (Caddy); cỡ thân như `bao_mat.py` (413 cùng câu); Python không trả lời thì 502 / 504 mã `may_chu_dang_ban`. Giới hạn tần suất đăng nhập vẫn ở Python.
 - `GET /api/v1/suc-khoe` cố ý để Python trả lời: `cap_nhat.sh` và tự kiểm dùng nó để biết cả đường còn chạy.
 
 **Kiểm:** `cargo test -p may_chu` (chuyển tiếp, ngắt hai chiều, SSE, 206, 413, tắt êm; không cần CSDL); `tests/may_chu_trung_tam/test_cua_rust.py` (so từng tuyến với Python trên CSDL thử, ghi CSDL khi xác thực, công tắc); cả bộ test đứng sau cửa — [docs/may-chu-trung-tam.md](../docs/may-chu-trung-tam.md) mục 7. So hai máy chủ đang chạy: `tests/may_chu_trung_tam/so_cua.py`. Đo tải: `cargo run --release -p may_chu --example do_tai`.
 
-**Thêm một tuyến:** viết hàm trong `src/tuyen/`, thêm dòng vào `BANG`, thêm đường dẫn vào `so_cua.cac_tuyen` (test báo thiếu nếu quên) và dữ liệu giả phủ mọi nhánh vào `test_cua_rust.py`.
+**Thêm một tuyến:** viết hàm trong `src/tuyen/`, thêm dòng vào `BANG`, thêm đường dẫn vào `so_cua.cac_tuyen` (test báo thiếu nếu quên) và dữ liệu giả phủ mọi nhánh vào `test_cua_rust.py`. Sửa một tuyến Python đã chuyển thì sửa bản Rust trong cùng lần sửa rồi chạy `test_cua_rust.py` (cần nhị phân đã dựng); chưa kịp sửa thì bỏ dòng của nó khỏi `BANG`.
 
 **TLS:** chưa crate nào cần (PostgreSQL và Python ở cùng máy), nên dựng chéo ARM64 musl không vướng mã C. Phần gọi Google (đăng nhập, Drive) sẽ cần rustls; `ring` và `aws-lc-rs` đều dựng mã C, Windows không có bộ dịch C cho ARM64 Linux → khi tới đó dựng nhị phân trên máy `ubuntu-24.04-arm` của CI (đã có job `python-arm64`), không dựng từ Windows nữa.
