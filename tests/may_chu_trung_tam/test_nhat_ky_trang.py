@@ -124,6 +124,13 @@ def test_loc_va_tim(may_khach, admin, du_lieu, po, phien):
     assert hd(den_luc=f'{ngay - timedelta(days=1)}T00:00:00+07:00') == []
 
 
+def test_tim_khong_do_lai_lich_su_cho_tung_dong():
+    """`… OR luot IN (SELECT … lich_su)`: quá work_mem thì PostgreSQL dò lại cả danh sách lượt cho từng dòng nhật ký (726.000 dòng: hơn 30
+    giây chưa xong; viết dạng UNION với DISTINCT: 0,6 giây)."""
+    cau = str(select(M.NhatKy.id).where(*X.dieu_kien(tim='x')))
+    assert 'UNION' in cau and 'SELECT DISTINCT lich_su.luot' in cau and 'luot IN' not in cau
+
+
 def test_sua_thang_csdl_len_nhat_ky(phien, may_khach, admin, du_lieu, po):
     """Không có ngữ cảnh (psql, script): mỗi giao dịch mỗi bảng một dòng nhật ký, nối được với từng ô; mã có ngữ cảnh thì không thêm dòng."""
     a, b, _ = du_lieu

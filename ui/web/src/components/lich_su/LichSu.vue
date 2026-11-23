@@ -3,6 +3,7 @@
 // Nhập đơn, Bản đồ (chỉ xem). Dòng thời gian theo lượt ghi (mới nhất trước): ai, lúc nào, nguồn nào, từng ô giá trị cũ → mới; lọc theo người
 // và nguồn; Xem cũ hơn tải tiếp. Mốc đầu là lần thêm dòng (giá trị máy đọc). Khôi phục (chỉ khi trang truyền `khoiPhuc` và máy chủ nói
 // được sửa): một ô, cả lần sửa của dòng, cả lượt, hoặc thêm lại dòng đã xóa — hỏi lại trước; ô đã sửa tiếp thì hỏi thêm lần nữa.
+// Tooltip không tự mở khi tiêu điểm về nút sau hộp hỏi (ignore-non-keyboard-focus): đang mở thì Esc đóng tooltip trước, khung phải bấm Esc hai lần.
 import { useOverlay } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
@@ -140,9 +141,9 @@ async function themLai(id: number, maDong: string) {
         <article v-for="l in hien" :key="l.luot" class="ls-luot" data-luot>
           <header class="ls-dau">
             <strong class="truncate" :title="l.email || undefined">{{ tenNguoi(l) }}</strong>
-            <UTooltip :text="l.thiet_bi || tenNguon(l.nguon)"><UBadge :label="tenNguon(l.nguon)" :color="mauNguon(l.nguon)" variant="subtle" size="sm" /></UTooltip>
+            <UTooltip ignore-non-keyboard-focus :text="l.thiet_bi || tenNguon(l.nguon)"><UBadge :label="tenNguon(l.nguon)" :color="mauNguon(l.nguon)" variant="subtle" size="sm" /></UTooltip>
             <time class="ls-phu ml-auto" :datetime="l.luc">{{ gioLs(l.luc) }}</time>
-            <UTooltip v-if="kpLuot(l)" text="Khôi phục cả lượt">
+            <UTooltip ignore-non-keyboard-focus v-if="kpLuot(l)" text="Khôi phục cả lượt">
               <UButton :icon="bieuTuong('restore_page')" color="neutral" variant="ghost" size="xs" aria-label="Khôi phục cả lượt" :disabled="lam.dang.value"
                        @click="khoiPhucLuot(l)" />
             </UTooltip>
@@ -152,11 +153,11 @@ async function themLai(id: number, maDong: string) {
               <span v-if="pv.nhieuDong" class="ls-phu">{{ d.ma_dong }}</span>
               <UButton v-if="d.viec !== 'sua'" :label="`${cauDong(d, l)} · ${d.o.length} ô`" color="neutral" variant="link" size="xs" class="px-0"
                        :trailing-icon="bieuTuong(moO.has(d.lich_su_id) ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" @click="batTat(d.lich_su_id)" />
-              <UTooltip v-if="kpO(d) && d.o.length > 1" :text="`Khôi phục ${d.o.length} ô của lần sửa này`">
+              <UTooltip ignore-non-keyboard-focus v-if="kpO(d) && d.o.length > 1" :text="`Khôi phục ${d.o.length} ô của lần sửa này`">
                 <UButton :icon="bieuTuong('undo')" :label="`${d.o.length} ô`" color="neutral" variant="ghost" size="xs" class="ml-auto"
                          :aria-label="`Khôi phục ${d.o.length} ô của lần sửa này`" :disabled="lam.dang.value" @click="khoiPhucO(d, null)" />
               </UTooltip>
-              <UTooltip v-if="kpDong(d)" text="Thêm lại dòng này vào bảng">
+              <UTooltip ignore-non-keyboard-focus v-if="kpDong(d)" text="Thêm lại dòng này vào bảng">
                 <UButton :icon="bieuTuong('undo')" label="Thêm lại" color="neutral" variant="ghost" size="xs" class="ml-auto" :disabled="lam.dang.value"
                          @click="themLai(d.lich_su_id, d.ma_dong)" />
               </UTooltip>
@@ -168,7 +169,7 @@ async function themLai(id: number, maDong: string) {
                 <UIcon v-if="d.viec === 'sua'" :name="bieuTuong('arrow_forward')" class="size-4 shrink-0" />
                 <template v-if="d.viec !== 'xoa'"><ins v-if="o.moi">{{ o.moi }}</ins><i v-else class="ls-phu">(trống)</i></template>
               </span>
-              <UTooltip v-if="kpO(d)" text="Khôi phục ô này về giá trị cũ">
+              <UTooltip ignore-non-keyboard-focus v-if="kpO(d)" text="Khôi phục ô này về giá trị cũ">
                 <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" size="xs" :aria-label="`Khôi phục ${tenO(o)} về giá trị cũ`"
                          :disabled="lam.dang.value" @click="khoiPhucO(d, o)" />
               </UTooltip>
@@ -186,7 +187,7 @@ async function themLai(id: number, maDong: string) {
         <article v-for="d in daXoa" :key="d.lich_su_id" class="ls-luot" data-da-xoa>
           <header class="ls-dau">
             <strong class="truncate">{{ d.ma_dong }}</strong><span class="truncate">{{ d.ho_ten }}</span>
-            <UTooltip v-if="khoiPhuc && duocSua" text="Thêm lại dòng này vào bảng">
+            <UTooltip ignore-non-keyboard-focus v-if="khoiPhuc && duocSua" text="Thêm lại dòng này vào bảng">
               <UButton :icon="bieuTuong('undo')" label="Thêm lại" color="neutral" variant="ghost" size="xs" class="ml-auto" :disabled="lam.dang.value"
                        @click="themLai(d.lich_su_id, d.ma_dong)" />
             </UTooltip>
