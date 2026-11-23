@@ -462,7 +462,7 @@ impl<'a> Ghi<'a> {
         let than: Option<String> = cu.try_get("than")?;
         Ok(Some(TraLoi {
             status,
-            than: than.unwrap_or_else(|| "null".into()).into_bytes(),
+            than: than_gon(than.as_deref().unwrap_or("null"))?.into_bytes(),
             phat_lai: true,
             huy: false,
         }))
@@ -549,6 +549,47 @@ struct NhatKy<'a, T, S> {
 /// Không có trước / sau (kiểu cho None).
 type Rong = ();
 
+/// Phản hồi đã lưu (chữ của JSONB: `", "`, `": "`) → như JSONResponse(cu.than_phan_hoi) của bản Python: json.loads rồi
+/// json.dumps(separators=(',', ':'), ensure_ascii=False) — số qua int / float của Python (`1.10` → `1.1`).
+fn than_gon(chu: &str) -> Kq<String> {
+    fn viet(v: &J, ra: &mut String) -> Kq<()> {
+        let chu = |s: &str| serde_json::to_string(s).map_err(|_| Loi::Nhuong("không viết được JSON"));
+        match v {
+            J::Trong => ra.push_str("null"),
+            J::Dung(b) => ra.push_str(if *b { "true" } else { "false" }),
+            J::So(s) => ra.push_str(&crate::json_py::chu_so(s)?),
+            J::Chu(s) => ra.push_str(&chu(s)?),
+            J::Ds(ds) => {
+                ra.push('[');
+                for (i, x) in ds.iter().enumerate() {
+                    if i > 0 {
+                        ra.push(',');
+                    }
+                    viet(x, ra)?;
+                }
+                ra.push(']');
+            }
+            J::Dict(ds) => {
+                ra.push('{');
+                for (i, (k, x)) in ds.iter().enumerate() {
+                    if i > 0 {
+                        ra.push(',');
+                    }
+                    ra.push_str(&chu(k)?);
+                    ra.push(':');
+                    viet(x, ra)?;
+                }
+                ra.push('}');
+            }
+        }
+        Ok(())
+    }
+    use crate::json_py::J;
+    let mut ra = String::with_capacity(chu.len());
+    viet(&J::doc(chu)?, &mut ra)?;
+    Ok(ra)
+}
+
 fn tra<T: Serialize>(status: StatusCode, than: &T) -> Kq<TraLoi> {
     Ok(TraLoi {
         status,
@@ -623,6 +664,16 @@ mod test {
         ten.sort_unstable();
         ten.dedup();
         assert_eq!(ten.len(), BANG.len());
+    }
+
+    #[test]
+    fn phan_hoi_da_luu_viet_gon_nhu_jsonresponse() {
+        let jsonb = r#"{"b": [1, 1.10, -0.0, 100000000000000000000], "a": {"c": "Á \"x\"\n\u0001", "d": null, "e": true}}"#;
+        assert_eq!(
+            than_gon(jsonb).unwrap(),
+            r#"{"b":[1,1.1,-0.0,100000000000000000000],"a":{"c":"Á \"x\"\n\u0001","d":null,"e":true}}"#
+        );
+        assert_eq!(than_gon("null").unwrap(), "null");
     }
 
     #[test]
