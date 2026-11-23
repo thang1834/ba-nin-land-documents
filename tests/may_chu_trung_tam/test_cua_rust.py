@@ -590,6 +590,73 @@ def test_tien_do_du_lieu_la_trung_ban_python(may, ca):
         assert all(x[2] for x in kq), [x[:3] for x in kq]
 
 
+_QT_DC = {'xa_moi': 'Phường  Xê', 'tinh_moi': 'Tỉnh Y', 'xa_cu': ['Cũ A', ' ', 5], 'thon_doi': {'Cũ 1': 'Thôn A', 'Cũ 2': ['thôn  a', 'Thôn B']}}
+_QT_CA = {
+    # quy đổi tờ theo xã cũ (có tên / không tên / cộng 0), tờ chung hai thôn, tờ đã đọc chưa gán, gợi ý đơn vị, Địa chỉ 2 cấp đủ khóa
+    'xa_cu': ({'quy_doi_to': {'xa_cu': [{'ten': 'Cũ A', 'to_tu': 1, 'to_den': 50, 'cong': 100}, {'ten': '', 'to_tu': 1, 'to_den': 9999, 'cong': 200},
+                                        {'ten': 'Giữ', 'to_tu': 1, 'to_den': 9999, 'cong': 0}]},
+               'dia_chi_2_cap': _QT_DC, 'ma_xa': '12345', 'da_lam': {'file': 'x.xlsx'}, 'khac': [1.5, None, {'b': 1, 'a': 2}]},
+              [('Thôn A', ['101', '102', '0206'], [{'ten': 'Cũ 1', 'to': ['1', '2']}, {'ten': 'Cũ 2', 'to': []}, {'ten': 'Cũ 1', 'to': ['3']}]),
+               ('Thôn B', ['101', '205', 'B7'], []), ('Thôn  C', [], [])], ['7', '101', '300', 'Z']),
+    # xa_cu rỗng → mac_dinh; không Địa chỉ 2 cấp (Địa chỉ 2 cấp dạng lạ → như chưa khai)
+    'mac_dinh': ({'quy_doi_to': {'xa_cu': [], 'mac_dinh': [{'to_tu': 1, 'to_den': 9999, 'cong': 50}]}, 'dia_chi_2_cap': ['lạ']},
+                 [('Một', ['51', '1'], [])], ['60']),
+    # không thôn, không bộ, cau_hinh trống
+    'trong': ({}, [], []),
+    # dạng bản Rust nhường: số trong bảng quy đổi là chữ, tờ của thôn là số, thon_doi giá trị lạ, hai tờ cùng số
+    'quy_doi_chu': ({'quy_doi_to': {'mac_dinh': [{'ten': 1, 'to_tu': '1', 'to_den': 9, 'cong': '2'}]}}, [('Một', ['5'], [])], []),
+    'to_so': ({}, [('Một', [12, '3', None], [{'ten': 'Cũ', 'to': [4]}])], ['12']),
+    'thon_doi_la': ({'dia_chi_2_cap': {'xa_moi': 'Xã Q', 'thon_doi': {'Cũ': 5}}}, [('Một', ['1'], [])], []),       # Python 500
+    'to_trung_so': ({}, [('Một', ['03', '3'], [])], ['1']),
+}
+
+
+@pytest.mark.parametrize('ca', list(_QT_CA))
+def test_quan_tri_thon_to_cau_hinh_app_trung_ban_python(may, ca):
+    """Bảng thôn mọi xã, bảng tờ, cấu hình app của một địa bàn tạm: bản Rust trả trùng từng byte hoặc nhường Python."""
+    ch, thon, to_doc = _QT_CA[ca]
+    with may.nha_may.begin() as p:
+        db = M.DiaBan(ma=f'kc/qt_{secrets.token_hex(4)}', ten_tinh='Tỉnh "T"', ten_xa='Xã Q', cau_hinh=ch)
+        p.add(db)
+        p.flush()
+        p.add(M.QuyenDiaBan(nguoi_dung_id=may.nguoi['nv']['nd'], dia_ban_id=db.id, vai='xem'))
+        p.add_all([M.Thon(dia_ban_id=db.id, ten=t, thu_tu=0, to_ban_do=to, thon_cu={x['ten']: x['to'] for x in cu}) for t, to, cu in thon])
+        if to_doc:
+            bo = M.BoBanDo(dia_ban_id=db.id, ma='bo', ten='Bộ', mau='#111111', thu_tu=0, chinh=True)
+            bo2 = M.BoBanDo(dia_ban_id=db.id, ma='bo2', ten='Bộ', mau='#222222', thu_tu=1)
+            p.add_all([bo, bo2])
+            p.flush()
+            for b, so in [(bo, t) for t in to_doc] + [(bo2, to_doc[0])]:
+                sha, nd = BDT.dong_goi_to({'to': so, 'loi': '', 'thua': []})
+                p.add(M.ToBanDo(bo_id=b.id, so_to=so, sha256=sha, noi_dung=nd, so_thua=0))
+        tep = p.execute(select(M.Tep.id).order_by(M.Tep.id)).scalars().first()
+        p.add_all([M.HoSoQuet(dia_ban_id=db.id, loai=lo, don_vi=dv, duong=du, tep_id=tep) for lo, dv, du in (
+            ('gcn', 'Thôn A', 'M1/x.pdf'), ('gcn', 'Thôn A', 'M1/y.pdf'), ('gcn', 'thôn  a', 'M2/z.pdf'), ('gcn', 'Gợi Ý', 'G/1.pdf'),
+            ('gcn', 'gợi  ý', 'H/1.pdf'), ('gcn', 'Con', 'C/1.pdf'), ('gcn', ' ', 'D/1.pdf'), ('gcn', 'Rời', 'r.pdf'), ('ddk', 'Đơn', 'E/1.pdf'),
+            ('gcn', db.ma.split('/')[1].replace('_', ' '), 'F/1.pdf'))])
+        db_id, ma = db.id, db.ma
+    try:
+        lech, rust = [], set()
+        for ten in ('admin', 'nv'):
+            for d in (f'/api/v1/quan-tri-dia-ban/to?dia_ban={ma}', '/api/v1/quan-tri-dia-ban/thon-moi-xa', f'/api/v1/dia-ban/{db_id}/cau-hinh-app'):
+                a, b = may.py.get(d, headers=_h(may.nguoi[ten])), may.rs.get(d, headers=_h(may.nguoi[ten]))
+                kq = so_cua.so(a, b) or (['byte'] if a.status_code == 200 and a.content != b.content and 'cau-hinh-app' not in d else [])
+                lech += [(ten, d, kq)] if kq else []
+                if b.headers.get('x-banin-cua') == 'rust':
+                    rust.add((ten, d.split('?')[0].replace(str(db_id), '{id}')))
+        assert not lech, lech
+        if ca in ('xa_cu', 'mac_dinh', 'trong'):
+            assert len(rust) == 6, rust
+        nhuong = {'quy_doi_chu': ['to'], 'to_so': ['to', 'thon-moi-xa'], 'thon_doi_la': ['thon-moi-xa'], 'to_trung_so': ['thon-moi-xa']}
+        for x in nhuong.get(ca, []):
+            assert ('admin', f'/api/v1/quan-tri-dia-ban/{x}') not in rust, rust
+    finally:
+        with may.nha_may.begin() as p:
+            http_that.cho_xoa_nhat_ky(p)
+            p.execute(text('DELETE FROM nhat_ky WHERE dia_ban_id = :d'), {'d': db_id})
+            p.execute(text('DELETE FROM dia_ban WHERE id = :d'), {'d': db_id})
+
+
 _LA = ['gioi_han=1e2', 'gioi_han=%2B5', 'gioi_han=05', 'gioi_han=500', 'gioi_han=1', 'gioi_han=', 'bo_qua=99999999999999999', 'bo_qua=999999999999999999999',
        'truoc_id=0', 'truoc_id=-5', 'truoc_id=99999999999999999999', 'nguoi=00', 'nguoi=9223372036854775807', 'nguoi=9223372036854775808',
        'nguoi=%D9%A3', 'ngay=2026-11-3', 'ngay=%EF%BC%92026-11-03', 'ngay=0001-01-01', 'ngay=9999-12-31', 'ngay=2026-11-03%00', 'cua_toi=True',
