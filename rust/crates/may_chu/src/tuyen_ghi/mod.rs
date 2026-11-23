@@ -10,7 +10,9 @@
 
 mod dang_nhap;
 mod dia_ban;
+mod khoi_phuc;
 mod nguoi;
+mod ra_soat;
 mod than;
 
 use std::pin::Pin;
@@ -86,6 +88,14 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/cat", dia_ban::cat),
     tuyen_ghi!(POST, "/api/v1/dang-xuat", dang_nhap::dang_xuat, false),
     tuyen_ghi!(POST, "/api/v1/ma-ghep", dang_nhap::tao_ma_ghep),
+    tuyen_ghi!(PATCH, "/api/v1/ra-soat-dong/{id}", ra_soat::luu),
+    tuyen_ghi!(POST, "/api/v1/ra-soat-dong/{id}/chep", ra_soat::them_dong_chep),
+    tuyen_ghi!(DELETE, "/api/v1/ra-soat-dong/{id}", ra_soat::xoa_dong, false),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/dang-lam", ra_soat::dang_lam),
+    tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/dang-lam", ra_soat::roi_dang_lam, false),
+    tuyen_ghi!(POST, "/api/v1/ra-soat-dong/{id}/khoi-phuc", khoi_phuc::khoi_phuc_o),
+    tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/khoi-phuc-dong", khoi_phuc::khoi_phuc_dong),
+    tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/khoi-phuc-luot", khoi_phuc::khoi_phuc_luot),
 ];
 
 /// Tuyến ghi khớp phương thức + đường dẫn (nguyên văn) → (chỗ trong BANG, các số `{id}`, phần `{ma}`).
@@ -241,6 +251,9 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
                     let mut r = tra_loi::cua_tuyen(app, dau, tl.status, tl.than);
                     if tl.phat_lai {
                         r.headers_mut().insert("idempotent-replayed", HeaderValue::from_static("true"));
+                    }
+                    if tl.status == StatusCode::NO_CONTENT {
+                        r.headers_mut().remove(header::CONTENT_TYPE); // Response(status_code=204) của Starlette: không thân, không kiểu
                     }
                     r
                 }
