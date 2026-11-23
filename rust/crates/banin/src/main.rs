@@ -4,7 +4,7 @@
 use std::process::ExitCode;
 
 use banin::tham_so::{GiaTri, Lenh, Thoat};
-use banin::{buoc_0, tinh_trang};
+use banin::{buoc_0, buoc_5, tinh_trang};
 use cau_hinh::{CauHinh, Kq, Loi};
 
 /// Một lệnh con.
@@ -19,13 +19,20 @@ struct Muc {
 }
 
 /// Thêm bước mới: thêm dòng ở đây và ở scripts/lenh_rust.py (LENH).
-const BANG: [Muc; 2] = [
+const BANG: [Muc; 3] = [
     Muc {
         ten: "buoc-0",
         script: "0_kiem_tra.py",
         lenh: buoc_0::lenh,
         kiem: buoc_0::kiem_tham_so,
         chay: buoc_0::chay,
+    },
+    Muc {
+        ten: "buoc-5",
+        script: "5_export_ocr_report.py",
+        lenh: buoc_5::lenh,
+        kiem: buoc_5::kiem_tham_so,
+        chay: buoc_5::chay,
     },
     Muc {
         ten: "tinh-trang",

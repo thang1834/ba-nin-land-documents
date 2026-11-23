@@ -27,6 +27,7 @@ BIEN_NOI_LOI = 'BANIN_SO_NOI_LOI'             # 1: bỏ phần chi tiết của 
 SCRIPT = {'1': '1_process_land_data.py', '2': '2_gcn_tracker.py', '5': '5_export_ocr_report.py', 'ngay': 'bao_cao_ngay.py'}
 LENH_RUST = {'1': 'buoc-1', '2': 'buoc-2', '5': 'buoc-5', 'ngay': 'bao-cao-ngay'}
 HET_GIO = 900
+MA_NHUONG = 75                                # bản Rust nhường bản Python (scripts/lenh_rust.py)
 
 
 @dataclass
@@ -38,6 +39,7 @@ class KetQua:
     den: datetime
     giay: float
     goc: Path = None                          # cây dữ liệu sau khi chạy
+    nhuong: int = 0                           # số lệnh bản Rust nhường bản Python (mã MA_NHUONG)
 
     @property
     def khung(self):
@@ -179,13 +181,18 @@ class BoSo:
         env.update(ca.env)
         ma, ra, loi = [], b'', b''
         tu, t0 = datetime.now(), time.perf_counter()
+        nhuong = 0
         with giu_khoa(w / 'data' / ca.khoa if ca.khoa else None):
             for buoc, ts in ca.lenh:
-                lenh = tao_lenh(buoc, [thay(str(x)) for x in ts], boc=khong_lo or bool(phu))
+                ts = [thay(str(x)) for x in ts]
+                lenh = tao_lenh(buoc, ts, boc=khong_lo or bool(phu))
                 r = _goi(lenh, env)
+                if tao_lenh is lenh_rust and r.returncode == MA_NHUONG:      # như tấm đệm scripts/lenh_rust.py: chạy bản Python
+                    nhuong += 1
+                    r = _goi(lenh_py(buoc, ts, boc=khong_lo or bool(phu)), env)
                 ma.append(r.returncode)
                 ra, loi = ra + r.stdout, loi + r.stderr
-        kq = KetQua(ma, ra, loi, tu, datetime.now(), time.perf_counter() - t0)
+        kq = KetQua(ma, ra, loi, tu, datetime.now(), time.perf_counter() - t0, nhuong=nhuong)
         kq.goc = self.tam / ten
         _doi_ten(w, kq.goc)
         return kq
@@ -238,17 +245,20 @@ def main():
             print(f'{ca.ten:<46} {"LibreOffice" if ca.lo else "nhanh":<12} {" ; ".join(b + " " + " ".join(map(str, t)) for b, t in ca.lenh)}')
         print(f'{len(ds)} ca')
         return 0
-    hong, ta, tb, tep = [], 0.0, 0.0, 0
+    hong, ta, tb, tep, nhuong = [], 0.0, 0.0, 0, []
     with BoSo(ca_buoc.dung) as bo:
         for i, ca in enumerate(ds, 1):
             kq = bo.so(ca, lenh_b=lenh_rust if a.b == 'rust' else lenh_py, noi_loi=a.noi_loi or None)
             ta, tb, tep = ta + kq.a.giay, tb + kq.b.giay, tep + kq.so_tep
+            if kq.b.nhuong:
+                nhuong.append(ca.ten)
             print(f'[{i}/{len(ds)}] {"✓" if not kq.lech else "✗"} {ca.ten}: mã {kq.a.ma}, {kq.so_tep} file, A {kq.a.giay:.1f} s, B {kq.b.giay:.1f} s'
-                  + (f', {len(kq.lech)} lệch' if kq.lech else ''), flush=True)
+                  + (f', nhường Python {kq.b.nhuong} lệnh' if kq.b.nhuong else '') + (f', {len(kq.lech)} lệch' if kq.lech else ''), flush=True)
             if kq.lech:
                 hong.append(ca.ten)
                 ST.in_lech(kq.lech, a.kin, a.toi_da)
-    print(f'{len(ds)} ca, {tep} file, {len(hong)} ca lệch; A {ta:.0f} s, B {tb:.0f} s' + (f': {", ".join(hong)}' if hong else ''))
+    print(f'{len(ds)} ca, {tep} file, {len(hong)} ca lệch, {len(nhuong)} ca nhường Python; A {ta:.0f} s, B {tb:.0f} s'
+          + (f': {", ".join(hong)}' if hong else ''))
     return 1 if hong else 0
 
 
