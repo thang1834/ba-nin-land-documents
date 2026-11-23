@@ -1,0 +1,472 @@
+//! Thân JSON của tuyến ghi, đọc như FastAPI + pydantic 2 (chế độ lax) — và lỗi 422 cùng dạng `loi.gan_bo_bat_loi`:
+//! `{"loi": "Dữ liệu gửi lên thiếu hoặc sai kiểu: a, b", "ma": "du_lieu_sai", "truong": ["a", "b"]}`, trường theo thứ tự khai của mô hình.
+//!
+//! Bản Rust chỉ tự trả lời chỗ chắc chắn trùng pydantic: thiếu trường bắt buộc, chữ sai độ dài / mẫu, chữ hay Literal gặp kiểu khác, null ở
+//! trường không nhận null, danh sách / từ điển gặp kiểu khác hẳn. Còn lại — JSON không đọc được (FastAPI trả 422 kèm vị trí ký tự hay 400),
+//! Content-Type lạ, thân rỗng, số pydantic tự đổi kiểu ("5", 5.0, true), lỗi lồng bên trong danh sách, chữ có NUL (PostgreSQL từ chối) —
+//! đều nhường Python.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::LazyLock;
+
+use hyper::StatusCode;
+use hyper::header;
+use hyper::http::request::Parts;
+use regex::Regex;
+use serde::Deserializer;
+use serde::de::{MapAccess, Visitor};
+use serde_json::value::RawValue;
+
+use crate::loi_api::{Kq, Loi, api};
+
+/// Giá trị của một trường: không gửi, null, có giá trị, hay đã sai (đã ghi lỗi / đã đánh dấu nhường).
+pub enum Co<T> {
+    Thieu,
+    Rong,
+    Gt(T),
+    Loi,
+}
+
+/// Ràng buộc của trường chữ (Field(min_length, max_length, pattern)): độ dài tính theo mã ký tự như len() của Python; mẫu theo crate regex
+/// — cùng bộ máy pydantic-core dùng.
+pub struct Chu {
+    pub it: usize,
+    pub nhieu: usize,
+    pub mau: Option<&'static LazyLock<Option<Regex>>>,
+}
+
+pub const CHU_TU_DO: Chu = Chu {
+    it: 0,
+    nhieu: usize::MAX,
+    mau: None,
+};
+
+pub struct Than {
+    truong: BTreeMap<String, Box<RawValue>>,
+    sai: Vec<&'static str>,
+    nhuong: Option<&'static str>,
+}
+
+/// Python đọc số nguyên quá 4300 chữ số là lỗi (sys.int_info) — FastAPI trả 400; serde_json đọc được. Dãy chữ số dài như vậy: nhường.
+const DAY_SO_TOI_DA: usize = 4000;
+
+impl Than {
+    /// Tuyến không có thân (chỉ tham số truy vấn): nơi gom lỗi 422.
+    pub fn rong() -> Self {
+        Self {
+            truong: BTreeMap::new(),
+            sai: Vec::new(),
+            nhuong: None,
+        }
+    }
+
+    pub fn doc(dau: &Parts, than: &[u8]) -> Kq<Self> {
+        if !la_json(dau)? {
+            return Err(Loi::Nhuong("Content-Type không phải JSON"));
+        }
+        if than.is_empty() {
+            return Err(Loi::Nhuong("thân rỗng"));
+        }
+        if than.split(|b| !b.is_ascii_digit()).any(|d| d.len() > DAY_SO_TOI_DA) {
+            return Err(Loi::Nhuong("dãy chữ số quá dài"));
+        }
+        // khóa lặp: giá trị sau thắng, như dict của json.loads
+        let truong = serde_json::from_slice(than).map_err(|_| Loi::Nhuong("thân không phải đối tượng JSON đọc được"))?;
+        Ok(Self {
+            truong,
+            sai: Vec::new(),
+            nhuong: None,
+        })
+    }
+
+    /// Trường `ten` sai (một lỗi pydantic ở loc = (ten,)).
+    pub fn sai(&mut self, ten: &'static str) {
+        self.sai.push(ten);
+    }
+
+    fn nhuong<T>(&mut self, vi: &'static str) -> Co<T> {
+        self.nhuong.get_or_insert(vi);
+        Co::Loi
+    }
+
+    fn sai_co<T>(&mut self, ten: &'static str) -> Co<T> {
+        self.sai(ten);
+        Co::Loi
+    }
+
+    /// (chữ đầu, giá trị thô) của trường; None khi không gửi.
+    fn tho(&self, ten: &str) -> Option<(u8, &RawValue)> {
+        let v = self.truong.get(ten)?;
+        Some((v.get().trim_start().bytes().next().unwrap_or(b' '), v))
+    }
+
+    /// Chuỗi JSON → String; NUL hay surrogate lẻ → None (nhường).
+    fn chuoi(v: &RawValue) -> Option<String> {
+        serde_json::from_str::<String>(v.get()).ok().filter(|s| !s.contains('\0'))
+    }
+
+    pub fn chu(&mut self, ten: &'static str, rb: &Chu) -> Co<String> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((b'"', v)) => {
+                let Some(s) = Self::chuoi(v) else {
+                    return self.nhuong("chữ có NUL hay surrogate lẻ");
+                };
+                let dai = s.chars().count();
+                let khop = match rb.mau {
+                    None => true,
+                    Some(m) => match m.as_ref() {
+                        Some(m) => m.is_match(&s),
+                        None => return self.nhuong("mẫu regex không dịch được"),
+                    },
+                };
+                if dai < rb.it || dai > rb.nhieu || !khop {
+                    return self.sai_co(ten);
+                }
+                Co::Gt(s)
+            }
+            Some(_) => self.sai_co(ten), // string_type
+        }
+    }
+
+    /// Literal[...]: chữ ngoài danh sách hay kiểu khác → literal_error.
+    pub fn chon(&mut self, ten: &'static str, cac: &[&'static str]) -> Co<&'static str> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((b'"', v)) => match Self::chuoi(v) {
+                None => self.nhuong("chữ có NUL hay surrogate lẻ"),
+                Some(s) => match cac.iter().find(|c| **c == s) {
+                    Some(c) => Co::Gt(c),
+                    None => self.sai_co(ten),
+                },
+            },
+            Some(_) => self.sai_co(ten),
+        }
+    }
+
+    /// int vừa khoảng [nho, lon] (cột của CSDL). Chỉ nhận số nguyên viết thường; pydantic còn đổi "5", 5.0, true → nhường.
+    pub fn so(&mut self, ten: &'static str, nho: i64, lon: i64) -> Co<i64> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((_, v)) => {
+                let t = v.get().trim();
+                let nguyen = !t.is_empty() && t.trim_start_matches('-').bytes().all(|b| b.is_ascii_digit());
+                match t.parse::<i64>() {
+                    Ok(s) if nguyen && (nho..=lon).contains(&s) => Co::Gt(s),
+                    _ => self.nhuong("số pydantic tự đổi kiểu hay ngoài khoảng"),
+                }
+            }
+        }
+    }
+
+    /// bool: chỉ true / false; pydantic còn nhận 0, 1, "yes"… → nhường.
+    pub fn co_khong(&mut self, ten: &'static str) -> Co<bool> {
+        match self.tho(ten).map(|(_, v)| v.get().trim()) {
+            None => Co::Thieu,
+            Some("null") => Co::Rong,
+            Some("true") => Co::Gt(true),
+            Some("false") => Co::Gt(false),
+            Some(_) => self.nhuong("có / không viết lạ"),
+        }
+    }
+
+    /// list[str]: không phải mảng → list_type; phần tử không phải chữ → lỗi lồng (nhường).
+    pub fn ds_chu(&mut self, ten: &'static str) -> Co<Vec<String>> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((b'[', v)) => match mang_chu(v) {
+                Some(ds) => Co::Gt(ds),
+                None => self.nhuong("danh sách có phần tử không phải chữ"),
+            },
+            Some(_) => self.sai_co(ten),
+        }
+    }
+
+    /// dict[str, list[str]] giữ thứ tự khóa (khóa lặp: giá trị sau, chỗ của lần đầu — dict của Python).
+    pub fn tu_dien(&mut self, ten: &'static str) -> Co<Vec<(String, Vec<String>)>> {
+        match self.tho(ten) {
+            None => Co::Thieu,
+            Some((b'n', _)) => Co::Rong,
+            Some((b'{', v)) => {
+                let cap = serde_json::from_str::<CapCoThuTu>(v.get()).ok().and_then(|c| {
+                    let mut ra: Vec<(String, Vec<String>)> = Vec::with_capacity(c.0.len());
+                    for (k, v) in c.0 {
+                        if k.contains('\0') {
+                            return None;
+                        }
+                        let ds = mang_chu(&v)?;
+                        match ra.iter_mut().find(|x| x.0 == k) {
+                            Some(x) => x.1 = ds,
+                            None => ra.push((k, ds)),
+                        }
+                    }
+                    Some(ra)
+                });
+                match cap {
+                    Some(ra) => Co::Gt(ra),
+                    None => self.nhuong("từ điển có giá trị không phải danh sách chữ"),
+                }
+            }
+            Some(_) => self.sai_co(ten),
+        }
+    }
+
+    /// Trường bắt buộc không nhận null (str, int, Literal không Optional).
+    pub fn bat_buoc<T: Default>(&mut self, ten: &'static str, co: Co<T>) -> T {
+        match co {
+            Co::Gt(v) => v,
+            Co::Thieu | Co::Rong => {
+                self.sai(ten);
+                T::default()
+            }
+            Co::Loi => T::default(),
+        }
+    }
+
+    /// Trường có mặc định, không nhận null.
+    pub fn mac_dinh<T: Default>(&mut self, ten: &'static str, co: Co<T>, mac_dinh: T) -> T {
+        match co {
+            Co::Gt(v) => v,
+            Co::Thieu => mac_dinh,
+            Co::Rong => {
+                self.sai(ten);
+                T::default()
+            }
+            Co::Loi => T::default(),
+        }
+    }
+
+    /// Trường `X | None`: None = không gửi, Some(None) = null (model_dump(exclude_unset=True) phân biệt hai trường hợp).
+    pub fn hay_rong<T>(co: Co<T>) -> Option<Option<T>> {
+        match co {
+            Co::Thieu | Co::Loi => None,
+            Co::Rong => Some(None),
+            Co::Gt(v) => Some(Some(v)),
+        }
+    }
+
+    /// Hết các trường: có chỗ phải nhường → Python; có lỗi → 422.
+    pub fn xong(self) -> Kq<()> {
+        if let Some(vi) = self.nhuong {
+            return Err(Loi::Nhuong(vi));
+        }
+        if self.sai.is_empty() {
+            return Ok(());
+        }
+        let cau = format!("Dữ liệu gửi lên thiếu hoặc sai kiểu: {}", self.sai.join(", "));
+        Err(api(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "du_lieu_sai",
+            &cau,
+            Some(("truong", self.sai.into())),
+        ))
+    }
+}
+
+/// FastAPI đọc thân bằng json.loads khi Content-Type là application/json, application/*+json. Không có Content-Type thì không đọc
+/// (strict_content_type mặc định của FastAPI 0.162: thân thành bytes, pydantic báo 422 sau xác thực).
+fn la_json(dau: &Parts) -> Kq<bool> {
+    let Some(loai) = dau.headers.get(header::CONTENT_TYPE) else {
+        return Ok(false);
+    };
+    let loai = loai.to_str().map_err(|_| Loi::Nhuong("Content-Type không phải ASCII"))?;
+    let chinh = loai.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+    // email.message.Message.get_content_type: không đúng một dấu '/' → text/plain (FastAPI không đọc JSON)
+    if chinh.matches('/').count() != 1 {
+        return Ok(false);
+    }
+    Ok(chinh == "application/json" || (chinh.starts_with("application/") && chinh.ends_with("+json")))
+}
+
+/// Tuyến có tham số thân: FastAPI đọc JSON TRƯỚC mọi dependency (kể cả xác thực) — JSON hỏng thì 422 (kèm vị trí ký tự) hay 400 ngay, không
+/// cần đăng nhập. Bản Rust không viết lại hai lỗi đó: thân FastAPI sẽ đọc mà không chắc đọc được → nhường trước khi xác thực.
+pub fn json_hong_truoc_xac_thuc(dau: &Parts, than: &[u8]) -> Kq<()> {
+    if than.is_empty() || !la_json(dau)? {
+        return Ok(()); // FastAPI không đọc: lỗi (nếu có) ra sau xác thực, ở Than::doc
+    }
+    let hong = than.split(|b| !b.is_ascii_digit()).any(|d| d.len() > DAY_SO_TOI_DA)
+        || serde_json::from_slice::<serde::de::IgnoredAny>(than).is_err();
+    if hong {
+        return Err(Loi::Nhuong("JSON hỏng: FastAPI báo trước khi xác thực"));
+    }
+    Ok(())
+}
+
+/// Mảng JSON toàn chữ (không NUL) → Vec.
+fn mang_chu(v: &RawValue) -> Option<Vec<String>> {
+    serde_json::from_str::<Vec<Box<RawValue>>>(v.get())
+        .ok()?
+        .iter()
+        .map(|x| x.get().starts_with('"').then(|| Than::chuoi(x)).flatten())
+        .collect()
+}
+
+/// Đối tượng JSON → các cặp đúng thứ tự trong văn bản (kể cả khóa lặp).
+struct CapCoThuTu(Vec<(String, Box<RawValue>)>);
+
+impl<'de> serde::Deserialize<'de> for CapCoThuTu {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = CapCoThuTu;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("đối tượng JSON")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<CapCoThuTu, A::Error> {
+                let mut ra = Vec::new();
+                while let Some(cap) = m.next_entry::<String, Box<RawValue>>()? {
+                    ra.push(cap);
+                }
+                Ok(CapCoThuTu(ra))
+            }
+        }
+        d.deserialize_map(V)
+    }
+}
+
+/// Mẫu regex dịch một lần; mẫu hỏng (không thể với mẫu viết sẵn) → None → nhường.
+macro_rules! mau {
+    ($ten:ident, $mau:literal) => {
+        pub static $ten: std::sync::LazyLock<Option<regex::Regex>> = std::sync::LazyLock::new(|| regex::Regex::new($mau).ok());
+    };
+}
+pub(crate) use mau;
+
+#[cfg(test)]
+mod test {
+    use hyper::Request;
+
+    use super::*;
+
+    mau!(MAU_5_SO, r"^\d{5}$");
+
+    fn doc(than: &str) -> Kq<Than> {
+        let dau = Request::post("/")
+            .header("content-type", "application/json")
+            .body(())
+            .unwrap()
+            .into_parts()
+            .0;
+        Than::doc(&dau, than.as_bytes())
+    }
+
+    fn loi(kq: Kq<()>) -> Option<serde_json::Value> {
+        match kq {
+            Err(Loi::Api { than, .. }) => Some(than),
+            Err(Loi::Nhuong(_)) => Some("nhuong".into()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn loi_422_theo_thu_tu_truong() {
+        let mut t = doc(r#"{"b": 5, "c": "123456", "d": "x", "e": null}"#).unwrap();
+        let ma = Chu {
+            it: 1,
+            nhieu: 10,
+            mau: Some(&MAU_5_SO),
+        };
+        let a = t.chu("a", &CHU_TU_DO);
+        assert_eq!(t.bat_buoc("a", a), "");
+        let b = t.chu("b", &CHU_TU_DO);
+        t.mac_dinh("b", b, String::new());
+        let c = t.chu("c", &ma);
+        assert!(Than::hay_rong(c).is_none());
+        let d = t.chon("d", &["x", "y"]);
+        assert_eq!(t.bat_buoc("d", d), "x");
+        let e = t.so("e", 0, 10);
+        t.bat_buoc("e", e);
+        assert_eq!(
+            loi(t.xong()),
+            Some(
+                serde_json::json!({"loi": "Dữ liệu gửi lên thiếu hoặc sai kiểu: a, b, c, e", "ma": "du_lieu_sai", "truong": ["a", "b", "c", "e"]})
+            )
+        );
+    }
+
+    #[test]
+    fn nhuong_cho_pydantic_tu_doi_kieu() {
+        for (than, ten) in [
+            (r#"{"x": "5"}"#, "so"),
+            (r#"{"x": 5.0}"#, "so"),
+            (r#"{"x": true}"#, "so"),
+            (r#"{"x": 99999999999}"#, "so"),
+            (r#"{"x": 1}"#, "co"),
+            (r#"{"x": ["a", 1]}"#, "ds"),
+            (r#"{"x": {"a": [1]}}"#, "td"),
+            (r#"{"x": "a\u0000"}"#, "chu"),
+            (r#"{"x": "\ud800"}"#, "chu"),
+        ] {
+            let mut t = doc(than).unwrap();
+            match ten {
+                "so" => drop(t.so("x", 0, i64::from(i32::MAX))),
+                "co" => drop(t.co_khong("x")),
+                "ds" => drop(t.ds_chu("x")),
+                "td" => drop(t.tu_dien("x")),
+                _ => drop(t.chu("x", &CHU_TU_DO)),
+            }
+            assert_eq!(loi(t.xong()), Some("nhuong".into()), "{than}");
+        }
+        for than in ["", "[1]", "{", r#"{"a": NaN}"#, "\u{feff}{}"] {
+            assert!(matches!(doc(than), Err(Loi::Nhuong(_))), "{than:?}");
+        }
+        let dau = Request::post("/")
+            .header("content-type", "text/plain")
+            .body(())
+            .unwrap()
+            .into_parts()
+            .0;
+        assert!(matches!(Than::doc(&dau, b"{}"), Err(Loi::Nhuong(_))));
+        let dau = Request::post("/").body(()).unwrap().into_parts().0;
+        assert!(matches!(Than::doc(&dau, b"{}"), Err(Loi::Nhuong(_))));
+        assert!(json_hong_truoc_xac_thuc(&dau, b"{").is_ok()); // FastAPI không đọc thân không Content-Type
+        let dau = Request::post("/")
+            .header("content-type", "Application/Problem+JSON; charset=utf-8")
+            .body(())
+            .unwrap()
+            .into_parts()
+            .0;
+        assert!(json_hong_truoc_xac_thuc(&dau, b"{").is_err());
+        assert!(json_hong_truoc_xac_thuc(&dau, b"").is_ok());
+        assert!(Than::doc(&dau, b"{}").is_ok());
+        // hai dấu '/': email.message coi là text/plain → FastAPI không đọc JSON
+        let dau = Request::post("/")
+            .header("content-type", "application/a/b+json")
+            .body(())
+            .unwrap()
+            .into_parts()
+            .0;
+        assert!(json_hong_truoc_xac_thuc(&dau, b"{").is_ok());
+        assert!(matches!(Than::doc(&dau, b"{}"), Err(Loi::Nhuong(_))));
+        let dai = format!(r#"{{"a": "{}"}}"#, "1".repeat(DAY_SO_TOI_DA + 1));
+        assert!(matches!(doc(&dai), Err(Loi::Nhuong(_))));
+    }
+
+    #[test]
+    fn tu_dien_giu_thu_tu_va_khoa_lap() {
+        let mut t = doc(r#"{"x": {"B": ["1"], "A": [], "B": ["2"]}, "x2": [], "y": ["a", "b"], "z": "chữ"}"#).unwrap();
+        let Co::Gt(td) = t.tu_dien("x") else { panic!() };
+        assert_eq!(td, [("B".to_string(), vec!["2".to_string()]), ("A".to_string(), vec![])]);
+        assert!(matches!(t.tu_dien("x2"), Co::Loi)); // dict_type
+        let Co::Gt(ds) = t.ds_chu("y") else { panic!() };
+        assert_eq!(ds, ["a", "b"]);
+        assert!(matches!(t.ds_chu("z"), Co::Loi)); // list_type
+        let Co::Gt(z) = t.chu(
+            "z",
+            &Chu {
+                it: 3,
+                nhieu: 3,
+                mau: None,
+            },
+        ) else {
+            panic!()
+        };
+        assert_eq!(z, "chữ");
+        assert_eq!(loi(t.xong()).unwrap()["truong"], serde_json::json!(["x2", "z"]));
+    }
+}
