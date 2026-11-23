@@ -68,7 +68,7 @@ pub fn chuan_gio(s: &str) -> Kq<String> {
     // ngày có thật như datetime (năm từ 1, ngày theo tháng, 29/2 năm nhuận): '2026-02-30' bản Python lỗi → nhường
     let toi_da = |y: u32, m: u32| match m {
         4 | 6 | 9 | 11 => 30,
-        2 if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 => 29,
+        2 if (y.is_multiple_of(4) && !y.is_multiple_of(100)) || y.is_multiple_of(400) => 29,
         2 => 28,
         _ => 31,
     };
@@ -202,7 +202,14 @@ mod test {
         assert!(chuan_gio("2026-11-20T10:05:00+07:00").is_err());
         assert!(chuan_gio("20/11/2026").is_err());
         assert_eq!(chuan_gio("2024-02-29").unwrap(), "2024-02-29T00:00:00.000000");
-        for la in ["2026-02-29", "2026-02-30", "2026-04-31", "1900-02-29", "0000-01-01", "2026-11-20T24:00"] {
+        for la in [
+            "2026-02-29",
+            "2026-02-30",
+            "2026-04-31",
+            "1900-02-29",
+            "0000-01-01",
+            "2026-11-20T24:00",
+        ] {
             assert!(chuan_gio(la).is_err(), "{la}");
         }
     }

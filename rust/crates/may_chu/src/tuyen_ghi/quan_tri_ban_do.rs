@@ -743,7 +743,14 @@ mod test {
         for ok in ["ban_do/cam_ly/77.json", "ban_do/cam_ly/raw/7 7.raw.json", "ban_do/a/x/y.json"] {
             assert!(la_duong_chuan(ok), "{ok}");
         }
-        for la in ["ban_do/a/../b.json", "ban_do/a/./b.json", "ban_do/a/c:d.json", "ban_do/a/b\\c.json", "ban_do/a/7.json ", "ban_do//b.json"] {
+        for la in [
+            "ban_do/a/../b.json",
+            "ban_do/a/./b.json",
+            "ban_do/a/c:d.json",
+            "ban_do/a/b\\c.json",
+            "ban_do/a/7.json ",
+            "ban_do//b.json",
+        ] {
             assert!(!la_duong_chuan(la), "{la}");
         }
     }
