@@ -48,6 +48,7 @@ pub fn loi(status: StatusCode, ma: &str, cau: &str, them: Vec<(&'static str, V)>
         than: json::in_ra(&V::Tu(t))?,
         phat_lai: false,
         huy: true,
+        sau: None,
     })
 }
 
@@ -67,6 +68,7 @@ impl Ghi<'_> {
             than: than.into_bytes(),
             phat_lai: false,
             huy: false,
+            sau: None,
         })
     }
 
