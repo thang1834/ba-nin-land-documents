@@ -56,7 +56,7 @@ def _sheet(ws, kieu):
             'dạng sheet': {k: v for k, v in ws.sheet_format if k != 'outlineLevelCol'},
             'kiểm tra dữ liệu': sorted(_xml(d) for d in ws.data_validations.dataValidation),
             'định dạng có điều kiện': sorted((str(c.sqref), [(_xml(r), repr(r.dxf)) for r in c.rules]) for c in ws.conditional_formatting),
-            'bảng': sorted((t, v.ref) for t, v in ws.tables.items()),
+            'bảng': sorted(ws.tables.items()),           # TableList.items() đã là (tên, vùng)
             'tên vùng': sorted((n, v.attr_text) for n, v in ws.defined_names.items()),
             'cột': sorted((k, d.width, d.hidden, d.min, d.max, d.outlineLevel, kieu(d)) for k, d in ws.column_dimensions.items()),
             'dòng': sorted((k, d.height, d.hidden, d.outlineLevel, kieu(d)) for k, d in ws.row_dimensions.items())}
@@ -72,7 +72,7 @@ def so(a, b):
         ra.append('loại sheet')
     if wa._active_sheet_index != wb._active_sheet_index:
         ra.append('sheet đang mở')
-    if wa.calculation.fullCalcOnLoad != wb.calculation.fullCalcOnLoad:
+    if getattr(wa.calculation, 'fullCalcOnLoad', None) != getattr(wb.calculation, 'fullCalcOnLoad', None):   # không có <calcPr>: None
         ra.append('tính lại khi mở')
     if sorted((n, v.attr_text) for n, v in wa.defined_names.items()) != sorted((n, v.attr_text) for n, v in wb.defined_names.items()):
         ra.append('tên vùng của file')
