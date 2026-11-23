@@ -1,6 +1,7 @@
 //! Module Python `banin_loi`: mỗi hàm cùng kết quả, cùng kiểu trả với hàm Python tương ứng (danh sách ở rust/crates/loi/ca/ca.py).
 //! Gọi qua scripts/loi_rust.py: TypeError (kiểu tham số không nhận), KhongChac, UnicodeEncodeError (chuỗi có surrogate lẻ) → bản Python.
 
+mod don;
 mod gia;
 
 use std::borrow::Cow;
@@ -71,6 +72,11 @@ fn chi_chu<'a>(v: &'a Vat<'_>) -> PyResult<Cow<'a, str>> {
     Ok(Cow::Borrowed(v.cast::<PyString>()?.to_str()?))
 }
 
+/// v phải là chuỗi (bản Python ném TypeError với None).
+fn phai_chu<'a>(v: &'a Vat<'_>) -> PyResult<Cow<'a, str>> {
+    Ok(Cow::Borrowed(v.cast::<PyString>()?.to_str()?))
+}
+
 /// Hàm chuỗi → chuỗi / bool.
 macro_rules! ham_chu {
     ($($ten:ident ($doc:ident) -> $ra:ty = $ham:expr;)*) => {
@@ -94,8 +100,8 @@ ham_chu! {
     chuan_to(chu) -> String = lo::to::chuan_to;
     khoa_ma_ho_so(chu) -> String = lo::ma::khoa_ma_ho_so;
     chuan_hoa_ten_cot(chu) -> String = lo::chu::chuan_hoa_ten_cot;
-    strip_accents(chi_chu) -> String = lo::chu::strip_accents;
-    fold(chi_chu) -> String = lo::chu::fold;
+    strip_accents(phai_chu) -> String = lo::chu::strip_accents;
+    fold(phai_chu) -> String = lo::chu::fold;
     norm_name(chi_chu) -> String = lo::chu::norm_name;
     parse_area(chi_chu) -> Option<f64> = lo::so::parse_area;
     clean_upper_name(chi_chu) -> String = lo::chu::clean_upper_name;
@@ -112,7 +118,7 @@ ham_chu! {
     la_ma_ddk(chu_hoac) -> bool = lo::ma::la_ma_ddk;
     ma_tam(chu_hoac) -> String = lo::ma::ma_tam;
     ma_loai_dat_don(chu_hoac) -> String = lo::ma::ma_loai_dat_don;
-    ten_thu_muc_ho_so(chi_chu) -> String = lo::ma::ten_thu_muc_ho_so;
+    ten_thu_muc_ho_so(phai_chu) -> String = lo::ma::ten_thu_muc_ho_so;
     ma_tu_thu_muc(chu) -> String = lo::ma::ma_tu_thu_muc;
     nam_sinh(chi_chu) -> String = |s: &str| lo::ngay::nam_sinh(s).to_string();
     chu_chuan(chu) -> String = lo::chu::chu_chuan;
@@ -733,15 +739,15 @@ fn build_rows<'py>(
 #[pyfunction]
 #[pyo3(signature = (s, mac_dinh=None))]
 fn tcvn3_sang_unicode(s: &Vat<'_>, mac_dinh: Option<&str>) -> PyResult<Option<String>> {
-    if s.is_none() {
-        return Ok(None);
-    }
     let md = match mac_dinh {
         Some("tcvn3") => Some(Ma::Tcvn3),
         Some(_) => Some(Ma::Unicode),
         None => None,
     };
-    Ok(Some(lo::nhan::tcvn3_sang_unicode(&chi_chu(s)?, md)))
+    if s.is_none() && md != Some(Ma::Tcvn3) {
+        return Ok(None);
+    }
+    Ok(Some(lo::nhan::tcvn3_sang_unicode(&phai_chu(s)?, md)))
 }
 
 /// Dòng chữ: None → ''.
@@ -874,6 +880,7 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("KhongChac", m.py().get_type::<KhongChac>())?;
     m.add("PanicException", m.py().get_type::<pyo3::panic::PanicException>())?;
     m.add_class::<BangDiaChi>()?;
+    don::dang_ky(m)?;
     macro_rules! ham {
         ($($ten:ident),* $(,)?) => { $(m.add_function(wrap_pyfunction!($ten, m)?)?;)* };
     }

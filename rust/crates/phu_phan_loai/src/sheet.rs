@@ -10,6 +10,8 @@ use crate::loi::{Kq, Loi, loi};
 use crate::quy_chu::{COT_HO_SO, COT_MA, COT_SUA, OMoi, QuyChu, cat, chu, chu_json, giong_ngay, repr};
 use crate::xml;
 
+const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
 /// Chữ một ô / một chuỗi của bảng sharedStrings (như openpyxl đọc); `giau`: có các đoạn định dạng riêng trong ô.
 pub struct ChuO {
     pub chu: String,
@@ -82,7 +84,8 @@ pub fn phu(x: &str, ten: &str, qc: &QuyChu, chung: &[ChuO], kieu: &mut Kieu, dem
     let mut d = xml::doc(x, 0);
     loop {
         match d.tiep()?.1 {
-            Event::Start(e) if e.name().as_ref() == "worksheet" => break,
+            // openpyxl tìm phần tử theo không gian tên: sai không gian tên thì nó thấy sheet rỗng
+            Event::Start(e) if e.name().as_ref() == "worksheet" && xml::thuoc_tinh(&e, "xmlns")?.as_deref() == Some(NS) => break,
             Event::Text(_) | Event::Comment(_) | Event::PI(_) | Event::Decl(_) => {}
             _ => return loi(format!("{ten}: phần tử gốc lạ")),
         }
@@ -453,6 +456,41 @@ pub fn ghi_o(ra: &mut String, ten: &str, kieu: Option<usize>, v: Option<&OMoi>) 
             ra.push_str(&format!(" t=\"inlineStr\"><is><t{giu}>{}</t></is></c>", xml::thoat(&v.chu)));
         }
     }
+}
+
+/// Mọi thuộc tính `s` / `style` (ô, dòng, cột) là chỉ số trong bảng cellXfs cũ (`so_xf` xf). openpyxl đọc "-1" là xf cuối, "1_0" là 10:
+/// bảng có thêm xf mới thì những ô đó đổi kiểu. Quét chữ thô nên chữ trong ô trông như thuộc tính cũng làm lỗi (Python làm thay).
+pub fn kiem_kieu(x: &str, ten: &str, so_xf: usize) -> Kq<()> {
+    let b = x.as_bytes();
+    for (i, _) in x.match_indices(['s', 'S']) {
+        let truoc = i.checked_sub(1).and_then(|j| b.get(j));
+        if !truoc.is_some_and(u8::is_ascii_whitespace) {
+            continue;
+        }
+        let sau = &b[i..];
+        let ten_tt = if sau.starts_with(b"style") { 5 } else { 1 };
+        let mut j = ten_tt;
+        while sau.get(j).is_some_and(u8::is_ascii_whitespace) {
+            j += 1;
+        }
+        if sau.get(j) != Some(&b'=') || (ten_tt == 1 && sau.get(1).is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')) {
+            continue;
+        }
+        j += 1;
+        while sau.get(j).is_some_and(u8::is_ascii_whitespace) {
+            j += 1;
+        }
+        let Some(&nhay @ (b'"' | b'\'')) = sau.get(j) else { continue };
+        let gia_tri = sau.get(j + 1..).and_then(|r| r.split(|&c| c == nhay).next()).unwrap_or_default();
+        let so = std::str::from_utf8(gia_tri)
+            .ok()
+            .filter(|v| v.bytes().all(|c| c.is_ascii_digit()))
+            .and_then(|v| v.parse::<usize>().ok());
+        if !so.is_some_and(|s| s < so_xf) {
+            return loi(format!("{ten}: kiểu ô ngoài bảng cellXfs"));
+        }
+    }
+    Ok(())
 }
 
 /// (cột, hàng) 1-based → "B12".

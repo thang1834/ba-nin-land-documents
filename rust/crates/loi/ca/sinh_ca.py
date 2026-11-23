@@ -310,6 +310,9 @@ def ca_giay(them, rd):
         for d in (None, '', date(2009, 12, 9), date(2009, 12, 10), '10/12/2009', '2009-12-09', '2009', 1999):
             them('nguon_goc', ma, d, False)
             them('nguon_goc', ma, d, True)
+    # U+0345 (dấu rời, gấp hoa thường thành ι): không phải chữ với \b / \w của mẫu IGNORECASE (kiểm chéo 23/11/2026)
+    for t in ('ͅcancuoc072415076', 'Họ và tên: NGUYỄN VĂN A nam sinhͅ: 1962\nCCCDͅ 012345678901'):
+        them('parse_don_pages', [{'file': 'a.pdf', 'page': 1, 'status': 'ok', 'text': t}])
 
 
 def chay(ten, vao):
