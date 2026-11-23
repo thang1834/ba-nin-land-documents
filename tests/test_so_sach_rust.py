@@ -285,6 +285,20 @@ def test_chia_trung(m, tmp_path):
         assert cg.doc_dau_chia(f) == m.doc_dau_chia(f)
 
 
+def test_chia_o_xa_o_dong_bi_bo(m, tmp_path):
+    """Ô có kiểu xa nhất (cột AZ) nằm ở dòng bị lọc bỏ: vùng lọc của bảng chia vẫn tới cột đó như bản Python (iter_rows của _mo_ghi tạo ô
+    tới cột cuối ở mọi dòng, _header_map ở dòng tiêu đề), cả khi lọc bỏ hết dòng."""
+    goc, rows = _bang(tmp_path, 12)
+    wb = openpyxl.load_workbook(goc)
+    ws = wb[review.SHEET]
+    ws.cell(ws.max_row + 3, 52).fill = PatternFill('solid', fgColor='FFC6EFCE')
+    wb.save(goc)
+    for i, mas in enumerate([[rows[0]['_ma_ho_so']], []]):
+        a, b = tmp_path / f'a{i}.xlsx', tmp_path / f'b{i}.xlsx'
+        assert cg.loc_bang(goc, a, mas, {'id': 'x'}) == m.loc_bang_ra_soat(goc, b, mas, {'id': 'x'})
+        _so_tep(a, b)
+
+
 def _td(d):
     td = {'DOT': d, 'HO_SO': d / 'ho_so', 'MANIFEST': d / 'manifest.json', 'TONG_KET': d / 'tong_ket.json', 'LOG': d / 'log'}
     return td
@@ -303,6 +317,8 @@ def test_chia_phien_trung(m, tmp_path):
         (d / 'ho_so' / mas[0] / 'con').mkdir()
         (d / 'ho_so' / mas[0] / 'con' / 'B.json').write_text('{}', encoding='utf-8')
         (d / 'manifest.json').write_text('{}', encoding='utf-8')
+        for f in [d / 'manifest.json', *(d / 'ho_so').rglob('*')]:      # giờ trong ZIP: hai bản tạo cách nhau vài giây (chế độ so chậm hơn)
+            os.utime(f, (1_700_000_000, 1_700_000_000))
         bang = d / 'ra_soat.xlsx'
         shutil.copy2(goc, bang)
         td = _td(d)
@@ -371,6 +387,7 @@ def test_nhat_ky_trung(m, tmp_path):
         m.ghi_nhat_ky_quy_chu(b, dong, '2026-11-23 10:00:00', 'MAY')
         _so_tep(a, b)
     assert quy_chu.doc_nhat_ky(a) == m.doc_nhat_ky_quy_chu(a) == m.doc_nhat_ky_quy_chu(b)
+    assert sorted(p.name for p in a.parent.rglob('*')) == sorted(p.name for p in b.parent.rglob('*'))     # sao lưu đầu ngày
     nk = [_nk_dong(r, i) for i in range(300)]
     for tdp in (None, '', 'tổ 1'):
         assert quy_chu.moi_nhat(nk, tdp) == m.moi_nhat_quy_chu(nk, tdp)
@@ -439,3 +456,44 @@ def test_chon_sua(m, tmp_path, monkeypatch, caplog):
     with pytest.raises(KeyError):
         chay(a, {'khong co': {}}, [], None)
     assert loi_rust.chon_sua('sua_ra_soat', m=m, che_do='0')(review._ghi_review) is review._ghi_review
+
+
+def test_chon_sua_so_ben_vung(tmp_path, monkeypatch, caplog):
+    """Chế độ so: bản Rust ném lỗi khi bản Python chạy được → tính lệch, trả kết quả bản Python; không tạo được thư mục tạm → vẫn chạy
+    bản Python; bản Rust chỉ ghi trong thư mục tạm, không đụng file thật."""
+    class Gia:
+        class KhongChac(Exception):
+            pass
+
+        class PanicException(BaseException):
+            pass
+
+        @staticmethod
+        def sua(path, x, ra=None):
+            assert ra is not None and Path(ra).parent != Path(path).parent
+            if x == 'loi':
+                raise KeyError('khác bản Python')
+            if x == 'dung':
+                raise SystemExit('dừng')
+            if x == 'nhuong':
+                raise Gia.KhongChac
+            Path(ra).write_bytes(b'rust')
+            return x
+
+    def sua(path, x):
+        Path(path).write_text(f'py {x}', encoding='utf-8')
+        return x
+    monkeypatch.setattr(loi_rust, 'LECH', type(loi_rust.LECH)())
+    f = loi_rust.chon_sua('sua', m=Gia, che_do='so')(sua)
+    p = tmp_path / 'x' / 'ra_soat.xlsx'
+    p.parent.mkdir()
+    with caplog.at_level(logging.INFO, logger='loi_rust'):
+        assert [f(p, x) for x in ('loi', 'dung', 'nhuong', 'a')] == ['loi', 'dung', 'nhuong', 'a']
+    assert loi_rust.LECH == {'sua': 2}
+    assert [q.name for q in p.parent.iterdir()] == ['ra_soat.xlsx'] and p.read_text(encoding='utf-8') == 'py a'
+    assert 'khác bản Python' not in caplog.text
+
+    def hong(*a, **k):
+        raise OSError('đầy')
+    monkeypatch.setattr(loi_rust.tempfile, 'TemporaryDirectory', hong)
+    assert f(p, 'b') == 'b' and p.read_text(encoding='utf-8') == 'py b' and loi_rust.LECH == {'sua': 2}
