@@ -62,7 +62,7 @@ fn rut(s: &str) -> String {
 }
 
 /// lich_su_doc.hien_o: ô rà soát như trên form (ui/core/ra_soat.gia_tri_widget với ngày và số; dạng khác nhường).
-fn hien_o(cot: &str, v: &J) -> Kq<String> {
+pub(super) fn hien_o(cot: &str, v: &J) -> Kq<String> {
     if let J::Chu(s) = v {
         return Ok(s.clone());
     }
@@ -304,7 +304,7 @@ fn o_don(truoc: &J, sau: &J) -> Kq<Vec<O>> {
 }
 
 /// Ô rà soát người sửa được (lich_su_doc.cot_ra_soat): (cột, tên).
-fn cot_ra_soat() -> impl Iterator<Item = (&'static str, &'static str)> {
+pub(super) fn cot_ra_soat() -> impl Iterator<Item = (&'static str, &'static str)> {
     let cot = COT_RA_SOAT.iter().filter(|x| !x.0.starts_with('_'));
     cot.chain(TEN_RA_SOAT).copied()
 }
