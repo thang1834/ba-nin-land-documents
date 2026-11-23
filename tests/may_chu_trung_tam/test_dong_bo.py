@@ -10,7 +10,7 @@ from sqlalchemy import func, select, text
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
 from trung_tam.quan_tri import nhap_dia_ban
-from trung_tam.routers.su_kien import luong_su_kien
+from trung_tam.routers import su_kien as RSK
 
 
 @pytest.fixture
@@ -147,24 +147,121 @@ def test_su_kien_theo_quyen_va_con_tro(phien, may_khach, vao, dia_ban):
     assert may_khach.get('/api/v1/su-kien?mot_lan=1', headers=admin).text == ''                # không gửi tu: chỉ sự kiện mới
 
 
-@pytest.mark.chi_python('chạy thẳng bộ sinh SSE với đồng hồ giả')
-def test_luong_su_kien_ping_va_het_phien(phien, app_thu, vao, dia_ban):
-    """Bộ sinh bất đồng bộ: 2 giây im lặng → ping; thiết bị bị thu hồi giữa chừng → het_phien rồi đóng."""
+@pytest.mark.nhieu_ket_noi
+@pytest.mark.chi_python('chạy thẳng bộ sinh SSE')
+def test_luong_su_kien_ping_danh_thuc_va_het_phien(phien, app_thu, vao, dia_ban, monkeypatch):
+    """Bộ sinh bất đồng bộ: im lặng → ping; sự kiện mới đánh thức ngay ở nhịp sau, sự kiện của địa bàn khác thì không tới; thiết bị bị thu
+    hồi giữa chừng → het_phien rồi đóng; đóng xong không còn ai thì luồng canh tự dừng."""
+    monkeypatch.setattr(RSK, 'NHIP_GIAY', 0.05)
+    khac = M.DiaBan(ma='t/khac', ten_tinh='T', ten_xa='Khác')
+    phien.add(khac)
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
-    chuoi = h['Authorization'].split(' ', 1)[1]
+    chuong, nha_may = app_thu.state.chuong_su_kien, app_thu.state.nha_may_phien
 
-    async def khong_ngu(_s):
-        return None
+    def phat(*ds):
+        for i, db_id in ds:
+            with nha_may.begin() as p:
+                dong_bo.phat(p, 'them', 'thu', i, db_id)
 
     async def chay():
-        luong = luong_su_kien(app_thu.state.nha_may_phien, chuoi, 10 ** 9, False, nhip=1, ping=2, ngu=khong_ngu)
-        dau = await anext(luong)
+        luong = RSK.luong_su_kien(nha_may, chuong, h['Authorization'].split(' ', 1)[1], 0, False, ping=0.4)
+        ra = [await anext(luong)]
+        await asyncio.to_thread(phat, (1, dia_ban.id), (2, khac.id), (3, dia_ban.id))
+        while len(ra) < 3 or ': ping' in ra[-1]:
+            ra.append(await anext(luong))
         phien.execute(text('UPDATE thiet_bi SET thu_hoi_luc = now()'))
         phien.commit()
-        con = [x async for x in luong]
-        return dau, con
+        return ra, [x async for x in luong]
 
-    assert asyncio.run(chay()) == (': ping\n\n', ['event: het_phien\ndata: {}\n\n'])
+    ra, con = asyncio.run(asyncio.wait_for(chay(), 20))
+    assert ra[0] == ': ping\n\n'
+    assert [json.loads(x.split('data: ')[1])['doi_tuong_id'] for x in ra if x.startswith('id: ')] == ['1', '3']
+    assert con[-1] == 'event: het_phien\ndata: {}\n\n' and set(con[:-1]) <= {': ping\n\n'}
+    canh = chuong._luong
+    if canh is not None:
+        canh.join(5)
+    assert chuong._luong is None and not chuong._nghe
+
+
+@pytest.mark.nhieu_ket_noi
+@pytest.mark.chi_python('chạy thẳng bộ sinh SSE')
+def test_luong_su_kien_khong_ngu_quen_khi_su_kien_den_giua_luc_doc(phien, app_thu, vao, dia_ban, monkeypatch):
+    """Sự kiện commit ngay SAU lần đọc mà trước khi luồng ngủ: vẫn tới ở nhịp sau."""
+    monkeypatch.setattr(RSK, 'NHIP_GIAY', 0.05)
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
+    nha_may, doc_that, lan = app_thu.state.nha_may_phien, RSK._mot_vong, []
+
+    def doc(*a):
+        kq = doc_that(*a)
+        if len(lan) < 5:
+            lan.append(1)
+            with nha_may.begin() as p:
+                dong_bo.phat(p, 'them', 'thu', len(lan), dia_ban.id)
+        return kq
+
+    monkeypatch.setattr(RSK, '_mot_vong', doc)
+
+    async def chay():
+        luong = RSK.luong_su_kien(nha_may, app_thu.state.chuong_su_kien, h['Authorization'].split(' ', 1)[1], 0, False, ping=30)
+        ra = [await anext(luong) for _ in range(5)]
+        await luong.aclose()
+        return ra
+
+    ra = asyncio.run(asyncio.wait_for(chay(), 20))
+    assert [json.loads(x.split('data: ')[1])['doi_tuong_id'] for x in ra] == ['1', '2', '3', '4', '5']
+
+
+@pytest.mark.nhieu_ket_noi
+@pytest.mark.chi_python('xen vào giữa lượt hỏi của luồng canh')
+def test_luong_vao_giua_luot_hoi_cua_luong_canh_khong_bo_lo_su_kien(phien, app_thu, vao, dia_ban, monkeypatch):
+    """Luồng B mở (đọc lần đầu chưa có gì) đúng lúc luồng canh đã chụp danh sách mà chưa hỏi CSDL, sự kiện commit trước câu hỏi: luồng canh
+    thấy id mới nhưng B không có trong danh sách đã chụp — B vẫn phải được đánh thức (trước: chờ tới sự kiện sau mới nhận)."""
+    import threading
+    monkeypatch.setattr(RSK, 'NHIP_GIAY', 0.05)
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
+    chuoi, nha_may, chuong = h['Authorization'].split(' ', 1)[1], app_thu.state.nha_may_phien, app_thu.state.chuong_su_kien
+    chan, trong_hoi, tiep, hoi_that = threading.Event(), threading.Event(), threading.Event(), chuong._hoi
+
+    def hoi(cac_bam):
+        if chan.is_set():
+            chan.clear()
+            trong_hoi.set()
+            assert tiep.wait(10)
+        return hoi_that(cac_bam)
+    monkeypatch.setattr(chuong, '_hoi', hoi)
+
+    def phat():
+        with nha_may.begin() as p:
+            dong_bo.phat(p, 'them', 'thu', 1, dia_ban.id)
+
+    def moi_nhat():
+        with nha_may() as p:
+            return dong_bo.id_su_kien_moi_nhat(p)
+
+    async def chay():
+        tu = await asyncio.to_thread(moi_nhat)
+        a = RSK.luong_su_kien(nha_may, chuong, chuoi, tu, False, ping=30)
+        ta = asyncio.ensure_future(anext(a))                # A giữ luồng canh chạy
+        await asyncio.sleep(0.3)
+        chan.set()
+        assert await asyncio.to_thread(trong_hoi.wait, 5)   # luồng canh đã chụp [A], đang chờ trước câu hỏi
+        b = RSK.luong_su_kien(nha_may, chuong, chuoi, tu, False, ping=30)
+        tb = asyncio.ensure_future(anext(b))
+        while len(chuong._nghe) < 2:
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.3)                            # B đã đọc lần đầu (chưa có gì), đang ngủ
+        await asyncio.to_thread(phat)
+        tiep.set()
+        try:
+            return await asyncio.wait_for(asyncio.shield(tb), 3)
+        finally:
+            for t, g in ((ta, a), (tb, b)):
+                t.cancel()
+                await asyncio.gather(t, return_exceptions=True)
+                await g.aclose()
+
+    ra = asyncio.run(asyncio.wait_for(chay(), 20))
+    assert json.loads(ra.split('data: ')[1])['doi_tuong_id'] == '1'
 
 
 def test_phat_su_kien_giu_khoa_tu_van_toi_commit(phien):
