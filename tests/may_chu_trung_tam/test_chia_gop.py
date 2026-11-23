@@ -296,13 +296,13 @@ def test_ve_tai_zip_dung_mot_lan_khong_can_header_dang_nhap(phien, may_khach, va
     assert may_khach.get(ve3['duong']).status_code == 404
 
 
-@pytest.mark.chi_python('chỉnh hạn của vé trong bộ nhớ máy chủ')
-def test_ve_tai_zip_het_han(may_khach, app_thu, vao, du_lieu, kho):
+def test_ve_tai_zip_het_han(phien, may_khach, vao, du_lieu, kho):
     db, po = du_lieu
     sua = vao('a@gmail.com', quyen={db.id: 'sua'})
     lan = _chia(may_khach, sua, po)['lan_chia']
     ve = may_khach.post(f'/api/v1/phien-ocr/{po.id}/chia-gop/{lan["id"]}/ve-tai', headers=sua, json={'phan': 'Phần 2'}).json()
-    app_thu.state.ve_tai_zip[ve['duong'].rsplit('/', 1)[-1]]['het'] = 0
+    phien.execute(M.VeTai.__table__.update().values(het_han_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
+    phien.commit()
     assert may_khach.get(ve['duong']).status_code == 404
 
 
@@ -326,7 +326,9 @@ def test_lan_nap_con_sau_khi_may_chu_khoi_dong_lai(phien, may_khach, khoi_dong_l
     luu = phien.execute(select(M.GopNapBang)).scalar_one()
     assert (luu.token, luu.ten_tep, luu.bang, luu.thong_tin['nguoi'], luu.thong_tin['ma'], len(luu.dong)) == (nap['token'], 'tra_ve.xlsx', BANG, 'Phần 1', ['HS1'], 2)
     assert _so(may_khach, sua, po, nap['token'])['thong_ke']['tu_gop'] == 1
-    khoi_dong_lai()                                                                              # bộ nhớ tiến trình mất
+    khoi_dong_lai()
+    phien.execute(M.GopKetQuaSo.__table__.delete())                                              # CSDL dựng lại: bảng UNLOGGED trống
+    phien.commit()
     duong = f'/api/v1/phien-ocr/{po.id}/chia-gop/ghi'
     r = may_khach.post(duong, headers=sua, json={'token': nap['token'], 'chon': {}})
     assert r.status_code == 409 and r.json()['ma'] == 'chua_so_sanh'                             # kết quả so mất, bảng đã nạp vẫn còn

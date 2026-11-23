@@ -747,3 +747,83 @@ class TepTaiLen(Base):
     tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
     nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
     tao_luc: Mapped[datetime] = _luc()
+
+
+# ------------------------------------------------------------------------------------------------------------ trạng thái chung của các tiến trình
+# Thứ trước 23/11/2026 giữ trong bộ nhớ tiến trình API (docs/may-chu-trung-tam.md mục 11). Bảng UNLOGGED: PostgreSQL chết đột ngột thì
+# trống, như máy chủ khởi động lại trước kia. Không khóa ngoại: dòng tự hết hạn, không giữ khóa dòng của bảng nghiệp vụ. Giờ ghi bằng
+# clock_timestamp() (now() đứng yên suốt một giao dịch).
+class DangLam(Base):
+    """Ai đang mở hồ sơ nào ở trang Rà soát OCR (trung_tam/dang_lam.py): mỗi tab trình duyệt một dòng."""
+    __tablename__ = 'dang_lam'
+    __table_args__ = {'prefixes': ['UNLOGGED']}
+    dia_ban_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    nguoi_dung_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    tab: Mapped[str] = mapped_column(String(64), primary_key=True)
+    ten: Mapped[str] = mapped_column(Text, nullable=False)
+    phien_ocr_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    phien: Mapped[str] = mapped_column(Text, nullable=False)
+    bang: Mapped[str] = mapped_column(Text, nullable=False)
+    ma_ho_so: Mapped[str] = mapped_column(Text, nullable=False)
+    ma_dong: Mapped[str] = mapped_column(Text, nullable=False)
+    luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Tripod(Base):
+    """Điện thoại tripod của một (địa bàn, tài khoản) và lệnh chụp đang mở của nó (trung_tam/tripod.py); thiet_bi_id trống = đã Tắt,
+    lenh_id trống = không có lệnh."""
+    __tablename__ = 'tripod'
+    __table_args__ = {'prefixes': ['UNLOGGED']}
+    dia_ban_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    nguoi_dung_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    thiet_bi_id: Mapped[int | None] = mapped_column(BigInteger)
+    ten: Mapped[str] = mapped_column(Text, nullable=False)
+    thong_so: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    lan_cuoi: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lenh_id: Mapped[str | None] = mapped_column(String(32))
+    lenh_thiet_bi_id: Mapped[int | None] = mapped_column(BigInteger)
+    lenh: Mapped[dict | None] = mapped_column(JSONB)                       # {kieu, dich, nhan}
+    lenh_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lenh_giao: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
+    lenh_xong: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
+    lenh_ket_qua: Mapped[dict | None] = mapped_column(JSONB)
+    lenh_loi: Mapped[str] = mapped_column(Text, nullable=False, server_default='')
+
+
+class VeTai(Base):
+    """Vé tải dùng một lần (trung_tam/ve_tai.py); chỉ giữ sha256 của vé."""
+    __tablename__ = 've_tai'
+    __table_args__ = {'prefixes': ['UNLOGGED']}
+    bam: Mapped[str] = mapped_column(String(64), primary_key=True)
+    loai: Mapped[str] = mapped_column(String(20), nullable=False)
+    du_lieu: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    het_han_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GopKetQuaSo(Base):
+    """Kết quả so sánh của một lần nạp gộp (gop_nap_bang.token) chờ người dùng bấm Ghi — routers/ra_soat_chia_gop.py."""
+    __tablename__ = 'gop_ket_qua_so'
+    __table_args__ = {'prefixes': ['UNLOGGED']}
+    token: Mapped[str] = mapped_column(String(40), primary_key=True)
+    kq: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    tao_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SheetNho(Base):
+    """Google Sheet cố định đã biết (trung_tam/bao_cao_drive.py): khoa = thuộc tính nhận ra loại Sheet, dau = dấu bản đã đưa lên."""
+    __tablename__ = 'sheet_nho'
+    __table_args__ = {'prefixes': ['UNLOGGED']}
+    khoa: Mapped[str] = mapped_column(String(40), primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    id_sheet: Mapped[str] = mapped_column(Text, nullable=False)
+    dau: Mapped[str | None] = mapped_column(Text)
+    luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PhanLoaiDaMo(Base):
+    """Phiên Bước 1 đã có người bấm Mở danh sách phân loại — luồng nền giữ Google Sheet của nó theo kịp quy chủ (phan_loai_sheet.py)."""
+    __tablename__ = 'phan_loai_da_mo'
+    __table_args__ = {'prefixes': ['UNLOGGED']}
+    dia_ban_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    phien: Mapped[str] = mapped_column(Text, primary_key=True)
+    luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
