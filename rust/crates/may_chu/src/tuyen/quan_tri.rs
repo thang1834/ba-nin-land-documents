@@ -6,13 +6,12 @@ use loi::py::cat;
 use serde::Serialize;
 use serde_json::value::RawValue;
 use sqlx::Row;
-use sqlx::types::Json;
 
 use super::YeuCau;
 use super::chung::{Cap, tra};
 use super::dia_ban::cac_cap;
 use crate::bang_py::{DIA_CHI_XA_CU, QUY_DOI_TO, TEN_TINH_CHUAN};
-use crate::csdl::json;
+use crate::csdl::{json, khoa_py};
 use crate::json_py::{J, chu_so};
 use crate::loi_api::{Kq, Loi, khong_co};
 
@@ -216,10 +215,7 @@ pub async fn quy_doi_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         return Err(khong_co("Không có địa bàn này trên máy chủ — tải lại trang rồi chọn lại."));
     };
     let id: i64 = r.try_get("id")?;
-    let khai = r
-        .try_get::<Option<Json<Box<RawValue>>>, _>("bang")?
-        .map(|j| j.0)
-        .filter(|v| v.get().starts_with('{'));
+    let khai = json(&r, "bang")?.filter(|v| v.get().starts_with('{'));
     let san = tra(QUY_DOI_TO, ma);
     let nguon = match (&khai, san) {
         (Some(_), _) => "file",
@@ -275,6 +271,6 @@ pub async fn so_dgn(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         };
         tep.iter().filter_map(con).count()
     };
-    let so: Vec<(&str, usize)> = bo.iter().map(|ma| (ma.as_str(), cua(ma))).collect();
+    let so = bo.iter().map(|ma| Ok((khoa_py(ma)?, cua(ma)))).collect::<Kq<Vec<_>>>()?;
     kn.tra(&Ra { so_dgn: Cap(&so) }).await
 }

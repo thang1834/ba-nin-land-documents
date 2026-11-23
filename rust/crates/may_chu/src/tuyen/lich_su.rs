@@ -12,7 +12,7 @@ use super::YeuCau;
 use super::chung::{ten_nguoi, tra, vua_dai};
 use super::don;
 use crate::bang_py::{CHU_DON, COT_NGAY, COT_RA_SOAT, COT_SO, LICH_SU_AN, TEN_DON, TEN_KHOA_DON, TEN_RA_SOAT};
-use crate::csdl::json;
+use crate::csdl::{json, khoa_py};
 use crate::json_py::{J, chu_so, g10, ngay_thuong, thuc};
 use crate::loi_api::{Kq, Loi, khong_co};
 use crate::sql_gio_vn;
@@ -534,6 +534,7 @@ pub async fn o_da_sua(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let mut ra: Vec<(String, Vec<(String, Sua)>)> = Vec::new();
     for r in &hang {
         let (ma, cot): (String, String) = (r.try_get("ma_dong")?, r.try_get("cot")?);
+        khoa_py(&ma)?;
         let sua = Sua {
             luc: r.try_get("luc")?,
             ai: ten_cua_dong(r)?,
