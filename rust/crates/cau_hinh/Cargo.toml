@@ -1,0 +1,19 @@
+[package]
+name = "cau_hinh"
+description = "Cây dữ liệu và cấu hình địa bàn (bản Rust của scripts/config.py), JSON kiểu Python, đã làm, bàn giao, tình trạng, hồ sơ quét"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+calamine.workspace = true
+chrono.workspace = true
+loi = { path = "../loi" }
+lopdf.workspace = true
+regex.workspace = true
+sha1.workspace = true
+sha2.workspace = true
