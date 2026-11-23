@@ -156,10 +156,7 @@ pub(crate) fn bang_nguon_to(bang: Option<&J>) -> Kq<Option<Bang>> {
             cong,
         });
     }
-    Ok(Some(Bang {
-        xa_cu,
-        ..Bang::default()
-    }))
+    Ok(Some(Bang { xa_cu, ..Bang::default() }))
 }
 
 // ------------------------------------------------------------------------------------------------------------ đọc CSDL
@@ -1727,11 +1724,21 @@ mod test {
     #[test]
     fn bang_nguon_to_nhu_python() {
         let j = |s: &str| doc_j(s).unwrap();
-        let ok = |s: &str| bang_nguon_to(Some(&j(s))).unwrap().map(|b| b.xa_cu.iter().map(|m| (m.ten.clone(), m.cong)).collect::<Vec<_>>());
+        let ok = |s: &str| {
+            bang_nguon_to(Some(&j(s)))
+                .unwrap()
+                .map(|b| b.xa_cu.iter().map(|m| (m.ten.clone(), m.cong)).collect::<Vec<_>>())
+        };
         assert_eq!(ok("{}"), None);
-        assert_eq!(ok(r#"{"xa_cu": [], "mac_dinh": [{"to_tu": 1, "to_den": 9, "cong": 5}]}"#), Some(vec![(String::new(), 5)]));
+        assert_eq!(
+            ok(r#"{"xa_cu": [], "mac_dinh": [{"to_tu": 1, "to_den": 9, "cong": 5}]}"#),
+            Some(vec![(String::new(), 5)])
+        );
         // mục số cộng 0 / thiếu bỏ (kể cả thiếu to_tu); tên rỗng / null → không tiền tố
-        assert_eq!(ok(r#"{"xa_cu": [{"ten": "A", "cong": 0}, {"ten": null, "to_tu": 1, "to_den": 2, "cong": 3}]}"#), Some(vec![(String::new(), 3)]));
+        assert_eq!(
+            ok(r#"{"xa_cu": [{"ten": "A", "cong": 0}, {"ten": null, "to_tu": 1, "to_den": 2, "cong": 3}]}"#),
+            Some(vec![(String::new(), 3)])
+        );
         for la in [
             r#"{"xa_cu": true}"#,
             r#"{"xa_cu": "abc"}"#,
@@ -1754,10 +1761,19 @@ mod test {
         };
         assert_eq!(
             thon_doi(&dc(r#"{"thon_doi": {"A": "B", "C": ["D", "E"], "F": []}}"#)).unwrap(),
-            vec![("A".into(), vec!["B".into()]), ("C".into(), vec!["D".into(), "E".into()]), ("F".into(), vec![])]
+            vec![
+                ("A".into(), vec!["B".into()]),
+                ("C".into(), vec!["D".into(), "E".into()]),
+                ("F".into(), vec![])
+            ]
         );
         assert!(thon_doi(&dc(r#"{"thon_doi": []}"#)).unwrap().is_empty());
-        for la in [r#"{"thon_doi": {"A": null}}"#, r#"{"thon_doi": {"A": 1}}"#, r#"{"thon_doi": {"A": {"x": 1}}}"#, r#"{"thon_doi": "x"}"#] {
+        for la in [
+            r#"{"thon_doi": {"A": null}}"#,
+            r#"{"thon_doi": {"A": 1}}"#,
+            r#"{"thon_doi": {"A": {"x": 1}}}"#,
+            r#"{"thon_doi": "x"}"#,
+        ] {
             assert!(thon_doi(&dc(la)).is_err(), "{la}");
         }
     }
