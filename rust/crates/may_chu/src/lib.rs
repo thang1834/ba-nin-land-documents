@@ -39,8 +39,8 @@ macro_rules! ghi {
     ($($x:tt)*) => { eprintln!("cửa: {}", format_args!($($x)*)) };
 }
 
-/// Tuyến Rust chậm quá mức này thì bỏ, nhường Python.
-const HAN_TUYEN: Duration = Duration::from_secs(15);
+/// Tuyến Rust chậm quá mức này thì bỏ, nhường Python. Cũng là statement_timeout của mọi kết nối CSDL của cửa (csdl.rs).
+pub const HAN_TUYEN: Duration = Duration::from_secs(15);
 
 pub struct UngDung {
     pub cau_hinh: CauHinh,

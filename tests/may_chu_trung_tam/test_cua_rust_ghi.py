@@ -484,3 +484,57 @@ def test_khong_con_phien_dang_xuat_bi_dung_lai(may):
     r = may.rs.post('/api/v1/ma-ghep', headers=c['h']['nv'], json={})
     assert r.status_code == 401 and r.json()['ma'] == 'chua_dang_nhap'
     assert _dem(may, "SELECT count(*) FROM phien_dang_nhap WHERE ket_thuc_luc IS NOT NULL") == 1
+
+
+def test_cau_cua_da_bo_khong_chay_tiep_trong_csdl(may):
+    """Lệnh ghi đứng chờ khóa dòng quá hạn tuyến (15 giây): cửa nhường Python VÀ PostgreSQL hủy câu của cửa (statement_timeout) — không còn
+    câu nào của cửa chạy song song với lần làm lại của Python. Python xong khi khóa được nhả, ghi đúng một lần."""
+    c = _gieo(may)
+    id_ = _dem(may, "SELECT id FROM thon WHERE ten = 'Alpha'")
+    cua_cho = "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'banin-may-chu' AND wait_event_type = 'Lock'"
+    kq = {}
+    with may.engine.connect() as giu:
+        gd = giu.begin()
+        giu.execute(text('SELECT id FROM thon WHERE id = :i FOR UPDATE'), {'i': id_})
+        t = threading.Thread(target=lambda: kq.setdefault('r', may.rs.patch(f'/api/v1/thon/{id_}', headers=c['h']['nv'],
+                                                                            json={'phien_ban': 1, 'thu_tu': 9})))
+        bat_dau = time.monotonic()
+        t.start()
+        try:
+            _cho(may, cua_cho, 1)
+            het = time.monotonic() + 25
+            while _dem(may, cua_cho) > 0:
+                assert time.monotonic() < het, 'câu của cửa vẫn chờ khóa sau khi cửa đã bỏ'
+                time.sleep(0.1)
+            assert 14 < time.monotonic() - bat_dau < 25
+            assert 'r' not in kq                                   # Python đang chờ cùng khóa
+        finally:
+            gd.rollback()
+        t.join(30)
+    r = kq['r']
+    assert r.status_code == 200 and 'x-banin-cua' not in r.headers and (r.json()['thu_tu'], r.json()['phien_ban']) == (9, 2)
+    assert _dem(may, "SELECT count(*) FROM nhat_ky WHERE doi_tuong = 'thon'") == 1
+    assert 'PATCH /api/v1/thon/{id} nhường Python: quá giờ' in may.cua.nhat_ky.read_text('utf-8')
+
+
+def test_dong_thiet_bi_dang_bi_giu_thi_xac_thuc_khong_cho(may):
+    """xac_thuc._nguoi: ghi lần dùng cuối bằng câu con FOR NO KEY UPDATE SKIP LOCKED — dòng thiết bị đang bị giữ thì bỏ qua, không chờ.
+    Cả tuyến đọc lẫn tuyến ghi của cửa, như Python."""
+    c = _gieo(may)
+    tb = c['tb_nv_web']
+    with may.engine.begin() as kn:
+        kn.execute(text("UPDATE thiet_bi SET dung_cuoi_luc = now() - interval '1 hour' WHERE id = :i"), {'i': tb})
+    with may.engine.connect() as giu:
+        gd = giu.begin()
+        # như một yêu cầu khác đang ghi dòng này (FOR UPDATE thì chặn cả khóa KEY SHARE của khóa ngoại khi thêm ma_ghep)
+        giu.execute(text('SELECT id FROM thiet_bi WHERE id = :i FOR NO KEY UPDATE'), {'i': tb})
+        try:
+            for kh, pt, duong, kw in ((may.py, 'POST', '/api/v1/ma-ghep', {'json': {}}), (may.rs, 'POST', '/api/v1/ma-ghep', {'json': {}}),
+                                      (may.rs, 'GET', '/api/v1/toi', {})):
+                t0 = time.monotonic()
+                r = kh.request(pt, duong, headers=c['h']['nv_web'], timeout=10, **kw)
+                assert r.status_code in (200, 201) and time.monotonic() - t0 < 3, (pt, duong, r.status_code)
+                assert (kh is may.rs) == (r.headers.get('x-banin-cua') == 'rust')
+        finally:
+            gd.rollback()
+    assert _dem(may, f"SELECT extract(epoch FROM now() - dung_cuoi_luc) > 600 FROM thiet_bi WHERE id = {tb}")
