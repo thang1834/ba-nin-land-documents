@@ -127,8 +127,7 @@ pub const MAU_TU: &str = "EDEDED";
 pub const DD_SO: &str = "#,##0";
 pub const DD_NGAY: &str = "d/m/yyyy";
 /// `ui/core/tien_do.py`: trạng thái rà soát
-pub const DA_KIEM: &str = "Đã kiểm";
-pub const LOAI_BO: &str = "Loại bỏ";
+pub use loi::ui_core::tien_do::{DA_KIEM, LOAI_BO};
 
 /// Vị trí của mã loại đất trong LOAI_DAT
 pub fn vi_tri_loai(ma: &str) -> Option<usize> {
