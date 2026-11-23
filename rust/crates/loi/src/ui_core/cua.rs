@@ -186,7 +186,8 @@ fn ma_xa(v: &V) -> Kq<&str> {
     chi_chu(v) // None: bản Python đọc mã xã của địa bàn đang làm
 }
 
-/// Gọi hàm `ten`; tham số thiếu ở cuối coi như None. Tên lạ → None.
+/// Gọi hàm `ten`; tham số thiếu ở cuối coi như None (trừ tham số có mặc định khác None mà None tường minh khác mặc định:
+/// `mac_dinh` trong `chay`). Tên lạ → None.
 pub fn goi(ten: &str, vao: &[V]) -> Option<Ra> {
     if !HAM.iter().any(|h| h.0 == ten) {
         return None;
@@ -202,6 +203,8 @@ fn chay(ten: &str, vao: &[V]) -> Ra {
     let ds = |i: usize| a(i).ds();
     let chu = |i: usize| chi_chu(a(i));
     let co = |i: usize| a(i).co();
+    // tham số có mặc định khác None: thiếu → mặc định; None tường minh vẫn là None như bản Python (kiểm chéo 23/11/2026)
+    let mac_dinh = |i: usize, md: &'static V| vao.get(i).unwrap_or(md);
     let v: V = match ten {
         "ngay_sinh_tu_o" => ra_soat::ngay_sinh_tu_o(a(0), a(1))?,
         "ngay_cho_lich" => {
@@ -213,7 +216,10 @@ fn chay(ten: &str, vao: &[V]) -> Ra {
                 return khong_chac("giá trị cũ không đủ ba phần");
             };
             let dau = (None, chi_chu(nam)?.to_string(), chi_chu(cu)?.to_string());
-            ra_soat::ngay_tu_lich(a(0).ngay(), &dau)
+            match a(0) {
+                V::Rong => ra_soat::ngay_tu_lich(None, &dau),
+                x => x.clone(), // `ngay if ngay is not None`: trả nguyên, kể cả khi không phải date
+            }
         }
         "chuoi_dien_tich" => ra_soat::chuoi_dien_tich(a(0))?.into(),
         "dien_tich_tu_o" => ra_soat::dien_tich_tu_o(a(0), a(1))?,
@@ -367,7 +373,7 @@ fn chay(ten: &str, vao: &[V]) -> Ra {
         "loc_thong_tin" => {
             let text = if co(0) { chu(0)? } else { "" };
             let focus = if co(1) { Some(chu(1)?) } else { None };
-            let gcn = a(2).rong() || a(2).chu() == Some("gcn");
+            let gcn = vao.get(2).is_none_or(|k| k.chu() == Some("gcn"));
             V::Ds(loc::loc(text, focus, gcn)?.iter().map(loc::Muc::v).collect())
         }
         "ma_bo_tu_ten" => ban_do::ma_bo_tu_ten(&a(0).str_hoac()?, &chu_hoac(a(1))?)?.into(),
@@ -426,7 +432,7 @@ fn chay(ten: &str, vao: &[V]) -> Ra {
             let con = g.con.iter().filter_map(|&i| phu.get(i)).cloned().collect();
             bo([V::Ds(chinh), V::Ds(phu.clone()), V::Ds(con)])
         }
-        "geojson" => ban_do::geojson(ds(0)?, if a(1).rong() { o::CHU_TRONG } else { a(1) })?,
+        "geojson" => ban_do::geojson(ds(0)?, mac_dinh(1, o::CHU_TRONG))?,
         "geojson_gon" => ban_do::geojson_gon(ds(0)?)?,
         "ten_bo" => ban_do::ten_bo(d(0)?, a(1))?,
         "so_to_json" => ban_do::so_to_json(a(0))?,
@@ -486,7 +492,7 @@ fn chay(ten: &str, vao: &[V]) -> Ra {
             chi_tiet: a(6),
             theo_to: a(7),
             so_bg: a(8),
-            loi_bg: if a(9).rong() { o::CHU_TRONG } else { a(9) },
+            loi_bg: mac_dinh(9, o::CHU_TRONG),
         })?),
         "su_kien" => V::Ds(tien_do::su_kien(ds(0)?, o::ds_hoac(a(1))?)?),
         "dau_ky" => tien_do::dau_ky(ngay(a(0))?, la_tuan(a(1)))?.into(),

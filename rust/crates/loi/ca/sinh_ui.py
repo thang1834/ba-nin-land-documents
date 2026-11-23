@@ -645,6 +645,41 @@ def ca_nhap_don(them, rd):
         them('la_don_dien_thoai', rd.choice([bg, {'form': f, 'o_nhap': {}}, {'form': f, 'o_nhap': None}, None, 5]))
 
 
+# ---------------------------------------------------------------- kiểm chéo 23/11/2026: lệch đã sửa ở bản Rust
+def ca_kiem_cheo(them, vao):
+    # date.fromisoformat của CPython: độ dài tính theo byte UTF-8; dạng không gạch dài 10 byte bỏ qua 2 byte cuối
+    for s in ('19741102 ,', '19741102,5', '2310123101', '19741102é', '19741102xW', '1974-11-0W', '19741302ab', '00001102ab', '1974110é',
+              '\xa019741102 , ', '1974-1102xx', '1974-11-02'):
+        them('gia_tri_D', s, None)
+        them('gia_tri_D', s, datetime(1974, 11, 2))
+    NF = C._module('core.nhap_don_form')
+    for ngay in ('19930506xy', '1993050é', '2026112399'):
+        than = NF.DonForm(mau='nnN', du_lieu={'thoi_diem_ngay': ngay}, tb={'ngay': ngay})
+        them('chuan_bi_don', than.model_dump(), CU.HOM_NAY)
+        them('chuan_bi_thong_bao', than.model_dump())
+    # ngay_tu_lich: `ngay` khác None trả nguyên, kể cả khi không phải date
+    them('ngay_tu_lich', ' ', (date(1990, 1, 1), '', 'C'))
+    them('ngay_tu_lich', 'O', (None, '', 'T'))
+    # None tường minh khác giá trị mặc định ('gcn', '')
+    them('loc_thong_tin', ' 1962 CMND số 120000019\nBà Trần T', 'O', None)
+    them('loc_thong_tin', ' theo hồ sơ 12 | PGĐ\n', '', None)
+    for v in list(vao['geojson'].values())[:3]:
+        them('geojson', C.giai_ma(v)[0], None)
+    for v in list(vao['tong_hop'].values())[:3]:
+        them('tong_hop', *C.giai_ma(v)[:9], None)
+    # int của Python không tràn: bản Rust nhường thay vì quay vòng i64
+    n = 2 ** 63 - 1
+    them('gop_phan_loai', [[{'so_thua': 8, 'co_chu': 4, 'can_quy_chu': 4, 'da_quy_chu': n}, {'so_thua': 1, 'co_chu': 0, 'can_quy_chu': 1, 'da_quy_chu': 1}]])
+    them('thua_buoc1', {'ket_qua': {'tong_hop': 5, 'ubnd': n}})
+    them('to_hai_cap', {'bo': {'xa_moi': {}}}, {'xa_moi': ['1']}, {'xa_cu': [{'ten': 'Xã ', 'to_tu': 1, 'to_den': 30, 'cong': n}]})
+    them('tom_tat_ket_qua', {'to': [{'so_thua': 5, 'co_so': 4, 'canh_bao': 0}, {'so_thua': n, 'co_so': 1, 'canh_bao': 3}], 'loi': [], 'tong': None,
+                             'huy': False}, 0)
+    them('viec_tiep_theo', {'ho_so': 5, 'da_ocr': -n - 1, 'dang_chay': False, 'chua_kiem': 0, 'bao_cao': None})
+    # năm 10000: Python ValueError, bản Rust nhường
+    them('cac_ky', date(2026, 11, 2), date(9999, 12, 31), 'thang')
+    them('chuoi_moc', [(date(9999, 12, 31), {'tong': {}})], 'thang')
+
+
 def sinh():
     C._nap_duong()
     vao = {ten: {} for ten in C.HAM_UI}
@@ -655,6 +690,7 @@ def sinh():
     rd = random.Random(20261123)
     for ham in (ca_ra_soat, ca_so, ca_chia_gop, ca_chu, ca_loc, ca_ban_do, ca_tien_do, ca_nhap_don):
         ham(them, rd)
+    ca_kiem_cheo(them, vao)
     ra = {ten: [c for c in (S.chay(ten, v) for v in ds.values()) if c] for ten, ds in vao.items()}
     C.ghi_ca('sinh_ui.json', ra)
     so = sum(map(len, ra.values()))

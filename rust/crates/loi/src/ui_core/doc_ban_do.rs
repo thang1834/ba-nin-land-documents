@@ -418,7 +418,7 @@ pub fn tom_tat_ket_qua(kq: &Tu, ma_thoat: &V) -> Kq<(String, &'static str)> {
     let cong = |k: &str| {
         let mut n = 0;
         for t in to {
-            n += o::nguyen(lay_o(tu(t)?, k)?)?;
+            n = o::cong_so(n, o::nguyen(lay_o(tu(t)?, k)?)?)?;
         }
         Ok::<i64, crate::loi::Loi>(n)
     };

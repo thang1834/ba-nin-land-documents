@@ -118,9 +118,16 @@ fn o_chu(d: Option<&Dict<'_>>, k: &str) -> PyResult<Cow<'static, str>> {
 
 /// `ban_do.tim_theo_chu`: chỉ đọc các ô cần của từng thửa.
 #[pyfunction]
-#[pyo3(signature = (gd1, cap_nhat=None, chuoi=None, toi_da=200))]
-fn tim_theo_chu<'py>(gd1: &Vat<'py>, cap_nhat: Option<&Vat<'py>>, chuoi: Option<&Vat<'py>>, toi_da: usize) -> PyResult<(Vat<'py>, i64)> {
+#[pyo3(signature = (gd1, cap_nhat=None, chuoi=None, toi_da=None))]
+fn tim_theo_chu<'py>(
+    gd1: &Vat<'py>,
+    cap_nhat: Option<&Vat<'py>>,
+    chuoi: Option<&Vat<'py>>,
+    toi_da: Option<&Vat<'py>>,
+) -> PyResult<(Vat<'py>, i64)> {
     let py = gd1.py();
+    // âm / quá lớn: lát cắt của Python khác, nhường (trước 23/11/2026 OverflowError lọt ra ngoài vỏ chọn bản)
+    let toi_da = toi_da.map_or(Ok(200), |v| v.extract::<usize>().map_err(khong_chac))?;
     let gd1 = gd1.cast_exact::<PyDict>()?;
     let cn = match cap_nhat {
         Some(c) if c.is_truthy()? => c.cast_exact::<PyDict>()?.clone(),
