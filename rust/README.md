@@ -51,6 +51,8 @@ python -X utf8 -m trung_tam.so_xlsx <a.xlsx> <b.xlsx>
 
 Chỉ in vị trí và loại lệch, không in giá trị ô — dùng được với file thật.
 
+**GĐ3 (Bước 1, 2, 5, báo cáo ngày):** bộ ca dữ liệu giả và bộ so cả lệnh — mã thoát, log, cây file, xlsx từng ô, docx, JSON — ở [tests/so_buoc/](../tests/so_buoc/README.md). Nhị phân `banin` nhận `buoc-1 | buoc-2 | buoc-5 | bao-cao-ngay` với cùng tham số script; `BANIN_LENH_RUST_TEP=<nhị phân> python -X utf8 tests/so_buoc/so_hai_lenh.py --buoc 2`.
+
 ## Lõi nghiệp vụ: `crates/loi`, `crates/py`
 
 Cùng đầu vào thì cùng kết quả với bản Python ở mọi ca; chỗ Python và Rust khác nhau (khoảng trắng, `\d`, `\w`, `isdigit`, `casefold`, `round`, `sum`, `float()`, thứ tự set…) ghi ở đầu `crates/loi/src/py.rs` và `tap.rs`. Cấu hình địa bàn là tham số, không có biến toàn cục. Đầu vào không chắc làm trùng (số quá 18 chữ số, "²" ở chỗ cần số, tên file có dấu đường dẫn, tọa độ quá lớn…) trả `Loi::KhongChac`, bên Python chạy bản cũ.
