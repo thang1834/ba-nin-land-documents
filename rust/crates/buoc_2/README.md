@@ -16,7 +16,7 @@ Bản Rust của phần **tính** trong `scripts/2_gcn_tracker.py` (GĐ3, [docs/
 | `cua` | — | Gọi theo tên với JSON (bộ ca, bộ so, nơi nối sau này) |
 | `o`, `tu`, `cot` | `text`, `chuan_so`, `_s`, `config.nfc_o`; dict của Python; hằng | |
 
-Chưa chuyển (việc đọc ghi file, ở lại nơi gọi): đọc xlsx thành bảng ô, ghi file tạm + `os.replace`, dấu sổ (`dau_so`) và vòng thử lại khi sổ bị ghi ở nơi khác (`SoDaDoi`), sao lưu (`luu_so`, `config.don_sao_luu`, bản sao lưu của `main`), tham số dòng lệnh / `config.ap_dung_dia_ban`, ghi CSDL của `ap_so`. Định dạng ngày openpyxl tự đặt khi gán ngày giờ vào ô là việc của phần ghi ô (crate `xlsx`), không có trong `SheetRa`.
+Việc đọc ghi file của `main()` (đọc xlsx thành bảng ô như pandas, ghi file tạm + `os.replace`, dấu sổ `dau_so` và vòng thử lại khi sổ bị ghi ở nơi khác `SoDaDoi`, sao lưu sổ cũ, tham số dòng lệnh / `config.ap_dung_dia_ban`) ở lệnh `banin buoc-2` (`crates/banin/src/buoc_2.rs`). Chưa chuyển: `luu_so` / `danh_dau_da_thu` (Bước 5 đánh dấu sổ file, `config.don_sao_luu`), ghi CSDL của `ap_so`. Định dạng ngày openpyxl tự đặt khi gán ngày giờ vào ô là việc của phần ghi ô (crate `xlsx`), không có trong `SheetRa`.
 
 ## Kiểm
 

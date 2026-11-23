@@ -5,8 +5,9 @@
 //! Đọc CSDL ở phần async, mọi giá trị [`V`] chỉ sống trong phần tính đồng bộ (`block_in_place`, không qua điểm chờ): `V` không gửi
 //! được qua luồng, và tính một lượt tất cả tờ không giữ luồng phục vụ yêu cầu khác.
 
-pub(super) mod du_lieu;
-pub(super) mod json;
+pub(crate) mod du_lieu;
+pub(crate) mod ghi;
+pub(crate) mod json;
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read as _;
