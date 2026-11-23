@@ -2,6 +2,7 @@
 khi xác thực, công tắc và đường lùi về Python. Hai máy chủ thật ở tiến trình riêng trên CSDL thử, dữ liệu giả commit thật rồi xóa. Bỏ qua khi
 máy chưa dựng nhị phân (`cargo build` trong rust/). Cả bộ test chạy sau cửa: BANIN_THU_LENH (docs/may-chu-trung-tam.md mục 7)."""
 
+import json
 import os
 import re
 import secrets
@@ -12,9 +13,10 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.orm import sessionmaker
 
+from trung_tam import ban_do as BDT
 from trung_tam import mo_hinh as M
 from trung_tam import xac_thuc
 from trung_tam.cau_hinh import CauHinh
@@ -164,9 +166,78 @@ def _du_lieu(p):
     for i, (bc, so) in enumerate((('dot/a/báo cáo.xlsx', None), ('dot/a/báo cáo.xlsx', 3), ('dot/b.xlsx', 0))):
         p.add(M.BanGiao(dia_ban_id=db[0].id, bao_cao=bc, ma_ho_so=f'M {i}', khoa_ma=f'm{i}', ngay=date(2026, 11, 3), so_dong=so, nguoi_dung_id=nv.id if i else None,
                         tao_luc=luc + timedelta(hours=20, microseconds=999999)))
+    _ban_do(p, db, admin, nv)
     return {'admin': _phien(p, admin), 'nv': _phien(p, nv), 'web': _phien(p, nv, 'web'), 'tho': tho, 'khoa': _phien(p, khoa),
             'het_han': _phien(p, nv, het_han_luc=func.now() - timedelta(seconds=1)), 'dang_xuat': _phien(p, nv, ket_thuc_luc=func.now()),
             'thu_hoi': _thu_hoi(p, _phien(p, nv))}
+
+
+def _thua_gia(so, x0, **kw):
+    """Một thửa của tờ JSON gọn (BDT.COT_THUA) — tọa độ có số thực in dài, số nguyên; giá trị ... = bỏ khóa đó."""
+    vn = [[x0, 0], [x0 + 10, 0.5], [x0 + 10, 10], [x0, 10]]
+    w = [[106.1 + x0 / 1e4, 21.200000000000003], [106.1 + (x0 + 10) / 1e4, 21.2], [106.10000000000001 + x0 / 1e4, 21.3]]
+    t = {'so_thua': so, 'so_khac': [], 'ma_loai_dat': 'ODT', 'dien_tich': 100.0, 'dien_tich_tinh': 99.95, 'chu': 'Chủ Vẽ', 'dia_chi': '',
+         'ghi_chu': '', 'canh_bao': '', 'vn2000': vn, 'wgs84': w, 'tam': [106.1 + (x0 + 5) / 1e4, 21.25]}
+    t.update(kw)
+    return {k: v for k, v in t.items() if v is not ...}
+
+
+def _ban_do(p, db, admin, nv):
+    """Bản đồ giả: db[0] (bảng quy đổi của chương trình — Cẩm Lý, Vũ Xá +129, Đan Hội +176) bốn bộ đang dùng + một bộ đã bỏ, Bước 1 hai
+    TDP + phiên chưa gắn TDP, quy chủ máy quản trị / sửa trên máy chủ / thửa ngoài danh sách; db[1] không có bộ nào; db[4] một bộ, không
+    Bước 1."""
+    bo = {}
+    for i, (ma, ten, mau, xa_cu, chinh, bo_luc) in enumerate((
+            ('cam_ly', 'Cẩm Lý', '#e53935', None, True, None), ('vu_xa', 'Vũ Xá', '#1e88e5', 'Vũ Xá', False, None),
+            ('dan_hoi_nn', 'Đan hội-NN', '#43a047', None, False, None), ('sau_qh', 'Sau quy hoạch', '#fb8c00', '', False, None),
+            ('bo_cu', 'Bộ cũ', '#000000', None, True, func.now()))):
+        bo[ma] = M.BoBanDo(dia_ban_id=db[0].id, ma=ma, ten=ten, mau=mau, xa_cu=xa_cu, thu_tu=i, chinh=chinh, bo_luc=bo_luc)
+    bo['d'] = M.BoBanDo(dia_ban_id=db[4].id, ma='d', ten='D "một"', mau='#111111', thu_tu=0)
+    p.add_all(bo.values())
+    p.flush()
+    to = {
+        ('cam_ly', '1'): [_thua_gia(1, 0, chu=''), _thua_gia(2, 20, dien_tich=120, so_khac=[7, 8.5]), _thua_gia(3, 40, wgs84=[]),
+                          _thua_gia(None, 60, canh_bao='không số'), _thua_gia('5a', 80, dien_tich=None, dien_tich_tinh=None), _thua_gia(7, 100),
+                          _thua_gia(8, 120, vn2000=...)],
+        ('cam_ly', '2'): [_thua_gia(1, 0), _thua_gia(9, 20, chu='Ngô "Ấ"\n')],
+        ('cam_ly', '10'): [],
+        ('vu_xa', '1'): [_thua_gia(1, 0), _thua_gia(2, 25)],
+        ('vu_xa', '2'): [_thua_gia(4, 0)],
+        ('dan_hoi_nn', '1'): [_thua_gia(1, 0, ma_loai_dat='CLN')],
+        ('dan_hoi_nn', 'A1'): [_thua_gia(1, 0)],
+        ('sau_qh', '1'): [_thua_gia(1, 0, ma_loai_dat='CLN', chu='Khác'), _thua_gia(12, 21, dien_tich_tinh=150.5), _thua_gia(13, 300)],
+        ('sau_qh', '10'): [_thua_gia(1, 0)],
+        ('bo_cu', '1'): [_thua_gia(1, 0)],
+        ('d', '3'): [_thua_gia(1, 0, dien_tich=1e20)],
+    }
+    for (ma, so), thua in to.items():
+        tj = {'to': int(so) if so.isdigit() else so, 'loi': 'thiếu ranh tờ' if (ma, so) == ('vu_xa', '2') else '', 'thua': thua}
+        sha, nd = BDT.dong_goi_to(tj)
+        p.add(M.ToBanDo(bo_id=bo[ma].id, so_to=so, sha256=sha, noi_dung=nd, so_thua=len(thua)))
+
+    def b1(ma, sheet, chu='', **kw):
+        to_, thua = ma.split('_')
+        return {'Mã tờ-thửa': ma, 'Số tờ bản đồ': to_, 'Số thứ tự thửa đất': thua, 'Tên chủ': chu, 'Thông tin chủ': kw.pop('tt', ''),
+                'Địa chỉ thửa đất chi tiết': 'Xóm 1', 'Diện tích': '100', 'Mã loại đất': 'ONT', 'Tên loại đất': 'Đất ở', 'Ghi chú': '',
+                'Sheet nguồn': sheet, 'Lý do rà soát': kw.pop('ly_do', ''), **kw}
+    dong = [('TDP Một', 0, 'p1', b1('1_1', 'Đất ở - Có chủ', 'Nguyễn Văn Một')), ('TDP Một', 0, 'p1', b1('1_2', 'Đất ở - Chưa có chủ')),
+            ('TDP Một', 0, 'p1', b1('1_7', 'Đất khác', 'Đồng Bảy', tt='ông Bảy')), ('TDP Một', 0, 'p1', b1('130_1', 'NN - Chưa có chủ')),
+            ('TDP Hai', 1, 'p2', b1('1_2', 'NN - Có chủ', 'Trần Thị Hai')), ('TDP Hai', 1, 'p2', b1('2_1', 'Đất UBND', 'UBND xã')),
+            ('TDP Hai', 1, 'p2', b1('2_9', 'Đất ở - Có chủ', 'Lê Chín', ly_do='lệch diện tích')), ('TDP Hai', 1, 'p2', b1('177_1', 'Đất khác')),
+            ('', 2, 'p0', b1('10_1', 'NN - Chưa có chủ'))]
+    p.execute(insert(M.PhanLoaiThua), [{'dia_ban_id': db[0].id, 'tdp': t, 'thu_tu_tdp': i, 'phien': ph, 'ma_to_thua': g['Mã tờ-thửa'],
+                                        'gia_tri': g} for t, i, ph, g in dong])
+    p.execute(insert(M.QuyChuThua), [{'dia_ban_id': db[0].id, 'ma_to_thua': m, 'gia_tri': g} for m, g in (
+        ('1_2', {'TDP': 'TDP Một', 'Phiên': 'p1', 'Sheet': 'Đất ở - Chưa có chủ', 'Tên chủ': 'Quy Chủ Hai', 'Thời điểm': '2026-11-20 10:00:00'}),
+        ('130_1', {'TDP': 'TDP Một', 'Phiên': 'p1', 'Tên chủ': 'Vũ Một', 'Ghi chú': 'ghi', 'luc': {'Tên chủ': '2026-11-21 08:00:00'}}),
+        ('1_8', {'TDP': '', 'Phiên': '', 'Sheet': BDT.NGOAI_DS, 'Tên chủ': 'Ngoài Tám', 'Thời điểm': '2026-11-19 09:00:00'}))])
+    p.add_all([M.QuyChuSua(dia_ban_id=db[0].id, ma_to_thua='1_2', nguoi_dung_id=admin.id, phien_ban=3,
+                           gia_tri={'TDP': 'TDP Một', 'Phiên': 'p1', 'Sheet': 'Đất ở - Chưa có chủ', 'Ghi chú': 'sửa web',
+                                    'luc': {'Ghi chú': '2026-11-22 07:00:00'}}),
+               M.QuyChuSua(dia_ban_id=db[0].id, ma_to_thua='1_7', nguoi_dung_id=nv.id,
+                           gia_tri={'TDP': 'TDP Một', 'Phiên': 'p1', 'Tên chủ': 'Cũ hơn', 'luc': {'Tên chủ': '2020-01-01 00:00:00'}}),
+               M.QuyChuSua(dia_ban_id=db[0].id, ma_to_thua='1_8', nguoi_dung_id=nv.id,
+                           gia_tri={'Sheet': BDT.NGOAI_DS, 'Ghi chú': 'ngoài', 'luc': {'Ghi chú': '2026-11-22 08:00:00'}})])
 
 
 def _thu_hoi(p, x):
@@ -204,6 +275,21 @@ def test_moi_tuyen_trung_ban_python_voi_moi_nguoi(may):
     # mọi tuyến trong bảng của cửa thật sự do bản Rust trả lời (200) ít nhất một lần
     bang = set(re.findall(r'tuyen!\("([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen/mod.rs').read_text('utf-8')))
     assert {d for d, ma in cua.items() if 200 in ma} == bang
+    # dữ liệu bản đồ đổi (sửa quy chủ trên máy chủ, đẩy lại Bước 1 của một TDP, bộ chính khác): nhớ đệm của hai bản không trả bản cũ
+    ban_do = [d for d in so_cua.cac_tuyen_ban_do(db[:1])]
+    with may.nha_may.begin() as p:
+        p.execute(update(M.QuyChuSua).where(M.QuyChuSua.ma_to_thua == '1_2').values(
+            phien_ban=M.QuyChuSua.phien_ban + 1, gia_tri={'TDP': 'TDP Một', 'Phiên': 'p1', 'Sheet': 'Đất ở - Chưa có chủ', 'Tên chủ': 'Đổi Tên',
+                                                         'luc': {'Tên chủ': '2026-11-23 07:00:00'}}))
+    lech = [d for d in ban_do if _hai(may, d, _h(may.nguoi['admin']))[1]]
+    with may.nha_may.begin() as p:
+        cu = p.execute(select(M.PhanLoaiThua).where(M.PhanLoaiThua.ma_to_thua == '2_1')).scalar_one()
+        p.execute(insert(M.PhanLoaiThua).values(dia_ban_id=cu.dia_ban_id, tdp=cu.tdp, thu_tu_tdp=cu.thu_tu_tdp, phien='p2b', ma_to_thua='2_5',
+                                                gia_tri={**cu.gia_tri, 'Mã tờ-thửa': '2_5', 'Tên chủ': 'Thửa Mới'}))
+        p.delete(cu)
+        p.execute(update(M.BoBanDo).where(M.BoBanDo.ma.in_(('cam_ly', 'sau_qh'))).values(chinh=M.BoBanDo.ma == 'sau_qh'))
+    lech += [d for d in ban_do if _hai(may, d, _h(may.nguoi['admin']))[1]]
+    assert not lech, lech[:10]
 
 
 def test_phien_ocr_don_vi_la_thi_nhuong_python(may):
@@ -364,3 +450,7 @@ def test_bang_dia_chi_2_cap_khop_config():
     rs = (GOC / 'rust/crates/may_chu/src/tuyen/dia_ban.rs').read_text('utf-8')
     hang = re.search(r'const DIA_CHI_2_CAP:[^=]*=\s*\[(.*?)\];', rs, re.S)[1]
     assert re.findall(r'\("([^"]+)", "([^"]+)", "([^"]+)"\)', hang) == [(m, c['xa_moi'], c['tinh_moi']) for m, c in config.DIA_CHI_2_CAP.items()]
+    # ban_do.rs: QUY_DOI_TO, BAN_DO_BO_MAU chép từ config.py
+    rs = (GOC / 'rust/crates/may_chu/src/tuyen/ban_do.rs').read_text('utf-8')
+    assert json.loads(re.search(r'const QUY_DOI_TO: &str = r#"(.*?)"#;', rs)[1]) == config.QUY_DOI_TO
+    assert re.findall(r'"(#[0-9a-f]{6})"', re.search(r'const BAN_DO_BO_MAU:[^=]*=\s*\[(.*?)\];', rs, re.S)[1]) == config.BAN_DO_BO_MAU

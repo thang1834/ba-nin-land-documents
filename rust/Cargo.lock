@@ -1139,6 +1139,7 @@ name = "may_chu"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "flate2",
  "form_urlencoded",
  "futures-util",
  "http-body",

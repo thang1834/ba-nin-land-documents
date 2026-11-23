@@ -18,6 +18,8 @@ calamine = { version = "0.38", features = ["chrono"] }
 caseless = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fancy-regex = "0.20"
+# gzip thuần Rust (zlib-rs), không dựng mã C
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 form_urlencoded = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body = "1"
