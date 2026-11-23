@@ -8,16 +8,21 @@
 //! - Nhường Python: thân / tham số bản Rust không chắc đọc trùng pydantic, lỗi CSDL, quá giờ — CHỈ trước khi commit (rollback rồi chuyển
 //!   nguyên yêu cầu, Python làm lại từ đầu). Commit hỏng thì trả 500 như Python (không chuyển: có thể đã ghi).
 
+pub(crate) mod chu_don;
 mod dang_nhap;
 mod dia_ban;
+mod don;
 mod don_mo;
 mod kho;
 mod khoi_phuc;
 mod nguoi;
 mod nhieu_phan;
+mod quy_chu;
 mod ra_soat;
+mod so_theo_doi;
 mod than;
 mod tiep_nhan;
+mod tra_v;
 mod tripod;
 
 use std::pin::Pin;
@@ -108,6 +113,19 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/quan-tri-dia-ban/cat", dia_ban::cat),
     tuyen_ghi!(POST, "/api/v1/dang-xuat", dang_nhap::dang_xuat, false),
     tuyen_ghi!(POST, "/api/v1/ma-ghep", dang_nhap::tao_ma_ghep),
+    tuyen_ghi!(PATCH, "/api/v1/so-theo-doi/{id}", so_theo_doi::sua_dong),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tep/thieu", don::tep_thieu),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don", don::luu),
+    tuyen_ghi!(POST, "/api/v1/don/{id}/ky-bu", don::ky_bu),
+    tuyen_ghi!(POST, "/api/v1/don/{id}/bo-sung-cccd", don::bo_sung_cccd),
+    tuyen_ghi!(DELETE, "/api/v1/don/{id}", don::huy, false),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ban-do/quy-chu", quy_chu::luu),
+    tuyen_ghi!(
+        POST,
+        "/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/dung-ten-don",
+        chu_don::dung_ten_don
+    ),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/giu-nguyen", chu_don::giu_nguyen),
     // Tiếp nhận (tuyen_ghi/tiep_nhan.rs) — gửi trang, Chỉnh 4 góc, đọc vùng, Thu hồi, Chuyển, dọn ảnh ở lại Python
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tiep-nhan", tiep_nhan::tao),
     tuyen_ghi!(PUT, "/api/v1/tiep-nhan/{id}/ma", tiep_nhan::dat_ma),
