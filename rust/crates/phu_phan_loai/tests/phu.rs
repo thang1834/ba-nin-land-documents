@@ -19,6 +19,11 @@ const DONG_DAU: &str =
     r#"<row r="1" spans="1:4"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="D1" t="s"><v>2</v></c></row>"#;
 
 fn goi(sheet: &str, workbook: &str) -> Vec<u8> {
+    goi_sua(sheet, workbook, |_, x| x)
+}
+
+/// Như `goi`, `sua(tên phần, nội dung)` đổi từng phần trước khi nén.
+fn goi_sua(sheet: &str, workbook: &str, sua: impl Fn(&str, String) -> String) -> Vec<u8> {
     let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     let mut w = ZipWriter::new(Cursor::new(Vec::new()));
     let ds = [
@@ -26,6 +31,8 @@ fn goi(sheet: &str, workbook: &str) -> Vec<u8> {
             "[Content_Types].xml",
             concat!(
                 r#"<Types xmlns="ct"><Override PartName="/xl/worksheets/sheet1.xml" ContentType="x"/>"#,
+                r#"<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>"#,
+                r#"<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>"#,
                 r#"<Override PartName="/xl/calcChain.xml" ContentType="y"/></Types>"#
             )
             .to_string(),
@@ -69,7 +76,7 @@ fn goi(sheet: &str, workbook: &str) -> Vec<u8> {
     ];
     for (ten, x) in ds {
         w.start_file(ten, SimpleFileOptions::default()).unwrap();
-        w.write_all(x.as_bytes()).unwrap();
+        w.write_all(sua(ten, x).as_bytes()).unwrap();
     }
     w.finish().unwrap().into_inner()
 }
@@ -212,4 +219,148 @@ fn tab_cu_bi_thay() {
     assert!(wb.contains(r#"r:id="rId6"/></sheets><definedNames><definedName name="b">2</definedName></definedNames><calcPr calcId="1" fullCalcOnLoad="1"/>"#), "{wb}");
     assert_eq!(wb.matches("<sheet ").count(), 1);
     assert!(doc(&ra, "xl/worksheets/sheet1.xml").is_none() && doc(&ra, "xl/worksheets/sheet2.xml").is_some());
+}
+
+type SuaPhan = dyn Fn(&str, String) -> String;
+
+/// openpyxl đọc theo [Content_Types].xml, theo không gian tên, bỏ phần tử lạ: chỗ hai cách đọc có thể khác thì lỗi để Python làm.
+#[test]
+fn goi_doc_khac_openpyxl_thi_loi() {
+    let qc = QuyChu::doc(r#"{"can":{"1_2":{"Ghi chú":"x"}}}"#.as_bytes()).unwrap();
+    let dong = r#"<row r="2"><c r="A2" t="s"><v>3</v></c></row></sheetData></worksheet>"#;
+    let ns_sai = SO.replace(r#"r:id="rId1""#, r#"xmlns:q="khac" q:id="rId1""#);
+    let cac: [(&str, Box<SuaPhan>, &str); 6] = [
+        (
+            "[Content_Types].xml",
+            Box::new(|t, x| {
+                if t == "[Content_Types].xml" {
+                    x.replace("sheet.main+xml", "sheet.macroEnabled.main+xml")
+                } else {
+                    x
+                }
+            }),
+            "workbook",
+        ),
+        (
+            "[Content_Types].xml",
+            Box::new(|t, x| {
+                if t == "[Content_Types].xml" {
+                    x.replace(r#"PartName="/xl/sharedStrings.xml""#, r#"PartName="/xl/khac.xml""#)
+                } else {
+                    x
+                }
+            }),
+            "sharedStrings",
+        ),
+        (
+            "styles",
+            Box::new(|t, x| {
+                if t == "xl/styles.xml" {
+                    x.replace("<cellXfs count=\"2\">", "<cellXfs count=\"2\"><row/>")
+                } else {
+                    x
+                }
+            }),
+            "<xf> lạ",
+        ),
+        (
+            "styles",
+            Box::new(|t, x| {
+                if t == "xl/styles.xml" {
+                    x.replace(r#"numFmtId="14" fontId="0" fillId="0""#, r#"numFmtId="14" fontId="0" fillId="1_0""#)
+                } else {
+                    x
+                }
+            }),
+            "fillId",
+        ),
+        (
+            ".rels",
+            Box::new(|t, x| {
+                if t == "xl/_rels/workbook.xml.rels" {
+                    x.replace(r#"<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>"#, r#"<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"></Relationship>"#)
+                } else {
+                    x
+                }
+            }),
+            ".rels lạ",
+        ),
+        ("r:id", Box::new(|_, x| x), "r:id"),
+    ];
+    for (i, (ten, sua, cau)) in cac.iter().enumerate() {
+        let so = if i == 5 { ns_sai.as_str() } else { SO };
+        let loi = phu(&goi_sua(dong, so, sua), &qc).map(|_| ()).expect_err(ten).to_string();
+        assert!(loi.contains(cau), "{ten}: {loi}");
+    }
+    // phần tử lạ trong <sheets> (openpyxl đọc là sheet), sheet trỏ phần không có
+    for (so, cau) in [
+        (
+            SO.replace("</sheets>", r#"<la name="B" sheetId="4" r:id="rId1"/></sheets>"#),
+            "lạ trong <sheets>",
+        ),
+        (
+            SO.replace("</sheets>", r#"<sheet name="B" sheetId="4" r:id="rId9"/></sheets>"#),
+            "không có phần",
+        ),
+    ] {
+        let loi = phu(&goi(dong, &so), &qc).map(|_| ()).unwrap_err().to_string();
+        assert!(loi.contains(cau), "{loi}");
+    }
+    let b = goi_sua(dong, SO, |t, x| {
+        if t == "xl/_rels/workbook.xml.rels" {
+            x.replace("worksheets/sheet1.xml", "worksheets/khong.xml")
+        } else {
+            x
+        }
+    });
+    assert!(phu(&b, &qc).map(|_| ()).unwrap_err().to_string().contains("không có trong gói"));
+    // kiểu ô "-1" / "1_0" / ngoài bảng (openpyxl đọc thành xf khác khi bảng có thêm xf), không gian tên lạ
+    for (sheet, cau) in [
+        (r#"<row r="2" s="-1"><c r="A2" t="s"><v>3</v></c></row>"#, "ngoài bảng cellXfs"),
+        (
+            r#"<row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2" s = '1_0'/></row>"#,
+            "ngoài bảng cellXfs",
+        ),
+        (
+            r#"<row r="2"><c r="A2" t="s"><v>3</v></c></row><row r="3"><c r="A3" style="2"/></row>"#,
+            "ngoài bảng cellXfs",
+        ),
+    ] {
+        let b = goi(&format!("{sheet}</sheetData></worksheet>"), SO);
+        let loi = phu(&b, &qc).map(|_| ()).unwrap_err().to_string();
+        assert!(loi.contains(cau), "{loi}");
+    }
+    for (phan, cu) in [
+        (
+            "xl/worksheets/sheet1.xml",
+            "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"",
+        ),
+        (
+            "xl/sharedStrings.xml",
+            "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"",
+        ),
+        (
+            "xl/styles.xml",
+            "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"",
+        ),
+    ] {
+        let b = goi_sua(dong, SO, |t, x| {
+            if t == phan {
+                x.replace(cu, "<x xmlns=\"khac\"")
+                    .replacen("<x", cu.split(' ').next().unwrap_or(""), 1)
+            } else {
+                x
+            }
+        });
+        assert!(phu(&b, &qc).is_err(), "{phan}");
+    }
+    // quan hệ kiểu lạ không phải chartsheet: openpyxl vẫn đọc là worksheet
+    let b = goi_sua(dong, SO, |t, x| {
+        if t == "xl/_rels/workbook.xml.rels" {
+            x.replacen("/worksheet\"", "/la\"", 1)
+        } else {
+            x
+        }
+    });
+    assert_eq!(phu(&b, &qc).unwrap().1.thua, 1);
 }

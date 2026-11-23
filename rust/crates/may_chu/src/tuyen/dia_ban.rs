@@ -112,7 +112,7 @@ async fn cap_tinh_khac(kn: &mut PgConnection, ma_tinh: &str) -> Kq<&'static str>
 }
 
 /// (cấp tỉnh, cấp xã) theo Địa chỉ 2 cấp của địa bàn.
-fn cac_cap(ma: &str, dc: Option<&Value>) -> Kq<(&'static str, &'static str)> {
+pub fn cac_cap(ma: &str, dc: Option<&Value>) -> Kq<(&'static str, &'static str)> {
     let (tinh, xa) = match dc {
         Some(Value::Object(o)) => {
             let chu = |k: &str| match o.get(k) {

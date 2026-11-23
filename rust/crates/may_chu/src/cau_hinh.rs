@@ -22,6 +22,8 @@ pub struct CauHinh {
     pub han_phien_web_gio: i32,
     pub nguon_goc: Vec<String>,
     pub google_web_client_id: String,
+    /// Máy chủ nối Google Drive (chỉ để báo trang có nút Google Sheet; cửa không gọi Drive).
+    pub co_drive: bool,
     pub web_dist: PathBuf,
     /// File công tắc từng tuyến (cong_tac.rs).
     pub tep_cong_tac: Option<PathBuf>,
@@ -106,6 +108,7 @@ pub fn doc(tham_so: impl Iterator<Item = String>) -> Result<ThamSo, String> {
             nguon_goc
         },
         google_web_client_id: lay("TRUNG_TAM_GOOGLE_WEB_CLIENT_ID").unwrap_or_default().trim().to_string(),
+        co_drive: lay("TRUNG_TAM_KHO_DRIVE_TOKEN").is_some(),
         web_dist: lay("TRUNG_TAM_WEB_DIST").map_or_else(|| Path::new("ui").join("web").join("dist"), PathBuf::from),
         tep_cong_tac: cua("BANIN_CUA_TUYEN").map(PathBuf::from),
         cong_tac: cua("BANIN_CUA_TAT").unwrap_or_default(),
