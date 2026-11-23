@@ -12,8 +12,10 @@ pub(crate) mod chu_don;
 mod dang_nhap;
 mod dia_ban;
 mod don;
+mod khoi_phuc;
 mod nguoi;
 mod quy_chu;
+mod ra_soat;
 mod so_theo_doi;
 mod than;
 mod tra_v;
@@ -104,6 +106,14 @@ pub const BANG: &[TuyenGhi] = &[
         chu_don::dung_ten_don
     ),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/giu-nguyen", chu_don::giu_nguyen),
+    tuyen_ghi!(PATCH, "/api/v1/ra-soat-dong/{id}", ra_soat::luu),
+    tuyen_ghi!(POST, "/api/v1/ra-soat-dong/{id}/chep", ra_soat::them_dong_chep),
+    tuyen_ghi!(DELETE, "/api/v1/ra-soat-dong/{id}", ra_soat::xoa_dong, false),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/dang-lam", ra_soat::dang_lam),
+    tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/dang-lam", ra_soat::roi_dang_lam, false),
+    tuyen_ghi!(POST, "/api/v1/ra-soat-dong/{id}/khoi-phuc", khoi_phuc::khoi_phuc_o),
+    tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/khoi-phuc-dong", khoi_phuc::khoi_phuc_dong),
+    tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/khoi-phuc-luot", khoi_phuc::khoi_phuc_luot),
 ];
 
 /// Tuyến ghi khớp phương thức + đường dẫn (nguyên văn) → (chỗ trong BANG, các số `{id}`, phần `{ma}`).
@@ -259,6 +269,9 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
                     let mut r = tra_loi::cua_tuyen(app, dau, tl.status, tl.than);
                     if tl.phat_lai {
                         r.headers_mut().insert("idempotent-replayed", HeaderValue::from_static("true"));
+                    }
+                    if tl.status == StatusCode::NO_CONTENT {
+                        r.headers_mut().remove(header::CONTENT_TYPE); // Response(status_code=204) của Starlette: không thân, không kiểu
                     }
                     r
                 }
@@ -467,7 +480,7 @@ impl<'a> Ghi<'a> {
         let than: Option<String> = cu.try_get("than")?;
         Ok(Some(TraLoi {
             status,
-            than: than.unwrap_or_else(|| "null".into()).into_bytes(),
+            than: than_gon(than.as_deref().unwrap_or("null"))?.into_bytes(),
             phat_lai: true,
             huy: false,
         }))
@@ -554,6 +567,47 @@ struct NhatKy<'a, T, S> {
 /// Không có trước / sau (kiểu cho None).
 type Rong = ();
 
+/// Phản hồi đã lưu (chữ của JSONB: `", "`, `": "`) → như JSONResponse(cu.than_phan_hoi) của bản Python: json.loads rồi
+/// json.dumps(separators=(',', ':'), ensure_ascii=False) — số qua int / float của Python (`1.10` → `1.1`).
+fn than_gon(chu: &str) -> Kq<String> {
+    fn viet(v: &J, ra: &mut String) -> Kq<()> {
+        let chu = |s: &str| serde_json::to_string(s).map_err(|_| Loi::Nhuong("không viết được JSON"));
+        match v {
+            J::Trong => ra.push_str("null"),
+            J::Dung(b) => ra.push_str(if *b { "true" } else { "false" }),
+            J::So(s) => ra.push_str(&crate::json_py::chu_so(s)?),
+            J::Chu(s) => ra.push_str(&chu(s)?),
+            J::Ds(ds) => {
+                ra.push('[');
+                for (i, x) in ds.iter().enumerate() {
+                    if i > 0 {
+                        ra.push(',');
+                    }
+                    viet(x, ra)?;
+                }
+                ra.push(']');
+            }
+            J::Dict(ds) => {
+                ra.push('{');
+                for (i, (k, x)) in ds.iter().enumerate() {
+                    if i > 0 {
+                        ra.push(',');
+                    }
+                    ra.push_str(&chu(k)?);
+                    ra.push(':');
+                    viet(x, ra)?;
+                }
+                ra.push('}');
+            }
+        }
+        Ok(())
+    }
+    use crate::json_py::J;
+    let mut ra = String::with_capacity(chu.len());
+    viet(&J::doc(chu)?, &mut ra)?;
+    Ok(ra)
+}
+
 fn tra<T: Serialize>(status: StatusCode, than: &T) -> Kq<TraLoi> {
     Ok(TraLoi {
         status,
@@ -628,6 +682,16 @@ mod test {
         ten.sort_unstable();
         ten.dedup();
         assert_eq!(ten.len(), BANG.len());
+    }
+
+    #[test]
+    fn phan_hoi_da_luu_viet_gon_nhu_jsonresponse() {
+        let jsonb = r#"{"b": [1, 1.10, -0.0, 100000000000000000000], "a": {"c": "Á \"x\"\n\u0001", "d": null, "e": true}}"#;
+        assert_eq!(
+            than_gon(jsonb).unwrap(),
+            r#"{"b":[1,1.1,-0.0,100000000000000000000],"a":{"c":"Á \"x\"\n\u0001","d":null,"e":true}}"#
+        );
+        assert_eq!(than_gon("null").unwrap(), "null");
     }
 
     #[test]
