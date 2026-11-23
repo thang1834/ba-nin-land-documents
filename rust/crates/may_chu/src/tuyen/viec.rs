@@ -9,7 +9,7 @@ use super::YeuCau;
 use crate::csdl::{gio, gio_hay_trong, json};
 use crate::loi_api::{Kq, Loi, khong_co};
 use crate::sql_gio;
-use crate::xac_thuc::{dia_ban_duoc_xem, khong_duoc_xem};
+use crate::xac_thuc::{dia_ban_duoc_xem, kiem_quyen};
 
 /// mo_hinh.TRANG_THAI_VIEC
 const TRANG_THAI: [&str; 5] = ["cho", "dang_lam", "xong", "loi", "huy"];
@@ -147,15 +147,6 @@ pub async fn xem(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         return Err(khong_co("Không có việc này."));
     };
     let v = ra_viec(&r)?;
-    if !ai.la_admin() {
-        let duoc: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM quyen_dia_ban WHERE nguoi_dung_id = $1 AND dia_ban_id = $2)")
-            .bind(ai.nguoi_id)
-            .bind(v.dia_ban_id)
-            .fetch_one(&mut *kn)
-            .await?;
-        if !duoc {
-            return Err(khong_duoc_xem());
-        }
-    }
+    kiem_quyen(&mut kn, &ai, v.dia_ban_id, false).await?;
     kn.tra(&v).await
 }

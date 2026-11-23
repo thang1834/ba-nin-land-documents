@@ -24,7 +24,7 @@ và ghi sổ nền gộp theo ô nên không chặn)."""
 
 import unicodedata
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -282,7 +282,7 @@ def _ten(nguoi):
 
 
 @router.put('/dia-ban/{id_}/dang-lam')
-def dang_lam(id_: int, vao: DangLamVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def dang_lam(id_: int, vao: DangLamVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     if phien.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     kiem_quyen(phien, ai, id_, 'xem')
@@ -291,14 +291,13 @@ def dang_lam(id_: int, vao: DangLamVao, request: Request, ai: NguoiHienTai = DAN
         po = phien.get(M.PhienOcr, vao.phien_ocr_id)
         if po is None or po.dia_ban_id != id_:
             raise LoiApi(404, KHONG_CO, 'Không có phiên OCR này ở địa bàn.')
-        muc = DL.Muc(ai.nguoi.id, _ten(ai.nguoi), po.id, po.ma, vao.bang, vao.ma_ho_so, vao.ma_dong, 0.0)
-    kho = request.app.state.dang_lam
-    kho.dat(id_, ai.nguoi.id, vao.tab, muc)
+        muc = DL.Muc(_ten(ai.nguoi), po.id, po.ma, vao.bang, vao.ma_ho_so, vao.ma_dong)
+    DL.dat(phien, id_, ai.nguoi.id, vao.tab, muc)
     return {'nguoi': [{'nguoi_dung_id': m.nguoi_dung_id, 'ten': m.ten, 'phien_ocr_id': m.phien_ocr_id, 'phien': m.phien, 'bang': m.bang,
-                       'ma_ho_so': m.ma_ho_so, 'ma_dong': m.ma_dong} for m in kho.cua_dia_ban(id_, ai.nguoi.id)]}
+                       'ma_ho_so': m.ma_ho_so, 'ma_dong': m.ma_dong} for m in DL.cua_dia_ban(phien, id_, ai.nguoi.id)]}
 
 
 @router.delete('/dia-ban/{id_}/dang-lam', status_code=204)
-def roi_dang_lam(id_: int, request: Request, tab: str = Query(min_length=1, max_length=64), ai: NguoiHienTai = DANG_NHAP):
-    request.app.state.dang_lam.dat(id_, ai.nguoi.id, tab, None)
+def roi_dang_lam(id_: int, tab: str = Query(min_length=1, max_length=64), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    DL.dat(phien, id_, ai.nguoi.id, tab, None)
     return Response(status_code=204)

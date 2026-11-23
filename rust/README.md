@@ -55,21 +55,28 @@ python -X utf8 -m trung_tam.so_xlsx <a.xlsx> <b.xlsx>
 
 Chỉ in vị trí và loại lệch, không in giá trị ô — dùng được với file thật.
 
+**GĐ3 (Bước 1, 2, 5, báo cáo ngày):** bộ ca dữ liệu giả và bộ so cả lệnh — mã thoát, log, cây file, xlsx từng ô, docx, JSON — ở [tests/so_buoc/](../tests/so_buoc/README.md). Nhị phân `banin` nhận `buoc-1 | buoc-2 | buoc-5 | bao-cao-ngay` với cùng tham số script; `BANIN_LENH_RUST_TEP=<nhị phân> python -X utf8 tests/so_buoc/so_hai_lenh.py --buoc 2`.
+
 ## Lõi nghiệp vụ: `crates/loi`, `crates/py`
 
 Cùng đầu vào thì cùng kết quả với bản Python ở mọi ca; chỗ Python và Rust khác nhau (khoảng trắng, `\d`, `\w`, `isdigit`, `casefold`, `round`, `sum`, `float()`, thứ tự set…) ghi ở đầu `crates/loi/src/py.rs` và `tap.rs`. Cấu hình địa bàn là tham số, không có biến toàn cục. Đầu vào không chắc làm trùng (số quá 18 chữ số, "²" ở chỗ cần số, tên file có dấu đường dẫn, tọa độ quá lớn…) trả `Loi::KhongChac`, bên Python chạy bản cũ.
 
 **Đọc giấy tờ** (`trang`, `the`, `gcn`, `bang_gcn`, `chu_gcn`, `don`, `quy_tac`, `dong`): kết quả là `gia::V` — dict lồng nhau giữ thứ tự khóa như bản Python, vì JSON hồ sơ và dòng rà soát dùng thẳng. Mẫu `re` chép nguyên văn vào `mau!(TEN, r"…", "cờ")`; `mau.rs` đổi `\s` `\w` `\b` `$` và IGNORECASE cho đúng nghĩa Python, vị trí tính theo ký tự, mẫu có nhìn trước / sau chạy bằng fancy-regex (đã tắt phần tối ưu của nó) sau khi lọc bằng crate regex. `$` ở cuối đoạn nhìn trước viết `\n?\z`. Trang có tọa độ từ (Tesseract) mà cần đọc lại dòng tên thì nhường bản Python.
 
-**Bộ ca** (`crates/loi/ca/`, dữ liệu giả): `sinh.json` (ca biên, ca ngẫu nhiên; trang giấy tờ lấy từ `thu.json` rồi làm hỏng chữ) và `thu.json` (lời gọi thu từ bộ pytest), mỗi ca là [tham số, kết quả bản Python]. `cargo test` so bản Rust, `tests/test_loi_rust.py` so cả bản Python lẫn module `banin_loi`. Sửa một hàm Python đã chuyển thì test báo ca lệch: sửa cả bản Rust, rồi
+**Quy tắc của `ui/core`** (`ui_core/`: trang Rà soát OCR, Sổ theo dõi, chia / gộp bảng rà soát, Đối chiếu chủ và tự điền chủ khi lưu đơn, lọc văn bản OCR, Bản đồ, log đọc DGN, Tiến độ, ô form Nhập đơn): dòng, bản ghi là dict của `gia::V` cùng khóa và thứ tự khóa với bản Python. `V` không có datetime và set nên trong V chúng là dict một khóa `{"$gio": iso}`, `{"$s": […]}` (như file ca). FormSai / LoiForm (lỗi gắn với một ô) là `ui_core::LoiO`, ra Python thành `banin_loi.LoiO` (ValueError có thuộc tính `truong`). `ui_core::cua::goi(tên, tham số)` gọi theo tên ca với tham số dạng V — `cargo test` và module dùng chung, mỗi tên ca là một hàm của `banin_loi`. Hàm đọc ghi file (xlsx, JSON, ZIP, ảnh, PDF) ở lại Python; phần tính của `chia_gop_ra_soat.ap_dung` tách ra `ke_hoach_ghi` để có bản Rust.
+
+**Bộ ca** (`crates/loi/ca/`, dữ liệu giả): `sinh.json` (ca biên, ca ngẫu nhiên; trang giấy tờ lấy từ `thu.json` rồi làm hỏng chữ) và `thu.json` (lời gọi thu từ bộ pytest), mỗi ca là [tham số, kết quả bản Python]; hàm của `ui/core` ở `sinh_ui.json` / `thu_ui.json` (`ca_ui.py`: tên ca → hàm, tham số của ca ↔ tham số thật; `sinh_ui.py` sinh ca). `cargo test` so bản Rust, `tests/test_loi_rust.py` so cả bản Python lẫn module `banin_loi`. Sửa một hàm Python đã chuyển thì test báo ca lệch: sửa cả bản Rust, rồi
 
 ```text
 python -X utf8 rust/crates/loi/ca/sinh_ca.py
 PYTHONPATH=rust/crates/loi/ca python -X utf8 -m pytest tests -q -p ca      # thu lại, khoảng 17 phút; chỉ khi cần ca mới
 python -X utf8 rust/crates/loi/ca/sinh_ca.py loc
+python -X utf8 rust/crates/loi/ca/sinh_ui.py                                  # hàm của ui/core
+BANIN_CA_THU=ui PYTHONPATH=rust/crates/loi/ca python -X utf8 -m pytest tests -q -p ca   # thu lời gọi hàm ui/core → thu_ui.json
+python -X utf8 rust/crates/loi/ca/sinh_ui.py loc
 ```
 
-Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần: `python -X utf8 rust/crates/loi/ca/ca.py so <file .dll / .so>`.
+Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần: `python -X utf8 rust/crates/loi/ca/ca.py so <file .dll / .so>`. So hàm `ui/core` trên dữ liệu thật của một địa bàn (chỉ đọc, chỉ in tên hàm và số đếm): `python -X utf8 rust/crates/loi/ca/so_that_ui.py <thư mục data> <tỉnh/xã> <file module>`.
 
 **Bật ở máy** (mặc định tắt): đặt rồi khởi động lại chương trình Python.
 
@@ -78,7 +85,7 @@ Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần
 | `BANIN_LOI_RUST` | `0` / không đặt: bản Python, hàm không bị bọc. `1`: bản Rust. `so`: chạy cả hai, trả bản Python, ghi tên hàm và số lần lệch (không ghi giá trị) |
 | `BANIN_LOI_RUST_TEP` | Đường dẫn file module đã dựng (`banin_loi.dll` / `libbanin_loi.so`, không phải đổi đuôi). Không đặt thì `import banin_loi` |
 
-Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python.
+Hàm chỉ gắn `@loi_rust.chon` khi nhanh từ 2 lần kể cả vỏ chọn bản (khoảng 0,1 µs mỗi lời gọi); hàm quá nhỏ (`nfc`, `chuan_to`…) nhận bảng lớn mỗi lần gọi (`thon_cua_thua`, `to_thua_bddc`…), sửa tham số tại chỗ (`ap_dung_nguon_goc`, `merge_cards` — chế độ `so` chạy hai bản trên cùng đầu vào) hay tốn công đổi dict hơn công tính (`build_rows`, `ly_do_xem_lai`, `classify`…) có bản Rust và ca để các bước sau gọi thẳng, chưa nối vào Python. Hàm `ui/core` đã nối: `ra_soat.muc_canh_bao`, `dong_json`, `vi_tri_o`, `loc_thong_tin.loc`, `ban_do.tim_theo_chu` (đo trên dữ liệu thật Cẩm Lý 23/11/2026, kể cả đổi kiểu: nhanh 10,5 / 6,1 / 6,8 / 3,6 / 3,3 lần); hàm theo từng ô (`check_rules`, `khoa_tim`, `gia_tri_widget`) và `sap_xep` qua module chậm hơn nên chưa nối.
 
 **Dựng cho máy Oracle** (Ubuntu 24.04 ARM64): module phải liên kết glibc của Python đang chạy nên không dùng musl. Job `module Python ARM64` của `rust.yml` dựng trên máy `ubuntu-24.04-arm`, chạy lại mọi ca bằng Python 3.12 rồi để file ở mục Artifacts. Từ Windows mã biên dịch được (`--target aarch64-unknown-linux-gnu`) nhưng thiếu bộ liên kết kèm thư viện glibc ARM64 nên chưa ra file.
 
@@ -106,7 +113,7 @@ Thêm một bước: viết module trong `crates/banin/src`, thêm dòng vào `B
 
 Sửa thẳng XML trong gói zip, không nạp cả bảng tính: quét các dòng, chỉ viết lại dòng có quy chủ / hồ sơ; phần khác của sheet và mọi phần khác của gói chép nguyên từng byte (sheet không đổi không phải nén lại). Nhờ vậy nhanh và không mất những thứ openpyxl bỏ khi ghi lại (chữ nhiều định dạng ở ô không sửa, giá trị công thức đã tính, phần mở rộng của Excel).
 
-Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các thứ vừa nêu còn lại; `docProps` không bị ghi lại; ô ngày ngoài giới hạn giữ số gốc thay vì thành `#VALUE!`. Chỗ nào không chắc trùng openpyxl thì báo lỗi, thoát mã 1, để `phan_loai_sheet._phu` lùi về Python: dòng phải sửa có ô gộp, mã / ô quy chủ là số có thể là ngày mà giá trị mới trùng, công thức dùng chung, hàng hay ô không đúng thứ tự, XML không phải UTF-8, tab quy chủ cũ có phần phụ, mã thửa rỗng.
+Khác bản Python đã biết, đều là giữ nhiều hơn file gốc: các thứ vừa nêu còn lại; `docProps` không bị ghi lại; ô ngày ngoài giới hạn giữ số gốc thay vì thành `#VALUE!`. Chỗ nào không chắc trùng openpyxl thì báo lỗi, thoát mã 1, để `phan_loai_sheet._phu` lùi về Python: dòng phải sửa có ô gộp, mã / ô quy chủ là số có thể là ngày mà giá trị mới trùng, công thức dùng chung, hàng hay ô không đúng thứ tự, XML không phải UTF-8, tab quy chủ cũ có phần phụ, mã thửa rỗng; gói mà openpyxl đọc theo cách khác (workbook / sharedStrings trong `[Content_Types].xml` khác quan hệ, styles không ở `xl/styles.xml`, file .xlsm / .xltx, phần tử lạ trong `<sheets>` hay `<cellXfs>`, `r:id` không thuộc không gian tên quan hệ, sheet trỏ phần không có, chỉ số phông / nền ngoài bảng); hai mã quy chủ trùng nhau sau chuẩn hóa, số nguyên vượt 64 bit trong quy chủ. Còn hai chỗ khác: `<col>` hỏng (max < min) giữ nguyên, openpyxl sửa lại khi ghi; file không có `<calcPr>` hay có `fullCalcOnLoad="0"` vẫn được đặt tính lại khi mở (giá trị công thức cũ còn trong file, openpyxl thì bỏ hết giá trị đó).
 
 ## Cửa máy chủ: `crates/may_chu`
 
@@ -118,18 +125,19 @@ Cấu hình lấy từ các biến `TRUNG_TAM_*` như bản Python (biến môi 
 
 | Biến | Nghĩa |
 |---|---|
-| `BANIN_CUA_TUYEN` | File công tắc từng tuyến, đọc lại trong một giây sau khi sửa, không khởi động lại. Mỗi dòng `[python \| so \| rust] <tuyến>`, ví dụ `GET /api/v1/toi` (tuyến này về Python), `so *` (Python trả lời, Rust chạy kèm rồi ghi chỗ lệch), `rust GET /api/v1/dia-ban/{id}/viec`, `rust PATCH /api/v1/thon/{id}`; `*` là mọi tuyến đọc (GET), `ghi *` là mọi tuyến ghi, dòng đích danh thắng. Tuyến đọc: không đặt file thì Rust chạy. **Tuyến ghi mặc định về Python**, chỉ Rust làm khi có dòng `rust <tuyến>` / `rust ghi *`; chế độ `so` của tuyến ghi là Python (một lệnh ghi không chạy hai lần). Đặt mà không đọc được file: **mọi tuyến về Python** |
+| `BANIN_CUA_TUYEN` | File công tắc từng tuyến (UTF-8, có BOM cũng được), đọc lại trong một giây sau khi sửa, không khởi động lại. Mỗi dòng `[python \| so \| rust] <tuyến>`, ví dụ `GET /api/v1/toi` (tuyến này về Python), `so *` (Python trả lời, Rust chạy kèm rồi ghi chỗ lệch; trả lời quá 16 MB thì chuyển nguyên, không so), `rust GET /api/v1/dia-ban/{id}/viec`, `rust PATCH /api/v1/thon/{id}`; `*` là mọi tuyến đọc (GET), `ghi *` là mọi tuyến ghi, dòng đích danh thắng. Tuyến đọc: không đặt file thì Rust chạy. **Tuyến ghi mặc định về Python**, chỉ Rust làm khi có dòng `rust <tuyến>` / `rust ghi *`; chế độ `so` của tuyến ghi là Python (một lệnh ghi không chạy hai lần). Đặt mà không đọc được file: **mọi tuyến về Python** |
 | `BANIN_CUA_TAT` | Dòng công tắc cố định, phân cách dấu phẩy |
 | `BANIN_CUA_SO_KET_NOI` | Số kết nối PostgreSQL (mặc định 5) |
-| `BANIN_CUA_HAN_GIAY` | Chờ Python trả lời tối đa (mặc định 600 giây; luồng đã mở thì không giới hạn) |
+| `BANIN_CUA_HAN_GIAY` | Chờ Python trả lời tối đa, tính từ khúc thân yêu cầu cuối cùng nhận được — tải tệp lớn trên mạng chậm không bị cắt (mặc định 600 giây; luồng đã mở thì không giới hạn) |
 | `BANIN_CUA_MUI_GIO` | Múi giờ của phiên CSDL (mặc định: theo `log_timezone` của máy chủ CSDL) |
 
 **Cách làm**
 
-- Bảng tuyến đọc: `src/tuyen/mod.rs` (`BANG`). Chỉ GET, đường dẫn và tham số viết thường; mọi thứ khác — phương thức khác, `%` trong đường dẫn, số viết lạ, tham số lặp, lọc theo ngày giờ — chuyển sang Python, nên câu 422 luôn do Python viết. Tuyến gặp lỗi CSDL, dữ liệu dạng lạ hay quá 15 giây thì cũng chuyển sang Python (một dòng `nhường Python` trong nhật ký).
+- Bảng tuyến đọc: `src/tuyen/mod.rs` (`BANG`). Chỉ GET, đường dẫn và tham số viết thường; mọi thứ khác — phương thức khác, `%` trong đường dẫn, số viết lạ, tham số lặp, lọc theo ngày giờ — chuyển sang Python, nên câu 422 luôn do Python viết. Tuyến gặp lỗi CSDL, dữ liệu dạng lạ hay quá 15 giây thì cũng chuyển sang Python (một dòng `nhường Python` trong nhật ký). Mọi kết nối CSDL của cửa đặt `statement_timeout` = 15 giây (`HAN_TUYEN`): câu cửa đã bỏ không chạy tiếp trong PostgreSQL (tải gấp đôi, giữ khóa dòng trong lúc Python làm lại).
 - Tuyến ghi: `src/tuyen_ghi/` (`BANG`; dưới đây). Phương thức khác GET không có trong bảng thì chuyển Python.
-- Xác thực (`src/xac_thuc.rs`) như `trung_tam/xac_thuc.py`: cùng thứ tự kiểm, cùng câu lỗi, cùng hai lệnh ghi (lần dùng cuối của thiết bị, hạn phiên web) với cùng điều kiện; tuyến trả lỗi thì lệnh ghi bị hủy theo, như giao dịch của bản Python. Chỉ mở giao dịch khi có gì phải ghi.
-- Trả lời mang đủ header của các lớp Python (CORS, `nosniff`, `Referrer-Policy`, `X-BaNin-Ban-Web`) và thêm `x-banin-cua: rust` để biết bản nào trả lời. JSONB chép nguyên văn, không đọc rồi viết lại. Giờ in theo múi giờ của máy chủ CSDL như psycopg (sqlx ép phiên về UTC nên cửa đặt lại).
+- Xác thực (`src/xac_thuc.rs`) như `trung_tam/xac_thuc.py`: cùng thứ tự kiểm, cùng câu lỗi, cùng hai lệnh ghi (lần dùng cuối của thiết bị, hạn phiên web) với cùng điều kiện — dòng đang bị yêu cầu khác giữ thì bỏ qua (`FOR NO KEY UPDATE SKIP LOCKED`), không chờ; tuyến trả lỗi thì lệnh ghi bị hủy theo, như giao dịch của bản Python. Chỉ mở giao dịch khi có gì phải ghi.
+- Trả lời mang đủ header của các lớp Python (CORS, `nosniff`, `Referrer-Policy`, `X-BaNin-Ban-Web`) và thêm `x-banin-cua: rust` để biết bản nào trả lời. JSONB chép nguyên văn, không đọc rồi viết lại; FastAPI (`jsonable_encoder`) bỏ mọi khóa dict bắt đầu bằng `_sa`, nên JSONB / khóa tự dựng mang chữ đó thì nhường Python (`csdl::json`, `csdl::khoa_py`). Giờ in theo múi giờ của máy chủ CSDL như psycopg (sqlx ép phiên về UTC nên cửa đặt lại).
+- Bảng hằng của bản Python (tên việc, tên cột, câu) nằm ở `src/bang_py.rs`, sinh bằng `python -X utf8 rust/crates/may_chu/bang_py.py`; test báo khi bảng ở Python đổi. JSONB cần đọc theo quy tắc Python thì qua `src/json_py.rs` (giữ thứ tự khóa và chữ của số: `1` khác `1.0`).
 - Truy vấn dùng `sqlx::query` không macro: macro cần CSDL lúc biên dịch hoặc thư mục `.sqlx` phải dựng lại mỗi lần Alembic đổi bảng; ở đây kiểm bằng cách chạy thật hai bản rồi so.
 - Chuyển tiếp (`src/chuyen_tiep.rs`): thân và trả lời dạng luồng, không gom vào bộ nhớ; Host, `X-Forwarded-*` giữ nguyên khi kết nối đến từ chính máy (Caddy); cỡ thân như `bao_mat.py` (413 cùng câu); Python không trả lời thì 502 / 504 mã `may_chu_dang_ban`. Giới hạn tần suất đăng nhập vẫn ở Python.
 - `GET /api/v1/suc-khoe` cố ý để Python trả lời: `cap_nhat.sh` và tự kiểm dùng nó để biết cả đường còn chạy.
@@ -137,14 +145,13 @@ Cấu hình lấy từ các biến `TRUNG_TAM_*` như bản Python (biến môi 
 **Tuyến ghi** (`src/tuyen_ghi/`, 13 tuyến: quản trị người dùng / quyền / thiết bị, địa bàn, thôn, Cất địa bàn, đăng xuất, tạo mã ghép):
 
 - Một giao dịch mỗi yêu cầu như `trung_tam/csdl.py`: xác thực (`xac_thuc::vao_ghi`, hai lệnh ghi lần dùng cuối / hạn phiên nằm trong cùng giao dịch), đặt `banin.*` (người, email, thiết bị, nguồn `tay`, lượt UUID mới) như `lich_su.dat` để trigger điền `nhat_ky` / `lich_su`, việc của tuyến, `nhat_ky` cùng cột (trước / sau `None` là JSON null như cột JSONB của SQLAlchemy), sự kiện (`pg_advisory_xact_lock(731420001)` rồi thêm `su_kien`), lưu phản hồi cho `Idempotency-Key` — commit xong mới trả lời. Lỗi ở bước nào thì rollback hết.
-- Khóa lạc quan, `Idempotency-Key` (bảng `khoa_lap`, băm `"<phương thức> <đường>
-" + thân` như `dong_bo.doc_khoa_lap`, giữ chỗ bằng `INSERT … ON CONFLICT DO NOTHING`, giữ 48 giờ) dùng đúng câu SQL của bản Python, nên hai bản xen kẽ nhau vẫn đúng: lần đầu ở Python, gửi lại qua cửa (hay ngược lại) nhận phản hồi đã lưu; hai lần cùng lúc thì lần sau chờ ở ràng buộc duy nhất.
+- Khóa lạc quan, `Idempotency-Key` (bảng `khoa_lap`, băm `"<phương thức> <đường>\n" + thân` như `dong_bo.doc_khoa_lap`, giữ chỗ bằng `INSERT … ON CONFLICT DO NOTHING`, giữ 48 giờ) dùng đúng câu SQL của bản Python, nên hai bản xen kẽ nhau vẫn đúng: lần đầu ở Python, gửi lại qua cửa (hay ngược lại) nhận phản hồi đã lưu; hai lần cùng lúc thì lần sau chờ ở ràng buộc duy nhất.
 - Thứ tự kiểm như FastAPI: JSON hỏng (422 kèm vị trí ký tự / 400) có trước cả xác thực → nhường Python; xác thực, quyền admin → header `Idempotency-Key` → thân / tham số (422 gộp, dạng `loi.gan_bo_bat_loi`) → thân hàm tuyến. Đọc thân (`than.rs`) chỉ tự trả 422 chỗ chắc trùng pydantic (thiếu trường, chữ sai độ dài / mẫu, kiểu khác hẳn); số pydantic tự đổi kiểu (`"5"`, `5.0`, `true`), lỗi lồng trong danh sách, thiếu Content-Type JSON, chữ có NUL, thân quá 1 MB → nhường Python.
 - Nhường Python chỉ trước khi commit (đã rollback, Python làm lại từ đầu): lỗi CSDL, quá 15 giây, dữ liệu dạng lạ. Commit hỏng thì trả 500 `loi_chuong_trinh` kèm mã như Python, không chuyển (có thể đã ghi).
 - Ở lại Python: `POST /api/v1/dang-nhap/google`, `/dang-nhap/ma-ghep` (đếm lần đăng nhập mỗi IP trong tiến trình Python), `POST /ma-ghep` có `goc` (mã QR PNG), mọi tuyến ghi của trang Quản trị địa bàn trừ `POST /cat` (gọi quy tắc `ui/core`).
 
 **Kiểm:** `cargo test -p may_chu` (chuyển tiếp, ngắt hai chiều, SSE, 206, 413, tắt êm; không cần CSDL); `tests/may_chu_trung_tam/test_cua_rust.py` (so từng tuyến với Python trên CSDL thử, ghi CSDL khi xác thực, công tắc); `test_cua_rust_ghi.py` (tuyến ghi: cùng chuỗi yêu cầu chạy lần lượt qua Python rồi qua cửa từ cùng dữ liệu gieo, so trả lời và mọi dòng CSDL; Idempotency-Key xen kẽ, hai lần cùng lúc, chế độ `so`); cả bộ test đứng sau cửa — [docs/may-chu-trung-tam.md](../docs/may-chu-trung-tam.md) mục 7. So hai máy chủ đang chạy: `tests/may_chu_trung_tam/so_cua.py`. Đo tải: `cargo run --release -p may_chu --example do_tai`.
 
-**Thêm một tuyến:** viết hàm trong `src/tuyen/`, thêm dòng vào `BANG`, thêm đường dẫn vào `so_cua.cac_tuyen` (test báo thiếu nếu quên) và dữ liệu giả phủ mọi nhánh vào `test_cua_rust.py`. Tuyến ghi: hàm trong `src/tuyen_ghi/`, dòng `tuyen_ghi!` vào `BANG`, các bước vào `BUOC` của `test_cua_rust_ghi.py` (test báo tuyến chưa được bản Rust làm lần nào).
+**Thêm một tuyến:** viết hàm trong `src/tuyen/`, thêm dòng vào `BANG`, thêm đường dẫn vào `so_cua.cac_tuyen` (test báo thiếu nếu quên) và dữ liệu giả phủ mọi nhánh vào `test_cua_rust.py`. Sửa một tuyến Python đã chuyển thì sửa bản Rust trong cùng lần sửa rồi chạy `test_cua_rust.py` (cần nhị phân đã dựng); chưa kịp sửa thì bỏ dòng của nó khỏi `BANG`. Tuyến ghi: hàm trong `src/tuyen_ghi/`, dòng `tuyen_ghi!` vào `BANG`, các bước vào `BUOC` của `test_cua_rust_ghi.py` (test báo tuyến chưa được bản Rust làm lần nào).
 
 **TLS:** chưa crate nào cần (PostgreSQL và Python ở cùng máy), nên dựng chéo ARM64 musl không vướng mã C. Phần gọi Google (đăng nhập, Drive) sẽ cần rustls; `ring` và `aws-lc-rs` đều dựng mã C, Windows không có bộ dịch C cho ARM64 Linux → khi tới đó dựng nhị phân trên máy `ubuntu-24.04-arm` của CI (đã có job `python-arm64`), không dựng từ Windows nữa.

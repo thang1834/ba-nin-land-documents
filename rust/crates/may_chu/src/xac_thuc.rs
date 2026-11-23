@@ -127,28 +127,43 @@ pub async fn vao(app: &UngDung, dau: &Parts, cho_tho: bool, chi_doc: bool) -> Kq
     Ok((kn, d.ai))
 }
 
-/// Địa bàn có không (404) và người này được xem không (403) — phien.get(DiaBan) rồi xac_thuc.kiem_quyen(…, 'xem').
-pub async fn dia_ban_duoc_xem(kn: &mut PgConnection, ai: &Ai, dia_ban_id: i64) -> Kq<()> {
-    let r = sqlx::query(
-        "SELECT EXISTS (SELECT 1 FROM dia_ban WHERE id = $1) AS co,
-                EXISTS (SELECT 1 FROM quyen_dia_ban WHERE nguoi_dung_id = $2 AND dia_ban_id = $1) AS duoc",
-    )
-    .bind(dia_ban_id)
-    .bind(ai.nguoi_id)
-    .fetch_one(kn)
-    .await?;
-    if !r.try_get::<bool, _>("co")? {
-        return Err(khong_co("Không có địa bàn này."));
-    }
-    if ai.la_admin() || r.try_get("duoc")? {
-        Ok(())
-    } else {
-        Err(khong_duoc_xem())
-    }
+/// Địa bàn có không (404) và người này được xem không (403) — phien.get(DiaBan) rồi xac_thuc.kiem_quyen(…, 'xem'). → được sửa không.
+pub async fn dia_ban_duoc_xem(kn: &mut PgConnection, ai: &Ai, dia_ban_id: i64) -> Kq<bool> {
+    dia_ban(kn, ai, dia_ban_id, false).await
 }
 
-pub fn khong_duoc_xem() -> Loi {
-    cam("Bạn không có quyền xem ở địa bàn này.")
+/// Như [`dia_ban_duoc_xem`] với quyền sửa.
+pub async fn dia_ban_duoc_sua(kn: &mut PgConnection, ai: &Ai, dia_ban_id: i64) -> Kq<bool> {
+    dia_ban(kn, ai, dia_ban_id, true).await
+}
+
+async fn dia_ban(kn: &mut PgConnection, ai: &Ai, dia_ban_id: i64, can_sua: bool) -> Kq<bool> {
+    let co: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM dia_ban WHERE id = $1)")
+        .bind(dia_ban_id)
+        .fetch_one(&mut *kn)
+        .await?;
+    if !co {
+        return Err(khong_co("Không có địa bàn này."));
+    }
+    kiem_quyen(kn, ai, dia_ban_id, can_sua).await
+}
+
+/// xac_thuc.kiem_quyen: không được → 403. → được sửa không.
+pub async fn kiem_quyen(kn: &mut PgConnection, ai: &Ai, dia_ban_id: i64, can_sua: bool) -> Kq<bool> {
+    if ai.la_admin() {
+        return Ok(true);
+    }
+    let vai: Option<String> = sqlx::query_scalar("SELECT vai FROM quyen_dia_ban WHERE nguoi_dung_id = $1 AND dia_ban_id = $2")
+        .bind(ai.nguoi_id)
+        .bind(dia_ban_id)
+        .fetch_optional(kn)
+        .await?;
+    let sua = vai.as_deref() == Some("sua");
+    match vai {
+        _ if can_sua && !sua => Err(cam("Bạn không có quyền sửa ở địa bàn này.")),
+        None => Err(cam("Bạn không có quyền xem ở địa bàn này.")),
+        Some(_) => Ok(sua),
+    }
 }
 
 /// Giá trị header chữ ASCII; ký tự khác thì để Python đọc.

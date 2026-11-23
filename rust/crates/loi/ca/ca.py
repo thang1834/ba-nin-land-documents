@@ -3,11 +3,12 @@
 Cách dùng (từ gốc dự án):
     python -X utf8 rust/crates/loi/ca/sinh_ca.py            # ca biên + ca ngẫu nhiên → sinh.json (chạy lại khi sửa hàm Python đã chuyển)
     PYTHONPATH=rust/crates/loi/ca python -X utf8 -m pytest tests -q -p ca        # thu mọi lời gọi của bộ test → thu.json, rồi `sinh_ca.py loc`
+    BANIN_CA_THU=ui PYTHONPATH=… (như trên)                                      # chỉ thu hàm của ui/core (ca_ui.py) → thu_ui.json
     python -X utf8 rust/crates/loi/ca/ca.py so <file .pyd / .so>                 # chạy lại mọi ca bằng module Rust, không cần thư viện Python nào
 
 Chỉ dữ liệu giả: ca sinh viết trong file này, ca thu lấy từ bộ test (tests/ không dùng hồ sơ thật). Mỗi ca là [vào, ra]; "ra" là giá trị
 đã mã hóa, hoặc {"$loi": "ValueError", "cau": "…"}. Mã hóa: tuple {"$t"}, set {"$s"} (đã sắp), dict {"$d": [[khóa, giá trị]…]} (giữ thứ
-tự), ngày {"$ngay"}, số thực không hữu hạn {"$f"}; kiểu khác không lưu ca.
+tự), ngày {"$ngay"}, datetime {"$gio"}, số thực không hữu hạn {"$f"}; kiểu khác không lưu ca.
 """
 
 import importlib
@@ -17,11 +18,16 @@ import json
 import math
 import os
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 DAY = Path(__file__).resolve().parent
+if str(DAY) not in sys.path:
+    sys.path.insert(0, str(DAY))
+import ca_ui  # noqa: E402
+from ca_ui import HAM_UI  # noqa: E402
+
 GOC = DAY.parents[3]
 TOI_DA_MOI_HAM = 400                  # số ca thu từ pytest giữ cho mỗi hàm (chọn đều trong các ca khác nhau)
 TOI_DA_TONG = 300_000                 # số ký tự JSON giữ cho mỗi hàm (trang giấy tờ, dòng rà soát dài)
@@ -73,6 +79,7 @@ HAM = {
     'parse_don_pages': ('ocr.don_dkdd', 'parse_don_pages'), 'ma_tu_don': ('ocr.don_dkdd', 'ma_tu_don'),
     'build_rows_don': ('ocr.don_dkdd', 'build_rows_don'), 'build_rows': ('ocr.validate', 'build_rows'),
 }
+HAM.update(HAM_UI)
 DOC_TRANG = {'parse_gt_page', 'parse_gcn_pages', 'parse_don_pages'}          # nhận PageRead: ca ghi các trường khác mặc định
 TRANG = {'image': '', 'engine': '', 'status': '', 'error': '', 'text': '', 'mean_conf': 0.0, 'text_focus': ''}
 
@@ -86,6 +93,8 @@ def ma_hoa(v):
         return v
     if type(v) is float:
         return v if math.isfinite(v) else {'$f': repr(v)}
+    if type(v) is datetime:
+        return {'$gio': v.isoformat()}
     if type(v) is date:
         return {'$ngay': v.isoformat()}
     if type(v) is list:
@@ -104,7 +113,7 @@ def giai_ma(v):
         return [giai_ma(x) for x in v]
     if isinstance(v, dict):
         (k, x), = v.items()
-        return {'$f': float, '$ngay': date.fromisoformat, '$t': lambda x: tuple(giai_ma(y) for y in x),
+        return {'$f': float, '$ngay': date.fromisoformat, '$gio': datetime.fromisoformat, '$t': lambda x: tuple(giai_ma(y) for y in x),
                 '$s': lambda x: {giai_ma(y) for y in x}, '$d': lambda x: {giai_ma(a): giai_ma(b) for a, b in x}}[k](x)
     return v
 
@@ -151,6 +160,8 @@ def lay_ham(ten):
 # ---------------------------------------------------------------- hàm đọc cấu hình ngoài tham số: ca ghi đủ cấu hình đã dùng
 def _du_tham_so(ten, a, k):
     """Tham số như bản Rust nhận (cấu hình địa bàn truyền vào thay vì đọc biến toàn cục); None = kiểu gọi không lưu."""
+    if ten in HAM_UI:
+        return ca_ui.du_tham_so(ten, lay_ham(ten), a, k)
     if ten in ('chon_xa_cu', 'to_thua_bddc'):
         V = sys.modules['ocr.validate']
         ten_so = {'chon_xa_cu': ('dia_chi_goc', 'bang'), 'to_thua_bddc': ('t', 'u', 'dia_chi_goc', 'bang')}[ten]
@@ -199,6 +210,8 @@ def _du_tham_so(ten, a, k):
 def goi_goc(ten, vao):
     """Chạy bản Python với tham số đủ của một ca (đặt tạm cấu hình ngoài tham số cho các hàm đọc nó)."""
     f = lay_ham(ten)
+    if ten in HAM_UI:
+        return ca_ui.goi_goc(ten, f, vao)
     if ten in ('chon_xa_cu', 'to_thua_bddc'):
         V = sys.modules['ocr.validate']
         *a, don_vi = vao
@@ -239,12 +252,19 @@ def goi_goc(ten, vao):
     return f(*vao)
 
 
+def _loi(e):
+    """ValueError thành {"$loi", "cau"}; FormSai / LoiForm (lỗi gắn với ô nhập) thêm "truong"."""
+    if hasattr(e, 'truong'):
+        return {'$loi': 'LoiO', 'cau': str(e), 'truong': e.truong}
+    return {'$loi': type(e).__name__, 'cau': str(e)}
+
+
 def ket_qua(ham, *vao):
-    """Kết quả đã mã hóa của một lời gọi; ValueError thành {"$loi", "cau"}."""
+    """Kết quả đã mã hóa của một lời gọi."""
     try:
         return ma_hoa(ham(*vao))
     except ValueError as e:
-        return {'$loi': type(e).__name__, 'cau': str(e)}
+        return _loi(e)
 
 
 def ghi_ca(tep, theo_ham):
@@ -260,7 +280,7 @@ def ghi_ca(tep, theo_ham):
 # ---------------------------------------------------------------- chạy lại ca bằng module Rust
 def doc_ca():
     """(tên hàm, vào đã mã hóa, ra đã mã hóa) của mọi ca."""
-    for tep in ('sinh.json', 'thu.json'):
+    for tep in ('sinh.json', 'thu.json', 'sinh_ui.json', 'thu_ui.json'):
         for ten, ds in json.loads((DAY / tep).read_text(encoding='utf-8')).items():
             for vao, ra in ds:
                 yield ten, vao, ra
@@ -290,7 +310,7 @@ def so_moi_ca(m):
         except (TypeError, m.KhongChac):
             d[1] += 1
             continue
-        if kq != ra:
+        if kq != ra or ten in HAM_UI and json.dumps(kq) != json.dumps(ra):       # hàm ui/core: so cả kiểu (1 khác 1.0 khác true)
             d[2] += 1
             lech.append((ten, vao, ra, kq))
     return dem, lech[:10]
@@ -298,6 +318,7 @@ def so_moi_ca(m):
 
 # ---------------------------------------------------------------- thu từ pytest (-p ca)
 _THU, _GOI = {}, {}
+_THU_UI = os.environ.get('BANIN_CA_THU') == 'ui'
 
 
 def _vo(ten, f):
@@ -313,11 +334,12 @@ def _vo(ten, f):
             kq = f(*a, **k)
         except ValueError as e:
             if luu:
-                _THU.setdefault(ten, {}).setdefault(khoa, {'$loi': type(e).__name__, 'cau': str(e)})
+                _THU.setdefault(ten, {}).setdefault(khoa, _loi(e))
             raise
         if luu:
             try:
-                _THU.setdefault(ten, {}).setdefault(khoa, ma_hoa((kq, a[0]) if ten == 'ap_dung_nguon_goc' else kq))
+                ra = ca_ui.ket_qua(ten, f, a, k, kq) if ten in HAM_UI else (kq, a[0]) if ten == 'ap_dung_nguon_goc' else kq
+                _THU.setdefault(ten, {}).setdefault(khoa, ma_hoa(ra))
             except KhongLuu:
                 pass
         return kq
@@ -329,6 +351,8 @@ def pytest_collection_finish(session):
     _nap_duong()
     doi = {}
     for ten, (mod, ham) in HAM.items():
+        if (ten in HAM_UI) != _THU_UI:
+            continue
         f = getattr(_module(mod), ham)
         doi[id(f)] = (f, _vo(ten, f))
     for m in list(sys.modules.values()):                    # mọi nơi đã `from … import` hàm gốc
@@ -346,8 +370,9 @@ def pytest_unconfigure(config):
         ds = sorted(d.items())
         dai = sum(len(k) + len(json.dumps(v)) for k, v in ds)
         ra[ten] = [[json.loads(k), v] for k, v in ds[::max(1, math.ceil(len(ds) / TOI_DA_MOI_HAM), math.ceil(dai / TOI_DA_TONG))]]
-    ghi_ca('thu.json', ra)
-    print(f'Đã ghi {sum(map(len, ra.values()))} ca vào thu.json')
+    tep = 'thu_ui.json' if _THU_UI else 'thu.json'
+    ghi_ca(tep, ra)
+    print(f'Đã ghi {sum(map(len, ra.values()))} ca vào {tep}')
 
 
 if __name__ == '__main__':

@@ -7,7 +7,7 @@ import io
 import openpyxl
 import pytest
 
-from tests.may_chu_trung_tam.test_bao_cao_drive import CHU, GiaDrive
+from tests.may_chu_trung_tam.test_bao_cao_drive import CHU, GiaDrive, quen
 from tests.may_chu_trung_tam.test_theo_doi import _dong_so, _ghi_so
 from trung_tam import mo_hinh as M
 from trung_tam import muc_luc_drive as ML
@@ -124,11 +124,11 @@ def test_phan_thon_khop_tach_theo_thon_cua_buoc_1(phien, db):
 # ------------------------------------------------------------------------------------------------------------ Google Sheet
 @pytest.fixture
 def drive(app_thu):
-    SDS.quen()
+    quen(app_thu)
     gia = GiaDrive()
     app_thu.state.drive_kho = lambda: gia
     yield gia
-    SDS.quen()
+    quen(app_thu)
 
 
 def _bang(nd):
@@ -182,7 +182,7 @@ def test_sheet_tu_cap_nhat_khi_so_doi_chi_dia_ban_da_co_sheet(may_khach, vao, db
     r = may_khach.patch(f'/api/v1/so-theo-doi/{dong["id"]}', headers=sua, json={'phien_ban': dong['phien_ban'],
                                                                                'thay_doi': {T.DA_THU: T.DA_THU}})
     assert r.status_code == 200, r.text
-    SDS.quen()                                               # như máy chủ vừa khởi động lại: tìm lại Sheet theo thuộc tính
+    quen(app_thu)                                               # như máy chủ vừa khởi động lại: tìm lại Sheet theo thuộc tính
     assert SDS.chay_mot_luot(app_thu) == {db.id: id_s} and drive.so_tai_len == n + 1
     assert [x[1] for x in _bang(drive.tep[id_s]['du_lieu'])['Thôn A'][1:]] == ['47_5']
     # khai thêm tờ cho thôn: cũng là đổi
@@ -199,7 +199,7 @@ def test_sheet_tu_cap_nhat_khi_so_doi_chi_dia_ban_da_co_sheet(may_khach, vao, db
 
 
 @pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
-def test_chia_se_theo_gmail_va_quyen(may_khach, vao, db, drive):
+def test_chia_se_theo_gmail_va_quyen(may_khach, vao, db, drive, app_thu):
     u = f'/api/v1/dia-ban/{db.id}/so-theo-doi'
     sua = vao('sua@gmail.com', quyen={db.id: 'sua'})
     xem = vao('xem@gmail.com', quyen={db.id: 'xem'})
@@ -219,7 +219,7 @@ def test_chia_se_theo_gmail_va_quyen(may_khach, vao, db, drive):
     assert may_khach.delete(f'{u}/chia-se', headers=sua, params={'email': CHU}).status_code == 404       # chủ không bỏ được
     # Drive hỏng → 502 kèm câu, không lộ lỗi
     drive.hong = True
-    SDS.quen()
+    quen(app_thu)
     r = may_khach.post(f'{u}/google-sheet', headers=xem)
     assert r.status_code == 502 and 'Google Drive' in r.json()['loi']
 
