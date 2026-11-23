@@ -1,0 +1,19 @@
+[package]
+name = "don"
+description = "Đơn đăng ký đất đai và Thông báo kết quả: điền mẫu Word, dựng thông báo, gộp, HTML xem trước (bản Rust của scripts/don_word.py, scripts/thong_bao_kq.py và phần dựng file của ui/core/don_dang_ky.py)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+docx = { path = "../docx" }
+loi = { path = "../loi" }
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-properties.workspace = true
