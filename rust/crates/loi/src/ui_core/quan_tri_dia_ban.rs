@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use crate::chu::{chuan_tdp, loi_don_vi, nfc, ten_don_vi};
+use crate::chu::{chuan_hoa_ten, chuan_tdp, loi_don_vi, nfc, ten_don_vi};
 use crate::loi::{Kq, Loi, khong_chac};
 use crate::py;
 use crate::quy_doi::Bang;
@@ -72,7 +72,8 @@ fn khoa_to(t: &str) -> Kq<(bool, i64, String)> {
     }
 }
 
-/// `paths.sap_xep_to`
+/// `sorted(ds, key=_khoa_to)` (bang_to, to_thon_tu_bang). Khác `paths.sap_xep_to` (khóa hai phần) ở hai tờ cùng số khác chữ ('01', '1'):
+/// ở đây xếp theo chữ, paths giữ thứ tự vào — chỗ cần đúng paths (ô Tờ chọn) dùng bản nhường của máy chủ.
 pub fn sap_xep_to(ds: impl IntoIterator<Item = String>) -> Kq<Vec<String>> {
     let mut k = ds.into_iter().map(|t| khoa_to(&t)).collect::<Kq<Vec<_>>>()?;
     k.sort();
@@ -225,6 +226,24 @@ pub fn to_thon_tu_bang(dong: &[(String, Vec<String>)], ds_thon: &[String]) -> Kq
         }
     }
     Ok((ra, loi))
+}
+
+/// Tên gợi ý cho hộp thêm thôn trên máy chủ trung tâm (routers/quan_tri_dia_ban._goi_y — như `goi_y_thon`): đơn vị đã có hồ sơ quét,
+/// xếp theo tên (sorted), bỏ tên đã có trong ds_thon / trùng nhau (so chuan_tdp), tên trùng thư mục xã và tên không dùng được làm đơn vị.
+/// Đơn vị bắt đầu bằng '_' vẫn nhận (bản Python không bỏ như thư mục `_…` trên máy).
+pub fn goi_y<'a>(ma_dia_ban: &str, don_vi: impl IntoIterator<Item = &'a str>, ds_thon: &[String]) -> Vec<String> {
+    let xa = ma_dia_ban.rsplit('/').next().unwrap_or_default();
+    let mut da: HashSet<String> = ds_thon.iter().map(|t| chuan_tdp(t)).collect();
+    let mut ten: Vec<&str> = don_vi.into_iter().collect();
+    ten.sort_unstable();
+    let mut ra = Vec::new();
+    for t in ten {
+        let t = ten_don_vi(t);
+        if !t.is_empty() && loi_don_vi(&t).is_empty() && chuan_hoa_ten(&t) != xa && da.insert(chuan_tdp(&t)) {
+            ra.push(t);
+        }
+    }
+    ra
 }
 
 /// `cap_doi`: các cặp (thôn cũ, thôn mới) của "thon_doi".
@@ -484,6 +503,13 @@ mod test {
         assert_eq!(dong.iter().map(|d| d.to.as_str()).collect::<Vec<_>>(), ["3", "105", "x"]);
         assert_eq!(dong[1].tu, v(&["5"]));
         assert_eq!(dong[1].bo, v(&["Bộ 1"]));
+    }
+
+    #[test]
+    fn goi_y_xep_theo_ten_bo_da_co_va_ten_xa() {
+        let dv = ["Gamma", "_x", "Cẩm Lý", "alpha  ", "Alpha", "Con", " "];
+        assert_eq!(goi_y("bac_ninh/cam_ly", dv, &v(&["Beta"])), ["Alpha", "Gamma", "_x"]);
+        assert_eq!(goi_y("bac_ninh/cam_ly", dv, &v(&["ALPHA"])), ["Gamma", "_x"]);
     }
 
     #[test]

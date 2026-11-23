@@ -16,7 +16,7 @@ mod khoi_phuc;
 mod nguoi;
 mod nhieu_phan;
 mod quan_tri_ban_do;
-mod quan_tri_dia_ban;
+pub(crate) mod quan_tri_dia_ban;
 mod ra_soat;
 mod than;
 mod tiep_nhan;

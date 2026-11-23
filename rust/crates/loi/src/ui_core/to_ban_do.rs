@@ -65,9 +65,17 @@ pub fn chuan_gio(s: &str) -> Kq<String> {
             .all(u8::is_ascii_digit)
             .then(|| p.iter().fold(0, |x, c| x * 10 + u32::from(c - b'0')))
     };
+    // ngày có thật như datetime (năm từ 1, ngày theo tháng, 29/2 năm nhuận): '2026-02-30' bản Python lỗi → nhường
+    let toi_da = |y: u32, m: u32| match m {
+        4 | 6 | 9 | 11 => 30,
+        2 if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 => 29,
+        2 => 28,
+        _ => 31,
+    };
     let ngay = (|| {
         let (y, m, d) = (so(0, 4)?, so(5, 2)?, so(8, 2)?);
-        (b.get(4) == Some(&b'-') && b.get(7) == Some(&b'-') && (1..=12).contains(&m) && (1..=31).contains(&d)).then_some((y, m, d))
+        (b.get(4) == Some(&b'-') && b.get(7) == Some(&b'-') && y >= 1 && (1..=12).contains(&m) && (1..=toi_da(y, m)).contains(&d))
+            .then_some((y, m, d))
     })();
     let Some((y, m, d)) = ngay else {
         return khong_chac("giờ đọc dạng lạ");
@@ -193,6 +201,10 @@ mod test {
         assert_eq!(chuan_gio("2026-11-20T10:05").unwrap(), "2026-11-20T10:05:00.000000");
         assert!(chuan_gio("2026-11-20T10:05:00+07:00").is_err());
         assert!(chuan_gio("20/11/2026").is_err());
+        assert_eq!(chuan_gio("2024-02-29").unwrap(), "2024-02-29T00:00:00.000000");
+        for la in ["2026-02-29", "2026-02-30", "2026-04-31", "1900-02-29", "0000-01-01", "2026-11-20T24:00"] {
+            assert!(chuan_gio(la).is_err(), "{la}");
+        }
     }
 
     #[test]

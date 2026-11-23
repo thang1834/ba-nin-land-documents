@@ -321,15 +321,13 @@ def test_moi_tuyen_quan_tri_cua_bang_deu_duoc_lam():
 
 
 def test_hang_so_chep_tay_khop_python():
-    """config.DIA_CHI_2_CAP / BAN_DO_BO_MAU / _TEN_KHONG_DIA_BAN / _TEN_WINDOWS_CAM chép tay trong quan_tri_dia_ban.rs, quan_tri_ban_do.rs."""
-    import json
-
+    """config.BAN_DO_BO_MAU / _TEN_KHONG_DIA_BAN / _TEN_WINDOWS_CAM chép tay trong quan_tri_dia_ban.rs, quan_tri_ban_do.rs (DIA_CHI_2_CAP,
+    QUY_DOI_TO lấy ở bang_py.rs — test_cua_rust.test_bang_hang_khop_ban_python giữ khớp)."""
     from trung_tam import ban_do as BDT
     _, config, _ = BDT.loi()
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/quan_tri_dia_ban.rs').read_text('utf-8')
     bd = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/quan_tri_ban_do.rs').read_text('utf-8')
-    dc = dict(re.findall(r'\(\s*"([a-z_/]+)",\s*r#"(\{.*?\})"#,?\s*\)', rs, re.S))
-    assert {k: json.loads(v) for k, v in dc.items()} == config.DIA_CHI_2_CAP
+    assert 'const DIA_CHI_2_CAP' not in rs and 'bang_py::{DIA_CHI_2_CAP' in rs      # không còn bản chép tay
     assert re.findall(r'"(#[0-9a-f]{6})"', bd) == config.BAN_DO_BO_MAU
     assert set(re.search(r'TEN_KHONG_DIA_BAN: \[&str; \d\] = \[(.*?)\]', rs)[1].replace('"', '').split(', ')) == config._TEN_KHONG_DIA_BAN
     assert config._TEN_WINDOWS_CAM == {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
