@@ -75,8 +75,8 @@ pub fn router(app: Arc<UngDung>) -> Router {
 }
 
 async fn xu_ly(State(app): State<Arc<UngDung>>, yeu_cau: Request<Body>) -> Response<Body> {
-    if *yeu_cau.method() != Method::GET {
-        return tuyen_ghi::xu_ly(app, yeu_cau).await; // tuyến ghi đã chuyển; HEAD, OPTIONS (CORS), lệnh ghi khác → Python
+    if *yeu_cau.method() != Method::GET || tuyen_ghi::tim(&Method::GET, yeu_cau.uri().path()).is_some() {
+        return tuyen_ghi::xu_ly(app, yeu_cau).await; // tuyến ghi đã chuyển (cả GET có ghi); HEAD, OPTIONS (CORS), lệnh ghi khác → Python
     }
     let Some((i, so)) = tuyen::tim(yeu_cau.uri().path()) else {
         return chuyen_tiep::chuyen(&app, yeu_cau).await;
