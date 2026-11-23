@@ -41,6 +41,13 @@ def _bang_ra_soat(tmp_path):
 
 
 # ---------------------------------------------------------------- T4-105: cổng tại os.replace
+def _ban_python(monkeypatch, *ten):
+    """Test thay os.replace / openpyxl: chạy thân bản Python cả khi bật lõi Rust (BANIN_LOI_RUST=1 — bản Rust không qua hai hàm đó;
+    file tạm / bảng bị ghi giữa chừng của bản Rust thử ở tests/test_so_sach_rust.py)."""
+    for t in ten:
+        monkeypatch.setattr(review, t, getattr(getattr(review, t), '__wrapped__', getattr(review, t)))
+
+
 class _CongDoiTen:
     """Ép lịch tại os.replace(.tmp → <ten_dich>): luồng tới chỗ đổi tên báo Event rồi chờ cổng riêng của mình. A chạy tới chỗ đổi tên
     (đã lưu .tmp) → B bắt đầu và chạy tới chỗ đổi tên (đè .tmp của A) → A đổi tên xong → B đổi tên.
@@ -116,6 +123,7 @@ class TestC1aGhiRaSoat:
         hai tab bấm Lưu gần nhau: sửa của tab trước mất, tab sau FileNotFoundError. MONG ĐỢI: cả hai sửa đều còn, không traceback."""
         p = _bang_ra_soat(tmp_path)
         bk = tmp_path / 'bk'
+        _ban_python(monkeypatch, '_ghi_review')
         cong = _CongDoiTen(monkeypatch, p.name)
         loi = cong.chay(lambda: review.update_review(p, {'HS1#1': {'_ghi_chu': 'tab A'}}, backup_dir=bk),
                         lambda: review.update_review(p, {'HS2#1': {'_ghi_chu': 'tab B'}}, backup_dir=bk))
@@ -248,6 +256,7 @@ class TestC2aRaSoatOcr:
             open(ten, 'wb').write(b'PK\x03\x04 cut')
             raise OSError('mất điện giữa lúc lưu (giả)')
         monkeypatch.setattr(openpyxl.Workbook, 'save', ngat)
+        _ban_python(monkeypatch, 'write_review')
         with pytest.raises(OSError):
             review.write_review(p, [_dong_b4('HS2')], [], {'HS2': (1, 0)})
         assert p.read_bytes() == truoc and sorted(x.name for x in tmp_path.iterdir()) == ['ra_soat.xlsx']

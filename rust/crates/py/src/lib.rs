@@ -4,6 +4,7 @@
 mod bao_cao;
 mod don;
 mod gia;
+mod so_sach;
 mod ui_core;
 
 use std::borrow::Cow;
@@ -983,5 +984,6 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
         build_rows,
     );
     bao_cao::them(m)?;
+    so_sach::them(m)?;
     Ok(())
 }
