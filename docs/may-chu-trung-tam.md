@@ -1332,7 +1332,20 @@ So tuyến ghi (`tests/may_chu_trung_tam/test_cua_rust_ghi.py`): CSDL thử ch�
 
 - Nhớ đệm riêng của cửa (đầu `rust/crates/may_chu/src/tuyen/ban_do/du_lieu.rs`): tờ đã giải nén theo (id, sha256); các dòng Bước 1 đã đọc theo mốc phan_loai_thua; dữ liệu ghép theo (địa bàn, TDP) + mốc ba bảng như bản Python; thân từng tờ (lớp tất cả tờ, `…/to`) kèm dấu dữ liệu ghép của chính các thửa trong tờ — sửa quy chủ một thửa thì chỉ tờ chứa thửa đó đóng gói lại (bản Python bỏ cả lứa). Các tờ phải đóng gói tính song song tối đa 4 luồng.
 - App điện thoại (`…/dien-thoai/to`) không nhớ thân, chậm hơn Python một chút.
-- Tiến độ (`rust/crates/may_chu/src/tuyen/tien_do.rs`) không nhớ đệm như bản Python: mỗi lượt đọc lại 28.000 dòng Bước 1 + sổ theo dõi rồi tính; phần dựng khuôn của `ui/core/tien_do_hien.py` viết lại trong file đó.
+- Tiến độ (`rust/crates/may_chu/src/tuyen/tien_do.rs`) không nhớ đệm như bản Python: mỗi lượt đọc lại 28.000 dòng Bước 1 + sổ theo dõi rồi tính; phần dựng khuôn của `ui/core/tien_do_hien.py` viết lại trong file đó. Đọc CSDL xong thì trả kết nối về bể rồi mới tính: bể của cửa chỉ 5 kết nối, chờ quá 2 giây là nhường Python — giữ kết nối suốt phần tính thì 40 người mở trang cùng lúc có 13–15 lượt bị đẩy sang Python (mỗi lượt tới 10 giây).
+
+**Trang Tiến độ qua cửa** (23/11/2026, kiểm chéo PR #662, `tests/may_chu_trung_tam/do_tien_do.py`: xã giả Bước 1 28.000 thửa, sổ theo dõi 28.500 dòng, 12 phiên OCR / 3.450 hồ sơ, 17.250 dòng rà soát, 6.300 hồ sơ quét, 1.500 dòng bàn giao, 30 mốc; máy dev, mili giây; thân trùng từng byte):
+
+| Mục | Python | bản Rust |
+|---|---|---|
+| `…/tien-do` một người (lần đầu / trung vị 5 lần) | 1.476 / 665 | 411 / 325 |
+| `…/theo-thoi-gian` tuần / tháng (trung vị) | 566 / 554 | 350 / 321 |
+| `/tien-do/tong-quan` (trung vị) | 563 | 318 |
+| `…/tien-do` 20 người cùng lúc (cả đợt / lâu nhất) | 11.496 / 10.663 | 2.174 / 1.409 |
+| `…/tien-do` 40 người cùng lúc (cả đợt / lâu nhất) | 22.474 / 20.897 | 4.028 / 2.427 – 6.302 / 4.608, 0–5/40 lượt sang Python (trước khi trả kết nối sớm: 10.373 / 8.814, 13–15/40) |
+| `/tien-do/tong-quan` 40 người cùng lúc | 21.261 / 19.603 | 3.839 / 2.305 – 5.195 / 3.452, 0–2/40 lượt sang Python (trước: 15/40) |
+
+Bộ nhớ đỉnh của cửa khi 40 người cùng lúc ~450 MB (mỗi lượt giữ ~11 MB dữ liệu thô của xã cỡ thật trong lúc tính), Python ~430 MB. Lượt còn sang Python khi 40 người là chờ bể ngay trong phần đọc CSDL (~200 ms mỗi lượt × 8 lứa trên 5 kết nối) — đông hơn thế thì tăng `BANIN_CUA_SO_KET_NOI`.
 
 **Bật trên máy Oracle (sau này)** — làm ngoài giờ, mỗi bước quay lại được:
 

@@ -105,11 +105,13 @@ fn dong_bo<T>(f: impl FnOnce() -> T) -> T {
     tokio::task::block_in_place(f)
 }
 
-async fn xong(kn: KetNoi, than: Vec<u8>) -> Kq<Vec<u8>> {
+/// Trả kết nối về bể khi đã đọc xong, TRƯỚC phần tính: bể của cửa nhỏ (5 kết nối, chờ tối đa 2 giây rồi nhường Python) — giữ kết nối
+/// suốt phần tính (vài trăm ms mỗi xã cỡ thật) thì 20 người mở trang cùng lúc đã sát hạn chờ.
+async fn tra(kn: KetNoi) -> Kq<()> {
     if let KetNoi::GiaoDich(gd) = kn {
         gd.commit().await?;
     }
-    Ok(than)
+    Ok(())
 }
 
 /// Mốc giờ của CSDL đổi sang giờ Việt Nam không múi, đủ phần micro giây (`_vn` của bản Python).
@@ -1498,8 +1500,8 @@ pub async fn dia_ban(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         .fetch_one(&mut *kn)
         .await?;
     let t = doc(&mut kn, id).await?;
-    let than = dong_bo(|| json::in_ra(&than_dia_ban(&tinh(&t)?, &t.ma, su_kien_id)?))?;
-    xong(kn, than).await
+    tra(kn).await?;
+    dong_bo(|| json::in_ra(&than_dia_ban(&tinh(&t)?, &t.ma, su_kien_id)?))
 }
 
 /// GET /api/v1/dia-ban/{id}/tien-do/theo-thoi-gian?ky=
@@ -1527,11 +1529,11 @@ pub async fn theo_thoi_gian_tuyen(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         .fetch_one(&mut *kn)
         .await?;
     let den = doc_ngay_iso(&hom_nay).n()?.ok_or(Loi::Nhuong("ngày hôm nay lạ"))?;
-    let than = dong_bo(|| {
+    tra(kn).await?;
+    dong_bo(|| {
         let moc: Vec<(Ngay, V)> = moc.iter().map(|(n, x)| (*n, x.v())).collect();
         json::in_ra(&theo_thoi_gian(&tinh(&t)?, &ky, &moc, den)?)
-    })?;
-    xong(kn, than).await
+    })
 }
 
 /// GET /api/v1/tien-do/tong-quan: địa bàn người này được xem (quản trị viên: tất cả, trừ địa bàn đã cất), theo mã.
@@ -1549,17 +1551,21 @@ pub async fn tong_quan(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         .fetch_all(&mut *kn)
         .await?
     };
-    let mut dong = Vec::with_capacity(ids.len());
+    // đọc hết rồi trả kết nối, tính sau (xem `tra`): bộ nhớ giữ dữ liệu thô của mọi địa bàn được xem cùng lúc
+    let mut cac = Vec::with_capacity(ids.len());
     for id in ids {
-        let t = doc(&mut kn, id).await?;
+        cac.push(doc(&mut kn, id).await?);
+    }
+    tra(kn).await?;
+    let mut dong = Vec::with_capacity(cac.len());
+    for t in cac {
         dong.push(dong_bo(|| -> Kq<String> {
             let mut s = String::new();
             json::viet(&mut s, &dong_dia_ban(&tinh(&t)?)?)?;
             Ok(s)
         })?);
     }
-    let than = format!("{{\"dong\":[{}],\"loi\":[]}}", dong.join(",")).into_bytes();
-    xong(kn, than).await
+    Ok(format!("{{\"dong\":[{}],\"loi\":[]}}", dong.join(",")).into_bytes())
 }
 
 #[cfg(test)]
