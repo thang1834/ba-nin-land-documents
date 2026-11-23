@@ -402,6 +402,8 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
             .map_or_else(|| Ngung::Nhuong("phần tính không ra sổ".into()), loi_thoat));
     };
     let b = so_buoc_1(so)?;
+    // nhật ký quy chủ đọc trước khi ghi: dạng chưa chắc thì nhường lúc chưa ghi sổ / file đệm (kiểm chéo 23/11/2026)
+    let doc_qc = doc_quy_chu(c, &kq.nhat_ky)?;
     // từ đây không còn nhường trước khi ghi sổ: file đệm của file đã xử lý như bản Python ghi lúc đọc
     if let Some(d) = dem {
         d.ghi();
@@ -410,7 +412,7 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
         in_ra(&kq.ra.chu);
         return Err(Ngung::Loi(e));
     }
-    let quy_chu = ap_quy_chu(c, &file_ra, &kq.nhat_ky)?;
+    let quy_chu = ap_quy_chu(&file_ra, doc_qc)?;
     ket_thuc(&v, &mut kq, quy_chu);
     if let Some(t) = kq.thoat.take() {
         in_ra(&kq.ra.chu);
@@ -428,15 +430,35 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
     Ok(0)
 }
 
-/// `quy_chu.ap_dung(output_file, config.BAN_DO_NHAT_KY, tdp)` khi có nhật ký quy chủ.
-fn ap_quy_chu(c: &CauHinh, file_ra: &Path, nhat_ky: &J1) -> Kq<Option<Result<QuyChu, &'static str>>> {
-    use so_sach::quy_chu::{ap_file, doc_nhat_ky, moi_nhat};
+/// Phần đọc của `quy_chu.ap_dung` (nhật ký → giá trị mới nhất của TDP) khi có nhật ký quy chủ. Làm trước khi ghi sổ để `KhongChac` nhường
+/// bản Python lúc chưa ghi gì; lỗi như bản Python (nhật ký hỏng…) giữ lại, báo ở [`ap_quy_chu`] sau khi ghi sổ như script.
+struct DocQuyChu {
+    nk: PathBuf,
+    can: Result<Vec<(String, loi::gia::Tu)>, Loi>,
+}
+
+fn doc_quy_chu(c: &CauHinh, nhat_ky: &J1) -> Kq<Option<DocQuyChu>> {
+    use so_sach::quy_chu::{doc_nhat_ky, moi_nhat};
     let Some(nk) = dia_ban(c).map(|d| d.ban_do_nhat_ky).filter(|p| p.exists()) else {
         return Ok(None);
     };
     let tdp = nhat_ky.lay("tdp").and_then(J1::chu).unwrap_or_default();
+    let can = match doc_nhat_ky(&nk).and_then(|d| moi_nhat(&d, Some(tdp))) {
+        Ok(v) => Ok(v),
+        Err(so_sach::Loi::KhongChac(l)) => return nhuong(format!("quy chủ: {l}")),
+        Err(so_sach::Loi::Py(e)) => Err(e),
+    };
+    Ok(Some(DocQuyChu { nk, can }))
+}
+
+/// `quy_chu.ap_dung(output_file, config.BAN_DO_NHAT_KY, tdp)` khi có nhật ký quy chủ (phần đọc: [`doc_quy_chu`]).
+fn ap_quy_chu(file_ra: &Path, doc: Option<DocQuyChu>) -> Kq<Option<Result<QuyChu, &'static str>>> {
+    use so_sach::quy_chu::ap_file;
+    let Some(DocQuyChu { nk, can }) = doc else {
+        return Ok(None);
+    };
     let ket = (|| -> so_sach::Kq<so_sach::quy_chu::KetQua> {
-        let can = moi_nhat(&doc_nhat_ky(&nk)?, Some(tdp))?;
+        let can = can.map_err(so_sach::Loi::Py)?;
         if can.is_empty() || !file_ra.exists() {
             return Ok(so_sach::quy_chu::KetQua {
                 o: 0,
@@ -460,6 +482,15 @@ fn ap_quy_chu(c: &CauHinh, file_ra: &Path, nhat_ky: &J1) -> Kq<Option<Result<Quy
     Ok(Some(q))
 }
 
+/// Bước 2 con chạy bản Rust? Có `BANIN_LENH_RUST` (scripts/lenh_rust.py — lớp bọc chỉ chạy khi biến này bật buoc-1) mà không bật buoc-2
+/// thì không: bật riêng Bước 1 thì Bước 2 vẫn là script Python như công tắc nói. Không đặt biến (gọi thẳng nhị phân, bộ so): bản Rust.
+fn b2_bat() -> bool {
+    match std::env::var("BANIN_LENH_RUST") {
+        Ok(v) if !v.trim().is_empty() => v.replace(',', " ").split_whitespace().any(|x| x == "buoc-2"),
+        _ => true,
+    }
+}
+
 /// `chay_buoc_2`: Bước 2 trên kết quả vừa ghi, tiến trình con cùng môi trường; nhị phân này nhường thì chạy script Python.
 fn chay_buoc_2(c: &CauHinh, file_ra: &Path) -> Kq<()> {
     in_ra(&format!("{}\n", buoc_1::phan_loai::DONG_BUOC_2));
@@ -474,8 +505,11 @@ fn chay_buoc_2(c: &CauHinh, file_ra: &Path) -> Kq<()> {
             .map_err(|e| Ngung::Loi(Loi::Khac("OSError", e.to_string())))?;
         Ok(tt.code().unwrap_or(-1))
     };
-    let ban_than = std::env::current_exe().map_err(|e| Ngung::Loi(Loi::Khac("OSError", e.to_string())))?;
-    let mut ma = chay(Command::new(ban_than).arg("buoc-2").args(&doi_so))?;
+    let mut ma = i32::from(MA_NHUONG);
+    if b2_bat() {
+        let ban_than = std::env::current_exe().map_err(|e| Ngung::Loi(Loi::Khac("OSError", e.to_string())))?;
+        ma = chay(Command::new(ban_than).arg("buoc-2").args(&doi_so))?;
+    }
     if ma == i32::from(MA_NHUONG) {
         let python = std::env::var_os("BANIN_PYTHON").map_or_else(|| PathBuf::from("python"), PathBuf::from);
         let script = c.goc_du_an.join("scripts").join("2_gcn_tracker.py");
