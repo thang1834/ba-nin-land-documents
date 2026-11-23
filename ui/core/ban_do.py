@@ -375,6 +375,7 @@ def khong_dau(s):
     return ' '.join(''.join(c for c in s if unicodedata.category(c) != 'Mn').replace('đ', 'd').split())
 
 
+@loi_rust.chon('tim_theo_chu')
 def tim_theo_chu(gd1, cap_nhat=None, chuoi='', toi_da=200):
     """Thửa Bước 1 (mọi TDP) có tên chủ chứa mọi từ của chuoi — không phân biệt dấu / hoa thường, một phần tên ("van tuan") được. Tên so
     gồm chủ xác minh (bảng cập nhật), Tên chủ, Thông tin chủ (gd1 chế độ máy đã phủ nhật ký quy chủ). → (tối đa toi_da dòng theo tờ, thửa,
