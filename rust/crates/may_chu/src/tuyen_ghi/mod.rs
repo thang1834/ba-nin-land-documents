@@ -16,7 +16,6 @@ mod than;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
-use std::time::Duration;
 
 use axum::body::{Body, Bytes};
 use http_body::{Body as _, Frame, SizeHint};
@@ -30,14 +29,12 @@ use sqlx::{PgConnection, Postgres, Row, Transaction};
 use crate::ban_web::bam_hex;
 use crate::loi_api::{Kq, Loi, api, cam, loai_csdl};
 use crate::xac_thuc::{self, Ai};
-use crate::{UngDung, chuyen_tiep, ghi, tra_loi, tuyen};
+use crate::{HAN_TUYEN, UngDung, chuyen_tiep, ghi, tra_loi, tuyen};
 
 pub use than::Than;
 
 /// Thân JSON tối đa bản Rust đọc; lớn hơn thì chuyển nguyên sang Python (trần của nó lớn hơn nhiều — bao_mat.TRAN_THAN).
 const TRAN_THAN: usize = 1024 * 1024;
-/// Phần trước commit chậm quá mức này thì bỏ (rollback), nhường Python.
-const HAN_TUYEN: Duration = Duration::from_secs(15);
 /// dong_bo.KHOA_SU_KIEN
 const KHOA_SU_KIEN: i64 = 731_420_001;
 const HEADER_KHOA_LAP: &str = "idempotency-key";
@@ -232,6 +229,7 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
         ghi!("{} nhường Python: {vi}", t.ten);
         return None;
     }
+    // phần trước commit quá HAN_TUYEN thì bỏ (rollback), nhường Python; câu SQL đang chạy cũng bị PostgreSQL hủy (statement_timeout)
     let ly_do = match tokio::time::timeout(HAN_TUYEN, truoc_commit(app, t, so, ma, dau, than)).await {
         Ok(Ok((gd, tl))) if tl.huy => {
             let _ = gd.rollback().await;
