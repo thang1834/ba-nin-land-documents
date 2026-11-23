@@ -258,6 +258,13 @@ def khung_dong(anh, luong=None):
     return out
 
 
+try:                                              # BANIN_OCR_RUST=1 / so: RapidOCR bản Rust (scripts/ocr_rust.py); tắt (mặc định) thì nguyên hàm
+    import ocr_rust as _ocr_rust
+    khung_dong = _ocr_rust.chon_khung_dong(khung_dong)
+except ImportError:
+    pass
+
+
 # ---------------------------------------------------------------- khớp giá trị ô với dòng chữ
 def gon(s):
     """Bỏ dấu (đ → d), chữ thường, gọn khoảng trắng — chữ RapidOCR mất dấu / sai dấu so được với giá trị có dấu."""

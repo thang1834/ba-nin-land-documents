@@ -1,0 +1,320 @@
+"""So bản Rust (module `banin_loi`: rust/crates/anh, rust/crates/ocr) với bản Python trên ẢNH THẬT của máy — cổng GĐ5 của
+docs/ke-hoach-rust.md: tỷ lệ đúng từng trường không thấp hơn Python, thời gian mỗi trang không chậm hơn.
+
+Ảnh thật chỉ đọc tại chỗ trong <data> (không chép ra đĩa, không ghi gì vào data), chỉ in số tổng hợp — không in tên file, mã, chữ, số CCCD.
+
+    BANIN_LOI_RUST_TEP=<banin_loi.dll> python -X utf8 rust/so_gd5.py <thư mục data> [--so-trang 40] [--luong 8] [--phan goc,the,qr,ocr,ma]
+
+Phần (đáp án lấy từ đâu):
+  goc  goc_tu_do trên trang GT / GCN thật (nhúng trong PDF hồ sơ quét): cùng kết luận, lệch góc; thẻ thật / trang GCN thật ghép lên nền
+       giả (có góc thật, rust/thu-nghiem/anh/sinh_anh.py): tỷ lệ đúng góc (≤ 15 px). Thời gian một luồng và --luong luồng song song.
+  the  thẻ đã cắt của Nhập đơn (đúng chiều) xoay 0 / 90 / 180 / 270: tỷ lệ đúng chiều (xoay_the); làm rõ (lam_ro_the) lệch điểm ảnh.
+  qr   ảnh mặt trước thẻ của Nhập đơn: số CCCD đọc từ QR đúng với số đã lưu trong đơn.
+  ocr  RapidOCR (khung_dong) trang GCN đầu + trang GT: dòng trùng, ký tự trùng (khoảng cách sửa), thời gian.
+  ma   đọc mã bìa (goi_y_ma.doc_ma như doc_bia_nen): mã đúng với mã trong tên file PDF, số mã "chắc", thời gian.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import random
+import re
+import sys
+import tempfile
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+os.environ.setdefault('GTDD_DATA_ROOT', tempfile.gettempdir())        # config của dự án: không đụng dữ liệu thật
+GOC = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(GOC / 'scripts'), str(GOC / 'rust' / 'thu-nghiem' / 'anh')]
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+
+import anh_rust as AR  # noqa: E402
+import loi_rust  # noqa: E402
+import ocr_rust as OR  # noqa: E402
+from may_chu import cat_giay as GIAY  # noqa: E402
+from may_chu import cccd as THE  # noqa: E402
+from may_chu import goi_y_ma  # noqa: E402
+from ocr import toa_do  # noqa: E402
+
+sys.stdout.reconfigure(encoding='utf-8')
+M = loi_rust.nap()
+if M is None or not hasattr(M, 'anh_goc_tu_do'):
+    sys.exit('cần BANIN_LOI_RUST_TEP trỏ tới banin_loi đã dựng (cargo build --release -p banin_loi_py)')
+PY_KHUNG = getattr(toa_do.khung_dong, '__wrapped__', toa_do.khung_dong)
+
+
+def giai(b):
+    return cv2.imdecode(np.frombuffer(b, np.uint8), cv2.IMREAD_COLOR)
+
+
+def pv(v, p):
+    return float(np.percentile(v, p)) if len(v) else float('nan')
+
+
+def do(f, ds, luong=1):
+    """(kết quả theo thứ tự, ms / ảnh tính bằng tổng thời gian chờ chia số ảnh)."""
+    t = time.perf_counter()
+    if luong <= 1:
+        kq = [f(x) for x in ds]
+    else:
+        with ThreadPoolExecutor(luong) as ex:
+            kq = list(ex.map(f, ds))
+    return kq, (time.perf_counter() - t) * 1000 / max(1, len(ds))
+
+
+# ---------------------------------------------------------------- ảnh thật
+def anh_pdf(p, trang=1):
+    """Ảnh JPEG nhúng trong `trang` trang đầu của PDF (bỏ ảnh nhỏ)."""
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as R
+    doc = pdfium.PdfDocument(str(p))
+    try:
+        for i in range(min(len(doc), trang)):
+            for ob in doc[i].get_objects(filter=[R.FPDF_PAGEOBJ_IMAGE], max_depth=2):
+                if 'DCTDecode' in ob.get_filters():
+                    b = bytes(ob.get_data(decode_simple=False))
+                    w, h = ob.get_px_size()
+                    if min(w, h) >= 300 and b[:2] == b'\xff\xd8':
+                        yield b
+    finally:
+        doc.close()
+
+
+MA_TEN = re.compile(r'^\s*([A-Z]{1,2})\s?(\d{6}|\d{8})(?!\d)')
+
+
+def bo_that(data, so_trang, hat=20261123):
+    """{'gcn': [(jpeg, mã)], 'gt': [jpeg], 'the': [(truoc, sau, cccd)]} — PDF bốc ngẫu nhiên, mỗi PDF một ảnh (trang đầu)."""
+    data = Path(data)
+    ra = {'gcn': [], 'gt': [], 'the': []}
+    da = set()
+    for j in sorted(data.glob('*/*/nhap_don/*/*/*.json')):
+        try:
+            cccd = json.loads(j.read_text(encoding='utf-8')).get('du_lieu', {}).get('cccd') or ''
+        except (OSError, ValueError):
+            continue
+        tr, sa = j.parent / 'truoc.jpg', j.parent / 'sau.jpg'
+        if tr.is_file():
+            ra['the'].append((tr.read_bytes(), sa.read_bytes() if sa.is_file() else None, re.sub(r'\D', '', cccd)))
+    pdf = sorted(data.glob('*/*/dau_vao/ho_so_quet/**/*.pdf'))
+    random.Random(hat).shuffle(pdf)
+    for p in pdf:
+        loai = 'gt' if re.search(r'[ _-]GT\b', p.stem) else 'gcn' if re.search(r'[ _-]GCN\b', p.stem) else None
+        if loai is None or len(ra[loai]) >= so_trang:
+            continue
+        m = MA_TEN.match(p.stem)
+        if loai == 'gcn' and not m:
+            continue
+        try:
+            b = next(anh_pdf(p), None)
+        except Exception:  # noqa: BLE001 — PDF lạ: bỏ
+            continue
+        if b is None or hashlib.sha256(b).digest() in da:
+            continue
+        da.add(hashlib.sha256(b).digest())
+        ra[loai].append((b, f'{m[1]} {m[2]}') if loai == 'gcn' else b)
+        if len(ra['gt']) >= so_trang and len(ra['gcn']) >= so_trang:
+            break
+    return ra
+
+
+# ---------------------------------------------------------------- góc
+def goc_py(jpeg, loai):
+    return GIAY.goc_tu_do(jpeg, loai)
+
+
+def goc_rs(jpeg, loai):
+    return AR.goc_tu_do(jpeg, loai, GIAY.goc_tu_do, m=M, che_do='1')
+
+
+def lech_goc(a, b, w, h):
+    return max(max(abs(p[0] - q[0]) * (w - 1), abs(p[1] - q[1]) * (h - 1)) for p, q in zip(a, b))
+
+
+def phan_goc(b, luong):
+    print('\n== Góc (goc_tu_do)')
+    print('| Bộ ảnh (số ảnh) | Cùng kết luận | Có góc Py / Rust | Lệch lớn nhất (px) | ms một luồng Py / Rust | ms', luong,
+          'luồng Py / Rust |')
+    for ten, loai, ds in (('trang GT thật', 'GT', b['gt']), ('trang GCN thật', 'GCN', [x for x, _ in b['gcn']])):
+        py, t1 = do(lambda j: goc_py(j, loai), ds)
+        rs, t2 = do(lambda j: goc_rs(j, loai), ds)
+        _, t3 = do(lambda j: goc_py(j, loai), ds, luong)
+        _, t4 = do(lambda j: goc_rs(j, loai), ds, luong)
+        cung = sum((p is None) == (r is None) for p, r in zip(py, rs))
+        lech = [lech_goc(p, r, *giai(j).shape[1::-1]) for j, p, r in zip(ds, py, rs) if p and r]
+        print(f'| {ten} ({len(ds)}) | {cung}/{len(ds)} | {sum(p is not None for p in py)} / {sum(r is not None for r in rs)} | '
+              f'{max(lech, default=0):.3g} | {t1:.0f} / {t2:.0f} | {t3:.0f} / {t4:.0f} |')
+    # ghép ảnh thật lên nền giả: có góc thật
+    import sinh_anh as GIA
+    from so_sanh import bo_ghep
+    the = [x[0] for x in b['the'] if giai(x[0]) is not None and sorted(giai(x[0]).shape[:2]) == [638, 1012]]
+    the += [x[1] for x in b['the'] if x[1] and giai(x[1]) is not None and sorted(giai(x[1]).shape[:2]) == [638, 1012]]
+    for ten, loai, bo in (('thẻ thật ghép nền giả', 'GT', list(bo_ghep(the[:80], 7))),
+                          ('GCN thật ghép nền giả', 'GCN', list(bo_ghep([x for x, _ in b['gcn']][:40], 8, True)))):
+        dung = Counter()
+        for a, that in bo:
+            j = cv2.imencode('.jpg', a, [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes()
+            h, w = a.shape[:2]
+            for ben, f in (('py', goc_py), ('rs', goc_rs)):
+                g = f(j, loai)
+                if g is None:
+                    continue
+                q = np.array(g) * [w - 1, h - 1]
+                if loai == 'GCN':                                  # bỏ phần nới NOI quanh tâm (cùng phép cho hai bên)
+                    t = q.mean(0)
+                    q = t + (q - t) / (1 + GIAY.NOI)
+                if max(min(np.hypot(*(q[i] - p)) for i in range(4)) for p in np.array(that)) <= 15:
+                    dung[ben] += 1
+        print(f'| {ten} ({len(bo)}) | đúng góc thật (≤ 15 px) Py / Rust: {dung["py"]} / {dung["rs"]} |')
+    del GIA
+
+
+# ---------------------------------------------------------------- chiều thẻ, làm rõ
+def phan_the(b, luong):
+    print('\n== Chiều thẻ (xoay_the), làm rõ (lam_ro_the)')
+    cac = []
+    for tr, sa, _ in b['the']:
+        for x in (tr, sa):
+            a = giai(x) if x else None
+            if a is not None and sorted(a.shape[:2]) == [638, 1012]:
+                cac.append(a if a.shape[1] == 1012 else cv2.rotate(a, cv2.ROTATE_90_CLOCKWISE))
+    ca = []
+    for i, a in enumerate(cac):                                    # thẻ đã cắt đúng chiều; xoay k → cần xoay ngược (360 − k) % 360
+        k = (0, 90, 180, 270)[i % 4]
+        t = a if k == 0 else cv2.rotate(a, {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}[k])
+        ca.append((t, (360 - k) % 360))
+    py, t1 = do(lambda c: THE.xoay_the(c[0]), ca)
+    AR.NHUONG.clear()
+    rs, t2 = do(lambda c: AR.xoay_the(c[0], THE.xoay_the, m=M, che_do='1'), ca)
+    tu_lam = 0
+    for c in ca:
+        try:
+            M.anh_xoay_the(*AR._bgr(c[0]))
+            tu_lam += 1
+        except M.KhongChac:
+            pass
+    dung_py = sum(p == c[1] for p, c in zip(py, ca))
+    dung_rs = sum(r == c[1] for r, c in zip(rs, ca))
+    print(f'| xoay_the ({len(ca)} ảnh thẻ, 4 chiều) | đúng Py {dung_py} / Rust {dung_rs} | trùng nhau {sum(p == r for p, r in zip(py, rs))} '
+          f'| Rust tự trả lời {tu_lam}, nhường Python {len(ca) - tu_lam} | ms Py / Rust (gồm nhường) {t1:.0f} / {t2:.0f} |')
+    the = [c for c in cac[:80]]
+    py, t1 = do(THE.lam_ro_the, the)
+    rs, t2 = do(lambda a: AR.lam_ro_the(a, THE.lam_ro_the, m=M, che_do='1'), the)
+    _, t3 = do(THE.lam_ro_the, the, luong)
+    _, t4 = do(lambda a: AR.lam_ro_the(a, THE.lam_ro_the, m=M, che_do='1'), the, luong)
+    lech = [np.abs(p.astype(int) - r.astype(int)) for p, r in zip(py, rs)]
+    print(f'| lam_ro_the ({len(the)}) | điểm lệch > 3: {sum(int((x > 3).sum()) for x in lech)} / {sum(x.size for x in lech)}, lớn nhất '
+          f'{max(int(x.max()) for x in lech)} | ảnh vượt ngưỡng so {sum(AR.so_anh(p, r) != "" for p, r in zip(py, rs))} '
+          f'| ms một luồng Py / Rust {t1:.0f} / {t2:.0f} | {luong} luồng {t3:.0f} / {t4:.0f} |')
+
+
+# ---------------------------------------------------------------- QR
+def phan_qr(b):
+    print('\n== Số CCCD từ QR (doc_qr) — đáp án: số CCCD lưu trong đơn')
+    ca = [(tr, c) for tr, _, c in b['the'] if len(c) == 12]
+
+    def rs_qr(j):
+        a = giai(j)
+        s = M.anh_doc_qr(*AR._bgr(a)) if a is not None else None
+        return THE.tach_qr(s) if s else None
+
+    py, t1 = do(lambda c: THE.doc_qr(c[0]), ca)
+    rs, t2 = do(lambda c: rs_qr(c[0]), ca)
+    so = lambda k: (k or {}).get('so') or (k or {}).get('cccd') or ''
+    print(f'| {len(ca)} ảnh mặt trước | đọc được Py {sum(bool(k) for k in py)} / Rust {sum(bool(k) for k in rs)} | đúng số CCCD Py '
+          f'{sum(so(k) == c for k, (_, c) in zip(py, ca))} / Rust {sum(so(k) == c for k, (_, c) in zip(rs, ca))} | cùng kết quả '
+          f'{sum(k == r for k, r in zip(py, rs))} | ms Py / Rust {t1:.0f} / {t2:.0f} |')
+
+
+# ---------------------------------------------------------------- OCR
+def lev(a, b):
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def rs_khung():
+    return OR.chon_khung_dong(PY_KHUNG, m=M, che_do='1')
+
+
+def phan_ocr(b, luong):
+    print(f'\n== RapidOCR khung_dong (CPU, {luong} luồng onnxruntime)')
+    ds = [x for x, _ in b['gcn']] + b['gt']
+    rk = rs_khung()
+    PY_KHUNG(ds[0], luong)
+    rk(ds[0])                                                      # làm nóng / nạp mô hình hai bên
+    py, t1 = do(lambda j: PY_KHUNG(j, luong), ds)
+    rs, t2 = do(rk, ds)
+    dong = sum(len(p) for p in py)
+    trung = sum(1 for p, r in zip(py, rs) for x, y in zip(p, r) if x == y)
+    chu = sum(len(x[0]) for p in py for x in p)
+    sai = sum(lev(' '.join(x[0] for x in p), ' '.join(x[0] for x in r)) for p, r in zip(py, rs))
+    print(f'| {len(ds)} trang ({len(b["gcn"])} GCN đầu, {len(b["gt"])} GT) | dòng Py / Rust {dong} / {sum(len(r) for r in rs)} | '
+          f'dòng trùng hệt {trung} ({100 * trung / max(1, dong):.2f} %) | ký tự trùng {100 * (1 - sai / max(1, chu)):.3f} % '
+          f'({sai} sửa / {chu}) | trang trùng hệt {sum(p == r for p, r in zip(py, rs))} | ms / trang Py / Rust {t1:.0f} / {t2:.0f} |')
+
+
+def phan_ma(b, luong):
+    print(f'\n== Đọc mã bìa (goi_y_ma.doc_ma, {luong} luồng onnxruntime) — đáp án: mã trong tên file PDF')
+    ca = b['gcn']
+    rk = rs_khung()
+    ben = {'py': lambda im, l=None: PY_KHUNG(im, luong), 'rs': lambda im, l=None: rk(im)}
+    kq, tg = {'py': [], 'rs': []}, Counter()
+    PY_KHUNG(ca[0][0], luong)
+    rk(ca[0][0])                                                   # làm nóng / nạp mô hình hai bên
+    for i, (j, _) in enumerate(ca):                              # xen kẽ từng trang (lượt chẵn Python trước): máy bận không lệch về một bên
+        for k in (('py', 'rs') if i % 2 == 0 else ('rs', 'py')):
+            toa_do.khung_dong = ben[k]
+            t = time.perf_counter()
+            kq[k].append(goi_y_ma.doc_ma(j, luong))
+            tg[k] += (time.perf_counter() - t) * 1000 / len(ca)
+    toa_do.khung_dong = PY_KHUNG
+    (py, t1), (rs, t2) = (kq['py'], tg['py']), (kq['rs'], tg['rs'])
+    gon = lambda s: re.sub(r'\s', '', s or '')
+    dung = lambda ds: sum(gon(k['ma']) == gon(c) for k, (_, c) in zip(ds, ca))
+    chac = lambda ds: sum(not k['can_kiem'] for k in ds)
+    chac_dung = lambda ds: sum(not k['can_kiem'] and gon(k['ma']) == gon(c) for k, (_, c) in zip(ds, ca))
+    print(f'| {len(ca)} trang GCN đầu | mã đúng Py {dung(py)} / Rust {dung(rs)} | chắc Py {chac(py)} / Rust {chac(rs)} (chắc mà sai: '
+          f'Py {chac(py) - chac_dung(py)} / Rust {chac(rs) - chac_dung(rs)}) | cùng mã, cùng cần kiểm '
+          f'{sum((p["ma"], p["can_kiem"]) == (r["ma"], r["can_kiem"]) for p, r in zip(py, rs))} | s / trang Py / Rust '
+          f'{t1 / 1000:.2f} / {t2 / 1000:.2f} |')
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    p.add_argument('data')
+    p.add_argument('--so-trang', type=int, default=40)
+    p.add_argument('--luong', type=int, default=8)
+    p.add_argument('--phan', default='goc,the,qr,ocr,ma')
+    p.add_argument('--gpu', action='store_true', help='RapidOCR theo toa_do.loai_gpu() (mặc định ép CPU cả hai bên)')
+    n = p.parse_args()
+    if not n.gpu:
+        toa_do.loai_gpu = lambda: ''
+    t = time.perf_counter()
+    b = bo_that(n.data, n.so_trang)
+    print(f'Ảnh thật: {len(b["gcn"])} trang GCN đầu, {len(b["gt"])} trang GT, {len(b["the"])} đơn có ảnh thẻ '
+          f'({time.perf_counter() - t:.0f} s đọc)')
+    phan = n.phan.split(',')
+    if 'goc' in phan:
+        phan_goc(b, n.luong)
+    if 'the' in phan:
+        phan_the(b, n.luong)
+    if 'qr' in phan:
+        phan_qr(b)
+    if 'ocr' in phan:
+        phan_ocr(b, n.luong)
+    if 'ma' in phan:
+        phan_ma(b, n.luong)
+
+
+if __name__ == '__main__':
+    main()
