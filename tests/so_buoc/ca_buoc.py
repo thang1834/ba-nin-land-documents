@@ -386,3 +386,5 @@ them('ngay_hai_co', f'{N}|--lich|--cai-lich')
 them('ngay_ra_soat_la', N, chuan_bi=xa(noi(hong('dot/loi_bang/Rà soát Đông Hải.xlsx'), lambda db: D.sua_bang(db / 'dot/ocr_binh_an/ra_soat.xlsx', {
     'BB 200007#2': {'*': None},
     'BB 200001#1': {'V': '998', 'W': '2'}, 'BB 200002#1': {'V': '888', 'W': '1'}, 'BB 200003#1': {'V': '101', 'W': '3'}, 'BB 200004#1': {'V': '101', 'W': '555'}}))))
+
+import ca_kiem_cheo_b12  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 1 / 2 (thêm vào CA khi nạp)

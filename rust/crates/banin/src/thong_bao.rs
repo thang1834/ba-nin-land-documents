@@ -12,7 +12,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
-use std::io::Write;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use cau_hinh::duong_dan::CuaDiaBan;
@@ -26,13 +26,10 @@ use loi::gia::{Tu, V};
 use loi::ngay::Ngay;
 use loi::{quy_tac, to};
 
+use crate::nhuong::{MA_NHUONG, ghi_ly_do};
 use crate::tham_so::{DIA_BAN, GiaTri, Kieu, Lenh, ThamSo, mot};
 use crate::tra_buoc_1;
 
-/// Mã thoát "nhường bản Python" (EX_TEMPFAIL; script Python không thoát mã này).
-pub const MA_NHUONG: u8 = 75;
-/// File (tùy chọn) nhận thêm một dòng `thong-bao\t<lý do>` mỗi lần nhường; lý do không mang giá trị ô.
-pub const BIEN_GHI: &str = "BANIN_LENH_NHUONG";
 /// thong_bao_kq.FILE_SO
 const FILE_SO: &str = "so_thong_bao.json";
 /// config.DIA_DANH_KY: địa danh khi chưa chọn địa bàn
@@ -326,16 +323,6 @@ pub fn xuat(c: &CauHinh, rows: &[Tu], bao_cao: &Path, ngay: Option<Ngay>, so_dau
     })
 }
 
-/// Ghi lý do nhường vào file của [`BIEN_GHI`] (nếu đặt); lỗi ghi thì bỏ qua.
-fn ghi_ly_do(ly_do: &str) {
-    let Some(f) = std::env::var_os(BIEN_GHI).filter(|t| !t.is_empty()) else {
-        return;
-    };
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(f) {
-        let _ = writeln!(f, "thong-bao\t{}", ly_do.replace(['\n', '\t'], " "));
-    }
-}
-
 fn chay_that(c: &mut CauHinh, ts: &GiaTri) -> KqN<u8> {
     if let Some(db) = ts.lay("--dia-ban").filter(|d| !d.is_empty()) {
         c.dat_dia_ban(Some(db))?;
@@ -372,7 +359,7 @@ pub fn chay(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
         Ok(m) => Ok(m),
         Err(Ngung::Loi(e)) => Err(e),
         Err(Ngung::Nhuong(l)) => {
-            ghi_ly_do(l);
+            ghi_ly_do("thong-bao", l);
             Ok(MA_NHUONG)
         }
     }
