@@ -506,6 +506,10 @@ Xem [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5, phần *Rà soát kế
 - Bảng rà soát tạo trước 05/11/2026 chưa có cột *AJ/AK/AL · Loại đất 3* và *AZ · Số CMND trên GCN*: lưu ở trang Rà soát OCR mà các ô đó có giá trị thì cột được thêm vào cuối bảng xlsx (`review.update_review`).
 - Ký hiệu đất cũ tự quy đổi, ô Z/AE tô vàng để người kiểm xem lại (mục 5, *Cột lấy từ đâu*); GCN mất không coi là chưa cấp (theo dõi ở Bước 2).
 
+### Bảng rà soát, nhật ký quy chủ bản Rust (23/11/2026, mặc định tắt)
+
+Đọc / ghi bảng rà soát xlsx (`review.read_review`, `cac_id_review`, `write_review`, `update_review`, `xoa_dong_review`, `noi_review`), tạo bảng đã lọc khi chia phiên (`chia_gop_ra_soat.loc_bang`), ghi nhật ký quy chủ và áp vào `PHAN_LOAI_DAT.xlsx` (`quy_chu.ghi_nhat_ky`, `ap_dung`) có bản Rust cùng kết quả từng ô, cùng câu lỗi (`rust/crates/so_sach`). Chỉ chạy khi đặt `BANIN_LOI_RUST=1` (và `BANIN_LOI_RUST_TEP` nếu module không cài sẵn) rồi khởi động lại `chay_giao_dien.bat`; `so`: chạy cả hai, bảng thật do bản Python ghi, bản Rust ghi bản chép rồi so từng ô, nhật ký chỉ có số chỗ lệch. Khóa ghi, kiểm "bảng đã đổi sau khi nạp", luồng ghi nền quy chủ vẫn ở bản Python. Đo 23/11/2026 trên dữ liệu thật của máy (bản chép): bảng rà soát lớn nhất (1.929 dòng): đọc 1,6 → 0,24 giây, lưu một dòng 3,3 → 0,26 giây, tạo bảng 8,9 → 0,2 giây, nối 20 dòng 4,0 → 0,3 giây, lọc nửa bảng khi chia phiên 45,7 → 0,26 giây; áp nhật ký vào `PHAN_LOAI_DAT.xlsx` (4,6 MB) 26,5 → 1,6 giây; ghi một dòng nhật ký 0,16 → 0,015 giây — [rust/README.md](../rust/README.md) mục *Sổ sách xlsx*.
+
 ---
 
 ## 7. Bước 5 — báo cáo Excel
