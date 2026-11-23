@@ -1,6 +1,7 @@
 //! Module Python `banin_loi`: mỗi hàm cùng kết quả, cùng kiểu trả với hàm Python tương ứng (danh sách ở rust/crates/loi/ca/ca.py).
 //! Gọi qua scripts/loi_rust.py: TypeError (kiểu tham số không nhận), KhongChac, UnicodeEncodeError (chuỗi có surrogate lẻ) → bản Python.
 
+mod bao_cao;
 mod gia;
 
 use std::borrow::Cow;
@@ -972,5 +973,6 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
         build_rows_don,
         build_rows,
     );
+    bao_cao::them(m)?;
     Ok(())
 }
