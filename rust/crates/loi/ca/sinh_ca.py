@@ -310,6 +310,9 @@ def ca_giay(them, rd):
         for d in (None, '', date(2009, 12, 9), date(2009, 12, 10), '10/12/2009', '2009-12-09', '2009', 1999):
             them('nguon_goc', ma, d, False)
             them('nguon_goc', ma, d, True)
+    # U+0345 (dấu rời, gấp hoa thường thành ι): không phải chữ với \b / \w của mẫu IGNORECASE (kiểm chéo 23/11/2026)
+    for t in ('ͅcancuoc072415076', 'Họ và tên: NGUYỄN VĂN A nam sinhͅ: 1962\nCCCDͅ 012345678901'):
+        them('parse_don_pages', [{'file': 'a.pdf', 'page': 1, 'status': 'ok', 'text': t}])
 
 
 def chay(ten, vao):
@@ -327,7 +330,7 @@ def sinh():
     tdp, phuong = C._module('ocr.dia_chi').bang_tra()                        # bảng tra đi theo mã nguồn (data/templates/reference)
     bang = {'tdp': sorted([k, [list(x) for x in v]] for k, v in tdp.items()), 'phuong': sorted([k, sorted(map(list, v))] for k, v in phuong.items())}
     (C.DAY / 'bang_dia_chi.json').write_text(json.dumps(bang, ensure_ascii=False, indent=0) + '\n', encoding='utf-8', newline='\n')
-    vao = {ten: {} for ten in C.HAM}
+    vao = {ten: {} for ten in C.HAM if ten not in C.HAM_UI}
 
     def them(ten, *a):
         v = C.ma_hoa(list(a))
@@ -346,13 +349,17 @@ def sinh():
 
 def loc():
     C._nap_duong()
-    cu = json.loads((C.DAY / 'thu.json').read_text(encoding='utf-8'))
+    loc_tep('thu.json')
+
+
+def loc_tep(tep):
+    cu = json.loads((C.DAY / tep).read_text(encoding='utf-8'))
     moi = {ten: [[v, kq] for v, kq in ds if (chay(ten, v) or [0, 0])[1] == kq] for ten, ds in cu.items()}
     for ten in cu:
         if len(cu[ten]) != len(moi[ten]):
             print(f'  {ten}: bỏ {len(cu[ten]) - len(moi[ten])} / {len(cu[ten])}')
-    C.ghi_ca('thu.json', moi)
-    print(f'thu.json: còn {sum(map(len, moi.values()))} ca')
+    C.ghi_ca(tep, moi)
+    print(f'{tep}: còn {sum(map(len, moi.values()))} ca')
 
 
 if __name__ == '__main__':

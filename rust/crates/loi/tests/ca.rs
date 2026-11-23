@@ -1,4 +1,4 @@
-//! Chạy mọi ca chuẩn trong `ca/sinh.json` và `ca/thu.json` (kết quả bản Python) qua bản Rust; cách mã hóa ca ở `ca/ca.py`.
+//! Chạy mọi ca chuẩn trong `ca/*.json` (kết quả bản Python) qua bản Rust; cách mã hóa ca ở `ca/ca.py`.
 
 #![allow(clippy::unwrap_used, clippy::panic)] // hàm phụ của test nằm ngoài #[test]
 
@@ -14,6 +14,7 @@ use loi::quy_doi::{Bang, Muc};
 use loi::thon::{Nhom, ThonCu};
 use loi::to::{Doan, KhoaSap};
 use loi::trang::{Trang, Tu as TuOcr};
+use loi::ui_core::cua;
 use loi::{Loi, chu, dia_chi, don, dong, gcn, hinh_hoc, ma, ngay, nhan, py, quy_doi, quy_tac, so, the, thon, to};
 use serde_json::{Value, json};
 
@@ -163,6 +164,10 @@ fn gia(v: &Value) -> V {
                 "$t" => V::Bo(x.as_array().unwrap().iter().map(gia).collect()),
                 "$ngay" => V::Ngay(ngay::ngay(x.as_str().unwrap()).unwrap()),
                 "$d" => V::Tu(tu(v)),
+                "$f" => V::Thuc(x.as_str().unwrap().parse().unwrap()),
+                // datetime và set: dict một khóa cùng dấu (loi::ui_core::gio)
+                "$gio" => V::Tu(Tu(vec![("$gio".into(), V::Chu(chuoi(x)))])),
+                "$s" => V::Tu(Tu(vec![("$s".into(), V::Ds(x.as_array().unwrap().iter().map(gia).collect()))])),
                 _ => panic!("chưa đọc {loai}"),
             }
         }
@@ -230,6 +235,11 @@ fn ra_gia(v: &V) -> Value {
 }
 
 fn ra_tu(d: &Tu) -> Value {
+    match d.0.as_slice() {
+        [(k, V::Chu(s))] if k == "$gio" => return json!({ "$gio": s }),
+        [(k, V::Ds(ds))] if k == "$s" => return json!({ "$s": ra_cac(ds) }),
+        _ => {}
+    }
     ra_dict(d.0.iter().map(|(k, x)| (k.to_string(), ra_gia(x))).collect())
 }
 
@@ -512,7 +522,13 @@ fn chay(ten: &str, v: &[Value], bt: &BangTra) -> Result<Value, Loi> {
             let (rows, ghi) = dong::build_rows(&chuoi(&v[0]), &cac_gia(&v[1]), &cac_gia(&v[2]), cert.as_ref(), &gia(&v[4]), &db)?;
             t(vec![ra_cac(&rows), json!(ghi)])
         }
-        _ => panic!("chưa nối hàm {ten}"),
+        _ => match cua::goi(ten, &v.iter().map(gia).collect::<Vec<V>>()) {
+            Some(kq) => match kq? {
+                Ok(x) => ra_gia(&x),
+                Err(e) => json!({"$loi": "LoiO", "cau": e.cau, "truong": e.truong}),
+            },
+            None => panic!("chưa nối hàm {ten}"),
+        },
     })
 }
 
@@ -521,6 +537,14 @@ fn bang_nhau(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => x == y || x.as_f64() == y.as_f64(),
         (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| bang_nhau(p, q)),
+        (Value::Object(x), Value::Object(y)) if x.contains_key("$s") && y.contains_key("$s") => {
+            let sap = |v: &Value| {
+                let mut ds: Vec<String> = v["$s"].as_array().unwrap().iter().map(Value::to_string).collect();
+                ds.sort();
+                ds
+            };
+            sap(a) == sap(b)
+        }
         (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, p)| y.get(k).is_some_and(|q| bang_nhau(p, q))),
         _ => a == b,
     }
@@ -531,7 +555,7 @@ fn moi_ca_trung_ban_python() {
     let bt = bang_tra();
     let mut dem: BTreeMap<String, [usize; 3]> = BTreeMap::new(); // ca, không chắc, lệch
     let mut mau = Vec::new();
-    for tep in ["sinh.json", "thu.json"] {
+    for tep in ["sinh.json", "thu.json", "sinh_ui.json", "thu_ui.json"] {
         for (ten, ds) in doc(tep).as_object().unwrap() {
             for ca in ds.as_array().unwrap() {
                 let (vao, ra) = (ca[0].as_array().unwrap(), &ca[1]);

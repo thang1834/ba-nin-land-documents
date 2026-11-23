@@ -61,7 +61,7 @@ impl CongTac {
             if lan_dau || dau != nho.dau {
                 nho.dau = dau;
                 nho.che_do = match std::fs::read_to_string(tep) {
-                    Ok(chu) => tinh(&format!("{}\n{chu}", self.co_dinh), &self.ten),
+                    Ok(chu) => tinh(&format!("{}\n{}", self.co_dinh, chu.trim_start_matches('\u{feff}')), &self.ten),
                     Err(e) => {
                         ghi!("công tắc: không đọc được file ({}) — mọi tuyến về Python", e.kind());
                         vec![CheDo::Python; self.ten.len()]
@@ -130,7 +130,7 @@ mod test {
         let xem = || (0..3).map(|i| c.che_do(i)).collect::<Vec<_>>();
         let cho = || std::thread::sleep(NHIP_XEM + Duration::from_millis(100));
         assert_eq!(xem(), [Python, Python, Python]);
-        std::fs::write(&tep, "so GET /a").unwrap();
+        std::fs::write(&tep, "\u{feff}so GET /a").unwrap();
         cho();
         assert_eq!(xem(), [So, Rust, Python]);
         std::fs::write(&tep, "rust *").unwrap();

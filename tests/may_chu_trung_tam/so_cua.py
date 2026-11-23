@@ -1,11 +1,11 @@
 """So cửa Rust (rust/crates/may_chu) với máy chủ Python: gọi cùng yêu cầu vào hai địa chỉ, so mã trả lời, header đáng kể và thân (JSON so
-đúng kiểu số / chuỗi / null, thứ tự khóa không tính trừ chỗ thứ tự là dữ liệu: `thon_cu`). Chỉ in tuyến và chỗ lệch, không in giá trị — dùng
-được với dữ liệu thật.
+đúng kiểu số / chuỗi / null và thứ tự khóa — trùng từng byte khi bỏ khoảng trắng và cách viết số của JSONB). Chỉ in tuyến và chỗ lệch, không
+in giá trị — dùng được với dữ liệu thật.
 
     python -X utf8 tests/may_chu_trung_tam/so_cua.py --python http://127.0.0.1:8601 --rust http://127.0.0.1:8600 --phien <file> [--lan 3]
 
-<file>: chuỗi phiên đăng nhập, một dòng. Tự lấy địa bàn / việc qua API rồi gọi mọi tuyến đã chuyển và các dạng tham số lạ. Thoát 1 khi có
-chỗ lệch. Test dùng: test_cua_rust.py."""
+<file>: chuỗi phiên đăng nhập, một dòng. Tự lấy địa bàn / việc / phiên / đơn… qua API rồi gọi mọi tuyến đã chuyển và các dạng tham số lạ.
+Thoát 1 khi có chỗ lệch. Test dùng: test_cua_rust.py."""
 
 import argparse
 import json
@@ -18,10 +18,34 @@ import httpx
 BO_HEADER = {'date', 'server', 'content-length', 'connection', 'keep-alive', 'transfer-encoding', 'x-banin-cua'}
 CUNG_HOST = {'Host': 'so-cua.test'}                  # Python ghi Host vào Location: hai bên phải nhận cùng một tên
 KHOA_CO_THU_TU = {'thon_cu'}
+LOAI_ID = ('phien_ocr', 'don', 'don_mo', 'tiep_nhan', 'theo_doi', 'nhat_ky')
+_BD = [f'?tim={t}' for t in ('g%E1%BB%91c', 'GOC+dau', '%25', '/', '_', '%20%20')]
+# biến thể tham số của tuyến theo địa bàn — gọi ở địa bàn đầu; mỗi tuyến thêm một lần không tham số ở mọi địa bàn
+THEO_DIA_BAN = {
+    'lich-su': ['?loai=theo_doi&ma=1_1', '?loai=theo_doi&ma=1_1&tab=THEO+D%C3%95I', '?loai=theo_doi&ma=1_1&tab=x&truoc_id=999999', '?loai=quy_chu&ma=1_1',
+                '?loai=don&ma=CHUACOGIAY_07519_1_1', '?loai=don&ma=x&don_id=1', '?loai=don&ma=', '?loai=khac&ma=1', '?ma=1', '?loai=don&ma=x&don_id=y'],
+    'da-lam': [], 'ban-giao': [], 'quan-tri-ban-do/bo': [], 'don-mo': [], 'don/chua-ky': [], 'tiep-nhan/bo-sung': [],
+    'so-theo-doi': [*_BD, '?gcn=%C4%90%C3%A3+n%E1%BB%99p', '?don=Ch%C6%B0a+n%E1%BB%99p&gcn=(t%E1%BA%A5t+c%E1%BA%A3)', '?gcn=x',
+                    '?gcn=%C4%90%C3%A3+n%E1%BB%99p&don=%C4%90%C3%A3+n%E1%BB%99p&hoac=1', '?gcn=%C4%90%C3%A3+n%E1%BB%99p&don=%C4%90%C3%A3+n%E1%BB%99p', '?canh_bao=true',
+                    '?gioi_han=2&bo_qua=1', '?gioi_han=0', '?gioi_han=501', '?bo_qua=-1', '?giam=true', '?sap=STT&giam=1', '?sap=Di%E1%BB%87n+t%C3%ADch',
+                    '?sap=Di%E1%BB%87n+t%C3%ADch&giam=true&gioi_han=3', '?sap=Ki%E1%BB%83m+tra', '?sap=Th%C3%B4ng+tin+ch%E1%BB%A7&giam=true', '?sap=khong-co',
+                    '?sap=S%E1%BB%91+t%E1%BB%9D+b%E1%BA%A3n+%C4%91%E1%BB%93&bo_qua=2&gioi_han=2&canh_bao=1', '?theo=thon', '?theo=thon_cu', '?theo=thon&thon=Zeta',
+                    '?theo=thon&thon=Alpha&sap=STT&giam=1', '?theo=thon_cu&thon=Zulu', '?theo=thon_cu&thon=Ch%C6%B0a+g%C3%A1n+th%C3%B4n+c%C5%A9', '?theo=thon&thon=khong',
+                    '?theo=thon&thon=Ch%C6%B0a+g%C3%A1n+th%C3%B4n&tab=H%E1%BB%92+S%C6%A0+OCR', '?thon=Zeta', '?theo=x', '?tab=x', '?tab=H%E1%BB%92+S%C6%A0+OCR',
+                    '?sap=' + 'x' * 201],
+    'tiep-nhan': ['?ngay=hom-nay', '?ngay=2026-11-03', '?ngay=2026-11-03&cua_toi=true', '?ngay=2026-11-03&nguoi=1', '?ngay=2026-11-03&nguoi=0', '?ngay=20261103', '?ngay=x',
+                  '?ngay=2026-02-30', '?ngay=', '?ngay=2026-11-03&nguoi=x', '?nguoi=-1'],
+    'tiep-nhan/tim': ['?tu=ab', '?tu=A+b+1', '?tu=%25', '?tu=_', '?tu=', '?tu=%20&nguoi=1', '?tu=' + 'x' * 61],
+    'don': ['?ngay=2026-11-03', '?ngay=', '?ngay=2026-11-03&nguoi=1', '?ngay=2026-11-03&nguoi=0', '?ngay=2026-W45-2', '?ngay=hom-nay', '?nguoi=x'],
+    'don/tim': ['?tu=chuaco', '?tu=%E1%BA%A4+b', '?tu=%25', '?tu=%5C', '?tu=', '?tu=chuaco&nguoi=0', '?tu=' + 'x' * 61],
+    'ho-so-quet': ['?don_vi=Zeta', '?don_vi=Zeta&loai=ddk', '?don_vi=khong&loai=x', '?loai=ddk'],
+    'tep': ['?tien_to=dau_vao/', '?tien_to=dau_vao/ban_do/a%25', '?tien_to=_'],
+}
 
 
-def cac_tuyen(dia_ban, viec):
-    """Đường dẫn + truy vấn của mọi tuyến đã chuyển, kèm dạng lạ mà cửa phải nhường Python."""
+def cac_tuyen(dia_ban, viec, ids=None):
+    """Đường dẫn + truy vấn của mọi tuyến đã chuyển, kèm dạng lạ mà cửa phải nhường Python. ids: {loại: [id]} của các bản ghi khác."""
+    ids = {k: [*(ids or {}).get(k, ()), 0, 999999999] for k in LOAI_ID}
     ds = ['/api/v1/web/ban', '/api/v1/web/cau-hinh', '/api/v1/toi', '/api/v1/quan-tri/nguoi-dung', '/api/v1/quan-tri/thiet-bi',
           '/api/v1/quan-tri/thiet-bi?nguoi_dung_id=1', '/api/v1/quan-tri/thiet-bi?nguoi_dung_id=', '/api/v1/quan-tri/thiet-bi?nguoi_dung_id=x',
           '/api/v1/dia-ban', '/api/v1/dia-ban?x=1&x=2',
@@ -39,6 +63,20 @@ def cac_tuyen(dia_ban, viec):
                f'/api/v1/dia-ban/{i}/viec?gioi_han=-3', f'/api/v1/dia-ban/{i}/viec?gioi_han=1&gioi_han=2', f'/api/v1/dia-ban/{i}/viec?gioi_han=abc']
     ds += [f'/api/v1/viec/{i}' for i in [*viec, 0, 999999999, 'nhan', '%31', '-1', '+1', '1.0', '99999999999999999999']]
     ds += cac_tuyen_ban_do(dia_ban)
+    for n, i in enumerate([*dia_ban, 0, 999999999]):
+        for duong, bien_the in THEO_DIA_BAN.items():
+            ds += [f'/api/v1/dia-ban/{i}/{duong}{b}' for b in ['', *(bien_the if n == 0 else bien_the[:1])]]
+    for i in ids['phien_ocr']:
+        ds += [f'/api/v1/phien-ocr/{i}/{x}' for x in (
+            'lich-su', 'lich-su?bang=ra_soat.xlsx', 'lich-su?ma_ho_so=m', 'lich-su?ma_dong=m%231&bang=ra_soat.xlsx', 'lich-su?truoc_id=999999999', 'lich-su?truoc_id=5',
+            'lich-su?truoc_id=x', 'o-da-sua', 'o-da-sua?bang=', 'o-da-sua?bang=ra_soat.xlsx', 'dong-da-xoa', 'dong-da-xoa?bang=ra_soat.xlsx', 'dong-da-xoa?bang=khac', 'bao-cao')]
+    ds += [f'/api/v1/don/{i}' for i in ids['don']] + [f'/api/v1/don-mo/{i}' for i in ids['don_mo']] + [f'/api/v1/so-theo-doi/{i}/ho-so' for i in ids['theo_doi']]
+    ds += [f'/api/v1/dia-ban/{i}/lich-su?loai=don&ma=x&don_id={d}' for i in dia_ban[:1] for d in ids['don']]
+    ds += [f'/api/v1/tiep-nhan/{i}{x}' for i in ids['tiep_nhan'] for x in ('', '/nguon-gt')] + [f'/api/v1/nhat-ky/{i}/chi-tiet' for i in ids['nhat_ky']]
+    ds += [f'/api/v1/viec/{i}/nhat-ky-truc-tiep{x}' for i in [*viec, 0] for x in ('', '?sau=1', '?sau=99', '?sau=-1')]
+    ds += ['/api/v1/quan-tri/may-tho', '/api/v1/may-tho/doi-ten', '/api/v1/quan-tri-dia-ban/tong-quan', '/api/v1/may-tho/cua-toi']
+    ds += [f'/api/v1/may-tho/cua-toi?{x}' for x in ('ten_may=may-a', 'ten_may=MAY-B&cung_may=true', 'ten_may=may-b', 'ten_may=may-c', 'ten_may=khong-co&cung_may=1', 'cung_may=x')]
+    ds += ['/api/v1/quan-tri-dia-ban/quy-doi-to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong')]
     ds += ['/api/v1/dia-ban/x/thon', '/api/v1/toi/', '/api/v1/khong-co', '/api/v1/suc-khoe']
     return ds
 
@@ -100,7 +138,23 @@ def so(tl_py, tl_rs):
         a, b = json.loads(tl_py.content), json.loads(tl_rs.content)
     except ValueError:
         return lech + (['thân'] if tl_py.content != tl_rs.content else [])
-    return lech + cho_lech(a, b)
+    lech += cho_lech(a, b)
+    # 426 và ket_qua rút gọn của việc: cùng nội dung, thứ tự khóa do mỗi bản tự xếp
+    if not lech and tl_py.status_code != 426 and 'gon=' not in str(tl_py.request.url) and json.dumps(a) != json.dumps(b):
+        lech.append('thứ tự khóa')
+    return lech
+
+
+def _lay_id(py, dia_ban, moi_loai=5):
+    """Vài id mỗi loại bản ghi, lấy qua API của bản Python."""
+    ids = {k: [] for k in LOAI_ID}
+    ids['nhat_ky'] = [x['id'] for x in py.get(f'/api/v1/nhat-ky?gioi_han={moi_loai}').json()] if dia_ban else []
+    for i in dia_ban:
+        for k, d, khoa in (('phien_ocr', 'phien-ocr', None), ('theo_doi', f'so-theo-doi?gioi_han={moi_loai}', 'dong'), ('tiep_nhan', 'tiep-nhan', 'ho_so'),
+                           ('don', 'don', 'ds')):
+            v = py.get(f'/api/v1/dia-ban/{i}/{d}').json()
+            ids[k] += [x['id'] for x in (v[khoa] if khoa else v)[:moi_loai]]
+    return ids
 
 
 def main(argv=None):
@@ -115,8 +169,9 @@ def main(argv=None):
     with httpx.Client(base_url=a.python, headers=dau, timeout=60) as py, httpx.Client(base_url=a.rust, headers=dau, timeout=60) as rs:
         db = [x['id'] for x in py.get('/api/v1/dia-ban').raise_for_status().json()]
         viec = [v['id'] for i in db for v in py.get(f'/api/v1/dia-ban/{i}/viec?gon=true&gioi_han=20').json()]
+        ids = _lay_id(py, db)
         for _ in range(a.lan):
-            for d in cac_tuyen(db, viec):
+            for d in cac_tuyen(db, viec, ids):
                 x, y = py.get(d), rs.get(d)
                 n += 1
                 cua += y.headers.get('x-banin-cua') == 'rust'

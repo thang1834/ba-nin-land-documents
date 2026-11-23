@@ -45,17 +45,6 @@ pub fn thuoc_tinh(e: &BytesStart<'_>, ten: &str) -> Kq<Option<String>> {
     Ok(None)
 }
 
-/// Giá trị thuộc tính theo tên không tiền tố (r:id, mc:…), bỏ khai báo xmlns.
-pub fn thuoc_tinh_cuoi(e: &BytesStart<'_>, ten: &str) -> Kq<Option<String>> {
-    for a in e.attributes().with_checks(false) {
-        let a = a?;
-        if a.key.local_name().as_ref() == ten && a.key.prefix().is_some_and(|p| p.as_ref() != "xmlns") {
-            return Ok(Some(giai(&a.value)?.into_owned()));
-        }
-    }
-    Ok(None)
-}
-
 /// Một phần tử nhỏ (ô, chuỗi chung) đọc thành cây; `chu` = chữ nằm thẳng trong phần tử.
 #[derive(Default)]
 pub struct Nut {

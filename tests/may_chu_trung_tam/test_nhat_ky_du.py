@@ -18,15 +18,15 @@ _DON_MO = 'đơn đang mở là bản tạm của trang Nhập đơn (bị dọn
 _XEM = 'chỉ tính / dựng từ dữ liệu gửi lên, không ghi gì vào CSDL'
 _KIEM = 'chỉ kiểm, trả kết quả cho trang — không ghi gì'
 _TEP = 'nội dung vào kho tệp theo sha256, chưa thuộc bản ghi nào — gắn vào đơn / hồ sơ mới có nhật ký'
-_TRIPOD = 'lệnh chụp giữa máy tính và điện thoại, chỉ ở bộ nhớ — ảnh về thành trang hồ sơ / đơn mới có nhật ký'
+_TRIPOD = 'lệnh chụp giữa máy tính và điện thoại (bảng tạm tripod) — ảnh về thành trang hồ sơ / đơn mới có nhật ký'
 _MAY = 'nhịp của máy làm việc (gia hạn, nhật ký đang chạy, thông tin máy), gọi mỗi vài giây'
 _VE = 'chỉ cấp vé tải — lượt tải bằng vé ghi nhật ký tai_zip'
 MIEN = {
     'POST /api/v1/quan-tri-dia-ban/kiem-ten': _KIEM,
     'POST /api/v1/quan-tri-dia-ban/thon/kiem': _KIEM,
     'POST /api/v1/quan-tri-dia-ban/quy-doi-to/thu': _KIEM,
-    'PUT /api/v1/dia-ban/{id_}/dang-lam': 'nhịp báo ai đang mở hồ sơ nào, chỉ ở bộ nhớ',
-    'DELETE /api/v1/dia-ban/{id_}/dang-lam': 'nhịp báo ai đang mở hồ sơ nào, chỉ ở bộ nhớ',
+    'PUT /api/v1/dia-ban/{id_}/dang-lam': 'nhịp báo ai đang mở hồ sơ nào (bảng tạm dang_lam, tự hết hạn)',
+    'DELETE /api/v1/dia-ban/{id_}/dang-lam': 'nhịp báo ai đang mở hồ sơ nào (bảng tạm dang_lam, tự hết hạn)',
     'POST /api/v1/phien-ocr/{id_}/chia-gop/{ma_chia}/ve-tai': _VE,
     'POST /api/v1/bao-cao/{id_}/ho-so/ve-tai': _VE,
     'PUT /api/v1/phien-ocr/{id_}/chia-gop/nap': 'bảng nạp tạm để so (tự xóa sau hạn) — bấm Ghi mới đổi bảng chính và có nhật ký gop',
