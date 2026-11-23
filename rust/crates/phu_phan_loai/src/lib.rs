@@ -7,16 +7,12 @@
 //! Chỗ nào không chắc làm trùng openpyxl (ô gộp ở dòng phải sửa, công thức dùng chung, XML lạ…) thì trả lỗi: `_phu` của
 //! `trung_tam/phan_loai_sheet.py` lùi về bản Python.
 
-mod goi;
 mod kieu;
-mod loi;
 mod phu;
 mod quy_chu;
 mod sheet;
-mod so_lam_viec;
 mod tab;
-mod xml;
 
-pub use loi::Loi;
 pub use phu::{KetQua, phu};
 pub use quy_chu::QuyChu;
+pub use xlsx::Loi;

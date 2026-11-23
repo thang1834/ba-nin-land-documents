@@ -1,5 +1,5 @@
-//! Cửa Rust trước máy chủ trung tâm (docs/ke-hoach-rust.md GĐ4): tuyến có trong [`tuyen::BANG`] và đang bật thì Rust trả lời, mọi yêu cầu khác
-//! chuyển tiếp nguyên vẹn sang Python. Bản Rust không chắc hay gặp lỗi thì cũng chuyển sang Python — cửa chỉ làm nhanh hơn, không làm sai.
+//! Cửa Rust trước máy chủ trung tâm (docs/ke-hoach-rust.md GĐ4): tuyến có trong [`tuyen::BANG`] (đọc) hay [`tuyen_ghi::BANG`] (ghi) và đang
+//! bật thì Rust trả lời, mọi yêu cầu khác chuyển tiếp nguyên vẹn sang Python. Bản Rust không chắc hay gặp lỗi thì cũng chuyển sang Python — cửa chỉ làm nhanh hơn, không làm sai.
 
 #[rustfmt::skip]
 pub mod bang_py;
@@ -14,6 +14,7 @@ pub mod may;
 pub mod so;
 pub mod tra_loi;
 pub mod tuyen;
+pub mod tuyen_ghi;
 pub mod xac_thuc;
 
 use std::net::IpAddr;
@@ -38,8 +39,8 @@ macro_rules! ghi {
     ($($x:tt)*) => { eprintln!("cửa: {}", format_args!($($x)*)) };
 }
 
-/// Tuyến Rust chậm quá mức này thì bỏ, nhường Python.
-const HAN_TUYEN: Duration = Duration::from_secs(15);
+/// Tuyến Rust chậm quá mức này thì bỏ, nhường Python. Cũng là statement_timeout của mọi kết nối CSDL của cửa (csdl.rs).
+pub const HAN_TUYEN: Duration = Duration::from_secs(15);
 
 pub struct UngDung {
     pub cau_hinh: CauHinh,
@@ -61,7 +62,7 @@ impl UngDung {
             cong_tac: cong_tac::CongTac::moi(
                 cau_hinh.tep_cong_tac.clone(),
                 cau_hinh.cong_tac.clone(),
-                BANG.iter().map(|t| t.ten).collect(),
+                BANG.iter().map(|t| t.ten).chain(tuyen_ghi::BANG.iter().map(|t| t.ten)).collect(),
             ),
             ban_web: ban_web::BanWeb::moi(cau_hinh.web_dist.clone()),
             cau_hinh,
@@ -75,7 +76,7 @@ pub fn router(app: Arc<UngDung>) -> Router {
 
 async fn xu_ly(State(app): State<Arc<UngDung>>, yeu_cau: Request<Body>) -> Response<Body> {
     if *yeu_cau.method() != Method::GET {
-        return chuyen_tiep::chuyen(&app, yeu_cau).await; // HEAD, OPTIONS (CORS), lệnh ghi
+        return tuyen_ghi::xu_ly(app, yeu_cau).await; // tuyến ghi đã chuyển; HEAD, OPTIONS (CORS), lệnh ghi khác → Python
     }
     let Some((i, so)) = tuyen::tim(yeu_cau.uri().path()) else {
         return chuyen_tiep::chuyen(&app, yeu_cau).await;
