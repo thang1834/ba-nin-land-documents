@@ -1,11 +1,12 @@
 //! `banin <lệnh> [tham số]`: các bước chạy bằng Rust, cùng tham số, nhật ký (UTF-8, từng dòng một) và mã thoát với script Python.
 //! Mã thoát: như script; tham số sai 2; lỗi giữa chừng 1 kèm câu ở stderr (dòng cuối "TênLỗi: câu" như traceback của Python);
-//! `thong-bao`: 75 (`thong_bao::MA_NHUONG`) khi bản Rust chưa chắc làm trùng, chưa in / ghi gì — `thong_bao_kq.xuat` làm bằng Python.
+//! 75 (`nhuong::MA_NHUONG`): đầu vào bản Rust chưa chắc làm trùng, chưa in / ghi gì — scripts/lenh_rust.py chạy script Python
+//! (`thong-bao`: `thong_bao_kq.xuat` tự làm bằng Python trong cùng tiến trình).
 
 use std::process::ExitCode;
 
 use banin::tham_so::{GiaTri, Lenh, Thoat};
-use banin::{buoc_0, thong_bao, tinh_trang};
+use banin::{buoc_0, buoc_1, buoc_2, thong_bao, tinh_trang};
 use cau_hinh::{CauHinh, Kq, Loi};
 
 /// Một lệnh con.
@@ -20,13 +21,27 @@ struct Muc {
 }
 
 /// Thêm bước mới: thêm dòng ở đây và ở scripts/lenh_rust.py (LENH).
-const BANG: [Muc; 3] = [
+const BANG: [Muc; 5] = [
     Muc {
         ten: "buoc-0",
         script: "0_kiem_tra.py",
         lenh: buoc_0::lenh,
         kiem: buoc_0::kiem_tham_so,
         chay: buoc_0::chay,
+    },
+    Muc {
+        ten: "buoc-1",
+        script: "1_process_land_data.py",
+        lenh: buoc_1::lenh,
+        kiem: buoc_1::kiem_tham_so,
+        chay: buoc_1::chay,
+    },
+    Muc {
+        ten: "buoc-2",
+        script: "2_gcn_tracker.py",
+        lenh: buoc_2::lenh,
+        kiem: |_| String::new(),
+        chay: buoc_2::chay,
     },
     Muc {
         ten: "tinh-trang",
