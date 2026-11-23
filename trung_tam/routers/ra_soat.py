@@ -164,8 +164,9 @@ def _thay_doi(phien, bg, po, vao):
     return goc, vals, ra_soat.tinh_thay_doi(goc, vals, vao.trang_thai, _nfc(vao.ghi_chu))
 
 
-def _ghi_thay_doi(phien, ai, bg, po, phien_ban_doc, thay_doi):
-    """Ghi thay đổi của một dòng đúng phiên bản app đã đọc (lệch → 409 kèm bản mới) + nhật ký trước / sau từng ô đổi → bản ghi mới."""
+def _ghi_thay_doi(phien, ai, bg, po, phien_ban_doc, thay_doi, vang_lai=()):
+    """Ghi thay đổi của một dòng đúng phiên bản app đã đọc (lệch → 409 kèm bản mới) + nhật ký trước / sau từng ô đổi → bản ghi mới.
+    vang_lai (khôi phục): cột trước lần sửa thuộc nhóm "bảng không có" — ô trống lại thì lại vắng, không thành ô người kiểm đã xóa."""
     if phien_ban_doc != bg.phien_ban:              # giá trị mới dựng từ bản đang có: bản app đọc phải đúng là bản đó
         raise LoiApi(409, DU_LIEU_DOI, 'Dòng này vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.',
                      hien_tai=RS.ra_dong(bg, RS.cung_ho_so(phien, bg)))
@@ -184,6 +185,8 @@ def _ghi_thay_doi(phien, ai, bg, po, phien_ban_doc, thay_doi):
             else:
                 gia_tri[k] = moi
     vang = [c for c in bg.may.get(RS.KHONG_COT, ()) if c not in gia_tri]
+    if set(vang_lai) - set(vang):
+        vang = [c for c, _ in RS.loi()[1].DATA_COLUMNS if c in vang or c in vang_lai and c not in gia_tri]
     if vang != list(bg.may.get(RS.KHONG_COT, ())):           # người kiểm điền ô của cột bảng không có: từ nay dòng này có cột đó
         cot['may'] = {**{k: v for k, v in bg.may.items() if k != RS.KHONG_COT}, **({RS.KHONG_COT: vang} if vang else {})}
     moi_bg = dong_bo.cap_nhat(phien, M.RaSoatDong, bg.id, phien_ban_doc, {**cot, 'gia_tri': gia_tri},

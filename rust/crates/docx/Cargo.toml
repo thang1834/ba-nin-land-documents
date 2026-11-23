@@ -1,0 +1,15 @@
+[package]
+name = "docx"
+description = "Sửa thẳng file Word: gói zip, cây XML, đoạn / run / bảng / ảnh — cùng kết quả với các hàm python-docx mà dự án dùng"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+loi = { path = "../loi" }
+quick-xml.workspace = true
+zip.workspace = true
