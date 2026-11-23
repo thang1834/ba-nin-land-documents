@@ -16,9 +16,10 @@ on:
       - '.github/workflows/rust.yml'
   workflow_dispatch:
 
-# PR: lượt mới hủy lượt cũ. main: không hủy — mỗi cây rust/ đã gộp phải có bộ của nó
+# PR: lượt mới hủy lượt cũ. main / chạy tay: mỗi lần chạy một nhóm riêng — cùng nhóm thì GitHub vẫn hủy lượt ĐANG CHỜ khi có lượt mới,
+# cây rust/ của lần gộp ở giữa sẽ không có bộ
 concurrency:
-  group: rust-${{ github.ref }}
+  group: rust-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -92,7 +93,8 @@ jobs:
           printf 'commit=%s\ncay_rust=%s\nchay=%s\n' "$GITHUB_SHA" "$CAY" "$GITHUB_RUN_ID" > "$D/NGUON"
           file "$D/banin" "$D/banin-may-chu" "$D/banin-phu-phan-loai" "$D/libbanin_loi.so"
           for f in banin banin-may-chu banin-phu-phan-loai; do
-            file "$D/$f" | grep -q 'ARM aarch64' && file "$D/$f" | grep -Eq 'static(-pie)? linked' || { echo "$f không phải musl tĩnh ARM64"; exit 1; }
+            t=$(file -b "$D/$f")      # "… ARM aarch64 … statically linked" (static-pie: "static-pie linked")
+            grep -q 'ARM aarch64' <<<"$t" && grep -Eq 'static(ally|-pie) linked' <<<"$t" || { echo "$f không phải musl tĩnh ARM64: $t"; exit 1; }
           done
           "$D/banin" --help >/dev/null
           BANIN_GOC="$GITHUB_WORKSPACE" "$D/banin" buoc-0 --help >/dev/null
