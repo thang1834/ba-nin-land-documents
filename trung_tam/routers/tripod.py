@@ -3,14 +3,15 @@ bật chế độ tripod, người ngồi máy tính bấm Chụp ở trang Ti�
 tính đã chọn, không ai chạm điện thoại cho từng ảnh.
 
 Mỗi (địa bàn, tài khoản) một điện thoại tripod: điện thoại và app máy tính đăng nhập CÙNG tài khoản (ghép bằng mã như đơn đang mở) — máy
-tính của người khác không ra lệnh cho điện thoại của mình. Trạng thái chỉ trong bộ nhớ tiến trình máy chủ (một tiến trình — banin-api.
-service), dùng nguyên lớp Tripod của scripts/may_chu/tripod.py: long-poll, một lệnh một lúc, đích của ảnh nằm trong lệnh.
+tính của người khác không ra lệnh cho điện thoại của mình. Trạng thái ở bảng tripod (trung_tam/tripod.py), quy tắc của lớp Tripod trong
+scripts/may_chu/tripod.py: long-poll, một lệnh một lúc, đích của ảnh nằm trong lệnh. Lượt chờ không giữ kết nối CSDL: mỗi KT.BUOC giây hỏi
+một câu ngắn ở nhóm SO_LUONG luồng riêng.
 
 Điện thoại (quyền sửa ở địa bàn):
 POST /api/v1/dia-ban/{id}/tripod/bat         {rong?, cao?, kieu?: anh | khung} → {ok, thay: tên máy tripod bị thay | ''}
 POST /api/v1/dia-ban/{id}/tripod/tat
 GET  /api/v1/dia-ban/{id}/tripod/lenh        long-poll ≤ 25 s → {lenh: {id, kieu: ho_so | don, nhan} | null}; điện thoại khác vừa bật → 409;
-                                             chưa có máy tripod (máy chủ vừa khởi động lại) → nhận điện thoại đang hỏi làm máy tripod
+                                             chưa có máy tripod (CSDL vừa dựng lại) → nhận điện thoại đang hỏi làm máy tripod
 POST /api/v1/tripod/lenh/{lenh_id}/anh        multipart anh (+ kieu: anh | khung) → {ok, nhan, anh_goc}; lệnh hết hạn → 409
 POST /api/v1/tripod/lenh/{lenh_id}/loi        {loi} — điện thoại không chụp được, báo ngay cho máy tính đang chờ
 Máy tính:
@@ -19,69 +20,53 @@ POST /api/v1/dia-ban/{id}/tripod/chup        {kieu: ho_so, ho_so_id, loai: GCN |
                                              → chờ ảnh về ≤ 30 s: {anh_goc, thiet_bi, trang + ho_so | don}; chưa có điện thoại tripod / đang
                                              chụp ảnh trước → 409; điện thoại không trả lời → 504; điện thoại / ảnh lỗi → 502."""
 
-import threading
+import asyncio
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from trung_tam import mo_hinh as M
 from trung_tam import tiep_nhan as TN
-from trung_tam.csdl import PHIEN
+from trung_tam import tripod as KT
+from trung_tam.csdl import PHIEN, nha
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.routers import don_mo as DM
 from trung_tam.routers.tiep_nhan import ANH_TOI_DA, _hen_doc_bia, _hen_gt, _json, _kho
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
-_KHOA = threading.Lock()
+TP = KT.TP
+NGHE_NGAT_GIAY = 1.0            # bao lâu kiểm điện thoại còn nối một lần
+SO_LUONG = 2
+_LUONG = ThreadPoolExecutor(SO_LUONG, thread_name_prefix='tripod')
 
 
-def _tp():
-    return TN.mod('tripod')
+async def _o_luong(nha_may, ham, *doi_so):
+    """Một câu ngắn trong giao dịch riêng, ở nhóm luồng của tripod."""
+    def lam():
+        with nha_may.begin() as phien:
+            return ham(phien, *doi_so)
+    return await asyncio.get_running_loop().run_in_executor(_LUONG, lam)
 
 
-def _cac(app):
-    """{(địa bàn, người dùng): Tripod} của tiến trình máy chủ."""
-    with _KHOA:
-        if not hasattr(app.state, 'tripod'):
-            app.state.tripod = {}
-        return app.state.tripod
-
-
-def _cua(app, dia_ban_id, nguoi_id, tao=True):
-    cac = _cac(app)
-    with _KHOA:
-        if (dia_ban_id, nguoi_id) not in cac and tao:
-            cac[(dia_ban_id, nguoi_id)] = _tp().Tripod()
-        return cac.get((dia_ban_id, nguoi_id))
-
-
-def _lenh(app, lenh_id, tb_id):
-    """(Tripod, lệnh) đang mở của điện thoại này — không còn → 409."""
-    TP = _tp()
-    for tp in list(_cac(app).values()):
-        l = tp.lenh
-        if l and l['id'] == lenh_id:
-            try:
-                return tp, tp.lenh_cua(lenh_id, tb_id)
-            except TP.HetHan as e:
-                raise LoiApi(409, 'het_han', str(e)) from None
-    raise LoiApi(409, 'het_han', TP.CAU_HET_HAN)
+def _lenh(phien, lenh_id, tb_id):
+    """Lệnh đang mở của điện thoại này — không còn → 409."""
+    try:
+        return KT.lenh_cua(phien, lenh_id, tb_id)
+    except TP.HetHan as e:
+        raise LoiApi(409, 'het_han', str(e)) from None
 
 
 def _dia_ban(phien, ai, id_):
     if phien.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     kiem_quyen(phien, ai, id_, 'sua')
-
-
-def _nha(phien):
-    """Trả kết nối CSDL về pool trước khi chờ lâu (long-poll / chờ ảnh) — mỗi lượt chờ không giữ một kết nối."""
-    phien.commit()
-    phien.close()
 
 
 # ------------------------------------------------------------------------------------------------------------ điện thoại
@@ -100,42 +85,51 @@ def _tb(ai):
 
 
 @router.post('/dia-ban/{id_}/tripod/bat')
-def bat(id_: int, vao: BatVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def bat(id_: int, vao: BatVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_)
-    return {'ok': True, 'thay': _cua(request.app, id_, ai.nguoi.id).bat(_tb(ai), vao.model_dump())}
+    return {'ok': True, 'thay': KT.bat(phien, id_, ai.nguoi.id, _tb(ai), vao.model_dump())}
 
 
 @router.post('/dia-ban/{id_}/tripod/tat')
-def tat(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def tat(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_)
-    tp = _cua(request.app, id_, ai.nguoi.id, tao=False)
-    if tp is not None:
-        tp.tat(ai.thiet_bi.id)
+    KT.tat(phien, id_, ai.nguoi.id, ai.thiet_bi.id)
     return {'ok': True}
+
+
+def _vao_cho(phien, ai, id_):
+    _dia_ban(phien, ai, id_)
+    # chưa có máy tripod nào của tài khoản này (CSDL vừa dựng lại): điện thoại vẫn đang chờ lệnh thì nhận lại làm máy tripod (cỡ ảnh không
+    # còn), không báo "điện thoại khác vừa bật" rồi đuổi ra (19/11/2026 thử trên S22). Máy tự Tắt thì vòng hỏi lệnh của nó đã dừng, không
+    # gọi lại tuyến này.
+    KT.vao_cho(phien, id_, ai.nguoi.id, _tb(ai))
+    nha(phien)
 
 
 @router.get('/dia-ban/{id_}/tripod/lenh')
 async def lenh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    TP = _tp()
-    _dia_ban(phien, ai, id_)
-    tb = ai.thiet_bi.id
-    _nha(phien)
-    tp = _cua(request.app, id_, ai.nguoi.id)
-    if tp.tb is None:
-        # chưa có máy tripod nào của tài khoản này: trạng thái chỉ nằm trong bộ nhớ, máy chủ vừa khởi động lại (đưa bản mới) là mất —
-        # điện thoại vẫn đang chờ lệnh thì nhận lại làm máy tripod (cỡ ảnh không còn), không báo "điện thoại khác vừa bật" rồi đuổi ra
-        # (19/11/2026 thử trên S22). Máy tự Tắt thì vòng hỏi lệnh của nó đã dừng, không gọi lại tuyến này.
-        tp.bat(_tb(ai))
-    if not tp.la(tb):
+    cua = (id_, ai.nguoi.id, ai.thiet_bi.id)
+    await run_in_threadpool(_vao_cho, phien, ai, id_)
+    nha_may = request.app.state.nha_may_phien
+    luc = time.monotonic()
+    han, nhip, nghe = luc + TP.CHO_LENH, luc + KT.NHIP_GIAY, luc + NGHE_NGAT_GIAY
+    while True:
+        la, l = await _o_luong(nha_may, KT.hoi, *cua)
+        luc = time.monotonic()
+        if not la or l or luc >= han:
+            break
+        if luc >= nhip:
+            await _o_luong(nha_may, KT.nhip, *cua)
+            nhip = luc + KT.NHIP_GIAY
+        if luc >= nghe:
+            if await request.is_disconnected():
+                break
+            nghe = luc + NGHE_NGAT_GIAY
+        await asyncio.sleep(KT.BUOC)
+    await _o_luong(nha_may, KT.nhip, *cua)
+    if not la:
         raise LoiApi(409, 'bi_thay', TP.CAU_BI_THAY)
-    tp.vao_cho()
-    try:
-        await TP.cho(lambda: tp.co_lenh(tb) or not tp.la(tb), TP.CHO_LENH, ngat=request.is_disconnected)
-    finally:
-        tp.ra_cho()
-    if not tp.la(tb):
-        raise LoiApi(409, 'bi_thay', TP.CAU_BI_THAY)
-    return {'lenh': tp.nhan_lenh(tb)}
+    return {'lenh': l}
 
 
 @router.post('/tripod/lenh/{lenh_id}/anh')
@@ -143,7 +137,8 @@ def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = F
         ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Ảnh của một lệnh chụp: ghi vào ĐÍCH ghi trong lệnh (hồ sơ + loại + trang cần thay, hoặc đơn đang mở + mặt thẻ) — không theo gì
     điện thoại gửi. Máy tính đang chờ được báo SAU khi ghi xong vào CSDL (BackgroundTasks), để nó tải lại thấy ngay trang mới."""
-    tp, l = _lenh(request.app, lenh_id, ai.thiet_bi.id)
+    l = _lenh(phien, lenh_id, ai.thiet_bi.id)
+    nha_may = request.app.state.nha_may_phien
     anh_mod = TN.loi()[2]
     try:
         kho = _kho(request)
@@ -165,9 +160,10 @@ def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = F
             kq['trang'], kq['rev'] = TN.ra_trang(t), h.phien_ban
             kq['ho_so'] = _json(phien, h, ai)
     except LoiApi as e:
-        tp.xong(lenh_id, loi=e.loi)
+        phien.rollback()
+        KT.xong(nha_may, lenh_id, loi=e.loi)
         raise
-    bg.add_task(tp.xong, lenh_id, kq)
+    bg.add_task(KT.xong, nha_may, lenh_id, kq)
     if l['kieu'] != 'don' and d['loai'] == 'GT':
         _hen_gt(request, bg, h, t)                 # dò thẻ / làm rõ / xoay sau khi máy tính đã được báo
     if l['kieu'] != 'don' and doi_bia:
@@ -178,9 +174,10 @@ def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = F
 
 
 @router.post('/tripod/lenh/{lenh_id}/loi')
-def bao_loi(lenh_id: str, vao: LoiVao, request: Request, ai: NguoiHienTai = DANG_NHAP):
-    tp, _ = _lenh(request.app, lenh_id, ai.thiet_bi.id)
-    tp.xong(lenh_id, loi='Điện thoại tripod không chụp được: ' + ((vao.loi or '').strip()[:200] or 'không rõ lý do'))
+def bao_loi(lenh_id: str, vao: LoiVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _lenh(phien, lenh_id, ai.thiet_bi.id)
+    nha(phien)
+    KT.xong(request.app.state.nha_may_phien, lenh_id, loi='Điện thoại tripod không chụp được: ' + ((vao.loi or '').strip()[:200] or 'không rõ lý do'))
     return {'ok': True}
 
 
@@ -194,15 +191,13 @@ class ChupVao(BaseModel):
 
 
 @router.get('/dia-ban/{id_}/tripod')
-def tom_tat(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def tom_tat(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_)
-    tp = _cua(request.app, id_, ai.nguoi.id, tao=False)
-    return tp.tom_tat() if tp is not None else {'san_sang': False, 'thiet_bi': None, 'anh': {}, 'dang_chup': False}
+    return KT.tom_tat(phien, id_, ai.nguoi.id)
 
 
-@router.post('/dia-ban/{id_}/tripod/chup')
-async def chup(id_: int, vao: ChupVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    TP = _tp()
+def _ra_lenh(phien, ai, id_, vao):
+    """Kiểm hồ sơ / đơn rồi ra lệnh chụp (đã commit) → id lệnh."""
     _dia_ban(phien, ai, id_)
     if vao.kieu == 'don':
         if vao.loai not in ('truoc', 'sau'):
@@ -236,19 +231,29 @@ async def chup(id_: int, vao: ChupVao, request: Request, ai: NguoiHienTai = DANG
         else:
             viec = f'{loai} trang {sum(1 for x in cac if x.loai == loai) + 1}'
         dich, nhan = {'ho_so_id': h.id, 'loai': loai, 'thay': vao.thay}, f'{h.ma or "Hồ sơ chưa có mã"} · {viec}'
-    nguoi_id = ai.nguoi.id
-    _nha(phien)
-    tp = _cua(request.app, id_, nguoi_id)
     try:
-        l = tp.ra_lenh(vao.kieu, dich, nhan)
+        lenh_id = KT.ra_lenh(phien, id_, ai.nguoi.id, vao.kieu, dich, nhan)
     except (TP.ChuaSanSang, TP.DangChup) as e:
         raise LoiApi(409, 'tripod_chua_san_sang' if isinstance(e, TP.ChuaSanSang) else 'dang_chup', str(e)) from None
-    try:
-        if not await TP.cho(lambda: l['xong'], TP.CHO_ANH):
-            raise LoiApi(504, 'khong_tra_loi', TP.CAU_KHONG_TRA_LOI)
-    finally:
-        tp.bo(l['id'])
-    if l['loi']:
-        raise LoiApi(502, 'loi_tripod', l['loi'])
-    return {**l['ket_qua'], 'thiet_bi': (tp.tb or {}).get('ten', '')}
+    nha(phien)
+    return lenh_id
 
+
+@router.post('/dia-ban/{id_}/tripod/chup')
+async def chup(id_: int, vao: ChupVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    nguoi_id, nha_may = ai.nguoi.id, request.app.state.nha_may_phien
+    lenh_id = await run_in_threadpool(_ra_lenh, phien, ai, id_, vao)
+    han = time.monotonic() + TP.CHO_ANH
+    try:
+        while True:
+            xong, ket_qua, loi, ten = await _o_luong(nha_may, KT.ket_qua, id_, nguoi_id, lenh_id)
+            if xong:
+                break
+            if time.monotonic() >= han:
+                raise LoiApi(504, 'khong_tra_loi', TP.CAU_KHONG_TRA_LOI)
+            await asyncio.sleep(KT.BUOC)
+    finally:
+        await _o_luong(nha_may, KT.bo, lenh_id)
+    if loi:
+        raise LoiApi(502, 'loi_tripod', loi)
+    return {**ket_qua, 'thiet_bi': ten}
