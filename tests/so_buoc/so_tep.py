@@ -156,6 +156,14 @@ def _o_gia_tri(o, k):
     return tuple(che_gio(x, k) if isinstance(x, str) else x for x in v)
 
 
+def _tinh_san(p):
+    """Số ô công thức còn giá trị tính sẵn (<f>…</f><v>số</v>) của cả file: openpyxl lưu thì bỏ hết, Excel / LibreOffice lưu thì có. Ô giữ
+    số cũ của file đã qua Excel làm LibreOffice (tính thử, người mở) hiện số cũ — openpyxl đọc công thức không thấy được."""
+    with zipfile.ZipFile(p) as z:
+        return sum(len(re.findall(rb'</f>\s*<v>[^<]', z.read(n)) + re.findall(rb'<f[^>]*/>\s*<v>[^<]', z.read(n)))
+                   for n in z.namelist() if n.startswith('xl/worksheets/') and n.endswith('.xml'))
+
+
 def so_xlsx(a, b, ka=None, kb=None, ten=''):
     """Hai file xlsx → [Lech]. Cùng phép so với trung_tam.so_xlsx (giá trị + kiểu giá trị, phông, nền, viền, canh, dạng số, khóa ô, ghi chú,
     liên kết, cột, dòng, gộp, danh sách chọn, định dạng có điều kiện, khung khóa, lọc…), thêm đầu / chân trang, ngắt trang, ảnh, tác giả
@@ -169,6 +177,8 @@ def so_xlsx(a, b, ka=None, kb=None, ten=''):
                     ('tên vùng của file', lambda w: sorted((n, v.attr_text) for n, v in w.defined_names.items()))):
         if f(wa) != f(wb):
             out.append(Lech(f'xlsx: {loai}', ten, f(wa), f(wb)))
+    if (ta := _tinh_san(a)) != (tb := _tinh_san(b)):
+        out.append(Lech('xlsx: ô công thức còn giá trị tính sẵn', ten, ta, tb))
     kieu_a, kieu_b = SX._cac_kieu(wa), SX._cac_kieu(wb)
     for sa, sb in zip(wa.worksheets, wb.worksheets):
         ta, tb = _them_sheet(sa, kieu_a), _them_sheet(sb, kieu_b)

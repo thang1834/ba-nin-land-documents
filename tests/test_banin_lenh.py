@@ -47,16 +47,19 @@ def test_chon_ban(monkeypatch, tmp_path, caplog):
     monkeypatch.delenv(lenh_rust.BIEN, raising=False)
     monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tep))
     assert lenh() == py and lenh_rust.lenh('x.py', [])[0] == sys.executable       # mặc định: Python
-    for bat in ('buoc-0', ' buoc-5, buoc-0', 'tinh-trang buoc-0'):
+    for bat in ('buoc-0', ' buoc-1, buoc-0', 'tinh-trang buoc-0'):
         monkeypatch.setenv(lenh_rust.BIEN, bat)
         assert lenh() == [str(tep), 'buoc-0', '--dot', 'a b']
-        assert lenh('scripts/5_export_ocr_report.py')[0] == 'py'                  # chưa có bản Rust
+        assert lenh('scripts/5_export_ocr_report.py')[0] == 'py'                  # buoc-5 chưa bật
     monkeypatch.setenv(lenh_rust.BIEN, 'buoc-1, buoc-0')                           # lệnh có thể nhường: qua lớp bọc
     b1 = Path('scripts/1_process_land_data.py')
     assert lenh_rust.lenh(b1, ['--moi', 'a b'], 'py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep), 'buoc-1',
                                                           str(b1), '--moi', 'a b']
     monkeypatch.setenv(lenh_rust.BIEN, 'buoc-5 buoc')
     assert lenh() == py
+    # buoc-5 cũng qua lớp bọc
+    assert lenh('scripts/5_export_ocr_report.py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep), 'buoc-5',
+                                                      str(Path('scripts/5_export_ocr_report.py')), '--dot', 'a b']
     monkeypatch.setenv(lenh_rust.BIEN, 'buoc-0')
     monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tmp_path / 'khong_co'))
     assert lenh() == py and 'chạy bản Python' in caplog.text

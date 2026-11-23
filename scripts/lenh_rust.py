@@ -10,8 +10,10 @@ Biến môi trường, đọc ở mỗi lần chạy:
 `banin thong-bao` rồi tự làm bằng Python khi lệnh thoát mã MA_NHUONG (bản Rust chưa chắc làm trùng, chưa in / ghi gì) hay lỗi.
 
 Lệnh Rust cùng tham số, cùng nhật ký từng dòng và mã thoát với script, nên nơi gọi không phải biết đang chạy bản nào.
-Lệnh trong NHUONG có thể gặp đầu vào bản Rust chưa chắc làm trùng: khi đó nó thoát mã MA_NHUONG trước khi in hay ghi gì, và lớp bọc
-(chạy file này: `python lenh_rust.py <nhị phân> <lệnh> <script> <tham số…>`) chạy script Python với cùng tham số.
+Lệnh trong NHUONG có thể gặp đầu vào bản Rust chưa chắc làm trùng: khi đó nó thoát mã MA_NHUONG mà không để lại gì (Bước 1, 2 nhường
+trước khi in / ghi; Bước 5, báo cáo ngày hoàn tác file đã ghi và gom chữ in ra tới cuối lượt), và lớp bọc (chạy file này:
+`python lenh_rust.py <nhị phân> <lệnh> <script> <tham số…>`) chạy script Python với cùng tham số. Dừng lớp bọc (hết giờ) không dừng
+tiến trình con đang chạy.
 """
 
 import logging
@@ -23,8 +25,8 @@ from pathlib import Path
 BIEN, BIEN_TEP = 'BANIN_LENH_RUST', 'BANIN_LENH_RUST_TEP'
 # script đã có bản Rust → lệnh con (rust/crates/banin/src/main.rs BANG); thong_bao_kq.py không chạy như script: xuat() gọi nhi_phan()
 LENH = {'0_kiem_tra.py': 'buoc-0', '1_process_land_data.py': 'buoc-1', '2_gcn_tracker.py': 'buoc-2', 'tinh_trang.py': 'tinh-trang',
-        'thong_bao_kq.py': 'thong-bao'}
-NHUONG = {'buoc-1', 'buoc-2'}           # lệnh có thể nhường bản Python (chạy qua lớp bọc)
+        '5_export_ocr_report.py': 'buoc-5', 'bao_cao_ngay.py': 'bao-cao-ngay', 'thong_bao_kq.py': 'thong-bao'}
+NHUONG = {'buoc-1', 'buoc-2', 'buoc-5', 'bao-cao-ngay'}   # lệnh có thể nhường bản Python (chạy qua lớp bọc)
 MA_NHUONG = 75                          # rust/crates/banin/src/nhuong.rs
 
 

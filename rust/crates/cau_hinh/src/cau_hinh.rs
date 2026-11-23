@@ -651,6 +651,9 @@ impl CauHinh {
     }
 }
 
+/// Biến thử: `1` = coi như máy chưa cài LibreOffice (bộ so tests/so_buoc chạy bản Python với `config.find_libreoffice → None`).
+pub const KHONG_LIBREOFFICE_ENV: &str = "BANIN_KHONG_LIBREOFFICE";
+
 /// `find_libreoffice`
 pub fn find_libreoffice() -> Option<PathBuf> {
     // bộ so tests/so_buoc: như máy không cài LibreOffice (bản Python: chay_py.py thay config.find_libreoffice)
