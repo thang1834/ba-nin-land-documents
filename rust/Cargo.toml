@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 # crates/py là cdylib nạp vào Python, crates/ocr nạp onnxruntime động (cần glibc): không dựng được cho musl tĩnh, nên `cargo build`
 # trần bỏ qua (dựng bằng -p banin_loi_py, -p ocr)
-default-members = ["crates/anh", "crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/buoc_2", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/loi", "crates/may_chu", "crates/phu_phan_loai", "crates/so_sach", "crates/xlsx"]
+default-members = ["crates/anh", "crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/buoc_2", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/llm_ocr", "crates/loi", "crates/may_chu", "crates/phu_phan_loai", "crates/so_sach", "crates/xlsx"]
 
 [workspace.package]
 version = "0.1.0"
@@ -38,6 +38,9 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "
 pyo3 = { version = "0.30", features = ["abi3-py312"] }
 quick-xml = "0.42"
 regex = "1"
+# HTTP thường (không TLS: rustls cần ring / aws-lc dựng mã C) cho crate `llm_ocr` — 9router nghe http://127.0.0.1; base_url https://
+# thì bên Python làm
+reqwest = { version = "0.13", default-features = false }
 # QR CCCD (bản Rust của zxing-cpp), thuần Rust; hàm dò có thể panic nên crate `anh` bọc catch_unwind
 rxing = { version = "0.9", default-features = false, features = ["qrcode", "decoders", "encoding_rs"] }
 serde = { version = "1", features = ["derive"] }
