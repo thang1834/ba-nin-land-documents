@@ -2604,6 +2604,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tho"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "cau_hinh",
+ "chrono",
+ "getrandom",
+ "keyring",
+ "llm_ocr",
+ "loi",
+ "regex",
+ "reqwest",
+ "sha2",
+ "tokio",
+ "zip",
+]
+
+[[package]]
 name = "tinystr"
 version = "0.8.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"

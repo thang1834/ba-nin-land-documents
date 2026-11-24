@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 # crates/py là cdylib nạp vào Python, crates/ocr nạp onnxruntime động (cần glibc): không dựng được cho musl tĩnh, nên `cargo build`
-# trần bỏ qua (dựng bằng -p banin_loi_py, -p ocr)
+# trần bỏ qua (dựng bằng -p banin_loi_py, -p ocr); crates/tho là máy thợ Windows (HTTPS qua schannel) — dựng bằng -p tho
 default-members = ["crates/anh", "crates/ban_do", "crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/buoc_2", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/llm_ocr", "crates/loi", "crates/may_chu", "crates/phu_phan_loai", "crates/so_sach", "crates/xlsx"]
 
 [workspace.package]
@@ -26,6 +26,8 @@ getrandom = "0.4"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body = "1"
 # ảnh: chỉ mở JPEG / PNG (crate `anh`); giải nén JPEG khác libjpeg-turbo nên cầu Python nhận điểm ảnh đã giải nén
+# Credential Manager của Windows (khóa thợ của crate `tho`), không bật kho của hệ khác
+keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # chỉ cần đường viền (cv2.findContours RETR_LIST) cho hậu xử lý phát hiện dòng của crate `ocr`
 imageproc = { version = "0.27", default-features = false }
