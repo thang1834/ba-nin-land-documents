@@ -18,9 +18,10 @@ gọi lệch theo việc, và loại lệch '<việc>:ma' / ':can_kiem' / ':ly_d
 
 Bản Rust dùng chính mô hình (thư mục models của gói rapidocr) và thư viện onnxruntime của gói Python đang cài (onnxruntime/capi/
 onnxruntime.dll; Linux libonnxruntime.so*), hoặc BANIN_ORT_TEP (đường dẫn tuyệt đối tới thư viện onnxruntime). Máy như toa_do.loai_gpu():
-CUDA (DLL CUDA / cuDNN nạp trước bằng onnxruntime.preload_dlls như bản Python), DirectML, hay CPU với toa_do.luong_toi_da() luồng. Một
-máy đọc mỗi tiến trình, giữ suốt tiến trình (kể cả khi đổi số luồng — bản Python thì dựng lại). Ảnh mở / xoay EXIF / thu về CANH_ANH
-bằng Pillow như bản Python rồi mới đưa điểm ảnh sang Rust.
+CUDA (DLL CUDA / cuDNN nạp trước bằng onnxruntime.preload_dlls như bản Python), DirectML, hay CPU với số luồng của lời gọi đầu (như
+toa_do._lay_engine: không nói thì toa_do.luong_toi_da(); --toa-do k tiến trình mỗi tiến trình luong_toi_da() // k). Một máy đọc mỗi tiến
+trình, giữ suốt tiến trình (đổi số luồng sau đó không dựng lại — bản Python thì dựng lại). Ảnh mở / xoay EXIF / thu về CANH_ANH bằng
+Pillow như bản Python rồi mới đưa điểm ảnh sang Rust.
 """
 
 import glob
@@ -61,8 +62,8 @@ def _tep_ort():
 
 
 def _nap(m, td, luong=None):
-    """Nạp máy đọc Rust một lần mỗi tiến trình → True khi dùng được. td: không gian tên của module toa_do. luong: số luồng onnxruntime
-    như toa_do._lay_engine (None = luong_toi_da(), không quá luong_toi_da()) — của lời gọi nạp máy, giữ suốt tiến trình."""
+    """Nạp máy đọc Rust một lần mỗi tiến trình → True khi dùng được. td: không gian tên của module toa_do; luong: số luồng onnxruntime của
+    lời gọi đầu (như toa_do._lay_engine: None = luong_toi_da(), không quá luong_toi_da()) — --toa-do k tiến trình chia nhau luong_toi_da()."""
     with _khoa:
         if 'tra' not in _may:
             _may['tra'] = None
@@ -77,7 +78,8 @@ def _nap(m, td, luong=None):
                     onnxruntime.preload_dlls()          # CUDA / cuDNN của các gói pip nvidia-* vào tiến trình, như toa_do._lay_engine
                 may = {'CUDA': 'cuda', 'DirectML': 'dml'}.get(gpu, 'cpu')
                 toi_da = td['luong_toi_da']()
-                _may['tra'] = m.ocr_nap(ort, str(Path(rapidocr.__file__).parent / 'models'), may, max(1, min(int(luong or toi_da), toi_da)))
+                luong = max(1, min(int(luong or toi_da), toi_da))
+                _may['tra'] = m.ocr_nap(ort, str(Path(rapidocr.__file__).parent / 'models'), may, luong)
                 _log.info('RapidOCR bản Rust: %s', _may['tra'])
             except Exception as e:  # noqa: BLE001 — không nạp được thì dùng bản Python suốt tiến trình
                 # chỉ tên lớp lỗi: câu lỗi của onnxruntime / ort mang đường dẫn thư viện, mô hình (kiểm chéo 23/11/2026)

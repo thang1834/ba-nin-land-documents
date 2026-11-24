@@ -3,6 +3,7 @@
 
 mod anh;
 mod bao_cao;
+mod buoc4;
 mod don;
 mod gia;
 mod llm;
@@ -888,6 +889,7 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<BangDiaChi>()?;
     anh::dang_ky(m)?;
     ma_bia::dang_ky(m)?;
+    buoc4::dang_ky(m)?;
     don::dang_ky(m)?;
     llm::dang_ky(m)?;
     ui_core::dang_ky(m)?;
