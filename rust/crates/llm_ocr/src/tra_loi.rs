@@ -285,6 +285,15 @@ mod tests {
             Err(Hong::KhongChac(_))
         ));
         assert!(doc_sse("data: [1]").is_err());
+        // kiểm chéo: delta đúng thì bỏ qua message (cả message lạ); delta rỗng / 0 mới lấy message
+        assert_eq!(
+            doc_sse(
+                r#"data: {"choices": [{"delta": {"content": "D"}, "message": {"content": "M"}}, {"delta": {"content": "E"}, "message": 5}, {"delta": {"content": 0}, "message": {"content": "N"}}]}"#
+            )
+            .ok()
+            .as_deref(),
+            Some("DEN")
+        );
         assert_eq!(doc_sse("data: {x\ndata: {}").ok().as_deref(), Some(""));
     }
 

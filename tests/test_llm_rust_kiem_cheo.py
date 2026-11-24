@@ -186,7 +186,13 @@ CA = {
     'sse_ngat_la': ([H(200, 'data: {"choices": [{"delta": {"content": "a"}}]}\x1cdata: {"choices": [{"delta": {"content": "b"}}]}'
                            ' data: {"choices": [{"delta": {"content": "c"}}]}\x0bdata: [DONE]', 'text/event-stream; charset=utf-8')],
                     'o', {}, 5),
-    'sse_dau_trang_la': ([H(200, '\x1f　data: {"choices": [{"delta": {"content": "x"}}]}', 'application/json')], 'o', {}, 5),
+    # delta đúng thì không xét message (kể cả message lạ); delta rỗng / 0 thì lấy message
+    'sse_delta_truoc_message': ([H(200, 'data: {"choices": [{"delta": {"content": "D"}, "message": {"content": "M"}}, '
+                                        '{"delta": {"content": "E"}, "message": 5}, {"delta": {"content": 0}, "message": {"content": "N"}}]}',
+                                   'text/event-stream; charset=utf-8')], 'o', {}, 5),
+    'chuyen_vong': ([H(302, '', them=['Location: /v1/vong'])], 'o', {}, 5),               # requests 30 lần rồi TooManyRedirects
+    'chuyen_https': ([H(307, '', them=['Location: https://127.0.0.1:9/v1/x'])], 'o', {}, 5),
+    'sse_dau_trang_la':([H(200, '\x1f　data: {"choices": [{"delta": {"content": "x"}}]}', 'application/json')], 'o', {}, 5),
     'content_0': ([JS({'choices': [{'message': {'content': 0}}]})], 'o', {}, 5),
     'content_false_dict': ([JS({'choices': [{'message': {'content': {}}}]}), JS({'choices': [{'message': {'content': False}}]})], 'oo', {}, 5),
     'message_chuoi': ([JS({'choices': [{'message': 'abc'}]})], 'o', {}, 5),
@@ -212,7 +218,7 @@ CA = {
 # bản Rust phải tự làm (không nhường bản Python): dạng 9router trả thường ngày
 RUST_TU_LAM = {'chuyen_khong_location', 'chunked', 'http10_khong_do_dai', 'content_type_trung', 'charset_sau_thang',
                'charset_latin1_json', 'charset_rong', 'utf8_hong', 'nfd', 'sse_latin1_e', 'sse_ngat_la', 'sse_dau_trang_la', 'content_0',
-               'content_false_dict', 'message_chuoi', 'choices_dict', 'du_lieu_la_so', 'bom_json', 'rong_gemini', 'rat_dai', 'loi_qua_2000',
+               'content_false_dict', 'sse_delta_truoc_message', 'message_chuoi', 'choices_dict', 'du_lieu_la_so', 'bom_json', 'rong_gemini', 'rat_dai', 'loi_qua_2000',
                'ma_204', 'ma_599', 'gemini_float', 'gemini_repr_chuoi', 'het_gio_giua_than', 'het_gio_dau'}
 
 
