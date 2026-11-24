@@ -27,6 +27,8 @@ Các bước (thư mục dựng mặc định .dong_goi/ trong thư mục dự �
   4. Script có khối __main__ (chạy bằng đường dẫn: giao diện, Task Scheduler) → vỏ cùng tên gọi main() của
      bản biên dịch; mọi .py khác xóa.
   5. Python: chép bản đang chạy (bỏ site-packages), cài requirements.txt (trừ pytest) ghim đúng phiên bản pip freeze máy dựng.
+  5b. (Windows, 24/11/2026) Nhị phân Rust: cargo build --release --locked các crate CRATE_RUST → bin/*.exe + bin/SHA256.txt; dòng
+     "Nhị phân Rust …" trong PHIEN_BAN.txt. Công tắc BANIN_* vẫn tắt trên máy nhận. Không có cargo / crate dựng lỗi → cảnh báo, gói như cũ.
   Gốc gói có HUONG_DAN_SU_DUNG.md cho người nhận — chép từ dong_goi/huong_dan/<thư mục gốc>.md (mỗi bản một file, 11/11/2026).
   6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch;
      Python của gói chạy THẬT máy chủ giao diện (cổng phụ, dữ liệu rỗng): sức khỏe, trang HTML, danh sách trang đúng bản, không có
@@ -128,7 +130,14 @@ THU_VIEN_GIU_KHI_BO_OCR = ('opencv-python-headless',)
 # Dòng phân biệt với gói chế độ kho Drive cũ (gỡ 22/11/2026): máy chủ trung tâm và app xếp gói có dòng này vào loại BaNin, gói không có vào
 # BaNin_Drive (trung_tam/goi_ma.loai_goi) — cùng chữ với goi_ma.DAU_CHE_DO_MAY, gói nào cũng ghi
 DAU_CHE_DO_MAY = 'Chế độ: máy'
-CONG_THU = 8597                     # cổng phụ chạy thử máy chủ giao diện của gói ở bước [7] (không đụng 8501 / 8502)
+# Nhị phân Rust (24/11/2026, docs/dong-goi.md mục 7e): gói Windows mang bản dựng của rust/ (cargo build --release --locked) ở bin/ +
+# bản kê sha256 bin/SHA256.txt (trung_tam/goi_ma.py TEN_KE_RUST — gói mã tách bin/ thành phần riêng). Máy nhận vẫn chạy bản Python: công
+# tắc BANIN_LENH_RUST… không đặt; muốn bật thì trỏ BANIN_LENH_RUST_TEP vào bin\banin.exe. Không có cargo / dựng lỗi → gói như cũ + cảnh báo.
+# banin-ocr cần onnxruntime.dll ngoài gói (gói mặc định không kèm OCR) — dựng được thì kèm.
+# crate → nhị phân nó dựng ra: crate dựng lỗi thì không kèm nhị phân của nó (bản cũ còn trong release/ là của lần dựng khác)
+CRATE_RUST = {'banin': ('banin',), 'tho': ('banin-tho', 'banin-tho-nen'), 'phu_phan_loai': ('banin-phu-phan-loai',), 'ocr': ('banin-ocr',)}
+NHI_PHAN_RUST = tuple(t for ds in CRATE_RUST.values() for t in ds)
+CONG_THU = 8597                    # cổng phụ chạy thử máy chủ giao diện của gói ở bước [7] (không đụng 8501 / 8502)
 # Bước kiểm [7] của bản chỉ Đổi tên chỉ chạy test của trang đó + RapidOCR (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần
 # doi_ten_gcn thôi" — cả bộ ~35–40 phút, bộ này vài phút); mã khác vẫn biên dịch và phải nạp được (bước kiểm nạp module)
 TEST_CHI_DOI_TEN = ('tests/test_doi_ten_gcn.py', 'tests/api/test_api_doi_ten_gcn.py', 'tests/test_toa_do.py',
@@ -355,6 +364,43 @@ def kem_python(dich, thu_muc, kem_ocr=True):
                     '-c', str(thu_muc / 'constraints.txt')], env=env, check=True)
     shutil.rmtree(dich / 'Scripts', ignore_errors=True)      # pip.exe… trỏ đường dẫn tuyệt đối máy dựng: không dùng
     return dich / 'python.exe'
+
+
+def dung_rust(thu_muc_dung):
+    """cargo build --release --locked từng crate của CRATE_RUST trong rust/ (CARGO_TARGET_DIR của máy, không đặt thì
+    <thư mục dựng>/rust-target) → (thư mục release, [cảnh báo], {nhị phân của crate dựng lỗi}); không có cargo → (None, [cảnh báo], {}).
+    Crate dựng lỗi thì bỏ, crate khác vẫn dựng (banin-ocr cần onnxruntime lúc chạy, không cần lúc dựng)."""
+    cargo = shutil.which('cargo')
+    if not cargo:
+        return None, ['không có cargo trên PATH (cài Rust: rustup.rs)'], set()
+    target = Path(os.environ.get('CARGO_TARGET_DIR') or Path(thu_muc_dung) / 'rust-target')
+    env = {**os.environ, 'CARGO_TARGET_DIR': str(target)}
+    canh_bao, hong = [], set()
+    for crate in CRATE_RUST:
+        r = subprocess.run([cargo, 'build', '--release', '--locked', '-p', crate], cwd=ROOT / 'rust', env=env, capture_output=True,
+                           text=True, encoding='utf-8', errors='replace', stdin=subprocess.DEVNULL)
+        if r.returncode:
+            cuoi = [d for d in r.stderr.strip().splitlines() if d.strip()][-1:] or ['?']
+            canh_bao.append(f'crate {crate} dựng lỗi (mã {r.returncode}): {cuoi[0][:200]}')
+            hong.update(CRATE_RUST[crate])
+    return target / 'release', canh_bao, hong
+
+
+def kem_rust(release, goi, bo=()):
+    """Chép nhị phân NHI_PHAN_RUST có trong `release` (trừ `bo` — của crate vừa dựng lỗi) vào goi/bin/ + bản kê bin/SHA256.txt
+    (goi_ma.ghi_ke_rust) → {tên: sha256}; không có nhị phân nào → {} (gói không có bin/)."""
+    sys.path.insert(0, str(ROOT))
+    from trung_tam import goi_ma
+    co = [release / f'{t}.exe' for t in NHI_PHAN_RUST if t not in bo and release and (release / f'{t}.exe').is_file()]
+    if not co:
+        return {}
+    d = goi / goi_ma.THU_MUC_RUST
+    d.mkdir(parents=True, exist_ok=True)
+    for f in co:
+        shutil.copy2(f, d / f.name)
+    ke = {f.name: goi_ma.sha256_tep(d / f.name) for f in co}
+    (goi / goi_ma.TEN_KE_RUST).write_text(goi_ma.ghi_ke_rust(ke), encoding='utf-8', newline='\n')
+    return ke
 
 
 def kem_thu_vien_mac(goi, thu_muc):
@@ -588,12 +634,22 @@ def main():
         sys.path.insert(0, str(ROOT))
         from trung_tam import goi_ma
         (goi / goi_ma.TEN_DAU_PYTHON).write_text(goi_ma.dau_python_thu_muc(goi) + '\n', encoding='utf-8')
+    ke_rust = {}
+    if WINDOWS:     # nhị phân Rust (mục 7e): thiếu cargo / dựng lỗi thì gói như cũ
+        print('[6b] Nhị phân Rust (cargo build --release --locked)')
+        release, canh_bao, hong = dung_rust(thu_muc)
+        ke_rust = kem_rust(release, goi, hong)
+        for c in canh_bao:
+            print(f'   ⚠ {c}')
+        print(f'   ✓ {len(ke_rust)} nhị phân vào bin\\: {", ".join(sorted(ke_rust))} (máy nhận vẫn chạy bản Python tới khi bật công tắc)'
+              if ke_rust else '   ⚠ Gói KHÔNG kèm nhị phân Rust — máy nhận chỉ chạy bản Python')
     # Dòng "Mã nguồn:" cùng dạng git log -1 → thanh bên hiện được (core.paths.phien_ban_ma) khi máy cài từ gói không có git
     ma_nguon = _git('log', '-1', '--format=%h %cd', '--date=short').strip()
     (goi / 'PHIEN_BAN.txt').write_text(
         f'Mã nguồn: {ma_nguon}{" (+ sửa chưa commit)" if chua_commit else ""}\nDựng: {datetime.now():%d/%m/%Y %H:%M}\n'
         f'Python: {platform.python_version()}\nNuitka: {nuitka.stdout.split()[0]}\n'
         + (f'Cấu hình địa bàn kèm gói: {", ".join(db for db, _ in cau_hinh)}\n' if cau_hinh else '')
+        + (f'Nhị phân Rust (bin\\, công tắc tắt sẵn): {", ".join(sorted(ke_rust))}\n' if ke_rust else '')
         + ('' if mot_trang else f'{DAU_CHE_DO_MAY} (làm trên data\\ của máy này)\n'), encoding='utf-8')
 
     print('[7] Kiểm trên bản sao (thu_test/: mã biên dịch + tests/, docs/… theo git)')
@@ -620,6 +676,11 @@ def main():
         if r.returncode or r.stdout.strip() != 'ok':
             raise LoiDongGoi(f'Python của gói không mở được tkinter (hộp chọn thư mục):\n{r.stdout[-800:]}{r.stderr[-800:]}')
         print('   ✓ Python của gói mở được tkinter (hộp chọn thư mục)')
+        if 'banin.exe' in ke_rust:      # nhị phân Rust của gói chạy được trên máy dựng (cùng Windows x64)
+            r = subprocess.run([str(thu / 'bin' / 'banin.exe'), '--help'], capture_output=True, text=True, encoding='utf-8', errors='replace')
+            if r.returncode or 'usage: banin' not in r.stdout:
+                raise LoiDongGoi(f'bin\\banin.exe của gói không chạy:\n{r.stdout[-800:]}{r.stderr[-800:]}')
+            print('   ✓ bin\\banin.exe của gói chạy được')
         if kem_ocr:
             r = subprocess.run([py, '-X', 'utf8', '-c', 'import onnxruntime as o; print(" ".join(o.get_available_providers()))'],
                                cwd=thu, env=env, capture_output=True, text=True)
