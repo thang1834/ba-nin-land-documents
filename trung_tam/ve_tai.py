@@ -1,5 +1,8 @@
-"""Vé tải dùng một lần: trình duyệt mở một liên kết thường (thẻ <a> không gửi được header Authorization) để tải thẳng xuống đĩa, vé là
-quyền. Bảng ve_tai (UNLOGGED) — cấp ở tiến trình này, dùng ở tiến trình khác được; chỉ giữ sha256 của vé (256 bit, không đoán được)."""
+"""Vé tải: trình duyệt mở một liên kết thường (thẻ <a> không gửi được header Authorization) để tải thẳng xuống đĩa, vé là quyền. Bảng
+ve_tai (UNLOGGED) — cấp ở tiến trình này, dùng ở tiến trình khác được; chỉ giữ sha256 của vé (256 bit, không đoán được).
+
+24/11/2026: vé dùng được NHIỀU LẦN tới hết hạn (trước: một lần, 2 phút) — tải tiếp một gói ZIP nhiều GB sau khi đứt mạng là trình duyệt
+gọi lại đúng liên kết đó kèm Range (trung_tam/goi_zip.py). Phần gọi tự kiểm lại quyền của người được cấp mỗi lần dùng."""
 
 import hashlib
 import secrets
@@ -26,10 +29,6 @@ def cap(phien, loai, du_lieu, han_giay):
     return ve
 
 
-def dung(phien, ve, loai):
-    """Lấy vé ra dùng → du_lieu; không có / đã dùng / hết hạn → None. Commit ngay: vé mất kể cả khi phần sau của yêu cầu báo lỗi, và hai
-    yêu cầu cùng lúc chỉ một cái lấy được."""
-    r = phien.execute(delete(M.VeTai).where(M.VeTai.bam == _bam(ve), M.VeTai.loai == loai)
-                      .returning(M.VeTai.du_lieu, M.VeTai.het_han_luc >= _BAY_GIO).execution_options(**_KHONG_DO)).first()
-    phien.commit()
-    return r[0] if r is not None and r[1] else None
+def doc(phien, ve, loai):
+    """Vé còn hạn, đúng loại → du_lieu; không có / hết hạn / khác loại → None. Không xóa vé: dùng lại được tới hết hạn."""
+    return phien.execute(select(M.VeTai.du_lieu).where(M.VeTai.bam == _bam(ve), M.VeTai.loai == loai, M.VeTai.het_han_luc >= _BAY_GIO)).scalar()

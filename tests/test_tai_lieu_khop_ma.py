@@ -283,6 +283,7 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'Kiểm tra bản mới': 'nút của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 15/11/2026)',
     'Đăng nhập bằng Gmail': 'nút thẻ Tài khoản của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 14/11/2026)',
     'Về máy chủ mặc định': 'nút thẻ Cài đặt của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 15/11/2026)',
+    'Tiếp tục': 'nút của danh sách tải xuống của trình duyệt (Ctrl+J) — tải tiếp gói ZIP Hồ sơ / Tải ZIP khi đứt mạng (24/11/2026)',
 }
 
 

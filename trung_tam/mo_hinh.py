@@ -791,7 +791,7 @@ class Tripod(Base):
 
 
 class VeTai(Base):
-    """Vé tải dùng một lần (trung_tam/ve_tai.py); chỉ giữ sha256 của vé."""
+    """Vé tải (trung_tam/ve_tai.py) — dùng được nhiều lần tới hết hạn; chỉ giữ sha256 của vé."""
     __tablename__ = 've_tai'
     __table_args__ = {'prefixes': ['UNLOGGED']}
     bam: Mapped[str] = mapped_column(String(64), primary_key=True)

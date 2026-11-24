@@ -7,7 +7,10 @@ Thư mục gốc: TRUNG_TAM_KHO_TEP (trung_tam/cau_hinh.py).
 Bản gốc trên Drive (người dùng chốt 16/11/2026 — trung_tam/kho_drive.py): khi đặt TRUNG_TAM_KHO_DRIVE_TOKEN, thư mục này là bộ đệm. Lệnh
 `python -m trung_tam.kho_drive dong-bo` (timer 2 phút) đưa tệp mới lên Drive rồi ghi dấu <gốc>/.drive/<2>/<2>/<sha256> (nội dung = id
 file Drive); chỉ tệp đã có dấu mới được dọn khỏi đĩa khi bộ đệm vượt trần. `co` = có trên đĩa hoặc có dấu; `mo` tệp đã bị dọn thì tải
-về từ Drive (kiểm sha256) rồi đặt đúng chỗ cũ — phần gọi không đổi."""
+về từ Drive (kiểm sha256) rồi đặt đúng chỗ cũ — phần gọi không đổi.
+
+CRC-32 của từng tệp (đầu mục gói ZIP tải tiếp được — trung_tam/goi_zip.py, 24/11/2026) lưu đệm ở <gốc>/.crc/<2>/<2>/<sha256>; thư mục
+chấm không bị dọn bộ đệm / đưa lên Drive như mọi thư mục dấu."""
 
 import hashlib
 import os
@@ -16,10 +19,12 @@ import shutil
 import tempfile
 import threading
 import time
+import zlib
 from pathlib import Path
 
 KHUC = 1024 * 1024
 THU_MUC_DAU = '.drive'
+THU_MUC_CRC = '.crc'            # CRC-32 lưu đệm của từng tệp (crc32) — cho gói ZIP tải tiếp được
 CHAM_LAI_GIAY = 3600            # `mo` đặt lại giờ sửa của tệp (thứ tự dọn bộ đệm: lâu không dùng nhất đi trước) tối đa mỗi giờ một lần
 
 
@@ -58,6 +63,40 @@ class KhoTep:
             return self.dau(sha256).read_text(encoding='ascii').strip() or None
         except FileNotFoundError:
             return None
+
+    def _duong_crc(self, sha256):
+        return self.goc / THU_MUC_CRC / sha256[:2] / sha256[2:4] / self.duong(sha256).name
+
+    def crc32_da_luu(self, sha256):
+        """CRC-32 của tệp đã lưu đệm (crc32), chưa có → None."""
+        try:
+            return int(self._duong_crc(sha256).read_text(encoding='ascii'), 16)
+        except (OSError, ValueError):
+            return None
+
+    def crc32(self, sha256, noi_dung=None):
+        """CRC-32 của tệp — đầu mục ZIP cần (trung_tam/goi_zip.py). Lưu đệm ở <gốc>/.crc/<2>/<2>/<sha256> (8 chữ hex; nội dung tệp không
+        đổi theo sha256 nên lưu mãi): lượt tải tiếp của gói nhiều GB không phải đọc lại các tệp đã phát. noi_dung: bytes của tệp đã đọc
+        sẵn (khỏi đọc lại); không có thì đọc tệp (tải về từ Drive nếu đã rời bộ đệm). Không ghi được dấu thì vẫn trả CRC."""
+        if (c := self.crc32_da_luu(sha256)) is not None:
+            return c
+        if noi_dung is not None:
+            c = zlib.crc32(noi_dung)
+        else:
+            c = 0
+            with open(self.mo(sha256), 'rb') as f:
+                while khuc := f.read(KHUC):
+                    c = zlib.crc32(khuc, c)
+        d = self._duong_crc(sha256)
+        try:
+            d.parent.mkdir(parents=True, exist_ok=True)
+            fd, tam = tempfile.mkstemp(dir=d.parent, suffix='.tam')
+            with os.fdopen(fd, 'w', encoding='ascii') as f:
+                f.write(f'{c:08x}')
+            os.replace(tam, d)
+        except OSError:
+            pass
+        return c
 
     def ghi_dau(self, sha256, file_id):
         d = self.dau(sha256)
