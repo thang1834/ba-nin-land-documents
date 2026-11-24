@@ -37,9 +37,11 @@ const KHOP_DT: f64 = 0.02;
 const LEVEL_RANH_CHUAN: [&str; 4] = ["10", "23", "31", "32"];
 /// level có từng này phần cạnh đứng / ngang tuyệt đối (≥ 20 cạnh): có khung / lưới / bảng
 const TRUC_LAN: f64 = 0.3;
-/// Lỗi lớn nhất của `proj4rs` so với pyproj, tính bằng đơn vị cuối (ULP) của giá trị: đo 221.029 điểm thật lệch tối đa 2,8·10⁻¹⁴ độ
-/// = 2 ULP của kinh độ. Giá trị cách ranh làm tròn 7 số lẻ dưới mức này thì nhường bản Python.
-const SAI_SO_ULP: f64 = 4.0;
+/// Lỗi lớn nhất của `proj4rs` so với pyproj, tính bằng độ: đo 221.029 điểm thật lệch tối đa 2,8·10⁻¹⁴ độ; kiểm chéo 24/11/2026 thêm
+/// 6 triệu điểm ngẫu nhiên vùng Bắc Giang: kinh độ tới 2 ULP (2,8·10⁻¹⁴), vĩ độ tới 7 ULP (2,5·10⁻¹⁴ — ULP của vĩ độ ~21° nhỏ hơn 4
+/// lần ULP của kinh độ ~106°, nên ngưỡng 4 ULP cũ để sót vĩ độ làm tròn khác pyproj). Giá trị cách ranh làm tròn 7 số lẻ dưới mức này
+/// (khoảng gấp đôi lỗi đo được) thì nhường bản Python.
+const SAI_SO_DO: f64 = 6e-14;
 
 /// `config.VN2000_KINH_TUYEN_TRUC`
 pub const VN2000_KINH_TUYEN_TRUC: f64 = 107.0;
@@ -529,9 +531,8 @@ pub fn xu_ly(raw: &Tho, ts: &ThamSo) -> Kq<To> {
 fn bay_so(p: Diem) -> Kq<Diem> {
     let mut ra = [0.0; 2];
     for (i, &v) in p.iter().enumerate() {
-        let e = SAI_SO_ULP * (v.abs().next_up() - v.abs());
         let r = py::lam_tron(v, 7);
-        if py::lam_tron(v - e, 7) != r || py::lam_tron(v + e, 7) != r {
+        if py::lam_tron(v - SAI_SO_DO, 7) != r || py::lam_tron(v + SAI_SO_DO, 7) != r {
             return khong_chac("tọa độ WGS84 sát ranh làm tròn");
         }
         ra[i] = r;
@@ -693,6 +694,22 @@ mod tests {
                 .is_some_and(|[lo, la]| (106.0..107.0).contains(&lo) && (21.0..22.0).contains(&la))
         );
         assert!(to.loi.is_empty());
+        Ok(())
+    }
+
+    /// Kiểm chéo 24/11/2026: hai điểm proj4rs lệch pyproj 5 ULP vĩ độ, vĩ độ cách ranh làm tròn 7 số lẻ ~1,5–1,8·10⁻¹⁴ độ (pyproj
+    /// làm tròn 21.1667281 / 21.2671513) — ngưỡng 4 ULP cũ không bắt, tờ ghi vĩ độ khác bản Python.
+    #[test]
+    fn vi_do_sat_ranh_lam_tron_thi_nhuong() -> Kq<()> {
+        let bo = BoChuyen::moi(107.0)?;
+        for (p, py_lat) in [
+            ([436_542.250_941_772_4, 2_341_534.694_633_191], 21.166_728_1),
+            ([444_875.688_075_330_63, 2_352_622.982_229_437], 21.267_151_3),
+        ] {
+            let [lo, la] = bo.wgs84(p)?;
+            assert_ne!(py::lam_tron(la, 7), py_lat);
+            assert_eq!(bay_so([lo, la]), Err(crate::Loi::KhongChac("tọa độ WGS84 sát ranh làm tròn")));
+        }
         Ok(())
     }
 }
