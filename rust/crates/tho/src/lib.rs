@@ -15,6 +15,7 @@ pub mod nen;
 pub mod nhat_ky;
 pub mod py;
 pub mod tham_so;
+pub mod thay_bin;
 pub mod viec;
 pub mod vong;
 

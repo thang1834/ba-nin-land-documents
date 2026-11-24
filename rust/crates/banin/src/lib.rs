@@ -11,6 +11,7 @@ pub mod day_len;
 pub mod doc_xlsx;
 pub mod ghi_xlsx;
 pub mod nhuong;
+pub mod phat_hanh_goi;
 pub mod so_theo_doi;
 pub mod tham_so;
 pub mod thong_bao;
