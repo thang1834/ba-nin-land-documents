@@ -136,8 +136,9 @@ RapidOCR, dò góc, làm rõ, QR thẻ, gọi LLM, chạy nhiều tiến trình,
 
 Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đóng gói, tự cập nhật. Gỡ Python khỏi Oracle sau 30 ngày chạy ổn, giữ nhánh `python-cuoi` để quay về.
 
-**Tiến độ GĐ6:**
-- **MicroStation** (24/11/2026, mặc định tắt — `BANIN_LENH_RUST=xuat-ban-do`): crate `rust/crates/microstation` (phiên COM qua crate `windows`, `unsafe` chỉ ở hai mô-đun gọi Win32 / COM) — `banin xuat-ban-do` tự đọc .dgn, không còn nhường bản Python khi cần MicroStation; DXF đọc bằng `ban_do::dxf`, INSERT lồng trải đúng cách ezdxf. Cổng: 211 .dgn thật qua MicroStation bằng cả hai bản — 0 nhường, raw 211 / 211 trùng byte, 209 tờ / 55.676 thửa trùng, nhật ký như nhau, 974 → 250 giây, MicroStation tắt sạch. Còn nhường: `--cach com`, `--phien-ms` > 1. [rust/README.md](../rust/README.md) mục *Bản đồ*.
+Tiến độ: máy thợ `banin-tho` (`rust/crates/tho`, 24/11/2026) — cùng lệnh, tham số, giao thức với `trung_tam/tho.py`, so hai bản trên cùng kịch bản qua máy chủ thử (`tests/may_chu_trung_tam/test_tho_rust.py`); chưa thay tác vụ Task Scheduler thật (bản Python vẫn chạy). Còn Python trong lượt máy thợ: script của việc (Bước 4, `xuat_ban_do.py` khi chưa bật `banin xuat-ban-do`, đổi tên) và phần đọc bảng rà soát / JSON hồ sơ của việc OCR (`trung_tam/tho_phu.py`) — bỏ khi Bước 4 thành lệnh `banin`.
+
+Tiến độ: MicroStation (24/11/2026, mặc định tắt — `BANIN_LENH_RUST=xuat-ban-do`): crate `rust/crates/microstation` (phiên COM qua crate `windows`, `unsafe` chỉ ở hai mô-đun gọi Win32 / COM) — `banin xuat-ban-do` tự đọc .dgn, không còn nhường bản Python khi cần MicroStation; DXF đọc bằng `ban_do::dxf`, INSERT lồng trải đúng cách ezdxf. Cổng: 211 .dgn thật qua MicroStation bằng cả hai bản — 0 nhường, raw 211 / 211 trùng byte, 209 tờ / 55.676 thửa trùng, nhật ký như nhau, 974 → 250 giây, MicroStation tắt sạch. Còn nhường: `--cach com`, `--phien-ms` > 1. [rust/README.md](../rust/README.md) mục *Bản đồ*.
 
 ### Sau GĐ6 — Dọn cấu trúc (chưa tính giờ)
 
