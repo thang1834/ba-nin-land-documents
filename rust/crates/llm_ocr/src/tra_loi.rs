@@ -93,7 +93,9 @@ impl PhanHoi {
             return Ok(String::new());
         }
         Ok(match self.ma()? {
-            Ma::Doan => String::from_utf8(self.than.clone()).map_err(|_| KhongChac("thân không phải UTF-8, không rõ bảng mã"))?,
+            // requests đoán bằng charset_normalizer: cả chữ UTF-8 hợp lệ (CP949, mac_latin2…) lẫn ASCII có '~' / '\' (shift_jis) có thể
+            // ra chữ khác — không đoán theo được
+            Ma::Doan => return Err(KhongChac("không có bảng mã: requests đoán bằng charset_normalizer")),
             Ma::Rong | Ma::Utf8 => String::from_utf8_lossy(&self.than).into_owned(),
             Ma::Latin1 => self.than.iter().map(|b| char::from(*b)).collect(),
             Ma::Ascii => self
@@ -205,7 +207,7 @@ pub(crate) fn doc_gemini(ten: &str, ph: &PhanHoi) -> Result<String, Hong> {
         .and_then(|c| c.get("content"))
         .and_then(|c| c.get("parts"))
     else {
-        return Err(LoiNhaCungCap::moi(ten, "phan_hoi_la", py::dau(&d.str_py(), 200)));
+        return Err(LoiNhaCungCap::moi(ten, "phan_hoi_la", py::dau(&d.str_py()?, 200)));
     };
     let la = || Hong::KhongChac(KhongChac("parts dạng lạ"));
     let mut cac = Vec::new();
@@ -243,7 +245,9 @@ mod tests {
         assert_eq!(ph(Some("text/event-stream"), "ắ").van_ban().ok().as_deref(), Some("áº¯"));
         assert_eq!(ph(Some("text/plain; charset=\"UTF-8\""), "ắ").van_ban().ok().as_deref(), Some("ắ"));
         assert_eq!(ph(Some("application/json"), "ắ").van_ban().ok().as_deref(), Some("ắ"));
-        assert_eq!(ph(None, "ắ").van_ban().ok().as_deref(), Some("ắ"));
+        // không Content-Type: requests đoán (charset_normalizer) — bản Rust không theo được, trừ thân rỗng
+        assert!(ph(None, "ắ").van_ban().is_err() && ph(Some("application/problem+json"), "~").van_ban().is_err());
+        assert_eq!(ph(None, "").van_ban().ok().as_deref(), Some(""));
         assert!(ph(Some("text/plain; charset=cp1258"), "x").van_ban().is_err());
         assert!(ph(Some("text/plain; charset"), "x").van_ban().is_err());
     }
@@ -261,17 +265,23 @@ mod tests {
         );
         assert_eq!(doc_openai("c", &s).ok().as_deref(), Some("Xin chào"));
         assert!(matches!(
-            doc_openai("c", &ph(None, "{}")),
+            doc_openai("c", &ph(Some("application/json"), "{}")),
             Err(Hong::Ncc(LoiNhaCungCap { loai: "phan_hoi_la", .. }))
         ));
         assert_eq!(
-            doc_openai("c", &ph(None, r#"{"choices": [{"message": {"content": null}}]}"#))
-                .ok()
-                .as_deref(),
+            doc_openai(
+                "c",
+                &ph(Some("application/json"), r#"{"choices": [{"message": {"content": null}}]}"#)
+            )
+            .ok()
+            .as_deref(),
             Some("")
         );
         assert!(matches!(
-            doc_openai("c", &ph(None, r#"{"choices": [{"message": {"content": [1]}}]}"#)),
+            doc_openai(
+                "c",
+                &ph(Some("application/json"), r#"{"choices": [{"message": {"content": [1]}}]}"#)
+            ),
             Err(Hong::KhongChac(_))
         ));
         assert!(doc_sse("data: [1]").is_err());

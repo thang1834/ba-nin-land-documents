@@ -96,4 +96,43 @@ mod tests {
         let _ = std::fs::remove_file(&thu);
         assert!(anh_gui(&thu, 0, None).is_err());
     }
+
+    fn crc32(b: &[u8]) -> u32 {
+        let mut c = !0u32;
+        for x in b {
+            c ^= u32::from(*x);
+            for _ in 0..8 {
+                c = if c & 1 == 1 { (c >> 1) ^ 0xedb8_8320 } else { c >> 1 };
+            }
+        }
+        !c
+    }
+
+    /// Kiểm chéo: ảnh hỏng / cụt / khai cỡ khổng lồ (100.000 × 100.000) → lỗi, không panic, không cấp phát cả ảnh.
+    #[test]
+    fn anh_hong_va_qua_to() {
+        let goc = std::env::temp_dir().join(format!("llm_ocr_anh_hong_{}", std::process::id()));
+        std::fs::create_dir_all(&goc).unwrap();
+        let mut png = Vec::new();
+        DynamicImage::ImageRgb8(image::RgbImage::new(4, 4))
+            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        // IHDR: 8 byte chữ ký, 4 độ dài, 4 "IHDR", 4 rộng, 4 cao … CRC trên "IHDR" + 13 byte dữ liệu
+        let mut to = png.clone();
+        to[16..20].copy_from_slice(&100_000u32.to_be_bytes());
+        to[20..24].copy_from_slice(&100_000u32.to_be_bytes());
+        let crc = crc32(&to[12..29]);
+        to[29..33].copy_from_slice(&crc.to_be_bytes());
+        for (ten, than) in [
+            ("rac.jpg", b"\xff\xd8\xff\xe0 khong phai anh".to_vec()),
+            ("cut.png", png[..png.len() / 2].to_vec()),
+            ("rong.png", Vec::new()),
+            ("to.png", to),
+        ] {
+            let p = goc.join(ten);
+            std::fs::write(&p, than).unwrap();
+            assert!(anh_gui(&p, 0, None).is_err(), "{ten}");
+        }
+        let _ = std::fs::remove_dir_all(&goc);
+    }
 }

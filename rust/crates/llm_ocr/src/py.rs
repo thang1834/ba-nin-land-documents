@@ -103,15 +103,25 @@ impl J {
         }
     }
 
-    /// `str(x)`
-    pub(crate) fn str_py(&self) -> String {
+    /// `str(x)`; KhongChac khi `repr` gặp ký tự bảng Unicode của Python chưa có
+    pub(crate) fn str_py(&self) -> Result<String, KhongChac> {
         match self {
-            J::Str(s) => s.clone(),
+            J::Str(s) => Ok(s.clone()),
+            _ if self.co_ky_tu_moi() => Err(KhongChac("ký tự Unicode mới hơn bảng của Python")),
             _ => {
                 let mut ra = String::new();
                 self.repr(&mut ra);
-                ra
+                Ok(ra)
             }
+        }
+    }
+
+    fn co_ky_tu_moi(&self) -> bool {
+        match self {
+            J::Str(s) => s.chars().any(moi_hon_python),
+            J::Arr(a) => a.iter().any(J::co_ky_tu_moi),
+            J::Obj(o) => o.iter().any(|(k, v)| k.chars().any(moi_hon_python) || v.co_ky_tu_moi()),
+            _ => false,
         }
     }
 
@@ -228,6 +238,46 @@ pub(crate) fn so_thuc(f: f64, json: bool) -> String {
         format!("{}.{}", &so[..decpt as usize], &so[decpt as usize..])
     };
     if am { format!("-{than}") } else { than }
+}
+
+/// Ký tự crate `unicode-properties` (Unicode 18) đã gán còn `unicodedata` của Python 3.13 (Unicode 15.1) coi là chưa gán (Cn: `repr`
+/// thoát) — dựng từ Python; tests/test_llm_rust_kiem_cheo.py::test_repr_moi_ky_tu báo khi một trong hai bảng đổi. Gặp trong giá trị
+/// cần `repr` thì bản Rust nhường.
+#[rustfmt::skip]
+const MOI_HON_PYTHON: &[(char, char)] = &[
+    ('\u{558}', '\u{558}'), ('\u{58b}', '\u{58c}'), ('\u{5c8}', '\u{5c9}'), ('\u{88f}', '\u{88f}'), ('\u{897}', '\u{897}'),
+    ('\u{b53}', '\u{b54}'), ('\u{c5c}', '\u{c5c}'), ('\u{cdc}', '\u{cdc}'), ('\u{1acf}', '\u{1af0}'), ('\u{1b4e}', '\u{1b4f}'),
+    ('\u{1b7f}', '\u{1b7f}'), ('\u{1c89}', '\u{1c8a}'), ('\u{208f}', '\u{208f}'), ('\u{209d}', '\u{209f}'), ('\u{20c1}', '\u{20c4}'),
+    ('\u{2427}', '\u{2429}'), ('\u{2b96}', '\u{2b96}'), ('\u{2e60}', '\u{2e63}'), ('\u{31e4}', '\u{31e5}'), ('\u{a7cb}', '\u{a7cf}'),
+    ('\u{a7d2}', '\u{a7d2}'), ('\u{a7d4}', '\u{a7d4}'), ('\u{a7da}', '\u{a7dd}'), ('\u{a7e2}', '\u{a7e2}'), ('\u{a7f1}', '\u{a7f1}'),
+    ('\u{ab6c}', '\u{ab6d}'), ('\u{fbc3}', '\u{fbd2}'), ('\u{fd90}', '\u{fd91}'), ('\u{fdc8}', '\u{fdce}'), ('\u{105c0}', '\u{105f3}'),
+    ('\u{107bb}', '\u{107bf}'), ('\u{10940}', '\u{10959}'), ('\u{10d40}', '\u{10d65}'), ('\u{10d69}', '\u{10d85}'),
+    ('\u{10d8e}', '\u{10d8f}'), ('\u{10ec2}', '\u{10ec7}'), ('\u{10ec9}', '\u{10eee}'), ('\u{10ef0}', '\u{10efc}'),
+    ('\u{11380}', '\u{11389}'), ('\u{1138b}', '\u{1138b}'), ('\u{1138e}', '\u{1138e}'), ('\u{11390}', '\u{113b5}'),
+    ('\u{113b7}', '\u{113c0}'), ('\u{113c2}', '\u{113c2}'), ('\u{113c5}', '\u{113c5}'), ('\u{113c7}', '\u{113ca}'),
+    ('\u{113cc}', '\u{113d5}'), ('\u{113d7}', '\u{113d8}'), ('\u{113e1}', '\u{113e2}'), ('\u{116d0}', '\u{116e3}'),
+    ('\u{11b0a}', '\u{11b0a}'), ('\u{11b60}', '\u{11b67}'), ('\u{11bc0}', '\u{11be1}'), ('\u{11bf0}', '\u{11bf9}'),
+    ('\u{11db0}', '\u{11ddb}'), ('\u{11de0}', '\u{11de9}'), ('\u{11df0}', '\u{11df1}'), ('\u{11f5a}', '\u{11f5a}'),
+    ('\u{1246f}', '\u{1246f}'), ('\u{12475}', '\u{1247f}'), ('\u{12550}', '\u{12686}'), ('\u{13460}', '\u{143fa}'),
+    ('\u{16100}', '\u{16139}'), ('\u{16d40}', '\u{16d79}'), ('\u{16ea0}', '\u{16eb8}'), ('\u{16ebb}', '\u{16ed3}'),
+    ('\u{16ff2}', '\u{16ff6}'), ('\u{187f8}', '\u{187ff}'), ('\u{18cd6}', '\u{18cda}'), ('\u{18cff}', '\u{18cff}'),
+    ('\u{18d09}', '\u{18d20}'), ('\u{18d80}', '\u{18df2}'), ('\u{18e00}', '\u{19191}'), ('\u{191a0}', '\u{191d2}'),
+    ('\u{1b123}', '\u{1b128}'), ('\u{1b168}', '\u{1b168}'), ('\u{1cc00}', '\u{1ccfc}'), ('\u{1cd00}', '\u{1ceb3}'),
+    ('\u{1ceba}', '\u{1ced0}'), ('\u{1ced2}', '\u{1ced4}'), ('\u{1cedd}', '\u{1cefd}'), ('\u{1d127}', '\u{1d128}'),
+    ('\u{1d1eb}', '\u{1d1ff}'), ('\u{1d250}', '\u{1d281}'), ('\u{1d6a6}', '\u{1d6a6}'), ('\u{1db00}', '\u{1db1c}'),
+    ('\u{1df1f}', '\u{1df24}'), ('\u{1df2b}', '\u{1df81}'), ('\u{1df90}', '\u{1df96}'), ('\u{1dfcd}', '\u{1dfff}'),
+    ('\u{1e5d0}', '\u{1e5fa}'), ('\u{1e5ff}', '\u{1e5ff}'), ('\u{1e6c0}', '\u{1e6de}'), ('\u{1e6e0}', '\u{1e6f5}'),
+    ('\u{1e6fe}', '\u{1e6ff}'), ('\u{1f1ae}', '\u{1f1ae}'), ('\u{1f6d8}', '\u{1f6d9}'), ('\u{1f777}', '\u{1f77a}'),
+    ('\u{1f7da}', '\u{1f7db}'), ('\u{1f7f1}', '\u{1f7ff}'), ('\u{1f8b2}', '\u{1f8bb}'), ('\u{1f8c0}', '\u{1f8c1}'),
+    ('\u{1f8d0}', '\u{1f8d8}'), ('\u{1fa54}', '\u{1fa57}'), ('\u{1fa89}', '\u{1fa8f}'), ('\u{1fabe}', '\u{1fabe}'),
+    ('\u{1fac6}', '\u{1fac6}'), ('\u{1fac8}', '\u{1fac8}'), ('\u{1facc}', '\u{1facd}'), ('\u{1fadc}', '\u{1fadd}'),
+    ('\u{1fadf}', '\u{1fadf}'), ('\u{1fae9}', '\u{1faeb}'), ('\u{1faef}', '\u{1faef}'), ('\u{1faf9}', '\u{1fafa}'),
+    ('\u{1fbcb}', '\u{1fbef}'), ('\u{1fbfa}', '\u{1fbfa}'), ('\u{2b73a}', '\u{2b73f}'), ('\u{2b81e}', '\u{2b81e}'),
+    ('\u{2cea2}', '\u{2cead}'), ('\u{323b0}', '\u{33479}'), ('\u{3d000}', '\u{3fc3f}'),
+];
+
+fn moi_hon_python(c: char) -> bool {
+    !c.is_ascii() && MOI_HON_PYTHON.iter().any(|(a, b)| (*a..=*b).contains(&c))
 }
 
 /// `str.isprintable` của một ký tự (dấu cách in được)
@@ -362,10 +412,50 @@ fn co_surrogate(s: &str) -> bool {
         .any(|w| w[0] == b'\\' && w[1] == b'u' && matches!(w[2], b'd' | b'D') && matches!(w[3], b'8'..=b'9' | b'a'..=b'f' | b'A'..=b'F'))
 }
 
+/// JSON (đã đọc được) có số nguyên mà serde_json (không `arbitrary_precision`) đọc thành f64 — ngoài [i64::MIN, u64::MAX] hay `-0` —
+/// còn Python giữ int: `repr` / `json.dumps` hai bên khác nhau.
+fn co_so_nguyen_la(s: &str) -> bool {
+    let b = s.as_bytes();
+    let (mut i, mut chuoi) = (0, false);
+    while i < b.len() {
+        let c = b[i];
+        if chuoi {
+            match c {
+                b'\\' => i += 1,
+                b'"' => chuoi = false,
+                _ => {}
+            }
+            i += 1;
+            continue;
+        }
+        if c == b'"' {
+            chuoi = true;
+            i += 1;
+            continue;
+        }
+        if c == b'-' || c.is_ascii_digit() {
+            let dau = i;
+            while i < b.len() && (b[i].is_ascii_digit() || matches!(b[i], b'.' | b'e' | b'E' | b'+' | b'-')) {
+                i += 1;
+            }
+            let t = &s[dau..i];
+            if !t.contains(['.', 'e', 'E']) && (t == "-0" || (t.parse::<i64>().is_err() && t.parse::<u64>().is_err())) {
+                return true;
+            }
+            continue;
+        }
+        i += 1;
+    }
+    false
+}
+
 /// `json.loads(s)` → Some(giá trị), None khi Python cũng báo ValueError. Thân mà Python đọc được còn serde_json thì không (NaN /
 /// Infinity, surrogate lẻ, số tràn, lồng quá sâu) → KhongChac.
 pub(crate) fn json_loads(s: &str) -> Result<Option<J>, KhongChac> {
     match serde_json::from_str::<J>(s) {
+        Ok(_) if co_so_nguyen_la(s) => Err(KhongChac(
+            "số nguyên JSON ngoài i64 / u64 hay -0: Python giữ int, serde_json đọc thành f64",
+        )),
         Ok(j) => Ok(Some(j)),
         Err(e) => {
             let m = e.to_string();
@@ -472,6 +562,26 @@ mod tests {
     fn json_python_doc_duoc() {
         assert!(json_loads("[NaN]").is_err());
         assert!(json_loads(r#""\ud800""#).is_err());
+        // số nguyên Python giữ int còn serde_json đọc thành f64
+        for la in [
+            "-0",
+            "[1, -0]",
+            "18446744073709551616",
+            "-9223372036854775809",
+            r#"{"a": 123456789012345678901234567890}"#,
+        ] {
+            assert!(json_loads(la).is_err(), "{la}");
+        }
+        for duoc in [
+            "-0.0",
+            "0",
+            "18446744073709551615",
+            "-9223372036854775808",
+            r#"["-0", "\"\\", "1e400 -0"]"#,
+            "1e5",
+        ] {
+            assert!(matches!(json_loads(duoc), Ok(Some(_))), "{duoc}");
+        }
         assert!(matches!(json_loads("{x"), Ok(None)));
         assert!(matches!(json_loads(""), Ok(None)));
     }

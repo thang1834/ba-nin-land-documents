@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
+use reqwest::header::{AUTHORIZATION, CONTENT_ENCODING, CONTENT_TYPE};
 
 use crate::KhongChac;
 use crate::tra_loi::PhanHoi;
@@ -43,9 +43,12 @@ pub trait Gui {
 }
 
 /// URL bản Rust gửi được (http://, đọc được) — kiểm mọi nhà cung cấp TRƯỚC lời gọi đầu: https:// hay URL lạ thì bản Python làm cả
-/// lượt, không để nửa chừng mới nhường.
+/// lượt, không để nửa chừng mới nhường. Lạ: tên / mật khẩu trong URL (requests thay Bearer bằng Basic, reqwest gửi cả hai), ký tự
+/// requests mã hóa khác crate `url` (`%41` requests bỏ mã hóa, `|` `^` requests mã hóa…), ký tự ngoài ASCII in được.
 pub fn url_gui_duoc(url: &str) -> bool {
-    reqwest::Url::parse(url).is_ok_and(|u| u.scheme() == "http" && u.host_str().is_some())
+    url.bytes().all(|b| b.is_ascii_graphic() && !b"\"%<>\\^`{|}".contains(&b))
+        && reqwest::Url::parse(url)
+            .is_ok_and(|u| u.scheme() == "http" && u.host_str().is_some() && u.username().is_empty() && u.password().is_none())
 }
 
 /// reqwest, không TLS.
@@ -64,6 +67,10 @@ fn loi_gui(e: &reqwest::Error) -> LoiGui {
 
 impl Gui for GuiHttp {
     fn gui(&self, yc: &YeuCau) -> Result<PhanHoi, LoiGui> {
+        // requests (urllib3) báo ValueError khi timeout ≤ 0; reqwest thì hết giờ ngay
+        if yc.cho.is_nan() || yc.cho <= 0.0 {
+            return Err(LoiGui::KhongChac(KhongChac("thời gian chờ lạ")));
+        }
         let cho = Duration::try_from_secs_f64(yc.cho).map_err(|_| LoiGui::KhongChac(KhongChac("thời gian chờ lạ")))?;
         let than = match &yc.than {
             Some(v) => Some(serde_json::to_vec(v).map_err(|_| LoiGui::KhongChac(KhongChac("thân JSON")))?),
@@ -92,6 +99,14 @@ impl Gui for GuiHttp {
             }
             let r = rb.send().await.map_err(|e| loi_gui(&e))?;
             let ma = r.status().as_u16();
+            // thân nén (gzip, deflate…) requests tự giải, reqwest (không bật tính năng nén) thì không — máy chủ tự nén dù không xin
+            if r.headers()
+                .get_all(CONTENT_ENCODING)
+                .iter()
+                .any(|v| !v.as_bytes().trim_ascii().eq_ignore_ascii_case(b"identity"))
+            {
+                return Err(LoiGui::KhongChac(KhongChac("thân nén (Content-Encoding)")));
+            }
             // http.client đọc header theo latin-1
             let loai: Vec<String> = r
                 .headers()
