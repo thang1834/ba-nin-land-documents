@@ -217,3 +217,11 @@ def goi_y_ma(anh, luong=2, *, dong=None):
     """→ (mã | None, can_kiem, [ứng viên theo phiếu / điểm giảm]) — dạng gọn của doc_ma."""
     kq = doc_ma(anh, luong, dong=dong)
     return kq['ma'], kq['can_kiem'], kq['ung_vien']
+
+
+try:                                              # BANIN_MA_RUST=1 / so: đọc mã bìa cả đường bằng Rust (scripts/ocr_rust.py); tắt (mặc định) thì nguyên hàm
+    import ocr_rust as _ocr_rust
+    doc_ma = _ocr_rust.chon_doc_ma(doc_ma, td=vars(toa_do))
+    doc_ma_vung = _ocr_rust.chon_doc_ma_vung(doc_ma_vung, td=vars(toa_do))
+except ImportError:
+    pass

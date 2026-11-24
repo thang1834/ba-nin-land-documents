@@ -15,6 +15,7 @@ pub mod gia;
 pub mod hinh_hoc;
 mod loi;
 pub mod ma;
+pub mod ma_bia;
 mod mau;
 pub mod ngay;
 pub mod nhan;

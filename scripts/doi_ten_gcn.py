@@ -247,6 +247,18 @@ def _loai_trang(dong):
     return ('bia' if tieu_de or (co_ma and trong < SO_TU_KHOA_TRONG) else 'trong' if trong >= SO_TU_KHOA_TRONG else 'khac'), trong
 
 
+def _nhan_trang(img, luong=None):
+    """Một lượt RapidOCR cả trang → _loai_trang. Máy đọc lỗi → ném lỗi của nó."""
+    return _loai_trang(toa_do.khung_dong(img, luong))
+
+
+try:                                              # BANIN_MA_RUST=1 / so: RapidOCR + nhận loại trang bằng Rust (scripts/ocr_rust.py); tắt thì nguyên hàm
+    import ocr_rust as _ocr_rust
+    _nhan_trang = _ocr_rust.chon_nhan_trang(_nhan_trang, td=vars(toa_do))
+except ImportError:
+    pass
+
+
 def _khong_ma(ly_do, anh=b''):
     return {'ma': None, 'can_kiem': True, 'ly_do': ly_do, 'ung_vien': [], 'phieu': {}, 'trang': None, 'cac_trang': [], 'khung': None,
             'anh': anh, 'so_trang': 0, 'gcn': []}
@@ -299,7 +311,7 @@ def _doc_trang(doc, i, luong=None):
     img = _dung_trang(doc, i, toa_do.CANH_ANH)
     ra = {'loai': 'khac', 'tu_khoa': 0, 'loi': False, 'bia': None}
     try:
-        ra['loai'], ra['tu_khoa'] = _loai_trang(toa_do.khung_dong(img, luong))
+        ra['loai'], ra['tu_khoa'] = _nhan_trang(img, luong)
     except Exception:                                   # model lỗi / trang lạ: bỏ trang này, không dừng cả file
         ra['loi'] = True
     if i == 0:
