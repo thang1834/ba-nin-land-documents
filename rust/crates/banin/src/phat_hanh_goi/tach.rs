@@ -3,7 +3,8 @@
 //! tệp, cùng mục và nội dung, cùng giờ từng mục, cùng dấu với bản Python; byte nén khác (zlib-rs) nên sha256 / cỡ tệp ZIP khác.
 //!
 //! Lỗi mà bản Python báo bằng `LoiGoi` → [`Dung::Thoat`] cùng câu. Dạng bản Python sẽ ném ngoại lệ khác (không phải ZIP, CRC sai, cách nén
-//! lạ, PHIEN_BAN.txt không phải UTF-8…) hay tên mục mà `PurePosixPath` chuẩn hóa (`//`, `.`, `\`, `/` đầu, tên lặp) → nhường.
+//! lạ, PHIEN_BAN.txt không phải UTF-8…), tên mục mà `PurePosixPath` chuẩn hóa (`//`, `.`, `\`, `/` đầu, tên lặp) hay tên
+//! không phải ASCII mà tắt cờ UTF-8 (zipfile đọc theo cp437) → nhường.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::File;
@@ -182,6 +183,12 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
     let mut da_thay = HashSet::new();
     for i in 0..z.len() {
         let f = z.by_index_raw(i).or_else(|_| nhuong("mục ZIP lạ"))?;
+        // zipfile đọc tên theo cp437 khi cờ UTF-8 (bit 11) tắt, crate zip đọc UTF-8 nếu được: tên không phải ASCII thì chỉ nhận khi cờ bật
+        // và tên là UTF-8 hợp lệ (cờ bật mà không hợp lệ: zipfile ném lỗi) — không thì nhường
+        let raw = f.name_raw();
+        if !raw.is_ascii() && (f.flags().as_u16() & 0x0800 == 0 || std::str::from_utf8(raw).is_err()) {
+            return nhuong("tên mục ZIP không phải UTF-8 có cờ");
+        }
         let goc = f.name().or_else(|_| nhuong("tên mục ZIP lạ"))?.to_string();
         if !da_thay.insert(goc.clone()) {
             return nhuong("tên mục ZIP lặp");

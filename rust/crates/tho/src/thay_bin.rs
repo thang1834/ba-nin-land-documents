@@ -211,6 +211,55 @@ mod kiem {
         let _ = fs::remove_dir_all(&g);
     }
 
+    fn noi_dung(bin: &Path) -> Vec<(String, Option<Vec<u8>>)> {
+        let mut co: Vec<(String, Option<Vec<u8>>)> = fs::read_dir(bin)
+            .unwrap()
+            .map(|f| {
+                let p = f.unwrap().path();
+                (p.file_name().unwrap().to_string_lossy().into(), fs::read(&p).ok())
+            })
+            .collect();
+        co.sort();
+        co
+    }
+
+    /// Đặt bản mới hỏng giữa chừng (đích là thư mục): nhị phân mới đã đặt bị gỡ, bản cũ trả về y nguyên (kiểm chéo 24/11/2026).
+    #[test]
+    fn dat_moi_hong_giua_chung_tra_ban_cu() {
+        let g = thu_muc("dat_hong");
+        fs::write(g.join("bin").join("banin.exe"), b"cu").unwrap();
+        fs::write(g.join("bin").join("SHA256.txt"), b"ke cu").unwrap();
+        fs::create_dir(g.join("bin").join("banin-tho.exe")).unwrap(); // chặn chỗ đặt nhị phân thứ hai
+        let truoc = noi_dung(&g.join("bin"));
+        goi(&g.join("r.zip"), &[("a.exe", b"moi a"), ("banin-tho.exe", b"moi tho")]);
+        assert!(thay_bin(&g, &g.join("r.zip")).unwrap_err().contains("Không thay được thư mục bin"));
+        assert_eq!(noi_dung(&g.join("bin")), truoc);
+        assert!(!g.join(TAM).join("bin_moi").exists());
+        let _ = fs::remove_dir_all(&g);
+    }
+
+    /// Dời bản cũ hỏng giữa chừng (một tệp bị khóa không cho đổi tên): các tệp đã dời trả về chỗ cũ (kiểm chéo 24/11/2026).
+    #[cfg(windows)]
+    #[test]
+    fn doi_cu_hong_giua_chung_tra_ban_cu() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let g = thu_muc("doi_hong");
+        for t in ["a.exe", "b.exe", "c.exe"] {
+            fs::write(g.join("bin").join(t), t.as_bytes()).unwrap();
+        }
+        let truoc = noi_dung(&g.join("bin"));
+        let khoa = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(g.join("bin").join("b.exe"))
+            .unwrap();
+        goi(&g.join("r.zip"), &[("a.exe", b"moi")]);
+        assert!(thay_bin(&g, &g.join("r.zip")).is_err());
+        drop(khoa);
+        assert_eq!(noi_dung(&g.join("bin")), truoc);
+        let _ = fs::remove_dir_all(&g);
+    }
+
     /// Máy thợ đang chạy từ bin/: ghi đè thẳng bị Windows từ chối; thay_bin vẫn đặt được bản mới, tiến trình đang chạy không bị ảnh hưởng,
     /// bản cũ nằm lại _cap_nhat/cu tới khi tiến trình thoát.
     #[cfg(windows)]

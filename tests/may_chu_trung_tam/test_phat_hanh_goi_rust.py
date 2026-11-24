@@ -201,3 +201,67 @@ def test_nhuong_ban_python(goc, lenh_gia, tmp_path, argv, ly_do):
     rs = chay(goc, lenh_gia, tmp_path, argv, True)
     assert rs[0] == py[0] and rs[1] == py[1] and rs[3] == py[3]
     assert (tmp_path / 'nhuong_rust.txt').read_text(encoding='utf-8') == f'phat-hanh-goi\t{ly_do}\n'
+
+
+# ------------------------------------------------------------------ kiểm chéo 24/11/2026: thêm dạng gói, so hai bản
+def _ke(them, chu):
+    them['bin/SHA256.txt'] = chu(them['bin/SHA256.txt'])
+
+
+def _zip_tay(duong, tep):
+    with zipfile.ZipFile(duong, 'w') as z:
+        for ten, noi_dung in tep.items():
+            z.writestr(ten, noi_dung)
+
+
+@pytest.mark.parametrize('ten, sua, cau', [
+    ('ke_crlf', lambda t: _ke(t, lambda k: k.replace('\n', '\r\n')), None),
+    ('ke_bom', lambda t: _ke(t, lambda k: '\ufeff' + k), "Dừng: bin/SHA256.txt có dòng lạ: '" + repr('\ufeff')[1:-1]),
+    ('ke_khong_utf8', lambda t: t.update({'bin/SHA256.txt': b'\xff\xfe'}), 'Dừng: bin/SHA256.txt không phải UTF-8'),
+    ('ke_trong', lambda t: t.update({'bin/SHA256.txt': ''}), 'Dừng: bin/SHA256.txt trống'),
+    ('ke_dong_trong', lambda t: _ke(t, lambda k: k + '\n'), "Dừng: bin/SHA256.txt có dòng lạ: ''"),
+    ('ke_lap', lambda t: _ke(t, lambda k: k * 2), 'Dừng: bin/SHA256.txt có dòng lạ'),
+    ('ke_ten_thoat', lambda t: _ke(t, lambda k: k + '0' * 64 + "  ../it's.exe\n"), 'có dòng lạ: "' + '0' * 64 + "  ../it's.exe\""),
+    ('ke_dai', lambda t: _ke(t, lambda k: k + 'Ã' * 100 + '\n'), "có dòng lạ: '" + 'Ã' * 80 + "'"),
+    ('thua', lambda t: t.update({'bin/thua.exe': 'x'}), 'Dừng: bin/ không khớp bin/SHA256.txt: bin/thua.exe'),
+    ('thieu', lambda t: t.pop('bin/banin-tho.exe'), 'Dừng: bin/ không khớp bin/SHA256.txt: bin/banin-tho.exe'),
+    ('cha', lambda t: t.update({'bin/../x.exe': 'x', 'bin/con/y.exe': 'y'}), 'không khớp bin/SHA256.txt: bin/../x.exe, bin/con/y.exe'),
+])
+def test_ban_ke_la_giong_nhau(goc, lenh_gia, tmp_path, ten, sua, cau):
+    them = nhi_phan_gia()
+    sua(them)
+    zip_goi(tmp_path / 'goi.zip', PHIEN_BAN + 'Chế độ: máy\n', them=them)
+    ma, ra, loi, lenh, tep = so(goc, lenh_gia, tmp_path, ARGV)
+    if cau is None:
+        assert (ma, loi) == (0, '') and len(tep) == 4, loi
+    else:
+        assert ma == 1 and lenh == [] and loi.strip().startswith('Dừng:') and cau in loi, loi
+
+
+@pytest.mark.parametrize('ten, tep, cau', [
+    ('hai_goc', {'BaNin/PHIEN_BAN.txt': PHIEN_BAN, 'Khac/python/python.exe': 'exe'}, 'ZIP phải có đúng một thư mục gốc'),
+    ('thieu_phien_ban', {'BaNin/python/python.exe': 'exe'}, 'ZIP không có PHIEN_BAN.txt'),
+    ('goi_mac', {'BaNin/PHIEN_BAN.txt': PHIEN_BAN}, 'ZIP không có python/python.exe'),
+    ('thieu_ma_nguon', {'BaNin/PHIEN_BAN.txt': 'Dựng: hôm nay\n', 'BaNin/python/python.exe': 'exe'}, 'PHIEN_BAN.txt không có dòng "Mã nguồn:"'),
+    ('drive', {'BaNin/PHIEN_BAN.txt': PHIEN_BAN, 'BaNin/python/python.exe': 'exe', 'BaNin/ui/a.txt': 'ui'}, None),   # không có dòng Chế độ: máy
+])
+def test_goi_la_giong_nhau(goc, lenh_gia, tmp_path, ten, tep, cau):
+    _zip_tay(tmp_path / 'goi.zip', tep)
+    ma, ra, loi, lenh, _ = so(goc, lenh_gia, tmp_path, ARGV)
+    if cau is None:
+        assert ma == 0 and 'Gói BaNin_Drive (abc1234 2026-11-15)' in ra, loi
+    else:
+        assert ma == 1 and lenh == [] and f'Dừng: {cau}' in loi, loi
+
+
+def test_ten_khong_co_utf8_nhuong(goc, lenh_gia, tmp_path):
+    """Tên mục không phải ASCII mà không bật cờ UTF-8 (ZIP nén lại bằng công cụ khác): zipfile đọc theo cp437, crate zip đọc UTF-8 —
+    bản Rust nhường, hai bản ra cùng tệp (kiểm chéo 24/11/2026)."""
+    gia = 'BaNin/ui/BiXXXu.txt'
+    zip_goi(tmp_path / 'goi.zip', PHIEN_BAN + 'Chế độ: máy\n', them={gia.removeprefix('BaNin/'): 'mẫu'})
+    b = (tmp_path / 'goi.zip').read_bytes()
+    assert b.count(b'BiXXXu') == 2
+    (tmp_path / 'goi.zip').write_bytes(b.replace(b'BiXXXu', 'Biểu'.encode()))     # cùng số byte, cờ UTF-8 vẫn tắt
+    ma, ra, loi, lenh, tep = so(goc, lenh_gia, tmp_path, ARGV)
+    assert ma == 0, loi
+    assert (tmp_path / 'nhuong_rust.txt').read_text(encoding='utf-8').startswith('phat-hanh-goi\t')
