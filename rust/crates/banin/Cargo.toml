@@ -23,6 +23,7 @@ don = { path = "../don" }
 flate2.workspace = true
 loi = { path = "../loi" }
 lopdf.workspace = true
+microstation = { path = "../microstation" }
 regex.workspace = true
 # day-len: HTTP chặn, không TLS ngoài Windows (máy chủ https:// thì bản Python làm)
 reqwest = { workspace = true, features = ["blocking"] }

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 # crates/py là cdylib nạp vào Python, crates/ocr nạp onnxruntime động (cần glibc): không dựng được cho musl tĩnh, nên `cargo build`
 # trần bỏ qua (dựng bằng -p banin_loi_py, -p ocr); crates/tho là máy thợ Windows (HTTPS qua schannel) — dựng bằng -p tho
-default-members = ["crates/anh", "crates/ban_do", "crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/buoc_2", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/llm_ocr", "crates/loi", "crates/may_chu", "crates/phu_phan_loai", "crates/so_sach", "crates/xlsx"]
+default-members = ["crates/anh", "crates/ban_do", "crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/buoc_2", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/llm_ocr", "crates/loi", "crates/may_chu", "crates/microstation", "crates/phu_phan_loai", "crates/so_sach", "crates/xlsx"]
 
 [workspace.package]
 version = "0.1.0"
@@ -58,6 +58,18 @@ tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "proc
 tower-service = "0.3"
 unicode-normalization = "0.1"
 unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+# COM / Win32 cho phiên MicroStation (crate `microstation`, chỉ dựng trên Windows): gọi IDispatch muộn, tiến trình, Job
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
