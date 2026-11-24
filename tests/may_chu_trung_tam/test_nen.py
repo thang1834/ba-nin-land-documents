@@ -150,7 +150,7 @@ def test_file_trien_khai_luon_lf_va_goi_du_phan_may_chu_can():
     import subprocess
     tk = ROOT / 'trung_tam' / 'trien_khai'
     cac_tep = sorted(p.relative_to(ROOT).as_posix() for p in tk.iterdir() if p.suffix in ('.sh', '.service'))
-    assert len(cac_tep) == 6                  # + cai_trinh_duyet.sh (16/11/2026)
+    assert len(cac_tep) == 7                  # + cai_trinh_duyet.sh (16/11/2026), banin-cua.service (cửa Rust, 23/11/2026)
     ra = subprocess.run(['git', 'check-attr', 'eol', '--', *cac_tep], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     assert ra.count('eol: lf') == len(cac_tep), ra
     spec = importlib.util.spec_from_file_location('dua_len_thu', tk / 'dua_len.py')
