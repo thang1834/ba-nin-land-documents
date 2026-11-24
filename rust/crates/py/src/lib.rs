@@ -7,6 +7,7 @@ mod buoc4;
 mod don;
 mod gia;
 mod llm;
+mod ma_bia;
 mod so_sach;
 mod ui_core;
 
@@ -887,6 +888,7 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("PanicException", m.py().get_type::<pyo3::panic::PanicException>())?;
     m.add_class::<BangDiaChi>()?;
     anh::dang_ky(m)?;
+    ma_bia::dang_ky(m)?;
     buoc4::dang_ky(m)?;
     don::dang_ky(m)?;
     llm::dang_ky(m)?;

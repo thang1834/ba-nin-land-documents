@@ -23,7 +23,7 @@ fn mat(d: &[u8], w: usize, h: usize, c: usize) -> PyResult<a::M8> {
 
 /// Tính không giữ GIL; bản Rust panic (đọc ngoài mảng trên ảnh lạ…) → `KhongChac` để bên Python nhường bản Python — PanicException
 /// của PyO3 là BaseException, `except Exception` của scripts/anh_rust.py và trung_tam/tiep_nhan.py không bắt được.
-fn tinh<T: Send>(py: Python<'_>, f: impl FnOnce() -> T + Send) -> PyResult<T> {
+pub(crate) fn tinh<T: Send>(py: Python<'_>, f: impl FnOnce() -> T + Send) -> PyResult<T> {
     py.detach(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)))
         .map_err(|_| KhongChac::new_err("bản Rust hỏng giữa chừng"))
 }
@@ -93,6 +93,11 @@ fn anh_thumbnail<'py>(py: Python<'py>, rgb: &[u8], w: usize, h: usize, canh: usi
 /// Một máy đọc mỗi tiến trình (như `toa_do._engine`): nạp lần đầu gọi `ocr_nap`, giữ suốt tiến trình kể cả khi giao diện nạp lại code.
 static MAY: OnceLock<Mutex<o::MayDoc>> = OnceLock::new();
 
+/// Máy đọc đã nạp; chưa `ocr_nap` → RuntimeError.
+pub(crate) fn may() -> PyResult<&'static Mutex<o::MayDoc>> {
+    MAY.get().ok_or_else(|| PyRuntimeError::new_err("chưa nạp mô hình OCR"))
+}
+
 fn loi_ocr(e: o::Loi) -> PyErr {
     PyRuntimeError::new_err(e.0)
 }
@@ -134,7 +139,7 @@ fn ocr_nap(
 /// `toa_do.khung_dong` trên ảnh RGB (đã xoay đúng hướng, chưa thu nhỏ): [(chữ, x0, y0, x1, y1, điểm)]. Chưa `ocr_nap` → RuntimeError.
 #[pyfunction]
 fn ocr_khung_dong(py: Python<'_>, rgb: &[u8], w: usize, h: usize) -> PyResult<Vec<o::DongKhung>> {
-    let m = MAY.get().ok_or_else(|| PyRuntimeError::new_err("chưa nạp mô hình OCR"))?;
+    let m = may()?;
     let anh = o::Anh::moi(w, h, rgb.to_vec()).map_err(|_| KhongChac::new_err("ảnh sai cỡ"))?;
     tinh(py, || {
         let mut may = m.lock().map_err(|_| o::Loi("máy OCR hỏng".into()))?;
