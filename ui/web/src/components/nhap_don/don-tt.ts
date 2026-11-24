@@ -43,13 +43,16 @@ export interface DonTt {
   trang_thai: string; nguon: string; phien_ban: number; gio: string; co_chu_ky: boolean; co_gt: boolean
   tep: { don: string | null; cccd: string | null }
   chu_ky_cho: boolean; chu_ky_cho_boi: string
-  /** Tên người đã lưu đơn — chỉ có khi quản trị viên xem (người khác chỉ thấy đơn của mình). */
+  /** Tên người đã lưu đơn (24/11/2026 — cùng địa bàn xem đơn của nhau; trước đó chỉ quản trị viên nhận). */
   nguoi_lam?: string
+  /** Hủy được không — chỉ người lưu + quản trị viên (24/11/2026: cùng địa bàn sửa đơn của nhau, không xóa). */
+  xoa_duoc?: boolean
 }
-// ---- quản trị viên xem đơn của mọi người (17/11/2026): ô Người làm của cột Theo ngày — DonTrungTam.vue
+// ---- xem đơn của mọi người ở địa bàn (quản trị viên từ 17/11/2026, mọi người cùng địa bàn từ 24/11/2026): ô Người làm của cột Theo
+// ngày — DonTrungTam.vue
 /** Giá trị "mọi người" của ô Người làm (ô chọn không nhận giá trị rỗng — Reka SelectItem). */
 export const MOI_NGUOI = 'moi_nguoi'
-/** Người có đơn ở địa bàn + số đơn của ngày đang xem (GET /api/v1/dia-ban/{id}/don, chỉ quản trị viên có). */
+/** Người có đơn ở địa bàn + số đơn của ngày đang xem (GET /api/v1/dia-ban/{id}/don). */
 export interface NguoiLam { id: number; ten: string; so: number }
 /** Mục của ô Người làm: Mọi người rồi từng người kèm số đơn của ngày. */
 export function luaChonNguoiLam(ds: readonly NguoiLam[] | undefined): { label: string; value: string }[] {
@@ -57,12 +60,12 @@ export function luaChonNguoiLam(ds: readonly NguoiLam[] | undefined): { label: s
 }
 /** Tham số `nguoi` của các tuyến đơn (danh sách, tìm, in, chuyển): id người đang lọc; xem mọi người → undefined (không gửi). */
 export const thamNguoiLam = (chon: string): string | undefined => (chon === MOI_NGUOI ? undefined : chon)
-/** Đường của In cả ngày: đơn của ngày mà người gọi được thấy; quản trị viên đang lọc một người → chỉ đơn của người đó. */
+/** Đường của In cả ngày: đơn của ngày ở địa bàn; đang lọc một người → chỉ đơn của người đó. */
 export function duongInNgay(diaBan: number, ngay: string, chon: string): string {
   const nguoi = thamNguoiLam(chon)
   return `/api/v1/dia-ban/${diaBan}/don/in?ngay=${ngay}${nguoi ? `&nguoi=${nguoi}` : ''}`
 }
-/** Câu rê chuột của nút In cả ngày: quản trị viên biết đang in đơn của ai. */
+/** Câu rê chuột của nút In cả ngày: biết đang in đơn của ai. */
 export function cauInNgay(xemTatCa: boolean, tenNguoi: string): string {
   const duoi = 'một PDF in hai mặt: đơn rồi CCCD từng đơn'
   return xemTatCa ? `In cả ngày — đơn của ${tenNguoi || 'mọi người'}, ${duoi}` : `In cả ngày — ${duoi}`

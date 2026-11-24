@@ -18,7 +18,7 @@ POST   /api/v1/dia-ban/{id}/don                quyền sửa — lưu đơn {ma_
                                                Lưu xong tự điền ô Thông tin chủ còn trống của thửa cần quy chủ (chu_don.dien_chu):
                                                trả thêm dien_chu (số thửa vừa điền), lech_chu (số thửa khác tên — bảng Đối chiếu chủ)
 GET    /api/v1/dia-ban/{id}/don?ngay=&nguoi=  quyền xem — cột Theo ngày: các ngày + số đơn, đơn của ngày (mới trước), tổng;
-                                               xem_tat_ca (quản trị viên) + nguoi_lam [{id, ten, so}] (id 0 = "Máy quản trị": đơn sổ
+                                               xem_tat_ca (luôn true) + nguoi_lam [{id, ten, so}] (id 0 = "Máy quản trị": đơn sổ
                                                đơn trên máy quản trị đẩy lên bằng day_len — PUT /api/v1/nhap/dia-ban/{id}/don).
                                                Chỉ đơn làm ở trang Nhập đơn — hồ sơ phiên OCR đơn ddk_<thôn> chỉ hiện ở Rà soát OCR
 GET    /api/v1/dia-ban/{id}/don/tim?tu=&nguoi=  quyền xem — tìm theo mã / họ tên trên mọi ngày
@@ -35,18 +35,19 @@ GET    /api/v1/dia-ban/{id}/don/chua-ky        quyền xem — Ký bù trên đi
                                                (khuôn GET /api/ky-bu của 8510: {ds: [{id, ho_ten, ma, thon, so_thua, ngay}]})
 POST   /api/v1/don/{id}/chu-ky-cho             quyền sửa — multipart anh (PNG / JPEG chữ ký): điện thoại ký bù → chữ ký chờ app máy tính
                                                dựng lại đơn (nút Ghép chữ ký ở trang Nhập đơn) rồi gọi /ky-bu; đơn đã ký 409 da_ky
-DELETE /api/v1/don/{id}?phien_ban=             quyền sửa — hủy đơn (đơn đã chuyển: gỡ phần của đơn ở OCR trước — go_ocr); ô Thông tin chủ
+DELETE /api/v1/don/{id}?phien_ban=             quyền sửa + người lưu / quản trị viên — hủy đơn (đơn đã chuyển: gỡ phần của đơn ở OCR trước — go_ocr); ô Thông tin chủ
                                                đơn đã tự điền trả về giá trị trước (tra_chu = số thửa). Máy thợ đang OCR thôn → 409 dang_ocr
 GET    /api/v1/dia-ban/{id}/cau-hinh-app       quyền xem — cấu hình địa bàn cho app điện thoại làm đơn (tỉnh, xã, mã xã, xã cũ, thôn,
                                                thôn cũ, tờ bản đồ), đúng khuôn GET /api/dia-ban của máy chủ 8510 (config.cau_hinh_app)
 
-Đơn của ai người đó thấy (17/11/2026, người dùng: "các user làm đơn thì chỉ xem được của họ, admin có thể xem tổng hợp của tất cả user,
-để có thể in ra"): người không phải quản trị viên chỉ thấy / mở / in / sửa / ký bù / hủy / chuyển đơn do CHÍNH MÌNH lưu (cột
-nguoi_dung_id — kể cả đơn điện thoại ghép bằng mã của người đó gửi); đơn của người khác coi như không có (404). Quản trị viên thấy mọi
-đơn, mỗi đơn kèm `nguoi_lam`; danh sách trả thêm `nguoi_lam` (những người có đơn + số đơn của ngày) và các tuyến danh sách / tìm / in /
-chuyển nhận `nguoi=<id>` để lọc theo một người. Mã hồ sơ vẫn không được trùng trong cả địa bàn (409 trung_ma, không lộ đơn của người
-khác). Đơn sổ đơn trên máy quản trị đẩy lên (day_len, 18/11/2026) không có người lưu: chỉ quản trị viên thấy, người làm "Máy quản
-trị", lọc bằng `nguoi=0`.
+Cùng địa bàn xem và sửa đơn của nhau (24/11/2026, người dùng: "Cùng địa bàn xem và sửa hồ sơ của nhau ở tiếp nhận và nhập đơn, không
+xoá" — trước đó, từ 17/11/2026, đơn của ai người đó thấy): ai có quyền ở địa bàn thấy / mở / in / sửa / ký bù / bổ sung CCCD / chuyển
+mọi đơn của địa bàn, kể cả đơn sổ đơn máy quản trị đẩy lên (day_len, 18/11/2026 — không có người lưu, người làm "Máy quản trị"); mỗi đơn
+kèm `nguoi_dung_id` + `nguoi_lam`, danh sách trả `nguoi_lam` (những người có đơn + số đơn của ngày) và các tuyến danh sách / tìm / in /
+chuyển nhận `nguoi=<id>` để lọc một người (`nguoi=0`: Máy quản trị). Sửa đơn người khác: người lưu giữ nguyên, nhật ký ghi người sửa,
+phien_ban lệch → 409 du_lieu_doi. Hủy đơn chỉ người lưu + quản trị viên (xoa_duoc — đơn người khác → 403 khong_du_quyen; đơn Máy quản
+trị chỉ quản trị viên); Lưu thay đổi / Bổ sung CCCD đơn đã chuyển mà phải gỡ kết quả OCR (_ve_da_luu — như Thu hồi ở Tiếp nhận) cũng
+vậy. Người khác địa bàn: 403 / 404 như cũ.
 
 Tuyến JSON ghi nhận Idempotency-Key; mọi thay đổi có nhật ký + sự kiện `don_dkdd`."""
 
@@ -76,7 +77,7 @@ from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -90,7 +91,7 @@ LOAI_TEP = {'don': ('tep_don_id', 'application/pdf', 'GCN.pdf'), 'cccd': ('tep_c
             'sau': ('tep_sau_id', 'image/jpeg', 'cccd_sau.jpg')}
 # Đơn của sổ đơn trên máy quản trị đẩy lên bằng day_len (PUT /api/v1/nhap/dia-ban/{id}/don, 18/11/2026): ma_khach = tiền tố + id đơn
 # trên máy, không có người lưu (nguoi_dung_id NULL — sổ trên máy không ghi Gmail). Quản trị viên thấy người làm là "Máy quản trị" và lọc
-# được bằng nguoi=0; người khác không thấy (như đơn của người khác).
+# được bằng nguoi=0; từ 24/11/2026 mọi người cùng địa bàn thấy (như đơn của người khác).
 MA_KHACH_MAY = 'may_quan_tri:'
 TEN_MAY_QUAN_TRI = 'Máy quản trị'
 O_THE = ('so', 'ho_ten', 'ngay_sinh', 'gioi_tinh', 'dia_chi', 'nguon')      # kết quả đọc thẻ CCCD giữ kèm đơn: form.cccd (như sổ đơn trên máy)
@@ -155,16 +156,15 @@ def _dia_ban(phien, ai, id_, can):
     kiem_quyen(phien, ai, id_, can)
 
 
-def cua_toi(ai, d):
-    """Người này được thấy / đụng vào đơn `d`: quản trị viên — mọi đơn; người khác — chỉ đơn do chính mình lưu."""
+def xoa_duoc(ai, d):
+    """Hủy đơn `d` được không: chỉ người lưu và quản trị viên (24/11/2026 — người cùng địa bàn sửa được đơn của nhau nhưng không xóa).
+    Thấy / sửa thì mọi người có quyền ở địa bàn (kiem_quyen)."""
     return ai.la_admin or d.nguoi_dung_id == ai.nguoi.id
 
 
 def loc_nguoi(cau, ai, nguoi=None):
-    """Thu câu truy vấn đơn về những đơn người này được thấy: không phải quản trị viên → đơn của chính mình (bỏ qua `nguoi`); quản trị
-    viên → mọi đơn, hoặc đơn của người `nguoi` (id) khi lọc; nguoi = ID_MAY_QUAN_TRI (0) → đơn sổ đơn trên máy quản trị đẩy lên."""
-    if not ai.la_admin:
-        return cau.where(M.DonDkdd.nguoi_dung_id == ai.nguoi.id)
+    """Lọc câu truy vấn đơn theo người làm: mọi đơn của địa bàn (24/11/2026 — cùng địa bàn xem đơn của nhau), hoặc đơn của người
+    `nguoi` (id) khi lọc; nguoi = ID_MAY_QUAN_TRI (0) → đơn sổ đơn trên máy quản trị đẩy lên. `ai` giữ trong chữ ký cho các nơi gọi."""
     if nguoi == ID_MAY_QUAN_TRI:
         return cau.where(M.DonDkdd.nguoi_dung_id.is_(None), M.DonDkdd.ma_khach.startswith(MA_KHACH_MAY))
     return cau.where(M.DonDkdd.nguoi_dung_id == nguoi) if nguoi is not None else cau
@@ -181,8 +181,6 @@ def _don(phien, ai, id_, can, khoa=False):
     if d is None:
         raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
     kiem_quyen(phien, ai, d.dia_ban_id, can)
-    if not cua_toi(ai, d):
-        raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')      # đơn của người khác: như không có
     return d
 
 
@@ -192,7 +190,7 @@ def ten_nguoi(nd):
 
 
 def _nguoi_lam(phien, cac_don):
-    """{id người: tên hiện} của những người đã lưu các đơn này — quản trị viên xem cột Theo ngày."""
+    """{id người: tên hiện} của những người đã lưu các đơn này — cột Theo ngày ghi người làm từng đơn."""
     ids = {d.nguoi_dung_id for d in cac_don} - {None}
     return {nd.id: ten_nguoi(nd) for nd in phien.execute(select(M.NguoiDung).where(M.NguoiDung.id.in_(ids))).scalars()} if ids else {}
 
@@ -208,9 +206,10 @@ def gio_ro(d):
     return ((d.form or {}).get('may_quan_tri') or {}).get('gio_ro', True) is not False
 
 
-def ra_don(d, sha=None, form=False, nguoi=None):
-    """sha: {tep_id: sha256} để app biết tệp nào đã có (khỏi tải lại). nguoi: {id người: tên} (_nguoi_lam) — quản trị viên xem danh
-    sách thì mỗi đơn kèm `nguoi_lam` (đơn máy quản trị đẩy lên: "Máy quản trị"; đơn không còn người lưu: '')."""
+def ra_don(d, sha=None, form=False, nguoi=None, ai=None):
+    """sha: {tep_id: sha256} để app biết tệp nào đã có (khỏi tải lại). nguoi: {id người: tên} (_nguoi_lam) — danh sách / tìm: mỗi đơn
+    kèm `nguoi_lam` (đơn máy quản trị đẩy lên: "Máy quản trị"; đơn không còn người lưu: ''), có `ai` thì thêm `xoa_duoc` (mục Hủy đơn
+    của cột Theo ngày)."""
     sha = sha or {}
     kq = {'id': d.id, 'dia_ban_id': d.dia_ban_id, 'ma_khach': d.ma_khach, 'ma': d.ma, 'thon': d.thon, 'ho_ten': d.ho_ten, 'mau': d.mau,
           'so_thua': d.so_thua, 'ngay_luu': d.ngay_luu.isoformat(), 'ky_bu_luc': d.ky_bu_luc.isoformat() if d.ky_bu_luc else None,
@@ -225,6 +224,8 @@ def ra_don(d, sha=None, form=False, nguoi=None):
     if nguoi is not None:
         kq['nguoi_dung_id'] = d.nguoi_dung_id
         kq['nguoi_lam'] = TEN_MAY_QUAN_TRI if la_don_may(d) else nguoi.get(d.nguoi_dung_id, '')
+        if ai is not None:
+            kq['xoa_duoc'] = xoa_duoc(ai, d)
     return kq
 
 
@@ -363,7 +364,11 @@ def _go_ocr(phien, ai, d, ghi_chu):
 
 def _ve_da_luu(phien, ai, d, ghi_chu):
     """Đơn đã chuyển → gỡ phần ở OCR (_go_ocr) rồi về Đã lưu (cột Theo ngày tính là chưa chuyển — bấm Chuyển vào OCR lại); `chuyen`
-    giữ lần gỡ + lần chuyển trước."""
+    giữ lần gỡ + lần chuyển trước. Gỡ kết quả OCR như Thu hồi của trang Tiếp nhận nên chỉ người lưu đơn + quản trị viên (xoa_duoc —
+    24/11/2026, cùng địa bàn sửa đơn của nhau nhưng không xóa); người khác → 403, chưa đổi gì."""
+    if not xoa_duoc(ai, d):
+        raise LoiApi(403, KHONG_DU_QUYEN, f'Đơn {d.ma} đã chuyển vào OCR — sửa đơn này sẽ gỡ kết quả OCR cũ, chỉ người lưu đơn hoặc quản '
+                                          'trị viên làm được.')
     ket = _go_ocr(phien, ai, d, ghi_chu.format(luc=datetime.now(TN.GIO_VN).strftime('%d/%m/%Y %H:%M')))
     cu = d.chuyen or {}
     d.trang_thai, d.chuyen = 'da_luu', {'go': ket, 'truoc': {k: cu.get(k) for k in ('luc', 'viec_id', 'nguon') if k in cu}}
@@ -470,10 +475,6 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
                       .with_for_update()).scalar()
     trung = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.khoa_ma == khoa, M.DonDkdd.trang_thai != 'huy',
                                                   M.DonDkdd.ma_khach != vao.ma_khach)).scalar()
-    if trung is not None and not cua_toi(ai, trung):
-        # đơn của người khác: vẫn không cho trùng mã, nhưng không đưa ra họ tên / nội dung đơn đó
-        raise LoiApi(409, 'trung_ma', f'Mã {ma} đã có đơn do người khác lưu ngày {trung.ngay_luu.strftime("%d/%m/%Y")} — không lưu trùng '
-                                      'được; báo quản trị viên.')
     if trung is not None:
         raise LoiApi(409, 'trung_ma', f'Mã {ma} đã có đơn khác lưu ngày {trung.ngay_luu.strftime("%d/%m/%Y")} ({trung.ho_ten or "chưa có tên"}) '
                                       '— sửa đơn đó thay vì lưu đơn mới.', hien_tai=ra_don(trung))
@@ -498,8 +499,6 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
         _phat(phien, 'them', d)
         ma_http = 201
     else:
-        if not cua_toi(ai, d):
-            raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
         if d.trang_thai == 'huy':                  # đã chuyển vào OCR vẫn sửa được (18/11/2026 — như sổ đơn trên máy)
             raise LoiApi(409, 'da_huy', 'Đơn này đã hủy — không lưu đè được.', hien_tai=ra_don(d))
         if vao.phien_ban is not None and vao.phien_ban != d.phien_ban:
@@ -566,24 +565,22 @@ def danh_sach(id_: int, ngay: str = Query('', max_length=10), nguoi: int | None 
     cua_ngay = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ngay_luu == ngay_d, M.DonDkdd.trang_thai != 'huy')
     cac = phien.execute(loc_nguoi(cua_ngay, ai, nguoi).order_by(M.DonDkdd.id.desc())).scalars().all()
     sha = _sha_cua(phien, cac)
-    nguoi_lam = []
-    if ai.la_admin:
-        # ô Người làm của quản trị viên: mọi người có đơn (chưa hủy) ở địa bàn, kèm số đơn của ngày đang xem
-        so_ngay = dict(phien.execute(select(M.DonDkdd.nguoi_dung_id, func.count()).where(
-            M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ngay_luu == ngay_d, M.DonDkdd.trang_thai != 'huy').group_by(M.DonDkdd.nguoi_dung_id)).all())
-        cac_nguoi = phien.execute(select(M.NguoiDung).where(M.NguoiDung.id.in_(
-            select(M.DonDkdd.nguoi_dung_id).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy')))).scalars().all()
-        nguoi_lam = sorted(({'id': nd.id, 'ten': ten_nguoi(nd), 'so': so_ngay.get(nd.id, 0)} for nd in cac_nguoi),
-                           key=lambda x: (x['ten'].lower(), x['id']))
-        # đơn sổ đơn trên máy quản trị đẩy lên (day_len, không có người lưu): một dòng "Máy quản trị" cuối danh sách, lọc bằng nguoi=0
-        may = loc_nguoi(select(M.DonDkdd.ngay_luu).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy'), ai, ID_MAY_QUAN_TRI)
-        if phien.execute(may.limit(1)).first() is not None:
-            nguoi_lam.append({'id': ID_MAY_QUAN_TRI, 'ten': TEN_MAY_QUAN_TRI,
-                              'so': phien.execute(select(func.count()).select_from(may.where(M.DonDkdd.ngay_luu == ngay_d).subquery())).scalar()})
-    ten = _nguoi_lam(phien, cac) if ai.la_admin else None
-    ds = [ra_don(d, sha, nguoi=ten) for d in cac]
+    # ô Người làm: mọi người có đơn (chưa hủy) ở địa bàn, kèm số đơn của ngày đang xem
+    so_ngay = dict(phien.execute(select(M.DonDkdd.nguoi_dung_id, func.count()).where(
+        M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ngay_luu == ngay_d, M.DonDkdd.trang_thai != 'huy').group_by(M.DonDkdd.nguoi_dung_id)).all())
+    cac_nguoi = phien.execute(select(M.NguoiDung).where(M.NguoiDung.id.in_(
+        select(M.DonDkdd.nguoi_dung_id).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy')))).scalars().all()
+    nguoi_lam = sorted(({'id': nd.id, 'ten': ten_nguoi(nd), 'so': so_ngay.get(nd.id, 0)} for nd in cac_nguoi),
+                       key=lambda x: (x['ten'].lower(), x['id']))
+    # đơn sổ đơn trên máy quản trị đẩy lên (day_len, không có người lưu): một dòng "Máy quản trị" cuối danh sách, lọc bằng nguoi=0
+    may = loc_nguoi(select(M.DonDkdd.ngay_luu).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy'), ai, ID_MAY_QUAN_TRI)
+    if phien.execute(may.limit(1)).first() is not None:
+        nguoi_lam.append({'id': ID_MAY_QUAN_TRI, 'ten': TEN_MAY_QUAN_TRI,
+                          'so': phien.execute(select(func.count()).select_from(may.where(M.DonDkdd.ngay_luu == ngay_d).subquery())).scalar()})
+    ten = _nguoi_lam(phien, cac)
+    ds = [ra_don(d, sha, nguoi=ten, ai=ai) for d in cac]
     return {'hom_nay': hom_nay.isoformat(), 'ngay': ngay_d.isoformat(), 'cac_ngay': cac_ngay, 'ds': ds,
-            'xem_tat_ca': ai.la_admin, 'nguoi_lam': nguoi_lam,
+            'xem_tat_ca': True, 'nguoi_lam': nguoi_lam,
             'tong': {'don': len(ds), 'thua': sum(x['so_thua'] for x in ds), 'thieu_cccd': sum(1 for x in ds if not x['co_gt']),
                      'thieu_chu_ky': sum(1 for x in ds if not x['co_chu_ky']),
                      'chua_chuyen': sum(1 for x in ds if x['trang_thai'] == 'da_luu' and x['tep']['don']),
@@ -627,14 +624,13 @@ def tim(id_: int, tu: str = Query(min_length=1, max_length=60), nguoi: int | Non
                                   or_(M.DonDkdd.ma.ilike(f'%{chu}%'), M.DonDkdd.ho_ten.ilike(f'%{chu}%')))
     cac = phien.execute(loc_nguoi(cau, ai, nguoi).order_by(M.DonDkdd.ngay_luu.desc(), M.DonDkdd.id.desc()).limit(100)).scalars().all()
     sha = _sha_cua(phien, cac)
-    ten = _nguoi_lam(phien, cac) if ai.la_admin else None
-    return {'ds': [ra_don(d, sha, nguoi=ten) for d in cac]}
+    ten = _nguoi_lam(phien, cac)
+    return {'ds': [ra_don(d, sha, nguoi=ten, ai=ai) for d in cac]}
 
 
 @router.get('/dia-ban/{id_}/don/in')
 def in_ca_ngay(id_: int, request: Request, ngay: date, nguoi: int | None = None, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    """Mọi đơn đã lưu trong ngày mà người này được thấy (mới trước, như cột Theo ngày — quản trị viên: của mọi người, hoặc của người
-    `nguoi`): "<Mã> - GCN.pdf" rồi "<Mã> - GT.pdf" khi có, ghép in hai mặt (core/don_dang_ky.ghep_in_hai_mat — mỗi file bắt đầu ở tờ
+    """Mọi đơn đã lưu trong ngày của địa bàn (mới trước, như cột Theo ngày — của mọi người, hoặc của người `nguoi`): "<Mã> - GCN.pdf" rồi "<Mã> - GT.pdf" khi có, ghép in hai mặt (core/don_dang_ky.ghep_in_hai_mat — mỗi file bắt đầu ở tờ
     mới). Header X-BaNin-Thieu = số đơn chưa có PDF đơn."""
     _dia_ban(phien, ai, id_, 'xem')
     kho = _kho(request)
@@ -743,7 +739,7 @@ def chua_ky(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_, 'xem')
     cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy', M.DonDkdd.nguon == 'may_tinh',
                                   M.DonDkdd.tep_chu_ky_id.is_(None), M.DonDkdd.chu_ky_cho_tep_id.is_(None))
-    # điện thoại ghép bằng mã dùng chính tài khoản của người tạo mã → thấy đơn chưa ký của người đó (quản trị viên: của mọi người)
+    # mọi đơn chưa ký của địa bàn (24/11/2026 — cùng địa bàn ký bù đơn của nhau)
     cac = phien.execute(loc_nguoi(cau, ai).order_by(M.DonDkdd.ngay_luu.desc(), M.DonDkdd.id.desc()).limit(500)).scalars().all()
     return {'ds': [{'id': d.id, 'ho_ten': d.ho_ten, 'ma': d.ma, 'thon': d.thon, 'so_thua': d.so_thua,
                     'ngay': d.ngay_luu.strftime('%d/%m/%Y')} for d in cac]}
@@ -781,6 +777,8 @@ def chu_ky_cho(id_: int, request: Request, anh: UploadFile = File(...), ai: Nguo
 @router.delete('/don/{id_}')
 def huy(id_: int, phien_ban: int = Query(...), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
     d = _don(phien, ai, id_, 'sua')
+    if not xoa_duoc(ai, d):
+        raise LoiApi(403, KHONG_DU_QUYEN, 'Chỉ người lưu đơn này hoặc quản trị viên mới hủy được.')
     cu = dong_bo.lap_lai(phien, ai, lap)
     if cu is not None:
         return cu

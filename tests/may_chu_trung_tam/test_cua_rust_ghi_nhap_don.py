@@ -198,6 +198,8 @@ BUOC = [
     B('don_may_quan_tri', 'admin', 'POST', DB + '/don', json=_don('may_quan_tri:7', 'MQ 001', '2', '1', 'Máy Sửa', phien_ban=1)),
     B('huy_da_chuyen', 'nv', 'DELETE', '/api/v1/don/{don_ch}?phien_ban=9', 'python'),
     B('ky_bu_da_chuyen', 'nv', 'POST', '/api/v1/don/{don_ch}/ky-bu', 'python', json={'phien_ban': 9, 'chu_ky': S['s4'], 'don': S['s5']}),
+    # đơn đã chuyển của nv: nv3 cùng địa bàn đổi mã (phải gỡ kết quả OCR) → Python 403 khong_du_quyen (kiểm chéo #714), bản Rust nhường
+    B('don_da_chuyen_nguoi_khac', 'nv3', 'POST', DB + '/don', 'python', json=_don('ch-1', 'CH 002', '1', '1', 'X')),
     B('don_da_chuyen', 'nv', 'POST', DB + '/don', 'python', json=_don('ch-1', 'CH 002', '1', '1', 'X')),
     B('don_da_chuyen_khong_doi', 'nv', 'POST', DB + '/don', json=_don('ch-1', 'CH 001', '1', '1', 'Đã Chuyển Sửa')),
     B('huy_don2', 'nv', 'DELETE', '/api/v1/don/{don2}?phien_ban=2', khoa='k-huy'),
@@ -302,5 +304,6 @@ def test_chuoi_nhap_don_trung_ban_python(may_nd):
     j = {b['ten']: r.json() for b, r in zip(BUOC, ra_rs) if r.headers.get('content-type', '').startswith('application/json')}
     assert (j['don_luu2']['dien_chu'], j['don_luu']['lech_chu'], j['huy_don2']['tra_chu'], j['dcc_dung_ten']['so_thua']) == (1, 1, 1, 1)
     assert j['dcc_bang_sau_giu']['da_giu'] == 1 and j['dcc_bang']['dem']['nhieu_don'] == 2
+    assert j['don_da_chuyen_nguoi_khac']['ma'] == 'khong_du_quyen'
     with sessionmaker_(may_nd) as p:
         assert p.execute(select(M.DonDkdd.form).where(M.DonDkdd.ma == 'AA 002')).scalar()['cccd']['ho_ten'] == 'Thẻ Đọc'

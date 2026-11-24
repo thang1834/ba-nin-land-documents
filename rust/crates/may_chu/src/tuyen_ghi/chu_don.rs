@@ -27,7 +27,6 @@ use crate::loi_api::{Kq, Loi, api};
 use crate::tuyen::ban_do::du_lieu::DuLieu;
 use crate::tuyen::ban_do::ghi as bdg;
 use crate::tuyen::ban_do::json::{self, J};
-use crate::xac_thuc::Ai;
 
 const COT: &str = "Thông tin chủ";
 const CAU_CHUA_CO_BUOC1: &str = "Địa bàn chưa có danh sách phân loại Bước 1 trên máy chủ trung tâm — chưa có gì để đối chiếu.";
@@ -296,12 +295,8 @@ fn tinh_dien(dl: &DuLieu, cu: Option<&J>, thua: &[String], thua_cu: &[String], t
 }
 
 // ------------------------------------------------------------------------------------------------------------ bảng Đối chiếu chủ
-/// chu_don.bang → (dòng lệch dạng J, số dòng Giữ nguyên bị ẩn, dữ liệu ghép).
-pub(crate) async fn bang(kn: &mut PgConnection, db: i64, ai: &Ai) -> Kq<(Vec<J>, i64, Arc<DuLieu>)> {
-    bang_cua(kn, db, ai.la_admin(), ai.nguoi_id).await
-}
-
-async fn bang_cua(kn: &mut PgConnection, db: i64, admin: bool, nguoi_id: i64) -> Kq<(Vec<J>, i64, Arc<DuLieu>)> {
+/// chu_don.bang → (dòng lệch dạng J, số dòng Giữ nguyên bị ẩn, dữ liệu ghép) — đơn của mọi người ở địa bàn (24/11/2026).
+pub(crate) async fn bang(kn: &mut PgConnection, db: i64) -> Kq<(Vec<J>, i64, Arc<DuLieu>)> {
     let dl = bdg::du_lieu_doc(&mut *kn, db, "").await?;
     if dl.dot.is_empty() {
         return Err(api(StatusCode::UNPROCESSABLE_ENTITY, "chua_co_buoc_1", CAU_CHUA_CO_BUOC1, None));
@@ -309,11 +304,9 @@ async fn bang_cua(kn: &mut PgConnection, db: i64, admin: bool, nguoi_id: i64) ->
     let hang = sqlx::query(concat!(
         "SELECT ",
         cot_don!(),
-        " FROM don_dkdd WHERE dia_ban_id = $1 AND trang_thai <> 'huy' AND ($2 OR nguoi_dung_id = $3) ORDER BY id"
+        " FROM don_dkdd WHERE dia_ban_id = $1 AND trang_thai <> 'huy' ORDER BY id"
     ))
     .bind(db)
-    .bind(admin)
-    .bind(nguoi_id)
     .fetch_all(&mut *kn)
     .await?;
     let don = hang.iter().map(doc_don).collect::<Kq<Vec<_>>>()?;
@@ -436,8 +429,7 @@ pub async fn dung_ten_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if let Some(tl) = g.lap_lai(&mut lap).await? {
         return Ok(tl);
     }
-    let ai = (g.ai.la_admin(), g.ai.nguoi_id);
-    let (dong, _, _) = bang_cua(&mut *g.kn, db, ai.0, ai.1).await?;
+    let (dong, _, _) = bang(&mut *g.kn, db).await?;
     let mut ten_thua: Vec<(String, Vec<String>)> = Vec::new();
     for d in chon(&dong, &ids) {
         let ma = d.lay("ma_thua").and_then(J::chu).unwrap_or_default().to_string();
@@ -462,7 +454,7 @@ pub async fn dung_ten_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     for ma in &khoa {
         khoa_thua(g, db, ma).await?;
     }
-    let (dong, _, dl) = bang_cua(&mut *g.kn, db, ai.0, ai.1).await?;
+    let (dong, _, dl) = bang(&mut *g.kn, db).await?;
     let chon_lai = chon(&dong, &ids);
     let ghi = {
         let dot = bdg::dot_tu(&dl);
@@ -489,8 +481,7 @@ pub async fn giu_nguyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if let Some(tl) = g.lap_lai(&mut lap).await? {
         return Ok(tl);
     }
-    let ai = (g.ai.la_admin(), g.ai.nguoi_id);
-    let (dong, _, _) = bang_cua(&mut *g.kn, db, ai.0, ai.1).await?;
+    let (dong, _, _) = bang(&mut *g.kn, db).await?;
     let chon = chon(&dong, &ids);
     let bo_qua = so_bo_qua(&ids, chon.len())?;
     // {bam: mã} giữ thứ tự lần đầu gặp, giá trị của lần sau
@@ -514,7 +505,7 @@ pub async fn giu_nguyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .bind(db)
         .bind(b)
         .bind(ma)
-        .bind(ai.1)
+        .bind(g.ai.nguoi_id)
         .fetch_optional(&mut *g.kn)
         .await?;
         n += i64::from(id.is_some());
