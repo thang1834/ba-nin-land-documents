@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
-import { CAU_CHUA_CO_DIA_BAN, cauChuaCapDiaBan, NHO_NOI_LAM, TRANG_CAI_DAT, themTrangCaiDat, TRUNG_TAM, useNoiLam } from '../src/api/noi-lam'
+import { _datInvoke } from '../src/api/app-ba-nin'
+import { CAU_CHUA_CO_DIA_BAN, cauChuaCapDiaBan, useDiaBanTt } from '../src/api/dia-ban-tt'
+import { layPhien } from '../src/api/trung-tam'
+import { TRANG_CAI_DAT, themTrangCaiDat } from '../src/api/web'
 import { trangThai, type KhoiDong, type NguCanh, type Trang } from '../src/api/trang-thai'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import type { DemSua } from '../src/components/chung/dem-sua'
@@ -141,61 +144,50 @@ describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
   })
 })
 
-describe('Nơi làm dùng chung giữa các trang', () => {
+describe('địa bàn trên máy chủ trung tâm dùng chung giữa các trang (api/dia-ban-tt.ts)', () => {
   const DS = [{ id: 1, ma: 'bac_ninh/cam_ly', ten_tinh: 'Bắc Ninh', ten_xa: 'Cẩm Lý' }, { id: 4, ma: 't/p', ten_tinh: 'T', ten_xa: 'P' }]
   beforeEach(() => {
     localStorage.clear()
     trangThai.nguCanh = null
   })
 
-  it('không có app (trình duyệt thường) → không có máy chủ trung tâm, dù lần trước đã chọn', async () => {
-    localStorage.setItem(NHO_NOI_LAM, TRUNG_TAM)
-    datFetch(() => json(DS), false)
-    const nl = useNoiLam()
-    await nl.sanSang
-    expect([nl.tt.coTrungTam, nl.tt.noiLam]).toEqual([false, 'may'])
-  })
-
-  it('có app: nhớ lựa chọn lần trước (trang Cài đặt chọn, trang khác theo); địa bàn theo ô Địa bàn làm việc', async () => {
+  it('địa bàn theo ô Địa bàn làm việc (trùng mã)', async () => {
     datFetch(() => json(DS))
-    let nl = useNoiLam()
-    await nl.sanSang
-    expect([nl.tt.coTrungTam, nl.tt.noiLam]).toEqual([true, 'may'])
-    expect([nl.chon(TRUNG_TAM), nl.chon(TRUNG_TAM), localStorage.getItem(NHO_NOI_LAM)]).toEqual([true, false, TRUNG_TAM])
+    await layPhien(true)
+    const db = useDiaBanTt()
     trangThai.nguCanh = { dia_ban: 't/p', ten_xa: 'P' } as NguCanh
-    nl = useNoiLam()
-    await nl.sanSang
-    expect(nl.tt.noiLam).toBe(TRUNG_TAM)                                        // trang khác mở sau: theo lựa chọn đã nhớ
-    await nl.napDiaBan()
-    expect(nl.tt.diaBanId).toBe(4)                                              // trùng mã với ô Địa bàn làm việc
+    await db.napDiaBan()
+    expect(db.tt.diaBanId).toBe(4)
     trangThai.nguCanh = { dia_ban: 'bac_ninh/cam_ly', ten_xa: 'Cẩm Lý' } as NguCanh
-    await nl.napDiaBan()
-    expect(nl.tt.diaBanId).toBe(1)                                              // đổi ô Địa bàn làm việc → địa bàn trên máy chủ theo
+    await db.napDiaBan()
+    expect(db.tt.diaBanId).toBe(1)                                              // đổi ô Địa bàn làm việc → địa bàn trên máy chủ theo
   })
 
   it('địa bàn đang chọn chưa được cấp trên máy chủ → báo rõ, không tự chọn địa bàn khác', async () => {
     datFetch(() => json(DS))
-    const nl = useNoiLam()
+    await layPhien(true)
+    const db = useDiaBanTt()
     trangThai.nguCanh = { dia_ban: 'bac_ninh/viet_yen', ten_xa: 'Việt Yên' } as NguCanh
-    const e = await nl.napDiaBan().catch(x => x) as LoiApi
-    expect([e.loi, nl.tt.diaBanId]).toEqual([cauChuaCapDiaBan('Việt Yên'), null])
+    const e = await db.napDiaBan().catch(x => x) as LoiApi
+    expect([e.loi, db.tt.diaBanId]).toEqual([cauChuaCapDiaBan('Việt Yên'), null])
     expect(e.loi).toContain('Việt Yên')
     datFetch(() => json([]))
-    const e2 = await useNoiLam().napDiaBan().catch(x => x) as LoiApi
+    const e2 = await useDiaBanTt().napDiaBan().catch(x => x) as LoiApi
     expect(e2.loi).toBe(CAU_CHUA_CO_DIA_BAN)
   })
 
-  it('trang Cài đặt chỉ thêm vào danh sách trang khi app trao được phiên máy chủ trung tâm, một lần', async () => {
+  it('trang Cài đặt chỉ thêm vào danh sách trang khi chạy trong app, một lần', () => {
     const ds = (): Trang[] => [{ ma: 'tien_do', tieu_de: 'Tiến độ', nhom: 'Tổng quan', bieu_tuong: 'monitoring', duong_dan: '/tien_do',
       mac_dinh: false, can_dia_ban: true }]
     trangThai.khoiDong = { trang: ds() } as KhoiDong
-    datFetch(() => json(DS), false)
-    await themTrangCaiDat()
+    _datInvoke(null)
+    themTrangCaiDat()
     expect(trangThai.khoiDong.trang.map(t => t.ma)).toEqual(['tien_do'])
-    datFetch(() => json(DS))
-    await themTrangCaiDat()
-    await themTrangCaiDat()
+    _datInvoke(async () => null)
+    themTrangCaiDat()
+    themTrangCaiDat()
     expect(trangThai.khoiDong.trang.map(t => t.ma)).toEqual(['tien_do', TRANG_CAI_DAT.ma])
+    _datInvoke(null)
     trangThai.khoiDong = null
   })
 })

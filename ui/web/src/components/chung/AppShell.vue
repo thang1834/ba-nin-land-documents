@@ -1,53 +1,40 @@
 <script setup lang="ts">
-// Vỏ ứng dụng: khởi động (danh sách trang, ngữ cảnh; tự chọn địa bàn đầu khi chưa ghi — POST, không GET có tác dụng phụ), thanh bên,
-// dải cảnh báo "đổi ở tab khác", nhắc tải lại khi máy chủ lên bản giao diện mới, thông báo "Đã cập nhật giao diện bản mới" sau
-// khi sửa .py → F5 (api/nap-lai.ts), dải đỏ "Mất kết nối với máy chủ — đang thử lại…" (api/viec.ts ketNoi: mấy nhịp hỏi trạng thái
-// việc liên tiếp không tới được máy chủ; dính đầu vùng trang để cuộn xuống vẫn thấy, tự mất khi nối lại), dải vàng "Việc … đã bị ngắt"
-// (việc đang chạy thì máy chủ tắt / khởi động lại; hiện tới khi bấm đóng), vùng trang. Trang chỉ vẽ sau khi khởi động xong (mọi
-// yêu cầu của trang đã mang ngữ cảnh). Thanh bên mở thì ĐẨY vùng trang sang phải (lề trái = bề rộng thanh bên), thu gọn thì lề 60 px.
-// Hàng đầu vùng trang (thành phần Nuxt UI), dồn về bên phải: ô Địa bàn làm việc (ChonDiaBan — nút ghi xã · thôn đang làm, bấm mở khung
-// chọn tỉnh / xã / thôn; từ 12/11/2026 đây là chỗ DUY NHẤT đổi địa bàn, thôn — khối ở thanh bên đã bỏ), nút Tìm trang + UKbd Ctrl K mở
-// UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một trang không có nút này). Không có gì để hiện (bản chỉ Đổi tên theo mã
-// GCN: không ô địa bàn, không nút tìm) thì bỏ cả hàng. 18/11/2026 (phím tắt chung — api/phim-trang.ts): Ctrl K có thêm nhóm "Trang này"
-// (lệnh trang khai bằng usePhimTrang), mục trang ghi phím g + chữ; `?` mở hộp Phím tắt (HopPhimTat — nút bàn phím ở hàng đầu bỏ 19/11/2026, nút mở ở trang Hỏi đáp); g rồi chữ sang trang; Ctrl/⌘ S
-// chạy lệnh Lưu của trang (không có thì chỉ chặn hộp Lưu trang của trình duyệt). Đang khởi động: khung chờ USkeleton; khởi động lỗi:
-// UError + nút Tải lại trang.
-// Bản web (api/web.ts — trang dưới /lam-viec/ của máy chủ trung tâm): không gọi máy chủ giao diện trên máy. Thẻ chưa có phiên → màn
-// đăng nhập (DangNhapWeb); có phiên → danh sách trang cố định (TRANG_WEB; + Quản trị cho quản trị viên), địa bàn = danh sách được cấp
-// trên máy chủ (ô ChonDiaBanWeb),
-// thanh bên có Gmail + Đăng xuất. Hết phiên giữa chừng (401 ở bất kỳ lời gọi nào) → về màn đăng nhập.
-// Bản web trong app Bá Nin 0.7.0 (trongAppWeb): phiên do app trao (không localStorage); app chưa có phiên → màn đăng nhập của bản web
-// chỉ có nút xin app đăng nhập; có thêm trang Cài đặt (khối App Bá Nin).
-// Bản web có bản mới (api/ban-web.ts — máy chủ trung tâm đã lên bản dựng khác trang đang chạy): trang không còn việc dở (conViecDo)
-// thì tự tải lại ngầm (tab vừa hiện lại, hoặc người dùng đang rảnh); chỉ khi chưa tải được (banWeb.bao) mới hiện thông báo nổi
-// "Có bản mới" không tự tắt, nút Tải lại (19/11/2026).
+// Vỏ ứng dụng (giao diện chạy dưới /lam-viec/ của máy chủ trung tâm — api/web.ts; giao diện cục bộ 8501 đã gỡ 24/11/2026): khởi động,
+// thanh bên, vùng trang. Thẻ chưa có phiên → màn đăng nhập (DangNhapWeb); có phiên → danh sách trang cố định (TRANG_WEB; + Quản trị cho
+// quản trị viên, + Cài đặt trong app), địa bàn = danh sách được cấp trên máy chủ (ô ChonDiaBanWeb), thanh bên có Gmail + Đăng xuất. Hết
+// phiên giữa chừng (401 ở bất kỳ lời gọi nào) → về màn đăng nhập. Trong app Bá Nin (trongApp): phiên do app trao (không localStorage); app
+// chưa có phiên → màn đăng nhập chỉ có nút xin app đăng nhập.
+// Trang chỉ vẽ sau khi khởi động xong. Thanh bên mở thì ĐẨY vùng trang sang phải (lề trái = bề rộng thanh bên), thu gọn thì lề 60 px.
+// Hàng đầu vùng trang (thành phần Nuxt UI), dồn về bên phải: ô Địa bàn làm việc (nút ghi xã · thôn đang làm, bấm mở khung chọn; chỗ DUY
+// NHẤT đổi địa bàn, thôn), nút Tìm trang + UKbd Ctrl K mở UCommandPalette (gõ vài chữ của tên trang rồi Enter). 18/11/2026 (phím tắt chung
+// — api/phim-trang.ts): Ctrl K có thêm nhóm "Trang này" (lệnh trang khai bằng usePhimTrang), mục trang ghi phím g + chữ; `?` mở hộp Phím
+// tắt (HopPhimTat — nút mở ở trang Hỏi đáp); g rồi chữ sang trang; Ctrl/⌘ S chạy lệnh Lưu của trang (không có thì chỉ chặn hộp Lưu trang
+// của trình duyệt). Đang khởi động: khung chờ USkeleton; khởi động lỗi: UError + nút Tải lại trang.
+// Có bản mới (api/ban-web.ts — máy chủ trung tâm đã lên bản dựng khác trang đang chạy): trang không còn việc dở (conViecDo) thì tự tải
+// lại ngầm (tab vừa hiện lại, hoặc người dùng đang rảnh); chỉ khi chưa tải được (banWeb.bao) mới hiện thông báo nổi "Có bản mới" không tự
+// tắt, nút Tải lại (19/11/2026).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
-import { api, LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
 import { baoBanDoNgoaiTuyen } from '../../api/app-ba-nin'
 import { banWeb, ganTheoDoiBanWeb, maBanTrang } from '../../api/ban-web'
-import { themTrangCaiDat } from '../../api/noi-lam'
 import { themTrangQuanTri } from '../../api/quan-tri-goi'
-import { GOC_WEB, laWeb } from '../../api/la-web'
 import { coNgoaiTuyen, dangKySw, luuVo, ngoaiTuyen, tepDaTai } from '../../api/ngoai-tuyen'
 import { taiSanBanDo } from '../../api/tai-san-ban-do'
 import { layPhien, trungTam, type DiaBanTt } from '../../api/trung-tam'
-import { CAU_CHUA_CO_DIA_BAN } from '../../api/noi-lam'
-import { chonDiaBanDau, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, trongAppWeb, web } from '../../api/web'
-import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
-import { ganToast, thongBao } from '../../api/thong-bao'
+import { CAU_CHUA_CO_DIA_BAN } from '../../api/dia-ban-tt'
+import { trongApp as laTrongApp } from '../../api/app-ba-nin'
+import { chonDiaBanDau, GOC_WEB, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, themTrangCaiDat, web } from '../../api/web'
+import { ganToast } from '../../api/thong-bao'
 import { CHU_TRANG, chayLuu, laPhimHoi, moHopPhim, phimTrang } from '../../api/phim-trang'
-import { datNguCanh, trangCuaDuong, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
-import { CAU_MAT_KET_NOI, CAU_MAT_KET_NOI_GIAI_THICH, CAU_VIEC_NGAT, ketNoi, tieuDeViecNgat } from '../../api/viec'
+import { datNguCanh, trangCuaDuong, trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
-import ChonDiaBan from './ChonDiaBan.vue'
 import ChonDiaBanWeb from './ChonDiaBanWeb.vue'
 import DangNhapWeb from './DangNhapWeb.vue'
 import TaiKhoanWeb from './TaiKhoanWeb.vue'
 import { khongDau } from './chu'
 import { conViecDo } from './hoi-roi-trang'
-import ContextChangedBanner from './ContextChangedBanner.vue'
 import HopPhimTat from './HopPhimTat.vue'
 import KhungCho from './KhungCho.vue'
 import ThanhBen from './ThanhBen.vue'
@@ -114,16 +101,15 @@ function hoiPhim(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', hoiPhim))
 onBeforeUnmount(() => window.removeEventListener('keydown', hoiPhim))
 
-const coWeb = laWeb()
-// Bản web, máy chủ chưa có địa bàn nào (chỉ quản trị viên qua được khởi động): trang cần địa bàn thay bằng lời dẫn sang trang Quản trị.
-const chuaCoDiaBanWeb = computed(() => coWeb && sanSang.value && !web.dsDiaBan.length && !!trang.value?.can_dia_ban)
+// Máy chủ chưa có địa bàn nào (chỉ quản trị viên qua được khởi động): trang cần địa bàn thay bằng lời dẫn sang trang Quản trị.
+const chuaCoDiaBanWeb = computed(() => sanSang.value && !web.dsDiaBan.length && !!trang.value?.can_dia_ban)
 
-/** Khởi động bản web: thẻ có phiên → đọc địa bàn được cấp trên máy chủ, chọn địa bàn mở lần trước. Hết phiên (401) → màn đăng nhập. */
+/** Khởi động: thẻ có phiên → đọc địa bàn được cấp trên máy chủ, chọn địa bàn mở lần trước. Hết phiên (401) → màn đăng nhập. */
 async function khoiDongBanWeb() {
   document.title = 'Bá Nin'                              // màn đăng nhập: thẻ trình duyệt không ghi tên mặc định của index.html
   loi.value = ''
   sanSang.value = false
-  const trongApp = trongAppWeb()
+  const trongApp = laTrongApp()
   // trong app: phiên của app (lệnh phien_trung_tam); trình duyệt: phiên nhớ trên máy (localStorage) hoặc của thẻ (mã ghép)
   if (trongApp ? !(await layPhien(true)) : !phienWeb()) {
     web.canDangNhap = true
@@ -138,7 +124,7 @@ async function khoiDongBanWeb() {
     web.dsDiaBan = await trungTam.get<DiaBanTt[]>('/api/v1/dia-ban')
     datNguCanh(nguCanhWeb(chonDiaBanDau(web.dsDiaBan)), false)
     await themTrangQuanTri()                             // Gmail quản trị viên máy chủ trung tâm: thêm trang Quản trị
-    await themTrangCaiDat()                              // trong app: trang Cài đặt (khối App Bá Nin)
+    themTrangCaiDat()                                    // trong app: trang Cài đặt (khối App Bá Nin)
     // chưa có địa bàn nào: người thường dừng ở câu báo; quản trị viên vẫn vào được để thêm xã đầu tiên ở trang Quản trị (17/11/2026)
     if (!web.dsDiaBan.length && !dsTrang.value.some(t => t.ma === 'quan_tri')) {
       loi.value = CAU_CHUA_CO_DIA_BAN
@@ -178,12 +164,12 @@ const lucLuu = computed(() => {
 // "Đang mở giao diện…" tới khi F5.
 watch(() => web.canDangNhap, can => {
   if (can) sanSang.value = false
-  else if (coWeb) void khoiDongBanWeb()
+  else void khoiDongBanWeb()
 })
 
-// bản web: so mã bản dựng của trang với máy chủ (api/ban-web.ts); có bản mới → tự tải lại ngầm khi được, chưa được → thông báo nổi
-// không tự tắt, nút Tải lại
-const thoiTheoDoiBan = coWeb ? ganTheoDoiBanWeb({ conViecDo }) : () => {}
+// so mã bản dựng của trang với máy chủ (api/ban-web.ts); có bản mới → tự tải lại ngầm khi được, chưa được → thông báo nổi không tự tắt,
+// nút Tải lại
+const thoiTheoDoiBan = ganTheoDoiBanWeb({ conViecDo })
 onBeforeUnmount(thoiTheoDoiBan)
 watch(() => banWeb.bao, bao => {
   if (!bao) return
@@ -192,25 +178,7 @@ watch(() => banWeb.bao, bao => {
     actions: [{ label: 'Tải lại', color: 'neutral', variant: 'outline', size: 'sm', onClick: () => taiLai() }] })
 })
 
-onMounted(async () => {
-  if (coWeb) {
-    await khoiDongBanWeb()
-    return
-  }
-  try {
-    trangThai.khoiDong = await api.get<KhoiDong>('/api/he-thong/khoi-dong')
-    if (vuaNapLai(trangThai.khoiDong.nap_lai ?? '')) thongBao(CAU_NAP_LAI, 'success')
-    await themTrangCaiDat()                              // trang Cài đặt (Nơi làm) chỉ có trong app trao được phiên máy chủ trung tâm
-    await themTrangQuanTri()                             // bản đóng gói: trang Quản trị chỉ cho Gmail quản trị viên
-    let nc = await api.get<NguCanh>('/api/ngu-canh')
-    if (!nc.dia_ban && nc.co_o_dia_ban) nc = await api.post<NguCanh>('/api/ngu-canh/tu-chon')
-    datNguCanh(nc, false)
-    sanSang.value = true
-  } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Không tới được máy chủ giao diện — kiểm chay_giao_dien.bat còn chạy rồi tải lại trang (F5).'
-    maLoi.value = e instanceof LoiApi ? e.status : 0
-  }
-})
+onMounted(() => { void khoiDongBanWeb() })
 
 function taiLai() {
   window.location.reload()
@@ -218,43 +186,25 @@ function taiLai() {
 </script>
 
 <template>
-  <DangNhapWeb v-if="coWeb && web.canDangNhap" />
+  <DangNhapWeb v-if="web.canDangNhap" />
   <div v-else class="gtdd-vo">
     <ThanhBen v-if="sanSang" v-show="!voQuanTri" v-model:mo="moThanhBen" />
     <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen && !voQuanTri, 'gtdd-vo__trang--quan-tri': voQuanTri }">
       <header v-if="sanSang && (coODiaBan || coTim) && !voQuanTri" class="gtdd-vo__dau">
-        <ChonDiaBanWeb v-if="coWeb && coODiaBan" />
-        <ChonDiaBan v-else-if="coODiaBan" />
+        <ChonDiaBanWeb v-if="coODiaBan" />
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  @click="moTim = true">
           <template #trailing><span class="flex items-center gap-0.5"><UKbd value="meta" size="sm" /><UKbd value="K" size="sm" /></span></template>
         </UButton>
       </header>
-      <UAlert v-if="trangThai.banMoi" color="neutral" variant="subtle" icon="material-symbols-light:autorenew"
-              description="Đã có bản mới — tải lại trang để dùng (thao tác chưa lưu sẽ mất).">
-        <template #actions>
-          <UButton label="Tải lại trang" color="neutral" variant="outline" size="sm" @click="taiLai" />
-        </template>
-      </UAlert>
-      <UAlert v-if="trangThai.khoiDong?.nap_lai_loi" color="warning" variant="subtle" icon="material-symbols-light:warning-outline"
-              :description="CAU_NAP_LAI_LOI" />
-      <UAlert v-if="trangThai.khoiDong?.can_khoi_dong_lai" color="neutral" variant="subtle" icon="material-symbols-light:autorenew"
-              :description="CAU_CAN_KHOI_DONG_LAI" />
-      <div v-if="ketNoi.mat" class="gtdd-vo__mat" role="alert">
-        <UAlert color="error" variant="subtle" :icon="bieuTuong('link_off')" :title="CAU_MAT_KET_NOI"
-                :description="CAU_MAT_KET_NOI_GIAI_THICH" />
-      </div>
-      <UAlert v-if="ketNoi.viecNgat" color="warning" variant="subtle" :icon="bieuTuong('warning')" :title="tieuDeViecNgat(ketNoi.viecNgat)"
-              :description="CAU_VIEC_NGAT" close @update:open="ketNoi.viecNgat = ''" />
       <UAlert v-if="ngoaiTuyen.luc" color="warning" variant="subtle" :icon="bieuTuong('link_off')" title="Không có mạng"
               :description="`Đang xem bản đồ lưu trên máy${lucLuu ? ` lúc ${lucLuu}` : ''}. Có mạng lại thì bấm F5 để đọc bản mới.`" />
-      <ContextChangedBanner />
       <UError v-if="loi" as="section" :icon="bieuTuong('error')" :clear="false" class="min-h-[60vh]"
               :error="{ statusCode: maLoi || undefined, statusMessage: 'Không mở được giao diện', message: loi }"
               :ui="{ statusMessage: 'text-2xl sm:text-3xl', message: 'text-base max-w-2xl' }">
         <template #links>
           <UButton label="Tải lại trang" :icon="bieuTuong('doc_lai')" color="primary" size="lg" @click="taiLai" />
-          <TaiKhoanWeb v-if="coWeb" />
+          <TaiKhoanWeb />
         </template>
       </UError>
       <KhungCho v-else-if="!sanSang" kieu="bang" cau="Đang mở giao diện…" />
@@ -286,6 +236,4 @@ function taiLai() {
 .gtdd-vo__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: 28px; min-width: 0; }
 .gtdd-vo__trang--mo { margin-left: var(--gtdd-thanh-ben-rong); }
 .gtdd-vo__trang--quan-tri { margin-left: var(--gtdd-quan-tri-rong); }
-/* dải mất kết nối dính đầu vùng trang (đang xem log ở cuối trang vẫn thấy); nền đặc để chữ của trang không lộ qua nền mờ của UAlert */
-.gtdd-vo__mat { position: sticky; top: .5rem; z-index: 30; border-radius: var(--ui-radius, .5rem); background: var(--ui-bg, #fff); }
 </style>

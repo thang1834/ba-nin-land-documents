@@ -2,17 +2,15 @@
 // Tải file lên (03 mục 8, 10-tong-hop mục 3 Uploader): kiểu `menu` = nút 📎 mở menu "Chọn File" (nhiều file) / "Chọn Thư mục" (cả thư mục,
 // giữ đường dẫn tương đối) — chọn xong là tải luôn; kiểu `mot_nut` = một nút có
 // nhãn `nhanNut` mở hộp chọn file, chọn xong là tải luôn (`chinh` = nút chính màu đậm). Lọc đuôi theo `accept` ở trình
-// duyệt (máy chủ lọc lại), chia lô ≤ 1 GB / 400 file (src/api/tai-len.ts), thanh tiến độ. `khoa` (lý do) → nút tắt, file lỡ chọn không
-// gửi. Kết quả từng lô trả qua sự kiện `xong`; lỗi (409 ngữ cảnh, 423…) qua `loi` — trang hiện câu.
-// `gui` (16/11/2026): hàm gửi riêng thay cho `url` — nơi nhận không phải máy chủ giao diện trên máy (máy chủ trung tâm nhận từng file).
+// duyệt (máy chủ lọc lại), thanh tiến độ. `khoa` (lý do) → nút tắt, file lỡ chọn không gửi. `gui` (16/11/2026): hàm gửi của trang (máy
+// chủ trung tâm nhận từng file — vd ra_soat_ocr/chia-gop-nguon.ts). Kết quả trả qua sự kiện `xong`; lỗi qua `loi` — trang hiện câu.
 import { computed, ref } from 'vue'
 import type { LoiApi } from '../../api/client'
-import { taiLenLo, tuInput, type KetQuaLo, type TepChon } from '../../api/tai-len'
+import { tuInput, type KetQuaLo, type TepChon } from '../../api/tai-len'
 import { bieuTuong } from '../../bieu-tuong'
 
 const props = withDefaults(defineProps<{
-  url?: string
-  gui?: (ds: TepChon[], tienDo: (da: number, tong: number) => void) => Promise<KetQuaLo<unknown>>
+  gui: (ds: TepChon[], tienDo: (da: number, tong: number) => void) => Promise<KetQuaLo<unknown>>
   accept: string
   kieu?: 'menu' | 'mot_nut'
   chinh?: boolean
@@ -20,7 +18,7 @@ const props = withDefaults(defineProps<{
   goiY?: string
   nhanNut?: string
   cauDang?: string
-}>(), { url: '', gui: undefined, kieu: 'menu', chinh: false, khoa: '', goiY: '', nhanNut: '⬆ Tải lên', cauDang: 'Đang tải {n} file…' })
+}>(), { kieu: 'menu', chinh: false, khoa: '', goiY: '', nhanNut: '⬆ Tải lên', cauDang: 'Đang tải {n} file…' })
 
 const emit = defineEmits<{ xong: [ketQua: unknown[], quaLon: TepChon[]]; loi: [loi: LoiApi]; batDau: []; dangTai: [dang: boolean] }>()
 
@@ -45,7 +43,7 @@ async function gui(ds: TepChon[]) {
   emit('batDau')
   try {
     const tienDo = (da: number, tong: number) => { tien.value = tong ? Math.round((100 * da) / tong) : 0 }
-    const kq = props.gui ? await props.gui(ds, tienDo) : await taiLenLo(props.url, ds, tienDo)
+    const kq = await props.gui(ds, tienDo)
     if (kq.ketQua.length || kq.quaLon.length) emit('xong', kq.ketQua, kq.quaLon)
     if (kq.loi) emit('loi', kq.loi)
   } finally {

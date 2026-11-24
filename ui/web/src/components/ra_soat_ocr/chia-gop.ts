@@ -1,5 +1,5 @@
-// Logic phía trình duyệt của Chia phiên / Gộp bảng trả về (trang Rà soát OCR, chế độ máy — 13/11/2026). Máy chủ:
-// ui/api/routers/ra_soat_ocr_chia_gop.py. Trình duyệt chỉ giữ lựa chọn theo khóa mục; giá trị ghi do máy chủ lấy từ bản nó đã đọc.
+// Logic phía trình duyệt của Chia phiên / Gộp bảng trả về (trang Rà soát OCR — 13/11/2026). Máy chủ trung tâm:
+// trung_tam/routers/ra_soat_chia_gop.py (chia-gop-nguon.ts). Trình duyệt chỉ giữ lựa chọn theo khóa mục; giá trị ghi do máy chủ lấy từ bản nó đã đọc.
 
 export interface HoSoChia { ma: string; so_dong: number; chua: number }
 export interface NguoiChia { ten: string; so_ho_so: number; so_dong: number; zip: string; thieu_ho_so: string[]; gop: string }

@@ -4,7 +4,7 @@
 import { effectScope, type EffectScope } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LoiApi } from '../src/api/client'
-import { CHI_TRONG_APP } from '../src/api/la-web'
+import { CHI_TRONG_APP } from '../src/api/web'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import { datPhienWeb } from '../src/api/web'
 import {

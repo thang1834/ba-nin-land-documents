@@ -9,8 +9,8 @@ export interface DiaBan {
   quy_doi_to: boolean; dia_chi_2_cap: boolean; xa_cu: string[]; tren_may: boolean
 }
 
-export type MaMucTrungTam = 'tt_nguoi_dung' | 'tt_thiet_bi' | 'tt_nhat_ky' | 'tt_may_chu'
-export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'bo_ban_do' | 'to' | MaMucTrungTam | 'dong_goi'
+export type MaMucTrungTam = 'tt_nguoi_dung' | 'tt_thiet_bi' | 'tt_nhat_ky'
+export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'bo_ban_do' | 'to' | MaMucTrungTam
 
 export interface Muc { ma: MaMuc; nhan: string; nhom: string; bieu_tuong: string }
 
@@ -23,12 +23,10 @@ export const MUC: Muc[] = [
   { ma: 'bo_ban_do', nhan: 'Bộ bản đồ', nhom: 'Bản đồ', bieu_tuong: 'map' },      // bộ, file .dgn, đọc bản đồ (13/11/2026 — trước là tab của trang Bản đồ)
   { ma: 'to', nhan: 'Tờ bản đồ', nhom: 'Bản đồ', bieu_tuong: 'grid_on' },
   // máy chủ trung tâm (16/11/2026 — trước là thẻ Quản trị của cửa sổ app; người dùng: "ở ngoài chỉ đăng nhập thôi vào giao diện chính có
-  // page của quản trị"): chỉ hiện khi trang chạy trong app Bá Nin (components/quan_tri_trung_tam/)
+  // page của quản trị"): components/quan_tri_trung_tam/. Mục Địa chỉ máy chủ và Đóng gói gỡ cùng giao diện cục bộ 8501 (24/11/2026)
   { ma: 'tt_nguoi_dung', nhan: 'Người dùng', nhom: 'Máy chủ trung tâm', bieu_tuong: 'admin_panel_settings' },
   { ma: 'tt_thiet_bi', nhan: 'Thiết bị', nhom: 'Máy chủ trung tâm', bieu_tuong: 'smartphone' },
   { ma: 'tt_nhat_ky', nhan: 'Nhật ký', nhom: 'Máy chủ trung tâm', bieu_tuong: 'schedule' },
-  { ma: 'tt_may_chu', nhan: 'Địa chỉ máy chủ', nhom: 'Máy chủ trung tâm', bieu_tuong: 'settings' },
-  { ma: 'dong_goi', nhan: 'Đóng gói', nhom: 'Phát hành', bieu_tuong: 'inventory_2' },     // dựng gói ZIP cho máy khác (14/11/2026)
 ]
 
 /** Phần mục của đường dẫn (/quan_tri/<mục>; tham số `muc` của đường dẫn cũ /quan_tri?muc=<mục>) → mã mục (lạ / thiếu → Tổng quan). */

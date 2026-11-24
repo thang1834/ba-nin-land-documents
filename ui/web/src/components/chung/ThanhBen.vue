@@ -1,22 +1,22 @@
 <script setup lang="ts">
 // Thanh bên (01 mục 3, D.87–D.88, D.96): LUÔN thu gọn mỗi lần tải trang (người dùng chốt 04/11/2026) — dải 60 px: nút mở + cột biểu
 // tượng trang, rê chuột hiện tên trang; mở: đẩy vùng trang sang phải (như Streamlit — AppShell đổi lề), thứ tự từ trên xuống: logo
-// (biểu tượng chữ T public/favicon.svg + chữ "thangdz", 13/11/2026) → danh sách trang theo nhóm → vạch → trạng thái việc + nhắc Đọc bản đồ xong → dòng phiên bản. Khối Địa bàn làm
-// việc từng ở đây đã bỏ (12/11/2026): chọn địa bàn / thôn ở ô đầu trang (ChonDiaBan), khai báo ở trang Quản trị địa bàn. Chuyển trang
+// (biểu tượng chữ T public/favicon.svg + chữ "thangdz", 13/11/2026) → danh sách trang theo nhóm → vạch → trạng thái việc + nhắc Đọc bản đồ xong → Gmail +
+// Đăng xuất. Khối Địa bàn làm việc từng ở đây đã bỏ (12/11/2026): chọn địa bàn / thôn ở ô đầu trang (ChonDiaBanWeb), khai báo ở trang
+// Quản trị địa bàn. Chuyển trang
 // KHÔNG thu lại thanh bên đang mở. Phần mở chỉ ẩn bằng v-show khi thu gọn. Gọn để không phải cuộn
 // (port #131: mục 34 px, khe 8 px).
 // 12/11/2026 — việc chạy lâu thấy được ở mọi trang dù thanh bên thu gọn (api/bao-viec.ts): cuối cột biểu tượng của dải thu gọn có vòng
 // quay khi đang chạy việc (rê chuột: "Đang chạy: <nhãn> (<thời gian>)", bấm sang trang của việc nếu máy chủ xác định được); việc kết
 // thúc lúc đang ở trang khác → thông báo nổi một lần "<nhãn> — xong / đã dừng / có lỗi".
-// 18/11/2026 — bản web (app Bá Nin): cùng các tín hiệu đó từ hàng việc của máy chủ trung tâm cho địa bàn đang chọn (api/viec-web.ts —
-// việc ở máy thợ / máy chủ; thông báo chỉ cho việc chính người này xếp), nhắc Đọc bản đồ xong qua NhacDocBanDo như bản trên máy.
+// 18/11/2026 — các tín hiệu đó từ hàng việc của máy chủ trung tâm cho địa bàn đang chọn (api/viec-web.ts — việc ở máy thợ / máy chủ;
+// thông báo chỉ cho việc chính người này xếp), nhắc Đọc bản đồ xong qua NhacDocBanDo.
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { baoViecXong, duongDanCuaViec, tieuDeKhiChay } from '../../api/bao-viec'
 import { trangThai, type Trang } from '../../api/trang-thai'
-import { useViec, type TrangThaiViec } from '../../api/viec'
+import type { TrangThaiViec } from '../../api/viec'
 import { useViecWeb } from '../../api/viec-web'
-import { laWeb } from '../../api/la-web'
 import { bieuTuong } from '../../bieu-tuong'
 import TaiKhoanWeb from './TaiKhoanWeb.vue'
 import NhacDocBanDo from './NhacDocBanDo.vue'
@@ -24,11 +24,10 @@ import NhacDocBanDo from './NhacDocBanDo.vue'
 const mo = defineModel<boolean>('mo', { default: false })
 // logo tương đối theo <base href> (public/favicon.svg): đúng cả ở '/' lẫn '/lam-viec/'; viết qua biến để trình dịch không coi là import
 const LOGO = 'favicon.svg'
-const coWeb = laWeb()                                    // bản web: thêm Gmail + Đăng xuất; việc từ máy chủ trung tâm (viec-web.ts)
 const route = useRoute()
 const router = useRouter()
 const bao = (tt: TrangThaiViec) => baoViecXong(tt, route.path, trangThai.khoiDong?.trang ?? [], d => void router.push(d))
-const v = coWeb ? useViecWeb(bao) : useViec(bao)
+const v = useViecWeb(bao)
 // 18/11/2026: việc đang chạy → tiêu đề thẻ "⏳ 45% · …" (thấy được tiến độ khi đang ở thẻ khác)
 watchEffect(() => {
   const goc = trangThai.nguCanh?.tieu_de_tab
@@ -103,10 +102,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
         {{ dongViec.cau }}
       </div>
       <NhacDocBanDo class="mt-2" />
-      <TaiKhoanWeb v-if="coWeb" class="mt-3" />
-      <div v-if="trangThai.khoiDong?.phien_ban" class="mt-3 text-xs text-[var(--gtdd-chu-phu)]">
-        GTDD · phiên bản {{ trangThai.khoiDong.phien_ban }}
-      </div>
+      <TaiKhoanWeb class="mt-3" />
     </div>
   </aside>
 </template>

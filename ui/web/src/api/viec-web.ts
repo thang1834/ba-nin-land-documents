@@ -1,20 +1,17 @@
-// Việc đang chạy của BẢN WEB (app Bá Nin / banin.id.vn/lam-viec — 18/11/2026): cùng các tín hiệu bản trên máy có từ api/viec.ts — vòng
-// quay ở dải thu gọn của thanh bên, dòng "Đang chạy: … / Việc gần nhất: …", tiêu đề thẻ "⏳ 45% · …", thông báo nổi khi việc xong / lỗi /
-// bị hủy, nhắc "Đọc bản đồ xong", dải "Đang chạy" ở trang Quản trị. Bản trên máy hỏi /api/viec/trang-thai của 8501 (một việc một lúc trên
-// máy đó); bản web không có máy chủ đó nên theo dõi HÀNG VIỆC của máy chủ trung tâm cho ĐỊA BÀN ĐANG CHỌN (hang-viec.ts — đọc một lần rồi
-// áp sự kiện) — chung với bảng việc của các trang Chạy bước OCR / Chạy bước Excel / Đổi tên / Quản trị › Bộ bản đồ.
+// Việc đang chạy (app Bá Nin / banin.id.vn/lam-viec — 18/11/2026): vòng quay ở dải thu gọn của thanh bên, dòng "Đang chạy: … / Việc gần
+// nhất: …", tiêu đề thẻ "⏳ 45% · …", thông báo nổi khi việc xong / lỗi / bị hủy, nhắc "Đọc bản đồ xong", dải "Đang chạy" ở trang Quản
+// trị. Theo dõi HÀNG VIỆC của máy chủ trung tâm cho ĐỊA BÀN ĐANG CHỌN (hang-viec.ts — đọc một lần rồi áp sự kiện) — chung với bảng việc
+// của các trang Chạy bước OCR / Chạy bước Excel / Đổi tên / Quản trị › Bộ bản đồ.
 //   - "Việc đang chạy" = việc đang làm mới nhất, không có thì việc đang chờ mới nhất; không còn việc mở thì việc vừa kết thúc gần nhất.
 //     Việc nền máy chủ tự xếp (cap_nhat_so — dựng lại sổ sau khi sửa bảng) bỏ qua.
 //   - Thông báo khi kết thúc chỉ cho việc CHÍNH NGƯỜI NÀY xếp (nguoi_tao_id = id của GET /api/v1/toi): người khác cùng địa bàn xếp việc thì
 //     vẫn thấy vòng quay / dòng trạng thái, không bị báo việc của người ta. Chỉ báo việc kết thúc trong lúc tab đang theo dõi (lần hỏi
 //     trước còn mở, lần này đã đóng) — mở trang khi việc đã xong từ trước thì không báo.
-//   - Đọc bản đồ (doc_ban_do) không qua thông báo chung mà qua `viecWeb.banDo` → NhacDocBanDo.vue (khối nhắc + thông báo, như bản trên máy).
-// Không đụng `viec.tt` của api/viec.ts: nhiều thành phần dùng viec.tt.dang_chay để KHÓA nút (máy chủ 8501 khóa sửa khi đang chạy việc) —
-// việc ở máy chủ trung tâm / máy thợ không khóa gì trên web.
+//   - Đọc bản đồ (doc_ban_do) không qua thông báo chung mà qua `viecWeb.banDo` → NhacDocBanDo.vue (khối nhắc + thông báo).
+// Việc ở máy chủ trung tâm / máy thợ không khóa nút nào của trang.
 import { onScopeDispose, reactive, watch } from 'vue'
 import { cauTrangThai, dangMo, moTa } from '../components/may_tho/may-tho'
 import { BO_QUA, theoDoiHangViec, type ViecWeb } from './hang-viec'
-import { laWeb } from './la-web'
 import { trangThai } from './trang-thai'
 import { trungTam } from './trung-tam'
 import type { TrangThaiViec } from './viec'
@@ -109,10 +106,9 @@ async function baoXong(xong: ViecWeb[]) {
   }
 }
 
-/** Theo dõi đúng địa bàn đang chọn. Không phải bản web / chưa chọn địa bàn → không có việc. Mất mạng / hết phiên → giữ trạng thái cũ,
+/** Theo dõi đúng địa bàn đang chọn. Chưa chọn địa bàn → không có việc. Mất mạng / hết phiên → giữ trạng thái cũ,
  *  hang-viec.ts tự hỏi lại (dải mất kết nối của bản web do các trang tự báo). */
 function theoDiaBan() {
-  if (!laWeb()) return
   const id = idDiaBan()
   if (theo?.id === id) return
   const cu = theo
@@ -134,7 +130,7 @@ export async function hoiViecWeb() {
 }
 
 /** Dùng trong setup() của bản web: bắt đầu theo dõi (một bộ cho mọi thành phần), đổi địa bàn thì hỏi ngay, dừng khi không còn ai dùng.
- *  `onXong`: việc của chính người này vừa kết thúc (khuôn TrangThaiViec — như useViec của bản trên máy). */
+ *  `onXong`: việc của chính người này vừa kết thúc (khuôn TrangThaiViec). */
 export function useViecWeb(onXong?: (tt: TrangThaiViec) => void) {
   soNguoi++
   if (onXong) nghe.add(onXong)
