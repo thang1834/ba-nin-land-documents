@@ -74,6 +74,8 @@ import {
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
+import PhieuKeThua from '../components/nhap_don/PhieuKeThua.vue'
+import { apDungPhieu, type DongPhieu, TIEU_DE_PHIEU } from '../components/nhap_don/phieu-ke-thua'
 import type { XemPdf } from '../components/nhap_don/da-luu'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
@@ -208,6 +210,19 @@ onMounted(() => {
 onBeforeUnmount(() => { clearInterval(henTt); void cauNoi.dong() })
 const CAU_TT_CHUA_DIA_BAN = 'Form nhập đơn dùng mẫu Word và danh sách thôn của địa bàn trên máy này — chọn địa bàn (ô Địa bàn làm việc đầu trang) để nhập đơn; danh sách đơn trên máy chủ ở dưới.'
 const moLuuTt = ref(false)
+// 24/11/2026 — Phiếu kê thửa (components/nhap_don/PhieuKeThua.vue): in phiếu trắng cho bà con tự ghi các thửa, đọc phiếu đã ghi rồi
+// áp Tờ / Thửa vào đơn (phieu-ke-thua.ts: apDungPhieu — nhiều dòng thì đơn thành Nông nghiệp nhiều thửa); diện tích, địa chỉ thửa tự
+// điền như khi gõ tay (tra danh sách phân loại, địa chỉ thôn).
+const moPhieu = ref(false)
+function apPhieu(dong: DongPhieu[]) {
+  try {
+    thongBao(apDungPhieu({ f, dangSua: !!sua.value, themDong: () => themDong(), dienDiaChiDong }, dong).cau, 'success')
+    moPhieu.value = false
+  } catch (e) {
+    if (!(e instanceof LoiApi)) throw e
+    thongBao(e.loi, 'warning')
+  }
+}
 const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao' | 'da_co'> | null>(null)
 const thonTt = ref('')
 let thanTt: typeof duLieu.value | null = null
@@ -1252,6 +1267,9 @@ usePhimTrang(() => [
               <UTooltip :text="NUT_DOI">
                 <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" class="nd-doi" :aria-label="NUT_DOI" @click="chia?.doiBen()" />
               </UTooltip>
+              <UTooltip :text="TIEU_DE_PHIEU">
+                <UButton :icon="bieuTuong('table_rows')" color="neutral" variant="ghost" :aria-label="TIEU_DE_PHIEU" @click="moPhieu = true" />
+              </UTooltip>
               <UTooltip :text="NUT_IN" :kbds="PHIM_IN">
                 <UButton :icon="bieuTuong('print')" color="primary" :aria-label="NUT_IN" :loading="inDon.dang.value" :disabled="!html" @click="inDon.chay()" />
               </UTooltip>
@@ -1295,6 +1313,7 @@ usePhimTrang(() => [
       </SplitPane>
       </div>
 
+      <PhieuKeThua v-model:open="moPhieu" :dia-ban="nl.tt.diaBanId ?? null" :ho-ten="f.ho_ten" @ap="apPhieu" />
       <UModal v-model:open="moLuuTt" :title="suaTt ? TIEU_DE_LUU_SUA_TT : TIEU_DE_LUU_TT" :ui="{ content: 'max-w-md' }"
               :content="{ onCloseAutoFocus: khiHopDong, onOpenAutoFocus: (e: Event) => vaoNut(ID_NUT_LUU_TT, e) }">
         <template #body>
