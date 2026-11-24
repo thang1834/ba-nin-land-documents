@@ -1,0 +1,228 @@
+//! Tải tệp trong kho tệp (trung_tam/kho_tep.KhoTep `<gốc>/<2>/<2>/<sha256>`): tệp / ảnh của đơn (routers/don_dkdd.py, don_mo.py), PDF hồ sơ
+//! của một dòng sổ theo dõi (routers/so_theo_doi.py), tệp cho máy thợ (routers/tho.py). Quyền và câu lỗi như bản Python, cùng thứ tự kiểm.
+//! Tệp không có trên đĩa (đã dọn khỏi bộ đệm — Python tải về từ Drive — hay mất thật) → nhường; chưa đặt TRUNG_TAM_KHO_TEP (Python 503)
+//! → nhường.
+
+use std::fs::{File, FileTimes};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
+
+use hyper::header::{self, HeaderName, HeaderValue};
+use sqlx::Row;
+
+use super::{TraTep, YeuCau, file_response, gt, quote, response_tep, xong};
+use crate::csdl::json;
+use crate::json_py::J;
+use crate::loi_api::{Kq, Loi, khong_co};
+use crate::tuyen::don::duoc_xem;
+use crate::tuyen::so_theo_doi as td;
+use crate::xac_thuc::kiem_quyen;
+
+/// kho_tep.CHAM_LAI_GIAY: `mo` đặt lại giờ sửa của tệp (thứ tự dọn bộ đệm) tối đa mỗi giờ một lần.
+const CHAM_LAI: Duration = Duration::from_secs(3600);
+const LA: Loi = Loi::Nhuong("kho tệp không đọc được");
+
+fn goc(yc: &YeuCau<'_>) -> Kq<PathBuf> {
+    match &yc.app.cau_hinh.kho_tep {
+        None => Err(Loi::Nhuong("chưa đặt kho tệp")),
+        Some(p) if p.is_relative() => Err(Loi::Nhuong("kho tệp là đường dẫn tương đối")),
+        Some(p) => Ok(p.clone()),
+    }
+}
+
+fn sha_dung(sha: &str) -> bool {
+    sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// KhoTep.mo: tệp trên đĩa, giờ sửa cũ quá một giờ thì đặt lại (os.utime — đặt cả giờ truy cập), rồi mở để đọc. Không có trên đĩa → nhường.
+fn mo(goc: &std::path::Path, sha: &str) -> Kq<File> {
+    if !sha_dung(sha) {
+        return Err(Loi::Nhuong("sha256 không hợp lệ"));
+    }
+    let p = goc.join(&sha[..2]).join(&sha[2..4]).join(sha);
+    let m = std::fs::metadata(&p).map_err(|_| Loi::Nhuong("tệp không có trên đĩa"))?;
+    if !m.is_file() {
+        return Err(LA);
+    }
+    let bay_gio = SystemTime::now();
+    if m.modified().is_ok_and(|t| bay_gio.duration_since(t).is_ok_and(|d| d > CHAM_LAI)) {
+        let _ = File::options()
+            .write(true)
+            .open(&p)
+            .and_then(|f| f.set_times(FileTimes::new().set_accessed(bay_gio).set_modified(bay_gio)));
+    }
+    File::open(&p).map_err(|_| LA)
+}
+
+/// Vài byte đầu của tệp (để đoán kiểu như bản Python), rồi về đầu tệp.
+fn dau_tep<const N: usize>(f: &mut File) -> Kq<Vec<u8>> {
+    let mut b = Vec::with_capacity(N);
+    f.by_ref().take(N as u64).read_to_end(&mut b).map_err(|_| LA)?;
+    f.seek(SeekFrom::Start(0)).map_err(|_| LA)?;
+    Ok(b)
+}
+
+/// Câu đọc tệp của đơn theo cột tệp.
+macro_rules! cau_tep {
+    ($cot:literal) => {
+        concat!(
+            "SELECT d.ma, d.",
+            $cot,
+            " AS tid, t.sha256 FROM don_dkdd d LEFT JOIN tep t ON t.id = d.",
+            $cot,
+            " WHERE d.id = $1"
+        )
+    };
+}
+
+/// don_dkdd.LOAI_TEP (+ chu_ky_cho): (câu đọc cột tệp, kiểu, tên đuôi).
+fn loai_tep(loai: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    Some(match loai {
+        "don" => (cau_tep!("tep_don_id"), "application/pdf", "GCN.pdf"),
+        "cccd" => (cau_tep!("tep_cccd_id"), "application/pdf", "GT.pdf"),
+        "chu_ky" => (cau_tep!("tep_chu_ky_id"), "image/png", "chu_ky.png"),
+        "truoc" => (cau_tep!("tep_truoc_id"), "image/jpeg", "cccd_truoc.jpg"),
+        "sau" => (cau_tep!("tep_sau_id"), "image/jpeg", "cccd_sau.jpg"),
+        "chu_ky_cho" => (cau_tep!("chu_ky_cho_tep_id"), "image/png", "chu_ky_cho.png"),
+        _ => return None,
+    })
+}
+
+/// GET /api/v1/don/{id}/tep/{loai} — don_dkdd.tep_don
+pub async fn tep_don(yc: &YeuCau<'_>) -> Kq<TraTep> {
+    let id = yc.so(0)?;
+    let (cau, mut kieu, mut duoi) = loai_tep(yc.phan(1)?).ok_or(Loi::Nhuong("loại tệp lạ (FastAPI trả 422)"))?;
+    let (mut kn, ai) = yc.vao().await?;
+    duoc_xem(&mut kn, &ai, id).await?;
+    let goc = goc(yc)?;
+    let r = sqlx::query(cau)
+        .bind(id)
+        .fetch_optional(&mut *kn)
+        .await?
+        .ok_or(Loi::Nhuong("đơn vừa bị xóa"))?;
+    if r.try_get::<Option<i64>, _>("tid")?.is_none_or(|t| t == 0) {
+        return Err(khong_co("Đơn này chưa có tệp đó."));
+    }
+    let ma: String = r.try_get("ma")?;
+    let sha: Option<String> = r.try_get("sha256")?;
+    let mut f = mo(&goc, &sha.ok_or(Loi::Nhuong("tệp của đơn không có trong bảng tep"))?)?;
+    let loai = yc.phan(1)?;
+    if loai == "chu_ky_cho" && dau_tep::<3>(&mut f)? == b"\xff\xd8\xff" {
+        (kieu, duoi) = ("image/jpeg", "chu_ky_cho.jpg");
+    }
+    let ten = if matches!(loai, "don" | "cccd") {
+        format!("{ma} - {duoi}")
+    } else {
+        duoi.to_string()
+    };
+    let tl = response_tep(f, kieu)?
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=600"))
+        .dau(
+            header::CONTENT_DISPOSITION,
+            gt(&format!("inline; filename*=UTF-8''{}", quote(&ten, b"/")))?,
+        );
+    xong(kn).await?;
+    Ok(tl)
+}
+
+/// GET /api/v1/don-mo/{id}/anh/{loai} — don_mo.xem_anh
+pub async fn anh_don_mo(yc: &YeuCau<'_>) -> Kq<TraTep> {
+    let id = yc.so(0)?;
+    let loai = yc.phan(1)?;
+    if !matches!(loai, "truoc" | "sau" | "chu_ky") {
+        return Err(Loi::Nhuong("loại ảnh lạ (FastAPI trả 422)"));
+    }
+    let (mut kn, ai) = yc.vao().await?;
+    let goc = goc(yc)?;
+    let r = sqlx::query("SELECT dia_ban_id, nguoi_dung_id, anh FROM don_mo WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&mut *kn)
+        .await?;
+    // đơn của người khác: như không có (không lộ có hay không)
+    let Some(r) = r.filter(|r| r.try_get::<i64, _>("nguoi_dung_id").ok() == Some(ai.nguoi_id)) else {
+        return Err(khong_co("Không có đơn đang mở này."));
+    };
+    kiem_quyen(&mut kn, &ai, r.try_get("dia_ban_id")?, true).await?;
+    let anh = J::cot(json(&r, "anh")?)?;
+    let goc_anh = match &anh {
+        J::Dict(_) => anh.lay(loai),
+        v if !v.dung() => &J::Trong, // `d.anh or {}`
+        _ => return Err(Loi::Nhuong("anh của đơn đang mở dạng lạ")),
+    };
+    if !goc_anh.dung() {
+        return Err(khong_co("Đơn chưa có ảnh này."));
+    }
+    let J::Chu(sha) = goc_anh.lay("sha256") else {
+        return Err(Loi::Nhuong("ảnh của đơn đang mở dạng lạ"));
+    };
+    if !goc_anh.la_dict() {
+        return Err(Loi::Nhuong("ảnh của đơn đang mở dạng lạ"));
+    }
+    let mut f = mo(&goc, sha)?;
+    let kieu = if dau_tep::<4>(&mut f)? == b"\x89PNG" {
+        "image/png"
+    } else {
+        "image/jpeg"
+    };
+    let tl = response_tep(f, kieu)?
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"))
+        .dau(HeaderName::from_static("x-banin-sha256"), gt(sha)?);
+    xong(kn).await?;
+    Ok(tl)
+}
+
+/// GET /api/v1/so-theo-doi/{id}/ho-so/tep/{tep_id} — so_theo_doi.tep_ho_so
+pub async fn tep_ho_so(yc: &YeuCau<'_>) -> Kq<TraTep> {
+    yc.khong_range()?;
+    let (id, tep_id) = (yc.so(0)?, yc.so(1)?);
+    let (mut kn, ai) = yc.vao().await?;
+    let (_, _, ho_so_id) = td::ho_so_cua_dong(&mut kn, &ai, id).await?;
+    let Some(t) = td::tep_ho_so(&mut kn, ho_so_id).await?.into_iter().find(|t| t.id == tep_id) else {
+        return Err(khong_co("Hồ sơ của dòng này không có file đó — mở lại hộp Xem hồ sơ."));
+    };
+    let f = mo(&goc(yc)?, &t.sha256)?;
+    let tl = file_response(f, "application/pdf", Some(("inline", &t.ten)))?
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=600"));
+    xong(kn).await?;
+    Ok(tl)
+}
+
+/// GET /api/v1/tho/tep/{sha256} — tho.tai_tep (quản trị viên / máy thợ)
+pub async fn tep_tho(yc: &YeuCau<'_>) -> Kq<TraTep> {
+    yc.khong_range()?;
+    let sha = yc.phan(0)?;
+    if !sha_dung(sha) {
+        return Err(Loi::Nhuong("sha256 sai dạng (Python trả 422)"));
+    }
+    let (kn, ai) = yc.vao().await?;
+    ai.chi_admin()?;
+    let f = mo(&goc(yc)?, sha)?;
+    let tl = file_response(f, "application/octet-stream", None)?;
+    xong(kn).await?;
+    Ok(tl)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn mo_dat_lai_gio_sua_cu() {
+        let goc = std::env::temp_dir().join(format!("banin_kho_mo_{}", std::process::id()));
+        let sha = "ab".repeat(32);
+        let p = goc.join("ab").join("ab").join(&sha);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, b"\x89PNGx").unwrap();
+        let cu = SystemTime::now() - Duration::from_secs(7200);
+        File::options().write(true).open(&p).unwrap().set_modified(cu).unwrap();
+        let mut f = mo(&goc, &sha).unwrap();
+        assert!(std::fs::metadata(&p).unwrap().modified().unwrap() > cu + Duration::from_secs(3600));
+        assert_eq!(dau_tep::<4>(&mut f).unwrap(), b"\x89PNG");
+        let mut ca = Vec::new();
+        f.read_to_end(&mut ca).unwrap();
+        assert_eq!(ca, b"\x89PNGx");
+        assert!(mo(&goc, &"cd".repeat(32)).is_err() && mo(&goc, "AB").is_err());
+        let _ = std::fs::remove_dir_all(&goc);
+    }
+}
