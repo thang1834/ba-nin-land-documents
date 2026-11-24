@@ -122,6 +122,8 @@ pub fn doc_ma(a: &Anh, mut doc: impl FnMut(&Anh) -> Result<Vec<DongKhung>, crate
         // biến thể đứng không ra mã: đọc thêm hai chiều xoay
         for (ten, nguoc) in [("xoay_trai", true), ("xoay_phai", false)] {
             let b = xoay(a, nguoc);
+            // cạnh ngắn thu theo cách làm tròn khác chiều đứng: vài cỡ (5594 × 1864…) đứng không cần reduce mà xoay lại cần
+            kiem_co(&b)?;
             dong_cua.push((ten.to_string(), doc(&b).map_err(nhuong)?));
         }
     }
@@ -193,5 +195,42 @@ mod tests {
         let lon = anh(6000, 100);
         assert!(doc_ma(&lon, |_: &Anh| Ok(vec![])).is_err());
         assert!(doc_ma(&a, |_: &Anh| Err(crate::Loi("x".into()))).is_err());
+    }
+
+    #[test]
+    fn bien_the_xoay_cung_kiem_reduce_cua_pillow() {
+        // Pillow: 5594 × 1864 thu về 1400 × 467 (không reduce), xoay 1864 × 5594 thu về 466 × 1400 → int(1864 / 466 / 2) = 2 → reduce
+        let a = anh(5594, 1864);
+        assert!(kiem_co(&a).is_ok() && bien_the_dung(&a).iter().all(|(_, b)| kiem_co(b).is_ok()));
+        assert!(kiem_co(&xoay(&a, true)).is_err());
+        let mut goi = 0;
+        assert!(
+            doc_ma(&a, |_: &Anh| {
+                goi += 1;
+                Ok(vec![])
+            })
+            .is_err()
+        );
+        assert_eq!(goi, 5);
+    }
+
+    #[test]
+    fn hop_cat_bo_phan_le_nhu_int_cua_python() {
+        // Pillow: (401, 601) → duoi (0, 330, 401, 601), goc_phai (200, 330, 401, 601), chan_trai (0, 360, 220, 601) — int() cắt phần lẻ
+        // (làm tròn thì 331 / 361 / 221)
+        let a = anh(401, 601);
+        let co: Vec<_> = bien_the_dung(&a).iter().map(|(t, b)| (*t, b.w, b.h)).collect();
+        assert_eq!(
+            co,
+            vec![
+                ("toan", 401, 601),
+                ("duoi", 401, 271),
+                ("goc_phai", 201, 271),
+                ("do", 401, 601),
+                ("chan_trai", 220, 241)
+            ]
+        );
+        let d = &bien_the_dung(&a)[2].1;
+        assert_eq!(&d.d[..3], &a.d[(330 * 401 + 200) * 3..(330 * 401 + 200) * 3 + 3]);
     }
 }
