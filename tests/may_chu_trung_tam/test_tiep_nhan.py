@@ -425,8 +425,27 @@ def test_don_cung_dia_ban_xem_sua_cua_nhau_khong_xoa(may_khach, vao, nv, dia_ban
     # chuyển vào OCR: nv chuyển cả đơn của nv2
     c = may_khach.post(f'{url}/chuyen', headers=nv, json={'ngay': ngay})
     assert c.status_code == 200 and c.json()['so_don'] == 2
+    # đơn đã chuyển của người khác: sửa không đụng OCR (họ tên) được; sửa phải gỡ kết quả OCR (đổi thôn, Bổ sung CCCD — như Thu hồi ở
+    # Tiếp nhận) chỉ người lưu + quản trị viên (kiểm chéo 24/11/2026)
+    pb = lambda: phien.get(M.DonDkdd, b['id']).phien_ban                 # noqa: E731
+    phien.expire_all()
+    r = luu(nv, 'may-don-b001', '12345.1.2', 'Trần Thị Sửa Lại', phien_ban=pb())
+    assert r['trang_thai'] == 'da_chuyen' and 'go_ocr' not in r
+    phien.expire_all()
+    r = may_khach.post(url, headers=nv, json={'ma_khach': 'may-don-b001', 'ma': '12345.1.2', 'thon': 'Thôn Hai', 'ho_ten': 'Trần Thị Giả',
+                                              'so_thua': 1, 'nguon': 'may_tinh', 'tep': {'don': sha}, 'phien_ban': pb()})
+    assert r.status_code == 403 and r.json()['ma'] == 'khong_du_quyen', r.text
+    cccd = _tai(may_khach, nv, dia_ban.id, _pdf('cccd b'))
+    r = may_khach.post(f'{cua_b}/bo-sung-cccd', headers=nv, json={'phien_ban': pb(), 'cccd': cccd})
+    assert r.status_code == 403 and r.json()['ma'] == 'khong_du_quyen', r.text
+    phien.expire_all()
+    assert phien.get(M.DonDkdd, b['id']).trang_thai == 'da_chuyen' and phien.get(M.DonDkdd, b['id']).thon == 'Thôn Một'
+    _tai(may_khach, nv2, dia_ban.id, _pdf('cccd b'))
+    r = may_khach.post(f'{cua_b}/bo-sung-cccd', headers=nv2, json={'phien_ban': pb(), 'cccd': cccd})
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'da_luu' and r.json()['go_ocr'], r.text
     assert may_khach.delete(f'/api/v1/don/{a["id"]}?phien_ban=2', headers=nv).json()['trang_thai'] == 'huy'
-    assert may_khach.delete(f'{cua_b}?phien_ban=5', headers=sep).json()['trang_thai'] == 'huy'
+    phien.expire_all()
+    assert may_khach.delete(f'{cua_b}?phien_ban={pb()}', headers=sep).json()['trang_thai'] == 'huy'
 
 
 # ------------------------------------------------------------------------------------------------------------ mã ghép
