@@ -230,3 +230,24 @@ def test_ngam_tat_cong_tac_giu_lenh_python(monkeypatch, tmp_path):
     monkeypatch.delenv(lenh_rust.BIEN, raising=False)
     assert XBN.khoi_chay(['--bo', 'x']) == 0
     assert goi['cmd'] == [sys.executable, '-X', 'utf8', '-u', str(Path(XBN.__file__).resolve().parent / 'xuat_ban_do.py'), '--bo', 'x']
+
+
+@can_nhi_phan
+def test_bien_bang_nhau(tmp_path):
+    """Chỗ hòa / đúng ngưỡng: hai nhãn diện tích cách đều diện tích tính (min lấy cái đầu), tiêu đề "TỜ SỐ N" cách mép khung đúng 60 m
+    và 2 m, raw cùng giờ sửa với .dgn (>=: dùng lại raw, không nhường)."""
+    o = {'doan': [{'level': 'Level 10', 'kind': 'line', 'pts': [[X0, Y0], [X0 + 10, Y0], [X0 + 10, Y0 + 10], [X0, Y0 + 10], [X0, Y0]]}],
+         'texts': [{'level': 'L1', 'lines': ['5', '99.0', '101.0'], 'x': X0 + 5, 'y': Y0 + 5}]}
+    tong = {'doan': [], 'texts': []}
+    for k, (s, d) in enumerate(((71, 60.0), (72, 2.0))):
+        a = 500.0 * k
+        tong['doan'].append({'level': 'Level 63', 'kind': 'shape', 'pts': [[X0 + a, Y0], [X0 + a + 700, Y0], [X0 + a + 700, Y0 + 700],
+                                                                            [X0 + a, Y0 + 700], [X0 + a, Y0]]})
+        tong['texts'].append({'level': 'Level 63', 'lines': [f'TỜ SỐ {s}'], 'x': X0 + a + 350, 'y': Y0 - d})
+    files = _ghi(tmp_path, {'DC5.dgn': ('5', o), 'tong.dgn': ('_tong_tong', tong)})
+    for p in [*map(Path, files), *(tmp_path / 'a' / 'raw').iterdir(), *(tmp_path / 'b' / 'raw').iterdir()]:
+        os.utime(p, (2e9, 2e9))
+    kp = _chay([sys.executable, '-X', 'utf8', str(SCRIPT), '--dgn', *files, '--out', str(tmp_path / 'a'), '--song-song', '2'])
+    kr = _chay([nhi_phan(), 'xuat-ban-do', '--dgn', *files, '--out', str(tmp_path / 'b'), '--song-song', '2'], BANIN_GOC=str(GOC))
+    assert _so(tmp_path, kp, kr) == ['5.json', '71.json', '72.json']
+    assert json.loads((tmp_path / 'a' / '5.json').read_text(encoding='utf-8'))['thua'][0]['dien_tich'] == 99.0
