@@ -194,7 +194,7 @@ pub struct CauHinh {
 }
 
 /// Gốc dự án: biến BANIN_GOC; không có thì thư mục gần nhất chứa data/templates, tính từ thư mục đang chạy rồi từ file chạy.
-fn tim_goc() -> Kq<PathBuf> {
+pub fn tim_goc() -> Kq<PathBuf> {
     if let Some(g) = std::env::var_os(GOC_ENV).filter(|g| !g.is_empty()) {
         return Ok(tep::that(Path::new(&g)));
     }
