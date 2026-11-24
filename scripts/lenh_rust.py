@@ -66,5 +66,9 @@ def chay_boc(argv):
     return ma
 
 
+def main():
+    return chay_boc(sys.argv[1:])
+
+
 if __name__ == '__main__':
-    sys.exit(chay_boc(sys.argv[1:]))
+    sys.exit(main())
