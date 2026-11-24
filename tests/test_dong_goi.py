@@ -1,9 +1,11 @@
 """dong_goi/dong_goi.py: chọn file vào gói, phần biến đổi mã (vỏ script, kiểm vỏ) và bản phát hành không có phần quản trị
 (config.BAN_PHAT_HANH: ẩn trang Quản trị và câu Hỏi đáp của quản trị). Không chạy Nuitka."""
 import ast
+import hashlib
 import importlib
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -526,3 +528,68 @@ def test_thu_muc_dung_trong_du_an(tmp_path):
     n = dg.duong_ngan(d)
     assert d.is_dir() and n.is_absolute() and n.samefile(d)
     assert n == d or str(n).isascii()
+
+
+def test_kem_rust_bin_va_ban_ke_khop_goi_ma(tmp_path):
+    """Nhị phân Rust (mục 7e): chép vào bin/ + bin/SHA256.txt; gói dựng như vậy tách được thành phần rust của gói mã (cùng bản kê)."""
+    sys.path.insert(0, str(ROOT))
+    from trung_tam import goi_ma
+    release = tmp_path / 'release'
+    release.mkdir()
+    for t in ('banin', 'banin-tho', 'banin-tho-nen'):          # banin-ocr, banin-phu-phan-loai chưa dựng: bỏ, không lỗi
+        (release / f'{t}.exe').write_bytes(f'MZ {t}'.encode())
+    (release / 'khac.exe').write_bytes(b'MZ')                   # ngoài NHI_PHAN_RUST: không vào gói
+    goi = tmp_path / 'BaNin'
+    ke = dg.kem_rust(release, goi)
+    assert sorted(ke) == ['banin-tho-nen.exe', 'banin-tho.exe', 'banin.exe']
+    assert sorted(p.name for p in (goi / 'bin').iterdir()) == ['SHA256.txt', *sorted(ke)]
+    assert goi_ma.doc_ke_rust((goi / goi_ma.TEN_KE_RUST).read_text(encoding='utf-8')) == ke
+    assert b'\r' not in (goi / goi_ma.TEN_KE_RUST).read_bytes()
+    for f, noi_dung in {'PHIEN_BAN.txt': 'Mã nguồn: abc1234 2026-11-24\nChế độ: máy\n', 'python/python.exe': 'exe'}.items():
+        (goi / f).parent.mkdir(parents=True, exist_ok=True)
+        (goi / f).write_text(noi_dung, encoding='utf-8')
+    zp = tmp_path / 'g.zip'
+    with zipfile.ZipFile(zp, 'w') as z:
+        for f in sorted(goi.rglob('*')):
+            if f.is_file():
+                z.write(f, Path('BaNin') / f.relative_to(goi))
+    ra = tmp_path / 'ra'
+    ra.mkdir()
+    assert goi_ma.tach_goi(zp, ra)['rust']['dau'] == hashlib.sha256((goi / goi_ma.TEN_KE_RUST).read_bytes()).hexdigest()
+    assert dg.kem_rust(tmp_path / 'khong_co', tmp_path / 'G2') == {} and not (tmp_path / 'G2').exists()
+    assert dg.kem_rust(None, tmp_path / 'G3') == {}
+
+
+def test_dung_rust_thieu_cargo_hay_crate_loi_thi_canh_bao(monkeypatch, tmp_path):
+    monkeypatch.setattr(dg.shutil, 'which', lambda ten: None)
+    assert dg.dung_rust(tmp_path) == (None, ['không có cargo trên PATH (cài Rust: rustup.rs)'], set())
+    monkeypatch.setattr(dg.shutil, 'which', lambda ten: 'cargo.exe')
+    monkeypatch.delenv('CARGO_TARGET_DIR', raising=False)
+    lenh = []
+
+    def chay(ds, **kw):
+        lenh.append((ds, kw['env']['CARGO_TARGET_DIR'], kw['cwd']))
+        loi = ds[-1] == 'ocr'
+        return subprocess.CompletedProcess(ds, 101 if loi else 0, '', 'error: linking\n\n' if loi else '')
+    monkeypatch.setattr(dg.subprocess, 'run', chay)
+    release, canh_bao, hong = dg.dung_rust(tmp_path)
+    assert release == tmp_path / 'rust-target' / 'release' and canh_bao == ['crate ocr dựng lỗi (mã 101): error: linking']
+    assert hong == {'banin-ocr'}
+    # banin-ocr.exe của lần dựng trước còn trong release/: crate ocr vừa dựng lỗi thì không kèm bản cũ đó (kiểm chéo 24/11/2026)
+    release.mkdir(parents=True)
+    for t in ('banin', 'banin-ocr'):
+        (release / f'{t}.exe').write_bytes(b'MZ')
+    assert sorted(dg.kem_rust(release, tmp_path / 'BaNin', hong)) == ['banin.exe']
+    assert [d[0] for d in lenh] == [['cargo.exe', 'build', '--release', '--locked', '-p', c] for c in dg.CRATE_RUST]
+    assert {d[1] for d in lenh} == {str(tmp_path / 'rust-target')} and {d[2] for d in lenh} == {ROOT / 'rust'}
+    monkeypatch.setenv('CARGO_TARGET_DIR', str(tmp_path / 'chung'))
+    assert dg.dung_rust(tmp_path)[0] == tmp_path / 'chung' / 'release'
+
+
+def test_crate_rust_co_nhi_phan_khai():
+    """CRATE_RUST: mỗi crate dựng ra đúng các nhị phân khai cho nó — tên trong Cargo.toml ([[bin]] hay tên gói)."""
+    import tomllib
+    for c, nhi_phan in dg.CRATE_RUST.items():
+        toml = tomllib.loads((ROOT / 'rust' / 'crates' / c / 'Cargo.toml').read_text(encoding='utf-8'))
+        assert set(nhi_phan) == ({b['name'] for b in toml.get('bin', [])} or {toml['package']['name']}), c
+    assert len(set(dg.NHI_PHAN_RUST)) == len(dg.NHI_PHAN_RUST)
