@@ -393,7 +393,7 @@ Tên bảng (18/11/2026 — người dùng: "đổi tên file rà soát theo phi
 
 ### Bản Rust của Bước 4 (24/11/2026, mặc định tắt)
 
-Phần tính trước / sau lời gọi LLM có bản Rust (`rust/crates/loi` `buoc4` + `toa_do`, qua module `banin_loi`) — GĐ5 của [ke-hoach-rust.md](ke-hoach-rust.md). Gọi LLM, dựng ảnh trang (pypdfium2), tiếp nhận / sao chép PDF, ghi JSON hồ sơ và bảng rà soát ở lại Python. Đặt biến rồi khởi động lại (`chay_giao_dien.bat` / máy thợ); module tìm như `BANIN_LOI_RUST_TEP` ([rust/README.md](../rust/README.md)):
+Phần tính trước / sau lời gọi LLM có bản Rust (`rust/crates/loi` `buoc4` + `toa_do`, qua module `banin_loi`) — GĐ5 của [ke-hoach-rust.md](ke-hoach-rust.md). Lời gọi LLM theo công tắc riêng `BANIN_LLM_RUST` (bản Rust của `ocr/llm_ocr`); dựng ảnh trang (pypdfium2), tiếp nhận / sao chép PDF, ghi JSON hồ sơ và bảng rà soát ở lại Python. Đặt biến rồi khởi động lại (`chay_giao_dien.bat` / máy thợ); module tìm như `BANIN_LOI_RUST_TEP` ([rust/README.md](../rust/README.md)):
 
 | Biến | Gắn ở | `0` / không đặt | `1` | `so` |
 |---|---|---|---|---|
