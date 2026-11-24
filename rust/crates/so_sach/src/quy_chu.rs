@@ -149,7 +149,7 @@ fn xong(mut so: So<'_>) -> Kq<Vec<u8>> {
 // ---------------------------------------------------------------- giá trị mới nhất
 /// `datetime.fromisoformat(s).replace(tzinfo=None)`; None = ValueError. Dạng Python nhận mà ở đây chưa làm (tuần ISO, giờ viết liền…)
 /// → KhongChac.
-fn doc_luc(s: &str) -> Kq<Option<NaiveDateTime>> {
+pub fn doc_luc(s: &str) -> Kq<Option<NaiveDateTime>> {
     let b = s.as_bytes();
     let so = |a: usize, n: usize| -> Option<u32> {
         let x = b.get(a..a + n)?;
@@ -218,7 +218,7 @@ fn doc_luc(s: &str) -> Kq<Option<NaiveDateTime>> {
 }
 
 /// `_theo_thoi_diem`: dòng xếp theo Thời điểm (ổn định); dòng không đọc được giờ đi theo dòng đọc được ngay trước.
-fn theo_thoi_diem(nk: &[Dong]) -> Kq<Vec<&Dong>> {
+pub fn theo_thoi_diem(nk: &[Dong]) -> Kq<Vec<&Dong>> {
     let mut khoa = Vec::with_capacity(nk.len());
     let mut truoc = NaiveDateTime::MIN;
     for d in nk {

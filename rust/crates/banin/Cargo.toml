@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 ban_do = { path = "../ban_do" }
 bao_cao_ngay = { path = "../bao_cao_ngay" }
 bao_cao_5 = { path = "../bao_cao_5" }
@@ -19,10 +20,19 @@ buoc_5 = { path = "../buoc_5" }
 cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
 don = { path = "../don" }
+flate2.workspace = true
 loi = { path = "../loi" }
+lopdf.workspace = true
 microstation = { path = "../microstation" }
 regex.workspace = true
+# day-len: HTTP chặn, không TLS ngoài Windows (máy chủ https:// thì bản Python làm)
+reqwest = { workspace = true, features = ["blocking"] }
 serde_json.workspace = true
 sha2.workspace = true
 so_sach = { path = "../so_sach" }
 xlsx = { path = "../xlsx" }
+
+# day-len trên máy quản trị Windows: https qua SChannel (không dựng mã C), phiên app Bá Nin trong Credential Manager
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", default-features = false, features = ["windows-native"] }
+reqwest = { workspace = true, features = ["blocking", "native-tls"] }
