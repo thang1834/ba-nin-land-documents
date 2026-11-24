@@ -170,7 +170,7 @@ Từ bản 0.2.0 (15/11/2026) app tự lấy bản mới từ **máy chủ trung
    python trung_tam/trien_khai/phat_hanh_app.py <người>@<máy> --khoa <khóa SSH> [--ghi-chu "<một hai câu>"] [--khoa-ky <file>] [--khong-dung]
    ```
 
-   Script dựng bộ cài (`npm run tauri build` kèm `src-tauri/tauri.phat-hanh.conf.json` — bật tạo file chữ ký), ký, chép bộ cài + `ban.json` vào `/var/lib/banin/ban_app/windows-x86_64/` của máy chủ (bỏ bộ cài cũ), rồi hỏi lại máy chủ xem đã phát đúng bản. `--ghi-chu` hiện cho người dùng cạnh nút Cập nhật; `--khong-dung` dùng lại bộ cài đã dựng của đúng bản đó (khi chỉ bước chép lỗi); `--khoa-ky` khi khóa ký nằm chỗ khác.
+   Script dựng bộ cài (`npm run tauri build` kèm `src-tauri/tauri.phat-hanh.conf.json` — bật tạo file chữ ký), ký, chép bộ cài + `ban.json` vào `/var/lib/banin/ban_app/windows-x86_64/` của máy chủ (bỏ bộ cài cũ), rồi hỏi lại máy chủ xem đã phát đúng bản. `--ghi-chu` hiện cho người dùng cạnh nút Cập nhật; `--khong-dung` dùng lại bộ cài đã dựng của đúng bản đó (khi chỉ bước chép lỗi); `--khoa-ky` khi khóa ký nằm chỗ khác. Bản Rust cùng tham số: `banin phat-hanh-app …` (24/11/2026, mặc định tắt; bật cho chính script bằng `BANIN_LENH_RUST=phat-hanh-app` + `BANIN_LENH_RUST_TEP=<banin.exe>` — [rust/README.md](../rust/README.md) mục *Đưa bản lên, phát hành app*).
 3. Máy đang mở app thấy bản mới khi mở lại app hoặc bấm **Kiểm tra bản mới**.
 
 Bộ cài cho máy **chưa cài** app nằm ở `vo_app/src-tauri/target/release/bundle/nsis/BaNin_<bản>_x64-setup.exe` sau bước 2 (chính file các máy khác tự tải). Gửi cho người dùng thì dùng **link cố định** `https://app.banin.id.vn/api/v1/ban-app/windows-x86_64/bo-cai` (link cũ qua sslip.io vẫn chạy) (`GET /api/v1/ban-app/<nền>/bo-cai`, không cần đăng nhập): luôn chuyển tới bộ cài đang phát, không phải đổi link mỗi lần phát bản. Hoặc gửi địa chỉ trang đầu của máy chủ (`https://app.banin.id.vn`): trang có nút *Tải app Windows* trỏ tới đúng link này ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5k). Máy đang cài bản 0.1.0 (chưa có phần này) phải cài tay bản 0.2.0 trở lên **một lần**.
@@ -210,6 +210,8 @@ Các trang làm việc và các bước xử lý không nằm trong app mà ở 
   - phần mã: mọi thứ trừ `python/`, khoảng 12 MB nén (gói BaNin cb4118f, 15/11/2026);
   - `python/`: khoảng 245 MB nén, kèm file dấu `python/DAU_GOI.txt` = dấu của bộ Python + thư viện.
 
+  - gói có nhị phân Rust (`bin/`, từ 24/11/2026 — [dong-goi.md](dong-goi.md) mục 7e): tệp thứ ba `rust_<dấu>.zip` = `bin/*.exe` + `bin/SHA256.txt`, dấu = sha256 của bản kê; ký và có sha256 như hai tệp kia. Phần mã không còn chứa `bin/`. App 0.6.x không đọc phần này (không tải, không chép đè `.exe` đang chạy); hàm thay `bin/` an toàn cho nơi nhận sau này là `tho::thay_bin` (rust/crates/tho — đổi tên bản cũ sang `_cap_nhat/cu` rồi đặt bản mới). **Chưa nối vào app / máy thợ — việc sau**: app 0.7.0 đã bỏ `goi_ma.rs`, khóa máy thợ chỉ gọi được tuyến của thợ (`xac_thuc.tuyen_cua_tho`) nên không lấy được `/api/v1/goi-ma`; mở tuyến cho khóa thợ là đổi quyền máy chủ, cần người dùng chốt riêng.
+
   App chỉ tải `python/` khi dấu trên máy khác dấu bản mới. Gói `dong_goi.py` dựng từ 16/11/2026 ghi sẵn file dấu (`goi_ma.dau_python_thu_muc`), nên máy cài tay từ ZIP cũng khỏi tải lại `python/` khi thư viện không đổi. Máy cài từ gói dựng trước đó chưa có file dấu: **lần cập nhật đầu tiên tải cả `python/`**.
 - **Loại gói.** Đọc từ các dòng dấu trong `PHIEN_BAN.txt` của thư mục (cùng quy tắc với máy chủ): `BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`. Gói chế độ kho Drive cũ (không còn dựng từ 22/11/2026) thêm `_Drive` — đừng phát gói mới cho loại `_Drive` ([kho-drive.md](kho-drive.md) mục 3). Mỗi loại một bản đang phát.
 - **Bản trên máy khác bản phát hành** khi sha256 của `PHIEN_BAN.txt` khác. Máy chủ phát bản cũ hơn thì app cũng đổi về bản đó; đó là cách quản trị lùi bản.
@@ -245,9 +247,10 @@ Máy đang ở app 0.2.0 (chỉ có phần mục 5d) bấm Cập nhật thì lê
 python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> dist/BaNin_<ngày>_<commit>.zip --khoa <khóa SSH> [--ghi-chu "<một hai câu>"] [--khoa-ky <file>]
 ```
 
-- Script tách hai tệp ZIP và ký từng tệp bằng `.secrets/cap_nhat_app.key` (qua `npx tauri signer sign` của `vo_app`, cần `cd vo_app && npm ci` một lần).
-- Rồi chép hai tệp + `goi.json` vào `/var/lib/banin/goi_ma/<loại>/` (`goi.json` sau cùng, bỏ tệp cũ) và hỏi lại máy chủ đã có tuyến + cấu hình chưa.
+- Script tách hai tệp ZIP (gói có `bin/`: ba — mỗi nhị phân phải khớp `bin/SHA256.txt`, không thì `Dừng: bin/<tên> sai mã kiểm …` và không phát) và ký từng tệp bằng `.secrets/cap_nhat_app.key` (qua `npx tauri signer sign` của `vo_app`, cần `cd vo_app && npm ci` một lần).
+- Rồi chép các tệp + `goi.json` vào `/var/lib/banin/goi_ma/<loại>/` (`goi.json` sau cùng, bỏ tệp cũ) và hỏi lại máy chủ đã có tuyến + cấu hình chưa.
 - Gói Mac không tự cập nhật (script từ chối ZIP không có `python/python.exe`).
+- Bản Rust (24/11/2026, mặc định tắt): `banin phat-hanh-goi` cùng tham số, dòng in, câu dừng, mã thoát và lệnh ssh / scp / tauri signer; bật bằng `BANIN_LENH_RUST=phat-hanh-goi` + `BANIN_LENH_RUST_TEP=<banin.exe>` rồi chạy script như trên. Tệp ZIP nén bằng zlib-rs nên sha256 / cỡ khác bản Python (nội dung từng mục, tên tệp, dấu như nhau). Tham số khác dạng đủ hay gói ZIP lạ thì bản Python làm ([rust/README.md](../rust/README.md) mục *Phát hành gói mã*).
 
 **Đã thử (15/11/2026, máy dev, app bản debug điều khiển qua cổng gỡ lỗi WebView2).** Dựng hai rồi ba gói giả cùng dạng `dong_goi.py` (Python thật của máy, mã giả, 14 MB). Máy chủ trung tâm cổng 8620 + PostgreSQL riêng, người dùng giả. Gói ký bằng **khóa thật**.
 
