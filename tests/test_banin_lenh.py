@@ -81,7 +81,7 @@ def test_boc_nhuong(tmp_path):
 def test_bang_lenh_khop_nhi_phan():
     r = subprocess.run([nhi_phan(), '--help'], capture_output=True, text=True, encoding='utf-8')
     assert r.returncode == 0
-    assert dict(re.findall(r'^  (\S+)\s+(?:scripts|trung_tam)/(\S+)$', r.stdout, re.M)) == {v: k for k, v in lenh_rust.LENH.items()}
+    assert dict(re.findall(r'^  (\S+)\s+(?:scripts|trung_tam)/(?:trien_khai/)?(\S+)$', r.stdout, re.M)) == {v: k for k, v in lenh_rust.LENH.items()}
     assert subprocess.run([nhi_phan(), 'la'], capture_output=True).returncode == 2
 
 

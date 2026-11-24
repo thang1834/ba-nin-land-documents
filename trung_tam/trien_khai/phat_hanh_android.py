@@ -10,7 +10,9 @@ python trung_tam/trien_khai/phat_hanh_android.py <người>@<máy> --khoa <khóa
    chủ, bỏ APK cũ. App Bá Nin Quét tự cập nhật đọc các thông tin đó, --ghi-chu hiện trong hộp Có bản mới.
 3. Hỏi lại máy chủ: tuyến hỏi bản mới /api/v1/ban-app/android-apk đã trả đúng bản, băm và cỡ đó chưa.
 Số bản = versionName trong ba-nin-quet/App/Android/app/build.gradle.kts. Cài đè trên điện thoại cần versionCode lớn hơn bản đang cài
-và cùng khóa ký."""
+và cùng khóa ký.
+Bản Rust `banin phat-hanh-android` cùng tham số (BANIN_LENH_RUST=phat-hanh-android + BANIN_LENH_RUST_TEP: main() gọi nó, mã 75 thì bản
+này chạy)."""
 
 import argparse
 import hashlib
@@ -28,7 +30,7 @@ GOC = Path(__file__).resolve().parents[2]
 if str(GOC) not in sys.path:
     sys.path.insert(0, str(GOC))
 
-from trung_tam.trien_khai.phat_hanh_app import CONG, chay, chep_len      # noqa: E402
+from trung_tam.trien_khai.phat_hanh_app import CONG, chay, chay_rust, chep_len      # noqa: E402
 ANDROID = GOC / 'ba-nin-quet' / 'App' / 'Android'
 APK_DUNG = ANDROID / 'app' / 'build' / 'outputs' / 'apk' / 'release' / 'app-release.apk'
 NEN = 'android-apk'
@@ -74,6 +76,10 @@ def dang_phat_dung(tra, ban_json):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    ma = chay_rust('phat-hanh-android', argv)
+    if ma is not None:
+        sys.exit(ma)
     p = argparse.ArgumentParser(prog='python trung_tam/trien_khai/phat_hanh_android.py',
                                 description='Dựng và đưa APK Bá Nin Quét lên máy chủ trung tâm (nút tải ở trang đầu)')
     p.add_argument('may', help='<người>@<máy>, người đó sudo được không cần mật khẩu (máy Oracle: ubuntu@<IP>)')
