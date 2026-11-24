@@ -9,7 +9,7 @@ Biến môi trường, đọc ở mỗi lần chạy:
 `thong-bao` (Bước 5 --thong-bao, scripts/thong_bao_kq.xuat) không phải script riêng: xuat() hỏi nhi_phan('thong-bao'), gọi
 `banin thong-bao` rồi tự làm bằng Python khi lệnh thoát mã MA_NHUONG (bản Rust chưa chắc làm trùng, chưa in / ghi gì) hay lỗi.
 `day-len` (python -m trung_tam.day_len, máy quản trị đẩy dữ liệu lên máy chủ trung tâm) cũng vậy: day_len.main() hỏi nhi_phan('day-len'),
-chạy `banin day-len <tham số>`, mã MA_NHUONG thì chạy tiếp bản Python cả lượt.
+chạy `banin day-len <tham số>`, mã MA_NHUONG thì chạy tiếp bản Python cả lượt. `phat-hanh-goi` (trung_tam/trien_khai/phat_hanh_goi.py) cùng cách.
 
 Lệnh Rust cùng tham số, cùng nhật ký từng dòng và mã thoát với script, nên nơi gọi không phải biết đang chạy bản nào.
 Lệnh trong NHUONG có thể gặp đầu vào bản Rust chưa chắc làm trùng: khi đó nó thoát mã MA_NHUONG mà không để lại gì (Bước 1, 2 nhường
@@ -35,6 +35,9 @@ NHUONG = {'buoc-1', 'buoc-2', 'buoc-5', 'bao-cao-ngay', 'xuat-ban-do'}
 # trung_tam/day_len.py (python -m trung_tam.day_len, máy quản trị): main() gọi nhi_phan('day-len') trong tiến trình, mã 75 → bản Python
 LENH['day_len.py'] = 'day-len'
 NHUONG.add('day-len')
+# trung_tam/trien_khai/phat_hanh_goi.py (máy quản trị phát gói mã): main() gọi nhi_phan('phat-hanh-goi'), mã 75 → bản Python
+LENH['phat_hanh_goi.py'] = 'phat-hanh-goi'
+NHUONG.add('phat-hanh-goi')
 MA_NHUONG = 75                          # rust/crates/banin/src/nhuong.rs
 
 
