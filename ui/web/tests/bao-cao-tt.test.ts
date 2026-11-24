@@ -166,7 +166,7 @@ describe('báo cáo Bước 5 và bàn giao trên máy chủ trung tâm', () => 
     const g = datFetch(d => (d.endsWith('/ve-tai') ? json({ duong: '/api/v1/tai-zip-ho-so/VE9', ten: 'BaoCao_x_ho_so.zip', co: 10, het_han_giay: 120 }) : json(viec('cho'), 201)))
     await xuat(5, { bang: 'ra_soat.xlsx', tach_chua_dat: false, pham_vi: 'tat-ca', xuat_ho_so: 'chung' })
     expect(g[0]!.than).toEqual({ bang: 'ra_soat.xlsx', tach_chua_dat: false, pham_vi: 'tat-ca', xuat_ho_so: 'chung' })
-    expect(await veTaiHoSo(2)).toEqual({ url: 'https://may-chu.example/api/v1/tai-zip-ho-so/VE9', ten: 'BaoCao_x_ho_so.zip' })
+    expect(await veTaiHoSo(2)).toEqual({ url: 'https://may-chu.example/api/v1/tai-zip-ho-so/VE9', ten: 'BaoCao_x_ho_so.zip', co: 10 })
     expect(`${g[1]!.method} ${g[1]!.duong}`).toBe('POST /api/v1/bao-cao/2/ho-so/ve-tai')
   })
 

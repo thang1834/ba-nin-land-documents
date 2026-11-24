@@ -4,11 +4,15 @@ hình Gộp.
 
 GET  /api/v1/phien-ocr/{id}/chia-gop?bang=                 quyền xem — hồ sơ của bảng (để giao) + các lần chia đã có
 POST /api/v1/phien-ocr/{id}/chia-gop/chia                  quyền sửa — {bang, giao: [{ten, ma: [mã hồ sơ]}]} → {lan_chia, cau, canh_bao}
-POST /api/v1/phien-ocr/{id}/chia-gop/{mã lần chia}/ve-tai  quyền sửa — {phan} → {duong, het_han_giay}: VÉ TẢI dùng một lần (2 phút) để trình
-                                                           duyệt tải thẳng file ZIP xuống đĩa bằng một liên kết thường (thẻ <a> không
-                                                           gửi được header Authorization; tải bằng fetch thì cả file nằm trong bộ nhớ)
-GET  /api/v1/tai-zip-chia/{vé}                             không cần đăng nhập, vé là quyền — file ZIP của phần đó, phát dạng luồng
-GET  /api/v1/phien-ocr/{id}/chia-gop/{mã lần chia}/zip?phan=   quyền sửa — cùng file ZIP, gọi có đăng nhập (script, test)
+POST /api/v1/phien-ocr/{id}/chia-gop/{mã lần chia}/ve-tai  quyền sửa — {phan} → {duong, ten, co, het_han_giay}: VÉ TẢI (12 giờ, dùng nhiều
+                                                           lần) để trình duyệt tải thẳng file ZIP xuống đĩa bằng một liên kết thường
+                                                           (thẻ <a> không gửi được header Authorization; tải bằng fetch thì cả file nằm
+                                                           trong bộ nhớ). Gói dựng NGAY lúc cấp vé và giữ trong vé: mọi lần dùng vé ra
+                                                           đúng từng byte đó
+GET  /api/v1/tai-zip-chia/{vé}                             không cần đăng nhập, vé là quyền — file ZIP của phần đó, phát dạng luồng, nhận
+                                                           Range / If-Range (đứt mạng thì trình duyệt tải tiếp — trung_tam/goi_zip.py)
+GET  /api/v1/phien-ocr/{id}/chia-gop/{mã lần chia}/zip?phan=   quyền sửa — cùng file ZIP, gọi có đăng nhập (script, test); dựng lại mỗi
+                                                           lần nên không nhận Range
 PUT  /api/v1/phien-ocr/{id}/chia-gop/nap?bang=&ten=&token= quyền sửa — thân là MỘT bảng .xlsx trả về; `token` trống = mở lần nạp mới,
                                                            có = thêm bảng vào lần nạp đó → {token, ban, bo_qua, ung_vien}
 POST /api/v1/phien-ocr/{id}/chia-gop/so-sanh               quyền sửa — {token, goc: {thứ tự bảng: khóa bản gốc}} → ô tự gộp, ô xung đột,
@@ -24,11 +28,9 @@ Phiên đang có việc OCR Ép chạy lại → chia và ghi trả 423 (may_tho
 import secrets
 import unicodedata
 from datetime import date, datetime, timedelta
-from urllib.parse import quote
 
 from fastapi import APIRouter
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -36,7 +38,8 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from trung_tam import chia_gop as CG
-from trung_tam import dong_bo, lich_su, may_tho, nhat_ky
+from trung_tam import bao_mat, dong_bo, lich_su, may_tho, nhat_ky
+from trung_tam import goi_zip as GZ
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_nen as SN
@@ -51,9 +54,11 @@ router = APIRouter(prefix='/api/v1')
 CO_BANG_TOI_DA = 30 * 1024 * 1024
 SO_BANG_TOI_DA = 30
 HAN_NAP = timedelta(days=2)            # lần nạp bỏ dở quá hạn này bị dọn ở lần nạp sau
-HAN_VE_GIAY = 120                      # vé tải ZIP: dùng một lần, hết hạn sau ngần này giây
+HAN_VE_GIAY = 12 * 3600                # vé tải ZIP: dùng được nhiều lần (tải tiếp sau khi đứt mạng) tới hết hạn sau ngần này giây
 LOAI_VE = 'zip_chia'
 CAU_HET_HAN = 'Lần nạp bảng này không còn — nạp lại các bảng trả về.'
+CAU_VE_HET_HAN = 'Liên kết tải này đã hết hạn (dùng được 12 giờ) — mở lại trang, bấm Tải ZIP để lấy liên kết mới.'
+CAU_VE_TU_CHOI = 'Liên kết tải này không còn dùng được (tài khoản bị khóa hoặc không còn quyền sửa) — bấm Tải ZIP lại.'
 CHUA_SO_SANH = 'chua_so_sanh'
 CAU_CHUA_SO = 'Kết quả so sánh không còn — bấm So sánh lại rồi ghi.'
 CAU_NGUOI_KHAC = 'vừa được người khác sửa trên máy chủ — giữ giá trị của họ'
@@ -206,16 +211,17 @@ def _phan_cua_lan_chia(phien, kho, po, ma_chia, phan):
     return lan, ng
 
 
-def _tra_zip(phien, kho, ai_id, po, lan, ng):
-    """Phát file ZIP của một phần dạng luồng + một dòng nhật ký (ai tải phần nào)."""
-    muc, thieu = CG.ke_hoach_zip(phien, kho, po, phien.get(M.DiaBan, po.dia_ban_id), lan, ng['ten'])
+def _ghi_tai(phien, ai_id, po, lan, ng, goi, thieu, ip, tu_byte=0):
+    """Một dòng nhật ký cho một lượt tải (ai, IP nào tải phần nào) — lượt có đăng nhập luôn ghi; lượt bằng vé thì như gói hồ sơ báo cáo
+    (VT.luot_moi: từ byte 0, hoặc IP chưa có dòng nào cho phần này trong hạn vé)."""
     phien.add(M.NhatKy(nguoi_dung_id=ai_id, hanh_dong='tai_zip', doi_tuong='ra_soat_bang', doi_tuong_id=str(po.id), dia_ban_id=po.dia_ban_id,
-                       sau={'phien': po.ma, 'lan_chia': lan['id'], 'phan': ng['ten'], 'so_tep': sum(1 for m in muc if m[0] == 'tep'),
-                            'thieu_tep': thieu[:50]}))
-    # phiên CSDL của yêu cầu đóng (và commit dòng nhật ký) ngay khi hàm này trả về; luồng phát sau đó chỉ đọc kho tệp
-    ten = ng.get('zip') or f'{po.ma}.zip'
-    return StreamingResponse(CG.luong_zip(kho, muc), media_type='application/zip',
-                             headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(ten)}", 'Cache-Control': 'no-store'})
+                       sau={'phien': po.ma, 'lan_chia': lan['id'], 'phan': ng['ten'], 'so_tep': goi.so_tep, 'thieu_tep': thieu[:50],
+                            'tu_byte': tu_byte, 'ip': ip}))
+
+
+def _goi_zip(phien, kho, po, lan, ng):
+    muc, thieu = CG.ke_hoach_zip(phien, kho, po, phien.get(M.DiaBan, po.dia_ban_id), lan, ng['ten'])
+    return GZ.GoiZip(muc, CG._bay_gio(), kho), thieu
 
 
 @router.get('/phien-ocr/{id_}/chia-gop/{ma_chia}/zip')
@@ -223,30 +229,44 @@ def tai_zip(id_: int, ma_chia: str, phan: str, request: Request, ai: NguoiHienTa
     po = _po(phien, ai, id_, 'sua')                         # ZIP mang cả PDF hồ sơ ra khỏi máy chủ: cần quyền sửa như lúc chia
     kho = _kho(request)
     lan, ng = _phan_cua_lan_chia(phien, kho, po, ma_chia, phan)
-    return _tra_zip(phien, kho, ai.nguoi.id, po, lan, ng)
+    goi, thieu = _goi_zip(phien, kho, po, lan, ng)
+    _ghi_tai(phien, ai.nguoi.id, po, lan, ng, goi, thieu, bao_mat.ip_that(request.scope))
+    # phiên CSDL của yêu cầu đóng (và commit dòng nhật ký) ngay khi hàm này trả về; luồng phát sau đó chỉ đọc kho tệp
+    return GZ.tra_loi(goi, None, ng.get('zip') or f'{po.ma}.zip', tai_tiep=False)
 
 
 @router.post('/phien-ocr/{id_}/chia-gop/{ma_chia}/ve-tai')
 def cap_ve_tai(id_: int, ma_chia: str, vao: VeTaiVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Bảng trong ZIP dựng lại mỗi lần (giờ trong file xlsx đổi theo lần dựng): gói dựng một lần ở đây và giữ trong vé, để lần tải tiếp ra
+    đúng từng byte của lần tải đầu."""
     po = _po(phien, ai, id_, 'sua')
-    _, ng = _phan_cua_lan_chia(phien, _kho(request), po, ma_chia, vao.phan)
-    ve = VT.cap(phien, LOAI_VE, {'nguoi_id': ai.nguoi.id, 'phien_ocr_id': po.id, 'ma_chia': ma_chia, 'phan': ng['ten']}, HAN_VE_GIAY)
-    return {'duong': f'/api/v1/tai-zip-chia/{ve}', 'ten': ng.get('zip') or f'{po.ma}.zip', 'het_han_giay': HAN_VE_GIAY}
+    kho = _kho(request)
+    lan, ng = _phan_cua_lan_chia(phien, kho, po, ma_chia, vao.phan)
+    goi, thieu = _goi_zip(phien, kho, po, lan, ng)
+    ve = VT.cap(phien, LOAI_VE, {'nguoi_id': ai.nguoi.id, 'phien_ocr_id': po.id, 'ma_chia': ma_chia, 'phan': ng['ten'], 'goi': goi.ra_json(),
+                                 'thieu': thieu[:50]}, HAN_VE_GIAY)
+    return {'duong': f'/api/v1/tai-zip-chia/{ve}', 'ten': ng.get('zip') or f'{po.ma}.zip', 'co': goi.co, 'het_han_giay': HAN_VE_GIAY}
 
 
 @router.get('/tai-zip-chia/{ve}')
 def tai_zip_bang_ve(ve: str, request: Request, phien: Session = PHIEN):
-    """Không có header đăng nhập (trình duyệt mở liên kết này để tải thẳng xuống đĩa): vé cấp cho đúng người có quyền sửa, dùng MỘT
-    lần, hết hạn sau 2 phút, không đoán được (256 bit). Quyền kiểm lại lúc dùng vé — vừa bị thu quyền thì vé cũng hết dùng."""
-    v = VT.dung(phien, ve, LOAI_VE)
+    """Không có header đăng nhập (trình duyệt mở liên kết này để tải thẳng xuống đĩa): vé cấp cho đúng người có quyền sửa, dùng được nhiều
+    lần trong 12 giờ (tải tiếp sau khi đứt mạng gọi lại đúng liên kết này kèm Range), không đoán được (256 bit). Quyền kiểm lại MỖI lần
+    dùng vé — vừa bị thu quyền / bị khóa thì vé cũng hết dùng."""
+    v = VT.doc(phien, ve, LOAI_VE)
     if v is None:
-        raise LoiApi(404, KHONG_CO, 'Liên kết tải này đã dùng rồi hoặc đã hết hạn — bấm Tải ZIP lại.')
+        raise LoiApi(404, KHONG_CO, CAU_VE_HET_HAN)
     po, nd = phien.get(M.PhienOcr, v['phien_ocr_id']), phien.get(M.NguoiDung, v['nguoi_id'])
     if po is None or nd is None or nd.khoa or not _con_quyen_sua(phien, nd, po.dia_ban_id):
-        raise LoiApi(404, KHONG_CO, 'Liên kết tải này không còn dùng được — bấm Tải ZIP lại.')
+        raise LoiApi(404, KHONG_CO, CAU_VE_TU_CHOI)
     kho = _kho(request)
     lan, ng = _phan_cua_lan_chia(phien, kho, po, v['ma_chia'], v['phan'])
-    return _tra_zip(phien, kho, nd.id, po, lan, ng)
+    goi = GZ.GoiZip.tu_json(v['goi'], kho)
+    khoang, ip = GZ.chon_khoang(request.headers, goi), bao_mat.ip_that(request.scope)
+    if khoang is not None and VT.luot_moi(phien, khoang[0], ip, HAN_VE_GIAY, po.dia_ban_id, 'ra_soat_bang', str(po.id), nd.id,
+                                          {'lan_chia': lan['id'], 'phan': ng['ten']}):
+        _ghi_tai(phien, nd.id, po, lan, ng, goi, v.get('thieu') or [], ip, khoang[0])
+    return GZ.tra_loi(goi, khoang, ng.get('zip') or f'{po.ma}.zip')
 
 
 def _con_quyen_sua(phien, nd, dia_ban_id):

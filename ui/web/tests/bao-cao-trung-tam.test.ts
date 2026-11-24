@@ -1,6 +1,6 @@
 // Hộp "Báo cáo Bước 5" của trang Rà soát OCR trên máy chủ trung tâm (BaoCaoTrungTam.vue) — 17/11/2026: ô "Báo cáo của" Phiên này / (cả xã),
 // ô Kèm đơn ĐKĐĐ, bảng Phiên đưa vào báo cáo, ba ô số Đã kiểm / Chưa kiểm / Loại bỏ ở cả hai chế độ; bấm Xuất ở (cả xã) xếp việc gom.
-// Ô Xuất kèm hồ sơ GCN/GT (như Bước 5 trên máy), cỡ ước lượng của gói theo Phạm vi, nút Hồ sơ tải gói bằng vé dùng một lần.
+// Ô Xuất kèm hồ sơ GCN/GT (như Bước 5 trên máy), cỡ ước lượng của gói theo Phạm vi, nút Hồ sơ tải gói bằng vé tải (12 giờ, tải tiếp được).
 // Dựng thật bằng plugin Nuxt UI, máy chủ giả.
 import { describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'

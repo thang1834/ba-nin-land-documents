@@ -10,10 +10,12 @@ GET    /api/v1/phien-ocr/{id}/ban-giao   quyền xem — ?bang=: hồ sơ của 
                                          trạng thái, tình trạng bàn giao, báo cáo + ngày + ghi chú của lần bàn giao)
 GET    /api/v1/bao-cao/{id}/tai          quyền xem — tải file xlsx
 GET    /api/v1/bao-cao/{id}/thong-bao    quyền xem — tải file Word Thông báo kết quả đăng ký đất đai xuất kèm (thong_bao: true, 16/11/2026)
-POST   /api/v1/bao-cao/{id}/ho-so/ve-tai quyền xem — gói hồ sơ GCN / GT xuất kèm (xuat_ho_so, 17/11/2026): VÉ TẢI dùng một lần (2 phút) →
-                                         {duong, ten, co, het_han_giay}; trình duyệt mở liên kết của vé, file ZIP tải thẳng xuống đĩa
-GET    /api/v1/tai-zip-ho-so/{vé}        không cần đăng nhập, vé là quyền — file ZIP của gói hồ sơ, phát dạng luồng
-GET    /api/v1/bao-cao/{id}/ho-so        quyền xem — cùng file ZIP, gọi có đăng nhập (script, test)
+POST   /api/v1/bao-cao/{id}/ho-so/ve-tai quyền xem — gói hồ sơ GCN / GT xuất kèm (xuat_ho_so, 17/11/2026): VÉ TẢI (12 giờ, dùng nhiều lần
+                                         — 24/11/2026) → {duong, ten, co (số byte của ZIP), het_han_giay}; trình duyệt mở liên kết của
+                                         vé, file ZIP tải thẳng xuống đĩa
+GET    /api/v1/tai-zip-ho-so/{vé}        không cần đăng nhập, vé là quyền — file ZIP của gói hồ sơ, phát dạng luồng, nhận Range /
+                                         If-Range: đứt mạng thì trình duyệt tải tiếp từ chỗ đứt (trung_tam/goi_zip.py)
+GET    /api/v1/bao-cao/{id}/ho-so        quyền xem — cùng file ZIP (cũng nhận Range), gọi có đăng nhập (script, test)
 POST   /api/v1/bao-cao/{id}/ban-giao     quyền sửa — đánh dấu báo cáo đã bàn giao: {ngay?, ghi_chu?} (danh sách hồ sơ lấy từ báo cáo)
 DELETE /api/v1/bao-cao/{id}/ban-giao     quyền sửa — bỏ đánh dấu
 GET    /api/v1/dia-ban/{id}/bao-cao-gom  quyền xem — "(cả xã)" như Bước 5 trên máy (17/11/2026): từng thôn của địa bàn với phiên OCR
@@ -31,8 +33,8 @@ POST   /api/v1/dia-ban/{id}/bao-cao-gom  quyền sửa — xếp việc xuất M
 `pham_vi` như ô Phạm vi của Bước 5 trên máy: chua-ban-giao (mặc định — bỏ hồ sơ đã bàn giao), tat-ca, sua-sau-ban-giao (bản bổ sung).
 `xuat_ho_so` (17/11/2026) như ô Xuất kèm hồ sơ GCN/GT của Bước 5 trên máy: khong (mặc định) / theo-ho-so (mỗi hồ sơ một thư mục) / chung
 (chung một thư mục). Bước 5 xếp và đặt tên file theo quy tắc của nó; máy chủ chỉ cất DANH SÁCH file (đường dẫn trong gói + sha256 của
-tệp kho đang giữ), không cất ZIP: mỗi lần tải dựng ZIP dạng luồng từ kho tệp (chia_gop.luong_zip — không file tạm, không giữ cả gói
-trong bộ nhớ), nên gói không có hạn giữ và không phải dọn. Tải gói cần quyền xem như tải báo cáo.
+tệp kho đang giữ), không cất ZIP: mỗi lần tải dựng ZIP dạng luồng từ kho tệp (goi_zip.GoiZip — không file tạm, không giữ cả gói
+trong bộ nhớ; cùng danh sách ra cùng từng byte nên tải tiếp được), nên gói không có hạn giữ và không phải dọn. Tải gói cần quyền xem như tải báo cáo.
 `thong_bao` (16/11/2026) như ô Kèm Thông báo kết quả đăng ký đất đai: thông báo cho hồ sơ đơn ĐKĐĐ, số bắt đầu `tb_so_dau` (trống: tiếp
 sau số đã cấp của địa bàn), ngày `tb_ngay` (trống: hôm nay).
 Việc do tiến trình `python -m trung_tam.lam_viec` làm; chưa chạy tiến trình đó thì việc nằm ở trạng thái chờ."""
@@ -41,18 +43,17 @@ import json
 from datetime import date
 from pathlib import PurePosixPath
 from typing import Literal
-from urllib.parse import quote
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from trung_tam import bo_chay, dong_bo, may_tho, nhat_ky
+from trung_tam import bao_mat, bo_chay, dong_bo, may_tho, nhat_ky
 from trung_tam import ban_giao_drive as BGD
-from trung_tam import chia_gop as CG
+from trung_tam import goi_zip as GZ
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -67,7 +68,9 @@ from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 router = APIRouter(prefix='/api/v1')
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-HAN_VE_GIAY = 120                      # vé tải gói hồ sơ: dùng một lần, hết hạn sau ngần này giây (như vé tải ZIP của Chia / Gộp)
+HAN_VE_GIAY = 12 * 3600                # vé tải gói hồ sơ: dùng được nhiều lần (tải tiếp sau khi đứt mạng) tới hết hạn sau ngần này giây
+CAU_VE_HET_HAN = 'Liên kết tải này đã hết hạn (dùng được 12 giờ) — mở lại trang Rà soát OCR, bấm nút Hồ sơ để lấy liên kết mới.'
+CAU_VE_TU_CHOI = 'Liên kết tải này không còn dùng được (tài khoản bị khóa hoặc không còn quyền xem địa bàn) — bấm nút Hồ sơ lại.'
 LOAI_VE = 'ho_so'
 
 
@@ -333,8 +336,9 @@ def tai_thong_bao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phie
 
 # ------------------------------------------------------------------------------------------------------------ gói hồ sơ GCN / GT xuất kèm
 def _goi_ho_so(phien, kho, bc):
-    """Gói hồ sơ xuất kèm báo cáo `bc` → (tên file ZIP, mục cho chia_gop.luong_zip, tổng byte). Trong ZIP mọi file nằm dưới thư mục
-    <tên báo cáo>_ho_so/ — đúng tên thư mục Bước 5 trên máy đặt cạnh báo cáo, bên trong xếp như Bước 5 đã xếp."""
+    """Gói hồ sơ xuất kèm báo cáo `bc` → (tên file ZIP, goi_zip.GoiZip). Trong ZIP mọi file nằm dưới thư mục <tên báo cáo>_ho_so/ — đúng
+    tên thư mục Bước 5 trên máy đặt cạnh báo cáo, bên trong xếp như Bước 5 đã xếp; tệp không còn trong kho bị bỏ (độ dài gói tính trước,
+    không bỏ giữa chừng được). Giờ của mọi mục = lúc xuất báo cáo: cùng báo cáo ra cùng từng byte."""
     xh = (bc.kiem or {}).get('xuat_ho_so') or {}
     if not xh.get('tep_id'):
         raise LoiApi(404, KHONG_CO, 'Báo cáo này không xuất kèm hồ sơ GCN/GT.')
@@ -343,50 +347,54 @@ def _goi_ho_so(phien, kho, bc):
     except (KhongCoTep, OSError, ValueError):
         raise LoiApi(404, 'chua_co_tep', 'Danh sách hồ sơ xuất kèm của báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
     goc = xh.get('ten') or f'{PurePosixPath(bc.ten).stem}_ho_so'
-    return f'{goc}.zip', [('tep', f'{goc}/{duong}', sha256) for duong, sha256, _ in ds], sum(co for _, _, co in ds)
+    luc = bc.tao_luc.astimezone(SS.GIO_VN).replace(tzinfo=None) if bc.tao_luc else None
+    return f'{goc}.zip', GZ.GoiZip([(f'{goc}/{duong}', (sha256, co)) for duong, sha256, co in ds if kho.co(sha256)], luc, kho)
 
 
-def _tra_goi_ho_so(phien, kho, nguoi_id, bc):
-    """Phát gói hồ sơ dạng luồng + một dòng nhật ký (ai tải gói của báo cáo nào)."""
-    ten, muc, co = _goi_ho_so(phien, kho, bc)
-    phien.add(M.NhatKy(nguoi_dung_id=nguoi_id, hanh_dong='tai_zip', doi_tuong='bao_cao', doi_tuong_id=str(bc.id), dia_ban_id=bc.dia_ban_id,
-                       sau={'bao_cao': bc.ten, 'goi': ten, 'so_tep': len(muc), 'byte': co}))
+def _tra_goi_ho_so(request, phien, nguoi_id, bc, ten, goi):
+    """Phát gói hồ sơ (cả gói hoặc khoảng byte Range xin) + một dòng nhật ký (ai, IP nào tải gói của báo cáo nào) — lượt bắt đầu từ byte 0,
+    hoặc IP chưa có dòng nào cho báo cáo này trong hạn vé (VT.luot_moi); trình duyệt tải tiếp thì không ghi thêm."""
+    khoang, ip = GZ.chon_khoang(request.headers, goi), bao_mat.ip_that(request.scope)
+    if khoang is not None and VT.luot_moi(phien, khoang[0], ip, HAN_VE_GIAY, bc.dia_ban_id, 'bao_cao', str(bc.id), nguoi_id):
+        phien.add(M.NhatKy(nguoi_dung_id=nguoi_id, hanh_dong='tai_zip', doi_tuong='bao_cao', doi_tuong_id=str(bc.id), dia_ban_id=bc.dia_ban_id,
+                           sau={'bao_cao': bc.ten, 'goi': ten, 'so_tep': goi.so_tep, 'byte': goi.co, 'tu_byte': khoang[0], 'ip': ip}))
     # phiên CSDL của yêu cầu đóng (và commit dòng nhật ký) ngay khi hàm này trả về; luồng phát sau đó chỉ đọc kho tệp
-    return StreamingResponse(CG.luong_zip(kho, muc), media_type='application/zip',
-                             headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(ten)}", 'Cache-Control': 'no-store'})
+    return GZ.tra_loi(goi, khoang, ten)
 
 
 @router.get('/bao-cao/{id_}/ho-so')
 def tai_ho_so(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     bc = _bao_cao(phien, ai, id_, 'xem')
-    return _tra_goi_ho_so(phien, _kho(request), ai.nguoi.id, bc)
+    kho = _kho(request)
+    return _tra_goi_ho_so(request, phien, ai.nguoi.id, bc, *_goi_ho_so(phien, kho, bc))
 
 
 @router.post('/bao-cao/{id_}/ho-so/ve-tai')
 def cap_ve_tai_ho_so(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Gói có thể nhiều GB: tải bằng fetch thì cả gói nằm trong bộ nhớ trang, thẻ <a> thì không gửi được header Authorization — nên cấp
-    vé như Tải ZIP của Chia / Gộp (routers/ra_soat_chia_gop.py)."""
+    vé như Tải ZIP của Chia / Gộp (routers/ra_soat_chia_gop.py). Danh sách mục của gói giữ trong vé: mọi lần dùng vé ra đúng từng byte."""
     bc = _bao_cao(phien, ai, id_, 'xem')
-    ten, _, co = _goi_ho_so(phien, _kho(request), bc)
-    ve = VT.cap(phien, LOAI_VE, {'nguoi_id': ai.nguoi.id, 'bao_cao_id': bc.id}, HAN_VE_GIAY)
-    return {'duong': f'/api/v1/tai-zip-ho-so/{ve}', 'ten': ten, 'co': co, 'het_han_giay': HAN_VE_GIAY}
+    ten, goi = _goi_ho_so(phien, _kho(request), bc)
+    ve = VT.cap(phien, LOAI_VE, {'nguoi_id': ai.nguoi.id, 'bao_cao_id': bc.id, 'ten': ten, 'goi': goi.ra_json()}, HAN_VE_GIAY)
+    return {'duong': f'/api/v1/tai-zip-ho-so/{ve}', 'ten': ten, 'co': goi.co, 'het_han_giay': HAN_VE_GIAY}
 
 
 @router.get('/tai-zip-ho-so/{ve}')
 def tai_ho_so_bang_ve(ve: str, request: Request, phien: Session = PHIEN):
-    """Không có header đăng nhập (trình duyệt mở liên kết này để tải thẳng xuống đĩa): vé cấp cho đúng người có quyền xem, dùng MỘT
-    lần, hết hạn sau 2 phút, không đoán được (256 bit). Quyền kiểm lại lúc dùng vé — vừa bị thu quyền / bị khóa thì vé cũng hết dùng."""
-    v = VT.dung(phien, ve, LOAI_VE)
+    """Không có header đăng nhập (trình duyệt mở liên kết này để tải thẳng xuống đĩa): vé cấp cho đúng người có quyền xem, dùng được nhiều
+    lần trong 12 giờ (tải tiếp sau khi đứt mạng gọi lại đúng liên kết này kèm Range), không đoán được (256 bit). Quyền kiểm lại MỖI lần
+    dùng vé — vừa bị thu quyền / bị khóa thì vé cũng hết dùng."""
+    v = VT.doc(phien, ve, LOAI_VE)
     if v is None:
-        raise LoiApi(404, KHONG_CO, 'Liên kết tải này đã dùng rồi hoặc đã hết hạn — bấm nút Hồ sơ lại.')
+        raise LoiApi(404, KHONG_CO, CAU_VE_HET_HAN)
     bc, nd = phien.get(M.BaoCao, v['bao_cao_id']), phien.get(M.NguoiDung, v['nguoi_id'])
     try:
         if bc is None or nd is None or nd.khoa:
             raise LoiApi(404, KHONG_CO, '')
         kiem_quyen(phien, NguoiHienTai(nd, None, 0), bc.dia_ban_id, 'xem')
     except LoiApi:
-        raise LoiApi(404, KHONG_CO, 'Liên kết tải này không còn dùng được — bấm nút Hồ sơ lại.') from None
-    return _tra_goi_ho_so(phien, _kho(request), nd.id, bc)
+        raise LoiApi(404, KHONG_CO, CAU_VE_TU_CHOI) from None
+    return _tra_goi_ho_so(request, phien, nd.id, bc, v['ten'], GZ.GoiZip.tu_json(v['goi'], _kho(request)))
 
 
 @router.post('/bao-cao/{id_}/ban-giao')
