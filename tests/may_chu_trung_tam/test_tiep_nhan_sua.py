@@ -312,6 +312,22 @@ def test_dien_thoai_gui_them_vao_ho_so_da_chuyen_tu_thu_hoi(may_khach, nv, dia_b
     assert _trang(may_khach, nv, hs['id'], 'GT', op='op-them-000002').json()['ma'] == 'khong_dang_chup'
 
 
+def test_thu_hoi_chi_nguoi_gui_hoac_quan_tri_vien(may_khach, vao, nv, dia_ban, phien, goi_y):
+    """24/11/2026 cùng địa bàn sửa hồ sơ của nhau nhưng không xóa / thu hồi: người khác bấm Thu hồi, hay điện thoại của người khác thêm /
+    xóa trang hồ sơ đã chuyển (tự thu hồi) → 403, hồ sơ giữ Đã chuyển; người gửi thu hồi được."""
+    b = vao('b@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Điện thoại B', 'loai': 'android'})
+    hs = _dang_chup_du(may_khach, nv, dia_ban.id, 'AB 40000009')
+    _lui_gio(phien, hs['id'])
+    _chuyen(may_khach, b, dia_ban.id, TN.hom_nay().isoformat())             # b chuyển hồ sơ của nv được
+    r = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/thu-hoi', headers=b, json={})
+    assert r.status_code == 403 and r.json()['ma'] == 'khong_du_quyen'
+    r = _trang(may_khach, b, hs['id'], 'GT', op='op-b-thu-000001')
+    assert r.status_code == 403 and r.json()['ma'] == 'khong_du_quyen'
+    assert _hs(may_khach, b, hs['id'])['trang_thai'] == 'da_chuyen'
+    r = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/thu-hoi', headers=nv, json={})
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'cho_chuyen', r.text
+
+
 def test_thu_hoi_khi_viec_ocr_con_cho(may_khach, nv, dia_ban, phien, goi_y):
     a, b = _tao(may_khach, nv, dia_ban.id), _tao(may_khach, nv, dia_ban.id)
     _du(may_khach, nv, a['id'], ma='AB 10000001')

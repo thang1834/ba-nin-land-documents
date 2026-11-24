@@ -1,6 +1,6 @@
 """Kiểm chéo tuyến ghi trang Nhập đơn qua cửa Rust (PR #676) — ca riêng, khác cấu trúc chuỗi của test_cua_rust_ghi_nhap_don.py:
 
-- chuỗi thứ hai: đơn / hồ sơ của người khác (404 trước / sau 403 đúng chỗ như Python), đơn đã hủy, đổi tên / đổi thửa (Thông tin chủ đổi
+- chuỗi thứ hai: đơn / hồ sơ của người khác cùng địa bàn (sửa được — phien_ban cũ 409, hủy 403; 24/11/2026), không quyền 403, đơn đã hủy, đổi tên / đổi thửa (Thông tin chủ đổi
   theo / trả về), đơn nhiều thửa có số, đơn điện thoại (form.form.parcel), đầu vào lạ (số âm, mã đơn đang mở chữ số Unicode, form có
   may_quan_tri không phải dict — Python 500 khi trả đơn, bản Rust phải nhường chứ không lưu);
 - lượt lịch sử: các dòng lich_su chia theo `luot` đúng như Python (mỗi yêu cầu một lượt), người / email / nguồn 'tay';
@@ -26,20 +26,22 @@ def _nnn(ma_khach, ma, cac, ho_ten, **kw):
 BUOC = [
     # đơn của nv: điền 2_1 (Đất UBND trống Thông tin chủ)
     B('a_luu', 'nv', 'POST', DB + '/don', luu='da', json=_don('web-a', 'CC 001', '2', '1', 'Nguyễn  Văn A', tep={'don': S['s1'], 'cccd': S['s6']})),
-    B('a_nv3_sua', 'nv3', 'POST', DB + '/don', json=_don('web-a', 'CC 001', '2', '1', 'X')),
-    B('a_nv3_doi_ma', 'nv3', 'POST', DB + '/don', json=_don('web-a', 'CC 009', '2', '1', 'X')),
-    B('a_nv3_ky_bu', 'nv3', 'POST', D % 'da' + '/ky-bu', json={'phien_ban': 1, 'chu_ky': S['s2'], 'don': S['s3']}),
+    # nv3 cùng địa bàn sửa đơn của nv (24/11/2026): phien_ban cũ → 409, hủy → 403 — chưa đổi gì để các bước sau giữ phien_ban
+    B('a_nv3_sua', 'nv3', 'POST', DB + '/don', json=_don('web-a', 'CC 001', '2', '1', 'X', phien_ban=0)),
+    B('a_nv3_doi_ma', 'nv3', 'POST', DB + '/don', json=_don('web-a', 'CC 009', '2', '1', 'X', phien_ban=0)),
+    B('a_nv3_ky_bu', 'nv3', 'POST', D % 'da' + '/ky-bu', json={'phien_ban': 0, 'chu_ky': S['s2'], 'don': S['s3']}),
     B('a_nv3_ky_bu_thieu_tep', 'nv3', 'POST', D % 'da' + '/ky-bu', json={'phien_ban': 1, 'chu_ky': S['s9'], 'don': S['s3']}),
     B('a_nv3_bo_sung', 'nv3', 'POST', D % 'da' + '/bo-sung-cccd', json={'phien_ban': 1, 'cccd': S['s6']}),
     B('a_xem_ky_bu', 'xem', 'POST', D % 'da' + '/ky-bu', json={'phien_ban': 1, 'chu_ky': S['s2'], 'don': S['s3']}),
     B('a_nv2_huy', 'nv2', 'DELETE', D % 'da' + '?phien_ban=1'),
+    B('a_nv3_huy', 'nv3', 'DELETE', D % 'da' + '?phien_ban=1'),
     B('a_chua_dang_nhap', None, 'DELETE', D % 'da' + '?phien_ban=1'),
     B('a_ky_bu_tep_dia_ban_khac', 'nv', 'POST', D % 'da' + '/ky-bu', json={'phien_ban': 1, 'chu_ky': S['khac'], 'don': S['s3']}),
     B('a_admin_ky_bu', 'admin', 'POST', D % 'da' + '/ky-bu', khoa='k-a', json={'phien_ban': 1, 'chu_ky': S['s2'], 'don': S['s3']}),
     B('a_khoa_lap_khac', 'admin', 'POST', D % 'da' + '/ky-bu', khoa='k-a', json={'phien_ban': 2, 'chu_ky': S['s2'], 'don': S['s3']}),
     B('a_doi_ten', 'nv', 'POST', DB + '/don', json=_don('web-a', 'CC 001', '2', '1', 'Nguyễn Văn Bê', phien_ban=2)),
     B('a_doi_thua', 'nv', 'POST', DB + '/don', json=_don('web-a', 'CC 001', '177', '1', 'Nguyễn Văn Bê', phien_ban=3)),
-    # nv3 cùng thửa 177_1, tên khác → lệch chủ; bảng đối chiếu của nv3 chỉ có đơn của nv3
+    # nv3 cùng thửa 177_1, tên khác → lệch chủ; bảng đối chiếu của nv3 có cả đơn của nv (cùng địa bàn, 24/11/2026)
     B('e_nv3_luu', 'nv3', 'POST', DB + '/don', luu='de', json=_don('web-e', 'CC 005', '177', '1', 'Khác Người')),
     B('e_dcc_nv3', 'nv3', 'GET', DCC),
     B('e_dcc_admin', 'admin', 'GET', DCC),
@@ -132,11 +134,14 @@ def test_chuoi_kiem_cheo(may_nd):
     assert [d[2:] for d in ls_py] == [d[2:] for d in ls_rs]
     assert {d.nguon for d in ls_rs if d.nguoi_dung_id is not None} == {'tay'}     # dòng không người: dữ liệu gieo ('khac')
     j = {b['ten']: r for b, r in zip(BUOC, ra_rs)}
-    assert (j['a_nv3_sua'].status_code, j['a_nv3_ky_bu'].status_code, j['a_xem_ky_bu'].status_code, j['a_nv2_huy'].status_code) == (404, 404, 403, 403)
-    assert j['a_nv3_ky_bu_thieu_tep'].status_code == 404          # quyền / chủ đơn xét trước tệp thiếu
+    assert [j[k].json()['ma'] for k in ('a_nv3_sua', 'a_nv3_doi_ma', 'a_nv3_ky_bu', 'a_nv3_bo_sung')] == ['du_lieu_doi', 'du_lieu_doi', 'du_lieu_doi',
+                                                                                                         'da_co_gt']
+    assert (j['a_xem_ky_bu'].status_code, j['a_nv2_huy'].status_code, j['a_nv3_huy'].status_code) == (403, 403, 403)
+    assert j['a_nv3_huy'].json()['ma'] == 'khong_du_quyen'
+    assert j['a_nv3_ky_bu_thieu_tep'].json()['ma'] == 'thieu_tep'
     assert j['e_nv3_luu'].json()['lech_chu'] == 1 and j['a_huy'].json()['tra_chu'] == 1
     assert j['x_mqt_chu'].status_code == 500 and j['x_mqt_rong'].status_code == 201
-    assert {d['don_id'] for d in j['e_dcc_nv3'].json()['dong']} <= {str(j['e_nv3_luu'].json()['id'])}
+    assert {d['don_id'] for d in j['e_dcc_nv3'].json()['dong']} == {d['don_id'] for d in j['e_dcc_admin'].json()['dong']}
 
 
 # ------------------------------------------------------------------------------------------------------------ hai người cùng lúc
