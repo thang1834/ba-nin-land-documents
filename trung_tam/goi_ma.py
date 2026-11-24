@@ -1,10 +1,14 @@
 """Gói mã của thư mục Bá Nin (docs/app-windows.md mục 5e): phần trang + bước xử lý mà app tải về khi bấm Cập nhật.
 
-Gói phát cho người dùng (dong_goi/dong_goi.py → BaNin_<ngày>_<commit>.zip, thư mục gốc BaNin/) được tách làm hai tệp ZIP:
+Gói phát cho người dùng (dong_goi/dong_goi.py → BaNin_<ngày>_<commit>.zip, thư mục gốc BaNin/) được tách làm hai tệp ZIP (gói có bin/: ba):
 - `ma_<…>.zip`: mọi thứ trừ `python/` — `scripts/`, `ui/` (mã đã biên dịch + `ui/web/dist`), `chay_giao_dien.bat`, `data/templates/`,
   `PHIEN_BAN.txt`… Đường dẫn trong ZIP tính từ thư mục Bá Nin (không còn tiền tố BaNin/).
 - `python_<…>.zip`: thư mục `python/` (Python + thư viện, vài trăm MB) kèm thêm `python/DAU_GOI.txt` = dấu của bộ thư viện. App chỉ tải
   tệp này khi dấu trên máy khác dấu của bản mới (lần đầu cập nhật một máy cài tay luôn tải, vì máy đó chưa có file dấu).
+- `rust_<…>.zip` (chỉ khi gói có, 24/11/2026): thư mục `bin/` — nhị phân Rust Windows x64 (`banin.exe`, `banin-tho.exe`…) + bản kê
+  `bin/SHA256.txt` (dòng `<sha256>  <tên>` như sha256sum, dong_goi.py ghi); dấu = sha256 của bản kê. tach_goi kiểm từng nhị phân với
+  bản kê — sai thì không phát. Phần riêng (không nằm trong `ma_…`): app 0.6.x chỉ đọc hai phần trên nên không bao giờ chép đè exe
+  đang chạy; phía nhận thay `bin/` bằng cách đổi tên (rust/crates/tho `thay_bin`, chưa nối vào app / máy thợ).
 
 Loại gói (một bản phát hành cho mỗi loại) đọc từ các dòng dấu trong PHIEN_BAN.txt — app trên máy tính cùng một quy tắc
 (vo_app/src-tauri/src/goi_ma.rs `loai_goi`). Bản trên máy khác bản phát hành ⇔ sha256 của PHIEN_BAN.txt khác.
@@ -16,6 +20,7 @@ import hashlib
 import json
 import re
 import zipfile
+from contextlib import ExitStack
 from pathlib import Path, PurePosixPath
 
 # Cùng chữ với dong_goi/dong_goi.py và scripts/config.py (tests/may_chu_trung_tam/test_goi_ma.py kiểm) — máy chủ không có dong_goi/
@@ -27,6 +32,10 @@ DAU_CHE_DO_MAY = 'Chế độ: máy'
 TEN_PHIEN_BAN = 'PHIEN_BAN.txt'
 TEN_DAU_PYTHON = 'python/DAU_GOI.txt'
 TEN_GOI_JSON = 'goi.json'
+THU_MUC_RUST = 'bin'
+TEN_KE_RUST = 'bin/SHA256.txt'
+DONG_KE = re.compile(r'([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*\.exe)')
+PHAN = ('ma', 'python')                 # phần luôn có; 'rust' thêm khi gói có bin/
 LOAI = re.compile(r'BaNin(_RaSoat|_DoiTen|_KhongOCR)?(_Drive)?')
 TEP = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\.zip')
 
@@ -85,9 +94,45 @@ def sha256_tep(tep):
     return h.hexdigest()
 
 
+def ghi_ke_rust(sha):
+    """{tên nhị phân: sha256} → nội dung bin/SHA256.txt (xếp theo tên)."""
+    return ''.join(f'{sha[ten]}  {ten}\n' for ten in sorted(sha))
+
+
+def doc_ke_rust(chu):
+    """Nội dung bin/SHA256.txt → {tên nhị phân: sha256}; dòng lạ / tên lặp → LoiGoi."""
+    ke = {}
+    for dong in chu.splitlines():
+        m = DONG_KE.fullmatch(dong)
+        if not m or m[2] in ke:
+            raise LoiGoi(f'{TEN_KE_RUST} có dòng lạ: {dong[:80]!r}')
+        ke[m[2]] = m[1]
+    if not ke:
+        raise LoiGoi(f'{TEN_KE_RUST} trống')
+    return ke
+
+
+def ke_rust(z, goc, ten_bin):
+    """Phần bin/ của gói đang mở `z` (thư mục gốc `goc`; ten_bin: đường dẫn trong thư mục Bá Nin của mọi tệp dưới bin/) → (bản kê
+    {tên: sha256}, byte của bin/SHA256.txt); gói không có bin/ → ({}, b''). Tệp dưới bin/ không khớp bản kê → LoiGoi."""
+    if not ten_bin:
+        return {}, b''
+    if TEN_KE_RUST not in ten_bin:
+        raise LoiGoi(f'Gói có {THU_MUC_RUST}/ mà không có {TEN_KE_RUST} — dựng lại gói bằng dong_goi.py')
+    ke_byte = z.read(f'{goc}/{TEN_KE_RUST}')
+    try:
+        ke = doc_ke_rust(ke_byte.decode('utf-8'))
+    except UnicodeDecodeError:
+        raise LoiGoi(f'{TEN_KE_RUST} không phải UTF-8') from None
+    lech = set(ten_bin) ^ {TEN_KE_RUST, *(f'{THU_MUC_RUST}/{t}' for t in ke)}
+    if lech:
+        raise LoiGoi(f'{THU_MUC_RUST}/ không khớp {TEN_KE_RUST}: ' + ', '.join(sorted(lech)))
+    return ke, ke_byte
+
+
 def tach_goi(zip_goc, ra):
-    """Gói dong_goi.py (BaNin_….zip) → hai tệp ZIP trong thư mục `ra` + phần mô tả cho goi.json (chưa có chữ ký):
-    {loai, ma_nguon, phien_ban_sha, ma: {tep, sha256, co}, python: {tep, sha256, co, dau}}."""
+    """Gói dong_goi.py (BaNin_….zip) → hai (gói có bin/: ba) tệp ZIP trong thư mục `ra` + phần mô tả cho goi.json (chưa có chữ ký):
+    {loai, ma_nguon, phien_ban_sha, ma: {tep, sha256, co}, python: {tep, sha256, co, dau}[, rust: {tep, sha256, co, dau}]}."""
     ra = Path(ra)
     with zipfile.ZipFile(zip_goc) as z:
         muc = [m for m in z.infolist() if not m.is_dir()]
@@ -107,33 +152,44 @@ def tach_goi(zip_goc, ra):
         loai = loai_goi(phien_ban)
         dau = dau_python((ten[m.filename], m.file_size) for m in muc if ten[m.filename].startswith('python/'))
         nhan = hashlib.sha256(phien_ban_byte).hexdigest()[:12]
-        tep_ma, tep_py = ra / f'ma_{nhan}.zip', ra / f'python_{dau[:12]}.zip'
-        with zipfile.ZipFile(tep_ma, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as zm, \
-                zipfile.ZipFile(tep_py, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as zp:
+        ke, ke_byte = ke_rust(z, goc, [ten[m.filename] for m in muc if ten[m.filename].startswith(f'{THU_MUC_RUST}/')])
+        dau_rust = hashlib.sha256(ke_byte).hexdigest() if ke else ''
+        tep_ma, tep_py, tep_rust = ra / f'ma_{nhan}.zip', ra / f'python_{dau[:12]}.zip', ra / f'rust_{dau_rust[:12]}.zip'
+        with ExitStack() as mo:
+            zm, zp = (mo.enter_context(zipfile.ZipFile(t, 'w', zipfile.ZIP_DEFLATED, compresslevel=6)) for t in (tep_ma, tep_py))
+            zr = mo.enter_context(zipfile.ZipFile(tep_rust, 'w', zipfile.ZIP_DEFLATED, compresslevel=6)) if ke else None
             for m in muc:
-                dich = zp if ten[m.filename].startswith('python/') else zm
-                if ten[m.filename] == TEN_DAU_PYTHON:
+                t = ten[m.filename]
+                dich = zp if t.startswith('python/') else zr if t.startswith(f'{THU_MUC_RUST}/') else zm
+                if t == TEN_DAU_PYTHON:
                     continue
-                muc_moi = zipfile.ZipInfo(ten[m.filename], m.date_time)
+                muc_moi = zipfile.ZipInfo(t, m.date_time)
                 muc_moi.compress_type = zipfile.ZIP_DEFLATED     # ZipInfo tự tạo mặc định KHÔNG nén (ZIP_STORED)
+                h = hashlib.sha256()
                 with z.open(m) as nguon, dich.open(muc_moi, 'w') as dich_mo:
                     for khoi in iter(lambda: nguon.read(1 << 20), b''):
+                        h.update(khoi)
                         dich_mo.write(khoi)
+                if dich is zr and t != TEN_KE_RUST and h.hexdigest() != ke[PurePosixPath(t).name]:
+                    raise LoiGoi(f'{t} sai mã kiểm so với {TEN_KE_RUST} — gói hỏng hoặc bị sửa, dựng lại bằng dong_goi.py')
             zp.writestr(TEN_DAU_PYTHON, dau + '\n', zipfile.ZIP_DEFLATED)
-    return {'loai': loai, 'ma_nguon': ma_nguon(phien_ban), 'phien_ban_sha': hashlib.sha256(phien_ban_byte).hexdigest(),
-            'ma': {'tep': tep_ma.name, 'sha256': sha256_tep(tep_ma), 'co': tep_ma.stat().st_size},
-            'python': {'tep': tep_py.name, 'sha256': sha256_tep(tep_py), 'co': tep_py.stat().st_size, 'dau': dau}}
+    mo_ta = {'loai': loai, 'ma_nguon': ma_nguon(phien_ban), 'phien_ban_sha': hashlib.sha256(phien_ban_byte).hexdigest(),
+             'ma': {'tep': tep_ma.name, 'sha256': sha256_tep(tep_ma), 'co': tep_ma.stat().st_size},
+             'python': {'tep': tep_py.name, 'sha256': sha256_tep(tep_py), 'co': tep_py.stat().st_size, 'dau': dau}}
+    if ke:
+        mo_ta['rust'] = {'tep': tep_rust.name, 'sha256': sha256_tep(tep_rust), 'co': tep_rust.stat().st_size, 'dau': dau_rust}
+    return mo_ta
 
 
 def doc_goi(goc, loai):
-    """goi.json của một loại trong thư mục phát hành + hai đường dẫn tệp; chưa cấu hình / chưa phát / hỏng / thiếu tệp → None."""
+    """goi.json của một loại trong thư mục phát hành + đường dẫn các tệp (hai, ba khi có phần rust); chưa cấu hình / chưa phát / hỏng / thiếu tệp → None."""
     if not goc or not LOAI.fullmatch(loai):
         return None
     thu_muc = Path(goc) / loai
     try:
         tt = json.loads((thu_muc / TEN_GOI_JSON).read_text(encoding='utf-8'))
         tep = {}
-        for phan in ('ma', 'python'):
+        for phan in (*PHAN, *(['rust'] if 'rust' in tt else [])):
             ten = tt[phan]['tep']
             if not TEP.fullmatch(ten) or not tt[phan]['chu_ky'] or not (thu_muc / ten).is_file():
                 return None
