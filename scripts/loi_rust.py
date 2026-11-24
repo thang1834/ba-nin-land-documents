@@ -15,6 +15,7 @@ Bản Rust nhường bản Python khi: kiểu tham số không nhận (TypeError
 (UnicodeEncodeError), lỗi trong Rust (PanicException). ValueError là kết quả thật (cùng câu với bản Python) nên ném tiếp.
 """
 
+import hashlib
 import importlib.machinery
 import importlib.util
 import logging
@@ -172,7 +173,7 @@ def chon_sua(ten, goi=_goi_ra, tep=0, m=None, che_do=None):
                 try:
                     tam = st.enter_context(tempfile.TemporaryDirectory(prefix='banin_so_', ignore_cleanup_errors=True))
                     p = Path(a[tep])
-                    truoc = p.stat().st_mtime_ns if p.is_file() else None
+                    truoc = _dau_tep(p)
                     a2 = list(a)
                     if tep == 0:
                         a2[0] = Path(tam) / 'goc' / p.parent.name / p.name
@@ -197,7 +198,7 @@ def chon_sua(ten, goi=_goi_ra, tep=0, m=None, che_do=None):
                     _log.warning('lõi Rust lệch bản Python: %s, bản Rust ném %s', ten, type(e).__name__)
                     return kq
                 try:
-                    ghi = p.is_file() and p.stat().st_mtime_ns != truoc
+                    ghi = p.is_file() and _dau_tep(p) != truoc
                     lech = (rs != kq) + (ghi != ra.is_file())
                     if ghi and ra.is_file():
                         with open(p, 'rb') as x, open(ra, 'rb') as y:          # đối tượng file: openpyxl không xét đuôi (.xlsx.tmp)
@@ -211,6 +212,15 @@ def chon_sua(ten, goi=_goi_ra, tep=0, m=None, che_do=None):
             return kq
         return chay if che_do == '1' else so
     return boc
+
+
+def _dau_tep(p):
+    """Dấu của file để biết bản Python có ghi không: giờ sửa, cỡ và băm nội dung (giờ sửa một mình không đủ — hai lần ghi sát
+    nhau trong cùng nhịp đồng hồ Windows giữ nguyên giờ sửa); None nếu chưa có file."""
+    if not p.is_file():
+        return None
+    st = p.stat()
+    return st.st_mtime_ns, st.st_size, hashlib.sha256(p.read_bytes()).digest()
 
 
 def _so_xlsx():
