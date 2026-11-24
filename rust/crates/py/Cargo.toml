@@ -1,6 +1,6 @@
 [package]
 name = "banin_loi_py"
-description = "Cầu PyO3: module Python `banin_loi` gọi lõi nghiệp vụ Rust (crates/loi), ảnh (crates/anh), OCR (crates/ocr); bên Python chọn bản ở scripts/loi_rust.py"
+description = "Cầu PyO3: module Python `banin_loi` gọi lõi nghiệp vụ Rust (crates/loi), ảnh (crates/anh), OCR (crates/ocr), OCR bằng LLM (crates/llm_ocr); bên Python chọn bản ở scripts/loi_rust.py"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -22,6 +22,7 @@ bao_cao_5 = { path = "../bao_cao_5" }
 cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
 don = { path = "../don" }
+llm_ocr = { path = "../llm_ocr" }
 loi = { path = "../loi" }
 ocr = { path = "../ocr" }
 pyo3.workspace = true

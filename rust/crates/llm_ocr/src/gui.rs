@@ -1,0 +1,117 @@
+//! Tầng gửi HTTP: trait `Gui` (test thay bằng trả lời ghi sẵn) và `GuiHttp` (reqwest, HTTP thường — không TLS).
+//!
+//! Hết giờ như `requests(timeout=t)`: chờ kết nối t giây và mỗi lần đọc t giây (không phải tổng). Không qua proxy (9router ở
+//! 127.0.0.1). Mỗi lời gọi một runtime tokio một luồng và một client mới như `requests.post` không dùng Session — hàm chặn: gọi từ luồng
+//! thường (trong tokio thì qua `spawn_blocking`).
+
+use std::time::Duration;
+
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE};
+
+use crate::KhongChac;
+use crate::tra_loi::PhanHoi;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhuongThuc {
+    Get,
+    Post,
+}
+
+/// Một yêu cầu. `url` có thể mang khóa (Gemini `?key=`) và `bearer` là khóa: không ghi ra log (không có Debug).
+pub struct YeuCau {
+    pub phuong_thuc: PhuongThuc,
+    pub url: String,
+    /// Giá trị header Authorization (đã có "Bearer ")
+    pub bearer: Option<String>,
+    /// Thân JSON (Content-Type: application/json)
+    pub than: Option<serde_json::Value>,
+    /// Giây chờ (requests `timeout=`)
+    pub cho: f64,
+}
+
+/// Gửi không xong.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LoiGui {
+    /// Lỗi mạng — tên lớp lỗi requests tương ứng (ReadTimeout, ConnectTimeout, ConnectionError, ChunkedEncodingError)
+    Mang(&'static str),
+    /// Yêu cầu bản Rust không dựng được như requests (header lạ…) — chưa gửi gì
+    KhongChac(KhongChac),
+}
+
+pub trait Gui {
+    fn gui(&self, yc: &YeuCau) -> Result<PhanHoi, LoiGui>;
+}
+
+/// URL bản Rust gửi được (http://, đọc được) — kiểm mọi nhà cung cấp TRƯỚC lời gọi đầu: https:// hay URL lạ thì bản Python làm cả
+/// lượt, không để nửa chừng mới nhường.
+pub fn url_gui_duoc(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|u| u.scheme() == "http" && u.host_str().is_some())
+}
+
+/// reqwest, không TLS.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct GuiHttp;
+
+fn loi_gui(e: &reqwest::Error) -> LoiGui {
+    if e.is_builder() {
+        LoiGui::KhongChac(KhongChac("reqwest không dựng được yêu cầu"))
+    } else if e.is_timeout() {
+        LoiGui::Mang(if e.is_connect() { "ConnectTimeout" } else { "ReadTimeout" })
+    } else {
+        LoiGui::Mang("ConnectionError")
+    }
+}
+
+impl Gui for GuiHttp {
+    fn gui(&self, yc: &YeuCau) -> Result<PhanHoi, LoiGui> {
+        let cho = Duration::try_from_secs_f64(yc.cho).map_err(|_| LoiGui::KhongChac(KhongChac("thời gian chờ lạ")))?;
+        let than = match &yc.than {
+            Some(v) => Some(serde_json::to_vec(v).map_err(|_| LoiGui::KhongChac(KhongChac("thân JSON")))?),
+            None => None,
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| LoiGui::KhongChac(KhongChac("không dựng được runtime")))?;
+        rt.block_on(async {
+            let kh = reqwest::Client::builder()
+                .no_proxy()
+                .connect_timeout(cho)
+                .read_timeout(cho)
+                .build()
+                .map_err(|_| LoiGui::KhongChac(KhongChac("không dựng được client")))?;
+            let mut rb = match yc.phuong_thuc {
+                PhuongThuc::Get => kh.get(&yc.url),
+                PhuongThuc::Post => kh.post(&yc.url),
+            };
+            if let Some(b) = &yc.bearer {
+                rb = rb.header(AUTHORIZATION, b);
+            }
+            if let Some(t) = than {
+                rb = rb.header(CONTENT_TYPE, "application/json").body(t);
+            }
+            let r = rb.send().await.map_err(|e| loi_gui(&e))?;
+            let ma = r.status().as_u16();
+            // http.client đọc header theo latin-1
+            let loai: Vec<String> = r
+                .headers()
+                .get_all(CONTENT_TYPE)
+                .iter()
+                .map(|v| v.as_bytes().iter().map(|b| char::from(*b)).collect())
+                .collect();
+            // đọc thân hỏng: requests báo ConnectionError (hết giờ giữa chừng) hay ChunkedEncodingError (đứt)
+            let than = r.bytes().await.map_err(|e| {
+                LoiGui::Mang(if e.is_timeout() {
+                    "ConnectionError"
+                } else {
+                    "ChunkedEncodingError"
+                })
+            })?;
+            Ok(PhanHoi {
+                ma,
+                loai_noi_dung: if loai.is_empty() { None } else { Some(loai.join(", ")) },
+                than: than.to_vec(),
+            })
+        })
+    }
+}
