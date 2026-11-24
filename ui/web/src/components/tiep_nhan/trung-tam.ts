@@ -1,4 +1,4 @@
-// Trang Tiếp nhận khi Nơi làm = Máy chủ trung tâm (TiepNhanTrungTam.vue): kiểu dữ liệu của /api/v1/…/tiep-nhan (trung_tam/routers/
+// Trang Tiếp nhận trên máy chủ trung tâm (TiepNhanTrungTam.vue): kiểu dữ liệu của /api/v1/…/tiep-nhan (trung_tam/routers/
 // tiep_nhan.py — docs/may-chu-trung-tam.md mục 5m) và phần tính thuần (nhãn ngày, dấu hàng, câu khối Chuyển) để Vitest thử không cần
 // máy chủ. Dấu và câu theo đúng chữ trang Tiếp nhận trên máy (tiep_nhan.dau_hieu, kiem_lo) để người kiểm không phải học lại.
 import type { TrangAnh } from '../chung/ImageViewer.vue'

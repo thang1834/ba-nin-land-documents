@@ -1,5 +1,4 @@
 // Kiểu của GET /api/ban-do/tong-quan — dùng chung cho trang Bản đồ (xem, quy chủ) và mục Bộ bản đồ của trang Quản trị (bộ, .dgn, đọc).
-// Chỉ có kiểu: file này không được mang mã gọi /api/quan-tri-ban-do/… (bản đóng gói không có trang Quản trị — dong_goi.DAU_QUAN_TRI_WEB).
 
 export interface BoTq { ma: string; ten: string; mau: string; so_to: number; xa_cu?: string }
 

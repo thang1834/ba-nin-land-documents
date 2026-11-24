@@ -6,7 +6,7 @@ export interface DongFile {
   ten: string; trang_thai: string; to: string; so_to: number; thua: number | null; doc_luc: string; dung_luong: string; sua_luc: string; loi: string
 }
 
-/** Bảng file .dgn của một bộ (GET …/bo/file — máy chủ giao diện trên máy và máy chủ trung tâm cùng khuôn). */
+/** Bảng file .dgn của một bộ (GET …/bo/file — máy chủ trung tâm). */
 export interface BangFile {
   ma: string; ten: string; file: DongFile[]; can_doc: string[]; khong_ro: { to: string; nguon: string }[]; thu_muc: string
 }

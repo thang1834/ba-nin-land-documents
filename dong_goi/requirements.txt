@@ -1,3 +1,0 @@
-# Chỉ cho máy dựng gói (dong_goi/dong_goi.py), không vào gói: pip install -r dong_goi/requirements.txt
-# Nuitka 4.3.1 đã kiểm với Python 3.13.14 + MSVC 14.51 (VS 2026 Build Tools, chạy trong môi trường vcvars64), 28/10/2026
-nuitka==4.3.1

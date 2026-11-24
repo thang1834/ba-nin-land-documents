@@ -14,20 +14,18 @@
 import { computed, ref } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
-import { api, LoiApi } from '../../api/client'
-import { laWeb } from '../../api/la-web'
+import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
+import { trangThai } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuTinh, chuXa } from '../chung/cap-don-vi'
 import { tenXa, viecKhai, type DiaBan } from './quan-tri'
 
-defineProps<{ ds: DiaBan[]; loi: string; daNap: boolean; dangChay: boolean }>()
-// bản web (18/11/2026): Cất = cất mềm trên máy chủ trung tâm (POST /api/v1/quan-tri-dia-ban/cat) — địa bàn rời mọi danh sách, dữ liệu giữ
-// nguyên; đưa lại bằng Thêm xã / phường cùng tên (nút Đưa lại)
-const coWeb = laWeb()
+defineProps<{ ds: DiaBan[]; loi: string; daNap: boolean }>()
+// 18/11/2026: Cất = cất mềm trên máy chủ trung tâm (POST /api/v1/quan-tri-dia-ban/cat) — địa bàn rời mọi danh sách, dữ liệu giữ nguyên;
+// đưa lại bằng Thêm xã / phường cùng tên (nút Đưa lại)
 const emit = defineEmits<{ doi: []; them: [] }>()
 const nc = computed(() => trangThai.nguCanh)
 
@@ -66,7 +64,8 @@ const luuSua = useHanhDong(async () => {
   if (!h) return
   loiSua.value = ''
   try {
-    await apNguCanh(await qt.put<NguCanh>('/xa', { dia_ban: h.d.ma, ten: h.ten, ma_xa: maSua.value, cap_xa: h.cap, xa_cu: h.xa_cu }), false)
+    await qt.put('/xa', { dia_ban: h.d.ma, ten: h.ten, ma_xa: maSua.value, cap_xa: h.cap, xa_cu: h.xa_cu })
+    await apNguCanh(false)
   } catch (e) {
     if (e instanceof LoiApi && e.status === 422) { loiSua.value = e.loi; return }
     throw e
@@ -82,16 +81,9 @@ const moCat = computed({ get: () => !!canCat.value, set: m => { if (!m) canCat.v
 const cat = useHanhDong(async () => {
   const d = canCat.value
   if (!d) return
-  if (coWeb) {                                          // máy chủ trung tâm: cất mềm, đọc lại danh sách địa bàn (đang làm thì sang địa bàn khác)
-    await qt.post('/cat', { dia_ban: d.ma })
-    canCat.value = null
-    await apNguCanh(undefined)
-  } else {
-    const r = await api.post<NguCanh & { cat_vao: string }>('/api/quan-tri-dia-ban/cat', { dia_ban: d.ma })
-    canCat.value = null
-    datNguCanh(r)
-  }
-  trangThai.canhBaoDoi = ''
+  await qt.post('/cat', { dia_ban: d.ma })               // cất mềm, đọc lại danh sách địa bàn (đang làm thì sang địa bàn khác)
+  canCat.value = null
+  await apNguCanh()
   thongBao(`Đã cất địa bàn ${d.ten_xa} (không xóa gì).`, 'success', 10)
   emit('doi')
 })
@@ -102,11 +94,11 @@ const cat = useHanhDong(async () => {
     <section class="gtdd-qt-the">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="min-w-0 flex-1 font-semibold">Các địa bàn</h2>
-        <UButton label="Thêm xã / phường" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangChay" @click="emit('them')" />
+        <UButton label="Thêm xã / phường" :icon="bieuTuong('add')" color="primary" size="sm" @click="emit('them')" />
       </div>
       <UAlert v-if="loi" color="warning" variant="subtle" :description="loi" />
       <BangDuLieu v-if="ds.length" :cot="COT" :dong="ds" khoa-dong="ma" :nhan-dong="d => d.ten_xa" :ghim="dangLam"
-                  :lop-dong="d => (dangLam(d) ? 'gtdd-qt-dang-lam' : '')" @bam="d => { if (!dangChay && d.tren_may) moHopSua(d) }">
+                  :lop-dong="d => (dangLam(d) ? 'gtdd-qt-dang-lam' : '')" @bam="d => { if (d.tren_may) moHopSua(d) }">
         <template #o-xa="{ dong }">
           <div>
             <span class="mr-1.5 text-xs text-[var(--gtdd-chu-phu)]">{{ chuXa(dong.cap_xa) }}</span>
@@ -132,9 +124,9 @@ const cat = useHanhDong(async () => {
         <template #o-thao_tac="{ dong }">
           <div class="flex items-center justify-end gap-1 whitespace-nowrap">
             <UBadge v-if="dong.ma === nc?.dia_ban" label="Đang làm" color="neutral" variant="subtle" />
-            <UButton v-if="dong.tren_may" label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
+            <UButton v-if="dong.tren_may" label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs"
                      :aria-label="`Sửa ${dong.ten_xa}`" @click="moHopSua(dong)" />
-            <UButton v-if="dong.tren_may" label="Cất" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
+            <UButton v-if="dong.tren_may" label="Cất" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs"
                      :aria-label="`Cất địa bàn ${dong.ten_xa}`" @click="canCat = dong" />
           </div>
         </template>
@@ -160,7 +152,7 @@ const cat = useHanhDong(async () => {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Lưu" color="primary" class="flex-1 justify-center" :disabled="dangChay || !daDoiSua || !sua?.ten.trim() || !!loiMa"
+          <UButton label="Lưu" color="primary" class="flex-1 justify-center" :disabled="!daDoiSua || !sua?.ten.trim() || !!loiMa"
                    :loading="luuSua.dang.value" @click="luuSua.chay()" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="sua = null" />
         </div>
@@ -170,15 +162,14 @@ const cat = useHanhDong(async () => {
     <UModal v-model:open="moCat" title="Cất địa bàn" :ui="{ content: 'max-w-md' }">
       <template #body>
         <p v-if="canCat" class="text-sm">
-          <template v-if="coWeb">Cất địa bàn <strong>{{ canCat.ten_xa }}</strong>: địa bàn không còn trong danh sách của mọi người, dữ liệu trên
-            máy chủ giữ nguyên (không xóa). Đưa lại: Thêm xã / phường cùng tên.</template>
-          <template v-else>Cất địa bàn <strong>{{ canCat.ten_xa }}</strong>: địa bàn không còn trong danh sách, dữ liệu được cất sang thư mục cũ (không xóa).</template>
+          Cất địa bàn <strong>{{ canCat.ten_xa }}</strong>: địa bàn không còn trong danh sách của mọi người, dữ liệu trên
+          máy chủ giữ nguyên (không xóa). Đưa lại: Thêm xã / phường cùng tên.
           <template v-if="canCat.ma === nc?.dia_ban"> Đây là địa bàn đang làm: sau khi cất sẽ chuyển sang địa bàn khác.</template>
         </p>
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Cất địa bàn" color="primary" class="flex-1 justify-center" :disabled="dangChay" :loading="cat.dang.value" @click="cat.chay()" />
+          <UButton label="Cất địa bàn" color="primary" class="flex-1 justify-center" :loading="cat.dang.value" @click="cat.chay()" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="canCat = null" />
         </div>
       </template>

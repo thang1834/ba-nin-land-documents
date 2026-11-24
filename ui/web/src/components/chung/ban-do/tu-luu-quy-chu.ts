@@ -1,11 +1,11 @@
-// Tự lưu tab Quy chủ của thẻ thửa (TheThua.vue): nạp giá trị lúc mở thẻ (GET /api/ban-do/thua), lưu ô đổi (PUT /api/ban-do/quy-chu) —
-// hoặc hai tuyến cùng dạng của máy chủ trung tâm (…/ban-do/thua, …/ban-do/quy-chu — trang Bản đồ truyền `dich` của nguồn đang xem).
+// Tự lưu tab Quy chủ của thẻ thửa (TheThua.vue): nạp giá trị lúc mở thẻ (…/ban-do/thua), lưu ô đổi (…/ban-do/quy-chu) trên máy chủ
+// trung tâm — trang Bản đồ truyền `dich` của nguồn đang xem (components/ban_do/nguon.ts).
 // Hai chốt chống ghi nhầm (soát PR #143):
 // - Mọi phản hồi đến SAU khi người dùng đã sang thửa khác bị bỏ (chỉ còn báo bản đồ tô lại thửa cũ): không thì thẻ đề "thửa 5" mà giữ
 //   mã 81_2 của lần lưu trước, gõ tên cho thửa 5 sẽ ghi vào 81_2.
 // - Ô sửa trong lúc một lần lưu đang chờ không bị bỏ: lưu xong chỉ nạp lại ô đã gửi (ô người dùng gõ tiếp giữ nguyên) rồi lưu lần nữa.
 import { ref } from 'vue'
-import { api, LoiApi } from '../../../api/client'
+import { LoiApi } from '../../../api/client'
 import { thongBao } from '../../../api/thong-bao'
 import type { ThuocTinh } from './ban-do-leaflet'
 
@@ -23,20 +23,16 @@ export interface The {
 export interface KetQuaLuu {
   da_luu: string[]; cau: string; the: The; thua: ThuocTinh | null; xung_dot: { cot: string; ly_do: string; hien_tai?: string }[]
 }
-/** Hai lời gọi của tab Quy chủ — máy này (mặc định) hoặc máy chủ trung tâm (components/ban_do/nguon.ts). */
+/** Hai lời gọi của tab Quy chủ trên máy chủ trung tâm (components/ban_do/nguon.ts). */
 export interface DichQuyChu {
   the(tham: Record<string, string>): Promise<The>
   luu(than: Record<string, unknown>): Promise<KetQuaLuu>
-}
-const DICH_MAY: DichQuyChu = {
-  the: tham => api.get<The>('/api/ban-do/thua', tham),
-  luu: than => api.put<KetQuaLuu>('/api/ban-do/quy-chu', than),
 }
 
 const O_KHOA = ['chu', 'ghi_chu'] as const
 
 /** khoa(): định danh thửa đang mở trên thẻ ('' = không có); daLuu(mã, thuộc tính): vá thửa trên bản đồ; dich(): nơi đọc / lưu. */
-export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocTinh) => void, dich: () => DichQuyChu = () => DICH_MAY) {
+export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocTinh) => void, dich: () => DichQuyChu) {
   const the = ref<The | null>(null)
   const loiThe = ref('')
   const o = ref<O>({ chu: '', ghi_chu: '' })

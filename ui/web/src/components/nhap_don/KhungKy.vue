@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Ký trên màn hình (16/11/2026 — bỏ máy chủ 8510): người dân ký bằng chuột, bút cảm ứng hoặc ngón tay (màn hình cảm ứng) vào khung
 // trong hộp UModal; Dùng chữ ký → PNG nền trong suốt phát qua 'xong' để trang Nhập đơn nạp vào phiên đơn như chữ ký từ file
-// (/api/nhap-don/dien-thoai/anh loai chu_ky — máy chủ giao diện cắt sát nét). Phần thuần: ky.ts.
+// (…/nhap-don/anh loai chu_ky — máy chủ trung tâm cắt sát nét). Phần thuần: ky.ts.
 import { computed, nextTick, ref, watch } from 'vue'
 import { coNet, diemTrongKhung, KHUNG_CAO, KHUNG_RONG, type Net, veLai } from './ky'
 

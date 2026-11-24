@@ -3,9 +3,8 @@
 // phân loại khác tên trên đơn thì "lập bảng so sánh"): mọi thửa của đơn đã lưu có ô Thông tin chủ (đã có tên) khác họ tên trên đơn sau
 // chuẩn hóa (hoa / thường, chỗ đặt dấu thanh, "Ông / Bà" không tính). Mỗi dòng: Dùng tên trên đơn (ghi qua nhật ký quy chủ — như quy chủ
 // trên Bản đồ) hoặc Giữ nguyên (không hiện lại tới khi một trong hai tên đổi); chọn nhiều dòng để áp một lần; Tải CSV.
-// Máy chủ: GET /api/nhap-don/doi-chieu-chu, POST …/dung-ten-don, …/giu-nguyen (ui/api/routers/nhap_don_doi_chieu.py).
-// 17/11/2026 — cả khi Nơi làm = Máy chủ trung tâm / bản web (prop diaBan: cột đơn trên máy chủ, DonTrungTam.vue): cùng màn hình, nguồn
-// đổi theo bản (doi-chieu-nguon.ts — trung_tam/routers/doi_chieu_chu.py, ghi vào quy chủ trên máy chủ như thẻ thửa trang Bản đồ).
+// Máy chủ trung tâm (17/11/2026 — prop diaBan: cột đơn trên máy chủ, DonTrungTam.vue): doi-chieu-nguon.ts → trung_tam/routers/
+// doi_chieu_chu.py (GET …/doi-chieu-chu, POST …/dung-ten-don, …/giu-nguyen), ghi vào quy chủ trên máy chủ như thẻ thửa trang Bản đồ.
 // Họ tên là dữ liệu: chỉ hiện bằng {{ }}.
 import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'

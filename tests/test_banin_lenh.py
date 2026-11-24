@@ -85,21 +85,6 @@ def test_bang_lenh_khop_nhi_phan():
     assert subprocess.run([nhi_phan(), 'la'], capture_output=True).returncode == 2
 
 
-@can_nhi_phan
-def test_runner_chay_lenh_rust(monkeypatch, tmp_path):
-    """JobRunner chạy nhị phân khi bật: nhật ký từng dòng UTF-8 và mã thoát như script."""
-    sys.path.insert(0, str(GOC / 'ui'))
-    from core.runner import JobRunner
-    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-0')
-    monkeypatch.setenv(lenh_rust.BIEN_TEP, nhi_phan())
-    r = JobRunner(log_dir=tmp_path / 'log')
-    r.start('Bước 0', '0_kiem_tra.py', ['--luong', 'excel', '--dia-ban', 't/p'], {config.DATA_ROOT_ENV: str(tmp_path)})
-    assert r.wait(60) == 1
-    log = r.tail().splitlines()
-    assert log[1] == 'BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY — LUỒNG EXCEL ĐẤT ĐAI (Bước 1 → 2)' and log[4].startswith('[1] Công cụ (banin ')
-    assert log[-2].startswith('   - --moi: bắt buộc') and log[-1] == '--- kết thúc, mã thoát 1 ---'
-
-
 # ---------------------------------------------------------------- cây giả
 def cay(root):
     data = root / 'data'

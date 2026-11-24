@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Trang Đổi tên theo mã GCN, Nơi làm = Máy chủ trung tâm: thư mục PDF quét nằm ở MÁY THỢ (khai lúc bật máy thợ), app ở máy khác chọn máy
+// Trang Đổi tên theo mã GCN (máy chủ trung tâm): thư mục PDF quét nằm ở MÁY THỢ (khai lúc bật máy thợ), app ở máy khác chọn máy
 // thợ + thư mục, xếp việc Đọc mã; đọc xong thì bảng kế hoạch (mã máy đọc, ảnh cắt dòng mã) hiện ở đây — sửa mã / tick dòng rồi xếp việc
 // Đổi tên (máy thợ lập lại kế hoạch với các ô đã sửa rồi đổi). Ô đã sửa (`sua`, components/doi_ten/sua.ts) bỏ mỗi khi kế hoạch đổi.
 // 17/11/2026 — cho bằng trang trên máy (pages/doi_ten_gcn.vue): bảng do MÁY CHỦ tính lại theo ô sửa bằng lõi scripts/doi_ten_gcn.py
@@ -350,7 +350,7 @@ async function sauViec(gon: ViecTho) {
 function canhBaoRoi(e: BeforeUnloadEvent) {
   if (daChamDong.value) e.preventDefault()
 }
-// đổi địa bàn ở ô Địa bàn làm việc: KhungNoiLam dựng lại trang này cho địa bàn mới — còn dòng đã sửa thì ô chọn địa bàn hỏi trước
+// đổi địa bàn ở ô Địa bàn làm việc: KhungDiaBanTt dựng lại trang này cho địa bàn mới — còn dòng đã sửa thì ô chọn địa bàn hỏi trước
 useHoiRoiTrang(() => cauConSua(sua), { doiDiaBan: () => cauConSuaDoiDiaBan(sua) })
 onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))

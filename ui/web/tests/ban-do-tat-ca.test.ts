@@ -6,12 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import ui from '@nuxt/ui/vue-plugin'
-import { api } from '../src/api/client'
 import { trangThai, type KhoiDong, type NguCanh } from '../src/api/trang-thai'
 import { taoBanDo, type DuLieuTo, type ToTatCa } from '../src/components/chung/ban-do/ban-do-leaflet'
 import BanDoTrang from '../src/pages/ban_do.vue'
-
-vi.mock('../src/api/viec', () => ({ useViec: () => ({ tt: null }) }))
+import { boMayChuGia, datMayChuGia, type HamGia } from './may-chu-gia'
 
 // ---- tờ giả: mỗi tờ một thửa vuông 40 px, tâm cách tâm khung (400, 300) dx px theo chiều ngang, ở mức phóng 17 của bản đồ
 const LAT = 21.27, LON = 106.1
@@ -177,8 +175,7 @@ describe('lớp tất cả tờ (ban-do-leaflet)', () => {
 })
 
 // ---- trang: máy chủ giả, MapView / TheThua / TheCanQuyChu thay bằng bản giả (bản đồ thật đã thử ở trên)
-const NC: NguCanh = { dia_ban: 't/p', ten_tinh: 'T', ten_xa: 'P', tdp: '', co_o_thon: false, co_o_dia_ban: true, tieu_de_tab: 'GTDD',
-  dang_chay: false }
+const NC: NguCanh = { dia_ban: 't/p', ten_tinh: 'T', ten_xa: 'P', tdp: '', co_o_thon: false, co_o_dia_ban: true, tieu_de_tab: 'GTDD' }
 function tongQuan(n: number) {
   const ds = Array.from({ length: n }, (_, i) => String(i + 1))
   return {
@@ -202,8 +199,9 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
   })
   let goi: { url: string; tham: Record<string, unknown> }[] = []
   let soTo = 3
+  let hamGet: HamGia = () => ({})
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks()
     xemTatCa.mockClear()
     sessionStorage.clear()
@@ -211,7 +209,7 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
     soTo = 3
     trangThai.nguCanh = NC
     trangThai.khoiDong = { trang: [] } as unknown as KhoiDong
-    vi.spyOn(api, 'get').mockImplementation(((url: string, tham: Record<string, unknown> = {}) => {
+    hamGet = (url, tham) => {
       goi.push({ url, tham })
       if (url.endsWith('/tong-quan')) return Promise.resolve(tongQuan(soTo))
       if (url.endsWith('/nhieu-to')) {                // tờ 3: JSON hỏng — thửa rỗng kèm câu lỗi
@@ -224,9 +222,10 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
         return Promise.resolve({ ...toGia(so, Number(so) * 100), phu: { type: 'FeatureCollection', features: [] }, mau_trang_thai: {}, loi: [] })
       }
       return Promise.resolve({})
-    }) as typeof api.get)
+    }
+    await datMayChuGia((url, tham) => hamGet(url, tham))
   })
-  afterEach(() => { trangThai.nguCanh = null; trangThai.khoiDong = null })
+  afterEach(() => { trangThai.nguCanh = null; trangThai.khoiDong = null; boMayChuGia() })
 
   const dung = async () => {
     const w = mount(BanDoTrang, { global: { plugins: [ui], stubs: { MapView: MapViewGia, TheThua: true, TheCanQuyChu: true, RouterLink: true } },
@@ -269,11 +268,11 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
 
   it('nhiều tờ: chia lô 20, tờ gần tờ đang mở xin trước; lô lỗi đếm cả lô vào tờ không đọc được', async () => {
     soTo = 45
-    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '30', cach: 'hai_cap', pham_vi: CA_XA, pham_vi_tdp: '' }))
-    const goc = (api.get as unknown as { getMockImplementation(): typeof api.get }).getMockImplementation()
-    vi.spyOn(api, 'get').mockImplementation(((url: string, tham: Record<string, unknown> = {}) => (
+    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 'trung_tam:1', to: '30', cach: 'hai_cap', pham_vi: CA_XA, pham_vi_tdp: '' }))
+    const goc = hamGet
+    hamGet = (url, tham) => (
       url.endsWith('/nhieu-to') && String(tham.so_to).split(',').includes('45') ? (goi.push({ url, tham }), Promise.reject(new Error('mất kết nối')))
-        : goc(url, tham as never))) as typeof api.get)
+        : goc(url, tham))
     const w = await dung()
     const lo = nhieuTo().map(g => String(g.tham.so_to).split(','))
     expect(lo.map(x => x.length)).toEqual([20, 20, 5])
@@ -287,7 +286,7 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
   })
 
   it('mở lại trang trong phiên: Phạm vi đã chọn nạp lại, không phóng vừa cả xã (giữ khung nhìn đã nhớ)', async () => {
-    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '2', cach: 'hai_cap', pham_vi: CA_XA, pham_vi_tdp: '' }))
+    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 'trung_tam:1', to: '2', cach: 'hai_cap', pham_vi: CA_XA, pham_vi_tdp: '' }))
     const w = await dung()
     expect(oPv(w).props('modelValue')).toBe(CA_XA)
     expect(nhieuTo().map(g => g.tham.so_to)).toEqual(['2,1,3'])
@@ -299,9 +298,9 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
   it('Phạm vi theo thôn: chỉ nạp tờ của thôn; đổi phạm vi thì nạp lại + phóng vừa; theo bộ đổi qua nguồn tờ 2 cấp', async () => {
     const tq = tongQuan(3)
     const thon = [{ ten: 'Thôn A', to: ['1', '3'] }, { ten: 'Thôn B', to: ['2'] }]
-    const goc = (api.get as unknown as { getMockImplementation(): typeof api.get }).getMockImplementation()
-    vi.spyOn(api, 'get').mockImplementation(((url: string, tham: Record<string, unknown> = {}) => (url.endsWith('/tong-quan')
-      ? (goi.push({ url, tham }), Promise.resolve({ ...tq, to_thon: thon })) : goc(url, tham as never))) as typeof api.get)
+    const goc = hamGet
+    hamGet = (url, tham) => (url.endsWith('/tong-quan')
+      ? (goi.push({ url, tham }), Promise.resolve({ ...tq, to_thon: thon })) : goc(url, tham))
     trangThai.nguCanh = { ...NC, tdp: 'thôn b' }
     const w = await dung()
     expect(nhieuTo()).toEqual([])                                    // mặc định Không
@@ -319,7 +318,7 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
     await chonPv(w, CA_XA)
     expect(nhieuTo().map(g => String(g.tham.so_to).split(',').sort())).toEqual([['1', '2', '3']])
     w.unmount()
-    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '1', cach: 'bo', pham_vi: 'Thôn B', pham_vi_tdp: 'thôn b' }))
+    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 'trung_tam:1', to: '1', cach: 'bo', pham_vi: 'Thôn B', pham_vi_tdp: 'thôn b' }))
     goi = []
     const w2 = await dung()                                          // theo bộ: tờ 2 cấp của thôn → tờ bộ chính
     expect(nhieuTo().map(g => g.tham)).toEqual([{ so_to: '2' }])
