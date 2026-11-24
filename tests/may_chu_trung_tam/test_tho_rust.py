@@ -520,6 +520,9 @@ def test_rust_dang_ky_cai_go_tu_chay_ten_thu(nhi_phan, phien, may_khach, vao, ma
         q = subprocess.run(['schtasks', '/Query', '/TN', ten, '/XML'], capture_output=True, text=True, errors='replace')
         assert q.returncode == 0 and 'banin-tho-nen.exe' in q.stdout and '<ExecutionTimeLimit>PT0S' in q.stdout, q.stdout
         assert f'giu-chay --may-chu {may_chu_that} --workers 4 --nghi 7.0 --loai ocr doc_ban_do doi_ten_doc doi_ten_doi' in q.stdout
+        # tác vụ thử không được chạy ngay: vỏ chạy thật ghi nhật ký / dọn bộ đệm ở %LOCALAPPDATA%\BaNin\tho thật của máy thợ đang chạy
+        q = subprocess.run(['schtasks', '/Query', '/TN', ten, '/FO', 'CSV', '/NH'], capture_output=True, text=True, errors='replace')
+        assert q.returncode == 0 and 'Running' not in q.stdout, q.stdout
         r = chay('go-tu-chay', '--may-chu', may_chu_that)
         assert r.returncode == 0, r.stderr
         assert subprocess.run(['schtasks', '/Query', '/TN', ten], capture_output=True).returncode != 0

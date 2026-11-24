@@ -715,9 +715,18 @@ pub fn cac_goc_doi_ten(duong_dan: &[String]) -> Vec<(String, PathBuf)> {
     ra
 }
 
-/// `p == goc or goc in p.parents` (Windows không phân biệt hoa thường).
+/// `p == goc or goc in p.parents` (Windows không phân biệt hoa thường). So theo từng phần của đường dẫn (Path::components) chứ không
+/// theo chuỗi tách "\": gốc là gốc ổ đĩa / thư mục chia sẻ ("D:\", có dấu "\" cuối) vẫn chứa thư mục con như bản Python.
 fn nam_trong(p: &Path, goc: &Path) -> bool {
-    let (a, b) = (tep::khoa_sap(p), tep::khoa_sap(goc));
+    let phan = |x: &Path| -> Vec<String> {
+        x.components()
+            .map(|c| {
+                let s = c.as_os_str().to_string_lossy();
+                if cfg!(windows) { s.to_lowercase() } else { s.into_owned() }
+            })
+            .collect()
+    };
+    let (a, b) = (phan(p), phan(goc));
     a.len() >= b.len() && a.get(..b.len()) == Some(b.as_slice())
 }
 
@@ -1007,6 +1016,12 @@ mod tests {
             ["Ho so", "Ho so (2)", "Ho so (3)"]
         );
         assert!(nam_trong(&a.join("x"), &a) && nam_trong(&a, &a) && !nam_trong(&b, &a));
+        // gốc ổ đĩa / thư mục chia sẻ có "\" cuối (fs::canonicalize trả vậy): thư mục con vẫn nằm trong
+        if cfg!(windows) {
+            assert!(nam_trong(Path::new(r"D:\Lo 1"), Path::new(r"D:\")) && nam_trong(Path::new(r"d:\"), Path::new(r"D:\")));
+            assert!(nam_trong(Path::new(r"\\NAS\scan\Lo 1"), Path::new(r"\\NAS\scan\")));
+            assert!(!nam_trong(Path::new(r"D:\Ho so 2\x"), Path::new(r"D:\Ho so")) && !nam_trong(Path::new(r"E:\x"), Path::new(r"D:\")));
+        }
     }
 
     #[test]

@@ -315,12 +315,20 @@ pub mod gia {
 
     /// → (địa chỉ http://…, các yêu cầu đã nhận: (dòng đầu, thân)).
     pub fn bat(tra: Vec<(u16, &'static str)>) -> (String, Da) {
+        let (dia_chi, da, _) = bat_khoa(tra);
+        (dia_chi, da)
+    }
+
+    /// Như [`bat`], thêm Idempotency-Key của từng yêu cầu ("" khi không có).
+    pub fn bat_khoa(tra: Vec<(u16, &'static str)>) -> (String, Da, Arc<Mutex<Vec<String>>>) {
+        let khoa: Arc<Mutex<Vec<String>>> = Arc::default();
         let Ok(l) = TcpListener::bind("127.0.0.1:0") else {
-            return (String::new(), Da::default());
+            return (String::new(), Da::default(), khoa);
         };
         let dia_chi = l.local_addr().map(|a| format!("http://{a}")).unwrap_or_default();
         let da: Da = Da::default();
         let da2 = Arc::clone(&da);
+        let khoa2 = Arc::clone(&khoa);
         std::thread::spawn(move || {
             for (ma, than) in tra {
                 let Ok((s, _)) = l.accept() else { return };
@@ -331,6 +339,7 @@ pub mod gia {
                 let mut dau = String::new();
                 let _ = r.read_line(&mut dau);
                 let mut dai = 0usize;
+                let mut khoa_lap = String::new();
                 loop {
                     let mut h = String::new();
                     if r.read_line(&mut h).is_err() || h.trim().is_empty() {
@@ -339,6 +348,12 @@ pub mod gia {
                     if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
                         dai = v.trim().parse().unwrap_or(0);
                     }
+                    if h.to_ascii_lowercase().starts_with("idempotency-key:") {
+                        khoa_lap = h.split_once(':').map(|x| x.1.trim().to_string()).unwrap_or_default();
+                    }
+                }
+                if let Ok(mut g) = khoa2.lock() {
+                    g.push(khoa_lap);
                 }
                 let mut b = vec![0u8; dai];
                 let _ = r.read_exact(&mut b);
@@ -353,7 +368,7 @@ pub mod gia {
                 );
             }
         });
-        (dia_chi, da)
+        (dia_chi, da, khoa)
     }
 }
 
@@ -363,6 +378,28 @@ mod tests {
 
     fn yc(da: &gia::Da) -> Vec<(String, String)> {
         da.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    /// 504 cũng thử lại; mọi lần thử của một lệnh ghi cùng một Idempotency-Key (máy chủ trả lại phản hồi cũ), lệnh sau khóa mới.
+    #[test]
+    fn thu_lai_504_giu_dung_khoa_lap() {
+        let (url, da, khoa) = gia::bat_khoa(vec![(504, ""), (504, ""), (200, "{}"), (200, "{}")]);
+        let Ok(mc) = MayChu::moi(&url, "k").map(MayChu::khong_nghi) else {
+            return;
+        };
+        let v = Viec {
+            j: J::Rong,
+            id: "9".into(),
+            lan_nhan: J::Nguyen(1),
+            loai: "ocr".into(),
+        };
+        assert!(mc.xong(&v, J::Rong).is_ok());
+        assert!(mc.gia_han(&v, 1, "x").is_ok());
+        assert_eq!(yc(&da).len(), 4);
+        let k = khoa.lock().map(|g| g.clone()).unwrap_or_default();
+        assert_eq!(k.len(), 4);
+        assert!(k.first().is_some_and(|x| x.len() == 36) && k.get(..3).is_some_and(|x| x.iter().all(|y| Some(y) == k.first())));
+        assert_eq!(k.get(3).map(String::as_str), Some(""), "gia hạn không gửi Idempotency-Key");
     }
 
     #[test]

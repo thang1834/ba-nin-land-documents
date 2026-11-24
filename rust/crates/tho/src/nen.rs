@@ -180,8 +180,11 @@ pub fn cai_tu_chay(argv_chay: &[String], goc_du_an: &Path) -> Result<i32, String
     if !o.status.success() {
         return Err(format!("✗ Không đăng ký được tác vụ Task Scheduler: {}", cau_ra(&o)));
     }
-    let _ = schtasks(&["/End".into(), "/TN".into(), ten.clone().into()]);
-    let _ = schtasks(&["/Run".into(), "/TN".into(), ten.clone().into()]);
+    // tác vụ thử (BANIN_THO_TAC_VU) không chạy ngay: vỏ chạy thật sẽ ghi nhật ký / bộ đệm ở thư mục máy thật của máy thợ đang chạy
+    if ten == TEN_TAC_VU {
+        let _ = schtasks(&["/End".into(), "/TN".into(), ten.clone().into()]);
+        let _ = schtasks(&["/Run".into(), "/TN".into(), ten.clone().into()]);
+    }
     println!(
         "✓ Đã đăng ký tác vụ \"{}\" (chạy khi đăng nhập Windows) và chạy ngay. Nhật ký: {}",
         ten.trim_matches('\\'),
