@@ -14,9 +14,10 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 | `crates/so_sach` | Sổ sách xlsx: bảng rà soát (đọc, tạo, sửa ô, thêm dòng tay, xóa dòng, nối dòng Bước 4), sổ bàn giao (ghi), nhật ký quy chủ và áp vào PHAN_LOAI_DAT.xlsx, chia bảng rà soát thành ZIP (mục *Sổ sách xlsx*) | `scripts/ocr/review.py`, `scripts/ban_giao.py`, `scripts/quy_chu.py`, `ui/core/chia_gop_ra_soat.py` |
 | `crates/docx` | Sửa thẳng file Word: gói zip, cây XML, đoạn / run / bảng / ảnh / section, cùng kết quả với các hàm python-docx mà dự án dùng (mục *File Word*) | python-docx |
 | `crates/don` | Đơn ĐKĐĐ, Thông báo kết quả, gộp, HTML xem trước, sổ số thông báo | `scripts/don_word.py`, `scripts/thong_bao_kq.py`, `ui/core/don_dang_ky.py` |
-| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/bao_cao_5`, `crates/so_sach`, `crates/don`, `crates/anh`, `crates/ocr` | `scripts/loi_rust.py`, `scripts/loi_rust_tep.py`, `scripts/anh_rust.py`, `scripts/ocr_rust.py` chọn bản |
+| `crates/py` | Module Python `banin_loi` (PyO3, ABI ổn định từ Python 3.12) gọi `crates/loi`, `crates/bao_cao_5`, `crates/so_sach`, `crates/don`, `crates/anh`, `crates/ocr`, `crates/llm_ocr` | `scripts/loi_rust.py`, `scripts/loi_rust_tep.py`, `scripts/anh_rust.py`, `scripts/ocr_rust.py`, `scripts/llm_rust.py` chọn bản |
 | `crates/anh` | Ảnh của Tiếp nhận / Nhập đơn, Rust thuần: dò 4 góc GCN / thẻ, nắn, chiều thẻ, làm rõ thẻ, QR CCCD, thumbnail, xoay EXIF (mục *Ảnh và OCR*) | `scripts/may_chu/cat_giay.py`, `cccd.py`, `nan.py` |
 | `crates/ocr` | RapidOCR (PP-OCRv6) qua onnxruntime nạp động — CPU, CUDA, DirectML; lệnh `banin-ocr`. Không thuộc `default-members` (cần glibc) | `scripts/ocr/toa_do.py` (`khung_dong`) |
+| `crates/llm_ocr` | OCR bằng LLM: dựng yêu cầu (OpenAI / Gemini), gửi ảnh, đọc trả lời JSON / SSE, phân loại lỗi, thử lại, chuyển nhà cung cấp; HTTP thường bằng `reqwest` không TLS (mục *OCR bằng LLM*) | `scripts/ocr/llm_ocr.py` |
 | `crates/cau_hinh` | Cây dữ liệu và cấu hình địa bàn (`CauHinh` là tham số, không có biến toàn cục): đường dẫn, địa bàn đang chọn, `dia_ban.json` / `thon.json` / `bo_ban_do.json`, phiên, JSON kiểu Python trùng byte, đã làm, sổ bàn giao (đọc), tình trạng, tên file hồ sơ quét (mục *Cấu hình và lệnh*) | `scripts/config.py`, `da_lam.py`, `ban_giao.py`, `tinh_trang.py`, phần tên file của `ocr/ingest.py`, `excel_io.load_values` |
 | `crates/banin` | Lệnh `banin buoc-0`, `buoc-1`, `buoc-2`, `buoc-5`, `bao-cao-ngay`, `tinh-trang`: cùng tham số, nhật ký, mã thoát, file ra với script; đầu vào chưa chắc làm trùng thì nhường bản Python (mã 75); `banin thong-bao`: Thông báo kết quả của Bước 5 `--thong-bao`; mặc định tắt | `scripts/0_kiem_tra.py`, `1_process_land_data.py`, `2_gcn_tracker.py`, `5_export_ocr_report.py`, `bao_cao_ngay.py`, `tinh_trang.py`, `thong_bao_kq.py` (`xuat`); `scripts/lenh_rust.py` chọn bản |
 | `crates/may_chu` | Cửa `banin-may-chu` trước máy chủ trung tâm: tuyến đã chuyển thì Rust trả lời, còn lại chuyển tiếp sang Python (GĐ4, **chưa bật**; mục *Cửa máy chủ*) | `trung_tam/` |
@@ -164,6 +165,36 @@ So trên hồ sơ thật (chỉ đọc `data/`, không gọi LLM — chữ OCR l
 **Kết luận: cổng GĐ5 của Bước 4 đạt trên máy Windows x86** — không trường nào đúng ít hơn, không phần nào chậm hơn. Chưa đo: Oracle ARM64 (Bước 4 chạy ở máy thợ Windows), nhiều tiến trình `--workers` / `--toa-do` cùng lúc (cấu trúc tiến trình giữ như bản Python).
 
 **Kiểm:** `cargo test -p loi --test toa_do` (4.000 ca `tim_khung` + 600 ca `_gan_o` của bản Python trên dữ liệu giả, `ca/toa_do.json` — sinh lại bằng `python -X utf8 rust/crates/loi/ca/sinh_toa_do.py` khi sửa phần khớp ô của `toa_do.py`); `tests/test_buoc4_rust.py` (công tắc với module giả; `_doc_ho_so` trên trang GCN / thẻ của `ca/thu.json`, `_gan_o`, `tim_khung` qua module — cần module đã dựng); `tests/test_buoc4_rust_kiem_cheo.py` (dict nguồn dùng chung giữa dòng / với GCN như `--phan-tich-lai`, đầu vào lạ của `tim_khung`).
+
+## OCR bằng LLM: `crates/llm_ocr` (GĐ5)
+
+Bản Rust của `scripts/ocr/llm_ocr.py`. Bản Python là chuẩn; công tắc `BANIN_LLM_RUST` mặc định tắt.
+
+- **Hàm công khai** (chuỗi kết quả / lý do trùng từng ký tự bản Python): `doc_trang` = `transcribe` (429 / 5xx ngủ 5 rồi 15 giây; tài khoản 9router mất đăng nhập không thử lại; mạng / hết giờ thử lại MỘT lần với ảnh nhỏ rồi chuyển nhà cung cấp), `thu_model`, `kiem_ket_noi`, `co_khoa` = `available_providers`, `nha_mac_dinh` = `config.LLM_PROVIDERS`, `nguyen_nhan`, `mo_ta_nguyen_nhan`, `is_quota_error`, `is_timeout_error`, `thong_diep_loi`, `gon` (= `_gon`); hằng `PROMPT`, `PROMPT_GOC`, `PROMPT_VIET_TAY`, `PROMPT_THU`, `NGUYEN_NHAN`, `QUA_TAI`, `LOI_DUNG_SOM`; `anh::anh_gui` = `_image_payload` (crate `image`: xoay EXIF, góc PIL, Lanczos3, JPEG 88 — byte khác Pillow, model đọc như nhau), `anh::NguonTep`.
+- **Tầng gửi** là trait `Gui` (test thay bằng trả lời ghi sẵn); `GuiHttp` = `reqwest` 0.13 không tính năng nào (không TLS: rustls cần ring / aws-lc dựng mã C, hỏng dựng chéo musl). Hết giờ như `requests(timeout=t)`: chờ kết nối t giây và mỗi lần đọc t giây. Không qua proxy (9router ở 127.0.0.1). Lỗi mạng mang tên lớp lỗi requests tương ứng (`ReadTimeout`, `ConnectTimeout`, `ConnectionError`, `ChunkedEncodingError`) vì tên vào câu lý do. Hàm chặn: mỗi lời gọi một runtime tokio một luồng — gọi từ luồng thường (trong tokio thì `spawn_blocking`).
+- **Đọc phản hồi như requests**: `resp.text` theo charset của Content-Type; không có charset thì `text/*` đọc latin-1 (Python lạ: tiếng Việt trong thân lỗi `text/plain` hay stream SSE `text/event-stream` không charset thành chữ vỡ — bản Rust làm giống), `application/json` đọc UTF-8. `json.loads` giữ thứ tự khóa; `str(data)` / `json.dumps(e, ensure_ascii=False)` trong câu lỗi dựng lại đúng `repr` của Python (nháy, lối thoát, số thực `1e+20`).
+- **`KhongChac`** (nơi gọi tự quyết — cầu Python gọi lại bản Python): trước khi gửi khi base_url không phải `http://` hay URL lạ; sau khi gửi khi bản Python ném lỗi không bắt (content / thông điệp lỗi không phải chuỗi, `choices` của SSE không phải list, `parts` lạ), bảng mã lạ (charset ngoài UTF-8 / latin-1 / ASCII, JSON UTF-16 / có BOM; thân cần đọc mà không có charset lẫn `text/*` / `application/json` — requests đoán bằng charset_normalizer, cả chữ UTF-8 hợp lệ lẫn ASCII có `~` có thể thành CP949 / shift_jis…), thân nén (`Content-Encoding`: requests tự giải nén), JSON Python đọc được mà serde_json không (NaN, Infinity, surrogate lẻ, số tràn) hay đọc khác (số nguyên ngoài i64 / u64 và `-0`: Python giữ int), `repr` gặp ký tự Unicode crate `unicode-properties` đã gán mà Python 3.13 chưa (bảng `MOI_HON_PYTHON`). Trước khi gửi còn: URL có tên / mật khẩu (requests thay Bearer bằng Basic) hay ký tự requests mã hóa khác crate `url` (`%`, `|`, `^`, ngoài ASCII…), thời hạn ≤ 0 / NaN (requests báo ValueError). (kiểm chéo 24/11/2026).
+
+**Cầu và công tắc**: `crates/py/src/llm.rs` (`llm_doc_trang`, `llm_thu_model`, `llm_kiem_ket_noi`; `llm_thong_diep_loi`, `llm_nguyen_nhan`, `llm_mo_ta_nguyen_nhan`, `llm_gon`, `llm_hang` cho test) nhả GIL khi gửi / chờ. `scripts/llm_rust.py` bọc `transcribe`, `thu_model`, `kiem_ket_noi` ở cuối `llm_ocr.py` khi `BANIN_LLM_RUST=1` (đặt rồi khởi động lại; module tìm như `BANIN_LOI_RUST_TEP`); ảnh vẫn do Pillow dựng (gọi lại, ảnh nhỏ chỉ dựng khi thử lại), khóa vẫn `api_key` (biến môi trường, `.secrets/khoa_api.env` nạp ở `config.py`), ngủ qua `time.sleep` của `llm_ocr`. Không có chế độ `so`: mỗi lượt là một yêu cầu thật tới 9router.
+
+**Nối vào lệnh Rust (Bước 4)** — không cần Python:
+
+```rust
+use llm_ocr::{anh::NguonTep, co_khoa, doc_trang, nha_mac_dinh, GuiHttp, KetQua, LoiDoc, TuyChon, PROMPT_GOC};
+let ds = co_khoa(&nha_mac_dinh(), |b| cau_hinh.bien(b));       // biến môi trường, thiếu thì .secrets/khoa_api.env
+let tc = TuyChon { prompt: None, max_side: None, ..TuyChon::default() };   // cho 75 s, ảnh thử lại 1.400, ngủ [5, 15]
+let mut ngu = |s: f64| { std::thread::sleep(std::time::Duration::from_secs_f64(s)); Ok(()) };
+match doc_trang(&ds, &mut NguonTep { duong_dan: &anh, xoay: goc }, &tc, &GuiHttp, &mut ngu) {
+    Ok(KetQua::Doc { chu, nguon }) => { /* chữ cả trang, 'tên:model' */ }
+    Ok(KetQua::Khong { ly_do, cac_ly_do }) => { /* trang chưa OCR: nguyen_nhan(&ly_do) cho log gom lỗi */ }
+    Err(LoiDoc::Ngoai(loi_anh)) => { /* không đọc được ảnh */ }
+    Err(LoiDoc::KhongChac(_)) => { /* dạng lạ: coi như trang chưa OCR (hay gọi bản Python) */ }
+}
+```
+
+`thu_model(&ds, 30.0, &GuiHttp)` trước khi chạy (loại lỗi trong `LOI_DUNG_SOM` → dừng), `kiem_ket_noi(&ds, &nha_mac_dinh(), 3.0, &GuiHttp)` để khóa nút. Nhiều trang song song: mỗi luồng gọi `doc_trang` riêng (không trạng thái chung). Chưa có: đo trên 9router thật (lượt so hai bản tốn hạn mức), dò hướng trang (`extract.detect_rotation` hỏi `PROMPT_GOC` — gọi `doc_trang` với `prompt` / `max_side: Some(600)`), nối `banin-van-hanh rust bat`.
+
+**Kiểm:** `cargo test -p llm_ocr` (luồng thử lại / chuyển nhà cung cấp với trả lời ghi sẵn, repr / json kiểu Python, bảng mã); `tests/test_llm_rust.py`: công tắc với module giả, và so hai bản trên máy chủ HTTP giả ở 127.0.0.1 phát trả lời ghi sẵn (JSON, SSE, latin-1, 401 / 403 / 429 / 5xx, tài khoản 9router, đóng kết nối, hết giờ, thân cụt, Gemini, cổng đóng) — kết quả, `log`, yêu cầu máy chủ nhận (đường dẫn, Authorization, thân JSON), số giây ngủ, ảnh gửi đi trùng nhau; `tests/test_llm_rust_kiem_cheo.py`: máy chủ TCP thô trả nguyên byte HTTP dựng tay (không Content-Type, header trùng, gzip, chuyển hướng, chunked, HTTP/1.0, ngưng giữa thân), ảnh thật qua Pillow, URL / thời hạn lạ, `repr` từng ký tự Unicode so với Python. Không gọi dịch vụ thật; khóa là chuỗi giả.
 
 ## Thư viện xlsx: `crates/xlsx`
 
