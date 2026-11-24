@@ -10,6 +10,19 @@ GOC=/opt/banin
 MOI=$GOC/moi
 APP=$GOC/app
 PY=$GOC/venv/bin/python
+VH_RUST=$GOC/van_hanh/banin-van-hanh-rust
+# Lệnh vận hành (rust cai, rust chuan-bi): bản Rust đã bật (cai_van_hanh.sh --rust) → qua lệnh đã cài `banin-van-hanh` (vỏ chạy bản Rust,
+# mã 75 → bản Python). Chưa bật, hay chưa có lệnh (lần cài đầu) → van_hanh.py của BẢN MỚI ($1) như trước — không qua vỏ: bản Python vỏ
+# gọi (/opt/banin/van_hanh/van_hanh.py) là của bản cũ tới khi cai_van_hanh.sh ở cuối script này chép bản mới. Mã thoát giữ nguyên.
+van_hanh() {
+    local py=$1
+    shift
+    if [ -x "$VH_RUST" ] && command -v banin-van-hanh >/dev/null; then
+        banin-van-hanh "$@"
+    else
+        "$PY" -X utf8 "$py" "$@"
+    fi
+}
 [ -d "$MOI/trung_tam" ] || { echo "Chưa có bản mới ở $MOI"; exit 1; }
 
 [ -x "$PY" ] || python3 -m venv $GOC/venv
@@ -18,12 +31,12 @@ PY=$GOC/venv/bin/python
 # Chromium + phông in PDF đơn (trang Nhập đơn trên bản web). Hỏng (mạng, kho gói) thì vẫn cập nhật: tuyến PDF trả 503 thieu_trinh_duyet,
 # lần cập nhật sau cài lại.
 bash "$MOI/trung_tam/trien_khai/cai_trinh_duyet.sh" || echo 'cap_nhat: CẢNH BÁO — chưa cài được trình duyệt in PDF (cai_trinh_duyet.sh)'
-# Phần Rust gửi kèm (dua_len.py --rust-ci: cả bộ CI có SHA256SUMS; --rust: một banin-phu-phan-loai, sha256 ở $2): van_hanh.py rust cai
+# Phần Rust gửi kèm (dua_len.py --rust-ci: cả bộ CI có SHA256SUMS; --rust: một banin-phu-phan-loai, sha256 ở $2): rust cai
 # kiểm sha256, chạy thử từng nhị phân bằng người dùng banin rồi mới đổi /opt/banin/rust/hien_tai (bản trước giữ ở truoc —
 # banin-van-hanh rust lui). Hỏng thì GIỮ bản Rust đang dùng và vẫn đưa phần Python lên (công tắc Rust mặc định tắt). Không gửi kèm: giữ.
 CANH_BAO_RUST=
 if [ -d "$MOI/rust" ]; then
-    if ! "$PY" -X utf8 "$MOI/trung_tam/trien_khai/van_hanh.py" rust cai "$MOI/rust" --ma "$MOI" ${2:+--sha256 "$2"}; then
+    if ! van_hanh "$MOI/trung_tam/trien_khai/van_hanh.py" rust cai "$MOI/rust" --ma "$MOI" ${2:+--sha256 "$2"}; then
         CANH_BAO_RUST='cap_nhat: CẢNH BÁO — bộ Rust gửi kèm KHÔNG cài (xem dòng rust cai ở trên), máy chủ giữ bản Rust đang dùng'
         echo "$CANH_BAO_RUST"
     fi
@@ -45,7 +58,7 @@ set +a
 # công tắc giữ nguyên (lần đầu: trống = Python, phủ phân loại như trước) — hỏng thì chỉ cảnh báo: dịch vụ đã dừng, phải chạy lại.
 install -m 644 "$APP"/trung_tam/trien_khai/banin-api.service "$APP"/trung_tam/trien_khai/banin-tho.service \
     "$APP"/trung_tam/trien_khai/banin-cua.service /etc/systemd/system/
-"$PY" -X utf8 "$APP"/trung_tam/trien_khai/van_hanh.py rust chuan-bi || echo 'cap_nhat: CẢNH BÁO — chưa ghi được /etc/banin/rust.env'
+van_hanh "$APP"/trung_tam/trien_khai/van_hanh.py rust chuan-bi || echo 'cap_nhat: CẢNH BÁO — chưa ghi được /etc/banin/rust.env'
 systemctl daemon-reload
 systemctl enable -q banin-api banin-tho
 systemctl restart banin-api banin-tho
