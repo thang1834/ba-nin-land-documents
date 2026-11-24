@@ -1,0 +1,418 @@
+//! Gọi API máy chủ trung tâm (`tho.MayChu`): base_url + `Authorization: Bearer <khóa>`, lỗi mạng / 502–504 thử lại 3 lần (ngủ 2, 4
+//! giây), lệnh ghi gửi lại đúng Idempotency-Key; 409 `mat_viec` → [`Loi::Mat`]. Hết giờ như httpx.Timeout(60, read=900).
+
+use std::fmt;
+use std::io::Write;
+use std::path::Path;
+use std::time::Duration;
+
+use cau_hinh::json::{self, J, Tu};
+use reqwest::Method;
+
+use crate::py;
+
+pub const GIAY_THUE: i64 = 300;
+
+/// Lỗi của một việc (MatViec / LoiMayChu / lỗi khác của bản Python).
+#[derive(Debug, Clone)]
+pub enum Loi {
+    /// Máy chủ báo máy này không còn giữ việc (409 mat_viec).
+    Mat(String),
+    /// Gọi máy chủ không được — câu cho người đọc nhật ký; `ma`: mã HTTP (None: không tới được).
+    MayChu { cau: String, ma: Option<u16> },
+    /// Lỗi không lường trước (file, tiến trình con…) — việc báo lỗi thử lại được.
+    Khac(String),
+}
+
+impl fmt::Display for Loi {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Loi::Mat(c) | Loi::MayChu { cau: c, .. } | Loi::Khac(c) => f.write_str(c),
+        }
+    }
+}
+
+impl Loi {
+    pub fn may_chu(cau: impl Into<String>) -> Loi {
+        Loi::MayChu { cau: cau.into(), ma: None }
+    }
+}
+
+impl From<std::io::Error> for Loi {
+    fn from(e: std::io::Error) -> Loi {
+        Loi::Khac(format!("{} ({e})", ten_loi_io(&e)))
+    }
+}
+
+fn ten_loi_io(e: &std::io::Error) -> &'static str {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => "FileNotFoundError",
+        std::io::ErrorKind::PermissionDenied => "PermissionError",
+        _ => "OSError",
+    }
+}
+
+pub type Kq<T> = Result<T, Loi>;
+
+/// Tên lớp lỗi httpx gần nhất (câu "không tới được máy chủ (…)").
+fn ten_loi_mang(e: &reqwest::Error) -> &'static str {
+    if e.is_timeout() {
+        if e.is_connect() { "ConnectTimeout" } else { "ReadTimeout" }
+    } else if e.is_connect() {
+        "ConnectError"
+    } else if e.is_body() || e.is_decode() {
+        "ReadError"
+    } else if e.is_builder() {
+        "UnsupportedProtocol"
+    } else {
+        "RemoteProtocolError"
+    }
+}
+
+pub struct MayChu {
+    goc: String,
+    chuoi: String,
+    kh: reqwest::Client,
+    rt: tokio::runtime::Runtime,
+    /// giây ngủ trước lần thử lại thứ k (k = 1, 2): 2·k như bản Python; test đặt 0
+    nghi_thu: f64,
+}
+
+/// Thân trả về: JSON đọc được, không thì {} như `r.json()` hỏng của bản Python.
+fn doc_than(b: &[u8]) -> J {
+    json::doc_byte(b).unwrap_or(J::Tu(Tu::default()))
+}
+
+fn loi_tu_than(ma: u16, than: &J, co_ma: bool) -> Loi {
+    if ma == 409 && than.lay("ma").and_then(J::chu) == Some("mat_viec") {
+        return Loi::Mat(than.lay("loi").filter(|l| l.co()).map_or_else(|| "mất việc".to_string(), J::str));
+    }
+    let cau = than
+        .lay("loi")
+        .filter(|l| l.co())
+        .map_or_else(|| format!("máy chủ trả mã {ma}"), J::str);
+    Loi::MayChu {
+        cau,
+        ma: co_ma.then_some(ma),
+    }
+}
+
+impl MayChu {
+    pub fn moi(may_chu: &str, chuoi: &str) -> Kq<MayChu> {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .map_err(|e| Loi::Khac(format!("không dựng được runtime ({e})")))?;
+        let kh = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(60))
+            .read_timeout(Duration::from_secs(900))
+            .build()
+            .map_err(|e| Loi::Khac(format!("không dựng được máy khách HTTP ({e})")))?;
+        Ok(MayChu {
+            goc: may_chu.trim_end_matches('/').to_string(),
+            chuoi: chuoi.to_string(),
+            kh,
+            rt,
+            nghi_thu: 2.0,
+        })
+    }
+
+    #[cfg(test)]
+    pub fn khong_nghi(mut self) -> MayChu {
+        self.nghi_thu = 0.0;
+        self
+    }
+
+    /// Ctrl+C → thoát mã 0 (KeyboardInterrupt của bản Python).
+    pub fn khi_ngat(&self) {
+        self.rt.spawn(async {
+            if tokio::signal::ctrl_c().await.is_ok() {
+                std::process::exit(0);
+            }
+        });
+    }
+
+    fn url(&self, duong: &str) -> String {
+        format!("{}/{}", self.goc, duong.trim_start_matches('/'))
+    }
+
+    /// Một lời gọi → thân JSON. `json` / `content`: thân gửi; `khoa_lap`: gửi Idempotency-Key (một khóa cho cả các lần thử lại).
+    pub fn goi(&self, pt: Method, duong: &str, json: Option<&J>, content: Option<Vec<u8>>, khoa_lap: bool) -> Kq<J> {
+        let khoa = if khoa_lap { Some(py::uuid4()?) } else { None };
+        let than_gui = json.map(|j| json::ghi(j, None, false).into_bytes());
+        let thu = 3;
+        let mut kq = None;
+        for lan in 0..thu {
+            let mut rb = self.kh.request(pt.clone(), self.url(duong)).bearer_auth(&self.chuoi);
+            if let Some(k) = &khoa {
+                rb = rb.header("Idempotency-Key", k);
+            }
+            if let Some(b) = &than_gui {
+                rb = rb.header("Content-Type", "application/json").body(b.clone());
+            } else if let Some(b) = &content {
+                rb = rb.body(b.clone());
+            }
+            let r = self.rt.block_on(async {
+                let r = rb.send().await?;
+                let ma = r.status().as_u16();
+                let b = r.bytes().await?;
+                Ok::<_, reqwest::Error>((ma, b))
+            });
+            match r {
+                Err(e) => {
+                    if lan == thu - 1 {
+                        return Err(Loi::may_chu(format!("không tới được máy chủ ({})", ten_loi_mang(&e))));
+                    }
+                    self.ngu(lan);
+                }
+                Ok((ma, _)) if (502..=504).contains(&ma) && lan < thu - 1 => self.ngu(lan),
+                Ok(x) => {
+                    kq = Some(x);
+                    break;
+                }
+            }
+        }
+        let Some((ma, b)) = kq else {
+            return Err(Loi::may_chu("không tới được máy chủ (ConnectError)"));
+        };
+        let than = doc_than(&b);
+        if ma >= 400 {
+            return Err(loi_tu_than(ma, &than, true));
+        }
+        Ok(than)
+    }
+
+    fn ngu(&self, lan: usize) {
+        std::thread::sleep(Duration::from_secs_f64(self.nghi_thu * (lan as f64 + 1.0)));
+    }
+
+    /// GET tải thân về file `dich` theo khúc (không thử lại).
+    pub fn tai_ve(&self, duong: &str, dich: &Path) -> Kq<()> {
+        let rb = self.kh.get(self.url(duong)).bearer_auth(&self.chuoi);
+        self.rt.block_on(async {
+            let mang = |e: reqwest::Error| Loi::may_chu(format!("không tới được máy chủ ({})", ten_loi_mang(&e)));
+            let mut r = rb.send().await.map_err(mang)?;
+            let ma = r.status().as_u16();
+            if ma >= 400 {
+                let b = r.bytes().await.map_err(mang)?;
+                let than = doc_than(&b);
+                let than = if than.tu().is_some() { than } else { J::Tu(Tu::default()) };
+                return Err(loi_tu_than(ma, &than, false));
+            }
+            let mut f = std::fs::File::create(dich)?;
+            while let Some(khuc) = r.chunk().await.map_err(mang)? {
+                f.write_all(&khuc)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Hỏi một việc → `viec` (None khi hàng đợi trống). `may`: tên máy + 9router của máy này.
+    pub fn nhan(&self, cac_loai: &[String], may: Option<J>) -> Kq<J> {
+        let mut t = Tu::default();
+        t.dat("loai", J::Ds(cac_loai.iter().map(|x| J::Chu(x.clone())).collect()));
+        t.dat("giay_thue", J::Nguyen(GIAY_THUE));
+        if let Some(m) = may.filter(J::co) {
+            t.dat("may", m);
+        }
+        let than = self.goi(Method::POST, "/api/v1/viec/nhan", Some(&J::Tu(t)), None, true)?;
+        // `['viec']` của bản Python: thiếu khóa là lỗi không lường trước
+        than.lay("viec").cloned().ok_or_else(|| Loi::Khac("KeyError: 'viec'".to_string()))
+    }
+
+    pub fn gia_han(&self, v: &Viec, tien_do: i64, thong_bao: &str) -> Kq<J> {
+        let mut t = Tu::default();
+        t.dat("lan_nhan", v.lan_nhan.clone());
+        t.dat("giay_thue", J::Nguyen(GIAY_THUE));
+        t.dat("tien_do", J::Nguyen(tien_do));
+        t.dat("thong_bao", thong_bao);
+        self.goi(
+            Method::POST,
+            &format!("/api/v1/viec/{}/gia-han", v.id),
+            Some(&J::Tu(t)),
+            None,
+            false,
+        )
+    }
+
+    /// Một lô nhật ký kèm gia hạn (POST …/tho/viec/{id}/nhat-ky).
+    pub fn nhat_ky(&self, v: &Viec, dau: u64, dong: Vec<String>, tien_do: i64, thong_bao: &str) -> Kq<J> {
+        let mut t = Tu::default();
+        t.dat("lan_nhan", v.lan_nhan.clone());
+        t.dat("giay_thue", J::Nguyen(GIAY_THUE));
+        t.dat("dau", J::from(dau as usize));
+        t.dat("dong", J::Ds(dong.into_iter().map(J::Chu).collect()));
+        t.dat("tien_do", J::Nguyen(tien_do));
+        t.dat("thong_bao", thong_bao);
+        self.goi(
+            Method::POST,
+            &format!("/api/v1/tho/viec/{}/nhat-ky", v.id),
+            Some(&J::Tu(t)),
+            None,
+            false,
+        )
+    }
+
+    pub fn xong(&self, v: &Viec, ket_qua: J) -> Kq<J> {
+        let mut t = Tu::default();
+        t.dat("lan_nhan", v.lan_nhan.clone());
+        t.dat("ket_qua", ket_qua);
+        self.goi(Method::POST, &format!("/api/v1/viec/{}/xong", v.id), Some(&J::Tu(t)), None, true)
+    }
+
+    pub fn bao_loi(&self, v: &Viec, cau: &str, ket_qua: J, thu_lai: bool) -> Kq<J> {
+        let mut t = Tu::default();
+        t.dat("lan_nhan", v.lan_nhan.clone());
+        t.dat("loi", py::dau(cau, 1000));
+        t.dat("thu_lai", thu_lai);
+        t.dat("ket_qua", ket_qua);
+        self.goi(Method::POST, &format!("/api/v1/viec/{}/loi", v.id), Some(&J::Tu(t)), None, true)
+    }
+}
+
+/// Một việc vừa nhận (dict `viec` của máy chủ).
+#[derive(Debug, Clone)]
+pub struct Viec {
+    pub j: J,
+    /// `str(v['id'])`
+    pub id: String,
+    pub lan_nhan: J,
+    pub loai: String,
+}
+
+impl Viec {
+    pub fn tu(j: J) -> Kq<Viec> {
+        let lay = |k: &str| j.lay(k).cloned().ok_or_else(|| Loi::Khac(format!("KeyError: '{k}'")));
+        let id = lay("id")?.str();
+        let lan_nhan = lay("lan_nhan")?;
+        let loai = lay("loai")?.str();
+        Ok(Viec { id, lan_nhan, loai, j })
+    }
+
+    pub fn tham_so(&self) -> J {
+        self.j.lay("tham_so").cloned().unwrap_or_default()
+    }
+}
+
+/// Dựng dict từ các cặp (thứ tự giữ như viết).
+pub fn tu<const N: usize>(cap: [(&str, J); N]) -> J {
+    let mut t = Tu::default();
+    for (k, v) in cap {
+        t.dat(k, v);
+    }
+    J::Tu(t)
+}
+
+/// Máy chủ HTTP giả cho test: trả lần lượt các (mã, thân) đã định, ghi dòng yêu cầu + thân nhận được.
+#[cfg(test)]
+pub mod gia {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    pub type Da = Arc<Mutex<Vec<(String, String)>>>;
+
+    /// → (địa chỉ http://…, các yêu cầu đã nhận: (dòng đầu, thân)).
+    pub fn bat(tra: Vec<(u16, &'static str)>) -> (String, Da) {
+        let Ok(l) = TcpListener::bind("127.0.0.1:0") else {
+            return (String::new(), Da::default());
+        };
+        let dia_chi = l.local_addr().map(|a| format!("http://{a}")).unwrap_or_default();
+        let da: Da = Da::default();
+        let da2 = Arc::clone(&da);
+        std::thread::spawn(move || {
+            for (ma, than) in tra {
+                let Ok((s, _)) = l.accept() else { return };
+                let mut r = BufReader::new(match s.try_clone() {
+                    Ok(x) => x,
+                    Err(_) => return,
+                });
+                let mut dau = String::new();
+                let _ = r.read_line(&mut dau);
+                let mut dai = 0usize;
+                loop {
+                    let mut h = String::new();
+                    if r.read_line(&mut h).is_err() || h.trim().is_empty() {
+                        break;
+                    }
+                    if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
+                        dai = v.trim().parse().unwrap_or(0);
+                    }
+                }
+                let mut b = vec![0u8; dai];
+                let _ = r.read_exact(&mut b);
+                if let Ok(mut g) = da2.lock() {
+                    g.push((dau.trim().to_string(), String::from_utf8_lossy(&b).into_owned()));
+                }
+                let mut s = s;
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 {ma} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{than}",
+                    than.len()
+                );
+            }
+        });
+        (dia_chi, da)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn yc(da: &gia::Da) -> Vec<(String, String)> {
+        da.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    #[test]
+    fn thu_lai_502_504_cung_khoa_lap_roi_doc_than() {
+        let (url, da) = gia::bat(vec![(503, ""), (502, "x"), (200, r#"{"viec": null}"#)]);
+        let mc = MayChu::moi(&url, "k").map(MayChu::khong_nghi);
+        assert!(mc.is_ok());
+        let Ok(mc) = mc else { return };
+        let kq = mc.nhan(&["ocr".to_string()], None);
+        assert!(matches!(kq, Ok(J::Rong)), "{kq:?}");
+        let ds = yc(&da);
+        assert_eq!(ds.len(), 3);
+        assert!(
+            ds.iter()
+                .all(|x| x.0 == "POST /api/v1/viec/nhan HTTP/1.1" && x.1 == r#"{"loai": ["ocr"], "giay_thue": 300}"#)
+        );
+    }
+
+    #[test]
+    fn loi_may_chu_va_mat_viec() {
+        let (url, _) = gia::bat(vec![
+            (409, r#"{"ma": "mat_viec", "loi": "Việc đã bị hủy"}"#),
+            (409, r#"{"ma": "mat_viec"}"#),
+            (422, r#"{"ma": "du_lieu_sai", "loi": "Sai"}"#),
+            (500, "không phải JSON"),
+            (503, r#"{"loi": "bận"}"#),
+            (503, r#"{"loi": "bận"}"#),
+            (503, r#"{"loi": "bận"}"#),
+        ]);
+        let Ok(mc) = MayChu::moi(&url, "k").map(MayChu::khong_nghi) else {
+            return;
+        };
+        let v = Viec {
+            j: J::Rong,
+            id: "7".into(),
+            lan_nhan: J::Nguyen(1),
+            loai: "ocr".into(),
+        };
+        assert!(matches!(mc.gia_han(&v, 5, "x"), Err(Loi::Mat(c)) if c == "Việc đã bị hủy"));
+        assert!(matches!(mc.gia_han(&v, 5, "x"), Err(Loi::Mat(c)) if c == "mất việc"));
+        assert!(matches!(mc.gia_han(&v, 5, "x"), Err(Loi::MayChu { cau, ma: Some(422) }) if cau == "Sai"));
+        assert!(matches!(mc.gia_han(&v, 5, "x"), Err(Loi::MayChu { cau, ma: Some(500) }) if cau == "máy chủ trả mã 500"));
+        assert!(matches!(mc.gia_han(&v, 5, "x"), Err(Loi::MayChu { cau, ma: Some(503) }) if cau == "bận"));
+        let Ok(mc) = MayChu::moi("http://127.0.0.1:9", "k").map(MayChu::khong_nghi) else {
+            return;
+        };
+        let kq = mc.gia_han(&v, 5, "x");
+        assert!(
+            matches!(&kq, Err(Loi::MayChu { cau, ma: None }) if cau == "không tới được máy chủ (ConnectError)"),
+            "{kq:?}"
+        );
+    }
+}

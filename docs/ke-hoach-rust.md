@@ -136,6 +136,8 @@ RapidOCR, dò góc, làm rõ, QR thẻ, gọi LLM, chạy nhiều tiến trình,
 
 Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đóng gói, tự cập nhật. Gỡ Python khỏi Oracle sau 30 ngày chạy ổn, giữ nhánh `python-cuoi` để quay về.
 
+Tiến độ: máy thợ `banin-tho` (`rust/crates/tho`, 24/11/2026) — cùng lệnh, tham số, giao thức với `trung_tam/tho.py`, so hai bản trên cùng kịch bản qua máy chủ thử (`tests/may_chu_trung_tam/test_tho_rust.py`); chưa thay tác vụ Task Scheduler thật (bản Python vẫn chạy). Còn Python trong lượt máy thợ: script của việc (Bước 4, `xuat_ban_do.py` khi chưa bật `banin xuat-ban-do`, đổi tên) và phần đọc bảng rà soát / JSON hồ sơ của việc OCR (`trung_tam/tho_phu.py`) — bỏ khi Bước 4 thành lệnh `banin`.
+
 ### Sau GĐ6 — Dọn cấu trúc (chưa tính giờ)
 
 Chốt 23/11/2026: không làm lại theo Clean Architecture đủ bốn lớp (dự án một người, nghiệp vụ hẹp; DTO / mapper khắp nơi thêm mã mà ít lợi), chỉ giữ ý cốt lõi — lõi nghiệp vụ không đọc ghi, đọc ghi sau trait. Làm sau khi gỡ Python, lúc không còn phải trùng từng byte với bản Python:

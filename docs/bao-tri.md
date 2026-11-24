@@ -505,6 +505,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 24/11/2026 | Kiểm chéo #696 (crate `ban_do`, `banin xuat-ban-do`): cổng (d) chạy lại đủ 211 .dgn qua MicroStation — dữ liệu thô 211/211 trùng byte, 209 tờ / 55.676 thửa trùng (chỉ thứ tự khóa `bo_level` theo set của Python), 211 → 209 vì 2 cặp file Cẩm Lý trùng số tờ, không có file tổng thật; dựng tờ 444,9 → 27,2 giây. Sửa: ngưỡng nhường làm tròn WGS84 từ 4 ULP lên 6·10⁻¹⁴ độ (proj4rs lệch vĩ độ tới 7 ULP, dò được điểm làm tròn khác pyproj), `--out .`, `-u` của xuat_ban_do_ngam, DXF "%%" cuối / POLYLINE 3D; DXF INSERT lồng xoay / tỷ lệ không đều / block đệ quy để lại GĐ6. Thêm `tests/test_ban_do_rust_kc.py`. Chưa bật. |
 
 ---
+| 24/11/2026 | GĐ6 máy thợ bản Rust: crate `rust/crates/tho` — nhị phân `banin-tho` / `banin-tho-nen` cùng lệnh (`dang-ky`, `chay`, `cai-tu-chay`, `go-tu-chay`, `giu-chay`), tham số, giao thức HTTP, thư mục máy, mục Credential Manager và khóa một bản với `trung_tam/tho.py`; script của việc vẫn là Python (`xuat_ban_do.py` qua `lenh_rust.py` khi bật `banin xuat-ban-do`), phần đọc bảng rà soát của việc OCR qua `trung_tam/tho_phu.py` (mới, bản Python không dùng). HTTPS bằng schannel (`reqwest` + `native-tls` chỉ trên Windows), Credential Manager bằng crate `keyring`, vỏ chạy nền dừng máy thợ con qua ống đầu vào thay Job Object (không `unsafe`). Chưa thay tác vụ Task Scheduler thật; `test_tho_rust.py` so hai bản (OCR xong / lỗi, mất việc, bản đồ xong / lỗi, đổi tên) trùng thứ tự yêu cầu, thân, mã, nhật ký trực tiếp. |
 
 ## 8. Giữ mã đóng gói được
 
