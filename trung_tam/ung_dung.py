@@ -6,12 +6,12 @@ from starlette.middleware.cors import CORSMiddleware
 from trung_tam import bao_mat, csdl, dong_bo, kho_drive, khoa_chung, xac_thuc
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
-from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, doi_chieu_chu, don_dkdd, don_mo, goi_ma, hoi_dap, lich_su, nhap, nhap_don, nhat_ky, quan_tri_ban_do,
+from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, doi_chieu_chu, don_dkdd, don_mo, goi_ma, hoi_dap, lich_su, nhap, nhap_don, nhap_don_phieu, nhat_ky, quan_tri_ban_do,
                                quan_tri_dia_ban, quan_tri_nguoi, ra_soat, ra_soat_anh, ra_soat_chia_gop, so_sach, so_theo_doi, su_kien, suc_khoe, tho, tiep_nhan, trang_dau,
                                tien_do, tien_do_bao_cao_ngay, tripod, viec, web)
 
 CAC_ROUTER = (trang_dau, suc_khoe, ban_app, dang_nhap, quan_tri_nguoi, quan_tri_dia_ban, quan_tri_ban_do, dia_ban, ra_soat, ra_soat_anh, ra_soat_chia_gop, lich_su, so_sach, so_theo_doi,
-              viec, bao_cao, ban_do, nhap, tiep_nhan, don_dkdd, don_mo, nhap_don, doi_chieu_chu, hoi_dap, tien_do, tien_do_bao_cao_ngay,
+              viec, bao_cao, ban_do, nhap, tiep_nhan, don_dkdd, don_mo, nhap_don, nhap_don_phieu, doi_chieu_chu, hoi_dap, tien_do, tien_do_bao_cao_ngay,
               tripod, tho, su_kien, nhat_ky, goi_ma, web)
 
 def tao_ung_dung(cau_hinh=None, engine=None):

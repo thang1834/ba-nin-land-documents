@@ -1,0 +1,91 @@
+"""Phiếu kê thửa của trang Nhập đơn trên bản web (24/11/2026) — cùng khuôn POST /api/nhap-don/phieu-ke-thua* của 8501
+(ui/api/routers/nhap_don_phieu.py), mã chung ui/core/phieu_ke_thua.py.
+
+POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua        quyền xem — {ho_ten, so_trang} → {html, ten_file} (phiếu trắng để in)
+POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word   quyền xem — .docx
+POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf    quyền xem — PDF A4 (Chromium như PDF đơn — nhap_don._pdf)
+POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc    quyền sửa — multipart tep (ảnh / PDF phiếu đã ghi) → {dong, nguon, canh_bao,
+                                                        so_trang}: model OCR theo config.LLM_PROVIDERS của máy chủ (thường không có
+                                                        khóa → bỏ qua ngay), rồi RapidOCR của máy chủ (như đọc mã bìa Tiếp nhận).
+                                                        Mỗi lúc tối đa DOC_CUNG_LUC lượt đọc; chờ quá DOC_CHO_GIAY → 503 ban.
+Không ghi gì vào CSDL / kho tệp, không ghi nhật ký nội dung, ảnh chỉ trong bộ nhớ + thư mục tạm của lần đọc; trả lời no-store.
+Tuyến mới chưa có ở cửa Rust (rust/crates/may_chu) — cửa chuyển tiếp tuyến lạ sang bản Python này."""
+
+import threading
+
+from fastapi import APIRouter, File, UploadFile
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from trung_tam import ra_soat as RS
+from trung_tam.csdl import PHIEN
+from trung_tam.loi import LoiApi
+from trung_tam.routers import nhap_don as ND
+from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai
+
+router = APIRouter(prefix='/api/v1')
+DOC_CUNG_LUC = 2                        # lượt đọc phiếu cùng lúc (RapidOCR ~10 giây / trang trên máy 2 OCPU)
+DOC_CHO_GIAY = 60
+_DOC = threading.BoundedSemaphore(DOC_CUNG_LUC)
+
+
+def _pk():
+    RS.loi()
+    from core import phieu_ke_thua
+    return phieu_ke_thua
+
+
+class Phieu(BaseModel):
+    ho_ten: str = Field('', max_length=200)
+    so_trang: int = Field(1, ge=1, le=10)
+
+
+def _doc(than):
+    PK = _pk()
+    return PK.tao_phieu(than.ho_ten, than.so_trang), PK.ten_file(than.ho_ten)
+
+
+def _html(doc, ten):
+    return ND.loi()[0].html_don(doc, ten.removesuffix('.docx'), phong='Times New Roman')
+
+
+@router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua')
+def phieu(id_: int, than: Phieu, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    ND._dia_ban(phien, ai, id_, 'xem')
+    doc, ten = _doc(than)
+    return JSONResponse({'html': _html(doc, ten), 'ten_file': ten}, headers=ND.KHONG_LUU)
+
+
+@router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/word')
+def word(id_: int, than: Phieu, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    ND._dia_ban(phien, ai, id_, 'xem')
+    doc, ten = _doc(than)
+    DD = ND.loi()[0]
+    return ND._tai(DD.docx_bytes(doc), DD.MIME_DOCX, ten, 'Phieu_ke_thua.docx')
+
+
+@router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/pdf')
+def pdf(id_: int, than: Phieu, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    ND._dia_ban(phien, ai, id_, 'xem')
+    doc, ten = _doc(than)
+    ten_pdf = ten.removesuffix('.docx') + '.pdf'
+    return ND._tai(ND._pdf(_html(doc, ten_pdf)), 'application/pdf', ten_pdf, 'Phieu_ke_thua.pdf')
+
+
+@router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/doc')
+def doc_phieu(id_: int, tep: list[UploadFile] = File(...), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    ND._dia_ban(phien, ai, id_, 'sua')
+    PK = _pk()
+    cac_tep = [t.file.read(PK.TEP_TOI_DA + 1) for t in tep[:PK.SO_ANH_TOI_DA + 1]]
+    if not _DOC.acquire(timeout=DOC_CHO_GIAY):
+        raise LoiApi(503, 'ban', 'Máy chủ đang đọc nhiều phiếu cùng lúc — thử lại sau ít phút.')
+    try:
+        kq = PK.doc_phieu(cac_tep)
+    except PK.LoiPhieu as e:
+        raise LoiApi(e.trang_thai, e.ma, str(e), **({'truong': 'tep'} if e.ma == 'du_lieu_sai' else {})) from None
+    except Exception as e:  # noqa: BLE001 — lỗi lạ khi đọc: câu tiếng Việt, không 500
+        raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.loi()[2].cau_loi(e)}') from None
+    finally:
+        _DOC.release()
+    return JSONResponse(kq, headers=ND.KHONG_LUU)

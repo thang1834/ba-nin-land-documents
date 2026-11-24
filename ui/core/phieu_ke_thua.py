@@ -1,0 +1,344 @@
+"""
+Phiếu kê thửa của trang Nhập đơn (24/11/2026 — người dùng: in cho bà con một phiếu có cột STT, Tờ, Thửa, Diện tích, Xứ đồng để tự ghi
+các thửa của mình, rồi đọc phiếu đã ghi để đỡ gõ Tờ / Thửa của đơn nhiều thửa). Mã chung của máy chủ giao diện 8501
+(ui/api/routers/nhap_don_phieu.py) và máy chủ trung tâm (trung_tam/routers/nhap_don_phieu.py).
+
+- tao_phieu: Word (python-docx) A4 — tiêu đề, họ tên chủ (có thì in, không thì dòng chấm), bảng kẻ ô to (dòng ~12 mm, chữ 14 pt) để
+  viết tay dễ đọc; số STT in sẵn (mốc dòng cho lượt đọc RapidOCR). Trang 1 có SO_DONG_TRANG_DAU dòng, mỗi trang sau (đầu trang "tiếp
+  theo" + tiêu đề cột lặp lại) SO_DONG_TRANG_SAU dòng, STT nối tiếp. In / PDF qua don_dang_ky.html_don như đơn (phông Times New Roman).
+- doc_phieu: ảnh JPEG / PNG hoặc PDF (mỗi trang một ảnh) → các dòng {trang, stt, to, thua, nghi}: đọc bằng model OCR (LLM, cấu hình
+  config.LLM_PROVIDERS như OCR hồ sơ — ocr/llm_ocr.transcribe với câu lệnh riêng, trả JSON); model lỗi / không cấu hình / trả sai dạng
+  thì trang đó đọc bằng RapidOCR (ocr/toa_do.khung_dong — tìm cột theo tiêu đề "Tờ", "Thửa", dòng theo số STT in sẵn). Chỉ đọc Tờ và
+  Thửa: diện tích, xứ đồng không đọc (diện tích trang tự điền theo danh sách phân loại như khi gõ tay). `nghi` = ô đọc không chắc (model
+  tự báo, chữ không phải số, RapidOCR điểm thấp) để trang tô màu cho người nhập soát.
+- Ảnh chỉ nằm trong bộ nhớ và thư mục tạm của lần đọc (xóa ngay), không ghi log; câu lỗi tiếng Việt không lộ lỗi thư viện / nhà cung cấp.
+"""
+
+import io
+import json
+import re
+import tempfile
+from pathlib import Path
+
+from docx import Document
+from docx.enum.table import WD_ROW_HEIGHT_RULE
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Mm, Pt
+
+from core import paths
+
+config = paths.config
+
+TIEU_DE = 'PHIẾU KÊ THỬA ĐẤT'
+COT = ('STT', 'Tờ', 'Thửa', 'Diện tích (m²)', 'Xứ đồng')
+RONG_MM = (14, 30, 30, 34, 72)          # tổng 180 = A4 210 trừ lề 15 + 15
+CAO_DONG_MM = 12                        # dòng viết tay
+CO_CHU = 14
+SO_DONG_TRANG_DAU = 15                  # trang 1: tiêu đề + họ tên + lời dặn chiếm ~45 mm
+SO_DONG_TRANG_SAU = 18                  # trang sau: một dòng "tiếp theo" rồi bảng
+SO_TRANG_TOI_DA = 10
+CHO_TEN = '…' * 30
+LOI_DAN = ('Mỗi thửa ghi một dòng: số tờ bản đồ, số thửa, diện tích (m²), xứ đồng (tên cánh đồng để tự nhớ). Viết số rõ ràng, '
+           'mỗi ô một số, không viết tràn sang ô bên cạnh.')
+
+TEP_TOI_DA = 25 * 1024 * 1024           # một lần tải lên
+SO_ANH_TOI_DA = 10                      # trang ảnh mỗi lần đọc (PDF nhiều trang tính từng trang)
+CANH_PDF = 2.0                          # PDF → ảnh: 2 × 72 dpi (A4 ~1190 × 1684 px — đủ cho model OCR và RapidOCR)
+DIEM_CHAC = 0.9                         # RapidOCR: ô có điểm thấp hơn → đọc không chắc
+CAU_NHIEU_TRANG = f'Mỗi lần đọc tối đa {SO_ANH_TOI_DA} trang phiếu — chia thành nhiều lần.'
+SO_HOP_LE = re.compile(r'^\d{1,4}[A-Za-z]?$')
+
+PROMPT = (
+    'Ảnh là PHIẾU KÊ THỬA ĐẤT: một bảng có các cột STT | Tờ | Thửa | Diện tích (m²) | Xứ đồng. Số STT in sẵn; các ô còn lại do người dân '
+    'viết tay. CHỈ đọc hai cột Tờ (số tờ bản đồ) và Thửa (số thửa) của từng dòng có viết. Trả lời đúng MỘT mảng JSON, không markdown, '
+    'không giải thích; mỗi dòng có viết là một phần tử {"stt": số STT in sẵn của dòng, "to": "chữ trong ô Tờ", "thua": "chữ trong ô '
+    'Thửa", "khong_chac": danh sách ô viết mờ / khó đọc / không chắc, gồm "to" và / hoặc "thua"}. Chép đúng từng chữ số, TUYỆT ĐỐI không '
+    'đoán, không bịa; ô trống ghi "". Bỏ dòng mà cả ô Tờ lẫn ô Thửa đều trống. Không đọc cột Diện tích và Xứ đồng. Không có dòng nào '
+    'thì trả [].'
+)
+
+
+class LoiPhieu(ValueError):
+    """Lỗi có câu tiếng Việt cho người dùng; ma / trang_thai: mã lỗi và mã HTTP của trả lời (tệp không phải ảnh / PDF → 415, quá lớn →
+    413, quá nhiều trang / không đọc được bằng cách nào → 422)."""
+
+    def __init__(self, cau, ma='khong_doc_duoc', trang_thai=422):
+        super().__init__(cau)
+        self.ma, self.trang_thai = ma, trang_thai
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# In phiếu
+# ---------------------------------------------------------------------------------------------------------------------------------
+def so_dong(so_trang):
+    """Tổng số dòng của phiếu `so_trang` trang."""
+    return SO_DONG_TRANG_DAU + SO_DONG_TRANG_SAU * (max(1, so_trang) - 1)
+
+
+def _doan(cho, chu='', dam=False, nghieng=False, co=CO_CHU, canh=None, truoc=0, sau=4, sang_trang=False):
+    p = cho.add_paragraph()
+    pf = p.paragraph_format
+    pf.alignment, pf.space_before, pf.space_after, pf.line_spacing = canh, Pt(truoc), Pt(sau), 1.0
+    pf.page_break_before = sang_trang or None
+    r = p.add_run(chu or ' ')
+    r.bold, r.italic, r.font.size = dam or None, nghieng or None, Pt(co)
+    return p
+
+
+def _o(o, chu, dam=False, canh=WD_ALIGN_PARAGRAPH.CENTER, co=CO_CHU, dem=8):
+    """Ghi một ô: bỏ đoạn trống sẵn, một đoạn có khoảng trên / dưới `dem` pt (html_don dựng bề cao dòng từ đây — không đọc trHeight)."""
+    p0 = o.paragraphs[0]
+    p0._p.getparent().remove(p0._p)
+    _doan(o, chu, dam=dam, co=co, canh=canh, truoc=dem, sau=dem)
+    tcpr = o._tc.get_or_add_tcPr()
+    v = OxmlElement('w:vAlign')
+    v.set(qn('w:val'), 'center')
+    tcpr.append(v)
+
+
+def _bang(doc, tu, den):
+    """Bảng một trang: tiêu đề cột + các dòng STT tu..den (in sẵn số)."""
+    t = doc.add_table(rows=1 + den - tu + 1, cols=len(COT))
+    t.style = doc.styles['Table Grid']
+    t.autofit = False
+    for c, w in zip(t.columns, RONG_MM):
+        c.width = Mm(w)
+        for o in c.cells:
+            o.width = Mm(w)
+    for o, chu in zip(t.rows[0].cells, COT):
+        _o(o, chu, dam=True, co=12, dem=4)
+    for i, hang in enumerate(t.rows[1:], tu):
+        hang.height, hang.height_rule = Mm(CAO_DONG_MM), WD_ROW_HEIGHT_RULE.AT_LEAST
+        hang._tr.get_or_add_trPr().append(OxmlElement('w:cantSplit'))
+        for j, o in enumerate(hang.cells):
+            _o(o, str(i) if j == 0 else '', co=12 if j == 0 else CO_CHU)
+    return t
+
+
+def tao_phieu(ho_ten='', so_trang=1):
+    """Phiếu kê thửa `so_trang` trang (1–SO_TRANG_TOI_DA) → Document. ho_ten: họ tên chủ in sẵn (in hoa), trống → dòng chấm để viết tay."""
+    so_trang = max(1, min(int(so_trang or 1), SO_TRANG_TOI_DA))
+    ten = ' '.join(str(ho_ten or '').split()).upper()
+    doc = Document()
+    s = doc.sections[0]
+    s.page_width, s.page_height = Mm(210), Mm(297)
+    s.top_margin = s.bottom_margin = s.left_margin = s.right_margin = Mm(15)
+    st = doc.styles['Normal']
+    st.font.name, st.font.size = 'Times New Roman', Pt(CO_CHU)
+    st.element.get_or_add_rPr().get_or_add_rFonts().set(qn('w:eastAsia'), 'Times New Roman')
+    giua = WD_ALIGN_PARAGRAPH.CENTER
+    _doan(doc, TIEU_DE, dam=True, co=18, canh=giua, sau=2)
+    _doan(doc, '(Người sử dụng đất tự ghi — nộp kèm đơn đăng ký đất đai)', nghieng=True, co=12, canh=giua, sau=10)
+    _doan(doc, f'Họ và tên chủ sử dụng: {ten or CHO_TEN}', dam=bool(ten), sau=6)
+    _doan(doc, LOI_DAN, nghieng=True, co=11, sau=8)
+    _bang(doc, 1, SO_DONG_TRANG_DAU)
+    tu = SO_DONG_TRANG_DAU + 1
+    for trang in range(2, so_trang + 1):
+        _doan(doc, f'{TIEU_DE} (tiếp theo — trang {trang}/{so_trang})' + (f' — {ten}' if ten else ''), dam=True, co=12, canh=giua,
+              sau=8, sang_trang=True)
+        _bang(doc, tu, tu + SO_DONG_TRANG_SAU - 1)
+        tu += SO_DONG_TRANG_SAU
+    return doc
+
+
+def ten_file(ho_ten=''):
+    """Tên file Word của phiếu: Phieu_ke_thua[_<họ tên>].docx."""
+    ten = '_'.join(str(ho_ten or '').split())
+    ten = re.sub(r'[\\/:*?"<>|]', '', ten)[:60]
+    return f'Phieu_ke_thua{"_" + ten if ten else ""}.docx'
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# Đọc phiếu đã ghi
+# ---------------------------------------------------------------------------------------------------------------------------------
+def anh_trang(du_lieu):
+    """Tệp tải lên (bytes) → [ảnh PIL RGB] — PDF mỗi trang một ảnh (pypdfium2), ảnh thì xoay theo EXIF. Không phải ảnh / PDF, quá
+    SO_ANH_TOI_DA trang → LoiPhieu."""
+    from PIL import Image, ImageOps, UnidentifiedImageError
+    if du_lieu[:5] == b'%PDF-':
+        import pypdfium2 as pdfium
+        try:
+            with config.KHOA_PDFIUM:
+                pdf = pdfium.PdfDocument(du_lieu)
+                try:
+                    if len(pdf) > SO_ANH_TOI_DA:
+                        raise LoiPhieu(CAU_NHIEU_TRANG, 'qua_nhieu_trang')
+                    return [pdf[i].render(scale=CANH_PDF).to_pil().convert('RGB') for i in range(len(pdf))]
+                finally:
+                    pdf.close()
+        except LoiPhieu:
+            raise
+        except Exception:  # noqa: BLE001 — PDF hỏng / có mật khẩu: pdfium ném lỗi riêng theo bản
+            raise LoiPhieu('Không mở được file PDF (hỏng hoặc có mật khẩu) — chụp lại phiếu thành ảnh.', 'anh_khong_hop_le', 415) from None
+    try:
+        img = Image.open(io.BytesIO(du_lieu))
+        img.load()
+        return [ImageOps.exif_transpose(img).convert('RGB')]
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
+        raise LoiPhieu('File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.', 'anh_khong_hop_le', 415) from None
+
+
+def _gon_so(v):
+    """Chữ một ô Tờ / Thửa: bỏ khoảng trắng, dấu chấm / phẩy thừa ở hai đầu."""
+    return re.sub(r'\s+', '', str(v if v is not None else '')).strip('.,;:-_|')
+
+
+def _dong(trang, stt, to, thua, nghi=()):
+    to, thua = _gon_so(to), _gon_so(thua)
+    ng = {k for k in nghi if k in ('to', 'thua')}
+    ng |= {k for k, v in (('to', to), ('thua', thua)) if not SO_HOP_LE.match(v)}
+    return {'trang': trang, 'stt': stt, 'to': to, 'thua': thua, 'nghi': sorted(ng)}
+
+
+def doc_json(chu, trang=1):
+    """Trả lời của model → các dòng. Không phải mảng JSON đúng dạng → None (nơi gọi đọc lại bằng RapidOCR)."""
+    s = re.sub(r'^```(?:json)?|```$', '', str(chu or '').strip(), flags=re.M).strip()
+    a, b = s.find('['), s.rfind(']')
+    if a < 0 or b < a:
+        return None
+    try:
+        ds = json.loads(s[a:b + 1])
+    except ValueError:
+        return None
+    if not isinstance(ds, list) or not all(isinstance(x, dict) for x in ds):
+        return None
+    out = []
+    for x in ds:
+        to, thua = x.get('to'), x.get('thua')
+        if not all(v is None or isinstance(v, (str, int)) for v in (to, thua)):
+            return None
+        if not _gon_so(to) and not _gon_so(thua):
+            continue
+        stt = x.get('stt')
+        stt = int(stt) if isinstance(stt, int) or (isinstance(stt, str) and stt.strip().isdigit()) else None
+        nghi = x.get('khong_chac') or []
+        out.append(_dong(trang, stt, to, thua, nghi if isinstance(nghi, list) else []))
+    return out
+
+
+def _doc_llm(img, trang):
+    """Một trang bằng model OCR → các dòng, hoặc None (không cấu hình / lỗi / trả sai dạng)."""
+    from ocr import llm_ocr
+    if not llm_ocr.available_providers():
+        return None
+    with tempfile.TemporaryDirectory(prefix='gtdd_phieu_') as tm:
+        f = Path(tm) / 'trang.jpg'
+        img.save(f, format='JPEG', quality=90)
+        try:
+            chu, _ = llm_ocr.transcribe(f, prompt=PROMPT)
+        except Exception:  # noqa: BLE001 — lỗi lạ của lối gọi: đọc bằng RapidOCR, không 500
+            return None
+    return doc_json(chu, trang) if chu else None
+
+
+def _gon_chu(s):
+    import unicodedata
+    s = unicodedata.normalize('NFD', str(s).replace('đ', 'd').replace('Đ', 'D'))
+    return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split())
+
+
+LA_TO = re.compile(r'(so )?t[o0]')                   # "Tờ" sau khi bỏ dấu; RapidOCR hay đọc "Tò", "Tô"
+LA_THUA = re.compile(r'(so )?th\w{0,3}')              # "Thửa": RapidOCR hay rơi chữ có dấu — "Thra", "Tha", "Thua"
+
+
+def dong_tu_khung(khung, trang=1):
+    """Các khung chữ RapidOCR của một trang ([chữ, x0, y0, x1, y1, điểm], tọa độ 0–1) → các dòng. Cột theo khung tiêu đề "Tờ" và
+    "Thửa" cùng hàng với "STT" (hai cột rộng bằng nhau, liền nhau; thấy STT mà thiếu một trong hai thì suy theo bề rộng cột đã in —
+    RONG_MM); dòng theo số STT in sẵn ở bên trái cột Tờ. Không thấy tiêu đề → []."""
+    giua = lambda k: ((k[1] + k[3]) / 2, (k[2] + k[4]) / 2)  # noqa: E731
+    stt = next((k for k in khung if _gon_chu(k[0]) == 'stt'), None)
+    cung_hang = (lambda k: abs(giua(k)[1] - giua(stt)[1]) < max(stt[4] - stt[2], 0.005)) if stt else (lambda k: True)
+    tieu_de = {}
+    for k in khung:
+        g = _gon_chu(k[0])
+        if not cung_hang(k):
+            continue
+        if LA_TO.fullmatch(g) and 'to' not in tieu_de:
+            tieu_de['to'] = k
+        elif LA_THUA.fullmatch(g) and 'thua' not in tieu_de:
+            tieu_de['thua'] = k
+    x = {c: giua(k)[0] for c, k in tieu_de.items()}
+    if stt and len(x) == 1:
+        # tâm cột theo mm từ mép trái bảng: STT 7, Tờ 14 + 15, Thửa 14 + 30 + 15
+        tam = {'stt': RONG_MM[0] / 2, 'to': RONG_MM[0] + RONG_MM[1] / 2, 'thua': RONG_MM[0] + RONG_MM[1] + RONG_MM[2] / 2}
+        (co, xc), x_stt = next(iter(x.items())), giua(stt)[0]
+        ti_le = (xc - x_stt) / (tam[co] - tam['stt'])
+        thieu = 'thua' if co == 'to' else 'to'
+        x[thieu] = x_stt + ti_le * (tam[thieu] - tam['stt'])
+    if len(x) < 2:
+        return []
+    x_to, x_thua = x['to'], x['thua']
+    nua = abs(x_thua - x_to) / 2
+    if nua < 0.01:
+        return []
+    tren = max([k[4] for k in tieu_de.values()] + ([stt[4]] if stt else []))
+    trai_to, giua_cot, phai_thua = x_to - nua, (x_to + x_thua) / 2, x_thua + nua
+    moc = sorted((giua(k)[1], int(k[0])) for k in khung
+                 if k[0].strip().isdigit() and giua(k)[1] > tren and giua(k)[0] < trai_to and len(k[0].strip()) <= 3)
+    if not moc:
+        return []
+    buoc = sorted(b[0] - a[0] for a, b in zip(moc, moc[1:]))
+    cao = buoc[len(buoc) // 2] if buoc else 0.04
+    o = {}
+    for k in khung:
+        x, y = giua(k)
+        if y <= tren or not trai_to <= x <= phai_thua:
+            continue
+        gan = min(moc, key=lambda m: abs(m[0] - y))
+        if abs(gan[0] - y) > cao * 0.6:
+            continue
+        cot = 'to' if x < giua_cot else 'thua'
+        o.setdefault((gan[1], cot), []).append((x, k[0], float(k[5])))
+    out = []
+    for _, stt in moc:
+        a, b = sorted(o.get((stt, 'to'), [])), sorted(o.get((stt, 'thua'), []))
+        if not a and not b:
+            continue
+        thap = {c for c, ds in (('to', a), ('thua', b)) if not ds or min(d for _, _, d in ds) < DIEM_CHAC}
+        out.append(_dong(trang, stt, ''.join(t for _, t, _ in a), ''.join(t for _, t, _ in b), thap))
+    return out
+
+
+def _doc_rapidocr(img, trang):
+    from ocr import toa_do
+    return dong_tu_khung(toa_do.khung_dong(img), trang)
+
+
+def doc_phieu(cac_tep):
+    """Các tệp ảnh / PDF phiếu đã ghi (list bytes — một lần tải lên) → {dong: [{trang, stt, to, thua, nghi}], nguon: 'llm' | 'rapidocr' |
+    'ca_hai', canh_bao: [câu], so_trang}; trang đánh số nối tiếp qua các tệp. Từng trang: model OCR trước, không được thì RapidOCR.
+    Chưa chọn tệp / quá lớn / quá SO_ANH_TOI_DA trang / không cách nào đọc được (model không trả lời và máy không có RapidOCR) →
+    LoiPhieu."""
+    if not cac_tep:
+        raise LoiPhieu('Chưa chọn ảnh phiếu.', 'du_lieu_sai')
+    if sum(len(b) for b in cac_tep) > TEP_TOI_DA:
+        raise LoiPhieu(f'Ảnh quá lớn (tối đa {TEP_TOI_DA // 1024 ** 2} MB mỗi lần đọc).', 'anh_qua_lon', 413)
+    anh = []
+    for b in cac_tep:
+        anh += anh_trang(b)
+        if len(anh) > SO_ANH_TOI_DA:
+            raise LoiPhieu(CAU_NHIEU_TRANG, 'qua_nhieu_trang')
+    from ocr import toa_do
+    dong, nguon, canh_bao = [], set(), []
+    for i, img in enumerate(anh, 1):
+        kq = _doc_llm(img, i)
+        if kq is not None:
+            nguon.add('llm')
+        else:
+            if not toa_do.co_rapidocr():
+                raise LoiPhieu('Không đọc được phiếu: model OCR không trả lời (hoặc chưa cấu hình) và máy này chưa cài RapidOCR — '
+                               'gõ tay Tờ / Thửa.')
+            try:
+                kq = _doc_rapidocr(img, i)
+            except Exception:  # noqa: BLE001 — model RapidOCR lỗi: báo câu, không 500
+                raise LoiPhieu('Không đọc được phiếu bằng RapidOCR — thử lại, hoặc gõ tay Tờ / Thửa.') from None
+            nguon.add('rapidocr')
+        dong += kq
+    if 'rapidocr' in nguon:
+        canh_bao.append('Không dùng được model OCR (chưa cấu hình hoặc không trả lời) nên đã đọc bằng RapidOCR (kém với chữ viết tay) — '
+                        'soát kỹ từng ô với phiếu.')
+    if not dong:
+        canh_bao.append('Không thấy dòng nào có Tờ / Thửa — chụp lại thẳng, rõ, đủ cả bảng (cả dòng tiêu đề cột).')
+    return {'dong': dong, 'nguon': 'ca_hai' if len(nguon) > 1 else nguon.pop(), 'canh_bao': canh_bao, 'so_trang': len(anh)}
