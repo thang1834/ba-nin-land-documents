@@ -1601,6 +1601,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "imageproc",
+ "loi",
  "ort",
  "serde_json",
 ]
