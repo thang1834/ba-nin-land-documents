@@ -236,13 +236,13 @@ pub fn tao_thu_muc(d: &Path, mode: u32) -> Kq<()> {
 }
 
 #[cfg(unix)]
-fn dat_mode_thu_muc(b: &mut fs::DirBuilder, mode: u32) {
+pub fn dat_mode_thu_muc(b: &mut fs::DirBuilder, mode: u32) {
     use std::os::unix::fs::DirBuilderExt;
     b.mode(mode);
 }
 
 #[cfg(not(unix))]
-fn dat_mode_thu_muc(_: &mut fs::DirBuilder, _: u32) {}
+pub fn dat_mode_thu_muc(_: &mut fs::DirBuilder, _: u32) {}
 
 /// `os.chmod` (Windows: bỏ qua — chỉ có cờ chỉ đọc)
 pub fn chmod(p: &Path, mode: u32) -> Kq<()> {
