@@ -134,8 +134,9 @@ DAU_CHE_DO_MAY = 'Chế độ: máy'
 # bản kê sha256 bin/SHA256.txt (trung_tam/goi_ma.py TEN_KE_RUST — gói mã tách bin/ thành phần riêng). Máy nhận vẫn chạy bản Python: công
 # tắc BANIN_LENH_RUST… không đặt; muốn bật thì trỏ BANIN_LENH_RUST_TEP vào bin\banin.exe. Không có cargo / dựng lỗi → gói như cũ + cảnh báo.
 # banin-ocr cần onnxruntime.dll ngoài gói (gói mặc định không kèm OCR) — dựng được thì kèm.
-CRATE_RUST = ('banin', 'tho', 'phu_phan_loai', 'ocr')
-NHI_PHAN_RUST = ('banin', 'banin-tho', 'banin-tho-nen', 'banin-phu-phan-loai', 'banin-ocr')
+# crate → nhị phân nó dựng ra: crate dựng lỗi thì không kèm nhị phân của nó (bản cũ còn trong release/ là của lần dựng khác)
+CRATE_RUST = {'banin': ('banin',), 'tho': ('banin-tho', 'banin-tho-nen'), 'phu_phan_loai': ('banin-phu-phan-loai',), 'ocr': ('banin-ocr',)}
+NHI_PHAN_RUST = tuple(t for ds in CRATE_RUST.values() for t in ds)
 CONG_THU = 8597                    # cổng phụ chạy thử máy chủ giao diện của gói ở bước [7] (không đụng 8501 / 8502)
 # Bước kiểm [7] của bản chỉ Đổi tên chỉ chạy test của trang đó + RapidOCR (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần
 # doi_ten_gcn thôi" — cả bộ ~35–40 phút, bộ này vài phút); mã khác vẫn biên dịch và phải nạp được (bước kiểm nạp module)
@@ -367,29 +368,30 @@ def kem_python(dich, thu_muc, kem_ocr=True):
 
 def dung_rust(thu_muc_dung):
     """cargo build --release --locked từng crate của CRATE_RUST trong rust/ (CARGO_TARGET_DIR của máy, không đặt thì
-    <thư mục dựng>/rust-target) → (thư mục release, [cảnh báo]); không có cargo → (None, [cảnh báo]). Crate dựng lỗi thì bỏ, crate khác
-    vẫn dựng (banin-ocr cần onnxruntime lúc chạy, không cần lúc dựng)."""
+    <thư mục dựng>/rust-target) → (thư mục release, [cảnh báo], {nhị phân của crate dựng lỗi}); không có cargo → (None, [cảnh báo], {}).
+    Crate dựng lỗi thì bỏ, crate khác vẫn dựng (banin-ocr cần onnxruntime lúc chạy, không cần lúc dựng)."""
     cargo = shutil.which('cargo')
     if not cargo:
-        return None, ['không có cargo trên PATH (cài Rust: rustup.rs)']
+        return None, ['không có cargo trên PATH (cài Rust: rustup.rs)'], set()
     target = Path(os.environ.get('CARGO_TARGET_DIR') or Path(thu_muc_dung) / 'rust-target')
     env = {**os.environ, 'CARGO_TARGET_DIR': str(target)}
-    canh_bao = []
+    canh_bao, hong = [], set()
     for crate in CRATE_RUST:
         r = subprocess.run([cargo, 'build', '--release', '--locked', '-p', crate], cwd=ROOT / 'rust', env=env, capture_output=True,
                            text=True, encoding='utf-8', errors='replace', stdin=subprocess.DEVNULL)
         if r.returncode:
             cuoi = [d for d in r.stderr.strip().splitlines() if d.strip()][-1:] or ['?']
             canh_bao.append(f'crate {crate} dựng lỗi (mã {r.returncode}): {cuoi[0][:200]}')
-    return target / 'release', canh_bao
+            hong.update(CRATE_RUST[crate])
+    return target / 'release', canh_bao, hong
 
 
-def kem_rust(release, goi):
-    """Chép nhị phân NHI_PHAN_RUST có trong `release` vào goi/bin/ + bản kê bin/SHA256.txt (goi_ma.ghi_ke_rust) → {tên: sha256};
-    không có nhị phân nào → {} (gói không có bin/)."""
+def kem_rust(release, goi, bo=()):
+    """Chép nhị phân NHI_PHAN_RUST có trong `release` (trừ `bo` — của crate vừa dựng lỗi) vào goi/bin/ + bản kê bin/SHA256.txt
+    (goi_ma.ghi_ke_rust) → {tên: sha256}; không có nhị phân nào → {} (gói không có bin/)."""
     sys.path.insert(0, str(ROOT))
     from trung_tam import goi_ma
-    co = [release / f'{t}.exe' for t in NHI_PHAN_RUST if release and (release / f'{t}.exe').is_file()]
+    co = [release / f'{t}.exe' for t in NHI_PHAN_RUST if t not in bo and release and (release / f'{t}.exe').is_file()]
     if not co:
         return {}
     d = goi / goi_ma.THU_MUC_RUST
@@ -635,8 +637,8 @@ def main():
     ke_rust = {}
     if WINDOWS:     # nhị phân Rust (mục 7e): thiếu cargo / dựng lỗi thì gói như cũ
         print('[6b] Nhị phân Rust (cargo build --release --locked)')
-        release, canh_bao = dung_rust(thu_muc)
-        ke_rust = kem_rust(release, goi)
+        release, canh_bao, hong = dung_rust(thu_muc)
+        ke_rust = kem_rust(release, goi, hong)
         for c in canh_bao:
             print(f'   ⚠ {c}')
         print(f'   ✓ {len(ke_rust)} nhị phân vào bin\\: {", ".join(sorted(ke_rust))} (máy nhận vẫn chạy bản Python tới khi bật công tắc)'
