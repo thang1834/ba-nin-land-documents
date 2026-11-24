@@ -3,8 +3,9 @@
 // do máy chủ làm — bao-cao-tt.ts), tải về, đánh dấu / bỏ đánh dấu đã bàn giao. Nhãn dùng chung với form Bước 5 của trang Chạy bước OCR
 // (chay_buoc/bao-cao.ts).
 // 17/11/2026: ô "Xuất kèm hồ sơ GCN/GT" như Bước 5 trên máy (ở Phiên này và (cả xã)) — máy chủ xếp file GCN / GT theo quy tắc của Bước 5,
-// trang báo cỡ ước lượng của gói theo Phạm vi; báo cáo có gói thì thêm nút Hồ sơ: xin vé tải dùng một lần rồi trình duyệt tải thẳng file
-// ZIP xuống đĩa (dạng luồng, như Tải ZIP của Chia phiên).
+// trang báo cỡ ước lượng của gói theo Phạm vi; báo cáo có gói thì thêm nút Hồ sơ: xin vé tải rồi trình duyệt tải thẳng file ZIP xuống
+// đĩa (dạng luồng, như Tải ZIP của Chia phiên). 24/11/2026: vé dùng được 12 giờ, đứt mạng thì trình duyệt tải tiếp từ chỗ đứt; gói lớn
+// thì câu báo nhắc để máy không ngủ (cauDangTai).
 // 17/11/2026: ô "Báo cáo của" — Phiên này (phiên + bảng đang mở, như trước) hay (cả xã): một báo cáo gom các thôn đã OCR xong + ô Kèm
 // đơn ĐKĐĐ, cùng chữ và cùng cách chọn với Bước 5 trên máy khi ô Địa bàn ở "(cả xã)" (FormOcr5.vue); bảng Phiên đưa vào báo cáo; ba ô số
 // Đã kiểm / Chưa kiểm / Loại bỏ ở cả hai chế độ.
@@ -26,7 +27,7 @@ import { banGiaoPhien, baoCaoGom, boDanhDau, CAU_KHONG_CO_GOI, cauConChuaKiem, c
   coHien, dangMo, danhDau, dsBaoCao, gioMay, HELP_XUAT_HO_SO, MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, phienGom, soBanGiao, taiThongBao, taiVe,
   thonChuaXong, thonConChuaKiem, thonXong, tongCuaBang, tongGom, uocKem, veTaiHoSo, viecDangMo, xuat, xuatGom, type BanGiaoPhien, type BaoCaoGom,
   type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
-import { moLienKetTai } from './chia-gop-nguon'
+import { cauDangTai, moLienKetTai } from './chia-gop-nguon'
 
 const props = defineProps<{ diaBanId: number; phienId: number; phien: string; bang: string; chuaKiem: number }>()
 const mo = defineModel<boolean>('open', { required: true })
@@ -175,7 +176,8 @@ const taiHoSo = useHanhDong(async (bc: BaoCaoTt) => {
   try {
     const v = await veTaiHoSo(bc.id)
     moLienKetTai(v.url, v.ten)
-    thongBao(`Đang tải ${v.ten}`, 'success')
+    const [cau, giay] = cauDangTai(v.ten, v.co, 'nút Hồ sơ')
+    thongBao(cau, 'success', giay)
   } finally {
     dangTaiVe.value = null
   }

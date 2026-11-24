@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import type { KetQuaNap, LanChia, TongQuan } from '../src/components/ra_soat_ocr/chia-gop'
-import { CHUA_SO_SANH, moLienKetTai, nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../src/components/ra_soat_ocr/chia-gop-nguon'
+import { cauDangTai, CHUA_SO_SANH, GOI_LON, moLienKetTai, nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../src/components/ra_soat_ocr/chia-gop-nguon'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -84,6 +84,18 @@ describe('nguồn Chia / Gộp trên máy chủ trung tâm', () => {
     expect(bam).toEqual(['https://may-chu.example/api/v1/tai-zip-chia/VE123|ocr_a__Phần 1.zip|noopener'])
     expect(document.querySelectorAll('a[download]').length).toBe(0)
     expect(CHUA_SO_SANH).toBe('chua_so_sanh')
+  })
+
+  it('câu báo lúc bắt đầu tải: gói lớn nhắc để máy không ngủ + cách tải tiếp, hiện lâu hơn; gói nhỏ chỉ tên + cỡ', () => {
+    expect(cauDangTai('a.zip', 2 * 1024 * 1024, 'Tải ZIP')).toEqual(['Đang tải a.zip (2 MB)', 5])
+    expect(cauDangTai('a.zip', undefined, 'Tải ZIP')).toEqual(['Đang tải a.zip', 5])
+    const [cau, giay] = cauDangTai('BaoCao_ho_so.zip', 9 * 1024 ** 3, 'nút Hồ sơ')
+    expect(cau).toContain('BaoCao_ho_so.zip (9 GB)')
+    expect(cau).toContain('để máy không ngủ')
+    expect(cau).toContain('Ctrl+J')
+    expect(cau).toContain('bấm nút Hồ sơ lại')
+    expect(giay).toBe(20)
+    expect(cauDangTai('b.zip', GOI_LON, 'Tải ZIP')[1]).toBe(20)
   })
 
   it('nguồn máy giữ nguyên các tuyến cũ và có Mở thư mục, không có Tải ZIP', () => {

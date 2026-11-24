@@ -121,22 +121,22 @@ def test_dang_lam_hai_tab_het_han_cung_quay_lai_khong_khoa_cheo(phien, engine_th
         assert [m.tab for m in DL.cua_dia_ban(p, 1)] == ['c', 'd']
 
 
-def test_ve_tai_cap_o_tien_trinh_nay_dung_o_tien_trinh_kia_mot_lan(may_khach, kh2, vao, du_lieu, kho):  # noqa: F811
+def test_ve_tai_cap_o_tien_trinh_nay_dung_o_tien_trinh_kia_nhieu_lan(may_khach, kh2, vao, du_lieu, kho):  # noqa: F811
     db, po = du_lieu
     sua = vao('a@gmail.com', quyen={db.id: 'sua'})
     lan = _chia(may_khach, sua, po)['lan_chia']
     duong = f'/api/v1/phien-ocr/{po.id}/chia-gop/{lan["id"]}/ve-tai'
     k2 = kh2()
     ve = may_khach.post(duong, headers=sua, json={'phan': 'Phần 1'}).json()['duong']
-    ma = _song_song(*[lambda kh=kh: kh.get(ve).status_code for kh in (may_khach, k2, may_khach, k2)])
-    assert sorted(ma) == [200, 404, 404, 404]
+    kq = _song_song(*[lambda kh=kh: (lambda r: (r.status_code, r.content))(kh.get(ve)) for kh in (may_khach, k2, may_khach, k2)])
+    assert [m for m, _ in kq] == [200] * 4 and len({nd for _, nd in kq}) == 1                    # cả hai tiến trình ra đúng một gói
     # vé loại này không dùng được ở tuyến khác, và vẫn còn để dùng đúng chỗ
     ve = k2.post(duong, headers=sua, json={'phan': 'Phần 1'}).json()['duong']
     assert may_khach.get(ve.replace('tai-zip-chia', 'tai-zip-ho-so')).status_code == 404
     assert may_khach.get(ve).status_code == 200
 
 
-def test_ve_tai_hai_ket_noi_cung_lay_chi_mot_duoc_va_mat_ca_khi_phan_sau_loi(phien, engine_thu):
+def test_ve_tai_nhieu_ket_noi_cung_doc_duoc_den_het_han(phien, engine_thu):
     P = sessionmaker(bind=engine_thu)
     with P.begin() as p:
         ve = VT.cap(p, 'thu', {'a': 1}, 60)
@@ -144,15 +144,13 @@ def test_ve_tai_hai_ket_noi_cung_lay_chi_mot_duoc_va_mat_ca_khi_phan_sau_loi(phi
 
     def lay():
         with P() as p:
-            kq = VT.dung(p, ve, 'thu')
-            p.rollback()                        # phần sau của yêu cầu hỏng: vé vẫn mất
-            return kq
-    assert sorted(_song_song(*[lay] * 4), key=str) == [None, None, None, {'a': 1}] or _song_song(lay) == ['?']
+            return VT.doc(p, ve, 'thu')
+    assert _song_song(*[lay] * 4) == [{'a': 1}] * 4
     with P() as p:
-        assert VT.dung(p, cu, 'thu') is None
-        VT.cap(p, 'thu', {}, 60)
+        assert VT.doc(p, cu, 'thu') is None and VT.doc(p, ve, 'khac') is None and VT.doc(p, 've-la', 'thu') is None
+        VT.cap(p, 'thu', {}, 60)                # cấp vé mới dọn vé quá hạn của mọi người
         p.commit()
-        assert len(p.execute(select(M.VeTai)).scalars().all()) == 1
+        assert len(p.execute(select(M.VeTai)).scalars().all()) == 2
 
 
 def test_gop_so_sanh_o_tien_trinh_nay_ghi_o_tien_trinh_kia(phien, may_khach, kh2, vao, du_lieu, kho, tmp_path):  # noqa: F811

@@ -272,7 +272,7 @@ def test_bang_khong_co_tab_chia_va_file_khong_dung(phien, may_khach, vao, du_lie
 
 
 # ------------------------------------------------------------------------------------------------------------ vé tải ZIP dạng luồng
-def test_ve_tai_zip_dung_mot_lan_khong_can_header_dang_nhap(phien, may_khach, vao, du_lieu, kho):
+def test_ve_tai_zip_dung_nhieu_lan_tai_tiep_khong_can_header_dang_nhap(phien, may_khach, vao, du_lieu, kho):
     db, po = du_lieu
     sua, xem = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'})
     lan = _chia(may_khach, sua, po)['lan_chia']
@@ -280,20 +280,33 @@ def test_ve_tai_zip_dung_mot_lan_khong_can_header_dang_nhap(phien, may_khach, va
     assert may_khach.post(duong, headers=xem, json={'phan': 'Phần 1'}).status_code == 403
     assert may_khach.post(duong, headers=sua, json={'phan': 'Phần 9'}).status_code == 404
     ve = may_khach.post(duong, headers=sua, json={'phan': 'Phần 1'}).json()
-    assert ve['duong'].startswith('/api/v1/tai-zip-chia/') and ve['ten'] == f'{PHIEN_MAY}__Phần 1.zip' and ve['het_han_giay'] == 120
+    assert ve['duong'].startswith('/api/v1/tai-zip-chia/') and ve['ten'] == f'{PHIEN_MAY}__Phần 1.zip' and ve['het_han_giay'] == 12 * 3600
     r = may_khach.get(ve['duong'])                                                               # không gửi Authorization: vé là quyền
     assert r.status_code == 200 and r.headers['content-type'] == 'application/zip' and "filename*=UTF-8''" in r.headers['content-disposition']
-    z = zipfile.ZipFile(io.BytesIO(r.content))
+    ca = r.content
+    assert len(ca) == ve['co'] == int(r.headers['content-length']) and r.headers['accept-ranges'] == 'bytes'
+    z = zipfile.ZipFile(io.BytesIO(ca))
     assert z.testzip() is None and z.read(f'{GOC_ZIP}/ho_so/HS1/HS1-GCN.pdf') == b'%PDF-gia HS1' and f'{GOC_ZIP}/{BANG}' in z.namelist()
-    assert may_khach.get(ve['duong']).status_code == 404                                         # dùng một lần
+    # gói giữ trong vé: tải tiếp (kể cả sau vài giây — bảng xlsx dựng lại sẽ khác giờ) ghép lại đúng từng byte
+    for a in (1, len(ca) // 3, len(ca) - 1):
+        t = may_khach.get(ve['duong'], headers={'Range': f'bytes={a}-', 'If-Range': r.headers['etag']})
+        assert t.status_code == 206 and ca[:a] + t.content == ca
     assert may_khach.get('/api/v1/tai-zip-chia/ve-khong-co').status_code == 404
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip')).scalar_one()
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip')).scalar_one()             # lần tải tiếp không ghi thêm
     assert nk.sau['phan'] == 'Phần 1' and nk.sau['so_tep'] == 1 and nk.nguoi_dung_id is not None
+    # kiểm chéo 24/11/2026: lượt đầu của một phần mà xin Range từ byte 1 (liên kết lộ ra: tải trọn gói trừ 'P' của 'PK') trước đây không
+    # để lại dòng nào — nay IP chưa có dòng cho phần đó thì ghi (kèm IP, byte đầu); cùng IP tải tiếp thì không ghi thêm
+    ve2 = may_khach.post(duong, headers=sua, json={'phan': 'Phần 2'}).json()
+    for _ in range(2):
+        assert may_khach.get(ve2['duong'], headers={'Range': 'bytes=1-'}).status_code == 206
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip').order_by(M.NhatKy.id)).scalars().all()
+    assert len(nk) == 2 and (nk[1].sau['phan'], nk[1].sau['tu_byte']) == ('Phần 2', 1) and nk[1].sau['ip']
     # người vừa bị thu quyền sửa thì vé đã cấp cũng hết dùng
     ve3 = may_khach.post(duong, headers=sua, json={'phan': 'Phần 2'}).json()
     phien.execute(M.QuyenDiaBan.__table__.update().where(M.QuyenDiaBan.dia_ban_id == db.id).values(vai='xem'))
     phien.commit()
-    assert may_khach.get(ve3['duong']).status_code == 404
+    r = may_khach.get(ve3['duong'])
+    assert r.status_code == 404 and 'Tải ZIP' in r.json()['loi']
 
 
 def test_ve_tai_zip_het_han(phien, may_khach, vao, du_lieu, kho):
@@ -303,17 +316,8 @@ def test_ve_tai_zip_het_han(phien, may_khach, vao, du_lieu, kho):
     ve = may_khach.post(f'/api/v1/phien-ocr/{po.id}/chia-gop/{lan["id"]}/ve-tai', headers=sua, json={'phan': 'Phần 2'}).json()
     phien.execute(M.VeTai.__table__.update().values(het_han_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
     phien.commit()
-    assert may_khach.get(ve['duong']).status_code == 404
-
-
-def test_luong_zip_phat_tung_khuc_va_bo_tep_vua_roi_kho(kho, tmp_path):
-    f = tmp_path / 'lon.pdf'
-    f.write_bytes(b'x' * 300_000)
-    sha256, _, _ = kho.nhap(f)
-    khuc = list(CG.luong_zip(kho, [('du_lieu', 'p/bang.json', b'{}'), ('tep', 'p/hs/lon.pdf', sha256), ('tep', 'p/hs/mat.pdf', 'f' * 64)], co_khuc=100_000))
-    assert len(khuc) >= 4 and max(len(k) for k in khuc) < 150_000                                # không gom cả file vào một khúc
-    z = zipfile.ZipFile(io.BytesIO(b''.join(khuc)))
-    assert z.testzip() is None and z.namelist() == ['p/bang.json', 'p/hs/lon.pdf'] and len(z.read('p/hs/lon.pdf')) == 300_000
+    r = may_khach.get(ve['duong'])
+    assert r.status_code == 404 and 'hết hạn' in r.json()['loi']
 
 
 # ------------------------------------------------------------------------------------------------------------ lần nạp sống qua khởi động lại
