@@ -1,19 +1,16 @@
-// Nguồn dữ liệu của trang Sổ theo dõi (15/11/2026): sổ ở MÁY NÀY (ui/api/routers/so_theo_doi.py — file xlsx)
-// hay ở MÁY CHỦ TRUNG TÂM (trung_tam/routers/so_theo_doi.py — docs/may-chu-trung-tam.md mục 5h). Hai nguồn trả cùng một dạng cho trang.
-// Khác nhau khi làm trên máy chủ trung tâm:
+// Nguồn dữ liệu của trang Sổ theo dõi (15/11/2026): MÁY CHỦ TRUNG TÂM (trung_tam/routers/so_theo_doi.py — docs/may-chu-trung-tam.md
+// mục 5h):
 // - lưu THEO DÒNG: mỗi thửa một lệnh sửa mang `phien_ban` của dòng lúc đọc. Người khác vừa sửa dòng đó (409 kèm bản mới): ô nào của
 //   mình mà họ KHÔNG đụng tới thì ghi tiếp lên bản mới; ô họ cũng vừa sửa thì không đè, báo trùng kèm giá trị đang có;
 // - TỰ CẬP NHẬT (16/11/2026): trang nghe luồng sự kiện của máy chủ — dòng người khác vừa sửa thay tại chỗ, sổ đổi cả loạt (Bước 2,
 //   Bước 5, nhập lại) thì đọc lại trang;
-// - sắp theo cột và ô "Chỉ dòng có cảnh báo" làm ở máy chủ như trên máy (16/11/2026);
-// - cột Mở hồ sơ thành cột XEM HỒ SƠ (17/11/2026): hồ sơ nằm trong kho tệp của máy chủ nên không mở thư mục được — máy chủ tìm hồ sơ
-//   của dòng theo đúng quy tắc cột Mở hồ sơ trên máy rồi trả `_mo` {ma, phien, co}; bấm ô là xem PDF của hồ sơ (XemHoSo.vue —
-//   hoSoCuaDong / tepHoSo bên dưới);
+// - sắp theo cột và ô "Chỉ dòng có cảnh báo" làm ở máy chủ (16/11/2026);
+// - cột XEM HỒ SƠ (17/11/2026): hồ sơ nằm trong kho tệp của máy chủ — máy chủ tìm hồ sơ của dòng rồi trả `_mo` {ma, phien, co}; bấm ô là
+//   xem PDF của hồ sơ (XemHoSo.vue — hoSoCuaDong / tepHoSo bên dưới);
 // - XEM THEO THÔN / THÔN CŨ (20/11/2026): `theo` + `thon` gửi lên máy chủ — máy chủ trả `nhom_thon` (tổng hợp từng thôn của cả sheet)
 //   và chỉ thửa của thôn đang chọn (quy tắc Tách theo thôn của Bước 1: tờ chung tính cho mọi thôn có tờ đó);
-// - Google Sheet cố định "Sổ theo dõi theo thôn" (20/11/2026 — trung_tam/so_theo_doi_sheet.py): mở + chia sẻ theo Gmail (sheetSo bên dưới);
-//   trang máy này không có hai phần trên (máy không trả `co_thon` / `google_sheet`).
-import { api, LoiApi } from '../../api/client'
+// - Google Sheet cố định "Sổ theo dõi theo thôn" (20/11/2026 — trung_tam/so_theo_doi_sheet.py): mở + chia sẻ theo Gmail (sheetSo bên dưới).
+import { LoiApi } from '../../api/client'
 import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import { chuoi, type DemSua } from '../chung/dem-sua'
 
@@ -25,11 +22,11 @@ export interface TrangSo {
   che_do: string; phien_ban: string; sheets: { ma: string; nhan: string }[]; sheet: string; cot: CotMay[]; thieu: string[]
   canh_bao_cau_truc: string; tong: number; so_khop: number; trang: number
   so_trang: number; moi_trang: number; cau_dong: string; dong: Dong[]; sap: string; giam: boolean
-  /** Con trỏ sự kiện lúc đọc (chỉ máy chủ trung tâm): nghe từ sau sự kiện này. */
+  /** Con trỏ sự kiện lúc đọc: nghe từ sau sự kiện này. */
   su_kien_id?: number
-  /** Các cột mà ô Xem hồ sơ đọc (chỉ máy chủ trung tâm): dòng người khác vừa sửa mà đổi một cột này thì đọc lại trang. */
+  /** Các cột mà ô Xem hồ sơ đọc: dòng người khác vừa sửa mà đổi một cột này thì đọc lại trang. */
   cot_mo?: string[]
-  /** Xem theo thôn (chỉ máy chủ trung tâm): '' | 'thon' | 'thon_cu', thôn đang chọn, tổng hợp từng thôn (null khi không xem theo thôn). */
+  /** Xem theo thôn: '' | 'thon' | 'thon_cu', thôn đang chọn, tổng hợp từng thôn (null khi không xem theo thôn). */
   theo?: string
   thon?: string
   nhom_thon?: NhomThon[] | null
@@ -72,20 +69,8 @@ export interface NguonSo {
   /** Ghi mọi ô trong đệm của sheet (kể cả thửa đang bị lọc khuất). */
   luu(sheet: string, dem: DemSua): Promise<KetQua>
   docLai(): Promise<void>
-  /** Nghe thay đổi của sổ từ sau sự kiện `tu` (chỉ máy chủ trung tâm) → hàm dừng. */
+  /** Nghe thay đổi của sổ từ sau sự kiện `tu` → hàm dừng. */
   nghe?(tu: number, nhan: (sk: SuKienSo) => void, ketNoi: (co: boolean) => void): () => void
-}
-
-// ------------------------------------------------------------------------------------------------ máy này
-export const nguonMay: NguonSo = {
-  doc: l => api.get<TrangSo>('/api/so-theo-doi/dong', {
-    sheet: l.sheet || undefined, gcn: l.gcn, don: l.don, hoac: l.hoac || undefined, tim: l.tim || undefined, canh_bao: l.canhBao || undefined, trang: l.trang,
-    sap: l.sap || undefined, giam: l.giam || undefined,
-  }),
-  luu: (sheet, dem) => api.post<KetQua>('/api/so-theo-doi/luu', {
-    sheet, thay_doi: Object.fromEntries(Object.entries(dem).map(([k, d]) => [k, { ...d.o }])),
-  }),
-  docLai: async () => { await api.post('/api/so-theo-doi/doc-lai') },
 }
 
 // ------------------------------------------------------------------------------------------------ máy chủ trung tâm

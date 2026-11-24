@@ -17,7 +17,7 @@ Máy chủ trung tâm ghi lên Drive của tài khoản kho (bản gốc kho t�
 | `drive_rest.py` | `trung_tam/kho_drive.py` (`muc_luc_drive`, `bao_cao_drive` dùng qua nó), `trung_tam/trien_khai/van_hanh.py`, `scripts/kho_dang_nhap.py`; `ui/core/ban_do.py` (`sha256_tep`) |
 | `loi.py` | `drive_rest`, `xac_thuc`, `trung_tam/routers/tien_do_bao_cao_ngay.py` |
 | `xac_thuc.py` | `scripts/kho_dang_nhap.py`, `trung_tam/trien_khai/dang_nhap_drive.py` (so Gmail vừa chọn với token kho của máy) |
-| `to_ban_do.py` | luật trạng thái file .dgn: `ui/core/ban_do.py`, `ui/api/routers/quan_tri_ban_do.py`, `trung_tam/quan_tri_ban_do.py` |
+| `to_ban_do.py` | luật trạng thái file .dgn: `ui/core/ban_do.py`, `trung_tam/quan_tri_ban_do.py` |
 | `__init__.py` | `ten_may()` — `scripts/bao_cao_ngay.py` |
 
 - Đăng nhập tài khoản kho trên máy quản trị: `python -X utf8 scripts/kho_dang_nhap.py --kho` (thêm `--trang-thai`, `--dang-xuat`, `--thu-hoi`). Token mã hóa DPAPI ở `.secrets/google_token_kho.dpapi`, chỉ dùng được trên đúng máy và tài khoản Windows đó.
@@ -25,6 +25,6 @@ Máy chủ trung tâm ghi lên Drive của tài khoản kho (bản gốc kho t�
 
 ## 3. Máy còn đặt chế độ kho
 
-Biến môi trường `KHO_BACKEND=drive`, hoặc `"kho": "drive"` trong `data/cau_hinh.json` (biến đè `cau_hinh.json`): giao diện không mở (mã thoát 2) và script bước dừng, cùng câu `✗ Chế độ kho Drive (GTDD) đã gỡ khỏi phần mềm ngày 22/11/2026 mà máy này còn đặt … — chưa chạy gì. …` (`config.loi_kho_drive_da_go`) — không làm nhầm trên `data/` trống. Về chế độ máy: bỏ biến (`setx KHO_BACKEND ""` rồi mở cửa sổ lệnh mới, hoặc xóa ở Cài đặt Windows) hay xóa dòng `"kho"` trong `data/cau_hinh.json`, chép dữ liệu địa bàn về như mục 1. Phần mềm không tự sửa cấu hình. Script bước chạy với `GTDD_DATA_ROOT` (máy thợ, máy chủ trung tâm) không kiểm: gốc dữ liệu do bên gọi chỉ rõ. Bản chỉ Rà soát OCR / chỉ Đổi tên xưa nay luôn làm trên máy nên bỏ qua hai chỗ đặt này.
+Biến môi trường `KHO_BACKEND=drive`, hoặc `"kho": "drive"` trong `data/cau_hinh.json` (biến đè `cau_hinh.json`): script bước dừng (giao diện cục bộ 8501 — đã gỡ 24/11/2026 — cũng không mở, mã thoát 2), cùng câu `✗ Chế độ kho Drive (GTDD) đã gỡ khỏi phần mềm ngày 22/11/2026 mà máy này còn đặt … — chưa chạy gì. …` (`config.loi_kho_drive_da_go`) — không làm nhầm trên `data/` trống. Về chế độ máy: bỏ biến (`setx KHO_BACKEND ""` rồi mở cửa sổ lệnh mới, hoặc xóa ở Cài đặt Windows) hay xóa dòng `"kho"` trong `data/cau_hinh.json`, chép dữ liệu địa bàn về như mục 1. Phần mềm không tự sửa cấu hình. Script bước chạy với `GTDD_DATA_ROOT` (máy thợ, máy chủ trung tâm) không kiểm: gốc dữ liệu do bên gọi chỉ rõ. Bản chỉ Rà soát OCR / chỉ Đổi tên xưa nay luôn làm trên máy nên bỏ qua hai chỗ đặt này.
 
-Máy cài gói kho Drive cũ (`PHIEN_BAN.txt` không có dòng `Chế độ: máy`, không đặt biến nào) **không nhận ra được** khi cài gói mới đè lên: mở ra là chế độ máy với `data/` đang có. Máy đó hỏi quản trị trước khi cài; đừng phát bản cập nhật cho loại `BaNin_Drive` ([dong-goi.md](dong-goi.md)).
+Máy cài gói kho Drive cũ (`PHIEN_BAN.txt` không có dòng `Chế độ: máy`, không đặt biến nào) **không nhận ra được** khi cài gói mới đè lên: mở ra là chế độ máy với `data/` đang có. Máy đó hỏi quản trị trước khi cài; đừng phát bản cập nhật cho loại `BaNin_Drive`. Từ 24/11/2026 không dựng gói mới nữa (đóng gói đã gỡ cùng giao diện cục bộ 8501).

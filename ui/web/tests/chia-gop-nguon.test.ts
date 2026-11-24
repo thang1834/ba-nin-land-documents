@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import type { KetQuaNap, LanChia, TongQuan } from '../src/components/ra_soat_ocr/chia-gop'
-import { cauDangTai, CHUA_SO_SANH, GOI_LON, moLienKetTai, nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../src/components/ra_soat_ocr/chia-gop-nguon'
+import { cauDangTai, CHUA_SO_SANH, GOI_LON, moLienKetTai, taoNguonChiaGopTrungTam } from '../src/components/ra_soat_ocr/chia-gop-nguon'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -28,8 +28,6 @@ describe('nguồn Chia / Gộp trên máy chủ trung tâm', () => {
   it('tổng quan, chia, so sánh, ghi gọi tuyến của phiên đang mở; tải ZIP theo lần chia + tên phần', async () => {
     const goi = datFetch(g => (g.duong.endsWith('/ve-tai') ? json({ duong: '/api/v1/tai-zip-chia/VE123', ten: 'ocr_a__Phần 1.zip', het_han_giay: 120 }) : json({ ok: true })))
     const nguon = taoNguonChiaGopTrungTam(() => 5)
-    expect(nguon.trenTrungTam).toBe(true)
-    expect(nguon.moThuMuc).toBeUndefined()                                       // máy chủ không có thư mục nào để mở
     await nguon.tongQuan('ocr_a', 'ra_soat.xlsx')
     await nguon.chia({ phien: 'ocr_a', bang: 'ra_soat.xlsx' } as TongQuan, [{ ten: 'Phần 1', ma: ['HS1'] }])
     // tải ZIP: xin vé rồi trả liên kết tuyệt đối tới máy chủ — trình duyệt tự tải xuống đĩa, trang không giữ file trong bộ nhớ
@@ -96,9 +94,5 @@ describe('nguồn Chia / Gộp trên máy chủ trung tâm', () => {
     expect(cau).toContain('bấm nút Hồ sơ lại')
     expect(giay).toBe(20)
     expect(cauDangTai('b.zip', GOI_LON, 'Tải ZIP')[1]).toBe(20)
-  })
-
-  it('nguồn máy giữ nguyên các tuyến cũ và có Mở thư mục, không có Tải ZIP', () => {
-    expect([nguonChiaGopMay.trenTrungTam, typeof nguonChiaGopMay.moThuMuc, nguonChiaGopMay.taiZip]).toEqual([false, 'function', undefined])
   })
 })

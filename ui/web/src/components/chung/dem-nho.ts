@@ -1,5 +1,5 @@
 // Đệm ô chưa lưu của Sổ theo dõi nhớ qua F5 (18/11/2026): bản sao đệm (dem-sua.ts, theo từng SHEET) ghi vào sessionStorage của tab theo
-// nơi làm + địa bàn (khóa `gtdd_so_dem:<ngữ cảnh>`), đọc lại khi trang nạp sổ của đúng ngữ cảnh đó. Lúc đọc lại, ô của dòng đang hiện mà
+// địa bàn (khóa `gtdd_so_dem:<ngữ cảnh>`), đọc lại khi trang nạp sổ của đúng ngữ cảnh đó. Lúc đọc lại, ô của dòng đang hiện mà
 // sổ đã đổi khác giá trị gốc (người khác / Bước 5 vừa ghi) thì bỏ — không ghi đè việc người khác bằng giá trị gõ từ trước; dòng không có
 // trên trang đang hiện giữ nguyên (lúc Lưu máy chủ vẫn so giá trị gốc từng ô và báo ô bị ghi ngoài / dòng không còn).
 import { chuoi, type DemSua, type DongSua, type OSua } from './dem-sua'

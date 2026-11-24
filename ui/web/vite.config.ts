@@ -6,15 +6,16 @@ import { writeFileSync } from 'node:fs'
 import { BIEU_TUONG, BIEU_TUONG_NUXT_UI } from './src/bieu-tuong.ts'
 import { dauNguon } from './dau-nguon.mjs'
 
-// Máy chủ API khi chạy `npm run dev` (Vite proxy /api sang đó). Mặc định máy chủ thử ở cổng 8502 (docs/chuyen-giao-dien/quy-uoc.md).
-const API = process.env.GTDD_API ?? 'http://127.0.0.1:8502'
+// Máy chủ API khi chạy `npm run dev` (Vite proxy /api sang đó): máy chủ trung tâm thử trên máy (`python -m trung_tam`, cổng 8600 mặc
+// định); đặt GTDD_API để trỏ chỗ khác.
+const API = process.env.GTDD_API ?? 'http://127.0.0.1:8600'
 
 export default defineConfig({
-  // './': đường dẫn tài nguyên tương đối theo <base href> của index.html — một bản dựng chạy được ở '/' (máy chủ giao diện) và
-  // '/lam-viec/' (bản web của máy chủ trung tâm — trung_tam/routers/web.py)
+  // './': đường dẫn tài nguyên tương đối theo <base href> của index.html — máy chủ trung tâm thay thành '/lam-viec/'
+  // (trung_tam/routers/web.py); '/' khi chạy npm run dev
   base: './',
   plugins: [
-    // dist/dau_nguon.txt = dấu nguồn lúc dựng (dau-nguon.mjs): dong_goi.py so với nguồn hiện tại, dist cũ hơn nguồn thì không đóng gói
+    // dist/dau_nguon.txt = dấu nguồn lúc dựng (dau-nguon.mjs): máy chủ trung tâm lấy làm mã bản dựng (trung_tam/routers/web.py)
     { name: 'gtdd-dau-nguon', apply: 'build', closeBundle() { writeFileSync('dist/dau_nguon.txt', dauNguon('.') + '\n') } },
     vueRouter({ dts: 'src/route-map.d.ts', routesFolder: 'src/pages' }),
     vue(),

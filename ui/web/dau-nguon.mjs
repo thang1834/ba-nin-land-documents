@@ -1,7 +1,7 @@
 // Dấu nguồn của bản dựng giao diện: băm SHA-256 các file nguồn quyết định nội dung ui/web/dist (src/**, index.html, vite.config.ts,
-// package-lock.json; bỏ src/route-map.d.ts do vue-router tự sinh lúc dựng). `npm run build` ghi dấu này vào dist/dau_nguon.txt;
-// dong_goi/dong_goi.py (dau_nguon_web) tính lại đúng cách này trên cây mã rồi so — dist dựng từ nguồn cũ thì dừng đóng gói.
-// Cách băm (PHẢI giống bản Python): đường dẫn tương đối kiểu posix xếp tăng; mỗi file cập nhật `<đường dẫn>\0<nội dung, CRLF → LF>\0`.
+// package-lock.json; bỏ src/route-map.d.ts do vue-router tự sinh lúc dựng). `npm run build` ghi dấu này vào dist/dau_nguon.txt; máy chủ
+// trung tâm lấy 12 ký tự đầu làm mã bản dựng (trung_tam/routers/web.py — báo trang có bản mới).
+// Cách băm: đường dẫn tương đối kiểu posix xếp tăng; mỗi file cập nhật `<đường dẫn>\0<nội dung, CRLF → LF>\0`.
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep, dirname } from 'node:path'

@@ -1,14 +1,13 @@
 <script setup lang="ts">
-// Trang Tiến độ — máy chủ: ui/api/routers/tien_do.py (số liệu, chuỗi, phần trăm, màu biểu đồ đều tính sẵn ở đó). Thứ tự tải: địa bàn
+// Trang Tiến độ — máy chủ trung tâm: trung_tam/routers/tien_do.py qua components/tien_do/nguon.ts (số liệu, chuỗi, phần trăm, màu biểu
+// đồ đều tính sẵn ở đó). Thứ tự tải: địa bàn
 // đang chọn trước (ô số, thanh, tab Quy chủ, tab Hồ sơ OCR), bảng Mọi địa bàn sau (địa bàn lớn không chặn cả trang — 07 mục 6), rồi
 // chụp mốc hôm nay một lần mỗi phiên trình duyệt (07 A.5). Tab Theo thời gian chỉ tải khi mở / đổi kỳ. Tab Báo cáo ngày (trang riêng
 // đến 11/11/2026 — components/tien_do/BaoCaoNgay.vue) chỉ dựng khi mở lần đầu (file báo cáo tự tạo lúc đó), rồi giữ nguyên khi đổi tab;
 // url ?tab=bao_cao_ngay mở thẳng tab này (url cũ /bao_cao_ngay chuyển về đây — main.ts); tab đang xem luôn ghi vào ?tab= nên F5 /
-// mở lại giữ tab (components/tien_do/tab.ts — 12/11/2026). ↻ Đọc lại: gửi lam_moi = mã lượt
-// bấm cho cả hai khối — số mới ngay, không chụp lại mốc (07 D.72).
-// Bản web / app Bá Nin 0.7.0 (17/11/2026): ô số, thanh và đủ năm tab lấy từ máy chủ trung tâm, cùng khuôn (components/tien_do/nguon.ts);
-// mốc chụp và file báo cáo ngày nằm trên máy chủ; ↻ Đọc lại không gửi lam_moi (máy chủ trung tâm tính từ CSDL mỗi lần, không nhớ đệm);
-// tab Quy chủ chưa có Bước 1 có nút "Mở Chạy bước Excel" như bản trên máy (18/11/2026). Lượt ba: trang nghe luồng sự kiện của địa bàn đang xem (nguon.ts: tuNapLai, từ
+// mở lại giữ tab (components/tien_do/tab.ts — 12/11/2026). ↻ Đọc lại: đọc lại cả hai khối, không chụp lại mốc (07 D.72; máy chủ trung
+// tâm tính từ CSDL mỗi lần, không nhớ đệm). Mốc chụp và file báo cáo ngày nằm trên máy chủ; tab Quy chủ chưa có Bước 1 có nút "Mở Chạy
+// bước Excel" (18/11/2026). Lượt ba: trang nghe luồng sự kiện của địa bàn đang xem (nguon.ts: tuNapLai, từ
 // su_kien_id của lần đọc địa bàn) — việc máy thợ xong, báo cáo, bàn giao, Bước 1, quy chủ… thì nạp lại ngầm (napLaiNgam: không khung
 // chờ, không chụp mốc), gom sự kiện dồn dập; rời trang / đổi địa bàn thì thôi nghe.
 // Thành phần Nuxt UI: USkeleton (KhungCho) lúc nạp lần đầu và lúc tính tab Theo thời gian, UBadge ở dòng phụ của ô số, UProgressGroup
@@ -16,16 +15,13 @@
 // phần chưa có dữ liệu.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { laCong, LoiApi } from '../api/client'
+import { LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
-import { laWeb } from '../api/la-web'
 import { cauKhaiDiaBan, trangThai } from '../api/trang-thai'
-import { useViec } from '../api/viec'
 import BangChiDoc from '../components/chung/BangChiDoc.vue'
 import type { Cot } from '../components/chung/bang'
 import BieuDo from '../components/chung/BieuDo.vue'
 import type { DuLieuBieuDo } from '../components/chung/bieu-do'
-import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import BangTinh from '../components/tien_do/BangTinh.vue'
@@ -56,12 +52,10 @@ interface TheoThoiGian {
   cot_ky: Cot[]; bang_ky: Record<string, unknown>[]; loi_moc: string
 }
 
-const cong = ref<LoiApi | null>(null)
 const daNap = ref(false)                           // lượt nạp đầu đã về (trước đó: khung chờ)
 const db = ref<DiaBan | null>(null)
 const loiDb = ref('')
 const tq = ref<TongQuan | null>(null)
-const coWeb = laWeb()                              // bản web: số liệu từ máy chủ trung tâm
 const TABS = [
   { label: 'Quy chủ và phân loại', value: 'quy_chu', slot: 'quy_chu' as const },
   { label: 'Tờ bản đồ', value: 'to_ban_do', slot: 'to_ban_do' as const },
@@ -84,26 +78,23 @@ const ky =ref<'tuan' | 'thang'>('tuan')
 const tg = ref<TheoThoiGian | null>(null)
 const loiTg = ref('')
 
-async function napDiaBan(lamMoi = '') {
+async function napDiaBan() {
   try {
-    db.value = await tienDo.diaBan<DiaBan>(lamMoi)
-    cong.value = null
+    db.value = await tienDo.diaBan<DiaBan>()
     loiDb.value = ''
     batTuNap(db.value.su_kien_id)
   } catch (e) {
     db.value = null
-    if (laCong(e)) cong.value = e
-    else loiDb.value = e instanceof LoiApi ? e.loi : ''
+    loiDb.value = e instanceof LoiApi ? e.loi : ''
   }
   daNap.value = true
 }
 
-async function napTongQuan(lamMoi = '') {
+async function napTongQuan() {
   try {
-    tq.value = await tienDo.tongQuan<TongQuan>(lamMoi)
-  } catch (e) {
+    tq.value = await tienDo.tongQuan<TongQuan>()
+  } catch {
     tq.value = null
-    if (laCong(e)) cong.value = e
   }
 }
 
@@ -124,7 +115,7 @@ async function napTheoThoiGian() {
 }
 
 async function chupMoc() {
-  if (cong.value || !canChupMoc()) return
+  if (!canChupMoc()) return
   try {
     await tienDo.chupMoc()
   } catch {
@@ -132,18 +123,16 @@ async function chupMoc() {
   }
 }
 
-async function napLai(lamMoi = '') {
-  await napDiaBan(lamMoi)
-  if (cong.value) return
-  await napTongQuan(lamMoi)
-  if (!lamMoi) await chupMoc()
+async function napLai(laDocLai = false) {
+  await napDiaBan()
+  await napTongQuan()
+  if (!laDocLai) await chupMoc()
   tg.value = null
   if (tab.value === 'thoi_gian') await napTheoThoiGian()
 }
 watch(() => trangThai.lanDoiNguCanh, () => { void napLai() }, { immediate: true })
-useViec(() => { void napLai() })                   // việc vừa xong (Bước 1 / 4 / 5…): dấu vết mtime đổi, số mới
 
-// ---- bản web (lượt ba, 17/11/2026): nghe luồng sự kiện của địa bàn đang xem; nạp lại ngầm khi số có thể đã đổi
+// ---- lượt ba (17/11/2026): nghe luồng sự kiện của địa bàn đang xem; nạp lại ngầm khi số có thể đã đổi
 let tuNapCua: number | null = null                 // id địa bàn đang nghe
 let dungTuNap: (() => void) | null = null
 function thoiTuNap() {
@@ -153,7 +142,7 @@ function thoiTuNap() {
 }
 /** Sau mỗi lần đọc địa bàn thành công: đang nghe đúng địa bàn đó thì thôi; đổi địa bàn → nghe lại từ su_kien_id của lần đọc này. */
 function batTuNap(suKienId: number | undefined) {
-  if (!coWeb || typeof suKienId !== 'number') return
+  if (typeof suKienId !== 'number') return
   let id: number
   try { id = idDiaBan() } catch { return }
   if (tuNapCua === id) return
@@ -164,7 +153,6 @@ function batTuNap(suKienId: number | undefined) {
 /** Nạp lại không khung chờ, không chụp mốc: ô số + các tab, bảng Mọi địa bàn, tab Theo thời gian khi đang mở. */
 async function napLaiNgam() {
   await napDiaBan()
-  if (cong.value) return
   await napTongQuan()
   if (tab.value === 'thoi_gian') await napTheoThoiGian()
 }
@@ -172,7 +160,7 @@ onBeforeUnmount(thoiTuNap)
 watch([tab, ky], () => { if (tab.value === 'thoi_gian') void napTheoThoiGian() })
 watch(tab, () => { if (tab.value === 'bao_cao_ngay') daMoBaoCao.value = true })
 
-const docLai = useHanhDong(() => napLai(String(Date.now())))
+const docLai = useHanhDong(() => napLai(true))
 
 const COT_DIA_BAN: Cot[] = [
   { khoa: 'ten', nhan: 'Địa bàn' }, { khoa: 'thua_buoc1', nhan: 'Thửa Bước 1' }, { khoa: 'ho_so', nhan: 'Hồ sơ quét', so: true },
@@ -241,12 +229,11 @@ const raSoat = computed(() => {
       <span class="flex-1" />
       <UTooltip text="Đọc lại">
         <UButton icon="material-symbols-light:refresh" color="neutral" variant="ghost" aria-label="Đọc lại" :loading="docLai.dang.value"
-                 :disabled="!!cong" @click="docLai.chay()" />
+                 @click="docLai.chay()" />
       </UTooltip>
     </div>
 
-    <BlockedPageNotice v-if="cong" :loi="cong" />
-    <KhungCho v-else-if="!daNap" kieu="tong-quan" cau="Đang tính tiến độ…" />
+    <KhungCho v-if="!daNap" kieu="tong-quan" cau="Đang tính tiến độ…" />
     <template v-else>
       <!-- địa bàn đang chọn tính lỗi / chưa có dữ liệu: tiêu đề + bảng mọi địa bàn (07 D.53, D.54) -->
       <template v-if="!db || !db.co_du_lieu">

@@ -22,8 +22,8 @@ requests>=2.31
 # TÙY CHỌN — tọa độ ô trên ảnh ở trang Rà soát OCR (scripts/ocr/toa_do.py, 08/11/2026): RapidOCR (model PP-OCR của Paddle, chạy
 # onnxruntime, CPU, model nằm sẵn trong wheel ~32 MB — không tải gì lần đầu). Thiếu hai gói này mọi thứ vẫn chạy, trang Rà soát chỉ
 # có dải ước lượng thay khung đỏ đúng ô; Bước 4 không tính tọa độ, --toa-do báo thiếu thư viện.
-# Chạy GPU (11/11/2026): gỡ onnxruntime rồi cài "onnxruntime-directml" (card bất kỳ có DirectX 12, ~25 MB; gói phát hành dong_goi
-# tự thay sẵn) hoặc "onnxruntime-gpu[cuda,cudnn]" (chỉ NVIDIA, kèm CUDA / cuDNN ~2 GB) — toa_do tự chạy GPU (config.RAPIDOCR_GPU);
+# Chạy GPU (11/11/2026): gỡ onnxruntime rồi cài "onnxruntime-directml" (card bất kỳ có DirectX 12, ~25 MB) hoặc
+# "onnxruntime-gpu[cuda,cudnn]" (chỉ NVIDIA, kèm CUDA / cuDNN ~2 GB) — toa_do tự chạy GPU (config.RAPIDOCR_GPU);
 # không có thì CPU, tối đa nửa số luồng CPU (config.RAPIDOCR_LUONG_CPU). Không cài chồng hai bản: cùng một thư mục onnxruntime.
 rapidocr>=3.10
 onnxruntime>=1.20
@@ -36,8 +36,8 @@ zxing-cpp>=2.2
 google-auth>=2.30
 google-auth-oauthlib>=1.2
 
-# Giao diện web cục bộ (11/2026, thay Streamlit): máy chủ FastAPI một tiến trình uvicorn (scripts/may_chu_giao_dien.py, chay_giao_dien.bat)
-# phục vụ SPA Vue đã dựng sẵn trong ui/web/dist (không cần Node khi chạy); python-multipart: tải file lên. segno vẽ mã QR (thuần Python —
+# Máy chủ trung tâm (trung_tam/): FastAPI chạy uvicorn, phục vụ SPA Vue đã dựng sẵn trong ui/web/dist (không cần Node khi chạy);
+# python-multipart: tải file lên. segno vẽ mã QR (thuần Python —
 # mã ghép điện thoại của máy chủ trung tâm, scripts/may_chu/mang.py). cryptography (chứng chỉ HTTPS tự ký của máy chủ tiếp nhận 8510) bỏ
 # cùng máy chủ đó 16/11/2026 — google-auth vẫn kéo theo, bản ghim giữ ở constraints.txt.
 fastapi>=0.121

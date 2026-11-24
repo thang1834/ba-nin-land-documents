@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { CAU_CHUA_CHON_DIA_BAN, nguonMay, taoNguonTrungTam } from '../src/components/ban_do/nguon'
+import { CAU_CHUA_CHON_DIA_BAN, taoNguonTrungTam } from '../src/components/ban_do/nguon'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -94,10 +94,5 @@ describe('nguồn Bản đồ trên máy chủ trung tâm', () => {
     expect(goi[0]).toMatchObject({ duong: '/api/v1/dia-ban/3/ban-do/quy-chu', method: 'PUT',
       than: { so_to: '1', ma: '1_1', gia_tri: { chu: 'X' }, goc: { chu: '' }, tdp: 'Thôn A' } })
     expect(goi[0]!.khoa).toMatch(/^[0-9a-f-]{36}$/)
-  })
-
-  it('nguồn máy này: tab Quy chủ có, không có luồng sự kiện', () => {
-    expect(nguonMay.quyChu(null)).toBe(true)
-    expect(nguonMay.nghe(0, { banDo: () => {}, quyChu: () => {} })).toBeNull()
   })
 })
