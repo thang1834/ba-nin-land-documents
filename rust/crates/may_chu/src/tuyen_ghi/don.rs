@@ -1,4 +1,5 @@
-//! Tuyến ghi đơn ĐKĐĐ (routers/don_dkdd.py): lưu đơn (kèm tự điền Thông tin chủ), hủy, ký bù, bổ sung CCCD, tệp thiếu.
+//! Tuyến ghi đơn ĐKĐĐ (routers/don_dkdd.py): lưu đơn (kèm tự điền Thông tin chủ), hủy, ký bù, bổ sung CCCD, tệp thiếu. Cùng địa bàn
+//! sửa đơn của nhau (24/11/2026); Hủy chỉ người lưu + quản trị viên (403).
 //!
 //! Nhường Python: đơn đã chuyển vào OCR mà lần ghi phải gỡ / thay phần của đơn ở OCR (`_go_ocr`, `_thay_don_ocr` — việc máy thợ, hồ sơ
 //! quét, phiên OCR), tệp đã bị dọn khỏi đĩa mà chỉ còn trên Drive (bản Python tải về), kho tệp đặt bằng đường dẫn tương đối.
@@ -20,7 +21,7 @@ use super::than::{Chu, Than, mau};
 use super::tra_v;
 use super::{Ghi, TraLoi};
 use crate::csdl::{gio, gio_hay_trong};
-use crate::loi_api::{Kq, Loi, api, khong_co};
+use crate::loi_api::{Kq, Loi, api, cam, khong_co};
 use crate::tuyen::ban_do::json::{self, J};
 use crate::{sql_gio, sql_gio_vn};
 
@@ -317,8 +318,8 @@ impl Don {
         J::Tu(ra)
     }
 
-    /// cua_toi
-    fn cua(&self, g: &Ghi<'_>) -> bool {
+    /// don_dkdd.xoa_duoc: hủy được — người lưu + quản trị viên.
+    fn xoa_duoc(&self, g: &Ghi<'_>) -> bool {
         g.ai.la_admin() || self.nguoi_dung_id == Some(g.ai.nguoi_id)
     }
 }
@@ -334,14 +335,12 @@ async fn doc(g: &mut Ghi<'_>, sql: &'static str, id: i64) -> Kq<Option<Don>> {
 
 const MOT: &str = concat!("SELECT ", cot_don!(), " FROM don_dkdd d WHERE d.id = $1");
 
-/// _don(phien, ai, id_, 'sua'): không có / của người khác → 404, không quyền sửa địa bàn → 403.
-async fn don_cua_toi(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
-    let khong = || khong_co("Không có đơn này (có thể đã bị xóa).");
-    let d = doc(g, MOT, id).await?.ok_or_else(khong)?;
+/// _don(phien, ai, id_, 'sua'): không có → 404, không quyền sửa địa bàn → 403 (cùng địa bàn sửa đơn của nhau).
+async fn don_sua(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
+    let d = doc(g, MOT, id)
+        .await?
+        .ok_or_else(|| khong_co("Không có đơn này (có thể đã bị xóa)."))?;
     g.kiem_quyen(d.dia_ban_id, true).await?;
-    if !d.cua(g) {
-        return Err(khong());
-    }
     Ok(d)
 }
 
@@ -594,13 +593,6 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     .map(|r| doc_don(&r))
     .transpose()?;
     if let Some(tr) = trung {
-        if !tr.cua(g) {
-            let cau = format!(
-                "Mã {ma} đã có đơn do người khác lưu ngày {} — không lưu trùng được; báo quản trị viên.",
-                tr.ngay_vn
-            );
-            return tra_v::loi(StatusCode::CONFLICT, "trung_ma", &cau, Vec::new());
-        }
         let ten = if tr.ho_ten.is_empty() {
             "chưa có tên"
         } else {
@@ -674,9 +666,6 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             (id, StatusCode::CREATED)
         }
         Some(d) => {
-            if !d.cua(g) {
-                return Err(khong_co("Không có đơn này (có thể đã bị xóa)."));
-            }
             let hien = |d: &Don| vec![("hien_tai", d.ra_don(false, false, Vec::new()).v())];
             if d.trang_thai == "huy" {
                 return tra_v::loi(StatusCode::CONFLICT, "da_huy", "Đơn này đã hủy — không lưu đè được.", hien(&d));
@@ -803,7 +792,7 @@ pub async fn ky_bu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let don = t.chu("don", &CHU_SHA);
     let don = t.bat_buoc("don", don);
     t.xong()?;
-    let d = don_cua_toi(g, id).await?;
+    let d = don_sua(g, id).await?;
     let goc = kho(g)?;
     if let Some(tl) = g.lap_lai(&mut lap).await? {
         return Ok(tl);
@@ -862,7 +851,7 @@ pub async fn bo_sung_cccd(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let sau = t.chu("sau", &CHU_SHA);
     let sau = Than::hay_rong(sau).flatten();
     t.xong()?;
-    let d = don_cua_toi(g, id).await?;
+    let d = don_sua(g, id).await?;
     let goc = kho(g)?;
     if let Some(tl) = g.lap_lai(&mut lap).await? {
         return Ok(tl);
@@ -928,7 +917,10 @@ pub async fn huy(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let mut t = Than::rong();
     let phien_ban = g.so_truy_van("phien_ban", &mut t)?;
     t.xong()?;
-    let d = don_cua_toi(g, id).await?;
+    let d = don_sua(g, id).await?;
+    if !d.xoa_duoc(g) {
+        return Err(cam("Chỉ người lưu đơn này hoặc quản trị viên mới hủy được."));
+    }
     if let Some(tl) = g.lap_lai(&mut lap).await? {
         return Ok(tl);
     }

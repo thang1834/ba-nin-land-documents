@@ -157,10 +157,9 @@ def test_doi_chieu_chu_dung_ten_don_hang_loat_va_giu_nguyen(may_khach, nv, vao, 
         == ('khac_cach_viet', 'Nguyen Van An', 'Nguyễn Văn An', 'Đất UBND', 'Một', '23', '71', 'CHUACOGIAY_99999_23_71', 'Một')
     assert theo[f'{ma("70")}|{a["id"]}']['kieu'] == 'nhieu_don' and theo[f'{ma("70")}|{a["id"]}']['ten_khac'] == ['Phạm Văn Ba']
     assert bang['dem'] == {'khac_cach_viet': 1, 'chua_nhau': 0, 'khac_nguoi': 1, 'nhieu_don': 2} and bang['da_giu'] == 0 and bang['kieu']
-    # đơn của ai người đó thấy (17/11/2026): người khác không thấy dòng nào của các đơn này, không áp được; quản trị viên thấy đủ
+    # cùng địa bàn xem đơn của nhau (24/11/2026 — trước đó đơn của ai người đó thấy): người khác thấy đủ như quản trị viên
     nv2 = vao('nv2@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
-    assert may_khach.get(url, headers=nv2).json()['dong'] == []
-    assert may_khach.post(url + '/dung-ten-don', headers=nv2, json={'ids': [d71['id']]}).json() == {'so_thua': 0, 'bo_qua': 1}
+    assert len(may_khach.get(url, headers=nv2).json()['dong']) == 4
     assert len(may_khach.get(url, headers=vao('sep@gmail.com', vai='admin')).json()['dong']) == 4
     # hai tên cho một thửa trong một lần → 422, chưa ghi gì
     r = may_khach.post(url + '/dung-ten-don', headers=nv, json={'ids': [f'{ma("70")}|{a["id"]}', f'{ma("70")}|{c["id"]}']})
