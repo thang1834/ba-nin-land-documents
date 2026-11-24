@@ -481,6 +481,7 @@ def luu_bao_cao(phien, kho, noi, cac_po, viec):
         kiem['thong_bao'] = {**tb, 'tep_id': _cat_tep(phien, kho, f_tb), 'ten': thong_bao_kq.ten_file(ten)}
     if isinstance(kiem.get('xuat_ho_so'), dict):                  # thư mục hồ sơ GCN / GT xuất kèm (Bước 5 --xuat-ho-so)
         kiem['xuat_ho_so'] = _cat_ho_so_kem(phien, kho, thu_muc / f'{f.stem}_ho_so', kiem['xuat_ho_so'], ten)
+    kiem['drive'] = {'trang_thai': 'cho'}                         # bàn giao tự động lên Drive (ban_giao_drive, timer banin-ban-giao)
     bc = M.BaoCao(dia_ban_id=dia_ban_id, phien_ocr_id=None if gom else cac_po[0].id, cac_phien=[p.ma for p in cac_po] if gom else [],
                   viec_id=viec.id, ten=ten, duong_dan=f'{dau}/{ten}', tep_id=tep_id, tham_so=viec.tham_so or {}, kiem=kiem,
                   nguoi_tao_id=viec.nguoi_tao_id)

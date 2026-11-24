@@ -69,6 +69,16 @@ export const CAU_KHONG_CO_GOI = 'Đã xuất báo cáo, không có tệp GCN / G
 /** Câu của nhãn cảnh báo cạnh tên báo cáo khi gói hồ sơ không đủ ('' khi đủ). */
 export const cauGoiThieu = (g: HoSoKem) => [g.thieu_tep ? `thiếu ${so(g.thieu_tep)} tệp` : '',
   g.ho_so_khong_tep ? `${so(g.ho_so_khong_tep)} hồ sơ không có tệp` : ''].filter(Boolean).join(' · ')
+// ---- Bàn giao tự động lên Drive (24/11/2026 — trung_tam/ban_giao_drive.py): mỗi báo cáo máy chủ xuất được chép (kèm Thông báo, gói
+// hồ sơ) vào thư mục "Bàn giao tự động — <xã>" trên Drive tài khoản kho, timer 2 phút / lần
+export interface DriveBc { trang_thai: 'cho' | 'xong'; url: string | null; so_tep: number | null; tong: number | null; so_thieu: number; loi: string }
+/** `bat`: máy chủ có nối Drive; `bao_cao`: theo id báo cáo — báo cáo không đưa lên Drive thì không có. */
+export interface BanGiaoDrive { bat: boolean; bao_cao: Record<string, DriveBc> }
+export const banGiaoDrive = (diaBanId: number) => trungTam.get<BanGiaoDrive>(`/api/v1/dia-ban/${diaBanId}/ban-giao-drive`)
+/** Còn báo cáo đang lên Drive thì hộp hỏi lại theo nhịp này. */
+export const NHIP_DRIVE_MS = 15_000
+export const cauDriveCho = (d: DriveBc) => `Đang lên Drive${d.tong ? ` ${so(d.so_tep ?? 0)}/${so(d.tong)}` : '…'}`
+
 /** Xin VÉ TẢI dùng một lần cho gói hồ sơ của báo cáo → liên kết để trình duyệt tải thẳng file ZIP xuống đĩa (dạng luồng, gói nhiều GB
  *  không nằm trong bộ nhớ trang — như Tải ZIP của Chia phiên). */
 export async function veTaiHoSo(id: number): Promise<{ url: string; ten: string }> {
