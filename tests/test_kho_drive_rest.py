@@ -161,6 +161,13 @@ def test_khong_co_lenh_xoa_vinh_vien():
     assert dr2.vao_thung_rac('x')['trashed'] is True and dr2.phien.goi[0][0] == 'PATCH'
 
 
+def test_sao_chep_chep_phia_google():
+    dr, _ = drive(lambda m, u, kw: Resp(200, {'id': 'ban_chep'}))
+    assert dr.sao_chep('goc', {'name': 'a.pdf', 'parents': ['tm']}, fields='id') == {'id': 'ban_chep'}
+    m, u, kw = dr.phien.goi[0]
+    assert (m, u, kw['json'], kw['params']) == ('POST', f'{drive_rest.GOC}/files/goc/copy', {'name': 'a.pdf', 'parents': ['tm']}, {'fields': 'id'})
+
+
 def test_files_list_lat_trang():
     trang = {None: {'files': [{'id': '1'}], 'nextPageToken': 't2'}, 't2': {'files': [{'id': '2'}]}}
     dr, _ = drive(lambda m, u, kw: Resp(200, trang[kw['params'].get('pageToken')]))
