@@ -1,7 +1,10 @@
 # Dựng lại ui/web/dist sau mỗi lần gộp vào main có đổi nguồn giao diện, rồi tự commit (12/11/2026).
 # PR không kèm dist nữa: nhánh nào cũng chỉ sửa ui/web/src, bản dựng do workflow này ghi — hết xung đột file băm giữa các PR.
-# Chạy trên máy của GitHub (khoảng 2 phút mỗi lần, không cần máy chạy riêng đang bật). Commit bằng GITHUB_TOKEN nên không kích
-# workflow nào khác. Chi tiết: docs/bao-tri.md mục "Kiểm tự động".
+# 24/11/2026: chạy trên máy chạy riêng (self-hosted, miễn phí) thay máy của GitHub — workflow này chạy hơn 200 lượt / tháng, là phần
+# tốn hạn mức Actions của kho riêng tư nhiều nhất; hạn mức để dành cho job ARM64 của rust.yml (chỉ chạy tay khi đưa lên Oracle).
+# Máy chạy riêng là máy chính: dùng thẳng Node / npm đã cài ở đó (không setup-node, không npm install -g — tránh đổi npm của máy),
+# chỉ kiểm đúng bản. Máy chạy riêng tắt thì việc nằm chờ; cần gấp thì dựng tay (docs/bao-tri.md mục 3b). Commit bằng GITHUB_TOKEN
+# nên không kích workflow nào khác.
 name: Dựng dist
 
 on:
@@ -21,20 +24,27 @@ permissions:
 
 jobs:
   dist:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Windows]
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: cmd
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24.16.0'
-      # package.json (devEngines) đòi đúng dải npm này; ghim bản đang dùng trên máy chính
-      - run: npm install -g npm@11.17.0
-      - run: npm ci
+      # package.json (devEngines) đòi đúng dải npm; bản dựng phải trùng bản dựng tay trên máy chính
+      - name: Kiểm bản Node / npm
+        run: |
+          for /f %%v in ('node --version') do set NODEV=%%v
+          for /f %%v in ('npm --version') do set NPMV=%%v
+          echo Node %NODEV%, npm %NPMV%
+          if not "%NODEV%"=="v24.16.0" (echo Can Node v24.16.0 & exit /b 1)
+          if not "%NPMV%"=="11.17.0" (echo Can npm 11.17.0 & exit /b 1)
+      - run: call npm ci --no-audit --no-fund
         working-directory: ui/web
-      - run: npm run build
+      - run: call npm run build
         working-directory: ui/web
       - name: Commit dist nếu có đổi
+        shell: '"C:\Program Files\Git\bin\bash.exe" --noprofile --norc -eo pipefail {0}'
         run: |
           git add -f ui/web/dist
           if git diff --cached --quiet; then
