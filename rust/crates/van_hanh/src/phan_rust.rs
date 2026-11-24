@@ -705,7 +705,12 @@ impl<'a> Rust<'a> {
 
     fn tat_cua(&self) -> Kq<()> {
         let caddy = self.moi.p(moi::CADDYFILE);
-        let txt = doc_chu(&caddy).unwrap_or_default();
+        // chỉ lỗi đọc file (OSError) coi như trống; Caddyfile không phải UTF-8 thì dừng như Python (UnicodeDecodeError) — không
+        // dừng banin-cua khi chưa trả được Caddy về Python
+        let txt = match fs::read(&caddy) {
+            Ok(b) => String::from_utf8(b).map_err(|_| Loi::nem("UnicodeDecodeError", "'utf-8' codec can't decode bytes"))?,
+            Err(_) => String::new(),
+        };
         let moi_txt = caddy_tat_cua(&txt)?;
         if moi_txt != txt {
             self.ghi_caddy(&moi_txt)?;

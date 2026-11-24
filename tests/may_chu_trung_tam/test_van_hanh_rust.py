@@ -671,13 +671,19 @@ def test_rust_chuan_bi_chuyen_bo_cuc_cu_va_trang_thai(nhi_phan, tmp_path):
     so(py, rs)
 
 
-@pytest.mark.parametrize('kieu', ['ca_bo', 'mot_nhi_phan', 'sai_sha', 'thieu', 'chay_thu_hong', 'dang_dung'])
+@pytest.mark.parametrize('kieu', ['ca_bo', 'mot_nhi_phan', 'sai_sha', 'thieu', 'chay_thu_hong', 'dang_dung', 'xoa_ban_khac'])
 def test_rust_cai(nhi_phan, tmp_path, kieu):
     def dung(goc, dr, port):
         env_vh(goc, port)
         may_python(goc, nhi_phan[1])
         ban_rust(goc, nhi_phan[1], 'a' * 12)
         lien_ket(goc, hien_tai='a' * 12)
+        if kieu == 'xoa_ban_khac':
+            # doi_ban xóa mọi bản khác hien_tai mới / truoc mới: bản trước cũ (b), bản lạ (d); thư mục ẩn (.giu) giữ
+            ban_rust(goc, nhi_phan[1], 'b' * 12, tep=('banin-phu-phan-loai',))
+            ban_rust(goc, nhi_phan[1], 'd' * 12, tep=('banin-phu-phan-loai',))
+            ghi(goc / 'opt' / 'banin' / 'rust' / '.giu' / 'x', 'giu\n')
+            lien_ket(goc, hien_tai='a' * 12, truoc='b' * 12)
         gui = goc / 'gui'
         if kieu == 'mot_nhi_phan':
             gui.mkdir()
@@ -696,9 +702,13 @@ def test_rust_cai(nhi_phan, tmp_path, kieu):
         'python': [{'ra': 'Python 3.12.3 120 hàm\n'}], 'banin': [{'ra': 'cách dùng: banin …\n'}]}
     py, rs = hai_ban(nhi_phan, tmp_path, dung, args, lenh, cfg={'cong_api': _cong_trong})
     so(py, rs)
+    if kieu == 'xoa_ban_khac':
+        assert py['ma'] == 0, py['stderr']
+        con = {k.split('/')[3] for k in py['cay'] if k.startswith('opt/banin/rust/')}
+        assert con == {'a' * 12, 'c' * 12, '.giu'}, con
     if kieu in ('ca_bo', 'mot_nhi_phan'):
         assert py['ma'] == 0 and py['lien_ket'], py['stderr']
-    elif kieu != 'dang_dung':
+    elif kieu not in ('dang_dung', 'xoa_ban_khac'):
         assert py['ma'] == 1
 
 
@@ -738,17 +748,98 @@ def test_rust_kiem_bang_root_qua_runuser_env(nhi_phan, tmp_path, hong):
     so(py, rs)
 
 
-@pytest.mark.parametrize('kieu', ['cua_chet', 'caddy_hong', 'caddy_sua_tay'])
+def _goi_lenh(kq, *ten):
+    """Các dòng lệnh (nối bằng dấu cách) đã gọi tới lệnh giả có tên trong `ten`, theo thứ tự."""
+    ra = []
+    for g in kq['goi']:
+        try:
+            x = json.loads(g)
+        except ValueError:          # _chuan đổi \ thành / có thể làm hỏng dòng JSON có nháy kép thoát — không phải lệnh cần xem
+            continue
+        if x['lenh'] in ten:
+            ra.append(' '.join(x['doi']))
+    return ra
+
+
+@pytest.mark.parametrize('kieu', ['cua_chet', 'caddy_hong', 'caddy_sua_tay', 'reload_hong'])
 def test_rust_bat_cua_hong_tat_lai(nhi_phan, tmp_path, kieu):
     def dung(goc, dr, port):
         env_vh(goc, port)
         ban_rust(goc, nhi_phan[1], 'a' * 12)
         lien_ket(goc, hien_tai='a' * 12)
         ghi(goc / 'etc' / 'caddy' / 'Caddyfile', CADDY + ('b {\n\treverse_proxy 127.0.0.1:8600\n}\n' if kieu == 'caddy_sua_tay' else ''))
-    lenh = {'caddy': [{'ma': 1, 'loi': 'Error: adapting config\n'}]} if kieu == 'caddy_hong' else {}
+    lenh = ({'caddy': [{'ma': 1, 'loi': 'Error: adapting config\n'}]} if kieu == 'caddy_hong' else
+            {'systemctl': [{'khop': 'reload caddy', 'ma': 1}]} if kieu == 'reload_hong' else {})
     cfg = {'cong_cua': _cong_trong()} if kieu == 'cua_chet' else None
     py, rs = hai_ban(nhi_phan, tmp_path, dung, ['rust', 'bat', 'cua'], lenh, cfg=cfg)
     assert py['ma'] == 1
+    if kieu == 'reload_hong':
+        # nạp lại hỏng: Caddyfile trả bản cũ (nạp lại lần nữa), rồi banin-cua tắt lại
+        assert py['cay']['etc/caddy/Caddyfile'] == CADDY, py['stderr']
+        goi = _goi_lenh(py, 'systemctl')
+        assert goi[-3:] == ['reload caddy', 'reload caddy', 'disable -q --now banin-cua'], goi
+    so(py, rs)
+
+
+@pytest.mark.parametrize('kieu', ['on', 'reload_hong', 'khong_co_caddyfile', 'khong_utf8'])
+def test_rust_tat_cua_tra_caddy_truoc_roi_moi_dung(nhi_phan, tmp_path, kieu):
+    """tat cua: Caddy về Python TRƯỚC rồi mới dừng banin-cua; nạp lại Caddy hỏng → trả Caddyfile cũ, banin-cua KHÔNG dừng (Caddy còn
+    trỏ cửa); không có Caddyfile → chỉ dừng banin-cua; Caddyfile không đọc được bằng UTF-8 → dừng, không đụng gì (Python:
+    UnicodeDecodeError — bản Rust trước kiểm chéo 24/11/2026 coi như trống rồi dừng banin-cua)."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        if kieu == 'khong_utf8':
+            ghi(goc / 'etc' / 'caddy' / 'Caddyfile', CADDY_CUA.encode('utf-8') + b'\t# \xff\n')
+        elif kieu != 'khong_co_caddyfile':
+            ghi(goc / 'etc' / 'caddy' / 'Caddyfile', CADDY_CUA)
+    lenh = {'systemctl': [{'khop': 'reload caddy', 'ma': 1}]} if kieu == 'reload_hong' else {}
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['rust', 'tat', 'cua'], lenh)
+    goi = _goi_lenh(py, 'systemctl', 'caddy')
+    if kieu == 'reload_hong':
+        assert py['ma'] == 1 and py['cay']['etc/caddy/Caddyfile'] == CADDY_CUA and not any('disable' in x for x in goi), goi
+    elif kieu == 'khong_utf8':
+        assert py['ma'] == 1 and not goi and 'UnicodeDecodeError' in py['loi'], (goi, py['stderr'])
+        assert rs['loi'].startswith('UnicodeDecodeError'), rs['stderr']
+    else:
+        assert py['ma'] == 0 and goi[-1] == 'disable -q --now banin-cua', goi
+    so(py, rs, bo=('loi',) if kieu == 'khong_utf8' else ())
+
+
+def test_thu_khoi_phuc_csdl_tam_con_sot_va_khoi_phuc_hong(nhi_phan, tmp_path):
+    """CSDL tạm còn sót từ lần trước: xóa trước; khôi phục hỏng giữa chừng (ở đây: CSDL tạm vẫn báo đã có) → khối finally vẫn xóa CSDL
+    tạm rồi mới báo lỗi; không ghi thu_khoi_phuc.json."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, kho = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu'], {'psql': [{'khop': 'datname', 'ra': '1\n'}]})
+    goi = _goi_lenh(py, 'runuser')
+    assert py['ma'] == 1 and 'đã có' in py['loi'] and sum('dropdb banin_khoi_phuc_thu' in x for x in goi) == 2, (goi, py['stderr'])
+    assert 'var/lib/banin-van-hanh/thu_khoi_phuc.json' not in py['cay']
+    so(py, rs)
+
+
+def test_sao_luu_bo_ban_cu_vao_thung_rac_ban_trung_ten(nhi_phan, tmp_path):
+    """Đủ nhiều bản để thật sự bỏ (> GIU_GIO = 48 bản mỗi loại): PATCH trashed đúng các bản như bản Python; hai bản trùng tên (chạy
+    hai lần trong một phút) — bản đứng trước theo thứ tự Drive là bản cuối ngày được giữ, bản sau vào thùng rác."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, kho = drive_he_thong(dr)
+        for d in range(1, 5):
+            for h in range(20):
+                dr.them(f'banin-2026-10-{d:02d}_{h:02d}05.dump', csdl, f'dump {d} {h}'.encode(), thuoc_tinh={'loai': 'csdl'})
+            if d == 1:
+                dr.them('banin-2026-10-01_1905.dump', csdl, b'dump trung ten', thuoc_tinh={'loai': 'csdl'})
+        for d in range(1, 4):
+            dr.them(f'he_thong-2026-10-{d:02d}_0205.tar.gz', csdl, f'goi {d}'.encode(), thuoc_tinh={'loai': 'he_thong'})
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu', '--giu', '5'], {'pg_dump': [{'ra_byte': 2000}]})
+    assert py['ma'] == 0, py['stderr']
+    bo = json.loads(py['cay']['var/lib/banin-van-hanh/sao_luu.json'].replace('<G>', '0'))['bo_vao_thung_rac']  # _chuan: "giay": <G>
+    assert len(bo) > 20 and bo.count('banin-2026-10-01_1905.dump') == 1, bo
+    rac = [json.loads(x) for x in py['drive']]
+    assert ['banin-2026-10-01_1905.dump', ['id:csdl'], True, hashlib.sha256(b'dump trung ten').hexdigest()[:12]] in rac
     so(py, rs)
 
 
