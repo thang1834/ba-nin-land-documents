@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ban_do = { path = "../ban_do" }
 bao_cao_ngay = { path = "../bao_cao_ngay" }
 bao_cao_5 = { path = "../bao_cao_5" }
 buoc_1 = { path = "../buoc_1" }
@@ -19,6 +20,8 @@ cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
 don = { path = "../don" }
 loi = { path = "../loi" }
+regex.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 so_sach = { path = "../so_sach" }
 xlsx = { path = "../xlsx" }

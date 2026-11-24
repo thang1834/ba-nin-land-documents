@@ -16,6 +16,8 @@ pub enum Kieu {
     SoNguyen,
     /// nargs='+', action='extend'
     Nhieu,
+    /// nargs='*': không giá trị nào cũng được; lặp thì lấy lần cuối
+    CoTheRong,
 }
 
 pub struct ThamSo {
@@ -184,11 +186,11 @@ impl Lenh {
                 (kieu, None) => {
                     while let Some((v, _)) = ds.next_if(|(_, l)| matches!(l, Loai::GiaTri)) {
                         gt.push(v.clone());
-                        if !matches!(kieu, Kieu::Nhieu) {
+                        if !matches!(kieu, Kieu::Nhieu | Kieu::CoTheRong) {
                             break;
                         }
                     }
-                    if gt.is_empty() {
+                    if gt.is_empty() && !matches!(kieu, Kieu::CoTheRong) {
                         let nhieu = if matches!(kieu, Kieu::Nhieu) { "at least one" } else { "one" };
                         return Err(loi(format!("expected {nhieu} argument")));
                     }
@@ -210,7 +212,11 @@ impl Lenh {
             if let Some(k) = self.cung_nhom(t).find(|k| ra.co(k.ten[0])) {
                 return Err(loi(format!("not allowed with argument {}", k.ten.join("/"))));
             }
-            ra.0.entry(t.ten[0]).or_default().extend(gt);
+            let cu = ra.0.entry(t.ten[0]).or_default();
+            if matches!(t.kieu, Kieu::CoTheRong) {
+                cu.clear();
+            }
+            cu.extend(gt);
         }
         let thieu: Vec<String> = self
             .tham_so
@@ -243,6 +249,7 @@ impl Lenh {
             Kieu::Co => ten.to_string(),
             Kieu::Chon(c) => format!("{ten} {{{}}}", c.join(",")),
             Kieu::Nhieu => format!("{ten} {0} [{0} ...]", t.gia_tri),
+            Kieu::CoTheRong => format!("{ten} [{} ...]", t.gia_tri),
             Kieu::Mot | Kieu::SoNguyen => format!("{ten} {}", t.gia_tri),
         }
     }
