@@ -1,4 +1,4 @@
-"""Rà soát C5b / C5a — ghi file qua tên tạm, hai tiến trình cùng ghi, và runner dừng việc khi đóng app (T4-106, T4-107, T3-307, T4-102).
+"""Rà soát C5b / C5a — ghi file qua tên tạm, hai tiến trình cùng ghi (T4-106, T4-107, T3-307, T4-102).
 Tách từ test_rs_kho.py khi gỡ chế độ kho Drive (22/11/2026): phần chế độ máy còn dùng.
 
 Kỹ thuật (hunter): (i) trong tiến trình — hai luồng gọi thẳng hàm thuần, lịch ép tại os.replace bằng threading.Event; (ii) hai tiến
@@ -16,7 +16,7 @@ import threading
 import config
 import openpyxl
 
-from conftest import ROOT, SCRIPTS, load_script
+from conftest import SCRIPTS, load_script
 from test_rs_so_theo_doi import DRIVER_DAU, _cho_co, _CongDoiTen, _tien_trinh
 
 XBD = load_script('xuat_ban_do.py')
@@ -151,14 +151,3 @@ def test_T4_102_doc_cau_hinh_dung_luc_dang_ghi_thay_file_rong(tmp_path, monkeypa
     config.luu_ten_dia_ban('u/q', 'U', 'Q', root)                      # một tab tạo địa bàn có dấu
     assert json.loads(f.read_text(encoding='utf-8'))['dia_ban'] == 't/p'          # sau khi ghi xong thì file lành
     assert thay == {'dia_ban': 't/p', 'tdp': 'Bích Động'}, f'đọc giữa lúc ghi: {thay}'
-
-
-def test_control_runner_dang_ky_atexit_dung_viec_khi_dong_app(monkeypatch, tmp_path):
-    """CONTROL (A.xung_dot_luong#24; ui/core/runner.py): JobRunner đăng ký stop với atexit → đóng chay_giao_dien.bat bình thường thì tiến
-    trình con bị dừng."""
-    sys.path.insert(0, str(ROOT / 'ui'))
-    from core import runner as R
-    dang_ky = []
-    monkeypatch.setattr(R.atexit, 'register', lambda f, *a, **kw: dang_ky.append(f))
-    r = R.JobRunner(log_dir=tmp_path)
-    assert dang_ky == [r.stop]

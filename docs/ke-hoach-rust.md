@@ -140,6 +140,8 @@ Tiến độ: máy thợ `banin-tho` (`rust/crates/tho`, 24/11/2026) — cùng l
 
 Tiến độ: MicroStation (24/11/2026, mặc định tắt — `BANIN_LENH_RUST=xuat-ban-do`): crate `rust/crates/microstation` (phiên COM qua crate `windows`, `unsafe` chỉ ở hai mô-đun gọi Win32 / COM) — `banin xuat-ban-do` tự đọc .dgn, không còn nhường bản Python khi cần MicroStation; DXF đọc bằng `ban_do::dxf`, INSERT lồng trải đúng cách ezdxf. Cổng: 211 .dgn thật qua MicroStation bằng cả hai bản — 0 nhường, raw 211 / 211 trùng byte, 209 tờ / 55.676 thửa trùng, nhật ký như nhau, 974 → 250 giây, MicroStation tắt sạch. Còn nhường: `--cach com`, `--phien-ms` > 1. [rust/README.md](../rust/README.md) mục *Bản đồ*.
 
+Tiến độ: đã gỡ 8501 (24/11/2026, người dùng chốt) — giao diện cục bộ (`scripts/may_chu_giao_dien.py`, `ui/api/`, `chay_giao_dien.bat` / `.command`), chế độ "Trên máy này" / Nơi làm của giao diện và `dong_goi/` (gói Nuitka); mọi trang chỉ còn làm trên máy chủ trung tâm. Gói một file bằng Rust làm sau.
+
 ### Sau GĐ6 — Dọn cấu trúc (chưa tính giờ)
 
 Chốt 23/11/2026: không làm lại theo Clean Architecture đủ bốn lớp (dự án một người, nghiệp vụ hẹp; DTO / mapper khắp nơi thêm mã mà ít lợi), chỉ giữ ý cốt lõi — lõi nghiệp vụ không đọc ghi, đọc ghi sau trait. Làm sau khi gỡ Python, lúc không còn phải trùng từng byte với bản Python:

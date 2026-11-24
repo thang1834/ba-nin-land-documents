@@ -10,7 +10,7 @@ Quy trình Git cho kho `thang1834/ba-nin-land-documents` — áp dụng cho ngư
 
 | Nhánh | Vai trò | Ai ghi |
 |---|---|---|
-| `main` | Bản chạy thật. Máy chính `git pull` từ đây; `dong_goi.py` đóng gói từ đây. | Chỉ qua **gộp PR** — trừ hai ngoại lệ dưới. |
+| `main` | Bản chạy thật. Máy chính `git pull` từ đây; đưa lên máy chủ trung tâm (`trung_tam/trien_khai/dua_len.py`) từ đây. | Chỉ qua **gộp PR** — trừ hai ngoại lệ dưới. |
 | `claude/<mô-tả>` | Một việc / một PR. Tách từ `origin/main`, gộp về `main`. | Người hoặc phiên Claude làm việc đó. |
 
 - **Không có** `develop`, `release/*`, `hotfix/*`, `feature/*`. Sửa gấp cũng là một nhánh `claude/…` + PR như thường.
@@ -127,7 +127,7 @@ Mẫu Excel / Word trong `data/templates/` chỉ commit khi **cố ý thay mẫu
    git merge origin/main
    ```
    Nhánh đã đẩy, nhiều phiên làm song song (~10 PR / ngày) — rebase rồi force push dễ đè việc người khác. Xung đột → mục 7.
-2. **Tài liệu đi cùng code** theo [CLAUDE.md](../../CLAUDE.md): README (số test), `docs/*`, `docs/HUONG_DAN_SU_DUNG.md` + `ui/core/huong_dan.py`, `dong_goi/huong_dan/*.md`, `--help`.
+2. **Tài liệu đi cùng code** theo [CLAUDE.md](../../CLAUDE.md): README (số test), `docs/*`, `docs/HUONG_DAN_SU_DUNG.md` + `ui/core/huong_dan.py`, `--help`.
 3. **Test:** `python -X utf8 -m pytest tests/ -q` (cả bộ ~13–18 phút — chạy ít nhất các file liên quan; để CI chạy cả bộ thì ghi rõ trong PR). Sửa `ui/web/`: `cd ui/web && npm ci && npm run check`.
 4. `graphify update .`
 5. Thư viện Python: `requirements.txt` (sàn) và `constraints.txt` (bản ghim) cùng lần.
@@ -169,7 +169,7 @@ Bỏ mục nào không có gì để nói; giữ thứ tự:
 - Chưa thử: <…>
 
 ## Sau khi gộp
-<Chỉ cần F5 | Phải khởi động lại chay_giao_dien.bat (sửa <file> — danh sách ở CLAUDE.md) | Chờ "Dựng dist" xanh rồi git pull>
+<Chờ "Dựng dist" xanh rồi git pull | Đưa lên máy chủ trung tâm | Cập nhật máy thợ — danh sách ở CLAUDE.md mục Giao diện đang chạy>
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```
@@ -195,7 +195,7 @@ Bỏ mục nào không có gì để nói; giữ thứ tự:
 
 1. PR có đổi `ui/web/` → chờ workflow **Dựng dist** xanh (~2–3 phút); `main` có thêm commit của bot.
 2. Máy chính, thư mục chạy thật: `git pull` (nếu git báo file `ui/web/dist` sẽ bị ghi đè → `git checkout -- ui/web/dist` rồi kéo lại).
-3. F5, hoặc khởi động lại `chay_giao_dien.bat` nếu PR ghi vậy ở mục *Sau khi gộp*.
+3. Đưa lên máy chủ trung tâm / cập nhật máy thợ nếu PR ghi vậy ở mục *Sau khi gộp*.
 4. Xóa nhánh (kho **không** tự xóa sau khi gộp):
    ```bash
    git push origin --delete claude/<mo-ta>
@@ -260,4 +260,4 @@ git merge --abort              # bỏ nếu gỡ sai
 - Message theo mục 4.1, kết thúc `Co-Authored-By: <model> <noreply@anthropic.com>`; mô tả PR theo mục 6.2, kết thúc dòng 🤖.
 - Thư mục dự án chính có thể là **checkout dùng chung** (máy chủ giao diện đang chạy, phiên khác đang sửa): làm trong worktree riêng; không đổi nhánh / reset checkout dùng chung khi chưa hỏi.
 - Chia sub-agent làm song song: mỗi nhánh phụ một nhóm file không giao nhau; chỉ phiên chính chạy `npm run build` và giữ `ui/web/dist`.
-- Báo rõ trong câu trả lời và trong PR (mục *Sau khi gộp*) khi thay đổi cần khởi động lại `chay_giao_dien.bat`.
+- Báo rõ trong câu trả lời và trong PR (mục *Sau khi gộp*) khi thay đổi cần đưa lên máy chủ trung tâm hay cập nhật máy thợ.

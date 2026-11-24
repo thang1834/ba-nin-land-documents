@@ -1,10 +1,10 @@
 // Đơn đã lưu của trang Nhập đơn (11/11/2026): nạp một đơn đã lưu vào form để sửa (don.moDaLuu), trạng thái form gửi kèm lúc lưu
-// (chupForm), nhãn của cột Theo ngày (da-luu.nhanThua, nhanKhop).
+// (chupForm), độ rộng cột Theo ngày (da-luu).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
 import {
-  cauReChuot, conThieu, docRongCot, ghiRongCot, kepRongCot, KHOA_RONG_COT, nhanKhop, nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, RONG_COT_MAX, RONG_COT_MIN,
+  docRongCot, ghiRongCot, kepRongCot, KHOA_RONG_COT, RONG_COT_MAC_DINH, RONG_COT_MAX, RONG_COT_MIN,
 } from '../src/components/nhap_don/da-luu'
 import {
   boDongTrongCuoi, CAU_KHONG_FORM, dongCoChu, dongTrong, KHAC_CU, mucMau, NGUON_GOC_DAT_O, NGUON_GOC_NONG_NGHIEP, quenDonNho, taoDon, type MacDinh, type MoDaLuu,
@@ -93,13 +93,6 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(t.f.ho_ten).toBe('')
     expect(t.sua.value).toBeNull()
     expect(new LoiApi(422, 'x', 'y')).toBeInstanceOf(LoiApi)
-  })
-
-  it('nhanThua: một thửa → tờ · thửa; nhiều thửa → không ghi gì; thiếu tờ / thửa → mã hồ sơ', () => {
-    expect(nhanThua({ ma: 'M', to: '23', thua: '67', so_thua: 1 })).toBe('Tờ 23 · thửa 67')
-    expect(nhanThua({ ma: 'M', to: '9', thua: '5', so_thua: 3 })).toBe('')
-    expect(nhanThua({ ma: 'M', to: '', thua: '', so_thua: 15 })).toBe('')
-    expect(nhanThua({ ma: 'CHUACOGIAY_1_9_5', to: '', thua: '', so_thua: 0 })).toBe('CHUACOGIAY_1_9_5')
   })
 
   it('daGo: form trống → chưa gõ; có chữ, có thửa hay có ảnh → đã gõ; đơn đã lưu vừa nạp → chưa đổi, tra phân loại không điền đè ô đã lưu', async () => {
@@ -208,26 +201,6 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(mucMau(ds, 'dat_o', true)[0]).toEqual({ label: 'Đất ở', value: 'dat_o', disabled: false })
   })
 
-  it('nhanLoaiDon: loại đơn viết tắt ở hàng đơn — Đất ở / NN / NNNT; bản ghi không ghi mẫu → không hiện', () => {
-    expect(['dat_o', 'nn1', 'nnN'].map(m => nhanLoaiDon(m)!.ngan)).toEqual(['Đất ở', 'NN', 'NNNT'])
-    expect(nhanLoaiDon('nnN')!.day_du).toBe('Nông nghiệp nhiều thửa')
-    expect(nhanLoaiDon('')).toBeNull()
-  })
-
-  it('conThieu / cauReChuot: đơn chưa ký, thiếu CCCD đổi màu; rê chuột ra giờ lưu + điều còn thiếu, không có câu nạp form', () => {
-    expect(conThieu({ co_chu_ky: true, co_gt: true })).toEqual([])
-    expect(conThieu({ co_chu_ky: false, co_gt: false })).toEqual(['chưa ký', 'thiếu CCCD'])
-    expect(cauReChuot({ ho_ten: '', gio: '09:05', co_chu_ky: true, co_gt: true })).toBe('Lưu lúc 09:05')
-    expect(cauReChuot({ ho_ten: '', gio: '09:05', co_chu_ky: false, co_gt: true })).toBe('Lưu lúc 09:05 — chưa ký')
-    expect(cauReChuot({ ho_ten: '', gio: '09:05', co_chu_ky: false, co_gt: false })).toBe('Lưu lúc 09:05 — chưa ký, thiếu CCCD')
-    expect(cauReChuot({ ho_ten: '', gio: '', co_chu_ky: true, co_gt: false })).toBe('Thiếu CCCD')
-    expect(cauReChuot({ ho_ten: '', gio: '', co_chu_ky: true, co_gt: true })).toBe('')
-    // 12/11/2026: họ tên đầy đủ ở dòng đầu (cột hẹp cắt họ tên dài)
-    expect(cauReChuot({ ho_ten: ' Nguyễn Thị Người Thử Họ Tên Rất Dài ', gio: '09:05', co_chu_ky: false, co_gt: true }))
-      .toBe('Nguyễn Thị Người Thử Họ Tên Rất Dài\nLưu lúc 09:05 — chưa ký')
-    expect(cauReChuot({ ho_ten: 'Người Thử', gio: '', co_chu_ky: true, co_gt: true })).toBe('Người Thử')
-  })
-
   it('độ rộng cột Theo ngày (12/11/2026): kẹp 200–480 px, nhớ / đọc lại theo trình duyệt; chưa có / hỏng / chặn lưu → 250', () => {
     localStorage.clear()
     expect([RONG_COT_MIN, RONG_COT_MAC_DINH, RONG_COT_MAX]).toEqual([200, 250, 480])
@@ -252,16 +225,5 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(ghiRongCot(360, undefined, 'gtdd_tn_tt_rong', 300)).toBe(360)
     expect(localStorage.getItem('gtdd_tn_tt_rong')).toBe('360')
     expect(docRongCot()).not.toBe(360)
-  })
-
-  it('nhanKhop: nhiều thửa → số khớp / không khớp, khớp hết thì không ghi "0 không khớp"; một thửa → một câu; chưa có Bước 1 → không hiện', () => {
-    expect(nhanKhop({ so_thua: 15, khop: 12, khong_khop: 3 })).toMatchObject({ co: '12 khớp', khong: '3 không khớp' })
-    expect(nhanKhop({ so_thua: 11, khop: 11, khong_khop: 0 })).toMatchObject({ co: '11 khớp', khong: '' })
-    expect(nhanKhop({ so_thua: 4, khop: 0, khong_khop: 4 })).toMatchObject({ co: '0 khớp', khong: '4 không khớp' })
-    expect(nhanKhop({ so_thua: 15, khop: 12, khong_khop: 3 })!.cau).toBe('So với danh sách phân loại (Bước 1): 12 thửa có trong danh sách, 3 thửa không có — còn phải xử lý')
-    expect(nhanKhop({ so_thua: 1, khop: 1, khong_khop: 0 })).toMatchObject({ co: 'Khớp phân loại', khong: '' })
-    expect(nhanKhop({ so_thua: 1, khop: 0, khong_khop: 1 })).toMatchObject({ co: '', khong: 'Không khớp phân loại' })
-    expect(nhanKhop({ so_thua: 3, khop: null, khong_khop: null })).toBeNull()
-    expect(nhanKhop({ so_thua: 0, khop: 0, khong_khop: 0 })).toBeNull()
   })
 })

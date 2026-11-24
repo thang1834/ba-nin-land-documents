@@ -19,7 +19,7 @@ const tieuDeBanMoi = () => {
   const phan = [b.app.ban_moi && `app ${b.app.ban_moi}`, b.goi_ma?.trang_thai === 'co_ban_moi' && `trang và bước xử lý (${b.goi_ma.ban_moi || 'bản mới'})`]
   return `Có bản mới: ${phan.filter(Boolean).join(', ')}`
 }
-const coThuMuc = () => tt.app?.thu_muc !== undefined                     // app 0.6.x: máy chủ giao diện trên máy + Thư mục Bá Nin
+const coThuMuc = () => tt.app?.thu_muc !== undefined                     // app 0.6.x (đã thôi dùng): Thư mục Bá Nin
 const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma?.trang_thai === 'co_ban_moi' ? tt.banMoi.goi_ma.ghi_chu : '',
   coThuMuc() ? 'Cập nhật sẽ tắt giao diện trên máy (cả việc đang chạy) rồi mở lại.'
     : 'Cài xong app tự mở lại.'].filter(Boolean).join(' ')
