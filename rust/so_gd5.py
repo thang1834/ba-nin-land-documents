@@ -3,7 +3,8 @@ docs/ke-hoach-rust.md: tỷ lệ đúng từng trường không thấp hơn Pyth
 
 Ảnh thật chỉ đọc tại chỗ trong <data> (không chép ra đĩa, không ghi gì vào data), chỉ in số tổng hợp — không in tên file, mã, chữ, số CCCD.
 
-    BANIN_LOI_RUST_TEP=<banin_loi.dll> python -X utf8 rust/so_gd5.py <thư mục data> [--so-trang 40] [--luong 8] [--phan goc,the,qr,ocr,ma]
+    BANIN_LOI_RUST_TEP=<banin_loi.dll> python -X utf8 rust/so_gd5.py <thư mục data> [--so-trang 40] [--luong 8] [--so-file 30]
+        [--phan goc,the,qr,ocr,ma,ma_rs,doi_ten]
 
 Phần (đáp án lấy từ đâu):
   goc  goc_tu_do trên trang GT / GCN thật (nhúng trong PDF hồ sơ quét): cùng kết luận, lệch góc; thẻ thật / trang GCN thật ghép lên nền
@@ -11,7 +12,12 @@ Phần (đáp án lấy từ đâu):
   the  thẻ đã cắt của Nhập đơn (đúng chiều) xoay 0 / 90 / 180 / 270: tỷ lệ đúng chiều (xoay_the); làm rõ (lam_ro_the) lệch điểm ảnh.
   qr   ảnh mặt trước thẻ của Nhập đơn: số CCCD đọc từ QR đúng với số đã lưu trong đơn.
   ocr  RapidOCR (khung_dong) trang GCN đầu + trang GT: dòng trùng, ký tự trùng (khoảng cách sửa), thời gian.
-  ma   đọc mã bìa (goi_y_ma.doc_ma như doc_bia_nen): mã đúng với mã trong tên file PDF, số mã "chắc", thời gian.
+  ma   đọc mã bìa (goi_y_ma.doc_ma như doc_bia_nen) với khung_dong bản Rust (BANIN_OCR_RUST): mã đúng với mã trong tên file PDF, số mã
+       "chắc", thời gian.
+  ma_rs  đọc mã bìa CẢ ĐƯỜNG bằng Rust (BANIN_MA_RUST: biến thể ảnh + RapidOCR + bỏ phiếu) so với bản Python thuần, như ma; rồi khoanh
+       vùng (doc_ma_vung) quanh dòng mã bản Python tìm được, nới như người kéo khung: mã đúng.
+  doi_ten  Đổi tên theo mã GCN (doi_ten_gcn.doc_ma_pdf — dựng từng trang, nhận loại trang, đọc mã bìa) trên --so-file PDF GCN thật bốc
+       ngẫu nhiên: mã GCN đầu đúng với mã trong tên file, số GCN tìm được, giây mỗi trang (cả dựng trang bằng pdfium, hai bên như nhau).
 """
 
 import argparse
@@ -289,12 +295,113 @@ def phan_ma(b, luong):
           f'{t1 / 1000:.2f} / {t2 / 1000:.2f} |')
 
 
+# ---------------------------------------------------------------- đọc mã cả đường (BANIN_MA_RUST)
+TD = vars(toa_do)
+
+
+def gon(s):
+    return re.sub(r'\s', '', s or '')
+
+
+def _py_ham(f):
+    return getattr(f, '__wrapped__', f)
+
+
+def _xen_ke(ca, ben):
+    """ca: [đầu vào]; ben: {'py': f, 'rs': f} → ({bên: [kết quả]}, {bên: giây / ca}) — xen kẽ từng ca, lượt chẵn Python trước."""
+    kq, tg = {'py': [], 'rs': []}, Counter()
+    for i, x in enumerate(ca):
+        for k in (('py', 'rs') if i % 2 == 0 else ('rs', 'py')):
+            t = time.perf_counter()
+            kq[k].append(ben[k](x))
+            tg[k] += (time.perf_counter() - t) / len(ca)
+    return kq, tg
+
+
+def _dem(ds, dap_an):
+    """(mã đúng, chắc, chắc mà sai) — dap_an: mã đúng theo thứ tự."""
+    return (sum(gon(k['ma']) == gon(c) for k, c in zip(ds, dap_an)), sum(not k['can_kiem'] for k in ds),
+            sum(not k['can_kiem'] and gon(k['ma']) != gon(c) for k, c in zip(ds, dap_an)))
+
+
+def phan_ma_rs(b, luong):
+    print(f'\n== Đọc mã bìa cả đường Rust (BANIN_MA_RUST, ocr_doc_ma) — Python thuần vs Rust, onnxruntime {luong} luồng hai bên')
+    ca = b['gcn']
+    dap_an = [c for _, c in ca]
+    py_ma, py_vung = _py_ham(goi_y_ma.doc_ma), _py_ham(goi_y_ma.doc_ma_vung)
+    toa_do.khung_dong = PY_KHUNG
+    rs_ma = OR.chon_doc_ma(py_ma, m=M, che_do='1', td=TD)
+    rs_vung = OR.chon_doc_ma_vung(py_vung, m=M, che_do='1', td=TD)
+    py_ma(ca[0][0], luong)
+    rs_ma(ca[0][0], luong)                                         # làm nóng / nạp mô hình hai bên
+    OR.NHUONG_MA.clear()
+    kq, tg = _xen_ke([j for j, _ in ca], {'py': lambda j: py_ma(j, luong), 'rs': lambda j: rs_ma(j, luong)})
+    py, rs = kq['py'], kq['rs']
+    (d1, c1, s1), (d2, c2, s2) = _dem(py, dap_an), _dem(rs, dap_an)
+    cung = sum(all(p.get(k) == r.get(k) for k in ('ma', 'can_kiem', 'ly_do', 'ung_vien')) for p, r in zip(py, rs))
+    khung = sum(not OR._lech_khung(p.get('khung'), r.get('khung')) for p, r in zip(py, rs))
+    print(f'| {len(ca)} trang GCN đầu | mã đúng Py {d1} / Rust {d2} | chắc Py {c1} / Rust {c2} (chắc mà sai: Py {s1} / Rust {s2}) | '
+          f'cùng mã, cần kiểm, lý do, ứng viên {cung} | cùng khung {khung} | nhường {OR.NHUONG_MA["doc_ma"]} | s / trang Py / Rust '
+          f'{tg["py"]:.2f} / {tg["rs"]:.2f} |')
+    # khoanh vùng: quanh dòng mã bản Python tìm được, nới ra như người kéo khung (ngang 30 %, dọc một dòng mỗi phía)
+    vc = []
+    for (j, c), p in zip(ca, py):
+        k = p.get('khung')
+        if k:
+            dx, dy = (k[2] - k[0]) * 0.3, (k[3] - k[1])
+            vc.append((j, [k[0] - dx, k[1] - dy, k[2] + dx, k[3] + dy], c))
+    if not vc:
+        return
+    OR.NHUONG_MA.clear()
+    kq, tg = _xen_ke(vc, {'py': lambda x: py_vung(x[0], x[1], luong), 'rs': lambda x: rs_vung(x[0], x[1], luong)})
+    dv = lambda ds: sum(gon(k['ma']) == gon(c) for k, (_, _, c) in zip(ds, vc))  # noqa: E731
+    print(f'| khoanh vùng {len(vc)} trang có khung | mã đúng Py {dv(kq["py"])} / Rust {dv(kq["rs"])} | cùng kết quả '
+          f'{sum(p == r for p, r in zip(kq["py"], kq["rs"]))} | nhường {OR.NHUONG_MA["doc_ma_vung"]} | s / lần Py / Rust '
+          f'{tg["py"]:.2f} / {tg["rs"]:.2f} |')
+
+
+def phan_doi_ten(data, so_file, luong, hat=20261124):
+    import doi_ten_gcn as DT
+    pdf = [p for p in sorted(Path(data).glob('*/*/dau_vao/ho_so_quet/**/*.pdf'))
+           if re.search(r'[ _-]GCN\b', p.stem) and MA_TEN.match(p.stem)]
+    random.Random(hat).shuffle(pdf)
+    ca = [(p, '{} {}'.format(*MA_TEN.match(p.stem).groups())) for p in pdf[:so_file]]
+    dap_an = [c for _, c in ca]
+    print(f'\n== Đổi tên theo mã GCN (doc_ma_pdf, {len(ca)} PDF GCN thật, onnxruntime {luong} luồng hai bên) — đáp án: mã trong tên file')
+    toa_do.khung_dong = PY_KHUNG
+    py_nhan, py_ma = _py_ham(DT._nhan_trang), _py_ham(goi_y_ma.doc_ma)
+    rs_nhan = OR.chon_nhan_trang(py_nhan, m=M, che_do='1', td=TD)
+    rs_ma = OR.chon_doc_ma(py_ma, m=M, che_do='1', td=TD)
+    ben = {'py': (py_nhan, py_ma), 'rs': (rs_nhan, rs_ma)}
+
+    def doc(k):
+        def f(x):
+            DT._nhan_trang, goi_y_ma.doc_ma = ben[k]
+            return DT.doc_ma_pdf(x[0], luong)
+        return f
+    doc('py')(ca[0])
+    doc('rs')(ca[0])                                               # làm nóng
+    OR.NHUONG_MA.clear()
+    kq, tg = _xen_ke(ca, {'py': doc('py'), 'rs': doc('rs')})
+    DT._nhan_trang, goi_y_ma.doc_ma = py_nhan, py_ma
+    py, rs = kq['py'], kq['rs']
+    trang = max(1, sum(k['so_trang'] for k in py))
+    (d1, c1, s1), (d2, c2, s2) = _dem(py, dap_an), _dem(rs, dap_an)
+    gcn = lambda ds: sum(max(1, len(k['gcn'])) if k.get('trang') else 0 for k in ds)  # noqa: E731
+    cung = sum(all(p.get(k) == r.get(k) for k in ('ma', 'can_kiem', 'ly_do', 'cac_trang')) and len(p['gcn']) == len(r['gcn'])
+               for p, r in zip(py, rs))
+    print(f'| {len(ca)} PDF, {trang} trang | mã đúng Py {d1} / Rust {d2} | chắc Py {c1} / Rust {c2} (chắc mà sai: Py {s1} / Rust {s2}) '
+          f'| GCN tìm được Py {gcn(py)} / Rust {gcn(rs)} | cùng kết quả (mã, cần kiểm, lý do, trang) {cung} | nhường {dict(OR.NHUONG_MA)} '
+          f'| s / trang Py / Rust {tg["py"] * len(ca) / trang:.2f} / {tg["rs"] * len(ca) / trang:.2f} |')
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     p.add_argument('data')
     p.add_argument('--so-trang', type=int, default=40)
     p.add_argument('--luong', type=int, default=8)
     p.add_argument('--phan', default='goc,the,qr,ocr,ma')
+    p.add_argument('--so-file', type=int, default=30, help='số PDF GCN cho phần doi_ten')
     p.add_argument('--gpu', action='store_true', help='RapidOCR theo toa_do.loai_gpu() (mặc định ép CPU cả hai bên)')
     n = p.parse_args()
     if not n.gpu:
@@ -314,6 +421,10 @@ def main():
         phan_ocr(b, n.luong)
     if 'ma' in phan:
         phan_ma(b, n.luong)
+    if 'ma_rs' in phan:
+        phan_ma_rs(b, n.luong)
+    if 'doi_ten' in phan:
+        phan_doi_ten(n.data, n.so_file, n.luong)
 
 
 if __name__ == '__main__':
