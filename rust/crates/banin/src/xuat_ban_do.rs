@@ -1,0 +1,486 @@
+//! `banin xuat-ban-do`: xuất thửa từ bản đồ DGN ra JSON tờ (scripts/xuat_ban_do.py), cùng tham số, nhật ký và mã thoát. Phần tính ở
+//! crate `ban_do`.
+//!
+//! Chỉ làm khi mọi file đã có dữ liệu thô dùng lại được (`--tu-raw`, hay `raw/<tờ>.raw.json` mới hơn file .dgn và không `--doc-lai`):
+//! cần đọc .dgn qua MicroStation (COM, bản Python `doc_dgn.py` tới GĐ6) thì nhường ([`crate::nhuong::MA_NHUONG`]) trước khi in / ghi gì.
+//! Dựng mọi tờ trước (song song `--song-song` luồng), rồi mới in nhật ký và ghi tờ: tờ nào bản Rust chưa chắc làm trùng (`KhongChac`)
+//! thì cả lượt nhường. Giai đoạn 2 in theo thứ tự việc (bản Python in theo tờ xong trước).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use ban_do::khung_to::{Khung, KhungTo, tach_theo_khung, tim_khung_to};
+use ban_do::tho::Tho;
+use ban_do::xu_ly::{BAN_DO_KHUNG_WGS84, ThamSo as ThamSoXuLy, To, VN2000_KINH_TUYEN_TRUC, xu_ly};
+use cau_hinh::duong_dan::thu_muc_bo_ban_do;
+use cau_hinh::json::{self, J};
+use cau_hinh::khai_bao::doc_bo_ban_do;
+use cau_hinh::{CauHinh, Loi, tep};
+use chrono::Local;
+use loi::py;
+use regex::Regex;
+use sha2::{Digest, Sha256};
+
+use crate::nhuong::{self, Kq, Ngung};
+use crate::tham_so::{DIA_BAN, GiaTri, Kieu, Lenh, mot};
+
+static SO: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"\d+").ok());
+
+/// `config.BAN_DO_PHIEN_MS`
+const BAN_DO_PHIEN_MS: i64 = 1;
+
+pub fn lenh() -> Lenh {
+    Lenh {
+        ten: "xuat-ban-do",
+        mo_ta: "Xuất thửa đất từ DGN ra JSON cho trang Bản đồ",
+        tham_so: vec![
+            mot(
+                &["--dgn"],
+                Kieu::CoTheRong,
+                "DGN",
+                "file .dgn; bỏ trống = mọi .dgn trong dau_vao/ban_do/<bộ>/ của địa bàn (bộ theo --bo)",
+            ),
+            mot(
+                &["--to"],
+                Kieu::SoNguyen,
+                "TO",
+                "số tờ (mặc định: số đầu tiên trong tên file; chỉ dùng khi xuất một file)",
+            ),
+            mot(
+                &["--level"],
+                Kieu::Mot,
+                "LEVEL",
+                "level ranh thửa, \"A\" hoặc \"A+B+C\" (mặc định tự chọn)",
+            ),
+            mot(
+                &["--bo"],
+                Kieu::Mot,
+                "BO",
+                "bộ bản đồ (thư mục con trong dau_vao/ban_do và ban_do của địa bàn; mặc định: bộ chính trong bo_ban_do.json)",
+            ),
+            mot(&["--out"], Kieu::Mot, "OUT", "thư mục ghi JSON (mặc định ban_do/<bộ>/ của địa bàn)"),
+            DIA_BAN,
+            mot(
+                &["--tu-raw"],
+                Kieu::Co,
+                "",
+                "không mở MicroStation: xử lý lại từ <out>/raw/<tờ>.raw.json đã lưu lần xuất trước (đổi quy tắc ghép/level)",
+            ),
+            mot(
+                &["--cach"],
+                Kieu::Chon(&["dxf", "com"]),
+                "CACH",
+                "dxf: MicroStation tự xuất DXF rồi đọc (nhanh, mặc định); com: quét từng phần tử qua COM (chậm, dự phòng)",
+            ),
+            mot(
+                &["--ghi-de"],
+                Kieu::Co,
+                "",
+                "file tổng: ghi đè <tờ>.json đã có từ file tờ riêng (mặc định bỏ qua tờ đã có)",
+            ),
+            mot(
+                &["--song-song"],
+                Kieu::SoNguyen,
+                "SONG_SONG",
+                "số tờ dựng thửa cùng lúc (mặc định = số nhân CPU − 1)",
+            ),
+            mot(
+                &["--phien-ms"],
+                Kieu::SoNguyen,
+                "PHIEN_MS",
+                "số phiên MicroStation ngầm đọc .dgn cùng lúc ở giai đoạn 1 (mặc định 1; 1 = tuần tự); phiên không mở được (giấy phép, bộ nhớ) thì file của nó tự đọc tuần tự",
+            ),
+            mot(
+                &["--doc-lai"],
+                Kieu::Co,
+                "",
+                "đọc lại qua MicroStation cả khi raw/<tờ>.raw.json còn mới hơn file DGN (mặc định dùng lại raw)",
+            ),
+        ],
+    }
+}
+
+pub fn chay(c: &mut CauHinh, ts: &GiaTri) -> cau_hinh::Kq<u8> {
+    nhuong::ket("xuat-ban-do", chay_kq(c, ts))
+}
+
+fn so(ts: &GiaTri, ten: &str) -> Option<i64> {
+    ts.lay(ten).and_then(|v| py::cat(v).parse().ok())
+}
+
+fn in_ra(dong: &[String]) {
+    use std::io::Write;
+    let mut o = std::io::stdout().lock();
+    for d in dong {
+        let _ = writeln!(o, "{d}");
+    }
+    let _ = o.flush();
+}
+
+fn ds_so(ds: &[i64]) -> String {
+    format!("[{}]", ds.iter().map(i64::to_string).collect::<Vec<_>>().join(", "))
+}
+
+/// `so_to_tu_ten`: 'DC81.dgn' → [81]; 'dc85-4.dgn' → [85, 4]
+fn so_to_tu_ten(ten: &str) -> Kq<Vec<i64>> {
+    let Some(re) = SO.as_ref() else {
+        return nhuong::nhuong("mẫu số không dựng được");
+    };
+    re.find_iter(tep::than(ten))
+        .map(|m| py::so_nguyen(m.as_str()).ok_or_else(|| Ngung::Nhuong("số trong tên file quá dài".into())))
+        .collect()
+}
+
+/// `st_mtime` của Python (giây + ns · 1e-9)
+#[allow(clippy::cast_precision_loss)]
+fn gio_sua(p: &Path) -> Option<f64> {
+    let ns = tep::gio_sua_ns(&fs::metadata(p).ok()?);
+    let (giay, du) = (ns.div_euclid(1_000_000_000), ns.rem_euclid(1_000_000_000));
+    Some(giay as f64 + du as f64 * 1e-9)
+}
+
+/// `_sha256`: không đọc được → ''
+fn sha256(p: &Path) -> String {
+    fs::read(p)
+        .map(|b| Sha256::digest(&b).iter().map(|x| format!("{x:02x}")).collect())
+        .unwrap_or_default()
+}
+
+/// Một việc dựng tờ (`viec` của bản Python)
+struct Viec {
+    raw: usize,
+    to: i64,
+    khung: Option<Khung>,
+    cac_khung: Vec<Khung>,
+    nguon: String,
+    sha: String,
+    to_ung_vien: Vec<i64>,
+    tong: bool,
+}
+
+fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
+    let dgn = ts.cac("--dgn");
+    let out = ts.lay("--out").filter(|o| !o.is_empty());
+    let mut tm = None;
+    if dgn.is_empty() || out.is_none() {
+        let cua = c.ap_dung_dia_ban(ts.lay("--dia-ban"), None)?;
+        let chinh = doc_bo_ban_do(&cua.ban_do)
+            .lay("chinh")
+            .and_then(J::chu)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let ma_bo = match (ts.lay("--bo").filter(|b| !b.is_empty()), chinh) {
+            (Some(b), _) => b.to_string(),
+            (None, Some(ch)) => ch,
+            (None, None) => c.bo_ban_do_mac_dinh(None, None)?.0,
+        };
+        tm = Some(thu_muc_bo_ban_do(&ma_bo, &cua.input_ban_do, &cua.ban_do));
+    }
+    let out_dir = match (out, &tm) {
+        (Some(o), _) => tep::path(o),
+        (None, Some(t)) => t.json.clone(),
+        (None, None) => return nhuong::nhuong("thiếu thư mục ghi"),
+    };
+    let files: Vec<PathBuf> = match &tm {
+        Some(t) if dgn.is_empty() => {
+            let mut ds: Vec<PathBuf> = tep::con(&t.dgn)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|p| tep::co_duoi(&tep::ten(p), ".dgn"))
+                .collect();
+            ds.sort_by_cached_key(|p| tep::khoa_sap(p));
+            ds
+        }
+        _ => dgn.iter().map(|f| tep::path(f)).collect(),
+    };
+    if files.is_empty() {
+        let noi = tm.as_ref().map_or_else(|| "--dgn".to_string(), |t| tep::chu(&t.dgn));
+        in_ra(&[format!("Không có file .dgn nào (đặt vào {noi} hoặc truyền --dgn)")]);
+        return Ok(1);
+    }
+    let to_tay = so(ts, "--to");
+    if to_tay.is_some() && files.len() > 1 {
+        in_ra(&["--to chỉ dùng khi xuất một file".to_string()]);
+        return Ok(1);
+    }
+    let Some(ma_loai_dat) = tep::json(&c.duong_chung().land_codes).map(|j| ban_do::ma_loai_dat_tu_json(&j)) else {
+        return nhuong::nhuong("không đọc được mã loại đất");
+    };
+    let (tu_raw, doc_lai) = (ts.co("--tu-raw"), ts.co("--doc-lai"));
+    let song_song = so(ts, "--song-song").unwrap_or_else(|| {
+        let cpu = std::thread::available_parallelism().map_or(2, std::num::NonZero::get);
+        i64::try_from(cpu).unwrap_or(2).saturating_sub(1).max(1)
+    });
+    let phien_ms = so(ts, "--phien-ms").unwrap_or(BAN_DO_PHIEN_MS);
+    // Path('.') / 'raw' của Python là 'raw' (không '.\raw')
+    let raw_dir = tep::path(&tep::chu(&out_dir.join("raw")));
+    let n = files.len();
+    let mut dong = vec![format!(
+        "GIAI ĐOẠN 1/2: đọc {n} file DGN{}",
+        if tu_raw {
+            " từ raw đã lưu".to_string()
+        } else {
+            format!(" qua MicroStation ({} phiên ngầm)", phien_ms.max(1))
+        }
+    )];
+    let mut loi = 0usize;
+    let mut raws: Vec<Tho> = Vec::new();
+    let mut viec: Vec<Viec> = Vec::new();
+    let mut da_dat: Vec<(i64, String)> = Vec::new();
+    // ---- giai đoạn 1: chỉ dùng lại dữ liệu thô
+    for (k, f) in files.iter().enumerate() {
+        let ten = tep::ten(f);
+        let ung_vien = so_to_tu_ten(&ten)?;
+        let so_to = to_tay.or_else(|| ung_vien.first().copied());
+        let raw_path = raw_dir.join(match so_to {
+            Some(s) => format!("{s}.raw.json"),
+            None => {
+                let t = loi::chu::chuan_hoa_ten(tep::than(&ten));
+                format!("_tong_{}.raw.json", if t.is_empty() { "file" } else { &t })
+            }
+        });
+        let dung_raw = tu_raw
+            || (!doc_lai
+                && raw_path.exists()
+                && match (gio_sua(&raw_path), gio_sua(f)) {
+                    (Some(r), Some(d)) => r >= d,
+                    _ => return nhuong::nhuong("không xem được giờ sửa file .dgn"),
+                });
+        if !dung_raw {
+            return nhuong::nhuong("cần đọc .dgn qua MicroStation");
+        }
+        dong.push(format!(
+            "[{}/{n}] [{ten}] tờ {} (ứng viên {})",
+            k + 1,
+            so_to.map_or_else(|| "?".to_string(), |s| s.to_string()),
+            ds_so(&ung_vien)
+        ));
+        if !raw_path.exists() {
+            dong.push(format!(
+                "  ✗ chưa có {} (phải đọc qua MicroStation ít nhất một lần)",
+                tep::chu(&raw_path)
+            ));
+            loi += 1;
+            continue;
+        }
+        if !tu_raw {
+            dong.push("  dùng lại dữ liệu thô đã đọc (mới hơn file DGN; --doc-lai để đọc lại)".to_string());
+        }
+        let raw = fs::read(&raw_path)
+            .ok()
+            .and_then(|b| json::doc_byte(&b).ok())
+            .ok_or_else(|| Ngung::Nhuong("dữ liệu thô không đọc được".into()))?;
+        let raw = Tho::tu_json(&raw).map_err(|e| Ngung::Nhuong(e.to_string()))?;
+        // _them_viec
+        let khung: Vec<KhungTo> = if to_tay.is_none() {
+            tim_khung_to(&raw).map_err(|e| Ngung::Nhuong(e.to_string()))?
+        } else {
+            Vec::new()
+        };
+        let sha = sha256(f);
+        let i_raw = raws.len();
+        raws.push(raw);
+        if khung.len() >= 2 {
+            let (dau, cuoi) = (&khung[0], &khung[khung.len() - 1]);
+            dong.push(format!(
+                "  file tổng: {} khung tờ có tiêu đề ({}…{}, level \"{}\")",
+                khung.len(),
+                dau.to,
+                cuoi.to,
+                dau.level
+            ));
+            let cac: Vec<Khung> = khung.iter().map(|k| k.khung).collect();
+            for kt in &khung {
+                viec.push(Viec {
+                    raw: i_raw,
+                    to: kt.to,
+                    khung: Some(kt.khung),
+                    cac_khung: cac.clone(),
+                    nguon: ten.clone(),
+                    sha: sha.clone(),
+                    to_ung_vien: vec![kt.to],
+                    tong: true,
+                });
+            }
+        } else if let Some(so_to) = so_to {
+            viec.push(Viec {
+                raw: i_raw,
+                to: so_to,
+                khung: None,
+                cac_khung: Vec::new(),
+                nguon: ten.clone(),
+                sha,
+                to_ung_vien: ung_vien,
+                tong: false,
+            });
+            match da_dat.iter_mut().find(|x| x.0 == so_to) {
+                Some(x) => x.1 = ten,
+                None => da_dat.push((so_to, ten)),
+            }
+        } else {
+            dong.push("  ✗ không đoán được số tờ: tên file không có số tờ và file không có khung \"TỜ SỐ N\" của file tổng".to_string());
+            loi += 1;
+        }
+    }
+    // ---- giai đoạn 2
+    let loi_gd1 = loi;
+    let mut chon: Vec<&Viec> = Vec::new();
+    for v in &viec {
+        if v.tong {
+            if let Some((_, f)) = da_dat.iter().find(|x| x.0 == v.to) {
+                dong.push(format!(
+                    "  tờ {} (file tổng): có file riêng \"{f}\" trong lần đọc này, bỏ qua",
+                    v.to
+                ));
+                continue;
+            }
+            let ra = out_dir.join(format!("{}.json", v.to));
+            if ra.exists() && !ts.co("--ghi-de") {
+                let cu = fs::read(&ra)
+                    .ok()
+                    .and_then(|b| json::doc_byte(&b).ok())
+                    .ok_or_else(|| Ngung::Nhuong("tờ cũ không đọc được".into()))?;
+                let Some(cu) = cu.tu() else {
+                    return nhuong::nhuong("tờ cũ không phải dict");
+                };
+                if cu.lay("khung_vn2000").is_none() {
+                    let nguon = cu.lay("nguon").map_or_else(|| "?".to_string(), J::str);
+                    dong.push(format!(
+                        "  tờ {} (file tổng): đã có từ file riêng \"{nguon}\", bỏ qua (dùng --ghi-de để thay)",
+                        v.to
+                    ));
+                    continue;
+                }
+            }
+        }
+        chon.push(v);
+    }
+    dong.push(format!(
+        "GIAI ĐOẠN 2/2: dựng thửa {} tờ, {song_song} tiến trình song song…",
+        chon.len()
+    ));
+    if !chon.is_empty() && song_song < 1 {
+        return nhuong::nhuong("--song-song nhỏ hơn 1");
+    }
+    let level = ts.lay("--level");
+    let ket_qua = dung_cac_to(&chon, &raws, &ma_loai_dat, level, usize::try_from(song_song).unwrap_or(1))?;
+    // ---- in và ghi (từ đây không nhường nữa)
+    fs::create_dir_all(&raw_dir).map_err(|e| Ngung::Loi(Loi::Tep(raw_dir.clone(), e)))?;
+    in_ra(&dong);
+    for (k, (v, to)) in chon.iter().zip(ket_qua).enumerate() {
+        let tk = &to.thong_ke;
+        let trung = if tk.ghep.trung_so_thua.is_empty() {
+            "không".to_string()
+        } else {
+            ds_so(&tk.ghep.trung_so_thua)
+        };
+        let mut d = format!(
+            "  [{}/{}] tờ {} ({}): level \"{}\", {} thửa, {} có số thửa, {} đoạn cụt bị bỏ, trùng số {trung}, {} cảnh báo",
+            k + 1,
+            chon.len(),
+            to.to,
+            v.nguon,
+            to.level_ranh,
+            tk.ghep.so_da_giac,
+            tk.ghep.co_so_thua,
+            tk.canh_cut,
+            to.thua.iter().filter(|t| !t.canh_bao.is_empty()).count()
+        );
+        if let Some(b) = tk.bo_ngoai_khung.filter(|&b| b > 0) {
+            d += &format!(", bỏ {b} thửa ngoài khung");
+        }
+        if let Some(t) = tk.tong_so_thua_ghi.filter(|&t| t != 0) {
+            d += &format!(", tờ ghi {t} thửa");
+            if let Some(l) = &tk.lech_so_ghi {
+                d += &format!(
+                    " (thiếu {} số, {} số mới, {} không số, {} trùng)",
+                    l.thieu.len(),
+                    l.so_moi.len(),
+                    l.khong_so,
+                    l.trung
+                );
+            }
+        }
+        let mut cac = vec![d];
+        if !to.loi.is_empty() {
+            cac.push(format!("  ✗ {}", to.loi));
+            loi += 1;
+        }
+        in_ra(&cac);
+        ghi_to(&out_dir, v, &to).map_err(Ngung::Loi)?;
+    }
+    let xong = chon.len() - (loi - loi_gd1);
+    let duoi = if loi > 0 { format!(", {loi} lỗi") } else { String::new() };
+    in_ra(&[format!("XONG: {xong}/{} tờ ghi vào {}{duoi}", chon.len(), tep::chu(&out_dir))]);
+    Ok(u8::from(loi > 0))
+}
+
+/// Dựng mọi tờ, `luong` luồng; tờ nào nhường thì cả lượt nhường.
+fn dung_cac_to(chon: &[&Viec], raws: &[Tho], ma: &std::collections::HashSet<String>, level: Option<&str>, luong: usize) -> Kq<Vec<To>> {
+    let tiep = AtomicUsize::new(0);
+    let mot = |v: &Viec| -> ban_do::Kq<To> {
+        let tach;
+        let raw = match v.khung {
+            Some(k) => {
+                tach = tach_theo_khung(&raws[v.raw], k);
+                &tach
+            }
+            None => &raws[v.raw],
+        };
+        xu_ly(
+            raw,
+            &ThamSoXuLy {
+                so_to: v.to,
+                ma_loai_dat: ma,
+                level,
+                kinh_tuyen_truc: VN2000_KINH_TUYEN_TRUC,
+                khung: BAN_DO_KHUNG_WGS84,
+                khung_giu: v.khung.map(|k| (k, v.cac_khung.as_slice())),
+            },
+        )
+    };
+    let mut ra: Vec<Option<ban_do::Kq<To>>> = std::iter::repeat_with(|| None).take(chon.len()).collect();
+    std::thread::scope(|s| {
+        let cac: Vec<_> = (0..luong.clamp(1, chon.len().max(1)))
+            .map(|_| {
+                s.spawn(|| {
+                    let mut cua = Vec::new();
+                    loop {
+                        let i = tiep.fetch_add(1, Ordering::Relaxed);
+                        let Some(v) = chon.get(i) else { break };
+                        cua.push((i, mot(v)));
+                    }
+                    cua
+                })
+            })
+            .collect();
+        for h in cac {
+            if let Ok(cua) = h.join() {
+                for (i, kq) in cua {
+                    ra[i] = Some(kq);
+                }
+            }
+        }
+    });
+    ra.into_iter()
+        .map(|kq| match kq {
+            Some(Ok(to)) => Ok(to),
+            Some(Err(e)) => nhuong::nhuong(e.to_string()),
+            None => nhuong::nhuong("luồng dựng tờ dừng giữa chừng"),
+        })
+        .collect()
+}
+
+/// `_ghi_json(out_dir / '<tờ>.json', kq)`: kq thêm nguon, sha_nguon, to_ung_vien, khung_vn2000 (tờ tách từ file tổng)
+fn ghi_to(out_dir: &Path, v: &Viec, to: &To) -> cau_hinh::Kq<()> {
+    let mut t = to.json(&Local::now().format("%Y-%m-%dT%H:%M:%S").to_string());
+    t.dat("nguon", v.nguon.as_str());
+    t.dat("sha_nguon", v.sha.as_str());
+    t.dat("to_ung_vien", J::Ds(v.to_ung_vien.iter().map(|&s| J::Nguyen(s)).collect()));
+    if let Some(k) = v.khung {
+        t.dat("khung_vn2000", J::Ds(k.iter().map(|&x| J::Thuc(x)).collect()));
+    }
+    tep::ghi_chu(&out_dir.join(format!("{}.json", v.to)), &json::ghi(&J::Tu(t), None, false))
+}

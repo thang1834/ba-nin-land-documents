@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 # crates/py là cdylib nạp vào Python, crates/ocr nạp onnxruntime động (cần glibc): không dựng được cho musl tĩnh, nên `cargo build`
 # trần bỏ qua (dựng bằng -p banin_loi_py, -p ocr)
-default-members = ["crates/anh", "crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/buoc_2", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/llm_ocr", "crates/loi", "crates/may_chu", "crates/phu_phan_loai", "crates/so_sach", "crates/xlsx"]
+default-members = ["crates/anh", "crates/ban_do", "crates/banin", "crates/bao_cao_5", "crates/bao_cao_ngay", "crates/buoc_1", "crates/buoc_2", "crates/buoc_5", "crates/cau_hinh", "crates/docx", "crates/don", "crates/llm_ocr", "crates/loi", "crates/may_chu", "crates/phu_phan_loai", "crates/so_sach", "crates/xlsx"]
 
 [workspace.package]
 version = "0.1.0"
@@ -35,6 +35,8 @@ lopdf = { version = "0.47", default-features = false }
 # onnxruntime nạp động từ đường dẫn tuyệt đối (không tải nhị phân lúc dựng, không mã C); API đổi giữa các bản rc: ghim, mỗi lần nâng
 # onnxruntime đọc lại (rust/thu-nghiem/ocr mục 4). api-31: báo lỗi khi nạp nhầm onnxruntime cũ thay vì hỏng lúc nạp mô hình
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31", "cuda", "directml"] }
+# VN-2000 → WGS84 (bản Rust của proj4js, thuần Rust) cho crate `ban_do`
+proj4rs = { version = "0.3", default-features = false }
 pyo3 = { version = "0.30", features = ["abi3-py312"] }
 quick-xml = "0.42"
 regex = "1"

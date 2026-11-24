@@ -120,7 +120,9 @@ def khoi_chay(tham_so):
         return 1
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log = LOG_DIR / f'xuat_{datetime.now().strftime("%Y%m%d_%H%M%S")}.log'
-    cmd = [sys.executable, '-X', 'utf8', '-u', str(Path(__file__).resolve().parent / 'xuat_ban_do.py'), *tham_so]
+    import lenh_rust                    # BANIN_LENH_RUST có xuat-ban-do: `banin xuat-ban-do` qua lớp bọc (vẫn là tiến trình python)
+    cmd = lenh_rust.lenh(Path(__file__).resolve().parent / 'xuat_ban_do.py', list(tham_so))
+    cmd[3:3] = ['-u']                   # [python, -X, utf8, -u, xuat_ban_do.py | lenh_rust.py …] như trước khi có bản Rust
     env = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'}
     flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, 'DETACHED_PROCESS', 0x00000008)
     with open(log, 'w', encoding='utf-8') as f:
