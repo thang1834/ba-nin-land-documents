@@ -177,6 +177,7 @@ dependencies = [
  "sha2",
  "so_sach",
  "xlsx",
+ "zip",
 ]
 
 [[package]]

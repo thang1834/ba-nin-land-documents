@@ -9,7 +9,7 @@ Biến môi trường, đọc ở mỗi lần chạy:
 `thong-bao` (Bước 5 --thong-bao, scripts/thong_bao_kq.xuat) không phải script riêng: xuat() hỏi nhi_phan('thong-bao'), gọi
 `banin thong-bao` rồi tự làm bằng Python khi lệnh thoát mã MA_NHUONG (bản Rust chưa chắc làm trùng, chưa in / ghi gì) hay lỗi.
 `day-len` (python -m trung_tam.day_len, máy quản trị đẩy dữ liệu lên máy chủ trung tâm) cũng vậy: day_len.main() hỏi nhi_phan('day-len'),
-chạy `banin day-len <tham số>`, mã MA_NHUONG thì chạy tiếp bản Python cả lượt. Ba script triển khai ở máy quản trị
+chạy `banin day-len <tham số>`, mã MA_NHUONG thì chạy tiếp bản Python cả lượt. `phat-hanh-goi` (trung_tam/trien_khai/phat_hanh_goi.py) cùng cách. Ba script triển khai ở máy quản trị
 (trung_tam/trien_khai/dua_len.py, phat_hanh_app.py, phat_hanh_android.py) cũng vậy qua chay_lenh() (lệnh dua-len, phat-hanh-app,
 phat-hanh-android).
 
@@ -37,6 +37,9 @@ NHUONG = {'buoc-1', 'buoc-2', 'buoc-5', 'bao-cao-ngay', 'xuat-ban-do'}
 # trung_tam/day_len.py (python -m trung_tam.day_len, máy quản trị): main() gọi nhi_phan('day-len') trong tiến trình, mã 75 → bản Python
 LENH['day_len.py'] = 'day-len'
 NHUONG.add('day-len')
+# trung_tam/trien_khai/phat_hanh_goi.py (máy quản trị phát gói mã): main() gọi nhi_phan('phat-hanh-goi'), mã 75 → bản Python
+LENH['phat_hanh_goi.py'] = 'phat-hanh-goi'
+NHUONG.add('phat-hanh-goi')
 # trung_tam/trien_khai/{dua_len,phat_hanh_app,phat_hanh_android}.py (máy quản trị đưa bản lên / phát hành app): main() gọi chay_lenh()
 LENH.update({'dua_len.py': 'dua-len', 'phat_hanh_app.py': 'phat-hanh-app', 'phat_hanh_android.py': 'phat-hanh-android'})
 NHUONG.update({'dua-len', 'phat-hanh-app', 'phat-hanh-android'})
