@@ -1,0 +1,291 @@
+"""Kiểm chéo máy thợ bản Rust `banin-tho` (24/11/2026), khác cấu trúc tests/may_chu_trung_tam/test_tho_rust.py: không cần CSDL thử —
+một máy chủ giả trong tiến trình test trả lời theo kịch bản (lỗi 4xx / 5xx, mất kết nối, 409 mất việc, máy chủ cũ không có tuyến nhật
+ký, /toi thiếu trường) và ghi mọi yêu cầu; bản Python (`python -m trung_tam.tho`, tiến trình riêng, không thay hàm nào) và bản Rust chạy
+cùng kịch bản, phải ra cùng mã thoát, cùng thứ tự yêu cầu / đường / thân / có Idempotency-Key (thử lại giữ đúng khóa), cùng dòng nhật
+ký trực tiếp, dừng cả cây tiến trình khi mất việc, không để lại thư mục tạm. Script của việc là file giả (đường dẫn tuyệt đối trong
+_tho.json — `scripts/<script>` của cả hai bản ra chính file đó); vùng tạm nằm trong thư mục có dấu và khoảng trắng ("Bá Nin tạm"),
+thư mục kết quả / tên file có chữ NFD. Cần nhị phân: BANIN_THO_RUST=<banin-tho.exe> (không có thì bỏ qua)."""
+
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import unicodedata
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+BIEN = 'BANIN_THO_RUST'
+LEASE = re.compile(r'/(gia-han|nhat-ky)$')
+RUST_THO = ROOT / 'rust' / 'crates' / 'tho' / 'src'
+
+pytestmark = pytest.mark.skipif(sys.platform != 'win32', reason='máy thợ chạy trên Windows (taskkill, Credential Manager)')
+
+SCRIPT_GIA = r'''
+import os, subprocess, sys, time, unicodedata
+from pathlib import Path
+kb, thu_muc, goc = os.environ['KC_KB'], Path(sys.argv[1]), os.environ.get('GTDD_DATA_ROOT', '')
+print(f'   • bắt đầu {goc} | {thu_muc}', flush=True)
+if kb in ('ok', 'dai'):
+    kq = thu_muc / 'ket_qua' / 'tờ A'
+    kq.mkdir(parents=True, exist_ok=True)
+    (kq / '81.json').write_text('{"to": 81}', encoding='utf-8')
+    (kq / unicodedata.normalize('NFD', 'Thửa ghi chú.json')).write_text('{}', encoding='utf-8')
+    (kq / 'x.tmp').write_text('tạm', encoding='utf-8')
+    (kq / '~$khoa.json').write_text('', encoding='utf-8')
+    (thu_muc / 'ket_qua' / 'raw').mkdir(exist_ok=True)
+    (thu_muc / 'ket_qua' / 'raw' / 'bo.json').write_text('1', encoding='utf-8')
+    print(unicodedata.normalize('NFD', 'Dòng NFD: Thôn Đông, xã Bá Nin'), flush=True)
+    print('dài ' + 'ă' * 2500, flush=True)
+    sys.stdout.write('tiến độ 1\rtiến độ 2\r\n')
+    sys.stdout.flush()
+if kb == 'dai':
+    for i in range(1500):
+        print(f'dòng {i}')
+    sys.stdout.flush()
+    time.sleep(6)
+    print('cuối', flush=True)
+if kb == 'loi':
+    print(f'✗ Không đọc được {goc}\\a.dgn — kiểm lại', flush=True)
+    print('Traceback (most recent call last):', flush=True)
+    sys.exit(2)
+if kb == 'treo':
+    con = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'])
+    Path(os.environ['KC_PID']).write_text(f'{con.pid} {os.getpid()}', encoding='utf-8')
+    for i in range(600):
+        print(f'treo {i}', flush=True)
+        time.sleep(0.5)
+print('✅ xong', flush=True)
+'''
+
+VIEC_BAN_DO = {'id': 41, 'loai': 'doc_ban_do', 'lan_nhan': 1, 'tham_so': {'bo': 'bo_a'}, 'nguoi_tao_id': 3}
+MAT_VIEC = {'ma': 'mat_viec', 'loi': 'Việc đã bị hủy'}
+
+# tên: (kịch bản script, luật trả lời [(hậu tố đường, các lần hay None, mã, thân | 'dong' = đóng kết nối)], tham số việc đổi tên hay None)
+KICH_BAN = {
+    'ok': ('ok', [], None),
+    'dai': ('dai', [], None),
+    'loi': ('loi', [], None),
+    'may_chu_cu_404': ('ok', [('/nhat-ky', None, 404, {'detail': 'Not Found'})], None),
+    'thu_lai_502_503': ('ok', [('/viec/nhan', [1], 502, 'x'), ('/tep-xong', [1, 2], 503, {'loi': 'bận'})], None),
+    'xong_500': ('ok', [('/tep-xong', None, 500, {'loi': 'Lỗi máy chủ giả'})], None),
+    'xong_409': ('ok', [('/tep-xong', None, 409, MAT_VIEC)], None),
+    'mat_ket_noi': ('ok', [('/tep-xong', None, 0, 'dong')], None),
+    'treo_huy': ('treo', [('/nhat-ky', None, 409, MAT_VIEC)], None),
+    'goi_422': ('ok', [('/goi', None, 422, {'loi': 'Không phải lượt nhận này'})], None),
+    'toi_401': ('ok', [('/api/v1/toi', None, 401, {'loi': 'Khóa không hợp lệ'})], None),
+    'nhan_500': ('ok', [('/viec/nhan', None, 500, {'loi': 'hỏng'})], None),
+    'dt_khac_chu': ('ok', [], ({'may_tho': 7, 'goc': '', 'thu_muc': '', 'duong_dan': '<KHAI>'}, 4)),
+    'dt_khac_may': ('ok', [], ({'may_tho': 8, 'goc': '', 'thu_muc': '', 'duong_dan': '<KHAI>'}, 3)),
+    'dt_tuong_doi': ('ok', [], ({'may_tho': 7, 'goc': '', 'thu_muc': '', 'duong_dan': 'Lô 1'}, 3)),
+    'dt_khong_co': ('ok', [], ({'may_tho': 7, 'goc': '', 'thu_muc': '', 'duong_dan': '<KHAI>/không có'}, 3)),
+    'dt_chua_khai': ('ok', [], ({'may_tho': 7, 'goc': 'Khác', 'thu_muc': ''}, 3)),
+    'dt_ra_ngoai': ('ok', [], ({'may_tho': 7, 'goc': 'Bá Nin quét', 'thu_muc': '../Bá Nin quét 2'}, 3)),
+    'dt_ra_ngoai_tuyet_doi': ('ok', [], ({'may_tho': 7, 'goc': 'Bá Nin quét', 'thu_muc': '<KHAI2>'}, 3)),
+    'dt_con_khong_co': ('ok', [], ({'may_tho': 7, 'goc': 'Bá Nin quét', 'thu_muc': 'Lô 9'}, 3)),
+    # /toi thiếu id: bản Python dừng (KeyError) — bản Rust không được chạy với chủ rỗng rồi nhận việc thư mục bất kỳ
+    'toi_thieu_id': ('ok', [('/api/v1/toi', None, 200, {'thiet_bi': {'ten': 'X'}, 'nguoi': {}})],
+                     ({'goc': '', 'thu_muc': '', 'duong_dan': '<KHAI>'}, None)),
+}
+
+
+@pytest.fixture(scope='module')
+def nhi_phan():
+    p = os.environ.get(BIEN, '')
+    if not p or not Path(p).is_file():
+        pytest.skip(f'chưa có nhị phân banin-tho ({BIEN}=<đường dẫn>, cargo build -p tho --release)')
+    return p
+
+
+class MayChuGia:
+    """Máy chủ giả: /toi, /tho/thong-tin, /viec/nhan (việc ở lần trả lời được đầu tiên, sau đó hàng đợi trống), gói vùng tạm, kho tệp;
+    `luat` đè câu trả lời theo hậu tố đường + lần gọi."""
+
+    def __init__(self, tho, viec, luat):
+        self.vet, khoa, dem, da_giao = [], threading.Lock(), {}, []
+        ms = self
+
+        class Xu(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+
+            def log_message(self, *_):
+                pass
+
+            def _tra(self, ma, b, kieu='application/json'):
+                self.send_response(ma)
+                self.send_header('Content-Type', kieu)
+                self.send_header('Content-Length', str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def _lam(self):
+                n = int(self.headers.get('Content-Length') or 0)
+                than = self.rfile.read(n) if n else b''
+                try:
+                    j = json.loads(than) if than else None
+                except ValueError:
+                    j = {'byte': hashlib.sha256(than).hexdigest()}
+                p = self.path.split('?')[0]
+                with khoa:
+                    dem[p] = lan = dem.get(p, 0) + 1
+                    ms.vet.append({'pt': self.command, 'duong': self.path, 'than': j, 'lap': self.headers.get('Idempotency-Key'),
+                                   'auth': self.headers.get('Authorization')})
+                for hau_to, cac_lan, ma, tra in luat:
+                    if p.endswith(hau_to) and (cac_lan is None or lan in cac_lan):
+                        if tra == 'dong':
+                            self.close_connection = True
+                            self.connection.close()
+                            return
+                        return self._tra(ma, (json.dumps(tra, ensure_ascii=False) if not isinstance(tra, str) else tra).encode())
+                tra = {}
+                if p == '/api/v1/toi':
+                    tra = {'thiet_bi': {'id': 7, 'ten': 'Máy thợ thử'}, 'nguoi': {'id': 3}}
+                elif p == '/api/v1/viec/nhan':
+                    with khoa:
+                        tra = {'viec': None if da_giao else viec}
+                        da_giao.append(1)
+                elif p.endswith('/goi'):
+                    b = io.BytesIO()
+                    with zipfile.ZipFile(b, 'w') as z:
+                        z.writestr('_tho.json', json.dumps(tho, ensure_ascii=False))
+                    return self._tra(200, b.getvalue(), 'application/zip')
+                elif p == '/api/v1/nhap/tep/thieu':
+                    tra = {'thieu': (j or {}).get('sha256', [])}
+                self._tra(200, json.dumps(tra, ensure_ascii=False).encode())
+            do_GET = do_POST = do_PUT = do_DELETE = _lam
+
+        self.sv = ThreadingHTTPServer(('127.0.0.1', 0), Xu)
+        threading.Thread(target=self.sv.serve_forever, daemon=True).start()
+        self.url = f'http://127.0.0.1:{self.sv.server_address[1]}'
+
+    def dong(self):
+        self.sv.shutdown()
+        self.sv.server_close()
+
+
+def _song(pid):
+    r = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True, errors='replace')
+    return str(pid) in r.stdout
+
+
+def _chay(ban, nhi_phan, tmp, ten):
+    kb, luat, dt = KICH_BAN[ten]
+    d = tmp / ban
+    d.mkdir()
+    script = tmp / 'script_gia.py'
+    script.write_text(SCRIPT_GIA, encoding='utf-8')
+    khai = tmp / 'Bá Nin quét'
+    (khai / 'Lô 1').mkdir(parents=True, exist_ok=True)
+    (tmp / 'Bá Nin quét 2').mkdir(exist_ok=True)
+    tho_ = {'viec_id': 41, 'tham_so': {'bo': 'bo_a'}, 'ma_dia_ban': 'tinh_t/xa_p', 'dia_ban_id': 5, 'script': str(script),
+            'doi_so': ['{dia_ban}'], 'thu_muc_dia_ban': 'data/Bá Nin/xã A', 'tep': [], 'truoc': {'ket_qua/tờ A/81.json': 'cu'},
+            'day': ['ket_qua'], 'bo_qua': ['*/raw/*']}
+    viec, argv = VIEC_BAN_DO, ['--loai', 'doc_ban_do']
+    if dt:
+        ts = {k: v.replace('<KHAI2>', str(tmp / 'Bá Nin quét 2')).replace('<KHAI>', str(khai)) if isinstance(v, str) else v
+              for k, v in dt[0].items()}
+        viec = {'id': 42, 'loai': 'doi_ten_doc', 'lan_nhan': 2, 'tham_so': ts, 'nguoi_tao_id': dt[1]}
+        argv = ['--loai', 'doi_ten_doi', '--thu-muc-doi-ten', str(khai)]
+    ms = MayChuGia(tho_, viec, luat)
+    tam = tmp / 'Bá Nin tạm' / ban
+    tam.mkdir(parents=True)
+    env = {**os.environ, 'LOCALAPPDATA': str(d / 'may'), 'TRUNG_TAM_KHOA_THO': 'khoa-thu', 'KC_KB': kb, 'KC_PID': str(d / 'pid.txt'),
+           'TEMP': str(tam), 'TMP': str(tam), 'PYTHONIOENCODING': 'utf-8'}
+    argv = ['chay', '--may-chu', ms.url, *argv, '--mot-lan']
+    if ban == 'py':
+        lenh = [sys.executable, '-X', 'utf8', '-m', 'trung_tam.tho', *argv]
+    else:
+        lenh = [nhi_phan, *argv]
+        env.update(BANIN_GOC=str(ROOT), BANIN_PYTHON=sys.executable)
+    try:
+        r = subprocess.run(lenh, cwd=ROOT, env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=240)
+        ma, loi = r.returncode, r.stderr
+    except subprocess.TimeoutExpired:                   # máy thợ treo (vd. không dừng được script): vẫn dọn tiến trình script bên dưới
+        ma, loi = 'het_gio', ''
+    finally:
+        ms.dong()
+    con_song = []
+    if (d / 'pid.txt').is_file():
+        time.sleep(1)
+        for p in (d / 'pid.txt').read_text(encoding='utf-8').split():
+            if _song(p):
+                con_song.append(p)
+                subprocess.run(['taskkill', '/T', '/F', '/PID', p], capture_output=True)
+    return {'ma': ma, 'loi': loi, 'vet': ms.vet, 'con_song': con_song, 'tam_sot': list(tam.iterdir())}
+
+
+def _bo_bien(j):
+    if isinstance(j, dict):
+        return {k: 0 if k == 'giay' else _bo_bien(v) for k, v in j.items()}
+    if isinstance(j, list):
+        return [_bo_bien(x) for x in j]
+    return j
+
+
+def chuan(vet):
+    """Yêu cầu trừ gia hạn / lô nhật ký (lúc gửi tùy giờ): (phương thức, đường, thân, có Idempotency-Key)."""
+    return [(x['pt'], x['duong'], _bo_bien(x['than']), bool(x['lap'])) for x in vet if not LEASE.search(x['duong'].split('?')[0])]
+
+
+def nhat_ky(vet):
+    dong = {}
+    for x in vet:
+        if x['duong'].endswith('/nhat-ky'):
+            for i, d in enumerate(x['than']['dong']):
+                dong[x['than']['dau'] + i] = d
+    return [dong[k] for k in sorted(dong)]
+
+
+@pytest.mark.parametrize('ten', list(KICH_BAN))
+def test_python_rust_cung_yeu_cau_qua_may_chu_gia(ten, nhi_phan, tmp_path):
+    py, rs = (_chay(b, nhi_phan, tmp_path, ten) for b in ('py', 'rs'))
+    assert py['ma'] == rs['ma'], (py['loi'][-2000:], rs['loi'][-2000:])
+    assert chuan(py['vet']) == chuan(rs['vet'])
+    if ten != 'treo_huy':                               # lô đầu bị 409: số dòng kịp in tùy giờ khởi động
+        assert nhat_ky(py['vet']) == nhat_ky(rs['vet'])
+    for kq in (py, rs):
+        assert not kq['con_song'], f'tiến trình của script còn chạy: {kq["con_song"]}'
+        assert not kq['tam_sot'], kq['tam_sot']
+        for a, b in zip(kq['vet'], kq['vet'][1:]):      # thử lại liền nhau cùng đường: cùng Idempotency-Key
+            if a['duong'] == b['duong'] and a['lap'] and b['lap']:
+                assert a['lap'] == b['lap'], a['duong']
+        assert all(x['auth'] == 'Bearer khoa-thu' for x in kq['vet'])
+    duong = [x[1] for x in chuan(rs['vet'])]
+    if ten == 'thu_lai_502_503':
+        assert duong.count('/api/v1/viec/nhan') == 3 and duong.count('/api/v1/tho/viec/41/tep-xong') == 3
+    if ten in ('xong_409', 'treo_huy'):                 # mất việc: không gửi gì thêm cho việc đó
+        assert duong[-1] == '/api/v1/viec/nhan' and not any('/41/loi' in d for d in duong)
+    if ten == 'toi_thieu_id':
+        assert rs['ma'] == 1 and duong == ['/api/v1/toi']
+    if ten == 'ok':
+        tep = next(x for x in rs['vet'] if x['duong'].endswith('/tep-xong'))['than']['tep']
+        assert [(unicodedata.normalize('NFC', t['duong']), t['truoc']) for t in tep] == [
+            ('ket_qua/tờ A/81.json', 'cu'), ('ket_qua/tờ A/Thửa ghi chú.json', None)]          # bỏ raw/, *.tmp, ~$…
+        assert 'Bá Nin tạm' not in json.dumps(rs['vet'], ensure_ascii=False)
+
+
+def _hang_rust(ten, tep):
+    m = re.search(rf'\b{ten}\s*:\s*[a-z0-9]+\s*=\s*([0-9_.]+)', (RUST_THO / tep).read_text(encoding='utf-8'))
+    assert m, ten
+    return float(m[1].replace('_', ''))
+
+
+def test_hang_so_rust_bang_python():
+    """Thời gian thuê / gia hạn, nhịp và trần lô nhật ký, mã thoát đổi mã của bản Rust = trung_tam/tho.py."""
+    from trung_tam import tho
+    assert _hang_rust('GIAY_THUE', 'may_chu.rs') == tho.GIAY_THUE
+    assert _hang_rust('NGHI_GIA_HAN', 'giu_viec.rs') == tho.NGHI_GIA_HAN
+    assert _hang_rust('NHIP_NHAT_KY', 'giu_viec.rs') == tho.NHIP_NHAT_KY
+    assert _hang_rust('TRAN_LO_NHAT_KY', 'giu_viec.rs') == tho.TRAN_LO_NHAT_KY
+    assert _hang_rust('TRAN_KY_TU_DONG', 'giu_viec.rs') == tho.TRAN_KY_TU_DONG
+    assert _hang_rust('GIU_NHAT_KY', 'viec.rs') == tho.GIU_NHAT_KY
+    assert _hang_rust('TRAN_WORKERS', 'viec.rs') == tho.TRAN_WORKERS
+    assert _hang_rust('MA_THOAT_DOI_MA', 'vong.rs') == tho.MA_THOAT_DOI_MA
