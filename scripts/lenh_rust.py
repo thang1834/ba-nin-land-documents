@@ -55,14 +55,15 @@ def nhi_phan(ten):
     return None
 
 
-def chay_lenh(ten, argv):
+def chay_lenh(ten, argv, goc=None):
     """Lệnh `ten` bật và có nhị phân: chạy `banin <ten> <argv>` (vào ra chuẩn chung với tiến trình gọi) → mã thoát; None khi tắt, nhị phân
-    không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (MA_NHUONG) — nơi gọi chạy bản Python."""
+    không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (MA_NHUONG) — nơi gọi chạy bản Python. goc: gốc dự án của script gọi, đưa
+    cho bản Rust qua BANIN_GOC (không thì nó tìm từ thư mục đang chạy — chạy script của kho khác bằng đường dẫn tuyệt đối sẽ lệch kho)."""
     tep = nhi_phan(ten)
     if not tep:
         return None
     try:
-        ma = subprocess.run([tep, ten, *argv]).returncode
+        ma = subprocess.run([tep, ten, *argv], env={**os.environ, 'BANIN_GOC': str(goc)} if goc else None).returncode
     except OSError as e:
         logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', tep, type(e).__name__)
         return None

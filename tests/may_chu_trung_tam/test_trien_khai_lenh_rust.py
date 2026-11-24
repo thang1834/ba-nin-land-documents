@@ -50,12 +50,16 @@ def _git(goc, *cac):
 
 @pytest.fixture
 def kho(tmp_path):
-    """Kho git giả: bản chép các script, phần mã dua_len gói, vỏ app, app Android (gradlew.bat gọi gradlew giả), google_client.json thử."""
-    goc = tmp_path / 'goc'
+    return _tao_kho(tmp_path / 'goc')
+
+
+def _tao_kho(goc, mau='mẫu'):
+    """Kho git giả: bản chép các script, phần mã dua_len gói, vỏ app, app Android (gradlew.bat gọi gradlew giả), google_client.json thử.
+    Chương trình giả ở <cha của goc>/gia."""
     for t in CHEP:
         (goc / t).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(GOC / t, goc / t)
-    for t, chu in {'data/templates/mau.txt': 'mẫu', 'ui/web/dist/index.html': '<p>', 'ui/web/src/A.vue': 'x', 'ui/web/package.json': '{}',
+    for t, chu in {'data/templates/mau.txt': mau,'ui/web/dist/index.html': '<p>', 'ui/web/src/A.vue': 'x', 'ui/web/package.json': '{}',
                    'ui/core/a.py': 'a = 1\n', 'requirements.txt': 'x\n', 'constraints.txt': 'x==1\n', 'rust/Cargo.toml': '[workspace]\n',
                    'vo_app/src-tauri/Cargo.toml': '[package]\nname = "banin"\nversion = "0.3.1"\n\n[dependencies]\nversion = "9"\n',
                    'ba-nin-quet/App/Android/app/build.gradle.kts': 'android {\n  defaultConfig {\n    versionName = "0.4.2"\n  }\n}\n',
@@ -69,8 +73,8 @@ def kho(tmp_path):
     _git(goc, 'commit', '-qm', 'thu')
     (goc / '.secrets').mkdir()
     (goc / '.secrets' / 'google_client.json').write_text(json.dumps({'installed': {'client_id': CLIENT_ID}}), encoding='utf-8')
-    gia = tmp_path / 'gia'
-    gia.mkdir()
+    gia = goc.parent / 'gia'
+    gia.mkdir(exist_ok=True)
     for ten in ('ssh', 'scp', 'gh', 'npm', 'gradlew'):
         shutil.copyfile(GIA, gia / f'{ten}{EXE}')
         (gia / f'{ten}{EXE}').chmod(0o755)
@@ -110,8 +114,9 @@ def _cay(d):
     return ra
 
 
-def chay(kho, lenh, *doi_so, ban='rust', env=None):
-    """Chạy một bản (python / rust / boc: script Python có BANIN_LENH_RUST bật) → (mã, stdout, stderr, các lệnh giả, tệp máy chủ)."""
+def chay(kho, lenh, *doi_so, ban='rust', env=None, cwd=None):
+    """Chạy một bản (python / rust / boc: script Python có BANIN_LENH_RUST bật) → (mã, stdout, stderr, các lệnh giả, tệp máy chủ).
+    env: biến thêm (giá trị None: bỏ biến đó); cwd: thư mục chạy (mặc định kho)."""
     rieng = kho.parent / f'chay_{ban}_{len(list(kho.parent.glob(f"chay_{ban}_*")))}'
     tam, dich = rieng / 'tam', rieng / 'dich'
     tam.mkdir(parents=True)
@@ -121,22 +126,24 @@ def chay(kho, lenh, *doi_so, ban='rust', env=None):
               'TMPDIR': str(tam), 'LENH_GIA_SO': str(so), 'LENH_GIA_DICH': str(dich),
               'LENH_GIA_GRADLEW': str(kho.parent / 'gia' / f'gradlew{EXE}'), 'BANIN_GOC': str(kho)})
     e.update(env or {})
+    e = {k: v for k, v in e.items() if v is not None}
     if ban == 'rust':
         lenh_ = [str(BANIN), lenh, *doi_so]
     else:
         lenh_ = [sys.executable, '-X', 'utf8', str(kho / 'trung_tam' / 'trien_khai' / f'{SCRIPT[lenh]}.py'), *doi_so]
         if ban == 'boc':
             e.update({'BANIN_LENH_RUST': lenh, 'BANIN_LENH_RUST_TEP': str(BANIN), 'BANIN_LENH_NHUONG': str(rieng / 'nhuong.txt')})
-    r = subprocess.run(lenh_, cwd=kho, env=e, capture_output=True, timeout=120)
+    r = subprocess.run(lenh_, cwd=cwd or kho, env=e, capture_output=True, timeout=120)
     goi = [json.loads(_chuan(d, tam)) for d in so.read_text(encoding='utf-8').splitlines()] if so.exists() else []
     nhuong = (rieng / 'nhuong.txt').read_text(encoding='utf-8') if (rieng / 'nhuong.txt').exists() else ''
     return {'ma': r.returncode, 'ra': _chuan(r.stdout.decode('utf-8'), tam), 'loi': _chuan(r.stderr.decode('utf-8'), tam), 'goi': goi,
             'may_chu': _cay(dich), 'crlf': b'\r\n' in r.stdout, 'nhuong': nhuong}
 
 
-def so(kho, lenh, *doi_so, env=None, loi_cuoi=False):
-    """Chạy hai bản cùng kịch bản, khẳng định trùng → kết quả bản Python. loi_cuoi: chỉ so dòng cuối stderr (traceback của Python)."""
-    py, rs = chay(kho, lenh, *doi_so, ban='python', env=env), chay(kho, lenh, *doi_so, ban='rust', env=env)
+def so(kho, lenh, *doi_so, env=None, loi_cuoi=False, ban='rust', cwd=None):
+    """Chạy hai bản cùng kịch bản, khẳng định trùng → kết quả bản Python. loi_cuoi: chỉ so dòng cuối stderr (traceback của Python).
+    ban='boc': bản thứ hai là script Python có BANIN_LENH_RUST bật (lớp bọc thật, không đặt BANIN_GOC)."""
+    py, rs = chay(kho, lenh, *doi_so, ban='python', env=env, cwd=cwd), chay(kho, lenh, *doi_so, ban=ban, env=env, cwd=cwd)
     if loi_cuoi:
         py['loi'], rs['loi'] = py['loi'].strip().splitlines()[-1:], rs['loi'].strip().splitlines()[-1:]
     for k in ('ma', 'ra', 'loi', 'goi', 'may_chu'):
@@ -356,3 +363,87 @@ def test_phat_hanh_android_loi(kho, tmp_path, kieu):
         return
     kq = so(kho, 'phat-hanh-android', 'u@m', '--khoa', 'k', *them, env=env)
     assert kq['ma'] == (0 if kieu == 'cu' else 1)
+
+
+# ------------------------------------------------------------------------------------------------- kiểm chéo (24/11/2026)
+def test_lop_boc_dung_goc_cua_script_khong_theo_thu_muc_chay(tmp_path):
+    """Chạy script bằng đường dẫn tuyệt đối từ thư mục của MỘT KHO KHÁC (có data/templates, commit khác), không đặt BANIN_GOC: bản
+    Python gói git archive của kho chứa script (GOC = Path(__file__)); lớp bọc phải đưa đúng kho đó cho bản Rust, không phải kho ở cwd."""
+    kho = _tao_kho(tmp_path / 'goc')
+    khac = _tao_kho(tmp_path / 'khac', mau='kho khác')
+    for lenh, them in (('dua-len', ['--chi-in']), ('dua-len', [])):
+        kq = so(kho, lenh, 'u@m', '--khoa', 'k', *them, ban='boc', cwd=khac, env={'BANIN_GOC': None})
+        assert kq['ma'] == 0
+    assert _git(kho, 'rev-parse', '--short', 'HEAD') in kq['goi'][-1]['doi_so'][-1]
+    # phat-hanh-app: khóa ký mặc định .secrets/cap_nhat_app.key của kho chứa script
+    (khac / '.secrets' / 'cap_nhat_app.key').write_text('khóa thử kho khác', encoding='utf-8')
+    kq = so(kho, 'phat-hanh-app', 'u@m', '--khoa', 'k', ban='boc', cwd=khac, env={'BANIN_GOC': None})
+    assert kq['ma'] == 1 and 'không có khóa ký' in kq['loi'] and str(kho) in kq['loi']
+
+
+@pytest.fixture
+def kho_dau(tmp_path):
+    """Kho trong thư mục có dấu và khoảng trắng như thư mục dự án thật ("Bá Nin Land Documents"), là worktree
+    (.claude/worktrees/<tên>): google_client.json và khóa ký chỉ có ở thư mục dự án chính."""
+    chinh = tmp_path / 'Bá Nin Land Documents'
+    goc = _tao_kho(chinh / '.claude' / 'worktrees' / 'kc dau')
+    (chinh / '.secrets').mkdir(parents=True)
+    (goc / '.secrets' / 'google_client.json').replace(chinh / '.secrets' / 'google_client.json')
+    (chinh / '.secrets' / 'cap_nhat_app.key').write_bytes('khóa thử chính\n'.encode())
+    return goc
+
+
+def test_duong_dan_co_dau_khoang_trang(kho_dau, tmp_path):
+    kho = kho_dau
+    khoa = str(kho.parent / 'khóa ssh' / "oracle 'vps'")
+    kq = so(kho, 'dua-len', 'u@m', '--khoa', khoa, '--cai-dat', "a.b, c'd")
+    assert kq['ma'] == 0 and kq['goi'][0]['doi_so'][:2] == ['-i', khoa]
+    assert f"cai_dat.sh 'a.b, c'd' '{CLIENT_ID}'" in kq['goi'][-1]['doi_so'][-1]       # client id của thư mục dự án chính
+    cay = _git(kho, 'rev-parse', 'HEAD:rust')
+    bo = _bo(kho.parent / 'bộ rust ci', cay)
+    f = kho.parent / 'nhị phân' / 'banin-phu-phan-loai'
+    f.parent.mkdir()
+    f.write_bytes(b'\x7fELF')
+    kq = so(kho, 'dua-len', 'u@m', '--khoa', khoa, '--rust-ci', str(bo))
+    assert kq['ma'] == 0 and 'tmp/banin-rust.tar.gz' in kq['may_chu']
+    kq = so(kho, 'dua-len', 'u@m', '--khoa', khoa, '--rust', './' + os.path.relpath(f, kho).replace(os.sep, '/'), '--chi-in')
+    assert kq['ma'] == 0 and 'banin-phu-phan-loai' in kq['ra']
+    # phat-hanh-app: khóa ký mặc định của thư mục dự án chính; npm giả; phat-hanh-android: gradlew.bat trong đường dẫn có dấu
+    nsis = kho / 'vo_app/src-tauri/target/release/bundle/nsis'
+    nsis.mkdir(parents=True)
+    (nsis / 'BaNin_0.3.1_x64-setup.exe').write_bytes(b'MZ')
+    (nsis / 'BaNin_0.3.1_x64-setup.exe.sig').write_text('ky', encoding='utf-8')
+    (tmp_path / 'tra.json').write_text('{"version": "0.3.1"}', encoding='utf-8')
+    kq = so(kho, 'phat-hanh-app', 'u@m', '--khoa', khoa, '--ghi-chu', 'a "b" ' + chr(92), env={'LENH_GIA_CURL': str(tmp_path / 'tra.json')})
+    assert kq['ma'] == 0 and [g['khoa_ky'] for g in kq['goi'] if g['ten'] == 'npm'] == ['khóa thử chính']
+    kq = so(kho, 'phat-hanh-android', 'u@m', '--khoa', khoa,
+            env={'LENH_GIA_APK': 'apk', 'LENH_GIA_CURL': _tra_apk(tmp_path, b'apk')})
+    assert kq['ma'] == 0 and [g['ten'] for g in kq['goi']] == ['gradlew', 'ssh', 'scp', 'ssh']
+
+
+@pytest.mark.parametrize('loi', ['scp:banin-rust:1', 'ssh:cap_nhat.sh:255', 'gh:download:1'])
+def test_dua_len_rust_ci_lenh_hong_giua_chung(kho, tmp_path, loi):
+    cay = _git(kho, 'rev-parse', 'HEAD:rust')
+    kq = so(kho, 'dua-len', 'u@m', '--khoa', 'k', '--rust-ci', env={**_gh(tmp_path, cay), 'LENH_GIA_LOI': loi})
+    assert kq['ma'] == (0 if loi.startswith('gh') else 1)
+
+
+@pytest.mark.parametrize('loi', ['ssh:rm -rf:1', 'scp::1', 'ssh:curl:255'])
+def test_phat_hanh_lenh_hong_giua_chung(kho, app, tmp_path, loi):
+    kq = so(kho, 'phat-hanh-app', 'u@m', '--khoa', 'k', '--khong-dung', env={'LENH_GIA_LOI': loi, 'LENH_GIA_CURL': str(app['tra'])})
+    assert kq['ma'] == 1 and kq['loi'].startswith('Dừng: lệnh ')
+    kq = so(kho, 'phat-hanh-android', 'u@m', '--khoa', 'k', env={'LENH_GIA_LOI': loi, 'LENH_GIA_APK': 'a',
+                                                                  'LENH_GIA_CURL': _tra_apk(tmp_path, b'a')})
+    assert kq['ma'] == 1 and kq['loi'].startswith('Dừng: lệnh ')
+
+
+def test_boc_nhuong_giua_luot_chay_lai_bang_python(kho, tmp_path):
+    """Phản hồi gh không phải JSON: bản Rust đã hỏi dang-chay và gọi gh rồi mới nhường — lớp bọc chạy lại cả lượt bằng Python, kết
+    quả (mã, stdout, tệp máy chủ) như chỉ chạy Python; stderr thêm một dòng báo nhường."""
+    cay = _git(kho, 'rev-parse', 'HEAD:rust')
+    env = _gh(tmp_path, cay)
+    (tmp_path / 'ds.json').write_text('không phải JSON', encoding='utf-8')
+    boc, py = (chay(kho, 'dua-len', 'u@m', '--khoa', 'k', '--rust-ci', ban=b, env=env) for b in ('boc', 'python'))
+    assert (boc['ma'], boc['ra'], boc['may_chu']) == (py['ma'], py['ra'], py['may_chu']) and py['ma'] == 0
+    assert boc['loi'].startswith('banin dua-len: dạng chưa chắc giữa lượt') and boc['nhuong'].startswith('dua-len\t')
+    assert boc['goi'][:2] == py['goi'][:2] and boc['goi'][2:] == py['goi']

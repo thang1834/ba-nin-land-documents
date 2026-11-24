@@ -91,7 +91,7 @@ def chay_rust(ten, argv):
     if str(GOC / 'scripts') not in sys.path:
         sys.path.append(str(GOC / 'scripts'))
     import lenh_rust
-    return lenh_rust.chay_lenh(ten, argv)
+    return lenh_rust.chay_lenh(ten, argv, GOC)
 
 
 def main(argv=None):
