@@ -513,25 +513,70 @@ def _bash():
     pytest.skip('không có bash')
 
 
+def _doan_cap_nhat(tu, toi):
+    """Các dòng cap_nhat.sh từ dòng bắt đầu bằng `tu` tới dòng bắt đầu bằng `toi` (gồm cả hai), kèm hàm van_hanh() ở đầu script."""
+    cn = (TK / 'cap_nhat.sh').read_text(encoding='utf-8').splitlines()
+    i = next(n for n, d in enumerate(cn) if d.startswith(tu))
+    j = next(n for n, d in enumerate(cn) if d.startswith(toi) and n >= i)
+    a = cn.index('van_hanh() {')
+    b = next(n for n, d in enumerate(cn) if d == '}' and n > a)
+    return '\n'.join(cn[a:b + 1] + cn[i:j + 1])
+
+
+def _lenh_gia(tep, ghi, ma):
+    """Lệnh giả: ghi `<tên> <tham số>` vào `ghi`, thoát mã `ma`."""
+    tep.write_text(f'#!/usr/bin/env bash\necho "$(basename "$0") $*" > "{ghi.as_posix()}"\nexit {ma}\n', encoding='utf-8', newline='\n')
+
+
 @pytest.mark.parametrize('sha, ma_py', [('', 0), ('ab12', 0), ('', 1)])
 def test_cap_nhat_doan_rust_bang_bash_gia(tmp_path, sha, ma_py):
-    """Đoạn cài Rust của cap_nhat.sh với $PY giả: gọi `van_hanh.py rust cai <moi>/rust --ma <moi>` (+ --sha256 khi có $2); rust cai hỏng
-    thì cảnh báo rồi đi tiếp (phần Python vẫn lên), luôn xóa <moi>/rust."""
+    """Đoạn cài Rust của cap_nhat.sh với $PY giả, chưa bật bản Rust của lệnh vận hành: gọi `van_hanh.py rust cai <moi>/rust --ma <moi>`
+    của bản mới (+ --sha256 khi có $2); rust cai hỏng thì cảnh báo rồi đi tiếp (phần Python vẫn lên), luôn xóa <moi>/rust."""
     bash = _bash()
-    cn = (TK / 'cap_nhat.sh').read_text(encoding='utf-8').splitlines()
-    i = next(n for n, d in enumerate(cn) if d.startswith('CANH_BAO_RUST='))
-    j = next(n for n, d in enumerate(cn) if d == 'rm -rf "$MOI/rust"')
     moi, py, ghi = tmp_path / 'moi', tmp_path / 'py', tmp_path / 'goi.txt'
     (moi / 'rust').mkdir(parents=True)
-    py.write_text(f'#!/usr/bin/env bash\necho "$@" > "{ghi.as_posix()}"\nexit {ma_py}\n', encoding='utf-8', newline='\n')
+    _lenh_gia(py, ghi, ma_py)
     ma = (f'set -euo pipefail\nset -- x "$SHA_THU"\nMOI="{moi.as_posix()}"\nPY="{py.as_posix()}"\n'
-          + '\n'.join(cn[i:j + 1]).replace('"$PY"', 'bash "$PY"') + '\necho "xong:${CANH_BAO_RUST:-}"')
+          f'VH_RUST="{(tmp_path / "khong_co").as_posix()}"\n'
+          + _doan_cap_nhat('CANH_BAO_RUST=', 'rm -rf "$MOI/rust"').replace('"$PY"', 'bash "$PY"') + '\necho "xong:${CANH_BAO_RUST:-}"')
     r = subprocess.run([bash, '-c', ma], capture_output=True, text=True, encoding='utf-8', env={**os.environ, 'SHA_THU': sha})
     assert r.returncode == 0, r.stderr
     doi = ghi.read_text(encoding='utf-8').split()
-    assert doi[:5] == ['-X', 'utf8', f'{moi.as_posix()}/trung_tam/trien_khai/van_hanh.py', 'rust', 'cai']
-    assert doi[5:] == [f'{moi.as_posix()}/rust', '--ma', moi.as_posix(), *(['--sha256', sha] if sha else [])]
+    assert doi[:6] == ['py', '-X', 'utf8', f'{moi.as_posix()}/trung_tam/trien_khai/van_hanh.py', 'rust', 'cai']
+    assert doi[6:] == [f'{moi.as_posix()}/rust', '--ma', moi.as_posix(), *(['--sha256', sha] if sha else [])]
     assert ('KHÔNG cài' in r.stdout.splitlines()[-1]) == bool(ma_py) and not (moi / 'rust').exists()
+
+
+@pytest.mark.parametrize('rust, vo, ma_lenh, qua_vo', [(True, True, 0, True), (True, True, 3, True), (True, False, 0, False),
+                                                       (False, True, 0, False), (False, False, 3, False)])
+def test_cap_nhat_lenh_van_hanh_qua_vo_khi_da_bat_rust(tmp_path, rust, vo, ma_lenh, qua_vo):
+    """rust cai / rust chuan-bi của cap_nhat.sh: bản Rust của lệnh vận hành đã bật (VH_RUST = /opt/banin/van_hanh/banin-van-hanh-rust) và
+    có lệnh `banin-van-hanh` → qua lệnh đó, cùng tham số; chưa bật hay chưa có lệnh (lần cài đầu) → van_hanh.py của bản mới bằng $PY như
+    trước. Mã thoát giữ nguyên: rust cai hỏng → cảnh báo; rust chuan-bi hỏng → cảnh báo; script đi tiếp. Bản Rust không bị gọi thẳng."""
+    bash = _bash()
+    moi, app, bin_, ghi = tmp_path / 'moi', tmp_path / 'app', tmp_path / 'bin', tmp_path / 'goi.txt'
+    (moi / 'rust').mkdir(parents=True)
+    bin_.mkdir()
+    py, vh_rust, thang = tmp_path / 'py', tmp_path / 'banin-van-hanh-rust', tmp_path / 'goi_thang.txt'
+    _lenh_gia(py, ghi, ma_lenh)
+    if vo:
+        _lenh_gia(bin_ / 'banin-van-hanh', ghi, ma_lenh)
+    if rust:
+        _lenh_gia(vh_rust, thang, 0)
+    dau = (f'set -euo pipefail\nset -- x ""\nMOI="{moi.as_posix()}"\nAPP="{app.as_posix()}"\nPY="{py.as_posix()}"\n'
+           f'VH_RUST="{vh_rust.as_posix()}"\n'      # Git Bash: thư mục trong PATH phải ở dạng /c/… (C:/… bị tách ở dấu hai chấm)
+           f'export PATH="$(cygpath -u "{bin_.as_posix()}" 2>/dev/null || echo "{bin_.as_posix()}"):$PATH"\n')
+    cai = f'{moi.as_posix()}/trung_tam/trien_khai/van_hanh.py', ['rust', 'cai', f'{moi.as_posix()}/rust', '--ma', moi.as_posix()]
+    chuan_bi = f'{app.as_posix()}/trung_tam/trien_khai/van_hanh.py', ['rust', 'chuan-bi']
+    for doan, (tep, doi_cuoi), cau in (
+            (_doan_cap_nhat('CANH_BAO_RUST=', 'rm -rf "$MOI/rust"'), cai, 'KHÔNG cài'),
+            (_doan_cap_nhat('van_hanh "$APP"', 'van_hanh "$APP"'), chuan_bi, 'chưa ghi được /etc/banin/rust.env')):
+        ghi.unlink(missing_ok=True)
+        r = subprocess.run([bash, '-c', dau + doan.replace('"$PY"', 'bash "$PY"') + '\necho xong'], capture_output=True, text=True,
+                           encoding='utf-8')
+        assert r.returncode == 0 and r.stdout.splitlines()[-1] == 'xong', r.stderr
+        assert ghi.read_text(encoding='utf-8').split() == (['banin-van-hanh', *doi_cuoi] if qua_vo else ['py', '-X', 'utf8', tep, *doi_cuoi])
+        assert (cau in r.stdout) == bool(ma_lenh) and not thang.exists()
 
 
 def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
