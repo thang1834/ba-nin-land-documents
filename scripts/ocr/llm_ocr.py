@@ -14,6 +14,9 @@ kiem_ket_noi chỉ kiểm kết nối (GET /models — trang Chạy bước OCR 
 nhỏ — Bước 4 gọi trước khi chạy.
 
 Cách dùng: transcribe(image_path) → (text, 'tên-nhà-cung-cấp:model') hoặc (None, lý do).
+
+BANIN_LLM_RUST=1: transcribe / thu_model / kiem_ket_noi gửi và đọc trả lời bằng bản Rust (rust/crates/llm_ocr, scripts/llm_rust.py —
+bọc ở cuối file); tắt (mặc định) thì nguyên các hàm dưới.
 """
 
 import base64
@@ -348,3 +351,10 @@ def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, ma
     if log is not None:
         log.append(reasons)
     return None, ' | '.join(reasons)
+
+
+try:                                              # BANIN_LLM_RUST=1: gửi / đọc trả lời bằng Rust (scripts/llm_rust.py); tắt (mặc định) thì nguyên hàm
+    import llm_rust as _llm_rust
+    transcribe, thu_model, kiem_ket_noi = _llm_rust.chon(transcribe, thu_model, kiem_ket_noi)
+except ImportError:
+    pass

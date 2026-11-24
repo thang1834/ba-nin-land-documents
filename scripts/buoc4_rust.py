@@ -4,8 +4,8 @@ GĐ5:
   - đọc trường một hồ sơ từ chữ đã OCR (`4_ocr_processor._doc_ho_so`: thẻ GT từng trang, ghép người, GCN từng file, dòng người–thửa, phân
     loại, ID dòng) — một lời gọi Rust mỗi hồ sơ (lượt OCR, --phan-tich-lai);
   - khớp giá trị ô với khung dòng RapidOCR (`toa_do._gan_o`, phần dòng của gan_khung: Bước 4, --toa-do, trang Rà soát tính lười).
-RapidOCR (khung_dong) theo công tắc riêng BANIN_OCR_RUST (scripts/ocr_rust.py); gọi LLM, dựng ảnh trang (pypdfium2), ghi JSON / bảng rà soát
-ở lại Python.
+RapidOCR (khung_dong) theo công tắc riêng BANIN_OCR_RUST (scripts/ocr_rust.py), lời gọi LLM theo BANIN_LLM_RUST (scripts/llm_rust.py); dựng ảnh
+trang (pypdfium2), ghi JSON / bảng rà soát ở lại Python.
 
 Biến môi trường BANIN_BUOC4_RUST, đọc một lần lúc nạp (module tìm như scripts/loi_rust.py — BANIN_LOI_RUST_TEP):
   0 / không đặt   bản Python (mặc định; hàm không bị bọc, không nạp gì)
