@@ -36,8 +36,9 @@ export const HAN_CHO_MS = 10 * 60_000
 export const CAU_QUA_HAN = 'Chưa xuất xong sau 10 phút — mở lại hộp này sau để xem; vẫn chưa có thì báo quản trị viên.'
 
 export const dangMo = (v: ViecTt | null) => !!v && (v.trang_thai === 'cho' || v.trang_thai === 'dang_lam')
-/** Câu trạng thái của việc đang mở (chờ máy chủ nhận / đang xuất). */
-export const cauViec = (v: ViecTt) => (v.trang_thai === 'cho' ? 'Đang chờ máy chủ…' : 'Đang xuất báo cáo…')
+/** Câu trạng thái của việc đang mở (chờ máy chủ nhận / đang xuất — kèm câu tiến độ máy chủ báo, vd "lấy hồ sơ GCN/GT từ kho: 120/4.493 tệp"). */
+export const cauViec = (v: ViecTt) =>
+  (v.trang_thai === 'cho' ? 'Đang chờ máy chủ…' : v.thong_bao ? `Đang xuất báo cáo — ${v.thong_bao}` : 'Đang xuất báo cáo…')
 
 export const dsBaoCao = (phienId: number) => trungTam.get<BaoCaoTt[]>(`/api/v1/phien-ocr/${phienId}/bao-cao`)
 export const soBanGiao = (diaBanId: number) => trungTam.get<SoBanGiao>(`/api/v1/dia-ban/${diaBanId}/ban-giao`)

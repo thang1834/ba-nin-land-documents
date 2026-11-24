@@ -68,6 +68,8 @@ describe('báo cáo Bước 5 và bàn giao trên máy chủ trung tâm', () => 
     expect(await viecDangMo(3, 5)).toBeNull()
     expect([dangMo(viec('cho')), dangMo(viec('dang_lam')), dangMo(viec('loi')), dangMo(null)]).toEqual([true, true, false, false])
     expect([cauViec(viec('cho')), cauViec(viec('dang_lam'))]).toEqual(['Đang chờ máy chủ…', 'Đang xuất báo cáo…'])
+    expect(cauViec(viec('dang_lam', { thong_bao: 'lấy hồ sơ GCN/GT từ kho: 120/4.493 tệp' })))
+      .toBe('Đang xuất báo cáo — lấy hồ sơ GCN/GT từ kho: 120/4.493 tệp')
   })
 
   it('danh sách báo cáo, tải về, đánh dấu / bỏ đánh dấu bàn giao gọi đúng tuyến', async () => {

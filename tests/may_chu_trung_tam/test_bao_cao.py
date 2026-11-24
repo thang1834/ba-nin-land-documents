@@ -9,6 +9,8 @@ import json
 import os
 import sys
 import tempfile
+import threading
+import time
 import types
 import zipfile
 from datetime import date
@@ -21,7 +23,9 @@ from trung_tam import bo_chay, lam_viec
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
+from trung_tam import viec as V
 from trung_tam.kho_tep import KhoTep
+from trung_tam.loi import LoiApi
 
 PHIEN_MAY = 'ocr_thon_a'
 TEN_BC = 'BaoCao_ThuThap_OCR_thon_a_15-11-2026_10h00.xlsx'
@@ -812,6 +816,121 @@ def test_xuat_kem_ho_so_keo_pdf_cat_danh_sach_tai_zip(phien, may_khach, app_thu,
         f.unlink()
     r = may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/ho-so', headers=sua)
     assert r.status_code == 404 and r.json()['ma'] == 'chua_co_tep'
+
+
+class _DriveCham:
+    """Drive giả của KhoTep (24/11/2026): mỗi lần tải mất `cham` giây; nhớ số lần tải cùng lúc nhiều nhất và tệp đã tải."""
+
+    def __init__(self, tep, cham=0.05):
+        self.tep, self.cham, self.dang, self.nhieu_nhat, self.da_tai = tep, cham, 0, 0, []
+        self.khoa = threading.Lock()
+
+    def tai_ve(self, file_id, dich, sha256_mong_doi=None):
+        with self.khoa:
+            self.dang += 1
+            self.nhieu_nhat = max(self.nhieu_nhat, self.dang)
+        time.sleep(self.cham)
+        Path(dich).write_bytes(self.tep[file_id])
+        with self.khoa:
+            self.dang -= 1
+            self.da_tai.append(file_id)
+
+
+def _kho_roi_dem(thu_muc, so_roi=8):
+    """Kho có Drive giả: `so_roi` tệp đã rời bộ đệm (chỉ còn trên Drive), 2 tệp còn trên đĩa, 1 tệp không còn ở đâu; một tệp cần ở hai
+    chỗ → (kho, drive, can, goc vùng tạm, nội dung theo sha256)."""
+    dr = _DriveCham({})
+    kho = KhoTep(thu_muc / 'kho', drive=lambda: dr)
+    goc, nd, can = thu_muc / 'vt', {}, []
+    thu_muc.mkdir()
+    for i in range(so_roi + 2):
+        f = thu_muc / f'nguon{i}.pdf'
+        f.write_bytes(f'%PDF-giả {i}'.encode() * (i + 1))
+        sha256, co, _ = kho.nhap(f)
+        nd[sha256] = f.read_bytes()
+        kho.ghi_dau(sha256, f'id{i}')
+        dr.tep[f'id{i}'] = nd[sha256]
+        if i < so_roi:
+            kho.duong(sha256).unlink()
+        can.append((goc / f'HS{i}' / f'HS{i} - GCN.pdf', sha256, co))
+    can.append((goc / 'HS0b' / 'HS0b - GCN.pdf', can[0][1], can[0][2]))      # cùng nội dung với HS0, chỗ khác
+    can.append((goc / 'HSx' / 'HSx - GT.pdf', 'f' * 64, 99))                 # không còn trong kho lẫn Drive
+    return kho, dr, can, goc, nd
+
+
+def test_keo_pdf_tai_song_song_bao_tien_do_kiem_cho(tmp_path, monkeypatch):
+    """24/11/2026 — báo cáo cả xã kèm hồ sơ cần 4.493 tệp, tải lần lượt từ Drive hơn 2 giờ mà trang báo "mất liên lạc": kéo tải
+    SO_LUONG_KEO tệp cùng lúc, báo "lấy hồ sơ GCN/GT từ kho: i/N tệp" (N = số tệp khác nhau), kiểm chỗ trống tính cả phần phải tải về,
+    bao ném lỗi (việc bị hủy) thì thôi tải phần còn lại."""
+    kho, dr, can, goc, nd = _kho_roi_dem(tmp_path / 'a')
+    tong = sum(co for _, _, co in can)
+    tai = sum({sha: co for _, sha, co in can if not kho.duong(sha).is_file()}.values())
+    # chỗ trống đủ cho bản chép của Bước 5 nhưng không đủ cho phần tải về (cùng đĩa) → lỗi trước khi tải gì
+    monkeypatch.setattr(bo_chay.shutil, 'disk_usage', lambda d: types.SimpleNamespace(free=tong + tai + bo_chay.DU_PHONG_DIA - 1))
+    with pytest.raises(bo_chay.KhongChayDuoc, match='không đủ chỗ trống'):
+        bo_chay.keo_pdf(kho, goc, can)
+    assert dr.da_tai == []
+    monkeypatch.setattr(bo_chay.shutil, 'disk_usage', lambda d: types.SimpleNamespace(free=tong + tai + bo_chay.DU_PHONG_DIA))
+    monkeypatch.setattr(bo_chay, 'NHIP_BAO_GIAY', 0)
+    bao = []
+    bo_chay.keo_pdf(kho, goc, can, bao.append)
+    assert 1 < dr.nhieu_nhat <= bo_chay.SO_LUONG_KEO and len(dr.da_tai) == 8                    # tải song song, mỗi tệp một lần
+    assert bao == [f'lấy hồ sơ GCN/GT từ kho: {i}/11 tệp' for i in range(12)]
+    for dich, sha256, _ in can[:-1]:
+        assert dich.read_bytes() == nd[sha256]
+    assert not can[-1][0].exists()                                                               # tệp không còn ở đâu: bỏ, Bước 5 tự báo
+    # việc bị hủy giữa chừng (bao ném LoiApi ở lần báo thứ ba): dừng, không tải hết
+    kho, dr, can, goc, _ = _kho_roi_dem(tmp_path / 'b')
+    monkeypatch.setattr(bo_chay, 'SO_LUONG_KEO', 1)
+
+    def huy(cau):
+        bao.append(cau)
+        if len(bao) == 3:
+            raise LoiApi(409, V.MAT_VIEC, 'mất việc')
+    bao.clear()
+    with pytest.raises(LoiApi):
+        bo_chay.keo_pdf(kho, goc, can, huy)
+    assert len(bao) == 3 and len(dr.da_tai) < 8
+
+
+@pytest.mark.nhieu_ket_noi
+def test_lam_bao_cao_kem_ho_so_bao_tien_do_gia_han_dung_khi_huy(phien, may_khach, app_thu, vao, du_lieu, kho, tmp_path, thu_muc_tam,
+                                                                monkeypatch):
+    """Việc Bước 5 kèm hồ sơ: lúc kéo PDF báo tiến độ + gia hạn thuê, ngay trước Bước 5 gia hạn thêm một lần với câu "dựng báo cáo
+    Excel" (máy chủ thấy việc còn sống, trang không báo "ngừng giữa chừng"); bị hủy lúc đang kéo → dừng, không chạy Bước 5, vùng tạm dọn."""
+    db, po = du_lieu
+    sua = vao('a@gmail.com', quyen={db.id: 'sua'})
+    _them_pdf(phien, kho, tmp_path, po, {'HS1': ['HS1 - GCN.pdf', 'HS1 - GT.pdf']})
+    nha_may, goc_gia_han, gia_han, trong_buoc_5 = app_thu.state.nha_may_phien, bo_chay.V.gia_han, [], []
+
+    def ghi_gia_han(p, thiet_bi_id, id_, lan_nhan, **kw):
+        gia_han.append((kw['thong_bao'], kw['giay_thue']))
+        return goc_gia_han(p, thiet_bi_id, id_, lan_nhan, **kw)
+    monkeypatch.setattr(bo_chay.V, 'gia_han', ghi_gia_han)
+    gia = _chay_gia()
+
+    def chay(goc, ma_dia_ban, ma_phien, bang, tham_so):
+        with nha_may() as p:
+            v = p.execute(select(M.Viec).where(M.Viec.loai == bo_chay.LOAI_VIEC)).scalar_one()
+            trong_buoc_5.append((v.trang_thai, v.thong_bao, v.han_thue > p.execute(select(func.now())).scalar()))
+        return gia(goc, ma_dia_ban, ma_phien, bang, tham_so)
+
+    v = may_khach.post(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=sua, json={'xuat_ho_so': 'chung'}).json()
+    assert lam_viec.lam_mot_viec(nha_may, kho, chay) == 'xong'
+    assert gia_han == [('lấy hồ sơ GCN/GT từ kho: 0/2 tệp', bo_chay.GIAY_THUE), ('lấy hồ sơ GCN/GT từ kho: 2/2 tệp', bo_chay.GIAY_THUE),
+                       (bo_chay.CAU_CHAY_BUOC_5, bo_chay.GIAY_THUE)]
+    assert trong_buoc_5 == [('dang_lam', bo_chay.CAU_CHAY_BUOC_5, True)]
+    assert may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()['trang_thai'] == 'xong'
+
+    # bị hủy (nút Hủy ở bảng việc) lúc đang kéo hồ sơ: lần gia hạn kế nhận 409 mat_viec → dừng, Bước 5 không chạy
+    def huy_roi_gia_han(p, thiet_bi_id, id_, lan_nhan, **kw):
+        assert may_khach.post(f'/api/v1/viec/{id_}/huy', headers=sua).status_code == 200
+        return ghi_gia_han(p, thiet_bi_id, id_, lan_nhan, **kw)
+    monkeypatch.setattr(bo_chay.V, 'gia_han', huy_roi_gia_han)
+    v2 = may_khach.post(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=sua, json={'xuat_ho_so': 'chung'}).json()
+    assert lam_viec.lam_mot_viec(nha_may, kho, chay) == 'mat_viec'
+    assert len(trong_buoc_5) == 1 and list(thu_muc_tam.iterdir()) == []
+    assert may_khach.get(f'/api/v1/viec/{v2["id"]}', headers=sua).json()['trang_thai'] == 'huy'
 
 
 def test_chay_buoc_5_truyen_co_xuat_ho_so(monkeypatch, tmp_path):
