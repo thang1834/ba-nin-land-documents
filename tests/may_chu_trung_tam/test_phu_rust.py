@@ -295,7 +295,7 @@ def test_phu_lui_ve_python(chay_phu, tmp_path, monkeypatch, caplog):
         assert goi == ['python'] and _co_tab(b)
     assert not caplog.records
     # nhị phân thoát mã lỗi (python chạy file xlsx), không phải chương trình (file chữ)
-    rac = tmp_path / 'rac.exe'
+    rac = tmp_path / 'rac.bin'           # không đặt .exe: Windows coi file chữ đuôi .exe là chương trình 16-bit và bật hộp thoại trên máy chạy CI
     rac.write_text('không phải chương trình', encoding='utf-8')
     for bien in (sys.executable, rac):
         caplog.clear()
