@@ -358,7 +358,7 @@ KICH_BAN = {
     'error_dict': ([T(500, json.dumps({'error': {'code': 503, 'type': 'bận', 'x': [1.5, True, None, 1e20]}}), 'application/json')], 'o', {}, 5),
     'than_list': ([T(500, '[1, "a"]', 'application/json')], 'o', {}, 5),
     'loi_latin1': ([T(500, 'Lỗi tiếng Việt', 'text/plain')], 'o', {}, 5),
-    'loi_khong_loai': ([T(500, '{"error": "Lỗi"}', None)], 'o', {}, 5),
+    # thân không Content-Type: requests đoán bảng mã (charset_normalizer) nên bản Rust nhường — tests/test_llm_rust_kiem_cheo.py
     'dong_roi_duoc': ([('dong',), OK('ảnh nhỏ')], 'o', {'max_side': 600, 'rotation': 90}, 5),
     'dong_hai_lan': ([('dong',), ('dong',)], 'o', {'prompt': LO.PROMPT_GOC}, 5),
     'mang_roi_5xx': ([('dong',), T(503, ''), OK('x')], 'o', {}, 5),

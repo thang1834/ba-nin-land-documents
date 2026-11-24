@@ -8,6 +8,7 @@ use regex::Regex;
 
 use crate::KhongChac;
 use crate::py::{self, J};
+use crate::tra_loi::PhanHoi;
 
 /// `ProviderError`: loại lỗi của một nhà cung cấp ('khong_duoc_phep', 'tai_khoan_9router', 'het_han_muc', 'loi_may_chu', 'loi_khac',
 /// 'phan_hoi_la', 'phan_hoi_rong').
@@ -107,7 +108,7 @@ pub fn thong_diep_loi(body: &str) -> Result<(String, String), KhongChac> {
                     s
                 })
             }
-            _ => e.str_py(),
+            _ => e.str_py()?,
         };
     }
     let tk = re(&RE_MODEL_9ROUTER)?
@@ -124,6 +125,15 @@ pub fn thong_diep_loi(body: &str) -> Result<(String, String), KhongChac> {
         msg = py::giai_chuoi_json(&trong)?.unwrap_or(trong);
     }
     Ok((gon(&msg, 160), tk))
+}
+
+/// `_classify_http(name, resp)`: thân chỉ giải mã khi cần (bản Python giải mã cả khi 200 / 401 / 403 nhưng không dùng, và không bao
+/// giờ lỗi; bản Rust có bảng mã không theo được).
+pub(crate) fn phan_loai(ten: &str, ph: &PhanHoi) -> Result<(), Hong> {
+    if matches!(ph.ma, 200 | 401 | 403) {
+        return phan_loai_http(ten, ph.ma, "");
+    }
+    phan_loai_http(ten, ph.ma, &ph.van_ban()?)
 }
 
 /// `_classify_http(name, resp)` trên mã và `resp.text`: Ok khi 200.

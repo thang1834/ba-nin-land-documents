@@ -7,7 +7,8 @@ Biến môi trường BANIN_LLM_RUST, đọc một lần lúc nạp (module tìm
   0 / không đặt   bản Python (mặc định; hàm không bị bọc, không nạp gì)
   1               bản Rust. Bản Python làm khi: không có module / module cũ; không nhà cung cấp nào có khóa; base_url không phải http://
                   (bản Rust không có TLS — 9router ở http://127.0.0.1); kind / tên / tham số lạ; bản Rust báo KhongChac (phản hồi dạng
-                  bản Python ném lỗi không bắt, bảng mã lạ, JSON có NaN… — yêu cầu khi đó được gửi lại bằng bản Python)
+                  bản Python ném lỗi không bắt, bảng mã lạ / thân không Content-Type, thân nén, JSON có NaN… — yêu cầu khi đó được gửi
+                  lại bằng bản Python)
 Không có chế độ so: mỗi lượt là một yêu cầu thật tới 9router (tốn hạn mức). Hai bản so trên trả lời ghi sẵn: tests/test_llm_rust.py.
 
 Ảnh gửi đi vẫn do Pillow dựng (`_image_payload`, bản Rust gọi lại khi cần — ảnh nhỏ chỉ dựng khi thử lại sau lỗi mạng), khóa vẫn đọc

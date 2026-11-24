@@ -276,7 +276,7 @@ fn gui1(gui: &dyn Gui, yc: &YeuCau) -> Result<PhanHoi, Hong1> {
 fn goi(n: &NhaCoKhoa, b64: &str, prompt: &str, cho: f64, gui: &dyn Gui) -> Result<String, Hong1> {
     let ph = gui1(gui, &yeu_cau_doc(n, b64, prompt, cho))?;
     let ten = &n.nha.ten;
-    loi::phan_loai_http(ten, ph.ma, &ph.van_ban().map_err(Hong1::KhongChac)?)?;
+    loi::phan_loai(ten, &ph)?;
     Ok(match n.nha.loai {
         Loai::OpenAi => tra_loi::doc_openai(ten, &ph)?,
         Loai::Gemini => tra_loi::doc_gemini(ten, &ph)?,
@@ -399,10 +399,7 @@ pub fn thu_model(ds: &[NhaCoKhoa], cho: f64, gui: &dyn Gui) -> Result<KetQuaThu,
                 cho,
             },
         };
-        let kq = gui1(gui, &yc).and_then(|ph| {
-            let vb = ph.van_ban().map_err(Hong1::KhongChac)?;
-            loi::phan_loai_http(&n.nha.ten, ph.ma, &vb).map_err(Hong1::from)
-        });
+        let kq = gui1(gui, &yc).and_then(|ph| loi::phan_loai(&n.nha.ten, &ph).map_err(Hong1::from));
         match kq {
             Ok(()) => return Ok(KetQuaThu::Dat(n.nha.ten.clone())),
             Err(Hong1::Ncc(e)) => {

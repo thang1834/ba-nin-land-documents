@@ -282,3 +282,94 @@ fn co_khoa_loc() {
     assert_eq!(ds.len(), 1);
     assert!(co_khoa(&nha_mac_dinh(), |_| Some(String::new())).is_empty());
 }
+
+// ---- kiểm chéo: dạng bản Python làm khác (requests) → bản Rust nhường
+
+#[test]
+fn url_la_nhuong() {
+    assert!(url_gui_duoc("http://127.0.0.1:20128/v1/models/bat-lin:generateContent"));
+    for la in [
+        "http://u:p@127.0.0.1/v1",
+        "http://u@127.0.0.1/v1",
+        "http://127.0.0.1/v1/%41",
+        "http://127.0.0.1/v1/models/a|b",
+        "http://127.0.0.1/v1/models/a^b",
+        "http://127.0.0.1/v1/mô hình",
+        "http://127.0.0.1/v 1",
+        "http://127.0.0.1/v1\\x",
+    ] {
+        assert!(!url_gui_duoc(la), "{la}");
+    }
+}
+
+#[test]
+fn thoi_han_khong_duong_khong_gui() {
+    for cho in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let yc = YeuCau {
+            phuong_thuc: PhuongThuc::Get,
+            url: "http://127.0.0.1:9/v1/models".into(),
+            bearer: None,
+            than: None,
+            cho,
+        };
+        assert!(matches!(GuiHttp.gui(&yc), Err(LoiGui::KhongChac(_))), "{cho}");
+    }
+}
+
+#[test]
+fn khong_content_type_chi_nhuong_khi_can_than() {
+    let khong = |ma: u16, than: &str| -> Result<PhanHoi, LoiGui> {
+        Ok(PhanHoi {
+            ma,
+            loai_noi_dung: None,
+            than: than.as_bytes().to_vec(),
+        })
+    };
+    // 200 / 401: bản Python không dùng thân — bản Rust không cần đoán bảng mã
+    let g = Gia::moi(vec![khong(401, "Đấấ"), khong(200, "Đấấ ~")]);
+    let kq = thu_model(&[nha("a", Loai::OpenAi), nha("b", Loai::Gemini)], 5.0, &g);
+    assert_eq!(kq, Ok(KetQuaThu::Dat("b".into())));
+    // 500 không Content-Type: requests đoán (charset_normalizer) → nhường
+    let g = Gia::moi(vec![khong(500, "Đấấ")]);
+    assert!(thu_model(&[nha("a", Loai::OpenAi)], 5.0, &g).is_err());
+    let kq = doc_trang(
+        &[nha("a", Loai::OpenAi)],
+        &mut AnhGia(vec![]),
+        &TuyChon::default(),
+        &Gia::moi(vec![khong(503, "z3hX8BM$~~")]),
+        &mut |_| Ok(()),
+    );
+    assert!(matches!(kq, Err(LoiDoc::KhongChac(_))));
+}
+
+#[test]
+fn so_lon_va_ky_tu_moi_trong_phan_hoi_la() {
+    for than in [
+        r#"{"candidates": {"n": 123456789012345678901234567890}}"#,
+        r#"{"candidates": [], "n": -0}"#,
+        "{\"candidates\": {\"k\": \"\u{897}\"}}",
+    ] {
+        let kq = doc_trang(
+            &[nha("g", Loai::Gemini)],
+            &mut AnhGia(vec![]),
+            &TuyChon::default(),
+            &Gia::moi(vec![ph(200, "application/json", than)]),
+            &mut |_| Ok(()),
+        );
+        assert!(matches!(kq, Err(LoiDoc::KhongChac(_))), "{than}");
+    }
+    // ký tự cũ (Python cũng in được) và số trong khoảng: bản Rust tự làm
+    let kq = doc_trang(
+        &[nha("g", Loai::Gemini)],
+        &mut AnhGia(vec![]),
+        &TuyChon::default(),
+        &Gia::moi(vec![ph(
+            200,
+            "application/json",
+            r#"{"candidates": {"k": "ắ😀", "n": -9223372036854775808}}"#,
+        )]),
+        &mut |_| Ok(()),
+    );
+    let Ok(KetQua::Khong { ly_do, .. }) = kq else { panic!("{kq:?}") };
+    assert_eq!(ly_do, "g: phan_hoi_la {'candidates': {'k': 'ắ😀', 'n': -9223372036854775808}}");
+}
