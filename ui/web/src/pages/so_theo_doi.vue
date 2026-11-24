@@ -403,7 +403,7 @@ const moSheet = useHanhDong(async () => {
       <UBadge v-if="db.tt.diaBanId !== null && matTrucTiep" label="Mất kết nối — đang nối lại" :icon="bieuTuong('doc_lai')"
               color="warning" variant="subtle" />
     </HangDiaBanTt>
-    <HopThongBao v-else-if="loi" :muc="loi.startsWith('Chưa có sổ') ? 'warning' : 'error'" :cau="loi" />
+    <HopThongBao v-if="loi" :muc="loi.startsWith('Chưa có sổ') ? 'warning' : 'error'" :cau="loi" />
     <KhungCho v-else-if="!so && dangTai" loc :dong="12" cau="Đang đọc sổ…" />
 
     <template v-if="so">
