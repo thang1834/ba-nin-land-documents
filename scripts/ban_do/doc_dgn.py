@@ -113,8 +113,9 @@ def tat_microstation_da_ghi(pid_dir):
 
 
 def _python_song(pid):
+    """Tiến trình mở phiên còn sống: Python, hay `banin.exe` (bản Rust `banin xuat-ban-do`, crate microstation — cũng ghi file PID này)."""
     out = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True, errors='replace').stdout
-    return str(pid) in out and 'python' in out.lower()
+    return str(pid) in out and ('python' in out.lower() or 'banin' in out.lower())
 
 
 def _tao_luc(pid):
