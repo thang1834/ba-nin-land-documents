@@ -4,7 +4,7 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 
 | Crate | Làm gì | Bản Python |
 |---|---|---|
-| `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
+| `crates/loi` | Lõi nghiệp vụ thuần, không đọc ghi: chữ, mã, tờ / thửa, quy đổi tờ, địa chỉ 2 cấp, ngày, số, nhãn và hình học bản đồ; đọc chữ thẻ / GCN / đơn ĐKĐĐ và dựng dòng BIEU 01 (mục *Lõi nghiệp vụ*); đọc trường một hồ sơ và khớp ô với khung RapidOCR của Bước 4 (mục *Bước 4*) | `scripts/config.py`, `scripts/ocr`, `scripts/ban_do`, `ui/core` — bảng hàm ở `crates/loi/ca/ca.py` |
 | `crates/xlsx` | Đọc / sửa / tạo file xlsx cho mọi bước Excel (mục *Thư viện xlsx*) | openpyxl, `scripts/excel_io.py` |
 | `crates/buoc_1` | Phần tính của Bước 1: tiêu đề hai dòng, gộp / loại trùng, lọc thu hồi / UBND / đã xử lý, phân loại, các sheet PHAN_LOAI_DAT (ô, kiểu, gộp, độ rộng, danh sách chọn), tách theo thôn / thôn cũ; câu in, mã thoát, phan_loai.json. Không đọc ghi file — lệnh `banin buoc-1` đọc ghi (mục *Bước 1*) | `scripts/1_process_land_data.py` |
 | `crates/bao_cao_5` | Báo cáo Bước 5: cổng kiểm mẫu, điền BIEU 01 / "Chưa đạt chuẩn" / DoiChieu, kiểm bản tính lại (mục *Báo cáo Bước 5*) | `scripts/ocr/excel_report.py` |
@@ -147,9 +147,36 @@ Từ hai thử nghiệm `thu-nghiem/anh` và `thu-nghiem/ocr` (đọc README c�
 
 Đo 24/11/2026, máy quản trị (Ryzen 9 5900HS, CPU, onnxruntime 4 luồng hai bên, xen kẽ từng ca; máy có phiên khác chạy cùng lúc nên giây chỉ để so hai bên): `python -X utf8 rust/so_gd5.py <data> --so-trang 80 --luong 4 --so-file 40 --phan ma_rs,doi_ten`. Cổng GĐ5 đạt cho ba việc này. Chỗ chậm còn lại là RapidOCR (5–7 biến thể mỗi bìa); bản Rust nhanh hơn nhờ bỏ PIL cắt / thu nhỏ từng biến thể và nhả GIL cả lượt. Tỷ lệ đúng 62 / 80 và 28 / 40 là của cả hai bên — phần sai do tên file không khớp mã in trên bìa hay mã đọc không ra, không phải lệch Rust / Python.
 
-Phần còn lại của GĐ5: Bước 4 (tiến trình con RapidOCR + LLM, `gan_khung`); phần đọc ghi của Đổi tên theo mã GCN (dựng trang pdfium, tách trang, nhật ký Excel, bộ nhớ) vẫn Python — pdfium là thư viện C++ của gói `pypdfium2`; `quet_the` / `cat_the` của Nhập đơn (nắn + lẹm + `_bo_goc` + `danh_gia`), `chuan_chu_ky`; bộ dò QR kiểu OpenCV; bộ ghi JPEG thuần Rust đủ tốt; `reduce` của Pillow (ảnh lớn hơn 4 lần cạnh đọc); nối `banin-van-hanh rust bat anh|ocr|ma`.
+Phần còn lại của GĐ5: Bước 4 đơn ĐKĐĐ (`--loai ddk`: tách / đổi tên thư mục hồ sơ, từng hàm đọc đơn đã qua `BANIN_LOI_RUST`); phần đọc ghi của Đổi tên theo mã GCN (dựng trang pdfium, tách trang, nhật ký Excel, bộ nhớ) vẫn Python — pdfium là thư viện C++ của gói `pypdfium2`; `quet_the` / `cat_the` của Nhập đơn (nắn + lẹm + `_bo_goc` + `danh_gia`), `chuan_chu_ky`; bộ dò QR kiểu OpenCV; bộ ghi JPEG thuần Rust đủ tốt; `reduce` của Pillow (ảnh lớn hơn 4 lần cạnh đọc); nối `banin-van-hanh rust bat anh|ocr|ma`.
 
 **Kiểm:** `cargo test -p anh -p ocr -p loi` (số chuẩn lấy từ OpenCV / Pillow, không cần Python); `tests/test_anh_rust.py` (công tắc với module giả; dò góc, chiều thẻ, làm rõ, nắn trùng bản Python trên ảnh dựng — cần module đã dựng; bộ pytest không chạy RapidOCR thật); `tests/test_ma_rust.py` (công tắc `BANIN_MA_RUST` với module giả; phần quyết định trùng bản Python trên 3.000 ca dòng ngẫu nhiên — cần module đã dựng).
+
+## Bước 4: `crates/loi` (`buoc4`, `toa_do`) — GĐ5
+
+Bước 4 gọi LLM (combo GPT qua 9router) đọc chữ từng trang — lời gọi đó theo công tắc `BANIN_LLM_RUST` (mục *OCR bằng LLM*), vòng chạy Bước 4 và mọi việc đọc ghi (dựng ảnh trang bằng pypdfium2, sao chép PDF, JSON hồ sơ, bảng rà soát) ở lại Python. Phần tính trước / sau lời gọi LLM có bản Rust, công tắc `BANIN_BUOC4_RUST` (`scripts/buoc4_rust.py`, mặc định tắt; `1`: bản Rust, `KhongChac` / kiểu lạ / panic → bản Python; `so`: trả bản Python, chỉ đếm hồ sơ / ô / dòng lệch theo cột):
+
+- **Đọc trường một hồ sơ** (`loi::buoc4::doc_ho_so` ↔ `4_ocr_processor._doc_ho_so`, lượt OCR; `--phan-tich-lai` giữ bản Python: dòng của bản Python dùng chung dict nguồn `_fields_src` giữa các dòng và với GCN rồi đi thẳng vào `gan_khung`, nơi bản Python ghi `bbox` lên chính dict dùng chung — bản Rust trả dict riêng, hộp H của chủ nhiều dòng và hộp trong `certificate` sẽ khác): thẻ GT từng trang (`parse_gt_page`), GCN từng file (`parse_gcn_pages`; nhiều file GCN cùng mã thì nối ứng viên + vấn đề cảnh báo), ghép người (`merge_cards`), dòng người–thửa (`build_rows`, hàm địa chỉ của Python gọi ngược), phân loại, `_id` / `_so_trang` — một lời gọi mỗi hồ sơ nên chỉ đổi dict hai lượt (từng hàm riêng qua `BANIN_LOI_RUST` chậm hơn vì đổi dict mỗi lời gọi). Chạy trong tiến trình con của `--workers` như bản Python (module nạp ở mỗi tiến trình).
+- **Khớp ô với khung RapidOCR** (`loi::toa_do::gan_o` ↔ `toa_do._gan_o`, phần dòng của `gan_khung`; `tim_khung`, `_khop_dong`, `_tim_gan` Levenshtein, từ khóa cột chạy bằng `Mau`): Bước 4 `_tinh_khung`, `--toa-do`, `--phan-tich-lai`, trang Rà soát tính lười. Rust tính `_fields_src` mới từng dòng; cầu nối (`buoc4_rust._ap_gan_o`) ghi vào dòng theo đúng các bước sửa tại chỗ của bản Python — `bbox` đặt lên chính dict nguồn (dùng chung thì dòng sau đè như bản Python), ô tìm ở trang khác là dict mới / bỏ; hai dòng chung một `_fields_src` → bản Python. Mẫu `re` dựng lúc chạy của bản Python (số có biên `\d`, mã có biên `\w`, chữ tách từ) viết tay theo đúng thứ tự thử của `re`. Chỗ bản Python ném lỗi (đoạn khớp gần dài hơn chuỗi số → IndexError, `repr` số có mũ, số vô cực) → `KhongChac`: bản Python chạy và báo đúng lỗi đó.
+- **RapidOCR** (`khung_dong`) theo công tắc `BANIN_OCR_RUST` (mục trên). Số luồng onnxruntime của máy đọc Rust nay theo lời gọi đầu như `toa_do._lay_engine` — trước đó luôn `luong_toi_da()`, nên `--toa-do` k tiến trình dùng k × `luong_toi_da()` luồng thay vì chia nhau; GPU: mỗi tiến trình một phiên CUDA / DirectML, số tiến trình theo `tien_trinh_toi_da()` như bản Python.
+- **Không có trong Bước 4**: dò góc / nắn / làm rõ thẻ (chỉ máy chủ trung tâm khi nhận trang — `BANIN_ANH_RUST`). Tự xoay trang trước khi gửi LLM là một lời hỏi LLM, không phải tính ảnh.
+
+So trên hồ sơ thật (chỉ đọc `data/`, không gọi LLM — chữ OCR lấy từ JSON hồ sơ đã lưu, chỉ in số tổng hợp): `BANIN_LOI_RUST_TEP=<banin_loi.dll> python -X utf8 rust/so_buoc4.py <gốc dự án> [--phan doc,khung] [--so-ho-so 15] [--may cpu|cuda]`. Đáp án là dòng **Đã kiểm** của bảng rà soát mỗi phiên, chấm như `scripts/danh_gia_ocr.py` (so đúng nguyên văn sau chuẩn hóa nhẹ, nên tỷ lệ tuyệt đối thấp ở ô người kiểm hay viết lại như diện tích, loại đất); phần tọa độ khớp ô theo **giá trị đã kiểm** của dòng.
+
+**Cổng GĐ5 Bước 4 trên hồ sơ thật** (24/11/2026, máy quản trị Ryzen 9 5900HS + RTX 3070 Laptop 8 GB, Windows 11; máy cùng lúc chạy máy thợ và vài phiên dịch mã nên thời gian chỉ để so hai bên, đo xen kẽ từng trang). Bộ chuẩn: 10 phiên Cẩm Lý, 1.579 hồ sơ có dòng Đã kiểm (4.904 dòng), 7.208 trang.
+
+| Phần | Python | Rust | Ghi chú |
+|---|---:|---:|---|
+| Đọc trường — đúng / đáp án, cả 13 trường | 12.847 / 17.055 (75,33 %) | 12.847 / 17.055 (75,33 %) | từng trường bằng nhau (C 72,1 %, D 94,3 %, E 82,2 %, T 64,4 %, U 66,5 %, Z 64,2 %, AA 47,9 %, AE / AF 22,6 %, H 98,9 %, J 99,3 %, K 99,5 %, L 71,9 %); 0 ô khác nhau giữa hai bản, 0 người / GCN / vấn đề khác; Rust nhường 0 hồ sơ |
+| Đọc trường — ms mỗi trang (một luồng, gồm đổi dict) | 2,98 | 0,88 | nhanh 3,4 lần |
+| Khớp ô — ô có hộp / ô có giá trị đã kiểm (15 hồ sơ, 69 trang) | 178 / 262 | 178 / 262 | hộp trùng 262 / 262 (cùng có hay cùng không, lệch ≤ 0,002) cả CPU lẫn CUDA; nhường 0 |
+| Khớp ô — ms mỗi trang, CPU / CUDA | 10,2 / 7,3 | 1,2 / 0,8 | nhanh ~9 lần |
+| RapidOCR `khung_dong` — ms mỗi trang, CPU 8 luồng | 2.585 | 2.362 | 10 dòng lệch / 69 trang (khung > 0,002 hay điểm > 0,01) — không đổi hộp ô nào |
+| RapidOCR — ms mỗi trang, CUDA | 1.291 | 1.185 | 25 dòng lệch / 69 trang — không đổi hộp ô nào |
+| Cả tọa độ ô (dựng ảnh chung + RapidOCR + khớp ô), CPU / CUDA | 2.688 / 1.354 | 2.456 / 1.242 | dựng ảnh pypdfium2 93 / 56 ms ở lại Python |
+
+**Kết luận: cổng GĐ5 của Bước 4 đạt trên máy Windows x86** — không trường nào đúng ít hơn, không phần nào chậm hơn. Chưa đo: Oracle ARM64 (Bước 4 chạy ở máy thợ Windows), nhiều tiến trình `--workers` / `--toa-do` cùng lúc (cấu trúc tiến trình giữ như bản Python).
+
+**Kiểm:** `cargo test -p loi --test toa_do` (4.000 ca `tim_khung` + 600 ca `_gan_o` của bản Python trên dữ liệu giả, `ca/toa_do.json` — sinh lại bằng `python -X utf8 rust/crates/loi/ca/sinh_toa_do.py` khi sửa phần khớp ô của `toa_do.py`); `tests/test_buoc4_rust.py` (công tắc với module giả; `_doc_ho_so` trên trang GCN / thẻ của `ca/thu.json`, `_gan_o`, `tim_khung` qua module — cần module đã dựng); `tests/test_buoc4_rust_kiem_cheo.py` (dict nguồn dùng chung giữa dòng / với GCN như `--phan-tich-lai`, đầu vào lạ của `tim_khung`).
 
 ## OCR bằng LLM: `crates/llm_ocr` (GĐ5)
 
