@@ -465,9 +465,16 @@ def gan_khung(ho_so, anh_cua, chi_thieu=True, luong=None, cot_bo=COT_KHONG_TIM):
                     continue
             if isinstance(pg.get('khung'), list):
                 trang[(doc['file'], pg['page'])] = (doc.get('loai'), pg['khung'])
+    _gan_o(ho_so.get('rows', []), trang, cot_bo)
+    return tinh
+
+
+def _gan_o(rows, trang, cot_bo):
+    """Phần dòng của gan_khung: rows[]._fields_src[cột].bbox theo khung các trang (trang: {(file, trang): (loại, khung)}), sửa tại chỗ.
+    BANIN_BUOC4_RUST=1 / so: bản Rust (scripts/buoc4_rust.py)."""
     gcn, gt = [k for k, (loai, _) in trang.items() if loai != 'GT'], [k for k, (loai, _) in trang.items() if loai == 'GT']
     thu_tu_gcn, thu_tu_gt = gcn + gt, gt + gcn
-    for r in ho_so.get('rows', []):
+    for r in rows:
         src = r.get('_fields_src')
         if not isinstance(src, dict):
             src = r['_fields_src'] = {}
@@ -495,7 +502,13 @@ def gan_khung(ho_so, anh_cua, chi_thieu=True, luong=None, cot_bo=COT_KHONG_TIM):
             else:
                 if isinstance(s, dict) and s.get('tu_khung'):
                     src.pop(c, None)
-    return tinh
+
+
+try:                                              # BANIN_BUOC4_RUST=1 / so: bản Rust; tắt (mặc định) thì nguyên hàm
+    import buoc4_rust as _buoc4_rust
+    _gan_o = _buoc4_rust.chon_gan_o(_gan_o)
+except ImportError:
+    pass
 
 
 def thieu_khung(ho_so):
