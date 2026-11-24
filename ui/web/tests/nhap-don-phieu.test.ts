@@ -2,7 +2,7 @@
 // nhiều thửa, đổi mẫu, đơn đã lưu đang sửa), ô đọc không chắc thôi tô khi người nhập sửa, số dòng theo số trang.
 import { describe, expect, it } from 'vitest'
 import { type DongThua, dongTrong, type MaMau } from '../src/components/nhap_don/don'
-import { apDungPhieu, type DongPhieu, type FormPhieu, nghiNgo, soDong } from '../src/components/nhap_don/phieu-ke-thua'
+import { apDungPhieu, cauDeThua, type DongPhieu, type FormPhieu, nghiNgo, soDong } from '../src/components/nhap_don/phieu-ke-thua'
 
 function form(mau: MaMau, bang: Partial<DongThua>[] = [], dangSua = false) {
   const f = { mau, to: '', thua: '', bang: bang.map(r => ({ ...dongTrong(), ...r })) }
@@ -47,6 +47,26 @@ describe('áp phiếu vào đơn (apDungPhieu)', () => {
     apDungPhieu(o, [d('1', '2')])
     expect([f.to, f.thua]).toEqual(['1', '2'])
     expect(() => apDungPhieu(o, [d('', '2'), d('1', ' ')])).toThrow(/Chưa có dòng nào đủ/)
+  })
+})
+
+describe('hỏi lại trước khi đè thửa đơn đang có (cauDeThua — kiểm chéo #713)', () => {
+  it('đơn một thửa đã có tờ / thửa: phiếu một dòng khác thì hỏi, trùng thì không', () => {
+    const { f, o } = form('dat_o')
+    expect(cauDeThua(o, [d('5', '6')])).toBe('')                    // đơn chưa có thửa
+    Object.assign(f, { to: '1', thua: '2' })
+    expect(cauDeThua(o, [d('5', '6')])).toBe('Đơn đang có tờ 1, thửa 2 — áp dụng sẽ thay bằng tờ 5, thửa 6.')
+    expect(cauDeThua(o, [d(' 1', '2 ')])).toBe('')
+    Object.assign(f, { to: '', thua: '9' })                        // mới gõ một ô cũng hỏi
+    expect(cauDeThua(o, [d('5', '6')])).toMatch(/^Đơn đang có tờ …, thửa 9/)
+    expect(cauDeThua(o, [d('', '6')])).toBe('')                     // không dòng nào đủ: apDungPhieu tự báo
+  })
+  it('đơn một thửa đã có thửa + phiếu nhiều dòng: hỏi (chuyển nhiều thửa); đơn đã lưu đang sửa / đơn nhiều thửa: không hỏi', () => {
+    const { f, o } = form('nn1')
+    Object.assign(f, { to: '1', thua: '2' })
+    expect(cauDeThua(o, [d('5', '6'), d('7', '8')])).toMatch(/chuyển đơn sang Nông nghiệp nhiều thửa/)
+    expect(cauDeThua({ ...o, dangSua: true }, [d('5', '6'), d('7', '8')])).toBe('')
+    expect(cauDeThua(form('nnN', [{ to: '1', thua: '2' }]).o, [d('5', '6')])).toBe('')
   })
 })
 

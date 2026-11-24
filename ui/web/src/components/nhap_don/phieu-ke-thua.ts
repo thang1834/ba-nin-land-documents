@@ -57,6 +57,23 @@ export interface FormPhieu {
   dienDiaChiDong: (r: DongThua) => boolean
 }
 
+/** Câu hỏi lại trước khi áp (kiểm chéo #713 — áp phiếu không được lặng lẽ đè / bỏ thửa người đã gõ): đơn một thửa đã có Tờ hoặc Thửa mà
+ *  phiếu một dòng khác thửa đó (sẽ thay), hay phiếu nhiều dòng (đơn chuyển sang nhiều thửa — thửa đang có không vào bảng các thửa, chọn
+ *  lại tab mẫu cũ thì vẫn còn). Không có gì bị đè → ''. */
+export function cauDeThua(o: Pick<FormPhieu, 'f' | 'dangSua'>, dong: Pick<DongPhieu, 'to' | 'thua'>[]): string {
+  const { f } = o
+  const ds = dong.map(d => ({ to: d.to.trim(), thua: d.thua.trim() })).filter(d => d.to && d.thua)
+  if (f.mau === 'nnN' || !ds.length || !(f.to.trim() || f.thua.trim())) return ''
+  const cu = `tờ ${f.to.trim() || '…'}, thửa ${f.thua.trim() || '…'}`
+  if (ds.length === 1) {
+    return khoaThua(f.to, f.thua) === khoaThua(ds[0]!.to, ds[0]!.thua) ? ''
+      : `Đơn đang có ${cu} — áp dụng sẽ thay bằng tờ ${ds[0]!.to}, thửa ${ds[0]!.thua}.`
+  }
+  if (o.dangSua) return ''                                   // apDungPhieu báo không đổi được mẫu
+  return `Đơn đang có ${cu} (đơn một thửa) — áp dụng ${ds.length} dòng sẽ chuyển đơn sang Nông nghiệp nhiều thửa; thửa đang có không nằm `
+    + 'trong bảng các thửa (chọn lại tab mẫu cũ thì vẫn còn).'
+}
+
 /** Áp các dòng đã soát vào form: một dòng và đơn đang là đơn một thửa → ô Tờ / Thửa của đơn; nhiều dòng → đơn chuyển sang Nông nghiệp
  *  nhiều thửa (đơn đã lưu đang sửa thì không đổi được mẫu → lỗi) và từng dòng vào dòng trống kế tiếp của bảng thửa (thiếu thì thêm dòng),
  *  bỏ dòng có tờ + thửa đã có trong bảng. Ô địa chỉ dòng điền như khi gõ tay (dienDiaChiDong); diện tích, mục đích do trang tự điền theo

@@ -77,7 +77,7 @@ def pdf(id_: int, than: Phieu, ai: NguoiHienTai = DANG_NHAP, phien: Session = PH
 def doc_phieu(id_: int, tep: list[UploadFile] = File(...), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     ND._dia_ban(phien, ai, id_, 'sua')
     PK = _pk()
-    cac_tep = [t.file.read(PK.TEP_TOI_DA + 1) for t in tep[:PK.SO_ANH_TOI_DA + 1]]
+    cac_tep = PK.doc_tep([t.file for t in tep])
     if not _DOC.acquire(timeout=DOC_CHO_GIAY):
         raise LoiApi(503, 'ban', 'Máy chủ đang đọc nhiều phiếu cùng lúc — thử lại sau ít phút.')
     try:

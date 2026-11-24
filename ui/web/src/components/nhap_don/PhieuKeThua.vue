@@ -14,7 +14,8 @@ import type { Cot } from '../chung/bang'
 import PrintFrame from '../chung/PrintFrame.vue'
 import { type DongPhieu, docPhieu, type KetQuaDoc, layPhieu, nghiNgo, SO_TRANG_TOI_DA, soDong, taiPhieu, TIEU_DE_PHIEU } from './phieu-ke-thua'
 
-const props = defineProps<{ diaBan: number | null; hoTen: string }>()
+// hoiDe: câu hỏi lại khi áp các dòng này sẽ thay / bỏ thửa đơn đang có (phieu-ke-thua.ts: cauDeThua) — '' thì áp ngay
+const props = defineProps<{ diaBan: number | null; hoTen: string; hoiDe?: (dong: DongPhieu[]) => string }>()
 const emit = defineEmits<{ ap: [dong: DongPhieu[]] }>()
 const mo = defineModel<boolean>('open', { default: false })
 
@@ -55,9 +56,12 @@ const cot = computed<Cot<DongPhieu & { khoa: string }>[]>(() => [
 ])
 const soNghi = computed(() => dong.value.filter(d => nghiNgo(d, goc.value[d.khoa], 'to') || nghiNgo(d, goc.value[d.khoa], 'thua')).length)
 const CAU_NGUON: Record<KetQuaDoc['nguon'], string> = { llm: 'model OCR', rapidocr: 'RapidOCR', ca_hai: 'model OCR và RapidOCR' }
+const dongChon = computed(() => dong.value.filter(d => chon.value.includes(d.khoa)))
+const cauDe = computed(() => (dongChon.value.length && props.hoiDe?.(dongChon.value)) || '')
+const moHoi = ref(false)
 function apDung() {
-  const ds = dong.value.filter(d => chon.value.includes(d.khoa))
-  emit('ap', ds)
+  moHoi.value = false
+  emit('ap', dongChon.value)
 }
 function datLai() {
   tep.value = null
@@ -136,7 +140,16 @@ defineExpose({ datLai })
     <template #footer>
       <div class="flex w-full justify-end gap-2">
         <UButton label="Đóng" color="neutral" variant="ghost" @click="mo = false" />
-        <UButton label="Áp dụng vào đơn" :icon="bieuTuong('check_circle')" :disabled="!chon.length" @click="apDung()" />
+        <UPopover v-if="cauDe" v-model:open="moHoi">
+          <UButton label="Áp dụng vào đơn" :icon="bieuTuong('check_circle')" :disabled="!chon.length" />
+          <template #content>
+            <div class="flex max-w-sm flex-col gap-3 p-3">
+              <UAlert color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="cauDe" />
+              <UButton label="Vẫn áp dụng" color="primary" @click="apDung()" />
+            </div>
+          </template>
+        </UPopover>
+        <UButton v-else label="Áp dụng vào đơn" :icon="bieuTuong('check_circle')" :disabled="!chon.length" @click="apDung()" />
       </div>
     </template>
   </UModal>

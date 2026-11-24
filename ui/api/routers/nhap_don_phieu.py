@@ -63,7 +63,7 @@ def loi_phieu(e):
 @router.post('/doc')
 def doc_phieu(tep: list[UploadFile] = File(...), nc: NC = Depends(nc_doc(giu_khoa=False))):
     try:
-        return PK.doc_phieu([t.file.read(PK.TEP_TOI_DA + 1) for t in tep[:PK.SO_ANH_TOI_DA + 1]])
+        return PK.doc_phieu(PK.doc_tep([t.file for t in tep]))
     except PK.LoiPhieu as e:
         raise loi_phieu(e) from None
     except Exception as e:  # noqa: BLE001 — lỗi lạ khi đọc: câu tiếng Việt, không 500

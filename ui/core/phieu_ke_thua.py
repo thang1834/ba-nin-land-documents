@@ -46,6 +46,10 @@ LOI_DAN = ('Mỗi thửa ghi một dòng: số tờ bản đồ, số thửa, di
 TEP_TOI_DA = 25 * 1024 * 1024           # một lần tải lên
 SO_ANH_TOI_DA = 10                      # trang ảnh mỗi lần đọc (PDF nhiều trang tính từng trang)
 CANH_PDF = 2.0                          # PDF → ảnh: 2 × 72 dpi (A4 ~1190 × 1684 px — đủ cho model OCR và RapidOCR)
+CANH_TOI_DA = 2500                      # cạnh dài ảnh trang giữ trong bộ nhớ (model OCR gửi 2000, RapidOCR 1400): PDF của app quét đặt trang
+                                        # bằng cỡ điểm ảnh (3000 × 4000 pt) hay ảnh 50–200 MP không thành 10 ảnh vài trăm MB (kiểm chéo #713)
+DIEM_ANH_TOI_DA = 60_000_000            # PNG / WebP không giải mã thu nhỏ được: quá số điểm ảnh này thì từ chối (JPEG giải mã thu nhỏ)
+DINH_DANG_ANH = ('JPEG', 'PNG', 'WEBP')   # chỉ mở các dạng này (JPEG gồm cả MPO của máy ảnh) — không để Pillow thử mọi dạng (EPS gọi Ghostscript, …)
 DIEM_CHAC = 0.9                         # RapidOCR: ô có điểm thấp hơn → đọc không chắc
 CAU_NHIEU_TRANG = f'Mỗi lần đọc tối đa {SO_ANH_TOI_DA} trang phiếu — chia thành nhiều lần.'
 SO_HOP_LE = re.compile(r'^\d{1,4}[A-Za-z]?$')
@@ -153,9 +157,16 @@ def ten_file(ho_ten=''):
 # ---------------------------------------------------------------------------------------------------------------------------------
 # Đọc phiếu đã ghi
 # ---------------------------------------------------------------------------------------------------------------------------------
+def _trang_pdf(trang):
+    """Một trang PDF → ảnh RGB, cạnh dài ≤ CANH_TOI_DA (trang khổ lớn thì hạ tỉ lệ dựng thay vì dựng to rồi thu)."""
+    rong, cao = trang.get_size()
+    ti_le = min(CANH_PDF, CANH_TOI_DA / max(rong, cao, 1))
+    return trang.render(scale=ti_le).to_pil().convert('RGB')
+
+
 def anh_trang(du_lieu):
-    """Tệp tải lên (bytes) → [ảnh PIL RGB] — PDF mỗi trang một ảnh (pypdfium2), ảnh thì xoay theo EXIF. Không phải ảnh / PDF, quá
-    SO_ANH_TOI_DA trang → LoiPhieu."""
+    """Tệp tải lên (bytes) → [ảnh PIL RGB, cạnh dài ≤ CANH_TOI_DA] — PDF mỗi trang một ảnh (pypdfium2), ảnh (DINH_DANG_ANH) thì xoay theo
+    EXIF. Không phải ảnh / PDF, quá SO_ANH_TOI_DA trang → LoiPhieu; ảnh không phải JPEG quá DIEM_ANH_TOI_DA điểm ảnh → LoiPhieu 413."""
     from PIL import Image, ImageOps, UnidentifiedImageError
     if du_lieu[:5] == b'%PDF-':
         import pypdfium2 as pdfium
@@ -165,7 +176,7 @@ def anh_trang(du_lieu):
                 try:
                     if len(pdf) > SO_ANH_TOI_DA:
                         raise LoiPhieu(CAU_NHIEU_TRANG, 'qua_nhieu_trang')
-                    return [pdf[i].render(scale=CANH_PDF).to_pil().convert('RGB') for i in range(len(pdf))]
+                    return [_trang_pdf(pdf[i]) for i in range(len(pdf))]
                 finally:
                     pdf.close()
         except LoiPhieu:
@@ -173,22 +184,40 @@ def anh_trang(du_lieu):
         except Exception:  # noqa: BLE001 — PDF hỏng / có mật khẩu: pdfium ném lỗi riêng theo bản
             raise LoiPhieu('Không mở được file PDF (hỏng hoặc có mật khẩu) — chụp lại phiếu thành ảnh.', 'anh_khong_hop_le', 415) from None
     try:
-        img = Image.open(io.BytesIO(du_lieu))
+        img = Image.open(io.BytesIO(du_lieu), formats=DINH_DANG_ANH)
+        if img.format in ('JPEG', 'MPO'):
+            img.draft('RGB', (CANH_TOI_DA, CANH_TOI_DA))      # giải mã thu nhỏ 1/2 – 1/8: ảnh 200 MP không bung ra bộ nhớ
+        elif img.width * img.height > DIEM_ANH_TOI_DA:
+            raise LoiPhieu('Ảnh quá lớn (quá nhiều điểm ảnh) — chụp lại ảnh JPG, hoặc thu nhỏ ảnh rồi chọn lại.', 'anh_qua_lon', 413)
         img.load()
-        return [ImageOps.exif_transpose(img).convert('RGB')]
+        img = ImageOps.exif_transpose(img).convert('RGB')
+        img.thumbnail((CANH_TOI_DA, CANH_TOI_DA))
+        return [img]
+    except LoiPhieu:
+        raise
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         raise LoiPhieu('File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.', 'anh_khong_hop_le', 415) from None
 
 
+def _tho(v):
+    """Chữ một ô như model / RapidOCR trả, bỏ khoảng trắng; số thực tròn (12.0 — model trả số thay chuỗi) → '12'."""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return re.sub(r'\s+', '', str(v if v is not None else ''))
+
+
 def _gon_so(v):
     """Chữ một ô Tờ / Thửa: bỏ khoảng trắng, dấu chấm / phẩy thừa ở hai đầu."""
-    return re.sub(r'\s+', '', str(v if v is not None else '')).strip('.,;:-_|')
+    return _tho(v).strip('.,;:-_|')
 
 
 def _dong(trang, stt, to, thua, nghi=()):
+    tho = {'to': _tho(to), 'thua': _tho(thua)}
     to, thua = _gon_so(to), _gon_so(thua)
     ng = {k for k in nghi if k in ('to', 'thua')}
     ng |= {k for k, v in (('to', to), ('thua', thua)) if not SO_HOP_LE.match(v)}
+    # dấu bị bỏ ngoài dấu chấm / phẩy cuối ("-5", "|12", "12;"): chữ còn lại có thể không đúng ý người viết → tô cho người nhập soát
+    ng |= {k for k, v in (('to', to), ('thua', thua)) if tho[k].rstrip('.,') != v}
     return {'trang': trang, 'stt': stt, 'to': to, 'thua': thua, 'nghi': sorted(ng)}
 
 
@@ -207,7 +236,7 @@ def doc_json(chu, trang=1):
     out = []
     for x in ds:
         to, thua = x.get('to'), x.get('thua')
-        if not all(v is None or isinstance(v, (str, int)) for v in (to, thua)):
+        if not all(v is None or isinstance(v, (str, int, float)) for v in (to, thua)):
             return None
         if not _gon_so(to) and not _gon_so(thua):
             continue
@@ -219,18 +248,19 @@ def doc_json(chu, trang=1):
 
 
 def _doc_llm(img, trang):
-    """Một trang bằng model OCR → các dòng, hoặc None (không cấu hình / lỗi / trả sai dạng)."""
+    """Một trang bằng model OCR → (các dòng hoặc None, model có trả lời không). None: không cấu hình / lỗi / trả sai dạng; trả lời False
+    (không cấu hình, hết giờ, lỗi nhà cung cấp) thì doc_phieu không gọi model cho các trang sau của lần đọc."""
     from ocr import llm_ocr
     if not llm_ocr.available_providers():
-        return None
+        return None, False
     with tempfile.TemporaryDirectory(prefix='gtdd_phieu_') as tm:
         f = Path(tm) / 'trang.jpg'
         img.save(f, format='JPEG', quality=90)
         try:
             chu, _ = llm_ocr.transcribe(f, prompt=PROMPT)
         except Exception:  # noqa: BLE001 — lỗi lạ của lối gọi: đọc bằng RapidOCR, không 500
-            return None
-    return doc_json(chu, trang) if chu else None
+            return None, False
+    return (doc_json(chu, trang), True) if chu else (None, False)
 
 
 def _gon_chu(s):
@@ -306,6 +336,19 @@ def _doc_rapidocr(img, trang):
     return dong_tu_khung(toa_do.khung_dong(img), trang)
 
 
+def doc_tep(cac_file):
+    """Các tệp tải lên (đối tượng có .read) → list bytes, đọc tới TEP_TOI_DA + 1 byte cho CẢ lần (không phải mỗi tệp — máy chủ trung tâm
+    nhận thân tới 300 MB) và tối đa SO_ANH_TOI_DA + 1 tệp; quá thì doc_phieu báo 413 / quá nhiều trang."""
+    out, con = [], TEP_TOI_DA + 1
+    for t in cac_file[:SO_ANH_TOI_DA + 1]:
+        b = t.read(con)
+        out.append(b)
+        con -= len(b)
+        if con <= 0:
+            break
+    return out
+
+
 def doc_phieu(cac_tep):
     """Các tệp ảnh / PDF phiếu đã ghi (list bytes — một lần tải lên) → {dong: [{trang, stt, to, thua, nghi}], nguon: 'llm' | 'rapidocr' |
     'ca_hai', canh_bao: [câu], so_trang}; trang đánh số nối tiếp qua các tệp. Từng trang: model OCR trước, không được thì RapidOCR.
@@ -322,8 +365,10 @@ def doc_phieu(cac_tep):
             raise LoiPhieu(CAU_NHIEU_TRANG, 'qua_nhieu_trang')
     from ocr import toa_do
     dong, nguon, canh_bao = [], set(), []
-    for i, img in enumerate(anh, 1):
-        kq = _doc_llm(img, i)
+    co_llm = True                 # model không trả lời một trang (hết giờ 75 + 75 giây, lỗi) → các trang sau đọc thẳng RapidOCR: 10 trang
+    for i, img in enumerate(anh, 1):   # không thành 25 phút chờ (cửa Rust cắt ở 600 giây) — kiểm chéo #713
+        kq, tra_loi = _doc_llm(img, i) if co_llm else (None, False)
+        co_llm = co_llm and tra_loi
         if kq is not None:
             nguon.add('llm')
         else:

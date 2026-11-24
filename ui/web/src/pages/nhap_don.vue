@@ -75,7 +75,7 @@ import {
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
 import PhieuKeThua from '../components/nhap_don/PhieuKeThua.vue'
-import { apDungPhieu, type DongPhieu, TIEU_DE_PHIEU } from '../components/nhap_don/phieu-ke-thua'
+import { apDungPhieu, cauDeThua, type DongPhieu, TIEU_DE_PHIEU } from '../components/nhap_don/phieu-ke-thua'
 import type { XemPdf } from '../components/nhap_don/da-luu'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
@@ -1313,7 +1313,8 @@ usePhimTrang(() => [
       </SplitPane>
       </div>
 
-      <PhieuKeThua v-model:open="moPhieu" :dia-ban="nl.tt.diaBanId ?? null" :ho-ten="f.ho_ten" @ap="apPhieu" />
+      <PhieuKeThua v-model:open="moPhieu" :dia-ban="nl.tt.diaBanId ?? null" :ho-ten="f.ho_ten"
+                   :hoi-de="d => cauDeThua({ f, dangSua: !!sua }, d)" @ap="apPhieu" />
       <UModal v-model:open="moLuuTt" :title="suaTt ? TIEU_DE_LUU_SUA_TT : TIEU_DE_LUU_TT" :ui="{ content: 'max-w-md' }"
               :content="{ onCloseAutoFocus: khiHopDong, onOpenAutoFocus: (e: Event) => vaoNut(ID_NUT_LUU_TT, e) }">
         <template #body>
