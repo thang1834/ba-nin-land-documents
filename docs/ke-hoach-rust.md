@@ -136,6 +136,9 @@ RapidOCR, dò góc, làm rõ, QR thẻ, gọi LLM, chạy nhiều tiến trình,
 
 Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đóng gói, tự cập nhật. Gỡ Python khỏi Oracle sau 30 ngày chạy ổn, giữ nhánh `python-cuoi` để quay về.
 
+**Tiến độ GĐ6:**
+- **MicroStation** (24/11/2026, mặc định tắt — `BANIN_LENH_RUST=xuat-ban-do`): crate `rust/crates/microstation` (phiên COM qua crate `windows`, `unsafe` chỉ ở hai mô-đun gọi Win32 / COM) — `banin xuat-ban-do` tự đọc .dgn, không còn nhường bản Python khi cần MicroStation; DXF đọc bằng `ban_do::dxf`, INSERT lồng trải đúng cách ezdxf. Cổng: 211 .dgn thật qua MicroStation bằng cả hai bản — 0 nhường, raw 211 / 211 trùng byte, 209 tờ / 55.676 thửa trùng, nhật ký như nhau, 974 → 250 giây, MicroStation tắt sạch. Còn nhường: `--cach com`, `--phien-ms` > 1. [rust/README.md](../rust/README.md) mục *Bản đồ*.
+
 ### Sau GĐ6 — Dọn cấu trúc (chưa tính giờ)
 
 Chốt 23/11/2026: không làm lại theo Clean Architecture đủ bốn lớp (dự án một người, nghiệp vụ hẹp; DTO / mapper khắp nơi thêm mã mà ít lợi), chỉ giữ ý cốt lõi — lõi nghiệp vụ không đọc ghi, đọc ghi sau trait. Làm sau khi gỡ Python, lúc không còn phải trùng từng byte với bản Python:
@@ -182,6 +185,6 @@ Dò góc và quy tắc mã / địa chỉ đang viết lặp bằng Python, Kotl
 | (a) điền mẫu Excel Bước 5 | **Đạt** bằng sửa thẳng XML: 43 / 500 / 3.000 dòng giả không khác ô nào. [README](../rust/thu-nghiem/mau-excel/README.md) |
 | (b) điền mẫu Word | **Đạt** bằng sửa thẳng XML: 33 đơn, 97 thông báo giả trùng C14N. [README](../rust/thu-nghiem/mau-word/README.md) |
 | (c) RapidOCR qua `ort` | **Đạt có điều kiện:** 34 trang thật trùng 998/998 dòng (CPU), 994/997 (CUDA); thời gian ngang Python. OCR trên Oracle phải là nhị phân đích gnu riêng. Dò góc / QR cần thử nghiệm riêng trước GĐ5. [README](../rust/thu-nghiem/ocr/README.md) |
-| (d) đọc DGN | **Đạt** (24/11/2026): đủ 211 file .dgn qua MicroStation, đọc DXF 211 / 211 trùng từng bit (135 → 2,4 giây), dựng 209 tờ / 55.676 thửa trùng hệt bản Python (236 → 16 giây); thứ tự cạnh cùng góc giữ đúng thứ tự `set` của CPython (`loi::tap`). Phần tính là crate `ban_do` + lệnh `banin xuat-ban-do` (mặc định tắt); phiên MicroStation (COM) còn ở Python tới GĐ6. [README](../rust/README.md) mục *Bản đồ*, [thử nghiệm](../rust/thu-nghiem/dgn/README.md) |
+| (d) đọc DGN | **Đạt** (24/11/2026): đủ 211 file .dgn qua MicroStation, đọc DXF 211 / 211 trùng từng bit (135 → 2,4 giây), dựng 209 tờ / 55.676 thửa trùng hệt bản Python (236 → 16 giây); thứ tự cạnh cùng góc giữ đúng thứ tự `set` của CPython (`loi::tap`). Phần tính là crate `ban_do` + lệnh `banin xuat-ban-do` (mặc định tắt); phiên MicroStation (COM) thành crate `microstation` ở GĐ6 (mục GĐ6). [README](../rust/README.md) mục *Bản đồ*, [thử nghiệm](../rust/thu-nghiem/dgn/README.md) |
 
 Việc GĐ0 đã lên Oracle (bản 2eea9126): hàng việc theo sự kiện (#623), ghi sổ nền thẳng CSDL (#624), bỏ ô phiên (#626), cây Drive theo luồng (#628). Đợt 2 đang làm: gỡ chế độ kho Drive, bộ test máy chủ chạy qua HTTP, phần đầu GĐ2.
