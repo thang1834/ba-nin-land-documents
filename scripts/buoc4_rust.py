@@ -5,8 +5,8 @@ GĐ5:
     loại, ID dòng) — một lời gọi Rust mỗi hồ sơ ở lượt OCR; --phan-tich-lai giữ bản Python (dòng dùng chung dict nguồn với GCN, xem chon_doc);
   - khớp giá trị ô với khung dòng RapidOCR (`toa_do._gan_o`, phần dòng của gan_khung: Bước 4, --toa-do, --phan-tich-lai, trang Rà soát tính
     lười) — Rust tìm hộp, ghi vào dòng theo các bước sửa tại chỗ của bản Python (_ap_gan_o).
-RapidOCR (khung_dong) theo công tắc riêng BANIN_OCR_RUST (scripts/ocr_rust.py); gọi LLM, dựng ảnh trang (pypdfium2), ghi JSON / bảng rà soát
-ở lại Python.
+RapidOCR (khung_dong) theo công tắc riêng BANIN_OCR_RUST (scripts/ocr_rust.py), lời gọi LLM theo BANIN_LLM_RUST (scripts/llm_rust.py); dựng ảnh
+trang (pypdfium2), ghi JSON / bảng rà soát ở lại Python.
 
 Biến môi trường BANIN_BUOC4_RUST, đọc một lần lúc nạp (module tìm như scripts/loi_rust.py — BANIN_LOI_RUST_TEP):
   0 / không đặt   bản Python (mặc định; hàm không bị bọc, không nạp gì)
