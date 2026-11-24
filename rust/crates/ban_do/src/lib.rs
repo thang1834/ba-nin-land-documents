@@ -1,6 +1,6 @@
 //! Bản đồ địa chính: phần tính của scripts/ban_do/ (đọc DXF do MicroStation xuất, ghép nhãn, khung tờ, VN-2000 → WGS84, KML) và
 //! `xuat_ban_do.xu_ly` (dữ liệu thô → JSON tờ). Hình học và giải mã nhãn dùng chung `loi::hinh_hoc`, `loi::nhan`. Phiên MicroStation
-//! (COM) vẫn ở bản Python (`doc_dgn.py`) tới GĐ6. Mục *Bản đồ* của rust/README.md.
+//! (COM) ở crate `microstation`. Mục *Bản đồ* của rust/README.md.
 
 pub mod dxf;
 pub mod ghep;
