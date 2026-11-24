@@ -25,8 +25,10 @@ from pathlib import Path
 BIEN, BIEN_TEP = 'BANIN_LENH_RUST', 'BANIN_LENH_RUST_TEP'
 # script đã có bản Rust → lệnh con (rust/crates/banin/src/main.rs BANG); thong_bao_kq.py không chạy như script: xuat() gọi nhi_phan()
 LENH = {'0_kiem_tra.py': 'buoc-0', '1_process_land_data.py': 'buoc-1', '2_gcn_tracker.py': 'buoc-2', 'tinh_trang.py': 'tinh-trang',
-        '5_export_ocr_report.py': 'buoc-5', 'bao_cao_ngay.py': 'bao-cao-ngay', 'thong_bao_kq.py': 'thong-bao'}
-NHUONG = {'buoc-1', 'buoc-2', 'buoc-5', 'bao-cao-ngay'}   # lệnh có thể nhường bản Python (chạy qua lớp bọc)
+        '5_export_ocr_report.py': 'buoc-5', 'bao_cao_ngay.py': 'bao-cao-ngay', 'thong_bao_kq.py': 'thong-bao',
+        'xuat_ban_do.py': 'xuat-ban-do'}
+# lệnh có thể nhường bản Python (chạy qua lớp bọc); xuat-ban-do nhường mỗi khi phải đọc .dgn qua MicroStation (COM vẫn ở bản Python)
+NHUONG = {'buoc-1', 'buoc-2', 'buoc-5', 'bao-cao-ngay', 'xuat-ban-do'}
 MA_NHUONG = 75                          # rust/crates/banin/src/nhuong.rs
 
 

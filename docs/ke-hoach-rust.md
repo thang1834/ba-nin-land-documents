@@ -182,6 +182,6 @@ Dò góc và quy tắc mã / địa chỉ đang viết lặp bằng Python, Kotl
 | (a) điền mẫu Excel Bước 5 | **Đạt** bằng sửa thẳng XML: 43 / 500 / 3.000 dòng giả không khác ô nào. [README](../rust/thu-nghiem/mau-excel/README.md) |
 | (b) điền mẫu Word | **Đạt** bằng sửa thẳng XML: 33 đơn, 97 thông báo giả trùng C14N. [README](../rust/thu-nghiem/mau-word/README.md) |
 | (c) RapidOCR qua `ort` | **Đạt có điều kiện:** 34 trang thật trùng 998/998 dòng (CPU), 994/997 (CUDA); thời gian ngang Python. OCR trên Oracle phải là nhị phân đích gnu riêng. Dò góc / QR cần thử nghiệm riêng trước GĐ5. [README](../rust/thu-nghiem/ocr/README.md) |
-| (d) đọc DGN | **Đạt có điều kiện:** 3 file thật trùng hệt; phải so đủ 211 file và chốt thứ tự cạnh cùng góc. [README](../rust/thu-nghiem/dgn/README.md) |
+| (d) đọc DGN | **Đạt** (24/11/2026): đủ 211 file .dgn qua MicroStation, đọc DXF 211 / 211 trùng từng bit (135 → 2,4 giây), dựng 209 tờ / 55.676 thửa trùng hệt bản Python (236 → 16 giây); thứ tự cạnh cùng góc giữ đúng thứ tự `set` của CPython (`loi::tap`). Phần tính là crate `ban_do` + lệnh `banin xuat-ban-do` (mặc định tắt); phiên MicroStation (COM) còn ở Python tới GĐ6. [README](../rust/README.md) mục *Bản đồ*, [thử nghiệm](../rust/thu-nghiem/dgn/README.md) |
 
 Việc GĐ0 đã lên Oracle (bản 2eea9126): hàng việc theo sự kiện (#623), ghi sổ nền thẳng CSDL (#624), bỏ ô phiên (#626), cây Drive theo luồng (#628). Đợt 2 đang làm: gỡ chế độ kho Drive, bộ test máy chủ chạy qua HTTP, phần đầu GĐ2.

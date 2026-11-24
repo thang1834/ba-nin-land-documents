@@ -1,6 +1,6 @@
 # Thử nghiệm (d): đọc .dgn qua MicroStation bằng Rust
 
-Thử nghiệm quyết định (d) của [docs/ke-hoach-rust.md](../../../docs/ke-hoach-rust.md), làm 22/11/2026. Mã để trả lời được / không được, **không phải bản dùng thật**; crate đứng riêng, không thuộc workspace `rust/`.
+Thử nghiệm quyết định (d) của [docs/ke-hoach-rust.md](../../../docs/ke-hoach-rust.md), làm 22/11/2026. Mã để trả lời được / không được, **không phải bản dùng thật**; crate đứng riêng, không thuộc workspace `rust/`. Phần thuần (đọc DXF, ghép nhãn, đổi tọa độ, dựng tờ) đã thành crate `rust/crates/ban_do` và lệnh `banin xuat-ban-do` (24/11/2026, [rust/README.md](../../README.md) mục *Bản đồ*); phiên MicroStation qua COM còn ở đây chờ GĐ6.
 
 ## Kết luận: ĐẠT, có điều kiện
 

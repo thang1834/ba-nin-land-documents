@@ -1,0 +1,16 @@
+[package]
+name = "ban_do"
+description = "Phần tính của bản đồ địa chính: đọc DXF do MicroStation xuất, ghép nhãn vào thửa, khung tờ, VN-2000 → WGS84, KML, dựng tờ từ dữ liệu thô — bản Rust của scripts/ban_do/ và xuat_ban_do.xu_ly"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cau_hinh = { path = "../cau_hinh" }
+loi = { path = "../loi" }
+proj4rs.workspace = true
+regex.workspace = true
