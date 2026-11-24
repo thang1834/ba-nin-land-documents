@@ -83,6 +83,7 @@ const BANG: [Muc; 8] = [
 fn cach_dung() -> String {
     let mut cac: Vec<String> = BANG.iter().map(|m| format!("  {:<12} scripts/{}", m.ten, m.script)).collect();
     cac.push(format!("  {:<12} trung_tam/day_len.py", "day-len"));
+    cac.extend(banin::trien_khai::LENH.iter().map(|(ten, script)| format!("  {ten:<12} {script}")));
     format!("usage: banin <lệnh> [-h] [tham số]\n\nlệnh:\n{}", cac.join("\n"))
 }
 
@@ -112,6 +113,10 @@ fn main() -> ExitCode {
     // day-len (trung_tam/day_len.py) có tham số vị trí: tự đọc tham số, không qua BANG
     if argv.first().is_some_and(|t| t == "day-len") {
         return ExitCode::from(banin::day_len::main(argv.get(1..).unwrap_or_default()));
+    }
+    // dua-len, phat-hanh-app, phat-hanh-android (trung_tam/trien_khai/*.py, máy quản trị): tham số vị trí, tự đọc
+    if let Some(ten) = argv.first().filter(|t| banin::trien_khai::LENH.iter().any(|(l, _)| l == t)) {
+        return ExitCode::from(banin::trien_khai::main(ten, argv.get(1..).unwrap_or_default()));
     }
     let muc = argv.first().and_then(|ten| BANG.iter().find(|m| m.ten == ten));
     let kq = match (muc, argv.first()) {

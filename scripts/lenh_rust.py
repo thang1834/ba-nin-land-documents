@@ -9,7 +9,9 @@ Biến môi trường, đọc ở mỗi lần chạy:
 `thong-bao` (Bước 5 --thong-bao, scripts/thong_bao_kq.xuat) không phải script riêng: xuat() hỏi nhi_phan('thong-bao'), gọi
 `banin thong-bao` rồi tự làm bằng Python khi lệnh thoát mã MA_NHUONG (bản Rust chưa chắc làm trùng, chưa in / ghi gì) hay lỗi.
 `day-len` (python -m trung_tam.day_len, máy quản trị đẩy dữ liệu lên máy chủ trung tâm) cũng vậy: day_len.main() hỏi nhi_phan('day-len'),
-chạy `banin day-len <tham số>`, mã MA_NHUONG thì chạy tiếp bản Python cả lượt.
+chạy `banin day-len <tham số>`, mã MA_NHUONG thì chạy tiếp bản Python cả lượt. Ba script triển khai ở máy quản trị
+(trung_tam/trien_khai/dua_len.py, phat_hanh_app.py, phat_hanh_android.py) cũng vậy qua chay_lenh() (lệnh dua-len, phat-hanh-app,
+phat-hanh-android).
 
 Lệnh Rust cùng tham số, cùng nhật ký từng dòng và mã thoát với script, nên nơi gọi không phải biết đang chạy bản nào.
 Lệnh trong NHUONG có thể gặp đầu vào bản Rust chưa chắc làm trùng: khi đó nó thoát mã MA_NHUONG mà không để lại gì (Bước 1, 2 nhường
@@ -35,6 +37,9 @@ NHUONG = {'buoc-1', 'buoc-2', 'buoc-5', 'bao-cao-ngay', 'xuat-ban-do'}
 # trung_tam/day_len.py (python -m trung_tam.day_len, máy quản trị): main() gọi nhi_phan('day-len') trong tiến trình, mã 75 → bản Python
 LENH['day_len.py'] = 'day-len'
 NHUONG.add('day-len')
+# trung_tam/trien_khai/{dua_len,phat_hanh_app,phat_hanh_android}.py (máy quản trị đưa bản lên / phát hành app): main() gọi chay_lenh()
+LENH.update({'dua_len.py': 'dua-len', 'phat_hanh_app.py': 'phat-hanh-app', 'phat_hanh_android.py': 'phat-hanh-android'})
+NHUONG.update({'dua-len', 'phat-hanh-app', 'phat-hanh-android'})
 MA_NHUONG = 75                          # rust/crates/banin/src/nhuong.rs
 
 
@@ -48,6 +53,20 @@ def nhi_phan(ten):
         return tep
     logging.getLogger('lenh_rust').warning('%s bật %s nhưng %s không trỏ tới file nào — chạy bản Python', BIEN, ten, BIEN_TEP)
     return None
+
+
+def chay_lenh(ten, argv):
+    """Lệnh `ten` bật và có nhị phân: chạy `banin <ten> <argv>` (vào ra chuẩn chung với tiến trình gọi) → mã thoát; None khi tắt, nhị phân
+    không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (MA_NHUONG) — nơi gọi chạy bản Python."""
+    tep = nhi_phan(ten)
+    if not tep:
+        return None
+    try:
+        ma = subprocess.run([tep, ten, *argv]).returncode
+    except OSError as e:
+        logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', tep, type(e).__name__)
+        return None
+    return None if ma == MA_NHUONG else ma
 
 
 def lenh(script, doi_so, python=None):

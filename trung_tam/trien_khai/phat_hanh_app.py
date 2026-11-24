@@ -7,7 +7,8 @@ python trung_tam/trien_khai/phat_hanh_app.py <người>@<máy> --khoa <khóa SSH
 2. Chép bộ cài và ban.json sang thư mục TRUNG_TAM_BAN_APP của máy chủ trung tâm (/var/lib/banin/ban_app/windows-x86_64), bỏ bộ cài cũ
    (chep_len — phat_hanh_android.py dùng chung).
 3. Hỏi lại máy chủ: tuyến /api/v1/ban-app đã phát đúng bản đó chưa.
-Tăng số bản ở Cargo.toml trước khi chạy — app chỉ cập nhật khi bản trên máy chủ LỚN hơn bản đang cài."""
+Tăng số bản ở Cargo.toml trước khi chạy — app chỉ cập nhật khi bản trên máy chủ LỚN hơn bản đang cài.
+Bản Rust `banin phat-hanh-app` cùng tham số (BANIN_LENH_RUST=phat-hanh-app + BANIN_LENH_RUST_TEP: main() gọi nó, mã 75 thì bản này chạy)."""
 
 import argparse
 import json
@@ -83,7 +84,21 @@ def chep_len(may, khoa, nen, bo_cai, ban_json, lenh_hoi):
     return chay(['ssh', *ssh, may, ' && '.join(lenh)], capture_output=True, text=True, encoding='utf-8').stdout
 
 
+def chay_rust(ten, argv):
+    """BANIN_LENH_RUST có lệnh `ten` (dua-len, phat-hanh-app, phat-hanh-android) và có nhị phân: chạy bản Rust `banin <ten> <argv>`
+    (scripts/lenh_rust.py chay_lenh; rust/README.md mục Đưa bản lên, phát hành app) → mã thoát; None (tắt — mặc định, hay bản Rust nhường
+    mã 75) → bản Python này chạy."""
+    if str(GOC / 'scripts') not in sys.path:
+        sys.path.append(str(GOC / 'scripts'))
+    import lenh_rust
+    return lenh_rust.chay_lenh(ten, argv)
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    ma = chay_rust('phat-hanh-app', argv)
+    if ma is not None:
+        sys.exit(ma)
     p = argparse.ArgumentParser(prog='python trung_tam/trien_khai/phat_hanh_app.py',
                                 description='Dựng, ký và đưa một bản app Bá Nin lên máy chủ trung tâm để các máy tự cập nhật')
     p.add_argument('may', help='<người>@<máy>, người đó sudo được không cần mật khẩu (máy Oracle: ubuntu@<IP>)')
