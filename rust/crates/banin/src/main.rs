@@ -81,7 +81,8 @@ const BANG: [Muc; 8] = [
 ];
 
 fn cach_dung() -> String {
-    let cac: Vec<String> = BANG.iter().map(|m| format!("  {:<12} scripts/{}", m.ten, m.script)).collect();
+    let mut cac: Vec<String> = BANG.iter().map(|m| format!("  {:<12} scripts/{}", m.ten, m.script)).collect();
+    cac.push(format!("  {:<12} trung_tam/day_len.py", "day-len"));
     format!("usage: banin <lệnh> [-h] [tham số]\n\nlệnh:\n{}", cac.join("\n"))
 }
 
@@ -108,6 +109,10 @@ fn chay(m: &Muc, argv: &[String]) -> Result<u8, Thoat> {
 
 fn main() -> ExitCode {
     let argv: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    // day-len (trung_tam/day_len.py) có tham số vị trí: tự đọc tham số, không qua BANG
+    if argv.first().is_some_and(|t| t == "day-len") {
+        return ExitCode::from(banin::day_len::main(argv.get(1..).unwrap_or_default()));
+    }
     let muc = argv.first().and_then(|ten| BANG.iter().find(|m| m.ten == ten));
     let kq = match (muc, argv.first()) {
         (Some(m), _) => chay(m, argv.get(1..).unwrap_or_default()),
