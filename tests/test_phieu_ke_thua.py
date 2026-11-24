@@ -171,3 +171,79 @@ def test_tep_sai():
     with pytest.raises(PK.LoiPhieu) as e:
         PK.doc_phieu([b'x' * (PK.TEP_TOI_DA + 1)])
     assert e.value.trang_thai == 413
+
+
+# ------------------------------------------------------------------------------------------------------------ kiểm chéo #713
+def test_anh_to_thu_nho_va_pdf_kho_lon():
+    """PDF app quét đặt trang bằng cỡ điểm ảnh (2000 × 2600 pt) trước dựng 4000 × 5200 px mỗi trang; ảnh JPEG to giải mã thu nhỏ."""
+    import pypdfium2 as pdfium
+    pdf = pdfium.PdfDocument.new()
+    pdf.new_page(2000, 2600)
+    b = io.BytesIO()
+    pdf.save(b)
+    pdf.close()
+    assert max(PK.anh_trang(b.getvalue())[0].size) <= PK.CANH_TOI_DA
+    assert PK.anh_trang(_pdf(1))[0].size == (600, 800)                       # trang nhỏ giữ tỉ lệ dựng 2 ×
+    j = io.BytesIO()
+    Image.new('RGB', (6000, 4500), 'white').save(j, format='JPEG')
+    img = PK.anh_trang(j.getvalue())[0]
+    assert max(img.size) <= PK.CANH_TOI_DA and img.mode == 'RGB'
+
+
+def test_anh_qua_nhieu_diem_va_dang_la(monkeypatch):
+    monkeypatch.setattr(PK, 'DIEM_ANH_TOI_DA', 100 * 100)
+    with pytest.raises(PK.LoiPhieu) as e:
+        PK.anh_trang(_png(200, 200))
+    assert (e.value.trang_thai, e.value.ma) == (413, 'anh_qua_lon')
+    for dang in ('GIF', 'BMP', 'TIFF'):                                        # chỉ JPG / PNG / WebP, không để Pillow thử mọi dạng
+        b = io.BytesIO()
+        Image.new('RGB', (50, 50), 'white').save(b, format=dang)
+        with pytest.raises(PK.LoiPhieu) as e:
+            PK.anh_trang(b.getvalue())
+        assert e.value.trang_thai == 415
+
+
+@pytest.mark.parametrize('to, thua, mong', [
+    ('-5', '7', ('5', '7', ['to'])),                  # số âm: dấu trừ bị bỏ thì vẫn tô
+    ('12;13', '4', ('12;13', '4', ['to'])),
+    ('12.', 4, ('12', '4', [])),                      # dấu chấm cuối, số nguyên: không tô
+    ('3', 12.0, ('3', '12', [])),                     # model trả số thực tròn: không bỏ cả trang
+    ('3', 1e20, ('3', '100000000000000000000', ['thua'])),
+    ('ba', '|8', ('ba', '8', ['thua', 'to'])),
+])
+def test_doc_json_so_la(to, thua, mong):
+    d = PK.doc_json(json.dumps([{'stt': 1, 'to': to, 'thua': thua}]))
+    assert d is not None and (d[0]['to'], d[0]['thua'], d[0]['nghi']) == mong
+
+
+def test_model_khong_tra_loi_thi_bo_qua_cac_trang_sau(llm_gia, monkeypatch):
+    """Model hết giờ / lỗi ở trang đầu: các trang sau không gọi lại (10 trang × 150 giây chờ quá hạn cửa Rust 600 giây)."""
+    from ocr import toa_do
+    llm_gia.tra_loi(503, 'het')
+    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
+    monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: _khung_phieu())
+    kq = PK.doc_phieu([_pdf(3)])
+    assert kq['nguon'] == 'rapidocr' and len(llm_gia.lan) == 1 and len(kq['dong']) == 9
+
+
+def test_model_sai_dang_mot_trang_van_hoi_trang_sau(llm_gia, monkeypatch):
+    from ocr import toa_do
+    llm_gia.tra('không phải JSON')
+    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
+    monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: _khung_phieu())
+    assert len(PK.doc_phieu([_pdf(2)])['dong']) == 6 and len(llm_gia.lan) == 2
+
+
+def test_doc_tep_dem_ca_lan():
+    class Tep(io.BytesIO):
+        lan = 0
+
+        def read(self, n=-1):
+            Tep.lan += 1
+            return super().read(n)
+    ds = [Tep(b'x' * (PK.TEP_TOI_DA // 2 + 10)) for _ in range(5)]
+    doc = PK.doc_tep(ds)
+    assert sum(map(len, doc)) == PK.TEP_TOI_DA + 1 and Tep.lan == 2          # thôi đọc khi đã quá cả lần
+    with pytest.raises(PK.LoiPhieu) as e:
+        PK.doc_phieu(doc)
+    assert e.value.trang_thai == 413
