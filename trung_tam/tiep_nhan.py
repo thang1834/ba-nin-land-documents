@@ -29,7 +29,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from trung_tam import dong_bo, lich_su, nhat_ky, viec
 from trung_tam import mo_hinh as M
 from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
 
 GOC_DU_AN = Path(__file__).resolve().parent.parent
 GIO_VN = timezone(timedelta(hours=7))            # ngày nhận / giờ hiện trên trang theo giờ Việt Nam, không theo múi giờ máy chủ
@@ -95,19 +95,28 @@ def dict_kiem(h, trang):
 
 
 def thay_duoc(ai, h, nguoi=None):
-    """Hồ sơ của ai người đó thấy (19/11/2026, người dùng: trang Tiếp nhận "giống page nhap_don" — như đơn ĐKĐĐ, routers/don_dkdd.py):
-    không phải quản trị viên → chỉ hồ sơ CHÍNH MÌNH gửi (nguoi_dung_id — kể cả điện thoại ghép bằng mã của người đó); quản trị viên →
-    mọi hồ sơ, hoặc của người `nguoi` (id) khi lọc."""
-    if not ai.la_admin:
-        return h.nguoi_dung_id == ai.nguoi.id
+    """Người dùng thấy / sửa được hồ sơ này không (sau kiem_quyen của địa bàn). 24/11/2026 (người dùng: "Cùng địa bàn xem và sửa hồ sơ
+    của nhau ở tiếp nhận và nhập đơn, không xoá"): mọi người có quyền ở địa bàn thấy / sửa mọi hồ sơ của địa bàn (trước đó chỉ hồ sơ
+    CHÍNH MÌNH gửi — 19/11/2026); `nguoi` (id) lọc hồ sơ của một người. Hủy / Thu hồi / Dọn ảnh vẫn chỉ người gửi + quản trị viên
+    (xoa_duoc). `ai` giữ trong chữ ký cho các nơi gọi."""
     return nguoi is None or h.nguoi_dung_id == nguoi
 
 
 def loc_nguoi(cau, ai, nguoi=None):
     """thay_duoc dưới dạng điều kiện của câu truy vấn TnHoSo (cột Theo ngày, Tìm theo mã)."""
-    if not ai.la_admin:
-        return cau.where(M.TnHoSo.nguoi_dung_id == ai.nguoi.id)
     return cau.where(M.TnHoSo.nguoi_dung_id == nguoi) if nguoi is not None else cau
+
+
+def xoa_duoc(ai, h):
+    """Hủy / Thu hồi / Dọn ảnh hồ sơ này được không: chỉ người gửi (nguoi_dung_id) và quản trị viên (24/11/2026 — người cùng địa bàn
+    sửa được hồ sơ của nhau nhưng không xóa)."""
+    return ai.la_admin or h.nguoi_dung_id == ai.nguoi.id
+
+
+def kiem_xoa(ai, h, viec):
+    """xoa_duoc, không thì 403 khong_du_quyen."""
+    if not xoa_duoc(ai, h):
+        raise LoiApi(403, KHONG_DU_QUYEN, f'Chỉ người gửi hồ sơ này hoặc quản trị viên mới {viec} được.')
 
 
 def ra_ho_so(h, trang, ai=None, kiem=None):
@@ -123,6 +132,7 @@ def ra_ho_so(h, trang, ai=None, kiem=None):
           'tao_luc': h.tao_luc.isoformat() if h.tao_luc else None, 'chuyen': h.chuyen}
     if ai is not None:
         kq['cua_toi'] = h.nguoi_dung_id == ai.nguoi.id
+        kq['xoa_duoc'] = xoa_duoc(ai, h)               # nút Hủy / Thu hồi của trang Tiếp nhận (24/11/2026)
     if kiem is not None:
         kq['kiem'] = [{'muc': m, 'cau': c} for m, c in kiem]
         kq['muc'] = KL.muc(kiem)
@@ -146,13 +156,6 @@ def doc(phien, id_, khoa=False):
     if h is None:
         raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này (có thể đã bị xóa).')
     return h
-
-
-def cua_ai(ai, h):
-    """Sau doc + kiểm quyền địa bàn: hồ sơ của người khác (người gọi không phải quản trị viên — thay_duoc) coi như không có, 404 như
-    đơn ĐKĐĐ."""
-    if not thay_duoc(ai, h):
-        raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này (có thể đã bị xóa).')
 
 
 def dang_nhan(h, trang, bay_gio=None):
@@ -532,6 +535,7 @@ def mo_lai(phien, ai, h):
 
 
 def huy(phien, ai, h):
+    kiem_xoa(ai, h, 'hủy')
     if h.trang_thai == 'huy':
         return
     if h.trang_thai == 'da_chuyen':
@@ -908,8 +912,8 @@ def xep_viec_ocr(phien, ai, dia_ban_id, thon, loai_ho_so, nguon, ho_so):
 
 def chuyen(phien, kho, ai, dia_ban_id, ngay, ca_chua_kiem=False, chi_id=None, nguoi=None):
     """Chuyển hồ sơ chờ chuyển của MỘT ngày vào OCR → {ket_qua: [{id, ma, thon, ket_qua, ghi_chu}], viec: [...]}. Giữ khóa hàng mọi
-    hồ sơ của ngày (FOR UPDATE) để hai người bấm Chuyển cùng lúc không chuyển một hồ sơ hai lần. Chỉ chuyển hồ sơ người gọi thấy
-    (thay_duoc — quản trị viên đang lọc một người: hồ sơ của người đó); kiểm lô (trùng mã trong ngày) vẫn tính trên mọi hồ sơ."""
+    hồ sơ của ngày (FOR UPDATE) để hai người bấm Chuyển cùng lúc không chuyển một hồ sơ hai lần. Chuyển hồ sơ của mọi người ở địa bàn
+    (thay_duoc — đang lọc một người: hồ sơ của người đó); kiểm lô (trùng mã trong ngày) vẫn tính trên mọi hồ sơ."""
     _, _, _, _, KL = loi()
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay == ngay)
                         .order_by(M.TnHoSo.id).with_for_update()).scalars().all()
@@ -1030,6 +1034,7 @@ def thu_hoi(phien, ai, h, tu_dong=False):
     PDF khỏi hồ sơ quét của thôn và gỡ kết quả OCR khỏi phiên (go_ket_qua_ocr). Ảnh trang đã dọn → 409. tu_dong: điện thoại gửi / xóa
     trang hồ sơ đã chuyển (_mo_cho_dien_thoai) — câu lỗi và ghi chú dòng rà soát nói rõ."""
     config, ingest, _, _, _ = loi()
+    kiem_xoa(ai, h, 'thu hồi hồ sơ đã chuyển để sửa tiếp' if tu_dong else 'thu hồi')
     if h.trang_thai != 'da_chuyen':
         raise LoiApi(409, 'chua_chuyen', f'Hồ sơ đang {TEN_TRANG_THAI[h.trang_thai].lower()} — chỉ thu hồi hồ sơ Đã chuyển.')
     cu = dict(h.chuyen or {})
@@ -1095,7 +1100,7 @@ def don_anh(phien, ai, dia_ban_id, truoc_ngay):
     với chuyen.don_anh; không thu hồi được nữa. → (tóm tắt, [sha256 có thể xóa khỏi kho]) — bên gọi xóa tệp SAU khi ghi xong."""
     cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay < truoc_ngay,
                                                M.TnHoSo.trang_thai.in_(XONG)).with_for_update()).scalars().all()
-    cac = [h for h in cac if thay_duoc(ai, h)]         # nhân viên dọn ảnh hồ sơ của chính mình
+    cac = [h for h in cac if xoa_duoc(ai, h)]          # nhân viên dọn ảnh hồ sơ của chính mình (xóa ảnh = như xóa)
     trang_cua = cac_trang(phien, [h.id for h in cac])
     luc = datetime.now(GIO_VN).isoformat(timespec='seconds')
     tep, so_ho_so, so_trang = set(), 0, 0

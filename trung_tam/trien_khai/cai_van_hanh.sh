@@ -2,11 +2,24 @@
 # Cài phần vận hành của máy chủ trung tâm (docs/quan-tri-may-chu.md): sao lưu ra Drive, thử khôi phục hằng tuần, tự kiểm 5 phút / lần,
 # kho tệp lên Drive (khi đã bật), nhật ký có trần, dịch vụ tự chạy lại, khóa ssh root, cập nhật bảo mật tự khởi động lại máy. Chạy bằng root từ thư mục mã đã giải nén;
 # chạy lại được (cap_nhat.sh gọi mỗi lần đổi bản; dua_len.py --chi-van-hanh gọi riêng) — không đè file cấu hình đã có.
-#   bash cai_van_hanh.sh [<tên miền>]      (không đưa thì lấy từ van_hanh.env đã có, hoặc tên đầu ở dòng đầu Caddyfile)
+#   bash cai_van_hanh.sh [<tên miền>] [--rust <tệp banin-van-hanh> | --python]
+#                                          (không đưa tên miền thì lấy từ van_hanh.env đã có, hoặc tên đầu ở dòng đầu Caddyfile)
 # Đưa tên miền thì ghi đè dòng TEN_MIEN của van_hanh.env đã có (đổi tên miền chính — 16/11/2026); các dòng khác không đụng.
+# --rust <tệp>: dùng bản Rust của lệnh (nhị phân musl ARM64 `banin-van-hanh`, rust/crates/van_hanh) — chép vào
+# /opt/banin/van_hanh/banin-van-hanh-rust; vỏ /usr/local/bin/banin-van-hanh chạy nó trước, nó thoát 75 (dòng lệnh dạng lạ) thì chạy bản
+# Python. --python: bỏ bản Rust, về bản Python. Không đưa thì giữ lựa chọn đang có (mặc định: bản Python) — cap_nhat.sh gọi không đổi gì.
 set -euo pipefail
 NGUON="$(cd "$(dirname "$0")" && pwd)"
-TEN_MIEN_DUA="${1:-}"
+TEN_MIEN_DUA=''
+RUST_DUA=''
+VE_PYTHON=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --rust) RUST_DUA="${2:?--rust cần đường dẫn tệp banin-van-hanh}"; shift 2 ;;
+        --python) VE_PYTHON=1; shift ;;
+        *) TEN_MIEN_DUA="$1"; shift ;;
+    esac
+done
 TEN_MIEN="$TEN_MIEN_DUA"
 [ -n "$TEN_MIEN" ] || TEN_MIEN=$(sed -n 's/^TEN_MIEN=//p' /etc/banin/van_hanh.env 2>/dev/null || true)
 # dòng đầu Caddyfile có thể là "tên1, tên2 {" (nhiều tên miền — cai_dat.sh): lấy tên đầu, bỏ dấu phẩy
@@ -16,8 +29,30 @@ TEN_MIEN="$TEN_MIEN_DUA"
 install -d -m 755 /opt/banin/van_hanh
 install -m 644 "$NGUON/van_hanh.py" /opt/banin/van_hanh/van_hanh.py
 install -d -m 700 /var/lib/banin-van-hanh
+# Bản Rust: thử chạy trước khi thay (dòng lệnh không có thì nhị phân đúng phải thoát 75 — nhường bản Python), hỏng thì giữ nguyên
+if [ -n "$RUST_DUA" ]; then
+    install -m 755 "$RUST_DUA" /opt/banin/van_hanh/banin-van-hanh-rust.moi       # 755: tệp chép từ Windows có thể chưa có bit chạy
+    ma=0
+    /opt/banin/van_hanh/banin-van-hanh-rust.moi khong-co-lenh >/dev/null 2>&1 || ma=$?
+    if [ "$ma" -ne 75 ]; then
+        rm -f /opt/banin/van_hanh/banin-van-hanh-rust.moi
+        echo "cai_van_hanh: $RUST_DUA không chạy được trên máy này (mã $ma, cần 75) — giữ bản đang dùng" >&2
+        exit 1
+    fi
+    mv -f /opt/banin/van_hanh/banin-van-hanh-rust.moi /opt/banin/van_hanh/banin-van-hanh-rust
+elif [ "$VE_PYTHON" = 1 ]; then
+    rm -f /opt/banin/van_hanh/banin-van-hanh-rust
+fi
 cat > /usr/local/bin/banin-van-hanh <<'EOF'
 #!/bin/sh
+# Bản Rust (/opt/banin/van_hanh/banin-van-hanh-rust, bật bằng cai_van_hanh.sh --rust) chạy trước; mã 75 = dòng lệnh nó không nhận
+# chắc (trợ giúp, lỗi tham số…) → bản Python. Không có bản Rust: bản Python.
+R=/opt/banin/van_hanh/banin-van-hanh-rust
+if [ -x "$R" ]; then
+    ma=0
+    TZ=Asia/Ho_Chi_Minh "$R" "$@" || ma=$?
+    [ "$ma" -eq 75 ] || exit "$ma"
+fi
 exec env PYTHONUTF8=1 PYTHONUNBUFFERED=1 TZ=Asia/Ho_Chi_Minh /opt/banin/venv/bin/python /opt/banin/van_hanh/van_hanh.py "$@"
 EOF
 chmod 755 /usr/local/bin/banin-van-hanh
@@ -159,4 +194,6 @@ if [ -n "$KHO_DRIVE" ]; then
 else
     systemctl disable -q --now banin-kho-drive.timer banin-muc-luc.timer 2>/dev/null || true
 fi
-echo "cai_van_hanh: xong (${TEN_MIEN:-chưa có tên miền})"
+BAN_LENH=Python
+[ -x /opt/banin/van_hanh/banin-van-hanh-rust ] && BAN_LENH=Rust
+echo "cai_van_hanh: xong (${TEN_MIEN:-chưa có tên miền}; lệnh banin-van-hanh: bản $BAN_LENH)"

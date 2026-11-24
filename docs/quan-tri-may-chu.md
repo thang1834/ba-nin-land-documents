@@ -45,7 +45,7 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 
 **Ai thử đăng nhập mà không được** (23/11/2026): nhật ký có dòng `dang_nhap_hong` (Gmail khi Google đã xác minh, lý do, IP, loại máy) — xem ở nhật ký của app hoặc `sudo -u postgres psql banin -c "SELECT luc, email, sau FROM nhat_ky WHERE hanh_dong = 'dang_nhap_hong' ORDER BY id DESC LIMIT 50"`.
 
-**Người làm "Máy quản trị"** (18/11/2026): đơn ĐKĐĐ lưu ở trang Nhập đơn trên máy quản trị rồi đẩy lên bằng `day_len` (sổ đơn trên máy không ghi Gmail) không thuộc tài khoản nào — chỉ quản trị viên thấy, ô *Người làm* của trang Nhập đơn trên bản web ghi *Máy quản trị*. Không cần thêm người nào cho các đơn đó ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5i).
+**Người làm "Máy quản trị"** (18/11/2026): đơn ĐKĐĐ lưu ở trang Nhập đơn trên máy quản trị rồi đẩy lên bằng `day_len` (sổ đơn trên máy không ghi Gmail) không thuộc tài khoản nào — mọi người cùng địa bàn thấy (từ 24/11/2026; trước đó chỉ quản trị viên), chỉ quản trị viên hủy được, ô *Người làm* của trang Nhập đơn trên bản web ghi *Máy quản trị*. Không cần thêm người nào cho các đơn đó ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5i).
 
 **Chặn app bản cũ:** app gửi mã số bản ở header `X-BaNin-Ban` (0.2.0 → 200, 1.2.3 → 10203 — [app-windows.md](app-windows.md)). Muốn buộc mọi máy lên bản mới: thêm / sửa dòng `TRUNG_TAM_BAN_TOI_THIEU=<mã số>` trong `/etc/banin/trung_tam.env` rồi `sudo systemctl restart banin-api` (xem mục 6 trước). App cũ hơn nhận 426 "App đã cũ — cập nhật bản mới rồi mở lại" (dải cập nhật vẫn hiện, app tự lên bản mới được). Chỉ chặn yêu cầu có gửi mã bản: lệnh `day_len`, máy thợ, Bá Nin Quét trên điện thoại không gửi nên không bị chặn. Đang để `200` (từ 16/11/2026, sau khi app 0.2.0 trở lên có tự cập nhật). Lần đặt thử 15/11/2026 với bản máy chủ cũ hơn đã chặn cả các yêu cầu không gửi mã bản; đã sửa ở máy chủ, nên yêu cầu không có header không còn bị chặn.
 
@@ -233,3 +233,21 @@ sudo banin-van-hanh rust lui                          # về bản trước
 - **Lùi bản:** `rust lui` đổi `hien_tai` ↔ `truoc`, khởi động lại dịch vụ đang nạp module (`loi` / `don` bật) và `banin-cua` (đang chạy); phủ phân loại và lệnh `banin` gọi nhị phân mỗi lần nên không cần. Tắt hẳn một phần thì dùng `rust tat`, không cần lùi.
 - **Tự kiểm** (`rust kiem`; `rust cai` và `rust bat` chạy cùng các bước, bằng người dùng `banin`): sha256 từng file; `banin --help`, `banin buoc-0 --help`; `thu_rust.py` (phủ phân loại trùng bản Python trên file giả); nạp `libbanin_loi.so` bằng Python của máy (`/opt/banin/venv`, phải ≥ 3.12) rồi `ca/ca.py so` chạy lại mọi ca chuẩn; bật `banin-may-chu` ở một cổng trống trước API đang chạy, `/api/v1/suc-khoe` phải 200 và `/api/v1/web/ban` do Rust trả lời (API không chạy thì bỏ qua bước này).
 - **Xem lệch / lùi về Python:** `journalctl -u banin-api -u banin-tho | grep -E "lõi Rust lệch|dùng bản Python|không nạp được lõi Rust"`, `journalctl -u banin-cua | grep LỆCH`.
+
+### Bản Rust của chính lệnh `banin-van-hanh`
+
+Lệnh `banin-van-hanh` (sao lưu, khôi phục, tự kiểm, `dang-chay`, `bao-thu`, phần `rust` ở trên) có bản Rust cùng lệnh, tham số, câu in, mã thoát, file trạng thái (`rust/crates/van_hanh`, [rust/README.md](../rust/README.md) mục *Vận hành máy chủ*). **Mặc định máy chủ chạy bản Python**; bản Rust gọi Google / ntfy / Healthchecks qua `curl` và hạn chứng thư qua `openssl` của máy (Ubuntu có sẵn).
+
+```text
+# máy quản trị: dựng nhị phân musl ARM64 (lệnh ở rust/README.md mục Vận hành máy chủ) rồi chép lên
+scp -i .secrets/oracle_vps <thư mục dựng>/aarch64-unknown-linux-musl/release/banin-van-hanh ubuntu@<IP>:/tmp/
+# máy chủ: bật (thử chạy nhị phân trước — không chạy được thì giữ nguyên), rồi xem
+sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh --rust /tmp/banin-van-hanh
+sudo banin-van-hanh kiem-tra && sudo banin-van-hanh rust trang-thai
+# quay lại bản Python
+sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh --python
+```
+
+- `--rust` chép nhị phân vào `/opt/banin/van_hanh/banin-van-hanh-rust`; vỏ `/usr/local/bin/banin-van-hanh` chạy nó trước, nó thoát mã 75 (dòng lệnh nó không nhận chắc: `-h`, viết tắt tùy chọn, thiếu tham số…) thì chạy bản Python cùng tham số. Ba timer (sao lưu mỗi giờ, thử khôi phục Chủ nhật, tự kiểm 5 phút) gọi qua vỏ nên đổi theo ngay, không phải khởi động lại gì. `cap_nhat.sh` (mỗi lần đưa bản) gọi `cai_van_hanh.sh` không tham số: giữ lựa chọn đang có. Dòng cuối của `cai_van_hanh.sh` in bản đang dùng.
+- Hai bản dùng chung file trạng thái trong `/var/lib/banin-van-hanh/` (nhịp báo, token Drive, lần sao lưu cuối): đổi qua lại không mất nhịp nhắc, không báo lại chuyện đã báo.
+- Lỗi lạ sau khi bật: `journalctl -u banin-sao-luu -u banin-kiem-tra -u banin-thu-khoi-phuc -n 50`; quay lại bằng `--python` như trên.

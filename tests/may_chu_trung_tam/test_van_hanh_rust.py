@@ -1,0 +1,902 @@
+"""So `banin-van-hanh` bản Rust (rust/crates/van_hanh) với trung_tam/trien_khai/van_hanh.py trên cùng kịch bản: lệnh giả trên PATH
+(runuser, pg_dump, psql, systemctl, caddy, ss, stat… — ví dụ `lenh_gia` của crate ghi lại từng dòng lệnh), máy chủ HTTP giả cho
+Drive / OAuth / ntfy / Healthchecks / API, cây thư mục máy chủ dựng dưới một thư mục tạm. Mỗi kịch bản chạy bản Python
+(van_hanh_thu.py vá đường dẫn) rồi bản Rust trên hai bản sao y hệt, so: mã thoát, stdout, dòng cuối stderr, dãy lệnh đã gọi, các yêu
+cầu HTTP, cây file sau khi chạy (đã bỏ mốc giờ / cổng / thư mục tạm).
+
+Cần nhị phân: BANIN_VAN_HANH_RUST=<banin-van-hanh(.exe)> (`cargo build -p van_hanh --release --bins --examples`; lệnh giả lấy ở
+<thư mục nhị phân>/examples/lenh_gia(.exe)). Không có thì bỏ qua. Không nối máy chủ / Drive / ntfy thật."""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from email.parser import BytesParser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+GOC_REPO = Path(__file__).resolve().parents[2]
+VO_PY = Path(__file__).with_name('van_hanh_thu.py')
+BIEN = 'BANIN_VAN_HANH_RUST'
+EXE = '.exe' if os.name == 'nt' else ''
+LENH_GIA = ('runuser', 'pg_dump', 'pg_restore', 'psql', 'createdb', 'dropdb', 'pg_isready', 'systemctl', 'caddy', 'ss', 'stat',
+            'kill')
+
+
+@pytest.fixture(scope='module')
+def nhi_phan():
+    p = os.environ.get(BIEN)
+    if not p or not Path(p).is_file():
+        pytest.skip(f'chưa có nhị phân banin-van-hanh ({BIEN}=<đường dẫn>, cargo build -p van_hanh --release --bins --examples)')
+    gia = Path(p).parent / 'examples' / f'lenh_gia{EXE}'
+    if not gia.is_file():
+        pytest.skip(f'chưa có lệnh giả {gia} (cargo build -p van_hanh --release --examples)')
+    return Path(p), gia
+
+
+def _cong_trong():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+# ---------------------------------------------------------------------------------------------------------------- máy chủ giả
+class Drive:
+    """Drive v3 tối giản (files.list theo hai dạng q bản Python dùng, lật trang 4 file / trang, tạo thư mục, tải lên multipart /
+    nối tiếp, tải về có Range, vào thùng rác), OAuth token, about, ntfy, Healthchecks, /api/v1/suc-khoe."""
+
+    def __init__(self):
+        self.tep, self.dem, self.phien_tai = {}, 0, {}
+        self.nhat_ky = []
+        self.token = 'ok'               # ok | invalid_grant | 503
+        self.about = 200
+        self.api = {'ok': True}         # dict | 'hong' (500)
+        self.khoa = threading.Lock()
+
+    def them(self, ten, cha=None, noi_dung=None, thu_muc=False, thuoc_tinh=None, sha=None):
+        with self.khoa:
+            self.dem += 1
+            i = f'f{self.dem:03d}'
+        f = {'id': i, 'name': ten, 'mimeType': 'application/vnd.google-apps.folder' if thu_muc else 'application/octet-stream',
+             'parents': [cha] if cha else [], 'properties': thuoc_tinh or {}, 'trashed': False, 'createdTime': f'2026-01-01T00:00:{self.dem:02d}Z',
+             'noi_dung': noi_dung if noi_dung is not None else b''}
+        f['sha'] = sha
+        self.tep[i] = f
+        return i
+
+    def tai_nguyen(self, f):
+        b = f['noi_dung']
+        d = {'id': f['id'], 'name': f['name'], 'mimeType': f['mimeType'], 'parents': f['parents'], 'createdTime': f['createdTime'],
+             'properties': f['properties']}
+        if f['mimeType'] != 'application/vnd.google-apps.folder':
+            d.update(size=str(len(b)), sha256Checksum=f['sha'] or hashlib.sha256(b).hexdigest(), md5Checksum=hashlib.md5(b).hexdigest(),
+                     version='3')
+        return d
+
+    def ten_id(self, i):
+        f = self.tep.get(i)
+        return f'id:{f["name"]}' if f else i
+
+
+def _ten_trong_goi(b):
+    import io
+    import tarfile
+    with tarfile.open(fileobj=io.BytesIO(b)) as t:
+        return sorted((m.name, m.type.decode(), m.size) for m in t.getmembers())
+
+
+def may_chu(dr):
+    class Xu(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+
+        def log_message(self, *a):
+            pass
+
+        def gui(self, ma, than=b'', kieu='application/json', them=()):
+            if isinstance(than, (dict, list)):
+                than = json.dumps(than).encode()
+            self.send_response(ma)
+            self.send_header('Content-Type', kieu)
+            self.send_header('Content-Length', str(len(than)))
+            for k, v in them:
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(than)
+
+        def than(self):
+            n = int(self.headers.get('Content-Length') or 0)
+            return self.rfile.read(n) if n else b''
+
+        def ghi(self, **kw):
+            with dr.khoa:
+                dr.nhat_ky.append({'method': self.command, **kw})
+
+        def do_GET(self):
+            self.xu('GET')
+
+        def do_POST(self):
+            self.xu('POST')
+
+        def do_PATCH(self):
+            self.xu('PATCH')
+
+        def do_PUT(self):
+            self.xu('PUT')
+
+        def xu(self, method):
+            u = urlsplit(self.path)
+            q = {k: v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items()}
+            b = self.than()
+            duong = u.path
+            if duong == '/token':
+                form = {k: v[0] for k, v in parse_qs(b.decode()).items()}
+                self.ghi(duong='/token', form=form)
+                if dr.token == 'ok':
+                    return self.gui(200, {'access_token': 'tk', 'expires_in': 3599, 'scope': form.get('scope'), 'token_type': 'Bearer'})
+                if dr.token == '503':
+                    return self.gui(503, {'error': 'temporarily_unavailable'})
+                return self.gui(400, {'error': 'invalid_grant', 'error_description': 'Token has been expired or revoked.'})
+            if duong.startswith('/ntfy'):
+                self.ghi(duong=duong, json=json.loads(b))
+                return self.gui(200, {'id': 'x'})
+            if duong.startswith('/hc'):
+                self.ghi(duong=duong, than=b.decode('utf-8'))
+                return self.gui(200, b'OK', 'text/plain')
+            if duong == '/api/v1/suc-khoe':
+                if dr.api == 'hong':
+                    return self.gui(500, b'loi', 'text/plain')
+                return self.gui(200, dr.api)
+            if not duong.startswith(('/drive/v3', '/upload/drive/v3')):
+                return self.gui(404, b'{}')
+            if self.headers.get('Authorization') != 'Bearer tk':
+                self.ghi(duong=duong, loi='401')
+                return self.gui(401, {'error': {'errors': [{'reason': 'authError'}]}})
+            if duong == '/drive/v3/about':
+                self.ghi(duong=duong, q=q)
+                return self.gui(dr.about, {'user': {'emailAddress': 'kho@x'}} if dr.about == 200 else
+                                {'error': {'errors': [{'reason': 'userRateLimitExceeded' if dr.about == 403 else 'x'}]}})
+            if duong == '/drive/v3/files' and method == 'GET':
+                return self.liet_ke(q)
+            if duong == '/drive/v3/files' and method == 'POST':
+                meta = json.loads(b)
+                i = dr.them(meta['name'], (meta.get('parents') or [None])[0], thu_muc=True, thuoc_tinh=meta.get('properties'))
+                self.ghi(duong=duong, q=q, json=meta)
+                return self.gui(200, {'id': i})
+            m = re.fullmatch(r'/drive/v3/files/(\w+)', duong)
+            if m and method == 'PATCH':
+                meta = json.loads(b)
+                f = dr.tep[m.group(1)]
+                f['trashed'] = bool(meta.get('trashed'))
+                self.ghi(duong=f'/drive/v3/files/{dr.ten_id(m.group(1))}', q=q, json=meta)
+                return self.gui(200, dr.tai_nguyen(f))
+            if m and method == 'GET':
+                f = dr.tep[m.group(1)]
+                if q.get('alt') != 'media':
+                    self.ghi(duong=f'/drive/v3/files/{dr.ten_id(m.group(1))}', q=q)
+                    return self.gui(200, {'version': '3', 'md5Checksum': hashlib.md5(f['noi_dung']).hexdigest()})
+                self.ghi(duong=f'/drive/v3/files/{dr.ten_id(m.group(1))}', q=q, range=self.headers.get('Range'))
+                return self.gui(200, f['noi_dung'], 'application/octet-stream')
+            if duong == '/upload/drive/v3/files' and q.get('uploadType') == 'multipart':
+                kieu = self.headers.get('Content-Type')
+                tin = BytesParser().parsebytes(f'Content-Type: {kieu}\r\n\r\n'.encode() + b)
+                phan = tin.get_payload()
+                meta = json.loads(phan[0].get_payload(decode=True))
+                noi = phan[1].get_payload(decode=True)
+                # gói cấu hình: tarfile của Python và bản Rust ra byte khác → so danh sách tệp trong gói
+                self.ghi(duong=duong, q=q, json=meta, mime=phan[1].get_content_type(),
+                         sha=_ten_trong_goi(noi) if meta['name'].endswith('.tar.gz') else hashlib.sha256(noi).hexdigest())
+                return self.gui(200, self.tao_tep(meta, noi))
+            if duong == '/upload/drive/v3/files' and q.get('uploadType') == 'resumable' and method == 'POST':
+                meta = json.loads(b)
+                n = len(dr.phien_tai) + 1
+                dr.phien_tai[str(n)] = {'meta': meta, 'b': b''}
+                self.ghi(duong=duong, q=q, json=meta, mime=self.headers.get('X-Upload-Content-Type'),
+                         dai=self.headers.get('X-Upload-Content-Length'))
+                host = self.headers.get('Host')
+                return self.gui(200, b'', them=[('Location', f'http://{host}/upload/drive/v3/files?uploadType=resumable&upload_id={n}')])
+            if duong == '/upload/drive/v3/files' and method == 'PUT':
+                p = dr.phien_tai[q['upload_id']]
+                cr = self.headers.get('Content-Range')
+                self.ghi(duong=duong, q={'uploadType': 'resumable'}, range=cr, sha=hashlib.sha256(b).hexdigest())
+                p['b'] += b
+                tong = int(cr.rsplit('/', 1)[1])
+                if len(p['b']) >= tong:
+                    return self.gui(200, self.tao_tep(p['meta'], p['b']))
+                return self.gui(308, b'', 'text/plain', them=[('Range', f'bytes=0-{len(p["b"]) - 1}')])
+            return self.gui(404, b'{}')
+
+        def tao_tep(self, meta, noi):
+            i = dr.them(meta['name'], (meta.get('parents') or [None])[0], noi, thuoc_tinh=meta.get('properties'))
+            d = dr.tai_nguyen(dr.tep[i])
+            return {k: d[k] for k in ('id', 'name', 'size', 'sha256Checksum')}
+
+        def liet_ke(self, q):
+            dk = q['q']
+            m = re.fullmatch(r"'(\w+)' in parents and trashed = false", dk)
+            if m:
+                ds = [f for f in dr.tep.values() if m.group(1) in f['parents'] and not f['trashed']]
+            else:
+                assert dk == ("mimeType = 'application/vnd.google-apps.folder' and trashed = false and properties has "
+                              "{ key='banin_sao_luu' and value='1' }"), dk
+                ds = [f for f in dr.tep.values() if f['mimeType'].endswith('folder') and not f['trashed']
+                      and f['properties'].get('banin_sao_luu') == '1']
+            ds.sort(key=lambda f: f['name'] if q.get('orderBy') == 'name' else f['createdTime'])
+            dau = int(q.get('pageToken') or 0)
+            trang = ds[dau:dau + 4]
+            q_ghi = {k: v for k, v in q.items() if k != 'pageToken'}
+            if 'parents' in dk and m:
+                q_ghi['q'] = f"'{dr.ten_id(m.group(1))}' in parents and trashed = false"
+            self.ghi(duong='/drive/v3/files', q=q_ghi, trang=dau)
+            d = {'files': [dr.tai_nguyen(f) for f in trang]}
+            if dau + 4 < len(ds):
+                d['nextPageToken'] = str(dau + 4)
+            return self.gui(200, d)
+    s = ThreadingHTTPServer(('127.0.0.1', 0), Xu)
+    s.daemon_threads = True
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return s
+
+
+# ---------------------------------------------------------------------------------------------------------------- dựng thế giới
+SHA = [hashlib.sha256(f'tep {i}'.encode()).hexdigest() for i in range(6)]
+
+
+def tep_kho(goc, i, cu_gio=0):
+    sha = SHA[i]
+    p = goc / 'var' / 'lib' / 'banin' / 'kho_tep' / sha[:2] / sha[2:4] / sha
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(f'tep {i}'.encode())
+    if cu_gio:
+        t = time.time() - cu_gio * 3600
+        os.utime(p, (t, t))
+    return p
+
+
+def ghi(p, nd, mtime=None):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(nd, bytes):
+        p.write_bytes(nd)
+    else:
+        p.write_text(nd, encoding='utf-8', newline='\n')
+    if mtime is not None:
+        os.utime(p, (mtime, mtime))
+
+
+def token(goc, tuoi_ngay=0):
+    ghi(goc / 'etc' / 'banin' / 'sao_luu_drive.json',
+        json.dumps({'refresh_token': 'r', 'client_id': 'c', 'client_secret': 's', 'token_uri': 'https://oauth2.googleapis.com/token'}),
+        time.time() - tuoi_ngay * 86400)
+
+
+def env_vh(goc, port, **them):
+    d = {'TEN_MIEN': '', 'NTFY_URL': f'http://127.0.0.1:{port}/ntfy/banin-thu', 'HC_URL': f'http://127.0.0.1:{port}/hc',
+         'SAO_LUU_GIU': '30', **them}
+    ghi(goc / 'etc' / 'banin' / 'van_hanh.env', ''.join(f'{k}={v}\n' for k, v in d.items()))
+
+
+def drive_he_thong(dr, kho=True):
+    goc = dr.them('Bá Nin — hệ thống (không sửa)', thu_muc=True, thuoc_tinh={'banin_sao_luu': '1'})
+    csdl = dr.them('csdl', goc, thu_muc=True, thuoc_tinh={'banin_sao_luu': '1'})
+    tm_kho = dr.them('kho_tep', goc, thu_muc=True, thuoc_tinh={'banin_sao_luu': '1'}) if kho else None
+    return goc, csdl, tm_kho
+
+
+def ban_cu(dr, csdl):
+    for d in range(1, 6):
+        dr.them(f'banin-2026-10-{d:02d}_0205.dump', csdl, f'dump {d}'.encode(), thuoc_tinh={'loai': 'csdl'})
+        dr.them(f'he_thong-2026-10-{d:02d}_0205.tar.gz', csdl, f'goi {d}'.encode(), thuoc_tinh={'loai': 'he_thong'})
+
+
+CADDY = 'a.vn, b.sslip.io {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:8600\n}\n'
+CADDY_CUA = ('a.vn {\n\t# banin-cua: bật\n\treverse_proxy 127.0.0.1:8602 127.0.0.1:8600 {\n\t\tlb_policy first\n\t}\n\t# hết banin-cua\n}\n')
+
+
+def ban_rust(goc, gia, ten='a' * 12, tep=('banin', 'banin-may-chu', 'banin-phu-phan-loai', 'libbanin_loi.so'), ca=True, d=None):
+    """Thư mục một bản Rust (nhị phân = lệnh giả; Windows thêm bản .exe để chạy được), NGUON, SHA256SUMS."""
+    d = d or goc / 'opt' / 'banin' / 'rust' / ten
+    d.mkdir(parents=True, exist_ok=True)
+    for t in tep:
+        shutil.copyfile(gia, d / t)
+        if EXE and t in ('banin', 'banin-may-chu'):
+            shutil.copyfile(gia, d / f'{t}{EXE}')
+    if ca:
+        ghi(d / 'ca' / 'ca.py', 'print(1)\n')
+    ghi(d / 'NGUON', f'commit={ten.ljust(40, "0")}\ncay=abc\n')
+    dong = [f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(d).as_posix()}' for p in sorted(d.rglob('*'))
+            if p.is_file() and p.name != 'SHA256SUMS']
+    ghi(d / 'SHA256SUMS', ''.join(x + '\n' for x in dong))
+    return d
+
+
+def lien_ket(goc, **lk):
+    b = {str(goc / 'opt' / 'banin' / 'rust' / k).replace('\\', '/'): v for k, v in lk.items()}
+    ghi(goc / '.lien_ket.json', json.dumps(b, ensure_ascii=False, indent=1))
+
+
+def may_python(goc, gia):
+    p = goc / 'opt' / 'banin' / 'venv' / 'bin' / f'python{EXE}'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(gia, p)
+
+
+# ---------------------------------------------------------------------------------------------------------------- chạy, chuẩn hóa
+def _chuan(s, goc, cong):
+    for g in (str(goc), str(goc).replace('\\', '/'), str(goc).replace('\\', '\\\\')):
+        s = s.replace(g, '<GOC>')
+    s = s.replace('\\', '/')
+    for c in cong:
+        s = s.replace(f':{c}', ':<CONG>').replace(f' {c}', ' <CONG>').replace(f'({c})', '(<CONG>)')
+    s = re.sub(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?\+00:00', '<LUC>', s)
+    s = re.sub(r'\d{4}-\d{2}-\d{2}_\d{4}', lambda m: m.group() if m.group().startswith('2026-10-') else '<NHAN>', s)
+    s = re.sub(r'\b1[78]\d{8}(\.\d+)?', '<GIO>', s)
+    s = re.sub(r'"giay": [\d.]+', '"giay": <G>', s)
+    s = re.sub(r'\d+ MB, [\d.]+ MB/giây', '<MB>', s)
+    s = re.sub(r'(tmp|banin_cua_)[a-z0-9_]{8}', r'\1XXXX', s)
+    s = re.sub(r'/[^ \'"]*?/banin-van-hanh-\d+/[^ \'"]+', '<TAM>', s)
+    return s
+
+
+def _cay(goc):
+    """{đường dẫn tương đối: nội dung (chữ) | sha256} — bỏ .lien_ket.json (so riêng) và lệnh giả."""
+    ra = {}
+    for p in sorted(goc.rglob('*')):
+        if not p.is_file():
+            continue
+        r = p.relative_to(goc).as_posix()
+        if r.startswith(('bin/', 'nhat_ky', 'kich_ban', 'thu.json')):
+            continue
+        b = p.read_bytes()
+        if r.endswith('.tar.gz'):
+            import tarfile
+            with tarfile.open(p) as t:
+                ra[r] = sorted(m.name for m in t.getmembers())
+            continue
+        try:
+            # Windows: Python ghi CRLF khi write_text không đặt newline (máy chủ Linux: LF như bản Rust); WindowsPath xếp không
+            # phân biệt hoa thường nên SHA256SUMS ra thứ tự khác (Linux: theo byte như bản Rust) → so tập dòng
+            ra[r] = b.decode('utf-8').replace('\r\n', '\n')
+            if r.endswith('SHA256SUMS'):
+                ra[r] = ''.join(sorted(ra[r].splitlines(keepends=True)))
+        except UnicodeDecodeError:
+            ra[r] = hashlib.sha256(b).hexdigest()
+    return ra
+
+
+def chay(ban, nhi_phan, goc, dr, port, args, lenh=None, cfg=None, timeout=240):
+    nhi, gia = nhi_phan
+    bin_ = goc / 'bin'
+    bin_.mkdir(exist_ok=True)
+    for t in LENH_GIA:
+        shutil.copyfile(gia, bin_ / f'{t}{EXE}')
+    (goc / 'kich_ban.json').write_text(json.dumps(lenh or {}), encoding='utf-8')
+    nk = goc / 'nhat_ky.jsonl'
+    nk.write_text('', encoding='utf-8')
+    c = {'goc': str(goc), 'google': f'http://127.0.0.1:{port}', 'cong_api': port, 'cong_cua': port, 'lien_ket_gia': True,
+         'root': False, **(cfg or {})}
+    (goc / 'thu.json').write_text(json.dumps(c), encoding='utf-8')
+    env = {**os.environ, 'PATH': str(bin_) + os.pathsep + os.environ.get('PATH', ''), 'BANIN_VAN_HANH_THU': str(goc / 'thu.json'),
+           'LENH_GIA_NHAT_KY': str(nk), 'LENH_GIA_KICH_BAN': str(goc / 'kich_ban.json'), 'NO_PROXY': '127.0.0.1,localhost',
+           'no_proxy': '127.0.0.1,localhost', 'PYTHONUTF8': '1', 'PYTHONUNBUFFERED': '1'}
+    for k in ('HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY'):
+        env.pop(k, None)
+    dr.nhat_ky.clear()
+    lenh_chay = [sys.executable, '-X', 'utf8', str(VO_PY), *args] if ban == 'py' else [str(nhi), *args]
+    r = subprocess.run(lenh_chay, capture_output=True, env=env, timeout=timeout, cwd=goc)
+    cong = [port, c['cong_api'], c['cong_cua']]
+    ra = r.stdout.decode('utf-8', 'replace')
+    loi = [x for x in r.stderr.decode('utf-8', 'replace').splitlines() if x.strip()]
+    goi = [json.loads(x) for x in nk.read_text(encoding='utf-8').splitlines() if x.strip()]
+    http = sorted(json.dumps(x, sort_keys=True, ensure_ascii=False) for x in dr.nhat_ky)
+    lk = json.loads((goc / '.lien_ket.json').read_text(encoding='utf-8')) if (goc / '.lien_ket.json').is_file() else {}
+    return {
+        'ma': r.returncode,
+        'ra': _chuan(ra, goc, cong).splitlines(),
+        'loi': _chuan(loi[-1], goc, cong) if loi else '',
+        'goi': [_chuan(json.dumps(x, ensure_ascii=False), goc, cong) for x in goi],
+        'http': [_chuan(x, goc, cong) for x in http],
+        'cay': {k: _chuan(v, goc, cong) if isinstance(v, str) else v for k, v in _cay(goc).items()},
+        'lien_ket': {_chuan(k, goc, cong): v for k, v in lk.items()},
+        'stderr': r.stderr.decode('utf-8', 'replace'),
+    }
+
+
+def hai_ban(nhi_phan, tmp_path, dung, args, lenh=None, cfg=None, may=None):
+    """Dựng cùng thế giới hai lần (Python, Rust), chạy, trả hai kết quả. Tham số GUI / APP / BAN / KHO → đường dẫn dưới gốc của
+    từng bản."""
+    kq = {}
+    for ban in ('py', 'rs'):
+        goc = tmp_path / ban
+        thay = {'GUI': goc / 'gui', 'APP': goc / 'opt' / 'banin' / 'app', 'BAN': goc / 'opt' / 'banin' / 'rust' / ('a' * 12),
+                'KHO': goc / 'KHO'}
+        a = [str(thay[x]) if x in thay else x for x in args]
+        dr = Drive()
+        if may:
+            may(dr)
+        s = may_chu(dr)
+        try:
+            port = s.server_address[1]
+            goc.mkdir()
+            (goc / 'opt' / 'banin' / 'app' / 'trung_tam' / 'trien_khai').mkdir(parents=True)
+            c = dict(cfg or {})
+            if callable(c.get('cong_api')):
+                c['cong_api'] = c['cong_api']()
+            dung(goc, dr, port)
+            kq[ban] = chay(ban, nhi_phan, goc, dr, port, a, lenh, c)
+            drv = []
+            for f in dr.tep.values():
+                ten = _chuan(f['name'], goc, [port])
+                nd = 'goi' if ten.startswith('he_thong-<NHAN>') else hashlib.sha256(f['noi_dung']).hexdigest()[:12]
+                drv.append(json.dumps([ten, [_chuan(dr.ten_id(x), goc, [port]) for x in f['parents']], f['trashed'], nd],
+                                      ensure_ascii=False))
+            kq[ban]['drive'] = sorted(drv)
+        finally:
+            s.shutdown()
+            s.server_close()
+    return kq['py'], kq['rs']
+
+
+def so(py, rs, bo=()):
+    import difflib
+    for k in ('ma', 'ra', 'loi', 'goi', 'http', 'cay', 'lien_ket', 'drive'):
+        if k in bo or py[k] == rs[k]:
+            continue
+        a, b = py[k], rs[k]
+        if isinstance(a, dict):
+            a = [f'{x}: {a[x]!r}' for x in sorted(a)]
+            b = [f'{x}: {b[x]!r}' for x in sorted(b)]
+        if isinstance(a, list):
+            lech = '\n'.join(difflib.unified_diff([str(x) for x in a], [str(x) for x in b], 'python', 'rust', lineterm='', n=0))
+        else:
+            lech = f'Python: {a!r}\nRust:   {b!r}'
+        pytest.fail(f'{k} lệch\n{lech[:6000]}\n--- stderr Python:\n{py["stderr"][-1200:]}\n--- stderr Rust:\n{rs["stderr"][-1200:]}')
+
+
+# ---------------------------------------------------------------------------------------------------------------- kịch bản
+PSQL_KHOI_PHUC = [
+    {'khop': "datname = 'banin'", 'ra': '1\n'},
+    {'khop': 'datname', 'ra': ''},
+    {'khop': 'from pg_tables', 'ra': 'alembic_version\nho_so\nviec\n'},
+    {'khop': "-d banin_khoi_phuc_thu -c select 'alembic_version'", 'ra': 'alembic_version|1\nho_so|7\nviec|2\n'},
+    {'khop': "-d moi -c select 'alembic_version'", 'ra': 'alembic_version|1\nho_so|7\nviec|2\n'},
+    {'khop': "-d banin -c select 'alembic_version'", 'ra': 'alembic_version|1\nho_so|9\nviec|2\n'},
+    {'khop': 'version_num', 'ra': 'abc123\n'},
+]
+
+
+def test_sao_luu_noi_tiep_kho_tep_bo_ban_cu(nhi_phan, tmp_path):
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, kho = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+        for i in range(5):
+            tep_kho(goc, i)
+        dr.them(SHA[0], kho, b'tep 0', thuoc_tinh={'loai': 'kho_tep'})
+        dr.them(SHA[1], kho, b'tep 1', thuoc_tinh={'loai': 'kho_tep'}, sha='f' * 64)       # Drive lệch nội dung → tải lại
+        ghi(goc / 'etc' / 'banin' / 'trung_tam.env', 'TRUNG_TAM_DB_URL=x\n')
+        ghi(goc / 'var' / 'lib' / 'banin' / 'ban_app' / 'win' / 'BanNin.zip', b'zip')
+        ghi(goc / 'etc' / 'caddy' / 'Caddyfile', CADDY)
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu', '--giu', '2'],
+                     {'pg_dump': [{'ra_byte': 6 * 1024 * 1024 + 123}]})
+    assert py['ma'] == 0 and any('"bo_vao_thung_rac"' in x for x in py['ra']), py['stderr']
+    assert any('resumable' in x for x in py['http'])
+    so(py, rs)
+
+
+def test_sao_luu_drive_trong_tao_thu_muc(nhi_phan, tmp_path):
+    def dung(goc, dr, port):
+        env_vh(goc, port, SAO_LUU_GIU='3')
+        token(goc)
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu'], {'pg_dump': [{'ra_byte': 2000}]})
+    assert py['ma'] == 0, py['stderr']
+    so(py, rs)
+
+
+@pytest.mark.parametrize('kieu', ['pg_dump', 'token', 'giu', 'invalid_grant'])
+def test_sao_luu_hong_ghi_trang_thai_va_bao(nhi_phan, tmp_path, kieu):
+    def dung(goc, dr, port):
+        env_vh(goc, port, SAO_LUU_GIU='x' if kieu == 'giu' else '30')
+        if kieu != 'token':
+            token(goc)
+        ghi(goc / 'var' / 'lib' / 'banin-van-hanh' / 'sao_luu.json', json.dumps({'luc': '2026-11-20T01:02:03+00:00', 'xong': True}))
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu'], {'pg_dump': [{'ma': 1, 'loi': 'pg_dump: lỗi\n'}]},
+                     may=(lambda dr: setattr(dr, 'token', 'invalid_grant')) if kieu == 'invalid_grant' else None)
+    assert py['ma'] == 1 and 'loi_cuoi' in py['cay']['var/lib/banin-van-hanh/sao_luu.json']
+    so(py, rs)
+
+
+def test_khoi_phuc_liet_ke(nhi_phan, tmp_path):
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, kho = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+        for i in range(3):
+            dr.them(SHA[i], kho, f'tep {i}'.encode(), thuoc_tinh={'loai': 'kho_tep'})
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--liet-ke'])
+    assert py['ma'] == 0 and py['ra'][-1] == 'kho tệp trên Drive: 3 tệp'
+    so(py, rs)
+
+
+@pytest.mark.parametrize('args', [['khoi-phuc', '--csdl', 'moi', '--kho-tep', 'KHO'], ['khoi-phuc', '--csdl', 'banin'],
+                                  ['khoi-phuc', '--csdl', 'moi', '--ban', 'banin-2026-10-02_0205.dump'],
+                                  ['khoi-phuc', '--kho-tep', 'KHO'], ['khoi-phuc', '--csdl=moi', '--ban', 'khong-co.dump']])
+def test_khoi_phuc_vao_csdl_moi_va_kho_tep(nhi_phan, tmp_path, args):
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, kho = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+        for i in range(5):
+            dr.them(SHA[i], kho, f'tep {i}'.encode(), thuoc_tinh={'loai': 'kho_tep'})
+        ghi(goc / 'KHO' / SHA[2][:2] / SHA[2][2:4] / SHA[2], b'tep 2')                  # đã có: không tải lại
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, args, {'psql': PSQL_KHOI_PHUC, 'pg_restore': [{'doc_vao': True}]})
+    so(py, rs)
+
+
+def test_thu_khoi_phuc_dat_va_khong_dat(nhi_phan, tmp_path):
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, kho = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+        for i in range(4):
+            dr.them(SHA[i], kho, f'tep {i}'.encode(), thuoc_tinh={'loai': 'kho_tep'})
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu', '--mau', '50'], {'psql': PSQL_KHOI_PHUC, 'pg_restore': [{'doc_vao': True}]})
+    assert py['ma'] == 0 and '"lech": {' in '\n'.join(py['ra']), py['stderr']
+    so(py, rs)
+    shutil.rmtree(tmp_path / 'py')
+    shutil.rmtree(tmp_path / 'rs')
+    psql = [{'khop': 'datname', 'ra': ''}, {'khop': '-d banin_khoi_phuc_thu', 'ra': ''}, {'khop': 'from pg_tables', 'ra': 'ho_so\n'},
+            {'khop': "select 'ho_so'", 'ra': 'ho_so|3\n'}, {'khop': 'version_num', 'ra': 'x\n'}]
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu', '--mau', '0'], {'psql': psql, 'pg_restore': [{'doc_vao': True}]})
+    assert py['ma'] == 1 and any('KHÔNG đạt' in x for x in py['http'])
+    so(py, rs)
+
+
+def _the_gioi_kiem(goc, port, *, tuoi_sao_luu=1, tuoi_token=1, canh_bao=None, kho_drive=False, caddy=CADDY, **env):
+    env_vh(goc, port, **env)
+    token(goc, tuoi_token)
+    luc = time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime(time.time() - tuoi_sao_luu * 3600))
+    ghi(goc / 'var' / 'lib' / 'banin-van-hanh' / 'sao_luu.json', json.dumps({'luc': luc, 'xong': True}, indent=1))
+    if canh_bao:
+        ghi(goc / 'var' / 'lib' / 'banin-van-hanh' / 'canh_bao.json', json.dumps(canh_bao, ensure_ascii=False, indent=1))
+    ghi(goc / 'etc' / 'caddy' / 'Caddyfile', caddy)
+    if kho_drive:
+        ghi(goc / 'etc' / 'banin' / 'trung_tam.env', 'TRUNG_TAM_KHO_DRIVE_TOKEN=/etc/banin/kho.json\n')
+        tep_kho(goc, 0, cu_gio=3)
+        tep_kho(goc, 1, cu_gio=3)
+        tep_kho(goc, 2)
+        ghi(goc / 'var' / 'lib' / 'banin' / 'kho_tep' / '.drive' / SHA[1][:2] / SHA[1][2:4] / SHA[1], b'')
+
+
+def test_kiem_tra_on_va_bao_da_on(nhi_phan, tmp_path):
+    t = time.time() - 600
+    cb = {'dia': {'tu': t, 'gui': t, 'cau': 'đĩa đã dùng 90.0%'}}
+    py, rs = hai_ban(nhi_phan, tmp_path, lambda goc, dr, port: _the_gioi_kiem(goc, port, canh_bao=cb), ['kiem-tra'],
+                     {'stat': [{'ra': '1000 600 4096\n'}]})
+    assert py['ma'] == 0 and py['ra'][-1] == 'ổn', py['stderr']
+    assert any('đã ổn lại' in x for x in py['http']) and any('"/hc"' in x for x in py['http'])
+    so(py, rs)
+
+
+def test_kiem_tra_co_chuyen_nhac_lai_va_token_bi_tu_choi(nhi_phan, tmp_path):
+    t = time.time() - 7 * 3600
+    cb = {'dia': {'tu': t, 'gui': t, 'cau': 'đĩa cũ'}, 'cu': {'tu': t, 'gui': t, 'cau': 'vấn đề đã hết'}}
+    lenh = {'systemctl': [{'khop': 'is-active --quiet banin-tho', 'ma': 3}, {'khop': 'is-active --quiet banin-cua', 'ma': 3},
+                          {'khop': '--failed', 'ra': 'banin-sao-luu.service loaded failed failed Ba Nin\nx.mount loaded failed failed X\n'}],
+            'pg_isready': [{'ma': 2}], 'stat': [{'ra': '1000 40 4096\n'}]}
+    py, rs = hai_ban(nhi_phan, tmp_path,
+                     lambda goc, dr, port: _the_gioi_kiem(goc, port, tuoi_sao_luu=5, tuoi_token=6, canh_bao=cb, kho_drive=True,
+                                                          caddy=CADDY_CUA, TEN_MIEN='khong-co.invalid'),
+                     ['kiem-tra'], lenh, may=lambda dr: (setattr(dr, 'token', 'invalid_grant'), setattr(dr, 'api', {'ok': False})))
+    assert py['ma'] == 0 and 'invalid_grant' in py['ra'][-1] and 'SẮP ĐẦY' in py['ra'][-1], py['stderr']
+    assert any('(vẫn còn)' in x for x in py['http']) and not any('sắp hết hạn' in x for x in py['http'])
+    so(py, rs)
+
+
+@pytest.mark.parametrize('kieu', ['nhac', 'tam', 'api_hong', 'api_tat'])
+def test_kiem_tra_nhac_token_loi_tam_api(nhi_phan, tmp_path, kieu):
+    def may(dr):
+        if kieu == 'tam':
+            dr.about = 503
+        if kieu == 'api_hong':
+            dr.api = 'hong'
+    tt = {'moc': 0, 'luc': 0, 'tam': 1, 'cau': None} if kieu == 'tam' else None
+
+    def dung(goc, dr, port):
+        _the_gioi_kiem(goc, port, tuoi_token=6)
+        if tt:
+            ghi(goc / 'var' / 'lib' / 'banin-van-hanh' / 'token_drive.json', '')
+            m = os.stat(goc / 'etc' / 'banin' / 'sao_luu_drive.json').st_mtime
+            ghi(goc / 'var' / 'lib' / 'banin-van-hanh' / 'token_drive.json', json.dumps({**tt, 'moc': m}, indent=1))
+    cfg = {'cong_api': _cong_trong} if kieu == 'api_tat' else None
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['kiem-tra'], {'stat': [{'ra': '1000 600 4096\n'}]}, cfg=cfg, may=may)
+    assert py['ma'] == 0, py['stderr']
+    if kieu == 'nhac':
+        assert any('sắp hết hạn' in x for x in py['http'])
+    if kieu == 'tam':
+        assert 'hỏng 2 lượt liền (HTTP 503)' in py['ra'][-1]
+    so(py, rs)
+
+
+@pytest.mark.parametrize('ra, ma', [('7|ocr|40|đang đọc|2026-11-24 10:00\n8|ban_do|5||2026-11-24 10:05\n', 2), ('', 0)])
+def test_dang_chay(nhi_phan, tmp_path, ra, ma):
+    lenh = {'psql': [{'ra': ra}], 'ss': [{'ra': 'ESTAB 0 0 127.0.0.1:8600 127.0.0.1:5\nESTAB 0 0 127.0.0.1:8600 127.0.0.1:6\n'}]}
+    py, rs = hai_ban(nhi_phan, tmp_path, lambda goc, dr, port: env_vh(goc, port), ['dang-chay'], lenh)
+    assert py['ma'] == ma
+    so(py, rs)
+
+
+@pytest.mark.parametrize('co_ntfy', [True, False])
+def test_bao_thu(nhi_phan, tmp_path, co_ntfy):
+    def dung(goc, dr, port):
+        env_vh(goc, port, TEN_MIEN='app.banin.thu', **({} if co_ntfy else {'NTFY_URL': ''}))
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['bao-thu'])
+    assert py['ma'] == (0 if co_ntfy else 1), py['stderr']
+    so(py, rs)
+
+
+# ---------------------------------------------------------------------------------------------------------------- phần Rust
+def test_rust_chuan_bi_chuyen_bo_cuc_cu_va_trang_thai(nhi_phan, tmp_path):
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        ghi(goc / 'opt' / 'banin' / 'rust' / 'banin-phu-phan-loai', b'phu moi')
+        ghi(goc / 'opt' / 'banin' / 'rust' / 'banin-phu-phan-loai.cu', b'phu cu')
+        ghi(goc / 'etc' / 'banin' / 'trung_tam.env', 'TRUNG_TAM_DB_URL=x\nTRUNG_TAM_PHU_RUST=0\nBANIN_LOI_RUST=so\n')
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['rust', 'chuan-bi'])
+    assert py['ma'] == 0 and 'opt/banin/rust/hien_tai' not in py['cay'], py['stderr']
+    so(py, rs)
+    for ban in ('py', 'rs'):
+        shutil.rmtree(tmp_path / ban)
+
+    def dung2(goc, dr, port):
+        env_vh(goc, port)
+        ban_rust(goc, nhi_phan[1], 'a' * 12)
+        ban_rust(goc, nhi_phan[1], 'b' * 12, tep=('banin-phu-phan-loai',))
+        lien_ket(goc, hien_tai='a' * 12, truoc='b' * 12)
+        ghi(goc / 'etc' / 'banin' / 'rust.env', 'BANIN_LENH_RUST=buoc-0\nTRUNG_TAM_PHU_RUST=0\nRUST_BACKTRACE=1\n')
+        ghi(goc / 'etc' / 'caddy' / 'Caddyfile', CADDY_CUA)
+    py, rs = hai_ban(nhi_phan, tmp_path, dung2, ['rust', 'trang-thai'], {'systemctl': [{'khop': 'banin-cua', 'ma': 3}]})
+    assert py['ma'] == 0 and any('BẬT' in x for x in py['ra']), py['stderr']
+    so(py, rs)
+
+
+@pytest.mark.parametrize('kieu', ['ca_bo', 'mot_nhi_phan', 'sai_sha', 'thieu', 'chay_thu_hong', 'dang_dung', 'xoa_ban_khac'])
+def test_rust_cai(nhi_phan, tmp_path, kieu):
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        may_python(goc, nhi_phan[1])
+        ban_rust(goc, nhi_phan[1], 'a' * 12)
+        lien_ket(goc, hien_tai='a' * 12)
+        if kieu == 'xoa_ban_khac':
+            # doi_ban xóa mọi bản khác hien_tai mới / truoc mới: bản trước cũ (b), bản lạ (d); thư mục ẩn (.giu) giữ
+            ban_rust(goc, nhi_phan[1], 'b' * 12, tep=('banin-phu-phan-loai',))
+            ban_rust(goc, nhi_phan[1], 'd' * 12, tep=('banin-phu-phan-loai',))
+            ghi(goc / 'opt' / 'banin' / 'rust' / '.giu' / 'x', 'giu\n')
+            lien_ket(goc, hien_tai='a' * 12, truoc='b' * 12)
+        gui = goc / 'gui'
+        if kieu == 'mot_nhi_phan':
+            gui.mkdir()
+            shutil.copyfile(nhi_phan[1], gui / 'banin-phu-phan-loai')
+        else:
+            ban_rust(goc, nhi_phan[1], 'a' * 12 if kieu == 'dang_dung' else 'c' * 12, d=gui,
+                     tep=('banin', 'banin-may-chu', 'banin-phu-phan-loai') if kieu == 'thieu' else
+                     ('banin', 'banin-may-chu', 'banin-phu-phan-loai', 'libbanin_loi.so'))
+            if kieu == 'sai_sha':
+                (gui / 'banin-may-chu').write_bytes(b'hong')
+    args = ['rust', 'cai', 'GUI', '--ma', 'APP']
+    sha = hashlib.sha256(nhi_phan[1].read_bytes()).hexdigest()
+    if kieu == 'mot_nhi_phan':
+        args += ['--sha256', sha]
+    lenh = {'banin': [{'khop': 'buoc-0', 'ma': 1, 'loi': 'lỗi giả buoc-0\n'}]} if kieu == 'chay_thu_hong' else {
+        'python': [{'ra': 'Python 3.12.3 120 hàm\n'}], 'banin': [{'ra': 'cách dùng: banin …\n'}]}
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, args, lenh, cfg={'cong_api': _cong_trong})
+    so(py, rs)
+    if kieu == 'xoa_ban_khac':
+        assert py['ma'] == 0, py['stderr']
+        con = {k.split('/')[3] for k in py['cay'] if k.startswith('opt/banin/rust/')}
+        assert con == {'a' * 12, 'c' * 12, '.giu'}, con
+    if kieu in ('ca_bo', 'mot_nhi_phan'):
+        assert py['ma'] == 0 and py['lien_ket'], py['stderr']
+    elif kieu not in ('dang_dung', 'xoa_ban_khac'):
+        assert py['ma'] == 1
+
+
+@pytest.mark.parametrize('args', [['rust', 'kiem'], ['rust', 'kiem', '--thu-muc', 'BAN', '--ma', 'APP'], ['rust', 'bat', 'lenh'],
+                                  ['rust', 'bat', 'lenh', 'buoc-0, tinh-trang'], ['rust', 'bat', 'loi', '1'], ['rust', 'bat', 'don'],
+                                  ['rust', 'bat', 'phu'], ['rust', 'bat', 'phu', 'x'], ['rust', 'bat', 'lenh', 'buoc-0;ls'],
+                                  ['rust', 'tat', 'phu'], ['rust', 'tat', 'lenh'], ['rust', 'tat', 'lenh', '--bat-chap-viec'],
+                                  ['rust', 'bat', 'loi', 'co'], ['rust', 'lui'], ['rust', 'lui', '--bat-chap-viec'],
+                                  ['rust', 'bat', 'cua'], ['rust', 'tat', 'cua'], ['rust', 'bat', 'cua', 'x']])
+def test_rust_bat_tat_kiem_lui(nhi_phan, tmp_path, args):
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        may_python(goc, nhi_phan[1])
+        ban_rust(goc, nhi_phan[1], 'a' * 12)
+        ban_rust(goc, nhi_phan[1], 'b' * 12, tep=('banin-phu-phan-loai',))
+        lien_ket(goc, hien_tai='a' * 12, truoc='b' * 12, **{'banin-phu-phan-loai': 'hien_tai/banin-phu-phan-loai'})
+        ghi(goc / 'etc' / 'banin' / 'rust.env', 'BANIN_LOI_RUST=so\nRUST_BACKTRACE=1\n')
+        ghi(goc / 'etc' / 'caddy' / 'Caddyfile', CADDY_CUA if args[1] == 'tat' else CADDY)
+    lenh = {'python': [{'ra': 'Python 3.12.3 120 hàm\n'}], 'banin': [{'ra': 'cách dùng\n'}],
+            'psql': [{'ra': '1\n' if args[-1] != '--bat-chap-viec' else ''}], 'systemctl': [{'khop': 'is-active', 'ma': 0}]}
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, args, lenh, cfg={'cong_api': _cong_trong})
+    so(py, rs)
+
+
+@pytest.mark.parametrize('hong', [False, True])
+def test_rust_kiem_bang_root_qua_runuser_env(nhi_phan, tmp_path, hong):
+    """Là root: chạy thử bằng người dùng banin — `runuser -u banin -- env BANIN_GOC=… <lệnh>` (runuser không giữ hết biến)."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        may_python(goc, nhi_phan[1])
+        ban_rust(goc, nhi_phan[1], 'a' * 12, tep=('banin', 'banin-phu-phan-loai', 'libbanin_loi.so'))
+        lien_ket(goc, hien_tai='a' * 12)
+    lenh = {'banin': [{'khop': 'buoc-0', 'ma': 3 if hong else 0, 'ra': 'dòng 1\ndòng cuối\n', 'loi': 'lỗi giả\n' if hong else ''}],
+            'python': [{'ra': 'Python 3.12.3 120 hàm\n'}]}
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['rust', 'kiem', '--ma', 'APP'], lenh, cfg={'root': True, 'cong_api': _cong_trong})
+    assert py['ma'] == int(hong) and any('"env", "BANIN_GOC=' in x for x in py['goi']), py['stderr']
+    so(py, rs)
+
+
+def _goi_lenh(kq, *ten):
+    """Các dòng lệnh (nối bằng dấu cách) đã gọi tới lệnh giả có tên trong `ten`, theo thứ tự."""
+    ra = []
+    for g in kq['goi']:
+        try:
+            x = json.loads(g)
+        except ValueError:          # _chuan đổi \ thành / có thể làm hỏng dòng JSON có nháy kép thoát — không phải lệnh cần xem
+            continue
+        if x['lenh'] in ten:
+            ra.append(' '.join(x['doi']))
+    return ra
+
+
+@pytest.mark.parametrize('kieu', ['cua_chet', 'caddy_hong', 'caddy_sua_tay', 'reload_hong'])
+def test_rust_bat_cua_hong_tat_lai(nhi_phan, tmp_path, kieu):
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        ban_rust(goc, nhi_phan[1], 'a' * 12)
+        lien_ket(goc, hien_tai='a' * 12)
+        ghi(goc / 'etc' / 'caddy' / 'Caddyfile', CADDY + ('b {\n\treverse_proxy 127.0.0.1:8600\n}\n' if kieu == 'caddy_sua_tay' else ''))
+    lenh = ({'caddy': [{'ma': 1, 'loi': 'Error: adapting config\n'}]} if kieu == 'caddy_hong' else
+            {'systemctl': [{'khop': 'reload caddy', 'ma': 1}]} if kieu == 'reload_hong' else {})
+    cfg = {'cong_cua': _cong_trong()} if kieu == 'cua_chet' else None
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['rust', 'bat', 'cua'], lenh, cfg=cfg)
+    assert py['ma'] == 1
+    if kieu == 'reload_hong':
+        # nạp lại hỏng: Caddyfile trả bản cũ (nạp lại lần nữa), rồi banin-cua tắt lại
+        assert py['cay']['etc/caddy/Caddyfile'] == CADDY, py['stderr']
+        goi = _goi_lenh(py, 'systemctl')
+        assert goi[-3:] == ['reload caddy', 'reload caddy', 'disable -q --now banin-cua'], goi
+    so(py, rs)
+
+
+@pytest.mark.parametrize('kieu', ['on', 'reload_hong', 'khong_co_caddyfile', 'khong_utf8'])
+def test_rust_tat_cua_tra_caddy_truoc_roi_moi_dung(nhi_phan, tmp_path, kieu):
+    """tat cua: Caddy về Python TRƯỚC rồi mới dừng banin-cua; nạp lại Caddy hỏng → trả Caddyfile cũ, banin-cua KHÔNG dừng (Caddy còn
+    trỏ cửa); không có Caddyfile → chỉ dừng banin-cua; Caddyfile không đọc được bằng UTF-8 → dừng, không đụng gì (Python:
+    UnicodeDecodeError — bản Rust trước kiểm chéo 24/11/2026 coi như trống rồi dừng banin-cua)."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        if kieu == 'khong_utf8':
+            ghi(goc / 'etc' / 'caddy' / 'Caddyfile', CADDY_CUA.encode('utf-8') + b'\t# \xff\n')
+        elif kieu != 'khong_co_caddyfile':
+            ghi(goc / 'etc' / 'caddy' / 'Caddyfile', CADDY_CUA)
+    lenh = {'systemctl': [{'khop': 'reload caddy', 'ma': 1}]} if kieu == 'reload_hong' else {}
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['rust', 'tat', 'cua'], lenh)
+    goi = _goi_lenh(py, 'systemctl', 'caddy')
+    if kieu == 'reload_hong':
+        assert py['ma'] == 1 and py['cay']['etc/caddy/Caddyfile'] == CADDY_CUA and not any('disable' in x for x in goi), goi
+    elif kieu == 'khong_utf8':
+        assert py['ma'] == 1 and not goi and 'UnicodeDecodeError' in py['loi'], (goi, py['stderr'])
+        assert rs['loi'].startswith('UnicodeDecodeError'), rs['stderr']
+    else:
+        assert py['ma'] == 0 and goi[-1] == 'disable -q --now banin-cua', goi
+    so(py, rs, bo=('loi',) if kieu == 'khong_utf8' else ())
+
+
+def test_thu_khoi_phuc_csdl_tam_con_sot_va_khoi_phuc_hong(nhi_phan, tmp_path):
+    """CSDL tạm còn sót từ lần trước: xóa trước; khôi phục hỏng giữa chừng (ở đây: CSDL tạm vẫn báo đã có) → khối finally vẫn xóa CSDL
+    tạm rồi mới báo lỗi; không ghi thu_khoi_phuc.json."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, kho = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu'], {'psql': [{'khop': 'datname', 'ra': '1\n'}]})
+    goi = _goi_lenh(py, 'runuser')
+    assert py['ma'] == 1 and 'đã có' in py['loi'] and sum('dropdb banin_khoi_phuc_thu' in x for x in goi) == 2, (goi, py['stderr'])
+    assert 'var/lib/banin-van-hanh/thu_khoi_phuc.json' not in py['cay']
+    so(py, rs)
+
+
+def test_sao_luu_bo_ban_cu_vao_thung_rac_ban_trung_ten(nhi_phan, tmp_path):
+    """Đủ nhiều bản để thật sự bỏ (> GIU_GIO = 48 bản mỗi loại): PATCH trashed đúng các bản như bản Python; hai bản trùng tên (chạy
+    hai lần trong một phút) — bản đứng trước theo thứ tự Drive là bản cuối ngày được giữ, bản sau vào thùng rác."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, kho = drive_he_thong(dr)
+        for d in range(1, 5):
+            for h in range(20):
+                dr.them(f'banin-2026-10-{d:02d}_{h:02d}05.dump', csdl, f'dump {d} {h}'.encode(), thuoc_tinh={'loai': 'csdl'})
+            if d == 1:
+                dr.them('banin-2026-10-01_1905.dump', csdl, b'dump trung ten', thuoc_tinh={'loai': 'csdl'})
+        for d in range(1, 4):
+            dr.them(f'he_thong-2026-10-{d:02d}_0205.tar.gz', csdl, f'goi {d}'.encode(), thuoc_tinh={'loai': 'he_thong'})
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['sao-luu', '--giu', '5'], {'pg_dump': [{'ra_byte': 2000}]})
+    assert py['ma'] == 0, py['stderr']
+    bo = json.loads(py['cay']['var/lib/banin-van-hanh/sao_luu.json'].replace('<G>', '0'))['bo_vao_thung_rac']  # _chuan: "giay": <G>
+    assert len(bo) > 20 and bo.count('banin-2026-10-01_1905.dump') == 1, bo
+    rac = [json.loads(x) for x in py['drive']]
+    assert ['banin-2026-10-01_1905.dump', ['id:csdl'], True, hashlib.sha256(b'dump trung ten').hexdigest()[:12]] in rac
+    so(py, rs)
+
+
+@pytest.mark.parametrize('args', [['khoi-phuc'], ['sao-luu', '--gi', '3'], ['rust', 'bat', 'khong-co'], ['-h'], ['rust']])
+def test_dong_lenh_la_thi_nhuong_python(nhi_phan, tmp_path, args):
+    """Dạng argparse tự xử (lỗi, trợ giúp, viết tắt): bản Rust thoát 75, vỏ chạy bản Python."""
+    r = subprocess.run([str(nhi_phan[0]), *args], capture_output=True, timeout=30)
+    assert r.returncode == 75 and not r.stdout
+
+
+def _bash():
+    """Bash thật (Windows: bash của Git, không lấy bash.exe của WSL trong System32); không có thì bỏ qua — như test_van_hanh._bash."""
+    ung_vien = [Path(p) for p in [shutil.which('bash')] if p]
+    if sys.platform == 'win32':
+        ung_vien = [b for b in ung_vien if 'system32' not in str(b).lower()]
+        git = shutil.which('git')
+        if git:
+            ung_vien += [g / d / 'bash.exe' for g in Path(git).resolve().parents for d in ('bin', 'usr/bin')]
+    for b in ung_vien:
+        if b.is_file():
+            return str(b)
+    pytest.skip('không có bash')
+
+
+@pytest.mark.parametrize('co_rust, ma_rust, mong, ma', [(False, 0, 'py:kiem-tra', 0), (True, 0, 'rs:kiem-tra', 0), (True, 2, 'rs:kiem-tra', 2),
+                                                        (True, 75, 'rs:kiem-tra|py:kiem-tra', 0)])
+def test_vo_banin_van_hanh_rust_truoc_75_thi_python(tmp_path, co_rust, ma_rust, mong, ma):
+    """Vỏ /usr/local/bin/banin-van-hanh do cai_van_hanh.sh ghi: có bản Rust thì chạy nó, giữ mã thoát; 75 → bản Python cùng tham số;
+    không có bản Rust (mặc định) → bản Python."""
+    bash = _bash()
+    sh = (GOC_REPO / 'trung_tam' / 'trien_khai' / 'cai_van_hanh.sh').read_text(encoding='utf-8')
+    vo = sh.split("cat > /usr/local/bin/banin-van-hanh <<'EOF'\n")[1].split('\nEOF\n')[0]
+    ghi_ra = tmp_path / 'ra.txt'
+    rs, py = tmp_path / 'rs.sh', tmp_path / 'py.sh'
+    rs.write_text(f'#!/bin/sh\nprintf "rs:%s|" "$*" >> "{ghi_ra.as_posix()}"\nexit {ma_rust}\n', encoding='utf-8', newline='\n')
+    py.write_text(f'#!/bin/sh\nshift; shift; printf "py:%s|" "$*" >> "{ghi_ra.as_posix()}"\n', encoding='utf-8', newline='\n')
+    if co_rust:
+        os.chmod(rs, 0o755)
+    vo = vo.replace('/opt/banin/van_hanh/banin-van-hanh-rust', rs.as_posix() if co_rust else (tmp_path / 'khong-co').as_posix())
+    vo = vo.replace('exec env PYTHONUTF8=1 PYTHONUNBUFFERED=1 TZ=Asia/Ho_Chi_Minh /opt/banin/venv/bin/python', f'exec sh {py.as_posix()} x')
+    tep = tmp_path / 'vo.sh'
+    tep.write_text(vo, encoding='utf-8', newline='\n')
+    r = subprocess.run([bash, str(tep), 'kiem-tra'], capture_output=True, text=True)
+    assert r.returncode == ma, r.stderr
+    assert ghi_ra.read_text(encoding='utf-8').rstrip('|') == mong
+
+
+def test_cai_van_hanh_tuy_chon_rust_python_khong_doi_mac_dinh(tmp_path):
+    """Đoạn đọc tham số của cai_van_hanh.sh: tên miền vị trí như cũ, --rust <tệp>, --python; không đưa gì thì không đổi bản."""
+    bash = _bash()
+    sh = (GOC_REPO / 'trung_tam' / 'trien_khai' / 'cai_van_hanh.sh').read_text(encoding='utf-8').splitlines()
+    i = sh.index("TEN_MIEN_DUA=''")
+    j = sh.index('TEN_MIEN="$TEN_MIEN_DUA"')
+    doc = '\n'.join(sh[i:j + 1]) + '\necho "$TEN_MIEN_DUA|$RUST_DUA|$VE_PYTHON"'
+    for doi, mong in ((['a.vn'], 'a.vn||0'), ([], '||0'), (['--rust', '/tmp/b'], '|/tmp/b|0'), (['a.vn', '--python'], 'a.vn||1')):
+        r = subprocess.run([bash, '-c', 'set -euo pipefail\n' + doc, 'x', *doi], capture_output=True, text=True)
+        assert (r.returncode, r.stdout.strip()) == (0, mong), r.stderr
+    dong = '\n'.join(sh)
+    assert dong.index('if [ -n "$RUST_DUA" ]; then') < dong.index("cat > /usr/local/bin/banin-van-hanh <<'EOF'")
+    assert 'banin-van-hanh-rust.moi khong-co-lenh' in dong and '[ "$ma" -ne 75 ]' in dong                # thử nhị phân trước khi thay

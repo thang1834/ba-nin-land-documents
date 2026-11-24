@@ -1,0 +1,27 @@
+[package]
+name = "van_hanh"
+description = "`banin-van-hanh` (bản Rust của trung_tam/trien_khai/van_hanh.py): sao lưu ra Drive, khôi phục, tự kiểm, phần Rust của máy chủ"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "banin-van-hanh"
+path = "src/main.rs"
+
+# Không crate TLS (rustls cần ring / aws-lc dựng mã C): HTTPS (Drive, ntfy, Healthchecks, kiểm tên miền) qua `curl` của máy chủ,
+# hạn chứng thư qua `openssl` — như các lệnh hệ thống khác (pg_dump, systemctl, caddy) bản Python vẫn gọi.
+[dependencies]
+flate2.workspace = true
+form_urlencoded.workspace = true
+getrandom.workspace = true
+regex.workspace = true
+sha2.workspace = true
+
+# lệnh giả của test so hai bản (examples/lenh_gia.rs)
+[dev-dependencies]
+serde_json.workspace = true
