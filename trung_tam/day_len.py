@@ -86,7 +86,10 @@ Năm thứ khác cũng làm được trên bản web, lượt đẩy không âm 
   không đụng vẫn lên như cũ. --ghi-de-bo-ban-do để thay bằng danh sách bộ của máy này. Không kéo bộ từ máy chủ về máy này.
 
 Đăng nhập: dùng phiên của app Bá Nin trên máy này (đăng nhập bằng Gmail quản trị trong app trước — phiên nằm ở Windows Credential
-Manager, mục "phien <địa chỉ máy chủ>.BaNin"); hoặc đặt biến môi trường TRUNG_TAM_PHIEN = chuỗi phiên."""
+Manager, mục "phien <địa chỉ máy chủ>.BaNin"); hoặc đặt biến môi trường TRUNG_TAM_PHIEN = chuỗi phiên.
+
+Bản Rust (24/11/2026, mặc định tắt): BANIN_LENH_RUST=day-len + BANIN_LENH_RUST_TEP=<nhị phân banin> thì main() chạy `banin day-len` với cùng
+tham số (scripts/lenh_rust.py; rust/README.md mục Đẩy dữ liệu lên máy chủ); bản Rust nhường (mã 75) thì bản này chạy cả lượt."""
 
 import argparse
 import base64
@@ -879,7 +882,25 @@ def cac_phien_co_bang(goc, ma):
     return sorted(d.name for d in dot.iterdir() if d.is_dir() and cfg.cac_bang_ra_soat(d)) if dot.is_dir() else []
 
 
+def chay_rust(argv):
+    """BANIN_LENH_RUST có day-len và có nhị phân (scripts/lenh_rust.py): chạy `banin day-len <argv>` → mã thoát; None khi tắt hay lệnh
+    Rust nhường (lenh_rust.MA_NHUONG — chưa in / gửi gì, hoặc dừng giữa lượt khi kéo quy chủ về: đẩy lại không tạo trùng) → bản Python
+    chạy cả lượt."""
+    import subprocess
+    RS.loi()                                          # scripts/ vào sys.path
+    import lenh_rust
+    tep = lenh_rust.nhi_phan('day-len')
+    if not tep:
+        return None
+    ma = subprocess.run([tep, 'day-len', *argv]).returncode
+    return None if ma == lenh_rust.MA_NHUONG else ma
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    ma = chay_rust(argv)
+    if ma is not None:
+        return ma
     p = argparse.ArgumentParser(prog='python -m trung_tam.day_len', description='Đẩy dữ liệu của một địa bàn từ máy này lên máy chủ trung tâm')
     p.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
     p.add_argument('--may-chu', required=True, help='địa chỉ máy chủ trung tâm, vd https://may-chu.example hoặc http://127.0.0.1:8600')
