@@ -3,10 +3,12 @@ gói mã, tệp / ảnh của đơn, PDF hồ sơ của sổ theo dõi, tệp kh
 test_cua_rust.py (_du_lieu), thêm tệp trong kho, bản dựng giả, bản app, gói mã. Bỏ qua khi chưa dựng nhị phân."""
 
 import dataclasses
+import http.client
 import json
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -130,6 +132,8 @@ KHONG_DANG_NHAP = ['/', '/?ghep=abc', '/lam-viec', '/lam-viec/', '/lam-viec/inde
                    '/lam-viec/..%2Fbi_mat.txt', '/lam-viec/a/..%2F..%2Fbi_mat.txt', '/lam-viec//x', '/lam-viec/x.', '/lam-viec/%41',
                    '/api/v1/ban-app/windows-x86_64', '/api/v1/ban-app/windows-x86_64?ban=0.1.9', '/api/v1/ban-app/windows-x86_64?ban=0.2.0',
                    '/api/v1/ban-app/windows-x86_64?ban=v0.10', '/api/v1/ban-app/windows-x86_64?ban=x', '/api/v1/ban-app/windows-x86_64?ban=1&ban=2',
+                   '/api/v1/ban-app/windows-x86_64?ban=+0.2.0', '/api/v1/ban-app/windows-x86_64?ban=%200.2.0%20', '/api/v1/ban-app/windows-x86_64?ban',
+                   '/api/v1/ban-app/windows-x86_64?ban=0002.0.0', '/api/v1/ban-app/windows-x86_64?ban=0.2.0%00', '/lam-viec/assets/a-1.js?v=1',
                    '/api/v1/ban-app/android-apk?ban=1.9', '/api/v1/ban-app/android-apk?ban=1.10', '/api/v1/ban-app/mac-x', '/api/v1/ban-app/linux-x',
                    '/api/v1/ban-app/khong-co', '/api/v1/ban-app/SAI', '/api/v1/ban-app/windows-x86_64/tep/BaNin_0.2.0_x64-setup.exe',
                    '/api/v1/ban-app/windows-x86_64/tep/khac.exe', '/api/v1/ban-app/android-apk/tep/BaNinQuet-1.10.apk', '/api/v1/ban-app/mac-x/tep/a.dmg',
@@ -189,6 +193,84 @@ def test_range_va_head_de_python(may):
     assert kq == [] and b.headers['x-banin-cua'] == 'rust' and b.status_code == 200
 
 
+def _tho(kh, duong):
+    """GET đường dẫn nguyên văn (httpx chuẩn hóa `..` / `.` trước khi gửi; http.client thì không) → (mã, header, thân)."""
+    noi = http.client.HTTPConnection(kh.base_url.host, kh.base_url.port, timeout=60)
+    try:
+        noi.request('GET', duong, headers=so_cua.CUNG_HOST)
+        r = noi.getresponse()
+        return r.status, {k.lower(): v for k, v in r.getheaders() if k.lower() not in so_cua.BO_HEADER}, r.read()
+    finally:
+        noi.close()
+
+
+def test_duong_dan_tho_khong_ra_ngoai_ban_dung(may):
+    """`..`, `.`, `\\`, ổ đĩa, `::$DATA`, `/` cuối gửi nguyên văn: không ra ngoài thư mục bản dựng / bản app / gói mã, trả lời như Python."""
+    lech = []
+    for d in ('/lam-viec/../bi_mat.txt', '/lam-viec/assets/../../bi_mat.txt', '/lam-viec/./index.html', '/lam-viec/assets/./a-1.js', '/lam-viec/..',
+              '/lam-viec/assets\\..\\..\\bi_mat.txt', '/lam-viec/assets/a-1.js/', '/lam-viec/index.html/', '/lam-viec/C:/Windows/win.ini',
+              '/lam-viec/assets/a-1.js::$DATA', '/lam-viec/assets/..%2F..%2Fbi_mat.txt', '/lam-viec/assets', '/lam-viec/~x',
+              '/api/v1/ban-app/windows-x86_64/tep/..', '/api/v1/ban-app/windows-x86_64/tep/ban.json', '/api/v1/ban-app/windows-x86_64/../android-apk/bo-cai',
+              '/api/v1/ban-app/windows-x86_64/tep/.', f'/api/v1/tho/tep/{SHA[1]}/..', '/api/v1/goi-ma/BaNin/tep/goi.json'):
+        a, b = _tho(may.py, d), _tho(may.rs, d)
+        assert b'BI MAT' not in b[2], d
+        lech += [(d, a[0], b[0])] if a != b else []
+    assert not lech, lech
+
+
+def test_dau_dieu_kien_khong_doi_tra_loi(may):
+    """FileResponse của Starlette không làm 304 (If-None-Match / If-Modified-Since), không nén (không có GZipMiddleware): cửa cũng vậy."""
+    r = may.py.get('/lam-viec/assets/a-1.js')
+    lech = []
+    for dau in ({'If-None-Match': r.headers['etag']}, {'If-None-Match': '*'}, {'If-Modified-Since': r.headers['last-modified']},
+                {'If-Range': r.headers['etag']}, {'Accept-Encoding': 'gzip'}, {'Accept-Encoding': 'br'}):
+        for d in ('/lam-viec/assets/a-1.js', '/lam-viec/', '/api/v1/ban-app/windows-x86_64/tep/BaNin_0.2.0_x64-setup.exe'):
+            b, kq = _so(may, d, dau)
+            assert b.headers.get('x-banin-cua') == 'rust' and b.status_code == 200, (dau, d)
+            lech += [(dau, d, kq)] if kq else []
+    assert not lech, lech
+
+
+def test_nhieu_nguoi_tai_cung_luc(may):
+    """Nhiều kết nối song song cùng tải một tệp lớn và tệp của đơn: mỗi người nhận đủ, đúng byte."""
+    p = Path(may.cau_hinh.kho_tep) / SHA[8][:2] / SHA[8][2:4] / SHA[8]
+    nd = os.urandom(4 << 20)
+    _ghi(p, nd)
+    h = {**_h(may.nguoi['admin']), **so_cua.CUNG_HOST}
+    don = _id(may, M.DonDkdd)
+
+    def tai(i):
+        if i % 2:
+            return _so(may, f'/api/v1/don/{don[i % len(don)]}/tep/don', h)[1]
+        r = httpx.get(f'{may.rs.base_url}/api/v1/tho/tep/{SHA[8]}', headers=h, timeout=60)
+        return [] if (r.status_code, r.headers.get('x-banin-cua'), r.content == nd) == (200, 'rust', True) else [r.status_code]
+    try:
+        with ThreadPoolExecutor(12) as ex:
+            kq = [k for k in ex.map(tai, range(36)) if k]
+        assert not kq, kq
+    finally:
+        p.unlink()
+
+
+def test_lien_ket_ra_ngoai_ban_dung(may):
+    """Liên kết tượng trưng trong bản dựng trỏ ra ngoài: như Python (resolve rồi kiểm nằm trong thư mục) — không lộ tệp ngoài."""
+    dist = Path(may.cau_hinh.web_dist)
+    tep, thu_muc = dist / 'assets' / 'ln.js', dist / 'ln_dir'
+    try:
+        os.symlink(may.tm / 'bi_mat.txt', tep)
+        os.symlink(may.tm, thu_muc, target_is_directory=True)
+    except OSError:
+        tep.unlink(missing_ok=True)
+        pytest.skip('máy này không tạo được liên kết tượng trưng (Windows cần Developer Mode)')
+    try:
+        for d in ('/lam-viec/assets/ln.js', '/lam-viec/ln_dir/bi_mat.txt', '/lam-viec/ln_dir/dist/index.html', '/lam-viec/ln_dir/cu/assets/cu-9.js'):
+            b, kq = _so(may, d, {})
+            assert b'BI MAT' not in b.content and kq == [], (d, kq)
+    finally:
+        tep.unlink(missing_ok=True)
+        thu_muc.unlink(missing_ok=True)
+
+
 def test_ten_mien_web_goc(may):
     """TRUNG_TAM_WEB_GOC: mở / hay /lam-viec bằng tên khác → 307 sang tên gốc cùng đường dẫn + truy vấn."""
     py, rs = may.bat(dataclasses.replace(may.cau_hinh, web_goc='https://so-cua.test'))
@@ -196,7 +278,8 @@ def test_ten_mien_web_goc(may):
     for dau in ({}, {'X-Forwarded-Proto': 'https'}, {'X-Forwarded-Proto': 'https', 'Host': 'app.test'}, {'Host': 'App.Test:0443'},
                 {'Host': 'a_b.test'}, {'X-Forwarded-Proto': 'https', 'Host': 'so-cua.test:443'}):
         for d in ('/', '/?ghep=x', '/lam-viec', '/lam-viec/', '/lam-viec/ra_soat_ocr?a=1&b=%C3%A1', '/lam-viec/assets/a-1.js', '/lam-viec/x%20y',
-                  '/api/v1/ban-app/windows-x86_64', '/api/v1/ban-app/windows-x86_64/bo-cai'):
+                  '/api/v1/ban-app/windows-x86_64', '/api/v1/ban-app/windows-x86_64/bo-cai', '/lam-viec/a;b', "/lam-viec/a'b(c)*!$",
+                  '/lam-viec/[x]@y:z,w', '/lam-viec//x', '/lam-viec/~u', '/lam-viec/x?a=b+c&c=/:@', '/lam-viec?', '/?'):
             kq = _so(may, d, dau, py, rs)[1]
             lech += [(dau, d, kq)] if kq else []
     assert not lech, lech[:10]
@@ -232,22 +315,40 @@ def test_kho_cham_lai_gio_sua_nhu_python(may):
     assert kq == [] and b.headers['x-banin-cua'] == 'rust'
 
 
+def _con_mo(pid, p):
+    """Tiến trình `pid` còn giữ tệp `p` không. Windows: thử mở độc quyền (share mode 0) — xóa được tệp không đủ để biết, vì Rust mở tệp
+    với FILE_SHARE_DELETE (kiểm chéo 24/11: bản cố ý giữ tệp vẫn qua bước xóa); Linux: /proc/<pid>/fd."""
+    if os.name == 'nt':
+        import ctypes
+        k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        k32.CreateFileW.restype = ctypes.c_void_p
+        h = k32.CreateFileW(str(p), 0x80000000, 0, None, 3, 0x80, None)
+        if h in (None, ctypes.c_void_p(-1).value):
+            return ctypes.get_last_error() == 32                     # ERROR_SHARING_VIOLATION
+        k32.CloseHandle(ctypes.c_void_p(h))
+        return False
+    fd = Path(f'/proc/{pid}/fd')
+    return any(os.path.realpath(x) == os.path.realpath(p) for x in fd.iterdir()) if fd.is_dir() else False
+
+
 def test_nguoi_tai_ngat_thi_dong_tep(may):
-    """Tệp lớn phát dạng luồng; người tải ngắt giữa chừng thì cửa đóng tệp ngay (Windows: xóa được tệp)."""
+    """Tệp lớn phát dạng luồng; người tải ngắt giữa chừng thì cửa đóng tệp ngay."""
     p = Path(may.cau_hinh.kho_tep) / SHA[7][:2] / SHA[7][2:4] / SHA[7]
     _ghi(p, os.urandom(1024 * 1024) * 64)
-    with httpx.Client(base_url=str(may.rs.base_url), timeout=60) as kh:
-        with kh.stream('GET', f'/api/v1/tho/tep/{SHA[7]}', headers=_h(may.nguoi['admin'])) as r:
-            assert r.status_code == 200 and r.headers['x-banin-cua'] == 'rust' and r.headers['content-length'] == str(64 << 20)
-            next(r.iter_bytes(65536))
-    het = time.monotonic() + 5
-    while True:
-        try:
-            p.unlink()
-            break
-        except PermissionError:
+    pid = may.ds_cua[0].tt.pid
+    try:
+        with httpx.Client(base_url=str(may.rs.base_url), timeout=60) as kh:
+            with kh.stream('GET', f'/api/v1/tho/tep/{SHA[7]}', headers=_h(may.nguoi['admin'])) as r:
+                assert r.status_code == 200 and r.headers['x-banin-cua'] == 'rust' and r.headers['content-length'] == str(64 << 20)
+                khuc = r.iter_bytes(65536)                       # giữ bộ lặp: bỏ nó là httpx đóng kết nối ngay
+                next(khuc)
+                assert _con_mo(pid, p)                           # đang phát: cửa giữ tệp (cách kiểm có tác dụng)
+        het = time.monotonic() + 5
+        while _con_mo(pid, p):
             assert time.monotonic() < het, 'cửa vẫn giữ tệp sau khi người tải ngắt'
             time.sleep(0.1)
+    finally:
+        p.unlink()
 
 
 def test_hang_so_chep_tay_khop_ban_python():
