@@ -885,14 +885,19 @@ def cac_phien_co_bang(goc, ma):
 def chay_rust(argv):
     """BANIN_LENH_RUST có day-len và có nhị phân (scripts/lenh_rust.py): chạy `banin day-len <argv>` → mã thoát; None khi tắt hay lệnh
     Rust nhường (lenh_rust.MA_NHUONG — chưa in / gửi gì, hoặc dừng giữa lượt khi kéo quy chủ về: đẩy lại không tạo trùng) → bản Python
-    chạy cả lượt."""
+    chạy cả lượt; nhị phân không chạy được (OSError, như thong_bao_kq._xuat_rust) → một dòng cảnh báo, bản Python chạy."""
+    import logging
     import subprocess
     RS.loi()                                          # scripts/ vào sys.path
     import lenh_rust
     tep = lenh_rust.nhi_phan('day-len')
     if not tep:
         return None
-    ma = subprocess.run([tep, 'day-len', *argv]).returncode
+    try:
+        ma = subprocess.run([tep, 'day-len', *argv]).returncode
+    except OSError as e:
+        logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', tep, type(e).__name__)
+        return None
     return None if ma == lenh_rust.MA_NHUONG else ma
 
 

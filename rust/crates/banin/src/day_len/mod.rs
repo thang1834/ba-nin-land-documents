@@ -55,9 +55,18 @@ fn thieu_khoa(k: &str) -> Dung {
     Dung::Vo(format!("KeyError: {}", cau_hinh::json::repr_chu(k)))
 }
 
-/// `kq[k]`
+/// `kq[k]`: dict thiếu khóa → KeyError; phản hồi không phải dict → TypeError như Python.
 fn lay<'a>(v: &'a J, k: &str) -> Kq<&'a J> {
-    v.lay(k).ok_or_else(|| thieu_khoa(k))
+    let kieu = match v {
+        J::Tu(_) => return v.lay(k).ok_or_else(|| thieu_khoa(k)),
+        J::Ds(_) => return Err(Dung::Vo("TypeError: list indices must be integers or slices, not str".to_string())),
+        J::Chu(_) => return Err(Dung::Vo("TypeError: string indices must be integers, not 'str'".to_string())),
+        J::Rong => "NoneType",
+        J::Dung(_) => "bool",
+        J::Nguyen(_) | J::Lon(_) => "int",
+        J::Thuc(_) => "float",
+    };
+    Err(Dung::Vo(format!("TypeError: '{kieu}' object is not subscriptable")))
 }
 
 /// `kq[k]` cộng dồn được (số nguyên)
@@ -337,15 +346,11 @@ struct DocTruoc {
     phien: Vec<PhienDoc>,
     bao_cao_gom: Vec<(PathBuf, Tu)>,
     moc: Vec<(String, J)>,
+    /// file đệm danh sách đã làm chưa ghi: bản Python đọc (ghi đệm) danh sách đã làm sau khi đẩy được địa bàn
+    dem: Option<cau_hinh::da_lam::DemCho>,
 }
 
-fn doc_truoc(
-    c: &CauHinh,
-    goc: &Path,
-    ts: &ThamSo,
-    dd: &CuaDiaBan,
-    cac_phien: &[String],
-) -> Kq<(DocTruoc, Option<cau_hinh::da_lam::DemCho>)> {
+fn doc_truoc(c: &CauHinh, goc: &Path, ts: &ThamSo, dd: &CuaDiaBan, cac_phien: &[String]) -> Kq<DocTruoc> {
     let dia_ban = doc::dia_ban(c, goc, &ts.ma, dd)?;
     let (da_lam, da_lam_in, dem) = doc::da_lam(c, dd)?;
     let mut phien = Vec::new();
@@ -364,21 +369,19 @@ fn doc_truoc(
         };
         phien.push(PhienDoc { ma: ma.clone(), co });
     }
-    Ok((
-        DocTruoc {
-            dia_ban,
-            da_lam,
-            da_lam_in,
-            ban_giao: doc::ban_giao(dd)?,
-            theo_doi: doc::theo_doi(dd)?,
-            so_don: doc::so_don(dd)?,
-            ban_do: if ts.bo_qua_ban_do { None } else { Some(ban_do::doc_may(dd)?) },
-            phien,
-            bao_cao_gom: doc::bao_cao(&dd.bao_cao_ocr, &dd.bao_cao_ocr.join("log"), "")?,
-            moc: doc::moc(dd)?,
-        },
+    Ok(DocTruoc {
+        dia_ban,
+        da_lam,
+        da_lam_in,
+        ban_giao: doc::ban_giao(dd)?,
+        theo_doi: doc::theo_doi(dd)?,
+        so_don: doc::so_don(dd)?,
+        ban_do: if ts.bo_qua_ban_do { None } else { Some(ban_do::doc_may(dd)?) },
+        phien,
+        bao_cao_gom: doc::bao_cao(&dd.bao_cao_ocr, &dd.bao_cao_ocr.join("log"), "")?,
+        moc: doc::moc(dd)?,
         dem,
-    ))
+    })
 }
 
 // ---------------------------------------------------------------- các bước đẩy
@@ -391,6 +394,9 @@ fn day(l: &mut Luot<'_>, ts: &ThamSo, dd: &CuaDiaBan, mut dt: DocTruoc) -> Kq<()
         return Ok(());
     };
     let db_id = s(lay(&kq, "id")?);
+    if let Some(d) = dt.dem.take() {
+        d.ghi();
+    }
     if let Some(giu) = kq.lay("giu_may_chu").filter(|g| g.co()) {
         let khac: Vec<String> = lay(giu, "khac")?.ds().unwrap_or_default().iter().map(s).collect();
         let cau = format!(
@@ -716,7 +722,7 @@ fn loi_ghi(e: so_sach::Loi, bat_runtime: bool) -> Kq<(bool, String)> {
 }
 
 /// `keo_quy_chu(gui, goc, ma, db_id, thu, hong)` → có dòng mới kéo về (file nhật ký / phân loại có thể đã đổi)
-fn keo_quy_chu(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str) -> Kq<bool> {
+fn keo_quy_chu(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str, hoan: &mut HoanTac) -> Kq<bool> {
     let muc = "quy chủ trên máy chủ";
     let ds = l.thu(muc, "GET", &format!("/api/v1/nhap/dia-ban/{db_id}/ban-do/quy-chu-sua"), Than::Rong);
     let Some(ds) = ds.filter(J::co) else { return Ok(false) };
@@ -728,6 +734,7 @@ fn keo_quy_chu(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str) -> Kq<bool> {
     let ghi = qc_doc(p_nk).and_then(|nk| {
         let moi = ban_do::dong_tu_may_chu(ds, &nk)?;
         if !moi.is_empty() {
+            hoan.giu(p_nk);
             let luc = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
             so_sach::quy_chu::ghi_nhat_ky(p_nk, None, &moi, &luc, &cau_hinh::ban_giao::ten_may()).map_err(Loi2::So)?;
         }
@@ -783,6 +790,7 @@ fn keo_quy_chu(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str) -> Kq<bool> {
             .phan_loai
             .join(cau_hinh::duong_dan::PHAN_LOAI_FILE);
         let ten_f = tep::ten(&f);
+        hoan.giu(&f);
         match ap_dung(&f, p_nk, tdp) {
             Ok(n) => {
                 so_o += n;
@@ -818,6 +826,29 @@ fn keo_quy_chu(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str) -> Kq<bool> {
     Ok(true)
 }
 
+/// File trên máy mà phần kéo quy chủ về sắp ghi: byte trước khi ghi (None: chưa có file). Lượt nhường bản Python giữa chừng thì trả
+/// mọi file về như cũ — bản Python chạy lại cả lượt, kéo lại đúng các dòng đó và áp vào file phân loại (nhật ký đã có dòng thì nó coi là
+/// "máy này đã có đủ", không áp nữa). Bản sao lưu đầu ngày đã tạo giữ nguyên (cùng nội dung bản Python sẽ chép).
+#[derive(Default)]
+struct HoanTac(Vec<(PathBuf, Option<Vec<u8>>)>);
+
+impl HoanTac {
+    fn giu(&mut self, p: &Path) {
+        if !self.0.iter().any(|x| x.0 == p) {
+            self.0.push((p.to_path_buf(), std::fs::read(p).ok()));
+        }
+    }
+
+    fn tra(self) {
+        for (p, b) in self.0.into_iter().rev() {
+            let _ = match b {
+                Some(b) => std::fs::write(&p, b),
+                None => std::fs::remove_file(&p),
+            };
+        }
+    }
+}
+
 /// Lỗi của phần ghi khi kéo quy chủ.
 enum Loi2 {
     Dung(Dung),
@@ -847,8 +878,17 @@ fn ap_dung(f: &Path, p_nk: &Path, tdp: &str) -> Result<usize, Loi2> {
 
 /// `day_ban_do(gui, goc, ma, db_id, thu, hong, ghi_de_bo_ban_do)` → các phiên Bước 1 máy chủ đã nhận
 fn day_ban_do(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str, mut bd: ban_do::BanDo, ghi_de_bo: bool) -> Kq<Vec<String>> {
-    if keo_quy_chu(l, dd, db_id)? {
-        bd.b1 = ban_do::buoc_1(dd)?;
+    let mut hoan = HoanTac::default();
+    let keo = keo_quy_chu(l, dd, db_id, &mut hoan).and_then(|moi| if moi { ban_do::buoc_1(dd).map(Some) } else { Ok(None) });
+    match keo {
+        Ok(Some(b1)) => bd.b1 = b1,
+        Ok(None) => {}
+        Err(e) => {
+            if matches!(e, Dung::Nhuong(_)) {
+                hoan.tra();
+            }
+            return Err(e);
+        }
     }
     if !bd.bo.is_empty() {
         let ds_bo: Vec<J> = bd
@@ -1180,14 +1220,10 @@ fn chay(ts: &ThamSo, mo: &mut MoMay<'_>) -> Kq<u8> {
             return nhuong("đường dẫn lạ");
         }
     }
-    let (dt, dem) = doc_truoc(&c, &goc, ts, &dd, &cac_phien)?;
+    let dt = doc_truoc(&c, &goc, ts, &dd, &cac_phien)?;
     let Some(mut may) = mo(may_chu, &chuoi) else {
         return nhuong("không dựng được máy khách HTTP");
     };
-    // từ đây đã chắc chắn chạy bản Rust
-    if let Some(d) = dem {
-        d.ghi();
-    }
     gui_di(ts, &dd, dt, may.as_mut()).map_err(|e| match e {
         Dung::Nhuong(l) => Dung::Nhuong(format!("{GIUA_LUOT}{l}")),
         e => e,

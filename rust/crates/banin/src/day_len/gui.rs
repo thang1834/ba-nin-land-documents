@@ -1,5 +1,6 @@
 //! Gửi yêu cầu tới máy chủ trung tâm như `day_len.tao_gui` (httpx): thân JSON gọn như `httpx` (`ensure_ascii=False`, dấu ngăn `,` `:`),
-//! đường dẫn mã hóa như `httpx.URL`, header `Authorization: Bearer <phiên>`, chờ 600 giây, không theo chuyển hướng. Phản hồi:
+//! đường dẫn mã hóa như `httpx.URL`, header `Authorization: Bearer <phiên>`, chờ 600 giây (cộng thời gian gửi thân — [`May::han`]),
+//! không theo chuyển hướng. Phản hồi:
 //! `tra_loi` — mã ≥ 400 → [`KhongDayDuoc`] mang khóa `loi` của thân (hay "máy chủ trả mã N"); thân không phải JSON → `{}`.
 
 use std::time::Duration;
@@ -112,17 +113,18 @@ pub fn co_so_la(v: &J) -> bool {
 }
 
 // ---------------------------------------------------------------- đường dẫn
-/// Một đoạn tên đi vào đường dẫn (mã phiên, tên bảng) mà bản Rust mã hóa chắc như httpx: không có `%`, `#`, `?`, `\`, ký tự điều
-/// khiển, không phải "." / "..".
+/// Một đoạn tên đi vào đường dẫn (mã phiên, tên bảng) mà bản Rust mã hóa chắc như httpx: không có `%`, `#`, `?`, `\`, `^` (httpx để
+/// nguyên, crate url của reqwest đổi thành %5E), ký tự điều khiển, không phải "." / "..".
 pub fn doan_chac(s: &str) -> bool {
-    !s.is_empty() && s != "." && s != ".." && !s.chars().any(|c| matches!(c, '%' | '#' | '?' | '\\' | '/') || c.is_control())
+    !s.is_empty() && s != "." && s != ".." && !s.chars().any(|c| matches!(c, '%' | '#' | '?' | '\\' | '/' | '^') || c.is_control())
 }
 
-/// Đường dẫn như httpx gửi: byte ngoài `A-Za-z0-9-._~!$&'()*+,;=:@/` thành `%XX`.
+/// Đường dẫn như httpx (0.28) gửi — bộ ký tự đường dẫn WHATWG: byte điều khiển / khoảng trắng / ngoài ASCII và `"#<>?`{}` thành
+/// `%XX`, còn lại (cả `[ ] ^ |`) giữ nguyên.
 pub fn ma_hoa(duong: &str) -> String {
     let mut ra = String::with_capacity(duong.len());
     for b in duong.bytes() {
-        if b.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@/".contains(&b) {
+        if b > b' ' && b < 0x7f && !b"\"#<>?`{}".contains(&b) {
             ra.push(char::from(b));
         } else {
             ra += &format!("%{b:02X}");
@@ -137,13 +139,25 @@ pub struct May {
     goc: String,
     phien: String,
     kh: reqwest::blocking::Client,
+    cho: Duration,
 }
+
+/// `timeout=600` của httpx.
+const CHO: Duration = Duration::from_secs(600);
+/// Tốc độ gửi thấp nhất tính vào hạn chờ của một yêu cầu (byte / giây) — xem [`May::han`].
+const TOC_SAN: f64 = 16.0 * 1024.0;
 
 impl May {
     /// `may_chu` đã bỏ "/" cuối; None khi không dựng được máy khách (bản Python làm).
     pub fn moi(may_chu: &str, phien: &str) -> Option<May> {
+        May::moi_cho(may_chu, phien, CHO)
+    }
+
+    /// Như [`May::moi`] với hạn chờ `cho` thay 600 giây (test).
+    pub fn moi_cho(may_chu: &str, phien: &str, cho: Duration) -> Option<May> {
         let kh = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(600))
+            .timeout(None)
+            .connect_timeout(cho)
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .ok()?;
@@ -151,7 +165,17 @@ impl May {
             goc: may_chu.to_string(),
             phien: phien.to_string(),
             kh,
+            cho,
         })
+    }
+
+    /// Hạn chờ cả yêu cầu (gửi thân + chờ trả lời + đọc thân trả lời). httpx đặt 600 giây cho TỪNG lần kết nối / ghi / đọc — tải một
+    /// tệp lớn qua mạng chậm mất hơn 600 giây vẫn được; reqwest chỉ có hạn cả yêu cầu, nên cộng thêm thời gian gửi thân ở tốc độ
+    /// [`TOC_SAN`] (tệp 1 GB → ~18 giờ): máy chủ treo vẫn dừng được, tải chậm không bị cắt.
+    fn han(&self, byte: usize) -> Duration {
+        #[allow(clippy::cast_precision_loss)]
+        let gui = Duration::from_secs_f64(byte as f64 / TOC_SAN);
+        self.cho + gui
     }
 }
 
@@ -164,7 +188,19 @@ fn ten_loi(e: &reqwest::Error) -> &'static str {
     } else if e.is_builder() {
         "UnsupportedProtocol"
     } else if e.is_body() || e.is_decode() {
-        "ReadError"
+        // thân trả lời dở: máy chủ đóng khi chưa đủ thân (hyper: io UnexpectedEof) → RemoteProtocolError như httpx; socket lỗi → ReadError
+        let mut x: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(e);
+        while let Some(y) = x {
+            if let Some(io) = y.downcast_ref::<std::io::Error>() {
+                return if io.kind() == std::io::ErrorKind::UnexpectedEof {
+                    "RemoteProtocolError"
+                } else {
+                    "ReadError"
+                };
+            }
+            x = y.source();
+        }
+        "RemoteProtocolError"
     } else {
         "RemoteProtocolError"
     }
@@ -177,9 +213,12 @@ impl Gui for May {
         let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| KhongDayDuoc(format!("phương thức lạ {method}")))?;
         let mut yc = self.kh.request(m, url).header("Authorization", format!("Bearer {}", self.phien));
         yc = match than {
-            Than::Rong => yc,
-            Than::Json(s) => yc.header("Content-Type", "application/json").body(s.into_bytes()),
-            Than::Byte(b) => yc.body(b),
+            Than::Rong => yc.timeout(self.han(0)),
+            Than::Json(s) => yc
+                .timeout(self.han(s.len()))
+                .header("Content-Type", "application/json")
+                .body(s.into_bytes()),
+            Than::Byte(b) => yc.timeout(self.han(b.len())).body(b),
         };
         let r = yc.send().map_err(|e| mang(&e))?;
         let ma = r.status().as_u16();
@@ -210,7 +249,43 @@ mod tests {
             ma_hoa("/api/v1/nhap/phien-ocr/3/bang/rà soát an đức.xlsx"),
             "/api/v1/nhap/phien-ocr/3/bang/r%C3%A0%20so%C3%A1t%20an%20%C4%91%E1%BB%A9c.xlsx"
         );
-        assert!(!doan_chac("a%b") && !doan_chac("..") && doan_chac("ocr_thon_a"));
+        assert!(!doan_chac("a%b") && !doan_chac("..") && !doan_chac("p^x") && doan_chac("ocr_thon_a") && doan_chac("p[1]"));
+        // httpx 0.28: [ ] ^ | giữ nguyên, " < > ` { } khoảng trắng thành %XX
+        assert_eq!(ma_hoa("/p/a[1]^|\"<>`{} ~"), "/p/a[1]^|%22%3C%3E%60%7B%7D%20~");
+    }
+
+    /// Máy chủ đọc thân chậm (mỗi lần đọc nhanh, cả thân lâu hơn hạn chờ): httpx (hạn từng lần ghi / đọc) gửi được — bản Rust cũng vậy.
+    #[test]
+    fn tai_cham_lau_hon_han_cho_van_duoc() {
+        use std::io::{Read, Write};
+        const CO: usize = 8 * 1024 * 1024;
+        let Ok(nghe) = std::net::TcpListener::bind("127.0.0.1:0") else {
+            return;
+        };
+        let cong = nghe.local_addr().map(|a| a.port()).unwrap_or_default();
+        let chu = std::thread::spawn(move || -> std::io::Result<usize> {
+            let (mut s, _) = nghe.accept()?;
+            let (mut dau, mut b) = (Vec::new(), [0u8; 1]);
+            while !dau.ends_with(b"\r\n\r\n") {
+                s.read_exact(&mut b)?;
+                dau.extend_from_slice(&b);
+            }
+            let (mut da, mut buf) = (0, vec![0u8; 128 * 1024]);
+            while da < CO {
+                let n = s.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                da += n;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 9\r\n\r\n{\"co\":1}\n")?;
+            Ok(da)
+        });
+        let may = May::moi_cho(&format!("http://127.0.0.1:{cong}"), "p", Duration::from_secs(1));
+        let kq = may.map(|mut m| m.gui("PUT", "/api/v1/nhap/tep/x", Than::Byte(vec![7u8; CO])));
+        assert_eq!(kq.and_then(Result::ok).and_then(|v| v.lay("co").cloned()), Some(J::Nguyen(1)));
+        assert_eq!(chu.join().ok().and_then(Result::ok), Some(CO));
     }
 
     #[test]
