@@ -11,7 +11,7 @@
 // sẵn ảnh đã lưu; `sua` = đơn đang sửa (Lưu vào hồ sơ gửi sua_id → thay hồ sơ đó); chupForm() = trạng thái form gửi kèm lúc lưu. Đơn mới /
 // đổi địa bàn → thôi sửa.
 import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from 'vue'
-import { laCong, LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
 import type { PhienTrungTam } from '../../api/trung-tam'
 
 export type MaMau = 'dat_o' | 'nn1' | 'nnN'
@@ -259,10 +259,9 @@ export function lamSach<T>(v: T): T {
 export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; baoNhap?: (luc: number) => void; kho?: KhoNhap | null;
   /** 18/11/2026: mở lại một đơn đã lưu mà còn nháp sửa dở (docNhapSua) — trang báo */
   baoNhapSua?: (luc: number) => void;
-  /** 16/11/2026: luôn giữ phiên đơn (cả khi dien_thoai false) — Nơi làm = Máy chủ trung tâm nạp ảnh điện thoại gửi máy chủ vào phiên */
+  /** 16/11/2026: luôn giữ phiên đơn (cả khi dien_thoai false) — trang trên máy chủ trung tâm nạp ảnh điện thoại gửi máy chủ vào phiên */
   luonPhien?: () => boolean } = {}) {
   const kho = tuyChon.kho === undefined ? khoNhap() : tuyChon.kho
-  const cong = ref<LoiApi | null>(null)
   const md = ref<MacDinh | null>(null)
   const baoDoi = ref('')
   const loiNap = ref('')                    // lần nạp mặc định lỗi (mất kết nối, 500): hiện cả khi chưa có md
@@ -332,7 +331,6 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     try {
       const d = await goi.get<MacDinh>('/api/nhap-don/mac-dinh')
       if (so !== lanMd) return
-      cong.value = null
       loiNap.value = ''
       const cu = md.value
       md.value = d
@@ -362,8 +360,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
       }
     } catch (e) {
       if (so !== lanMd) return
-      if (laCong(e)) cong.value = e
-      else loiNap.value = e instanceof LoiApi ? e.loi : 'Không nạp được trang — tải lại trang (F5).'
+      loiNap.value = e instanceof LoiApi ? e.loi : 'Không nạp được trang — tải lại trang (F5).'
     }
   }
 
@@ -751,7 +748,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     tuDienMacDinh()
   }
 
-  return { cong, md, baoDoi, loiNap, f, giay, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
+  return { md, baoDoi, loiNap, f, giay, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
     moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong, chenDong, xoaDong, daGo,
     canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo }
 }

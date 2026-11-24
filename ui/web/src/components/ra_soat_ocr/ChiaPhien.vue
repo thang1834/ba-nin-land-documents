@@ -1,10 +1,8 @@
 <script setup lang="ts">
-// Hộp Chia phiên (trang Rà soát OCR, chế độ máy — 13/11/2026): chọn số phần → máy chia đều hồ sơ theo thứ tự bảng (sửa tay ở cột Phần),
-// bấm Chia → máy chủ tạo mỗi phần một file ZIP (hồ sơ của phần đó + bảng rà soát đã lọc) trong thư mục lần chia; nút Mở thư mục để lấy
-// file gửi đi. Phía dưới: các lần chia đã có và phần nào đã gộp. Không gõ tên người (người dùng 13/11: "chia mấy phần là được, cần gì
-// quan tâm chia cho ai"): phần mang tên "Phần 1", "Phần 2"… Máy chủ: POST /api/ra-soat/chia-gop/chia.
-// 16/11/2026: bảng ở máy chủ trung tâm (`nguon.trenTrungTam`) thì không có thư mục nào để mở — mỗi phần một nút Tải ZIP, máy chủ dựng
-// file lúc tải (chia-gop-nguon.ts).
+// Hộp Chia phiên (trang Rà soát OCR — 13/11/2026): chọn số phần → chia đều hồ sơ theo thứ tự bảng (sửa tay ở cột Phần), bấm Chia thành
+// các phần → máy chủ trung tâm ghi lần chia; mỗi phần một nút Tải ZIP (hồ sơ của phần đó + bảng rà soát đã lọc), máy chủ dựng file lúc
+// tải (16/11/2026, chia-gop-nguon.ts). Phía dưới: các lần chia đã có và phần nào đã gộp. Không gõ tên người (người dùng 13/11: "chia mấy
+// phần là được, cần gì quan tâm chia cho ai"): phần mang tên "Phần 1", "Phần 2"…
 import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -13,9 +11,9 @@ import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chiaDeu, demGiao, KHONG_GIAO, loiGiao, soPhanToiDa, tenPhan, thanGiao, type HoSoChia, type LanChia, type NguoiChia, type TongQuan } from './chia-gop'
-import { cauDangTai, moLienKetTai, nguonChiaGopMay, type NguonChiaGop } from './chia-gop-nguon'
+import { cauDangTai, moLienKetTai, type NguonChiaGop } from './chia-gop-nguon'
 
-const props = withDefaults(defineProps<{ phien: string; bang: string; nguon?: NguonChiaGop }>(), { nguon: () => nguonChiaGopMay })
+const props = defineProps<{ phien: string; bang: string; nguon: NguonChiaGop }>()
 const mo = defineModel<boolean>('open', { required: true })
 
 const tq = ref<TongQuan | null>(null)
@@ -77,15 +75,9 @@ const chia = useHanhDong(async () => {
   thongBao(r.cau, 'success', 8)
   tq.value.lan_chia = [r.lan_chia, ...tq.value.lan_chia]
 })
-const moThuMuc = useHanhDong(async (id: string) => {
-  if (!props.nguon.moThuMuc) return
-  const r = await props.nguon.moThuMuc(props.phien, id)
-  thongBao(r.cau, 'success')
-})
 // máy chủ trung tâm: xin vé tải rồi cho trình duyệt tải thẳng file ZIP của một phần xuống đĩa (dạng luồng — phần nhiều GB cũng được)
 const dangTaiZip = ref('')
 const taiZip = useHanhDong(async (lan: LanChia, n: NguoiChia) => {
-  if (!props.nguon.taiZip) return
   dangTaiZip.value = `${lan.id}|${n.ten}`
   try {
     const v = await props.nguon.taiZip(lan, n)
@@ -139,12 +131,10 @@ const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: `${n.ten} — ${
                 </div>
               </template>
               <template #o-thao_tac="{ dong }">
-                <UDropdownMenu v-if="nguon.trenTrungTam" :items="menuZip(dong)" :content="{ align: 'end' }">
+                <UDropdownMenu :items="menuZip(dong)" :content="{ align: 'end' }">
                   <UButton label="Tải ZIP" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs"
                            :loading="dangTaiZip.startsWith(`${dong.id}|`)" :aria-label="`Tải ZIP của lần chia ${dong.luc}`" />
                 </UDropdownMenu>
-                <UButton v-else label="Mở thư mục" :icon="bieuTuong('folder_open')" color="neutral" variant="outline" size="xs"
-                         :loading="moThuMuc.dang.value" @click="moThuMuc.chay(dong.id)" />
               </template>
             </BangDuLieu>
           </template>
@@ -155,9 +145,7 @@ const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: `${n.ten} — ${
       <div class="flex w-full items-center gap-2">
         <span class="min-w-0 flex-1 text-sm text-[var(--gtdd-chu-phu)]">{{ loi }}</span>
         <UButton label="Đóng" color="neutral" variant="outline" @click="mo = false" />
-        <UButton v-if="nguon.trenTrungTam" label="Chia thành các phần" :icon="bieuTuong('call_split')" color="primary" :disabled="!tq || !!loi" :loading="chia.dang.value"
-                 @click="chia.chay()" />
-        <UButton v-else label="Chia và tạo file ZIP" :icon="bieuTuong('call_split')" color="primary" :disabled="!tq || !!loi" :loading="chia.dang.value"
+        <UButton label="Chia thành các phần" :icon="bieuTuong('call_split')" color="primary" :disabled="!tq || !!loi" :loading="chia.dang.value"
                  @click="chia.chay()" />
       </div>
     </template>

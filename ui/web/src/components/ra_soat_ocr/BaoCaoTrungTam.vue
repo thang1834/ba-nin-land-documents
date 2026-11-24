@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Hộp "Báo cáo Bước 5" của trang Rà soát OCR khi Nơi làm = Máy chủ trung tâm (15/11/2026): xuất báo cáo của phiên + bảng đang mở (việc
+// Hộp "Báo cáo Bước 5" của trang Rà soát OCR trên máy chủ trung tâm (15/11/2026): xuất báo cáo của phiên + bảng đang mở (việc
 // do máy chủ làm — bao-cao-tt.ts), tải về, đánh dấu / bỏ đánh dấu đã bàn giao. Nhãn dùng chung với form Bước 5 của trang Chạy bước OCR
 // (chay_buoc/bao-cao.ts).
 // 17/11/2026: ô "Xuất kèm hồ sơ GCN/GT" như Bước 5 trên máy (ở Phiên này và (cả xã)) — máy chủ xếp file GCN / GT theo quy tắc của Bước 5,

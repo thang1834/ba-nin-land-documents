@@ -1,25 +1,24 @@
-// Bản web (GĐ9 — docs/ban-web.md): cùng bản dựng giao diện, máy chủ trung tâm phục vụ ở /lam-viec/ (trung_tam/routers/web.py) với
-// <base href="/lam-viec/">. Trang chạy dưới /lam-viec/ → CHẾ ĐỘ WEB:
-// - không có máy chủ giao diện trên máy (8501): khung trang không gọi /api/… của máy (client.ts từ chối ngay bằng câu CHI_TRONG_APP),
-//   danh sách trang cố định (TRANG_WEB), ô Địa bàn lấy danh sách địa bàn được cấp trên máy chủ trung tâm, ô Thôn / TDP lấy thôn của
+// Bản web (GĐ9 — docs/ban-web.md): máy chủ trung tâm phục vụ giao diện ở /lam-viec/ (trung_tam/routers/web.py) với
+// <base href="/lam-viec/">. Từ 24/11/2026 đây là giao diện DUY NHẤT (giao diện cục bộ 8501 trên máy đã gỡ):
+// - danh sách trang cố định (TRANG_WEB), ô Địa bàn lấy danh sách địa bàn được cấp trên máy chủ trung tâm, ô Thôn / TDP lấy thôn của
 //   địa bàn đang chọn ở đó (17/11/2026 — nhớ thôn mở lần trước theo từng địa bàn trên máy này);
-// - Nơi làm luôn = Máy chủ trung tâm (noi-lam.ts);
 // - đăng nhập bằng Google Identity Services trên trang (DangNhapWeb.vue) → ID token → POST /api/v1/dang-nhap/google (thiết bị loại
 //   `web`, hạn 7 ngày tính từ lần dùng cuối — máy chủ tự gia hạn). Chuỗi phiên giữ trong localStorage của máy (19/11/2026, người dùng:
 //   "Nhớ máy, 7 ngày tự gia hạn"): mọi thẻ dùng chung, đóng trình duyệt vẫn còn; Đăng xuất / hết phiên thì bỏ. Đăng nhập bằng mã ghép
 //   (trang Điện thoại) vẫn chỉ giữ trong sessionStorage của thẻ. Mọi lời gọi gửi bằng header Authorization (không cookie → không CSRF).
 //   Hết phiên (401) → về màn đăng nhập.
-// - TRONG APP Bá Nin 0.7.0 (cửa sổ app mở /lam-viec/ — `trongAppWeb`): không nút Google (Google chặn đăng nhập trong webview nhúng);
+// - TRONG APP Bá Nin (cửa sổ app mở /lam-viec/ — `trongApp`): không nút Google (Google chặn đăng nhập trong webview nhúng);
 //   phiên là phiên của app (trung-tam.ts → lệnh phien_trung_tam), đăng nhập / đăng xuất / cập nhật xin trang của app làm (`veVo`).
 //   Có thêm trang Cài đặt (khối App Bá Nin: tài khoản, bản app, Kiểm tra bản mới / Cập nhật).
 import { reactive } from 'vue'
 import { trongApp } from './app-ba-nin'
 import { LoiApi } from './client'
-import { laWeb } from './la-web'
 import { datNguCanh, trangThai, type KhoiDong, type NguCanh, type Trang } from './trang-thai'
 import { trungTam, type DiaBanTt } from './trung-tam'
 
-export { CHI_TRONG_APP, GOC_WEB, laWeb } from './la-web'
+/** Gốc đường dẫn của bản web trên máy chủ trung tâm (khung trang lưu cho bản đồ không cần mạng — ngoai-tuyen.ts). */
+export const GOC_WEB = '/lam-viec/'
+export const CHI_TRONG_APP = 'Việc này chưa làm được trên bản web — nhờ quản trị viên làm ở máy quản trị.'
 export const KHOA_PHIEN = 'banin_web_phien'
 export const KHOA_NGUOI = 'banin_web_nguoi'
 export const KHOA_THIET_BI = 'banin_web_thiet_bi'
@@ -41,9 +40,6 @@ const ghi = (s: Storage | undefined, k: string, v: string | null) => {
 }
 const phienTab = () => (typeof sessionStorage === 'undefined' ? undefined : sessionStorage)
 const nhoMay = () => (typeof localStorage === 'undefined' ? undefined : localStorage)
-
-/** Bản web đang chạy trong cửa sổ app Bá Nin (app 0.7.0): có lệnh Tauri của app. */
-export const trongAppWeb = () => laWeb() && trongApp()
 
 /** Phiên của thẻ (mã ghép) đứng trước phiên nhớ trên máy (đăng nhập Google). */
 export function phienWeb(): string | null {
@@ -125,12 +121,12 @@ export async function dangNhapMaGhep(ma: string): Promise<number | null> {
 const trang = (ma: string, tieu_de: string, nhom: string, bieu_tuong: string, duong_dan = `/${ma}`): Trang =>
   ({ ma, tieu_de, nhom, bieu_tuong, duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true })
 
-/** Trang có trên bản web — các trang làm đủ trên máy chủ trung tâm (việc nặng ở máy thợ), cùng thứ tự / nhóm với app (ui/api/trang.py).
+/** Trang có trên bản web — các trang làm đủ trên máy chủ trung tâm (việc nặng ở máy thợ), thứ tự / nhóm cố định.
  *  GĐ9-1: Rà soát OCR, Sổ theo dõi, Bản đồ; GĐ9-2: Chạy bước Excel ('/', Bước 1 ở máy thợ), Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy
  *  bước OCR (Bước 4 ở máy thợ). Trang Quản trị thêm lúc khởi động khi Gmail là quản trị viên (quan-tri-goi.ts themTrangQuanTri).
  *  Nhập đơn đăng ký: phiên GĐ9-3 thêm khi trang chạy được trên web. Hỏi đáp (16/11/2026): nội dung từ máy chủ trung tâm
  *  (/api/v1/hoi-dap). Tiến độ (17/11/2026): số liệu, tab Theo thời gian và tab Báo cáo ngày từ máy chủ trung tâm
- *  (components/tien_do/nguon.ts). Cài đặt chỉ khi chạy trong app (noi-lam.ts themTrangCaiDat). */
+ *  (components/tien_do/nguon.ts). Cài đặt chỉ khi chạy trong app (themTrangCaiDat). */
 export const TRANG_WEB: Trang[] = [
   trang('tien_do', 'Tiến độ', 'Tổng quan', 'monitoring'),
   trang('luong_excel', 'Chạy bước Excel', 'Luồng Excel đất đai', 'table_chart', '/'),
@@ -144,23 +140,27 @@ export const TRANG_WEB: Trang[] = [
   { ...trang('huong_dan', 'Hỏi đáp', 'Tài liệu', 'help'), can_dia_ban: false },
 ]
 
-/** Mục trang Quản trị có trên bản web, đều đọc / ghi máy chủ trung tâm: năm mục địa bàn (Tổng quan, Tỉnh / thành phố, Xã / phường, Thôn /
- *  TDP, Tờ bản đồ — 16/11/2026, /api/v1/quan-tri-dia-ban qua components/quan_tri_dia_ban/nguon.ts), Bộ bản đồ (bộ / .dgn trên máy chủ, đọc
- *  ở máy thợ) và ba mục máy chủ trung tâm (không có Địa chỉ máy chủ — cài đặt của app). Đóng gói đọc / ghi file trên máy →
- *  chỉ ở giao diện trên máy. /quan_tri mở Tổng quan như bản trên máy; mục không có trên web thì về mục đầu danh sách. */
-export const MUC_QUAN_TRI_WEB = ['tong_quan', 'tinh', 'xa', 'thon', 'bo_ban_do', 'to', 'tt_nguoi_dung', 'tt_thiet_bi', 'tt_nhat_ky'] as const
+/** Trang Cài đặt (khối App Bá Nin) — chỉ khi chạy trong app; trình duyệt thường đã có Gmail + Đăng xuất ở thanh bên. */
+export const TRANG_CAI_DAT: Trang = { ma: 'cai_dat', tieu_de: 'Cài đặt', nhom: 'Cài đặt', bieu_tuong: 'settings', duong_dan: '/cai_dat',
+  mac_dinh: false, can_dia_ban: false }
+
+/** Gọi một lần lúc vỏ khởi động (sau khi có danh sách trang): trong app thì thêm trang Cài đặt vào cuối danh sách. */
+export function themTrangCaiDat() {
+  const ds = trangThai.khoiDong?.trang
+  if (!ds || ds.some(t => t.ma === TRANG_CAI_DAT.ma)) return
+  if (trongApp()) ds.push({ ...TRANG_CAI_DAT })
+}
 
 export function khoiDongWeb(): KhoiDong {
-  return { ma_ban: '', phien_ban: '', ban_phat_hanh: true, chi_ra_soat: false, chi_doi_ten: false, khong_ocr: true,
-    trang: TRANG_WEB.map(t => ({ ...t })), thu_muc_data: '', nap_lai: '', nap_lai_loi: false, can_khoi_dong_lai: false }
+  return { trang: TRANG_WEB.map(t => ({ ...t })) }
 }
 
 /** Ngữ cảnh của bản web: địa bàn đang chọn trong danh sách được cấp trên máy chủ (mã `tinh/xa` — trang ghép địa bàn máy chủ theo mã) và
- *  thôn đang chọn ('' = cả xã; không truyền → thôn mở lần trước của địa bàn đó trên máy này). Như ngữ cảnh của bản trên máy
- *  (ui/api/ngu_canh.py): bản có ô Thôn / TDP, tên thẻ trình duyệt chỉ ghi địa bàn. */
+ *  thôn đang chọn ('' = cả xã; không truyền → thôn mở lần trước của địa bàn đó trên máy này). Có ô Thôn / TDP, tên thẻ trình duyệt chỉ
+ *  ghi địa bàn. */
 export function nguCanhWeb(db: DiaBanTt | null, tdp = db ? thonDaNho(db.ma) : ''): NguCanh {
   return { dia_ban: db?.ma ?? null, ten_tinh: db?.ten_tinh ?? '', ten_xa: db?.ten_xa ?? '', tdp: db ? tdp : '', co_o_thon: true,
-    co_o_dia_ban: true, tieu_de_tab: db ? `Bá Nin · ${db.ten_xa}` : 'Bá Nin', dang_chay: false }
+    co_o_dia_ban: true, tieu_de_tab: db ? `Bá Nin · ${db.ten_xa}` : 'Bá Nin' }
 }
 
 /** Địa bàn mở lần trước trên máy này (theo mã), không có / không còn được cấp thì địa bàn đầu danh sách. */

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Trang Chạy bước OCR, Nơi làm = Máy chủ trung tâm: nút "Đưa thư mục hồ sơ lên" — chọn thư mục hồ sơ quét chờ OCR của một đơn vị (chứa
+// Trang Chạy bước OCR (máy chủ trung tâm): nút "Đưa thư mục hồ sơ lên" — chọn thư mục hồ sơ quét chờ OCR của một đơn vị (chứa
 // các thư mục <Mã>/, như dau_vao/ho_so_quet/<đơn vị>/ trên máy) hoặc từng file, rồi đưa lên máy chủ: chỉ tải file máy chủ chưa có (sha256),
 // rồi ghi danh sách vào hồ sơ quét của đơn vị (PUT /dia-ban/{id}/ho-so-quet). Thay lệnh day_len --ho-so-quet của quản trị viên.
 // 18/11/2026: nút Chọn file ZIP — một file .zip của đơn vị gửi nguyên lên, máy chủ giải nén an toàn (PUT /ho-so-quet/zip — lõi Bước 4

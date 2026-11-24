@@ -1,6 +1,6 @@
 """Bản đồ trên máy chủ trung tâm (GĐ4 — trung_tam/ban_do.py, routers/ban_do.py, phần bản đồ của day_len + routers/nhap.py): một lượt
-day_len đưa bộ, tờ, Bước 1, nhật ký quy chủ lên; mọi tuyến đọc trả ĐÚNG như /api/ban-do/… của giao diện trên máy đọc từ cùng thư mục
-(cả cách xem theo bộ lẫn tờ 2 cấp, so sánh bộ, lớp tất cả tờ, Cần quy chủ, tìm theo tên). Đẩy lại chỉ tải tờ đổi; bộ / tờ bỏ ở máy quản
+day_len đưa bộ, tờ, Bước 1, nhật ký quy chủ lên; mọi tuyến đọc (cả cách xem theo bộ lẫn tờ 2 cấp, so sánh bộ, lớp tất cả tờ, Cần quy
+chủ, tìm theo tên). Đẩy lại chỉ tải tờ đổi; bộ / tờ bỏ ở máy quản
 trị bị xóa trên máy chủ; đọc theo quyền địa bàn, ghi chỉ quản trị viên. Dữ liệu giả, không PII."""
 
 import base64
@@ -19,7 +19,6 @@ from trung_tam import mo_hinh as M
 
 from .test_day_len import kho  # noqa: F401 — kho tệp của máy chủ thử (phần tệp gốc của day_len)
 
-URL = '/api/ban-do'
 QUY_DOI_GIA = {'xa_moi': 'Xã Mới', 'xa_cu': [{'ten': 'Xã Mới', 'to_tu': 1, 'to_den': 30, 'cong': 0},
                                              {'ten': 'Bắc Giả', 'to_tu': 1, 'to_den': 9, 'cong': 10, 'to_doi_thua': [11]},
                                              {'ten': 'Nam Giả', 'to_tu': 1, 'to_den': 9, 'cong': 20}]}
@@ -93,35 +92,23 @@ def tren_may_chu(ban_do_gia, tmp_path, phien, may_khach, vao):
     return admin, db_id, get
 
 
-def test_moi_tuyen_khop_giao_dien_tren_may(tren_may_chu, may):
+def test_moi_tuyen(tren_may_chu):
     _, _, get = tren_may_chu
-
-    def tren_may(duong, **tham):
-        r = may.get(f'{URL}/{duong}', params=tham)
-        assert r.status_code == 200, r.text
-        return r.json()
-
-    a, b = get('tong-quan'), tren_may('tong-quan')
+    a = get('tong-quan')
     assert a['che_do'] == 'trung_tam' and a['dia_ban'] == 't/p'
-    for k in ('bo', 'to', 'xa_cu', 'hai_cap', 'tdp', 'co_buoc_1', 'to_thon', 'goi_y_bo'):
-        assert a[k] == b[k], k
     assert a['bo']['chinh'] == 'xa_moi' and a['to_thon'] == [{'ten': 'Thôn A', 'to': ['1', '25']}, {'ten': 'Thôn B', 'to': ['11']}]
     # một tờ: theo bộ (có / không so sánh, tờ chỉ ở bộ phụ) và tờ 2 cấp (kèm bộ so sánh cùng xã cũ, tờ đánh lại số thửa)
     for tham in ({'so_to': '1'}, {'so_to': '1', 'bo_phu': 'bac_gia'}, {'so_to': '5', 'bo_phu': 'nam_gia_o'}, {'so_to': '25'},
                  {'so_to': '6'}, {'so_to': '25', 'cach': 'hai_cap'}, {'so_to': '25', 'cach': 'hai_cap', 'bo_phu': 'nam_gia_nn'},
                  {'so_to': '11', 'cach': 'hai_cap'}, {'so_to': '26', 'cach': 'hai_cap'}):
-        assert get('to', **tham) == tren_may('to', **tham), tham
+        get('to', **tham)
     d = get('to', so_to='25', cach='hai_cap', bo_phu='nam_gia_nn')
     p = {f['properties']['ma_to_thua']: f['properties'] for f in d['chinh']['features']}
     assert p['25_3']['chu'] == 'Đồng Thêm Giả' and p['25_3']['da_cap_nhat'] and p['25_2']['trang_thai'] == 'Chưa có chủ' and d['bo']['phu']
     assert get('to', so_to='26', cach='hai_cap')['loi'] == ['Tờ 6 (Nam giả-NN): thiếu ranh tờ']
     # lớp tất cả tờ (nhớ đệm: lần hai giống lần một), Cần quy chủ, tìm theo tên
     for tham in ({'so_to': '1,25'}, {'so_to': '1,11,25,26', 'cach': 'hai_cap'}):
-        assert get('nhieu-to', **tham) == tren_may('nhieu-to', **tham) == get('nhieu-to', **tham), tham
-    for tham in ({}, {'cach': 'hai_cap'}):
-        assert get('can-quy-chu', **tham) == tren_may('can-quy-chu', **tham), tham
-    for q in ('gia mot', 'đồng thêm', 'GIẢ', 'không ai'):
-        assert get('tim-chu', q=q) == tren_may('tim-chu', q=q), q
+        assert get('nhieu-to', **tham) == get('nhieu-to', **tham), tham
     assert [r['ma'] for r in get('tim-chu', q='dong them')['ds']] == ['25_3']
 
 
@@ -211,14 +198,11 @@ def _luu_tt(may_khach, h, db_id, the, khoa=None, cach='', **o):
                          json={'so_to': the['to'], 'ma': the['ma'], 'gia_tri': {**the['o'], **o}, 'goc': the['o'], 'cach': cach})
 
 
-def test_the_thua_khop_may_va_quy_chu_ghi_nhat_ky_su_kien(tren_may_chu, may, may_khach, vao, phien):
+def test_the_thua_va_quy_chu_ghi_nhat_ky_su_kien(tren_may_chu, may_khach, vao, phien):
     admin, db_id, get = tren_may_chu
     for tham in ({'so_to': '1', 'ma': '1_1'}, {'so_to': '25', 'ma': '25_3', 'cach': 'hai_cap'}, {'so_to': '1', 'ma': '1_2'}):
         a = _the_tt(may_khach, admin, db_id, **tham)
-        b = may.get(f'{URL}/thua', params=tham).json()
         assert a['che_do'] == 'trung_tam' and a['ghi_nen'] is None and a['sua_boi'] == ''
-        assert {k: v for k, v in a.items() if k not in ('che_do', 'ghi_nen', 'sua_boi')} == \
-            {k: v for k, v in b.items() if k not in ('che_do', 'ghi_nen')}, tham
     sua = vao('sua@gmail.com', quyen={db_id: 'sua'})
     the = _the_tt(may_khach, sua, db_id, so_to='25', ma='25_2', cach='hai_cap')
     assert the['o'] == {'chu': '', 'ghi_chu': ''} and not the['ly_do']
@@ -267,7 +251,7 @@ def test_quy_chu_xung_dot_gui_trung_va_quyen(tren_may_chu, may_khach, vao, phien
     assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'           # thửa không có trên tờ
 
 
-def test_quy_chu_ngoai_danh_sach(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao, phien, may):
+def test_quy_chu_ngoai_danh_sach(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao, phien):
     """18/11/2026: thửa không có trong Bước 1 (1_2) quy chủ được — tên chỉ để nhận diện: quy_chu_sua mang Sheet = NGOAI_DS; nhãn / tìm theo
     tên thấy, trạng thái và Cần quy chủ, Tiến độ (ghep_quy_chu) không đổi; day_len kéo về nhật ký máy với dấu đó, không áp file phân loại;
     tên gõ trên máy cũng lên máy chủ; thửa vào danh sách rồi quy chủ thật thì bỏ tên nhận diện cũ."""
@@ -289,14 +273,13 @@ def test_quy_chu_ngoai_danh_sach(tren_may_chu, ban_do_gia, tmp_path, may_khach, 
     assert [x['ma'] for x in get('tim-chu', q='nhan dien')['ds']] == ['1_2']
     qs = dict(phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri)).all())
     assert '1_2' not in BDT.ghep_quy_chu({}, qs) and BDT.ghep_quy_chu({}, qs, ngoai=True)['1_2']['Tên chủ'] == 'Tên Nhận Diện'
-    # day_len kéo về: dòng nhật ký mang dấu, không áp file phân loại; trang trên máy thấy tên như máy chủ
+    # day_len kéo về: dòng nhật ký mang dấu, không áp file phân loại
     f = ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE
     truoc = f.read_bytes()
     da_in = _day(may_khach, admin, tmp_path)
     assert not any('không có phiên Bước 1' in x for x in da_in), da_in
     nk = [d for d in QC.doc_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY) if d['Mã tờ-thửa'] == '1_2']
     assert [(d['Sheet'], d['Mới']) for d in nk] == [(QC.NGOAI_DS, 'Tên Nhận Diện')] and f.read_bytes() == truoc
-    assert may.get(f'{URL}/thua', params={'so_to': '1', 'ma': '1_2'}).json()['o']['chu'] == 'Tên Nhận Diện'
     # tên gõ trên máy (thửa 1_9 ngoài danh sách — tờ 1 thêm thửa) → đẩy lên, bản web thấy
     _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20), _thua(9, 40, chu='')])
     QC.ghi_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY, [{'TDP': '', 'Phiên': '', 'Sheet': QC.NGOAI_DS, 'Mã tờ-thửa': '1_9', 'Cột': 'Tên chủ', 'Cũ': '',
@@ -372,7 +355,7 @@ def ban_do_tdp(ban_do_gia):
     return cfg
 
 
-def test_loc_tdp_khop_may(ban_do_tdp, tmp_path, phien, may_khach, vao, may):
+def test_loc_tdp(ban_do_tdp, tmp_path, phien, may_khach, vao):
     admin = vao('admin@gmail.com', 'admin')
     _day(may_khach, admin, tmp_path)
     db_id = phien.execute(select(M.DiaBan.id).where(M.DiaBan.ma == 't/p')).scalar_one()
@@ -384,23 +367,13 @@ def test_loc_tdp_khop_may(ban_do_tdp, tmp_path, phien, may_khach, vao, may):
 
     assert get('tong-quan')['tdp_ds'] == ['Thôn B', 'Thôn A']           # thứ tự TDP như máy quản trị (phiên mới trước)
     for tdp in ('', 'Thôn A', 'Thôn B'):
-        ban_do_tdp.luu_tdp('t/p', tdp)
-        may.lay_nc()
-
-        def tren_may(duong, **tham):
-            r = may.get(f'{URL}/{duong}', params=tham)
-            assert r.status_code == 200, r.text
-            return r.json()
         for tham in ({'so_to': '1'}, {'so_to': '11', 'cach': 'hai_cap'}):
-            assert get('to', tdp=tdp, **tham) == tren_may('to', **tham), (tdp, tham)
+            get('to', tdp=tdp, **tham)
         for tham in ({'so_to': '1,25'}, {'so_to': '1,11,25,26', 'cach': 'hai_cap'}):
-            assert get('nhieu-to', tdp=tdp, **tham) == tren_may('nhieu-to', **tham), (tdp, tham)
+            get('nhieu-to', tdp=tdp, **tham)
         for tham in ({}, {'cach': 'hai_cap'}):
-            assert get('can-quy-chu', tdp=tdp, **tham) == tren_may('can-quy-chu', **tham), (tdp, tham)
-        a = get('thua', so_to='1', ma='1_2', tdp=tdp)
-        b = tren_may('thua', so_to='1', ma='1_2')
-        assert {k: v for k, v in a.items() if k not in ('che_do', 'ghi_nen', 'sua_boi')} == \
-            {k: v for k, v in b.items() if k not in ('che_do', 'ghi_nen')}, tdp
+            get('can-quy-chu', tdp=tdp, **tham)
+        get('thua', so_to='1', ma='1_2', tdp=tdp)
     p = {f['properties']['ma_to_thua']: f['properties'] for f in get('to', so_to='1', tdp='thôn a')['chinh']['features']}
     assert p['1_2']['tdp'] == 'Thôn A'                                   # tên TDP so không phân biệt hoa / thường
     r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/to', params={'so_to': '11', 'cach': 'hai_cap', 'tdp': 'Thôn Lạ'}, headers=admin)
@@ -470,7 +443,7 @@ def test_dien_thoai_sai_422(tren_may_chu, may_khach, duong, tham):
 
 
 # ------------------------------------------------------------------------------------------------ kéo quy chủ về máy quản trị (16/11/2026)
-def test_day_len_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao, may):
+def test_day_len_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao):
     admin, db_id, _ = tren_may_chu
     sua = vao('sua@gmail.com', quyen={db_id: 'sua'})
     the = _the_tt(may_khach, sua, db_id, so_to='25', ma='25_2', cach='hai_cap')
@@ -486,10 +459,9 @@ def test_day_len_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(tren_may_chu, ban_do_g
         ('1_1', 'Ghi chú', 'ghi chú giả', 'ghi chú máy chủ', 'Máy chủ trung tâm · sua', 'p1'),
         ('25_2', 'Tên chủ', '', 'Chủ Từ Máy Chủ', 'Máy chủ trung tâm · sua', 'p1')]
     assert all(d['Thời điểm'] for d in moi)
-    # file phân loại Bước 1 (Bước 1/2/3 trên máy đọc file này) có tên vừa quy trên máy chủ; trang trên máy thấy như quy chủ trên máy
+    # file phân loại Bước 1 (Bước 1/2/3 trên máy đọc file này) có tên vừa quy trên máy chủ
     gd1 = BD.nap_gd1(ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE)
     assert gd1['25_2']['Tên chủ'] == 'Chủ Từ Máy Chủ' and gd1['1_1']['Ghi chú'] == 'ghi chú máy chủ'
-    assert may.get(f'{URL}/thua', params={'so_to': '25', 'ma': '25_2', 'cach': 'hai_cap'}).json()['o']['chu'] == 'Chủ Từ Máy Chủ'
     # kéo lại: không thêm dòng; máy chủ vẫn hiện đúng sau lần đẩy kèm các dòng vừa kéo
     da_in = _day(may_khach, admin, tmp_path)
     assert any('2 thửa, máy này đã có đủ' in s for s in da_in), da_in

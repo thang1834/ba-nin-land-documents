@@ -1,44 +1,31 @@
 <script setup lang="ts">
-// Trang Quản trị — của quản trị viên (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm";
-// 16/11/2026: "giờ đóng gói thì đóng gói full trừ ocr thôi. Đăng nhập tài khoản admin thì hiển thị phần admin" → gói CÓ trang này, chỉ
-// hiện cho Gmail đăng nhập app là quản trị viên máy chủ trung tâm — api/quan-tri-goi.ts; tuyến /api/quan-tri-… của gói tự kiểm phiên;
-// mục Đóng gói không có ở gói). 13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt … giống admin dashboard. Có phần quản trị cho
-// thành phố, xã, thôn, tờ bản đồ" → trang có VỎ RIÊNG: ở đường dẫn này AppShell ẩn thanh bên và hàng đầu của chương trình, trang vẽ
-// thanh bên quản trị (cố định bên trái, rộng --gtdd-quan-tri-rong) + hàng đầu (chỉ ô Địa bàn làm việc, dồn phải) + thân mục — không có
-// đường dẫn mục, tiêu đề / mô tả mục hay số đếm ở thanh bên (người dùng 13/11/2026: "bỏ đi, cho tất cả các page thuộc /quan_tri"):
-// mục đang mở đã tô ở thanh bên. Cùng
+// Trang Quản trị — của quản trị viên (12/11/2026): chỉ hiện cho Gmail là quản trị viên máy chủ trung tâm (api/quan-tri-goi.ts).
+// 13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt … giống admin dashboard. Có phần quản trị cho thành phố, xã, thôn, tờ
+// bản đồ" → trang có VỎ RIÊNG: ở đường dẫn này AppShell ẩn thanh bên và hàng đầu của chương trình, trang vẽ thanh bên quản trị (cố định
+// bên trái, rộng --gtdd-quan-tri-rong) + hàng đầu (chỉ ô Địa bàn làm việc, dồn phải) + thân mục — không có đường dẫn mục, tiêu đề / mô tả
+// mục hay số đếm ở thanh bên (người dùng 13/11/2026: "bỏ đi, cho tất cả các page thuộc /quan_tri"): mục đang mở đã tô ở thanh bên. Cùng
 // ngày: "đổi thành /quan_tri …" → đường dẫn /quan_tri (đường dẫn cũ /quan_tri_dia_ban chuyển sang — main.ts); nhóm Kho Drive gỡ 22/11/2026.
 // Mục là đường con của trang (/quan_tri/xa — F5 vẫn ở đúng mục; Tổng quan ở /quan_tri; quan-tri.ts MUC, duongMuc). 13/11/2026, người
 // dùng: "sao hiện tại vào các page thuộc admin lại truyền parameter nhỉ lẽ ra phải kiểu /quan_tri/tinh chứ" → definePage đặt đường dẫn
-// /quan_tri/:muc? cho chính file này (tên file giữ nguyên nên chunk vẫn là quan_tri-*.js — dong_goi.TRANG_QUAN_TRI_WEB); url cũ ?muc=<mục>
-// chuyển sang ở main.ts, mục lạ về /quan_tri:
-//   Tổng quan · Tỉnh / thành phố · Xã / phường · Thôn / TDP · Bộ bản đồ · Tờ bản đồ. Bộ bản đồ (13/11/2026, người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn"): bộ, file .dgn, đọc bản đồ của địa
-//   bàn đang làm — trước đó là tab Quản lý bản đồ của trang Bản đồ (components/quan_tri_ban_do/MucBoBanDo.vue, /api/quan-tri-ban-do/…).
-//   Nơi làm = Máy chủ trung tâm (trang Cài đặt): bộ / .dgn trên máy chủ, đọc ở máy thợ — chỗ đọc DGN duy nhất, trang Bản đồ chỉ xem /
-//   quy chủ (16/11/2026); từ 18/11/2026 cùng màn hình MucBoBanDo.vue với nguồn máy chủ trung tâm (quan_tri_ban_do/nguon.ts).
+// /quan_tri/:muc? cho chính file này; url cũ ?muc=<mục> chuyển sang ở main.ts, mục lạ về /quan_tri. Mọi mục đọc / ghi máy chủ trung tâm:
+//   Tổng quan · Tỉnh / thành phố · Xã / phường · Thôn / TDP (16/11/2026, nguồn components/quan_tri_dia_ban/nguon.ts) · Bộ bản đồ (bộ /
+//   .dgn trên máy chủ, đọc ở máy thợ — chỗ đọc DGN duy nhất, trang Bản đồ chỉ xem / quy chủ; components/quan_tri_ban_do/MucBoBanDo.vue) ·
+//   Tờ bản đồ · Người dùng · Thiết bị · Nhật ký. Mục Địa chỉ máy chủ và Đóng gói gỡ cùng giao diện cục bộ 8501 (24/11/2026).
 // Các bảng đều là UTable chỉ đọc, sửa qua cột thao tác mở hộp (người dùng: "sử dụng component table với các cột action"); không có
-// nút Chọn trong bảng — đổi địa bàn / thôn đang làm ở ô Địa bàn làm việc trên hàng đầu. Mọi khai báo địa bàn qua
-// /api/quan-tri-dia-ban/…; mục Tỉnh thêm tỉnh, mục Xã thêm xã (chọn tỉnh), mục Thôn làm trên MỌI xã (13/11/2026: trang quản trị chung cho
-// mọi địa bàn); Bộ bản đồ và Tờ bản đồ (và hai tab khai báo ở mục Xã) sửa địa bàn ĐANG LÀM — đổi địa bàn thì các mục dựng lại (:key) nên
-// luôn đọc đúng file của địa bàn mới. Mục đã mở được giữ nguyên khi sang mục khác (v-show); bảng thôn và bảng tờ cùng ghi thon.json nên lưu
-// ở mục này thì mục kia dựng lại. Trang miễn cổng địa bàn (máy mới chưa có địa bàn). Đang chạy việc → máy chủ 423; các nút đổi khóa theo
-// trạng thái việc, thanh bên quản trị ghi dòng việc đang chạy.
-// Bản web (16/11/2026, GĐ9-2 — api/la-web.ts): chỉ quản trị viên máy chủ trung tâm thấy trang; các mục MUC_QUAN_TRI_WEB đọc / ghi máy chủ
-// trung tâm — Tổng quan, Tỉnh / thành phố, Xã / phường, Thôn / TDP, Tờ bản đồ (16/11/2026 tối, người dùng: "Phần quản trị chưa đầy đủ
-// nhỉ" → "Tất cả"; cùng màn hình với bản trên máy, nguồn đổi ở components/quan_tri_dia_ban/nguon.ts), Bộ bản đồ, Người dùng, Thiết bị,
-// Nhật ký; ô Địa bàn là ChonDiaBanWeb. Nút Cất của dòng xã có trên web từ 18/11/2026 (cất mềm trên máy chủ). Không có trên web:
-// Đóng gói, Địa chỉ máy chủ.
-// 18/11/2026 — bản web: dải "Đang chạy: …" theo việc mở của địa bàn đang chọn trên máy chủ trung tâm (api/viec-web.ts); việc ở máy thợ /
-// máy chủ không khóa sửa nên dải không kèm "chờ xong mới sửa được" và không khóa nút (dangChay chỉ theo việc của máy chủ 8501).
+// nút Chọn trong bảng — đổi địa bàn / thôn đang làm ở ô Địa bàn làm việc trên hàng đầu (ChonDiaBanWeb). Mục Tỉnh thêm tỉnh, mục Xã thêm xã
+// (chọn tỉnh; nút Cất của dòng xã — cất mềm trên máy chủ, 18/11/2026), mục Thôn làm trên MỌI xã (13/11/2026: trang quản trị chung cho mọi
+// địa bàn); Bộ bản đồ và Tờ bản đồ (và hai tab khai báo ở mục Xã) sửa địa bàn ĐANG LÀM — đổi địa bàn thì các mục dựng lại (:key) nên luôn
+// đọc đúng dữ liệu của địa bàn mới. Mục đã mở được giữ nguyên khi sang mục khác (v-show); bảng thôn và bảng tờ cùng ghi danh sách thôn
+// nên lưu ở mục này thì mục kia dựng lại. Trang miễn cổng địa bàn (máy chủ chưa có địa bàn).
+// 18/11/2026 — dải "Đang chạy: …" theo việc mở của địa bàn đang chọn trên máy chủ trung tâm (api/viec-web.ts); việc ở máy thợ / máy chủ
+// không khóa sửa nên dải không kèm "chờ xong mới sửa được" và không khóa nút.
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
 import { LoiApi } from '../api/client'
 import { trangThai } from '../api/trang-thai'
-import { useViec } from '../api/viec'
 import { useViecWeb } from '../api/viec-web'
 import { bieuTuong } from '../bieu-tuong'
-import ChonDiaBan from '../components/chung/ChonDiaBan.vue'
 import ChonDiaBanWeb from '../components/chung/ChonDiaBanWeb.vue'
 import HopThemDiaBan from '../components/quan_tri_dia_ban/HopThemDiaBan.vue'
 import MucThon from '../components/quan_tri_dia_ban/MucThon.vue'
@@ -47,37 +34,28 @@ import MucTo from '../components/quan_tri_dia_ban/MucTo.vue'
 import MucTongQuan from '../components/quan_tri_dia_ban/MucTongQuan.vue'
 import MucXa from '../components/quan_tri_dia_ban/MucXa.vue'
 import { duongMuc, MUC, mucTu, type DiaBan, type MaMuc, type TinhTq } from '../components/quan_tri_dia_ban/quan-tri'
-import KhungNoiLam from '../components/may_tho/KhungNoiLam.vue'
+import KhungDiaBanTt from '../components/may_tho/KhungDiaBanTt.vue'
 import MucBoBanDo from '../components/quan_tri_ban_do/MucBoBanDo.vue'
-import MucDongGoi from '../components/quan_tri_dong_goi/MucDongGoi.vue'
-import MucMayChu from '../components/quan_tri_trung_tam/MucMayChu.vue'
 import MucNguoiDung from '../components/quan_tri_trung_tam/MucNguoiDung.vue'
 import MucNhatKy from '../components/quan_tri_trung_tam/MucNhatKy.vue'
 import MucThietBi from '../components/quan_tri_trung_tam/MucThietBi.vue'
-import { trongApp } from '../api/app-ba-nin'
-import { laWeb } from '../api/la-web'
-import { MUC_QUAN_TRI_WEB } from '../api/web'
 import { qt } from '../components/quan_tri_dia_ban/nguon'
 
 definePage({ path: '/quan_tri/:muc?' })
 
 const route = useRoute()
 const router = useRouter()
-const v = useViec()
 const nc = computed(() => trangThai.nguCanh)
-const dangChay = computed(() => !!(v.tt?.dang_chay ?? nc.value?.dang_chay))
 const ds = ref<DiaBan[]>([])
 const dsTinh = ref<TinhTq[]>([])
 const loi = ref('')
 const daNap = ref(false)
 
-const coWeb = laWeb()
-const MUC_WEB: readonly string[] = MUC_QUAN_TRI_WEB
-const vw = coWeb ? useViecWeb() : null
-const chayWeb = computed(() => (vw?.tt?.dang_chay ? vw.tt.nhan : ''))
+const vw = useViecWeb()
+const chayWeb = computed(() => (vw.tt?.dang_chay ? vw.tt.nhan : ''))
 
 async function nap() {
-  try {                                                  // bản web: tổng quan của máy chủ trung tâm (components/quan_tri_dia_ban/nguon.ts)
+  try {                                                  // tổng quan của máy chủ trung tâm (components/quan_tri_dia_ban/nguon.ts)
     const d = await qt.get<{ ds: DiaBan[]; tinh: TinhTq[] }>('/tong-quan')
     ds.value = d.ds
     dsTinh.value = d.tinh
@@ -92,26 +70,19 @@ watch(() => [trangThai.lanDoiNguCanh, nc.value?.dia_ban], () => { void nap() }, 
 
 // ---- mục đang mở (phần sau /quan_tri/ của đường dẫn); mục đã mở giữ nguyên trạng thái khi sang mục khác
 const thamSo = computed(() => (route.params as { muc?: string }).muc)
-const muc = computed(() => {
-  const m = mucTu(thamSo.value)
-  return coWeb && !MUC_WEB.includes(m) ? MUC_QUAN_TRI_WEB[0] : m
-})
+const muc = computed(() => mucTu(thamSo.value))
 // /quan_tri/<mục lạ> → /quan_tri
-watch(thamSo, p => { if ((p || coWeb) && route.path !== duongMuc(muc.value)) void router.replace(duongMuc(muc.value)) }, { immediate: true })
+watch(thamSo, () => { if (route.path !== duongMuc(muc.value)) void router.replace(duongMuc(muc.value)) }, { immediate: true })
 const theoDiaBan = computed(() => muc.value === 'to' || muc.value === 'bo_ban_do')     // mục sửa địa bàn ĐANG LÀM
 const daMo = reactive(new Set<MaMuc>())
 watch(muc, m => { daMo.add(m) }, { immediate: true })
 
-const coApp = trongApp()
-const banGoi = computed(() => !!trangThai.khoiDong?.ban_phat_hanh)
 const dangChon = computed(() => ds.value.find(d => d.ma === nc.value?.dia_ban))
 const capXa = computed(() => dangChon.value?.cap_xa ?? '')
 const menu = computed<NavigationMenuItem[]>(() => {
   const out: NavigationMenuItem[] = []
   let nhom = ''
   for (const m of MUC) {
-    if (coWeb ? !MUC_WEB.includes(m.ma) : m.ma.startsWith('tt_') && !coApp) continue   // nhóm Máy chủ trung tâm: trong app hoặc bản web
-    if (m.ma === 'dong_goi' && banGoi.value) continue      // gói: không có mục Đóng gói (cần mã nguồn + Nuitka)
     if (m.nhom && m.nhom !== nhom) out.push({ label: m.nhom, type: 'label' })
     nhom = m.nhom
     out.push({ label: m.nhan, icon: bieuTuong(m.bieu_tuong), to: duongMuc(m.ma), active: muc.value === m.ma })
@@ -141,40 +112,36 @@ function them() {
         <UIcon :name="bieuTuong('admin_panel_settings')" class="size-6" />
         <div>
           <div class="text-sm font-semibold leading-tight">Quản trị</div>
-          <div class="text-xs text-[var(--gtdd-chu-phu)]">{{ coWeb ? 'Bá Nin' : 'GTDD' }} · quản trị viên</div>
+          <div class="text-xs text-[var(--gtdd-chu-phu)]">Bá Nin · quản trị viên</div>
         </div>
       </div>
       <UNavigationMenu orientation="vertical" :items="menu" color="neutral" class="gtdd-qt__menu" />
       <div class="mt-auto flex flex-col gap-2">
-        <div v-if="dangChay" class="gtdd-qt__chay" role="status">Đang chạy: {{ v.tt?.nhan }} — chờ xong mới sửa được.</div>
-        <div v-else-if="chayWeb" class="gtdd-qt__chay" role="status">Đang chạy: {{ chayWeb }}</div>
+        <div v-if="chayWeb" class="gtdd-qt__chay" role="status">Đang chạy: {{ chayWeb }}</div>
         <USeparator />
         <UButton label="Về chương trình" :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="justify-start" />
       </div>
     </aside>
 
     <header class="gtdd-qt__dau">
-      <ChonDiaBanWeb v-if="coWeb" />
-      <ChonDiaBan v-else />
+      <ChonDiaBanWeb />
     </header>
 
     <MucTongQuan v-if="daMo.has('tong_quan')" v-show="muc === 'tong_quan'" :ds="ds" :ds-tinh="dsTinh" :da-nap="daNap"
                  @mo="$router.push(duongMuc($event))" />
-    <MucTinh v-if="daMo.has('tinh')" v-show="muc === 'tinh'" :ds="ds" :ds-tinh="dsTinh" :dang-chay="dangChay" @doi="nap" />
-    <MucXa v-if="daMo.has('xa')" v-show="muc === 'xa'" :ds="ds" :loi="loi" :da-nap="daNap" :dang-chay="dangChay"
-           @doi="nap" @them="them" />
+    <MucTinh v-if="daMo.has('tinh')" v-show="muc === 'tinh'" :ds="ds" :ds-tinh="dsTinh" @doi="nap" />
+    <MucXa v-if="daMo.has('xa')" v-show="muc === 'xa'" :ds="ds" :loi="loi" :da-nap="daNap" @doi="nap" @them="them" />
     <!-- thôn của mọi xã: không cần địa bàn đang làm; lưu bảng tờ thì dựng lại (cùng ghi thon.json) -->
-    <section v-if="daMo.has('thon') && (coWeb || nc?.co_o_thon)" v-show="muc === 'thon'" class="gtdd-qt-the">
+    <section v-if="daMo.has('thon')" v-show="muc === 'thon'" class="gtdd-qt-the">
       <MucThon :key="lanThon" :ds-xa="ds" @doi="sauThon" />
     </section>
     <template v-if="nc?.dia_ban">
       <!-- bộ / tờ vừa đổi (thêm, bỏ bộ, đọc xong): bảng Tờ bản đồ có cột bộ đã đọc tờ nên dựng lại -->
-      <!-- Nơi làm = Máy chủ trung tâm (trang Cài đặt): bộ / .dgn trên máy chủ, đọc ở máy thợ — chỗ đọc DGN duy nhất (16/11/2026) -->
+      <!-- bộ / .dgn trên máy chủ trung tâm, đọc ở máy thợ — chỗ đọc DGN duy nhất (16/11/2026) -->
       <div v-if="daMo.has('bo_ban_do')" v-show="muc === 'bo_ban_do'" :key="nc.dia_ban">
-        <KhungNoiLam>
-          <MucBoBanDo @doi="lanTo++" />
-          <template #trung-tam="{ diaBanId }"><MucBoBanDo :dia-ban-id="diaBanId" @doi="lanTo++" /></template>
-        </KhungNoiLam>
+        <KhungDiaBanTt v-slot="{ diaBanId }">
+          <MucBoBanDo :dia-ban-id="diaBanId" @doi="lanTo++" />
+        </KhungDiaBanTt>
       </div>
       <section v-if="daMo.has('to')" v-show="muc === 'to'" class="gtdd-qt-the">
         <MucTo :key="`${nc.dia_ban}:${lanTo}`" :cap-xa="capXa" @doi="sauTo" />
@@ -187,13 +154,10 @@ function them() {
       </template>
     </UEmpty>
 
-    <!-- đóng gói: không theo địa bàn (dựng từ mã của thư mục đang chạy) -->
-    <MucDongGoi v-if="daMo.has('dong_goi') && !banGoi" v-show="muc === 'dong_goi'" />
-    <!-- máy chủ trung tâm: gọi thẳng máy chủ bằng phiên app trao (api/trung-tam.ts) -->
+    <!-- máy chủ trung tâm: người dùng, thiết bị, nhật ký (api/trung-tam.ts) -->
     <MucNguoiDung v-if="daMo.has('tt_nguoi_dung')" v-show="muc === 'tt_nguoi_dung'" />
     <MucThietBi v-if="daMo.has('tt_thiet_bi')" v-show="muc === 'tt_thiet_bi'" />
     <MucNhatKy v-if="daMo.has('tt_nhat_ky')" v-show="muc === 'tt_nhat_ky'" />
-    <MucMayChu v-if="daMo.has('tt_may_chu')" v-show="muc === 'tt_may_chu'" />
 
     <HopThemDiaBan v-model:open="moThem" :tinh-san="tinhSan" :ds-tinh="dsTinh" />
   </div>

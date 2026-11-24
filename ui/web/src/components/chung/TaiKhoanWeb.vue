@@ -3,15 +3,15 @@
 // (POST /api/v1/dang-xuat) rồi bỏ phiên nhớ trên máy → vỏ về màn đăng nhập. Máy chủ không tới được thì vẫn bỏ phiên trên máy.
 // Trong app Bá Nin 0.7.0: phiên là của app → xin trang của app đăng xuất (veVo — báo máy chủ + xóa phiên khỏi kho mật khẩu của Windows,
 // cửa sổ về màn đăng nhập của app).
-import { veVo } from '../../api/app-ba-nin'
+import { trongApp, veVo } from '../../api/app-ba-nin'
 import { useHanhDong } from '../../api/hanh-dong'
 import { xoaNgoaiTuyen } from '../../api/ngoai-tuyen'
 import { layPhien, trungTam } from '../../api/trung-tam'
-import { datPhienWeb, trongAppWeb, web } from '../../api/web'
+import { datPhienWeb, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 
 const dangXuat = useHanhDong(async () => {
-  if (trongAppWeb()) {
+  if (trongApp()) {
     await xoaNgoaiTuyen()                                // bản đồ đã lưu trên máy (tên chủ, thửa) không để lại cho phiên sau
     await veVo('dang_xuat')
     return

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Trang Chạy bước OCR, Nơi làm = Máy chủ trung tâm: Bước 4 OCR chạy ở MÁY THỢ (máy Windows quản trị có GPU / RapidOCR / 9router đang
+// Trang Chạy bước OCR (máy chủ trung tâm): Bước 4 OCR chạy ở MÁY THỢ (máy Windows quản trị có GPU / RapidOCR / 9router đang
 // chạy `python -m trung_tam.tho`). Hồ sơ quét chờ OCR nằm trên máy chủ theo đơn vị (thôn) — lên từ trang Tiếp nhận (điện thoại), nút
 // Đưa thư mục hồ sơ lên (DuaHoSoQuet.vue) hoặc `day_len --ho-so-quet`. Ô "Chia cho N máy thợ" (trong Tùy chọn): máy chủ chia hồ sơ chưa
 // OCR thành lô, mỗi lô một việc cho một máy thợ (trung_tam/may_tho.py xep_ocr).
@@ -26,7 +26,7 @@ import OTruong from '../chung/OTruong.vue'
 import ThanhBuoc from '../chung/ThanhBuoc.vue'
 import type { BuocThanh } from '../chung/thanh-buoc'
 import DuaHoSoQuet from './DuaHoSoQuet.vue'
-import { cauDaXepOcr, dangMo, dsPhienTaoLai, locOcrLai, moTa, pdfMoiOcrLai, tinhTrangOcr, WORKERS_TOI_DA, xepOcr, xepTaoLai, type TinhTrangOcr,
+import { cauDaXepOcr, dangMo, dsPhienTaoLai, locOcrLai, luuNhatKy, moTa, pdfMoiOcrLai, tinhTrangOcr, WORKERS_TOI_DA, xepOcr, xepTaoLai, type TinhTrangOcr,
   type ViecTho } from './may-tho'
 import MayThoDich from './MayThoDich.vue'
 import { useMayThoCuaToi } from './may-tho-cua-toi'
@@ -318,7 +318,8 @@ function chay() {
         <div class="flex flex-col gap-2 pt-2">
           <UAlert v-if="loiNk" color="error" variant="subtle" :description="loiNk" />
           <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0"
-                   :trong="viecPhien ? 'Chưa có log — máy thợ gửi dần vài giây một lần khi chạy.' : '(chưa có)'" />
+                   :trong="viecPhien ? 'Chưa có log — máy thợ gửi dần vài giây một lần khi chạy.' : '(chưa có)'"
+                   :tai-ve="() => luuNhatKy(nk.dong, `ocr_${phienXem}.txt`)" />
         </div>
       </template>
     </UCollapsible>

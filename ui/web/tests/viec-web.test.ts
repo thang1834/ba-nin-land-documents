@@ -160,12 +160,4 @@ describe('hỏi hàng việc của địa bàn đang chọn', () => {
     expect(soDoc()).toBe(2)
     scope.stop()
   })
-
-  it('giao diện trên máy: không hỏi máy chủ trung tâm', async () => {
-    datBase('/')
-    const truoc = goi.length
-    await hoiViecWeb()
-    expect(goi).toHaveLength(truoc)
-    expect(viecWeb.tt).toBeNull()
-  })
 })

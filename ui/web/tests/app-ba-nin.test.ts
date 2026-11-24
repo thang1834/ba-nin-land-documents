@@ -71,7 +71,7 @@ describe('khối App Bá Nin (trang Cài đặt)', () => {
     const k = useKhoiApp()
     await k.nap()
     expect(k.tt).toMatchObject({ coApp: true, app: { ban: '0.5.0', thu_muc: 'C:\\BaNin' }, toi: TOI, hetPhien: false, daKiem: false, loi: '' })
-    expect(f.mock.calls[0]![0]).toBe('https://banin.example.vn/api/v1/toi')
+    expect(f.mock.calls[0]![0]).toBe(`${location.origin}/api/v1/toi`)                 // máy chủ đang phục vụ trang
   })
 
   it('phiên hết (401): hiện Đăng nhập lại; bấm thì xin vỏ dang_nhap', async () => {
@@ -99,7 +99,7 @@ describe('khối App Bá Nin (trang Cài đặt)', () => {
   })
 })
 
-describe('trang Quản trị của bản đóng gói hiện theo đăng nhập (16/11/2026: "Đăng nhập tài khoản admin thì hiển thị phần admin")', () => {
+describe('trang Quản trị hiện theo đăng nhập (16/11/2026: "Đăng nhập tài khoản admin thì hiển thị phần admin")', () => {
   async function danhSach(trang: string[], vai: string | null) {
     const { trangThai } = await import('../src/api/trang-thai')
     const { themTrangQuanTri } = await import('../src/api/quan-tri-goi')
@@ -111,33 +111,13 @@ describe('trang Quản trị của bản đóng gói hiện theo đăng nhập (
     return trangThai.khoiDong!.trang.map((t: Trang) => t.ma)
   }
 
-  it('bản đóng gói (thanh bên không liệt kê quan_tri) + quản trị viên → thêm trang Quản trị đầy đủ; nhân viên / không có phiên → không', async () => {
+  it('quản trị viên → thêm trang Quản trị; nhân viên / không có phiên → không', async () => {
     expect(await danhSach(['tien_do'], 'admin')).toEqual(['tien_do', 'quan_tri'])
     expect(await danhSach(['tien_do'], 'nhan_vien')).toEqual(['tien_do'])
     expect(await danhSach(['tien_do'], null)).toEqual(['tien_do'])
   })
 
-  it('bản mã nguồn (máy chủ đã liệt kê trang Quản trị) → không thêm lần nữa', async () => {
+  it('đã có trang Quản trị trong danh sách → không thêm lần nữa', async () => {
     expect(await danhSach(['tien_do', 'quan_tri'], 'admin')).toEqual(['tien_do', 'quan_tri'])
-  })
-})
-
-describe('phiên quản trị gửi kèm lời gọi quản trị của máy chủ giao diện (16/11/2026)', () => {
-  it('có phiên: chỉ /api/quan-tri-… mang X-BaNin-Phien; chưa có phiên thì không', async () => {
-    const { api, _datFetch, datPhienQuanTri } = await import('../src/api/client')
-    const goi: [string, Record<string, string>][] = []
-    _datFetch((async (url: string, init: RequestInit) => {
-      goi.push([url, init.headers as Record<string, string>])
-      return json({})
-    }) as unknown as typeof fetch)
-    datPhienQuanTri(null)
-    await api.get('/api/quan-tri-dia-ban/tong-quan')
-    datPhienQuanTri('p1')
-    await api.get('/api/quan-tri-dia-ban/tong-quan')
-    await api.get('/api/he-thong/khoi-dong')
-    expect(goi.map(([u, h]) => [u, h['X-BaNin-Phien'] ?? ''])).toEqual([
-      ['/api/quan-tri-dia-ban/tong-quan', ''], ['/api/quan-tri-dia-ban/tong-quan', 'p1'], ['/api/he-thong/khoi-dong', '']])
-    datPhienQuanTri(null)
-    _datFetch(fetch)
   })
 })

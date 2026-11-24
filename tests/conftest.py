@@ -11,16 +11,14 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / 'ui'))           # `from core import …` (ui/core) ở mức module của test — trước 24/11/2026 do tests/co_dinh_api.py thêm
 
 # Bộ test chạy cả trên bản đóng gói (dong_goi, thư mục thu_test/ có PHIEN_BAN.txt): ở đó không có phần quản trị
 # nên bỏ các file test chỉ thử phần đó và mọi test gắn nhãn `ngoai_goi`; cũng không có mã nguồn (.py chỉ còn vỏ) nên bỏ test gắn
 # nhãn `ma_nguon` (đọc chữ trong file .py, inspect.getsource, nạp lại code)
 BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
-# fixture của test API giao diện mới (tests/api/): app trên cây tạm, máy khách mang header ngữ cảnh — tests/co_dinh_api.py
-pytest_plugins = ['co_dinh_api']
-# test API của trang Quản trị địa bàn gọi /api/quan-tri-dia-ban/… — router đó không có trong gói (12/11/2026)
 # máy chủ trung tâm (trung_tam/, 14/11/2026) không vào gói; bộ so Python ↔ Rust (so_buoc/) cần trung_tam.so_xlsx và script .py
-collect_ignore = ['api/test_api_quan_tri_dia_ban.py', 'api/test_api_quan_tri_dong_goi.py', 'may_chu_trung_tam', 'so_buoc'] if BAN_PHAT_HANH else []
+collect_ignore = ['may_chu_trung_tam', 'so_buoc'] if BAN_PHAT_HANH else []
 
 
 def pytest_configure(config):
