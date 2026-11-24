@@ -1,20 +1,20 @@
 <script setup lang="ts">
-// Trang Nhập đơn khi Nơi làm = Máy chủ trung tâm (15/11/2026, GĐ7): đơn ĐKĐĐ đã ký mà điện thoại Bá Nin Quét (lô đơn) gửi qua Internet
-// vào máy chủ trung tâm (trung_tam/routers/don_dkdd.py — docs/may-chu-trung-tam.md mục 5m). Cột Theo ngày như trang trên máy; mỗi đơn:
+// Cột đơn đã lưu của trang Nhập đơn trên máy chủ trung tâm (15/11/2026, GĐ7): đơn ĐKĐĐ đã ký mà điện thoại Bá Nin Quét (lô đơn) gửi qua Internet
+// vào máy chủ trung tâm (trung_tam/routers/don_dkdd.py — docs/may-chu-trung-tam.md mục 5m). Cột Theo ngày; mỗi đơn:
 // mở PDF đơn / CCCD (tải bằng fetch có Authorization rồi mở URL blob), Hủy; In cả ngày (một PDF in hai mặt do máy chủ ghép); Chuyển vào
 // OCR đơn ĐKĐĐ (việc OCR mỗi thôn cho máy thợ). Tự cập nhật theo luồng sự kiện `don_dkdd`. 16/11/2026: form của trang (đặt trên danh
 // sách này) Lưu lên máy chủ được; đơn có chữ ký điện thoại ký bù chờ ghép (POST /don/{id}/chu-ky-cho) → nút Ghép chữ ký: dựng lại đơn
-// trên máy bằng dữ liệu đã lưu kèm chữ ký, giữ ngày lưu (/api/nhap-don/dung-don) rồi gọi /ky-bu. Họ tên, mã, thôn là dữ liệu: chỉ hiện
+// bằng dữ liệu đã lưu kèm chữ ký, giữ ngày lưu (…/nhap-don/dung-don) rồi gọi /ky-bu. Họ tên, mã, thôn là dữ liệu: chỉ hiện
 // bằng {{ }}.
-// 16/11/2026 (người dùng gửi ảnh trang Nhập đơn trên máy: "cái layout phải như thế này chứ ?"): danh sách thành CỘT TRÁI cạnh form như
-// cột đơn đã lưu của chế độ trên máy (DonDaLuu.vue — cùng lớp CSS, cùng độ rộng nhớ, thu gọn được): ô tìm mã / họ tên (GET /don/tim), Ghép
+// 16/11/2026 (người dùng gửi ảnh trang Nhập đơn: "cái layout phải như thế này chứ ?"): danh sách thành CỘT TRÁI cạnh form (thu gọn
+// được, độ rộng nhớ): ô tìm mã / họ tên (GET /don/tim), Ghép
 // điện thoại, Theo ngày, đơn của ngày (bấm mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy), dòng tổng có In cả ngày + Chuyển vào OCR.
 // Trước đó là khối rộng cả trang dưới form — trang dài, cả trang cuộn, khung xem trước bị đẩy khỏi màn hình.
 // 17/11/2026 — bản web sửa được đơn đã lưu như cột Theo ngày của chế độ trên máy (prop suaDuoc): bấm một đơn còn sửa được (đã lưu, chưa
 // chuyển vào OCR — don-tt.ts: suaDuocDon; đơn điện thoại gửi được từ lượt ba) → phát `mo`, trang nạp đơn vào form (POST …/nhap-don/mo-da-luu)
 // rồi Lưu lên máy chủ = Lưu thay đổi đúng đơn đó; đơn đang sửa tô nền (dangSua). PDF đơn mở bằng nút PDF cuối hàng (và menu chuột phải);
 // đơn không sửa được (đã chuyển) bấm vẫn mở PDF như trước. Hủy đơn đang sửa → phát `daXoa` (trang về Đơn mới).
-// 17/11/2026 — nút Đối chiếu chủ như cột đơn đã lưu trên máy (DonDaLuu.vue): cùng hộp DoiChieuChu.vue, nguồn máy chủ trung tâm (diaBan).
+// 17/11/2026 — nút Đối chiếu chủ: hộp DoiChieuChu.vue, nguồn máy chủ trung tâm (diaBan).
 // 17/11/2026 (người dùng: "các user làm đơn thì chỉ xem được của họ, admin có thể xem tổng hợp của tất cả user, để có thể in ra") — máy
 // chủ chỉ trả đơn do chính người đang đăng nhập lưu (mục cột ghi "Đơn của bạn"); quản trị viên (`xem_tat_ca`) thấy đơn của mọi người,
 // dòng phụ của mỗi đơn có tên người làm, ô Người làm lọc theo một người — danh sách, tìm, In cả ngày, Chuyển vào OCR đều theo ô đó.
@@ -33,7 +33,7 @@
 // 18/11/2026 (phím tắt, như cột đơn đã lưu trên máy — phim-cot-don.ts): ↑ ↓ giữa ô tìm và các hàng đơn, Enter mở đơn; `/` vào ô tìm.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
-import type { NoiLamDung } from '../../api/noi-lam'
+import type { DiaBanTtDung } from '../../api/dia-ban-tt'
 import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
@@ -56,7 +56,7 @@ interface DsDon {
 
 // xemTrongTrang (18/11/2026): trang có khung xem trước → Xem PDF / bấm đơn không sửa được (trong app) thì phát `xem` để trang hiện
 // PDF ở khung bên phải; không có (trang chưa có form) thì mở thẻ mới như trước.
-const props = defineProps<{ nl: NoiLamDung; suaDuoc?: boolean; dangSua?: string; coNutGhep?: boolean; xemTrongTrang?: boolean }>()
+const props = defineProps<{ db: DiaBanTtDung; suaDuoc?: boolean; dangSua?: string; coNutGhep?: boolean; xemTrongTrang?: boolean }>()
 const emit = defineEmits<{ loi: [string]; mo: [id: string]; daXoa: [id: string]; xem: [x: XemPdf] }>()
 const ds = ref<DsDon | null>(null)
 const ngay = ref('')
@@ -64,7 +64,7 @@ const dangGhi = ref(false)
 const hoi = ref<'' | 'chuyen' | number>('')               // số = id đơn đang hỏi Hủy
 const ghep = ref<MaGhep | null>(null)
 const moDoiChieu = ref(false)
-const diaBan = computed(() => props.nl.tt.diaBanId)
+const diaBan = computed(() => props.db.tt.diaBanId)
 const donHuy = computed(() => (typeof hoi.value === 'number' ? ds.value?.ds.find(d => d.id === hoi.value) ?? null : null))
 
 // ---- ô Người làm (mọi người / một người) — lọc danh sách, tìm, In cả ngày, Chuyển vào OCR

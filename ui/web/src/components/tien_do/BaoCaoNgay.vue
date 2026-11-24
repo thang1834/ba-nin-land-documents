@@ -1,40 +1,32 @@
 <script setup lang="ts">
 // Tab Báo cáo ngày của trang Tiến độ (trang riêng đến 11/11/2026; pages/tien_do.vue chỉ dựng thành phần này khi tab được mở lần đầu) —
-// TRANG MẪU cho các phiên trang (docs/chuyen-giao-dien/quy-uoc.md). Máy chủ: ui/api/routers/tien_do_bao_cao_ngay.py.
-// Từ 12/11/2026 theo khung file "BÁO CÁO CÔNG VIỆC". Thứ tự: cổng (thôn / tự tạo file) → hàng file + tải → khung việc
-// (▶ Cập nhật hôm nay, đang chạy + ⏹ Dừng, kết quả) + lần cập nhật gần nhất → bảng TỔNG HỢP (kỳ theo dõi sửa tại chỗ) → bảng của một
-// thôn (sáu dòng loại đất; ô Phân khai và Đã bàn giao VPĐK nhập tay, 💾 Lưu ghi vào file). Việc vừa xong / ngữ cảnh đổi → nạp lại.
+// TRANG MẪU cho các phiên trang (docs/chuyen-giao-dien/quy-uoc.md). Máy chủ trung tâm: trung_tam/routers/tien_do_bao_cao_ngay.py (qua
+// nguon.ts). Từ 12/11/2026 theo khung file "BÁO CÁO CÔNG VIỆC". Thứ tự: thôn / tự tạo file → hàng file + tải → ▶ Cập nhật hôm nay (xong
+// ngay trong lời gọi, câu kết quả bằng toast) + lần cập nhật gần nhất → bảng TỔNG HỢP (kỳ theo dõi sửa tại chỗ) → bảng của một thôn (sáu
+// dòng loại đất; ô Phân khai và Đã bàn giao VPĐK nhập tay, 💾 Lưu ghi vào file). Ngữ cảnh đổi → nạp lại.
 // Từ 17/11/2026: cột Tổng phân khai 2026–2027 tự tính từ danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ (ô Phân khai
 // 2026 / 2027 còn để nhập tay, không bắt buộc, không cộng vào tổng); cuối tab hiện hai sheet tờ bản đồ thôn cũ / quy đổi tờ của file;
 // thửa trên hồ sơ chưa khớp được với danh sách phân khai tách riêng (18/11/2026 đổi tên từ "Ngoài danh sách phân khai"): khối cột "Chưa khớp danh sách phân khai" ở bảng Tổng hợp, dòng cuối ở bảng
 // của thôn.
-// Bản web / app Bá Nin 0.7.0 (17/11/2026): cùng màn hình, gọi máy chủ trung tâm qua nguon.ts (trung_tam/routers/tien_do_bao_cao_ngay.py,
-// cùng khuôn). Khác: ▶ Cập nhật hôm nay xong ngay trong lời gọi (không khung việc / log), câu kết quả hiện bằng toast; tài khoản chỉ có
-// quyền xem địa bàn (`duoc_sua` false) đọc và tải được, các nút ghi khóa.
-// Bản Google Sheet cố định (18/11/2026, chỉ bản web, máy chủ nối Drive — `google_sheet`): nút Mở trên Google Sheets (máy chủ đưa bản mới
+// Tài khoản chỉ có quyền xem địa bàn (`duoc_sua` false) đọc và tải được, các nút ghi khóa.
+// Bản Google Sheet cố định (18/11/2026, máy chủ nối Drive — `google_sheet`): nút Mở trên Google Sheets (máy chủ đưa bản mới
 // nhất lên Sheet của địa bàn và cho Gmail người bấm quyền xem) và — người có quyền sửa — hộp Chia sẻ: link, danh sách Gmail xem được,
 // thêm / bỏ một Gmail (trung_tam/bao_cao_drive.py).
 import { computed, reactive, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
-import { laCong, LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
-import { laWeb } from '../../api/la-web'
 import { thongBao } from '../../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../../api/trang-thai'
-import { capNhatViec, useViec } from '../../api/viec'
-import BlockedPageNotice from '../chung/BlockedPageNotice.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import KhungCho from '../chung/KhungCho.vue'
-import JobPanel from '../chung/JobPanel.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import BangTinh from './BangTinh.vue'
 import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, saiForm, so, thanNhapTay } from './bao-cao-ngay'
 import { baoCaoNgay } from './nguon'
 
-const NHAN = 'Báo cáo ngày'
 const COT_TRIEN_KHAI = ['thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'] as const
 const CHU_TU_DEM = 'Tự đếm từ sổ bàn giao; gõ số để thay'
-const CANH_BAO_DUNG = 'Đã dừng giữa chừng: số liệu hôm nay có thể chưa ghi — bấm ▶ Cập nhật hôm nay lại.'
 
 interface TomTat {
   luc: string; ngay: string; may: string; email: string
@@ -43,32 +35,27 @@ interface TomTat {
 interface TrangThaiTrang {
   thon: string[]; loi_thon: string; co_file: boolean; tep: string; ten_file: string; sua_luc: string; tom_tat: TomTat | null
   loi_tom_tat: string; chu_thon: string
-  /** Chỉ bản web: tài khoản có quyền sửa địa bàn (không có thì các nút ghi khóa). */
+  /** Tài khoản có quyền sửa địa bàn (không có thì các nút ghi khóa). */
   duoc_sua?: boolean
-  /** Chỉ bản web: máy chủ nối Google Drive — có bản Google Sheet cố định của file. */
+  /** Máy chủ nối Google Drive — có bản Google Sheet cố định của file. */
   google_sheet?: boolean
 }
 interface ChiaSe { url: string; nguoi: { email: string; vai: string }[] }
 
-const coWeb = laWeb()
-/** Mệnh đề chỉ cách khai thôn: bản web không có "bản cài" để gửi lại — người không phải quản trị viên nhờ khai ở trang Quản trị. */
-const cauKhaiThon = () => coWeb && !trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri')
+/** Mệnh đề chỉ cách khai thôn: người không phải quản trị viên nhờ khai ở trang Quản trị. */
+const cauKhaiThon = () => !trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri')
   ? 'nhờ quản trị viên khai danh sách thôn ở trang Quản trị' : cauKhaiDiaBan('thon')
 
-const cong = ref<LoiApi | null>(null)
+const loiTt = ref('')
 const tt = ref<TrangThaiTrang | null>(null)
 const vuaTao = ref('')
 const loiTao = ref('')
-const loiTaoQuyen = ref(false)                           // bản web: người chỉ xem mở tab khi chưa có file — câu vàng, không đỏ
+const loiTaoQuyen = ref(false)                           // người chỉ xem mở tab khi chưa có file — câu vàng, không đỏ
 const bc = ref<BaoCao | null>(null)
 const loiBc = ref('')
 const thonChon = ref('')
 const nhap = reactive<Record<string, Form>>({})          // form số nhập tay theo thôn — giữ khi đổi thôn, thôn đang sửa dở không bị nạp đè
 const kyGo = ref('')
-
-const v = useViec(() => { void napLai() })
-const viecKhacDangChay = computed(() => !!v.tt?.dang_chay && v.tt.nhan !== NHAN)
-const viecTrangDangChay = computed(() => !!v.tt?.dang_chay && v.tt.nhan === NHAN)
 
 const thon = computed(() => bc.value?.thon.find(t => t.thon === thonChon.value) ?? null)
 const form = computed(() => thon.value ? nhap[thon.value.thon] ?? null : null)
@@ -79,9 +66,9 @@ const chiXem = computed(() => tt.value?.duoc_sua === false)
 async function napTrangThai() {
   try {
     tt.value = await baoCaoNgay.get<TrangThaiTrang>('trang-thai')
-    cong.value = null
+    loiTt.value = ''
   } catch (e) {
-    if (laCong(e) || e instanceof LoiApi) cong.value = e as LoiApi
+    loiTt.value = e instanceof LoiApi ? e.loi : 'Không đọc được báo cáo ngày — thử lại.'
     tt.value = null
   }
 }
@@ -131,8 +118,7 @@ watch(() => trangThai.lanDoiNguCanh, () => {
 
 const capNhat = useHanhDong(async () => {
   const r = await baoCaoNgay.post<{ cau?: string }>('cap-nhat')
-  if (!coWeb) return capNhatViec()                       // trên máy: một việc chạy nền — xong thì useViec nạp lại
-  thongBao(r.cau ?? 'Đã cập nhật báo cáo.', 'success')    // bản web: máy chủ cập nhật xong ngay trong lời gọi
+  thongBao(r.cau ?? 'Đã cập nhật báo cáo.', 'success')    // máy chủ cập nhật xong ngay trong lời gọi
   await napLai()
 })
 const taiFile = useHanhDong(() => baoCaoNgay.taiFile())
@@ -211,7 +197,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
 <template>
   <div class="flex flex-col gap-5">
 
-    <BlockedPageNotice v-if="cong" :loi="cong" />
+    <HopThongBao v-if="loiTt" muc="error" :cau="loiTt" />
     <template v-else-if="tt">
       <HopThongBao v-if="tt.loi_thon" muc="error" :cau="tt.loi_thon" />
       <HopThongBao v-else-if="!tt.thon.length && !tt.co_file" muc="warning"
@@ -261,20 +247,16 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
         </UModal>
 
         <!-- cập nhật: nút chạy / đang chạy / vừa xong -->
-        <div v-if="!viecTrangDangChay" class="flex flex-wrap items-center gap-4">
-          <UButton label="▶ Cập nhật hôm nay" color="primary" :loading="capNhat.dang.value" :disabled="!!v.tt?.dang_chay || chiXem"
+        <div class="flex flex-wrap items-center gap-4">
+          <UButton label="▶ Cập nhật hôm nay" color="primary" :loading="capNhat.dang.value" :disabled="chiXem"
                    @click="capNhat.chay()" />
           <span class="text-sm text-[var(--gtdd-chu-phu)]">
-            <template v-if="viecKhacDangChay">Đang có việc khác chạy — chờ xong rồi cập nhật.</template>
-            <template v-else-if="tt.tom_tat">Lần cập nhật gần nhất: {{ tt.tom_tat.luc }} — máy {{ tt.tom_tat.may
+            <template v-if="tt.tom_tat">Lần cập nhật gần nhất: {{ tt.tom_tat.luc }} — máy {{ tt.tom_tat.may
             }}<template v-if="tt.tom_tat.email"> ({{ tt.tom_tat.email }})</template>.</template>
             <template v-else-if="!tt.loi_tom_tat">Chưa cập nhật lần nào.</template>
             <template v-if="chiXem"> Bạn chỉ có quyền xem địa bàn này.</template>
           </span>
         </div>
-        <JobPanel :nhan="NHAN" :canh-bao-dung="CANH_BAO_DUNG" tieu-de-log="Log lần cập nhật" :so-dong-chay="30" :so-dong-xong="60"
-                  :cau-dang-chay="t => `Đang cập nhật báo cáo… (${t.da_chay})`"
-                  :cau-ket-qua="t => `Cập nhật ${t.ket_qua === 'xong' ? 'xong' : 'dừng / có lỗi'} sau ${t.da_chay}.`" />
 
         <!-- ghi chú của lần cập nhật gần nhất -->
         <HopThongBao v-if="tt.loi_tom_tat" muc="warning" :cau="tt.loi_tom_tat" />
@@ -389,7 +371,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
               </UFormField>
               <div class="flex items-center gap-2 pb-px">
                 <UButton label="💾 Lưu số nhập tay" color="primary" size="sm" :loading="luu.dang.value"
-                         :disabled="!dangSua(thon.thon) || saiForm(form) || viecTrangDangChay || chiXem" @click="luu.chay()" />
+                         :disabled="!dangSua(thon.thon) || saiForm(form) || chiXem" @click="luu.chay()" />
                 <UButton v-if="dangSua(thon.thon)" label="Hoàn tác" color="neutral" variant="ghost" size="sm" @click="hoanTac" />
               </div>
             </div>

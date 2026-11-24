@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Khung kết quả Bước 0 — Kiểm tra của bản web (trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm): như KetQuaChay.vue + khối Log của
+// Khung kết quả Bước 0 — Kiểm tra của bản web (trang Chạy bước Excel, máy chủ trung tâm): như KetQuaChay.vue + khối Log của
 // trang trên máy — câu xong / dừng vì lỗi, ≤ 3 dòng lỗi, rồi toàn bộ nhật ký của scripts/0_kiem_tra.py trong LogView (Chỉ cảnh báo & lỗi,
 // ⬇ Tải log). Bước 0 chạy ngay trên máy chủ (trung_tam/may_tho.kiem_buoc_0) nên kết quả về cùng lời gọi, không qua bảng việc.
 import { computed, ref } from 'vue'

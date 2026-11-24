@@ -1,7 +1,6 @@
-"""Lớp lõi giao diện: dựng lệnh từng bước và chạy/dừng tiến trình con với log trực tiếp."""
+"""Lớp lõi giao diện: dựng lệnh từng bước, đọc log."""
 
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -9,7 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'ui'))
 
-from core import commands, logview, runner  # noqa: E402
+from core import commands, logview  # noqa: E402
 
 
 def test_build_argv_each_stage(dia_ban_tam, tmp_path):
@@ -85,41 +84,6 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     assert '--ra-soat' not in a
 
 
-def test_runner_streams_log_and_rejects_parallel(tmp_path, monkeypatch):
-    r = runner.JobRunner(log_dir=tmp_path / 'logs')
-    # script giả in tiếng Việt từng dòng
-    script = tmp_path / 'in.py'
-    script.write_text("import time\nfor i in range(3):\n    print(f'dòng {i} có dấu')\n    time.sleep(0.2)\n", encoding='utf-8')
-    monkeypatch.setattr(runner.paths, 'SCRIPTS', tmp_path)
-    r.start('thử', 'in.py', [])
-    with pytest.raises(RuntimeError):
-        r.start('thử 2', 'in.py', [])
-    assert r.wait(timeout=20) == 0
-    log = r.tail()
-    assert 'dòng 0 có dấu' in log and log.index('dòng 0') < log.index('dòng 2') and 'mã thoát 0' in log
-    assert r.finished_count() == 1 and r.status()['running'] is False
-    assert (tmp_path / 'logs').glob('*.log')
-
-
-def test_runner_loi_khoi_chay_khong_doi_trang_thai(tmp_path, monkeypatch):
-    """Lỗi 10/11/2026: nhãn / argv / ended_at=None đặt TRƯỚC Popen — Popen ném lỗi thì _proc vẫn là việc cũ, lần _reap kế gán mã thoát
-    của việc cũ cho nhãn mới và tăng finished_count (báo "xong" giả). Nay lỗi khởi chạy → RuntimeError câu tiếng Việt, trạng thái giữ."""
-    script = tmp_path / 'ok.py'
-    script.write_text("print('xong')\n", encoding='utf-8')
-    monkeypatch.setattr(runner.paths, 'SCRIPTS', tmp_path)
-    r = runner.JobRunner(log_dir=tmp_path / 'logs')
-    r.start('việc cũ', 'ok.py', [])
-    assert r.wait(timeout=20) == 0
-    truoc, dem = r.status(), r.finished_count()
-    r.python = str(tmp_path / 'khong_co_python.exe')
-    with pytest.raises(RuntimeError, match='Không khởi chạy được "việc mới"'):
-        r.start('việc mới', 'ok.py', ['--x'])
-    assert r.status() == truoc and r.finished_count() == dem and 'xong' in r.tail()
-    with pytest.raises(RuntimeError, match='Không khởi chạy được'):
-        r.start('env hỏng', 'ok.py', [], extra_env={'GTDD_DIA_BAN': None})
-    assert r.status() == truoc
-
-
 def test_viec_tren_phien_nhan_ra_buoc4_theo_don_vi():
     """Lỗi 10/11/2026: rào "đang có việc chạy trên phiên" ở trang Rà soát chỉ tìm mã phiên trong argv — Bước 4 OCR theo thôn chỉ có
     --don-vi <thôn> nên Lưu / Xóa dòng không bị chặn và ghi sổ nền không hoãn trong lúc Bước 4 ghi vào chính phiên đó."""
@@ -133,24 +97,6 @@ def test_viec_tren_phien_nhan_ra_buoc4_theo_don_vi():
     assert not commands.viec_tren_phien({**b4, 'running': False}, 'ocr_an_duc')
     assert not commands.viec_tren_phien(st('0_kiem_tra.py', '--luong', 'ocr', '--don-vi', 'An Đức'), 'ocr_an_duc')
     assert not commands.viec_tren_phien(st('4_ocr_processor.py', '--don-vi', 'a/b'), 'ocr_a_b')     # tên sai: không ném
-
-
-def test_runner_stop_kills_child_tree(tmp_path, monkeypatch):
-    """Tiến trình cha sinh tiến trình cháu ghi nhịp vào file; stop() phải dừng cả cháu."""
-    beat = tmp_path / 'beat.txt'
-    child = tmp_path / 'child.py'
-    child.write_text(f"import time\nwhile True:\n    open(r'{beat}', 'a').write('x')\n    time.sleep(0.1)\n", encoding='utf-8')
-    parent = tmp_path / 'parent.py'
-    parent.write_text(f"import subprocess, sys, time\nprint('bắt đầu', flush=True)\np = subprocess.Popen([sys.executable, r'{child}'])\np.wait()\n", encoding='utf-8')
-    monkeypatch.setattr(runner.paths, 'SCRIPTS', tmp_path)
-    r = runner.JobRunner(log_dir=tmp_path / 'logs')
-    r.start('cha', 'parent.py', [])
-    assert runner.wait_until(lambda: beat.exists() and beat.stat().st_size > 0, timeout=10)
-    assert r.stop() is True
-    size = beat.stat().st_size
-    time.sleep(0.6)
-    assert beat.stat().st_size == size, 'tiến trình cháu vẫn chạy sau stop()'
-    assert r.status()['running'] is False and 'đã dừng' in r.tail()
 
 
 def test_cau_don_vi(dia_ban_tam):

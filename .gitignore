@@ -21,11 +21,11 @@ __pycache__/
 graphify-out/
 .claude/settings.local.json
 .venv/
-# Dữ liệu thử của máy chủ thử (cổng 8502 / 8503, .claude/launch.json): bản sao tạm, dữ liệu giả
+# Dữ liệu thử (bản sao tạm, dữ liệu giả) — trước 24/11/2026 của máy chủ giao diện thử 8502 / 8503
 .thu/
-# Gói ZIP do dong_goi/dong_goi.py sinh ra
+# Gói ZIP do dong_goi/dong_goi.py sinh ra (đóng gói gỡ 24/11/2026; giữ để thư mục cũ còn trên máy không lọt vào git)
 dist/
-# Thư mục dựng của dong_goi/dong_goi.py (từ 13/11/2026, thay C:\GTDD_DONG_GOI): BaNin*/, thu_test/, log/, du_lieu_thu/ — dựng lại mỗi lần
+# Thư mục dựng cũ của dong_goi/dong_goi.py (13–24/11/2026): BaNin*/, thu_test/, log/, du_lieu_thu/
 .dong_goi/
 # Giao diện mới (ui/web, Vite + Vue — docs/chuyen-giao-dien/quy-uoc.md): node_modules mỗi worktree tự npm ci; bản dựng ui/web/dist/
 # chỉ phiên điều phối commit (git add -f, .gitattributes đánh dấu binary); .d.ts do plugin sinh mỗi lần chạy Vite

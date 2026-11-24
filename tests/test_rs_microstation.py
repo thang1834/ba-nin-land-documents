@@ -5,18 +5,15 @@ test, docstring và mốc ngày của file đó (docstring của lớp = docstri
 - test_rs_c5b_microstation.py
 - test_rs_c5f_microstation.py"""
 
-import json
 import re
 import os
 import subprocess
 import sys
-import time
 from types import ModuleType
 
 import pytest
 
 from conftest import load_script, ROOT
-from co_dinh_api import _may
 
 sys.path.insert(0, str(ROOT / 'ui'))
 
@@ -127,41 +124,8 @@ def _dung_sau_khi_chuyen(cfg, monkeypatch, tmp_path, doi_dia_ban):
     return [c[2] for c in goi if c[0] == 'taskkill']
 
 
-# ---------------------------------------------------------------- T4-201: trang Bản đồ không biết lần đọc ngầm
-def _con_ghi(dich):
-    """Tiến trình con python (ngoài JobRunner) ghi liên tục vào file dich — đóng vai xuat_ban_do.py do xuat_ban_do_ngam khởi chạy."""
-    code = ('import sys, time, pathlib\np = pathlib.Path(sys.argv[1]); p.parent.mkdir(parents=True, exist_ok=True)\n'
-            'while True:\n    p.write_text("x", encoding="utf-8")\n    time.sleep(0.05)\n')
-    return subprocess.Popen([sys.executable, '-c', code, str(dich)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def _to_json(so, thua=()):
-    return {'to': so, 'nguon': f'DC{so}.dgn', 'xuat_luc': '2026-10-24T08:00:00', 'level_ranh': 'Level 10', 'loi': '', 'to_ung_vien': [so],
-            'thong_ke': {'so_da_giac': len(thua), 'co_so_thua': len(thua), 'canh_cut': 0}, 'thua': list(thua)}
-
-
-def _xuat_ngam(tmp_path, monkeypatch):
-    """Module xuat_ban_do_ngam với LOG_DIR / PID_FILE (tính lúc import từ config) trỏ vào thư mục tạm của test."""
-    import xuat_ban_do_ngam as XBN
-    he = tmp_path / 'he_thong_ban_do'
-    he.mkdir(exist_ok=True)
-    monkeypatch.setattr(XBN, 'LOG_DIR', he)
-    monkeypatch.setattr(XBN, 'PID_FILE', he / 'dang_chay.pid')
-    return XBN, he
-
-
-def _bo_co_dgn(cfg):
-    tm = cfg.thu_muc_bo_ban_do('sau_quy_hoach')
-    tm['JSON'].mkdir(parents=True)
-    tm['DGN'].mkdir(parents=True)
-    (tm['JSON'] / '81.json').write_text(json.dumps(_to_json(81)), encoding='utf-8')
-    (tm['DGN'] / 'DC81.dgn').write_bytes(b'dgn 81')
-    (tm['DGN'] / 'DC82.dgn').write_bytes(b'dgn 82')
-    return tm
-
-
 class TestC5bMicrostation:
-    """Rà soát C5b — MicroStation COM và tiến trình ngoài JobRunner (T9-901, T9-903, T4-203, T9-103, T4-201).
+    """Rà soát C5b — MicroStation COM và tiến trình ngoài JobRunner (T9-901, T9-903, T4-203, T9-103).
 
     Không có MicroStation thật: COM giả lập đúng tính chất V8i đã ghi nhận (config.BAN_DO_PHIEN_MS, docs/cac-buoc.md) — COM đơn thể
     hiện: DispatchEx khi đã có ustation.exe chạy thì trả về đúng tiến trình đó, không sinh tiến trình mới. Danh sách ustation.exe
@@ -266,49 +230,6 @@ class TestC5bMicrostation:
         da_tat = _dung_sau_khi_chuyen(dia_ban_tam, monkeypatch, tmp_path, doi_dia_ban=True)
         print('\ntaskkill đã gọi:', da_tat)
         assert '424242' in da_tat, f'--dung chỉ tắt {da_tat}; MicroStation ngầm 424242 của địa bàn A còn sống, microstation.pid còn nằm lại'
-
-    @pytest.mark.ngoai_goi
-    def test_t4_201_trang_ban_do_khong_biet_xuat_ngam_dang_chay(self, dia_ban_tam, app_api, tmp_path, monkeypatch):
-        """T4-201 (A.xung_dot_luong#18, A.khoa#70, A.todo). Có lần đọc ngầm (xuat_ban_do_ngam: dang_chay.pid trỏ tới tiến trình python đang
-        sống, đang ghi raw/*.tmp vào thư mục bộ) thì trang Bản đồ phải coi là ĐANG ĐỌC: khóa 'Đọc lại tất cả' / Đọc / Xóa / tải lên (như khi
-        runner đang đọc) hoặc ít ra cảnh báo. Trước khi sửa: dang_doc chỉ xét runner → nút mở, không một lời. Kiểm qua API trang Bản đồ
-        (GET /api/ban-do/tong-quan, /doc; lệnh đọc bị 423)."""
-        XBN, he = _xuat_ngam(tmp_path, monkeypatch)
-        tm = _bo_co_dgn(dia_ban_tam)
-        con = _con_ghi(tm['RAW'] / '82.raw.json.tmp')
-        try:
-            log = he / 'xuat_20261029_080000.log'
-            log.write_text('GIAI ĐOẠN 1\n', encoding='utf-8')
-            (he / 'dang_chay.pid').write_text(f'{con.pid}\t{log}\n', encoding='utf-8')
-            assert XBN.trang_thai() == 2                       # chính cơ chế ngầm nói: ĐANG CHẠY (pid sống)
-            m = _may(app_api)                                  # dây nối thật: không vá dang_doc_ngam
-            assert m.get('/api/ban-do/tong-quan').json()['dang_doc'] == 'ngam'
-            assert m.get('/api/quan-tri-ban-do/doc').json() == {'tinh_trang': 'ngam'}     # không phải lượt đọc của runner: không có ⏹ Dừng
-            r = m.post('/api/quan-tri-ban-do/bo', json={'ten': 'Mới'})
-            assert r.status_code == 423 and 'ngầm' in r.json()['loi'] and str(con.pid) not in r.text, r.text   # không hiện pid (03/11/2026)
-        finally:
-            con.kill()
-            con.wait(10)
-
-    def test_control_t4_201_pid_cu_cap_lai_cho_python_khac_khong_khoa_trang(self, dia_ban_tam, app_api, tmp_path, monkeypatch):
-        """CONTROL (điều kiện của judge: không khóa nhầm trang): dang_chay.pid cũ (lần chạy ngầm đã xong lâu, ví dụ trước khi khởi động lại
-        máy) mà Windows cấp lại PID đó cho một python.exe khác tạo SAU lúc ghi file → trang không khóa, không cảnh báo đọc ngầm."""
-        XBN, he = _xuat_ngam(tmp_path, monkeypatch)
-        _bo_co_dgn(dia_ban_tam)
-        con = _con_ghi(tmp_path / 'khac.txt')
-        try:
-            f = he / 'dang_chay.pid'
-            f.write_text(f'{con.pid}\t{he / "xuat_cu.log"}\n', encoding='utf-8')
-            cu = time.time() - 3600
-            os.utime(f, (cu, cu))                               # file ghi một giờ trước khi tiến trình mang PID này ra đời
-            assert XBN.trang_thai() == 0                        # --trang-thai cũng không còn báo ĐANG CHẠY (rà soát T4-202, C6)
-            assert XBN.dang_doc_ngam() is None
-            m = _may(app_api)
-            assert m.get('/api/ban-do/tong-quan').json()['dang_doc'] is None
-            assert m.get('/api/quan-tri-ban-do/doc').json().get('tinh_trang') != 'ngam'
-        finally:
-            con.kill()
-            con.wait(10)
 
 
 # ======================================================================== từ test_rs_c5f_microstation.py

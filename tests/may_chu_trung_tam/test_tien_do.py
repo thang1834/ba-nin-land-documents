@@ -1,7 +1,6 @@
 """Trang Tiến độ trên máy chủ trung tâm (trung_tam/routers/tien_do.py — phần số liệu của bản web): cùng một địa bàn giả, dựng một lần
-bằng file dưới data/ (tests/test_tien_do._dia_ban_gia) và một lần trong CSDL, hai máy chủ phải trả CÙNG khuôn, cùng số — trừ đúng các chỗ
-máy chủ trung tâm không có nguồn (giờ chạy Bước 1, tờ 3 cấp trong bảng phan_loai_thua, gợi ý tả thư mục trên máy). Đọc theo quyền địa bàn;
-bảng Mọi địa bàn chỉ gồm địa bàn được cấp. Dữ liệu giả, không PII."""
+bằng file dưới data/ (tests/test_tien_do._dia_ban_gia) và một lần trong CSDL (đến 24/11/2026 còn so khuôn / số với máy chủ giao diện
+8501 đọc từ file — 8501 đã gỡ). Đọc theo quyền địa bàn; bảng Mọi địa bàn chỉ gồm địa bàn được cấp. Dữ liệu giả, không PII."""
 
 import json
 from datetime import date, datetime, timedelta, timezone
@@ -89,51 +88,34 @@ def _doc(may_khach, h, db_id):
     return r.json()
 
 
-def test_dia_ban_khop_giao_dien_tren_may(tren_may_chu, may_khach, vao, may):
-    """Cùng khuôn, cùng số với GET /api/tien-do/dia-ban của giao diện trên máy đọc cùng địa bàn giả từ file."""
+def test_dia_ban(tren_may_chu, may_khach, vao):
+    """Khuôn và số của GET /dia-ban/{id}/tien-do trên địa bàn giả (đến 24/11/2026 còn so với GET /api/tien-do/dia-ban của máy chủ
+    giao diện 8501 đọc cùng địa bàn từ file — 8501 đã gỡ)."""
     a = _doc(may_khach, vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'}), tren_may_chu.id)
-    b = may.get('/api/tien-do/dia-ban').json()
-    assert set(a) == set(b) | {'su_kien_id'} and a['dia_ban'] == b['dia_ban'] == 't/p' and a['ten'] == b['ten'] == 't › p' and a['co_du_lieu']
-    # ô số: cùng giá trị / dòng phụ; hai ô tả thư mục trên máy có gợi ý riêng của máy chủ
-    assert [(o['nhan'], o['gia_tri'], o['phu'], o['mau_phu']) for o in a['o_so']] == [(o['nhan'], o['gia_tri'], o['phu'], o['mau_phu']) for o in b['o_so']]
+    assert 'su_kien_id' in a and a['dia_ban'] == 't/p' and a['ten'] == 't › p' and a['co_du_lieu']
     assert [(o['nhan'], o['gia_tri']) for o in a['o_so']] == [('Thửa Bước 1', '110'), ('Hồ sơ quét', '7'), ('Đã OCR', '6'),
                                                             ('Dòng đã kiểm', '5/7'), ('Báo cáo Bước 5', '2'), ('Đã thu GCN (sổ)', '1')]
     assert a['o_so'][2]['phu'] == 'còn 1'                                                      # An Đức: HS3 đã quét, chưa OCR
-    goi_y = [(x['goi_y'], y['goi_y']) for x, y in zip(a['o_so'], b['o_so'])]
-    assert [x == y for x, y in goi_y] == [True, False, False, True, True, True]
-    assert all('dau_vao' not in x and '.json' not in x for x, _ in goi_y)
-    assert a['thanh'] == b['thanh'] and [t['chu'] for t in a['thanh']] == ['Quy chủ: 13/40 (32 %)', 'Hồ sơ đã nộp: 2/70 (3 %)',
-                                                                         'OCR hồ sơ: 6/7 (86 %)', 'Rà soát OCR: 5/7 (71 %)']
+    assert all('dau_vao' not in o['goi_y'] and '.json' not in o['goi_y'] for o in a['o_so'])
+    assert [t['chu'] for t in a['thanh']] == ['Quy chủ: 13/40 (32 %)', 'Hồ sơ đã nộp: 2/70 (3 %)', 'OCR hồ sơ: 6/7 (86 %)',
+                                              'Rà soát OCR: 5/7 (71 %)']
     # tab Quy chủ và phân loại: Bước 1 (bảng phan_loai_thua) phủ nhật ký quy chủ đã đẩy
-    assert a['phan_loai'] == b['phan_loai'] and a['phan_loai']['bang'][4]['da_quy_chu'] == 13
-    # theo thôn và tờ: giống hết trừ cột Tờ 3 cấp — phan_loai_thua không giữ tờ 3 cấp nên lấy theo dòng cùng mã của sổ theo dõi
-    # (1_1, 1_2: Xã Cũ B tờ 99), cộng tờ của thôn cũ như máy
-    assert set(a['theo_to']) == set(b['theo_to']) and len(a['theo_to']['bang']) == len(b['theo_to']['bang']) == 4
-    for k in ('chua_gan_to', 'co_thon_cu', 'bieu_do'):
-        assert a['theo_to'][k] == b['theo_to'][k], k
-    for x, y in zip(a['theo_to']['bang'], b['theo_to']['bang']):
-        assert {k: v for k, v in x.items() if k != 'to_3_cap'} == {k: v for k, v in y.items() if k != 'to_3_cap'}
+    assert a['phan_loai']['bang'][4]['da_quy_chu'] == 13
+    # theo thôn và tờ: phan_loai_thua không giữ tờ 3 cấp nên lấy theo dòng cùng mã của sổ theo dõi (1_1, 1_2: Xã Cũ B tờ 99)
+    assert len(a['theo_to']['bang']) == 4
     assert a['theo_to']['bang'][0]['thon_cu'] == 'Triệu: 26-27, 34\nBưởi'           # thôn cũ theo thứ tự khai trong thon.json, như máy
     assert [r['to_3_cap'] for r in a['theo_to']['bang']] == ['26-27, 34; Cũ B: 99', '', '', '']
-    assert [r['to_3_cap'] for r in b['theo_to']['bang']] == ['26-27, 34; Cũ A: 11, 13', 'Cũ A: 12', '', 'Cũ A: 14-16']
-    # tab Hồ sơ OCR theo thôn: giống hết trừ giờ OCR của phiên đang chạy (máy: giờ sửa thư mục; máy chủ: lúc tạo phiên)
-    ta, tb = a['thon'], b['thon']
+    # tab Hồ sơ OCR theo thôn
+    ta = a['thon']
     assert [r['thon'] for r in ta['bang']] == ['An Đức', 'Chợ Sa', 'Tứ Sơn']                     # _cu_bo không phải thôn
     assert [r['ho_so'] for r in ta['bang']] == [4, 2, 1]             # Tứ Sơn: không dòng ho_so_quet nào, hồ sơ của phiên OCR vẫn tính
-    assert [{k: v for k, v in r.items() if k != 'ocr_gan_nhat'} for r in ta['bang']] == \
-        [{k: v for k, v in r.items() if k != 'ocr_gan_nhat'} for r in tb['bang']]
-    assert [r['ocr_gan_nhat'] for r in ta['bang']][:2] == [r['ocr_gan_nhat'] for r in tb['bang']][:2] == ['03/11/2026 09:00', '04/11/2026 09:00']
+    assert [r['ocr_gan_nhat'] for r in ta['bang']][:2] == ['03/11/2026 09:00', '04/11/2026 09:00']
     assert ta['bang'][0]['bao_cao_gan_nhat'] == '30/10/2026 08:00 · đạt' and ta['bang'][1]['bao_cao_gan_nhat'] == '05/11/2026 07:30'
-    for k in ('bieu_do_ocr', 'bieu_do_ra_soat', 'viec', 'chua_ho_so'):
-        assert ta[k] == tb[k], k
     assert ta['viec'][0]['cau'].startswith('1 hồ sơ mới chưa OCR') and ta['viec'][2]['cau'].startswith('Bước 4 chưa xong')
-    # các phiên: Bước 1 không có giờ chạy trên máy chủ; phiên đang chạy khác giờ như trên
-    pa, pb = ({p['ma']: p for p in d['phien']} for d in (a, b))
-    assert list(pa) == list(pb) == ['ddk_an_duc', 'ocr_an_duc', 'ocr_cho_sa', 'ocr_dang_chay', 'phien_1']
-    for ma in pa:
-        assert {k: v for k, v in pa[ma].items() if k != 'xong_luc'} == {k: v for k, v in pb[ma].items() if k != 'xong_luc'}, ma
-    assert pa['phien_1']['xong_luc'] == '' and pb['phien_1']['xong_luc'] == '20/10/2026 15:00'
-    assert pa['ocr_dang_chay']['xong_luc'].endswith(' (đang chạy)') and pa['ocr_an_duc']['xong_luc'] == pb['ocr_an_duc']['xong_luc']
+    # các phiên: Bước 1 không có giờ chạy trên máy chủ
+    pa = {p['ma']: p for p in a['phien']}
+    assert list(pa) == ['ddk_an_duc', 'ocr_an_duc', 'ocr_cho_sa', 'ocr_dang_chay', 'phien_1']
+    assert pa['phien_1']['xong_luc'] == '' and pa['ocr_dang_chay']['xong_luc'].endswith(' (đang chạy)')
     assert pa['ocr_an_duc']['ra_soat'] == '3/5 đã kiểm'                                           # bảng ra_soat_moi_… không tính
     assert a['bao_cao_gom'] == [] and a['canh_bao_ban_giao'] == ''
 
@@ -201,7 +183,7 @@ def test_quy_chu_sua_tren_may_chu_va_so_ban_giao(tren_may_chu, phien, may_khach,
     assert {o['nhan']: o for o in d['o_so']}['Báo cáo Bước 5']['phu'] == '1 hồ sơ đã bàn giao'
 
 
-def test_bao_cao_gom_ca_xa(gia, tren_may_chu, phien, may_khach, vao, may):
+def test_bao_cao_gom_ca_xa(gia, tren_may_chu, phien, may_khach, vao):
     """Báo cáo gom cả xã của Bước 5 trên máy chủ (bao_cao không gắn phiên) tính như thư mục bao_cao_ocr/ trên máy: cộng vào ô Báo cáo
     Bước 5, liệt kê dưới bảng Các phiên, là sự kiện "(cả xã)" của tab Theo thời gian — không tính cho thôn nào."""
     ten = 'BaoCao_ThuThap_OCR_p_06-11-2026_10h00.xlsx'
@@ -213,36 +195,31 @@ def test_bao_cao_gom_ca_xa(gia, tren_may_chu, phien, may_khach, vao, may):
                        kiem={'dong': 4, 'phien': ['ocr_an_duc', 'ocr_cho_sa']}, tao_luc=datetime(2026, 11, 6, 10, tzinfo=VN)))
     phien.commit()
     h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
-    a, b = _doc(may_khach, h, tren_may_chu.id), may.get('/api/tien-do/dia-ban', params={'lam_moi': 'gom'}).json()
-    assert a['bao_cao_gom'] == b['bao_cao_gom'] == [{'file': ten, 'luc': '06/11/2026 10:00'}]
-    bc = [{o['nhan']: o for o in d['o_so']}['Báo cáo Bước 5'] for d in (a, b)]
-    assert bc[0] == bc[1] and bc[0]['gia_tri'] == '3' and '2/3 thôn đã có báo cáo' in bc[0]['goi_y']
-    assert [r['bao_cao_gan_nhat'] for r in a['thon']['bang']] == [r['bao_cao_gan_nhat'] for r in b['thon']['bang']]
+    a = _doc(may_khach, h, tren_may_chu.id)
+    assert a['bao_cao_gom'] == [{'file': ten, 'luc': '06/11/2026 10:00'}]
+    bc = {o['nhan']: o for o in a['o_so']}['Báo cáo Bước 5']
+    assert bc['gia_tri'] == '3' and '2/3 thôn đã có báo cáo' in bc['goi_y']
     tg = may_khach.get(f'/api/v1/dia-ban/{tren_may_chu.id}/tien-do/theo-thoi-gian', headers=h).json()
     xuat = tg['su_kien'][1]
     assert (xuat['loai'], xuat['cong_don_cuoi']) == ('bao_cao', 3) and xuat['cot']['loai'] == ['(cả xã)', 'An Đức', 'Chợ Sa']
-    assert tg['su_kien'] == may.get('/api/tien-do/theo-thoi-gian').json()['su_kien']
 
 
-def test_theo_thoi_gian_va_moc_chup(gia, tren_may_chu, phien, may_khach, vao, may):
-    """Tab Theo thời gian: cùng khuôn, cùng số với GET /api/tien-do/theo-thoi-gian của giao diện trên máy; mốc chụp nằm ở bảng
+def test_theo_thoi_gian_va_moc_chup(gia, tren_may_chu, phien, may_khach, vao):
+    """Tab Theo thời gian: mốc chụp nằm ở bảng
     tien_do_moc — GET không ghi, POST moc chụp hôm nay (cùng ngày ghi đè), một mốc → câu tóm tắt, từ hai mốc → đường + bảng tăng theo kỳ."""
     url = f'/api/v1/dia-ban/{tren_may_chu.id}/tien-do/theo-thoi-gian'
     h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
-    a, b = may_khach.get(url, headers=h).json(), may.get('/api/tien-do/theo-thoi-gian').json()
-    assert a == b and a['ky'] == 'tuan' and a['so_moc'] == 0 and a['duong'] is None
+    a = may_khach.get(url, headers=h).json()
+    assert a['ky'] == 'tuan' and a['so_moc'] == 0 and a['duong'] is None
     assert [(s['nhan'], s['cong_don_cuoi'], s['don_vi']) for s in a['su_kien']] == [('Hồ sơ OCR mới', 7, 'hồ sơ'), ('Lần xuất báo cáo Bước 5', 2, 'lần')]
     assert a['su_kien'][0]['cot']['loai'] == ['An Đức', 'An Đức (đơn)', 'Chợ Sa', 'Tứ Sơn']
     assert phien.execute(M.TienDoMoc.__table__.select()).first() is None                            # GET không chụp mốc
     assert may_khach.post('/api/v1/tien-do/moc', headers=h).json() == {'da_chup': ['t/p']}
-    assert may.post('/api/tien-do/moc').json() == {'da_chup': ['t/p']}
     moc = phien.execute(M.TienDoMoc.__table__.select()).all()
     assert len(moc) == 1 and moc[0].dia_ban_id == tren_may_chu.id and moc[0].ngay == datetime.now(VN).date()
-    tren_may = TD.doc_moc(gia)[0][1]
-    assert moc[0].du_lieu['tong'] == tren_may['tong'] and moc[0].du_lieu['thon'] == tren_may['thon']   # cùng nội dung với mốc của máy
     assert moc[0].du_lieu['tong']['da_kiem'] == 4 and moc[0].du_lieu['tong']['b1_da_quy_chu'] == 13
-    a, b = may_khach.get(url, headers=h, params={'ky': 'thang'}).json(), may.get('/api/tien-do/theo-thoi-gian', params={'ky': 'thang'}).json()
-    assert a == b and a['so_moc'] == 1 and a['cau_mot_moc'].startswith('Mới có một mốc (') and 'dòng đã kiểm 4' in a['cau_mot_moc']
+    a = may_khach.get(url, headers=h, params={'ky': 'thang'}).json()
+    assert a['so_moc'] == 1 and a['cau_mot_moc'].startswith('Mới có một mốc (') and 'dòng đã kiểm 4' in a['cau_mot_moc']
     # chụp lại trong ngày: ghi đè, vẫn một dòng — số mới nhất trong ngày
     phien.execute(M.RaSoatDong.__table__.update().where(M.RaSoatDong.ma_dong == 'HS2#1', M.RaSoatDong.bang == 'ra_soat.xlsx')
                   .values(trang_thai=TD.DA_KIEM))
@@ -282,14 +259,12 @@ def test_theo_thoi_gian_va_moc_theo_quyen(tren_may_chu, phien, may_khach, vao):
     assert d['su_kien'] == [] and d['so_moc'] == 0
 
 
-def test_moi_dia_ban_chi_dia_ban_duoc_cap(tren_may_chu, phien, may_khach, vao, may):
+def test_moi_dia_ban_chi_dia_ban_duoc_cap(tren_may_chu, phien, may_khach, vao):
     trong = M.DiaBan(ma='t/q', ten_tinh='t', ten_xa='q')
     phien.add(trong)
     phien.commit()
     d = may_khach.get('/api/v1/tien-do/tong-quan', headers=vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})).json()
     assert [r['ma'] for r in d['dong']] == ['t/p'] and d['loi'] == []
-    tren_may = {r['ma']: r for r in may.get('/api/tien-do/tong-quan').json()['dong']}['t/p']
-    assert {k: v for k, v in d['dong'][0].items() if k != 'cap_nhat'} == {k: v for k, v in tren_may.items() if k != 'cap_nhat'}
     assert d['dong'][0]['thua_buoc1'] == '110 — 70 có chủ / 40 cần quy chủ' and d['dong'][0]['da_thu_gcn'] == '1/3 (33 %)'
     assert d['dong'][0]['cap_nhat'] != 'chưa có dữ liệu'
     # quản trị viên: mọi địa bàn; địa bàn trống vẫn có dòng

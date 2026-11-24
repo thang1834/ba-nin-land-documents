@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// Trang Rà soát OCR (05-ra-soat-so-theo-doi.md phần Rà soát + "Bổ sung sau soát" D.1). Máy chủ: ui/api/routers/ra_soat_ocr.py (bảng, lưu,
-// thêm dòng chép, xóa, đọc lại) và ra_soat_ocr_anh.py (trang ảnh); trong app Bá Nin đã đăng nhập thì chọn được Nơi làm = Máy chủ trung tâm
-// (bảng trong CSDL chung, khóa theo dòng, tự cập nhật khi người khác lưu — components/ra_soat_ocr/nguon.ts). Dòng hiện tại nhớ theo ID (vị trí chỉ dự phòng); bản nháp form theo
+// Trang Rà soát OCR (05-ra-soat-so-theo-doi.md phần Rà soát + "Bổ sung sau soát" D.1) trên máy chủ trung tâm (bảng trong CSDL chung,
+// khóa theo dòng, tự cập nhật khi người khác lưu — components/ra_soat_ocr/nguon.ts). Dòng hiện tại nhớ theo ID (vị trí chỉ dự phòng); bản nháp form theo
 // (phiên, bảng, ID) — chỉ mất khi chính mình Lưu / ＋ / 🗑 dòng đó, ↻, đổi phiên / bảng; người khác / Excel sửa bảng không nạp lại form
 // (D.52). Đổi dòng / hồ sơ: phần đã gõ cất vào kho nháp theo dòng (`khoNhap`), quay lại còn nguyên, nhãn Dòng có "✎ chưa lưu" (12/11/2026).
 // Rời trang (chuyển trang trong SPA, F5, đóng tab) khi còn dòng có ô khác bảng (dòng đang mở + kho nháp) → hỏi lại trước (như Sổ theo dõi).
@@ -10,26 +9,25 @@
 // 18/11/2026: nút Form ↔ Bảng (nhớ `gtdd_rs_che_do`). Bảng = mọi dòng của hồ sơ đang xem (không theo bộ lọc), sửa trong lưới, một nút Lưu
 // ghi cả hồ sơ và đặt Đã kiểm (dòng Loại bỏ giữ), ⇅ Đồng bộ thửa — components/ra_soat_ocr/bang-ho-so.ts. Ô sửa trong bảng dùng chung kho
 // nháp theo dòng với form: chuyển qua lại không mất gì; Ctrl+Enter = Lưu bảng.
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRefs, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { usePhimTrang, type PhimTrang } from '../api/phim-trang'
-import { api, laCong, LoiApi } from '../api/client'
+import { LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
-import { useNoiLam } from '../api/noi-lam'
+import { useDiaBanTt } from '../api/dia-ban-tt'
 import { trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
-import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/ImageViewer.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
-import ONoiLam from '../components/chung/ONoiLam.vue'
+import HangDiaBanTt from '../components/chung/HangDiaBanTt.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import BaoCaoTrungTam from '../components/ra_soat_ocr/BaoCaoTrungTam.vue'
 import ChiaPhien from '../components/ra_soat_ocr/ChiaPhien.vue'
 import ChipVanDe from '../components/ra_soat_ocr/ChipVanDe.vue'
 import ThanhTrangThai from '../components/ra_soat_ocr/ThanhTrangThai.vue'
-import { nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../components/ra_soat_ocr/chia-gop-nguon'
+import { taoNguonChiaGopTrungTam } from '../components/ra_soat_ocr/chia-gop-nguon'
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import LuoiHoSo, { type CotLuoi } from '../components/ra_soat_ocr/LuoiHoSo.vue'
@@ -38,14 +36,13 @@ import { CAP_NGUON_GOC, capNguonGoc, VW_THEO_TU, vwTheoTu, catNhap, cauRoiTrang,
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, SO_THEM_MAX, soThem, ttKhiLuu, type DongBang,
 } from '../components/ra_soat_ocr/bang-ho-so'
-import { apSuKienDong, CHE_DO_TRUNG_TAM, nguonMay, taoGiuSuKien, taoNguonTrungTam, type Bang, type DsPhien, type SuKienDong, type XungDot } from '../components/ra_soat_ocr/nguon'
+import { apSuKienDong, taoGiuSuKien, taoNguonTrungTam, type Bang, type DsPhien, type SuKienDong, type XungDot } from '../components/ra_soat_ocr/nguon'
 import { nhomNguoi, taoDangLam, type NguoiDangLam, type NguoiNhom, type ViTriLam } from '../components/ra_soat_ocr/dang-lam'
 import AvatarDangLam from '../components/ra_soat_ocr/AvatarDangLam.vue'
 import LichSu from '../components/lich_su/LichSu.vue'
 import { dauLuoi, dongDaXoa, khoiPhucDong, khoiPhucLuot, khoiPhucO, lichSuPhien, oDaSua, type DauBang, type DongLs, type KhoiPhuc,
   type PhamVi } from '../components/lich_su/lich-su'
 
-const cong = ref<LoiApi | null>(null)
 const loi = ref('')
 const ds = ref<DsPhien | null>(null)
 const phien = ref('')
@@ -71,15 +68,11 @@ function boMoiNhap() {
   khoaDangNhap = ''
 }
 
-// ---------------------------------------------------------------- nơi làm: máy này / máy chủ trung tâm (15/11/2026)
-// Ô chọn và cách nhớ dùng chung với các trang khác (api/noi-lam.ts, components/chung/ONoiLam.vue).
-const nl = useNoiLam()
-const { noiLam, diaBanId: diaBanTt } = toRefs(nl.tt)
-const { sanSang } = nl
-const nguonTt = taoNguonTrungTam(() => diaBanTt.value)
-const nguon = computed(() => (noiLam.value === CHE_DO_TRUNG_TAM ? nguonTt : nguonMay))
-const trenTrungTam = computed(() => noiLam.value === CHE_DO_TRUNG_TAM)
-function bangMoi() {                                    // nguồn / địa bàn khác: dòng đang mở, cảnh báo, nháp đều của bảng cũ
+// ---------------------------------------------------------------- địa bàn trên máy chủ trung tâm (api/dia-ban-tt.ts)
+const db = useDiaBanTt()
+const diaBanTt = toRef(db.tt, 'diaBanId')
+const nguon = taoNguonTrungTam(() => diaBanTt.value)
+function bangMoi() {                                    // địa bàn khác: dòng đang mở, cảnh báo, nháp đều của bảng cũ
   tatNghe()
   curId.value = null
   canhBao.value = []
@@ -88,27 +81,25 @@ function bangMoi() {                                    // nguồn / địa bàn
   ds.value = null
   bang.value = null
 }
-function sauDoiNoiLam() {
+function sauDoiDiaBan() {
   bangMoi()
   void napLai()
 }
-// chưa đăng nhập / mất mạng lúc đọc: sau khi đăng nhập ở cửa sổ Bá Nin thì bấm Thử lại (hỏi lại app phiên mới)
+// chưa đăng nhập / mất mạng lúc đọc: bấm Thử lại (hỏi lại phiên)
 async function thuLai() {
-  await nl.hoiLaiApp()
+  await db.hoiLaiApp()
   await napLai()
 }
 
 // ---------------------------------------------------------------- nạp
 async function napPhien() {
   try {
-    if (trenTrungTam.value) await nl.napDiaBan()
-    ds.value = await nguon.value.dsPhien()
-    cong.value = null
+    await db.napDiaBan()
+    ds.value = await nguon.dsPhien()
     loi.value = ''
   } catch (e) {
     ds.value = null
-    if (laCong(e)) cong.value = e
-    else loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách phiên — tải lại trang (F5).'
+    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách phiên — tải lại trang (F5).'
     return
   }
   const p = ds.value.phien
@@ -123,7 +114,7 @@ async function napBang() {
   if (!phien.value) { bang.value = null; return }
   dangTai.value = true
   try {
-    const b = await nguon.value.bang(phien.value, bangTen.value)
+    const b = await nguon.bang(phien.value, bangTen.value)
     if (lan !== lanBang) return
     if (b.phien_id !== bang.value?.phien_id || b.bang !== bang.value?.bang) {      // dấu ô đã sửa, khung Lịch sử là của bảng cũ
       lanDau++
@@ -152,7 +143,6 @@ watch(() => trangThai.lanDoiNguCanh, async () => {
   canhBao.value = []
   for (const k of Object.keys(xungDot)) delete xungDot[k]
   boMoiNhap()
-  await sanSang                                          // biết Nơi làm rồi mới đọc (không đọc máy này rồi lại đọc máy chủ trung tâm)
   void napLai()
 }, { immediate: true })
 
@@ -180,8 +170,8 @@ let dungNghe: (() => void) | null = null
 let henDocLai = 0
 const giuSuKien = taoGiuSuKien(xuLySuKien)
 function batNghe(b: Bang) {
-  if (dungNghe || !nguon.value.nghe || b.su_kien_id === undefined) return
-  dungNghe = nguon.value.nghe(b.su_kien_id, giuSuKien.nhan, co => { matTrucTiep.value = !co })
+  if (dungNghe || !nguon.nghe || b.su_kien_id === undefined) return
+  dungNghe = nguon.nghe(b.su_kien_id, giuSuKien.nhan, co => { matTrucTiep.value = !co })
 }
 function tatNghe() {
   dungNghe?.()
@@ -217,7 +207,7 @@ function xuLySuKien(sk: SuKienDong) {
 /** Chạy việc ghi của chính mình lên dòng / các dòng `ds`; sự kiện của chúng tới trong lúc chờ được xét sau khi việc xong (gồm đọc lại
  *  bảng). Gọi lồng nhau (lô ngoài, từng dòng trong) thì giữ tới khi lớp ngoài xong. */
 function trongLucGhi<T>(ds: DongRs | DongRs[], viec: () => Promise<T>): Promise<T> {
-  return giuSuKien.trong(trenTrungTam.value ? [ds].flat().map(d => Number(d.id)) : [], viec)
+  return giuSuKien.trong([ds].flat().map(d => Number(d.id)), viec)
 }
 
 // ---------------------------------------------------------------- lọc, chọn dòng
@@ -232,10 +222,10 @@ watch(dong, d => { if (d) { curId.value = d._id; viTriCu.value = idx.value } })
 // + nhóm hình tròn ở thanh trạng thái); trong danh sách xổ của ô Phiên / Hồ sơ mỗi mục cũng có hình tròn của người đang ở đó; nhãn vàng
 // "An cũng đang mở hồ sơ này" sau nút vấn đề. Chỉ để biết, không khóa — components/ra_soat_ocr/dang-lam.ts, AvatarDangLam.vue.
 const dangLam = ref<NguoiDangLam[]>([])
-const viTriLam = computed<ViTriLam | null>(() => (trenTrungTam.value && bang.value?.phien_id !== undefined && dong.value
+const viTriLam = computed<ViTriLam | null>(() => (bang.value?.phien_id !== undefined && dong.value
   ? { phien_ocr_id: bang.value.phien_id, bang: bang.value.bang, ma_ho_so: dong.value._ma_ho_so, ma_dong: dong.value._id } : null))
-const dl = taoDangLam({ diaBanId: () => (trenTrungTam.value ? diaBanTt.value : null), viTri: () => viTriLam.value, nhan: ds => { dangLam.value = ds } })
-watch(trenTrungTam, co => (co ? dl.batDau() : dl.dung()), { immediate: true })
+const dl = taoDangLam({ diaBanId: () => diaBanTt.value, viTri: () => viTriLam.value, nhan: ds => { dangLam.value = ds } })
+dl.batDau()
 watch(() => `${diaBanTt.value}|${JSON.stringify(viTriLam.value)}`, () => dl.guiNgay())
 const nguoiPhienMa = (ma: string) => nhomNguoi(dangLam.value, n => n.phien === ma)
 // hồ sơ `ma` trong đúng phiên + bảng đang xem
@@ -348,7 +338,7 @@ async function napAnh() {
   if (!d || !b) { anh.value = { trang: [], vi_tri: {}, loi: '' }; return }
   const lan = ++lanAnh
   try {
-    const r = await nguon.value.trangAnh(b, d)
+    const r = await nguon.trangAnh(b, d)
     if (lan !== lanAnh) return
     anh.value = { trang: r.trang, vi_tri: r.vi_tri, loi: '' }
     // máy chủ trung tâm: ảnh tải bằng fetch (cần đăng nhập) — lần lượt từ trang đầu, trang nào xong hiện trang đó
@@ -379,7 +369,7 @@ async function taiTruoc() {                            // ảnh hồ sơ KẾ tr
   if (daTaiTruoc.has(khoa)) return
   daTaiTruoc.add(khoa)
   try {
-    const r = await nguon.value.trangAnh(b, view.value[i]!)
+    const r = await nguon.trangAnh(b, view.value[i]!)
     for (let j = 0; j < r.trang.length; j++) {
       const t = r.trang[j]!
       if (t.url) { const im = new Image(); im.src = t.url } else if (r.taiAnh && !t.loi) await r.taiAnh(j)
@@ -395,7 +385,7 @@ function toiO(cot: string) {
 // mình đã gõ (phần khác bản cũ cất vào kho nháp rồi đặt lại lên bản mới — ô mình không đụng tới theo bản của người kia), rồi báo câu
 // của máy chủ; bấm Lưu lần nữa là ghi phần của mình lên bản mới.
 async function dongDaDoi(e: unknown): Promise<never> {
-  if (trenTrungTam.value && e instanceof LoiApi && (e.ma === 'du_lieu_doi' || e.status === 404)) {
+  if (e instanceof LoiApi && (e.ma === 'du_lieu_doi' || e.status === 404)) {
     catNhapDangMo()
     khoaDangNhap = ''
     await napBang()
@@ -416,7 +406,7 @@ async function luuThat(kieu: 'luu' | 'ke' | 'them') {
   const khoaXd = `${b.phien}|${b.bang}|${d._id}`
   const daGui: NhapForm = { o: { ...nhap.value.o }, tt: nhap.value.tt, gc: nhap.value.gc }
   const khoaGui = khoaNhap.value
-  const r = await nguon.value.luu(kieu === 'them' ? 'them' : 'luu', b, d, daGui).catch(dongDaDoi)
+  const r = await nguon.luu(kieu === 'them' ? 'them' : 'luu', b, d, daGui).catch(dongDaDoi)
   if (r.khong_doi) {
     // 12/11/2026: máy chủ coi bản đã gửi trùng bảng (chữ thường của loại đất, khoảng trắng thừa, ngày viết khác…) → không còn là nháp
     // chưa lưu: bỏ nháp đã cất của dòng đó (đã tự sang dòng khác trong lúc chờ); còn ở dòng đó mà form khác bảng thì form về giá trị
@@ -463,7 +453,7 @@ async function xoaThat() {
   if (!d || !b) return
   const keId = dongKeId(view.value, idx.value) ?? (idx.value > 0 ? view.value[idx.value - 1]!._id : null)     // tính trước khi xóa (D.76)
   const khoaXoa = khoaNhap.value
-  const r = await nguon.value.xoa(b, d).catch(dongDaDoi)
+  const r = await nguon.xoa(b, d).catch(dongDaDoi)
   const sau = sauThaoTac({ kieu: 'xoa', idGui: d._id, idHien: curId.value, keId })
   canhBao.value = r.canh_bao
   thongBao(r.thong_bao, 'success')
@@ -473,28 +463,20 @@ async function xoaThat() {
   khoNhap.delete(khoaXoa)                                 // 12/11/2026: dòng đã xóa → bỏ nháp của nó
   if (sau.napForm) napLaiNhap(undefined, khoaXoa)         // nháp của dòng kế vừa mở (lấy từ kho) không bị bỏ theo
 }
-// 📂 thư mục hồ sơ đang xem (chế độ máy): dot/<phiên>/ho_so/<Mã>/ mở trên máy chạy máy chủ
-const moHoSo = useHanhDong(async () => {
-  if (!dong.value || !bang.value) return
-  const r = await api.post<{ cau: string }>('/api/ra-soat/mo-ho-so', { phien: bang.value.phien, ma: dong.value._ma_ho_so })
-  thongBao(r.cau, 'success')
-})
 const docLai = useHanhDong(async () => {
-  await nguon.value.docLai(phien.value, bangTen.value)
+  await nguon.docLai(phien.value, bangTen.value)
   canhBao.value = []
   boMoiNhap()                                             // 12/11/2026: bảng nền đã khác → bỏ nháp của MỌI dòng (không chỉ dòng đang mở)
   await napLai()
   napLaiNhap()
 })
-// 13/11/2026: Chia phiên cho nhiều người / Gộp bảng trả về (chế độ máy, không có ở bản chỉ Rà soát của đồng nghiệp). Gộp xong: bảng nền
+// 13/11/2026: Chia phiên cho nhiều người / Gộp bảng trả về. Gộp xong: bảng nền
 // đã khác → bỏ nháp của mọi dòng, đọc lại bảng
 const moChia = ref(false)
-const moBaoCao = ref(false)                              // máy chủ trung tâm: hộp Báo cáo Bước 5 của phiên đang mở
+const moBaoCao = ref(false)                              // hộp Báo cáo Bước 5 của phiên đang mở
 const moGop = ref(false)
-// 16/11/2026: máy chủ trung tâm cũng chia / gộp được (người dùng chốt giữ) — cùng hộp, nguồn gọi khác (chia-gop-nguon.ts)
-const coChiaGop = computed(() => (ds.value?.che_do === 'local' && !ds.value.chi_ra_soat) || ds.value?.che_do === CHE_DO_TRUNG_TAM)
-const nguonChiaGopTt = taoNguonChiaGopTrungTam(() => bang.value?.phien_id ?? null)
-const nguonChiaGop = computed(() => (ds.value?.che_do === CHE_DO_TRUNG_TAM ? nguonChiaGopTt : nguonChiaGopMay))
+// 16/11/2026: chia / gộp trên máy chủ trung tâm (người dùng chốt giữ — chia-gop-nguon.ts)
+const nguonChiaGop = taoNguonChiaGopTrungTam(() => bang.value?.phien_id ?? null)
 const menuChiaGop = [[
   { label: 'Chia phiên cho nhiều người', icon: bieuTuong('call_split'), onSelect: () => { moChia.value = true } },
   { label: 'So sánh / Gộp bảng trả về', icon: bieuTuong('call_merge'), onSelect: () => { moGop.value = true } },
@@ -508,9 +490,9 @@ async function sauGop() {
 
 // ---------------------------------------------------------------- nháp giữ qua F5 (18/11/2026 — "Làm cả 3 đợt")
 // Kho nháp + phần đã gõ của dòng đang mở ghi vào sessionStorage (cùng thẻ trình duyệt, đóng thẻ là hết — máy dùng chung không để nháp
-// lại hôm sau); bảng nạp lần đầu sau F5 thì đọc lại nháp của đúng nơi làm + phiên + bảng, dòng không còn trong bảng bỏ qua.
+// lại hôm sau); bảng nạp lần đầu sau F5 thì đọc lại nháp của đúng địa bàn + phiên + bảng, dòng không còn trong bảng bỏ qua.
 const NHO_NHAP = 'gtdd_rs_nhap'
-const noiNhap = computed(() => (trenTrungTam.value ? `tt:${diaBanTt.value ?? ''}` : `may:${trangThai.nguCanh?.dia_ban ?? ''}`))
+const noiNhap = computed(() => `tt:${diaBanTt.value ?? ''}`)
 let henGhiNhap = 0
 let daKhoiPhuc = false
 function ghiNhap() {
@@ -705,9 +687,8 @@ const themLuoi = useHanhDong(async (tuId: string, nVao: unknown) => {
     try {
       if (!d) throw new LoiApi(409, 'du_lieu_doi', `dòng ${tuId} không còn trong bảng — bấm ↻ Đọc lại.`)
       const g = gocCua(d)
-      const r = await trongLucGhi(d, () => nguon.value.luu('them', b!, d, g))
+      const r = await trongLucGhi(d, () => nguon.luu('them', b!, d, g))
       if (r.id_moi) moi.push(r.id_moi)
-      if (!trenTrungTam.value) b = await nguon.value.bang(b.phien, b.bang)
     } catch (e) {
       loiThem = e
       break
@@ -777,7 +758,7 @@ async function xoaLuoiThat() {
   let xong = 0, loiXoa: unknown = null
   for (const d of ds) {
     try {
-      const r = await trongLucGhi(d, () => nguon.value.xoa(bang.value!, d))
+      const r = await trongLucGhi(d, () => nguon.xoa(bang.value!, d))
       canh.push(...r.canh_bao)
       khoNhap.delete(khoaCua(d._id))
       xong++
@@ -817,12 +798,11 @@ async function luuBangThat() {
     const d = b.dong.find(r => r._id === g.id)
     try {
       if (!d) throw new LoiApi(409, 'du_lieu_doi', 'dòng không còn trong bảng — bấm ↻ Đọc lại.')
-      const r = await trongLucGhi(d, () => nguon.value.luu('luu', b, d, g.f))
+      const r = await trongLucGhi(d, () => nguon.luu('luu', b, d, g.f))
       xong++
       if (r.khong_doi) continue
       canh.push(...r.canh_bao, ...r.xung_dot.map(x => `Dòng ${g.id}: không lưu "${x.cot}" — ${x.ly_do}.`))
       if (r.xung_dot.length) { xungDot[g.khoa] = r.xung_dot; coXd = true } else delete xungDot[g.khoa]
-      if (!trenTrungTam.value) b = await nguon.value.bang(b.phien, b.bang)
     } catch (e) {
       loiLuu = e
       break
@@ -872,7 +852,7 @@ async function napDau() {
 }
 const dauDong = computed(() => (dong.value ? dauBang.value[dong.value._id] : undefined))
 const dauSuaLuoi = computed(() => dauLuoi(dauBang.value, dongHoSo.value.map(d => d._id)))
-const coLichSu = computed(() => trenTrungTam.value && bang.value?.phien_id !== undefined)
+const coLichSu = computed(() => bang.value?.phien_id !== undefined)
 const moLichSu = ref(false)
 const lichSuCua = ref<{ phienId: number; bang: string; maDong: string; maHoSo: string } | null>(null)
 function xemLichSu(id?: string) {
@@ -1019,7 +999,7 @@ function canhBaoRoi(e: BeforeUnloadEvent) {
 // chuyển trang trong ứng dụng khi còn ô chưa lưu: hỏi lại (bản nháp không giữ khi rời trang)
 useHoiRoiTrang(() => cauRoiTrang(dsChuaLuu.value))
 onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
-onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); tatNghe(); window.clearTimeout(henDau); nguonTt.dong(); dl.dung() })
+onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); tatNghe(); window.clearTimeout(henDau); nguon.dong(); dl.dung() })
 
 const DS_TT: string[] = [...TRANG_THAI]
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({
@@ -1030,13 +1010,11 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- 15/11/2026: Nơi làm — chỉ có trong app Bá Nin đã đăng nhập máy chủ trung tâm -->
-    <ONoiLam :nl="nl" :co-loi="!!(loi || cong)" @doi="sauDoiNoiLam" @thu-lai="thuLai">
-      <UBadge v-if="trenTrungTam && matTrucTiep" label="Mất kết nối — đang nối lại" :icon="bieuTuong('doc_lai')" color="warning" variant="subtle"
+    <HangDiaBanTt :co-loi="!!loi" @doi="sauDoiDiaBan" @thu-lai="thuLai">
+      <UBadge v-if="matTrucTiep" label="Mất kết nối — đang nối lại" :icon="bieuTuong('doc_lai')" color="warning" variant="subtle"
               class="mb-1.5" title="Bấm ↻ Đọc lại để xem bản mới" />
-    </ONoiLam>
-    <BlockedPageNotice v-if="cong" :loi="cong" />
-    <HopThongBao v-else-if="loi" muc="error" :cau="loi" />
+    </HangDiaBanTt>
+    <HopThongBao v-if="loi" muc="error" :cau="loi" />
     <HopThongBao v-else-if="ds && !ds.phien.length" muc="warning" :cau="ds.cau" />
     <template v-else-if="ds">
       <UAlert v-if="bang?.canh_bao_phien" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="bang.canh_bao_phien" />
@@ -1103,16 +1081,12 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
               </div>
             </template>
           </UPopover>
-          <UTooltip v-if="bang.che_do === 'local'" text="Mở thư mục hồ sơ">
-            <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :disabled="!dong" :loading="moHoSo.dang.value"
-                     aria-label="Mở thư mục hồ sơ" @click="moHoSo.chay()" />
-          </UTooltip>
-          <UDropdownMenu v-if="coChiaGop" :items="menuChiaGop" :content="{ align: 'end' }">
+          <UDropdownMenu :items="menuChiaGop" :content="{ align: 'end' }">
             <UTooltip text="Chia / Gộp">
               <UButton :icon="bieuTuong('call_split')" color="neutral" variant="ghost" aria-label="Chia / Gộp" />
             </UTooltip>
           </UDropdownMenu>
-          <UTooltip v-if="trenTrungTam && bang.phien_id !== undefined" text="Báo cáo Bước 5">
+          <UTooltip v-if="bang.phien_id !== undefined" text="Báo cáo Bước 5">
             <UButton :icon="bieuTuong('description')" color="neutral" variant="ghost" aria-label="Báo cáo Bước 5" @click="moBaoCao = true" />
           </UTooltip>
           <UTooltip v-if="coLichSu" text="Lịch sử — ai sửa ô nào, lúc nào; khôi phục giá trị cũ">
@@ -1225,11 +1199,11 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
         </template>
       </template>
       <KhungCho v-else-if="dangTai" kieu="chia" cau="Đang đọc bảng rà soát…" />
-      <BaoCaoTrungTam v-if="trenTrungTam && bang && bang.phien_id !== undefined && diaBanTt !== null" v-model:open="moBaoCao" :dia-ban-id="diaBanTt"
+      <BaoCaoTrungTam v-if="bang && bang.phien_id !== undefined && diaBanTt !== null" v-model:open="moBaoCao" :dia-ban-id="diaBanTt"
                       :phien-id="bang.phien_id" :phien="bang.phien" :bang="bang.bang" :chua-kiem="tk.chua" />
       <LichSu v-if="coLichSu && lichSuCua" v-model:open="moLichSu" :tieu-de="`Lịch sử — ${lichSuCua.maDong}`" :pham-vi="phamViLichSu"
               :khoi-phuc="khoiPhuc" />
-      <template v-if="coChiaGop && bang">
+      <template v-if="bang">
         <ChiaPhien v-model:open="moChia" :phien="bang.phien" :bang="bang.bang" :nguon="nguonChiaGop" />
         <GopBang v-model:open="moGop" :phien="bang.phien" :bang="bang.bang" :nguon="nguonChiaGop" @xong="sauGop" />
       </template>

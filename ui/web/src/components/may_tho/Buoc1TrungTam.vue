@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm: Bước 1 (phân loại / tách theo thôn / thôn cũ) chạy NGAY TRÊN MÁY CHỦ (18/11/2026 —
+// Trang Chạy bước Excel (máy chủ trung tâm): Bước 1 (phân loại / tách theo thôn / thôn cũ) chạy NGAY TRÊN MÁY CHỦ (18/11/2026 —
 // người dùng: "chạy bước 1 này giữ nguyên như đang có local đi chứ không có máy thợ gì hết"; trước đó xếp cho máy thợ): bấm ▶ Chạy Bước 1
 // là máy làm việc của máy chủ nhận ngay (trung_tam/buoc_1.py), khung đang chạy + Log tự cập nhật + ⏹ Dừng hiện dưới nút như khối việc
 // của trang trên máy (ViecDangChay.vue). File Excel TDP tải lên
@@ -44,7 +44,7 @@ import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
 import KetQuaBuoc0 from './KetQuaBuoc0.vue'
 import KetQuaBuoc1 from './KetQuaBuoc1.vue'
 import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, chiaSePhanLoai, kiemTraBuoc0, luuDaLam, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, sheetPhanLoai, taiLenExcel, taiTep,
-  THU_MUC_EXCEL, viecBuoc1DangChay, viecBuoc1GanNhat, xepBuoc1, type KetQuaBuoc0 as KqBuoc0, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
+  luuNhatKy, THU_MUC_EXCEL, viecBuoc1DangChay, viecBuoc1GanNhat, xepBuoc1, type KetQuaBuoc0 as KqBuoc0, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
 import ViecDangChay from './ViecDangChay.vue'
 import ViecMayTho from './ViecMayTho.vue'
 import ChiaSeSheet from '../so_theo_doi/ChiaSeSheet.vue'
@@ -460,7 +460,8 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
       <template #content>
         <div class="flex flex-col gap-2 pt-2">
           <UAlert v-if="loiNk" color="error" variant="subtle" :description="loiNk" />
-          <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0" :trong="viecLog ? 'Chưa có log của lần chạy này.' : '(chưa có)'" />
+          <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0" :trong="viecLog ? 'Chưa có log của lần chạy này.' : '(chưa có)'"
+                   :tai-ve="() => luuNhatKy(nk.dong, `buoc_1_${viecLog?.id ?? ''}.txt`)" />
         </div>
       </template>
     </UCollapsible>
