@@ -167,8 +167,7 @@ pub fn chon_bo(cac_ban: &[Gt], giu: i64, giu_gio: usize) -> Vec<Gt> {
     }
     let mut bo = Vec::new();
     for (_, mut ds) in theo_loai {
-        // sorted(…, reverse=True) ổn định: bản trùng tên giữ thứ tự cũ
-        ds.reverse();
+        // sorted(…, reverse=True) ổn định: bản trùng tên giữ thứ tự cũ (không đảo trước — Python không đảo nhóm bằng nhau)
         ds.sort_by_key(|b| std::cmp::Reverse(ten(b)));
         let mut ngay: Vec<String> = Vec::new();
         for (i, b) in ds.iter().enumerate() {
@@ -755,5 +754,20 @@ mod tests {
         mong.extend((18..24).map(|h| format!("4_{h:02}")));
         mong.insert("3_23".into());
         assert_eq!(giu, mong);
+    }
+
+    /// Hai bản trùng tên (chạy hai lần trong một phút): `sorted(…, reverse=True)` của Python giữ thứ tự Drive trả về giữa bản
+    /// trùng tên — bản đứng trước là "bản mới nhất của ngày" được giữ, bản sau vào thùng rác (kiểm chéo 24/11/2026: bản Rust đảo).
+    #[test]
+    fn chon_bo_ban_trung_ten_giu_thu_tu_drive() {
+        let mut ds = vec![
+            ban("a", "banin-2026-11-01_0200.dump", "csdl"),
+            ban("b", "banin-2026-11-01_0200.dump", "csdl"),
+        ];
+        ds.push(ban("c", "banin-2026-11-02_0200.dump", "csdl"));
+        let bo: Vec<String> = chon_bo(&ds, 2, 0).iter().map(id).collect();
+        assert_eq!(bo, vec!["b"]);
+        let bo: Vec<String> = chon_bo(&ds, 1, 1).iter().map(id).collect();
+        assert_eq!(bo, vec!["a", "b"]);
     }
 }
