@@ -2,9 +2,9 @@
 // đang lưu không bị đặt lại mà được lưu tiếp.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ref } from 'vue'
-import { _datFetch, LoiApi } from '../src/api/client'
+import { LoiApi } from '../src/api/client'
 import { trangThai } from '../src/api/trang-thai'
-import { useTuLuuQuyChu, type The } from '../src/components/chung/ban-do/tu-luu-quy-chu'
+import { useTuLuuQuyChu, type DichQuyChu, type KetQuaLuu, type The } from '../src/components/chung/ban-do/tu-luu-quy-chu'
 
 function the(ma: string, chu = '', ghi_chu = ''): The {
   return { ma, to: '81', so_thua: Number(ma.split('_')[1]), trang_thai: 'Chưa có chủ', tdp: '', che_do: 'may', chu_b1: '', sheet: 'NN - Chưa có chủ',
@@ -14,22 +14,31 @@ function json(than: unknown, status = 200) {
   return new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
 }
 interface Cho { url: string; than: Record<string, unknown> | null; tra: (r: Response) => void }
+let cho: Cho[] = []
+/** Nơi đọc / lưu giả: mỗi lời gọi chờ trong `cho` tới khi test trả lời; trả lời lỗi → LoiApi như trung-tam.ts. */
+function goi<T>(url: string, than: Record<string, unknown> | null): Promise<T> {
+  return new Promise<Response>(tra => { cho.push({ url, than, tra }) }).then(async r => {
+    const j = await r.json() as Record<string, unknown>
+    if (!r.ok) throw new LoiApi(r.status, String(j.ma ?? 'loi_http'), String(j.loi ?? ''), j)
+    return j as T
+  })
+}
+const DICH: DichQuyChu = {
+  the: tham => goi<The>(`/ban-do/thua?${new URLSearchParams(tham)}`, null),
+  luu: than => goi<KetQuaLuu>('/ban-do/quy-chu', than),
+}
 
 describe('tự lưu quy chủ', () => {
-  let cho: Cho[]
   beforeEach(() => {
     cho = []
-    trangThai.nguCanh = { dia_ban: 't/p', ten_tinh: 't', ten_xa: 'p', tdp: '', co_o_thon: true, co_o_dia_ban: true, tieu_de_tab: '', dang_chay: false }
-    _datFetch((url, init) => new Promise<Response>(tra => {
-      cho.push({ url: String(url), than: init?.body ? JSON.parse(String(init.body)) : null, tra })
-    }))
+    trangThai.nguCanh = { dia_ban: 't/p', ten_tinh: 't', ten_xa: 'p', tdp: '', co_o_thon: true, co_o_dia_ban: true, tieu_de_tab: '' }
   })
   const xong = () => new Promise(r => setTimeout(r, 0))
 
   it('lưu thửa A chậm, đã sang thửa B: phản hồi của A không đè thẻ B, gõ cho B thì ghi vào B', async () => {
     const khoa = ref('81|81_2')
     const daLuu: string[] = []
-    const t = useTuLuuQuyChu(() => khoa.value, ma => daLuu.push(ma))
+    const t = useTuLuuQuyChu(() => khoa.value, ma => daLuu.push(ma), () => DICH)
     void t.nap('81', '81_2')
     cho.shift()!.tra(json(the('81_2')))
     await xong()
@@ -53,7 +62,7 @@ describe('tự lưu quy chủ', () => {
 
   it('409 của thửa A đến sau khi đã sang B cũng bị bỏ', async () => {
     const khoa = ref('81|81_2')
-    const t = useTuLuuQuyChu(() => khoa.value, () => undefined)
+    const t = useTuLuuQuyChu(() => khoa.value, () => undefined, () => DICH)
     void t.nap('81', '81_2')
     cho.shift()!.tra(json(the('81_2')))
     await xong()
@@ -72,7 +81,7 @@ describe('tự lưu quy chủ', () => {
 
   it('ô thứ hai sửa trong lúc đang lưu ô thứ nhất: giữ chữ vừa gõ rồi lưu tiếp', async () => {
     const khoa = ref('81|81_2')
-    const t = useTuLuuQuyChu(() => khoa.value, () => undefined)
+    const t = useTuLuuQuyChu(() => khoa.value, () => undefined, () => DICH)
     void t.nap('81', '81_2')
     cho.shift()!.tra(json(the('81_2')))
     await xong()
@@ -93,7 +102,7 @@ describe('tự lưu quy chủ', () => {
 
   it('đang lưu thửa A thì sang B, gõ và rời ô ngay: ô của B được lưu khi lần lưu của A về', async () => {
     const khoa = ref('81|81_2')
-    const t = useTuLuuQuyChu(() => khoa.value, () => undefined)
+    const t = useTuLuuQuyChu(() => khoa.value, () => undefined, () => DICH)
     void t.nap('81', '81_2')
     cho.shift()!.tra(json(the('81_2')))
     await xong()
@@ -116,7 +125,7 @@ describe('tự lưu quy chủ', () => {
 
   it('cách xem tờ 2 cấp: cach đi kèm lời nạp và lời lưu của thẻ đó; thẻ theo bộ không gửi cach', async () => {
     const khoa = ref('hai_cap|25|25_2')
-    const t = useTuLuuQuyChu(() => khoa.value, () => undefined)
+    const t = useTuLuuQuyChu(() => khoa.value, () => undefined, () => DICH)
     void t.nap('25', '25_2', 'hai_cap')
     const get = cho.shift()!
     expect(get.url).toContain('cach=hai_cap')
@@ -139,7 +148,7 @@ describe('tự lưu quy chủ', () => {
     expect(cho.shift()!.than).not.toHaveProperty('cach')
   })
 
-  it('nơi đọc / lưu riêng (máy chủ trung tâm): nạp và lưu đi qua dich, không gọi máy chủ giao diện; 409 nạp lại giá trị mới', async () => {
+  it('nạp và lưu đi qua dich của nguồn (máy chủ trung tâm); 409 nạp lại giá trị mới', async () => {
     const goi: string[] = []
     const dich = {
       the: async (tham: Record<string, string>) => { goi.push(`the ${tham.ma} ${tham.cach ?? ''}`); return { ...the('25_2'), che_do: 'trung_tam' as const } },
@@ -153,7 +162,7 @@ describe('tự lưu quy chủ', () => {
     t.o.value.chu = 'Tên Của Tôi'
     await t.luu()
     expect(goi).toEqual(['the 25_2 hai_cap', 'luu 25_2 {"chu":"Tên Của Tôi","ghi_chu":""}'])
-    expect(cho).toEqual([])                                  // không gọi /api/ban-do/… của máy
+    expect(cho).toEqual([])                                  // không gọi nơi đọc / lưu khác
     expect([t.the.value!.o.chu, t.o.value.chu, t.canhBao.value]).toEqual(['Tên Người Khác', 'Tên Người Khác', ['Không lưu "Tên chủ": người khác vừa sửa']])
   })
 })

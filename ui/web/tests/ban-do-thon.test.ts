@@ -1,20 +1,19 @@
 // Trang Bản đồ theo thôn đang chọn ở khung Địa bàn làm việc đầu trang (17/11/2026 — bản web có ô Thôn / TDP ở đầu trang): ô Phạm vi lấy
 // mặc định từ thôn đó; đổi thôn ở đầu trang khi trang đang mở thì Phạm vi theo thôn mới (lựa chọn tự đặt ở trang chỉ nhớ trong lúc còn ở
-// thôn đó). Bản web lọc TDP (thửa TDP khác tô xám, Cần quy chủ) luôn theo thôn ở đầu trang — 18/11/2026 bỏ ô Thôn / TDP riêng ở khung
+// thôn đó). Lọc TDP (thửa TDP khác tô xám, Cần quy chủ) luôn theo thôn ở đầu trang — 18/11/2026 bỏ ô Thôn / TDP riêng ở khung
 // phải. MapView / TheThua / TheCanQuyChu là bản giả, máy chủ giả.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import ui from '@nuxt/ui/vue-plugin'
-import { api } from '../src/api/client'
 import { datNguCanh, trangThai, type KhoiDong, type NguCanh } from '../src/api/trang-thai'
 import { _datMoiTruong, layPhien } from '../src/api/trung-tam'
 import { datPhienWeb, nguCanhWeb } from '../src/api/web'
 import BanDoTrang from '../src/pages/ban_do.vue'
+import { boMayChuGia, datMayChuGia } from './may-chu-gia'
 
-vi.mock('../src/api/viec', () => ({ useViec: () => ({ tt: null }) }))
 
-const NC: NguCanh = { dia_ban: 't/p', ten_tinh: 'T', ten_xa: 'P', tdp: '', co_o_thon: true, co_o_dia_ban: true, tieu_de_tab: 'GTDD', dang_chay: false }
+const NC: NguCanh = { dia_ban: 't/p', ten_tinh: 'T', ten_xa: 'P', tdp: '', co_o_thon: true, co_o_dia_ban: true, tieu_de_tab: 'GTDD' }
 const THON = [{ ten: 'Thôn A', to: ['1', '3'] }, { ten: 'Thôn B', to: ['2'] }]
 const TRONG = { type: 'FeatureCollection', features: [] }
 const BO = { chinh: { ma: 'a', ten: 'Bộ A', mau: '#000000' }, phu: null }
@@ -59,17 +58,17 @@ beforeEach(() => {
   localStorage.clear()
   trangThai.khoiDong = { trang: [] } as unknown as KhoiDong
 })
-afterEach(() => { datBase(null); trangThai.nguCanh = null; trangThai.khoiDong = null })
+afterEach(() => { datBase(null); trangThai.nguCanh = null; trangThai.khoiDong = null; boMayChuGia() })
 
 describe('trang Bản đồ theo thôn đang chọn ở đầu trang', () => {
-  it('trên máy: Phạm vi mặc định Không; đổi thôn khi đang xem nhiều tờ → theo thôn mới, không giữ lựa chọn đặt lúc ở thôn cũ', async () => {
+  it('Phạm vi mặc định Không; đổi thôn khi đang xem nhiều tờ → theo thôn mới, không giữ lựa chọn đặt lúc ở thôn cũ', async () => {
     let nhieuTo: string[] = []
-    vi.spyOn(api, 'get').mockImplementation(((url: string, tham: Record<string, unknown> = {}) => {
+    await datMayChuGia((url, tham) => {
       if (url.endsWith('/tong-quan')) return Promise.resolve(tongQuan())
       if (url.endsWith('/nhieu-to')) { nhieuTo.push(String(tham.so_to).split(',').sort().join(',')); return Promise.resolve({ to: [] }) }
       if (url.endsWith('/to')) return Promise.resolve(motTo(String(tham.so_to)))
       return Promise.resolve({})
-    }) as typeof api.get)
+    })
     trangThai.nguCanh = { ...NC, tdp: 'Thôn B' }
     const w = await dung()
     const pv = () => cacO(w).at(-1)!
@@ -100,7 +99,7 @@ describe('trang Bản đồ theo thôn đang chọn ở đầu trang', () => {
     w2.unmount()
   })
 
-  it('bản web: không có ô Thôn / TDP ở khung phải; lượt đọc lọc theo thôn ở đầu trang, thôn chưa có phiên Bước 1 riêng → cả xã', async () => {
+  it('không có ô Thôn / TDP ở khung phải; lượt đọc lọc theo thôn ở đầu trang, thôn chưa có phiên Bước 1 riêng → cả xã', async () => {
     datBase('/lam-viec/')
     datPhienWeb('p-bd', 'a@gmail.com')
     const DB = { id: 3, ma: 't/p', ten_tinh: 'T', ten_xa: 'P' }

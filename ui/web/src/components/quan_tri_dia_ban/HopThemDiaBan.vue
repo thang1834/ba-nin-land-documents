@@ -8,9 +8,8 @@ import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { trangThai, type NguCanh } from '../../api/trang-thai'
+import { trangThai } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
-import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import { duongMuc, tenTinh, type TinhTq } from './quan-tri'
@@ -24,8 +23,6 @@ interface KiemTen {
 
 const mo = defineModel<boolean>('open', { default: false })
 const props = defineProps<{ dsTinh: TinhTq[]; tinhSan?: string }>()     // tinhSan: mã tỉnh chọn sẵn (tỉnh của địa bàn đang làm)
-const v = useViec()
-const dangChay = computed(() => !!v.tt?.dang_chay)
 
 const tinhMa = ref('')
 const phuong = ref('')
@@ -64,10 +61,9 @@ watch(() => trangThai.lanDoiNguCanh, () => { mo.value = false })        // ngữ
 const coChu = computed(() => !!(tinhMa.value || phuong.value.trim()))
 
 const tao = useHanhDong(async () => {
-  const nc = await qt.post<NguCanh & { ghi_de?: string[] }>('/tao', { tinh_ma: tinhMa.value, phuong: phuong.value, ma_xa: maXa.value })
-  await apNguCanh(nc, true, nc.dia_ban ?? undefined)       // bản web: chuyển sang địa bàn vừa tạo
+  const nc = await qt.post<{ dia_ban: string | null; ghi_de?: string[] }>('/tao', { tinh_ma: tinhMa.value, phuong: phuong.value, ma_xa: maXa.value })
+  await apNguCanh(true, nc.dia_ban ?? undefined)            // chuyển sang địa bàn vừa tạo
   for (const c of nc.ghi_de ?? []) thongBao(c, 'warning', 10)
-  trangThai.canhBaoDoi = ''
   mo.value = false
 })
 </script>
@@ -102,7 +98,7 @@ const tao = useHanhDong(async () => {
     </template>
     <template #footer>
       <div class="flex w-full gap-2">
-        <UButton :label="kq?.nut ?? 'Tạo địa bàn'" color="primary" class="flex-1 justify-center" :disabled="!kq?.du || dangChay"
+        <UButton :label="kq?.nut ?? 'Tạo địa bàn'" color="primary" class="flex-1 justify-center" :disabled="!kq?.du"
                  :loading="tao.dang.value" @click="tao.chay()" />
         <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="mo = false" />
       </div>
