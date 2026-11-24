@@ -142,6 +142,8 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--bat-python': 'tham số của banin-may-chu (Rust, chỉ để thử — docs/may-chu-trung-tam.md mục 7)',
     '--nd-cao': 'biến CSS chiều cao hai khung trang Nhập đơn đăng ký (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--nd-trai': 'biến CSS độ rộng khung đầu trang Nhập đơn đăng ký (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
+    '--release': 'tham số của cargo build (docs/dong-goi.md mục 7e: dong_goi.py dựng nhị phân Rust)',
+    '--locked': 'tham số của cargo build (docs/dong-goi.md mục 7e: dong_goi.py dựng nhị phân Rust)',
 }
 
 
