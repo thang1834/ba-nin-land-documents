@@ -313,3 +313,11 @@ def test_chay_cap_nhat_so_qua_lenh_rust(monkeypatch, tmp_path):
 
     rust.write_text(f'import sys; sys.exit({lenh_rust.MA_NHUONG})', encoding='utf-8')     # nhường → script Python cùng tham số
     assert so_nen.chay_cap_nhat_so(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, BANG) == (0, 'py ' + ' '.join(doi_so) + '\n')
+
+    rust.write_text('import sys; print("rust loi"); sys.exit(3)', encoding='utf-8')       # lỗi khác 75: không chạy Python, giữ mã
+    assert so_nen.chay_cap_nhat_so(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, BANG) == (3, 'rust loi\n')
+
+    rust.write_text(f'import sys; print("rust", *sys.argv[1:]); sys.exit({lenh_rust.MA_NHUONG})', encoding='utf-8')
+    ma, ra = so_nen.chay_cap_nhat_so(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, 'ra_soat_2.xlsx')   # bảng khác: --ra-soat tới cả hai bản
+    assert da_chay[-1][-2] == '--ra-soat' and da_chay[-1][-1].endswith('ra_soat_2.xlsx') and ma == 0
+    assert ra.splitlines() == [' '.join(['rust', *doi_so, *da_chay[-1][-2:]]), ' '.join(['py', *doi_so, *da_chay[-1][-2:]])]
