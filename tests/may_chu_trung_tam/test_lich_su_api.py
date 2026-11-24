@@ -390,8 +390,9 @@ def test_don_chi_o_con_khong_khoa_tep_va_don_nguoi_khac(phien, may_khach, vao, p
     assert o['Ngày lưu'] == '23/11/2026' and o['Họ và tên'] and o['Giấy tờ nộp kèm'] == 'CCCD' and o['Chữ ký'] == 'Có'
     assert 'bí mật' not in r.text and '0' * 64 not in r.text
     assert len(may_khach.get(duong, headers=h, params={'loai': 'don', 'ma': 'D_1', 'don_id': don_id}).json()['luot']) == len(r.json()['luot'])
-    binh = vao('binh@gmail.com', quyen={po.dia_ban_id: 'sua'})                                     # đơn của ai người đó thấy
-    assert may_khach.get(duong, headers=binh, params={'loai': 'don', 'ma': 'D_1'}).json()['luot'] == []
-    assert may_khach.get(duong, headers=binh, params={'loai': 'don', 'ma': 'D_1', 'don_id': don_id}).status_code == 404
+    binh = vao('binh@gmail.com', quyen={po.dia_ban_id: 'sua'})                       # cùng địa bàn xem đơn của nhau (24/11/2026)
+    assert may_khach.get(duong, headers=binh, params={'loai': 'don', 'ma': 'D_1'}).json()['luot'] == r.json()['luot']
+    assert may_khach.get(duong, headers=binh, params={'loai': 'don', 'ma': 'D_1', 'don_id': don_id}).status_code == 200
+    assert may_khach.get(duong, headers=vao('la@gmail.com'), params={'loai': 'don', 'ma': 'D_1'}).status_code == 403
     admin = vao('quan_tri@gmail.com', vai='admin')
     assert may_khach.get(duong, headers=admin, params={'loai': 'don', 'ma': 'D_1'}).json()['luot']
