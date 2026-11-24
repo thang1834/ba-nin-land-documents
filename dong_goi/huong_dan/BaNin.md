@@ -53,7 +53,7 @@ Chọn địa bàn và thôn / TDP đang làm ở khung **Địa bàn làm việ
   - **Nhập đơn đăng ký** — gõ nhanh thông tin, in đơn cho người dân ký.
   - **Tiếp nhận hồ sơ** — hồ sơ điện thoại gửi lên máy chủ trung tâm (trong app Bá Nin đã đăng nhập máy chủ trung tâm).
   - **Đổi tên theo mã GCN** — đặt lại tên file PDF hồ sơ quét theo mã GCN (chạy ở máy chủ trung tâm).
-  - **Chạy bước OCR** — Bước 4 OCR hồ sơ (ở máy chủ trung tâm) → Bước 5 — Báo cáo Excel.
+  - **Chạy bước OCR** — Bước 4 OCR hồ sơ (ở máy chủ trung tâm); Bước 5 — Báo cáo Excel xuất ở trang Rà soát OCR.
   - **Rà soát OCR** — bắt buộc giữa Bước 4 và Bước 5: so từng dòng máy đọc với ảnh, sửa, đặt *Đã kiểm* / *Loại bỏ*.
 - **Hỏi đáp** — câu hỏi thường gặp và hướng dẫn chi tiết.
 
