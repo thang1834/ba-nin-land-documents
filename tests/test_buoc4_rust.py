@@ -79,10 +79,11 @@ def test_che_do_1_dung_rust_nhuong_khi_khong_chac():
     assert B.chon_doc(f, m=Gia(nem=KhongChac()), che_do='1')('A', [], {}, 1, True) == KQ and len(f.dem) == 1
     assert B.chon_doc(f, m=Gia(nem=TypeError()), che_do='1')('A', [], {}, 1, True) == KQ
     assert B.chon_doc(f, m=Gia(nem=PanicException()), che_do='1')('A', [], {}, 1, True) == KQ
-    rows = [{'C': 'x', '_fields_src': {}}, {'C': 'y'}]
+    rows = [{'H': 'x', '_fields_src': {}}, {'H': 'y'}]
     g = _py(None)
-    B.chon_gan_o(g, m=Gia(tra=[{'C': {'bbox': [0, 0, 1, 1]}}, {}]), che_do='1')(rows, {}, set())
-    assert rows[0]['_fields_src'] == {'C': {'bbox': [0, 0, 1, 1]}} and rows[1]['_fields_src'] == {} and not g.dem
+    hop = {'file': 'a', 'page': 1, 'bbox': [0, 0, 1, 1], 'conf': None, 'tu_khung': True}
+    B.chon_gan_o(g, m=Gia(tra=[{'H': hop}, {}]), che_do='1')(rows, {}, set())
+    assert rows[0]['_fields_src'] == {'H': hop} and rows[1]['_fields_src'] == {} and not g.dem
     B.chon_gan_o(g, m=Gia(nem=KhongChac()), che_do='1')(rows, {}, set())
     assert len(g.dem) == 1
 
