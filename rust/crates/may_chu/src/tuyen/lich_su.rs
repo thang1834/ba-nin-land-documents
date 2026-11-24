@@ -645,15 +645,12 @@ pub async fn cua_dia_ban(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         don::duoc_xem(&mut kn, &ai, d).await?;
         cau.push(" AND lich_su.ban_ghi_id = ").push_bind(d);
     } else {
-        // đơn của ai người đó thấy (routers/don_dkdd.py)
+        // đơn của mọi người ở địa bàn (routers/don_dkdd.py — cùng địa bàn xem đơn của nhau, 24/11/2026)
         cau.push(" AND lich_su.ban_ghi_id IN (SELECT d.id FROM don_dkdd d WHERE d.dia_ban_id = ")
             .push_bind(id)
             .push(" AND d.ma = ")
-            .push_bind(ma);
-        if !ai.la_admin() {
-            cau.push(" AND d.nguoi_dung_id = ").push_bind(ai.nguoi_id);
-        }
-        cau.push(")");
+            .push_bind(ma)
+            .push(")");
     }
     let ra = cac_luot(&mut kn, cau, truoc_id, sua).await?;
     kn.tra(&ra).await
