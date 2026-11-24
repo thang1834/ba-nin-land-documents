@@ -4,8 +4,7 @@
 # Cài:        pip install -r requirements.txt -c constraints.txt
 # Nâng bản:   cài bản mới của gói cần nâng, chạy bộ test, rồi sửa đúng dòng của gói đó (và gói nó kéo theo) ở đây trong cùng lần sửa.
 # Gói không cài trên một hệ điều hành (pywin32, colorama ngoài Windows) nằm ở đây không sao: pip chỉ áp ràng buộc cho gói được cài.
-# onnxruntime: ba bản dùng chung thư mục, chỉ cài MỘT (docs/cai-dat.md) — bản CPU và bản NVIDIA ghim cùng số; bản DirectML của gói
-# phát hành do dong_goi/dong_goi.py chọn (không ghim ở đây).
+# onnxruntime: ba bản dùng chung thư mục, chỉ cài MỘT (docs/cai-dat.md) — bản CPU và bản NVIDIA ghim cùng số; bản DirectML không ghim.
 alembic==1.20.1
 annotated-doc==0.0.5
 annotated-types==0.8.0

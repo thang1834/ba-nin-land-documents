@@ -1,15 +1,13 @@
-"""Rà soát — giao diện chung (phần lõi còn lại sau khi bỏ giao diện Streamlit, 11/11/2026): runner đếm việc xong một lần, build_argv so cả lệnh vừa xong,
+"""Rà soát — giao diện chung (phần lõi còn lại sau khi bỏ giao diện Streamlit, 11/11/2026): build_argv so cả lệnh vừa xong,
 chữ trên giao diện / tài liệu khớp hành vi, bảng lỗi của trang Hướng dẫn, mã chết.
 
 Gộp ngày 02/11/2026 từ 11 file test_rs_c* theo chủ đề; mỗi lớp Test<Nguồn> là một file cũ, giữ nguyên test, docstring và mốc ngày của
 file đó (docstring của lớp = docstring của file cũ). Các test AppTest của trang Streamlit đã bỏ cùng giao diện cũ (phần còn giá trị đã có
-test API ở tests/api/)."""
+test API ở tests/api/, đã gỡ cùng máy chủ giao diện 8501)."""
 
 import re
 import shutil
 import sys
-import threading
-from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -19,77 +17,7 @@ from test_rs_cac_buoc import _chay_b5, _dong_c2c_buoc5 as _dong, _phien
 
 sys.path.insert(0, str(ROOT / 'ui'))
 
-from core import commands, huong_dan, runner  # noqa: E402
-
-
-# ======================================================================== từ test_rs_c2b_khoi_dong_lai.py
-# ---------------------------------------------------------------- T4-109: _reap từ hai luồng
-def _chay_song_song(*viec):
-    loi = {}
-
-    def boc(i, f):
-        def _():
-            try:
-                f()
-            except BaseException as e:      # noqa: BLE001
-                loi[i] = e
-        return _
-
-    ts = [threading.Thread(target=boc(i, f), daemon=True) for i, f in enumerate(viec)]
-    for t in ts:
-        t.start()
-    for t in ts:
-        t.join(timeout=30)
-    assert not any(t.is_alive() for t in ts), 'luồng treo'
-    return loi
-
-
-class _HaiLanDau:
-    """Barrier chỉ chặn HAI lượt gọi đầu (hai luồng đua), các lượt sau đi thẳng; quá hạn chờ thì đi tiếp (khi đã có khóa, luồng
-    thứ hai không vào được tới đây trong lúc luồng đầu chờ)."""
-
-    def __init__(self):
-        self.rao, self.dem, self.khoa = threading.Barrier(2), 0, threading.Lock()
-
-    def __call__(self):
-        with self.khoa:
-            self.dem += 1
-            cho = self.dem <= 2
-        if cho:
-            try:
-                self.rao.wait(timeout=2)
-            except threading.BrokenBarrierError:
-                pass
-
-
-class TestC2bKhoiDongLai:
-    """Rà soát 29/10 — cụm C2b: runner._reap đếm một việc hai lần (T4-109)."""
-
-    def test_t4_109_reap_tu_hai_luong_chi_dem_mot_lan(self, tmp_path, monkeypatch):
-        """_reap() được gọi từ luồng _pump và luồng giao diện (status()/finished_count()); kiểm `ended_at is None` rồi mới gán ở câu sau
-        nên hai luồng cùng qua kiểm thì _finished tăng hai lần. Mong đợi: một việc kết thúc → finished_count() == 1."""
-        r = runner.JobRunner(log_dir=tmp_path / 'logs')
-        cho_poll, cho_now = _HaiLanDau(), _HaiLanDau()
-
-        class ProcGia:
-            returncode = 0
-            pid = 1
-
-            def poll(self):
-                cho_poll()
-                return 0
-
-        class GioGia(datetime):
-            @classmethod
-            def now(cls, tz=None):
-                cho_now()
-                return datetime.now(tz)
-
-        r._proc, r.started_at = ProcGia(), datetime.now()
-        monkeypatch.setattr(runner, 'datetime', GioGia)
-        loi = _chay_song_song(r.finished_count, r.status)
-        assert not loi, f'luồng lỗi: {loi}'
-        assert r.finished_count() == 1, f'_finished = {r._finished} cho MỘT việc'
+from core import commands, huong_dan  # noqa: E402
 
 
 # ======================================================================== từ test_rs_c4_rv.py (phần A: test_rv1_…)

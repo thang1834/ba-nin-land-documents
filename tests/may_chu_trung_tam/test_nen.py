@@ -124,15 +124,10 @@ def test_migration_thon_cu_chuyen_sang_danh_sach_giu_thu_tu(ket_noi):
     assert ket_noi.execute(text('SELECT version_num FROM alembic_version')).scalar() == _head()
 
 
-def test_khong_vao_goi_windows_va_thu_vien_da_ghim():
-    """trung_tam/ không vào gói phát hành (dong_goi chỉ chép scripts/, ui/…); thư viện riêng của nó ghim trong constraints.txt."""
-    import importlib.util
+def test_thu_vien_da_ghim():
+    """Thư viện riêng của trung_tam/ ghim trong constraints.txt."""
     from packaging.requirements import Requirement
     from packaging.utils import canonicalize_name
-    spec = importlib.util.spec_from_file_location('dong_goi_thu', ROOT / 'dong_goi' / 'dong_goi.py')
-    dg = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(dg)
-    assert dg.chon_file(['trung_tam/ung_dung.py', 'trung_tam/requirements.txt', 'scripts/config.py']) == ['scripts/config.py']
 
     def doc(tep):
         dong = (d.split('#')[0].strip() for d in Path(tep).read_text(encoding='utf-8').splitlines())

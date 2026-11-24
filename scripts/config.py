@@ -1670,9 +1670,6 @@ def don_thu_muc_tam_sot(thu_muc=None, giay=TAM_SOT_GIAY):
         da_xoa += not p.exists()
     return da_xoa
 
-# Máy chủ giao diện (scripts/may_chu_giao_dien.py — FastAPI + Vue, chỉ 127.0.0.1): chay_giao_dien.bat / .command / launch.json dùng số này.
-GIAO_DIEN_CONG = 8501
-
 # Ảnh hồ sơ / CCCD điện thoại gửi (scripts/may_chu — dùng chung với máy chủ trung tâm và trang Nhập đơn; máy chủ tiếp nhận 8510 trên máy
 # đã bỏ 16/11/2026).
 MAY_CHU_ANH_TOI_DA = 30 * 1024 ** 2     # một ảnh tải lên tối đa 30 MB
