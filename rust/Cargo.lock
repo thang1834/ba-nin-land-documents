@@ -2849,6 +2849,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
+name = "van_hanh"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "form_urlencoded",
+ "getrandom",
+ "regex",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "vcpkg"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
