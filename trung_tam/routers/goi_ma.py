@@ -4,13 +4,13 @@ Khác bộ cài app (routers/ban_app.py, không cần đăng nhập): gói mã c
 PHẢI đăng nhập. Không kiểm bản app (426): app cũ hơn bản tối thiểu vẫn lấy được gói để cập nhật.
 
 GET /api/v1/goi-ma/{loai}             goi.json của loại đó (+ url tải từng tệp); chưa phát hành → 404 khong_co
-GET /api/v1/goi-ma/{loai}/tep/{ten}   một trong hai tệp ZIP mà goi.json đang ghi"""
+GET /api/v1/goi-ma/{loai}/tep/{ten}   một trong các tệp ZIP mà goi.json đang ghi (ma, python; rust khi gói có nhị phân Rust)"""
 
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from starlette.requests import Request
 
-from trung_tam.goi_ma import doc_goi
+from trung_tam.goi_ma import PHAN, doc_goi
 from trung_tam.loi import KHONG_CO, LoiApi
 from trung_tam.xac_thuc import DANG_NHAP_MOI_BAN
 
@@ -25,10 +25,11 @@ def goi_moi(loai: str, request: Request, _ai=DANG_NHAP_MOI_BAN):
         raise LoiApi(404, KHONG_CO, CHUA_PHAT)
     tt = co[0]
     tra = {k: tt.get(k, '') for k in ('loai', 'ma_nguon', 'phien_ban_sha', 'ghi_chu', 'luc')}
-    for phan in ('ma', 'python'):
+    for phan in (*PHAN, *(['rust'] if 'rust' in tt else [])):
         tra[phan] = {**{k: tt[phan][k] for k in ('tep', 'sha256', 'co', 'chu_ky') if k in tt[phan]},
                      'url': str(request.url_for('tep_goi_ma', loai=loai, ten=tt[phan]['tep']))}
-    tra['python']['dau'] = tt['python'].get('dau', '')
+        if phan != 'ma':
+            tra[phan]['dau'] = tt[phan].get('dau', '')
     return tra
 
 
