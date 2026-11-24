@@ -1,0 +1,1 @@
+import{Nt as e,Vt as t,an as n,jt as r}from"./Button-DvfmSXF0.js";import{H as i}from"./_plugin-vue_export-helper-DufvFuMa.js";import{t as a}from"./HopThongBao-D__0L-vZ.js";var o=t({__name:`BlockedPageNotice`,props:{loi:{}},setup(t){let o=t,s=r(()=>i(o.loi)?`info`:`error`);return(r,i)=>(n(),e(a,{muc:s.value,cau:t.loi.loi},null,8,[`muc`,`cau`]))}});export{o as t};
