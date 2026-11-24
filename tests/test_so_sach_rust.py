@@ -458,6 +458,35 @@ def test_chon_sua(m, tmp_path, monkeypatch, caplog):
     assert loi_rust.chon_sua('sua_ra_soat', m=m, che_do='0')(review._ghi_review) is review._ghi_review
 
 
+def test_chon_sua_so_nhan_ra_ghi_khi_gio_sua_khong_doi(tmp_path, monkeypatch):
+    """Chế độ so: bản Python ghi lại file trong cùng nhịp đồng hồ (giờ sửa không đổi) vẫn tính là có ghi — trước đây chỉ xét giờ sửa
+    nên tính nhầm một chỗ lệch (CI đỏ chập chờn 23–24/11/2026)."""
+    class Gia:
+        class KhongChac(Exception):
+            pass
+
+        class PanicException(BaseException):
+            pass
+
+        @staticmethod
+        def sua(path, x, ra=None):
+            Path(ra).write_bytes(b'rust')
+            return x
+
+    def sua(path, x):
+        gio = path.stat().st_mtime_ns
+        path.write_text(f'py {x} dài hơn', encoding='utf-8')
+        os.utime(path, ns=(gio, gio))
+        return x
+    monkeypatch.setattr(loi_rust, 'LECH', type(loi_rust.LECH)())
+    monkeypatch.setattr(loi_rust, '_so_xlsx', lambda: type('M', (), {'so': staticmethod(lambda x, y: [])}))
+    p = tmp_path / 'x' / 'ra_soat.xlsx'
+    p.parent.mkdir()
+    p.write_text('cũ', encoding='utf-8')
+    assert loi_rust.chon_sua('sua', m=Gia, che_do='so')(sua)(p, 'a') == 'a'
+    assert not loi_rust.LECH and p.read_text(encoding='utf-8') == 'py a dài hơn'
+
+
 def test_chon_sua_so_ben_vung(tmp_path, monkeypatch, caplog):
     """Chế độ so: bản Rust ném lỗi khi bản Python chạy được → tính lệch, trả kết quả bản Python; không tạo được thư mục tạm → vẫn chạy
     bản Python; bản Rust chỉ ghi trong thư mục tạm, không đụng file thật."""
