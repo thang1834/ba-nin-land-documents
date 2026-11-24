@@ -1,18 +1,15 @@
-// Lời gọi MÁY CHỦ TRUNG TÂM (trung_tam/, docs/may-chu-trung-tam.md) từ trang giao diện — khác src/api/client.ts (máy chủ giao diện
-// trên máy): địa chỉ tuyệt đối, đăng nhập bằng chuỗi phiên trong header Authorization, không có ngữ cảnh địa bàn / TDP.
-// - Phiên do APP Bá Nin trao: cửa sổ giao diện của app gọi lệnh `phien_trung_tam` (vo_app, capabilities/giao-dien.json) → địa chỉ máy
-//   chủ + chuỗi phiên + mã bản app. Mở giao diện bằng trình duyệt thường thì không có lệnh đó → `layPhien()` trả null, trang không hiện
-//   phần làm trên máy chủ trung tâm. Chuỗi phiên chỉ nằm trong bộ nhớ của trang, không ghi localStorage.
-// - Bản web (web.ts — trang dưới /lam-viec/ của chính máy chủ trung tâm): phiên do trang đăng nhập web ghi (localStorage của máy; mã ghép:
-//   sessionStorage của thẻ), địa chỉ máy chủ = nguồn gốc của trang; 401 → bỏ phiên, vỏ hiện lại màn đăng nhập.
-// - Bản web TRONG APP Bá Nin 0.7.0 (cửa sổ app mở thẳng /lam-viec/): phiên lấy từ app bằng `phien_trung_tam` như trên — không đăng
-//   nhập Google trên trang, không ghi localStorage / sessionStorage; địa chỉ vẫn là nguồn gốc của trang (cùng máy chủ, không cần CORS).
+// Lời gọi MÁY CHỦ TRUNG TÂM (trung_tam/, docs/may-chu-trung-tam.md) — mọi lời gọi máy chủ của giao diện đi qua đây (giao diện cục bộ 8501
+// đã gỡ 24/11/2026). Trang chạy dưới /lam-viec/ của chính máy chủ trung tâm (web.ts) → địa chỉ máy chủ = nguồn gốc của trang (không cần
+// CORS); đăng nhập bằng chuỗi phiên trong header Authorization.
+// - Trình duyệt: phiên do trang đăng nhập web ghi (localStorage của máy; mã ghép: sessionStorage của thẻ); 401 → bỏ phiên, vỏ hiện lại
+//   màn đăng nhập.
+// - Trong cửa sổ app Bá Nin (app 0.7.0 trở đi mở thẳng /lam-viec/): phiên lấy từ app bằng lệnh `phien_trung_tam` (vo_app,
+//   capabilities/giao-dien.json) — không đăng nhập Google trên trang, không ghi localStorage / sessionStorage.
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
-// - Header X-BaNin-Ban-Web của mọi trả lời → so với mã bản của trang (ban-web.ts; chỉ bản web có mã, app trên máy bỏ qua).
+// - Header X-BaNin-Ban-Web của mọi trả lời → so với mã bản của trang (ban-web.ts).
 // - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).
-import { datPhienQuanTri, LoiApi, luuFile } from './client'
+import { LoiApi, luuFile } from './client'
 import { goiYBanWeb, HEADER_BAN } from './ban-web'
-import { laWeb } from './la-web'
 import { docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
 import { datPhienWeb, phienWeb } from './web'
 
@@ -48,29 +45,24 @@ function laPhien(v: unknown): v is PhienTrungTam {
 
 async function hoiApp(): Promise<PhienTrungTam | null> {
   const invoke = invokeHam()
-  if (laWeb() && !invoke) {
+  if (!invoke) {
     const phien = phienWeb()
     return phien ? { may_chu: location.origin, phien, ban: '' } : null
   }
-  if (!invoke) return null
   try {
     const v = await invoke('phien_trung_tam')
     if (!laPhien(v)) return null
-    // bản web trong app: gọi chính máy chủ đang phục vụ trang (app lưu tên của app — app.banin.id.vn — còn trang ở banin.id.vn)
-    return { may_chu: laWeb() ? location.origin : v.may_chu.replace(/\/+$/, ''), phien: v.phien, ban: String(v.ban ?? '') }
+    // gọi chính máy chủ đang phục vụ trang (app lưu tên của app — app.banin.id.vn — còn trang ở banin.id.vn)
+    return { may_chu: location.origin, phien: v.phien, ban: String(v.ban ?? '') }
   } catch {
-    return null                                          // trang không được cấp lệnh (mở ngoài cửa sổ giao diện của app)
+    return null                                          // app chưa đăng nhập / lệnh lỗi
   }
 }
 
-/** Phiên máy chủ trung tâm do app trao; null khi không chạy trong app, chưa đặt máy chủ hoặc chưa đăng nhập. Nhớ trong bộ nhớ của trang;
- *  `lamMoi` hỏi lại app (vừa đăng nhập / đăng xuất ở cửa sổ vỏ). Có phiên thì client.ts gửi kèm các lời gọi quản trị của máy chủ giao
- *  diện (datPhienQuanTri). */
+/** Phiên máy chủ trung tâm (trình duyệt: phiên đăng nhập web; trong app: phiên app trao); null khi chưa đăng nhập. Nhớ trong bộ nhớ của
+ *  trang; `lamMoi` hỏi lại (vừa đăng nhập / đăng xuất). */
 export function layPhien(lamMoi = false): Promise<PhienTrungTam | null> {
-  if (lamMoi || !nho) {
-    nho = hoiApp()
-    void nho.then(p => datPhienQuanTri(p?.phien ?? null))
-  }
+  if (lamMoi || !nho) nho = hoiApp()
   return nho
 }
 
@@ -105,8 +97,8 @@ async function goiTho(method: string, duong: string, tc: TuyChonGoi = {}): Promi
     than = await r.json()
   } catch { /* trả lời lỗi không phải JSON */ }
   if (r.status === 401) {
-    nho = null                                           // phiên hết / thiết bị bị thu hồi: lần sau hỏi lại app
-    if (laWeb()) datPhienWeb(null)                       // bản web: về màn đăng nhập
+    nho = null                                           // phiên hết / thiết bị bị thu hồi: lần sau hỏi lại
+    datPhienWeb(null)                                    // về màn đăng nhập
     throw new LoiApi(401, String(than.ma ?? 'chua_dang_nhap'), CHUA_DANG_NHAP, than)
   }
   throw new LoiApi(r.status, String(than.ma ?? 'loi_http'), String(than.loi ?? 'Máy chủ trung tâm báo lỗi — thử lại.'), than)

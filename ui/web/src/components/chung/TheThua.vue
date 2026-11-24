@@ -3,19 +3,17 @@
 // có ở bộ phụ (không tab, không ô nhập); thửa bộ chính — tiêu đề + nhãn trạng thái + 📍, hai tab Thông tin (mở sẵn mỗi khi sang thửa khác)
 // → Quy chủ. Tab Quy chủ tự lưu khi rời ô / Enter (không có nút Lưu): gửi giá trị lúc mở thẻ để máy chủ chỉ ghi ô đổi (409 khi tab khác
 // vừa sửa cùng ô — ô nạp lại giá trị mới); lưu xong giữ nguyên thửa và tab, ô nạp lại giá trị vừa lưu. Chữ dữ liệu chỉ qua {{ }}.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { api } from '../../api/client'
-import { laWeb } from '../../api/la-web'
+import { computed, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
-import { useTuLuuQuyChu, type DichQuyChu, type GhiNen } from './ban-do/tu-luu-quy-chu'
+import { useTuLuuQuyChu, type DichQuyChu } from './ban-do/tu-luu-quy-chu'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
 // chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
-// dich: nơi đọc thẻ / lưu ô (máy chủ trung tâm — components/ban_do/nguon.ts); không truyền = máy này
+// dich: nơi đọc thẻ / lưu ô (máy chủ trung tâm — components/ban_do/nguon.ts)
 // coLichSu: nút Lịch sử cuối tab Quy chủ (máy chủ trung tâm, chỉ xem — trang mở khung lich_su/LichSu.vue)
 const props = defineProps<{ p: ThuocTinh | null; phuRieng: ThuocTinh | null; bo: { chinh: BoBd; phu: BoBd | null } | null; coBoPhu: boolean; cach?: string
-  chiXem?: boolean; dich?: DichQuyChu; coLichSu?: boolean }>()
+  chiXem?: boolean; dich: DichQuyChu; coLichSu?: boolean }>()
 const emit = defineEmits<{ daLuu: [ma: string, p: ThuocTinh]; lichSu: [ma: string] }>()
 
 const tab = ref('thong_tin')
@@ -28,7 +26,7 @@ function googleMaps(p: ThuocTinh) { return `https://www.google.com/maps?q=${p.ta
 const khoaThua = computed(() => (props.p ? `${props.cach ?? ''}|${props.p.to}|${props.p.ma_to_thua || `tam:${props.p.tam_lon},${props.p.tam_lat}`}` : ''))
 // tự lưu (tu-luu-quy-chu.ts): phản hồi đến sau khi đã sang thửa khác bị bỏ; ô sửa trong lúc đang lưu được lưu tiếp, không bị đặt lại
 const { the, loiThe, o, canhBao, loiLuu, dangLuu, nap, luu } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p),
-  props.dich ? () => props.dich! : undefined)
+  () => props.dich)
 
 // mở thửa khác → về tab Thông tin, nạp giá trị lúc mở thẻ (key theo cả tâm cho thửa không số — L14)
 watch(khoaThua, () => {
@@ -37,22 +35,6 @@ watch(khoaThua, () => {
   if (p && p.ma_to_thua && p.trang_thai !== 'TDP khác' && !props.chiXem) void nap(String(p.to), p.ma_to_thua, props.cach ?? '')
   else { the.value = null; loiThe.value = '' }
 }, { immediate: true })
-
-// ---- dòng "Đang ghi vào file phân loại…": hỏi lại 3 giây / lần khi hàng chờ còn việc. Hàng chờ ghi nền là của máy chủ giao diện trên
-// máy — bản web không có máy chủ đó nên không bao giờ hỏi (17/11/2026)
-let hen: ReturnType<typeof setTimeout> | null = null
-watch(() => the.value?.ghi_nen, g => {
-  if (hen) clearTimeout(hen)
-  if (laWeb() || !g || !(g.cho || g.dang)) return
-  const k = khoaThua.value
-  hen = setTimeout(async () => {
-    try {
-      const moi = await api.get<GhiNen>('/api/ban-do/quy-chu/ghi-nen')
-      if (the.value && khoaThua.value === k) the.value = { ...the.value, ghi_nen: moi }
-    } catch { /* lần sau */ }
-  }, 3000)
-})
-onBeforeUnmount(() => { if (hen) clearTimeout(hen) })
 
 const dongCuoi = computed(() => {
   const t = the.value

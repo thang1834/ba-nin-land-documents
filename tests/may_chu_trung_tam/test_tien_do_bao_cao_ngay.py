@@ -112,34 +112,30 @@ def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
     assert a == b and a[0]['chợ sa']['loai']['o_co']['giao_gcn'] == 1 and a[0]['an đức']['loai']['o_khong']['giao_don'] == 1
 
 
-def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach, vao, may):
-    """Vòng dùng của bản web: mở tab (tự tạo file) → Cập nhật hôm nay → Lưu số nhập tay → Lưu kỳ → Tải file — trả lời từng bước bằng
-    đúng trả lời của giao diện trên máy làm cùng việc trên cùng địa bàn giả."""
+def test_tuyen_cua_ban_web(tren_may, db, phien, may_khach, vao):
+    """Vòng dùng của bản web: mở tab (tự tạo file) → Cập nhật hôm nay → Lưu số nhập tay → Lưu kỳ → Tải file (đến 24/11/2026 còn so
+    từng bước với giao diện trên máy 8501 — đã gỡ)."""
     u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
     h = vao('sua@gmail.com', quyen={db.id: 'sua'})
     tt = may_khach.get(f'{u}/trang-thai', headers=h).json()
-    tm = may.get('/api/bao-cao-ngay/trang-thai').json()
-    assert set(tt) == set(tm) | {'duoc_sua', 'google_sheet'} and tt['duoc_sua'] is True and tt['google_sheet'] is False   # chưa nối Drive
-    assert {k: tt[k] for k in ('dia_ban', 'thon', 'loi_thon', 'co_file', 'ten_file', 'tom_tat', 'loi_tom_tat', 'chu_thon')} == \
-        {k: tm[k] for k in ('dia_ban', 'thon', 'loi_thon', 'co_file', 'ten_file', 'tom_tat', 'loi_tom_tat', 'chu_thon')}
-    assert tt['co_file'] is False and tt['thon'] == list(THON) and tt['tep'] == 'BAO_CAO_CONG_VIEC.xlsx' and 'data/' in tm['tep']
+    assert tt['duoc_sua'] is True and tt['google_sheet'] is False                                  # chưa nối Drive
+    assert tt['co_file'] is False and tt['thon'] == list(THON) and tt['tep'] == 'BAO_CAO_CONG_VIEC.xlsx'
     assert may_khach.get(f'{u}/bao-cao', headers=h).json()['ma'] == may_khach.get(f'{u}/tai-file', headers=h).json()['ma'] == 'chua_co_file'
-    # tạo file: một lần, lần sau 409 da_co như máy
-    r, rm = may_khach.post(f'{u}/tao-file', headers=h), may.post('/api/bao-cao-ngay/tao-file')
-    assert r.status_code == rm.status_code == 200 and r.json() == rm.json() and r.json()['cau'].startswith('Đã tạo file báo cáo theo mẫu')
-    assert may_khach.post(f'{u}/tao-file', headers=h).json()['ma'] == may.post('/api/bao-cao-ngay/tao-file').json()['ma'] == 'da_co'
-    a, b = may_khach.get(f'{u}/bao-cao', headers=h).json(), may.get('/api/bao-cao-ngay/bao-cao').json()
-    assert a == b and a['chua_cap_nhat'] and a['ghi_chu'] == '' and len(a['bang_phu']) == 2       # hai sheet tờ thôn cũ / quy đổi tờ
+    # tạo file: một lần, lần sau 409 da_co
+    r = may_khach.post(f'{u}/tao-file', headers=h)
+    assert r.status_code == 200 and r.json()['cau'].startswith('Đã tạo file báo cáo theo mẫu')
+    assert may_khach.post(f'{u}/tao-file', headers=h).json()['ma'] == 'da_co'
+    a = may_khach.get(f'{u}/bao-cao', headers=h).json()
+    assert a['chua_cap_nhat'] and a['ghi_chu'] == '' and len(a['bang_phu']) == 2       # hai sheet tờ thôn cũ / quy đổi tờ
     assert [d['c2'] for d in a['bang_phu'][0]['dong']] == ['Triệu', 'Bưởi', '(chưa khai)', '(chưa khai)']
     assert a['bang_phu'][1]['dong'] == [{'c0': '(chưa khai)', 'c1': '', 'c2': '', 'c3': '', 'c4': ''}]
     assert TDB.mot(phien, db.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx') is not None               # file nằm trong cây tệp của địa bàn
-    # ▶ Cập nhật hôm nay: máy chủ làm ngay trong yêu cầu; trên máy là một việc — chạy thẳng script
+    # ▶ Cập nhật hôm nay: máy chủ làm ngay trong yêu cầu
     r = may_khach.post(f'{u}/cap-nhat', headers=h)
     assert r.status_code == 200 and r.json()['cau'] == 'Đã cập nhật báo cáo: 2 thôn / TDP có số liệu.' and r.json()['bo_qua'] == ['Tứ Sơn']
     assert len(r.json()['canh_bao']) == 2
-    assert BCN.chay(tren_may, tinh_lai=False, in_ra=lambda _dong: None)[0] == 0
-    a, b = may_khach.get(f'{u}/bao-cao', headers=h).json(), may.get('/api/bao-cao-ngay/bao-cao').json()
-    assert a == b and not a['chua_cap_nhat']
+    a = may_khach.get(f'{u}/bao-cao', headers=h).json()
+    assert not a['chua_cap_nhat']
     # Tổng phân khai tự tính từ danh sách phân loại theo thôn (không nhập tay): An Đức 5 thửa tờ 1, Chợ Sa 3; tờ 9 chưa gán → ghi chú
     assert [r['tong_phan_khai'] for r in a['tong_hop']] == [5, 3, 0] and a['tong_cong']['tong_phan_khai'] == 8
     assert 'Danh sách có 9 thửa; 1 thửa ở tờ chưa gán thôn chưa tính cho thôn nào. 6 thửa trên hồ sơ đã thu chưa khớp được với danh sách' in a['ghi_chu']
@@ -148,23 +144,22 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     an_duc = {d['ma']: d for d in a['thon'][0]['dong']}
     assert (an_duc['o_co']['tong'], an_duc['o_co']['thu_gcn'], an_duc['o_khong']['hoan_don']) == (1, 0, 1)
     assert an_duc['o_khong']['ngay'] == datetime.now(VN).strftime('%d/%m/%Y') and a['ky'] == f"đến {datetime.now(VN):%d/%m/%Y}"
-    tt, tm = may_khach.get(f'{u}/trang-thai', headers=h).json()['tom_tat'], may.get('/api/bao-cao-ngay/trang-thai').json()['tom_tat']
-    assert {k: v for k, v in tt.items() if k not in ('luc', 'may', 'email')} == {k: v for k, v in tm.items() if k not in ('luc', 'may', 'email')}
+    tt = may_khach.get(f'{u}/trang-thai', headers=h).json()['tom_tat']
     assert (tt['may'], tt['email']) == ('chủ trung tâm', 'sua@gmail.com') and tt['luc'][:10] == datetime.now(VN).strftime('%d/%m/%Y')
     assert tt['bo_qua'] == ['Tứ Sơn'] and tt['cong_thuc_loi'] == tt['khong_tinh_thu'] == []        # không tính thử bằng LibreOffice
     # 💾 Lưu số nhập tay + Lưu kỳ
     than = {'thon': 'An Đức', 'phan_khai_2026': 40, 'phan_khai_2027': None, 'ban_giao': {'o_co': {'giao_gcn': 1, 'giao_don': None}}}
-    r, rm = may_khach.put(f'{u}/nhap-tay', headers=h, json=than), may.put('/api/bao-cao-ngay/nhap-tay', json=than)
-    assert r.status_code == rm.status_code == 200 and r.json() == rm.json() == {'cau': 'Đã lưu số nhập tay của An Đức.'}
-    r, rm = may_khach.put(f'{u}/ky-theo-doi', headers=h, json={'ky': '05/11–30/11/2026'}), may.put('/api/bao-cao-ngay/ky-theo-doi', json={'ky': '05/11–30/11/2026'})
-    assert r.json() == rm.json() == {'cau': 'Đã lưu kỳ theo dõi.'}
-    a, b = may_khach.get(f'{u}/bao-cao', headers=h).json(), may.get('/api/bao-cao-ngay/bao-cao').json()
-    assert a == b and a['ky'] == '05/11–30/11/2026' and a['tong_hop'][0]['phan_khai_2026'] == 40      # nhập tay không cộng vào tổng
+    r = may_khach.put(f'{u}/nhap-tay', headers=h, json=than)
+    assert r.status_code == 200 and r.json() == {'cau': 'Đã lưu số nhập tay của An Đức.'}
+    r = may_khach.put(f'{u}/ky-theo-doi', headers=h, json={'ky': '05/11–30/11/2026'})
+    assert r.json() == {'cau': 'Đã lưu kỳ theo dõi.'}
+    a = may_khach.get(f'{u}/bao-cao', headers=h).json()
+    assert a['ky'] == '05/11–30/11/2026' and a['tong_hop'][0]['phan_khai_2026'] == 40      # nhập tay không cộng vào tổng
     assert a['tong_hop'][0]['tong_phan_khai'] == 5 and a['tong_hop'][0]['con'] == 4 and a['thon'][0]['dong'][0]['giao_gcn'] == 1
-    # sai: thôn không có trong file, loại đất lạ, số âm — như máy
+    # sai: thôn không có trong file, loại đất lạ, số âm
     for sai in ({**than, 'thon': 'Thôn Lạ'}, {**than, 'ban_giao': {'la': {'giao_gcn': 1}}}, {**than, 'phan_khai_2026': -1}):
-        r, rm = may_khach.put(f'{u}/nhap-tay', headers=h, json=sai), may.put('/api/bao-cao-ngay/nhap-tay', json=sai)
-        assert r.status_code == rm.status_code == 422 and r.json()['ma'] == rm.json()['ma'] == 'du_lieu_sai', sai
+        r = may_khach.put(f'{u}/nhap-tay', headers=h, json=sai)
+        assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai', sai
     # cập nhật lại: số nhập tay còn nguyên; sổ bàn giao có dòng → ô chưa nhập tay tự đếm
     _ban_giao(phien, db, DON.format(1, 2), 'ddk_x')
     phien.commit()

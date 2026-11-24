@@ -1,8 +1,7 @@
 // Phiếu kê thửa của trang Nhập đơn (24/11/2026 — người dùng: phiếu in cho bà con tự ghi STT, Tờ, Thửa, Diện tích, Xứ đồng rồi đọc lại
-// để đỡ gõ Tờ / Thửa của đơn nhiều thửa). Máy chủ: /api/nhap-don/phieu-ke-thua* (8501, ui/api/routers/nhap_don_phieu.py) — bản web:
-// /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua* (trung_tam/routers/nhap_don_phieu.py), cùng khuôn. Hộp: PhieuKeThua.vue.
-import { api, LoiApi } from '../../api/client'
-import { laWeb } from '../../api/la-web'
+// để đỡ gõ Tờ / Thửa của đơn nhiều thửa). Máy chủ trung tâm: /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua*
+// (trung_tam/routers/nhap_don_phieu.py). Hộp: PhieuKeThua.vue.
+import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
 import { CAU_DOC_DIA_BAN } from './don-tt'
 import { type DongThua, dongCoChu, khoaThua, type MaMau } from './don'
@@ -18,7 +17,6 @@ export const SO_DONG_TRANG_SAU = 18
 export const soDong = (soTrang: number) => SO_DONG_TRANG_DAU + SO_DONG_TRANG_SAU * (Math.max(1, soTrang) - 1)
 
 function duong(diaBan: number | null, duoi: string): string {
-  if (!laWeb()) return `/api/nhap-don/phieu-ke-thua${duoi}`
   if (diaBan == null) throw new LoiApi(0, 'chua_dia_ban', CAU_DOC_DIA_BAN)
   return `/api/v1/dia-ban/${diaBan}/nhap-don/phieu-ke-thua${duoi}`
 }
@@ -26,14 +24,14 @@ function duong(diaBan: number | null, duoi: string): string {
 /** HTML phiếu trắng để in (khung in như đơn). */
 export function layPhieu(diaBan: number | null, than: ThanPhieu): Promise<{ html: string; ten_file: string }> {
   const d = duong(diaBan, '')
-  return laWeb() ? trungTam.post(d, than) : api.post(d, than)
+  return trungTam.post(d, than)
 }
 
 /** Tải phiếu Word / PDF. */
 export function taiPhieu(diaBan: number | null, kieu: 'word' | 'pdf', than: ThanPhieu): Promise<void> {
   const d = duong(diaBan, `/${kieu}`)
   const ten = kieu === 'word' ? 'Phieu_ke_thua.docx' : 'Phieu_ke_thua.pdf'
-  return laWeb() ? trungTam.taiFilePost(d, than, ten) : api.taiFilePost(d, than, ten)
+  return trungTam.taiFilePost(d, than, ten)
 }
 
 /** Đọc các ảnh / PDF phiếu đã ghi → các dòng Tờ / Thửa. */
@@ -41,7 +39,7 @@ export function docPhieu(diaBan: number | null, tep: File[]): Promise<KetQuaDoc>
   const form = new FormData()
   for (const t of tep) form.append('tep', t, t.name)
   const d = duong(diaBan, '/doc')
-  return laWeb() ? trungTam.guiForm<KetQuaDoc>(d, form) : api.taiLen<KetQuaDoc>(d, form)
+  return trungTam.guiForm<KetQuaDoc>(d, form)
 }
 
 /** Ô (dòng, 'to' | 'thua') đọc không chắc → tô màu. Người nhập sửa ô thì thôi tô (giá trị khác lúc đọc). */

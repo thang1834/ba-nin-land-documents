@@ -482,17 +482,3 @@ def test_kho_da_go_bo_qua_goc_du_lieu_chi_ro_va_ban_mot_trang(may_chua_dat, monk
         with monkeypatch.context() as m:
             m.setattr(config, co, True)
             assert config.loi_kho_drive_da_go() == ''
-
-
-def test_may_chu_giao_dien_khong_mo_khi_con_dat_che_do_kho(may_chua_dat, monkeypatch, capsys):
-    """scripts/may_chu_giao_dien.py: in câu ✗ rồi thoát 2 trước khi giữ khóa / mở cổng (không chạy nhầm trên data/ trống)."""
-    import sys
-    sys.path.insert(0, str(config.PROJECT_ROOT / 'ui'))
-    import may_chu_giao_dien
-    from api import khoi_dong
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
-    monkeypatch.setattr(khoi_dong.KhoaMotBan, 'giu', lambda self: pytest.fail('không được giữ khóa'))
-    with pytest.raises(SystemExit) as e:
-        may_chu_giao_dien.main([])
-    assert e.value.code == 2
-    assert '✗ Chế độ kho Drive (GTDD) đã gỡ' in capsys.readouterr().err

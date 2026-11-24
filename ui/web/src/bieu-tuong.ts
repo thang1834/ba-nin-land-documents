@@ -29,7 +29,6 @@ export const BIEU_TUONG = {
   warning: 'material-symbols-light:warning-outline',
   info: 'material-symbols-light:info-outline',
   lock_open: 'material-symbols-light:lock-open-outline',
-  inventory_2: 'material-symbols-light:inventory-2-outline',     // mục Đóng gói của trang Quản trị (14/11/2026)
   // nút mở / thu thanh bên: biểu tượng khung có vạch dọc bên trái (port #131 — ui/app.py 10/11/2026 thay » « bằng biểu tượng thanh bên)
   mo_thanh_ben: 'material-symbols-light:left-panel-open-outline',
   thu_thanh_ben: 'material-symbols-light:left-panel-close-outline',

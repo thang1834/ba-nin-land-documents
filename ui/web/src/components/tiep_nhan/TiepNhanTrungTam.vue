@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Trang Tiếp nhận khi Nơi làm = Máy chủ trung tâm (15/11/2026, GĐ6): hồ sơ điện thoại Bá Nin Quét gửi qua Internet vào máy chủ trung tâm
+// Trang Tiếp nhận trên máy chủ trung tâm (15/11/2026, GĐ6): hồ sơ điện thoại Bá Nin Quét gửi qua Internet vào máy chủ trung tâm
 // (trung_tam/routers/tiep_nhan.py — docs/may-chu-trung-tam.md mục 5m). Cùng bố cục ba cột với trang trên máy (Theo ngày · hồ sơ của ngày
 // · chi tiết). Danh sách tự cập nhật theo luồng sự kiện (`tn_ho_so`) thay cho hỏi mỗi 5 giây. Ghép điện thoại bằng mã QR một lần
 // (POST /api/v1/ma-ghep) thay PIN của máy chủ 8510. Chuyển = máy chủ ghép PDF + xếp việc OCR cho máy thợ (không chạy Bước 4 ở máy này).
@@ -14,7 +14,7 @@
 // hồ sơ vẫn ghi ở hàng danh sách, API PUT /tiep-nhan/{id}/thon giữ nguyên.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
-import type { NoiLamDung } from '../../api/noi-lam'
+import type { DiaBanTtDung } from '../../api/dia-ban-tt'
 import { usePhimTrang } from '../../api/phim-trang'
 import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
@@ -31,7 +31,7 @@ import {
   trangChoKhung, trangLa, type TripodTt, tripodTuMayChu,
 } from './trung-tam'
 
-const props = defineProps<{ nl: NoiLamDung }>()
+const props = defineProps<{ db: DiaBanTtDung }>()
 const emit = defineEmits<{ loi: [string] }>()
 
 const ds = ref<DsTt | null>(null)
@@ -97,7 +97,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { window.removeEventListener('resize', vuaCot); roCot?.disconnect() })
 
-const diaBan = computed(() => props.nl.tt.diaBanId)
+const diaBan = computed(() => props.db.tt.diaBanId)
 const ct = computed(() => ds.value?.ho_so.find(h => h.id === chonId.value) ?? ketQuaTim.value?.find(h => h.id === chonId.value) ?? null)
 const trangCt = computed(() => ct.value?.trang ?? [])
 const trangXem = computed(() => trangCt.value[viTri.value] ?? null)

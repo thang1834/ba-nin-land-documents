@@ -1,5 +1,5 @@
 // Bản đồ không cần mạng trong CỬA SỔ APP Bá Nin (19/11/2026, người dùng: "các tờ bản đồ được tải sẵn về … Mặc định luôn nhé để có thể tra
-// offline" — "Làm cả app Windows"). Chỉ khi bản web chạy trong app (laWeb + trongApp); trình duyệt thường không lưu gì.
+// offline" — "Làm cả app Windows"). Chỉ khi chạy trong app (trongApp); trình duyệt thường không lưu gì.
 // - Lời đáp GET của máy chủ trung tâm mà trang Bản đồ (và khung trang lúc mở) cần — DUONG_LUU — được lưu vào Cache Storage của cửa sổ app
 //   (KHO_API) mỗi lần đọc được; mất mạng (LoiApi 0) thì trung-tam.ts trả bản đã lưu và ghi `ngoaiTuyen.luc` (vỏ hiện dòng "Không có mạng").
 //   Khóa = đường dẫn + tham số khác rỗng xếp theo tên (không theo máy chủ). Không có đúng khóa thì thử bỏ bo_phu / tdp (tờ không so sánh
@@ -9,7 +9,6 @@
 // - Đăng xuất → xoaNgoaiTuyen (hồ sơ thật: tên chủ, thửa) — trước khi xin app đăng xuất.
 import { reactive } from 'vue'
 import { trongApp } from './app-ba-nin'
-import { laWeb } from './la-web'
 
 export const KHO_API = 'banin-ngoai-tuyen-api'
 export const KHO_VO = 'banin-ngoai-tuyen-vo'
@@ -35,7 +34,7 @@ type KhoTep = Pick<Cache, 'match' | 'put' | 'keys' | 'delete'>
 type Kho = { open(ten: string): Promise<KhoTep>; delete(ten: string): Promise<boolean> }
 
 let khoHam: () => Kho | null = () => (typeof caches === 'undefined' ? null : caches)
-let batHam: () => boolean = () => laWeb() && trongApp()
+let batHam: () => boolean = () => trongApp()
 /** Chỉ cho test: thay Cache Storage và điều kiện bật. */
 export function _datMoiTruongNgoaiTuyen(kho: Kho | null, bat: boolean) {
   khoHam = () => kho

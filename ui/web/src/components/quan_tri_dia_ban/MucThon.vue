@@ -20,9 +20,8 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { trangThai, type NguCanh } from '../../api/trang-thai'
+import { trangThai } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
-import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import { apForm, chuoiThonCu, dongMoiXa, formThon, luaChonTo, MOI_XA, tenXaThon, thanGui, type DongBang, type FormThon,
@@ -35,9 +34,7 @@ const KIEM_TRONG: Kiem = { loi: [], trung: [], canh_bao: [], ghi_chu: [] }
 
 const props = defineProps<{ dsXa: DiaBan[] }>()        // danh sách địa bàn của trang: thêm / cất xã ở mục Xã thì bảng đọc lại
 const emit = defineEmits<{ doi: [] }>()
-const v = useViec()
 const nc = computed(() => trangThai.nguCanh)
-const dangChay = computed(() => !!(v.tt?.dang_chay ?? nc.value?.dang_chay))
 const dsXaThon = ref<XaThon[]>([])
 const loiNap = ref('')
 const daNap = ref(false)
@@ -76,8 +73,8 @@ const COT: Cot<DongBang>[] = [
 const dangLam = (d: DongBang) => d.dia_ban === nc.value?.dia_ban && d.ten === nc.value?.tdp
 
 async function ghi(diaBan: string, bang: XaThon['dong']) {
-  const r = await qt.put<{ thon: string[]; ngu_canh?: NguCanh }>('/thon', thanGui(bang, diaBan))
-  await apNguCanh(r.ngu_canh, false)
+  const r = await qt.put<{ thon: string[] }>('/thon', thanGui(bang, diaBan))
+  await apNguCanh(false)
   await nap()
   emit('doi')
   return r.thon.length
@@ -160,13 +157,13 @@ const bo = useHanhDong(async () => {
     <!-- không có câu giải thích đầu mục (13/11/2026, người dùng chọn đoạn "Mỗi thôn là một đơn vị OCR…" rồi gõ "bỏ") -->
     <div class="flex flex-wrap items-center justify-end gap-3">
       <USelect v-model="loc" :items="lcLoc" size="sm" class="w-56" aria-label="Lọc theo xã / phường" />
-      <UButton label="Thêm thôn" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangChay || !daNap || !lcXa.length"
+      <UButton label="Thêm thôn" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="!daNap || !lcXa.length"
                @click="moHop(xaMacDinh, -1)" />
     </div>
     <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
     <UAlert v-for="x in xaHien.filter(x => x.loi)" :key="x.ma" color="error" variant="subtle" :description="`${tenXaThon(x)}: ${x.loi}`" />
     <BangDuLieu v-if="daNap && dsXaThon.length" :cot="COT" :dong="dong" :khoa-dong="d => `${d.dia_ban}|${d.ten}`" :nhan-dong="d => d.ten"
-                :lop-dong="d => (dangLam(d) ? 'gtdd-qt-dang-lam' : '')" @bam="d => { if (!dangChay) moHop(d.dia_ban, d.vi_tri) }">
+                :lop-dong="d => (dangLam(d) ? 'gtdd-qt-dang-lam' : '')" @bam="d => { moHop(d.dia_ban, d.vi_tri) }">
       <template #o-xa="{ dong }">
         <span class="whitespace-nowrap">{{ dong.xa }}</span>
       </template>
@@ -186,9 +183,9 @@ const bo = useHanhDong(async () => {
       <template #o-so_ho_so="{ dong }">{{ dong.so_ho_so || '' }}</template>
       <template #o-thao_tac="{ dong }">
         <div class="flex justify-end gap-1 whitespace-nowrap">
-          <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
+          <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs"
                    :aria-label="`Sửa ${dong.ten} — ${dong.xa}`" @click="moHop(dong.dia_ban, dong.vi_tri)" />
-          <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :disabled="dangChay"
+          <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs"
                    :aria-label="`Bỏ ${dong.ten} — ${dong.xa}`" @click="hoiBo(dong)" />
         </div>
       </template>
@@ -202,7 +199,7 @@ const bo = useHanhDong(async () => {
       <div v-if="x.goi_y.length" class="flex flex-wrap items-center gap-1">
         <span class="mr-1 text-xs font-medium text-[var(--gtdd-chu-phu)]" title="Thôn đã có hồ sơ nhưng chưa có trong danh sách">
           Gợi ý {{ tenXaThon(x) }}:</span>
-        <UButton v-for="t in x.goi_y" :key="t" :label="t" :icon="bieuTuong('add')" size="xs" color="neutral" variant="outline" :disabled="dangChay"
+        <UButton v-for="t in x.goi_y" :key="t" :label="t" :icon="bieuTuong('add')" size="xs" color="neutral" variant="outline"
                  @click="moHop(x.ma, -1, t)" />
       </div>
       <p v-for="g in x.ghi_chu" :key="g" class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanXa(x) }}{{ g }}</p>
@@ -239,7 +236,7 @@ const bo = useHanhDong(async () => {
       <template #footer>
         <div class="flex w-full gap-2">
           <UButton label="Lưu thôn" color="primary" class="flex-1 justify-center"
-                   :disabled="dangChay || dangKiem || !!kq.loi.length || !f?.ten.trim() || !f?.dia_ban"
+                   :disabled="dangKiem || !!kq.loi.length || !f?.ten.trim() || !f?.dia_ban"
                    :loading="luu.dang.value" @click="luu.chay()" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="f = null" />
         </div>
@@ -257,7 +254,7 @@ const bo = useHanhDong(async () => {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Bỏ thôn" color="primary" class="flex-1 justify-center" :disabled="dangChay" :loading="bo.dang.value" @click="bo.chay()" />
+          <UButton label="Bỏ thôn" color="primary" class="flex-1 justify-center" :loading="bo.dang.value" @click="bo.chay()" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="canBo = null" />
         </div>
       </template>
