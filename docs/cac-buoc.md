@@ -391,6 +391,16 @@ Tên bảng (18/11/2026 — người dùng: "đổi tên file rà soát theo phi
 
 ---
 
+### Bản Rust của Bước 4 (24/11/2026, mặc định tắt)
+
+Phần tính trước / sau lời gọi LLM có bản Rust (`rust/crates/loi` `buoc4` + `toa_do`, qua module `banin_loi`) — GĐ5 của [ke-hoach-rust.md](ke-hoach-rust.md). Gọi LLM, dựng ảnh trang (pypdfium2), tiếp nhận / sao chép PDF, ghi JSON hồ sơ và bảng rà soát ở lại Python. Đặt biến rồi khởi động lại (`chay_giao_dien.bat` / máy thợ); module tìm như `BANIN_LOI_RUST_TEP` ([rust/README.md](../rust/README.md)):
+
+| Biến | Gắn ở | `0` / không đặt | `1` | `so` |
+|---|---|---|---|---|
+| `BANIN_BUOC4_RUST` (`scripts/buoc4_rust.py`) | `4_ocr_processor._doc_ho_so` — đọc trường một hồ sơ từ chữ đã OCR (thẻ GT, GCN từng file, ghép người, dòng người–thửa, phân loại, ID dòng; lượt OCR và `--phan-tich-lai`, cả trong tiến trình con của `--workers`); `ocr/toa_do._gan_o` — khớp giá trị ô với khung RapidOCR (Bước 4, `--toa-do`, trang Rà soát tính lười) | bản Python (hàm không bị bọc) | bản Rust; không có module, đầu vào ngoài phạm vi làm trùng (`KhongChac` — gồm chỗ bản Python ném lỗi), kiểu lạ hay panic → bản Python | chạy cả hai, dùng kết quả Python, đếm hồ sơ lệch, ô dòng lệch theo cột, người / GCN / vấn đề lệch, dòng có `_fields_src` lệch — không ghi giá trị |
+
+RapidOCR vẫn theo `BANIN_OCR_RUST` (mục 5c); Bước 4 chạy đủ bản Rust = `BANIN_BUOC4_RUST=1` + `BANIN_OCR_RUST=1`. Từ 24/11/2026 máy đọc RapidOCR bản Rust lấy số luồng onnxruntime của lời gọi đầu như bản Python: `--toa-do` k tiến trình CPU mỗi tiến trình `luong_toi_da() // k` luồng (trước đó mỗi tiến trình đủ `luong_toi_da()`). Đơn ĐKĐĐ (`--loai ddk`, mục 5b) chưa có đường Rust một lượt (từng hàm đọc đơn theo `BANIN_LOI_RUST`). Số đo trên hồ sơ thật và cổng GĐ5: [rust/README.md](../rust/README.md) mục *Bước 4*; so lại: `python -X utf8 rust/so_buoc4.py <gốc dự án>`.
+
 ## 5b. Bước 4 — OCR đơn đăng ký đất đai chưa có GCN (`--loai ddk`)
 
 ```bash
@@ -486,7 +496,7 @@ Phần ảnh máy chủ trung tâm làm khi nhận trang và RapidOCR có bản 
 | `BANIN_ANH_RUST` (`scripts/anh_rust.py`) | `trung_tam/tiep_nhan.py`: tự dò 4 góc khi nhận trang (`cat_giay.goc_tu_do`), nắn theo góc (`nan.nan` — cả ảnh trang xem / ghép PDF và ảnh bìa đưa đọc mã), làm rõ + chiều thẻ của trang GT (`cccd.lam_ro_the`, `cccd.xoay_the`) | bản Python, không nạp gì | bản Rust; không chắc trùng bản Python (vùng nắn quá hẹp, góc ngoài 0–1, ảnh không phải RGB, ảnh dải hẹp 1–2 điểm ảnh) hay lỗi / panic → bản Python. Chiều thẻ vẫn bản Python (bản Rust nhường nhiều nên chậm hơn — kiểm chéo 23/11/2026) | chạy cả hai, dùng kết quả Python, đếm lệch: góc khác kết luận (một bên có, một bên không), góc lệch quá 0,002 (0–1 theo cạnh ảnh), chiều thẻ khác, ảnh làm rõ / nắn lệch quá 3 đơn vị ở quá 0,01 % điểm ảnh |
 | `BANIN_OCR_RUST` (`scripts/ocr_rust.py`) | `ocr/toa_do.khung_dong` — mọi chỗ đọc chữ bằng RapidOCR: đọc mã bìa (`goi_y_ma.doc_ma`, khoanh vùng), Đổi tên theo mã GCN, khung ô của Bước 4 | bản Python (hàm không bị bọc) | bản Rust; không có module / không nạp được onnxruntime hay mô hình → bản Python suốt tiến trình (một dòng cảnh báo) | chạy cả hai, dùng kết quả Python, đếm lời gọi và số dòng lệch (chữ khác, khung lệch quá 0,002, điểm lệch quá 0,01) |
 
-Nhật ký chế độ `so` chỉ có tên việc và số lần lệch — không ghi ảnh, góc, chữ đọc được. Giải nén và ghi JPEG luôn ở bản Python (OpenCV / Pillow): bộ giải nén thuần Rust khác libjpeg-turbo đủ làm trang GT đổi góc. Bản Rust của RapidOCR dùng chính mô hình của gói `rapidocr` và thư viện của gói `onnxruntime` đang cài (hoặc `BANIN_ORT_TEP` = đường dẫn tuyệt đối tới `onnxruntime.dll` / `libonnxruntime.so`); máy chạy như bản Python (`toa_do.loai_gpu`: CUDA, DirectML hay CPU `luong_toi_da()` luồng), một bản mô hình mỗi tiến trình. Ngoài máy chủ còn lệnh `banin-ocr` đọc từng tệp ảnh (mỗi ảnh một dòng JSON như `khung_dong`; ảnh JPEG giải nén bằng Rust nên có thể lệch vài dòng so với bản Python; tham số ở [rust/README.md](../rust/README.md)). Số đo trên ảnh thật và cổng GĐ5: [rust/README.md](../rust/README.md) mục *Ảnh và OCR*; so lại: `python -X utf8 rust/so_gd5.py <thư mục data>`.
+Nhật ký chế độ `so` chỉ có tên việc và số lần lệch — không ghi ảnh, góc, chữ đọc được. Giải nén và ghi JPEG luôn ở bản Python (OpenCV / Pillow): bộ giải nén thuần Rust khác libjpeg-turbo đủ làm trang GT đổi góc. Bản Rust của RapidOCR dùng chính mô hình của gói `rapidocr` và thư viện của gói `onnxruntime` đang cài (hoặc `BANIN_ORT_TEP` = đường dẫn tuyệt đối tới `onnxruntime.dll` / `libonnxruntime.so`); máy chạy như bản Python (`toa_do.loai_gpu`: CUDA, DirectML hay CPU với số luồng của lời gọi đầu — mặc định `luong_toi_da()`, `--toa-do` k tiến trình chia nhau), một bản mô hình mỗi tiến trình. Ngoài máy chủ còn lệnh `banin-ocr` đọc từng tệp ảnh (mỗi ảnh một dòng JSON như `khung_dong`; ảnh JPEG giải nén bằng Rust nên có thể lệch vài dòng so với bản Python; tham số ở [rust/README.md](../rust/README.md)). Số đo trên ảnh thật và cổng GĐ5: [rust/README.md](../rust/README.md) mục *Ảnh và OCR*; so lại: `python -X utf8 rust/so_gd5.py <thư mục data>`.
 
 ---
 
