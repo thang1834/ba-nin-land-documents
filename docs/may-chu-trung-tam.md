@@ -76,6 +76,7 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 | `BANIN_LENH_RUST_TEP` | Đường dẫn nhị phân `banin`; không có file đó thì vẫn chạy Python (một dòng cảnh báo ở nhật ký) |
 | `BANIN_LOI_RUST`, `BANIN_DON_RUST`, `BANIN_LOI_RUST_TEP` | Lõi nghiệp vụ / đơn Word bằng module Rust `banin_loi` (`1` / `so`, trống = Python) và file module — [rust/README.md](../rust/README.md) |
 | `BANIN_ANH_RUST`, `BANIN_OCR_RUST`, `BANIN_ORT_TEP` | Phần ảnh khi nhận trang (tự dò 4 góc, nắn, chiều thẻ, làm rõ thẻ — `scripts/anh_rust.py`) / RapidOCR đọc mã bìa (`scripts/ocr_rust.py`) bằng module `banin_loi` (`1` / `so`, trống = Python); `BANIN_ORT_TEP` = thư viện `libonnxruntime.so` khi gói onnxruntime của Python không kèm — [cac-buoc.md](cac-buoc.md) mục 5c. Chưa có trong `banin-van-hanh rust bat` |
+| `BANIN_BUOC4_RUST` | Bước 4 của máy thợ: đọc trường hồ sơ từ chữ đã OCR và khớp ô với khung RapidOCR bằng module `banin_loi` (`scripts/buoc4_rust.py`; `1` / `so`, trống = Python) — [cac-buoc.md](cac-buoc.md) mục 5 *Bản Rust của Bước 4* |
 | `TRUNG_TAM_SO_NEN_CU` | `1` = máy làm việc ghi sổ theo dõi nền theo đường cũ (vùng tạm xlsx + script Bước 5, chậm) — đường lùi của mục 5h. Không đặt thì đi thẳng trên CSDL |
 
 Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, hai dịch vụ systemd đọc file đó (mục 9).
