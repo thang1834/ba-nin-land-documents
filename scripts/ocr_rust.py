@@ -11,9 +11,10 @@ Biến môi trường BANIN_OCR_RUST, đọc một lần lúc nạp (module tìm
 
 Bản Rust dùng chính mô hình (thư mục models của gói rapidocr) và thư viện onnxruntime của gói Python đang cài (onnxruntime/capi/
 onnxruntime.dll; Linux libonnxruntime.so*), hoặc BANIN_ORT_TEP (đường dẫn tuyệt đối tới thư viện onnxruntime). Máy như toa_do.loai_gpu():
-CUDA (DLL CUDA / cuDNN nạp trước bằng onnxruntime.preload_dlls như bản Python), DirectML, hay CPU với toa_do.luong_toi_da() luồng. Một
-máy đọc mỗi tiến trình, giữ suốt tiến trình (kể cả khi đổi số luồng — bản Python thì dựng lại). Ảnh mở / xoay EXIF / thu về CANH_ANH
-bằng Pillow như bản Python rồi mới đưa điểm ảnh sang Rust.
+CUDA (DLL CUDA / cuDNN nạp trước bằng onnxruntime.preload_dlls như bản Python), DirectML, hay CPU với số luồng của lời gọi đầu (như
+toa_do._lay_engine: không nói thì toa_do.luong_toi_da(); --toa-do k tiến trình mỗi tiến trình luong_toi_da() // k). Một máy đọc mỗi tiến
+trình, giữ suốt tiến trình (đổi số luồng sau đó không dựng lại — bản Python thì dựng lại). Ảnh mở / xoay EXIF / thu về CANH_ANH bằng
+Pillow như bản Python rồi mới đưa điểm ảnh sang Rust.
 """
 
 import glob
@@ -53,8 +54,9 @@ def _tep_ort():
     return None
 
 
-def _nap(m, td):
-    """Nạp máy đọc Rust một lần mỗi tiến trình → True khi dùng được. td: không gian tên của module toa_do."""
+def _nap(m, td, luong=None):
+    """Nạp máy đọc Rust một lần mỗi tiến trình → True khi dùng được. td: không gian tên của module toa_do; luong: số luồng onnxruntime của
+    lời gọi đầu (như toa_do._lay_engine: None = luong_toi_da(), không quá luong_toi_da()) — --toa-do k tiến trình chia nhau luong_toi_da()."""
     with _khoa:
         if 'tra' not in _may:
             _may['tra'] = None
@@ -68,7 +70,9 @@ def _nap(m, td):
                     import onnxruntime
                     onnxruntime.preload_dlls()          # CUDA / cuDNN của các gói pip nvidia-* vào tiến trình, như toa_do._lay_engine
                 may = {'CUDA': 'cuda', 'DirectML': 'dml'}.get(gpu, 'cpu')
-                _may['tra'] = m.ocr_nap(ort, str(Path(rapidocr.__file__).parent / 'models'), may, td['luong_toi_da']())
+                toi_da = td['luong_toi_da']()
+                luong = max(1, min(int(luong or toi_da), toi_da))
+                _may['tra'] = m.ocr_nap(ort, str(Path(rapidocr.__file__).parent / 'models'), may, luong)
                 _log.info('RapidOCR bản Rust: %s', _may['tra'])
             except Exception as e:  # noqa: BLE001 — không nạp được thì dùng bản Python suốt tiến trình
                 # chỉ tên lớp lỗi: câu lỗi của onnxruntime / ort mang đường dẫn thư viện, mô hình (kiểm chéo 23/11/2026)
@@ -101,8 +105,8 @@ def chon_khung_dong(f, m=None, che_do=None, td=None):
     td = f.__globals__ if td is None else td
     may_goc = td.get('_lay_engine')
 
-    def dung_rust():
-        return td.get('_lay_engine') is may_goc and _nap(m, td)
+    def dung_rust(luong=None):
+        return td.get('_lay_engine') is may_goc and _nap(m, td, luong)
 
     def rust(anh):
         img = td['_anh'](anh)
@@ -114,7 +118,7 @@ def chon_khung_dong(f, m=None, che_do=None, td=None):
 
     @wraps(f)
     def chay(anh, luong=None):
-        if not dung_rust():
+        if not dung_rust(luong):
             return f(anh, luong)
         try:
             return rust(anh)
@@ -125,7 +129,7 @@ def chon_khung_dong(f, m=None, che_do=None, td=None):
     @wraps(f)
     def so(anh, luong=None):
         kq = f(anh, luong)
-        if not dung_rust():
+        if not dung_rust(luong):
             return kq
         try:
             n = so_dong(kq, rust(anh))

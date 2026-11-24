@@ -5,6 +5,7 @@
 //! dùng bản Python, không đoán.
 
 mod bang_gcn;
+pub mod buoc4;
 pub mod chu;
 mod chu_gcn;
 pub mod dia_chi;
@@ -26,6 +27,7 @@ mod tap;
 pub mod the;
 pub mod thon;
 pub mod to;
+pub mod toa_do;
 pub mod trang;
 pub mod ui_core;
 
