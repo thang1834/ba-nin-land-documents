@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import func, select
 
-from trung_tam import bo_chay, lam_viec
+from trung_tam import bao_mat, bo_chay, lam_viec
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -793,6 +793,15 @@ def test_xuat_kem_ho_so_keo_pdf_cat_danh_sach_tai_zip(phien, may_khach, app_thu,
     # nhật ký: mỗi lượt bắt đầu từ byte 0 một dòng (tuyến có đăng nhập ×2, vé ×1, If-Range khác ×1), lần tải tiếp không ghi
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip', M.NhatKy.doi_tuong == 'bao_cao')).scalars().all()
     assert len(nk) == 4 and nk[0].sau['goi'] == goi['ten'] and nk[0].sau['so_tep'] == 1 and nk[2].sau['byte'] == len(ca)
+    # kiểm chéo 24/11/2026: liên kết lộ ra, người khác (IP khác) xin Range từ byte 1 — trước đây tải trọn gói (byte 0 là 'P' của 'PK')
+    # mà không để lại dòng nào. Nay IP chưa có dòng cho báo cáo này thì ghi một dòng (kèm IP, byte đầu); cùng IP tải tiếp thì không ghi
+    monkeypatch.setattr(bao_mat, 'TIN_PROXY', bao_mat.TIN_PROXY | {'testclient'})        # trong tiến trình: tin X-Forwarded-For như Caddy
+    for _ in range(2):
+        r = may_khach.get(ve['duong'], headers={'Range': 'bytes=1-', 'X-Forwarded-For': '203.0.113.9'})
+        assert r.status_code == 206 and b'P' + r.content == ca
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip', M.NhatKy.doi_tuong == 'bao_cao')
+                       .order_by(M.NhatKy.id)).scalars().all()
+    assert len(nk) == 5 and (nk[-1].sau['ip'], nk[-1].sau['tu_byte'], nk[-1].nguoi_dung_id) == ('203.0.113.9', 1, nk[2].nguoi_dung_id)
     # vé hết hạn / người bị khóa / bị thu quyền → 404 có câu bảo bấm Hồ sơ lại
     nguoi_xem = phien.query(M.NguoiDung).filter_by(email='x@gmail.com').one()
     ve2, ve3 = (may_khach.post(d_ve, headers=xem).json() for _ in range(2))
@@ -812,7 +821,7 @@ def test_xuat_kem_ho_so_keo_pdf_cat_danh_sach_tai_zip(phien, may_khach, app_thu,
     phien.execute(M.QuyenDiaBan.__table__.delete().where(M.QuyenDiaBan.nguoi_dung_id == nguoi_xem.id))
     phien.commit()
     assert may_khach.get(ve3['duong'], headers={'Range': 'bytes=5-'}).status_code == 404         # vừa bị thu quyền: vé hết dùng
-    assert len(phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip')).scalars().all()) == 4
+    assert len(phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip')).scalars().all()) == 5
     # Bước 5 không chép được file nào → báo cáo vẫn có, không có gói; tải → 404 có câu
     may_khach.post(duong, headers=sua, json={'xuat_ho_so': 'theo-ho-so', 'pham_vi': 'tat-ca'})
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, lambda *a: chay(*a, chep=False)) == 'xong'

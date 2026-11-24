@@ -38,7 +38,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from trung_tam import chia_gop as CG
-from trung_tam import dong_bo, lich_su, may_tho, nhat_ky
+from trung_tam import bao_mat, dong_bo, lich_su, may_tho, nhat_ky
 from trung_tam import goi_zip as GZ
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
@@ -211,10 +211,12 @@ def _phan_cua_lan_chia(phien, kho, po, ma_chia, phan):
     return lan, ng
 
 
-def _ghi_tai(phien, ai_id, po, lan, ng, goi, thieu):
-    """Một dòng nhật ký cho một lượt tải (ai tải phần nào) — chỉ lượt bắt đầu từ byte 0, lần tải tiếp không ghi thêm."""
+def _ghi_tai(phien, ai_id, po, lan, ng, goi, thieu, ip, tu_byte=0):
+    """Một dòng nhật ký cho một lượt tải (ai, IP nào tải phần nào) — lượt có đăng nhập luôn ghi; lượt bằng vé thì như gói hồ sơ báo cáo
+    (VT.luot_moi: từ byte 0, hoặc IP chưa có dòng nào cho phần này trong hạn vé)."""
     phien.add(M.NhatKy(nguoi_dung_id=ai_id, hanh_dong='tai_zip', doi_tuong='ra_soat_bang', doi_tuong_id=str(po.id), dia_ban_id=po.dia_ban_id,
-                       sau={'phien': po.ma, 'lan_chia': lan['id'], 'phan': ng['ten'], 'so_tep': goi.so_tep, 'thieu_tep': thieu[:50]}))
+                       sau={'phien': po.ma, 'lan_chia': lan['id'], 'phan': ng['ten'], 'so_tep': goi.so_tep, 'thieu_tep': thieu[:50],
+                            'tu_byte': tu_byte, 'ip': ip}))
 
 
 def _goi_zip(phien, kho, po, lan, ng):
@@ -228,7 +230,7 @@ def tai_zip(id_: int, ma_chia: str, phan: str, request: Request, ai: NguoiHienTa
     kho = _kho(request)
     lan, ng = _phan_cua_lan_chia(phien, kho, po, ma_chia, phan)
     goi, thieu = _goi_zip(phien, kho, po, lan, ng)
-    _ghi_tai(phien, ai.nguoi.id, po, lan, ng, goi, thieu)
+    _ghi_tai(phien, ai.nguoi.id, po, lan, ng, goi, thieu, bao_mat.ip_that(request.scope))
     # phiên CSDL của yêu cầu đóng (và commit dòng nhật ký) ngay khi hàm này trả về; luồng phát sau đó chỉ đọc kho tệp
     return GZ.tra_loi(goi, None, ng.get('zip') or f'{po.ma}.zip', tai_tiep=False)
 
@@ -260,9 +262,10 @@ def tai_zip_bang_ve(ve: str, request: Request, phien: Session = PHIEN):
     kho = _kho(request)
     lan, ng = _phan_cua_lan_chia(phien, kho, po, v['ma_chia'], v['phan'])
     goi = GZ.GoiZip.tu_json(v['goi'], kho)
-    khoang = GZ.chon_khoang(request.headers, goi)
-    if khoang is not None and khoang[0] == 0:
-        _ghi_tai(phien, nd.id, po, lan, ng, goi, v.get('thieu') or [])
+    khoang, ip = GZ.chon_khoang(request.headers, goi), bao_mat.ip_that(request.scope)
+    if khoang is not None and VT.luot_moi(phien, khoang[0], ip, HAN_VE_GIAY, po.dia_ban_id, 'ra_soat_bang', str(po.id), nd.id,
+                                          {'lan_chia': lan['id'], 'phan': ng['ten']}):
+        _ghi_tai(phien, nd.id, po, lan, ng, goi, v.get('thieu') or [], ip, khoang[0])
     return GZ.tra_loi(goi, khoang, ng.get('zip') or f'{po.ma}.zip')
 
 

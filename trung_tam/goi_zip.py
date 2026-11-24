@@ -243,6 +243,25 @@ def chon_khoang(dau_yc, goi):
     return (a, goi.co - 1 if b is None else min(b, goi.co - 1)) if a < goi.co else None
 
 
+class _PhatGoi(StreamingResponse):
+    """StreamingResponse đóng luồng phát (tệp kho đang mở, nội dung tệp nhỏ đọc sẵn ≤ 64 MB) NGAY khi trả lời xong hay người tải ngắt
+    giữa chừng. Starlette bỏ dở iterator khi mất kết nối: luồng nằm trong vòng tham chiếu, chỉ đóng khi bộ gom rác chạy — đo 24/11/2026
+    (uvicorn thật, ngắt giữa tệp 4 GB): tệp vẫn mở tới gc.collect(); trình quản lý tải mở / ngắt nhiều kết nối thì giữ nhiều tệp + bộ nhớ."""
+
+    def __init__(self, luong, **kw):
+        super().__init__(luong, **kw)
+        self._luong = luong
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            try:
+                self._luong.close()            # không luồng nào đang chạy nó: anyio chờ lượt next() đang chạy xong rồi mới thoát
+            except ValueError:                 # "generator already executing": để bộ gom rác đóng như trước
+                pass
+
+
 def tra_loi(goi, khoang, ten, tai_tiep=True):
     """Trả lời tải gói: 200 cả gói / 206 một khoảng / 416 (khoang None). tai_tiep=False: gói không xác định (dựng lại mỗi lần) — không
     nhận Range, luôn 200 cả gói."""
@@ -256,6 +275,6 @@ def tra_loi(goi, khoang, ten, tai_tiep=True):
     a, b = khoang
     dau['Content-Length'] = str(b - a + 1)
     if (a, b) == (0, goi.co - 1):
-        return StreamingResponse(goi.phat(a, b), media_type='application/zip', headers=dau)
+        return _PhatGoi(goi.phat(a, b), media_type='application/zip', headers=dau)
     dau['Content-Range'] = f'bytes {a}-{b}/{goi.co}'
-    return StreamingResponse(goi.phat(a, b), status_code=206, media_type='application/zip', headers=dau)
+    return _PhatGoi(goi.phat(a, b), status_code=206, media_type='application/zip', headers=dau)
