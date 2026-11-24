@@ -726,7 +726,7 @@ App cập nhật cả phần trang + bước xử lý trong thư mục Bá Nin t
 | `GET /api/v1/goi-ma/{loại}` | `goi.json` của loại đó: `{loai, ma_nguon, phien_ban_sha, ghi_chu, luc, ma: {tep, sha256, co, chu_ky, url}, python: {…, dau}}`, gói có nhị phân Rust thêm `rust: {…, dau}` (24/11/2026 — [dong-goi.md](dong-goi.md) mục 7e). Chưa đặt `TRUNG_TAM_GOI_MA`, chưa phát, `goi.json` hỏng hay thiếu tệp → `404 khong_co` |
 | `GET /api/v1/goi-ma/{loại}/tep/{tên}` | Một trong các tệp ZIP `goi.json` đang ghi; tên khác → `404 khong_co` |
 
-- **Phải đăng nhập** (`xac_thuc.DANG_NHAP_MOI_BAN`): gói chứa mã đã biên dịch (thứ gói phát hành giữ không lộ — [dong-goi.md](dong-goi.md) mục 5).
+- **Phải đăng nhập** (`xac_thuc.DANG_NHAP_MOI_BAN`): gói chứa mã đã biên dịch (thứ gói phát hành giữ không lộ — [dong-goi.md](dong-goi.md); đóng gói gỡ 24/11/2026).
   - Khác bộ cài app (mục 5k): bộ cài không chứa gì đáng giữ.
   - Tuyến này **không** chặn app cũ (426), để app cũ vẫn tự cập nhật được.
 - **Loại** = `BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`, gói chế độ kho Drive cũ thêm `_Drive` (không còn dựng từ 22/11/2026; đừng phát gói mới cho loại này — [kho-drive.md](kho-drive.md) mục 3). Loại đọc từ các dòng dấu của `PHIEN_BAN.txt` (cùng chữ với `config.py`, test kiểm). Từ 24/11/2026 không dựng gói mới (`dong_goi/` đã gỡ cùng giao diện cục bộ 8501) — tuyến và lệnh phát hành vẫn còn trong mã.
