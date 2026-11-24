@@ -1,6 +1,6 @@
 # Tiếp nhận hồ sơ từ điện thoại — kế hoạch cải tiến giai đoạn 2 (09/11/2026; đợt A đã làm tối 09/11, còn lại chưa làm)
 
-> 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
+> 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](may-chu-trung-tam.md)). Giao diện cục bộ 8501 cũng gỡ 24/11/2026 — mọi trang làm trên máy chủ trung tâm. Các đoạn dưới về 8510 là ghi chép lúc đó.
 
 Đối chiếu máy chủ tiếp nhận hiện có (`scripts/may_chu/`, trang điện thoại `data/templates/may_chu/`, trang *Tiếp nhận hồ sơ*) với
 SmartDoc Scanner (app macOS, Swift; iPhone làm camera, tự đặt tên theo số sê-ri GCN; `Downloads\smartdoc-scanner-main`, chỉ đọc mã, không chạy).
