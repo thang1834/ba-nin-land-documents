@@ -1,6 +1,6 @@
 //! routers/tiep_nhan.py — các tuyến ghi chỉ đụng CSDL (quy tắc ở trung_tam/tiep_nhan.py): tạo hồ sơ, đặt mã, đổi thôn, Hoàn tất, Mở lại,
-//! Hủy, xoay / sửa / xóa trang, đổi nhóm GCN ↔ GT, dùng GT của hồ sơ khác. Hồ sơ của người khác (không phải quản trị viên) coi như không
-//! có (404).
+//! Hủy, xoay / sửa / xóa trang, đổi nhóm GCN ↔ GT, dùng GT của hồ sơ khác. Cùng địa bàn sửa hồ sơ của nhau (24/11/2026); Hủy chỉ người
+//! gửi + quản trị viên (403).
 //!
 //! Nhường Python (đã rollback, Python làm lại từ đầu) khi việc của bản Python kéo theo phần bản Rust không làm:
 //! - bìa (trang GCN 1) đổi hình mà máy chủ sẽ đọc lại mã từ bìa (`_hen_doc_bia` — RapidOCR chạy nền sau khi trả lời);
@@ -21,7 +21,7 @@ use sqlx::postgres::PgRow;
 use super::than::{Chu, Co, Than};
 use super::{Ghi, Lap, NhatKy, Rong, TraLoi, tra};
 use crate::bang_py::{TN_LOI_MA, TN_TEN_TRANG_THAI};
-use crate::loi_api::{Kq, Loi, api, khong_co};
+use crate::loi_api::{Kq, Loi, api, cam, khong_co};
 use crate::tuyen::tiep_nhan::json_mot;
 
 const DOI_TUONG: &str = "tn_ho_so";
@@ -115,18 +115,19 @@ async fn doc(g: &mut Ghi<'_>, id: i64, khoa: bool) -> Kq<Hs> {
     }
 }
 
-/// tiep_nhan.thay_duoc (không lọc người).
-fn thay_duoc(g: &Ghi<'_>, nguoi_dung_id: Option<i64>) -> bool {
-    g.ai.la_admin() || nguoi_dung_id == Some(g.ai.nguoi_id)
+/// tiep_nhan.kiem_xoa: Hủy / Thu hồi chỉ người gửi + quản trị viên, không thì 403 khong_du_quyen.
+fn kiem_xoa(g: &Ghi<'_>, h: &Hs, viec: &str) -> Kq<()> {
+    if g.ai.la_admin() || h.nguoi_dung_id == Some(g.ai.nguoi_id) {
+        Ok(())
+    } else {
+        Err(cam(&format!("Chỉ người gửi hồ sơ này hoặc quản trị viên mới {viec} được.")))
+    }
 }
 
-/// routers/tiep_nhan._ho_so(…, 'sua'): hồ sơ (404), quyền sửa ở địa bàn (403), của người khác (404).
+/// routers/tiep_nhan._ho_so(…, 'sua'): hồ sơ (404), quyền sửa ở địa bàn (403) — cùng địa bàn sửa hồ sơ của nhau.
 async fn ho_so_sua(g: &mut Ghi<'_>, id: i64, khoa: bool) -> Kq<Hs> {
     let h = doc(g, id, khoa).await?;
     g.kiem_quyen(h.dia_ban_id, true).await?;
-    if !thay_duoc(g, h.nguoi_dung_id) {
-        return Err(khong_co(KHONG_CO));
-    }
     Ok(h)
 }
 
@@ -525,7 +526,7 @@ pub async fn mo_lai(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     ra_ho_so(g, &lap, id, StatusCode::OK).await
 }
 
-/// DELETE /api/v1/tiep-nhan/{id} — hủy (đã chuyển → 409).
+/// DELETE /api/v1/tiep-nhan/{id} — hủy (người khác → 403, đã chuyển → 409).
 pub async fn huy(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let id = g.id()?;
     let mut lap = g.doc_khoa_lap()?;
@@ -533,6 +534,7 @@ pub async fn huy(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Ok(h) => h,
         Err(tl) => return Ok(tl),
     };
+    kiem_xoa(g, &h, "hủy")?;
     if h.trang_thai == "huy" {
         return ra_ho_so(g, &lap, id, StatusCode::OK).await;
     }
@@ -798,15 +800,14 @@ pub async fn gt_tu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if nguon_id == id {
         return Err(loi_409("nguon_sai", "Chọn một hồ sơ khác để lấy GT."));
     }
-    let nguon =
-        sqlx::query("SELECT dia_ban_id, to_char(ngay, 'YYYY-MM-DD') AS ngay, trang_thai, nguoi_dung_id FROM tn_ho_so WHERE id = $1")
-            .bind(nguon_id)
-            .fetch_optional(&mut *g.kn)
-            .await?;
+    let nguon = sqlx::query("SELECT dia_ban_id, to_char(ngay, 'YYYY-MM-DD') AS ngay, trang_thai FROM tn_ho_so WHERE id = $1")
+        .bind(nguon_id)
+        .fetch_optional(&mut *g.kn)
+        .await?;
     let Some(nguon) = nguon else {
         return Err(loi_409("nguon_sai", "Chỉ dùng được GT của hồ sơ cùng địa bàn."));
     };
-    if nguon.try_get::<i64, _>("dia_ban_id")? != h.dia_ban_id || !thay_duoc(g, nguon.try_get("nguoi_dung_id")?) {
+    if nguon.try_get::<i64, _>("dia_ban_id")? != h.dia_ban_id {
         return Err(loi_409("nguon_sai", "Chỉ dùng được GT của hồ sơ cùng địa bàn."));
     }
     if nguon.try_get::<String, _>("ngay")? != h.ngay {

@@ -360,7 +360,7 @@ pub async fn chup(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         let Some(hs) = ho_so_id else {
             return Err(sai("Thiếu hồ sơ.", "ho_so_id"));
         };
-        let r = sqlx::query("SELECT dia_ban_id, nguoi_dung_id, trang_thai, ma FROM tn_ho_so WHERE id = $1")
+        let r = sqlx::query("SELECT dia_ban_id, trang_thai, ma FROM tn_ho_so WHERE id = $1")
             .bind(hs)
             .fetch_optional(&mut *g.kn)
             .await?;
@@ -368,9 +368,6 @@ pub async fn chup(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         let r = r.ok_or_else(khong_hs)?;
         if r.try_get::<i64, _>("dia_ban_id")? != id {
             return Err(khong_co("Không có hồ sơ tiếp nhận này."));
-        }
-        if !g.ai.la_admin() && r.try_get::<Option<i64>, _>("nguoi_dung_id")? != Some(g.ai.nguoi_id) {
-            return Err(khong_hs());
         }
         let tt: String = r.try_get("trang_thai")?;
         if tt == "da_chuyen" || tt == "huy" {

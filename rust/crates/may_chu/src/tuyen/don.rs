@@ -1,4 +1,4 @@
-//! routers/don_dkdd.py (danh sách theo ngày, tìm, một đơn, đơn chưa ký) và routers/don_mo.py (đơn đang mở). Đơn của ai người đó thấy.
+//! routers/don_dkdd.py (danh sách theo ngày, tìm, một đơn, đơn chưa ký) và routers/don_mo.py (đơn đang mở). Cùng địa bàn xem đơn của nhau (24/11/2026).
 
 use loi::py::noi_tu;
 use loi::to::make_key;
@@ -45,11 +45,11 @@ macro_rules! chon {
     };
 }
 
-/// don_dkdd.loc_nguoi: $2 quản trị viên, $3 người gọi, $4 người chọn ở ô Người làm (chỉ quản trị viên; 0 = đơn máy quản trị đẩy lên).
+/// don_dkdd.loc_nguoi: $2 người chọn ở ô Người làm (0 = đơn máy quản trị đẩy lên). Cùng địa bàn xem đơn của nhau (24/11/2026).
 macro_rules! cua_nguoi {
     () => {
-        "CASE WHEN NOT $2 THEN d.nguoi_dung_id = $3 WHEN $4::bigint IS NULL THEN true
-              WHEN $4 = 0 THEN d.nguoi_dung_id IS NULL AND d.ma_khach LIKE 'may_quan_tri:%' ELSE d.nguoi_dung_id = $4 END"
+        "CASE WHEN $2::bigint IS NULL THEN true
+              WHEN $2 = 0 THEN d.nguoi_dung_id IS NULL AND d.ma_khach LIKE 'may_quan_tri:%' ELSE d.nguoi_dung_id = $2 END"
     };
 }
 
@@ -97,6 +97,8 @@ struct Don {
 struct NguoiCuaDon {
     nguoi_dung_id: Option<i64>,
     nguoi_lam: String,
+    /// don_dkdd.xoa_duoc
+    xoa_duoc: bool,
 }
 
 /// don_dkdd.ra_don
@@ -135,26 +137,29 @@ fn ra_don(r: &PgRow) -> Kq<Don> {
     })
 }
 
-/// Danh sách đơn; quản trị viên xem thì kèm người đã lưu từng đơn (don_dkdd._nguoi_lam, la_don_may).
+/// Danh sách đơn, kèm người đã lưu từng đơn (don_dkdd._nguoi_lam, la_don_may) và hủy được không (xoa_duoc).
 async fn ra_ds(kn: &mut PgConnection, ai: &Ai, hang: &[PgRow]) -> Kq<Vec<Don>> {
     let mut ds = hang.iter().map(ra_don).collect::<Kq<Vec<_>>>()?;
-    if ai.la_admin() {
-        let cua = hang
-            .iter()
-            .map(|r| Ok(r.try_get("nguoi_dung_id")?))
-            .collect::<Kq<Vec<Option<i64>>>>()?;
-        let mut ids: Vec<i64> = cua.iter().flatten().copied().collect();
-        ids.sort_unstable();
-        ids.dedup();
-        let ten = ten_cac_nguoi(kn, &ids).await?;
-        for (d, nguoi_dung_id) in ds.iter_mut().zip(cua) {
-            let nguoi_lam = if nguoi_dung_id.is_none() && d.ma_khach.starts_with(MA_KHACH_MAY) {
-                TEN_MAY_QUAN_TRI.into()
-            } else {
-                ten_cua(&ten, nguoi_dung_id)
-            };
-            d.nguoi = Some(NguoiCuaDon { nguoi_dung_id, nguoi_lam });
-        }
+    let cua = hang
+        .iter()
+        .map(|r| Ok(r.try_get("nguoi_dung_id")?))
+        .collect::<Kq<Vec<Option<i64>>>>()?;
+    let mut ids: Vec<i64> = cua.iter().flatten().copied().collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let ten = ten_cac_nguoi(kn, &ids).await?;
+    for (d, nguoi_dung_id) in ds.iter_mut().zip(cua) {
+        let nguoi_lam = if nguoi_dung_id.is_none() && d.ma_khach.starts_with(MA_KHACH_MAY) {
+            TEN_MAY_QUAN_TRI.into()
+        } else {
+            ten_cua(&ten, nguoi_dung_id)
+        };
+        let xoa_duoc = ai.la_admin() || nguoi_dung_id == Some(ai.nguoi_id);
+        d.nguoi = Some(NguoiCuaDon {
+            nguoi_dung_id,
+            nguoi_lam,
+            xoa_duoc,
+        });
     }
     Ok(ds)
 }
@@ -281,8 +286,6 @@ pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         " GROUP BY d.ngay_luu"
     ))
     .bind(id)
-    .bind(ai.la_admin())
-    .bind(ai.nguoi_id)
     .bind(nguoi)
     .fetch_all(&mut *kn)
     .await?
@@ -306,21 +309,15 @@ pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         concat!(
             "d.dia_ban_id = $1 AND ",
             cua_nguoi!(),
-            " AND d.ngay_luu = $5::text::date AND d.trang_thai <> 'huy' ORDER BY d.id DESC"
+            " AND d.ngay_luu = $3::text::date AND d.trang_thai <> 'huy' ORDER BY d.id DESC"
         )
     ))
     .bind(id)
-    .bind(ai.la_admin())
-    .bind(ai.nguoi_id)
     .bind(nguoi)
     .bind(&ngay)
     .fetch_all(&mut *kn)
     .await?;
-    let nguoi_lam = if ai.la_admin() {
-        cac_nguoi_lam(&mut kn, id, &ngay).await?
-    } else {
-        Vec::new()
-    };
+    let nguoi_lam = cac_nguoi_lam(&mut kn, id, &ngay).await?;
     let ds = ra_ds(&mut kn, &ai, &hang).await?;
     let dem = |loc: fn(&Don) -> bool| ds.iter().filter(|d| loc(d)).count();
     let tong = Tong {
@@ -336,7 +333,7 @@ pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         ngay,
         cac_ngay,
         ds,
-        xem_tat_ca: ai.la_admin(),
+        xem_tat_ca: true,
         nguoi_lam,
         tong,
         thon: ten_thon(&mut kn, id).await?,
@@ -345,7 +342,7 @@ pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     kn.tra(&ra).await
 }
 
-/// Ô Người làm của quản trị viên: mọi người có đơn (chưa hủy) ở địa bàn kèm số đơn của ngày đang xem; đơn máy quản trị đẩy lên là dòng cuối.
+/// Ô Người làm: mọi người có đơn (chưa hủy) ở địa bàn kèm số đơn của ngày đang xem; đơn máy quản trị đẩy lên là dòng cuối.
 async fn cac_nguoi_lam(kn: &mut PgConnection, dia_ban_id: i64, ngay: &str) -> Kq<Vec<NguoiLam>> {
     let mut ds = sqlx::query(
         "SELECT n.id, n.ho_ten, n.email, (SELECT count(*) FROM don_dkdd d WHERE d.dia_ban_id = $1 AND d.ngay_luu = $2::text::date
@@ -401,12 +398,10 @@ pub async fn tim(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         concat!(
             "d.dia_ban_id = $1 AND ",
             cua_nguoi!(),
-            " AND d.trang_thai <> 'huy' AND (d.ma ILIKE $5 OR d.ho_ten ILIKE $5) ORDER BY d.ngay_luu DESC, d.id DESC LIMIT 100"
+            " AND d.trang_thai <> 'huy' AND (d.ma ILIKE $3 OR d.ho_ten ILIKE $3) ORDER BY d.ngay_luu DESC, d.id DESC LIMIT 100"
         )
     ))
     .bind(id)
-    .bind(ai.la_admin())
-    .bind(ai.nguoi_id)
     .bind(nguoi)
     .bind(format!("%{chu}%"))
     .fetch_all(&mut *kn)
@@ -415,22 +410,18 @@ pub async fn tim(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     kn.tra(&Ds { ds }).await
 }
 
-/// don_dkdd._don(…, 'xem'): đơn có không, được xem địa bàn không, đơn của mình không.
+/// don_dkdd._don(…, 'xem'): đơn có không, được xem địa bàn không (cùng địa bàn xem đơn của nhau — 24/11/2026).
 pub async fn duoc_xem(kn: &mut PgConnection, ai: &Ai, id: i64) -> Kq<()> {
     const KHONG_CO: &str = "Không có đơn này (có thể đã bị xóa).";
-    let Some(r) = sqlx::query("SELECT dia_ban_id, nguoi_dung_id FROM don_dkdd WHERE id = $1")
+    let Some(dia_ban_id) = sqlx::query_scalar("SELECT dia_ban_id FROM don_dkdd WHERE id = $1")
         .bind(id)
         .fetch_optional(&mut *kn)
         .await?
     else {
         return Err(khong_co(KHONG_CO));
     };
-    kiem_quyen(kn, ai, r.try_get("dia_ban_id")?, false).await?;
-    if ai.la_admin() || r.try_get::<Option<i64>, _>("nguoi_dung_id")? == Some(ai.nguoi_id) {
-        Ok(())
-    } else {
-        Err(khong_co(KHONG_CO)) // đơn của người khác: như không có
-    }
+    kiem_quyen(kn, ai, dia_ban_id, false).await?;
+    Ok(())
 }
 
 pub async fn mot(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
@@ -462,12 +453,10 @@ pub async fn chua_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     dia_ban_duoc_xem(&mut kn, &ai, id).await?;
     let ds = sqlx::query(
         "SELECT id, ho_ten, ma, thon, so_thua, to_char(ngay_luu, 'DD/MM/YYYY') AS ngay FROM don_dkdd
-          WHERE dia_ban_id = $1 AND ($2 OR nguoi_dung_id = $3) AND trang_thai <> 'huy' AND nguon = 'may_tinh' AND tep_chu_ky_id IS NULL
+          WHERE dia_ban_id = $1 AND trang_thai <> 'huy' AND nguon = 'may_tinh' AND tep_chu_ky_id IS NULL
             AND chu_ky_cho_tep_id IS NULL ORDER BY ngay_luu DESC, id DESC LIMIT 500",
     )
     .bind(id)
-    .bind(ai.la_admin())
-    .bind(ai.nguoi_id)
     .fetch_all(&mut *kn)
     .await?
     .iter()
