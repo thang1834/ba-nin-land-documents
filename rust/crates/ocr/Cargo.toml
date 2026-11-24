@@ -16,5 +16,6 @@ path = "src/main.rs"
 [dependencies]
 image.workspace = true
 imageproc.workspace = true
+loi = { path = "../loi" }
 ort.workspace = true
 serde_json.workspace = true

@@ -9,6 +9,7 @@
 
 pub mod anh;
 pub mod hinh;
+pub mod ma_bia;
 pub mod ocr;
 
 #[cfg(test)]
