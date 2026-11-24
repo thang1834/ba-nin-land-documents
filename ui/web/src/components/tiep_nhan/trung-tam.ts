@@ -17,16 +17,18 @@ export interface HoSoTt {
   /** Mã máy chủ đọc từ bìa (RapidOCR) + các ứng viên — gợi ý cho người kiểm khi cần kiểm. */
   ma_goi_y?: string | null; ma_ung_vien?: string[]
   kiem?: KiemTt[]; muc?: '' | 'loi' | 'kiem' | 'canh_bao'; cua_toi?: boolean
+  /** Hủy / Thu hồi được không — chỉ người gửi + quản trị viên (24/11/2026: cùng địa bàn sửa hồ sơ của nhau, không xóa). */
+  xoa_duoc?: boolean
   /** Hồ sơ đang chụp vừa nhận trang trong 2 phút — điện thoại có thể còn gửi tiếp, chưa chuyển (bỏ bước Hoàn tất 20/11/2026). */
   dang_nhan?: boolean
-  /** Tên người gửi hồ sơ — chỉ quản trị viên nhận (19/11/2026, như đơn ĐKĐĐ). */
+  /** Tên người gửi hồ sơ (24/11/2026 — cùng địa bàn xem hồ sơ của nhau; trước đó chỉ quản trị viên nhận). */
   nguoi_lam?: string
 }
 export interface DsTt {
   hom_nay: string; ngay: string; cac_ngay: { ngay: string; so: number }[]; ho_so: HoSoTt[]
   kiem: { dat: number; kiem: number; canh_bao: number; loi: number }; chuyen_ngay: number; chuyen_khi_tich: number
   tong: { ho_so: number; trang: number; dang_chup: number }; thon: string[]; su_kien_id: number
-  /** Quản trị viên: thấy hồ sơ của mọi người; nguoi_lam = những người có hồ sơ ở địa bàn + số hồ sơ của ngày đang xem. */
+  /** Thấy hồ sơ của mọi người ở địa bàn (máy chủ từ 24/11/2026 luôn true); nguoi_lam = những người có hồ sơ + số của ngày đang xem. */
   xem_tat_ca?: boolean; nguoi_lam?: { id: number; ten: string; so: number }[]
 }
 export interface KetQuaChuyen { ket_qua: { id: number; ma: string; thon: string; ket_qua: string; ghi_chu: string }[]; viec: { id: number; thon: string; so_ho_so: number }[] }

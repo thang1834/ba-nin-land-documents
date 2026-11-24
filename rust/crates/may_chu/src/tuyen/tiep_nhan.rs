@@ -1,4 +1,5 @@
-//! routers/tiep_nhan.py phần đọc, theo trung_tam/tiep_nhan.py và scripts/may_chu/{kiem_lo,kho_tam,nan}.py. Hồ sơ của ai người đó thấy.
+//! routers/tiep_nhan.py phần đọc, theo trung_tam/tiep_nhan.py và scripts/may_chu/{kiem_lo,kho_tam,nan}.py. Cùng địa bàn xem hồ sơ của nhau
+//! (24/11/2026).
 
 use std::collections::HashMap;
 
@@ -72,13 +73,9 @@ impl HoSo {
         self.trang.iter().filter(|t| t.loai == loai).count()
     }
 
-    /// tiep_nhan.thay_duoc
-    fn thay_duoc(&self, ai: &Ai, nguoi: Option<i64>) -> bool {
-        if ai.la_admin() {
-            nguoi.is_none() || self.nguoi_dung_id == nguoi
-        } else {
-            self.nguoi_dung_id == Some(ai.nguoi_id)
-        }
+    /// tiep_nhan.thay_duoc: mọi hồ sơ của địa bàn, hoặc của người `nguoi` khi lọc.
+    fn thay_duoc(&self, nguoi: Option<i64>) -> bool {
+        nguoi.is_none() || self.nguoi_dung_id == nguoi
     }
 
     /// kho_tam.thieu
@@ -388,11 +385,11 @@ struct Ra<'a> {
     tao_luc: &'a str,
     chuyen: Option<&'a RawValue>,
     cua_toi: bool,
+    xoa_duoc: bool,
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     kiem: Option<RaKiem<'a>>,
     dang_nhan: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    nguoi_lam: Option<String>,
+    nguoi_lam: String,
 }
 
 #[derive(Serialize)]
@@ -414,7 +411,7 @@ impl Serialize for MucHayDat {
 }
 
 /// tiep_nhan.ra_ho_so + routers/tiep_nhan._ra
-fn ra<'a>(h: &'a HoSo, ai: &Ai, kiem: Option<&'a [Nhac]>, ten: Option<&[(i64, String)]>) -> Ra<'a> {
+fn ra<'a>(h: &'a HoSo, ai: &Ai, kiem: Option<&'a [Nhac]>, ten: &[(i64, String)]) -> Ra<'a> {
     Ra {
         id: h.id,
         dia_ban_id: h.dia_ban_id,
@@ -444,24 +441,22 @@ fn ra<'a>(h: &'a HoSo, ai: &Ai, kiem: Option<&'a [Nhac]>, ten: Option<&[(i64, St
         tao_luc: &h.tao_luc,
         chuyen: h.chuyen.as_deref(),
         cua_toi: h.nguoi_dung_id == Some(ai.nguoi_id),
+        xoa_duoc: ai.la_admin() || h.nguoi_dung_id == Some(ai.nguoi_id),
         kiem: kiem.map(|kiem| RaKiem {
             kiem,
             muc: MucHayDat(muc(kiem)),
         }),
         dang_nhan: h.dang_nhan,
-        nguoi_lam: ten.map(|ten| ten_cua(ten, h.nguoi_dung_id)),
+        nguoi_lam: ten_cua(ten, h.nguoi_dung_id),
     }
 }
 
-/// Tên người đã gửi các hồ sơ — chỉ quản trị viên xem mới có.
-async fn ten_cac(kn: &mut PgConnection, ai: &Ai, cac: &[&HoSo]) -> Kq<Option<Vec<(i64, String)>>> {
-    if !ai.la_admin() {
-        return Ok(None);
-    }
+/// Tên người đã gửi các hồ sơ (mỗi hồ sơ kèm `nguoi_lam`).
+async fn ten_cac(kn: &mut PgConnection, cac: &[&HoSo]) -> Kq<Vec<(i64, String)>> {
     let mut ids: Vec<i64> = cac.iter().filter_map(|h| h.nguoi_dung_id).collect();
     ids.sort_unstable();
     ids.dedup();
-    Ok(Some(ten_cac_nguoi(kn, &ids).await?))
+    ten_cac_nguoi(kn, &ids).await
 }
 
 // ------------------------------------------------------------------------------------------------------------ danh sách theo ngày
@@ -527,10 +522,10 @@ pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let kiem = kiem_ngay(&cac)?;
     let thay: Vec<&HoSo> = cac
         .iter()
-        .filter(|h| h.thay_duoc(&ai, nguoi) && (!cua_toi || h.nguoi_dung_id == Some(ai.nguoi_id)))
+        .filter(|h| h.thay_duoc(nguoi) && (!cua_toi || h.nguoi_dung_id == Some(ai.nguoi_id)))
         .collect();
-    let ten = ten_cac(&mut kn, &ai, &thay).await?;
-    let mut cac_ngay = cac_ngay_co(&mut kn, &ai, id, nguoi).await?;
+    let ten = ten_cac(&mut kn, &thay).await?;
+    let mut cac_ngay = cac_ngay_co(&mut kn, id, nguoi).await?;
     if cac_ngay.iter().all(|n| n.ngay != hom_nay) {
         let moi = Ngay {
             ngay: hom_nay.clone(),
@@ -538,11 +533,7 @@ pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         };
         cac_ngay.insert(0, moi);
     }
-    let nguoi_lam = if ai.la_admin() {
-        cac_nguoi_lam(&mut kn, id, &cac).await?
-    } else {
-        Vec::new()
-    };
+    let nguoi_lam = cac_nguoi_lam(&mut kn, id, &cac).await?;
     let thon = ten_thon(&mut kn, id).await?;
 
     let cua = |h: &HoSo| kiem.get(&h.id).map(Vec::as_slice).unwrap_or_default();
@@ -566,17 +557,14 @@ pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         trang: con.iter().map(|h| h.trang.len()).sum(),
         dang_chup: thay.iter().filter(|h| h.dang_nhan).count(),
     };
-    let mut ho_so: Vec<Ra> = thay
-        .iter()
-        .map(|h| ra(h, &ai, h.chua_chuyen().then(|| cua(h)), ten.as_deref()))
-        .collect();
+    let mut ho_so: Vec<Ra> = thay.iter().map(|h| ra(h, &ai, h.chua_chuyen().then(|| cua(h)), &ten)).collect();
     ho_so.sort_by_key(thu_tu);
     let ra = DanhSach {
         hom_nay,
         ngay,
         cac_ngay,
         ho_so,
-        xem_tat_ca: ai.la_admin(),
+        xem_tat_ca: true,
         nguoi_lam,
         kiem: tong_kiem,
         chuyen_ngay: cho.iter().filter(|k| chuyen_duoc(k, false)).count(),
@@ -606,15 +594,13 @@ fn thu_tu(x: &Ra) -> (u8, u8, i64) {
     (tt, muc, -x.id)
 }
 
-async fn cac_ngay_co(kn: &mut PgConnection, ai: &Ai, dia_ban_id: i64, nguoi: Option<i64>) -> Kq<Vec<Ngay>> {
+async fn cac_ngay_co(kn: &mut PgConnection, dia_ban_id: i64, nguoi: Option<i64>) -> Kq<Vec<Ngay>> {
     sqlx::query(
         "SELECT to_char(ngay, 'YYYY-MM-DD') AS ngay_chu, count(*) AS so FROM tn_ho_so WHERE dia_ban_id = $1 AND trang_thai <> 'huy'
-            AND CASE WHEN NOT $2 THEN nguoi_dung_id = $3 WHEN $4::bigint IS NULL THEN true ELSE nguoi_dung_id = $4 END
+            AND ($2::bigint IS NULL OR nguoi_dung_id = $2)
           GROUP BY ngay ORDER BY ngay DESC",
     )
     .bind(dia_ban_id)
-    .bind(ai.la_admin())
-    .bind(ai.nguoi_id)
     .bind(nguoi)
     .fetch_all(kn)
     .await?
@@ -628,7 +614,7 @@ async fn cac_ngay_co(kn: &mut PgConnection, ai: &Ai, dia_ban_id: i64, nguoi: Opt
     .collect()
 }
 
-/// Ô Người làm của quản trị viên: mọi người có hồ sơ (chưa hủy) ở địa bàn, kèm số hồ sơ của ngày đang xem.
+/// Ô Người làm: mọi người có hồ sơ (chưa hủy) ở địa bàn, kèm số hồ sơ của ngày đang xem.
 async fn cac_nguoi_lam(kn: &mut PgConnection, dia_ban_id: i64, cac: &[HoSo]) -> Kq<Vec<NguoiLam>> {
     let mut so_ngay: HashMap<i64, i64> = HashMap::new();
     for n in cac.iter().filter(|h| h.trang_thai != "huy").filter_map(|h| h.nguoi_dung_id) {
@@ -670,31 +656,29 @@ pub async fn tim(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let (mut kn, ai) = yc.vao().await?;
     dia_ban_duoc_xem(&mut kn, &ai, id).await?;
     let hang = sqlx::query(chon!(
-        "h.dia_ban_id = $1 AND h.ma IS NOT NULL AND upper(replace(h.ma, ' ', '')) LIKE '%' || $5 || '%'
-            AND CASE WHEN NOT $2 THEN h.nguoi_dung_id = $3 WHEN $4::bigint IS NULL THEN true ELSE h.nguoi_dung_id = $4 END
+        "h.dia_ban_id = $1 AND h.ma IS NOT NULL AND upper(replace(h.ma, ' ', '')) LIKE '%' || $3 || '%'
+            AND ($2::bigint IS NULL OR h.nguoi_dung_id = $2)
           ORDER BY h.ngay DESC, h.id DESC LIMIT 100"
     ))
     .bind(id)
-    .bind(ai.la_admin())
-    .bind(ai.nguoi_id)
     .bind(nguoi)
     .bind(chu)
     .fetch_all(&mut *kn)
     .await?;
     let cac = kem_trang(&mut kn, &hang).await?;
-    let ten = ten_cac(&mut kn, &ai, &cac.iter().collect::<Vec<_>>()).await?;
-    let ho_so = cac.iter().map(|h| ra(h, &ai, None, ten.as_deref())).collect();
+    let ten = ten_cac(&mut kn, &cac.iter().collect::<Vec<_>>()).await?;
+    let ho_so = cac.iter().map(|h| ra(h, &ai, None, &ten)).collect();
     kn.tra(&HoSoRa { ho_so }).await
 }
 
-/// routers/tiep_nhan._ho_so(…, 'xem'): hồ sơ có không, được xem địa bàn không, hồ sơ của mình không.
+/// routers/tiep_nhan._ho_so(…, 'xem'): hồ sơ có không, được xem địa bàn không (cùng địa bàn xem hồ sơ của nhau — 24/11/2026).
 async fn mot_ho_so(kn: &mut PgConnection, ai: &Ai, id: i64) -> Kq<HoSo> {
     let hang = sqlx::query(chon!("h.id = $1")).bind(id).fetch_all(&mut *kn).await?;
     let Some(h) = kem_trang(kn, &hang).await?.pop() else {
         return Err(khong_co(KHONG_CO));
     };
     kiem_quyen(kn, ai, h.dia_ban_id, false).await?;
-    if h.thay_duoc(ai, None) { Ok(h) } else { Err(khong_co(KHONG_CO)) }
+    Ok(h)
 }
 
 pub async fn mot(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
@@ -706,9 +690,9 @@ pub async fn mot(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     } else {
         Kiem::new()
     };
-    let ten = ten_cac(&mut kn, &ai, &[&h]).await?;
+    let ten = ten_cac(&mut kn, &[&h]).await?;
     let cua = h.chua_chuyen().then(|| kiem.get(&id).map(Vec::as_slice).unwrap_or_default());
-    kn.tra(&ra(&h, &ai, cua, ten.as_deref())).await
+    kn.tra(&ra(&h, &ai, cua, &ten)).await
 }
 
 /// tiep_nhan.ra_khac
@@ -763,11 +747,7 @@ pub async fn bo_sung(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     .fetch_all(&mut *kn)
     .await?;
     let cac = kem_trang(&mut kn, &hang).await?;
-    let mut ho_so: Vec<Khac> = cac
-        .into_iter()
-        .filter(|h| h.thay_duoc(&ai, None))
-        .map(|h| ra_khac(h, &ai))
-        .collect();
+    let mut ho_so: Vec<Khac> = cac.into_iter().map(|h| ra_khac(h, &ai)).collect();
     ho_so.sort_by_key(|x| x.thieu.is_empty());
     kn.tra(&RaBoSung { ngay, ho_so }).await
 }
@@ -785,11 +765,7 @@ pub async fn nguon_gt(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     .fetch_all(&mut *kn)
     .await?;
     let cac = kem_trang(&mut kn, &hang).await?;
-    let ho_so = cac
-        .into_iter()
-        .filter(|x| x.thay_duoc(&ai, None) && x.so_trang("GT") > 0)
-        .map(|x| ra_khac(x, &ai))
-        .collect();
+    let ho_so = cac.into_iter().filter(|x| x.so_trang("GT") > 0).map(|x| ra_khac(x, &ai)).collect();
     kn.tra(&HoSoRa { ho_so }).await
 }
 
@@ -811,9 +787,9 @@ pub(crate) async fn json_mot(kn: &mut PgConnection, ai: &Ai, id: i64, kiem: bool
     } else {
         Kiem::new()
     };
-    let ten = ten_cac(kn, ai, &[&h]).await?;
+    let ten = ten_cac(kn, &[&h]).await?;
     let cua = kiem.then(|| cac.get(&id).map(Vec::as_slice).unwrap_or_default());
-    let than = serde_json::to_string(&ra(&h, ai, cua, ten.as_deref())).map_err(|_| Loi::Nhuong("không viết được JSON"))?;
+    let than = serde_json::to_string(&ra(&h, ai, cua, &ten)).map_err(|_| Loi::Nhuong("không viết được JSON"))?;
     RawValue::from_string(than).map_err(|_| Loi::Nhuong("không viết được JSON"))
 }
 
