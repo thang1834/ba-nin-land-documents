@@ -212,7 +212,7 @@ def test_dia_ban_khong_day_duoc_thi_khong_ghi_dem_da_lam(mau, tmp_path):
 
 def test_nhi_phan_khong_chay_duoc_thi_ban_python(mau, tmp_path, may):
     """BANIN_LENH_RUST_TEP trỏ tới file không chạy được (không phải chương trình): bản Python chạy, không vỡ."""
-    hong = tmp_path / 'banin.exe'
+    hong = tmp_path / 'banin.bin'       # không đặt .exe: Windows bật hộp thoại "Unsupported 16-Bit Application" trên máy chạy CI
     hong.write_bytes(b'khong phai chuong trinh')
     noi = _dung(mau, tmp_path / 'chay')
     ma, ra, loi = _chay('py', [MA_DB, '--may-chu', may.url, '--goc', str(noi), '--bo-qua-ban-do'],
