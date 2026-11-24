@@ -294,6 +294,13 @@ def test_ve_tai_zip_dung_nhieu_lan_tai_tiep_khong_can_header_dang_nhap(phien, ma
     assert may_khach.get('/api/v1/tai-zip-chia/ve-khong-co').status_code == 404
     nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip')).scalar_one()             # lần tải tiếp không ghi thêm
     assert nk.sau['phan'] == 'Phần 1' and nk.sau['so_tep'] == 1 and nk.nguoi_dung_id is not None
+    # kiểm chéo 24/11/2026: lượt đầu của một phần mà xin Range từ byte 1 (liên kết lộ ra: tải trọn gói trừ 'P' của 'PK') trước đây không
+    # để lại dòng nào — nay IP chưa có dòng cho phần đó thì ghi (kèm IP, byte đầu); cùng IP tải tiếp thì không ghi thêm
+    ve2 = may_khach.post(duong, headers=sua, json={'phan': 'Phần 2'}).json()
+    for _ in range(2):
+        assert may_khach.get(ve2['duong'], headers={'Range': 'bytes=1-'}).status_code == 206
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip').order_by(M.NhatKy.id)).scalars().all()
+    assert len(nk) == 2 and (nk[1].sau['phan'], nk[1].sau['tu_byte']) == ('Phần 2', 1) and nk[1].sau['ip']
     # người vừa bị thu quyền sửa thì vé đã cấp cũng hết dùng
     ve3 = may_khach.post(duong, headers=sua, json={'phan': 'Phần 2'}).json()
     phien.execute(M.QuyenDiaBan.__table__.update().where(M.QuyenDiaBan.dia_ban_id == db.id).values(vai='xem'))

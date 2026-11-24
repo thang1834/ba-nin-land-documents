@@ -48,7 +48,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from trung_tam import bo_chay, dong_bo, may_tho, nhat_ky
+from trung_tam import bao_mat, bo_chay, dong_bo, may_tho, nhat_ky
 from trung_tam import goi_zip as GZ
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
@@ -340,12 +340,12 @@ def _goi_ho_so(phien, kho, bc):
 
 
 def _tra_goi_ho_so(request, phien, nguoi_id, bc, ten, goi):
-    """Phát gói hồ sơ (cả gói hoặc khoảng byte Range xin) + một dòng nhật ký (ai tải gói của báo cáo nào) — chỉ lượt bắt đầu từ byte 0,
-    lần tải tiếp không ghi thêm."""
-    khoang = GZ.chon_khoang(request.headers, goi)
-    if khoang is not None and khoang[0] == 0:
+    """Phát gói hồ sơ (cả gói hoặc khoảng byte Range xin) + một dòng nhật ký (ai, IP nào tải gói của báo cáo nào) — lượt bắt đầu từ byte 0,
+    hoặc IP chưa có dòng nào cho báo cáo này trong hạn vé (VT.luot_moi); trình duyệt tải tiếp thì không ghi thêm."""
+    khoang, ip = GZ.chon_khoang(request.headers, goi), bao_mat.ip_that(request.scope)
+    if khoang is not None and VT.luot_moi(phien, khoang[0], ip, HAN_VE_GIAY, bc.dia_ban_id, 'bao_cao', str(bc.id), nguoi_id):
         phien.add(M.NhatKy(nguoi_dung_id=nguoi_id, hanh_dong='tai_zip', doi_tuong='bao_cao', doi_tuong_id=str(bc.id), dia_ban_id=bc.dia_ban_id,
-                           sau={'bao_cao': bc.ten, 'goi': ten, 'so_tep': goi.so_tep, 'byte': goi.co}))
+                           sau={'bao_cao': bc.ten, 'goi': ten, 'so_tep': goi.so_tep, 'byte': goi.co, 'tu_byte': khoang[0], 'ip': ip}))
     # phiên CSDL của yêu cầu đóng (và commit dòng nhật ký) ngay khi hàm này trả về; luồng phát sau đó chỉ đọc kho tệp
     return GZ.tra_loi(goi, khoang, ten)
 

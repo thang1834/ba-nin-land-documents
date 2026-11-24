@@ -189,3 +189,67 @@ class _Goi:
 ])
 def test_chon_khoang(dau, kq):
     assert GZ.chon_khoang(dau, _Goi()) == kq
+
+
+# ------------------------------------------------------------------------------------------------------------ kiểm chéo 24/11/2026
+@pytest.mark.parametrize('spec', ['2.4', '2.0'])
+def test_nguoi_tai_ngat_giua_chung_tep_kho_dong_ngay(kho, tmp_path, monkeypatch, spec):
+    """Người tải ngắt giữa tệp (trình quản lý tải mở / ngắt nhiều kết nối): Starlette bỏ dở luồng phát, luồng nằm trong vòng tham chiếu nên
+    tệp kho (và nội dung tệp nhỏ đọc sẵn ≤ 64 MB) chỉ được nhả khi bộ gom rác chạy — đo trên uvicorn thật: tệp còn mở tới gc.collect().
+    Nay đóng ngay khi trả lời kết thúc. Cả hai đường ngắt của Starlette: ASGI 2.4 (send báo OSError) và cũ (nhận http.disconnect)."""
+    import asyncio
+
+    from starlette.requests import ClientDisconnect
+
+    sha, co = _nhap(kho, tmp_path, 'lon.pdf', bytes(range(256)) * 20_000)          # 5 MB: nhiều khúc 1 MB
+    mo = []
+
+    def mo_theo_doi(*a, **k):
+        f = open(*a, **k)
+        mo.append(f)
+        return f
+
+    monkeypatch.setattr(GZ, 'open', mo_theo_doi, raising=False)
+    goi = GZ.GoiZip([('a.pdf', (sha, co))], LUC, kho)
+    tl = GZ.tra_loi(goi, (100, goi.co - 1), 'a.zip')
+    da_gui, kq = [], []
+
+    async def send(tin):
+        da_gui.append(tin)
+        if tin['type'] == 'http.response.body' and len(da_gui) > 2:
+            if spec == '2.4':
+                raise OSError('mất kết nối')
+            await asyncio.sleep(3600)
+
+    async def receive():
+        await asyncio.sleep(0 if spec == '2.4' else 0.2)
+        if spec == '2.4':
+            await asyncio.sleep(3600)
+        return {'type': 'http.disconnect'}
+
+    async def chay():
+        try:
+            await tl({'type': 'http', 'asgi': {'spec_version': spec}, 'method': 'GET', 'path': '/', 'headers': []}, receive, send)
+        except ClientDisconnect:                           # Starlette đổi OSError của send thành ClientDisconnect
+            pass
+        kq.append([f.closed for f in mo])                  # vòng sự kiện còn chạy (như máy chủ thật): chưa ai dọn hộ
+
+    asyncio.run(chay())
+    assert len(da_gui) >= 2 and kq == [[True] * len(mo)] and mo
+
+
+def test_ve_khong_ghi_ra_nhat_ky_truy_cap():
+    """uvicorn ghi nguyên đường dẫn vào nhật ký truy cập (journalctl -u banin-api) — vé 12 giờ dùng nhiều lần thì không được nằm ở đó."""
+    import logging
+
+    from trung_tam import ve_tai as VT
+
+    def dong(duong):
+        r = logging.LogRecord('uvicorn.access', logging.INFO, '', 0, '%s - "%s %s HTTP/%s" %d', ('1.2.3.4:5', 'GET', duong, '1.1', 206), None)
+        assert VT.AnVeTrongNhatKy().filter(r)
+        return r.getMessage()
+
+    ve = 'Abc-_123xyzXYZ0987654321abcdefghijklmnopqrs'
+    assert dong(f'/api/v1/tai-zip-ho-so/{ve}') == '1.2.3.4:5 - "GET /api/v1/tai-zip-ho-so/… HTTP/1.1" 206'
+    assert ve not in dong(f'/api/v1/tai-zip-chia/{ve}?x=1') and '/api/v1/tai-zip-chia/…?x=1' in dong(f'/api/v1/tai-zip-chia/{ve}?x=1')
+    assert dong('/api/v1/bao-cao/3/ho-so') == '1.2.3.4:5 - "GET /api/v1/bao-cao/3/ho-so HTTP/1.1" 206'
