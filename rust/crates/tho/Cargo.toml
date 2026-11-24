@@ -1,0 +1,37 @@
+[package]
+name = "tho"
+description = "Máy thợ `banin-tho` (bản Rust của trung_tam/tho.py): nhận việc nặng từ hàng đợi của máy chủ trung tâm, chạy script trên vùng tạm, trả kết quả"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "banin-tho"
+path = "src/main.rs"
+
+# vỏ chạy nền (Task Scheduler gọi): ứng dụng cửa sổ, không mở cửa sổ dòng lệnh — như pythonw của bản Python
+[[bin]]
+name = "banin-tho-nen"
+path = "src/bin/nen.rs"
+
+[dependencies]
+base64.workspace = true
+cau_hinh = { path = "../cau_hinh" }
+chrono.workspace = true
+getrandom.workspace = true
+llm_ocr = { path = "../llm_ocr" }
+loi = { path = "../loi" }
+regex.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+zip.workspace = true
+
+# Máy thợ là máy Windows: HTTPS qua schannel của Windows (native-tls trên Windows không dựng mã C), khóa thợ ở Credential Manager
+[target.'cfg(windows)'.dependencies]
+keyring.workspace = true
+reqwest = { workspace = true, features = ["native-tls"] }
