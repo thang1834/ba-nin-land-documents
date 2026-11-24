@@ -1,0 +1,22 @@
+[package]
+name = "microstation"
+description = "Phiên MicroStation V8i ngầm qua COM (bản Rust của phần phiên trong scripts/ban_do/doc_dgn.py): khởi động, mở .dgn chỉ đọc, xuất DXF, canh giờ, tắt sạch, file PID cho nút Dừng"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Như [workspace.lints] trừ unsafe_code: "deny" thay "forbid" để hai mô-đun gọi Win32 / COM (`com`, `tien_trinh`) tự cho phép;
+# phần còn lại của crate vẫn không được dùng unsafe.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

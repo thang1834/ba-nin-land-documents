@@ -6,6 +6,7 @@ test, docstring và mốc ngày của file đó (docstring của lớp = docstri
 - test_rs_c5f_microstation.py"""
 
 import json
+import re
 import os
 import subprocess
 import sys
@@ -337,3 +338,22 @@ class TestC5fMicrostation:
                   'bấm ⏹ Dừng ở trang Quản trị, mục Bộ bản đồ', 'tắt ustation.exe trong Task Manager'):
             assert y in cau, (y, cau)
         assert all(not a.thoat and a.visible == [] and a.mo == [] for a in may.song.values())
+
+    def test_cau_dang_mo_ban_rust_trung(self, may, tmp_path):
+        """GĐ6 (24/11/2026): bản Rust (crate microstation, `DANG_MO`) báo đúng câu này."""
+        lib = (ROOT / 'rust' / 'crates' / 'microstation' / 'src' / 'lib.rs').read_text(encoding='utf-8')
+        cau = re.sub(r'\\\n\s*', '', re.search(r'pub const DANG_MO: &str = "(.*?)";', lib, re.S).group(1))
+        assert _cau_dang_mo(may, tmp_path) == cau
+
+
+def test_tien_trinh_mo_phien_banin_cung_la_con_song(monkeypatch):
+    """GĐ6 (24/11/2026): `banin xuat-ban-do` (crate microstation) cũng ghi file PID "<pid ustation>\t<pid banin>"; lượt đọc Python sau
+    đó không coi MicroStation của một lượt Rust đang chạy là mồ côi (_python_song nhận cả banin.exe)."""
+    from ban_do import doc_dgn
+    ra = {'out': ''}
+    monkeypatch.setattr(doc_dgn.subprocess, 'run', lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=ra['out']))
+    for ten, song in (('banin.exe', True), ('python.exe', True), ('notepad.exe', False)):
+        ra['out'] = f'{ten}                    4321 Console                    1     12,000 K\n'
+        assert doc_dgn._python_song(4321) is song
+    ra['out'] = 'INFO: No tasks are running which match the specified criteria.\n'
+    assert doc_dgn._python_song(4321) is False
