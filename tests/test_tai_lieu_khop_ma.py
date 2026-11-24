@@ -142,7 +142,6 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--bat-python': 'tham số của banin-may-chu (Rust, chỉ để thử — docs/may-chu-trung-tam.md mục 7)',
     '--nd-cao': 'biến CSS chiều cao hai khung trang Nhập đơn đăng ký (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--nd-trai': 'biến CSS độ rộng khung đầu trang Nhập đơn đăng ký (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
-    '--microstation': 'cờ của rust/so_ban_do.py (cổng GĐ6, chạy hai bản đọc .dgn qua MicroStation) — bảng mốc docs/bao-tri.md nhắc',
 }
 
 
