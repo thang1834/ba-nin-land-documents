@@ -25,7 +25,10 @@ như ui/core/commands.py dựng. Bước 5 tìm file theo manifest của phiên 
 tên, xếp thư mục, đơn ĐKĐĐ theo cột C vẫn là mã của nó. Vùng tạm phải có sẵn các file đó: pdf_ho_so hỏi chính tep_ho_so xem Bước 5 sẽ
 tìm đường dẫn nào, đối với ho_so_tep của máy chủ, rồi keo_pdf đặt tệp của kho vào đúng chỗ bằng LIÊN KẾT (cứng; khác ổ đĩa thì mềm;
 cuối cùng mới chép) — không tốn chỗ. Chỉ kéo hồ sơ có ít nhất một dòng Đã kiểm trong bảng (dòng khác không bao giờ đạt chuẩn nên không
-vào báo cáo); lọc tiếp theo Phạm vi / danh sách đã làm là việc của Bước 5. Thư mục Bước 5 xếp xong KHÔNG cất thành ZIP: mọi file trong
+vào báo cáo); lọc tiếp theo Phạm vi / danh sách đã làm là việc của Bước 5. Tệp đã rời bộ đệm được tải về từ Drive SO_LUONG_KEO tệp một
+lúc (24/11/2026: báo cáo cả xã kèm hồ sơ cần 4.493 tệp / 7,8 GB, tải lần lượt mất hơn 2 giờ); trong lúc kéo, việc được gia hạn thuê và
+mang câu "lấy hồ sơ GCN/GT từ kho: i/N tệp" (NHIP_BAO_GIAY giây một lần) — trước đây việc quá hạn thuê 30 phút giữa chừng, trang báo
+"mất liên lạc" dù vẫn đang chạy; việc bị hủy thì dừng kéo ở lần báo kế. Thư mục Bước 5 xếp xong KHÔNG cất thành ZIP: mọi file trong
 đó là bản chép của tệp kho đang giữ (cùng sha256), nên chỉ cất DANH SÁCH [đường dẫn, sha256, số byte] (một file JSON nhỏ trong kho tệp,
 kiem["xuat_ho_so"]["tep_id"]); ZIP dựng dạng luồng từ danh sách đó mỗi lần tải (routers/bao_cao.py). Vùng tạm — kể cả bản chép của
 Bước 5 — xóa khi việc kết thúc, xong hay lỗi.
@@ -45,7 +48,9 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from pathlib import Path
 
@@ -67,8 +72,11 @@ BANG_MAC_DINH = 'ra_soat.xlsx'
 PHAM_VI = {'chua-ban-giao': (), 'tat-ca': ('--ke-ca-da-ban-giao',), 'sua-sau-ban-giao': ('--chi-sua-sau-ban-giao',)}
 XUAT_HO_SO = ('theo-ho-so', 'chung')        # tham_so.xuat_ho_so — hai cách của ô Xuất kèm hồ sơ GCN/GT (Bước 5 --xuat-ho-so)
 DU_PHONG_DIA = 500 * 1024 * 1024            # chỗ trống phải còn trên đĩa của vùng tạm sau khi Bước 5 chép xong gói hồ sơ
-GIAY_THUE = 1800                    # một lượt Bước 5 xong trong vài phút: thuê dài một lần, không cần gia hạn giữa chừng
+GIAY_THUE = 1800                    # thuê lúc nhận; kéo hồ sơ báo đều kèm gia hạn, ngay trước Bước 5 gia hạn một lần (script ≤ HAN_SCRIPT)
 HAN_SCRIPT = 1500
+SO_LUONG_KEO = 6                    # số tệp tải từ Drive cùng lúc khi kéo hồ sơ (như kho_drive.SO_LUONG khi đưa lên)
+NHIP_BAO_GIAY = 10                  # kéo hồ sơ: báo tiến độ + gia hạn thuê cách nhau ít nhất chừng này giây
+CAU_CHAY_BUOC_5 = 'dựng báo cáo Excel'
 COT_BIEU_1 = {'ma': 3, 'chu': 8, 'to': 22, 'thua': 23, 'dia_chi': 24}      # vị trí cột như mẫu BIEU 01 thật
 nhat_ky_may = logging.getLogger('trung_tam.bo_chay')
 
@@ -291,24 +299,58 @@ def _dat_tep(nguon, dich):
             shutil.copyfile(nguon, dich)
 
 
-def keo_pdf(kho, goc, can):
-    """Đặt PDF hồ sơ vào vùng tạm cho Bước 5 --xuat-ho-so. can: [(đường dẫn đích, sha256, số byte)]. Tệp không còn trong kho thì bỏ
-    (Bước 5 sẽ báo "không còn trên đĩa"). Bước 5 CHÉP các file này sang thư mục xuất nên vùng tạm cần ngần ấy chỗ trống: không đủ →
-    KhongChayDuoc trước khi kéo tệp nào."""
-    tong = sum(co for _, _, co in can)
-    goc.mkdir(parents=True, exist_ok=True)
-    if shutil.disk_usage(goc).free < tong + DU_PHONG_DIA:
-        raise KhongChayDuoc(f'Máy chủ không đủ chỗ trống để xuất kèm hồ sơ GCN/GT (cần khoảng {tong // (1024 * 1024) + 1} MB) — chọn '
-                            '"Không xuất" ở ô Xuất kèm hồ sơ GCN/GT rồi xuất lại, và báo quản trị viên.')
-    thieu = 0
-    for dich, sha256, _ in can:
-        try:
-            nguon = kho.mo(sha256)                                    # kho có Drive: tệp đã rời bộ đệm được tải về ở đây
-        except KhongCoTep:
-            thieu += 1
-            continue
+def _keo_mot(kho, sha256, cac_dich):
+    """Một tệp của kho → đặt vào mọi chỗ cần nó trong vùng tạm. False: tệp không còn trong kho."""
+    try:
+        nguon = kho.mo(sha256)                                        # kho có Drive: tệp đã rời bộ đệm được tải về ở đây
+    except KhongCoTep:
+        return False
+    for dich in cac_dich:
         _dat_tep(nguon, dich)
-    nhat_ky_may.info('xuất kèm hồ sơ: đặt %s tệp (%s MB) vào vùng tạm, %s tệp không còn trong kho', len(can) - thieu, tong // (1024 * 1024), thieu)
+    return True
+
+
+def _so(n):
+    return f'{n:,}'.replace(',', '.')
+
+
+def keo_pdf(kho, goc, can, bao=None):
+    """Đặt PDF hồ sơ vào vùng tạm cho Bước 5 --xuat-ho-so. can: [(đường dẫn đích, sha256, số byte)]. Tệp không còn trong kho thì bỏ
+    (Bước 5 sẽ báo "không còn trên đĩa"); tệp đã rời bộ đệm (kho có Drive) tải về SO_LUONG_KEO tệp một lúc. Chỗ trống: Bước 5 CHÉP các
+    file sang thư mục xuất (đĩa của vùng tạm) và tệp phải tải về nằm lại trong kho (đĩa của kho tệp) — mỗi đĩa cần phần của nó +
+    DU_PHONG_DIA, không đủ → KhongChayDuoc trước khi kéo tệp nào. bao(câu): báo tiến độ lúc bắt đầu, NHIP_BAO_GIAY giây một lần và lúc
+    xong (lam_bao_cao gia hạn thuê kèm câu đó); nó ném lỗi (việc bị hủy) thì thôi tải phần còn lại."""
+    tong = sum(co for _, _, co in can)
+    theo_tep = {}
+    for dich, sha256, co in can:
+        theo_tep.setdefault(sha256, ([], co))[0].append(dich)
+    tai = sum(co for sha256, (_, co) in theo_tep.items() if not kho.duong(sha256).is_file())
+    goc.mkdir(parents=True, exist_ok=True)
+    can_cho = {goc: tong}
+    if tai:
+        dia_kho = goc if os.stat(goc).st_dev == os.stat(kho.goc).st_dev else kho.goc
+        can_cho[dia_kho] = can_cho.get(dia_kho, 0) + tai
+    if any(shutil.disk_usage(d).free < n + DU_PHONG_DIA for d, n in can_cho.items()):
+        raise KhongChayDuoc(f'Máy chủ không đủ chỗ trống để xuất kèm hồ sơ GCN/GT (cần khoảng {(tong + tai) // (1024 * 1024) + 1} MB) — '
+                            'chọn "Không xuất" ở ô Xuất kèm hồ sơ GCN/GT rồi xuất lại, và báo quản trị viên.')
+    so_tep, xong, thieu = len(theo_tep), 0, 0
+    if bao and so_tep:
+        bao(f'lấy hồ sơ GCN/GT từ kho: 0/{_so(so_tep)} tệp')
+    lan_bao = time.monotonic()
+    ex = ThreadPoolExecutor(SO_LUONG_KEO, thread_name_prefix='keo_pdf')
+    try:
+        cac_viec = {ex.submit(_keo_mot, kho, sha256, cac_dich): len(cac_dich) for sha256, (cac_dich, _) in theo_tep.items()}
+        for f in as_completed(cac_viec):
+            if not f.result():
+                thieu += cac_viec[f]
+            xong += 1
+            if bao and (xong == so_tep or time.monotonic() - lan_bao >= NHIP_BAO_GIAY):
+                bao(f'lấy hồ sơ GCN/GT từ kho: {_so(xong)}/{_so(so_tep)} tệp')
+                lan_bao = time.monotonic()
+    finally:
+        ex.shutdown(wait=True, cancel_futures=True)                   # lỗi / việc bị hủy: bỏ tệp chưa bắt đầu tải, chờ tệp đang tải
+    nhat_ky_may.info('xuất kèm hồ sơ: đặt %s tệp (%s MB, tải về %s MB) vào vùng tạm, %s tệp không còn trong kho', len(can) - thieu,
+                     tong // (1024 * 1024), tai // (1024 * 1024), thieu)
 
 
 def bang_cac_phien(phien, cac_po, bang):
@@ -326,11 +368,12 @@ def bang_cac_phien(phien, cac_po, bang):
     return bang_cua
 
 
-def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None):
+def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None, bao=None):
     """Dựng cây data/ của Bước 5 dưới thư mục `goc` cho phiên `po` — hoặc DANH SÁCH phiên (báo cáo gom: mỗi phiên bảng `bang`, Bước 5
     ghi báo cáo vào bao_cao_ocr/ của địa bàn) → {'dot': thư mục phiên (đầu tiên), 'bao_cao' / 'log': nơi Bước 5 ghi báo cáo / file kiểm,
     'so_dong': số dòng bảng rà soát, 'so_ho_so': số JSON hồ sơ}. Thiếu thứ Bước 5 bắt buộc có → KhongChayDuoc (câu cho người dùng).
-    `kho` (kho tệp — chỉ truyền khi việc xuất kèm hồ sơ GCN/GT): đặt thêm PDF của hồ sơ có dòng Đã kiểm vào ho_so/ của từng phiên."""
+    `kho` (kho tệp — chỉ truyền khi việc xuất kèm hồ sơ GCN/GT): đặt thêm PDF của hồ sơ có dòng Đã kiểm vào ho_so/ của từng phiên;
+    `bao`: hàm báo tiến độ của lúc kéo PDF (keo_pdf)."""
     cfg, ban_giao, _ = SS.loi()
     cac_po = list(po) if isinstance(po, (list, tuple)) else [po]
     gom = len(cac_po) > 1
@@ -363,7 +406,7 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None):
         for p, td in zip(cac_po, cac_td):
             da_kiem = list(dict.fromkeys(b.ma_ho_so for b in bang_cua[p.id] if b.trang_thai == review.STATUS_DA))
             can += [(td['HO_SO'] / duong, sha256, co) for _, duong, sha256, co in pdf_ho_so(phien, p, da_kiem)]
-        keo_pdf(kho, Path(goc), can)
+        keo_pdf(kho, Path(goc), can, bao)
     noi = Path(dd['BAO_CAO_OCR_DIR']) if gom else cac_td[0]['BAO_CAO']         # báo cáo gom: Bước 5 ghi vào bao_cao_ocr/ của địa bàn
     return {'dot': cac_td[0]['DOT'], 'bao_cao': noi, 'log': noi / 'log' if gom else cac_td[0]['LOG'], 'so_dong': so_dong,
             'so_ho_so': so_ho_so, 'so_theo_doi': Path(dd['THEO_DOI_PATH']), 'so_truoc': so_truoc}
@@ -533,7 +576,12 @@ def phien_cua_viec(phien, v):
 def lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay=chay_buoc_5):
     """Thực hiện việc `bao_cao` đã nhận (đúng lần nhận `lan_nhan`): dựng vùng tạm → chạy Bước 5 → cất báo cáo → báo xong; hỏng thì
     báo lỗi kèm câu cho người dùng. Mỗi chặng một giao dịch riêng; vùng tạm xóa khi xong. → 'xong' | 'loi'. Việc gom nhiều phiên:
-    `chay` nhận danh sách mã phiên thay cho một mã."""
+    `chay` nhận danh sách mã phiên thay cho một mã. Kéo hồ sơ báo tiến độ kèm gia hạn thuê; ngay trước Bước 5 gia hạn thêm một lần (câu
+    CAU_CHAY_BUOC_5) — việc bị hủy giữa chừng thì gia hạn ném LoiApi mat_viec, dừng ở đó."""
+    def bao(cau):
+        with nha_may.begin() as p:
+            V.gia_han(p, None, viec_id, lan_nhan, giay_thue=GIAY_THUE, thong_bao=cau)
+
     with tempfile.TemporaryDirectory(prefix='banin_buoc5_') as tam:
         goc = Path(tam)
         try:
@@ -547,8 +595,9 @@ def lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay=chay_buoc_5):
                 tham_so, ma_dia_ban, cac_ma = dict(v.tham_so or {}), dia_ban.ma, [po.ma for po in cac_po]
                 bang = BANG_MAC_DINH if gom else tham_so.get('bang') or BANG_MAC_DINH      # báo cáo gom: ra_soat.xlsx của từng phiên
                 kem_ho_so = tham_so.get('xuat_ho_so') in XUAT_HO_SO
-                thong_tin = dung_vung_tam(p, goc, cac_po if gom else cac_po[0], dia_ban, bang, kho if kem_ho_so else None)
+                thong_tin = dung_vung_tam(p, goc, cac_po if gom else cac_po[0], dia_ban, bang, kho if kem_ho_so else None, bao)
                 p.rollback()
+            bao(CAU_CHAY_BUOC_5)
             ma, log = chay(goc, ma_dia_ban, cac_ma if gom else cac_ma[0], bang, tham_so)
             if ma != 0:
                 raise KhongChayDuoc(cau_loi(log, goc), (log or '').replace(str(goc), '')[-6000:])
