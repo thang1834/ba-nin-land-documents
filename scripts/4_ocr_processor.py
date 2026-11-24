@@ -156,7 +156,7 @@ def reparse_batch(batch_dir):
         with open(p, encoding='utf-8') as f:
             hs = json.load(f)
         ma = hs['ma_ho_so']
-        gt_cards, gt_pages_n, cert = [], 0, None
+        tai_lieu = []
         for doc in hs['documents']:
             pages = []
             for pg in doc['pages']:
@@ -167,26 +167,11 @@ def reparse_batch(batch_dir):
                     pr.alt = extract.PageRead(file=doc['file'], page=pg['page'], image=pr.image, text=nfc(pg['text_alt']), status='ok')
                 pr.text_focus = nfc(pg.get('text_focus'))
                 pages.append(pr)
-            if doc['loai'] == 'GT':
-                gt_pages_n += len(pages)
-                for pr in pages:
-                    gt_cards += extract.parse_gt_page(pr)
-            else:
-                c = extract.parse_gcn_pages(pages, ma)
-                if cert is None:
-                    cert = c
-                else:
-                    for k in ('so_phat_hanh', 'so_vao_so', 'ngay_cap', 'chu', 'thua', 'dia_chi_thua', 'muc_dich',
-                              'thoi_han', 'nguon_goc', 'bien_dong', 'trang', 'issues'):
-                        cert[k] += c[k]
-        persons, orphans = extract.merge_cards(gt_cards)
+            tai_lieu.append(('GT' if doc['loai'] == 'GT' else 'GCN', doc['file'], pages))
         files = {'GCN': [d['file'] for d in hs['documents'] if d['loai'] == 'GCN'],
-                 'GT': [d['file'] for d in hs['documents'] if d['loai'] == 'GT'], '_gt_pages': gt_pages_n}
-        rows, issues = validate.build_rows(ma, persons, orphans, cert, files)
-        for n, r in enumerate(rows, hs.get('id_dau') or 1):
-            r['_id'] = f'{ma}#{n}'
-            r['_phan_loai'] = validate.classify(r)
-            r['_so_trang'] = f"{len(cert['trang']) if cert else 0} / {gt_pages_n}"
+                 'GT': [d['file'] for d in hs['documents'] if d['loai'] == 'GT'],
+                 '_gt_pages': sum(len(p) for loai, _, p in tai_lieu if loai == 'GT')}
+        persons, orphans, cert, rows, issues = _doc_ho_so(ma, tai_lieu, files, hs.get('id_dau') or 1, bao_gop=False)
         _loi_note(hs['documents'], rows, issues, theo_don_vi)
         hs.update(people=persons, gt_orphans=orphans, certificate=cert, rows=rows, issues=issues)
         if not toa_do.thieu_khung(hs):                # khung dòng đã có (Bước 4 / --toa-do): tính lại hộp ô cho dòng mới, không cần model
@@ -523,6 +508,42 @@ def ghi_canh_bao_chi_tiet(td, muc, tieu_de):
     return f'dot/{td["DOT"].name}/log/{p.name}'
 
 
+def _doc_ho_so(ma, tai_lieu, files, id_dau=1, bao_gop=True):
+    """Đọc trường một hồ sơ từ chữ đã OCR: tai_lieu [(loại 'GCN' / 'GT', tên file, [PageRead…]), …] theo thứ tự đọc → (người, thẻ không
+    có số, GCN (nhiều file GCN cùng mã: gộp ứng viên; bao_gop: kèm vấn đề cảnh báo), dòng có _id / _phan_loai / _so_trang, vấn đề).
+    BANIN_BUOC4_RUST=1 / so: bản Rust (scripts/buoc4_rust.py)."""
+    gt_cards, gt_pages_n, cert = [], 0, None
+    for loai, ten_file, pages in tai_lieu:
+        if loai == 'GT':
+            gt_pages_n += len(pages)
+            for pr in pages:
+                gt_cards += extract.parse_gt_page(pr)
+            continue
+        c = extract.parse_gcn_pages(pages, ma)
+        if cert is None:
+            cert = c
+        else:   # nhiều file GCN cùng mã: gộp ứng viên, cảnh báo
+            for k in ('so_phat_hanh', 'so_vao_so', 'ngay_cap', 'chu', 'thua', 'dia_chi_thua', 'muc_dich',
+                      'thoi_han', 'nguon_goc', 'bien_dong', 'trang', 'issues'):
+                cert[k] += c[k]
+            if bao_gop:
+                cert['issues'].append(f'Nhiều file GCN cùng mã ({ten_file}): đã gộp ứng viên, kiểm tra lại')
+    persons, orphans = extract.merge_cards(gt_cards)
+    rows, issues = validate.build_rows(ma, persons, orphans, cert, files)
+    for n, r in enumerate(rows, id_dau):
+        r['_id'] = f'{ma}#{n}'
+        r['_phan_loai'] = validate.classify(r)
+        r['_so_trang'] = f"{len(cert['trang']) if cert else 0} / {gt_pages_n}"
+    return persons, orphans, cert, rows, issues
+
+
+try:                                              # BANIN_BUOC4_RUST=1 / so: bản Rust; tắt (mặc định) thì nguyên hàm
+    import buoc4_rust as _buoc4_rust
+    _doc_ho_so = _buoc4_rust.chon_doc(_doc_ho_so)
+except ImportError:
+    pass
+
+
 def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id_dau=1, theo_don_vi=False):
     """OCR và đối chiếu một hồ sơ; <Mã>.json ghi vào ho_so/<Mã>/ (cạnh bản sao PDF), ảnh trang dựng ở thư mục tạm rồi xóa (JSON
     'image' chỉ còn tên file ảnh). Trả về (rows, số vấn đề, thống kê trang). Hàm độc lập để chạy được trong tiến trình con (--workers);
@@ -535,8 +556,7 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
     stats = {'trang_ok': 0, 'trang_loi': 0, 'trang_thieu_engine': 0, 'trang_text_layer': 0, 'trang_llm': 0, 'trang_tesseract': 0,
              'trang_het_han_muc': 0, 'trang_chua_ocr': 0, 'giay': 0.0}
     t_start = time.time()
-    gt_cards, gt_pages_n = [], 0
-    cert = None
+    tai_lieu = []                             # (loại, tên file, trang) theo thứ tự đọc → _doc_ho_so
     pages_dir = ingest.thu_muc_ho_so_ket_qua(out_dir, ma)
     pages_dir.mkdir(parents=True, exist_ok=True)
     loi_trang = []                            # lỗi của trang chưa OCR (status 'loi') → một dòng ✗ cho cả hồ sơ (dong_loi_ho_so)
@@ -576,32 +596,17 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
                            'text_focus': getattr(p, 'text_focus', '') or None}
                           for p in pages],
             })
-            if loai == 'GT':
-                gt_pages_n += len(pages)
-                for pr in pages:
-                    gt_cards += extract.parse_gt_page(pr)
-            else:
-                c = extract.parse_gcn_pages(pages, ma)
-                if cert is None:
-                    cert = c
-                else:   # nhiều file GCN cùng mã: gộp ứng viên, cảnh báo
-                    for k in ('so_phat_hanh', 'so_vao_so', 'ngay_cap', 'chu', 'thua', 'dia_chi_thua', 'muc_dich',
-                              'thoi_han', 'nguon_goc', 'bien_dong', 'trang', 'issues'):
-                        cert[k] += c[k]
-                    cert['issues'].append(f'Nhiều file GCN cùng mã ({e.ten_file}): đã gộp ứng viên, kiểm tra lại')
+            tai_lieu.append((loai, e.ten_file, pages))
+        # còn trong thư mục tạm: đọc lại dòng tên thẻ (extract._refine_name_vi, khi bật Tesseract) mở ảnh trang
+        files = {'GCN': [e.ten_file for e in docs['GCN']], 'GT': [e.ten_file for e in docs['GT']],
+                 '_gt_pages': sum(len(p) for loai, _, p in tai_lieu if loai == 'GT')}
+        persons, orphans, cert, rows, issues = _doc_ho_so(ma, tai_lieu, files, id_dau)
     if loi_trang:                             # cha (ocr_cac_ho_so) lấy ra trước khi cộng thống kê: cảnh báo dồn dập, câu tổng kết
         print(dong_loi_ho_so(ma, loi_trang, sum(len(d['pages']) for d in ho_so['documents'])), flush=True)
         stats['nguyen_nhan'] = dict(Counter(llm_ocr.nguyen_nhan(x) for x in loi_trang))
-    persons, orphans = extract.merge_cards(gt_cards)
     ho_so['people'] = persons
     ho_so['gt_orphans'] = orphans
     ho_so['certificate'] = cert
-    files = {'GCN': [e.ten_file for e in docs['GCN']], 'GT': [e.ten_file for e in docs['GT']], '_gt_pages': gt_pages_n}
-    rows, issues = validate.build_rows(ma, persons, orphans, cert, files)
-    for n, r in enumerate(rows, id_dau):
-        r['_id'] = f'{ma}#{n}'
-        r['_phan_loai'] = validate.classify(r)
-        r['_so_trang'] = f"{len(cert['trang']) if cert else 0} / {gt_pages_n}"
     _loi_note(ho_so['documents'], rows, issues, theo_don_vi)
     stats['giay'] = round(time.time() - t_start, 1)
     ho_so['rows'] = rows
