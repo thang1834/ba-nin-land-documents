@@ -56,13 +56,19 @@ fn so_ky_tu_sai_cho_phep() {
     let k = || vec![dong("thon dan hx", 0.1, 0.1, 0.5, 0.2)];
     assert_eq!(tim("X", "Dan Ho", k()), Some(vec![0.2636, 0.1, 0.5, 0.2]));
     assert_eq!(tim("X", "Dan Hoi", k()), None);
-    assert_eq!(tim("P", "AB12345678", vec![dong("AB12345679", 0.1, 0.1, 0.5, 0.2)]), Some(vec![0.1, 0.1, 0.5, 0.2]));
+    assert_eq!(
+        tim("P", "AB12345678", vec![dong("AB12345679", 0.1, 0.1, 0.5, 0.2)]),
+        Some(vec![0.1, 0.1, 0.5, 0.2])
+    );
 }
 
 #[test]
 fn ma_ngan_la_tu_rieng() {
     assert_eq!(tim("P", "A12", vec![dong("xA12y", 0.1, 0.1, 0.5, 0.2)]), None);
-    assert_eq!(tim("P", "A123", vec![dong("xA123y", 0.1, 0.1, 0.5, 0.2)]), Some(vec![0.1333, 0.1, 0.4667, 0.2]));
+    assert_eq!(
+        tim("P", "A123", vec![dong("xA123y", 0.1, 0.1, 0.5, 0.2)]),
+        Some(vec![0.1333, 0.1, 0.4667, 0.2])
+    );
 }
 
 #[test]
@@ -74,10 +80,23 @@ fn ngay_sinh_tim_truoc_o_trang_the_co_so() {
     ]));
     let (f, p1, p2, gt) = (V::from("t.pdf"), V::So(1), V::So(2), V::from("GT"));
     let k1 = V::Ds(vec![dong("Ngày sinh: 01/02/1960", 0.1, 0.1, 0.5, 0.2)]);
-    let k2 = V::Ds(vec![dong(&format!("Số / No.: {SO}"), 0.1, 0.3, 0.6, 0.4), dong("Ngày sinh: 01/02/1960", 0.1, 0.5, 0.5, 0.6)]);
+    let k2 = V::Ds(vec![
+        dong(&format!("Số / No.: {SO}"), 0.1, 0.3, 0.6, 0.4),
+        dong("Ngày sinh: 01/02/1960", 0.1, 0.5, 0.5, 0.6),
+    ]);
     let trang = [
-        TrangKhung { file: &f, page: &p1, loai: &gt, khung: &k1 },
-        TrangKhung { file: &f, page: &p2, loai: &gt, khung: &k2 },
+        TrangKhung {
+            file: &f,
+            page: &p1,
+            loai: &gt,
+            khung: &k1,
+        },
+        TrangKhung {
+            file: &f,
+            page: &p2,
+            loai: &gt,
+            khung: &k2,
+        },
     ];
     let ra = gan_o(&[dong_ra], &trang, &[]).unwrap();
     let j = ra.first().and_then(|s| s.lay("J")).unwrap();
