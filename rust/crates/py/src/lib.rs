@@ -5,6 +5,7 @@ mod anh;
 mod bao_cao;
 mod don;
 mod gia;
+mod llm;
 mod ma_bia;
 mod so_sach;
 mod ui_core;
@@ -888,6 +889,7 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
     anh::dang_ky(m)?;
     ma_bia::dang_ky(m)?;
     don::dang_ky(m)?;
+    llm::dang_ky(m)?;
     ui_core::dang_ky(m)?;
     macro_rules! ham {
         ($($ten:ident),* $(,)?) => { $(m.add_function(wrap_pyfunction!($ten, m)?)?;)* };
