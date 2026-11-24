@@ -13,7 +13,8 @@ chạy `banin day-len <tham số>`, mã MA_NHUONG thì chạy tiếp bản Pytho
 
 Lệnh Rust cùng tham số, cùng nhật ký từng dòng và mã thoát với script, nên nơi gọi không phải biết đang chạy bản nào.
 Lệnh trong NHUONG có thể gặp đầu vào bản Rust chưa chắc làm trùng: khi đó nó thoát mã MA_NHUONG mà không để lại gì (Bước 1, 2 nhường
-trước khi in / ghi; Bước 5, báo cáo ngày hoàn tác file đã ghi và gom chữ in ra tới cuối lượt), và lớp bọc (chạy file này:
+trước khi in / ghi; Bước 5, báo cáo ngày hoàn tác file đã ghi và gom chữ in ra tới cuối lượt; xuat-ban-do đã đọc .dgn qua MicroStation
+thì để lại raw/ vừa đọc — đúng file bản Python ghi — và nhật ký giai đoạn 1 đã in), và lớp bọc (chạy file này:
 `python lenh_rust.py <nhị phân> <lệnh> <script> <tham số…>`) chạy script Python với cùng tham số. Dừng lớp bọc (hết giờ) không dừng
 tiến trình con đang chạy.
 """
@@ -29,7 +30,7 @@ BIEN, BIEN_TEP = 'BANIN_LENH_RUST', 'BANIN_LENH_RUST_TEP'
 LENH = {'0_kiem_tra.py': 'buoc-0', '1_process_land_data.py': 'buoc-1', '2_gcn_tracker.py': 'buoc-2', 'tinh_trang.py': 'tinh-trang',
         '5_export_ocr_report.py': 'buoc-5', 'bao_cao_ngay.py': 'bao-cao-ngay', 'thong_bao_kq.py': 'thong-bao',
         'xuat_ban_do.py': 'xuat-ban-do'}
-# lệnh có thể nhường bản Python (chạy qua lớp bọc); xuat-ban-do nhường mỗi khi phải đọc .dgn qua MicroStation (COM vẫn ở bản Python)
+# lệnh có thể nhường bản Python (chạy qua lớp bọc); xuat-ban-do nhường khi --cach com / --phien-ms > 1 cần MicroStation, DXF hay tờ dạng lạ
 NHUONG = {'buoc-1', 'buoc-2', 'buoc-5', 'bao-cao-ngay', 'xuat-ban-do'}
 # trung_tam/day_len.py (python -m trung_tam.day_len, máy quản trị): main() gọi nhi_phan('day-len') trong tiến trình, mã 75 → bản Python
 LENH['day_len.py'] = 'day-len'

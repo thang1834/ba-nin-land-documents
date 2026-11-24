@@ -7,8 +7,14 @@ Mỗi bộ (data/<tỉnh>/<xã>/dau_vao/ban_do/<bộ>/*.dgn):
   3. dựng tờ: `xuat_ban_do.py --tu-raw` (Python) và `banin xuat-ban-do --tu-raw` (Rust) trên dữ liệu thô vừa đọc → so JSON từng tờ
      (bỏ `xuat_luc`; `bo_level` không theo thứ tự — bản Python duyệt set chuỗi).
 --raw-cu: bỏ bước 1–2, dựng từ raw/ đã lưu trong data (không cần MicroStation).
+--microstation (cổng GĐ6): mỗi bản tự đọc .dgn qua MicroStation — `xuat_ban_do.py --doc-lai` (pywin32 + ezdxf) rồi
+  `banin xuat-ban-do --doc-lai` (crate microstation + ban_do::dxf; gọi thẳng nhị phân: nhường = mã 75, đếm riêng, lý do qua
+  BANIN_LENH_NHUONG), lần lượt trên cùng bản chép .dgn; so raw/ từng byte, tờ (như trên), mã thoát, nhật ký (bỏ số giây / MB, giai
+  đoạn 2 không theo thứ tự); sau mỗi lượt không còn ustation.exe, không còn DXF tạm gtdd_*.dxf mới. Máy đang có ustation.exe (người
+  dùng, máy thợ `doc_ban_do`) thì dừng, không đụng vào.
 
   python -X utf8 rust/so_ban_do.py <data> <thư mục tạm> --banin <banin.exe> --dxf <dxf_sang_raw.exe> [--song-song N] [--raw-cu]
+  python -X utf8 rust/so_ban_do.py <data> <thư mục tạm> --banin <banin.exe> --microstation [--song-song N]
 
 Chỉ in số tổng hợp (số file, tờ, thửa, chỗ lệch, giây) — không in tên chủ, số thửa hay tọa độ. Thư mục tạm chứa bản chép dữ liệu thật:
 xóa khi xong (trừ --giu).
@@ -17,9 +23,11 @@ xóa khi xong (trừ --giu).
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -103,6 +111,105 @@ def chay(lenh, env=None):
     return r.returncode, time.perf_counter() - t0
 
 
+def ustation():
+    out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq ustation.exe', '/NH'], capture_output=True, text=True, errors='replace').stdout
+    return out.lower().count('ustation.exe')
+
+
+def dxf_tam():
+    return {p.name for p in Path(tempfile.gettempdir()).glob('gtdd_*.dxf')}
+
+
+def nhat_ky(chu, out):
+    """Nhật ký để so: bỏ dòng tiến độ, số giây / MB, thư mục ghi; dòng dựng tờ giai đoạn 2 bỏ [k/n] và xếp lại (bản Python in theo tờ xong
+    trước)."""
+    dau, sau, gd2 = [], [], False
+    for d in chu.replace(str(out), '<out>').splitlines():
+        if '…đang ghi DXF' in d:
+            continue
+        d = re.sub(r'DXF [\d.]+ MB sau \d+ giây', 'DXF _ MB sau _ giây', d)
+        if d.startswith('GIAI ĐOẠN 2/2'):
+            gd2 = True
+        if gd2 and re.match(r'  \[\d+/\d+\] ', d):
+            sau.append(re.sub(r'^  \[\d+/\d+\] ', '  ', d))
+        else:
+            dau.append(d)
+    return dau + sorted(sau)
+
+
+def cong_microstation(a, tam):
+    """Cổng GĐ6: mỗi bộ đọc .dgn qua MicroStation bằng cả hai bản, so raw / tờ / nhật ký / mã thoát, đo giờ. → (số tổng hợp, mã thoát)"""
+    tong = {'file': 0, 'to': 0, 'thua': 0, 'raw_lech': 0, 'raw_thieu': 0, 'to_lech': 0, 'thieu_to': 0, 'ma_lech': 0, 'nhat_ky_lech': 0,
+            'nhuong': 0, 'to_nhieu_file': 0, 'giay_py': 0.0, 'giay_rs': 0.0, 'ustation_sot': 0, 'dxf_sot': 0}
+    ly_do = tam / 'nhuong.txt'
+    for k, (_dia_ban, _bo, files) in enumerate(cac_bo(Path(a.data))):
+        if ustation():
+            print('Máy đang có ustation.exe (người dùng / máy thợ) — dừng, không đụng vào', flush=True)
+            return tong, 2
+        tm = tam / f'bo{k}'
+        (tm / 'dgn').mkdir(parents=True)
+        ban = []
+        for f in files:
+            shutil.copy2(f, tm / 'dgn' / f.name)
+            ban.append(tm / 'dgn' / f.name)
+        tong['file'] += len(files)
+        argv = ['--dgn', *map(str, ban), '--doc-lai', '--song-song', str(a.song_song)]
+        ra_a, ra_b = tm / 'a', tm / 'b'
+        truoc = dxf_tam()
+        t0 = time.perf_counter()
+        r = subprocess.run([sys.executable, '-X', 'utf8', str(GOC / 'scripts' / 'xuat_ban_do.py'), *argv, '--out', str(ra_a)], cwd=GOC,
+                           capture_output=True, text=True, encoding='utf-8', errors='replace', env={**os.environ, 'PYTHONUTF8': '1'})
+        gp = time.perf_counter() - t0
+        mp, log_a = r.returncode, r.stdout
+        tong['ustation_sot'] += ustation()
+        t0 = time.perf_counter()
+        r = subprocess.run([a.banin, 'xuat-ban-do', *argv, '--out', str(ra_b)], cwd=GOC, capture_output=True, text=True, encoding='utf-8',
+                           errors='replace', env={**os.environ, 'BANIN_LENH_NHUONG': str(ly_do)})
+        gr = time.perf_counter() - t0
+        mr, log_b = r.returncode, r.stdout
+        tong['ustation_sot'] += ustation()
+        tong['dxf_sot'] += len(dxf_tam() - truoc)
+        tong['giay_py'] += gp
+        tong['giay_rs'] += gr
+        if mr == 75:
+            tong['nhuong'] += 1
+            print(f'bộ {k + 1}: bản Rust nhường', flush=True)
+            shutil.rmtree(tm, ignore_errors=True)
+            continue
+        tong['ma_lech'] += mp != mr
+        la, lb = nhat_ky(log_a, ra_a), nhat_ky(log_b, ra_b)
+        if la != lb:
+            tong['nhat_ky_lech'] += 1
+            i = next((i for i, (x, y) in enumerate(zip(la, lb)) if x != y), min(len(la), len(lb)))
+            print(f'  nhật ký lệch: bộ {k + 1}, dòng {i + 1} (số dòng {len(la)} / {len(lb)})', flush=True)
+        raw_a = {p.name: p.read_bytes() for p in (ra_a / 'raw').glob('*.json')}
+        raw_b = {p.name: p.read_bytes() for p in (ra_b / 'raw').glob('*.json')}
+        tong['raw_thieu'] += len(set(raw_a) ^ set(raw_b))
+        tong['raw_lech'] += sum(raw_a[t] != raw_b[t] for t in raw_a if t in raw_b)
+        to_a = sorted(p.name for p in ra_a.glob('*.json'))
+        to_b = {p.name for p in ra_b.glob('*.json')}
+        tong['thieu_to'] += len(set(to_a) ^ to_b)
+        so = [(X.so_to_tu_ten(f.name) or [None])[0] for f in files]
+        nhieu = {f'{x}.json' for x in so if x is not None and so.count(x) > 1}
+        tong['to_nhieu_file'] += len(nhieu)
+        for t in to_a:
+            tong['to'] += 1
+            tong['thua'] += len(json.loads((ra_a / t).read_text(encoding='utf-8'))['thua'])
+            if t in to_b:
+                a_, b_ = (chuan_to(r_ / t, t in nhieu) for r_ in (ra_a, ra_b))
+                if a_ != b_:
+                    tong['to_lech'] += 1
+                    print(f'  lệch: bộ {k + 1}, {t}: {cho_lech(json.loads(a_), json.loads(b_))}', flush=True)
+        print(f'bộ {k + 1}: {len(files)} file, {len(to_a)} tờ, mã thoát {mp}/{mr}, {gp:.1f} / {gr:.1f} giây', flush=True)
+        if not a.giu:
+            shutil.rmtree(tm, ignore_errors=True)
+    if ly_do.exists():
+        print('lý do nhường:', sorted(set(ly_do.read_text(encoding='utf-8').splitlines())), flush=True)
+    xau = (tong['raw_lech'] or tong['raw_thieu'] or tong['to_lech'] or tong['thieu_to'] or tong['ma_lech'] or tong['nhat_ky_lech']
+           or tong['nhuong'] or tong['ustation_sot'] or tong['dxf_sot'])
+    return tong, 1 if xau else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[1])
     ap.add_argument('data')
@@ -111,10 +218,19 @@ def main(argv=None):
     ap.add_argument('--dxf', help='nhị phân dxf_sang_raw (cargo build --release -p ban_do --example dxf_sang_raw)')
     ap.add_argument('--song-song', type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument('--raw-cu', action='store_true')
+    ap.add_argument('--microstation', action='store_true')
     ap.add_argument('--giu', action='store_true')
     a = ap.parse_args(argv)
     tam = Path(a.tam)
     tam.mkdir(parents=True, exist_ok=True)
+    if a.microstation:
+        try:
+            tong, ma = cong_microstation(a, tam)
+        finally:
+            if not a.giu:
+                shutil.rmtree(tam, ignore_errors=True)
+        print(json.dumps({k: round(v, 2) if isinstance(v, float) else v for k, v in tong.items()}, ensure_ascii=False))
+        return ma
     tong = {'file': 0, 'xuat_dxf_loi': 0, 'raw_lech': 0, 'dxf_py': 0.0, 'dxf_rs': 0.0, 'to': 0, 'thua': 0, 'to_lech': 0,
             'thieu_to': 0, 'ma_lech': 0, 'to_nhieu_file': 0, 'dung_py': 0.0, 'dung_rs': 0.0, 'ms': 0.0}
     try:

@@ -1,10 +1,13 @@
 //! `banin xuat-ban-do`: xuất thửa từ bản đồ DGN ra JSON tờ (scripts/xuat_ban_do.py), cùng tham số, nhật ký và mã thoát. Phần tính ở
 //! crate `ban_do`.
 //!
-//! Chỉ làm khi mọi file đã có dữ liệu thô dùng lại được (`--tu-raw`, hay `raw/<tờ>.raw.json` mới hơn file .dgn và không `--doc-lai`):
-//! cần đọc .dgn qua MicroStation (COM, bản Python `doc_dgn.py` tới GĐ6) thì nhường ([`crate::nhuong::MA_NHUONG`]) trước khi in / ghi gì.
-//! Dựng mọi tờ trước (song song `--song-song` luồng), rồi mới in nhật ký và ghi tờ: tờ nào bản Rust chưa chắc làm trùng (`KhongChac`)
-//! thì cả lượt nhường. Giai đoạn 2 in theo thứ tự việc (bản Python in theo tờ xong trước).
+//! Giai đoạn 1: file có `raw/<tờ>.raw.json` dùng lại được (`--tu-raw`, hay raw mới hơn .dgn và không `--doc-lai`) đọc ngay; còn lại
+//! đọc qua MicroStation (crate `microstation`: một phiên ngầm, xuất DXF; DXF đọc bằng `ban_do::dxf`), ghi raw. `--cach com` hay
+//! `--phien-ms` > 1 khi cần MicroStation thì nhường ([`crate::nhuong::MA_NHUONG`]) trước khi in gì. Không cần MicroStation thì nhật ký gom
+//! tới khi dựng xong mọi tờ (nhường được mà chưa in / ghi gì); có đọc .dgn thì in ngay từng dòng như bản Python, và nếu sau đó phải nhường
+//! (DXF có dạng chưa trải trùng ezdxf, tờ `KhongChac`) thì dữ liệu thô đã ghi ở lại — bản Python chạy lại dùng nó, không mở MicroStation
+//! lần nữa. Giai đoạn 2 dựng mọi tờ trước (song song `--song-song` luồng), rồi mới in và ghi; in theo thứ tự việc (bản Python theo tờ
+//! xong trước).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,6 +23,7 @@ use cau_hinh::khai_bao::doc_bo_ban_do;
 use cau_hinh::{CauHinh, Loi, tep};
 use chrono::Local;
 use loi::py;
+use microstation::Phien;
 use regex::Regex;
 use sha2::{Digest, Sha256};
 
@@ -103,7 +107,13 @@ pub fn lenh() -> Lenh {
 }
 
 pub fn chay(c: &mut CauHinh, ts: &GiaTri) -> cau_hinh::Kq<u8> {
-    nhuong::ket("xuat-ban-do", chay_kq(c, ts))
+    let mut out = In::default();
+    let kq = chay_kq(c, ts, &mut out);
+    if matches!(kq, Err(Ngung::Nhuong(_))) && out.da_in {
+        // đã in nhật ký đọc .dgn: lớp bọc chạy lại bản Python, nó dùng lại dữ liệu thô vừa ghi
+        in_ra(&["  (bản Rust dừng ở đây, bản Python làm lại từ dữ liệu thô đã đọc)".to_string()]);
+    }
+    nhuong::ket("xuat-ban-do", kq)
 }
 
 fn so(ts: &GiaTri, ten: &str) -> Option<i64> {
@@ -160,7 +170,7 @@ struct Viec {
     tong: bool,
 }
 
-fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
+fn chay_kq(c: &mut CauHinh, ts: &GiaTri, nk: &mut In) -> Kq<u8> {
     let dgn = ts.cac("--dgn");
     let out = ts.lay("--out").filter(|o| !o.is_empty());
     let mut tm = None;
@@ -217,20 +227,27 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
     // Path('.') / 'raw' của Python là 'raw' (không '.\raw')
     let raw_dir = tep::path(&tep::chu(&out_dir.join("raw")));
     let n = files.len();
-    let mut dong = vec![format!(
+    let mut g = GiaiDoan1 {
+        out: nk,
+        n,
+        dem: 0,
+        loi: 0,
+        raws: Vec::new(),
+        viec: Vec::new(),
+        da_dat: Vec::new(),
+        to_tay,
+    };
+    g.out.dong(format!(
         "GIAI ĐOẠN 1/2: đọc {n} file DGN{}",
         if tu_raw {
             " từ raw đã lưu".to_string()
         } else {
             format!(" qua MicroStation ({} phiên ngầm)", phien_ms.max(1))
         }
-    )];
-    let mut loi = 0usize;
-    let mut raws: Vec<Tho> = Vec::new();
-    let mut viec: Vec<Viec> = Vec::new();
-    let mut da_dat: Vec<(i64, String)> = Vec::new();
-    // ---- giai đoạn 1: chỉ dùng lại dữ liệu thô
-    for (k, f) in files.iter().enumerate() {
+    ));
+    // ---- 1a. raw còn mới hơn DGN thì dùng lại ngay; còn lại xếp hàng đọc qua MicroStation
+    let mut can_ms: Vec<CanMs> = Vec::new();
+    for f in &files {
         let ten = tep::ten(f);
         let ung_vien = so_to_tu_ten(&ten)?;
         let so_to = to_tay.or_else(|| ung_vien.first().copied());
@@ -249,88 +266,63 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
                     _ => return nhuong::nhuong("không xem được giờ sửa file .dgn"),
                 });
         if !dung_raw {
-            return nhuong::nhuong("cần đọc .dgn qua MicroStation");
+            can_ms.push(CanMs {
+                f: f.clone(),
+                so_to,
+                ung_vien,
+                raw_path,
+            });
+            continue;
         }
-        dong.push(format!(
-            "[{}/{n}] [{ten}] tờ {} (ứng viên {})",
-            k + 1,
-            so_to.map_or_else(|| "?".to_string(), |s| s.to_string()),
-            ds_so(&ung_vien)
-        ));
+        g.in_dong(&ten, so_to, &ung_vien, "");
         if !raw_path.exists() {
-            dong.push(format!(
+            g.out.dong(format!(
                 "  ✗ chưa có {} (phải đọc qua MicroStation ít nhất một lần)",
                 tep::chu(&raw_path)
             ));
-            loi += 1;
+            g.loi += 1;
             continue;
         }
         if !tu_raw {
-            dong.push("  dùng lại dữ liệu thô đã đọc (mới hơn file DGN; --doc-lai để đọc lại)".to_string());
+            g.out
+                .dong("  dùng lại dữ liệu thô đã đọc (mới hơn file DGN; --doc-lai để đọc lại)".to_string());
         }
         let raw = fs::read(&raw_path)
             .ok()
             .and_then(|b| json::doc_byte(&b).ok())
             .ok_or_else(|| Ngung::Nhuong("dữ liệu thô không đọc được".into()))?;
         let raw = Tho::tu_json(&raw).map_err(|e| Ngung::Nhuong(e.to_string()))?;
-        // _them_viec
-        let khung: Vec<KhungTo> = if to_tay.is_none() {
-            tim_khung_to(&raw).map_err(|e| Ngung::Nhuong(e.to_string()))?
-        } else {
-            Vec::new()
-        };
-        let sha = sha256(f);
-        let i_raw = raws.len();
-        raws.push(raw);
-        if khung.len() >= 2 {
-            let (dau, cuoi) = (&khung[0], &khung[khung.len() - 1]);
-            dong.push(format!(
-                "  file tổng: {} khung tờ có tiêu đề ({}…{}, level \"{}\")",
-                khung.len(),
-                dau.to,
-                cuoi.to,
-                dau.level
-            ));
-            let cac: Vec<Khung> = khung.iter().map(|k| k.khung).collect();
-            for kt in &khung {
-                viec.push(Viec {
-                    raw: i_raw,
-                    to: kt.to,
-                    khung: Some(kt.khung),
-                    cac_khung: cac.clone(),
-                    nguon: ten.clone(),
-                    sha: sha.clone(),
-                    to_ung_vien: vec![kt.to],
-                    tong: true,
-                });
-            }
-        } else if let Some(so_to) = so_to {
-            viec.push(Viec {
-                raw: i_raw,
-                to: so_to,
-                khung: None,
-                cac_khung: Vec::new(),
-                nguon: ten.clone(),
-                sha,
-                to_ung_vien: ung_vien,
-                tong: false,
-            });
-            match da_dat.iter_mut().find(|x| x.0 == so_to) {
-                Some(x) => x.1 = ten,
-                None => da_dat.push((so_to, ten)),
-            }
-        } else {
-            dong.push("  ✗ không đoán được số tờ: tên file không có số tờ và file không có khung \"TỜ SỐ N\" của file tổng".to_string());
-            loi += 1;
-        }
+        g.them_viec(raw, &raw_path, f, so_to, ung_vien)?;
     }
+    // ---- 1b. đọc qua MicroStation (một phiên ngầm cho cả lượt, mở ở file đầu, thoát ở cuối)
+    if !can_ms.is_empty() {
+        // bản Python còn làm: quét từng phần tử qua COM, K phiên song song
+        if ts.lay("--cach") == Some("com") {
+            return nhuong::nhuong("--cach com");
+        }
+        if phien_ms > 1 && can_ms.len() > 1 {
+            return nhuong::nhuong("--phien-ms lớn hơn 1");
+        }
+        // từ đây in ngay từng dòng (đọc .dgn lâu); còn phải nhường thì dữ liệu thô đã ghi ở lại, bản Python dùng lại
+        g.out.in_ngay();
+        g.doc_qua_microstation(&can_ms, &out_dir)?;
+        g.out.gom();
+    }
+    let GiaiDoan1 {
+        mut loi,
+        raws,
+        viec,
+        da_dat,
+        ..
+    } = g;
+    let raws: Vec<Tho> = raws.into_iter().map(|(_, t)| t).collect();
     // ---- giai đoạn 2
     let loi_gd1 = loi;
     let mut chon: Vec<&Viec> = Vec::new();
     for v in &viec {
         if v.tong {
             if let Some((_, f)) = da_dat.iter().find(|x| x.0 == v.to) {
-                dong.push(format!(
+                nk.dong(format!(
                     "  tờ {} (file tổng): có file riêng \"{f}\" trong lần đọc này, bỏ qua",
                     v.to
                 ));
@@ -347,7 +339,7 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
                 };
                 if cu.lay("khung_vn2000").is_none() {
                     let nguon = cu.lay("nguon").map_or_else(|| "?".to_string(), J::str);
-                    dong.push(format!(
+                    nk.dong(format!(
                         "  tờ {} (file tổng): đã có từ file riêng \"{nguon}\", bỏ qua (dùng --ghi-de để thay)",
                         v.to
                     ));
@@ -357,7 +349,7 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
         }
         chon.push(v);
     }
-    dong.push(format!(
+    nk.dong(format!(
         "GIAI ĐOẠN 2/2: dựng thửa {} tờ, {song_song} tiến trình song song…",
         chon.len()
     ));
@@ -368,7 +360,7 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
     let ket_qua = dung_cac_to(&chon, &raws, &ma_loai_dat, level, usize::try_from(song_song).unwrap_or(1))?;
     // ---- in và ghi (từ đây không nhường nữa)
     fs::create_dir_all(&raw_dir).map_err(|e| Ngung::Loi(Loi::Tep(raw_dir.clone(), e)))?;
-    in_ra(&dong);
+    nk.xa();
     for (k, (v, to)) in chon.iter().zip(ket_qua).enumerate() {
         let tk = &to.thong_ke;
         let trung = if tk.ghep.trung_so_thua.is_empty() {
@@ -415,6 +407,209 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
     let duoi = if loi > 0 { format!(", {loi} lỗi") } else { String::new() };
     in_ra(&[format!("XONG: {xong}/{} tờ ghi vào {}{duoi}", chon.len(), tep::chu(&out_dir))]);
     Ok(u8::from(loi > 0))
+}
+
+/// Nhật ký của lệnh: gom lại tới khi chắc không nhường (in một lần), hay in ngay từng dòng khi đang đọc .dgn qua MicroStation (lâu).
+#[derive(Default)]
+struct In {
+    cho: Vec<String>,
+    ngay: bool,
+    /// đã in gì chưa (nhường sau khi in thì báo một dòng)
+    da_in: bool,
+}
+
+impl In {
+    fn dong(&mut self, s: String) {
+        if self.ngay {
+            in_ra(&[s]);
+            self.da_in = true;
+        } else {
+            self.cho.push(s);
+        }
+    }
+
+    /// In phần đang gom.
+    fn xa(&mut self) {
+        if !self.cho.is_empty() {
+            in_ra(&self.cho);
+            self.cho.clear();
+            self.da_in = true;
+        }
+    }
+
+    fn in_ngay(&mut self) {
+        self.xa();
+        self.ngay = true;
+    }
+
+    fn gom(&mut self) {
+        self.ngay = false;
+    }
+}
+
+/// Một file phải đọc qua MicroStation
+struct CanMs {
+    f: PathBuf,
+    so_to: Option<i64>,
+    ung_vien: Vec<i64>,
+    raw_path: PathBuf,
+}
+
+/// Trạng thái giai đoạn 1 (`main` của bản Python tới `_giai_doan_2`)
+struct GiaiDoan1<'a> {
+    out: &'a mut In,
+    n: usize,
+    dem: usize,
+    loi: usize,
+    /// dữ liệu thô theo đường raw: file sau ghi cùng `raw/<tờ>.raw.json` thì mọi việc trỏ tới đó dùng bản mới — bản Python đọc lại raw từ
+    /// đường dẫn ở giai đoạn 2
+    raws: Vec<(PathBuf, Tho)>,
+    viec: Vec<Viec>,
+    da_dat: Vec<(i64, String)>,
+    to_tay: Option<i64>,
+}
+
+impl GiaiDoan1<'_> {
+    /// `in_dong`
+    fn in_dong(&mut self, ten: &str, so_to: Option<i64>, ung_vien: &[i64], them: &str) {
+        self.dem += 1;
+        let so_to = so_to.map_or_else(|| "?".to_string(), |s| s.to_string());
+        self.out.dong(format!(
+            "[{}/{}] [{ten}] tờ {so_to} (ứng viên {}){them}",
+            self.dem,
+            self.n,
+            ds_so(ung_vien)
+        ));
+    }
+
+    fn dat_raw(&mut self, raw_path: &Path, raw: Tho) -> usize {
+        if let Some(i) = self.raws.iter().position(|(p, _)| p == raw_path) {
+            self.raws[i].1 = raw;
+            return i;
+        }
+        self.raws.push((raw_path.to_path_buf(), raw));
+        self.raws.len() - 1
+    }
+
+    /// `_them_viec`: một file đã đọc → một việc (tờ riêng) hay nhiều việc (file tổng tách theo khung tờ)
+    fn them_viec(&mut self, raw: Tho, raw_path: &Path, f: &Path, so_to: Option<i64>, ung_vien: Vec<i64>) -> Kq<()> {
+        let ten = tep::ten(f);
+        let khung: Vec<KhungTo> = if self.to_tay.is_none() {
+            tim_khung_to(&raw).map_err(|e| Ngung::Nhuong(e.to_string()))?
+        } else {
+            Vec::new()
+        };
+        let sha = sha256(f);
+        let i_raw = self.dat_raw(raw_path, raw);
+        if khung.len() >= 2 {
+            let (dau, cuoi) = (&khung[0], &khung[khung.len() - 1]);
+            self.out.dong(format!(
+                "  file tổng: {} khung tờ có tiêu đề ({}…{}, level \"{}\")",
+                khung.len(),
+                dau.to,
+                cuoi.to,
+                dau.level
+            ));
+            let cac: Vec<Khung> = khung.iter().map(|k| k.khung).collect();
+            for kt in &khung {
+                self.viec.push(Viec {
+                    raw: i_raw,
+                    to: kt.to,
+                    khung: Some(kt.khung),
+                    cac_khung: cac.clone(),
+                    nguon: ten.clone(),
+                    sha: sha.clone(),
+                    to_ung_vien: vec![kt.to],
+                    tong: true,
+                });
+            }
+        } else if let Some(so_to) = so_to {
+            self.viec.push(Viec {
+                raw: i_raw,
+                to: so_to,
+                khung: None,
+                cac_khung: Vec::new(),
+                nguon: ten.clone(),
+                sha,
+                to_ung_vien: ung_vien,
+                tong: false,
+            });
+            match self.da_dat.iter_mut().find(|x| x.0 == so_to) {
+                Some(x) => x.1 = ten,
+                None => self.da_dat.push((so_to, ten)),
+            }
+        } else {
+            self.out
+                .dong("  ✗ không đoán được số tờ: tên file không có số tờ và file không có khung \"TỜ SỐ N\" của file tổng".to_string());
+            self.loi += 1;
+        }
+        Ok(())
+    }
+
+    /// Giai đoạn 1b tuần tự: một MicroStation ngầm cho cả lượt; file đọc lỗi thì báo rồi đọc file sau. Dữ liệu thô ghi ngay
+    /// (`_ghi_json`) để chạy lại (`--tu-raw`, hay bản Python khi nhường) không cần MicroStation.
+    fn doc_qua_microstation(&mut self, can_ms: &[CanMs], out_dir: &Path) -> Kq<()> {
+        if let Err(ly_do) = microstation::co_the_doc() {
+            self.out
+                .dong(format!("✗ {ly_do} — {} file cần đọc qua MicroStation chưa đọc", can_ms.len()));
+            self.loi += can_ms.len();
+            return Ok(());
+        }
+        let mut phien: Option<Phien> = None;
+        for c in can_ms {
+            self.in_dong(&tep::ten(&c.f), c.so_to, &c.ung_vien, "");
+            let Some(raw) = self.doc_mot(&mut phien, c, out_dir)? else {
+                continue;
+            };
+            tep::ghi_byte(&c.raw_path, json::ghi(&raw.json(), None, false).as_bytes()).map_err(Ngung::Loi)?;
+            self.them_viec(raw, &c.raw_path, &c.f, c.so_to, c.ung_vien.clone())?;
+        }
+        if let Some(p) = phien {
+            p.dong();
+        }
+        Ok(())
+    }
+
+    /// `doc_dgn.doc(cach='dxf')` với phiên dùng chung (mở ở lần đầu cần). Lỗi MicroStation → in "✗", None. DXF có dạng bản Rust chưa
+    /// trải trùng ezdxf → nhường.
+    fn doc_mot(&mut self, phien: &mut Option<Phien>, c: &CanMs, out_dir: &Path) -> Kq<Option<Tho>> {
+        let out = &mut *self.out;
+        let mut log = |s: &str| out.dong(s.to_string());
+        if phien.is_none() {
+            match Phien::mo(Some(out_dir), &mut log) {
+                Ok(p) => *phien = Some(p),
+                Err(e) => {
+                    log(&format!("  ✗ {e}"));
+                    self.loi += 1;
+                    return Ok(None);
+                }
+            }
+        }
+        let Some(p) = phien.as_mut() else {
+            return Ok(None);
+        };
+        let dxf = match p.xuat_dxf(&c.f, &tep::chu(&c.f), &mut log) {
+            Ok(d) => d,
+            Err(e) => {
+                log(&format!("  ✗ {e}"));
+                self.loi += 1;
+                if p.hong()
+                    && let Some(p) = phien.take()
+                {
+                    p.dong();
+                }
+                return Ok(None);
+            }
+        };
+        let byte = fs::read(&dxf);
+        microstation::xoa_dxf_tam(&dxf);
+        let Ok(byte) = byte else {
+            return nhuong::nhuong("DXF tạm không đọc được");
+        };
+        let tho = ban_do::dxf::doc(&byte).map_err(|e| Ngung::Nhuong(format!("DXF: {e}")))?;
+        log(&format!("  đọc {} đoạn/đa giác, {} nhãn", tho.doan.len(), tho.texts.len()));
+        Ok(Some(tho))
+    }
 }
 
 /// Dựng mọi tờ, `luong` luồng; tờ nào nhường thì cả lượt nhường.
