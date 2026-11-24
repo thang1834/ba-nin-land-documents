@@ -110,7 +110,7 @@ def lich_su_dia_ban(id_: int, loai: Literal['theo_doi', 'quy_chu', 'don'], ma: s
             dk.append(or_(L.nhom == tab, L.nhom.is_(None)))
     elif don_id is not None:
         dk.append(L.ban_ghi_id == _don(phien, ai, don_id, 'xem').id)
-    else:                                                           # đơn của ai người đó thấy (routers/don_dkdd.py)
+    else:                                                           # đơn của mọi người ở địa bàn (routers/don_dkdd.py, 24/11/2026)
         cua = loc_nguoi(select(M.DonDkdd.id).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ma == ma), ai)
         dk.append(L.ban_ghi_id.in_(cua))
     return {**LSD.cac_luot(phien, dk, truoc_id), 'duoc_sua': _duoc_sua(phien, ai, id_)}

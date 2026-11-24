@@ -101,7 +101,7 @@ def test_nhan_gio_dat_san_cap_nhat_khi_day_lai_khong_doi_don(phien, may_khach, v
 
 def test_xuat_word_don_da_luu_qua_menu_chuot_phai(phien, may_khach, vao, goc, kho, may):  # noqa: F811
     """Menu chuột phải → Xuất Word (.docx) của một đơn đã lưu: máy chủ dựng lại từ form.than (18/11/2026 — nút Xuất file trên hàng nút
-    đã bỏ). Đơn của người khác → 404; đơn không có form.than (điện thoại gửi) → 422 khong_co_form."""
+    đã bỏ). Đơn của người khác cùng địa bàn xuất được (24/11/2026), khác địa bàn → 403; đơn không có form.than (điện thoại gửi) → 422 khong_co_form."""
     admin = vao('admin@gmail.com', 'admin')
     assert [c for m, c in day_len.day(_gui(may_khach, admin), goc, MA_DB, in_ra=lambda _: None, ban_do=False) if m.startswith('sổ đơn')] == []
     db = phien.execute(select(M.DiaBan)).scalar_one()
@@ -111,7 +111,8 @@ def test_xuat_word_don_da_luu_qua_menu_chuot_phai(phien, may_khach, vao, goc, kh
     assert r.status_code == 200, r.text
     assert r.content[:2] == b'PK' and '.docx' in r.headers['content-disposition']
     nv = vao('nv@gmail.com', quyen={db.id: 'sua'})
-    assert may_khach.get(url, headers=nv).status_code == 404
+    assert may_khach.get(url, headers=nv).status_code == 200
+    assert may_khach.get(url, headers=vao('la@gmail.com')).status_code == 403
     d.form = {k: v for k, v in d.form.items() if k != 'than'}
     phien.commit()
     r = may_khach.get(url, headers=admin)

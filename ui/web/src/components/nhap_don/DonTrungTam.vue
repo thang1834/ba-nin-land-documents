@@ -18,6 +18,9 @@
 // 17/11/2026 (người dùng: "các user làm đơn thì chỉ xem được của họ, admin có thể xem tổng hợp của tất cả user, để có thể in ra") — máy
 // chủ chỉ trả đơn do chính người đang đăng nhập lưu (mục cột ghi "Đơn của bạn"); quản trị viên (`xem_tat_ca`) thấy đơn của mọi người,
 // dòng phụ của mỗi đơn có tên người làm, ô Người làm lọc theo một người — danh sách, tìm, In cả ngày, Chuyển vào OCR đều theo ô đó.
+// 24/11/2026 (người dùng: "Cùng địa bàn xem và sửa hồ sơ của nhau ở tiếp nhận và nhập đơn, không xoá"): máy chủ trả đơn của mọi người
+// ở địa bàn cho mọi người (`xem_tat_ca` luôn true) — ai cũng thấy tên người làm, ô Người làm; Hủy đơn chỉ hiện với đơn `xoa_duoc`
+// (người lưu + quản trị viên).
 // Cùng ngày (người dùng gửi ảnh nút Ghép điện thoại ở cột này: "chuyển sang góc phải gần nút đổi chỗ 2 khung"): nút Ghép điện thoại
 // nằm ở hàng nút trên khung xem trước của trang (pages/nhap_don.vue gọi `moGhep` qua ref); cột chỉ còn nút đó khi trang không có form
 // (prop coNutGhep — chưa có địa bàn trên máy này).
@@ -64,7 +67,7 @@ const moDoiChieu = ref(false)
 const diaBan = computed(() => props.nl.tt.diaBanId)
 const donHuy = computed(() => (typeof hoi.value === 'number' ? ds.value?.ds.find(d => d.id === hoi.value) ?? null : null))
 
-// ---- quản trị viên: ô Người làm (mọi người / một người) — lọc danh sách, tìm, In cả ngày, Chuyển vào OCR
+// ---- ô Người làm (mọi người / một người) — lọc danh sách, tìm, In cả ngày, Chuyển vào OCR
 const NHAN_NGUOI_LAM = 'Người làm'
 const MUC_CUA_BAN = 'Đơn của bạn · theo ngày'
 const CAU_CUA_BAN = 'Chỉ hiện đơn do bạn lưu (kể cả đơn điện thoại bạn ghép gửi). Quản trị viên xem được đơn của mọi người.'
@@ -261,7 +264,8 @@ function mucChuotPhai(d: DonTt) {
     ...(d.chu_ky_cho ? [{ label: 'Ghép chữ ký', icon: bieuTuong('edit'), onSelect: () => { void ghepChuKy(d) } }] : []),
     { label: 'Lịch sử', icon: bieuTuong('lich_su'), onSelect: () => { xemLichSu(d) } },
     // đơn đã chuyển vào OCR cũng hủy được (18/11/2026 — như Xóa đơn trên máy): máy chủ gỡ phần của đơn ở OCR trước
-    ...(d.trang_thai !== 'huy' ? [{ label: 'Hủy đơn', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
+    ...(d.trang_thai !== 'huy' && d.xoa_duoc !== false
+      ? [{ label: 'Hủy đơn', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
   ]
 }
 </script>
