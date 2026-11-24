@@ -1,7 +1,7 @@
 // Việc chạy ở MÁY THỢ qua máy chủ trung tâm (GĐ5 — trung_tam/routers/tho.py, docs/may-chu-trung-tam.md mục 5n): trang xếp việc (OCR Bước 4,
 // Đổi tên theo mã GCN, đọc bản đồ DGN ở trang Quản trị → Bộ bản đồ), máy Windows quản trị đang chạy `python -m trung_tam.tho` nhận làm rồi trả kết quả lên;
-// Bước 1 (18/11/2026) và Bước 2 (thêm thửa vào sổ theo dõi — máy chủ tự xếp khi Bước 1 phân loại xong) do chính máy chủ chạy ngay
-// (VIEC_MAY_CHU — trung_tam/buoc_1.py, buoc_2.py). Thuần
+// Bước 1 (18/11/2026), Bước 2 (thêm thửa vào sổ theo dõi — máy chủ tự xếp khi Bước 1 phân loại xong), Bước 5 (xuất báo cáo) và ghi
+// sổ theo dõi nền do chính máy chủ chạy ngay (VIEC_MAY_CHU — trung_tam/lam_viec.py). Thuần
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
@@ -25,8 +25,9 @@ export const NHAN_KIEU_BUOC_1: Record<string, string> = {
   phan_loai: 'Phân loại', tach_thon: 'Tách theo thôn', tach_thon_cu: 'Tách theo thôn cũ',
 }
 export const NHIP_HOI_MS = 3000
-/** Loại việc do máy làm việc CỦA MÁY CHỦ làm (trung_tam/lam_viec.py), không phải máy thợ. */
-export const VIEC_MAY_CHU = new Set(['buoc_1', 'buoc_2'])
+/** Loại việc do máy làm việc CỦA MÁY CHỦ làm (= CAC_LOAI của trung_tam/lam_viec.py), không phải máy thợ — quá hạn thuê thì "Máy chủ
+ *  ngừng giữa chừng" chứ không "Máy thợ mất liên lạc" (24/11/2026: Bước 5 kéo hồ sơ lâu bị gọi nhầm là máy thợ). */
+export const VIEC_MAY_CHU = new Set(['buoc_1', 'buoc_2', 'bao_cao', 'cap_nhat_so'])
 /** Việc của máy chủ có nhật ký gửi dần trong lúc chạy (trung_tam/buoc_1.py) — như việc ở máy thợ. */
 const MAY_CHU_GUI_NHAT_KY = new Set(['buoc_1'])
 
