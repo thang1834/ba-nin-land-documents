@@ -227,10 +227,15 @@ impl Doc<'_> {
                 self.duong(pt, pts)?;
             }
             "POLYLINE" => {
+                // chỉ polyline 2D ghi trong OCS (ezdxf is_2d_polyline: cờ 70 không có 8 / 16 / 64); 3D, lưới, mặt đã là WCS
+                let hai_chieu = pt.so(70, 0.0)? as i64 & (8 | 16 | 64) == 0;
                 let pts = pt
                     .dinh
                     .iter()
-                    .map(|v| self.ra_diem(pt, m, [so_trong(v, 10, 0.0)?, so_trong(v, 20, 0.0)?]))
+                    .map(|v| {
+                        let p = [so_trong(v, 10, 0.0)?, so_trong(v, 20, 0.0)?];
+                        if hai_chieu { self.ra_diem(pt, m, p) } else { Ok(m.diem(p)) }
+                    })
                     .collect::<Result<_, _>>()?;
                 self.duong(pt, pts)?;
             }
@@ -331,6 +336,10 @@ fn chu_text(s: &str) -> String {
     let mut ra = String::new();
     let mut i = 0;
     while i < cs.len() {
+        // "%%" cuối chuỗi: ezdxf bỏ (mã sau rỗng, `'' in "kou"`)
+        if cs[i..] == ['%', '%'] {
+            break;
+        }
         if let ['%', '%', c, ..] = cs[i..] {
             if let Some(d) = ky_tu_dac_biet(c) {
                 ra.push(d);
@@ -430,6 +439,19 @@ mod tests {
         let pt = "0\nTEXT\n8\nL\n10\n-5\n20\n6\n1\na\n230\n-1\n";
         let d = dxf("", pt);
         assert_eq!(doc(d.as_bytes())?.texts[0].x, 5.0);
+        Ok(())
+    }
+
+    /// Kiểm chéo 24/11/2026 (so với ezdxf 1.4.5): "%%" cuối TEXT bị bỏ; POLYLINE 3D trục đùn −1 vẫn là WCS (không lật x), 2D thì lật.
+    #[test]
+    fn phan_tram_cuoi_va_polyline_3d() -> Result<(), LoiDxf> {
+        assert_eq!(chu_text("x%%"), "x");
+        assert_eq!(chu_text("%%E"), "%%E");
+        let dinh = "0\nVERTEX\n8\n0\n10\n5\n20\n6\n0\nVERTEX\n8\n0\n10\n7\n20\n8\n0\nSEQEND\n";
+        let pt = format!("0\nPOLYLINE\n8\nL\n70\n8\n230\n-1\n{dinh}0\nPOLYLINE\n8\nL\n70\n0\n230\n-1\n{dinh}");
+        let t = doc(dxf("", &pt).as_bytes())?;
+        assert_eq!(t.doan[0].pts, vec![[5.0, 6.0], [7.0, 8.0]]);
+        assert_eq!(t.doan[1].pts, vec![[-5.0, 6.0], [-7.0, 8.0]]);
         Ok(())
     }
 

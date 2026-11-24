@@ -214,7 +214,8 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri) -> Kq<u8> {
         i64::try_from(cpu).unwrap_or(2).saturating_sub(1).max(1)
     });
     let phien_ms = so(ts, "--phien-ms").unwrap_or(BAN_DO_PHIEN_MS);
-    let raw_dir = out_dir.join("raw");
+    // Path('.') / 'raw' của Python là 'raw' (không '.\raw')
+    let raw_dir = tep::path(&tep::chu(&out_dir.join("raw")));
     let n = files.len();
     let mut dong = vec![format!(
         "GIAI ĐOẠN 1/2: đọc {n} file DGN{}",
