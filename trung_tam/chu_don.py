@@ -123,15 +123,13 @@ class _DaGiu:
 
 def bang(phien, db_id, ai=None):
     """(dòng lệch, số dòng đã Giữ nguyên bị ẩn, dữ liệu ghép) — mọi đơn chưa hủy của địa bàn so với Thông tin chủ của danh sách phân loại
-    (Bước 1 + quy chủ, cả xã). Địa bàn chưa có Bước 1 trên máy chủ → 422. `ai` không phải quản trị viên: chỉ đơn do người đó lưu (đơn
-    của ai người đó thấy — routers/don_dkdd.loc_nguoi, 17/11/2026)."""
+    (Bước 1 + quy chủ, cả xã). Địa bàn chưa có Bước 1 trên máy chủ → 422. Đơn của mọi người ở địa bàn (24/11/2026 — cùng địa bàn xem
+    đơn của nhau; trước đó người không phải quản trị viên chỉ thấy đơn mình lưu). `ai` giữ trong chữ ký cho các nơi gọi."""
     BD, _, DC, sach = loi()
     dl = BDT.du_lieu(phien, db_id, '')
     if not dl['dot']:
         raise LoiApi(422, 'chua_co_buoc_1', CAU_CHUA_CO_BUOC1)
     cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == db_id, M.DonDkdd.trang_thai != 'huy')
-    if ai is not None and not ai.la_admin:
-        cau = cau.where(M.DonDkdd.nguoi_dung_id == ai.nguoi.id)
     cac = phien.execute(cau.order_by(M.DonDkdd.id)).scalars()
     don_ds = [(d.ngay_luu.isoformat(), {'id': str(d.id), 'ho_ten': d.ho_ten, 'thua': thua_cua(d), 'ma': d.ma, 'thon': d.thon}) for d in cac]
     giu = _DaGiu(set(phien.execute(select(M.DoiChieuGiu.bam).where(M.DoiChieuGiu.dia_ban_id == db_id)).scalars()))

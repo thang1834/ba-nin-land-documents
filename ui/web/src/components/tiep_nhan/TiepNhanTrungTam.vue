@@ -52,9 +52,11 @@ const ghep = ref<MaGhep | null>(null)
 const conGiay = ref(0)
 const ketNoi = ref(true)
 const anh = ref<Record<string, string>>({})             // `${trang}:${xoay}` → URL blob
-// 19/11/2026 (người dùng: "giống page nhap_don … quản trị viên cũng có thể xem các đơn mà người khác đẩy lên"): máy chủ chỉ trả hồ sơ
-// của chính người đăng nhập, quản trị viên thấy mọi người + ô Người làm lọc một người (danh sách, tìm, Chuyển vào OCR theo người đó).
+// 24/11/2026 (người dùng: "Cùng địa bàn xem và sửa hồ sơ của nhau ở tiếp nhận và nhập đơn, không xoá"): máy chủ trả hồ sơ của mọi
+// người ở địa bàn, hàng ghi người gửi, ô Người làm lọc một người (danh sách, tìm, Chuyển vào OCR theo người đó); Hủy / Thu hồi chỉ người
+// gửi + quản trị viên (`xoa_duoc` — nút mờ kèm lời nhắc). Trước đó (19/11/2026) chỉ quản trị viên thấy hồ sơ của người khác.
 const NHAN_NGUOI_LAM = 'Người làm'
+const CAU_KHONG_XOA = 'Hồ sơ của người khác — chỉ người gửi hoặc quản trị viên hủy / thu hồi được'
 const nguoi = ref(MOI_NGUOI)
 const luaChonNguoi = computed(() => luaChonNguoiLam(ds.value?.nguoi_lam))
 const thamNguoi = computed(() => thamNguoiLam(nguoi.value))
@@ -668,15 +670,16 @@ const nhanTrang = computed(() => {
             <UBadge v-if="ct.thieu" :label="ct.thieu" color="warning" variant="subtle" size="sm" />
             <template v-if="chuaChuyen">
               <USeparator orientation="vertical" class="mx-1 h-5" />
-              <UTooltip text="Hủy hồ sơ">
-                <UButton :icon="bieuTuong('delete')" aria-label="Hủy hồ sơ" color="error" variant="ghost" :disabled="dangGhi" @click="hoi = 'huy'" />
+              <UTooltip :text="ct.xoa_duoc === false ? CAU_KHONG_XOA : 'Hủy hồ sơ'">
+                <UButton :icon="bieuTuong('delete')" aria-label="Hủy hồ sơ" color="error" variant="ghost"
+                         :disabled="dangGhi || ct.xoa_duoc === false" @click="hoi = 'huy'" />
               </UTooltip>
             </template>
             <!-- 20/11/2026 (người dùng: "chỉ dùng icon"): Thu hồi chỉ còn biểu tượng như các nút khác của hàng -->
             <UTooltip v-else-if="ct.trang_thai === 'da_chuyen'"
-                      :text="ct.chuyen?.don_anh ? 'Ảnh đã dọn — không thu hồi được' : 'Thu hồi — đưa về Chờ chuyển'">
+                      :text="ct.chuyen?.don_anh ? 'Ảnh đã dọn — không thu hồi được' : ct.xoa_duoc === false ? CAU_KHONG_XOA : 'Thu hồi — đưa về Chờ chuyển'">
               <UButton :icon="bieuTuong('undo')" aria-label="Thu hồi" color="neutral" variant="ghost"
-                       :disabled="dangGhi || !!ct.chuyen?.don_anh" @click="hoi = 'thu_hoi'" />
+                       :disabled="dangGhi || !!ct.chuyen?.don_anh || ct.xoa_duoc === false" @click="hoi = 'thu_hoi'" />
             </UTooltip>
           </template>
           <UTooltip text="Ghép điện thoại">

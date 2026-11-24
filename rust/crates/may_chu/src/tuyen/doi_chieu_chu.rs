@@ -11,7 +11,7 @@ pub async fn bang(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let id = yc.id()?;
     let (mut kn, ai) = yc.vao().await?;
     dia_ban_duoc_sua(&mut kn, &ai, id).await?;
-    let (dong, an, _) = chu_don::bang(&mut kn, id, &ai).await?;
+    let (dong, an, _) = chu_don::bang(&mut kn, id).await?;
     let than = chu_don::ra_bang(&dong, an)?;
     if let KetNoi::GiaoDich(gd) = kn {
         gd.commit().await?;
