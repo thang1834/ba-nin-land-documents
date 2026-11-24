@@ -5,6 +5,7 @@ thật (thẳng trên CSDL). So hai đường: test_so_nen_thang.py."""
 
 import json
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
@@ -278,3 +279,37 @@ def test_ca_vong_voi_quy_tac_buoc_5_that(phien, may_khach, app_thu, vao, du_lieu
     khac = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.ma_to_thua == '47_5')).scalar_one()
     assert khac.phien_ban == 1 and T.HO_SO_GCN not in khac.gia_tri                                # hồ sơ chưa kiểm hết dòng: chưa ghi
     assert _bang(may_khach, h, po)['so_nen'].endswith(': 1 thửa đánh dấu · 1 hồ sơ chờ kiểm hết dòng')
+
+
+def test_chay_cap_nhat_so_qua_lenh_rust(monkeypatch, tmp_path):
+    """Đường cũ (TRUNG_TAM_SO_NEN_CU=1) chạy Bước 5 --chi-cap-nhat-so qua scripts/lenh_rust.py như bo_chay.chay_buoc_5: tắt công tắc →
+    dòng lệnh Python y như trước; BANIN_LENH_RUST có buoc-5 → lớp bọc, lệnh Rust làm; Rust nhường (mã 75) → script Python. Nhị phân giả
+    là chính Python: `python buoc-5 …` chạy file `buoc-5` trong thư mục làm việc (gốc dự án giả)."""
+    import sys
+
+    import lenh_rust
+    from trung_tam import bo_chay
+    SS.loi()
+    monkeypatch.setattr(bo_chay, 'GOC_DU_AN', tmp_path)
+    script = tmp_path / 'scripts' / '5_export_ocr_report.py'
+    script.parent.mkdir()
+    script.write_text('import sys; print("py", *sys.argv[1:])', encoding='utf-8')
+    rust = tmp_path / 'buoc-5'
+    doi_so = ['--dot', PHIEN_MAY, '--chi-cap-nhat-so']
+    da_chay = []
+    that = so_nen.subprocess.run
+    monkeypatch.setattr(so_nen.subprocess, 'run', lambda lenh, **kw: da_chay.append(lenh) or that(lenh, **kw))
+
+    monkeypatch.delenv(lenh_rust.BIEN, raising=False)
+    monkeypatch.setenv(lenh_rust.BIEN_TEP, sys.executable)
+    assert so_nen.chay_cap_nhat_so(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, BANG) == (0, 'py ' + ' '.join(doi_so) + '\n')
+    assert da_chay[-1] == [sys.executable, '-X', 'utf8', str(script), *doi_so]           # tắt: như trước
+
+    monkeypatch.setenv(lenh_rust.BIEN, 'buoc-1, buoc-5')
+    rust.write_text('import sys; print("rust", *sys.argv[1:])', encoding='utf-8')
+    assert so_nen.chay_cap_nhat_so(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, BANG) == (0, 'rust ' + ' '.join(doi_so) + '\n')
+    assert da_chay[-1] == [sys.executable, '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), sys.executable, 'buoc-5', str(script),
+                           *doi_so]
+
+    rust.write_text(f'import sys; sys.exit({lenh_rust.MA_NHUONG})', encoding='utf-8')     # nhường → script Python cùng tham số
+    assert so_nen.chay_cap_nhat_so(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, BANG) == (0, 'py ' + ' '.join(doi_so) + '\n')
