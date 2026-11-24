@@ -9,7 +9,10 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use crate::moi;
 
 /// Thân yêu cầu
 pub enum Than<'a> {
@@ -95,24 +98,28 @@ impl std::fmt::Display for LoiMang {
 
 static DEM: AtomicU64 = AtomicU64::new(0);
 
-/// Thư mục tạm riêng của tiến trình (700), xóa khi thoát qua `don_dep`.
+static THU_MUC: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+/// Thư mục tạm riêng của tiến trình: tên ngẫu nhiên, tạo độc quyền (mkdir không theo thư mục / liên kết đã có — người dùng khác của
+/// máy không đặt sẵn được để đọc token), 700; xóa khi thoát qua `don_dep`.
 fn thu_muc_tam() -> std::io::Result<PathBuf> {
-    let d = std::env::temp_dir().join(format!("banin-van-hanh-{}", std::process::id()));
-    if !d.is_dir() {
-        let mut b = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            b.mode(0o700);
-        }
-        b.recursive(true).create(&d)?;
-    }
-    Ok(d)
+    THU_MUC
+        .get_or_init(|| {
+            (0..100).find_map(|_| {
+                let d = std::env::temp_dir().join(format!("banin-van-hanh-{}", moi::chuoi_ngau_nhien(16)));
+                let mut b = fs::DirBuilder::new();
+                moi::dat_mode_thu_muc(&mut b, 0o700);
+                b.create(&d).ok().map(|_| d)
+            })
+        })
+        .clone()
+        .ok_or_else(|| std::io::Error::other("không tạo được thư mục tạm riêng"))
 }
 
 pub fn don_dep() {
-    let d = std::env::temp_dir().join(format!("banin-van-hanh-{}", std::process::id()));
-    let _ = fs::remove_dir_all(d);
+    if let Some(Some(d)) = THU_MUC.get() {
+        let _ = fs::remove_dir_all(d);
+    }
 }
 
 fn tep_rieng(ten: &str) -> std::io::Result<PathBuf> {
@@ -120,9 +127,11 @@ fn tep_rieng(ten: &str) -> std::io::Result<PathBuf> {
     Ok(thu_muc_tam()?.join(format!("{n}-{ten}")))
 }
 
+/// Ghi file mới trong thư mục tạm riêng (600, `create_new`: không đi theo file / liên kết có sẵn); ghi lại cùng tên thì xóa trước.
 fn ghi_rieng(p: &Path, b: &[u8]) -> std::io::Result<()> {
+    let _ = fs::remove_file(p);
     let mut o = fs::OpenOptions::new();
-    o.write(true).create(true).truncate(true);
+    o.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
