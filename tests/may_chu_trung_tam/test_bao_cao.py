@@ -13,16 +13,17 @@ import threading
 import time
 import types
 import zipfile
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
 
-from trung_tam import bo_chay, lam_viec
+from trung_tam import bao_mat, bo_chay, lam_viec
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
+from trung_tam import ve_tai as VT
 from trung_tam import viec as V
 from trung_tam.kho_tep import KhoTep
 from trung_tam.loi import LoiApi
@@ -708,7 +709,8 @@ def _nguyen_ven(kho, nd):
 
 def test_xuat_kem_ho_so_keo_pdf_cat_danh_sach_tai_zip(phien, may_khach, app_thu, vao, du_lieu, kho, tmp_path, thu_muc_tam, monkeypatch):
     """xuat_ho_so: vùng tạm có sẵn PDF của hồ sơ có dòng Đã kiểm ở đúng chỗ manifest ghi (Bước 5 giả kiểm rồi chép như Bước 5 thật);
-    máy chủ chỉ cất danh sách file, ZIP dựng lúc tải — qua tuyến có đăng nhập và qua vé dùng một lần; vùng tạm dọn cả khi lỗi."""
+    máy chủ chỉ cất danh sách file, ZIP dựng lúc tải — qua tuyến có đăng nhập và qua vé (12 giờ, dùng nhiều lần, tải tiếp bằng Range);
+    vùng tạm dọn cả khi lỗi."""
     db, po = du_lieu
     cfg, _, _ = SS.loi()
     sua, xem, la = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'}), vao('la@gmail.com')
@@ -768,22 +770,59 @@ def test_xuat_kem_ho_so_keo_pdf_cat_danh_sach_tai_zip(phien, may_khach, app_thu,
     assert _zip(t.content) == {f'{TEN_BC[:-5]}_ho_so/HS1 - GCN.pdf': nd[('HS1', 'HS1 - GCN.pdf')]}
     assert may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/ho-so', headers=la).status_code == 403
     assert may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/ho-so').status_code == 401
-    # vé tải: dùng một lần, không cần header đăng nhập; quyền kiểm lại lúc dùng
+    # vé tải: không cần header đăng nhập, dùng được nhiều lần trong 12 giờ; quyền kiểm lại mỗi lần dùng
     d_ve = f'/api/v1/bao-cao/{bc["id"]}/ho-so/ve-tai'
     assert may_khach.post(d_ve, headers=la).status_code == 403 and may_khach.post(d_ve).status_code == 401
     ve = may_khach.post(d_ve, headers=xem).json()
-    assert ve['duong'].startswith('/api/v1/tai-zip-ho-so/') and (ve['ten'], ve['co'], ve['het_han_giay']) == (goi['ten'], goi['co'], 120)
+    assert ve['duong'].startswith('/api/v1/tai-zip-ho-so/') and (ve['ten'], ve['het_han_giay']) == (goi['ten'], 12 * 3600)
     t = may_khach.get(ve['duong'])
-    assert t.status_code == 200 and list(_zip(t.content)) == [f'{TEN_BC[:-5]}_ho_so/HS1 - GCN.pdf']
-    assert may_khach.get(ve['duong']).status_code == 404                                        # vé đã dùng
+    ca, etag = t.content, t.headers['etag']
+    assert t.status_code == 200 and list(_zip(ca)) == [f'{TEN_BC[:-5]}_ho_so/HS1 - GCN.pdf'] and ve['co'] == len(ca)
+    assert (t.headers['content-length'], t.headers['accept-ranges']) == (str(len(ca)), 'bytes') and etag.startswith('"')
+    assert may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/ho-so', headers=xem).content == ca                # cùng báo cáo → cùng từng byte
+    # tải tiếp (như Chrome / Edge "Tiếp tục": Range + If-Range; như curl -C -: chỉ Range) từ giữa đầu mục, ranh giới, giữa tệp, danh mục
+    for a in (1, 29, 30, 30 + len(f'{TEN_BC[:-5]}_ho_so/HS1 - GCN.pdf'.encode()), len(ca) // 2, len(ca) - 23, len(ca) - 1):
+        for h in ({'Range': f'bytes={a}-', 'If-Range': etag}, {'Range': f'bytes={a}-'}):
+            r = may_khach.get(ve['duong'], headers=h)
+            assert r.status_code == 206 and r.headers['content-range'] == f'bytes {a}-{len(ca) - 1}/{len(ca)}' and ca[:a] + r.content == ca
+            assert r.headers['etag'] == etag and r.headers['content-length'] == str(len(ca) - a)
+    r = may_khach.get(ve['duong'], headers={'Range': 'bytes=10-', 'If-Range': '"ban-khac"'})              # gói đã khác: tải lại cả gói
+    assert r.status_code == 200 and r.content == ca
+    r = may_khach.get(ve['duong'], headers={'Range': f'bytes={len(ca)}-'})
+    assert r.status_code == 416 and r.headers['content-range'] == f'bytes */{len(ca)}'
     assert may_khach.get('/api/v1/tai-zip-ho-so/ve-khong-co').status_code == 404
-    ve2 = may_khach.post(d_ve, headers=xem).json()
+    # nhật ký: mỗi lượt bắt đầu từ byte 0 một dòng (tuyến có đăng nhập ×2, vé ×1, If-Range khác ×1), lần tải tiếp không ghi
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip', M.NhatKy.doi_tuong == 'bao_cao')).scalars().all()
+    assert len(nk) == 4 and nk[0].sau['goi'] == goi['ten'] and nk[0].sau['so_tep'] == 1 and nk[2].sau['byte'] == len(ca)
+    # kiểm chéo 24/11/2026: liên kết lộ ra, người khác (IP khác) xin Range từ byte 1 — trước đây tải trọn gói (byte 0 là 'P' của 'PK')
+    # mà không để lại dòng nào. Nay IP chưa có dòng cho báo cáo này thì ghi một dòng (kèm IP, byte đầu); cùng IP tải tiếp thì không ghi
+    monkeypatch.setattr(bao_mat, 'TIN_PROXY', bao_mat.TIN_PROXY | {'testclient'})        # trong tiến trình: tin X-Forwarded-For như Caddy
+    for _ in range(2):
+        r = may_khach.get(ve['duong'], headers={'Range': 'bytes=1-', 'X-Forwarded-For': '203.0.113.9'})
+        assert r.status_code == 206 and b'P' + r.content == ca
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip', M.NhatKy.doi_tuong == 'bao_cao')
+                       .order_by(M.NhatKy.id)).scalars().all()
+    assert len(nk) == 5 and (nk[-1].sau['ip'], nk[-1].sau['tu_byte'], nk[-1].nguoi_dung_id) == ('203.0.113.9', 1, nk[2].nguoi_dung_id)
+    # vé hết hạn / người bị khóa / bị thu quyền → 404 có câu bảo bấm Hồ sơ lại
     nguoi_xem = phien.query(M.NguoiDung).filter_by(email='x@gmail.com').one()
+    ve2, ve3 = (may_khach.post(d_ve, headers=xem).json() for _ in range(2))
+    phien.execute(M.VeTai.__table__.update().where(M.VeTai.bam == VT._bam(ve2['duong'].rsplit('/', 1)[1]))
+                  .values(het_han_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
+    phien.commit()
+    r = may_khach.get(ve2['duong'])
+    assert r.status_code == 404 and 'hết hạn' in r.json()['loi'] and 'Hồ sơ' in r.json()['loi']
+    assert may_khach.get(ve3['duong'], headers={'Range': 'bytes=5-'}).status_code == 206
+    nguoi_xem.khoa = True
+    phien.commit()
+    r = may_khach.get(ve3['duong'], headers={'Range': 'bytes=5-'})
+    assert r.status_code == 404 and 'Hồ sơ' in r.json()['loi']
+    nguoi_xem.khoa = False
+    phien.commit()
+    assert may_khach.get(ve3['duong'], headers={'Range': 'bytes=5-'}).status_code == 206
     phien.execute(M.QuyenDiaBan.__table__.delete().where(M.QuyenDiaBan.nguoi_dung_id == nguoi_xem.id))
     phien.commit()
-    assert may_khach.get(ve2['duong']).status_code == 404                                       # vừa bị thu quyền: vé hết dùng
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip', M.NhatKy.doi_tuong == 'bao_cao')).scalars().all()
-    assert len(nk) == 2 and nk[0].sau['goi'] == goi['ten'] and nk[0].sau['so_tep'] == 1
+    assert may_khach.get(ve3['duong'], headers={'Range': 'bytes=5-'}).status_code == 404         # vừa bị thu quyền: vé hết dùng
+    assert len(phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip')).scalars().all()) == 5
     # Bước 5 không chép được file nào → báo cáo vẫn có, không có gói; tải → 404 có câu
     may_khach.post(duong, headers=sua, json={'xuat_ho_so': 'theo-ho-so', 'pham_vi': 'tat-ca'})
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, lambda *a: chay(*a, chep=False)) == 'xong'

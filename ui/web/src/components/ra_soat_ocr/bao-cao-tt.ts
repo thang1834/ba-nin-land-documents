@@ -80,13 +80,14 @@ export const banGiaoDrive = (diaBanId: number) => trungTam.get<BanGiaoDrive>(`/a
 export const NHIP_DRIVE_MS = 15_000
 export const cauDriveCho = (d: DriveBc) => `Đang lên Drive${d.tong ? ` ${so(d.so_tep ?? 0)}/${so(d.tong)}` : '…'}`
 
-/** Xin VÉ TẢI dùng một lần cho gói hồ sơ của báo cáo → liên kết để trình duyệt tải thẳng file ZIP xuống đĩa (dạng luồng, gói nhiều GB
- *  không nằm trong bộ nhớ trang — như Tải ZIP của Chia phiên). */
-export async function veTaiHoSo(id: number): Promise<{ url: string; ten: string }> {
-  const ve = await trungTam.post<{ duong: string; ten: string }>(`/api/v1/bao-cao/${id}/ho-so/ve-tai`)
+/** Xin VÉ TẢI (dùng nhiều lần trong 12 giờ) cho gói hồ sơ của báo cáo → liên kết để trình duyệt tải thẳng file ZIP xuống đĩa (dạng
+ *  luồng, gói nhiều GB không nằm trong bộ nhớ trang — như Tải ZIP của Chia phiên; đứt mạng thì trình duyệt tải tiếp từ chỗ đứt) + số
+ *  byte của file ZIP. */
+export async function veTaiHoSo(id: number): Promise<{ url: string; ten: string; co: number }> {
+  const ve = await trungTam.post<{ duong: string; ten: string; co: number }>(`/api/v1/bao-cao/${id}/ho-so/ve-tai`)
   const p = await layPhien()
   if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập — đăng nhập lại rồi bấm Hồ sơ lại.')
-  return { url: p.may_chu + ve.duong, ten: ve.ten }
+  return { url: p.may_chu + ve.duong, ten: ve.ten, co: ve.co }
 }
 
 // ---- hồ sơ của bảng đối chiếu với sổ bàn giao (16/11/2026 — như thẻ Tiến độ rà soát của Bước 5 trên máy, thêm danh sách từng hồ sơ)

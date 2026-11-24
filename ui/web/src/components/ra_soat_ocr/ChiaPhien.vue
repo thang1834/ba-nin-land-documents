@@ -13,7 +13,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chiaDeu, demGiao, KHONG_GIAO, loiGiao, soPhanToiDa, tenPhan, thanGiao, type HoSoChia, type LanChia, type NguoiChia, type TongQuan } from './chia-gop'
-import { moLienKetTai, nguonChiaGopMay, type NguonChiaGop } from './chia-gop-nguon'
+import { cauDangTai, moLienKetTai, nguonChiaGopMay, type NguonChiaGop } from './chia-gop-nguon'
 
 const props = withDefaults(defineProps<{ phien: string; bang: string; nguon?: NguonChiaGop }>(), { nguon: () => nguonChiaGopMay })
 const mo = defineModel<boolean>('open', { required: true })
@@ -90,7 +90,8 @@ const taiZip = useHanhDong(async (lan: LanChia, n: NguoiChia) => {
   try {
     const v = await props.nguon.taiZip(lan, n)
     moLienKetTai(v.url, v.ten)
-    thongBao(`Đang tải ${v.ten}`, 'success')
+    const [cau, giay] = cauDangTai(v.ten, v.co, 'Tải ZIP')
+    thongBao(cau, 'success', giay)
   } finally {
     dangTaiZip.value = ''
   }
