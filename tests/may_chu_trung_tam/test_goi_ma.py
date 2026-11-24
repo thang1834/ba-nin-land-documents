@@ -2,6 +2,7 @@
 — phần không cần mạng)."""
 
 import dataclasses
+import hashlib
 import json
 import zipfile
 
@@ -118,15 +119,15 @@ def test_tach_goi_tu_choi_goi_mac(tmp_path):
         goi_ma.tach_goi(duong, tmp_path)
 
 
-def phat(thu_muc_phat, tmp_path, phien_ban=PHIEN_BAN + 'Chế độ: máy\n'):
+def phat(thu_muc_phat, tmp_path, phien_ban=PHIEN_BAN + 'Chế độ: máy\n', them=None):
     """Phát hành một gói giả vào thư mục phát hành như phat_hanh_goi.py chép lên máy chủ → goi.json."""
     tam = tmp_path / 'tam'
     tam.mkdir(exist_ok=True)
-    mo_ta = goi_ma.tach_goi(zip_goi(tmp_path / 'goc.zip', phien_ban), tam)
-    tt = phat_hanh_goi.tao_goi_json(mo_ta, {'ma': 'KY-MA', 'python': 'KY-PY'}, 'Sửa trang Rà soát')
+    mo_ta = goi_ma.tach_goi(zip_goi(tmp_path / 'goc.zip', phien_ban, them=them), tam)
+    tt = phat_hanh_goi.tao_goi_json(mo_ta, {'ma': 'KY-MA', 'python': 'KY-PY', 'rust': 'KY-RUST'}, 'Sửa trang Rà soát')
     dich = thu_muc_phat / tt['loai']
     dich.mkdir(parents=True, exist_ok=True)
-    for phan in ('ma', 'python'):
+    for phan in phat_hanh_goi.phan_cua(tt):
         (tam / tt[phan]['tep']).replace(dich / tt[phan]['tep'])
     (dich / goi_ma.TEN_GOI_JSON).write_text(json.dumps(tt, ensure_ascii=False), encoding='utf-8')
     return tt
@@ -175,3 +176,59 @@ def test_app_cu_bi_chan_o_tuyen_khac_van_lay_duoc_goi(app_thu, may_khach, vao, k
     cu = {**h, 'X-BaNin-Ban': '100'}
     assert may_khach.get('/api/v1/toi', headers=cu).status_code == 426
     assert may_khach.get('/api/v1/goi-ma/BaNin', headers=cu).status_code == 200
+
+
+# ------------------------------------------------------------------ nhị phân Rust (bin/, 24/11/2026)
+def nhi_phan_gia(ten=('banin.exe', 'banin-tho.exe')):
+    """bin/<tên> giả + bin/SHA256.txt khớp — như dong_goi.kem_rust ghi."""
+    tep = {f'bin/{t}': f'MZ nhị phân {t}' for t in ten}
+    ke = {t: hashlib.sha256(tep[f'bin/{t}'].encode()).hexdigest() for t in ten}
+    tep[goi_ma.TEN_KE_RUST] = goi_ma.ghi_ke_rust(ke)
+    return tep
+
+
+def test_tach_goi_co_nhi_phan_rust_thanh_phan_rieng(tmp_path):
+    them = nhi_phan_gia()
+    mo_ta = goi_ma.tach_goi(zip_goi(tmp_path / 'g.zip', PHIEN_BAN + 'Chế độ: máy\n', them=them), tmp_path)
+    with zipfile.ZipFile(tmp_path / mo_ta['ma']['tep']) as z:
+        assert not [t for t in z.namelist() if t.startswith('bin/')]       # app 0.6.x chỉ chép phần mã: không đụng exe đang chạy
+    with zipfile.ZipFile(tmp_path / mo_ta['rust']['tep']) as z:
+        assert sorted(z.namelist()) == ['bin/SHA256.txt', 'bin/banin-tho.exe', 'bin/banin.exe']
+        assert {m.compress_type for m in z.infolist()} == {zipfile.ZIP_DEFLATED}
+        assert z.read('bin/banin.exe') == them['bin/banin.exe'].encode()
+    r = mo_ta['rust']
+    assert r['dau'] == hashlib.sha256(them[goi_ma.TEN_KE_RUST].encode()).hexdigest() and r['tep'] == f"rust_{r['dau'][:12]}.zip"
+    assert r['sha256'] == goi_ma.sha256_tep(tmp_path / r['tep']) and r['co'] == (tmp_path / r['tep']).stat().st_size
+    # gói không có bin/: như cũ, không có phần rust
+    assert 'rust' not in goi_ma.tach_goi(zip_goi(tmp_path / 'h.zip'), tmp_path)
+
+
+@pytest.mark.parametrize('sua, cau', [
+    (lambda t: t.update({'bin/banin.exe': 'MZ bị sửa'}), 'bin/banin.exe sai mã kiểm'),
+    (lambda t: t.pop(goi_ma.TEN_KE_RUST), 'không có bin/SHA256.txt'),
+    (lambda t: t.update({'bin/thua.exe': 'x'}), 'không khớp bin/SHA256.txt: bin/thua.exe'),
+    (lambda t: t.pop('bin/banin-tho.exe'), 'không khớp bin/SHA256.txt: bin/banin-tho.exe'),
+    (lambda t: t.update({goi_ma.TEN_KE_RUST: 'abc  banin.exe\n'}), 'dòng lạ'),
+    (lambda t: t.update({goi_ma.TEN_KE_RUST: ''}), 'trống'),
+    (lambda t: t.update({goi_ma.TEN_KE_RUST: t[goi_ma.TEN_KE_RUST] * 2}), 'dòng lạ'),
+])
+def test_tach_goi_tu_choi_nhi_phan_rust_sai(tmp_path, sua, cau):
+    them = nhi_phan_gia()
+    sua(them)
+    with pytest.raises(goi_ma.LoiGoi, match=cau):
+        goi_ma.tach_goi(zip_goi(tmp_path / 'g.zip', them=them), tmp_path)
+
+
+def test_doc_goi_va_tuyen_co_phan_rust(tmp_path, app_thu, may_khach, vao, goc_may_chu):
+    goc = goc_may_chu / 'phat'
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, goi_ma=str(goc))
+    tt = phat(goc, tmp_path, them=nhi_phan_gia())
+    doc, tep = goi_ma.doc_goi(str(goc), 'BaNin')
+    assert set(tep) == {tt[p]['tep'] for p in ('ma', 'python', 'rust')}
+    h = vao('tho@example.com')
+    tra = may_khach.get('/api/v1/goi-ma/BaNin', headers=h).json()
+    assert tra['rust']['chu_ky'] == 'KY-RUST' and tra['rust']['dau'] == tt['rust']['dau'] and 'dau' not in tra['ma']
+    tai = may_khach.get(tra['rust']['url'], headers=h)
+    assert tai.status_code == 200 and len(tai.content) == tt['rust']['co']
+    (goc / 'BaNin' / tt['rust']['tep']).unlink()         # thiếu tệp goi.json ghi → không phát
+    assert goi_ma.doc_goi(str(goc), 'BaNin') is None
