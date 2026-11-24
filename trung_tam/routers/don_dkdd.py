@@ -46,7 +46,8 @@ mọi đơn của địa bàn, kể cả đơn sổ đơn máy quản trị đ�
 kèm `nguoi_dung_id` + `nguoi_lam`, danh sách trả `nguoi_lam` (những người có đơn + số đơn của ngày) và các tuyến danh sách / tìm / in /
 chuyển nhận `nguoi=<id>` để lọc một người (`nguoi=0`: Máy quản trị). Sửa đơn người khác: người lưu giữ nguyên, nhật ký ghi người sửa,
 phien_ban lệch → 409 du_lieu_doi. Hủy đơn chỉ người lưu + quản trị viên (xoa_duoc — đơn người khác → 403 khong_du_quyen; đơn Máy quản
-trị chỉ quản trị viên). Người khác địa bàn: 403 / 404 như cũ.
+trị chỉ quản trị viên); Lưu thay đổi / Bổ sung CCCD đơn đã chuyển mà phải gỡ kết quả OCR (_ve_da_luu — như Thu hồi ở Tiếp nhận) cũng
+vậy. Người khác địa bàn: 403 / 404 như cũ.
 
 Tuyến JSON ghi nhận Idempotency-Key; mọi thay đổi có nhật ký + sự kiện `don_dkdd`."""
 
@@ -363,7 +364,11 @@ def _go_ocr(phien, ai, d, ghi_chu):
 
 def _ve_da_luu(phien, ai, d, ghi_chu):
     """Đơn đã chuyển → gỡ phần ở OCR (_go_ocr) rồi về Đã lưu (cột Theo ngày tính là chưa chuyển — bấm Chuyển vào OCR lại); `chuyen`
-    giữ lần gỡ + lần chuyển trước."""
+    giữ lần gỡ + lần chuyển trước. Gỡ kết quả OCR như Thu hồi của trang Tiếp nhận nên chỉ người lưu đơn + quản trị viên (xoa_duoc —
+    24/11/2026, cùng địa bàn sửa đơn của nhau nhưng không xóa); người khác → 403, chưa đổi gì."""
+    if not xoa_duoc(ai, d):
+        raise LoiApi(403, KHONG_DU_QUYEN, f'Đơn {d.ma} đã chuyển vào OCR — sửa đơn này sẽ gỡ kết quả OCR cũ, chỉ người lưu đơn hoặc quản '
+                                          'trị viên làm được.')
     ket = _go_ocr(phien, ai, d, ghi_chu.format(luc=datetime.now(TN.GIO_VN).strftime('%d/%m/%Y %H:%M')))
     cu = d.chuyen or {}
     d.trang_thai, d.chuyen = 'da_luu', {'go': ket, 'truoc': {k: cu.get(k) for k in ('luc', 'viec_id', 'nguon') if k in cu}}
