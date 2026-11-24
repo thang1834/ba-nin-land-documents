@@ -1,0 +1,265 @@
+"""Cửa Rust: tuyến phát tệp (rust/crates/may_chu/src/tep/) trả lời trùng từng byte bản Python — bản web /lam-viec, trang đầu, bản app,
+gói mã, tệp / ảnh của đơn, PDF hồ sơ của sổ theo dõi, tệp kho cho máy thợ; Range để Python; tệp đóng khi người tải ngắt. Dữ liệu CSDL như
+test_cua_rust.py (_du_lieu), thêm tệp trong kho, bản dựng giả, bản app, gói mã. Bỏ qua khi chưa dựng nhị phân."""
+
+import dataclasses
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import sessionmaker
+
+from trung_tam import mo_hinh as M
+from trung_tam.cau_hinh import CauHinh
+
+from . import http_that, so_cua
+from .test_cua_rust import GOC, NGUON_APP, NGUON_LA, Cua, _du_lieu, _h, _id, _nhi_phan
+
+INDEX = '<!doctype html>\r\n<html><head><base href="/"><script src="./assets/a-1.js"></script></head><body>Ấ</body></html>\n'
+SHA = [f'{i:064x}' for i in range(10)]                  # tep.sha256 của _du_lieu: SHA[1]…SHA[6]
+NOI_DUNG = {1: b'%PDF-1.4 ' + bytes(range(256)) * 600, 2: b'%PDF gt', 3: b'\x89PNG\r\n\x1a\nanh', 4: b'\xff\xd8\xff\xe0jpeg',
+            5: b'\xff\xd8\xffsau', 6: b'\xff\xd8\xff\xdbcho'}
+
+
+def _ghi(p, nd):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(nd)
+
+
+def _kho(goc, i, nd):
+    _ghi(goc / SHA[i][:2] / SHA[i][2:4] / SHA[i], nd)
+
+
+def _thu_muc(tm):
+    """Bản dựng, bản dựng cũ, kho tệp, bản app, gói mã giả."""
+    dist, cu, kho, ban, goi = (tm / x for x in ('dist', 'cu', 'kho', 'ban_app', 'goi_ma'))
+    for ten, nd in (('index.html', INDEX.encode()), ('dau_nguon.txt', b'abc123DEF456789'), ('assets/a-1.js', b'console.log(1)\n' * 9000),
+                    ('assets/b.css', b'a{}'), ('assets/c.woff2', b'wf'), ('favicon.ico', b'\0ico'), ('robots.txt', b'x'), ('logo.svg', b'<svg/>'),
+                    ('LICENSE', b'mit'), ('sub/x.json', b'{}'), ('.an', b'an'), ('a.b.c.JS', b'1')):
+        _ghi(dist / ten, nd)
+    (dist / 'trong').mkdir()
+    _ghi(cu / 'assets' / 'cu-9.js', b'cu')
+    _ghi(tm / 'bi_mat.txt', b'BI MAT')
+    for i, nd in NOI_DUNG.items():
+        _kho(kho, i, nd)
+    exe, apk = b'MZ' + b'\0' * 70000, b'PK apk'
+    _ghi(ban / 'windows-x86_64' / 'BaNin_0.2.0_x64-setup.exe', exe)
+    _ghi(ban / 'windows-x86_64' / 'ban.json', json.dumps({'ban': '0.2.0', 'tep': 'BaNin_0.2.0_x64-setup.exe', 'chu_ky': 'SIG==', 'ghi_chu': 'Ghi "chú" Ấ\n',
+                                                          'luc': '2026-11-24T10:00:00+07:00'}, ensure_ascii=False).encode())
+    _ghi(ban / 'android-apk' / 'BaNinQuet-1.10.apk', apk)
+    _ghi(ban / 'android-apk' / 'ban.json', json.dumps({'ban': 'v1.10', 'tep': 'BaNinQuet-1.10.apk', 'sha256': 'ab' * 32, 'co': len(apk), 'ghi_chu': None}).encode())
+    _ghi(ban / 'mac-x' / 'ban.json', b'{"ban": "1", "tep": "a.dmg", "co": 5}')                       # cỡ lệch
+    _ghi(ban / 'mac-x' / 'a.dmg', b'dmg')
+    _ghi(ban / 'linux-x' / 'ban.json', b'{"ban": "1", "tep": "../a"}')                               # tên lạ: nhường
+    for ten in ('ma-1.zip', 'py-1.zip', 'rs.zip'):
+        _ghi(goi / 'BaNin' / ten, ten.encode() * 100)
+    _ghi(goi / 'BaNin' / 'goi.json', json.dumps({
+        'loai': 'BaNin', 'ma_nguon': 'abc1234', 'phien_ban_sha': 'f' * 40, 'luc': '2026-11-24', 'thua': [1],
+        'ma': {'tep': 'ma-1.zip', 'sha256': 'a' * 64, 'co': 300, 'chu_ky': 'k1', 'khac': 1},
+        'python': {'tep': 'py-1.zip', 'sha256': 'b' * 64, 'co': 300, 'chu_ky': 'k2', 'dau': 'd' * 8},
+        'rust': {'tep': 'rs.zip', 'chu_ky': 'k3', 'co': None}}, ensure_ascii=False).encode())
+    _ghi(goi / 'BaNin_RaSoat' / 'goi.json', b'{"loai": "BaNin_RaSoat", "phien_ban_sha": "x", "ma": {"tep": "m.zip", "chu_ky": "k"}}')
+    _ghi(goi / 'BaNin_Drive' / 'goi.json', b'{"loai": "BaNin_Drive", "ma_nguon": 1.5, "phien_ban_sha": "x", "ma": {"tep": "m.zip", "chu_ky": "k"}, '
+                                           b'"python": {"tep": "m.zip", "chu_ky": "k"}}')                # số thực: nhường
+    _ghi(goi / 'BaNin_Drive' / 'm.zip', b'm')
+    return dict(web_dist=str(dist), web_dist_cu=str(cu), kho_tep=str(kho), ban_app=str(ban), goi_ma=str(goi))
+
+
+class May:
+    pass
+
+
+@pytest.fixture(scope='module')
+def may(engine_thu, url_thu, tmp_path_factory):
+    if not _nhi_phan():
+        pytest.skip('chưa dựng nhị phân banin-may-chu (cargo build trong rust/)')
+    if http_that.bat():
+        pytest.skip('chế độ HTTP thật dùng máy chủ khác')
+    tm = tmp_path_factory.mktemp('cua_rust_tep')
+    m = May()
+    m.tm = tm
+    m.cau_hinh = CauHinh(db_url=url_thu, google_web_client_id='thu-web', **_thu_muc(tm))
+    m.cum = http_that.CumMayChu(tm)
+    m.ds_cua = []
+    ten = http_that.kiem_csdl_thu(url_thu)
+    http_that.don_bang(engine_thu, ten)
+    m.nha_may = sessionmaker(bind=engine_thu, expire_on_commit=False)
+
+    def bat(cau_hinh):
+        """Máy chủ Python của cấu hình này + một cửa trước nó → (httpx Python, httpx cửa)."""
+        bien = http_that.bien_may_chu(cau_hinh, tm)
+        c = Cua(m.cum.cong(cau_hinh), bien, tm / f'cua_{len(m.ds_cua)}.log')
+        m.ds_cua.append(c)
+        return (httpx.Client(base_url=f'http://127.0.0.1:{m.cum.cong(cau_hinh)}', headers=so_cua.CUNG_HOST, timeout=60),
+                httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60))
+    m.bat = bat
+    try:
+        with m.nha_may.begin() as p:
+            m.nguoi = _du_lieu(p)
+            db = p.execute(select(M.DiaBan.id).order_by(M.DiaBan.id)).scalars().all()
+            nv = p.get(M.ThietBi, m.nguoi['nv']['tb']).nguoi_dung_id
+            for anh in ({'truoc': {'sha256': SHA[3]}, 'sau': {'sha256': SHA[4], 'luc': 'x'}, 'chu_ky': {'sha256': SHA[9]}},
+                        {'truoc': {'sha256': SHA[5]}, 'sau': 'x', 'chu_ky': {'tep_id': 1}}, ['truoc'], 'x', None):
+                p.add(M.DonMo(dia_ban_id=db[4], nguoi_dung_id=nv, anh=anh, ket_qua={}))          # nv được sửa ở db[4]
+        m.py, m.rs = bat(m.cau_hinh)
+        yield m
+    finally:
+        for c in m.ds_cua:
+            c.dong()
+        m.cum.dong()
+        http_that.don_bang(engine_thu, ten)
+
+
+def _so(m, duong, dau, py=None, rs=None):
+    """Python rồi cửa → (trả lời cửa, chỗ lệch kể cả từng byte thân)."""
+    a, b = (py or m.py).get(duong, headers=dau), (rs or m.rs).get(duong, headers=dau)
+    if a.status_code == b.status_code == 500 and 'x-banin-cua' not in b.headers:
+        return b, []                                     # lỗi không lường trước của Python, cửa chuyển nguyên: mã lỗi ngẫu nhiên mỗi lần
+    return b, so_cua.so(a, b) or (['byte'] if a.content != b.content else [])
+
+
+KHONG_DANG_NHAP = ['/', '/?ghep=abc', '/lam-viec', '/lam-viec/', '/lam-viec/index.html', '/lam-viec/ra_soat_ocr', '/lam-viec/quan_tri/tt_nguoi',
+                   '/lam-viec/assets/a-1.js', '/lam-viec/assets/b.css', '/lam-viec/assets/c.woff2', '/lam-viec/favicon.ico', '/lam-viec/robots.txt',
+                   '/lam-viec/logo.svg', '/lam-viec/LICENSE', '/lam-viec/sub/x.json', '/lam-viec/.an', '/lam-viec/a.b.c.JS', '/lam-viec/trong',
+                   '/lam-viec/trong/', '/lam-viec/sub', '/lam-viec/assets/cu-9.js', '/lam-viec/assets/khong.js', '/lam-viec/khong.png',
+                   '/lam-viec/..%2Fbi_mat.txt', '/lam-viec/a/..%2F..%2Fbi_mat.txt', '/lam-viec//x', '/lam-viec/x.', '/lam-viec/%41',
+                   '/api/v1/ban-app/windows-x86_64', '/api/v1/ban-app/windows-x86_64?ban=0.1.9', '/api/v1/ban-app/windows-x86_64?ban=0.2.0',
+                   '/api/v1/ban-app/windows-x86_64?ban=v0.10', '/api/v1/ban-app/windows-x86_64?ban=x', '/api/v1/ban-app/windows-x86_64?ban=1&ban=2',
+                   '/api/v1/ban-app/android-apk?ban=1.9', '/api/v1/ban-app/android-apk?ban=1.10', '/api/v1/ban-app/mac-x', '/api/v1/ban-app/linux-x',
+                   '/api/v1/ban-app/khong-co', '/api/v1/ban-app/SAI', '/api/v1/ban-app/windows-x86_64/tep/BaNin_0.2.0_x64-setup.exe',
+                   '/api/v1/ban-app/windows-x86_64/tep/khac.exe', '/api/v1/ban-app/android-apk/tep/BaNinQuet-1.10.apk', '/api/v1/ban-app/mac-x/tep/a.dmg',
+                   '/api/v1/ban-app/windows-x86_64/bo-cai', '/api/v1/ban-app/android-apk/bo-cai', '/api/v1/ban-app/khong-co/bo-cai',
+                   '/api/v1/goi-ma/BaNin', f'/api/v1/tho/tep/{SHA[1]}']
+
+
+def _dang_nhap(m):
+    """Các tuyến cần đăng nhập, theo id trong CSDL thử."""
+    don, don_mo, td = _id(m, M.DonDkdd), _id(m, M.DonMo), _id(m, M.TheoDoiThua)
+    with m.nha_may() as p:
+        tep = p.execute(select(M.HoSoTep.id)).scalars().all()
+    ds = ['/api/v1/goi-ma/BaNin', '/api/v1/goi-ma/BaNin_RaSoat', '/api/v1/goi-ma/BaNin_Drive', '/api/v1/goi-ma/Khac', '/api/v1/goi-ma/BaNin/tep/ma-1.zip',
+          '/api/v1/goi-ma/BaNin/tep/rs.zip', '/api/v1/goi-ma/BaNin/tep/khong.zip', '/api/v1/goi-ma/BaNin_Drive/tep/m.zip',
+          *[f'/api/v1/tho/tep/{s}' for s in (SHA[1], SHA[6], SHA[9], 'A' * 64, 'x')]]
+    ds += [f'/api/v1/don/{i}/tep/{loai}' for i in [*don, 999999999] for loai in ('don', 'cccd', 'chu_ky', 'truoc', 'sau', 'chu_ky_cho', 'khac')]
+    ds += [f'/api/v1/don-mo/{i}/anh/{loai}' for i in [*don_mo, 999999999] for loai in ('truoc', 'sau', 'chu_ky', 'khac')]
+    ds += [f'/api/v1/so-theo-doi/{i}/ho-so/tep/{t}' for i in [*td, 999999999] for t in [*tep, 999999999]]
+    return ds
+
+
+def test_moi_tuyen_tep_trung_tung_byte(may):
+    lech, cua = [], {}
+    for dau in ({}, {'Origin': NGUON_APP}, {'Origin': NGUON_LA}, {'X-Forwarded-Proto': 'https'}, {'X-Forwarded-Proto': 'ws , x'}, {'X-Forwarded-Proto': 'wss'}):
+        for d in KHONG_DANG_NHAP:
+            b, kq = _so(may, d, dau)
+            lech += [(dau, d, kq)] if kq else []
+            if b.headers.get('x-banin-cua') == 'rust':
+                cua.setdefault(re.sub(r'/\d+(?=/|$)', '/{id}', d.partition('?')[0]), set()).add(b.status_code)
+    for ten in ('admin', 'nv', 'nv2', 'nv3', 'web', 'tho', 'khoa', 'het_han', None):
+        for d in _dang_nhap(may):
+            b, kq = _so(may, d, _h(may.nguoi[ten]) if ten else {})
+            lech += [(ten, d, kq)] if kq else []
+            if b.headers.get('x-banin-cua') == 'rust':
+                cua.setdefault(re.sub(r'/\d+(?=/|$)', '/{id}', d.partition('?')[0]), set()).add(b.status_code)
+    assert not lech, ' ; '.join(map(str, lech[:20]))
+    # mọi tuyến trong bảng tuyến tệp thật sự do bản Rust trả lời thành công (200 / 204 / 307) ít nhất một lần
+    bang = re.findall(r'tuyen_tep!\("([^"]+)"', (GOC / 'rust/crates/may_chu/src/tep/mod.rs').read_text('utf-8'))
+    mau = [re.compile('^' + re.sub(r'\\\{(id|chu)\\\}', '[^/]+', re.escape(t)).replace(r'\{\*\}', '.*') + '$') for t in bang]
+    co = {t for t, r in zip(bang, mau) if any(r.match(d.replace('{id}', '1')) and ma & {200, 204, 307} for d, ma in cua.items())}
+    assert co == set(bang), set(bang) - co
+    for d in ('/lam-viec/assets/a-1.js', '/lam-viec/assets/b.css', '/lam-viec/LICENSE', '/lam-viec/assets/cu-9.js', '/api/v1/ban-app/android-apk/tep/BaNinQuet-1.10.apk'):
+        assert may.rs.get(d).headers.get('x-banin-cua') == 'rust', d               # tệp của bản dựng / bộ cài do bản Rust phát
+
+
+def test_range_va_head_de_python(may):
+    for d, dau in (('/lam-viec/assets/a-1.js', {'Range': 'bytes=0-9'}), ('/lam-viec/assets/a-1.js', {'Range': 'bytes=999999999-'}),
+                   ('/api/v1/ban-app/windows-x86_64/tep/BaNin_0.2.0_x64-setup.exe', {'Range': 'bytes=-5', 'If-Range': 'x'}),
+                   (f'/api/v1/tho/tep/{SHA[1]}', {'Range': 'bytes=0-1,5-6', **_h(may.nguoi['admin'])})):
+        b, kq = _so(may, d, dau)
+        assert 'x-banin-cua' not in b.headers and kq in ([], ['header content-type', 'thân']), d   # nhiều khoảng: ranh giới ngẫu nhiên
+    a, b = may.py.head('/lam-viec/'), may.rs.head('/lam-viec/')
+    assert so_cua.so(a, b) == [] and 'x-banin-cua' not in b.headers
+    # tuyến Response(bytes) của Python không nhận Range: cửa trả cả tệp như Python
+    don = _id(may, M.DonDkdd)[0]
+    b, kq = _so(may, f'/api/v1/don/{don}/tep/don', {'Range': 'bytes=0-1', **_h(may.nguoi['admin'])})
+    assert kq == [] and b.headers['x-banin-cua'] == 'rust' and b.status_code == 200
+
+
+def test_ten_mien_web_goc(may):
+    """TRUNG_TAM_WEB_GOC: mở / hay /lam-viec bằng tên khác → 307 sang tên gốc cùng đường dẫn + truy vấn."""
+    py, rs = may.bat(dataclasses.replace(may.cau_hinh, web_goc='https://so-cua.test'))
+    lech = []
+    for dau in ({}, {'X-Forwarded-Proto': 'https'}, {'X-Forwarded-Proto': 'https', 'Host': 'app.test'}, {'Host': 'App.Test:0443'},
+                {'Host': 'a_b.test'}, {'X-Forwarded-Proto': 'https', 'Host': 'so-cua.test:443'}):
+        for d in ('/', '/?ghep=x', '/lam-viec', '/lam-viec/', '/lam-viec/ra_soat_ocr?a=1&b=%C3%A1', '/lam-viec/assets/a-1.js', '/lam-viec/x%20y',
+                  '/api/v1/ban-app/windows-x86_64', '/api/v1/ban-app/windows-x86_64/bo-cai'):
+            kq = _so(may, d, dau, py, rs)[1]
+            lech += [(dau, d, kq)] if kq else []
+    assert not lech, lech[:10]
+    b = rs.get('/lam-viec/ra_soat_ocr?a=1', headers={'X-Forwarded-Proto': 'https', 'Host': 'app.test'})
+    assert (b.status_code, b.headers['location'], b.headers['x-banin-cua']) == (307, 'https://so-cua.test/lam-viec/ra_soat_ocr?a=1', 'rust')
+
+
+def test_ban_dung_doi_va_trang_dau_khong_ban_web(may):
+    py, rs = may.bat(dataclasses.replace(may.cau_hinh, google_web_client_id='', ban_app=''))
+    for d in ('/', '/lam-viec/', '/api/v1/ban-app/windows-x86_64'):
+        b, kq = _so(may, d, {}, py, rs)
+        assert kq == [] and b.headers['x-banin-cua'] == 'rust', d
+    index = Path(may.cau_hinh.web_dist) / 'index.html'
+    try:
+        index.write_bytes(b'<html><head></head></html>')                       # bản dựng cũ (base '/'): 404
+        b, kq = _so(may, '/lam-viec/ra_soat_ocr', {})
+        assert kq == [] and b.status_code == 404 and b.headers['x-banin-cua'] == 'rust'
+        index.write_bytes(b'<base href="/">\xff')                                # không phải UTF-8: Python lỗi 500, cửa nhường
+        assert 'x-banin-cua' not in may.rs.get('/lam-viec/').headers
+    finally:
+        index.write_bytes(INDEX.encode())
+
+
+def test_kho_cham_lai_gio_sua_nhu_python(may):
+    """KhoTep.mo đặt lại giờ sửa của tệp cũ hơn một giờ (thứ tự dọn bộ đệm) — cửa cũng làm; ETag / Last-Modified theo giờ mới."""
+    p = Path(may.cau_hinh.kho_tep) / SHA[2][:2] / SHA[2][2:4] / SHA[2]
+    cu = time.time() - 7200
+    os.utime(p, (cu, cu))
+    b = may.rs.get(f'/api/v1/tho/tep/{SHA[2]}', headers=_h(may.nguoi['admin']))
+    assert b.headers['x-banin-cua'] == 'rust' and p.stat().st_mtime > time.time() - 60
+    os.utime(p, (cu, cu))
+    b, kq = _so(may, f'/api/v1/tho/tep/{SHA[2]}', _h(may.nguoi['admin']))    # Python đặt lại trước, cửa thấy giờ mới
+    assert kq == [] and b.headers['x-banin-cua'] == 'rust'
+
+
+def test_nguoi_tai_ngat_thi_dong_tep(may):
+    """Tệp lớn phát dạng luồng; người tải ngắt giữa chừng thì cửa đóng tệp ngay (Windows: xóa được tệp)."""
+    p = Path(may.cau_hinh.kho_tep) / SHA[7][:2] / SHA[7][2:4] / SHA[7]
+    _ghi(p, os.urandom(1024 * 1024) * 64)
+    with httpx.Client(base_url=str(may.rs.base_url), timeout=60) as kh:
+        with kh.stream('GET', f'/api/v1/tho/tep/{SHA[7]}', headers=_h(may.nguoi['admin'])) as r:
+            assert r.status_code == 200 and r.headers['x-banin-cua'] == 'rust' and r.headers['content-length'] == str(64 << 20)
+            next(r.iter_bytes(65536))
+    het = time.monotonic() + 5
+    while True:
+        try:
+            p.unlink()
+            break
+        except PermissionError:
+            assert time.monotonic() < het, 'cửa vẫn giữ tệp sau khi người tải ngắt'
+            time.sleep(0.1)
+
+
+def test_hang_so_chep_tay_khop_ban_python():
+    """CSP / dòng trang đầu chép tay trong src/tep/web.rs bằng giá trị bên Python."""
+    from trung_tam import bao_mat
+    from trung_tam.routers import trang_dau, web
+    rs = (GOC / 'rust/crates/may_chu/src/tep/web.rs').read_text('utf-8')
+
+    def hang(ten):
+        lit = re.search(rf'const {ten}: &str =\s*"(.*?)";', rs, re.S)[1]
+        return re.sub(r'\\\n\s*', '', lit).replace('\\"', '"')
+    assert hang('CSP_WEB') == bao_mat.CSP_WEB and hang('PERMISSIONS_WEB') == bao_mat.PERMISSIONS_WEB
+    assert hang('CSP_TRANG_DAU') == trang_dau.CSP and hang('DONG_WEB') == trang_dau.DONG_WEB
+    assert hang('GOC_WEB') == web.GOC_WEB and hang('BASE_DUNG') == web.BASE_DUNG and hang('CHUA_CO') == web.CHUA_CO
+    assert hang('META_BAN') == web.META_BAN

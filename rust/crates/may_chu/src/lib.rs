@@ -13,6 +13,7 @@ pub mod loi_api;
 pub mod may;
 pub mod so;
 pub mod su_kien;
+pub mod tep;
 pub mod tra_loi;
 pub mod tuyen;
 pub mod tuyen_ghi;
@@ -65,7 +66,11 @@ impl UngDung {
             cong_tac: cong_tac::CongTac::moi(
                 cau_hinh.tep_cong_tac.clone(),
                 cau_hinh.cong_tac.clone(),
-                BANG.iter().map(|t| t.ten).chain(tuyen_ghi::BANG.iter().map(|t| t.ten)).collect(),
+                BANG.iter()
+                    .map(|t| t.ten)
+                    .chain(tuyen_ghi::BANG.iter().map(|t| t.ten))
+                    .chain(tep::BANG.iter().map(|t| t.ten))
+                    .collect(),
             ),
             ban_web: ban_web::BanWeb::moi(cau_hinh.web_dist.clone()),
             su_kien: Arc::default(),
@@ -81,6 +86,9 @@ pub fn router(app: Arc<UngDung>) -> Router {
 async fn xu_ly(State(app): State<Arc<UngDung>>, yeu_cau: Request<Body>) -> Response<Body> {
     if *yeu_cau.method() != Method::GET || tuyen_ghi::tim(&Method::GET, yeu_cau.uri().path()).is_some() {
         return tuyen_ghi::xu_ly(app, yeu_cau).await; // tuyến ghi đã chuyển (cả GET có ghi); HEAD, OPTIONS (CORS), lệnh ghi khác → Python
+    }
+    if let Some((i, phan)) = tep::tim(yeu_cau.uri().path()) {
+        return tep::xu_ly(app, i, phan, yeu_cau).await; // tệp tĩnh, tải tệp
     }
     let Some((i, so)) = tuyen::tim(yeu_cau.uri().path()) else {
         return chuyen_tiep::chuyen(&app, yeu_cau).await;
