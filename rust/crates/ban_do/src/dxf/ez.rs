@@ -202,6 +202,16 @@ impl Ocs {
     }
 }
 
+/// `transform_extrusion(extrusion, m)[1]`: mặt xy của hệ phần tử (trục đùn `dun`) sau phép `m` co giãn đều không
+/// (`math.isclose(|x|², |y|², abs_tol=1e-9)`). Không đều mà đa tuyến có cung (bulge) thì ezdxf (NonUniformScalingError) tách nó ra LINE /
+/// ELLIPSE — bản này không làm theo, người gọi nhường. Giá trị không hữu hạn coi là không đều.
+pub fn deu(dun: V3, m: &M44) -> bool {
+    let ocs = Ocs::moi(dun);
+    let (x, y) = (m.huong(ocs.ra_wcs(X)), m.huong(ocs.ra_wcs(Y)));
+    let (a, b) = (x.dot(x), y.dot(y));
+    a.is_finite() && b.is_finite() && (a == b || gan(a, b, REL_TOL, 1e-9))
+}
+
 /// Thuộc tính đặt chỗ của một INSERT: điểm chèn (OCS), tỷ lệ x / y / z, góc xoay (độ), trục đùn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Insert {

@@ -1,8 +1,9 @@
 //! Đọc DXF do MicroStation xuất (AC1024, UTF-8) → dữ liệu thô, như `doc_dgn.doc_dxf` với ezdxf: LINE, LWPOLYLINE, POLYLINE, TEXT,
 //! MTEXT, INSERT (trải block về tọa độ thật, tối đa 3 lớp). Phần tử lật gương (extrusion 0,0,−1) ra tọa độ thật (WCS) như bản Python
 //! từ 23/11/2026. INSERT lồng trải như ezdxf (mô-đun `ez`: biến đổi INSERT con theo ma trận của INSERT cha, rồi dựng ma trận riêng),
-//! kể cả block tự gọi lại (tới 3 lớp); INSERT gọi block không có, hệ đích không trực giao → [`LoiDxf::ChuaTrung`] (người gọi nhường bản
-//! Python). Không dùng crate `dxf`: nó không trải block, không bóc mã định dạng MTEXT. Chuyển từ rust/thu-nghiem/dgn.
+//! kể cả block tự gọi lại (tới 3 lớp); INSERT gọi block không có, hệ đích không trực giao, đa tuyến có cung trong block co giãn không đều
+//! → [`LoiDxf::ChuaTrung`] (người gọi nhường bản Python). Không dùng crate `dxf`: nó không trải block, không bóc mã định dạng MTEXT.
+//! Chuyển từ rust/thu-nghiem/dgn.
 
 use std::collections::HashMap;
 
@@ -215,6 +216,7 @@ impl Doc<'_> {
                 ],
             }),
             "LWPOLYLINE" => {
+                cung_khong_deu(pt, pt.the.iter().filter(|t| t.ma == 42), mt)?;
                 let mut pts = Vec::new();
                 let mut x = 0.0;
                 for t in pt.the {
@@ -229,6 +231,9 @@ impl Doc<'_> {
             "POLYLINE" => {
                 // chỉ polyline 2D ghi trong OCS (ezdxf is_2d_polyline: cờ 70 không có 8 / 16 / 64); 3D, lưới, mặt đã là WCS
                 let hai_chieu = pt.so(70, 0.0)? as i64 & (8 | 16 | 64) == 0;
+                if hai_chieu {
+                    cung_khong_deu(pt, pt.dinh.iter().flat_map(|v| v.iter().filter(|t| t.ma == 42)), mt)?;
+                }
                 let pts = pt
                     .dinh
                     .iter()
@@ -288,6 +293,26 @@ impl Doc<'_> {
         }
         Ok(())
     }
+}
+
+/// Đa tuyến có cung (bulge khác 0) trong block co giãn không đều: ezdxf tách ra LINE / ELLIPSE (bản Python ra từng nét thẳng, bỏ cung)
+/// → nhường. `bulge`: các thẻ 42 của nó.
+fn cung_khong_deu<'b>(pt: &PhanTu, bulge: impl Iterator<Item = &'b The<'b>>, mt: &M44) -> Result<(), LoiDxf> {
+    let mut co_cung = false;
+    for t in bulge {
+        if t.so()? != 0.0 {
+            co_cung = true;
+            break;
+        }
+    }
+    let dun = V3::new(pt.so(210, 0.0)?, pt.so(220, 0.0)?, pt.so(230, 1.0)?);
+    if co_cung && !ez::deu(dun, mt) {
+        return Err(LoiDxf::ChuaTrung(
+            pt.the.first().map_or(0, |t| t.dong),
+            "đa tuyến có cung trong block co giãn không đều",
+        ));
+    }
+    Ok(())
 }
 
 /// Trục đùn (0, 0, −1): hệ của phần tử lật trục x. Trục nghiêng → lỗi.
@@ -485,6 +510,155 @@ mod tests {
         assert_eq!(doc_voi(goc0, "", "", "0\nINSERT\n8\n0\n2\ncha\n10\n11\n20\n3\n50\n45\n")?.len(), 2);
         let khong = doc(dxf("", "0\nINSERT\n8\n0\n2\nKHONG\n10\n1\n20\n1\n").as_bytes());
         assert!(matches!(khong, Err(LoiDxf::ChuaTrung(..))));
+        Ok(())
+    }
+
+    /// Kiểm chéo GĐ6: đa tuyến có cung (bulge) trong block co giãn không đều — ezdxf 1.4.5 (NonUniformScalingError) tách ra LINE / ELLIPSE,
+    /// bản Python ra 1 nét 2 điểm thay 1 đa tuyến 3 điểm → nhường. Đều / lật đều / tỷ lệ z khác / không cung / polyline 3D / modelspace
+    /// thì ezdxf giữ nguyên đa tuyến → không nhường. Lồng: block cha không đều làm INSERT con đều thành không đều.
+    #[test]
+    fn da_tuyen_co_cung_trong_block_khong_deu_thi_nhuong() -> Result<(), LoiDxf> {
+        let lw = |b: &str| format!("0\nLWPOLYLINE\n8\nP\n70\n0\n10\n0\n20\n0\n42\n{b}\n10\n4\n20\n0\n10\n4\n20\n3\n");
+        let pl = |co: &str| {
+            format!(
+                "0\nPOLYLINE\n8\nP\n66\n1\n70\n{co}\n0\nVERTEX\n8\nP\n10\n0\n20\n0\n42\n0.5\n0\nVERTEX\n8\nP\n10\n4\n20\n0\n\
+                 0\nVERTEX\n8\nP\n10\n4\n20\n3\n0\nSEQEND\n"
+            )
+        };
+        let khoi = |than: &str| format!("0\nBLOCK\n2\nK\n10\n0\n20\n0\n{than}0\nENDBLK\n");
+        let chen = |ty_le: &str| format!("0\nINSERT\n8\n0\n2\nK\n10\n5\n20\n5\n{ty_le}");
+        let nhuong = |k: &str, p: &str| matches!(doc(dxf(k, p).as_bytes()), Err(LoiDxf::ChuaTrung(..)));
+        assert!(nhuong(&khoi(&lw("0.5")), &chen("41\n2\n42\n3\n")));
+        assert!(nhuong(&khoi(&pl("0")), &chen("41\n2\n42\n3\n")));
+        for (k, p) in [
+            (khoi(&lw("0.5")), chen("41\n2\n42\n2\n")),
+            (khoi(&lw("0.5")), chen("41\n2\n42\n-2\n")),
+            (khoi(&lw("0.5")), chen("41\n2\n42\n2\n43\n7\n")),
+            (khoi(&lw("0")), chen("41\n2\n42\n3\n")),
+            (khoi(&pl("8")), chen("41\n2\n42\n3\n")),
+            (String::new(), lw("0.5")),
+        ] {
+            assert_eq!(doc(dxf(&k, &p).as_bytes())?.doan[0].pts.len(), 3);
+        }
+        let cha = "0\nBLOCK\n2\nA\n10\n0\n20\n0\n0\nINSERT\n8\n0\n2\nK\n10\n1\n20\n1\n0\nENDBLK\n";
+        assert!(nhuong(
+            &(khoi(&lw("0.5")) + cha),
+            "0\nINSERT\n8\n0\n2\nA\n10\n0\n20\n0\n41\n1\n42\n4\n"
+        ));
+        Ok(())
+    }
+
+    /// Như trên, cấu trúc khác (gốc block khác 0, cung ở VERTEX của POLYLINE 2D, MINSERT 70 / 71 — ezdxf chỉ trải bản đầu): nhường khi
+    /// không đều; đều / POLYLINE 3D / không cung thì giá trị nét Q trùng `doc_dgn.doc_dxf` (ezdxf 1.4.5).
+    #[test]
+    fn da_tuyen_co_cung_minsert_gia_tri_nhu_ezdxf() -> Result<(), LoiDxf> {
+        let khoi = |cung_lw: &str, cung_pl: &str, co_pl: i32| {
+            format!(
+                "0\nBLOCK\n2\nCUNG\n10\n0.5\n20\n0.25\n\
+                 0\nLWPOLYLINE\n8\nP\n90\n3\n70\n1\n10\n0\n20\n0\n42\n{cung_lw}\n10\n4\n20\n0\n10\n4\n20\n3\n\
+                 0\nPOLYLINE\n8\nQ\n66\n1\n70\n{co_pl}\n0\nVERTEX\n8\nQ\n10\n1\n20\n1\n42\n{cung_pl}\n0\nVERTEX\n8\nQ\n10\n5\n20\n2\n\
+                 0\nSEQEND\n8\nQ\n0\nENDBLK\n"
+            )
+        };
+        let chen = |ts: &str| format!("0\nINSERT\n8\n0\n2\nCUNG\n10\n100\n20\n200\n{ts}70\n3\n71\n2\n44\n10\n45\n5\n");
+        let doc_voi = |k: String, c: String| doc(dxf(&k, &c).as_bytes());
+        assert!(matches!(
+            doc_voi(khoi("0.5", "0", 0), chen("41\n2\n42\n3\n")),
+            Err(LoiDxf::ChuaTrung(..))
+        ));
+        assert!(matches!(
+            doc_voi(khoi("0", "0.7", 0), chen("41\n2\n42\n-3\n")),
+            Err(LoiDxf::ChuaTrung(..))
+        ));
+        let deu = doc_voi(khoi("0.5", "0.7", 0), chen("41\n2\n42\n2\n50\n30\n"))?;
+        assert_eq!(
+            deu.doan[1].pts,
+            [[100.11602540378445, 201.79903810567666], [106.04422863405995, 207.53108891324555]]
+        );
+        let ba_chieu = doc_voi(khoi("0", "0.7", 8), chen("41\n2\n42\n3\n"))?;
+        assert_eq!(ba_chieu.doan[1].pts, [[101.0, 202.25], [109.0, 205.25]]);
+        let khong_cung = doc_voi(khoi("0", "0", 0), chen("41\n2\n42\n-3\n50\n15\n"))?;
+        assert_eq!(
+            khong_cung.doan[1].pts,
+            [[101.54826867776974, 198.0854859359521], [110.05213242338985, 197.25826081790507]]
+        );
+        Ok(())
+    }
+
+    /// Kiểm chéo GĐ6: block cha lật gương (tỷ lệ x âm, y dương, xoay) chứa INSERT con xoay — ezdxf đổi dấu tỷ lệ y của INSERT con
+    /// (`expected_uy` ngược `uy`); giá trị từ `doc_dgn.doc_dxf` (ezdxf 1.4.5).
+    #[test]
+    fn insert_long_trong_block_lat_guong() -> Result<(), LoiDxf> {
+        let khoi = "0
+BLOCK
+2
+CON
+10
+0
+20
+0
+0
+LINE
+8
+L1
+10
+1.25
+20
+2.5
+11
+7.3
+21
+4.1
+0
+ENDBLK
+                    0
+BLOCK
+2
+CHA
+10
+3.5
+20
+1.25
+0
+INSERT
+8
+0
+2
+CON
+10
+10.37
+20
+20.11
+41
+1.5
+42
+1.5
+50
+17.3
+0
+ENDBLK
+";
+        let pt = "0
+INSERT
+8
+0
+2
+CHA
+10
+406503.123
+20
+2351807.456
+41
+-2
+42
+2
+50
+30
+";
+        assert_eq!(
+            doc(dxf(khoi, pt).as_bytes())?.doan[0].pts,
+            [[406467.05670987954, 2351839.744564044], [406448.29549612605, 2351840.436921246]]
+        );
         Ok(())
     }
 
