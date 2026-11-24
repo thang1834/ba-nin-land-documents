@@ -23,7 +23,6 @@ import json
 import logging
 import os
 import subprocess
-import sys
 import tempfile
 import traceback
 from contextlib import contextmanager, redirect_stdout
@@ -113,9 +112,11 @@ def cau(phien, po, bang):
 
 # ------------------------------------------------------------------------------------------------------------ làm một việc
 def chay_cap_nhat_so(goc, ma_dia_ban, ma_phien, bang):
-    """Chạy Bước 5 --chi-cap-nhat-so trên vùng tạm → (mã thoát, toàn bộ chữ script in ra)."""
+    """Chạy Bước 5 --chi-cap-nhat-so trên vùng tạm → (mã thoát, toàn bộ chữ script in ra). BANIN_LENH_RUST có buoc-5: lệnh Rust
+    `banin buoc-5` qua lớp bọc của scripts/lenh_rust.py (nhường mã 75 → script Python), như bo_chay.chay_buoc_5; mặc định Python."""
     cfg, _, _ = SS.loi()
-    lenh = [sys.executable, '-X', 'utf8', str(bo_chay.GOC_DU_AN / 'scripts' / '5_export_ocr_report.py'), '--dot', ma_phien, '--chi-cap-nhat-so']
+    import lenh_rust
+    lenh = lenh_rust.lenh(bo_chay.GOC_DU_AN / 'scripts' / '5_export_ocr_report.py', ['--dot', ma_phien, '--chi-cap-nhat-so'])
     if bang != bo_chay.BANG_MAC_DINH:
         lenh += ['--ra-soat', str(cfg.thu_muc_dot(ma_phien, dot_dir=cfg.duong_dan(goc, ma_dia_ban)['DOT_DIR'])['DOT'] / bang)]
     env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local'}
