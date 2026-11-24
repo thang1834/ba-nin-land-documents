@@ -349,6 +349,18 @@ describe('Bước 2 tự chạy trên máy chủ sau Bước 1 phân loại', ()
   })
 })
 
+describe('Bước 5 và ghi sổ nền cũng do máy chủ làm (24/11/2026)', () => {
+  it('quá hạn thuê là "Máy chủ ngừng giữa chừng", không phải máy thợ; câu tiến độ máy chủ báo hiện sau "Đang làm"; không có nhật ký trực tiếp', () => {
+    expect(cauTrangThai(viec('bao_cao', 'cho'))).toBe('Chờ máy chủ nhận')
+    expect(cauTrangThai(viec('bao_cao', 'dang_lam', { thong_bao: 'lấy hồ sơ GCN/GT từ kho: 1.200/4.493 tệp' })))
+      .toBe('Đang làm — lấy hồ sơ GCN/GT từ kho: 1.200/4.493 tệp')
+    expect(cauTrangThai(viec('bao_cao', 'dang_lam', { qua_han: true }))).toBe('Máy chủ ngừng giữa chừng')
+    expect(cauTrangThai(viec('cap_nhat_so', 'dang_lam', { qua_han: true }))).toBe('Máy chủ ngừng giữa chừng')
+    expect(coNhatKy(viec('bao_cao', 'dang_lam'))).toBe(false)
+    expect(coNhatKy(viec('bao_cao', 'loi', { ket_qua: { nhat_ky: '✗ Bước 5 dừng' } }))).toBe(true)
+  })
+})
+
 describe('đưa hồ sơ quét / file .dgn lên máy chủ', () => {
   const tepTm = (duong: string, noiDung = 'x') => {
     const f = new File([noiDung], duong.split('/').pop()!)
