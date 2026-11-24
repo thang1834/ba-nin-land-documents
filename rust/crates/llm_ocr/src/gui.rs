@@ -58,6 +58,9 @@ pub struct GuiHttp;
 fn loi_gui(e: &reqwest::Error) -> LoiGui {
     if e.is_builder() {
         LoiGui::KhongChac(KhongChac("reqwest không dựng được yêu cầu"))
+    } else if e.is_redirect() {
+        // reqwest dừng sau 10 lần chuyển hướng, requests sau 30 rồi báo TooManyRedirects
+        LoiGui::KhongChac(KhongChac("chuyển hướng quá nhiều"))
     } else if e.is_timeout() {
         LoiGui::Mang(if e.is_connect() { "ConnectTimeout" } else { "ReadTimeout" })
     } else {
