@@ -4,10 +4,11 @@
 // Đưa thư mục hồ sơ lên (DuaHoSoQuet.vue) hoặc `day_len --ho-so-quet`. Ô "Chia cho N máy thợ" (trong Tùy chọn): máy chủ chia hồ sơ chưa
 // OCR thành lô, mỗi lô một việc cho một máy thợ (trung_tam/may_tho.py xep_ocr).
 // 19/11/2026 (người dùng xem trang trong app: "phần ocr sao trông như cũ vậy … không giống bản local"): bố cục như trang trên máy
-// (chay_buoc/ChayBuoc.vue + FormOcr4.vue) — thanh bước 4 · OCR → 5 · Báo cáo, khung "Bước 4 — OCR hồ sơ
+// (chay_buoc/ChayBuoc.vue + FormOcr4.vue) — thanh bước 4 · OCR, khung "Bước 4 — OCR hồ sơ
 // quét" có nhãn trạng thái, hàng Chế độ + Tùy chọn + Đưa thư mục hồ sơ lên, ô số + câu "lần này OCR …", nút ▶ Chạy, rồi bảng việc ở máy
 // thợ và khối Log (nhật ký trực tiếp của việc gần nhất của phiên). Đơn vị OCR = thôn ở ô Địa bàn làm việc đầu trang như trang trên máy
-// (bỏ ô Đơn vị và bảng đơn vị cũ). Bước 5 vẫn làm ở trang Rà soát OCR (nút Báo cáo Bước 5) — bước 5 của thanh chỉ trỏ sang đó.
+// (bỏ ô Đơn vị và bảng đơn vị cũ). Bước 5 làm ở trang Rà soát OCR (nút Báo cáo Bước 5) — 24/11/2026 bỏ bước 5 trên thanh và khối
+// "Bước 5 — Báo cáo Excel" chỉ trỏ sang đó.
 // 18/11/2026 (người dùng: "chạy ocr thì giao tiếp với 9router ở máy (chỉ admin thôi)"): Bước 4 gọi model OCR qua 9router nên chỉ QUẢN TRỊ
 // VIÊN chạy, ở máy thợ trên máy đang mở app (lệnh ten_may — máy chủ nhắm máy thợ cùng tên máy, kể cả máy thợ chạy bằng Gmail quản trị
 // khác: cung_may); dòng MayThoDich hiện máy thợ nhận việc + "9router trên máy này: …". Người khác: không có nút ▶ Chạy ở chế độ OCR, dòng
@@ -147,10 +148,7 @@ const ttBuoc4 = computed(() => {
   const daOcr = soO('Đã OCR')
   return daOcr && !soO('Chờ OCR') ? TRANG_THAI.xong : daOcr ? TRANG_THAI.dang : TRANG_THAI.chua
 })
-const buocDs = computed<BuocThanh[]>(() => [
-  { so: 4, ten: 'OCR', ...ttBuoc4.value },
-  { so: 5, ten: 'Báo cáo', mau: 'gray', bieu_tuong: 'checklist', chu: 'Làm ở trang Rà soát OCR' },
-])
+const buocDs = computed<BuocThanh[]>(() => [{ so: 4, ten: 'OCR', ...ttBuoc4.value }])
 
 const { nk, loi: loiNk } = useNhatKyViec(() => viecPhien.value)
 const moLog = ref(false)
@@ -192,7 +190,7 @@ function chay() {
     <ThanhBuoc v-model="buoc" :buoc="buocDs" />
 
     <!-- 3. khung tham số -->
-    <section v-if="buoc === 4" class="flex flex-col gap-4 rounded-xl border border-[var(--gtdd-vien)] p-4">
+    <section class="flex flex-col gap-4 rounded-xl border border-[var(--gtdd-vien)] p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h4 class="min-w-0 text-lg font-semibold">Bước 4 — OCR hồ sơ quét</h4>
         <NhanTrangThai :mau="ttBuoc4.mau" :bt="ttBuoc4.bieu_tuong" :chu="ttBuoc4.chu" class="shrink-0" />
@@ -306,21 +304,6 @@ function chay() {
           <UButton label="▶ Chạy" color="primary" size="lg" :disabled="!!lyDoKhoa || quanTri === null && cheDo !== 'tao_lai'" :loading="dangGui"
                    @click="chay" />
         </UTooltip>
-      </div>
-    </section>
-
-    <!-- Bước 5: làm ở trang Rà soát OCR -->
-    <section v-else class="flex flex-col gap-4 rounded-xl border border-[var(--gtdd-vien)] p-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h4 class="min-w-0 text-lg font-semibold">Bước 5 — Báo cáo Excel</h4>
-        <NhanTrangThai mau="gray" bt="checklist" chu="Làm ở trang Rà soát OCR" class="shrink-0" />
-      </div>
-      <p class="text-sm text-[var(--gtdd-chu-phu)]">
-        Trên máy chủ trung tâm, báo cáo Bước 5 xuất từ bảng rà soát: mở phiên ở trang Rà soát OCR rồi bấm nút Báo cáo Bước 5 (gom cả xã,
-        kèm đơn ĐKĐĐ, xuất kèm hồ sơ ở cùng hộp).
-      </p>
-      <div>
-        <UButton label="Mở Rà soát OCR" :icon="bieuTuong('fact_check')" color="primary" to="/ra_soat_ocr" />
       </div>
     </section>
 
