@@ -77,13 +77,18 @@ pub struct Ngoai {
     pub da_goi: bool,
 }
 
-/// Mã thoát của tiến trình con như `returncode` của Python (Windows: số không dấu).
+/// Mã thoát của tiến trình con như `returncode` của Python (Windows: số không dấu; Unix: chết vì tín hiệu N → -N).
 fn ma_thoat(s: std::process::ExitStatus) -> Option<i64> {
     #[cfg(windows)]
     {
         s.code().map(|c| i64::from(u32::from_ne_bytes(c.to_ne_bytes())))
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        s.code().map(i64::from).or_else(|| s.signal().map(|n| -i64::from(n)))
+    }
+    #[cfg(not(any(windows, unix)))]
     {
         s.code().map(i64::from)
     }
@@ -95,8 +100,9 @@ fn van_ban(s: &str) -> String {
 }
 
 impl Ngoai {
-    /// `subprocess.run(lenh, cwd=…, env=…[, capture_output=True, text=True])` → (mã thoát, chữ stdout). Không chạy được (không có
-    /// chương trình…: Python ném FileNotFoundError) hay chết vì tín hiệu → nhường.
+    /// `subprocess.run(lenh, cwd=…, env=…[, capture_output=True, text=True])` → (mã thoát, chữ stdout; chết vì tín hiệu N: -N như
+    /// Python — không nhường, vì sau lệnh ssh cuối nhường là chạy lại cả lượt đưa bản lên). Không chạy được (không có chương trình…:
+    /// Python ném FileNotFoundError) → nhường.
     pub fn goi(&mut self, lenh: &[String], cwd: Option<&Path>, env: &[(&str, String)], bat: bool) -> Kq<(i64, String)> {
         let (dau, sau) = lenh.split_first().map_or(("", &[][..]), |(d, s)| (d.as_str(), s));
         let mut c = Command::new(dau);
@@ -303,6 +309,13 @@ mod tests {
         assert!(bang(None, Some(&J::Rong)) && bang(None, None));
         assert!(bang(Some(&J::Dung(true)), Some(&J::Nguyen(1))));
         assert!(!bang(Some(&J::Chu("1".into())), Some(&J::Nguyen(1))));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn chet_vi_tin_hieu_la_ma_am_nhu_python() {
+        let l: Vec<String> = ["sh", "-c", "kill -TERM $$"].iter().map(|s| s.to_string()).collect();
+        assert!(matches!(Ngoai::default().goi(&l, None, &[], false), Ok((-15, _))));
     }
 
     #[test]

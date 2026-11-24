@@ -259,7 +259,11 @@ fn tai_bo(cay: &str, dich: &Path, ra: &mut Ra, goc: &Path) -> Kq<Option<(PathBuf
             Ra::in_lenh(lenh);
             return Ok(Ok(String::new()));
         }
-        Ok(ra.nx.chay(lenh, Some(goc), &[], true)?.map_err(|ma| cau_called(lenh, ma)))
+        match ra.nx.chay(lenh, Some(goc), &[], true)? {
+            // str(CalledProcessError) của mã âm là "… died with <Signals…>" — chưa làm: nhường (mới đọc GitHub)
+            Err(ma) if ma < 0 => nhuong("gh chết vì tín hiệu"),
+            r => Ok(r.map_err(|ma| cau_called(lenh, ma))),
+        }
     };
     let ds_lenh = s(&[
         "gh",
@@ -340,6 +344,9 @@ fn tai_bo(cay: &str, dich: &Path, ra: &mut Ra, goc: &Path) -> Kq<Option<(PathBuf
     if ra.chi_in {
         Ra::in_lenh(&tai);
     } else if let Err(ma) = ra.nx.chay(&tai, Some(goc), &[], false)? {
+        if ma < 0 {
+            return nhuong("gh chết vì tín hiệu");
+        }
         return khong_tai("CalledProcessError", &cau_called(&tai, ma));
     }
     let sha = match get(&run, "head_sha")? {
