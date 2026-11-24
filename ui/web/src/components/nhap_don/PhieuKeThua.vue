@@ -1,0 +1,156 @@
+<script setup lang="ts">
+// Hộp Phiếu kê thửa của trang Nhập đơn (24/11/2026 — logic + lời gọi ở phieu-ke-thua.ts). Hai phần:
+//  1. In phiếu trắng cho bà con tự ghi (STT, Tờ, Thửa, Diện tích, Xứ đồng): số trang, họ tên chủ lấy sẵn từ ô Họ và tên của form (sửa
+//     được; trống thì phiếu để dòng chấm) — In (khung in như In đơn), Word, PDF. Không cần đơn đã lưu.
+//  2. Đọc phiếu đã ghi: chọn ảnh chụp / PDF (điện thoại mở trang này thì chụp thẳng bằng máy ảnh) → máy chủ đọc Tờ / Thửa từng dòng (model
+//     OCR, không được thì RapidOCR) → bảng để soát / sửa: ô đọc không chắc tô vàng (sửa ô thì thôi tô), cột chọn dòng sẽ áp dụng → nút Áp
+//     dụng vào đơn phát `ap` (trang điền vào form — phieu-ke-thua.ts: apDungPhieu). Diện tích, xứ đồng không đọc.
+import { computed, nextTick, ref, watch } from 'vue'
+import { LoiApi } from '../../api/client'
+import { useHanhDong } from '../../api/hanh-dong'
+import { bieuTuong } from '../../bieu-tuong'
+import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import type { Cot } from '../chung/bang'
+import PrintFrame from '../chung/PrintFrame.vue'
+import { type DongPhieu, docPhieu, type KetQuaDoc, layPhieu, nghiNgo, SO_TRANG_TOI_DA, soDong, taiPhieu, TIEU_DE_PHIEU } from './phieu-ke-thua'
+
+// hoiDe: câu hỏi lại khi áp các dòng này sẽ thay / bỏ thửa đơn đang có (phieu-ke-thua.ts: cauDeThua) — '' thì áp ngay
+const props = defineProps<{ diaBan: number | null; hoTen: string; hoiDe?: (dong: DongPhieu[]) => string }>()
+const emit = defineEmits<{ ap: [dong: DongPhieu[]] }>()
+const mo = defineModel<boolean>('open', { default: false })
+
+// ---- in phiếu trắng
+const soTrang = ref(1)
+const ten = ref('')
+const htmlIn = ref('')
+const khungIn = ref<InstanceType<typeof PrintFrame> | null>(null)
+const than = () => ({ ho_ten: ten.value.trim(), so_trang: Math.min(Math.max(1, Math.floor(soTrang.value || 1)), SO_TRANG_TOI_DA) })
+const inPhieu = useHanhDong(async () => {
+  htmlIn.value = (await layPhieu(props.diaBan, than())).html
+  await nextTick()
+  await khungIn.value?.inKhung()
+})
+const tai = useHanhDong((kieu: 'word' | 'pdf') => taiPhieu(props.diaBan, kieu, than()))
+
+// ---- đọc phiếu đã ghi
+const tep = ref<File[] | null | undefined>(null)
+const kq = ref<KetQuaDoc | null>(null)
+const dong = ref<(DongPhieu & { khoa: string })[]>([])
+const goc = ref<Record<string, DongPhieu>>({})
+const chon = ref<string[]>([])
+const doc = useHanhDong(async () => {
+  const ds = tep.value ?? []
+  if (!ds.length) throw new LoiApi(0, 'chua_chon', 'Chưa chọn ảnh phiếu — chụp hoặc chọn ảnh / PDF phiếu đã ghi.')
+  const r = await docPhieu(props.diaBan, ds)
+  kq.value = r
+  dong.value = r.dong.map((d, i) => ({ ...d, khoa: String(i) }))
+  goc.value = Object.fromEntries(r.dong.map((d, i) => [String(i), { ...d }]))
+  chon.value = dong.value.filter(d => d.to.trim() && d.thua.trim()).map(d => d.khoa)
+})
+const nhieuTrang = computed(() => (kq.value?.so_trang ?? 0) > 1)
+const cot = computed<Cot<DongPhieu & { khoa: string }>[]>(() => [
+  { khoa: 'phieu', nhan: 'Dòng trên phiếu', so: true, goiY: 'Số STT in sẵn trên phiếu (và trang ảnh khi chọn nhiều trang)',
+    giaTri: d => (nhieuTrang.value ? d.trang * 1000 : 0) + (d.stt ?? 0) },
+  { khoa: 'to', nhan: 'Tờ', khongSap: true },
+  { khoa: 'thua', nhan: 'Thửa', khongSap: true },
+])
+const soNghi = computed(() => dong.value.filter(d => nghiNgo(d, goc.value[d.khoa], 'to') || nghiNgo(d, goc.value[d.khoa], 'thua')).length)
+const CAU_NGUON: Record<KetQuaDoc['nguon'], string> = { llm: 'model OCR', rapidocr: 'RapidOCR', ca_hai: 'model OCR và RapidOCR' }
+const dongChon = computed(() => dong.value.filter(d => chon.value.includes(d.khoa)))
+const cauDe = computed(() => (dongChon.value.length && props.hoiDe?.(dongChon.value)) || '')
+const moHoi = ref(false)
+function apDung() {
+  moHoi.value = false
+  emit('ap', dongChon.value)
+}
+function datLai() {
+  tep.value = null
+  kq.value = null
+  dong.value = []
+  chon.value = []
+}
+
+// Mở hộp: họ tên lấy theo ô Họ và tên đang gõ
+watch(mo, v => { if (v) ten.value = props.hoTen }, { immediate: true })
+defineExpose({ datLai })
+</script>
+
+<template>
+  <UModal v-model:open="mo" :title="TIEU_DE_PHIEU" description="In phiếu cho người dân tự ghi các thửa, rồi đọc phiếu đã ghi để điền Tờ / Thửa vào đơn"
+          :ui="{ content: 'sm:max-w-2xl' }">
+    <template #body>
+      <div class="flex flex-col gap-5">
+        <section class="flex flex-col gap-2">
+          <h3 class="text-sm font-medium">In phiếu trắng</h3>
+          <div class="flex flex-wrap items-end gap-3">
+            <UFormField label="Họ tên chủ" class="min-w-[220px] flex-1" hint="Trống: để dòng chấm">
+              <UInput v-model="ten" placeholder="Viết tay trên phiếu" class="w-full" />
+            </UFormField>
+            <UFormField label="Số trang" :hint="`${soDong(than().so_trang)} dòng`">
+              <UInputNumber v-model="soTrang" :min="1" :max="SO_TRANG_TOI_DA" class="w-28" />
+            </UFormField>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <UButton :icon="bieuTuong('print')" label="In phiếu" :loading="inPhieu.dang.value" @click="inPhieu.chay()" />
+            <UButton :icon="bieuTuong('description')" label="Word" color="neutral" variant="outline" :loading="tai.dang.value" @click="tai.chay('word')" />
+            <UButton :icon="bieuTuong('picture_as_pdf')" label="PDF" color="neutral" variant="outline" :loading="tai.dang.value" @click="tai.chay('pdf')" />
+          </div>
+          <!-- khung in ẩn: chỉ để gọi hộp in của trình duyệt với HTML phiếu máy chủ dựng -->
+          <div v-if="htmlIn" class="h-0 overflow-hidden" aria-hidden="true">
+            <PrintFrame ref="khungIn" :html="htmlIn" tieu-de="Phiếu kê thửa" />
+          </div>
+        </section>
+
+        <USeparator />
+
+        <section class="flex flex-col gap-2">
+          <h3 class="text-sm font-medium">Đọc phiếu đã ghi</h3>
+          <UFileUpload v-model="tep" multiple accept="image/jpeg,image/png,application/pdf" :icon="bieuTuong('document_scanner')"
+                       label="Chụp hoặc chọn ảnh / PDF phiếu đã ghi" description="JPG, PNG hoặc PDF — tối đa 10 trang mỗi lần"
+                       layout="list" class="w-full" />
+          <div class="flex flex-wrap gap-2">
+            <UButton :icon="bieuTuong('document_scanner')" label="Đọc phiếu" :loading="doc.dang.value" :disabled="!tep?.length"
+                     @click="doc.chay()" />
+            <UButton v-if="kq" label="Đọc phiếu khác" color="neutral" variant="ghost" @click="datLai()" />
+          </div>
+          <template v-if="kq">
+            <UAlert v-for="c in kq.canh_bao" :key="c" color="warning" variant="subtle" :icon="bieuTuong('warning')" :title="c" />
+            <p class="text-sm text-muted">
+              Đọc bằng {{ CAU_NGUON[kq.nguon] }}: {{ dong.length }} dòng<template v-if="soNghi">, {{ soNghi }} dòng có ô tô vàng cần so với phiếu</template>.
+              Sửa thẳng trong bảng; bỏ chọn dòng không muốn đưa vào đơn.
+            </p>
+            <BangDuLieu v-if="dong.length" v-model:chon="chon" :cot="cot" :dong="dong" khoa-dong="khoa" :co-trang="0" khong-tim cao="45vh"
+                        :nhan-dong="d => `dòng ${d.stt ?? ''}`" nhan-chon="Đưa vào">
+              <template #o-phieu="{ dong: d }">
+                {{ nhieuTrang ? `Trang ${d.trang} · ` : '' }}{{ d.stt ?? '—' }}
+              </template>
+              <template #o-to="{ dong: d }">
+                <UInput v-model="d.to" size="sm" class="w-24" aria-label="Tờ" :color="nghiNgo(d, goc[d.khoa], 'to') ? 'warning' : 'neutral'"
+                        :highlight="nghiNgo(d, goc[d.khoa], 'to')" :ui="{ base: nghiNgo(d, goc[d.khoa], 'to') ? 'bg-warning/15' : '' }" />
+              </template>
+              <template #o-thua="{ dong: d }">
+                <UInput v-model="d.thua" size="sm" class="w-24" aria-label="Thửa" :color="nghiNgo(d, goc[d.khoa], 'thua') ? 'warning' : 'neutral'"
+                        :highlight="nghiNgo(d, goc[d.khoa], 'thua')" :ui="{ base: nghiNgo(d, goc[d.khoa], 'thua') ? 'bg-warning/15' : '' }" />
+              </template>
+            </BangDuLieu>
+          </template>
+        </section>
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton label="Đóng" color="neutral" variant="ghost" @click="mo = false" />
+        <UPopover v-if="cauDe" v-model:open="moHoi">
+          <UButton label="Áp dụng vào đơn" :icon="bieuTuong('check_circle')" :disabled="!chon.length" />
+          <template #content>
+            <div class="flex max-w-sm flex-col gap-3 p-3">
+              <UAlert color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="cauDe" />
+              <UButton label="Vẫn áp dụng" color="primary" @click="apDung()" />
+            </div>
+          </template>
+        </UPopover>
+        <UButton v-else label="Áp dụng vào đơn" :icon="bieuTuong('check_circle')" :disabled="!chon.length" @click="apDung()" />
+      </div>
+    </template>
+  </UModal>
+</template>
