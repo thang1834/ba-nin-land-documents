@@ -76,7 +76,7 @@ from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.routers import don_dkdd as DK
 from trung_tam.routers import don_mo as DM
-from trung_tam.routers.don_dkdd import cau_hinh_cua, co_gt, cua_toi, ma_da_ocr
+from trung_tam.routers.don_dkdd import cau_hinh_cua, co_gt, ma_da_ocr
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -369,10 +369,10 @@ def word(id_: int, than: DonWeb, request: Request, ai: NguoiHienTai = DANG_NHAP,
 def word_da_luu(id_: int, don_id: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Xuất Word (.docx) của một đơn đã lưu (18/11/2026 — người dùng: "chuột phải vào từng đơn để xuất file thủ công, bỏ nút xuất file ở
     trên này đi"): dựng lại từ thân đã giữ lúc lưu (form.than) kèm chữ ký + hai mặt thẻ đã lưu, ngày in trên đơn = form.ngay_don (không
-    có → ngày lưu). Đơn của người khác → 404; đơn điện thoại gửi chưa sửa trên máy tính (không có form.than) → 422 khong_co_form."""
+    có → ngày lưu). Đơn của người khác cùng địa bàn xuất được (24/11/2026); đơn điện thoại gửi chưa sửa trên máy tính (không có form.than) → 422 khong_co_form."""
     db = _dia_ban(phien, ai, id_, 'xem')
     don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == don_id, M.DonDkdd.dia_ban_id == id_)).scalar()
-    if don is None or not cua_toi(ai, don) or don.trang_thai == 'huy':
+    if don is None or don.trang_thai == 'huy':
         raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
     luu = (don.form or {}).get('than')
     if not isinstance(luu, dict) or not luu.get('mau'):
@@ -453,7 +453,7 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
     if than.sua_id and not (co['truoc'] or co['sau']):
         # sửa đơn đã lưu đã có "GT.pdf" (đơn điện thoại gửi: không có ảnh thẻ để nạp lại): lưu không gửi GT mới nên GT cũ giữ nguyên
         sd = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(than.sua_id, 'sua_id'), M.DonDkdd.dia_ban_id == db.id)).scalar()
-        if sd is not None and cua_toi(ai, sd) and co_gt(sd):
+        if sd is not None and co_gt(sd):
             canh_bao = [c for c in canh_bao if c != loi()[1].CANH_BAO_THE]
     if than.chi_kiem:
         return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'canh_bao': canh_bao,
@@ -486,8 +486,8 @@ def _da_co(phien, ai, db_id, ma, sua_id):
     """Đơn đã lưu (chưa hủy) cùng mã ở địa bàn — hộp Lưu lên máy chủ báo trước (lưu đơn mới trùng mã thì POST /dia-ban/{id}/don từ chối
     409 trung_ma), như `da_co` của POST /api/nhap-don/luu-ho-so/kiem trên máy: {id, thon, ho_ten, ngay (dd/mm/yyyy), co_gt, trang_thai,
     phien_ban}; đơn đó còn `da_luu` mà thiếu CCCD → trang hiện nút Bổ sung CCCD (POST /don/{id}/bo-sung-cccd). sua_id: đơn đã lưu đang
-    sửa — chính nó không tính. Không có → None. Đơn đó của NGƯỜI KHÁC (người hỏi không phải quản trị viên — don_dkdd.cua_toi): chỉ trả
-    ngày + trạng thái kèm `cua_nguoi_khac` (không id, thôn, họ tên — trang báo trùng mã, không cho bổ sung / sửa). Không có đơn mà mã
+    sửa — chính nó không tính. Không có → None. Đơn đó của người khác cùng địa bàn: trả đủ như đơn của mình (24/11/2026 — cùng địa
+    bàn xem và sửa đơn của nhau; trước đó chỉ ngày + trạng thái kèm `cua_nguoi_khac`). Không có đơn mà mã
     đã OCR ở phiên nào của địa bàn (18/11/2026 — như chuyen.kiem_trung ddk=True trên máy)
     → {'id': 0, …, 'trang_thai': 'da_ocr', 'phien_ocr': [mã phiên]} — Lưu sẽ bị từ chối; đơn đang sửa giữ mã cũ thì không tính."""
     config, ingest = TN.loi()[:2]
@@ -503,9 +503,6 @@ def _da_co(phien, ai, db_id, ma, sua_id):
         da_ocr = ma_da_ocr(phien, db_id, khoa)
         return {'id': 0, 'thon': '', 'ho_ten': '', 'ngay': '', 'co_gt': True, 'trang_thai': 'da_ocr', 'phien_ban': 0,
                 'phien_ocr': da_ocr} if da_ocr else None
-    if not cua_toi(ai, d):
-        return {'id': 0, 'thon': '', 'ho_ten': '', 'ngay': d.ngay_luu.strftime('%d/%m/%Y'), 'co_gt': True, 'trang_thai': d.trang_thai,
-                'phien_ban': 0, 'cua_nguoi_khac': True}
     return {'id': d.id, 'thon': d.thon, 'ho_ten': d.ho_ten, 'ngay': d.ngay_luu.strftime('%d/%m/%Y'), 'co_gt': co_gt(d),
             'trang_thai': d.trang_thai, 'phien_ban': d.phien_ban}
 
@@ -627,7 +624,7 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
     ảnh đã là tấm thẻ app cắt thì dùng thẳng, không thì cắt như ảnh chụp. Không tách được → phiên chỉ có chữ ký, GT.pdf giữ như cũ."""
     _dia_ban(phien, ai, id_, 'sua')
     don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(vao.id, 'id'), M.DonDkdd.dia_ban_id == id_)).scalar()
-    if don is None or not cua_toi(ai, don):                # đơn của người khác: như không có (chỉ quản trị viên mở được)
+    if don is None:                                         # đơn của người khác cùng địa bàn mở được (24/11/2026)
         raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
     if don.trang_thai == 'huy':
         raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
@@ -741,7 +738,7 @@ def luu_ho_so(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai = DA
     lich_su.dat(phien, nguon='nhap_don')
     don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(vao.id, 'id'), M.DonDkdd.dia_ban_id == id_)
                         .with_for_update()).scalar()
-    if don is None or not cua_toi(ai, don):
+    if don is None:
         raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
     if don.trang_thai == 'huy':
         raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
