@@ -16,7 +16,7 @@ Mục lục
 4. [Bên trong: vì sao làm vậy](#4-bên-trong-vì-sao-làm-vậy)
 5. [Mức bảo vệ](#5-mức-bảo-vệ)
 6. [Lỗi khi dựng](#6-lỗi-khi-dựng)
-7. [Bản chỉ Rà soát OCR](#7-bản-chỉ-rà-soát-ocr) — 7b. Bản chỉ Đổi tên theo mã GCN — 7c. [Gói mặc định không kèm OCR](#7c-gói-mặc-định-không-kèm-ocr)
+7. [Bản chỉ Rà soát OCR](#7-bản-chỉ-rà-soát-ocr) — 7b. Bản chỉ Đổi tên theo mã GCN — 7c. [Gói mặc định không kèm OCR](#7c-gói-mặc-định-không-kèm-ocr) — 7d. Cấu hình địa bàn kèm gói — 7e. [Nhị phân Rust kèm gói](#7e-nhị-phân-rust-kèm-gói)
 8. [Bản macOS (chỉ Rà soát OCR)](#8-bản-macos-chỉ-rà-soát-ocr)
 
 ---
@@ -37,6 +37,7 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 | `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra, `may_chu/` trang điện thoại chụp hồ sơ) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
 | | `.secrets/` (token Gmail `*.dpapi`, `google_client.json` — kèm gói đến 22/11/2026, `khoa_api.env`) |
 | `python/DAU_GOI.txt` (16/11/2026): dấu của bộ Python + thư viện (`trung_tam/goi_ma.py`) — app Bá Nin cập nhật thư mục khỏi tải lại `python/` khi thư viện không đổi ([app-windows.md](app-windows.md) mục 5e) | |
+| `bin/` (24/11/2026, gói Windows): nhị phân Rust `banin.exe`, `banin-tho.exe`, `banin-tho-nen.exe`, `banin-phu-phan-loai.exe`, `banin-ocr.exe` (crate nào dựng được) + bản kê sha256 `bin/SHA256.txt`. Công tắc tắt sẵn: máy nhận vẫn chạy bản Python (mục 7e) | Mã nguồn `rust/` |
 | `PHIEN_BAN.txt`: dòng `Mã nguồn: <commit> <ngày commit>` (thanh bên hiện dòng này, vì máy cài từ gói không có git), ngày dựng, bản Python và Nuitka | |
 | `HUONG_DAN_SU_DUNG.md`: hướng dẫn cho người nhận gói — cài đặt, card màn hình (GPU), cách dùng, lỗi hay gặp, cài bản mới; không lệnh dòng lệnh. Mỗi bản một file, chép từ `dong_goi/huong_dan/<thư mục gốc>.md` (`BaNin.md`, `BaNin_RaSoat.md`, `BaNin_DoiTen.md` — `dong_goi.huong_dan_goi`; 11/11/2026). Sửa giao diện mà đổi nhãn nút / ô được nhắc thì sửa luôn file này (`tests/test_dong_goi.py::test_huong_dan_goi_khop_giao_dien`) | |
 
@@ -68,6 +69,7 @@ Lên bản mới: giải nén đè lên `C:\BaNin`. Hai thư mục `.secrets\` v
   - Log biên dịch có cảnh báo SCons `No versions of the MSVC compiler were found` là bình thường: Nuitka vẫn dùng `cl.exe` từ môi trường đó.
 - **Nuitka**: `pip install -r dong_goi/requirements.txt` (ghim `nuitka==4.3.1`).
 - Mạng: bước kèm Python cài thư viện từ PyPI (hoặc bộ nhớ đệm pip).
+- **Rust** (tùy chọn, 24/11/2026): `cargo` trên PATH thì gói kèm nhị phân Rust ở `bin\` (mục 7e); không có thì gói như cũ, bước `[6b]` chỉ cảnh báo. Lần dựng đầu mỗi crate vài phút (`CARGO_BUILD_JOBS` giới hạn số luồng).
 
 ---
 
@@ -156,6 +158,8 @@ Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-t
 | `Python của gói không nạp được module` | Thiếu thư viện trong `requirements.txt`, hoặc module chỉ chạy được khi có file nguồn |
 | `Máy chủ giao diện của gói thoát …` / `… không lên sau 120 giây` / `… gói phải đủ trang người dùng …` / `… tuyến Quản trị địa bàn (… phải 401 khi không có phiên quản trị viên)` | Đọc `.dong_goi\du_lieu_thu\may_chu.log`: thường thiếu thư viện trong `requirements.txt` (`uvicorn`, `python-multipart`), cổng 8597 đang bận, hoặc `api/trang.py` / cổng `api/quyen_quan_tri.py` bị sửa sai |
 | Bộ test trên cây đã biên dịch dừng giữa chừng với `Windows fatal exception: access violation` | Lỗi của Nuitka trong mã đã biên dịch (không có ở mã nguồn). Gặp 11/11/2026: `dict.fromkeys(<biểu thức sinh>)` mà biểu thức sinh ném lỗi → sập cả tiến trình; đã đổi mọi chỗ sang `dict.fromkeys([...])` và có test canh ([bao-tri.md](bao-tri.md) mục 8). Dòng traceback đầu tiên chỉ hàm bị sập: dựng thử một module nhỏ cùng mẫu bằng Nuitka để khoanh, rồi viết lại mẫu đó |
+| `⚠ không có cargo trên PATH …` / `⚠ crate <tên> dựng lỗi …` / `⚠ Gói KHÔNG kèm nhị phân Rust` (bước `[6b]`, không dừng) | Cài Rust (rustup) hoặc sửa lỗi dựng (`cd rust ; cargo build --release --locked -p <crate>`), rồi dựng gói lại nếu cần nhị phân Rust — mục 7e |
+| `bin\banin.exe của gói không chạy` | Nhị phân dựng cho đích khác hay hỏng: xóa thư mục `release` của `CARGO_TARGET_DIR` rồi dựng lại — mục 7e |
 | `tests/ hỏng trên cây đã biên dịch` | Đọc `.dong_goi\log\pytest.log`. Test chạy được trên mã nguồn mà hỏng ở đây là do mã dựa vào file `.py` (nạp theo đường dẫn, đọc `__doc__`…) |
 | `Bản chỉ Rà soát OCR không nhận dấu trong PHIEN_BAN.txt` (`--chi-ra-soat`) | `dong_goi.DAU_CHI_RA_SOAT` và `config.DAU_CHI_RA_SOAT` phải cùng chữ (`tests/test_dong_goi.py` báo sớm), hoặc `config.CHI_RA_SOAT` bị sửa mất nhánh bản này |
 | `Bản chỉ Đổi tên theo mã GCN không nhận dấu trong PHIEN_BAN.txt` (`--chi-doi-ten`) | `dong_goi.DAU_CHI_DOI_TEN` và `config.DAU_CHI_DOI_TEN` phải cùng chữ (`tests/test_dong_goi.py` báo trước) | Sửa cho hai hằng giống nhau rồi dựng lại |
@@ -252,6 +256,18 @@ Người dùng chốt 12/11/2026: máy người dùng nhận cấu hình địa 
 - Máy nhận: lúc `chay_giao_dien.bat` khởi động, máy chủ giao diện của gói gọi `config.nap_cau_hinh_goi()` — tạo `data/<tỉnh>/<xã>/dau_vao/{excel, ho_so_quet, ban_do, bieu_mau_da_ky}` nếu chưa có (máy mới có ngay địa bàn, kể cả bản chỉ Rà soát OCR), ghi `dia_ban.json` / `thon.json` khi nội dung khác bản của gói (**gói luôn thắng**; giống rồi thì không ghi), tạo sẵn thư mục hồ sơ của từng thôn. Không đụng file nào khác trong `data/`; địa bàn không còn trong gói mới không bị xóa. Cửa sổ lệnh in `Cấu hình địa bàn <địa bàn> theo bản cài: …` khi có ghi.
 - File Excel *danh sách đã làm* (Biểu 1) là dữ liệu thật nên **không** kèm gói: gói chỉ mang khai báo tên file, người dùng chép file vào `dau_vao/excel/` của địa bàn (thiếu file thì Bước 4 / 5 cảnh báo như trước).
 - Bước kiểm [7]: máy chủ của gói chạy trên cây dữ liệu rỗng phải liệt kê đủ các địa bàn kèm cấu hình (`kiem_may_chu(dia_ban=…)`).
+
+---
+
+## 7e. Nhị phân Rust kèm gói
+
+Từ 24/11/2026 (kế hoạch Rust GĐ6, [ke-hoach-rust.md](ke-hoach-rust.md)): gói Windows mang sẵn bản dựng của `rust/` để máy nhận **bật được bản Rust mà không cần dựng**. Mặc định không bật gì — máy nhận chạy bản Python như trước.
+
+- **Dựng.** Bước `[6b]` của `dong_goi.py` (`dung_rust`) chạy `cargo build --release --locked -p <crate>` lần lượt cho `banin`, `tho`, `phu_phan_loai`, `ocr` (`dong_goi.CRATE_RUST`) trong `rust/`. Thư mục dựng: `CARGO_TARGET_DIR` của máy nếu đặt (nên đặt ra chỗ không dấu — [rust/README.md](../rust/README.md) mục *Dựng và kiểm*), không thì `<thư mục dựng>\rust-target`.
+- **Kèm.** `kem_rust` chép các nhị phân có được (`dong_goi.NHI_PHAN_RUST`: `banin`, `banin-tho`, `banin-tho-nen`, `banin-phu-phan-loai`, `banin-ocr`) vào `bin\` của gói và ghi `bin\SHA256.txt` (dòng `<sha256>  <tên>.exe` như `sha256sum`, `trung_tam/goi_ma.ghi_ke_rust`). `PHIEN_BAN.txt` thêm dòng `Nhị phân Rust (bin\, công tắc tắt sẵn): …`. Bước kiểm [7]: `bin\banin.exe --help` của gói phải chạy được.
+- **Thiếu thì gói như cũ.** Máy dựng không có `cargo` → `⚠ không có cargo trên PATH …`; crate dựng lỗi → `⚠ crate <tên> dựng lỗi (mã …): <dòng lỗi cuối>`, các crate khác vẫn kèm. Không có nhị phân nào → `⚠ Gói KHÔNG kèm nhị phân Rust` và gói không có `bin\` (như gói trước 24/11/2026). `banin-ocr` cần `onnxruntime.dll` ngoài gói (gói mặc định không kèm OCR).
+- **Bật trên máy nhận** (quản trị, từng lệnh): đặt biến môi trường như máy chạy mã nguồn, trỏ vào `bin\` của gói — ví dụ `BANIN_LENH_RUST=buoc-1, buoc-2` + `BANIN_LENH_RUST_TEP=C:\BaNin\bin\banin.exe` ([rust/README.md](../rust/README.md), `scripts/lenh_rust.py`). Bỏ biến là về bản Python.
+- **Cập nhật qua gói mã** ([app-windows.md](app-windows.md) mục 5e): `phat_hanh_goi.py` tách `bin\` thành tệp thứ ba `rust_<dấu>.zip` (dấu = sha256 của `bin\SHA256.txt`), ký như hai tệp kia; nhị phân nào không khớp bản kê thì **không phát** (`Dừng: bin/<tên> sai mã kiểm …`). Phần mã `ma_…` không còn chứa `bin\`, nên app 0.6.x (chỉ đọc `ma` / `python`) không bao giờ chép đè `.exe` đang chạy. Phía nhận thay `bin\` bằng cách đổi tên (`tho::thay_bin` — exe đang chạy dời sang `_cap_nhat\cu`, máy thợ thấy nhị phân đổi thì tự chạy lại bản mới) **chưa nối vào app hay máy thợ**: máy cài tay lên bản mới bằng cách giải nén đè như cũ (máy thợ đang chạy từ `bin\` thì tắt trước, Windows không cho ghi đè `.exe` đang chạy).
 
 ---
 

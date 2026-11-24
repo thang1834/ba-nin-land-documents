@@ -70,7 +70,7 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 | `TRUNG_TAM_KHO_TEP_TRAN_GB` | Trần bộ đệm kho tệp trên đĩa khi có Drive, GB (mặc định 20) |
 | `TRUNG_TAM_NGUON_GOC` | Các nguồn gốc (Origin) của trang được gọi máy chủ bằng `fetch` từ trong app, phân cách dấu phẩy — máy chủ trả header CORS cho đúng các nguồn gốc này (`ung_dung.py`, không cookie nên không bật `allow_credentials`). Mặc định `cau_hinh.NGUON_GOC_APP`: `http://127.0.0.1:8501` (cửa sổ giao diện của app Bá Nin), `http://tauri.localhost`, `tauri://localhost` (nội dung gói trong app) |
 | `TRUNG_TAM_BAN_APP` | Thư mục giữ bản app Bá Nin đã phát hành (bộ cài + `ban.json` theo từng nền) để app tự cập nhật — mục 5k. Không đặt thì máy chủ luôn trả lời "không có bản mới" |
-| `TRUNG_TAM_GOI_MA` | Thư mục giữ gói mã của thư mục Bá Nin đã phát hành (`<loại>/goi.json` + hai tệp ZIP) để app cập nhật cả phần trang + bước xử lý — mục 5l. Không đặt thì tuyến gói mã trả "chưa phát hành" |
+| `TRUNG_TAM_GOI_MA` | Thư mục giữ gói mã của thư mục Bá Nin đã phát hành (`<loại>/goi.json` + các tệp ZIP) để app cập nhật cả phần trang + bước xử lý — mục 5l. Không đặt thì tuyến gói mã trả "chưa phát hành" |
 | `TRUNG_TAM_PHU_RUST` | Nhị phân Rust phủ danh sách phân loại (mục 5n; mặc định `/opt/banin/rust/banin-phu-phan-loai`, có thì dùng). `0` = luôn dùng bản Python. Máy chủ thật: đặt ở `/etc/banin/rust.env` (trỏ `/opt/banin/rust/hien_tai/…`), đổi bằng `banin-van-hanh rust bat\|tat phu` — [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 7; cùng cách cho bốn biến dưới |
 | `BANIN_LENH_RUST` | Các lệnh chạy bằng nhị phân Rust `banin` thay script Python, cách nhau dấu phẩy (hiện có `buoc-0` — Bước 0 Kiểm tra, `buoc-1`, `buoc-2` — việc Bước 1 / Bước 2 của máy chủ, `buoc-5` — Bước 5 của `trung_tam/bo_chay.py`, `bao-cao-ngay`, `tinh-trang`, `thong-bao` — Thông báo kết quả của Bước 5 `--thong-bao`; `buoc-1` / `buoc-2` / `buoc-5` / `bao-cao-ngay` nhường bản Python khi đầu vào chưa chắc làm trùng). Không đặt (mặc định) = Python hết. Cùng biến với giao diện trên máy (`scripts/lenh_rust.py`) |
 | `BANIN_LENH_RUST_TEP` | Đường dẫn nhị phân `banin`; không có file đó thì vẫn chạy Python (một dòng cảnh báo ở nhật ký) |
@@ -721,20 +721,20 @@ App cập nhật cả phần trang + bước xử lý trong thư mục Bá Nin t
 
 | Tuyến | Trả về |
 |---|---|
-| `GET /api/v1/goi-ma/{loại}` | `goi.json` của loại đó: `{loai, ma_nguon, phien_ban_sha, ghi_chu, luc, ma: {tep, sha256, co, chu_ky, url}, python: {…, dau}}`. Chưa đặt `TRUNG_TAM_GOI_MA`, chưa phát, `goi.json` hỏng hay thiếu tệp → `404 khong_co` |
-| `GET /api/v1/goi-ma/{loại}/tep/{tên}` | Một trong hai tệp ZIP `goi.json` đang ghi; tên khác → `404 khong_co` |
+| `GET /api/v1/goi-ma/{loại}` | `goi.json` của loại đó: `{loai, ma_nguon, phien_ban_sha, ghi_chu, luc, ma: {tep, sha256, co, chu_ky, url}, python: {…, dau}}`, gói có nhị phân Rust thêm `rust: {…, dau}` (24/11/2026 — [dong-goi.md](dong-goi.md) mục 7e). Chưa đặt `TRUNG_TAM_GOI_MA`, chưa phát, `goi.json` hỏng hay thiếu tệp → `404 khong_co` |
+| `GET /api/v1/goi-ma/{loại}/tep/{tên}` | Một trong các tệp ZIP `goi.json` đang ghi; tên khác → `404 khong_co` |
 
 - **Phải đăng nhập** (`xac_thuc.DANG_NHAP_MOI_BAN`): gói chứa mã đã biên dịch (thứ gói phát hành giữ không lộ — [dong-goi.md](dong-goi.md) mục 5).
   - Khác bộ cài app (mục 5k): bộ cài không chứa gì đáng giữ.
   - Tuyến này **không** chặn app cũ (426), để app cũ vẫn tự cập nhật được.
 - **Loại** = `BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`, gói chế độ kho Drive cũ thêm `_Drive` (không còn dựng từ 22/11/2026; đừng phát gói mới cho loại này — [kho-drive.md](kho-drive.md) mục 3). Loại đọc từ các dòng dấu của `PHIEN_BAN.txt` (cùng chữ với `dong_goi.py` / `config.py`, test kiểm).
-- **Thư mục** `TRUNG_TAM_GOI_MA/<loại>/` (máy chủ thật: `/var/lib/banin/goi_ma/<loại>/`) giữ hai tệp ZIP + `goi.json`. Không có bảng CSDL nào.
+- **Thư mục** `TRUNG_TAM_GOI_MA/<loại>/` (máy chủ thật: `/var/lib/banin/goi_ma/<loại>/`) giữ các tệp ZIP (ma, python, rust khi có) + `goi.json`. Không có bảng CSDL nào.
 - **Dấu `python`** = sha256 của tên + cỡ các tệp ngay trong `python/` và tên các thư mục `*.dist-info`. Cùng bản Python và cùng bản từng thư viện thì cùng dấu, dù dựng lại lúc khác.
 - Chữ ký do quản trị ký bằng khóa của bản cập nhật app. App kiểm, máy chủ chỉ chuyển nguyên văn.
 - **Phát hành:** `trung_tam/trien_khai/phat_hanh_goi.py` ([app-windows.md](app-windows.md) mục 5e).
   - Script hỏi lại máy chủ: tuyến trả `401` = có tuyến; `404` = bản mã trên máy chủ chưa có tuyến này.
   - Thư mục và dòng `TRUNG_TAM_GOI_MA=/var/lib/banin/goi_ma` do `cai_dat.sh` thêm. Máy đã cài trước đó: chạy `dua_len.py … --cai-dat <tên miền>` một lần.
-- Test: `tests/may_chu_trung_tam/test_goi_ma.py`.
+- Test: `tests/may_chu_trung_tam/test_goi_ma.py`; bản Rust của `phat_hanh_goi.py` so với bản Python: `test_phat_hanh_goi_rust.py`.
 
 ## 5m. Tiếp nhận hồ sơ quét và đơn ĐKĐĐ (GĐ6, GĐ7)
 

@@ -31,6 +31,8 @@ serde_json.workspace = true
 sha2.workspace = true
 so_sach = { path = "../so_sach" }
 xlsx = { path = "../xlsx" }
+# phat-hanh-goi: tách gói mã (đọc / ghi ZIP, deflate zlib-rs)
+zip.workspace = true
 
 # day-len trên máy quản trị Windows: https qua SChannel (không dựng mã C), phiên app Bá Nin trong Credential Manager
 [target.'cfg(windows)'.dependencies]
