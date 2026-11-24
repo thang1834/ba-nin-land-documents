@@ -10,8 +10,9 @@ lựa chọn mặc định, dạng JSON cho màn hình Gộp. Khác bản trên 
 - CHIA: bảng lúc chia dựng từ CSDL bằng `bo_chay.ghi_bang` (đúng file Bước 5 đọc) → `goc.xlsx`; cùng `chia.json` (như bản trên máy)
   nằm trong CÂY TỆP của địa bàn ở `dot/<phiên>/chia/<mã lần chia>/` (trung_tam/tep_dia_ban.py — không thêm bảng CSDL nào).
 - FILE ZIP của từng phần KHÔNG lưu: dựng lúc tải (bảng đã lọc từ `goc.xlsx` + manifest / tổng kết + JSON và PDF hồ sơ lấy từ kho tệp) —
-  ZIP chứa lại mọi PDF của phần đó, lưu thì kho tệp (và Drive giữ bản gốc) phình gấp đôi. Phát dạng LUỒNG (ke_hoach_zip → luong_zip):
-  không file tạm trên đĩa máy chủ, phần nhiều GB tải thẳng xuống đĩa người dùng qua vé tải dùng một lần (routers/ra_soat_chia_gop.py).
+  ZIP chứa lại mọi PDF của phần đó, lưu thì kho tệp (và Drive giữ bản gốc) phình gấp đôi. Phát dạng LUỒNG (ke_hoach_zip → goi_zip.GoiZip):
+  không file tạm trên đĩa máy chủ, phần nhiều GB tải thẳng xuống đĩa người dùng qua vé tải, đứt mạng thì tải tiếp được
+  (routers/ra_soat_chia_gop.py).
 - GỘP: bảng chính là các dòng `ra_soat_dong` hiện tại, đưa về đúng dạng đọc từ file (`bo_chay.dong_nhu_buoc_5`) để so với bảng trả về.
   Trên máy chủ người khác vẫn lưu trong lúc gộp, nên lúc GHI không đòi "bảng không đổi từ lúc so" như bản trên máy: khóa các dòng của
   bảng rồi kiểm TỪNG Ô — ô nào trong CSDL không còn giá trị lúc so thì giữ của người vừa sửa, báo lại; dòng đề xuất xóa mà vừa bị sửa
@@ -22,7 +23,6 @@ lựa chọn mặc định, dạng JSON cho màn hình Gộp. Khác bản trên 
 import json
 import shutil
 import tempfile
-import zipfile
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
@@ -133,30 +133,10 @@ def danh_dau_da_gop(phien, kho, ai, po, da_gop):
         TDB.ghi(phien, po.dia_ban_id, [(thu_muc(po, c['id']) + cg.TEP_CHIA, sha256, co)], ai.nguoi.id if ai else None)
 
 
-class _LuongGhi:
-    """Chỗ zipfile ghi ra khi phát ZIP dạng luồng: chỉ có write (không tell / seek → zipfile tự ghi kiểu luồng, kèm mô tả sau dữ liệu);
-    lay() trả phần đã ghi từ lần lấy trước."""
-
-    def __init__(self):
-        self._khuc = []
-
-    def write(self, du_lieu):
-        self._khuc.append(bytes(du_lieu))
-        return len(du_lieu)
-
-    def flush(self):
-        pass
-
-    def lay(self):
-        d = b''.join(self._khuc)
-        self._khuc.clear()
-        return d
-
-
 def ke_hoach_zip(phien, kho, po, dia_ban, lan, ten_phan):
     """Nội dung file ZIP của một phần — cùng tệp và đường dẫn bên trong như bản trên máy (cg.chia_phien): giải nén vào thư mục cài bản
-    chỉ Rà soát là mở được. → ([('du_lieu', đường dẫn, bytes) | ('tep', đường dẫn, sha256)], [tên file không còn trong kho]). Phần /
-    bảng gốc không có → KeyError. Mọi thứ cần CSDL đọc ở đây; luong_zip sau đó chỉ đọc kho tệp."""
+    chỉ Rà soát là mở được. → ([(đường dẫn, bytes | (sha256, số byte))] cho goi_zip.GoiZip, [tên file không còn trong kho]). Phần /
+    bảng gốc không có → KeyError. Mọi thứ cần CSDL đọc ở đây; lúc phát gói chỉ đọc kho tệp."""
     cg, _, ingest = loi()
     cfg, _, _ = SS.loi()
     ng = next((n for n in lan.get('nguoi', []) if n.get('ten') == ten_phan), None)
@@ -168,47 +148,23 @@ def ke_hoach_zip(phien, kho, po, dia_ban, lan, ten_phan):
     with tempfile.TemporaryDirectory(prefix='banin_chia_') as tam:
         bang = Path(tam) / 'bang.xlsx'
         cg.loc_bang(_ra_xlsx(kho, lan['_goc'], tam), bang, ng['ma'], dau)
-        muc = [('du_lieu', f'{tien_to}/{lan["bang"]}', bang.read_bytes())]
+        muc = [(f'{tien_to}/{lan["bang"]}', bang.read_bytes())]
     for ten, noi_dung in ((td['MANIFEST'].name, po.manifest), (td['TONG_KET'].name, po.tong_ket)):
         if noi_dung is not None:
-            muc.append(('du_lieu', f'{tien_to}/{ten}', json.dumps(noi_dung, ensure_ascii=False).encode('utf-8')))
+            muc.append((f'{tien_to}/{ten}', json.dumps(noi_dung, ensure_ascii=False).encode('utf-8')))
     thieu = []
     ho_so = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id, M.HoSo.ma.in_(ng['ma'])).order_by(M.HoSo.ma)).scalars().all()
     for hs in ho_so:
         d = f'{tien_to}/ho_so/{ingest.ten_thu_muc_ho_so(hs.ma)}'
-        muc.append(('du_lieu', f'{d}/{ingest.safe_stem(hs.ma)}.json', json.dumps(hs.ket_qua, ensure_ascii=False).encode('utf-8')))
-        cac_tep = phien.execute(select(M.HoSoTep.ten, M.Tep.sha256).join(M.Tep, M.Tep.id == M.HoSoTep.tep_id)
+        muc.append((f'{d}/{ingest.safe_stem(hs.ma)}.json', json.dumps(hs.ket_qua, ensure_ascii=False).encode('utf-8')))
+        cac_tep = phien.execute(select(M.HoSoTep.ten, M.Tep.sha256, M.Tep.co).join(M.Tep, M.Tep.id == M.HoSoTep.tep_id)
                                 .where(M.HoSoTep.ho_so_id == hs.id).order_by(M.HoSoTep.ten)).all()
-        for ten, sha256 in cac_tep:
+        for ten, sha256, co in cac_tep:
             if kho.co(sha256):
-                muc.append(('tep', f'{d}/{ten}', sha256))
+                muc.append((f'{d}/{ten}', (sha256, co)))
             else:
                 thieu.append(f'{hs.ma}/{ten}')
     return muc, thieu
-
-
-def luong_zip(kho, muc, co_khuc=1024 * 1024):
-    """Phát file ZIP của ke_hoach_zip thành từng khúc bytes — không dựng file tạm trên đĩa máy chủ, không giữ cả file trong bộ nhớ
-    (phần nhiều GB). PDF không nén thêm được: chỉ đóng gói (ZIP_STORED), ZIP64 khi cần. Tệp vừa rời kho giữa chừng thì bỏ tệp đó."""
-    ra = _LuongGhi()
-    with zipfile.ZipFile(ra, 'w', zipfile.ZIP_STORED, allowZip64=True) as z:
-        for kieu, ten, noi_dung in muc:
-            if kieu == 'du_lieu':
-                z.writestr(ten, noi_dung)
-            else:
-                try:
-                    duong = kho.mo(noi_dung)                   # kho có Drive: tệp đã rời bộ đệm được tải về ở đây
-                    nguon, muc_zip = open(duong, 'rb'), zipfile.ZipInfo.from_file(duong, ten)
-                except Exception:                              # noqa: BLE001 — tệp vừa rời kho: ZIP vẫn có bảng + các tệp khác
-                    continue
-                with nguon, z.open(muc_zip, 'w', force_zip64=True) as dich:
-                    while khuc := nguon.read(co_khuc):
-                        dich.write(khuc)
-                        yield ra.lay()
-            if d := ra.lay():
-                yield d
-    if d := ra.lay():
-        yield d
 
 
 # ------------------------------------------------------------------------------------------------------------ gộp: đọc
