@@ -140,11 +140,16 @@ impl Chung {
 impl GiuViec {
     /// Bắt đầu giữ việc `v`: luồng gia hạn chạy tới khi [`GiuViec::dung`] (hay bị drop).
     pub fn bat(mc: Arc<MayChu>, v: Viec, nghi_giay: f64) -> GiuViec {
+        GiuViec::bat_voi(mc, v, nghi_giay, NHIP_NHAT_KY)
+    }
+
+    /// `GiuViec(mc, v, nghi, nhip_nhat_ky)`: nhịp = max(0.01, min(nghi, nhip_nhat_ky)).
+    fn bat_voi(mc: Arc<MayChu>, v: Viec, nghi_giay: f64, nhip_nhat_ky: f64) -> GiuViec {
         let nghi = Duration::try_from_secs_f64(nghi_giay).unwrap_or(Duration::ZERO);
         let nhip = if nghi_giay.is_nan() {
-            NHIP_NHAT_KY
+            nhip_nhat_ky
         } else {
-            nghi_giay.clamp(0.01, NHIP_NHAT_KY)
+            nghi_giay.min(nhip_nhat_ky).max(0.01)
         };
         let nhip = Duration::try_from_secs_f64(nhip).unwrap_or(Duration::from_secs(5));
         let c = Arc::new(Chung {
@@ -278,6 +283,88 @@ mod tests {
             ds.first().map(|x| x.1.as_str()),
             Some(r#"{"lan_nhan": 2, "giay_thue": 300, "dau": 1, "dong": ["dòng 1"], "tien_do": 99, "thong_bao": "OCR hồ sơ 1/2"}"#)
         );
+    }
+
+    fn viec(id: &str) -> Viec {
+        Viec {
+            j: J::Rong,
+            id: id.into(),
+            lan_nhan: J::Nguyen(1),
+            loai: "doc_ban_do".into(),
+        }
+    }
+
+    fn duong(da: &gia::Da) -> Vec<String> {
+        da.lock().map(|x| x.iter().map(|y| y.0.clone()).collect()).unwrap_or_default()
+    }
+
+    /// Luồng nền: có dòng chưa gửi thì gửi lô ngay ở nhịp kế (không chờ hết `nghi`); không có dòng thì im tới hết `nghi`.
+    #[test]
+    fn luong_nen_gui_lo_nhat_ky_theo_nhip_khong_cho_het_nghi() {
+        let (url, da) = gia::bat(vec![(200, "{}"); 10]);
+        let Ok(mc) = MayChu::moi(&url, "k").map(MayChu::khong_nghi) else {
+            return;
+        };
+        let mut g = GiuViec::bat_voi(Arc::new(mc), viec("5"), 3600.0, 0.05);
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(duong(&da).is_empty(), "không có dòng, chưa hết nghỉ: không gửi gì");
+        g.ghi("một\n");
+        std::thread::sleep(Duration::from_millis(600));
+        g.ghi("hai\n");
+        std::thread::sleep(Duration::from_millis(600));
+        g.dung();
+        let ds = da.lock().map(|x| x.clone()).unwrap_or_default();
+        assert_eq!(duong(&da), ["POST /api/v1/tho/viec/5/nhat-ky HTTP/1.1"; 2]);
+        assert!(ds.first().is_some_and(|x| x.1.contains(r#""dau": 1, "dong": ["một"]"#)), "{ds:?}");
+        assert!(ds.get(1).is_some_and(|x| x.1.contains(r#""dau": 2, "dong": ["hai"]"#)), "{ds:?}");
+    }
+
+    /// Không có nhật ký: gia hạn thường mỗi `nghi` giây (bản thật 60 giây, thuê 300 giây), kèm tiến độ mới nhất.
+    #[test]
+    fn luong_nen_gia_han_moi_nghi_giay() {
+        let (url, da) = gia::bat(vec![(200, "{}"); 30]);
+        let Ok(mc) = MayChu::moi(&url, "k").map(MayChu::khong_nghi) else {
+            return;
+        };
+        let mut g = GiuViec::bat_voi(Arc::new(mc), viec("6"), 0.3, 0.05);
+        g.bao(42.9, "Đang chạy");
+        std::thread::sleep(Duration::from_millis(1100));
+        g.dung();
+        let ds = da.lock().map(|x| x.clone()).unwrap_or_default();
+        assert!((2..=5).contains(&ds.len()), "{ds:?}");
+        assert!(ds.iter().all(|x| x.0 == "POST /api/v1/viec/6/gia-han HTTP/1.1"
+            && x.1 == r#"{"lan_nhan": 1, "giay_thue": 300, "tien_do": 42, "thong_bao": "Đang chạy"}"#));
+        assert_eq!(
+            (NGHI_GIA_HAN, NHIP_NHAT_KY, TRAN_LO_NHAT_KY, TRAN_KY_TU_DONG),
+            (60.0, 5.0, 500, 2000)
+        );
+    }
+
+    /// In nhanh hơn một lô: giữ TRAN_LO_NHAT_KY dòng cuối (đánh số liền), mỗi dòng ≤ TRAN_KY_TU_DONG ký tự.
+    #[test]
+    fn lo_nhat_ky_giu_dong_cuoi_cat_dong_dai() {
+        let (url, da) = gia::bat(vec![(200, "{}")]);
+        let Ok(mc) = MayChu::moi(&url, "k").map(MayChu::khong_nghi) else {
+            return;
+        };
+        let mut g = GiuViec::bat_voi(Arc::new(mc), viec("8"), 3600.0, 3600.0);
+        for i in 0..TRAN_LO_NHAT_KY + 7 {
+            g.ghi(&format!("{i}\r\n"));
+        }
+        g.ghi(&"ă".repeat(TRAN_KY_TU_DONG + 5));
+        assert!(g.gia_han_ngay().is_ok());
+        g.dung();
+        let ds = da.lock().map(|x| x.clone()).unwrap_or_default();
+        let than = ds.first().and_then(|x| json_doc(&x.1)).unwrap_or_default();
+        let dong = than.lay("dong").and_then(J::ds).unwrap_or_default();
+        assert_eq!(than.lay("dau"), Some(&J::Nguyen(9)));
+        assert_eq!(dong.len(), TRAN_LO_NHAT_KY);
+        assert_eq!(dong.first().map(J::str).as_deref(), Some("8"));
+        assert_eq!(dong.last().map(|d| d.str().chars().count()), Some(TRAN_KY_TU_DONG));
+    }
+
+    fn json_doc(s: &str) -> Option<J> {
+        cau_hinh::json::doc(s).ok()
     }
 
     #[test]

@@ -106,14 +106,21 @@ pub fn chinh(argv: &[String]) -> i32 {
             ));
         }
     };
+    // toi['thiet_bi']['id'], toi['nguoi']['id'], toi['thiet_bi']['ten'] của bản Python: thiếu là KeyError, máy thợ dừng — không chạy
+    // với chủ rỗng (việc thư mục bất kỳ so nguoi_tao_id / may_tho với chủ: rỗng == rỗng sẽ nhận nhầm)
     let tb = toi.lay("thiet_bi").cloned().unwrap_or_default();
-    let chu = (
-        tb.lay("id").cloned().unwrap_or_default(),
-        toi.lay("nguoi").and_then(|n| n.lay("id")).cloned().unwrap_or_default(),
-    );
+    let (Some(tb_id), Some(nguoi_id), Some(ten_tb)) = (
+        tb.lay("id").cloned(),
+        toi.lay("nguoi").and_then(|n| n.lay("id")).cloned(),
+        tb.lay("ten").cloned(),
+    ) else {
+        nhat_ky::loi("máy thợ dừng vì lỗi: KeyError (GET /api/v1/toi thiếu thiet_bi.id / thiet_bi.ten / nguoi.id)");
+        return 1;
+    };
+    let chu = (tb_id, nguoi_id);
     nhat_ky::info(&format!(
         "máy thợ \"{}\" nối {may_chu}, nhận việc: {}",
-        tb.lay("ten").map_or_else(|| "None".to_string(), J::str),
+        ten_tb.str(),
         loai.join(", ")
     ));
     let mt = MoiTruong {
