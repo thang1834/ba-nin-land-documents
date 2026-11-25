@@ -6,13 +6,13 @@
 // - `ve_vo` → xin trang của app làm việc trang này không làm được (đăng nhập lại, đăng xuất, cập nhật, đổi thư mục, đổi máy chủ):
 //   cửa sổ chuyển về trang của app (app 0.6.0 — một cửa sổ; 0.5.0: cửa sổ giao diện đóng, vỏ hiện lại); xong tự chuyển lại giao diện.
 // Mở giao diện bằng trình duyệt thường (không trong app) thì không có lệnh nào → `trongApp()` false, các khối này ẩn.
-// App 0.7.0 (16/11/2026, người dùng chọn "Chỉ mở bản web") là cửa sổ của BẢN WEB (/lam-viec/ — la-web.ts): cùng bốn lệnh, nhưng không
+// App 0.7.0 (16/11/2026, người dùng chọn "Chỉ mở bản web") là cửa sổ của BẢN WEB (/lam-viec/ — web.ts): cùng bốn lệnh, nhưng không
 // còn Thư mục Bá Nin / gói mã (`thu_muc`, `goi_ma` không có) và bản web lấy phiên của app thay nút Google (trung-tam.ts, AppShell).
 // Bản app sau 0.7.0 (18/11/2026) thêm `ten_may` (tên máy — nhắm máy thợ của quản trị viên) và `chon_thu_muc` (hộp chọn thư mục — Đổi tên
 // theo mã GCN trên thư mục bất kỳ của máy này); trang phải chạy được khi app chưa có hai lệnh đó (tenMay / chonThuMuc trả '').
 // Capability của cửa sổ giao diện: vo_app/src-tauri/capabilities/giao-dien.json.
 
-/** `thu_muc`: Thư mục Bá Nin — chỉ app 0.6.x (máy chủ giao diện trên máy); app 0.7.0 (bản web) không có. */
+/** `thu_muc`: Thư mục Bá Nin — chỉ app 0.6.x (đã thôi dùng: giao diện cục bộ 8501 gỡ 24/11/2026); app 0.7.0 (bản web) không có. */
 export interface ThongTinApp { ban: string; thu_muc?: string; may_chu: string }
 export type TrangThaiGoi = 'chua_chon' | 'ma_nguon' | 'chua_dang_nhap' | 'chua_phat_hanh' | 'moi_nhat' | 'co_ban_moi'
 export interface BanMoi {

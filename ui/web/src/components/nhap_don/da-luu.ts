@@ -1,21 +1,9 @@
-// Đơn đã lưu theo ngày của trang Nhập đơn (11/11/2026): kiểu dữ liệu GET /api/nhap-don/da-luu + nhãn một dòng. Tách khỏi DonDaLuu.vue
-// để test không cần Nuxt UI.
-
-/** Một đơn đã Lưu vào hồ sơ (máy chủ: nhap_don._dong_da_luu). to / thua: thửa đầu của đơn; ngay / nhan_ngay chỉ có ở kết quả tìm;
- * khop / khong_khop: số thửa có / không có trong danh sách phân loại Bước 1 (địa bàn chưa có Bước 1 → null). */
-export interface DongDaLuu {
-  id: string; ma: string; ho_ten: string; thon: string; mau: string; gio: string; so_thua: number; to: string; thua: string
-  khop: number | null; khong_khop: number | null
-  co_chu_ky: boolean; co_gt: boolean; da_sua: boolean; ngay: string; nhan_ngay: string
-}
-export interface TrangDaLuu {
-  hom_nay: string; ngay: string; nhan_ngay: string; cac_ngay: { ngay: string; nhan: string; so: number }[]; ds: DongDaLuu[]
-  tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number }
-}
+// Cột đơn đã lưu theo ngày của trang Nhập đơn (11/11/2026 — DonTrungTam.vue): mục menu chuột phải, tiêu đề khung xem PDF, độ rộng cột
+// (dùng chung với chung/CotTheoNgay.vue). Tách khỏi .vue để test không cần Nuxt UI.
 
 // ---- Menu chuột phải của từng đơn ở cột Theo ngày (18/11/2026 — người dùng: "chuột phải vào từng đơn để xuất file thủ công, bỏ nút
 // xuất file ở trên này đi"; "chuột phải vào đơn để preview đơn, không hiển thị ở đây"): xem / xuất đúng đơn đó, thay nút Xuất file trên
-// hàng nút và nút PDF cuối hàng đơn. Dùng chung DonDaLuu.vue (trên máy), DonTrungTam.vue (máy chủ trung tâm).
+// hàng nút và nút PDF cuối hàng đơn (DonTrungTam.vue).
 export const MUC_XEM_PDF = 'Xem PDF đơn'
 export const MUC_XEM_CCCD = 'Xem PDF CCCD'
 export const MUC_XUAT_WORD = 'Xuất Word (.docx)'
@@ -27,41 +15,6 @@ export interface XemPdf { tieu_de: string; lay: () => Promise<Blob> }
 /** Tiêu đề khung xem PDF: họ tên (không có thì mã) — loại giấy. */
 export function tieuDeXem(ho_ten: string, ma: string, loai: 'don' | 'cccd'): string {
   return `${ho_ten.trim() || ma} — ${{ don: 'PDF đơn', cccd: 'PDF CCCD' }[loai]}`
-}
-
-/** Đơn một thửa: "Tờ 23 · thửa 67"; đơn nhiều thửa: '' — không có dòng này (12/11/2026, người dùng: không ghi tờ / thửa đầu vì không
- * ghi đủ được, rồi "không cần hiển thị tổng số thửa" — số thửa đã có ở dòng khớp / không khớp); thiếu tờ / thửa (bản ghi cũ) → mã hồ sơ. */
-export function nhanThua(r: Pick<DongDaLuu, 'ma' | 'to' | 'thua' | 'so_thua'>): string {
-  if (r.so_thua > 1) return ''
-  if (!r.to || !r.thua) return r.ma
-  return `Tờ ${r.to} · thửa ${r.thua}`
-}
-
-/** Loại đơn của một hàng, viết tắt (12/11/2026, người dùng: "hiển thị loại đơn nữa, có thể viết tắt (Đất Ở, NN, NNNT)"); `day_du` là
- * tên tab mẫu đơn (rê chuột). Bản ghi không ghi mẫu / mẫu lạ → null (không hiện). */
-const LOAI_DON: Record<string, { ngan: string; day_du: string }> = {
-  dat_o: { ngan: 'Đất ở', day_du: 'Đất ở' },
-  nn1: { ngan: 'NN', day_du: 'Nông nghiệp 1 thửa' },
-  nnN: { ngan: 'NNNT', day_du: 'Nông nghiệp nhiều thửa' },
-}
-export function nhanLoaiDon(mau: string): { ngan: string; day_du: string } | null {
-  return LOAI_DON[mau] ?? null
-}
-
-/** Điều đơn còn thiếu: 'chưa ký' (đơn lưu chưa có chữ ký), 'thiếu CCCD' (hồ sơ chưa có ảnh thẻ) — có thì hàng đơn đổi màu họ tên. */
-export function conThieu(r: Pick<DongDaLuu, 'co_chu_ky' | 'co_gt'>): string[] {
-  return [r.co_chu_ky ? '' : 'chưa ký', r.co_gt ? '' : 'thiếu CCCD'].filter(Boolean)
-}
-
-/** Chữ hiện khi rê chuột vào hàng đơn (12/11/2026, người dùng: rê chuột không hiện câu "bấm để nạp vào form…"; đơn chưa ký, thiếu CCCD
- * đổi màu, "hover vào thì thấy là thiếu gì"; giờ lưu "không cần hiển thị trên ui"): giờ lưu + điều còn thiếu, ví dụ
- * "Lưu lúc 09:05 — chưa ký, thiếu CCCD". Không có giờ và không thiếu gì → '' (không có chữ rê chuột).
- * 12/11/2026: dòng đầu là họ tên đầy đủ (cột hẹp cắt họ tên dài bằng "…" — rê chuột để đọc đủ); đơn chưa có họ tên thì như trước. */
-export function cauReChuot(r: Pick<DongDaLuu, 'ho_ten' | 'gio' | 'co_chu_ky' | 'co_gt'>): string {
-  const thieu = conThieu(r).join(', ')
-  const luu = r.gio ? `Lưu lúc ${r.gio}` : ''
-  const sau = !thieu ? luu : luu ? `${luu} — ${thieu}` : thieu.charAt(0).toUpperCase() + thieu.slice(1)
-  return [r.ho_ten.trim(), sau].filter(Boolean).join('\n')
 }
 
 // ---- Độ rộng cột Theo ngày (12/11/2026): kéo khe ở mép phải cột để đổi, nhấp đúp về mặc định, nhớ theo trình duyệt — như cột của trang
@@ -91,15 +44,4 @@ export function ghiRongCot(px: number, kho: Pick<Storage, 'setItem'> | null = kh
   const v = kepRongCot(px, macDinh)
   try { kho?.setItem(khoa, String(v)) } catch { /* trình duyệt chặn lưu */ }
   return v
-}
-
-/** Dòng "khớp danh sách phân loại" của một đơn: nhiều thửa → { co: '12 khớp', khong: '3 không khớp' }; khớp hết thì khong = '' — không
- * ghi "0 không khớp" (12/11/2026, người dùng: "nếu khớp hết thì không cần hiển thị 0 Không khớp"); một thửa → một trong hai câu
- * "Khớp phân loại" / "Không khớp phân loại"; chưa có Bước 1 (null) hay đơn không có thửa → null (không hiện). */
-export function nhanKhop(r: Pick<DongDaLuu, 'so_thua' | 'khop' | 'khong_khop'>): { co: string; khong: string; cau: string } | null {
-  if (r.khop === null || r.khong_khop === null || !r.so_thua) return null
-  const cau = `So với danh sách phân loại (Bước 1): ${r.khop} thửa có trong danh sách, ${r.khong_khop} thửa không có`
-    + (r.khong_khop ? ' — còn phải xử lý' : '')
-  if (r.so_thua === 1) return { co: r.khop ? 'Khớp phân loại' : '', khong: r.khong_khop ? 'Không khớp phân loại' : '', cau }
-  return { co: `${r.khop} khớp`, khong: r.khong_khop ? `${r.khong_khop} không khớp` : '', cau }
 }

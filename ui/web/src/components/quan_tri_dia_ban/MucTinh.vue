@@ -12,7 +12,6 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { type NguCanh } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuTinh, chuXa } from '../chung/cap-don-vi'
@@ -20,7 +19,7 @@ import { nhomTinh, tenXa, type DiaBan, type Tinh, type TinhTq } from './quan-tri
 
 const CAP = ['Tỉnh', 'Thành phố']
 
-const props = defineProps<{ ds: DiaBan[]; dsTinh: TinhTq[]; dangChay: boolean }>()
+const props = defineProps<{ ds: DiaBan[]; dsTinh: TinhTq[] }>()
 const emit = defineEmits<{ doi: [] }>()
 
 const bang = computed(() => nhomTinh(props.ds, props.dsTinh))
@@ -74,8 +73,8 @@ const daDoi = computed(() => !!dangSua.value && (ten.value.trim() !== dangSua.va
 const luu = useHanhDong(async () => {
   const t = dangSua.value
   if (!t) return
-  const r = await qt.put<NguCanh & { doi_ten: string[]; doi_cap: string[] }>('/tinh', { tinh: t.ma, ten: ten.value, cap: cap.value })
-  await apNguCanh(r, false)
+  const r = await qt.put<{ doi_ten: string[]; doi_cap: string[] }>('/tinh', { tinh: t.ma, ten: ten.value, cap: cap.value })
+  await apNguCanh(false)
   dangSua.value = null
   const so = new Set([...r.doi_ten, ...r.doi_cap]).size
   thongBao(`Đã lưu ${chuTinh(cap.value).toLowerCase()} ${ten.value.trim()}${so ? ` (${so} xã / phường)` : ''}.`, 'success')
@@ -86,9 +85,9 @@ const luu = useHanhDong(async () => {
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex justify-end">
-      <UButton label="Thêm tỉnh / thành phố" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangChay" @click="moHopThem" />
+      <UButton label="Thêm tỉnh / thành phố" :icon="bieuTuong('add')" color="primary" size="sm" @click="moHopThem" />
     </div>
-    <BangDuLieu v-if="bang.length" :cot="COT" :dong="bang" khoa-dong="ma" :nhan-dong="t => t.ten" @bam="t => { if (!dangChay) sua(t) }">
+    <BangDuLieu v-if="bang.length" :cot="COT" :dong="bang" khoa-dong="ma" :nhan-dong="t => t.ten" @bam="t => { sua(t) }">
       <template #o-ten="{ dong }">
         <div class="flex items-baseline gap-1.5">
           <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ chuTinh(dong.cap) }}</span>
@@ -111,7 +110,7 @@ const luu = useHanhDong(async () => {
       <template #o-so_phien="{ dong }">{{ dong.so_phien || '' }}</template>
       <template #o-thao_tac="{ dong }">
         <div class="flex justify-end gap-1 whitespace-nowrap">
-          <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
+          <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs"
                    :aria-label="`Sửa ${dong.ten}`" @click="sua(dong)" />
         </div>
       </template>
@@ -133,7 +132,7 @@ const luu = useHanhDong(async () => {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Thêm tỉnh / thành phố" color="primary" class="flex-1 justify-center" :disabled="dangChay || !tenMoi.trim()"
+          <UButton label="Thêm tỉnh / thành phố" color="primary" class="flex-1 justify-center" :disabled="!tenMoi.trim()"
                    :loading="them.dang.value" @click="them.chay()" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moThem = false" />
         </div>
@@ -157,7 +156,7 @@ const luu = useHanhDong(async () => {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Lưu tỉnh / thành phố" color="primary" class="flex-1 justify-center" :disabled="dangChay || !daDoi || !ten.trim()"
+          <UButton label="Lưu tỉnh / thành phố" color="primary" class="flex-1 justify-center" :disabled="!daDoi || !ten.trim()"
                    :loading="luu.dang.value" @click="luu.chay()" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="dangSua = null" />
         </div>

@@ -5,7 +5,7 @@
 // Nhập đơn ở mục CCCD + ký.
 // Phần thuần để Vitest thử: nhận trang, đọc mã / mục trên địa chỉ, nhãn trạng thái từng ảnh, dòng tóm tắt hồ sơ, toạ độ ký khi khung
 // quay 90°, co giãn nét.
-import { GOC_WEB } from '../../api/la-web'
+import { GOC_WEB } from '../../api/web'
 import type { HoSoTt, TrangTt } from '../tiep_nhan/trung-tam'
 
 export type MucChup = 'ho_so' | 'don' | 'ky_bu' | 'tripod'

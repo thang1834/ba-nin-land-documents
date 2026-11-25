@@ -1,6 +1,6 @@
-// Khung Ký trên màn hình (KhungKy.vue, 16/11/2026 — bỏ máy chủ 8510: đơn mới ở Trên máy này không còn chữ ký từ điện thoại). Phần
+// Khung Ký trên màn hình (KhungKy.vue, 16/11/2026 — bỏ máy chủ 8510). Phần
 // thuần để Vitest thử không cần canvas: đổi toạ độ con trỏ về toạ độ khung vẽ, gom nét, kiểm có nét chưa. Ảnh ra là PNG nền trong suốt,
-// nét đen — máy chủ giao diện chuẩn hóa như chữ ký điện thoại gửi (may_chu/cccd.chuan_chu_ky: cắt sát nét).
+// nét đen — máy chủ trung tâm chuẩn hóa như chữ ký điện thoại gửi (may_chu/cccd.chuan_chu_ky: cắt sát nét).
 
 export type Diem = [number, number]
 export type Net = Diem[]

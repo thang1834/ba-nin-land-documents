@@ -17,7 +17,7 @@ addAPIProvider('', { resources: ['/api/he-thong/khong-co-bieu-tuong'] })
 // mục lạ về /quan_tri)
 // (chuyển kèm query rỗng: đích chuỗi thì vue-router giữ nguyên ?muc= cũ trên địa chỉ)
 const duongQuanTri = (muc: unknown) => ({ path: typeof muc === 'string' && muc ? `/quan_tri/${muc}` : '/quan_tri', query: {} })
-// Gốc của router = <base href> của trang: '/' ở máy chủ giao diện trên máy, '/lam-viec/' ở bản web của máy chủ trung tâm (api/web.ts)
+// Gốc của router = <base href> của trang: '/lam-viec/' ở máy chủ trung tâm (api/web.ts; '/' khi chạy npm run dev)
 const router = createRouter({ history: createWebHistory(new URL(document.baseURI).pathname), routes: [
   { path: '/bao_cao_ngay', redirect: { path: '/tien_do', query: { tab: 'bao_cao_ngay' } } },
   { path: '/quan_tri_dia_ban', redirect: den => duongQuanTri(den.query.muc) }, ...routes] })

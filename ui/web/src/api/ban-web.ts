@@ -8,7 +8,6 @@
 // lại, hoặc khi tab đang hiện mà người dùng đã RANH_MS không bấm / gõ / cuộn (không tải lại giữa lúc đang thao tác). Chỉ khi chưa tải
 // được mới báo (banWeb.bao → vỏ AppShell hiện thông báo nổi "Có bản mới" có nút Tải lại): trang còn việc dở, hoặc người dùng thao
 // tác liên tục quá CHO_BAO_MS (vẫn tự tải lại khi rảnh). Tab ẩn: không báo, hiện lại thì tải.
-// App trên máy (máy chủ giao diện 8501) không có thẻ meta → không theo dõi gì.
 // 20/11/2026 (người dùng gửi video: trang Rà soát OCR của nhân viên "cứ bị reset liên tục" — tải lại mỗi 2–5 giây): ảnh trang
 // (/api/v1/ra-soat-dong/…/anh, ảnh Tiếp nhận…) được trình duyệt giữ trong bộ đệm 1 ngày CÙNG header X-BaNin-Ban-Web lúc tải — sau một
 // lần đưa bản giao diện mới, ảnh lấy từ bộ đệm mang mã CŨ, trang tưởng có bản mới, tải lại, rồi lại gặp đúng ảnh đó → lặp mãi. Từ đó

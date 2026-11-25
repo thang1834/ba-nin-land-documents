@@ -117,19 +117,3 @@ def test_kho_tam_ghi_json_khong_de_lai_file_tam(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         kho_tam._ghi_json(f, {'moi': 2})
     assert f.read_text(encoding='utf-8') == '{"cu": 1}' and [p.name for p in tmp_path.iterdir()] == ['ho_so.json']
-
-
-def test_doc_kho_doi_ten_json_hong_bao_422_khong_tra_rong(tmp_path):
-    """Trang Đổi tên: bộ nhớ đọc mã hỏng (JSON cụt) → 422 nêu tên file; trước đó trả {} nên trang tưởng chưa đọc gì rồi đọc lại và ghi đè
-    mất mã đã sửa tay. Chưa có file → {} như cũ."""
-    from api.loi import LoiApi
-    from api.routers import doi_ten_gcn as R
-    f = tmp_path / '.doi_ten_nho.json'
-    dt = SimpleNamespace(tep_kho_nho=lambda p: f)
-    assert R.doc_kho(dt, tmp_path) == {}
-    f.write_text('{"a": 1', encoding='utf-8')
-    with pytest.raises(LoiApi) as e:
-        R.doc_kho(dt, tmp_path)
-    assert e.value.status == 422 and f.name in e.value.loi and 'hỏng' in e.value.loi
-    f.write_text('{"a": 1}', encoding='utf-8')
-    assert R.doc_kho(dt, tmp_path) == {'a': 1}

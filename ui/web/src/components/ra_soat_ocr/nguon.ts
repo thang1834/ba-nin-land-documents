@@ -1,14 +1,12 @@
-// Nguồn dữ liệu của trang Rà soát OCR (15/11/2026): cùng một trang, bảng nằm ở MÁY NÀY (máy chủ giao diện trên máy —
-// ui/api/routers/ra_soat_ocr.py) hoặc ở MÁY CHỦ TRUNG TÂM (trung_tam/routers/ra_soat.py + ra_soat_anh.py,
-// docs/may-chu-trung-tam.md mục 5d). Hai nguồn trả cùng một dạng cho trang; khác nhau ở chỗ:
-// - máy chủ trung tâm khóa THEO DÒNG (mỗi dòng mang `id` + `phien_ban`): hai người cùng sửa một dòng thì người sau nhận 409
+// Nguồn dữ liệu của trang Rà soát OCR (15/11/2026): MÁY CHỦ TRUNG TÂM (trung_tam/routers/ra_soat.py + ra_soat_anh.py,
+// docs/may-chu-trung-tam.md mục 5d):
+// - khóa THEO DÒNG (mỗi dòng mang `id` + `phien_ban`): hai người cùng sửa một dòng thì người sau nhận 409
 //   `du_lieu_doi`, trang đọc lại bảng và giữ các ô người đó đã gõ; hai người sửa hai dòng khác nhau không vướng nhau;
-// - ảnh trang của máy chủ trung tâm cần header Authorization nên tải bằng fetch rồi dựng URL blob (`taiAnh`), không gắn thẳng vào thẻ ảnh;
-// - mở thư mục hồ sơ chỉ có ở máy này; chia / gộp bảng có ở cả hai nơi, đi qua nguồn riêng (chia-gop-nguon.ts);
-// - ghi sổ theo dõi nền (16/11/2026): máy chủ trung tâm hẹn một việc sau mỗi lần lưu Đã kiểm / Loại bỏ, câu trạng thái về cùng bảng và
+// - ảnh trang cần header Authorization nên tải bằng fetch rồi dựng URL blob (`taiAnh`), không gắn thẳng vào thẻ ảnh;
+// - chia / gộp bảng đi qua nguồn riêng (chia-gop-nguon.ts);
+// - ghi sổ theo dõi nền (16/11/2026): máy chủ hẹn một việc sau mỗi lần lưu Đã kiểm / Loại bỏ, câu trạng thái về cùng bảng và
 //   lần lưu; việc đó đổi trạng thái (chờ → đang ghi → xong) thì `nghe` báo để trang hỏi lại câu (`soNen`);
-// - máy chủ trung tâm báo ngay khi có người lưu / thêm / xóa dòng (`nghe` — luồng sự kiện): trang tự cập nhật, không phải bấm ↻.
-import { api } from '../../api/client'
+// - máy chủ báo ngay khi có người lưu / thêm / xóa dòng (`nghe` — luồng sự kiện): trang tự cập nhật, không phải bấm ↻.
 import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import type { TrangAnh, ViTriO } from '../chung/ImageViewer.vue'
 import type { DongRs, NhapForm } from './ra-soat'
@@ -96,19 +94,6 @@ export interface NguonRaSoat {
   soNen?(b: Bang): Promise<string | null>
   /** Rời trang / đổi nguồn: trả bộ nhớ đang giữ (URL blob của ảnh). */
   dong(): void
-}
-
-// ------------------------------------------------------------------------------------------------ máy này
-export const nguonMay: NguonRaSoat = {
-  dsPhien: () => api.get<DsPhien>('/api/ra-soat/phien'),
-  bang: (phien, bang) => api.get<Bang>('/api/ra-soat/bang', { phien, bang: bang || undefined }),
-  trangAnh: (b, d) => api.get<AnhDong>('/api/ra-soat/trang-anh', { phien: b.phien, bang: b.bang, id: d._id }),
-  luu: (kieu, b, d, f) => api.post<KetQuaLuu>(kieu === 'them' ? '/api/ra-soat/them-dong-chep' : '/api/ra-soat/luu', {
-    phien: b.phien, bang: b.bang, phien_ban: b.phien_ban, id: d._id, form: f.o, trang_thai: f.tt, ghi_chu: f.gc,
-  }),
-  xoa: (b, d) => api.post<KetQuaXoa>('/api/ra-soat/xoa-dong', { phien: b.phien, bang: b.bang, id: d._id }),
-  docLai: async (phien, bang) => { await api.post('/api/ra-soat/doc-lai', { phien, bang }) },
-  dong() { /* không giữ gì */ },
 }
 
 // ------------------------------------------------------------------------------------------------ máy chủ trung tâm
