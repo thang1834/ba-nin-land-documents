@@ -103,9 +103,7 @@ def noi_dau_mut(doan, dung_sai_noi=DUNG_SAI_NOI, dung_sai=DUNG_SAI):
             x0, x1 = sorted((a[0], b[0]))
             y0, y1 = sorted((a[1], b[1]))
             chen = []
-            gan = [p for gx in range(math.floor((x0 - dung_sai_noi) / O_LUOI), math.floor((x1 + dung_sai_noi) / O_LUOI) + 1)
-                   for gy in range(math.floor((y0 - dung_sai_noi) / O_LUOI), math.floor((y1 + dung_sai_noi) / O_LUOI) + 1)
-                   for p in o_dau.get((gx, gy), ())]
+            gan = [p for k in cac_o(a, b, O_LUOI, dung_sai_noi) for p in o_dau.get(k, ())]
             for p in gan:
                 if p[0] < x0 - dung_sai_noi or p[0] > x1 + dung_sai_noi or p[1] < y0 - dung_sai_noi or p[1] > y1 + dung_sai_noi:
                     continue
@@ -125,6 +123,29 @@ def noi_dau_mut(doan, dung_sai_noi=DUNG_SAI_NOI, dung_sai=DUNG_SAI):
 
 
 O_LUOI = 25.0          # m: cạnh ô lưới khi tìm cặp đoạn cắt nhau (chỉ so đoạn chung ô)
+O_TOI_DA = 10_000      # ô: khung bao của cạnh phủ quá số ô này thì chỉ lấy các ô dọc theo cạnh (cạnh thường phủ ≤ 40 ô)
+
+
+def cac_o(a, b, o=O_LUOI, le=0.0):
+    """Các ô lưới cạnh o mà cạnh ab (nới thêm le mét) có thể chạm: mọi ô trong khung bao — trừ khi khung bao phủ quá O_TOI_DA ô
+    (25/11/2026, Minh Đức tờ 28 / 38 / 53 / 73 / 75: một nét lạc nối về gốc tọa độ (0, 0) phủ 1,5 tỷ ô, mỗi tiến trình dựng thửa ăn
+    8–28 GB và treo cả máy): khi đó lấy ô của các điểm cách nhau o/2 dọc cạnh cùng 8 ô quanh mỗi điểm — mọi điểm của cạnh (và mọi điểm
+    cách cạnh ≤ o/4) đều nằm trong số ô đó."""
+    x0, x1 = sorted((a[0], b[0]))
+    y0, y1 = sorted((a[1], b[1]))
+    gx0, gx1 = math.floor((x0 - le) / o), math.floor((x1 + le) / o)
+    gy0, gy1 = math.floor((y0 - le) / o), math.floor((y1 + le) / o)
+    if (gx1 - gx0 + 1) * (gy1 - gy0 + 1) <= O_TOI_DA:
+        return [(gx, gy) for gx in range(gx0, gx1 + 1) for gy in range(gy0, gy1 + 1)]
+    n = math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / (o / 2))
+    ra = {}
+    for i in range(n + 1):
+        gx = math.floor((a[0] + (b[0] - a[0]) * i / n) / o)
+        gy = math.floor((a[1] + (b[1] - a[1]) * i / n) / o)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                ra[(gx + dx, gy + dy)] = None
+    return list(ra)
 
 
 def tach_giao_cat(doan, dung_sai=DUNG_SAI, o=O_LUOI):
@@ -139,10 +160,8 @@ def tach_giao_cat(doan, dung_sai=DUNG_SAI, o=O_LUOI):
     canh = [(i, j) for i, duong in enumerate(ds) for j in range(len(duong) - 1) if duong[j] != duong[j + 1]]
     o_cua = defaultdict(list)
     for c, (i, j) in enumerate(canh):
-        (ax, ay), (bx, by) = ds[i][j], ds[i][j + 1]
-        for gx in range(int(math.floor(min(ax, bx) / o)), int(math.floor(max(ax, bx) / o)) + 1):
-            for gy in range(int(math.floor(min(ay, by) / o)), int(math.floor(max(ay, by) / o)) + 1):
-                o_cua[(gx, gy)].append(c)
+        for k in cac_o(ds[i][j], ds[i][j + 1], o):
+            o_cua[k].append(c)
     chen = defaultdict(list)          # (đường, đoạn) → [(t, điểm)]
     da_xet = set()
     for cac in o_cua.values():
