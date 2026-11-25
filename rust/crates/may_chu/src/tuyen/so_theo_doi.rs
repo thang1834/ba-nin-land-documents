@@ -19,7 +19,7 @@ use crate::bang_py::{SO_AN_SAN, SO_CHUA_GAN, SO_COT, SO_COT_KIEM_TRA, SO_COT_MO,
 use crate::csdl::json;
 use crate::json_py::{J, chu_so};
 use crate::loi_api::{Kq, Loi, api, khong_co};
-use crate::xac_thuc::{dia_ban_duoc_xem, kiem_quyen};
+use crate::xac_thuc::{Ai, dia_ban_duoc_xem, kiem_quyen};
 
 const STT: &str = "STT";
 /// 2_gcn_tracker.CHECK_COLUMN
@@ -699,22 +699,8 @@ pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
 }
 
 // ------------------------------------------------------------------------------------------------------------ hồ sơ của một dòng
-pub async fn ho_so(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
-    #[derive(Serialize)]
-    struct Tep {
-        id: i64,
-        ten: String,
-        so_trang: i32,
-        co: i64,
-    }
-    #[derive(Serialize)]
-    struct RaHoSo {
-        ma: String,
-        phien: String,
-        tep: Vec<Tep>,
-    }
-    let id = yc.id()?;
-    let (mut kn, ai) = yc.vao().await?;
+/// routers/so_theo_doi._ho_so_cua_dong: dòng `id` (quyền xem địa bàn của dòng) → (mã hồ sơ, mã phiên, id hồ sơ); không có thì 404.
+pub(crate) async fn ho_so_cua_dong(kn: &mut PgConnection, ai: &Ai, id: i64) -> Kq<(String, String, i64)> {
     let Some(r) = sqlx::query("SELECT dia_ban_id, gia_tri FROM theo_doi_thua WHERE id = $1")
         .bind(id)
         .fetch_optional(&mut *kn)
@@ -723,34 +709,66 @@ pub async fn ho_so(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         return Err(khong_co("Không có dòng này trong sổ theo dõi."));
     };
     let db = r.try_get("dia_ban_id")?;
-    kiem_quyen(&mut kn, &ai, db, false).await?;
+    kiem_quyen(&mut *kn, ai, db, false).await?;
     let cac = [ma_mo(&J::cot(json(&r, "gia_tri")?)?)?];
     let [Some((ma, phien))] = &cac else {
         return Err(khong_co("Dòng này chưa ghi mã hồ sơ ở cột Hồ sơ GCN/GT hay Đơn ĐKĐĐ."));
     };
-    let theo_ma = ho_so_dia_ban(&mut kn, db).await?;
-    let theo_c = ho_so_theo_c(&mut kn, db, &theo_ma, &cac).await?;
+    let theo_ma = ho_so_dia_ban(&mut *kn, db).await?;
+    let theo_c = ho_so_theo_c(&mut *kn, db, &theo_ma, &cac).await?;
     let (ma, phien, ho_so_id) = tim_ho_so(&theo_ma, &theo_c, ma, phien);
     let Some(ho_so_id) = ho_so_id else {
         let cau = format!("Chưa có hồ sơ {ma} trên máy chủ (chưa OCR, hoặc mã trong sổ sai) — kiểm lại mã ở cột Hồ sơ GCN/GT / Đơn ĐKĐĐ.");
         return Err(api(hyper::StatusCode::NOT_FOUND, "chua_co_ho_so", &cau, None));
     };
-    let mut tep = sqlx::query("SELECT t.id, t.ten, t.so_trang, k.co FROM ho_so_tep t JOIN tep k ON k.id = t.tep_id WHERE t.ho_so_id = $1")
-        .bind(ho_so_id)
-        .fetch_all(&mut *kn)
-        .await?
-        .iter()
-        .map(|r| {
-            Ok(Tep {
-                id: r.try_get("id")?,
-                ten: r.try_get("ten")?,
-                so_trang: r.try_get("so_trang")?,
-                co: r.try_get("co")?,
+    Ok((ma, phien, ho_so_id))
+}
+
+/// Một file PDF của hồ sơ (theo_doi.tep_ho_so).
+#[derive(Serialize)]
+pub(crate) struct TepHoSo {
+    pub id: i64,
+    pub ten: String,
+    pub so_trang: i32,
+    pub co: i64,
+    #[serde(skip)]
+    pub sha256: String,
+}
+
+/// theo_doi.tep_ho_so: file PDF của hồ sơ, theo tên ("<Mã> - GCN.pdf" trước "<Mã> - GT.pdf").
+pub(crate) async fn tep_ho_so(kn: &mut PgConnection, ho_so_id: i64) -> Kq<Vec<TepHoSo>> {
+    let mut tep =
+        sqlx::query("SELECT t.id, t.ten, t.so_trang, k.co, k.sha256 FROM ho_so_tep t JOIN tep k ON k.id = t.tep_id WHERE t.ho_so_id = $1")
+            .bind(ho_so_id)
+            .fetch_all(kn)
+            .await?
+            .iter()
+            .map(|r| {
+                Ok(TepHoSo {
+                    id: r.try_get("id")?,
+                    ten: r.try_get("ten")?,
+                    so_trang: r.try_get("so_trang")?,
+                    co: r.try_get("co")?,
+                    sha256: r.try_get("sha256")?,
+                })
             })
-        })
-        .collect::<Kq<Vec<_>>>()?;
+            .collect::<Kq<Vec<_>>>()?;
     tep.retain(|t| t.ten.to_lowercase().ends_with(".pdf"));
     tep.sort_by_cached_key(|t| (casefold(&t.ten), t.id));
+    Ok(tep)
+}
+
+pub async fn ho_so(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
+    #[derive(Serialize)]
+    struct RaHoSo {
+        ma: String,
+        phien: String,
+        tep: Vec<TepHoSo>,
+    }
+    let id = yc.id()?;
+    let (mut kn, ai) = yc.vao().await?;
+    let (ma, phien, ho_so_id) = ho_so_cua_dong(&mut kn, &ai, id).await?;
+    let tep = tep_ho_so(&mut kn, ho_so_id).await?;
     kn.tra(&RaHoSo { ma, phien, tep }).await
 }
 
