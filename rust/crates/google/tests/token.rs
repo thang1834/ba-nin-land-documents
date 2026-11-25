@@ -130,7 +130,7 @@ async fn khong_co_expiry_hay_token_thi_lam_moi() {
     ] {
         let may = may_google(tra_token, |_, _| TraLoi::moi(200, "")).await;
         let (t, _) = token_tep(&may, &v);
-        assert_eq!(t.token(false).await.unwrap(), "at-0");
+        assert_eq!(t.token(None).await.unwrap(), "at-0");
         assert_eq!(may.so_lan("/token"), 1);
     }
 }
@@ -139,7 +139,7 @@ async fn khong_co_expiry_hay_token_thi_lam_moi() {
 async fn pham_vi_rong_thi_lay_scopes_cua_file() {
     let may = may_google(tra_token, |_, _| TraLoi::moi(200, "")).await;
     let t = TokenTep::tu_json(&info(None, None), &[], may.https()).unwrap();
-    t.token(false).await.unwrap();
+    t.token(None).await.unwrap();
     let form = may.da_nhan()[0].form();
     assert!(form.contains(&("scope".to_string(), "khac".to_string())), "{form:?}");
 }
@@ -188,7 +188,7 @@ async fn lam_moi_5xx_thu_lai_3_lan() {
     )
     .await;
     let (t, ghi) = token_tep(&may, &info(None, None));
-    assert_eq!(t.token(false).await.unwrap(), "at-2");
+    assert_eq!(t.token(None).await.unwrap(), "at-2");
     let cho: Vec<f64> = ghi.lock().unwrap().iter().map(Duration::as_secs_f64).collect();
     assert_eq!(cho.len(), 2);
     assert!((0.9..=1.1).contains(&cho[0]), "{cho:?}");
@@ -203,7 +203,7 @@ async fn lam_moi_het_3_lan_thi_bao_thu_lai_duoc() {
     )
     .await;
     let (t, ghi) = token_tep(&may, &info(None, None));
-    match t.token(false).await {
+    match t.token(None).await {
         Err(Loi::Token(LoiToken {
             thong_bao,
             thu_lai_duoc: true,
@@ -227,7 +227,7 @@ async fn lam_moi_invalid_grant_khong_thu_lai() {
     )
     .await;
     let (t, _) = token_tep(&may, &info(None, None));
-    match t.token(false).await {
+    match t.token(None).await {
         Err(Loi::Token(LoiToken {
             thong_bao,
             thu_lai_duoc: false,
@@ -243,7 +243,7 @@ async fn lam_moi_invalid_grant_khong_thu_lai() {
 async fn lam_moi_thieu_access_token() {
     let may = may_google(|_| TraLoi::json(200, json!({"expires_in": 10})), |_, _| TraLoi::moi(200, "")).await;
     let (t, _) = token_tep(&may, &info(None, None));
-    match t.token(false).await {
+    match t.token(None).await {
         Err(Loi::Token(LoiToken { thong_bao, .. })) => assert_eq!(thong_bao, "No access token in response."),
         khac => panic!("{khac:?}"),
     }
@@ -262,8 +262,8 @@ async fn refresh_token_moi_thay_cai_cu() {
     )
     .await;
     let (t, _) = token_tep(&may, &info(None, None));
-    t.token(false).await.unwrap();
-    assert_eq!(t.token(true).await.unwrap(), "at-1");
+    t.token(None).await.unwrap();
+    assert_eq!(t.token(Some("at-0")).await.unwrap(), "at-1");
     let rt: Vec<String> = may
         .da_nhan()
         .iter()
@@ -282,7 +282,7 @@ async fn mat_mang_luc_lam_moi_la_loi_mang_de_thu_lai_ca_luot() {
     .unwrap();
     let t = TokenTep::tu_json(&info(None, None), PHAM_VI, h.clone()).unwrap();
     assert!(matches!(
-        t.token(false).await,
+        t.token(None).await,
         Err(Loi::Mang {
             kieu: KieuMang::ConnectionError,
             ..
@@ -345,9 +345,96 @@ async fn file_token_thieu_truong_hay_sai_dang() {
     let tep = thu_muc.join("token.json");
     std::fs::write(&tep, info(Some("cu"), Some(han(3600))).to_string()).unwrap();
     let t = TokenTep::doc(&tep, PHAM_VI, h.clone()).unwrap();
-    assert_eq!(t.token(false).await.unwrap(), "cu");
+    assert_eq!(t.token(None).await.unwrap(), "cu");
     std::fs::write(&tep, "{hỏng").unwrap();
     assert!(matches!(TokenTep::doc(&tep, PHAM_VI, h.clone()), Err(Loi::Json(_))));
     assert!(matches!(TokenTep::doc(&thu_muc.join("khong-co.json"), PHAM_VI, h), Err(Loi::Io(_))));
     std::fs::remove_dir_all(&thu_muc).unwrap();
+}
+
+// ---- Kiểm chéo PR #737 ----
+
+#[tokio::test]
+async fn nhieu_luot_401_cung_luc_chi_lam_moi_mot_lan() {
+    // token "cu" bị thu hồi phía Google: 6 lượt Drive cùng nhận 401 thì chỉ một lượt làm mới, các lượt kia dùng token vừa có
+    let may = may_google(tra_token, |auth, _| {
+        if auth == "Bearer at-0" {
+            TraLoi::moi(200, "ok").cho(Duration::from_millis(20))
+        } else {
+            TraLoi::moi(401, "").cho(Duration::from_millis(50))
+        }
+    })
+    .await;
+    let (t, _) = token_tep(&may, &info(Some("cu"), Some(han(3600))));
+    let t = std::sync::Arc::new(t);
+    let h = may.https();
+    let url = format!("{}/drive/v3/about", may.goc);
+    let mut viec = Vec::new();
+    for _ in 0..6 {
+        let (t, h, url) = (t.clone(), h.clone(), url.clone());
+        viec.push(tokio::spawn(async move { h.gui_token(&*t, YeuCau::get(url)).await.unwrap().ma }));
+    }
+    for v in viec {
+        assert_eq!(v.await.unwrap(), 200);
+    }
+    assert_eq!(may.so_lan("/token"), 1);
+}
+
+#[tokio::test]
+async fn nhieu_luot_token_het_han_cung_luc_chi_lam_moi_mot_lan() {
+    let may = may_google(|i| tra_token(i).cho(Duration::from_millis(50)), |_, _| TraLoi::moi(200, "")).await;
+    let (t, _) = token_tep(&may, &info(None, None));
+    let t = std::sync::Arc::new(t);
+    let mut viec = Vec::new();
+    for _ in 0..6 {
+        let t = t.clone();
+        viec.push(tokio::spawn(async move { t.token(None).await.unwrap() }));
+    }
+    for v in viec {
+        assert_eq!(v.await.unwrap(), "at-0");
+    }
+    assert_eq!(may.so_lan("/token"), 1);
+}
+
+#[tokio::test]
+async fn expires_in_khong_lo_khong_hoang() {
+    // expires_in là dữ liệu từ mạng: số quá lớn không được làm tràn DateTime / TimeDelta (panic)
+    for gia_tri in [json!(1e300), json!("9223372036854775807"), json!(-1e300), json!(i64::MAX)] {
+        let g = gia_tri.clone();
+        let may = may_google(
+            move |_| TraLoi::json(200, json!({"access_token": "at", "expires_in": g.clone()})),
+            |_, _| TraLoi::moi(200, ""),
+        )
+        .await;
+        let (t, _) = token_tep(&may, &info(None, None));
+        assert!(matches!(t.token(None).await, Err(Loi::Json(_))), "{gia_tri}");
+    }
+}
+
+#[tokio::test]
+async fn loi_lam_moi_khong_lo_bi_mat() {
+    let may = may_google(
+        |_| TraLoi::json(400, json!({"error": "invalid_grant", "error_description": "Bad Request"})),
+        |_, _| TraLoi::moi(200, ""),
+    )
+    .await;
+    let (t, _) = token_tep(&may, &info(Some("at-bi-mat"), None));
+    let e = t.token(None).await.unwrap_err();
+    for chu in [format!("{e}"), format!("{e:?}")] {
+        for bi_mat in ["bi-mat", "rt-1", "at-bi-mat"] {
+            assert!(!chu.contains(bi_mat), "{chu}");
+        }
+    }
+    // mất mạng lúc làm mới: câu lỗi có URL nhưng không có thân form
+    let goc = chung::cong_dong().await;
+    let h = google::Https::moi(google::CauHinh {
+        goc: google::Goc::mot_cho(&goc),
+        ..Default::default()
+    })
+    .unwrap();
+    let t = TokenTep::tu_json(&info(None, None), PHAM_VI, h).unwrap();
+    let e = t.token(None).await.unwrap_err();
+    for chu in [format!("{e}"), format!("{e:?}")] {
+        assert!(!chu.contains("bi-mat") && !chu.contains("rt-1"), "{chu}");
+    }
 }

@@ -116,9 +116,9 @@ pub enum Loi {
 pub struct TokenNguoiDung { pub client_id: String, pub client_secret: String, pub refresh_token: String,
                             pub token: Option<String>, pub expiry: Option<String> }   // = file authorized_user của google-auth
 pub trait NguonToken: Send + Sync {
-    /// token còn hạn thì dùng, không thì làm mới (POST oauth2/token); `buoc_lam_moi` sau 401 (gửi lại tối đa 2 lần).
+    /// token còn hạn thì dùng, không thì làm mới (POST oauth2/token); `bi_tu_choi` = token vừa bị 401 (làm mới nếu vẫn là nó).
     /// Làm mới lỗi thử lại được (500/503/504/408/429, internal_failure…) thì thử 3 lần — như google-auth.
-    fn token(&self, buoc_lam_moi: bool) -> impl Future<Output = Result<String, Loi>> + Send;
+    fn token(&self, bi_tu_choi: Option<&str>) -> impl Future<Output = Result<String, Loi>> + Send;
 }
 pub struct TokenTep { /* đọc file mỗi lần dựng phiên (như kho_drive.tao_drive), giữ bản làm mới trong bộ nhớ */ }
 // TaiKhoanDichVu: không làm (dự án không dùng). Cần thì ký JWT RS256 bằng graviola.
