@@ -13,7 +13,9 @@
 // máy) và bảng "Hồ sơ của bảng" — từng hồ sơ đang ở tình trạng nào, bàn giao trong báo cáo nào.
 // 16/11/2026: phiên đơn ĐKĐĐ (ddk_<thôn>) → ô Kèm Thông báo kết quả đăng ký đất đai (+ số bắt đầu, ngày) như Bước 5 trên máy; báo cáo
 // có thông báo thì thêm nút tải file Word đó.
-import { computed, ref, watch } from 'vue'
+// 24/11/2026: máy chủ chép mỗi báo cáo vừa xuất (kèm Thông báo, gói hồ sơ) lên Drive, thư mục "Bàn giao tự động — <xã>" — hàng báo
+// cáo có nút Drive mở thư mục của báo cáo; còn đang chép thì nhãn "Đang lên Drive n/N", hộp hỏi lại mỗi 15 giây.
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -23,10 +25,10 @@ import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
-import { banGiaoPhien, baoCaoGom, boDanhDau, CAU_KHONG_CO_GOI, cauConChuaKiem, cauDongHoSo, cauGoiThieu, cauSuaSauBanGiao, cauUocKem, cauViec, choViec,
-  coHien, dangMo, danhDau, dsBaoCao, gioMay, HELP_XUAT_HO_SO, MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, phienGom, soBanGiao, taiThongBao, taiVe,
-  thonChuaXong, thonConChuaKiem, thonXong, tongCuaBang, tongGom, uocKem, veTaiHoSo, viecDangMo, xuat, xuatGom, type BanGiaoPhien, type BaoCaoGom,
-  type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
+import { banGiaoDrive, banGiaoPhien, baoCaoGom, boDanhDau, CAU_KHONG_CO_GOI, cauConChuaKiem, cauDongHoSo, cauDriveCho, cauGoiThieu, cauSuaSauBanGiao,
+  cauUocKem, cauViec, choViec, coHien, dangMo, danhDau, dsBaoCao, gioMay, HELP_XUAT_HO_SO, MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, NHIP_DRIVE_MS,
+  phienGom, soBanGiao, taiThongBao, taiVe, thonChuaXong, thonConChuaKiem, thonXong, tongCuaBang, tongGom, uocKem, veTaiHoSo, viecDangMo, xuat, xuatGom,
+  type BanGiaoDrive, type BanGiaoPhien, type BaoCaoGom, type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
 import { cauDangTai, moLienKetTai } from './chia-gop-nguon'
 
 const props = defineProps<{ diaBanId: number; phienId: number; phien: string; bang: string; chuaKiem: number }>()
@@ -69,8 +71,23 @@ const loiViec = ref('')
 
 // mỗi lần mở hộp / đổi phiên là một "lượt": phản hồi và việc đang theo dõi của lượt trước không ghi vào lượt sau
 let luot = 0
+// bàn giao tự động lên Drive: còn báo cáo đang chép thì hỏi lại theo nhịp, chỉ khi hộp đang mở
+const drive = ref<BanGiaoDrive | null>(null)
+const driveCua = (b: BaoCaoTt) => (drive.value?.bat ? drive.value.bao_cao[String(b.id)] : undefined)
+let henDrive: ReturnType<typeof setTimeout> | undefined
+async function napDrive() {
+  const l = luot
+  const d = await banGiaoDrive(props.diaBanId).catch(() => null)
+  if (l === luot) drive.value = d
+}
+watch(drive, d => {
+  clearTimeout(henDrive)
+  if (d?.bat && Object.values(d.bao_cao).some(x => x.trang_thai === 'cho')) henDrive = setTimeout(() => { if (mo.value) void napDrive() }, NHIP_DRIVE_MS)
+})
+onBeforeUnmount(() => clearTimeout(henDrive))
 async function nap() {
   const l = luot
+  void napDrive()
   dangTai.value = true
   try {
     if (caXa.value) {
@@ -328,6 +345,8 @@ const ghiHop = useHanhDong(async () => {
             <UBadge v-if="dong.dat_kiem_cong_thuc === false" label="chưa đạt kiểm công thức" color="warning" variant="subtle" size="sm" class="ml-1.5" />
             <UBadge v-if="dong.ho_so_kem && cauGoiThieu(dong.ho_so_kem)" :label="`gói hồ sơ: ${cauGoiThieu(dong.ho_so_kem)}`" color="warning" variant="subtle"
                     size="sm" class="ml-1.5" />
+            <UBadge v-if="driveCua(dong)?.so_thieu" :label="`Drive: thiếu ${driveCua(dong)!.so_thieu} tệp`" color="warning" variant="subtle" size="sm"
+                    class="ml-1.5" />
           </template>
           <template #o-ban_giao="{ dong }">
             <span v-if="dong.ban_giao" class="text-[var(--ui-success)]">
@@ -344,6 +363,11 @@ const ghiHop = useHanhDong(async () => {
                        :aria-label="`Tải gói hồ sơ GCN/GT của ${dong.ten}`" @click="taiHoSo.chay(dong)" />
               <UButton v-if="dong.thong_bao" label="Thông báo" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs"
                        :loading="dangTaiVe === `${dong.id}tb`" :aria-label="`Tải Thông báo kết quả của ${dong.ten}`" @click="tai.chay(dong, true)" />
+              <UButton v-if="driveCua(dong)?.trang_thai === 'xong' && driveCua(dong)!.url" label="Drive" :icon="bieuTuong('open_in_new')" color="neutral"
+                       variant="outline" size="xs" :to="driveCua(dong)!.url!" target="_blank" :aria-label="`Mở thư mục bàn giao của ${dong.ten} trên Drive`" />
+              <UTooltip v-else-if="driveCua(dong)" :text="driveCua(dong)!.loi" :disabled="!driveCua(dong)!.loi">
+                <UBadge :label="cauDriveCho(driveCua(dong)!)" color="neutral" variant="subtle" size="sm" class="self-center" />
+              </UTooltip>
               <UButton v-if="!dong.ban_giao" label="Đánh dấu đã bàn giao" :icon="bieuTuong('check_circle')" color="neutral" variant="outline" size="xs"
                        :disabled="!dong.so_ho_so" :aria-label="`Đánh dấu đã bàn giao ${dong.ten}`" @click="moDanhDau(dong)" />
               <template v-else>
