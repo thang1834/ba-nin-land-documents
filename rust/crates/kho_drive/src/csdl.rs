@@ -17,7 +17,17 @@ fn tuy_chon(db_url: &str) -> Result<PgConnectOptions, String> {
 
 pub async fn ket_noi(db_url: &str) -> Result<PgConnection, String> {
     let o = tuy_chon(db_url)?;
-    PgConnection::connect_with(&o).await.map_err(|_| "không kết nối được CSDL".into())
+    let mut kn = PgConnection::connect_with(&o)
+        .await
+        .map_err(|_| "không kết nối được CSDL".to_string())?;
+    // sqlx ép phiên về UTC; psycopg của bản Python giữ múi giờ của máy chủ CSDL (str(datetime) trong dấu Sheet) — như cửa máy chủ:
+    // BANIN_CUA_MUI_GIO, không thì log_timezone (initdb đặt cùng giá trị với TimeZone).
+    sqlx::query("SELECT set_config('TimeZone', coalesce($1, current_setting('log_timezone')), false)")
+        .bind(std::env::var("BANIN_CUA_MUI_GIO").ok().filter(|v| !v.trim().is_empty()))
+        .execute(&mut kn)
+        .await
+        .map_err(|_| "không đặt được múi giờ phiên CSDL".to_string())?;
+    Ok(kn)
 }
 
 /// `kho_drive._SQL_GIU` (cùng câu SQL).

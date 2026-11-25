@@ -110,13 +110,11 @@ fn doc_thon_cu(s: &str) -> Result<Vec<(String, J)>, LoiSheet> {
 
 async fn doc_thon(kn: &mut PgConnection, db: i64) -> Result<Vec<DongThon>, LoiSheet> {
     let mut out = Vec::new();
-    for r in sqlx::query(
-        "SELECT ten, thu_tu::bigint, to_ban_do::text, thon_cu::text FROM thon WHERE dia_ban_id = $1 ORDER BY thu_tu, id",
-    )
-    .bind(db)
-    .fetch_all(&mut *kn)
-    .await
-    .map_err(loi_csdl)?
+    for r in sqlx::query("SELECT ten, thu_tu::bigint, to_ban_do::text, thon_cu::text FROM thon WHERE dia_ban_id = $1 ORDER BY thu_tu, id")
+        .bind(db)
+        .fetch_all(&mut *kn)
+        .await
+        .map_err(loi_csdl)?
     {
         out.push(DongThon {
             ten: r.try_get(0).map_err(loi_csdl)?,
@@ -132,11 +130,7 @@ async fn doc_thon(kn: &mut PgConnection, db: i64) -> Result<Vec<DongThon>, LoiSh
 fn cac_to(v: &J) -> Result<Vec<String>, LoiSheet> {
     match v {
         J::Rong => Ok(Vec::new()),
-        J::Ds(ds) => Ok(ds
-            .iter()
-            .map(|x| chuan_to(&x.str()))
-            .filter(|x| !x.is_empty())
-            .collect()),
+        J::Ds(ds) => Ok(ds.iter().map(|x| chuan_to(&x.str())).filter(|x| !x.is_empty()).collect()),
         _ if !v.co() => Ok(Vec::new()),
         _ => Err(nhuong("danh sách tờ dạng lạ")),
     }
@@ -259,18 +253,20 @@ impl PhanThon {
 }
 
 fn chua_gan(theo_cu: bool) -> &'static str {
-    if theo_cu { buoc_1::tach::CHUA_GAN_THON_CU } else { buoc_1::tach::CHUA_GAN_THON }
+    if theo_cu {
+        buoc_1::tach::CHUA_GAN_THON_CU
+    } else {
+        buoc_1::tach::CHUA_GAN_THON
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------ dấu
-/// `str(datetime)` của psycopg (giờ theo múi phiên): bỏ phần giây lẻ khi bằng 0.
-const SQL_STR_GIO: &str = "to_char(max(sua_luc), 'YYYY-MM-DD HH24:MI:SS.USTZH:TZM')";
-
+/// `str(datetime)` của psycopg (giờ theo múi phiên — csdl::ket_noi đặt): to_char rồi bỏ phần giây lẻ khi bằng 0.
 async fn dau(kn: &mut PgConnection, db: i64, ten_xa: &str) -> Result<String, LoiSheet> {
-    let r = sqlx::query(&format!(
-        "SELECT count(*)::bigint, max(id)::bigint, {SQL_STR_GIO}, coalesce(sum(phien_ban), 0)::bigint FROM theo_doi_thua
-          WHERE dia_ban_id = $1 AND tab = $2"
-    ))
+    let r = sqlx::query(
+        "SELECT count(*)::bigint, max(id)::bigint, to_char(max(sua_luc), 'YYYY-MM-DD HH24:MI:SS.USTZH:TZM'),
+                coalesce(sum(phien_ban), 0)::bigint FROM theo_doi_thua WHERE dia_ban_id = $1 AND tab = $2",
+    )
     .bind(db)
     .bind(TAB)
     .fetch_one(&mut *kn)
@@ -288,14 +284,7 @@ async fn dau(kn: &mut PgConnection, db: i64, ten_xa: &str) -> Result<String, Loi
     let thon = doc_thon(kn, db).await?;
     let thon_j: Vec<J> = thon
         .into_iter()
-        .map(|t| {
-            J::Ds(vec![
-                J::Chu(t.ten),
-                J::Nguyen(t.thu_tu),
-                t.to_ban_do,
-                J::Tu(Tu(t.thon_cu)),
-            ])
-        })
+        .map(|t| J::Ds(vec![J::Chu(t.ten), J::Nguyen(t.thu_tu), t.to_ban_do, J::Tu(Tu(t.thon_cu))]))
         .collect();
     let goc = J::Ds(vec![
         J::Nguyen(PHIEN_BAN),
@@ -362,10 +351,7 @@ fn khoa_so(v: Option<&str>) -> Result<KhoaSo, LoiSheet> {
 
 /// `_ten_tab`
 fn ten_tab(t: &str, da_dung: &mut Vec<String>) -> String {
-    let thay: String = t
-        .chars()
-        .map(|c| if "[]:*?/\\".contains(c) { '_' } else { c })
-        .collect();
+    let thay: String = t.chars().map(|c| if "[]:*?/\\".contains(c) { '_' } else { c }).collect();
     let mut goc: String = loi::py::cat(&thay).chars().take(31).collect();
     if goc.is_empty() {
         goc = "Thôn".into();
@@ -411,16 +397,15 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, bay_gio: &str) 
     let thon = doc_thon(kn, db).await?;
     let mut pt = PhanThon::moi(&thon)?;
     let mut hang: Vec<(String, String, bool, bool)> = Vec::new();
-    for r in sqlx::query(
-        "SELECT gia_tri ->> $3, gia_tri ->> $4, da_nop_gcn, da_nop_don FROM theo_doi_thua WHERE dia_ban_id = $1 AND tab = $2",
-    )
-    .bind(db)
-    .bind(TAB)
-    .bind(COT_TO)
-    .bind(COT_TO3)
-    .fetch_all(&mut *kn)
-    .await
-    .map_err(loi_csdl)?
+    for r in
+        sqlx::query("SELECT gia_tri ->> $3, gia_tri ->> $4, da_nop_gcn, da_nop_don FROM theo_doi_thua WHERE dia_ban_id = $1 AND tab = $2")
+            .bind(db)
+            .bind(TAB)
+            .bind(COT_TO)
+            .bind(COT_TO3)
+            .fetch_all(&mut *kn)
+            .await
+            .map_err(loi_csdl)?
     {
         hang.push((
             r.try_get::<Option<String>, _>(0).map_err(loi_csdl)?.unwrap_or_default(),
@@ -435,7 +420,8 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, bay_gio: &str) 
           ORDER BY thu_tu, id",
         chon.join(", ")
     );
-    let mut q = sqlx::query(&sql).bind(db).bind(TAB);
+    // câu ghép từ hằng (chỉ số tham số), giá trị đi qua bind
+    let mut q = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(db).bind(TAB);
     for c in COT_THUA {
         q = q.bind(c);
     }
@@ -453,7 +439,12 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, bay_gio: &str) 
         so: xl(So::moi(TAB_TONG))?,
     };
     let mut h: u32 = 1;
-    g.dat(0, 1, 1, Some(xl(GiaTri::tu_chu(&format!("SỔ THEO DÕI THEO THÔN — {}", ten_xa.to_uppercase())))?))?;
+    g.dat(
+        0,
+        1,
+        1,
+        Some(xl(GiaTri::tu_chu(&format!("SỔ THEO DÕI THEO THÔN — {}", ten_xa.to_uppercase())))?),
+    )?;
     g.kieu(
         0,
         1,
@@ -474,33 +465,34 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, bay_gio: &str) 
              mọi thôn có tờ đó."
         )))?),
     )?;
-    let mut bang = |g: &mut Ghi, h: &mut u32, tieu_de: &str, nhom: &[(String, [i64; 4])], ca_xa: Option<(String, [i64; 4])>| -> Result<(), LoiSheet> {
-        *h += 2; // dòng trống, rồi dòng tiêu đề
-        g.dat(0, *h, 1, Some(xl(GiaTri::tu_chu(tieu_de))?))?;
-        for (i, c) in COT_TONG.iter().enumerate() {
-            g.dat(0, *h, i as u32 + 2, Some(xl(GiaTri::tu_chu(c))?))?;
-        }
-        for c in 1..=6 {
-            g.kieu(0, *h, c, &Doi::default().phong(dam()).nen("EEEEEE"))?;
-        }
-        let co_ca_xa = ca_xa.is_some();
-        for (t, x) in nhom.iter().cloned().chain(ca_xa) {
-            *h += 1;
-            g.dat(0, *h, 1, Some(xl(GiaTri::tu_chu(&t))?))?;
-            for (i, v) in [x[0], x[1], x[2], x[3]].into_iter().enumerate() {
-                g.dat(0, *h, i as u32 + 2, Some(GiaTri::Nguyen(i128::from(v))))?;
+    let bang =
+        |g: &mut Ghi, h: &mut u32, tieu_de: &str, nhom: &[(String, [i64; 4])], ca_xa: Option<(String, [i64; 4])>| -> Result<(), LoiSheet> {
+            *h += 2; // dòng trống, rồi dòng tiêu đề
+            g.dat(0, *h, 1, Some(xl(GiaTri::tu_chu(tieu_de))?))?;
+            for (i, c) in COT_TONG.iter().enumerate() {
+                g.dat(0, *h, i as u32 + 2, Some(xl(GiaTri::tu_chu(c))?))?;
             }
-            let ty_le = (x[0] != 0).then(|| (x[0] - x[3]) as f64 / x[0] as f64);
-            g.dat(0, *h, 6, ty_le.map(GiaTri::Thuc))?;
-            g.kieu(0, *h, 6, &Doi::default().dang_so("0.0%"))?;
-        }
-        if co_ca_xa {
             for c in 1..=6 {
-                g.kieu(0, *h, c, &Doi::default().phong(dam()))?;
+                g.kieu(0, *h, c, &Doi::default().phong(dam()).nen("EEEEEE"))?;
             }
-        }
-        Ok(())
-    };
+            let co_ca_xa = ca_xa.is_some();
+            for (t, x) in nhom.iter().cloned().chain(ca_xa) {
+                *h += 1;
+                g.dat(0, *h, 1, Some(xl(GiaTri::tu_chu(&t))?))?;
+                for (i, v) in [x[0], x[1], x[2], x[3]].into_iter().enumerate() {
+                    g.dat(0, *h, i as u32 + 2, Some(GiaTri::Nguyen(i128::from(v))))?;
+                }
+                let ty_le = (x[0] != 0).then(|| (x[0] - x[3]) as f64 / x[0] as f64);
+                g.dat(0, *h, 6, ty_le.map(GiaTri::Thuc))?;
+                g.kieu(0, *h, 6, &Doi::default().dang_so("0.0%"))?;
+            }
+            if co_ca_xa {
+                for c in 1..=6 {
+                    g.kieu(0, *h, c, &Doi::default().phong(dam()))?;
+                }
+            }
+            Ok(())
+        };
     let tong = hang.len() as i64;
     let gcn = hang.iter().filter(|x| x.2).count() as i64;
     let don = hang.iter().filter(|x| x.3).count() as i64;
@@ -526,7 +518,11 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, bay_gio: &str) 
     let i_to3 = 3;
     for d in &ds {
         let nhom = if pt.co(false) {
-            pt.nhom(d[i_to].as_deref().unwrap_or_default(), d[i_to3].as_deref().unwrap_or_default(), false)?
+            pt.nhom(
+                d[i_to].as_deref().unwrap_or_default(),
+                d[i_to3].as_deref().unwrap_or_default(),
+                false,
+            )?
         } else {
             vec![(chua_gan(false).to_string(), Vec::new())]
         };
@@ -558,7 +554,12 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, bay_gio: &str) 
             g.dat(tab, 1, i as u32 + 2, Some(xl(GiaTri::tu_chu(c))?))?;
         }
         for c in 1..=(1 + COT_THUA.len() as u32) {
-            g.kieu(tab, 1, c, &Doi::default().phong(dam()).nen("EEEEEE").canh(None, Some("center"), true))?;
+            g.kieu(
+                tab,
+                1,
+                c,
+                &Doi::default().phong(dam()).nen("EEEEEE").canh(None, Some("center"), true),
+            )?;
         }
         let mut xep: Vec<(KhoaSo, KhoaSo, String, Vec<Option<String>>)> = Vec::new();
         for d in dong {
@@ -575,7 +576,11 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, bay_gio: &str) 
             h += 1;
             g.dat(tab, h, 1, Some(GiaTri::Nguyen(i as i128 + 1)))?;
             for (j, c) in COT_THUA.iter().enumerate() {
-                let v = if COT_SO.contains(c) { o_so(d[j].as_deref())? } else { o_chu(d[j].as_deref())? };
+                let v = if COT_SO.contains(c) {
+                    o_so(d[j].as_deref())?
+                } else {
+                    o_chu(d[j].as_deref())?
+                };
                 g.dat(tab, h, j as u32 + 2, v)?;
             }
         }
