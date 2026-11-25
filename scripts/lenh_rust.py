@@ -46,6 +46,9 @@ LENH['phat_hanh_goi.py'] = 'phat-hanh-goi'
 NHUONG.add('phat-hanh-goi')
 # kho-drive (trung_tam/kho_drive.py dong-bo / muc-luc, timer của máy chủ) không nằm trong LENH: không phải lệnh `banin` — kho_drive.chay_rust()
 # hỏi nhi_phan('kho-drive') rồi chạy banin-may-chu cạnh nhị phân đó (`banin-may-chu kho-drive …`), mã 75 → bản Python
+# Bước 4: bản Rust làm --chi-tao-ra-soat, mọi chế độ OCR / phân tích lại / tọa độ nhường mã 75 (rust/crates/banin/src/buoc_4.rs)
+LENH['4_ocr_processor.py'] = 'buoc-4'
+NHUONG.add('buoc-4')
 MA_NHUONG = 75                          # rust/crates/banin/src/nhuong.rs
 
 
