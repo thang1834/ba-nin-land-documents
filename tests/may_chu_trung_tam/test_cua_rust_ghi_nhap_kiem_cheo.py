@@ -95,8 +95,11 @@ def _anh_jsonb(m):
             ('ho_so', 'id, ket_qua::text'), ('tien_do_moc', 'id, du_lieu::text'), ('nhat_ky', 'id, sau::text, truoc IS NULL'))}
 
 
-def _chay(m, kh, buoc):
+def _chay(m, kh, buoc, sau_gieo=None):
     c = _gieo_nhap(m)
+    if sau_gieo:
+        with m.engine.begin() as kn:
+            kn.execute(text(sau_gieo), {'db': c['db0']})
     ra = []
     for b in buoc:
         dau = {**c['h'][b['ai']], **b['kw'].get('headers', {})}
@@ -124,6 +127,27 @@ def test_dau_vao_la_nhu_python(may_nhap):  # noqa: F811
     assert j['moc_khoa_lap'].json() == {'them': 1, 'giu': 0}
     assert j['td_trung_khac'].json() == {'them': 1, 'thay': 1, 'giu': 0}
     assert j['tep_lai_sai'].status_code == 422
+
+
+# bộ chính đặt trên bản web (sua_web_luc): lượt đẩy đổi bộ chính khác thì giữ bản máy chủ, báo 'chinh' (ban_do.ap_bo)
+BUOC_CHINH = [
+    B('bo_chinh_web', 'admin', 'PUT', DB + '/ban-do/bo', json={'chinh': 'nam', 'bo': [
+        {'ma': 'nam', 'ten': 'Nam', 'mau': '#e53935', 'to': ['5']}, {'ma': 'web_sua', 'ten': 'Web Sửa', 'mau': '#222'},
+        {'ma': 'web_them', 'ten': 'Web Thêm', 'mau': '#444'}]}),
+    B('bo_chinh_web_ghi_de', 'admin', 'PUT', DB + '/ban-do/bo', json={'chinh': 'nam', 'ghi_de': True, 'bo': [
+        {'ma': 'nam', 'ten': 'Nam', 'mau': '#e53935', 'to': ['5']}, {'ma': 'web_sua', 'ten': 'Web Sửa', 'mau': '#222'}]}),
+]
+
+
+def test_bo_chinh_dat_tren_web_nhu_python(may_nhap):  # noqa: F811
+    dat = "UPDATE bo_ban_do SET chinh = (ma = 'web_sua') WHERE dia_ban_id = :db AND bo_luc IS NULL"
+    ra_py, anh_py, kho_py, j_py = _chay(may_nhap, may_nhap.py, BUOC_CHINH, dat)
+    ra_rs, anh_rs, kho_rs, j_rs = _chay(may_nhap, may_nhap.rs, BUOC_CHINH, dat)
+    for b, a, r in zip(BUOC_CHINH, ra_py, ra_rs):
+        assert not _so_tra_loi(a, r, ()) and a.text == r.text, (b['ten'], a.text, r.text)
+        assert r.headers.get('x-banin-cua') == 'rust', b['ten']
+    assert not (kq := _so_anh(anh_py, anh_rs)), '\n'.join(kq[:30])
+    assert {'ma': 'web_sua', 'ten': 'Web Sửa', 'ly_do': 'chinh'} in ra_rs[0].json()['giu_may_chu']
 
 
 def _gui_do(cong, duong, dau, phan, tong):
