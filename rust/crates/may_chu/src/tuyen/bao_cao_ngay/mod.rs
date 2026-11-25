@@ -220,7 +220,10 @@ pub async fn trang_thai(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             ("chu_thon", V::Chu(chu_thon.into())),
             ("duoc_sua", V::Dung(duoc_sua)),
             // _co_drive: token Drive VÀ kho tệp (kho tệp chưa đặt thì bản Python không có bản Google Sheet)
-            ("google_sheet", V::Dung(yc.app.cau_hinh.co_drive && yc.app.cau_hinh.kho_tep.is_some())),
+            (
+                "google_sheet",
+                V::Dung(yc.app.cau_hinh.co_drive && yc.app.cau_hinh.kho_tep.is_some()),
+            ),
         ]))
     })
 }
