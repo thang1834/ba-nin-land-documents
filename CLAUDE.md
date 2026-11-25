@@ -16,7 +16,7 @@ Bỏ nút, phím tắt hay tham số thì xóa luôn chỗ nhắc đến nó tro
 - Chạy `python -X utf8 -m pytest tests/ -q` sau khi sửa; thêm/sửa test đi kèm thay đổi (máy chủ trung tâm: test API ở `tests/may_chu_trung_tam/test_<trang>.py`).
 - Sửa `ui/web/`: `cd ui/web && npm ci && npm run check` (dựng + `vue-tsc` + Vitest).
 - Nhánh, commit, PR, gộp: theo `.claude/rules/GIT_WORKFLOW_RULES.md` (nhánh `claude/<mo-ta>` từ `origin/main`, commit tiếng Việt `<Khu vực>: …`, gộp bằng merge commit).
-- Mỗi PR được CI kiểm lại (`.github/workflows/kiem.yml`, máy chạy riêng: `npm run check` + cả bộ pytest — `docs/bao-tri.md` mục 3b); CI không chặn gộp, xem dấu ✓ / ✗ ở PR trước khi gộp.
+- CI (`.github/workflows/kiem.yml`: `npm run check` + cả bộ pytest; `rust.yml`: fmt / clippy / test / dựng — máy chạy riêng, `docs/bao-tri.md` mục 3b) từ 25/11/2026 **chạy theo đợt** (người dùng chốt, tạm thời tới khi hạn mức GitHub Actions sang kỳ mới thì trả lại như cũ): không tự chạy mỗi PR, chạy tay một lượt trên `main` sau mỗi đợt gộp và trước khi đưa lên máy chủ (`gh workflow run kiem.yml --ref main`, `gh workflow run rust.yml --ref main`); trước khi gộp vẫn chạy các test liên quan trên máy.
 - Thêm / nâng thư viện Python: sửa `requirements.txt` (sàn) và `constraints.txt` (bản ghim) cùng lần.
 - Sau khi sửa code chạy `graphify update .` (xem CLAUDE.md thư mục cha).
 
