@@ -1095,6 +1095,28 @@ pub async fn dong_bo_muc_luc<T: NguonToken>(dr: &Drive<T>, kho: &Kho, du_lieu: &
     Ok(ket_qua(dem))
 }
 
+/// Dùng ở `sheet` (`thu_muc_bang`).
+pub(crate) fn khuc_cua_pub(f: &Value, goc: Option<&str>) -> String {
+    khuc_cua(f, goc)
+}
+
+pub(crate) fn meta_thu_muc_pub(ten_tm: &str, cha: &str, them: &[(String, String)]) -> Value {
+    meta_thu_muc(ten_tm, cha, them)
+}
+
+/// `_tim_goc`: thư mục gốc nhận ra bằng thuộc tính.
+pub(crate) async fn tim_goc<T: NguonToken>(dr: &Drive<T>) -> Result<Option<Value>, google::LoiDrive> {
+    Ok(dr
+        .files_list(
+            &format!("mimeType = '{MIME_THU_MUC}' and trashed = false and properties has {{ key='{THUOC_TINH}' and value='goc' }}"),
+            "id,name",
+            Some("createdTime"),
+        )
+        .await?
+        .into_iter()
+        .next())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
