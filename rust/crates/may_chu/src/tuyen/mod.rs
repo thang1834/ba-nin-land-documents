@@ -10,6 +10,7 @@ pub(crate) mod don;
 mod hoi_dap;
 mod lich_su;
 mod nguoi;
+mod nhap;
 mod nhat_ky;
 mod quan_tri;
 mod quan_tri_thon;
@@ -132,6 +133,8 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/quan-tri-dia-ban/thon-moi-xa", quan_tri_thon::thon_moi_xa),
     tuyen!("/api/v1/dia-ban/{id}/cau-hinh-app", cau_hinh_app::cau_hinh_app),
     tuyen!("/api/v1/su-kien", crate::su_kien::khong_dung),
+    tuyen!("/api/v1/nhap/dia-ban", nhap::khai_bao),
+    tuyen!("/api/v1/nhap/dia-ban/{id}/ban-do/quy-chu-sua", nhap::quy_chu_sua),
 ];
 
 /// Cache-Control của trả lời mang dữ liệu cá nhân (KHONG_LUU của routers/doi_chieu_chu.py, nhap_don.py).
