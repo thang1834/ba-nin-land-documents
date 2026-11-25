@@ -17,6 +17,7 @@ mod kho;
 mod khoi_phuc;
 mod nguoi;
 mod nhap;
+mod nhap_da_lam;
 mod nhap_tep;
 mod nhieu_phan;
 mod quan_tri_ban_do;
@@ -218,6 +219,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-do/to", nhap::ban_do_to, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ho-so-quet", nhap::ho_so_quet, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/tep", nhap::tep_dia_ban, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/da-lam", nhap_da_lam::da_lam, than TRAN_DAY_LEN),
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
