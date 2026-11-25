@@ -16,6 +16,8 @@ mod don_mo;
 mod kho;
 mod khoi_phuc;
 mod nguoi;
+mod nhap;
+mod nhap_tep;
 mod nhieu_phan;
 mod quan_tri_ban_do;
 pub(crate) mod quan_tri_dia_ban;
@@ -53,6 +55,8 @@ pub use than::Than;
 const TRAN_THAN: usize = 1024 * 1024;
 /// Thân tuyến nhận ảnh: ảnh tối đa 25 MB (don_mo.ANH_TOI_DA) cộng phần khung multipart.
 const TRAN_ANH: usize = don_mo::ANH_TOI_DA + 1024 * 1024;
+/// Thân JSON lớn của tuyến máy quản trị đẩy lên (lô hồ sơ, tờ bản đồ, cây tệp): lớn hơn thì Python (trần 300 MB của nó).
+const TRAN_DAY_LEN: usize = 64 * 1024 * 1024;
 /// dong_bo.KHOA_SU_KIEN
 const KHOA_SU_KIEN: i64 = 731_420_001;
 const HEADER_KHOA_LAP: &str = "idempotency-key";
@@ -64,7 +68,8 @@ pub type KetQua<'a> = Pin<Box<dyn Future<Output = Kq<TraLoi>> + Send + 'a>>;
 
 pub struct TuyenGhi {
     pub phuong_thuc: Method,
-    /// Mẫu đường dẫn: `{id}` khớp số nguyên không âm; `{ma}` (chỉ ở cuối) khớp phần còn lại gồm a-z 0-9 _ / (mã địa bàn) — dạng khác → Python.
+    /// Mẫu đường dẫn: `{id}` khớp số nguyên không âm; `{ma}` (chỉ ở cuối) khớp phần còn lại gồm a-z 0-9 _ / (mã địa bàn); `{ten}` khớp một
+    /// đoạn gồm A-Z a-z 0-9 _ . - (không phải "." / "..") — dạng khác → Python. `{ma}` / `{ten}` có trong mẫu thì `Ghi::ma` là phần đó.
     pub duong: &'static str,
     /// Tên trong file công tắc.
     pub ten: &'static str,
@@ -89,6 +94,10 @@ macro_rules! tuyen_ghi {
     // tuyến trong TUYEN_CUA_THO của bản Python: thiết bị máy thợ gọi được
     ($pt:ident, $duong:literal, $lam:path, $than:literal, tho) => {
         tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, true)
+    };
+    // thân JSON, trần riêng
+    ($pt:ident, $duong:literal, $lam:path, than $tran:expr) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, false)
     };
     // tuyến nhận tệp (multipart): thân không phải JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, form $tran:expr) => {
@@ -198,6 +207,17 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/nhat-ky", tho::nhat_ky, true, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
     tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
+    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap.rs, nhap_tep.rs); các tuyến khác của routers/nhap.py ở lại Python
+    tuyen_ghi!(POST, "/api/v1/nhap/tep/thieu", nhap::tep_thieu),
+    tuyen_ghi!(PUT, "/api/v1/nhap/tep/{ma}", nhap_tep::khong_dung, false),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/phien-ocr/{ten}", nhap::phien_ocr),
+    tuyen_ghi!(PUT, "/api/v1/nhap/phien-ocr/{id}/ho-so", nhap::ho_so, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/tien-do-moc", nhap::tien_do_moc, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-do/bo", nhap::ban_do_bo, than TRAN_DAY_LEN),
+    tuyen_ghi!(POST, "/api/v1/nhap/dia-ban/{id}/ban-do/to-khac", nhap::to_khac, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-do/to", nhap::ban_do_to, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ho-so-quet", nhap::ho_so_quet, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/tep", nhap::tep_dia_ban, than TRAN_DAY_LEN),
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
@@ -215,6 +235,7 @@ pub fn tim<'d>(pt: &Method, duong: &'d str) -> Option<(usize, Vec<i64>, Option<&
 
 fn khop<'d>(mau: &str, duong: &'d str) -> Option<(Vec<i64>, Option<&'d str>)> {
     let mut so = Vec::new();
+    let mut ten = None;
     let mut vi_tri = 0; // đầu đoạn đang xét trong `duong`
     for m in mau.split('/') {
         let con = duong.get(vi_tri..)?;
@@ -225,12 +246,20 @@ fn khop<'d>(mau: &str, duong: &'d str) -> Option<(Vec<i64>, Option<&'d str>)> {
         let doan = con.split('/').next()?;
         match m {
             "{id}" => so.push(so_thuan(doan)?),
+            "{ten}" => ten = Some(ten_thuan(doan)?),
             _ if m == doan => {}
             _ => return None,
         }
         vi_tri += doan.len() + 1;
     }
-    (vi_tri == duong.len() + 1).then_some((so, None))
+    (vi_tri == duong.len() + 1).then_some((so, ten))
+}
+
+/// Đoạn `{ten}`: chỉ chữ cái / chữ số ASCII, `_`, `.`, `-` (không có `%` — đường dẫn chưa giải mã giống hệt bản FastAPI đọc), không phải
+/// "." / "..".
+fn ten_thuan(s: &str) -> Option<&str> {
+    let hop = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-');
+    (!s.is_empty() && s != "." && s != ".." && s.bytes().all(hop)).then_some(s)
 }
 
 /// Như tuyen::so_thuan: số viết bằng chữ số thường, vừa bigint; dạng khác pydantic tự hiểu, để Python đọc.
@@ -248,6 +277,9 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     let ma = ma.map(str::to_string);
     if app.cong_tac.che_do(tuyen::BANG.len() + i) != crate::cong_tac::CheDo::Rust {
         return chuyen_tiep::chuyen(&app, yeu_cau).await;
+    }
+    if BANG.get(i).is_some_and(|t| t.ten == nhap_tep::TEN) {
+        return nhap_tep::xu_ly(&app, yeu_cau, ma.as_deref().unwrap_or_default()).await; // thân dạng luồng, không gom
     }
     let (dau, than) = yeu_cau.into_parts();
     // không có Authorization thì trần của bản Python là 1 MB (bao_mat.TRAN_KHONG_DANG_NHAP): lớn hơn thì chuyển để Python trả 413
@@ -796,6 +828,10 @@ mod test {
             Some(("PUT /api/v1/quan-tri/nguoi-dung/{id}/quyen/{ma}", vec![3], Some("bac_ninh/cam_ly")))
         );
         assert_eq!(tim(Method::POST, "/api/v1/dia-ban"), Some(("POST /api/v1/dia-ban", vec![], None)));
+        assert_eq!(
+            tim(Method::PUT, "/api/v1/nhap/dia-ban/4/phien-ocr/Phien_2026-11.24"),
+            Some(("PUT /api/v1/nhap/dia-ban/{id}/phien-ocr/{ten}", vec![4], Some("Phien_2026-11.24")))
+        );
         for (pt, d) in [
             (Method::GET, "/api/v1/thon/12"),
             (Method::PUT, "/api/v1/thon/12"),
@@ -809,6 +845,10 @@ mod test {
             (Method::PUT, "/api/v1/quan-tri/nguoi-dung/3/quyen/Bac/x"),
             (Method::DELETE, "/api/v1/quan-tri/nguoi-dung/x/quyen/a/b"),
             (Method::POST, "/api/v1/toi"),
+            (Method::PUT, "/api/v1/nhap/dia-ban/1/phien-ocr/.."),
+            (Method::PUT, "/api/v1/nhap/dia-ban/1/phien-ocr/a%20b"),
+            (Method::PUT, "/api/v1/nhap/dia-ban/1/phien-ocr/a/b"),
+            (Method::PUT, "/api/v1/nhap/dia-ban/1/phien-ocr/"),
         ] {
             assert_eq!(tim(pt.clone(), d), None, "{pt} {d}");
         }
