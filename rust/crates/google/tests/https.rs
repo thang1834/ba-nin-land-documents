@@ -278,3 +278,123 @@ async fn mat_mang_roi_co_lai() {
         .unwrap();
     assert_eq!(p.chu(), "ok");
 }
+
+// ---- Kiểm chéo PR #737: kiểm chứng thư thật sự bật ----
+
+/// TLV DER.
+fn der(tag: u8, noi_dung: &[u8]) -> Vec<u8> {
+    let mut ra = vec![tag];
+    let n = noi_dung.len();
+    if n < 0x80 {
+        ra.push(n as u8);
+    } else if n < 0x100 {
+        ra.extend([0x81, n as u8]);
+    } else {
+        ra.extend([0x82, (n >> 8) as u8, n as u8]);
+    }
+    ra.extend_from_slice(noi_dung);
+    ra
+}
+
+/// Chứng thư X.509 v3 tự ký (ECDSA P-256, SAN IP 127.0.0.1) → (chứng thư DER, khóa PKCS#8 DER).
+fn chung_thu_tu_ky() -> (Vec<u8>, Vec<u8>) {
+    use graviola::hashing::Sha256;
+    use graviola::signing::ecdsa::{P256, SigningKey};
+    let khoa = SigningKey::<P256>::generate().unwrap();
+    let mut buf = [0u8; 256];
+    let spki = khoa.to_spki_der(&mut buf).unwrap().to_vec();
+    let ecdsa_sha256 = der(0x30, &der(0x06, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]));
+    let ten = der(
+        0x30,
+        &der(0x31, &der(0x30, &[der(0x06, &[0x55, 0x04, 0x03]), der(0x0c, b"thu")].concat())),
+    );
+    let han = der(0x30, &[der(0x17, b"250101000000Z"), der(0x17, b"491231235959Z")].concat());
+    let san = der(
+        0x30,
+        &[der(0x06, &[0x55, 0x1d, 0x11]), der(0x04, &der(0x30, &der(0x87, &[127, 0, 0, 1])))].concat(),
+    );
+    let tbs = der(
+        0x30,
+        &[
+            der(0xa0, &der(0x02, &[2])),
+            der(0x02, &[1]),
+            ecdsa_sha256.clone(),
+            ten.clone(),
+            han,
+            ten,
+            spki,
+            der(0xa3, &der(0x30, &san)),
+        ]
+        .concat(),
+    );
+    let mut sb = [0u8; 128];
+    let chu_ky = khoa.sign_asn1::<Sha256>(&[&tbs], &mut sb).unwrap().to_vec();
+    let mut bit = vec![0u8];
+    bit.extend_from_slice(&chu_ky);
+    let cert = der(0x30, &[tbs, ecdsa_sha256, der(0x03, &bit)].concat());
+    let mut kb = [0u8; 256];
+    (cert, khoa.to_pkcs8_der(&mut kb).unwrap().to_vec())
+}
+
+/// Máy chủ HTTPS thử trên 127.0.0.1 dùng chứng thư tự ký; trả 200 "ok".
+async fn may_tls(cert: Vec<u8>, khoa: Vec<u8>) -> std::net::SocketAddr {
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut cfg = rustls::ServerConfig::builder_with_provider(Arc::new(rustls_graviola::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(cert)],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(khoa)),
+        )
+        .unwrap();
+    cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
+    let nhan = tokio_rustls::TlsAcceptor::from(Arc::new(cfg));
+    let nghe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dc = nghe.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((s, _)) = nghe.accept().await {
+            let nhan = nhan.clone();
+            tokio::spawn(async move {
+                let Ok(mut s) = nhan.accept(s).await else { return };
+                let mut buf = [0u8; 4096];
+                let _ = s.read(&mut buf).await;
+                let _ = s
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                    .await;
+                let _ = s.shutdown().await;
+            });
+        }
+    });
+    dc
+}
+
+#[tokio::test]
+async fn chung_thu_khong_thuoc_goc_mozilla_bi_tu_choi() {
+    let (cert, khoa) = chung_thu_tu_ky();
+    let dc = may_tls(cert.clone(), khoa).await;
+
+    // đối chứng: máy khách tin chính chứng thư này thì bắt tay được và nhận 200 — chứng thư thử hợp lệ
+    let mut goc = rustls::RootCertStore::empty();
+    goc.add(rustls::pki_types::CertificateDer::from(cert)).unwrap();
+    let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls_graviola::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(goc)
+        .with_no_client_auth();
+    let kh = reqwest::Client::builder().tls_backend_preconfigured(cfg).build().unwrap();
+    let r = kh.get(format!("https://{dc}/a")).send().await.unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+
+    // Https thật (gốc Mozilla nhúng) phải từ chối: SSLError, không gửi yêu cầu
+    let h = Https::moi(CauHinh::default()).unwrap();
+    match h.gui(YeuCau::get(format!("https://{dc}/a"))).await {
+        Err(Loi::Mang {
+            kieu: KieuMang::SSLError,
+            chi_tiet,
+            ..
+        }) => assert!(chi_tiet.contains("UnknownIssuer"), "{chi_tiet}"),
+        khac => panic!("{khac:?}"),
+    }
+}

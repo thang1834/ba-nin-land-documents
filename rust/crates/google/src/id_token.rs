@@ -9,7 +9,7 @@
 //!
 //! `email` / `email_verified` do người gọi kiểm như cũ. Khác bản Python: khóa lấy từ `oauth2/v3/certs` (JWK: `n`, `e` — khỏi đọc
 //! chứng thư X.509 của `oauth2/v1/certs`; Google dùng cùng bộ khóa cho hai địa chỉ) và nhớ theo `Cache-Control: max-age` thay vì tải lại
-//! mỗi lần; `kid` lạ khi bộ khóa đang nhớ thì tải lại một lần (Google vừa xoay khóa).
+//! mỗi lần (tối đa một ngày); `kid` lạ khi bộ khóa đang nhớ thì tải lại một lần (Google vừa xoay khóa).
 
 use std::time::{Duration, Instant};
 
@@ -24,6 +24,9 @@ use crate::loi::{Loi, LoiIdToken};
 use crate::thu_lai::loi_http;
 
 pub const NOI_CAP: [&str; 2] = ["accounts.google.com", "https://accounts.google.com"];
+
+/// Nhớ bộ khóa tối đa một ngày dù `max-age` lớn hơn (Google gửi khoảng 5–7 giờ): số từ mạng không được làm tràn `Instant` (panic).
+const NHO_TOI_DA: u64 = 24 * 60 * 60;
 
 const B64: GeneralPurpose = GeneralPurpose::new(
     &base64::alphabet::URL_SAFE,
@@ -189,7 +192,7 @@ impl KiemIdToken {
         let tuoi = max_age(p.header_chu("cache-control"));
         Ok(BoKhoa {
             khoa: doc_jwk(&p.json()?),
-            het_luc: Instant::now() + Duration::from_secs(tuoi),
+            het_luc: Instant::now() + Duration::from_secs(tuoi.min(NHO_TOI_DA)),
         })
     }
 
