@@ -717,7 +717,8 @@ def test_rust_cai(nhi_phan, tmp_path, kieu):
                                   ['rust', 'bat', 'phu'], ['rust', 'bat', 'phu', 'x'], ['rust', 'bat', 'lenh', 'buoc-0;ls'],
                                   ['rust', 'tat', 'phu'], ['rust', 'tat', 'lenh'], ['rust', 'tat', 'lenh', '--bat-chap-viec'],
                                   ['rust', 'bat', 'loi', 'co'], ['rust', 'lui'], ['rust', 'lui', '--bat-chap-viec'],
-                                  ['rust', 'bat', 'cua'], ['rust', 'tat', 'cua'], ['rust', 'bat', 'cua', 'x']])
+                                  ['rust', 'bat', 'cua'], ['rust', 'tat', 'cua'], ['rust', 'bat', 'cua', 'x'],
+                                  ['rust', 'bat', 'quan-tri'], ['rust', 'bat', 'quan-tri', 'so'], ['rust', 'tat', 'quan-tri']])
 def test_rust_bat_tat_kiem_lui(nhi_phan, tmp_path, args):
     def dung(goc, dr, port):
         env_vh(goc, port)

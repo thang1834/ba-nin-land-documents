@@ -29,7 +29,7 @@ Mọi lệnh dưới chạy **trên máy chủ** (sau khi ssh vào) trừ khi gh
 
 Không ai tự đăng ký được: Gmail phải được thêm trước. Đăng nhập trong app bằng Google; máy chủ kiểm ID token với client ID trong `TRUNG_TAM_GOOGLE_CLIENT_IDS` của `/etc/banin/trung_tam.env` (đang là client của `.secrets/google_client.json`, cùng client app Bá Nin dựng vào). Chi tiết cơ chế: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5b.
 
-Lệnh `sudo banin-quan-tri …` (= `python -m trung_tam.quan_tri` với người dùng và cấu hình của dịch vụ). Mỗi thay đổi có một dòng nhật ký (người làm để trống — lệnh máy chủ) và có hiệu lực **ở yêu cầu kế tiếp** của app, không cần khởi động lại gì.
+Lệnh `sudo banin-quan-tri …` (= `python -m trung_tam.quan_tri` với người dùng và cấu hình của dịch vụ). Mỗi thay đổi có một dòng nhật ký (người làm để trống — lệnh máy chủ) và có hiệu lực **ở yêu cầu kế tiếp** của app, không cần khởi động lại gì. Bản Rust của năm lệnh dưới (cùng câu in, mã thoát, cùng dòng CSDL; `nhap-*` vẫn bản Python) bật bằng `sudo banin-van-hanh rust bat quan-tri` (mục 7) — mặc định bản Python; vỏ `/usr/local/bin/banin-quan-tri` (`trung_tam/trien_khai/banin-quan-tri`, `cai_van_hanh.sh` chép lại mỗi lần đưa bản) đọc công tắc mỗi lần chạy.
 
 | Việc | Lệnh |
 |---|---|
@@ -217,6 +217,7 @@ Bản Rust của script này (24/11/2026, mặc định tắt): `banin dua-len <
 | `loi` — lõi nghiệp vụ | `libbanin_loi.so` | `BANIN_LOI_RUST` | `so` (Python trả lời, Rust chạy kèm ghi chỗ lệch) hay `1` | `banin-api`, `banin-tho` |
 | `don` — đơn / Thông báo Word | `libbanin_loi.so` | `BANIN_DON_RUST` | `so` hay `1` | `banin-api`, `banin-tho` |
 | `cua` — cửa trước API | `banin-may-chu` | Caddyfile + `banin-cua` | — | `banin-cua`, nạp lại Caddy |
+| `quan-tri` — lệnh `banin-quan-tri` (mục 2) | `banin-may-chu` (lệnh con `quan-tri`) | `BANIN_QUAN_TRI_RUST` | `1` (dạng bản Rust không làm — `nhap-*`, trợ giúp, tham số lạ — thì bản Python) | — (vỏ đọc công tắc mỗi lần chạy) |
 
 ```text
 sudo banin-van-hanh rust trang-thai                   # bản đang dùng / bản trước, công tắc từng phần, Caddy đang trỏ đâu
@@ -245,6 +246,7 @@ Bật **từng phần một**, ngoài giờ, mỗi phần chạy vài ngày khô
 | 3 | `lenh` | `rust bat lenh buoc-0`, rồi `rust bat lenh buoc-0,buoc-1,buoc-2,buoc-5` | việc Bước 0 / 1 / 2 / 5 xong như trước, file ra cùng dòng; `journalctl -u banin-tho \| grep "chạy bản Python"` (bật mà thiếu nhị phân); đếm lần nhường: thêm tay `BANIN_LENH_NHUONG=/var/lib/banin/lenh_nhuong.txt` vào `rust.env` (tệp người dùng `banin` ghi được — không đặt ở `/tmp`: dịch vụ có `PrivateTmp`) rồi `systemctl restart banin-tho` | `rust tat lenh` hay `rust bat lenh <danh sách bớt>` |
 | 4 | `loi`, `don` chế độ so | `rust bat loi`, `rust bat don` (= `so`) | `journalctl -u banin-api -u banin-tho \| grep "lõi Rust lệch"` | `rust tat loi` / `rust tat don` |
 | 5 | `loi`, `don` Rust trả lời | `rust bat loi 1`, `rust bat don 1` | như trên, thêm thử Rà soát / in đơn | về `so` (`rust bat loi`) hay `rust tat loi` |
+| 6 | `quan-tri` | `rust bat quan-tri` (lúc nào cũng được — không khởi động lại gì) | `sudo banin-quan-tri thiet-bi` in như trước; thêm / khóa thử một Gmail rồi xem dòng nhật ký trong app | `rust tat quan-tri` |
 
 - `lenh` đi qua `scripts/lenh_rust.py` ở mọi chỗ máy chủ gọi script Bước 0 / 1 / 2 / 5: việc `lam_viec` (Bước 1, Bước 2, báo cáo Bước 5), máy làm việc (Bước 0), và Bước 5 `--chi-cap-nhat-so` của sổ theo dõi nền khi đi đường cũ (`TRUNG_TAM_SO_NEN_CU=1`). Đường mặc định của sổ nền (thẳng trên CSDL, từ 22/11/2026) gọi hàm của Bước 5 ngay trong tiến trình Python nên **không** đổi theo `buoc-5`. Lệnh Rust gặp dạng chưa chắc làm trùng thì nhường (mã 75) — bản Python chạy cùng tham số, việc không hỏng.
 - Bộ Rust bị lỗi chung (sau một lần đưa bản): `rust lui` về bộ trước, mọi công tắc giữ nguyên.
