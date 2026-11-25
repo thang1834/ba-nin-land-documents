@@ -31,6 +31,7 @@ mod tho;
 mod tiep_nhan;
 mod tra_v;
 mod tripod;
+mod ve_tai;
 mod viec;
 
 use std::pin::Pin;
@@ -216,6 +217,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(DELETE, "/api/v1/bao-cao/{id}/ban-giao", ban_giao::bo_danh_dau_bao_cao, false),
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/bao-cao", bao_cao::xuat),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-gom", bao_cao::xuat_gom),
+    tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ho-so/ve-tai", ve_tai::cap_ve_ho_so, false),
     // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap.rs, nhap_tep.rs); các tuyến khác của routers/nhap.py ở lại Python
     tuyen_ghi!(POST, "/api/v1/nhap/tep/thieu", nhap::tep_thieu),
     tuyen_ghi!(PUT, "/api/v1/nhap/tep/{ma}", nhap_tep::khong_dung, false),
