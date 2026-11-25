@@ -4,8 +4,11 @@
 //! - `quan-tri …` = `python -m trung_tam.quan_tri` ([`quan_tri`]); vỏ `/usr/local/bin/banin-quan-tri` (trung_tam/trien_khai/banin-quan-tri).
 //! - `lam-viec …` = vòng nhận việc của `python -m trung_tam.lam_viec` ([`lam_viec`]); vỏ trung_tam/trien_khai/banin-lam-viec
 //!   (ExecStart của banin-tho.service).
+//! - Khung chưa dùng: khóa giữa tiến trình [`khoa_chung`] (= khoa_chung.py, MotMinh), giờ của lịch 23:00 báo cáo ngày [`lich`].
 
+pub mod khoa_chung;
 pub mod lam_viec;
+pub mod lich;
 pub mod quan_tri;
 
 use std::process::ExitCode;
