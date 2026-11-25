@@ -383,6 +383,9 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri, nk: &mut In) -> Kq<u8> {
         if let Some(b) = tk.bo_ngoai_khung.filter(|&b| b > 0) {
             d += &format!(", bỏ {b} thửa ngoài khung");
         }
+        if tk.bo_net_goc > 0 {
+            d += &format!(", bỏ {} nét lạc nối về gốc tọa độ (0, 0)", tk.bo_net_goc);
+        }
         if let Some(t) = tk.tong_so_thua_ghi.filter(|&t| t != 0) {
             d += &format!(", tờ ghi {t} thửa");
             if let Some(l) = &tk.lech_so_ghi {
