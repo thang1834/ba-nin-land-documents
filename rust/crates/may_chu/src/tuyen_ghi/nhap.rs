@@ -184,9 +184,14 @@ fn bang(a: &J, b: &J) -> Kq<bool> {
     })
 }
 
-/// Chữ JSON để ghi cột JSONB (`json.dumps` của SQLAlchemy — JSONB tự xếp khóa, số thực theo repr).
+/// Chữ JSON để ghi cột JSONB (`json.dumps` của SQLAlchemy — JSONB tự xếp khóa, số thực theo repr). Còn `\u0000` (khóa có NUL — `sach_sau`
+/// chỉ lọc giá trị): PostgreSQL từ chối, bản Python trả 500 → nhường trước khi ghi gì (lỗi giữa chừng đã tốn số của bộ đếm id).
 fn jsonb(v: &J) -> Kq<String> {
-    in_ra(&v.v())
+    let s = in_ra(&v.v())?;
+    if s.contains("\\u0000") {
+        return Err(Loi::Nhuong("JSON có NUL: PostgreSQL từ chối"));
+    }
+    Ok(s)
 }
 
 /// Cột JSONB đọc như `json.loads` (câu SQL chọn `cot::text`). NULL → None.
@@ -343,6 +348,9 @@ pub async fn phien_ocr(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         return Err(sai(cau, "ma_phien"));
     }
     let ma = loi::chu::nfc(ma);
+    // chữ JSONB tính trước khi thêm phiên: không ghi được thì nhường khi chưa ghi gì
+    let manifest = manifest.map(|x| sach_sau(&x)).map(|x| jsonb(&x).map(|s| (x, s))).transpose()?;
+    let tong_ket = tong_ket.map(|x| sach_sau(&x)).map(|x| jsonb(&x).map(|s| (x, s))).transpose()?;
     let co =
         sqlx::query("SELECT id, manifest::text AS manifest, tong_ket::text AS tong_ket FROM phien_ocr WHERE dia_ban_id = $1 AND ma = $2")
             .bind(db)
@@ -366,14 +374,13 @@ pub async fn phien_ocr(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         "UPDATE phien_ocr SET manifest = $2::jsonb WHERE id = $1",
         "UPDATE phien_ocr SET tong_ket = $2::jsonb WHERE id = $1",
     ]) {
-        let Some(nd) = noi_dung else { continue };
-        let nd = sach_sau(nd);
+        let Some((nd, chu)) = noi_dung else { continue };
         let giong = match cu {
-            Some(c) => bang(c, &nd)?,
+            Some(c) => bang(c, nd)?,
             None => false,
         };
         if !giong {
-            sqlx::query(cau).bind(id).bind(jsonb(&nd)?).execute(&mut *g.kn).await?;
+            sqlx::query(cau).bind(id).bind(chu).execute(&mut *g.kn).await?;
             doi = true;
         }
     }
@@ -423,6 +430,10 @@ fn doc_lo_ho_so(t: &mut Than) -> Kq<Vec<HoSoVao>> {
             let sha = x.bat_buoc("sha256", sha);
             let so = x.so("so_trang", 0, i64::from(i32::MAX));
             let so_trang = x.mac_dinh("so_trang", so, 0);
+            if tep.iter().any(|t: &TepHoSo| t.ten == ten) {
+                // bản Python thêm ho_so_tep thứ hai cùng tên → vấp ràng buộc duy nhất (500): nhường trước khi ghi gì
+                return Err(Loi::Nhuong("hai tệp cùng tên trong một hồ sơ"));
+            }
             tep.push(TepHoSo { ten, sha, so_trang });
             c.nhan_con(x);
         }
@@ -477,6 +488,16 @@ pub async fn ho_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         sua: 0,
         khong_doi: 0,
     };
+    // chỗ phải nhường (tệp chỉ còn trên Drive, JSON có NUL) xét hết trước lần ghi đầu: nhường giữa lô thì các hồ sơ trước đã tốn số id
+    let mut co_byte: HashMap<&str, i64> = HashMap::new();
+    for h in &lo {
+        jsonb(&sach_sau(&h.ket_qua))?;
+        for x in &h.tep {
+            if !co_byte.contains_key(x.sha.as_str()) {
+                co_byte.insert(x.sha.as_str(), kho_co_byte(&goc, &x.sha)?);
+            }
+        }
+    }
     let mut da_gap = HashSet::new();
     for h in &lo {
         if !da_gap.insert(h.ma.as_str()) {
@@ -484,7 +505,8 @@ pub async fn ho_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         }
         let mut cac_tep = Vec::with_capacity(h.tep.len());
         for x in &h.tep {
-            cac_tep.push((x.ten.as_str(), x.sha.as_str(), kho_co_byte(&goc, &x.sha)?, x.so_trang));
+            let co = co_byte.get(x.sha.as_str()).copied().ok_or(Loi::Nhuong("thiếu cỡ tệp"))?;
+            cac_tep.push((x.ten.as_str(), x.sha.as_str(), co, x.so_trang));
         }
         let r = ap_ho_so(g, po, co_san.get(&h.ma), &h.ma, &h.ket_qua, &cac_tep).await?;
         kq.tang(r);
@@ -800,20 +822,30 @@ pub async fn ban_do_to(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         sua: 0,
         khong_doi: 0,
     };
+    // chỗ phải nhường (base64 lạ, tờ không giải nén / đọc được, nguồn có NUL) xét hết trước lần ghi đầu: nhường giữa lô thì các tờ trước
+    // đã tốn số id
+    let mut doc = Vec::with_capacity(lo.len());
     for x in &lo {
         let noi_dung = base64::engine::general_purpose::STANDARD
             .decode(x.noi_dung.as_bytes())
             .map_err(|_| Loi::Nhuong("nội dung tờ không phải base64 thường"))?;
-        let goc: Option<Vec<(&str, String)>> = x.goc.as_ref().map(|cap| {
-            ["nguon", "xuat_luc", "sha_nguon", "loi"]
-                .into_iter()
-                .map(|k| {
-                    let v = cap.iter().find(|(kk, _)| kk == k).map_or("", |(_, v)| v.as_str());
-                    (k, v.chars().take(300).collect())
-                })
-                .collect()
+        let goi = mo_goi_to(&noi_dung)?;
+        let goc_j = x.goc.as_ref().map(|cap| {
+            J::Tu(
+                ["nguon", "xuat_luc", "sha_nguon", "loi"]
+                    .into_iter()
+                    .map(|k| {
+                        let v = cap.iter().find(|(kk, _)| kk == k).map_or("", |(_, v)| v.as_str());
+                        (Box::<str>::from(k), J::Chu(v.chars().take(300).collect::<String>().into()))
+                    })
+                    .collect(),
+            )
         });
-        kq.tang(ap_to(g, db, x, &noi_dung, goc.as_deref()).await?);
+        let goc_chu = goc_j.as_ref().map(jsonb).transpose()?;
+        doc.push((noi_dung, goi, goc_j.zip(goc_chu)));
+    }
+    for (x, (noi_dung, goi, goc)) in lo.iter().zip(&doc) {
+        kq.tang(ap_to(g, db, x, noi_dung, goi, goc.as_ref()).await?);
     }
     if kq.them > 0 || kq.sua > 0 {
         ghi_ban_do(
@@ -837,7 +869,15 @@ async fn ghi_ban_do<T: Serialize + Sync, S: Serialize + Sync>(g: &mut Ghi<'_>, d
 }
 
 /// BDT.ap_to → 'them' | 'sua' | 'khong_doi'.
-async fn ap_to(g: &mut Ghi<'_>, db: i64, x: &ToVao, noi_dung: &[u8], goc: Option<&[(&str, String)]>) -> Kq<&'static str> {
+/// `goi` = mo_goi_to(noi_dung); `goc` = (goc_to, chữ JSONB của nó) — tính sẵn trước lần ghi đầu của lô.
+async fn ap_to(
+    g: &mut Ghi<'_>,
+    db: i64,
+    x: &ToVao,
+    noi_dung: &[u8],
+    goi: &Result<(String, usize), &'static str>,
+    goc: Option<&(J, String)>,
+) -> Kq<&'static str> {
     let bo: Option<i64> = sqlx::query_scalar("SELECT id FROM bo_ban_do WHERE dia_ban_id = $1 AND ma = $2 AND bo_luc IS NULL")
         .bind(db)
         .bind(&x.bo)
@@ -847,8 +887,8 @@ async fn ap_to(g: &mut Ghi<'_>, db: i64, x: &ToVao, noi_dung: &[u8], goc: Option
         let cau = format!("Chưa có bộ \"{}\" trên máy chủ — đẩy danh sách bộ trước.", x.bo);
         return Err(khong_co(&cau));
     };
-    let (sha, so_thua) = match mo_goi_to(noi_dung)? {
-        Ok(x) => x,
+    let (sha, so_thua) = match goi {
+        Ok(x) => x.clone(),
         Err(e) => return Err(sai(&format!("Tờ {}: {e}.", x.so_to), "noi_dung")),
     };
     if sha != x.sha {
@@ -856,8 +896,8 @@ async fn ap_to(g: &mut Ghi<'_>, db: i64, x: &ToVao, noi_dung: &[u8], goc: Option
         return Err(api(StatusCode::UNPROCESSABLE_ENTITY, "sai_sha256", &cau, None));
     }
     let so_thua = i32::try_from(so_thua).map_err(|_| Loi::Nhuong("quá nhiều thửa"))?;
-    let goc_j = goc.map(|cap| J::Tu(cap.iter().map(|(k, v)| (Box::<str>::from(*k), J::Chu(v.as_str().into()))).collect()));
-    let goc_chu = goc_j.as_ref().map(jsonb).transpose()?;
+    let goc_j = goc.map(|(j, _)| j);
+    let goc_chu = goc.map(|(_, s)| s.as_str());
     let hien = sqlx::query("SELECT id, sha256, goc::text AS goc FROM to_ban_do WHERE bo_id = $1 AND so_to = $2")
         .bind(bo)
         .bind(&x.so_to)
@@ -870,7 +910,7 @@ async fn ap_to(g: &mut Ghi<'_>, db: i64, x: &ToVao, noi_dung: &[u8], goc: Option
             .bind(&sha)
             .bind(noi_dung)
             .bind(so_thua)
-            .bind(goc_chu)
+            .bind(goc_chu.unwrap_or("null")) // ToBanDo(goc=None) của bản Python: JSON null, không phải NULL
             .execute(&mut *g.kn)
             .await?;
         return Ok("them");
