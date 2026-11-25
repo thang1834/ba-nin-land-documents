@@ -480,3 +480,4 @@ them('ngay_ra_soat_la', N, chuan_bi=xa(noi(hong('dot/loi_bang/Rà soát Đông H
 
 import ca_kiem_cheo_b12  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 1 / 2 (thêm vào CA khi nạp)
 import ca_kiem_cheo_b5  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 5 / báo cáo ngày (file đã qua Excel thật)
+import ca_kiem_cheo_b4  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 4 --chi-tao-ra-soat (kiểu ô lạ, tong_ket viết lại, tham số)
