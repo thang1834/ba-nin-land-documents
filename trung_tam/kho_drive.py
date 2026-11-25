@@ -4,7 +4,11 @@ mục 5d, docs/quan-tri-may-chu.md mục 3).
   python -m trung_tam.kho_drive dong-bo [--tran-gb N]
   python -m trung_tam.kho_drive danh-dau-lai
   python -m trung_tam.kho_drive muc-luc [--thu]
+  python -m trung_tam.kho_drive ban-giao
   python -m trung_tam.kho_drive doi-ten-he-thong [--thu]
+
+`ban-giao`: chép báo cáo Bước 5 vừa xuất trên máy chủ (kèm Thông báo, gói hồ sơ GCN / GT) vào thư mục "Bàn giao tự động — <xã>" trên
+Drive (trung_tam/ban_giao_drive.py, timer banin-ban-giao 2 phút / lần).
 
 `muc-luc`: dựng / cập nhật thư mục "Bá Nin — Dữ liệu" trên Drive — lối tắt mang tên thật trỏ vào tệp kho (trung_tam/muc_luc_drive.py,
 timer banin-muc-luc 15 phút / lần). `--thu`: chỉ in số mục sẽ thêm / dời / bỏ, không ghi gì lên Drive.
@@ -315,6 +319,7 @@ def main(argv=None):
     sub.add_parser('danh-dau-lai', help='ghi dấu cho mọi tệp kho đang có trên Drive (sau khi dựng lại máy chủ)')
     m = sub.add_parser('muc-luc', help='dựng / cập nhật thư mục "Bá Nin — Dữ liệu" (lối tắt tên thật) trên Drive')
     m.add_argument('--thu', action='store_true', help='chỉ in số mục sẽ thêm / dời / bỏ, không ghi gì lên Drive')
+    sub.add_parser('ban-giao', help='chép báo cáo Bước 5 vừa xuất vào thư mục "Bàn giao tự động — <xã>" trên Drive')
     h = sub.add_parser('doi-ten-he-thong', help=f'đổi tên thư mục hệ thống trên Drive thành "{TEN_GOC}" (chạy tay, một lần)')
     h.add_argument('--thu', action='store_true', help='chỉ in thư mục hệ thống tìm thấy, không đổi tên')
     a = p.parse_args(argv)
@@ -353,6 +358,18 @@ def main(argv=None):
             kq = ML.dong_bo_muc_luc(tao_dr, kho, cay, sheet, thu=a.thu)
         except Exception as e:                   # Drive không trả lời: lượt sau làm lại
             kq = {'loi': [f'{type(e).__name__}: {e}']}
+        print(json.dumps(kq, ensure_ascii=False), flush=True)
+        return 0
+    if a.lenh == 'ban-giao':
+        from trung_tam import ban_giao_drive as BGD
+        from trung_tam.csdl import tao_engine, tao_nha_may
+        engine = tao_engine(ch.db_url)
+        try:
+            kq = BGD.dong_bo(tao_nha_may(engine), tao_dr, KhoTep(ch.kho_tep, tao_dr), in_ra=lambda s: print(s, flush=True))
+        except Exception as e:                   # CSDL không trả lời…: lượt sau làm lại
+            kq = {'loi': [f'{type(e).__name__}: {e}']}
+        finally:
+            engine.dispose()
         print(json.dumps(kq, ensure_ascii=False), flush=True)
         return 0
     tran = (a.tran_gb if a.tran_gb is not None else ch.kho_tep_tran_gb) * 1e9
