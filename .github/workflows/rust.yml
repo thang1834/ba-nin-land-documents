@@ -7,16 +7,9 @@
 # Run workflow trên main lúc sắp đưa lên.
 name: Rust
 
+# 25/11/2026 "Chạy theo đợt" (như kiem.yml): không tự chạy mỗi PR / mỗi lần gộp — chạy tay trên main sau mỗi đợt gộp và trước khi đưa lên
+# (`gh workflow run rust.yml --ref main`). Tạm thời — trả lại trigger pull_request / push (paths rust/**, rust.yml) khi hạn mức GitHub Actions sang kỳ mới.
 on:
-  pull_request:
-    paths:
-      - 'rust/**'
-      - '.github/workflows/rust.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'rust/**'
-      - '.github/workflows/rust.yml'
   workflow_dispatch:
 
 # PR: lượt mới hủy lượt cũ. main / chạy tay: mỗi lần chạy một nhóm riêng — cùng nhóm thì GitHub vẫn hủy lượt ĐANG CHỜ khi có lượt mới,
