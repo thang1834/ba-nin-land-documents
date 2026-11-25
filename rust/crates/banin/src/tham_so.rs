@@ -364,8 +364,22 @@ mod test {
             assert_eq!(doc(&format!("--input|x|--so|{vao}")).unwrap().lay("--so"), Some(ra), "{vao}");
         }
         // số cuối vượt i64: Python nhận, bản Rust báo như số sai (chưa làm)
-        for vao in ["1.5", "_1", "1_", "1__0", "+", "- 1", "0x1", "1e3", "\u{1c}3", "99999999999999999999"] {
-            assert_eq!(cau(&format!("--input|x|--so|{vao}")), format!("argument --so: invalid int value: {}", repr_chu(vao)));
+        for vao in [
+            "1.5",
+            "_1",
+            "1_",
+            "1__0",
+            "+",
+            "- 1",
+            "0x1",
+            "1e3",
+            "\u{1c}3",
+            "99999999999999999999",
+        ] {
+            assert_eq!(
+                cau(&format!("--input|x|--so|{vao}")),
+                format!("argument --so: invalid int value: {}", repr_chu(vao))
+            );
         }
     }
 
