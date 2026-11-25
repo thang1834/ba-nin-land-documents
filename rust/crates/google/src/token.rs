@@ -24,8 +24,9 @@ use crate::thu_lai::{Ngu, ngau_nhien, ngu_that};
 
 /// Nơi lấy access token cho `Https::gui_token`.
 pub trait NguonToken: Send + Sync {
-    /// Token còn hạn thì trả luôn, không thì làm mới; `lam_moi` = bắt làm mới (sau 401).
-    fn token(&self, lam_moi: bool) -> impl Future<Output = Result<String, Loi>> + Send;
+    /// Token còn hạn thì trả luôn, không thì làm mới. `bi_tu_choi` = token vừa bị Google trả 401: làm mới nếu token đang giữ vẫn là
+    /// nó, đã khác (lượt khác vừa làm mới) thì trả token đang giữ — nhiều lượt cùng nhận 401 chỉ làm mới một lần.
+    fn token(&self, bi_tu_choi: Option<&str>) -> impl Future<Output = Result<String, Loi>> + Send;
 }
 
 /// `_helpers.REFRESH_THRESHOLD`.
@@ -188,13 +189,19 @@ impl TokenTep {
         let token = d.get("access_token").and_then(Value::as_str).ok_or_else(khong_co)?;
         let het_han = match d.get("expires_in") {
             None | Some(Value::Null) => None,
-            Some(Value::String(s)) => {
-                let giay: i64 = s.trim().parse().map_err(|_| Loi::Json(format!("expires_in sai dạng: {s}")))?;
-                Some(Utc::now() + TimeDelta::seconds(giay))
-            }
             Some(v) => {
-                let giay = v.as_f64().ok_or_else(|| Loi::Json(format!("expires_in sai dạng: {v}")))?;
-                Some(Utc::now() + TimeDelta::milliseconds((giay * 1000.0) as i64))
+                let sai = || Loi::Json(format!("expires_in sai dạng: {v}"));
+                let giay = match v {
+                    Value::String(s) => s.trim().parse::<i64>().map_err(|_| sai())? as f64,
+                    _ => v.as_f64().ok_or_else(sai)?,
+                };
+                // số từ mạng: quá lớn thì báo lỗi (google-auth: OverflowError), không để tràn TimeDelta / DateTime (panic)
+                let them = (giay.abs() < 1e12)
+                    .then(|| TimeDelta::try_milliseconds((giay * 1000.0) as i64))
+                    .flatten()
+                    .and_then(|d| Utc::now().checked_add_signed(d))
+                    .ok_or_else(sai)?;
+                Some(them)
             }
         };
         tt.token = Some(token.to_string());
@@ -237,9 +244,10 @@ fn cau_loi(du_lieu: &Result<Value, String>) -> String {
 }
 
 impl NguonToken for TokenTep {
-    async fn token(&self, lam_moi: bool) -> Result<String, Loi> {
+    async fn token(&self, bi_tu_choi: Option<&str>) -> Result<String, Loi> {
         let mut tt = self.trang_thai.lock().await;
-        if lam_moi || !TokenTep::con_han(&tt) {
+        let bi_401 = bi_tu_choi.is_some_and(|cu| tt.token.as_deref().is_none_or(|t| t == cu));
+        if bi_401 || !TokenTep::con_han(&tt) {
             self.lam_moi(&mut tt).await?;
         }
         tt.token.clone().ok_or_else(|| {

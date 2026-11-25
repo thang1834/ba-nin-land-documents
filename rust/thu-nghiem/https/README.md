@@ -4,7 +4,7 @@ Làm 25/11/2026 trên máy quản trị (Windows 11, Ryzen 9 5900HS, Rust 1.100)
 
 ## Kết luận: **ĐẠT** — chọn rustls + graviola (người dùng chốt 25/11/2026)
 
-`rustls` 0.23 (tắt `aws_lc_rs` / `ring`) + nhà cung cấp mật mã **`rustls-graviola` 0.4** + gốc tin cậy `webpki-roots` + `reqwest` 0.13 (`rustls-no-provider`, cấu hình TLS tự dựng). Không crate nào dựng mã C; `cargo build --target aarch64-unknown-linux-musl` chạy thẳng trên Windows không có trình biên dịch C nào, ra ELF ARM64 tĩnh 4,5 MB. Bắt tay thật tới `oauth2`, `www`, `sheets.googleapis.com`: TLS 1.3, ALPN h2, trao khóa lai hậu lượng tử `X25519MLKEM768`; GET discovery Drive / khóa ký ID token, POST làm mới token (client giả) qua HTTP/2; chứng thư hết hạn / sai tên / tự ký / gốc lạ, TLS 1.0 / 1.1 đều bị từ chối. 13/13 điều mong đợi đạt trên Windows; bản musl (x86_64) đạt 13/13 trong Linux (WSL).
+`rustls` 0.23 (tắt `aws_lc_rs` / `ring`) + nhà cung cấp mật mã **`rustls-graviola` 0.4** + gốc tin cậy `webpki-roots` + `reqwest` 0.13 (`rustls-no-provider`, cấu hình TLS tự dựng). Không crate nào dựng mã C; `cargo build --target aarch64-unknown-linux-musl` chạy thẳng trên Windows không có trình biên dịch C nào, ra ELF ARM64 tĩnh 4,5 MB. Bắt tay thật tới `oauth2`, `www`, `sheets.googleapis.com`: TLS 1.3, ALPN h2, trao khóa lai hậu lượng tử `X25519MLKEM768`; GET discovery Drive / khóa ký ID token, POST làm mới token (client giả) qua HTTP/2; chứng thư hết hạn / sai tên / tự ký / gốc lạ, TLS 1.0 / 1.1 đều bị từ chối (sai tên / tự ký thử thêm qua `reqwest`). 15/15 điều mong đợi đạt trên Windows (kiểm chéo, graviola); bản musl rustcrypto (x86_64) đạt 13/13 trong Linux (WSL, trước khi thêm 2 điều `reqwest`).
 
 **Đã chốt 25/11/2026** (người dùng: "được hãy làm vậy" — nhận cả đề xuất, mục 4): nhà cung cấp mật mã **graviola**, gốc tin cậy nhúng **`webpki-roots`**. Còn lại: sửa kế hoạch theo thử nghiệm này, một lượt chạy ARM64 trên Oracle khi bắt đầu crate `google`.
 
@@ -12,9 +12,9 @@ Làm 25/11/2026 trên máy quản trị (Windows 11, Ryzen 9 5900HS, Rust 1.100)
 
 | | (a1) rustls + **graviola** | (a2) rustls + rustls-rustcrypto | (b) Caddy làm proxy ra ngoài | (c) `curl` của máy (như `van_hanh`) |
 |---|---|---|---|---|
-| Crate dựng mã C | **Không** (`graviola`: Rust + asm viết bằng `asm!` / `global_asm!`, `build = false`) | **Không** | Không (Rust chỉ HTTP thường) | Không (curl ngoài tiến trình) |
+| Crate dựng mã C | **Không** (`graviola`: Rust + asm nội tuyến `asm!` trong mã Rust, không tệp `.c` / `.S`, `build = false`) | **Không** | Không (Rust chỉ HTTP thường) | Không (curl ngoài tiến trình) |
 | Dựng musl ARM64 trên Windows | **Được**, 1 phút 31 | **Được**, 2 phút 25 | Được | Được (`van_hanh` đang vậy) |
-| Đã chạy thật | Windows 13/13 | Windows 13/13, Linux musl (WSL x86_64) 13/13 | Chưa (không có Caddy ở máy này) | `van_hanh` đã qua bộ test giả; trên Oracle chưa bật |
+| Đã chạy thật | Windows 15/15 | Windows 13/13, Linux musl (WSL x86_64) 13/13 (bản trước 2 điều `reqwest`) | Chưa (không có Caddy ở máy này) | `van_hanh` đã qua bộ test giả; trên Oracle chưa bật |
 | TLS 1.3 / ALPN h2 / trao khóa | Có / có / X25519MLKEM768 (lai hậu lượng tử), X25519, P-256, P-384 | Có / có / X25519, P-256, P-384 | Caddy (Go `crypto/tls`): có / có / X25519MLKEM768 | OpenSSL 3 của Ubuntu: có / có |
 | Kiểm chứng thư | rustls-webpki (tên máy, chuỗi, hạn; không CRL / OCSP) | như trái | Go `crypto/x509` + kho của máy | OpenSSL + kho của máy |
 | Độ chín | **"Very new, exercise due caution"**; tác giả rustls (ctz), số học lớn lấy từ s2n-bignum đã chứng minh hình thức | README ghi **"DO NOT USE THIS IN PRODUCTION"**, bản tiền phát hành `0.1.0-pre.0` | Caddy chín; bản apt Ubuntu 24.04 là gói *universe* (2.6.x, ít được vá) | curl / OpenSSL chín nhất, được Ubuntu vá |
@@ -30,9 +30,9 @@ Cả hai nhà cung cấp mã hóa nhanh hơn mạng hàng trăm lần (bản sao
 
 - `rustls = { default-features = false, features = ["std", "tls12"] }` — không bật `aws_lc_rs` (mặc định) / `ring`; `ClientConfig::builder_with_provider(...)` nhận nhà cung cấp cắm ngoài. `with_safe_default_protocol_versions()` = TLS 1.2 + 1.3, bộ mã AEAD (không CBC / RC4), không nén, không tái thương lượng.
 - `reqwest` `rustls-no-provider` + `use_preconfigured_tls(cfg)`: dùng đúng cấu hình trên (ALPN h2 / http/1.1 do mình đặt — `response.version()` ra HTTP/2.0). Tính năng này kéo theo `rustls-platform-verifier` → `rustls-native-certs` → `openssl-probe` (thuần Rust, chỉ dò đường dẫn kho chứng thư; không dùng vì đã có cấu hình riêng). Muốn gọn hơn thì dùng `hyper-rustls` trực tiếp (bớt 3 crate), không đáng.
-- `cargo tree --target aarch64-unknown-linux-musl -e normal,build`: 148 crate, không có `cc`, `cmake`, `bindgen`, `ring`, `aws-lc-*`, `openssl-sys`, `*-sys` nào (Windows thêm `windows-sys` — thư viện nhập dựng sẵn, không dịch C). Bằng chứng mạnh hơn: dựng chéo xong trên máy **không có** `cl` / `gcc` / `clang` trong `PATH`; crate nào có `cc` thì dừng ngay ở bước build script.
+- `cargo tree --target aarch64-unknown-linux-musl -e normal,build`: 92 crate với graviola (148 với rustcrypto), không có `cc`, `cmake`, `bindgen`, `ring`, `aws-lc-*`, `openssl-sys`, `*-sys` nào (Windows thêm `windows-sys` — thư viện nhập dựng sẵn, không dịch C). Bằng chứng mạnh hơn: dựng chéo xong trên máy **không có** `cl` / `gcc` / `clang` trong `PATH`; crate nào có `cc` thì dừng ngay ở bước build script. `Cargo.lock` vẫn có mục `ring` / `cc`: phụ thuộc tùy chọn của `rustls-webpki` mà cargo ghi vào lock dù không bật (`cargo tree -i ring --target all -e all` rỗng, không được dựng) — soát bằng `cargo tree`, không bằng `grep` lock.
 - **graviola hơn rustcrypto** ở chỗ quyết định: rustls-rustcrypto tự ghi không dùng cho thật, chưa ra bản chính thức, không có trao khóa hậu lượng tử; graviola do chính tác giả rustls viết cho rustls, có `X25519MLKEM768` (Google bật sẵn — bắt tay ra nhóm này), có RSA ký / kiểm (dùng luôn để kiểm chữ ký ID token, khỏi kéo crate `rsa` có cảnh báo RUSTSEC-2023-0071). Đổi nhà cung cấp chỉ là một dòng (`rustls_graviola::default_provider()` ↔ `rustls_rustcrypto::provider()`), nên crate `google` giữ được đường lùi.
-- **Rủi ro graviola:** mới (0.4.x), ít người dùng; có `unsafe` + asm (nằm trong crate ngoài, luật `unsafe_code = "forbid"` của workspace vẫn giữ cho mã mình); CPU thiếu tính năng thì không chạy được — Oracle A1 (Neoverse N1) có đủ, nhưng phải kiểm `/proc/cpuinfo` (`aes pmull sha1 sha2`) trước khi bật. Giảm rủi ro: ghim bản, theo dõi RustSec, và tự kiểm khi khởi động (bắt tay thử tới `oauth2.googleapis.com` trong `rust kiem` của `van_hanh`).
+- **Rủi ro graviola:** mới (0.4.x), ít người dùng; có `unsafe` + asm (nằm trong crate ngoài, luật `unsafe_code = "forbid"` của workspace vẫn giữ cho mã mình); CPU thiếu tính năng thì graviola `assert!` (**panic**) ở lần mã hóa đầu — Oracle A1 (Neoverse N1) theo đặc tả có đủ (chưa kiểm trên máy: `/proc/cpuinfo` phải có `asimd aes pmull sha2`); crate `google` phải hỏi `graviola::util::is_cpu_supported()` lúc khởi động và trả lỗi thường (nguyên mẫu đã làm vậy). Giảm rủi ro: ghim bản, theo dõi RustSec, và tự kiểm khi khởi động (bắt tay thử tới `oauth2.googleapis.com` trong `rust kiem` của `van_hanh`).
 - **Gốc tin cậy:** `webpki-roots` nhúng bộ gốc Mozilla lúc dựng → cùng một kết quả mọi máy, không phụ thuộc `ca-certificates` của Ubuntu; đổi lại phải nâng crate khi Mozilla đổi gốc (Google dùng GTS Root R1–R4, hạn tới 2036). Muốn theo kho của máy thì `rustls-native-certs` (thuần Rust, đọc `/etc/ssl/certs`). Không kiểm thu hồi (CRL / OCSP) — như mặc định của `requests`.
 
 ### 1b. Caddy làm proxy ra ngoài (không đề xuất)
@@ -63,11 +63,11 @@ Cấu hình mẫu: [Caddyfile.proxy-ra-ngoai](Caddyfile.proxy-ra-ngoai) — mỗ
 ```bash
 cd rust/thu-nghiem/https
 export CARGO_TARGET_DIR=/c/Users/ducth/dev/rust-target/thu-https CARGO_BUILD_JOBS=2
-cargo run --release                                                   # rustcrypto (mặc định của crate thử)
-cargo run --release --no-default-features --features graviola -- --nha graviola
-cargo run --release --no-default-features --features graviola -- --nha graviola --do-toc   # tốc độ mã hóa, không mạng
+cargo run --release                                                   # graviola (mặc định của crate thử)
+cargo run --release --no-default-features --features rustcrypto       # đường lùi rustcrypto
+cargo run --release -- --do-toc                                       # tốc độ mã hóa, không mạng
 cargo build --release --no-default-features --features graviola --target aarch64-unknown-linux-musl   # ELF ARM64 tĩnh
-CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld cargo build --release --target x86_64-unknown-linux-musl   # chạy được trong WSL
+CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld cargo build --release --no-default-features --features rustcrypto --target x86_64-unknown-linux-musl   # chạy được trong WSL
 cargo tree --target aarch64-unknown-linux-musl -e normal,build --prefix none | sort -u | grep -Ei '^(cc |ring|aws-lc|openssl-sys|cmake|bindgen)'   # phải rỗng
 ```
 
@@ -84,6 +84,7 @@ Kết quả lượt cuối (graviola, Windows):
 ✓ POST oauth2/token (client giả): 401 Unauthorized, HTTP/2.0, error=invalid_client, 200 ms
 ✓ expired / wrong.host / self-signed / untrusted-root.badssl.com: invalid peer certificate (…)
 ✓ tls-v1-0 / tls-v1-1.badssl.com: received fatal alert: HandshakeFailure
+✓ reqwest https://wrong.host / self-signed.badssl.com/: … ← invalid peer certificate (…)
 ✓ badssl.com (đối chứng): qua, TLSv1_2
 ```
 
@@ -115,9 +116,9 @@ pub enum Loi {
 pub struct TokenNguoiDung { pub client_id: String, pub client_secret: String, pub refresh_token: String,
                             pub token: Option<String>, pub expiry: Option<String> }   // = file authorized_user của google-auth
 pub trait NguonToken: Send + Sync {
-    /// token còn hạn thì dùng, không thì làm mới (POST oauth2/token); `buoc_lam_moi` sau 401 (gửi lại tối đa 2 lần).
+    /// token còn hạn thì dùng, không thì làm mới (POST oauth2/token); `bi_tu_choi` = token vừa bị 401 (làm mới nếu vẫn là nó).
     /// Làm mới lỗi thử lại được (500/503/504/408/429, internal_failure…) thì thử 3 lần — như google-auth.
-    fn token(&self, buoc_lam_moi: bool) -> impl Future<Output = Result<String, Loi>> + Send;
+    fn token(&self, bi_tu_choi: Option<&str>) -> impl Future<Output = Result<String, Loi>> + Send;
 }
 pub struct TokenTep { /* đọc file mỗi lần dựng phiên (như kho_drive.tao_drive), giữ bản làm mới trong bộ nhớ */ }
 // TaiKhoanDichVu: không làm (dự án không dùng). Cần thì ký JWT RS256 bằng graviola.
