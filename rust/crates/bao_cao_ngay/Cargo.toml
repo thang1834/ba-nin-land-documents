@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+cau_hinh = { path = "../cau_hinh" }
 loi = { path = "../loi" }
 regex.workspace = true
 serde_json.workspace = true
+xlsx = { path = "../xlsx" }
