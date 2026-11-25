@@ -256,7 +256,7 @@ Bật **từng phần một**, ngoài giờ, mỗi phần chạy vài ngày khô
 
 ### Bản Rust của chính lệnh `banin-van-hanh`
 
-Lệnh `banin-van-hanh` (sao lưu, khôi phục, tự kiểm, `dang-chay`, `bao-thu`, phần `rust` ở trên) có bản Rust cùng lệnh, tham số, câu in, mã thoát, file trạng thái (`rust/crates/van_hanh`, [rust/README.md](../rust/README.md) mục *Vận hành máy chủ*). **Mặc định máy chủ chạy bản Python**; bản Rust gọi Google / ntfy / Healthchecks qua `curl` và hạn chứng thư qua `openssl` của máy (Ubuntu có sẵn).
+Lệnh `banin-van-hanh` (sao lưu, khôi phục, tự kiểm, `dang-chay`, `bao-thu`, phần `rust` ở trên) có bản Rust cùng lệnh, tham số, câu in, mã thoát, file trạng thái (`rust/crates/van_hanh`, [rust/README.md](../rust/README.md) mục *Vận hành máy chủ*). **Mặc định máy chủ chạy bản Python**; bản Rust gọi Drive bằng HTTPS của chính nó (crate `google`: rustls + graviola, gốc tin cậy nhúng — từ 25/11/2026), ntfy / Healthchecks qua `curl` và hạn chứng thư qua `openssl` của máy (Ubuntu có sẵn).
 
 ```text
 # máy quản trị: dựng nhị phân musl ARM64 (lệnh ở rust/README.md mục Vận hành máy chủ) rồi chép lên
