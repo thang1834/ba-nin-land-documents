@@ -1534,6 +1534,7 @@ dependencies = [
 name = "thu-nghiem-https"
 version = "0.1.0"
 dependencies = [
+ "graviola",
  "reqwest",
  "rustls",
  "rustls-graviola",
