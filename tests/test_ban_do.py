@@ -200,6 +200,32 @@ def test_tach_giao_cat_khep_mat_khi_duong_cat_cheo_khong_dinh():
     assert sorted(round(abs(hinh_hoc.dien_tich(p))) for p in dg) == [50, 50] and tk['canh_cut'] == 2
 
 
+def test_net_lac_noi_ve_goc_toa_do():
+    """25/11/2026 (Minh Đức tờ 28 / 38 / 53 / 73 / 75): một nét nối (0, 0) → điểm trong tờ phủ 1,5 tỷ ô lưới 25 m, mỗi tiến trình dựng
+    thửa ăn 8–28 GB, việc đọc treo. Cạnh phủ quá O_TOI_DA ô chỉ lấy ô dọc cạnh (vẫn tìm đủ chỗ cắt / chữ T); xu_ly bỏ hẳn nét đó."""
+    import xuat_ban_do as X
+    a, b = (0.0, 0.0), (409141.1, 2356687.7)
+    o = hinh_hoc.cac_o(a, b)
+    assert 9 * 10_000 < len(o) < 9 * 200_000 and len(set(o)) == len(o)
+    assert hinh_hoc.cac_o((0, 0), (30, 30)) == [(0, 0), (0, 1), (1, 0), (1, 1)]         # cạnh thường: mọi ô khung bao như cũ
+    # đoạn dài cắt chéo hình vuông 10 m ở xa gốc, không có đỉnh chung: vẫn tách được hai mặt
+    x0, y0 = b[0] * 0.9999 - 5, b[1] * 0.9999 - 5                                      # tâm hình vuông nằm trên đoạn (0, 0) → b
+    vuong = [[(x0, y0), (x0 + 10, y0)], [(x0 + 10, y0), (x0 + 10, y0 + 10)], [(x0 + 10, y0 + 10), (x0, y0 + 10)], [(x0, y0 + 10), (x0, y0)]]
+    dg, _ = hinh_hoc.dung_da_giac(vuong + [[a, b]], tach_cat=True)
+    assert len(dg) == 2
+    assert X.la_net_goc([(0, 0), (1, 1)]) and X.la_net_goc([(5, 5), (0.2, -0.3)]) and not X.la_net_goc([(5, 5), (406503, 2351807)])
+    raw = {'doan': [{'level': 'Level 10', 'kind': 'line', 'pts': [(x + 406503, y + 2351807) for x, y in p]} for p in
+                    [[(0, 0), (10, 0)], [(10, 0), (10, 10)], [(10, 10), (0, 10)], [(0, 10), (0, 0)]]]
+           + [{'level': 'Level 10', 'kind': 'line', 'pts': [(0.0, 0.0), (406508.0, 2351812.0)]}],
+           'texts': [{'level': 'L1', 'lines': ['5', '100', 'ODT'], 'x': 406508, 'y': 2351812}]}
+    log = []
+    kq = X.xu_ly(raw, 81, MA, log=log.append)
+    assert len(kq['thua']) == 1 and kq['thua'][0]['so_thua'] == 5 and kq['thong_ke']['bo_net_goc'] == 1 and not kq['loi']
+    assert any('1 nét lạc nối về gốc tọa độ' in d for d in log)
+    raw['doan'].pop()
+    assert 'bo_net_goc' not in X.xu_ly(raw, 81, MA)['thong_ke']
+
+
 def test_ghep_nhieu_so_chon_so_khop_dien_tich():
     """04/11/2026 (Cẩm Lý tờ 43): đa giác 342,5 m² chứa nhãn "95 / 3.5" (thửa tí hon không có ranh riêng) và "96 / 342.5" — trước
     chọn số đầu (95), thửa 96 coi như thiếu. ĐÚNG: chọn số có nhãn diện tích đi kèm khớp diện tích tính."""
