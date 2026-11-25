@@ -110,7 +110,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-2513 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật. Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU` — không có thì các test đó tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7). Lớp `ui/core/` test thuần Python. Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây. Test phía Vue chạy riêng `cd ui/web && npm ci && npm run check` (dựng + `vue-tsc` + `vitest run`, không đếm vào số trên). Mỗi PR được CI chạy lại cả hai bộ trên máy chạy riêng (`.github/workflows/kiem.yml`), bản dựng `ui/web/dist` do CI tự dựng và commit sau khi gộp — [docs/bao-tri.md](docs/bao-tri.md) mục 3b.
+2521 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật. Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU` — không có thì các test đó tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7). Lớp `ui/core/` test thuần Python. Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây. Test phía Vue chạy riêng `cd ui/web && npm ci && npm run check` (dựng + `vue-tsc` + `vitest run`, không đếm vào số trên). Mỗi PR được CI chạy lại cả hai bộ trên máy chạy riêng (`.github/workflows/kiem.yml`), bản dựng `ui/web/dist` do CI tự dựng và commit sau khi gộp — [docs/bao-tri.md](docs/bao-tri.md) mục 3b.
 
 ## Tài liệu
 
