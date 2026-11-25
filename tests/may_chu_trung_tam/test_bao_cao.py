@@ -213,6 +213,7 @@ def test_xep_viec_lam_xong_tai_ve_danh_dau_ban_giao(phien, may_khach, app_thu, v
         TEN_BC, f'dot/{PHIEN_MAY}/bao_cao/{TEN_BC}', 3, 1, 2, True, None)
     luu = phien.execute(select(M.BaoCao)).scalar_one()
     assert luu.kiem['bao_cao'] == TEN_BC and luu.kiem['ra_soat'] == 'ra_soat.xlsx' and luu.nguoi_tao_id is not None   # không giữ đường dẫn vùng tạm
+    assert luu.kiem['drive'] == {'trang_thai': 'cho'}                                          # chờ timer banin-ban-giao chép lên Drive
     # tải về: đúng nội dung, đúng tên, cần quyền
     t = may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/tai', headers=xem)
     assert t.status_code == 200 and t.content == b'PK-bao-cao-gia' and TEN_BC in t.headers['content-disposition']
