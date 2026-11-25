@@ -520,8 +520,16 @@ fn doc_phien(dot: &Path) -> Kq<Phien> {
     }
     let tk = dot.join("tong_ket.json");
     let co_tk = tk.exists();
-    // json.loads(read_text): lỗi đọc / JSON hỏng → {} (except OSError, ValueError)
-    let goc = if co_tk { doc_json_im(&tk) } else { None };
+    // json.loads(read_text): lỗi đọc / JSON hỏng → {} (except OSError, ValueError). Surrogate lẻ: Python đọc được (rồi chết khi ghi
+    // lại); lồng quá sâu: RecursionError không bị bắt → nhường
+    let goc = match fs::read(&tk) {
+        Ok(b) if co_tk => match json::doc_byte(&b) {
+            Ok(j) => Some(j),
+            Err(json::Hong(l @ ("surrogate lẻ" | "lồng quá sâu"))) => return kc(&format!("tong_ket.json: {l}")),
+            Err(_) => None,
+        },
+        _ => None,
+    };
     let ho_so_loi = match goc.as_ref().map(|j| (j, j.lay("ho_so_loi"))) {
         None => Vec::new(),
         Some((J::Tu(_), x)) if !x.is_some_and(J::co) => Vec::new(),
