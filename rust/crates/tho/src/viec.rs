@@ -376,7 +376,10 @@ pub fn lam_ocr(mt: &MoiTruong, giu: &GiuViec, kho: &KhoDem) -> Kq<&'static str> 
     let tk_truoc = fs::read(&tk).ok().filter(|_| tk.is_file());
     giu.bao(10.0, "Đang chạy Bước 4");
     giu.gia_han_ngay()?;
-    let lenh = Lenh::Python(lenh_buoc_4(&mt.goc_du_an, &ts, mt.workers)?);
+    // BANIN_LENH_RUST có buoc-4: `banin buoc-4` qua lớp bọc scripts/lenh_rust.py (nhường mã 75 → script Python), như máy làm việc
+    let mut doi_so = lenh_buoc_4(&mt.goc_du_an, &ts, mt.workers)?;
+    let script = if doi_so.is_empty() { String::new() } else { doi_so.remove(0) };
+    let lenh = chay::lenh_script(&mt.goc_du_an, &script, doi_so);
     let mut moi_dong = |d: &str| {
         if let Some((i, n, a, b)) = tien_do(d) {
             giu.bao(10.0 + 78.0 * i / n, &format!("OCR hồ sơ {a}/{b}"));
