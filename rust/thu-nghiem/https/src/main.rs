@@ -8,7 +8,8 @@
 //!    trao khóa, ALPN, số chứng thư.
 //! 2. Qua `reqwest` (cùng cấu hình rustls): GET tài liệu discovery của Drive, GET khóa ký ID token (`oauth2/v3/certs`), POST làm mới
 //!    token bằng client giả (mong 400/401 `invalid_client` — không dùng khóa / token thật nào).
-//! 3. Chứng thư hỏng phải bị từ chối: hết hạn, sai tên, tự ký, gốc lạ, TLS 1.0 (`badssl.com`).
+//! 3. Chứng thư hỏng phải bị từ chối: hết hạn, sai tên, tự ký, gốc lạ, TLS 1.0 / 1.1 (`badssl.com`) — bắt tay thô, và sai tên /
+//!    tự ký thêm một lần qua `reqwest`.
 //!
 //! 4. `--do-toc`: tốc độ mã hóa bản ghi TLS 1.3 (16 KiB, 256 MiB) của từng bộ mã khóa 256 bit — chỉ CPU, không mạng.
 //!
@@ -32,6 +33,11 @@ fn nha_cung_cap(ten: &str) -> Result<CryptoProvider, Loi> {
     match ten {
         #[cfg(feature = "rustcrypto")]
         "rustcrypto" => Ok(rustls_rustcrypto::provider()),
+        // graviola thiếu tính năng CPU thì assert! (panic) ở lần mã hóa đầu: hỏi trước để báo lỗi thường
+        #[cfg(feature = "graviola")]
+        "graviola" if !graviola::util::is_cpu_supported() => {
+            Err("CPU thiếu tính năng graviola cần (aarch64: neon aes pmull sha2; x86_64: aes ssse3 avx avx2 adx bmi2 pclmulqdq)".into())
+        }
         #[cfg(feature = "graviola")]
         "graviola" => Ok(rustls_graviola::default_provider()),
         _ => Err(format!("nhà cung cấp «{ten}» không có trong bản dựng này (bật feature tương ứng)").into()),
@@ -194,7 +200,7 @@ async fn thu_http(cfg: &ClientConfig, dem: &mut Dem) -> Result<(), Loi> {
 }
 
 fn main() -> ExitCode {
-    let mut nha_ten = if cfg!(feature = "rustcrypto") { "rustcrypto" } else { "graviola" }.to_string();
+    let mut nha_ten = if cfg!(feature = "graviola") { "graviola" } else { "rustcrypto" }.to_string();
     let mut badssl = true;
     let mut do_toc = false;
     let mut ts = std::env::args().skip(1);
@@ -293,11 +299,48 @@ fn chay(nha_ten: &str, badssl: bool) -> Result<Dem, Loi> {
                 dem.ghi(dung, cau);
             }
         }
-        // đối chứng: chứng thư đúng của cùng nhà thì phải qua (loại trường hợp "từ chối vì mạng")
-        match bat_tay(&cfg_arc, "badssl.com", 443) {
-            Ok(b) => dem.ghi(true, format!("badssl.com (đối chứng): qua, {}", b.ban)),
-            Err(e) => dem.ghi(false, format!("badssl.com (đối chứng): {}", chuoi_loi(e.as_ref()))),
+        // đường reqwest (crate `google` sẽ dùng) cũng phải từ chối — không chỉ bắt tay thô
+        for url in ["https://wrong.host.badssl.com/", "https://self-signed.badssl.com/"] {
+            // như trên: lỗi mạng (badssl.com hay cắt kết nối) thì thử lại, chỉ tính khi lỗi là chứng thư
+            let mut ket = (false, String::new());
+            for _ in 0..3 {
+                let kq = rt.block_on(async {
+                    let kh = reqwest::Client::builder()
+                        .use_preconfigured_tls(cfg.clone())
+                        .connect_timeout(HET_GIO)
+                        .timeout(Duration::from_secs(30))
+                        .build()?;
+                    Ok::<_, reqwest::Error>(kh.get(url).send().await?.status())
+                });
+                match kq {
+                    Ok(ma) => {
+                        ket = (false, format!("reqwest {url}: KHÔNG bị từ chối ({ma})"));
+                        break;
+                    }
+                    Err(e) => {
+                        let cau = chuoi_loi(&e);
+                        let do_tls = cau.contains("invalid peer certificate");
+                        ket = (do_tls, format!("reqwest {url}: từ chối — {cau}"));
+                        if do_tls {
+                            break;
+                        }
+                    }
+                }
+            }
+            dem.ghi(ket.0, ket.1);
         }
+        // đối chứng: chứng thư đúng của cùng nhà thì phải qua (loại trường hợp "từ chối vì mạng")
+        let mut ket = (false, String::new());
+        for _ in 0..3 {
+            match bat_tay(&cfg_arc, "badssl.com", 443) {
+                Ok(b) => {
+                    ket = (true, format!("badssl.com (đối chứng): qua, {}", b.ban));
+                    break;
+                }
+                Err(e) => ket = (false, format!("badssl.com (đối chứng): {}", chuoi_loi(e.as_ref()))),
+            }
+        }
+        dem.ghi(ket.0, ket.1);
     }
     Ok(dem)
 }
