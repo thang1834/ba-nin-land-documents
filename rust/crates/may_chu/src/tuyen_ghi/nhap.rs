@@ -940,7 +940,7 @@ async fn ap_to(
     .bind(noi_dung)
     .bind(so_thua)
     .bind(goc_chu.is_some())
-    .bind(goc_chu.as_deref())
+    .bind(goc_chu)
     .execute(&mut *g.kn)
     .await?;
     Ok("sua")
