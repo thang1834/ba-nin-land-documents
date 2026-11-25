@@ -6,5 +6,6 @@
 trung_tam/trien_khai/*.sh text eol=lf
 trung_tam/trien_khai/*.service text eol=lf
 trung_tam/trien_khai/banin-quan-tri text eol=lf
+trung_tam/trien_khai/banin-lam-viec text eol=lf
 # Bản dựng giao diện mới (chỉ phiên điều phối commit): không diff, không gộp, không đổi xuống dòng — xung đột thì dựng lại
 ui/web/dist/** binary

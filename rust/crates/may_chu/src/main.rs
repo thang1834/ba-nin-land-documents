@@ -1,5 +1,5 @@
 //! `banin-may-chu` — cửa Rust trước máy chủ trung tâm (rust/README.md mục "Cửa máy chủ"). Chưa bật ở máy nào.
-//! `banin-may-chu quan-tri …`: việc nền của máy chủ (may_chu::viec_nen) — cùng nhị phân để bộ Rust trên máy chủ không thêm tệp.
+//! `banin-may-chu quan-tri …`, `banin-may-chu lam-viec …`: việc nền của máy chủ (may_chu::viec_nen) — cùng nhị phân để bộ Rust trên máy chủ không thêm tệp.
 
 use std::process::{ExitCode, Stdio};
 
@@ -12,11 +12,15 @@ use tokio::process::{Child, Command};
 async fn main() -> ExitCode {
     let args: Vec<String> = match std::env::args_os().skip(1).map(|a| a.into_string()).collect() {
         Ok(a) => a,
-        Err(_) if std::env::args_os().nth(1).is_some_and(|a| a == "quan-tri") => return ExitCode::from(viec_nen::NHUONG),
+        Err(_) if std::env::args_os().nth(1).is_some_and(|a| a == "quan-tri" || a == "lam-viec") => {
+            return ExitCode::from(viec_nen::NHUONG);
+        }
         Err(_) => Vec::new(),
     };
-    if let Some(("quan-tri", sau)) = args.split_first().map(|(l, s)| (l.as_str(), s)) {
-        return viec_nen::quan_tri::chay(sau).await;
+    match args.split_first().map(|(l, s)| (l.as_str(), s)) {
+        Some(("quan-tri", sau)) => return viec_nen::quan_tri::chay(sau).await,
+        Some(("lam-viec", sau)) => return viec_nen::lam_viec::chay(sau).await,
+        _ => {}
     }
     match chay().await {
         Ok(()) => ExitCode::SUCCESS,

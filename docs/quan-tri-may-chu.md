@@ -221,6 +221,7 @@ Bản Rust của script này (24/11/2026, mặc định tắt): `banin dua-len <
 | `don` — đơn / Thông báo Word | `libbanin_loi.so` | `BANIN_DON_RUST` | `so` hay `1` | `banin-api`, `banin-tho` |
 | `cua` — cửa trước API | `banin-may-chu` | Caddyfile + `banin-cua` | — | `banin-cua`, nạp lại Caddy |
 | `quan-tri` — lệnh `banin-quan-tri` (mục 2) | `banin-may-chu` (lệnh con `quan-tri`) | `BANIN_QUAN_TRI_RUST` | `1` (dạng bản Rust không làm — `nhap-*`, trợ giúp, tham số lạ — thì bản Python) | — (vỏ đọc công tắc mỗi lần chạy) |
+| `viec` — vòng nhận việc của máy làm việc (`banin-tho`) | `banin-may-chu` (lệnh con `lam-viec`) | `BANIN_VIEC_RUST` | `1` (bản Rust nhận việc; thân từng việc — Bước 1 / 2 / 5, ghi sổ nền — vẫn do bản Python làm) | `banin-tho` |
 
 ```text
 sudo banin-van-hanh rust trang-thai                   # bản đang dùng / bản trước, công tắc từng phần, Caddy đang trỏ đâu
@@ -250,7 +251,9 @@ Bật **từng phần một**, ngoài giờ, mỗi phần chạy vài ngày khô
 | 4 | `loi`, `don` chế độ so | `rust bat loi`, `rust bat don` (= `so`) | `journalctl -u banin-api -u banin-tho \| grep "lõi Rust lệch"` | `rust tat loi` / `rust tat don` |
 | 5 | `loi`, `don` Rust trả lời | `rust bat loi 1`, `rust bat don 1` | như trên, thêm thử Rà soát / in đơn | về `so` (`rust bat loi`) hay `rust tat loi` |
 | 6 | `quan-tri` | `rust bat quan-tri` (lúc nào cũng được — không khởi động lại gì) | `sudo banin-quan-tri thiet-bi` in như trước; thêm / khóa thử một Gmail rồi xem dòng nhật ký trong app | `rust tat quan-tri` |
+| 7 | `viec` | `rust bat viec` (khởi động lại `banin-tho`: lúc không còn việc đang làm) | `journalctl -u banin-tho` có dòng `lam-viec: nhận việc …`; việc Bước 1 / 2 / 5 và ghi sổ nền xong như trước | `rust tat viec` |
 
+- `viec`: `banin-tho.service` chạy vỏ `trung_tam/trien_khai/banin-lam-viec` — không bật thì `python -m trung_tam.lam_viec` như trước; bật thì `banin-may-chu lam-viec` nhận việc (cùng câu SQL, cùng sự kiện `viec` như bản Python) rồi giao từng việc cho `python -m trung_tam.lam_viec --viec <id> --lan <n>` và chờ xong (một việc một lúc). Bản Rust thoát 75 (thiếu `TRUNG_TAM_KHO_TEP`, tham số lạ) thì vỏ chạy bản Python. Dịch vụ dừng giữa chừng: việc hết hạn thuê rồi được nhận lại, như trước.
 - `lenh` đi qua `scripts/lenh_rust.py` ở mọi chỗ máy chủ gọi script Bước 0 / 1 / 2 / 5: việc `lam_viec` (Bước 1, Bước 2, báo cáo Bước 5), máy làm việc (Bước 0), và Bước 5 `--chi-cap-nhat-so` của sổ theo dõi nền khi đi đường cũ (`TRUNG_TAM_SO_NEN_CU=1`). Đường mặc định của sổ nền (thẳng trên CSDL, từ 22/11/2026) gọi hàm của Bước 5 ngay trong tiến trình Python nên **không** đổi theo `buoc-5`. Lệnh Rust gặp dạng chưa chắc làm trùng thì nhường (mã 75) — bản Python chạy cùng tham số, việc không hỏng.
 - Bộ Rust bị lỗi chung (sau một lần đưa bản): `rust lui` về bộ trước, mọi công tắc giữ nguyên.
 
