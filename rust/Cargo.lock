@@ -1430,6 +1430,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kho_drive"
+version = "0.1.0"
+dependencies = [
+ "cau_hinh",
+ "futures-util",
+ "getrandom 0.4.3",
+ "google",
+ "loi",
+ "serde_json",
+ "sha1",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1582,6 +1597,7 @@ dependencies = [
  "httpdate",
  "hyper",
  "hyper-util",
+ "kho_drive",
  "loi",
  "md-5",
  "regex",
