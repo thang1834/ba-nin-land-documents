@@ -159,6 +159,20 @@ OnUnitInactiveSec=15min
 [Install]
 WantedBy=timers.target
 EOF
+# Bàn giao tự động lên Drive (trung_tam/ban_giao_drive.py): báo cáo Bước 5 vừa xuất → thư mục "Bàn giao tự động — <xã>", 2 phút / lần
+sed -e 's/kho tep len Drive, don bo dem/ban giao tu dong len Drive/' -e 's/kho_drive dong-bo/kho_drive ban-giao/' \
+    /etc/systemd/system/banin-kho-drive.service > /etc/systemd/system/banin-ban-giao.service
+cat > /etc/systemd/system/banin-ban-giao.timer <<'EOF'
+[Unit]
+Description=Ba Nin - ban giao tu dong len Drive (lich)
+
+[Timer]
+OnBootSec=4min
+OnUnitInactiveSec=2min
+
+[Install]
+WantedBy=timers.target
+EOF
 KHO_DRIVE=$(sed -n 's/^TRUNG_TAM_KHO_DRIVE_TOKEN=//p' /etc/banin/trung_tam.env 2>/dev/null || true)
 if [ -n "$KHO_DRIVE" ] && [ -f "$KHO_DRIVE" ]; then
     chgrp banin "$KHO_DRIVE"
@@ -192,9 +206,9 @@ EOF
 systemctl daemon-reload
 systemctl enable -q --now banin-sao-luu.timer banin-thu-khoi-phuc.timer banin-kiem-tra.timer
 if [ -n "$KHO_DRIVE" ]; then
-    systemctl enable -q --now banin-kho-drive.timer banin-muc-luc.timer
+    systemctl enable -q --now banin-kho-drive.timer banin-muc-luc.timer banin-ban-giao.timer
 else
-    systemctl disable -q --now banin-kho-drive.timer banin-muc-luc.timer 2>/dev/null || true
+    systemctl disable -q --now banin-kho-drive.timer banin-muc-luc.timer banin-ban-giao.timer 2>/dev/null || true
 fi
 BAN_LENH=Python
 [ -x /opt/banin/van_hanh/banin-van-hanh-rust ] && BAN_LENH=Rust
