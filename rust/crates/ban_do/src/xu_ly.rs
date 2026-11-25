@@ -64,6 +64,11 @@ pub fn la_luoi(pts: &[Diem]) -> bool {
     ((x1 - x2).abs() < ds && tron_100(*x1)) || ((y1 - y2).abs() < ds && tron_100(*y1))
 }
 
+/// `la_net_goc`: nét có đỉnh ở gốc tọa độ (0, 0) — nét lạc, không phải ranh
+pub fn la_net_goc(pts: &[Diem]) -> bool {
+    pts.iter().any(|p| p[0].abs() < 1.0 && p[1].abs() < 1.0)
+}
+
 /// `so_level`: 'Level 25' / '25' → '25'
 pub fn so_level(ten: &str) -> Option<String> {
     SO_LEVEL.as_ref()?.captures(ten)?.get(1).map(|m| m.as_str().to_string())
@@ -294,6 +299,8 @@ pub struct ThongKeTo {
     pub bo_manh_vun: usize,
     pub bo_level: Vec<(String, String)>,
     pub bo_canh_khung: Vec<(String, usize)>,
+    /// số nét lạc nối về gốc tọa độ đã bỏ (khóa chỉ có khi > 0)
+    pub bo_net_goc: usize,
     pub tong_so_thua_ghi: Option<i64>,
     pub bo_ngoai_khung: Option<usize>,
     pub lech_so_ghi: Option<LechSo>,
@@ -328,10 +335,11 @@ pub fn xu_ly(raw: &Tho, ts: &ThamSo) -> Kq<To> {
         return khong_chac("dữ liệu thô có đoạn không có điểm");
     }
     let level = ts.level.filter(|l| !l.is_empty());
+    let net_goc = raw.doan.iter().filter(|s| !la_luoi(&s.pts) && la_net_goc(&s.pts)).count();
     let doan: Vec<Doan> = raw
         .doan
         .iter()
-        .filter(|s| !la_luoi(&s.pts) && chu_nhat(&s.pts).is_none())
+        .filter(|s| !la_luoi(&s.pts) && !la_net_goc(&s.pts) && chu_nhat(&s.pts).is_none())
         .cloned()
         .collect();
     let mut bo_level = if level.is_some() { Vec::new() } else { level_khong_ranh(&doan) };
@@ -519,6 +527,7 @@ pub fn xu_ly(raw: &Tho, ts: &ThamSo) -> Kq<To> {
             bo_manh_vun: vun,
             bo_level,
             bo_canh_khung: net_khung,
+            bo_net_goc: net_goc,
             tong_so_thua_ghi: tong_ghi,
             bo_ngoai_khung,
             lech_so_ghi: lech,
@@ -599,6 +608,9 @@ impl ThongKeTo {
             "bo_canh_khung",
             J::Tu(Tu(self.bo_canh_khung.iter().map(|(k, n)| (k.clone(), so_j(*n))).collect())),
         );
+        if self.bo_net_goc > 0 {
+            t.dat("bo_net_goc", so_j(self.bo_net_goc));
+        }
         t.dat("tong_so_thua_ghi", self.tong_so_thua_ghi.map_or(J::Rong, J::Nguyen));
         if let Some(n) = self.bo_ngoai_khung {
             t.dat("bo_ngoai_khung", so_j(n));
@@ -643,6 +655,12 @@ mod tests {
             kind: "line".into(),
             pts: pts.to_vec(),
         }
+    }
+
+    #[test]
+    fn net_goc() {
+        assert!(la_net_goc(&[[0.0, 0.0], [1.0, 1.0]]) && la_net_goc(&[[5.0, 5.0], [0.2, -0.3]]));
+        assert!(!la_net_goc(&[[5.0, 5.0], [406_503.0, 2_351_807.0]]));
     }
 
     #[test]

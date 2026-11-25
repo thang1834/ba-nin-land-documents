@@ -4,11 +4,13 @@
 //!
 //! Không đọc ghi file, không gọi LibreOffice, không lịch: workbook đang sửa là [`bang::So`] (dựng từ bảng ô hiện có), mỗi hàm ghi
 //! trả về qua `So` danh sách [`bang::Sua`] (đặt giá trị / công thức, kiểu, gộp ô, cao dòng, rộng cột, thêm / xóa sheet…) để crate
-//! `xlsx` ghi file. Nguồn số liệu (file trên máy hay CSDL máy chủ) là trait [`so_lieu::Nguon`]; câu "khai ở trang Quản trị" của
+//! `xlsx` ghi file — cầu hai bên là [`bang_xlsx`]; `bao_cao_ngay.json` đọc / ghi qua [`tom_tat`] (dùng chung cho lệnh `banin` và cửa
+//! máy chủ). Nguồn số liệu (file trên máy hay CSDL máy chủ) là trait [`so_lieu::Nguon`]; câu "khai ở trang Quản trị" của
 //! `config.cau_khai_dia_ban` là trait [`CauKhai`]. Đầu vào bản Rust không chắc làm trùng (ghi vào ô bị gộp, tên sheet có dấu
 //! đường dẫn kiểu Windows, số quá lớn…) trả `Loi::KhongChac` để nơi gọi dùng bản Python.
 
 pub mod bang;
+pub mod bang_xlsx;
 pub mod cua;
 mod dien;
 mod doc;
@@ -16,6 +18,7 @@ mod mau;
 mod phu;
 pub mod so_lieu;
 mod ten;
+pub mod tom_tat;
 
 pub use dien::{
     KqDien, TuDem, cap_nhat_khung, dien_bao_cao, dien_ky_tu_dong, dien_sheet_thon, dong_tong_cong, dong_tong_hop, ghi_ky, ghi_nhap_tay,
