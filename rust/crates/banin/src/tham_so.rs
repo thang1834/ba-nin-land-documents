@@ -59,6 +59,30 @@ pub struct Lenh {
     pub tham_so: Vec<ThamSo>,
 }
 
+/// `int(v)` của Python: khoảng trắng hai đầu (`py::cat_so`), dấu `+` / `-`, chữ số mọi bộ (`'٣'`), `_` đứng giữa hai chữ số (`'1_0'`).
+/// None = ValueError; số vượt i64 (Python vẫn nhận) cũng None — báo `invalid int value` như số sai.
+fn so_nguyen_py(v: &str) -> Option<i64> {
+    let s = py::cat_so(v);
+    let (am, than) = match s.strip_prefix('-') {
+        Some(t) => (true, t),
+        None => (false, s.strip_prefix('+').unwrap_or(s)),
+    };
+    let (mut n, mut co_so, mut gach) = (0i64, false, false);
+    for c in than.chars() {
+        if c == '_' {
+            if !co_so || gach {
+                return None;
+            }
+            gach = true;
+            continue;
+        }
+        let d = i64::from(py::gia_tri_so(c)?);
+        n = n.checked_mul(10)?.checked_add(d)?;
+        (co_so, gach) = (true, false);
+    }
+    (co_so && !gach).then_some(if am { -n } else { n })
+}
+
 /// Dừng trước khi chạy: -h (mã 0) hoặc tham số sai (mã 2).
 #[derive(Debug, PartialEq, Eq)]
 pub enum Thoat {
@@ -196,16 +220,18 @@ impl Lenh {
                     }
                 }
             }
-            for v in &gt {
+            for v in &mut gt {
                 match &t.kieu {
                     Kieu::Chon(c) if !c.contains(&v.as_str()) => {
                         // argparse của Python 3.12 / 3.13 (máy chủ, máy quản trị): repr từng lựa chọn (3.14 đổi sang str)
                         let cac: Vec<String> = c.iter().map(|x| repr_chu(x)).collect();
                         return Err(loi(format!("invalid choice: {} (choose from {})", repr_chu(v), cac.join(", "))));
                     }
-                    Kieu::SoNguyen if py::cat(v).parse::<i64>().is_err() => {
-                        return Err(loi(format!("invalid int value: {}", repr_chu(v))));
-                    }
+                    // type=int: giữ số đã đổi như argparse (nơi đọc lấy `cat(v).parse()` ra cùng số)
+                    Kieu::SoNguyen => match so_nguyen_py(v) {
+                        Some(n) => *v = n.to_string(),
+                        None => return Err(loi(format!("invalid int value: {}", repr_chu(v)))),
+                    },
                     _ => {}
                 }
             }
@@ -329,6 +355,32 @@ mod test {
         assert_eq!(g.lay("--da-xu-ly"), Some("-c d"));
         assert!(g.co("--a") && !g.co("--b"));
         assert_eq!(doc("--inp|x|--lu|excel").unwrap().lay("--luong"), Some("excel"));
+    }
+
+    #[test]
+    fn so_nguyen_nhu_int() {
+        // int() của Python nhận: khoảng trắng, dấu, `_` giữa hai chữ số, chữ số mọi bộ, số 0 đầu
+        for (vao, ra) in [(" 3 ", "3"), ("+3", "3"), ("-0", "0"), ("1_0", "10"), ("٣", "3"), ("007", "7")] {
+            assert_eq!(doc(&format!("--input|x|--so|{vao}")).unwrap().lay("--so"), Some(ra), "{vao}");
+        }
+        // số cuối vượt i64: Python nhận, bản Rust báo như số sai (chưa làm)
+        for vao in [
+            "1.5",
+            "_1",
+            "1_",
+            "1__0",
+            "+",
+            "- 1",
+            "0x1",
+            "1e3",
+            "\u{1c}3",
+            "99999999999999999999",
+        ] {
+            assert_eq!(
+                cau(&format!("--input|x|--so|{vao}")),
+                format!("argument --so: invalid int value: {}", repr_chu(vao))
+            );
+        }
     }
 
     #[test]

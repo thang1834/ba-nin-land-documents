@@ -24,8 +24,9 @@ import so_tep as ST
 GOC = Path(__file__).resolve().parents[2]
 BIEN_RUST = 'BANIN_LENH_RUST_TEP'
 BIEN_NOI_LOI = 'BANIN_SO_NOI_LOI'             # 1: bỏ phần chi tiết của lỗi Python trong câu ("(JSONDecodeError: …)")
-SCRIPT = {'1': '1_process_land_data.py', '2': '2_gcn_tracker.py', '5': '5_export_ocr_report.py', 'ngay': 'bao_cao_ngay.py'}
-LENH_RUST = {'1': 'buoc-1', '2': 'buoc-2', '5': 'buoc-5', 'ngay': 'bao-cao-ngay'}
+SCRIPT = {'1': '1_process_land_data.py', '2': '2_gcn_tracker.py', '4': '4_ocr_processor.py', '5': '5_export_ocr_report.py',
+          'ngay': 'bao_cao_ngay.py'}
+LENH_RUST = {'1': 'buoc-1', '2': 'buoc-2', '4': 'buoc-4', '5': 'buoc-5', 'ngay': 'bao-cao-ngay'}
 HET_GIO = 900
 MA_NHUONG = 75                                # bản Rust nhường bản Python (scripts/lenh_rust.py)
 
