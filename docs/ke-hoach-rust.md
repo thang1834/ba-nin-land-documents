@@ -71,7 +71,7 @@ Quy tắc giữ an toàn:
 |---|---|---|
 | FastAPI, uvicorn | axum 0.8, utoipa 6.0 | Thấp |
 | SQLAlchemy, psycopg | sqlx 0.9 | Vừa: phải viết lại truy vấn |
-| requests, google-auth | reqwest 0.13, yup-oauth2 12.1 | Thấp |
+| requests, google-auth | reqwest + rustls + rustls-graviola + webpki-roots, crate `google` tự viết (yup-oauth2 bật ring — mã C; chốt 25/11/2026, `rust/thu-nghiem/https/`) | Thấp |
 | pandas, openpyxl (đọc) | calamine 0.38 | Thấp |
 | openpyxl (tạo mới) | rust_xlsxwriter 0.103 | Thấp |
 | openpyxl (**sửa file mẫu giữ định dạng**) | Sửa thẳng XML (quick-xml + zip); umya-spreadsheet đã thử, không dùng | Vừa: đã thử, không khác ô nào |

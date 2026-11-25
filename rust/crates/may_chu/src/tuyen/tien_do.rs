@@ -123,40 +123,40 @@ macro_rules! gio_sql {
 
 // ------------------------------------------------------------------------------------------------------------ đọc CSDL
 /// dict JSON (khóa, giá trị) giữ thứ tự
-type DictJ = [(Box<str>, J)];
+pub(super) type DictJ = [(Box<str>, J)];
 /// dòng sổ theo dõi: (tab, mã tờ-thửa, cột COT_SO)
-type DongSo = (String, String, Vec<Option<String>>);
+pub(super) type DongSo = (String, String, Vec<Option<String>>);
 
 /// Dữ liệu thô của một địa bàn, đọc từ CSDL.
 pub(crate) struct Tho {
-    ma: String,
-    ten: String,
-    quy_doi: J,
+    pub(super) ma: String,
+    pub(super) ten: String,
+    pub(super) quy_doi: J,
     /// (tên, to_ban_do, thon_cu) theo thứ tự thôn
-    thon: Vec<(String, J, J)>,
+    pub(super) thon: Vec<(String, J, J)>,
     /// sổ theo dõi: (lúc sửa cuối, [(tab, mã, cột COT_SO)]); chưa có dòng nào → None
-    so: Option<(String, Vec<DongSo>)>,
+    pub(super) so: Option<(String, Vec<DongSo>)>,
     /// nhật ký 'ban_do' day_len / tho_buoc_1: (hành động, sau, lúc)
-    nhat_ky_b1: Vec<(String, J, Option<String>)>,
+    pub(super) nhat_ky_b1: Vec<(String, J, Option<String>)>,
     /// quy chủ đã ghép (ghep_quy_chu)
-    moi: Bang,
+    pub(super) moi: Bang,
     /// phan_loai_thua: (tdp, phiên, mã, cột COT_B1)
-    b1: Vec<(String, String, String, Vec<Option<String>>)>,
+    pub(super) b1: Vec<(String, String, String, Vec<Option<String>>)>,
     /// bao_cao: (id phiên OCR, tên, kiem, lúc tạo)
-    bao_cao: Vec<(Option<i64>, String, J, String)>,
+    pub(super) bao_cao: Vec<(Option<i64>, String, J, String)>,
     /// phien_ocr: (id, mã, tong_ket, manifest, lúc tạo)
-    phien_ocr: Vec<(i64, String, J, J, String)>,
-    so_ho_so: HashMap<i64, i64>,
+    pub(super) phien_ocr: Vec<(i64, String, J, J, String)>,
+    pub(super) so_ho_so: HashMap<i64, i64>,
     /// ra_soat_dong của bảng ra_soat.xlsx: (id phiên, trạng thái, số dòng, lúc sửa cuối)
-    ra_soat: Vec<(i64, String, i64, Option<String>)>,
+    pub(super) ra_soat: Vec<(i64, String, i64, Option<String>)>,
     /// (id phiên, mã hồ sơ) có dòng Đã kiểm
-    da_kiem: Vec<(i64, String)>,
+    pub(super) da_kiem: Vec<(i64, String)>,
     /// ho_so_quet loại gcn: (đơn vị, đường)
-    ho_so_quet: Vec<(String, String)>,
+    pub(super) ho_so_quet: Vec<(String, String)>,
     /// ho_so của phiên OCR hồ sơ GCN: (id phiên, mã)
-    ho_so: Vec<(i64, String)>,
+    pub(super) ho_so: Vec<(i64, String)>,
     /// ban_giao theo giờ ghi: (mã hồ sơ, phiên, thôn)
-    so_bg: Vec<(String, String, String)>,
+    pub(super) so_bg: Vec<(String, String, String)>,
 }
 
 fn doc_j(s: Option<String>) -> Kq<J> {
@@ -388,7 +388,7 @@ fn ds_j<'a>(t: &'a [(Box<str>, J)], k: &str) -> Option<&'a J> {
 }
 
 /// `v or {}` của một dict JSON; dạng khác → nhường (bản Python lỗi `.get`).
-fn tu_hoac(v: &J) -> Kq<&DictJ> {
+pub(super) fn tu_hoac(v: &J) -> Kq<&DictJ> {
     match v {
         J::Tu(t) => Ok(t),
         x if !dl::co(x) => Ok(&[]),
@@ -457,7 +457,7 @@ fn luc_buoc_1(dong: &[(String, J, Option<String>)]) -> Kq<HashMap<String, Gio>> 
 }
 
 /// `_so_theo_doi` → (số liệu sổ | None, {Mã tờ-thửa: …}).
-fn so_theo_doi(t: &Tho) -> Kq<(V, Tu)> {
+pub(super) fn so_theo_doi(t: &Tho) -> Kq<(V, Tu)> {
     let Some((luc, dong)) = &t.so else {
         return Ok((V::Rong, Tu::default()));
     };
