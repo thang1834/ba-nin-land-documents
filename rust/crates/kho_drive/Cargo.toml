@@ -10,12 +10,17 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+buoc_1 = { path = "../buoc_1" }
 cau_hinh = { path = "../cau_hinh" }
+chrono.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 google = { path = "../google" }
 loi = { path = "../loi" }
+phu_phan_loai = { path = "../phu_phan_loai" }
 serde_json.workspace = true
 sha1.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["fs", "sync"] }
+xlsx = { path = "../xlsx" }

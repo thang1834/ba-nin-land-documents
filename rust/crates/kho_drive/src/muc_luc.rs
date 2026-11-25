@@ -111,7 +111,7 @@ pub fn khuc(s: &str) -> String {
 }
 
 /// `phan_loai_sheet.khoa`
-fn khoa_pl(dot: &str) -> String {
+pub(crate) fn khoa_pl(dot: &str) -> String {
     format!("banin_pl_{}", &khuc(dot)[..16])
 }
 
@@ -1093,6 +1093,11 @@ pub async fn dong_bo_muc_luc<T: NguonToken>(dr: &Drive<T>, kho: &Kho, du_lieu: &
     let mut dem = gh.dem.into_inner().unwrap_or_default();
     dem.bo_vao_thung_rac += so_bo;
     Ok(ket_qua(dem))
+}
+
+/// `phan_loai_sheet.ten` với {phiên: TDP} dạng danh sách cặp.
+pub(crate) fn ten_pl_pub(ten_xa: &str, dot: &str, tdp: &[(String, Option<String>)]) -> String {
+    ten_pl(ten_xa, dot, &PhienB1 { ds: tdp.to_vec() })
 }
 
 /// Dùng ở `sheet` (`thu_muc_bang`).

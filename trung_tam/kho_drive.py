@@ -315,9 +315,10 @@ def danh_dau_lai(kho, tao_dr):
     return tong, moi
 
 
-def chay_rust(argv):
-    """BANIN_LENH_RUST có kho-drive và có nhị phân: chạy `banin-may-chu kho-drive <argv>` → mã thoát; None khi tắt, thiếu nhị phân, không
-    chạy được hay bản Rust nhường (lenh_rust.MA_NHUONG) — bản Python chạy cả lượt."""
+def chay_rust(argv, lenh='kho-drive'):
+    """BANIN_LENH_RUST có `lenh` (kho-drive; drive-sheet — lượt nền Sheet sổ theo dõi / phân loại) và có nhị phân: chạy
+    `banin-may-chu kho-drive <argv>` → mã thoát; None khi tắt, thiếu nhị phân, không chạy được hay bản Rust nhường (lenh_rust.MA_NHUONG)
+    — bản Python chạy cả lượt."""
     scripts = str(Path(__file__).resolve().parent.parent / 'scripts')
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
@@ -325,12 +326,12 @@ def chay_rust(argv):
     import subprocess
 
     import lenh_rust
-    tep = lenh_rust.nhi_phan('kho-drive')
+    tep = lenh_rust.nhi_phan(lenh)
     if not tep:
         return None
     cua = Path(tep).with_name('banin-may-chu' + ('.exe' if os.name == 'nt' else ''))
     if not cua.is_file():
-        logging.getLogger('lenh_rust').warning('BANIN_LENH_RUST bật kho-drive nhưng không có %s — chạy bản Python', cua)
+        logging.getLogger('lenh_rust').warning('BANIN_LENH_RUST bật %s nhưng không có %s — chạy bản Python', lenh, cua)
         return None
     try:
         ma = subprocess.run([str(cua), 'kho-drive', *argv]).returncode

@@ -172,7 +172,10 @@ pub async fn thu_muc_bang<T: NguonToken>(dr: &Drive<T>, db: i64, ten_xa: &str) -
         }
     };
     let mut cha = goc.clone();
-    for (ten_tm, them) in [(ten(ten_xa), Vec::new()), (BANG.to_string(), vec![(KHOA_BANG.to_string(), db.to_string())])] {
+    for (ten_tm, them) in [
+        (ten(ten_xa), Vec::new()),
+        (BANG.to_string(), vec![(KHOA_BANG.to_string(), db.to_string())]),
+    ] {
         let con = dr
             .files_list(
                 &format!(
@@ -233,7 +236,10 @@ async fn dong_bo_trong_khoa<T: NguonToken, B: Ban>(
     let nd = ban.dung().await?;
     let mut f: Option<Value> = None;
     if let Some((id, _)) = &co {
-        match dr.tai_len_byte(&nd, &json!({"properties": {KHOA_SHA: dau}}), Some(id), MIME_XLSX, "id").await {
+        match dr
+            .tai_len_byte(&nd, &json!({"properties": {KHOA_SHA: dau}}), Some(id), MIME_XLSX, "id")
+            .await
+        {
             Ok(v) => f = Some(v),
             Err(LoiDrive::Http { status: 404, .. }) => {}
             Err(e) => return Err(e.into()),

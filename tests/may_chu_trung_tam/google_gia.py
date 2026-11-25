@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 THU_MUC = 'application/vnd.google-apps.folder'
 LOI_TAT = 'application/vnd.google-apps.shortcut'
 SHEET = 'application/vnd.google-apps.spreadsheet'
+XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 TRANG = 4
 
 
@@ -85,12 +86,14 @@ class Drive:
         return '/'.join(reversed(out))
 
     def anh(self):
-        """Trạng thái cuối, không phụ thuộc id: [(đường dẫn theo tên, loại, thuộc tính, thùng rác, đích lối tắt, sha256)] đã xếp."""
+        """Trạng thái cuối, không phụ thuộc id: [(đường dẫn theo tên, loại, thuộc tính, thùng rác, đích lối tắt, sha256)] đã xếp. Google
+        Sheet (tải lên từ xlsx — hai bản ghi xlsx khác byte) không kèm sha256: so nội dung bằng sheet_xlsx()."""
         out = []
         for i, f in self.tep.items():
             dich = (f.get('shortcutDetails') or {}).get('targetId')
+            sha = hashlib.sha256(f['noi_dung']).hexdigest() if f['noi_dung'] and f['mimeType'] != SHEET else None
             out.append((self.duong(i), f['mimeType'], json.dumps(f['properties'], sort_keys=True), f['trashed'],
-                        self.duong(dich) if dich else None, hashlib.sha256(f['noi_dung']).hexdigest() if f['noi_dung'] else None))
+                        self.duong(dich) if dich else None, sha))
         return sorted(out, key=repr)
 
     def yeu_cau(self, bo_token=True):
@@ -207,13 +210,22 @@ def may_chu(dr):
                 f = dr.tep[m.group(1)]
                 dr.nhat_ky.append(dr.doi_id({'method': method, 'duong': duong, 'q': q}))
                 return self.gui(200, dr.tai_nguyen(f))
-            if duong == '/upload/drive/v3/files' and q.get('uploadType') == 'multipart':
+            mu = re.fullmatch(r'/upload/drive/v3/files(?:/(\w+))?', duong)
+            if mu and q.get('uploadType') == 'multipart':
                 tin = BytesParser().parsebytes(f'Content-Type: {self.headers.get("Content-Type")}\r\n\r\n'.encode() + b)
                 phan = tin.get_payload()
                 meta = json.loads(phan[0].get_payload(decode=True))
                 noi = phan[1].get_payload(decode=True)
-                dr.nhat_ky.append(dr.doi_id({'method': self.command, 'duong': duong, 'q': q, 'json': meta,
-                                             'mime': phan[1].get_content_type(), 'sha': hashlib.sha256(noi).hexdigest()}))
+                mime = phan[1].get_content_type()
+                dr.nhat_ky.append(dr.doi_id({'method': self.command, 'duong': duong, 'q': q, 'json': meta, 'mime': mime,
+                                             'sha': None if mime == XLSX else hashlib.sha256(noi).hexdigest()}))
+                if mu.group(1):                 # thay nội dung file có sẵn (PATCH)
+                    f = dr.tep.get(mu.group(1))
+                    if f is None or f['trashed']:
+                        return self.gui(404, {'error': {'errors': [{'reason': 'notFound'}], 'code': 404}})
+                    f['noi_dung'] = noi
+                    f['properties'].update(meta.get('properties') or {})
+                    return self.gui(200, {'id': f['id']})
                 return self.tao_tep(meta, noi)
             if duong == '/upload/drive/v3/files' and q.get('uploadType') == 'resumable' and method == 'POST':
                 meta = json.loads(b)
@@ -238,14 +250,41 @@ def may_chu(dr):
         def tao_tep(self, meta, noi):
             if meta['name'] in dr.loi_tai_len:
                 return self.gui(*dr.loi_tai_len[meta['name']])
-            i = dr.them(meta['name'], (meta.get('parents') or ['my_drive'])[0], noi, thuoc_tinh=meta.get('properties'))
+            i = dr.them(meta['name'], (meta.get('parents') or ['my_drive'])[0], noi, thuoc_tinh=meta.get('properties'),
+                        loai=meta.get('mimeType', 'application/octet-stream'))
             d = dr.tai_nguyen(dr.tep[i])
-            return self.gui(200, {k: d[k] for k in ('id', 'name', 'size', 'sha256Checksum')})
+            return self.gui(200, {k: d[k] for k in ('id', 'name', 'size', 'sha256Checksum') if k in d})
 
     s = ThreadingHTTPServer(('127.0.0.1', 0), Xu)
     s.daemon_threads = True
     threading.Thread(target=s.serve_forever, daemon=True).start()
     return s
+
+
+def sheet_xlsx(dr):
+    """{tên Sheet: {'tab': [tên tab], <tab>: {'o': [[giá trị]], 'kieu': {ô: (đậm, cỡ, nền, dạng số, xuống dòng, canh dọc)}, 'khung',
+    'loc', 'rong'}}} — nội dung các Google Sheet (bản xlsx đã tải lên) đọc bằng openpyxl, để so ô từng ô hai bản; ô A2 của tab Tổng hợp
+    bỏ phần giờ cập nhật."""
+    import io
+
+    import openpyxl
+    out = {}
+    for f in dr.tep.values():
+        if f['mimeType'] != SHEET or not f['noi_dung']:
+            continue
+        wb = openpyxl.load_workbook(io.BytesIO(f['noi_dung']))
+        tab = {}
+        for ws in wb.worksheets:
+            o = [[c.value for c in r] for r in ws.iter_rows()]
+            if ws.title == 'Tổng hợp' and len(o) > 1 and isinstance(o[1][0], str):
+                o[1][0] = o[1][0].split('. ', 1)[-1]
+            kieu = {c.coordinate: (bool(c.font.b), c.font.sz, c.fill.fgColor.rgb if c.fill.fill_type else None, c.number_format,
+                                   bool(c.alignment.wrap_text), c.alignment.vertical)
+                    for r in ws.iter_rows() for c in r if c.has_style}
+            rong = {k: d.width for k, d in ws.column_dimensions.items() if d.customWidth}
+            tab[ws.title] = {'o': o, 'kieu': kieu, 'khung': ws.freeze_panes, 'loc': ws.auto_filter.ref, 'rong': rong}
+        out[f['name']] = {'tab': list(tab), **tab}
+    return out
 
 
 def token(tep):
