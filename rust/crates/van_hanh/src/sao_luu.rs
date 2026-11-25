@@ -82,7 +82,6 @@ fn goc_he_thong(dr: &mut DriveRest) -> Result<(Option<Gt>, Vec<Gt>), LoiKho> {
                  bỏ thư mục kia rồi chạy lại",
                 goc.len()
             ),
-            status: None,
         });
     }
     let Some(g) = goc.first().map(|g| (*g).clone()) else {
@@ -113,7 +112,6 @@ fn cac_thu_muc(dr: &mut DriveRest, tao: bool) -> Result<BaThuMuc, LoiKho> {
                 py::repr_ds(&thieu.iter().map(|s| s.to_string()).collect::<Vec<_>>()),
                 py::repr_ds(&la)
             ),
-            status: None,
         });
     }
     let moi_tm = |dr: &mut DriveRest, ten_tm: &str, cha_tm: Option<&str>| -> Result<String, LoiKho> {
