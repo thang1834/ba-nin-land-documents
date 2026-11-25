@@ -27,6 +27,14 @@ pub struct CauHinh {
     /// Thư mục kho tệp (TRUNG_TAM_KHO_TEP, trung_tam/kho_tep.py) — tuyến nhận ảnh ghi vào đây; không đặt thì Python trả 503.
     pub kho_tep: Option<PathBuf>,
     pub web_dist: PathBuf,
+    /// Bản dựng của bản trước (TRUNG_TAM_WEB_DIST_CU): assets/* tab đang mở từ bản trước còn xin (routers/web.py).
+    pub web_dist_cu: PathBuf,
+    /// Tên gốc của bản web (TRUNG_TAM_WEB_GOC, đã bỏ khoảng trắng và `/` cuối); trống = không chuyển tên.
+    pub web_goc: String,
+    /// Thư mục bản app đã phát hành (TRUNG_TAM_BAN_APP, routers/ban_app.py).
+    pub ban_app: Option<PathBuf>,
+    /// Thư mục gói mã đã phát hành (TRUNG_TAM_GOI_MA, trung_tam/goi_ma.py).
+    pub goi_ma: Option<PathBuf>,
     /// File công tắc từng tuyến (cong_tac.rs).
     pub tep_cong_tac: Option<PathBuf>,
     /// Dòng công tắc cố định trong biến môi trường.
@@ -113,6 +121,15 @@ pub fn doc(tham_so: impl Iterator<Item = String>) -> Result<ThamSo, String> {
         co_drive: lay("TRUNG_TAM_KHO_DRIVE_TOKEN").is_some(),
         kho_tep: lay("TRUNG_TAM_KHO_TEP").map(PathBuf::from),
         web_dist: lay("TRUNG_TAM_WEB_DIST").map_or_else(|| Path::new("ui").join("web").join("dist"), PathBuf::from),
+        web_dist_cu: lay("TRUNG_TAM_WEB_DIST_CU")
+            .map_or_else(|| Path::new("..").join("cu").join("ui").join("web").join("dist"), PathBuf::from),
+        web_goc: lay("TRUNG_TAM_WEB_GOC")
+            .unwrap_or_default()
+            .trim()
+            .trim_end_matches('/')
+            .to_string(),
+        ban_app: lay("TRUNG_TAM_BAN_APP").map(PathBuf::from),
+        goi_ma: lay("TRUNG_TAM_GOI_MA").map(PathBuf::from),
         tep_cong_tac: cua("BANIN_CUA_TUYEN").map(PathBuf::from),
         cong_tac: cua("BANIN_CUA_TAT").unwrap_or_default(),
         so_ket_noi: u32::try_from(so("BANIN_CUA_SO_KET_NOI", 5)?)

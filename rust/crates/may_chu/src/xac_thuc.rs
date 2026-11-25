@@ -88,6 +88,16 @@ async fn tim(kn: &mut PgConnection, bam: &str, han_web_gio: i32) -> Kq<Dong> {
 /// xac_thuc.nguoi_hien_tai. `cho_tho`: tuyến nằm trong TUYEN_CUA_THO. `chi_doc`: không ghi gì (chạy kèm để so).
 pub async fn vao(app: &UngDung, dau: &Parts, cho_tho: bool, chi_doc: bool) -> Kq<(KetNoi, Ai)> {
     let ban = kiem_ban_app(dau, app.cau_hinh.ban_toi_thieu)?;
+    vao_voi_ban(app, dau, ban, cho_tho, chi_doc).await
+}
+
+/// xac_thuc.nguoi_moi_ban: như [`vao`] nhưng không chặn app cũ (426) — tuyến app dùng để tự cập nhật (gói mã).
+pub async fn vao_moi_ban(app: &UngDung, dau: &Parts, cho_tho: bool) -> Kq<(KetNoi, Ai)> {
+    let ban = kiem_ban_app(dau, 0)?;
+    vao_voi_ban(app, dau, ban, cho_tho, false).await
+}
+
+async fn vao_voi_ban(app: &UngDung, dau: &Parts, ban: Option<i32>, cho_tho: bool, chi_doc: bool) -> Kq<(KetNoi, Ai)> {
     let chuoi = chuoi_phien(dau)?;
     if chuoi.is_empty() {
         return Err(api(StatusCode::UNAUTHORIZED, CHUA_DANG_NHAP, "Chưa đăng nhập.", None));
