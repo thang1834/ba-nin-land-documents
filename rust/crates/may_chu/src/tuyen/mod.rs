@@ -17,7 +17,7 @@ mod quan_tri_thon;
 mod ra_soat;
 pub(crate) mod ra_soat_dong;
 mod so_sach;
-mod so_theo_doi;
+pub(crate) mod so_theo_doi;
 mod tho;
 mod tien_do;
 pub(crate) mod tiep_nhan;

@@ -44,6 +44,10 @@ THEO_DIA_BAN = {
     'tep': ['?tien_to=dau_vao/', '?tien_to=dau_vao/ban_do/a%25', '?tien_to=_'],
 }
 
+# tuyến phát tệp (rust/crates/may_chu/src/tep/) không cần id: trang đầu, bản web, bản app, gói mã — test đủ ở test_cua_rust_tep.py
+CAC_TUYEN_TEP = ['/', '/lam-viec', '/lam-viec/', '/lam-viec/ra_soat_ocr', '/lam-viec/assets/khong-co.js', '/api/v1/ban-app/windows-x86_64',
+                 '/api/v1/ban-app/android-apk', '/api/v1/ban-app/windows-x86_64/bo-cai', '/api/v1/ban-app/android-apk/bo-cai', '/api/v1/goi-ma/BaNin']
+
 
 def cac_tuyen(dia_ban, viec, ids=None):
     """Đường dẫn + truy vấn của mọi tuyến đã chuyển, kèm dạng lạ mà cửa phải nhường Python. ids: {loại: [id]} của các bản ghi khác."""
@@ -196,7 +200,7 @@ def main(argv=None):
         viec = [v['id'] for i in db for v in py.get(f'/api/v1/dia-ban/{i}/viec?gon=true&gioi_han=20').json()]
         ids = _lay_id(py, db)
         for _ in range(a.lan):
-            for d in cac_tuyen(db, viec, ids):
+            for d in [*cac_tuyen(db, viec, ids), *CAC_TUYEN_TEP]:
                 x, y = py.get(d), rs.get(d)
                 n += 1
                 cua += y.headers.get('x-banin-cua') == 'rust'
