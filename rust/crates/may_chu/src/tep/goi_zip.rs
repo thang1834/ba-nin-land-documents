@@ -1,5 +1,6 @@
-//! Gói ZIP xác định, tải tiếp được — bản Rust của trung_tam/goi_zip.py (chỉ mục là tệp kho: gói hồ sơ xuất kèm báo cáo Bước 5; mục
-//! dựng sẵn bằng bytes của ZIP Chia phiên ở lại Python). Cùng danh sách mục + mốc giờ → cùng từng byte, cùng `co`, cùng ETag với bản
+//! Gói ZIP xác định, tải tiếp được — bản Rust của trung_tam/goi_zip.py: gói hồ sơ xuất kèm báo cáo Bước 5 (mục là tệp kho) và gói của
+//! một phần Chia phiên đã giữ trong vé (thêm mục dựng sẵn bằng bytes — bảng xlsx bản Python dựng lúc cấp vé; dựng gói Chia mới vẫn ở
+//! Python). Cùng danh sách mục + mốc giờ → cùng từng byte, cùng `co`, cùng ETag với bản
 //! Python: ZIP_STORED, không thư mục / chú thích, cờ UTF-8 khi tên không ASCII, ZIP64 khi tệp / vị trí / danh mục vượt 4 GB hay ≥ 65.535
 //! mục. CRC-32 tệp kho lưu đệm ở `<kho>/.crc/<2>/<2>/<sha256>` (8 chữ hex, ghi qua tên tạm rồi đổi tên) như `KhoTep.crc32` — hai bản
 //! dùng chung số đã lưu.
@@ -15,6 +16,8 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use axum::body::Bytes;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use http_body::Frame;
 use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
@@ -28,9 +31,17 @@ const PHIEN_BAN: u32 = 1;
 const TRAN_32: u64 = 0xFFFF_FFFF;
 const TRAN_16: u64 = 0xFFFF;
 
+/// Nguồn của một mục: tệp kho (sha256, số byte) hay nội dung dựng sẵn.
+pub enum Nguon {
+    Kho(String, u64),
+    Byte(Vec<u8>),
+}
+
 struct Muc {
     ten: String,
+    /// sha256 của tệp kho; mục dựng sẵn: sha256 của nội dung (chỉ cho ETag).
     sha: String,
+    dl: Option<Vec<u8>>,
     co: u64,
     vt: u64,
     z64: bool,
@@ -153,15 +164,20 @@ fn chu_json(s: &str) -> Kq<String> {
 
 impl GoiZip {
     /// GoiZip(muc=[(tên, (sha256, số byte))], luc): luc là `isoformat()` của mốc giờ (giờ Việt Nam không múi) hay None.
-    pub fn moi(ds: Vec<(String, String, u64)>, luc: Option<String>) -> Kq<Self> {
+    pub fn moi(ds: Vec<(String, Nguon)>, luc: Option<String>) -> Kq<Self> {
         let (ngay, gio) = gio_dos(luc.as_deref())?;
         let mut muc = Vec::with_capacity(ds.len());
         let mut phan = Vec::with_capacity(ds.len() * 2 + 2);
         let mut vt: u64 = 0;
-        for (i, (ten, sha, co)) in ds.into_iter().enumerate() {
+        for (i, (ten, nguon)) in ds.into_iter().enumerate() {
+            let (sha, dl, co) = match nguon {
+                Nguon::Kho(sha, co) => (sha, None, co),
+                Nguon::Byte(b) => (hex(&Sha256::digest(&b)), Some(b.clone()), b.len() as u64),
+            };
             let m = Muc {
                 ten,
                 sha,
+                dl,
                 co,
                 vt,
                 z64: co >= TRAN_32,
@@ -214,7 +230,7 @@ impl GoiZip {
             dau.push_str(&format!("[{},{},{}]", chu_json(&m.ten)?, m.co, chu_json(&m.sha)?));
         }
         dau.push_str("]]");
-        let bam: String = Sha256::digest(dau.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+        let bam = hex(&Sha256::digest(dau.as_bytes()));
         Ok(Self {
             muc,
             luc,
@@ -227,7 +243,7 @@ impl GoiZip {
         })
     }
 
-    /// GoiZip.tu_json(du_lieu của vé): mục dựng sẵn bằng bytes (ZIP Chia) → nhường.
+    /// GoiZip.tu_json(du_lieu của vé): mục `[tên, sha256, số byte]` hay `[tên, null, base64]` (dựng sẵn).
     pub fn tu_json(d: &J) -> Kq<Self> {
         let la = Loi::Nhuong("gói trong vé dạng lạ");
         let luc = match d.lay("luc") {
@@ -243,13 +259,14 @@ impl GoiZip {
             };
             match b.as_slice() {
                 [J::Chu(ten), J::Chu(sha), J::So(co)] if !sha.is_empty() => {
-                    muc.push((
-                        ten.clone(),
-                        sha.clone(),
-                        co.parse().map_err(|_| Loi::Nhuong("gói trong vé dạng lạ"))?,
-                    ));
+                    let co = co.parse().map_err(|_| Loi::Nhuong("gói trong vé dạng lạ"))?;
+                    muc.push((ten.clone(), Nguon::Kho(sha.clone(), co)));
                 }
-                _ => return Err(Loi::Nhuong("gói trong vé có mục dựng sẵn / dạng lạ")),
+                [J::Chu(ten), sha, J::Chu(b64)] if !sha.dung() => {
+                    let b = STANDARD.decode(b64).map_err(|_| Loi::Nhuong("base64 của mục dựng sẵn lạ"))?;
+                    muc.push((ten.clone(), Nguon::Byte(b)));
+                }
+                _ => return Err(Loi::Nhuong("gói trong vé dạng lạ")),
             }
         }
         Self::moi(muc, luc)
@@ -259,20 +276,23 @@ impl GoiZip {
     pub fn ra_json(&self) -> serde_json::Value {
         serde_json::json!({
             "luc": self.luc,
-            "muc": self.muc.iter().map(|m| serde_json::json!([m.ten, m.sha, m.co])).collect::<Vec<_>>(),
+            "muc": self.muc.iter().map(|m| match &m.dl {
+                None => serde_json::json!([m.ten, m.sha, m.co]),
+                Some(b) => serde_json::json!([m.ten, null, STANDARD.encode(b)]),
+            }).collect::<Vec<_>>(),
         })
     }
 
     /// Số tệp kho (so_tep).
     pub fn so_tep(&self) -> usize {
-        self.muc.len()
+        self.muc.iter().filter(|m| m.dl.is_none()).count()
     }
 
     /// Mọi tệp của gói có trên đĩa đúng số byte (bản Python tải về từ Drive tệp đã rời bộ đệm — không có thì nhường).
     pub fn du_tep(&self, kho: &Path) -> bool {
         self.muc
             .iter()
-            .all(|m| std::fs::metadata(duong(kho, &m.sha)).is_ok_and(|x| x.is_file() && x.len() == m.co))
+            .all(|m| m.dl.is_some() || std::fs::metadata(duong(kho, &m.sha)).is_ok_and(|x| x.is_file() && x.len() == m.co))
     }
 
     /// Phát byte [dau, cuoi] (cả hai đầu) của gói thành thân trả lời.
@@ -291,6 +311,10 @@ impl GoiZip {
         });
         ThanGoi { rx }
     }
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 fn duong(kho: &Path, sha: &str) -> PathBuf {
@@ -372,7 +396,14 @@ impl May<'_> {
         if let Some(c) = self.crc.get(&m.sha) {
             return Ok(*c);
         }
-        let c = crc_tep(self.kho, &m.sha)?;
+        let c = match &m.dl {
+            Some(b) => {
+                let mut crc = flate2::Crc::new();
+                crc.update(b);
+                crc.sum()
+            }
+            None => crc_tep(self.kho, &m.sha)?,
+        };
         self.crc.insert(m.sha.clone(), c);
         Ok(c)
     }
@@ -451,6 +482,12 @@ impl May<'_> {
                         Self::gui(tx, std::mem::take(&mut gom))?;
                     }
                     let m = g.muc.get(i).ok_or(io::ErrorKind::InvalidData)?;
+                    if let Some(b) = &m.dl {
+                        gom.extend(cat(b)?);
+                        vt = bd + den;
+                        k += 1;
+                        continue;
+                    }
                     let mut f = mo(self.kho, &m.sha)?;
                     f.seek(SeekFrom::Start(tu))?;
                     let mut con = den - tu;
@@ -561,7 +598,7 @@ mod test {
 
     #[test]
     fn khoang_nhu_python() {
-        let goi = GoiZip::moi(vec![("a/b.pdf".into(), "ab".repeat(32), 10)], None).unwrap();
+        let goi = GoiZip::moi(vec![("a/b.pdf".into(), Nguon::Kho("ab".repeat(32), 10))], None).unwrap();
         let h = |r: &str, ir: Option<&str>| {
             let mut h = hyper::HeaderMap::new();
             h.insert("range", r.parse().unwrap());
