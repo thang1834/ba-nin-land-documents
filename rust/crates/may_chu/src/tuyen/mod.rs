@@ -2,7 +2,7 @@
 //! [`Loi::Nhuong`], cửa chuyển sang Python.
 
 pub(crate) mod ban_do;
-mod cau_hinh_app;
+pub(crate) mod cau_hinh_app;
 mod chung;
 mod dia_ban;
 mod doi_chieu_chu;
@@ -11,6 +11,7 @@ mod hoi_dap;
 mod lich_su;
 mod nguoi;
 mod nhap;
+mod nhap_don_mac_dinh;
 pub(crate) mod nhat_ky;
 mod quan_tri;
 mod quan_tri_thon;
@@ -135,6 +136,12 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/su-kien", crate::su_kien::khong_dung),
     tuyen!("/api/v1/nhap/dia-ban", nhap::khai_bao),
     tuyen!("/api/v1/nhap/dia-ban/{id}/ban-do/quy-chu-sua", nhap::quy_chu_sua),
+    tuyen!(
+        "/api/v1/dia-ban/{id}/nhap-don/mac-dinh",
+        nhap_don_mac_dinh::mac_dinh,
+        false,
+        KHONG_LUU
+    ),
 ];
 
 /// Cache-Control của trả lời mang dữ liệu cá nhân (KHONG_LUU của routers/doi_chieu_chu.py, nhap_don.py).

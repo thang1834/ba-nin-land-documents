@@ -1,0 +1,399 @@
+//! Trang Nhập đơn — dựng giấy không ghi gì (routers/nhap_don.py): POST …/nhap-don/xem-truoc (HTML), …/nhap-don/word (.docx),
+//! …/nhap-don/thua (dấu ✓ / ✗ của tờ / thửa trong danh sách Bước 1). POST nên nằm ở bảng tuyến ghi; chỉ hai lệnh ghi của xác thực.
+//!
+//! Ô form: `loi::ui_core::nhap_don::{chuan_bi, thong_bao}`; điền mẫu / thông báo / HTML: crate `don` (cùng HTML từng byte, cùng file
+//! Word từng phần XML chuẩn hóa với python-docx — byte của gói zip khác: phần không đụng chép nguyên, không nén lại). Kính gửi / địa
+//! danh theo địa bàn như `_noi` (`cau_hinh_cua`). Thân mang `don_id` của một đơn đang mở của chính người gọi (ảnh chữ ký / CCCD phải qua
+//! KhoDon của bản Python) → nhường; lỗi của mẫu (422 mau_loi — câu do Python viết) → nhường.
+
+use hyper::StatusCode;
+use loi::gia::{Tu, V};
+use loi::ngay::Ngay;
+use loi::ui_core::LoiO;
+use loi::ui_core::ban_do::ma_to_thua;
+use loi::ui_core::gio::doc_ngay_iso;
+use loi::ui_core::nhap_don::{chuan_bi, ket_qua_thua, sach, thong_bao};
+
+use super::than::{CHU_TU_DO, Chu, Co};
+use super::{Ghi, Than, TraLoi, tra_tep, tra_v};
+use crate::loi_api::{Kq, Loi, api};
+use crate::sql_gio_vn;
+use crate::tuyen::ban_do::ghi::du_lieu_doc;
+use crate::tuyen::cau_hinh_app::cau_hinh_cua;
+
+const KHONG_LUU: &str = "private, no-store";
+const MIME_DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const fn chu(nhieu: usize) -> Chu {
+    Chu { it: 0, nhieu, mau: None }
+}
+/// nhap_don_form.Chu
+const CHU: Chu = chu(500);
+/// (mã mẫu, tên file trong data/templates/word/) — config.WORD_*
+const MAU_WORD: [(&str, &str); 3] = [
+    ("dat_o", "Mẫu đất ở.docx"),
+    ("nn1", "Mẫu đất nông nghiệp 1 chủ 1 thửa.docx"),
+    ("nnN", "Mẫu đất nông nghiệp 1 chủ nhiều thửa.docx"),
+];
+/// Các trường của DuLieu theo thứ tự khai (trước cac_thua).
+const O_DU_LIEU: [&str; 17] = [
+    "ho_ten",
+    "nam_sinh",
+    "cccd",
+    "dia_chi",
+    "dien_thoai",
+    "email",
+    "giay_to",
+    "thua",
+    "to",
+    "dia_chi_thua",
+    "dien_tich",
+    "dt_chung",
+    "loai_dat",
+    "thoi_diem",
+    "thoi_diem_ngay",
+    "thoi_han",
+    "nguon_goc",
+];
+const O_THUA: [&str; 7] = ["thua", "to", "dia_chi", "dien_tich", "loai_dat", "thoi_han", "nguon_goc"];
+
+/// Thân DonWeb đã đọc; du_lieu / tb là chữ JSON của model_dump (V có Rc — không giữ qua điểm chờ).
+struct DonWeb {
+    mau: String,
+    du_lieu: String,
+    giay: &'static str,
+    tb: String,
+    don_id: String,
+}
+
+/// Chữ JSON (dict) → Tu.
+fn tu_json(s: &str) -> Kq<Tu> {
+    match crate::tuyen::ban_do::json::doc(s.as_bytes())?.v() {
+        V::Tu(t) => Ok(t),
+        _ => Err(Loi::Nhuong("không phải dict")),
+    }
+}
+
+/// Các trường chữ của một mô hình con (đều có mặc định '') → Tu theo thứ tự khai.
+fn cac_chu(c: &mut Than, ten: &[&'static str], rb: &Chu, ra: &mut Tu) {
+    for &k in ten {
+        let co = c.chu(k, rb);
+        let v = c.mac_dinh(k, co, String::new());
+        ra.dat(k, v);
+    }
+}
+
+/// DuLieu.model_dump(); lỗi bên trong (pydantic báo ở loc lồng) → nhường qua `nhan_con`.
+fn du_lieu(t: &mut Than, mut c: Than) -> Tu {
+    let mut d = Tu::default();
+    for &k in &O_DU_LIEU {
+        match k {
+            "giay_to" => {
+                let co = c.ds_chu(k);
+                let ds = c.mac_dinh(k, co, vec!["CCCD".to_string(), String::new(), String::new()]);
+                if ds.len() > 3 || ds.iter().any(|x| x.chars().count() > 500) {
+                    c.sai(k);
+                }
+                d.dat(k, V::Ds(ds.into_iter().map(V::Chu).collect()));
+            }
+            "thoi_diem_ngay" => cac_chu(&mut c, &[k], &CHU_TU_DO, &mut d),
+            _ => cac_chu(&mut c, &[k], &CHU, &mut d),
+        }
+    }
+    let co = c.ds_con("cac_thua");
+    let ds = c.mac_dinh("cac_thua", co, Vec::new());
+    if ds.len() > 300 {
+        c.sai("cac_thua");
+    }
+    let mut thua = Vec::with_capacity(ds.len());
+    for mut x in ds {
+        let mut r = Tu::default();
+        cac_chu(&mut x, &O_THUA, &CHU, &mut r);
+        c.nhan_con(x);
+        thua.push(V::Tu(r));
+    }
+    d.dat("cac_thua", V::Ds(thua));
+    t.nhan_con(c);
+    d
+}
+
+/// DonWeb: mau, du_lieu, giay, tb (DonForm) + don_id, don_rev — lỗi theo thứ tự khai của mô hình.
+fn doc_don_web(t: &mut Than) -> Kq<DonWeb> {
+    let co = t.chu("mau", &CHU_TU_DO);
+    let mau = t.bat_buoc("mau", co);
+    let du_lieu_t = match t.con("du_lieu") {
+        Co::Gt(c) => du_lieu(t, c),
+        Co::Thieu | Co::Rong => {
+            t.sai("du_lieu");
+            Tu::default()
+        }
+        Co::Loi => Tu::default(),
+    };
+    let co = t.chon("giay", &["don", "tb"]);
+    let giay = t.mac_dinh("giay", co, "don");
+    let mut tb = Tu::default();
+    match t.con("tb") {
+        Co::Gt(mut c) => {
+            cac_chu(&mut c, &["so"], &CHU, &mut tb);
+            cac_chu(&mut c, &["ngay", "ngay_dk"], &chu(10), &mut tb);
+            cac_chu(&mut c, &["xac_nhan"], &chu(3000), &mut tb);
+            cac_chu(&mut c, &["noi_nhan"], &chu(1000), &mut tb);
+            t.nhan_con(c);
+        }
+        Co::Thieu => {
+            for k in ["so", "ngay", "ngay_dk", "xac_nhan", "noi_nhan"] {
+                tb.dat(k, "");
+            }
+        }
+        Co::Rong => t.sai("tb"),
+        Co::Loi => {}
+    }
+    let co = t.chu("don_id", &chu(40));
+    let don_id = t.mac_dinh("don_id", co, String::new());
+    let co = t.so("don_rev", i64::MIN, i64::MAX);
+    let _ = t.mac_dinh("don_rev", co, 0);
+    Ok(DonWeb {
+        mau,
+        du_lieu: tra_v::in_ra(&V::Tu(du_lieu_t))?,
+        giay,
+        tb: tra_v::in_ra(&V::Tu(tb))?,
+        don_id,
+    })
+}
+
+/// LoiApi(422, DU_LIEU_SAI, cau, truong=truong)
+fn sai(truong: &str, cau: &str) -> Loi {
+    api(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "du_lieu_sai",
+        cau,
+        Some(("truong", truong.into())),
+    )
+}
+
+fn sai_o(e: &LoiO) -> Loi {
+    sai(e.truong, &e.cau)
+}
+
+/// `_anh_cua`: đơn đang mở trong thân. Không có / không quyền sửa / không phải đơn còn mở của chính mình → không ảnh; còn lại ảnh phải
+/// qua KhoDon (cắt thẻ, chuẩn hóa chữ ký trên đĩa) của bản Python → nhường.
+async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<()> {
+    if don_id.is_empty() {
+        return Ok(());
+    }
+    if !don_id.bytes().all(|b| b.is_ascii_digit()) {
+        if don_id.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
+            return Err(Loi::Nhuong("mã đơn có chữ số Unicode (str.isdigit / int() của Python)"));
+        }
+        return Err(sai("don_id", "Mã đơn điện thoại không hợp lệ — tải lại trang (F5)."));
+    }
+    if don_id.len() > 18 {
+        return Err(sai("don_id", "Mã đơn điện thoại không hợp lệ — tải lại trang (F5)."));
+    }
+    let id: i64 = don_id.parse().map_err(|_| Loi::Nhuong("mã đơn lạ"))?;
+    if !g.ai.la_admin() {
+        let vai: Option<String> = sqlx::query_scalar("SELECT vai FROM quyen_dia_ban WHERE nguoi_dung_id = $1 AND dia_ban_id = $2")
+            .bind(g.ai.nguoi_id)
+            .bind(db)
+            .fetch_optional(&mut *g.kn)
+            .await?;
+        if vai.as_deref() != Some("sua") {
+            return Ok(());
+        }
+    }
+    let co: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM don_mo WHERE id = $1 AND nguoi_dung_id = $2 AND dia_ban_id = $3 AND dong_luc IS NULL")
+            .bind(id)
+            .bind(g.ai.nguoi_id)
+            .bind(db)
+            .fetch_optional(&mut *g.kn)
+            .await?;
+    match co {
+        None => Ok(()),
+        Some(_) => Err(Loi::Nhuong("đơn đang mở: ảnh phải xử lý bằng KhoDon của bản Python")),
+    }
+}
+
+/// Phần đọc CSDL của `_giay`: (Kính gửi, địa danh, hôm nay).
+async fn noi(g: &mut Ghi<'_>, db: i64) -> Kq<(String, String, Ngay)> {
+    let ch = cau_hinh_cua(&mut *g.kn, db).await?;
+    let xa_moi = match ch.lay("xa_moi") {
+        None => String::new(),
+        Some(v) => match v.chu() {
+            Some(s) => s.to_string(),
+            None if !v.co() => String::new(),
+            None => return Err(Loi::Nhuong("xa_moi không phải chữ")),
+        },
+    };
+    // don_word.kinh_gui_tu(xa_moi); trống → chữ sẵn trong mẫu đất ở (kinh_gui_trong_mau)
+    let kinh_gui = match xa_moi.split_once(' ') {
+        Some((cap, ten)) if !ten.is_empty() => format!("Ủy ban nhân dân {} {ten}", cap.to_lowercase()),
+        _ => match std::fs::read(duong_mau("dat_o")?) {
+            Ok(b) => don::TaiLieu::doc(&b)
+                .and_then(|tl| don::don_word::kinh_gui_trong_mau(&tl))
+                .map_err(|_| Loi::Nhuong("mẫu đất ở đọc không được"))?,
+            Err(_) => String::new(),
+        },
+    };
+    let dia_danh = match ch.lay("xa").and_then(|v| v.chu()) {
+        Some(s) => s.to_string(),
+        None => return Err(Loi::Nhuong("tên xã lạ")),
+    };
+    if kinh_gui.is_empty() || dia_danh.is_empty() {
+        // tao_don lấy kinh_gui_mac_dinh() / dia_danh_mac_dinh() theo địa bàn đang chọn của config — không theo CSDL
+        return Err(Loi::Nhuong("Kính gửi / địa danh trống: bản Python lấy theo config"));
+    }
+    let hom_nay: String = sqlx::query_scalar(concat!("SELECT ", sql_gio_vn!("clock_timestamp()", "YYYY-MM-DD")))
+        .fetch_one(&mut *g.kn)
+        .await?;
+    let hom_nay = doc_ngay_iso(&hom_nay).ok().flatten().ok_or(Loi::Nhuong("ngày CSDL lạ"))?;
+    Ok((kinh_gui, dia_danh, hom_nay))
+}
+
+fn duong_mau(mau: &str) -> Kq<std::path::PathBuf> {
+    let ten = MAU_WORD.iter().find(|x| x.0 == mau).map(|x| x.1).ok_or(Loi::Nhuong("mẫu lạ"))?;
+    Ok(std::path::Path::new("data").join("templates").join("word").join(ten))
+}
+
+/// `_giay`: (tài liệu, tên file .docx, là thông báo). Đồng bộ (V có Rc).
+fn giay(dw: &DonWeb, kinh_gui: &str, dia_danh: &str, hom_nay: Ngay) -> Kq<(don::TaiLieu, String, bool)> {
+    let khong_chac = |_| Loi::Nhuong("crate don nhường hay báo lỗi (Python 422 mau_loi)");
+    let (mau, mut d) = chuan_bi(&dw.mau, &tu_json(&dw.du_lieu)?, hom_nay)
+        .map_err(|_| Loi::Nhuong("chuan_bi nhường"))?
+        .map_err(|e| sai_o(&e))?;
+    d.dat("kinh_gui", kinh_gui);
+    d.dat("dia_danh", dia_danh);
+    let md = don::MacDinh {
+        kinh_gui: String::new(),
+        dia_danh: String::new(),
+        hom_nay,
+    };
+    if dw.giay == "tb" {
+        let tb = thong_bao(&tu_json(&dw.tb)?)
+            .map_err(|_| Loi::Nhuong("thong_bao nhường"))?
+            .map_err(|e| sai_o(&e))?;
+        let tl = don::tao_thong_bao(&mau, &d, &tb, &md).map_err(khong_chac)?;
+        return Ok((tl, don::chu::ten_file_tb(&mau, &d).map_err(khong_chac)?, true));
+    }
+    let duong = duong_mau(&mau)?;
+    let b = std::fs::read(&duong).map_err(|_| Loi::Nhuong("thiếu mẫu Word (Python 422 mau_loi)"))?;
+    let ten_mau = MAU_WORD.iter().find(|x| x.0 == mau).map_or("", |x| x.1);
+    let tl = don::tao_don(&b, ten_mau, &mau, &d, &md, None, &[]).map_err(khong_chac)?;
+    Ok((tl, don::chu::ten_file(&mau, &d).map_err(khong_chac)?, false))
+}
+
+/// Chung của xem trước / Word: đọc thân, 404 / 403, đơn đang mở, đọc Kính gửi.
+async fn vao(g: &mut Ghi<'_>) -> Kq<(DonWeb, String, String, Ngay)> {
+    let mut t = g.than()?;
+    let dw = doc_don_web(&mut t)?;
+    t.xong()?;
+    let db = g.id()?;
+    g.dia_ban(db, false).await?;
+    anh_cua(g, db, &dw.don_id).await?;
+    let (kinh_gui, dia_danh, hom_nay) = noi(g, db).await?;
+    Ok((dw, kinh_gui, dia_danh, hom_nay))
+}
+
+fn json_khong_luu(than: String) -> TraLoi {
+    tra_tep(
+        vec![
+            ("content-type", "application/json".to_string()),
+            ("cache-control", KHONG_LUU.to_string()),
+        ],
+        than.into_bytes(),
+    )
+}
+
+/// POST /api/v1/dia-ban/{id}/nhap-don/xem-truoc → {html, ten_file}
+pub async fn xem_truoc(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    let (dw, kinh_gui, dia_danh, hom_nay) = vao(g).await?;
+    let than = tokio::task::block_in_place(|| -> Kq<String> {
+        let (tl, ten, la_tb) = giay(&dw, &kinh_gui, &dia_danh, hom_nay)?;
+        let tieu_de = ten.strip_suffix(".docx").unwrap_or(&ten);
+        let html = don::html_don(&tl, tieu_de, false, la_tb.then_some("Times New Roman")).map_err(|_| Loi::Nhuong("html_don nhường"))?;
+        let mut ra = Tu::default();
+        ra.dat("html", html);
+        ra.dat("ten_file", ten);
+        tra_v::in_ra(&V::Tu(ra))
+    })?;
+    Ok(json_khong_luu(than))
+}
+
+/// `_tai`: Content-Disposition attachment, tên ASCII + filename* UTF-8.
+fn tai(noi_dung: Vec<u8>, kieu: &str, ten: &str, du_phong: &str) -> TraLoi {
+    let ascii: String = ten.chars().filter(char::is_ascii).collect();
+    let ascii = if ascii.is_empty() { du_phong.to_string() } else { ascii };
+    tra_tep(
+        vec![
+            ("content-type", kieu.to_string()),
+            ("cache-control", KHONG_LUU.to_string()),
+            (
+                "content-disposition",
+                format!(
+                    "attachment; filename=\"{ascii}\"; filename*=utf-8''{}",
+                    crate::tep::quote(ten, b"/")
+                ),
+            ),
+        ],
+        noi_dung,
+    )
+}
+
+/// POST /api/v1/dia-ban/{id}/nhap-don/word → tệp .docx
+pub async fn word(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    let (dw, kinh_gui, dia_danh, hom_nay) = vao(g).await?;
+    let (b, ten, la_tb) = tokio::task::block_in_place(|| -> Kq<(Vec<u8>, String, bool)> {
+        let (tl, ten, la_tb) = giay(&dw, &kinh_gui, &dia_danh, hom_nay)?;
+        Ok((tl.ghi().map_err(|_| Loi::Nhuong("không ghi được .docx"))?, ten, la_tb))
+    })?;
+    let du_phong = if la_tb { "Thong_bao.docx" } else { "Don_dang_ky.docx" };
+    Ok(tai(b, MIME_DOCX, &ten, du_phong))
+}
+
+/// POST /api/v1/dia-ban/{id}/nhap-don/thua {thua: [{to, thua}]} → {co_buoc1, loi, thua: [...]}
+pub async fn thua(g: &mut Ghi<'_>) -> Kq<TraLoi> {
+    let mut t = g.than()?;
+    let co = t.ds_con("thua");
+    let ds = t.mac_dinh("thua", co, Vec::new());
+    if ds.len() > 300 {
+        t.sai("thua");
+    }
+    let mut cac: Vec<(String, String)> = Vec::with_capacity(ds.len());
+    for mut x in ds {
+        let co = x.chu("to", &CHU);
+        let to = x.mac_dinh("to", co, String::new());
+        let co = x.chu("thua", &CHU);
+        let so = x.mac_dinh("thua", co, String::new());
+        t.nhan_con(x);
+        cac.push((to, so));
+    }
+    t.xong()?;
+    let db = g.id()?;
+    g.dia_ban(db, false).await?;
+    let dl = du_lieu_doc(&mut *g.kn, db, "").await?;
+    let than = tokio::task::block_in_place(|| -> Kq<String> {
+        let co_buoc1 = !dl.dot.is_empty();
+        let mut ma = Vec::new();
+        if co_buoc1 {
+            for (to, so) in &cac {
+                ma.push(ma_to_thua(&V::Chu(sach(to)), &V::Chu(sach(so))).map_err(|_| Loi::Nhuong("mã tờ-thửa lạ"))?);
+            }
+        }
+        let gd1 = dl.gd1.con(ma.iter().map(String::as_str));
+        let ds: Vec<V> = cac
+            .into_iter()
+            .map(|(to, so)| {
+                let mut r = Tu::default();
+                r.dat("to", to);
+                r.dat("thua", so);
+                V::Tu(r)
+            })
+            .collect();
+        let kq = ket_qua_thua(&gd1, co_buoc1, &ds).map_err(|_| Loi::Nhuong("ket_qua_thua nhường"))?;
+        let mut ra = Tu::default();
+        ra.dat("co_buoc1", co_buoc1);
+        ra.dat("loi", "");
+        ra.dat("thua", V::Ds(kq));
+        tra_v::in_ra(&V::Tu(ra))
+    })?;
+    Ok(json_khong_luu(than))
+}

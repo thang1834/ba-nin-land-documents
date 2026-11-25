@@ -57,6 +57,9 @@ def noi_dung():
     cap('TEN_O', NKX.TEN_O)
     cap('TEN_NGUON', NKX.TEN_NGUON)
     cap('TEN_VIEC_LICH_SU', NKX.TEN_VIEC)
+    from ocr import validate as VAL
+    chu('NGUON_GOC_DANH_SACH', VAL.NGUON_GOC_DANH_SACH)
+    chu('DAT_O', VAL.DAT_O)
     hang('COT_EXCEL_NHAT_KY', '&[(&str, i64)]', _ds(f'({_chu(t)}, {r})' for t, r in NKX.COT_EXCEL))
     cap('COT_RA_SOAT', review.DATA_COLUMNS)
     chu('COT_NGAY', sorted(review.DATE_COLS))

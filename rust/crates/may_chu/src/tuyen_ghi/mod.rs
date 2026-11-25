@@ -17,6 +17,7 @@ mod kho;
 mod khoi_phuc;
 mod nguoi;
 mod nhap;
+mod nhap_don_giay;
 mod nhap_tep;
 mod nhat_ky_xuat;
 mod nhieu_phan;
@@ -98,6 +99,10 @@ macro_rules! tuyen_ghi {
     // trả lời là tệp (tra_tep), không tham số thân
     ($pt:ident, $duong:literal, $lam:path, tep) => {
         tuyen_ghi!(@ $pt, $duong, $lam, false, TRAN_THAN, false, false, true)
+    };
+    // thân JSON, trả lời có header riêng (tra_tep)
+    ($pt:ident, $duong:literal, $lam:path, than tep) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, true, TRAN_THAN, false, false, true)
     };
     // tuyến trong TUYEN_CUA_THO của bản Python: thiết bị máy thợ gọi được
     ($pt:ident, $duong:literal, $lam:path, $than:literal, tho) => {
@@ -230,6 +235,10 @@ pub const BANG: &[TuyenGhi] = &[
     // lặt vặt: xuất Excel nhật ký (GET có ghi nhật ký), chụp mốc Tiến độ
     tuyen_ghi!(GET, "/api/v1/nhat-ky/xuat", nhat_ky_xuat::xuat, tep),
     tuyen_ghi!(POST, "/api/v1/tien-do/moc", tien_do_moc::chup, false),
+    // Nhập đơn — dựng giấy không ghi gì (tuyen_ghi/nhap_don_giay.rs); PDF, dựng đơn, phiên ảnh, mở đơn đã lưu, lưu vào hồ sơ ở lại Python
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/xem-truoc", nhap_don_giay::xem_truoc, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/word", nhap_don_giay::word, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/thua", nhap_don_giay::thua, than tep),
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
