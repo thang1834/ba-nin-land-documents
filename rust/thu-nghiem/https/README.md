@@ -2,11 +2,11 @@
 
 Làm 25/11/2026 trên máy quản trị (Windows 11, Ryzen 9 5900HS, Rust 1.100). Câu hỏi: phần còn chỉ Python vì cần Google (đăng nhập Google `POST /dang-nhap/google`, `google-sheet` / `chia-se` của sổ theo dõi và phân loại, đồng bộ Sheet 5 phút, kho tệp lên Drive, mục lục Drive, sao lưu của `van_hanh`) gọi HTTPS từ Rust bằng cách nào, mà vẫn giữ luật **không crate dựng mã C** và **dựng nhị phân musl ARM64 tĩnh cho Oracle ngay trên Windows**. Mã để trả lời được / không được, **không phải bản dùng thật**; crate đứng riêng, không thuộc workspace `rust/`. Không dùng khóa / token nào trong `.secrets/`, không gửi dữ liệu người dùng, không nối máy Oracle.
 
-## Kết luận: **ĐẠT** — đề xuất rustls + graviola
+## Kết luận: **ĐẠT** — chọn rustls + graviola (người dùng chốt 25/11/2026)
 
 `rustls` 0.23 (tắt `aws_lc_rs` / `ring`) + nhà cung cấp mật mã **`rustls-graviola` 0.4** + gốc tin cậy `webpki-roots` + `reqwest` 0.13 (`rustls-no-provider`, cấu hình TLS tự dựng). Không crate nào dựng mã C; `cargo build --target aarch64-unknown-linux-musl` chạy thẳng trên Windows không có trình biên dịch C nào, ra ELF ARM64 tĩnh 4,5 MB. Bắt tay thật tới `oauth2`, `www`, `sheets.googleapis.com`: TLS 1.3, ALPN h2, trao khóa lai hậu lượng tử `X25519MLKEM768`; GET discovery Drive / khóa ký ID token, POST làm mới token (client giả) qua HTTP/2; chứng thư hết hạn / sai tên / tự ký / gốc lạ, TLS 1.0 / 1.1 đều bị từ chối. 13/13 điều mong đợi đạt trên Windows; bản musl (x86_64) đạt 13/13 trong Linux (WSL).
 
-Chỗ cần người dùng chốt (mục 4): chọn graviola (mới, cẩn thận) thay vì giữ `curl`; gốc tin cậy nhúng hay đọc kho của máy; gỡ câu "dựng trên `ubuntu-24.04-arm` của CI" trong kế hoạch.
+**Đã chốt 25/11/2026** (người dùng: "được hãy làm vậy" — nhận cả đề xuất, mục 4): nhà cung cấp mật mã **graviola**, gốc tin cậy nhúng **`webpki-roots`**. Còn lại: sửa kế hoạch theo thử nghiệm này, một lượt chạy ARM64 trên Oracle khi bắt đầu crate `google`.
 
 ## 1. Bốn phương án
 
@@ -172,9 +172,9 @@ pub struct ThuLai { pub so_lan: u32 /* 8 */, pub tran: Duration /* 64 s */, pub 
 
 Ước lượng: bước 1–2 khoảng 2–3 ngày, 3–4 khoảng 3–4 ngày, 5–6 khoảng 2 ngày (phần lớn là bộ so hai bản).
 
-## 4. Chỗ cần người dùng chốt
+## 4. Đã chốt và việc còn lại
 
-1. **Nhà cung cấp mật mã:** graviola (đề xuất: tác giả rustls, có hậu lượng tử, nhưng tự ghi "rất mới") / rustcrypto (tự ghi không dùng cho thật) / giữ `curl` cho mọi việc Google (chín nhất, chậm hơn mỗi lượt, cửa máy chủ phải gọi tiến trình ngoài). Rust vẫn ghim bản và đổi nhà cung cấp được bằng một dòng.
-2. **Gốc tin cậy:** nhúng `webpki-roots` (đề xuất: mọi máy như nhau, phải nâng crate khi gốc đổi) hay đọc kho của máy (`rustls-native-certs`, theo `ca-certificates` của Ubuntu).
-3. **Câu "TLS" cuối `rust/README.md`** (dựng trên `ubuntu-24.04-arm` của CI khi cần rustls) và dòng "requests, google-auth → reqwest, yup-oauth2" của `docs/ke-hoach-rust.md` mục 4 (yup-oauth2 mặc định bật `ring`, tùy chọn `aws-lc-rs` — đều dựng mã C): sửa theo thử nghiệm này khi chốt — phiên chính sửa kế hoạch.
+1. **Nhà cung cấp mật mã — đã chốt graviola.** Đường lùi nếu graviola hỏng: rustcrypto (một dòng) rồi tới `curl`. Ghim bản, theo dõi RustSec; `rust kiem` của `van_hanh` bắt tay thử tới `oauth2.googleapis.com`.
+2. **Gốc tin cậy — đã chốt nhúng `webpki-roots`** (mọi máy như nhau; nâng crate khi Mozilla đổi gốc).
+3. **Kế hoạch:** câu TLS cuối `rust/README.md` đã sửa theo quyết định này; dòng "requests, google-auth → reqwest, yup-oauth2" của `docs/ke-hoach-rust.md` mục 4 (yup-oauth2 mặc định bật `ring` — dựng mã C) để phiên chính sửa thành "reqwest + rustls + graviola, crate `google` tự viết".
 4. Lượt chạy thật trên Oracle (chỉ bắt tay tới Google, không token): khi bắt đầu bước 1, chép nhị phân ARM64 lên chạy `thu-nghiem-https --nha graviola` một lần để có số đo ARM64 (graviola dò tính năng CPU lúc chạy).
