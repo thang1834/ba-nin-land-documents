@@ -8,6 +8,7 @@ Bước "Ghi" và "So" của GĐ3 ([docs/ke-hoach-rust.md](../../docs/ke-hoach-r
 | `ca_buoc.py` | Danh sách ca |
 | `ca_kiem_cheo_b12.py` | Ca thêm của lượt kiểm chéo Bước 1 / 2 (sheet ẩn, ô gộp, tiêu đề lệch, kiểu ô lạ, nguồn không phải xlsx, tham số viết tắt…), nạp ở cuối `ca_buoc.py` |
 | `ca_kiem_cheo_b5.py` | Ca thêm của lượt kiểm chéo Bước 5 / báo cáo ngày: sổ theo dõi và báo cáo ngày đã qua Excel thật (COM, chỉ máy Windows cài Excel), xóa / thêm sheet thôn, bản Rust nhường sau khi đã ghi sổ / báo cáo (hoàn tác), nạp ở cuối `ca_buoc.py` |
+| `ca_kiem_cheo_b4.py` | Ca thêm của lượt kiểm chéo Bước 4 `--chi-tao-ra-soat`: kiểu ô lạ trong JSON hồ sơ, `tong_ket.json` viết lại (số thực, số lớn, NaN, khóa trùng, surrogate lẻ, lồng quá sâu), manifest `don_vi` lạ, tham số viết tắt / sai kiểu, nạp ở cuối `ca_buoc.py` |
 | `so_tep.py` | So hai kết quả: cây, xlsx (dùng phép so của `trung_tam/so_xlsx.py`, thêm vài thuộc tính), docx, JSON, log |
 | `so_hai_lenh.py` | Chạy hai lệnh rồi so (dòng lệnh + `BoSo` cho pytest) |
 | `chay_py.py` | Chạy script Python như máy không có LibreOffice / kèm đo độ phủ |

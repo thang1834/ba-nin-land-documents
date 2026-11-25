@@ -6,6 +6,7 @@ pub mod bao_cao_ngay;
 pub mod buoc_0;
 pub mod buoc_1;
 pub mod buoc_2;
+pub mod buoc_4;
 pub mod buoc_5;
 pub mod day_len;
 pub mod doc_xlsx;
