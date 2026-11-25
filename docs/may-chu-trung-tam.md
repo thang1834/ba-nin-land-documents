@@ -48,7 +48,7 @@ Thư viện riêng của `trung_tam/` nằm ở `trung_tam/requirements.txt` (b�
 3. Dựng bảng: `alembic -c trung_tam/alembic.ini upgrade head`.
 4. Tạo admin đầu tiên (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri them-nguoi --email <gmail> --vai admin [--ho-ten "…"]` (chạy lại với người đã có thì đổi vai / họ tên, mở khóa).
 5. Chạy (`trung_tam/__main__.py`): `python -X utf8 -m trung_tam` (mặc định `127.0.0.1:8600`; `--dia-chi`, `--cong`). Thử: `GET http://127.0.0.1:8600/api/v1/suc-khoe` → `{"ok": true, "ban_csdl": "<bản migration>"}`.
-6. Muốn chạy Bước 1 / Bước 2 / xuất báo cáo Bước 5 trên máy chủ: đặt `TRUNG_TAM_KHO_TEP`, rồi chạy thêm máy làm việc ở một cửa sổ khác (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec` (mục 5g).
+6. Muốn chạy Bước 1 / Bước 2 / xuất báo cáo Bước 5 trên máy chủ: đặt `TRUNG_TAM_KHO_TEP`, rồi chạy thêm máy làm việc ở một cửa sổ khác (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec` (mục 5g; `--mot-lan` làm hết việc đang chờ rồi thoát, `--nghi N` giây nghỉ khi hàng đợi trống, `--viec <id> --lan <n>` chỉ làm một việc vòng nhận việc bản Rust `banin-may-chu lam-viec` đã nhận — [rust/README.md](../rust/README.md) mục *Việc nền của máy chủ*).
 7. Muốn OCR (Bước 4) qua hàng đợi: chạy máy thợ ở một cửa sổ khác — `python -X utf8 -m trung_tam.tho chay --may-chu http://127.0.0.1:8600` với khóa thợ (mục 5n).
 
 **Cấu hình** (`trung_tam/cau_hinh.py`) — biến môi trường trước, rồi file `.secrets/trung_tam.env` (dòng `KHÓA=giá trị`):

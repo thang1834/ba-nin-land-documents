@@ -673,11 +673,12 @@ PHAN_RUST = {
     'don': ('libbanin_loi.so', 'BANIN_DON_RUST', 'so', ('banin-api', 'banin-tho')),
     'cua': ('banin-may-chu', None, None, ('banin-cua', 'caddy')),
     'quan-tri': ('banin-may-chu', 'BANIN_QUAN_TRI_RUST', '1', ()),     # lệnh banin-quan-tri (vỏ đọc công tắc mỗi lần chạy)
+    'viec': ('banin-may-chu', 'BANIN_VIEC_RUST', '1', ('banin-tho',)),  # vòng nhận việc của banin-tho (vỏ banin-lam-viec)
 }
 KHOA_RUST_ENV = ('TRUNG_TAM_PHU_RUST', 'BANIN_LENH_RUST_TEP', 'BANIN_LENH_RUST', 'BANIN_LOI_RUST_TEP', 'BANIN_LOI_RUST', 'BANIN_DON_RUST',
-                 'BANIN_QUAN_TRI_RUST')
+                 'BANIN_QUAN_TRI_RUST', 'BANIN_VIEC_RUST')
 DAU_RUST_ENV = """# Phần Rust của banin-api / banin-tho (docs/quan-tri-may-chu.md mục 7) — systemd đọc SAU trung_tam.env, dòng ở đây thắng.
-# Đổi bằng: sudo banin-van-hanh rust bat|tat <phu|lenh|loi|don|quan-tri> (tự khởi động lại đúng dịch vụ). Công tắc trống = bản Python;
+# Đổi bằng: sudo banin-van-hanh rust bat|tat <phu|lenh|loi|don|quan-tri|viec> (tự khởi động lại đúng dịch vụ). Công tắc trống = bản Python;
 # TRUNG_TAM_PHU_RUST=0 = phủ danh sách phân loại bằng Python. Đường dẫn luôn trỏ /opt/banin/rust/hien_tai (rust lui đổi bản).
 """
 CUA_TUYEN_MAC_DINH = """# Công tắc từng tuyến của cửa Rust (rust/README.md mục Cửa máy chủ) — cửa đọc lại trong một giây, không khởi động lại.
@@ -792,7 +793,8 @@ def env_rust(cu):
     return {'TRUNG_TAM_PHU_RUST': '0' if cu.get('TRUNG_TAM_PHU_RUST') == '0' else ht('banin-phu-phan-loai'),
             'BANIN_LENH_RUST_TEP': ht('banin'), 'BANIN_LENH_RUST': cu.get('BANIN_LENH_RUST', ''),
             'BANIN_LOI_RUST_TEP': ht('libbanin_loi.so'), 'BANIN_LOI_RUST': cu.get('BANIN_LOI_RUST', ''),
-            'BANIN_DON_RUST': cu.get('BANIN_DON_RUST', ''), 'BANIN_QUAN_TRI_RUST': cu.get('BANIN_QUAN_TRI_RUST', '')}
+            'BANIN_DON_RUST': cu.get('BANIN_DON_RUST', ''), 'BANIN_QUAN_TRI_RUST': cu.get('BANIN_QUAN_TRI_RUST', ''),
+            'BANIN_VIEC_RUST': cu.get('BANIN_VIEC_RUST', '')}
 
 
 def cong_tac_cu():
@@ -1053,8 +1055,8 @@ def gia_tri_bat(phan, gia_tri):
         raise SystemExit(f'rust bat lenh: giá trị sai dạng "{gt}" — các lệnh cách nhau dấu phẩy, ví dụ buoc-0,tinh-trang')
     if phan in ('loi', 'don') and gt not in ('1', 'so'):
         raise SystemExit(f'rust bat {phan}: giá trị là 1 (bản Rust) hay so (Python trả lời, Rust chạy kèm ghi chỗ lệch), không phải "{gt}"')
-    if phan == 'quan-tri' and gt != '1':
-        raise SystemExit(f'rust bat quan-tri: giá trị chỉ có 1 (bản Rust, dạng nó không làm thì bản Python), không phải "{gt}"')
+    if phan in ('quan-tri', 'viec') and gt != '1':
+        raise SystemExit(f'rust bat {phan}: giá trị chỉ có 1 (bản Rust, dạng nó không làm thì bản Python), không phải "{gt}"')
     return gt
 
 
@@ -1223,7 +1225,7 @@ def main(argv=None):
         x = rc.add_parser(ten, help=f'{giai} một phần, khởi động lại đúng dịch vụ')
         x.add_argument('phan', choices=list(PHAN_RUST), help='phu: phủ danh sách phân loại; lenh: lệnh banin (Bước 0); loi: lõi nghiệp vụ '
                                                              '(module banin_loi); don: đơn / Thông báo Word; cua: cửa banin-may-chu; '
-                                                             'quan-tri: lệnh banin-quan-tri')
+                                                             'quan-tri: lệnh banin-quan-tri; viec: vòng nhận việc của banin-tho')
         if ten == 'bat':
             x.add_argument('gia_tri', nargs='?', help='lenh: các lệnh, cách nhau dấu phẩy (mặc định buoc-0); loi / don: 1 = bản Rust, '
                                                       'so = Python trả lời, Rust chạy kèm ghi chỗ lệch (mặc định so)')

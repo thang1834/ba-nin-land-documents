@@ -58,7 +58,7 @@ const TRAN_ANH: usize = don_mo::ANH_TOI_DA + 1024 * 1024;
 /// Thân JSON lớn của tuyến máy quản trị đẩy lên (lô hồ sơ, tờ bản đồ, cây tệp): lớn hơn thì Python (trần 300 MB của nó).
 const TRAN_DAY_LEN: usize = 64 * 1024 * 1024;
 /// dong_bo.KHOA_SU_KIEN
-const KHOA_SU_KIEN: i64 = 731_420_001;
+pub(crate) const KHOA_SU_KIEN: i64 = 731_420_001;
 const HEADER_KHOA_LAP: &str = "idempotency-key";
 const KHOA_LAP_TOI_DA: usize = 100;
 /// Chữ cho mã lỗi 500 (loi._CHU_MA).

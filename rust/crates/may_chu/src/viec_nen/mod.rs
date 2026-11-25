@@ -2,7 +2,10 @@
 //! ngoài yêu cầu API, cùng dòng lệnh, câu in, mã thoát và cùng thay đổi trong CSDL (kể cả nhật ký) như bản Python. Dòng lệnh hay dạng
 //! chưa chắc làm trùng thì thoát [`NHUONG`] (75) TRƯỚC khi ghi gì (giao dịch chưa commit thì bỏ) — vỏ chạy bản Python cùng tham số.
 //! - `quan-tri …` = `python -m trung_tam.quan_tri` ([`quan_tri`]); vỏ `/usr/local/bin/banin-quan-tri` (trung_tam/trien_khai/banin-quan-tri).
+//! - `lam-viec …` = vòng nhận việc của `python -m trung_tam.lam_viec` ([`lam_viec`]); vỏ trung_tam/trien_khai/banin-lam-viec
+//!   (ExecStart của banin-tho.service).
 
+pub mod lam_viec;
 pub mod quan_tri;
 
 use std::process::ExitCode;
