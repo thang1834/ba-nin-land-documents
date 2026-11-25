@@ -21,15 +21,17 @@ flate2.workspace = true
 form_urlencoded.workspace = true
 getrandom.workspace = true
 http-body.workspace = true
+httpdate.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
 loi = { path = "../loi" }
+md-5.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 sha2.workspace = true
 sqlx.workspace = true
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["fs", "sync"] }
 tower-service.workspace = true
 
 [dev-dependencies]
