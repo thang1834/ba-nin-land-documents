@@ -1,11 +1,11 @@
-//! Cầu crate `xlsx` ↔ mô hình `bao_cao_ngay::bang::So` của báo cáo ngày: dựng mô hình từ file như `openpyxl.load_workbook` thấy (giá
-//! trị, kiểu ô — phông / nền / định dạng số / canh / viền / khóa, ô bị gộp, vùng gộp), và áp danh sách `bang::Sua` vào file bằng các lệnh
-//! của crate `xlsx` cùng nghĩa lệnh openpyxl (`Sua::Kieu` thay nguyên thành phần, như `cell.font = Font(…)`). Chỗ không chắc làm trùng →
-//! `Loi::KhongChac` (nơi gọi nhường bản Python).
+//! Cầu crate `xlsx` ↔ mô hình [`crate::bang::So`] của báo cáo ngày (lệnh `banin bao-cao-ngay`, cửa máy chủ `may_chu`): dựng mô hình
+//! từ file như `openpyxl.load_workbook` thấy (giá trị, kiểu ô — phông / nền / định dạng số / canh / viền / khóa, ô bị gộp, vùng gộp), và
+//! áp danh sách `bang::Sua` vào file bằng các lệnh của crate `xlsx` cùng nghĩa lệnh openpyxl (`Sua::Kieu` thay nguyên thành phần, như
+//! `cell.font = Font(…)`). Chỗ không chắc làm trùng → `Loi::KhongChac` (nơi gọi nhường bản Python).
 
 use std::collections::{BTreeSet, HashMap};
 
-use bao_cao_ngay::bang::{self as b, Canh, GiaTri as G, Kieu as K, Nen, Phong, Sua, Vien};
+use crate::bang::{self as b, Canh, GiaTri as G, Kieu as K, Nen, Phong, Sua, Vien};
 use loi::{Kq, Loi};
 use xlsx::xml::{Nut, The};
 use xlsx::{GiaTri, Kieu, Luc, Sheet, So, Vung};

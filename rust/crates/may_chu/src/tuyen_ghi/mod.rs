@@ -10,6 +10,7 @@
 
 mod ban_giao;
 mod bao_cao;
+mod bao_cao_ngay;
 pub(crate) mod chu_don;
 mod dang_nhap;
 mod dia_ban;
@@ -229,6 +230,12 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-do/to", nhap::ban_do_to, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ho-so-quet", nhap::ho_so_quet, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/tep", nhap::tep_dia_ban, than TRAN_DAY_LEN),
+    // Báo cáo ngày (tuyen_ghi/bao_cao_ngay.rs) — Google Sheet / chia sẻ ở lại Python
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/bao-cao-ngay/tai-file", bao_cao_ngay::tai_file, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-ngay/tao-file", bao_cao_ngay::tao_file, false),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/bao-cao-ngay/nhap-tay", bao_cao_ngay::nhap_tay),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/bao-cao-ngay/ky-theo-doi", bao_cao_ngay::ky_theo_doi),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-ngay/cap-nhat", bao_cao_ngay::cap_nhat, false),
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
@@ -422,6 +429,9 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
                     let mut r = tra_loi::cua_tuyen(app, dau, tl.status, tl.than);
                     if tl.phat_lai {
                         r.headers_mut().insert("idempotent-replayed", HeaderValue::from_static("true"));
+                    }
+                    if t.ten == bao_cao_ngay::TAI_FILE {
+                        bao_cao_ngay::dau_tep(&mut r); // Response(nd, media_type=xlsx, Content-Disposition)
                     }
                     if tl.status == StatusCode::NO_CONTENT {
                         r.headers_mut().remove(header::CONTENT_TYPE); // Response(status_code=204) của Starlette: không thân, không kiểu
