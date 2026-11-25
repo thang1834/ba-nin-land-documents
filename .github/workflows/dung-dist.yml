@@ -44,7 +44,9 @@ jobs:
       - run: call npm run build
         working-directory: ui/web
       - name: Commit dist nếu có đổi
-        shell: '"C:\Program Files\Git\bin\bash.exe" --noprofile --norc -eo pipefail {0}'
+        # đường dẫn ngắn 8.3, không dấu cách / dấu nháy: runner Windows tách lệnh shell tự đặt theo dấu cách, bản có nháy bị đọc thành
+        # 'C:\Program Files\Git\ucrt64\bin\"C:' (lượt 25/11/2026 đỏ). Không dùng `shell: bash` — trên máy chính bash đầu PATH có thể là WSL.
+        shell: 'C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -eo pipefail {0}'
         run: |
           git add -f ui/web/dist
           if git diff --cached --quiet; then
