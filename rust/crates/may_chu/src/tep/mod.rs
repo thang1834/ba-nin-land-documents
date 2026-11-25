@@ -8,6 +8,8 @@
 
 mod ban_app;
 mod bao_cao;
+pub(crate) mod goi_zip;
+pub(crate) mod ho_so;
 mod kho;
 mod kieu;
 mod luong;
@@ -67,8 +69,8 @@ macro_rules! tuyen_tep {
     };
 }
 
-/// Chỉ GET. Ở lại Python: tải ZIP có vé (`/tai-zip-ho-so/{vé}`, `/tai-zip-chia/{vé}`) và `/dia-ban/{id}/tep/tai` — lượt tải ghi
-/// nhật ký trong một GET, gói ZIP dựng theo `goi_zip.py` (CRC lưu đệm ghi vào kho); xem rust/README.md.
+/// Chỉ GET. Tuyến `ghi` ghi nhật ký mỗi lượt tải (một giao dịch, commit trước khi phát). Ở lại Python: ZIP Chia phiên
+/// (`/tai-zip-chia/{vé}` — bảng xlsx dựng lại trong gói) và `/dia-ban/{id}/tep/tai`; xem rust/README.md.
 pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/", web::trang_dau),
     tuyen_tep!("/lam-viec", web::vao),
@@ -84,6 +86,8 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/tho/tep/{chu}", kho::tep_tho, true),
     tuyen_tep!("/api/v1/bao-cao/{id}/tai", bao_cao::tai, ghi),
     tuyen_tep!("/api/v1/bao-cao/{id}/thong-bao", bao_cao::thong_bao, ghi),
+    tuyen_tep!("/api/v1/bao-cao/{id}/ho-so", ho_so::tai_ho_so, ghi),
+    tuyen_tep!("/api/v1/tai-zip-ho-so/{chu}", ho_so::tai_bang_ve, ghi),
 ];
 
 /// Tuyến tệp có ghi CSDL (công tắc coi là tuyến ghi).
@@ -222,6 +226,8 @@ pub struct TraTep {
 enum Than {
     Byte(Vec<u8>),
     Tep(LuongTep),
+    /// Gói ZIP phát dạng luồng (goi_zip.rs).
+    Goi(goi_zip::ThanGoi),
 }
 
 impl TraTep {
@@ -392,6 +398,7 @@ fn ra(app: &UngDung, dau: &Parts, tl: TraTep) -> Response<Body> {
     let mut r = Response::new(match tl.than {
         Than::Byte(b) => Body::from(b),
         Than::Tep(l) => Body::new(l),
+        Than::Goi(g) => Body::new(g),
     });
     *r.status_mut() = tl.status;
     let h = r.headers_mut();
@@ -443,6 +450,10 @@ mod test {
             Some(("GET /api/v1/ban-app/{chu}/tep/{chu}", vec!["android-apk".into(), "a.apk".into()]))
         );
         assert_eq!(
+            tim("/api/v1/tai-zip-ho-so/a-B_9"),
+            Some(("GET /api/v1/tai-zip-ho-so/{chu}", vec!["a-B_9".into()]))
+        );
+        assert_eq!(
             tim("/api/v1/so-theo-doi/3/ho-so/tep/4"),
             Some(("GET /api/v1/so-theo-doi/{id}/ho-so/tep/{id}", vec!["3".into(), "4".into()]))
         );
@@ -453,7 +464,8 @@ mod test {
             "/api/v1/ban-app//tep/a",
             "/api/v1/ban-app/a/",
             "/api/v1/suc-khoe",
-            "/api/v1/tai-zip-ho-so/abc",
+            "/api/v1/tai-zip-chia/abc",
+            "/api/v1/tai-zip-ho-so/",
             "",
         ] {
             assert_eq!(tim(d), None, "{d}");

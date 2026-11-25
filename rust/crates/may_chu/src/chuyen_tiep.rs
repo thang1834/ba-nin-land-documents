@@ -122,7 +122,12 @@ pub async fn chuyen(app: &UngDung, yeu_cau: Request<Body>) -> Response<Body> {
             tra_loi::loi(app, &dau.headers, StatusCode::BAD_GATEWAY, "may_chu_dang_ban", cau)
         }
         Err(_) => {
-            ghi!("{} {} → Python quá {} giây chưa trả lời", dau.method, dau.uri.path(), han.as_secs());
+            ghi!(
+                "{} {} → Python quá {} giây chưa trả lời",
+                dau.method,
+                an_ve(dau.uri.path()),
+                han.as_secs()
+            );
             let cau = "Máy chủ xử lý quá lâu — thử lại sau.";
             tra_loi::loi(app, &dau.headers, StatusCode::GATEWAY_TIMEOUT, "may_chu_dang_ban", cau)
         }
@@ -245,6 +250,19 @@ impl http_body::Body for DemThan {
     fn size_hint(&self) -> SizeHint {
         self.than.size_hint()
     }
+}
+
+/// Vé tải nằm trong đường dẫn (`/api/v1/tai-zip-ho-so/{vé}`, `/tai-zip-chia/{vé}`) dùng được 12 giờ: nhật ký thay vé bằng "…" như
+/// ve_tai.AnVeTrongNhatKy của bản Python.
+pub fn an_ve(duong: &str) -> std::borrow::Cow<'_, str> {
+    for dau in ["/api/v1/tai-zip-ho-so/", "/api/v1/tai-zip-chia/"] {
+        if let Some(i) = duong.find(dau) {
+            let sau = i + dau.len();
+            let het = duong[sau..].find('/').map_or(duong.len(), |j| sau + j);
+            return format!("{}…{}", &duong[..sau], &duong[het..]).into();
+        }
+    }
+    duong.into()
 }
 
 #[cfg(test)]

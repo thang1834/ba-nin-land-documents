@@ -6,13 +6,18 @@ giả) — một lần thẳng Python, một lần qua cửa — rồi so từng
 việc, nhật ký, sự kiện, khoa_lap). Ca bản Rust phải nhường nằm trong chuỗi với mong = 'python'."""
 
 import hashlib
+import io
+import json
 import os
 import re
 import time
+import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
 import pytest
+from sqlalchemy import func, text
 
 from trung_tam import mo_hinh as M
 from trung_tam.cau_hinh import CauHinh
@@ -25,7 +30,8 @@ GOC = Path(__file__).resolve().parents[2]
 # Tuyến của bảng cửa mà test này phủ (test_cua_rust_ghi.py bỏ qua các tuyến này)
 TUYEN = {('POST', '/api/v1/dia-ban/{id}/ban-giao'), ('DELETE', '/api/v1/dia-ban/{id}/ban-giao'), ('POST', '/api/v1/bao-cao/{id}/ban-giao'),
          ('DELETE', '/api/v1/bao-cao/{id}/ban-giao'), ('POST', '/api/v1/phien-ocr/{id}/bao-cao'), ('POST', '/api/v1/dia-ban/{id}/bao-cao-gom')}
-TUYEN_TEP = {'/api/v1/bao-cao/{id}/tai', '/api/v1/bao-cao/{id}/thong-bao'}
+TUYEN = TUYEN | {('POST', '/api/v1/bao-cao/{id}/ho-so/ve-tai')}
+TUYEN_TEP = {'/api/v1/bao-cao/{id}/tai', '/api/v1/bao-cao/{id}/thong-bao', '/api/v1/bao-cao/{id}/ho-so', '/api/v1/tai-zip-ho-so/{chu}'}
 GIO_TEP = int(time.time()) - 60          # giờ sửa của tệp trong kho giả: như nhau ở hai lần gieo (ETag, Last-Modified), chưa quá một giờ
 
 
@@ -68,8 +74,19 @@ def may_bc(engine_thu, url_thu, tmp_path_factory):
         _tra_bo_dem(engine_thu, bo_dem_dau)
 
 
-TEP = {'xlsx': b'PK xlsx bao cao 1', 'docx': b'PK docx thong bao', 'mat': b'khong con tren dia'}
+TEP = {'xlsx': b'PK xlsx bao cao 1', 'docx': b'PK docx thong bao', 'mat': b'khong con tren dia',
+       'pdf1': bytes(range(256)) * 6000, 'pdf2': b'%PDF-1.4 nho', 'rong': b'', 'pdf_mat': b'chua bao gio len kho'}
 S = {k: hashlib.sha256(v).hexdigest() for k, v in TEP.items()}
+# danh sách tệp của gói hồ sơ xuất kèm (Bước 5 ghi vào kho): [đường dẫn trong gói, sha256, số byte]
+DS = {'ds_a': json.dumps([['HS1/GCN.pdf', S['pdf1'], len(TEP['pdf1'])], ['HS1/GT.pdf', S['pdf2'], len(TEP['pdf2'])],
+                          ['Đặng Văn Ơ/GCN.pdf', S['pdf2'], len(TEP['pdf2'])], ['HS2/rong.pdf', S['rong'], 0],
+                          ['HS3/mat.pdf', S['pdf_mat'], 21]], ensure_ascii=False).encode(),
+      'ds_nhieu': json.dumps([[f'm/{i}.pdf', S['rong'], 0] for i in range(65_540)]).encode(),
+      'ds_hong': b'\xff\xfe khong phai utf-8', 'ds_mat': b'[]'}
+S.update({k: hashlib.sha256(v).hexdigest() for k, v in DS.items()})
+TREN_DIA = ('xlsx', 'docx', 'pdf1', 'pdf2', 'rong', 'ds_a', 'ds_nhieu', 'ds_hong')
+LUC_XUAT = datetime(2026, 11, 24, 3, 4, 5, 123456, tzinfo=timezone.utc)     # lúc xuất báo cáo: giờ của mục ZIP, ETag
+GOI_VE = {'luc': '2026-11-24T10:04:05.123456', 'muc': [['G/a.pdf', S['pdf2'], len(TEP['pdf2'])]]}
 
 
 def _gieo_bc(m):
@@ -78,10 +95,10 @@ def _gieo_bc(m):
     for f in m.kho.rglob('*'):
         if f.is_file():
             f.unlink()
-    for k in ('xlsx', 'docx'):
+    for k in TREN_DIA:
         p = m.kho / S[k][:2] / S[k][2:4] / S[k]
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(TEP[k])
+        p.write_bytes({**TEP, **DS}[k])
         os.utime(p, (GIO_TEP, GIO_TEP))
     from datetime import date
     with sessionmaker_(m) as p:
@@ -100,19 +117,30 @@ def _gieo_bc(m):
                             ('ddk', 'ra_soat.xlsx', 'CHUACOGIAY_1'), ('g', 'khac.xlsx', 'G1'), ('x', 'ra_soat.xlsx', 'X1')):
             them(M.RaSoatDong(phien_ocr_id=po[k].id, bang=bang, ma_dong=f'{ma}#1', ma_ho_so=ma, trang_thai='Đã kiểm', ghi_chu='', gia_tri={},
                               may={}))
-        tep = {k: them(M.Tep(sha256=S[k], co=len(TEP[k]))) for k in TEP}
+        tep = {k: them(M.Tep(sha256=S[k], co=len(v))) for k, v in {**TEP, **DS}.items()}
         ho_so = {'HS1': {'phien': 'ocr_alpha', 'thon': 'Alpha', 'dong': 2, 'dau': 'abc'}, 'hs1': {'phien': 'x', 'dong': 9},
                  'ĐĐ 1': {'thon': '', 'dong': None, 'dau': 0}, ' ': {'phien': 'y'}, 'HS2': {}}
-        bc = {k: them(M.BaoCao(dia_ban_id=d, phien_ocr_id=pid, ten=ten, duong_dan=dd, tep_id=tep[t].id, kiem=kiem)) for k, d, pid, ten, dd, t, kiem in (
+        bc = {k: them(M.BaoCao(dia_ban_id=d, phien_ocr_id=pid, ten=ten, duong_dan=dd, tep_id=tep[t].id, kiem=kiem, tao_luc=LUC_XUAT))
+              for k, d, pid, ten, dd, t, kiem in (
             ('a', db0, po['a'].id, 'Báo cáo Alpha.xlsx', 'dot/ocr_alpha/bao_cao/Báo cáo Alpha.xlsx', 'xlsx',
-             {'dong': 3, 'ho_so': ho_so, 'thong_bao': {'tep_id': tep['docx'].id, 'ten': 'Thông báo kết quả.docx'}}),
+             {'dong': 3, 'ho_so': ho_so, 'thong_bao': {'tep_id': tep['docx'].id, 'ten': 'Thông báo kết quả.docx'},
+              'xuat_ho_so': {'tep_id': tep['ds_a'].id, 'ten': ''}}),
             ('rong', db0, po['a'].id, 'BC_rong.xlsx', 'dot/ocr_alpha/bao_cao/BC_rong.xlsx', 'xlsx', {'ho_so': {}, 'thong_bao': {'ten': 'x'}}),
-            ('tb', db0, None, 'Gom.xlsx', 'bao_cao_ocr/Gom.xlsx', 'xlsx', {'thong_bao': {'tep_id': tep['docx'].id}}),
-            ('la', db0, po['a'].id, 'BC_la.xlsx', 'dot/ocr_alpha/bao_cao/BC_la.xlsx', 'mat', {'ho_so': {'Z': {'phien': 5}}}),
-            ('x', db1, po['x'].id, 'BC_x.xlsx', 'dot/ocr_x/bao_cao/BC_x.xlsx', 'xlsx', {'ho_so': {'X1': {'dong': 1}}}))}
+            ('tb', db0, None, 'Gom.xlsx', 'bao_cao_ocr/Gom.xlsx', 'xlsx',
+             {'thong_bao': {'tep_id': tep['docx'].id}, 'xuat_ho_so': {'tep_id': tep['ds_nhieu'].id, 'ten': 'Gói nhiều'}}),
+            ('la', db0, po['a'].id, 'BC_la.xlsx', 'dot/ocr_alpha/bao_cao/BC_la.xlsx', 'mat',
+             {'ho_so': {'Z': {'phien': 5}}, 'xuat_ho_so': {'tep_id': tep['ds_mat'].id}}),
+            ('x', db1, po['x'].id, 'BC_x.xlsx', 'dot/ocr_x/bao_cao/BC_x.xlsx', 'xlsx',
+             {'ho_so': {'X1': {'dong': 1}}, 'xuat_ho_so': {'tep_id': tep['ds_hong'].id}}))}
         c.update({f'bc_{k}': v.id for k, v in bc.items()})
         for ma, bao_cao in (('A1', 'R0'), ('a2', 'R0'), ('HS1', 'dot/ocr_alpha/bao_cao/Báo cáo Alpha.xlsx')):
             them(M.BanGiao(dia_ban_id=db0, bao_cao=bao_cao, ma_ho_so=ma, khoa_ma=ma.lower(), ngay=date(2026, 11, 1), so_dong=1, may='Máy cũ'))
+        # vé gieo sẵn: người bị khóa, người không còn quyền, hết hạn, khác loại, gói có mục dựng sẵn (bytes — chỉ Python phát)
+        for ve, nd_id, han, loai, goi in (
+                ('ve-khoa', c['id_khoa'], 1, 'ho_so', GOI_VE), ('ve-nv2', c['id_nv2'], 1, 'ho_so', GOI_VE), ('ve-het', c['id_nv'], -1, 'ho_so', GOI_VE),
+                ('ve-chia', c['id_nv'], 1, 'zip_chia', GOI_VE), ('ve-bytes', c['id_nv'], 1, 'ho_so', {'luc': None, 'muc': [['a.txt', None, 'YWJj']]})):
+            them(M.VeTai(bam=hashlib.sha256(ve.encode()).hexdigest(), loai=loai, het_han_luc=func.now() + timedelta(hours=han),
+                         du_lieu={'nguoi_id': nd_id, 'bao_cao_id': bc['a'].id, 'ten': 'Gói vé.zip', 'goi': goi}))
         p.commit()
     return c
 
@@ -209,6 +237,36 @@ BUOC = [
     B('thong_bao_khong_kem', 'nv', 'GET', BC + '/{bc_rong}/thong-bao'),
     B('thong_bao_khong_kem_2', 'nv', 'GET', BC + '/{bc_x}/thong-bao'),
     B('thong_bao_khong_quyen', 'nv2', 'GET', BC + '/{bc_a}/thong-bao'),
+    # --- gói hồ sơ xuất kèm: vé, tải có đăng nhập, Range / If-Range / 416, ZIP64 (≥ 65.535 mục)
+    B('ve_tai', 'nv', 'POST', BC + '/{bc_a}/ho-so/ve-tai', luu='ve_a', bo=('duong',)),
+    B('ve_tai_xem', 'xem', 'POST', BC + '/{bc_a}/ho-so/ve-tai', bo=('duong',)),
+    B('ve_tai_khong_kem', 'nv', 'POST', BC + '/{bc_rong}/ho-so/ve-tai'),
+    B('ve_tai_khong_co', 'nv', 'POST', BC + '/999999/ho-so/ve-tai'),
+    B('ve_tai_khong_quyen', 'nv2', 'POST', BC + '/{bc_a}/ho-so/ve-tai'),
+    B('ve_tai_ds_mat', 'nv', 'POST', BC + '/{bc_la}/ho-so/ve-tai', 'python'),
+    B('ve_tai_ds_hong', 'nv', 'POST', BC + '/{bc_x}/ho-so/ve-tai'),
+    B('ho_so', 'nv', 'GET', BC + '/{bc_a}/ho-so'),
+    B('ho_so_dau', 'nv', 'GET', BC + '/{bc_a}/ho-so', headers={'Range': 'bytes=0-99'}),
+    B('ho_so_giua', 'nv', 'GET', BC + '/{bc_a}/ho-so', headers={'Range': 'bytes=100-'}),
+    B('ho_so_cuoi', 'xem', 'GET', BC + '/{bc_a}/ho-so', headers={'Range': 'bytes=-50'}),
+    B('ho_so_if_range_khac', 'nv', 'GET', BC + '/{bc_a}/ho-so', headers={'Range': 'bytes=5-9', 'If-Range': '"khac"'}),
+    B('ho_so_416', 'nv', 'GET', BC + '/{bc_a}/ho-so', headers={'Range': 'bytes=999999999-'}),
+    B('ho_so_ip_khac', 'nv', 'GET', BC + '/{bc_a}/ho-so', headers={'Range': 'bytes=1000-1600000', 'X-Forwarded-For': '1.2.3.4,  5.6.7.8'}),
+    B('ho_so_nhieu_khoang', 'nv', 'GET', BC + '/{bc_a}/ho-so', headers={'Range': 'bytes=0-1,5-6'}),
+    B('ho_so_nhieu_muc', 'nv', 'GET', BC + '/{bc_tb}/ho-so', headers={'Range': 'bytes=-200000'}),
+    B('ho_so_khong_kem', 'nv', 'GET', BC + '/{bc_rong}/ho-so'),
+    B('ho_so_ds_hong', 'nv', 'GET', BC + '/{bc_x}/ho-so'),
+    B('ho_so_ds_mat', 'nv', 'GET', BC + '/{bc_la}/ho-so', 'python'),
+    B('ho_so_khong_quyen', 'nv2', 'GET', BC + '/{bc_a}/ho-so'),
+    B('ho_so_chua_dang_nhap', None, 'GET', BC + '/{bc_a}/ho-so'),
+    B('ve', None, 'GET', '{ve_a}'),
+    B('ve_giua', None, 'GET', '{ve_a}', headers={'Range': 'bytes=50-'}),
+    B('ve_khoa', None, 'GET', '/api/v1/tai-zip-ho-so/ve-khoa'),
+    B('ve_nv2', None, 'GET', '/api/v1/tai-zip-ho-so/ve-nv2'),
+    B('ve_het', None, 'GET', '/api/v1/tai-zip-ho-so/ve-het'),
+    B('ve_chia', None, 'GET', '/api/v1/tai-zip-ho-so/ve-chia'),
+    B('ve_khong_co', None, 'GET', '/api/v1/tai-zip-ho-so/khong-co-ve-nay'),
+    B('ve_bytes', None, 'GET', '/api/v1/tai-zip-ho-so/ve-bytes', 'python'),
 ]
 
 
@@ -220,8 +278,15 @@ def _chay(m, kh):
         if b['khoa'] is not None:
             dau['Idempotency-Key'] = b['khoa']
         kw = {k: _dien(v, c) for k, v in b['kw'].items() if k != 'headers'}
-        ra.append(kh.request(b['pt'], _dien(b['duong'], c), headers=dau, **kw))
-    return ra, _anh(m)
+        r = kh.request(b['pt'], _dien(b['duong'], c), headers=dau, **kw)
+        if b['luu']:
+            assert r.status_code == 200, (b['ten'], r.status_code, r.text[:300])
+            c[b['luu']] = r.json()['duong']
+        ra.append(r)
+    crc = {str(f.relative_to(m.kho)): f.read_text('ascii') for f in sorted((m.kho / '.crc').rglob('*')) if f.is_file()}
+    anh = _anh(m)
+    anh['ve_tai'].sort(key=lambda d: json.dumps(d, sort_keys=True))      # khóa chính là băm của vé ngẫu nhiên: thứ tự theo nội dung
+    return ra, {**anh, '_crc': [crc]}
 
 
 def test_ban_giao_bao_cao_trung_ban_python(may_bc):
@@ -242,10 +307,24 @@ def test_ban_giao_bao_cao_trung_ban_python(may_bc):
     assert phat_lai == ['danh_dau_lai', 'bo_lai', 'bc_danh_dau_lai', 'bc_bo_lai', 'xuat_lai', 'gom_lai'], phat_lai
     ten = {b['ten']: r for b, r in zip(BUOC, ra_rs)}
     assert ten['tai'].content == TEP['xlsx'] and ten['thong_bao'].content == TEP['docx']
+    # gói hồ sơ: ZIP đọc được, tệp mất khỏi kho bị bỏ; khoảng 206 đúng là một đoạn của cả gói; lượt từ giữa gói cùng IP không ghi thêm
+    ca = ten['ho_so'].content
+    with zipfile.ZipFile(io.BytesIO(ca)) as z:
+        assert z.testzip() is None
+        assert z.namelist() == ['Báo cáo Alpha_ho_so/HS1/GCN.pdf', 'Báo cáo Alpha_ho_so/HS1/GT.pdf', 'Báo cáo Alpha_ho_so/Đặng Văn Ơ/GCN.pdf',
+                                'Báo cáo Alpha_ho_so/HS2/rong.pdf']
+        assert z.read('Báo cáo Alpha_ho_so/HS1/GCN.pdf') == TEP['pdf1']
+    assert ten['ho_so_dau'].status_code == 206 and ten['ho_so_dau'].content == ca[:100] and ten['ho_so_giua'].content == ca[100:]
+    assert ten['ho_so_ip_khac'].content == ca[1000:1600001] and ten['ve'].content == ca and ten['ve_giua'].content == ca[50:]
+    assert ten['ho_so_416'].status_code == 416 and ten['ho_so_nhieu_muc'].status_code == 206
+    assert anh_rs['_crc'][0] and anh_rs['_crc'] == anh_py['_crc']
+    with may_bc.engine.connect() as kn:
+        ip = [r[0] for r in kn.execute(text("SELECT sau ->> 'ip' FROM nhat_ky WHERE hanh_dong = 'tai_zip' ORDER BY id"))]
+    assert ip == ['127.0.0.1'] * 4 + ['5.6.7.8'] + ['127.0.0.1'] * 4, ip      # ve_giua, ho_so_giua: cùng IP từ giữa gói — không ghi
     assert ten['danh_dau'].json()['so_ho_so'] == 3 and ten['bc_danh_dau'].json()['so_ho_so'] == 3
     # mọi tuyến của bảng cửa do test này phủ đều được bản Rust làm thành công ít nhất một lần
-    da_lam = {(b['pt'], re.sub(r'\{\w+\}|(?<=/)\d+(?=/|$)', '{id}', b['duong'].split('?')[0])) for b, r in zip(BUOC, ra_rs)
-              if r.headers.get('x-banin-cua') == 'rust' and r.status_code < 300}
+    da_lam = {(b['pt'], re.sub(r'(?<=/tai-zip-ho-so/)[^/]+$', '{chu}', re.sub(r'(?<=/)\d+(?=/|$)', '{id}', r.request.url.path)))
+              for b, r in zip(BUOC, ra_rs) if r.headers.get('x-banin-cua') == 'rust' and r.status_code < 300}
     assert TUYEN <= da_lam and {('GET', t) for t in TUYEN_TEP} <= da_lam, (TUYEN | {('GET', t) for t in TUYEN_TEP}) - da_lam
     bang = set(re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text('utf-8')))
     assert TUYEN <= bang
