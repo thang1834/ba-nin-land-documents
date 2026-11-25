@@ -25,6 +25,8 @@ form_urlencoded = "1"
 getrandom = "0.4"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body = "1"
+# Date của HTTP (Last-Modified như email.utils.formatdate) — cửa máy chủ phát tệp
+httpdate = "1"
 # ảnh: chỉ mở JPEG / PNG (crate `anh`); giải nén JPEG khác libjpeg-turbo nên cầu Python nhận điểm ảnh đã giải nén
 # Credential Manager của Windows (khóa thợ của crate `tho`), không bật kho của hệ khác
 keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
@@ -34,6 +36,8 @@ imageproc = { version = "0.27", default-features = false }
 hyper = { version = "1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "server", "server-graceful", "service", "tokio"] }
 lopdf = { version = "0.47", default-features = false }
+# ETag kiểu FileResponse của Starlette (md5 của "mtime-cỡ") — cửa máy chủ phát tệp
+md-5 = "0.11"
 # onnxruntime nạp động từ đường dẫn tuyệt đối (không tải nhị phân lúc dựng, không mã C); API đổi giữa các bản rc: ghim, mỗi lần nâng
 # onnxruntime đọc lại (rust/thu-nghiem/ocr mục 4). api-31: báo lỗi khi nạp nhầm onnxruntime cũ thay vì hỏng lúc nạp mô hình
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31", "cuda", "directml"] }
