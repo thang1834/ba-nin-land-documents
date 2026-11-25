@@ -4,11 +4,10 @@
 # nằm chờ (GitHub hủy sau 24 giờ). Cách cài và những điều cần biết: docs/bao-tri.md mục "Kiểm tự động".
 name: Kiểm
 
+# 25/11/2026 người dùng chốt "Chạy theo đợt": trong lúc chuyển sang Rust (nhiều PR / ngày, một máy chạy riêng) KHÔNG tự chạy mỗi PR nữa —
+# chỉ chạy tay (Run workflow (hay lệnh `gh workflow run` trên `main`)) một lượt đầy đủ trên main sau mỗi đợt gộp và trước khi đưa lên máy chủ.
+# Tạm thời — trả lại trigger pull_request (paths-ignore ba-nin-quet/**) khi hạn mức GitHub Actions sang kỳ mới.
 on:
-  pull_request:
-    # PR chỉ sửa app riêng ba-nin-quet/ (Bá Nin Quét — Swift / C#, 13/11/2026) không cần bộ kiểm của ba-nin
-    paths-ignore:
-      - 'ba-nin-quet/**'
   workflow_dispatch:
 
 concurrency:
