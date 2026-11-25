@@ -65,6 +65,13 @@ LEVEL_DONG_MUC = ('25', '26')         # số level đường đồng mức (cái
 DINH_DONG_MUC = 10                    # đường đồng mức: trung vị số đỉnh mỗi nét ≥ từng này (ranh / mép đường cùng số level: 2–5 đỉnh)
 
 
+def la_net_goc(pts):
+    """Nét có đỉnh ở gốc tọa độ (0, 0) — nét lạc (bắt dính nhầm gốc / phần tử thiếu tọa độ khi xuất DXF), không phải ranh: tọa độ VN-2000
+    ở Việt Nam không bao giờ gần (0, 0). Để lại thì nó cắt chéo thửa trên đường về gốc và khung bao của nó phủ hàng tỷ ô lưới
+    (25/11/2026, Minh Đức tờ 28 / 38 / 53 / 73 / 75)."""
+    return any(abs(p[0]) < 1 and abs(p[1]) < 1 for p in pts)
+
+
 def so_level(ten):
     """'Level 25' / '25' → '25'; tên level không phải số (_0, KHUNGTEN…) → None."""
     m = re.fullmatch(r'\s*(?:level\s*)?(\d+)\s*', ten or '', re.I)
@@ -214,6 +221,8 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     Bản vẽ không có đoạn nào làm ranh được (trống, chỉ còn lưới km / khung tờ) → tờ không có thửa, 'loi' nói rõ lý do.
     """
     doan = [s for s in raw['doan'] if not la_luoi(s['pts'])]
+    net_goc = sum(1 for s in doan if la_net_goc(s['pts']))
+    doan = [s for s in doan if not la_net_goc(s['pts'])]
     # khung tờ (hình chữ nhật lớn) không phải ranh thửa: bỏ để không cắt thửa vắt mép và không tạo "thửa" là cả tờ
     doan = [s for s in doan if khung_to._chu_nhat(s['pts']) is None]
     bo_level = {} if level else level_khong_ranh(doan)
@@ -286,6 +295,8 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         bo_level[lv] = 'ngoài phân lớp ranh chuẩn, không dựng thêm thửa khớp diện tích nhãn'
     if net_khung:
         log('  bỏ cạnh khung / bảng (đứng, ngang tuyệt đối): ' + ', '.join(f'"{lv}" {n}' for lv, n in net_khung.items()))
+    if net_goc:
+        log(f'  bỏ {net_goc} nét lạc nối về gốc tọa độ (0, 0)')
     if bo_level:
         log('  bỏ level không phải ranh: ' + ', '.join(f'"{lv}" ({ly_do})' for lv, ly_do in sorted(bo_level.items())))
     # mảnh vụn: đa giác không nhãn < DT_VUN m² là khe giữa hai nét gần trùng (ranh vẽ lại ở level khác lệch vài cm), không phải thửa
@@ -293,7 +304,7 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     thua = [t for t in thua if t['so_thua'] is not None or t['dien_tich_tinh'] >= DT_VUN]
     tk_hinh = {k: tk[k] for k in ('dinh', 'canh', 'canh_cut')}
     tk = {**{k: v for k, v in tk.items() if k not in tk_hinh}, 'so_da_giac': len(thua), 'bo_manh_vun': vun, 'bo_level': bo_level,
-          'bo_canh_khung': net_khung, 'tong_so_thua_ghi': tong}
+          'bo_canh_khung': net_khung, **({'bo_net_goc': net_goc} if net_goc else {}), 'tong_so_thua_ghi': tong}
     level = '+'.join(sorted(tap))
     if khung_giu:
         truoc = len(thua)
@@ -647,6 +658,7 @@ def _giai_doan_2(a, viec, da_dat, out_dir, loi):
                       f'{tk["co_so_thua"]} có số thửa, {tk["canh_cut"]} đoạn cụt bị bỏ, trùng số {tk["trung_so_thua"] or "không"}, '
                       f'{sum(1 for t in kq["thua"] if t["canh_bao"])} cảnh báo'
                       + (f', bỏ {tk["bo_ngoai_khung"]} thửa ngoài khung' if tk.get('bo_ngoai_khung') else '')
+                      + (f', bỏ {tk["bo_net_goc"]} nét lạc nối về gốc tọa độ (0, 0)' if tk.get('bo_net_goc') else '')
                       + mo_ta_lech(tk))
                 if kq['loi']:
                     print(f'  ✗ {kq["loi"]}')
