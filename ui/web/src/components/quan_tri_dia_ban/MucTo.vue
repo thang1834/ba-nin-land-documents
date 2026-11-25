@@ -13,9 +13,7 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { trangThai } from '../../api/trang-thai'
 import { qt } from './nguon'
-import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuThon } from '../chung/cap-don-vi'
 import Metric from '../chung/Metric.vue'
@@ -24,8 +22,6 @@ import { demTo, docDayTo, ganThon, LOC, locTo, thanGuiTo, type DongTo, type LocT
 
 const props = defineProps<{ capXa?: string }>()
 const emit = defineEmits<{ doi: [] }>()
-const v = useViec()
-const dangChay = computed(() => !!(v.tt?.dang_chay ?? trangThai.nguCanh?.dang_chay))
 
 const TABS = [{ label: 'Bảng tờ', value: 'bang', slot: 'bang' as const }, { label: 'Quy đổi tờ', value: 'quy_doi', slot: 'quy_doi' as const }]
 const tab = ref('bang')
@@ -80,7 +76,7 @@ function moThem() {
   hop.value = { to: null, chuoi: '', thon: [] }
 }
 const toCuaHop = computed(() => (!hop.value ? { to: [], loi: [] } : hop.value.to !== null ? { to: [hop.value.to], loi: [] } : docDayTo(hop.value.chuoi)))
-const khoaLuu = computed(() => !hop.value || dangChay.value || !toCuaHop.value.to.length || !!toCuaHop.value.loi.length
+const khoaLuu = computed(() => !hop.value || !toCuaHop.value.to.length || !!toCuaHop.value.loi.length
   || (hop.value.to === null && !hop.value.thon.length))
 const luu = useHanhDong(async () => {
   const h = hop.value
@@ -128,7 +124,7 @@ function sauQuyDoi() {
             <UFormField label="Tìm" class="min-w-48 flex-1">
               <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Số tờ, tên thôn, tờ cũ" class="w-full" />
             </UFormField>
-            <UButton label="Thêm tờ" :icon="bieuTuong('add')" color="primary" :disabled="dangChay || !thon.length" @click="moThem" />
+            <UButton label="Thêm tờ" :icon="bieuTuong('add')" color="primary" :disabled="!thon.length" @click="moThem" />
           </div>
           <BangDuLieu :cot="COT" :dong="dongHien" khoa-dong="to" :nhan-dong="d => `tờ ${d.to}`" khong-tim nho-loc="quan_tri_to" cao="max(320px, calc(100vh - 430px))">
             <template #o-to="{ dong }"><span class="font-medium tabular-nums">{{ dong.to }}</span></template>
@@ -145,7 +141,7 @@ function sauQuyDoi() {
             <template #o-tu="{ dong }"><span class="text-[var(--gtdd-chu-phu)]">{{ dong.tu.join(' · ') }}</span></template>
             <template #o-thao_tac="{ dong }">
               <div class="flex justify-end">
-                <UButton label="Gán thôn" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangChay || !thon.length"
+                <UButton label="Gán thôn" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="!thon.length"
                          :aria-label="`Gán thôn cho tờ ${dong.to}`" @click="moGan(dong)" />
               </div>
             </template>

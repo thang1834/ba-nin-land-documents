@@ -6,9 +6,9 @@
 // Trong app Bá Nin 0.7.0 (app chưa có phiên / phiên vừa hết): KHÔNG nạp Google Identity Services (Google chặn đăng nhập trong webview
 // nhúng) — một nút xin trang của app đăng nhập (veVo: trình duyệt hệ thống + PKCE, rồi app tự mở lại bản web).
 import { onMounted, ref } from 'vue'
-import { veVo } from '../../api/app-ba-nin'
+import { trongApp as laTrongApp, veVo } from '../../api/app-ba-nin'
 import { LoiApi } from '../../api/client'
-import { CHUA_BAT_DANG_NHAP, clientGoogle, dangNhapGoogle, trongAppWeb } from '../../api/web'
+import { CHUA_BAT_DANG_NHAP, clientGoogle, dangNhapGoogle } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 
 interface Gsi {
@@ -25,7 +25,7 @@ const oNut = ref<HTMLElement | null>(null)
 const loi = ref('')
 const dang = ref(true)
 const dangVao = ref(false)
-const trongApp = trongAppWeb()
+const trongApp = laTrongApp()
 
 async function xinAppDangNhap() {
   dangVao.value = true

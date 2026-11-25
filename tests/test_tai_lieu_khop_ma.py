@@ -4,7 +4,7 @@ lần"). Rà soát dự án 29/10/2026, cụm C3 (soạn từ test của hunter 
 Năm lớp:
   (1) cờ argparse của từng script ↔ tài liệu (README, HUONG_DAN_SU_DUNG.md, docs/*.md), hai chiều;
   (2) nhãn nút / ô / khối mà HUONG_DAN mục 2b và docs/giao-dien.md nêu ↔ nhãn thật của giao diện (Vue ui/web/src, chuỗi trong ui/);
-  (3) số test README ↔ `pytest --collect-only`; số test của từng file nêu trong docs; số test cũ (docs/dong-goi.md) ghi rõ là lúc đó;
+  (3) số test README ↔ `pytest --collect-only`; số test của từng file nêu trong docs; số test cũ ghi rõ là lúc đó;
   (4) Hướng dẫn chi tiết (ui/core/huong_dan.py MUC) ↔ HUONG_DAN: tiêu đề mục tương ứng, tham chiếu "Hướng dẫn chi tiết mục N",
       đánh số bước theo giao diện (không có "Bước 6" — người dùng chốt 29/10/2026), số liệu (thời gian OCR, số ô form), câu V/W;
   (5) phím tắt + màu trạng thái trang Bản đồ ↔ HUONG_DAN và docs/giao-dien.md; --help / docstring của script không hứa
@@ -55,10 +55,9 @@ def _huong_dan():
 
 def _co_argparse():
     """{script: [(dòng, (cờ, alias…))]} từ mọi add_argument('--…') trong scripts/*.py, trung_tam/*.py (máy chủ trung tâm, 14/11/2026),
-    trung_tam/trien_khai/*.py (dựng máy chủ thật, 15/11/2026) và dong_goi/dong_goi.py."""
+    trung_tam/trien_khai/*.py (dựng máy chủ thật, 15/11/2026). dong_goi/dong_goi.py gỡ 24/11/2026."""
     out = {}
-    for f in sorted(list((ROOT / 'scripts').glob('*.py')) + list((ROOT / 'trung_tam').glob('*.py')) + list((ROOT / 'trung_tam' / 'trien_khai').glob('*.py'))
-                    + [ROOT / 'dong_goi' / 'dong_goi.py']):
+    for f in sorted(list((ROOT / 'scripts').glob('*.py')) + list((ROOT / 'trung_tam').glob('*.py')) + list((ROOT / 'trung_tam' / 'trien_khai').glob('*.py'))):
         for n in ast.walk(ast.parse(f.read_text(encoding='utf-8'))):
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'add_argument':
                 co = tuple(a.value for a in n.args if isinstance(a, ast.Constant) and isinstance(a.value, str)
@@ -106,7 +105,7 @@ def test_co_argparse_cua_tung_script_co_trong_tai_lieu():
         for dong, co in ds:
             if set(co) & set(CO_CHUNG) or set(co) & pham_vi:
                 continue
-            noi = 'dong_goi' if script == 'dong_goi.py' else 'trung_tam' if (ROOT / 'trung_tam' / script).is_file() else 'scripts'
+            noi = 'trung_tam' if (ROOT / 'trung_tam' / script).is_file() else 'scripts'
             thieu.append(f'{noi}/{script}:{dong} {"/".join(co)}')
     assert not thieu, 'Cờ dòng lệnh chưa có trong tài liệu của script đó:\n  ' + '\n  '.join(thieu)
 
@@ -117,16 +116,13 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--khong-ocr': 'cờ dong_goi.py đã bỏ 16/11/2026 (gói mặc định không kèm OCR) — tài liệu nhắc để nói về gói loại BaNin_KhongOCR cũ',
     '--che-do': 'cờ dong_goi.py đã bỏ 22/11/2026 cùng chế độ kho Drive — docs/dong-goi.md, bảng mốc docs/bao-tri.md còn nhắc',
     '--tham-gia': 'cờ đã bỏ (29/10/2026) — bảng mốc docs/bao-tri.md còn nhắc',
+    '--chi-doi-ten': 'cờ dong_goi.py — đóng gói gỡ 24/11/2026; bảng mốc docs/bao-tri.md còn nhắc',
+    '--chi-ra-soat': 'cờ dong_goi.py — đóng gói gỡ 24/11/2026; bảng mốc docs/bao-tri.md còn nhắc',
     '--gui-thu': 'cờ của kho_chia_se.py, gỡ 22/11/2026 — bảng mốc docs/bao-tri.md còn nhắc',
     '--trang-thai': 'xuat_ban_do_ngam.py đọc sys.argv tay (không argparse); kho_dang_nhap có --trang-thai thật',
     '--dung': 'xuat_ban_do_ngam.py đọc sys.argv tay (không argparse)',
-    '--module': 'tham số Nuitka trong docs/dong-goi.md',
-    '--no-pyi-file': 'tham số Nuitka trong docs/dong-goi.md',
-    '--nofollow-imports': 'tham số Nuitka trong docs/dong-goi.md',
-    '--python-flag': 'tham số Nuitka trong docs/dong-goi.md',
     '--ngay': 'docs/cac-buoc.md nói rõ bao_cao_ngay KHÔNG có --ngay',
     '--tao-chuan-tu-': 'viết tắt --tao-chuan-tu-{ra-soat,dot} trong docs',
-    '--install': 'tham số của xcode-select (cài Xcode Command Line Tools, docs/dong-goi.md mục 8)',
     '--upgrade': 'tham số của pip (pip install --upgrade …) trong HUONG_DAN / loi-thuong-gap',
     '--basetemp': 'tham số của pytest trong docs/bao-tri.md',
     '--collect-only': 'tham số của pytest (docs/bao-tri.md: cách test này đếm số test)',
@@ -135,15 +131,11 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--rs-trai': 'biến CSS độ rộng cột form trang Rà soát OCR (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--tn-ngay': 'biến CSS độ rộng cột Theo ngày trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--tn-giua': 'biến CSS độ rộng cột hồ sơ trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
-    '--headless': 'tham số của conhost.exe (shortcut Khởi động cùng Windows chạy chay_giao_dien.bat khay không cửa sổ, 09/11/2026); '
-                  'cũng là tham số Edge / Chrome không giao diện tạo PDF của trang Nhập đơn (don_dang_ky.pdf_tu_html)',
     '--print-to-pdf': 'tham số Edge / Chrome không giao diện tạo PDF của trang Nhập đơn (don_dang_ky.pdf_tu_html, 10/11/2026)',
     '--python': 'tham số của banin-may-chu (Rust, docs/may-chu-trung-tam.md mục 10) và tests/may_chu_trung_tam/so_cua.py',
     '--bat-python': 'tham số của banin-may-chu (Rust, chỉ để thử — docs/may-chu-trung-tam.md mục 7)',
     '--nd-cao': 'biến CSS chiều cao hai khung trang Nhập đơn đăng ký (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--nd-trai': 'biến CSS độ rộng khung đầu trang Nhập đơn đăng ký (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
-    '--release': 'tham số của cargo build (docs/dong-goi.md mục 7e: dong_goi.py dựng nhị phân Rust)',
-    '--locked': 'tham số của cargo build (docs/dong-goi.md mục 7e: dong_goi.py dựng nhị phân Rust)',
 }
 
 
@@ -273,12 +265,7 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'vàng đậm': '"Ô **vàng đậm**" là màu ô trong ra_soat.xlsx, không phải nhãn',
     'ID dòng': 'tên cột A của ra_soat.xlsx (review.META_COLUMNS), người dùng sửa trong Excel',
     '▸ N vấn đề': 'nhãn mở hàng chip vấn đề trang Rà soát OCR, dựng lúc chạy trong HTML f"<b>{số} vấn đề</b>" (▸ / ▾ là CSS ::before)',
-    'Mở giao diện': 'menu biểu tượng khay hệ thống (phần PowerShell trong chay_giao_dien.bat, ngoài Streamlit, 08/11/2026)',
-    'Mở nhật ký': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat)',
-    'Thoát': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat)',
-    'Khởi động cùng Windows': 'mục có dấu tích trong menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
     'Tương thích nhất': 'mục Cài đặt → Camera → Định dạng của iPhone (ảnh HEIC), không phải của app (09/11/2026)',
-    'Mở nhật ký tiếp nhận': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
     'Cập nhật': 'nút của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue — app riêng, ngoài ui/; 15/11/2026)',
     'Kiểm tra bản mới': 'nút của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 15/11/2026)',
     'Đăng nhập bằng Gmail': 'nút thẻ Tài khoản của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 14/11/2026)',
@@ -317,7 +304,7 @@ def test_bo_so_khop_nhan_bat_duoc_nhan_sai():
     """Đối chứng cho bộ so khớp (2): nhãn thật (cả nhãn đã đổi ở rà soát C4: ↻ Đọc lại, ⏹ Dừng + Xác nhận dừng, ⬇ Tải …, Bỏ … ở Bản
     đồ) khớp; nhãn bịa / nhãn cũ đã bỏ / nhãn bị cắt giữa không khớp."""
     nhan = _nhan_ui()
-    for that in ('Lưu vào sổ theo dõi', '▶ Cập nhật hôm nay', 'Lần đọc bản đồ', 'Số tờ', 'Bộ lọc',
+    for that in ('Lưu vào sổ theo dõi', '▶ Cập nhật hôm nay', 'Việc đọc bản đồ', 'Số tờ', 'Bộ lọc',
                  'Hướng dẫn chi tiết', '↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng',
                  '⬇ Tải file báo cáo', 'Bỏ bộ, dời .dgn sang _cu_', 'Đọc 5 file cần đọc', 'Đặt bộ chính', 'Thuộc xã cũ', 'Cách xem',
                  'Đọc bản đồ xong', 'Lưu số nhập tay'):
@@ -326,7 +313,8 @@ def test_bo_so_khop_nhan_bat_duoc_nhan_sai():
                 'Bỏ 3 file đã chọn',        # nút bỏ từng file .dgn bỏ 04/11/2026
                 'Lưu tên/màu',              # 12/11/2026: nút của hộp Sửa bộ thành Lưu (lưu cả ô Thuộc xã cũ)
                 # 13/11/2026: tab Quản lý bản đồ của trang Bản đồ thành mục Bộ bản đồ của trang Quản trị (bảng bộ, cột thao tác)
-                'Quản lý bản đồ', 'File bản đồ (.dgn) của địa bàn', 'Đặt làm bộ chính'):
+                'Quản lý bản đồ', 'File bản đồ (.dgn) của địa bàn', 'Đặt làm bộ chính',
+                'Lần đọc bản đồ'):           # 24/11/2026: khối đọc bản đồ trên máy (8501) gỡ — đọc là việc ở máy thợ (Việc đọc bản đồ)
         assert not _co_nhan(sai, nhan), sai
 
 
@@ -375,7 +363,7 @@ def test_so_test_tung_file_neu_trong_docs_khop():
 
 def test_so_test_cu_trong_docs_ghi_ro_la_luc_do():
     """Ngoài dòng số test của README (kiểm ở trên) và số test từng file, mọi 'N test' trong tài liệu là số của một lần chạy cũ
-    (docs/dong-goi.md: lần dựng gói 28/10/2026) — phải đi kèm ngày hay chữ 'lúc đó' để người đọc không tưởng là số hiện tại."""
+    — phải đi kèm ngày hay chữ 'lúc đó' để người đọc không tưởng là số hiện tại."""
     la = []
     for p in TAI_LIEU:
         for i, line in enumerate(_doc(p).splitlines(), 1):

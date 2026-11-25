@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Khung kết quả lần chạy Bước 1 gần nhất trên máy chủ (trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm) — như KetQuaChay.vue của trang
+// Khung kết quả lần chạy Bước 1 gần nhất trên máy chủ (trang Chạy bước Excel, máy chủ trung tâm) — như KetQuaChay.vue của trang
 // trên máy: câu xong / dừng vì lỗi, dòng thống kê của script, dòng lỗi, câu "Tiếp theo". Nội dung dựng ở may-tho.ts (khungKetQuaBuoc1)
 // từ `ket_qua` của việc: máy chủ đã tóm tắt nhật ký (dong_thong_ke / dong_loi) và ghi bảng Bước 1 của địa bàn (phan_loai).
 import { computed } from 'vue'

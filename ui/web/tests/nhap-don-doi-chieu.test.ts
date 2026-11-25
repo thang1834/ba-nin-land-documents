@@ -1,10 +1,9 @@
 // Bảng Đối chiếu chủ của trang Nhập đơn (14/11/2026): thửa chọn hai tên khác nhau, dòng áp một lần, nhãn ngày, câu toast sau khi lưu.
 // 17/11/2026: nguồn của hộp (doi-chieu-nguon.ts) — máy này hay máy chủ trung tâm theo id địa bàn, cùng khuôn trả lời.
 import { describe, expect, it } from 'vitest'
-import { _datFetch } from '../src/api/client'
 import { _datMoiTruong, layPhien } from '../src/api/trung-tam'
 import { cauLechChu, dongApMotLan, nhanNgay, thuaTrungTen, type DongLech } from '../src/components/nhap_don/doi-chieu'
-import { CAU_GHI_MAY, CAU_GHI_TT, nguonDoiChieu } from '../src/components/nhap_don/doi-chieu-nguon'
+import { CAU_GHI_TT, nguonDoiChieu } from '../src/components/nhap_don/doi-chieu-nguon'
 
 const dong = (id: string, ma: string, ten: string, kieu: DongLech['kieu'] = 'khac_nguoi'): DongLech => ({
   id, ma_thua: ma, to: ma.split('_')[0]!, thua: ma.split('_')[1]!, sheet: 'Đất khác', tdp: 'A', chu_hien: 'X', ten_don: ten, kieu,
@@ -36,20 +35,12 @@ function json(than: unknown) {
 }
 
 describe('nguồn của hộp Đối chiếu chủ', () => {
-  it('máy này: máy chủ giao diện; có id địa bàn: máy chủ trung tâm, ghi kèm Idempotency-Key', async () => {
-    const may: string[] = []
-    _datFetch(async (url, tc) => { may.push(`${tc?.method ?? 'GET'} ${String(url).replace(location.origin, '')}`); return json({}) })
-    const m = nguonDoiChieu(null)
-    await m.bang()
-    await m.dungTenDon(['a'])
-    await m.giuNguyen(['b'])
-    expect(may).toEqual(['GET /api/nhap-don/doi-chieu-chu', 'POST /api/nhap-don/doi-chieu-chu/dung-ten-don', 'POST /api/nhap-don/doi-chieu-chu/giu-nguyen'])
-    expect(m.cauGhi).toBe(CAU_GHI_MAY)
-
+  it('chưa có id địa bàn: báo đang đọc địa bàn; có: máy chủ trung tâm, ghi kèm Idempotency-Key', async () => {
+    await expect(nguonDoiChieu(null).bang()).rejects.toMatchObject({ ma: 'chua_dia_ban' })
     const tt: { goi: string; than: string; khoa: boolean }[] = []
     _datMoiTruong(async (url, tc) => {
       const h = new Headers(tc?.headers)
-      tt.push({ goi: `${tc?.method ?? 'GET'} ${String(url).replace('https://tt.test', '')}`, than: String(tc?.body ?? ''), khoa: h.has('Idempotency-Key') })
+      tt.push({ goi: `${tc?.method ?? 'GET'} ${String(url).replace(location.origin, '')}`, than: String(tc?.body ?? ''), khoa: h.has('Idempotency-Key') })
       return json({ dong: [], dem: {}, da_giu: 0, kieu: {} })
     }, async () => ({ may_chu: 'https://tt.test', phien: 'p-dc', ban: '' }))
     await layPhien(true)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import { CO_TEP_TOI_DA, sha256Tep } from '../src/components/may_tho/may-tho'
-import { nguonBoBanDo, nguonTrungTam } from '../src/components/quan_tri_ban_do/nguon'
+import { nguonTrungTam } from '../src/components/quan_tri_ban_do/nguon'
 
 // Nguồn của mục Bộ bản đồ khi Nơi làm = Máy chủ trung tâm (bản web / app Windows): cùng khuôn với /api/quan-tri-ban-do/… của máy,
 // tuyến /api/v1/dia-ban/{id}/quan-tri-ban-do/…; tải .dgn = đưa lên theo sha256 rồi xếp đọc ở máy thợ.
@@ -23,11 +23,6 @@ const G = '/api/v1/dia-ban/5/quan-tri-ban-do'
 const VIEC = { id: 9, loai: 'doc_ban_do', tham_so: { bo: 'bo_a', dgn: ['dau_vao/ban_do/bo_a/DC81.dgn'] }, trang_thai: 'cho' }
 
 describe('nguồn Bộ bản đồ trên máy chủ trung tâm', () => {
-  it('không có id địa bàn: nguồn trên máy; có: máy chủ trung tâm', () => {
-    expect(nguonBoBanDo().trungTam).toBe(false)
-    expect(nguonBoBanDo(5).trungTam).toBe(true)
-  })
-
   it('tổng quan của trang Bản đồ, coi là đọc được (máy thợ đọc); các lệnh bộ đi đúng tuyến, mã bộ ở tham số khi xóa', async () => {
     const goi = datFetch(d => (d.includes('/tong-quan') ? json({ dia_ban: 't/p', che_do: 'trung_tam', doc_duoc: false })
       : d.endsWith('/bo') ? json({ so_dgn: { bo_a: 2 } }) : json({ ma: 'bo_a', chinh: null, da_xoa: ['99'] })))

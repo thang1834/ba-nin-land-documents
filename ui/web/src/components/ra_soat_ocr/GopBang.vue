@@ -1,14 +1,13 @@
 <script setup lang="ts">
-// Màn hình So sánh / Gộp bảng trả về (trang Rà soát OCR, chế độ máy — 13/11/2026): chọn các bảng rà soát đồng nghiệp gửi về → chọn xong
+// Màn hình So sánh / Gộp bảng trả về (trang Rà soát OCR — 13/11/2026): chọn các bảng rà soát đồng nghiệp gửi về → chọn xong
 // là nạp và so luôn (không có bước bấm Nạp / So sánh — người dùng 13/11: "đã chọn file rồi thì không cần ấn nạp bảng nữa", "button so
 // sánh hiện tại chẳng có tác dụng gì"). Máy chủ so ba chiều (bản gốc lúc chia · bảng chính hiện tại · từng bảng trả về); bảng không có
 // dấu chia (đồng nghiệp sửa thẳng bản chép cả phiên) so thẳng với bảng chính hiện tại, đổi cột So với sang bản sao lưu lúc chép thì so
 // ba chiều — đổi là so lại ngay.
 // Kết quả chia ba tab có số đếm: Ô khác nhau (lọc Tất cả / Xung đột / Tự gộp; ô xung đột phải bấm chọn giá trị) · Dòng thêm · Dòng xóa.
 // Mỗi bảng cuộn trong khung của nó (tiêu đề dính) và chia trang 50 dòng — nhiều dòng không đẩy nút Ghi ra khỏi màn hình. Ghi một lần vào
-// bảng chính (máy chủ sao lưu trước). Máy chủ: /api/ra-soat/chia-gop/nap · so-sanh · ghi.
-// 16/11/2026: bảng ở máy chủ trung tâm (`nguon.trenTrungTam`, chia-gop-nguon.ts) dùng nguyên màn hình này; lúc ghi máy chủ kiểm từng ô,
-// ô người khác vừa sửa trong lúc gộp thì giữ của họ và hiện ở khối cảnh báo sau khi ghi.
+// bảng chính. Máy chủ trung tâm (chia-gop-nguon.ts — …/chia-gop/nap · so-sanh · ghi, 16/11/2026): lúc ghi máy chủ kiểm từng ô, ô người
+// khác vừa sửa trong lúc gộp thì giữ của họ và hiện ở khối cảnh báo sau khi ghi.
 import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -18,11 +17,11 @@ import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { TepChon } from '../../api/tai-len'
 import Uploader from '../chung/Uploader.vue'
-import { CHUA_SO_SANH, nguonChiaGopMay, type NguonChiaGop } from './chia-gop-nguon'
+import { CHUA_SO_SANH, type NguonChiaGop } from './chia-gop-nguon'
 import { CHINH, chonCua, conThieu, datHetThem, datHetXoa, GOC, layHetTheo, locO, tabDau, themKhong, thieuTheoTab, tomTatGhi, type BanNap, type Chon,
   type DongThem, type DongXoa, type KetQuaNap, type KetQuaSo, type LocO, type OGop, type TabGop } from './chia-gop'
 
-const props = withDefaults(defineProps<{ phien: string; bang: string; nguon?: NguonChiaGop }>(), { nguon: () => nguonChiaGopMay })
+const props = defineProps<{ phien: string; bang: string; nguon: NguonChiaGop }>()
 const emit = defineEmits<{ xong: [] }>()
 const mo = defineModel<boolean>('open', { required: true })
 
@@ -344,7 +343,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
     <template #body>
       <div class="flex flex-col gap-2 text-sm">
         <p>Sửa <b>{{ tomTat.o }}</b> ô, thêm <b>{{ tomTat.them }}</b> dòng, xóa <b>{{ tomTat.xoa }}</b> dòng trong <b>{{ bang }}</b> của phiên {{ phien }}?</p>
-        <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ nguon.trenTrungTam ? 'Ô người khác vừa sửa trong lúc gộp được giữ nguyên.' : 'Bảng được sao lưu trước khi ghi.' }} Ô đang gõ dở trên form Rà soát sẽ mất.</p>
+        <p class="text-xs text-[var(--gtdd-chu-phu)]">Ô người khác vừa sửa trong lúc gộp được giữ nguyên. Ô đang gõ dở trên form Rà soát sẽ mất.</p>
       </div>
     </template>
     <template #footer>

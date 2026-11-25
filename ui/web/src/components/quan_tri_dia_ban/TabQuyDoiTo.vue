@@ -12,9 +12,7 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { trangThai } from '../../api/trang-thai'
 import { qt } from './nguon'
-import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import { bangQuyDoi, formQuyDoi, khoangMoi, xaCuMoi, type BangQuyDoi, type FormQuyDoi, type KhoangTo, type KieuQuyDoi, type MucXaCu } from './cau-hinh'
 
@@ -28,8 +26,6 @@ const KIEU: { label: string; value: KieuQuyDoi }[] = [
 const KHONG_CHON = '__khong__'
 
 const emit = defineEmits<{ doi: [] }>()
-const v = useViec()
-const dangChay = computed(() => !!(v.tt?.dang_chay ?? trangThai.nguCanh?.dang_chay))
 const f = ref<FormQuyDoi | null>(null)
 const nguon = ref<PhanHoi['nguon']>('')
 const thon = ref<string[]>([])
@@ -162,10 +158,10 @@ function luuKhoang() {
 
       <UAlert v-if="loiLuu" color="error" variant="subtle" :description="loiLuu" />
       <div class="flex flex-wrap items-center gap-2">
-        <UButton label="Lưu bảng quy đổi tờ" color="primary" size="sm" :disabled="dangChay || (!daDoi && nguon !== 'code')"
+        <UButton label="Lưu bảng quy đổi tờ" color="primary" size="sm" :disabled="(!daDoi && nguon !== 'code')"
                  :loading="luu.dang.value" @click="luu.chay()" />
         <UButton v-if="daDoi" label="Hoàn tác" color="neutral" variant="outline" size="sm" @click="nap" />
-        <UButton v-if="nguon === 'file'" label="Bỏ khai báo trong file" color="neutral" variant="ghost" size="sm" :disabled="dangChay"
+        <UButton v-if="nguon === 'file'" label="Bỏ khai báo trong file" color="neutral" variant="ghost" size="sm"
                  :loading="boFile.dang.value" @click="boFile.chay()" />
         <span v-if="daDoi" class="text-sm text-[var(--gtdd-chu-phu)]">Bảng đã sửa, chưa lưu.</span>
       </div>
