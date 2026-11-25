@@ -8,17 +8,19 @@ description = "Thử nghiệm: HTTPS tới Google (OAuth, Drive, Sheets) bằng 
 [workspace]
 
 [features]
-default = ["rustcrypto"]
+default = ["graviola"]
 # RustCrypto (thuần Rust, không asm). Bản tiền phát hành của nhóm RustCrypto
 rustcrypto = ["dep:rustls-rustcrypto"]
 # graviola (Rust + asm viết trong Rust, chỉ x86_64 / aarch64; tác giả rustls)
-graviola = ["dep:rustls-graviola"]
+graviola = ["dep:rustls-graviola", "dep:graviola"]
 
 [dependencies]
 # không bật aws_lc_rs / ring (dựng mã C): nhà cung cấp mật mã cắm ngoài
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 rustls-rustcrypto = { version = "0.1.0-pre.0", optional = true }
 rustls-graviola = { version = "0.4", optional = true }
+# chỉ để hỏi CPU có đủ tính năng không (graviola::util::is_cpu_supported) — thiếu thì graviola assert! (panic) ở lần mã hóa đầu
+graviola = { version = "0.4", optional = true }
 # gốc tin cậy Mozilla nhúng sẵn (không đọc kho chứng thư của máy)
 webpki-roots = "1"
 # rustls-no-provider: rustls không kèm ring / aws-lc; bộ cấu hình TLS do mình dựng (use_preconfigured_tls)

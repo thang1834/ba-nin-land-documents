@@ -241,7 +241,7 @@ impl Https {
     /// mới rồi gửi lại, tối đa 2 lần (`DEFAULT_MAX_REFRESH_ATTEMPTS`). Lần cuối vẫn 401 thì trả phản hồi 401.
     pub async fn gui_token<T: NguonToken>(&self, nguon: &T, y: YeuCau) -> Result<PhanHoi, Loi> {
         const SO_LAN_LAM_MOI: u32 = 2;
-        let mut token = nguon.token(false).await?;
+        let mut token = nguon.token(None).await?;
         let mut lan = 0;
         loop {
             let p = self.gui(y.clone().header("Authorization", format!("Bearer {token}"))).await?;
@@ -249,7 +249,7 @@ impl Https {
                 return Ok(p);
             }
             lan += 1;
-            token = nguon.token(true).await?;
+            token = nguon.token(Some(&token)).await?;
         }
     }
 }

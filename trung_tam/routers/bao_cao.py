@@ -22,6 +22,9 @@ GET    /api/v1/dia-ban/{id}/bao-cao-gom  quyền xem — "(cả xã)" như Bư�
                                          ocr_<thôn> và phiên đơn ĐKĐĐ ddk_<thôn> đã xong (mỗi phiên số dòng Đã kiểm / Chưa kiểm / Loại bỏ
                                          của bảng ra_soat.xlsx, số hồ sơ đã / chờ bàn giao, cỡ ước lượng của gói hồ sơ GCN / GT theo
                                          Phạm vi, câu khi phiên thiếu bảng hay đang Ép chạy lại) + báo cáo gom đã xuất của địa bàn
+GET    /api/v1/dia-ban/{id}/ban-giao-drive  quyền xem — bàn giao tự động lên Drive (24/11/2026, trung_tam/ban_giao_drive.py): `bat` (máy
+                                         chủ có nối Drive) + từng báo cáo của địa bàn đã lên Drive tới đâu: {id: {trang_thai cho | xong,
+                                         url của thư mục báo cáo, so_tep, tong, so_thieu, loi}}
 POST   /api/v1/dia-ban/{id}/bao-cao-gom  quyền sửa — xếp việc xuất MỘT báo cáo gom nhiều phiên: {thon?, kem_ddk?, tach_chua_dat?, pham_vi?,
                                          xuat_ho_so?, thong_bao?, tb_so_dau?, tb_ngay?} → 201 việc. `thon` trống = mọi thôn đã OCR xong; `kem_ddk` gom
                                          thêm phiên đơn ĐKĐĐ của các thôn chọn. Chỉ ra một phiên (một thôn, không kèm đơn) → việc của
@@ -49,6 +52,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from trung_tam import bao_mat, bo_chay, dong_bo, may_tho, nhat_ky
+from trung_tam import ban_giao_drive as BGD
 from trung_tam import goi_zip as GZ
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
@@ -264,6 +268,14 @@ def bao_cao_gom(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     ds = phien.execute(select(M.BaoCao).where(M.BaoCao.dia_ban_id == id_, M.BaoCao.phien_ocr_id.is_(None)).order_by(M.BaoCao.id.desc())).scalars()
     return {'thon': [{'ten': t, 'ocr': ra(a), 'ddk': ra(b)} for t, a, b in cac],
             'bao_cao': [bo_chay.ra_bao_cao(bc, da_giao.get(bc.duong_dan)) for bc in ds]}
+
+
+@router.get('/dia-ban/{id_}/ban-giao-drive')
+def ban_giao_drive(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _dia_ban(phien, ai, id_, 'xem')
+    ds = phien.execute(select(M.BaoCao.id, M.BaoCao.kiem['drive']).where(M.BaoCao.dia_ban_id == id_, M.BaoCao.kiem.has_key('drive'))).all()
+    return {'bat': getattr(request.app.state, 'drive_kho', None) is not None,
+            'bao_cao': {str(i): x for i, d in ds if (x := BGD.ra(d)) is not None}}
 
 
 @router.post('/dia-ban/{id_}/bao-cao-gom')
