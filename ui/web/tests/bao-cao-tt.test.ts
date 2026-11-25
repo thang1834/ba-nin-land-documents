@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { banGiaoPhien, baoCaoGom, boDanhDau, CAU_QUA_HAN, cauConChuaKiem, cauDongHoSo, cauGoiThieu, cauSuaSauBanGiao, cauUocKem, cauViec, choViec, coHien,
+import { banGiaoDrive, banGiaoPhien, baoCaoGom, boDanhDau, CAU_QUA_HAN, cauConChuaKiem, cauDongHoSo, cauDriveCho, cauGoiThieu, cauSuaSauBanGiao, cauUocKem, cauViec, choViec, coHien,
   dangMo, danhDau, dsBaoCao, gioMay, KHOA_VIEC_GOM, MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, NHIP_HOI_MS, phienGom, taiVe, thonChuaXong,
   thonConChuaKiem, thonXong, tongCuaBang, tongGom, uocKem, veTaiHoSo, viecDangMo, xuat, xuatGom, type HoSoBg, type PhienGom, type ThonGom,
   type ViecTt } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -168,5 +168,13 @@ describe('báo cáo Bước 5 và bàn giao trên máy chủ trung tâm', () => 
     expect(g[0]!.than).toEqual({ bang: 'ra_soat.xlsx', tach_chua_dat: false, pham_vi: 'tat-ca', xuat_ho_so: 'chung' })
     expect(await veTaiHoSo(2)).toEqual({ url: 'https://may-chu.example/api/v1/tai-zip-ho-so/VE9', ten: 'BaoCao_x_ho_so.zip', co: 10 })
     expect(`${g[1]!.method} ${g[1]!.duong}`).toBe('POST /api/v1/bao-cao/2/ho-so/ve-tai')
+  })
+
+  it('bàn giao tự động lên Drive: gọi đúng tuyến; nhãn đang chép có số tệp khi máy chủ đã đếm', async () => {
+    const d = { trang_thai: 'cho' as const, url: null, so_tep: null, tong: null, so_thieu: 0, loi: '' }
+    const goi = datFetch(() => json({ bat: true, bao_cao: { 7: d } }))
+    expect((await banGiaoDrive(3)).bao_cao['7']).toEqual(d)
+    expect(goi[0]).toEqual({ duong: '/api/v1/dia-ban/3/ban-giao-drive', method: 'GET', than: undefined })
+    expect([cauDriveCho(d), cauDriveCho({ ...d, so_tep: 1200, tong: 2345 })]).toEqual(['Đang lên Drive…', 'Đang lên Drive 1.200/2.345'])
   })
 })

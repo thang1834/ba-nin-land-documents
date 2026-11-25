@@ -11,6 +11,7 @@ Gọi Google Drive API v3 bằng REST trên một phiên HTTP đã xác thực (
 - KHÔNG có lệnh xóa vĩnh viễn: _goi chỉ cho DELETE với quyền chia sẻ (/permissions/); bỏ file chỉ bằng vao_thung_rac
   (Drive tự dọn thùng rác sau 30 ngày).
 - Quyền: liệt kê / cấp / bỏ quyền.
+- Chép: sao_chep — Drive chép ở phía Google (bàn giao tự động của máy chủ, trung_tam/ban_giao_drive.py).
 """
 
 import hashlib
@@ -163,6 +164,10 @@ class DriveRest:
             if e.status == 409 and metadata.get('id'):
                 return self.files_get(metadata['id'], fields)
             raise
+
+    def sao_chep(self, file_id, metadata, fields=TRUONG_FILE):
+        """Bản chép của file, Drive chép ở phía Google (không tải nội dung về / lên); metadata: tên, thư mục cha, thuộc tính của bản chép."""
+        return self._goi('POST', f'{GOC}/files/{file_id}/copy', params={'fields': fields}, json=metadata).json()
 
     def sua(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=TRUONG_FILE):
         """Đổi tên/thuộc tính/thư mục cha (di chuyển giữ nguyên ID)."""
