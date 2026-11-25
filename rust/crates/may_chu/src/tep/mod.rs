@@ -8,6 +8,7 @@
 
 mod ban_app;
 mod bao_cao;
+mod chia;
 pub(crate) mod goi_zip;
 pub(crate) mod ho_so;
 mod kho;
@@ -69,8 +70,8 @@ macro_rules! tuyen_tep {
     };
 }
 
-/// Chỉ GET. Tuyến `ghi` ghi nhật ký mỗi lượt tải (một giao dịch, commit trước khi phát). Ở lại Python: ZIP Chia phiên
-/// (`/tai-zip-chia/{vé}` — bảng xlsx dựng lại trong gói) và `/dia-ban/{id}/tep/tai`; xem rust/README.md.
+/// Chỉ GET. Tuyến `ghi` ghi nhật ký mỗi lượt tải (một giao dịch, commit trước khi phát). Ở lại Python: `/dia-ban/{id}/tep/tai`
+/// (xlsx phủ quy chủ); xem rust/README.md.
 pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/", web::trang_dau),
     tuyen_tep!("/lam-viec", web::vao),
@@ -88,6 +89,7 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/bao-cao/{id}/thong-bao", bao_cao::thong_bao, ghi),
     tuyen_tep!("/api/v1/bao-cao/{id}/ho-so", ho_so::tai_ho_so, ghi),
     tuyen_tep!("/api/v1/tai-zip-ho-so/{chu}", ho_so::tai_bang_ve, ghi),
+    tuyen_tep!("/api/v1/tai-zip-chia/{chu}", chia::tai_bang_ve, ghi),
 ];
 
 /// Tuyến tệp có ghi CSDL (công tắc coi là tuyến ghi).
@@ -464,7 +466,7 @@ mod test {
             "/api/v1/ban-app//tep/a",
             "/api/v1/ban-app/a/",
             "/api/v1/suc-khoe",
-            "/api/v1/tai-zip-chia/abc",
+            "/api/v1/tai-zip-chia/",
             "/api/v1/tai-zip-ho-so/",
             "",
         ] {

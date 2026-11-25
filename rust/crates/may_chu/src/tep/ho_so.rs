@@ -15,7 +15,7 @@ use sqlx::types::Json;
 use sqlx::{PgConnection, Row};
 
 use super::bao_cao::{commit, giao_dich};
-use super::goi_zip::{GoiZip, chon_khoang};
+use super::goi_zip::{GoiZip, Nguon, chon_khoang};
 use super::kho::goc;
 use super::{Than, TraTep, YeuCau, gt, quote};
 use crate::TuIp;
@@ -143,7 +143,7 @@ pub(crate) async fn goi_ho_so(kn: &mut PgConnection, kho: &Path, co_drive: bool,
         }
         if tren_dia {
             let co = co.parse::<u64>().map_err(|_| Loi::Nhuong("số byte của mục quá lớn"))?;
-            muc.push((format!("{goc_ten}/{d}"), sha.clone(), co));
+            muc.push((format!("{goc_ten}/{d}"), Nguon::Kho(sha.clone(), co)));
         }
     }
     Ok((format!("{goc_ten}.zip"), GoiZip::moi(muc, Some(bc.luc.clone()))?))
@@ -151,7 +151,7 @@ pub(crate) async fn goi_ho_so(kn: &mut PgConnection, kho: &Path, co_drive: bool,
 
 /// bao_mat.ip_that như bản Python thấy sau cửa: kết nối từ chính máy (Caddy) → phần tử cuối X-Forwarded-For (cửa giữ nguyên), không có
 /// thì 127.0.0.1 (địa chỉ cửa gọi Python); từ máy khác → IP đó (cửa đặt X-Forwarded-For).
-fn ip_that(yc: &YeuCau<'_>) -> Kq<String> {
+pub(super) fn ip_that(yc: &YeuCau<'_>) -> Kq<String> {
     let ip = yc.dau.extensions.get::<TuIp>().map(|TuIp(ip)| ip.to_canonical());
     match ip {
         Some(ip) if !ip.is_loopback() => Ok(ip.to_string()),
@@ -170,32 +170,47 @@ fn ip_that(yc: &YeuCau<'_>) -> Kq<String> {
     }
 }
 
+/// Dòng nhật ký `tai_zip` của một lượt tải: đối tượng, người, các khóa khớp thêm (`khop` của ve_tai.luot_moi) và `sau` (thêm tu_byte, ip).
+pub(super) struct NhatKyTai {
+    pub dia_ban_id: i64,
+    pub doi_tuong: &'static str,
+    pub doi_tuong_id: String,
+    pub nguoi_id: i64,
+    /// (lan_chia, phan) của `khop` (ZIP Chia).
+    pub khop: Option<(String, String)>,
+    pub sau: serde_json::Map<String, serde_json::Value>,
+}
+
 /// ve_tai.luot_moi
-async fn luot_moi(kn: &mut PgConnection, dau: u64, ip: &str, dia_ban_id: i64, bc_id: i64, nguoi_id: i64) -> Kq<bool> {
+async fn luot_moi(kn: &mut PgConnection, dau: u64, ip: &str, nk: &NhatKyTai) -> Kq<bool> {
     if dau == 0 {
         return Ok(true);
     }
+    let (lan_chia, phan) = nk.khop.clone().unzip();
     let co: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM nhat_ky WHERE dia_ban_id = $1 AND luc >= now() - make_interval(secs => $2) AND hanh_dong = 'tai_zip'
-                 AND doi_tuong = 'bao_cao' AND doi_tuong_id = $3 AND nguoi_dung_id = $4 AND sau ->> 'ip' = $5)",
+        "SELECT EXISTS (SELECT 1 FROM nhat_ky WHERE dia_ban_id = $1 AND luc >= now() - make_interval(secs => $2)
+                 AND hanh_dong = 'tai_zip' AND doi_tuong = $3 AND doi_tuong_id = $4 AND nguoi_dung_id = $5 AND sau ->> 'ip' = $6
+                 AND ($7::text IS NULL OR sau ->> 'lan_chia' = $7) AND ($8::text IS NULL OR sau ->> 'phan' = $8))",
     )
-    .bind(dia_ban_id)
+    .bind(nk.dia_ban_id)
     .bind(HAN_VE_GIAY as f64)
-    .bind(bc_id.to_string())
-    .bind(nguoi_id)
+    .bind(nk.doi_tuong)
+    .bind(&nk.doi_tuong_id)
+    .bind(nk.nguoi_id)
     .bind(ip)
+    .bind(lan_chia)
+    .bind(phan)
     .fetch_one(kn)
     .await?;
     Ok(!co)
 }
 
-/// routers/bao_cao._tra_goi_ho_so: nhật ký (nếu là lượt mới), commit, phát (goi_zip.tra_loi).
-async fn tra_goi(
+/// Phần chung của routers/bao_cao._tra_goi_ho_so và ra_soat_chia_gop.tai_zip_bang_ve: nhật ký (nếu là lượt mới — ve_tai.luot_moi),
+/// commit, phát (goi_zip.tra_loi: 200 / 206 / 416).
+pub(super) async fn tra_goi(
     yc: &YeuCau<'_>,
     mut gd: sqlx::Transaction<'static, sqlx::Postgres>,
-    nguoi_id: i64,
-    bc_id: i64,
-    bc: &BaoCao,
+    mut nk: NhatKyTai,
     ten: &str,
     goi: GoiZip,
 ) -> Kq<TraTep> {
@@ -206,18 +221,18 @@ async fn tra_goi(
         if !goi.du_tep(&kho) {
             return Err(Loi::Nhuong("tệp của gói không có trên đĩa"));
         }
-        if luot_moi(&mut gd, dau, &ip, bc.dia_ban_id, bc_id, nguoi_id).await? {
-            let sau = serde_json::json!({
-                "bao_cao": bc.ten, "goi": ten, "so_tep": goi.so_tep(), "byte": goi.co, "tu_byte": dau, "ip": ip,
-            });
+        if luot_moi(&mut gd, dau, &ip, &nk).await? {
+            nk.sau.insert("tu_byte".into(), dau.into());
+            nk.sau.insert("ip".into(), ip.into());
             sqlx::query(
                 "INSERT INTO nhat_ky (nguoi_dung_id, dia_ban_id, hanh_dong, doi_tuong, doi_tuong_id, sau)
-                 VALUES ($1, $2, 'tai_zip', 'bao_cao', $3, $4)",
+                 VALUES ($1, $2, 'tai_zip', $3, $4, $5)",
             )
-            .bind(nguoi_id)
-            .bind(bc.dia_ban_id)
-            .bind(bc_id.to_string())
-            .bind(Json(&sau))
+            .bind(nk.nguoi_id)
+            .bind(nk.dia_ban_id)
+            .bind(nk.doi_tuong)
+            .bind(&nk.doi_tuong_id)
+            .bind(Json(&nk.sau))
             .execute(&mut *gd)
             .await?;
         }
@@ -248,6 +263,23 @@ async fn tra_goi(
     commit(gd, tl).await
 }
 
+/// Nhật ký của lượt tải gói hồ sơ báo cáo `bc_id`.
+fn nhat_ky_bao_cao(bc_id: i64, bc: &BaoCao, nguoi_id: i64, ten: &str, goi: &GoiZip) -> NhatKyTai {
+    let mut sau = serde_json::Map::new();
+    sau.insert("bao_cao".into(), bc.ten.clone().into());
+    sau.insert("goi".into(), ten.into());
+    sau.insert("so_tep".into(), goi.so_tep().into());
+    sau.insert("byte".into(), goi.co.into());
+    NhatKyTai {
+        dia_ban_id: bc.dia_ban_id,
+        doi_tuong: "bao_cao",
+        doi_tuong_id: bc_id.to_string(),
+        nguoi_id,
+        khop: None,
+        sau,
+    }
+}
+
 /// GET /api/v1/bao-cao/{id}/ho-so — quyền xem; nhận Range.
 pub async fn tai_ho_so(yc: &YeuCau<'_>) -> Kq<TraTep> {
     let id = yc.so(0)?;
@@ -258,7 +290,8 @@ pub async fn tai_ho_so(yc: &YeuCau<'_>) -> Kq<TraTep> {
     kiem_quyen(&mut gd, &ai, bc.dia_ban_id, false).await?;
     let kho = goc(yc)?;
     let (ten, goi) = goi_ho_so(&mut gd, &kho, yc.app.cau_hinh.co_drive, &bc).await?;
-    tra_goi(yc, gd, ai.nguoi_id, id, &bc, &ten, goi).await
+    let nk = nhat_ky_bao_cao(id, &bc, ai.nguoi_id, &ten, &goi);
+    tra_goi(yc, gd, nk, &ten, goi).await
 }
 
 /// GET /api/v1/tai-zip-ho-so/{vé} — không đăng nhập, vé là quyền.
@@ -304,7 +337,8 @@ pub async fn tai_bang_ve(yc: &YeuCau<'_>) -> Kq<TraTep> {
     };
     let goi = GoiZip::tu_json(v.lay("goi"))?;
     let ten = ten.clone();
-    tra_goi(yc, gd, nguoi_id, bc_id, &bc, &ten, goi).await
+    let nk = nhat_ky_bao_cao(bc_id, &bc, nguoi_id, &ten, &goi);
+    tra_goi(yc, gd, nk, &ten, goi).await
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@ Cách so như test_cua_rust_ghi.py: chạy LẦN LƯỢT cùng chuỗi yêu cầ
 giả) — một lần thẳng Python, một lần qua cửa — rồi so từng trả lời (cả thân và header của tệp tải về) và ảnh chụp mọi bảng (sổ bàn giao,
 việc, nhật ký, sự kiện, khoa_lap). Ca bản Rust phải nhường nằm trong chuỗi với mong = 'python'."""
 
+import base64
 import hashlib
 import io
 import json
@@ -31,7 +32,8 @@ GOC = Path(__file__).resolve().parents[2]
 TUYEN = {('POST', '/api/v1/dia-ban/{id}/ban-giao'), ('DELETE', '/api/v1/dia-ban/{id}/ban-giao'), ('POST', '/api/v1/bao-cao/{id}/ban-giao'),
          ('DELETE', '/api/v1/bao-cao/{id}/ban-giao'), ('POST', '/api/v1/phien-ocr/{id}/bao-cao'), ('POST', '/api/v1/dia-ban/{id}/bao-cao-gom')}
 TUYEN = TUYEN | {('POST', '/api/v1/bao-cao/{id}/ho-so/ve-tai')}
-TUYEN_TEP = {'/api/v1/bao-cao/{id}/tai', '/api/v1/bao-cao/{id}/thong-bao', '/api/v1/bao-cao/{id}/ho-so', '/api/v1/tai-zip-ho-so/{chu}'}
+TUYEN_TEP = {'/api/v1/bao-cao/{id}/tai', '/api/v1/bao-cao/{id}/thong-bao', '/api/v1/bao-cao/{id}/ho-so', '/api/v1/tai-zip-ho-so/{chu}',
+             '/api/v1/tai-zip-chia/{chu}'}
 GIO_TEP = int(time.time()) - 60          # giờ sửa của tệp trong kho giả: như nhau ở hai lần gieo (ETag, Last-Modified), chưa quá một giờ
 
 
@@ -82,9 +84,16 @@ DS = {'ds_a': json.dumps([['HS1/GCN.pdf', S['pdf1'], len(TEP['pdf1'])], ['HS1/GT
                           ['Đặng Văn Ơ/GCN.pdf', S['pdf2'], len(TEP['pdf2'])], ['HS2/rong.pdf', S['rong'], 0],
                           ['HS3/mat.pdf', S['pdf_mat'], 21]], ensure_ascii=False).encode(),
       'ds_nhieu': json.dumps([[f'm/{i}.pdf', S['rong'], 0] for i in range(65_540)]).encode(),
-      'ds_hong': b'\xff\xfe khong phai utf-8', 'ds_mat': b'[]'}
+      'ds_hong': b'\xff\xfe khong phai utf-8', 'ds_mat': b'[]',
+      # Chia phiên: chia.json của hai lần chia (lần sau không có goc.xlsx), bảng gốc
+      'chia_a': json.dumps({'id': '20261120_101010', 'phien': 'ocr_alpha', 'nguoi': [
+          {'ten': 'Lan', 'ma': ['HS1'], 'zip': 'ocr_alpha__Lan.zip', 'gop': None}, {'ten': 'Minh', 'ma': ['HS2'], 'zip': ''}]},
+          ensure_ascii=False, indent=1).encode(),
+      'chia_b': json.dumps({'id': '20261121_090909', 'nguoi': [{'ten': 'Lan'}]}).encode(), 'goc': b'PK goc xlsx'}
 S.update({k: hashlib.sha256(v).hexdigest() for k, v in DS.items()})
-TREN_DIA = ('xlsx', 'docx', 'pdf1', 'pdf2', 'rong', 'ds_a', 'ds_nhieu', 'ds_hong')
+TREN_DIA = ('xlsx', 'docx', 'pdf1', 'pdf2', 'rong', 'ds_a', 'ds_nhieu', 'ds_hong', 'chia_a', 'chia_b', 'goc')
+GOI_CHIA = {'luc': '2026-11-20T10:10:10', 'muc': [['ocr_alpha__Lan/ra_soat.xlsx', None, base64.b64encode(b'PK bang xlsx dung san').decode()],
+                                                ['ocr_alpha__Lan/HS1/GCN.pdf', S['pdf1'], len(TEP['pdf1'])]]}
 LUC_XUAT = datetime(2026, 11, 24, 3, 4, 5, 123456, tzinfo=timezone.utc)     # lúc xuất báo cáo: giờ của mục ZIP, ETag
 GOI_VE = {'luc': '2026-11-24T10:04:05.123456', 'muc': [['G/a.pdf', S['pdf2'], len(TEP['pdf2'])]]}
 
@@ -135,17 +144,26 @@ def _gieo_bc(m):
         c.update({f'bc_{k}': v.id for k, v in bc.items()})
         for ma, bao_cao in (('A1', 'R0'), ('a2', 'R0'), ('HS1', 'dot/ocr_alpha/bao_cao/Báo cáo Alpha.xlsx')):
             them(M.BanGiao(dia_ban_id=db0, bao_cao=bao_cao, ma_ho_so=ma, khoa_ma=ma.lower(), ngay=date(2026, 11, 1), so_dong=1, may='Máy cũ'))
-        # vé gieo sẵn: người bị khóa, người không còn quyền, hết hạn, khác loại, gói có mục dựng sẵn (bytes — chỉ Python phát)
+        # vé gieo sẵn: người bị khóa, người không còn quyền, hết hạn, khác loại, gói có mục dựng sẵn (bytes)
         for ve, nd_id, han, loai, goi in (
                 ('ve-khoa', c['id_khoa'], 1, 'ho_so', GOI_VE), ('ve-nv2', c['id_nv2'], 1, 'ho_so', GOI_VE), ('ve-het', c['id_nv'], -1, 'ho_so', GOI_VE),
                 ('ve-chia', c['id_nv'], 1, 'zip_chia', GOI_VE), ('ve-bytes', c['id_nv'], 1, 'ho_so', {'luc': None, 'muc': [['a.txt', None, 'YWJj']]})):
             them(M.VeTai(bam=hashlib.sha256(ve.encode()).hexdigest(), loai=loai, het_han_luc=func.now() + timedelta(hours=han),
                          du_lieu={'nguoi_id': nd_id, 'bao_cao_id': bc['a'].id, 'ten': 'Gói vé.zip', 'goi': goi}))
+        chia = 'dot/ocr_alpha/chia/'
+        p.add_all([M.TepDiaBan(dia_ban_id=db0, duong=chia + d, tep_id=tep[k].id) for d, k in (
+            ('20261120_101010/chia.json', 'chia_a'), ('20261120_101010/goc.xlsx', 'goc'), ('20261121_090909/chia.json', 'chia_b'))])
+        for ve, nd_id, ma_chia, phan in (('vc-ok', c['id_nv'], '20261120_101010', ' Lan '), ('vc-minh', c['id_admin'], '20261120_101010', 'Minh'),
+                                         ('vc-xem', c['id_xem'], '20261120_101010', 'Lan'), ('vc-khong-goc', c['id_nv'], '20261121_090909', 'Lan'),
+                                         ('vc-phan-sai', c['id_nv'], '20261120_101010', 'Khác')):
+            them(M.VeTai(bam=hashlib.sha256(ve.encode()).hexdigest(), loai='zip_chia', het_han_luc=func.now() + timedelta(hours=1),
+                         du_lieu={'nguoi_id': nd_id, 'phien_ocr_id': po['a'].id, 'ma_chia': ma_chia, 'phan': phan, 'goi': GOI_CHIA,
+                                  'thieu': ['HS9', 'HS10']}))
         p.commit()
     return c
 
 
-DB, BC, PO = '/api/v1/dia-ban', '/api/v1/bao-cao', '/api/v1/phien-ocr'
+DB, BC, PO, ZC = '/api/v1/dia-ban', '/api/v1/bao-cao', '/api/v1/phien-ocr', '/api/v1/tai-zip-chia'
 HO_SO = {'HS 9': {'phien': 'ocr_alpha', 'thon': 'Alpha', 'dong': 3, 'dau': 'd1'}, 'hs 9': {'phien': 'ocr_beta'}, 'Ab': {'dong': 0, 'x': 1},
          'ß': {}, 'SS': {'dau': 'd2'}, 'aB': {'thon': 'Beta'}}
 BUOC = [
@@ -266,7 +284,16 @@ BUOC = [
     B('ve_het', None, 'GET', '/api/v1/tai-zip-ho-so/ve-het'),
     B('ve_chia', None, 'GET', '/api/v1/tai-zip-ho-so/ve-chia'),
     B('ve_khong_co', None, 'GET', '/api/v1/tai-zip-ho-so/khong-co-ve-nay'),
-    B('ve_bytes', None, 'GET', '/api/v1/tai-zip-ho-so/ve-bytes', 'python'),
+    B('ve_bytes', None, 'GET', '/api/v1/tai-zip-ho-so/ve-bytes'),
+    # --- vé ZIP Chia phiên (gói giữ trong vé, có bảng dựng sẵn)
+    B('chia', None, 'GET', ZC + '/vc-ok'),
+    B('chia_giua', None, 'GET', ZC + '/vc-ok', headers={'Range': 'bytes=5-'}),
+    B('chia_416', None, 'GET', ZC + '/vc-ok', headers={'Range': 'bytes=-0'}),
+    B('chia_zip_mac_dinh', None, 'GET', ZC + '/vc-minh'),
+    B('chia_chi_xem', None, 'GET', ZC + '/vc-xem'),
+    B('chia_khong_goc', None, 'GET', ZC + '/vc-khong-goc'),
+    B('chia_phan_sai', None, 'GET', ZC + '/vc-phan-sai'),
+    B('chia_ve_ho_so', None, 'GET', ZC + '/ve-khoa'),
 ]
 
 
@@ -318,12 +345,15 @@ def test_ban_giao_bao_cao_trung_ban_python(may_bc):
     assert ten['ho_so_ip_khac'].content == ca[1000:1600001] and ten['ve'].content == ca and ten['ve_giua'].content == ca[50:]
     assert ten['ho_so_416'].status_code == 416 and ten['ho_so_nhieu_muc'].status_code == 206
     assert anh_rs['_crc'][0] and anh_rs['_crc'] == anh_py['_crc']
+    with zipfile.ZipFile(io.BytesIO(ten['chia'].content)) as z:
+        assert z.read('ocr_alpha__Lan/ra_soat.xlsx') == b'PK bang xlsx dung san' and z.testzip() is None
+    assert ten['chia_giua'].content == ten['chia'].content[5:] and ten['chia_416'].status_code == 416
     with may_bc.engine.connect() as kn:
         ip = [r[0] for r in kn.execute(text("SELECT sau ->> 'ip' FROM nhat_ky WHERE hanh_dong = 'tai_zip' ORDER BY id"))]
-    assert ip == ['127.0.0.1'] * 4 + ['5.6.7.8'] + ['127.0.0.1'] * 4, ip      # ve_giua, ho_so_giua: cùng IP từ giữa gói — không ghi
+    assert ip == ['127.0.0.1'] * 4 + ['5.6.7.8'] + ['127.0.0.1'] * 6, ip      # ve_giua, ho_so_giua: cùng IP từ giữa gói — không ghi
     assert ten['danh_dau'].json()['so_ho_so'] == 3 and ten['bc_danh_dau'].json()['so_ho_so'] == 3
     # mọi tuyến của bảng cửa do test này phủ đều được bản Rust làm thành công ít nhất một lần
-    da_lam = {(b['pt'], re.sub(r'(?<=/tai-zip-ho-so/)[^/]+$', '{chu}', re.sub(r'(?<=/)\d+(?=/|$)', '{id}', r.request.url.path)))
+    da_lam = {(b['pt'], re.sub(r'(/tai-zip-(?:ho-so|chia)/)[^/]+$', r'\1{chu}', re.sub(r'(?<=/)\d+(?=/|$)', '{id}', r.request.url.path)))
               for b, r in zip(BUOC, ra_rs) if r.headers.get('x-banin-cua') == 'rust' and r.status_code < 300}
     assert TUYEN <= da_lam and {('GET', t) for t in TUYEN_TEP} <= da_lam, (TUYEN | {('GET', t) for t in TUYEN_TEP}) - da_lam
     bang = set(re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text('utf-8')))
