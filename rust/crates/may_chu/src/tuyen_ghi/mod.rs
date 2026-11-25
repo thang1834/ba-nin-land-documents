@@ -8,6 +8,8 @@
 //! - Nhường Python: thân / tham số bản Rust không chắc đọc trùng pydantic, lỗi CSDL, quá giờ — CHỈ trước khi commit (rollback rồi chuyển
 //!   nguyên yêu cầu, Python làm lại từ đầu). Commit hỏng thì trả 500 như Python (không chuyển: có thể đã ghi).
 
+mod ban_giao;
+mod bao_cao;
 pub(crate) mod chu_don;
 mod dang_nhap;
 mod dia_ban;
@@ -207,6 +209,13 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/nhat-ky", tho::nhat_ky, true, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
     tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
+    // Sổ bàn giao, xếp việc xuất báo cáo Bước 5 (tuyen_ghi/ban_giao.rs, bao_cao.rs); tải báo cáo / thông báo ở tep/bao_cao.rs
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::danh_dau_dia_ban),
+    tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::bo_danh_dau_dia_ban, false),
+    tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ban-giao", ban_giao::danh_dau_bao_cao),
+    tuyen_ghi!(DELETE, "/api/v1/bao-cao/{id}/ban-giao", ban_giao::bo_danh_dau_bao_cao, false),
+    tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/bao-cao", bao_cao::xuat),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-gom", bao_cao::xuat_gom),
     // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap.rs, nhap_tep.rs); các tuyến khác của routers/nhap.py ở lại Python
     tuyen_ghi!(POST, "/api/v1/nhap/tep/thieu", nhap::tep_thieu),
     tuyen_ghi!(PUT, "/api/v1/nhap/tep/{ma}", nhap_tep::khong_dung, false),
@@ -479,7 +488,7 @@ async fn lam(app: &UngDung, t: &TuyenGhi, so: Vec<i64>, ma: Option<&str>, dau: &
 }
 
 /// lich_su.dat(phien, ai, nguon='ocr' nếu thiết bị máy thợ, không thì 'tay') — biến của giao dịch (set_config(…, true)); lượt mới mỗi yêu cầu.
-async fn dat_ngu_canh(kn: &mut PgConnection, ai: &Ai, nguon: &str) -> Kq<()> {
+pub(crate) async fn dat_ngu_canh(kn: &mut PgConnection, ai: &Ai, nguon: &str) -> Kq<()> {
     sqlx::query(
         "SELECT set_config('banin.nguoi_dung_id', $1, true), set_config('banin.email', $2, true),
                 set_config('banin.thiet_bi_id', $3, true), set_config('banin.nguon', $5, true), set_config('banin.luot', $4, true),
@@ -512,18 +521,36 @@ fn uuid4_hex() -> Kq<String> {
 /// Commit hỏng (mất kết nối, ràng buộc hoãn), lỗi ở phần sau commit: như lỗi không lường trước của bản Python (loi.py) — 500 kèm mã lỗi
 /// để tra nhật ký.
 fn loi_500(app: &UngDung, dau: &Parts, ten: &str, vi: &str) -> Response<Body> {
-    let ma: String = ngau_nhien::<6>()
+    let ma = ma_loi();
+    ghi!("lỗi {ma} · {ten}: {vi}");
+    tra_loi::cua_tuyen(app, dau, StatusCode::INTERNAL_SERVER_ERROR, than_500(&ma).to_string().into_bytes())
+}
+
+/// Mã lỗi ngẫu nhiên (loi._ma_loi).
+fn ma_loi() -> String {
+    ngau_nhien::<6>()
         .unwrap_or_default()
         .iter()
         .map(|b| char::from(CHU_MA.get(usize::from(*b) % CHU_MA.len()).copied().unwrap_or(b'X')))
-        .collect();
-    ghi!("lỗi {ma} · {ten}: {vi}");
-    let than = serde_json::json!({
+        .collect()
+}
+
+fn than_500(ma: &str) -> serde_json::Value {
+    serde_json::json!({
         "loi": format!("Máy chủ gặp lỗi không lường trước — mã lỗi {ma}"),
         "ma": "loi_chuong_trinh",
         "ma_loi": ma,
-    });
-    tra_loi::cua_tuyen(app, dau, StatusCode::INTERNAL_SERVER_ERROR, than.to_string().into_bytes())
+    })
+}
+
+/// Như [`loi_500`] ở dạng lỗi trả về (tuyến tệp có ghi — tep/bao_cao.rs): commit hỏng sau khi đã ghi.
+pub(crate) fn loi_500_api(vi: &str) -> Loi {
+    let ma = ma_loi();
+    ghi!("lỗi {ma}: {vi}");
+    Loi::Api {
+        status: StatusCode::INTERNAL_SERVER_ERROR,
+        than: than_500(&ma),
+    }
 }
 
 /// Một yêu cầu ghi đang chạy trong giao dịch của nó.

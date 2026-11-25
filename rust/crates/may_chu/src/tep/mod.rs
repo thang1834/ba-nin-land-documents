@@ -7,6 +7,7 @@
 //! Range ở các tuyến đó thì nhường Python.
 
 mod ban_app;
+mod bao_cao;
 mod kho;
 mod kieu;
 mod luong;
@@ -39,6 +40,8 @@ pub struct TuyenTep {
     pub ten: &'static str,
     /// Thiết bị máy thợ được gọi (xac_thuc.TUYEN_CUA_THO).
     cho_tho: bool,
+    /// GET có ghi (nhật ký mỗi lượt tải): công tắc coi là tuyến ghi — mặc định Python, `so` → Python.
+    ghi: bool,
     lam: for<'a> fn(&'a YeuCau<'a>) -> KetQua<'a>,
 }
 
@@ -47,10 +50,18 @@ macro_rules! tuyen_tep {
         tuyen_tep!($duong, $lam, false)
     };
     ($duong:literal, $lam:expr, $cho_tho:literal) => {
+        tuyen_tep!(@ $duong, $lam, $cho_tho, false)
+    };
+    // GET có ghi CSDL
+    ($duong:literal, $lam:expr, ghi) => {
+        tuyen_tep!(@ $duong, $lam, false, true)
+    };
+    (@ $duong:literal, $lam:expr, $cho_tho:literal, $ghi:literal) => {
         TuyenTep {
             duong: $duong,
             ten: concat!("GET ", $duong),
             cho_tho: $cho_tho,
+            ghi: $ghi,
             lam: |yc| Box::pin($lam(yc)),
         }
     };
@@ -71,7 +82,14 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/don-mo/{id}/anh/{chu}", kho::anh_don_mo),
     tuyen_tep!("/api/v1/so-theo-doi/{id}/ho-so/tep/{id}", kho::tep_ho_so),
     tuyen_tep!("/api/v1/tho/tep/{chu}", kho::tep_tho, true),
+    tuyen_tep!("/api/v1/bao-cao/{id}/tai", bao_cao::tai, ghi),
+    tuyen_tep!("/api/v1/bao-cao/{id}/thong-bao", bao_cao::thong_bao, ghi),
 ];
+
+/// Tuyến tệp có ghi CSDL (công tắc coi là tuyến ghi).
+pub fn la_ghi(ten: &str) -> bool {
+    BANG.iter().any(|t| t.ghi && t.ten == ten)
+}
 
 /// Chỗ của tuyến tệp thứ `i` trong công tắc (sau tuyến đọc và tuyến ghi — lib.rs xếp tên theo thứ tự đó).
 fn cho_cong_tac(i: usize) -> usize {
