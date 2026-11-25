@@ -109,6 +109,8 @@ Tắt: **trước tiên** tải về mọi tệp đã bị dọn — `sudo banin
 | `python -m trung_tam.kho_drive doi-ten-he-thong [--thu]` | Đổi tên **tại chỗ** (giữ ID, không đụng gì bên trong) thư mục hệ thống thành **Bá Nin — hệ thống (không sửa)**. Chỉ chạy tay, một lần; không lịch nào gọi. Dừng khi có hai thư mục hệ thống, khi thư mục không chứa `kho_tep`, hay khi `/opt/banin/van_hanh/van_hanh.py` còn là bản cũ (chỉ tìm theo tên cũ — đổi tên lúc đó thì lượt sao lưu kế tiếp tạo thư mục thứ hai). `--thu`: chỉ in thư mục tìm thấy |
 | `python -m trung_tam.kho_drive danh-dau-lai` | Ghi dấu cho mọi tệp kho đang có trên Drive — dùng khi dựng lại máy chủ thay cho tải cả kho về |
 
+Bản Rust của `dong-bo` / `muc-luc` (25/11/2026, mặc định tắt): `banin-may-chu kho-drive dong-bo|muc-luc` — cùng dòng JSON, mã thoát, dấu `.drive/` và lệnh ghi Drive. Bật: `sudo banin-van-hanh rust bat lenh <các lệnh đang bật>,kho-drive` (`rust bat lenh` ghi đè cả danh sách — giữ các lệnh cũ); hai timer đọc `/etc/banin/rust.env` mỗi lượt, không phải khởi động lại gì. Bản Rust gặp dạng chưa chắc (CSDL không tới được, token đọc hỏng, tham số lạ…) thì nhường, bản Python chạy lượt đó. Tắt: bỏ `kho-drive` khỏi danh sách. [rust/README.md](../rust/README.md) mục *Kho tệp lên Drive*.
+
 **Xem tệp bằng tên thật trên Drive** (người dùng chốt 18/11/2026; xếp lại theo luồng công việc 22/11/2026): tệp trong `kho_tep` mang tên sha256 nên không đọc được. Đăng nhập Gmail kho, mở thư mục **Bá Nin — Dữ liệu** ở gốc My Drive (trước đó tên **Bá Nin — xem theo hồ sơ**, đổi tên tại chỗ — link cũ vẫn đúng):
 
 ```text
@@ -213,7 +215,7 @@ Bản Rust của script này (24/11/2026, mặc định tắt): `banin dua-len <
 | Phần | Tệp | Công tắc | Bật (mặc định) | Khởi động lại |
 |---|---|---|---|---|
 | `phu` — phủ danh sách phân loại | `banin-phu-phan-loai` | `TRUNG_TAM_PHU_RUST` (`0` = tắt) | đường dẫn `hien_tai/…` (đang bật) | `banin-api` |
-| `lenh` — lệnh `banin` (Bước 0 của máy làm việc, Bước 1 / 2 / 5 của máy chủ) | `banin` | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,buoc-1,buoc-2,buoc-5,bao-cao-ngay,tinh-trang` | `banin-tho` |
+| `lenh` — lệnh `banin` (Bước 0 của máy làm việc, Bước 1 / 2 / 5 của máy chủ); `kho-drive` — timer `banin-kho-drive` / `banin-muc-luc` chạy `banin-may-chu kho-drive` | `banin` (`kho-drive`: `banin-may-chu`) | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,buoc-1,buoc-2,buoc-5,bao-cao-ngay,tinh-trang,kho-drive` | `banin-tho` (timer kho Drive đọc lại mỗi lượt) |
 | `loi` — lõi nghiệp vụ | `libbanin_loi.so` | `BANIN_LOI_RUST` | `so` (Python trả lời, Rust chạy kèm ghi chỗ lệch) hay `1` | `banin-api`, `banin-tho` |
 | `don` — đơn / Thông báo Word | `libbanin_loi.so` | `BANIN_DON_RUST` | `so` hay `1` | `banin-api`, `banin-tho` |
 | `cua` — cửa trước API | `banin-may-chu` | Caddyfile + `banin-cua` | — | `banin-cua`, nạp lại Caddy |

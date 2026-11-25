@@ -9,6 +9,11 @@ use tokio::process::{Child, Command};
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    // `banin-may-chu kho-drive dong-bo|muc-luc …` = python -m trung_tam.kho_drive (crate kho_drive; mã 75 = nhường bản Python)
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().is_some_and(|a| a == "kho-drive") {
+        return ExitCode::from(kho_drive::chay(&argv[1..]).await);
+    }
     match chay().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
