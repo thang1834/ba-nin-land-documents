@@ -434,6 +434,19 @@ Bản Rust của `python -m trung_tam.tho` ([docs/may-chu-trung-tam.md](../docs/
 
 **Kiểm:** `cargo test -p tho` (đọc tham số, câu lỗi, `fnmatch` / `list2cmdline` của Windows, tách dòng kiểu text mode, thử lại 502–504, 409 mất việc, máy chủ cũ 404, XML tác vụ); `tests/may_chu_trung_tam/test_tho_rust.py` (`BANIN_THO_RUST=<banin-tho.exe>`, không có thì bỏ qua) chạy bản Python và bản Rust trên cùng kịch bản với máy chủ thử thật, qua một máy chủ chen giữa ghi mọi yêu cầu: việc OCR xong / lỗi, mất việc giữa chừng (tiến trình cháu của script phải chết), đọc bản đồ xong / lỗi, đổi tên — thứ tự yêu cầu, đường, thân, mã trả lời, dòng nhật ký trực tiếp, dòng lệnh của script trùng nhau; thêm `dang-ky` / `cai-tu-chay` / `go-tu-chay` với tên thử (xóa sau test), khóa một bản chung với bản Python, thoát mã 3. `tests/test_tho_rust_kc.py` (kiểm chéo, không cần CSDL thử): hai bản chạy thật (bản Python không thay hàm nào) qua máy chủ giả trả lời theo kịch bản — 502 / 503 thử lại cùng Idempotency-Key, 500 / 409 / mất kết nối ở lệnh báo xong, máy chủ cũ 404 tuyến nhật ký, script treo bị hủy (cả cây tiến trình phải chết), các nhánh từ chối thư mục của việc đổi tên, `/toi` thiếu trường; vùng tạm trong thư mục có dấu và khoảng trắng, tên file NFD; hằng thuê / gia hạn / lô nhật ký so với `trung_tam/tho.py`.
 
+## Việc nền của máy chủ: `banin-may-chu quan-tri` (bước 3)
+
+Lệnh con của chính nhị phân cửa (`src/viec_nen/`) — bộ Rust trên máy chủ không thêm tệp nào, nối CSDL như cửa (`TRUNG_TAM_DB_URL` qua biến môi trường hoặc `.secrets/trung_tam.env`).
+
+```text
+banin-may-chu quan-tri them-nguoi --email … [--ho-ten …] [--vai admin|nhan_vien] | quyen --email … --dia-ban … --vai xem|sua|bo
+                       khoa-nguoi --email … | thiet-bi [--email …] [--ca-da-thu-hoi] | thu-hoi-thiet-bi <số>
+```
+
+- = `python -m trung_tam.quan_tri` ([docs/quan-tri-may-chu.md](../docs/quan-tri-may-chu.md) mục 2): cùng câu in (sau commit), câu `SystemExit` ra stderr + mã 1, cùng dòng `nguoi_dung` / `quyen_dia_ban` / `thiet_bi` và nhật ký (người làm trống, `truoc` / `sau` như `nhat_ky.anh`; `sua_luc` không đổi như ORM). Giờ của `thiet-bi` theo múi của máy chạy lệnh (`astimezone()`), không theo phiên CSDL.
+- **Nhường** (mã 75, chưa ghi gì): dòng lệnh argparse tự xử (`-h`, viết tắt, thiếu / lặp tùy chọn, giá trị tách rời bắt đầu bằng `-`, sai `choices`, số thiết bị không phải chữ số ASCII), email ngoài ASCII (`lower()` Unicode), các lệnh `nhap-*` (đọc file `data/` bằng `scripts/` của Python), thiếu `TRUNG_TAM_DB_URL` / không nối được CSDL / lỗi CSDL trước commit. Vỏ `trung_tam/trien_khai/banin-quan-tri` (= `/usr/local/bin/banin-quan-tri`) chạy bản Rust khi `BANIN_QUAN_TRI_RUST=1` trong `/etc/banin/rust.env` (`banin-van-hanh rust bat quan-tri`), mã 75 → bản Python cùng tham số. Mặc định: bản Python.
+- Kiểm: `cargo test -p may_chu viec_nen`; `tests/may_chu_trung_tam/test_quan_tri_rust.py` (CSDL thử; `BANIN_MAY_CHU_RUST` hay bản dựng trong `CARGO_TARGET_DIR`) — mỗi ca chạy bản Python, dọn bảng, dựng lại, chạy bản Rust, so mã thoát, stdout, stderr và CSDL (người dùng, quyền, thiết bị, nhật ký — id đổi ra email / mã / tên); dạng nhường thoát 75 không in, không ghi.
+
 ## Cửa máy chủ: `crates/may_chu`
 
 ```text

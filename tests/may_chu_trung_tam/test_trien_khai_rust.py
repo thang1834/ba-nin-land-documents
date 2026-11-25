@@ -224,7 +224,7 @@ def test_chuan_bi_chuyen_bo_cuc_cu_va_ghi_rust_env_tat_san(vh):
     env = vh.doc_env(vh.TEP_RUST_ENV)
     ht = (vh.RUST_GOC / 'hien_tai').as_posix()
     assert env == {'TRUNG_TAM_PHU_RUST': f'{ht}/banin-phu-phan-loai', 'BANIN_LENH_RUST_TEP': f'{ht}/banin', 'BANIN_LENH_RUST': '',
-                   'BANIN_LOI_RUST_TEP': f'{ht}/libbanin_loi.so', 'BANIN_LOI_RUST': '', 'BANIN_DON_RUST': ''}
+                   'BANIN_LOI_RUST_TEP': f'{ht}/libbanin_loi.so', 'BANIN_LOI_RUST': '', 'BANIN_DON_RUST': '', 'BANIN_QUAN_TRI_RUST': ''}
     truoc = vh.TEP_RUST_ENV.read_bytes()
     vh.chuan_bi_rust()                                                  # chạy lại: không đổi gì
     assert vh.TEP_RUST_ENV.read_bytes() == truoc and _lk(vh, 'hien_tai') == f'phu-{sha[:12]}'
@@ -317,15 +317,21 @@ def test_bat_tat_tung_phan_ghi_rust_env_khoi_dong_lai_dung_dich_vu(vh, tmp_path,
             ('lenh', True, 'buoc-0, tinh-trang', 'BANIN_LENH_RUST', 'buoc-0,tinh-trang', ['banin-tho']),
             ('phu', False, None, 'TRUNG_TAM_PHU_RUST', '0', ['banin-api']),
             ('phu', True, None, 'TRUNG_TAM_PHU_RUST', f'{ht}/banin-phu-phan-loai', ['banin-api']),
-            ('loi', False, None, 'BANIN_LOI_RUST', '', ['banin-api', 'banin-tho'])):
+            ('loi', False, None, 'BANIN_LOI_RUST', '', ['banin-api', 'banin-tho']),
+            ('quan-tri', True, None, 'BANIN_QUAN_TRI_RUST', '1', []),
+            ('quan-tri', False, None, 'BANIN_QUAN_TRI_RUST', '', [])):
+        vh.goi.clear()
         vh.doi_phan(phan, bat, gt, in_ra=lambda *_: None)
         assert vh.doc_env(vh.TEP_RUST_ENV)[bien] == mong
-        assert vh.goi[-1] == ['systemctl', 'restart', *dv]
+        if dv:
+            assert vh.goi[-1] == ['systemctl', 'restart', *dv]
+        else:                                                           # quan-tri: vỏ đọc công tắc mỗi lần chạy, không khởi động lại gì
+            assert not [g for g in vh.goi if g[0] == 'systemctl']
         if bat:
-            assert vh.goi[-2] == ['kiem', 'a' * 12, {vh.PHAN_RUST[phan][0]}]              # chạy thử đúng phần đó trước khi bật
+            assert vh.goi[0] == ['kiem', 'a' * 12, {vh.PHAN_RUST[phan][0]}]               # chạy thử đúng phần đó trước khi bật
     env = vh.doc_env(vh.TEP_RUST_ENV)
     assert env['BANIN_DON_RUST'] == '1' and env['BANIN_LENH_RUST'] == 'buoc-0,tinh-trang'     # đổi phần này không đụng phần khác
-    for phan, gt in (('loi', 'co'), ('lenh', 'buoc-0;ls'), ('phu', 'x'), ('cua', 'x')):
+    for phan, gt in (('loi', 'co'), ('lenh', 'buoc-0;ls'), ('phu', 'x'), ('cua', 'x'), ('quan-tri', 'so')):
         with pytest.raises(SystemExit):
             vh.doi_phan(phan, True, gt, in_ra=lambda *_: None)
     monkeypatch.setattr(vh, 'kiem_rust', lambda d, ma=None, chi=None, in_ra=print: ['hỏng'])

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Lệnh quản trị của máy chủ trung tâm (trung_tam/quan_tri.py — docs/quan-tri-may-chu.md mục 2), chạy bằng người dùng và cấu hình của dịch vụ:
+#   sudo banin-quan-tri them-nguoi --email … --vai admin
+# cai_dat.sh / cai_van_hanh.sh chép file này thành /usr/local/bin/banin-quan-tri. Bản Rust (`banin-may-chu quan-tri`, bật bằng
+# `banin-van-hanh rust bat quan-tri` → BANIN_QUAN_TRI_RUST=1 trong /etc/banin/rust.env) chạy trước; nó thoát 75 (dòng lệnh / lệnh nó không
+# làm: trợ giúp, lỗi tham số, nhap-*) thì chạy bản Python cùng tham số. Chưa bật hay thiếu nhị phân: bản Python như trước.
+set -a
+. /etc/banin/trung_tam.env
+set +a
+cd /opt/banin/app || exit 1
+R=/opt/banin/rust/hien_tai/banin-may-chu
+# chỉ đọc đúng một công tắc — không nạp cả rust.env vào bản Python (các công tắc lõi Rust khác không thuộc lệnh này)
+BAT=$(sed -n 's/^BANIN_QUAN_TRI_RUST=//p' /etc/banin/rust.env 2>/dev/null | tail -n 1)
+if [ "$BAT" = 1 ] && [ -x "$R" ]; then
+    ma=0
+    runuser -u banin -- env HOME=/var/lib/banin "$R" quan-tri "$@" || ma=$?
+    [ "$ma" -eq 75 ] || exit "$ma"
+fi
+exec runuser -u banin -- env PYTHONUTF8=1 HOME=/var/lib/banin /opt/banin/venv/bin/python -m trung_tam.quan_tri "$@"

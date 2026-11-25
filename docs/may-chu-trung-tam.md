@@ -1232,7 +1232,7 @@ Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén
 | `/var/lib/banin/ban_app` | Bản app Bá Nin đang phát hành cho các máy tự cập nhật và APK Bá Nin Quét cho nút tải ở trang đầu (`TRUNG_TAM_BAN_APP`, mục 5k) — `phat_hanh_app.py`, `phat_hanh_android.py` chép vào |
 | CSDL `banin` | Role `banin` trùng tên người dùng hệ thống, vào qua socket của máy (peer) — không có mật khẩu CSDL nào |
 | `banin-api`, `banin-tho` | Hai dịch vụ systemd, chạy bằng người dùng `banin`, tự chạy lại khi lỗi và khi máy khởi động; giờ Việt Nam (`TZ`) để tên báo cáo và ngày ghi sổ đúng giờ. Nhật ký: `journalctl -u banin-api` |
-| `sudo banin-quan-tri …` | Lệnh `trung_tam.quan_tri` với người dùng + cấu hình của dịch vụ (ví dụ `sudo banin-quan-tri them-nguoi --email … --vai admin`) |
+| `sudo banin-quan-tri …` | Lệnh `trung_tam.quan_tri` với người dùng + cấu hình của dịch vụ (ví dụ `sudo banin-quan-tri them-nguoi --email … --vai admin`); bản Rust khi đã `banin-van-hanh rust bat quan-tri` ([quan-tri-may-chu.md](quan-tri-may-chu.md) mục 2, 7) |
 
 **Lệnh, chạy ở máy quản trị** (`trung_tam/trien_khai/dua_len.py`):
 
