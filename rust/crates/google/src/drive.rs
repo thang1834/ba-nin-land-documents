@@ -361,12 +361,36 @@ impl<T: NguonToken> Drive<T> {
         let tong = tokio::fs::metadata(nguon).await.map_err(|e| LoiDrive::Tep(e, ten.clone()))?.len();
         let kq = if tong <= NGUONG_NOI_TIEP {
             let noi = tokio::fs::read(nguon).await.map_err(|e| LoiDrive::Tep(e, ten.clone()))?;
-            self.tai_len_mot_lan(&noi, meta, mime, fields).await
+            self.tai_len_mot_lan(&noi, meta, None, mime, fields).await
         } else {
-            self.tai_len_noi_tiep(nguon, tong, meta, mime, fields).await
+            self.tai_len_noi_tiep(Nguon::Tep(nguon), tong, meta, None, mime, fields).await
         };
+        self.sau_409(kq, meta, None, fields).await
+    }
+
+    /// Tải lên nội dung `noi` (bytes): `file_id` None → file mới theo `meta`; có → thay nội dung file đó (`meta` chỉ chứa trường cần đổi).
+    /// Đặt `meta["mimeType"]` = Google Sheet thì Drive đổi xlsx thành Sheet.
+    pub async fn tai_len_byte(
+        &self,
+        noi: &[u8],
+        meta: &Value,
+        file_id: Option<&str>,
+        mime: &str,
+        fields: &str,
+    ) -> Result<Value, LoiDrive> {
+        let tong = noi.len() as u64;
+        let kq = if tong <= NGUONG_NOI_TIEP {
+            self.tai_len_mot_lan(noi, meta, file_id, mime, fields).await
+        } else {
+            self.tai_len_noi_tiep(Nguon::Byte(noi), tong, meta, file_id, mime, fields).await
+        };
+        self.sau_409(kq, meta, file_id, fields).await
+    }
+
+    /// File mới mang `id` dựng sẵn mà lần thử trước đã tới nơi (409) → trả file đó.
+    async fn sau_409(&self, kq: Result<Value, LoiDrive>, meta: &Value, file_id: Option<&str>, fields: &str) -> Result<Value, LoiDrive> {
         match kq {
-            Err(LoiDrive::Http { status: 409, .. }) if meta.get("id").and_then(Value::as_str).is_some() => {
+            Err(LoiDrive::Http { status: 409, .. }) if file_id.is_none() && meta.get("id").and_then(Value::as_str).is_some() => {
                 let id = meta.get("id").and_then(Value::as_str).unwrap_or_default();
                 self.files_get(id, fields).await
             }
@@ -374,7 +398,22 @@ impl<T: NguonToken> Drive<T> {
         }
     }
 
-    async fn tai_len_mot_lan(&self, noi: &[u8], meta: &Value, mime: &str, fields: &str) -> Result<Value, LoiDrive> {
+    /// `_url_tai_len`
+    fn url_tai_len(&self, file_id: Option<&str>) -> (String, Method) {
+        match file_id {
+            Some(id) => (format!("{}/files/{id}", self.goc_tai_len()), Method::PATCH),
+            None => (format!("{}/files", self.goc_tai_len()), Method::POST),
+        }
+    }
+
+    async fn tai_len_mot_lan(
+        &self,
+        noi: &[u8],
+        meta: &Value,
+        file_id: Option<&str>,
+        mime: &str,
+        fields: &str,
+    ) -> Result<Value, LoiDrive> {
         let mut so = [0u8; 16];
         getrandom::fill(&mut so).map_err(|e| LoiDrive::Khac("OSError", e.to_string()))?;
         let ranh = format!("gtdd_{}", so.iter().map(|b| format!("{b:02x}")).collect::<String>());
@@ -383,14 +422,23 @@ impl<T: NguonToken> Drive<T> {
         than.extend(format!("\r\n--{ranh}\r\nContent-Type: {mime}\r\n\r\n").into_bytes());
         than.extend_from_slice(noi);
         than.extend(format!("\r\n--{ranh}--").into_bytes());
-        let y = YeuCau::post(format!("{}/files", self.goc_tai_len()))
+        let (url, pt) = self.url_tai_len(file_id);
+        let y = YeuCau::moi(pt, url)
             .query([("uploadType", "multipart"), ("fields", fields)])
             .than(&format!("multipart/related; boundary={ranh}"), than);
         json_cua(&self.goi(y, &[200]).await?)
     }
 
-    async fn mo_phien_tai_len(&self, tong: u64, meta: &Value, mime: &str, fields: &str) -> Result<String, LoiDrive> {
-        let y = YeuCau::post(format!("{}/files", self.goc_tai_len()))
+    async fn mo_phien_tai_len(
+        &self,
+        tong: u64,
+        meta: &Value,
+        file_id: Option<&str>,
+        mime: &str,
+        fields: &str,
+    ) -> Result<String, LoiDrive> {
+        let (url, pt) = self.url_tai_len(file_id);
+        let y = YeuCau::moi(pt, url)
             .query([("uploadType", "resumable"), ("fields", fields)])
             .json(meta)
             .header("X-Upload-Content-Type", mime)
@@ -417,9 +465,17 @@ impl<T: NguonToken> Drive<T> {
         Err(LoiDrive::MatKetNoi("Không hỏi được Drive đã nhận tới đâu".into()).into())
     }
 
-    async fn tai_len_noi_tiep(&self, nguon: &Path, tong: u64, meta: &Value, mime: &str, fields: &str) -> Result<Value, LoiDrive> {
+    async fn tai_len_noi_tiep(
+        &self,
+        nguon: Nguon<'_>,
+        tong: u64,
+        meta: &Value,
+        file_id: Option<&str>,
+        mime: &str,
+        fields: &str,
+    ) -> Result<Value, LoiDrive> {
         for _ in 0..2 {
-            let uri = self.mo_phien_tai_len(tong, meta, mime, fields).await?;
+            let uri = self.mo_phien_tai_len(tong, meta, file_id, mime, fields).await?;
             match self.gui_cac_khoi(&uri, nguon, tong, 0).await {
                 Ok(v) => return Ok(v),
                 Err(LoiNoiTiep::Loi(e)) => return Err(e),
@@ -429,22 +485,11 @@ impl<T: NguonToken> Drive<T> {
         Err(LoiDrive::MatKetNoi("Drive liên tục hủy phiên tải lên".into()))
     }
 
-    async fn gui_cac_khoi(&self, uri: &str, nguon: &Path, tong: u64, mut vi_tri: u64) -> Result<Value, LoiNoiTiep> {
-        use tokio::io::{AsyncReadExt, AsyncSeekExt};
-        let ten = nguon.to_string_lossy().into_owned();
-        let ten_tep = nguon.file_name().map_or_else(|| ten.clone(), |t| t.to_string_lossy().into_owned());
-        let mut f = tokio::fs::File::open(nguon).await.map_err(|e| LoiDrive::Tep(e, ten.clone()))?;
+    async fn gui_cac_khoi(&self, uri: &str, nguon: Nguon<'_>, tong: u64, mut vi_tri: u64) -> Result<Value, LoiNoiTiep> {
+        let mut doc = nguon.mo().await?;
         let mut lan = 0u32;
         loop {
-            f.seek(std::io::SeekFrom::Start(vi_tri))
-                .await
-                .map_err(|e| LoiDrive::Tep(e, ten.clone()))?;
-            let mut khoi = Vec::new();
-            (&mut f)
-                .take(KHOI)
-                .read_to_end(&mut khoi)
-                .await
-                .map_err(|e| LoiDrive::Tep(e, ten.clone()))?;
+            let khoi = doc.khoi(vi_tri).await?;
             let dai = khoi.len() as u64;
             let khoang = if dai > 0 {
                 format!("bytes {vi_tri}-{}/{tong}", vi_tri + dai - 1)
@@ -475,7 +520,7 @@ impl<T: NguonToken> Drive<T> {
             }
             lan += 1;
             if lan >= SO_LAN_THU {
-                return Err(LoiDrive::MatKetNoi(format!("Tải lên {ten_tep} đứt sau {SO_LAN_THU} lần thử")).into());
+                return Err(LoiDrive::MatKetNoi(format!("Tải lên {} đứt sau {SO_LAN_THU} lần thử", nguon.ten())).into());
             }
             self.ngu(lan, p.as_ref()).await;
             let (moi, xong) = self.hoi_vi_tri(uri, tong).await?;
@@ -483,6 +528,67 @@ impl<T: NguonToken> Drive<T> {
                 return Ok(v);
             }
             vi_tri = moi;
+        }
+    }
+}
+
+/// Nội dung tải lên nối tiếp: tệp trên đĩa hay bytes trong bộ nhớ.
+#[derive(Clone, Copy)]
+enum Nguon<'a> {
+    Tep(&'a Path),
+    Byte(&'a [u8]),
+}
+
+enum DocKhoi<'a> {
+    Tep(tokio::fs::File, String),
+    Byte(&'a [u8]),
+}
+
+impl<'a> Nguon<'a> {
+    /// Tên trong câu lỗi: `Path.name`, bytes → "dữ liệu" (như bản Python).
+    fn ten(self) -> String {
+        match self {
+            Nguon::Tep(p) => p
+                .file_name()
+                .map_or_else(|| p.to_string_lossy().into_owned(), |t| t.to_string_lossy().into_owned()),
+            Nguon::Byte(_) => "dữ liệu".into(),
+        }
+    }
+
+    async fn mo(self) -> Result<DocKhoi<'a>, LoiDrive> {
+        match self {
+            Nguon::Tep(p) => {
+                let ten = p.to_string_lossy().into_owned();
+                let f = tokio::fs::File::open(p).await.map_err(|e| LoiDrive::Tep(e, ten.clone()))?;
+                Ok(DocKhoi::Tep(f, ten))
+            }
+            Nguon::Byte(b) => Ok(DocKhoi::Byte(b)),
+        }
+    }
+}
+
+impl DocKhoi<'_> {
+    /// Khối KHOI byte bắt đầu ở `vi_tri`.
+    async fn khoi(&mut self, vi_tri: u64) -> Result<Vec<u8>, LoiDrive> {
+        use tokio::io::{AsyncReadExt, AsyncSeekExt};
+        match self {
+            DocKhoi::Tep(f, ten) => {
+                f.seek(std::io::SeekFrom::Start(vi_tri))
+                    .await
+                    .map_err(|e| LoiDrive::Tep(e, ten.clone()))?;
+                let mut khoi = Vec::new();
+                (&mut *f)
+                    .take(KHOI)
+                    .read_to_end(&mut khoi)
+                    .await
+                    .map_err(|e| LoiDrive::Tep(e, ten.clone()))?;
+                Ok(khoi)
+            }
+            DocKhoi::Byte(b) => {
+                let dau = usize::try_from(vi_tri).unwrap_or(usize::MAX).min(b.len());
+                let cuoi = dau.saturating_add(KHOI as usize).min(b.len());
+                Ok(b[dau..cuoi].to_vec())
+            }
         }
     }
 }
