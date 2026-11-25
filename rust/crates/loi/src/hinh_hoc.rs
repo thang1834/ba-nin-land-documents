@@ -16,6 +16,7 @@ type Cap = (usize, usize);
 const DUNG_SAI: f64 = 0.002; // m: hai đầu mút cách nhau dưới mức này coi là một đỉnh
 const DUNG_SAI_NOI: f64 = 0.05; // m: đầu mút cách một đoạn khác dưới mức này coi là giao chữ T chưa nối
 const O_LUOI: f64 = 25.0; // m: cạnh ô lưới khi tìm cặp đoạn
+const O_TOI_DA: i128 = 10_000; // ô: khung bao cạnh phủ quá số này thì chỉ lấy ô dọc cạnh (= hinh_hoc.O_TOI_DA)
 const TOA_DO_MAX: f64 = 1e12; // ngoài mức này khóa số nguyên không còn đúng
 
 /// Tọa độ hữu hạn và đủ nhỏ để làm khóa; không thì để Python báo lỗi như cũ.
@@ -39,6 +40,32 @@ fn khoa(p: Diem) -> Khoa {
 #[allow(clippy::cast_possible_truncation)]
 fn o(v: f64) -> i64 {
     (v / O_LUOI).floor() as i64
+}
+
+/// `cac_o(a, b, O_LUOI, le)`: ô lưới cạnh ab (nới `le` mét) có thể chạm — mọi ô trong khung bao, trừ khi khung bao phủ quá
+/// [`O_TOI_DA`] ô (nét lạc nối về gốc tọa độ, Minh Đức 25/11/2026): khi đó ô của các điểm cách nhau `O_LUOI / 2` dọc cạnh cùng 8 ô quanh.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)] // đã kiểm TOA_DO_MAX
+fn cac_o(a: Diem, b: Diem, le: f64) -> Vec<Khoa> {
+    let (gx0, gx1) = (o(a[0].min(b[0]) - le), o(a[0].max(b[0]) + le));
+    let (gy0, gy1) = (o(a[1].min(b[1]) - le), o(a[1].max(b[1]) + le));
+    let so_o = i128::from(gx1 - gx0 + 1) * i128::from(gy1 - gy0 + 1);
+    if so_o <= O_TOI_DA {
+        return (gx0..=gx1).flat_map(|gx| (gy0..=gy1).map(move |gy| (gx, gy))).collect();
+    }
+    let n = ((b[0] - a[0]).hypot(b[1] - a[1]) / (O_LUOI / 2.0)).ceil() as u64;
+    let (mut ra, mut da) = (Vec::new(), HashSet::new());
+    for i in 0..=n {
+        let gx = o(a[0] + (b[0] - a[0]) * i as f64 / n as f64);
+        let gy = o(a[1] + (b[1] - a[1]) * i as f64 / n as f64);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if da.insert((gx + dx, gy + dy)) {
+                    ra.push((gx + dx, gy + dy));
+                }
+            }
+        }
+    }
+    ra
 }
 
 /// `<` của Python: số không so được coi như bằng (không có NaN ở đây; -0.0 bằng 0.0).
@@ -161,19 +188,17 @@ pub fn noi_dau_mut(doan: &[Vec<Diem>]) -> Kq<Vec<Vec<Diem>>> {
             let (x0, x1) = (a[0].min(b[0]), a[0].max(b[0]));
             let (y0, y1) = (a[1].min(b[1]), a[1].max(b[1]));
             let mut chen = Vec::new();
-            for gx in o(x0 - r)..=o(x1 + r) {
-                for gy in o(y0 - r)..=o(y1 + r) {
-                    for &p in o_dau.get(&(gx, gy)).map_or(&[][..], Vec::as_slice) {
-                        if p[0] < x0 - r || p[0] > x1 + r || p[1] < y0 - r || p[1] > y1 + r {
-                            continue;
-                        }
-                        if khoa(p) == khoa(a) || khoa(p) == khoa(b) {
-                            continue;
-                        }
-                        let (kc, t) = khoang_cach_doan(p, a, b);
-                        if kc <= r && 0.0 < t && t < 1.0 {
-                            chen.push((t, p));
-                        }
+            for k in cac_o(a, b, r) {
+                for &p in o_dau.get(&k).map_or(&[][..], Vec::as_slice) {
+                    if p[0] < x0 - r || p[0] > x1 + r || p[1] < y0 - r || p[1] > y1 + r {
+                        continue;
+                    }
+                    if khoa(p) == khoa(a) || khoa(p) == khoa(b) {
+                        continue;
+                    }
+                    let (kc, t) = khoang_cach_doan(p, a, b);
+                    if kc <= r && 0.0 < t && t < 1.0 {
+                        chen.push((t, p));
                     }
                 }
             }
@@ -204,10 +229,8 @@ pub fn tach_giao_cat(ds: Vec<Vec<Diem>>) -> Kq<Vec<Vec<Diem>>> {
     }
     let mut o_cua: HashMap<Khoa, Vec<usize>> = HashMap::new();
     for (c, &(_, a, b)) in cac_canh.iter().enumerate() {
-        for gx in o(a[0].min(b[0]))..=o(a[0].max(b[0])) {
-            for gy in o(a[1].min(b[1]))..=o(a[1].max(b[1])) {
-                o_cua.entry((gx, gy)).or_default().push(c);
-            }
+        for k in cac_o(a, b, 0.0) {
+            o_cua.entry(k).or_default().push(c);
         }
     }
     let mut chen: HashMap<Cap, Vec<(f64, Diem)>> = HashMap::new();
@@ -354,4 +377,27 @@ pub fn dung_da_giac(doan: &[Vec<Diem>], tach_cat: bool) -> Kq<DaGiac> {
         canh: ke.iter().map(Vec::len).sum::<usize>() / 2,
         canh_cut,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Nét lạc nối về gốc tọa độ (Minh Đức 25/11/2026): chỉ lấy ô dọc cạnh, vẫn tách được mặt nó cắt qua
+    #[test]
+    fn canh_rat_dai_chi_lay_o_doc_canh() {
+        let (a, b) = ([0.0, 0.0], [409_141.1, 2_356_687.7]);
+        let o = cac_o(a, b, 0.0);
+        assert!(9 * 10_000 < o.len() && o.len() < 9 * 200_000);
+        assert_eq!(cac_o([0.0, 0.0], [30.0, 30.0], 0.0), vec![(0, 0), (0, 1), (1, 0), (1, 1)]);
+        let (x0, y0) = (b[0] * 0.9999 - 5.0, b[1] * 0.9999 - 5.0);
+        let vuong = vec![
+            vec![[x0, y0], [x0 + 10.0, y0]],
+            vec![[x0 + 10.0, y0], [x0 + 10.0, y0 + 10.0]],
+            vec![[x0 + 10.0, y0 + 10.0], [x0, y0 + 10.0]],
+            vec![[x0, y0 + 10.0], [x0, y0]],
+            vec![a, b],
+        ];
+        assert_eq!(dung_da_giac(&vuong, true).map(|d| d.da_giac.len()), Ok(2));
+    }
 }

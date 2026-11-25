@@ -1,0 +1,37 @@
+# Phương án (b) — KHÔNG đề xuất, chỉ để so (README.md mục 1b). Chưa chạy thử: Windows không có Caddy, Oracle không được đụng.
+# Rust gọi http://127.0.0.1:<cổng>, Caddy giữ TLS tới Google. Mỗi tên máy Google một cổng (Host phải đúng tên máy Google).
+# Phải chèn vào Caddyfile mà cả `trung_tam/trien_khai/van_hanh.py` lẫn `banin-van-hanh rust bat|tat` đang tự viết lại.
+
+http://127.0.0.1:9811 {
+	bind 127.0.0.1
+	reverse_proxy https://oauth2.googleapis.com {
+		header_up Host oauth2.googleapis.com
+		transport http {
+			dial_timeout 10s
+			response_header_timeout 60s
+		}
+	}
+}
+
+http://127.0.0.1:9812 {
+	bind 127.0.0.1
+	# Drive v3 + tải lên (www.googleapis.com/upload/…): Location của phiên tải nối tiếp trỏ thẳng Google → phải đổi về cổng cục bộ,
+	# nếu không lượt PUT khối sau đi thẳng HTTPS (đúng chỗ Rust không làm được)
+	reverse_proxy https://www.googleapis.com {
+		header_up Host www.googleapis.com
+		header_down Location https://www.googleapis.com http://127.0.0.1:9812
+		# truyền thẳng thân lớn (tải lên / tải về bản sao lưu), không gom đệm
+		flush_interval -1
+		transport http {
+			dial_timeout 10s
+			response_header_timeout 300s
+		}
+	}
+}
+
+http://127.0.0.1:9813 {
+	bind 127.0.0.1
+	reverse_proxy https://sheets.googleapis.com {
+		header_up Host sheets.googleapis.com
+	}
+}

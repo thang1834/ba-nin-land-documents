@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 axum.workspace = true
 base64.workspace = true
+bao_cao_ngay = { path = "../bao_cao_ngay" }
 cau_hinh = { path = "../cau_hinh" }
 don = { path = "../don" }
 flate2.workspace = true
@@ -34,6 +35,7 @@ sha2.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["fs", "sync"] }
 tower-service.workspace = true
+xlsx = { path = "../xlsx" }
 zip.workspace = true
 
 [dev-dependencies]

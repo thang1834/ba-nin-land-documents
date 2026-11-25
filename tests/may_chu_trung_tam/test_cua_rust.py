@@ -2,6 +2,7 @@
 khi xác thực, công tắc và đường lùi về Python. Hai máy chủ thật ở tiến trình riêng trên CSDL thử, dữ liệu giả commit thật rồi xóa. Bỏ qua khi
 máy chưa dựng nhị phân (`cargo build` trong rust/). Cả bộ test chạy sau cửa: BANIN_THU_LENH (docs/may-chu-trung-tam.md mục 7)."""
 
+import hashlib
 import json
 import os
 import re
@@ -76,7 +77,8 @@ def may(engine_thu, url_thu, tmp_path_factory):
     (dist / 'dau_nguon.txt').write_text('abc123DEF456789', encoding='utf-8')
     m = May()
     m.tm = tm
-    m.cau_hinh = CauHinh(db_url=url_thu, ban_toi_thieu=100, google_web_client_id=' thu-web ', web_dist=str(dist), web_dist_cu=str(dist))
+    m.cau_hinh = CauHinh(db_url=url_thu, ban_toi_thieu=100, google_web_client_id=' thu-web ', web_dist=str(dist), web_dist_cu=str(dist),
+                         kho_tep=str(tm / 'kho'))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     m.ds_cua = []
@@ -92,6 +94,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     try:
         with m.nha_may.begin() as p:
             m.nguoi = _du_lieu(p)
+            _bao_cao_ngay(p, tm / 'kho')
         m.cong_py = cum.cong(m.cau_hinh)
         m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60)
         m.cua = bat_cua()
@@ -104,6 +107,37 @@ def may(engine_thu, url_thu, tmp_path_factory):
             c.dong()
         cum.dong()
         http_that.don_bang(engine_thu, ten)
+
+
+def _bao_cao_ngay(p, kho):
+    """Tab Báo cáo ngày (GET …/bao-cao-ngay/trang-thai, …/bao-cao): file dựng bằng scripts/bao_cao_ngay.py vào kho tệp + cây tệp — db0 có
+    thôn và tóm tắt đọc được, db1 chưa khai thôn (thôn theo tên sheet), db4 file hỏng + tóm tắt của mẫu cũ."""
+    import io
+
+    import bao_cao_ngay as BCN
+    dbs = p.execute(select(M.DiaBan).order_by(M.DiaBan.id)).scalars().all()
+
+    def tep(d, duong, nd):
+        s = hashlib.sha256(nd).hexdigest()
+        f = kho / s[:2] / s[2:4] / s
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(nd)
+        t = p.execute(select(M.Tep).where(M.Tep.sha256 == s)).scalar() or M.Tep(sha256=s, co=len(nd))
+        p.add(t)
+        p.flush()
+        p.add(M.TepDiaBan(dia_ban_id=d.id, duong=duong, tep_id=t.id))
+
+    def xlsx(thon, ky):
+        buf = io.BytesIO()
+        BCN.tao_mau('Cẩm Lý', thon, 'Xã', ky).save(buf)
+        return buf.getvalue()
+    tom = {'phien_ban': 3, 'luc': '2026-11-20T10:05:09', 'may': 'chủ trung tâm', 'email': 'nv@gmail.com', 'ngay': '2026-11-20', 'tdp': {},
+           'bo_qua': ['Ấp'], 'canh_bao': ['thôn "x" chưa có sheet'], 'tinh_lai': {'engine': 'libreoffice', 'loi': ['A!C7 = #REF!'], 'tong': {}}}
+    tep(dbs[0], 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', xlsx(['Alpha', 'Ấp', 'Zeta'], 'tháng 11'))
+    tep(dbs[0], 'bao_cao_ngay/bao_cao_ngay.json', json.dumps(tom, ensure_ascii=False, indent=1).encode())
+    tep(dbs[1], 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', xlsx(['Một', 'TDP Hai'], ''))
+    tep(dbs[4], 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', b'khong phai zip')
+    tep(dbs[4], 'bao_cao_ngay/bao_cao_ngay.json', json.dumps({**tom, 'phien_ban': 2}).encode())
 
 
 def _phien(p, nd, loai='windows', **kw):
