@@ -11,7 +11,7 @@ mod hoi_dap;
 mod lich_su;
 mod nguoi;
 mod nhap;
-mod nhat_ky;
+pub(crate) mod nhat_ky;
 mod quan_tri;
 mod quan_tri_thon;
 mod ra_soat;
@@ -19,7 +19,7 @@ pub(crate) mod ra_soat_dong;
 mod so_sach;
 pub(crate) mod so_theo_doi;
 mod tho;
-mod tien_do;
+pub(crate) mod tien_do;
 pub(crate) mod tiep_nhan;
 mod tripod;
 pub(crate) mod viec;
@@ -194,19 +194,23 @@ impl<'a> YeuCau<'a> {
     }
 
     fn truy_van(&self) -> TruyVan {
-        TruyVan(
-            form_urlencoded::parse(self.dau.uri.query().unwrap_or_default().as_bytes())
-                .into_owned()
-                .collect(),
-        )
+        TruyVan::cua(self.dau)
     }
 }
 
 /// Tham số truy vấn; giá trị lạ hay tham số lặp → nhường Python (nó trả 422 hay hiểu theo cách của pydantic).
-struct TruyVan(Vec<(String, String)>);
+pub(crate) struct TruyVan(Vec<(String, String)>);
 
 impl TruyVan {
-    fn chu(&self, ten: &str) -> Kq<Option<&str>> {
+    pub(crate) fn cua(dau: &Parts) -> Self {
+        TruyVan(
+            form_urlencoded::parse(dau.uri.query().unwrap_or_default().as_bytes())
+                .into_owned()
+                .collect(),
+        )
+    }
+
+    pub(crate) fn chu(&self, ten: &str) -> Kq<Option<&str>> {
         let mut co = self.0.iter().filter(|(k, _)| k == ten);
         let gt = co.next().map(|(_, v)| v.as_str());
         if co.next().is_some() {
@@ -216,7 +220,7 @@ impl TruyVan {
         }
     }
 
-    fn so(&self, ten: &str) -> Kq<Option<i64>> {
+    pub(crate) fn so(&self, ten: &str) -> Kq<Option<i64>> {
         self.chu(ten)?
             .map(|v| so_thuan(v).ok_or(Loi::Nhuong("tham số không phải số thường")))
             .transpose()

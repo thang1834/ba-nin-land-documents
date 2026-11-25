@@ -33,6 +33,7 @@ sha2.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["fs", "sync"] }
 tower-service.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 futures-util.workspace = true

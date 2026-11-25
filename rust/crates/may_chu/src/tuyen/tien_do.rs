@@ -128,7 +128,7 @@ type DictJ = [(Box<str>, J)];
 type DongSo = (String, String, Vec<Option<String>>);
 
 /// Dữ liệu thô của một địa bàn, đọc từ CSDL.
-struct Tho {
+pub(crate) struct Tho {
     ma: String,
     ten: String,
     quy_doi: J,
@@ -168,7 +168,7 @@ fn cac_cot(r: &sqlx::postgres::PgRow, tu: usize, n: usize) -> Kq<Vec<Option<Stri
 }
 
 #[allow(clippy::too_many_lines)]
-async fn doc(kn: &mut PgConnection, id: i64) -> Kq<Tho> {
+pub(crate) async fn doc(kn: &mut PgConnection, id: i64) -> Kq<Tho> {
     let r = sqlx::query("SELECT ma, ten_tinh, ten_xa, cau_hinh::text AS ch FROM dia_ban WHERE id = $1")
         .bind(id)
         .fetch_one(&mut *kn)
@@ -676,7 +676,7 @@ fn so_ban_giao(t: &Tho) -> V {
 }
 
 /// routers/tien_do.tinh: số liệu tiến độ của một địa bàn — cùng kết quả với core/tien_do.tinh() của bản trên máy.
-fn tinh(t: &Tho) -> Kq<Tu> {
+pub(crate) fn tinh(t: &Tho) -> Kq<Tu> {
     let ds_thon: Vec<&str> = t.thon.iter().map(|x| x.0.as_str()).collect();
     let (mut to_thon, mut thon_cu): (td::ToThon, Tu) = (Vec::new(), Tu::default());
     for (ten, to_ban_do, cu) in &t.thon {
