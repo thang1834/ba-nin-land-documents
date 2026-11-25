@@ -163,7 +163,7 @@ pub struct ThuLai { pub so_lan: u32 /* 8 */, pub tran: Duration /* 64 s */, pub 
 
 **Kế hoạch** (mỗi bước một PR, bản Python là chuẩn, tuyến mới mặc định về Python bằng công tắc như các tuyến ghi khác):
 
-1. Crate `google`: `Https`, `Loi`, `ThuLai`, `TokenTep`, `KiemIdToken` + máy chủ Google giả cho test (`Goc` trỏ `http://127.0.0.1`). Thêm vào `[workspace.dependencies]`: `rustls` (tắt mặc định), `rustls-graviola`, `webpki-roots`; `reqwest` ở crate `google` bật `rustls-no-provider` + `http2` (llm_ocr vẫn không TLS tới khi chuyển).
+1. Crate `google`: `Https`, `Loi`, `ThuLai`, `TokenTep`, `KiemIdToken` + máy chủ Google giả cho test (`Goc` trỏ `http://127.0.0.1`). Thêm vào `[workspace.dependencies]`: `rustls` (tắt mặc định), `rustls-graviola`, `webpki-roots`; `reqwest` ở crate `google` bật `rustls-no-provider` + `http2` (llm_ocr vẫn không TLS tới khi chuyển). **Đã làm** 25/11/2026: [`rust/crates/google`](../../crates/google) (mục *Gọi Google* của [rust/README.md](../../README.md)).
 2. Đăng nhập Google trong cửa Rust (`POST /dang-nhap/google`): so hai bản trên ID token giả ký bằng khóa thử (máy chủ JWK giả).
 3. `Drive` phần siêu dữ liệu + quyền → `chia-se` (sổ theo dõi, phân loại) và `muc-luc`.
 4. Tải lên / tải về → `google-sheet`, đồng bộ Sheet 5 phút, kho tệp `kho_drive dong-bo`.
