@@ -234,6 +234,13 @@ impl<T: NguonToken> Drive<T> {
     async fn mot_luot(&self, y: YeuCau) -> Result<Luot, LoiDrive> {
         match self.http.gui_token(&*self.token, y).await {
             Ok(p) => Ok(Luot::Co(p)),
+            // đứt giữa lúc nhận thân (đã có header): requests báo ChunkedEncodingError, `_goi` không thử lại — gửi lại một lần tải lên /
+            // tạo file đã tới Drive sẽ tạo bản trùng
+            Err(Loi::Mang {
+                da_nhan_header: true,
+                chi_tiet,
+                ..
+            }) => Err(LoiDrive::Khac("ChunkedEncodingError", chi_tiet)),
             Err(e @ Loi::Mang { .. }) => Ok(Luot::Mang(e.to_string())),
             Err(Loi::Token(_)) => Err(token_het_hieu_luc()),
             Err(Loi::Io(e)) => Err(LoiDrive::Khac("OSError", e.to_string())),
