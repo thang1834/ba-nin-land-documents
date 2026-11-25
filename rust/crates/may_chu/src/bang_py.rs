@@ -166,6 +166,35 @@ pub const TEN_O: &[(&str, &str)] = &[
     ("_yellow", "Ô tô vàng"),
     ("_khong_cot", "Cột bảng không có"),
 ];
+pub const TEN_NGUON: &[(&str, &str)] = &[
+    ("tay", "Sửa tay"),
+    ("ocr", "Máy đọc"),
+    ("gop", "Gộp bảng"),
+    ("nhap_don", "Nhập đơn"),
+    ("thu_hoi", "Thu hồi"),
+    ("day_len", "Đẩy dữ liệu"),
+    ("khoi_phuc", "Khôi phục"),
+    ("tu_dong", "Tự động"),
+    ("khac", "Sửa thẳng máy chủ"),
+];
+pub const TEN_VIEC_LICH_SU: &[(&str, &str)] = &[
+    ("them", "Thêm"),
+    ("sua", "Sửa"),
+    ("xoa", "Xóa"),
+];
+pub const COT_EXCEL_NHAT_KY: &[(&str, i64)] = &[
+    ("Lúc", 19),
+    ("Người", 28),
+    ("Máy", 22),
+    ("Địa bàn", 20),
+    ("Nguồn", 16),
+    ("Việc", 26),
+    ("Loại", 20),
+    ("Mã", 26),
+    ("Ô", 34),
+    ("Giá trị cũ", 44),
+    ("Giá trị mới", 44),
+];
 pub const COT_RA_SOAT: &[(&str, &str)] = &[
     ("C", "Số phát hành GCN"),
     ("D", "Ngày cấp GCN"),

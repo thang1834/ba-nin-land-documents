@@ -1452,6 +1452,7 @@ dependencies = [
  "sqlx",
  "tokio",
  "tower-service",
+ "zip",
 ]
 
 [[package]]

@@ -18,6 +18,7 @@ mod khoi_phuc;
 mod nguoi;
 mod nhap;
 mod nhap_tep;
+mod nhat_ky_xuat;
 mod nhieu_phan;
 mod quan_tri_ban_do;
 pub(crate) mod quan_tri_dia_ban;
@@ -26,6 +27,7 @@ mod ra_soat;
 mod so_theo_doi;
 mod than;
 mod tho;
+mod tien_do_moc;
 mod tiep_nhan;
 mod tra_v;
 mod tripod;
@@ -81,6 +83,8 @@ pub struct TuyenGhi {
     pub tran_than: usize,
     /// Hàm của tuyến có tham số form (File / Form) — FastAPI đọc form trước khi xác thực (nhieu_phan::hong_truoc_xac_thuc).
     pub form: bool,
+    /// Trả lời thành công là tệp (thân dựng bằng [`tra_tep`]: header riêng rồi byte), không phải JSON.
+    pub tep: bool,
     pub lam: for<'a> fn(&'a mut Ghi<'a>) -> KetQua<'a>,
 }
 
@@ -89,21 +93,25 @@ macro_rules! tuyen_ghi {
         tuyen_ghi!($pt, $duong, $lam, true)
     };
     ($pt:ident, $duong:literal, $lam:path, $than:literal) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, false, false)
+    };
+    // trả lời là tệp (tra_tep), không tham số thân
+    ($pt:ident, $duong:literal, $lam:path, tep) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, false, TRAN_THAN, false, false, true)
     };
     // tuyến trong TUYEN_CUA_THO của bản Python: thiết bị máy thợ gọi được
     ($pt:ident, $duong:literal, $lam:path, $than:literal, tho) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, true)
+        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, true, false)
     };
     // thân JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, than $tran:expr) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, false, false)
     };
     // tuyến nhận tệp (multipart): thân không phải JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, form $tran:expr) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false, false)
     };
-    (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal, $tho:literal) => {
+    (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal, $tho:literal, $tep:literal) => {
         TuyenGhi {
             phuong_thuc: Method::$pt,
             duong: $duong,
@@ -112,6 +120,7 @@ macro_rules! tuyen_ghi {
             cho_tho: $tho,
             tran_than: $tran,
             form: $form,
+            tep: $tep,
             lam: |g| Box::pin($lam(g)),
         }
     };
@@ -218,6 +227,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-do/to", nhap::ban_do_to, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ho-so-quet", nhap::ho_so_quet, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/tep", nhap::tep_dia_ban, than TRAN_DAY_LEN),
+    // lặt vặt: xuất Excel nhật ký (GET có ghi nhật ký), chụp mốc Tiến độ
+    tuyen_ghi!(GET, "/api/v1/nhat-ky/xuat", nhat_ky_xuat::xuat, tep),
+    tuyen_ghi!(POST, "/api/v1/tien-do/moc", tien_do_moc::chup, false),
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
@@ -407,6 +419,7 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
         Ok(Ok((gd, tl))) => {
             return Some(match gd.commit().await {
                 Ok(()) if tl.sau.is_some() => sau_commit(app, dau, t.ten, tl.sau).await,
+                Ok(()) if t.tep && tl.status.is_success() && !tl.phat_lai => tra_loi_tep(app, dau, tl.status, &tl.than),
                 Ok(()) => {
                     let mut r = tra_loi::cua_tuyen(app, dau, tl.status, tl.than);
                     if tl.phat_lai {
@@ -427,6 +440,46 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
     };
     ghi!("{} nhường Python: {ly_do}", t.ten);
     None
+}
+
+/// Thân dựng bằng [`tra_tep`] → trả lời: các header riêng (thay Content-Type JSON) rồi byte của tệp.
+fn tra_loi_tep(app: &UngDung, dau: &Parts, status: StatusCode, than: &[u8]) -> Response<Body> {
+    let (mut dau_rieng, mut con) = (Vec::new(), than);
+    while let Some(i) = con.iter().position(|b| *b == b'\n') {
+        let (dong, sau) = (&con[..i], &con[i + 1..]);
+        con = sau;
+        if dong.is_empty() {
+            break;
+        }
+        dau_rieng.push(dong);
+    }
+    let mut r = tra_loi::cua_tuyen(app, dau, status, con.to_vec());
+    for dong in dau_rieng {
+        let mut tach = dong.splitn(2, |b| *b == b':');
+        if let (Some(ten), Some(gt)) = (tach.next(), tach.next())
+            && let (Ok(ten), Ok(gt)) = (header::HeaderName::from_bytes(ten), HeaderValue::from_bytes(gt.trim_ascii()))
+        {
+            r.headers_mut().insert(ten, gt);
+        }
+    }
+    r
+}
+
+/// Trả lời là tệp: `dau` = (tên header viết thường, giá trị không xuống dòng) — Content-Type, Content-Disposition…
+fn tra_tep(dau: Vec<(&'static str, String)>, than: Vec<u8>) -> TraLoi {
+    let mut b = Vec::with_capacity(than.len() + 256);
+    for (ten, gt) in dau {
+        b.extend_from_slice(format!("{ten}: {gt}\n").as_bytes());
+    }
+    b.push(b'\n');
+    b.extend_from_slice(&than);
+    TraLoi {
+        status: StatusCode::OK,
+        than: b,
+        phat_lai: false,
+        huy: false,
+        sau: None,
+    }
 }
 
 /// Chạy phần sau commit của tuyến.
