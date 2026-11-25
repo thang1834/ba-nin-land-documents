@@ -33,11 +33,12 @@ const BG = { bang: 'ra_soat.xlsx', ho_so_kem: UOC, tong: { ho_so: 2, ho_so_chua_
     { ma: 'HS2', so_dong: 2, da_kiem: 2, loai_bo: 0, chua_kiem: 0, tinh_trang: 'cho_ban_giao', bao_cao: '', ngay: '', ghi_chu: '' }] }
 
 interface Goi { duong: string; method: string; than: unknown }
-function datFetch() {
+function datFetch(drive: unknown = { bat: false, bao_cao: {} }) {
   const goi: Goi[] = []
   _datMoiTruong(async (url, init) => {
     const g = { duong: String(url).replace(PHIEN.may_chu, ''), method: init?.method ?? 'GET', than: init?.body ? JSON.parse(String(init.body)) : undefined }
     goi.push(g)
+    if (g.duong.endsWith('/ban-giao-drive')) return json(drive)
     if (g.duong.endsWith('/ve-tai')) return json({ duong: '/api/v1/tai-zip-ho-so/VE1', ten: 'BaoCao_a_ho_so.zip', co: 2 * MB, het_han_giay: 120 })
     if (g.method === 'POST') return json({ id: 9, loai: 'bao_cao', phien_ocr_id: null, khoa_trung: 'bao_cao:gom', trang_thai: 'xong', loi: null, thong_bao: null, ket_qua: { ten: 'x.xlsx' } }, 201)
     if (g.duong.endsWith('/bao-cao-gom')) return json(GOM)
@@ -143,6 +144,30 @@ describe('BaoCaoTrungTam — hộp Báo cáo Bước 5 trên máy chủ trung t�
     vm.kemDdk = true
     await flushPromises()
     expect(chu()).toContain('Gói hồ sơ ước khoảng 14 MB (18 tệp')
+    w.unmount()
+  })
+
+  it('bàn giao tự động lên Drive: báo cáo đã lên có nút Drive mở thư mục; đang chép có nhãn số tệp; máy chủ không nối Drive thì không hiện', async () => {
+    const thu_muc = 'https://drive.google.com/drive/folders/TM1'
+    const dung = async (drive: unknown) => {
+      datFetch(drive)
+      const Vo = defineComponent({ setup: () => () => h(TooltipProvider, null, () => h(BaoCaoTrungTam, {
+        open: true, diaBanId: 3, phienId: 5, phien: 'ocr_thon_a', bang: 'ra_soat.xlsx', chuaKiem: 0 })) })
+      const w = mount(Vo, { global: { plugins: [ui], stubs: { RouterLink: true } }, attachTo: document.body })
+      await flushPromises()
+      return w
+    }
+    const nutDrive = () => document.body.querySelector<HTMLAnchorElement>('a[aria-label="Mở thư mục bàn giao của BaoCao_a.xlsx trên Drive"]')
+    let w = await dung({ bat: true, bao_cao: { 4: { trang_thai: 'xong', url: thu_muc, so_tep: 5, tong: 6, so_thieu: 1, loi: '' } } })
+    expect([nutDrive()?.href, nutDrive()?.target]).toEqual([thu_muc, '_blank'])
+    expect(document.body.textContent).toContain('Drive: thiếu 1 tệp')
+    w.unmount()
+    w = await dung({ bat: true, bao_cao: { 4: { trang_thai: 'cho', url: thu_muc, so_tep: 2, tong: 6, so_thieu: 0, loi: '' } } })
+    expect(nutDrive()).toBeNull()
+    expect(document.body.textContent).toContain('Đang lên Drive 2/6')
+    w.unmount()
+    w = await dung({ bat: false, bao_cao: { 4: { trang_thai: 'cho', url: null, so_tep: null, tong: null, so_thieu: 0, loi: '' } } })
+    expect(document.body.textContent).not.toContain('Drive')
     w.unmount()
   })
 })
