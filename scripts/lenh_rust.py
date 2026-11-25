@@ -43,6 +43,9 @@ NHUONG.update({'dua-len', 'phat-hanh-app', 'phat-hanh-android'})
 # trung_tam/trien_khai/phat_hanh_goi.py (máy quản trị phát gói mã): main() gọi nhi_phan('phat-hanh-goi'), mã 75 → bản Python
 LENH['phat_hanh_goi.py'] = 'phat-hanh-goi'
 NHUONG.add('phat-hanh-goi')
+# Bước 4: bản Rust làm --chi-tao-ra-soat, mọi chế độ OCR / phân tích lại / tọa độ nhường mã 75 (rust/crates/banin/src/buoc_4.rs)
+LENH['4_ocr_processor.py'] = 'buoc-4'
+NHUONG.add('buoc-4')
 MA_NHUONG = 75                          # rust/crates/banin/src/nhuong.rs
 
 
