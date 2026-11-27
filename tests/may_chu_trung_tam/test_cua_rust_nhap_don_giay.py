@@ -42,7 +42,7 @@ BUOC = [
     # --- xem trước
     B('xt_dat_o', 'nv', 'POST', DB + '/xem-truoc', json=DAT_O),
     B('xt_nn1', 'xem', 'POST', DB + '/xem-truoc', json=NN1),
-    B('xt_nnN', 'nv', 'POST', DB + '/xem-truoc', json=NNN),
+    B('xt_nnN', 'nv', 'POST', DB + '/xem-truoc', 'python', json=NNN),             # trang Danh sách các thửa đất khổ ngang: nhường
     B('xt_tb', 'nv', 'POST', DB + '/xem-truoc', json=TB),
     B('xt_tb_nnN', 'nv', 'POST', DB + '/xem-truoc', json=TB_NNN),
     B('xt_tb_ngay_sai', 'nv', 'POST', DB + '/xem-truoc', json={**TB, 'tb': {**TB['tb'], 'ngay': '2026-13-01'}}),
@@ -66,7 +66,7 @@ BUOC = [
     B('xt_khong_dang_nhap', None, 'POST', DB + '/xem-truoc', json=DAT_O),
     # --- Word
     B('word_dat_o', 'nv', 'POST', DB + '/word', json=DAT_O),
-    B('word_nnN', 'nv', 'POST', DB + '/word', json=NNN),
+    B('word_nnN', 'nv', 'POST', DB + '/word', 'python', json=NNN),
     B('word_tb', 'nv', 'POST', DB + '/word', 'python', json=TB),      # Word Thông báo chỉ trùng C14N (kiểm chéo): nhường
     B('word_ten_rong', 'nv', 'POST', DB + '/word', json=_sua(NN1, ho_ten='Ấ', to='', thua='')),
     B('word_sai', 'nv', 'POST', DB + '/word', json={'mau': 'dat_o'}),
