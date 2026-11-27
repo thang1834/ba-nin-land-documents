@@ -48,7 +48,8 @@ THEO_DIA_BAN = {
 
 # tuyến phát tệp (rust/crates/may_chu/src/tep/) không cần id: trang đầu, bản web, bản app, gói mã — test đủ ở test_cua_rust_tep.py
 CAC_TUYEN_TEP = ['/', '/lam-viec', '/lam-viec/', '/lam-viec/ra_soat_ocr', '/lam-viec/assets/khong-co.js', '/api/v1/ban-app/windows-x86_64',
-                 '/api/v1/ban-app/android-apk', '/api/v1/ban-app/windows-x86_64/bo-cai', '/api/v1/ban-app/android-apk/bo-cai', '/api/v1/goi-ma/BaNin']
+                 '/api/v1/ban-app/android-apk', '/api/v1/ban-app/windows-x86_64/bo-cai', '/api/v1/ban-app/android-apk/bo-cai', '/api/v1/goi-ma/BaNin',
+                 '/api/v1/tho/ban-rust']
 
 
 def cac_tuyen(dia_ban, viec, ids=None):
