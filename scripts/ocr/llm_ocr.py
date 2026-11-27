@@ -161,7 +161,8 @@ PROMPT_THU = 'Trả lời đúng một chữ: OK'
 def thu_model(providers=None, timeout=30):
     """Một yêu cầu thử RẤT NHỎ tới model OCR (chỉ chữ PROMPT_THU, không ảnh / dữ liệu cá nhân, max_tokens nhỏ, không ngủ thử lại) —
     Bước 4 gọi trước khi tiếp nhận / OCR hồ sơ nào: kiem_ket_noi chỉ GET /models nên 9router trả lời "đạt" cả khi tài khoản phía sau
-    combo mất đăng nhập (31/10/2026: mọi trang HTTP 503 suốt phiên). Thử lần lượt các nhà cung cấp có khóa. Yêu cầu đạt thì ghi_goi.
+    combo mất đăng nhập (31/10/2026: mọi trang HTTP 503 suốt phiên). Thử lần lượt các nhà cung cấp có khóa. Mỗi yêu cầu đã gửi — đạt
+    hay hỏng (khóa sai, hết hạn mức, lỗi mạng…) — đều ghi_goi.
     → (True, '', tên nhà cung cấp trả lời được) hoặc (False, loại lỗi của nhà cung cấp đầu — 'tai_khoan_9router' | 'khong_duoc_phep' |
     'het_han_muc' | 'loi_may_chu' | 'loi_khac' | 'mang' | 'khong_khoa', lý do)."""
     provs = available_providers() if providers is None else providers
@@ -183,8 +184,10 @@ def thu_model(providers=None, timeout=30):
             ghi_goi(p, _dong_ho() - t0, _than_dem(r.text), anh=0)
             return True, '', p['name']
         except ProviderError as e:
+            ghi_goi(p, _dong_ho() - t0, loi=_ket_cuc(e), anh=0)
             dau = dau or (e.kind, str(e))
         except requests.RequestException as e:
+            ghi_goi(p, _dong_ho() - t0, loi=_ket_cuc(e), anh=0)
             dau = dau or ('mang', f'{p["name"]}: mạng {type(e).__name__}')
     return (False, *dau)
 
@@ -341,10 +344,20 @@ def dem_goi():
             _so_mo[:] = [x for x in _so_mo if x is not so]
 
 
+def _ket_cuc(e):
+    """Kết cục của một lời gọi hỏng cho dòng INFO của ghi_goi: 'HTTP <mã> <loại lỗi>' (nhà cung cấp trả lời không đạt), '<loại lỗi>'
+    (phản hồi lạ) hoặc 'mạng <tên lớp lỗi>' — không thân trả lời, không khóa."""
+    if not isinstance(e, ProviderError):
+        return f'mạng {type(e).__name__}'
+    m = None if e.kind == 'phan_hoi_la' else re.match(r'HTTP (\d{3})', e.detail or '')       # phan_hoi_la: detail là thân trả lời
+    return (f'HTTP {m[1]} ' if m else '') + e.kind
+
+
 def ghi_goi(prov, giay, data=None, loi='', anh=1):
     """Ghi MỘT lời gọi model vừa xong: cộng vào các sổ đang mở (dem_goi) và một dòng INFO — chỉ tên nhà cung cấp, mô hình, số đếm.
-    data: câu trả lời đã đọc (dict; None khi không có câu trả lời); loi: loại lỗi ('' = đạt). Mô hình lấy tên câu trả lời ghi (9router:
-    mô hình thật phía sau combo), không có thì tên trong cấu hình. Không ném lỗi: số đếm chỉ để đo, không được làm mất câu trả lời."""
+    data: câu trả lời đã đọc (dict; None khi không có câu trả lời); loi: kết cục của lời gọi hỏng ('' = đạt; _ket_cuc) — lời gọi hỏng
+    đếm riêng ở 'loi', dòng INFO ghi "hỏng — <kết cục>, token không rõ". Mô hình lấy tên câu trả lời ghi (9router: mô hình thật phía
+    sau combo), không có thì tên trong cấu hình. Không ném lỗi: số đếm chỉ để đo, không được làm mất câu trả lời."""
     try:
         u = doc_usage(data)
         model = (data.get('model') or data.get('modelVersion')) if isinstance(data, dict) else None
@@ -355,8 +368,8 @@ def ghi_goi(prov, giay, data=None, loi='', anh=1):
             for so in _so_mo:
                 cong_dem(so, {**dong, 'theo_model': {model: dong}})
         token = (f"token vào {u['token_vao']} (nhớ đệm {u['token_nho_dem']}), ra {u['token_ra']}, tổng {u['token_tong']}" if u
-                 else 'token không rõ (câu trả lời không có usage)' if data is not None else 'không có câu trả lời')
-        _log.info('%s %s: %d ảnh, %.1f s, %s%s', prov.get('name'), model, anh, giay, token, f' — lỗi {loi}' if loi else '')
+                 else 'token không rõ' + ('' if loi else ' (câu trả lời không có usage)'))
+        _log.info('%s %s: %d ảnh, %.1f s, %s%s', prov.get('name'), model, anh, giay, f'hỏng — {loi}, ' if loi else '', token)
     except Exception as e:  # noqa: BLE001
         _log.warning('không ghi được số đếm lời gọi model: %s', type(e).__name__)
 
@@ -443,7 +456,7 @@ def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, ma
                 return text, f"{name}:{prov['model']}"
             except ProviderError as e:
                 if e.kind != 'phan_hoi_rong':          # phản hồi rỗng đã ghi ở trên (kèm số token nếu có)
-                    ghi_goi(prov, _dong_ho() - t0, loi=e.kind)
+                    ghi_goi(prov, _dong_ho() - t0, loi=_ket_cuc(e))
                 reasons.append(str(e))
                 if e.kind in ('het_han_muc', 'loi_may_chu') and attempt < len(RETRY_WAIT):
                     time.sleep(RETRY_WAIT[attempt])
@@ -451,7 +464,7 @@ def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, ma
                     continue
                 break                      # chuyển nhà cung cấp kế tiếp
             except requests.RequestException as e:
-                ghi_goi(prov, _dong_ho() - t0, loi='mang')
+                ghi_goi(prov, _dong_ho() - t0, loi=_ket_cuc(e))
                 reasons.append(f'{name}: mạng {type(e).__name__}' + (' (đã thử lại với ảnh nhỏ)' if net_retry else ''))
                 if not net_retry:
                     net_retry = True

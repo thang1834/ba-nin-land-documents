@@ -60,9 +60,16 @@ VIET_TAY = 'Ngày 12 tháng 5 năm 2015\nSố vào sổ cấp GCN: CH 01234'
 GT = ('CĂN CƯỚC CÔNG DÂN\nSố / No.: 024060009999\nHọ và tên / Full name: NGUYỄN VĂN THỬ\nNgày sinh / Date of birth: 01/02/1960\n'
       'Giới tính / Sex: Nam  Quốc tịch / Nationality: Việt Nam\nQuê quán / Place of origin: Xã Thử, Bắc Ninh\n'
       'Nơi thường trú / Place of residence: Thôn Thử, Xã Thử, Bắc Ninh')
-TRA = {DO: (GCN, '0'), XANH: (GT, '0'), LA: (unicodedata.normalize('NFD', GCN), '90'),
+TIM = (150, 40, 150)
+TRA = {DO: (GCN, '0'), XANH: (GT, '0'), LA: (unicodedata.normalize('NFD', GCN), '90'), TIM: (GCN, '0'),
        DEN: ('loi', 503, '{"error": {"message": "[cx/gpt-thu] invalidated oauth token"}}'),
        XAM: ('loi', 400, '{"error": {"message": "bad request"}}')}
+# Số đếm lời gọi model (khóa 'llm' ở JSON hồ sơ / tong_ket.json / lan_chay, dòng "· Model OCR: …" — tests/test_llm_so_token.py): màu
+# trang cũng chọn khối usage của câu trả lời — đỏ kiểu OpenAI có token nhớ đệm, lá kiểu Anthropic không có tổng, tím thêm tên mô
+# hình thật ('model'), xanh KHÔNG có usage ("không rõ"); đen / xám là lời gọi hỏng. Hai bản phải ghi trùng (chỉ 'giay' bỏ so).
+USAGE = {DO: {'usage': {'prompt_tokens': 1000, 'completion_tokens': 200, 'total_tokens': 1200, 'prompt_tokens_details': {'cached_tokens': 300}}},
+         LA: {'usage': {'input_tokens': 700, 'output_tokens': 31, 'cache_read_input_tokens': 5}},
+         TIM: {'usage': {'prompt_tokens': 900, 'completion_tokens': 100, 'total_tokens': 1000}, 'model': 'gpt-thu-that'}}
 
 
 def mau(im):
@@ -96,11 +103,12 @@ def may_llm():
                 return self._tra(200, {'choices': [{'message': {'content': 'OK'}}]})
             dem['n'] += 1
             prompt, url = content[0]['text'], content[1]['image_url']['url']
-            t = TRA[mau(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))))]
+            m = mau(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))))
+            t = TRA[m]
             if t[0] == 'loi':
                 return self._tra(t[1], t[2])
             chu = t[1] if prompt == llm_ocr.PROMPT_GOC else VIET_TAY if prompt == llm_ocr.PROMPT_VIET_TAY else t[0]
-            return self._tra(200, {'choices': [{'message': {'content': chu}}]})
+            return self._tra(200, {'choices': [{'message': {'content': chu}}], **USAGE.get(m, {})})
 
     s = ThreadingHTTPServer(('127.0.0.1', 0), H)
     threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -200,14 +208,12 @@ def lam_hai_ben(tmp, dung, argv, env, vá, sau=None):
     return kq
 
 
-# Số đếm lời gọi model (PC-8 bước một, 28/11/2026 — tests/test_llm_so_token.py): bản Python ghi khóa 'llm' (JSON hồ sơ, tong_ket.json,
-# lan_chay) và in dòng "· Model OCR: …"; bản Rust CHƯA ghi → hai thứ đó không so (bo_gio, dong). Bản Rust ghi cùng thì bỏ hai chỗ lọc
-# này, chỉ còn bỏ 'giay' (thời gian chờ model).
 def bo_gio(j):
     if isinstance(j, dict):
-        # 'image': hai bản cùng ghi đường dẫn ảnh trang ở thư mục tạm ngẫu nhiên (certificate.trang[]) — chỉ so tên
-        return {k: '<giờ>' if k in ('thoi_gian', 'cap_nhat', 'ocr_bat_dau', 'ocr_ket_thuc', 'ocr_tong_giay')
-                else Path(v).name if k == 'image' and isinstance(v, str) else bo_gio(v) for k, v in j.items() if k != 'llm'}
+        # 'image': hai bản cùng ghi đường dẫn ảnh trang ở thư mục tạm ngẫu nhiên (certificate.trang[]) — chỉ so tên;
+        # 'giay': thời gian chờ model trong khối 'llm' (số đếm lời gọi model — mọi khóa khác của khối đó so chặt)
+        return {k: '<giờ>' if k in ('thoi_gian', 'cap_nhat', 'ocr_bat_dau', 'ocr_ket_thuc', 'ocr_tong_giay', 'giay')
+                else Path(v).name if k == 'image' and isinstance(v, str) else bo_gio(v) for k, v in j.items()}
     return [bo_gio(x) for x in j] if isinstance(j, list) else j
 
 
@@ -249,7 +255,7 @@ TRANG = re.compile(r'^   · .+ trang \d+: ')         # dòng từng trang: các 
 
 
 def dong(ra, xep=False):
-    d = [GIO.sub('<t>', x) for x in ra.splitlines() if 'Đang tính nốt tọa độ ô' not in x and 'Tọa độ ô:' not in x and '· Model OCR:' not in x]
+    d = [GIO.sub('<t>', x) for x in ra.splitlines() if 'Đang tính nốt tọa độ ô' not in x and 'Tọa độ ô:' not in x]
     d = [re.sub(r'\[\d+/', '[<i>/', x) for x in d] if xep else d
     if xep:
         return sorted(d)
@@ -313,6 +319,49 @@ def test_song_song(tmp_path, llm):
     kq = lam_hai_ben(tmp_path, dung, [*ARGV, '--workers', '3'], moi_truong(tmp_path / 'lam', goc, vá), vá)
     assert kq['py'][0][0] == 0
     assert so_hai_ben(tmp_path, kq, xep=True) == []
+
+
+def test_so_token_model_ocr(tmp_path, llm):
+    """Số đếm lời gọi model (28/11/2026): hai bản ghi trùng khóa 'llm' ở JSON hồ sơ, tong_ket.json (lượt hai cộng dồn với lượt đầu),
+    từng mục lan_chay và cùng dòng "· Model OCR: …". Câu trả lời có usage kèm tên mô hình thật (trang tím), usage kiểu khác (lá, đỏ),
+    KHÔNG có usage (xanh: "không rõ"), lời gọi hỏng (xám). --workers 1 và mỗi file một trang để thứ tự mô hình trong 'theo_model' cố
+    định. Ngoài so hai bản còn khẳng định số của bản Python — không phải so rỗng với rỗng."""
+    goc, _ = llm
+    vá = va_llm(tmp_path, goc)
+
+    def dung(r):
+        cay(r)
+        ho_so(r, 'AE 00500001', gcn=(TIM,), gt=(XANH,))
+        ho_so(r, 'AE 00500002', gcn=(LA,), gt=None)
+        ho_so(r, 'AE 00500009', gcn=(DO, XAM), gt=None)
+
+    def sau(r):                       # hồ sơ chưa OCR xong rời nguồn (còn thì bản Rust nhường), thêm một hồ sơ mới
+        shutil.rmtree(r / 'data' / DB / 'dau_vao' / 'ho_so_quet' / DON_VI / 'AE 00500009')
+        ho_so(r, 'AE 00500003', gcn=(DO,), gt=(XANH,))
+    kq = lam_hai_ben(tmp_path, dung, [*ARGV, '--workers', '1'], moi_truong(tmp_path / 'lam', goc, vá), vá, sau)
+    assert kq['py'][0][0] == 0 and kq['py'][1][0] == 0
+    assert so_hai_ben(tmp_path, kq) == []
+    for ben in ('py', 'rs'):
+        dot = tmp_path / ben / 'data' / DB / 'dot' / PHIEN
+        tk = json.loads((dot / 'tong_ket.json').read_text(encoding='utf-8'))
+        mf = json.loads((dot / 'manifest.json').read_text(encoding='utf-8'))
+        hs = json.loads((dot / 'ho_so' / 'AE 00500001' / 'AE_00500001.json').read_text(encoding='utf-8'))
+
+        def so(d):
+            return {k: v for k, v in d.items() if k not in ('giay', 'theo_model')}
+        lan1 = {'goi': 13, 'loi': 2, 'khong_ro': 2, 'anh': 13, 'token_vao': 7800, 'token_ra': 993, 'token_tong': 8793, 'token_nho_dem': 915}
+        lan2 = {'goi': 5, 'loi': 0, 'khong_ro': 2, 'anh': 5, 'token_vao': 3000, 'token_ra': 600, 'token_tong': 3600, 'token_nho_dem': 900}
+        assert [so(x['llm']) for x in tk['lan_chay']] == [lan1, lan2] == [so(x['llm']) for x in mf['lan_chay']], (ben, tk['lan_chay'])
+        assert so(tk['llm']) == {k: lan1[k] + lan2[k] for k in lan1} and list(tk)[list(tk).index('dong_co_van_de') + 1] == 'llm', (ben, tk)
+        assert list(hs)[-1] == 'llm' and list(hs['llm']['theo_model']) == ['gpt-thu-that', 'bat-lin'], (ben, hs['llm'])
+        assert so(hs['llm']) == {'goi': 5, 'loi': 0, 'khong_ro': 2, 'anh': 5, 'token_vao': 2700, 'token_ra': 300, 'token_tong': 3000, 'token_nho_dem': 0}
+        assert so(hs['llm']['theo_model']['bat-lin']) == {'goi': 2, 'loi': 0, 'khong_ro': 2, 'anh': 2, 'token_vao': 0, 'token_ra': 0,
+                                                           'token_tong': 0, 'token_nho_dem': 0}
+        assert isinstance(tk['llm']['giay'], float) and list(tk['llm'])[-2:] == ['giay', 'theo_model']
+        assert ('   · Model OCR: 13 lời gọi (2 lỗi) cho 4 trang LLM đọc được; token vào 7.800 (nhớ đệm 915), ra 993, tổng 8.793 — trung bình '
+                '2.931 token/hồ sơ; 2 câu trả lời không kèm số token (usage) — tổng trên là mức tối thiểu') in kq[ben][0][1].splitlines(), kq[ben][0][1]
+        assert ('   · Model OCR: 5 lời gọi cho 2 trang LLM đọc được; token vào 3.000 (nhớ đệm 900), ra 600, tổng 3.600 — trung bình 3.600 '
+                'token/hồ sơ; 2 câu trả lời không kèm số token (usage) — tổng trên là mức tối thiểu') in kq[ben][1][1].splitlines(), kq[ben][1][1]
 
 
 def test_ngung_som_khi_tai_khoan_mat_dang_nhap(tmp_path, llm):

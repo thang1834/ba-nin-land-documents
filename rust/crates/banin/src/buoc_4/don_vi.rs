@@ -27,6 +27,7 @@ use super::canh_bao::{CanhBaoDonDap, Muc as MucCb, gom_canh_bao, vi_du};
 use super::dia_ban::DiaBanOcr;
 use super::ho_so::{self, Chung, Docs, Tep, chuoi_nguyen_nhan, process_ho_so};
 use super::khung::{self, MayKhung};
+use super::so_llm;
 use super::tiep_nhan::{Muc, ingest_bo_sung};
 use super::trang::{Llm, in_dong};
 use super::{DiaBanCho, Nhom, TRANG_KEYS, dong_ho_so_loi, dong_tu_json, thu_muc_tam};
@@ -368,6 +369,8 @@ struct KqOcr {
     rows: Vec<Tu>,
     dem: [i64; 8],
     nguyen_nhan: Vec<(String, i64)>,
+    /// Số đếm lời gọi model cộng từ mọi hồ sơ, kể cả hồ sơ lỗi giữa chừng (`llm_tong` của bản Python)
+    llm: JTu,
     ho_so_loi: Vec<(String, String)>,
     chua_xong: Vec<(String, i64)>,
     t0: DateTime<Local>,
@@ -401,6 +404,7 @@ fn ocr_cac_ho_so(
         rows: Vec::new(),
         dem: [0; 8],
         nguyen_nhan: Vec::new(),
+        llm: JTu::default(),
         ho_so_loi: Vec::new(),
         chua_xong: Vec::new(),
         t0,
@@ -416,7 +420,7 @@ fn ocr_cac_ho_so(
     let hang: Mutex<std::ops::Range<usize>> = Mutex::new(0..n);
     // mỗi hồ sơ xong: (số, kết quả, kênh báo đã xử lý) — luồng OCR chờ luồng chính cộng cảnh báo dồn dập (`bao.them`) rồi mới nhận hồ sơ
     // kế tiếp: như vòng một tiến trình của bản Python, tài khoản 9router mất đăng nhập thì không nhận thêm hồ sơ nào (kiểm chéo 27/11/2026)
-    let (gui_xong, nhan_xong) = mpsc::channel::<(usize, Xong, mpsc::Sender<()>)>();
+    let (gui_xong, nhan_xong) = mpsc::channel::<(usize, Xong, JTu, mpsc::Sender<()>)>();
     let mut bo: Vec<String> = Vec::new();
     std::thread::scope(|s| {
         let kt = Arc::clone(&khung_trang);
@@ -450,11 +454,14 @@ fn ocr_cac_ho_so(
                     };
                     let Some((ma, docs)) = groups.get(i) else { break };
                     let d0 = id_dau.get(&khoa(ma)).copied().unwrap_or(1);
-                    let r = match process_ho_so(ch, ma, docs, ho_so_dir, out_dir, d0, true) {
+                    // sổ đếm lời gọi model của hồ sơ: về luồng chính cả khi hồ sơ lỗi giữa chừng (`e.llm` của bản Python)
+                    let so = Mutex::new(JTu::default());
+                    let r = match process_ho_so(ch, ma, docs, ho_so_dir, out_dir, d0, true, &so) {
                         Ok(k) => Xong::Ok(k),
                         Err(e) => Xong::Loi(format!("{}: {}", e.0, e.1)),
                     };
-                    if gui_xong.send((i, r, bao_xong.clone())).is_err() || cho_xong.recv().is_err() {
+                    let so = so.into_inner().unwrap_or_default();
+                    if gui_xong.send((i, r, so, bao_xong.clone())).is_err() || cho_xong.recv().is_err() {
                         break;
                     }
                 }
@@ -462,11 +469,12 @@ fn ocr_cac_ho_so(
         }
         drop(gui_xong);
         let mut da = vec![false; n];
-        for (thu, (i, r, xong)) in nhan_xong.iter().enumerate() {
+        for (thu, (i, r, so, xong)) in nhan_xong.iter().enumerate() {
             let thu = thu + 1;
             // báo luồng OCR khi rơi khỏi vòng này (đã cộng cảnh báo dồn dập)
             let _bao = BaoXong(xong);
             let Some((ma, docs)) = groups.get(i) else { continue };
+            so_llm::cong_dem(&mut kq.llm, Some(&J::Tu(so)));
             if let Some(x) = da.get_mut(i) {
                 *x = true;
             }
@@ -576,6 +584,9 @@ fn ocr_cac_ho_so(
             tong / n as f64
         ));
     }
+    if !kq.llm.0.is_empty() {
+        in_dong(&so_llm::dong_tong(&kq.llm, n - bo.len(), kq.dem[ho_so::LLM]));
+    }
     let giu = "chỉ hồ sơ chưa OCR xong được OCR lại, hồ sơ đã OCR tốt và bảng đã rà soát giữ nguyên";
     let nn = &kq.nguyen_nhan;
     let theo_nn = if nn.len() > 1 {
@@ -642,6 +653,7 @@ pub(super) fn tong_ket(
     nhom: &[(bool, bool)],
     rows: &[Tu],
     stats: &[i64; 8],
+    llm: &JTu,
     env: J,
     t: Option<(DateTime<Local>, DateTime<Local>)>,
     ghi_chu: &str,
@@ -688,6 +700,9 @@ pub(super) fn tong_ket(
     d.dat("du_CDIJ", so(du_cdij));
     d.dat("can_bo_sung", so(rows.len() - du_cdij));
     d.dat("dong_co_van_de", so(co_van_de));
+    if !llm.0.is_empty() {
+        d.dat("llm", J::Tu(llm.clone()));
+    }
     if !ghi_chu.is_empty() {
         d.dat("ghi_chu", ghi_chu);
     }
@@ -1181,6 +1196,7 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
             rows: Vec::new(),
             dem: [0; 8],
             nguyen_nhan: Vec::new(),
+            llm: JTu::default(),
             ho_so_loi: Vec::new(),
             chua_xong: Vec::new(),
             t0: t,
@@ -1228,6 +1244,9 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
     lan.dat("da_ocr_bo_qua", J::Nguyen(i64::try_from(kh.bo_qua_n).unwrap_or(0)));
     lan.dat("file_khac_bo_qua", J::Nguyen(i64::try_from(kh.thay.len()).unwrap_or(0)));
     lan.dat("ghi_de", false);
+    if !kq.llm.0.is_empty() {
+        lan.dat("llm", J::Tu(kq.llm.clone()));
+    }
     let lan = J::Tu(lan);
     // gop_manifest
     let luc = gio(&Local::now());
@@ -1306,6 +1325,7 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
         &nh,
         &kq.rows,
         &kq.dem,
+        &kq.llm,
         kh.env.clone(),
         Some((kq.t0, kq.t1)),
         "",
@@ -1327,6 +1347,13 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
         };
         let b = int_py(cu_tk.lay(k)).ok_or(Ngung::Loi(Loi::Khac("ValueError", "tong_ket cũ có số dạng lạ".into())))?;
         tk.dat(k, J::Nguyen(a + b));
+    }
+    // số đếm lời gọi model: cộng dồn mọi lần chạy của phiên (`cu.get('llm') or tk.get('llm')` của gop_tong_ket)
+    if cu_tk.lay("llm").is_some_and(J::co) || tk.lay("llm").is_some_and(J::co) {
+        let mut gop = JTu::default();
+        so_llm::cong_dem(&mut gop, cu_tk.lay("llm"));
+        so_llm::cong_dem(&mut gop, tk.lay("llm"));
+        tk.dat("llm", J::Tu(gop));
     }
     for k in ["dong_sau_tach", "can_bo_sung", "dong_co_van_de"] {
         if let Some(J::Nguyen(n)) = tk.lay(k).cloned() {
