@@ -3,7 +3,9 @@
 //! `day_len`. Danh sách đang có là bản một người vừa lưu trên máy chủ mà bản gửi lên khác (và không `ghi_de`) → không ghi, trả `giu_may_chu`.
 //!
 //! Nhường Python: số dòng không phải số nguyên JSON (pydantic / int() hiểu chữ, số thực, đúng / sai theo cách riêng), mã / tờ_thửa / chủ /
-//! địa chỉ kiểu khác chữ, mã có chữ số Unicode hay khoảng trắng \x1c–\x1f (str.isdigit / str.split của Python), phần tử không phải dict.
+//! địa chỉ kiểu khác chữ, mã có chữ số Unicode hay khoảng trắng \x1c–\x1f (str.isdigit / str.split của Python), phần tử không phải dict
+//! (lỗi lồng của pydantic, báo cùng các lỗi khác của thân), tên file có `/`, `\`, `:` hay là `.` (`DaLam.ten` = `Path(ten).name`) — cả
+//! tên nguồn đang có trong CSDL.
 
 use std::collections::BTreeMap;
 
@@ -147,6 +149,15 @@ fn tu_json(dong: &[J]) -> Kq<Result<DaLam, ()>> {
     Ok(Ok(dl))
 }
 
+/// `da_lam.DaLam(ten, sheet).ten` là `Path(ten).name`: tên có dấu phân cách / ổ đĩa (`/`, `\`, `:`) hay là `.` thì Python cắt lấy phần cuối
+/// (Linux và Windows cắt khác nhau) — nhường. Tên thường (máy quản trị gửi `path.name`) thì `Path(ten).name == ten`.
+fn ten_nhu_path(ten: &str) -> Kq<()> {
+    if ten == "." || ten.contains(['/', '\\', ':']) {
+        return Err(Loi::Nhuong("tên file có dấu phân cách đường dẫn (Path(ten).name của Python)"));
+    }
+    Ok(())
+}
+
 /// so_sach.doc_da_lam: danh sách đang có trong CSDL (None khi chưa nhập) + (tên, sheet, số dòng) của nguồn.
 async fn doc_cu(g: &mut Ghi<'_>, db: i64) -> Kq<Option<(DaLam, String, String, i64)>> {
     let Some(ng) = sqlx::query("SELECT ten, sheet, so_dong FROM da_lam_nguon WHERE dia_ban_id = $1")
@@ -172,9 +183,11 @@ async fn doc_cu(g: &mut Ghi<'_>, db: i64) -> Kq<Option<(DaLam, String, String, i
         let khoa: Option<String> = r.try_get("khoa_ma")?;
         dl.them(d, khoa.as_deref().unwrap_or_default());
     }
+    let ten: String = ng.try_get("ten")?;
+    ten_nhu_path(&ten)?;
     Ok(Some((
         dl,
-        ng.try_get("ten")?,
+        ten,
         ng.try_get("sheet")?,
         i64::from(ng.try_get::<i32, _>("so_dong")?),
     )))
@@ -227,7 +240,9 @@ pub async fn da_lam(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .map(|v| (v.get().trim_start().as_bytes().first().copied(), v.get().to_string()))
     {
         Some((Some(b'['), s)) => match bj::doc(s.as_bytes())? {
-            J::Ds(ds) => ds,
+            // phần tử không phải dict: lỗi lồng `dong.<i>` của pydantic, báo CÙNG các lỗi khác của thân → nhường trước `xong`
+            J::Ds(ds) if ds.iter().all(|x| matches!(x, J::Tu(_))) => ds,
+            J::Ds(_) => return Err(Loi::Nhuong("phần tử của dong không phải dict (lỗi lồng của pydantic)")),
             _ => return Err(Loi::Nhuong("danh sách đọc không được")),
         },
         _ => {
@@ -238,6 +253,7 @@ pub async fn da_lam(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let co = t.co_khong("ghi_de");
     let ghi_de = t.mac_dinh("ghi_de", co, false);
     t.xong()?;
+    ten_nhu_path(&ten)?;
     dia_ban(g, db).await?;
     let Ok(dl) = tu_json(&dong)? else {
         return Err(sai(
