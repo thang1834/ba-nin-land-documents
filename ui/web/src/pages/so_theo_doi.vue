@@ -7,7 +7,8 @@
 // LƯU (ô đang sửa không làm dòng rời / vào bộ lọc). Kết quả lần lưu ở lại tới khi sửa tiếp. Nút Lưu nằm trong dải "Còn N thửa chưa
 // lưu" phía TRÊN bảng (Ctrl+Enter / ⌘+Enter = Lưu); ↻ Đọc lại khi còn ô chưa lưu thì hỏi lại trước khi bỏ (12/11/2026).
 // 18/11/2026 (công việc trơn chu hơn): bộ lọc / trang / cột sắp nằm trên địa chỉ (?sheet=&gcn=&don=&tim=&canh_bao=&trang=&sap=&giam=) và
-// nhớ trong phiên của tab — F5, rời trang rồi quay lại vẫn còn; đệm ô chưa lưu nhớ trong phiên của tab theo địa bàn (dem-nho.ts)
+// nhớ trong phiên của tab — F5, rời trang rồi quay lại vẫn còn; đệm ô chưa lưu nhớ trong phiên của tab theo người đăng nhập + địa bàn
+// (dem-nho.ts; 28/11/2026: bản của người khác / quá 24 giờ không nạp, đăng xuất / hết phiên thì bỏ)
 // — F5 / rời trang rồi quay lại thì khôi phục (ô mà sổ đã đổi khác giá trị gốc bỏ), báo "Đã khôi phục n ô chưa lưu"; Ctrl/⌘ S = Lưu
 // (sổ phím tắt chung api/phim-trang.ts — hộp ? liệt kê cả phím của bảng).
 // 20/11/2026: ô Xem theo (Cả xã / Thôn / Thôn cũ — quy tắc Tách theo thôn của Bước 1) mở bảng tổng hợp từng thôn
@@ -24,7 +25,7 @@ import { useDiaBanTt } from '../api/dia-ban-tt'
 import { usePhimTrang } from '../api/phim-trang'
 import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
-import { capXaDangChon } from '../api/web'
+import { capXaDangChon, web } from '../api/web'
 import { bieuTuong } from '../bieu-tuong'
 import EditableGrid, { type CotSua } from '../components/chung/EditableGrid.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
@@ -32,8 +33,9 @@ import KhungCho from '../components/chung/KhungCho.vue'
 import HangDiaBanTt from '../components/chung/HangDiaBanTt.vue'
 import Paginator from '../components/chung/Paginator.vue'
 import { chuCaXa, chuThon, chuThonNho } from '../components/chung/cap-don-vi'
-import { banDem, boDoiGoc, docDem, khoaDemNho, soO } from '../components/chung/dem-nho'
+import { boDoiGoc, docDemNho, ghiDemNho, soO } from '../components/chung/dem-nho'
 import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
+import { moGhiNho } from '../components/chung/nho-nguoi'
 import { cungQuery, docPhien, ghepQuery, ghiPhien, locSangQuery, locTuQuery } from '../components/chung/nho-phien'
 import LichSu from '../components/lich_su/LichSu.vue'
 import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
@@ -100,12 +102,13 @@ watch(() => locSangQuery(locHien(), LOC_MAC_DINH), q => {
   if (!cungQuery(moi, route.query)) void router.replace({ query: moi as Record<string, string> })
 }, { immediate: true })
 
-// 18/11/2026: đệm ô chưa lưu ↔ sessionStorage của tab, theo địa bàn. `ncDem` = ngữ cảnh mà đệm đang mang (null: chưa đọc lại
-// từ bản nhớ — chưa ghi, để lần xóa đệm khi đổi địa bàn không xóa bản nhớ của địa bàn mới trước khi đọc nó).
+// 18/11/2026: đệm ô chưa lưu ↔ sessionStorage của tab, theo người đăng nhập + địa bàn. `ncDem` = ngữ cảnh mà đệm đang mang (null: chưa
+// đọc lại từ bản nhớ — chưa ghi, để lần xóa đệm khi đổi địa bàn không xóa bản nhớ của địa bàn mới trước khi đọc nó).
+moGhiNho()
 let ncDem: string | null = null
 const nhoDuoc = ref(true)                           // trình duyệt chặn lưu: rời trang lại hỏi như cũ (đệm sẽ mất)
 const khoaNc = () => `tt:${db.tt.diaBanId ?? ''}`
-watch(demTheoSheet, () => { if (ncDem !== null) nhoDuoc.value = ghiPhien(khoaDemNho(ncDem), banDem(demTheoSheet)) }, { deep: true })
+watch(demTheoSheet, () => { if (ncDem !== null) nhoDuoc.value = ghiDemNho(web.email, ncDem, demTheoSheet) }, { deep: true })
 function boDem() {
   ncDem = null
   for (const k of Object.keys(demTheoSheet)) delete demTheoSheet[k]
@@ -114,7 +117,7 @@ function boDem() {
 function khoiPhucDem(d: TrangSo) {
   const nc = khoaNc()
   if (ncDem === nc) return
-  const nho = docDem(docPhien(khoaDemNho(nc)))
+  const nho = docDemNho(web.email, nc)
   for (const [s, dm] of Object.entries(nho)) demTheoSheet[s] = dm
   const bo = nho[d.sheet] ? boDoiGoc(demTheoSheet[d.sheet]!, d.dong, KHOA) : 0
   ncDem = nc
