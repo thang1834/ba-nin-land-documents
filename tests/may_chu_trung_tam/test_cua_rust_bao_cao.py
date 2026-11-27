@@ -372,3 +372,95 @@ def test_tai_bao_cao_mac_dinh_ve_python(may_bc):
             r = kh.get(f'{BC}/{c["bc_a"]}/tai', headers=c['h']['nv'])
         assert r.status_code == 200 and 'x-banin-cua' not in r.headers, bien
         cua.dong()
+
+
+# ------------------------------------------------------------------------------------------------------------ kiểm chéo #743
+def _bam_ve(ve):
+    return hashlib.sha256(ve.encode()).hexdigest()
+
+
+def _gieo_kc(m):
+    """_gieo_bc + vé của quản trị viên (không có dòng quyền địa bàn, tên gói có ký tự phải quote), vé của báo cáo đã mất, vé Chia mang
+    60 mã thiếu (nhật ký chỉ giữ 50)."""
+    c = _gieo_bc(m)
+    han = func.now() + timedelta(hours=1)
+    with sessionmaker_(m) as p:
+        p.add(M.QuyenDiaBan(nguoi_dung_id=c['id_khoa'], dia_ban_id=c['db0'], vai='sua'))     # bị khóa mà còn quyền: vé vẫn hết dùng
+        for ve, nd_id, bc_id in (('kc-admin', c['id_admin'], c['bc_a']), ('kc-bc-mat', c['id_nv'], 999999), ('kc-khoa', c['id_khoa'], c['bc_a']),
+                                 ('kc-xa-xem', c['id_nv'], c['bc_x'])):
+            p.add(M.VeTai(bam=_bam_ve(ve), loai='ho_so', het_han_luc=han,
+                          du_lieu={'nguoi_id': nd_id, 'bao_cao_id': bc_id, 'ten': 'Gói / ; "x" %.zip', 'goi': GOI_VE}))
+        for ve, nd_id, po_id in (('kc-chia-thieu', c['id_nv'], c['po_a']), ('kc-chia-khoa', c['id_khoa'], c['po_a']),
+                                 ('kc-chia-xa-xem', c['id_nv'], c['po_x'])):
+            p.add(M.VeTai(bam=_bam_ve(ve), loai='zip_chia', het_han_luc=han,
+                          du_lieu={'nguoi_id': nd_id, 'phien_ocr_id': po_id, 'ma_chia': '20261120_101010', 'phan': 'Lan',
+                                   'goi': GOI_CHIA, 'thieu': [f'T{i}' for i in range(60)]}))
+        p.commit()
+    return c
+
+
+HS_A = BC + '/{bc_a}/ho-so'
+KC = [   # (tên, ai, đường, header, bên trả lời)
+    ('ca_bang_range', 'nv', HS_A, {'Range': 'bytes=0-'}, 'rust'),                 # cả gói qua Range → 200, có nhật ký
+    ('range_dao', 'nv', HS_A, {'Range': 'bytes=10-5'}, 'rust'),                   # b < a → cả gói
+    ('range_cach', 'nv', HS_A, {'Range': 'BYTES = 3 - 4'}, 'rust'),
+    ('range_rong', 'nv', HS_A, {'Range': 'bytes=-'}, 'rust'),
+    ('range_don_vi_khac', 'nv', HS_A, {'Range': 'items=0-5'}, 'rust'),
+    ('range_so_lon', 'nv', HS_A, {'Range': 'bytes=99999999999999999999-'}, 'python'),     # Python 416
+    ('range_cuoi_lon', 'nv', HS_A, {'Range': 'bytes=-99999999999999999999'}, 'python'),   # Python 200 cả gói
+    ('if_range_khop', 'nv', HS_A, {'Range': 'bytes=7-20', 'If-Range': '{etag}'}, 'rust'),
+    ('if_range_ngay', 'nv', HS_A, {'Range': 'bytes=7-20', 'If-Range': 'Wed, 21 Oct 2015 07:28:00 GMT'}, 'rust'),
+    ('ve_admin_giua', None, '/api/v1/tai-zip-ho-so/kc-admin', {'Range': 'bytes=3-'}, 'rust'),   # chưa có dòng nào → ghi
+    ('ve_admin_giua_lai', None, '/api/v1/tai-zip-ho-so/kc-admin', {'Range': 'bytes=4-'}, 'rust'),  # cùng IP → không ghi
+    ('ve_admin_ip_khac', None, '/api/v1/tai-zip-ho-so/kc-admin', {'Range': 'bytes=4-', 'X-Forwarded-For': '9.9.9.9'}, 'rust'),
+    ('ve_bc_mat', None, '/api/v1/tai-zip-ho-so/kc-bc-mat', {}, 'rust'),
+    ('ve_phan_tram', None, '/api/v1/tai-zip-ho-so/%6Bc-admin', {}, 'python'),     # Starlette giải %XX trong đường dẫn
+    ('ve_rong', None, '/api/v1/tai-zip-ho-so/', {}, 'python'),
+    ('chia_thieu', None, ZC + '/kc-chia-thieu', {'Range': 'bytes=0-9'}, 'rust'),
+    ('ve_khoa_con_quyen', None, '/api/v1/tai-zip-ho-so/kc-khoa', {}, 'rust'),
+    ('ve_xa_chi_xem', None, '/api/v1/tai-zip-ho-so/kc-xa-xem', {'Range': 'bytes=0-0'}, 'rust'),     # quyền xem là đủ
+    ('chia_khoa_con_quyen', None, ZC + '/kc-chia-khoa', {}, 'rust'),
+    ('chia_xa_chi_xem', None, ZC + '/kc-chia-xa-xem', {}, 'rust'),                                  # Chia cần quyền sửa
+]
+
+
+def _chay_kc(m, kh):
+    c = _gieo_kc(m)
+    ra = []
+    for ten, ai, duong, dau, _ in KC:
+        dau = {**c['h'][ai], **{k: v.replace('{etag}', c.get('etag', '')) for k, v in dau.items()}}
+        r = kh.get(_dien(duong, c), headers=dau)
+        if ten == 'ca_bang_range':
+            c['etag'] = r.headers['etag']
+        ra.append(r)
+    anh = _anh(m)
+    anh['ve_tai'].sort(key=lambda d: json.dumps(d, sort_keys=True))
+    return ra, anh
+
+
+def test_kiem_cheo_range_ve_la(may_bc):
+    ra_py, anh_py = _chay_kc(may_bc, may_bc.py)
+    ra_rs, anh_rs = _chay_kc(may_bc, may_bc.rs)
+    lech = []
+    for (ten, *_, mong), a, r in zip(KC, ra_py, ra_rs):
+        if kq := _so_tra_loi(a, r, ()):
+            lech.append(f'{ten}: {", ".join(kq[:6])}')
+        if (ai := r.headers.get('x-banin-cua', 'python')) != mong:
+            lech.append(f'{ten}: {ai} trả lời, mong {mong}')
+    assert not lech, '\n'.join(lech)
+    assert not (kq := _so_anh(anh_py, anh_rs)), '\n'.join(kq[:30])
+    ten = {k[0]: r for k, r in zip(KC, ra_rs)}
+    ca = ten['ca_bang_range'].content
+    assert ten['ca_bang_range'].status_code == 200 and ten['range_dao'].content == ca and ten['range_cach'].content == ca[3:5]
+    assert ten['if_range_khop'].status_code == 206 and ten['if_range_khop'].content == ca[7:21]
+    assert ten['if_range_ngay'].status_code == 200 and ten['ve_bc_mat'].status_code == 404
+    assert [ten[k].status_code for k in ('ve_khoa_con_quyen', 've_xa_chi_xem', 'chia_khoa_con_quyen', 'chia_xa_chi_xem')] == [404, 206, 404, 404]
+    assert "filename*=UTF-8''G%C3%B3i%20/%20%3B%20%22x%22%20%25.zip" in ten['ve_admin_giua'].headers['content-disposition']
+    with may_bc.engine.connect() as kn:
+        dong = [(r[0], r[1], r[2]) for r in kn.execute(text(
+            "SELECT sau ->> 'tu_byte', sau ->> 'ip', jsonb_array_length(coalesce(sau -> 'thieu_tep', '[]')) FROM nhat_ky "
+            "WHERE hanh_dong = 'tai_zip' ORDER BY id"))]
+    # từ byte 0 luôn ghi (Range cả gói, b < a, bytes=-, items=, -số lớn, If-Range ngày, vé %XX, Chia); từ giữa gói chỉ khi IP chưa có
+    # dòng cho đúng thứ đó: BYTES 3-4 / If-Range khớp (đã có dòng) không ghi, vé admin từ 3 ghi, từ 4 cùng IP không, IP khác ghi
+    assert [d[0] for d in dong] == ['0', '0', '0', '0', '0', '0', '3', '4', '0', '0', '0'], dong
+    assert dong[7][1] == '9.9.9.9' and dong[-2][2] == 50, dong

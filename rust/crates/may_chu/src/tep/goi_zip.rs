@@ -170,7 +170,15 @@ impl GoiZip {
         let mut phan = Vec::with_capacity(ds.len() * 2 + 2);
         let mut vt: u64 = 0;
         for (i, (ten, nguon)) in ds.into_iter().enumerate() {
+            // tên quá 65.535 byte: struct.pack của bản Python lỗi giữa lúc phát (bản Rust cắt `as u16` thành gói hỏng) → nhường
+            if ten.len() > 0xFFFF {
+                return Err(Loi::Nhuong("tên mục của gói quá dài"));
+            }
             let (sha, dl, co) = match nguon {
+                // sha256 lạ (vé / danh sách hỏng): đường dẫn tệp kho và .crc không được ra ngoài kho — nhường
+                Nguon::Kho(sha, _) if !(sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) => {
+                    return Err(Loi::Nhuong("sha256 của mục gói lạ"));
+                }
                 Nguon::Kho(sha, co) => (sha, None, co),
                 Nguon::Byte(b) => (hex(&Sha256::digest(&b)), Some(b.clone()), b.len() as u64),
             };
@@ -614,9 +622,218 @@ mod test {
         assert_eq!(h("bytes=-0", None), None);
         assert_eq!(h(&format!("bytes={c}-"), None), None);
         assert_eq!(h("bytes=3-1", None), Some((0, c - 1)));
+        assert_eq!(h("bytes=5-5", None), Some((5, 5)));
+        assert_eq!(h(&format!("bytes={}-", c - 1), None), Some((c - 1, c - 1)));
         assert_eq!(h("bytes=0-1,4-5", None), Some((0, c - 1)));
         assert_eq!(h("bytes=1-2", Some("\"khac\"")), Some((0, c - 1)));
         assert_eq!(h("bytes=1-2", Some(&format!(" {} ", goi.etag))), Some((1, 2)));
         assert_eq!(h("bytes=1-999999", None), Some((1, c - 1)));
+    }
+
+    // Kiểm chéo #743: số mẫu sinh bằng chính trung_tam/goi_zip.py (GoiZip + KhoTep) — cỡ, ETag, sha256 của các byte phát ra.
+    fn kho_tam(ten: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("banin_goi_zip_{ten}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn phat_het(goi: &GoiZip, kho: &Path, dau: u64, cuoi: u64) -> Vec<u8> {
+        let (tx, mut rx) = mpsc::channel::<io::Result<Bytes>>(4);
+        std::thread::scope(|s| {
+            let may = s.spawn(move || {
+                let mut may = May {
+                    goi,
+                    kho,
+                    crc: HashMap::new(),
+                    cd: None,
+                };
+                may.chay(dau, cuoi, &tx)
+            });
+            let mut ra = Vec::new();
+            while let Some(k) = rx.blocking_recv() {
+                ra.extend_from_slice(&k.unwrap());
+            }
+            may.join().unwrap().unwrap();
+            ra
+        })
+    }
+
+    #[test]
+    fn byte_nhu_goi_zip_python() {
+        let kho = kho_tam("byte");
+        let ten_la = "q\"\\\n\u{1f}\u{2028}\u{7f}.bin";
+        let pdf: Vec<u8> = (0..4).flat_map(|_| 0..=255u8).collect();
+        let b = |ten: &str, nd: &[u8]| (ten.to_string(), Nguon::Byte(nd.to_vec()));
+        let ca: Vec<(&str, Vec<(String, Nguon)>, Option<&str>)> = vec![
+            ("rong", vec![], None),
+            (
+                "byte",
+                vec![
+                    b("a.txt", b"abc"),
+                    b("thư mục/Đặng Ơ.pdf", b""),
+                    b(ten_la, &pdf),
+                    b("a.txt", b"xyz"),
+                ],
+                Some("2026-11-25T10:20:31.123456"),
+            ),
+            ("nam_cu", vec![b("x", b"x")], Some("1979-12-31T23:59:59")),
+            (
+                "m65534",
+                (0..65534).map(|i| b(&format!("m/{i}"), b"")).collect(),
+                Some("2026-01-02T03:04:06"),
+            ),
+            (
+                "m65535",
+                (0..65535).map(|i| b(&format!("m/{i}"), b"")).collect(),
+                Some("2026-01-02T03:04:06"),
+            ),
+        ];
+        let mong = [
+            (
+                "rong",
+                22,
+                "\"81f2dfc7c0cd5509ab635e41aac567115657e6df\"",
+                "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+            ),
+            (
+                "byte",
+                1452,
+                "\"43b30699dfb3561ddad4db9840590b353229d554\"",
+                "854453b8f67adfa979e70ef6fa7b213d788fa04f33db1301e1e30b8b6175da5c",
+            ),
+            (
+                "nam_cu",
+                101,
+                "\"a0897908387cc5509e20da06513d013f49361bb1\"",
+                "8946aa96681648470a05c79a971855ec1999487a5fd936bf5acaa9a5ba6d0fdf",
+            ),
+            (
+                "m65534",
+                5875862,
+                "\"705e4b288237159efde104f757d0c5e0e4b79ffc\"",
+                "e733d8c855d126d2a247e173e1d5ef6f07f78e276154b09239374f8c00fb66cb",
+            ),
+            (
+                "m65535",
+                5876028,
+                "\"9fa60b01beff06b351283f7a9a5e4530305d135c\"",
+                "eb4b681f1b201247c5019d434b6bfe2d25d887a3098a18168dd35e30d837cba4",
+            ),
+        ];
+        for ((ten, ds, luc), (ten_m, co, etag, bam)) in ca.into_iter().zip(mong) {
+            assert_eq!(ten, ten_m);
+            let goi = GoiZip::moi(ds, luc.map(str::to_string)).unwrap();
+            assert_eq!((goi.co, goi.etag.as_str()), (co, etag), "{ten}");
+            let tat_ca = phat_het(&goi, &kho, 0, goi.co - 1);
+            assert_eq!(hex(&Sha256::digest(&tat_ca)), bam, "{ten}");
+            // khoảng bất kỳ = đoạn của cả gói (cắt ngang đầu mục, thân, danh mục, phần kết)
+            for (a, z) in [
+                (0, 0),
+                (1, 30),
+                (29, 33),
+                (co / 3, co / 2),
+                (co.saturating_sub(23), co - 1),
+                (co - 1, co - 1),
+            ] {
+                if z >= co {
+                    continue;
+                }
+                assert_eq!(phat_het(&goi, &kho, a, z), tat_ca[a as usize..=z as usize], "{ten} {a}-{z}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&kho);
+    }
+
+    #[test]
+    fn zip64_dau_muc_danh_muc_nhu_python() {
+        // tệp ≥ 4 GB / vị trí ≥ 4 GB / cỡ đúng 0xFFFFFFFF: CRC lưu sẵn ở .crc nên không cần tệp thật — so mọi phần trừ thân tệp
+        let kho = kho_tam("zip64");
+        let (s1, s2, s3) = ("a1".repeat(32), "b2".repeat(32), "c3".repeat(32));
+        for (s, c) in [(&s1, 0x1234_abcdu32), (&s2, 0), (&s3, 0xffff_ffff)] {
+            let d = duong_crc(&kho, s);
+            std::fs::create_dir_all(d.parent().unwrap()).unwrap();
+            std::fs::write(d, format!("{c:08x}")).unwrap();
+        }
+        let ds = vec![
+            ("lớn.bin".to_string(), Nguon::Kho(s1.clone(), 5_000_000_000)),
+            ("sau.bin".to_string(), Nguon::Kho(s2, 10)),
+            ("nhỏ".to_string(), Nguon::Kho(s3, 0xFFFF_FFFF)),
+            ("cuối".to_string(), Nguon::Kho(s1, 3)),
+        ];
+        let goi = GoiZip::moi(ds, Some("2026-11-25T10:20:31".into())).unwrap();
+        assert_eq!(
+            (goi.co, goi.etag.as_str()),
+            (9294967876, "\"35b17ec19f5e132c3fb062751e5bfe9b73b85138\"")
+        );
+        let mong = [
+            (0, 59, "8633ab1816ac1993ecc179699bd425c4a7cc9b7fdc280bcbf45727faa1f32189"),
+            (5000000059, 37, "7e166dfd61f9417f1b07cc03fd3f9ddd179d78ff876949174c6938e41ad48147"),
+            (5000000106, 55, "8cf19633318f2a4d27e209402ba2b49826dbbd275a97f4bdbb14edd1ce7ddf37"),
+            (9294967456, 36, "109f167835979c957117152817de26053efd6ec653faa9a2c5d2bb8ff1e2db44"),
+            (9294967495, 283, "c83f3c1aa221d437b9fd93846f26bbf4ccae30c3d24acd1176e201a837d3a2b5"),
+            (9294967778, 98, "2790bd07b6af0e67eab0af3d57e7f7cf65fc2ded4b8da3d8713ffc5b20babf46"),
+        ];
+        let phan: Vec<(u64, u64)> = goi
+            .phan
+            .iter()
+            .filter(|p| !matches!(p.2, Kieu::Than(_)))
+            .map(|p| (p.0, p.1))
+            .collect();
+        assert_eq!(phan, mong.iter().map(|m| (m.0, m.1)).collect::<Vec<_>>());
+        for (bd, dai, bam) in mong {
+            assert_eq!(hex(&Sha256::digest(phat_het(&goi, &kho, bd, bd + dai - 1))), bam, "{bd}");
+        }
+        let _ = std::fs::remove_dir_all(&kho);
+    }
+
+    #[test]
+    fn tep_that_crc_luu_nhu_kho_tep() {
+        let kho = kho_tam("that");
+        let nd = b"noi dung tep that ".repeat(1000);
+        let sha = hex(&Sha256::digest(&nd));
+        let p = duong(&kho, &sha);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, &nd).unwrap();
+        let goi = GoiZip::moi(
+            vec![
+                ("t/a.pdf".into(), Nguon::Kho(sha.clone(), nd.len() as u64)),
+                ("b".into(), Nguon::Byte(b"B".to_vec())),
+            ],
+            None,
+        )
+        .unwrap();
+        assert!(goi.du_tep(&kho));
+        assert_eq!((goi.co, goi.etag.as_str()), (18191, "\"fc9d95a1f56fc4ec0ae869704d61da463443065b\""));
+        // phát từ giữa thân trước (CRC chưa lưu: đầu mục chưa phát), rồi cả gói
+        let giua = phat_het(&goi, &kho, 5000, 5100);
+        let ca = phat_het(&goi, &kho, 0, goi.co - 1);
+        assert_eq!(
+            hex(&Sha256::digest(&ca)),
+            "399cf9fb13ba4c59ecb75a7fa7061569a1c30e7671ba1b2d7b2ec57e70635c4a"
+        );
+        assert_eq!(giua, ca[5000..=5100]);
+        assert_eq!(std::fs::read_to_string(duong_crc(&kho, &sha)).unwrap(), "84370691");
+        // tệp ngắn hơn số byte đã tính → không đủ tệp (nhường Python)
+        std::fs::write(&p, &nd[1..]).unwrap();
+        assert!(!goi.du_tep(&kho));
+        let _ = std::fs::remove_dir_all(&kho);
+    }
+
+    #[test]
+    fn muc_la_thi_nhuong() {
+        let kho = |sha: String| GoiZip::moi(vec![("a".into(), Nguon::Kho(sha, 1))], None);
+        for sha in [
+            "../../../../etc/passwd".to_string(),
+            "/".repeat(64),
+            "AB".repeat(32),
+            "ab".repeat(31),
+            format!("{}g", "a".repeat(63)),
+        ] {
+            assert!(kho(sha.clone()).is_err(), "{sha}");
+        }
+        assert!(kho("0f".repeat(32)).is_ok());
+        assert!(GoiZip::moi(vec![("x".repeat(0x1_0000), Nguon::Byte(Vec::new()))], None).is_err());
+        assert!(GoiZip::moi(vec![("x".repeat(0xFFFF), Nguon::Byte(Vec::new()))], None).is_ok());
     }
 }

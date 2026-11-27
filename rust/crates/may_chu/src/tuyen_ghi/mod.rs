@@ -555,14 +555,11 @@ fn than_500(ma: &str) -> serde_json::Value {
     })
 }
 
-/// Như [`loi_500`] ở dạng lỗi trả về (tuyến tệp có ghi — tep/bao_cao.rs): commit hỏng sau khi đã ghi.
-pub(crate) fn loi_500_api(vi: &str) -> Loi {
+/// Thân của [`loi_500`] cho tuyến tệp có ghi (tep::chay): commit hỏng sau khi đã ghi.
+pub(crate) fn than_loi_500(vi: &str) -> Vec<u8> {
     let ma = ma_loi();
-    ghi!("lỗi {ma}: {vi}");
-    Loi::Api {
-        status: StatusCode::INTERNAL_SERVER_ERROR,
-        than: than_500(&ma),
-    }
+    ghi!("lỗi {ma} · {vi}");
+    than_500(&ma).to_string().into_bytes()
 }
 
 /// Một yêu cầu ghi đang chạy trong giao dịch của nó.

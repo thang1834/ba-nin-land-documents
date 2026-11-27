@@ -11,7 +11,7 @@ use sqlx::{PgConnection, Postgres, Row, Transaction};
 use super::kho::{goc, mo};
 use super::{TraTep, YeuCau, file_response};
 use crate::json_py::J;
-use crate::loi_api::{Kq, Loi, khong_co, loai_csdl};
+use crate::loi_api::{Kq, Loi, khong_co};
 use crate::tuyen_ghi;
 use crate::xac_thuc::{self, Ai, kiem_quyen};
 
@@ -27,12 +27,11 @@ pub(super) async fn giao_dich(yc: &YeuCau<'_>) -> Kq<(Transaction<'static, Postg
     Ok((gd, ai))
 }
 
-/// Commit trước khi phát; hỏng → 500 như bản Python.
-pub(super) async fn commit(gd: Transaction<'static, Postgres>, tl: TraTep) -> Kq<TraTep> {
-    match gd.commit().await {
-        Ok(()) => Ok(tl),
-        Err(e) => Err(tuyen_ghi::loi_500_api(&format!("commit hỏng ({})", loai_csdl(&e)))),
-    }
+/// Giao dịch đi kèm trả lời: tep::chay commit NGOÀI hạn HAN_TUYEN rồi mới phát (như tuyến ghi — quá giờ giữa lúc commit mà nhường thì
+/// Python ghi nhật ký lần hai); commit hỏng → 500 như bản Python.
+pub(super) fn commit(gd: Transaction<'static, Postgres>, mut tl: TraTep) -> Kq<TraTep> {
+    tl.gd = Some(gd);
+    Ok(tl)
 }
 
 /// routers/bao_cao._bao_cao(…, 'xem') → (địa bàn, tên, sha256 file xlsx, kiem).
@@ -76,7 +75,7 @@ pub async fn tai(yc: &YeuCau<'_>) -> Kq<TraTep> {
     let f = mo(&goc(yc)?, &sha.ok_or(Loi::Nhuong("tệp của báo cáo không có trong bảng tep"))?)?;
     ghi_nhat_ky(&mut gd, &ai, id, dia_ban_id, &serde_json::json!({ "bao_cao": ten })).await?;
     let tl = file_response(f, XLSX, Some(("attachment", &ten)))?;
-    commit(gd, tl).await
+    commit(gd, tl)
 }
 
 /// GET /api/v1/bao-cao/{id}/thong-bao — quyền xem; báo cáo không xuất kèm thông báo → 404.
@@ -117,5 +116,5 @@ pub async fn thong_bao(yc: &YeuCau<'_>) -> Kq<TraTep> {
     let sau = serde_json::json!({ "bao_cao": ten_bc, "tep": ten });
     ghi_nhat_ky(&mut gd, &ai, id, dia_ban_id, &sau).await?;
     let tl = file_response(f, DOCX, Some(("attachment", &ten)))?;
-    commit(gd, tl).await
+    commit(gd, tl)
 }

@@ -111,7 +111,7 @@ pub async fn chuyen(app: &UngDung, yeu_cau: Request<Body>) -> Response<Body> {
             ghi!(
                 "{} {} → Python không trả lời ({})",
                 dau.method,
-                dau.uri.path(),
+                an_ve(dau.uri.path()),
                 if e.is_connect() {
                     "không nối được"
                 } else {
@@ -316,5 +316,18 @@ mod test {
         );
         assert!(!d.headers.contains_key("x-forwarded-host"));
         assert_eq!(d.uri, "http://127.0.0.1:2/a?b");
+    }
+
+    #[test]
+    fn an_ve_nhu_python() {
+        // ve_tai._VE_TRONG_DUONG
+        for (vao, ra) in [
+            ("/api/v1/tai-zip-ho-so/abc-_9", "/api/v1/tai-zip-ho-so/…"),
+            ("/api/v1/tai-zip-chia/abc/x", "/api/v1/tai-zip-chia/…/x"),
+            ("/api/v1/bao-cao/3/ho-so", "/api/v1/bao-cao/3/ho-so"),
+            ("/api/v1/tai-zip-khac/abc", "/api/v1/tai-zip-khac/abc"),
+        ] {
+            assert_eq!(an_ve(vao), ra, "{vao}");
+        }
     }
 }

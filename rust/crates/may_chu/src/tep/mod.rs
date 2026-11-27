@@ -223,6 +223,8 @@ pub struct TraTep {
     status: StatusCode,
     dau: Vec<(HeaderName, HeaderValue)>,
     than: Than,
+    /// GET có ghi (bao_cao::commit): giao dịch commit ở [`chay`] sau hạn tuyến, trước khi phát.
+    gd: Option<sqlx::Transaction<'static, sqlx::Postgres>>,
 }
 
 enum Than {
@@ -238,6 +240,7 @@ impl TraTep {
             status,
             dau: Vec::new(),
             than: Than::Byte(than),
+            gd: None,
         }
     }
 
@@ -246,6 +249,7 @@ impl TraTep {
             status: StatusCode::OK,
             dau: Vec::new(),
             than: Than::Tep(luong),
+            gd: None,
         }
     }
 
@@ -384,7 +388,16 @@ async fn chay(app: &UngDung, i: usize, phan: Vec<String>, dau: &Parts) -> Option
         cho_tho: t.cho_tho,
     };
     let ly_do = match tokio::time::timeout(HAN_TUYEN, (t.lam)(&yc)).await {
-        Ok(Ok(tl)) => return Some(ra(app, dau, tl)),
+        Ok(Ok(mut tl)) => {
+            // commit ngoài hạn tuyến (như tuyến ghi): đã commit thì không nhường nữa; hỏng → 500 như bản Python (có thể đã ghi)
+            if let Some(gd) = tl.gd.take()
+                && let Err(e) = gd.commit().await
+            {
+                let than = tuyen_ghi::than_loi_500(&format!("{} commit hỏng ({})", t.ten, loai_csdl(&e)));
+                return Some(ra(app, dau, TraTep::json(StatusCode::INTERNAL_SERVER_ERROR, than)));
+            }
+            return Some(ra(app, dau, tl));
+        }
         Ok(Err(Loi::Api { status, than })) => return Some(ra(app, dau, TraTep::json(status, than.to_string().into_bytes()))),
         Ok(Err(Loi::Nhuong(vi))) => vi.to_string(),
         Ok(Err(Loi::Csdl(e))) => format!("CSDL — {}", loai_csdl(&e)),
