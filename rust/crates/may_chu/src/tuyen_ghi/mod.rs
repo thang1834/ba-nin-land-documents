@@ -20,6 +20,7 @@ mod kho;
 mod khoi_phuc;
 mod nguoi;
 mod nhap;
+mod nhap_da_lam;
 mod nhap_don_giay;
 mod nhap_tep;
 mod nhat_ky_xuat;
@@ -246,6 +247,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-do/to", nhap::ban_do_to, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ho-so-quet", nhap::ho_so_quet, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/tep", nhap::tep_dia_ban, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/da-lam", nhap_da_lam::da_lam, than TRAN_DAY_LEN),
     // Báo cáo ngày (tuyen_ghi/bao_cao_ngay.rs) — Google Sheet / chia sẻ ở lại Python
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/bao-cao-ngay/tai-file", bao_cao_ngay::tai_file, false),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-ngay/tao-file", bao_cao_ngay::tao_file, false),
