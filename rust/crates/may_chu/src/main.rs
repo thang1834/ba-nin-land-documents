@@ -1,8 +1,9 @@
 //! `banin-may-chu` — cửa Rust trước máy chủ trung tâm (rust/README.md mục "Cửa máy chủ"). Chưa bật ở máy nào.
+//! `banin-may-chu quan-tri …`, `banin-may-chu lam-viec …`: việc nền của máy chủ (may_chu::viec_nen) — cùng nhị phân để bộ Rust trên máy chủ không thêm tệp.
 
 use std::process::{ExitCode, Stdio};
 
-use may_chu::{UngDung, cau_hinh, ghi, may, tuyen};
+use may_chu::{UngDung, cau_hinh, ghi, may, tuyen, viec_nen};
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::process::{Child, Command};
@@ -10,10 +11,23 @@ use tokio::process::{Child, Command};
 #[tokio::main]
 async fn main() -> ExitCode {
     // `banin-may-chu kho-drive dong-bo|muc-luc …` = python -m trung_tam.kho_drive (crate kho_drive; mã 75 = nhường bản Python)
-    // args_os: `std::env::args()` panic khi tham số không phải UTF-8; chữ lạ thành U+FFFD → kho_drive không nhận ra → nhường
-    let argv: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
-    if argv.first().is_some_and(|a| a == "kho-drive") {
-        return ExitCode::from(kho_drive::chay(&argv[1..]).await);
+    // args_os: `std::env::args()` panic khi tham số không phải UTF-8; kho-drive nhận chữ lạ thành U+FFFD → không nhận ra → nhường
+    let args: Vec<String> = match std::env::args_os().skip(1).map(|a| a.into_string()).collect() {
+        Ok(a) => a,
+        Err(_) if std::env::args_os().nth(1).is_some_and(|a| a == "quan-tri" || a == "lam-viec") => {
+            return ExitCode::from(viec_nen::NHUONG);
+        }
+        Err(_) if std::env::args_os().nth(1).is_some_and(|a| a == "kho-drive") => {
+            let argv: Vec<String> = std::env::args_os().skip(2).map(|a| a.to_string_lossy().into_owned()).collect();
+            return ExitCode::from(kho_drive::chay(&argv).await);
+        }
+        Err(_) => Vec::new(),
+    };
+    match args.split_first().map(|(l, s)| (l.as_str(), s)) {
+        Some(("quan-tri", sau)) => return viec_nen::quan_tri::chay(sau).await,
+        Some(("lam-viec", sau)) => return viec_nen::lam_viec::chay(sau).await,
+        Some(("kho-drive", sau)) => return ExitCode::from(kho_drive::chay(sau).await),
+        _ => {}
     }
     match chay().await {
         Ok(()) => ExitCode::SUCCESS,

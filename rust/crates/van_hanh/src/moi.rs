@@ -317,11 +317,6 @@ pub fn ngau_nhien(n: u64) -> u64 {
     if n == 0 { 0 } else { u64::from_le_bytes(b) % n }
 }
 
-/// `random.random()`
-pub fn ngau_nhien_01() -> f64 {
-    ngau_nhien(1 << 53) as f64 / (1u64 << 53) as f64
-}
-
 /// `Path.as_posix()` (đường dẫn in ra / ghi vào rust.env)
 pub fn posix(p: &Path) -> String {
     p.to_string_lossy().replace('\\', "/")
