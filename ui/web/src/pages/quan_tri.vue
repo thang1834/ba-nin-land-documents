@@ -119,7 +119,10 @@ function them() {
       <div class="mt-auto flex flex-col gap-2">
         <div v-if="chayWeb" class="gtdd-qt__chay" role="status">Đang chạy: {{ chayWeb }}</div>
         <USeparator />
-        <UButton label="Về chương trình" :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="justify-start" />
+        <!-- 28/11/2026, người dùng "bỏ text đi": chỉ mũi tên, tên ở tooltip / aria-label -->
+        <UTooltip text="Về chương trình">
+          <UButton :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="self-start" aria-label="Về chương trình" />
+        </UTooltip>
       </div>
     </aside>
 
