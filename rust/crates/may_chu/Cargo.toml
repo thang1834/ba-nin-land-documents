@@ -23,6 +23,8 @@ form_urlencoded.workspace = true
 getrandom.workspace = true
 http-body.workspace = true
 httpdate.workspace = true
+# `banin-may-chu kho-drive …`: kho tệp lên Drive (timer banin-kho-drive / banin-muc-luc) — HTTPS tới Google qua crate google
+kho_drive = { path = "../kho_drive" }
 hyper.workspace = true
 hyper-util.workspace = true
 loi = { path = "../loi" }

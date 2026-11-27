@@ -215,11 +215,18 @@ def chay_mot_luot(app):
     return out
 
 
+def chay_rust():
+    """BANIN_LENH_RUST có drive-sheet: lượt này do `banin-may-chu kho-drive sheet phan-loai` làm (cùng Sheet, cùng dấu, cùng sheet_nho —
+    rust/README.md mục Đồng bộ Sheet) → mã thoát; None (tắt, nhường) → bản Python làm lượt này."""
+    from trung_tam import kho_drive as KD
+    return KD.chay_rust(['sheet', 'phan-loai'], lenh='drive-sheet')
+
+
 def _vong(app):
     while True:
         time.sleep(CHU_KY)
         try:
-            if app.state.nen.la_minh():
+            if app.state.nen.la_minh() and chay_rust() != 0:
                 chay_mot_luot(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
             LOG.exception('Danh sách phân loại: lượt đồng bộ Google Sheet hỏng')

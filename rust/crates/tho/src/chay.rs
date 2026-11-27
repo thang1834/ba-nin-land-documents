@@ -69,9 +69,10 @@ const LENH_RUST: &[(&str, &str)] = &[
     ("bao_cao_ngay.py", "bao-cao-ngay"),
     ("thong_bao_kq.py", "thong-bao"),
     ("xuat_ban_do.py", "xuat-ban-do"),
+    ("4_ocr_processor.py", "buoc-4"),
 ];
 /// lệnh có thể nhường bản Python (chạy qua lớp bọc), = `lenh_rust.NHUONG`
-const NHUONG: &[&str] = &["buoc-1", "buoc-2", "buoc-5", "bao-cao-ngay", "xuat-ban-do"];
+const NHUONG: &[&str] = &["buoc-1", "buoc-2", "buoc-4", "buoc-5", "bao-cao-ngay", "xuat-ban-do"];
 
 /// `lenh_rust.nhi_phan(ten)`: nhị phân `banin` khi lệnh đang bật và có file; bật mà thiếu file → một dòng cảnh báo.
 fn nhi_phan(ten: &str) -> Option<String> {
