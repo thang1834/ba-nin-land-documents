@@ -19,9 +19,11 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
+import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { CHE_DO_XUAT, HELP_CHE_DO_XUAT, HELP_PHAM_VI, ngayVn, NHAN_PHAM_VI, PHAM_VI, XUAT_HO_SO } from '../chay_buoc/bao-cao'
 import type { Cot } from '../chung/bang'
+import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
@@ -216,14 +218,17 @@ const COT_HS: Cot<HoSoBg>[] = [
   { khoa: 'bao_cao', nhan: 'Báo cáo', lop: 'whitespace-normal' },
   { khoa: 'ghi_chu', nhan: 'Ghi chú', lop: 'whitespace-normal' },
 ]
-const COT_GOM: Cot<DongGom>[] = [
-  { khoa: 'thon', nhan: 'Thôn' },
+// chữ thôn theo cấp địa bàn: 'Thôn' / 'TDP' (27/11/2026)
+const chuT = computed(() => chuThon(capXaDangChon()))
+const chuTn = computed(() => chuThonNho(capXaDangChon()))
+const COT_GOM = computed<Cot<DongGom>[]>(() => [
+  { khoa: 'thon', nhan: chuT.value },
   { khoa: 'ma', nhan: 'Phiên' },
   { khoa: 'da_kiem', nhan: 'Đã kiểm', so: true },
   { khoa: 'chua_kiem', nhan: 'Chưa kiểm', so: true },
   { khoa: 'loai_bo', nhan: 'Loại bỏ', so: true },
   { khoa: 'ghi_chu', nhan: 'Ghi chú', lop: 'whitespace-normal', giaTri: p => p.loi || p.canh_bao },
-]
+])
 const nghin = (n: number) => n.toLocaleString('vi-VN')
 
 // hộp Đánh dấu đã bàn giao / Bỏ đánh dấu (như form Bước 5 trên máy)
@@ -266,12 +271,12 @@ const ghiHop = useHanhDong(async () => {
 </script>
 
 <template>
-  <UModal v-model:open="mo" :title="`Báo cáo Bước 5 — ${caXa ? '(cả xã)' : phien}`" :description="caXa ? 'Các thôn đã OCR xong' : bang"
+  <UModal v-model:open="mo" :title="`Báo cáo Bước 5 — ${caXa ? '(cả xã)' : phien}`" :description="caXa ? `Các ${chuTn} đã OCR xong` : bang"
           :ui="{ content: 'max-w-5xl' }">
     <template #body>
       <div class="flex flex-col gap-3">
         <div class="grid items-end gap-3 md:grid-cols-[1fr_1.4fr_1.4fr_auto]">
-          <OTruong nhan="Báo cáo của" goi-y="(cả xã): gom các thôn đã OCR xong">
+          <OTruong nhan="Báo cáo của" :goi-y="`(cả xã): gom các ${chuTn} đã OCR xong`">
             <USelect v-model="cua" :items="CUA" class="w-full" />
           </OTruong>
           <OTruong nhan="Chế độ xuất" :goi-y="HELP_CHE_DO_XUAT">
@@ -291,21 +296,21 @@ const ghiHop = useHanhDong(async () => {
         </div>
         <template v-if="caXa && gom">
           <UAlert v-if="!xong.length" color="warning" variant="subtle"
-                  description="Chưa thôn nào OCR xong — chạy Bước 4 trước." />
-          <OTruong v-else nhan="Thôn đưa vào báo cáo gom"
-                   goi-y="Một thôn: báo cáo riêng; nhiều thôn: một báo cáo gom">
+                  :description="`Chưa ${chuTn} nào OCR xong — chạy Bước 4 trước.`" />
+          <OTruong v-else :nhan="`${chuT} đưa vào báo cáo gom`"
+                   :goi-y="`Một ${chuTn}: báo cáo riêng; nhiều ${chuTn}: một báo cáo gom`">
             <USelectMenu v-model="thon" :items="xong" multiple class="w-full" />
           </OTruong>
-          <p v-if="chuaXong.length" class="text-sm text-[var(--gtdd-chu-phu)]">Thôn chưa OCR xong (không có trong báo cáo): {{ chuaXong.join(', ') }}</p>
+          <p v-if="chuaXong.length" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chuT }} chưa OCR xong (không có trong báo cáo): {{ chuaXong.join(', ') }}</p>
           <div v-if="coThonDdk" class="flex items-center gap-1">
-            <UCheckbox v-model="kemDdk" label="Kèm đơn ĐKĐĐ (chưa có GCN) của thôn chọn" />
-            <span class="text-sm text-[var(--gtdd-chu-phu)]">— {{ thonDdk.length ? thonDdk.join(', ') : 'thôn chọn chưa có phiên đơn' }}</span>
+            <UCheckbox v-model="kemDdk" :label="`Kèm đơn ĐKĐĐ (chưa có GCN) của ${chuTn} chọn`" />
+            <span class="text-sm text-[var(--gtdd-chu-phu)]">— {{ thonDdk.length ? thonDdk.join(', ') : `${chuTn} chọn chưa có phiên đơn` }}</span>
           </div>
           <template v-if="dsGom.length">
             <p class="text-sm font-medium">Phiên đưa vào báo cáo</p>
             <BangDuLieu :cot="COT_GOM" :dong="dsGom" khoa-dong="ma" :nhan-dong="p => p.ma" :co-trang="0" :cao="240" khong-tim />
             <UAlert v-for="p in dsGom.filter(x => x.loi)" :key="`loi-${p.ma}`" color="error" variant="subtle"
-                    :description="`Bảng rà soát ${p.thon}${p.don ? ' (đơn)' : ''}: ${p.loi} — bỏ thôn đó khỏi báo cáo gom.`" />
+                    :description="`Bảng rà soát ${p.thon}${p.don ? ' (đơn)' : ''}: ${p.loi} — bỏ ${chuTn} đó khỏi báo cáo gom.`" />
             <UAlert v-for="p in dsGom.filter(x => x.canh_bao)" :key="`cb-${p.ma}`" color="warning" variant="subtle"
                     :description="`${p.thon}${p.don ? ' (đơn)' : ''}: ${p.canh_bao}`" />
           </template>
@@ -336,7 +341,7 @@ const ghiHop = useHanhDong(async () => {
         <UAlert v-if="loiViec" color="error" variant="subtle" :description="loiViec" class="whitespace-pre-line" />
         <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
 
-        <p class="text-sm font-medium">Báo cáo đã xuất{{ caXa && motPhien === null ? ' (gom nhiều thôn)' : '' }}</p>
+        <p class="text-sm font-medium">Báo cáo đã xuất{{ caXa && motPhien === null ? ` (gom nhiều ${chuTn})` : '' }}</p>
         <BangDuLieu :cot="COT" :dong="dsHien" khoa-dong="id" :nhan-dong="b => b.ten" :dang-tai="dangTai" :co-trang="0" khong-tim
                     :trong="caXa && motPhien === null ? 'Chưa xuất báo cáo gom nào' : 'Phiên này chưa xuất báo cáo nào'">
           <template #o-ten="{ dong }">
