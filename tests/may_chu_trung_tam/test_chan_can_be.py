@@ -59,13 +59,26 @@ def test_60_yeu_cau_cung_luc_khong_con_500(app_thu, may_khach, dia_chi, vao, dia
     assert may_khach.get('/api/v1/dia-ban', headers=h).status_code == 200
 
 
-def test_cong_xep_hang_vao_truoc_ra_truoc_het_gio_thi_503():
+def _dong_cong_day(caplog):
+    return [r.getMessage() for r in caplog.records if 'cổng phiên CSDL đầy' in r.getMessage()]
+
+
+def test_cong_xep_hang_vao_truoc_ra_truoc_het_gio_thi_503(caplog, monkeypatch):
     async def chay():
-        cong = csdl.Cong(1, 0.2)
+        cong = csdl.Cong(1, 0.1)
         tra = await cong.vao()
         with pytest.raises(LoiApi) as e:
-            await cong.vao()
+            await cong.vao('GET /a')
         assert (e.value.status, e.value.than()) == (503, QUA_TAI)
+        with pytest.raises(LoiApi):
+            await cong.vao('GET /b')                        # liền sau dòng trước: không ghi thêm dòng nhật ký
+        assert _dong_cong_day(caplog) == ['cổng phiên CSDL đầy · GET /a chờ quá 0.1 giây → 503 · đang giữ 1 / 1 chỗ, đang chờ 0 · '
+                                          '1 lượt bị từ chối từ dòng trước']
+        monkeypatch.setattr(csdl, 'BAO_CACH_GIAY', 0)
+        with pytest.raises(LoiApi):
+            await cong.vao('GET /c')
+        assert _dong_cong_day(caplog)[1:] == ['cổng phiên CSDL đầy · GET /c chờ quá 0.1 giây → 503 · đang giữ 1 / 1 chỗ, đang chờ 0 · '
+                                              '2 lượt bị từ chối từ dòng trước']
         cong.cho_giay, thu_tu = 20, []
 
         async def cho(i):
@@ -89,13 +102,16 @@ def test_cong_xep_hang_vao_truoc_ra_truoc_het_gio_thi_503():
 
 
 @pytest.mark.chi_python('giữ chỗ của cổng ngay trong tiến trình')
-def test_cong_day_thi_503_con_suc_khoe_va_luong_su_kien_van_tra_loi(app_thu, may_khach, vao, dia_ban):
+def test_cong_day_thi_503_con_suc_khoe_va_luong_su_kien_van_tra_loi(app_thu, may_khach, vao, dia_ban, caplog):
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
     cong = app_thu.state.cong
+    assert (cong.so_cho, cong.cho_giay) == (8, 15)
     cong.so_cho, cong.cho_giay = 2, 0.3
     giu = [asyncio.run(cong.vao()) for _ in range(2)]
     r = may_khach.get('/api/v1/dia-ban', headers=h)
     assert (r.status_code, r.json(), r.headers['retry-after']) == (503, QUA_TAI, '3')
+    assert _dong_cong_day(caplog) == ['cổng phiên CSDL đầy · GET /api/v1/dia-ban chờ quá 0.3 giây → 503 · đang giữ 2 / 2 chỗ, đang chờ 0 · '
+                                      '1 lượt bị từ chối từ dòng trước']
     assert may_khach.get('/api/v1/suc-khoe').json()['ok'] is True
     assert may_khach.get('/api/v1/su-kien?mot_lan=1', headers=h).status_code == 200
     cong.cho_giay = 30                                      # có chỗ trong hạn chờ: xếp hàng rồi được phục vụ
@@ -148,8 +164,10 @@ def test_cau_hinh_cong_tu_moi_truong(monkeypatch):
     for ten in ('TRUNG_TAM_YEU_CAU_CUNG_LUC', 'TRUNG_TAM_CHO_CONG_GIAY'):
         monkeypatch.delenv(ten, raising=False)
     ch = CauHinh.tu_moi_truong()
-    assert (ch.yeu_cau_cung_luc, ch.cho_cong_giay) == (8, 5)
+    assert (ch.yeu_cau_cung_luc, ch.cho_cong_giay) == (8, 15) == (CauHinh(db_url='x').yeu_cau_cung_luc, CauHinh(db_url='x').cho_cong_giay)
     monkeypatch.setenv('TRUNG_TAM_YEU_CAU_CUNG_LUC', '4')
     monkeypatch.setenv('TRUNG_TAM_CHO_CONG_GIAY', '1.5')
     ch = CauHinh.tu_moi_truong()
     assert (ch.yeu_cau_cung_luc, ch.cho_cong_giay) == (4, 1.5)
+    monkeypatch.setenv('TRUNG_TAM_YEU_CAU_CUNG_LUC', '0')                   # 0 thì mọi yêu cầu nhận 503: kẹp về 1
+    assert CauHinh.tu_moi_truong().yeu_cau_cung_luc == 1
