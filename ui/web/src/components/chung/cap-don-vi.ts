@@ -20,6 +20,9 @@ export const chuThon = (capXa?: string | null): string => capXa === 'Xã' ? 'Th�
 /** Như `chuThon` nhưng viết giữa câu: 'thôn' / 'TDP' / 'thôn / TDP' ("Chọn thôn trước", "Chọn TDP trước"). */
 export const chuThonNho = (capXa?: string | null): string => chuThon(capXa).toLowerCase().replace('tdp', 'TDP')
 
+/** "cả phường" khi địa bàn là phường, còn lại "cả xã" (28/11/2026 — như config.chu_ca_xa); ô Báo cáo của, ô Xem theo. */
+export const chuCaXa = (capXa?: string | null): string => (capXa === 'Phường' ? 'cả phường' : 'cả xã')
+
 /** Bảng nhiều địa bàn (trang Quản trị, Tiến độ): mọi dòng cùng cấp → cấp đó; lẫn xã với phường / không dòng nào → '' (chữ chung
  *  'Thôn / TDP' khi đưa vào `chuThon`). */
 export function capXaChung(dsCapXa: readonly (string | null | undefined)[]): string {
