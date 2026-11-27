@@ -146,10 +146,11 @@ export function choThuLai(method: string, tc: TuyChonGoi, e: unknown, lan: numbe
   return Math.round(Math.min((e.doi ?? 0) * 1000, TRAN_DOI_MS) + CHO_THU_LAI_MS[lan]! * (0.75 + Math.random() * 0.5))
 }
 
-async function goiTho(method: string, duong: string, tc: TuyChonGoi = {}): Promise<Response> {
+/** Làm `motLan` (trọn một lần gọi), lỗi tạm thời thì thử lại theo choThuLai. */
+async function coThuLai<T>(method: string, tc: TuyChonGoi, motLan: () => Promise<T>): Promise<T> {
   for (let lan = 0; ; lan++) {
     try {
-      return await goiMotLan(method, duong, tc)
+      return await motLan()
     } catch (e) {
       const cho = choThuLai(method, tc, e, lan)
       if (cho === null) throw e
@@ -158,6 +159,24 @@ async function goiTho(method: string, duong: string, tc: TuyChonGoi = {}): Promi
       if (roiTrang) throw e
     }
   }
+}
+
+/** Trả lời thô (tải tệp, ảnh): nơi gọi tự đọc thân — đứt lúc đọc thân thì không thử lại. */
+const goiTho = (method: string, duong: string, tc: TuyChonGoi = {}): Promise<Response> => coThuLai(method, tc, () => goiMotLan(method, duong, tc))
+
+/** Gọi rồi đọc trọn thân thành chữ trong CÙNG một lần thử (null: 204): nhận xong header mà đứt lúc đọc thân cũng là mất mạng — lệnh đọc
+ *  được thử lại, đường có bản lưu thì ra bản lưu. Thân đọc đủ mà không phải JSON là việc của nơi gọi (lỗi máy chủ, không thử lại). */
+function goiChu(method: string, duong: string, tc: TuyChonGoi): Promise<string | null> {
+  return coThuLai(method, tc, async () => {
+    const r = await goiMotLan(method, duong, tc)
+    if (r.status === 204) return null
+    try {
+      return await r.text()
+    } catch (e) {
+      if (tc.huy?.aborted) throw e
+      throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
+    }
+  })
 }
 
 async function goiMotLan(method: string, duong: string, tc: TuyChonGoi): Promise<Response> {
@@ -196,16 +215,16 @@ async function goiMotLan(method: string, duong: string, tc: TuyChonGoi): Promise
 
 async function goi<T>(method: string, duong: string, tc: TuyChonGoi = {}): Promise<T> {
   if (method === 'GET' && duongLuu(duong)) return goiCoLuu<T>(duong, tc.tham ?? {}, true, tc)
-  const r = await goiTho(method, duong, tc)
-  return (r.status === 204 ? undefined : await r.json()) as T
+  const than = await goiChu(method, duong, tc)
+  return (than === null ? undefined : JSON.parse(than)) as T
 }
 
 /** GET trang Bản đồ / khung trang trong cửa sổ app (ngoai-tuyen.ts): đọc được thì lưu; mất mạng thì trả bản đã lưu (có thì — `docLuu`
  *  false: không, ném lỗi như thường — tải sẵn cần biết tờ có thật vừa đọc được không). */
 async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true, tc: TuyChonDoc = {}): Promise<T> {
-  let r: Response
+  let than: string
   try {
-    r = await goiTho('GET', duong, { ...tc, tham, matMangBaoNgay: docLuu })
+    than = (await goiChu('GET', duong, { ...tc, tham, matMangBaoNgay: docLuu })) ?? ''
   } catch (e) {
     const luu = docLuu && e instanceof LoiApi && e.status === 0 ? await docBanLuu(duong, tham) : null
     if (!luu) throw e
@@ -213,7 +232,6 @@ async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true, tc: TuyChon
     return luu.du_lieu as T
   }
   ngoaiTuyen.luc = ''
-  const than = await r.text()
   void luuLoiDap(duong, tham, than)
   return JSON.parse(than) as T
 }
