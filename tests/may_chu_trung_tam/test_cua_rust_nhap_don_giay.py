@@ -65,7 +65,7 @@ BUOC = [
     # --- Word
     B('word_dat_o', 'nv', 'POST', DB + '/word', json=DAT_O),
     B('word_nnN', 'nv', 'POST', DB + '/word', json=NNN),
-    B('word_tb', 'nv', 'POST', DB + '/word', json=TB),
+    B('word_tb', 'nv', 'POST', DB + '/word', 'python', json=TB),      # Word Thông báo chỉ trùng C14N (kiểm chéo): nhường
     B('word_ten_rong', 'nv', 'POST', DB + '/word', json=_sua(NN1, ho_ten='Ấ', to='', thua='')),
     B('word_sai', 'nv', 'POST', DB + '/word', json={'mau': 'dat_o'}),
     # --- dấu phân loại Bước 1
