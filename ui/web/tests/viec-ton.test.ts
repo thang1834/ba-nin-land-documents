@@ -139,6 +139,7 @@ describe('nhịp đọc việc tồn', () => {
   it('đọc lúc mở, mỗi 60 giây và khi đổi địa bàn; tab ẩn thì không gọi, hiện lại mà số đã cũ thì đọc ngay', async () => {
     await troi(0)
     expect(duong()).toEqual(['/api/v1/dia-ban/5/viec-ton'])
+    expect(doc.mock.calls[0]![2]).toEqual({ thuLai: false })   // vòng hỏi theo nhịp: lớp gọi không tự thử lại
     expect(viecTon.dl?.ton.tiep_nhan).toBe(2)
     await troi(NHIP_MS)
     expect(duong().length).toBe(2)
