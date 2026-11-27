@@ -165,10 +165,36 @@ pub fn mot_luot(mc: &MayChu, thu_muc: &Path, chay_thu: &dyn Fn(&Path) -> bool) -
     if dau == py::hex(&Sha256::digest(&ke_cu)) {
         return Ok(None);
     }
+    dat_bo(mc, thu_muc, &dau, &ban, &ke_cu, chay_thu).map(|()| Some(ban))
+}
+
+/// Bộ cài `banin-cai`: tải bộ máy chủ đang phát vào `thu_muc` (thư mục mới, hay cài lại — tệp của bộ cũ ghi trong SHA256SUMS dời đi)
+/// → bản. Chưa phát / máy chủ cũ / lỗi → Err(câu); thư mục giữ như trước.
+pub fn cai_bo(mc: &MayChu, thu_muc: &Path, chay_thu: &dyn Fn(&Path) -> bool) -> Result<String, String> {
+    let tt = match mc.goi(Method::GET, "/api/v1/tho/ban-rust", None, None, false) {
+        Ok(t) => t,
+        Err(Loi::MayChu { ma: Some(404 | 405), .. }) => {
+            return Err(
+                "Máy chủ chưa phát bộ nhị phân máy thợ (hay bản mã máy chủ chưa có tuyến này) — quản trị viên chạy trung_tam/trien_khai/phat_hanh_tho.py"
+                    .into(),
+            );
+        }
+        Err(e) => return Err(format!("Hỏi bộ nhị phân máy thợ không được: {e}")),
+    };
+    let dau = tt.lay("dau").and_then(J::chu).unwrap_or_default().to_string();
+    let ban = tt.lay("ban").and_then(J::chu).unwrap_or_default().to_string();
+    if !la_hex(&dau, 64) || dau.get(..12) != Some(ban.as_str()) {
+        return Err("máy chủ trả bộ nhị phân dạng lạ".into());
+    }
+    let ke_cu = fs::read(thu_muc.join(TEN_KE)).unwrap_or_default();
+    dat_bo(mc, thu_muc, &dau, &ban, &ke_cu, chay_thu).map(|()| ban)
+}
+
+fn dat_bo(mc: &MayChu, thu_muc: &Path, dau: &str, ban: &str, ke_cu: &[u8], chay_thu: &dyn Fn(&Path) -> bool) -> Result<(), String> {
     let moi = thu_muc.join(TAM).join("moi");
-    let kq = tai_va_dat(mc, thu_muc, &moi, &dau, &ban, &ke_cu, chay_thu);
+    let kq = tai_va_dat(mc, thu_muc, &moi, dau, ban, ke_cu, chay_thu);
     don(thu_muc); // tệp tải dở; bản cũ đã dời mà không còn chạy
-    kq.map(|()| Some(ban))
+    kq
 }
 
 fn tai_va_dat(

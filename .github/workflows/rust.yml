@@ -56,7 +56,7 @@ jobs:
           $D = "$env:RUNNER_TEMP\bo_tho"
           if (Test-Path $D) { Remove-Item -Recurse -Force $D }
           New-Item -ItemType Directory $D | Out-Null
-          foreach ($t in 'banin.exe', 'banin-tho.exe', 'banin-tho-nen.exe', 'banin-ocr.exe', 'banin_loi.dll') { Copy-Item "$B\$t" $D }
+          foreach ($t in 'banin.exe', 'banin-tho.exe', 'banin-tho-nen.exe', 'banin-cai.exe', 'banin-ocr.exe', 'banin_loi.dll') { Copy-Item "$B\$t" $D }
           $cay = (git rev-parse HEAD:rust).Trim()
           [IO.File]::WriteAllText("$D\NGUON", "commit=$env:GITHUB_SHA`ncay_rust=$cay`nchay=$env:GITHUB_RUN_ID`n")
           & "$D\banin-tho.exe" --help | Out-Null

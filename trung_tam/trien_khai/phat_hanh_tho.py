@@ -25,7 +25,7 @@ from trung_tam import ban_tho  # noqa: E402
 from trung_tam.trien_khai import dua_len  # noqa: E402
 
 # = bước "gói bộ máy thợ Windows" của .github/workflows/rust.yml (test_ban_tho.py kiểm); NGUON nằm trong SHA256SUMS
-BO_THO = ('banin.exe', 'banin-tho.exe', 'banin-tho-nen.exe', 'banin-ocr.exe', 'banin_loi.dll', 'NGUON')
+BO_THO = ('banin.exe', 'banin-tho.exe', 'banin-tho-nen.exe', 'banin-cai.exe', 'banin-ocr.exe', 'banin_loi.dll', 'NGUON')
 TEN_BO_THO = 'banin-rust-windows-{}'
 THU_MUC = '/var/lib/banin/goi_ma'
 GOI = '/tmp/banin-ban-tho.tar.gz'

@@ -137,6 +137,9 @@ def test_bo_tho_khop_rust_yml_va_crate():
     cap_nhat = (ROOT / 'rust/crates/tho/src/cap_nhat.rs').read_text('utf-8')
     assert re.search(r'CAN: \[&str; 2\] = \["banin-tho\.exe", "banin-tho-nen\.exe"\]', cap_nhat) and ban_tho.CAN == ('banin-tho.exe', 'banin-tho-nen.exe')
     assert set(ban_tho.CAN) <= set(phat_hanh_tho.BO_THO)
+    # mọi .exe của bộ là nhị phân thật của workspace (gói cài banin-cai cùng crate tho — 28/11/2026)
+    ten_bin = set(re.findall(r'name = "([\w-]+)"', (ROOT / 'rust/crates/tho/Cargo.toml').read_text('utf-8')))
+    assert {'banin-tho', 'banin-tho-nen', 'banin-cai'} <= ten_bin and 'banin-cai.exe' in phat_hanh_tho.BO_THO
 
 
 def _bo_ci(d, cay, sua=None):

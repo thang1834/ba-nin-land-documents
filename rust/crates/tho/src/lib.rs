@@ -8,6 +8,7 @@
 //!
 //! Chạy nền từ thư mục cài (có SHA256SUMS) thì tự cập nhật nhị phân từ máy chủ lúc rảnh (`cap_nhat`, 28/11/2026).
 
+pub mod cai;
 pub mod cap_nhat;
 pub mod chay;
 pub mod giu_viec;
