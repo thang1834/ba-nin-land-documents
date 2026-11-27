@@ -243,6 +243,45 @@ export function boDongTrongCuoi(bang: DongThua[]): DongThua[] {
   return n ? bang.slice(0, n) : [dongTrong()]
 }
 
+// ---- sắp thửa (27/11/2026, người dùng: "khi lưu mặc định sort theo tờ, thửa. Ở table cũng có sort luôn"): lưới nhiều thửa sắp theo Tờ
+// rồi Thửa khi Lưu; bấm tiêu đề cột Thửa / Tờ / Địa chỉ / DT / Mục đích sắp theo cột đó (bấm lại: giảm dần). So như số ("12" < "100",
+// "5" < "5a"); ô trống và dòng chưa nhập luôn xuống cuối.
+export type CotSap = 'to' | 'thua' | 'dia_chi' | 'dien_tich' | 'loai_dat'
+export const COT_SAP: readonly CotSap[] = ['to', 'thua', 'dia_chi', 'dien_tich', 'loai_dat']
+/** Chữ một ô → số để so: tờ / thửa / diện tích ("1436,3", "1.436,3", "5a" → 5); không có số ở đầu → null. */
+export function soCuaO(v: string): number | null {
+  let t = v.trim().replace(/\s+/g, '')
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.')
+  const m = /^\d+(\.\d+)?/.exec(t)
+  return m ? Number(m[0]) : null
+}
+/** So hai ô (tăng dần): ô trống sau ô có chữ; hai số thì so số, bằng nhau thì so phần chữ ("5" < "5a"); số trước chữ; chữ so kiểu tiếng
+ *  Việt có số trong chữ. */
+export function soSanhO(a: string, b: string): number {
+  const x = a.trim(), y = b.trim()
+  if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1)
+  const nx = soCuaO(x), ny = soCuaO(y)
+  if (nx !== null && ny !== null && nx !== ny) return nx - ny
+  if ((nx === null) !== (ny === null)) return nx === null ? 1 : -1
+  return x.localeCompare(y, 'vi', { numeric: true })
+}
+/** Thứ tự mới của bảng (chỉ số dòng cũ) khi sắp theo cột `cot` (mặc định Tờ, rồi Thửa): dòng chưa nhập (dongCoChu) giữ thứ tự ở cuối;
+ *  ô trống của cột xuống cuối cả khi giảm dần; bằng nhau thì theo Tờ, Thửa, rồi thứ tự cũ. */
+export function thuTuSap(bang: readonly DongThua[], cot: CotSap = 'to', giam = false): number[] {
+  const so = (i: number, j: number): number => {
+    const a = bang[i]!, b = bang[j]!
+    const ca = dongCoChu(a), cb = dongCoChu(b)
+    if (ca !== cb) return ca ? -1 : 1
+    if (!ca) return i - j
+    const trong = (a[cot].trim() ? 0 : 1) - (b[cot].trim() ? 0 : 1)
+    if (trong) return trong
+    const r = soSanhO(a[cot], b[cot])
+    if (r) return giam ? -r : r
+    return soSanhO(a.to, b.to) || soSanhO(a.thua, b.thua) || i - j
+  }
+  return bang.map((_, i) => i).sort(so)
+}
+
 /** Số dòng nhiều nhất một lần bấm ＋ Thêm dòng (12/11/2026, người dùng: "thêm 1 ô input để có thể thêm N dòng. Mặc định là 1"). */
 export const SO_DONG_THEM_MAX = 200
 /** Số dòng sẽ thêm theo ô số cạnh nút ＋ Thêm dòng: số nguyên 1–SO_DONG_THEM_MAX; ô trống / không phải số / nhỏ hơn 1 → 1. */
@@ -552,6 +591,27 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     if (!sua.value) dienDiaChiDong(f.bang[i]!)               // bản reactive của dòng vừa chèn
     return f.bang[i]!
   }
+  /** Sắp lưới nhiều thửa (thuTuSap) → true khi thứ tự đổi. Ghi nhớ theo số dòng (tự điền 'dt|i', 'ld|i', 'ng|i', 'th|i'; daNap[i])
+   *  đi theo dòng như doiSoDong. */
+  function sapBang(cot: CotSap = 'to', giam = false): boolean {
+    const thu = thuTuSap(f.bang, cot, giam)
+    if (thu.every((v, i) => v === i)) return false
+    const moi = new Map(thu.map((cu, j) => [cu, j]))
+    f.bang = thu.map(i => f.bang[i]!)
+    for (const [o, dau] of [[tuDien, 'dt|'], [tuDien, 'ld|'], [tuDien, 'ng|'], [tuDien, 'th|'], [daNap, '']] as const) {
+      const cu = Object.entries(o).filter(([k]) => k.startsWith(dau) && /^\d+$/.test(k.slice(dau.length)))
+      for (const [k] of cu) delete o[k]
+      for (const [k, v] of cu) {
+        const j = moi.get(Number(k.slice(dau.length)))
+        if (j !== undefined) o[dau + j] = v
+      }
+    }
+    return true
+  }
+  /** Khi Lưu: đơn nhiều thửa sắp theo Tờ rồi Thửa (đơn đã in rồi mở lại thì thứ tự như đã lưu). */
+  function sapKhiLuu() {
+    if (f.mau === 'nnN') sapBang()
+  }
   /** Ô "Có chung quyền" vừa bật / tắt: bật lần đầu → dòng 1 là người kê khai (dsChungQuyen); tắt giữ danh sách (bật lại vẫn còn). */
   function batChungQuyen(bat: boolean) {
     f.chung_quyen = bat
@@ -656,6 +716,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     const khoaTv = Object.keys(tvTrong()) as (keyof ThanhVien)[]
     f.cq = f.cq.filter(t => t && typeof t === 'object')
       .map(t => Object.fromEntries(khoaTv.map(k => [k, typeof t[k] === 'string' ? t[k] : ''])) as unknown as ThanhVien)
+    // nháp / đơn đã lưu (bản sửa tay, bản cũ) quá trần máy chủ nhận: bỏ dòng trống trước, vẫn quá thì cắt ở trần — không để form kẹt 422
+    if (f.cq.length > SO_THANH_VIEN_TOI_DA) f.cq = f.cq.filter(tvCoChu).slice(0, SO_THANH_VIEN_TOI_DA)
     for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
       if (!Array.isArray(f.loai[m])) f.loai[m] = []
     }
@@ -780,5 +842,5 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
 
   return { md, baoDoi, loiNap, f, giay, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
     moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong, chenDong, xoaDong, daGo,
-    canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo, batChungQuyen }
+    canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo, batChungQuyen, sapBang, sapKhiLuu }
 }
