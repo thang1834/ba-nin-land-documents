@@ -27,6 +27,10 @@ pub fn tao_don(tep: &[u8], ten_tep: &str, mau: &str, d: &Tu, md: &MacDinh, chu_k
         // trang Mẫu số 15a (`_them_trang_chung_quyen` — chép mẫu khác vào phần khổ ngang mới): chưa làm
         return Err(Loi::KhongChac("đơn chung quyền"));
     }
+    if mau == "nnN" {
+        // trang Danh sách các thửa đất khổ ngang (`_bang_thua_ngang` — phần riêng, độ rộng cột theo nội dung; 27/11/2026): chưa làm
+        return Err(Loi::KhongChac("đơn nhiều thửa"));
+    }
     let mut tl = TaiLieu::doc(tep)?;
     let chu_ky = chu_ky.filter(|b| !b.is_empty());
     let ngay = ngay_hoac(d.lay("ngay"), md.hom_nay)?;
