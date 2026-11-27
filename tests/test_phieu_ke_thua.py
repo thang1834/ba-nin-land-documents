@@ -1,5 +1,6 @@
 """Phiếu kê thửa của trang Nhập đơn (core/phieu_ke_thua.py, 24/11/2026): dựng phiếu Word nhiều trang (STT nối tiếp, ô to), đọc Tờ / Thửa
-bằng model OCR giả (tests/llm_gia.py — không gọi dịch vụ thật), lùi RapidOCR khi model lỗi / trả sai dạng (khung chữ giả). Ảnh giả."""
+bằng RapidOCR trước (khung chữ giả, và RapidOCR thật trên ảnh phiếu dựng bằng PIL), dòng không chắc mới hỏi model OCR giả
+(tests/llm_gia.py — không gọi dịch vụ thật) bằng ảnh cắt dòng, nhiều dòng / không thấy bảng thì cả trang (27/11/2026). Ảnh giả."""
 
 import io
 import json
@@ -111,32 +112,184 @@ def test_dong_tu_khung_tieu_de_mat_dau():
 
 
 # ------------------------------------------------------------------------------------------------------------ đọc cả phiếu
-def test_doc_phieu_bang_model(llm_gia, monkeypatch):
-    from ocr import toa_do
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda *a, **k: pytest.fail('đọc được bằng model thì không chạy RapidOCR'))
-    llm_gia.tra(json.dumps([{'stt': 1, 'to': '12', 'thua': '345', 'khong_chac': []}, {'stt': 2, 'to': '4', 'thua': '56', 'khong_chac': ['thua']}]))
-    kq = PK.doc_phieu([_png(), _pdf(2)])
-    assert kq['nguon'] == 'llm' and kq['so_trang'] == 3 and kq['canh_bao'] == []
-    assert [(d['trang'], d['stt'], d['to'], d['thua'], d['nghi']) for d in kq['dong']] == [
-        (t, s, to, th, ng) for t in (1, 2, 3) for s, to, th, ng in ((1, '12', '345', []), (2, '4', '56', ['thua']))]
-    assert len(llm_gia.lan) == 3
-    noi = llm_gia.lan[0]['messages'][0]['content']
-    assert noi[0]['text'] == PK.PROMPT and noi[1]['image_url']['url'].startswith('data:image/jpeg;base64,')
+# 27/11/2026 (người dùng chốt): RapidOCR đọc trước; chỉ dòng không chắc mới gửi model (ảnh cắt dòng), nhiều dòng / không thấy bảng thì
+# gửi cả trang một lần; không có model thì giữ kết quả RapidOCR, ô không chắc vẫn đánh dấu.
+def _khung_chac():
+    """_khung_phieu bỏ các ô không chắc (dòng 2, dòng 4) rồi ghi lại dòng 2 bằng ô chắc: mọi ô RapidOCR đọc chắc."""
+    return [k for k in _khung_phieu() if not (k[2] in (0.30, 0.40) and 0.2 < k[1] < 0.42)] + [['8', 0.21, 0.30, 0.23, 0.32, 0.95],
+                                                                                           ['56', 0.35, 0.30, 0.4, 0.32, 0.97]]
 
 
-@pytest.mark.parametrize('hong', ['loi', 'sai_dang'])
-def test_model_loi_hay_sai_dang_thi_doc_bang_rapidocr(llm_gia, monkeypatch, hong):
+def _rapid(monkeypatch, khung):
     from ocr import toa_do
-    if hong == 'loi':
-        llm_gia.tra_loi(401)
-    else:
-        llm_gia.tra('Tôi không đọc được bảng này.')
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: _khung_phieu())
+    monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: khung() if callable(khung) else list(khung))
+
+
+def _co_anh(lan):
+    """Cỡ ảnh đã gửi model trong một lần gọi."""
+    import base64
+    url = lan['messages'][0]['content'][1]['image_url']['url']
+    return Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))).size
+
+
+def test_rapidocr_chac_thi_khong_goi_model(llm_gia, monkeypatch):
+    _rapid(monkeypatch, _khung_chac)
+    kq = PK.doc_phieu([_png(), _pdf(1)])
+    assert kq['nguon'] == 'rapidocr' and kq['canh_bao'] == [] and llm_gia.lan == [] and kq['so_trang'] == 2
+    assert [(d['trang'], d['stt'], d['to'], d['thua'], d['nghi']) for d in kq['dong']] == [
+        (t, s, to, th, []) for t in (1, 2) for s, to, th in ((1, '12', '345'), (2, '8', '56'))]
+
+
+def test_dong_khong_chac_gui_anh_cat_dong(llm_gia, monkeypatch):
+    _rapid(monkeypatch, _khung_phieu)
+    llm_gia.tra('```json\n{"to": "8", "thua": "12", "khong_chac": []}\n```')
+    kq = PK.doc_phieu([_png(1000, 1400)])
+    assert kq['nguon'] == 'ca_hai' and kq['canh_bao'] == []
+    assert [(d['stt'], d['to'], d['thua'], d['nghi']) for d in kq['dong']] == [(1, '12', '345', []), (2, '8', '12', []), (4, '8', '12', [])]
+    assert len(llm_gia.lan) == 2                                                        # dòng 2 (điểm thấp), dòng 4 (ô Tờ trống)
+    assert all(x['messages'][0]['content'][0]['text'] == PK.PROMPT_DONG for x in llm_gia.lan)
+    rong, cao = _co_anh(llm_gia.lan[0])
+    assert rong < 1000 * 0.4 * 2 and cao < 1400 * 0.1 * 2                               # chỉ hai ô Tờ + Thửa của dòng, không cả trang
+
+
+def test_model_tra_sai_dang_giu_rapidocr(llm_gia, monkeypatch):
+    _rapid(monkeypatch, _khung_phieu)
+    llm_gia.tra('Tôi không đọc được.')
     kq = PK.doc_phieu([_png()])
-    assert kq['nguon'] == 'rapidocr' and len(llm_gia.lan) == 1
-    assert [(d['stt'], d['to'], d['thua']) for d in kq['dong']] == [(1, '12', '345'), (2, '3', '12'), (4, '', '7')]
-    assert len(kq['canh_bao']) == 1 and 'RapidOCR' in kq['canh_bao'][0] and '401' not in kq['canh_bao'][0]
+    assert kq['nguon'] == 'rapidocr' and len(llm_gia.lan) == 2
+    assert [(d['stt'], d['to'], d['thua'], d['nghi']) for d in kq['dong']] == [(1, '12', '345', []), (2, '3', '12', ['to']),
+                                                                               (4, '', '7', ['to'])]
+    assert len(kq['canh_bao']) == 1 and 'RapidOCR' in kq['canh_bao'][0]
+
+
+def test_nhieu_dong_khong_chac_gui_ca_trang_mot_lan(llm_gia, monkeypatch):
+    _rapid(monkeypatch, _khung_phieu)
+    monkeypatch.setattr(PK, 'SO_DONG_CAT_TOI_DA', 1)
+    llm_gia.tra(json.dumps([{'stt': 1, 'to': '99', 'thua': '99'}, {'stt': 2, 'to': '8', 'thua': '12', 'khong_chac': ['thua']},
+                            {'stt': 3, 'to': '5', 'thua': '6'}]))
+    kq = PK.doc_phieu([_png()])
+    assert len(llm_gia.lan) == 1 and llm_gia.lan[0]['messages'][0]['content'][0]['text'] == PK.PROMPT
+    # dòng 1 RapidOCR chắc: giữ; dòng 2 lấy của model; dòng 3 chỉ model thấy; dòng 4 model không đọc: giữ RapidOCR, vẫn tô
+    assert [(d['stt'], d['to'], d['thua'], d['nghi']) for d in kq['dong']] == [
+        (1, '12', '345', []), (2, '8', '12', ['thua']), (3, '5', '6', []), (4, '', '7', ['to'])]
+    assert kq['nguon'] == 'ca_hai'
+
+
+def test_khong_co_model_giu_rapidocr(monkeypatch):
+    _rapid(monkeypatch, _khung_phieu)
+    kq = PK.doc_phieu([_png()])
+    assert kq['nguon'] == 'rapidocr' and [d['nghi'] for d in kq['dong']] == [[], ['to'], ['to']]
+    assert len(kq['canh_bao']) == 1 and 'chưa nhờ được model OCR' in kq['canh_bao'][0]
+
+
+def test_model_loi_thi_thoi_goi_ca_luot(llm_gia, monkeypatch):
+    """Model hết giờ / lỗi ở lần đầu: các dòng, trang sau không gọi lại (10 trang × 150 giây chờ quá hạn cửa Rust 600 giây)."""
+    _rapid(monkeypatch, _khung_phieu)
+    llm_gia.tra_loi(503, 'het')
+    kq = PK.doc_phieu([_pdf(3)])
+    assert kq['nguon'] == 'rapidocr' and len(llm_gia.lan) == 1 and len(kq['dong']) == 9
+    assert '503' not in kq['canh_bao'][0]
+
+
+def test_tran_so_lan_goi_model(llm_gia, monkeypatch):
+    _rapid(monkeypatch, _khung_phieu)
+    monkeypatch.setattr(PK, 'LAN_LLM_TOI_DA', 3)
+    llm_gia.tra('{"to": "8", "thua": "12"}')
+    kq = PK.doc_phieu([_pdf(3)])
+    assert len(llm_gia.lan) == 3 and sum(1 for d in kq['dong'] if d['nghi']) == 3 and kq['canh_bao']
+
+
+def test_rapidocr_khong_thay_bang_thi_gui_ca_trang(llm_gia, monkeypatch):
+    _rapid(monkeypatch, [])
+    llm_gia.tra(json.dumps([{'stt': 1, 'to': '12', 'thua': '345', 'khong_chac': []}]))
+    kq = PK.doc_phieu([_png()])
+    assert kq['nguon'] == 'llm' and len(llm_gia.lan) == 1 and [(d['stt'], d['to'], d['thua']) for d in kq['dong']] == [(1, '12', '345')]
+
+
+def test_khong_rapidocr_doc_bang_model(llm_gia, monkeypatch):
+    from ocr import toa_do
+    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)
+    monkeypatch.setattr(toa_do, 'khung_dong', lambda *a, **k: pytest.fail('máy không có RapidOCR'))
+    llm_gia.tra(json.dumps([{'stt': 1, 'to': '12', 'thua': '345'}, {'stt': 2, 'to': '4', 'thua': '56', 'khong_chac': ['thua']}]))
+    kq = PK.doc_phieu([_png(), _pdf(2)])
+    assert kq['nguon'] == 'llm' and kq['so_trang'] == 3 and kq['canh_bao'] == [] and len(llm_gia.lan) == 3
+    assert [(d['trang'], d['stt'], d['nghi']) for d in kq['dong']] == [(t, s, ng) for t in (1, 2, 3) for s, ng in ((1, []), (2, ['thua']))]
+
+
+@pytest.mark.parametrize('chu, mong', [
+    ('{"to": "12", "thua": "3a", "khong_chac": ["thua"]}', ('12', '3a', ['thua'])),
+    ('{"to": 7, "thua": 8.0}', ('7', '8', [])),
+    ('{"to": "", "thua": ""}', None), ('[{"to": "1"}]', ('1', '', ['thua'])), ('không đọc được', None), ('{"to": ["1"], "thua": "2"}', None),
+])
+def test_doc_json_dong(chu, mong):
+    d = PK.doc_json_dong(chu, 2, 5)
+    assert (None if d is None else (d['to'], d['thua'], d['nghi'])) == mong
+    assert d is None or (d['trang'], d['stt']) == (2, 5)
+
+
+def test_chu_lech_giua_hai_dong_thi_khong_chac():
+    """Chữ viết tràn giữa hai dòng (lệch tâm dòng 0,6–1 chiều cao dòng): vào dòng gần nhất, ô đó không chắc; xa hơn thì bỏ."""
+    k = _khung_chac() + [['9', 0.37, 0.483, 0.39, 0.503, 0.99], ['5', 0.21, 0.55, 0.23, 0.57, 0.99]]     # tâm 0,493 (dòng 5 ở 0,46)
+    dong, hinh = PK.doc_khung(k)
+    assert [(d['stt'], d['thua'], d['nghi']) for d in dong] == [(1, '345', []), (2, '56', []), (5, '9', ['thua', 'to'])]
+    assert hinh['cao'] == pytest.approx(0.05) and hinh['y'][5] == pytest.approx(0.46) and hinh['trai'] < 0.21 < 0.39 < hinh['phai']
+
+
+def _anh_phieu_in(cac):
+    """Ảnh phiếu dựng bằng PIL như phiếu in (tiêu đề cột, STT in sẵn) với Tờ / Thửa đánh máy — RapidOCR thật đọc chắc."""
+    from PIL import ImageDraw, ImageFont
+    font = None
+    for ten in ('arial.ttf', 'DejaVuSans.ttf'):
+        try:
+            font = ImageFont.truetype(ten, 34)
+            break
+        except OSError:
+            pass
+    if font is None:
+        pytest.skip('máy không có phông Arial / DejaVu')
+    img = Image.new('RGB', (1240, 1754), 'white')            # A4 ~150 dpi, cột theo bề rộng đã in (RONG_MM), chữ giữa ô như phiếu thật
+    v = ImageDraw.Draw(img)
+    mm = 1240 / 210
+    x = [round(15 * mm)]
+    for r in PK.RONG_MM:
+        x.append(x[-1] + round(r * mm))
+    tren, cao = 300, round(PK.CAO_DONG_MM * mm)
+
+    def giua(o, y, chu):
+        h = v.textbbox((0, 0), chu, font=font)
+        v.text(((x[o] + x[o + 1] - h[2]) / 2, y + (cao - h[3]) / 2), chu, fill='black', font=font)
+    for i in range(len(cac) + 2):
+        v.line([(x[0], tren + i * cao), (x[-1], tren + i * cao)], fill='black', width=2)
+    for c in x:
+        v.line([(c, tren), (c, tren + (len(cac) + 1) * cao)], fill='black', width=2)
+    for o, chu in enumerate(PK.COT):
+        giua(o, tren, chu)
+    for i, (to, thua) in enumerate(cac, 1):
+        for o, chu in enumerate((str(i), to, thua)):
+            giua(o, tren + i * cao, chu)
+    b = io.BytesIO()
+    img.save(b, format='PNG')
+    return b.getvalue()
+
+
+def test_rapidocr_that_doc_phieu_danh_may(llm_gia, monkeypatch):
+    """RapidOCR thật trên ảnh phiếu giả chữ in: đọc đủ Tờ / Thửa, không gửi gì cho model. conftest tắt RapidOCR thật cho mọi test — ở
+    đây lấy lại bản gốc từ một bản nạp riêng của ocr/toa_do."""
+    import importlib.util
+
+    from ocr import toa_do
+    spec = importlib.util.find_spec('ocr.toa_do')
+    goc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(goc)
+    if not goc.co_rapidocr():
+        pytest.skip('máy chưa cài RapidOCR')
+    monkeypatch.setattr(toa_do, 'co_rapidocr', goc.co_rapidocr)
+    monkeypatch.setattr(toa_do, '_lay_engine', goc._lay_engine)
+    cac = [('12', '345'), ('7', '89'), ('130', '1024')]
+    kq = PK.doc_phieu([_anh_phieu_in(cac)])
+    assert [(d['to'], d['thua']) for d in kq['dong']] == cac
+    assert kq['nguon'] == 'rapidocr' and llm_gia.lan == [] and all(not d['nghi'] for d in kq['dong'])
 
 
 def test_khong_model_khong_rapidocr(monkeypatch):
@@ -214,24 +367,6 @@ def test_anh_qua_nhieu_diem_va_dang_la(monkeypatch):
 def test_doc_json_so_la(to, thua, mong):
     d = PK.doc_json(json.dumps([{'stt': 1, 'to': to, 'thua': thua}]))
     assert d is not None and (d[0]['to'], d[0]['thua'], d[0]['nghi']) == mong
-
-
-def test_model_khong_tra_loi_thi_bo_qua_cac_trang_sau(llm_gia, monkeypatch):
-    """Model hết giờ / lỗi ở trang đầu: các trang sau không gọi lại (10 trang × 150 giây chờ quá hạn cửa Rust 600 giây)."""
-    from ocr import toa_do
-    llm_gia.tra_loi(503, 'het')
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: _khung_phieu())
-    kq = PK.doc_phieu([_pdf(3)])
-    assert kq['nguon'] == 'rapidocr' and len(llm_gia.lan) == 1 and len(kq['dong']) == 9
-
-
-def test_model_sai_dang_mot_trang_van_hoi_trang_sau(llm_gia, monkeypatch):
-    from ocr import toa_do
-    llm_gia.tra('không phải JSON')
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: _khung_phieu())
-    assert len(PK.doc_phieu([_pdf(2)])['dong']) == 6 and len(llm_gia.lan) == 2
 
 
 def test_doc_tep_dem_ca_lan():
