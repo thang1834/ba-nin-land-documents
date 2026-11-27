@@ -189,6 +189,14 @@ sudo banin-van-hanh dang-chay
 
 In các việc đang làm trong hàng đợi (xuất báo cáo Bước 5, Bước 2 thêm thửa vào sổ, ghi sổ theo dõi nền sau khi lưu ở Rà soát…) và số kết nối đang mở vào API. Còn việc đang làm thì chờ xong: dừng `banin-tho` giữa chừng thì việc chỉ được nhận lại khi hết hạn thuê. Kết nối mở phần lớn là app đang nghe sự kiện — chúng tự nối lại sau vài giây. `dua_len.py` tự hỏi lệnh này trước khi đổi bản và dừng khi còn việc (`--bat-chap-viec` để vẫn đưa lên). Chỉ cài lại phần vận hành (sao lưu, tự kiểm…) mà không đổi bản mã đang chạy: `dua_len.py … --chi-van-hanh` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9).
 
+**Sửa `/etc/banin/trung_tam.env`** (28/11/2026): sửa xong, **trước khi** khởi động lại dịch vụ, xem cấu hình máy chủ sẽ nhận (`trung_tam/cau_hinh.py`):
+
+```text
+sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -X utf8 -m trung_tam.cau_hinh'
+```
+
+In từng biến đang hiệu lực (bí mật che: chuỗi kết nối chỉ hiện máy và tên CSDL, token Drive chỉ hiện đường dẫn + đọc được hay không), các cảnh báo (tên biến gõ nhầm, giá trị đáng ngờ) và các biến sai. Dòng cuối `Cấu hình hợp lệ.` thì khởi động lại được. Còn biến sai mà vẫn khởi động lại thì `banin-api` **không lên** — nó dừng ngay với đúng thông báo đó (`journalctl -u banin-api -n 20`), không chạy tiếp với giá trị sai. Bảng biến và danh sách thứ làm dừng / chỉ cảnh báo: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 2.
+
 ## 7. Phần Rust: bật / tắt / lùi
 
 Các phần Rust ([kế hoạch](ke-hoach-rust.md), mã ở `rust/`) nằm sẵn trên máy chủ ở trạng thái **tắt** — riêng phủ danh sách phân loại bật từ 22/11/2026 (có nhị phân thì dùng, như trước nay). Bật / tắt / lùi từng phần bằng một lệnh `banin-van-hanh rust …`, không phải đưa bản mới. Mã: `trung_tam/trien_khai/van_hanh.py` (phần `rust`), `cap_nhat.sh`, `banin-cua.service`.

@@ -51,35 +51,66 @@ Thư viện riêng của `trung_tam/` nằm ở `trung_tam/requirements.txt` (b�
 6. Muốn chạy Bước 1 / Bước 2 / xuất báo cáo Bước 5 trên máy chủ: đặt `TRUNG_TAM_KHO_TEP`, rồi chạy thêm máy làm việc ở một cửa sổ khác (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec` (mục 5g; `--mot-lan` làm hết việc đang chờ rồi thoát, `--nghi N` giây nghỉ khi hàng đợi trống, `--viec <id> --lan <n>` chỉ làm một việc vòng nhận việc bản Rust `banin-may-chu lam-viec` đã nhận — [rust/README.md](../rust/README.md) mục *Việc nền của máy chủ*).
 7. Muốn OCR (Bước 4) qua hàng đợi: chạy máy thợ ở một cửa sổ khác — `python -X utf8 -m trung_tam.tho chay --may-chu http://127.0.0.1:8600` với khóa thợ (mục 5n).
 
-**Cấu hình** (`trung_tam/cau_hinh.py`) — biến môi trường trước, rồi file `.secrets/trung_tam.env` (dòng `KHÓA=giá trị`):
+**Cấu hình** (`trung_tam/cau_hinh.py`) — biến môi trường trước, rồi file `.secrets/trung_tam.env` (dòng `KHÓA=giá trị`; giá trị trống coi như không đặt). Mỗi biến khai một lần ở `BANG` của file đó; bảng dưới sinh từ `BANG` (`tests/test_tai_lieu_khop_ma.py` so — thêm / đổi biến mà quên tài liệu là đỏ):
+
+<!-- bảng biến: sinh từ BANG của trung_tam/cau_hinh.py, đừng sửa tay — sửa ở BANG rồi chép lại kết quả của `python -X utf8 -m trung_tam.cau_hinh --bang-tai-lieu` -->
+| Biến | Kiểu · mặc định · hợp lệ | Dùng cho |
+|---|---|---|
+| `TRUNG_TAM_DB_URL` | chuỗi kết nối, bí mật · bắt buộc | CSDL chạy, dạng `postgresql+psycopg://người:mật khẩu@máy:cổng/tên` |
+| `TRUNG_TAM_DB_THU` | chuỗi kết nối, bí mật · không đặt | CSDL riêng cho pytest — **bị xóa sạch** đầu mỗi lượt test, không trỏ vào CSDL thật. Đọc tại `tests/may_chu_trung_tam/conftest.py`, không qua bảng kiểm |
+| `TRUNG_TAM_GOOGLE_CLIENT_IDS` | danh sách, phân cách dấu phẩy · mặc định client của `.secrets/google_client.json` | Client ID OAuth của các app được nhận ID token |
+| `TRUNG_TAM_BAN_TOI_THIEU` | số nguyên · mặc định `0` | Mã số bản app thấp nhất còn dùng được (header `X-BaNin-Ban`); `0` = không chặn. Chỉ chặn yêu cầu **có** header mà mã thấp hơn / sai — không gửi header (lệnh `day_len`, máy thợ, Bá Nin Quét) thì không chặn |
+| `TRUNG_TAM_HAN_PHIEN_NGAY` | số nguyên · mặc định `30` · từ 1 đến 36500 | Số ngày một phiên đăng nhập còn hiệu lực |
+| `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID` | chuỗi · không đặt | Client OAuth loại *Web application* cho **bản web** (`/lam-viec/` — mục 5p): trang lấy qua `/api/v1/web/cau-hinh` để vẽ nút Đăng nhập bằng Google; máy chủ tự nhận ID token của client này (thêm vào `TRUNG_TAM_GOOGLE_CLIENT_IDS`). Không đặt thì bản web báo chưa bật đăng nhập và nút *Mở bản web* ở trang đầu mờ |
+| `TRUNG_TAM_HAN_PHIEN_WEB_GIO` | số nguyên · mặc định `168` · từ 1 đến 876000 | Số giờ một phiên đăng nhập của bản web (thiết bị loại `web`) còn hiệu lực kể từ lần dùng cuối (168 = 7 ngày) |
+| `TRUNG_TAM_WEB_GOC` | địa chỉ gốc · không đặt | Địa chỉ gốc của bản web (`https://banin.id.vn`; dấu `/` cuối được bỏ). Đặt thì mở `/` (không truy vấn) hay `/lam-viec/…` bằng tên khác của cùng máy chủ (`app.banin.id.vn` — tên app gọi API) → `307` sang đây, giữ đường dẫn. Không đặt thì không chuyển. Chỉ đặt khi tên đó đã chạy (DNS + Caddy) |
+| `TRUNG_TAM_WEB_DIST` | thư mục · mặc định `ui/web/dist` của bản mã đang chạy | Thư mục bản dựng giao diện phục vụ ở `/lam-viec/` (`dua_len.py` gói kèm `ui/web/dist`) |
+| `TRUNG_TAM_WEB_DIST_CU` | thư mục · mặc định `<thư mục mã>/../cu/ui/web/dist` | Bản dựng của **bản trước** (`cap_nhat.sh` giữ bản trước ở `/opt/banin/cu` tới lần cập nhật sau): `assets/*` không có trong bản đang chạy thì lấy ở đây (mục 5p). Chưa có thư mục (lần cài đầu) cũng được |
+| `TRUNG_TAM_KHO_TEP` | thư mục · không đặt | Thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — mục 5d). Không đặt thì máy chủ vẫn chạy; ảnh trang trả 503 và lệnh `nhap-ho-so` dừng |
+| `TRUNG_TAM_KHO_DRIVE_TOKEN` | tệp JSON · không đặt | Token Drive của tài khoản kho (cùng token sao lưu `/etc/banin/sao_luu_drive.json`). Đặt thì **Drive giữ bản gốc** của kho tệp, thư mục `TRUNG_TAM_KHO_TEP` chỉ là bộ đệm (mục 5d). Không đặt thì kho tệp chỉ ở trên đĩa (máy dev). Cũng là tài khoản giữ **bản Google Sheet cố định** của Báo cáo ngày (mục 5t) — không đặt thì tab không có nút Mở trên Google Sheets / Chia sẻ |
+| `TRUNG_TAM_KHO_TEP_TRAN_GB` | số · mặc định `20` | Trần bộ đệm kho tệp trên đĩa khi có Drive, GB (`0` hay số âm = không dọn bộ đệm) |
+| `TRUNG_TAM_NGUON_GOC` | danh sách, phân cách dấu phẩy · mặc định `cau_hinh.NGUON_GOC_APP` | Các nguồn gốc (Origin) của trang được gọi máy chủ bằng `fetch` từ trong app — máy chủ trả header CORS cho đúng các nguồn gốc này (`ung_dung.py`, không cookie nên không bật `allow_credentials`). Mặc định `cau_hinh.NGUON_GOC_APP`: `http://127.0.0.1:8501` (cửa sổ giao diện cục bộ cũ — đã gỡ 24/11/2026, mặc định chưa bỏ), `http://tauri.localhost`, `tauri://localhost` (nội dung gói trong app) |
+| `TRUNG_TAM_BAN_APP` | thư mục · không đặt | Thư mục giữ bản app Bá Nin đã phát hành (bộ cài + `ban.json` theo từng nền) để app tự cập nhật — mục 5k. Không đặt thì máy chủ luôn trả lời "không có bản mới" |
+| `TRUNG_TAM_GOI_MA` | thư mục · không đặt | Thư mục giữ gói mã của thư mục Bá Nin đã phát hành (`<loại>/goi.json` + các tệp ZIP) để app cập nhật cả phần trang + bước xử lý — mục 5l. Không đặt thì tuyến gói mã trả "chưa phát hành" |
+| `TRUNG_TAM_YEU_CAU_CUNG_LUC` | số nguyên · mặc định `8` | Số yêu cầu được giữ phiên CSDL cùng lúc — cổng `csdl.Cong`, mục 11 (đặt nhỏ hơn 1 thì tính là 1). Phải thấp hơn 10 kết nối của bể (`csdl.tao_engine`: 5 + 5): phần còn lại dành cho luồng sự kiện, tripod, việc nền, `/suc-khoe` — **đặt bằng hoặc lớn hơn số kết nối của bể là quay lại hiện tượng kẹt cũ** (yêu cầu giữ kết nối chờ luồng, luồng chờ kết nối; máy chủ vẫn chạy, nhật ký có cảnh báo). Yêu cầu tới sau xếp hàng |
+| `TRUNG_TAM_CHO_CONG_GIAY` | số · mặc định `15` | Một yêu cầu xếp hàng ở cổng tối đa bấy nhiêu giây rồi nhận `503 qua_tai` kèm `Retry-After`. Người chờ nằm trên vòng sự kiện, không tốn luồng hay kết nối, nên hạn để dài: lệnh ghi của bản web không tự thử lại, chờ được thì hơn nhận 503 |
+| `TRUNG_TAM_PHU_RUST` | chuỗi · mặc định `/opt/banin/rust/banin-phu-phan-loai` | Nhị phân Rust phủ danh sách phân loại (mục 5n; có thì dùng). `0` = luôn dùng bản Python. Máy chủ thật: đặt ở `/etc/banin/rust.env` (trỏ `/opt/banin/rust/hien_tai/…`), đổi bằng `banin-van-hanh rust bat\|tat phu` — [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 7; cùng cách cho các biến `BANIN_…_RUST` ở bảng dưới. Đọc tại `trung_tam/phan_loai_sheet.py`, không qua bảng kiểm |
+| `TRUNG_TAM_SO_NEN_CU` | chuỗi · không đặt | `1` = máy làm việc ghi sổ theo dõi nền theo đường cũ (vùng tạm xlsx + script Bước 5, chậm) — đường lùi của mục 5h. Không đặt thì đi thẳng trên CSDL. Đọc tại `trung_tam/so_nen.py`, không qua bảng kiểm |
+| `TRUNG_TAM_PHIEN` | chuỗi, bí mật · không đặt | Chuỗi phiên đăng nhập cho lệnh `day_len` và `tho dang-ky` chạy ở **máy quản trị** (mục 5i) khi không dùng phiên của app Bá Nin — không phải biến của máy chủ. Đọc tại `trung_tam/day_len.py`, không qua bảng kiểm |
+| `TRUNG_TAM_KHOA_THO` | chuỗi, bí mật · không đặt | Khóa thợ của **máy thợ** (mục 5n) khi không lấy từ Windows Credential Manager — không phải biến của máy chủ. Đọc tại `trung_tam/tho.py`, không qua bảng kiểm |
+<!-- hết bảng biến -->
+
+Công tắc phần Rust của các bước (đọc ở `scripts/*_rust.py`, không qua `BANG`):
 
 | Biến | Dùng cho |
 |---|---|
-| `TRUNG_TAM_DB_URL` | CSDL chạy, dạng `postgresql+psycopg://người:mật khẩu@máy:cổng/tên` |
-| `TRUNG_TAM_DB_THU` | CSDL riêng cho pytest — **bị xóa sạch** đầu mỗi lượt test, không trỏ vào CSDL thật |
-| `TRUNG_TAM_GOOGLE_CLIENT_IDS` | Client ID OAuth của các app được nhận ID token (phân cách dấu phẩy). Không đặt thì lấy client của `.secrets/google_client.json` |
-| `TRUNG_TAM_BAN_TOI_THIEU` | Mã số bản app thấp nhất còn dùng được (header `X-BaNin-Ban`); `0` = không chặn (mặc định). Chỉ chặn yêu cầu **có** header mà mã thấp hơn / sai — không gửi header (lệnh `day_len`, máy thợ, Bá Nin Quét) thì không chặn |
-| `TRUNG_TAM_HAN_PHIEN_NGAY` | Số ngày một phiên đăng nhập còn hiệu lực (mặc định 30) |
-| `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID` | Client OAuth loại *Web application* cho **bản web** (`/lam-viec/` — mục 5p): trang lấy qua `/api/v1/web/cau-hinh` để vẽ nút Đăng nhập bằng Google; máy chủ tự nhận ID token của client này (thêm vào `TRUNG_TAM_GOOGLE_CLIENT_IDS`). Không đặt thì bản web báo chưa bật đăng nhập và nút *Mở bản web* ở trang đầu mờ |
-| `TRUNG_TAM_HAN_PHIEN_WEB_GIO` | Số giờ một phiên đăng nhập của bản web (thiết bị loại `web`) còn hiệu lực kể từ lần dùng cuối (mặc định 168 = 7 ngày) |
-| `TRUNG_TAM_WEB_GOC` | Địa chỉ gốc của bản web (`https://banin.id.vn`). Đặt thì mở `/` (không truy vấn) hay `/lam-viec/…` bằng tên khác của cùng máy chủ (`app.banin.id.vn` — tên app gọi API) → `307` sang đây, giữ đường dẫn. Không đặt thì không chuyển. Chỉ đặt khi tên đó đã chạy (DNS + Caddy) |
-| `TRUNG_TAM_WEB_DIST` | Thư mục bản dựng giao diện phục vụ ở `/lam-viec/` (mặc định `ui/web/dist` của bản mã đang chạy — `dua_len.py` gói kèm) |
-| `TRUNG_TAM_WEB_DIST_CU` | Bản dựng của **bản trước** (mặc định `<thư mục mã>/../cu/ui/web/dist` — `cap_nhat.sh` giữ bản trước ở `/opt/banin/cu` tới lần cập nhật sau): `assets/*` không có trong bản đang chạy thì lấy ở đây (mục 5p) |
-| `TRUNG_TAM_KHO_TEP` | Thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — mục 5d). Không đặt thì máy chủ vẫn chạy; ảnh trang trả 503 và lệnh `nhap-ho-so` dừng |
-| `TRUNG_TAM_KHO_DRIVE_TOKEN` | Token Drive của tài khoản kho (file JSON, cùng token sao lưu `/etc/banin/sao_luu_drive.json`). Đặt thì **Drive giữ bản gốc** của kho tệp, thư mục `TRUNG_TAM_KHO_TEP` chỉ là bộ đệm (mục 5d). Không đặt thì kho tệp chỉ ở trên đĩa (máy dev). Cũng là tài khoản giữ **bản Google Sheet cố định** của Báo cáo ngày (mục 5t) — không đặt thì tab không có nút Mở trên Google Sheets / Chia sẻ |
-| `TRUNG_TAM_KHO_TEP_TRAN_GB` | Trần bộ đệm kho tệp trên đĩa khi có Drive, GB (mặc định 20) |
-| `TRUNG_TAM_NGUON_GOC` | Các nguồn gốc (Origin) của trang được gọi máy chủ bằng `fetch` từ trong app, phân cách dấu phẩy — máy chủ trả header CORS cho đúng các nguồn gốc này (`ung_dung.py`, không cookie nên không bật `allow_credentials`). Mặc định `cau_hinh.NGUON_GOC_APP`: `http://127.0.0.1:8501` (cửa sổ giao diện cục bộ cũ — đã gỡ 24/11/2026, mặc định chưa bỏ), `http://tauri.localhost`, `tauri://localhost` (nội dung gói trong app) |
-| `TRUNG_TAM_BAN_APP` | Thư mục giữ bản app Bá Nin đã phát hành (bộ cài + `ban.json` theo từng nền) để app tự cập nhật — mục 5k. Không đặt thì máy chủ luôn trả lời "không có bản mới" |
-| `TRUNG_TAM_GOI_MA` | Thư mục giữ gói mã của thư mục Bá Nin đã phát hành (`<loại>/goi.json` + các tệp ZIP) để app cập nhật cả phần trang + bước xử lý — mục 5l. Không đặt thì tuyến gói mã trả "chưa phát hành" |
-| `TRUNG_TAM_YEU_CAU_CUNG_LUC` | Số yêu cầu được giữ phiên CSDL cùng lúc — cổng `csdl.Cong`, mục 11 (mặc định 8; đặt nhỏ hơn 1 thì tính là 1). Phải thấp hơn 10 kết nối của bể (`csdl.tao_engine`: 5 + 5): phần còn lại dành cho luồng sự kiện, tripod, việc nền, `/suc-khoe` — **đặt bằng hoặc lớn hơn số kết nối của bể là quay lại hiện tượng kẹt cũ** (yêu cầu giữ kết nối chờ luồng, luồng chờ kết nối). Yêu cầu tới sau xếp hàng |
-| `TRUNG_TAM_CHO_CONG_GIAY` | Một yêu cầu xếp hàng ở cổng tối đa bấy nhiêu giây (mặc định 15) rồi nhận `503 qua_tai` kèm `Retry-After`. Người chờ nằm trên vòng sự kiện, không tốn luồng hay kết nối, nên hạn để dài: lệnh ghi của bản web không tự thử lại, chờ được thì hơn nhận 503 |
-| `TRUNG_TAM_PHU_RUST` | Nhị phân Rust phủ danh sách phân loại (mục 5n; mặc định `/opt/banin/rust/banin-phu-phan-loai`, có thì dùng). `0` = luôn dùng bản Python. Máy chủ thật: đặt ở `/etc/banin/rust.env` (trỏ `/opt/banin/rust/hien_tai/…`), đổi bằng `banin-van-hanh rust bat\|tat phu` — [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 7; cùng cách cho bốn biến dưới |
 | `BANIN_LENH_RUST` | Các lệnh chạy bằng nhị phân Rust `banin` thay script Python, cách nhau dấu phẩy (hiện có `buoc-0` — Bước 0 Kiểm tra, `buoc-1`, `buoc-2` — việc Bước 1 / Bước 2 của máy chủ, `buoc-5` — Bước 5 của `trung_tam/bo_chay.py`, `bao-cao-ngay`, `tinh-trang`, `thong-bao` — Thông báo kết quả của Bước 5 `--thong-bao`, `kho-drive` — `kho_drive dong-bo` / `muc-luc` của hai timer kho Drive chạy `banin-may-chu kho-drive` (nhị phân cạnh `banin`), `drive-sheet` — luồng nền 5 phút của Sheet Sổ theo dõi theo thôn / Danh sách phân loại chạy `banin-may-chu kho-drive sheet …` (khởi động lại `banin-api` sau khi đổi); `buoc-1` / `buoc-2` / `buoc-5` / `bao-cao-ngay` nhường bản Python khi đầu vào chưa chắc làm trùng). Không đặt (mặc định) = Python hết. Đọc ở `scripts/lenh_rust.py` |
 | `BANIN_LENH_RUST_TEP` | Đường dẫn nhị phân `banin`; không có file đó thì vẫn chạy Python (một dòng cảnh báo ở nhật ký) |
 | `BANIN_LOI_RUST`, `BANIN_DON_RUST`, `BANIN_LOI_RUST_TEP` | Lõi nghiệp vụ / đơn Word bằng module Rust `banin_loi` (`1` / `so`, trống = Python) và file module — [rust/README.md](../rust/README.md) |
 | `BANIN_ANH_RUST`, `BANIN_OCR_RUST`, `BANIN_ORT_TEP` | Phần ảnh khi nhận trang (tự dò 4 góc, nắn, chiều thẻ, làm rõ thẻ — `scripts/anh_rust.py`) / RapidOCR đọc mã bìa (`scripts/ocr_rust.py`) bằng module `banin_loi` (`1` / `so`, trống = Python); `BANIN_ORT_TEP` = thư viện `libonnxruntime.so` khi gói onnxruntime của Python không kèm — [cac-buoc.md](cac-buoc.md) mục 5c. Chưa có trong `banin-van-hanh rust bat` |
 | `BANIN_BUOC4_RUST` | Bước 4 của máy thợ: đọc trường hồ sơ từ chữ đã OCR và khớp ô với khung RapidOCR bằng module `banin_loi` (`scripts/buoc4_rust.py`; `1` / `so`, trống = Python) — [cac-buoc.md](cac-buoc.md) mục 5 *Bản Rust của Bước 4* |
-| `TRUNG_TAM_SO_NEN_CU` | `1` = máy làm việc ghi sổ theo dõi nền theo đường cũ (vùng tạm xlsx + script Bước 5, chậm) — đường lùi của mục 5h. Không đặt thì đi thẳng trên CSDL |
+
+**Kiểm lúc khởi động** (28/11/2026, `cau_hinh.doc_bang`). `CauHinh.tu_moi_truong()` — máy chủ, máy làm việc, `quan_tri`, `kho_drive`, Alembic — kiểm kiểu số, khoảng ở cột giữa, dạng của `TRUNG_TAM_WEB_GOC` và `TRUNG_TAM_DB_URL`; `python -m trung_tam` (và mọi nơi gọi `tao_ung_dung()` không truyền cấu hình, kể cả máy chủ thử của test) kiểm thêm tệp / thư mục của biến **đã đặt**. Sai thì dừng với **một** thông báo liệt kê mọi biến sai, không traceback:
+
+```
+Cấu hình máy chủ trung tâm sai 2 biến — sửa (biến môi trường của dịch vụ — máy chủ thật: /etc/banin/trung_tam.env) rồi chạy lại:
+  - TRUNG_TAM_WEB_GOC=banin.id.vn: phải là địa chỉ gốc dạng https://tên-miền[:cổng] — có http:// hay https://, không có đường dẫn. Ví dụ: TRUNG_TAM_WEB_GOC=https://banin.id.vn
+  - TRUNG_TAM_KHO_TEP_TRAN_GB=20GB: phải là số, không kèm chữ hay đơn vị. Ví dụ: TRUNG_TAM_KHO_TEP_TRAN_GB=20
+Xem cả cấu hình đang hiệu lực: python -X utf8 -m trung_tam.cau_hinh
+```
+
+| Dừng (lỗi) | Chỉ cảnh báo ở nhật ký `trung_tam.cau_hinh` (dòng `cấu hình: …`), máy chủ vẫn chạy |
+|---|---|
+| Thiếu `TRUNG_TAM_DB_URL`, hay giá trị không có phần `loại://` | Tên `TRUNG_TAM_*` không có trong bảng (gõ nhầm tên — kèm gợi ý tên gần giống) |
+| Biến số không phải số (`20GB`, `2.0` cho số nguyên), `nan` / `inf` | `TRUNG_TAM_YEU_CAU_CUNG_LUC` nhỏ hơn 1 (tính là 1), bằng / lớn hơn 10 kết nối của bể |
+| `TRUNG_TAM_HAN_PHIEN_NGAY`, `TRUNG_TAM_HAN_PHIEN_WEB_GIO` ngoài khoảng (0 hay số âm = phiên hết hạn ngay lúc tạo) | `TRUNG_TAM_BAN_TOI_THIEU`, `TRUNG_TAM_CHO_CONG_GIAY` âm (chạy như 0); `TRUNG_TAM_KHO_TEP_TRAN_GB` từ 0 trở xuống khi có Drive (không dọn bộ đệm) |
+| `TRUNG_TAM_WEB_GOC` thiếu `http://` / `https://`, có đường dẫn hay truy vấn (mọi lượt mở trang chuyển hướng vòng) | Một mục của `TRUNG_TAM_NGUON_GOC` thiếu `://` hay có `/` cuối; không có client ID Google nào |
+| Lúc khởi động: tệp `TRUNG_TAM_KHO_DRIVE_TOKEN` không có, không đọc được, không phải JSON | Đặt token Drive mà thiếu `TRUNG_TAM_KHO_TEP`; đặt trần bộ đệm mà thiếu token; đặt `TRUNG_TAM_WEB_GOC` mà thiếu `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID` |
+| Lúc khởi động: `TRUNG_TAM_KHO_TEP`, `TRUNG_TAM_BAN_APP`, `TRUNG_TAM_GOI_MA`, `TRUNG_TAM_WEB_DIST` trỏ vào thứ không phải thư mục hay thư mục không có quyền đọc (kho tệp: cả ghi) | Lúc khởi động: thư mục kho tệp / bản app / gói mã chưa có (được tạo khi ghi lần đầu); `TRUNG_TAM_WEB_DIST` chưa có thư mục hay chưa có `index.html` (bản web trả `404 khong_co`) |
+
+Lệnh quản trị (`khoi_dong=False`) không kiểm tệp / thư mục và không ghi cảnh báo — token Drive vẫn đọc lúc dùng. Cấu hình truyền sẵn cho `tao_ung_dung(cau_hinh)` (test) không qua bảng kiểm.
+
+**Xem cấu hình đang hiệu lực:** `python -X utf8 -m trung_tam.cau_hinh` in từng biến của bảng — giá trị, lấy từ đâu (biến môi trường / tệp env / mặc định), tệp và thư mục có đọc được không — rồi cảnh báo và biến sai như lúc khởi động; mã thoát 1 khi có biến sai. Bí mật không in: chuỗi kết nối chỉ hiện loại, máy, tên CSDL; chuỗi phiên / khóa thợ chỉ hiện *đã đặt*; token Drive chỉ hiện đường dẫn. `--bang-tai-lieu` in bảng biến ở trên (Markdown) để chép vào giữa hai dòng chú thích `bảng biến` khi sửa `BANG`. Trên máy chủ thật: [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 6.
 
 Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, hai dịch vụ systemd đọc file đó (mục 9).
 
@@ -90,7 +121,8 @@ trung_tam/
   __main__.py        python -m trung_tam — chạy uvicorn (một tiến trình)
   ung_dung.py        tao_ung_dung(): app FastAPI, gắn bộ bắt lỗi, lớp bảo mật và các tuyến trong CAC_ROUTER (ghi tường minh, không quét thư mục)
   bao_mat.py         lớp bảo mật chung (middleware): IP thật sau Caddy, giới hạn tần suất đăng nhập (429), chặn thân quá lớn (413), header bảo mật / CSP — mục 5o
-  cau_hinh.py        CauHinh.tu_moi_truong(), lay(khóa) — env rồi .secrets/trung_tam.env
+  cau_hinh.py        BANG (bảng biến), CauHinh.tu_moi_truong() — kiểm, sai thì dừng với một thông báo; lay(khóa) — env rồi .secrets/trung_tam.env;
+                     python -m trung_tam.cau_hinh in cấu hình đang hiệu lực (mục 2)
   csdl.py            engine, nhà máy phiên, PHIEN (dependency: mỗi yêu cầu một giao dịch), Cong (trần số yêu cầu giữ phiên cùng lúc — mục 11), nha() (trả kết nối + chỗ của cổng giữa yêu cầu), tra_cho() (chỉ trả chỗ), cau_hinh_alembic()
   khoa_chung.py      khóa giữa các tiến trình (advisory lock theo kết nối riêng), MotMinh (chỉ một tiến trình chạy luồng nền) — mục 11
   dang_lam.py, tripod.py, ve_tai.py   ai đang làm hồ sơ nào, chế độ tripod, vé tải (dùng nhiều lần tới hết hạn) — trạng thái chung ở bảng UNLOGGED (mục 11)
