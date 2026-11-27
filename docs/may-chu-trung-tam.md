@@ -679,7 +679,7 @@ Trang Bản đồ xem được trên máy chủ trung tâm: nhiều người ở
 |---|---|---|
 | `GET /api/v1/dia-ban/{id}/ban-do/tong-quan` | `GET /api/ban-do/tong-quan` | Bộ + số tờ, danh sách tờ kèm nhãn, cách xem 2 cấp, tờ của từng thôn (bảng `thon`), có Bước 1; `che_do: 'trung_tam'`, `su_kien_id` (con trỏ sự kiện) |
 | `GET …/ban-do/to?so_to=&bo_phu=&cach=` | `GET /api/ban-do/to` | Một tờ: lớp bộ chính ghép Bước 1 + quy chủ, lớp bộ so sánh, khung, tâm, lỗi đọc tờ, cảnh báo tờ đánh lại số thửa |
-| `GET …/ban-do/nhieu-to?so_to=a,b,…&cach=` | `GET /api/ban-do/nhieu-to` | Lớp tất cả tờ: thuộc tính gọn, tối đa 40 tờ mỗi lần |
+| `GET …/ban-do/nhieu-to?so_to=a,b,…&cach=&bo=` | `GET /api/ban-do/nhieu-to` | Lớp tất cả tờ: thuộc tính gọn, tối đa 40 tờ mỗi lần. `bo` (27/11/2026, ô Phạm vi theo bộ): bản của bộ đó — theo bộ các tờ của bộ, 2 cấp các tờ có bộ đó trong nguồn (tờ ngoài → 422, bộ lạ → 422 `truong: bo`); chỉ ghép Bước 1 + quy chủ khi bộ là lớp chính của tờ, không thì chỉ bản vẽ |
 | `GET …/ban-do/can-quy-chu?cach=` | `GET /api/ban-do/can-quy-chu` | Thửa Bước 1 cần quy chủ, còn / tổng |
 | `GET …/ban-do/tim-chu?q=` | `GET /api/ban-do/tim-chu` | Thửa Bước 1 cả xã có tên chủ chứa mọi từ đã gõ (không dấu cũng được), tối đa 200 dòng + tổng |
 | `GET …/ban-do/thua?so_to=&ma=&cach=&tdp=` | `GET /api/ban-do/thua` | Tab Quy chủ của thẻ thửa: giá trị lúc mở thẻ, lý do không sửa được, sửa lần cuối lúc / bởi ai (`che_do: 'trung_tam'`, `sua_boi`) |
