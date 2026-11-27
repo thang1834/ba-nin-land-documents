@@ -90,11 +90,12 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
     if sap and sap not in T.ALL_COLUMNS:
         raise LoiApi(422, DU_LIEU_SAI, f'Không có cột "{sap}" để sắp xếp.', truong='sap')
     pt = TT.PhanThon(phien, id_)
+    t = TT._ma()[0].chu_thon(pt.cap_xa)                              # phường: TDP (28/11/2026)
     if theo and (theo not in TT.THEO or not pt.co(theo)):
-        raise LoiApi(422, DU_LIEU_SAI, 'Địa bàn chưa khai ' + ('thôn cũ' if theo == 'thon_cu' else 'tờ bản đồ của thôn') + ' để xem theo đó.',
+        raise LoiApi(422, DU_LIEU_SAI, 'Địa bàn chưa khai ' + ('thôn cũ' if theo == 'thon_cu' else f'tờ bản đồ của {t}') + ' để xem theo đó.',
                      truong='theo')
     if thon and not theo:
-        raise LoiApi(422, DU_LIEU_SAI, 'Chọn Xem theo thôn / thôn cũ trước khi chọn thôn.', truong='thon')
+        raise LoiApi(422, DU_LIEU_SAI, f'Chọn Xem theo {t} / thôn cũ trước khi chọn {t}.', truong='thon')
     su_kien_id = dong_bo.id_su_kien_moi_nhat(phien)                 # đọc TRƯỚC dòng: sự kiện tới sau con trỏ này app nhận qua SSE
     cac_tab = TD.cac_tab(phien, id_)
     chung = {'cot': T.ALL_COLUMNS, 'cot_vang': T.MANUAL_COLUMNS, 'lua_chon': T.DROPDOWNS, 'an_san': list(tio.AN_MAC_DINH), 'loc': tio.LOC_NOP,
@@ -110,7 +111,7 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
     if theo:
         chung['nhom_thon'] = pt.tong_hop(phien, id_, tab, theo)
         if thon and thon not in [n['ten'] for n in chung['nhom_thon']]:
-            raise LoiApi(422, DU_LIEU_SAI, f'Không có "{thon}" trong danh sách {TT.TEN_THEO[theo]}.', truong='thon')
+            raise LoiApi(422, DU_LIEU_SAI, f'Không có "{thon}" trong danh sách {"thôn cũ" if theo == "thon_cu" else t}.', truong='thon')
         loc = pt.loc(theo, thon) if thon else None
     tong, ds = TD.doc(phien, id_, tab, tim, _loc(gcn, 'gcn'), _loc(don, 'don'), bo_qua, gioi_han, sap, giam, canh_bao, loc, hoac)
     return {**chung, 'tab': tab, 'tong': tong, 'dong': TD.gan_mo(phien, id_, [TD.ra_dong(b) for b in ds])}
