@@ -645,12 +645,12 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     onAdd() {
       const d = L.DomUtil.create('div', 'bdk')
       d.innerHTML = '<div class="thanh">'
-        + '<div class="tim kinh"><input type="text" class="bdk-tim" placeholder="Số thửa, tờ_thửa hoặc tên chủ">' + SVG.kinhLup + '</div>'
+        + '<div class="tim kinh"><input type="text" class="bdk-tim" aria-label="Tìm thửa" placeholder="Số thửa, tờ_thửa hoặc tên chủ">' + SVG.kinhLup + '</div>'
         + '<button class="nut-tron kinh nut-caidat" title="Cài đặt bản đồ (S)">' + SVG.caiDat + '</button></div>'
         + '<div class="tb bdk-tb"></div>'
         + '<div class="ds-ten kinh bdk-ds" hidden></div>'
         + '<div class="bang kinh">'
-        + '<label style="margin-top:0" class="bdk-nhan-mau"></label><select class="bdk-mau"><option value="to">Tô trong thửa</option><option value="vien">Viền thửa</option><option value="tat">Tắt</option></select>'
+        + '<label style="margin-top:0" class="bdk-nhan-mau"></label><select class="bdk-mau" aria-label="Màu trạng thái"><option value="to">Tô trong thửa</option><option value="vien">Viền thửa</option><option value="tat">Tắt</option></select>'
         + '<div class="bdk-chugiai" style="margin-top:4px"></div>'
         + '<label class="hang" style="margin-top:8px"><input type="checkbox" class="bdk-nhan"> Hiện số thửa</label>'
         + '<label class="hang" style="margin-top:4px"><input type="checkbox" class="bdk-ten"> Hiện tên chủ</label>'
