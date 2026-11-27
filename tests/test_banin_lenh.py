@@ -343,6 +343,24 @@ def test_buoc_1_nhuong_quy_chu_truoc_khi_ghi(tmp_path):
 
 
 @can_nhi_phan
+@pytest.mark.parametrize('argv', [
+    ['--don-vi', 'An Phú'], ['--dot', 'p1', '--source', 'x'], ['--don-vi', 'An Phú', '--loai', 'ddk'], ['--don-vi', 'An Phú', '--ocr-lai', 'A 1'],
+    ['--don-vi', 'An Phú', '--ghi-de'], ['--dot', 'p1', '--phan-tich-lai'], ['--dot', 'p1', '--toa-do'], ['--dot', 'p1', '--skip-ocr'],
+    ['--dot', 'p1', '--chi-tao-ra-soat', '--toa-do'], ['--dot', 'p1', '--chi-tao-ra-soat', '--toa-do-llm'], ['--dot', 'p1', '--toa-do-llm']])
+def test_buoc_4_che_do_ocr_nhuong_truoc_khi_ghi(tmp_path, argv):
+    """`banin buoc-4`: mọi chế độ khác --chi-tao-ra-soat (OCR, phân tích lại, tọa độ — kể cả --toa-do / --toa-do-llm đi cùng
+    --chi-tao-ra-soat, bản Python làm tọa độ) nhường mã 75: không in, không tạo thư mục / file nào (kiểm chéo 25/11/2026)."""
+    cay(tmp_path)
+    ghi(tmp_path / 'data' / DB / 'dot' / 'p1' / 'manifest.json', {'files': []})     # phiên dựng lại được: --chi-tao-ra-soat thì ghi bảng
+    truoc = sorted(tmp_path.rglob('*'))
+    nk = tmp_path.parent / f'{tmp_path.name}_nhuong.txt'
+    ma, dong, loi = chay([nhi_phan(), 'buoc-4'], tmp_path, argv, BANIN_LENH_NHUONG=str(nk))
+    assert (ma, dong, loi) == (lenh_rust.MA_NHUONG, [], '')
+    assert sorted(tmp_path.rglob('*')) == truoc
+    assert nk.read_text(encoding='utf-8').startswith('buoc-4' + chr(9))
+
+
+@can_nhi_phan
 def test_buoc_1_roi_buoc_2_theo_cong_tac(tmp_path):
     """`banin buoc-1 --roi-buoc-2`: BANIN_LENH_RUST bật buoc-1 mà không bật buoc-2 thì Bước 2 là script Python (qua BANIN_PYTHON — ở đây
     trỏ chỗ không có để thấy đường đã chọn); bật cả hai, hay gọi thẳng không đặt biến, thì Bước 2 là chính nhị phân (kiểm chéo 23/11/2026)."""
