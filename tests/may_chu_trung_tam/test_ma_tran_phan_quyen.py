@@ -93,9 +93,6 @@ _DON_MO = 'đơn đang mở của chính người gọi — của người khác
 _LENH = 'lệnh chụp của đúng điện thoại đang giữ lệnh — máy khác coi như lệnh đã hết (409)'
 _CHI_CHU = 'cùng địa bàn sửa được của nhau nhưng không xóa (24/11/2026)'
 _DON_WEB = {'mau': 'x', 'du_lieu': {}}
-_LO_DANG_LAM = ('trung_tam/routers/ra_soat.py roi_dang_lam không gọi kiem_quyen (bản Rust tuyen_ghi/ra_soat.rs làm y như vậy): người ngoài '
-                'địa bàn nhận 204 thay vì 403. Chỉ xóa dòng "đang làm" của chính người gọi và dọn dòng quá hạn của địa bàn đó nên không '
-                'lộ, không đổi dữ liệu của ai — phát hiện 28/11/2026, chờ sửa mã')
 
 BANG = {
     # ---- trang_dau, suc_khoe, ban_app
@@ -159,7 +156,7 @@ BANG = {
     'POST /api/v1/ra-soat-dong/{id_}/chep': S(json={'phien_ban': 1, 'trang_thai': 'Đã kiểm'}),
     'DELETE /api/v1/ra-soat-dong/{id_}': S(params={'phien_ban': 1}),
     'PUT /api/v1/dia-ban/{id_}/dang-lam': X(json={'tab': 't1'}),
-    'DELETE /api/v1/dia-ban/{id_}/dang-lam': X(params={'tab': 't1'}, lo={'ngoai': _LO_DANG_LAM}),
+    'DELETE /api/v1/dia-ban/{id_}/dang-lam': X(params={'tab': 't1'}),
     # ---- ra_soat_anh
     'GET /api/v1/ra-soat-dong/{id_}/trang-anh': X(),
     'GET /api/v1/ra-soat-dong/{id_}/anh': X(params={'trang': 0}),
@@ -698,12 +695,14 @@ def test_cung_dia_ban_khong_xoa_cua_nhau(may_khach, vao, phien, tg, subtests):
 NGUOI_KIEM = {'ngoai': (lambda tg: {tg['a']: 'sua'}, _kiem_dia_ban_khac), 'chi_xem': (lambda tg: {tg['b']: 'xem'}, _kiem_chi_xem)}
 
 
-@pytest.mark.parametrize('khoa,nguoi', [pytest.param(k, n, id=f'{n}: {k}', marks=pytest.mark.xfail(strict=True, reason=ly_do))
-                                        for (k, n), ly_do in LO.items()])
-def test_thieu_kiem_quyen_da_biet(may_khach, vao, phien, tg, khoa, nguoi):
-    """Các ca ma trận bỏ qua vì khai lo= ở BANG: phải ĐỎ (xfail chặt). Sửa mã xong thì ca này báo XPASS → bỏ lo= để ca về ma trận."""
-    quyen, kiem = NGUOI_KIEM[nguoi]
-    kiem(may_khach, phien, tg, vao(f'{nguoi}@thu.vn', quyen=quyen(tg)), khoa, _dau_van(phien))
+if LO:          # không có chỗ nào đang chờ sửa thì không sinh ca (tham số rỗng thành một ca "bỏ qua" nằm mãi trong báo cáo)
+    @pytest.mark.parametrize('khoa,nguoi', [pytest.param(k, n, id=f'{n}: {k}', marks=pytest.mark.xfail(strict=True, reason=ly_do))
+                                            for (k, n), ly_do in LO.items()])
+    def test_thieu_kiem_quyen_da_biet(may_khach, vao, phien, tg, khoa, nguoi):
+        """Các ca ma trận bỏ qua vì khai lo= ở BANG: phải ĐỎ (xfail chặt). Sửa mã xong thì ca này báo XPASS → bỏ lo= để ca về ma trận.
+        Ca đầu tiên của loại này: DELETE /dia-ban/{id}/dang-lam không kiểm quyền (28/11/2026, sửa ngay trong PR đó)."""
+        quyen, kiem = NGUOI_KIEM[nguoi]
+        kiem(may_khach, phien, tg, vao(f'{nguoi}@thu.vn', quyen=quyen(tg)), khoa, _dau_van(phien))
 
 
 # ---------------------------------------------------------------------------------------------------------------- của chính người gọi
