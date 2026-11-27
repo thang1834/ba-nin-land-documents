@@ -122,7 +122,7 @@ function gui() {
 </template>
 
 <style scoped>
-/* đệm vùng an toàn (tai thỏ, góc bo, vạch Home — index.html khai viewport-fit=cover): thanh nút và khung ký không nằm dưới chúng */
+/* đệm vùng an toàn (tai thỏ, góc bo, vạch Home — TrangChup bật viewport-fit=cover): thanh nút và khung ký không nằm dưới chúng */
 .ky-tm { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #fff;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* cầm dọc: quay 90° quanh góc trên trái, đặt ở mép phải → khối rộng bằng chiều cao màn hình; mép của khối đã quay ứng với mép màn hình:
