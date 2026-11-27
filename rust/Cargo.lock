@@ -1434,6 +1434,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "kho_drive"
+version = "0.1.0"
+dependencies = [
+ "buoc_1",
+ "cau_hinh",
+ "chrono",
+ "futures-util",
+ "getrandom 0.4.3",
+ "google",
+ "loi",
+ "phu_phan_loai",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "sqlx",
+ "tokio",
+ "xlsx",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1580,6 +1600,7 @@ dependencies = [
  "base64 0.22.1",
  "cau_hinh",
  "chrono",
+ "don",
  "flate2",
  "form_urlencoded",
  "futures-util",
@@ -1588,6 +1609,7 @@ dependencies = [
  "httpdate",
  "hyper",
  "hyper-util",
+ "kho_drive",
  "loi",
  "md-5",
  "regex",
@@ -1598,6 +1620,7 @@ dependencies = [
  "tokio",
  "tower-service",
  "xlsx",
+ "zip",
 ]
 
 [[package]]

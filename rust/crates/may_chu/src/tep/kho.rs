@@ -23,7 +23,7 @@ use crate::xac_thuc::kiem_quyen;
 const CHAM_LAI: Duration = Duration::from_secs(3600);
 const LA: Loi = Loi::Nhuong("kho tệp không đọc được");
 
-fn goc(yc: &YeuCau<'_>) -> Kq<PathBuf> {
+pub(super) fn goc(yc: &YeuCau<'_>) -> Kq<PathBuf> {
     match &yc.app.cau_hinh.kho_tep {
         None => Err(Loi::Nhuong("chưa đặt kho tệp")),
         Some(p) if p.is_relative() => Err(Loi::Nhuong("kho tệp là đường dẫn tương đối")),
@@ -36,7 +36,7 @@ fn sha_dung(sha: &str) -> bool {
 }
 
 /// KhoTep.mo: tệp trên đĩa, giờ sửa cũ quá một giờ thì đặt lại (os.utime — đặt cả giờ truy cập), rồi mở để đọc. Không có trên đĩa → nhường.
-fn mo(goc: &std::path::Path, sha: &str) -> Kq<File> {
+pub(super) fn mo(goc: &std::path::Path, sha: &str) -> Kq<File> {
     if !sha_dung(sha) {
         return Err(Loi::Nhuong("sha256 không hợp lệ"));
     }
