@@ -271,6 +271,9 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'Đăng nhập bằng Gmail': 'nút thẻ Tài khoản của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 14/11/2026)',
     'Về máy chủ mặc định': 'nút thẻ Cài đặt của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 15/11/2026)',
     'Tiếp tục': 'nút của danh sách tải xuống của trình duyệt (Ctrl+J) — tải tiếp gói ZIP Hồ sơ / Tải ZIP khi đứt mạng (24/11/2026)',
+    # chữ thôn theo cấp địa bàn (cap-don-vi.ts chuThon, 27/11/2026): nhãn `${…} đưa vào…` mở đầu bằng phần tính lúc chạy —
+    # quet_nhan_vue bỏ qua
+    'Thôn đưa vào báo cáo gom': 'ô của hộp Báo cáo Bước 5 (BaoCaoTrungTam.vue `${chuT} đưa vào báo cáo gom`; phường: TDP …)',
 }
 
 

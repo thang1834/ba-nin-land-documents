@@ -14,7 +14,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
-import { chuTinh, chuXa } from '../chung/cap-don-vi'
+import { capXaChung, chuThon, chuTinh, chuXa } from '../chung/cap-don-vi'
 import { nhomTinh, tenXa, type DiaBan, type Tinh, type TinhTq } from './quan-tri'
 
 const CAP = ['Tỉnh', 'Thành phố']
@@ -24,15 +24,15 @@ const emit = defineEmits<{ doi: [] }>()
 
 const bang = computed(() => nhomTinh(props.ds, props.dsTinh))
 // bảng dùng chung (13/11/2026): STT, sắp xếp, tìm; bấm vào dòng = Sửa
-const COT: Cot<Tinh>[] = [
+const COT = computed<Cot<Tinh>[]>(() => [
   { khoa: 'ten', nhan: 'Tỉnh / thành phố' },
   { khoa: 'xa', nhan: 'Xã / phường', giaTri: t => t.xa.map(x => x.ten_xa).join(', '), lop: 'whitespace-normal' },
-  { khoa: 'so_thon', nhan: 'Thôn', so: true },
+  { khoa: 'so_thon', nhan: chuThon(capXaChung(props.ds.map(d => d.cap_xa))), so: true },
   { khoa: 'so_to', nhan: 'Tờ đã gán', so: true },
   { khoa: 'so_ho_so', nhan: 'Hồ sơ quét', so: true },
   { khoa: 'so_phien', nhan: 'Phiên', so: true },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
-]
+])
 
 // ---- hộp Thêm tỉnh / thành phố
 const moThem = ref(false)
