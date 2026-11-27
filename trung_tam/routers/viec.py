@@ -6,6 +6,9 @@ POST /api/v1/dia-ban/{id}/viec         quyền sửa — {loai, tham_so?, phien_
 GET  /api/v1/dia-ban/{id}/viec         quyền xem — việc của địa bàn, mới nhất trước (?trang_thai=, ?gioi_han= tối đa 200, ?gon=true:
                                        `ket_qua` bỏ các khóa nặng KHOA_NANG — kế hoạch đổi tên, hai nhật ký, kết quả từng file — và ghi tên
                                        khóa đã bỏ vào `ket_qua.rut_gon`; trang theo dõi danh sách dùng bản gọn, cần đủ thì đọc một việc)
+GET  /api/v1/dia-ban/{id}/viec-ton     quyền xem — thanh bên (28/11/2026, trung_tam/viec_ton.py): {may_tho: {song, nghe_luc}, viec: {cho,
+                                       dang_lam, cua_toi: [{id, loai, trang_thai, tien_do}]}, ton: {tiep_nhan, tiep_nhan_tong, so_ngay,
+                                       chua_kiem, bao_cao}} — chỉ đếm, không tên máy thợ
 GET  /api/v1/viec/{id}                 quyền xem — một việc, `ket_qua` đầy đủ
 POST /api/v1/viec/{id}/huy             quyền sửa — hủy việc đang chờ / đang làm
 POST /api/v1/viec/nhan                 quản trị viên — {loai: [...], dia_ban_id?, giay_thue?, may?: {ten_may, ten_may_nb, llm: {ok, ly_do}}}
@@ -22,7 +25,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from trung_tam import dong_bo, nhat_ky
+from trung_tam import dong_bo, nhat_ky, viec_ton
 from trung_tam import may_tho as MT
 from trung_tam import mo_hinh as M
 from trung_tam import viec as V
@@ -138,6 +141,14 @@ def danh_sach_viec(id_: int, trang_thai: str = '', gioi_han: int = 50, gon: bool
         cau = cau.where(M.Viec.trang_thai == trang_thai)
     ra = ra_viec_gon if gon else V.ra_viec
     return [ra(v) for v in phien.execute(cau).scalars()]
+
+
+@router.get('/dia-ban/{id_}/viec-ton')
+def viec_ton_dia_ban(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, 'xem')
+    return viec_ton.tinh(phien, id_, ai.nguoi.id)
 
 
 @router.post('/viec/nhan')
