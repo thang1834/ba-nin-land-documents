@@ -235,3 +235,37 @@ def test_chua_noi_drive_hay_chua_co_so(may_khach, vao, db, phien):
     h = vao('xem2@gmail.com', quyen={trong.id: 'xem'})
     d = _doc(may_khach, h, trong.id)
     assert d['co_thon'] is False and d['tong'] == 0 and d['nhom_thon'] is None
+
+
+# ------------------------------------------------------------------------------------------------------------ phường: TDP (28/11/2026)
+def _thanh_phuong(phien, db):
+    db.cau_hinh = {**(db.cau_hinh or {}), 'dia_chi_2_cap': {'xa_moi': 'Phường Q', 'tinh_moi': 'Tỉnh T', 'xa_cu': []}}
+    phien.commit()
+
+
+def test_phuong_nhom_chua_gan_tdp_va_cau_loi(may_khach, vao, db, phien):
+    """Người dùng: "đơn vị hành chính là phường thì phải là tổ dân phố (TDP)" — nhóm chưa gán, câu lỗi theo cấp; xã giữ chữ thôn."""
+    _thanh_phuong(phien, db)
+    h = vao('xem@gmail.com', quyen={db.id: 'xem'})
+    d = _doc(may_khach, h, db.id, theo='thon')
+    assert [n['ten'] for n in d['nhom_thon']] == ['Thôn A', 'Thôn B', 'Chưa gán TDP']
+    assert [x['Mã tờ-thửa'] for x in _doc(may_khach, h, db.id, theo='thon', thon='Chưa gán TDP')['dong']] == ['9_9', '55_1']
+    assert _doc(may_khach, h, db.id, theo='thon_cu')['nhom_thon'][-1]['ten'] == 'Chưa gán thôn cũ'
+    assert _doc(may_khach, h, db.id, 422, thon='Thôn A')['loi'] == 'Chọn Xem theo TDP / thôn cũ trước khi chọn TDP.'
+    assert _doc(may_khach, h, db.id, 422, theo='thon', thon='Thôn C')['loi'] == 'Không có "Thôn C" trong danh sách TDP.'
+    assert TT.PhanThon(phien, db.id).nhom('', '', 'thon') == {'Chưa gán TDP': []}
+
+
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
+def test_phuong_sheet_ghi_tdp_va_ca_phuong(may_khach, vao, db, drive, phien):
+    _thanh_phuong(phien, db)
+    xem = vao('xem@gmail.com', quyen={db.id: 'xem'})
+    assert may_khach.post(f'/api/v1/dia-ban/{db.id}/so-theo-doi/google-sheet', headers=xem).status_code == 200
+    (_, f), = drive.sheet()
+    assert f['name'] == 'Sổ theo dõi theo TDP — Xã Q'
+    b = _bang(f['du_lieu'])
+    assert list(b) == ['Tổng hợp', 'Thôn A', 'Thôn B', 'Chưa gán TDP']
+    tong = b['Tổng hợp']
+    assert tong[0][0] == 'SỔ THEO DÕI THEO TDP — XÃ Q'
+    assert 'nhiều TDP được tính cho mọi TDP có tờ đó' in tong[1][0]
+    assert ['TDP', *SDS.COT_TONG] in tong and any(x and x[0] == 'Cả phường (mỗi thửa một lần)' for x in tong)

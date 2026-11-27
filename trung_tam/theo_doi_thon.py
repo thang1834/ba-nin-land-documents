@@ -16,7 +16,6 @@ from trung_tam import mo_hinh as M
 from trung_tam import theo_doi as TD
 
 THEO = ('thon', 'thon_cu')
-TEN_THEO = {'thon': 'thôn', 'thon_cu': 'thôn cũ'}
 COT_TO, COT_TO3 = 'Số tờ bản đồ', 'Số tờ bản đồ (3 cấp)'
 
 
@@ -29,17 +28,23 @@ def _ma():
     return config, importlib.import_module('1_process_land_data')
 
 
-def chua_gan(theo):
-    _, B1 = _ma()
-    return B1.CHUA_GAN_THON_CU if theo == 'thon_cu' else B1.CHUA_GAN_THON
+def chua_gan(theo, cap_xa=''):
+    """Tên nhóm thửa không về thôn nào: 'Chưa gán thôn' / 'Chưa gán thôn cũ' (tên file chưa gán của Bước 1); phường: 'Chưa gán TDP'
+    (cap_xa — config.chu_thon, 28/11/2026)."""
+    cfg, B1 = _ma()
+    if theo == 'thon_cu':
+        return B1.CHUA_GAN_THON_CU
+    return B1.CHUA_GAN_THON.replace('thôn', cfg.chu_thon(cap_xa))
 
 
 class PhanThon:
     """Thôn của một địa bàn (bảng thon) → nhóm của từng thửa theo tờ 2 cấp / 3 cấp."""
 
     def __init__(self, phien, dia_ban_id):
+        from trung_tam import cap_dia_ban
         cfg, _ = _ma()
         self._cfg = cfg
+        self.cap_xa = cap_dia_ban.cap_xa_id(phien, dia_ban_id)
         ds = phien.execute(select(M.Thon.ten, M.Thon.to_ban_do, M.Thon.thon_cu).where(M.Thon.dia_ban_id == dia_ban_id)
                            .order_by(M.Thon.thu_tu, M.Thon.id)).all()
         to = {t: list(dict.fromkeys(x for x in map(cfg.chuan_to, ds_to or []) if x)) for t, ds_to, _ in ds}
@@ -48,6 +53,9 @@ class PhanThon:
         self._cua = cfg.thon_theo_to(self.to_thon)
         self._noi = cfg.thon_cu_theo_thon_moi(self.to_thon, self.thon_cu)
         self._nho = {}
+
+    def chua_gan(self, theo):
+        return chua_gan(theo, self.cap_xa)
 
     def co(self, theo='thon'):
         """Địa bàn có khai tờ của thôn (theo='thon') / có thôn cũ ở thôn đã khai tờ (theo='thon_cu') không."""
@@ -66,7 +74,7 @@ class PhanThon:
             c = self._cfg
             cac = self._cua.get(c.chuan_to(to or '')) or []
             self._nho[k] = (c.thon_cua_thua(cac, c.chuan_to(to3 or ''), self.thon_cu, self._noi, theo == 'thon_cu')
-                            or {chua_gan(theo): list(cac)})
+                            or {self.chua_gan(theo): list(cac)})
         return self._nho[k]
 
     def dem(self, hang, theo):
@@ -80,7 +88,7 @@ class PhanThon:
                 x[1] += bool(gcn)
                 x[2] += bool(don)
                 x[3] += not gcn and not don
-        cg = chua_gan(theo)
+        cg = self.chua_gan(theo)
         thu_tu = [t for t in dem if t != cg] + ([cg] if cg in dem else [])
         return [{'ten': t, 'tong': dem[t][0], 'gcn': dem[t][1], 'don': dem[t][2], 'thieu': dem[t][3]} for t in thu_tu]
 
