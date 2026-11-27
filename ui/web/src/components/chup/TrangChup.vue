@@ -88,8 +88,13 @@ watch(() => web.canDangNhap, het => { if (het) tinhTrang.value = 'can_ma' })
 </template>
 
 <style scoped>
-.chup { display: flex; flex-direction: column; gap: 12px; max-width: 520px; min-height: 100dvh; margin: 0 auto; padding: 12px 16px 24px;
+/* Đệm cộng vùng an toàn (index.html khai viewport-fit=cover): tai thỏ, góc bo, vạch Home không che đầu trang / nút cuối trang */
+.chup { display: flex; flex-direction: column; gap: 12px; max-width: 520px; min-height: 100dvh; margin: 0 auto;
+  padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
   background: var(--ui-bg); }
 .chup__dau { display: flex; align-items: center; gap: 8px; }
 :deep(button) { touch-action: manipulation; user-select: none; }
+/* Ô nhập của trang điện thoại ≥ 16 px: nhỏ hơn thì iOS tự phóng to trang khi chạm vào ô (UInput / USelect cỡ lg là 14 px) */
+:deep(input), :deep(select), :deep(textarea) { font-size: 16px; }
 </style>

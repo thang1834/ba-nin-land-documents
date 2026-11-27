@@ -5,7 +5,9 @@
     <!-- Gốc của mọi đường dẫn tương đối (vite base './'): máy chủ trung tâm thay thành '/lam-viec/' khi phục vụ giao diện
          (trung_tam/routers/web.py tìm đúng chuỗi này); npm run dev để nguyên '/' -->
     <base href="/">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: trang điện thoại /lam-viec/chup phủ cả vùng tai thỏ / vạch Home và tự đệm bằng env(safe-area-inset-*)
+         (components/chup/TrangChup.vue, KyToanMan.vue); trên máy tính không có tác dụng -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>GTDD</title>
     <link rel="icon" href="favicon.ico" sizes="any" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />

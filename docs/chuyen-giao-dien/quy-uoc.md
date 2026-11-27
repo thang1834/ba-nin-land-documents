@@ -149,6 +149,7 @@ Quy tắc:
 - Biểu tượng: thêm vào `src/bieu-tuong.ts` (khóa = tên Material như `ui/app.py ICON`, giá trị `material-symbols-light:<tên>`; kiểm tên có trong `node_modules/@iconify-json/material-symbols-light/icons.json`), dùng `bieuTuong('ten')`. Không ghép tên biểu tượng lúc chạy, không dùng bộ biểu tượng chưa cài (build lỗi là đúng).
 - Nhãn: giữ nguyên văn nhãn của trang Streamlit (`▶ …`, `⏹ Dừng`, `Xác nhận dừng`, `⬇ Tải …`, `↻ Đọc lại`…) — nhãn nằm trong template / prop chữ / chuỗi ngắn để bộ quét nhãn thấy (mục 7.3).
 - Kiểu: token ở `src/assets/main.css` (`--gtdd-*`); nút viên thuốc là mặc định của `UButton`; nút chính `color="primary"`, nút phụ `color="neutral" variant="outline"`; không màu nhấn khác.
+- Khả năng truy cập (28/11/2026, test `ui/web/tests/kha-nang-truy-cap.test.ts`): chữ phụ dùng biến chung `gtdd-chu-phu` của `main.css` (hoặc lớp `text-muted` của Nuxt UI — cùng màu), không viết cứng mã xám cho chữ — màu chữ trên nền sáng phải đạt 4,5 : 1; chữ tối thiểu 12 px (trừ nhãn vẽ trên bản đồ); ô nhập dựng bằng HTML thuần phải có `aria-label` hoặc nằm trong `<label>`; ô nhập của trang điện thoại `components/chup/` cỡ chữ ≥ 16 px (đã đặt chung ở `TrangChup.vue`) và phần ghim / phủ kín màn hình phải đệm `env(safe-area-inset-*)`.
 
 ### 3.3 Test bắt buộc của một PR trang
 
