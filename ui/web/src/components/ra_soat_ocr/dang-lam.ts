@@ -41,7 +41,7 @@ export function roiKhiDong(diaBanId: number | null, tab: string, p: PhienTrungTa
   const h: Record<string, string> = { Authorization: `Bearer ${p.phien}` }
   if (p.ban) h['X-BaNin-Ban'] = p.ban
   void goi(`${p.may_chu}/api/v1/dia-ban/${diaBanId}/dang-lam?tab=${encodeURIComponent(tab)}`, { method: 'DELETE', keepalive: true, headers: h })
-    .catch(() => undefined)
+    .catch(() => undefined)                              // trang đang đóng, không báo được ai: máy chủ tự bỏ mục sau 90 giây
   return true
 }
 
@@ -55,6 +55,7 @@ export function taoDangLam(o: { diaBanId: () => number | null; viTri: () => ViTr
   let phien: PhienTrungTam | null = null
 
   function xoaMuc() {
+    // xóa không được (mất mạng): máy chủ tự bỏ mục sau 90 giây
     if (daGui !== null) void trungTam.del(`/api/v1/dia-ban/${daGui}/dang-lam`, { tab }).catch(() => undefined)
     daGui = null
   }
