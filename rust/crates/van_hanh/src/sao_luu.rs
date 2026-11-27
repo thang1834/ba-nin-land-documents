@@ -478,9 +478,10 @@ fn ten_sql<'a>(ten: &'a str, loai: &str) -> Kq<&'a str> {
     if dau && b.all(|c| c.is_ascii_alphanumeric() || c == b'_') {
         return Ok(ten);
     }
+    // `{ten!a}`: ascii() chứ không repr() — tên có ký tự ngoài ASCII in trùng bản Python từng ký tự
     Err(Loi::Thoat(format!(
         "{loai} tên lạ {} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)",
-        py::repr_str(ten)
+        py::ascii_str(ten)
     )))
 }
 
@@ -720,6 +721,10 @@ pub fn liet_ke(moi: &Moi) -> Kq<()> {
 }
 
 pub fn khoi_phuc(moi: &Moi, csdl: Option<&str>, ban: Option<&str>, kho_tep: Option<&str>) -> Kq<()> {
+    // tên lạ: dừng trước khi tải bản sao lưu về (co_csdl xét lại)
+    if let Some(c) = csdl.filter(|c| !c.is_empty()) {
+        ten_sql(c, "CSDL")?;
+    }
     let mut dr = drive::mo(&moi.p(moi::TEP_TOKEN), &moi.google)?;
     if let Some(c) = csdl.filter(|c| !c.is_empty()) {
         let ten_ban = {
@@ -808,6 +813,27 @@ mod tests {
             assert!(sql_dem_dong(&["ho_so".to_string(), la.to_string()]).is_err());
         }
         assert!(matches!(ten_sql("x' or '1'='1", "CSDL"), Err(Loi::Thoat(_))));
+    }
+
+    /// Kiểm chéo #777: câu báo in tên bằng `ascii()` của Python — ký tự ngoài ASCII (kể cả thứ `repr` để nguyên: dấu cách không ngắt,
+    /// ký tự không bề rộng, chữ số rộng) thành dãy thoát; xuống dòng cuối tên, chữ số Unicode không lọt.
+    #[test]
+    fn ten_sql_cau_bao_ascii_nhu_python() {
+        // `~` = dấu `\` của dãy thoát
+        for (ten, mong) in [
+            ("a\u{a0}b", "'a~xa0b'"),
+            ("a\u{200b}b", "'a~u200bb'"),
+            ("a\u{ff11}", "'a~uff11'"),
+            ("có", "'c~xf3'"),
+            ("ho_so\n", "'ho_so~n'"),
+            ("x' or '1'='1", r#""x' or '1'='1""#),
+        ] {
+            let mong = mong.replace('~', "\\");
+            match ten_sql(ten, "CSDL") {
+                Err(Loi::Thoat(c)) => assert_eq!(c, format!("CSDL tên lạ {mong} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)")),
+                _ => unreachable!("{ten:?} phải bị từ chối"),
+            }
+        }
     }
 
     /// Hai bản trùng tên (chạy hai lần trong một phút): `sorted(…, reverse=True)` của Python giữ thứ tự Drive trả về giữa bản

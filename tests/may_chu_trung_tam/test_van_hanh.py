@@ -345,3 +345,26 @@ def test_dem_dong_tu_choi_ten_bang_la(monkeypatch):
     with pytest.raises(SystemExit, match='^CSDL tên lạ'):
         vh.co_csdl(r"x\' or 1=1 --")
     assert cau == []
+
+
+def test_ten_sql_neo_ca_chuoi_chi_ascii_va_moi_bang_that_deu_qua():
+    """Kiểm chéo #777. (1) Khớp CẢ chuỗi: xuống dòng / khoảng trắng ở đầu hay cuối không lọt (`$` của re khớp trước \\n cuối — ở đây
+    là fullmatch). (2) Chỉ ASCII: chữ số / chữ cái Unicode mà str.isalnum, \\w, [a-z] kèm IGNORECASE nhận (số Ả Rập – Ấn, chữ rộng, ſ, K
+    Kelvin) đều bị từ chối. (3) Mọi bảng thật (mo_hinh + alembic_version) và hai tên CSDL của lệnh đều qua — bảng mới đặt tên lạ thì
+    hỏng ở đây chứ không phải ở lượt thử khôi phục Chủ nhật trên máy chủ. (4) Câu báo in tên bằng ascii()."""
+    import pytest
+
+    from trung_tam import mo_hinh as M
+    vh = _vh()
+    # ٣ (số Ả Rập – Ấn), １ và ａ (chữ rộng), ſ, K Kelvin, ó, dấu cách không ngắt, ký tự không bề rộng
+    la = [f'a{chr(m)}' for m in (0x663, 0xff11, 0xff41, 0x17f, 0x212a, 0xf3, 0xa0, 0x200b)]
+    for ten in ['ho_so\n', '\nho_so', 'ho_so\r\n', 'ho_so ', ' ho_so', 'ho_so\x00', 'ho\x0bso', *la, '', '9', 'a-b', 'a.b', 'a;b', 'a$b', 'public.ho_so',
+                '"ho_so"', 'a/*b*/']:
+        with pytest.raises(SystemExit) as e:
+            vh._ten_sql(ten, 'Bảng')
+        assert str(e.value) == f'Bảng tên lạ {ascii(ten)} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)'
+        assert str(e.value)[len('Bảng tên lạ '):-len(' — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)')].isascii()
+    bang = sorted(M.Base.metadata.tables) + ['alembic_version']
+    assert len(bang) > 40 and 'ho_so' in bang
+    for ten in [*bang, vh.CSDL, vh.CSDL_THU, 'A', '_', '_9', 'Zz_09']:
+        assert vh._ten_sql(ten, 'Bảng') == ten
