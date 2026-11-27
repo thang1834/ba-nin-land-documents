@@ -18,7 +18,9 @@ import type { DiaBanTtDung } from '../../api/dia-ban-tt'
 import { usePhimTrang } from '../../api/phim-trang'
 import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
+import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chuThon } from '../chung/cap-don-vi'
 import CotTheoNgay from '../chung/CotTheoNgay.vue'
 import ImageViewer from '../chung/ImageViewer.vue'
 import { luaChonNguoiLam, MOI_NGUOI, thamNguoiLam } from '../nhap_don/don-tt'
@@ -566,7 +568,7 @@ const nhanTrang = computed(() => {
       <span class="truncate" :title="nhanTripod(tripod)">Tripod: {{ nhanTripod(tripod) }}</span>
       <!-- 18/11/2026: phím chụp hiện bằng UKbd (trước là chữ trong tooltip) -->
       <span class="flex items-center gap-1 text-xs text-muted"><UKbd value="F8" size="sm" /> GCN <UKbd value="F9" size="sm" /> GT</span>
-      <USelect v-model="thonMoi" :items="ds?.thon ?? []" placeholder="Thôn" size="sm" class="ml-auto w-40" />
+      <USelect v-model="thonMoi" :items="ds?.thon ?? []" :placeholder="chuThon(capXaDangChon())" size="sm" class="ml-auto w-40" />
       <UButton label="Hồ sơ mới" :icon="bieuTuong('add')" size="sm" :disabled="!thonMoi" :loading="dangTao" @click="hoSoMoi" />
     </div>
 
