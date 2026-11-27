@@ -225,3 +225,26 @@ def test_moc_bo_dia_ban_da_cat(may_nd):
         ra.append((r.status_code, r.json(), [(d, n, GIO.sub('', x)) for d, n, x in moc], r.headers.get('x-banin-cua', 'python')))
     assert ra[0][:3] == ra[1][:3], ra
     assert ra[1][3] == 'rust' and 'bac_ninh/cam_ly' not in ra[1][1]['da_chup']
+
+
+def test_hang_chep_tay_khop_ban_python():
+    """Hằng số #741 / #748 chép tay trong Rust (không qua bang_py.py) bằng giá trị bên Python: trần xlsx, mẫu / thời hạn, tên tệp mẫu
+    Word, trường của DuLieu / Thua theo thứ tự khai (thứ tự lỗi LoiForm và model_dump)."""
+    import re
+    from pathlib import Path
+
+    from trung_tam import nhat_ky_xem as X
+    from trung_tam.routers import nhap_don as ND
+    DD, F, _ = ND.loi()
+    import config
+    src = Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src'
+    xuat = (src / 'tuyen_ghi/nhat_ky_xuat.rs').read_text('utf-8')
+    for ten, gt in (('TRAN_EXCEL', X.TRAN_EXCEL), ('LO_DOC', X.LO_DOC), ('DAI_O', X.DAI_O)):
+        assert re.search(rf'const {ten}: \w+ = ([\d_]+);', xuat)[1].replace('_', '') == str(gt), ten
+    md = (src / 'tuyen/nhap_don_mac_dinh.rs').read_text('utf-8')
+    assert re.findall(r'\("(\w+)", "([^"]+)"\)', re.search(r'const MAU:[^=]+=([^;]+);', md)[1]) == [(m, DD.nhan_mau(m)) for m in DD.MAU]
+    assert re.findall(r'"([^"]+)"', re.search(r'const THOI_HAN:[^=]+=([^;]+);', md)[1]) == list(DD.THOI_HAN)
+    giay = (src / 'tuyen_ghi/nhap_don_giay.rs').read_text('utf-8')
+    assert dict(re.findall(r'\("(\w+)", "([^"]+\.docx)"\)', giay)) == {m: Path(getattr(config, k)).name for m, (_, k) in DD.MAU.items()}
+    assert re.findall(r'"(\w+)"', re.search(r'const O_DU_LIEU:[^=]+=([^;]+);', giay)[1]) == [k for k in F.DuLieu.model_fields if k != 'cac_thua']
+    assert re.findall(r'"(\w+)"', re.search(r'const O_THUA:[^=]+=([^;]+);', giay)[1]) == list(F.Thua.model_fields)
