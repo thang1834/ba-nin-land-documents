@@ -446,13 +446,14 @@ def doc_phieu(cac_tep):
         goi['con'] = goi['con'] and tra_loi
         return chu
     for i, img in enumerate(anh, 1):
-        kq, hinh = [], None
+        kq, hinh, rap_loi = [], None, False
         if co_rap:
             try:
                 kq, hinh = _doc_rapidocr(img, i)
             except Exception:  # noqa: BLE001 — model RapidOCR lỗi: nhờ model OCR cả trang, không có thì báo câu
                 if not goi['con']:
                     raise LoiPhieu('Không đọc được phiếu bằng RapidOCR — thử lại, hoặc gõ tay Tờ / Thửa.') from None
+                rap_loi = True
             if kq:
                 nguon.add('rapidocr')
         nghi = [d for d in kq if d['nghi']]
@@ -475,9 +476,11 @@ def doc_phieu(cac_tep):
         chu = hoi(img, PROMPT)                  # cả trang một lần: nhiều dòng không chắc, hay RapidOCR không thấy bảng / dòng nào
         llm = doc_json(chu, i) if chu else None
         if llm is None:
-            if not co_rap and not goi['con']:
-                raise LoiPhieu('Không đọc được phiếu: model OCR không trả lời (hoặc chưa cấu hình) và máy này chưa cài RapidOCR — '
-                               'gõ tay Tờ / Thửa.')
+            # trang không có kết quả RapidOCR (chưa cài / lỗi) mà model không đọc được (không trả lời, chưa cấu hình, trả lời sai dạng):
+            # báo lỗi — trả 0 dòng thì người dùng tưởng phiếu trắng (27/11/2026, góp ý rà soát #772)
+            if not co_rap or rap_loi:
+                raise LoiPhieu('Không đọc được phiếu: model OCR không đọc được (không trả lời, chưa cấu hình hoặc trả lời sai dạng) và '
+                               + ('RapidOCR lỗi' if rap_loi else 'máy này chưa cài RapidOCR') + ' — gõ tay Tờ / Thửa.')
             con_nghi = con_nghi or bool(nghi)
             dong += kq
             continue

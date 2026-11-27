@@ -292,6 +292,22 @@ def test_rapidocr_that_doc_phieu_danh_may(llm_gia, monkeypatch):
     assert kq['nguon'] == 'rapidocr' and llm_gia.lan == [] and all(not d['nghi'] for d in kq['dong'])
 
 
+@pytest.mark.parametrize('rap', ['khong_cai', 'loi'])
+def test_model_tra_sai_dang_ma_khong_doc_duoc_rapidocr_thi_bao_loi(llm_gia, monkeypatch, rap):
+    """Không có kết quả RapidOCR (chưa cài / lỗi) mà model trả lời sai dạng: báo lỗi, không trả kết quả rỗng như phiếu trắng
+    (góp ý rà soát #772 — trước: `goi['con']` còn đúng nên lọt, ra 0 dòng nhãn rapidocr)."""
+    from ocr import toa_do
+    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: rap == 'loi')
+
+    def hong(*a, **k):
+        raise RuntimeError('model RapidOCR hỏng')
+    monkeypatch.setattr(toa_do, 'khung_dong', hong)
+    llm_gia.tra('Tôi không đọc được.')
+    with pytest.raises(PK.LoiPhieu, match='Không đọc được phiếu') as e:
+        PK.doc_phieu([_png()])
+    assert e.value.trang_thai == 422 and len(llm_gia.lan) == 1
+
+
 def test_khong_model_khong_rapidocr(monkeypatch):
     from ocr import toa_do
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)
