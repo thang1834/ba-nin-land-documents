@@ -90,7 +90,7 @@ describe('BaoCaoTrungTam — hộp Báo cáo Bước 5 trên máy chủ trung t�
     datCap('Phường')
     await flushPromises()
     for (const cau of ['TDP đưa vào báo cáo gom', 'TDP chưa OCR xong (không có trong báo cáo): Thôn C', 'Kèm đơn ĐKĐĐ (chưa có GCN) của TDP chọn',
-      'Báo cáo đã xuất (gom nhiều TDP)', 'Các TDP đã OCR xong']) expect(chu()).toContain(cau)
+      'Báo cáo đã xuất (gom nhiều TDP)', 'Các TDP đã OCR xong', 'Báo cáo Bước 5 — (cả phường)']) expect(chu()).toContain(cau)
     expect(chu()).not.toContain('Thôn đưa vào báo cáo gom')
     datCap('Xã')
     await flushPromises()
