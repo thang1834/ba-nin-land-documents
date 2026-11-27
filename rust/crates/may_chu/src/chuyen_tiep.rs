@@ -111,7 +111,7 @@ pub async fn chuyen(app: &UngDung, yeu_cau: Request<Body>) -> Response<Body> {
             ghi!(
                 "{} {} → Python không trả lời ({})",
                 dau.method,
-                dau.uri.path(),
+                an_ve(dau.uri.path()),
                 if e.is_connect() {
                     "không nối được"
                 } else {
@@ -122,7 +122,12 @@ pub async fn chuyen(app: &UngDung, yeu_cau: Request<Body>) -> Response<Body> {
             tra_loi::loi(app, &dau.headers, StatusCode::BAD_GATEWAY, "may_chu_dang_ban", cau)
         }
         Err(_) => {
-            ghi!("{} {} → Python quá {} giây chưa trả lời", dau.method, dau.uri.path(), han.as_secs());
+            ghi!(
+                "{} {} → Python quá {} giây chưa trả lời",
+                dau.method,
+                an_ve(dau.uri.path()),
+                han.as_secs()
+            );
             let cau = "Máy chủ xử lý quá lâu — thử lại sau.";
             tra_loi::loi(app, &dau.headers, StatusCode::GATEWAY_TIMEOUT, "may_chu_dang_ban", cau)
         }
@@ -247,6 +252,19 @@ impl http_body::Body for DemThan {
     }
 }
 
+/// Vé tải nằm trong đường dẫn (`/api/v1/tai-zip-ho-so/{vé}`, `/tai-zip-chia/{vé}`) dùng được 12 giờ: nhật ký thay vé bằng "…" như
+/// ve_tai.AnVeTrongNhatKy của bản Python.
+pub fn an_ve(duong: &str) -> std::borrow::Cow<'_, str> {
+    for dau in ["/api/v1/tai-zip-ho-so/", "/api/v1/tai-zip-chia/"] {
+        if let Some(i) = duong.find(dau) {
+            let sau = i + dau.len();
+            let het = duong[sau..].find('/').map_or(duong.len(), |j| sau + j);
+            return format!("{}…{}", &duong[..sau], &duong[het..]).into();
+        }
+    }
+    duong.into()
+}
+
 #[cfg(test)]
 mod test {
     use std::net::IpAddr;
@@ -298,5 +316,18 @@ mod test {
         );
         assert!(!d.headers.contains_key("x-forwarded-host"));
         assert_eq!(d.uri, "http://127.0.0.1:2/a?b");
+    }
+
+    #[test]
+    fn an_ve_nhu_python() {
+        // ve_tai._VE_TRONG_DUONG
+        for (vao, ra) in [
+            ("/api/v1/tai-zip-ho-so/abc-_9", "/api/v1/tai-zip-ho-so/…"),
+            ("/api/v1/tai-zip-chia/abc/x", "/api/v1/tai-zip-chia/…/x"),
+            ("/api/v1/bao-cao/3/ho-so", "/api/v1/bao-cao/3/ho-so"),
+            ("/api/v1/tai-zip-khac/abc", "/api/v1/tai-zip-khac/abc"),
+        ] {
+            assert_eq!(an_ve(vao), ra, "{vao}");
+        }
     }
 }
