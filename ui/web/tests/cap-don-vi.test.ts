@@ -1,6 +1,6 @@
 // Chữ cấp đơn vị (components/chung/cap-don-vi.ts): cấp THẬT máy chủ trả (cap_tinh / cap_xa), chưa biết thì chữ chung.
 import { describe, expect, it } from 'vitest'
-import { chuThon, capXaChung, chuThonNho, chuTinh, chuXa, NHAN_THON, NHAN_XA } from '../src/components/chung/cap-don-vi'
+import { chuCaXa, chuThon, capXaChung, chuThonNho, chuTinh, chuXa, NHAN_THON, NHAN_XA } from '../src/components/chung/cap-don-vi'
 
 describe('chữ cấp đơn vị (cap-don-vi)', () => {
   it('cấp thật khi máy chủ biết, chữ chung khi chưa biết; thôn theo cấp của địa bàn', () => {
@@ -13,5 +13,6 @@ describe('chữ cấp đơn vị (cap-don-vi)', () => {
     expect([capXaChung(['Xã', 'Xã']), capXaChung(['Phường']), capXaChung(['Xã', 'Phường']), capXaChung(['Xã', '']), capXaChung([])])
       .toEqual(['Xã', 'Phường', '', '', ''])
     expect(chuThon(capXaChung(['Xã', 'Phường']))).toBe(NHAN_THON)
+    expect([chuCaXa('Phường'), chuCaXa('Xã'), chuCaXa('Đặc khu'), chuCaXa('')]).toEqual(['cả phường', 'cả xã', 'cả xã', 'cả xã'])
   })
 })

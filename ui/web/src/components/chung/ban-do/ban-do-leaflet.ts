@@ -46,11 +46,16 @@ export interface KetQuaTimChu {
   ds: { ma: string; to: string; thua: string; chu: string; loai_dat: string; dien_tich: string; tdp: string }[]
 }
 
-export const NEN = [
+// gui_goc: máy chủ ảnh nền đòi biết trang nào gọi (OpenStreetMap trả ảnh "Access blocked" khi yêu cầu không có Referer — 28/11/2026;
+// trang đặt Referrer-Policy: same-origin nên mặc định không gửi) → riêng lớp đó gửi TÊN MIỀN của trang (không kèm đường dẫn).
+const GUI_GOC = 'strict-origin-when-cross-origin'
+// nguon: dòng ghi nguồn bắt buộc của lớp nền (chính sách ảnh nền OSM) — hiện ở góc dưới phải khi đang dùng nền đó.
+export const NEN: { ten: string; url: string; native: number; ve_tinh: boolean; gui_goc?: boolean; nguon?: string }[] = [
   { ten: 'Vệ tinh (Google)', url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', native: 20, ve_tinh: true },
   { ten: 'Vệ tinh (Esri)', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', native: 18, ve_tinh: true },
   { ten: 'Đường phố (Google)', url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', native: 20, ve_tinh: false },
-  { ten: 'Đường phố (OpenStreetMap)', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', native: 19, ve_tinh: false },
+  { ten: 'Đường phố (OpenStreetMap)', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', native: 19, ve_tinh: false, gui_goc: true,
+    nguon: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors' },
   { ten: 'Không nền', url: '', native: 19, ve_tinh: false },
 ]
 
@@ -189,11 +194,14 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
 
   // ---- nền
   let lopNen: L.TileLayer | null = null
+  const ghiNguon = L.control.attribution({ prefix: false, position: 'bottomright' })      // chỉ gắn vào bản đồ khi nền đang dùng có `nguon`
   function veTinh() { const n = NEN.find(x => x.ten === CAI.nen); return !!(n && n.ve_tinh) }
   function datNen() {
     if (lopNen) { map.removeLayer(lopNen); lopNen = null }
     const n = NEN.find(x => x.ten === CAI.nen) || NEN[0]!
-    if (n.url) lopNen = L.tileLayer(n.url, { maxZoom: 22, maxNativeZoom: n.native }).addTo(map)
+    if (n.nguon) ghiNguon.addTo(map); else ghiNguon.remove()
+    if (n.url) lopNen = L.tileLayer(n.url, { maxZoom: 22, maxNativeZoom: n.native, referrerPolicy: n.gui_goc ? GUI_GOC : false, attribution: n.nguon })
+      .addTo(map)
     veLai()
   }
 
@@ -637,12 +645,12 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     onAdd() {
       const d = L.DomUtil.create('div', 'bdk')
       d.innerHTML = '<div class="thanh">'
-        + '<div class="tim kinh"><input type="text" class="bdk-tim" placeholder="Số thửa, tờ_thửa hoặc tên chủ">' + SVG.kinhLup + '</div>'
+        + '<div class="tim kinh"><input type="text" class="bdk-tim" aria-label="Tìm thửa" placeholder="Số thửa, tờ_thửa hoặc tên chủ">' + SVG.kinhLup + '</div>'
         + '<button class="nut-tron kinh nut-caidat" title="Cài đặt bản đồ (S)">' + SVG.caiDat + '</button></div>'
         + '<div class="tb bdk-tb"></div>'
         + '<div class="ds-ten kinh bdk-ds" hidden></div>'
         + '<div class="bang kinh">'
-        + '<label style="margin-top:0" class="bdk-nhan-mau"></label><select class="bdk-mau"><option value="to">Tô trong thửa</option><option value="vien">Viền thửa</option><option value="tat">Tắt</option></select>'
+        + '<label style="margin-top:0" class="bdk-nhan-mau"></label><select class="bdk-mau" aria-label="Màu trạng thái"><option value="to">Tô trong thửa</option><option value="vien">Viền thửa</option><option value="tat">Tắt</option></select>'
         + '<div class="bdk-chugiai" style="margin-top:4px"></div>'
         + '<label class="hang" style="margin-top:8px"><input type="checkbox" class="bdk-nhan"> Hiện số thửa</label>'
         + '<label class="hang" style="margin-top:4px"><input type="checkbox" class="bdk-ten"> Hiện tên chủ</label>'
@@ -720,8 +728,10 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       d.innerHTML = '<div class="leaflet-bar"><a href="#" class="lbd-nut" title="Loại bản đồ (B)">' + SVG.lop + '</a></div>'
         + '<div class="lbd-hop">' + NEN.map(n => {
           const anh = tileMau(n)
-          return '<div class="lbd-muc" data-ten="' + esc(n.ten) + '"><div class="lbd-anh"' + (anh ? ' style="background-image:url(' + esc(anh) + ')"' : '')
-            + '></div><div>' + esc(n.ten) + '</div></div>'
+          // ảnh mẫu của lớp gui_goc là thẻ img (ảnh nền CSS không đặt được referrerpolicy)
+          const trong = anh && n.gui_goc ? '<img src="' + esc(anh) + '" referrerpolicy="' + GUI_GOC + '" alt="">' : ''
+          return '<div class="lbd-muc" data-ten="' + esc(n.ten) + '"><div class="lbd-anh"' + (anh && !n.gui_goc ? ' style="background-image:url(' + esc(anh) + ')"' : '')
+            + '>' + trong + '</div><div>' + esc(n.ten) + '</div></div>'
         }).join('') + '</div>'
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d)
       const hop = d.querySelector<HTMLElement>('.lbd-hop')!
