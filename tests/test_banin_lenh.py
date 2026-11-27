@@ -344,7 +344,7 @@ def test_buoc_1_nhuong_quy_chu_truoc_khi_ghi(tmp_path):
 
 @can_nhi_phan
 @pytest.mark.parametrize('argv', [
-    ['--don-vi', 'An Phú'], ['--dot', 'p1', '--source', 'x'], ['--don-vi', 'An Phú', '--loai', 'ddk'], ['--don-vi', 'An Phú', '--ocr-lai', 'A 1'],
+    ['--dot', 'p1', '--source', 'x'], ['--don-vi', 'An Phú', '--loai', 'ddk'], ['--don-vi', 'An Phú', '--ocr-lai', 'A 1'],
     ['--don-vi', 'An Phú', '--ghi-de'], ['--dot', 'p1', '--phan-tich-lai'], ['--dot', 'p1', '--toa-do'], ['--dot', 'p1', '--skip-ocr'],
     ['--dot', 'p1', '--chi-tao-ra-soat', '--toa-do'], ['--dot', 'p1', '--chi-tao-ra-soat', '--toa-do-llm'], ['--dot', 'p1', '--toa-do-llm']])
 def test_buoc_4_che_do_ocr_nhuong_truoc_khi_ghi(tmp_path, argv):
@@ -358,6 +358,22 @@ def test_buoc_4_che_do_ocr_nhuong_truoc_khi_ghi(tmp_path, argv):
     assert (ma, dong, loi) == (lenh_rust.MA_NHUONG, [], '')
     assert sorted(tmp_path.rglob('*')) == truoc
     assert nk.read_text(encoding='utf-8').startswith('buoc-4' + chr(9))
+
+
+@can_nhi_phan
+@pytest.mark.skipif(os.name != 'nt', reason='OCR theo đơn vị bản Rust chỉ có trên Windows')
+def test_buoc_4_don_vi_khong_co_ho_so_nhu_python(tmp_path):
+    """`banin buoc-4 --don-vi` mà đơn vị chưa có thư mục nguồn, phiên chưa có: từ #756 bản Rust tự làm (không nhường) — cùng chữ in "KHÔNG
+    CÓ HỒ SƠ MỚI", mã thoát 0 với bản Python, không tạo thư mục / file nào (kiểm chéo 27/11/2026; ca OCR thật: test_banin_buoc4_ocr.py)."""
+    kq = {}
+    for ben in ('py', 'rs'):
+        cay(tmp_path / ben)
+        truoc = sorted((tmp_path / ben).rglob('*'))
+        lenh = [nhi_phan(), 'buoc-4'] if ben == 'rs' else [sys.executable, '-X', 'utf8', str(GOC / 'scripts' / '4_ocr_processor.py')]
+        kq[ben] = chay(lenh, tmp_path / ben, ['--don-vi', 'An Phú', '--dia-ban', DB])
+        assert sorted((tmp_path / ben).rglob('*')) == truoc
+    assert kq['rs'][0] == kq['py'][0] == 0 and any('KHÔNG CÓ HỒ SƠ MỚI' in x for x in kq['py'][1])
+    assert kq['rs'][1] == kq['py'][1] and kq['rs'][2] == kq['py'][2] == ''
 
 
 @can_nhi_phan
