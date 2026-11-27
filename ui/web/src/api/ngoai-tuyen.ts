@@ -7,15 +7,27 @@
 // - Khung trang (index.html + assets/*) do service worker public/sw.js trả khi mất mạng; trang ghi vào KHO_VO (luuVo — tài nguyên đã tải
 //   + trang Bản đồ), sw.js lưu thêm assets/* đi qua nó. Bản dựng đổi → bỏ KHO_VO, lưu lại.
 // - Đăng xuất → xoaNgoaiTuyen (hồ sơ thật: tên chủ, thửa) — trước khi xin app đăng xuất.
+// - 28/11/2026 (docs/ke-hoach-cai-thien.md BM-12 — máy dùng chung nhiều người): dữ liệu đã lưu (KHO_API) là của MỘT người. Bỏ dữ liệu
+//   (xoaDuLieuNgoaiTuyen — giữ khung trang, nó không mang dữ liệu hồ sơ, để mở app lúc mất mạng vẫn ra câu báo của bản web chứ không
+//   ra trang lỗi của WebView2) khi: hết phiên / thiết bị bị thu hồi (401 — web.ts datPhienWeb(null)); lời đáp /api/v1/toi vừa đọc từ
+//   máy chủ là người khác người đã lưu (dấu `banin_ngoai_tuyen_nguoi`; chưa có dấu = bản lưu từ trước 28/11/2026, cũng bỏ); bản lưu
+//   không được mở quá HAN_NGOAI_TUYEN_NGAY ngày (mốc `banin_ngoai_tuyen_mo`, xét ở lần đầu đụng tới bản lưu của mỗi lần mở trang). Mất
+//   mạng thì không biết ai đang đăng nhập (phiên do app giữ) — bản lưu trả cho người mở app; chỗ hở còn lại: người khác vừa đăng nhập
+//   ở app mà mạng đứt trước khi trang kịp hỏi /toi. Ghi / xóa KHO_API xếp hàng một: lần xóa xong hẳn rồi lời đáp sau mới được lưu.
 import { reactive } from 'vue'
-import { dangXuatNhapNho } from '../components/ra_soat_ocr/nhap-nho'
+import { donNhoNguoi } from '../components/chung/nho-nguoi'
 import { trongApp } from './app-ba-nin'
 
 export const KHO_API = 'banin-ngoai-tuyen-api'
 export const KHO_VO = 'banin-ngoai-tuyen-vo'
 export const HEADER_LUC = 'X-BaNin-Luu-Luc'
+/** Bản lưu không được mở quá chừng này ngày thì bỏ ở lần mở kế. */
+export const HAN_NGOAI_TUYEN_NGAY = 30
 const GOC_KHOA = 'https://luu.banin.local'
 const KHOA_BAN = 'banin_ngoai_tuyen_ban'
+export const KHOA_NGUOI_LUU = 'banin_ngoai_tuyen_nguoi'
+export const KHOA_MO_LUU = 'banin_ngoai_tuyen_mo'
+const DUONG_TOI = '/api/v1/toi'
 
 /** luc: '' = dữ liệu vừa đọc từ máy chủ; khác '' = trang đang xem bản lưu (ISO, lúc lưu bản cũ nhất vừa trả) vì mất mạng. */
 export const ngoaiTuyen = reactive({ luc: '' })
@@ -36,10 +48,59 @@ type Kho = { open(ten: string): Promise<KhoTep>; delete(ten: string): Promise<bo
 
 let khoHam: () => Kho | null = () => (typeof caches === 'undefined' ? null : caches)
 let batHam: () => boolean = () => trongApp()
-/** Chỉ cho test: thay Cache Storage và điều kiện bật. */
-export function _datMoiTruongNgoaiTuyen(kho: Kho | null, bat: boolean) {
+let bayHam: () => number = () => Date.now()
+/** Chỉ cho test: thay Cache Storage, điều kiện bật và đồng hồ; coi như trang vừa mở (xét hạn lại). */
+export function _datMoiTruongNgoaiTuyen(kho: Kho | null, bat: boolean, bay: () => number = () => Date.now()) {
   khoHam = () => kho
   batHam = () => bat
+  bayHam = bay
+  hang = Promise.resolve()
+  kiem = null
+}
+
+const docMay = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
+const ghiMay = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* bỏ qua */ } }
+
+// ---- hàng ghi / xóa dữ liệu đã lưu, hạn, người
+let hang: Promise<void> = Promise.resolve()
+/** Xếp một việc ghi / xóa KHO_API sau các việc đang chờ; việc lỗi không làm đứt hàng. */
+function xep(viec: () => Promise<void>): Promise<void> {
+  return (hang = hang.then(viec).catch(() => undefined))
+}
+
+/** Bỏ dữ liệu đã lưu + phiên bản tờ đã tải + dấu người; khung trang giữ lại. */
+async function boDuLieu() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('banin_ngoai_tuyen_to_') || k === KHOA_NGUOI_LUU) localStorage.removeItem(k)
+  } catch { /* bỏ qua */ }
+  try {
+    await khoHam()?.delete(KHO_API)
+  } catch { /* bỏ qua */ }
+}
+
+/** Hết phiên / thiết bị bị thu hồi (401): bỏ dữ liệu đã lưu của người vừa hết phiên. */
+export const xoaDuLieuNgoaiTuyen = (): Promise<void> => xep(boDuLieu)
+
+let kiem: Promise<void> | null = null
+/** Lần đầu đụng tới bản lưu của mỗi lần mở trang: quá HAN_NGOAI_TUYEN_NGAY ngày không mở thì bỏ dữ liệu; ghi mốc lần mở này. */
+function kiemHan(): Promise<void> {
+  return (kiem ??= xep(async () => {
+    const bay = bayHam(), mo = Number(docMay(KHOA_MO_LUU)) || 0
+    if (mo && bay - mo > HAN_NGOAI_TUYEN_NGAY * 86_400_000) await boDuLieu()
+    ghiMay(KHOA_MO_LUU, String(bay))
+  }))
+}
+
+/** Lời đáp /api/v1/toi vừa đọc từ máy chủ = người đang đăng nhập: khác người đã lưu (hay bản lưu chưa ghi của ai) → bỏ dữ liệu của
+ *  người trước rồi ghi dấu người này. */
+async function nhanNguoi(than: string) {
+  let nguoi = ''
+  try {
+    nguoi = String((JSON.parse(than) as { nguoi?: { email?: unknown } }).nguoi?.email ?? '')
+  } catch { /* lời đáp lạ: không đổi gì */ }
+  if (!nguoi || docMay(KHOA_NGUOI_LUU) === nguoi) return
+  await boDuLieu()
+  ghiMay(KHOA_NGUOI_LUU, nguoi)
 }
 
 /** Đang lưu / đọc bản lưu được không (cửa sổ app, có Cache Storage). */
@@ -66,9 +127,15 @@ function banLuu(than: string, luc: string) {
 }
 
 /** Lưu lời đáp vừa đọc được (đã kiểm duongLuu). Lỗi Cache Storage (đầy đĩa…) bỏ qua — chỉ mất bản lưu. */
-export async function luuLoiDap(duong: string, tham: Tham, than: string, luc = new Date().toISOString()) {
+export function luuLoiDap(duong: string, tham: Tham, than: string, luc = new Date().toISOString()): Promise<void> {
   const kho = khoHam()
-  if (!kho) return
+  if (!kho) return Promise.resolve()
+  void kiemHan()
+  return xep(() => luuMot(kho, duong, tham, than, luc))
+}
+
+async function luuMot(kho: Kho, duong: string, tham: Tham, than: string, luc: string) {
+  if (duong === DUONG_TOI) await nhanNguoi(than)
   try {
     const c = await kho.open(KHO_API)
     if (!NHIEU_TO.test(duong)) {
@@ -92,6 +159,8 @@ async function docMot(c: KhoTep, khoa: string[]): Promise<{ du_lieu: unknown; lu
 export async function docBanLuu(duong: string, tham: Tham = {}): Promise<{ du_lieu: unknown; luc: string } | null> {
   const kho = khoHam()
   if (!kho) return null
+  void kiemHan()
+  await hang                                             // lần xóa đang chờ (quá hạn, đổi người, hết phiên) xong rồi mới đọc
   try {
     const c = await kho.open(KHO_API)
     if (!NHIEU_TO.test(duong)) return await docMot(c, [khoaLuu(duong, tham), ...BO_THU.map(b => khoaLuu(duong, tham, b))])
@@ -113,6 +182,7 @@ export async function docBanLuu(duong: string, tham: Tham = {}): Promise<{ du_li
 export async function coBanLuu(duong: string, tham: Tham): Promise<boolean> {
   const kho = khoHam()
   if (!kho) return false
+  await hang
   try {
     return !!(await (await kho.open(KHO_API)).match(khoaLuu(duong, tham)))
   } catch {                                              // kho đệm hỏng: coi như chưa có, tải sẵn tải lại tờ này
@@ -120,20 +190,21 @@ export async function coBanLuu(duong: string, tham: Tham): Promise<boolean> {
   }
 }
 
-/** Bỏ mọi bản lưu trên máy (đăng xuất): dữ liệu bản đồ, khung trang, phiên bản tờ đã tải; cả ô đang gõ dở của trang Rà soát OCR nhớ
- *  trong thẻ (trong app không qua datPhienWeb). */
+/** Bỏ mọi bản lưu trên máy (đăng xuất): dữ liệu bản đồ, khung trang, phiên bản tờ đã tải; cả các bản nhớ mang dữ liệu hồ sơ của trình
+ *  duyệt (chung/nho-nguoi.ts — trong app không qua datPhienWeb). */
 export async function xoaNgoaiTuyen() {
   ngoaiTuyen.luc = ''
-  dangXuatNhapNho()
-  const kho = khoHam()
+  donNhoNguoi()
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith('banin_ngoai_tuyen_')) localStorage.removeItem(k)
   } catch { /* bỏ qua */ }
-  if (!kho) return
-  try {
-    await kho.delete(KHO_API)
-    await kho.delete(KHO_VO)
-  } catch { /* bỏ qua */ }
+  await xep(async () => {
+    try {
+      const kho = khoHam()
+      await kho?.delete(KHO_API)
+      await kho?.delete(KHO_VO)
+    } catch { /* bỏ qua */ }
+  })
 }
 
 // ------------------------------------------------------------------------------------------------ khung trang
