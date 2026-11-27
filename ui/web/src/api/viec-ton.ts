@@ -83,7 +83,7 @@ export async function docViecTon() {
   if (document.hidden) return
   lucDoc = Date.now()
   try {
-    const dl = await trungTam.get<ViecTon>(`/api/v1/dia-ban/${id}/viec-ton`)
+    const dl = await trungTam.get<ViecTon>(`/api/v1/dia-ban/${id}/viec-ton`, undefined, { thuLai: false })   // lượt sau là lần thử lại
     if (l === luot) viecTon.dl = dl?.may_tho && dl.viec && dl.ton ? dl : null      // trả lời không đúng khuôn: coi như chưa có số
   } catch { /* mất mạng / hết phiên: giữ số cũ */ }
 }
