@@ -97,7 +97,7 @@ async function napDiaBan() {
 async function napTongQuan() {
   try {
     tq.value = await tienDo.tongQuan<TongQuan>()
-  } catch {
+  } catch {                                        // bảng Mọi địa bàn là phần phụ: lỗi thì ẩn bảng — lỗi mạng đã hiện ở loiDb (napDiaBan)
     tq.value = null
   }
 }
@@ -148,7 +148,7 @@ function thoiTuNap() {
 function batTuNap(suKienId: number | undefined) {
   if (typeof suKienId !== 'number') return
   let id: number
-  try { id = idDiaBan() } catch { return }
+  try { id = idDiaBan() } catch { return }         // địa bàn đang chọn không có trên máy chủ: không có gì để nghe
   if (tuNapCua === id) return
   thoiTuNap()
   tuNapCua = id
