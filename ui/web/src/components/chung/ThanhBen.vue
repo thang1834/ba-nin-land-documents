@@ -12,8 +12,8 @@
 // 18/11/2026 — các tín hiệu đó từ hàng việc của máy chủ trung tâm cho địa bàn đang chọn (api/viec-web.ts — việc ở máy thợ / máy chủ;
 // thông báo chỉ cho việc chính người này xếp), nhắc Đọc bản đồ xong qua NhacDocBanDo.
 // 28/11/2026 — việc tồn + máy thợ của địa bàn đang chọn (api/viec-ton.ts, HuyHieuMuc.vue): chấm ở mục Chạy bước OCR (xanh: máy thợ đang
-// chạy, xám: đang tắt), huy hiệu số ở Tiếp nhận hồ sơ (hồ sơ chưa chuyển quá hạn) và Rà soát OCR (dòng chưa kiểm / báo cáo chờ bàn
-// giao); câu đầy đủ ở tooltip + aria-label của mục. Việc của tôi xong lúc đang ở tab khác: thông báo của trình duyệt nếu đã bật Báo khi
+// chạy, xám: đang tắt), huy hiệu số ở Tiếp nhận hồ sơ (hồ sơ chưa chuyển quá hạn) và Rà soát OCR (báo cáo chờ bàn giao — số dòng
+// chưa kiểm chỉ ghi ở câu); câu đầy đủ ở tooltip + aria-label của mục. Việc của tôi xong lúc đang ở tab khác: thông báo của trình duyệt nếu đã bật Báo khi
 // xong (api/bao-he-thong.ts).
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
