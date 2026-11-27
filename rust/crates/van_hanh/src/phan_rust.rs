@@ -33,7 +33,7 @@ pub struct Phan {
     dich_vu: &'static [&'static str],
 }
 
-pub const PHAN_RUST: [Phan; 5] = [
+pub const PHAN_RUST: [Phan; 7] = [
     Phan {
         ten: "phu",
         tep: "banin-phu-phan-loai",
@@ -69,19 +69,37 @@ pub const PHAN_RUST: [Phan; 5] = [
         mac_dinh: None,
         dich_vu: &["banin-cua", "caddy"],
     },
+    // lệnh banin-quan-tri: vỏ đọc công tắc mỗi lần chạy, không dịch vụ nào phải khởi động lại
+    Phan {
+        ten: "quan-tri",
+        tep: "banin-may-chu",
+        bien: Some("BANIN_QUAN_TRI_RUST"),
+        mac_dinh: Some("1"),
+        dich_vu: &[],
+    },
+    // vòng nhận việc của banin-tho (vỏ banin-lam-viec)
+    Phan {
+        ten: "viec",
+        tep: "banin-may-chu",
+        bien: Some("BANIN_VIEC_RUST"),
+        mac_dinh: Some("1"),
+        dich_vu: &["banin-tho"],
+    },
 ];
 
-const KHOA_RUST_ENV: [&str; 6] = [
+const KHOA_RUST_ENV: [&str; 8] = [
     "TRUNG_TAM_PHU_RUST",
     "BANIN_LENH_RUST_TEP",
     "BANIN_LENH_RUST",
     "BANIN_LOI_RUST_TEP",
     "BANIN_LOI_RUST",
     "BANIN_DON_RUST",
+    "BANIN_QUAN_TRI_RUST",
+    "BANIN_VIEC_RUST",
 ];
 const DAU_RUST_ENV: &str =
     "# Phần Rust của banin-api / banin-tho (docs/quan-tri-may-chu.md mục 7) — systemd đọc SAU trung_tam.env, dòng ở đây thắng.
-# Đổi bằng: sudo banin-van-hanh rust bat|tat <phu|lenh|loi|don> (tự khởi động lại đúng dịch vụ). Công tắc trống = bản Python;
+# Đổi bằng: sudo banin-van-hanh rust bat|tat <phu|lenh|loi|don|quan-tri|viec> (tự khởi động lại đúng dịch vụ). Công tắc trống = bản Python;
 # TRUNG_TAM_PHU_RUST=0 = phủ danh sách phân loại bằng Python. Đường dẫn luôn trỏ /opt/banin/rust/hien_tai (rust lui đổi bản).
 ";
 const CUA_TUYEN_MAC_DINH: &str =
@@ -176,6 +194,8 @@ impl<'a> Rust<'a> {
             ("BANIN_LOI_RUST_TEP".into(), ht("libbanin_loi.so")),
             ("BANIN_LOI_RUST".into(), lay("BANIN_LOI_RUST")),
             ("BANIN_DON_RUST".into(), lay("BANIN_DON_RUST")),
+            ("BANIN_QUAN_TRI_RUST".into(), lay("BANIN_QUAN_TRI_RUST")),
+            ("BANIN_VIEC_RUST".into(), lay("BANIN_VIEC_RUST")),
         ]
     }
 
@@ -621,6 +641,12 @@ impl<'a> Rust<'a> {
                 p.ten
             )));
         }
+        if (p.ten == "quan-tri" || p.ten == "viec") && gt != "1" {
+            return Err(Loi::Thoat(format!(
+                "rust bat {}: giá trị chỉ có 1 (bản Rust, dạng nó không làm thì bản Python), không phải \"{gt}\"",
+                p.ten
+            )));
+        }
         Ok(gt)
     }
 
@@ -783,6 +809,10 @@ impl<'a> Rust<'a> {
         } else {
             Vec::new()
         };
+        // vòng nhận việc bản Rust chạy suốt trong banin-tho
+        if moi::lay(&env, "BANIN_VIEC_RUST").is_some_and(|v| !v.is_empty()) && !dich_vu.contains(&"banin-tho") {
+            dich_vu.push("banin-tho");
+        }
         if hoat_dong("banin-cua")? {
             dich_vu.push("banin-cua");
         }

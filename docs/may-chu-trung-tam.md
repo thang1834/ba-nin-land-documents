@@ -48,7 +48,7 @@ Thư viện riêng của `trung_tam/` nằm ở `trung_tam/requirements.txt` (b�
 3. Dựng bảng: `alembic -c trung_tam/alembic.ini upgrade head`.
 4. Tạo admin đầu tiên (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri them-nguoi --email <gmail> --vai admin [--ho-ten "…"]` (chạy lại với người đã có thì đổi vai / họ tên, mở khóa).
 5. Chạy (`trung_tam/__main__.py`): `python -X utf8 -m trung_tam` (mặc định `127.0.0.1:8600`; `--dia-chi`, `--cong`). Thử: `GET http://127.0.0.1:8600/api/v1/suc-khoe` → `{"ok": true, "ban_csdl": "<bản migration>"}`.
-6. Muốn chạy Bước 1 / Bước 2 / xuất báo cáo Bước 5 trên máy chủ: đặt `TRUNG_TAM_KHO_TEP`, rồi chạy thêm máy làm việc ở một cửa sổ khác (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec` (mục 5g).
+6. Muốn chạy Bước 1 / Bước 2 / xuất báo cáo Bước 5 trên máy chủ: đặt `TRUNG_TAM_KHO_TEP`, rồi chạy thêm máy làm việc ở một cửa sổ khác (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec` (mục 5g; `--mot-lan` làm hết việc đang chờ rồi thoát, `--nghi N` giây nghỉ khi hàng đợi trống, `--viec <id> --lan <n>` chỉ làm một việc vòng nhận việc bản Rust `banin-may-chu lam-viec` đã nhận — [rust/README.md](../rust/README.md) mục *Việc nền của máy chủ*).
 7. Muốn OCR (Bước 4) qua hàng đợi: chạy máy thợ ở một cửa sổ khác — `python -X utf8 -m trung_tam.tho chay --may-chu http://127.0.0.1:8600` với khóa thợ (mục 5n).
 
 **Cấu hình** (`trung_tam/cau_hinh.py`) — biến môi trường trước, rồi file `.secrets/trung_tam.env` (dòng `KHÓA=giá trị`):
@@ -1238,7 +1238,7 @@ Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén
 | `/var/lib/banin/ban_app` | Bản app Bá Nin đang phát hành cho các máy tự cập nhật và APK Bá Nin Quét cho nút tải ở trang đầu (`TRUNG_TAM_BAN_APP`, mục 5k) — `phat_hanh_app.py`, `phat_hanh_android.py` chép vào |
 | CSDL `banin` | Role `banin` trùng tên người dùng hệ thống, vào qua socket của máy (peer) — không có mật khẩu CSDL nào |
 | `banin-api`, `banin-tho` | Hai dịch vụ systemd, chạy bằng người dùng `banin`, tự chạy lại khi lỗi và khi máy khởi động; giờ Việt Nam (`TZ`) để tên báo cáo và ngày ghi sổ đúng giờ. Nhật ký: `journalctl -u banin-api` |
-| `sudo banin-quan-tri …` | Lệnh `trung_tam.quan_tri` với người dùng + cấu hình của dịch vụ (ví dụ `sudo banin-quan-tri them-nguoi --email … --vai admin`) |
+| `sudo banin-quan-tri …` | Lệnh `trung_tam.quan_tri` với người dùng + cấu hình của dịch vụ (ví dụ `sudo banin-quan-tri them-nguoi --email … --vai admin`); bản Rust khi đã `banin-van-hanh rust bat quan-tri` ([quan-tri-may-chu.md](quan-tri-may-chu.md) mục 2, 7) |
 
 **Lệnh, chạy ở máy quản trị** (`trung_tam/trien_khai/dua_len.py`):
 
