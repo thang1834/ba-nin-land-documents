@@ -197,19 +197,19 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
 .tt-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 500; vertical-align: middle; }
 .tt-dong { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
 .tt-dong:last-child { border-bottom: none; }
-.tt-dong span { color: #8f8f8f; flex: none; }
+.tt-dong span { color: var(--gtdd-chu-phu); flex: none; }
 .tt-dong b { font-weight: 500; color: #0d0d0d; text-align: right; word-break: break-word; }
-.tt-khoi { font-size: 11px; font-weight: 600; color: #8f8f8f; text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 4px; }
+.tt-khoi { font-size: 12px; font-weight: 600; color: var(--gtdd-chu-phu); text-transform: uppercase; letter-spacing: .06em; margin: 14px 0 4px; }
 .tt-khoi .kc { color: #b71c1c; }
 .tt-khoi .sk { color: #b26a00; }
 .tt-2c { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tt-2c th { text-align: right; font-weight: 600; padding: 5px 4px; border-bottom: 1px solid #e5e5e5; }
 .tt-2c td { padding: 5px 4px; border-bottom: 1px solid #f0f0f0; text-align: right; word-break: break-word; }
-.tt-2c td:first-child { color: #8f8f8f; text-align: left; }
+.tt-2c td:first-child { color: var(--gtdd-chu-phu); text-align: left; }
 .tt-2c td.khac { background: #fff7d6; font-weight: 600; }
-.tt-trong { text-align: center; color: #8f8f8f; font-size: 14px; padding: 22px 8px; }
+.tt-trong { text-align: center; color: var(--gtdd-chu-phu); font-size: 14px; padding: 22px 8px; }
 .tt-trong .bt { display: block; margin: 0 auto 8px; width: 34px; height: 34px; color: #b4b4b4; }
-.tt-phu { font-size: 12px; color: #8f8f8f; margin-top: 4px; }
-.tt-hoi { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; border: 1px solid #b4b4b4; color: #8f8f8f; font-size: 11px;
+.tt-phu { font-size: 12px; color: var(--gtdd-chu-phu); margin-top: 4px; }
+.tt-hoi { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; border: 1px solid #b4b4b4; color: var(--gtdd-chu-phu); font-size: 12px;
   align-items: center; justify-content: center; cursor: help; }
 </style>

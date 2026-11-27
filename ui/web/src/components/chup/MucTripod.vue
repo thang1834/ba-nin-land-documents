@@ -31,7 +31,7 @@ async function giuSang() {
   try {
     const wl = (navigator as Navigator & { wakeLock?: { request: (k: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock
     khoaSang = wl ? await wl.request('screen') : null
-  } catch { khoaSang = null }
+  } catch { khoaSang = null }                            // máy không cho giữ sáng màn hình: vẫn chụp được
 }
 
 async function moCamera() {
@@ -71,7 +71,7 @@ function dungCamera() {
   for (const t of luong?.getTracks() ?? []) t.stop()
   luong = null
   if (video.value) video.value.srcObject = null
-  void khoaSang?.release().catch(() => {})
+  void khoaSang?.release().catch(() => {})               // nhả không được cũng không sao: trình duyệt tự nhả khi tab ẩn / đóng
   khoaSang = null
 }
 
@@ -88,7 +88,8 @@ async function tat(baoMayChu = true) {
 async function vong(cua: number) {
   while (cua === luot) {
     try {
-      const r = await trungTam.get<{ lenh: Lenh | null }>(`/api/v1/dia-ban/${props.diaBan}/tripod/lenh`)
+      // vòng này tự thử lại bên dưới → tắt thử lại của lớp gọi chung
+      const r = await trungTam.get<{ lenh: Lenh | null }>(`/api/v1/dia-ban/${props.diaBan}/tripod/lenh`, undefined, { thuLai: false })
       if (r.lenh && trangThai.value !== 'tat') await chup(r.lenh)
     } catch (e) {
       if (cua !== luot) return
@@ -137,7 +138,7 @@ async function khiHien() {
   if (document.visibilityState !== 'visible' || trangThai.value === 'tat') return
   if (!luong?.getVideoTracks().some(t => t.readyState === 'live')) {
     try { await moCamera() } catch { /* bấm Tắt rồi Bật lại */ }
-  } else void video.value?.play().catch(() => {})
+  } else void video.value?.play().catch(() => {})        // trình duyệt chưa cho phát lại: bấm Tắt rồi Bật lại
   if (!khoaSang) await giuSang()
 }
 document.addEventListener('visibilitychange', khiHien)
