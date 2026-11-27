@@ -61,6 +61,14 @@ pub const TEN_HANH_DONG: &[(&str, &str)] = &[
     ("sua_thang", "Sửa thẳng CSDL"),
     ("bo_bo", "Bỏ bộ bản đồ"),
     ("xoa_to_khong_ro", "Xóa tờ không rõ nguồn"),
+    ("gui_anh", "Gửi ảnh"),
+    ("xoa_anh", "Xóa ảnh"),
+    ("ghi_ket_qua", "Ghi kết quả đọc ảnh"),
+    ("dong", "Đóng"),
+    ("bat", "Bật"),
+    ("tat", "Tắt"),
+    ("ra_lenh_chup", "Ra lệnh chụp"),
+    ("doc", "Đọc"),
 ];
 pub const TEN_DOI_TUONG: &[(&str, &str)] = &[
     ("ra_soat_dong", "dòng rà soát"),
@@ -95,6 +103,9 @@ pub const TEN_DOI_TUONG: &[(&str, &str)] = &[
     ("nhat_ky", "nhật ký"),
     ("csdl", "cơ sở dữ liệu"),
     ("dang_nhap", "đăng nhập"),
+    ("don_mo", "đơn đang mở"),
+    ("tripod", "điện thoại tripod"),
+    ("phieu_ke_thua", "phiếu kê thửa"),
 ];
 pub const NHAT_KY_BANG_CUA: &[(&str, &str)] = &[
     ("ra_soat_dong", "ra_soat_dong"),
@@ -165,6 +176,14 @@ pub const TEN_O: &[(&str, &str)] = &[
     ("_so_trang", "Trang GCN / GT"),
     ("_yellow", "Ô tô vàng"),
     ("_khong_cot", "Cột bảng không có"),
+    ("anh", "Ảnh"),
+    ("doc_the", "Đọc được thẻ"),
+    ("dien_thoai", "Điện thoại"),
+    ("thay", "Thay điện thoại"),
+    ("chup", "Chụp"),
+    ("tu_don", "Từ đơn đã lưu"),
+    ("tep", "Tệp"),
+    ("so_trang", "Số trang"),
 ];
 pub const TEN_NGUON: &[(&str, &str)] = &[
     ("tay", "Sửa tay"),
