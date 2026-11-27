@@ -376,6 +376,8 @@ fn main() -> ExitCode {
                 k if k.starts_with("Kho") => format!("kho.loi.{kieu}"),
                 "JSONDecodeError" => "json.decoder.JSONDecodeError".into(),
                 "RefreshError" => "google.auth.exceptions.RefreshError".into(),
+                // crate google: đứt giữa lúc nhận thân của lượt gọi Drive (không thử lại, như requests)
+                "ChunkedEncodingError" => "requests.exceptions.ChunkedEncodingError".into(),
                 _ => kieu,
             };
             if cau.is_empty() {

@@ -107,9 +107,15 @@ impl From<Loi> for LoiKho {
 
 impl From<LoiDrive> for LoiKho {
     fn from(e: LoiDrive) -> LoiKho {
-        LoiKho {
-            kieu: e.ten().into(),
-            cau: e.to_string(),
+        match e {
+            // OSError như bản curl trước (`[Errno n] <strerror>: '<tệp>'`, đủ lớp con: IsADirectoryError…)
+            LoiDrive::Tep(e, tep) => Loi::os(&e, Some(&tep)).into(),
+            // câu của serde_json khác json của Python: giữ câu cố định như bản trước
+            LoiDrive::Khac("JSONDecodeError", _) => LoiKho::new("JSONDecodeError", "Expecting value: line 1 column 1 (char 0)"),
+            e => LoiKho {
+                kieu: e.ten().into(),
+                cau: e.to_string(),
+            },
         }
     }
 }
@@ -210,28 +216,38 @@ pub fn thu_drive(tep_token: &Path, google: &str) -> (&'static str, String) {
         Ok(t) => t,
         Err(_) => return ("token", "file token hỏng".into()),
     };
-    // làm mới trước (lỗi mạng lúc này = TransportError của google-auth), rồi mới hỏi about
-    match rt.block_on(tok.token(None)) {
-        Ok(_) => {}
-        Err(LoiGoogle::Token(t)) => {
-            return (
-                if t.thu_lai_duoc { "tam" } else { "token" },
-                crate::py::dau(&t.thong_bao, 100).to_string(),
-            );
+    // `AuthorizedSession.get`: làm mới khi hết hạn và sau mỗi 401 (tối đa 2 lần) — lỗi mạng lúc làm mới là TransportError của
+    // google-auth, lỗi mạng lúc hỏi about mang tên lớp lỗi requests
+    let lam_moi = |cu: Option<&str>| match rt.block_on(tok.token(cu)) {
+        Ok(t) => Ok(t),
+        Err(LoiGoogle::Token(t)) => Err((
+            if t.thu_lai_duoc { "tam" } else { "token" },
+            crate::py::dau(&t.thong_bao, 100).to_string(),
+        )),
+        Err(_) => Err(("tam", "TransportError".to_string())),
+    };
+    let mut token = match lam_moi(None) {
+        Ok(t) => t,
+        Err(kq) => return kq,
+    };
+    let mut lan_lam_moi = 0;
+    let r = loop {
+        let y = google::YeuCau::get(format!("{}/drive/v3/about", h.goc().www))
+            .query([("fields", "user(emailAddress)")])
+            .header("Authorization", format!("Bearer {token}"));
+        let r = match rt.block_on(h.gui(y)) {
+            Ok(r) => r,
+            Err(LoiGoogle::Mang { kieu, .. }) => return ("tam", kieu.ten().into()),
+            Err(_) => return ("tam", "RuntimeError".into()),
+        };
+        if r.ma != 401 || lan_lam_moi >= 2 {
+            break r;
         }
-        Err(_) => return ("tam", "TransportError".into()),
-    }
-    let y = google::YeuCau::get(format!("{}/drive/v3/about", h.goc().www)).query([("fields", "user(emailAddress)")]);
-    let r = match rt.block_on(h.gui_token(&tok, y)) {
-        Ok(r) => r,
-        Err(LoiGoogle::Token(t)) => {
-            return (
-                if t.thu_lai_duoc { "tam" } else { "token" },
-                crate::py::dau(&t.thong_bao, 100).to_string(),
-            );
-        }
-        Err(LoiGoogle::Mang { kieu, .. }) => return ("tam", kieu.ten().into()),
-        Err(_) => return ("tam", "RuntimeError".into()),
+        lan_lam_moi += 1;
+        token = match lam_moi(Some(&token)) {
+            Ok(t) => t,
+            Err(kq) => return kq,
+        };
     };
     if r.ma == 200 {
         return ("on", String::new());
@@ -275,5 +291,136 @@ mod tests {
         assert_eq!(doan_mime(Path::new("banin-2026-11-15_0200.dump")), "application/octet-stream");
         assert!(matches!(goc(moi::GOOGLE), g if g == Goc::google()));
         assert_eq!(goc("http://127.0.0.1:9").www, "http://127.0.0.1:9");
+    }
+
+    /// Máy giả một luồng: `tra(đường dẫn, thứ tự)` → `Some((mã, thân))`, `None` = đóng kết nối không trả lời (lỗi mạng).
+    fn may_gia(
+        tra: impl Fn(&str, usize) -> Option<(u16, String)> + Send + 'static,
+    ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::Write;
+        let nghe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let goc = format!("http://{}", nghe.local_addr().unwrap());
+        let ghi = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let g = ghi.clone();
+        std::thread::spawn(move || {
+            for (i, s) in nghe.incoming().enumerate() {
+                let Ok(mut s) = s else { return };
+                let mut buf = Vec::new();
+                let mut tam = [0u8; 4096];
+                while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut tam) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => buf.extend_from_slice(&tam[..n]),
+                    }
+                }
+                let chu = String::from_utf8_lossy(&buf).into_owned();
+                let duong = chu.split(' ').nth(1).unwrap_or("").split('?').next().unwrap_or("").to_string();
+                let auth = chu
+                    .lines()
+                    .find_map(|d| d.strip_prefix("authorization: ").or_else(|| d.strip_prefix("Authorization: ")))
+                    .unwrap_or("")
+                    .to_string();
+                g.lock().unwrap().push(format!("{duong} {auth}").trim().to_string());
+                if let Some((ma, than)) = tra(&duong, i) {
+                    let _ = write!(
+                        s,
+                        "HTTP/1.1 {ma} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{than}",
+                        than.len()
+                    );
+                }
+                let _ = s.shutdown(std::net::Shutdown::Both);
+            }
+        });
+        (goc, ghi)
+    }
+
+    fn tep_token(ten: &str, noi_dung: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("van-hanh-thu-drive-{ten}-{}.json", std::process::id()));
+        fs::write(&p, noi_dung).unwrap();
+        p
+    }
+
+    const THE_CON_HAN: &str =
+        r#"{"client_id": "c", "client_secret": "s", "refresh_token": "r", "token": "cu", "expiry": "2999-01-01T00:00:00Z"}"#;
+    const THE_HET_HAN: &str = r#"{"client_id": "c", "client_secret": "s", "refresh_token": "r", "token": "cu"}"#;
+
+    #[test]
+    fn thu_drive_cac_nhanh() {
+        let ok = r#"{"user": {"emailAddress": "x"}}"#.to_string();
+        let moi = r#"{"access_token": "moi", "expires_in": 3600}"#.to_string();
+
+        // token còn hạn → không làm mới, about 200
+        let (g, ghi) = may_gia(move |_, _| Some((200, ok.clone())));
+        let t = tep_token("on", THE_CON_HAN);
+        assert_eq!(thu_drive(&t, &g), ("on", String::new()));
+        assert_eq!(*ghi.lock().unwrap(), ["/drive/v3/about Bearer cu"]);
+
+        // không có expiry = hết hạn (google-auth) → làm mới trước; about 401 mãi → làm mới 2 lần rồi báo token
+        let m = moi.clone();
+        let (g, ghi) = may_gia(move |d, _| Some(if d == "/token" { (200, m.clone()) } else { (401, "{}".into()) }));
+        let t = tep_token("401", THE_HET_HAN);
+        assert_eq!(thu_drive(&t, &g), ("token", "HTTP 401".to_string()));
+        let ds = ghi.lock().unwrap().clone();
+        assert_eq!(ds.iter().filter(|x| x.starts_with("/token")).count(), 3);
+        assert_eq!(ds.iter().filter(|x| x.starts_with("/drive/v3/about")).count(), 3);
+
+        // about 401 rồi làm mới mất mạng → TransportError (google-auth), không phải tên lỗi requests
+        let (g, _) = may_gia(|d, _| if d == "/token" { None } else { Some((401, "{}".into())) });
+        let t = tep_token("transport", THE_CON_HAN);
+        assert_eq!(thu_drive(&t, &g), ("tam", "TransportError".to_string()));
+
+        // about mất mạng → tên lỗi requests
+        let (g, _) = may_gia(|_, _| None);
+        assert_eq!(thu_drive(&t, &g), ("tam", "ConnectionError".to_string()));
+
+        // làm mới bị từ chối → token, câu google-auth
+        let (g, _) = may_gia(|_, _| {
+            Some((
+                400,
+                r#"{"error": "invalid_grant", "error_description": "Token has been expired or revoked."}"#.into(),
+            ))
+        });
+        let t = tep_token("tu-choi", THE_HET_HAN);
+        assert_eq!(
+            thu_drive(&t, &g),
+            ("token", "invalid_grant: Token has been expired or revoked.".to_string())
+        );
+
+        // 403 quá hạn mức → tạm; 403 khác → token; 500 → tạm
+        for (ma, than, loai) in [
+            (403, r#"{"error": {"errors": [{"reason": "userRateLimitExceeded"}]}}"#, "tam"),
+            (403, r#"{"error": {"errors": [{"reason": "insufficientPermissions"}]}}"#, "token"),
+            (500, "{}", "tam"),
+        ] {
+            let (g, _) = may_gia(move |_, _| Some((ma, than.to_string())));
+            let t = tep_token("403", THE_CON_HAN);
+            assert_eq!(thu_drive(&t, &g), (loai, format!("HTTP {ma}")));
+        }
+
+        // file token hỏng / không phải đối tượng / không có
+        let t = tep_token("hong", "{");
+        assert_eq!(thu_drive(&t, "http://127.0.0.1:9"), ("token", "file token hỏng".to_string()));
+        let t = tep_token("mang", "[1]");
+        assert_eq!(thu_drive(&t, "http://127.0.0.1:9"), ("tam", "AttributeError".to_string()));
+        let khong = std::env::temp_dir().join(format!("van-hanh-thu-drive-khong-{}.json", std::process::id()));
+        assert_eq!(thu_drive(&khong, "http://127.0.0.1:9"), ("tam", "FileNotFoundError".to_string()));
+        for ten in ["on", "401", "transport", "tu-choi", "403", "hong", "mang"] {
+            let _ = fs::remove_file(std::env::temp_dir().join(format!("van-hanh-thu-drive-{ten}-{}.json", std::process::id())));
+        }
+    }
+
+    #[test]
+    fn loi_drive_sang_loi_kho_nhu_ban_truoc() {
+        let e = std::io::Error::from_raw_os_error(21);
+        let k = LoiKho::from(LoiDrive::Tep(e, "/a/b".into()));
+        assert_eq!(k.kieu, "IsADirectoryError");
+        assert!(k.cau.starts_with("[Errno 21] ") && k.cau.ends_with(": '/a/b'"), "{}", k.cau);
+        let k = LoiKho::from(LoiDrive::Khac("JSONDecodeError", "expected value at line 1 column 1".into()));
+        assert_eq!(
+            (k.kieu.as_str(), k.cau.as_str()),
+            ("JSONDecodeError", "Expecting value: line 1 column 1 (char 0)")
+        );
+        let k = LoiKho::from(LoiDrive::MatKetNoi("x".into()));
+        assert_eq!((k.kieu.as_str(), k.cau.as_str()), ("KhoMatKetNoi", "x"));
     }
 }
