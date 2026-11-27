@@ -349,6 +349,8 @@ BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ tr
 | "Máy chủ chưa bật đăng nhập bản web — báo quản trị viên." | Việc của quản trị viên (cấu hình máy chủ); trong lúc chờ dùng app Bá Nin |
 | "Thử quá nhiều lần — đợi … giây rồi thử lại." | Một mạng (một địa chỉ Internet) đăng nhập quá 10 lần trong một phút; đợi đủ số giây rồi đăng nhập lại |
 | "Không kết nối được máy chủ — kiểm mạng rồi thử lại." | Kiểm tra mạng; phần đã lưu không mất |
+| "Máy chủ đang bận hoặc đang cập nhật — đợi một lát rồi thử lại." | Máy chủ đang cập nhật bản mới hoặc đang bận: đợi vài giây rồi bấm lại; phần đã lưu không mất |
+| "Có lỗi ngoài dự kiến — tải lại trang (F5) rồi làm lại." | Bấm **Chép lỗi** trên thông báo rồi gửi quản trị viên; bấm F5 và làm lại thao tác vừa rồi |
 | "Việc này chưa làm được trên bản web — nhờ quản trị viên làm ở máy quản trị." | Việc đó cần app Bá Nin (ví dụ hộp chọn thư mục của Windows): mở trong app, hoặc nhờ quản trị viên |
 | Bấm "Đăng nhập bằng Google" mà không ra cửa sổ chọn Gmail | Trình duyệt đang chặn cửa sổ nổi: cho phép cửa sổ nổi với `banin.id.vn` rồi bấm lại, hoặc dùng app Bá Nin |
 | Dòng "Không có mạng — Đang xem bản đồ lưu trên máy lúc …" (app Bá Nin) | Máy đang mất mạng, trang Bản đồ dùng bản đã lưu. Có mạng lại thì bấm F5 để đọc bản mới |
