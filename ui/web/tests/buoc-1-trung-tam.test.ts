@@ -1,5 +1,5 @@
 // Trang Chạy bước Excel trên bản web (components/may_tho/Buoc1TrungTam.vue), 18/11/2026: Bước 1 chạy NGAY trên máy chủ, không qua máy thợ —
-// nhãn như trang trên máy (▶ Chạy — thanh bước mở sẵn bước 1, không còn chữ "máy thợ"); bấm chạy là gửi việc và hiện khung đang chạy ngay; việc Bước 1 đang
+// nhãn như trang trên máy (▶ Chạy, không còn chữ "máy thợ"; 28/11/2026 bỏ Bước 0 và thanh bước); bấm chạy là gửi việc và hiện khung đang chạy ngay; việc Bước 1 đang
 // chạy → khung "Đang chạy … trên máy chủ" + Log (nhật ký máy chủ gửi dần) + ⏹ Dừng, nút chạy khóa; Dừng → hủy việc.
 // Dựng thật bằng plugin Nuxt UI + OverlayProvider; lời gọi máy chủ (may-tho.ts) giả.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,7 +55,7 @@ afterEach(() => { vi.clearAllMocks(); document.body.innerHTML = '' })
 enableAutoUnmount(afterEach)                                                         // không để hẹn giờ của trang chạy tiếp sau khi test xong
 
 describe('Buoc1TrungTam — Bước 1 chạy trên máy chủ', () => {
-  it('nhãn như trang trên máy, không còn máy thợ; bấm ▶ Chạy (bước 1 đang chọn) là gửi việc và hiện khung đang chạy ngay', async () => {
+  it('nhãn như trang trên máy, không còn máy thợ; bấm ▶ Chạy là gửi việc và hiện khung đang chạy ngay', async () => {
     gia.xepBuoc1.mockResolvedValue({ viec: b1('cho'), daCo: false })
     const w = await dung()
     expect(w.text()).toContain('Bước 1 — Gộp, lọc, phân loại')
@@ -112,5 +112,39 @@ describe('Buoc1TrungTam — Bước 1 chạy trên máy chủ', () => {
     const w = await dung()
     expect(w.text()).not.toContain('Chọn tổ dân phố ở ô')
     expect(gia.kiemBuoc1.mock.calls.at(-1)![1]).toMatchObject({ dot: 'p1', tdp: 'Thôn A' })
+  })
+
+  it('28/11/2026: không còn Bước 0 — Kiểm tra / thanh bước; cảnh báo của máy chủ gom MỘT hộp vàng, mỗi câu một dòng', async () => {
+    gia.kiemBuoc1.mockResolvedValue({ loi: '', truong: '', ghi_de: true,
+      canh_bao: ['Danh sách phân loại đã có kết quả Bước 1 — sẽ bị ghi đè', 'Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp'] })
+    const w = await dung()
+    await cho(() => w.text().includes('sẽ bị ghi đè'))
+    expect(w.text()).not.toContain('Kiểm tra')
+    expect(w.text()).not.toContain('0 ·')
+    expect(nut('▶ Chạy Bước 0 — Kiểm tra')).toBeUndefined()
+    const hop = [...document.body.querySelectorAll('[data-slot="root"]')].filter(e => e.textContent?.includes('sẽ bị ghi đè'))
+    expect(hop).toHaveLength(1)
+    expect(hop[0]!.querySelectorAll('li')).toHaveLength(2)
+    expect(nut('▶ Chạy')!.disabled).toBe(false)
+  })
+
+  it('máy chủ chưa có file Excel TDP: khung kéo thả mở sẵn, ▶ Chạy khóa kèm lý do ngắn cạnh nút', async () => {
+    gia.dsTep.mockResolvedValue([])
+    const w = await dung(false)
+    await cho(() => w.text().includes('Tải file Excel TDP lên trước.'))
+    expect(w.text()).toContain('Kéo thả file Excel TDP vào đây')
+    expect(nut('▶ Chạy')!.disabled).toBe(true)
+    expect(w.text()).not.toContain('Máy chủ chưa có file Excel TDP nào')
+  })
+
+  it('bảng Kết quả Bước 1: cột Nhóm + tên file, không hiện đường dẫn dot/ … / phan_loai/', async () => {
+    const kq = (duong: string) => ({ ...TEP, duong })
+    gia.dsTep.mockImplementation(async (_id: number, tienTo: string) => (tienTo === MT.THU_MUC_EXCEL ? [TEP]
+      : [kq('dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx'), kq('dot/p1/phan_loai/theo_thon/An Đức phân loại đất.xlsx')]))
+    const w = await dung()
+    await cho(() => w.text().includes('An Đức phân loại đất.xlsx'))
+    expect(w.text()).toContain('Theo thôn')
+    expect(w.text()).not.toContain('phan_loai/theo_thon/')
+    expect(nut('Mở danh sách phân loại')).toBeDefined()
   })
 })
