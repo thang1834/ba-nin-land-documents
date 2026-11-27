@@ -263,7 +263,8 @@ fn chua_gan(theo_cu: bool) -> &'static str {
 
 // ------------------------------------------------------------------------------------------------------------ dấu
 /// `str(datetime)` của psycopg (giờ theo múi phiên — csdl::ket_noi đặt): to_char rồi bỏ phần giây lẻ khi bằng 0.
-async fn dau(kn: &mut PgConnection, db: i64, ten_xa: &str) -> Result<String, LoiSheet> {
+/// `dau`; `cap_xa`: cấp xã của địa bàn (`cap_dia_ban.cap_xa`) — luôn vào dấu: chữ của Sheet theo cấp, khai / đổi cấp thì dựng lại.
+async fn dau(kn: &mut PgConnection, db: i64, ten_xa: &str, cap_xa: &str) -> Result<String, LoiSheet> {
     let r = sqlx::query(
         "SELECT count(*)::bigint, max(id)::bigint, to_char(max(sua_luc), 'YYYY-MM-DD HH24:MI:SS.USTZH:TZM'),
                 coalesce(sum(phien_ban), 0)::bigint FROM theo_doi_thua WHERE dia_ban_id = $1 AND tab = $2",
@@ -292,6 +293,7 @@ async fn dau(kn: &mut PgConnection, db: i64, ten_xa: &str) -> Result<String, Loi
         J::Chu(ten_xa.to_string()),
         J::Ds(vec![J::Chu(so(0)?), J::Chu(so(1)?), J::Chu(gio), J::Chu(so(3)?)]),
         J::Ds(thon_j),
+        J::Chu(cap_xa.to_string()),
     ]);
     Ok(Sha256::digest(ghi(&goc, None, false).as_bytes())
         .iter()
@@ -613,7 +615,7 @@ struct BanSo<'a> {
 
 impl Ban for BanSo<'_> {
     async fn dau(&mut self) -> Result<String, LoiSheet> {
-        dau(self.kn, self.db, &self.ten_xa).await
+        dau(self.kn, self.db, &self.ten_xa, self.cap_xa).await
     }
 
     async fn dung(&mut self) -> Result<Vec<u8>, LoiSheet> {

@@ -59,10 +59,9 @@ def dau(phien, db):
                        .where(M.TheoDoiThua.dia_ban_id == db.id, M.TheoDoiThua.tab == T.TRACKER_SHEET)).one()
     thon = phien.execute(select(M.Thon.ten, M.Thon.thu_tu, M.Thon.to_ban_do, M.Thon.thon_cu).where(M.Thon.dia_ban_id == db.id)
                          .order_by(M.Thon.thu_tu, M.Thon.id)).all()
-    goc = [PHIEN_BAN, db.ten_xa, [str(x) for x in so], [list(t) for t in thon]]
-    cap = CD.cap_xa(db)
-    if CD._cfg().chu_thon(cap) != 'thôn':                   # phường / đặc khu: chữ khác (28/11/2026) — xã giữ dấu cũ, không dựng lại
-        goc.append(cap)
+    # cấp xã ('Xã' / 'Phường' / 'Đặc khu' / '') luôn vào dấu: chữ của Sheet theo cấp (cột "Thôn" / "TDP" / "Thôn / TDP"…) — khai / đổi
+    # cấp thì Sheet dựng lại (28/11/2026; cùng lần PHIEN_BAN 2 nên xã đã có cấp không dựng lại thêm lần nào)
+    goc = [PHIEN_BAN, db.ten_xa, [str(x) for x in so], [list(t) for t in thon], CD.cap_xa(db)]
     return hashlib.sha256(json.dumps(goc, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
 
 
