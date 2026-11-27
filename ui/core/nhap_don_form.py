@@ -39,6 +39,17 @@ class Thua(BaseModel):
     nguon_goc: Chu = ''
 
 
+class ThanhVien(BaseModel):
+    """Một dòng bảng Mẫu số 15a — người sử dụng chung thửa đất (27/11/2026): cột (2)–(8) của mẫu (DD.O_CHUNG_QUYEN)."""
+    ho_ten: Chu = ''
+    nam_sinh: Chu = ''
+    loai_giay_to: Chu = ''
+    so_giay_to: Chu = ''
+    ngay_cap: Chu = ''
+    noi_cap: Chu = ''
+    dia_chi: Chu = ''
+
+
 class DuLieu(BaseModel):
     ho_ten: Chu = ''
     nam_sinh: Chu = ''                          # PL01 (2): in sau họ tên (16/11/2026)
@@ -58,6 +69,7 @@ class DuLieu(BaseModel):
     thoi_han: Chu = ''
     nguon_goc: Chu = ''
     cac_thua: list[Thua] = Field(default_factory=list, max_length=300)
+    chung_quyen: list[ThanhVien] | None = Field(None, max_length=50)   # None: không chung quyền; danh sách → đơn kèm trang Mẫu số 15a
 
 
 class ThongBao(BaseModel):
@@ -101,7 +113,10 @@ def chuan_bi(than: DonForm):
             d[k] = sach(v)
     d['giay_to'] = [sach(x) for x in d['giay_to']]
     d['cac_thua'] = [{k: sach(v) for k, v in t.items()} for t in d['cac_thua']]
+    if d['chung_quyen'] is not None:
+        d['chung_quyen'] = [{k: sach(v) for k, v in t.items()} for t in d['chung_quyen']]
     chu = [v for v in d.values() if isinstance(v, str)] + d['giay_to'] + [v for t in d['cac_thua'] for v in t.values()]
+    chu += [v for t in d['chung_quyen'] or () for v in t.values()]
     if any('{{' in v or '}}' in v for v in chu):
         raise LoiForm('du_lieu', 'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.')
     ngay_dung = d.pop('thoi_diem_ngay')

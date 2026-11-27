@@ -995,7 +995,7 @@ Phần dựng giấy của trang Nhập đơn đăng ký chạy trên máy chủ
 | Tuyến | Quyền | Làm gì |
 |---|---|---|
 | `GET /api/v1/dia-ban/{id}/nhap-don/mac-dinh?thon=` | xem | Danh sách chọn của form: mẫu, loại đất (+ mã chọn sẵn theo cấp xã mới), thời hạn, nguồn gốc, địa chỉ 2 cấp từng thôn, `dia_chi_mac_dinh` của `thon`, gợi ý quy đổi tờ; `dien_thoai: false` |
-| `POST /api/v1/dia-ban/{id}/nhap-don/xem-truoc` | xem | `{html, ten_file}` — bản xem trước = bản in; `giay: "tb"` → Thông báo kết quả đăng ký (ô `tb`) |
+| `POST /api/v1/dia-ban/{id}/nhap-don/xem-truoc` | xem | `{html, ten_file}` — bản xem trước = bản in; `giay: "tb"` → Thông báo kết quả đăng ký (ô `tb`); `du_lieu.chung_quyen` (27/11/2026, mọi tuyến nhận thân đơn — xem trước, Word, PDF, dựng đơn, lưu vào hồ sơ; tối đa 50 dòng `{ho_ten, nam_sinh, loai_giay_to, so_giay_to, ngay_cap, noi_cap, dia_chi}`, `null` / không gửi = không chung quyền) → đơn kèm trang Mẫu số 15a khổ ngang sau đơn, trước trang CCCD |
 | `POST /api/v1/dia-ban/{id}/nhap-don/word` | xem | Tệp `.docx` (tên như trên máy) |
 | `GET /api/v1/dia-ban/{id}/nhap-don/da-luu/{đơn}/word` | xem | 18/11/2026 — mục *Xuất Word (.docx)* ở menu chuột phải cột *Theo ngày*: `.docx` của một đơn đã lưu, dựng lại từ `form.than` kèm chữ ký + hai mặt thẻ đã lưu, ngày in = `form.ngay_don` (không có → ngày lưu); đơn đã hủy → 404 (đơn người khác cùng địa bàn xuất được — 24/11/2026); không có `form.than` (đơn điện thoại gửi chưa sửa trên máy tính) → `422 khong_co_form` |
 | `POST /api/v1/dia-ban/{id}/nhap-don/pdf` | xem | Tệp PDF A4 giống hệt bản in |
