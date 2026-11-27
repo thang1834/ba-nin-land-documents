@@ -5,7 +5,10 @@
 //!
 //! Lệnh: `dang-ky` (cấp khóa thợ, lưu Credential Manager mục "khoa tho <máy chủ>.BaNin"), `chay` (vòng nhận việc), `cai-tu-chay` /
 //! `go-tu-chay` (tác vụ "BaNin\May tho" chạy vỏ `banin-tho-nen giu-chay`), `giu-chay` (vỏ chạy nền).
+//!
+//! Chạy nền từ thư mục cài (có SHA256SUMS) thì tự cập nhật nhị phân từ máy chủ lúc rảnh (`cap_nhat`, 28/11/2026).
 
+pub mod cap_nhat;
 pub mod chay;
 pub mod giu_viec;
 pub mod kho_dem;

@@ -25,7 +25,8 @@ TRUNG_TAM_WEB_DIST thư mục bản dựng giao diện phục vụ ở /lam-viec
 TRUNG_TAM_WEB_DIST_CU  bản dựng của BẢN TRƯỚC (mặc định <thư mục mã>/../cu/ui/web/dist — cap_nhat.sh giữ bản trước ở /opt/banin/cu tới
                    lần cập nhật sau): tệp assets/* không có trong bản đang chạy thì lấy ở đây, tab đang mở từ bản trước không vỡ
 TRUNG_TAM_GOI_MA   thư mục giữ gói mã của thư mục Bá Nin đã phát hành (<loại>/goi.json + hai tệp ZIP — trung_tam/goi_ma.py) để app
-                   cập nhật cả phần trang + bước xử lý; không đặt thì máy chủ trả "chưa phát hành"
+                   cập nhật cả phần trang + bước xử lý; không đặt thì máy chủ trả "chưa phát hành". Thư mục con ban_tho/: bộ nhị phân
+                   Rust Windows để máy thợ tự cập nhật (trung_tam/ban_tho.py, 28/11/2026)
 
 File .secrets/trung_tam.env do trung_tam/tao_csdl_dev.ps1 ghi trên máy dev; trên máy chủ thật đặt biến môi trường của dịch vụ.
 Chạy từ worktree (.claude/worktrees/<tên>) thì đọc file của thư mục dự án chính — nơi giữ mọi bí mật."""
