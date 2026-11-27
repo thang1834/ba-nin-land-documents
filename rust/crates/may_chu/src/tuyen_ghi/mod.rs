@@ -8,6 +8,8 @@
 //! - Nhường Python: thân / tham số bản Rust không chắc đọc trùng pydantic, lỗi CSDL, quá giờ — CHỈ trước khi commit (rollback rồi chuyển
 //!   nguyên yêu cầu, Python làm lại từ đầu). Commit hỏng thì trả 500 như Python (không chuyển: có thể đã ghi).
 
+mod ban_giao;
+mod bao_cao;
 mod bao_cao_ngay;
 pub(crate) mod chu_don;
 mod dang_nhap;
@@ -18,7 +20,9 @@ mod kho;
 mod khoi_phuc;
 mod nguoi;
 mod nhap;
+mod nhap_don_giay;
 mod nhap_tep;
+mod nhat_ky_xuat;
 mod nhieu_phan;
 mod quan_tri_ban_do;
 pub(crate) mod quan_tri_dia_ban;
@@ -27,9 +31,11 @@ mod ra_soat;
 mod so_theo_doi;
 mod than;
 mod tho;
+mod tien_do_moc;
 mod tiep_nhan;
 mod tra_v;
 mod tripod;
+mod ve_tai;
 mod viec;
 
 use std::pin::Pin;
@@ -59,7 +65,7 @@ const TRAN_ANH: usize = don_mo::ANH_TOI_DA + 1024 * 1024;
 /// Thân JSON lớn của tuyến máy quản trị đẩy lên (lô hồ sơ, tờ bản đồ, cây tệp): lớn hơn thì Python (trần 300 MB của nó).
 const TRAN_DAY_LEN: usize = 64 * 1024 * 1024;
 /// dong_bo.KHOA_SU_KIEN
-const KHOA_SU_KIEN: i64 = 731_420_001;
+pub(crate) const KHOA_SU_KIEN: i64 = 731_420_001;
 const HEADER_KHOA_LAP: &str = "idempotency-key";
 const KHOA_LAP_TOI_DA: usize = 100;
 /// Chữ cho mã lỗi 500 (loi._CHU_MA).
@@ -82,6 +88,8 @@ pub struct TuyenGhi {
     pub tran_than: usize,
     /// Hàm của tuyến có tham số form (File / Form) — FastAPI đọc form trước khi xác thực (nhieu_phan::hong_truoc_xac_thuc).
     pub form: bool,
+    /// Trả lời thành công là tệp (thân dựng bằng [`tra_tep`]: header riêng rồi byte), không phải JSON.
+    pub tep: bool,
     pub lam: for<'a> fn(&'a mut Ghi<'a>) -> KetQua<'a>,
 }
 
@@ -90,21 +98,29 @@ macro_rules! tuyen_ghi {
         tuyen_ghi!($pt, $duong, $lam, true)
     };
     ($pt:ident, $duong:literal, $lam:path, $than:literal) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, false, false)
+    };
+    // trả lời là tệp (tra_tep), không tham số thân
+    ($pt:ident, $duong:literal, $lam:path, tep) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, false, TRAN_THAN, false, false, true)
+    };
+    // thân JSON, trả lời có header riêng (tra_tep)
+    ($pt:ident, $duong:literal, $lam:path, than tep) => {
+        tuyen_ghi!(@ $pt, $duong, $lam, true, TRAN_THAN, false, false, true)
     };
     // tuyến trong TUYEN_CUA_THO của bản Python: thiết bị máy thợ gọi được
     ($pt:ident, $duong:literal, $lam:path, $than:literal, tho) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, true)
+        tuyen_ghi!(@ $pt, $duong, $lam, $than, TRAN_THAN, false, true, false)
     };
     // thân JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, than $tran:expr) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, true, $tran, false, false, false)
     };
     // tuyến nhận tệp (multipart): thân không phải JSON, trần riêng
     ($pt:ident, $duong:literal, $lam:path, form $tran:expr) => {
-        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false)
+        tuyen_ghi!(@ $pt, $duong, $lam, false, $tran, true, false, false)
     };
-    (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal, $tho:literal) => {
+    (@ $pt:ident, $duong:literal, $lam:path, $than:literal, $tran:expr, $form:literal, $tho:literal, $tep:literal) => {
         TuyenGhi {
             phuong_thuc: Method::$pt,
             duong: $duong,
@@ -113,6 +129,7 @@ macro_rules! tuyen_ghi {
             cho_tho: $tho,
             tran_than: $tran,
             form: $form,
+            tep: $tep,
             lam: |g| Box::pin($lam(g)),
         }
     };
@@ -208,6 +225,14 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tho/viec/{id}/nhat-ky", tho::nhat_ky, true, tho),
     tuyen_ghi!(PUT, "/api/v1/tho/thong-tin", tho::thong_tin, true, tho),
     tuyen_ghi!(POST, "/api/v1/quan-tri/may-tho", tho::cap_khoa),
+    // Sổ bàn giao, xếp việc xuất báo cáo Bước 5 (tuyen_ghi/ban_giao.rs, bao_cao.rs); tải báo cáo / thông báo ở tep/bao_cao.rs
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::danh_dau_dia_ban),
+    tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/ban-giao", ban_giao::bo_danh_dau_dia_ban, false),
+    tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ban-giao", ban_giao::danh_dau_bao_cao),
+    tuyen_ghi!(DELETE, "/api/v1/bao-cao/{id}/ban-giao", ban_giao::bo_danh_dau_bao_cao, false),
+    tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/bao-cao", bao_cao::xuat),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-gom", bao_cao::xuat_gom),
+    tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ho-so/ve-tai", ve_tai::cap_ve_ho_so, false),
     // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap.rs, nhap_tep.rs); các tuyến khác của routers/nhap.py ở lại Python
     tuyen_ghi!(POST, "/api/v1/nhap/tep/thieu", nhap::tep_thieu),
     tuyen_ghi!(PUT, "/api/v1/nhap/tep/{ma}", nhap_tep::khong_dung, false),
@@ -225,6 +250,13 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/bao-cao-ngay/nhap-tay", bao_cao_ngay::nhap_tay),
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/bao-cao-ngay/ky-theo-doi", bao_cao_ngay::ky_theo_doi),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-ngay/cap-nhat", bao_cao_ngay::cap_nhat, false),
+    // lặt vặt: xuất Excel nhật ký (GET có ghi nhật ký), chụp mốc Tiến độ
+    tuyen_ghi!(GET, "/api/v1/nhat-ky/xuat", nhat_ky_xuat::xuat, tep),
+    tuyen_ghi!(POST, "/api/v1/tien-do/moc", tien_do_moc::chup, false),
+    // Nhập đơn — dựng giấy không ghi gì (tuyen_ghi/nhap_don_giay.rs); PDF, dựng đơn, phiên ảnh, mở đơn đã lưu, lưu vào hồ sơ ở lại Python
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/xem-truoc", nhap_don_giay::xem_truoc, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/word", nhap_don_giay::word, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/thua", nhap_don_giay::thua, than tep),
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
@@ -414,6 +446,7 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
         Ok(Ok((gd, tl))) => {
             return Some(match gd.commit().await {
                 Ok(()) if tl.sau.is_some() => sau_commit(app, dau, t.ten, tl.sau).await,
+                Ok(()) if t.tep && tl.status.is_success() && !tl.phat_lai => tra_loi_tep(app, dau, tl.status, &tl.than),
                 Ok(()) => {
                     let mut r = tra_loi::cua_tuyen(app, dau, tl.status, tl.than);
                     if tl.phat_lai {
@@ -437,6 +470,46 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
     };
     ghi!("{} nhường Python: {ly_do}", t.ten);
     None
+}
+
+/// Thân dựng bằng [`tra_tep`] → trả lời: các header riêng (thay Content-Type JSON) rồi byte của tệp.
+fn tra_loi_tep(app: &UngDung, dau: &Parts, status: StatusCode, than: &[u8]) -> Response<Body> {
+    let (mut dau_rieng, mut con) = (Vec::new(), than);
+    while let Some(i) = con.iter().position(|b| *b == b'\n') {
+        let (dong, sau) = (&con[..i], &con[i + 1..]);
+        con = sau;
+        if dong.is_empty() {
+            break;
+        }
+        dau_rieng.push(dong);
+    }
+    let mut r = tra_loi::cua_tuyen(app, dau, status, con.to_vec());
+    for dong in dau_rieng {
+        let mut tach = dong.splitn(2, |b| *b == b':');
+        if let (Some(ten), Some(gt)) = (tach.next(), tach.next())
+            && let (Ok(ten), Ok(gt)) = (header::HeaderName::from_bytes(ten), HeaderValue::from_bytes(gt.trim_ascii()))
+        {
+            r.headers_mut().insert(ten, gt);
+        }
+    }
+    r
+}
+
+/// Trả lời là tệp: `dau` = (tên header viết thường, giá trị không xuống dòng) — Content-Type, Content-Disposition…
+fn tra_tep(dau: Vec<(&'static str, String)>, than: Vec<u8>) -> TraLoi {
+    let mut b = Vec::with_capacity(than.len() + 256);
+    for (ten, gt) in dau {
+        b.extend_from_slice(format!("{ten}: {gt}\n").as_bytes());
+    }
+    b.push(b'\n');
+    b.extend_from_slice(&than);
+    TraLoi {
+        status: StatusCode::OK,
+        than: b,
+        phat_lai: false,
+        huy: false,
+        sau: None,
+    }
 }
 
 /// Chạy phần sau commit của tuyến.
@@ -489,7 +562,7 @@ async fn lam(app: &UngDung, t: &TuyenGhi, so: Vec<i64>, ma: Option<&str>, dau: &
 }
 
 /// lich_su.dat(phien, ai, nguon='ocr' nếu thiết bị máy thợ, không thì 'tay') — biến của giao dịch (set_config(…, true)); lượt mới mỗi yêu cầu.
-async fn dat_ngu_canh(kn: &mut PgConnection, ai: &Ai, nguon: &str) -> Kq<()> {
+pub(crate) async fn dat_ngu_canh(kn: &mut PgConnection, ai: &Ai, nguon: &str) -> Kq<()> {
     sqlx::query(
         "SELECT set_config('banin.nguoi_dung_id', $1, true), set_config('banin.email', $2, true),
                 set_config('banin.thiet_bi_id', $3, true), set_config('banin.nguon', $5, true), set_config('banin.luot', $4, true),
@@ -522,18 +595,33 @@ fn uuid4_hex() -> Kq<String> {
 /// Commit hỏng (mất kết nối, ràng buộc hoãn), lỗi ở phần sau commit: như lỗi không lường trước của bản Python (loi.py) — 500 kèm mã lỗi
 /// để tra nhật ký.
 fn loi_500(app: &UngDung, dau: &Parts, ten: &str, vi: &str) -> Response<Body> {
-    let ma: String = ngau_nhien::<6>()
+    let ma = ma_loi();
+    ghi!("lỗi {ma} · {ten}: {vi}");
+    tra_loi::cua_tuyen(app, dau, StatusCode::INTERNAL_SERVER_ERROR, than_500(&ma).to_string().into_bytes())
+}
+
+/// Mã lỗi ngẫu nhiên (loi._ma_loi).
+fn ma_loi() -> String {
+    ngau_nhien::<6>()
         .unwrap_or_default()
         .iter()
         .map(|b| char::from(CHU_MA.get(usize::from(*b) % CHU_MA.len()).copied().unwrap_or(b'X')))
-        .collect();
-    ghi!("lỗi {ma} · {ten}: {vi}");
-    let than = serde_json::json!({
+        .collect()
+}
+
+fn than_500(ma: &str) -> serde_json::Value {
+    serde_json::json!({
         "loi": format!("Máy chủ gặp lỗi không lường trước — mã lỗi {ma}"),
         "ma": "loi_chuong_trinh",
         "ma_loi": ma,
-    });
-    tra_loi::cua_tuyen(app, dau, StatusCode::INTERNAL_SERVER_ERROR, than.to_string().into_bytes())
+    })
+}
+
+/// Thân của [`loi_500`] cho tuyến tệp có ghi (tep::chay): commit hỏng sau khi đã ghi.
+pub(crate) fn than_loi_500(vi: &str) -> Vec<u8> {
+    let ma = ma_loi();
+    ghi!("lỗi {ma} · {vi}");
+    than_500(&ma).to_string().into_bytes()
 }
 
 /// Một yêu cầu ghi đang chạy trong giao dịch của nó.

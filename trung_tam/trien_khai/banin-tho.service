@@ -17,7 +17,8 @@ EnvironmentFile=-/etc/banin/rust.env
 Environment=PYTHONUTF8=1 HOME=/var/lib/banin
 # Giờ Việt Nam cho mọi thứ mã tính theo giờ máy (tên báo cáo Bước 5 có ngày giờ, ngày ghi sổ) — máy chủ đặt giờ UTC
 Environment=TZ=Asia/Ho_Chi_Minh
-ExecStart=/opt/banin/venv/bin/python -m trung_tam.lam_viec
+# Vỏ: mặc định `python -m trung_tam.lam_viec`; BANIN_VIEC_RUST=1 (rust.env) → vòng nhận việc bản Rust (trung_tam/trien_khai/banin-lam-viec)
+ExecStart=/bin/sh /opt/banin/app/trung_tam/trien_khai/banin-lam-viec
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true

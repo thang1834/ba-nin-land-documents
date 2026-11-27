@@ -496,7 +496,7 @@ def test_moi_tuyen_trung_ban_python_voi_moi_nguoi(may):
                 cua.setdefault(re.sub(r'/\d+', '/{id}', d.partition('?')[0]), set()).add(b.status_code)
     assert not lech, ' ; '.join(map(str, lech[:20]))
     # mọi tuyến trong bảng của cửa thật sự do bản Rust trả lời (200) ít nhất một lần
-    bang = set(re.findall(r'tuyen!\("([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen/mod.rs').read_text('utf-8')))
+    bang = set(re.findall(r'tuyen!\(\s*"([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen/mod.rs').read_text('utf-8')))
     assert {d for d, ma in cua.items() if 200 in ma} == bang
     # dữ liệu bản đồ đổi (sửa quy chủ trên máy chủ, đẩy lại Bước 1 của một TDP, bộ chính khác): nhớ đệm của hai bản không trả bản cũ
     ban_do = [d for d in so_cua.cac_tuyen_ban_do(db[:1])]
@@ -709,7 +709,7 @@ def test_dau_vao_la_trung_ban_python(may, ten):
     ids = {k: _id(may, m) for k, m in (('phien_ocr', M.PhienOcr), ('don', M.DonDkdd), ('don_mo', M.DonMo), ('tiep_nhan', M.TnHoSo),
                                        ('theo_doi', M.TheoDoiThua), ('nhat_ky', M.NhatKy), ('viec', M.Viec))}
     bang = [re.compile('^' + re.escape(t).replace(r'\{id\}', r'\d+') + '$')
-            for t in re.findall(r'tuyen!\("([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen/mod.rs').read_text('utf-8'))]
+            for t in re.findall(r'tuyen!\(\s*"([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen/mod.rs').read_text('utf-8'))]
     goc = sorted({p for d in so_cua.cac_tuyen([db], ids['viec'][:1], {k: v[:1] for k, v in ids.items()})
                   if not re.search(r'/(0|999999999)(/|$)', p := d.partition('?')[0]) and any(b.match(p) for b in bang)})
     assert len(goc) >= 40

@@ -6,7 +6,8 @@ GET /api/v1/nhat-ky?nguoi_dung_id=&dia_ban_id=&doi_tuong=&hanh_dong=&nguon=&luot
 GET /api/v1/nhat-ky/loc                  {hanh_dong: {mã: tên}, doi_tuong: {mã: tên}} cho ô lọc và cột Việc
 GET /api/v1/nhat-ky/{id}/chi-tiet        dòng nhật ký + `o` (ô khác nhau của trước / sau) + `dong`: các dòng lịch sử cùng lượt, mỗi dòng
                                          {bang, ten_bang, viec, ma, nhom, o: [{cot, ten, cu, moi}]} (tối đa 200), `con` = số dòng chưa trả
-GET /api/v1/nhat-ky/xuat?<bộ lọc>        file Excel theo bộ lọc, mỗi ô sửa một dòng; quá 50.000 dòng → 422. Ghi một dòng nhật ký"""
+GET /api/v1/nhat-ky/xuat?<bộ lọc>        file Excel theo bộ lọc, mỗi ô sửa một dòng; quá 50.000 dòng → 422. Ghi một dòng nhật ký
+    Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhat_ky_xuat.rs (viết sổ như openpyxl write_only) — đổi ở đây thì đổi ở đó."""
 
 from datetime import datetime
 from typing import Annotated
