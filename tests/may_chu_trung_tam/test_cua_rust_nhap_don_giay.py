@@ -59,6 +59,8 @@ BUOC = [
     B('xt_don_id_nguoi_xem', 'xem', 'POST', DB + '/xem-truoc', json={**DAT_O, 'don_id': '{don_mo}'}),
     B('xt_don_id_co', 'nv', 'POST', DB + '/xem-truoc', 'python', json={**DAT_O, 'don_id': '{don_mo}'}),
     B('xt_don_id_so', 'nv', 'POST', DB + '/xem-truoc', json={**DAT_O, 'don_id': '{don_mo}'}),
+    B('xt_chung_quyen', 'nv', 'POST', DB + '/xem-truoc', 'python', json=_sua(DAT_O, chung_quyen=[{'ho_ten': 'B'}])),   # trang 15a: nhường
+    B('xt_chung_quyen_null', 'nv', 'POST', DB + '/xem-truoc', json=_sua(NN1, chung_quyen=None)),
     B('xt_khong_quyen', 'nv2', 'POST', DB + '/xem-truoc', json=DAT_O),
     B('xt_khong_db', 'nv', 'POST', '/api/v1/dia-ban/999999/nhap-don/xem-truoc', json=DAT_O),
     B('xt_khong_dang_nhap', None, 'POST', DB + '/xem-truoc', json=DAT_O),
@@ -68,6 +70,7 @@ BUOC = [
     B('word_tb', 'nv', 'POST', DB + '/word', 'python', json=TB),      # Word Thông báo chỉ trùng C14N (kiểm chéo): nhường
     B('word_ten_rong', 'nv', 'POST', DB + '/word', json=_sua(NN1, ho_ten='Ấ', to='', thua='')),
     B('word_sai', 'nv', 'POST', DB + '/word', json={'mau': 'dat_o'}),
+    B('word_chung_quyen', 'nv', 'POST', DB + '/word', 'python', json=_sua(NNN, chung_quyen=[])),
     # --- dấu phân loại Bước 1
     B('thua_db0', 'nv', 'POST', DB + '/thua', json={'thua': [{'to': '1', 'thua': '1'}, {'to': '01', 'thua': '7'}, {'to': '1', 'thua': '99'},
                                                              {'to': '', 'thua': '2'}, {'to': '2', 'thua': '1', 'x': 1}]}),
