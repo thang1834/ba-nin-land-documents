@@ -76,7 +76,7 @@ import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
   type BanBo, CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, HOI_DAY_MS, type MaMau, mucMau, NGAY_THANG_NAM,
-  nhipHoiPhien, SO_DONG_THEM_MAX, soDongThem, taoDon, type ThanhVien, tvTrong,
+  nhipHoiPhien, SO_DONG_THEM_MAX, soDongThem, taoDon, type ThanhVien, tvTrong, COT_SAP, type CotSap,
 } from '../components/nhap_don/don'
 import { enterSangO } from '../components/nhap_don/phim-nhap'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
@@ -102,7 +102,7 @@ const GOI_Y_XAC_NHAN = 'Để trống: thời điểm đăng ký (ngày đơn), 
 const GOI_Y_NOI_NHAN = 'Để trống: - Người sử dụng đất; - Lưu: VT.'
 
 const { md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, hoiPhien, dienDiaChiDong, themDong,
-  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo, batChungQuyen } = taoDon(goiWeb(() => db.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? ''), {
+  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo, batChungQuyen, sapBang, sapKhiLuu } = taoDon(goiWeb(() => db.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? ''), {
   baoDien: cau => thongBao(cau, 'success'),
   baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
   baoNhapSua: luc => thongBao(`Đã mở lại các ô đang sửa dở của đơn này (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
@@ -186,6 +186,7 @@ const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao' | 'da_co
 const thonTt = ref('')
 let thanTt: typeof duLieu.value | null = null
 async function kiemTtLai() {
+  sapKhiLuu()                                                      // đơn nhiều thửa: lưu theo Tờ rồi Thửa (27/11/2026)
   thanTt = { ...duLieu.value, giay: 'don' }                       // lưu luôn là đơn, kể cả khi đang xem Thông báo
   const id = db.tt.diaBanId
   if (id == null) return false
@@ -465,6 +466,17 @@ function thaVaoCot() {
   thuTuCot.value = doiCho(thuTuCot.value, tu, den.khoa, den.sau)
   ghiCotThua(thuTuCot.value)
 }
+// Bấm tiêu đề cột Thửa / Tờ / Địa chỉ / DT / Mục đích: sắp lưới theo cột đó, bấm lại giảm dần (27/11/2026); kéo tiêu đề vẫn là đổi chỗ cột
+const sapCot = ref<{ khoa: CotSap; giam: boolean } | null>(null)
+const laCotSap = (k: KhoaCotThua): k is CotSap => (COT_SAP as readonly string[]).includes(k)
+const GOI_Y_SAP = 'Bấm để sắp theo cột này (bấm lại: giảm dần) — Lưu tự sắp theo Tờ rồi Thửa'
+function sapTheo(k: KhoaCotThua) {
+  if (!laCotSap(k)) return
+  const giam = sapCot.value?.khoa === k && !sapCot.value.giam
+  sapCot.value = { khoa: k, giam }
+  oDang.value = null
+  sapBang(k, giam)
+}
 function thoiKeoCot() {
   keoCot.value = null
   thaCot.value = null
@@ -741,6 +753,7 @@ async function kiemLai(): Promise<KiemLuu | null> {
   return kiem.value
 }
 const moHopLuu = useHanhDong(async () => {
+  sapKhiLuu()
   thanLuu = { ...duLieu.value, giay: 'don', sua_id: sua.value?.id ?? '', form: chupForm() }      // lưu luôn là đơn
   kiem.value = null
   const k = await kiemLai()
@@ -987,11 +1000,12 @@ usePhimTrang(() => [
               <thead>
                 <tr>
                   <th class="nd-stt" title="Số thứ tự dòng">STT</th>
-                  <th v-for="c in cotThua" :key="c.khoa" :title="c.goi_y" draggable="true"
+                  <th v-for="c in cotThua" :key="c.khoa" :title="laCotSap(c.khoa) ? `${c.goi_y ? c.goi_y + ' — ' : ''}${GOI_Y_SAP}` : c.goi_y" draggable="true"
                       :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-dang-keo': keoCot === c.khoa,
                                 'nd-tha-truoc': thaCot?.khoa === c.khoa && !thaCot.sau, 'nd-tha-sau': thaCot?.khoa === c.khoa && thaCot.sau }"
                       @dragstart="batDauKeoCot(c.khoa, $event)" @dragover="keoQuaCot(c.khoa, $event)" @drop.prevent="thaVaoCot"
-                      @dragend="thoiKeoCot">{{ c.nhan }}</th>
+                      @dragend="thoiKeoCot" @click="sapTheo(c.khoa)">{{ c.nhan }}<UIcon v-if="sapCot?.khoa === c.khoa"
+                      :name="sapCot.giam ? 'lucide:arrow-down' : 'lucide:arrow-up'" class="nd-mui-sap" /></th>
                 </tr>
               </thead>
               <tbody>
@@ -1355,6 +1369,7 @@ usePhimTrang(() => [
 .gtdd-bang-thua th { height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; font-size: 12px;
   line-height: 1.2; overflow-wrap: anywhere; cursor: grab; user-select: none; }
 .gtdd-bang-thua th.nd-stt { cursor: default; }
+.gtdd-bang-thua .nd-mui-sap { width: 12px; height: 12px; margin-left: 2px; vertical-align: -1px; }
 .gtdd-bang-thua th.nd-stt { color: inherit; font-weight: 500; line-height: 1.2; }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
 /* kéo đổi vị trí cột: cột đang kéo mờ đi, vạch đậm ở mép cột sẽ thả vào (trước / sau) */
 .gtdd-bang-thua th.nd-dang-keo { opacity: .4; }
