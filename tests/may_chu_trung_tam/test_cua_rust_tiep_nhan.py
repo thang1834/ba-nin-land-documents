@@ -288,6 +288,10 @@ BUOC = [
     B('tp_chup_thay_khong_co', 'nv_web', 'POST', TP + '/chup', json={'loai': 'GT', 'ho_so_id': '{h1}', 'thay': 999999}),
     B('tp_chup_kieu_sai', 'nv_web', 'POST', TP + '/chup', json={'kieu': 'x', 'loai': 'GT'}),
     B('tp_chup_khong_dia_ban', 'nv_web', 'POST', '/api/v1/dia-ban/999999/tripod/chup', json={'loai': 'GT'}),
+    B('tp_loi_het_han', 'nv', 'POST', '/api/v1/tripod/lenh/abc123/loi', json={'loi': 'x'}),
+    B('tp_loi_sai', 'nv', 'POST', '/api/v1/tripod/lenh/abc123/loi', json={'loi': None}),
+    B('tp_loi_so', 'nv', 'POST', '/api/v1/tripod/lenh/abc123/loi', json={'loi': 5}),
+    B('tp_loi_khong_dang_nhap', None, 'POST', '/api/v1/tripod/lenh/abc123/loi', json={}),
     # --- hồ sơ đã chuyển mà điện thoại xóa trang / lấy GT: bản Python tự thu hồi (cuối chuỗi vì đổi hồ sơ h3)
     B('tn_xoa_trang_da_chuyen', 'nv', 'DELETE', HS + '/{h3}/trang/{h3_t0}', 'python'),
     B('tn_gt_tu_da_chuyen', 'nv', 'POST', HS + '/{h14}/gt-tu/{h10}', 'python', bo=GIO_HS, json={}),
@@ -341,8 +345,8 @@ def test_chuoi_yeu_cau_trung_ban_python(may):
     da_lam = {(b['pt'], re.sub(r'\{\w+\}|(?<=/)\d+(?=/|$)', '{id}', b['duong'].split('?')[0]).replace('/{db0}', '/{id}'))
               for b, r in zip(BUOC, ra_rs) if r.headers.get('x-banin-cua') == 'rust' and r.status_code < 300}
     da_lam = {(pt, re.sub(r'/anh/\w+$', '/anh/{ma}', d)) for pt, d in da_lam}
-    thieu = {t for t in TUYEN if t not in da_lam and t[1] != '/api/v1/dia-ban/{id}/tripod/lenh'
-             and t[1] != '/api/v1/dia-ban/{id}/tripod/chup'}
+    thieu = {t for t in TUYEN if t not in da_lam and t[1] not in ('/api/v1/dia-ban/{id}/tripod/lenh', '/api/v1/dia-ban/{id}/tripod/chup',
+                                                                 '/api/v1/tripod/lenh/{ten}/loi')}      # lượt chờ / báo lỗi: test tripod riêng
     assert not thieu, thieu
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
@@ -351,7 +355,7 @@ def _tuyen_cua_trang():
     """(phương thức, mẫu) các tuyến ghi của ba trang trong bảng của cửa — test_cua_rust_ghi bỏ qua các tuyến này (phủ ở đây)."""
     chu = (Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text('utf-8')
     return {(pt, d) for pt, d, ham in re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)",\s*(\w+)::', chu)
-            if ham in ('tiep_nhan', 'don_mo', 'tripod')}
+            if ham in ('tiep_nhan', 'don_mo', 'tripod', 'tripod_loi')}
 
 
 TUYEN = _tuyen_cua_trang()
@@ -406,7 +410,8 @@ def _luot_tripod(m, kh, c):
 
 
 def test_tripod_hoi_lenh_va_chup_nhu_python(may):
-    """Hai lượt chờ của bản Rust gặp tuyến nhận ảnh / báo lỗi của bản Python qua bảng tripod: kết quả (cả 502) như khi mọi thứ ở Python."""
+    """Hai lượt chờ của bản Rust gặp tuyến nhận ảnh của bản Python và báo lỗi của bản Rust qua bảng tripod: kết quả (cả 502) như khi mọi
+    thứ ở Python."""
     ra = {}
     for ten, kh in (('py', may.py), ('rs', may.rs)):
         c = _gieo_tn(may)
@@ -415,7 +420,7 @@ def test_tripod_hoi_lenh_va_chup_nhu_python(may):
         assert not (kq := _so_tra_loi(a, b, ('id', 'luc', 'kb', 'san_sang'))), (i, kq, a.text[:300], b.text[:300])
     ma = [r.status_code for r in ra['rs']]
     assert ma == [200, 200, 200, 200, 200, 200, 502, 200], ma
-    assert [r.headers.get('x-banin-cua') for r in ra['rs']] == ['rust', 'rust', None, 'rust', 'rust', None, 'rust', 'rust']
+    assert [r.headers.get('x-banin-cua') for r in ra['rs']] == ['rust', 'rust', None, 'rust', 'rust', 'rust', 'rust', 'rust']
     assert ra['rs'][3].json()['don']['anh']['sau'] == {'cat': False} and ra['rs'][3].json()['thiet_bi'] == 'Máy windows'
     assert ra['rs'][6].json() == {'loi': 'Điện thoại tripod không chụp được: hết pin', 'ma': 'loi_tripod'}
     assert _dem(may, 'SELECT count(*) FROM tripod WHERE lenh_id IS NOT NULL') == 0
