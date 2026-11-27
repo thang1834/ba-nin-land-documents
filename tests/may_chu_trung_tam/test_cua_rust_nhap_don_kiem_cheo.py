@@ -192,11 +192,13 @@ def test_nhap_don_mac_dinh_va_giay(may_nd):
             ('xt_ngay_sai', 'nv', {**DAT_O, 'du_lieu': {**DAT_O['du_lieu'], 'thoi_diem_ngay': '2020-02-30'}}, 'rust'),
             ('xt_du_lieu_chu', 'nv', {'mau': 'dat_o', 'du_lieu': 'x'}, 'python'),
             ('xt_301_thua', 'nv', {'mau': 'nnN', 'du_lieu': {'cac_thua': [{}] * 301}}, 'python'),
-            ('xt_thua_extra', 'nv', {'mau': 'nnN', 'du_lieu': {'ho_ten': 'A', 'cac_thua': [{'to': '1', 'thua': '2', 'la': 1}]}, 'la': [1]}, 'rust')):
+            # nnN: trang Danh sách các thửa đất khổ ngang → nhường (27/11/2026)
+            ('xt_thua_extra', 'nv', {'mau': 'nnN', 'du_lieu': {'ho_ten': 'A', 'cac_thua': [{'to': '1', 'thua': '2', 'la': 1}]}, 'la': [1]},
+             'python')):
         so(ten, *_cap(m, c, 'POST', DB + '/xem-truoc', ai=ai, json=than), mong)
     # Word của đơn: từng phần giải nén trùng TỪNG BYTE python-docx (không chỉ C14N), cùng thứ tự phần; Word Thông báo → Python
     for ten, than, mong in (('w_ten_la', {**NN1, 'du_lieu': {**NN1['du_lieu'], 'ho_ten': 'Nguyễn/Văn "A"?* %20'}}, 'rust'),
-                            ('w_dat_o', DAT_O, 'rust'), ('w_nnN', NNN, 'rust'),
+                            ('w_dat_o', DAT_O, 'rust'), ('w_nnN', NNN, 'python'),
                             ('w_tb_phuong', {**DAT_O, 'giay': 'tb', 'tb': {'so': '1', 'ngay': '', 'ngay_dk': '', 'xac_nhan': '', 'noi_nhan': ''}},
                              'python'), ('w_tb_ngay_sai', {**DAT_O, 'giay': 'tb', 'tb': {'ngay': '2026-02-30'}}, 'rust')):
         a, b = _cap(m, c, 'POST', DB + '/word', ai='nv', json=than)
@@ -244,7 +246,10 @@ def test_hang_chep_tay_khop_ban_python():
     md = (src / 'tuyen/nhap_don_mac_dinh.rs').read_text('utf-8')
     assert re.findall(r'\("(\w+)", "([^"]+)"\)', re.search(r'const MAU:[^=]+=([^;]+);', md)[1]) == [(m, DD.nhan_mau(m)) for m in DD.MAU]
     assert re.findall(r'"([^"]+)"', re.search(r'const THOI_HAN:[^=]+=([^;]+);', md)[1]) == list(DD.THOI_HAN)
+    from ocr import validate
+    them = re.findall(r'"([^"]+)"', re.search(r'const NGUON_GOC_THEM:[^=]+=([^;]+);', md)[1])
+    assert list(DD.NGUON_GOC) == [*validate.NGUON_GOC_DANH_SACH, *them]
     giay = (src / 'tuyen_ghi/nhap_don_giay.rs').read_text('utf-8')
     assert dict(re.findall(r'\("(\w+)", "([^"]+\.docx)"\)', giay)) == {m: Path(getattr(config, k)).name for m, (_, k) in DD.MAU.items()}
-    assert re.findall(r'"(\w+)"', re.search(r'const O_DU_LIEU:[^=]+=([^;]+);', giay)[1]) == [k for k in F.DuLieu.model_fields if k != 'cac_thua']
+    assert re.findall(r'"(\w+)"', re.search(r'const O_DU_LIEU:[^=]+=([^;]+);', giay)[1]) == [k for k in F.DuLieu.model_fields if k not in ('cac_thua', 'chung_quyen')]   # chung_quyen: cửa nhường Python
     assert re.findall(r'"(\w+)"', re.search(r'const O_THUA:[^=]+=([^;]+);', giay)[1]) == list(F.Thua.model_fields)

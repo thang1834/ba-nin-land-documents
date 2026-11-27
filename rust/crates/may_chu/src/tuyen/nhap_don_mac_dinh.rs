@@ -17,7 +17,9 @@ use crate::xac_thuc::dia_ban_duoc_xem;
 /// don_dang_ky.MAU (mã, nhãn)
 const MAU: [(&str, &str); 3] = [("dat_o", "Đất ở"), ("nn1", "Nông nghiệp 1 thửa"), ("nnN", "Nông nghiệp nhiều thửa")];
 /// don_dang_ky.THOI_HAN
-const THOI_HAN: [&str; 2] = ["Lâu dài", "-/-"];
+const THOI_HAN: [&str; 3] = ["Lâu dài", "50 năm", "-/-"];
+/// gợi ý Nguồn gốc thêm sau danh sách BIEU 01 (don_dang_ky.NGUON_GOC)
+const NGUON_GOC_THEM: [&str; 1] = ["-/-"];
 /// [(mã, tên)]
 type DsMa = Vec<(String, String)>;
 const TEP_LOAI_DAT: &str = "data/templates/reference/land-classification-codes.json";
@@ -266,7 +268,10 @@ pub async fn mac_dinh(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         ra.dat("loai_dat", V::Tu(ld));
         ra.dat("loai_dat_mac_dinh", V::Tu(ldm));
         ra.dat("thoi_han", V::Ds(THOI_HAN.iter().map(|x| V::from(*x)).collect()));
-        ra.dat("nguon_goc", V::Ds(NGUON_GOC_DANH_SACH.iter().map(|x| V::from(*x)).collect()));
+        ra.dat(
+            "nguon_goc",
+            V::Ds(NGUON_GOC_DANH_SACH.iter().chain(&NGUON_GOC_THEM).map(|x| V::from(*x)).collect()),
+        );
         ra.dat("giay_to_mac_dinh", V::Ds(vec![V::from("CCCD"), V::from(""), V::from("")]));
         ra.dat("dien_thoai", false);
         let quy_doi = crate::tuyen::ban_do::json::doc(quy_doi.as_bytes())?.v();

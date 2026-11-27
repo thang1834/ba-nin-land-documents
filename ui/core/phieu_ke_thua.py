@@ -42,7 +42,8 @@ CO_CHU = 14
 SO_DONG_TRANG_DAU = 15                  # trang 1: tiêu đề + họ tên + lời dặn chiếm ~45 mm
 SO_DONG_TRANG_SAU = 18                  # trang sau: một dòng "tiếp theo" rồi bảng
 SO_TRANG_TOI_DA = 10
-CHO_TEN = '…' * 30
+SO_TRANG_MAC_DINH = 2                   # một tờ in hai mặt (28/11/2026, người dùng: "để 2 mặt luôn … nhà nào nhiều thửa còn điền được")
+CHO_TEN = '…' * 22                      # vừa một dòng cùng chữ "Họ và tên:" (30 dấu thì tràn xuống dòng dưới)
 LOI_DAN = ('Mỗi thửa ghi một dòng: số tờ bản đồ, số thửa, diện tích (m²), xứ đồng (tên cánh đồng để tự nhớ). Viết số rõ ràng, '
            'mỗi ô một số, không viết tràn sang ô bên cạnh.')
 
@@ -132,9 +133,9 @@ def _bang(doc, tu, den):
     return t
 
 
-def tao_phieu(ho_ten='', so_trang=1):
+def tao_phieu(ho_ten='', so_trang=SO_TRANG_MAC_DINH):
     """Phiếu kê thửa `so_trang` trang (1–SO_TRANG_TOI_DA) → Document. ho_ten: họ tên chủ in sẵn (in hoa), trống → dòng chấm để viết tay."""
-    so_trang = max(1, min(int(so_trang or 1), SO_TRANG_TOI_DA))
+    so_trang = max(1, min(int(so_trang or SO_TRANG_MAC_DINH), SO_TRANG_TOI_DA))
     ten = ' '.join(str(ho_ten or '').split()).upper()
     doc = Document()
     s = doc.sections[0]
@@ -144,9 +145,8 @@ def tao_phieu(ho_ten='', so_trang=1):
     st.font.name, st.font.size = 'Times New Roman', Pt(CO_CHU)
     st.element.get_or_add_rPr().get_or_add_rFonts().set(qn('w:eastAsia'), 'Times New Roman')
     giua = WD_ALIGN_PARAGRAPH.CENTER
-    _doan(doc, TIEU_DE, dam=True, co=18, canh=giua, sau=2)
-    _doan(doc, '(Người sử dụng đất tự ghi — nộp kèm đơn đăng ký đất đai)', nghieng=True, co=12, canh=giua, sau=10)
-    _doan(doc, f'Họ và tên chủ sử dụng: {ten or CHO_TEN}', dam=bool(ten), sau=6)
+    _doan(doc, TIEU_DE, dam=True, co=18, canh=giua, sau=10)
+    _doan(doc, f'Họ và tên: {ten or CHO_TEN}', dam=bool(ten), sau=6)
     _doan(doc, LOI_DAN, nghieng=True, co=11, sau=8)
     _bang(doc, 1, SO_DONG_TRANG_DAU)
     tu = SO_DONG_TRANG_DAU + 1

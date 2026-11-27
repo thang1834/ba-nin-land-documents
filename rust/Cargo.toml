@@ -42,6 +42,8 @@ lopdf = { version = "0.47", default-features = false }
 md-5 = "0.11"
 # onnxruntime nạp động từ đường dẫn tuyệt đối (không tải nhị phân lúc dựng, không mã C); API đổi giữa các bản rc: ghim, mỗi lần nâng
 # onnxruntime đọc lại (rust/thu-nghiem/ocr mục 4). api-31: báo lỗi khi nạp nhầm onnxruntime cũ thay vì hỏng lúc nạp mô hình
+# Bước 4 bản Rust: pdfium nạp động (thư viện của gói pypdfium2_raw), không dựng mã C; bindings của pdfium 7881 (pypdfium2 cài bản 8076)
+pdfium-render = { version = "0.9.6", default-features = false, features = ["pdfium_7881", "thread_safe"] }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31", "cuda", "directml"] }
 # VN-2000 → WGS84 (bản Rust của proj4js, thuần Rust) cho crate `ban_do`
 proj4rs = { version = "0.3", default-features = false }

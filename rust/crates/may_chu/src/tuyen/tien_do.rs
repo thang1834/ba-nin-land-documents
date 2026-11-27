@@ -1490,11 +1490,20 @@ fn theo_thoi_gian(kq: &Tu, ky: &str, moc: &[(Ngay, V)], den: Ngay) -> Kq<V> {
 }
 
 // ------------------------------------------------------------------------------------------------------------ tuyến
+/// Địa bàn phường / đặc khu: chữ TDP, "(cả phường)" (routers/tien_do.theo_cap, 28/11/2026) — bản Python trả lời.
+async fn khong_phai_xa(kn: &mut PgConnection, id: i64) -> Kq<()> {
+    if loi::thon::chu_thon(super::bao_cao_ngay::cap_xa(kn, id).await?.2) != "thôn" {
+        return Err(Loi::Nhuong("địa bàn phường / đặc khu"));
+    }
+    Ok(())
+}
+
 /// GET /api/v1/dia-ban/{id}/tien-do
 pub async fn dia_ban(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let id = yc.id()?;
     let (mut kn, ai) = yc.vao().await?;
     dia_ban_duoc_xem(&mut kn, &ai, id).await?;
+    khong_phai_xa(&mut kn, id).await?;
     // đọc TRƯỚC khi tính: thay đổi xen giữa vẫn tới trang qua luồng sự kiện
     let su_kien_id: i64 = sqlx::query_scalar("SELECT coalesce(max(id), 0) FROM su_kien")
         .fetch_one(&mut *kn)
@@ -1513,6 +1522,7 @@ pub async fn theo_thoi_gian_tuyen(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     }
     let (mut kn, ai) = yc.vao().await?;
     dia_ban_duoc_xem(&mut kn, &ai, id).await?;
+    khong_phai_xa(&mut kn, id).await?;
     let mut moc = Vec::new();
     for r in
         sqlx::query("SELECT to_char(ngay, 'YYYY-MM-DD') AS ngay, du_lieu::text AS d FROM tien_do_moc WHERE dia_ban_id = $1 ORDER BY ngay")

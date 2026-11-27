@@ -1395,11 +1395,17 @@ async fn kiem_bang_thon(
             }
         }
     }
-    let mut k = qt::kiem_thon(dong, &ten_them, &goc, dem_ho_so(&hs))?;
+    let t = chu_thon_db(g, db.id).await?;
+    let mut k = qt::kiem_thon(dong, &ten_them, &goc, dem_ho_so(&hs), t)?;
     let dc = db.dc()?;
     let (doi, loi_doi) = qt::thon_doi_moi(dong, &goc, !dc.0.is_empty(), &thon_doi(&dc)?);
     k.loi.extend(loi_doi);
     Ok((k, dc, doi))
+}
+
+/// `_chu_thon`: chữ thôn theo cấp của địa bàn (phường: TDP — 28/11/2026).
+async fn chu_thon_db(g: &mut Ghi<'_>, db_id: i64) -> Kq<&'static str> {
+    Ok(loi::thon::chu_thon(crate::tuyen::bao_cao_ngay::cap_xa(&mut *g.kn, db_id).await?.2))
 }
 
 /// _to_theo_bo: ({tên bộ: [tờ]} theo thứ tự bộ, mọi tờ đã đọc xếp theo số).
@@ -1432,7 +1438,7 @@ pub async fn thon_kiem(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let db = dia_ban(g, &ma_db, false).await?;
     let (k, _, _) = kiem_bang_thon(g, &dong, &them, &db).await?;
     let (_, to_doc) = to_theo_bo(g, db.id).await?;
-    let ghi_chu = qt::ghi_chu_to(&k.to_moi, &to_doc)?;
+    let ghi_chu = qt::ghi_chu_to(&k.to_moi, &to_doc, chu_thon_db(g, db.id).await?)?;
     #[derive(Serialize)]
     struct Ra {
         loi: Vec<String>,
@@ -1583,14 +1589,13 @@ pub async fn to_luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let ma_db = dia_ban_truy_van(g)?;
     let db = dia_ban(g, &ma_db, true).await?;
     let ds_thon: Vec<String> = cac_thon(g, db.id).await?.into_iter().map(|t| t.ten).collect();
+    let t = chu_thon_db(g, db.id).await?;
     if ds_thon.is_empty() {
-        return Err(sai(
-            "Địa bàn chưa có thôn nào — khai danh sách thôn ở mục Thôn / TDP rồi mới gán tờ.",
-            "dong",
-        ));
+        let cau = format!("Địa bàn chưa có {t} nào — khai danh sách {t} ở mục Thôn / TDP rồi mới gán tờ.");
+        return Err(sai(&cau, "dong"));
     }
     let dong: Vec<(String, Vec<String>)> = dong.into_iter().filter(|(to, _)| !py::cat(to).is_empty()).collect();
-    let (moi, loi) = qt::to_thon_tu_bang(&dong, &ds_thon)?;
+    let (moi, loi) = qt::to_thon_tu_bang(&dong, &ds_thon, t)?;
     if !loi.is_empty() {
         return sai_dong(&loi, "dong");
     }
