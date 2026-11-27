@@ -263,7 +263,7 @@ def tep_kho(goc=KHO_TEP):
     """{sha256: đường dẫn} của kho tệp trên đĩa (<2>/<2>/<sha256>; tên tạm đang chép dở không tính)."""
     out = {}
     for p in Path(goc).glob('*/*/*'):
-        if p.is_file() and MAU_SHA.match(p.name):
+        if p.is_file() and MAU_SHA.fullmatch(p.name):
             out[p.name] = p
     return out
 
@@ -437,7 +437,7 @@ def tai_kho_tep(dr, dich, mau=None):
     can = []
     for f in ds:
         p = Path(dich) / f['name'][:2] / f['name'][2:4] / f['name']
-        if MAU_SHA.match(f['name']) and not p.is_file():
+        if MAU_SHA.fullmatch(f['name']) and not p.is_file():
             can.append((f['id'], f['name'], p))
     from concurrent.futures import ThreadPoolExecutor
     import threading
