@@ -4,7 +4,9 @@ khác bấm trong app là việc được xếp; không ai phải ngồi ở má
 
   dang-ky   cấp khóa thợ cho máy này (một lần): dùng phiên app Bá Nin của Gmail QUẢN TRỊ đã đăng nhập trên máy (hoặc TRUNG_TAM_PHIEN),
             khóa lưu vào Windows Credential Manager mục "khoa tho <địa chỉ máy chủ>.BaNin". Thu hồi: thu hồi thiết bị "Máy thợ …" ở trang
-            quản trị người dùng / thiết bị — máy thợ dừng ở lần gọi kế tiếp.
+            quản trị người dùng / thiết bị — máy thợ dừng ở lần gọi kế tiếp. Credential Manager không ghi được (thử trước khi xin cấp
+            khóa) thì dừng, không cấp khóa; --in-khoa: không lưu mà in khóa ra màn hình một lần để tự đặt vào TRUNG_TAM_KHOA_THO —
+            mặc định khóa không bao giờ hiện ra màn hình.
   chay      vòng nhận việc: hỏi việc → làm → hỏi tiếp; hàng đợi trống thì nghỉ --nghi giây. Mã nguồn đổi (git pull) lúc rảnh → thoát mã 3
             để vỏ giu-chay chạy lại bằng bản mới. Một máy chỉ chạy một bản.
   cai-tu-chay   đăng ký tác vụ Task Scheduler "BaNin\\May tho": khi đăng nhập Windows chạy nền (pythonw, không cửa sổ) vỏ giu-chay — vỏ
@@ -382,43 +384,62 @@ def chay_buoc_4(goc, tho, ts, giu, workers):
 # Mọi thứ trong _tho.json qua kiem_goi TRƯỚC khi kéo tệp / chạy gì; bản Rust: rust/crates/tho/src/viec.rs (cùng thứ tự kiểm, cùng câu).
 SCRIPT_CHO_PHEP = {'xuat_ban_do.py': ('--bo', '--dgn', '--ghi-de', '--to')}     # script của kế hoạch (may_tho.ke_hoach) máy thợ chạy → cờ nhận
 SHA256_RE = re.compile(r'[0-9a-f]{64}')
+TEN_WINDOWS_CAM = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}   # = config._TEN_WINDOWS_CAM
+
+
+def thanh_phan_la(x):
+    """Một thành phần đường dẫn (tên thư mục / tệp) máy thợ Windows không nhận: có ':' (ổ đĩa, luồng NTFS) hay ký tự điều khiển; chỉ
+    gồm dấu chấm / khoảng trắng ('..', '.. ', '...', ' '); kết thúc bằng khoảng trắng (Win32 tự bỏ — tên ghi ra khác tên máy chủ
+    gửi); tên thiết bị Windows kể cả có đuôi (CON, NUL.txt, COM1…). Tên có chữ mà kết thúc bằng dấu chấm hay bắt đầu bằng dấu cách vẫn
+    nhận: thư mục hồ sơ quét đưa lên từ máy Mac / ZIP có thể mang tên như vậy, và Win32 chỉ đổi tên trong cùng thư mục."""
+    return (any(c == ':' or ord(c) < 32 for c in x) or all(c == '.' or c.isspace() for c in x) or x[-1:].isspace()
+            or x.split('.')[0].rstrip().upper() in TEN_WINDOWS_CAM)
 
 
 def trong_vung(goc, duong):
-    """`goc / duong` của một đường dẫn máy chủ gửi; tuyệt đối, có '..', có ':' (ổ đĩa, luồng NTFS), rỗng → GoiLa."""
+    """`goc / duong` của một đường dẫn máy chủ gửi; tuyệt đối, rỗng, có thành phần lạ (thanh_phan_la) → GoiLa."""
     from trung_tam.ho_so_quet import chuan_duong
+    s = str(duong)
     try:
-        if str(duong).startswith(('/', '\\')):
-            raise ValueError(duong)
-        chuan_duong(duong)
+        if s.startswith(('/', '\\')) or any(thanh_phan_la(x) for x in re.split(r'[/\\]', s) if x not in ('', '.')):
+            raise ValueError(s)
+        chuan_duong(s)
     except ValueError:
-        raise GoiLa(f'gói vùng tạm có đường dẫn lạ: {duong}') from None
-    return goc / str(duong)
+        raise GoiLa(f'gói vùng tạm có đường dẫn lạ: {s}') from None
+    return goc / s
 
 
 def kiem_goi(goc, tho, ts=None):
     """Kiểm _tho.json của gói vùng tạm → GoiLa ở thứ đầu tiên không nhận. `ts`: tham số của việc OCR (None: việc chạy script của kế
     hoạch — script phải có trong SCRIPT_CHO_PHEP, đối số chỉ gồm cờ của script đó, đường dẫn dưới thư mục địa bàn và giá trị trần)."""
     from trung_tam import may_tho as MT
+
+    def mang(x, ten):
+        if not isinstance(x, list):
+            raise GoiLa(f'gói vùng tạm có tham số lạ: {ten}')
+        return x
     trong_vung(goc, tho['ma_dia_ban'])
-    for t in tho['tep']:
+    for t in mang(tho['tep'], 'tep'):
         trong_vung(goc, t['duong'])
         if not SHA256_RE.fullmatch(str(t['sha256'])):
             raise GoiLa('gói vùng tạm có sha256 lạ')
     if ts is not None:
+        if not isinstance(ts, dict):
+            raise GoiLa('gói vùng tạm có tham số lạ: tham_so')
         gia_tri = [ts[k] for k in ('don_vi', 'ma_phien') if ts.get(k)]
         for x in (tho['thu_muc_nguon'], tho['ma_phien'], *gia_tri):
             trong_vung(goc, x)
-        for x in (*gia_tri, *(ts.get('ocr_lai') or ())):       # giá trị đứng sau cờ của Bước 4 không được thành cờ khác
+        for x in (*gia_tri, *mang(ts.get('ocr_lai') or [], 'ocr_lai')):    # giá trị đứng sau cờ của Bước 4 không được thành cờ khác
             if str(x).startswith('-'):
                 raise GoiLa(f'gói vùng tạm có tham số lạ: {x}')
         return
-    for x in (tho['thu_muc_dia_ban'], *tho['day']):
+    trong_vung(goc, tho['thu_muc_dia_ban'])
+    for x in mang(tho['day'], 'day'):
         trong_vung(goc, x)
-    co = SCRIPT_CHO_PHEP.get(tho['script'])
+    co = SCRIPT_CHO_PHEP.get(str(tho['script']))
     if co is None:
         raise GoiLa(f'gói vùng tạm gọi chương trình lạ: {tho["script"]}')
-    for a in map(str, tho['doi_so']):
+    for a in map(str, mang(tho['doi_so'], 'doi_so')):
         if a.startswith('-'):
             la = a not in co
         elif MT.DAT in a:
@@ -426,7 +447,7 @@ def kiem_goi(goc, tho, ts=None):
             if not la:
                 trong_vung(goc, a[len(MT.DAT) + 1:])
         else:
-            la = any(c in a for c in '/\\:') or not a.strip('. ')
+            la = '/' in a or '\\' in a or thanh_phan_la(a)
         if la:
             raise GoiLa(f'gói vùng tạm có tham số lạ: {a}')
 
@@ -436,7 +457,7 @@ def giai_nen(zip_path, dich):
     dich = Path(dich).resolve()
     with zipfile.ZipFile(zip_path) as z:
         for ten in z.namelist():
-            p = (dich / ten).resolve()
+            p = trong_vung(dich, ten).resolve()
             if dich not in p.parents:
                 raise GoiLa(f'gói vùng tạm có đường dẫn lạ: {ten}')
         z.extractall(dich)
@@ -899,6 +920,17 @@ def dich_khoa(may_chu):
     return f'khoa tho {may_chu}.BaNin'
 
 
+def thu_ghi_cred(may_chu):
+    """Windows Credential Manager của tài khoản này ghi được không: ghi rồi xóa một mục thử (không đụng mục khóa thợ đang có) — dang-ky
+    hỏi TRƯỚC khi xin máy chủ cấp khóa, để không tạo thiết bị máy thợ rồi mất khóa."""
+    from trung_tam import day_len
+    dich = f'thu ghi {may_chu}.BaNin'
+    if not day_len.ghi_cred(dich, 'thu', 'tho'):
+        return False
+    day_len._credential()[1].CredDeleteW(dich, 1, 0)
+    return True
+
+
 # ------------------------------------------------------------------------------------------------------------ chạy nền (Task Scheduler)
 TEN_TAC_VU = r'\BaNin\May tho'
 NHAT_KY_TOI_DA = 10 * 1024 * 1024
@@ -1026,6 +1058,9 @@ def main(argv=None):
                         'Task Scheduler chạy máy thợ nền khi đăng nhập Windows; giu-chay: vỏ chạy nền mà tác vụ đó gọi')
     p.add_argument('--may-chu', required=True, help='địa chỉ máy chủ trung tâm, vd https://may-chu.example')
     p.add_argument('--ten', default=None, help='dang-ky: tên máy thợ hiện ở trang quản trị (mặc định "Máy thợ <tên máy>")')
+    p.add_argument('--in-khoa', action='store_true',
+                   help='dang-ky: không lưu khóa vào Windows Credential Manager mà in ra màn hình một lần (máy không ghi được Credential '
+                        'Manager) — tự đặt vào biến TRUNG_TAM_KHOA_THO')
     p.add_argument('--loai', nargs='+', default=list(LAM), choices=[*LAM, *BO_LOAI_CU],
                    help='loại việc máy này nhận (mặc định: mọi loại làm được)')
     p.add_argument('--workers', type=int, default=4, help='số hồ sơ Bước 4 OCR song song (mặc định 4)')
@@ -1047,14 +1082,23 @@ def main(argv=None):
             raise SystemExit(f'Chưa có phiên đăng nhập cho {may_chu} — mở app Bá Nin, nhập đúng địa chỉ máy chủ này và đăng nhập bằng Gmail '
                              f'quản trị; hoặc đặt biến môi trường {day_len.BIEN_PHIEN}.')
         ten = a.ten or f'Máy thợ {socket.gethostname()}'
+        if not a.in_khoa and not thu_ghi_cred(may_chu):
+            raise SystemExit(f'✗ Tài khoản Windows này không ghi được Windows Credential Manager — chưa cấp khóa nào. Sửa Credential '
+                             f'Manager rồi chạy lại dang-ky; hoặc chạy lại dang-ky kèm --in-khoa để in khóa ra màn hình một lần rồi tự '
+                             f'đặt vào biến môi trường {BIEN_KHOA}.')
         try:
             kq = tao_may_chu(may_chu, chuoi).goi('POST', '/api/v1/quan-tri/may-tho', json={'ten': ten})
         except LoiMayChu as e:
             raise SystemExit(f'✗ Không cấp được khóa thợ: {e}') from None
+        if a.in_khoa:
+            print(f'✓ Đã cấp khóa cho "{ten}" (thiết bị số {kq["thiet_bi"]["id"]}) — không lưu vào Credential Manager. Khóa chỉ hiện lần này:')
+            print(f'  {kq["khoa"]}')
+            print(f'  Đặt khóa vào biến môi trường {BIEN_KHOA} của tài khoản chạy máy thợ, rồi xóa lịch sử màn hình này.')
+            return 0
         if not day_len.ghi_cred(dich_khoa(may_chu), kq['khoa'], 'tho'):
             raise SystemExit(f'✗ Không lưu được khóa vào Windows Credential Manager — khóa vừa cấp cho "{ten}" không in ra màn hình và '
-                             f'không dùng được: thu hồi thiết bị đó ở trang quản trị, kiểm Credential Manager của tài khoản Windows '
-                             f'này rồi chạy lại dang-ky.')
+                             f'không dùng được: thu hồi thiết bị đó ở trang quản trị, rồi chạy lại dang-ky (kèm --in-khoa nếu '
+                             f'Credential Manager vẫn không ghi được).')
         print(f'✓ Đã cấp khóa cho "{ten}" (thiết bị số {kq["thiet_bi"]["id"]}), lưu ở Credential Manager mục "{dich_khoa(may_chu)}".')
         print(f'  Chạy máy thợ: python -X utf8 -m trung_tam.tho chay --may-chu {may_chu}')
         return 0
