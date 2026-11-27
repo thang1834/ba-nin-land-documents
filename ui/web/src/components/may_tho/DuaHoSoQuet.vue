@@ -7,7 +7,9 @@
 import { computed, ref } from 'vue'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
+import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chuThonNho } from '../chung/cap-don-vi'
 import OTruong from '../chung/OTruong.vue'
 import { CO_TEP_TOI_DA, CO_ZIP_TOI_DA, cauTienDo, coMB, duaHoSoQuet, duaZipHoSoQuet, DUOI_HO_SO, taiLenTheoSha, tepTrongThuMuc, type TepDua,
   type TienDoDua } from './may-tho'
@@ -115,7 +117,7 @@ const dua = useHanhDong(async () => {
                 :description="`${quaLon.length} file lớn hơn ${coMB(CO_TEP_TOI_DA)}, không đưa lên được: ${quaLon.slice(0, 5).map(t => t.duong).join(', ')}`" />
         <div class="flex flex-wrap items-end gap-3">
           <OTruong nhan="Loại" class="w-48"><USelect v-model="loai" :items="LOAI" class="w-full" :disabled="dua.dang.value" /></OTruong>
-          <OTruong nhan="Đơn vị (thôn)" class="w-64"><UInput v-model="donVi" class="w-full" :disabled="dua.dang.value" /></OTruong>
+          <OTruong :nhan="`Đơn vị (${chuThonNho(capXaDangChon())})`" class="w-64"><UInput v-model="donVi" class="w-full" :disabled="dua.dang.value" /></OTruong>
           <UButton label="Đưa lên máy chủ" :icon="bieuTuong('upload')" color="primary" :loading="dua.dang.value"
                    :disabled="!(tep.length || zip) || !!quaLon.length || zipQuaLon || !donVi.trim()" @click="dua.chay()" />
         </div>

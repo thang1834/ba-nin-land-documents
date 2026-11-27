@@ -18,7 +18,9 @@ import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../../api/trang-thai'
+import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import LogView from '../chung/LogView.vue'
 import Metric from '../chung/Metric.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
@@ -50,7 +52,8 @@ const HELP_OCR_LAI = 'Chỉ OCR lại hồ sơ chọn (tốn hạn mức): dòng
 const HELP_WORKERS = 'Số hồ sơ máy thợ OCR cùng lúc ở lần chạy này. Mỗi hồ sơ gửi 4 trang cùng lúc; 9router báo 429 thì giảm.'
 const HELP_SAP_XEP = 'PDF rời trong thư mục của đơn vị được chuyển vào <Mã>/ (giữ tên, không ghi đè) và ảnh của từng <Mã>/ ghép thành PDF trước khi OCR'
 const CHU_NHO_QUAN_TRI = 'Chạy OCR: nhờ quản trị viên'
-const CAN_THON = 'Bước 4 cần đơn vị OCR — chọn một thôn để OCR ở ô Địa bàn làm việc đầu trang'
+const thonNho = computed(() => chuThonNho(capXaDangChon()))    // 'thôn' / 'TDP' theo cấp địa bàn (27/11/2026)
+const CAN_THON = computed(() => `Bước 4 cần đơn vị OCR — chọn một ${thonNho.value} để OCR ở ô Địa bàn làm việc đầu trang`)
 
 // ---- máy thợ trên máy đang mở app + 9router (người không phải quản trị viên: quanTri false → không chạy OCR)
 const { tt: ttMay, tenMay, quanTri } = useMayThoCuaToi(true)
@@ -113,7 +116,7 @@ function chonPdfMoi() {
   ocrLai.value = [...new Set([...ocrLai.value, ...pdfMoiLai.value])]
 }
 const HELP_EP = 'OCR lại mọi hồ sơ của đơn vị (tốn hạn mức); kết quả và bảng rà soát cũ được cất lại, không xóa.'
-const HELP_EP_DDK = 'OCR lại mọi hồ sơ đơn của thôn (tốn hạn mức); kết quả cũ được cất lại, không xóa.'
+const HELP_EP_DDK = computed(() => `OCR lại mọi hồ sơ đơn của ${thonNho.value} (tốn hạn mức); kết quả cũ được cất lại, không xóa.`)
 const HELP_KE_CA = 'Tích để OCR cả hồ sơ có trong danh sách đã làm'
 
 // ---- Chỉ tạo lại bảng rà soát: phiên
@@ -173,7 +176,7 @@ const taoLai = useHanhDong(async () => {
 const lyDoKhoa = computed(() => {
   if (dangChay.value) return 'Phiên này đang có việc ở máy thợ — chờ xong hoặc hủy ở bảng dưới.'
   if (cheDo.value === 'tao_lai') return phienTaoLai.value ? '' : 'Địa bàn chưa có phiên OCR nào.'
-  if (!donVi.value) return CAN_THON
+  if (!donVi.value) return CAN_THON.value
   if (!tt.value?.co_ho_so) return 'Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên.'
   return ttMay.value?.dich ? '' : 'Chưa có máy thợ nhận việc trên máy này — xem dòng máy thợ ở trên.'
 })
@@ -223,7 +226,7 @@ function chay() {
                 <UTooltip :text="HELP_SAP_XEP"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
               </div>
               <div v-if="tt?.co_the_ep" class="flex items-center gap-1">
-                <UCheckbox v-if="cheDo === 'ddk'" v-model="epLai" label="Ép chạy lại: OCR lại tất cả hồ sơ đơn của thôn" />
+                <UCheckbox v-if="cheDo === 'ddk'" v-model="epLai" :label="`Ép chạy lại: OCR lại tất cả hồ sơ đơn của ${thonNho}`" />
                 <UCheckbox v-else v-model="epLai" label="Ép chạy lại: OCR lại tất cả hồ sơ của đơn vị" />
                 <UTooltip :text="cheDo === 'ddk' ? HELP_EP_DDK : HELP_EP"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
               </div>
@@ -270,7 +273,7 @@ function chay() {
           </template>
         </UAlert>
         <p class="text-sm text-[var(--gtdd-chu-phu)]">
-          Mỗi hồ sơ (đơn đã ký + CCCD) là <strong>một thư mục con</strong> của thư mục thôn đưa lên.
+          Mỗi hồ sơ (đơn đã ký + CCCD) là <strong>một thư mục con</strong> của thư mục {{ thonNho }} đưa lên.
         </p>
         <UAlert v-if="tt.so_roi" color="warning" variant="subtle"
                 :description="`${tt.so_roi} file không thuộc thư mục hồ sơ nào sẽ bị bỏ qua: ${(tt.roi ?? []).join(', ')}${(tt.so_roi ?? 0) > 5 ? '…' : ''}`" />
@@ -281,7 +284,7 @@ function chay() {
           <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ tt.cau }}</p>
         </template>
         <UAlert v-else color="neutral" variant="subtle" :icon="bieuTuong('folder')"
-                description="Thôn chưa có hồ sơ đơn — bấm Đưa thư mục hồ sơ lên." />
+                :description="`${chuThon(capXaDangChon())} chưa có hồ sơ đơn — bấm Đưa thư mục hồ sơ lên.`" />
       </template>
 
       <!-- OCR mới -->
