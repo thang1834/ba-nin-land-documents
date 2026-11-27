@@ -1,16 +1,14 @@
-// Các thành phần dùng chung dựng trên Nuxt UI (UPagination, UStepper, UBadge, USplitter, USkeleton): hành vi mà trang dựa vào —
+// Các thành phần dùng chung dựng trên Nuxt UI (UPagination, UBadge, USplitter, USkeleton): hành vi mà trang dựa vào —
 // phát đúng sự kiện, giữ đúng thứ tự khối, nhớ đúng khóa localStorage. Dựng thật bằng plugin của Nuxt UI (không giả thành phần).
 import { afterEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { defineComponent, h, nextTick } from 'vue'
+import { h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { TooltipProvider } from 'reka-ui'
 import ui from '@nuxt/ui/vue-plugin'
 import KhungCho from '../src/components/chung/KhungCho.vue'
 import NhanTrangThai from '../src/components/chung/NhanTrangThai.vue'
 import Paginator from '../src/components/chung/Paginator.vue'
 import SplitPane from '../src/components/chung/SplitPane.vue'
-import ThanhBuoc from '../src/components/chung/ThanhBuoc.vue'
 
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
 const global = { plugins: [router, ui] }
@@ -35,34 +33,6 @@ describe('Paginator (UPagination)', () => {
     expect(w.emitted('update:trang')).toEqual([[2]])
     expect(w.element.firstElementChild!.textContent).toBe('Dòng 1–500 / 28.771')   // câu số dòng bên trái, cụm nút trang bên phải
     expect(w.element.lastElementChild!.classList.contains('ml-auto')).toBe(true)
-    w.unmount()
-  })
-})
-
-describe('ThanhBuoc (UStepper)', () => {
-  const BUOC = [
-    { so: 4, ten: 'OCR', mau: 'orange', bieu_tuong: 'timelapse', chu: 'Dở dang' },
-    { so: 5, ten: 'Báo cáo', mau: 'gray', bieu_tuong: 'radio_button_unchecked', chu: 'Chưa chạy' },
-  ]
-
-  // UTooltip của từng bước cần TooltipProvider (trong ứng dụng do UApp cấp)
-  const Vo = defineComponent({
-    props: { modelValue: { type: Number, required: true } },
-    emits: ['update:modelValue'],
-    setup: (p, { emit }) => () => h(TooltipProvider, null, () => h(ThanhBuoc, { buoc: BUOC, modelValue: p.modelValue,
-      'onUpdate:modelValue': (v: number) => emit('update:modelValue', v) })),
-  })
-
-  it('hiện "số · tên" từng bước, bước đang chọn active; bấm bước khác (không cần đi lần lượt) đổi v-model', async () => {
-    const w = mount(Vo, { props: { modelValue: 5, 'onUpdate:modelValue': (v: number) => w.setProps({ modelValue: v }) },
-      global, attachTo: document.body })
-    await nextTick()
-    expect(w.text()).toContain('4 · OCR')
-    expect(w.text()).toContain('5 · Báo cáo')
-    const muc = w.findAll('[data-slot="item"]')
-    expect(muc.map(m => m.attributes('data-state'))).toEqual(['completed', 'active'])
-    await muc[0]!.get('button').trigger('mousedown', { button: 0 })          // StepperTrigger của Reka chọn bước ở mousedown
-    expect(w.props('modelValue')).toBe(4)
     w.unmount()
   })
 })

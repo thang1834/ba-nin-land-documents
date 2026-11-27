@@ -427,7 +427,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .vb-bd { margin-left: 16px; }
 .vb-hang { display: flex; flex-wrap: wrap; gap: 4px; padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
 .vb-o { padding: 2px 8px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font-weight: 600; cursor: pointer; }
-.vb-o i { font-size: 11px; margin-right: 4px; }
+.vb-o i { font-size: 12px; margin-right: 4px; }
 .vb-to { background: #fde68a; }
 .vb-dong.vb-chep, .vb-o.vb-chep { background: #bbf7d0; }
 </style>
