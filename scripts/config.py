@@ -1680,7 +1680,10 @@ MAY_CHU_LAM_RO_PDF = False              # làm rõ màu ảnh lúc ghép PDF khi
 
 
 KHO_BACKEND_ENV = 'KHO_BACKEND'                   # chế độ kho Drive gỡ 22/11/2026: 'drive' → loi_kho_drive_da_go; 'local' = như không đặt
-# Bản đóng gói phát cho người dùng (dong_goi/dong_goi.py ghi PHIEN_BAN.txt ở gốc; 28/10/2026)
+# Bản đóng gói phát cho người dùng (dong_goi/dong_goi.py ghi PHIEN_BAN.txt ở gốc; 28/10/2026). Đóng gói gỡ 24/11/2026 (docs/dong-goi.md):
+# không còn gì ghi PHIEN_BAN.txt nên ở mã nguồn các cờ dưới đây luôn False. Còn giữ vì mã (cau_khai_dia_ban, loi_kho_drive_da_go,
+# ui/core/commands.py), test và bản Rust (rust/crates/cau_hinh) còn đọc, trung_tam/goi_ma.py dùng cùng các dòng dấu — gỡ thì gỡ cả hai bản.
+# Các chú thích dưới tả gói lúc còn dựng.
 BAN_PHAT_HANH = (PROJECT_ROOT / 'PHIEN_BAN.txt').is_file()
 # Bản chỉ Rà soát OCR (dong_goi --chi-ra-soat, 01/11/2026): PHIEN_BAN.txt có thêm dòng DAU_CHI_RA_SOAT — app chỉ có trang Rà soát OCR,
 # không đăng nhập Google
@@ -1698,14 +1701,10 @@ DAU_KHONG_OCR = 'Bản: không chạy OCR'
 # Gói mặc định từ 16/11/2026 (người dùng: "giờ đóng gói thì đóng gói full trừ ocr thôi"): đủ mọi trang / bước nhưng KHÔNG kèm thư viện
 # OCR (RapidOCR, onnxruntime) — OCR (Bước 4, Đổi tên theo mã GCN) chạy ở máy thợ của máy chủ trung tâm. PHIEN_BAN.txt có dòng
 # DAU_KHONG_KEM_OCR (không phải dòng loại gói: gói vẫn loại BaNin) → KHONG_OCR như bản --khong-ocr cũ; trang Đổi tên theo mã GCN vẫn
-# có nhưng chỉ làm ở máy chủ trung tâm (ui/api/trang.py)
+# có nhưng chỉ làm ở máy chủ trung tâm
 DAU_KHONG_KEM_OCR = 'OCR: không kèm trên máy'
 KHONG_KEM_OCR = BAN_PHAT_HANH and DAU_KHONG_KEM_OCR in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
 KHONG_OCR = BAN_PHAT_HANH and DAU_KHONG_OCR in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8') or KHONG_KEM_OCR
-# Máy chủ trung tâm mà bản đóng gói hỏi "Gmail đang đăng nhập app có phải quản trị viên không" (ui/api/quyen_quan_tri.py — phần quản trị
-# của gói hiện theo đăng nhập, 16/11/2026). Đọc địa chỉ app Bá Nin đang dùng (cài đặt của app); chưa có thì địa chỉ gắn sẵn trong app.
-MAY_CHU_TRUNG_TAM_MAC_DINH = 'https://app.banin.id.vn'     # 16/11/2026, trước là https://129-221-140-229.sslip.io (cùng máy chủ)
-CAI_DAT_APP = Path(os.environ.get('APPDATA', str(Path.home() / 'AppData' / 'Roaming'))) / 'vn.banin.desktop' / 'cai_dat.json'
 # Tài khoản kho: Gmail sở hữu dữ liệu trên Google Drive (kho tệp, Sheet, sao lưu của máy chủ trung tâm). Máy quản trị đăng nhập nó bằng
 # scripts/kho_dang_nhap.py --kho; trung_tam/trien_khai/dang_nhap_drive.py so Gmail vừa chọn với token này trước khi cấp cho máy chủ. Gmail
 # không phải bí mật nên ghi thẳng ở đây; biến môi trường đè được.
