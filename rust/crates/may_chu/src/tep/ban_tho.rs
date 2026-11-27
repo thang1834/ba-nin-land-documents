@@ -83,6 +83,15 @@ fn la_tep(p: &Path) -> Option<u64> {
     std::fs::metadata(p).ok().filter(std::fs::Metadata::is_file).map(|m| m.len())
 }
 
+/// Tệp của bộ ghi trong SHA256SUMS: tệp thường, không phải liên kết tượng trưng (`p.is_symlink() or not p.is_file()` của bản Python).
+fn la_tep_cua_bo(p: &Path) -> Option<u64> {
+    let m = std::fs::symlink_metadata(p).ok()?;
+    if m.file_type().is_symlink() {
+        return None;
+    }
+    la_tep(p)
+}
+
 /// ban_tho.doc_bo: chưa cấu hình / chưa phát / hỏng / thiếu tệp → None.
 fn doc_bo(app: &UngDung, ban: Option<&str>) -> Kq<Option<Bo>> {
     let Some(goc) = app.cau_hinh.goi_ma.as_ref().filter(|g| !g.as_os_str().is_empty()) else {
@@ -115,7 +124,7 @@ fn doc_bo(app: &UngDung, ban: Option<&str>) -> Kq<Option<Bo>> {
     }
     let mut tep = Vec::new();
     for (ten, sha) in ke {
-        let Some(co) = la_tep(&bo.join(&ten)) else { return Ok(None) };
+        let Some(co) = la_tep_cua_bo(&bo.join(&ten)) else { return Ok(None) };
         tep.push((ten, sha, co));
     }
     let nguon = match la_tep(&bo.join(TEN_NGUON)) {

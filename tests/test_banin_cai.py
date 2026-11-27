@@ -118,6 +118,9 @@ def moi_truong(tmp_path, bin_dir):
     tac_vu = rf'\BaNin\May tho thu cai {os.getpid()}'
     env = {k: v for k, v in os.environ.items() if k not in ('TRUNG_TAM_KHOA_THO', 'BANIN_GOC', 'BANIN_THO_VO')}
     env.update(LOCALAPPDATA=str(tmp_path / 'may'), BANIN_THO_TAC_VU=tac_vu, PYTHONIOENCODING='utf-8')
+    # thư mục tạm riêng của test: `go` dời banin-cai.exe đang chạy vào đó (kiểm chéo 28/11 — không để lại banin-cai-go-<pid>.exe trong %TEMP% thật)
+    (tmp_path / 'tam').mkdir()
+    env.update(TEMP=str(tmp_path / 'tam'), TMP=str(tmp_path / 'tam'))
     dich = []
     yield env, dich
     for url in dich:                                # khóa thợ của máy chủ giả còn sót trong Credential Manager: go trên thư mục rỗng
