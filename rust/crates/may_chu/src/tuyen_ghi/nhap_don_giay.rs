@@ -5,7 +5,8 @@
 //! đơn: từng phần giải nén trùng từng byte python-docx khi mẫu ở dạng python-docx lưu — byte nén của gói zip khác; Word của Thông báo và
 //! mẫu do công cụ khác lưu chỉ trùng sau chuẩn hóa XML → nhường). Kính gửi / địa
 //! danh theo địa bàn như `_noi` (`cau_hinh_cua`). Thân mang `don_id` của một đơn đang mở của chính người gọi (ảnh chữ ký / CCCD phải qua
-//! KhoDon của bản Python) → nhường; lỗi của mẫu (422 mau_loi — câu do Python viết) → nhường.
+//! KhoDon của bản Python) → nhường; lỗi của mẫu (422 mau_loi — câu do Python viết) → nhường; du_lieu có `chung_quyen` khác null (đơn kèm
+//! trang Mẫu số 15a, 27/11/2026), mẫu nnN (trang Danh sách các thửa đất khổ ngang, 27/11/2026 — crate `don` trả KhongChac) → nhường.
 
 use hyper::StatusCode;
 use loi::gia::{Tu, V};
@@ -99,6 +100,10 @@ fn du_lieu(t: &mut Than, mut c: Than) -> Tu {
             "thoi_diem_ngay" => cac_chu(&mut c, &[k], &CHU_TU_DO, &mut d),
             _ => cac_chu(&mut c, &[k], &CHU, &mut d),
         }
+    }
+    if c.tho_gt("chung_quyen").is_some_and(|v| v.get().trim() != "null") {
+        // DuLieu.chung_quyen (27/11/2026): đơn kèm trang Mẫu số 15a — crate don chưa dựng
+        c.nhuong_vi("đơn chung quyền: trang Mẫu số 15a do bản Python dựng");
     }
     let co = c.ds_con("cac_thua");
     let ds = c.mac_dinh("cac_thua", co, Vec::new());

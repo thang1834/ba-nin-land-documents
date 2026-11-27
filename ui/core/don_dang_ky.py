@@ -29,13 +29,16 @@ import subprocess
 import sys
 import tempfile
 import time
+from copy import deepcopy
 from datetime import date
 from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
-from docx.shared import Mm, Pt
+from docx.enum.section import WD_ORIENT
+from docx.shared import Emu, Mm, Pt
 from docx.opc.exceptions import PackageNotFoundError
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
@@ -65,9 +68,12 @@ CHO_TEN = '…' * 16
 CHO_NAM_SINH = '…' * 6
 DONG_CHAM = '.' * 136           # dòng giấy tờ nộp kèm bỏ trống — như dòng (2), (3) của mẫu
 # Gợi ý ô Thời hạn đề nghị theo hướng dẫn (8) của mẫu đơn — Phụ lục 01 (16/11/2026): "đến ngày …/…/…", "Lâu dài" hoặc "-/-" khi không
-# xác định được thời hạn. Gõ ngày (15/10/2043) → đơn in "đến ngày 15/10/2043" (_thoi_han); chữ khác giữ nguyên.
-THOI_HAN = ('Lâu dài', '-/-')
-NGUON_GOC = validate.NGUON_GOC_DANH_SACH      # gợi ý ô Nguồn gốc: danh sách chọn Nguồn gốc của báo cáo BIEU 01 (gõ được chữ khác)
+# xác định được thời hạn. Gõ ngày (15/10/2043) → đơn in "đến ngày 15/10/2043" (_thoi_han); chữ khác giữ nguyên. "50 năm" (27/11/2026, người
+# dùng thêm — đất nông nghiệp giao có thời hạn) in nguyên chữ.
+THOI_HAN = ('Lâu dài', '50 năm', '-/-')
+# gợi ý ô Nguồn gốc: danh sách chọn Nguồn gốc của báo cáo BIEU 01 (gõ được chữ khác) + "-/-" (27/11/2026, người dùng thêm — không xác định
+# được nguồn gốc; chỉ là gợi ý của trang, không vào danh sách kiểm của BIEU 01)
+NGUON_GOC = (*validate.NGUON_GOC_DANH_SACH, '-/-')
 MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 
@@ -273,7 +279,9 @@ def tao_don(mau, d):
     (chữ dòng (1), (2), (3)); kinh_gui, dia_danh, ngay (date) thiếu → theo địa bàn (kinh_gui_mac_dinh, dia_danh_mac_dinh) và hôm nay —
     trang không có ô cho ba thứ này, test truyền giá trị cố định; mẫu một thửa thêm thua, to, dia_chi_thua, dien_tich, loai_dat (mã,
     mã ghép 'ODT+CLN' hay chữ gõ tay), dt_chung (diện tích sử dụng chung — riêng = tổng − chung), thoi_diem (chữ — năm — hoặc date → dd/mm/yyyy), thoi_han, nguon_goc; mẫu nhiều thửa thêm
-    cac_thua [{thua, to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}].
+    cac_thua [{thua, to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}]. chung_quyen (mọi mẫu, 27/11/2026): None = không chung quyền
+    (đơn như cũ); danh sách (kể cả rỗng) [{ho_ten, nam_sinh, loai_giay_to, so_giay_to, ngay_cap, noi_cap, dia_chi}] → thêm trang Mẫu số 15a
+    đã điền (khổ ngang) sau đơn, trước trang CCCD (_them_trang_chung_quyen).
     Họ tên in hoa như Bước 3; ô trống → dòng chấm (cả hộp thư điện tử — người dùng 10/11/2026: "phần hộp thư thiếu ....", Bước 3 để trống; ô bảng nhiều thửa để trống). Thiếu mẫu, hay mẫu
     còn ô {{…}} không có trong danh sách (mẫu bị sửa thêm ô) → ValueError."""
     b3 = _dw()
@@ -308,14 +316,21 @@ def tao_don(mau, d):
                                     'dien_tich': _dien_tich(t.get('dien_tich')), 'loai_dat': _ma(t.get('loai_dat')),
                                     'thoi_han': _thoi_han(t.get('thoi_han')), 'nguon_goc': _gon(t.get('nguon_goc'))} for t in ds],
                              ngay.day, ngay.month, ngay.year, dia_danh=dia_danh, mau_dia_chi=None)
+        _bang_thua_ngang(doc)
     con = b3.remaining_placeholders(doc)
     if con:
         raise ValueError(f'Mẫu "{tep.name}" còn ô chưa điền được: {", ".join(sorted(con))}')
+    cq = d.get('chung_quyen')
+    if cq is not None:
+        _them_trang_chung_quyen(doc, cq, dia_danh, ngay)
     if d.get('chu_ky'):
         _dat_chu_ky(doc, d['chu_ky'], _gon(d.get('ho_ten')).upper())
     cccd = [a for a in (d.get('anh_cccd') or ()) if a]
     if cccd:
-        _them_trang_cccd(doc, cccd)
+        nhieu = len(doc.sections) > 1       # sau trang khổ ngang (Danh sách các thửa đất, trang 15a): trang CCCD là phần khổ của đơn,
+        if nhieu:                           # phần mới đã sang trang sẵn
+            _ngat_phan(doc, deepcopy(doc.sections[0]._sectPr))
+        _them_trang_cccd(doc, cccd, ngat=not nhieu)
     return doc
 
 
@@ -363,16 +378,191 @@ def _dat_chu_ky(doc, png, ten):
                 break
 
 
-def _them_trang_cccd(doc, anh):
-    """Trang cuối: các mặt thẻ (bytes JPEG) đúng cỡ thật, giữa trang, cách nhau 12 mm."""
-    p = doc.add_paragraph()
-    p.add_run().add_break(WD_BREAK.PAGE)
+def _them_trang_cccd(doc, anh, ngat=True):
+    """Trang cuối: các mặt thẻ (bytes JPEG) đúng cỡ thật, giữa trang, cách nhau 12 mm. ngat=False: phần (section) mới vừa mở đã sang
+    trang (sau trang 15a) — không thêm ngắt trang."""
+    if ngat:
+        p = doc.add_paragraph()
+        p.add_run().add_break(WD_BREAK.PAGE)
     for i, a in enumerate(anh):
         q = doc.add_paragraph()
         q.alignment = WD_ALIGN_PARAGRAPH.CENTER
         q.paragraph_format.space_before = Mm(12 if i else 6)
         q.paragraph_format.space_after = Mm(0)
         q.add_run().add_picture(io.BytesIO(a), width=Mm(THE_RONG_MM))
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# TRANG CHUNG QUYỀN — Mẫu số 15a "Danh sách những người sử dụng chung thửa đất, sở hữu chung tài sản gắn liền với đất" (27/11/2026,
+# người dùng: form có ô tick "Có chung quyền", tick thì nhập danh sách thành viên, đơn in kèm trang 15a đã điền; mọi mẫu đơn). Mẫu Word
+# data/templates/word/Mẫu số 15a (Thành viên chung quyền).docx (khổ A4 ngang, LibreOffice lưu) chép vào cuối đơn — sau trang Danh sách
+# các thửa đất của mẫu nhiều thửa, trước trang CCCD — thành một phần (section) khổ ngang riêng: đơn giữ khổ của mẫu đơn, trang CCCD sau
+# đó lại khổ của đơn. Bảng thành viên: viền ô của LibreOffice (từng ô, cạnh trên / trái) đổi thành viền cả bảng (Word kẻ như mẫu, bản xem
+# trước / in vẽ được); đoạn không có khoảng cách riêng nhận khoảng cách của kiểu Normal của mẫu 15a (đơn có Normal khác). Mẫu có 8 dòng
+# sẵn: ít người hơn → dòng còn lại để trống (viết tay), nhiều hơn → thêm dòng. Dòng ký: địa danh + ngày như đơn; chữ ký điện thoại (khi
+# có) in dưới "(Ký và ghi rõ họ tên)" như khối ký của đơn (_dat_chu_ky).
+# ---------------------------------------------------------------------------------------------------------------------------------
+MAU_CHUNG_QUYEN = 'Mẫu số 15a (Thành viên chung quyền).docx'
+O_CHUNG_QUYEN = ('ho_ten', 'nam_sinh', 'loai_giay_to', 'so_giay_to', 'ngay_cap', 'noi_cap', 'dia_chi')   # cột (2)–(8) của bảng 15a
+DANH_DAU = '☒'                      # ô "Sử dụng chung thửa đất: □" của mẫu (đơn đăng ký đất đai: luôn là sử dụng chung thửa đất)
+
+
+def tep_chung_quyen():
+    """Đường dẫn mẫu 15a: cùng thư mục với ba mẫu đơn (config.WORD_DAT_O)."""
+    return Path(config.WORD_DAT_O).parent / MAU_CHUNG_QUYEN
+
+
+def cac_thanh_vien(ds):
+    """Các dòng thành viên đã nhập (có chữ ở ít nhất một ô) — dòng trống không vào trang 15a."""
+    return [t for t in (ds or []) if any(_gon(t.get(k)) for k in O_CHUNG_QUYEN)]
+
+
+def _ngat_phan(doc, moi):
+    """Kết thúc phần (section) đang ở cuối tài liệu tại đây (phần sau sang trang mới) và cho phần sau thuộc tính `moi` (w:sectPr):
+    sectPr của thân chuyển vào đoạn cuối — đoạn trống có sẵn, không có (ba mẫu đơn kết thúc bằng bảng ký) thì một đoạn mới cao 1 pt cho
+    khỏi đẩy trang đơn đã kín sang trang sau; thân nhận `moi`."""
+    body = doc.element.body
+    cu = body.sectPr
+    cuoi = cu.getprevious()
+    if (cuoi is None or cuoi.tag != _P or ''.join(cuoi.itertext()).strip() or cuoi.find('.//' + qn('w:drawing')) is not None
+            or cuoi.find('.//' + qn('w:br')) is not None or cuoi.find(f'{qn("w:pPr")}/{qn("w:sectPr")}') is not None):
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = p.paragraph_format.space_after = Pt(0)
+        p.paragraph_format.line_spacing = Pt(1)
+        cuoi = p._p
+    body.remove(cu)
+    cuoi.set_sectPr(cu)
+    body.append(moi)
+
+
+# Trang DANH SÁCH CÁC THỬA ĐẤT của mẫu nhiều thửa khổ ngang (27/11/2026, người dùng: "Sửa bảng DANH SÁCH CÁC THỬA ĐẤT sang khổ ngang"):
+# đoạn ngắt trang trước tiêu đề thành chỗ ngắt phần (section) — trang đơn giữ khổ của mẫu, trang danh sách là phần riêng cùng cỡ giấy xoay
+# ngang, lề LE_NGANG_MM; bảng giãn hết bề ngang, độ rộng cột theo nội dung (TI_LE_COT_THUA — STT, Thửa, Tờ hẹp; Địa chỉ, Nguồn gốc rộng),
+# tiêu đề cột bỏ các chỗ xuống dòng ép sẵn cho cột hẹp khổ dọc; khối ký vẫn ở nửa phải trang.
+LE_NGANG_MM = 20
+TI_LE_COT_THUA = (5, 8, 8, 24, 9, 9, 12, 25)     # Số thứ tự, Thửa, Tờ, Địa chỉ, Diện tích, Mục đích, Thời hạn, Nguồn gốc (%)
+
+
+def _bang_thua_ngang(doc):
+    """Đưa trang Danh sách các thửa đất (create_land_table) sang phần khổ ngang. Không thấy tiêu đề / bảng (mẫu bị sửa) → để nguyên."""
+    body = doc.element.body
+    tieu_de = next((p for p in body.iterchildren(_P) if ''.join(p.itertext()).strip().startswith('DANH SÁCH CÁC THỬA')), None)
+    bang = body.findall(_TBL)
+    if tieu_de is None or not bang or body.index(bang[-1]) < body.index(tieu_de):
+        return
+    truoc = tieu_de.getprevious()
+    ngat = [br for br in truoc.iter(qn('w:br')) if br.get(qn('w:type')) == 'page'] if truoc is not None and truoc.tag == _P else []
+    if ngat and not ''.join(truoc.itertext()).strip():
+        for br in ngat:                                  # đoạn chỉ có ngắt trang → chính nó mang chỗ ngắt phần
+            r = br.getparent()
+            r.remove(br)
+            if r.tag == _R and not len([x for x in r if x.tag != qn('w:rPr')]):
+                r.getparent().remove(r)
+        p = truoc
+    else:
+        p = OxmlElement('w:p')
+        tieu_de.addprevious(p)
+    goc = body.sectPr
+    p.set_sectPr(deepcopy(goc))
+    s = doc.sections[-1]
+    rong, cao = s.page_width, s.page_height
+    s.orientation = WD_ORIENT.LANDSCAPE
+    s.page_width, s.page_height = max(rong, cao), min(rong, cao)
+    s.left_margin = s.right_margin = s.top_margin = s.bottom_margin = Mm(LE_NGANG_MM)
+    rong_dung = s.page_width - 2 * Mm(LE_NGANG_MM)
+    t = doc.tables[-1]
+    t.autofit = False
+    cot = [int(rong_dung * x / 100) for x in TI_LE_COT_THUA]
+    for c, w in zip(t._tbl.tblGrid.gridCol_lst, cot):
+        c.w = w
+    for hang in t.rows[:-1]:
+        for o, w in zip(hang.cells, cot):
+            o.width = w
+    t.rows[-1].cells[0].width = sum(cot)
+    for o in t.rows[0].cells:                           # tiêu đề cột: bỏ xuống dòng ép sẵn cho cột hẹp khổ dọc
+        for p_ in o.paragraphs:
+            if p_.runs:
+                chu = ' '.join(p_.text.split())
+                for r in p_.runs[1:]:
+                    r._r.getparent().remove(r._r)
+                p_.runs[0].text = chu
+    for p_ in t.rows[-1].cells[0].paragraphs:           # khối ký: nửa phải trang
+        if p_.paragraph_format.left_indent is not None:
+            p_.paragraph_format.left_indent = Emu(int(rong_dung / 2))
+
+
+def _ghi_o_cq(o, chu):
+    """Ô bảng 15a: bỏ các run sẵn có (run trống của LibreOffice), ghi `chu` bằng định dạng dấu đoạn của ô (Times New Roman 14 của mẫu)."""
+    p = o.paragraphs[0]
+    for r in p._p.findall(_R):
+        p._p.remove(r)
+    if chu:
+        r = p.add_run(chu)
+        ppr = p._p.pPr
+        rpr = ppr.find(qn('w:rPr')) if ppr is not None else None
+        if rpr is not None:
+            r._r.insert(0, deepcopy(rpr))
+
+
+def _them_trang_chung_quyen(doc, ds, dia_danh, ngay):
+    """Chép trang 15a đã điền vào cuối `doc` (phần khổ ngang mới). ds: [{ho_ten, nam_sinh, loai_giay_to, so_giay_to, ngay_cap, noi_cap,
+    dia_chi}] (dòng trống bỏ qua). Thiếu mẫu → ValueError."""
+    tep = tep_chung_quyen()
+    if not tep.is_file():
+        raise ValueError(f'Thiếu mẫu Word "{tep.name}" trong data/templates/word/')
+    m = Document(tep)
+    if len(m.tables) < 2 or len(m.tables[0].rows) < 4 or len(m.tables[0].columns) < 1 + len(O_CHUNG_QUYEN):
+        raise ValueError(f'Mẫu "{tep.name}" không đúng bố cục Mẫu số 15a (bảng thành viên + khối ký)')
+    for p in m.paragraphs:                               # ô "Sử dụng chung thửa đất: □" — ô đầu tiên của đoạn
+        r = next((r for r in p.runs if '□' in r.text), None)
+        if r is not None:
+            r.text = r.text.replace('□', DANH_DAU, 1)
+            break
+    bang = m.tables[0]
+    ds = cac_thanh_vien(ds)
+    mau_dong = bang.rows[-1]._tr
+    for _ in range(len(ds) - (len(bang.rows) - 3)):          # 3 dòng tiêu đề; mẫu có 8 dòng sẵn
+        tr = deepcopy(mau_dong)
+        bang._tbl.append(tr)
+        _ghi_o_cq(bang.rows[-1].cells[0], str(len(bang.rows) - 3))
+    for dong, t in zip(bang.rows[3:], ds):
+        gt = {**{k: _gon(t.get(k)) for k in O_CHUNG_QUYEN}, 'ho_ten': _gon(t.get('ho_ten')).upper(), 'nam_sinh': _nam_sinh(t.get('nam_sinh'))}
+        for o, k in zip(dong.cells[1:], O_CHUNG_QUYEN):
+            _ghi_o_cq(o, gt[k])
+    tpr = bang._tbl.tblPr                                   # viền cả bảng thay viền từng ô của LibreOffice
+    for tc in bang._tbl.iter(qn('w:tc')):
+        for v in tc.findall(f'{qn("w:tcPr")}/{qn("w:tcBorders")}'):
+            v.getparent().remove(v)
+    vien = OxmlElement('w:tblBorders')
+    for canh in ('top', 'left', 'bottom', 'right', 'insideH', 'insideV'):
+        vien.append(OxmlElement(f'w:{canh}', {qn('w:val'): 'single', qn('w:sz'): '4', qn('w:space'): '0', qn('w:color'): '000000'}))
+    sau = tpr.find(qn('w:tblLayout'))
+    if sau is not None:
+        sau.addprevious(vien)
+    else:
+        tpr.append(vien)
+    ky = next((p for o in (c for r in m.tables[1].rows for c in r.cells) for p in o.paragraphs if 'ngày' in p.text), None)
+    if ky is not None:                                       # "………………… , ngày … tháng … năm 2026" (trước chỗ xuống dòng đầu)
+        truoc = []
+        for r in ky.runs:
+            if r._r.find(qn('w:br')) is not None:
+                break
+            truoc.append(r)
+        if truoc:
+            truoc[0].text = f'{dia_danh}, ngày {_dw().so_ngay(ngay.day)} tháng {_dw().so_thang(ngay.month)} năm {ngay.year}'
+            for r in truoc[1:]:
+                r.text = ''
+    khoang = m.styles.element.find(f'{qn("w:style")}[@{qn("w:styleId")}="Normal"]/{qn("w:pPr")}/{qn("w:spacing")}')
+    if khoang is not None:                                   # Normal của đơn khác Normal của mẫu 15a
+        for p in m.element.body.iter(_P):
+            ppr = p.get_or_add_pPr()
+            if ppr.spacing is None:
+                ppr._insert_spacing(deepcopy(khoang))
+    body = doc.element.body
+    _ngat_phan(doc, deepcopy(m.element.body.sectPr))
+    for el in list(m.element.body):
+        if el.tag != qn('w:sectPr'):
+            body.sectPr.addprevious(el)
 
 
 def ten_file(mau, d):
@@ -857,16 +1047,52 @@ def _bang(tbl, part=None):
     out = ['<table class="bang luoi">' if luoi else '<table class="bang">']
     if co_dinh:
         out.append('<colgroup>' + ''.join(f'<col style="width:{100 * w / sum(cot):.2f}%">' for w in cot) + '</colgroup>')
+    hang, bo = _gop_doc(tbl)
     for tr in tbl.iterfind(qn('w:tr')):
         out.append('<tr>')
         for tc in tr.iterfind(qn('w:tc')):
+            if tc in bo:
+                continue
             gs = tc.find(f'{qn("w:tcPr")}/{qn("w:gridSpan")}')
             span = int(_so(gs.get(qn('w:val'))) or 1) if gs is not None else 1
             noi = ''.join(''.join(h for h, _ in _doan(c, luoi, part)) if c.tag == _P else _bang(c, part) for c in tc if c.tag in (_P, _TBL))
-            thuoc = (f' colspan="{span}"' if span > 1 else '') + _kieu_o(tc)
+            thuoc = (f' colspan="{span}"' if span > 1 else '') + (f' rowspan="{hang[tc]}"' if hang.get(tc, 1) > 1 else '') + _kieu_o(tc)
             out.append(f'<td{thuoc}>{noi}</td>')
         out.append('</tr>')
     return ''.join(out) + '</table>'
+
+
+def _vmerge(tc):
+    v = tc.find(f'{qn("w:tcPr")}/{qn("w:vMerge")}')
+    return None if v is None else v.get(qn('w:val'), 'continue')
+
+
+def _gop_doc(tbl):
+    """Gộp ô dọc (w:vMerge — tiêu đề bảng Mẫu số 15a): ({ô restart: số dòng gộp}, {ô continue — không vẽ}). Ba mẫu đơn không có."""
+    if tbl.find(f'.//{qn("w:vMerge")}') is None:
+        return {}, set()
+    luoi = []                                   # mỗi dòng: [(ô, cột lưới đầu)]
+    for tr in tbl.iterfind(qn('w:tr')):
+        c, dong = 0, []
+        for tc in tr.iterfind(qn('w:tc')):
+            dong.append((tc, c))
+            gs = tc.find(f'{qn("w:tcPr")}/{qn("w:gridSpan")}')
+            c += int(_so(gs.get(qn('w:val'))) or 1) if gs is not None else 1
+        luoi.append(dong)
+    hang, bo = {}, set()
+    for i, dong in enumerate(luoi):
+        for tc, c in dong:
+            if _vmerge(tc) != 'restart':
+                continue
+            n = 1
+            for sau in luoi[i + 1:]:
+                x = next((t for t, c2 in sau if c2 == c), None)
+                if x is None or _vmerge(x) != 'continue':
+                    break
+                bo.add(x)
+                n += 1
+            hang[tc] = n
+    return hang, bo
 
 
 def _le_mm(s):
@@ -879,6 +1105,7 @@ def _le_mm(s):
 # @page lề 0 nên trình duyệt không còn chỗ in đầu / chân trang (ngày, địa chỉ trang).
 _CSS = """
 @page { size: A4; margin: 0; }
+@page ngang { size: A4 landscape; margin: 0; }
 html { background: #ececec; }
 body { margin: 0; padding: 12px 0; font-family: Cambria, 'Times New Roman', serif; font-size: 11pt; color: #000; }
 .to { box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 0 auto 12px; padding: TRENmm PHAImm DUOImm TRAImm;
@@ -886,6 +1113,7 @@ body { margin: 0; padding: 12px 0; font-family: Cambria, 'Times New Roman', seri
 .to:last-child { margin-bottom: 0; }
 .to:not(.an) { margin-bottom: 0; }
 .to.an { display: none; }
+.to.ngang { width: 297mm; min-height: 210mm; page: ngang; }
 html.trong-trang { cursor: grab; -webkit-user-select: none; user-select: none; }
 html.dang-keo, html.dang-keo * { cursor: grabbing !important; }
 #lat { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 2px;
@@ -907,9 +1135,10 @@ p { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; }
 @media print {
   html, body { background: #fff; padding: 0; }
   #khung { height: auto !important; overflow: visible; }
-  #giay { width: auto; margin: 0 !important; transform: none !important; }
+  #giay { width: auto !important; margin: 0 !important; transform: none !important; }
   .to { width: auto; min-height: 0; margin: 0; box-shadow: none; }
   .to + .to { break-before: page; }
+  .to.ngang { width: auto; min-height: 0; }
   .to.an { display: block !important; }
   #lat { display: none !important; }
 }
@@ -942,15 +1171,18 @@ _DONG_TOI_THIEU = 1.2
 # sự kiện nên chụm hai ngón phóng quá nhanh — người dùng 10/11/2026), vẽ lại theo requestAnimationFrame. Chỉ lăn chuột: cụm nút − % +
 # của trang (gọi window.ndZoom) đã bỏ 18/11/2026 (người dùng: "không cần hiển thị cái thu nhỏ phóng to này, lăn chuột là được rồi").
 # Tờ rộng / cao hơn khung: #khung rộng / cao theo tờ, khung cuộn bên trong (kéo chuột để di).
+# Tờ khổ ngang (.to.ngang — trang Mẫu số 15a của đơn chung quyền, 27/11/2026): thu / vừa khung theo cỡ 297 × 210 mm của tờ đang xem
+# (coTo); in / PDF: tờ đó in trên trang A4 ngang (@page ngang), các tờ khác A4 dọc như cũ.
 _JS = """(function () {
   var A4 = 210 * 96 / 25.4, A4C = 297 * 96 / 25.4, LAT = 44, k = document.getElementById('khung'), g = document.getElementById('giay'),
       to = [].slice.call(document.querySelectorAll('.to')), z = 1, i = 0, fe = null;
+  function coTo(t) { return t && t.classList.contains('ngang') ? [A4C, A4] : [A4, A4C]; }
   try { fe = __TU_IN__ ? null : window.frameElement; } catch (e) {}
   try { z = parseFloat(localStorage.getItem('gtdd_nd_zoom')) || 1; } catch (e) {}
   try { i = parseInt(sessionStorage.getItem('gtdd_nd_trang'), 10) || 0; } catch (e) {}
   function vuaTrang() {
     [].forEach.call(document.querySelectorAll('.to > .noi'), function (n) {
-      var cs = getComputedStyle(n.parentNode), co = A4C - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
+      var cs = getComputedStyle(n.parentNode), co = coTo(n.parentNode)[1] - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
       n.style.zoom = '';
       var h = n.offsetHeight;
       if (h > co && h < co * 1.18) n.style.zoom = (co / h).toFixed(4);
@@ -970,13 +1202,14 @@ _JS = """(function () {
     try { sessionStorage.setItem('gtdd_nd_trang', i); } catch (e) {}
   }
   function vua() {
-    var H = caoKhung();
+    var H = caoKhung(), c = fe ? coTo(to[i]) : [to.reduce(function (m, t) { return Math.max(m, coTo(t)[0]); }, A4), A4C];
     var w = document.documentElement.clientWidth, h = H || window.innerHeight,
-        rong = (w - 24) / A4, cao = (h - 24 - (fe && to.length > 1 ? LAT : 0)) / A4C,
+        rong = (w - 24) / c[0], cao = (h - 24 - (fe && to.length > 1 ? LAT : 0)) / c[1],
         s = (H ? Math.min(rong, cao) : Math.min(1, rong)) * z;
+    g.style.width = c[0] === A4 ? '' : c[0] + 'px';
     g.style.transform = 'scale(' + s + ')';
-    g.style.marginLeft = Math.max(12, (w - A4 * s) / 2) + 'px';
-    k.style.width = A4 * s + 24 > w ? Math.ceil(A4 * s + 24) + 'px' : '';
+    g.style.marginLeft = Math.max(12, (w - c[0] * s) / 2) + 'px';
+    k.style.width = c[0] * s + 24 > w ? Math.ceil(c[0] * s + 24) + 'px' : '';
     k.style.height = Math.ceil(g.offsetHeight * s) + 'px';
   }
   window.ndTrang = function (d) { var cu = i; i += d; trang(); if (i !== cu) { vua(); window.scrollTo(0, 0); } };
@@ -1035,26 +1268,48 @@ _JS_IN = "window.addEventListener('load', function () { setTimeout(function () {
 @loi_rust_tep.chon_html()
 def html_don(doc, tieu_de='Đơn đăng ký đất đai', tu_in=False, phong=None):
     """Trang HTML đầy đủ của đơn đã điền: mỗi trang giấy một tờ A4 (ngắt trang của mẫu — mẫu nhiều thửa: trang đơn + trang Danh sách
-    các thửa đất), lề theo mẫu. Mọi chữ đi qua html.escape (tên người gõ trên trang). tu_in=True: tự mở hộp in khi nạp xong. phong: phông
+    các thửa đất), lề theo mẫu. Phần (section) sau của tài liệu (trang 15a khổ ngang) bắt đầu tờ mới: khổ ngang → tờ lớp
+    "ngang", lề khác phần đầu → padding riêng của tờ. Mọi chữ đi qua html.escape (tên người gõ trên trang). tu_in=True: tự mở hộp in khi nạp xong. phong: phông
     chữ thay Cambria của đơn (Thông báo kết quả đăng ký dựng bằng Times New Roman — tao_thong_bao)."""
-    trang = [[]]
+    trang, cua = [[]], [0]                      # cua: phần (section, thứ tự trong doc.sections) của từng tờ
+    so = 0
+
+    def to_moi():
+        trang.append([])
+        cua.append(so)
     for el in doc.element.body.iterchildren():
         if el.tag == _P:
+            het = el.find(f'{qn("w:pPr")}/{qn("w:sectPr")}') is not None      # đoạn cuối một phần (trang 15a khổ ngang — tao_don)
             if el.find(f'{qn("w:pPr")}/{qn("w:pageBreakBefore")}') is not None and trang[-1]:
-                trang.append([])
-            phan = _doan(el, part=doc.part)
-            for i, (h, co_chu) in enumerate(phan):
-                if i:
-                    trang.append([])
-                if i or co_chu or len(phan) == 1:     # phần trống trước chỗ ngắt trang: Word không vẽ dòng nào ở trang đó
-                    trang[-1].append(h)
+                to_moi()
+            if not het or ''.join(el.itertext()).strip() or el.find('.//' + qn('w:drawing')) is not None:
+                phan = _doan(el, part=doc.part)
+                for i, (h, co_chu) in enumerate(phan):
+                    if i:
+                        to_moi()
+                    if i or co_chu or len(phan) == 1:     # phần trống trước chỗ ngắt trang: Word không vẽ dòng nào ở trang đó
+                        trang[-1].append(h)
+            if het:                                 # phần sau luôn sang trang (_ngat_phan); đoạn trống mang ngắt phần không vẽ
+                so += 1
+                to_moi()
         elif el.tag == _TBL:
             trang[-1].append(_bang(el, doc.part))
     le = _le_mm(doc.sections[0])
     css = _CSS if not phong else _CSS.replace("font-family: Cambria, 'Times New Roman', serif", f"font-family: '{phong}', serif")
     css = (css.replace('TREN', f'{le["top"]:g}').replace('DUOI', f'{le["bottom"]:g}').replace('PHAI', f'{le["right"]:g}')
            .replace('TRAI', f'{le["left"]:g}'))
-    to = ''.join(f'<div class="to"><div class="noi">{"".join(x)}</div></div>' for x in trang if x)
+    cac_phan = list(doc.sections)
+
+    def mo_to(k):
+        """Thẻ mở của tờ thuộc phần k: phần đầu như cũ; phần khổ ngang → lớp ngang; lề khác phần đầu → padding riêng."""
+        if not k or k >= len(cac_phan):
+            return '<div class="to">'
+        s = cac_phan[k]
+        lop = ' ngang' if (s.page_width or 0) > (s.page_height or 0) else ''
+        lk = _le_mm(s)
+        kieu = f' style="padding:{lk["top"]:g}mm {lk["right"]:g}mm {lk["bottom"]:g}mm {lk["left"]:g}mm"' if lk != le else ''
+        return f'<div class="to{lop}"{kieu}>'
+    to = ''.join(f'{mo_to(k)}<div class="noi">{"".join(x)}</div></div>' for x, k in zip(trang, cua) if x)
     js = _JS.replace('__IN__', _JS_IN if tu_in else '').replace('__TU_IN__', 'true' if tu_in else 'false')
     return (f'<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>{html.escape(tieu_de)}</title>'
             f'<style>{css}</style></head><body><div id="khung"><div id="giay">{to}</div></div>'

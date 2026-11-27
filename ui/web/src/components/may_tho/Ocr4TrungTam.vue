@@ -3,12 +3,12 @@
 // chạy `python -m trung_tam.tho`). Hồ sơ quét chờ OCR nằm trên máy chủ theo đơn vị (thôn) — lên từ trang Tiếp nhận (điện thoại), nút
 // Đưa thư mục hồ sơ lên (DuaHoSoQuet.vue) hoặc `day_len --ho-so-quet`. Ô "Chia cho N máy thợ" (trong Tùy chọn): máy chủ chia hồ sơ chưa
 // OCR thành lô, mỗi lô một việc cho một máy thợ (trung_tam/may_tho.py xep_ocr).
-// 19/11/2026 (người dùng xem trang trong app: "phần ocr sao trông như cũ vậy … không giống bản local"): bố cục như trang trên máy
-// (chay_buoc/ChayBuoc.vue + FormOcr4.vue) — thanh bước 4 · OCR, khung "Bước 4 — OCR hồ sơ
-// quét" có nhãn trạng thái, hàng Chế độ + Tùy chọn + Đưa thư mục hồ sơ lên, ô số + câu "lần này OCR …", nút ▶ Chạy, rồi bảng việc ở máy
-// thợ và khối Log (nhật ký trực tiếp của việc gần nhất của phiên). Đơn vị OCR = thôn ở ô Địa bàn làm việc đầu trang như trang trên máy
-// (bỏ ô Đơn vị và bảng đơn vị cũ). Bước 5 làm ở trang Rà soát OCR (nút Báo cáo Bước 5) — 24/11/2026 bỏ bước 5 trên thanh và khối
-// "Bước 5 — Báo cáo Excel" chỉ trỏ sang đó.
+// 19/11/2026: khung "Bước 4 — OCR hồ sơ quét" có nhãn trạng thái, ô số + câu "lần này OCR …", nút ▶ Chạy, rồi bảng việc ở máy thợ và
+// khối Log (nhật ký trực tiếp của việc gần nhất của phiên). Đơn vị OCR = thôn của ngữ cảnh (ô Địa bàn làm việc đầu trang). Bước 5 làm ở
+// trang Rà soát OCR (nút Báo cáo Bước 5).
+// 28/11/2026 (người dùng: "cải thiện ui ux phần này bỏ cái 4-ocr ở trên đi"): bỏ thanh bước (trang một bước). Khung theo thứ tự làm
+// việc: Chế độ (thẻ dưới tiêu đề) → hồ sơ: ô Thôn cần OCR (đổi thôn của ngữ cảnh như ô Địa bàn làm việc — trước: hộp đỏ "Bước 4 cần đơn
+// vị OCR …") + nút Đưa thư mục hồ sơ lên cùng hàng, ô số → máy thợ nhận việc, ▶ Chạy + Tùy chọn của lần chạy + lý do khóa ngắn.
 // 18/11/2026 (người dùng: "chạy ocr thì giao tiếp với 9router ở máy (chỉ admin thôi)"): Bước 4 gọi model OCR qua 9router nên chỉ QUẢN TRỊ
 // VIÊN chạy, ở máy thợ trên máy đang mở app (lệnh ten_may — máy chủ nhắm máy thợ cùng tên máy, kể cả máy thợ chạy bằng Gmail quản trị
 // khác: cung_may); dòng MayThoDich hiện máy thợ nhận việc + "9router trên máy này: …". Người khác: không có nút ▶ Chạy ở chế độ OCR, dòng
@@ -17,16 +17,14 @@ import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { cauKhaiDiaBan, trangThai } from '../../api/trang-thai'
-import { capXaDangChon } from '../../api/web'
+import { cauKhaiDiaBan, datNguCanh, trangThai } from '../../api/trang-thai'
+import { capXaDangChon, nguCanhWeb, nhoThon, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import LogView from '../chung/LogView.vue'
 import Metric from '../chung/Metric.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
 import OTruong from '../chung/OTruong.vue'
-import ThanhBuoc from '../chung/ThanhBuoc.vue'
-import type { BuocThanh } from '../chung/thanh-buoc'
 import DuaHoSoQuet from './DuaHoSoQuet.vue'
 import { cauDaXepOcr, dangMo, dsPhienTaoLai, locOcrLai, luuNhatKy, moTa, pdfMoiOcrLai, tinhTrangOcr, WORKERS_TOI_DA, xepOcr, xepTaoLai, type TinhTrangOcr,
   type ViecTho } from './may-tho'
@@ -52,14 +50,15 @@ const HELP_OCR_LAI = 'Chỉ OCR lại hồ sơ chọn (tốn hạn mức): dòng
 const HELP_WORKERS = 'Số hồ sơ máy thợ OCR cùng lúc ở lần chạy này. Mỗi hồ sơ gửi 4 trang cùng lúc; 9router báo 429 thì giảm.'
 const HELP_SAP_XEP = 'PDF rời trong thư mục của đơn vị được chuyển vào <Mã>/ (giữ tên, không ghi đè) và ảnh của từng <Mã>/ ghép thành PDF trước khi OCR'
 const CHU_NHO_QUAN_TRI = 'Chạy OCR: nhờ quản trị viên'
+// nhãn ô thôn theo cấp địa bàn (chuThon): hằng để tests/quet_nhan_vue thấy nhãn
+const NHAN_O_THON: Record<string, string> = { Thôn: 'Thôn cần OCR', TDP: 'TDP cần OCR' }
 const thonNho = computed(() => chuThonNho(capXaDangChon()))    // 'thôn' / 'TDP' theo cấp địa bàn (27/11/2026)
-const CAN_THON = computed(() => `Bước 4 cần đơn vị OCR — chọn một ${thonNho.value} để OCR ở ô Địa bàn làm việc đầu trang`)
+const CAN_THON = computed(() => `Chọn ${thonNho.value} cần OCR.`)
+const CHUA_HO_SO = 'Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên.'
 
 // ---- máy thợ trên máy đang mở app + 9router (người không phải quản trị viên: quanTri false → không chạy OCR)
 const { tt: ttMay, tenMay, quanTri } = useMayThoCuaToi(true)
 
-// ---- thanh bước
-const buoc = ref(4)
 const lanNap = ref(0)
 
 // ---- chế độ, đơn vị (= thôn ở đầu trang), tùy chọn
@@ -75,6 +74,15 @@ const cheDo = computed({ get: () => cheDoChon.value, set: (x: CheDo) => { cheDoC
 const loai = computed<'gcn' | 'ddk'>(() => (cheDo.value === 'ddk' ? 'ddk' : 'gcn'))
 const donVi = computed(() => trangThai.nguCanh?.tdp ?? '')
 watch(donVi, () => { ocrLai.value = []; epLai.value = false })
+// ô Thôn cần OCR: cùng danh sách và cùng cách đổi với ô Thôn / TDP của ô Địa bàn làm việc (ChonDiaBanWeb.chonThon)
+const dsThon = computed(() => (donVi.value && !web.dsThon.includes(donVi.value) ? [...web.dsThon, donVi.value] : web.dsThon))
+function chonThon(gt: unknown) {
+  const db = web.dsDiaBan.find(d => d.ma === trangThai.nguCanh?.dia_ban)
+  const moi = String(gt ?? '')
+  if (!db || !moi || moi === donVi.value) return
+  nhoThon(db.ma, moi)
+  datNguCanh(nguCanhWeb(db, moi))
+}
 
 // ---- tình trạng đơn vị (máy chủ tính như trang trên máy)
 const tt = ref<TinhTrangOcr | null>(null)
@@ -151,7 +159,6 @@ const ttBuoc4 = computed(() => {
   const daOcr = soO('Đã OCR')
   return daOcr && !soO('Chờ OCR') ? TRANG_THAI.xong : daOcr ? TRANG_THAI.dang : TRANG_THAI.chua
 })
-const buocDs = computed<BuocThanh[]>(() => [{ so: 4, ten: 'OCR', ...ttBuoc4.value }])
 
 const { nk, loi: loiNk } = useNhatKyViec(() => viecPhien.value)
 const moLog = ref(false)
@@ -177,9 +184,11 @@ const lyDoKhoa = computed(() => {
   if (dangChay.value) return 'Phiên này đang có việc ở máy thợ — chờ xong hoặc hủy ở bảng dưới.'
   if (cheDo.value === 'tao_lai') return phienTaoLai.value ? '' : 'Địa bàn chưa có phiên OCR nào.'
   if (!donVi.value) return CAN_THON.value
-  if (!tt.value?.co_ho_so) return 'Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên.'
+  if (!tt.value?.co_ho_so) return CHUA_HO_SO
   return ttMay.value?.dich ? '' : 'Chưa có máy thợ nhận việc trên máy này — xem dòng máy thợ ở trên.'
 })
+// "chưa có hồ sơ" đã hiện ở khối hồ sơ thì không nhắc lại cạnh nút ▶ Chạy
+const lyDoCanhNut = computed(() => (lyDoKhoa.value === CHUA_HO_SO ? '' : lyDoKhoa.value))
 const dangGui = computed(() => xep.dang.value || taoLai.dang.value)
 function chay() {
   if (cheDo.value === 'tao_lai') void taoLai.chay()
@@ -189,132 +198,137 @@ function chay() {
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- 1. thanh bước (chưa chọn thôn: khung đỏ CAN_THON trong khung tham số; bỏ câu "Cả xã — N thôn" 19/11/2026) -->
-    <ThanhBuoc v-model="buoc" :buoc="buocDs" />
-
-    <!-- 3. khung tham số -->
+    <!-- khung Bước 4: chế độ → hồ sơ (thôn + đưa lên) → máy thợ, tùy chọn, ▶ Chạy -->
     <section class="flex flex-col gap-4 rounded-xl border border-[var(--gtdd-vien)] p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h4 class="min-w-0 text-lg font-semibold">Bước 4 — OCR hồ sơ quét</h4>
         <NhanTrangThai :mau="ttBuoc4.mau" :bt="ttBuoc4.bieu_tuong" :chu="ttBuoc4.chu" class="shrink-0" />
       </div>
 
-      <div class="flex flex-wrap items-end gap-3">
-        <OTruong nhan="Chế độ" :goi-y="HELP_CHE_DO" class="w-72">
-          <USelect v-model="cheDo" :items="luaChonCheDo" class="w-full" />
-        </OTruong>
-        <OTruong v-if="cheDo === 'tao_lai' && dsPhien.length" nhan="Phiên cần dựng lại bảng rà soát" class="w-72">
-          <USelect v-model="phienTaoLai" :items="dsPhien" class="w-full" />
-        </OTruong>
-        <UPopover v-if="cheDo !== 'tao_lai' && quanTri && donVi">
-          <UTooltip text="Tùy chọn">
-            <!-- đang tích Ép chạy lại thì nút nói rõ và tô đậm như trang trên máy -->
-            <UButton :label="epLai ? NUT_TUY_CHON_EP : NUT_TUY_CHON" :icon="bieuTuong('tune')"
-                     :color="epLai ? 'primary' : 'neutral'" :variant="epLai ? 'solid' : 'outline'" />
-          </UTooltip>
-          <template #content>
-            <div class="flex w-96 max-w-[90vw] flex-col gap-3 p-4">
-              <OTruong nhan="Hồ sơ xử lý song song" :goi-y="HELP_WORKERS">
-                <div class="flex items-center gap-3">
-                  <USlider :model-value="workers ?? 4" :min="1" :max="WORKERS_TOI_DA" class="flex-1" aria-label="Hồ sơ xử lý song song"
-                           @update:model-value="(x?: number) => { workers = x ?? null }" />
-                  <span class="w-20 text-right text-sm">{{ workers ?? 'theo máy thợ' }}</span>
-                </div>
-              </OTruong>
-              <div v-if="cheDo === 'moi'" class="flex items-center gap-1">
-                <UCheckbox v-model="sapXep" label="Tự xếp hồ sơ vào thư mục riêng" />
-                <UTooltip :text="HELP_SAP_XEP"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
-              </div>
-              <div v-if="tt?.co_the_ep" class="flex items-center gap-1">
-                <UCheckbox v-if="cheDo === 'ddk'" v-model="epLai" :label="`Ép chạy lại: OCR lại tất cả hồ sơ đơn của ${thonNho}`" />
-                <UCheckbox v-else v-model="epLai" label="Ép chạy lại: OCR lại tất cả hồ sơ của đơn vị" />
-                <UTooltip :text="cheDo === 'ddk' ? HELP_EP_DDK : HELP_EP"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
-              </div>
-              <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có kết quả để chạy lại.</p>
-              <template v-if="cheDo === 'moi'">
-                <div v-if="tt?.da_lam?.co" class="flex items-center gap-1">
-                  <UCheckbox v-model="keCa" label="Kể cả hồ sơ đã làm (Biểu 1)" />
-                  <UTooltip :text="HELP_KE_CA"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
-                </div>
-                <OTruong v-if="maOcrLai.length && !epLai" nhan="OCR lại hồ sơ chọn" :goi-y="HELP_OCR_LAI">
-                  <USelectMenu v-model="ocrLai" :items="maOcrLai" multiple placeholder="Chọn hồ sơ đã OCR…" class="w-full" />
-                  <UButton v-if="pdfMoiLai.length" :label="`Chọn ${pdfMoiLai.length} hồ sơ có PDF mới`" color="neutral" variant="link" size="xs"
-                           class="px-0" @click="chonPdfMoi" />
-                </OTruong>
-                <UTooltip text="Chia đều hồ sơ chưa OCR cho các máy thợ">
-                  <div class="flex items-center gap-2 text-sm">
-                    <span>Chia cho</span>
-                    <UInputNumber v-model="soMay" :min="1" :max="8" class="w-24" :disabled="epLai || ocrLai.length > 0" aria-label="Số máy thợ chia việc" />
-                    <span>máy thợ</span>
-                  </div>
-                </UTooltip>
-              </template>
-            </div>
-          </template>
-        </UPopover>
-        <DuaHoSoQuet v-if="cheDo !== 'tao_lai'" :dia-ban-id="diaBanId" @xong="lanNap++" />
+      <!-- 1. chế độ: ba thẻ thấy hết một lúc (trước: ô chọn) -->
+      <div class="flex flex-wrap items-center gap-2">
+        <UTabs v-model="cheDo" :items="luaChonCheDo" :content="false" size="sm" aria-label="Chế độ" />
+        <UTooltip :text="HELP_CHE_DO" :content="{ side: 'top' }" class="max-w-sm">
+          <UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" />
+        </UTooltip>
       </div>
 
-      <!-- Chỉ tạo lại bảng rà soát -->
-      <template v-if="cheDo === 'tao_lai'">
-        <p v-if="dsPhien.length" class="text-sm text-[var(--gtdd-chu-phu)]">
-          Dựng bảng rà soát mới từ kết quả đã OCR, không tốn hạn mức; bảng cũ để nguyên.
-        </p>
-        <UAlert v-else color="neutral" variant="subtle" description="Địa bàn chưa có phiên OCR nào." />
-      </template>
-
-      <UAlert v-else-if="!donVi" color="error" variant="subtle" :description="CAN_THON" />
-
-      <!-- OCR đơn ĐKĐĐ -->
-      <template v-else-if="cheDo === 'ddk' && tt">
-        <UAlert v-if="!tt.ma_xa" color="error" variant="subtle">
-          <template #description>
-            Địa bàn chưa khai mã xã (5 chữ số) — {{ cauKhaiDiaBan('ma_xa') }}.
-          </template>
-        </UAlert>
-        <p class="text-sm text-[var(--gtdd-chu-phu)]">
-          Mỗi hồ sơ (đơn đã ký + CCCD) là <strong>một thư mục con</strong> của thư mục {{ thonNho }} đưa lên.
-        </p>
-        <UAlert v-if="tt.so_roi" color="warning" variant="subtle"
-                :description="`${tt.so_roi} file không thuộc thư mục hồ sơ nào sẽ bị bỏ qua: ${(tt.roi ?? []).join(', ')}${(tt.so_roi ?? 0) > 5 ? '…' : ''}`" />
-        <template v-if="tt.co_ho_so">
-          <div class="flex flex-wrap gap-2">
-            <Metric v-for="o in tt.o_so" :key="o.nhan" :nhan="o.nhan" :gia-tri="o.gia_tri" />
-          </div>
-          <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ tt.cau }}</p>
+      <!-- 2a. Chỉ tạo lại bảng rà soát: phiên -->
+      <div v-if="cheDo === 'tao_lai'" class="flex flex-col gap-2">
+        <template v-if="dsPhien.length">
+          <OTruong nhan="Phiên cần dựng lại bảng rà soát" class="w-full md:w-80">
+            <USelect v-model="phienTaoLai" :items="dsPhien" class="w-full" />
+          </OTruong>
+          <p class="text-sm text-[var(--gtdd-chu-phu)]">Dựng bảng rà soát mới từ kết quả đã OCR, không tốn hạn mức; bảng cũ để nguyên.</p>
         </template>
-        <UAlert v-else color="neutral" variant="subtle" :icon="bieuTuong('folder')"
-                :description="`${chuThon(capXaDangChon())} chưa có hồ sơ đơn — bấm Đưa thư mục hồ sơ lên.`" />
-      </template>
+        <UAlert v-else color="neutral" variant="subtle" description="Địa bàn chưa có phiên OCR nào." />
+      </div>
 
-      <!-- OCR mới -->
-      <template v-else-if="tt">
-        <template v-if="tt.co_ho_so">
+      <!-- 2b. OCR mới / OCR đơn ĐKĐĐ: hồ sơ của thôn (chọn thôn ngay ở đây — cùng ô Địa bàn làm việc đầu trang) -->
+      <div v-else class="flex flex-col gap-3">
+        <div class="flex flex-wrap items-end gap-3">
+          <OTruong :nhan="NHAN_O_THON[chuThon(capXaDangChon())] ?? 'Thôn / TDP cần OCR'" class="w-full md:w-80">
+            <USelect :model-value="donVi || undefined" :items="dsThon" :placeholder="dsThon.length ? `Chọn ${thonNho}…` : `Địa bàn chưa khai ${thonNho}`"
+                     :disabled="!dsThon.length" class="w-full" @update:model-value="chonThon" />
+          </OTruong>
+          <DuaHoSoQuet :dia-ban-id="diaBanId" @xong="lanNap++" />
+        </div>
+
+        <template v-if="donVi && cheDo === 'ddk' && tt">
+          <UAlert v-if="!tt.ma_xa" color="error" variant="subtle">
+            <template #description>
+              Địa bàn chưa khai mã xã (5 chữ số) — {{ cauKhaiDiaBan('ma_xa') }}.
+            </template>
+          </UAlert>
+          <p class="text-sm text-[var(--gtdd-chu-phu)]">
+            Mỗi hồ sơ (đơn đã ký + CCCD) là <strong>một thư mục con</strong> của thư mục {{ thonNho }} đưa lên.
+          </p>
+          <UAlert v-if="tt.so_roi" color="warning" variant="subtle"
+                  :description="`${tt.so_roi} file không thuộc thư mục hồ sơ nào sẽ bị bỏ qua: ${(tt.roi ?? []).join(', ')}${(tt.so_roi ?? 0) > 5 ? '…' : ''}`" />
+          <template v-if="tt.co_ho_so">
+            <div class="flex flex-wrap gap-2">
+              <Metric v-for="o in tt.o_so" :key="o.nhan" :nhan="o.nhan" :gia-tri="o.gia_tri" />
+            </div>
+            <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ tt.cau }}</p>
+          </template>
+          <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">{{ chuThon(capXaDangChon()) }} chưa có hồ sơ đơn — bấm Đưa thư mục hồ sơ lên.</p>
+        </template>
+
+        <template v-else-if="donVi && tt?.co_ho_so">
           <div class="flex flex-wrap gap-2">
             <Metric v-for="o in tt.o_so" :key="o.nhan" :nhan="o.nhan" :gia-tri="o.gia_tri" :goi-y="o.goi_y" />
           </div>
           <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ tt.cau }}</p>
         </template>
-        <UAlert v-else color="neutral" variant="subtle" :icon="bieuTuong('attach_file')"
-                description="Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên." />
-      </template>
+        <p v-else-if="donVi && tt" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CHUA_HO_SO }}</p>
+      </div>
 
       <UAlert v-if="loiTt" color="error" variant="subtle" :description="loiTt" />
-      <MayThoDich v-if="cheDo !== 'tao_lai' && donVi" :tt="ttMay" :ten-may="tenMay" />
-      <div>
-        <span v-if="cheDo !== 'tao_lai' && quanTri === false" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CHU_NHO_QUAN_TRI }}</span>
-        <UTooltip v-else :text="lyDoKhoa" :disabled="!lyDoKhoa">
-          <UButton label="▶ Chạy" color="primary" size="lg" :disabled="!!lyDoKhoa || quanTri === null && cheDo !== 'tao_lai'" :loading="dangGui"
-                   @click="chay" />
-        </UTooltip>
+
+      <!-- 3. máy thợ nhận việc, ▶ Chạy (khóa kèm lý do ngắn), Tùy chọn của lần chạy -->
+      <div class="flex flex-col gap-3 border-t border-[var(--gtdd-vien)] pt-4">
+        <MayThoDich v-if="cheDo !== 'tao_lai' && donVi" :tt="ttMay" :ten-may="tenMay" />
+        <div class="flex flex-wrap items-center gap-3">
+          <span v-if="cheDo !== 'tao_lai' && quanTri === false" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CHU_NHO_QUAN_TRI }}</span>
+          <template v-else>
+            <UButton label="▶ Chạy" color="primary" size="lg" :disabled="!!lyDoKhoa || quanTri === null && cheDo !== 'tao_lai'" :loading="dangGui"
+                     @click="chay" />
+            <UPopover v-if="cheDo !== 'tao_lai' && quanTri && donVi">
+              <UTooltip text="Tùy chọn của lần chạy này">
+                <!-- đang tích Ép chạy lại thì nút nói rõ và tô đậm như trang trên máy -->
+                <UButton :label="epLai ? NUT_TUY_CHON_EP : NUT_TUY_CHON" :icon="bieuTuong('tune')" size="lg"
+                         :color="epLai ? 'primary' : 'neutral'" :variant="epLai ? 'solid' : 'outline'" />
+              </UTooltip>
+              <template #content>
+                <div class="flex w-96 max-w-[90vw] flex-col gap-3 p-4">
+                  <OTruong nhan="Hồ sơ xử lý song song" :goi-y="HELP_WORKERS">
+                    <div class="flex items-center gap-3">
+                      <USlider :model-value="workers ?? 4" :min="1" :max="WORKERS_TOI_DA" class="flex-1" aria-label="Hồ sơ xử lý song song"
+                               @update:model-value="(x?: number) => { workers = x ?? null }" />
+                      <span class="w-20 text-right text-sm">{{ workers ?? 'theo máy thợ' }}</span>
+                    </div>
+                  </OTruong>
+                  <div v-if="cheDo === 'moi'" class="flex items-center gap-1">
+                    <UCheckbox v-model="sapXep" label="Tự xếp hồ sơ vào thư mục riêng" />
+                    <UTooltip :text="HELP_SAP_XEP"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
+                  </div>
+                  <div v-if="tt?.co_the_ep" class="flex items-center gap-1">
+                    <UCheckbox v-if="cheDo === 'ddk'" v-model="epLai" :label="`Ép chạy lại: OCR lại tất cả hồ sơ đơn của ${thonNho}`" />
+                    <UCheckbox v-else v-model="epLai" label="Ép chạy lại: OCR lại tất cả hồ sơ của đơn vị" />
+                    <UTooltip :text="cheDo === 'ddk' ? HELP_EP_DDK : HELP_EP"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
+                  </div>
+                  <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có kết quả để chạy lại.</p>
+                  <template v-if="cheDo === 'moi'">
+                    <div v-if="tt?.da_lam?.co" class="flex items-center gap-1">
+                      <UCheckbox v-model="keCa" label="Kể cả hồ sơ đã làm (Biểu 1)" />
+                      <UTooltip :text="HELP_KE_CA"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
+                    </div>
+                    <OTruong v-if="maOcrLai.length && !epLai" nhan="OCR lại hồ sơ chọn" :goi-y="HELP_OCR_LAI">
+                      <USelectMenu v-model="ocrLai" :items="maOcrLai" multiple placeholder="Chọn hồ sơ đã OCR…" class="w-full" />
+                      <UButton v-if="pdfMoiLai.length" :label="`Chọn ${pdfMoiLai.length} hồ sơ có PDF mới`" color="neutral" variant="link" size="xs"
+                               class="px-0" @click="chonPdfMoi" />
+                    </OTruong>
+                    <UTooltip text="Chia đều hồ sơ chưa OCR cho các máy thợ">
+                      <div class="flex items-center gap-2 text-sm">
+                        <span>Chia cho</span>
+                        <UInputNumber v-model="soMay" :min="1" :max="8" class="w-24" :disabled="epLai || ocrLai.length > 0" aria-label="Số máy thợ chia việc" />
+                        <span>máy thợ</span>
+                      </div>
+                    </UTooltip>
+                  </template>
+                </div>
+              </template>
+            </UPopover>
+            <span v-if="lyDoCanhNut" class="text-sm text-[var(--gtdd-chu-phu)]">{{ lyDoCanhNut }}</span>
+          </template>
+        </div>
       </div>
     </section>
 
-    <!-- 4. việc ở máy thợ -->
+    <!-- việc ở máy thợ, rồi log của việc gần nhất của phiên đang xem -->
     <ViecMayTho :dia-ban-id="diaBanId" :loai="['ocr']" :lan-nap="lanNap" @ds="d => { dsViec = d }"
                 @xong="v => { lanNap++; thongBao(`${moTa(v)}: xong — xem ở trang Rà soát OCR`, 'success') }" />
 
-    <!-- 5. log của việc gần nhất của phiên đang xem -->
     <UCollapsible v-model:open="moLog">
       <UButton label="Log" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
       <template #content>

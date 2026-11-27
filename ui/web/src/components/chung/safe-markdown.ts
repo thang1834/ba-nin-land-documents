@@ -5,6 +5,7 @@
 // Chỉ dùng cho NỘI DUNG CỦA ỨNG DỤNG (Hỏi đáp, hướng dẫn, câu do máy chủ dựng). Dữ liệu người dùng ghi hiện bằng
 // {{ }} — không qua đây (07 B.4).
 import MarkdownIt from 'markdown-it'
+import { chiaDoan } from './chu'
 
 const md = new MarkdownIt('default', { html: false, linkify: true, typographer: false, breaks: false })
 md.disable(['image'])
@@ -34,7 +35,16 @@ const gocDongBang = md.renderer.rules.table_close ?? ((t, i, o, _e, s) => s.rend
 md.renderer.rules.table_open = (tokens, idx, options, env, self) => '<div class="gtdd-md-bang">' + gocBang(tokens, idx, options, env, self)
 md.renderer.rules.table_close = (tokens, idx, options, env, self) => gocDongBang(tokens, idx, options, env, self) + '</div>'
 
-/** Markdown → HTML đã an toàn (HTML thô trong nguồn đã bị thoát). */
-export function dungMarkdown(nguon: string): string {
-  return md.render(nguon ?? '')
+// Tô chữ khớp ô tìm (trang Hỏi đáp): chữ thường và mã trong dòng của nguồn, đoạn khớp `env.to` (các từ đã bỏ dấu) bọc <mark>; chữ vẫn
+// thoát HTML như bộ dựng gốc. Không có `to` → y như trước.
+const thoat = md.utils.escapeHtml
+const toChu = (chu: string, to?: string[]) => (to?.length
+  ? chiaDoan(chu, to).map(d => (d.khop ? `<mark>${thoat(d.chu)}</mark>` : thoat(d.chu))).join('') : thoat(chu))
+md.renderer.rules.text = (tokens, idx, _o, env) => toChu(tokens[idx].content, env?.to as string[] | undefined)
+md.renderer.rules.code_inline = (tokens, idx, _o, env, self) =>
+  `<code${self.renderAttrs(tokens[idx])}>${toChu(tokens[idx].content, env?.to as string[] | undefined)}</code>`
+
+/** Markdown → HTML đã an toàn (HTML thô trong nguồn đã bị thoát). `to`: các từ (đã bỏ dấu — chu.khongDau) cần tô <mark>. */
+export function dungMarkdown(nguon: string, to?: string[]): string {
+  return md.render(nguon ?? '', { to })
 }

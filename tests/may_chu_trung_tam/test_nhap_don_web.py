@@ -124,6 +124,20 @@ def test_word_nhieu_thua(may_khach, xem, dia_ban):
     assert 'NGUYỄN VĂN THỬ' in xml and 'Ủy ban nhân dân xã Quế Thử' in xml and '{{' not in xml
 
 
+def test_chung_quyen_kem_trang_15a(may_khach, xem, dia_ban):
+    """Ô "Có chung quyền" (27/11/2026): du_lieu.chung_quyen → xem trước có tờ khổ ngang Mẫu số 15a đã điền, Word có phần khổ ngang."""
+    than = _don(chung_quyen=[{'ho_ten': 'Trần Thị Thử', 'nam_sinh': '1975', 'loai_giay_to': 'CCCD', 'so_giay_to': '001075000002'}])
+    r = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=xem, json=than)
+    assert r.status_code == 200, r.text
+    h = r.json()['html']
+    assert h.count('<div class="to ngang"') == 1 and 'TRẦN THỊ THỬ' in h and '001075000002' in h and 'Quế Thử, ngày' in h
+    r = may_khach.post(_url(dia_ban, 'word'), headers=xem, json=than)
+    xml = zipfile.ZipFile(io.BytesIO(r.content)).read('word/document.xml').decode('utf-8')
+    assert 'w:orient="landscape"' in xml and 'TRẦN THỊ THỬ' in xml
+    r = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=xem, json=_don(chung_quyen=[{'ho_ten': 'x' * 501}]))
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
+
+
 @pytest.mark.chi_python('monkeypatch tao_don cho hỏng')
 def test_mau_hong_422_khong_lo_loi(may_khach, xem, dia_ban, monkeypatch):
     DD = ND.loi()[0]
