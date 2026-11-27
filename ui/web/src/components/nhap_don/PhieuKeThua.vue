@@ -2,8 +2,8 @@
 // Hộp Phiếu kê thửa của trang Nhập đơn (24/11/2026 — logic + lời gọi ở phieu-ke-thua.ts). Hai phần:
 //  1. In phiếu trắng cho bà con tự ghi (STT, Tờ, Thửa, Diện tích, Xứ đồng): số trang, họ tên chủ lấy sẵn từ ô Họ và tên của form (sửa
 //     được; trống thì phiếu để dòng chấm) — In (khung in như In đơn), Word, PDF. Không cần đơn đã lưu.
-//  2. Đọc phiếu đã ghi: chọn ảnh chụp / PDF (điện thoại mở trang này thì chụp thẳng bằng máy ảnh) → máy chủ đọc Tờ / Thửa từng dòng (model
-//     OCR, không được thì RapidOCR) → bảng để soát / sửa: ô đọc không chắc tô vàng (sửa ô thì thôi tô), cột chọn dòng sẽ áp dụng → nút Áp
+//  2. Đọc phiếu đã ghi: chọn ảnh chụp / PDF (điện thoại mở trang này thì chụp thẳng bằng máy ảnh) → máy chủ đọc Tờ / Thửa từng dòng (RapidOCR
+//     trước, ô không chắc mới nhờ model OCR — 27/11/2026) → bảng để soát / sửa: ô đọc không chắc tô vàng (sửa ô thì thôi tô), cột chọn dòng sẽ áp dụng → nút Áp
 //     dụng vào đơn phát `ap` (trang điền vào form — phieu-ke-thua.ts: apDungPhieu). Diện tích, xứ đồng không đọc.
 import { computed, nextTick, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
@@ -12,7 +12,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { Cot } from '../chung/bang'
 import PrintFrame from '../chung/PrintFrame.vue'
-import { type DongPhieu, docPhieu, type KetQuaDoc, layPhieu, nghiNgo, SO_TRANG_TOI_DA, soDong, taiPhieu, TIEU_DE_PHIEU } from './phieu-ke-thua'
+import { type DongPhieu, docPhieu, type KetQuaDoc, layPhieu, nghiNgo, SO_TRANG_MAC_DINH, SO_TRANG_TOI_DA, soDong, taiPhieu, TIEU_DE_PHIEU } from './phieu-ke-thua'
 
 // hoiDe: câu hỏi lại khi áp các dòng này sẽ thay / bỏ thửa đơn đang có (phieu-ke-thua.ts: cauDeThua) — '' thì áp ngay
 const props = defineProps<{ diaBan: number | null; hoTen: string; hoiDe?: (dong: DongPhieu[]) => string }>()
@@ -20,11 +20,11 @@ const emit = defineEmits<{ ap: [dong: DongPhieu[]] }>()
 const mo = defineModel<boolean>('open', { default: false })
 
 // ---- in phiếu trắng
-const soTrang = ref(1)
+const soTrang = ref(SO_TRANG_MAC_DINH)
 const ten = ref('')
 const htmlIn = ref('')
 const khungIn = ref<InstanceType<typeof PrintFrame> | null>(null)
-const than = () => ({ ho_ten: ten.value.trim(), so_trang: Math.min(Math.max(1, Math.floor(soTrang.value || 1)), SO_TRANG_TOI_DA) })
+const than = () => ({ ho_ten: ten.value.trim(), so_trang: Math.min(Math.max(1, Math.floor(soTrang.value || SO_TRANG_MAC_DINH)), SO_TRANG_TOI_DA) })
 const inPhieu = useHanhDong(async () => {
   htmlIn.value = (await layPhieu(props.diaBan, than())).html
   await nextTick()
