@@ -8,12 +8,16 @@
 //! ```
 //!
 //! `cai`: ghép bằng mã ghép do quản trị viên tạo trên bản web (`POST /api/v1/dang-nhap/ma-ghep` — phiên tạm của bộ cài) → cấp khóa thợ
-//! (`POST /api/v1/quan-tri/may-tho`) → đăng xuất phiên tạm → khóa vào Credential Manager mục `khoa tho <máy chủ>.BaNin` (như `dang-ky`;
+//! (`POST /api/v1/quan-tri/may-tho`) → khóa vào Credential Manager mục `khoa tho <máy chủ>.BaNin` → đăng xuất phiên tạm (khóa không bao giờ in ra: thử ghi Credential
+//! Manager trước khi ghép, khóa vừa cấp mà không lưu được thì thu hồi thiết bị đó bằng phiên tạm;
 //! không có `--ma-ghep` thì dùng khóa đã có) → tải bộ nhị phân máy chủ đang phát bằng chính khóa thợ (`cap_nhat::cai_bo`: sha256 từng tệp,
 //! chạy thử) vào thư mục cài (mặc định `%LOCALAPPDATA%\BaNin\tho\bin` — không cần quyền quản trị) → ghi `cai_dat.json` (máy chủ, thư mục
 //! dự án, tên) → `banin-tho cai-tu-chay` của bản vừa cài (tác vụ Task Scheduler **BaNin\May tho** như hiện tại — thay tác vụ của bản
 //! Python), thư mục làm việc = thư mục dự án (script của việc vẫn là script Python của dự án). Từ đó máy thợ tự cập nhật (`cap_nhat`).
-//! `go`: gỡ tác vụ (`banin-tho go-tu-chay`), xóa khóa ở Credential Manager (trừ `--giu-khoa`), xóa các tệp của bộ (theo SHA256SUMS),
+//! `--may-chu` phải là `https://…`; `http://` chỉ nhận tới chính máy này (localhost, 127.0.0.0/8, [::1] — máy chủ thử): từ chối trước
+//! khi gửi mã ghép (`may_chu::kenh_an_toan`).
+//! `go`: gỡ tác vụ (`banin-tho go-tu-chay`; tác vụ còn mà không gỡ được thì dừng, chưa xóa gì), dời `banin-cai.exe` đang chạy ra thư mục
+//! tạm (khác ổ đĩa: ra cạnh thư mục cài), rồi mới xóa khóa ở Credential Manager (trừ `--giu-khoa`), các tệp của bộ (theo SHA256SUMS),
 //! `cai_dat.json`, `_cap_nhat/`; tệp khác trong thư mục để nguyên. Thiết bị máy thợ trên máy chủ thu hồi ở trang Quản trị.
 
 use std::fs;
@@ -26,8 +30,8 @@ use cau_hinh::tep;
 use reqwest::Method;
 
 use crate::cap_nhat::{self, TAM, TEN_KE};
-use crate::may_chu::{Loi, MayChu, tu};
-use crate::{chay, khoa, vong};
+use crate::may_chu::{self, Loi, MayChu, tu};
+use crate::{chay, khoa, nen, vong};
 
 pub const PROG: &str = "banin-cai";
 pub const TEN_CAI_DAT: &str = "cai_dat.json";
@@ -48,8 +52,7 @@ pub fn tro_giup() -> String {
     format!(
         "Cách dùng:\n  {PROG} cai --may-chu <địa chỉ> [--ma-ghep <mã | liên kết ghép>] [--thu-muc <thư mục cài>] [--goc <thư mục dự án>]\n                [--ten <tên máy thợ>] [--khong-tu-chay]\n  {PROG} go  [--thu-muc <thư mục cài>] [--may-chu <địa chỉ>] [--giu-khoa]\n\n\
 cai: ghép máy này với máy chủ trung tâm bằng mã ghép quản trị viên tạo trên bản web, cấp khóa thợ, tải bộ nhị phân máy thợ\n     máy chủ đang phát (kiểm sha256), đăng ký tác vụ Task Scheduler \"BaNin\\May tho\" chạy khi đăng nhập Windows.\n     Không có --ma-ghep thì dùng khóa thợ đã lưu ở Credential Manager (cài lại / sửa).\n\
-go:  gỡ tác vụ, xóa khóa thợ khỏi Credential Manager (trừ --giu-khoa), xóa các tệp đã cài.\n\n\
-  --thu-muc   mặc định {}\n  --goc       thư mục dự án Bá Nin (có scripts\\ và data\\templates\\); mặc định tìm từ thư mục đang đứng\n",
+go:  gỡ tác vụ, xóa khóa thợ khỏi Credential Manager (trừ --giu-khoa), xóa các tệp đã cài.\n\n  --may-chu   https://… (http:// chỉ nhận tới chính máy này — localhost, 127.0.0.1: mã ghép, khóa thợ, nhị phân không đi kênh không mã hóa)\n  --thu-muc   mặc định {}\n  --goc       thư mục dự án Bá Nin (có scripts\\ và data\\templates\\); mặc định tìm từ thư mục đang đứng\n",
         tep::chu(&thu_muc_mac_dinh())
     )
 }
@@ -175,8 +178,9 @@ fn thu_muc_cai(a: &ThamSo) -> PathBuf {
         .map_or_else(thu_muc_mac_dinh, |x| tep::that(Path::new(x)))
 }
 
-/// Ghép bằng mã → khóa thợ mới (phiên tạm của bộ cài đăng xuất ngay).
-fn ghep(may_chu: &str, ma: &str, ten: &str) -> Result<String, String> {
+/// Ghép bằng mã → khóa thợ mới, đã lưu vào Credential Manager mục `dich` (phiên tạm của bộ cài đăng xuất ngay; không lưu được thì thu
+/// hồi thiết bị vừa cấp, không in khóa).
+fn ghep(may_chu: &str, ma: &str, ten: &str, dich: &str) -> Result<String, String> {
     let thiet_bi = tu([
         ("ten", J::Chu(format!("Bộ cài máy thợ {}", vong::hostname()))),
         ("loai", J::Chu("windows".into())),
@@ -203,23 +207,75 @@ fn ghep(may_chu: &str, ma: &str, ten: &str) -> Result<String, String> {
         None,
         false,
     );
+    // Lưu khóa ngay lúc phiên tạm (quản trị viên) còn mở: không lưu được thì KHÔNG in khóa ra màn hình (lọt vào lịch sử cửa sổ lệnh,
+    // nhật ký) mà thu hồi luôn thiết bị vừa cấp — không để lại khóa mồ côi còn hiệu lực trên máy chủ.
+    let kq = (|| {
+        let tl = kq.map_err(|e| match e {
+            Loi::MayChu { ma: Some(403), .. } => "Mã ghép phải do quản trị viên tạo — chỉ quản trị viên cấp được khóa thợ.".to_string(),
+            e => format!("Không cấp được khóa thợ: {e}"),
+        })?;
+        let khoa_tho = tl.lay("khoa").and_then(J::chu).unwrap_or_default().to_string();
+        if khoa_tho.is_empty() {
+            return Err("Máy chủ không trả khóa thợ".to_string());
+        }
+        if luu_khoa(dich, &khoa_tho) {
+            return Ok(khoa_tho);
+        }
+        let id = tl
+            .lay("thiet_bi")
+            .and_then(|t| t.lay("id"))
+            .map(J::str)
+            .filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()));
+        let da_thu_hoi = id.is_some_and(|i| {
+            mc.goi(Method::POST, &format!("/api/v1/quan-tri/thiet-bi/{i}/thu-hoi"), None, None, false)
+                .is_ok()
+        });
+        Err(format!(
+            "Không lưu được khóa thợ vào Windows Credential Manager — khóa vừa cấp cho \"{ten}\" không in ra màn hình{}; kiểm Credential \
+             Manager của tài khoản Windows này, tạo mã ghép mới rồi chạy lại {PROG} cai",
+            if da_thu_hoi {
+                " và đã thu hồi trên máy chủ"
+            } else {
+                ", CHƯA thu hồi được trên máy chủ — thu hồi thiết bị đó ở trang Quản trị → Thiết bị"
+            }
+        ))
+    })();
     // phiên tạm của bộ cài không giữ lại (thiết bị "Bộ cài máy thợ …" còn trong danh sách nhưng đã đăng xuất)
     let _ = mc.goi(Method::POST, "/api/v1/dang-xuat", None, None, false);
-    let kq = kq.map_err(|e| match e {
-        Loi::MayChu { ma: Some(403), .. } => "Mã ghép phải do quản trị viên tạo — chỉ quản trị viên cấp được khóa thợ.".to_string(),
-        e => format!("Không cấp được khóa thợ: {e}"),
-    })?;
-    let khoa_tho = kq.lay("khoa").and_then(J::chu).unwrap_or_default().to_string();
-    if khoa_tho.is_empty() {
-        return Err("Máy chủ không trả khóa thợ".into());
+    kq
+}
+
+/// chỉ để thử: `thu` = coi như Credential Manager không ghi được ở lần thử trước khi ghép, `luu` = lần lưu khóa vừa cấp hỏng
+pub const BIEN_THU_CRED: &str = "BANIN_CAI_THU_CRED";
+
+fn cred_hong(buoc: &str) -> bool {
+    std::env::var(BIEN_THU_CRED).is_ok_and(|x| x == buoc)
+}
+
+/// Credential Manager của tài khoản Windows này ghi được không: ghi rồi xóa một mục thử riêng (không đụng mục khóa thật) — hỏng thì
+/// dừng TRƯỚC khi gửi mã ghép, chưa cấp khóa nào.
+fn thu_cred() -> bool {
+    if cred_hong("thu") {
+        return false;
     }
-    Ok(khoa_tho)
+    let dich = format!("thu ghi {}.BaNin", std::process::id());
+    let duoc = khoa::ghi_cred(&dich, "thu", "tho");
+    let _ = khoa::xoa_cred(&dich);
+    duoc
+}
+
+fn luu_khoa(dich: &str, khoa_tho: &str) -> bool {
+    !cred_hong("luu") && khoa::ghi_cred(dich, khoa_tho, "tho")
 }
 
 fn cai(a: &ThamSo) -> Result<(), String> {
     let may_chu = a.may_chu.as_deref().unwrap_or_default().trim().trim_end_matches('/').to_string();
-    if !(may_chu.starts_with("https://") || may_chu.starts_with("http://")) {
-        return Err(format!("--may-chu phải là địa chỉ http(s)://…, nhận được {may_chu:?}"));
+    // trước khi gửi gì: mã ghép (đổi được phiên quản trị), khóa thợ và nhị phân không đi qua kênh không mã hóa tới máy khác
+    if !may_chu::kenh_an_toan(&may_chu) {
+        return Err(format!(
+            "--may-chu phải là địa chỉ https://… (http:// chỉ nhận tới chính máy này: localhost, 127.0.0.1, [::1]; không kèm tên đăng nhập, \
+             tham số hay #), nhận được {may_chu:?} — mã ghép, khóa thợ và nhị phân không gửi / nhận qua kênh không mã hóa"
+        ));
     }
     let goc = a
         .goc
@@ -241,14 +297,14 @@ fn cai(a: &ThamSo) -> Result<(), String> {
     let dich = khoa::dich_khoa(&may_chu);
     let khoa_tho = match a.ma_ghep.as_deref().map(ma_tu).filter(|m| !m.is_empty()) {
         Some(ma) => {
-            let k = ghep(&may_chu, &ma, &ten)?;
-            if !khoa::ghi_cred(&dich, &k, "tho") {
-                return Err(format!(
-                    "Đã cấp khóa thợ nhưng không lưu được vào Windows Credential Manager — đặt biến {} bằng khóa sau rồi chạy lại cai \
-                     (không cần --ma-ghep): {k}",
-                    khoa::BIEN_KHOA
-                ));
+            if !thu_cred() {
+                return Err(
+                    "Windows Credential Manager của tài khoản Windows này không ghi được — chưa gửi mã ghép, chưa cấp khóa nào; sửa \
+                     Credential Manager (dịch vụ Credential Manager đang chạy, đăng nhập Windows bằng tài khoản thường) rồi chạy lại"
+                        .into(),
+                );
             }
+            let k = ghep(&may_chu, &ma, &ten, &dich)?;
             println!("✓ Đã cấp khóa thợ \"{ten}\", lưu ở Credential Manager mục \"{dich}\".");
             k
         }
@@ -315,18 +371,24 @@ fn go(a: &ThamSo) -> Result<(), String> {
         .map(|x| x.trim().trim_end_matches('/').to_string())
         .filter(|x| !x.is_empty())
         .ok_or_else(|| format!("Không thấy {TEN_CAI_DAT} trong {} — đưa --thu-muc / --may-chu", tep::chu(&thu_muc)))?;
+    // Tác vụ còn mà không gỡ được (không đủ quyền, Task Scheduler lỗi) thì DỪNG trước khi xóa gì: xóa tiếp là để lại tác vụ trỏ vào
+    // banin-tho-nen.exe đã mất. Không có tác vụ (chưa đăng ký / đã gỡ) thì gỡ tiếp.
     let tho = thu_muc.join(cap_nhat::CAN[0]);
-    if tho.is_file() {
-        let mut c = Command::new(&tho);
-        c.args(["go-tu-chay", "--may-chu", &may_chu]);
-        let _ = c.status(); // chưa đăng ký tác vụ thì lệnh báo lỗi — vẫn gỡ tiếp
-    }
-    let dich = khoa::dich_khoa(&may_chu);
-    if !a.giu_khoa {
-        if khoa::xoa_cred(&dich) {
-            println!("✓ Đã xóa khóa thợ khỏi Credential Manager (mục \"{dich}\").");
-        } else {
-            println!("· Credential Manager không có khóa thợ cho {may_chu}.");
+    if nen::co_tac_vu() {
+        if tho.is_file() {
+            let mut c = Command::new(&tho);
+            c.args(["go-tu-chay", "--may-chu", &may_chu]);
+            let _ = c.status(); // kết quả xét ở dưới: tác vụ còn hay không
+        } else if let Err(c) = nen::go_tu_chay() {
+            eprintln!("{c}");
+        }
+        if nen::co_tac_vu() {
+            return Err(format!(
+                "Không gỡ được tác vụ Task Scheduler \"{}\" (xem lỗi ở trên) — chưa xóa gì trong {}; gỡ tác vụ đó (Task Scheduler, hay chạy \
+                 lại bằng tài khoản đã đăng ký nó) rồi chạy lại {PROG} go",
+                nen::ten_tac_vu().trim_matches('\\'),
+                tep::chu(&thu_muc)
+            ));
         }
     }
     let mut ten: Vec<String> = fs::read(thu_muc.join(TEN_KE))
@@ -337,18 +399,41 @@ fn go(a: &ThamSo) -> Result<(), String> {
         .map(|(t, _)| t)
         .collect();
     ten.extend([TEN_KE.to_string(), TEN_CAI_DAT.to_string()]);
-    // chính bộ cài nằm trong thư mục cài (bộ có banin-cai.exe): đang chạy thì không xóa được nhưng đổi tên được — dời ra thư mục tạm
-    let ban_than = std::env::current_exe().ok();
+    // Chính bộ cài nằm trong thư mục cài (bộ có banin-cai.exe): đang chạy thì không xóa được nhưng đổi tên được. Dời nó đi TRƯỚC khi xóa
+    // khóa và tệp khác (không dời được thì chưa mất gì): ra thư mục tạm; khác ổ đĩa (đổi tên không qua ổ được) thì ra cạnh thư mục cài.
+    let ban_than = std::env::current_exe().ok().map(|b| tep::that(&b));
+    let cua_minh = ten
+        .iter()
+        .map(|t| thu_muc.join(t))
+        .find(|p| p.is_file() && ban_than.as_deref() == Some(tep::that(p).as_path()));
+    if let Some(p) = &cua_minh {
+        let ten_tam = format!("{PROG}-go-{}.exe", std::process::id());
+        let canh = thu_muc.parent().map(|cha| cha.join(&ten_tam));
+        let noi = [Some(std::env::temp_dir().join(&ten_tam)), canh];
+        let Some(dich) = noi.into_iter().flatten().find(|d| fs::rename(p, d).is_ok()) else {
+            return Err(format!(
+                "Không dời được {} đang chạy ra khỏi thư mục cài — chưa xóa khóa hay tệp nào (tác vụ tự chạy đã gỡ); chép {PROG}.exe ra nơi \
+                 khác rồi chạy từ đó: {PROG} go --thu-muc \"{}\"",
+                tep::chu(p),
+                tep::chu(&thu_muc)
+            ));
+        };
+        println!(
+            "· {PROG}.exe đang chạy đã dời sang {} — xóa tệp đó sau khi lệnh này xong.",
+            tep::chu(&dich)
+        );
+    }
+    let dich = khoa::dich_khoa(&may_chu);
+    if !a.giu_khoa {
+        if khoa::xoa_cred(&dich) {
+            println!("✓ Đã xóa khóa thợ khỏi Credential Manager (mục \"{dich}\").");
+        } else {
+            println!("· Credential Manager không có khóa thợ cho {may_chu}.");
+        }
+    }
     let mut con_lai = Vec::new();
     for t in &ten {
-        let p = thu_muc.join(t);
-        if ban_than.as_deref().is_some_and(|b| tep::that(b) == tep::that(&p)) && p.is_file() {
-            let dich = std::env::temp_dir().join(format!("{PROG}-go-{}.exe", std::process::id()));
-            if fs::rename(&p, &dich).is_ok() {
-                continue;
-            }
-        }
-        if !xoa(&p) {
+        if !xoa(&thu_muc.join(t)) {
             con_lai.push(t.clone());
         }
     }
@@ -395,6 +480,34 @@ mod tests {
             &["cai", "--la", "1"],
         ] {
             assert!(d(la).is_err(), "{la:?}");
+        }
+    }
+
+    /// Kiểm chéo (góp ý rà soát #787): http tới máy khác, địa chỉ kèm tên đăng nhập / không phải http(s) → từ chối trước khi gửi mã ghép
+    /// (không mở kết nối nào: trả về ngay).
+    #[test]
+    fn cai_tu_choi_kenh_khong_ma_hoa_truoc_khi_gui_gi() {
+        for dc in [
+            "http://192.0.2.1:8600",
+            "http://banin.id.vn/",
+            "http://127.0.0.1@banin.id.vn",
+            "http://localhost.banin.id.vn",
+            "ftp://127.0.0.1",
+            "banin.id.vn",
+        ] {
+            let a = ThamSo {
+                lenh: "cai".into(),
+                may_chu: Some(dc.into()),
+                ma_ghep: Some("m".repeat(32)),
+                ..ThamSo::default()
+            };
+            let dau = std::time::Instant::now();
+            let kq = cai(&a);
+            assert!(
+                matches!(&kq, Err(c) if c.contains("https://") && !c.contains(&"m".repeat(32))),
+                "{dc}: {kq:?}"
+            );
+            assert!(dau.elapsed() < Duration::from_secs(2), "{dc}: không được thử nối");
         }
     }
 

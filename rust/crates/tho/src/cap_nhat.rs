@@ -12,7 +12,10 @@
 //! thử `banin-tho.exe --help` bản mới, rồi mới thay: dời các tệp của bộ cũ + bộ mới đang có trong thư mục sang `_cap_nhat/cu` (Windows
 //! cho đổi tên cả .exe đang chạy), đặt tệp mới, SHA256SUMS sau cùng; hỏng giữa chừng thì trả bản cũ về. Xong → vòng nhận việc thoát mã 3,
 //! vỏ chạy lại `banin-tho.exe` bản mới (vỏ `banin-tho-nen.exe` đang chạy giữ bản cũ tới lần tác vụ chạy lại). Tệp khác trong thư mục cài
-//! không đụng. Chỉ tải từ máy chủ trung tâm đang nối (đường dẫn dựng ở đây, không theo `url` máy chủ trả).
+//! không đụng. Chỉ tải từ máy chủ trung tâm đang nối (đường dẫn dựng ở đây, không theo `url` máy chủ trả, không theo chuyển hướng —
+//! may_chu.rs), và chỉ qua https hay http tới chính máy này ([`KENH_KHONG_AN_TOAN`]). Lượt hỏng thì lượt sau lùi dần (nhịp × 2, tối đa
+//! 32 lần nhịp) tới khi một lượt hỏi được. Chưa có chữ ký: sha256 lấy từ chính máy chủ nên chỉ chống hỏng đường truyền, không chống máy
+//! chủ bị chiếm.
 
 use std::fs;
 use std::io::Read;
@@ -35,6 +38,14 @@ pub const GIAY_NHIP: u64 = 600;
 pub const TAM: &str = "_cap_nhat";
 /// bộ thiếu hai tệp này thì vỏ không chạy lại được máy thợ: không nhận (= ban_tho.CAN)
 pub const CAN: [&str; 2] = ["banin-tho.exe", "banin-tho-nen.exe"];
+
+/// Nhị phân chỉ nhận qua https, hay http tới chính máy này (may_chu::kenh_an_toan): http tới máy khác thì kẻ đứng giữa thay được cả bản
+/// kê lẫn nhị phân (sha256 lấy từ cùng kênh đó).
+pub const KENH_KHONG_AN_TOAN: &str =
+    "địa chỉ máy chủ không phải https:// (http:// chỉ nhận tới chính máy này) — không tải nhị phân qua kênh không mã hóa";
+/// lượt hỏng liên tiếp thứ k thì chờ nhịp × 2^k, tối đa 2^5 (10 phút → 5 giờ 20 phút): bộ đang phát hỏng / bị trình diệt virus chặn thì
+/// không tải lại cả bộ mỗi 10 phút mãi
+const LUI_TOI_DA: u32 = 5;
 
 fn ten_dung(t: &str) -> bool {
     let mut c = t.chars();
@@ -151,6 +162,9 @@ fn dat(thu_muc: &Path, moi: &Path, ten_moi: &[String], ten_cu: &[String]) -> Res
 /// không có tuyến: 404 / 405; 403 — khóa thợ chưa được mở tuyến này), Err(câu) không cập nhật được — thư mục giữ nguyên bản cũ.
 /// `chay_thu`: kiểm nhị phân máy thợ mới chạy được.
 pub fn mot_luot(mc: &MayChu, thu_muc: &Path, chay_thu: &dyn Fn(&Path) -> bool) -> Result<Option<String>, String> {
+    if !mc.kenh_an_toan() {
+        return Err(KENH_KHONG_AN_TOAN.into());
+    }
     let ke_cu = fs::read(thu_muc.join(TEN_KE)).map_err(|e| format!("không đọc được {TEN_KE} của thư mục cài ({e})"))?;
     let tt = match mc.goi(Method::GET, "/api/v1/tho/ban-rust", None, None, false) {
         Ok(t) => t,
@@ -171,6 +185,9 @@ pub fn mot_luot(mc: &MayChu, thu_muc: &Path, chay_thu: &dyn Fn(&Path) -> bool) -
 /// Bộ cài `banin-cai`: tải bộ máy chủ đang phát vào `thu_muc` (thư mục mới, hay cài lại — tệp của bộ cũ ghi trong SHA256SUMS dời đi)
 /// → bản. Chưa phát / máy chủ cũ / lỗi → Err(câu); thư mục giữ như trước.
 pub fn cai_bo(mc: &MayChu, thu_muc: &Path, chay_thu: &dyn Fn(&Path) -> bool) -> Result<String, String> {
+    if !mc.kenh_an_toan() {
+        return Err(KENH_KHONG_AN_TOAN.into());
+    }
     let tt = match mc.goi(Method::GET, "/api/v1/tho/ban-rust", None, None, false) {
         Ok(t) => t,
         Err(Loi::MayChu { ma: Some(404 | 405), .. }) => {
@@ -242,6 +259,10 @@ pub struct CapNhat {
     thu_muc: PathBuf,
     nhip: Duration,
     lan_cuoi: Option<Instant>,
+    /// số lượt hỏng liên tiếp (lùi dần nhịp hỏi)
+    hong: u32,
+    /// kênh tới máy chủ không an toàn: đã báo một lần, không hỏi nữa
+    tat: bool,
 }
 
 impl CapNhat {
@@ -263,22 +284,45 @@ impl CapNhat {
             thu_muc,
             nhip: Duration::from_secs(giay),
             lan_cuoi: None,
+            hong: 0,
+            tat: false,
         })
+    }
+
+    /// Khoảng chờ trước lượt hỏi kế: nhịp, gấp đôi sau mỗi lượt hỏng liên tiếp (tối đa 2^[`LUI_TOI_DA`] lần nhịp).
+    fn cho(&self) -> Duration {
+        self.nhip.saturating_mul(1 << self.hong.min(LUI_TOI_DA))
     }
 
     /// Lúc rảnh: tới lượt thì hỏi → true khi đã thay bản (vòng nhận việc thoát mã 3).
     pub fn luc_ranh(&mut self, mc: &MayChu) -> bool {
-        if self.lan_cuoi.is_some_and(|l| l.elapsed() < self.nhip) {
+        self.luc_ranh_voi(mc, &chay_thu)
+    }
+
+    fn luc_ranh_voi(&mut self, mc: &MayChu, chay_thu: &dyn Fn(&Path) -> bool) -> bool {
+        if self.tat {
+            return false;
+        }
+        if !mc.kenh_an_toan() {
+            self.tat = true;
+            nhat_ky::canh_bao(&format!("không tự cập nhật nhị phân Rust: {KENH_KHONG_AN_TOAN}"));
+            return false;
+        }
+        if self.lan_cuoi.is_some_and(|l| l.elapsed() < self.cho()) {
             return false;
         }
         self.lan_cuoi = Some(Instant::now());
-        match mot_luot(mc, &self.thu_muc, &chay_thu) {
+        match mot_luot(mc, &self.thu_muc, chay_thu) {
             Ok(Some(ban)) => {
                 nhat_ky::info(&format!("đã cập nhật nhị phân Rust lên bộ {ban} — thoát để chạy bản mới"));
                 true
             }
-            Ok(None) => false,
+            Ok(None) => {
+                self.hong = 0;
+                false
+            }
             Err(c) => {
+                self.hong = self.hong.saturating_add(1);
                 nhat_ky::canh_bao(&format!("không cập nhật được nhị phân Rust: {c}"));
                 false
             }
@@ -554,6 +598,163 @@ mod tests {
         don(&d);
         assert!(!d.join(TAM).exists());
         let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Kiểm chéo: máy chủ trả 307 sang máy khác đang phát một bộ hợp lệ → không theo, không tải gì của máy kia, giữ bản cũ.
+    #[test]
+    fn khong_theo_chuyen_huong_sang_may_khac() {
+        let d = thu_muc("chuyen_huong", &CU);
+        let truoc = noi_dung(&d);
+        let (kia, vet_kia) = may_chu(bo(&MOI).tra);
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for s in l.incoming() {
+                let Ok(mut s) = s else { return };
+                let mut r = BufReader::new(s.try_clone().unwrap());
+                let mut dau = String::new();
+                let _ = r.read_line(&mut dau);
+                loop {
+                    let mut h = String::new();
+                    if r.read_line(&mut h).is_err() || h.trim().is_empty() {
+                        break;
+                    }
+                }
+                let duong = dau.split_whitespace().nth(1).unwrap_or_default().to_string();
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 307 X\r\nLocation: {kia}{duong}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+            }
+        });
+        let kq = mot_luot(&mc(&url), &d, &|_: &Path| true);
+        assert!(matches!(&kq, Err(c) if c.contains("dạng lạ")), "{kq:?}");
+        assert_eq!(noi_dung(&d), truoc);
+        assert!(vet_kia.lock().unwrap().is_empty(), "đã gọi máy khác: {:?}", vet_kia.lock().unwrap());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    fn cap_nhat_thu(d: &Path, giay: u64) -> CapNhat {
+        CapNhat {
+            thu_muc: d.to_path_buf(),
+            nhip: Duration::from_secs(giay),
+            lan_cuoi: None,
+            hong: 0,
+            tat: false,
+        }
+    }
+
+    /// Kiểm chéo: http tới máy không phải chính máy này → không hỏi, không tải (không mở kết nối nào); CapNhat báo một lần rồi thôi.
+    #[test]
+    fn http_toi_may_khac_thi_khong_tai() {
+        let d = thu_muc("kenh", &CU);
+        let truoc = noi_dung(&d);
+        let xa = MayChu::moi("http://192.0.2.1:9", "k").unwrap().khong_nghi();
+        let dau = Instant::now();
+        assert_eq!(mot_luot(&xa, &d, &|_: &Path| true), Err(KENH_KHONG_AN_TOAN.to_string()));
+        assert_eq!(cai_bo(&xa, &d, &|_: &Path| true), Err(KENH_KHONG_AN_TOAN.to_string()));
+        assert!(dau.elapsed() < Duration::from_secs(2), "không được thử nối");
+        let mut c = cap_nhat_thu(&d, 0);
+        assert!(!c.luc_ranh_voi(&xa, &|_: &Path| true) && c.tat && c.lan_cuoi.is_none());
+        assert!(!c.luc_ranh_voi(&xa, &|_: &Path| true));
+        assert_eq!(noi_dung(&d), truoc);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Kiểm chéo: bộ đang phát hỏng (bản mới không chạy được) → lượt sau lùi dần, không tải lại cả bộ mỗi nhịp; hỏi được thì về nhịp thường.
+    #[test]
+    fn hong_lien_tiep_thi_lui_dan() {
+        let d = thu_muc("lui", &CU);
+        let (url, vet) = may_chu(bo(&MOI).tra);
+        let m = mc(&url);
+        let mut c = cap_nhat_thu(&d, 600);
+        assert_eq!(c.cho(), Duration::from_secs(600));
+        assert!(!c.luc_ranh_voi(&m, &|_: &Path| false));
+        assert_eq!((c.hong, c.cho()), (1, Duration::from_secs(1200)));
+        let da_goi = vet.lock().unwrap().len();
+        assert!(da_goi >= 5, "lượt đầu tải cả bộ: {da_goi}");
+        assert!(!c.luc_ranh_voi(&m, &|_: &Path| true), "chưa tới lượt");
+        assert_eq!(vet.lock().unwrap().len(), da_goi, "chưa tới lượt thì không gọi máy chủ");
+        for k in 2..=7u32 {
+            c.lan_cuoi = None;
+            assert!(!c.luc_ranh_voi(&m, &|_: &Path| false));
+            assert_eq!(c.hong, k);
+        }
+        assert_eq!(c.cho(), Duration::from_secs(600 * 32), "lùi tối đa 32 lần nhịp");
+        // máy chủ thôi phát (404): hỏi được → về nhịp thường
+        let (url, _) = may_chu(vec![("/api/v1/tho/ban-rust".into(), 404, b"{}".to_vec(), 0)]);
+        c.lan_cuoi = None;
+        assert!(!c.luc_ranh_voi(&mc(&url), &|_: &Path| true));
+        assert_eq!((c.hong, c.cho()), (0, Duration::from_secs(600)));
+        // có bản chạy được: thay
+        let (url, _) = may_chu(bo(&MOI).tra);
+        c.lan_cuoi = None;
+        assert!(c.luc_ranh_voi(&mc(&url), &|_: &Path| true));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Kiểm chéo: bản kê có đường dẫn / tên lạ, `ban` máy chủ trả có `..`, tên thiết bị Windows → không ghi gì ra ngoài thư mục cài, thư
+    /// mục cài giữ nguyên.
+    #[test]
+    fn ten_la_trong_ban_ke_khong_ra_ngoai_thu_muc_cai() {
+        for (ten, la) in [
+            ("ten_o_dia", "C:x.exe"),
+            ("ten_cha", ".."),
+            ("ten_cha2", "a/../../x"),
+            ("ten_nguoc", "..\\x.exe"),
+            ("ten_luong", "banin.exe:x"),
+            ("ten_cach", "banin.exe "),
+            ("ten_tam", "_cap_nhat"),
+            ("ten_an", ".banin"),
+        ] {
+            let k = format!(
+                "{}  banin-tho.exe\n{}  banin-tho-nen.exe\n{}  {la}\n",
+                sha(b"tho moi"),
+                sha(b"nen moi"),
+                sha(b"x")
+            );
+            assert_eq!(doc_ke(k.as_bytes()), None, "{la:?}");
+            giu_nguyen(
+                ten,
+                |b| {
+                    let dau = sha(k.as_bytes());
+                    b.tra = vec![
+                        (
+                            "/api/v1/tho/ban-rust".into(),
+                            200,
+                            format!(r#"{{"ban": "{}", "dau": "{dau}"}}"#, &dau[..12]).into_bytes(),
+                            0,
+                        ),
+                        (
+                            format!("/api/v1/tho/ban-rust/{}/tep/SHA256SUMS", &dau[..12]),
+                            200,
+                            k.clone().into_bytes(),
+                            0,
+                        ),
+                    ];
+                },
+                "dạng lạ",
+            );
+        }
+        // `ban` máy chủ trả không phải 12 ký tự đầu của `dau` / có `..`: không dựng đường dẫn tải từ nó
+        for ban in ["../../../x", "", "0123456789ab"] {
+            giu_nguyen(
+                "ban_la",
+                |b| b.tra[0].2 = format!(r#"{{"ban": "{ban}", "dau": "{}"}}"#, sha(b"k")).into_bytes(),
+                "dạng lạ",
+            );
+        }
+        // tên thiết bị Windows (NUL) hợp dạng tên: không thành tệp / sai mã kiểm → giữ bản cũ, không treo
+        if cfg!(windows) {
+            let d = thu_muc("ten_thiet_bi", &CU);
+            let truoc = noi_dung(&d);
+            let tep: [(&str, &[u8]); 3] = [("banin-tho.exe", b"tho moi"), ("banin-tho-nen.exe", b"nen moi"), ("NUL", b"x")];
+            let (url, _) = may_chu(bo(&tep).tra);
+            let kq = mot_luot(&mc(&url), &d, &|_: &Path| true);
+            assert!(kq.is_err(), "{kq:?}");
+            assert_eq!(noi_dung(&d), truoc);
+            let _ = fs::remove_dir_all(&d);
+        }
     }
 
     #[test]

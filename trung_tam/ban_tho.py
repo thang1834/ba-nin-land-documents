@@ -7,7 +7,8 @@ Thư mục trên máy chủ: <TRUNG_TAM_GOI_MA>/ban_tho/ (trung_tam/trien_khai/p
   <bản>/NGUON       commit=…, cay_rust=…, chay=… (.github/workflows/rust.yml ghi)
   <bản>/<tên>       banin.exe, banin-tho.exe, banin-tho-nen.exe, …
 `dau` = sha256 của byte SHA256SUMS: máy thợ so với SHA256SUMS trong thư mục cài của nó — khác là có bản mới. Thư mục của bộ cũ còn thì vẫn
-tải được (máy thợ đang tải dở lúc phát bản mới không bị trộn hai bản)."""
+tải được (máy thợ đang tải dở lúc phát bản mới không bị trộn hai bản). Tên ghi trong SHA256SUMS phải là tệp thường nằm ngay trong thư mục
+bộ (không thư mục, không liên kết tượng trưng) — không thì cả bộ coi như hỏng."""
 
 import hashlib
 import re
@@ -75,7 +76,7 @@ def doc_bo(goc, ban=None):
         tep, ds = {TEN_KE: bo / TEN_KE}, []
         for ten, sha in ke.items():
             p = bo / ten
-            if not p.is_file():
+            if p.is_symlink() or not p.is_file():        # liên kết tượng trưng: không phát tệp nằm ngoài thư mục bộ
                 return None
             tep[ten] = p
             ds.append({'ten': ten, 'sha256': sha, 'co': p.stat().st_size})

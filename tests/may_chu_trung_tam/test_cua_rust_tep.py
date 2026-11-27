@@ -81,10 +81,10 @@ def _thu_muc(tm):
     _ghi(goi / 'BaNin_Drive' / 'goi.json', b'{"loai": "BaNin_Drive", "ma_nguon": 1.5, "phien_ban_sha": "x", "ma": {"tep": "m.zip", "chu_ky": "k"}, '
                                            b'"python": {"tep": "m.zip", "chu_ky": "k"}}')                # số thực: nhường
     _ghi(goi / 'BaNin_Drive' / 'm.zip', b'm')
-    for bo, ban in ((BO_THO, BAN_THO), (BO_THO_CU, BAN_THO_CU)):
+    for bo, ban_tho in ((BO_THO, BAN_THO), (BO_THO_CU, BAN_THO_CU)):      # không đặt tên `ban`: đè thư mục bản app trả ở dưới (kiểm chéo 28/11)
         for t, nd in bo.items():
-            _ghi(goi / 'ban_tho' / ban / t, nd)
-        _ghi(goi / 'ban_tho' / ban / 'SHA256SUMS', _ke_tho(bo))
+            _ghi(goi / 'ban_tho' / ban_tho / t, nd)
+        _ghi(goi / 'ban_tho' / ban_tho / 'SHA256SUMS', _ke_tho(bo))
     _ghi(goi / 'ban_tho' / 'HIEN_TAI', f'{BAN_THO}\n'.encode())
     return dict(web_dist=str(dist), web_dist_cu=str(cu), kho_tep=str(kho), ban_app=str(ban), goi_ma=str(goi))
 
