@@ -75,7 +75,8 @@ async function lam(viec: string, f: () => Promise<void>) {
 // ---------------------------------------------------------------------------------------------------- danh sách
 async function napDs() {
   try {
-    const r = await trungTam.get<DsTt>(`/api/v1/dia-ban/${props.diaBan}/tiep-nhan`, { cua_toi: 1 })
+    // danh sách và hồ sơ đang mở hỏi theo nhịp NHIP_MS (capNhat): lượt sau là lần thử lại → tắt thử lại của lớp gọi chung
+    const r = await trungTam.get<DsTt>(`/api/v1/dia-ban/${props.diaBan}/tiep-nhan`, { cua_toi: 1 }, { thuLai: false })
     ds.value = r.ho_so
     dsThon.value = r.thon
     if (!r.thon.includes(thon.value)) thon.value = r.thon[0] ?? ''
@@ -244,7 +245,7 @@ async function capNhat() {
   if (xem.value === 'ds') return napDs()
   if (xem.value === 'ho_so' && hs.value) {
     try {
-      const h = await trungTam.get<HoSoTt>(`/api/v1/tiep-nhan/${hs.value.id}`)
+      const h = await trungTam.get<HoSoTt>(`/api/v1/tiep-nhan/${hs.value.id}`, undefined, { thuLai: false })
       if (hs.value?.id === h.id && !ban.value) datHs(h)
     } catch { /* lượt sau thử lại */ }
   }

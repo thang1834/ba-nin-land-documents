@@ -94,6 +94,7 @@ function nhanDs(id: number, ds: ViecWeb[]) {
   viecWeb.tt = v ? ttTuViec(v) : null
   const xong = truoc?.id === id ? vuaKetThuc(truoc.tt, ds) : []
   truoc = { id, tt: new Map(ds.map(x => [x.id, x.trang_thai])) }
+  // báo xong hỏng (một nơi nghe ném lỗi): bỏ lượt báo đó, chuỗi báo vẫn chạy cho lượt sau
   if (xong.length) dangBao = dangBao.then(() => baoXong(xong)).catch(() => undefined)
 }
 async function baoXong(xong: ViecWeb[]) {
