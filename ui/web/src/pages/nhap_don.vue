@@ -76,7 +76,7 @@ import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
   type BanBo, CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, HOI_DAY_MS, type MaMau, mucMau, NGAY_THANG_NAM,
-  nhipHoiPhien, SO_DONG_THEM_MAX, soDongThem, taoDon, type ThanhVien, tvTrong,
+  nhipHoiPhien, SO_DONG_THEM_MAX, soDongThem, taoDon, type ThanhVien, tvTrong, SO_THANH_VIEN_TOI_DA, themDuocNguoi,
 } from '../components/nhap_don/don'
 import { enterSangO } from '../components/nhap_don/phim-nhap'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
@@ -584,7 +584,8 @@ const mucDongCq = (i: number) => [
 const capXa = computed(() => db.tt.dsDiaBan.find(d => d.id === db.tt.diaBanId)?.cap_xa ?? '')
 const nhanThon = computed(() => chuThon(capXa.value))
 const chuThonNho = computed(() => nhanThon.value.replace(/^Thôn/, 'thôn'))
-function themNguoiCq() { f.cq.push({ ...tvTrong(), loai_giay_to: 'CCCD' }) }
+const CAU_DU_NGUOI = `Tối đa ${SO_THANH_VIEN_TOI_DA} người`
+function themNguoiCq() { if (themDuocNguoi(f.cq)) f.cq.push({ ...tvTrong(), loai_giay_to: 'CCCD' }) }
 
 const mucDong = (i: number) => [
   { label: MUC_CHEN_DONG, icon: bieuTuong('add'), onSelect: () => { chenDong(i) } },
@@ -970,7 +971,8 @@ usePhimTrang(() => [
                 </tr>
               </tbody>
             </table>
-            <div><UButton label="＋ Thêm người" color="neutral" variant="ghost" size="sm" @click="themNguoiCq" /></div>
+            <div><UButton :label="themDuocNguoi(f.cq) ? '＋ Thêm người' : CAU_DU_NGUOI" color="neutral" variant="ghost" size="sm"
+                         :disabled="!themDuocNguoi(f.cq)" :title="themDuocNguoi(f.cq) ? undefined : CAU_DU_NGUOI" @click="themNguoiCq" /></div>
           </template>
 
           <p class="mt-2 font-semibold">2. Thửa đất đăng ký</p>

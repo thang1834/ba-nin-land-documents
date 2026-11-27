@@ -36,6 +36,10 @@ export interface DongThua {
 export interface ThanhVien {
   ho_ten: string; nam_sinh: string; loai_giay_to: string; so_giay_to: string; ngay_cap: string; noi_cap: string; dia_chi: string
 }
+/** Số dòng thành viên tối đa — cùng số với máy chủ (nhap_don_form.SO_THANH_VIEN_TOI_DA; quá thì xem trước / Word bị từ chối 422). */
+export const SO_THANH_VIEN_TOI_DA = 50
+/** Thêm được một người nữa không (nút ＋ Thêm người khóa ở trần). */
+export const themDuocNguoi = (ds: readonly ThanhVien[]): boolean => ds.length < SO_THANH_VIEN_TOI_DA
 export const tvTrong = (): ThanhVien => ({ ho_ten: '', nam_sinh: '', loai_giay_to: '', so_giay_to: '', ngay_cap: '', noi_cap: '', dia_chi: '' })
 /** Dòng thành viên có chữ ở ít nhất một ô (máy chủ: DD.cac_thanh_vien — dòng trống không vào trang 15a). */
 export const tvCoChu = (t: ThanhVien): boolean => Object.values(t).some(v => v.trim() !== '')
