@@ -1471,6 +1471,6 @@ Khảo sát 23/11/2026 (GĐ4 của [kế hoạch Rust](ke-hoach-rust.md)): mọi
   | 60 yêu cầu cùng lúc | 40 yêu cầu `500` sau 32–38 giây, 20 yêu cầu trả lời sau ~38 giây | 60 / 60 trả `200`, lâu nhất 0,74–0,77 giây (3 lần) |
   | 200 yêu cầu cùng lúc | — | 200 / 200 trả `200`, lâu nhất 2,4 giây |
   | 400 yêu cầu cùng lúc | — | 400 / 400 trả `200`, lâu nhất 3,7 giây |
-  | Một yêu cầu lẻ (300 lần nối tiếp) | — | p50 16 ms, p95 22 ms |
+  | Một yêu cầu lẻ (4 lượt × 200 lần nối tiếp, xen kẽ bỏ cổng / có cổng trong cùng một lượt đo) | bỏ cổng: p50 10,9–14,7 ms, p95 16,5–18,2 ms | có cổng: p50 10,6–13,5 ms, p95 15,3–19,2 ms — không khác trong sai số đo |
 
   Yêu cầu chỉ nhận `503` khi phải xếp hàng quá 5 giây — các yêu cầu đang giữ chỗ chạy lâu (vd tám người cùng bấm một việc hàng chục giây). KT-1 (tuyến đọc sang Rust) mới giải gốc.
