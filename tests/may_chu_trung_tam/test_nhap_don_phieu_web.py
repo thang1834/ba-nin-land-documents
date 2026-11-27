@@ -61,7 +61,7 @@ def test_in_phieu(may_khach, xem, dia_ban, gia_lap, vao):
     assert may_khach.post(_url(dia_ban), json={}).status_code == 401
 
 
-def test_doc_phieu(may_khach, nv, xem, dia_ban, llm_gia, monkeypatch):
+def test_doc_phieu(may_khach, nv, xem, dia_ban, llm_gia, monkeypatch, phien):
     llm_gia.tra(json.dumps([{'stt': 3, 'to': '21', 'thua': '9', 'khong_chac': []}]))
     tep = {'tep': ('phieu.png', _png(), 'image/png')}
     assert may_khach.post(_url(dia_ban, '/doc'), headers=xem, files=tep).status_code == 403          # đọc phiếu: quyền sửa
@@ -78,3 +78,5 @@ def test_doc_phieu(may_khach, nv, xem, dia_ban, llm_gia, monkeypatch):
 
     r = may_khach.post(_url(dia_ban, '/doc'), headers=nv, files={'tep': ('a.txt', b'chu', 'text/plain')})
     assert r.status_code == 415 and r.json()['ma'] == 'anh_khong_hop_le'
+    nk = phien.query(M.NhatKy.sau).filter(M.NhatKy.doi_tuong == 'phieu_ke_thua', M.NhatKy.hanh_dong == 'doc').order_by(M.NhatKy.id).all()
+    assert [x[0] for x in nk] == [{'so_trang': 1, 'so_dong': 1}, {'so_trang': 1, 'so_dong': 3}]       # mỗi lượt đọc được một dòng nhật ký
