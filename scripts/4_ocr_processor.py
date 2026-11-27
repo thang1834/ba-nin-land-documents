@@ -14,6 +14,11 @@ Bước 4: Tiếp nhận batch PDF (ZIP hoặc thư mục), OCR và đối chi�
   trước khi dọn) được xóa khi bắt đầu lần chạy sau (config.don_thu_muc_tam_sot — cũ hơn 1 giờ, 12/11/2026).
   ra_soat.xlsx             bảng rà soát cho người kiểm (ocr/review.py)
   tong_ket.json            thống kê: số trang theo engine, số dòng đủ C/D/I/J, môi trường
+  Số đếm lời gọi model OCR (28/11/2026, chỉ đo — llm_ocr.ghi_goi / dem_goi): khóa 'llm' {goi, loi, khong_ro, anh, token_vao, token_ra,
+  token_tong, token_nho_dem, giay, theo_model} ở ho_so/<Mã>/<Mã>.json (của hồ sơ), tong_ket.json (cộng dồn cả phiên) và từng mục
+  'lan_chay' (của lần chạy đó); cuối lượt OCR in một dòng "· Model OCR: … lời gọi …; token vào …, ra …, tổng … — trung bình … token/hồ
+  sơ". Số đếm của tiến trình con (--workers) về cha cùng thống kê trang; hồ sơ ném lỗi giữa chừng vẫn được cộng (_dem_llm). Không ghi
+  câu lệnh / chữ trả lời, không quy ra tiền. --chi-tao-ra-soat dựng lại tong_ket.json thì không có 'llm' (số của từng hồ sơ còn trong JSON).
 
 OCR theo đơn vị (--don-vi "<tổ dân phố / xóm | phường/xã>", người dùng chốt 29/10/2026 — giao diện luôn chạy kiểu này):
   phiên = dot/ocr_<tên đơn vị dạng mã> (config.phien_ocr_cua), nguồn = dau_vao/ho_so_quet/<tên đơn vị>/ (config.thu_muc_nguon_ocr)
@@ -108,6 +113,7 @@ from collections import Counter, deque
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from datetime import datetime
+from functools import wraps
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -206,6 +212,8 @@ def tong_ket(dot, entries, groups, rows, stats, env=None, t0=None, t1=None, ghi_
          'du_CDIJ': sum(1 for r in rows if str(r.get('_phan_loai') or '').startswith('Đủ')),
          'can_bo_sung': sum(1 for r in rows if not str(r.get('_phan_loai') or '').startswith('Đủ')),
          'dong_co_van_de': sum(1 for r in rows if r.get('_issues'))}
+    if stats.get('llm'):                      # số đếm lời gọi model của lượt OCR (bản dựng lại từ JSON không có)
+        d['llm'] = stats['llm']
     if ghi_chu:
         d['ghi_chu'] = ghi_chu
     if ho_so_loi:
@@ -544,12 +552,44 @@ except ImportError:
     pass
 
 
-def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id_dau=1, theo_don_vi=False):
+def _dem_llm(ham):
+    """Bọc hàm OCR một hồ sơ (process_ho_so, _ocr_mot_ho_so_ddk — chạy trong tiến trình con của --workers hay ở tiến trình chính): mở
+    một sổ đếm lời gọi model (llm_ocr.dem_goi) cho cả hồ sơ, đưa vào tham số so_llm. Hàm ném lỗi giữa chừng → sổ đi theo lỗi (e.llm,
+    qua được ranh giới tiến trình) để cha vẫn cộng số token đã dùng vào tổng lượt."""
+    @wraps(ham)
+    def chay(*a, **k):
+        with llm_ocr.dem_goi() as so:
+            try:
+                return ham(*a, so_llm=so, **k)
+            except Exception as e:
+                e.llm = so
+                raise
+    return chay
+
+
+def dong_tong_llm(llm, so_ho_so, trang_llm=None):
+    """Dòng tổng số đếm lời gọi model của một lượt cho log (llm: sổ đã cộng của các hồ sơ — llm_ocr.cong_dem): số lời gọi, số trang,
+    token vào / ra / tổng, phần nhớ đệm nếu có, trung bình mỗi hồ sơ. Chỉ số đếm, không quy ra tiền."""
+    def n(x):
+        return f'{x:,}'.replace(',', '.')
+    token = 'không có số token'
+    if llm.get('token_tong'):
+        token = (f'token vào {n(llm.get("token_vao", 0))}' + (f' (nhớ đệm {n(llm["token_nho_dem"])})' if llm.get('token_nho_dem') else '')
+                 + f', ra {n(llm.get("token_ra", 0))}, tổng {n(llm["token_tong"])}'
+                 + (f' — trung bình {n(round(llm["token_tong"] / so_ho_so))} token/hồ sơ' if so_ho_so else ''))
+    return (f'   · Model OCR: {n(llm.get("goi", 0))} lời gọi' + (f' ({n(llm["loi"])} lỗi)' if llm.get('loi') else '')
+            + (f' cho {n(trang_llm)} trang LLM đọc được' if trang_llm is not None else '') + f'; {token}'
+            + (f'; {n(llm["khong_ro"])} câu trả lời không kèm số token (usage) — tổng trên là mức tối thiểu' if llm.get('khong_ro') else ''))
+
+
+@_dem_llm
+def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id_dau=1, theo_don_vi=False, so_llm=None):
     """OCR và đối chiếu một hồ sơ; <Mã>.json ghi vào ho_so/<Mã>/ (cạnh bản sao PDF), ảnh trang dựng ở thư mục tạm rồi xóa (JSON
     'image' chỉ còn tên file ảnh). Trả về (rows, số vấn đề, thống kê trang). Hàm độc lập để chạy được trong tiến trình con (--workers);
     không chạy RapidOCR — tọa độ ô tính sau ở tiến trình chính (_tinh_khung).
     id_dau: số của ID dòng đầu ('<Mã>#<id_dau>') — hồ sơ OCR lại vào cùng phiên theo đơn vị đánh số tiếp sau dòng của lần trước (JSON
-    ghi 'id_dau' khi khác 1); theo_don_vi: lời khuyên của _loi_note."""
+    ghi 'id_dau' khi khác 1); theo_don_vi: lời khuyên của _loi_note. so_llm (_dem_llm): số đếm lời gọi model của hồ sơ — có lời gọi thì
+    ghi vào JSON ('llm') và thống kê trả về ('llm', cha lấy ra trước khi cộng)."""
     ho_so = {'ma_ho_so': ma, 'documents': [], 'people': [], 'certificate': None, 'rows': [], 'issues': []}
     if id_dau != 1:
         ho_so['id_dau'] = id_dau
@@ -611,6 +651,8 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
     stats['giay'] = round(time.time() - t_start, 1)
     ho_so['rows'] = rows
     ho_so['issues'] = issues
+    if so_llm:
+        ho_so['llm'] = stats['llm'] = so_llm
     ghi_json(pages_dir / f'{safe_stem(ma)}.json', review.sach_sau(extract.to_jsonable(ho_so)))   # bỏ ký tự điều khiển ngay từ nguồn
     return rows, len(issues), stats
 
@@ -649,7 +691,7 @@ def toa_do_phien(batch_dir, workers=1, llm=False):
     print(f'\n[1] Tính tọa độ ô trên ảnh cho {len(js)} hồ sơ đã OCR của {batch_dir}'
           + (f' — hỏi model OCR, {workers} hồ sơ × {trang_ss} trang cùng lúc (ảnh gửi ra ngoài máy như OCR)' if llm else
              f' (RapidOCR trên {may}' + (f', {k} tiến trình song song' if k > 1 else '') + ') — không gọi LLM'))
-    t0, da, bo, loi = time.time(), 0, 0, {}
+    t0, da, bo, loi, so_llm = time.time(), 0, 0, {}, {}
 
     def _xong(p, n):
         nonlocal da, bo
@@ -661,7 +703,7 @@ def toa_do_phien(batch_dir, workers=1, llm=False):
         else:
             bo += 1
     if llm:                                   # chờ mạng: luồng, mỗi hồ sơ một luồng, trong đó trang_ss trang cùng lúc
-        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        with llm_ocr.dem_goi() as so_llm, ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             futs = {pool.submit(toa_do.tinh_json_llm, p, None, trang_ss): p for p in js}
             for f in as_completed(futs):
                 try:
@@ -685,6 +727,8 @@ def toa_do_phien(batch_dir, workers=1, llm=False):
                     loi[futs[f].parent.name] = f'{type(e).__name__}: {e}'
     for ma, e in loi.items():
         print(f'   ✗ {ma}: {e}', flush=True)
+    if so_llm:
+        print(dong_tong_llm(so_llm, da + len(loi)), flush=True)
     print(f'✅ Tọa độ ô: {da} hồ sơ đã tính, {bo} hồ sơ đã có sẵn, {len(loi)} lỗi — {(time.time() - t0) / 60:.1f} phút')
     return da, bo, loi
 
@@ -989,12 +1033,14 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
     ho_so_loi = {}                            # mã → lỗi: một hồ sơ lỗi không dừng cả phiên (như vong_nhan_viec của phiên nhiều máy)
     t0 = datetime.now()
     bao, nn_tong, bo = CanhBaoDonDap(theo_don_vi), Counter(), []     # cảnh báo lỗi dồn dập, trang lỗi theo nguyên nhân, hồ sơ ngừng sớm
+    llm_tong = {}                             # số đếm lời gọi model cộng từ mọi hồ sơ (kể cả hồ sơ ném lỗi giữa chừng — e.llm của _dem_llm)
     khung = ThreadPoolExecutor(max_workers=1) if not skip_ocr and toa_do.co_rapidocr() else None    # tọa độ ô, một RapidOCR cho cả lượt
     khung_viec = []
 
     def _done(i, ma, rows, n_issues, st):
         giay = st.pop('giay', 0.0)
         nn = st.pop('nguyen_nhan', None) or {}
+        llm_ocr.cong_dem(llm_tong, st.pop('llm', None))
         if chua_xong is not None and st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0):
             chua_xong[ma] = st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0)
         for k, v in st.items():
@@ -1011,6 +1057,7 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
             khung_viec.append(khung.submit(_tinh_khung, ma, docs, batch_dir, out_dir))
 
     def _loi(i, ma, e):
+        llm_ocr.cong_dem(llm_tong, getattr(e, 'llm', None))
         ho_so_loi[ma] = POOL_VO if isinstance(e, BrokenProcessPool) else f'{type(e).__name__}: {e}'
         all_rows.extend(_dong_ho_so_loi(ma, groups[ma], ho_so_loi[ma], theo_don_vi))
         print(f'   ✗ [{i}/{len(groups)}] {ma}: lỗi khi OCR — {ho_so_loi[ma]}', flush=True)
@@ -1067,6 +1114,9 @@ def ocr_cac_ho_so(groups, batch_dir, out_dir, skip_ocr, engine, workers, theo_do
     if groups:
         print(f'   ⏱ {len(groups)} hồ sơ trong {tong_giay / 60:.1f} phút — trung bình {tong_giay / len(groups):.0f} giây/hồ sơ '
               f'({workers} hồ sơ chạy cùng lúc)', flush=True)
+    if llm_tong:                              # tong_ket.json 'llm' (tong_ket), dòng tổng trong log
+        stats['llm'] = llm_tong
+        print(dong_tong_llm(llm_tong, len(groups) - len(bo), stats['trang_llm']), flush=True)
     giu = 'chỉ hồ sơ chưa OCR xong được OCR lại, hồ sơ đã OCR tốt và bảng đã rà soát giữ nguyên'
     theo_nn = f' — theo nguyên nhân: {chuoi_nguyen_nhan(nn_tong)}' if len(nn_tong) > 1 else ''
     if stats['trang_het_han_muc']:
@@ -1170,6 +1220,8 @@ def gop_tong_ket(cu, dot, entries, groups, rows_moi, stats_moi, env, t0, t1, ho_
         tk[k] = tk.get(k, 0) + int(cu.get(k) or 0)
     for k, v in dem_trang_json(hs_lam_lai).items():
         tk[k] -= v
+    if cu.get('llm') or tk.get('llm'):                # số đếm lời gọi model: cộng dồn mọi lần chạy (token của lần OCR trước vẫn đã dùng)
+        tk['llm'] = llm_ocr.cong_dem(llm_ocr.cong_dem({}, cu.get('llm')), tk.get('llm'))
     tk['dong_sau_tach'] -= len(tru)
     tk['du_CDIJ'] -= sum(1 for r in tru if str(r.get('_phan_loai') or '').startswith('Đủ'))
     tk['can_bo_sung'] -= sum(1 for r in tru if not str(r.get('_phan_loai') or '').startswith('Đủ'))
@@ -1483,6 +1535,11 @@ def ocr_theo_don_vi(args, td, env):
     st = dict(stats)
     for x, v in dem_trang_json(hs_bu).items():
         st[x] = st.get(x, 0) + v
+    llm_lan = llm_ocr.cong_dem({}, stats.get('llm'))      # số đếm lời gọi model của lần chạy này + của hồ sơ bù (lần trước ngắt giữa chừng)
+    for hs in hs_bu:
+        llm_ocr.cong_dem(llm_lan, hs.get('llm'))
+    if llm_lan:
+        st['llm'] = lan['llm'] = llm_lan
     cx_moi.update({hs['ma_ho_so']: n for hs in hs_bu if (n := trang_chua_xong(hs))})
     # Hồ sơ OCR lại lần này (chưa OCR xong; hoặc bảng / tong_ket còn dòng máy đọc cũ của mã — lần OCR lại trước lỗi hẳn hay bị Dừng sau khi
     # dời _cu_) và hồ sơ đã OCR lại xong ở lần trước bị ngắt (R4-3): ID dòng đầu / lớn nhất đã dùng — dòng cũ (số < id_dau) xét ở [5]
@@ -1672,11 +1729,13 @@ def _trang_moi(pdf_moi, tr):
     return out
 
 
-def _ocr_mot_ho_so_ddk(ten, files, nguon, td, engine, skip_ocr, ma_xa, so_path):
+@_dem_llm
+def _ocr_mot_ho_so_ddk(ten, files, nguon, td, engine, skip_ocr, ma_xa, so_path, so_llm=None):
     """Một thư mục hồ sơ đơn → (mã, dòng rà soát, thống kê trang, mục manifest, groups). Trình tự: ảnh → PDF (ingest._ghep_pdf) → OCR
     mọi trang (extract.read_pdf, ảnh tạm ở ho_so/_tam_ddk/) → nhận trang đơn / CCCD theo nội dung → đọc tờ/thửa → mã → tách
     "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" trong thư mục nguồn, file gốc vào _goc/, đổi tên thư mục → tiếp nhận vào ho_so/<Mã>/
-    (ingest.ingest_bo_sung) → <Mã>.json như process_ho_so (văn bản OCR dùng lại, không gọi LLM lần hai; không lưu ảnh trang)."""
+    (ingest.ingest_bo_sung) → <Mã>.json như process_ho_so (văn bản OCR dùng lại, không gọi LLM lần hai; không lưu ảnh trang).
+    so_llm (_dem_llm): số đếm lời gọi model của hồ sơ → thống kê 'llm' và JSON hồ sơ 'llm' (_hoan_tat_ho_so_ddk)."""
     nguon, d = Path(nguon), Path(nguon) / ten
     stats = {k: 0 for k in TRANG_KEYS}
     t_start = time.time()
@@ -1706,6 +1765,8 @@ def _ocr_mot_ho_so_ddk(ten, files, nguon, td, engine, skip_ocr, ma_xa, so_path):
         else:
             pages = extract.read_pdf(pdf, tam_dir, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine)
         trang += [(pdf, pr) for pr in pages]
+    if so_llm:
+        stats['llm'] = so_llm
     don_tr, gt_tr, cur = [], [], None                 # trang không rõ (lỗi, trống) đi theo trang rõ liền trước; chưa có → trang đơn
     for pdf, pr in trang:
         lt = don_dkdd.loai_trang(pr.text) if pr.status == 'ok' else ''
@@ -1766,6 +1827,8 @@ def _hoan_tat_ho_so_ddk(ten, d, pdfs, don_tr, gt_tr, nguon, td, ma_xa, so_path, 
     pages_dir.mkdir(parents=True, exist_ok=True)
     ho_so = {'ma_ho_so': ma, 'loai_ho_so': don_dkdd.LOAI_HO_SO, 'ma_xa': ma_xa, 'thu_muc_nguon': d.name, 'documents': [], 'people': [],
              'certificate': None, 'don': None, 'rows': [], 'issues': []}
+    if stats.get('llm'):                                           # số đếm lời gọi model của hồ sơ (lượt OCR; phân tích lại giữ số cũ)
+        ho_so['llm'] = stats['llm']
     loi_trang, gt_cards, gt_pages_n, don_pages = [], [], 0, []
     for loai, tr in (('GCN', don_tr), ('GT', gt_tr)):
         e = (docs.get(loai) or [None])[0]
@@ -1877,6 +1940,8 @@ def reparse_ddk(td):
             cu_dir.mkdir(parents=True, exist_ok=True)
             os.replace(p.parent, cu_dir / p.parent.name)
             stats = {k: 0 for k in TRANG_KEYS}
+            if hs.get('llm'):
+                stats['llm'] = hs['llm']
             try:
                 ma, rows, _, entries, _ = _hoan_tat_ho_so_ddk(ten, d, pdfs, don_tr, gt_tr, nguon, td, ma_xa, so_path, [], stats, time.time())
             except Exception as e:  # noqa: BLE001 — một hồ sơ tách lại lỗi (PDF không tách được, file đang mở) không dừng cả lượt (11/11/2026)
@@ -1967,16 +2032,18 @@ def ocr_don_dkdd(args, td, env):
     t0 = datetime.now()
     rows_all, entries_all, groups_all, ho_so_loi, cx_moi, ma_tam, trung = [], [], {}, {}, {}, [], []
     stats = {'ho_so': 0, **{k: 0 for k in TRANG_KEYS}}
-    nn_tong = Counter()
+    nn_tong, llm_tong = Counter(), {}
     for i, (ten, fs) in enumerate(moi.items(), 1):
         try:
             ma, rows, st, entries, groups = _ocr_mot_ho_so_ddk(ten, fs, nguon, td, engine, args.skip_ocr, ma_xa, so_path)
         except Exception as e:  # noqa: BLE001 — một hồ sơ lỗi không dừng cả lượt; thư mục giữ tên cũ, lần sau làm lại
+            llm_ocr.cong_dem(llm_tong, getattr(e, 'llm', None))
             ho_so_loi[ten] = f'{type(e).__name__}: {e}'
             print(f'   ✗ [{i}/{len(moi)}] {ten}: lỗi khi OCR — {ho_so_loi[ten]}', flush=True)
             continue
         giay = st.pop('giay', 0.0)
         nn_tong.update(st.pop('nguyen_nhan', None) or {})
+        llm_ocr.cong_dem(llm_tong, st.pop('llm', None))
         if st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0):
             cx_moi[ma] = st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0)
         for k, v in st.items():
@@ -1994,6 +2061,9 @@ def ocr_don_dkdd(args, td, env):
               f'  ({giay:.0f} s, tổng {(datetime.now() - t0).total_seconds() / 60:.1f} phút)', flush=True)
     t1 = datetime.now()
     stats['nguyen_nhan'] = dict(nn_tong)
+    if llm_tong:
+        stats['llm'] = llm_tong
+        print(dong_tong_llm(llm_tong, len(moi), stats['trang_llm']), flush=True)
     rows_all.sort(key=lambda r: (r['_ma_ho_so'], int(r['_id'].rsplit('#', 1)[1])))
 
     print(f'\n[3] Gộp manifest.json + tong_ket.json của phiên {dot}')
@@ -2001,6 +2071,8 @@ def ocr_don_dkdd(args, td, env):
     tk_cu = _doc_json(td['TONG_KET']) if td['TONG_KET'].exists() else None
     lan = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'loai': don_dkdd.LOAI_HO_SO, 'ho_so_moi': len(groups_all),
            'ho_so_loi': len(ho_so_loi), 'da_ocr_bo_qua': len(bo_qua), 'ghi_de': bool(args.ghi_de)}
+    if llm_tong:
+        lan['llm'] = llm_tong
     mf = gop_manifest(mf_cu, entries_all, [], dot, don_vi, nguon, env, lan=lan if groups_all else None)
     mf['thu_muc'], mf['loai'] = str(td['HO_SO']), don_dkdd.LOAI_HO_SO
     entries_tat = _tu_dict(mf['files'])
