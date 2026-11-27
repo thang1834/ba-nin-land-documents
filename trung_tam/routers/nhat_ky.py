@@ -1,7 +1,9 @@
 """Nhật ký cho trang Quản trị → Nhật ký — mọi tuyến chỉ quản trị viên (trung_tam/nhat_ky_xem.py).
 
-GET /api/v1/nhat-ky?nguoi_dung_id=&dia_ban_id=&doi_tuong=&hanh_dong=&nguon=&luot=&tim=&tu_luc=&den_luc=&truoc_id=&gioi_han=
-    Nhật ký mới trước; `truoc_id` = id nhỏ nhất của trang trước để lấy trang kế. `tim`: chữ có trong mã hồ sơ / đơn / dòng / tờ-thửa.
+GET /api/v1/nhat-ky?nguoi_dung_id=&thiet_bi_id=&dia_ban_id=&doi_tuong=&hanh_dong=&nguon=&luot=&tim=&tu_luc=&den_luc=&truoc_id=&trang=&gioi_han=
+    Nhật ký mới trước. Có `trang` (từ 1, cỡ trang = `gioi_han`) → {dong: [...], tong: số dòng khớp bộ lọc}; không có → danh sách như cũ,
+    `truoc_id` = id nhỏ nhất của trang trước để lấy trang kế. `tim`: chữ có trong mã hồ sơ / đơn / dòng / tờ-thửa, phần trước / sau, Gmail /
+    họ tên người làm, tên máy, tên việc / loại / nguồn (nhat_ky_xem.dieu_kien).
     Bản Rust (rust/crates/may_chu/src/tuyen/nhat_ky.rs) phục vụ cùng tuyến này: đổi ở đây thì đổi ở đó.
 GET /api/v1/nhat-ky/loc                  {hanh_dong: {mã: tên}, doi_tuong: {mã: tên}} cho ô lọc và cột Việc
 GET /api/v1/nhat-ky/{id}/chi-tiet        dòng nhật ký + `o` (ô khác nhau của trước / sau) + `dong`: các dòng lịch sử cùng lượt, mỗi dòng
@@ -14,7 +16,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from trung_tam import mo_hinh as M
@@ -28,7 +30,7 @@ router = APIRouter(prefix='/api/v1')
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 
-def _loc(nguoi_dung_id: int | None = None, dia_ban_id: int | None = None, doi_tuong: str | None = None, hanh_dong: str | None = None,
+def _loc(nguoi_dung_id: int | None = None, thiet_bi_id: int | None = None, dia_ban_id: int | None = None, doi_tuong: str | None = None, hanh_dong: str | None = None,
          nguon: str | None = None, luot: str | None = None, tim: str | None = None, tu_luc: datetime | None = None,
          den_luc: datetime | None = None):
     return locals()
@@ -38,10 +40,14 @@ BoLoc = Annotated[dict, Depends(_loc)]
 
 
 @router.get('/nhat-ky')
-def nhat_ky(loc: BoLoc, truoc_id: int | None = None, gioi_han: int = Query(100, ge=1, le=500), ai: NguoiHienTai = ADMIN,
-            phien: Session = PHIEN):
-    cau = select(M.NhatKy).where(*X.dieu_kien(**loc, truoc_id=truoc_id)).order_by(M.NhatKy.id.desc()).limit(gioi_han)
-    return [X.dong(d) for d in phien.execute(cau).scalars()]
+def nhat_ky(loc: BoLoc, truoc_id: int | None = None, trang: int | None = Query(None, ge=1, le=X.TRANG_TOI_DA),
+            gioi_han: int = Query(100, ge=1, le=500), ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    dk = X.dieu_kien(**loc, truoc_id=truoc_id)
+    cau = select(M.NhatKy).where(*dk).order_by(M.NhatKy.id.desc()).limit(gioi_han)
+    if trang is None:
+        return [X.dong(d) for d in phien.execute(cau).scalars()]
+    tong = phien.execute(select(func.count()).select_from(M.NhatKy).where(*dk)).scalar()
+    return {'dong': [X.dong(d) for d in phien.execute(cau.offset((trang - 1) * gioi_han)).scalars()], 'tong': tong}
 
 
 @router.get('/nhat-ky/loc')

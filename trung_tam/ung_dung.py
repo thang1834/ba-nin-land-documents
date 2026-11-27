@@ -22,6 +22,7 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.state.cau_hinh = cau_hinh
     app.state.engine = engine
     app.state.nha_may_phien = csdl.tao_nha_may(engine)
+    app.state.cong = csdl.Cong(cau_hinh.yeu_cau_cung_luc, cau_hinh.cho_cong_giay)
     app.state.kho_tep = kho_drive.tao_kho(cau_hinh)
     # Drive tài khoản kho cho bản Google Sheet cố định của Báo cáo ngày (trung_tam/bao_cao_drive.py); None: không nối Drive
     app.state.drive_kho = kho_drive.tao_drive(cau_hinh.kho_drive_token) if cau_hinh.kho_drive_token else None

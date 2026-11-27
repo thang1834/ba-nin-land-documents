@@ -60,7 +60,7 @@ pub async fn xuat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let tv = TruyVan::cua(g.dau);
     // bộ lọc theo thứ tự tham số của _loc (khóa của `loc` trong nhật ký)
     let mut loc: Vec<(&str, String)> = Vec::new();
-    for ten in ["nguoi_dung_id", "dia_ban_id"] {
+    for ten in ["nguoi_dung_id", "thiet_bi_id", "dia_ban_id"] {
         if let Some(v) = tv.so(ten)? {
             loc.push((ten, v.to_string()));
         }
