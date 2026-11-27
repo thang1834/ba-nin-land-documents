@@ -18,11 +18,14 @@ axum.workspace = true
 base64.workspace = true
 bao_cao_ngay = { path = "../bao_cao_ngay" }
 cau_hinh = { path = "../cau_hinh" }
+don = { path = "../don" }
 flate2.workspace = true
 form_urlencoded.workspace = true
 getrandom.workspace = true
 http-body.workspace = true
 httpdate.workspace = true
+# `banin-may-chu kho-drive …`: kho tệp lên Drive (timer banin-kho-drive / banin-muc-luc) — HTTPS tới Google qua crate google
+kho_drive = { path = "../kho_drive" }
 hyper.workspace = true
 hyper-util.workspace = true
 loi = { path = "../loi" }
@@ -35,6 +38,7 @@ sqlx.workspace = true
 tokio = { workspace = true, features = ["fs", "sync"] }
 tower-service.workspace = true
 xlsx = { path = "../xlsx" }
+zip.workspace = true
 
 [dev-dependencies]
 futures-util.workspace = true

@@ -28,6 +28,7 @@ THEO_DIA_BAN = {
     'da-lam': [], 'ban-giao': [], 'quan-tri-ban-do/bo': [], 'don-mo': [], 'don/chua-ky': [], 'tiep-nhan/bo-sung': [], 'tripod': [], 'cau-hinh-app': [],
     'nhap-don/doi-chieu-chu': ['?x=1'],
     'bao-cao-ngay/trang-thai': ['?x=1'], 'bao-cao-ngay/bao-cao': [],
+    'nhap-don/mac-dinh': ['?thon=Alpha', '?thon=', '?thon=a&thon=b', '?thon=' + 'x' * 121],
     'so-theo-doi': [*_BD, '?gcn=%C4%90%C3%A3+n%E1%BB%99p', '?don=Ch%C6%B0a+n%E1%BB%99p&gcn=(t%E1%BA%A5t+c%E1%BA%A3)', '?gcn=x',
                     '?gcn=%C4%90%C3%A3+n%E1%BB%99p&don=%C4%90%C3%A3+n%E1%BB%99p&hoac=1', '?gcn=%C4%90%C3%A3+n%E1%BB%99p&don=%C4%90%C3%A3+n%E1%BB%99p', '?canh_bao=true',
                     '?gioi_han=2&bo_qua=1', '?gioi_han=0', '?gioi_han=501', '?bo_qua=-1', '?giam=true', '?sap=STT&giam=1', '?sap=Di%E1%BB%87n+t%C3%ADch',

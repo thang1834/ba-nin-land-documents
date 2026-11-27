@@ -6,15 +6,18 @@
 //! - [`ThuLai`]: thử lại như `scripts/kho/drive_rest.py`.
 //! - [`TokenTep`]: access token từ file `authorized_user` của google-auth, tự làm mới; [`Https::gui_token`] = `AuthorizedSession`.
 //! - [`KiemIdToken`]: kiểm ID token đăng nhập Google như `google.oauth2.id_token.verify_oauth2_token`.
+//! - [`Drive`]: Drive API v3 như `scripts/kho/drive_rest.DriveRest` (lỗi mang lớp và câu của `kho.loi` — [`LoiDrive`]).
 //!
 //! Bản Python là chuẩn; chỗ khác ghi ở tài liệu từng mô-đun.
 
+pub mod drive;
 mod https;
 mod id_token;
 mod loi;
 mod thu_lai;
 mod token;
 
+pub use drive::{Drive, LoiDrive};
 pub use https::{CauHinh, Goc, Https, Method, PhanHoi, YeuCau, cau_hinh_tls};
 pub use id_token::{KiemIdToken, NOI_CAP};
 pub use loi::{KieuMang, Loi, LoiIdToken, LoiToken};

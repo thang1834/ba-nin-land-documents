@@ -3,7 +3,7 @@
 
 pub(crate) mod ban_do;
 pub(crate) mod bao_cao_ngay;
-mod cau_hinh_app;
+pub(crate) mod cau_hinh_app;
 mod chung;
 mod dia_ban;
 mod doi_chieu_chu;
@@ -12,7 +12,8 @@ mod hoi_dap;
 mod lich_su;
 mod nguoi;
 mod nhap;
-mod nhat_ky;
+mod nhap_don_mac_dinh;
+pub(crate) mod nhat_ky;
 mod quan_tri;
 mod quan_tri_thon;
 mod ra_soat;
@@ -20,7 +21,7 @@ pub(crate) mod ra_soat_dong;
 mod so_sach;
 pub(crate) mod so_theo_doi;
 mod tho;
-mod tien_do;
+pub(crate) mod tien_do;
 pub(crate) mod tiep_nhan;
 mod tripod;
 pub(crate) mod viec;
@@ -138,6 +139,12 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/nhap/dia-ban/{id}/ban-do/quy-chu-sua", nhap::quy_chu_sua),
     tuyen!("/api/v1/dia-ban/{id}/bao-cao-ngay/trang-thai", bao_cao_ngay::trang_thai),
     tuyen!("/api/v1/dia-ban/{id}/bao-cao-ngay/bao-cao", bao_cao_ngay::bao_cao),
+    tuyen!(
+        "/api/v1/dia-ban/{id}/nhap-don/mac-dinh",
+        nhap_don_mac_dinh::mac_dinh,
+        false,
+        KHONG_LUU
+    ),
 ];
 
 /// Cache-Control của trả lời mang dữ liệu cá nhân (KHONG_LUU của routers/doi_chieu_chu.py, nhap_don.py).
@@ -197,19 +204,23 @@ impl<'a> YeuCau<'a> {
     }
 
     fn truy_van(&self) -> TruyVan {
-        TruyVan(
-            form_urlencoded::parse(self.dau.uri.query().unwrap_or_default().as_bytes())
-                .into_owned()
-                .collect(),
-        )
+        TruyVan::cua(self.dau)
     }
 }
 
 /// Tham số truy vấn; giá trị lạ hay tham số lặp → nhường Python (nó trả 422 hay hiểu theo cách của pydantic).
-struct TruyVan(Vec<(String, String)>);
+pub(crate) struct TruyVan(Vec<(String, String)>);
 
 impl TruyVan {
-    fn chu(&self, ten: &str) -> Kq<Option<&str>> {
+    pub(crate) fn cua(dau: &Parts) -> Self {
+        TruyVan(
+            form_urlencoded::parse(dau.uri.query().unwrap_or_default().as_bytes())
+                .into_owned()
+                .collect(),
+        )
+    }
+
+    pub(crate) fn chu(&self, ten: &str) -> Kq<Option<&str>> {
         let mut co = self.0.iter().filter(|(k, _)| k == ten);
         let gt = co.next().map(|(_, v)| v.as_str());
         if co.next().is_some() {
@@ -219,7 +230,7 @@ impl TruyVan {
         }
     }
 
-    fn so(&self, ten: &str) -> Kq<Option<i64>> {
+    pub(crate) fn so(&self, ten: &str) -> Kq<Option<i64>> {
         self.chu(ten)?
             .map(|v| so_thuan(v).ok_or(Loi::Nhuong("tham số không phải số thường")))
             .transpose()

@@ -79,7 +79,7 @@ fn thon_cu(v: J) -> Kq<Tu> {
 }
 
 /// don_dkdd.cau_hinh_cua: config.cau_hinh_app của địa bàn `id` (mã `ma`) dựng từ CSDL, tên tỉnh / xã theo CSDL.
-pub(super) async fn cau_hinh_cua(kn: &mut PgConnection, id: i64) -> Kq<Tu> {
+pub(crate) async fn cau_hinh_cua(kn: &mut PgConnection, id: i64) -> Kq<Tu> {
     let r = sqlx::query("SELECT ma, ten_tinh, ten_xa, cau_hinh::text AS ch FROM dia_ban WHERE id = $1")
         .bind(id)
         .fetch_one(&mut *kn)
