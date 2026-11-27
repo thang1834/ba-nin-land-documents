@@ -112,8 +112,33 @@ def test_moi_tuyen(tren_may_chu):
     assert [r['ma'] for r in get('tim-chu', q='dong them')['ds']] == ['25_3']
 
 
+def test_nhieu_to_theo_bo(tren_may_chu):
+    """Ô Phạm vi "Bộ …" (27/11/2026, người dùng: "cho phép xem toàn bộ tờ bản đồ theo bộ"): nhieu-to?bo= vẽ bản của bộ đó — theo bộ:
+    các tờ của bộ; 2 cấp: tờ 2 cấp có bộ đó trong nguồn. Bộ là lớp chính của tờ (bộ chính / nguồn đầu) → như không có bo; bộ khác chỉ
+    bản vẽ, cùng thửa với lớp so sánh của GET /to."""
+    _, _, get = tren_may_chu
+    ma = lambda d: sorted(f['properties']['ma_to_thua'] for f in d['chinh']['features'])   # noqa: E731
+    # theo bộ: bộ chính = như cũ; bộ phụ = mọi tờ của bộ đó, thửa như lớp so sánh của tờ đó
+    assert get('nhieu-to', so_to='1,25', bo='xa_moi') == get('nhieu-to', so_to='1,25')
+    d = get('nhieu-to', so_to='5,6', bo='nam_gia_nn')
+    assert [t['to'] for t in d['to']] == ['5', '6'] and {t['bo']['chinh']['ma'] for t in d['to']} == {'nam_gia_nn'}
+    phu = get('to', so_to='5', bo_phu='nam_gia_nn')['phu']
+    assert ma(d['to'][0]) == sorted(f['properties']['ma_to_thua'] for f in phu['features']) == ['5_1', '5_2']
+    assert d['to'][1]['loi'] == ['Tờ 6 (Nam giả-NN): thiếu ranh tờ']
+    assert get('nhieu-to', so_to='5,6', bo='nam_gia_nn') == d                                 # nhớ đệm: lần hai như lần một
+    # 2 cấp: tờ 26 chỉ có ở Nam giả-NN (nguồn đầu) → như không có bo; tờ 25 bản Nam giả-NN chỉ bản vẽ
+    hc = get('nhieu-to', so_to='26', cach='hai_cap', bo='nam_gia_nn')
+    assert hc == get('nhieu-to', so_to='26', cach='hai_cap')
+    d = get('nhieu-to', so_to='25', cach='hai_cap', bo='nam_gia_nn')['to'][0]
+    assert d['bo']['chinh']['ma'] == 'nam_gia_nn' and d['cach'] == 'hai_cap' and ma(d) == ['25_1', '25_2']
+    assert ma(get('nhieu-to', so_to='11', cach='hai_cap', bo='bac_gia')['to'][0]) == ['11_1', '11_2']
+
+
 @pytest.mark.parametrize('duong, tham', [('to', {'so_to': '99'}), ('to', {'so_to': '1', 'bo_phu': 'xa_moi'}), ('to', {'so_to': '1', 'bo_phu': '..'}),
                                          ('to', {'so_to': '1', 'cach': 'la'}), ('nhieu-to', {'so_to': '5'}), ('nhieu-to', {'so_to': ','.join(['1'] * 41)}),
+                                         ('nhieu-to', {'so_to': '1', 'bo': 'nam_gia_nn'}), ('nhieu-to', {'so_to': '1', 'bo': 'khong'}),
+                                         ('nhieu-to', {'so_to': '11', 'cach': 'hai_cap', 'bo': 'nam_gia_nn'}),
+                                         ('nhieu-to', {'so_to': '1', 'bo': 'sau_quy_hoach'}),
                                          ('can-quy-chu', {'cach': 'la'})])
 def test_dinh_danh_sai_422(tren_may_chu, may_khach, duong, tham):
     admin, db_id, _ = tren_may_chu
