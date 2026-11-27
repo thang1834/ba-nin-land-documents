@@ -58,14 +58,14 @@ def test_mau_15a_la_mau_trang():
 def test_khong_tick_don_nhu_cu(mau):
     """chung_quyen None (form không tick — nhap_don_form mặc định) → đơn y hệt khi không có khóa đó."""
     assert _xml(DD.tao_don(mau, _du(chung_quyen=None))) == _xml(DD.tao_don(mau, _du()))
-    assert len(DD.tao_don(mau, _du(chung_quyen=None)).sections) == 1
+    assert len(DD.tao_don(mau, _du(chung_quyen=None)).sections) == (2 if mau == 'nnN' else 1)     # nnN: trang danh sách thửa khổ ngang
 
 
 @pytest.mark.parametrize('mau', ['dat_o', 'nn1', 'nnN'])
 def test_tick_them_trang_15a_kho_ngang(mau):
     doc = DD.tao_don(mau, _du(chung_quyen=[NGUOI, {}, {**NGUOI, 'ho_ten': 'Trần Thị B', 'nam_sinh': '1975'}]))
     s = doc.sections
-    assert len(s) == 2 and s[0].orientation != WD_ORIENT.LANDSCAPE and s[1].page_width > s[1].page_height
+    assert len(s) == (3 if mau == 'nnN' else 2) and s[0].orientation != WD_ORIENT.LANDSCAPE and s[-1].page_width > s[-1].page_height
     bang = doc.tables[-2]                                   # bảng thành viên, rồi khối ký của trang 15a
     assert [c.text for c in bang.rows[3].cells] == ['1', 'NGUYỄN VĂN THỬ', '1970', 'CCCD', '001070000001', '01/01/2021',
                                                     'Cục Cảnh sát QLHC về TTXH', 'Thôn An Đức, Xã Cẩm Lý']
