@@ -136,6 +136,11 @@ def test_tim_ten_gmail_may_viec_va_gia_tri(may_khach, admin, du_lieu, po, phien)
     assert hd(tim='đông hải') == hd(tim='thôn') == ['them']                       # giá trị trong `sau`; tên loại "thôn"
     assert hd(tim='máy thợ trả') == ['tho_ocr'] and hd(tim='gộp bảng') == ['gop', 'sua']   # tên việc; nguồn "Gộp bảng" của cả lượt
     assert hd(tim='ra_soat.xlsx') == ['gop', 'tho_ocr'] and hd(tim='không có chữ này') == []
+    # tên xã của địa bàn (cột Địa bàn) — địa bàn khác không ra
+    assert hd(tim='xã x') == ['them', 'gop', 'sua', 'sua', 'tho_ocr']
+    phien.add(M.DiaBan(ma='bac_ninh/y', ten_tinh='Bắc Ninh', ten_xa='Xã Yên Phụ'))
+    phien.commit()
+    assert hd(tim='yên phụ') == []
 
 
 def test_loc_theo_may_va_phan_trang(may_khach, admin, du_lieu, po, phien):

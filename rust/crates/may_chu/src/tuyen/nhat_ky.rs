@@ -157,13 +157,15 @@ pub(crate) fn dieu_kien(tv: &TruyVan, cau: &mut QueryBuilder<Postgres>) -> Kq<()
                     .push(")) > 0");
             }
         };
-        // mã, phần trước / sau, Gmail / họ tên người làm, tên máy, tên việc / loại / nguồn
+        // mã, phần trước / sau, Gmail / họ tên người làm, tên máy, tên xã, tên việc / loại / nguồn
         cau.push(" AND id IN (SELECT id FROM nhat_ky WHERE");
         co(cau, &["ma", "doi_tuong_id", "email", "truoc::text", "sau::text"]);
         cau.push(" OR nguoi_dung_id IN (SELECT id FROM nguoi_dung WHERE");
         co(cau, &["email", "ho_ten"]);
         cau.push(") OR thiet_bi_id IN (SELECT id FROM thiet_bi WHERE");
         co(cau, &["ten"]);
+        cau.push(") OR dia_ban_id IN (SELECT id FROM dia_ban WHERE");
+        co(cau, &["ten_xa"]);
         cau.push(")");
         for (cot, bang) in [("hanh_dong", TEN_HANH_DONG), ("doi_tuong", TEN_DOI_TUONG), ("nguon", TEN_NGUON)] {
             let ma = ma_co_ten(bang, v);

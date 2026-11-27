@@ -149,7 +149,7 @@ def dieu_kien(nguoi_dung_id=None, thiet_bi_id=None, dia_ban_id=None, doi_tuong=N
               tu_luc=None, den_luc=None, truoc_id=None):
     """Điều kiện WHERE của bộ lọc. `tim` (không phân biệt hoa thường): mã hồ sơ / đơn / dòng / tờ-thửa có chứa chữ này — cột ma, doi_tuong_id
     của dòng nhật ký, hoặc dòng lịch sử cùng lượt (việc cả lô: OCR, gộp, đẩy dữ liệu); hoặc chữ trong phần trước / sau (tên, Gmail, giá trị
-    ô), Gmail / họ tên của người làm, tên máy, tên việc / loại / nguồn (TEN_HANH_DONG, TEN_DOI_TUONG, TEN_NGUON)."""
+    ô), Gmail / họ tên của người làm, tên máy, tên xã của địa bàn, tên việc / loại / nguồn (TEN_HANH_DONG, TEN_DOI_TUONG, TEN_NGUON)."""
     N, L = M.NhatKy, M.LichSu
     dk = [cot == v for cot, v in ((N.thiet_bi_id, thiet_bi_id), (N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong), (N.hanh_dong, hanh_dong),
                                   (N.nguon, nguon), (N.luot, luot)) if v is not None]
@@ -171,8 +171,9 @@ def dieu_kien(nguoi_dung_id=None, thiet_bi_id=None, dia_ban_id=None, doi_tuong=N
                if (ma := ma_co_ten(bang, tim))]
         nguoi = select(M.NguoiDung.id).where(co(M.NguoiDung.email, M.NguoiDung.ho_ten))
         may = select(M.ThietBi.id).where(co(M.ThietBi.ten))
+        xa = select(M.DiaBan.id).where(co(M.DiaBan.ten_xa))
         rieng = or_(co(N.ma, N.doi_tuong_id, N.email, cast(N.truoc, String), cast(N.sau, String)), N.nguoi_dung_id.in_(nguoi),
-                    N.thiet_bi_id.in_(may), *ten)
+                    N.thiet_bi_id.in_(may), N.dia_ban_id.in_(xa), *ten)
         dk.append(N.id.in_(select(N.id).where(rieng).union(select(N.id).join(luot_khop, luot_khop.c.luot == N.luot))))
     return dk
 
