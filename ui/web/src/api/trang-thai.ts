@@ -40,14 +40,14 @@ export const trangThai = reactive({
   lanDoiNguCanh: 0,
 })
 
-const VIEC_KHAI = { thon: 'khai danh sách thôn', to: 'gán tờ bản đồ cho từng thôn', thon_cu: 'khai thôn cũ cho từng thôn', ma_xa: 'khai mã xã',
-  dia_ban: 'tạo địa bàn' } as const
+const VIEC_KHAI = { thon: (t: string) => `khai danh sách ${t}`, to: (t: string) => `gán tờ bản đồ cho từng ${t}`,
+  thon_cu: (t: string) => `khai thôn cũ cho từng ${t}`, ma_xa: () => 'khai mã xã', dia_ban: () => 'tạo địa bàn' } as const
 
 /** Mệnh đề chỉ cách khai một mục cấu hình địa bàn, ghép vào câu thông báo: tài khoản có trang Quản trị → "… ở trang Quản trị"; không
- *  có → "nhờ quản trị viên …". */
-export function cauKhaiDiaBan(muc: keyof typeof VIEC_KHAI): string {
-  if (trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri')) return `${VIEC_KHAI[muc]} ở trang Quản trị`
-  return `nhờ quản trị viên ${VIEC_KHAI[muc]}`
+ *  có → "nhờ quản trị viên …". `thon`: chữ thôn theo cấp địa bàn ('thôn' / 'TDP' — cap-don-vi chuThonNho, 27/11/2026). */
+export function cauKhaiDiaBan(muc: keyof typeof VIEC_KHAI, thon = 'thôn'): string {
+  if (trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri')) return `${VIEC_KHAI[muc](thon)} ở trang Quản trị`
+  return `nhờ quản trị viên ${VIEC_KHAI[muc](thon)}`
 }
 
 export function datNguCanh(nc: NguCanh, doi = true) {

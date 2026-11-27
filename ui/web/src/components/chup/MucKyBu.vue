@@ -61,7 +61,7 @@ async function gui(anh: Blob) {
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex items-center gap-2">
-      <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm tên, mã, thôn" size="lg" class="flex-1" />
+      <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm tên, mã, thôn / TDP" size="lg" class="flex-1" />
       <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="outline" size="lg" aria-label="Tải lại" @click="nap" />
     </div>
     <p v-if="loi" class="text-sm text-[var(--ui-error)]">{{ loi }}</p>
