@@ -7,7 +7,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import ui from '@nuxt/ui/vue-plugin'
 import { trangThai, type KhoiDong, type NguCanh } from '../src/api/trang-thai'
-import { taoBanDo, type DuLieuTo, type ToTatCa } from '../src/components/chung/ban-do/ban-do-leaflet'
+import { khoaTo, taoBanDo, type DuLieuTo, type ToTatCa } from '../src/components/chung/ban-do/ban-do-leaflet'
 import BanDoTrang from '../src/pages/ban_do.vue'
 import { boMayChuGia, datMayChuGia, type HamGia } from './may-chu-gia'
 
@@ -392,6 +392,29 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn / bộ)', (
     expect(nhieuTo().map(g => String(g.tham.so_to).split(',').sort())).toEqual([['1', '2', '3']])
     expect(nhieuTo()[0]!.tham.bo).toBe('a')
     expect((ban(w).props('tatCaTo') as ToTatCa[]).every(t => t.chinh.features[0].properties.ma_to_thua && t.cach === 'hai_cap')).toBe(true)
+    w.unmount()
+  })
+
+  it('Phạm vi theo bộ, Tờ 2 cấp: bản vẽ của bộ nguồn sau có khóa riêng — tờ cùng số đang mở (lớp chính bộ khác) không che bản đó', async () => {
+    // tờ 2 cấp 1: nguồn Bộ A (đầu) + Bộ B; tờ 2: chỉ Bộ A; tờ 4: chỉ Bộ B (tờ 3 của máy chủ giả là tờ hỏng)
+    const nguon = (...bo: string[]) => bo.map(b => ({ bo: b, ten: `Bộ ${b.toUpperCase()}`, to_cu: '1', xa_cu: 'X' }))
+    const tq = { ...tongQuan(3), bo: { chinh: 'a', ds: [{ ma: 'a', ten: 'Bộ A', mau: '#000000', so_to: 2, xa_cu: 'X' },
+      { ma: 'b', ten: 'Bộ B', mau: '#1e88e5', so_to: 2, xa_cu: 'X' }] },
+      hai_cap: { to: [['1', nguon('a', 'b')], ['2', nguon('a')], ['4', nguon('b')]].map(([t, n]) => ({ to: t, nhan: t, doi_thua: false, nguon: n })) } }
+    const goc = hamGet
+    hamGet = (url, tham) => (url.endsWith('/tong-quan') ? (goi.push({ url, tham }), Promise.resolve(tq)) : goc(url, tham))
+    const w = await dung()
+    expect((ban(w).props('duLieu') as DuLieuTo).to).toBe('1')
+    goi = []
+    await chonPv(w, '__bo__:b')
+    expect(nhieuTo().map(g => g.tham)).toEqual([{ so_to: '1,4', cach: 'hai_cap', bo: 'b' }])
+    const ds = ban(w).props('tatCaTo') as ToTatCa[]
+    const mo = khoaTo(ban(w).props('duLieu') as DuLieuTo)
+    const t1 = ds.find(t => t.to === '1')!, t4 = ds.find(t => t.to === '4')!
+    expect(khoaTo(t1)).not.toBe(mo)                                 // bản Bộ B của tờ 1: không trùng khóa tờ 1 (Bộ A) đang mở
+    expect(t1.chinh.features[0].properties.ma_ban_ve).toBe('1_1')
+    expect(t4.cach).toBe('hai_cap')                                 // tờ 4: Bộ B là lớp chính — như Cả xã
+    expect(t4.chinh.features[0].properties.ma_to_thua).toBe('4_1')
     w.unmount()
   })
 })

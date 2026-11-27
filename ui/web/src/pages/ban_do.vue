@@ -274,10 +274,10 @@ async function napTatCa(xemHet = false) {
   if (!tatCa.value || !coTab.value) { tienDoTatCa.value = null; return }
   const cachTc = cachGui.value, boTc = boPv.value, da: ToTatCa[] = []
   // Phạm vi theo bộ, bộ không phải lớp chính của tờ: chỉ bản vẽ (máy chủ không ghép Bước 1). Mã tờ-thửa cất sang ma_ban_ve để quy chủ
-  // của thửa cùng mã ở bộ chính không vá nhầm bản này (vaThua); theo bộ thì số tờ của bộ đó là chỗ khác tờ cùng số của bộ chính — khóa
-  // riêng (cach) để lớp không bỏ bản này khi tờ cùng số đang mở
+  // của thửa cùng mã ở bộ chính không vá nhầm bản này (vaThua); khóa riêng (cach: bo_<mã> / hai_cap_bo_<mã>) để lớp không bỏ bản này khi
+  // tờ cùng số đang mở — tờ đó vẽ lớp chính của bộ khác (theo bộ: số tờ của bộ phụ còn là chỗ khác hẳn)
   const banVe = (d: ToTatCaVe): ToTatCa => (!boTc || boTc === boChinhCuaTo(String(d.to)) ? d : {
-    ...d, ...(cachTc ? {} : { cach: `bo_${boTc}` }),
+    ...d, cach: `${cachTc ? `${cachTc}_` : ''}bo_${boTc}`,
     chinh: { ...d.chinh, features: d.chinh.features.map(f => {
       const { ma_to_thua: ma, ...p } = f.properties
       return { ...f, properties: { ...p, ma_ban_ve: ma } }
