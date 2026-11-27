@@ -30,10 +30,7 @@ async fn drive(
 ) -> (Drive<TokenCo>, chung::MayGia, Arc<std::sync::Mutex<Vec<Duration>>>) {
     let may = chung::chay(xu_ly).await;
     let (ngu, ghi) = ngu_ghi();
-    let dr = Drive::moi(may.https(), Arc::new(TokenCo)).voi_thu_lai(ThuLai {
-        ngu,
-        ..ThuLai::default()
-    });
+    let dr = Drive::moi(may.https(), Arc::new(TokenCo)).voi_thu_lai(ThuLai { ngu, ..ThuLai::default() });
     (dr, may, ghi)
 }
 
@@ -62,8 +59,14 @@ async fn tam_lan_429_bao_qua_han_muc() {
     let e = dr.files_get("x", "id").await.err().unwrap();
     assert_eq!(e.ten(), "KhoMatKetNoi");
     let cau = e.to_string();
-    assert!(cau.starts_with("Google Drive quá hạn mức (429 — vượt số yêu cầu Drive mỗi phút) sau 8 lần thử"), "{cau}");
-    assert!(cau.ends_with("(Drive HTTP 429 rateLimitExceeded: {\"error\":{\"errors\":[{\"reason\":\"rateLimitExceeded\"}]}})"), "{cau}");
+    assert!(
+        cau.starts_with("Google Drive quá hạn mức (429 — vượt số yêu cầu Drive mỗi phút) sau 8 lần thử"),
+        "{cau}"
+    );
+    assert!(
+        cau.ends_with("(Drive HTTP 429 rateLimitExceeded: {\"error\":{\"errors\":[{\"reason\":\"rateLimitExceeded\"}]}})"),
+        "{cau}"
+    );
     assert_eq!(may.da_nhan().len(), 8);
     // như bản Python: lần thử cuối hỏng vẫn chờ một lượt rồi mới báo; chờ không quá 64 giây
     let cho = cho.lock().unwrap().clone();
@@ -75,7 +78,14 @@ async fn tam_lan_429_bao_qua_han_muc() {
 #[tokio::test]
 async fn tam_lan_5xx_roi_loi_cuoi_khong_phai_han_muc() {
     // 429 rồi 500 ở lần cuối: câu "không phản hồi" (han_muc theo lần cuối)
-    let (dr, _may, _) = drive(|_, i| if i < 7 { TraLoi::json(429, json!({})) } else { TraLoi::json(500, json!({})) }).await;
+    let (dr, _may, _) = drive(|_, i| {
+        if i < 7 {
+            TraLoi::json(429, json!({}))
+        } else {
+            TraLoi::json(500, json!({}))
+        }
+    })
+    .await;
     let e = dr.files_get("x", "id").await.err().unwrap();
     assert_eq!(e.to_string(), "Drive không phản hồi sau 8 lần thử (Drive HTTP 500: {})");
 }
@@ -102,7 +112,11 @@ async fn khong_thu_lai_404_403_401() {
 #[tokio::test]
 async fn files_list_lat_trang() {
     let (dr, may, _) = drive(|y, _| {
-        let trang = y.duong_dan.split("pageToken=").nth(1).map(|s| s.split('&').next().unwrap_or("").to_string());
+        let trang = y
+            .duong_dan
+            .split("pageToken=")
+            .nth(1)
+            .map(|s| s.split('&').next().unwrap_or("").to_string());
         match trang.as_deref() {
             None => TraLoi::json(200, json!({"files": [{"id": "a"}, {"id": "b"}], "nextPageToken": "t2"})),
             Some("t2") => TraLoi::json(200, json!({"nextPageToken": "t3"})), // trang không có 'files'
@@ -115,8 +129,15 @@ async fn files_list_lat_trang() {
     assert_eq!(ds.iter().map(|f| f["id"].as_str().unwrap()).collect::<Vec<_>>(), ["a", "b", "c"]);
     let yc = may.da_nhan();
     assert_eq!(yc.len(), 3);
-    assert!(yc.iter().all(|y| y.duong_dan.contains("pageSize=1000") && y.duong_dan.contains("orderBy=createdTime")));
-    assert!(yc[0].duong_dan.contains("fields=nextPageToken%2Cfiles%28id%29"), "{}", yc[0].duong_dan);
+    assert!(
+        yc.iter()
+            .all(|y| y.duong_dan.contains("pageSize=1000") && y.duong_dan.contains("orderBy=createdTime"))
+    );
+    assert!(
+        yc[0].duong_dan.contains("fields=nextPageToken%2Cfiles%28id%29"),
+        "{}",
+        yc[0].duong_dan
+    );
 }
 
 #[tokio::test]
@@ -144,7 +165,10 @@ async fn vao_thung_rac_la_patch_trashed() {
     let y = &may.da_nhan()[0];
     assert_eq!(y.phuong_thuc, "PATCH");
     assert!(y.duong_dan.starts_with("/drive/v3/files/f1?"));
-    assert_eq!(serde_json::from_slice::<serde_json::Value>(&y.than).unwrap(), json!({"trashed": true}));
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&y.than).unwrap(),
+        json!({"trashed": true})
+    );
 }
 
 fn khoang(y: &YeuCauGia) -> String {
@@ -235,13 +259,23 @@ async fn noi_tiep_phien_het_han_mo_lai_mot_lan() {
 async fn thay_noi_dung_sheet_la_patch_multipart() {
     let (dr, may, _) = drive(|_, _| TraLoi::json(200, json!({"id": "s1"}))).await;
     let f = dr
-        .tai_len_byte(b"PK..", &json!({"properties": {"banin_sha256": "d"}}), Some("s1"), "application/x", "id")
+        .tai_len_byte(
+            b"PK..",
+            &json!({"properties": {"banin_sha256": "d"}}),
+            Some("s1"),
+            "application/x",
+            "id",
+        )
         .await
         .unwrap();
     assert_eq!(f["id"], "s1");
     let y = &may.da_nhan()[0];
     assert_eq!(y.phuong_thuc, "PATCH");
-    assert!(y.duong_dan.starts_with("/upload/drive/v3/files/s1?uploadType=multipart"), "{}", y.duong_dan);
+    assert!(
+        y.duong_dan.starts_with("/upload/drive/v3/files/s1?uploadType=multipart"),
+        "{}",
+        y.duong_dan
+    );
     let ct = y.header("content-type").unwrap();
     let ranh = ct.strip_prefix("multipart/related; boundary=").unwrap();
     let than = String::from_utf8_lossy(&y.than);

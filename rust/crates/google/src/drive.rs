@@ -377,14 +377,7 @@ impl<T: NguonToken> Drive<T> {
 
     /// Tải lên nội dung `noi` (bytes): `file_id` None → file mới theo `meta`; có → thay nội dung file đó (`meta` chỉ chứa trường cần đổi).
     /// Đặt `meta["mimeType"]` = Google Sheet thì Drive đổi xlsx thành Sheet.
-    pub async fn tai_len_byte(
-        &self,
-        noi: &[u8],
-        meta: &Value,
-        file_id: Option<&str>,
-        mime: &str,
-        fields: &str,
-    ) -> Result<Value, LoiDrive> {
+    pub async fn tai_len_byte(&self, noi: &[u8], meta: &Value, file_id: Option<&str>, mime: &str, fields: &str) -> Result<Value, LoiDrive> {
         let tong = noi.len() as u64;
         let kq = if tong <= NGUONG_NOI_TIEP {
             self.tai_len_mot_lan(noi, meta, file_id, mime, fields).await
@@ -413,14 +406,7 @@ impl<T: NguonToken> Drive<T> {
         }
     }
 
-    async fn tai_len_mot_lan(
-        &self,
-        noi: &[u8],
-        meta: &Value,
-        file_id: Option<&str>,
-        mime: &str,
-        fields: &str,
-    ) -> Result<Value, LoiDrive> {
+    async fn tai_len_mot_lan(&self, noi: &[u8], meta: &Value, file_id: Option<&str>, mime: &str, fields: &str) -> Result<Value, LoiDrive> {
         let mut so = [0u8; 16];
         getrandom::fill(&mut so).map_err(|e| LoiDrive::Khac("OSError", e.to_string()))?;
         let ranh = format!("gtdd_{}", so.iter().map(|b| format!("{b:02x}")).collect::<String>());
@@ -436,14 +422,7 @@ impl<T: NguonToken> Drive<T> {
         json_cua(&self.goi(y, &[200]).await?)
     }
 
-    async fn mo_phien_tai_len(
-        &self,
-        tong: u64,
-        meta: &Value,
-        file_id: Option<&str>,
-        mime: &str,
-        fields: &str,
-    ) -> Result<String, LoiDrive> {
+    async fn mo_phien_tai_len(&self, tong: u64, meta: &Value, file_id: Option<&str>, mime: &str, fields: &str) -> Result<String, LoiDrive> {
         let (url, pt) = self.url_tai_len(file_id);
         let y = YeuCau::moi(pt, url)
             .query([("uploadType", "resumable"), ("fields", fields)])
