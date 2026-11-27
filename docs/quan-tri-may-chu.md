@@ -218,7 +218,7 @@ Bản Rust của script này (24/11/2026, mặc định tắt): `banin dua-len <
 | Phần | Tệp | Công tắc | Bật (mặc định) | Khởi động lại |
 |---|---|---|---|---|
 | `phu` — phủ danh sách phân loại | `banin-phu-phan-loai` | `TRUNG_TAM_PHU_RUST` (`0` = tắt) | đường dẫn `hien_tai/…` (đang bật) | `banin-api` |
-| `lenh` — lệnh `banin` (Bước 0 của máy làm việc, Bước 1 / 2 / 5 của máy chủ); `kho-drive` — timer `banin-kho-drive` / `banin-muc-luc` chạy `banin-may-chu kho-drive` | `banin` (`kho-drive`: `banin-may-chu`) | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,buoc-1,buoc-2,buoc-5,bao-cao-ngay,tinh-trang,kho-drive` | `banin-tho` (timer kho Drive đọc lại mỗi lượt) |
+| `lenh` — lệnh `banin` (Bước 0 của máy làm việc, Bước 1 / 2 / 5 của máy chủ); `kho-drive` — timer `banin-kho-drive` / `banin-muc-luc` chạy `banin-may-chu kho-drive` | `banin` (`kho-drive`: `banin-may-chu`) | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,buoc-1,buoc-2,buoc-5,bao-cao-ngay,tinh-trang,kho-drive,drive-sheet` (`drive-sheet`: luồng nền Sheet của `banin-api` — `systemctl restart banin-api` sau khi đổi) | `banin-tho` (timer kho Drive đọc lại mỗi lượt) |
 | `loi` — lõi nghiệp vụ | `libbanin_loi.so` | `BANIN_LOI_RUST` | `so` (Python trả lời, Rust chạy kèm ghi chỗ lệch) hay `1` | `banin-api`, `banin-tho` |
 | `don` — đơn / Thông báo Word | `libbanin_loi.so` | `BANIN_DON_RUST` | `so` hay `1` | `banin-api`, `banin-tho` |
 | `cua` — cửa trước API | `banin-may-chu` | Caddyfile + `banin-cua` | — | `banin-cua`, nạp lại Caddy |
