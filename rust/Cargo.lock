@@ -940,6 +940,7 @@ dependencies = [
  "rustls",
  "rustls-graviola",
  "serde_json",
+ "sha2",
  "tokio",
  "tokio-rustls",
  "webpki-roots",
@@ -3187,11 +3188,12 @@ name = "van_hanh"
 version = "0.1.0"
 dependencies = [
  "flate2",
- "form_urlencoded",
  "getrandom 0.4.3",
+ "google",
  "regex",
  "serde_json",
  "sha2",
+ "tokio",
 ]
 
 [[package]]

@@ -516,6 +516,163 @@ impl<T: NguonToken> Drive<T> {
             vi_tri = moi;
         }
     }
+
+    /// `about(fields)`
+    pub async fn about(&self, fields: &str) -> Result<Value, LoiDrive> {
+        let y = YeuCau::get(format!("{}/about", self.goc())).query([("fields", fields)]);
+        json_cua(&self.goi(y, &[200]).await?)
+    }
+
+    /// `_goi` cho tải về: thân ghi vào `dang` → (phản hồi, đứt giữa lúc nhận thân?). Mã lỗi: thân đọc từ `dang` để báo như requests.
+    async fn goi_tep(&self, y: YeuCau, ok: &[u16], dang: &Path) -> Result<(PhanHoi, bool), LoiDrive> {
+        let mut loi_cuoi = String::new();
+        let mut han_muc = false;
+        for lan in 0..SO_LAN_THU {
+            match self.http.gui_token_tep(&*self.token, y.clone(), dang).await {
+                Ok((p, dut)) if ok.contains(&p.ma) => return Ok((p, dut)),
+                Ok((mut p, _)) => {
+                    p.than = tokio::fs::read(dang).await.unwrap_or_default();
+                    let _ = tokio::fs::remove_file(dang).await;
+                    if !nen_thu_lai(&p) {
+                        return Err(loi_tu_phan_hoi(&p));
+                    }
+                    loi_cuoi = loi_tu_phan_hoi(&p).to_string();
+                    han_muc = p.ma == 429;
+                    self.ngu(lan, Some(&p)).await;
+                }
+                Err(e @ Loi::Mang { .. }) => {
+                    let _ = tokio::fs::remove_file(dang).await;
+                    loi_cuoi = e.to_string();
+                    han_muc = false;
+                    self.ngu(lan, None).await;
+                }
+                Err(Loi::Token(_)) => return Err(token_het_hieu_luc()),
+                Err(Loi::Io(e)) => return Err(LoiDrive::Tep(e, dang.to_string_lossy().into_owned())),
+                Err(e) => return Err(LoiDrive::Khac("RuntimeError", e.to_string())),
+            }
+        }
+        if han_muc {
+            return Err(LoiDrive::MatKetNoi(format!(
+                "Google Drive quá hạn mức (429 — vượt số yêu cầu Drive mỗi phút) sau {SO_LAN_THU} lần thử — chờ khoảng một phút rồi \
+                 chạy lại; nhiều máy cùng đẩy / tải lên thì giãn ra ({loi_cuoi})"
+            )));
+        }
+        Err(LoiDrive::MatKetNoi(format!(
+            "Drive không phản hồi sau {SO_LAN_THU} lần thử ({loi_cuoi})"
+        )))
+    }
+
+    /// `DriveRest.tai_ve(file_id, dich, sha256_mong_doi)` (không xuất Sheet): tải qua `<đích>.part`, đứt thì xin tiếp bằng `Range`; `.part`
+    /// sót chỉ nối tiếp khi Drive vẫn là bản đó (`version` + `md5Checksum` ghi ở `<đích>.part.json`); xong kiểm sha256 rồi đổi tên → sha256.
+    pub async fn tai_ve(&self, file_id: &str, dich: &Path, sha256_mong_doi: Option<&str>) -> Result<String, LoiDrive> {
+        let tep = |e: std::io::Error, p: &Path| LoiDrive::Tep(e, p.to_string_lossy().into_owned());
+        if let Some(cha) = dich.parent().filter(|c| !c.as_os_str().is_empty()) {
+            tokio::fs::create_dir_all(cha).await.map_err(|e| tep(e, cha))?;
+        }
+        let ten = dich.file_name().map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
+        let tam = dich.with_file_name(format!("{ten}.part"));
+        let dau = dich.with_file_name(format!("{ten}.part.json"));
+        let dang = dich.with_file_name(format!("{ten}.part.dang"));
+        let tt = self.files_get(file_id, "version,md5Checksum").await?;
+        let ban = serde_json::json!({"version": tt.get("version").cloned().unwrap_or(Value::Null),
+                                     "md5": tt.get("md5Checksum").cloned().unwrap_or(Value::Null)});
+        let co_tam = tokio::fs::try_exists(&tam).await.unwrap_or(false);
+        if co_tam {
+            let cu: Option<Value> = tokio::fs::read(&dau).await.ok().and_then(|b| serde_json::from_slice(&b).ok());
+            if cu.as_ref() != Some(&ban) {
+                tokio::fs::remove_file(&tam).await.map_err(|e| tep(e, &tam))?;
+            }
+        }
+        if !tokio::fs::try_exists(&tam).await.unwrap_or(false) {
+            // json.dumps(ban): ", " / ": ", ASCII
+            let gt = |v: &Value| match v {
+                Value::Null => "null".to_string(),
+                x => x.to_string(),
+            };
+            let chu = format!("{{\"version\": {}, \"md5\": {}}}", gt(&ban["version"]), gt(&ban["md5"]));
+            tokio::fs::write(&dau, chu).await.map_err(|e| tep(e, &dau))?;
+        }
+        let url = format!("{}/files/{file_id}", self.goc());
+        let mut xong = false;
+        for lan in 0..SO_LAN_THU {
+            let da_co = tokio::fs::metadata(&tam).await.map(|m| m.len()).unwrap_or(0);
+            let mut y = YeuCau::get(url.clone())
+                .query([("alt", "media")])
+                .header("Accept-Encoding", "identity");
+            if da_co > 0 {
+                y = y.header("Range", format!("bytes={da_co}-"));
+            }
+            let (p, dut) = match self.goi_tep(y, &[200, 206, 416], &dang).await {
+                Ok(x) => x,
+                Err(e) => {
+                    let _ = tokio::fs::remove_file(&dang).await;
+                    return Err(e);
+                }
+            };
+            if p.ma == 416 {
+                let _ = tokio::fs::remove_file(&dang).await;
+                xong = true;
+                break;
+            }
+            noi_phan(&dang, &tam, p.ma == 206).await.map_err(|e| tep(e, &tam))?;
+            if !dut {
+                xong = true;
+                break;
+            }
+            self.ngu(lan, None).await;
+        }
+        let ten_tam = tam.file_name().map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
+        if !xong {
+            return Err(LoiDrive::MatKetNoi(format!(
+                "Tải về {ten} đứt sau {SO_LAN_THU} lần thử (phần đã tải giữ ở {ten_tam})"
+            )));
+        }
+        let sha = sha256_tep(&tam).await.map_err(|e| tep(e, &tam))?;
+        if let Some(m) = sha256_mong_doi.filter(|m| !m.is_empty())
+            && sha != m.to_lowercase()
+        {
+            let _ = tokio::fs::remove_file(&tam).await;
+            let _ = tokio::fs::remove_file(&dau).await;
+            return Err(LoiDrive::Khac(
+                "KhoLechSha",
+                format!("Tải về {ten} lệch sha256 so với Drive — đã bỏ bản tải, thử lại"),
+            ));
+        }
+        tokio::fs::rename(&tam, dich).await.map_err(|e| tep(e, dich))?;
+        let _ = tokio::fs::remove_file(&dau).await;
+        Ok(sha)
+    }
+}
+
+/// Ghi phần vừa nhận (`dang`) vào `.part`: 206 nối thêm, 200 thay.
+async fn noi_phan(dang: &Path, tam: &Path, noi: bool) -> std::io::Result<()> {
+    use tokio::io::AsyncWriteExt;
+    if noi {
+        let mut f = tokio::fs::OpenOptions::new().append(true).create(true).open(tam).await?;
+        let mut v = tokio::fs::File::open(dang).await?;
+        tokio::io::copy(&mut v, &mut f).await?;
+        f.flush().await?;
+        tokio::fs::remove_file(dang).await
+    } else {
+        tokio::fs::rename(dang, tam).await
+    }
+}
+
+/// sha256 hex của tệp, đọc theo khúc 1 MB.
+pub async fn sha256_tep(p: &Path) -> std::io::Result<String> {
+    use sha2::Digest;
+    use tokio::io::AsyncReadExt;
+    let mut f = tokio::fs::File::open(p).await?;
+    let mut h = sha2::Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = f.read(&mut buf).await?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Nội dung tải lên nối tiếp: tệp trên đĩa hay bytes trong bộ nhớ.

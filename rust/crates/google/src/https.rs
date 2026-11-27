@@ -237,6 +237,68 @@ impl Https {
         Ok(PhanHoi { ma, header, than })
     }
 
+    /// Như [`Https::gui`] nhưng thân trả về ghi thẳng vào tệp `dich` (tạo mới / ghi đè) theo từng khúc — tải tệp lớn không giữ cả tệp
+    /// trong bộ nhớ. `PhanHoi::than` trống. Đứt giữa lúc nhận thân (đã có header) → `Ok((phản hồi, true))`, phần đã nhận nằm trong tệp.
+    pub async fn gui_tep(&self, y: YeuCau, dich: &std::path::Path) -> Result<(PhanHoi, bool), Loi> {
+        use tokio::io::AsyncWriteExt;
+        let _luot = self
+            .cho_luot
+            .acquire()
+            .await
+            .map_err(|_| Loi::CauHinh("trình gọi HTTPS đã đóng".into()))?;
+        let mut header = HeaderMap::new();
+        for (k, v) in &y.header {
+            let ten = HeaderName::from_bytes(k.as_bytes()).map_err(|_| Loi::CauHinh(format!("tên header sai: {k}")))?;
+            let gia_tri = HeaderValue::from_str(v).map_err(|_| Loi::CauHinh(format!("giá trị header {k} sai")))?;
+            header.append(ten, gia_tri);
+        }
+        let mut rb = self.kh.request(y.phuong_thuc, &y.url).headers(header);
+        if !y.than.is_empty() {
+            rb = rb.body(y.than);
+        }
+        let mut r = rb.send().await.map_err(|e| loi_mang(&e, false))?;
+        let ma = r.status().as_u16();
+        let header = r.headers().clone();
+        let mut f = tokio::fs::File::create(dich).await?;
+        let mut dut = false;
+        loop {
+            match r.chunk().await {
+                Ok(Some(k)) => f.write_all(&k).await?,
+                Ok(None) => break,
+                Err(_) => {
+                    dut = true;
+                    break;
+                }
+            }
+        }
+        f.flush().await?;
+        Ok((
+            PhanHoi {
+                ma,
+                header,
+                than: Vec::new(),
+            },
+            dut,
+        ))
+    }
+
+    /// [`Https::gui_tep`] kèm token, làm mới khi 401 như [`Https::gui_token`].
+    pub async fn gui_token_tep<T: NguonToken>(&self, nguon: &T, y: YeuCau, dich: &std::path::Path) -> Result<(PhanHoi, bool), Loi> {
+        const SO_LAN_LAM_MOI: u32 = 2;
+        let mut token = nguon.token(None).await?;
+        let mut lan = 0;
+        loop {
+            let (p, dut) = self
+                .gui_tep(y.clone().header("Authorization", format!("Bearer {token}")), dich)
+                .await?;
+            if p.ma != 401 || lan >= SO_LAN_LAM_MOI {
+                return Ok((p, dut));
+            }
+            lan += 1;
+            token = nguon.token(Some(&token)).await?;
+        }
+    }
+
     /// Gửi kèm `Authorization: Bearer` (= `AuthorizedSession.request`): token còn hạn thì dùng, không thì làm mới trước; 401 thì làm
     /// mới rồi gửi lại, tối đa 2 lần (`DEFAULT_MAX_REFRESH_ATTEMPTS`). Lần cuối vẫn 401 thì trả phản hồi 401.
     pub async fn gui_token<T: NguonToken>(&self, nguon: &T, y: YeuCau) -> Result<PhanHoi, Loi> {
