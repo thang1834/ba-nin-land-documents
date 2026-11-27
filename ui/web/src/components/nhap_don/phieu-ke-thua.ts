@@ -12,6 +12,8 @@ export interface ThanPhieu { ho_ten: string; so_trang: number }
 
 export const TIEU_DE_PHIEU = 'Phiếu kê thửa'
 export const SO_TRANG_TOI_DA = 10
+/** Một tờ in hai mặt (như `phieu_ke_thua.SO_TRANG_MAC_DINH` của máy chủ). */
+export const SO_TRANG_MAC_DINH = 2
 export const SO_DONG_TRANG_DAU = 15                 // = core/phieu_ke_thua.SO_DONG_TRANG_DAU
 export const SO_DONG_TRANG_SAU = 18
 export const soDong = (soTrang: number) => SO_DONG_TRANG_DAU + SO_DONG_TRANG_SAU * (Math.max(1, soTrang) - 1)
