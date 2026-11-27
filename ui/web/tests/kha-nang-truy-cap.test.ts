@@ -1,10 +1,11 @@
 // Nền khả năng truy cập (28/11/2026 — kế hoạch cải thiện UX-3, UX-7): chữ phụ đủ tương phản trên các nền nó nằm trên, không chữ dưới
-// 12 px ngoài nhãn vẽ trên bản đồ, ô nhập của lớp phủ bản đồ có tên đọc, trang khai viewport-fit=cover cho trang điện thoại.
+// 12 px ngoài nhãn vẽ trên bản đồ, ô nhập của lớp phủ bản đồ có tên đọc, chỉ trang điện thoại bật viewport-fit=cover.
 /// <reference types="node" />
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { taoBanDo, type DuLieuTo } from '../src/components/chung/ban-do/ban-do-leaflet'
+import { batPhuVungAnToan } from '../src/components/chup/chup'
 
 // Đọc thẳng từ đĩa (Vitest chạy ở ui/web): Vitest thay nội dung file .css bằng chuỗi rỗng, kể cả khi nhập kèm ?raw
 const doc = (duongDan: string) => readFileSync(join(process.cwd(), duongDan), 'utf8')
@@ -83,8 +84,25 @@ describe('khả năng truy cập: lớp phủ bản đồ', () => {
 })
 
 describe('trang điện thoại: vùng an toàn', () => {
-  it('index.html khai viewport-fit=cover', () => {
-    const the = /<meta name="viewport" content="([^"]*)"/.exec(indexHtml)
-    expect(the?.[1].split(/,\s*/)).toEqual(expect.arrayContaining(['width=device-width', 'viewport-fit=cover']))
+  // viewport-fit=cover chỉ bật lúc trang Chụp mở: các trang thường (bố cục máy tính) để trình duyệt tự chừa vùng tai thỏ
+  it('thẻ viewport của index.html không có viewport-fit; trang Chụp bật lúc mở, gỡ thì trả về giá trị cũ', () => {
+    const cu = /<meta name="viewport" content="([^"]*)"/.exec(indexHtml)?.[1] ?? ''
+    expect(cu).toContain('width=device-width')
+    expect(cu).not.toContain('viewport-fit')
+    const the = document.createElement('meta')
+    the.setAttribute('name', 'viewport')
+    the.setAttribute('content', cu)
+    document.head.appendChild(the)
+    try {
+      const bo = batPhuVungAnToan()
+      expect(the.getAttribute('content')).toBe(`${cu}, viewport-fit=cover`)
+      batPhuVungAnToan()()                                             // bật lần hai (đã có rồi): không thêm, không gỡ của lần đầu
+      expect(the.getAttribute('content')).toBe(`${cu}, viewport-fit=cover`)
+      bo()
+      expect(the.getAttribute('content')).toBe(cu)
+    } finally {
+      the.remove()
+    }
+    expect(() => batPhuVungAnToan()()).not.toThrow()                   // trang không có thẻ viewport: không làm gì
   })
 })
