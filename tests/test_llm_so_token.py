@@ -113,19 +113,36 @@ def test_cau_tra_loi_thieu_usage_ghi_khong_ro(llm_gia, anh, caplog):
     assert so == {} and caplog.records[-1].levelno == logging.WARNING
 
 
-def test_loi_goi_va_phan_hoi_rong_van_dem(llm_gia, anh, caplog):
+def _mang_hong(*a, **k):
+    raise llm_ocr.requests.ConnectTimeout('không nối được (giả)')
+
+
+def test_loi_goi_va_phan_hoi_rong_van_dem(llm_gia, anh, caplog, monkeypatch):
+    """Lời gọi hỏng (HTTP 429 / 401, lỗi mạng, trả lời rỗng) vẫn là một lời gọi: đếm riêng ở 'loi', dòng INFO ghi kết cục (mã HTTP /
+    loại lỗi mạng) và "token không rõ" — không thân trả lời, không khóa."""
     caplog.set_level(logging.INFO, logger='llm_ocr')
-    llm_gia.tra_loi(429, 'quota exceeded')
+    llm_gia.tra_loi(429, 'quota exceeded THÂN-BÍ-MẬT')
     with llm_ocr.dem_goi() as so:
         text, why = llm_ocr.transcribe(anh)
-    assert text is None and llm_ocr.is_quota_error(why)
-    _so_sanh(so, _nhan(0, goi=1, loi=1, anh=1), 'gia')
-    assert 'lỗi het_han_muc' in caplog.records[-1].getMessage() and 'quota exceeded' not in caplog.records[-1].getMessage()
+        assert text is None and llm_ocr.is_quota_error(why)
+        llm_gia.tra_loi(401, 'sai khóa THÂN-BÍ-MẬT')
+        assert llm_ocr.transcribe(anh)[0] is None
+    _so_sanh(so, _nhan(0, goi=2, loi=2, anh=2), 'gia')
+    dong = [r.getMessage() for r in caplog.records if r.name == 'llm_ocr']
+    assert dong[0].endswith('hỏng — HTTP 429 het_han_muc, token không rõ') and dong[1].endswith('hỏng — HTTP 401 khong_duoc_phep, token không rõ')
+    with monkeypatch.context() as mp, llm_ocr.dem_goi() as so:                                       # lỗi mạng: thử lại một lần với ảnh nhỏ
+        mp.setattr(llm_ocr.requests, 'post', _mang_hong)
+        text, why = llm_ocr.transcribe(anh)
+    assert text is None and llm_ocr.is_timeout_error(why)
+    _so_sanh(so, _nhan(0, goi=2, loi=2, anh=2), 'gia')
+    assert caplog.records[-1].getMessage().endswith('hỏng — mạng ConnectTimeout, token không rõ')
+    assert not any(x in r.getMessage() for r in caplog.records for x in ('BÍ-MẬT', 'khoa-gia', 'không nối được'))
     llm_gia.tra('')                                                                                  # trả lời rỗng nhưng có usage: token vẫn tính
     llm_gia.them = {'usage': USAGE}
     with llm_ocr.dem_goi() as so:
         assert llm_ocr.transcribe(anh)[0] is None
     _so_sanh(so, _nhan(1, loi=1), 'gia')
+    assert 'hỏng — phan_hoi_rong, token vào 1000' in caplog.records[-1].getMessage()
 
 
 @pytest.mark.thu_model_that
@@ -135,6 +152,25 @@ def test_thu_model_ghi_mot_loi_goi_khong_anh(llm_gia):
     with llm_ocr.dem_goi() as so:
         assert llm_ocr.thu_model() == (True, '', 'gia')
     assert (so['goi'], so['anh'], so['token_tong'], so['khong_ro']) == (1, 0, 9, 0)
+
+
+@pytest.mark.thu_model_that
+def test_thu_model_hong_van_ghi_mot_dong_va_dem_rieng(llm_gia, monkeypatch, caplog):
+    """Yêu cầu thử bị từ chối (401 khóa sai, 429 hết hạn mức) hay lỗi mạng: vẫn một dòng INFO có tên model + kết cục và một lời gọi
+    hỏng trong sổ — trước đó lần thử hỏng (đúng lúc Bước 4 dừng trước khi OCR) không để lại dấu nào."""
+    caplog.set_level(logging.INFO, logger='llm_ocr')
+    with llm_ocr.dem_goi() as so:
+        llm_gia.tra_loi(401, 'sai khóa THÂN-BÍ-MẬT')
+        assert llm_ocr.thu_model()[:2] == (False, 'khong_duoc_phep')
+        llm_gia.tra_loi(429, 'quota exceeded THÂN-BÍ-MẬT')
+        assert llm_ocr.thu_model()[:2] == (False, 'het_han_muc')
+        monkeypatch.setattr(llm_ocr.requests, 'post', _mang_hong)
+        assert llm_ocr.thu_model()[:2] == (False, 'mang')
+    _so_sanh(so, _nhan(0, goi=3, loi=3, anh=0), 'gia')
+    dong = [r.getMessage() for r in caplog.records if r.name == 'llm_ocr']
+    assert [d.split(', ', 2)[2] for d in dong] == ['hỏng — HTTP 401 khong_duoc_phep, token không rõ', 'hỏng — HTTP 429 het_han_muc, token không rõ',
+                                                   'hỏng — mạng ConnectTimeout, token không rõ'], dong
+    assert all(d.startswith('gia gia: 0 ảnh, ') for d in dong) and not any(x in d for d in dong for x in ('BÍ-MẬT', 'khoa-gia', 'không nối được'))
 
 
 def test_phieu_ke_thua_qua_cung_ham_co_dong_info(llm_gia, caplog):

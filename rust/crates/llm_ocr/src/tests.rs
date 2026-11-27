@@ -373,3 +373,84 @@ fn so_lon_va_ky_tu_moi_trong_phan_hoi_la() {
     let Ok(KetQua::Khong { ly_do, .. }) = kq else { panic!("{kq:?}") };
     assert_eq!(ly_do, "g: phan_hoi_la {'candidates': {'k': 'ắ😀', 'n': -9223372036854775808}}");
 }
+
+/// Số đếm từng lời gọi như `ghi_goi` của bản Python (tests/test_llm_so_token.py): đạt có usage, thiếu usage, rỗng, lỗi, mạng.
+fn dem(ds: &[NhaCoKhoa], tra: Vec<Result<PhanHoi, LoiGui>>) -> (KetQua, Vec<LoiGoi>) {
+    let g = Gia::moi(tra);
+    let mut goi = Vec::new();
+    let tc = TuyChon {
+        cho_thu_lai: Vec::new(),
+        ..TuyChon::default()
+    };
+    let kq = doc_trang_dem(ds, &mut AnhGia(Vec::new()), &tc, &g, &mut |_| Ok(()), &mut |x| goi.push(x));
+    let Ok(kq) = kq else { panic!("lỗi") };
+    (kq, goi)
+}
+
+fn tom(g: &LoiGoi) -> (&str, bool, bool, i64, Option<[i64; 4]>) {
+    (g.model.as_str(), g.loi, g.khong_ro, g.anh, g.token)
+}
+
+#[test]
+fn dem_loi_goi_nhu_ghi_goi() {
+    let usage = r#""usage": {"prompt_tokens": 1000, "completion_tokens": 200, "total_tokens": 1200, "prompt_tokens_details": {"cached_tokens": 300}}"#;
+    let co = |chu: &str, them: &str| {
+        ph(
+            200,
+            "application/json",
+            &format!(r#"{{"choices": [{{"message": {{"content": "{chu}"}}}}], {them}}}"#),
+        )
+    };
+    // đạt, có usage và tên mô hình thật
+    let (kq, goi) = dem(
+        &[nha("c", Loai::OpenAi)],
+        vec![co("chữ", &format!(r#"{usage}, "model": "mo-hinh-that""#))],
+    );
+    assert!(matches!(kq, KetQua::Doc { .. }));
+    assert_eq!(
+        goi.iter().map(tom).collect::<Vec<_>>(),
+        [("mo-hinh-that", false, false, 1, Some([1000, 200, 1200, 300]))]
+    );
+    assert!(goi[0].giay >= 0.0);
+    // thiếu usage / usage kiểu lạ / model không phải chuỗi: "không rõ", tên trong cấu hình
+    let (_, goi) = dem(&[nha("c", Loai::OpenAi)], vec![ok("chữ")]);
+    assert_eq!(goi.iter().map(tom).collect::<Vec<_>>(), [("m", false, true, 1, None)]);
+    let (_, goi) = dem(
+        &[nha("c", Loai::OpenAi)],
+        vec![co("chữ", r#""usage": {"prompt_tokens": "nhiều"}, "model": 7"#)],
+    );
+    assert_eq!(goi.iter().map(tom).collect::<Vec<_>>(), [("m", false, true, 1, None)]);
+    // trả lời rỗng nhưng có usage: một lời gọi hỏng, token vẫn tính, không ghi lần hai
+    let (kq, goi) = dem(&[nha("c", Loai::OpenAi)], vec![co("", usage)]);
+    assert!(matches!(kq, KetQua::Khong { .. }));
+    assert_eq!(
+        goi.iter().map(tom).collect::<Vec<_>>(),
+        [("m", true, false, 1, Some([1000, 200, 1200, 300]))]
+    );
+    // HTTP lỗi, lỗi mạng (thử lại ảnh nhỏ), phản hồi lạ: mỗi yêu cầu một lời gọi hỏng, không token
+    let (_, goi) = dem(
+        &[nha("c", Loai::OpenAi), nha("d", Loai::OpenAi), nha("e", Loai::OpenAi)],
+        vec![
+            ph(429, "text/plain", "quota"),
+            Err(LoiGui::Mang("ReadTimeout")),
+            Err(LoiGui::Mang("ReadTimeout")),
+            ph(200, "application/json", "{}"),
+        ],
+    );
+    assert_eq!(goi.iter().map(tom).collect::<Vec<_>>(), [("m", true, false, 1, None); 4]);
+    // stream SSE: usage ở mẩu cuối
+    let sse = "data: {\"choices\": [{\"delta\": {\"content\": \"chữ\"}}], \"model\": \"m-sse\"}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 11, \"completion_tokens\": 2, \"total_tokens\": 13}}\n\ndata: [DONE]\n";
+    let (_, goi) = dem(&[nha("c", Loai::OpenAi)], vec![ph(200, "text/event-stream; charset=utf-8", sse)]);
+    assert_eq!(
+        goi.iter().map(tom).collect::<Vec<_>>(),
+        [("m-sse", false, false, 1, Some([11, 2, 13, 0]))]
+    );
+    // Gemini: usageMetadata + modelVersion
+    let gem = r#"{"candidates": [{"content": {"parts": [{"text": "a"}]}}], "modelVersion": "gem-x",
+                  "usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 1, "totalTokenCount": 12, "cachedContentTokenCount": 4}}"#;
+    let (_, goi) = dem(&[nha("g", Loai::Gemini)], vec![ph(200, "application/json", gem)]);
+    assert_eq!(
+        goi.iter().map(tom).collect::<Vec<_>>(),
+        [("gem-x", false, false, 1, Some([9, 1, 12, 4]))]
+    );
+}
