@@ -1,6 +1,7 @@
 // Việc tồn + trạng thái máy thợ của ĐỊA BÀN ĐANG CHỌN cho thanh bên (28/11/2026 — GET /api/v1/dia-ban/{id}/viec-ton, trung_tam/viec_ton.py):
 // chấm máy thợ ở mục Chạy bước OCR (xám = không máy thợ nào còn hỏi việc), huy hiệu số ở mục Tiếp nhận hồ sơ (hồ sơ chưa chuyển quá N
-// ngày) và Rà soát OCR (dòng Chưa kiểm; hết dòng chưa kiểm thì số báo cáo Bước 5 chờ bàn giao). Một bản cho cả trang (như viec-web.ts).
+// ngày) và Rà soát OCR (báo cáo Bước 5 chờ bàn giao; số dòng Chưa kiểm chỉ ghi ở câu rê chuột — thường hàng nghìn, làm huy hiệu thì
+// đứng "99+" mãi). Một bản cho cả trang (như viec-web.ts).
 // Đọc lúc mở, khi đổi địa bàn, khi có sự kiện liên quan của địa bàn (gom lại, cách lượt đọc trước ít nhất CACH_TOI_THIEU_MS) và mỗi
 // NHIP_MS; tab ẩn thì không gọi, hiện lại mà số đã cũ thì đọc ngay. Mất mạng / lỗi: giữ số cũ, lượt sau đọc lại (không báo).
 import { onScopeDispose, reactive, watch } from 'vue'
@@ -29,6 +30,9 @@ const DOI_TUONG = new Set(['viec', 'tn_ho_so', 'ra_soat_dong', 'ra_soat_bang', '
 
 export const viecTon = reactive({ dl: null as ViecTon | null })
 
+/** Số trong câu, có dấu chấm hàng nghìn ("1.240 dòng chưa kiểm"). */
+const so = (n: number): string => n.toLocaleString('vi-VN')
+
 /** Chữ của huy hiệu: 0 / chưa biết → '' (không hiện), quá 99 → '99+'. */
 export const soHuyHieu = (n: number | null | undefined): string => (!n || n < 0 ? '' : n > 99 ? '99+' : String(n))
 
@@ -45,10 +49,14 @@ export function nhacMuc(ma: string, vt: ViecTon | null): NhacMuc | null {
   if (!vt) return null
   const t = vt.ton
   if (ma === 'luong_ocr') return { so: '', cham: vt.may_tho.song ? 'song' : 'tat', cau: cauMayTho(vt) }
-  if (ma === 'tiep_nhan') return t.tiep_nhan > 0 ? { so: soHuyHieu(t.tiep_nhan), cham: '', cau: `${t.tiep_nhan} hồ sơ chưa chuyển quá ${t.so_ngay} ngày` } : null
+  if (ma === 'tiep_nhan') {
+    return t.tiep_nhan > 0 ? { so: soHuyHieu(t.tiep_nhan), cham: '',
+      cau: `${so(t.tiep_nhan)} hồ sơ chưa chuyển quá ${t.so_ngay} ngày (tổng ${so(t.tiep_nhan_tong)} chưa chuyển)` } : null
+  }
   if (ma !== 'ra_soat_ocr' || (t.chua_kiem <= 0 && t.bao_cao <= 0)) return null
-  const cau = [t.chua_kiem > 0 ? `${t.chua_kiem} dòng chưa kiểm` : '', t.bao_cao > 0 ? `${t.bao_cao} báo cáo chờ bàn giao` : ''].filter(Boolean).join(' · ')
-  return { so: soHuyHieu(t.chua_kiem > 0 ? t.chua_kiem : t.bao_cao), cham: '', cau }
+  // huy hiệu chỉ đếm báo cáo chờ bàn giao (số nhỏ, làm được ngay); dòng chưa kiểm thường hàng nghìn suốt lúc làm → chỉ ở câu
+  const cau = [t.chua_kiem > 0 ? `${so(t.chua_kiem)} dòng chưa kiểm` : '', t.bao_cao > 0 ? `${so(t.bao_cao)} báo cáo chờ bàn giao` : ''].filter(Boolean).join(' · ')
+  return { so: soHuyHieu(t.bao_cao), cham: '', cau }
 }
 
 // ------------------------------------------------------------------------------------------------ đọc

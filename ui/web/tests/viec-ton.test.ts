@@ -64,11 +64,12 @@ describe('huy hiệu và câu của từng mục', () => {
     expect(nhacMuc('luong_ocr', vt({ cho: 2 }))).toEqual({ so: '', cham: 'song', cau: 'Máy thợ đang chạy · 2 việc chờ' })
   })
 
-  it('Tiếp nhận: hồ sơ tồn quá hạn; Rà soát OCR: dòng chưa kiểm, hết thì báo cáo chờ bàn giao; mục khác / chưa đọc: không nhắc', () => {
+  it('Tiếp nhận: hồ sơ tồn quá hạn kèm tổng chưa chuyển; Rà soát OCR: huy hiệu chỉ là báo cáo chờ bàn giao, dòng chưa kiểm chỉ ở câu', () => {
     expect(nhacMuc('tiep_nhan', vt())).toBeNull()
-    expect(nhacMuc('tiep_nhan', vt({ tiep_nhan: 4 }))).toEqual({ so: '4', cham: '', cau: '4 hồ sơ chưa chuyển quá 3 ngày' })
+    expect(nhacMuc('tiep_nhan', vt({ tiep_nhan: 4 }))).toEqual({ so: '4', cham: '', cau: '4 hồ sơ chưa chuyển quá 3 ngày (tổng 9 chưa chuyển)' })
     expect(nhacMuc('ra_soat_ocr', vt())).toBeNull()
-    expect(nhacMuc('ra_soat_ocr', vt({ chua_kiem: 120, bao_cao: 2 }))).toEqual({ so: '99+', cham: '', cau: '120 dòng chưa kiểm · 2 báo cáo chờ bàn giao' })
+    expect(nhacMuc('ra_soat_ocr', vt({ chua_kiem: 1240, bao_cao: 2 }))).toEqual({ so: '2', cham: '', cau: '1.240 dòng chưa kiểm · 2 báo cáo chờ bàn giao' })
+    expect(nhacMuc('ra_soat_ocr', vt({ chua_kiem: 1240 }))).toEqual({ so: '', cham: '', cau: '1.240 dòng chưa kiểm' })   // không huy hiệu, chỉ có câu
     expect(nhacMuc('ra_soat_ocr', vt({ bao_cao: 2 }))).toEqual({ so: '2', cham: '', cau: '2 báo cáo chờ bàn giao' })
     expect(nhacMuc('ban_do', vt({ tiep_nhan: 4, chua_kiem: 5 }))).toBeNull()
     expect(nhacMuc('tiep_nhan', null)).toBeNull()
@@ -79,6 +80,10 @@ describe('huy hiệu và câu của từng mục', () => {
     let w = chip(null)
     expect(w.find('.bieu-tuong').exists()).toBe(true)
     expect(w.find('[data-slot="base"]').exists()).toBe(false)
+    w = chip(nhacMuc('ra_soat_ocr', vt({ chua_kiem: 5000 })))          // chỉ có dòng chưa kiểm: không huy hiệu, không chấm
+    expect(w.find('[data-slot="base"]').exists()).toBe(false)
+    w = chip(nhacMuc('ra_soat_ocr', vt({ chua_kiem: 5000, bao_cao: 3 })))
+    expect(w.find('[data-slot="base"]').text()).toBe('3')
     w = chip(nhacMuc('tiep_nhan', vt({ tiep_nhan: 250 })))
     expect(w.find('[data-slot="base"]').text()).toBe('99+')
     w = chip(nhacMuc('luong_ocr', vt()))
@@ -91,9 +96,11 @@ describe('huy hiệu và câu của từng mục', () => {
   })
 
   it('HuyHieuMuc khi thanh bên mở: huy hiệu / chấm đứng riêng có aria-label đọc được; không nhắc thì không vẽ gì', () => {
-    let w = trong(HuyHieuMuc, { roi: true, nhac: nhacMuc('ra_soat_ocr', vt({ chua_kiem: 7 })) })
-    expect(w.find('[role="img"]').attributes('aria-label')).toBe('7 dòng chưa kiểm')
-    expect(w.find('[role="img"]').text()).toBe('7')
+    let w = trong(HuyHieuMuc, { roi: true, nhac: nhacMuc('ra_soat_ocr', vt({ chua_kiem: 7, bao_cao: 1 })) })
+    expect(w.find('[role="img"]').attributes('aria-label')).toBe('7 dòng chưa kiểm · 1 báo cáo chờ bàn giao')
+    expect(w.find('[role="img"]').text()).toBe('1')
+    w = trong(HuyHieuMuc, { roi: true, nhac: nhacMuc('ra_soat_ocr', vt({ chua_kiem: 7 })) })
+    expect(w.find('[role="img"]').exists()).toBe(false)
     w = trong(HuyHieuMuc, { roi: true, nhac: nhacMuc('luong_ocr', vt({ song: false })) })
     expect(w.find('[role="img"]').attributes('aria-label')).toBe(MAY_THO_TAT)
     w = trong(HuyHieuMuc, { roi: true, nhac: null })
