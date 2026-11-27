@@ -1,6 +1,6 @@
 # Kế hoạch cải thiện toàn dự án
 
-Trạng thái: **đề xuất, chờ người dùng chốt** (lập 28/11/2026 theo yêu cầu "sử dụng last30days để plan cải thiện src, về tất cả khía cạnh từ system design, architecture, ui/ux design, kiểm thử bảo mật, non functional, functional requirement"). Tài liệu này chỉ là kế hoạch: chưa sửa dòng mã nào. Nó **không thay** [ke-hoach-rust.md](ke-hoach-rust.md) — lộ trình chuyển sang Rust (GĐ4–GĐ6) vẫn chạy song song; ở đây chỉ nêu việc cần làm thêm quanh nó. Số dòng trong các dẫn chứng `file:dòng` theo `main` bản `29b7fb4a` (28/11/2026); mã đổi thì số dòng lệch dần.
+Trạng thái: **đã duyệt 28/11/2026, đang triển khai theo đợt** — người dùng: "VH-1 (P0) bỏ lại còn đâu triển khai hết", "Bộ cài Windows: giữ như cũ", "có đổi màu chữ phụ đậm hơn. Có thể sẽ có người dùng máy tính bảng" (mục 11 ghi từng chốt; lập 28/11/2026 theo yêu cầu "sử dụng last30days để plan cải thiện src, về tất cả khía cạnh từ system design, architecture, ui/ux design, kiểm thử bảo mật, non functional, functional requirement"). Tài liệu này chỉ là kế hoạch: chưa sửa dòng mã nào. Nó **không thay** [ke-hoach-rust.md](ke-hoach-rust.md) — lộ trình chuyển sang Rust (GĐ4–GĐ6) vẫn chạy song song; ở đây chỉ nêu việc cần làm thêm quanh nó. Số dòng trong các dẫn chứng `file:dòng` theo `main` bản `29b7fb4a` (28/11/2026); mã đổi thì số dòng lệch dần.
 
 Mục lục
 
@@ -305,13 +305,13 @@ Luồng một ngày hiện nay: điện thoại gửi hồ sơ → **Tiếp nh�
 
 | Mã | Đề xuất | Ưu tiên | Công | Phụ thuộc |
 |---|---|---|---|---|
-| VH-1 | Chuyển app OAuth sang In production, cấp lại token Drive | P0 | S | chỉ người dùng làm được |
+| VH-1 | Chuyển app OAuth sang In production, cấp lại token Drive — **để lại (chốt 28/11/2026)** | P0 | S | chỉ người dùng làm được |
 | VH-2 | Đưa bản lên: migration trước khi dừng, kiểm khói, tự lùi | P0 | M | — |
 | VH-3 | Kiểm hợp lệ cấu hình lúc khởi động; một bảng biến sinh từ mã | P1 | S | — |
 | VH-4 | Giới hạn tài nguyên và siết quyền của dịch vụ systemd | P1 | S | — |
 | VH-5 | Đợt cập nhật nền theo tra cứu 30 ngày | P1 | S | — |
 | VH-6 | Trả lại kiểm tự động mỗi PR bằng lượt nhanh trên máy riêng | P1 | M | BM-3, PC-5, người dùng chốt |
-| VH-7 | Phát hành app: kênh thử; quyết định ký số bộ cài | P2 | M | người dùng chốt |
+| VH-7 | Phát hành app: kênh thử; ký số bộ cài **giữ như cũ (chốt 28/11/2026)** | P2 | M | — |
 | VH-8 | Máy thợ một file Rust tự cập nhật có chữ ký | P2 | M | theo lộ trình đã chốt 28/11/2026 |
 | VH-9 | Sổ tay sự cố một trang + diễn tập khôi phục lên máy mới mỗi quý | P2 | S | — |
 
@@ -333,7 +333,7 @@ Ngày là dự kiến, tính từ 01/12/2026; mỗi đợt kết thúc bằng m�
 
 | Đợt | Thời gian | Việc | Kết quả nhìn thấy |
 |---|---|---|---|
-| 0 — thắng nhanh | ngay, 1–3 ngày | VH-1 (người dùng), BM-1, BM-6, KT-9, KT-8, UX-7, VH-5, PC-8 bước một | token Drive không còn hết hạn sau 7 ngày; máy thợ không chạy lệnh lạ; có số token LLM mỗi hồ sơ |
+| 0 — thắng nhanh | ngay, 1–3 ngày | BM-1, BM-6, KT-9, KT-8, UX-7, VH-5, PC-8 bước một (VH-1 để lại — chốt 28/11/2026) | máy thợ không chạy lệnh lạ; có số token LLM mỗi hồ sơ |
 | 1 — chắn rủi ro | 01–14/12/2026 | BM-2, BM-3, BM-4, PC-4, KT-2, VH-2, PC-1 | CI chạy đủ ca và có ma trận phân quyền; đưa bản hỏng thì tự lùi; hết lỗi 500 khi nhiều tab tải lại |
 | 2 — bật Rust, hàng việc | 15–28/12/2026 | KT-1 nấc 1–2, KT-4, KT-5, UX-1, UX-3, CN-1, CN-3 | tuyến đọc do Rust trả lời; người dùng thấy trạng thái máy thợ và việc tồn |
 | 3 — tuyến ghi, phiên | 29/12/2026 – 11/01/2027 | KT-1 nấc 3 (bắt đầu), KT-3, BM-5, BM-7, BM-8 bước một, BM-9, PC-5, PC-6, CN-6 | lượt kiểm nhanh dưới 3 phút; có kiểm đầu-cuối; danh sách thí điểm đã chốt |
@@ -341,25 +341,27 @@ Ngày là dự kiến, tính từ 01/12/2026; mỗi đợt kết thúc bằng m�
 | 5 — chất lượng OCR, mở rộng | 26/01 – 08/02/2027 | CN-7, CN-8, CN-9, CN-10, BM-10, PC-8 bước hai, PC-9, VH-7, VH-8, lượt thử bảo mật tay đầu tiên | ít ô phải rà hơn; chi phí mỗi hồ sơ giảm; thêm được một xã bằng cấu hình |
 | Sau | khi có chốt | KT-6, KT-7 (b), KT-10, KT-11, PC-3, PC-7, PC-10, PC-11, UX-6, UX-8 – UX-10, BM-8 bước hai, BM-11 – BM-13, VH-6, VH-9, CN-11 | — |
 
-Mười hai việc đáng làm trước, theo thứ tự: VH-1 → BM-1 → KT-2 → BM-3 → BM-2 → PC-4 → VH-2 → KT-1 → PC-1 → KT-4 → BM-5 → PC-8.
+Việc đáng làm trước, theo thứ tự (VH-1 để lại theo chốt 28/11/2026): BM-1 → KT-2 → BM-3 → BM-2 → PC-4 → VH-2 → KT-1 → PC-1 → KT-4 → BM-5 → PC-8.
 
 ---
 
 ## 11. Việc cần người dùng chốt
 
-| # | Câu hỏi | Liên quan | Gợi ý |
+**Chốt 28/11/2026:** người dùng trả lời ba dòng (1, 8, 10–11) và bảo "còn đâu triển khai hết" — các dòng còn lại làm theo cột *Gợi ý*; việc phải làm trên máy chủ thật, trên máy chính hay ở Google (bật cửa Rust, tạo tài khoản Windows cho máy chạy CI, đặt khóa mã hóa) vẫn hỏi lại trước khi làm.
+
+| # | Câu hỏi | Liên quan | Gợi ý / chốt |
 |---|---|---|---|
-| 1 | Chuyển app OAuth Google sang In production (chỉ làm được bằng tài khoản của người dùng)? | VH-1 | Làm ngay |
+| 1 | Chuyển app OAuth Google sang In production (chỉ làm được bằng tài khoản của người dùng)? | VH-1 | **Chốt 28/11/2026: để lại, chưa làm** — token Drive vẫn hết hạn 7 ngày, tự kiểm vẫn nhắc từ ngày thứ 5 |
 | 2 | Ngày bật cửa Rust ở chế độ `so` trên máy chủ thật? | KT-1 | Sau đợt 1 |
 | 3 | Máy chạy CI: tài khoản Windows riêng trên máy chính, máy / máy ảo riêng, hay giữ nguyên? | BM-3 | Tài khoản riêng |
 | 4 | Khi nào trả lại kiểm tự động mỗi PR (đang "theo đợt" tạm thời từ 25/11/2026)? | VH-6 | Sau BM-3 và PC-5, chỉ lượt nhanh |
 | 5 | Phiên của điện thoại chỉ được chụp / gửi / ký, không vào được trang khác? | BM-5 | Có |
 | 6 | Ghi nhật ký mỗi lượt xem ảnh CCCD / GCN? Hạn lưu ảnh và nhật ký là bao lâu? Ai điền bảng văn bản cho phép? | BM-7, BM-13, BM-10 | Có ghi; hạn theo quy định đơn vị |
 | 7 | Mã hóa bản dump: khóa để ở máy chủ hay chỉ ở máy quản trị? Bản sao thứ hai của kho tệp đặt ở đâu? | PC-2, KT-7 | Khóa ở máy chủ trước; bản sao ở ổ máy quản trị |
-| 8 | Ký số bộ cài Windows: mua chứng thư, phát qua Store, hay giữ như cũ? | VH-7 | Giữ như cũ tới khi có máy ngoài nhóm dùng |
+| 8 | Ký số bộ cài Windows: mua chứng thư, phát qua Store, hay giữ như cũ? | VH-7 | **Chốt 28/11/2026: giữ như cũ** (không ký số); kênh thử vẫn làm |
 | 9 | Các phần thí điểm: Đổi tên theo mã GCN, cắt giấy / làm rõ PDF, Chia / Gộp — giữ, nối vào luồng chính hay gỡ? | CN-6 | Thử thật một lần rồi quyết |
-| 10 | Nhãn nút hủy thống nhất là "Hủy" hay "Thôi"? Cho đổi màu chữ phụ đậm hơn một bậc? | UX-2, UX-3 | "Hủy"; có đổi |
-| 11 | Có ai dùng máy tính bảng không? Khi nào có xã / phường thứ hai? | UX-6, PC-9 | — |
+| 10 | Nhãn nút hủy thống nhất là "Hủy" hay "Thôi"? Cho đổi màu chữ phụ đậm hơn một bậc? | UX-2, UX-3 | **Chốt 28/11/2026: đổi màu chữ phụ đậm hơn.** Nhãn nút chưa chọn rõ — làm theo gợi ý "Hủy", đổi lại được |
+| 11 | Có ai dùng máy tính bảng không? Khi nào có xã / phường thứ hai? | UX-6, PC-9 | **Chốt 28/11/2026: có thể có người dùng máy tính bảng** → làm UX-6; xã thứ hai chưa có ngày |
 | 12 | Bản web chuyển sang cookie HttpOnly (đụng app và hai bản xác thực)? Có cần giảm mức mất dữ liệu từ một giờ xuống vài phút? | BM-8, PC-3 | Chưa cần cả hai |
 | 13 | Giảm ảnh gửi LLM (chỉ gửi vùng cắt, căn cước đọc cục bộ) nếu đo thấy chất lượng không giảm? | BM-10, PC-8 | Có, sau khi đo |
 
