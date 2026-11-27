@@ -224,7 +224,7 @@ describe('mã nguồn giao diện: bảng', () => {
     '../src/components/chung/EditableGrid.vue',           // lưới sửa ô cuộn ảo của Sổ theo dõi (có cột STT, sắp ở máy chủ)
     '../src/components/chung/TheThua.vue',                // khung so hai bộ bản đồ trong thẻ thửa (3 cột nhãn / bộ phụ / bộ chính)
     '../src/components/tien_do/BaoCaoNgay.vue',           // bản xem trước báo cáo ngày: in đúng mẫu, đã có cột STT
-    '../src/pages/nhap_don.vue',                          // lưới thửa của đơn: gõ như Excel, đã có cột STT
+    '../src/pages/nhap_don.vue',                          // lưới thửa + lưới người chung quyền của đơn: gõ như Excel, đã có cột STT
     '../src/components/ra_soat_ocr/LuoiHoSo.vue',         // chế độ Bảng của Rà soát OCR: gõ như Excel (kiểu lưới Nhập đơn), đã có cột STT
   ]
 

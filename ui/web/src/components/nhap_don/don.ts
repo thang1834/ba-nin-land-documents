@@ -32,6 +32,21 @@ export interface PhienDon {
 export interface DongThua {
   thua: string; to: string; dia_chi: string; dien_tich: string; loai_dat: string; thoi_han: string; nguon_goc: string
 }
+/** Một người sử dụng chung thửa đất — một dòng bảng Mẫu số 15a (27/11/2026, máy chủ: nhap_don_form.ThanhVien): cột (2)–(8) của mẫu. */
+export interface ThanhVien {
+  ho_ten: string; nam_sinh: string; loai_giay_to: string; so_giay_to: string; ngay_cap: string; noi_cap: string; dia_chi: string
+}
+export const tvTrong = (): ThanhVien => ({ ho_ten: '', nam_sinh: '', loai_giay_to: '', so_giay_to: '', ngay_cap: '', noi_cap: '', dia_chi: '' })
+/** Dòng thành viên có chữ ở ít nhất một ô (máy chủ: DD.cac_thanh_vien — dòng trống không vào trang 15a). */
+export const tvCoChu = (t: ThanhVien): boolean => Object.values(t).some(v => v.trim() !== '')
+/** Bật ô "Có chung quyền" lần đầu (danh sách còn trống): dòng 1 là người sử dụng đất đang kê khai (họ tên, năm sinh, CCCD, địa chỉ của mục
+ *  1), thêm một dòng trống cho người tiếp theo; danh sách đã có chữ giữ nguyên. */
+export function dsChungQuyen(cu: ThanhVien[], chu: { ho_ten: string; nam_sinh: string; cccd: string; dia_chi: string }): ThanhVien[] {
+  if (cu.some(tvCoChu)) return cu
+  const toi = { ...tvTrong(), ho_ten: chu.ho_ten, nam_sinh: chu.nam_sinh, so_giay_to: chu.cccd, dia_chi: chu.dia_chi,
+    loai_giay_to: chu.cccd.trim() ? 'CCCD' : '' }
+  return tvCoChu(toi) ? [toi, tvTrong()] : [tvTrong(), tvTrong()]
+}
 /** Kết quả tra một tờ / thửa trong danh sách phân loại Bước 1 (máy chủ POST /api/nhap-don/thua): co null = thiếu tờ / thửa hay địa bàn
  *  chưa có Bước 1. */
 export interface KetQuaThua {
@@ -271,6 +286,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     loai: { dat_o: [], nn1: [], nnN: [] } as Record<MaMau, string[]>,          // mã loại đất theo thứ tự chọn; nhận cả chữ gõ tay
     thoi_diem: '', thoi_diem_ngay: '', thoi_diem_kieu: CHI_NAM, thoi_han: '', nguon_goc: '',
     gt: ['CCCD', '', ''], bang: bangTrong(),
+    chung_quyen: false, cq: [] as ThanhVien[],                              // Mẫu số 15a (27/11/2026): ô tick + danh sách thành viên
     tb: tbTrong(),                                                            // ô riêng của Thông báo kết quả (16/11/2026)
   })
   const giay = ref<Giay>('don')
@@ -380,6 +396,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
         thoi_diem_ngay: f.thoi_diem_kieu === NGAY_THANG_NAM ? f.thoi_diem_ngay : '', thoi_han: f.thoi_han,
         nguon_goc: f.nguon_goc })
     }
+    if (f.chung_quyen) d.chung_quyen = f.cq.map(t => ({ ...t }))   // không tick: không gửi (máy chủ: None — đơn như cũ)
     // ngay_dk: ngày đăng ký trong nội dung xác nhận mặc định của thông báo = ngày đơn đã lưu đang mở ('' = ngày ký thông báo)
     return { mau: f.mau, du_lieu: lamSach(d), don_id: don.id, don_rev: don.rev, giay: giay.value,
       tb: lamSach({ ...f.tb, ngay_dk: sua.value?.ngay_don ?? '' }) }
@@ -531,6 +548,11 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     if (!sua.value) dienDiaChiDong(f.bang[i]!)               // bản reactive của dòng vừa chèn
     return f.bang[i]!
   }
+  /** Ô "Có chung quyền" vừa bật / tắt: bật lần đầu → dòng 1 là người kê khai (dsChungQuyen); tắt giữ danh sách (bật lại vẫn còn). */
+  function batChungQuyen(bat: boolean) {
+    f.chung_quyen = bat
+    if (bat) f.cq = dsChungQuyen(f.cq, f)
+  }
   /** Xóa dòng `i` của bảng nhiều thửa. */
   function xoaDong(i: number) {
     f.bang.splice(i, 1)
@@ -616,7 +638,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
    *  hỏng form); dòng bảng thiếu ô được bù ô trống. */
   function apForm(formLuu: Record<string, unknown>) {
     const form = doiFormCu(formLuu)                                   // đơn lưu bằng bản có mục "Khác — gõ tay…"
-    Object.assign(f, { nam_sinh: '', dt_chung: '' })                  // ô thêm 16/11/2026: đơn lưu trước đó không có → trống, không giữ ô đơn trước
+    Object.assign(f, { nam_sinh: '', dt_chung: '', chung_quyen: false, cq: [] })    // ô thêm 16/11, 27/11/2026: đơn lưu trước đó không có → trống
     f.tb = tbTrong()
     const hien = f as unknown as Record<string, unknown>
     for (const k of Object.keys(hien)) {
@@ -627,6 +649,9 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     if (!['dat_o', 'nn1', 'nnN'].includes(f.mau)) f.mau = 'dat_o'
     const khoaDong = Object.keys(dongTrong()) as (keyof DongThua)[]              // chỉ giữ các ô hiện có của dòng (bỏ ô gõ tay bản cũ)
     f.bang = boDongTrongCuoi(f.bang.map(r => Object.fromEntries(khoaDong.map(k => [k, typeof r[k] === 'string' ? r[k] : ''])) as unknown as DongThua))
+    const khoaTv = Object.keys(tvTrong()) as (keyof ThanhVien)[]
+    f.cq = f.cq.filter(t => t && typeof t === 'object')
+      .map(t => Object.fromEntries(khoaTv.map(k => [k, typeof t[k] === 'string' ? t[k] : ''])) as unknown as ThanhVien)
     for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
       if (!Array.isArray(f.loai[m])) f.loai[m] = []
     }
@@ -676,7 +701,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     const goTay = (khoa: string, v: string) => (v === tuDien[khoa] ? '' : v)     // thời hạn / nguồn gốc máy điền sẵn không tính là đã gõ
     return [f.ho_ten, f.nam_sinh, f.cccd, f.dien_thoai, f.email, f.thua, f.to, f.dien_tich, f.dt_chung, f.thoi_diem, f.thoi_diem_ngay,
       goTay('th', f.thoi_han), goTay('ng', f.nguon_goc)]
-      .some(v => v.trim() !== '') || f.bang.some(dongCoChu) || Object.keys(don.tt?.anh ?? {}).length > 0
+      .some(v => v.trim() !== '') || f.bang.some(dongCoChu) || (f.chung_quyen && f.cq.some(tvCoChu))
+      || Object.keys(don.tt?.anh ?? {}).length > 0
   }
 
   /** Nạp một đơn đã lưu vào form để sửa → true khi đã nạp. Máy chủ mở phiên đơn mới chép sẵn ảnh đã lưu (thành đơn đang mở của máy);
@@ -737,7 +763,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     // false): trước đó Đơn mới / Thôi sửa giữ nguyên phiên, ảnh của đơn trước dính sang đơn sau
     if (d?.dien_thoai || tuyChon.luonPhien?.()) { boPhien(); void moPhien('') }
     Object.assign(f, { ho_ten: '', nam_sinh: '', cccd: '', dien_thoai: '', email: '', thua: '', to: '', dien_tich: '', dt_chung: '',
-      thoi_diem: '', thoi_diem_ngay: '', thoi_han: '', nguon_goc: '' })
+      thoi_diem: '', thoi_diem_ngay: '', thoi_han: '', nguon_goc: '', chung_quyen: false, cq: [] })
     f.gt = ['CCCD', '', '']
     f.tb = tbTrong()
     f.loai = d ? macDinhLoai(d) : { dat_o: [], nn1: [], nnN: [] }
@@ -750,5 +776,5 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
 
   return { md, baoDoi, loiNap, f, giay, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
     moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong, chenDong, xoaDong, daGo,
-    canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo }
+    canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo, batChungQuyen }
 }
