@@ -6,7 +6,7 @@
 //! Nhường Python: máy chủ nối Google Drive (bản Python hẹn việc nền `dong_bo_nen` đưa bản mới lên Google Sheet sau mỗi lần file đổi — cửa
 //! chưa gọi Drive) khi lệnh ghi thành công (lỗi 403 / 404 / 409 / 422 thì cửa vẫn trả lời; nhường trước khi ghi tệp nào vào kho); kho tệp
 //! chưa đặt / tệp không còn trên đĩa; sổ hỏng kiểu lạ; số pydantic tự đổi kiểu, lỗi lồng trong `ban_giao`; câu `cau_khai_dia_ban` của bản
-//! đóng gói (máy chủ luôn là bản quản trị: "… ở trang Quản trị"). Lịch 23:00 (trung_tam/lich_bao_cao_ngay.py) ở lại Python.
+//! đóng gói (máy chủ luôn là bản quản trị: "… ở trang Quản trị"). Lịch 23:00 dùng lại [`chay`] / [`ghi_het`] (viec_nen::lich).
 
 use std::path::Path;
 
@@ -23,7 +23,7 @@ use loi::ngay::Ngay;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::Row;
+use sqlx::{PgConnection, Row};
 
 use super::than::{Chu, Co};
 use super::{Ghi, NhatKy, Rong, TraLoi, kho, tra};
@@ -68,12 +68,12 @@ pub fn dau_tep(r: &mut Response<axum::body::Body>) {
 }
 
 /// `_khoa(phien, id_)`
-async fn khoa(g: &mut Ghi<'_>, id: i64) -> Kq<()> {
+pub(crate) async fn khoa(kn: &mut PgConnection, id: i64) -> Kq<()> {
     let b = i32::try_from(id % 2_000_000_000).map_err(|_| Loi::Nhuong("id lạ"))?;
     sqlx::query("SELECT pg_advisory_xact_lock($1, $2)")
         .bind(KHOA)
         .bind(b)
-        .execute(&mut *g.kn)
+        .execute(kn)
         .await?;
     Ok(())
 }
@@ -86,14 +86,14 @@ fn can_nhuong_drive(g: &Ghi<'_>) -> Kq<()> {
     Ok(())
 }
 
-/// `NguonCsdl._ghi`: tệp vào kho rồi vào cây tệp của địa bàn (tep_dia_ban.ghi).
-async fn ghi_tep(g: &mut Ghi<'_>, goc: &Path, id: i64, duong: &str, nd: Vec<u8>) -> Kq<()> {
+/// `NguonCsdl._ghi`: tệp vào kho rồi vào cây tệp của địa bàn (tep_dia_ban.ghi). `nguoi`: người sửa (None: lịch 23:00, không người).
+async fn ghi_tep(kn: &mut PgConnection, nguoi: Option<i64>, goc: &Path, id: i64, duong: &str, nd: Vec<u8>) -> Kq<()> {
     let sha: String = Sha256::digest(&nd).iter().map(|b| format!("{b:02x}")).collect();
     let co = i64::try_from(nd.len()).map_err(|_| Loi::Nhuong("tệp quá lớn"))?;
     kho::nhan(goc, &sha, Bytes::from(nd)).await?;
     let tid: Option<i64> = sqlx::query_scalar("SELECT id FROM tep WHERE sha256 = $1")
         .bind(&sha)
-        .fetch_optional(&mut *g.kn)
+        .fetch_optional(&mut *kn)
         .await?;
     let tid = match tid {
         Some(t) => t,
@@ -101,14 +101,14 @@ async fn ghi_tep(g: &mut Ghi<'_>, goc: &Path, id: i64, duong: &str, nd: Vec<u8>)
             sqlx::query_scalar("INSERT INTO tep (sha256, co) VALUES ($1, $2) RETURNING id")
                 .bind(&sha)
                 .bind(co)
-                .fetch_one(&mut *g.kn)
+                .fetch_one(&mut *kn)
                 .await?
         }
     };
     let bg = sqlx::query("SELECT id, tep_id, phien_ban FROM tep_dia_ban WHERE dia_ban_id = $1 AND duong = $2 FOR UPDATE")
         .bind(id)
         .bind(duong)
-        .fetch_optional(&mut *g.kn)
+        .fetch_optional(&mut *kn)
         .await?;
     match bg {
         None => {
@@ -116,8 +116,8 @@ async fn ghi_tep(g: &mut Ghi<'_>, goc: &Path, id: i64, duong: &str, nd: Vec<u8>)
                 .bind(id)
                 .bind(duong)
                 .bind(tid)
-                .bind(g.ai.nguoi_id)
-                .execute(&mut *g.kn)
+                .bind(nguoi)
+                .execute(&mut *kn)
                 .await?;
         }
         Some(r) if r.try_get::<i64, _>("tep_id")? != tid => {
@@ -127,8 +127,8 @@ async fn ghi_tep(g: &mut Ghi<'_>, goc: &Path, id: i64, duong: &str, nd: Vec<u8>)
             .bind(r.try_get::<i64, _>("id")?)
             .bind(tid)
             .bind(r.try_get::<i32, _>("phien_ban")? + 1)
-            .bind(g.ai.nguoi_id)
-            .execute(&mut *g.kn)
+            .bind(nguoi)
+            .execute(&mut *kn)
             .await?;
         }
         Some(_) => {}
@@ -137,17 +137,17 @@ async fn ghi_tep(g: &mut Ghi<'_>, goc: &Path, id: i64, duong: &str, nd: Vec<u8>)
 }
 
 /// Ghi lần lượt các tệp đã dựng (cùng thứ tự lệnh ghi của bản Python).
-async fn ghi_het(g: &mut Ghi<'_>, goc: &Path, id: i64, cac: Vec<(&'static str, Vec<u8>)>) -> Kq<()> {
+pub(crate) async fn ghi_het(kn: &mut PgConnection, nguoi: Option<i64>, goc: &Path, id: i64, cac: Vec<(&'static str, Vec<u8>)>) -> Kq<()> {
     for (duong, nd) in cac {
-        ghi_tep(g, goc, id, duong, nd).await?;
+        ghi_tep(&mut *kn, nguoi, goc, id, duong, nd).await?;
     }
     Ok(())
 }
 
 /// Mốc giờ Việt Nam lúc này (TDR._hom_nay): (ngày, isoformat(timespec='seconds')).
-async fn hom_nay(g: &mut Ghi<'_>) -> Kq<(Ngay, String)> {
+pub(crate) async fn hom_nay(kn: &mut PgConnection) -> Kq<(Ngay, String)> {
     let luc: String = sqlx::query_scalar(concat!("SELECT ", crate::sql_gio_vn!("clock_timestamp()")))
-        .fetch_one(&mut *g.kn)
+        .fetch_one(kn)
         .await?;
     let so = |a: usize, z: usize| luc.get(a..z).and_then(|s| s.parse::<i64>().ok());
     let ngay = match (so(0, 4), so(5, 7), so(8, 10)) {
@@ -247,7 +247,7 @@ pub async fn tao_file(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if !dia_ban_duoc_xem(&mut *g.kn, &g.ai, id).await? {
         return Err(api(StatusCode::FORBIDDEN, "khong_du_quyen", CAU_CHUA_TAO, None));
     }
-    khoa(g, id).await?;
+    khoa(&mut *g.kn, id).await?;
     if sha_tep(&mut *g.kn, id, DUONG).await?.is_some() {
         return Err(api(StatusCode::CONFLICT, "da_co", "File báo cáo đã có.", None));
     }
@@ -271,7 +271,7 @@ pub async fn tao_file(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Some(Ok(nd)) => nd,
     };
     can_nhuong_drive(g)?;
-    ghi_het(g, &goc, id, vec![(DUONG, nd)]).await?;
+    ghi_het(&mut *g.kn, Some(g.ai.nguoi_id), &goc, id, vec![(DUONG, nd)]).await?;
     #[derive(Serialize)]
     struct SauNk<'a> {
         thon: &'a [String],
@@ -303,11 +303,11 @@ pub async fn tao_file(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 async fn sua_file(g: &mut Ghi<'_>, id: i64, ham: impl FnOnce(&mut bao_cao_ngay::bang::So, Ngay) -> loi::Kq<()>) -> Kq<()> {
     dia_ban_duoc_sua(&mut *g.kn, &g.ai, id).await?;
     let goc = goc_kho(g.app)?;
-    khoa(g, id).await?;
+    khoa(&mut *g.kn, id).await?;
     let Some(sha) = sha_tep(&mut *g.kn, id, DUONG).await? else {
         return Err(api(StatusCode::NOT_FOUND, "chua_co_file", CAU_CHUA_CO_FILE, None));
     };
-    let (ngay, _) = hom_nay(g).await?;
+    let (ngay, _) = hom_nay(&mut *g.kn).await?;
     let app = g.app;
     let kq = tokio::task::block_in_place(|| -> Kq<Doc<Vec<u8>>> {
         let cu = doc_kho(app, &sha)?;
@@ -332,7 +332,7 @@ async fn sua_file(g: &mut Ghi<'_>, id: i64, ham: impl FnOnce(&mut bao_cao_ngay::
         }
     };
     can_nhuong_drive(g)?;
-    ghi_het(g, &goc, id, vec![(DUONG, nd)]).await
+    ghi_het(&mut *g.kn, Some(g.ai.nguoi_id), &goc, id, vec![(DUONG, nd)]).await
 }
 
 /// Thân `BanGiao` của một loại đất: số nguyên 0…SO_TOI_DA hay null; dạng khác (pydantic tự đổi kiểu / lỗi lồng) → nhường.
@@ -491,9 +491,9 @@ pub async fn ky_theo_doi(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 
 // ------------------------------------------------------------------------------------------------------------ POST cap-nhat
 /// Kết quả phần tính của ▶ Cập nhật hôm nay.
-struct CapNhat {
-    tep: Vec<(&'static str, Vec<u8>)>,
-    tdp: Vec<String>,
+pub(crate) struct CapNhat {
+    pub tep: Vec<(&'static str, Vec<u8>)>,
+    pub tdp: Vec<String>,
     bo_qua: Vec<String>,
     canh_bao: Vec<String>,
 }
@@ -514,7 +514,7 @@ fn tu_dem_cu(nd: Option<&[u8]>) -> Kq<Option<bao_cao_ngay::TuDem>> {
 /// `chay(ng, ngay, tinh_lai=False, email)` của scripts/bao_cao_ngay.py trên nguồn CSDL. Err(câu) = không cập nhật được (câu ✗ đã sửa
 /// như bản Python), lỗi đọc → câu của `_cau_file_hong`.
 #[allow(clippy::too_many_arguments)]
-fn chay(
+pub(crate) fn chay(
     ng: &mut NguonCsdl,
     file: Option<Vec<u8>>,
     tom: Option<&[u8]>,
@@ -620,12 +620,12 @@ pub async fn cap_nhat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let id = g.id()?;
     dia_ban_duoc_sua(&mut *g.kn, &g.ai, id).await?;
     let goc = goc_kho(g.app)?;
-    khoa(g, id).await?;
+    khoa(&mut *g.kn, id).await?;
     let tho = nguon::doc(&mut *g.kn, id).await?;
     let (_, ten_xa, cap) = cap_xa(&mut *g.kn, id).await?;
     let sha = sha_tep(&mut *g.kn, id, DUONG).await?;
     let sha_tt = sha_tep(&mut *g.kn, id, DUONG_TOM_TAT).await?;
-    let (ngay, luc) = hom_nay(g).await?;
+    let (ngay, luc) = hom_nay(&mut *g.kn).await?;
     let email = g.ai.email.clone();
     let app = g.app;
     let kq = tokio::task::block_in_place(|| {
@@ -639,7 +639,7 @@ pub async fn cap_nhat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Err((ma, cau)) => return Err(api(StatusCode::UNPROCESSABLE_ENTITY, ma, &cau, None)),
     };
     can_nhuong_drive(g)?;
-    ghi_het(g, &goc, id, kq.tep).await?;
+    ghi_het(&mut *g.kn, Some(g.ai.nguoi_id), &goc, id, kq.tep).await?;
     #[derive(Serialize)]
     struct SauNk<'a> {
         cap_nhat: String,
