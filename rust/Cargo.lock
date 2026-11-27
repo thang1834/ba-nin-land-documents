@@ -168,6 +168,7 @@ dependencies = [
  "don",
  "flate2",
  "keyring",
+ "llm_ocr",
  "loi",
  "lopdf",
  "microstation",
@@ -209,9 +210,11 @@ dependencies = [
 name = "bao_cao_ngay"
 version = "0.1.0"
 dependencies = [
+ "cau_hinh",
  "loi",
  "regex",
  "serde_json",
+ "xlsx",
 ]
 
 [[package]]
@@ -1573,6 +1576,7 @@ name = "may_chu"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "bao_cao_ngay",
  "base64 0.22.1",
  "cau_hinh",
  "chrono",
@@ -1593,6 +1597,7 @@ dependencies = [
  "sqlx",
  "tokio",
  "tower-service",
+ "xlsx",
 ]
 
 [[package]]
