@@ -6,6 +6,8 @@ export class LoiApi extends Error {
   ma: string
   loi: string
   than: Record<string, unknown>
+  /** Số giây máy chủ bảo đợi (header Retry-After) — null: không gửi. */
+  doi: number | null = null
 
   constructor(status: number, ma: string, loi: string, than: Record<string, unknown> = {}) {
     super(loi)

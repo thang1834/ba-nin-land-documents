@@ -37,7 +37,8 @@ function boXem() {
 /** Đọc đơn đang mở; đơn khác đơn đang xem → bỏ ảnh xem lại của đơn trước. */
 async function docDon() {
   try {
-    const moi = chuanDon(await trungTam.get<DonMoDt>(`/api/v1/dia-ban/${props.diaBan}/don-mo`))
+    // hỏi theo nhịp NHIP_MS: lượt sau là lần thử lại → tắt thử lại của lớp gọi chung
+    const moi = chuanDon(await trungTam.get<DonMoDt>(`/api/v1/dia-ban/${props.diaBan}/don-mo`, undefined, { thuLai: false }))
     if (don.value && moi.id !== don.value.id) {
       boXem()
       if (moi.id !== null) thongBao('Đã sang đơn mới', 'info')
