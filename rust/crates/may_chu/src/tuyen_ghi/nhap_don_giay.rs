@@ -6,7 +6,7 @@
 //! mẫu do công cụ khác lưu chỉ trùng sau chuẩn hóa XML → nhường). Kính gửi / địa
 //! danh theo địa bàn như `_noi` (`cau_hinh_cua`). Thân mang `don_id` của một đơn đang mở của chính người gọi (ảnh chữ ký / CCCD phải qua
 //! KhoDon của bản Python) → nhường; lỗi của mẫu (422 mau_loi — câu do Python viết) → nhường; du_lieu có `chung_quyen` khác null (đơn kèm
-//! trang Mẫu số 15a, 27/11/2026) → nhường.
+//! trang Mẫu số 15a, 27/11/2026), mẫu nnN (trang Danh sách các thửa đất khổ ngang, 27/11/2026 — crate `don` trả KhongChac) → nhường.
 
 use hyper::StatusCode;
 use loi::gia::{Tu, V};
