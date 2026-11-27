@@ -51,7 +51,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from trung_tam import bao_mat, bo_chay, dong_bo, may_tho, nhat_ky
+from trung_tam import bao_mat, bo_chay, cap_dia_ban, dong_bo, may_tho, nhat_ky
 from trung_tam import ban_giao_drive as BGD
 from trung_tam import goi_zip as GZ
 from trung_tam import mo_hinh as M
@@ -288,17 +288,18 @@ def xuat_bao_cao_gom(id_: int, vao: XuatGomVao, request: Request, ai: NguoiHienT
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     xong = {t: (a, b) for t, a, b in bo_chay.phien_cua_thon(phien, id_) if a is not None}
+    t = cap_dia_ban.thon(phien.get(M.DiaBan, id_))                  # phường: TDP (28/11/2026)
     if not xong:
-        raise LoiApi(422, DU_LIEU_SAI, 'Chưa thôn nào OCR xong trên máy chủ — chạy Bước 4 cho ít nhất một thôn trước.')
+        raise LoiApi(422, DU_LIEU_SAI, f'Chưa {t} nào OCR xong trên máy chủ — chạy Bước 4 cho ít nhất một {t} trước.')
     chon = list(xong) if vao.thon is None else list(dict.fromkeys(vao.thon))
     if not chon:
-        raise LoiApi(422, DU_LIEU_SAI, 'Bước 5 cần chọn phiên Bước 4 — chọn ít nhất một thôn', truong='thon')
-    if la := [t for t in chon if t not in xong]:
-        raise LoiApi(422, DU_LIEU_SAI, f'{", ".join(la)} chưa OCR xong (hoặc không có trong danh sách thôn) — bỏ khỏi báo cáo gom.', truong='thon')
+        raise LoiApi(422, DU_LIEU_SAI, f'Bước 5 cần chọn phiên Bước 4 — chọn ít nhất một {t}', truong='thon')
+    if la := [x for x in chon if x not in xong]:
+        raise LoiApi(422, DU_LIEU_SAI, f'{", ".join(la)} chưa OCR xong (hoặc không có trong danh sách {t}) — bỏ khỏi báo cáo gom.', truong='thon')
     cac_po = [xong[t][0] for t in chon] + ([xong[t][1] for t in chon if xong[t][1] is not None] if vao.kem_ddk else [])
     co_bang = _co_bang_mac_dinh(phien, cac_po)
     if thieu := [p.ma for p in cac_po if p.id not in co_bang]:
-        raise LoiApi(422, DU_LIEU_SAI, f'Phiên {", ".join(thieu)} chưa có bảng rà soát trên máy chủ — bỏ thôn đó khỏi báo cáo gom.',
+        raise LoiApi(422, DU_LIEU_SAI, f'Phiên {", ".join(thieu)} chưa có bảng rà soát trên máy chủ — bỏ {t} đó khỏi báo cáo gom.',
                      truong='thon')
     if len(cac_po) == 1:                        # một thôn, không kèm đơn: báo cáo của riêng phiên đó (như giao diện trên máy)
         return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(_xep_mot_phien(phien, ai, cac_po[0], bo_chay.BANG_MAC_DINH, vao)))
