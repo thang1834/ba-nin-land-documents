@@ -31,7 +31,7 @@ import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import HangDiaBanTt from '../components/chung/HangDiaBanTt.vue'
 import Paginator from '../components/chung/Paginator.vue'
-import { chuThon, chuThonNho } from '../components/chung/cap-don-vi'
+import { chuCaXa, chuThon, chuThonNho } from '../components/chung/cap-don-vi'
 import { banDem, boDoiGoc, docDem, khoaDemNho, soO } from '../components/chung/dem-nho'
 import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
 import { cungQuery, docPhien, ghepQuery, ghiPhien, locSangQuery, locTuQuery } from '../components/chung/nho-phien'
@@ -369,7 +369,8 @@ const CA_XA = 'ca_xa'                              // ô chọn không nhận gi
 const TAT_CA_THON = LOC_NOP[0]!
 const thon = computed(() => chuThon(capXaDangChon()))           // 'Thôn' / 'TDP' theo cấp địa bàn (27/11/2026)
 const thonNho = computed(() => chuThonNho(capXaDangChon()))
-const luaChonTheo = computed(() => [{ label: 'Cả xã', value: CA_XA }, { label: thon.value, value: 'thon' },
+const caXa = computed(() => chuCaXa(capXaDangChon()))                   // 'cả xã' / 'cả phường'
+const luaChonTheo = computed(() => [{ label: caXa.value[0]!.toUpperCase() + caXa.value.slice(1), value: CA_XA }, { label: thon.value, value: 'thon' },
   ...(so.value?.co_thon_cu ? [{ label: 'Thôn cũ', value: 'thon_cu' }] : [])])
 const theoChon = computed({
   get: () => loc.theo || CA_XA,

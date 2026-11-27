@@ -78,16 +78,18 @@ def kiem_truoc(phien, dia_ban_id, ma, thon):
     đang mở của phiên tới hết giao dịch — máy thợ nhận việc sau đó thì gói đã có hồ sơ này."""
     from trung_tam import may_tho as MT
     from trung_tam.routers.don_dkdd import cau_da_ocr, ma_da_ocr
+    from trung_tam import cap_dia_ban
     config = TN.loi()[0]
+    t = config.chu_thon(cap_dia_ban.cap_xa_id(phien, dia_ban_id))          # phường: TDP (28/11/2026)
     try:
         ma_phien, don_vi = config.phien_ddk_cua(thon), config.ten_don_vi(thon)
     except ValueError:
-        raise LoiApi(422, 'du_lieu_sai', f'Tên thôn "{thon}" không dùng được làm phiên OCR đơn ĐKĐĐ — nhờ quản trị viên sửa tên thôn.',
+        raise LoiApi(422, 'du_lieu_sai', f'Tên {t} "{thon}" không dùng được làm phiên OCR đơn ĐKĐĐ — nhờ quản trị viên sửa tên {t}.',
                      truong='thon') from None
     phien.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{dia_ban_id}:{ma_phien}'})
     v = TN._viec_mo(phien, dia_ban_id, f'ocr:{ma_phien}', khoa_hang=True)
     if v is not None and v.trang_thai == 'dang_lam':
-        raise LoiApi(409, 'dang_ocr', f'Máy thợ đang chạy OCR đơn ĐKĐĐ của thôn {thon} — chờ xong rồi lưu lại.', thon=[thon])
+        raise LoiApi(409, 'dang_ocr', f'Máy thợ đang chạy OCR đơn ĐKĐĐ của {t} {thon} — chờ xong rồi lưu lại.', thon=[thon])
     khoa = config.khoa_ma_ho_so(ma)
     da_ocr = ma_da_ocr(phien, dia_ban_id, khoa)
     if da_ocr:
@@ -95,7 +97,7 @@ def kiem_truoc(phien, dia_ban_id, ma, thon):
     for dv, duong in phien.execute(select(M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.dia_ban_id == dia_ban_id,
                                                                                        M.HoSoQuet.loai == 'ddk')):
         if '/' in duong and config.khoa_ma_ho_so(duong.split('/', 1)[0]) == khoa:
-            raise LoiApi(409, 'trung_ma', f'Mã {ma} đã có trong hồ sơ đơn ĐKĐĐ chờ OCR của thôn {dv} — không lưu trùng.')
+            raise LoiApi(409, 'trung_ma', f'Mã {ma} đã có trong hồ sơ đơn ĐKĐĐ chờ OCR của {t} {dv} — không lưu trùng.')
     po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban_id, M.PhienOcr.ma == ma_phien)).scalar()
     if po is not None:
         MT.chan_khi_ep_chay_lai(phien, po)
