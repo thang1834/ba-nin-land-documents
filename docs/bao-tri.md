@@ -543,6 +543,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 27/11/2026 | Kiểm chéo #751 (danh sách đã làm do máy quản trị đẩy lên sang Rust): tên file có / \ : hay '.' (Python lưu Path(ten).name — bản gốc lưu nguyên tên, so "giống" sai) và phần tử dong không phải dict kèm lỗi khác (lỗi lồng pydantic) → nhường Python; +37 ca so hai bản (giữ bản máy chủ khi chỉ khác chủ / địa chỉ, ghi_de, người lưu rồi máy đẩy, 422 / 403 / 404, dạng nhường). |
 | 27/11/2026 | Giao diện gọi theo cấp địa bàn (người dùng: phường có tổ dân phố, không phải thôn): phường → TDP, xã → thôn ở nhãn / cột / nút / thông báo mọi trang (cap-don-vi.ts chuThon, chuThonNho, capXaChung; web.ts capXaDangChon); đặc khu, chưa biết cấp, bảng lẫn xã với phường → "Thôn / TDP"; câu do máy chủ sinh (lỗi, Google Sheet, Excel) làm ở PR sau (PR #765). |
 | 27/11/2026 | Người dùng: "ấn vào bộ bản đồ nào thì hiển thị modal danh sách tờ bản đồ của bộ đó … Trang chỉ hiển thị danh sách bộ bản đồ thôi": Quản trị › Bộ bản đồ chỉ còn bảng bộ + Việc đọc bản đồ; khối File .dgn (tải file, Số tờ, bảng file / tờ, nút Đọc, xóa tờ không rõ nguồn) dời vào hộp UModal "File .dgn của bộ "<tên>"" mở bằng nút File .dgn (#763). |
+| 27/11/2026 | Người dùng: "cải thiện ui phần này" (khung Địa bàn làm việc đầu trang): CSS `gtdd-db*` của bản trên máy đã gỡ cùng 8501 nên khung hiện như chữ trần — dựng lại bằng class Tailwind (nhãn cấp nhỏ xám thẳng cột, ô chọn có viền cùng cỡ, khung 18 rem); phường ghi *(cả phường)* (#771). |
 
 ## 8. Gói phát máy khác (đã gỡ)
 

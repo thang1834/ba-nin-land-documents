@@ -68,7 +68,8 @@ Mục lục
 
 ### 2.4 Ô Thôn / TDP
 
-- Dòng thứ ba của khung chọn (17/11/2026): *(cả xã)* + thôn của địa bàn đang chọn khai trên máy chủ (`GET /api/v1/dia-ban/{id}/thon`, giữ ở `web.dsThon`; `web.ts` `napThonWeb` đọc lại khi đổi địa bàn, mỗi lần mở khung và sau mỗi lệnh ghi của trang Quản trị); địa bàn chưa khai thôn nào thì không có dòng. Chọn thôn → `nguCanhWeb(db, thôn)` đặt `nguCanh.tdp` (tên thẻ trình duyệt vẫn chỉ ghi xã).
+- Bố cục khung (27/11/2026, người dùng: "cải thiện ui phần này"): nhãn cấp nhỏ, xám, một cột thẳng hàng bên trái; ba ô chọn có viền, cùng cỡ, rộng hết khung (khung rộng 18 rem).
+- Dòng thứ ba của khung chọn (17/11/2026): *(cả xã)* — phường ghi *(cả phường)* (27/11/2026) — + thôn của địa bàn đang chọn khai trên máy chủ (`GET /api/v1/dia-ban/{id}/thon`, giữ ở `web.dsThon`; `web.ts` `napThonWeb` đọc lại khi đổi địa bàn, mỗi lần mở khung và sau mỗi lệnh ghi của trang Quản trị); địa bàn chưa khai thôn nào thì không có dòng. Chọn thôn → `nguCanhWeb(db, thôn)` đặt `nguCanh.tdp` (tên thẻ trình duyệt vẫn chỉ ghi xã).
 - Thôn mở lần trước nhớ **theo từng địa bàn** trên máy (`localStorage` `banin_web_thon` = `{mã địa bàn: tên thôn}`): mở lại trang hay đổi địa bàn thì về thôn đã nhớ của địa bàn đó, không có thì cả xã. Thôn đang chọn không còn trên máy chủ (quản trị viên xóa / đổi tên) → về *(cả xã)*, bỏ nhớ. Không đọc được danh sách thôn (mất mạng) → giữ thôn đang chọn, ô còn *(cả xã)* + thôn đó.
 - Trang dùng thôn này: **Bản đồ** (mặc định ô Thôn / TDP và Phạm vi của trang — mục 6), **Nhập đơn đăng ký** (địa chỉ mặc định của form theo thôn — mục 3c), dòng thôn đang làm ở mục Thôn / TDP của trang Quản trị; các trang còn lại không đọc thôn nhưng vẫn nạp lại khi đổi (Rà soát OCR bỏ nháp đang gõ, Sổ theo dõi bỏ phần sửa chưa lưu); Tiếp nhận hồ sơ chọn thôn theo từng hồ sơ; trang Chạy bước OCR chọn đơn vị OCR riêng (mục 3).
 - Danh sách thôn sửa ở mục *Thôn / TDP* của trang Quản trị (mục 2.6).
