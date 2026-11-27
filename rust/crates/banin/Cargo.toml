@@ -21,6 +21,7 @@ cau_hinh = { path = "../cau_hinh" }
 chrono.workspace = true
 don = { path = "../don" }
 flate2.workspace = true
+llm_ocr = { path = "../llm_ocr" }
 loi = { path = "../loi" }
 lopdf.workspace = true
 microstation = { path = "../microstation" }
