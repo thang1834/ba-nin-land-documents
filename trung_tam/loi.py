@@ -8,6 +8,7 @@ import logging
 import secrets
 
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import TimeoutError as HetChoBe
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, Response
@@ -25,8 +26,10 @@ CHUA_DUOC_CAP = 'chua_duoc_cap'         # 403 — Gmail chưa được admin th�
 KHONG_DU_QUYEN = 'khong_du_quyen'       # 403 — không phải admin / không có quyền địa bàn
 CAN_CAP_NHAT = 'can_cap_nhat'           # 426 — app cũ hơn bản tối thiểu
 CSDL_LOI = 'csdl_loi'                   # 503 — không tới được CSDL
+QUA_TAI = 'qua_tai'                     # 503 — quá nhiều yêu cầu cùng lúc (cổng của phiên CSDL — csdl.Cong, hoặc bể kết nối hết chỗ)
 LOI_CHUONG_TRINH = 'loi_chuong_trinh'   # 500
 
+THU_LAI_SAU_GIAY = 3                    # Retry-After của 503 `qua_tai`
 _CHU_MA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'   # không 0/O, 1/I/L: đọc từ ảnh chụp màn hình không nhầm
 
 
@@ -41,14 +44,25 @@ class LoiApi(Exception):
         return {'loi': self.loi, 'ma': self.ma, **self.chi_tiet}
 
 
+def qua_tai():
+    """503 kèm header Retry-After (thân có `thu_lai_sau`, giây): máy chủ đang quá nhiều yêu cầu, lát nữa gọi lại là được."""
+    return LoiApi(503, QUA_TAI, 'Máy chủ đang bận — đợi vài giây rồi thử lại.', thu_lai_sau=THU_LAI_SAU_GIAY)
+
+
 def _json(status, than):
-    return JSONResponse(than, status_code=status)
+    return JSONResponse(than, status_code=status, headers={'Retry-After': str(than['thu_lai_sau'])} if 'thu_lai_sau' in than else None)
 
 
 def gan_bo_bat_loi(app):
     @app.exception_handler(LoiApi)
     async def _loi_api(_req, exc):
         return _json(exc.status, exc.than())
+
+    @app.exception_handler(HetChoBe)
+    async def _het_cho_be(req, _exc):
+        # lưới thứ hai sau cổng (csdl.Cong): bể kết nối hết chỗ quá csdl.HAN_CHO_BE_GIAY — trước 28/11/2026 là 500 sau 30 giây
+        nhat_ky.warning('bể kết nối CSDL hết chỗ · %s %s', req.method, getattr(req.scope.get('route'), 'path', '?'))
+        return _json(503, qua_tai().than())
 
     @app.exception_handler(RequestValidationError)
     async def _du_lieu_sai(_req, exc):
