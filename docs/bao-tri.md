@@ -558,6 +558,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Kế hoạch cải thiện UX-3 + UX-7 (#788; người dùng: "có đổi màu chữ phụ đậm hơn"): chữ phụ `#6b6b6b` đạt 4,5 : 1, chữ giao diện tối thiểu 12 px, tôn trọng giảm chuyển động của hệ điều hành; trang Bá Nin · Điện thoại bật `viewport-fit=cover` lúc mở, đệm vùng an toàn, ô nhập 16 px. |
 | 28/11/2026 | Kế hoạch cải thiện KT-2 (#790): máy chủ trung tâm có cổng của phiên CSDL (8 chỗ, xếp hàng tới 15 giây, quá thì 503 `qua_tai` kèm Retry-After; bể hết chỗ cũng 503 thay 500) — 60 yêu cầu cùng lúc hết cảnh 40 yêu cầu lỗi 500 sau 30 giây; `/suc-khoe` không qua cổng. Kiểm chéo độc lập: không rò chỗ; hạn chờ nâng 5 → 15 giây, Bước 0 trả chỗ khi nhả kết nối. |
 | 28/11/2026 | Kế hoạch cải thiện UX-1 (#792): lệnh đọc của giao diện tự thử lại khi máy chủ bận / mất mạng (3 lần, giãn cách, tôn trọng Retry-After — đi cùng 503 `qua_tai` của #790), câu theo mã lỗi khi trả lời không mang câu của máy chủ, lỗi chưa xử lý thành thông báo có nút Chép lỗi. |
+| 28/11/2026 | Kế hoạch cải thiện CN-9 (#795): nháp trang Rà soát OCR nhớ theo người đăng nhập + phiên + bảng + phiên bản dòng (trước chỉ theo địa bàn — người đăng nhập sau cùng thẻ thấy ô người trước gõ dở), hạn 24 giờ, tải lại mở đúng phiên / dòng, nút Bỏ nháp, dọn khi đăng xuất / 401. |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
