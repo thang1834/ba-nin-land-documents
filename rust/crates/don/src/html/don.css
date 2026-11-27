@@ -1,5 +1,6 @@
 
 @page { size: A4; margin: 0; }
+@page ngang { size: A4 landscape; margin: 0; }
 html { background: #ececec; }
 body { margin: 0; padding: 12px 0; font-family: Cambria, 'Times New Roman', serif; font-size: 11pt; color: #000; }
 .to { box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 0 auto 12px; padding: TRENmm PHAImm DUOImm TRAImm;
@@ -7,6 +8,7 @@ body { margin: 0; padding: 12px 0; font-family: Cambria, 'Times New Roman', seri
 .to:last-child { margin-bottom: 0; }
 .to:not(.an) { margin-bottom: 0; }
 .to.an { display: none; }
+.to.ngang { width: 297mm; min-height: 210mm; page: ngang; }
 html.trong-trang { cursor: grab; -webkit-user-select: none; user-select: none; }
 html.dang-keo, html.dang-keo * { cursor: grabbing !important; }
 #lat { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 2px;
@@ -28,9 +30,10 @@ p { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; }
 @media print {
   html, body { background: #fff; padding: 0; }
   #khung { height: auto !important; overflow: visible; }
-  #giay { width: auto; margin: 0 !important; transform: none !important; }
+  #giay { width: auto !important; margin: 0 !important; transform: none !important; }
   .to { width: auto; min-height: 0; margin: 0; box-shadow: none; }
   .to + .to { break-before: page; }
+  .to.ngang { width: auto; min-height: 0; }
   .to.an { display: block !important; }
   #lat { display: none !important; }
 }
