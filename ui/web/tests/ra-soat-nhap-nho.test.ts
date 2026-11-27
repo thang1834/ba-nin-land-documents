@@ -9,7 +9,7 @@ import { ganToast } from '../src/api/thong-bao'
 import { trangThai, type KhoiDong, type NguCanh } from '../src/api/trang-thai'
 import { datPhienWeb, web } from '../src/api/web'
 import {
-  apNhapNho, boNhapNho, cauKhoiPhuc, docNhapNho, ghiNhapNho, KHOA_NHAP_NHO, NHAP_NHO_HAN_MS, type BanNhapNho, type NoiNhap,
+  apNhapNho, boNhapNho, cauKhoiPhuc, docNhapNho, ghiNhapNho, KHOA_NHAP_NHO, moGhiNhapNho, NHAP_NHO_HAN_MS, type BanNhapNho, type NoiNhap,
 } from '../src/components/ra_soat_ocr/nhap-nho'
 import TrangRaSoat from '../src/pages/ra_soat_ocr.vue'
 import { boMayChuGia, datMayChuGia } from './may-chu-gia'
@@ -18,7 +18,7 @@ const NOI: NoiNhap = { nguoi: 'a@gmail.com', dia_ban: '1', phien: 'p2', bang: 'r
 const DONG = { 'HS1#1': { sua: { o: { H: 'Nguyễn Văn Mới' }, tt: 'Đã kiểm' }, pb: '1' }, 'HS1#2': { sua: { o: {}, gc: 'xem lại' }, pb: '4' } }
 const nho = () => JSON.parse(sessionStorage.getItem(KHOA_NHAP_NHO) ?? 'null') as BanNhapNho | null
 
-beforeEach(() => { sessionStorage.clear(); localStorage.clear() })
+beforeEach(() => { sessionStorage.clear(); localStorage.clear(); moGhiNhapNho() })
 
 describe('nhap-nho — bản nhớ trong sessionStorage của thẻ', () => {
   it('ghi rồi đọc lại đúng người + địa bàn; người khác / địa bàn khác không đọc được; hết dòng thì xóa bản nhớ', () => {
@@ -68,16 +68,21 @@ describe('nhap-nho — bản nhớ trong sessionStorage của thẻ', () => {
     expect(ghiNhapNho(NOI, DONG, '', 1000, null)).toBe(false)             // không có sessionStorage (chế độ riêng tư chặn hẳn)
     expect(docNhapNho('a@gmail.com', '1', 1000, null)).toBeNull()
   })
-  it('đăng xuất / hết phiên (datPhienWeb(null)) và đăng xuất trong app (xoaNgoaiTuyen) bỏ bản nhớ; đăng nhập thì không đụng', async () => {
-    ghiNhapNho(NOI, DONG, '')
-    datPhienWeb('p-1', 'a@gmail.com')
-    expect(nho()).not.toBeNull()
-    datPhienWeb(null)
-    expect(nho()).toBeNull()
-    ghiNhapNho(NOI, DONG, '')
-    await xoaNgoaiTuyen()
-    expect(nho()).toBeNull()
-  })
+  it('đăng xuất / hết phiên (datPhienWeb(null)) và đăng xuất trong app (xoaNgoaiTuyen) bỏ bản nhớ và khóa ghi tới khi trang dựng lại; đăng nhập thì không đụng',
+    async () => {
+      ghiNhapNho(NOI, DONG, '')
+      datPhienWeb('p-1', 'a@gmail.com')
+      expect(nho()).not.toBeNull()
+      datPhienWeb(null)
+      expect(nho()).toBeNull()
+      expect(ghiNhapNho(NOI, DONG, '')).toBe(false)                         // trang còn đang mở không viết lại được
+      expect(nho()).toBeNull()
+      moGhiNhapNho()                                                        // trang được dựng lại (đã đăng nhập)
+      expect(ghiNhapNho(NOI, DONG, '')).toBe(true)
+      await xoaNgoaiTuyen()
+      expect(nho()).toBeNull()
+      expect(ghiNhapNho(NOI, DONG, '')).toBe(false)
+    })
 })
 
 // ------------------------------------------------------------------------------------------------ trang Rà soát OCR trên máy chủ giả
@@ -129,6 +134,7 @@ const choGhi = () => new Promise(r => setTimeout(r, 480)).then(flushPromises)
 describe('trang Rà soát OCR — nháp qua lần tải lại', () => {
   beforeEach(async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})                // onBeforeRouteLeave ngoài router (dựng nông không có RouterView)
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'))   // lời báo rời trang (dang-lam.ts, keepalive) lúc pagehide
     toast.mockClear()
     ganToast({ add: toast })
     ghi = []
@@ -218,14 +224,44 @@ describe('trang Rà soát OCR — nháp qua lần tải lại', () => {
     d.w.unmount()
   })
 
-  it('đăng xuất khi trang đang mở: bản nhớ bị dọn và không bị hẹn ghi viết lại', async () => {
+  it('gõ rồi rời trang ngay (chưa hết 400 ms giãn ghi): trang bị gỡ thì ghi ngay, bản nhớ có ô vừa gõ', async () => {
+    const a = await dung()
+    a.vm.nhap.o.H = 'Vừa gõ'
+    await flushPromises()
+    expect(nho()).toBeNull()                                              // lần ghi còn đang chờ
+    a.w.unmount()
+    expect(nho()?.dong['HS0#1']).toEqual({ sua: { o: { H: 'Vừa gõ' } }, pb: '1' })
+    const b = await dung()                                                // quay lại trang: ô còn nguyên
+    expect(b.vm.nhap.o.H).toBe('Vừa gõ')
+    b.w.unmount()
+  })
+
+  it('pagehide / beforeunload (F5, đóng thẻ, trang tự tải lại): ghi ngay lần ghi đang chờ', async () => {
+    const a = await dung()
+    a.vm.nhap.o.H = 'Trước F5'
+    await flushPromises()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(nho()?.dong['HS0#1']?.sua).toEqual({ o: { H: 'Trước F5' } })
+    a.vm.nhap.o.I = '456'
+    await flushPromises()
+    window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    expect(nho()?.dong['HS0#1']?.sua).toEqual({ o: { H: 'Trước F5', I: '456' } })
+    a.w.unmount()
+  })
+
+  it('gõ → đăng xuất → trang bị gỡ: bản nhớ bị dọn, lần ghi đang chờ không viết lại (cả pagehide sau đó)', async () => {
     const a = await dung()
     a.vm.nhap.o.H = 'Đang gõ'
     await choGhi()
     expect(nho()).not.toBeNull()
-    a.vm.nhap.o.I = '123'                                                  // còn một lần ghi đang hẹn
+    a.vm.nhap.o.I = '123'                                                  // còn một lần ghi đang chờ
     await flushPromises()
     datPhienWeb(null)
+    expect(nho()).toBeNull()
+    window.dispatchEvent(new Event('pagehide'))                           // đăng xuất trong app: cửa sổ rời trang khi trang còn dựng
+    expect(nho()).toBeNull()
+    a.vm.nhap.o.I = '1234'
+    await flushPromises()
     a.w.unmount()                                                         // vỏ về màn đăng nhập: trang bị gỡ
     await choGhi()
     expect(nho()).toBeNull()

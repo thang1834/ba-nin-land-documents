@@ -39,7 +39,7 @@ import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDon
 } from '../components/ra_soat_ocr/bang-ho-so'
 import { apSuKienDong, taoGiuSuKien, taoNguonTrungTam, type Bang, type DsPhien, type SuKienDong, type XungDot } from '../components/ra_soat_ocr/nguon'
 import { nhomNguoi, taoDangLam, type NguoiDangLam, type NguoiNhom, type ViTriLam } from '../components/ra_soat_ocr/dang-lam'
-import { apNhapNho, boNhapNho, cauKhoiPhuc, docNhapNho, ghiNhapNho, type DongNho } from '../components/ra_soat_ocr/nhap-nho'
+import { apNhapNho, boNhapNho, cauKhoiPhuc, docNhapNho, ghiNhapNho, moGhiNhapNho, type DongNho } from '../components/ra_soat_ocr/nhap-nho'
 import AvatarDangLam from '../components/ra_soat_ocr/AvatarDangLam.vue'
 import LichSu from '../components/lich_su/LichSu.vue'
 import { dauLuoi, dongDaXoa, khoiPhucDong, khoiPhucLuot, khoiPhucO, lichSuPhien, oDaSua, type DauBang, type DongLs, type KhoiPhuc,
@@ -498,8 +498,11 @@ async function sauGop() {
 // mỗi dòng kèm phiên bản của dòng lúc ghi. Mở trang lần đầu (F5, trang tự tải lại, rời trang rồi quay lại): mở đúng phiên + bảng + dòng
 // của nháp, đặt lại các ô đã gõ, báo một dòng có nút Bỏ nháp; dòng người khác đã lưu trong lúc đó vẫn giữ ô mình gõ trên bản mới (như
 // khi lưu trùng dòng) và câu báo nói rõ — không tự lưu. Dòng không còn trong bảng, phiên / bảng không còn → bỏ lặng lẽ.
-let henGhiNhap = 0
+// Trang bị gỡ (rời trang), pagehide / beforeunload (F5, đóng thẻ, trang tự tải lại): lần ghi đang chờ được ghi ngay — ô vừa gõ trong
+// 400 ms cuối không mất; đã đăng xuất / hết phiên thì nhap-nho.ts không ghi (bản nhớ vừa bị dọn).
+let henGhiNhap = 0                                        // 0 = không có lần ghi nào đang chờ
 let daKhoiPhuc = false
+moGhiNhapNho()
 const noiNhap = (b: Bang) => ({ nguoi: web.email, dia_ban: String(diaBanTt.value ?? ''), phien: b.phien, bang: b.bang })
 function ghiNhap() {
   const b = bang.value
@@ -518,8 +521,14 @@ function ghiNhap() {
 // `bang` trong nguồn theo dõi: Lưu xong form mang đúng chữ vừa gõ (chuỗi nháp không đổi) nhưng bảng đã đọc lại → vẫn ghi lại bản nhớ
 watch([() => JSON.stringify([...khoNhap]) + JSON.stringify(nhap.value), bang], () => {
   window.clearTimeout(henGhiNhap)
-  henGhiNhap = window.setTimeout(ghiNhap, 400)
+  henGhiNhap = window.setTimeout(ghiNhapNgay, 400)
 })
+function ghiNhapNgay() {
+  if (!henGhiNhap) return
+  window.clearTimeout(henGhiNhap)
+  henGhiNhap = 0
+  ghiNhap()
+}
 function khoiPhucNhap() {
   daKhoiPhuc = true
   const b = bang.value
@@ -1011,14 +1020,15 @@ usePhimTrang(() => {
 // Tải lại / đóng tab khi còn ô chưa lưu: trình duyệt hỏi lại (tải lại thì nháp khôi phục từ bản nhớ của thẻ — nhap-nho.ts; đóng thẻ
 // thì mất). 12/11/2026: tính MỌI dòng còn nháp chưa lưu (dòng đang mở + kho nháp), không chỉ dòng đang mở
 function canhBaoRoi(e: BeforeUnloadEvent) {
+  ghiNhapNgay()
   if (dsChuaLuu.value.length) e.preventDefault()
 }
 // chuyển trang trong ứng dụng khi còn ô chưa lưu: vẫn hỏi lại, và nháp vẫn tính là việc dở (vỏ không tự tải lại khi có bản mới) — bản nhớ
 // của thẻ chỉ là lưới đỡ khi lỡ tải lại / rời trang, không thay việc Lưu
 useHoiRoiTrang(() => cauRoiTrang(dsChuaLuu.value))
-onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
-// bỏ hẹn ghi nháp: rời trang vì đăng xuất / hết phiên thì bản nhớ vừa bị dọn không được ghi lại
-onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); tatNghe(); window.clearTimeout(henDau); window.clearTimeout(henGhiNhap); nguon.dong(); dl.dung() })
+onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi); window.addEventListener('pagehide', ghiNhapNgay) })
+// trang bị gỡ: ghi ngay lần ghi nháp đang chờ (đăng xuất / hết phiên thì nhap-nho.ts đã khóa ghi — bản nhớ vừa bị dọn không viết lại)
+onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); window.removeEventListener('pagehide', ghiNhapNgay); ghiNhapNgay(); tatNghe(); window.clearTimeout(henDau); nguon.dong(); dl.dung() })
 
 const DS_TT: string[] = [...TRANG_THAI]
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({
