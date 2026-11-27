@@ -82,9 +82,9 @@ impl CongTac {
     }
 }
 
-/// Tuyến ghi: mọi phương thức trừ GET, và GET có ghi của bảng tuyến ghi (lượt chờ lệnh tripod).
+/// Tuyến ghi: mọi phương thức trừ GET, và GET có ghi của bảng tuyến ghi (lượt chờ lệnh tripod) / bảng tuyến tệp (tải có nhật ký).
 fn la_ghi(ten: &str) -> bool {
-    !ten.starts_with("GET ") || crate::tuyen_ghi::la_get_ghi(ten)
+    !ten.starts_with("GET ") || crate::tuyen_ghi::la_get_ghi(ten) || crate::tep::la_ghi(ten)
 }
 
 fn tinh(chu: &str, ten: &[&str]) -> Vec<CheDo> {
