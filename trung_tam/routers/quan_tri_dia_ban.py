@@ -58,6 +58,11 @@ def _loi():
     return config, QT, paths
 
 
+def _chu_thon(cfg, db):
+    """'thôn' / 'TDP' (phường) / 'thôn / TDP' (đặc khu) cho câu về thôn của địa bàn `db` (config.chu_thon, 28/11/2026)."""
+    return cfg.chu_thon(cfg._cap_dau(_dc(cfg, db).get('xa_moi'), cfg.CAP_XA))
+
+
 def _sai(cau, truong, **them):
     return LoiApi(422, DU_LIEU_SAI, cau, truong=truong, **them)
 
@@ -472,7 +477,7 @@ def _bang_thon(phien, db, ho_so):
                       'thon_cu': [{'ten': c, 'to': list(ds)} for c, ds in (t.thon_cu or {}).items()],
                       'ten_cu': [k for k, m in doi if cfg.chuan_tdp(m) == cfg.chuan_tdp(t.ten)]} for t in thon],
             'co_dia_chi': bool(dc), 'to_chon': paths.sap_xep_to(set(to_doc) | {x for ds in to_thon.values() for x in ds}),
-            'goi_y': _goi_y(cfg, db, ho_so, [t.ten for t in thon]), 'ghi_chu': QT.ghi_chu_to(to_thon, to_doc)}
+            'goi_y': _goi_y(cfg, db, ho_so, [t.ten for t in thon]), 'ghi_chu': QT.ghi_chu_to(to_thon, to_doc, _chu_thon(cfg, db))}
 
 
 @router.get('/thon-moi-xa')
@@ -496,7 +501,7 @@ def _kiem_thon(phien, than, db):
         if ten is None:
             raise _sai(f'Không có {x!s:.60} trong danh sách hiện có — tải lại trang rồi chọn lại.', 'them')
         return ten
-    ten, to_moi, loi, trung, canh_bao, cu_moi = QT.kiem_thon(than, goc, _dem_ho_so(cfg, ho_so), chon_them)
+    ten, to_moi, loi, trung, canh_bao, cu_moi = QT.kiem_thon(than, goc, _dem_ho_so(cfg, ho_so), chon_them, _chu_thon(cfg, db))
     dc = _dc(cfg, db)
     doi, loi_doi = QT.thon_doi_moi(than, goc, dc)
     return goc, ten, to_moi, loi + loi_doi, trung, canh_bao, cu_moi, dc, doi
@@ -507,7 +512,8 @@ def thon_kiem(than: BangThon, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     QT = _loi()[1]
     db = _dia_ban(phien, than.dia_ban)
     _, _, to_moi, loi, trung, canh_bao, _, _, _ = _kiem_thon(phien, than, db)
-    return {'loi': loi, 'trung': trung, 'canh_bao': canh_bao, 'ghi_chu': QT.ghi_chu_to(to_moi, _to_theo_bo(phien, db.id)[1])}
+    return {'loi': loi, 'trung': trung, 'canh_bao': canh_bao,
+            'ghi_chu': QT.ghi_chu_to(to_moi, _to_theo_bo(phien, db.id)[1], _chu_thon(_loi()[0], db))}
 
 
 @router.put('/thon')
@@ -563,9 +569,10 @@ def to_luu(than: BangTo, dia_ban: str = '', ai: NguoiHienTai = ADMIN, phien: Ses
     cfg, QT, _ = _loi()
     db = _dia_ban(phien, dia_ban, khoa=True)
     ds_thon = [t.ten for t in _thon(phien, db.id)]
+    t = _chu_thon(cfg, db)
     if not ds_thon:
-        raise _sai('Địa bàn chưa có thôn nào — khai danh sách thôn ở mục Thôn / TDP rồi mới gán tờ.', 'dong')
-    moi, loi = QT.to_thon_tu_bang([(d.to, d.thon) for d in than.dong if (d.to or '').strip()], ds_thon)
+        raise _sai(f'Địa bàn chưa có {t} nào — khai danh sách {t} ở mục Thôn / TDP rồi mới gán tờ.', 'dong')
+    moi, loi = QT.to_thon_tu_bang([(d.to, d.thon) for d in than.dong if (d.to or '').strip()], ds_thon, t)
     if loi:
         raise _sai('; '.join(loi), 'dong', loi_dong=loi)
     with _vung_tam(phien, [db]) as (_, dd):
