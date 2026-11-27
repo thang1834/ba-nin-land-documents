@@ -103,10 +103,10 @@ def kiem_lan_chay(run):
                      f'(event {run.get("event")}, nhánh {run.get("head_branch")}, {run.get("path")}) — không dùng bộ của nó')
 
 
-def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO):
+def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO, kiem=kiem_lan_chay):
     """Tải artifact của rust.yml dựng từ cây rust/ này (lần chạy mới nhất trên main còn hạn; `mau`: tên artifact — bộ Oracle, hay
     phat_hanh_tho.TEN_BO_THO) vào dich bằng gh. → (dich, head_sha của lần chạy), hoặc None + in lý do. Lần chạy không đúng nguồn gốc
-    (kiem_lan_chay) → BoHong."""
+    (`kiem`: kiem_lan_chay; phat_hanh_tho đòi thêm lượt chạy đã xong và thành công) → BoHong."""
     ten = mau.format(cay[:12])
     try:
         r = goi_ngoai(['gh', 'api', '-X', 'GET', 'repos/{owner}/{repo}/actions/artifacts', '-f', f'name={ten}', '-f', 'per_page=30'],
@@ -126,7 +126,7 @@ def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO):
         id_chay = int(a['workflow_run']['id'])
         run = json.loads(goi_ngoai(['gh', 'api', f'repos/{{owner}}/{{repo}}/actions/runs/{id_chay}'], cwd=GOC, capture_output=True,
                                    text=True, encoding='utf-8').stdout)
-        kiem_lan_chay(run)
+        kiem(run)
         goi_ngoai(['gh', 'run', 'download', str(id_chay), '-n', ten, '-D', str(dich)], cwd=GOC)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as e:
         print(f'Rust: không tải được bộ {ten} bằng gh ({type(e).__name__}: {e}) — cần gh đã đăng nhập (gh auth status)')
