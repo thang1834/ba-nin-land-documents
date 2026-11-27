@@ -392,8 +392,10 @@ def test_don_cung_dia_ban_xem_sua_cua_nhau_khong_xoa(may_khach, vao, nv, dia_ban
     # mở / tệp / mở để sửa đơn của nv2
     cua_b = f'/api/v1/don/{b["id"]}'
     assert may_khach.get(cua_b, headers=nv).json()['ho_ten'] == 'Trần Thị Giả'
-    assert may_khach.get(f'{cua_b}/tep/don', headers=nv).status_code == 200
-    assert may_khach.get(f'{cua_b}/tep/don', headers=nv2).status_code == 200             # đơn của mình: không ghi
+    r = may_khach.get(f'{cua_b}/tep/don', headers=nv)
+    assert r.status_code == 200 and r.headers['cache-control'] == 'private, no-store'      # của người khác: không đệm, lần xem lại cũng ghi
+    r = may_khach.get(f'{cua_b}/tep/don', headers=nv2)
+    assert r.status_code == 200 and r.headers['cache-control'] == 'private, max-age=600'  # đơn của mình: không ghi, đệm như cũ
     xem = phien.execute(select(M.NhatKy.nguoi_dung_id, M.NhatKy.sau).where(M.NhatKy.doi_tuong == 'don_dkdd', M.NhatKy.hanh_dong == 'tai_ve',
                                                                         M.NhatKy.doi_tuong_id == str(b['id']))).all()
     assert [tuple(x) for x in xem] == [(id_cua['nv'], {'ma': '12345.1.2', 'tep': 'PDF đơn'})]        # PDF đơn của người khác: ai xem

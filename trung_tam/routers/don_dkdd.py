@@ -678,10 +678,12 @@ def tep_don(id_: int, loai: Literal['don', 'cccd', 'chu_ky', 'truoc', 'sau', 'ch
     if loai == 'chu_ky_cho' and du_lieu[:3] == b'\xff\xd8\xff':
         kieu, duoi = 'image/jpeg', 'chu_ky_cho.jpg'
     ten = f'{d.ma} - {duoi}' if loai in ('don', 'cccd') else duoi
+    luu = 'private, max-age=600'
     if loai in ('don', 'cccd') and d.nguoi_dung_id != ai.nguoi.id:      # PDF đơn của người khác: ai xem, lúc nào (27/11/2026)
         nhat_ky.ghi(phien, ai, 'tai_ve', DOI_TUONG, d.id, sau={'ma': d.ma, 'tep': 'PDF đơn' if loai == 'don' else 'PDF CCCD'},
                     dia_ban_id=d.dia_ban_id)
-    return Response(du_lieu, media_type=kieu, headers={'Cache-Control': 'private, max-age=600',
+        luu = 'private, no-store'                                       # không đệm: lần xem lại cũng tới máy chủ, vào nhật ký
+    return Response(du_lieu, media_type=kieu, headers={'Cache-Control': luu,
                                                       'Content-Disposition': f"inline; filename*=UTF-8''{_ten_url(ten)}"})
 
 
