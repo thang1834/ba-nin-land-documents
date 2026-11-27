@@ -151,6 +151,15 @@ pub fn ket_noi_csdl(db_url: &str) -> Result<PgConnectOptions, String> {
     url.parse().map_err(|_| "TRUNG_TAM_DB_URL không đọc được".into())
 }
 
+/// `trung_tam.cau_hinh.lay(khoa)`: biến môi trường (khác trống), không có thì `.secrets/trung_tam.env` — cho lệnh nền chỉ cần vài khóa
+/// (`banin-may-chu quan-tri` …, viec_nen/).
+pub fn lay(khoa: &str) -> Option<String> {
+    std::env::var(khoa)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| doc_env(&tep_env()).remove(khoa).filter(|v| !v.is_empty()))
+}
+
 /// `.secrets/trung_tam.env` của thư mục đang chạy; worktree (.claude/worktrees/<tên>) thì của thư mục dự án chính.
 fn tep_env() -> PathBuf {
     let goc = std::env::current_dir().unwrap_or_default();

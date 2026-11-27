@@ -17,10 +17,13 @@ path = "src/main.rs"
 # hạn chứng thư qua `openssl` — như các lệnh hệ thống khác (pg_dump, systemctl, caddy) bản Python vẫn gọi.
 [dependencies]
 flate2.workspace = true
-form_urlencoded.workspace = true
 getrandom.workspace = true
+# Drive qua crate google (HTTPS rustls + graviola) — sao lưu / khôi phục / thử token; ntfy, Healthchecks vẫn qua curl
+google = { path = "../google" }
 regex.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
+tokio = { workspace = true, features = ["rt"] }
 
 # lệnh giả của test so hai bản (examples/lenh_gia.rs)
 [dev-dependencies]
