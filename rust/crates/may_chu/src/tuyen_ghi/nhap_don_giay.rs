@@ -1,8 +1,9 @@
 //! Trang Nhập đơn — dựng giấy không ghi gì (routers/nhap_don.py): POST …/nhap-don/xem-truoc (HTML), …/nhap-don/word (.docx),
 //! …/nhap-don/thua (dấu ✓ / ✗ của tờ / thửa trong danh sách Bước 1). POST nên nằm ở bảng tuyến ghi; chỉ hai lệnh ghi của xác thực.
 //!
-//! Ô form: `loi::ui_core::nhap_don::{chuan_bi, thong_bao}`; điền mẫu / thông báo / HTML: crate `don` (cùng HTML từng byte, cùng file
-//! Word từng phần XML chuẩn hóa với python-docx — byte của gói zip khác: phần không đụng chép nguyên, không nén lại). Kính gửi / địa
+//! Ô form: `loi::ui_core::nhap_don::{chuan_bi, thong_bao}`; điền mẫu / thông báo / HTML: crate `don` (cùng HTML từng byte; file Word của
+//! đơn: từng phần giải nén trùng từng byte python-docx khi mẫu ở dạng python-docx lưu — byte nén của gói zip khác; Word của Thông báo và
+//! mẫu do công cụ khác lưu chỉ trùng sau chuẩn hóa XML → nhường). Kính gửi / địa
 //! danh theo địa bàn như `_noi` (`cau_hinh_cua`). Thân mang `don_id` của một đơn đang mở của chính người gọi (ảnh chữ ký / CCCD phải qua
 //! KhoDon của bản Python) → nhường; lỗi của mẫu (422 mau_loi — câu do Python viết) → nhường.
 
@@ -338,11 +339,50 @@ fn tai(noi_dung: Vec<u8>, kieu: &str, ten: &str, du_phong: &str) -> TraLoi {
     )
 }
 
+/// Mẫu Word mà python-docx đọc rồi viết lại đúng các byte đang có: mọi phần python-docx dựng lại khi lưu (loại nội dung, quan hệ,
+/// docProps/core.xml, phần chính của word/) đã ở dạng lxml của nó (khai báo nháy đơn). Crate `don` chép nguyên phần không đụng — mẫu do
+/// Word / công cụ khác lưu (khai báo nháy kép, thụt dòng) thì gói ra khác byte bản Python dù cùng nội dung → nhường.
+fn mau_nhu_python_docx(b: &[u8]) -> bool {
+    const KHAI_BAO: &[u8] = b"<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<";
+    let Ok(mut z) = zip::ZipArchive::new(std::io::Cursor::new(b)) else {
+        return false;
+    };
+    for i in 0..z.len() {
+        let Ok(mut f) = z.by_index(i) else { return false };
+        let Ok(ten) = f.name().map(|s| s.to_string()) else { return false };
+        let trong_word = ten.strip_prefix("word/").filter(|r| !r.contains('/') && r.ends_with(".xml"));
+        let dung_lai = ten == "[Content_Types].xml"
+            || ten.ends_with(".rels")
+            || ten == "docProps/core.xml"
+            || trong_word.is_some_and(|r| {
+                ["document", "styles", "numbering", "settings", "comments", "header", "footer"]
+                    .iter()
+                    .any(|p| r.starts_with(p))
+            });
+        if !dung_lai {
+            continue;
+        }
+        let mut dau = vec![0u8; KHAI_BAO.len()];
+        if std::io::Read::read_exact(&mut f, &mut dau).is_err() || dau != KHAI_BAO {
+            return false;
+        }
+    }
+    true
+}
+
 /// POST /api/v1/dia-ban/{id}/nhap-don/word → tệp .docx
 pub async fn word(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let (dw, kinh_gui, dia_danh, hom_nay) = vao(g).await?;
     let (b, ten, la_tb) = tokio::task::block_in_place(|| -> Kq<(Vec<u8>, String, bool)> {
         let (tl, ten, la_tb) = giay(&dw, &kinh_gui, &dia_danh, hom_nay)?;
+        if la_tb {
+            // Thông báo: crate `don` dựng từ mac_dinh.docx chép nguyên (thụt dòng, thứ tự phần khác python-docx) — chỉ trùng C14N
+            return Err(Loi::Nhuong("Word Thông báo chỉ trùng bản Python sau chuẩn hóa XML"));
+        }
+        let mau = std::fs::read(duong_mau(&dw.mau)?).map_err(|_| Loi::Nhuong("thiếu mẫu Word"))?;
+        if !mau_nhu_python_docx(&mau) {
+            return Err(Loi::Nhuong("mẫu Word không ở dạng python-docx lưu: gói ra khác byte bản Python"));
+        }
         Ok((tl.ghi().map_err(|_| Loi::Nhuong("không ghi được .docx"))?, ten, la_tb))
     })?;
     let du_phong = if la_tb { "Thong_bao.docx" } else { "Don_dang_ky.docx" };
@@ -396,4 +436,51 @@ pub async fn thua(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         tra_v::in_ra(&V::Tu(ra))
     })?;
     Ok(json_khong_luu(than))
+}
+
+#[cfg(test)]
+mod test {
+    use std::io::Write as _;
+
+    use super::*;
+
+    fn goi(cac: &[(&str, &str)]) -> Vec<u8> {
+        let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (ten, nd) in cac {
+            w.start_file(*ten, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(nd.as_bytes()).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn mau_python_docx_moi_nhan() {
+        let lx = "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<a/>";
+        let word = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<a/>";
+        // phần python-docx chép nguyên (theme, fontTable) viết kiểu nào cũng được
+        assert!(mau_nhu_python_docx(&goi(&[
+            ("word/document.xml", lx),
+            ("_rels/.rels", lx),
+            ("word/theme/theme1.xml", word),
+            ("word/fontTable.xml", word)
+        ])));
+        for ten in [
+            "word/document.xml",
+            "word/styles.xml",
+            "_rels/.rels",
+            "[Content_Types].xml",
+            "docProps/core.xml",
+            "word/footer1.xml",
+        ] {
+            assert!(!mau_nhu_python_docx(&goi(&[("word/theme/theme1.xml", lx), (ten, word)])), "{ten}");
+        }
+        assert!(!mau_nhu_python_docx(b"khong phai zip"));
+        // ba mẫu của gói mã
+        for (_, ten) in MAU_WORD {
+            let duong = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../data/templates/word")
+                .join(ten);
+            assert!(mau_nhu_python_docx(&std::fs::read(&duong).unwrap()), "{ten}");
+        }
+    }
 }
