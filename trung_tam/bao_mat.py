@@ -38,7 +38,7 @@ SO_KHOA_TOI_DA = 10_000                       # quá số IP này thì dọn cá
 # SCRIPT_XEM_TRUOC: băm của script nội tuyến trong bản xem trước đơn / Thông báo (core/don_dang_ky.html_don — tự co vừa trang, lật trang,
 # In; hai biến thể tu_in). Trang Nhập đơn đặt bản xem trước vào khung srcdoc (PrintFrame.vue), khung kế thừa CSP này nên chỉ cho đúng
 # hai script đó chạy, không mở 'unsafe-inline'. Sửa _JS / _JS_IN của html_don thì băm đổi — test_nhap_don_web.py báo.
-SCRIPT_XEM_TRUOC = ("'sha256-Hs+2IPKaNHOc6W8/F/Oiz4AwSKvZquWmNaur7znOu9o='", "'sha256-qeKGMVZgyM+tE5/yBD35VlffyN7X3qV/2HEvH7XVAsk='")
+SCRIPT_XEM_TRUOC = ("'sha256-iDhjr2i8+q3aiCh/tYeY3PmR4x5AZATXrR9OJhrvsdY='", "'sha256-rU03pKndxXdqrNF9E8R9jEmTIJwOWlj7OIw5QGlzrV8='")
 CSP_WEB = '; '.join((
     "default-src 'self'",
     "script-src 'self' https://accounts.google.com/gsi/client " + ' '.join(SCRIPT_XEM_TRUOC),
