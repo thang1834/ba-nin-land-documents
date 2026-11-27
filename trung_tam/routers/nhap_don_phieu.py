@@ -41,7 +41,7 @@ def _pk():
 
 class Phieu(BaseModel):
     ho_ten: str = Field('', max_length=200)
-    so_trang: int = Field(1, ge=1, le=10)
+    so_trang: int | None = Field(None, ge=1, le=10)         # bỏ trống → phieu_ke_thua.SO_TRANG_MAC_DINH (một tờ hai mặt)
 
 
 def _doc(than):

@@ -17,6 +17,7 @@ import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
 import { useDiaBanTt } from '../api/dia-ban-tt'
 import { trangThai } from '../api/trang-thai'
+import { web } from '../api/web'
 import { bieuTuong } from '../bieu-tuong'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/ImageViewer.vue'
@@ -38,6 +39,7 @@ import { boPhanDaGui, cauLech, COT_THUA, dongBoThua, dongSauHoSo, nhomThua, oDon
 } from '../components/ra_soat_ocr/bang-ho-so'
 import { apSuKienDong, taoGiuSuKien, taoNguonTrungTam, type Bang, type DsPhien, type SuKienDong, type XungDot } from '../components/ra_soat_ocr/nguon'
 import { nhomNguoi, taoDangLam, type NguoiDangLam, type NguoiNhom, type ViTriLam } from '../components/ra_soat_ocr/dang-lam'
+import { apNhapNho, boNhapNho, cauKhoiPhuc, docNhapNho, ghiNhapNho, moGhiNhapNho, type DongNho } from '../components/ra_soat_ocr/nhap-nho'
 import AvatarDangLam from '../components/ra_soat_ocr/AvatarDangLam.vue'
 import LichSu from '../components/lich_su/LichSu.vue'
 import { dauLuoi, dongDaXoa, khoiPhucDong, khoiPhucLuot, khoiPhucO, lichSuPhien, oDaSua, type DauBang, type DongLs, type KhoiPhuc,
@@ -103,6 +105,9 @@ async function napPhien() {
     return
   }
   const p = ds.value.phien
+  // mở trang lần đầu mà thẻ còn nháp giữ từ trước lần tải lại: mở đúng phiên + bảng của nháp (không còn thì về phiên đầu như thường)
+  const nho = daKhoiPhuc || phien.value ? null : docNhapNho(web.email, String(diaBanTt.value ?? ''))
+  if (nho) { phien.value = nho.phien; bangTen.value = nho.bang }
   if (!p.some(x => x.ma === phien.value)) phien.value = p[0]?.ma ?? ''          // nhớ theo MÃ phiên (D.77)
   const bs = p.find(x => x.ma === phien.value)?.bang ?? []
   if (!bs.includes(bangTen.value)) bangTen.value = bs[0] ?? ''
@@ -488,46 +493,67 @@ async function sauGop() {
   napLaiNhap()
 }
 
-// ---------------------------------------------------------------- nháp giữ qua F5 (18/11/2026 — "Làm cả 3 đợt")
-// Kho nháp + phần đã gõ của dòng đang mở ghi vào sessionStorage (cùng thẻ trình duyệt, đóng thẻ là hết — máy dùng chung không để nháp
-// lại hôm sau); bảng nạp lần đầu sau F5 thì đọc lại nháp của đúng địa bàn + phiên + bảng, dòng không còn trong bảng bỏ qua.
-const NHO_NHAP = 'gtdd_rs_nhap'
-const noiNhap = computed(() => `tt:${diaBanTt.value ?? ''}`)
-let henGhiNhap = 0
+// ---------------------------------------------------------------- nháp giữ qua lần tải lại trang (18/11/2026; 28/11/2026 — nhap-nho.ts)
+// Kho nháp + phần đã gõ của dòng đang mở ghi (giãn 400 ms) vào sessionStorage của thẻ theo người đăng nhập + địa bàn + phiên + bảng,
+// mỗi dòng kèm phiên bản của dòng lúc ghi. Mở trang lần đầu (F5, trang tự tải lại, rời trang rồi quay lại): mở đúng phiên + bảng + dòng
+// của nháp, đặt lại các ô đã gõ, báo một dòng có nút Bỏ nháp; dòng người khác đã lưu trong lúc đó vẫn giữ ô mình gõ trên bản mới (như
+// khi lưu trùng dòng) và câu báo nói rõ — không tự lưu. Dòng không còn trong bảng, phiên / bảng không còn → bỏ lặng lẽ.
+// Trang bị gỡ (rời trang), pagehide / beforeunload (F5, đóng thẻ, trang tự tải lại): lần ghi đang chờ được ghi ngay — ô vừa gõ trong
+// 400 ms cuối không mất; đã đăng xuất / hết phiên thì nhap-nho.ts không ghi (bản nhớ vừa bị dọn).
+let henGhiNhap = 0                                        // 0 = không có lần ghi nào đang chờ
 let daKhoiPhuc = false
+moGhiNhapNho()
+const noiNhap = (b: Bang) => ({ nguoi: web.email, dia_ban: String(diaBanTt.value ?? ''), phien: b.phien, bang: b.bang })
 function ghiNhap() {
-  if (!bang.value || !daKhoiPhuc) return
-  const kho: Record<string, NhapSua> = Object.fromEntries(khoNhap)
-  const d = dong.value
-  if (d && khoaDangNhap) {
-    const sua = phanSua(nhap.value, gocCua(d))
-    if (sua) kho[khoaDangNhap] = sua
+  const b = bang.value
+  if (!b || !daKhoiPhuc) return
+  const theoKhoa = new Map(b.dong.map(d => [khoaCua(d._id), d]))
+  const ds: Record<string, DongNho> = {}
+  const them = (k: string, sua: NhapSua | null | undefined) => {
+    const d = theoKhoa.get(k)
+    if (d && sua) ds[d._id] = { sua, pb: String(d.phien_ban ?? '') }
   }
-  try {
-    if (Object.keys(kho).length) sessionStorage.setItem(NHO_NHAP, JSON.stringify({ noi: noiNhap.value, kho }))
-    else sessionStorage.removeItem(NHO_NHAP)
-  } catch { /* trình duyệt chặn: chỉ mất phần giữ qua F5 */ }
+  for (const [k, sua] of khoNhap) them(k, sua)
+  const dangMo = theoKhoa.get(khoaDangNhap)
+  if (dangMo) them(khoaDangNhap, phanSua(nhap.value, gocCua(dangMo)))
+  ghiNhapNho(noiNhap(b), ds, dong.value?._id ?? '')
 }
-watch(() => JSON.stringify([...khoNhap]) + JSON.stringify(nhap.value), () => {
+// `bang` trong nguồn theo dõi: Lưu xong form mang đúng chữ vừa gõ (chuỗi nháp không đổi) nhưng bảng đã đọc lại → vẫn ghi lại bản nhớ
+watch([() => JSON.stringify([...khoNhap]) + JSON.stringify(nhap.value), bang], () => {
   window.clearTimeout(henGhiNhap)
-  henGhiNhap = window.setTimeout(ghiNhap, 400)
+  henGhiNhap = window.setTimeout(ghiNhapNgay, 400)
 })
+function ghiNhapNgay() {
+  if (!henGhiNhap) return
+  window.clearTimeout(henGhiNhap)
+  henGhiNhap = 0
+  ghiNhap()
+}
 function khoiPhucNhap() {
   daKhoiPhuc = true
   const b = bang.value
-  if (!b) return
-  let luu: { noi: string; kho: Record<string, NhapSua> } | null = null
-  try { luu = JSON.parse(sessionStorage.getItem(NHO_NHAP) ?? 'null') } catch { luu = null }
-  if (!luu || luu.noi !== noiNhap.value) return
-  let n = 0
-  for (const [k, sua] of Object.entries(luu.kho)) {
-    const d = b.dong.find(r => khoaCua(r._id) === k)
-    if (!d) continue
-    n++
-    if (k === khoaDangNhap) nhap.value = { o: { ...nhap.value.o, ...sua.o }, tt: sua.tt ?? nhap.value.tt, gc: sua.gc ?? nhap.value.gc }
-    else khoNhap.set(k, sua)
-  }
-  if (n) thongBao(`Đã khôi phục phần gõ chưa lưu của ${n} dòng (trước lần tải lại trang).`, 'info', 6)
+  const nho = docNhapNho(web.email, String(diaBanTt.value ?? ''))
+  if (!b || !nho) return
+  const { dong: ds, doi } = nho.phien === b.phien && nho.bang === b.bang
+    ? apNhapNho(nho, id => { const d = b.dong.find(r => r._id === id); return d ? String(d.phien_ban ?? '') : null }) : { dong: [], doi: [] }
+  const khoa = ds.map(([id]) => khoaCua(id))
+  ds.forEach(([, sua], i) => {
+    if (khoa[i] === khoaDangNhap) nhap.value = { o: { ...nhap.value.o, ...sua.o }, tt: sua.tt ?? nhap.value.tt, gc: sua.gc ?? nhap.value.gc }
+    else khoNhap.set(khoa[i]!, sua)
+  })
+  const con = new Set(dsChuaLuu.value.map(([id]) => id))                     // nháp đã trùng bảng (người khác lưu đúng chữ đó) không tính
+  const soDoi = doi.filter(id => con.has(id)).length
+  const cau = cauKhoiPhuc(con.size, soDoi)
+  if (!cau) { boNhapNho(); return }
+  // mở lại dòng đang sửa lúc ghi; dòng đó không còn nháp / ngoài bộ lọc thì dòng đầu còn nháp trong bộ lọc
+  const toi = [nho.mo, ...con].find(id => con.has(id) && view.value.some(r => r._id === id))
+  if (toi) curId.value = toi
+  thongBao(cau, soDoi ? 'warning' : 'info', 5, [{ label: 'Bỏ nháp', onClick: () => {
+    for (const k of khoa) khoNhap.delete(k)
+    if (!khoa.includes(khoaDangNhap)) return
+    khoaDangNhap = ''
+    napLaiNhap()
+  } }])
 }
 watch(bang, b => { if (b && !daKhoiPhuc) void nextTick(khoiPhucNhap) })
 
@@ -991,15 +1017,18 @@ usePhimTrang(() => {
   ]
   return [...chung, ...bangPhim, ...anhPhim]
 })
-// Tải lại / đóng tab khi còn ô chưa lưu: trình duyệt hỏi lại (bản nháp không nhớ qua lần tải lại). 12/11/2026: tính MỌI dòng còn nháp
-// chưa lưu (dòng đang mở + kho nháp), không chỉ dòng đang mở
+// Tải lại / đóng tab khi còn ô chưa lưu: trình duyệt hỏi lại (tải lại thì nháp khôi phục từ bản nhớ của thẻ — nhap-nho.ts; đóng thẻ
+// thì mất). 12/11/2026: tính MỌI dòng còn nháp chưa lưu (dòng đang mở + kho nháp), không chỉ dòng đang mở
 function canhBaoRoi(e: BeforeUnloadEvent) {
+  ghiNhapNgay()
   if (dsChuaLuu.value.length) e.preventDefault()
 }
-// chuyển trang trong ứng dụng khi còn ô chưa lưu: hỏi lại (bản nháp không giữ khi rời trang)
+// chuyển trang trong ứng dụng khi còn ô chưa lưu: vẫn hỏi lại, và nháp vẫn tính là việc dở (vỏ không tự tải lại khi có bản mới) — bản nhớ
+// của thẻ chỉ là lưới đỡ khi lỡ tải lại / rời trang, không thay việc Lưu
 useHoiRoiTrang(() => cauRoiTrang(dsChuaLuu.value))
-onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
-onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); tatNghe(); window.clearTimeout(henDau); nguon.dong(); dl.dung() })
+onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi); window.addEventListener('pagehide', ghiNhapNgay) })
+// trang bị gỡ: ghi ngay lần ghi nháp đang chờ (đăng xuất / hết phiên thì nhap-nho.ts đã khóa ghi — bản nhớ vừa bị dọn không viết lại)
+onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); window.removeEventListener('pagehide', ghiNhapNgay); ghiNhapNgay(); tatNghe(); window.clearTimeout(henDau); nguon.dong(); dl.dung() })
 
 const DS_TT: string[] = [...TRANG_THAI]
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({

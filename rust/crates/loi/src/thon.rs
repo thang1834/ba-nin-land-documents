@@ -12,6 +12,29 @@ pub type Nhom = Vec<(String, Vec<String>)>;
 /// {thôn mới: {thôn cũ: [tờ]}}
 pub type ThonCu = Vec<(String, Nhom)>;
 
+/// `config.chu_thon`: chữ gọi thôn giữa câu theo cấp của địa bàn — "Phường" → "TDP", "Đặc khu" → "thôn / TDP", "Xã" / chưa biết → "thôn".
+pub fn chu_thon(cap_xa: &str) -> &'static str {
+    match cap_xa {
+        "Phường" => "TDP",
+        "Đặc khu" => "thôn / TDP",
+        _ => "thôn",
+    }
+}
+
+/// `config.chu_thon_dau`: như `chu_thon`, đầu câu.
+pub fn chu_thon_dau(cap_xa: &str) -> &'static str {
+    match cap_xa {
+        "Phường" => "TDP",
+        "Đặc khu" => "Thôn / TDP",
+        _ => "Thôn",
+    }
+}
+
+/// `config.chu_ca_xa`
+pub fn chu_ca_xa(cap_xa: &str) -> &'static str {
+    if cap_xa == "Phường" { "cả phường" } else { "cả xã" }
+}
+
 pub(crate) fn lay<'a, V>(ds: &'a [(String, V)], khoa: &str) -> Option<&'a V> {
     ds.iter().find(|(k, _)| k == khoa).map(|(_, v)| v)
 }
@@ -101,4 +124,17 @@ pub fn xa_cu_cua_thon_cu(ds: &[String], to_2_cap: &[String], xa_cu: &[Muc]) -> K
         }
     }
     Ok(tot.1)
+}
+
+#[cfg(test)]
+mod tests_chu {
+    use super::*;
+
+    #[test]
+    fn chu_theo_cap_nhu_config() {
+        let ds = ["Xã", "Phường", "Đặc khu", ""];
+        assert_eq!(ds.map(chu_thon), ["thôn", "TDP", "thôn / TDP", "thôn"]);
+        assert_eq!(ds.map(chu_thon_dau), ["Thôn", "TDP", "Thôn / TDP", "Thôn"]);
+        assert_eq!(ds.map(chu_ca_xa), ["cả xã", "cả phường", "cả xã", "cả xã"]);
+    }
 }

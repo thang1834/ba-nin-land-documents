@@ -71,6 +71,16 @@ export function laTrangChup(duong = typeof location === 'undefined' ? '' : locat
   return duong.replace(/\/+$/, '') === `${GOC_WEB}chup`
 }
 
+/** Bật viewport-fit=cover trên thẻ meta viewport trong lúc trang Chụp mở (trang phủ cả vùng tai thỏ / vạch Home rồi tự đệm bằng
+ *  env(safe-area-inset-*)); trả hàm đưa thẻ về giá trị cũ. Chỉ trang Chụp bật — các trang còn lại để trình duyệt tự chừa vùng an toàn. */
+export function batPhuVungAnToan(taiLieu: Document = document): () => void {
+  const the = taiLieu.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+  const cu = the?.getAttribute('content') ?? ''
+  if (!the || /viewport-fit\s*=/.test(cu)) return () => {}
+  the.setAttribute('content', cu ? `${cu}, viewport-fit=cover` : 'viewport-fit=cover')
+  return () => the.setAttribute('content', cu)
+}
+
 /** Mã ghép trên địa chỉ (?ghep=…) — cùng khuôn mã máy chủ phát (secrets.token_urlsafe); không có / lạ → null. */
 export function maGhepTuUrl(tim: string): string | null {
   const ma = new URLSearchParams(tim).get('ghep')?.trim() ?? ''

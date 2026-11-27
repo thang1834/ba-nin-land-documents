@@ -42,7 +42,13 @@ pub fn anh_gui(duong_dan: &Path, xoay: i32, max_side: Option<u32>) -> Result<Str
     if let Some(h) = huong {
         img.apply_orientation(h);
     }
-    let mut img = DynamicImage::ImageRgb8(img.to_rgb8());
+    anh_gui_rgb(img.to_rgb8(), xoay, max_side)
+}
+
+/// Phần sau khi mở ảnh của [`anh_gui`] trên điểm ảnh RGB đã có (ảnh trang Bước 4 dựng sẵn — không qua PNG; cùng kết quả như mở PNG
+/// không EXIF của chính các điểm ảnh đó).
+pub fn anh_gui_rgb(img: image::RgbImage, xoay: i32, max_side: Option<u32>) -> Result<String, LoiAnh> {
+    let mut img = DynamicImage::ImageRgb8(img);
     img = match xoay.rem_euclid(360) {
         0 => img,
         90 => img.rotate270(),
