@@ -129,6 +129,7 @@ python -X utf8 -m pytest tests/ -q
 | [docs/loi-thuong-gap.md](docs/loi-thuong-gap.md) | Thông báo lỗi, nguyên nhân và cách xử lý |
 | [docs/bao-mat-luu-tru.md](docs/bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, khóa API |
 | [docs/bao-tri.md](docs/bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, mốc quyết định nghiệp vụ |
+| [docs/ke-hoach-cai-thien.md](docs/ke-hoach-cai-thien.md) | Kế hoạch cải thiện toàn dự án (đề xuất 28/11/2026, chờ chốt): kiến trúc, chức năng, phi chức năng, UI/UX, bảo mật và kiểm thử bảo mật, vận hành; lộ trình theo đợt hai tuần, việc cần người dùng chốt, nguồn tra cứu 30 ngày |
 | [docs/ke-hoach-tiep-nhan-giai-doan-2.md](docs/ke-hoach-tiep-nhan-giai-doan-2.md) | Kế hoạch cải tiến tiếp nhận hồ sơ từ điện thoại (đọc mã chắc hơn, kiểm lô trước khi chuyển, luồng chụp, cắt ảnh) đối chiếu app Bá Nin Quét (khi đó tên SmartDoc Scanner) — ghi chép lịch sử: viết cho máy chủ tiếp nhận 8510, đã bỏ 16/11/2026 |
 | [docs/dong-goi.md](docs/dong-goi.md) | Đóng gói Nuitka phát máy khác — **đã gỡ 24/11/2026** cùng giao diện cục bộ 8501 (ghi lại lý do, phần còn lại liên quan) |
 | [docs/chuyen-giao-dien/](docs/chuyen-giao-dien/README.md) | Đợt chuyển giao diện Streamlit → FastAPI + Vue 3 / Nuxt UI (xong 11/2026): kế hoạch, đặc tả từng trang, **quy ước của giao diện** ([quy-uoc.md](docs/chuyen-giao-dien/quy-uoc.md): chạy thử ở cổng 8502 trên bản sao dữ liệu, thêm một trang, quy ước API, dựng `dist`), đo hiệu năng và so kết quả với Streamlit |
