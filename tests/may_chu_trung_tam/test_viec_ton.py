@@ -34,7 +34,7 @@ def test_quyen_theo_dia_ban(may_khach, vao, hai_dia_ban):
     khac = vao('khac@gmail.com', quyen={b.id: 'sua'})
     # người chỉ có quyền xem vẫn đọc được; địa bàn trống: mọi số bằng 0, chưa có máy thợ
     assert _doc(may_khach, xem, a.id) == {
-        'may_tho': {'song': False, 'nghe_luc': None}, 'viec': {'cho': 0, 'dang_lam': 0, 'cua_toi': []},
+        'may_tho': {'song': False, 'nghe_luc': None}, 'viec': {'cho': 0, 'dang_lam': 0, 'so_cua_toi': 0, 'cua_toi': []},
         'ton': {'tiep_nhan': 0, 'tiep_nhan_tong': 0, 'so_ngay': viec_ton.NGAY_TON_TIEP_NHAN, 'chua_kiem': 0, 'bao_cao': 0}}
     r = may_khach.get(f'/api/v1/dia-ban/{a.id}/viec-ton', headers=khac)
     assert (r.status_code, r.json()['ma']) == (403, 'khong_du_quyen')
@@ -118,13 +118,26 @@ def test_hang_viec_va_viec_cua_toi(phien, may_khach, khach_moi, vao, hai_dia_ban
     assert v['id'] == v_a
     assert tho.post(f'/api/v1/viec/{v_a}/gia-han', json={'lan_nhan': v['lan_nhan'], 'tien_do': 40}).status_code == 200
     kq = _doc(may_khach, toi, a.id)
-    assert kq['viec'] == {'cho': 2, 'dang_lam': 1, 'cua_toi': [{'id': v_b, 'loai': 'thu_b', 'trang_thai': 'cho', 'tien_do': 0},
-                                                              {'id': v_a, 'loai': 'thu_a', 'trang_thai': 'dang_lam', 'tien_do': 40}]}
-    assert _doc(may_khach, khac, a.id)['viec']['cua_toi'] == [{'id': v_c, 'loai': 'thu_c', 'trang_thai': 'cho', 'tien_do': 0}]
+    assert kq['viec'] == {'cho': 2, 'dang_lam': 1, 'so_cua_toi': 2,
+                          'cua_toi': [{'id': v_b, 'loai': 'thu_b', 'trang_thai': 'cho', 'tien_do': 0},
+                                      {'id': v_a, 'loai': 'thu_a', 'trang_thai': 'dang_lam', 'tien_do': 40}]}
+    cua_khac = _doc(may_khach, khac, a.id)['viec']
+    assert (cua_khac['so_cua_toi'], cua_khac['cua_toi']) == (1, [{'id': v_c, 'loai': 'thu_c', 'trang_thai': 'cho', 'tien_do': 0}])
     assert may_khach.post(f'/api/v1/viec/{v_b}/huy', headers=toi).status_code == 200
     assert _doc(may_khach, toi, a.id)['viec']['cho'] == 1
     # khóa thợ không mở tuyến này
     assert tho.get(f'/api/v1/dia-ban/{a.id}/viec-ton').status_code == 403
+
+
+def test_viec_cua_toi_dem_du_danh_sach_chi_nam_viec_moi_nhat(may_khach, vao, hai_dia_ban):
+    """Người có nhiều việc đang mở hơn SO_VIEC_CUA_TOI: `so_cua_toi` đếm đủ (thanh bên ghi "N việc của bạn" theo số này), danh sách
+    `cua_toi` chỉ giữ các việc mới nhất."""
+    a, _ = hai_dia_ban
+    toi = vao('toi@gmail.com', quyen={a.id: 'sua'})
+    ids = [may_khach.post(f'/api/v1/dia-ban/{a.id}/viec', json={'loai': f'thu_{i}'}, headers=toi).json()['id'] for i in range(7)]
+    v = _doc(may_khach, toi, a.id)['viec']
+    assert (v['cho'], v['so_cua_toi']) == (7, 7)
+    assert [x['id'] for x in v['cua_toi']] == ids[::-1][:viec_ton.SO_VIEC_CUA_TOI] and len(v['cua_toi']) == 5
 
 
 def test_may_tho_song_chet_theo_lan_dung_cuoi_khong_lo_ten_may(phien, may_khach, vao, hai_dia_ban):
