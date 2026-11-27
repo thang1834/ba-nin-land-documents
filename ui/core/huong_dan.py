@@ -337,7 +337,7 @@ BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ tr
 
 **Bản đồ khi mất mạng (app Bá Nin từ bản 0.8.0):** mỗi lần mở app có mạng, app tự lưu bản đồ của địa bàn đang chọn trên máy (lần đầu vài phút, sau đó chỉ tờ có thay đổi). Mất mạng thì trang **Bản đồ** vẫn xem được từng tờ hay tất cả tờ, bấm thửa xem thông tin, đầu trang có dòng **Không có mạng** ghi lúc lưu; mở app lúc mất mạng thì app vào thẳng trang Bản đồ. Quy chủ, tìm theo tên chủ và các trang khác cần mạng; ảnh nền vệ tinh chỉ có ở chỗ đã xem. Đăng xuất thì bản đồ lưu trên máy bị xóa. Trình duyệt thường không lưu.
 
-**Xem ai đã sửa gì (quản trị viên):** trang **Quản trị** → **Nhật ký**. Mỗi dòng là một lần ghi: lúc nào, Gmail nào, máy nào, địa bàn, nguồn (*Sửa tay*, *Máy đọc*, *Gộp bảng*, *Nhập đơn*, *Thu hồi*, *Đẩy dữ liệu*, *Khôi phục*, *Tự động*, *Sửa thẳng máy chủ*) và việc gì. Gõ mã hồ sơ, mã đơn hay số tờ-thửa vào ô tìm, hoặc lọc theo người, địa bàn, loại, việc, nguồn, từ ngày – đến ngày. Bấm một dòng để xem từng ô: giá trị cũ → giá trị mới. **Xem cũ hơn** tải tiếp các dòng trước đó; **Xuất Excel** tải đúng phần đang lọc, mỗi ô sửa một dòng (tối đa 50.000 dòng). Nhật ký chỉ thêm, không ai sửa hay xóa được.
+**Xem ai đã sửa gì (quản trị viên):** trang **Quản trị** → **Nhật ký**. Mỗi dòng là một lần ghi: lúc nào, Gmail nào, máy nào, địa bàn, nguồn (*Sửa tay*, *Máy đọc*, *Gộp bảng*, *Nhập đơn*, *Thu hồi*, *Đẩy dữ liệu*, *Khôi phục*, *Tự động*, *Sửa thẳng máy chủ*) và việc gì. Ô tìm nhận mã hồ sơ, mã đơn, số tờ-thửa, cả tên, Gmail, tên máy, tên xã, tên việc hay giá trị đã sửa; hoặc lọc theo người, máy, địa bàn, loại, việc, nguồn, từ ngày – đến ngày. Dưới bảng là tổng số dòng khớp, chọn số dòng mỗi trang (20 / 50 / 100) và các nút trang để nhảy tới trang bất kỳ. Bấm một dòng để xem bảng từng trường: **Cũ** · **Mới**, phần chữ đã đổi được tô (bị bỏ: gạch ngang nền đỏ nhạt; thêm vào: nền xanh nhạt). **Xuất Excel** tải đúng phần đang lọc, mỗi ô sửa một dòng (tối đa 50.000 dòng). Nhật ký chỉ thêm, không ai sửa hay xóa được.
 
 **Khi quản trị đưa bản mới lên:** không phải cập nhật gì trên máy. Thẻ đang mở chạy tiếp bản cũ tới khi tải lại (trang tự tải lại lúc rảnh, còn việc dở thì hiện thông báo **Có bản mới** kèm nút Tải lại); sang trang mà thiếu phần của bản cũ thì trang tự tải lại một lần. Thấy bố cục lạ sau một lần cập nhật: bấm F5.
 
@@ -349,6 +349,8 @@ BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ tr
 | "Máy chủ chưa bật đăng nhập bản web — báo quản trị viên." | Việc của quản trị viên (cấu hình máy chủ); trong lúc chờ dùng app Bá Nin |
 | "Thử quá nhiều lần — đợi … giây rồi thử lại." | Một mạng (một địa chỉ Internet) đăng nhập quá 10 lần trong một phút; đợi đủ số giây rồi đăng nhập lại |
 | "Không kết nối được máy chủ — kiểm mạng rồi thử lại." | Kiểm tra mạng; phần đã lưu không mất |
+| "Máy chủ đang bận hoặc đang cập nhật — đợi một lát rồi thử lại." | Máy chủ đang cập nhật bản mới hoặc đang bận: đợi vài giây rồi bấm lại; phần đã lưu không mất |
+| "Có lỗi ngoài dự kiến — tải lại trang (F5) rồi làm lại." | Bấm **Chép lỗi** trên thông báo rồi gửi quản trị viên; bấm F5 và làm lại thao tác vừa rồi |
 | "Việc này chưa làm được trên bản web — nhờ quản trị viên làm ở máy quản trị." | Việc đó cần app Bá Nin (ví dụ hộp chọn thư mục của Windows): mở trong app, hoặc nhờ quản trị viên |
 | Bấm "Đăng nhập bằng Google" mà không ra cửa sổ chọn Gmail | Trình duyệt đang chặn cửa sổ nổi: cho phép cửa sổ nổi với `banin.id.vn` rồi bấm lại, hoặc dùng app Bá Nin |
 | Dòng "Không có mạng — Đang xem bản đồ lưu trên máy lúc …" (app Bá Nin) | Máy đang mất mạng, trang Bản đồ dùng bản đã lưu. Có mạng lại thì bấm F5 để đọc bản mới |
@@ -627,7 +629,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''Bấm **🗑** (thùng rác, hàng nút bên phải) → **Xóa dòng này**: dòng bị xóa hẳn khỏi bảng; bảng được sao lưu trước, trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*. Hồ sơ đã OCR lại: xóa hết dòng mới cũng được, lần OCR mới sau không thêm lại (từ 22/11/2026) — nhưng xem dòng cũ: các dòng cũ đều *Loại bỏ* thì hồ sơ không còn dòng nào vào báo cáo.'''),
     (NHOM_RA_SOAT,
      'Lưu xong thì dòng biến mất khỏi danh sách? Sửa bảng bằng Excel rồi thì sao?',
-     '''**Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. Sửa bảng bằng Excel xong bấm **↻ Đọc lại** để trang đọc lại bảng; ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm ↻ Đọc lại (người khác sửa bảng không xóa).'''),
+     '''**Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. Sửa bảng bằng Excel xong bấm **↻ Đọc lại** để trang đọc lại bảng; ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm ↻ Đọc lại (người khác sửa bảng không xóa). Lỡ tải lại trang (F5) thì các ô đang gõ dở mở lại (trang báo *Đã khôi phục các ô đang sửa dở*, nút **Bỏ nháp** để bỏ); đóng thẻ trình duyệt hoặc đăng xuất thì mất.'''),
     (NHOM_RA_SOAT,
      'Sửa trên trang Rà soát OCR ghi vào đâu? Hai người cùng sửa một ô thì sao?',
      '''Mọi thay đổi ghi vào `Rà soát <thôn>.xlsx` (sao lưu ở `log/sao_luu_ra_soat/`).'''),

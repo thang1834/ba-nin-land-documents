@@ -2,6 +2,8 @@
 
 Việc thường ngày của người quản trị trên máy chủ trung tâm đang chạy thật (từ 15/11/2026): thêm người, cấp quyền địa bàn, thu hồi thiết bị, chặn app cũ, sao lưu và khôi phục, nhận báo khi máy có chuyện. Cách dựng máy và đưa bản mã lên: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9. Mã của phần này: `trung_tam/quan_tri.py` (lệnh quản trị), `trung_tam/trien_khai/van_hanh.py` + `cai_van_hanh.sh` (sao lưu, tự kiểm), `trung_tam/trien_khai/dang_nhap_drive.py` (cấp quyền Drive cho sao lưu).
 
+**Đang có sự cố** (máy chủ chết, CSDL hỏng, token Drive chết, đĩa đầy, lộ phiên, lộ khóa ký, đưa bản lên hỏng, máy thợ treo): mở [so-tay-su-co.md](so-tay-su-co.md) — một trang, từng bước.
+
 Mục lục
 
 1. [Máy hiện có, cách vào](#1-máy-hiện-có-cách-vào)
