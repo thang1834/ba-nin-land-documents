@@ -57,8 +57,15 @@ def test_cua_rust_khong_mo_cho_tho_tuyen_nao_ngoai_bang_python():
     assert cua <= python, cua - python
     assert {('GET', '/api/v1/tho/ban-rust'), ('GET', '/api/v1/tho/ban-rust/{}/tep/{}')} <= cua
     # không còn cách nào khác đặt cho_tho = true (gán thẳng trong struct, macro mới)
+    goi_thang = []
     for f in RUST.rglob('*.rs'):
-        assert not re.search(r'cho_tho:\s*true', f.read_text('utf-8')), f
+        chu = f.read_text('utf-8')
+        assert not re.search(r'cho_tho:\s*true', chu), f
+        if f.name != 'xac_thuc.rs':
+            goi_thang += [(f.name, m[1]) for m in re.finditer(r'xac_thuc::vao(?:_moi_ban|_ghi)?\(([^;]*?)\)\s*(?:\.await|\))', chu)]
+    # tuyến tự gọi xác thực (không qua YeuCau::vao): tham số "cho thợ" chỉ là `false` hay cờ của bảng — gói mã, sự kiện, nhập tệp gõ cứng false
+    assert len(goi_thang) >= 7 and all(re.search(r'\bfalse\b|cho_tho', d) and not re.search(r'\btrue\b', d) for _, d in goi_thang), goi_thang
+    assert [d for ten, d in goi_thang if ten == 'ban_app.rs'] == ['yc.app, yc.dau, false'] * 2, goi_thang
     # gói mã ở cửa Rust: không cho thợ
     assert re.search(r'tuyen_tep!\("/api/v1/goi-ma/\{chu\}",\s*[\w:]+\)', (RUST / 'tep' / 'mod.rs').read_text('utf-8'))
     assert re.search(r'tuyen_tep!\("/api/v1/goi-ma/\{chu\}/tep/\{chu\}",\s*[\w:]+\)', (RUST / 'tep' / 'mod.rs').read_text('utf-8'))
