@@ -6,7 +6,8 @@ gì; trang hỏi lúc mở, khi đổi địa bàn, khi có sự kiện liên qu
   nghe thấy gần nhất. KHÔNG trả tên máy / id / chủ máy: người thường chỉ cần biết việc OCR có được nhận không (danh sách máy thợ là
   tuyến của quản trị viên — GET /quan-tri/may-tho). Máy thợ ghi lần dùng cuối tối đa 5 phút một lần (xac_thuc.CHAM_DUNG_CUOI) nên máy vừa
   tắt còn được coi là sống thêm 5–10 phút.
-- viec: số việc đang chờ / đang làm của địa bàn (bỏ việc nền VIEC_NEN máy chủ tự xếp) + việc đang mở do CHÍNH người gọi xếp.
+- viec: số việc đang chờ / đang làm của địa bàn (bỏ việc nền VIEC_NEN máy chủ tự xếp) + việc đang mở do CHÍNH người gọi xếp
+  (`so_cua_toi` đếm đủ, `cua_toi` chỉ SO_VIEC_CUA_TOI việc mới nhất — giao diện đếm theo so_cua_toi).
 - ton: hồ sơ Tiếp nhận chưa chuyển (đang chụp, chờ chuyển, trùng mã, lỗi chuyển — tiep_nhan.chua_chuyen) nhận từ NGAY_TON_TIEP_NHAN
   ngày trước trở về trước, kèm tổng chưa chuyển; dòng Chưa kiểm của bảng ra_soat.xlsx ở mọi phiên OCR của địa bàn (như trang Tiến độ —
   bảng ra_soat_moi_… dựng lại không tính); báo cáo Bước 5 CHỜ BÀN GIAO = chưa đánh dấu đã bàn giao VÀ còn ít nhất một hồ sơ chưa có
@@ -48,9 +49,9 @@ def _viec(phien, dia_ban_id, nguoi_id):
     mo = phien.execute(select(M.Viec.id, M.Viec.loai, M.Viec.trang_thai, M.Viec.tien_do, M.Viec.nguoi_tao_id)
                        .where(M.Viec.dia_ban_id == dia_ban_id, M.Viec.trang_thai.in_(V.DANG_MO), M.Viec.loai.notin_(VIEC_NEN))
                        .order_by(M.Viec.id.desc())).all()
+    cua_toi = [{'id': v.id, 'loai': v.loai, 'trang_thai': v.trang_thai, 'tien_do': v.tien_do} for v in mo if v.nguoi_tao_id == nguoi_id]
     return {'cho': sum(1 for v in mo if v.trang_thai == 'cho'), 'dang_lam': sum(1 for v in mo if v.trang_thai == 'dang_lam'),
-            'cua_toi': [{'id': v.id, 'loai': v.loai, 'trang_thai': v.trang_thai, 'tien_do': v.tien_do}
-                        for v in mo if v.nguoi_tao_id == nguoi_id][:SO_VIEC_CUA_TOI]}
+            'so_cua_toi': len(cua_toi), 'cua_toi': cua_toi[:SO_VIEC_CUA_TOI]}       # số đếm đủ; danh sách chỉ SO_VIEC_CUA_TOI việc mới nhất
 
 
 def _tiep_nhan(phien, dia_ban_id):

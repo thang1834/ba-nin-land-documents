@@ -7,8 +7,8 @@ GET  /api/v1/dia-ban/{id}/viec         quyền xem — việc của địa bàn,
                                        `ket_qua` bỏ các khóa nặng KHOA_NANG — kế hoạch đổi tên, hai nhật ký, kết quả từng file — và ghi tên
                                        khóa đã bỏ vào `ket_qua.rut_gon`; trang theo dõi danh sách dùng bản gọn, cần đủ thì đọc một việc)
 GET  /api/v1/dia-ban/{id}/viec-ton     quyền xem — thanh bên (28/11/2026, trung_tam/viec_ton.py): {may_tho: {song, nghe_luc}, viec: {cho,
-                                       dang_lam, cua_toi: [{id, loai, trang_thai, tien_do}]}, ton: {tiep_nhan, tiep_nhan_tong, so_ngay,
-                                       chua_kiem, bao_cao}} — chỉ đếm, không tên máy thợ
+                                       dang_lam, so_cua_toi, cua_toi: [{id, loai, trang_thai, tien_do}]}, ton: {tiep_nhan,
+                                       tiep_nhan_tong, so_ngay, chua_kiem, bao_cao}} — chỉ đếm, không tên máy thợ
 GET  /api/v1/viec/{id}                 quyền xem — một việc, `ket_qua` đầy đủ
 POST /api/v1/viec/{id}/huy             quyền sửa — hủy việc đang chờ / đang làm
 POST /api/v1/viec/nhan                 quản trị viên — {loai: [...], dia_ban_id?, giay_thue?, may?: {ten_may, ten_may_nb, llm: {ok, ly_do}}}

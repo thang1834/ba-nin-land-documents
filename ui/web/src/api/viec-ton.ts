@@ -13,7 +13,8 @@ import { web } from './web'
 export interface ViecCuaToi { id: number; loai: string; trang_thai: string; tien_do: number }
 export interface ViecTon {
   may_tho: { song: boolean; nghe_luc: string | null }
-  viec: { cho: number; dang_lam: number; cua_toi: ViecCuaToi[] }
+  /** `so_cua_toi`: số việc đang mở của chính người này, đếm đủ; `cua_toi` chỉ vài việc mới nhất (máy chủ cắt) — đếm thì dùng số. */
+  viec: { cho: number; dang_lam: number; so_cua_toi?: number; cua_toi: ViecCuaToi[] }
   ton: { tiep_nhan: number; tiep_nhan_tong: number; so_ngay: number; chua_kiem: number; bao_cao: number }
 }
 /** Nhắc ở một mục của thanh bên: `so` = chữ của huy hiệu ('' = không có số), `cham` = chấm máy thợ, `cau` = câu đọc được (tooltip, aria). */
@@ -40,7 +41,7 @@ export const soHuyHieu = (n: number | null | undefined): string => (!n || n < 0 
 export function cauMayTho(vt: ViecTon | null): string {
   if (!vt) return ''
   if (!vt.may_tho.song) return MAY_THO_TAT
-  const toi = vt.viec.cua_toi.length
+  const toi = vt.viec.so_cua_toi ?? vt.viec.cua_toi.length
   return `Máy thợ đang chạy${vt.viec.cho ? ` · ${vt.viec.cho} việc chờ` : ''}${toi ? ` · ${toi} việc của bạn` : ''}`
 }
 

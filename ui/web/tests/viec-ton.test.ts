@@ -64,6 +64,13 @@ describe('huy hiệu và câu của từng mục', () => {
     expect(nhacMuc('luong_ocr', vt({ cho: 2 }))).toEqual({ so: '', cham: 'song', cau: 'Máy thợ đang chạy · 2 việc chờ' })
   })
 
+  it('"N việc của bạn" đếm theo so_cua_toi của máy chủ, không theo độ dài danh sách đã cắt còn 5 việc', () => {
+    const nhieu = vt({ cho: 7, toi: 5 })
+    expect(cauMayTho({ ...nhieu, viec: { ...nhieu.viec, so_cua_toi: 7 } })).toBe('Máy thợ đang chạy · 7 việc chờ · 7 việc của bạn')
+    expect(cauMayTho({ ...nhieu, viec: { ...nhieu.viec, so_cua_toi: 0 } })).toBe('Máy thợ đang chạy · 7 việc chờ')
+    expect(cauMayTho(nhieu)).toBe('Máy thợ đang chạy · 7 việc chờ · 5 việc của bạn')      // máy chủ bản cũ chưa trả số: theo danh sách
+  })
+
   it('Tiếp nhận: hồ sơ tồn quá hạn kèm tổng chưa chuyển; Rà soát OCR: huy hiệu chỉ là báo cáo chờ bàn giao, dòng chưa kiểm chỉ ở câu', () => {
     expect(nhacMuc('tiep_nhan', vt())).toBeNull()
     expect(nhacMuc('tiep_nhan', vt({ tiep_nhan: 4 }))).toEqual({ so: '4', cham: '', cau: '4 hồ sơ chưa chuyển quá 3 ngày (tổng 9 chưa chuyển)' })
