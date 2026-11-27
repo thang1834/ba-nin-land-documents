@@ -96,9 +96,17 @@ def test_tao_gui_trang_op_chong_trung_va_thay_cho(may_khach, nv, dia_ban):
     assert im.size[0] < im.size[1]                                          # 1600×1200 xoay 90° → đứng
 
 
-def test_anh_sai_va_thon_la(may_khach, nv, dia_ban):
+def test_anh_sai_va_thon_la(may_khach, nv, dia_ban, phien):
     r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan', headers=nv, json={'thon': 'Thôn Lạ'})
     assert r.status_code == 422 and r.json()['truong'] == 'thon'
+    assert r.json()['loi'] == 'Thôn "Thôn Lạ" không có trong danh sách thôn của địa bàn.'
+    # phường có tổ dân phố (28/11/2026)
+    dia_ban.cau_hinh = {'dia_chi_2_cap': {'xa_moi': 'Phường Q', 'tinh_moi': 'Tỉnh T', 'xa_cu': []}}
+    phien.commit()
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan', headers=nv, json={'thon': 'Thôn Lạ'})
+    assert r.status_code == 422 and r.json()['loi'] == 'TDP "Thôn Lạ" không có trong danh sách TDP của địa bàn.'
+    dia_ban.cau_hinh = None
+    phien.commit()
     hs = _tao(may_khach, nv, dia_ban.id)
     r = _trang(may_khach, nv, hs['id'], anh=b'khong phai anh')
     assert r.status_code == 422 and r.json()['ma'] == 'anh_sai'

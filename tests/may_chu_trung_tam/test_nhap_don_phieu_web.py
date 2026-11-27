@@ -50,6 +50,8 @@ def test_in_phieu(may_khach, xem, dia_ban, gia_lap, vao):
     r = may_khach.post(_url(dia_ban), headers=xem, json={'ho_ten': 'Lê Văn Thử', 'so_trang': 2})
     assert r.status_code == 200 and 'no-store' in r.headers['cache-control']
     assert r.json()['html'].count('class="to"') == 2 and 'LÊ VĂN THỬ' in r.json()['html']
+    r = may_khach.post(_url(dia_ban), headers=xem, json={})                # không gửi so_trang: một tờ hai mặt (28/11/2026)
+    assert r.status_code == 200 and r.json()['html'].count('class="to"') == 2
     r = may_khach.post(_url(dia_ban, '/word'), headers=xem, json={})
     assert r.status_code == 200 and r.content[:2] == b'PK' and 'Phieu_ke_thua.docx' in r.headers['content-disposition']
     gia_lap.dat('tim_trinh_duyet', co=True)

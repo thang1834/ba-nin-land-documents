@@ -229,3 +229,21 @@ def test_cat_xa_mem_va_dua_lai(may_khach, qt, vao, phien):
     assert [d['ma'] for d in may_khach.get('/api/v1/dia-ban', headers=nv).json()] == [ma]
     assert may_khach.get(f'{URL}/tong-quan', headers=qt).json()['ds'][0]['so_thon'] == 1
     assert phien.query(M.NhatKy).filter_by(doi_tuong='dia_ban', hanh_dong='dua_lai', dia_ban_id=db.id).count() == 1
+
+
+def test_phuong_cau_ghi_tdp(may_khach, qt, phien):
+    """Phường có tổ dân phố (28/11/2026): câu của mục Tờ bản đồ / kiểm bảng thôn ghi TDP; xã giữ thôn (các test trên)."""
+    ma = _tao_xa(may_khach, qt)
+    r = may_khach.put(f'{URL}/xa', headers=qt, json={'dia_ban': ma, 'ten': 'Quế Thử', 'ma_xa': '', 'cap_xa': 'Phường', 'xa_cu': []})
+    assert r.status_code == 200, r.text
+    q = {'dia_ban': ma}
+    r = may_khach.put(f'{URL}/to', headers=qt, params=q, json={'dong': [{'to': '5', 'thon': ['An Đức']}]})
+    assert r.json()['loi'] == 'Địa bàn chưa có TDP nào — khai danh sách TDP ở mục Thôn / TDP rồi mới gán tờ.'
+    may_khach.put(f'{URL}/thon', headers=qt, json={'dong': _thon('An Đức', 'Chợ Sa', **{'An Đức': ['1'], 'Chợ Sa': ['1']}), 'them': [], 'dia_ban': ma})
+    r = may_khach.put(f'{URL}/to', headers=qt, params=q, json={'dong': [{'to': '2', 'thon': ['Thôn Lạ']}]})
+    assert r.json()['loi_dong'] == ['Tờ 2: không có TDP "Thôn Lạ" trong danh sách TDP']
+    k = may_khach.post(f'{URL}/thon/kiem', headers=qt, json={'dong': _thon('An Đức', 'Chợ Sa', **{'An Đức': ['1'], 'Chợ Sa': ['1']}),
+                                                            'them': [], 'dia_ban': ma}).json()
+    assert k['ghi_chu'] == ['1 tờ gán cho nhiều TDP (thửa của tờ tính cho mọi TDP có tờ đó): 1 (An Đức, Chợ Sa)']
+    x = next(x for x in may_khach.get(f'{URL}/thon-moi-xa', headers=qt).json()['xa'] if x['ma'] == ma)
+    assert x['cap_xa'] == 'Phường' and x['ghi_chu'][0].startswith('1 tờ gán cho nhiều TDP')
