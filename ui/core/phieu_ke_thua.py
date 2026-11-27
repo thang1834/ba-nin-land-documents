@@ -6,11 +6,14 @@ các thửa của mình, rồi đọc phiếu đã ghi để đỡ gõ Tờ / Th
 - tao_phieu: Word (python-docx) A4 — tiêu đề, họ tên chủ (có thì in, không thì dòng chấm), bảng kẻ ô to (dòng ~12 mm, chữ 14 pt) để
   viết tay dễ đọc; số STT in sẵn (mốc dòng cho lượt đọc RapidOCR). Trang 1 có SO_DONG_TRANG_DAU dòng, mỗi trang sau (đầu trang "tiếp
   theo" + tiêu đề cột lặp lại) SO_DONG_TRANG_SAU dòng, STT nối tiếp. In / PDF qua don_dang_ky.html_don như đơn (phông Times New Roman).
-- doc_phieu: ảnh JPEG / PNG hoặc PDF (mỗi trang một ảnh) → các dòng {trang, stt, to, thua, nghi}: đọc bằng model OCR (LLM, cấu hình
-  config.LLM_PROVIDERS như OCR hồ sơ — ocr/llm_ocr.transcribe với câu lệnh riêng, trả JSON); model lỗi / không cấu hình / trả sai dạng
-  thì trang đó đọc bằng RapidOCR (ocr/toa_do.khung_dong — tìm cột theo tiêu đề "Tờ", "Thửa", dòng theo số STT in sẵn). Chỉ đọc Tờ và
-  Thửa: diện tích, xứ đồng không đọc (diện tích trang tự điền theo danh sách phân loại như khi gõ tay). `nghi` = ô đọc không chắc (model
-  tự báo, chữ không phải số, RapidOCR điểm thấp) để trang tô màu cho người nhập soát.
+- doc_phieu: ảnh JPEG / PNG hoặc PDF (mỗi trang một ảnh) → các dòng {trang, stt, to, thua, nghi}. Từ 27/11/2026 (người dùng chốt:
+  RapidOCR trước, chỉ gửi LLM khi không chắc) RapidOCR đọc cả trang trước (ocr/toa_do.khung_dong — tìm cột theo tiêu đề "Tờ", "Thửa",
+  dòng theo số STT in sẵn); chỉ dòng có ô không chắc (điểm thấp, không phải số, chữ lệch giữa hai dòng) mới gửi model OCR (LLM, cấu hình
+  config.LLM_PROVIDERS như OCR hồ sơ — ocr/llm_ocr.transcribe với câu lệnh riêng, trả JSON): ảnh cắt đúng dòng đó (hai ô Tờ + Thửa); trang
+  nhiều dòng không chắc (quá SO_DONG_CAT_TOI_DA) hay RapidOCR không thấy bảng / không thấy dòng nào thì gửi cả trang một lần. Ô RapidOCR
+  đọc chắc giữ nguyên. Không có khóa / model không trả lời → giữ kết quả RapidOCR, ô không chắc vẫn đánh dấu. Chỉ đọc Tờ và Thửa: diện
+  tích, xứ đồng không đọc (diện tích trang tự điền theo danh sách phân loại như khi gõ tay). `nghi` = ô đọc không chắc để trang tô màu
+  cho người nhập soát.
 - Ảnh chỉ nằm trong bộ nhớ và thư mục tạm của lần đọc (xóa ngay), không ghi log; câu lỗi tiếng Việt không lộ lỗi thư viện / nhà cung cấp.
 """
 
@@ -51,6 +54,8 @@ CANH_TOI_DA = 2500                      # cạnh dài ảnh trang giữ trong b�
 DIEM_ANH_TOI_DA = 60_000_000            # PNG / WebP không giải mã thu nhỏ được: quá số điểm ảnh này thì từ chối (JPEG giải mã thu nhỏ)
 DINH_DANG_ANH = ('JPEG', 'PNG', 'WEBP')   # chỉ mở các dạng này (JPEG gồm cả MPO của máy ảnh) — không để Pillow thử mọi dạng (EPS gọi Ghostscript, …)
 DIEM_CHAC = 0.9                         # RapidOCR: ô có điểm thấp hơn → đọc không chắc
+SO_DONG_CAT_TOI_DA = 4                  # trang có nhiều dòng không chắc hơn → gửi model cả trang một lần thay vì từng dòng cắt
+LAN_LLM_TOI_DA = 12                     # lần gọi model tối đa mỗi lượt đọc (10 trang × vài dòng — cửa Rust cắt yêu cầu ở 600 giây)
 CAU_NHIEU_TRANG = f'Mỗi lần đọc tối đa {SO_ANH_TOI_DA} trang phiếu — chia thành nhiều lần.'
 SO_HOP_LE = re.compile(r'^\d{1,4}[A-Za-z]?$')
 
@@ -61,6 +66,12 @@ PROMPT = (
     'Thửa", "khong_chac": danh sách ô viết mờ / khó đọc / không chắc, gồm "to" và / hoặc "thua"}. Chép đúng từng chữ số, TUYỆT ĐỐI không '
     'đoán, không bịa; ô trống ghi "". Bỏ dòng mà cả ô Tờ lẫn ô Thửa đều trống. Không đọc cột Diện tích và Xứ đồng. Không có dòng nào '
     'thì trả [].'
+)
+PROMPT_DONG = (
+    'Ảnh là MỘT dòng cắt từ bảng PHIẾU KÊ THỬA ĐẤT, gồm hai ô viết tay: ô bên trái là Tờ (số tờ bản đồ), ô bên phải là Thửa (số '
+    'thửa). Trả lời đúng MỘT đối tượng JSON, không markdown, không giải thích: {"to": "chữ trong ô Tờ", "thua": "chữ trong ô Thửa", '
+    '"khong_chac": danh sách ô viết mờ / khó đọc / không chắc, gồm "to" và / hoặc "thua"}. Chép đúng từng chữ số, TUYỆT ĐỐI không đoán, '
+    'không bịa; ô trống ghi "".'
 )
 
 
@@ -247,20 +258,57 @@ def doc_json(chu, trang=1):
     return out
 
 
-def _doc_llm(img, trang):
-    """Một trang bằng model OCR → (các dòng hoặc None, model có trả lời không). None: không cấu hình / lỗi / trả sai dạng; trả lời False
-    (không cấu hình, hết giờ, lỗi nhà cung cấp) thì doc_phieu không gọi model cho các trang sau của lần đọc."""
+def doc_json_dong(chu, trang, stt):
+    """Trả lời của model cho một dòng cắt (PROMPT_DONG) → dòng, hoặc None (sai dạng / model thấy cả hai ô trống)."""
+    s = re.sub(r'^```(?:json)?|```$', '', str(chu or '').strip(), flags=re.M).strip()
+    a, b = s.find('{'), s.rfind('}')
+    if a < 0 or b < a:
+        return None
+    try:
+        x = json.loads(s[a:b + 1])
+    except ValueError:
+        return None
+    if not isinstance(x, dict):
+        return None
+    to, thua = x.get('to'), x.get('thua')
+    if not all(v is None or isinstance(v, (str, int, float)) for v in (to, thua)) or (not _gon_so(to) and not _gon_so(thua)):
+        return None
+    nghi = x.get('khong_chac') or []
+    return _dong(trang, stt, to, thua, nghi if isinstance(nghi, list) else [])
+
+
+def co_llm():
+    """Có nhà cung cấp model OCR (khóa API) không — không có thì doc_phieu không cắt ảnh gửi đi."""
+    from ocr import llm_ocr
+    return bool(llm_ocr.available_providers())
+
+
+def _goi_llm(img, prompt):
+    """Một ảnh + câu lệnh → (chữ trả lời hoặc None, model có trả lời không). Trả lời False (không cấu hình, hết giờ, lỗi nhà cung cấp)
+    thì doc_phieu không gọi model nữa trong lần đọc."""
     from ocr import llm_ocr
     if not llm_ocr.available_providers():
         return None, False
     with tempfile.TemporaryDirectory(prefix='gtdd_phieu_') as tm:
-        f = Path(tm) / 'trang.jpg'
+        f = Path(tm) / 'anh.jpg'
         img.save(f, format='JPEG', quality=90)
         try:
-            chu, _ = llm_ocr.transcribe(f, prompt=PROMPT)
-        except Exception:  # noqa: BLE001 — lỗi lạ của lối gọi: đọc bằng RapidOCR, không 500
+            chu, _ = llm_ocr.transcribe(f, prompt=prompt)
+        except Exception:  # noqa: BLE001 — lỗi lạ của lối gọi: giữ kết quả RapidOCR, không 500
             return None, False
-    return (doc_json(chu, trang), True) if chu else (None, False)
+    return (chu, True) if chu else (None, False)
+
+
+def _cat_dong(img, hinh, stt):
+    """Ảnh cắt một dòng (hai ô Tờ + Thửa, chừa mép) theo hình bảng RapidOCR tìm được; dòng thấp thì phóng 2 × cho model dễ đọc."""
+    w, h = img.size
+    y, cao = hinh['y'][stt], hinh['cao']
+    hop = (max(0, int((hinh['trai'] - 0.01) * w)), max(0, int((y - cao * 0.7) * h)),
+           min(w, int((hinh['phai'] + 0.01) * w) + 1), min(h, int((y + cao * 0.7) * h) + 1))
+    anh = img.crop(hop)
+    if anh.height < 80:
+        anh = anh.resize((anh.width * 2, anh.height * 2))
+    return anh
 
 
 def _gon_chu(s):
@@ -277,6 +325,13 @@ def dong_tu_khung(khung, trang=1):
     """Các khung chữ RapidOCR của một trang ([chữ, x0, y0, x1, y1, điểm], tọa độ 0–1) → các dòng. Cột theo khung tiêu đề "Tờ" và
     "Thửa" cùng hàng với "STT" (hai cột rộng bằng nhau, liền nhau; thấy STT mà thiếu một trong hai thì suy theo bề rộng cột đã in —
     RONG_MM); dòng theo số STT in sẵn ở bên trái cột Tờ. Không thấy tiêu đề → []."""
+    return doc_khung(khung, trang)[0]
+
+
+def doc_khung(khung, trang=1):
+    """Như dong_tu_khung, kèm hình bảng để cắt dòng gửi model: (các dòng, {trai, phai — mép cột Tờ / Thửa, y: {stt: tâm dòng}, cao}
+    — tọa độ 0–1); không thấy bảng → ([], None). Chữ nằm giữa hai dòng (lệch tâm dòng 0,6–1 chiều cao dòng — viết tràn dòng) vào dòng
+    gần nhất và đánh dấu ô đó không chắc; xa hơn thì bỏ như trước."""
     giua = lambda k: ((k[1] + k[3]) / 2, (k[2] + k[4]) / 2)  # noqa: E731
     stt = next((k for k in khung if _gon_chu(k[0]) == 'stt'), None)
     cung_hang = (lambda k: abs(giua(k)[1] - giua(stt)[1]) < max(stt[4] - stt[2], 0.005)) if stt else (lambda k: True)
@@ -298,42 +353,54 @@ def dong_tu_khung(khung, trang=1):
         thieu = 'thua' if co == 'to' else 'to'
         x[thieu] = x_stt + ti_le * (tam[thieu] - tam['stt'])
     if len(x) < 2:
-        return []
+        return [], None
     x_to, x_thua = x['to'], x['thua']
     nua = abs(x_thua - x_to) / 2
     if nua < 0.01:
-        return []
+        return [], None
     tren = max([k[4] for k in tieu_de.values()] + ([stt[4]] if stt else []))
     trai_to, giua_cot, phai_thua = x_to - nua, (x_to + x_thua) / 2, x_thua + nua
     moc = sorted((giua(k)[1], int(k[0])) for k in khung
                  if k[0].strip().isdigit() and giua(k)[1] > tren and giua(k)[0] < trai_to and len(k[0].strip()) <= 3)
     if not moc:
-        return []
+        return [], None
     buoc = sorted(b[0] - a[0] for a, b in zip(moc, moc[1:]))
     cao = buoc[len(buoc) // 2] if buoc else 0.04
-    o = {}
+    o, lech = {}, set()
     for k in khung:
         x, y = giua(k)
         if y <= tren or not trai_to <= x <= phai_thua:
             continue
         gan = min(moc, key=lambda m: abs(m[0] - y))
-        if abs(gan[0] - y) > cao * 0.6:
+        if abs(gan[0] - y) > cao:
             continue
         cot = 'to' if x < giua_cot else 'thua'
+        if abs(gan[0] - y) > cao * 0.6:
+            lech.add((gan[1], cot))
         o.setdefault((gan[1], cot), []).append((x, k[0], float(k[5])))
     out = []
     for _, stt in moc:
         a, b = sorted(o.get((stt, 'to'), [])), sorted(o.get((stt, 'thua'), []))
         if not a and not b:
             continue
-        thap = {c for c, ds in (('to', a), ('thua', b)) if not ds or min(d for _, _, d in ds) < DIEM_CHAC}
+        thap = {c for c, ds in (('to', a), ('thua', b)) if not ds or min(d for _, _, d in ds) < DIEM_CHAC or (stt, c) in lech}
         out.append(_dong(trang, stt, ''.join(t for _, t, _ in a), ''.join(t for _, t, _ in b), thap))
-    return out
+    return out, {'trai': trai_to, 'phai': phai_thua, 'y': {s: y for y, s in moc}, 'cao': cao}
 
 
 def _doc_rapidocr(img, trang):
     from ocr import toa_do
-    return dong_tu_khung(toa_do.khung_dong(img), trang)
+    return doc_khung(toa_do.khung_dong(img), trang)
+
+
+def _ghep(rap, llm):
+    """Kết quả RapidOCR + kết quả model cả trang: dòng RapidOCR đọc chắc giữ nguyên; dòng không chắc lấy của model (cùng STT, model có
+    đọc); dòng chỉ model thấy (RapidOCR không thấy chữ) thêm vào. Xếp theo STT."""
+    theo = {d['stt']: d for d in llm if d['stt'] is not None}
+    out = [theo.get(d['stt'], d) if d['nghi'] else d for d in rap]
+    co = {d['stt'] for d in rap}
+    out += [d for d in llm if d['stt'] is None or d['stt'] not in co]
+    return sorted(out, key=lambda d: (d['stt'] is None, d['stt'] or 0))
 
 
 def doc_tep(cac_file):
@@ -351,9 +418,9 @@ def doc_tep(cac_file):
 
 def doc_phieu(cac_tep):
     """Các tệp ảnh / PDF phiếu đã ghi (list bytes — một lần tải lên) → {dong: [{trang, stt, to, thua, nghi}], nguon: 'llm' | 'rapidocr' |
-    'ca_hai', canh_bao: [câu], so_trang}; trang đánh số nối tiếp qua các tệp. Từng trang: model OCR trước, không được thì RapidOCR.
-    Chưa chọn tệp / quá lớn / quá SO_ANH_TOI_DA trang / không cách nào đọc được (model không trả lời và máy không có RapidOCR) →
-    LoiPhieu."""
+    'ca_hai', canh_bao: [câu], so_trang}; trang đánh số nối tiếp qua các tệp. Từng trang: RapidOCR trước, dòng không chắc (hay cả trang
+    khi không chắc nhiều / RapidOCR không thấy gì) mới nhờ model OCR — xem đầu file. Chưa chọn tệp / quá lớn / quá SO_ANH_TOI_DA trang /
+    không cách nào đọc được (máy không có RapidOCR và model không trả lời) → LoiPhieu."""
     if not cac_tep:
         raise LoiPhieu('Chưa chọn ảnh phiếu.', 'du_lieu_sai')
     if sum(len(b) for b in cac_tep) > TEP_TOI_DA:
@@ -364,26 +431,66 @@ def doc_phieu(cac_tep):
         if len(anh) > SO_ANH_TOI_DA:
             raise LoiPhieu(CAU_NHIEU_TRANG, 'qua_nhieu_trang')
     from ocr import toa_do
-    dong, nguon, canh_bao = [], set(), []
-    co_llm = True                 # model không trả lời một trang (hết giờ 75 + 75 giây, lỗi) → các trang sau đọc thẳng RapidOCR: 10 trang
-    for i, img in enumerate(anh, 1):   # không thành 25 phút chờ (cửa Rust cắt ở 600 giây) — kiểm chéo #713
-        kq, tra_loi = _doc_llm(img, i) if co_llm else (None, False)
-        co_llm = co_llm and tra_loi
-        if kq is not None:
-            nguon.add('llm')
-        else:
-            if not toa_do.co_rapidocr():
-                raise LoiPhieu('Không đọc được phiếu: model OCR không trả lời (hoặc chưa cấu hình) và máy này chưa cài RapidOCR — '
-                               'gõ tay Tờ / Thửa.')
+    co_rap = toa_do.co_rapidocr()
+    if not co_rap and not co_llm():
+        raise LoiPhieu('Không đọc được phiếu: máy này chưa cài RapidOCR và model OCR chưa cấu hình — gõ tay Tờ / Thửa.')
+    dong, nguon = [], set()
+    goi = {'con': co_llm(), 'lan': 0}          # model còn dùng được (một lần không trả lời → thôi cả lượt đọc), số lần đã gọi
+    con_nghi = False                            # còn ô / trang cần model mà không nhờ được
+
+    def hoi(img, prompt):
+        if not goi['con'] or goi['lan'] >= LAN_LLM_TOI_DA:
+            return None
+        goi['lan'] += 1
+        chu, tra_loi = _goi_llm(img, prompt)
+        goi['con'] = goi['con'] and tra_loi
+        return chu
+    for i, img in enumerate(anh, 1):
+        kq, hinh, rap_loi = [], None, False
+        if co_rap:
             try:
-                kq = _doc_rapidocr(img, i)
-            except Exception:  # noqa: BLE001 — model RapidOCR lỗi: báo câu, không 500
-                raise LoiPhieu('Không đọc được phiếu bằng RapidOCR — thử lại, hoặc gõ tay Tờ / Thửa.') from None
-            nguon.add('rapidocr')
-        dong += kq
-    if 'rapidocr' in nguon:
-        canh_bao.append('Không dùng được model OCR (chưa cấu hình hoặc không trả lời) nên đã đọc bằng RapidOCR (kém với chữ viết tay) — '
-                        'soát kỹ từng ô với phiếu.')
+                kq, hinh = _doc_rapidocr(img, i)
+            except Exception:  # noqa: BLE001 — model RapidOCR lỗi: nhờ model OCR cả trang, không có thì báo câu
+                if not goi['con']:
+                    raise LoiPhieu('Không đọc được phiếu bằng RapidOCR — thử lại, hoặc gõ tay Tờ / Thửa.') from None
+                rap_loi = True
+            if kq:
+                nguon.add('rapidocr')
+        nghi = [d for d in kq if d['nghi']]
+        if kq and not nghi:
+            dong += kq
+            continue
+        if kq and len(nghi) <= SO_DONG_CAT_TOI_DA and hinh is not None:      # từng dòng không chắc: ảnh cắt hai ô Tờ + Thửa
+            moi = {}
+            for d in nghi:
+                chu = hoi(_cat_dong(img, hinh, d['stt']), PROMPT_DONG)
+                x = doc_json_dong(chu, i, d['stt']) if chu else None
+                if x is None:
+                    con_nghi = True
+                else:
+                    moi[d['stt']] = x
+            if moi:
+                nguon.add('llm')
+            dong += [moi.get(d['stt'], d) for d in kq]
+            continue
+        chu = hoi(img, PROMPT)                  # cả trang một lần: nhiều dòng không chắc, hay RapidOCR không thấy bảng / dòng nào
+        llm = doc_json(chu, i) if chu else None
+        if llm is None:
+            # trang không có kết quả RapidOCR (chưa cài / lỗi) mà model không đọc được (không trả lời, chưa cấu hình, trả lời sai dạng):
+            # báo lỗi — trả 0 dòng thì người dùng tưởng phiếu trắng (27/11/2026, góp ý rà soát #772)
+            if not co_rap or rap_loi:
+                raise LoiPhieu('Không đọc được phiếu: model OCR không đọc được (không trả lời, chưa cấu hình hoặc trả lời sai dạng) và '
+                               + ('RapidOCR lỗi' if rap_loi else 'máy này chưa cài RapidOCR') + ' — gõ tay Tờ / Thửa.')
+            con_nghi = con_nghi or bool(nghi)
+            dong += kq
+            continue
+        nguon.add('llm')
+        dong += _ghep(kq, llm)
+    canh_bao = []
+    if con_nghi:
+        canh_bao.append('Đọc bằng RapidOCR; các ô không chắc chưa nhờ được model OCR (chưa cấu hình hoặc không trả lời) — soát kỹ các ô tô '
+                        'vàng với phiếu.')
     if not dong:
         canh_bao.append('Không thấy dòng nào có Tờ / Thửa — chụp lại thẳng, rõ, đủ cả bảng (cả dòng tiêu đề cột).')
-    return {'dong': dong, 'nguon': 'ca_hai' if len(nguon) > 1 else nguon.pop(), 'canh_bao': canh_bao, 'so_trang': len(anh)}
+    return {'dong': dong, 'nguon': 'ca_hai' if len(nguon) > 1 else (nguon.pop() if nguon else 'rapidocr'), 'canh_bao': canh_bao,
+            'so_trang': len(anh)}
