@@ -213,6 +213,14 @@ def test_quyen_va_cac_truong_hop_khong_lam_duoc(db, phien, may_khach, vao, app_t
     assert may_khach.get(f'{v}/trang-thai', headers=ad).json()['thon'] == []
     r = may_khach.post(f'{v}/tao-file', headers=ad)
     assert r.status_code == 422 and r.json()['ma'] == 'chua_co_thon' and 'thon.json' not in r.json()['loi']
+    assert r.json()['loi'] == 'Chưa có thôn / TDP nào — khai danh sách thôn ở trang Quản trị rồi mở lại trang.'      # chưa biết cấp
+    # câu theo cấp của địa bàn (28/11/2026): phường → TDP, xã → thôn
+    for cap, chu in (('Phường', 'TDP'), ('Xã', 'thôn')):
+        trong.cau_hinh = {'dia_chi_2_cap': {'xa_moi': f'{cap} Q', 'tinh_moi': 'Tỉnh T', 'xa_cu': []}}
+        phien.commit()
+        assert may_khach.post(f'{v}/tao-file', headers=ad).json()['loi'] ==             f'Chưa có {chu} nào — khai danh sách {chu} ở trang Quản trị rồi mở lại trang.'
+    trong.cau_hinh = None
+    phien.commit()
     r = may_khach.post(f'{v}/cap-nhat', headers=ad)
     assert r.status_code == 422 and r.json()['ma'] == 'khong_cap_nhat_duoc'
     assert r.json()['loi'] == 'Chưa có thôn / TDP nào của địa bàn — khai danh sách thôn ở trang Quản trị.'
