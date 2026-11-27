@@ -665,7 +665,8 @@ mod test {
         let ten_la = "q\"\\\n\u{1f}\u{2028}\u{7f}.bin";
         let pdf: Vec<u8> = (0..4).flat_map(|_| 0..=255u8).collect();
         let b = |ten: &str, nd: &[u8]| (ten.to_string(), Nguon::Byte(nd.to_vec()));
-        let ca: Vec<(&str, Vec<(String, Nguon)>, Option<&str>)> = vec![
+        type Ca<'a> = (&'a str, Vec<(String, Nguon)>, Option<&'a str>);
+        let ca: Vec<Ca> = vec![
             ("rong", vec![], None),
             (
                 "byte",
