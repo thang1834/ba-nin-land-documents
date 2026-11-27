@@ -333,7 +333,7 @@ Ngày là dự kiến, tính từ 01/12/2026; mỗi đợt kết thúc bằng m�
 
 | Đợt | Thời gian | Việc | Kết quả nhìn thấy |
 |---|---|---|---|
-| 0 — thắng nhanh | ngay, 1–3 ngày | VH-1 (người dùng), BM-1, BM-6, KT-9, KT-8, UX-7, VH-5, PC-8 bước một | token Drive hết hạn 7 ngày; máy thợ không chạy lệnh lạ; có số token mỗi hồ sơ |
+| 0 — thắng nhanh | ngay, 1–3 ngày | VH-1 (người dùng), BM-1, BM-6, KT-9, KT-8, UX-7, VH-5, PC-8 bước một | token Drive không còn hết hạn sau 7 ngày; máy thợ không chạy lệnh lạ; có số token LLM mỗi hồ sơ |
 | 1 — chắn rủi ro | 01–14/12/2026 | BM-2, BM-3, BM-4, PC-4, KT-2, VH-2, PC-1 | CI chạy đủ ca và có ma trận phân quyền; đưa bản hỏng thì tự lùi; hết lỗi 500 khi nhiều tab tải lại |
 | 2 — bật Rust, hàng việc | 15–28/12/2026 | KT-1 nấc 1–2, KT-4, KT-5, UX-1, UX-3, CN-1, CN-3 | tuyến đọc do Rust trả lời; người dùng thấy trạng thái máy thợ và việc tồn |
 | 3 — tuyến ghi, phiên | 29/12/2026 – 11/01/2027 | KT-1 nấc 3 (bắt đầu), KT-3, BM-5, BM-7, BM-8 bước một, BM-9, PC-5, PC-6, CN-6 | lượt kiểm nhanh dưới 3 phút; có kiểm đầu-cuối; danh sách thí điểm đã chốt |
