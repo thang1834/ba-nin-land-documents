@@ -185,12 +185,7 @@ async fn doc_cu(g: &mut Ghi<'_>, db: i64) -> Kq<Option<(DaLam, String, String, i
     }
     let ten: String = ng.try_get("ten")?;
     ten_nhu_path(&ten)?;
-    Ok(Some((
-        dl,
-        ten,
-        ng.try_get("sheet")?,
-        i64::from(ng.try_get::<i32, _>("so_dong")?),
-    )))
+    Ok(Some((dl, ten, ng.try_get("sheet")?, i64::from(ng.try_get::<i32, _>("so_dong")?))))
 }
 
 pub async fn da_lam(g: &mut Ghi<'_>) -> Kq<TraLoi> {
