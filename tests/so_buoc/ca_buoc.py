@@ -1,4 +1,4 @@
-"""Danh sách ca so của Bước 1, 2, 5 và báo cáo ngày trên cây dữ liệu giả (du_lieu_gia.py). Thêm ca: README.md.
+"""Danh sách ca so của Bước 1, 2, 4 (--chi-tao-ra-soat), 5 và báo cáo ngày trên cây dữ liệu giả (du_lieu_gia.py). Thêm ca: README.md.
 
 Ca(tên, lệnh): lệnh = [(bước, [tham số…])…] chạy lần lượt; tham số mở đầu '{db}' = thư mục địa bàn, '{goc}' = gốc dữ liệu của lượt chạy.
 chuan_bi(thư mục data): sửa cây trước khi chạy. lo: cần LibreOffice thật (mặc định không: cả hai bản chạy với BANIN_KHONG_LIBREOFFICE=1).
@@ -17,7 +17,7 @@ import openpyxl
 import du_lieu_gia as D
 
 dung = D.dung
-BUOC = ('1', '2', '5', 'ngay')
+BUOC = ('1', '2', '4', '5', 'ngay')
 X = '{db}/dau_vao/excel/'
 XA = Path('tinh_gia/xa_thu')
 
@@ -296,6 +296,97 @@ them('b5_xuat_ho_so_la', AP + '|--xuat-ho-so|khac')
 for m in ('loi_tong_ket', 'loi_manifest', 'loi_bang', 'loi_bang_hong', 'loi_sheet', 'loi_cot'):
     them(f'b5_{m}', f'5|--dot|{m}')
 
+# ================================================================ Bước 4 (bản Rust: --chi-tao-ra-soat; chế độ khác nhường bản Python)
+def json_hs(phien, ma, f):
+    """Sửa JSON hồ sơ <ma> của phiên: f(dict)."""
+    def g(db):
+        from ocr import ingest
+        p = next(x for x in ingest.tim_json_ho_so(db / 'dot' / phien) if x.stem == ingest.safe_stem(ma))   # cả JSON phẳng kiểu cũ
+        hs = json.loads(p.read_text(encoding='utf-8'))
+        f(hs)
+        D.ghi_json(p, hs)
+    return g
+
+
+def trang(*st):
+    """documents giả: một file GCN, mỗi (trạng thái, engine, lỗi) một trang."""
+    return lambda hs: hs.__setitem__('documents', [{'file': 'x.pdf', 'loai': 'GCN', 'pages': [
+        {'page': i, 'status': s, 'engine': e, 'error': loi} for i, (s, e, loi) in enumerate(st, 1)]}])
+
+
+def ho_so_loi(phien, loi, ma='AA 100050'):
+    """Hồ sơ lỗi khi OCR: mục manifest (không JSON) + tong_ket 'ho_so_loi' (kèm mã có JSON / không trong manifest: không lập dòng)."""
+    def g(db):
+        d = db / 'dot' / phien
+        mf = json.loads((d / 'manifest.json').read_text(encoding='utf-8'))
+        for e in mf['files']:
+            e.setdefault('duong_dan', '')                   # mục bỏ qua của phiên giả thiếu duong_dan: bản Python chết (TypeError)
+        mf['files'] += [{'ten_file': f'{ma}-GCN.pdf', 'ma_ho_so': ma, 'loai': 'GCN', 'trang_thai': 'ok', 'duong_dan': f'{ma}\\{ma}-GCN.pdf'},
+                        {'ten_file': f'{ma}-GT.pdf', 'ma_ho_so': ma, 'loai': 'GT', 'trang_thai': 'ok', 'duong_dan': f'{ma}\\{ma}-GT.pdf',
+                         'canh_bao': ['Có 2 file cùng mã', 'khác']}]
+        D.ghi_json(d / 'manifest.json', mf)
+        tk = json.loads((d / 'tong_ket.json').read_text(encoding='utf-8'))
+        tk['ho_so_loi'] = {ma: loi, 'AA 100001': 'có JSON', 'DD 400001': 'có JSON', 'ZZ 1': 'không trong manifest'}
+        D.ghi_json(d / 'tong_ket.json', tk)
+    return g
+
+
+def du_duong(phien):
+    """Mục manifest thiếu duong_dan (bản Python chết TypeError) → ''."""
+    def g(db):
+        p = db / 'dot' / phien / 'manifest.json'
+        mf = json.loads(p.read_text(encoding='utf-8'))
+        for e in mf['files']:
+            e.setdefault('duong_dan', '')
+        D.ghi_json(p, mf)
+    return g
+
+
+B4 = '4|--chi-tao-ra-soat|--dot|'
+POOL = 'BrokenProcessPool: tiến trình con bị ngắt (thiếu RAM / lỗi bản địa) — thường không phải lỗi file của hồ sơ này'
+DUNG = 'chưa OCR: Bước 4 ngừng nhận hồ sơ mới vì tài khoản trong 9router mất đăng nhập'
+TRANG_DU = (('ok', 'llm:gpt', ''), ('ok', 'text-layer', ''), ('ok', 'tesseract-vie', ''), ('loi', 'llm', 'het_han_muc: x'), ('thieu_engine', 'none', ''),
+            ('loi', None, None), ('khac', '', 'het_han_muc'))
+for m in ('ocr_an_phu', 'ocr_binh_an', 'ocr_cau_da', 'ddk_an_phu', 'ddk_binh_an', 'mau_cu', 'loi_tong_ket', 'loi_manifest', 'loi_bang_hong'):
+    them(f'b4_{m}', B4 + m)
+them('b4_ocr_an_phu_du', B4 + 'ocr_an_phu', chuan_bi=xa(du_duong('ocr_an_phu')))
+them('b4_theo_don_vi', '4|--don-vi|  An   Phú |--chi-tao-ra-soat', chuan_bi=xa(du_duong('ocr_an_phu')))
+them('b4_theo_don_vi_ddk', '4|--don-vi|An Phú|--loai|ddk|--chi-tao-ra-soat|--workers|3')
+them('b4_dung_tong_ket', B4 + 'ocr_cau_da', chuan_bi=xa(xoa('dot/ocr_cau_da/tong_ket.json')))
+them('b4_dung_tong_ket_ddk', B4 + 'ddk_an_phu', chuan_bi=xa(xoa('dot/ddk_an_phu/tong_ket.json')))
+them('b4_dung_tong_ket_mau_cu', B4 + 'mau_cu', chuan_bi=xa(xoa('dot/mau_cu/tong_ket.json')))
+them('b4_dung_tong_ket_thieu', B4 + 'ocr_an_phu', chuan_bi=xa(noi(du_duong('ocr_an_phu'), xoa('dot/ocr_an_phu/tong_ket.json'))))
+them('b4_dung_tong_ket_trang', B4 + 'ocr_cau_da', chuan_bi=xa(noi(xoa('dot/ocr_cau_da/tong_ket.json'), json_hs('ocr_cau_da', 'CC 300001', trang(*TRANG_DU)))))
+them('b4_chua_xong', B4 + 'ocr_cau_da', chuan_bi=xa(json_hs('ocr_cau_da', 'CC 300001', trang(('ok', 'llm', ''), ('loi', 'llm', 'HTTP 503')))))
+them('b4_chua_xong_cu', B4 + 'ocr_cau_da', chuan_bi=xa(thay_json('dot/ocr_cau_da/tong_ket.json', ho_so_chua_xong={'CC 300001': 2, 'XX': 1})))
+them('b4_chua_xong_bang', B4 + 'ocr_cau_da', chuan_bi=xa(noi(json_hs('ocr_cau_da', 'CC 300001', trang(('loi', 'llm', ''), ('loi', 'llm', ''))),
+                                                             thay_json('dot/ocr_cau_da/tong_ket.json', ho_so_chua_xong={'CC 300001': 2.0}))))
+them('b4_chua_xong_mau_cu', B4 + 'mau_cu', chuan_bi=xa(json_hs('mau_cu', 'DD 400001', trang(('loi', 'llm', '')))))
+them('b4_ho_so_loi', B4 + 'ocr_an_phu', chuan_bi=xa(ho_so_loi('ocr_an_phu', 'ValueError: ' + 'x' * 300)))
+them('b4_ho_so_loi_pool', B4 + 'ocr_an_phu', chuan_bi=xa(ho_so_loi('ocr_an_phu', POOL)))
+them('b4_ho_so_loi_dung_som', B4 + 'ocr_an_phu', chuan_bi=xa(ho_so_loi('ocr_an_phu', DUNG)))
+them('b4_ho_so_loi_theo_ngay', B4 + 'mau_cu', chuan_bi=xa(ho_so_loi('mau_cu', POOL)))
+them('b4_ho_so_loi_theo_ngay_khac', B4 + 'mau_cu', chuan_bi=xa(ho_so_loi('mau_cu', 'OSError: hỏng')))
+them('b4_ho_so_loi_dung_som_theo_ngay', B4 + 'mau_cu', chuan_bi=xa(ho_so_loi('mau_cu', DUNG)))
+them('b4_ho_so_loi_rong', B4 + 'ocr_an_phu', chuan_bi=xa(noi(du_duong('ocr_an_phu'), thay_json('dot/ocr_an_phu/tong_ket.json', ho_so_loi={}))))
+them('b4_ho_so_loi_la', B4 + 'ocr_an_phu', chuan_bi=xa(noi(du_duong('ocr_an_phu'), thay_json('dot/ocr_an_phu/tong_ket.json', ho_so_loi=['x']))))
+them('b4_tong_ket_danh_sach', B4 + 'ocr_an_phu', chuan_bi=xa(noi(du_duong('ocr_an_phu'), hong('dot/ocr_an_phu/tong_ket.json', b'[1]'))))
+them('b4_json_hong', B4 + 'ocr_cau_da', chuan_bi=xa(hong('dot/ocr_cau_da/ho_so/CC 300001/CC_300001.json')))
+them('b4_json_thieu_rows', B4 + 'ocr_cau_da', chuan_bi=xa(json_hs('ocr_cau_da', 'CC 300001', lambda hs: hs.pop('rows'))))
+them('b4_ngay_dang_khac', B4 + 'ocr_cau_da', chuan_bi=xa(json_hs('ocr_cau_da', 'CC 300001', lambda hs: hs['rows'][0].update(D='31/12/2010', J='2020-02-30'))))
+them('b4_ngay_tuan', B4 + 'ocr_cau_da', chuan_bi=xa(json_hs('ocr_cau_da', 'CC 300001', lambda hs: hs['rows'][0].update(D='2020-W01-1'))))
+them('b4_phien_khong_co', B4 + 'khong_co')
+them('b4_ma_phien_sai', B4 + 'a:b')
+them('b4_don_vi_sai', '4|--don-vi|a/b|--chi-tao-ra-soat|--ocr-lai|x')
+them('b4_khong_tham_so', '4')
+them('b4_ddk_thieu_don_vi', '4|--loai|ddk|--chi-tao-ra-soat|--dot|ddk_an_phu')
+them('b4_ocr_lai_ghi_de', '4|--don-vi|An Phú|--ocr-lai|AA 1|--ghi-de')
+them('b4_ocr_lai_khong_don_vi', B4 + 'ocr_an_phu|--ocr-lai|AA 1')
+them('b4_loai_sai', B4 + 'ocr_an_phu|--loai|xyz')
+them('b4_dia_ban_khac', B4 + f'ocr_tu|--dia-ban|{D.PHUONG}')
+them('b4_toa_do_nhuong', B4 + 'ocr_cau_da|--toa-do')
+them('b4_phan_tich_lai_nhuong', '4|--dot|ocr_cau_da|--phan-tich-lai')
+
 # ================================================================ báo cáo ngày
 BC = 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx'
 N = 'ngay'
@@ -389,3 +480,4 @@ them('ngay_ra_soat_la', N, chuan_bi=xa(noi(hong('dot/loi_bang/Rà soát Đông H
 
 import ca_kiem_cheo_b12  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 1 / 2 (thêm vào CA khi nạp)
 import ca_kiem_cheo_b5  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 5 / báo cáo ngày (file đã qua Excel thật)
+import ca_kiem_cheo_b4  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 4 --chi-tao-ra-soat (kiểu ô lạ, tong_ket viết lại, tham số)
