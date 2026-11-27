@@ -42,14 +42,8 @@ grep -q '^TRUNG_TAM_BAN_APP=' /etc/banin/trung_tam.env || echo 'TRUNG_TAM_BAN_AP
 grep -q '^TRUNG_TAM_GOI_MA=' /etc/banin/trung_tam.env || echo 'TRUNG_TAM_GOI_MA=/var/lib/banin/goi_ma' >> /etc/banin/trung_tam.env
 
 # Lệnh quản trị (trung_tam/quan_tri.py) chạy bằng người dùng và cấu hình của dịch vụ:  sudo banin-quan-tri them-nguoi --email … --vai admin
-cat > /usr/local/bin/banin-quan-tri <<'EOF'
-#!/bin/sh
-set -a
-. /etc/banin/trung_tam.env
-set +a
-cd /opt/banin/app && exec runuser -u banin -- env PYTHONUTF8=1 HOME=/var/lib/banin /opt/banin/venv/bin/python -m trung_tam.quan_tri "$@"
-EOF
-chmod 755 /usr/local/bin/banin-quan-tri
+# (vỏ trung_tam/trien_khai/banin-quan-tri: bản Rust khi đã `banin-van-hanh rust bat quan-tri`; cai_van_hanh.sh chép lại mỗi lần đưa bản)
+install -m 755 "$(dirname "$0")/banin-quan-tri" /usr/local/bin/banin-quan-tri
 
 # Tường lửa trong máy: ảnh Ubuntu của Oracle chỉ mở cổng 22, phải chèn 80 / 443 TRƯỚC dòng REJECT. Còn một lớp nữa ở mạng ảo của
 # Oracle (Security List của subnet) — mở riêng, mục 9.
