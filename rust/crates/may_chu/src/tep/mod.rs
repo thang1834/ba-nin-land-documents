@@ -345,7 +345,7 @@ fn hex(b: &[u8]) -> String {
 }
 
 /// urllib.parse.quote(s, safe): giữ chữ, số, `_.-~` và các byte trong `safe`, còn lại `%XX` (chữ hoa) theo UTF-8.
-fn quote(s: &str, safe: &[u8]) -> String {
+pub(crate) fn quote(s: &str, safe: &[u8]) -> String {
     let mut ra = String::with_capacity(s.len());
     for &b in s.as_bytes() {
         if b.is_ascii_alphanumeric() || b"_.-~".contains(&b) || safe.contains(&b) {

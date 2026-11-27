@@ -11,7 +11,8 @@ Biến môi trường, đọc ở mỗi lần chạy:
 `day-len` (python -m trung_tam.day_len, máy quản trị đẩy dữ liệu lên máy chủ trung tâm) cũng vậy: day_len.main() hỏi nhi_phan('day-len'),
 chạy `banin day-len <tham số>`, mã MA_NHUONG thì chạy tiếp bản Python cả lượt. Ba script triển khai ở máy quản trị
 (trung_tam/trien_khai/dua_len.py, phat_hanh_app.py, phat_hanh_android.py) cũng vậy qua chay_lenh() (lệnh dua-len, phat-hanh-app,
-phat-hanh-android). `phat-hanh-goi` (trung_tam/trien_khai/phat_hanh_goi.py) cùng cách.
+phat-hanh-android). `phat-hanh-goi` (trung_tam/trien_khai/phat_hanh_goi.py) cùng cách. `kho-drive` (python -m trung_tam.kho_drive dong-bo /
+muc-luc, máy chủ) cũng vậy, nhưng nhị phân là `banin-may-chu` cạnh `banin` (kho_drive.chay_rust).
 
 Lệnh Rust cùng tham số, cùng nhật ký từng dòng và mã thoát với script, nên nơi gọi không phải biết đang chạy bản nào.
 Lệnh trong NHUONG có thể gặp đầu vào bản Rust chưa chắc làm trùng: khi đó nó thoát mã MA_NHUONG mà không để lại gì (Bước 1, 2 nhường
@@ -43,6 +44,8 @@ NHUONG.update({'dua-len', 'phat-hanh-app', 'phat-hanh-android'})
 # trung_tam/trien_khai/phat_hanh_goi.py (máy quản trị phát gói mã): main() gọi nhi_phan('phat-hanh-goi'), mã 75 → bản Python
 LENH['phat_hanh_goi.py'] = 'phat-hanh-goi'
 NHUONG.add('phat-hanh-goi')
+# kho-drive (trung_tam/kho_drive.py dong-bo / muc-luc, timer của máy chủ) không nằm trong LENH: không phải lệnh `banin` — kho_drive.chay_rust()
+# hỏi nhi_phan('kho-drive') rồi chạy banin-may-chu cạnh nhị phân đó (`banin-may-chu kho-drive …`), mã 75 → bản Python
 # Bước 4: bản Rust làm --chi-tao-ra-soat, mọi chế độ OCR / phân tích lại / tọa độ nhường mã 75 (rust/crates/banin/src/buoc_4.rs)
 LENH['4_ocr_processor.py'] = 'buoc-4'
 NHUONG.add('buoc-4')

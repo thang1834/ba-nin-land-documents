@@ -34,7 +34,11 @@ thì dừng, báo.
      trước (giờ sửa — KhoTep.mo đặt lại mỗi lần đọc), tới khi còn 90 % trần; tệp vừa dùng trong GIU_GAN_GIAY không xóa.
 Tệp chưa có dấu không bao giờ bị xóa. Đọc lại tệp đã xóa → KhoTep.mo tải về từ Drive.
 In một dòng JSON tóm tắt; tệp nào lỗi (hay Drive không trả lời) thì để lượt sau, vẫn thoát 0 — lỗi kéo dài thì `banin-van-hanh kiem-tra`
-báo (tệp chưa lên Drive quá CHAM_GIO giờ)."""
+báo (tệp chưa lên Drive quá CHAM_GIO giờ).
+
+Bản Rust của `dong-bo` / `muc-luc` (25/11/2026, mặc định tắt): `BANIN_LENH_RUST` có `kho-drive` (scripts/lenh_rust.py) thì main chạy
+`banin-may-chu kho-drive <tham số>` — nhị phân cạnh `banin` của BANIN_LENH_RUST_TEP (cùng bộ Rust /opt/banin/rust/hien_tai), cùng dòng
+in, mã thoát, dấu .drive/ và lệnh ghi Drive; bản Rust nhường (mã 75, trước mọi lần ghi) hay thiếu nhị phân thì bản này chạy cả lượt."""
 
 import argparse
 import json
@@ -311,7 +315,36 @@ def danh_dau_lai(kho, tao_dr):
     return tong, moi
 
 
+def chay_rust(argv, lenh='kho-drive'):
+    """BANIN_LENH_RUST có `lenh` (kho-drive; drive-sheet — lượt nền Sheet sổ theo dõi / phân loại) và có nhị phân: chạy
+    `banin-may-chu kho-drive <argv>` → mã thoát; None khi tắt, thiếu nhị phân, không chạy được hay bản Rust nhường (lenh_rust.MA_NHUONG)
+    — bản Python chạy cả lượt."""
+    scripts = str(Path(__file__).resolve().parent.parent / 'scripts')
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import logging
+    import subprocess
+
+    import lenh_rust
+    tep = lenh_rust.nhi_phan(lenh)
+    if not tep:
+        return None
+    cua = Path(tep).with_name('banin-may-chu' + ('.exe' if os.name == 'nt' else ''))
+    if not cua.is_file():
+        logging.getLogger('lenh_rust').warning('BANIN_LENH_RUST bật %s nhưng không có %s — chạy bản Python', lenh, cua)
+        return None
+    try:
+        ma = subprocess.run([str(cua), 'kho-drive', *argv]).returncode
+    except OSError as e:
+        logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', cua, type(e).__name__)
+        return None
+    return None if ma == lenh_rust.MA_NHUONG else ma
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] in (['dong-bo'], ['muc-luc']) and (ma := chay_rust(argv)) is not None:
+        return ma
     p = argparse.ArgumentParser(prog='python -m trung_tam.kho_drive', description='Kho tệp: bản gốc trên Drive, đĩa là bộ đệm')
     sub = p.add_subparsers(dest='lenh', required=True)
     d = sub.add_parser('dong-bo', help='đưa tệp mới lên Drive, dọn tệp của việc đã xong, dọn bộ đệm quá trần')
