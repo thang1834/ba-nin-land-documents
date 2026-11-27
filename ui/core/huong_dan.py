@@ -627,7 +627,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''Bấm **🗑** (thùng rác, hàng nút bên phải) → **Xóa dòng này**: dòng bị xóa hẳn khỏi bảng; bảng được sao lưu trước, trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*. Hồ sơ đã OCR lại: xóa hết dòng mới cũng được, lần OCR mới sau không thêm lại (từ 22/11/2026) — nhưng xem dòng cũ: các dòng cũ đều *Loại bỏ* thì hồ sơ không còn dòng nào vào báo cáo.'''),
     (NHOM_RA_SOAT,
      'Lưu xong thì dòng biến mất khỏi danh sách? Sửa bảng bằng Excel rồi thì sao?',
-     '''**Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. Sửa bảng bằng Excel xong bấm **↻ Đọc lại** để trang đọc lại bảng; ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm ↻ Đọc lại (người khác sửa bảng không xóa).'''),
+     '''**Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. Sửa bảng bằng Excel xong bấm **↻ Đọc lại** để trang đọc lại bảng; ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm ↻ Đọc lại (người khác sửa bảng không xóa). Lỡ tải lại trang (F5) thì các ô đang gõ dở mở lại (trang báo *Đã khôi phục các ô đang sửa dở*, nút **Bỏ nháp** để bỏ); đóng thẻ trình duyệt hoặc đăng xuất thì mất.'''),
     (NHOM_RA_SOAT,
      'Sửa trên trang Rà soát OCR ghi vào đâu? Hai người cùng sửa một ô thì sao?',
      '''Mọi thay đổi ghi vào `Rà soát <thôn>.xlsx` (sao lưu ở `log/sao_luu_ra_soat/`).'''),

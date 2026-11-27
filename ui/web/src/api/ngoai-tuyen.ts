@@ -8,6 +8,7 @@
 //   + trang Bản đồ), sw.js lưu thêm assets/* đi qua nó. Bản dựng đổi → bỏ KHO_VO, lưu lại.
 // - Đăng xuất → xoaNgoaiTuyen (hồ sơ thật: tên chủ, thửa) — trước khi xin app đăng xuất.
 import { reactive } from 'vue'
+import { boNhapNho } from '../components/ra_soat_ocr/nhap-nho'
 import { trongApp } from './app-ba-nin'
 
 export const KHO_API = 'banin-ngoai-tuyen-api'
@@ -119,9 +120,11 @@ export async function coBanLuu(duong: string, tham: Tham): Promise<boolean> {
   }
 }
 
-/** Bỏ mọi bản lưu trên máy (đăng xuất): dữ liệu bản đồ, khung trang, phiên bản tờ đã tải. */
+/** Bỏ mọi bản lưu trên máy (đăng xuất): dữ liệu bản đồ, khung trang, phiên bản tờ đã tải; cả ô đang gõ dở của trang Rà soát OCR nhớ
+ *  trong thẻ (trong app không qua datPhienWeb). */
 export async function xoaNgoaiTuyen() {
   ngoaiTuyen.luc = ''
+  boNhapNho()
   const kho = khoHam()
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith('banin_ngoai_tuyen_')) localStorage.removeItem(k)
