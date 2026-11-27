@@ -13,6 +13,7 @@ from core import don_dang_ky as DD
 
 DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff\ufffe\uffff]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
 Chu = Annotated[str, StringConstraints(max_length=500)]
+SO_THANH_VIEN_TOI_DA = 50                       # dòng Mẫu số 15a tối đa — trang: don.ts SO_THANH_VIEN_TOI_DA (cùng số)
 
 
 CANH_BAO_CHU_KY = 'Chưa có chữ ký từ điện thoại — "<Mã> - GCN.pdf" là đơn chưa ký (in ra ký tay, hoặc ký trên điện thoại rồi lưu).'
@@ -69,7 +70,7 @@ class DuLieu(BaseModel):
     thoi_han: Chu = ''
     nguon_goc: Chu = ''
     cac_thua: list[Thua] = Field(default_factory=list, max_length=300)
-    chung_quyen: list[ThanhVien] | None = Field(None, max_length=50)   # None: không chung quyền; danh sách → đơn kèm trang Mẫu số 15a
+    chung_quyen: list[ThanhVien] | None = Field(None, max_length=SO_THANH_VIEN_TOI_DA)   # None: không chung quyền; danh sách → đơn kèm trang Mẫu số 15a
 
 
 class ThongBao(BaseModel):

@@ -138,3 +138,14 @@ def test_thieu_mau_15a(monkeypatch, tmp_path):
     monkeypatch.setattr(DD, 'tep_chung_quyen', lambda: tmp_path / DD.MAU_CHUNG_QUYEN)
     with pytest.raises(ValueError, match='Thiếu mẫu Word "Mẫu số 15a'):
         DD.tao_don('dat_o', _du(chung_quyen=[]))
+
+
+def test_tran_so_nguoi_khop_trang():
+    """Trần dòng thành viên của máy chủ = trần nút ＋ Thêm người của trang (don.ts); quá trần → LoiForm / 422 (cửa Rust nhường mọi thân có
+    chung_quyen nên không có bản Rust của trần này)."""
+    import re
+    ts = (ROOT / 'ui' / 'web' / 'src' / 'components' / 'nhap_don' / 'don.ts').read_text(encoding='utf-8')
+    assert int(re.search(r'export const SO_THANH_VIEN_TOI_DA = (\d+)', ts)[1]) == F.SO_THANH_VIEN_TOI_DA
+    F.DonForm(mau='nn1', du_lieu={'chung_quyen': [{}] * F.SO_THANH_VIEN_TOI_DA})
+    with pytest.raises(ValueError):
+        F.DonForm(mau='nn1', du_lieu={'chung_quyen': [{}] * (F.SO_THANH_VIEN_TOI_DA + 1)})

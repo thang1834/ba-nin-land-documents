@@ -1,6 +1,6 @@
 // Trang Nhập đơn — ô "Có chung quyền" + danh sách thành viên (Mẫu số 15a, 27/11/2026): don.ts dsChungQuyen, batChungQuyen, duLieu.
 import { describe, expect, it } from 'vitest'
-import { dsChungQuyen, taoDon, tvCoChu, tvTrong, type MacDinh } from '../src/components/nhap_don/don'
+import { dsChungQuyen, SO_THANH_VIEN_TOI_DA, taoDon, themDuocNguoi, tvCoChu, tvTrong, type MacDinh } from '../src/components/nhap_don/don'
 
 const MD: MacDinh = {
   dia_ban: 't/a', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-27', dia_chi_thon: [], dia_chi_mac_dinh: '',
@@ -57,5 +57,13 @@ describe('taoDon: chung quyền', () => {
     d.donMoi()
     expect(d.f.chung_quyen).toBe(false)
     expect(d.f.cq).toEqual([])
+  })
+})
+
+describe('trần số người', () => {
+  it('nút ＋ Thêm người khóa ở trần (cùng số máy chủ nhận — nhap_don_form.SO_THANH_VIEN_TOI_DA)', () => {
+    expect(SO_THANH_VIEN_TOI_DA).toBe(50)
+    expect(themDuocNguoi(Array.from({ length: 49 }, tvTrong))).toBe(true)
+    expect(themDuocNguoi(Array.from({ length: 50 }, tvTrong))).toBe(false)
   })
 })
