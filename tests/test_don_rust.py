@@ -209,8 +209,12 @@ def test_don_trung_ban_python(m, mau, dia_ban, monkeypatch, loai):
     for ma, d in cac_don():
         monkeypatch.setattr(config, DD.MAU[ma][1], mau[loai, ma])
         p = tao_don(ma, d)
-        r = rust_don(m, mau[loai, ma], ma, d)
         n += 1
+        if ma == 'nnN':             # trang Danh sách các thửa đất khổ ngang (27/11/2026): bản Rust chưa dựng → nhường
+            with pytest.raises(m.KhongChac):
+                rust_don(m, mau[loai, ma], ma, d)
+            continue
+        r = rust_don(m, mau[loai, ma], ma, d)
         khac = LT.so_docx(DD.docx_bytes(p), r.ghi())
         # HTML dựng từ cây đang có và từ file đã ghi
         khac += ['html'] * (html_don(p) != r.html()) + ['html2'] * (html_don(p, 'a<b', tu_in=True) != m.docx_mo(r.ghi()).html('a<b', tu_in=True))
@@ -375,7 +379,7 @@ def test_mau_le_0_chu_thich(m, mau, dia_ban, monkeypatch, tmp_path):
     """Lề 0 (python-docx coi như thiếu → 1 inch), khoảng trắng trước chú thích trong w:t (python-docx bỏ): nhường, không ra file lệch."""
     import re
     f = tmp_path / 'x.docx'
-    for ma, sua in (('nnN', lambda d: re.sub(rb'w:left="[0-9]+"', b'w:left="0"', d)), ('dat_o', _than('<w:p><w:r><w:t> <!--c-->b</w:t></w:r></w:p>'))):
+    for ma, sua in (('nn1', lambda d: re.sub(rb'w:left="[0-9]+"', b'w:left="0"', d)), ('dat_o', _than('<w:p><w:r><w:t> <!--c-->b</w:t></w:r></w:p>'))):
         f.write_bytes(_sua_mau(mau['git', ma], sua))
         monkeypatch.setattr(config, DD.MAU[ma][1], f)
         tao_don(ma, don(ma, 2))                                   # bản Python chạy được
@@ -548,9 +552,9 @@ def test_che_do_1_chay_ban_rust(m, dia_ban, tmp_path):
     t_don = LT.chon(DD._rust_don, m, '1')(tao_don)
     t_tb = LT.chon(DD._rust_thong_bao, m, '1')(tao_thong_bao)
     t_html, t_gop = LT.chon_html(m, '1')(html_don), LT.chon_gop(m, '1')(gop)
-    d = don('nnN', 3, chu_ky=KY, anh_cccd=THE)
-    a = t_don('nnN', d)
-    p = tao_don('nnN', d)
+    d = don('nn1', 3, chu_ky=KY, anh_cccd=THE)
+    a = t_don('nn1', d)
+    p = tao_don('nn1', d)
     assert isinstance(a, LT.TaiLieu) and t_html(a, 'x') == html_don(p, 'x') and a.nguyen()
     assert LT.so_docx(DD.docx_bytes(p), DD.docx_bytes(a)) == []
     a.save(tmp_path / 'a.docx')
