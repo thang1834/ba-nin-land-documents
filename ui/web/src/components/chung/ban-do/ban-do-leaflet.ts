@@ -49,11 +49,13 @@ export interface KetQuaTimChu {
 // gui_goc: máy chủ ảnh nền đòi biết trang nào gọi (OpenStreetMap trả ảnh "Access blocked" khi yêu cầu không có Referer — 28/11/2026;
 // trang đặt Referrer-Policy: same-origin nên mặc định không gửi) → riêng lớp đó gửi TÊN MIỀN của trang (không kèm đường dẫn).
 const GUI_GOC = 'strict-origin-when-cross-origin'
-export const NEN: { ten: string; url: string; native: number; ve_tinh: boolean; gui_goc?: boolean }[] = [
+// nguon: dòng ghi nguồn bắt buộc của lớp nền (chính sách ảnh nền OSM) — hiện ở góc dưới phải khi đang dùng nền đó.
+export const NEN: { ten: string; url: string; native: number; ve_tinh: boolean; gui_goc?: boolean; nguon?: string }[] = [
   { ten: 'Vệ tinh (Google)', url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', native: 20, ve_tinh: true },
   { ten: 'Vệ tinh (Esri)', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', native: 18, ve_tinh: true },
   { ten: 'Đường phố (Google)', url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', native: 20, ve_tinh: false },
-  { ten: 'Đường phố (OpenStreetMap)', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', native: 19, ve_tinh: false, gui_goc: true },
+  { ten: 'Đường phố (OpenStreetMap)', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', native: 19, ve_tinh: false, gui_goc: true,
+    nguon: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors' },
   { ten: 'Không nền', url: '', native: 19, ve_tinh: false },
 ]
 
@@ -192,11 +194,14 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
 
   // ---- nền
   let lopNen: L.TileLayer | null = null
+  const ghiNguon = L.control.attribution({ prefix: false, position: 'bottomright' })      // chỉ gắn vào bản đồ khi nền đang dùng có `nguon`
   function veTinh() { const n = NEN.find(x => x.ten === CAI.nen); return !!(n && n.ve_tinh) }
   function datNen() {
     if (lopNen) { map.removeLayer(lopNen); lopNen = null }
     const n = NEN.find(x => x.ten === CAI.nen) || NEN[0]!
-    if (n.url) lopNen = L.tileLayer(n.url, { maxZoom: 22, maxNativeZoom: n.native, referrerPolicy: n.gui_goc ? GUI_GOC : false }).addTo(map)
+    if (n.nguon) ghiNguon.addTo(map); else ghiNguon.remove()
+    if (n.url) lopNen = L.tileLayer(n.url, { maxZoom: 22, maxNativeZoom: n.native, referrerPolicy: n.gui_goc ? GUI_GOC : false, attribution: n.nguon })
+      .addTo(map)
     veLai()
   }
 
