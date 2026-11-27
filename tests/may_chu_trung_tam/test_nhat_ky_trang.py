@@ -124,6 +124,57 @@ def test_loc_va_tim(may_khach, admin, du_lieu, po, phien):
     assert hd(den_luc=f'{ngay - timedelta(days=1)}T00:00:00+07:00') == []
 
 
+def test_tim_ten_gmail_may_viec_va_gia_tri(may_khach, admin, du_lieu, po, phien):
+    """27/11/2026: ô Tìm tìm cả chữ người đọc thấy — Gmail / họ tên người làm, tên máy, tên việc / loại / nguồn, giá trị trước / sau."""
+    def hd(**tham):
+        return [d['hanh_dong'] for d in _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, **tham)]
+    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'admin@gmail.com')).scalar_one()
+    nd.ho_ten = 'Trần Văn Quản'
+    phien.add(M.NhatKy(hanh_dong='them', doi_tuong='thon', dia_ban_id=po.dia_ban_id, sau={'ten': 'Thôn Đông Hải'}))
+    phien.commit()
+    assert hd(tim='ADMIN@') == hd(tim='văn quản') == hd(tim='máy thử') == ['gop', 'sua', 'sua', 'tho_ocr']
+    assert hd(tim='đông hải') == hd(tim='thôn') == ['them']                       # giá trị trong `sau`; tên loại "thôn"
+    assert hd(tim='máy thợ trả') == ['tho_ocr'] and hd(tim='gộp bảng') == ['gop', 'sua']   # tên việc; nguồn "Gộp bảng" của cả lượt
+    assert hd(tim='ra_soat.xlsx') == ['gop', 'tho_ocr'] and hd(tim='không có chữ này') == []
+    # tên xã của địa bàn (cột Địa bàn) — địa bàn khác không ra
+    assert hd(tim='xã x') == ['them', 'gop', 'sua', 'sua', 'tho_ocr']
+    phien.add(M.DiaBan(ma='bac_ninh/y', ten_tinh='Bắc Ninh', ten_xa='Xã Yên Phụ'))
+    phien.commit()
+    assert hd(tim='yên phụ') == []
+
+
+def test_loc_theo_may_va_phan_trang(may_khach, admin, du_lieu, po, phien):
+    ai = _ai(phien, 'admin@gmail.com')
+    phien.add(M.NhatKy(hanh_dong='them', doi_tuong='thon', dia_ban_id=po.dia_ban_id))       # lệnh trên máy chủ: không máy
+    phien.commit()
+    assert len(_hoi(may_khach, admin, dia_ban_id=po.dia_ban_id)) == 5
+    assert [d['hanh_dong'] for d in _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, thiet_bi_id=ai.thiet_bi.id)] == ['gop', 'sua', 'sua', 'tho_ocr']
+    assert _hoi(may_khach, admin, thiet_bi_id=999999999) == []
+
+    def trang(n, **tham):
+        kq = _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, trang=n, gioi_han=2, **tham)
+        return [d['hanh_dong'] for d in kq['dong']], kq['tong']
+    assert [trang(n) for n in (1, 2, 3, 4)] == [(['them', 'gop'], 5), (['sua', 'sua'], 5), (['tho_ocr'], 5), ([], 5)]
+    assert trang(2, thiet_bi_id=ai.thiet_bi.id) == (['sua', 'tho_ocr'], 4) and trang(1, tim='không có') == ([], 0)
+    for sai in (0, -1, X.TRANG_TOI_DA + 1, 'x'):
+        assert may_khach.get('/api/v1/nhat-ky', headers=admin, params={'trang': sai}).status_code == 422, sai
+    # truoc_id cũ vẫn dùng được cùng trang
+    moc = _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id)[1]['id']
+    assert trang(1, truoc_id=moc) == (['sua', 'sua'], 3)
+
+
+def test_excel_theo_tim_chu_va_may(may_khach, admin, du_lieu, po, phien):
+    ai = _ai(phien, 'admin@gmail.com')
+    phien.add(M.NhatKy(hanh_dong='them', doi_tuong='thon', dia_ban_id=po.dia_ban_id, sau={'ten': 'Thôn Đông Hải'}))
+    phien.commit()
+    _, ds = _excel(may_khach, admin, tim='đông hải')
+    assert [d[5:8] for d in ds] == [('Thêm', 'thôn', '')]
+    _, ds = _excel(may_khach, admin, dia_ban_id=po.dia_ban_id, thiet_bi_id=ai.thiet_bi.id)
+    assert {d[2] for d in ds} == {'Máy thử'} and len(ds) == len(_excel(may_khach, admin, dia_ban_id=po.dia_ban_id)[1]) - 2   # dòng thôn, lượt xuất này
+    nk = _hoi(may_khach, admin, hanh_dong='xuat_excel')
+    assert [d['sau']['loc'] for d in nk[1:]] == [{'thiet_bi_id': str(ai.thiet_bi.id), 'dia_ban_id': str(po.dia_ban_id)}, {'tim': 'đông hải'}]
+
+
 def test_loc_theo_nguoi_ca_dong_chi_co_email(may_khach, admin, vao, phien, po):
     """Việc nền, đẩy dữ liệu: nhat_ky không có nguoi_dung_id nhưng cột Người hiện email người đó — lọc theo người phải ra."""
     nv = vao('nv@gmail.com')
