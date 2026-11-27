@@ -70,7 +70,7 @@ pub fn loc_bang(nguon: &Path, dich: &Path, mas: &BTreeSet<String>, dau: &J) -> K
         let (ws, k) = so.sua(j)?;
         ws.dat(k, 1, 1, GiaTri::tu_chu(&json::ghi(dau, None, false))?)?;
         for (r, m) in (2..).zip(mas) {
-            ws.dat(k, r, 1, GiaTri::tu_chu(m)?)?;
+            ws.dat(k, r, 1, GiaTri::chu_thuan(m)?)?;
             ws.doi_kieu(k, r, 1, &Doi::default().dang_so("@"))?;
         }
     }

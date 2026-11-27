@@ -6,24 +6,17 @@ use xlsx::{GiaTri, Luc};
 
 use crate::{Kq, khong_chac};
 
-/// `cell.value = v` của openpyxl (chữ "=…" thành công thức, mã lỗi thành ô lỗi; ký tự điều khiển, kiểu lạ → bản Python làm).
+/// `dat_chu(cell, v)` (excel_io): gán như openpyxl nhưng chữ "=…" giữ là ô chữ, không thành công thức — mọi ô các sổ này ghi là dữ liệu.
+/// Mã lỗi thành ô lỗi; ký tự điều khiển, kiểu lạ → bản Python làm.
 pub fn gia_tri_o(v: &V) -> Kq<GiaTri> {
     Ok(match v.that() {
         V::Rong => GiaTri::Rong,
         V::Dung(b) => GiaTri::Dung(*b),
         V::So(n) => GiaTri::Nguyen(i128::from(*n)),
         V::Thuc(x) if x.is_finite() => GiaTri::Thuc(*x),
-        V::Chu(s) => GiaTri::tu_chu(s)?,
+        V::Chu(s) => GiaTri::chu_thuan(s)?,
         V::Ngay(n) => GiaTri::Luc(Luc::Ngay(*n)),
         _ => return khong_chac("giá trị không ghi được vào ô"),
-    })
-}
-
-/// Chữ thành ô chữ (không thành công thức): openpyxl `o.value = s; o.data_type = 's'`.
-pub fn chu_tron(s: &str) -> Kq<GiaTri> {
-    Ok(match GiaTri::tu_chu(s)? {
-        GiaTri::CongThuc(s) => GiaTri::Chu(s),
-        g => g,
     })
 }
 

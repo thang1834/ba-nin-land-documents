@@ -94,7 +94,7 @@ Giao diện là trang Vue 3 + Nuxt UI (mã ở `ui/web/src`, dựng ra `ui/web/d
 
 ## 6. Thay mẫu Excel, mẫu Word
 
-- Thay mẫu Excel: cập nhật hằng số sheet/cột trong `scripts/ocr/excel_report.py`, chạy test `test_write_report_structure` (mẫu hiện tại và cách thay xem `data/templates/excel/README.md`).
+- Thay mẫu Excel: cập nhật hằng số sheet/cột trong `scripts/ocr/excel_report.py`, chạy test `test_write_report_structure` (mẫu hiện tại và cách thay xem `data/templates/excel/README.md`). Công thức của báo cáo chỉ là các cột có công thức ở dòng 5 của mẫu; mọi ô khác chương trình ghi là ô chữ nguyên văn (`excel_io.dat_chu`) — thêm nơi ghi chữ tự do vào file Excel thì dùng `dat_chu` / `dong_chu`, không gán thẳng `cell.value` ([bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 9).
 - Thay mẫu Word: giữ placeholder `{{...}}`, sao lưu bản cũ cạnh mẫu (ví dụ `data/templates/word/_cu/`). Trang Nhập đơn đăng ký còn tìm đoạn bắt đầu bằng `Kính gửi` để thay theo địa bàn (`don_word.dat_kinh_gui`; trước 16/11/2026 cả Bước 3 dùng), trang (`ui/core/don_dang_ky.py`) còn tìm các dòng `(1)`, `(2)`, `(3)` ngay dưới đoạn `3. Những giấy tờ nộp kèm theo` — đổi các chữ đó trong mẫu thì sửa `dat_kinh_gui` / `_dat_giay_to`; thêm ô `{{…}}` mới thì trang báo *Không điền được mẫu đơn* tới khi `tao_don` điền ô đó.
 
 ---
