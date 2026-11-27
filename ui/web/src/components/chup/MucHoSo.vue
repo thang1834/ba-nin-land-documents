@@ -13,9 +13,10 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { thongBao } from '../../api/thong-bao'
-import { trungTam } from '../../api/trung-tam'
+import { trungTam, type DiaBanTt } from '../../api/trung-tam'
 import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import { type DsTt, duongAnhTrang, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
 import { anhDeGui } from './cat_anh/gui_anh'
 import { cauDangGui, dongHoSo, guiLaiDuoc, khoaAnh, KHOA_THON_CHUP, trangNhom } from './chup'
@@ -32,6 +33,7 @@ const NHOM: { loai: Loai; ten: string }[] = [{ loai: 'GCN', ten: 'GCN' }, { loai
 const xem = ref<'ds' | 'ho_so' | 'bo_sung' | 'gt_khac'>('ds')
 const ds = ref<HoSoTt[] | null>(null)
 const dsThon = ref<string[]>([])
+const capXa = ref('')                                    // 'Xã' / 'Phường'…: ô Thôn hay TDP (27/11/2026; trang điện thoại không có ô Địa bàn)
 const thon = ref(doc(localStorage, KHOA_THON_CHUP) ?? '')
 const hs = ref<HoSoTt | null>(null)
 const khac = ref<HoSoKhac[] | null>(null)
@@ -105,7 +107,7 @@ async function moHs(id: number) {
   datHs(h)
 }
 const taoMoi = (t = thon.value) => lam('tao', async () => {
-  if (!t) throw new LoiApi(422, 'thieu_thon', 'Chọn thôn trước.')
+  if (!t) throw new LoiApi(422, 'thieu_thon', `Chọn ${chuThonNho(capXa.value)} trước.`)
   boAnh(new Set())
   await moHs((await trungTam.post<HoSoTt>(`/api/v1/dia-ban/${props.diaBan}/tiep-nhan`, { thon: t })).id)
 })
@@ -250,6 +252,8 @@ async function capNhat() {
 const khiHien = () => { void capNhat() }
 
 onMounted(async () => {
+  void trungTam.get<DiaBanTt[]>('/api/v1/dia-ban')
+    .then(ds => { capXa.value = ds.find(d => d.id === props.diaBan)?.cap_xa ?? '' }).catch(() => {})     // đọc không được: chữ chung Thôn / TDP
   await napDs()
   const id = Number(doc(sessionStorage, KHOA_HO_SO))
   if (id) {
@@ -270,8 +274,8 @@ onBeforeUnmount(() => {
     <!-- ======================================================================================= danh sách -->
     <template v-if="xem === 'ds'">
       <p v-if="loiDs" class="text-sm text-[var(--ui-error)]">{{ loiDs }}</p>
-      <UFormField label="Thôn">
-        <USelect v-model="thon" :items="dsThon" placeholder="Chọn thôn" size="lg" class="w-full" />
+      <UFormField :label="chuThon(capXa)">
+        <USelect v-model="thon" :items="dsThon" :placeholder="`Chọn ${chuThonNho(capXa)}`" size="lg" class="w-full" />
       </UFormField>
       <UButton label="Hồ sơ mới" :icon="bieuTuong('add')" size="xl" block :loading="dang === 'tao'" :disabled="ban || !thon"
                @click="taoMoi()" />

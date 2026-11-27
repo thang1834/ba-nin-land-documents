@@ -18,6 +18,8 @@ import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../../api/trang-thai'
+import { capXaDangChon } from '../../api/web'
+import { chuThonNho } from '../chung/cap-don-vi'
 import HopThongBao from '../chung/HopThongBao.vue'
 import KhungCho from '../chung/KhungCho.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
@@ -42,9 +44,11 @@ interface TrangThaiTrang {
 }
 interface ChiaSe { url: string; nguoi: { email: string; vai: string }[] }
 
+/** Chữ thôn theo cấp địa bàn: 'thôn' / 'TDP' (27/11/2026). */
+const thonNho = computed(() => chuThonNho(capXaDangChon()))
 /** Mệnh đề chỉ cách khai thôn: người không phải quản trị viên nhờ khai ở trang Quản trị. */
 const cauKhaiThon = () => !trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri')
-  ? 'nhờ quản trị viên khai danh sách thôn ở trang Quản trị' : cauKhaiDiaBan('thon')
+  ? `nhờ quản trị viên khai danh sách ${thonNho.value} ở trang Quản trị` : cauKhaiDiaBan('thon', thonNho.value)
 
 const loiTt = ref('')
 const tt = ref<TrangThaiTrang | null>(null)
@@ -201,7 +205,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
     <template v-else-if="tt">
       <HopThongBao v-if="tt.loi_thon" muc="error" :cau="tt.loi_thon" />
       <HopThongBao v-else-if="!tt.thon.length && !tt.co_file" muc="warning"
-                   :cau="`Chưa có thôn / TDP nào — ${cauKhaiThon()} rồi mở lại trang.`" />
+                   :cau="`Chưa có ${thonNho} nào — ${cauKhaiThon()} rồi mở lại trang.`" />
       <HopThongBao v-else-if="loiTao" :muc="loiTaoQuyen ? 'warning' : 'error'" :cau="loiTao" />
 
       <template v-if="tt.co_file">
