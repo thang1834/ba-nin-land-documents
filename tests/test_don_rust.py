@@ -209,8 +209,12 @@ def test_don_trung_ban_python(m, mau, dia_ban, monkeypatch, loai):
     for ma, d in cac_don():
         monkeypatch.setattr(config, DD.MAU[ma][1], mau[loai, ma])
         p = tao_don(ma, d)
-        r = rust_don(m, mau[loai, ma], ma, d)
         n += 1
+        if ma == 'nnN':             # trang Danh sách các thửa đất khổ ngang (27/11/2026): bản Rust chưa dựng → nhường
+            with pytest.raises(m.KhongChac):
+                rust_don(m, mau[loai, ma], ma, d)
+            continue
+        r = rust_don(m, mau[loai, ma], ma, d)
         khac = LT.so_docx(DD.docx_bytes(p), r.ghi())
         # HTML dựng từ cây đang có và từ file đã ghi
         khac += ['html'] * (html_don(p) != r.html()) + ['html2'] * (html_don(p, 'a<b', tu_in=True) != m.docx_mo(r.ghi()).html('a<b', tu_in=True))
@@ -287,8 +291,10 @@ def test_ky_tu_dieu_khien_nem_loi_nhu_python(m, mau, dia_ban):
             for k in ('ho_ten', 'giay_to', 'kinh_gui', 'ho_ten_khong_dung'):
                 d = don(ma, 1, **{k: [f'a{kt}b'] if k == 'giay_to' else f'a{kt}b'})
                 p = loi_cua(tao_don, ma, d)
-                assert p == loi_cua(rust_don, m, mau['git', ma], ma, d), (ma, kt, k)
                 assert p is None or p[0] == 'ValueError'
+                r = loi_cua(rust_don, m, mau['git', ma], ma, d)
+                # nnN: bản Rust nhường trước khi đọc ô (trang danh sách khổ ngang — 27/11/2026), bản Python làm và báo lỗi của nó
+                assert r == p or (ma == 'nnN' and r[0] == 'KhongChac'), (ma, kt, k)
                 q = loi_cua(tao_thong_bao, ma, d, {'xac_nhan': f'x{kt}y'})
                 assert q == loi_cua(m.tb_tao, ma, d, {'xac_nhan': f'x{kt}y'}, KG, DDANH, NGAY), (ma, kt, k)
 
@@ -548,9 +554,9 @@ def test_che_do_1_chay_ban_rust(m, dia_ban, tmp_path):
     t_don = LT.chon(DD._rust_don, m, '1')(tao_don)
     t_tb = LT.chon(DD._rust_thong_bao, m, '1')(tao_thong_bao)
     t_html, t_gop = LT.chon_html(m, '1')(html_don), LT.chon_gop(m, '1')(gop)
-    d = don('nnN', 3, chu_ky=KY, anh_cccd=THE)
-    a = t_don('nnN', d)
-    p = tao_don('nnN', d)
+    d = don('nn1', 3, chu_ky=KY, anh_cccd=THE)
+    a = t_don('nn1', d)
+    p = tao_don('nn1', d)
     assert isinstance(a, LT.TaiLieu) and t_html(a, 'x') == html_don(p, 'x') and a.nguyen()
     assert LT.so_docx(DD.docx_bytes(p), DD.docx_bytes(a)) == []
     a.save(tmp_path / 'a.docx')
