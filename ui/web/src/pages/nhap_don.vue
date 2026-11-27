@@ -584,6 +584,7 @@ const mucDongCq = (i: number) => [
 const capXa = computed(() => db.tt.dsDiaBan.find(d => d.id === db.tt.diaBanId)?.cap_xa ?? '')
 const nhanThon = computed(() => chuThon(capXa.value))
 const chuThonNho = computed(() => nhanThon.value.replace(/^Thôn/, 'thôn'))
+const NUT_THEM_NGUOI = '＋ Thêm người'
 const CAU_DU_NGUOI = `Tối đa ${SO_THANH_VIEN_TOI_DA} người`
 function themNguoiCq() { if (themDuocNguoi(f.cq)) f.cq.push({ ...tvTrong(), loai_giay_to: 'CCCD' }) }
 
@@ -971,7 +972,7 @@ usePhimTrang(() => [
                 </tr>
               </tbody>
             </table>
-            <div><UButton :label="themDuocNguoi(f.cq) ? '＋ Thêm người' : CAU_DU_NGUOI" color="neutral" variant="ghost" size="sm"
+            <div><UButton :label="themDuocNguoi(f.cq) ? NUT_THEM_NGUOI : CAU_DU_NGUOI" color="neutral" variant="ghost" size="sm"
                          :disabled="!themDuocNguoi(f.cq)" :title="themDuocNguoi(f.cq) ? undefined : CAU_DU_NGUOI" @click="themNguoiCq" /></div>
           </template>
 
