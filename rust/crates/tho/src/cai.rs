@@ -3,14 +3,15 @@
 //!
 //! ```text
 //! banin-cai cai --may-chu <địa chỉ> [--ma-ghep <mã | liên kết …?ghep=…>] [--thu-muc <thư mục cài>] [--goc <thư mục dự án>] [--ten <tên>]
-//!               [--khong-tu-chay]
+//!               [--khong-tu-chay] [--in-khoa]
 //! banin-cai go  [--thu-muc <thư mục cài>] [--may-chu <địa chỉ>] [--giu-khoa]
 //! ```
 //!
 //! `cai`: ghép bằng mã ghép do quản trị viên tạo trên bản web (`POST /api/v1/dang-nhap/ma-ghep` — phiên tạm của bộ cài) → cấp khóa thợ
-//! (`POST /api/v1/quan-tri/may-tho`) → khóa vào Credential Manager mục `khoa tho <máy chủ>.BaNin` → đăng xuất phiên tạm (khóa không bao giờ in ra: thử ghi Credential
-//! Manager trước khi ghép, khóa vừa cấp mà không lưu được thì thu hồi thiết bị đó bằng phiên tạm;
-//! không có `--ma-ghep` thì dùng khóa đã có) → tải bộ nhị phân máy chủ đang phát bằng chính khóa thợ (`cap_nhat::cai_bo`: sha256 từng tệp,
+//! (`POST /api/v1/quan-tri/may-tho`) → khóa vào Credential Manager mục `khoa tho <máy chủ>.BaNin` → đăng xuất phiên tạm. Mặc định khóa
+//! KHÔNG bao giờ in ra màn hình (cùng chính sách với `banin-tho dang-ky`): thử ghi Credential Manager trước khi ghép (không ghi được
+//! thì dừng, chưa cấp khóa nào), khóa vừa cấp mà không lưu được thì thu hồi thiết bị đó bằng phiên tạm; `--in-khoa`: không lưu mà in
+//! khóa một lần để người dùng tự đặt vào `TRUNG_TAM_KHOA_THO`. Không có `--ma-ghep` thì dùng khóa đã có. Tiếp: tải bộ nhị phân máy chủ đang phát bằng chính khóa thợ (`cap_nhat::cai_bo`: sha256 từng tệp,
 //! chạy thử) vào thư mục cài (mặc định `%LOCALAPPDATA%\BaNin\tho\bin` — không cần quyền quản trị) → ghi `cai_dat.json` (máy chủ, thư mục
 //! dự án, tên) → `banin-tho cai-tu-chay` của bản vừa cài (tác vụ Task Scheduler **BaNin\May tho** như hiện tại — thay tác vụ của bản
 //! Python), thư mục làm việc = thư mục dự án (script của việc vẫn là script Python của dự án). Từ đó máy thợ tự cập nhật (`cap_nhat`).
@@ -46,13 +47,15 @@ pub struct ThamSo {
     pub ten: Option<String>,
     pub khong_tu_chay: bool,
     pub giu_khoa: bool,
+    /// cai: không lưu khóa vừa cấp vào Credential Manager mà in ra màn hình một lần (như `banin-tho dang-ky --in-khoa`)
+    pub in_khoa: bool,
 }
 
 pub fn tro_giup() -> String {
     format!(
-        "Cách dùng:\n  {PROG} cai --may-chu <địa chỉ> [--ma-ghep <mã | liên kết ghép>] [--thu-muc <thư mục cài>] [--goc <thư mục dự án>]\n                [--ten <tên máy thợ>] [--khong-tu-chay]\n  {PROG} go  [--thu-muc <thư mục cài>] [--may-chu <địa chỉ>] [--giu-khoa]\n\n\
+        "Cách dùng:\n  {PROG} cai --may-chu <địa chỉ> [--ma-ghep <mã | liên kết ghép>] [--thu-muc <thư mục cài>] [--goc <thư mục dự án>]\n                [--ten <tên máy thợ>] [--khong-tu-chay] [--in-khoa]\n  {PROG} go [--thu-muc <thư mục cài>] [--may-chu <địa chỉ>] [--giu-khoa]\n\n\
 cai: ghép máy này với máy chủ trung tâm bằng mã ghép quản trị viên tạo trên bản web, cấp khóa thợ, tải bộ nhị phân máy thợ\n     máy chủ đang phát (kiểm sha256), đăng ký tác vụ Task Scheduler \"BaNin\\May tho\" chạy khi đăng nhập Windows.\n     Không có --ma-ghep thì dùng khóa thợ đã lưu ở Credential Manager (cài lại / sửa).\n\
-go:  gỡ tác vụ, xóa khóa thợ khỏi Credential Manager (trừ --giu-khoa), xóa các tệp đã cài.\n\n  --may-chu   https://… (http:// chỉ nhận tới chính máy này — localhost, 127.0.0.1: mã ghép, khóa thợ, nhị phân không đi kênh không mã hóa)\n  --thu-muc   mặc định {}\n  --goc       thư mục dự án Bá Nin (có scripts\\ và data\\templates\\); mặc định tìm từ thư mục đang đứng\n",
+go:  gỡ tác vụ, xóa khóa thợ khỏi Credential Manager (trừ --giu-khoa), xóa các tệp đã cài.\n\n  --may-chu   https://… (http:// chỉ nhận tới chính máy này — localhost, 127.0.0.1: mã ghép, khóa thợ, nhị phân không đi kênh không mã hóa)\n  --thu-muc   mặc định {}\n  --goc       thư mục dự án Bá Nin (có scripts\\ và data\\templates\\); mặc định tìm từ thư mục đang đứng\n  --in-khoa   cai: không lưu khóa vừa cấp vào Credential Manager mà in ra màn hình một lần, để tự đặt vào biến môi trường\n              TRUNG_TAM_KHOA_THO (khi tài khoản Windows không ghi được Credential Manager); mặc định khóa không bao giờ in ra\n",
         tep::chu(&thu_muc_mac_dinh())
     )
 }
@@ -86,13 +89,11 @@ pub fn doc(argv: &[String]) -> Result<ThamSo, String> {
             None => (x.as_str(), None),
         };
         match ten {
-            "--khong-tu-chay" | "--giu-khoa" if gan.is_none() => {
-                if ten == "--giu-khoa" {
-                    a.giu_khoa = true;
-                } else {
-                    a.khong_tu_chay = true;
-                }
-            }
+            "--khong-tu-chay" | "--giu-khoa" | "--in-khoa" if gan.is_none() => match ten {
+                "--giu-khoa" => a.giu_khoa = true,
+                "--in-khoa" => a.in_khoa = true,
+                _ => a.khong_tu_chay = true,
+            },
             "--may-chu" | "--ma-ghep" | "--thu-muc" | "--goc" | "--ten" => {
                 let v = match gan {
                     Some(v) => v,
@@ -128,12 +129,16 @@ pub fn doc(argv: &[String]) -> Result<ThamSo, String> {
             (a.goc.is_some(), "--goc"),
             (a.ten.is_some(), "--ten"),
             (a.khong_tu_chay, "--khong-tu-chay"),
+            (a.in_khoa, "--in-khoa"),
         ]
         .into_iter()
         .find_map(|(co, t)| co.then_some(t))
     };
     if let Some(t) = lech {
         return Err(format!("{t} không dùng với lệnh {}", a.lenh));
+    }
+    if a.in_khoa && a.ma_ghep.is_none() {
+        return Err("--in-khoa chỉ dùng khi cấp khóa mới (kèm --ma-ghep)".into());
     }
     Ok(a)
 }
@@ -178,9 +183,9 @@ fn thu_muc_cai(a: &ThamSo) -> PathBuf {
         .map_or_else(thu_muc_mac_dinh, |x| tep::that(Path::new(x)))
 }
 
-/// Ghép bằng mã → khóa thợ mới, đã lưu vào Credential Manager mục `dich` (phiên tạm của bộ cài đăng xuất ngay; không lưu được thì thu
-/// hồi thiết bị vừa cấp, không in khóa).
-fn ghep(may_chu: &str, ma: &str, ten: &str, dich: &str) -> Result<String, String> {
+/// Ghép bằng mã → (khóa thợ mới, số thiết bị). `luu` = mục Credential Manager để lưu khóa ngay (không lưu được thì thu hồi thiết bị
+/// vừa cấp, không in khóa); None (`--in-khoa`) thì không lưu. Phiên tạm của bộ cài đăng xuất ngay ở mọi nhánh.
+fn ghep(may_chu: &str, ma: &str, ten: &str, luu: Option<&str>) -> Result<(String, String), String> {
     let thiet_bi = tu([
         ("ten", J::Chu(format!("Bộ cài máy thợ {}", vong::hostname()))),
         ("loai", J::Chu("windows".into())),
@@ -218,21 +223,21 @@ fn ghep(may_chu: &str, ma: &str, ten: &str, dich: &str) -> Result<String, String
         if khoa_tho.is_empty() {
             return Err("Máy chủ không trả khóa thợ".to_string());
         }
-        if luu_khoa(dich, &khoa_tho) {
-            return Ok(khoa_tho);
-        }
         let id = tl
             .lay("thiet_bi")
             .and_then(|t| t.lay("id"))
             .map(J::str)
             .filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()));
+        if luu.is_none_or(|dich| luu_khoa(dich, &khoa_tho)) {
+            return Ok((khoa_tho, id.unwrap_or_else(|| "?".to_string())));
+        }
         let da_thu_hoi = id.is_some_and(|i| {
             mc.goi(Method::POST, &format!("/api/v1/quan-tri/thiet-bi/{i}/thu-hoi"), None, None, false)
                 .is_ok()
         });
         Err(format!(
             "Không lưu được khóa thợ vào Windows Credential Manager — khóa vừa cấp cho \"{ten}\" không in ra màn hình{}; kiểm Credential \
-             Manager của tài khoản Windows này, tạo mã ghép mới rồi chạy lại {PROG} cai",
+             Manager của tài khoản Windows này, tạo mã ghép mới rồi chạy lại {PROG} cai (kèm --in-khoa nếu Credential Manager vẫn không ghi được)",
             if da_thu_hoi {
                 " và đã thu hồi trên máy chủ"
             } else {
@@ -252,13 +257,13 @@ fn cred_hong(buoc: &str) -> bool {
     std::env::var(BIEN_THU_CRED).is_ok_and(|x| x == buoc)
 }
 
-/// Credential Manager của tài khoản Windows này ghi được không: ghi rồi xóa một mục thử riêng (không đụng mục khóa thật) — hỏng thì
-/// dừng TRƯỚC khi gửi mã ghép, chưa cấp khóa nào.
-fn thu_cred() -> bool {
+/// Credential Manager của tài khoản Windows này ghi được không: ghi rồi xóa một mục thử riêng `thu ghi <địa chỉ>.BaNin` (không đụng mục
+/// khóa thật; cùng cách với `dang-ky`) — hỏng thì dừng TRƯỚC khi gửi mã ghép, chưa cấp khóa nào.
+fn thu_cred(may_chu: &str) -> bool {
     if cred_hong("thu") {
         return false;
     }
-    let dich = format!("thu ghi {}.BaNin", std::process::id());
+    let dich = format!("thu ghi {may_chu}.BaNin");
     let duoc = khoa::ghi_cred(&dich, "thu", "tho");
     let _ = khoa::xoa_cred(&dich);
     duoc
@@ -297,15 +302,26 @@ fn cai(a: &ThamSo) -> Result<(), String> {
     let dich = khoa::dich_khoa(&may_chu);
     let khoa_tho = match a.ma_ghep.as_deref().map(ma_tu).filter(|m| !m.is_empty()) {
         Some(ma) => {
-            if !thu_cred() {
-                return Err(
-                    "Windows Credential Manager của tài khoản Windows này không ghi được — chưa gửi mã ghép, chưa cấp khóa nào; sửa \
-                     Credential Manager (dịch vụ Credential Manager đang chạy, đăng nhập Windows bằng tài khoản thường) rồi chạy lại"
-                        .into(),
-                );
+            // thử ghi Credential Manager TRƯỚC khi gửi mã ghép: không tạo thiết bị máy thợ rồi mất khóa
+            if !a.in_khoa && !thu_cred(&may_chu) {
+                return Err(format!(
+                    "Tài khoản Windows này không ghi được Windows Credential Manager — chưa gửi mã ghép, chưa cấp khóa nào. Sửa Credential \
+                     Manager rồi chạy lại {PROG} cai; hoặc chạy lại kèm --in-khoa để in khóa ra màn hình một lần rồi tự đặt vào biến môi \
+                     trường {}.",
+                    khoa::BIEN_KHOA
+                ));
             }
-            let k = ghep(&may_chu, &ma, &ten, &dich)?;
-            println!("✓ Đã cấp khóa thợ \"{ten}\", lưu ở Credential Manager mục \"{dich}\".");
+            let (k, so) = ghep(&may_chu, &ma, &ten, (!a.in_khoa).then_some(dich.as_str()))?;
+            if a.in_khoa {
+                println!("✓ Đã cấp khóa cho \"{ten}\" (thiết bị số {so}) — không lưu vào Credential Manager. Khóa chỉ hiện lần này:");
+                println!("  {k}");
+                println!(
+                    "  Đặt khóa vào biến môi trường {} của tài khoản chạy máy thợ, rồi xóa lịch sử màn hình này.",
+                    khoa::BIEN_KHOA
+                );
+            } else {
+                println!("✓ Đã cấp khóa thợ \"{ten}\", lưu ở Credential Manager mục \"{dich}\".");
+            }
             k
         }
         None => std::env::var(khoa::BIEN_KHOA)
@@ -468,6 +484,19 @@ mod tests {
             ("cai", Some("https://x"), Some("abc"), true)
         );
         assert_eq!(d(&["go"]).unwrap().lenh, "go");
+        assert!(
+            d(&["cai", "--may-chu", "https://x", "--ma-ghep", "m", "--in-khoa"])
+                .unwrap()
+                .in_khoa
+        );
+        assert!(!d(&["cai", "--may-chu", "https://x", "--ma-ghep", "m"]).unwrap().in_khoa);
+        for la in [
+            &["cai", "--may-chu", "https://x", "--in-khoa"][..], // không cấp khóa mới thì không có gì để in
+            &["cai", "--may-chu", "https://x", "--ma-ghep", "m", "--in-khoa=1"],
+            &["go", "--in-khoa"],
+        ] {
+            assert!(d(la).is_err(), "{la:?}");
+        }
         assert_eq!(d(&["-h"]).unwrap().lenh, "help");
         for la in [
             &["cai"][..],

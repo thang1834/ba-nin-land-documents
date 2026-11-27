@@ -137,6 +137,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--ma-ghep': 'tham số của gói cài banin-cai (Rust, không có bản Python — rust/crates/tho/src/cai.rs, docs/may-chu-trung-tam.md mục 5n)',
     '--khong-tu-chay': 'tham số của gói cài banin-cai (Rust — rust/crates/tho/src/cai.rs)',
     '--giu-khoa': 'tham số của gói cài banin-cai (Rust — rust/crates/tho/src/cai.rs)',
+    '--in-khoa': 'tham số của gói cài banin-cai (Rust — rust/crates/tho/src/cai.rs; cùng tên với cờ của dang-ky ở #791)',
     '--nd-cao': 'biến CSS chiều cao hai khung trang Nhập đơn đăng ký (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--nd-trai': 'biến CSS độ rộng khung đầu trang Nhập đơn đăng ký (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
 }

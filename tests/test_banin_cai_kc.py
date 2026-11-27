@@ -143,7 +143,7 @@ def test_khong_luu_duoc_khoa_thi_khong_in_khoa(tmp_path, bin_dir, moi_truong, bu
                        {**env, 'BANIN_CAI_THU_CRED': buoc})
     finally:
         ms.dong()
-    assert ma == 1 and 'Credential Manager' in ra, ra
+    assert ma == 1 and 'Credential Manager' in ra and '--in-khoa' in ra, ra
     assert KHOA not in ra and PHIEN not in ra and MA not in ra, ra
     assert not _cai_dat(tmp_path).exists()
     if buoc == 'thu':
@@ -201,3 +201,33 @@ def test_khoa_khong_lot_ra_dau_ra_tep_hay_tac_vu(tmp_path, bin_dir, moi_truong):
         _khong_lo(ra, tmp_path)
     finally:
         ms.dong()
+
+
+def test_in_khoa_chi_khi_them_co(tmp_path, bin_dir, moi_truong):
+    """--in-khoa (cùng cờ với `banin-tho dang-ky`): không đụng Credential Manager (ở đây giả lập là không ghi được), khóa hiện ĐÚNG một
+    lần kèm câu dặn, không thu hồi gì, bộ nhị phân vẫn cài; không có cờ thì khóa không bao giờ ra màn hình (các test trên)."""
+    env, dich = moi_truong
+    cai = bin_dir / 'banin-cai.exe'
+    ms = MayChuGia(_bo(bin_dir))
+    dich.append(ms.url)
+    d = _cai_dat(tmp_path)
+    try:
+        ma, ra = _chay(cai, ['cai', '--may-chu', ms.url, '--ma-ghep', MA, '--goc', str(ROOT), '--khong-tu-chay', '--in-khoa'],
+                       {**env, 'BANIN_CAI_THU_CRED': 'thu'})
+        assert ma == 0, ra
+        assert ra.count(KHOA) == 1 and 'Khóa chỉ hiện lần này' in ra and 'TRUNG_TAM_KHOA_THO' in ra and PHIEN not in ra, ra
+        assert 'thiết bị số 11' in ra and not [p for p in ms.duong() if 'thu-hoi' in p]
+        assert (d / 'banin-tho.exe').is_file() and KHOA not in (d / 'cai_dat.json').read_text('utf-8')
+        # khóa không nằm trong Credential Manager: cài lại không --ma-ghep báo chưa có khóa; đặt biến môi trường thì máy thợ chạy được
+        ma, ra = _chay(cai, ['cai', '--may-chu', ms.url, '--goc', str(ROOT), '--khong-tu-chay'], env)
+        assert ma == 1 and 'chưa có khóa thợ' in ra, ra
+        ma, ra = _chay(d / 'banin-tho.exe', ['chay', '--may-chu', ms.url, '--loai', 'doc_ban_do', '--mot-lan'], {**env, 'TRUNG_TAM_KHOA_THO': KHOA})
+        assert ma == 0 and KHOA not in ra, ra
+        ma, ra = _chay(d / 'banin-cai.exe', ['go', '--may-chu', ms.url], env)
+        assert ma == 0 and 'không có khóa thợ' in ra, ra
+    finally:
+        ms.dong()
+    # cờ chỉ có nghĩa khi cấp khóa mới
+    for args in (['cai', '--may-chu', ms.url, '--in-khoa'], ['go', '--in-khoa']):
+        ma, ra = _chay(cai, args, env)
+        assert ma == 2 and '--in-khoa' in ra, ra
