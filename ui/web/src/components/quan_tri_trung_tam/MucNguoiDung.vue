@@ -76,7 +76,6 @@ async function doiVai(n: NguoiDung) {
   <section class="gtdd-qt-the">
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="min-w-0 flex-1 font-semibold">Người dùng</h2>
-      <UButton label="Tải lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="sm" :loading="tt.dang && !hopMo" @click="nap" />
       <UButton label="Thêm người" :icon="bieuTuong('add')" color="primary" size="sm" @click="moHopThem" />
     </div>
     <UAlert v-if="tt.loi && !hopMo" color="error" variant="subtle" :description="tt.loi" />
