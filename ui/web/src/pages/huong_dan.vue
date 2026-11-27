@@ -1,25 +1,33 @@
 <script setup lang="ts">
 // Trang Hướng dẫn & Hỏi đáp (url `huong_dan` giữ nguyên — 07 D.90). Máy chủ trung tâm: trung_tam/routers/hoi_dap.py (api/hoi-dap.ts); nội dung: ui/core/huong_dan.py.
 // Bản web / app Bá Nin 0.7.0: nội dung lấy từ máy chủ trung tâm (api/hoi-dap.ts) — mục Bản web đứng đầu, không phần thư mục trên máy.
-// Hai tab (11/11/2026, viết lại cho dễ đọc): **Hướng dẫn chi tiết** — mục lục bên trái (các mục của huong_dan.MUC), nội dung mục đang
-// chọn bên phải, nút mục trước / mục sau ở cuối; mở thẳng một mục bằng `?muc=<khóa>` (ví dụ huong_dan?muc=buoc_5); tab và mục đang xem
-// nhớ trong trình duyệt. **Hỏi đáp** — ô Tìm lọc ở máy chủ bằng đúng tim_hoi_dap (gõ tới đâu lọc tới đó, trễ ngắn, bỏ kết quả về muộn);
-// mỗi nhóm một UAccordion (Nuxt UI), mỗi câu một mục gập, đóng sẵn, đang tìm thì mở sẵn câu khớp; nút Mở hết / Thu hết; không câu nào
-// khớp → UEmpty + nút Xóa ô tìm. Đầu tab Hỏi đáp: nút Mở bảng phím tắt (hộp Phím tắt chung — api/phim-trang.moHopPhim, 19/11/2026). `?nhom=<tên nhóm>` mở tab Hỏi đáp, mở sẵn các câu của nhóm đó và cuộn tới. Đang nạp: khung chờ
-// USkeleton. Nạp lại khi ngữ cảnh đổi (mục 3 chèn địa bàn đang chọn). Trang mở được khi chưa chọn địa bàn (07 D.55).
+// Hai tab, cùng bố cục cột trái dính + nội dung (28/11/2026 — người dùng: "cải thiện ui ux phần này"; dưới `lg` cột trái thành một hàng
+// viên thuốc cuộn ngang, dính đầu trang):
+// **Hướng dẫn chi tiết** — mục lục bên trái (các mục của huong_dan.MUC), nội dung mục đang chọn bên phải, nút mục trước / mục sau ở
+// cuối; mở thẳng một mục bằng `?muc=<khóa>` (ví dụ huong_dan?muc=buoc_5); tab và mục đang xem nhớ trong trình duyệt.
+// **Hỏi đáp** — nạp mọi câu một lần rồi lọc ngay trên trang (components/huong_dan/hoi-dap.ts, cùng luật với tim_hoi_dap của máy chủ):
+// ô tìm lớn ở đầu (phím `/` đưa con trỏ vào, Esc xóa), chữ khớp tô vàng ở câu hỏi và câu trả lời, câu đang đóng hiện đoạn trích có chữ
+// khớp; cột trái là các nhóm kèm số câu (bấm = chỉ xem nhóm đó); mỗi nhóm một UAccordion (Nuxt UI), mỗi câu một mục gập, đóng sẵn — đang
+// tìm mà còn không quá 3 câu thì mở sẵn; nút Mở hết / Thu hết; không câu nào khớp → UEmpty + nút Xóa ô tìm. Mỗi câu có liên kết riêng
+// `huong_dan#<mã>` (nút Chép liên kết cuối câu trả lời; mở liên kết → mở đúng câu, cuộn tới). Nút Mở bảng phím tắt cạnh ô tìm (hộp Phím
+// tắt chung — api/phim-trang.moHopPhim, 19/11/2026). `?nhom=<tên nhóm>` mở tab Hỏi đáp, chọn nhóm đó và mở sẵn các câu của nhóm. Đang
+// nạp: khung chờ USkeleton. Nạp lại khi ngữ cảnh đổi (mục 3 chèn địa bàn đang chọn). Trang mở được khi chưa chọn địa bàn (07 D.55).
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { defineShortcuts } from '@nuxt/ui/composables'
 import { LoiApi } from '../api/client'
 import { layHoiDap as lay } from '../api/hoi-dap'
-import { moHopPhim } from '../api/phim-trang'
+import { moHopPhim, usePhimTrang } from '../api/phim-trang'
+import { thongBao } from '../api/thong-bao'
 import { bieuTuong } from '../bieu-tuong'
 import { trangThai } from '../api/trang-thai'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import SafeMarkdown from '../components/chung/SafeMarkdown.vue'
+import ChuTo from '../components/huong_dan/ChuTo.vue'
+import { locNhom, neoCau, timTheoNeo, trichDoan, tuTim, type Nhom } from '../components/huong_dan/hoi-dap'
 
-interface Cau { cau_hoi: string; tra_loi: string }
-interface CauHoi { tim: string; mo_dau: string; so_cau: number; nhom: { ten: string; cau: Cau[] }[] }
+interface CauHoi { mo_dau: string; nhom: Nhom[] }
 interface Muc { khoa: string; tieu_de: string; markdown: string }
 
 const TABS = [
@@ -38,14 +46,32 @@ function ghiNho(khoa: string, gia_tri: string) {
 }
 
 const route = useRoute()
+const router = useRouter()
 const tab = ref(TABS.some(t => t.value === nho(KHOA_TAB)) ? nho(KHOA_TAB) : 'huong_dan')
 watch(tab, v => ghiNho(KHOA_TAB, v))
+
+/** Kiểu một mục của cột trái (mục lục / nhóm câu hỏi): viên thuốc, mục đang chọn nền xám. */
+function kieuMuc(dangChon: boolean) {
+  return { color: 'neutral' as const, variant: dangChon ? 'soft' as const : 'ghost' as const, class: 'gtdd-muc',
+    'aria-current': dangChon ? 'true' as const : undefined, ui: { label: 'lg:whitespace-normal' } }
+}
+/** Hàng viên thuốc cuộn ngang (màn hẹp): đưa mục đang chọn vào tầm nhìn. */
+function hienMucChon(nav: HTMLElement | null) {
+  const el = nav?.querySelector<HTMLElement>('[aria-current]')
+  // chỉ cuộn ngang trong hàng (không scrollIntoView: nó cuộn cả trang, giẫm lên lần cuộn tới đầu nội dung)
+  if (nav && el && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = el.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2
+}
+/** Đổi mục / nhóm khi đã cuộn quá đầu nội dung: đưa đầu nội dung về lại tầm nhìn. */
+function veDau(el: HTMLElement | null) {
+  if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+}
 
 // ---------------------------------------------------------------- Hướng dẫn chi tiết
 const muc = ref<Muc[]>([])
 const chon = ref(nho(KHOA_MUC) || TOAN_BO)
 const loiHd = ref('')                                // lỗi nạp Hướng dẫn chi tiết (riêng: lỗi bên này không bị bên kia xóa)
 const noiDungRef = ref<HTMLElement | null>(null)
+const navMucRef = ref<HTMLElement | null>(null)
 
 async function napHuongDan() {
   try {
@@ -54,6 +80,7 @@ async function napHuongDan() {
     const theoUrl = typeof route.query.muc === 'string' ? route.query.muc : ''
     if (theoUrl && muc.value.some(m => m.khoa === theoUrl)) { chon.value = theoUrl; tab.value = 'huong_dan' }
     else if (chon.value !== TOAN_BO && !muc.value.some(m => m.khoa === chon.value)) chon.value = TOAN_BO
+    void nextTick(() => hienMucChon(navMucRef.value))
   } catch (e) {
     loiHd.value = e instanceof LoiApi ? e.loi : ''
   }
@@ -61,6 +88,7 @@ async function napHuongDan() {
 watch(chon, v => {
   ghiNho(KHOA_MUC, v)
   noiDungRef.value?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  void nextTick(() => hienMucChon(navMucRef.value))
 })
 
 const viTri = computed(() => muc.value.findIndex(m => m.khoa === chon.value))
@@ -73,67 +101,118 @@ function tenNgan(m: Muc) { return m.tieu_de.replace(/^\d+[a-z]?\.\s*/, '') }
 
 // ---------------------------------------------------------------- Hỏi đáp
 const tim = ref('')
-const kq = ref<CauHoi | null>(null)
+const tatCa = ref<CauHoi | null>(null)               // mọi câu (nạp một lần, lọc trên trang)
+const nhomChon = ref('')                             // tên nhóm đang xem; '' = mọi nhóm
 const mo = ref<string[]>([])                         // các câu đang mở (giá trị mục của UAccordion = nguyên câu hỏi)
 const loi = ref('')                                  // lỗi nạp câu hỏi
-let lan = 0
-let hen: ReturnType<typeof setTimeout> | undefined
-// `?nhom=<tên nhóm>` (13/11/2026, nút ? trang Rà soát OCR dẫn tới): mở tab Hỏi đáp, mở sẵn mọi câu của nhóm đó và cuộn tới — một lần
+const oTim = ref<{ inputRef: HTMLInputElement | null } | null>(null)
+const dsRef = ref<HTMLElement | null>(null)
+const navNhomRef = ref<HTMLElement | null>(null)
+const neoDen = ref('')                               // câu vừa mở bằng liên kết #… (nháy nền một lần)
+const neoVuaChep = ref('')                           // câu vừa chép liên kết (nút ghi Đã chép liên kết trong chốc lát)
+// `?nhom=<tên nhóm>` (13/11/2026, nút ? trang Rà soát OCR dẫn tới): mở tab Hỏi đáp, chọn nhóm đó và mở sẵn mọi câu của nhóm — một lần
 let nhomTheoUrl = typeof route.query.nhom === 'string' ? route.query.nhom : ''
 if (nhomTheoUrl) tab.value = 'hoi_dap'
+let lanDau = true
+
+const dem = (ds: Nhom[]) => ds.reduce((s, n) => s + n.cau.length, 0)
+const tu = computed(() => tuTim(tim.value))
+const khop = computed(() => locNhom(tatCa.value?.nhom ?? [], tu.value))              // nhóm còn câu khớp ô tìm
+const hien = computed(() => nhomChon.value ? khop.value.filter(n => n.ten === nhomChon.value) : khop.value)
+const soKhop = computed(() => dem(khop.value))
+const soHien = computed(() => dem(hien.value))
+const cauHien = computed(() => hien.value.flatMap(n => n.cau.map(c => c.cau_hoi)))
+const coCauDangDong = computed(() => cauHien.value.some(c => !mo.value.includes(c)))
+const nhomNav = computed(() => [{ ten: '', nhan: 'Tất cả', so: soKhop.value },
+  ...(tatCa.value?.nhom ?? []).map(n => ({ ten: n.ten, nhan: n.ten, so: khop.value.find(k => k.ten === n.ten)?.cau.length ?? 0 }))])
+const nhomGap = computed(() => hien.value.map(n => ({ ten: n.ten,
+  muc: n.cau.map(c => ({ label: c.cau_hoi, value: c.cau_hoi, tra_loi: c.tra_loi, neo: neoCau(c.cau_hoi), trich: trichDoan(c.tra_loi, tu.value) })) })))
 
 async function napCauHoi() {
-  const so = ++lan
   try {
-    const d = await lay<CauHoi>('cau-hoi', { tim: tim.value.trim() })
-    if (so !== lan) return                                   // kết quả của lần gõ cũ về muộn
-    kq.value = d
+    tatCa.value = await lay<CauHoi>('cau-hoi', { tim: '' })
     loi.value = ''
-    mo.value = d.tim ? d.nhom.flatMap(n => n.cau.map(c => c.cau_hoi)) : []
-    const n = nhomTheoUrl && !d.tim ? d.nhom.find(x => x.ten === nhomTheoUrl) : undefined
+    if (!lanDau) return
+    lanDau = false
+    const n = tatCa.value.nhom.find(x => x.ten === nhomTheoUrl)
     nhomTheoUrl = ''
     if (n) {
+      nhomChon.value = n.ten
       mo.value = n.cau.map(c => c.cau_hoi)
-      await nextTick()
-      document.getElementById(`nhom-${n.ten}`)?.scrollIntoView({ block: 'start' })
     }
+    void moTheoNeo()
   } catch (e) {
-    if (so === lan) loi.value = e instanceof LoiApi ? e.loi : ''
+    loi.value = e instanceof LoiApi ? e.loi : ''
   }
 }
-watch(tim, () => {
-  clearTimeout(hen)
-  hen = setTimeout(() => { void napCauHoi() }, 150)
-})
+// gõ tìm: còn ít câu (≤ 3) thì mở sẵn, nhiều hơn thì để đóng — mỗi câu hiện đoạn trích có chữ khớp cho dễ lướt
+watch(() => tu.value.join(' '), () => { mo.value = tu.value.length && soHien.value <= 3 ? cauHien.value : [] })
 function moHet(gia_tri: boolean) {
-  mo.value = gia_tri ? (kq.value?.nhom ?? []).flatMap(n => n.cau.map(c => c.cau_hoi)) : []
+  mo.value = gia_tri ? cauHien.value : []
 }
-const timGon = computed(() => kq.value?.tim ?? '')
-const coCauDangDong = computed(() => mo.value.length < (kq.value?.so_cau ?? 0))
-const nhomGap = computed(() => (kq.value?.nhom ?? []).map(n => ({ ten: n.ten,
-  muc: n.cau.map(c => ({ label: c.cau_hoi, value: c.cau_hoi, tra_loi: c.tra_loi })) })))
+function xoaTim() {
+  tim.value = ''
+  oTim.value?.inputRef?.focus()
+}
+function chonNhom(ten: string) {
+  nhomChon.value = ten
+  void nextTick(() => veDau(dsRef.value))
+}
+watch(nhomChon, () => { void nextTick(() => hienMucChon(navNhomRef.value)) })
+
+/** Liên kết `huong_dan#<mã câu>`: sang tab Hỏi đáp, bỏ lọc, mở đúng câu đó và cuộn tới. */
+async function moTheoNeo() {
+  const cau = tatCa.value ? timTheoNeo(tatCa.value.nhom, route.hash) : null
+  if (!cau) return
+  tab.value = 'hoi_dap'
+  tim.value = ''
+  nhomChon.value = ''
+  await nextTick()                                     // sau khi ô tìm đổi (đóng các câu đang mở vì tìm)
+  if (!mo.value.includes(cau.cau_hoi)) mo.value = [...mo.value, cau.cau_hoi]
+  neoDen.value = neoCau(cau.cau_hoi)
+  await nextTick()
+  document.getElementById(neoDen.value)?.scrollIntoView({ block: 'start' })
+}
+watch(() => route.hash, () => { void moTheoNeo() })
+
+function chepLienKet(neo: string) {
+  const url = new URL(router.resolve({ path: '/huong_dan', hash: `#${neo}` }).href, location.origin).href
+  // chép được thì chỉ đổi chữ nút trong chốc lát, không báo nổi (19/11/2026: "tắt bớt toast không cần thiết"); không chép được mới báo
+  const bao = (ok: boolean) => {
+    if (ok) { neoVuaChep.value = neo; setTimeout(() => { if (neoVuaChep.value === neo) neoVuaChep.value = '' }, 1500) }
+    else thongBao(`Trình duyệt không cho chép — liên kết là: ${url}`, 'warning', 8)
+  }
+  if (!navigator.clipboard?.writeText) { bao(false); return }
+  navigator.clipboard.writeText(url).then(() => bao(true), () => bao(false))
+}
+
+async function vaoOTim() {
+  tab.value = 'hoi_dap'
+  for (let i = 0; i < 5; i++) {                        // vừa đổi tab: ô còn ẩn thêm một hai nhịp vẽ, chưa nhận con trỏ
+    await nextTick()
+    const o = oTim.value?.inputRef
+    if (o?.offsetParent) { o.focus(); o.select(); return }
+  }
+}
+defineShortcuts({ '/': () => { if (!document.querySelector('[role="dialog"]')) void vaoOTim() } })       // đang mở hộp (Phím tắt, Tìm trang): bỏ qua
+usePhimTrang(() => [{ nhan: 'Tìm câu hỏi', kbds: ['/'] }])
 
 watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan() }, { immediate: true })
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- gốc trang kín bề rộng như mọi trang (PR #178); mục lục + nội dung giới hạn max-w-6xl, cột Hỏi đáp max-w-4xl để dòng chữ dễ đọc -->
-    <UTabs v-model="tab" :items="TABS" variant="link" :unmount-on-hide="false" class="w-full">
+    <!-- gốc trang kín bề rộng như mọi trang (PR #178); cột trái + nội dung giới hạn max-w-6xl (cột chữ ~ max-w-4xl) để dòng chữ dễ đọc -->
+    <UTabs v-model="tab" :items="TABS" variant="link" :unmount-on-hide="false" class="w-full" :ui="{ trigger: 'max-sm:px-1.5' }">
       <!-- ===================== Hướng dẫn chi tiết -->
       <template #huong_dan>
-        <div class="grid w-full max-w-6xl grid-cols-1 gap-5 pt-3 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <nav class="flex flex-col gap-0.5 lg:sticky lg:top-4 lg:self-start" aria-label="Mục lục hướng dẫn">
-            <div class="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--gtdd-chu-phu)]">Mục lục</div>
-            <button type="button" class="gtdd-muc" :class="{ 'gtdd-muc-chon': chon === TOAN_BO }" @click="chon = TOAN_BO">
-              Toàn bộ hướng dẫn
-            </button>
-            <button v-for="m in muc" :key="m.khoa" type="button" class="gtdd-muc" :class="{ 'gtdd-muc-chon': chon === m.khoa }"
-                    :title="m.tieu_de" @click="chon = m.khoa">
-              {{ m.tieu_de }}
-            </button>
+        <div class="grid w-full max-w-6xl grid-cols-1 gap-x-5 gap-y-3 pt-3 lg:grid-cols-[240px_minmax(0,1fr)]">
+          <nav ref="navMucRef" class="gtdd-nav" aria-label="Mục lục hướng dẫn">
+            <div class="gtdd-nav__ten">Mục lục</div>
+            <UButton label="Toàn bộ hướng dẫn" v-bind="kieuMuc(chon === TOAN_BO)" @click="chon = TOAN_BO" />
+            <UButton v-for="m in muc" :key="m.khoa" :label="m.tieu_de" v-bind="kieuMuc(chon === m.khoa)" @click="chon = m.khoa" />
           </nav>
-          <div ref="noiDungRef" class="flex min-w-0 flex-col gap-3 scroll-mt-4">
+          <div ref="noiDungRef" class="gtdd-doc flex min-w-0 scroll-mt-16 flex-col gap-3 lg:scroll-mt-4">
             <HopThongBao v-if="loiHd" muc="error" :cau="loiHd" />
             <KhungCho v-else-if="!muc.length" kieu="chu" :dong="10" cau="Đang nạp hướng dẫn…" />
             <SafeMarkdown :nguon="noiDung" />
@@ -149,40 +228,82 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 
       <!-- ===================== Hỏi đáp -->
       <template #hoi_dap>
-        <div class="flex max-w-4xl flex-col gap-4 pt-3">
-          <HopThongBao v-if="loi" muc="error" :cau="loi" />
-          <!-- 19/11/2026: hộp Phím tắt mở từ đây (nút bàn phím ở hàng đầu trang đã bỏ); câu "Xem phím tắt ở đâu?" ở nhóm Chung -->
-          <UButton label="Mở bảng phím tắt" :icon="bieuTuong('keyboard')" color="neutral" variant="outline" class="self-start"
-                   @click="moHopPhim = true">
-            <template #trailing><UKbd value="?" size="sm" /></template>
-          </UButton>
-          <label class="flex flex-col gap-1 text-sm">
-            Tìm câu hỏi
-            <UInput v-model="tim" placeholder="Gõ vài chữ, không cần dấu"
-                    class="w-full" />
-          </label>
+        <!-- thứ tự trong mã = thứ tự trên màn hẹp (ô tìm → nhóm → câu hỏi); từ `lg` nhóm sang cột trái -->
+        <div class="grid w-full max-w-6xl grid-cols-1 gap-x-5 gap-y-3 pt-3 lg:grid-cols-[240px_minmax(0,1fr)]">
+          <div class="flex min-w-0 flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1">
+            <UInput ref="oTim" v-model="tim" size="xl" :icon="bieuTuong('search')" placeholder="Tìm câu hỏi, không cần dấu"
+                    aria-label="Tìm câu hỏi" autocomplete="off" class="min-w-0 flex-1 basis-72" :ui="{ base: 'rounded-full' }"
+                    @keydown.esc="tim = ''">
+              <template #trailing>
+                <UButton v-if="tim" :icon="bieuTuong('dong')" aria-label="Xóa ô tìm" title="Xóa ô tìm" color="neutral" variant="ghost" size="sm"
+                         @click="xoaTim" />
+                <UKbd v-else value="/" size="sm" class="pointer-coarse:hidden" />
+              </template>
+            </UInput>
+            <!-- 19/11/2026: hộp Phím tắt mở từ đây (nút bàn phím ở hàng đầu trang đã bỏ); câu "Xem phím tắt ở đâu?" ở nhóm Chung.
+                 Màn cảm ứng (điện thoại) không có bàn phím: ẩn nút và gợi ý phím / -->
+            <UButton label="Mở bảng phím tắt" :icon="bieuTuong('keyboard')" color="neutral" variant="outline" size="lg" class="pointer-coarse:hidden"
+                     @click="moHopPhim = true">
+              <template #trailing><UKbd value="?" size="sm" /></template>
+            </UButton>
+          </div>
 
-          <template v-if="kq">
-            <UEmpty v-if="timGon && !kq.so_cau" icon="material-symbols-light:search-off" variant="naked"
-                    :title="`Không có câu nào khớp &quot;${timGon}&quot;`" description="Thử gõ ít chữ hơn.">
-              <template #actions><UButton label="Xóa ô tìm" color="neutral" variant="outline" @click="tim = ''" /></template>
-            </UEmpty>
-            <div v-else class="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--gtdd-chu-phu)]">
-              <div>
-                <template v-if="!timGon"><SafeMarkdown :nguon="kq.mo_dau" class="gtdd-chu-thich" /></template>
-                <template v-else>{{ kq.so_cau }} câu khớp "{{ timGon }}"</template>
-              </div>
-              <UButton v-if="kq.so_cau && coCauDangDong" label="Mở hết" color="neutral" variant="ghost" size="xs" @click="moHet(true)" />
-              <UButton v-else-if="kq.so_cau" label="Thu hết" color="neutral" variant="ghost" size="xs" @click="moHet(false)" />
-            </div>
-            <section v-for="n in nhomGap" :id="`nhom-${n.ten}`" :key="n.ten" class="flex scroll-mt-4 flex-col">
-              <h2 class="text-lg font-semibold">{{ n.ten }}</h2>
-              <UAccordion v-model="mo" :items="n.muc" type="multiple" :ui="{ trigger: 'py-2.5', label: 'font-normal' }">
-                <template #body="{ item }"><SafeMarkdown :nguon="item.tra_loi" /></template>
-              </UAccordion>
-            </section>
-          </template>
-          <KhungCho v-else-if="!loi" kieu="chu" :dong="10" cau="Đang nạp câu hỏi…" />
+          <nav v-if="tatCa" ref="navNhomRef" class="gtdd-nav lg:col-start-1 lg:row-span-2 lg:row-start-1" aria-label="Nhóm câu hỏi">
+            <div class="gtdd-nav__ten">Nhóm</div>
+            <UButton v-for="n in nhomNav" :key="n.ten" :label="n.nhan" v-bind="kieuMuc(nhomChon === n.ten)"
+                     :disabled="!n.so && nhomChon !== n.ten" @click="chonNhom(n.ten)">
+              <template #trailing><span class="ms-auto ps-1 text-xs tabular-nums text-[var(--gtdd-chu-phu)]">{{ n.so }}</span></template>
+            </UButton>
+          </nav>
+
+          <div ref="dsRef" class="flex min-w-0 scroll-mt-16 flex-col gap-4 lg:col-start-2 lg:row-start-2 lg:scroll-mt-4">
+            <HopThongBao v-if="loi" muc="error" :cau="loi" />
+            <template v-if="tatCa">
+              <UEmpty v-if="tu.length && !soKhop" :icon="bieuTuong('search_off')" variant="naked"
+                      :title="`Không có câu nào khớp &quot;${tim.trim()}&quot;`" description="Thử gõ ít chữ hơn.">
+                <template #actions><UButton label="Xóa ô tìm" color="neutral" variant="outline" @click="xoaTim" /></template>
+              </UEmpty>
+              <UEmpty v-else-if="tu.length && !soHien" :icon="bieuTuong('search_off')" variant="naked"
+                      :title="`Nhóm này không có câu nào khớp &quot;${tim.trim()}&quot;`">
+                <template #actions>
+                  <UButton :label="`Xem ${soKhop} câu khớp ở nhóm khác`" color="neutral" variant="outline" @click="chonNhom('')" />
+                </template>
+              </UEmpty>
+              <template v-else>
+                <div class="flex items-start justify-between gap-3 text-sm text-[var(--gtdd-chu-phu)]">
+                  <div class="min-w-0 flex-1" aria-live="polite">
+                    <SafeMarkdown v-if="!tu.length" :nguon="tatCa.mo_dau" class="gtdd-chu-thich" />
+                    <template v-else><b class="font-semibold text-[var(--gtdd-chu)]">{{ soHien }}</b> câu khớp</template>
+                  </div>
+                  <UButton v-if="coCauDangDong" label="Mở hết" color="neutral" variant="ghost" size="xs" class="shrink-0" @click="moHet(true)" />
+                  <UButton v-else label="Thu hết" color="neutral" variant="ghost" size="xs" class="shrink-0" @click="moHet(false)" />
+                </div>
+                <section v-for="n in nhomGap" :key="n.ten" class="flex flex-col">
+                  <h2 class="flex items-baseline gap-2 text-lg font-semibold">
+                    {{ n.ten }} <span class="text-sm font-normal tabular-nums text-[var(--gtdd-chu-phu)]">{{ n.muc.length }}</span>
+                  </h2>
+                  <UAccordion v-model="mo" :items="n.muc" type="multiple"
+                              :ui="{ trigger: 'gap-3 py-3 text-[15px] font-normal data-[state=open]:font-semibold', label: 'flex-1', body: 'pb-5' }">
+                    <template #default="{ item, open }">
+                      <span :id="item.neo" class="block scroll-mt-16 lg:scroll-mt-4" :class="{ 'gtdd-cau-den': neoDen === item.neo }">
+                        <ChuTo :chu="item.label" :tu="tu" />
+                      </span>
+                      <span v-if="!open && item.trich" class="mt-0.5 line-clamp-2 block text-sm font-normal text-[var(--gtdd-chu-phu)]">
+                        <ChuTo :chu="item.trich" :tu="tu" />
+                      </span>
+                    </template>
+                    <template #body="{ item }">
+                      <div class="gtdd-doc gtdd-tra-loi"><SafeMarkdown :nguon="item.tra_loi" :to="tu" /></div>
+                      <UButton :label="neoVuaChep === item.neo ? 'Đã chép liên kết' : 'Chép liên kết'"
+                               :icon="bieuTuong(neoVuaChep === item.neo ? 'check_circle' : 'link')" color="neutral" variant="ghost" size="xs"
+                               class="-ms-2 mt-2" @click="chepLienKet(item.neo)" />
+                    </template>
+                  </UAccordion>
+                </section>
+              </template>
+            </template>
+            <KhungCho v-else-if="!loi" kieu="chu" :dong="10" cau="Đang nạp câu hỏi…" />
+          </div>
         </div>
       </template>
     </UTabs>
@@ -191,14 +312,33 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 
 <style scoped>
 .gtdd-chu-thich :deep(p) { margin: 0; }
-.gtdd-muc {
-  text-align: left; font-size: 14px; padding: 6px 10px; border-radius: 9999px; color: var(--gtdd-chu-phu);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.gtdd-muc:hover { background: var(--gtdd-nen-phu); color: inherit; }
-.gtdd-muc-chon { background: var(--gtdd-nen-phu); color: inherit; font-weight: 500; }
+
+/* Cột trái (mục lục / nhóm câu hỏi): từ lg là cột dính; hẹp hơn là một hàng viên thuốc cuộn ngang, dính đầu trang */
+.gtdd-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 1rem; align-self: start; min-width: 0; }
+.gtdd-nav__ten { margin-bottom: 4px; padding: 0 12px; font-size: 12px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--gtdd-chu-phu); }
+.gtdd-muc { justify-content: flex-start; width: 100%; padding: 6px 12px; border-radius: 16px; text-align: left; font-weight: 400;
+  color: var(--gtdd-bieu-tuong); }
+.gtdd-muc[aria-current] { color: var(--gtdd-chu); font-weight: 500; }
 @media (max-width: 1023px) {
-  nav[aria-label] { flex-direction: row; flex-wrap: wrap; }
-  nav[aria-label] > div { width: 100%; }
+  .gtdd-nav { flex-direction: row; gap: 6px; top: 0; z-index: 5; margin: 0 -4px; padding: 6px 4px; overflow-x: auto; scrollbar-width: thin;
+    background: var(--gtdd-nen); }
+  .gtdd-nav__ten { display: none; }
+  .gtdd-muc { flex: none; width: auto; border-radius: 9999px; box-shadow: inset 0 0 0 1px var(--gtdd-vien); }
 }
+
+/* Chữ hướng dẫn / câu trả lời: thoáng dòng hơn mặc định của SafeMarkdown; bảng không bóp cột đầu còn một chữ mỗi dòng */
+.gtdd-doc :deep(.gtdd-markdown) { line-height: 1.7; }
+.gtdd-doc :deep(.gtdd-markdown > :first-child) { margin-top: 0; }
+.gtdd-doc :deep(p) { margin: 0.7em 0; }
+.gtdd-doc :deep(li) { margin: 0.35em 0; }
+.gtdd-doc :deep(ol > li::marker) { font-weight: 600; font-variant-numeric: tabular-nums; }
+.gtdd-doc :deep(h2) { font-size: 1.4rem; line-height: 1.3; }
+.gtdd-doc :deep(h2:not(:first-child)) { margin-top: 2em; padding-top: 1.4em; border-top: 1px solid var(--gtdd-vien); }
+.gtdd-doc :deep(th), .gtdd-doc :deep(td) { min-width: 7.5em; padding: 6px 10px; }
+.gtdd-tra-loi { font-size: 15px; }
+
+/* câu vừa mở bằng liên kết #…: nháy nền một lần rồi tắt */
+.gtdd-cau-den { animation: gtdd-cau-den 2.4s ease-out 1; border-radius: 6px; }
+@keyframes gtdd-cau-den { from { background: #fde68a; } to { background: transparent; } }
 </style>

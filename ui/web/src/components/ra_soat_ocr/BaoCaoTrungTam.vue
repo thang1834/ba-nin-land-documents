@@ -80,7 +80,7 @@ const driveCua = (b: BaoCaoTt) => (drive.value?.bat ? drive.value.bao_cao[String
 let henDrive: ReturnType<typeof setTimeout> | undefined
 async function napDrive() {
   const l = luot
-  const d = await banGiaoDrive(props.diaBanId).catch(() => null)
+  const d = await banGiaoDrive(props.diaBanId).catch(() => null)    // không hỏi được: coi như chưa bật bàn giao Drive, lần nạp sau hỏi lại
   if (l === luot) drive.value = d
 }
 watch(drive, d => {
@@ -135,7 +135,7 @@ async function theoDoi(v: ViecTt) {
 // (cả xã) mà chỉ ra một phiên (một thôn, không kèm đơn): báo cáo là của riêng phiên đó — bảng Báo cáo đã xuất liệt kê báo cáo của nó
 async function napMot() {
   const id = motPhien.value
-  const bc = id === null ? [] : await dsBaoCao(id).catch(() => [])
+  const bc = id === null ? [] : await dsBaoCao(id).catch(() => [])  // bảng phụ: lỗi thì để trống — lỗi mạng đã hiện ở loi (nap)
   if (id === motPhien.value) dsMot.value = bc
 }
 watch(motPhien, () => { void napMot() })
@@ -154,7 +154,7 @@ watch(() => [mo.value, props.phienId, props.bang, cua.value], async ([dang]) => 
   bg.value = null
   void nap()
   // người khác vừa bấm xuất, hay mình đóng hộp giữa chừng
-  const v = await viecDangMo(props.diaBanId, caXa.value ? null : props.phienId).catch(() => null)
+  const v = await viecDangMo(props.diaBanId, caXa.value ? null : props.phienId).catch(() => null)   // không hỏi được: coi như không có việc đang xuất
   if (v && l === luot) void theoDoi(v)
 }, { immediate: true })
 
