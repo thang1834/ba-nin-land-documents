@@ -559,6 +559,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Kế hoạch cải thiện KT-2 (#790): máy chủ trung tâm có cổng của phiên CSDL (8 chỗ, xếp hàng tới 15 giây, quá thì 503 `qua_tai` kèm Retry-After; bể hết chỗ cũng 503 thay 500) — 60 yêu cầu cùng lúc hết cảnh 40 yêu cầu lỗi 500 sau 30 giây; `/suc-khoe` không qua cổng. Kiểm chéo độc lập: không rò chỗ; hạn chờ nâng 5 → 15 giây, Bước 0 trả chỗ khi nhả kết nối. |
 | 28/11/2026 | Kế hoạch cải thiện UX-1 (#792): lệnh đọc của giao diện tự thử lại khi máy chủ bận / mất mạng (3 lần, giãn cách, tôn trọng Retry-After — đi cùng 503 `qua_tai` của #790), câu theo mã lỗi khi trả lời không mang câu của máy chủ, lỗi chưa xử lý thành thông báo có nút Chép lỗi. |
 | 28/11/2026 | Kế hoạch cải thiện CN-9 (#795): nháp trang Rà soát OCR nhớ theo người đăng nhập + phiên + bảng + phiên bản dòng (trước chỉ theo địa bàn — người đăng nhập sau cùng thẻ thấy ô người trước gõ dở), hạn 24 giờ, tải lại mở đúng phiên / dòng, nút Bỏ nháp, dọn khi đăng xuất / 401. |
+| 28/11/2026 | Kế hoạch cải thiện VH-9 (#800): sổ tay sự cố một trang `docs/so-tay-su-co.md` — tám kịch bản, bảng diễn tập mỗi quý; chỗ thiếu ghi "chưa có quy trình — cần bổ sung". |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
