@@ -23,7 +23,7 @@ import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { CHE_DO_XUAT, HELP_CHE_DO_XUAT, HELP_PHAM_VI, ngayVn, NHAN_PHAM_VI, PHAM_VI, XUAT_HO_SO } from '../chay_buoc/bao-cao'
 import type { Cot } from '../chung/bang'
-import { chuThon, chuThonNho } from '../chung/cap-don-vi'
+import { chuCaXa, chuThon, chuThonNho } from '../chung/cap-don-vi'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
@@ -41,7 +41,8 @@ const phamVi = ref('chua-ban-giao')
 const xuatHoSo = ref('khong')
 const cheDoXuat = computed({ get: () => CHE_DO_XUAT[tach.value ? 1 : 0]!, set: (x: string) => { tach.value = x.startsWith('Tách') } })
 // ---- (cả xã): gom các thôn đã OCR xong vào một báo cáo (17/11/2026)
-const CUA = [{ label: 'Phiên này', value: 'phien' }, { label: '(cả xã)', value: 'ca_xa' }]
+const caXaChu = computed(() => `(${chuCaXa(capXaDangChon())})`)       // "(cả xã)" / "(cả phường)" (28/11/2026)
+const CUA = computed(() => [{ label: 'Phiên này', value: 'phien' }, { label: caXaChu.value, value: 'ca_xa' }])
 const cua = ref<'phien' | 'ca_xa'>('phien')
 const caXa = computed(() => cua.value === 'ca_xa')
 const gom = ref<BaoCaoGom | null>(null)
@@ -271,12 +272,12 @@ const ghiHop = useHanhDong(async () => {
 </script>
 
 <template>
-  <UModal v-model:open="mo" :title="`Báo cáo Bước 5 — ${caXa ? '(cả xã)' : phien}`" :description="caXa ? `Các ${chuTn} đã OCR xong` : bang"
+  <UModal v-model:open="mo" :title="`Báo cáo Bước 5 — ${caXa ? caXaChu : phien}`" :description="caXa ? `Các ${chuTn} đã OCR xong` : bang"
           :ui="{ content: 'max-w-5xl' }">
     <template #body>
       <div class="flex flex-col gap-3">
         <div class="grid items-end gap-3 md:grid-cols-[1fr_1.4fr_1.4fr_auto]">
-          <OTruong nhan="Báo cáo của" :goi-y="`(cả xã): gom các ${chuTn} đã OCR xong`">
+          <OTruong nhan="Báo cáo của" :goi-y="`${caXaChu}: gom các ${chuTn} đã OCR xong`">
             <USelect v-model="cua" :items="CUA" class="w-full" />
           </OTruong>
           <OTruong nhan="Chế độ xuất" :goi-y="HELP_CHE_DO_XUAT">
