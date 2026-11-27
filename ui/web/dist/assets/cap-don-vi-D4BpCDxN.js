@@ -1,0 +1,1 @@
+var e=`Tỉnh / thành phố`,t=`Phường / xã`,n=`Thôn / TDP`,r=e=>e||`Tỉnh / TP`,i=e=>e||`Phường / xã`,a=e=>e===`Xã`?`Thôn`:e===`Phường`?`TDP`:n,o=e=>a(e).toLowerCase().replace(`tdp`,`TDP`),s=e=>e===`Phường`?`cả phường`:`cả xã`;function c(e){let t=new Set(e);return t.size===1?[...t][0]??``:``}export{s as a,r as c,c as i,i as l,e as n,a as o,t as r,o as s,n as t};
