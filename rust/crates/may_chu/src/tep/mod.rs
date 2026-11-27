@@ -7,6 +7,10 @@
 //! Range ở các tuyến đó thì nhường Python.
 
 mod ban_app;
+mod bao_cao;
+mod chia;
+pub(crate) mod goi_zip;
+pub(crate) mod ho_so;
 mod kho;
 mod kieu;
 mod luong;
@@ -39,6 +43,8 @@ pub struct TuyenTep {
     pub ten: &'static str,
     /// Thiết bị máy thợ được gọi (xac_thuc.TUYEN_CUA_THO).
     cho_tho: bool,
+    /// GET có ghi (nhật ký mỗi lượt tải): công tắc coi là tuyến ghi — mặc định Python, `so` → Python.
+    ghi: bool,
     lam: for<'a> fn(&'a YeuCau<'a>) -> KetQua<'a>,
 }
 
@@ -47,17 +53,25 @@ macro_rules! tuyen_tep {
         tuyen_tep!($duong, $lam, false)
     };
     ($duong:literal, $lam:expr, $cho_tho:literal) => {
+        tuyen_tep!(@ $duong, $lam, $cho_tho, false)
+    };
+    // GET có ghi CSDL
+    ($duong:literal, $lam:expr, ghi) => {
+        tuyen_tep!(@ $duong, $lam, false, true)
+    };
+    (@ $duong:literal, $lam:expr, $cho_tho:literal, $ghi:literal) => {
         TuyenTep {
             duong: $duong,
             ten: concat!("GET ", $duong),
             cho_tho: $cho_tho,
+            ghi: $ghi,
             lam: |yc| Box::pin($lam(yc)),
         }
     };
 }
 
-/// Chỉ GET. Ở lại Python: tải ZIP có vé (`/tai-zip-ho-so/{vé}`, `/tai-zip-chia/{vé}`) và `/dia-ban/{id}/tep/tai` — lượt tải ghi
-/// nhật ký trong một GET, gói ZIP dựng theo `goi_zip.py` (CRC lưu đệm ghi vào kho); xem rust/README.md.
+/// Chỉ GET. Tuyến `ghi` ghi nhật ký mỗi lượt tải (một giao dịch, commit trước khi phát). Ở lại Python: `/dia-ban/{id}/tep/tai`
+/// (xlsx phủ quy chủ); xem rust/README.md.
 pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/", web::trang_dau),
     tuyen_tep!("/lam-viec", web::vao),
@@ -71,7 +85,17 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/don-mo/{id}/anh/{chu}", kho::anh_don_mo),
     tuyen_tep!("/api/v1/so-theo-doi/{id}/ho-so/tep/{id}", kho::tep_ho_so),
     tuyen_tep!("/api/v1/tho/tep/{chu}", kho::tep_tho, true),
+    tuyen_tep!("/api/v1/bao-cao/{id}/tai", bao_cao::tai, ghi),
+    tuyen_tep!("/api/v1/bao-cao/{id}/thong-bao", bao_cao::thong_bao, ghi),
+    tuyen_tep!("/api/v1/bao-cao/{id}/ho-so", ho_so::tai_ho_so, ghi),
+    tuyen_tep!("/api/v1/tai-zip-ho-so/{chu}", ho_so::tai_bang_ve, ghi),
+    tuyen_tep!("/api/v1/tai-zip-chia/{chu}", chia::tai_bang_ve, ghi),
 ];
+
+/// Tuyến tệp có ghi CSDL (công tắc coi là tuyến ghi).
+pub fn la_ghi(ten: &str) -> bool {
+    BANG.iter().any(|t| t.ghi && t.ten == ten)
+}
 
 /// Chỗ của tuyến tệp thứ `i` trong công tắc (sau tuyến đọc và tuyến ghi — lib.rs xếp tên theo thứ tự đó).
 fn cho_cong_tac(i: usize) -> usize {
@@ -199,11 +223,15 @@ pub struct TraTep {
     status: StatusCode,
     dau: Vec<(HeaderName, HeaderValue)>,
     than: Than,
+    /// GET có ghi (bao_cao::commit): giao dịch commit ở [`chay`] sau hạn tuyến, trước khi phát.
+    gd: Option<sqlx::Transaction<'static, sqlx::Postgres>>,
 }
 
 enum Than {
     Byte(Vec<u8>),
     Tep(LuongTep),
+    /// Gói ZIP phát dạng luồng (goi_zip.rs).
+    Goi(goi_zip::ThanGoi),
 }
 
 impl TraTep {
@@ -212,6 +240,7 @@ impl TraTep {
             status,
             dau: Vec::new(),
             than: Than::Byte(than),
+            gd: None,
         }
     }
 
@@ -220,6 +249,7 @@ impl TraTep {
             status: StatusCode::OK,
             dau: Vec::new(),
             than: Than::Tep(luong),
+            gd: None,
         }
     }
 
@@ -358,7 +388,16 @@ async fn chay(app: &UngDung, i: usize, phan: Vec<String>, dau: &Parts) -> Option
         cho_tho: t.cho_tho,
     };
     let ly_do = match tokio::time::timeout(HAN_TUYEN, (t.lam)(&yc)).await {
-        Ok(Ok(tl)) => return Some(ra(app, dau, tl)),
+        Ok(Ok(mut tl)) => {
+            // commit ngoài hạn tuyến (như tuyến ghi): đã commit thì không nhường nữa; hỏng → 500 như bản Python (có thể đã ghi)
+            if let Some(gd) = tl.gd.take()
+                && let Err(e) = gd.commit().await
+            {
+                let than = tuyen_ghi::than_loi_500(&format!("{} commit hỏng ({})", t.ten, loai_csdl(&e)));
+                return Some(ra(app, dau, TraTep::json(StatusCode::INTERNAL_SERVER_ERROR, than)));
+            }
+            return Some(ra(app, dau, tl));
+        }
         Ok(Err(Loi::Api { status, than })) => return Some(ra(app, dau, TraTep::json(status, than.to_string().into_bytes()))),
         Ok(Err(Loi::Nhuong(vi))) => vi.to_string(),
         Ok(Err(Loi::Csdl(e))) => format!("CSDL — {}", loai_csdl(&e)),
@@ -374,6 +413,7 @@ fn ra(app: &UngDung, dau: &Parts, tl: TraTep) -> Response<Body> {
     let mut r = Response::new(match tl.than {
         Than::Byte(b) => Body::from(b),
         Than::Tep(l) => Body::new(l),
+        Than::Goi(g) => Body::new(g),
     });
     *r.status_mut() = tl.status;
     let h = r.headers_mut();
@@ -425,6 +465,10 @@ mod test {
             Some(("GET /api/v1/ban-app/{chu}/tep/{chu}", vec!["android-apk".into(), "a.apk".into()]))
         );
         assert_eq!(
+            tim("/api/v1/tai-zip-ho-so/a-B_9"),
+            Some(("GET /api/v1/tai-zip-ho-so/{chu}", vec!["a-B_9".into()]))
+        );
+        assert_eq!(
             tim("/api/v1/so-theo-doi/3/ho-so/tep/4"),
             Some(("GET /api/v1/so-theo-doi/{id}/ho-so/tep/{id}", vec!["3".into(), "4".into()]))
         );
@@ -435,7 +479,8 @@ mod test {
             "/api/v1/ban-app//tep/a",
             "/api/v1/ban-app/a/",
             "/api/v1/suc-khoe",
-            "/api/v1/tai-zip-ho-so/abc",
+            "/api/v1/tai-zip-chia/",
+            "/api/v1/tai-zip-ho-so/",
             "",
         ] {
             assert_eq!(tim(d), None, "{d}");
