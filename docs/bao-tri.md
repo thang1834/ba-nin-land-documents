@@ -560,6 +560,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Kế hoạch cải thiện UX-1 (#792): lệnh đọc của giao diện tự thử lại khi máy chủ bận / mất mạng (3 lần, giãn cách, tôn trọng Retry-After — đi cùng 503 `qua_tai` của #790), câu theo mã lỗi khi trả lời không mang câu của máy chủ, lỗi chưa xử lý thành thông báo có nút Chép lỗi. |
 | 28/11/2026 | Kế hoạch cải thiện CN-9 (#795): nháp trang Rà soát OCR nhớ theo người đăng nhập + phiên + bảng + phiên bản dòng (trước chỉ theo địa bàn — người đăng nhập sau cùng thẻ thấy ô người trước gõ dở), hạn 24 giờ, tải lại mở đúng phiên / dòng, nút Bỏ nháp, dọn khi đăng xuất / 401. |
 | 28/11/2026 | Kế hoạch cải thiện VH-9 (#800): sổ tay sự cố một trang `docs/so-tay-su-co.md` — tám kịch bản, bảng diễn tập mỗi quý; chỗ thiếu ghi "chưa có quy trình — cần bổ sung". |
+| 28/11/2026 | Người dùng chốt cải thiện audit log + phân trang Quản trị (#766): Nhật ký tìm cả tên / Gmail / máy / xã / việc / giá trị, lọc Máy, chia trang ở máy chủ (`trang` → `{dong, tong}`, `truoc_id` cũ vẫn dùng được), chi tiết Trường · Cũ · Mới tô chỗ đổi, Xuất Excel theo bộ lọc mới; bỏ nút Tải lại ở Người dùng / Thiết bị / Nhật ký; cửa Rust `tuyen/nhat_ky.rs`, `nhat_ky_xuat.rs` sửa cùng lần. |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
