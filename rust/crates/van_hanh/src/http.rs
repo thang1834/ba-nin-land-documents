@@ -18,7 +18,6 @@ use crate::moi;
 pub enum Than<'a> {
     Khong,
     Byte(&'a [u8]),
-    Tep(&'a Path),
 }
 
 pub struct YeuCau<'a> {
@@ -64,18 +63,6 @@ pub struct PhanHoi {
 }
 
 impl PhanHoi {
-    pub fn lay_header(&self, k: &str) -> Option<&str> {
-        self.header
-            .iter()
-            .rev()
-            .find(|(x, _)| x.eq_ignore_ascii_case(k))
-            .map(|(_, v)| v.as_str())
-    }
-
-    pub fn chu(&self) -> String {
-        String::from_utf8_lossy(&self.than).into_owned()
-    }
-
     /// `r.ok`
     pub fn ok(&self) -> bool {
         self.ma < 400
@@ -207,7 +194,6 @@ pub fn gui(yc: &YeuCau, ra_tep: Option<&Path>) -> Result<PhanHoi, LoiMang> {
             ghi_rieng(&p, b).map_err(loi_io)?;
             Some(p)
         }
-        Than::Tep(p) => Some(p.to_path_buf()),
     };
     if let Some(p) = &tep_than {
         cau_hinh.push_str(&format!("data-binary = {}\n", nhay(&format!("@{}", p.to_string_lossy()))));
@@ -285,32 +271,6 @@ fn moi_dong(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `urllib.parse.urlencode(params)`
-pub fn ma_hoa(params: &[(&str, &str)]) -> String {
-    let mut s = form_urlencoded::Serializer::new(String::new());
-    for (k, v) in params {
-        s.append_pair(k, v);
-    }
-    s.finish()
-}
-
-pub fn url(goc: &str, params: &[(&str, &str)]) -> String {
-    if params.is_empty() {
-        goc.to_string()
-    } else {
-        format!("{goc}?{}", ma_hoa(params))
-    }
-}
-
-/// Đường dẫn file tạm riêng (cho thân tải lên ghép sẵn)
-pub fn tep_tam(ten: &str) -> std::io::Result<PathBuf> {
-    tep_rieng(ten)
-}
-
-pub fn ghi_tep_rieng(p: &Path, b: &[u8]) -> std::io::Result<()> {
-    ghi_rieng(p, b)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,9 +281,5 @@ mod tests {
         assert_eq!(ma, Some(200));
         assert_eq!(hd, vec![("X-Banin-Cua".to_string(), "rust".to_string())]);
         assert_eq!(nhay("a\"b\\c"), "\"a\\\"b\\\\c\"");
-        assert_eq!(
-            ma_hoa(&[("q", "'x' in parents"), ("f", "a,b(c)")]),
-            "q=%27x%27+in+parents&f=a%2Cb%28c%29"
-        );
     }
 }

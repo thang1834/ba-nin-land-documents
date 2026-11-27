@@ -56,6 +56,8 @@ fi
 exec env PYTHONUTF8=1 PYTHONUNBUFFERED=1 TZ=Asia/Ho_Chi_Minh /opt/banin/venv/bin/python /opt/banin/van_hanh/van_hanh.py "$@"
 EOF
 chmod 755 /usr/local/bin/banin-van-hanh
+# Vỏ lệnh quản trị banin-quan-tri (bản Rust khi `banin-van-hanh rust bat quan-tri`, còn lại bản Python): chép lại mỗi lần đưa bản
+install -m 755 "$NGUON/banin-quan-tri" /usr/local/bin/banin-quan-tri
 
 # Cấu hình (root, 600) — chỉ ghi lần đầu. Chủ đề ntfy ngẫu nhiên: ai biết tên thì đọc được tin, nên tin không mang dữ liệu người dùng
 if [ ! -f /etc/banin/van_hanh.env ]; then
