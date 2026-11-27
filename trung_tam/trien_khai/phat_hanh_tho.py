@@ -4,7 +4,7 @@ python trung_tam/trien_khai/phat_hanh_tho.py <người>@<máy> --khoa <khóa SSH
 
 1. Lấy bộ Windows mà CI dựng từ đúng cây rust/ của --ban (.github/workflows/rust.yml, job máy chạy riêng, artifact
    banin-rust-windows-<12 ký tự mã cây>): tải bằng `gh` như dua_len.py --rust-ci (lần chạy phải là push / chạy tay trên main của chính kho,
-   NGUON đúng commit lần chạy), hay --bo <thư mục đã tải>. Kiểm: đủ BO_THO, SHA256SUMS khớp từng tệp, mã cây rust/ khớp --ban.
+   đã xong và thành công cả lượt, NGUON đúng commit lần chạy), hay --bo <thư mục đã tải>. Kiểm: đủ BO_THO, SHA256SUMS khớp từng tệp, mã cây rust/ khớp --ban.
 2. Chép sang máy chủ, giải nén vào <TRUNG_TAM_GOI_MA>/ban_tho/<bản>/ (bản = 12 ký tự đầu sha256 của SHA256SUMS), máy chủ chạy lại
    `sha256sum -c`, rồi mới đổi HIEN_TAI sang bản này (trung_tam/ban_tho.py đọc). Giữ 3 bộ gần nhất.
 Máy thợ bản Rust chạy nền (cai từ bộ — có SHA256SUMS trong thư mục cài) hỏi bản mới lúc rảnh, tải, kiểm sha256, thay nhị phân, chạy lại
@@ -30,6 +30,15 @@ TEN_BO_THO = 'banin-rust-windows-{}'
 THU_MUC = '/var/lib/banin/goi_ma'
 GOI = '/tmp/banin-ban-tho.tar.gz'
 GIU = 3
+
+
+def kiem_lan_chay_xong(run):
+    """Như dua_len.kiem_lan_chay (push / chạy tay trên main của chính kho, đúng rust.yml), thêm: lượt chạy đã xong và CẢ lượt thành công
+    — artifact của job Windows có thể đã tải lên trong một lượt mà job khác hỏng / bị hủy / còn chạy; không phát bộ đó cho máy thợ."""
+    dua_len.kiem_lan_chay(run)
+    if run.get('status') != 'completed' or run.get('conclusion') != 'success':
+        trang = 'chưa xong' if run.get('status') != 'completed' else f'kết luận {run.get("conclusion")}'
+        raise dua_len.BoHong(f'lần chạy CI {run.get("id")} {trang} (cần success) — không phát bộ của nó; chạy lại rust.yml trên main')
 
 
 def lenh_may_chu(ban):
@@ -71,7 +80,8 @@ def main(argv=None):
     cay = dua_len.chay(['git', 'rev-parse', f'{a.ban}:rust'], cwd=GOC, capture_output=True, text=True).stdout.strip()
     with tempfile.TemporaryDirectory() as tam:
         try:
-            bo, sha_chay = (Path(a.bo), None) if a.bo else (dua_len.tai_bo(cay, Path(tam) / 'bo', ngoai, TEN_BO_THO) or (None, None))
+            bo, sha_chay = (Path(a.bo), None) if a.bo else (dua_len.tai_bo(cay, Path(tam) / 'bo', ngoai, TEN_BO_THO, kiem_lan_chay_xong)
+                                                                       or (None, None))
             if bo is None:
                 if a.chi_in:
                     ngoai(['scp', *ssh, '-q', '<bộ máy thợ tải về>', f'{a.may}:{GOI}'])

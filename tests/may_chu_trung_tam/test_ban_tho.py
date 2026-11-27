@@ -4,6 +4,7 @@ kiểm bộ trước khi chép. Máy thợ phía nhận: rust/crates/tho/src/cap
 
 import dataclasses
 import hashlib
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -189,3 +190,39 @@ def test_phat_tu_choi_sai_cay_va_sai_sha(tmp_path):
     bo = _bo_ci(tmp_path / 'b', _cay())
     (bo / 'banin.exe').write_bytes(b'bi sua')
     assert 'lệch sha256' in phat_hanh_tho.main(['m', '--khoa', 'k', '--bo', str(bo), '--chi-in'])
+
+
+RUN_DUNG = {'id': 51, 'event': 'workflow_dispatch', 'head_branch': 'main', 'path': '.github/workflows/rust.yml', 'repository': {'id': 1},
+            'head_repository': {'id': 1}, 'head_sha': 'c' * 40, 'status': 'completed', 'conclusion': 'success'}
+
+
+@pytest.mark.parametrize('sua, cau', [
+    ({'status': 'in_progress', 'conclusion': None}, 'chưa xong'),
+    ({'conclusion': 'failure'}, 'kết luận failure'),
+    ({'conclusion': 'cancelled'}, 'kết luận cancelled'),
+    ({'event': 'pull_request'}, 'không phải push / chạy tay trên main'),
+])
+def test_chi_phat_bo_cua_luot_ci_thanh_cong(sua, cau, tmp_path, monkeypatch, capsys):
+    """Artifact Windows tải lên ở cuối job máy chạy riêng, nhưng job khác của cùng lượt (ARM64, Oracle) có thể hỏng / bị hủy / còn chạy:
+    phat_hanh_tho chỉ nhận lượt đã xong với kết luận success (góp ý rà soát #782); không tải, không chép gì."""
+    from trung_tam.trien_khai import dua_len
+    from trung_tam.trien_khai.phat_hanh_tho import kiem_lan_chay_xong
+    kiem_lan_chay_xong(RUN_DUNG)
+    with pytest.raises(dua_len.BoHong, match=cau):
+        kiem_lan_chay_xong({**RUN_DUNG, **sua})
+    goi, that = [], dua_len.chay
+
+    def gia(lenh, **kw):
+        goi.append(lenh)
+        if lenh[0] == 'git':
+            return that(lenh, **kw)
+        if lenh[:2] == ['gh', 'api'] and any('actions/artifacts' in x for x in lenh):
+            wr = {'id': 51, 'head_branch': 'main', 'head_repository_id': 1, 'repository_id': 1}
+            return subprocess.CompletedProcess(lenh, 0, json.dumps({'artifacts': [{'workflow_run': wr, 'created_at': 'x'}]}), '')
+        if lenh[:2] == ['gh', 'api']:
+            return subprocess.CompletedProcess(lenh, 0, json.dumps({**RUN_DUNG, **sua}), '')
+        raise AssertionError(f'không được gọi {lenh}')
+    monkeypatch.setattr(dua_len, 'chay', gia)
+    kq = phat_hanh_tho.main(['ubuntu@may', '--khoa', 'k'])
+    assert isinstance(kq, str) and cau in kq and 'Chưa đưa gì lên' in kq, kq
+    assert not any(x[:3] == ['gh', 'run', 'download'] or x[0] in ('scp', 'ssh') for x in goi)
