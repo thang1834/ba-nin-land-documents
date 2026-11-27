@@ -104,7 +104,7 @@ export async function docBanLuu(duong: string, tham: Tham = {}): Promise<{ du_li
       if (!luc || (d.luc && d.luc < luc)) luc = d.luc
     }
     return to.length ? { du_lieu: { to }, luc } : null
-  } catch {
+  } catch {                                              // kho đệm hỏng / bản lưu không đọc được: coi như chưa lưu
     return null
   }
 }
@@ -115,7 +115,7 @@ export async function coBanLuu(duong: string, tham: Tham): Promise<boolean> {
   if (!kho) return false
   try {
     return !!(await (await kho.open(KHO_API)).match(khoaLuu(duong, tham)))
-  } catch {
+  } catch {                                              // kho đệm hỏng: coi như chưa có, tải sẵn tải lại tờ này
     return false
   }
 }
@@ -148,7 +148,7 @@ export async function dangKySw(): Promise<boolean> {
   try {
     await navigator.serviceWorker.register('sw.js')
     return true
-  } catch {
+  } catch {                                              // không đăng ký được: trang vẫn chạy, chỉ không mở được khi mất mạng
     return false
   }
 }
@@ -180,7 +180,7 @@ export function tepDaTai(goc: string): string[] {
   try {
     return [...new Set(performance.getEntriesByType('resource').map(e => e.name.split('#')[0]!.split('?')[0]!)
       .filter(u => new URL(u).pathname.startsWith(tien)))]
-  } catch {
+  } catch {                                              // trình duyệt không có Resource Timing: không biết tệp nào đã tải
     return []
   }
 }
