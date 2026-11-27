@@ -1,5 +1,6 @@
 """Phiếu kê thửa trên bản web (trung_tam/routers/nhap_don_phieu.py, 24/11/2026): in phiếu trắng (quyền xem), đọc phiếu đã ghi (quyền sửa)
-bằng model OCR giả (tests/llm_gia.py), model lỗi → RapidOCR (khung chữ giả), tệp sai → câu tiếng Việt, trả lời no-store. Dữ liệu giả."""
+bằng RapidOCR trước (khung chữ giả), ô không chắc mới hỏi model OCR giả (tests/llm_gia.py — 27/11/2026), máy không có RapidOCR thì model
+cả trang, tệp sai → câu tiếng Việt, trả lời no-store. Dữ liệu giả."""
 
 import io
 import json
@@ -69,12 +70,14 @@ def test_doc_phieu(may_khach, nv, xem, dia_ban, llm_gia, monkeypatch, phien):
     assert r.status_code == 200 and 'no-store' in r.headers['cache-control']
     assert r.json() == {'dong': [{'trang': 1, 'stt': 3, 'to': '21', 'thua': '9', 'nghi': []}], 'nguon': 'llm', 'canh_bao': [], 'so_trang': 1}
 
-    from ocr import toa_do
+    from ocr import toa_do                       # RapidOCR trước: dòng không chắc hỏi model, model lỗi thì giữ RapidOCR (ô vẫn tô)
     llm_gia.tra_loi(401)
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
     monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: _khung_phieu())
+    lan = len(llm_gia.lan)
     j = may_khach.post(_url(dia_ban, '/doc'), headers=nv, files=tep).json()
     assert j['nguon'] == 'rapidocr' and [(d['stt'], d['to'], d['thua']) for d in j['dong']] == [(1, '12', '345'), (2, '3', '12'), (4, '', '7')]
+    assert len(llm_gia.lan) == lan + 1 and [d['nghi'] for d in j['dong']] == [[], ['to'], ['to']] and j['canh_bao']
 
     r = may_khach.post(_url(dia_ban, '/doc'), headers=nv, files={'tep': ('a.txt', b'chu', 'text/plain')})
     assert r.status_code == 415 and r.json()['ma'] == 'anh_khong_hop_le'
