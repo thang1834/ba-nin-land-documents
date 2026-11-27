@@ -121,6 +121,19 @@ describe('lời gọi máy chủ trung tâm (trung-tam.ts)', () => {
     expect(loi).toBeInstanceOf(LoiApi)
     await expect(trungTam.get('/api/v1/dia-ban/3/viec')).rejects.toMatchObject({ status: 0 })
   })
+
+  it('nhận xong header mà đứt lúc đọc thân: coi như mất mạng → trả bản lưu, không thử lại', async () => {
+    expect(await trungTam.get(`${BD}/tong-quan`)).toEqual({ so: 1 })
+    await cho()
+    _datMoiTruong(async () => {
+      lan++
+      return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"so":')); c.error(new TypeError('network error')) } }))
+    }, async () => PHIEN)
+    expect(await trungTam.get(`${BD}/tong-quan`)).toEqual({ so: 1 })
+    expect(ngoaiTuyen.luc).not.toBe('')
+    expect(lan).toBe(2)
+    expect(await trungTam.getMoi(`${BD}/tong-quan`).catch(e => e)).toMatchObject({ status: 0 })    // tải sẵn: không lấy bản lưu
+  })
 })
 
 describe('tải sẵn bản đồ (tai-san-ban-do.ts)', () => {

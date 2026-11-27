@@ -137,6 +137,31 @@ describe('lệnh đọc tự thử lại khi lỗi tạm thời', () => {
     expect(kq.goi.length).toBe(1)
   })
 
+  /** Trả lời 200 nhận xong header nhưng kết nối đứt lúc đang đọc thân. */
+  const dutThan = () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"ok":')); c.error(new TypeError('network error')) } }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } })
+
+  it('đứt lúc đọc thân: lệnh đọc thử lại như mất mạng; lệnh ghi không thử lại', async () => {
+    const doc = dat([dutThan, () => json({ ok: 1 })])
+    expect(await trungTam.get('/api/v1/toi')).toEqual({ ok: 1 })
+    expect(doc.goi).toEqual(['GET', 'GET'])
+    expect(doc.cho).toEqual([CHO_THU_LAI_MS[0]])
+    const ghi = dat([dutThan, () => json({ ok: 1 })])
+    const e = await loi(trungTam.post('/x', {}))
+    expect(e).toBeInstanceOf(LoiApi)
+    expect([e.status, e.ma, e.loi]).toEqual([0, 'mat_ket_noi_trung_tam', MAT_KET_NOI])
+    expect(ghi.goi).toEqual(['POST'])
+  })
+
+  it('trả 200 mà thân không phải JSON: lỗi của máy chủ, không thử lại', async () => {
+    const kq = dat([() => new Response('<html>không phải JSON</html>', { status: 200 }), () => json({ ok: 1 })])
+    const e = await loi(trungTam.get('/api/v1/toi'))
+    expect(e).toBeInstanceOf(SyntaxError)
+    expect(kq.goi).toEqual(['GET'])
+    dat([() => new Response(null, { status: 204 })])
+    expect(await trungTam.del('/x')).toBeUndefined()
+  })
+
   it('chờ thật: đủ giờ thì thử lại, hủy thì xong sớm', async () => {
     vi.useFakeTimers()
     let xong = 0
