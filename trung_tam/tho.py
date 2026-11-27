@@ -71,6 +71,11 @@ class LoiMayChu(Exception):
         self.ma_http = ma_http
 
 
+class GoiLa(Exception):
+    """Gói vùng tạm máy chủ gửi có thứ máy thợ không nhận (đường dẫn ra ngoài vùng tạm, chương trình / tham số ngoài danh sách cho
+    phép) — việc báo lỗi kèm lý do, không chạy gì, không thử lại."""
+
+
 # ------------------------------------------------------------------------------------------------------------ gọi máy chủ
 class MayChu:
     """Lớp gọi API của máy chủ trung tâm bằng một httpx.Client đã gắn base_url + Authorization (test truyền TestClient). Lỗi mạng / 502–504
@@ -274,6 +279,8 @@ class KhoDem:
                 pass
 
     def lay(self, mc, sha256, co):
+        if not SHA256_RE.fullmatch(str(sha256)):        # tên tệp trong bộ đệm: chỉ nhận đúng dạng sha256 hex
+            raise GoiLa('gói vùng tạm có sha256 lạ')
         dich = self.goc / sha256[:2] / sha256
         if dich.is_file() and dich.stat().st_size == co:
             os.utime(dich)
@@ -370,6 +377,60 @@ def chay_buoc_4(goc, tho, ts, giu, workers):
     return chay_script(lenh_buoc_4(ts, workers), goc, tho['ma_dia_ban'], giu, moi_dong)
 
 
+# ------------------------------------------------------------------------------------------------------------ kiểm thứ máy chủ gửi
+# Máy thợ là máy giữ dữ liệu thật: máy chủ bị chiếm không được mượn máy thợ chạy lệnh lạ hay đọc / ghi tệp ngoài vùng tạm (28/11/2026).
+# Mọi thứ trong _tho.json qua kiem_goi TRƯỚC khi kéo tệp / chạy gì; bản Rust: rust/crates/tho/src/viec.rs (cùng thứ tự kiểm, cùng câu).
+SCRIPT_CHO_PHEP = {'xuat_ban_do.py': ('--bo', '--dgn', '--ghi-de', '--to')}     # script của kế hoạch (may_tho.ke_hoach) máy thợ chạy → cờ nhận
+SHA256_RE = re.compile(r'[0-9a-f]{64}')
+
+
+def trong_vung(goc, duong):
+    """`goc / duong` của một đường dẫn máy chủ gửi; tuyệt đối, có '..', có ':' (ổ đĩa, luồng NTFS), rỗng → GoiLa."""
+    from trung_tam.ho_so_quet import chuan_duong
+    try:
+        if str(duong).startswith(('/', '\\')):
+            raise ValueError(duong)
+        chuan_duong(duong)
+    except ValueError:
+        raise GoiLa(f'gói vùng tạm có đường dẫn lạ: {duong}') from None
+    return goc / str(duong)
+
+
+def kiem_goi(goc, tho, ts=None):
+    """Kiểm _tho.json của gói vùng tạm → GoiLa ở thứ đầu tiên không nhận. `ts`: tham số của việc OCR (None: việc chạy script của kế
+    hoạch — script phải có trong SCRIPT_CHO_PHEP, đối số chỉ gồm cờ của script đó, đường dẫn dưới thư mục địa bàn và giá trị trần)."""
+    from trung_tam import may_tho as MT
+    trong_vung(goc, tho['ma_dia_ban'])
+    for t in tho['tep']:
+        trong_vung(goc, t['duong'])
+        if not SHA256_RE.fullmatch(str(t['sha256'])):
+            raise GoiLa('gói vùng tạm có sha256 lạ')
+    if ts is not None:
+        gia_tri = [ts[k] for k in ('don_vi', 'ma_phien') if ts.get(k)]
+        for x in (tho['thu_muc_nguon'], tho['ma_phien'], *gia_tri):
+            trong_vung(goc, x)
+        for x in (*gia_tri, *(ts.get('ocr_lai') or ())):       # giá trị đứng sau cờ của Bước 4 không được thành cờ khác
+            if str(x).startswith('-'):
+                raise GoiLa(f'gói vùng tạm có tham số lạ: {x}')
+        return
+    for x in (tho['thu_muc_dia_ban'], *tho['day']):
+        trong_vung(goc, x)
+    co = SCRIPT_CHO_PHEP.get(tho['script'])
+    if co is None:
+        raise GoiLa(f'gói vùng tạm gọi chương trình lạ: {tho["script"]}')
+    for a in map(str, tho['doi_so']):
+        if a.startswith('-'):
+            la = a not in co
+        elif MT.DAT in a:
+            la = not a.startswith(MT.DAT + '/') or MT.DAT in a[len(MT.DAT):]
+            if not la:
+                trong_vung(goc, a[len(MT.DAT) + 1:])
+        else:
+            la = any(c in a for c in '/\\:') or not a.strip('. ')
+        if la:
+            raise GoiLa(f'gói vùng tạm có tham số lạ: {a}')
+
+
 # ------------------------------------------------------------------------------------------------------------ việc OCR
 def giai_nen(zip_path, dich):
     dich = Path(dich).resolve()
@@ -377,7 +438,7 @@ def giai_nen(zip_path, dich):
         for ten in z.namelist():
             p = (dich / ten).resolve()
             if dich not in p.parents:
-                raise LoiMayChu(f'gói vùng tạm có đường dẫn lạ: {ten}')
+                raise GoiLa(f'gói vùng tạm có đường dẫn lạ: {ten}')
         z.extractall(dich)
 
 
@@ -435,15 +496,16 @@ def lam_ocr(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_buoc_4):
         goi.unlink()
         tho = json.loads((goc / '_tho.json').read_text(encoding='utf-8'))
         ts = tho.get('tham_so') or ts                   # tham số máy chủ đã chuẩn hóa (việc do Tiếp nhận / Nhập đơn xếp)
+        kiem_goi(goc, tho, ts)
         for i, t in enumerate(tho['tep'], 1):
             if giu.mat.is_set():
                 raise MatViec('mất việc lúc kéo tệp')
-            dich = goc / t['duong']
+            dich = trong_vung(goc, t['duong'])
             dich.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(kho_dem.lay(mc, t['sha256'], t['co']), dich)
             if i % 20 == 0:
                 giu.bao(1 + 8 * i / len(tho['tep']), f'Đang kéo hồ sơ quét {i}/{len(tho["tep"])}')
-        nguon = goc / tho['thu_muc_nguon']
+        nguon = trong_vung(goc, tho['thu_muc_nguon'])
         anh_nguon = anh_thu_muc(nguon)
         dd = cfg.duong_dan(goc, tho['ma_dia_ban'])
         dot = cfg.thu_muc_dot(tho['ma_phien'], dot_dir=dd['DOT_DIR'])['DOT']
@@ -505,7 +567,9 @@ def lam_ocr(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_buoc_4):
 def chay_doi_so(goc, tho, ts, giu, workers):
     """Chạy script của kế hoạch (scripts/<script> + đối số, DAT thay bằng thư mục địa bàn trong vùng tạm)."""
     from trung_tam import may_tho as MT
-    thu_muc = str(goc / tho['thu_muc_dia_ban'])
+    if tho['script'] not in SCRIPT_CHO_PHEP:            # lam_buoc đã kiểm cả gói (kiem_goi); chặn lại ngay chỗ chạy
+        raise GoiLa(f'gói vùng tạm gọi chương trình lạ: {tho["script"]}')
+    thu_muc = str(trong_vung(goc, tho['thu_muc_dia_ban']))
     doi_so = [a.replace(MT.DAT, thu_muc) for a in tho['doi_so']]
     giu.bao(15, f'Đang chạy {tho["script"]}')
     return chay_script([str(GOC_DU_AN / 'scripts' / tho['script']), *doi_so], goc, tho['ma_dia_ban'], giu)
@@ -525,18 +589,19 @@ def lam_buoc(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_doi_so)
         giai_nen(goi, goc)
         goi.unlink()
         tho = json.loads((goc / '_tho.json').read_text(encoding='utf-8'))
+        kiem_goi(goc, tho)
         for t in tho['tep']:
-            dich = goc / t['duong']
+            dich = trong_vung(goc, t['duong'])
             dich.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(kho_dem.lay(mc, t['sha256'], t['co']), dich)
-        thu_muc = goc / tho['thu_muc_dia_ban']
+        thu_muc = trong_vung(goc, tho['thu_muc_dia_ban'])
         ma_thoat, log = chay(goc, tho, tho['tham_so'], giu, workers)
         if giu.mat.is_set():
             raise MatViec('mất việc lúc chạy script')
         log_gon = (log or '').replace(str(goc), '').replace(str(goc).replace('\\', '/'), '')[-GIU_NHAT_KY:]
         ket_qua = []
         for tien_to in tho['day']:
-            goc_day = thu_muc / tien_to
+            goc_day = trong_vung(thu_muc, tien_to)
             for f in sorted(goc_day.rglob('*')) if goc_day.is_dir() else ():
                 if not f.is_file() or f.suffix.lower() in ('.tmp', '.tam') or f.name.startswith(('~$', '.')):
                     continue
@@ -742,6 +807,13 @@ def lam_mot_viec(mc, v, kho_dem, workers=4, thu_muc_tam=None, lam=None, nghi_gia
         except MatViec as e:
             nhat_ky.warning('việc %s: mất việc (%s) — bỏ kết quả', v['id'], e)
             return 'mat_viec'
+        except GoiLa as e:
+            nhat_ky.warning('việc %s: từ chối (%s)', v['id'], e)
+            try:
+                mc.bao_loi(v, f'Máy thợ từ chối việc này ({e}) — cập nhật máy thợ cho khớp máy chủ; vẫn lỗi thì báo quản trị viên.')
+            except (MatViec, LoiMayChu):
+                pass
+            return 'loi'
         except Exception as e:                          # noqa: BLE001 — việc không được treo ở "đang làm"
             nhat_ky.exception('việc %s lỗi', v['id'])
             cau = (f'Máy thợ không đẩy được kết quả lên máy chủ ({e}) — việc sẽ được làm lại.' if isinstance(e, LoiMayChu)
@@ -980,7 +1052,9 @@ def main(argv=None):
         except LoiMayChu as e:
             raise SystemExit(f'✗ Không cấp được khóa thợ: {e}') from None
         if not day_len.ghi_cred(dich_khoa(may_chu), kq['khoa'], 'tho'):
-            raise SystemExit(f'✗ Không lưu được khóa vào Windows Credential Manager — đặt biến {BIEN_KHOA} bằng khóa sau rồi chạy: {kq["khoa"]}')
+            raise SystemExit(f'✗ Không lưu được khóa vào Windows Credential Manager — khóa vừa cấp cho "{ten}" không in ra màn hình và '
+                             f'không dùng được: thu hồi thiết bị đó ở trang quản trị, kiểm Credential Manager của tài khoản Windows '
+                             f'này rồi chạy lại dang-ky.')
         print(f'✓ Đã cấp khóa cho "{ten}" (thiết bị số {kq["thiet_bi"]["id"]}), lưu ở Credential Manager mục "{dich_khoa(may_chu)}".')
         print(f'  Chạy máy thợ: python -X utf8 -m trung_tam.tho chay --may-chu {may_chu}')
         return 0
