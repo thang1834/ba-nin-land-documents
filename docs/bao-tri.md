@@ -544,6 +544,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 27/11/2026 | Giao diện gọi theo cấp địa bàn (người dùng: phường có tổ dân phố, không phải thôn): phường → TDP, xã → thôn ở nhãn / cột / nút / thông báo mọi trang (cap-don-vi.ts chuThon, chuThonNho, capXaChung; web.ts capXaDangChon); đặc khu, chưa biết cấp, bảng lẫn xã với phường → "Thôn / TDP"; câu do máy chủ sinh (lỗi, Google Sheet, Excel) làm ở PR sau (PR #765). |
 | 27/11/2026 | Người dùng: "ấn vào bộ bản đồ nào thì hiển thị modal danh sách tờ bản đồ của bộ đó … Trang chỉ hiển thị danh sách bộ bản đồ thôi": Quản trị › Bộ bản đồ chỉ còn bảng bộ + Việc đọc bản đồ; khối File .dgn (tải file, Số tờ, bảng file / tờ, nút Đọc, xóa tờ không rõ nguồn) dời vào hộp UModal "File .dgn của bộ "<tên>"" mở bằng nút File .dgn (#763). |
 | 27/11/2026 | Người dùng: "cải thiện ui phần này" (khung Địa bàn làm việc đầu trang): CSS `gtdd-db*` của bản trên máy đã gỡ cùng 8501 nên khung hiện như chữ trần — dựng lại bằng class Tailwind (nhãn cấp nhỏ xám thẳng cột, ô chọn có viền cùng cỡ, khung 18 rem); phường ghi *(cả phường)* (#771). |
+| 27/11/2026 | Phiếu kê thửa (người dùng chốt: RapidOCR trước, LLM chỉ khi không chắc): RapidOCR của máy chủ đọc cả phiếu; chỉ dòng có ô không chắc (điểm thấp, không phải số, trống, chữ lệch giữa hai dòng) mới gửi model kèm ảnh cắt hai ô Tờ + Thửa; > 4 dòng không chắc / không thấy bảng / không có RapidOCR → gửi cả trang; trần 12 lần gọi mỗi lượt, model không trả lời thì thôi cả lượt; không có khóa thì giữ kết quả RapidOCR, ô vẫn tô vàng (#772). |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
