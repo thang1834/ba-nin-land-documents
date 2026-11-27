@@ -451,5 +451,12 @@ mod tests {
         for la in ["không phải JSON", "[1]", "", "data: {x"] {
             assert_eq!(than_dem(la), J::Obj(Vec::new()), "{la}");
         }
+        // thân lồng rất sâu (bản Python: RecursionError khi đọc để đếm): chỉ là "không rõ", không hỏng lời gọi
+        let sau = "[".repeat(5000);
+        assert_eq!(than_dem(&sau), J::Obj(Vec::new()));
+        assert_eq!(
+            than_dem(&format!("data: {sau}\ndata: {{\"model\": \"m\"}}")).get("model"),
+            Some(&J::Str("m".into()))
+        );
     }
 }

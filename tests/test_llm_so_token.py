@@ -17,6 +17,11 @@ import llm_rust
 from conftest import load_script
 from llm_gia import KHOA_ENV, khong_llm, llm_gia  # noqa: F401 (fixture)
 from ocr import ingest, llm_ocr
+from test_ocr_ddk import PHIEN as PHIEN_DDK
+from test_ocr_ddk import THON as THON_DDK
+from test_ocr_ddk import _chay as _chay_ddk
+from test_ocr_ddk import _pdf as _pdf_ddk
+from test_ocr_ddk import dia_ban_ddk  # noqa: F401 (fixture)
 from test_ocr_theo_don_vi import P
 
 USAGE = {'prompt_tokens': 1000, 'completion_tokens': 200, 'total_tokens': 1200, 'prompt_tokens_details': {'cached_tokens': 300}}
@@ -307,3 +312,90 @@ def test_gop_tong_ket_cong_don_ca_phien(b4):
     assert set(tk['llm']['theo_model']) == {'a', 'b'} and tk['lan_chay'][-1]['llm'] == moi and cu['llm']['goi'] == 1
     assert b4.gop_tong_ket(cu, 'p', [], {}, [], {}, {}, t, t, {}, set())['llm'] == cu['llm']         # lần chạy không gọi model: giữ số cũ
     assert 'llm' not in b4.gop_tong_ket({}, 'p', [], {}, [], {}, {}, t, t, {}, set())
+
+
+# ================================================================ việc đếm không được làm hỏng lời gọi / lượt OCR (kiểm chéo 28/11/2026)
+class _TraLoi:
+    """Câu trả lời HTTP giả cho requests.post: thân thô tùy ý."""
+    def __init__(self, text, code=200):
+        self.status_code, self.text, self.headers = code, text, {'content-type': 'application/json'}
+
+    def json(self):
+        return json.loads(self.text)
+
+
+LONG_SAU = '[' * 5000                                                   # json.loads ném RecursionError (không phải ValueError)
+
+
+@pytest.mark.thu_model_that
+def test_than_long_sau_hay_khong_lo_khong_lam_hong_loi_goi(llm_gia, anh, monkeypatch):
+    """Thân trả lời HTTP 200 lồng rất sâu (RecursionError khi đọc để đếm), khổng lồ, không phải JSON: yêu cầu thử vẫn đạt như trước khi
+    có số đếm — chỉ là "không rõ"; lời gọi OCR có thân khổng lồ vẫn đọc được chữ và số token."""
+    assert llm_ocr._than_dem(LONG_SAU) == {} and llm_ocr._than_dem('data: ' + LONG_SAU) == {} and llm_ocr._than_dem(None) == {}
+    than = iter([LONG_SAU, '{"a": "' + 'x' * 3_000_000 + '"}', 'không phải JSON'])
+    monkeypatch.setattr(llm_ocr.requests, 'post', lambda *a, **k: _TraLoi(next(than)))
+    with llm_ocr.dem_goi() as so:
+        for _ in range(3):
+            assert llm_ocr.thu_model() == (True, '', 'gia')
+    _so_sanh(so, _nhan(0, goi=3, khong_ro=3, anh=0), 'gia')
+    lon = json.dumps({'choices': [{'message': {'content': 'chữ'}}], 'usage': USAGE, 'rac': 'x' * 3_000_000})
+    monkeypatch.setattr(llm_ocr.requests, 'post', lambda *a, **k: _TraLoi(lon))
+    with llm_ocr.dem_goi() as so:
+        assert llm_ocr.transcribe(anh)[0] == 'chữ'
+    _so_sanh(so, _nhan(1), 'gia')
+
+
+def test_cong_dem_bo_qua_phan_hong_kieu(b4):
+    """tong_ket.json cũ hỏng kiểu ('theo_model' là số, 'goi' là chữ): bỏ qua đúng phần đó như bản Rust, không ném lỗi giữa lượt OCR."""
+    a = {'theo_model': 5, 'goi': 'x', 'loi': 1}
+    assert llm_ocr.cong_dem(a, {'theo_model': {'m': {'goi': 1}}, 'goi': 2, 'loi': 2, 'anh': True, 'la': None}) is a
+    assert a == {'theo_model': 5, 'goi': 'x', 'loi': 3}
+    t = datetime(2026, 11, 28, 10, 0, 0)
+    moi = {**MOT, 'giay': 2.0, 'theo_model': {'b': {**MOT, 'giay': 2.0}}}
+    tk = b4.gop_tong_ket({'llm': {'goi': 4, 'theo_model': 3, 'giay': 'lâu'}}, 'p', [], {}, [], {'llm': moi}, {}, t, t, {}, set())
+    assert tk['llm']['goi'] == 5 and tk['llm']['theo_model'] == 3 and tk['llm']['giay'] == 2.0 and tk['llm']['token_tong'] == 1200
+    assert b4.gop_tong_ket({'llm': 'hỏng'}, 'p', [], {}, [], {}, {}, t, t, {}, set())['llm'] == {}
+
+
+def test_gop_ba_chieu_may_chu_lam_tron_giay():
+    """Máy chủ gộp tong_ket của hai lô máy thợ (trung_tam/may_tho.gop_ba_chieu): 'giay' cộng xong vẫn 1 chữ số lẻ, số đếm nguyên."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))       # gốc dự án cho gói trung_tam (như tests/test_banin_buoc4_ocr.py)
+    from trung_tam import may_tho
+    goc = {'llm': {'goi': 2, 'giay': 5.3, 'theo_model': {'m': {'goi': 2, 'giay': 5.3}}}}
+    lo = {'llm': {'goi': 5, 'giay': 11.1, 'theo_model': {'m': {'goi': 5, 'giay': 11.1}}}}
+    hien = {'llm': {'goi': 6, 'giay': 12.1, 'theo_model': {'m': {'goi': 6, 'giay': 12.1}}}}
+    assert may_tho.gop_ba_chieu(goc, lo, hien) == {'llm': {'goi': 9, 'giay': 17.9, 'theo_model': {'m': {'goi': 9, 'giay': 17.9}}}}
+
+
+@pytest.mark.parametrize('goi_model', [True, False])
+def test_ddk_moi_ho_so_loi_van_ghi_lan_chay_khi_da_goi_model(b4, dia_ban_ddk, monkeypatch, capsys, goi_model):
+    """Lượt đơn ĐKĐĐ mà mọi hồ sơ đều lỗi SAU khi đã gọi model: tong_ket 'llm' cộng và CÓ mục lan_chay mang 'llm' (cộng theo ngày từ
+    lan_chay không thiếu); không gọi model thì như cũ — không thêm mục lan_chay."""
+    d = config.thu_muc_nguon_ddk(THON_DDK) / 'hs1'
+    d.mkdir(parents=True)
+    _pdf_ddk(d / 'q.pdf', 1)
+
+    def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None):
+        if goi_model:
+            llm_ocr.ghi_goi({'name': 'gia', 'model': 'gia'}, 0.2, {'usage': USAGE})
+        return [b4.extract.PageRead(file=pdf_path.name, page=1, image='', engine='gia:gia', status='ok', text='x')]
+
+    def hong(*a, **k):
+        raise ValueError('tách PDF hỏng (giả)')
+    monkeypatch.setattr(b4.extract, 'read_pdf', read_pdf)
+    monkeypatch.setattr(b4, '_hoan_tat_ho_so_ddk', hong)
+    monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
+    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))
+    with pytest.raises(SystemExit) as e:
+        _chay_ddk(b4, monkeypatch, capsys)
+    assert '1 hồ sơ lỗi khi OCR (hs1)' in str(e.value)
+    td = config.thu_muc_dot(PHIEN_DDK)
+    tk, mf = (json.loads(td[k].read_text(encoding='utf-8')) for k in ('TONG_KET', 'MANIFEST'))
+    if not goi_model:
+        assert 'llm' not in tk and tk['lan_chay'] == [] and mf['lan_chay'] == []
+        return
+    assert {k: v for k, v in tk['llm'].items() if k not in ('giay', 'theo_model')} == _nhan(1)
+    assert len(tk['lan_chay']) == 1 == len(mf['lan_chay']) and tk['lan_chay'][0]['llm'] == tk['llm'] == mf['lan_chay'][0]['llm']
+    assert (tk['lan_chay'][0]['ho_so_moi'], tk['lan_chay'][0]['ho_so_loi']) == (0, 1)

@@ -447,6 +447,8 @@ KICH_BAN_THU = {
     'khoa': ([T(401, '')], 'o'), 'mang': ([('dong',)], 'o'), 'mang_roi_dat': ([('dong',), OK('OK')], 'oo'),
     'khac_roi_khoa': ([T(418, 'ấm'), T(401, '')], 'oo'), 'gemini': ([GEM_OK], 'g'), 'gemini_5xx': ([T(500, '')], 'g'),
     'cong_dong': ([OK('OK')], 'to'),
+    # thân HTTP 200 lồng rất sâu / không phải JSON: việc đọc thân để đếm token (28/11/2026) không được làm hỏng yêu cầu thử
+    'long_sau': ([T(200, '[' * 5000, 'application/json')], 'o'), 'khong_json': ([T(200, 'xin chào', 'application/json')], 'o'),
 }
 
 
