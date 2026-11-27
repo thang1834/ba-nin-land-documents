@@ -2,6 +2,7 @@
 // thôn, tờ bản đồ"): danh sách mục của thanh bên quản trị (nhóm Kho Drive gỡ 22/11/2026), gom các địa bàn của GET /tong-quan theo tỉnh / thành phố (tỉnh
 // không có file riêng — là thư mục cha của các xã), tổng số liệu cho hàng ô số, và danh sách việc khai báo của một địa bàn (đã khai / còn
 // thiếu, mở ở mục nào).
+import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 
 export interface DiaBan {
   ma: string; tinh: string; ten_tinh: string; ten_xa: string; cap_tinh: string; cap_xa: string
@@ -92,13 +93,15 @@ export function tong(ds: DiaBan[], dsTinh: TinhTq[] = []) {
  *  trang Quản trị) — danh sách đã làm chọn ở ô Tổng hợp thửa đã xử lý của Bước 1, trang Chạy bước Excel (13/11/2026). */
 export interface ViecKhai { nhan: string; ngan: string; co: boolean; muc: MaMuc; goi_y: string; tuy_chon?: boolean; duong?: string }
 
-/** Các khai báo của một địa bàn: đã có chưa, khai ở mục nào. Danh sách đã làm là tùy chọn (không tính là thiếu). */
+/** Các khai báo của một địa bàn: đã có chưa, khai ở mục nào. Danh sách đã làm là tùy chọn (không tính là thiếu). Chữ thôn theo cấp của
+ *  địa bàn: xã → thôn, phường → TDP (27/11/2026). */
 export function viecKhai(d: DiaBan): ViecKhai[] {
+  const t = chuThonNho(d.cap_xa)
   return [
     { nhan: 'Mã xã', ngan: 'Mã xã', co: !!d.ma_xa, muc: 'xa', goi_y: d.ma_xa || 'Mã ĐVHC 5 chữ số' },
     { nhan: 'Địa chỉ 2 cấp', ngan: 'Địa chỉ', co: d.dia_chi_2_cap, muc: 'xa', goi_y: 'Cấp xã và các xã cũ đã sáp nhập' },
-    { nhan: 'Danh sách thôn', ngan: 'Thôn', co: d.so_thon > 0, muc: 'thon', goi_y: d.so_thon ? `${d.so_thon} thôn` : 'Chưa có thôn nào' },
-    { nhan: 'Tờ bản đồ của thôn', ngan: 'Tờ', co: d.so_to > 0, muc: 'to', goi_y: d.so_to ? `${d.so_to} tờ đã gán thôn` : 'Chưa gán tờ cho thôn' },
+    { nhan: `Danh sách ${t}`, ngan: chuThon(d.cap_xa), co: d.so_thon > 0, muc: 'thon', goi_y: d.so_thon ? `${d.so_thon} ${t}` : `Chưa có ${t} nào` },
+    { nhan: `Tờ bản đồ của ${t}`, ngan: 'Tờ', co: d.so_to > 0, muc: 'to', goi_y: d.so_to ? `${d.so_to} tờ đã gán ${t}` : `Chưa gán tờ cho ${t}` },
     { nhan: 'Quy đổi tờ', ngan: 'Quy đổi', co: d.quy_doi_to, muc: 'to', goi_y: 'Tờ ghi trên GCN → tờ bản đồ địa chính' },
     { nhan: 'Danh sách đã làm', ngan: 'Đã làm', co: !!d.da_lam, muc: 'xa', duong: '/', tuy_chon: true,
       goi_y: d.da_lam || 'Hồ sơ đã nhập trước đây — chọn ở Bước 1' },
