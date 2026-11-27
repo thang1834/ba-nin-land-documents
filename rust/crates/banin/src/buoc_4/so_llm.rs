@@ -164,6 +164,13 @@ mod test {
         cong_dem(&mut gop, Some(&J::Chu("x".into())));
         cong_dem(&mut gop, None);
         assert_eq!(gop.lay("goi"), Some(&J::Nguyen(5)));
+        // tong_ket.json cũ hỏng kiểu ('theo_model' là số, 'goi' là chữ): bỏ qua đúng phần đó như bản Python (test_cong_dem_bo_qua_phan_hong_kieu)
+        let hong = cau_hinh::json::doc(r#"{"goi": 4, "theo_model": 3, "giay": "lâu"}"#);
+        let mut gop = JTu::default();
+        cong_dem(&mut gop, hong.as_ref().ok());
+        cong_dem(&mut gop, Some(&J::Tu(so)));
+        assert!(chu(&gop).starts_with(r#"{"goi": 8, "theo_model": 3, "loi": 1, "#), "{}", chu(&gop));
+        assert_eq!(gop.lay("giay"), Some(&J::Thuc(1.6)));
     }
 
     #[test]

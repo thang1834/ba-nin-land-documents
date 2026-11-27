@@ -305,25 +305,33 @@ def doc_usage(data):
 
 def _than_dem(raw):
     """Thân một câu trả lời (JSON thường, hoặc stream SSE — khối usage thường ở mẩu cuối) → dict chỉ gồm khối usage và tên mô hình nếu
-    có, cho ghi_goi; không đọc được → {} (có câu trả lời, không rõ số token)."""
+    có, cho ghi_goi; không đọc được → {} (có câu trả lời, không rõ số token). Không bao giờ ném lỗi: thân lạ (không phải JSON — ValueError;
+    lồng quá sâu — RecursionError; không phải chuỗi…) cũng chỉ là "không rõ", việc đếm không được làm hỏng lời gọi đã có câu trả lời."""
     out = {}
-    for doan in [x.strip()[5:] for x in raw.splitlines() if x.strip().startswith('data:')] or [raw]:
-        try:
-            d = json.loads(doan)
-        except ValueError:
-            continue
-        if isinstance(d, dict):
-            out.update({k: d[k] for k in ('usage', 'usageMetadata', 'model', 'modelVersion') if d.get(k)})
+    try:
+        for doan in [x.strip()[5:] for x in raw.splitlines() if x.strip().startswith('data:')] or [raw]:
+            try:
+                d = json.loads(doan)
+            except Exception:  # noqa: BLE001 — xem docstring
+                continue
+            if isinstance(d, dict):
+                out.update({k: d[k] for k in ('usage', 'usageMetadata', 'model', 'modelVersion') if d.get(k)})
+    except Exception:  # noqa: BLE001 — xem docstring
+        return {}
     return out
 
 
 def cong_dem(a, b):
     """a += b cho số đếm lời gọi (sổ của dem_goi; 'llm' trong JSON hồ sơ / tong_ket.json): số cộng số, 'theo_model' cộng theo từng mô
-    hình; b không phải dict thì bỏ qua. → a."""
+    hình; b không phải dict thì bỏ qua. Phần hỏng kiểu (tong_ket.json cũ sửa tay: 'theo_model' là số, 'goi' là chữ…) bỏ qua như bản
+    Rust (so_llm::cong_dem) — số đếm không được làm hỏng một lượt OCR. → a."""
+    def so(x):
+        return isinstance(x, (int, float)) and not isinstance(x, bool)
     for k, v in (b.items() if isinstance(b, dict) else ()):
         if isinstance(v, dict):
-            cong_dem(a.setdefault(k, {}), v)
-        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            if isinstance(a.setdefault(k, {}), dict):
+                cong_dem(a[k], v)
+        elif so(v) and so(a.get(k, 0)):
             a[k] = round(a.get(k, 0) + v, 1)
     return a
 

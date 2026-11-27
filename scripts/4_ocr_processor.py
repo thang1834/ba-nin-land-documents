@@ -2073,12 +2073,14 @@ def ocr_don_dkdd(args, td, env):
            'ho_so_loi': len(ho_so_loi), 'da_ocr_bo_qua': len(bo_qua), 'ghi_de': bool(args.ghi_de)}
     if llm_tong:
         lan['llm'] = llm_tong
-    mf = gop_manifest(mf_cu, entries_all, [], dot, don_vi, nguon, env, lan=lan if groups_all else None)
+    if not (groups_all or llm_tong):          # lượt mọi hồ sơ đều lỗi vẫn ghi mục lan_chay khi đã gọi model (cộng 'llm' theo ngày từ lan_chay không thiếu)
+        lan = None
+    mf = gop_manifest(mf_cu, entries_all, [], dot, don_vi, nguon, env, lan=lan)
     mf['thu_muc'], mf['loai'] = str(td['HO_SO']), don_dkdd.LOAI_HO_SO
     entries_tat = _tu_dict(mf['files'])
     groups_tat = ingest.group_by_ho_so(entries_tat)
     tk = gop_tong_ket(tk_cu, dot, entries_tat, groups_tat, rows_all, stats, env, t0, t1, ho_so_loi, set(groups_all),
-                      lan if groups_all else None, {'don_vi': don_vi, 'loai': don_dkdd.LOAI_HO_SO, 'ma_xa': ma_xa}, chua_xong_moi=cx_moi)
+                      lan, {'don_vi': don_vi, 'loai': don_dkdd.LOAI_HO_SO, 'ma_xa': ma_xa}, chua_xong_moi=cx_moi)
     ghi_json(td['MANIFEST'], mf)
     ghi_json(td['TONG_KET'], tk)
     print(f'   ✓ {len(groups_tat)} hồ sơ trong phiên (thêm {len(groups_all)})')
