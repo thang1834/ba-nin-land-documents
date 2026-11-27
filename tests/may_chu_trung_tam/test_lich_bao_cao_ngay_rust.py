@@ -8,9 +8,12 @@ người làm phần cập nhật. Dữ liệu giả, không PII.
 Cần nhị phân: BANIN_MAY_CHU_RUST=<banin-may-chu> hoặc bản dựng trong CARGO_TARGET_DIR / rust/target (release trước debug)."""
 
 import shutil
+import subprocess
+import time
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 
 from trung_tam import lich_bao_cao_ngay as LBC
 from trung_tam import mo_hinh as M
@@ -55,8 +58,9 @@ def may_lich(engine_thu, url_thu, tmp_path_factory):
         _tra_bo_dem(engine_thu, bo_dem_dau)
 
 
-def _luot(m, monkeypatch, rust):
-    """Gieo lại rồi chạy một lượt → (kết quả, địa bàn bản Python tự cập nhật, địa bàn đưa lên Google Sheet, ngữ cảnh, ảnh bảng, cây tệp)."""
+def _luot(m, monkeypatch, rust, run=None):
+    """Gieo lại rồi chạy một lượt → (kết quả, địa bàn bản Python tự cập nhật, địa bàn đưa lên Google Sheet, ngữ cảnh, ảnh bảng, cây tệp).
+    run(c): hàm thay subprocess.run của luồng (kiểm chéo: bản Rust chết giữa chừng)."""
     c = _gieo_bcn(m)
     with sessionmaker_(m) as p:                   # db3: file hỏng + tóm tắt không phải UTF-8; db4: tệp đã mất khỏi kho
         p.add_all([M.Thon(dia_ban_id=c['db3'], ten='Một', thu_tu=0), M.Thon(dia_ban_id=c['db4'], ten='Một', thu_tu=0)])
@@ -73,7 +77,10 @@ def _luot(m, monkeypatch, rust):
         monkeypatch.setenv('TRUNG_TAM_KHO_TEP', str(m.kho))
     else:
         monkeypatch.delenv('BANIN_LENH_RUST', raising=False)
-    kq = LBC.chay_mot_luot(tao_ung_dung(m.cau_hinh, m.engine))
+    app = tao_ung_dung(m.cau_hinh, m.engine)
+    if run:
+        monkeypatch.setattr(LBC.subprocess, 'run', run(c))
+    kq = LBC.chay_mot_luot(app)
     monkeypatch.undo()
     return kq, py, sheet, c, _bo_tep(_anh(m)), _cay_tep(m)
 
@@ -106,6 +113,146 @@ def test_cong_tac_tat_hay_nhi_phan_nhuong_thi_ban_python(may_lich, monkeypatch, 
     monkeypatch.setenv('TRUNG_TAM_DB_URL', may_lich.url)
     monkeypatch.setenv('TRUNG_TAM_KHO_TEP', 'kho_tuong_doi')
     assert LBC.chay_rust() is None
+
+
+# ------------------------------------------------------------------------------------------------------------ kiểm chéo #783
+def _chet_khi_cho_khoa(m, id_khoa):
+    """subprocess.run thay thế: một kết nối khác giữ khóa của nút ▶ Cập nhật hôm nay ở địa bàn `id_khoa` (như người bấm nút đúng 23:00), chạy
+    bản Rust THẬT, chờ tới khi nó đứng chờ đúng khóa đó (pg_locks) rồi giết nó, nhả khóa, trả những gì nó đã in — bản Rust chết giữa
+    chừng sau khi làm xong các địa bàn đứng trước."""
+    khoa = {'a': LBC.R.KHOA_BAO_CAO_NGAY, 'b': id_khoa}
+
+    def run(lenh, **kw):
+        with m.engine.connect() as giu, m.engine.connect().execution_options(isolation_level='AUTOCOMMIT') as xem:
+            gd = giu.begin()
+            giu.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), khoa)
+            p = subprocess.Popen(lenh, stdout=subprocess.PIPE)
+            try:
+                han = time.monotonic() + 90
+                while not xem.execute(text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND classid = :a "
+                                           'AND objid = :b'), khoa).scalar():
+                    assert p.poll() is None, f'bản Rust thoát (mã {p.returncode}) mà không chờ khóa của nút'
+                    assert time.monotonic() < han, 'bản Rust không tới chỗ chờ khóa của nút'
+                    time.sleep(0.1)
+            finally:
+                p.kill()
+                ra = p.communicate()[0]
+                gd.rollback()
+        return subprocess.CompletedProcess(lenh, p.returncode, stdout=ra)
+    return run
+
+
+@pytest.mark.parametrize('cho, da_xong', [('db0', []), ('db2', ['db0'])])
+def test_ban_rust_cho_khoa_cua_nut_roi_chet_giua_chung_thi_ban_python_lam_not_khong_lam_doi(may_lich, monkeypatch, cho, da_xong):
+    """Bản Rust dùng đúng khóa của nút ▶ (chờ khi có người đang bấm), và chết giữa chừng thì: địa bàn nó đã báo không làm lại (một dòng
+    nhật ký, phiên bản tệp như một lượt thường), địa bàn chưa báo do bản Python làm — CSDL, cây tệp, lượt đưa lên Sheet trùng lượt Python."""
+    kq_py, _, sheet_py, _, anh_py, cay_py = _luot(may_lich, monkeypatch, rust=False)
+    kq, py, sheet, c, anh, cay = _luot(may_lich, monkeypatch, rust=True, run=lambda c: _chet_khi_cho_khoa(may_lich, c[cho]))
+    db = [c[f'db{i}'] for i in (0, 2, 3, 4)]
+    xong = [c[x] for x in da_xong]
+    assert kq == kq_py == {db[0]: 1, db[1]: None, db[2]: None, db[3]: None}
+    assert py == [i for i in db if i not in xong]
+    assert sheet == sheet_py == [db[0]]
+    assert not (lech := _so_anh(anh_py, anh)), '\n'.join(lech[:30])
+    assert cay == cay_py
+    assert len([d for d in anh['nhat_ky'] if d['doi_tuong'] == 'bao_cao_ngay']) == 1
+
+
+class _AppGia:
+    """app tối thiểu cho chay_mot_luot: kho tệp đã đặt, phiên chỉ trả danh sách địa bàn đã khai thôn."""
+
+    def __init__(self, ds):
+        class Phien:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def execute(self, cau):
+                return self
+
+            def scalars(self):
+                return self
+
+            def all(self):
+                return list(ds)
+
+        class state:
+            kho_tep = object()
+            nha_may_phien = Phien
+        self.state = state
+
+
+def _luot_gia(monkeypatch, tmp_path, ds, ra=b'', ma=0, nem=None, bat=True):
+    """Một lượt với banin-may-chu giả (subprocess.run trả `ra` / `ma` hay ném `nem`), cap_nhat_mot giả trả 7 → (kết quả, địa bàn bản Python
+    làm, địa bàn đưa lên Sheet vì bản Rust đã làm, các lần gọi subprocess.run)."""
+    banin = tmp_path / TEN.replace('banin-may-chu', 'banin')
+    banin.write_bytes(b'')
+    (tmp_path / TEN).write_bytes(b'')
+    if bat:
+        monkeypatch.setenv('BANIN_LENH_RUST', f'buoc-0 {LBC.LENH_RUST}')
+    else:
+        monkeypatch.setenv('BANIN_LENH_RUST', 'buoc-0,kho-drive')
+    monkeypatch.setenv('BANIN_LENH_RUST_TEP', str(banin))
+    goi, py, sheet = [], [], []
+
+    def run(lenh, **kw):
+        goi.append((lenh, kw))
+        if nem:
+            raise nem
+        return subprocess.CompletedProcess(lenh, ma, stdout=ra)
+    monkeypatch.setattr(LBC.subprocess, 'run', run)
+    monkeypatch.setattr(LBC, 'cap_nhat_mot', lambda app, id_: (py.append(id_), 7)[1])
+    monkeypatch.setattr(LBC.R, '_co_drive', lambda app: True)
+    monkeypatch.setattr(LBC.R, 'dong_bo_nen', lambda app, id_: sheet.append(id_))
+    kq = LBC.chay_mot_luot(_AppGia(ds))
+    monkeypatch.undo()
+    return kq, py, sheet, goi
+
+
+DU = b'{"dia_ban_id": 1, "so_thon": 2}\n{"dia_ban_id": 2, "so_thon": null}\n{"dia_ban_id": 3, "nhuong": "x"}\n{"dia_ban_id": 5, "so_thon": 4}\n'
+RAC = ('rác\r\n[1, 2]\r\n{"dia_ban_id": true, "so_thon": 1}\r\n{"dia_ban_id": "2", "so_thon": 1}\r\n{"dia_ban_id": 2.0, "so_thon": 1}\r\n'
+       '{"so_thon": 1}\r\n{"dia_ban_id": 3}\r\n\r\n{"dia_ban_id": 9, "so_thon": 1}\r\n{"dia_ban_id": 5, "so_thon": 1}\r\n').encode() + b'\xff\xfe{'
+
+
+CA_RUST = [
+    ('du', DU, 0, [3], {1: 2, 2: None, 3: 7, 5: 4}, [1, 5]),
+    ('ma_1_da_in_het', DU, 1, [3], {1: 2, 2: None, 3: 7, 5: 4}, [1, 5]),
+    ('chet_giua_dong', b'{"dia_ban_id": 1, "so_thon": 2}\n{"dia_ban_id": 2, "so_th', -9, [2, 3, 5], {1: 2, 2: 7, 3: 7, 5: 7}, [1]),
+    ('chet_chua_in_gi', b'', 101, [1, 2, 3, 5], {1: 7, 2: 7, 3: 7, 5: 7}, []),
+    ('rac', RAC, 0, [1, 2, 3], {1: 7, 2: 7, 3: 7, 5: 1}, [5]),
+    ('nhuong_ca_luot', b'', 75, [1, 2, 3, 5], {1: 7, 2: 7, 3: 7, 5: 7}, []),
+    ('ma_75_ma_da_in', b'{"dia_ban_id": 1, "so_thon": 2}\n', 75, [2, 3, 5], {1: 2, 2: 7, 3: 7, 5: 7}, [1]),
+]
+
+
+@pytest.mark.parametrize('ten, ra, ma, py, kq, sheet', CA_RUST, ids=[c[0] for c in CA_RUST])
+def test_luong_python_lam_dung_phan_ban_rust_chua_bao(monkeypatch, tmp_path, ten, ra, ma, py, kq, sheet):
+    """Bản Rust in đủ / thoát mã lỗi / chết giữa dòng / in rác / nhường: địa bàn có dòng `so_thon` hợp lệ không làm lại (chỉ đưa lên Sheet
+    khi đã cập nhật), mọi địa bàn khác bản Python làm — không sót, không làm đôi, đúng thứ tự id."""
+    assert _luot_gia(monkeypatch, tmp_path, [1, 2, 3, 5], ra, ma)[:3] == (kq, py, sheet)
+
+
+def test_ban_rust_treo_qua_han_thi_dung_no_va_lam_not(monkeypatch, tmp_path):
+    """Hết giờ (TimeoutExpired — subprocess.run đã dừng tiến trình): các dòng đã in vẫn tính, phần còn lại bản Python làm."""
+    nem = subprocess.TimeoutExpired(['x'], 1, output=b'{"dia_ban_id": 1, "so_thon": 2}\n{"dia_ban')
+    kq, py, sheet, goi = _luot_gia(monkeypatch, tmp_path, [1, 2], nem=nem)
+    assert (kq, py, sheet) == ({1: 2, 2: 7}, [2], [1])
+    assert goi[0][1].get('timeout') == LBC.HAN_RUST and 0 < LBC.HAN_RUST <= 3600
+    kq, py, sheet, _ = _luot_gia(monkeypatch, tmp_path, [1, 2], nem=subprocess.TimeoutExpired(['x'], 1))       # chưa in gì: output None
+    assert (kq, py, sheet) == ({1: 7, 2: 7}, [1, 2], [])
+
+
+@pytest.mark.parametrize('nem', [OSError('không chạy được'), RuntimeError('lỗi lạ'), ValueError('x')])
+def test_goi_ban_rust_hong_kieu_nao_ban_python_cung_lam_ca_luot(monkeypatch, tmp_path, nem):
+    assert _luot_gia(monkeypatch, tmp_path, [1, 2], nem=nem)[:3] == ({1: 7, 2: 7}, [1, 2], [])
+
+
+def test_cong_tac_tat_khong_goi_tien_trinh_nao(monkeypatch, tmp_path):
+    """BANIN_LENH_RUST bật lệnh khác (buoc-0, kho-drive) mà không có lich-bao-cao-ngay: không gọi tiến trình nào, bản Python làm cả lượt."""
+    kq, py, sheet, goi = _luot_gia(monkeypatch, tmp_path, [1, 2], ra=DU, bat=False)
+    assert (kq, py, sheet, goi) == ({1: 7, 2: 7}, [1, 2], [], [])
 
 
 def test_luong_gio_gia_chi_23_gio_khong_chay_bu(monkeypatch):

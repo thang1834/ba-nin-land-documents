@@ -34,6 +34,7 @@ LOG = logging.getLogger(__name__)
 GIO_CHAY = 23                                   # giờ Việt Nam
 EMAIL = f'tự động lúc {GIO_CHAY}:00'           # chỗ Gmail người bấm trong tóm tắt: trang hiện "máy chủ trung tâm (tự động lúc 23:00)"
 LENH_RUST = 'lich-bao-cao-ngay'                # tên trong BANIN_LENH_RUST và lệnh con của banin-may-chu
+HAN_RUST = 30 * 60                              # giây cho cả lượt của bản Rust (thường vài giây); quá thì dừng nó, bản Python làm phần còn lại
 
 
 def lan_toi(bay_gio):
@@ -75,7 +76,8 @@ def chay_rust():
     """BANIN_LENH_RUST có lich-bao-cao-ngay và có nhị phân `banin-may-chu` cạnh `banin` (BANIN_LENH_RUST_TEP): chạy
     `banin-may-chu lich-bao-cao-ngay` (cập nhật từng địa bàn như cap_nhat_mot, trừ đưa lên Google Sheet; mỗi địa bàn một dòng JSON ngay khi
     xong — rust/crates/may_chu/src/viec_nen/lich.rs) → {id địa bàn: số thôn | None} các địa bàn bản Rust đã làm (địa bàn nó nhường hay
-    chưa kịp báo thì không có). None khi tắt, thiếu nhị phân, không chạy được hay bản Rust nhường cả lượt (mã 75, chưa ghi gì)."""
+    chưa kịp báo thì không có). None khi tắt, thiếu nhị phân, không chạy được hay bản Rust nhường cả lượt (mã 75, chưa ghi gì). Thoát mã
+    khác 0, chết giữa chừng hay chạy quá HAN_RUST giây (dừng tiến trình): vẫn lấy các dòng đã in — dòng chỉ in sau khi commit."""
     scripts = str(Path(__file__).resolve().parent.parent / 'scripts')
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
@@ -88,22 +90,26 @@ def chay_rust():
         LOG.warning('BANIN_LENH_RUST bật %s nhưng không có %s — chạy bản Python', LENH_RUST, cua)
         return None
     try:
-        r = subprocess.run([str(cua), LENH_RUST], stdout=subprocess.PIPE)
+        r = subprocess.run([str(cua), LENH_RUST], stdout=subprocess.PIPE, timeout=HAN_RUST)
+        ma, ra = r.returncode, r.stdout
+    except subprocess.TimeoutExpired as e:      # treo (CSDL không trả lời…): run() đã dừng tiến trình; dòng đã in vẫn là địa bàn đã xong
+        LOG.warning('Báo cáo ngày tự động: bản Rust chạy quá %s giây, đã dừng — bản Python làm các địa bàn nó chưa báo', HAN_RUST)
+        ma, ra = None, e.stdout or b''
     except OSError as e:
         LOG.warning('không chạy được %s (%s) — chạy bản Python', cua, type(e).__name__)
         return None
-    if r.returncode == lenh_rust.MA_NHUONG:
-        return None
-    if r.returncode:
-        LOG.warning('Báo cáo ngày tự động: bản Rust thoát mã %s — bản Python làm các địa bàn nó chưa báo', r.returncode)
     xong = {}
-    for dong in r.stdout.decode('utf-8', 'replace').splitlines():
+    for dong in ra.decode('utf-8', 'replace').splitlines():
         try:
             x = json.loads(dong)
-        except ValueError:
+        except ValueError:                      # dòng cuối in dở (tiến trình chết giữa chừng)
             continue
-        if isinstance(x, dict) and isinstance(x.get('dia_ban_id'), int) and 'so_thon' in x:
+        if isinstance(x, dict) and type(x.get('dia_ban_id')) is int and 'so_thon' in x:     # type is int: True == 1 không phải id
             xong[x['dia_ban_id']] = x['so_thon']
+    if ma == lenh_rust.MA_NHUONG and not xong:
+        return None
+    if ma:
+        LOG.warning('Báo cáo ngày tự động: bản Rust thoát mã %s — bản Python làm các địa bàn nó chưa báo', ma)
     return xong
 
 
@@ -113,7 +119,11 @@ def chay_mot_luot(app):
     if app.state.kho_tep is None:
         LOG.warning('Báo cáo ngày tự động: máy chủ chưa đặt kho tệp — bỏ qua')
         return {}
-    rust = chay_rust() or {}
+    try:
+        rust = chay_rust() or {}
+    except Exception:                           # phần gọi bản Rust hỏng kiểu nào cũng không được làm mất lượt 23:00 của bản Python
+        LOG.exception('Báo cáo ngày tự động: không gọi được bản Rust — chạy bản Python')
+        rust = {}
     with app.state.nha_may_phien() as phien:
         ds = phien.execute(select(M.Thon.dia_ban_id).distinct().order_by(M.Thon.dia_ban_id)).scalars().all()
     out = {}
