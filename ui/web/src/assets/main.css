@@ -67,11 +67,6 @@ html, body {
 .gtdd-log summary::before { content: '▸ '; color: #64748b; }
 .gtdd-log details[open] > summary::before { content: '▾ '; }
 
-/* Màu biểu tượng trạng thái bước (ThanhBuoc.vue — UStepper; tien_trinh.TRANG_THAI_BUOC) */
-.gtdd-mau-green { color: #16a34a; }
-.gtdd-mau-orange { color: #ea580c; }
-.gtdd-mau-gray { color: #8f8f8f; }
-
 /* Ô số (st.metric border, 03 mục 3.6): đệm nhỏ, nhãn xám 13 px */
 .gtdd-o-so { border: 1px solid var(--gtdd-vien); border-radius: 12px; padding: 10px 14px; min-width: 110px; }
 .gtdd-o-so .nhan { font-size: 13px; color: #5d5d5d; }

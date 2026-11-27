@@ -254,7 +254,7 @@ pub async fn thon_moi_xa(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             co_dia_chi: !dc.0.is_empty(),
             to_chon: sap_xep_to(chon.into_iter().collect())?,
             goi_y: qt::goi_y(&ma, theo_dv.iter().map(|x| x.0.as_str()), &ten_thon),
-            ghi_chu: qt::ghi_chu_to(&to_thon, &to_doc)?,
+            ghi_chu: qt::ghi_chu_to(&to_thon, &to_doc, loi::thon::chu_thon(cap_xa))?,
             ma,
         });
     }

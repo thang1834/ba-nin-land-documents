@@ -37,5 +37,9 @@ zip.workspace = true
 
 # day-len trên máy quản trị Windows: https qua SChannel (không dựng mã C), phiên app Bá Nin trong Credential Manager
 [target.'cfg(windows)'.dependencies]
+# buoc-4: dựng trang PDF (pdfium nạp động) — Bước 4 chỉ chạy ở máy thợ Windows
+pdfium-render.workspace = true
+image.workspace = true
+ocr = { path = "../ocr" }
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
 reqwest = { workspace = true, features = ["blocking", "native-tls"] }
