@@ -139,6 +139,12 @@ def _gieo_nhap(m):
         p.add_all([M.QuyChuSua(dia_ban_id=db0, ma_to_thua=ma, gia_tri=g, nguoi_dung_id=n) for ma, g, n in (
             ('5_2', {'Tên chủ': 'Hai', 'luc': {'Tên chủ': '2026-11-02 08:00:00'}, 'TDP': 'Alpha', 'so': 1.0}, admin),
             ('5_10', {'Ghi chú': 'g'}, None), ('5_1', {'Tên chủ': 'Một'}, nv))])
+        # danh sách đã làm của db1: một người vừa lưu trên máy chủ (dòng nhật ký 'nhap' có người) — lượt đẩy khác thì giữ bản máy chủ
+        db1 = c['db1']
+        p.add(M.DaLamNguon(dia_ban_id=db1, ten='web.xlsx', sheet='S1', so_dong=2))
+        p.add_all([M.DaLamDong(dia_ban_id=db1, dong=2, ma='AA 1', khoa_ma='aa 1', to_thua='1_1', chu='Một'),
+                   M.DaLamDong(dia_ban_id=db1, dong=3, ma='', to_thua='1_2', dia_chi='Xóm')])
+        p.add(M.NhatKy(nguoi_dung_id=nv, dia_ban_id=db1, hanh_dong='nhap', doi_tuong='da_lam', doi_tuong_id=str(db1), sau={'so_dong': 2}))
         p.commit()
         c['po_cu'] = po.id
     return c
@@ -217,6 +223,23 @@ BUOC = [
     B('moc_kieu', 'admin', 'PUT', DB + '/tien-do-moc', json={'moc': []}),
     B('moc_long', 'admin', 'PUT', DB + '/tien-do-moc', 'python', json={'moc': {'2026-11-06': 1}}),
     B('moc_khong_db', 'admin', 'PUT', N + '/dia-ban/999999/tien-do-moc', json={'moc': {}}),
+    # --- danh sách đã làm
+    B('dl_moi', 'admin', 'PUT', DB + '/da-lam', json={'ten': 'Đã làm.xlsx', 'sheet': 'Sheet1', 'dong': [
+        {'dong': 5, 'ma': ' AA  01 ', 'to_thua': '1_1', 'chu': 'Ấ', 'dia_chi': None}, {'dong': 3, 'ma': 'UBND xã', 'to_thua': ''},
+        {'dong': 4, 'ma': 0, 'to_thua': '2_1'}, {'dong': 5, 'ma': 'BB 2', 'x': 1}, {'dong': 7, 'ma': 'AA 01'}, {'dong': 8}]}),
+    B('dl_lai', 'admin', 'PUT', DB + '/da-lam', json={'ten': 'Đã làm.xlsx', 'sheet': 'Sheet1', 'dong': []}),
+    B('dl_giu', 'admin', 'PUT', N + '/dia-ban/{db1}/da-lam', json={'ten': 'may.xlsx', 'sheet': 'S1', 'dong': [{'dong': 2, 'ma': 'AA 1'}]}),
+    B('dl_giong', 'admin', 'PUT', N + '/dia-ban/{db1}/da-lam', json={'ten': 'web.xlsx', 'sheet': 'S1', 'dong': [
+        {'dong': 3, 'to_thua': '1_2', 'dia_chi': 'Xóm'}, {'dong': 2, 'ma': 'AA 1', 'to_thua': '1_1', 'chu': 'Một'}]}),
+    B('dl_ghi_de', 'admin', 'PUT', N + '/dia-ban/{db2}/da-lam', json={'ten': 'a', 'sheet': 'b', 'dong': [{'dong': 1, 'ma': 'X 1'}], 'ghi_de': True}),
+    B('dl_thieu_dong', 'admin', 'PUT', DB + '/da-lam', json={'ten': 'a', 'sheet': 'b', 'dong': [{'ma': 'X 1'}]}),
+    B('dl_dong_null', 'admin', 'PUT', DB + '/da-lam', json={'ten': 'a', 'sheet': 'b', 'dong': [{'dong': None, 'ma': 'X 1'}]}),
+    B('dl_dong_chu', 'admin', 'PUT', DB + '/da-lam', 'python', json={'ten': 'a', 'sheet': 'b', 'dong': [{'dong': '4', 'ma': 'X 1'}]}),
+    B('dl_ma_so', 'admin', 'PUT', DB + '/da-lam', 'python', json={'ten': 'a', 'sheet': 'b', 'dong': [{'dong': 4, 'ma': 12}]}),
+    B('dl_khong_dict', 'admin', 'PUT', DB + '/da-lam', 'python', json={'ten': 'a', 'sheet': 'b', 'dong': [1]}),
+    B('dl_sai', 'admin', 'PUT', DB + '/da-lam', json={'ten': '', 'sheet': 'x' * 101, 'dong': {}}),
+    B('dl_khong_db', 'admin', 'PUT', N + '/dia-ban/999999/da-lam', json={'ten': 'a', 'sheet': 'b', 'dong': []}),
+    B('dl_nv', 'nv', 'PUT', DB + '/da-lam', json={'ten': 'a', 'sheet': 'b', 'dong': []}),
     # --- bản đồ
     B('to_khac', 'admin', 'POST', DB + '/ban-do/to-khac', json={'theo_bo': {'nam': {'5': TO5[0], '6': 'x', '7': TO5[0]}, 'bo_cu': {'1': 'y'},
                                                                            'khong': {'1': 'z'}, 'nam2': {}}}),
@@ -296,7 +319,7 @@ BUOC = [
 TUYEN = {('POST', '/api/v1/nhap/tep/thieu'), ('PUT', '/api/v1/nhap/tep/{ma}'), ('PUT', '/api/v1/nhap/dia-ban/{id}/phien-ocr/{ten}'),
          ('PUT', '/api/v1/nhap/phien-ocr/{id}/ho-so'), ('PUT', '/api/v1/nhap/dia-ban/{id}/tien-do-moc'),
          ('PUT', '/api/v1/nhap/dia-ban/{id}/ban-do/bo'), ('POST', '/api/v1/nhap/dia-ban/{id}/ban-do/to-khac'), ('PUT', '/api/v1/nhap/dia-ban/{id}/ban-do/to'),
-         ('PUT', '/api/v1/nhap/dia-ban/{id}/ho-so-quet'), ('PUT', '/api/v1/nhap/dia-ban/{id}/tep')}
+         ('PUT', '/api/v1/nhap/dia-ban/{id}/ho-so-quet'), ('PUT', '/api/v1/nhap/dia-ban/{id}/tep'), ('PUT', '/api/v1/nhap/dia-ban/{id}/da-lam')}
 
 
 def _kho(m):

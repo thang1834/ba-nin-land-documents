@@ -345,6 +345,15 @@ describe('ô Thôn / TDP ở đầu trang của bản web', () => {
     w.unmount()
   })
 
+  it('phường: dòng thứ ba ghi "TDP", lựa chọn đầu "(cả phường)" thay "(cả xã)"', async () => {
+    thon[7] = ['Minh Đức']
+    const w = await dung()
+    await chon(w, 1, 'bac_ninh/viet_yen')
+    expect([...document.body.querySelectorAll('.gtdd-db__cap')].map(x => x.textContent)).toEqual(['Thành phố', 'Phường', 'TDP'])
+    expect(cacO(w)[2]!.props('items')).toEqual([{ label: '(cả phường)', value: '__ca_xa__' }, { label: 'Minh Đức', value: 'Minh Đức' }])
+    w.unmount()
+  })
+
   it('đổi địa bàn: nạp lại danh sách thôn, về thôn đã nhớ của địa bàn đó hoặc cả xã; địa bàn chưa có thôn nào thì không có ô', async () => {
     const w = await dung()
     await chon(w, 2, 'Hố Trúc')
