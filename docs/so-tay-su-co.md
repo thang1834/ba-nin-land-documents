@@ -198,7 +198,7 @@ App OAuth còn ở Testing nên Google hủy token sau 7 ngày (đã xảy ra 22
 
 Hiện tại `cap_nhat.sh` **không tự lùi**: bản mới không chạy thì dịch vụ nằm chết tới khi có người xử lý. Khi có tự lùi (kế hoạch VH-2) thì mục này chỉ còn dùng cho trường hợp tự lùi không được.
 
-**Dấu hiệu.** `dua_len.py` kết thúc bằng `cap_nhat: API không trả lời sau 20 giây — xem: journalctl -u banin-api -n 50`, hoặc dừng ở lỗi của `alembic upgrade head` (lúc đó dịch vụ đã dừng, thư mục đã đổi); ntfy `dịch vụ banin-api không chạy`. Không phải bản hỏng: vài chục giây lỗi 500 khi nhiều tab cùng tải lại ngay sau khi đưa bản ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 11) — tự hết.
+**Dấu hiệu.** `dua_len.py` kết thúc bằng `cap_nhat: API không trả lời sau 20 giây — xem: journalctl -u banin-api -n 50`, hoặc dừng ở lỗi của `alembic upgrade head` (lúc đó dịch vụ đã dừng, thư mục đã đổi); ntfy `dịch vụ banin-api không chạy`. Không phải bản hỏng: ngay sau khi đưa bản, nhiều tab cùng tải lại có thể nhận `Máy chủ đang bận — đợi vài giây rồi thử lại.` (503 `qua_tai`, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 11) — tự hết.
 
 **Kiểm nhanh.** `journalctl -u banin-api -n 50`; `cat /opt/banin/app/BAN` (bản vừa đưa) và `cat /opt/banin/cu/BAN` (bản trước); ở máy quản trị xem giữa hai bản có file mới trong `trung_tam/migrations/` không.
 
