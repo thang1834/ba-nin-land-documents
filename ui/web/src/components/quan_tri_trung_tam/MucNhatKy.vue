@@ -6,7 +6,8 @@
 // máy chủ trung tâm (quan-tri-trung-tam.ts). 27/11/2026 (người dùng chốt làm cả bốn: lọc / tìm + phân trang, xem trước / sau rõ hơn, ghi
 // thêm hành động, xuất theo bộ lọc): ô Tìm tìm cả tên / Gmail / tên máy / tên việc / giá trị trước sau, ô lọc Máy; máy chủ chia trang
 // (tổng số dòng + UPagination nhảy trang, thay nút Xem cũ hơn); khung chi tiết là bảng Trường · Cũ · Mới, tô phần chữ đã đổi.
-// Bảng chỉ đọc (BangDuLieu, không chia trang trong bảng — mỗi lần một trang của máy chủ, STT đánh tiếp qua các trang).
+// Bảng chỉ đọc (BangDuLieu, không chia trang trong bảng — mỗi lần một trang của máy chủ, STT đánh tiếp qua các trang). 28/11/2026 bỏ nút
+// Tải lại (người dùng: "bỏ cái nút tải lại đi vì đâu cần đâu"): dòng mới hiện khi đổi bộ lọc / trang, mở lại mục hoặc F5.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
@@ -131,7 +132,6 @@ const moTaDong = (d: DongNhatKy) =>
   <section class="gtdd-qt-the">
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="min-w-0 flex-1 font-semibold">Nhật ký</h2>
-      <UButton label="Tải lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="sm" :loading="tt.dang" @click="napNhatKy(tt.trangNhatKy)" />
       <UButton label="Xuất Excel" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="sm" :loading="xuat.dang.value" @click="xuat.chay()" />
     </div>
     <div class="flex flex-wrap items-center gap-2">
