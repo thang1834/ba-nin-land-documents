@@ -444,6 +444,16 @@ impl HaiCap {
         nhuong(self.to.lay(t).map_or(Ok(&[][..]), V::ds))
     }
 
+    /// (tờ trong bộ, là nguồn đầu) của nguồn đầu tiên thuộc bộ `ma` — None: tờ không có bản của bộ đó.
+    fn cua_bo(&self, t: &str, ma: &str) -> Kq<Option<(String, bool)>> {
+        for (i, n) in self.nguon(t)?.iter().enumerate() {
+            if nhuong(n.o("bo").and_then(V::str))? == ma {
+                return Ok(Some((nhuong(n.o("to_cu").and_then(V::str))?, i == 0)));
+            }
+        }
+        Ok(None)
+    }
+
     /// (mã bộ, tờ trong bộ, xã cũ) của nguồn đầu.
     fn dau(&self, t: &str) -> Kq<(String, String)> {
         let n = self.nguon(t)?.first().ok_or(Loi::Nhuong("tờ không có nguồn"))?;
@@ -978,27 +988,55 @@ pub async fn nhieu_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let so_to = tham_buoc(&tv, "so_to", 2000)?;
     let cach = tham_chu(&tv, "cach", 20)?;
     let tdp = tham_chu(&tv, "tdp", 200)?;
+    let bo_xem = tham_chu(&tv, "bo", 60)?;
     let (mut kn, _, db) = vao(yc).await?;
     let tdp = chon_tdp(&mut kn, db.id, tdp).await?;
     let cb = cac_bo(&mut kn, db.id).await?;
     let chinh = cb.can_bo()?.to_string();
-    // (tờ hiện, mã bộ, tờ trong bộ)
+    // (tờ hiện, mã bộ, tờ trong bộ, ghép Bước 1) — bo (ô Phạm vi "Bộ …"): bản của bộ đó, ghép Bước 1 chỉ khi bộ đó là lớp chính của tờ
     let (cac, hc_co) = {
         let qd = db.quy_doi.v();
         let hc = hai_cap(&cb, &qd, cach)?;
+        let xem = if bo_xem.is_empty() {
+            String::new()
+        } else {
+            let ma: Vec<&str> = cb.bo.iter().map(|b| b.0.as_str()).collect();
+            trong(bo_xem, &ma, "bo", TAI_LAI)?
+        };
         let hop_le: Vec<&str> = match &hc {
+            Some(h) if !xem.is_empty() => {
+                let mut v = Vec::new();
+                for t in &h.xep {
+                    if h.cua_bo(t, &xem)?.is_some() {
+                        v.push(t.as_str());
+                    }
+                }
+                v
+            }
             Some(h) => h.xep.iter().map(String::as_str).collect(),
-            None => cb.cua(&chinh).iter().map(String::as_str).collect(),
+            None => cb
+                .cua(if xem.is_empty() { &chinh } else { &xem })
+                .iter()
+                .map(String::as_str)
+                .collect(),
         };
         let ds = tach_to(so_to, &format!("Mỗi lần xin từ 1 đến {NHIEU_TO_TOI_DA} tờ — tải lại trang."))?;
         let mut cac = Vec::new();
         for t in ds {
             let t = trong(&t, &hop_le, "so_to", TAI_LAI)?;
-            let (m, f) = match &hc {
-                Some(h) => h.dau(&t)?,
-                None => (chinh.clone(), t.clone()),
+            let (m, f, gd1) = match &hc {
+                Some(h) if !xem.is_empty() => {
+                    let (f, dau) = h.cua_bo(&t, &xem)?.ok_or(Loi::Nhuong("tờ không có bộ"))?;
+                    (xem.clone(), f, dau)
+                }
+                Some(h) => {
+                    let (m, f) = h.dau(&t)?;
+                    (m, f, true)
+                }
+                None if xem.is_empty() => (chinh.clone(), t.clone(), true),
+                None => (xem.clone(), t.clone(), xem == chinh),
             };
-            cac.push((t, m, f));
+            cac.push((t, m, f, gd1));
         }
         (cac, hc.is_some())
     };
@@ -1006,14 +1044,19 @@ pub async fn nhieu_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     // thân từng tờ: nhớ (dấu dữ liệu ghép các thửa của tờ còn khớp) hoặc phải đóng gói
     let mut out: Vec<Option<Arc<Vec<u8>>>> = Vec::with_capacity(cac.len());
     let mut thieu = Vec::new();
-    for (i, (t, ma_bo, to_file)) in cac.iter().enumerate() {
+    for (i, (t, ma_bo, to_file, gd1)) in cac.iter().enumerate() {
         let (id, sha) = cb
             .tep
             .get(&(ma_bo.clone(), to_file.clone()))
             .cloned()
             .ok_or(Loi::Nhuong("thiếu tờ"))?;
         let ten = cb.ten_bo(Some(ma_bo));
-        let k = format!("{id}|{sha}|{t}|{hc_co}|{ten}|{}|{}", cb.mau(ma_bo), db.ma);
+        let k = format!(
+            "{id}|{sha}|{t}|{hc_co}|{ten}|{}|{}{}",
+            cb.mau(ma_bo),
+            db.ma,
+            if *gd1 { "" } else { "|ban_ve" }
+        );
         match du_lieu::lay_gon(db.id, &dl.tdp, &k) {
             Some(b) if b.dau == dl.dau(&b.ma) => out.push(Some(b.than)),
             _ => {
@@ -1023,7 +1066,7 @@ pub async fn nhieu_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         }
     }
     let goi_mot = |i: usize, b: &[u8]| -> Kq<(Vec<u8>, Vec<String>, bool)> {
-        let (t, ma_bo, to_file) = cac.get(i).ok_or(Loi::Nhuong("tờ"))?;
+        let (t, ma_bo, to_file, gd1) = cac.get(i).ok_or(Loi::Nhuong("tờ"))?;
         let tj = to_v(b)?;
         let loi_to: Vec<String> = loi_cua_to(&tj)?
             .map(|l| format!("Tờ {to_file} ({}): {l}", cb.ten_bo(Some(ma_bo))))
@@ -1031,7 +1074,7 @@ pub async fn nhieu_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             .collect();
         let tj = if hc_co { to_2_cap(&tj, t)? } else { tj };
         let ma = ma_cua_to(&tj)?;
-        let thua = ghep(&tj, &dl, &dl.tdp)?;
+        let thua = if *gd1 { ghep(&tj, &dl, &dl.tdp)? } else { ghep_trong(&tj)? };
         let mut bo = Tu::default();
         bo.dat("chinh", bo_tom(&cb, ma_bo));
         bo.dat("phu", V::Rong);
