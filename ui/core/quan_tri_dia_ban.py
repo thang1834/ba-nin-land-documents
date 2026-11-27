@@ -48,7 +48,7 @@ def cat(root, dia_ban, luc=None):
     return dich
 
 
-def ghi_chu_to(to_thon, to_da_doc):
+def ghi_chu_to(to_thon, to_da_doc, thon_chu='thôn'):
     """Ghi chú về tờ bản đồ của bảng thôn (không chặn Lưu): tờ gán cho từ hai thôn trở lên (tờ chung — thửa của tờ tính cho mọi thôn có
     tờ đó) và tờ đã đọc bản đồ (mục Bộ bản đồ) mà chưa gán cho thôn nào (thửa của tờ không về thôn nào). to_thon {thôn: [tờ]}, to_da_doc [tờ]."""
     cua = {}
@@ -60,10 +60,10 @@ def ghi_chu_to(to_thon, to_da_doc):
     out = []
     if chung:
         khoa = sorted(chung, key=lambda t: (not t.isdigit(), int(t) if t.isdigit() else 0, t))
-        out.append(f'{len(chung)} tờ gán cho nhiều thôn (thửa của tờ tính cho mọi thôn có tờ đó): '
+        out.append(f'{len(chung)} tờ gán cho nhiều {thon_chu} (thửa của tờ tính cho mọi {thon_chu} có tờ đó): '
                    + '; '.join(f'{t} ({", ".join(chung[t])})' for t in khoa))
     if chua:
-        out.append(f'{len(chua)} tờ đã đọc bản đồ chưa gán thôn nào (thửa của tờ không về thôn nào): {config.chuoi_day_to(chua)}')
+        out.append(f'{len(chua)} tờ đã đọc bản đồ chưa gán {thon_chu} nào (thửa của tờ không về {thon_chu} nào): {config.chuoi_day_to(chua)}')
     return out
 
 
@@ -101,7 +101,7 @@ def bang_to(to_thon, to_theo_bo, bang_quy_doi):
             for t in sorted({*cua, *bo} - {''}, key=_khoa_to)]
 
 
-def to_thon_tu_bang(dong, ds_thon):
+def to_thon_tu_bang(dong, ds_thon, thon_chu='thôn'):
     """Bảng tờ người sửa [(tờ hoặc dãy "234-236", [thôn])] → ({thôn: [tờ xếp theo số]} để ghi thon.json "to_ban_do", [câu lỗi]). Thôn phải
     có trong ds_thon (so theo config.chuan_tdp); một tờ khai ở hai dòng thì gộp thôn của cả hai. Có lỗi → dict rỗng."""
     theo, loi, cua = {config.chuan_tdp(t): t for t in ds_thon}, [], {}
@@ -114,7 +114,7 @@ def to_thon_tu_bang(dong, ds_thon):
         for x in thon:
             ten = theo.get(config.chuan_tdp(config.ten_don_vi(str(x))))
             if ten is None:
-                loi.append(f'Tờ {to}: không có thôn "{x}" trong danh sách thôn')
+                loi.append(f'Tờ {to}: không có {thon_chu} "{x}" trong danh sách {thon_chu}')
                 continue
             for t in ds_to:
                 cua.setdefault(ten, set()).add(t)
@@ -315,7 +315,7 @@ def thon_doi_moi(than, goc, dc):
     return doi, []
 
 
-def kiem_thon(than, ds_thon, so_ho_so, chon_them):
+def kiem_thon(than, ds_thon, so_ho_so, chon_them, thon_chu='thôn'):
     """→ (tên, {tên: [tờ]}, lỗi [câu], trùng [tên], cảnh báo [câu], thôn cũ {tên: {thôn cũ: [tờ]}} | None) theo đúng câu của ui/app.py
     _hop_sua_thon (01 mục 4.2). Thôn cũ None khi không dòng nào gửi 'thon_cu' (giữ phần đang có). ds_thon, so_ho_so: thôn đang có và hàm
     đếm hồ sơ của địa bàn của bảng — cảnh báo bỏ / đổi tên thôn đã có hồ sơ. chon_them(tên): tên trong `than.them` phải là một gợi ý của
@@ -350,7 +350,7 @@ def kiem_thon(than, ds_thon, so_ho_so, chon_them):
     for t in ds_thon:
         n = so_ho_so(t)
         if config.chuan_tdp(t) not in con and n:
-            canh_bao.append(f'Bỏ / đổi tên "{t}": {n} hồ sơ trong `dau_vao/ho_so_quet/{t}/` và phiên OCR của thôn vẫn giữ nguyên, chỉ không '
+            canh_bao.append(f'Bỏ / đổi tên "{t}": {n} hồ sơ trong `dau_vao/ho_so_quet/{t}/` và phiên OCR của {thon_chu} vẫn giữ nguyên, chỉ không '
                             'còn trong ô Thôn / TDP.')
     return ten, to_moi, loi, trung, canh_bao, (cu_moi if co_cu else None)
 
