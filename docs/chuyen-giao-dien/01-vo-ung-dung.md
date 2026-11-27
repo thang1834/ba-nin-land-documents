@@ -565,7 +565,7 @@ Nguồn: `.streamlit/config.toml` (theme) và khối CSS `app.py:65–154`. Phon
 | Nền thanh bên | `#f9f9f9`; viền phải `1px solid #ececec` |
 | Mục trang rê chuột / nút phụ rê chuột | nền `#ececec` |
 | Mục trang đang mở | nền `#e6e6e6` |
-| Chữ phụ (tiêu đề mục, nhãn ô ở thanh bên, dòng phụ) | `#8f8f8f` |
+| Chữ phụ (tiêu đề mục, nhãn ô ở thanh bên, dòng phụ) | `#6b6b6b` (từ 28/11/2026 — đủ tương phản 4,5 : 1; trước `#8f8f8f`) |
 | Biểu tượng / chữ nút phụ | `#5d5d5d` (đang mở / rê chuột: `#0d0d0d`) |
 | Nhãn nổi của dải thu gọn | nền `#1f2937`, chữ `#ffffff` |
 | Toast | nền `#2f2f2f`, chữ và biểu tượng `#ffffff`, nút đóng `#b4b4b4` (rê chuột `#ffffff`) |
