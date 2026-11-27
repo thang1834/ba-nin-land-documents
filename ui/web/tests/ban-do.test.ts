@@ -26,6 +26,7 @@ describe('bản đồ: escape', () => {
 describe('bản đồ: nền', () => {
   it('chỉ nền OpenStreetMap gửi tên miền của trang cho máy chủ ảnh nền', () => {
     expect(NEN.filter(n => n.gui_goc).map(n => n.url)).toEqual(['https://tile.openstreetmap.org/{z}/{x}/{y}.png'])
+    expect(NEN.filter(n => n.nguon).map(n => n.nguon)).toEqual([expect.stringContaining('OpenStreetMap</a> contributors')])       // ghi nguồn bắt buộc
   })
 })
 
