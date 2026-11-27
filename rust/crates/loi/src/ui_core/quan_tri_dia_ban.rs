@@ -91,8 +91,8 @@ fn thon_theo_to(to_thon: &[(String, Vec<String>)]) -> Cap<Vec<String>> {
     cua
 }
 
-/// `ghi_chu_to`: tờ gán cho nhiều thôn, tờ đã đọc chưa gán thôn nào.
-pub fn ghi_chu_to(to_thon: &[(String, Vec<String>)], to_da_doc: &[String]) -> Kq<Vec<String>> {
+/// `ghi_chu_to`: tờ gán cho nhiều thôn, tờ đã đọc chưa gán thôn nào. `thon`: chữ thôn theo cấp (`thon::chu_thon`).
+pub fn ghi_chu_to(to_thon: &[(String, Vec<String>)], to_da_doc: &[String], thon: &str) -> Kq<Vec<String>> {
     let cua = thon_theo_to(to_thon);
     let chung: Vec<&(String, Vec<String>)> = cua.iter().filter(|(_, ds)| ds.len() > 1).collect();
     let mut chua: Vec<String> = Vec::new();
@@ -108,14 +108,14 @@ pub fn ghi_chu_to(to_thon: &[(String, Vec<String>)], to_da_doc: &[String]) -> Kq
         khoa.sort_by(|a, b| a.0.cmp(&b.0));
         let phan: Vec<String> = khoa.iter().map(|(k, ds)| format!("{} ({})", k.2, ds.join(", "))).collect();
         ra.push(format!(
-            "{} tờ gán cho nhiều thôn (thửa của tờ tính cho mọi thôn có tờ đó): {}",
+            "{} tờ gán cho nhiều {thon} (thửa của tờ tính cho mọi {thon} có tờ đó): {}",
             chung.len(),
             phan.join("; ")
         ));
     }
     if !chua.is_empty() {
         ra.push(format!(
-            "{} tờ đã đọc bản đồ chưa gán thôn nào (thửa của tờ không về thôn nào): {}",
+            "{} tờ đã đọc bản đồ chưa gán {thon} nào (thửa của tờ không về {thon} nào): {}",
             chua.len(),
             chuoi_day_to(&chua)?
         ));
@@ -193,7 +193,7 @@ pub fn doc_day_ds(ds: &[String]) -> Kq<Vec<String>> {
 }
 
 /// `to_thon_tu_bang`: bảng tờ người sửa [(tờ hoặc dãy, [thôn])] → ({thôn: [tờ]}, [lỗi]). Có lỗi → rỗng.
-pub fn to_thon_tu_bang(dong: &[(String, Vec<String>)], ds_thon: &[String]) -> Kq<(Cap<Vec<String>>, Vec<String>)> {
+pub fn to_thon_tu_bang(dong: &[(String, Vec<String>)], ds_thon: &[String], thon_chu: &str) -> Kq<(Cap<Vec<String>>, Vec<String>)> {
     let mut theo: Cap<String> = Vec::new();
     for t in ds_thon {
         dat(&mut theo, &chuan_tdp(t), t.clone());
@@ -210,7 +210,7 @@ pub fn to_thon_tu_bang(dong: &[(String, Vec<String>)], ds_thon: &[String]) -> Kq
         for x in thon {
             let k = chuan_tdp(&ten_don_vi(x));
             let Some((_, ten)) = theo.iter().find(|(t, _)| *t == k) else {
-                loi.push(format!("Tờ {to}: không có thôn \"{x}\" trong danh sách thôn"));
+                loi.push(format!("Tờ {to}: không có {thon_chu} \"{x}\" trong danh sách {thon_chu}"));
                 continue;
             };
             lay_hay_them(&mut cua, ten).extend(ds_to.iter().cloned());
@@ -316,7 +316,13 @@ pub struct KiemThon {
 }
 
 /// `kiem_thon`. ten_them: tên của `than.them` đã qua chon_them (tên máy chủ giữ); so_ho_so(thôn): số hồ sơ của thôn đang có.
-pub fn kiem_thon(dong: &[DongThon], ten_them: &[String], ds_thon: &[String], so_ho_so: impl Fn(&str) -> i64) -> Kq<KiemThon> {
+pub fn kiem_thon(
+    dong: &[DongThon],
+    ten_them: &[String],
+    ds_thon: &[String],
+    so_ho_so: impl Fn(&str) -> i64,
+    thon_chu: &str,
+) -> Kq<KiemThon> {
     let mut k = KiemThon::default();
     let mut loi_to = Vec::new();
     let mut cu_moi: Cap<Cap<Vec<String>>> = Vec::new();
@@ -367,7 +373,7 @@ pub fn kiem_thon(dong: &[DongThon], ten_them: &[String], ds_thon: &[String], so_
         let n = so_ho_so(t);
         if !con.contains(&chuan_tdp(t)) && n != 0 {
             k.canh_bao.push(format!(
-                "Bỏ / đổi tên \"{t}\": {n} hồ sơ trong `dau_vao/ho_so_quet/{t}/` và phiên OCR của thôn vẫn giữ nguyên, chỉ không còn trong ô Thôn / TDP."
+                "Bỏ / đổi tên \"{t}\": {n} hồ sơ trong `dau_vao/ho_so_quet/{t}/` và phiên OCR của {thon_chu} vẫn giữ nguyên, chỉ không còn trong ô Thôn / TDP."
             ));
         }
     }
@@ -465,13 +471,13 @@ mod test {
     fn ghi_chu_to_chung_va_chua_gan() {
         let to = vec![("A".to_string(), v(&["01", "2", "10"])), ("B".to_string(), v(&["1", "10"]))];
         assert_eq!(
-            ghi_chu_to(&to, &v(&["2", "3", "4", "x", ""])).unwrap(),
+            ghi_chu_to(&to, &v(&["2", "3", "4", "x", ""]), "thôn").unwrap(),
             v(&[
                 "2 tờ gán cho nhiều thôn (thửa của tờ tính cho mọi thôn có tờ đó): 1 (A, B); 10 (A, B)",
                 "3 tờ đã đọc bản đồ chưa gán thôn nào (thửa của tờ không về thôn nào): 3-4, x"
             ])
         );
-        assert!(ghi_chu_to(&[], &[]).unwrap().is_empty());
+        assert!(ghi_chu_to(&[], &[], "thôn").unwrap().is_empty());
     }
 
     #[test]
@@ -515,19 +521,19 @@ mod test {
     #[test]
     fn to_thon_tu_bang_gop_va_loi() {
         let ds = v(&["Alpha", "Beta"]);
-        let (moi, loi) = to_thon_tu_bang(&[("10-12".into(), v(&["alpha"])), ("2".into(), v(&["Alpha", "Beta"]))], &ds).unwrap();
+        let (moi, loi) = to_thon_tu_bang(&[("10-12".into(), v(&["alpha"])), ("2".into(), v(&["Alpha", "Beta"]))], &ds, "thôn").unwrap();
         assert!(loi.is_empty());
         assert_eq!(
             moi,
             vec![("Alpha".to_string(), v(&["2", "10", "11", "12"])), ("Beta".to_string(), v(&["2"]))]
         );
-        let (moi, loi) = to_thon_tu_bang(&[("5-1".into(), v(&["Alpha"])), ("3".into(), v(&["Gamma"]))], &ds).unwrap();
+        let (moi, loi) = to_thon_tu_bang(&[("5-1".into(), v(&["Alpha"])), ("3".into(), v(&["Gamma"]))], &ds, "TDP").unwrap();
         assert!(moi.is_empty());
         assert_eq!(
             loi,
             v(&[
                 "Tờ \"5-1\": dãy \"5-1\" không hợp lệ",
-                "Tờ 3: không có thôn \"Gamma\" trong danh sách thôn"
+                "Tờ 3: không có TDP \"Gamma\" trong danh sách TDP"
             ])
         );
     }
@@ -554,7 +560,14 @@ mod test {
         );
         let (doi, loi) = thon_doi_moi(&dong, &[], false, &[]);
         assert!(doi.is_none() && loi.len() == 1);
-        let k = kiem_thon(&dong, &v(&["Gợi Ý"]), &v(&["Alpha", "Beta"]), |t| if t == "Beta" { 3 } else { 0 }).unwrap();
+        let k = kiem_thon(
+            &dong,
+            &v(&["Gợi Ý"]),
+            &v(&["Alpha", "Beta"]),
+            |t| if t == "Beta" { 3 } else { 0 },
+            "thôn",
+        )
+        .unwrap();
         assert_eq!(k.ten, v(&["Alpha", "alpha", "Gợi Ý"]));
         assert_eq!(k.trung, v(&["alpha"]));
         assert_eq!(

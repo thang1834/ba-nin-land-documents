@@ -33,16 +33,19 @@ function nhat(hex: string, ty = 0.45) {
   return `#${kenh.map(c => c.toString(16).padStart(2, '0')).join('')}`
 }
 
+/** Loại "(cả xã)" — "(cả phường)" khi địa bàn là phường (máy chủ đặt theo cấp, 28/11/2026). */
+const laCaXa = (l: string) => l.includes('(cả xã)') || l.includes('(cả phường)')
+
 /** Màu hiển thị của từng loại (cùng thứ tự `dl.loai`) — dùng cho cả biểu đồ lẫn chú giải. */
 export function mauHienThi(dl: DuLieuBieuDo): string[] {
   if (dl.loai.length <= 1) return dl.mau
   const goc: string[] = []
   for (const l of dl.loai) {
     const g = tenGoc(l)
-    if (!l.includes('(cả xã)') && !goc.includes(g)) goc.push(g)
+    if (!laCaXa(l) && !goc.includes(g)) goc.push(g)
   }
   return dl.loai.map((l) => {
-    if (l.includes('(cả xã)')) return '#525252'
+    if (laCaXa(l)) return '#525252'
     const mau = BANG_MAU[goc.indexOf(tenGoc(l)) % BANG_MAU.length]!
     return tenGoc(l) === l ? mau : nhat(mau)
   })

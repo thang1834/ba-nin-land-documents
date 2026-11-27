@@ -27,6 +27,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 
 from trung_tam import bao_cao_drive as BCD
+from trung_tam import cap_dia_ban as CD
 from trung_tam import mo_hinh as M
 from trung_tam import so_sach as SS
 from trung_tam import theo_doi as TD
@@ -34,7 +35,7 @@ from trung_tam import theo_doi_thon as TT
 
 LOG = logging.getLogger(__name__)
 KHOA_DIA_BAN = 'banin_so_theo_doi'
-PHIEN_BAN = 1                   # đổi cách dựng (cột, tab) thì tăng: mọi Sheet được dựng lại ở lượt sau
+PHIEN_BAN = 2                   # 2: cột thôn của tab Tổng hợp theo cấp xã (28/11/2026). Đổi cách dựng (cột, tab) thì tăng: mọi Sheet được dựng lại ở lượt sau
 CHU_KY = 300                    # giây giữa hai lượt đồng bộ nền
 TAB_TONG = 'Tổng hợp'
 COT_TONG = ['Số thửa', 'Đã thu hồ sơ GCN/GT', 'Đã nộp đơn ĐKĐĐ', 'Còn thiếu', 'Tỷ lệ xong']
@@ -45,8 +46,9 @@ RONG = {'Mã tờ-thửa': 12, 'Xã 3 cấp': 16, 'Thôn cũ': 18, 'Tờ chung v
         'Địa chỉ thửa đất chi tiết': 40, 'Lý do chưa thu': 24, 'Ghi chú': 30}
 
 
-def ten(ten_xa):
-    return f'Sổ theo dõi theo thôn — {ten_xa}'
+def ten(ten_xa, cap_xa=''):
+    """Tên Sheet lúc tạo mới; phường: "Sổ theo dõi theo TDP — …" (config.chu_thon, 28/11/2026). Sheet đã có giữ tên."""
+    return f'Sổ theo dõi theo {CD._cfg().chu_thon(cap_xa)} — {ten_xa}'
 
 
 def dau(phien, db):
@@ -58,6 +60,9 @@ def dau(phien, db):
     thon = phien.execute(select(M.Thon.ten, M.Thon.thu_tu, M.Thon.to_ban_do, M.Thon.thon_cu).where(M.Thon.dia_ban_id == db.id)
                          .order_by(M.Thon.thu_tu, M.Thon.id)).all()
     goc = [PHIEN_BAN, db.ten_xa, [str(x) for x in so], [list(t) for t in thon]]
+    cap = CD.cap_xa(db)
+    if CD._cfg().chu_thon(cap) != 'thôn':                   # phường / đặc khu: chữ khác (28/11/2026) — xã giữ dấu cũ, không dựng lại
+        goc.append(cap)
     return hashlib.sha256(json.dumps(goc, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
 
 
@@ -103,6 +108,8 @@ def dung_xlsx(phien, db, bay_gio=None):
     _, T = TD.loi()
     bay_gio = bay_gio or datetime.now(SS.GIO_VN)
     pt = TT.PhanThon(phien, db.id)
+    cfg = CD._cfg()
+    t_nho, ca = cfg.chu_thon(pt.cap_xa), cfg.chu_ca_xa(pt.cap_xa)      # phường: TDP, cả phường
     # chỉ đọc đúng các ô cần (sổ một xã ~30.000 dòng): tờ + hai cờ của mọi dòng; đủ cột của tab thôn chỉ cho dòng còn thiếu
     g, dk = M.TheoDoiThua.gia_tri, (M.TheoDoiThua.dia_ban_id == db.id, M.TheoDoiThua.tab == T.TRACKER_SHEET)
     hang = [(to, to3, bool(gcn), bool(don)) for to, to3, gcn, don in phien.execute(
@@ -116,10 +123,10 @@ def dung_xlsx(phien, db, bay_gio=None):
     wb = Workbook()
     ws = wb.active
     ws.title = TAB_TONG
-    ws.append([f'SỔ THEO DÕI THEO THÔN — {db.ten_xa.upper()}'])
+    ws.append([f'SỔ THEO DÕI THEO {t_nho.upper()} — {db.ten_xa.upper()}'])
     ws['A1'].font = Font(bold=True, size=13)
     ws.append([f'Cập nhật lúc {bay_gio:%H:%M %d/%m/%Y}. Còn thiếu = chưa thu hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ. Thửa ở tờ chung của '
-               'nhiều thôn được tính cho mọi thôn có tờ đó.'])
+               f'nhiều {t_nho} được tính cho mọi {t_nho} có tờ đó.'])
 
     def bang(tieu_de, nhom, ca_xa=None):
         ws.append([])
@@ -135,9 +142,9 @@ def dung_xlsx(phien, db, bay_gio=None):
 
     tong = len(hang)
     gcn_, don_ = sum(h[2] for h in hang), sum(h[3] for h in hang)
-    ca_xa = {'ten': 'Cả xã (mỗi thửa một lần)', 'tong': tong, 'gcn': gcn_, 'don': don_, 'thieu': sum(not h[2] and not h[3] for h in hang)}
+    ca_xa = {'ten': f'{ca[:1].upper()}{ca[1:]} (mỗi thửa một lần)', 'tong': tong, 'gcn': gcn_, 'don': don_, 'thieu': sum(not h[2] and not h[3] for h in hang)}
     theo_thon = pt.dem(hang, 'thon') if pt.co() else []
-    bang('Thôn / TDP', theo_thon, ca_xa)
+    bang({'Xã': 'Thôn', 'Phường': 'TDP'}.get(pt.cap_xa, 'Thôn / TDP'), theo_thon, ca_xa)
     if pt.co('thon_cu'):
         bang('Thôn cũ', pt.dem(hang, 'thon_cu'))
     ws.column_dimensions['A'].width = 30
@@ -147,12 +154,12 @@ def dung_xlsx(phien, db, bay_gio=None):
     # mỗi thôn một tab: thửa còn thiếu của thôn đó
     phan = {n['ten']: [] for n in theo_thon}
     for d in ds:                                # chỉ dòng còn thiếu (chưa nộp GCN, chưa nộp đơn)
-        nhom = pt.nhom(d.get(TT.COT_TO), d.get(TT.COT_TO3), 'thon') if pt.co() else {TT.chua_gan('thon'): []}
+        nhom = pt.nhom(d.get(TT.COT_TO), d.get(TT.COT_TO3), 'thon') if pt.co() else {pt.chua_gan('thon'): []}
         for t, kem in nhom.items():
             phan.setdefault(t, []).append({**d, 'Thôn cũ': ', '.join(kem), 'Tờ chung với': ', '.join(x for x in nhom if x != t)})
     da_dung = {TAB_TONG.casefold()}
     for t, dong in phan.items():
-        if not dong and t == TT.chua_gan('thon'):
+        if not dong and t == pt.chua_gan('thon'):
             continue
         w = wb.create_sheet(_ten_tab(t, da_dung))
         w.append(['STT', *COT_THUA])
@@ -174,7 +181,7 @@ def dung_xlsx(phien, db, bay_gio=None):
 # ------------------------------------------------------------------------------------------------------------ đồng bộ
 def dong_bo(dr, phien, db):
     """Sheet của địa bàn mang đúng dữ liệu hiện có (dựng + tải lên khi dấu đổi; chưa có thì tạo) → id Sheet."""
-    return BCD.dong_bo_chung(phien.get_bind().engine, dr, KHOA_DIA_BAN, db.id, db.ten_xa, ten(db.ten_xa),
+    return BCD.dong_bo_chung(phien.get_bind().engine, dr, KHOA_DIA_BAN, db.id, db.ten_xa, ten(db.ten_xa, CD.cap_xa(db)),
                              lambda: (dau(phien, db), lambda: dung_xlsx(phien, db)))
 
 
