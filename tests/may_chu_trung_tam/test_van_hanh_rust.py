@@ -564,20 +564,20 @@ def test_thu_khoi_phuc_dat_va_khong_dat(nhi_phan, tmp_path):
 
 
 
-def test_thu_khoi_phuc_ten_bang_la_trich_dan(nhi_phan, tmp_path):
-    """Rà soát bảo mật 28/11/2026: tên bảng lạ (' " |) trích dẫn trong câu đếm dòng — hai bản gửi cùng câu psql, đọc đúng số."""
+@pytest.mark.parametrize('ten', [r"a\'b", 'x"y|z', 'có dấu'])
+def test_thu_khoi_phuc_tu_choi_ten_bang_la(nhi_phan, tmp_path, ten):
+    r"""Rà soát bảo mật 28/11/2026: tên bảng lạ (\', ", |, chữ có dấu) không ghép vào câu SQL — hai bản cùng dừng (SystemExit, cùng câu),
+    không gửi câu đếm nào."""
     def dung(goc, dr, port):
         env_vh(goc, port)
         token(goc)
         _, csdl, _ = drive_he_thong(dr)
         ban_cu(dr, csdl)
-    psql = [{'khop': 'datname', 'ra': ''}, {'khop': 'from pg_tables', 'ra': 'a\'b\nx"y|z\n'},
-            {'khop': "select 'a''b', count(*) from public.\"a'b\" union all select 'x\"y|z', count(*) from public.\"x\"\"y|z\"",
-             'ra': 'a\'b|3\nx"y|z|4\n'},
+    psql = [{'khop': 'datname', 'ra': ''}, {'khop': 'from pg_tables', 'ra': f'ho_so\n{ten}\n'}, {'khop': 'count(*)', 'ra': 'ho_so|3\n'},
             {'khop': 'version_num', 'ra': 'x\n'}]
     py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu', '--mau', '0'], {'psql': psql, 'pg_restore': [{'doc_vao': True}]})
-    ra = '\n'.join(py['ra'])
-    assert py['ma'] == 0 and '"so_bang": 2' in ra and '"dong": 7' in ra, (py['stderr'], ra)
+    assert py['ma'] == 1 and 'Bảng tên lạ' in py['loi'], (py['loi'], py['goi'])
+    assert not any('count(*)' in g for g in py['goi'])
     so(py, rs)
 
 
