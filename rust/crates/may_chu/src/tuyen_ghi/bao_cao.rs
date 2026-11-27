@@ -303,11 +303,11 @@ pub async fn xuat_gom(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             None => xong.push((ten, a, b)),
         }
     }
+    // phường: TDP (28/11/2026)
+    let t = loi::thon::chu_thon(crate::tuyen::bao_cao_ngay::cap_xa(&mut *g.kn, id).await?.2);
     if xong.is_empty() {
-        return Err(loi_422(
-            "Chưa thôn nào OCR xong trên máy chủ — chạy Bước 4 cho ít nhất một thôn trước.",
-            None,
-        ));
+        let cau = format!("Chưa {t} nào OCR xong trên máy chủ — chạy Bước 4 cho ít nhất một {t} trước.");
+        return Err(loi_422(&cau, None));
     }
     let chon: Vec<String> = match thon {
         None => xong.iter().map(|x| x.0.clone()).collect(),
@@ -322,13 +322,14 @@ pub async fn xuat_gom(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         }
     };
     if chon.is_empty() {
-        return Err(loi_422("Bước 5 cần chọn phiên Bước 4 — chọn ít nhất một thôn", Some("thon")));
+        let cau = format!("Bước 5 cần chọn phiên Bước 4 — chọn ít nhất một {t}");
+        return Err(loi_422(&cau, Some("thon")));
     }
     let tim = |t: &str| xong.iter().find(|x| x.0 == t);
     let la: Vec<&str> = chon.iter().filter(|t| tim(t).is_none()).map(String::as_str).collect();
     if !la.is_empty() {
         let cau = format!(
-            "{} chưa OCR xong (hoặc không có trong danh sách thôn) — bỏ khỏi báo cáo gom.",
+            "{} chưa OCR xong (hoặc không có trong danh sách {t}) — bỏ khỏi báo cáo gom.",
             la.join(", ")
         );
         return Err(loi_422(&cau, Some("thon")));
@@ -342,7 +343,7 @@ pub async fn xuat_gom(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let thieu: Vec<&str> = cac_po.iter().filter(|p| !co_bang.contains(&p.id)).map(|p| p.ma.as_str()).collect();
     if !thieu.is_empty() {
         let cau = format!(
-            "Phiên {} chưa có bảng rà soát trên máy chủ — bỏ thôn đó khỏi báo cáo gom.",
+            "Phiên {} chưa có bảng rà soát trên máy chủ — bỏ {t} đó khỏi báo cáo gom.",
             thieu.join(", ")
         );
         return Err(loi_422(&cau, Some("thon")));

@@ -533,6 +533,15 @@ def test_gom_chon_thon_va_du_lieu_sai(phien, may_khach, app_thu, vao, ca_xa, kho
     assert may_khach.post(duong, headers=sua, json={'thon': []}).status_code == 422
     r = may_khach.post(duong, headers=sua, json={'thon': ['Thôn A', 'Thôn Lạ']})
     assert r.status_code == 422 and 'Thôn Lạ chưa OCR xong' in r.json()['loi']
+    assert r.json()['loi'] == 'Thôn Lạ chưa OCR xong (hoặc không có trong danh sách thôn) — bỏ khỏi báo cáo gom.'
+    db.cau_hinh = {**(db.cau_hinh or {}), 'dia_chi_2_cap': {'xa_moi': 'Phường P', 'tinh_moi': 'Tỉnh T', 'xa_cu': []}}      # phường: TDP
+    phien.commit()
+    r = may_khach.post(duong, headers=sua, json={'thon': []})
+    assert r.json()['loi'] == 'Bước 5 cần chọn phiên Bước 4 — chọn ít nhất một TDP'
+    r = may_khach.post(duong, headers=sua, json={'thon': ['Thôn A', 'Thôn Lạ']})
+    assert r.json()['loi'] == 'Thôn Lạ chưa OCR xong (hoặc không có trong danh sách TDP) — bỏ khỏi báo cáo gom.'
+    db.cau_hinh = {k: v for k, v in db.cau_hinh.items() if k != 'dia_chi_2_cap'} or None
+    phien.commit()
     assert may_khach.post(duong, headers=sua, json={'pham_vi': 'la'}).status_code == 422
     # không kèm đơn: chỉ phiên OCR của các thôn chọn, theo thứ tự chọn
     v = may_khach.post(duong, headers=sua, json={'thon': ['Thôn B', 'Thôn A'], 'thong_bao': True, 'tb_so_dau': 4}).json()

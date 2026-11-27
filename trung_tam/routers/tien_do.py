@@ -54,7 +54,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from trung_tam import ban_do as BDT
-from trung_tam import dong_bo
+from trung_tam import cap_dia_ban, dong_bo
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -68,6 +68,32 @@ COT_B1 = ('Sheet nguồn', 'Tên chủ', 'Thông tin chủ', 'Xã 3 cấp', 'S�
 # Gợi ý của hai ô số tả thư mục / file trên máy — bản web nói theo máy chủ (các ô còn lại dùng nguyên câu của bản trên máy)
 GOI_Y_WEB = {'Hồ sơ quét': 'Hồ sơ đã đưa lên chờ OCR và hồ sơ đã OCR của phiên thôn',
              'Đã OCR': 'Hồ sơ đã có kết quả Bước 4 của phiên thôn'}
+
+
+def theo_cap(than, cap_xa):
+    """Chữ thôn / "(cả xã)" của thân trang Tiến độ theo cấp của địa bàn (28/11/2026, người dùng: phường có tổ dân phố, "cả phường"):
+    xã / chưa biết cấp giữ nguyên; phường → TDP, "(cả phường)"; đặc khu → thôn / TDP. Chỉ đổi các chữ máy chủ đặt (tên nhóm chưa gán,
+    trục Thôn của biểu đồ, thôn "(cả xã)" của sự kiện, gợi ý của ô số) — tên thôn / TDP là dữ liệu, không đụng. Bản Rust nhường Python
+    khi địa bàn không phải xã (tuyen/tien_do.rs)."""
+    cfg = _loi()[0]
+    t, t_dau = cfg.chu_thon(cap_xa), cfg.chu_thon_dau(cap_xa)
+    if t == 'thôn':
+        return than
+    doi = {'(chưa gán thôn)': f'(chưa gán {t})', '(cả xã)': f'({cfg.chu_ca_xa(cap_xa)})'}
+
+    def di(v, khoa=None):
+        if isinstance(v, dict):
+            return {k: di(x, k) for k, x in v.items()}
+        if isinstance(v, list):
+            return [di(x) for x in v]
+        if isinstance(v, str):
+            if khoa == 'truc_nhom' and v == 'Thôn':
+                return t_dau
+            if khoa == 'goi_y':
+                return v.replace('phiên thôn', f'phiên {t}').replace(' thôn đã có báo cáo', f' {t} đã có báo cáo')
+            return doi.get(v, v)
+        return v
+    return di(than)
 
 
 def _loi():
@@ -241,7 +267,7 @@ def dia_ban(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     than = _loi()[2].than_dia_ban(tinh(phien, db), db.ma)
     for o in than.get('o_so', ()):
         o['goi_y'] = GOI_Y_WEB.get(o['nhan'], o['goi_y'])
-    return {**than, 'su_kien_id': su_kien_id}
+    return {**theo_cap(than, cap_dia_ban.cap_xa(db)), 'su_kien_id': su_kien_id}
 
 
 @router.get('/dia-ban/{id_}/tien-do/theo-thoi-gian')
@@ -260,7 +286,7 @@ def theo_thoi_gian(id_: int, ky: str = Query('tuan'), ai: NguoiHienTai = DANG_NH
                                            .order_by(M.TienDoMoc.ngay))]
     out = hien.theo_thoi_gian(tinh(phien, db), ky, len(moc), _hom_nay().date())
     hien.them_moc(out, moc, ky)
-    return out
+    return theo_cap(out, cap_dia_ban.cap_xa(db))
 
 
 def _hom_nay():
