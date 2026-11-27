@@ -139,7 +139,7 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
 .o input, .ghi-chu { height: 34px; border: 1px solid var(--gtdd-vien); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px; background: #fff;
   min-width: 0; width: 100%; }
 .o input:focus, .ghi-chu:focus { outline: 2px solid var(--gtdd-chinh); outline-offset: -1px; }
-.o input:disabled { background: var(--gtdd-nen-phu); color: #6b7280; }
+.o input:disabled { background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu); }
 .o input.hoa { text-transform: uppercase; }
 /* ô có gợi ý (OChon): cùng cỡ, cùng viền với các ô chữ của form */
 .o :deep(.o-chon__o) { height: 34px; border-radius: 8px; padding: 0 26px 0 8px; background: #fff; }
