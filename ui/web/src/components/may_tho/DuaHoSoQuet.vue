@@ -91,7 +91,7 @@ const dua = useHanhDong(async () => {
 </script>
 
 <template>
-  <UButton label="Đưa thư mục hồ sơ lên" :icon="bieuTuong('upload')" color="neutral" variant="outline" size="xs" @click="moHop" />
+  <UButton label="Đưa thư mục hồ sơ lên" :icon="bieuTuong('upload')" color="neutral" variant="outline" @click="moHop" />
   <UModal v-model:open="mo" title="Đưa hồ sơ quét lên" :dismissible="!dua.dang.value"
           description="Chọn thư mục của một đơn vị, từng file PDF / ảnh, hoặc một file ZIP.">
     <template #body>

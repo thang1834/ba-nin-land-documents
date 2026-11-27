@@ -445,12 +445,18 @@ def tao_file(id_: int, request: Request, nen: BackgroundTasks, ai: NguoiHienTai 
         raise LoiApi(409, DA_CO, 'File báo cáo đã có.')
     thon = ng.danh_sach_thon()
     if not thon:
-        raise LoiApi(422, 'chua_co_thon', f'Chưa có thôn / TDP nào — {ng.cfg.cau_khai_dia_ban("thon")} rồi mở lại trang.')
+        raise LoiApi(422, 'chua_co_thon', f'Chưa có {_thon(ng)} nào — {ng.cfg.cau_khai_dia_ban("thon", ng.cap_xa())} rồi mở lại trang.')
     ng.tao_bao_cao(thon)
     nhat_ky.ghi(phien, ai, 'them', 'bao_cao_ngay', id_, sau={'thon': thon}, dia_ban_id=id_)
     _hen_dong_bo(nen, request, id_)
-    return {'thon': thon, 'cau': f'Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: {len(thon)} thôn / TDP ({", ".join(thon)}). Bấm '
+    return {'thon': thon, 'cau': f'Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: {len(thon)} {_thon(ng)} ({", ".join(thon)}). Bấm '
                                   '**▶ Cập nhật hôm nay** để ghi số liệu.'}
+
+
+def _thon(ng):
+    """Chữ thôn của câu Báo cáo ngày theo cấp như cột "Tên thôn" của file (bao_cao_ngay.chu_thon): xã → thôn, phường → TDP, chưa biết →
+    thôn / TDP (28/11/2026)."""
+    return {'Xã': 'thôn', 'Phường': 'TDP'}.get(ng.cap_xa(), 'thôn / TDP')
 
 
 def _sua_file(request, phien, ai, id_, ham):
@@ -510,7 +516,7 @@ def cap_nhat(id_: int, request: Request, nen: BackgroundTasks, ai: NguoiHienTai 
         raise LoiApi(422, 'khong_cap_nhat_duoc', cau + '.')
     nhat_ky.ghi(phien, ai, 'sua', 'bao_cao_ngay', id_, sau={'cap_nhat': kq['ngay'], 'thon': sorted(kq['tdp'])}, dia_ban_id=id_)
     _hen_dong_bo(nen, request, id_)
-    return {'cau': f'Đã cập nhật báo cáo: {len(kq["tdp"])} thôn / TDP có số liệu.', 'ma': ma, 'so_thon': len(kq['tdp']),
+    return {'cau': f'Đã cập nhật báo cáo: {len(kq["tdp"])} {_thon(ng)} có số liệu.', 'ma': ma, 'so_thon': len(kq['tdp']),
             'bo_qua': kq['bo_qua'], 'canh_bao': kq['canh_bao']}
 
 
