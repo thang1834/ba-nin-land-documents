@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Thanh bên (01 mục 3, D.87–D.88, D.96): LUÔN thu gọn mỗi lần tải trang (người dùng chốt 04/11/2026) — dải 60 px: nút mở + cột biểu
 // tượng trang, rê chuột hiện tên trang; mở: đẩy vùng trang sang phải (như Streamlit — AppShell đổi lề), thứ tự từ trên xuống: logo
-// (biểu tượng chữ T public/favicon.svg + chữ "thangdz", 13/11/2026) → danh sách trang theo nhóm → vạch → trạng thái việc + nhắc Đọc bản đồ xong → Gmail +
+// (biểu tượng chữ T public/favicon.svg + chữ "Bá Nin" — thay "thangdz" 28/11/2026, người dùng: "Thay bằng Bá Nin") → danh sách trang theo nhóm → vạch → trạng thái việc + nhắc Đọc bản đồ xong → Gmail +
 // Đăng xuất. Khối Địa bàn làm việc từng ở đây đã bỏ (12/11/2026): chọn địa bàn / thôn ở ô đầu trang (ChonDiaBanWeb), khai báo ở trang
 // Quản trị địa bàn. Chuyển trang
 // KHÔNG thu lại thanh bên đang mở. Phần mở chỉ ẩn bằng v-show khi thu gọn. Gọn để không phải cuộn
@@ -85,7 +85,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
     <div v-show="mo" class="gtdd-tb__noi-dung">
       <div class="gtdd-tb__logo">
         <img :src="LOGO" alt="" width="24" height="24">
-        <span>thangdz</span>
+        <span>Bá Nin</span>
       </div>
       <nav v-if="!motTrang">
         <div v-for="n in nhom" :key="n.ten">
