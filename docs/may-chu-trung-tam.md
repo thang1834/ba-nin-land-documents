@@ -111,6 +111,7 @@ trung_tam/
   so_theo_doi_sheet.py  Google Sheet cố định "Sổ theo dõi theo thôn": dựng xlsx (Tổng hợp + mỗi thôn một tab thửa còn thiếu), đồng bộ khi sổ đổi (luồng nền 5 phút của `python -m trung_tam`) — mục 5h
   lich_bao_cao_ngay.py  23:00 giờ Việt Nam tự ▶ Cập nhật hôm nay của mọi địa bàn đã khai thôn (luồng nền của `python -m trung_tam`) — mục 5t
   viec.py            hàng đợi việc có hạn thuê: tao, nhan (SKIP LOCKED), gia_han, xong, bao_loi, huy — mục 5e
+  viec_ton.py        việc tồn + trạng thái máy thợ cho thanh bên (chỉ đếm): máy thợ còn sống, việc chờ / đang làm, hồ sơ tiếp nhận tồn, dòng chưa kiểm, báo cáo chờ bàn giao — mục 5e
   buoc_1.py          Bước 1 trên máy chủ (18/11/2026): vùng tạm theo kế hoạch của may_tho, chạy scripts/1_process_land_data.py không đổi, nhật ký gửi dần, kết quả như máy thợ báo xong — mục 5n
   buoc_2.py          Bước 2 trên máy chủ: vùng tạm (danh sách phân loại từ cây tệp + sổ từ CSDL), chạy scripts/2_gcn_tracker.py không đổi, thửa mới + ô vừa điền về CSDL — mục 5h
   bo_chay.py         Bước 5 trên máy chủ: dựng vùng tạm từ CSDL, chạy scripts/5_export_ocr_report.py không đổi, cất báo cáo — mục 5g
@@ -422,6 +423,7 @@ cho ──nhận──▶ dang_lam ──xong──▶ xong
 |---|---|---|
 | `POST /api/v1/dia-ban/{id}/viec` | quyền sửa | `{loai, tham_so?, phien_ocr_id?, khoa_trung?}` → 201. `loai`: chữ thường / số / gạch dưới. Đã có việc cùng `khoa_trung` đang chờ / đang làm ở địa bàn → `409 da_co` kèm việc đó |
 | `GET /api/v1/dia-ban/{id}/viec` | quyền xem | Việc của địa bàn, mới nhất trước; `?trang_thai=`, `?gioi_han=` (tối đa 200); `?gon=true` (17/11/2026): `ket_qua` bỏ các khóa nặng — kế hoạch đổi tên `ke_hoach`, `trung_da_co`, hai nhật ký `nhat_ky_doc` / `nhat_ky_doi_ten`, kết quả từng file `ket_qua` — và ghi tên khóa đã bỏ vào `ket_qua.rut_gon`. Giao diện đọc bản gọn lúc mở rồi áp sự kiện `viec` (22/11/2026 — `ui/web/src/api/hang-viec.ts`; luồng sự kiện đứt mới hỏi mỗi 3–6 giây) (đo: 100 việc gồm một việc đổi tên thư mục 500 file, 380 KB → dưới 1 KB); trang cần kế hoạch thì đọc một việc |
+| `GET /api/v1/dia-ban/{id}/viec-ton` | quyền xem | Việc tồn + trạng thái máy thợ cho thanh bên (28/11/2026, `trung_tam/viec_ton.py`) — chỉ đếm: `{may_tho: {song, nghe_luc}, viec: {cho, dang_lam, cua_toi: [{id, loai, trang_thai, tien_do}]}, ton: {tiep_nhan, tiep_nhan_tong, so_ngay, chua_kiem, bao_cao}}` (xem dưới) |
 | `GET /api/v1/viec/{id}` | quyền xem | Một việc (`ket_qua` đầy đủ): trạng thái, `tien_do` 0–100, `thong_bao`, `ket_qua`, `loi`, `han_thue`, `qua_han`, `lan_nhan` |
 | `POST /api/v1/viec/{id}/huy` | quyền sửa | Hủy việc đang chờ / đang làm; việc đã kết thúc → `409 viec_da_ket_thuc` |
 | `POST /api/v1/viec/nhan` | quản trị viên | Máy làm việc xin việc: `{loai: [...], dia_ban_id?, giay_thue?}` (30–3600 giây, mặc định 300) → `{viec: {...}}` hoặc `{viec: null}` |
@@ -438,6 +440,11 @@ cho ──nhận──▶ dang_lam ──xong──▶ xong
 - Việc quá hạn về hàng đợi **khi có máy hỏi việc** (không có tiến trình nền quét): `qua_han: true` trong lúc chờ.
 - **Việc hẹn giờ** (16/11/2026, cột `khong_truoc`): việc đang chờ mà chưa tới giờ đó thì chưa giao cho máy nào; người xếp dời giờ được. Dùng cho ghi sổ theo dõi nền (mục 5h) — các tuyến xếp việc khác không đặt, việc giao ngay như trước. `GET /api/v1/viec/{id}` trả kèm `khong_truoc`.
 - Đo trên CSDL thử (test `test_nhieu_may_nhan_cung_luc_moi_viec_mot_may`, kết nối thật): 8 máy hỏi cùng lúc khi có 5 việc → 5 máy nhận 5 việc khác nhau, 3 máy nhận "không có việc".
+- **Việc tồn cho thanh bên** (28/11/2026 — `GET …/viec-ton`, `trung_tam/viec_ton.py`, test `tests/may_chu_trung_tam/test_viec_ton.py`; giao diện: [giao-dien.md](giao-dien.md) mục 2.5). Mọi người có quyền xem địa bàn đọc được (khóa thợ thì không); không bảng mới, không ghi gì, chỉ đếm trên chỉ mục sẵn có:
+  - `may_tho.song`: còn máy thợ (thiết bị `tho` chưa thu hồi) hỏi việc trong `may_tho.PHUT_HOAT_DONG` = 10 phút — cùng quy tắc với lúc xếp OCR (mục 5n), so bằng `now()` của CSDL; `nghe_luc`: lần nghe thấy gần nhất. **Không trả tên máy, id, chủ máy** (danh sách máy thợ là tuyến của quản trị viên, mục 5b). Lần dùng cuối ghi tối đa 5 phút một lần nên máy thợ vừa tắt còn được coi là sống thêm 5–10 phút.
+  - `viec`: số việc đang chờ / đang làm của địa bàn (bỏ việc nền `cap_nhat_so`), `cua_toi`: tối đa 5 việc đang mở do chính người gọi xếp.
+  - `ton.tiep_nhan`: hồ sơ Tiếp nhận chưa chuyển (đang chụp, chờ chuyển, trùng mã, lỗi chuyển) có ngày nhận từ `viec_ton.NGAY_TON_TIEP_NHAN` = 3 ngày trước trở về trước (`so_ngay`), `tiep_nhan_tong`: mọi hồ sơ chưa chuyển; `chua_kiem`: dòng *Chưa kiểm* của bảng `ra_soat.xlsx` ở mọi phiên OCR của địa bàn (như trang Tiến độ — bảng `ra_soat_moi_…` không tính); `bao_cao`: báo cáo Bước 5 **chờ bàn giao** = chưa đánh dấu đã bàn giao **và** còn ít nhất một hồ sơ chưa có trong sổ bàn giao (so theo `khoa_ma_ho_so`) — báo cáo xuất lại rồi bàn giao bản sau thì bản trước thôi tính, không thì số này không bao giờ về 0.
+  - Đo trên CSDL thử, một xã giả 12 phiên / 17.400 dòng rà soát, 3.000 hồ sơ tiếp nhận, 40 báo cáo, 2.700 dòng sổ bàn giao: **6 câu SQL** của tuyến (thêm 3–4 câu xác thực, địa bàn, quyền như mọi tuyến), trung vị khoảng 38 ms một lượt gọi trong tiến trình test. Tuyến chưa có bản Rust: cửa Rust chuyển tiếp cho Python.
 
 ## 5f. Hai sổ của địa bàn: danh sách đã làm và sổ bàn giao
 
