@@ -105,6 +105,7 @@ export const BIEU_TUONG = {
   inbox: 'material-symbols-light:inbox-outline',
   search_off: 'material-symbols-light:search-off',
   link_off: 'material-symbols-light:link-off',
+  link: 'material-symbols-light:link',
   quiz: 'material-symbols-light:quiz-outline',
   // giao diện quản trị địa bàn (13/11/2026): các mục của thanh bên quản trị, nút Về chương trình
   dashboard: 'material-symbols-light:dashboard-outline',

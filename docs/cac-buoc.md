@@ -538,7 +538,7 @@ Thí điểm 10/11/2026 (người dùng: hồ sơ quét về mang tên số th�
 
 ## 6. Rà soát kết quả OCR (bắt buộc trước Bước 5)
 
-Xem [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5, phần *Rà soát kết quả OCR* — mục không mang số bước, giữa Bước 4 và Bước 5 (thanh bước giao diện `4 · OCR → 5 · Báo cáo` — từ 02/11/2026 luồng OCR không còn Bước 0; người dùng chốt 29/10/2026 không có "Bước 6"). Tóm tắt:
+Xem [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5, phần *Rà soát kết quả OCR* — mục không mang số bước, giữa Bước 4 và Bước 5 (giao diện: Bước 4 ở trang Chạy bước OCR, Bước 5 ở trang Rà soát OCR — từ 02/11/2026 luồng OCR không còn Bước 0; người dùng chốt 29/10/2026 không có "Bước 6"). Tóm tắt:
 
 - Nhìn màu hàng (đỏ: thiếu tài liệu, xanh: không khớp / chuyển quyền, vàng: thiếu hoặc mờ) rồi sửa trực tiếp cột dữ liệu trong `Rà soát <thôn>.xlsx` theo PDF trong `ho_so/<Mã>/` (hoặc trang Rà soát OCR, dựng ảnh từ PDF đó — [giao-dien.md](giao-dien.md) mục 4).
 - Đặt `Đã kiểm`/`Loại bỏ` từng dòng; thêm dòng mới (ID trống) cho người/thửa máy không ra — chép dòng có sẵn để thêm người thì xóa ô *ID dòng* của dòng chép (Bước 5 báo ⚠ ID dòng trùng).
