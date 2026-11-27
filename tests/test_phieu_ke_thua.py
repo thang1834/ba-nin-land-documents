@@ -32,15 +32,24 @@ def _bang(doc):
 
 # ------------------------------------------------------------------------------------------------------------ in phiếu
 def test_phieu_mot_trang():
-    doc = PK.tao_phieu('  nguyễn   văn thử ')
+    doc = PK.tao_phieu('  nguyễn   văn thử ', 1)
     hang = _bang(doc)
     assert len(doc.tables) == 1 and hang[0] == list(PK.COT)
     assert [h[0] for h in hang[1:]] == [str(i) for i in range(1, PK.SO_DONG_TRANG_DAU + 1)]
     assert all(h[1:] == [' '] * 4 for h in hang[1:])                       # ô để trống cho người dân viết tay
     chu = '\n'.join(p.text for p in doc.paragraphs)
-    assert PK.TIEU_DE in chu and 'Họ và tên chủ sử dụng: NGUYỄN VĂN THỬ' in chu
+    assert PK.TIEU_DE in chu and 'Họ và tên: NGUYỄN VĂN THỬ' in chu and 'Người sử dụng đất tự ghi' not in chu
     assert PK.ten_file('nguyễn  văn thử') == 'Phieu_ke_thua_nguyễn_văn_thử.docx' and PK.ten_file('') == 'Phieu_ke_thua.docx'
     assert PK.ten_file('a/b:c') == 'Phieu_ke_thua_abc.docx'
+
+
+def test_phieu_mac_dinh_hai_mat_va_dong_ho_ten_vua_mot_dong():
+    """28/11/2026: mặc định một tờ hai mặt (2 trang); dòng họ tên là "Họ và tên:" + dấu chấm ngắn hơn bề ngang trang (không tràn dòng)."""
+    doc = PK.tao_phieu()
+    assert PK.SO_TRANG_MAC_DINH == 2 and len(doc.tables) == 2
+    assert [h[0] for h in _bang(doc) if h[0] != 'STT'] == [str(i) for i in range(1, PK.so_dong(2) + 1)]
+    dong = next(p.text for p in doc.paragraphs if p.text.startswith('Họ và tên:'))
+    assert dong == 'Họ và tên: ' + PK.CHO_TEN and len(PK.CHO_TEN) <= 24
 
 
 def test_phieu_nhieu_trang_stt_noi_tiep_va_html():
