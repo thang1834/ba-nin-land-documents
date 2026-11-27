@@ -200,11 +200,14 @@ def lam_hai_ben(tmp, dung, argv, env, vá, sau=None):
     return kq
 
 
+# Số đếm lời gọi model (PC-8 bước một, 28/11/2026 — tests/test_llm_so_token.py): bản Python ghi khóa 'llm' (JSON hồ sơ, tong_ket.json,
+# lan_chay) và in dòng "· Model OCR: …"; bản Rust CHƯA ghi → hai thứ đó không so (bo_gio, dong). Bản Rust ghi cùng thì bỏ hai chỗ lọc
+# này, chỉ còn bỏ 'giay' (thời gian chờ model).
 def bo_gio(j):
     if isinstance(j, dict):
         # 'image': hai bản cùng ghi đường dẫn ảnh trang ở thư mục tạm ngẫu nhiên (certificate.trang[]) — chỉ so tên
         return {k: '<giờ>' if k in ('thoi_gian', 'cap_nhat', 'ocr_bat_dau', 'ocr_ket_thuc', 'ocr_tong_giay')
-                else Path(v).name if k == 'image' and isinstance(v, str) else bo_gio(v) for k, v in j.items()}
+                else Path(v).name if k == 'image' and isinstance(v, str) else bo_gio(v) for k, v in j.items() if k != 'llm'}
     return [bo_gio(x) for x in j] if isinstance(j, list) else j
 
 
@@ -246,7 +249,7 @@ TRANG = re.compile(r'^   · .+ trang \d+: ')         # dòng từng trang: các 
 
 
 def dong(ra, xep=False):
-    d = [GIO.sub('<t>', x) for x in ra.splitlines() if 'Đang tính nốt tọa độ ô' not in x and 'Tọa độ ô:' not in x]
+    d = [GIO.sub('<t>', x) for x in ra.splitlines() if 'Đang tính nốt tọa độ ô' not in x and 'Tọa độ ô:' not in x and '· Model OCR:' not in x]
     d = [re.sub(r'\[\d+/', '[<i>/', x) for x in d] if xep else d
     if xep:
         return sorted(d)
