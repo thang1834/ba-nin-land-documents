@@ -581,6 +581,44 @@ def test_thu_khoi_phuc_tu_choi_ten_bang_la(nhi_phan, tmp_path, ten):
     so(py, rs)
 
 
+@pytest.mark.parametrize('ma', [0xa0, 0x200b, 0x3000, 0xe000, 0x7f, 0x09, 0x01, 0xff41, 0xff11, 0x1f600, 0x301, 0xfeff, 0x27])
+def test_thu_khoi_phuc_ten_bang_la_cau_bao_trung_tung_ky_tu(nhi_phan, tmp_path, ma):
+    """Kiểm chéo #777: tên lạ in trong câu báo bằng ascii() (mọi ký tự ngoài ASCII thành dãy thoát) — repr() của Python tùy bảng
+    Unicode (str.isprintable: dấu cách không ngắt U+00A0, ký tự không bề rộng U+200B, vùng dùng riêng…) mà bản Rust chỉ làm gần đúng,
+    nên câu hai bản lệch đúng ở những tên khó thấy nhất. So cả câu, mã thoát, dãy lệnh (không câu đếm nào)."""
+    ten = f'a{chr(ma)}b'
+
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, _ = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+    psql = [{'khop': 'datname', 'ra': ''}, {'khop': 'from pg_tables', 'ra': f'{ten}\nho_so\n'}, {'khop': 'version_num', 'ra': 'x\n'}]
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu', '--mau', '0'], {'psql': psql, 'pg_restore': [{'doc_vao': True}]})
+    so(py, rs)
+    cau = f'Bảng tên lạ {ascii(ten)} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)'
+    for ban in (py, rs):                    # `loi` đã qua _chuan (\ → /): so thẳng dòng cuối stderr
+        assert ban['ma'] == 1 and ban['stderr'].splitlines()[-1] == cau, ban['stderr']
+    assert not any('count(*)' in g for g in py['goi'])
+
+
+@pytest.mark.parametrize('ten', ['banin-moi', "x' or '1'='1", 'moi; drop database banin', '-h', 'bản_mới', '2026', 'a\xa0b', 'a' + chr(39) + chr(34)])
+def test_khoi_phuc_ten_csdl_la_dung_truoc_khi_tao(nhi_phan, tmp_path, ten):
+    """Kiểm chéo #777: `khoi-phuc --csdl <tên lạ>` dừng ngay — chưa gọi Drive (không tải bản sao lưu về rồi mới từ chối), không psql,
+    createdb, pg_restore nào chạy; hai bản cùng câu (tên in bằng ascii()), cùng mã thoát."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, _ = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', f'--csdl={ten}'], {'psql': PSQL_KHOI_PHUC, 'pg_restore': [{'doc_vao': True}]})
+    so(py, rs)
+    cau = f'CSDL tên lạ {ascii(ten)} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)'
+    for ban in (py, rs):
+        assert ban['ma'] == 1 and ban['stderr'].splitlines()[-1] == cau, ban['stderr']
+        assert ban['goi'] == [] and ban['http'] == [], (ban['goi'], ban['http'])
+
+
 def _the_gioi_kiem(goc, port, *, tuoi_sao_luu=1, tuoi_token=1, canh_bao=None, kho_drive=False, caddy=CADDY, **env):
     env_vh(goc, port, **env)
     token(goc, tuoi_token)

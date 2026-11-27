@@ -8,8 +8,9 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
                                 trong van_hanh.env, 30), bản khác vào thùng rác Drive
   khoi-phuc --liet-ke           các bản CSDL trên Drive
   khoi-phuc --csdl <tên> [--ban <tên file>] [--kho-tep <thư mục>]
-                                tải một bản (mặc định mới nhất) vào CSDL MỚI <tên> (đã có thì dừng); --kho-tep: tải mọi tệp còn thiếu
-                                của kho vào thư mục đó (kiểm sha256 từng tệp)
+                                tải một bản (mặc định mới nhất) vào CSDL MỚI <tên> (đã có thì dừng; tên chỉ gồm chữ ASCII, số, _ —
+                                tên khác thì dừng trước khi tải); --kho-tep: tải mọi tệp còn thiếu của kho vào thư mục đó (kiểm sha256
+                                từng tệp)
   khoi-phuc --thu               thử khôi phục: bản mới nhất vào CSDL tạm, so số dòng từng bảng với CSDL đang chạy, tải thử --mau tệp
                                 kho rồi kiểm sha256, xóa CSDL tạm — chạy hằng tuần theo lịch
   kiem-tra                      dịch vụ (cả cửa Rust khi đã bật), API trong máy và qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive
@@ -383,9 +384,10 @@ TEN_SQL = re.compile(r'[A-Za-z_][A-Za-z0-9_]*')
 
 def _ten_sql(ten, loai):
     """Tên ghép vào câu SQL (bảng, CSDL): chỉ nhận chữ ASCII, số, _ (không bắt đầu bằng số); tên lạ thì dừng — không trích dẫn bằng cách nhân
-    đôi dấu nháy (\\ trước ' lọt qua khi máy chủ đặt standard_conforming_strings=off)."""
+    đôi dấu nháy (\\ trước ' lọt qua khi máy chủ đặt standard_conforming_strings=off). Tên lạ in bằng ascii(): ký tự ngoài ASCII (dấu cách
+    không ngắt, ký tự không bề rộng, chữ trông giống chữ Latin) hiện thành dãy thoát, và bản Rust in trùng từng ký tự."""
     if not TEN_SQL.fullmatch(ten):
-        raise SystemExit(f'{loai} tên lạ {ten!r} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)')
+        raise SystemExit(f'{loai} tên lạ {ten!a} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)')
     return ten
 
 
@@ -1224,7 +1226,7 @@ def main(argv=None):
     s.add_argument('--giu', type=int, help='số bản CSDL giữ lại (mặc định SAO_LUU_GIU hoặc 30)')
     k = con.add_parser('khoi-phuc', help='khôi phục từ Drive')
     k.add_argument('--liet-ke', action='store_true', help='liệt kê các bản trên Drive')
-    k.add_argument('--csdl', help='tên CSDL mới để khôi phục vào (đã có thì dừng)')
+    k.add_argument('--csdl', help='tên CSDL mới để khôi phục vào (đã có thì dừng; chỉ chữ ASCII, số, _)')
     k.add_argument('--ban', help='tên file bản CSDL (mặc định mới nhất)')
     k.add_argument('--kho-tep', help='thư mục để tải các tệp kho còn thiếu vào')
     k.add_argument('--thu', action='store_true', help='thử khôi phục vào CSDL tạm, so với CSDL đang chạy rồi xóa')
@@ -1277,6 +1279,8 @@ def main(argv=None):
                 print(f'{b["name"]}\t{int(b.get("size") or 0) / 1e6:.1f} MB')
             print(f'kho tệp trên Drive: {len(ban_trong(dr, tm_kho)) if tm_kho else 0} tệp')
         elif a.csdl or a.kho_tep:
+            if a.csdl:
+                _ten_sql(a.csdl, 'CSDL')                    # tên lạ: dừng trước khi tải bản sao lưu về (co_csdl xét lại)
             dr = drive()
             if a.csdl:
                 with tempfile.TemporaryDirectory(dir=THU_MUC_TT) as tam:
