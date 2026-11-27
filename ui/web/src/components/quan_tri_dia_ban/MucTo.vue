@@ -15,7 +15,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
-import { chuThon } from '../chung/cap-don-vi'
+import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import Metric from '../chung/Metric.vue'
 import TabQuyDoiTo from './TabQuyDoiTo.vue'
 import { demTo, docDayTo, ganThon, LOC, locTo, thanGuiTo, type DongTo, type LocTo } from './to-ban-do'
@@ -53,7 +53,8 @@ const dongHien = computed(() => {
   const hien = new Set(locTo(ds.value, loc.value, tim.value))
   return ds.value.filter(d => hien.has(d.to))
 })
-const luaChonLoc = computed(() => LOC.map(l => ({ label: `${l.nhan} (${dem.value[l.ma]})`, value: l.ma })))
+const tn = computed(() => chuThonNho(props.capXa))       // 'thôn' / 'TDP' theo cấp địa bàn đang làm (27/11/2026)
+const luaChonLoc = computed(() => LOC.map(l => ({ label: `${l.nhan.replace('thôn', tn.value)} (${dem.value[l.ma]})`, value: l.ma })))
 // bảng dùng chung (13/11/2026): STT, sắp xếp, phân trang (thay cuộn ảo); ô Lọc / Tìm của mục giữ nguyên nên tắt ô tìm của bảng
 const COT = computed<Cot<DongTo>[]>(() => [
   { khoa: 'to', nhan: 'Tờ' },
@@ -94,7 +95,7 @@ const luu = useHanhDong(async () => {
     throw e
   }
   hop.value = null
-  thongBao(h.to !== null ? `Đã lưu thôn của tờ ${h.to}.` : `Đã thêm ${cacTo.length} tờ.`, 'success')
+  thongBao(h.to !== null ? `Đã lưu ${tn.value} của tờ ${h.to}.` : `Đã thêm ${cacTo.length} tờ.`, 'success')
   emit('doi')
 })
 /** Bảng quy đổi vừa lưu: cột Tờ trên GCN cũ đổi theo — đọc lại bảng tờ. */
@@ -112,17 +113,17 @@ function sauQuyDoi() {
         <template v-if="daNap">
           <div class="flex flex-wrap gap-3">
             <Metric nhan="Tờ bản đồ" :gia-tri="dem.tat_ca" />
-            <Metric nhan="Đã gán thôn" :gia-tri="dem.da_gan" />
-            <Metric nhan="Chưa gán thôn" :gia-tri="dem.chua_gan" goi-y="Thửa của tờ này không tính vào thôn nào" />
-            <Metric nhan="Tờ chung nhiều thôn" :gia-tri="dem.chung" goi-y="Thửa của tờ chung tính cho mọi thôn có tờ đó" />
-            <Metric nhan="Chưa đọc bản đồ" :gia-tri="dem.chua_doc" goi-y="Đã gán thôn, chưa đọc bản đồ" />
+            <Metric :nhan="`Đã gán ${tn}`" :gia-tri="dem.da_gan" />
+            <Metric :nhan="`Chưa gán ${tn}`" :gia-tri="dem.chua_gan" :goi-y="`Thửa của tờ này không tính vào ${tn} nào`" />
+            <Metric :nhan="`Tờ chung nhiều ${tn}`" :gia-tri="dem.chung" :goi-y="`Thửa của tờ chung tính cho mọi ${tn} có tờ đó`" />
+            <Metric nhan="Chưa đọc bản đồ" :gia-tri="dem.chua_doc" :goi-y="`Đã gán ${tn}, chưa đọc bản đồ`" />
           </div>
           <UAlert v-if="!thon.length" color="neutral" variant="subtle"
-                  description="Chưa có thôn nào — khai thôn ở mục Thôn / TDP trước." />
+                  :description="`Chưa có ${tn} nào — khai ${tn} ở mục Thôn / TDP trước.`" />
           <div class="flex flex-wrap items-end gap-2">
             <UFormField label="Lọc"><USelect v-model="loc" :items="luaChonLoc" class="w-56" /></UFormField>
             <UFormField label="Tìm" class="min-w-48 flex-1">
-              <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Số tờ, tên thôn, tờ cũ" class="w-full" />
+              <UInput v-model="tim" :icon="bieuTuong('search')" :placeholder="`Số tờ, tên ${tn}, tờ cũ`" class="w-full" />
             </UFormField>
             <UButton label="Thêm tờ" :icon="bieuTuong('add')" color="primary" :disabled="!thon.length" @click="moThem" />
           </div>
@@ -141,8 +142,8 @@ function sauQuyDoi() {
             <template #o-tu="{ dong }"><span class="text-[var(--gtdd-chu-phu)]">{{ dong.tu.join(' · ') }}</span></template>
             <template #o-thao_tac="{ dong }">
               <div class="flex justify-end">
-                <UButton label="Gán thôn" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="!thon.length"
-                         :aria-label="`Gán thôn cho tờ ${dong.to}`" @click="moGan(dong)" />
+                <UButton :label="`Gán ${tn}`" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="!thon.length"
+                         :aria-label="`Gán ${tn} cho tờ ${dong.to}`" @click="moGan(dong)" />
               </div>
             </template>
             <template #trong><UEmpty :icon="bieuTuong('inbox')" title="Không có tờ nào khớp." variant="naked" size="sm" /></template>
@@ -152,14 +153,14 @@ function sauQuyDoi() {
           </p>
         </template>
 
-        <UModal v-model:open="mo" :title="hop?.to != null ? `Gán thôn cho tờ ${hop.to}` : 'Thêm tờ'" :ui="{ content: 'max-w-md' }">
+        <UModal v-model:open="mo" :title="hop?.to != null ? `Gán ${tn} cho tờ ${hop.to}` : 'Thêm tờ'" :ui="{ content: 'max-w-md' }">
           <template #body>
             <div v-if="hop" class="flex flex-col gap-3">
               <UFormField v-if="hop.to === null" label="Số tờ" help="Cách nhau dấu phẩy, dãy ghi 260-262."
                           :error="toCuaHop.loi.length ? `Không đọc được: ${toCuaHop.loi.join(', ')}` : undefined">
                 <UInput v-model="hop.chuoi" placeholder="251, 260-262" class="w-full" />
               </UFormField>
-              <UFormField :label="`${chuThon(capXa)} có tờ này`" help="Tờ chung thì tích mọi thôn có tờ đó.">
+              <UFormField :label="`${chuThon(capXa)} có tờ này`" :help="`Tờ chung thì tích mọi ${tn} có tờ đó.`">
                 <UCheckboxGroup v-model="hop.thon" :items="thon" class="gtdd-qt-o-tich" />
               </UFormField>
               <UAlert v-if="loiHop" color="error" variant="subtle" :description="loiHop" />

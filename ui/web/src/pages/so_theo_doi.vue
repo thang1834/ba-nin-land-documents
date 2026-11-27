@@ -24,12 +24,14 @@ import { useDiaBanTt } from '../api/dia-ban-tt'
 import { usePhimTrang } from '../api/phim-trang'
 import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
+import { capXaDangChon } from '../api/web'
 import { bieuTuong } from '../bieu-tuong'
 import EditableGrid, { type CotSua } from '../components/chung/EditableGrid.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import HangDiaBanTt from '../components/chung/HangDiaBanTt.vue'
 import Paginator from '../components/chung/Paginator.vue'
+import { chuThon, chuThonNho } from '../components/chung/cap-don-vi'
 import { banDem, boDoiGoc, docDem, khoaDemNho, soO } from '../components/chung/dem-nho'
 import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
 import { cungQuery, docPhien, ghepQuery, ghiPhien, locSangQuery, locTuQuery } from '../components/chung/nho-phien'
@@ -365,7 +367,9 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
 // ---------------------------------------------------------------- xem theo thôn, Google Sheet (20/11/2026, máy chủ trung tâm)
 const CA_XA = 'ca_xa'                              // ô chọn không nhận giá trị rỗng: "Cả xã" = không xem theo thôn
 const TAT_CA_THON = LOC_NOP[0]!
-const luaChonTheo = computed(() => [{ label: 'Cả xã', value: CA_XA }, { label: 'Thôn', value: 'thon' },
+const thon = computed(() => chuThon(capXaDangChon()))           // 'Thôn' / 'TDP' theo cấp địa bàn (27/11/2026)
+const thonNho = computed(() => chuThonNho(capXaDangChon()))
+const luaChonTheo = computed(() => [{ label: 'Cả xã', value: CA_XA }, { label: thon.value, value: 'thon' },
   ...(so.value?.co_thon_cu ? [{ label: 'Thôn cũ', value: 'thon_cu' }] : [])])
 const theoChon = computed({
   get: () => loc.theo || CA_XA,
@@ -428,11 +432,11 @@ const moSheet = useHanhDong(async () => {
           <USelect v-model="loc.sheet" :items="luaChonSheet" class="w-full" />
         </label>
         <label v-if="so.co_thon" class="flex w-40 flex-col gap-1 text-sm">
-          <UTooltip text="Chia thửa theo tờ bản đồ của thôn như Bước 1 Tách theo thôn"><span>Xem theo</span></UTooltip>
+          <UTooltip :text="`Chia thửa theo tờ bản đồ của ${thonNho} như Bước 1 Tách theo thôn`"><span>Xem theo</span></UTooltip>
           <USelect v-model="theoChon" :items="luaChonTheo" class="w-full" />
         </label>
         <label v-if="loc.theo && so.nhom_thon" class="flex w-56 flex-col gap-1 text-sm">
-          <span>{{ loc.theo === 'thon_cu' ? 'Thôn cũ' : 'Thôn' }}</span>
+          <span>{{ loc.theo === 'thon_cu' ? 'Thôn cũ' : thon }}</span>
           <USelect v-model="thonChon" :items="luaChonThon" class="w-full" />
         </label>
         <label class="flex w-56 flex-col gap-1 text-sm">
@@ -455,11 +459,11 @@ const moSheet = useHanhDong(async () => {
         <UCheckbox v-model="loc.canhBao" label="Chỉ dòng có cảnh báo" class="pb-2" />
         <div class="ml-auto flex items-center gap-1">
           <template v-if="so.google_sheet">
-            <UTooltip text="Mở sổ theo thôn trên Google Sheets">
+            <UTooltip :text="`Mở sổ theo ${thonNho} trên Google Sheets`">
               <UButton :icon="bieuTuong('table_chart')" color="neutral" variant="ghost" :loading="moSheet.dang.value"
                        aria-label="Mở sổ theo thôn trên Google Sheets" @click="moSheet.chay()" />
             </UTooltip>
-            <UTooltip v-if="so.duoc_sua" text="Chia sẻ Google Sheet sổ theo thôn">
+            <UTooltip v-if="so.duoc_sua" :text="`Chia sẻ Google Sheet sổ theo ${thonNho}`">
               <UButton :icon="bieuTuong('share')" color="neutral" variant="ghost" aria-label="Chia sẻ Google Sheet" @click="hopChiaSe = true" />
             </UTooltip>
           </template>
