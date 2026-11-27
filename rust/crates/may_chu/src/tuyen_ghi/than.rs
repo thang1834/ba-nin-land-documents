@@ -86,6 +86,11 @@ impl Than {
         self.sai.push(ten);
     }
 
+    /// Nhường cả yêu cầu cho Python (trường tuyến không tự làm).
+    pub fn nhuong_vi(&mut self, vi: &'static str) {
+        self.nhuong.get_or_insert(vi);
+    }
+
     fn nhuong<T>(&mut self, vi: &'static str) -> Co<T> {
         self.nhuong.get_or_insert(vi);
         Co::Loi

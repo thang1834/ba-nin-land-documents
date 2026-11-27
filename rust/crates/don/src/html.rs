@@ -1,6 +1,6 @@
 //! `html_don` của ui/core/don_dang_ky.py: trang HTML (xem trước / in) dựng từ file Word đã điền — cùng từng byte với bản Python.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
 use base64::Engine;
@@ -268,17 +268,21 @@ fn bang(tl: &TaiLieu, tbl: &The) -> Kq<String> {
         }
         ra.push_str("</colgroup>");
     }
+    let (hang, bo) = gop_doc(tbl)?;
     for tr in tbl.cac_ten("w:tr") {
         ra.push_str("<tr>");
         for tc in tr.cac_ten("w:tc") {
-            let gs = tc.cac_ten("w:tcPr").find_map(|p| p.con_dau("w:gridSpan"));
-            let span = match gs {
-                Some(x) => so(x.lay("w:val"))?.filter(|x| *x != 0.0).unwrap_or(1.0).trunc(),
-                None => 1.0,
-            };
+            let id: *const The = tc;
+            if bo.contains(&id) {
+                continue;
+            }
+            let span = gop_ngang(tc)?;
             ra.push_str("<td");
             if span > 1.0 {
                 let _ = write!(ra, " colspan=\"{span}\"");
+            }
+            if let Some(n) = hang.get(&id).filter(|n| **n > 1) {
+                let _ = write!(ra, " rowspan=\"{n}\"");
             }
             ra.push_str(&kieu_o(tc)?);
             ra.push('>');
@@ -297,6 +301,60 @@ fn bang(tl: &TaiLieu, tbl: &The) -> Kq<String> {
     Ok(ra)
 }
 
+/// Số cột lưới một ô chiếm (w:gridSpan; trống / 0 → 1).
+fn gop_ngang(tc: &The) -> Kq<f64> {
+    let gs = tc.cac_ten("w:tcPr").find_map(|p| p.con_dau("w:gridSpan"));
+    Ok(match gs {
+        Some(x) => so(x.lay("w:val"))?.filter(|x| *x != 0.0).unwrap_or(1.0).trunc(),
+        None => 1.0,
+    })
+}
+
+/// `_vmerge`: w:vMerge của ô — None, "restart" hay "continue" (không có w:val).
+fn vmerge(tc: &The) -> Option<&str> {
+    tc.cac_ten("w:tcPr")
+        .find_map(|p| p.con_dau("w:vMerge"))
+        .map(|v| v.lay("w:val").unwrap_or("continue"))
+}
+
+/// `_gop_doc`: ({ô restart: số dòng gộp}, {ô continue — không vẽ}).
+#[allow(clippy::float_cmp)]
+fn gop_doc(tbl: &The) -> Kq<(HashMap<*const The, usize>, HashSet<*const The>)> {
+    let mut hang = HashMap::new();
+    let mut bo = HashSet::new();
+    if tbl.tim("w:vMerge").is_none() {
+        return Ok((hang, bo));
+    }
+    let mut luoi: Vec<Vec<(&The, f64)>> = Vec::new();
+    for tr in tbl.cac_ten("w:tr") {
+        let (mut c, mut dong) = (0.0, Vec::new());
+        for tc in tr.cac_ten("w:tc") {
+            dong.push((tc, c));
+            c += gop_ngang(tc)?;
+        }
+        luoi.push(dong);
+    }
+    for (i, dong) in luoi.iter().enumerate() {
+        for &(tc, c) in dong {
+            if vmerge(tc) != Some("restart") {
+                continue;
+            }
+            let mut n = 1;
+            for sau in &luoi[i + 1..] {
+                match sau.iter().find(|(_, c2)| *c2 == c) {
+                    Some(&(x, _)) if vmerge(x) == Some("continue") => {
+                        bo.insert(std::ptr::from_ref(x));
+                        n += 1;
+                    }
+                    _ => break,
+                }
+            }
+            hang.insert(std::ptr::from_ref(tc), n);
+        }
+    }
+    Ok((hang, bo))
+}
+
 /// `_le_mm`: một lề trang (mm)
 #[allow(clippy::cast_precision_loss)]
 fn le(s: &The, canh: &str) -> Kq<String> {
@@ -310,6 +368,10 @@ pub fn html_don(tl: &TaiLieu, tieu_de: &str, tu_in: bool, phong: Option<&str>) -
     for el in tl.than()?.cac() {
         match el.ten.as_str() {
             "w:p" => {
+                if el.cac_ten("w:pPr").any(|p| p.con_dau("w:sectPr").is_some()) {
+                    // nhiều phần (section — trang Mẫu số 15a khổ ngang của đơn chung quyền): chưa làm
+                    return khong_chac("tài liệu nhiều phần");
+                }
                 let ngat = el.cac_ten("w:pPr").any(|p| p.con_dau("w:pageBreakBefore").is_some());
                 if ngat && trang.last().is_some_and(|t| !t.is_empty()) {
                     trang.push(vec![]);
