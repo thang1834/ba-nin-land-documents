@@ -363,15 +363,23 @@ def _lua_gon(db_id, dl):
         return g
 
 
-def nhieu_to(phien, db, so_to, cach='', tdp=''):
+def nhieu_to(phien, db, so_to, cach='', tdp='', bo_xem=''):
     """Như GET /api/ban-do/nhieu-to: lớp chính gọn (BD.geojson_gon) của tối đa NHIEU_TO_TOI_DA tờ → bytes JSON. Bản đóng gói từng tờ
-    nhớ theo (tờ, sha256, số tờ hiện, tên / màu bộ) trong lứa của mốc dữ liệu ghép."""
+    nhớ theo (tờ, sha256, số tờ hiện, tên / màu bộ[, chỉ bản vẽ]) trong lứa của mốc dữ liệu ghép.
+    bo_xem (27/11/2026 — ô Phạm vi "Bộ …" của trang Bản đồ, người dùng: "cho phép xem toàn bộ tờ bản đồ theo bộ"): vẽ bản của bộ đó —
+    theo bộ: các tờ của bộ; 2 cấp: các tờ 2 cấp có bộ đó trong nguồn. Thửa chỉ ghép Bước 1 + quy chủ khi bộ đó là lớp chính của tờ (theo
+    bộ: bộ chính; 2 cấp: nguồn đầu) — bộ khác chỉ bản vẽ, như lớp so sánh của GET /to."""
     BD, _, paths = loi()
     tdp = chon_tdp(phien, db, tdp)
     bo, theo_bo, tep = cac_bo(phien, db.id)
     _can_bo(bo)
     hc = hai_cap(db, bo, theo_bo, cach)
-    hop_le = [str(t) for t in paths.sap_xep_to(hc)] if hc else theo_bo[bo['chinh']]
+    xem = trong(bo_xem, list(bo['bo']), 'bo') if bo_xem else ''
+    if hc:
+        hop_le = [str(t) for t in paths.sap_xep_to(hc)]
+        hop_le = [t for t in hop_le if any(n['bo'] == xem for n in hc[t])] if xem else hop_le
+    else:
+        hop_le = theo_bo.get(xem, []) if xem else theo_bo[bo['chinh']]
     ds = [x.strip() for x in str(so_to).split(',') if x.strip()]
     if not ds or len(ds) > NHIEU_TO_TOI_DA:
         raise sai('so_to', f'Mỗi lần xin từ 1 đến {NHIEU_TO_TOI_DA} tờ — tải lại trang.')
@@ -380,16 +388,22 @@ def nhieu_to(phien, db, so_to, cach='', tdp=''):
     g = _lua_gon(db.id, dl)
     out = []
     for t in ds:
-        ma_bo, to_file = (hc[t][0]['bo'], hc[t][0]['to_cu']) if hc else (bo['chinh'], t)
+        if hc:
+            n = next(n for n in hc[t] if n['bo'] == xem) if xem else hc[t][0]
+            ma_bo, to_file, co_gd1 = n['bo'], n['to_cu'], n is hc[t][0]
+        else:
+            ma_bo, to_file = xem or bo['chinh'], t
+            co_gd1 = ma_bo == bo['chinh']
         b_chinh = {'ma': ma_bo, 'ten': BD.ten_bo(bo, ma_bo), 'mau': bo['bo'][ma_bo]['mau']}
         id_sha = tep[(ma_bo, to_file)]
-        khoa = (id_sha, t, bool(hc), b_chinh['ten'], b_chinh['mau'])
+        khoa = (id_sha, t, bool(hc), b_chinh['ten'], b_chinh['mau']) + (() if co_gd1 else ('ban_ve',))
         with _KHOA:
             b = g['to'].get(khoa)
         if b is None:
             tj = doc_to(phien, *id_sha)
             loi_to = [f'Tờ {to_file} ({BD.ten_bo(bo, ma_bo)}): {tj["loi"]}'] if tj.get('loi') else []
-            thua = BD.ghep(BD.to_2_cap(tj, t) if hc else tj, dl['gd1'], dl['cap_nhat'], dl['tdp'])
+            tj = BD.to_2_cap(tj, t) if hc else tj
+            thua = BD.ghep(tj, dl['gd1'], dl['cap_nhat'], dl['tdp']) if co_gd1 else BD.ghep(tj, {}, {})
             b = _json({'dia_ban': db.ma, 'to': t, 'cach': CACH_HAI_CAP if hc else '', 'bo': {'chinh': b_chinh, 'phu': None},
                        'chinh': BD.geojson_gon(thua), 'loi': loi_to})
             if not loi_to:
