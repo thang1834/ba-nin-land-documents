@@ -1,6 +1,6 @@
 # Lỗi thường gặp
 
-Thông báo lỗi của script và giao diện, nguyên nhân và cách xử lý, gom theo phần. Người vận hành xem thêm [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 6 và trang Hỏi đáp.
+Thông báo lỗi của script và giao diện, nguyên nhân và cách xử lý, gom theo phần. Người vận hành xem thêm [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 6 và trang Hỏi đáp. Sự cố của máy chủ trung tâm (máy chết, CSDL hỏng, token Drive, đĩa đầy, lộ phiên, khóa ký, đưa bản lên hỏng, máy thợ treo): [so-tay-su-co.md](so-tay-su-co.md).
 
 Mục lục
 
