@@ -45,7 +45,19 @@ const SO_TOI_DA: i64 = 9_999_999;
 const MAY: &str = "chủ trung tâm";
 const CAU_CHUA_TAO: &str = "Chưa có file báo cáo của địa bàn — người có quyền sửa địa bàn mở tab này thì file được tạo theo mẫu.";
 /// config.cau_khai_dia_ban('thon') của bản quản trị (máy chủ trung tâm không phải bản đóng gói)
-const CAU_KHAI_THON: &str = "khai danh sách thôn ở trang Quản trị";
+/// `config.cau_khai_dia_ban("thon", cap)` (bản quản trị): phường → TDP.
+fn cau_khai_thon(cap: &str) -> String {
+    format!("khai danh sách {} ở trang Quản trị", loi::thon::chu_thon(cap))
+}
+
+/// `tien_do_bao_cao_ngay._thon`: xã → thôn, phường → TDP, chưa biết → thôn / TDP (28/11/2026).
+fn chu_thon_bcn(cap: &str) -> &'static str {
+    match cap {
+        "Xã" => "thôn",
+        "Phường" => "TDP",
+        _ => "thôn / TDP",
+    }
+}
 const CAU: CauKhaiCa = CauKhaiCa { ban_phat_hanh: false };
 
 fn nhuong<T>(vi: &'static str) -> Kq<T> {
@@ -264,7 +276,7 @@ pub async fn tao_file(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     })?;
     let nd = match nd {
         None => {
-            let cau = format!("Chưa có thôn / TDP nào — {CAU_KHAI_THON} rồi mở lại trang.");
+            let cau = format!("Chưa có {} nào — {} rồi mở lại trang.", chu_thon_bcn(cap), cau_khai_thon(cap));
             return Err(api(StatusCode::UNPROCESSABLE_ENTITY, "chua_co_thon", &cau, None));
         }
         Some(Err(_)) => return nhuong("dựng sheet địa bàn ValueError (bản Python lỗi 500)"),
@@ -291,8 +303,9 @@ pub async fn tao_file(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         cau: String,
     }
     let cau = format!(
-        "Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: {} thôn / TDP ({}). Bấm **▶ Cập nhật hôm nay** để ghi số liệu.",
+        "Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: {} {} ({}). Bấm **▶ Cập nhật hôm nay** để ghi số liệu.",
         thon.len(),
+        chu_thon_bcn(cap),
         thon.join(", ")
     );
     tra(StatusCode::OK, &Ra { thon: &thon, cau })
@@ -533,7 +546,8 @@ fn chay(
             if thon.is_empty() {
                 return Ok(Err((
                     "khong_cap_nhat_duoc",
-                    format!("Chưa có thôn / TDP nào của địa bàn — {CAU_KHAI_THON}."),
+                    // câu của scripts/bao_cao_ngay.chay (dòng lệnh — chưa theo cấp)
+                    format!("Chưa có thôn / TDP nào của địa bàn — {}.", cau_khai_thon("")),
                 )));
             }
             match tao_bao_cao(ng, ten_xa, cap, &thon)? {
@@ -668,7 +682,7 @@ pub async fn cap_nhat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     tra(
         StatusCode::OK,
         &Ra {
-            cau: format!("Đã cập nhật báo cáo: {} thôn / TDP có số liệu.", kq.tdp.len()),
+            cau: format!("Đã cập nhật báo cáo: {} {} có số liệu.", kq.tdp.len(), chu_thon_bcn(cap)),
             ma: 0,
             so_thon: kq.tdp.len(),
             bo_qua: &kq.bo_qua,
