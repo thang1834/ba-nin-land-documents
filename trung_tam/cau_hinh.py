@@ -26,6 +26,9 @@ TRUNG_TAM_WEB_DIST_CU  bản dựng của BẢN TRƯỚC (mặc định <thư m�
                    lần cập nhật sau): tệp assets/* không có trong bản đang chạy thì lấy ở đây, tab đang mở từ bản trước không vỡ
 TRUNG_TAM_GOI_MA   thư mục giữ gói mã của thư mục Bá Nin đã phát hành (<loại>/goi.json + hai tệp ZIP — trung_tam/goi_ma.py) để app
                    cập nhật cả phần trang + bước xử lý; không đặt thì máy chủ trả "chưa phát hành"
+TRUNG_TAM_YEU_CAU_CUNG_LUC  số yêu cầu giữ phiên CSDL cùng lúc (cổng — trung_tam/csdl.py Cong; mặc định 8, phải thấp hơn 10 kết nối
+                   của bể: phần còn lại cho luồng sự kiện, tripod, việc nền); yêu cầu tới sau xếp hàng
+TRUNG_TAM_CHO_CONG_GIAY  xếp hàng ở cổng tối đa bấy nhiêu giây (mặc định 5) rồi nhận 503 `qua_tai` kèm Retry-After
 
 File .secrets/trung_tam.env do trung_tam/tao_csdl_dev.ps1 ghi trên máy dev; trên máy chủ thật đặt biến môi trường của dịch vụ.
 Chạy từ worktree (.claude/worktrees/<tên>) thì đọc file của thư mục dự án chính — nơi giữ mọi bí mật."""
@@ -96,6 +99,8 @@ class CauHinh:
     web_dist: str = str(GOC / 'ui' / 'web' / 'dist')
     web_dist_cu: str = str(GOC.parent / 'cu' / 'ui' / 'web' / 'dist')
     web_goc: str = ''
+    yeu_cau_cung_luc: int = 8
+    cho_cong_giay: float = 5.0
 
     @classmethod
     def tu_moi_truong(cls):
@@ -116,4 +121,5 @@ class CauHinh:
                    han_phien_web_gio=int(lay('TRUNG_TAM_HAN_PHIEN_WEB_GIO', '168')),
                    web_dist=lay('TRUNG_TAM_WEB_DIST', str(GOC / 'ui' / 'web' / 'dist')),
                    web_dist_cu=lay('TRUNG_TAM_WEB_DIST_CU', str(GOC.parent / 'cu' / 'ui' / 'web' / 'dist')),
-                   web_goc=(lay('TRUNG_TAM_WEB_GOC') or '').strip().rstrip('/'))
+                   web_goc=(lay('TRUNG_TAM_WEB_GOC') or '').strip().rstrip('/'),
+                   yeu_cau_cung_luc=int(lay('TRUNG_TAM_YEU_CAU_CUNG_LUC', '8')), cho_cong_giay=float(lay('TRUNG_TAM_CHO_CONG_GIAY', '5')))
