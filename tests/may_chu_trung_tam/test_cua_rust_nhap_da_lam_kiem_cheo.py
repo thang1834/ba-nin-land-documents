@@ -48,6 +48,9 @@ CA = [
     ('nguoi_giu', 'nguoi', 'admin', T(ten='web.xlsx', sheet='S1', dong=[{'dong': 2, 'ma': 'AA 1', 'to_thua': '1_1'}]), 200, 'rust'),
     ('nguoi_khac_sheet', 'nguoi', 'admin', T(ten='web.xlsx', sheet='S2', dong=DONG_CU), 200, 'rust'),
     ('nguoi_khac_ten', 'nguoi', 'admin', T(ten='Web.xlsx', sheet='S1', dong=DONG_CU), 200, 'rust'),
+    ('nguoi_khac_chu', 'nguoi', 'admin', T(ten='web.xlsx', sheet='S1', dong=[{**DONG_CU[0], 'chu': 'Hai'}, DONG_CU[1]]), 200, 'rust'),
+    ('nguoi_khac_dia_chi', 'nguoi', 'admin', T(ten='web.xlsx', sheet='S1', dong=[DONG_CU[0], {**DONG_CU[1], 'dia_chi': None}]), 200,
+     'rust'),
     ('nguoi_giong_dao_thu_tu', 'nguoi', 'admin', T(ten='web.xlsx', sheet='S1', dong=DONG_CU[::-1]), 200, 'rust'),
     ('nguoi_giong_chu_rong', 'nguoi', 'admin', T(ten='web.xlsx', sheet='S1', dong=[
         {**DONG_CU[0], 'dia_chi': ''}, {**DONG_CU[1], 'chu': None, 'ma': 0}]), 200, 'rust'),
