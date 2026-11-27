@@ -260,7 +260,7 @@ pub(super) async fn tra_goi(
             tl.than = Than::Goi(goi.phat(kho, a, b));
         }
     }
-    commit(gd, tl).await
+    commit(gd, tl)
 }
 
 /// Nhật ký của lượt tải gói hồ sơ báo cáo `bc_id`.
