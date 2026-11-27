@@ -9,7 +9,9 @@ Cổng (Cong, 28/11/2026): số yêu cầu giữ phiên cùng lúc có trần, t
 rồi mới mượn luồng; chờ quá hạn thì 503 `qua_tai` kèm Retry-After (docs/may-chu-trung-tam.md mục 11)."""
 
 import asyncio
+import logging
 import threading
+import time
 from collections import deque
 from types import SimpleNamespace
 
@@ -20,7 +22,9 @@ from starlette.requests import Request
 
 from trung_tam.loi import qua_tai
 
+LOG = logging.getLogger(__name__)
 HAN_CHO_BE_GIAY = 10            # chờ kết nối của bể tối đa bấy nhiêu giây (SQLAlchemy mặc định 30) rồi 503 `qua_tai` (loi.py)
+BAO_CACH_GIAY = 5               # cổng đầy: tối đa một dòng cảnh báo mỗi bấy nhiêu giây (quá tải thì hàng trăm yêu cầu bị từ chối liền nhau)
 
 
 def tao_engine(url):
@@ -41,9 +45,11 @@ class Cong:
     def __init__(self, so_cho, cho_giay):
         self.so_cho, self.cho_giay = so_cho, cho_giay
         self._khoa, self._dang, self._hang = threading.Lock(), 0, deque()
+        self._tu_choi, self._bao_luc = 0, float('-inf')
 
-    async def vao(self):
-        """Lấy một chỗ → hàm trả chỗ (gọi lại lần nữa không làm gì). Hết `cho_giay` giây chưa tới lượt → LoiApi 503 `qua_tai`."""
+    async def vao(self, tuyen='?'):
+        """Lấy một chỗ → hàm trả chỗ (gọi lại lần nữa không làm gì). Hết `cho_giay` giây chưa tới lượt → LoiApi 503 `qua_tai` (`tuyen` chỉ
+        để ghi nhật ký)."""
         with self._khoa:
             cho = None
             if self._dang < self.so_cho:
@@ -64,9 +70,21 @@ class Cong:
                         self._ra()
                     raise
                 if not duoc:
+                    self._bao(tuyen)
                     raise qua_tai() from None
         con = [self._ra]
         return lambda: con.pop()() if con else None
+
+    def _bao(self, tuyen):
+        with self._khoa:
+            self._tu_choi += 1
+            luc = time.monotonic()
+            if luc - self._bao_luc < BAO_CACH_GIAY:
+                return
+            so, self._tu_choi, self._bao_luc = self._tu_choi, 0, luc
+            dang, cho = self._dang, len(self._hang)
+        LOG.warning('cổng phiên CSDL đầy · %s chờ quá %g giây → 503 · đang giữ %d / %d chỗ, đang chờ %d · %d lượt bị từ chối từ dòng trước',
+                    tuyen, self.cho_giay, dang, self.so_cho, cho, so)
 
     def _ra(self):
         with self._khoa:
@@ -82,18 +100,18 @@ class Cong:
 
 
 async def giu_cho(request: Request):
-    """Dependency của phien_csdl: một chỗ của cổng, giữ tới khi phiên của yêu cầu đóng (hoặc tới nha())."""
-    tra = await request.app.state.cong.vao()
+    """Dependency của phien_csdl: một chỗ của cổng, giữ tới khi phiên của yêu cầu đóng (hoặc tới nha() / tra_cho())."""
+    tra = await request.app.state.cong.vao(f'{request.method} {getattr(request.scope.get("route"), "path", "?")}')
     try:
         yield tra
     finally:
         tra()
 
 
-def phien_csdl(request: Request, tra_cho=Depends(giu_cho, scope='function')):
+def phien_csdl(request: Request, tra=Depends(giu_cho, scope='function')):
     """Dependency: phiên của yêu cầu, commit khi tuyến trả về bình thường."""
     phien = request.app.state.nha_may_phien()
-    phien.info['tra_cho'] = tra_cho
+    phien.info['tra_cho'] = tra
     try:
         yield phien
         phien.commit()
@@ -114,6 +132,12 @@ def nha(phien):
     chỗ của yêu cầu khác."""
     phien.commit()
     phien.close()
+    tra_cho(phien)
+
+
+def tra_cho(phien):
+    """Trả chỗ của cổng (Cong) giữa yêu cầu — gọi ngay sau khi phiên đã nhả kết nối (rollback / commit) mà yêu cầu còn làm việc dài ngoài
+    CSDL (chạy script, chờ lâu). Câu SQL sau đó của phiên mượn kết nối ngoài cổng; phiên không của yêu cầu (việc nền, test) thì không làm gì."""
     phien.info.pop('tra_cho', lambda: None)()
 
 

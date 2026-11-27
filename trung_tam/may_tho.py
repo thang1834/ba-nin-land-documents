@@ -31,7 +31,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from sqlalchemy import func, select, text, update
 
-from trung_tam import bo_chay, dong_bo, lich_su, nhat_ky
+from trung_tam import bo_chay, csdl, dong_bo, lich_su, nhat_ky
 from trung_tam import ho_so_quet as HQ
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
@@ -1002,6 +1002,7 @@ def kiem_buoc_0(phien, dia_ban, kho, chay=chay_buoc_0, **vao):
             doi_so, thu_muc = dung_vung_buoc_0(phien, kho, goc, dia_ban, ts)
             tong = _dung_luong(phien, dia_ban_id)
             phien.rollback()                                    # nhả kết nối CSDL trong lúc script chạy
+            csdl.tra_cho(phien)                                 # … và chỗ của cổng: script chạy lâu không chiếm chỗ của yêu cầu khác
             bat_dau = time.monotonic()
             ma, log = chay(goc, ma_dia_ban, doi_so)
             giay = round(time.monotonic() - bat_dau)
