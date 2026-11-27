@@ -2,6 +2,7 @@
 //! thiết bị — cùng tham số, câu in, mã thoát, cùng dòng CSDL và nhật ký (người làm trống). Các lệnh `nhap-*` (đọc file của data/ bằng
 //! scripts/ của Python) nhường bản Python.
 
+use std::io::Write;
 use std::process::ExitCode;
 
 use chrono::{DateTime, Local};
@@ -83,10 +84,13 @@ async fn lam(args: &[String]) -> Kq<()> {
     let mut gd = kn.begin().await?;
     let cau = viec.lam(&mut gd).await?;
     ghi_xong(gd).await?;
-    // in sau khi commit: đã in thì không nhường nữa (bản Python in lại)
+    // in sau khi commit: đã in thì không nhường nữa (bản Python in lại). println! panic khi stdout đã đóng (`… | head -1`): ghi thẳng,
+    // hỏng thì mã 1 như BrokenPipeError của bản Python
+    let mut ra = std::io::stdout().lock();
     for dong in cau {
-        println!("{dong}");
+        writeln!(ra, "{dong}").map_err(|e| Thoat::Hong(format!("Không in được: {:?}", e.kind())))?;
     }
+    ra.flush().map_err(|e| Thoat::Hong(format!("Không in được: {:?}", e.kind())))?;
     Ok(())
 }
 

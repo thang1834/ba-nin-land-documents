@@ -735,6 +735,24 @@ def test_rust_bat_tat_kiem_lui(nhi_phan, tmp_path, args):
     so(py, rs)
 
 
+@pytest.mark.parametrize('args', [['rust', 'lui'], ['rust', 'lui', '--bat-chap-viec']])
+def test_rust_lui_khi_bat_viec(nhi_phan, tmp_path, args):
+    """Kiểm chéo #745: BANIN_VIEC_RUST=1 → rust lui khởi động lại banin-tho (còn việc thì dừng), hai bản như nhau."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        ban_rust(goc, nhi_phan[1], 'a' * 12)
+        ban_rust(goc, nhi_phan[1], 'b' * 12)
+        lien_ket(goc, hien_tai='a' * 12, truoc='b' * 12)
+        ghi(goc / 'etc' / 'banin' / 'rust.env', 'BANIN_VIEC_RUST=1\n')
+    lenh = {'psql': [{'ra': '1\n' if args[-1] != '--bat-chap-viec' else ''}], 'systemctl': [{'khop': 'is-active', 'ma': 3}]}
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, args, lenh)
+    if args[-1] == '--bat-chap-viec':
+        assert py['ma'] == 0 and 'restart banin-tho' in _goi_lenh(py, 'systemctl'), py['stderr']
+    else:
+        assert py['ma'] == 1 and 'restart banin-tho' not in _goi_lenh(py, 'systemctl'), py['stderr']
+    so(py, rs)
+
+
 @pytest.mark.parametrize('hong', [False, True])
 def test_rust_kiem_bang_root_qua_runuser_env(nhi_phan, tmp_path, hong):
     """Là root: chạy thử bằng người dùng banin — `runuser -u banin -- env BANIN_GOC=… <lệnh>` (runuser không giữ hết biến)."""

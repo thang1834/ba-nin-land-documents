@@ -1168,6 +1168,8 @@ def lui_rust(bat_chap_viec=False, in_ra=print):
         raise SystemExit('rust lui: không có bản trước')
     env = cong_tac_cu()
     dich_vu = ['banin-api', 'banin-tho'] if env.get('BANIN_LOI_RUST') or env.get('BANIN_DON_RUST') else []
+    if env.get('BANIN_VIEC_RUST') and 'banin-tho' not in dich_vu:      # vòng nhận việc bản Rust chạy suốt trong banin-tho
+        dich_vu.append('banin-tho')
     if _hoat_dong('banin-cua'):
         dich_vu.append('banin-cua')
     kiem_viec(dich_vu, bat_chap_viec)

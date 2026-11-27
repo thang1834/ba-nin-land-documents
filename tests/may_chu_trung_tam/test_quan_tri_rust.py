@@ -211,7 +211,8 @@ def test_quan_tri_rust_khong_toi_csdl_nhuong(rust):
     ('BANIN_QUAN_TRI_RUST=1\nBANIN_LOI_RUST=so\n', False, 0, 'py:thiet-bi', 0),      # bật mà bản Rust hiện tại thiếu nhị phân
     ('BANIN_QUAN_TRI_RUST=1\nBANIN_LOI_RUST=so\n', True, 0, 'rs:quan-tri thiet-bi', 0),
     ('BANIN_QUAN_TRI_RUST=1\n', True, 1, 'rs:quan-tri thiet-bi', 1),
-    ('BANIN_QUAN_TRI_RUST=1\n', True, 75, 'rs:quan-tri thiet-bi|py:thiet-bi', 0)])
+    ('BANIN_QUAN_TRI_RUST=1\n', True, 75, 'rs:quan-tri thiet-bi|py:thiet-bi', 0),
+    ('BANIN_QUAN_TRI_RUST=1\n', True, 'cu', 'rs:quan-tri --help|py:thiet-bi', 0)])     # bản Rust cũ chưa có quan-tri: bản Python
 def test_vo_banin_quan_tri(tmp_path, rust_env, co_rust, ma_rust, mong, ma):
     """Vỏ trung_tam/trien_khai/banin-quan-tri (= /usr/local/bin/banin-quan-tri): BANIN_QUAN_TRI_RUST=1 trong rust.env và có nhị phân thì
     chạy `banin-may-chu quan-tri …`, giữ mã thoát; 75 → bản Python cùng tham số. Bản Python không nhận các công tắc khác của rust.env."""
@@ -223,7 +224,10 @@ def test_vo_banin_quan_tri(tmp_path, rust_env, co_rust, ma_rust, mong, ma):
         pytest.skip('không có bash')
     vo = (GOC / 'trung_tam' / 'trien_khai' / 'banin-quan-tri').read_text(encoding='utf-8')
     ghi_ra, rs, py = tmp_path / 'ra.txt', tmp_path / 'rs.sh', tmp_path / 'py.sh'
-    rs.write_text(f'#!/bin/sh\nprintf "rs:%s|" "$*" >> "{ghi_ra.as_posix()}"\nexit {ma_rust}\n', encoding='utf-8', newline='\n')
+    # vỏ hỏi `quan-tri --help` trước: bản biết lệnh trả 75 (không ghi gì ở đây), bản cũ ('cu') thoát 1 với mọi tham số
+    hoi = '' if ma_rust == 'cu' else 'case "$*" in *--help) exit 75;; esac\n'
+    rs.write_text(f'#!/bin/sh\n{hoi}printf "rs:%s|" "$*" >> "{ghi_ra.as_posix()}"\nexit {1 if ma_rust == "cu" else ma_rust}\n',
+                  encoding='utf-8', newline='\n')
     py.write_text(f'#!/bin/sh\nprintf "py:%s%s|" "$*" "$BANIN_LOI_RUST" >> "{ghi_ra.as_posix()}"\n', encoding='utf-8', newline='\n')
     if co_rust:
         os.chmod(rs, 0o755)

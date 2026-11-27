@@ -3,9 +3,17 @@
 # `python -m trung_tam.lam_viec` như trước. BANIN_VIEC_RUST=1 (rust.env, `banin-van-hanh rust bat viec`) và bản Rust hiện tại có
 # banin-may-chu: vòng nhận việc bản Rust (`banin-may-chu lam-viec`) — mỗi việc nhận được vẫn do bản Python làm
 # (`python -m trung_tam.lam_viec --viec <id> --lan <lần>`). Bản Rust thoát 75 (tham số / cấu hình nó không nhận chắc) → bản Python.
+# Bản Rust cũ chưa có lệnh con lam-viec (bật trước khi đưa bộ Rust mới, `rust lui` về bản trước đó) thoát 1 với mọi tham số — không
+# hỏi trước thì banin-tho chết rồi khởi động lại mãi, không ai nhận việc: chỉ dùng khi `lam-viec --help` trả 75 (bản biết lệnh nhường -h).
 R=/opt/banin/rust/hien_tai/banin-may-chu
 PY=/opt/banin/venv/bin/python
 if [ "${BANIN_VIEC_RUST:-}" = 1 ] && [ -x "$R" ]; then
+    ma=0
+    "$R" lam-viec --help >/dev/null 2>&1 || ma=$?
+    if [ "$ma" -ne 75 ]; then
+        echo "banin-lam-viec: bản Rust hiện tại chưa có lệnh lam-viec — chạy bản Python" >&2
+        exec "$PY" -m trung_tam.lam_viec "$@"
+    fi
     ma=0
     BANIN_VIEC_PYTHON="$PY" "$R" lam-viec "$@" || ma=$?
     [ "$ma" -eq 75 ] || exit "$ma"

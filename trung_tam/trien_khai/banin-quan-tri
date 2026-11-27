@@ -12,6 +12,10 @@ R=/opt/banin/rust/hien_tai/banin-may-chu
 # chỉ đọc đúng một công tắc — không nạp cả rust.env vào bản Python (các công tắc lõi Rust khác không thuộc lệnh này)
 BAT=$(sed -n 's/^BANIN_QUAN_TRI_RUST=//p' /etc/banin/rust.env 2>/dev/null | tail -n 1)
 if [ "$BAT" = 1 ] && [ -x "$R" ]; then
+    # bản Rust cũ chưa có lệnh con quan-tri (`rust lui` về bản trước đó) thoát 1 với mọi tham số: chỉ dùng khi `quan-tri --help` trả 75
+    ma=0
+    runuser -u banin -- env HOME=/var/lib/banin "$R" quan-tri --help >/dev/null 2>&1 || ma=$?
+    [ "$ma" -eq 75 ] || exec runuser -u banin -- env PYTHONUTF8=1 HOME=/var/lib/banin /opt/banin/venv/bin/python -m trung_tam.quan_tri "$@"
     ma=0
     runuser -u banin -- env HOME=/var/lib/banin "$R" quan-tri "$@" || ma=$?
     [ "$ma" -eq 75 ] || exit "$ma"

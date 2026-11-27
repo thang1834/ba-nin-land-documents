@@ -809,6 +809,10 @@ impl<'a> Rust<'a> {
         } else {
             Vec::new()
         };
+        // vòng nhận việc bản Rust chạy suốt trong banin-tho
+        if moi::lay(&env, "BANIN_VIEC_RUST").is_some_and(|v| !v.is_empty()) && !dich_vu.contains(&"banin-tho") {
+            dich_vu.push("banin-tho");
+        }
         if hoat_dong("banin-cua")? {
             dich_vu.push("banin-cua");
         }
