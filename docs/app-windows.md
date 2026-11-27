@@ -205,7 +205,7 @@ Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy
 |---|---|
 | **Người dùng** | Bảng (STT, người dùng, vai, địa bàn, trạng thái, cột thao tác). **Thêm người** (Gmail, họ tên — trống thì lấy tên Google, vai) mở hộp; **Sửa** mở hộp: cấp quyền xã (**Sửa** / **Chỉ xem**), bỏ quyền từng xã, đổi vai, **Khóa** (bấm hai lần: lần đầu nút thành *Bấm lần nữa để khóa*) / **Mở khóa**. Không tự khóa / tự bỏ quyền quản trị của chính mình |
 | **Thiết bị** | Mọi máy đã đăng nhập (còn hiệu lực trước, dùng gần nhất trước): tên máy, số, loại, bản app, Gmail, lần dùng cuối, lúc thu hồi; **Thu hồi** (bấm hai lần) — mọi phiên của máy đó hết hiệu lực ngay |
-| **Nhật ký** | 50 dòng mới nhất (giờ Việt Nam, Gmail + số máy, địa bàn, nguồn, việc đã làm); lọc theo mã, người, địa bàn, loại, việc, nguồn, ngày; bấm dòng xem từng ô cũ → mới; **Xem cũ hơn**; **Xuất Excel** ([giao-dien.md](giao-dien.md) mục 2.6) |
+| **Nhật ký** | Mới nhất trước, chia trang (giờ Việt Nam, Gmail + số máy, địa bàn, nguồn, việc đã làm); tìm theo mã / tên / Gmail / việc, lọc theo người, máy, địa bàn, loại, việc, nguồn, ngày; bấm dòng xem từng trường cũ → mới; **Xuất Excel** ([giao-dien.md](giao-dien.md) mục 2.6) |
 
 - Người khác vừa sửa cùng người dùng (409) → hiện câu của máy chủ và nạp lại bản mới; Gmail đã có → câu của máy chủ.
 - Trang gọi **thẳng** máy chủ trung tâm (`ui/web/src/api/trung-tam.ts`, cùng nguồn gốc với bản web; trong app dùng phiên app trao) — lệnh Rust `quan_tri` của app 0.4.0 đã bỏ.
