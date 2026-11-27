@@ -57,13 +57,71 @@ fn bay_gio() -> f64 {
         .unwrap_or_default()
 }
 
-/// `goc / duong` của đường dẫn tương đối máy chủ gửi (gói vùng tạm): phần "..", tên có ":" (ổ đĩa, luồng NTFS) → lỗi, không ra
-/// ngoài `goc` (bản Python không kiểm; đường dẫn máy chủ dựng không bao giờ có).
+/// `goc / duong` của đường dẫn tương đối máy chủ gửi (`tho.trong_vung`): tuyệt đối, phần "..", tên có ":" (ổ đĩa, luồng NTFS),
+/// rỗng → [`Loi::GoiLa`], không ra ngoài `goc`.
 fn noi_may_chu(goc: &Path, duong: &str) -> Kq<PathBuf> {
-    if duong.split(['/', '\\']).any(|x| x == ".." || x.contains(':')) {
-        return Err(Loi::may_chu(format!("gói vùng tạm có đường dẫn lạ: {duong}")));
+    let mut phan = duong.split(['/', '\\']).filter(|x| !x.is_empty() && *x != ".").peekable();
+    if duong.starts_with(['/', '\\']) || phan.peek().is_none() || phan.any(|x| x == ".." || x.contains(':')) {
+        return Err(Loi::GoiLa(format!("gói vùng tạm có đường dẫn lạ: {duong}")));
     }
     Ok(noi(goc, duong))
+}
+
+/// Script của kế hoạch máy thợ chạy → cờ nhận (`tho.SCRIPT_CHO_PHEP`).
+const SCRIPT_CHO_PHEP: &[(&str, &[&str])] = &[("xuat_ban_do.py", &["--bo", "--dgn", "--ghi-de", "--to"])];
+
+/// `tho.kiem_goi`: kiểm _tho.json của gói vùng tạm TRƯỚC khi kéo tệp / chạy gì → [`Loi::GoiLa`] ở thứ đầu tiên không nhận (cùng thứ
+/// tự kiểm, cùng câu với bản Python). `ts`: tham số của việc OCR (None: việc chạy script của kế hoạch).
+fn kiem_goi(goc: &Path, tho: &J, ts: Option<&J>) -> Kq<()> {
+    let la = |x: String| Err(Loi::GoiLa(format!("gói vùng tạm có tham số lạ: {x}")));
+    noi_may_chu(goc, &lay(tho, "ma_dia_ban")?.str())?;
+    for t in lay(tho, "tep")?.ds().unwrap_or_default() {
+        noi_may_chu(goc, &lay(t, "duong")?.str())?;
+        let sha = lay(t, "sha256")?.str();
+        if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+            return Err(Loi::GoiLa("gói vùng tạm có sha256 lạ".into()));
+        }
+    }
+    if let Some(ts) = ts {
+        let gia_tri: Vec<String> = ["don_vi", "ma_phien"]
+            .iter()
+            .filter_map(|k| ts.lay(k).filter(|x| x.co()).map(J::str))
+            .collect();
+        noi_may_chu(goc, &lay(tho, "thu_muc_nguon")?.str())?;
+        noi_may_chu(goc, &lay(tho, "ma_phien")?.str())?;
+        for x in &gia_tri {
+            noi_may_chu(goc, x)?;
+        }
+        // giá trị đứng sau cờ của Bước 4 không được thành cờ khác
+        let ocr_lai = ts.lay("ocr_lai").and_then(J::ds).unwrap_or_default().iter().map(J::str);
+        if let Some(x) = gia_tri.iter().cloned().chain(ocr_lai).find(|x| x.starts_with('-')) {
+            return la(x);
+        }
+        return Ok(());
+    }
+    noi_may_chu(goc, &lay(tho, "thu_muc_dia_ban")?.str())?;
+    for x in lay(tho, "day")?.ds().unwrap_or_default() {
+        noi_may_chu(goc, &x.str())?;
+    }
+    let script = lay(tho, "script")?.str();
+    let Some((_, co)) = SCRIPT_CHO_PHEP.iter().find(|(s, _)| *s == script) else {
+        return Err(Loi::GoiLa(format!("gói vùng tạm gọi chương trình lạ: {script}")));
+    };
+    for a in lay(tho, "doi_so")?.ds().unwrap_or_default().iter().map(J::str) {
+        if a.starts_with('-') {
+            if !co.contains(&a.as_str()) {
+                return la(a);
+            }
+        } else if let Some((dau, duoi)) = a.split_once(DAT) {
+            match duoi.strip_prefix('/') {
+                Some(d) if dau.is_empty() && !duoi.contains(DAT) => noi_may_chu(goc, d)?,
+                _ => return la(a),
+            };
+        } else if a.contains(['/', '\\', ':']) || a.trim_matches(['.', ' ']).is_empty() {
+            return la(a);
+        }
+    }
+    Ok(())
 }
 
 /// `goc / duong` (đường dẫn dạng posix).
@@ -250,7 +308,7 @@ fn giai_nen(zip_path: &Path, dich: &Path) -> Kq<()> {
                 })
                 .is_none();
         if ra_ngoai {
-            return Err(Loi::may_chu(format!("gói vùng tạm có đường dẫn lạ: {ten}")));
+            return Err(Loi::GoiLa(format!("gói vùng tạm có đường dẫn lạ: {ten}")));
         }
     }
     for i in 0..z.len() {
@@ -349,6 +407,7 @@ pub fn lam_ocr(mt: &MoiTruong, giu: &GiuViec, kho: &KhoDem) -> Kq<&'static str> 
     let tho = doc_json(&goc.join("_tho.json"))?;
     // tham số máy chủ đã chuẩn hóa (việc do Tiếp nhận / Nhập đơn xếp)
     let ts = tho.lay("tham_so").filter(|x| x.co()).cloned().unwrap_or_else(|| v.tham_so());
+    kiem_goi(&goc, &tho, Some(&ts))?;
     keo_tep(&mc, kho, giu, &goc, lay(&tho, "tep")?.ds().unwrap_or_default(), true)?;
     let nguon = noi_may_chu(&goc, &lay(&tho, "thu_muc_nguon")?.str())?;
     let anh_nguon = anh_thu_muc(&nguon);
@@ -584,6 +643,7 @@ pub fn lam_buoc(mt: &MoiTruong, giu: &GiuViec, kho: &KhoDem) -> Kq<&'static str>
     giai_nen(&goi, &goc)?;
     fs::remove_file(&goi)?;
     let tho = doc_json(&goc.join("_tho.json"))?;
+    kiem_goi(&goc, &tho, None)?;
     keo_tep(&mc, kho, giu, &goc, lay(&tho, "tep")?.ds().unwrap_or_default(), false)?;
     let thu_muc = noi_may_chu(&goc, &lay(&tho, "thu_muc_dia_ban")?.str())?;
     // chay_doi_so: scripts/<script> + đối số, DAT thay bằng thư mục địa bàn trong vùng tạm
@@ -937,6 +997,13 @@ pub fn lam_mot_viec(mt: &MoiTruong, mc: &Arc<MayChu>, v: Viec, kho: &KhoDem, ngh
             giu.dung();
             return Ok("mat_viec");
         }
+        Err(Loi::GoiLa(c)) => {
+            nhat_ky::canh_bao(&format!("việc {}: từ chối ({c})", v.id));
+            let cau = format!("Máy thợ từ chối việc này ({c}) — cập nhật máy thợ cho khớp máy chủ; vẫn lỗi thì báo quản trị viên.");
+            let _ = mc.bao_loi(&v, &cau, J::Rong, false);
+            giu.dung();
+            return Ok("loi");
+        }
         Err(e) => {
             nhat_ky::loi(&format!("việc {} lỗi: {e}", v.id));
             let cau = match &e {
@@ -1030,8 +1097,137 @@ mod tests {
     #[test]
     fn noi_duong_posix() {
         assert!(noi_may_chu(Path::new("G"), "a/../../x").is_err() && noi_may_chu(Path::new("G"), "C:/x").is_err());
+        for d in ["/etc/x", r"\\may\chia\x", r"a\..\x", "", "./", "a/b:luong"] {
+            assert!(matches!(noi_may_chu(Path::new("G"), d), Err(Loi::GoiLa(_))), "{d}");
+        }
         assert!(noi_may_chu(Path::new("G"), "data/x.pdf").is_ok());
         let p = noi(Path::new("G"), "data/./x//y.pdf");
         assert_eq!(p, Path::new("G").join("data").join("x").join("y.pdf"));
+    }
+
+    /// Gói `_tho.json` độc: mỗi ca đổi một khóa của gói lành → câu từ chối (None: nhận). Cùng bảng ca với bản Python
+    /// (tests/test_tho_goi_la.py).
+    #[test]
+    fn kiem_goi_tu_choi_goi_doc() {
+        let sha = "ab".repeat(32);
+        let buoc = format!(
+            r#"{{"ma_dia_ban": "t/x", "tep": [{{"duong": "data/t/x/a.dgn", "sha256": "{sha}", "co": 1}}], "thu_muc_dia_ban": "data/t/x",
+            "day": ["ban_do/bo_a/"], "script": "xuat_ban_do.py", "doi_so": ["--bo", "bo_a", "--dgn", "{{dia_ban}}/dau_vao/a.dgn", "--to", "81"]}}"#
+        );
+        let ocr = format!(
+            r#"{{"ma_dia_ban": "t/x", "tep": [{{"duong": "data/t/x/a.pdf", "sha256": "{sha}", "co": 1}}], "thu_muc_nguon": "data/t/x/quet/Thôn A",
+            "ma_phien": "p1"}}"#
+        );
+        let ts = j(r#"{"don_vi": "Thôn A", "ma_phien": "p1", "ocr_lai": ["AB 1"]}"#);
+        let doi = |goc: &str, khoa: &str, gia_tri: &str| {
+            let mut t = j(goc);
+            if let J::Tu(tu) = &mut t {
+                tu.dat(khoa, j(gia_tri));
+            }
+            t
+        };
+        let cau = |kq: Kq<()>| match kq {
+            Ok(()) => None,
+            Err(Loi::GoiLa(c)) => Some(c),
+            Err(e) => Some(format!("lỗi khác: {e}")),
+        };
+        let g = Path::new("G");
+        assert_eq!(cau(kiem_goi(g, &j(&buoc), None)), None);
+        assert_eq!(cau(kiem_goi(g, &j(&ocr), Some(&ts))), None);
+        for (khoa, gia_tri, mong) in [
+            (
+                "script",
+                r#""1_process_land_data.py""#,
+                "gói vùng tạm gọi chương trình lạ: 1_process_land_data.py",
+            ),
+            (
+                "script",
+                r#""../xuat_ban_do.py""#,
+                "gói vùng tạm gọi chương trình lạ: ../xuat_ban_do.py",
+            ),
+            (
+                "script",
+                r#""C:\\Windows\\x.py""#,
+                "gói vùng tạm gọi chương trình lạ: C:\\Windows\\x.py",
+            ),
+            ("doi_so", r#"["--out", "x"]"#, "gói vùng tạm có tham số lạ: --out"),
+            ("doi_so", r#"["--dgn", "C:\\x.dgn"]"#, "gói vùng tạm có tham số lạ: C:\\x.dgn"),
+            (
+                "doi_so",
+                r#"["--dgn", "{dia_ban}/../../x.dgn"]"#,
+                "gói vùng tạm có đường dẫn lạ: ../../x.dgn",
+            ),
+            (
+                "doi_so",
+                r#"["--dgn", "x{dia_ban}/a.dgn"]"#,
+                "gói vùng tạm có tham số lạ: x{dia_ban}/a.dgn",
+            ),
+            ("doi_so", r#"["--bo", ".."]"#, "gói vùng tạm có tham số lạ: .."),
+            ("thu_muc_dia_ban", r#""../ngoai""#, "gói vùng tạm có đường dẫn lạ: ../ngoai"),
+            ("thu_muc_dia_ban", r#""C:/ngoai""#, "gói vùng tạm có đường dẫn lạ: C:/ngoai"),
+            ("day", r#"["ban_do/bo_a/", "../.."]"#, "gói vùng tạm có đường dẫn lạ: ../.."),
+            ("day", r#"["/ngoai"]"#, "gói vùng tạm có đường dẫn lạ: /ngoai"),
+            ("ma_dia_ban", r#""../../x""#, "gói vùng tạm có đường dẫn lạ: ../../x"),
+            (
+                "tep",
+                r#"[{"duong": "/ngoai/a.dgn", "sha256": "ab", "co": 1}]"#,
+                "gói vùng tạm có đường dẫn lạ: /ngoai/a.dgn",
+            ),
+            (
+                "tep",
+                r#"[{"duong": "a/../../b.dgn", "sha256": "ab", "co": 1}]"#,
+                "gói vùng tạm có đường dẫn lạ: a/../../b.dgn",
+            ),
+            (
+                "tep",
+                r#"[{"duong": "a.dgn", "sha256": "..\\..\\x", "co": 1}]"#,
+                "gói vùng tạm có sha256 lạ",
+            ),
+        ] {
+            assert_eq!(
+                cau(kiem_goi(g, &doi(&buoc, khoa, gia_tri), None)).as_deref(),
+                Some(mong),
+                "{khoa} {gia_tri}"
+            );
+        }
+        for (khoa, gia_tri, mong) in [
+            (
+                "thu_muc_nguon",
+                r#""../../Documents""#,
+                "gói vùng tạm có đường dẫn lạ: ../../Documents",
+            ),
+            ("ma_phien", r#""../p""#, "gói vùng tạm có đường dẫn lạ: ../p"),
+            (
+                "tep",
+                r#"[{"duong": "D:\\a.pdf", "sha256": "ab", "co": 1}]"#,
+                "gói vùng tạm có đường dẫn lạ: D:\\a.pdf",
+            ),
+        ] {
+            assert_eq!(
+                cau(kiem_goi(g, &doi(&ocr, khoa, gia_tri), Some(&ts))).as_deref(),
+                Some(mong),
+                "{khoa} {gia_tri}"
+            );
+        }
+        for (ts_doc, mong) in [
+            (
+                r#"{"don_vi": "../../Documents", "ma_phien": "p1"}"#,
+                "gói vùng tạm có đường dẫn lạ: ../../Documents",
+            ),
+            (
+                r#"{"don_vi": "Thôn A", "ma_phien": "C:\\p"}"#,
+                "gói vùng tạm có đường dẫn lạ: C:\\p",
+            ),
+            (
+                r#"{"don_vi": "Thôn A", "ma_phien": "p1", "ocr_lai": ["AB 1", "--source"]}"#,
+                "gói vùng tạm có tham số lạ: --source",
+            ),
+            (
+                r#"{"don_vi": "--source", "ma_phien": "p1"}"#,
+                "gói vùng tạm có tham số lạ: --source",
+            ),
+        ] {
+            assert_eq!(cau(kiem_goi(g, &j(&ocr), Some(&j(ts_doc)))).as_deref(), Some(mong), "{ts_doc}");
+        }
     }
 }

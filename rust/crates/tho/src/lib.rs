@@ -180,8 +180,8 @@ fn dang_ky(may_chu: &str, ten: Option<&str>, ten_may: &str) -> i32 {
     let dich = khoa::dich_khoa(may_chu);
     if !khoa::ghi_cred(&dich, &khoa_tho, "tho") {
         return thoi(&format!(
-            "✗ Không lưu được khóa vào Windows Credential Manager — đặt biến {} bằng khóa sau rồi chạy: {khoa_tho}",
-            khoa::BIEN_KHOA
+            "✗ Không lưu được khóa vào Windows Credential Manager — khóa vừa cấp cho \"{ten}\" không in ra màn hình và không dùng \
+             được: thu hồi thiết bị đó ở trang quản trị, kiểm Credential Manager của tài khoản Windows này rồi chạy lại dang-ky."
         ));
     }
     let so = kq
