@@ -13,6 +13,7 @@ from core import don_dang_ky as DD
 
 DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff\ufffe\uffff]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
 Chu = Annotated[str, StringConstraints(max_length=500)]
+SO_THANH_VIEN_TOI_DA = 50                       # dòng Mẫu số 15a tối đa — trang: don.ts SO_THANH_VIEN_TOI_DA (cùng số)
 
 
 CANH_BAO_CHU_KY = 'Chưa có chữ ký từ điện thoại — "<Mã> - GCN.pdf" là đơn chưa ký (in ra ký tay, hoặc ký trên điện thoại rồi lưu).'
@@ -39,6 +40,17 @@ class Thua(BaseModel):
     nguon_goc: Chu = ''
 
 
+class ThanhVien(BaseModel):
+    """Một dòng bảng Mẫu số 15a — người sử dụng chung thửa đất (27/11/2026): cột (2)–(8) của mẫu (DD.O_CHUNG_QUYEN)."""
+    ho_ten: Chu = ''
+    nam_sinh: Chu = ''
+    loai_giay_to: Chu = ''
+    so_giay_to: Chu = ''
+    ngay_cap: Chu = ''
+    noi_cap: Chu = ''
+    dia_chi: Chu = ''
+
+
 class DuLieu(BaseModel):
     ho_ten: Chu = ''
     nam_sinh: Chu = ''                          # PL01 (2): in sau họ tên (16/11/2026)
@@ -58,6 +70,7 @@ class DuLieu(BaseModel):
     thoi_han: Chu = ''
     nguon_goc: Chu = ''
     cac_thua: list[Thua] = Field(default_factory=list, max_length=300)
+    chung_quyen: list[ThanhVien] | None = Field(None, max_length=SO_THANH_VIEN_TOI_DA)   # None: không chung quyền; danh sách → đơn kèm trang Mẫu số 15a
 
 
 class ThongBao(BaseModel):
@@ -101,7 +114,10 @@ def chuan_bi(than: DonForm):
             d[k] = sach(v)
     d['giay_to'] = [sach(x) for x in d['giay_to']]
     d['cac_thua'] = [{k: sach(v) for k, v in t.items()} for t in d['cac_thua']]
+    if d['chung_quyen'] is not None:
+        d['chung_quyen'] = [{k: sach(v) for k, v in t.items()} for t in d['chung_quyen']]
     chu = [v for v in d.values() if isinstance(v, str)] + d['giay_to'] + [v for t in d['cac_thua'] for v in t.values()]
+    chu += [v for t in d['chung_quyen'] or () for v in t.values()]
     if any('{{' in v or '}}' in v for v in chu):
         raise LoiForm('du_lieu', 'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.')
     ngay_dung = d.pop('thoi_diem_ngay')
