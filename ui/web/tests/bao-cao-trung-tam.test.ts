@@ -7,7 +7,9 @@ import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import ui from '@nuxt/ui/vue-plugin'
 import { TooltipProvider } from 'reka-ui'
-import { _datMoiTruong } from '../src/api/trung-tam'
+import { trangThai } from '../src/api/trang-thai'
+import { _datMoiTruong, type DiaBanTt } from '../src/api/trung-tam'
+import { web } from '../src/api/web'
 import BaoCaoTrungTam from '../src/components/ra_soat_ocr/BaoCaoTrungTam.vue'
 import type { PhienGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 
@@ -50,12 +52,18 @@ function datFetch(drive: unknown = { bat: false, bao_cao: {} }) {
   }, async () => PHIEN)
   return goi
 }
+// địa bàn đang chọn ở ô Địa bàn làm việc: chữ Thôn / TDP theo cấp (27/11/2026)
+function datCap(cap: string) {
+  web.dsDiaBan = [{ id: 3, ma: 'bac_ninh/x', ten_tinh: 'Bắc Ninh', ten_xa: 'X', cap_xa: cap } as DiaBanTt]
+  trangThai.nguCanh = { dia_ban: 'bac_ninh/x', ten_tinh: 'Bắc Ninh', ten_xa: 'X', tdp: '', co_o_thon: true, co_o_dia_ban: true, tieu_de_tab: '' }
+}
 const oSo = () => Object.fromEntries([...document.body.querySelectorAll('.gtdd-o-so')].map(o =>
   [o.querySelector('.nhan')?.textContent?.trim(), o.querySelector('.gtdd-so-lieu')?.textContent?.trim()]))
 
 describe('BaoCaoTrungTam — hộp Báo cáo Bước 5 trên máy chủ trung tâm', () => {
   it('Phiên này: ba ô số của bảng đang mở; (cả xã): chọn thôn, Kèm đơn ĐKĐĐ, phiên sẽ gom, số cộng các phiên, xếp việc gom', async () => {
     const goi = datFetch()
+    datCap('Xã')
     // UTooltip cần TooltipProvider (trong ứng dụng do UApp cấp)
     const Vo = defineComponent({ setup: () => () => h(TooltipProvider, null, () => h(BaoCaoTrungTam, {
       open: true, diaBanId: 3, phienId: 5, phien: 'ocr_thon_a', bang: 'ra_soat.xlsx', chuaKiem: 1 })) })
@@ -78,6 +86,14 @@ describe('BaoCaoTrungTam — hộp Báo cáo Bước 5 trên máy chủ trung t�
       'Thôn B: Máy thợ đang OCR lại toàn bộ phiên này (Ép chạy lại)', 'Còn 2 dòng chưa kiểm (Thôn A 2)']) expect(chu()).toContain(cau)
     expect(chu()).not.toContain('ddk_thon_a')
     expect(chu()).not.toContain('Hồ sơ của bảng')
+    // phường: tổ dân phố, không phải thôn
+    datCap('Phường')
+    await flushPromises()
+    for (const cau of ['TDP đưa vào báo cáo gom', 'TDP chưa OCR xong (không có trong báo cáo): Thôn C', 'Kèm đơn ĐKĐĐ (chưa có GCN) của TDP chọn',
+      'Báo cáo đã xuất (gom nhiều TDP)', 'Các TDP đã OCR xong']) expect(chu()).toContain(cau)
+    expect(chu()).not.toContain('Thôn đưa vào báo cáo gom')
+    datCap('Xã')
+    await flushPromises()
     expect(oSo()).toMatchObject({ 'Đã kiểm': '30', 'Chưa kiểm': '2', 'Loại bỏ': '4', 'Hồ sơ chưa kiểm hết': '1 / 4' })
     vm.kemDdk = true
     await flushPromises()
@@ -96,6 +112,8 @@ describe('BaoCaoTrungTam — hộp Báo cáo Bước 5 trên máy chủ trung t�
     expect(chu()).not.toContain('Phiên đưa vào báo cáo')
     expect([...document.body.querySelectorAll('button')].find(b => b.textContent?.includes('Xuất báo cáo'))!.disabled).toBe(true)
     w.unmount()
+    web.dsDiaBan = []
+    trangThai.nguCanh = null
   })
 
   it('Xuất kèm hồ sơ GCN/GT: ô như bản trên máy ở cả hai chế độ, cỡ ước lượng theo Phạm vi, việc mang xuat_ho_so, nút Hồ sơ tải bằng vé', async () => {

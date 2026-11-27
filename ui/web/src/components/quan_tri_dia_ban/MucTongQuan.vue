@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
+import { capXaChung, chuThon, chuThonNho } from '../chung/cap-don-vi'
 import Metric from '../chung/Metric.vue'
 import { soThieu, tenXa, tong, viecKhai, type DiaBan, type MaMuc, type TinhTq, type ViecKhai } from './quan-tri'
 import ThuQuyDoiTo from './ThuQuyDoiTo.vue'
@@ -16,11 +17,12 @@ const props = defineProps<{ ds: DiaBan[]; dsTinh: TinhTq[]; daNap: boolean }>()
 const emit = defineEmits<{ mo: [muc: MaMuc] }>()
 
 const t = computed(() => tong(props.ds, props.dsTinh))
+const capChung = computed(() => capXaChung(props.ds.map(d => d.cap_xa)))      // mọi địa bàn cùng cấp → Thôn / TDP; lẫn → Thôn / TDP chung
 const O_SO = computed(() => [
   { nhan: 'Tỉnh / thành phố', so: t.value.tinh },
   { nhan: 'Xã / phường', so: t.value.xa },
-  { nhan: 'Thôn / TDP', so: t.value.thon },
-  { nhan: 'Tờ đã gán thôn', so: t.value.to },
+  { nhan: chuThon(capChung.value), so: t.value.thon },
+  { nhan: `Tờ đã gán ${chuThonNho(capChung.value)}`, so: t.value.to },
   { nhan: 'Hồ sơ quét', so: t.value.ho_so },
   { nhan: 'Phiên', so: t.value.phien },
 ])
@@ -72,7 +74,7 @@ function moViec(k: ViecKhai) {
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium">{{ tenXa(d) }}
                 <span class="font-normal text-[var(--gtdd-chu-phu)]">· {{ d.ten_tinh }}</span></div>
-              <div class="text-xs text-[var(--gtdd-chu-phu)]">{{ d.so_thon }} thôn · {{ d.so_to }} tờ đã gán · {{ d.so_ho_so }} hồ sơ quét · {{ d.so_phien }} phiên</div>
+              <div class="text-xs text-[var(--gtdd-chu-phu)]">{{ d.so_thon }} {{ chuThonNho(d.cap_xa) }} · {{ d.so_to }} tờ đã gán · {{ d.so_ho_so }} hồ sơ quét · {{ d.so_phien }} phiên</div>
             </div>
             <UBadge v-if="d.ma === dangLam?.ma" label="Đang làm" color="neutral" variant="subtle" size="sm" />
             <UBadge v-if="soThieu(d)" :label="`Còn ${soThieu(d)} mục chưa khai`" color="warning" variant="subtle" size="sm" />

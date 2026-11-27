@@ -3,6 +3,8 @@
 // trên máy: câu xong / dừng vì lỗi, dòng thống kê của script, dòng lỗi, câu "Tiếp theo". Nội dung dựng ở may-tho.ts (khungKetQuaBuoc1)
 // từ `ket_qua` của việc: máy chủ đã tóm tắt nhật ký (dong_thong_ke / dong_loi) và ghi bảng Bước 1 của địa bàn (phan_loai).
 import { computed } from 'vue'
+import { capXaDangChon } from '../../api/web'
+import { chuThonNho } from '../chung/cap-don-vi'
 import { khungKetQuaBuoc1, type ViecTho } from './may-tho'
 
 const props = defineProps<{ viec: ViecTho }>()
@@ -28,7 +30,7 @@ const k = computed(() => khungKetQuaBuoc1(props.viec))
       <RouterLink to="/nhap_don" class="underline">Nhập đơn đăng ký</RouterLink>.
     </p>
     <p v-else-if="k.tiepTheo === 'tach'" class="text-sm text-[var(--gtdd-chu-phu)]">
-      File của từng thôn nằm ở bảng Kết quả bên dưới — bấm Tải về.
+      File của từng {{ chuThonNho(capXaDangChon()) }} nằm ở bảng Kết quả bên dưới — bấm Tải về.
     </p>
   </section>
 </template>
