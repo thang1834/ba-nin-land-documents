@@ -22,6 +22,7 @@ from trung_tam import ra_soat as RS
 GIO_VN = timezone(timedelta(hours=7))
 TRAN_CHI_TIET = 200             # dòng lich_su mỗi lần xem chi tiết
 TRAN_EXCEL = 50_000             # dòng (ô) của một file Excel
+TRANG_TOI_DA = 1_000_000        # tham số `trang` của GET /api/v1/nhat-ky (bản Rust nhường ngoài khoảng)
 LO_DOC = 500
 DAI_O = 32_000                  # Excel chỉ chứa 32.767 ký tự một ô
 
@@ -138,13 +139,20 @@ def _tom_tat(v):
 
 
 # ------------------------------------------------------------------------------------------------------------ lọc, dòng
-def dieu_kien(nguoi_dung_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=None, nguon=None, luot=None, tim=None, tu_luc=None, den_luc=None,
-              truoc_id=None):
-    """Điều kiện WHERE của bộ lọc. `tim`: mã hồ sơ / đơn / dòng / tờ-thửa có chứa chữ này, không phân biệt hoa thường — cột ma, doi_tuong_id
-    của dòng nhật ký, hoặc dòng lịch sử cùng lượt (việc cả lô: OCR, gộp, đẩy dữ liệu)."""
+def ma_co_ten(ten, tim):
+    """Các mã của bảng tên {mã: tên} mà tên có chứa `tim` (không phân biệt hoa thường) — tìm theo chữ người đọc thấy ở cột Việc / Nguồn."""
+    t = tim.lower()
+    return [k for k, v in ten.items() if t in v.lower()]
+
+
+def dieu_kien(nguoi_dung_id=None, thiet_bi_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=None, nguon=None, luot=None, tim=None,
+              tu_luc=None, den_luc=None, truoc_id=None):
+    """Điều kiện WHERE của bộ lọc. `tim` (không phân biệt hoa thường): mã hồ sơ / đơn / dòng / tờ-thửa có chứa chữ này — cột ma, doi_tuong_id
+    của dòng nhật ký, hoặc dòng lịch sử cùng lượt (việc cả lô: OCR, gộp, đẩy dữ liệu); hoặc chữ trong phần trước / sau (tên, Gmail, giá trị
+    ô), Gmail / họ tên của người làm, tên máy, tên việc / loại / nguồn (TEN_HANH_DONG, TEN_DOI_TUONG, TEN_NGUON)."""
     N, L = M.NhatKy, M.LichSu
-    dk = [cot == v for cot, v in ((N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong), (N.hanh_dong, hanh_dong), (N.nguon, nguon),
-                                  (N.luot, luot)) if v is not None]
+    dk = [cot == v for cot, v in ((N.thiet_bi_id, thiet_bi_id), (N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong), (N.hanh_dong, hanh_dong),
+                                  (N.nguon, nguon), (N.luot, luot)) if v is not None]
     if nguoi_dung_id is not None:                        # việc nền, đẩy dữ liệu: dòng chỉ có email của người đó (cột Người của trang)
         email = select(M.NguoiDung.email).where(M.NguoiDung.id == nguoi_dung_id).scalar_subquery()
         dk.append(or_(N.nguoi_dung_id == nguoi_dung_id, and_(N.nguoi_dung_id.is_(None), N.email == email)))
@@ -159,7 +167,13 @@ def dieu_kien(nguoi_dung_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=Non
             return or_(*(func.strpos(func.lower(c), func.lower(tim)) > 0 for c in cot))
         # không viết "… OR luot IN (…)": lịch sử vài trăm nghìn dòng thì PostgreSQL dò danh sách lượt lại cho từng dòng nhật ký (hàng phút)
         luot_khop = select(L.luot).where(co(L.ma, L.ma_ho_so)).distinct().subquery()
-        dk.append(N.id.in_(select(N.id).where(co(N.ma, N.doi_tuong_id)).union(select(N.id).join(luot_khop, luot_khop.c.luot == N.luot))))
+        ten = [cot.in_(ma) for cot, bang in ((N.hanh_dong, TEN_HANH_DONG), (N.doi_tuong, TEN_DOI_TUONG), (N.nguon, TEN_NGUON))
+               if (ma := ma_co_ten(bang, tim))]
+        nguoi = select(M.NguoiDung.id).where(co(M.NguoiDung.email, M.NguoiDung.ho_ten))
+        may = select(M.ThietBi.id).where(co(M.ThietBi.ten))
+        rieng = or_(co(N.ma, N.doi_tuong_id, N.email, cast(N.truoc, String), cast(N.sau, String)), N.nguoi_dung_id.in_(nguoi),
+                    N.thiet_bi_id.in_(may), *ten)
+        dk.append(N.id.in_(select(N.id).where(rieng).union(select(N.id).join(luot_khop, luot_khop.c.luot == N.luot))))
     return dk
 
 

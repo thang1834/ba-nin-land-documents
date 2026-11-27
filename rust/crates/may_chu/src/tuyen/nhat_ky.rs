@@ -7,7 +7,7 @@ use sqlx::{Postgres, QueryBuilder, Row};
 
 use super::chung::{Cap, tra};
 use super::{TruyVan, YeuCau};
-use crate::bang_py::{COT_RA_SOAT, NHAT_KY_BANG_CUA, TEN_DOI_TUONG, TEN_HANH_DONG, TEN_O};
+use crate::bang_py::{COT_RA_SOAT, NHAT_KY_BANG_CUA, TEN_DOI_TUONG, TEN_HANH_DONG, TEN_NGUON, TEN_O};
 use crate::csdl::{gio, json};
 use crate::json_py::{J, chu_so, ngay_thuong};
 use crate::loi_api::{Kq, Loi, khong_co};
@@ -60,23 +60,64 @@ fn ra_dong(r: &PgRow) -> Kq<Dong> {
     })
 }
 
+/// nhat_ky_xem.TRANG_TOI_DA
+const TRANG_TOI_DA: i64 = 1_000_000;
+
 pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
+    #[derive(Serialize)]
+    struct Trang {
+        dong: Vec<Dong>,
+        tong: i64,
+    }
     let tv = yc.truy_van();
     let gioi_han = tv.so("gioi_han")?.unwrap_or(100);
     if !(1..=500).contains(&gioi_han) {
         return Err(Loi::Nhuong("gioi_han ngoài 1–500"));
     }
-    let mut cau: QueryBuilder<Postgres> = QueryBuilder::new(concat!(chon!(), " WHERE true"));
-    dieu_kien(&tv, &mut cau)?;
-    if let Some(v) = tv.so("truoc_id")? {
-        cau.push(" AND id < ").push_bind(v);
+    let trang = tv.so("trang")?;
+    if trang.is_some_and(|t| !(1..=TRANG_TOI_DA).contains(&t)) {
+        return Err(Loi::Nhuong("trang ngoài 1–1.000.000"));
     }
+    let truoc_id = tv.so("truoc_id")?;
+    let loc = |dau: &'static str| -> Kq<QueryBuilder<Postgres>> {
+        let mut cau = QueryBuilder::new(dau);
+        dieu_kien(&tv, &mut cau)?;
+        if let Some(v) = truoc_id {
+            cau.push(" AND id < ").push_bind(v);
+        }
+        Ok(cau)
+    };
+    let mut cau = loc(concat!(chon!(), " WHERE true"))?;
     cau.push(" ORDER BY nhat_ky.id DESC LIMIT ").push_bind(gioi_han);
+    if let Some(t) = trang {
+        cau.push(" OFFSET ").push_bind((t - 1) * gioi_han);
+    }
 
     let (mut kn, ai) = yc.vao().await?;
     ai.chi_admin()?;
-    let ra = cau.build().fetch_all(&mut *kn).await?.iter().map(ra_dong).collect::<Kq<Vec<_>>>()?;
-    kn.tra(&ra).await
+    let tong = match trang {
+        Some(_) => Some(
+            loc("SELECT count(*) FROM nhat_ky WHERE true")?
+                .build_query_scalar::<i64>()
+                .fetch_one(&mut *kn)
+                .await?,
+        ),
+        None => None,
+    };
+    let dong = cau.build().fetch_all(&mut *kn).await?.iter().map(ra_dong).collect::<Kq<Vec<_>>>()?;
+    match tong {
+        Some(tong) => kn.tra(&Trang { dong, tong }).await,
+        None => kn.tra(&dong).await,
+    }
+}
+
+/// nhat_ky_xem.ma_co_ten: mã của bảng tên mà tên có chứa `tim` (không phân biệt hoa thường).
+fn ma_co_ten(bang: &[(&str, &str)], tim: &str) -> Vec<String> {
+    let t = tim.to_lowercase();
+    bang.iter()
+        .filter(|(_, ten)| ten.to_lowercase().contains(&t))
+        .map(|(ma, _)| (*ma).to_string())
+        .collect()
 }
 
 /// nhat_ky_xem.dieu_kien (trừ `truoc_id`): nối các điều kiện của bộ lọc vào `cau` (đã có " WHERE …"). Lọc theo giờ → nhường.
@@ -92,8 +133,10 @@ pub(crate) fn dieu_kien(tv: &TruyVan, cau: &mut QueryBuilder<Postgres>) -> Kq<()
             .push_bind(v)
             .push(")))");
     }
-    if let Some(v) = tv.so("dia_ban_id")? {
-        cau.push(" AND dia_ban_id = ").push_bind(v);
+    for (ten, dieu_kien) in [("thiet_bi_id", " AND thiet_bi_id = "), ("dia_ban_id", " AND dia_ban_id = ")] {
+        if let Some(v) = tv.so(ten)? {
+            cau.push(dieu_kien).push_bind(v);
+        }
     }
     for (ten, dieu_kien) in [
         ("doi_tuong", " AND doi_tuong = "),
@@ -107,17 +150,29 @@ pub(crate) fn dieu_kien(tv: &TruyVan, cau: &mut QueryBuilder<Postgres>) -> Kq<()
     }
     if let Some(v) = tv.chu("tim")?.filter(|v| !v.is_empty()) {
         // không "… OR luot IN (…)": lịch sử lớn thì PostgreSQL dò lại danh sách lượt cho từng dòng (như nhat_ky_xem.dieu_kien)
-        let co = |cau: &mut QueryBuilder<Postgres>, a: &str, b: &str| {
-            cau.push(format!(" strpos(lower({a}), lower("))
-                .push_bind(v.to_string())
-                .push(format!(")) > 0 OR strpos(lower({b}), lower("))
-                .push_bind(v.to_string())
-                .push(")) > 0");
+        let co = |cau: &mut QueryBuilder<Postgres>, cot: &[&str]| {
+            for (i, c) in cot.iter().enumerate() {
+                cau.push(format!("{} strpos(lower({c}), lower(", if i > 0 { " OR" } else { "" }))
+                    .push_bind(v.to_string())
+                    .push(")) > 0");
+            }
         };
+        // mã, phần trước / sau, Gmail / họ tên người làm, tên máy, tên việc / loại / nguồn
         cau.push(" AND id IN (SELECT id FROM nhat_ky WHERE");
-        co(cau, "ma", "doi_tuong_id");
+        co(cau, &["ma", "doi_tuong_id", "email", "truoc::text", "sau::text"]);
+        cau.push(" OR nguoi_dung_id IN (SELECT id FROM nguoi_dung WHERE");
+        co(cau, &["email", "ho_ten"]);
+        cau.push(") OR thiet_bi_id IN (SELECT id FROM thiet_bi WHERE");
+        co(cau, &["ten"]);
+        cau.push(")");
+        for (cot, bang) in [("hanh_dong", TEN_HANH_DONG), ("doi_tuong", TEN_DOI_TUONG), ("nguon", TEN_NGUON)] {
+            let ma = ma_co_ten(bang, v);
+            if !ma.is_empty() {
+                cau.push(format!(" OR {cot} = ANY(")).push_bind(ma).push(")");
+            }
+        }
         cau.push(" UNION SELECT n.id FROM nhat_ky n JOIN (SELECT DISTINCT luot FROM lich_su WHERE");
-        co(cau, "ma", "ma_ho_so");
+        co(cau, &["ma", "ma_ho_so"]);
         cau.push(") k ON k.luot = n.luot)");
     }
     Ok(())
@@ -328,6 +383,13 @@ pub(crate) fn cac_o(truoc: &J, sau: &J, bang: &str) -> Kq<Vec<O>> {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn ma_theo_ten() {
+        assert_eq!(ma_co_ten(TEN_NGUON, "GỘP"), ["gop"]);
+        assert_eq!(ma_co_ten(&[("a", "Sửa tay"), ("b", "Sửa thẳng"), ("c", "Xóa")], "sửa"), ["a", "b"]);
+        assert!(ma_co_ten(TEN_HANH_DONG, "không có tên này").is_empty());
+    }
 
     #[test]
     fn o_khac_nhau() {
