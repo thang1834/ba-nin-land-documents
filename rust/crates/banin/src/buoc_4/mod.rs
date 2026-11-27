@@ -6,6 +6,24 @@
 //! (mã [`nhuong::MA_NHUONG`]) trước khi in / ghi gì. Trong `--chi-tao-ra-soat`, mọi chỗ bản Python chết bằng traceback (JSON / manifest
 //! hỏng hay thiếu khóa, kiểu lạ) cũng nhường; mọi thứ được đọc và kiểm hết trước khi ghi file đầu tiên.
 
+#[cfg(windows)]
+mod canh_bao;
+#[cfg(windows)]
+mod dia_ban;
+#[cfg(windows)]
+mod don_vi;
+#[cfg(windows)]
+mod ho_so;
+#[cfg(windows)]
+mod khung;
+#[cfg(windows)]
+pub mod pdf;
+pub mod python;
+#[cfg(windows)]
+mod tiep_nhan;
+#[cfg(windows)]
+mod trang;
+
 use std::borrow::Cow;
 use std::fs;
 use std::io::Write;
@@ -34,7 +52,7 @@ const DUNG_SOM: &str = "chưa OCR: Bước 4 ngừng nhận hồ sơ mới vì t
 /// `CACH_DUNG_SOM`
 const CACH_DUNG_SOM: &str = "đăng nhập lại tài khoản đó trong dashboard 9router (http://localhost:20128/dashboard)";
 /// `TRANG_KEYS`
-const TRANG_KEYS: [&str; 8] = [
+pub(crate) const TRANG_KEYS: [&str; 8] = [
     "trang_ok",
     "trang_loi",
     "trang_thieu_engine",
@@ -211,8 +229,11 @@ fn chay_kq(c: &mut CauHinh, g: &GiaTri, ra: &mut String) -> Kq<u8> {
     let Some(dot) = dot else {
         return nhuong("thiếu mã phiên");
     };
-    if !g.co("--chi-tao-ra-soat") || g.co("--toa-do") || g.co("--toa-do-llm") {
-        return nhuong("chế độ OCR / phân tích lại / tọa độ chưa có bản Rust");
+    if g.co("--toa-do") || g.co("--toa-do-llm") {
+        return nhuong("--toa-do chưa có bản Rust");
+    }
+    if !g.co("--chi-tao-ra-soat") {
+        return chay_ocr(c, g, &dot, don_vi.as_deref(), ddk);
     }
     let dd = c.ap_dung_dia_ban(g.lay("--dia-ban"), Some(&dot))?;
     let td = thu_muc_dot(&dot, &dd.dot)?;
@@ -246,8 +267,56 @@ fn chay_kq(c: &mut CauHinh, g: &GiaTri, ra: &mut String) -> Kq<u8> {
     Ok(0)
 }
 
+/// Chế độ OCR: chỉ OCR theo đơn vị hồ sơ GCN (`ocr_theo_don_vi`) có bản Rust (máy thợ Windows); khác → nhường.
+fn chay_ocr(c: &mut CauHinh, g: &GiaTri, dot: &str, don_vi: Option<&str>, ddk: bool) -> Kq<u8> {
+    let Some(don_vi) = don_vi else {
+        return nhuong("--dot --source (không theo đơn vị) chưa có bản Rust");
+    };
+    if ddk || g.co("--phan-tich-lai") || g.co("--ghi-de") || g.co("--ocr-lai") || g.co("--skip-ocr") {
+        return nhuong("--loai ddk / --phan-tich-lai / --ghi-de / --ocr-lai / --skip-ocr chưa có bản Rust");
+    }
+    if g.lay("--engine").is_some_and(|e| e != "llm") {
+        return nhuong("--engine tesseract");
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (c, g, dot, don_vi);
+        nhuong("OCR bản Rust chỉ có trên Windows")
+    }
+    #[cfg(windows)]
+    {
+        let dd = c.ap_dung_dia_ban(g.lay("--dia-ban"), Some(dot))?;
+        let td = thu_muc_dot(dot, &dd.dot)?;
+        if c.doc_ma_xa(None, None).is_empty() {
+            return nhuong("địa bàn chưa khai mã xã (bản Python tra bảng địa chỉ 2 cấp)");
+        }
+        let gach = "=".repeat(80);
+        let dia_ban = c.dia_ban.clone().unwrap_or_else(|| "None".into());
+        let dau = format!(
+            "{gach}
+BƯỚC 4: TIẾP NHẬN VÀ OCR HỒ SƠ QUÉT — ĐƠN VỊ {}
+{gach}
+   Địa bàn: {dia_ban} — phiên: {dot} → {}
+",
+            don_vi.to_uppercase(),
+            tep::chu(&td.dot)
+        );
+        don_thu_muc_tam_sot(&thu_muc_tam(), TAM_SOT_GIAY);
+        let workers = g.lay("--workers").and_then(|w| loi::py::cat(w).parse::<i64>().ok()).unwrap_or(1);
+        let ts = don_vi::ThamSo {
+            don_vi: don_vi.to_string(),
+            dot: dot.to_string(),
+            source: g.lay("--source").map(str::to_string),
+            khong_sap_xep: g.co("--khong-sap-xep"),
+            ke_ca_da_lam: g.co("--ke-ca-da-lam"),
+            workers,
+        };
+        don_vi::chay(c, &ts, &dia_ban, &td, dau)
+    }
+}
+
 /// `tempfile.gettempdir()`: TMPDIR, TEMP, TMP rồi thư mục tạm của hệ thống
-fn thu_muc_tam() -> PathBuf {
+pub(crate) fn thu_muc_tam() -> PathBuf {
     ["TMPDIR", "TEMP", "TMP"]
         .iter()
         .filter_map(std::env::var_os)
@@ -268,10 +337,10 @@ struct Muc {
 }
 
 /// Hồ sơ của `group_by_ho_so`: tên file GCN, GT
-struct Nhom {
-    ma: String,
-    gcn: Vec<String>,
-    gt: Vec<String>,
+pub(crate) struct Nhom {
+    pub ma: String,
+    pub gcn: Vec<String>,
+    pub gt: Vec<String>,
 }
 
 /// Mọi thứ đọc được của phiên, đã kiểm kiểu (chỗ bản Python chết → nhường).
@@ -364,30 +433,40 @@ fn chu_muc(e: &JTu, k: &str) -> Kq<String> {
     }
 }
 
+/// `_dong_tu_json(hs)`: dòng của một JSON hồ sơ (`_id` thiếu → `<Mã>#n`, ô D / J dạng ISO → ngày); khóa không vào bảng bỏ đi.
+pub(crate) fn dong_tu_json(j: &J) -> Kq<Vec<Tu>> {
+    let (Some(J::Chu(ma)), Some(J::Ds(ds))) = (j.lay("ma_ho_so"), j.lay("rows")) else {
+        return kc("JSON hồ sơ thiếu ma_ho_so / rows hay kiểu lạ");
+    };
+    let mut rows = Vec::new();
+    for (n, r) in ds.iter().enumerate() {
+        let V::Tu(mut t) = v_tu_j(r)? else {
+            return kc("dòng không phải dict");
+        };
+        t.0.retain(|(k, _)| so_sach::ra_soat::COT.iter().any(|(c, _)| *c == k) || KHOA_B4.contains(&k.as_ref()));
+        if t.lay("_id").is_none() {
+            t.0.push((Cow::Borrowed("_id"), V::Chu(format!("{ma}#{}", n + 1))));
+        }
+        for (k, v) in &mut t.0 {
+            if k == "D" || k == "J" {
+                khoi_phuc_ngay(v)?;
+            }
+        }
+        rows.push(t);
+    }
+    Ok(rows)
+}
+
 fn doc_phien(dot: &Path) -> Kq<Phien> {
     let mut hs = Vec::new();
     let mut ma_hs = Vec::new();
     let mut rows = Vec::new();
     for p in tim_json_ho_so(dot) {
         let j = doc_json_chet(&p)?;
-        let (Some(J::Chu(ma)), Some(J::Ds(ds))) = (j.lay("ma_ho_so"), j.lay("rows")) else {
+        let Some(J::Chu(ma)) = j.lay("ma_ho_so") else {
             return kc("JSON hồ sơ thiếu ma_ho_so / rows hay kiểu lạ");
         };
-        for (n, r) in ds.iter().enumerate() {
-            let V::Tu(mut t) = v_tu_j(r)? else {
-                return kc("dòng không phải dict");
-            };
-            t.0.retain(|(k, _)| so_sach::ra_soat::COT.iter().any(|(c, _)| *c == k) || KHOA_B4.contains(&k.as_ref()));
-            if t.lay("_id").is_none() {
-                t.0.push((Cow::Borrowed("_id"), V::Chu(format!("{ma}#{}", n + 1))));
-            }
-            for (k, v) in &mut t.0 {
-                if k == "D" || k == "J" {
-                    khoi_phuc_ngay(v)?;
-                }
-            }
-            rows.push(t);
-        }
+        rows.extend(dong_tu_json(&j)?);
         ma_hs.push(ma.clone());
         hs.push(j);
     }
@@ -476,14 +555,14 @@ fn doc_phien(dot: &Path) -> Kq<Phien> {
 }
 
 /// Phần địa bàn `build_rows` hỏi khi dựng dòng chờ: mã xã (`config.doc_ma_xa`), bảng quy đổi tờ, thôn / tổ của phiên.
-struct DiaBanCho {
-    ma_xa: String,
-    bang: Option<Bang>,
-    don_vi: Option<String>,
+pub(crate) struct DiaBanCho {
+    pub ma_xa: String,
+    pub bang: Option<Bang>,
+    pub don_vi: Option<String>,
 }
 
 /// `_dong_ho_so_loi`: một dòng "Chưa OCR xong" cho hồ sơ ném lỗi khi OCR (không có JSON).
-fn dong_ho_so_loi(g: &Nhom, loi_hs: &str, theo_don_vi: bool, dia: &DiaBanCho) -> Kq<Vec<Tu>> {
+pub(crate) fn dong_ho_so_loi(g: &Nhom, loi_hs: &str, theo_don_vi: bool, dia: &DiaBanCho) -> Kq<Vec<Tu>> {
     let ds = |x: &[String]| V::Ds(x.iter().map(|s| V::Chu(s.clone())).collect());
     let files = V::Tu(Tu(vec![
         (Cow::Borrowed("GCN"), ds(&g.gcn)),
@@ -646,7 +725,7 @@ fn dem_trang_json(hs_list: &[J]) -> Kq<Vec<(&'static str, i64)>> {
 }
 
 /// `str(r.get('_phan_loai') or '').startswith('Đủ')`; kiểu khác chuỗi → nhường
-fn du(r: &Tu) -> Kq<bool> {
+pub(crate) fn du(r: &Tu) -> Kq<bool> {
     match r.lay("_phan_loai") {
         Some(V::Chu(s)) => Ok(s.starts_with("Đủ")),
         Some(x) if x.co() => kc("_phan_loai không phải chữ"),
