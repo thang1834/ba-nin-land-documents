@@ -10,7 +10,8 @@ use tokio::process::{Child, Command};
 #[tokio::main]
 async fn main() -> ExitCode {
     // `banin-may-chu kho-drive dong-bo|muc-luc …` = python -m trung_tam.kho_drive (crate kho_drive; mã 75 = nhường bản Python)
-    let argv: Vec<String> = std::env::args().skip(1).collect();
+    // args_os: `std::env::args()` panic khi tham số không phải UTF-8; chữ lạ thành U+FFFD → kho_drive không nhận ra → nhường
+    let argv: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     if argv.first().is_some_and(|a| a == "kho-drive") {
         return ExitCode::from(kho_drive::chay(&argv[1..]).await);
     }

@@ -11,6 +11,7 @@ pub mod dong_bo;
 pub mod he_thong;
 pub mod kho;
 pub mod muc_luc;
+pub mod sheet;
 
 use std::collections::HashSet;
 use std::io::Write;
@@ -30,8 +31,17 @@ pub const BIEN_GOOGLE_THU: &str = "BANIN_GOOGLE_GOC_THU";
 
 #[derive(Debug, PartialEq)]
 enum Lenh {
-    DongBo { tran_gb: Option<f64> },
-    MucLuc { thu: bool },
+    DongBo {
+        tran_gb: Option<f64>,
+    },
+    MucLuc {
+        thu: bool,
+    },
+    /// Lượt đồng bộ nền một loại Sheet; `in_kq`: in kết quả (test so với bản Python).
+    Sheet {
+        phan_loai: bool,
+        in_kq: bool,
+    },
 }
 
 /// Ghi lý do nhường vào `BANIN_LENH_NHUONG` (như các lệnh `banin`) rồi trả mã 75.
@@ -64,6 +74,10 @@ fn doc_lenh(argv: &[String]) -> Option<Lenh> {
             .map(|t| Lenh::DongBo { tran_gb: Some(t) }),
         ["muc-luc"] => Some(Lenh::MucLuc { thu: false }),
         ["muc-luc", "--thu"] => Some(Lenh::MucLuc { thu: true }),
+        ["sheet", loai] | ["sheet", loai, "--in-ket-qua"] if matches!(*loai, "so-theo-doi" | "phan-loai") => Some(Lenh::Sheet {
+            phan_loai: *loai == "phan-loai",
+            in_kq: a.len() == 3,
+        }),
         _ => None,
     }
 }
@@ -168,6 +182,35 @@ pub async fn chay(argv: &[String]) -> u8 {
             };
             in_json(&kq);
             0
+        }
+        Lenh::Sheet { phan_loai, in_kq } => {
+            drop(kn);
+            let kq = if phan_loai {
+                sheet::phan_loai::chay(&db_url, &dr, &kho).await.map(|ds| {
+                    ds.into_iter()
+                        .map(|((db, dot), id)| J::Ds(vec![J::Nguyen(db), J::Chu(dot), J::from(id)]))
+                        .collect::<Vec<_>>()
+                })
+            } else {
+                let gio = (chrono::Utc::now() + chrono::TimeDelta::hours(7))
+                    .format("%H:%M %d/%m/%Y")
+                    .to_string();
+                sheet::so_theo_doi::chay(&db_url, &dr, &gio).await.map(|ds| {
+                    ds.into_iter()
+                        .map(|(db, id)| J::Ds(vec![J::Nguyen(db), J::from(id)]))
+                        .collect::<Vec<_>>()
+                })
+            };
+            match kq {
+                Ok(ds) => {
+                    if in_kq {
+                        let mut o = std::io::stdout().lock();
+                        let _ = writeln!(o, "{}", ghi(&J::Ds(ds), None, false));
+                    }
+                    0
+                }
+                Err(ly_do) => nhuong(&ly_do),
+            }
         }
         Lenh::MucLuc { thu } => {
             let du_lieu = match muc_luc::doc_csdl(&mut kn).await {
