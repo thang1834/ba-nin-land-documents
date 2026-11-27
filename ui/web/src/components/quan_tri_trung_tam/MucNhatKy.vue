@@ -129,11 +129,7 @@ const moTaDong = (d: DongNhatKy) =>
 </script>
 
 <template>
-  <section class="gtdd-qt-the">
-    <div class="flex flex-wrap items-center gap-2">
-      <h2 class="min-w-0 flex-1 font-semibold">Nhật ký</h2>
-      <UButton label="Xuất Excel" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="sm" :loading="xuat.dang.value" @click="xuat.chay()" />
-    </div>
+  <section class="gtdd-qt-the" aria-label="Nhật ký">
     <div class="flex flex-wrap items-center gap-2">
       <UInput v-model="tt.loc.tim" :icon="bieuTuong('search')" placeholder="Mã, tên, Gmail, việc…" class="w-56 max-w-full" aria-label="Tìm trong nhật ký"
               @keydown.enter="napLai" />
@@ -151,6 +147,8 @@ const moTaDong = (d: DongNhatKy) =>
           <UButton :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm" aria-label="Bỏ lọc" @click="Object.assign(tt.loc, locTrong())" />
         </UTooltip>
       </div>
+      <UButton label="Xuất Excel" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="sm" class="ml-auto" :loading="xuat.dang.value"
+               @click="xuat.chay()" />
     </div>
     <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
 
