@@ -6,7 +6,8 @@
 //! gặp dạng bản Rust chưa làm thì nhường (mã 75) — chữ gom bỏ đi, không ghi gì của phiên. Giai đoạn B ghi thật, in từng dòng ngay.
 //! Nhường: `--ghi-de`, `--ocr-lai`, `--skip-ocr`, `--engine tesseract`, `--source` là file, ảnh chụp cần ghép, hồ sơ chưa OCR xong ở chính
 //! phiên (OCR lại), tong_ket có 'ocr_lai', JSON hồ sơ mà manifest chưa có (bù từ JSON), hồ sơ mới mà bảng đã có dòng máy đọc của mã đó,
-//! PDF mà kiểm PDF bản Rust báo lỗi, không có pdfium, có lớp chữ mà không có Python cho trợ thủ, có rapidocr mà không dựng được máy đọc.
+//! PDF mà kiểm PDF bản Rust báo lỗi hay có form, `--workers` > 61, ID dòng có chữ số ngoài ASCII, không có pdfium, có lớp chữ mà không
+//! có Python cho trợ thủ, có rapidocr mà không dựng được máy đọc.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -413,7 +414,9 @@ fn ocr_cac_ho_so(
     let n = groups.len();
     let bao = Mutex::new(CanhBaoDonDap::moi(true));
     let hang: Mutex<std::ops::Range<usize>> = Mutex::new(0..n);
-    let (gui_xong, nhan_xong) = mpsc::channel::<(usize, Xong)>();
+    // mỗi hồ sơ xong: (số, kết quả, kênh báo đã xử lý) — luồng OCR chờ luồng chính cộng cảnh báo dồn dập (`bao.them`) rồi mới nhận hồ sơ
+    // kế tiếp: như vòng một tiến trình của bản Python, tài khoản 9router mất đăng nhập thì không nhận thêm hồ sơ nào (kiểm chéo 27/11/2026)
+    let (gui_xong, nhan_xong) = mpsc::channel::<(usize, Xong, mpsc::Sender<()>)>();
     let mut bo: Vec<String> = Vec::new();
     std::thread::scope(|s| {
         let kt = Arc::clone(&khung_trang);
@@ -437,6 +440,7 @@ fn ocr_cac_ho_so(
             let gui_xong = gui_xong.clone();
             let (hang, bao) = (&hang, &bao);
             s.spawn(move || {
+                let (bao_xong, cho_xong) = mpsc::channel::<()>();
                 loop {
                     if bao.lock().is_ok_and(|b| b.dung) {
                         break;
@@ -450,7 +454,7 @@ fn ocr_cac_ho_so(
                         Ok(k) => Xong::Ok(k),
                         Err(e) => Xong::Loi(format!("{}: {}", e.0, e.1)),
                     };
-                    if gui_xong.send((i, r)).is_err() {
+                    if gui_xong.send((i, r, bao_xong.clone())).is_err() || cho_xong.recv().is_err() {
                         break;
                     }
                 }
@@ -458,8 +462,10 @@ fn ocr_cac_ho_so(
         }
         drop(gui_xong);
         let mut da = vec![false; n];
-        for (thu, (i, r)) in nhan_xong.iter().enumerate() {
+        for (thu, (i, r, xong)) in nhan_xong.iter().enumerate() {
             let thu = thu + 1;
+            // báo luồng OCR khi rơi khỏi vòng này (đã cộng cảnh báo dồn dập)
+            let _bao = BaoXong(xong);
             let Some((ma, docs)) = groups.get(i) else { continue };
             if let Some(x) = da.get_mut(i) {
                 *x = true;
@@ -607,6 +613,15 @@ fn ocr_cac_ho_so(
         ));
     }
     kq
+}
+
+/// Báo luồng OCR (đang chờ) là luồng chính đã xử lý xong kết quả của nó, khi rơi khỏi phạm vi.
+struct BaoXong(mpsc::Sender<()>);
+
+impl Drop for BaoXong {
+    fn drop(&mut self) {
+        let _ = self.0.send(());
+    }
 }
 
 /// Đếm hồ sơ đã tính xong tọa độ (cả khi lỗi) khi rơi khỏi phạm vi.
@@ -945,6 +960,10 @@ fn giai_doan_a(c: &CauHinh, ts: &ThamSo, td: &cau_hinh::duong_dan::Phien, ra: &m
         return nhuong("không có hồ sơ mới nhưng phiên đã có kết quả (gộp / nối bù)");
     }
     // --- các kiểm của bản Rust trước khi ghi gì
+    if ts.workers > 61 {
+        // bản Python: ProcessPoolExecutor trên Windows từ chối max_workers > 61 (ValueError sau khi đã tiếp nhận) — làm như bản Python
+        return nhuong("--workers > 61 (bản Python báo lỗi)");
+    }
     let mut env = moi_truong(c);
     let tep_pdf = super::pdf::tim(&c.goc_du_an).ok_or(Ngung::Nhuong("không thấy thư viện pdfium".into()))?;
     super::pdf::nap(&tep_pdf).map_err(Ngung::Nhuong)?;
@@ -956,8 +975,11 @@ fn giai_doan_a(c: &CauHinh, ts: &ThamSo, td: &cau_hinh::duong_dan::Phien, ra: &m
                 f.push(x);
             }
             let (_, l) = cau_hinh::pdf::inspect_pdf(&f);
-            if !l.is_empty() || super::pdf::mo_duoc(&f).is_err() {
-                return nhuong("PDF lỗi (câu lỗi bản Rust có thể khác pypdf / pypdfium2)");
+            match super::pdf::mo_duoc(&f) {
+                Err(super::pdf::Loi::Nhuong(ly_do)) => return nhuong(ly_do),
+                Err(_) => return nhuong("PDF lỗi (câu lỗi bản Rust có thể khác pypdf / pypdfium2)"),
+                Ok(()) if !l.is_empty() => return nhuong("PDF lỗi (câu lỗi bản Rust có thể khác pypdf / pypdfium2)"),
+                Ok(()) => {}
             }
             if super::pdf::co_chu(&f).unwrap_or(true) && py.is_none() {
                 return nhuong("PDF có lớp chữ mà không có Python cho trợ thủ lớp chữ");
@@ -994,6 +1016,12 @@ fn giai_doan_a(c: &CauHinh, ts: &ThamSo, td: &cau_hinh::duong_dan::Phien, ra: &m
             Err(_) => return nhuong("bảng rà soát đọc lỗi"),
         };
         for i in ids {
+            // '<Mã>#<n>' mà n có chữ số ngoài ASCII: `str.isdigit()` / `\d` của bản Python nhận (int() đọc được hay ném lỗi), bản Rust không
+            if i.rsplit_once('#')
+                .is_some_and(|(_, n)| !n.is_ascii() && n.chars().all(char::is_numeric))
+            {
+                return nhuong("ID dòng có chữ số ngoài ASCII");
+            }
             if so_id(&i) != 0
                 && let Some((m, _)) = i.rsplit_once('#')
                 && moi.iter().any(|x| khoa(&x.0) == khoa(m))

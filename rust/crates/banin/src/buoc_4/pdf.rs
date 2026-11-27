@@ -86,7 +86,7 @@ pub fn nap(tep: &Path) -> Result<(), String> {
                 for yc in nhan {
                     match yc {
                         YeuCau::Dung(f, chi, co, tra) => drop(tra.send(dung(&p, &f, chi, co))),
-                        YeuCau::MoDuoc(f, tra) => drop(tra.send(p.load_pdf_from_file(&f, None).map(drop).map_err(loi_pdf))),
+                        YeuCau::MoDuoc(f, tra) => drop(tra.send(mo_duoc_trong(&p, &f))),
                         YeuCau::CoChu(f, tra) => drop(tra.send(co_chu_trong(&p, &f))),
                     }
                 }
@@ -137,9 +137,19 @@ pub fn dung_mot_trang(pdf: &Path, trang: usize, canh: f64) -> Result<Anh, Loi> {
         .ok_or(Loi::Pdf("không có trang".into()))
 }
 
-/// Mở được bằng pdfium (`inspect_pdf` phần pdfium).
+/// Mở được bằng pdfium (`inspect_pdf` phần pdfium). PDF có form (AcroForm / XFA — cả PDF ký số): `Loi::Nhuong` — bản Rust không dựng
+/// được trang như pypdfium2 (crate luôn khởi tạo form; pypdfium2 không `init_forms` vẫn vẽ annotation), nơi gọi nhường trước khi ghi
+/// gì thay vì để hồ sơ thành lỗi giữa lượt (kiểm chéo 27/11/2026: 4 / 5.841 PDF thật có AcroForm).
 pub fn mo_duoc(pdf: &Path) -> Result<(), Loi> {
     hoi(|t| YeuCau::MoDuoc(pdf.to_path_buf(), t))
+}
+
+fn mo_duoc_trong(p: &Pdfium, pdf: &Path) -> Result<(), Loi> {
+    let doc = p.load_pdf_from_file(pdf, None).map_err(loi_pdf)?;
+    if doc.form().is_some() {
+        return Err(Loi::Nhuong("PDF có form"));
+    }
+    Ok(())
 }
 
 /// Có trang nào có chữ (`text_layer` bằng pypdf chưa có bản Rust: có chữ → nơi gọi nhường).
