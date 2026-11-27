@@ -96,6 +96,7 @@ describe('mục Hồ sơ', () => {
       const than = init?.body ? JSON.parse(String(init.body)) : undefined
       goi.push({ m, duong, than })
       if (u.pathname.endsWith('/anh')) return new Response(new Blob(['x']), { status: 200 })
+      if (m === 'GET' && u.pathname === '/api/v1/dia-ban') return json([{ id: 5, ma: 'bac_ninh/viet_yen', ten_tinh: 'Bắc Ninh', ten_xa: 'Việt Yên', cap_xa: 'Phường' }])
       if (m === 'GET' && u.pathname === '/api/v1/dia-ban/5/tiep-nhan') {
         return json({ ho_so: [], thon: ['Thôn Một', 'Thôn Hai'], hom_nay: '2026-11-19', ngay: '2026-11-19', cac_ngay: [] })
       }
@@ -114,7 +115,8 @@ describe('mục Hồ sơ', () => {
     expect(location.search).toBe('')
     expect(sessionStorage.getItem(KHOA_MUC_CHUP)).toBe('ho_so')
     expect(w.text()).toContain('Chưa có hồ sơ nào hôm nay')
-    expect(goi[0]).toMatchObject({ m: 'GET', duong: '/api/v1/dia-ban/5/tiep-nhan?cua_toi=1' })
+    expect(goi.filter(g => g.duong.includes('/tiep-nhan'))[0]).toMatchObject({ m: 'GET', duong: '/api/v1/dia-ban/5/tiep-nhan?cua_toi=1' })
+    expect(w.findAll('label').map(l => l.text())).toContain('TDP')            // phường có tổ dân phố, không phải thôn (27/11/2026)
     expect(localStorage.getItem(KHOA_THON_CHUP)).toBe('Thôn Một')
     await nut(w, 'Hồ sơ mới')!.trigger('click')
     await flushPromises()

@@ -5,13 +5,15 @@
 import { computed, ref, watch } from 'vue'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
+import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { chuThonNho } from '../chung/cap-don-vi'
 import KhungCho from '../chung/KhungCho.vue'
 import { sheetSo, type ChiaSeSheet, type NguonChiaSe } from './nguon'
 
 const props = defineProps<{ diaBanId: number; nguon?: NguonChiaSe; tieuDe?: string; moTa?: string }>()
 const goi = computed<NguonChiaSe>(() => props.nguon ?? sheetSo(props.diaBanId))
-const TIEU_DE = 'Chia sẻ sổ theo thôn trên Google Sheets'
+const thonNho = computed(() => chuThonNho(capXaDangChon()))      // 'thôn' / 'TDP' theo cấp địa bàn (27/11/2026)
 const mo = defineModel<boolean>('open', { default: false })
 
 const chiaSe = ref<ChiaSeSheet | null>(null)
@@ -45,11 +47,11 @@ async function chepLink() {
 </script>
 
 <template>
-  <UModal v-model:open="mo" :title="tieuDe ?? TIEU_DE" :ui="{ content: 'max-w-lg' }">
+  <UModal v-model:open="mo" :title="tieuDe ?? `Chia sẻ sổ theo ${thonNho} trên Google Sheets`" :ui="{ content: 'max-w-lg' }">
     <template #body>
       <div class="flex flex-col gap-4">
         <p class="text-sm text-[var(--gtdd-chu-phu)]">
-          {{ moTa ?? 'Người được chia sẻ mở link bằng Gmail của mình và chỉ xem được: tab Tổng hợp và mỗi thôn một tab các thửa còn thiếu. '
+          {{ moTa ?? `Người được chia sẻ mở link bằng Gmail của mình và chỉ xem được: tab Tổng hợp và mỗi ${thonNho} một tab các thửa còn thiếu. `
             + 'Google Sheet tự cập nhật vài phút một lần khi sổ đổi; link không đổi.' }}
         </p>
         <KhungCho v-if="!chiaSe" :dong="3" cau="Đang đọc danh sách chia sẻ…" />
