@@ -49,6 +49,7 @@ import { usePhimTrang } from '../api/phim-trang'
 import { thongBao } from '../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
+import { chuThon } from '../components/chung/cap-don-vi'
 import { useDiaBanTt } from '../api/dia-ban-tt'
 import HangDiaBanTt from '../components/chung/HangDiaBanTt.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
@@ -75,7 +76,7 @@ import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
   type BanBo, CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, HOI_DAY_MS, type MaMau, mucMau, NGAY_THANG_NAM,
-  nhipHoiPhien, SO_DONG_THEM_MAX, soDongThem, taoDon,
+  nhipHoiPhien, SO_DONG_THEM_MAX, soDongThem, taoDon, type ThanhVien, tvTrong, SO_THANH_VIEN_TOI_DA, themDuocNguoi,
 } from '../components/nhap_don/don'
 import { enterSangO } from '../components/nhap_don/phim-nhap'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
@@ -101,7 +102,7 @@ const GOI_Y_XAC_NHAN = 'Để trống: thời điểm đăng ký (ngày đơn), 
 const GOI_Y_NOI_NHAN = 'Để trống: - Người sử dụng đất; - Lưu: VT.'
 
 const { md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, hoiPhien, dienDiaChiDong, themDong,
-  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo } = taoDon(goiWeb(() => db.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? ''), {
+  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo, batChungQuyen } = taoDon(goiWeb(() => db.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? ''), {
   baoDien: cau => thongBao(cau, 'success'),
   baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
   baoNhapSua: luc => thongBao(`Đã mở lại các ô đang sửa dở của đơn này (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
@@ -567,6 +568,26 @@ function vaoO(dong: number, cot: KhoaCotThua) {
 const MUC_CHEN_DONG = 'Chèn dòng phía trên'
 const MUC_XOA_DONG = 'Xóa dòng'
 const GOI_Y_STT = 'Bấm chuột phải để chèn / xóa dòng'
+// ---- chung quyền (Mẫu số 15a, 27/11/2026, người dùng: form có ô tick "Có chung quyền", tick thì nhập danh sách thành viên, đơn in kèm
+// trang 15a): lưới gõ đơn giản cột (2)–(8) của mẫu; chuột phải vào ô STT → Xóa dòng; Enter sang ô kế như các ô khác của form.
+const NHAN_CHUNG_QUYEN = 'Có chung quyền'
+const GOI_Y_CHUNG_QUYEN = 'Đơn in kèm trang Mẫu số 15a — Danh sách những người sử dụng chung thửa đất (khổ ngang, sau đơn, trước trang CCCD)'
+const COT_CQ: { khoa: keyof ThanhVien; nhan: string; rong?: string }[] = [
+  { khoa: 'ho_ten', nhan: 'Họ và tên', rong: '20%' }, { khoa: 'nam_sinh', nhan: 'Năm sinh', rong: '9%' },
+  { khoa: 'loai_giay_to', nhan: 'Loại giấy tờ', rong: '10%' }, { khoa: 'so_giay_to', nhan: 'Số giấy tờ', rong: '15%' },
+  { khoa: 'ngay_cap', nhan: 'Ngày cấp', rong: '12%' }, { khoa: 'noi_cap', nhan: 'Cơ quan cấp' }, { khoa: 'dia_chi', nhan: 'Địa chỉ' },
+]
+const mucDongCq = (i: number) => [
+  { label: MUC_XOA_DONG, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { f.cq.splice(i, 1) } },
+]
+// Chữ "Thôn" của hộp Lưu theo cấp địa bàn (xã → Thôn, phường → TDP — cap-don-vi.ts)
+const capXa = computed(() => db.tt.dsDiaBan.find(d => d.id === db.tt.diaBanId)?.cap_xa ?? '')
+const nhanThon = computed(() => chuThon(capXa.value))
+const chuThonNho = computed(() => nhanThon.value.replace(/^Thôn/, 'thôn'))
+const NUT_THEM_NGUOI = '＋ Thêm người'
+const CAU_DU_NGUOI = `Tối đa ${SO_THANH_VIEN_TOI_DA} người`
+function themNguoiCq() { if (themDuocNguoi(f.cq)) f.cq.push({ ...tvTrong(), loai_giay_to: 'CCCD' }) }
+
 const mucDong = (i: number) => [
   { label: MUC_CHEN_DONG, icon: bieuTuong('add'), onSelect: () => { chenDong(i) } },
   { label: MUC_XOA_DONG, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => xoaDong(i) },
@@ -937,6 +958,23 @@ usePhimTrang(() => [
             <label class="flex flex-col gap-1 text-sm">Điện thoại<UInput v-model="f.dien_thoai" class="w-full" /></label>
             <label class="flex flex-col gap-1 text-sm">Hộp thư điện tử<UInput v-model="f.email" class="w-full" /></label>
           </div>
+          <UCheckbox :model-value="f.chung_quyen" :label="NHAN_CHUNG_QUYEN" :title="GOI_Y_CHUNG_QUYEN" @update:model-value="v => batChungQuyen(v === true)" />
+          <template v-if="f.chung_quyen">
+            <table class="nd-bang-cq" aria-label="Những người sử dụng chung thửa đất">
+              <colgroup><col class="nd-col-stt"><col v-for="c in COT_CQ" :key="c.khoa" :style="c.rong ? { width: c.rong } : undefined"></colgroup>
+              <thead><tr><th class="nd-stt">STT</th><th v-for="c in COT_CQ" :key="c.khoa">{{ c.nhan }}</th></tr></thead>
+              <tbody>
+                <tr v-for="(t, i) in f.cq" :key="i">
+                  <UContextMenu :items="mucDongCq(i)"><td class="nd-stt">{{ i + 1 }}</td></UContextMenu>
+                  <td v-for="c in COT_CQ" :key="c.khoa" :data-nhan="c.nhan">
+                    <UInput v-model="t[c.khoa]" variant="none" class="nd-o" :aria-label="c.nhan" />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div><UButton :label="themDuocNguoi(f.cq) ? NUT_THEM_NGUOI : CAU_DU_NGUOI" color="neutral" variant="ghost" size="sm"
+                         :disabled="!themDuocNguoi(f.cq)" :title="themDuocNguoi(f.cq) ? undefined : CAU_DU_NGUOI" @click="themNguoiCq" /></div>
+          </template>
 
           <p class="mt-2 font-semibold">2. Thửa đất đăng ký</p>
           <template v-if="f.mau === 'nnN'">
@@ -1190,9 +1228,9 @@ usePhimTrang(() => [
               :content="{ onCloseAutoFocus: khiHopDong, onOpenAutoFocus: (e: Event) => vaoNut(ID_NUT_LUU_TT, e) }">
         <template #body>
           <div v-if="kiemTt" class="flex flex-col gap-3 text-sm">
-            <p v-if="suaTt">Thay đơn đã lưu <code>{{ suaTt.ma }}</code> (thôn {{ suaTt.thon }})<template v-if="suaTt.ma !== kiemTt.ma || suaTt.thon !== thonTt"> bằng <code>{{ kiemTt.ma }}</code> ở thôn {{ thonTt }}</template> — đơn (+ trang CCCD nếu có) dựng lại theo các ô đang hiện, vẫn nằm ở ngày đã lưu trong cột Theo ngày.</p>
+            <p v-if="suaTt">Thay đơn đã lưu <code>{{ suaTt.ma }}</code> ({{ chuThonNho }} {{ suaTt.thon }})<template v-if="suaTt.ma !== kiemTt.ma || suaTt.thon !== thonTt"> bằng <code>{{ kiemTt.ma }}</code> ở {{ chuThonNho }} {{ thonTt }}</template> — đơn (+ trang CCCD nếu có) dựng lại theo các ô đang hiện, vẫn nằm ở ngày đã lưu trong cột Theo ngày.</p>
             <p v-else>Mã hồ sơ <code>{{ kiemTt.ma }}</code> — đơn (+ trang CCCD nếu có) lưu lên máy chủ trung tâm; người khác thấy ngay ở cột Theo ngày.</p>
-            <label class="flex flex-col gap-1">Thôn<USelect v-model="thonTt" :items="kiemTt.thon_ds" class="w-full" :disabled="boSungTt" /></label>
+            <label class="flex flex-col gap-1">{{ nhanThon }}<USelect v-model="thonTt" :items="kiemTt.thon_ds" class="w-full" :disabled="boSungTt" /></label>
             <!-- ảnh của phiên đơn (đơn đang mở trên máy chủ) — điện thoại gửi, hoặc chọn file (thẻ: ảnh / PDF quét) / Ký trên màn hình
                  ở đây -->
             <ul class="nd-anh">
@@ -1256,7 +1294,7 @@ usePhimTrang(() => [
             </template>
             <template v-else>
               <p>Mã hồ sơ <code>{{ kiem.ma }}</code></p>
-              <label class="flex flex-col gap-1">Thôn<USelect v-model="thonLuu" :items="kiem.thon" class="w-full" aria-label="Thôn" :disabled="boSung" /></label>
+              <label class="flex flex-col gap-1">{{ nhanThon }}<USelect v-model="thonLuu" :items="kiem.thon" class="w-full" :aria-label="nhanThon" :disabled="boSung" /></label>
               <!-- ảnh của phiên đơn: chọn file máy (mặt thẻ), ảnh điện thoại gửi máy chủ -->
               <ul class="nd-anh">
                 <li v-for="l in (['chu_ky', 'truoc', 'sau'] as const)" :key="l">
@@ -1277,12 +1315,12 @@ usePhimTrang(() => [
               </ul>
               <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ x.replaceAll('<Mã>', kiem.ma) }}</li></ul>
               <p v-if="kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">
-                Thay hồ sơ đã lưu «{{ kiem.sua.ma }}» (thôn {{ kiem.sua.thon }})<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu"> bằng «{{ kiem.ma }}» ở thôn {{ thonLuu }}</template>: ghi lại «{{ kiem.ma }} - GCN.pdf»{{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf»` : '' }}, dòng báo cáo mới (Đã kiểm) vào phiên ddk_&lt;thôn&gt;. Không xóa gì: dòng báo cáo cũ (nếu có) đặt Loại bỏ.
+                Thay hồ sơ đã lưu «{{ kiem.sua.ma }}» ({{ chuThonNho }} {{ kiem.sua.thon }})<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu"> bằng «{{ kiem.ma }}» ở {{ chuThonNho }} {{ thonLuu }}</template>: ghi lại «{{ kiem.ma }} - GCN.pdf»{{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf»` : '' }}, dòng báo cáo mới (Đã kiểm) vào phiên ddk_&lt;thôn&gt;. Không xóa gì: dòng báo cáo cũ (nếu có) đặt Loại bỏ.
               </p>
               <!-- bản web: câu của hộp Lưu lên máy chủ (đơn của người khác, mã đã OCR, đơn đã chuyển…) -->
               <p v-if="daCoWeb" class="text-xs" :class="boSung ? '' : 'text-error'">{{ cauDaCo(kiem.ma, daCoWeb, boSung) }}</p>
               <p v-else-if="kiem.da_co" class="text-xs" :class="boSung ? '' : 'text-error'">
-                Hồ sơ {{ kiem.ma }} đã lưu ở thôn {{ kiem.da_co.thon }}{{ kiem.da_co.co_gt ? ' (đủ CCCD) — Lưu sẽ bị từ chối, không đè.' : boSung ? ' nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm «' + kiem.ma + ' - GT.pdf» và cập nhật dòng báo cáo.' : ' nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.' }}
+                Hồ sơ {{ kiem.ma }} đã lưu ở {{ chuThonNho }} {{ kiem.da_co.thon }}{{ kiem.da_co.co_gt ? ' (đủ CCCD) — Lưu sẽ bị từ chối, không đè.' : boSung ? ' nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm «' + kiem.ma + ' - GT.pdf» và cập nhật dòng báo cáo.' : ' nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.' }}
               </p>
               <p v-else-if="!kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">Ghi «{{ kiem.ma }} - GCN.pdf» (đơn){{ kiem.anh.truoc || kiem.anh.sau ? ` và «${kiem.ma} - GT.pdf» (CCCD)` : '' }} lên máy chủ vào hồ sơ đơn ĐKĐĐ của thôn {{ thonLuu }} và ghi luôn dòng báo cáo (Đã kiểm) vào phiên ddk_&lt;thôn&gt; — không OCR lại, không phải rà soát.</p>
               <UCheckbox v-model="taiGop" label="Tải luôn bản in gộp đơn + CCCD (một file PDF) sau khi lưu" />
@@ -1363,6 +1401,31 @@ usePhimTrang(() => [
   .gtdd-bang-thua tbody td.nd-cot-pl { text-align: left; line-height: 1.2; }
   .gtdd-bang-thua tbody td.nd-cot-pl > :deep(*) { margin: 6px 6px 7px; }
   .gtdd-bang-thua .nd-nam { display: none; }                          /* dạng thẻ: không kéo chép (Ctrl + D vẫn dùng được) */
+}
+/* Lưới thành viên chung quyền (Mẫu số 15a): như lưới nhiều thửa, gọn hơn; khung hẹp → mỗi người một thẻ hai cột */
+.nd-bang-cq { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px; border: solid #d4d4d4;
+  border-width: 1px 0 0 1px; border-radius: 8px; overflow: hidden; }
+.nd-bang-cq .nd-col-stt { width: 34px; }
+.nd-bang-cq th, .nd-bang-cq td { border: solid #e0e0e0; border-width: 0 1px 1px 0; }
+.nd-bang-cq th { height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; font-size: 12px;
+  line-height: 1.2; overflow-wrap: anywhere; }
+.nd-bang-cq td { height: 32px; padding: 0; background: #fff; }
+.nd-bang-cq td:focus-within { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
+.nd-bang-cq .nd-stt { padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu); text-align: center; font-size: 12px;
+  line-height: 32px; font-variant-numeric: tabular-nums; }
+.nd-bang-cq th.nd-stt { color: inherit; }
+.nd-bang-cq :deep(.nd-o) { width: 100%; }
+.nd-bang-cq :deep(.nd-o input) { height: 31px; padding: 0 5px; border-radius: 0; font-size: 13px; }
+@container nd-form (max-width: 640px) {
+  .nd-bang-cq, .nd-bang-cq tbody { display: block; border: 0; border-radius: 0; }
+  .nd-bang-cq colgroup, .nd-bang-cq thead { display: none; }
+  .nd-bang-cq tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 8px; overflow: hidden;
+    border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: 8px; }
+  .nd-bang-cq tbody td { display: block; height: auto; }
+  .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 11px; line-height: 1.2;
+    color: var(--gtdd-chu-phu); }
+  .nd-bang-cq tbody td.nd-stt { grid-column: 1 / -1; padding: 0 8px; text-align: left; line-height: 26px; }
+  .nd-bang-cq tbody td.nd-stt::before { content: "Người thứ "; }
 }
 /* Khung các ô của form: viền + bo như khung xem trước, tự cuộn; mép trên ngang khung xem trước (hàng Mẫu đơn cao bằng hàng nút) */
 .nd-form { height: 100%; }
