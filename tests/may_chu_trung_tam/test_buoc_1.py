@@ -403,6 +403,24 @@ def test_buoc_0_kiem_tra_tren_may_chu(phien, may_khach, vao, goc, kho, tho_khach
     assert len(TDB.doc(phien, db_id)) == so_tep
 
 
+@pytest.mark.chi_python('thay phần chạy script của Bước 0, thu nhỏ cổng ngay trong tiến trình')
+def test_buoc_0_tra_cho_cua_cong_trong_luc_script_chay(may_khach, vao, goc, kho, tho_khach, app_thu, monkeypatch):
+    """Script Bước 0 chạy lâu ngoài CSDL: yêu cầu đã nhả kết nối thì trả luôn chỗ của cổng (csdl.tra_cho) — cổng chỉ một chỗ mà yêu cầu
+    khác vẫn vào được trong lúc script chạy."""
+    admin, _, _ = tho_khach
+    db_id = _dua_dia_ban(may_khach, admin, goc, {'dau_vao/excel/TDP Mới.xlsx': b'moi'})
+    nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
+    app_thu.state.cong.so_cho, app_thu.state.cong.cho_giay = 1, 3
+    that, trong = MT.kiem_buoc_0, []
+
+    def chay(*_):
+        trong.append(may_khach.get('/api/v1/dia-ban', headers=nv).status_code)
+        return 0, ''
+    monkeypatch.setattr(MT, 'kiem_buoc_0', lambda *a, **k: that(*a, chay=chay, **k))
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-0', json={'dot': 'p2', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}, headers=nv)
+    assert r.status_code == 200 and trong == [200], r.text
+
+
 def test_nhat_ky_truc_tiep_tu_may_tho(phien, may_khach, vao, goc, kho, tho_khach, tmp_path):
     """Máy thợ gửi dần nhật ký của script trong lúc chạy (kèm gia hạn, theo lô); máy chủ giữ phần đuôi có trần, bỏ lô gửi lại, đánh dấu
     lô hụt; trang (quyền xem) đọc phần mới bằng ?sau=; việc xong thì cột được xóa và trang đọc nhật ký cuối trong ket_qua; máy chủ bản
