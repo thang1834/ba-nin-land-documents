@@ -6,7 +6,7 @@ một trong tong-quan `tdp_ds`, '' = cả xã.
 GET /api/v1/dia-ban/{id}/ban-do/tong-quan                        bộ + số tờ, danh sách tờ, cách xem 2 cấp, tờ của thôn, có Bước 1,
                                                                  TDP lọc được (tdp_ds), sua_duoc (quyền sửa: thẻ có tab Quy chủ)
 GET /api/v1/dia-ban/{id}/ban-do/to?so_to=&bo_phu=&cach=          một tờ: lớp bộ chính ghép Bước 1 + quy chủ, lớp bộ so sánh
-GET /api/v1/dia-ban/{id}/ban-do/nhieu-to?so_to=a,b,…&cach=       lớp tất cả tờ (thuộc tính gọn, tối đa 40 tờ mỗi lần)
+GET /api/v1/dia-ban/{id}/ban-do/nhieu-to?so_to=a,b,…&cach=&bo=   lớp tất cả tờ (thuộc tính gọn, tối đa 40 tờ mỗi lần; bo: bản của bộ đó)
 GET /api/v1/dia-ban/{id}/ban-do/can-quy-chu?cach=                thửa Bước 1 cần quy chủ (cả xã)
 GET /api/v1/dia-ban/{id}/ban-do/tim-chu?q=                       thửa Bước 1 có tên chủ khớp (không dấu cũng được)
 GET /api/v1/dia-ban/{id}/ban-do/thua?so_to=&ma=&cach=&tdp=       tab Quy chủ của thẻ thửa (giá trị lúc mở thẻ)
@@ -64,8 +64,8 @@ def mot_to(id_: int, so_to: str = Query(..., max_length=30), bo_phu: str = Query
 
 @router.get('/nhieu-to')
 def nhieu_to(id_: int, so_to: str = Query(..., max_length=2000), cach: str = Query('', max_length=20), tdp: str = TDP,
-             ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    return _tho(BDT.nhieu_to(phien, _db(phien, ai, id_), so_to, cach, tdp))
+             bo: str = Query('', max_length=60), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    return _tho(BDT.nhieu_to(phien, _db(phien, ai, id_), so_to, cach, tdp, bo))
 
 
 @router.get('/can-quy-chu')
