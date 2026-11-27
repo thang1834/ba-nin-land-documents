@@ -8,12 +8,20 @@ Mỗi ngày lúc 23:00 giờ Việt Nam, máy chủ làm đúng việc của nú
   tiến trình cùng bật thì chỉ tiến trình giữ khóa nền (app.state.nen, giữ suốt đời tiến trình) chạy.
 - Mỗi địa bàn một giao dịch riêng, dưới cùng khóa với nút (lệnh ghi của tab đang chạy thì chờ nhau); địa bàn không cập nhật được (chưa
   thôn nào có thửa Bước 1 hay hồ sơ, file hỏng) → bỏ qua, không tạo file, chỉ ghi log; địa bàn sau vẫn chạy.
-- Máy chủ tắt đúng lúc 23:00 thì hôm đó không chạy bù (người vận hành bấm nút như trước)."""
+- Máy chủ tắt đúng lúc 23:00 thì hôm đó không chạy bù (người vận hành bấm nút như trước).
+- Bản Rust (mặc định tắt): `BANIN_LENH_RUST` có `lich-bao-cao-ngay` (`sudo banin-van-hanh rust bat lenh <các lệnh đang bật>,lich-bao-cao-ngay`
+  rồi `systemctl restart banin-api`) — tới giờ, phần cập nhật từng địa bàn do `banin-may-chu lich-bao-cao-ngay` làm (chay_rust); giờ chạy,
+  khóa nền, Google Sheet và địa bàn bản Rust nhường vẫn ở đây."""
 
+import json
 import logging
+import os
+import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -25,6 +33,7 @@ from trung_tam.routers import tien_do_bao_cao_ngay as R
 LOG = logging.getLogger(__name__)
 GIO_CHAY = 23                                   # giờ Việt Nam
 EMAIL = f'tự động lúc {GIO_CHAY}:00'           # chỗ Gmail người bấm trong tóm tắt: trang hiện "máy chủ trung tâm (tự động lúc 23:00)"
+LENH_RUST = 'lich-bao-cao-ngay'                # tên trong BANIN_LENH_RUST và lệnh con của banin-may-chu
 
 
 def lan_toi(bay_gio):
@@ -62,15 +71,58 @@ def cap_nhat_mot(app, id_):
     return len(kq['tdp'])
 
 
+def chay_rust():
+    """BANIN_LENH_RUST có lich-bao-cao-ngay và có nhị phân `banin-may-chu` cạnh `banin` (BANIN_LENH_RUST_TEP): chạy
+    `banin-may-chu lich-bao-cao-ngay` (cập nhật từng địa bàn như cap_nhat_mot, trừ đưa lên Google Sheet; mỗi địa bàn một dòng JSON ngay khi
+    xong — rust/crates/may_chu/src/viec_nen/lich.rs) → {id địa bàn: số thôn | None} các địa bàn bản Rust đã làm (địa bàn nó nhường hay
+    chưa kịp báo thì không có). None khi tắt, thiếu nhị phân, không chạy được hay bản Rust nhường cả lượt (mã 75, chưa ghi gì)."""
+    scripts = str(Path(__file__).resolve().parent.parent / 'scripts')
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import lenh_rust
+    tep = lenh_rust.nhi_phan(LENH_RUST)
+    if not tep:
+        return None
+    cua = Path(tep).with_name('banin-may-chu' + ('.exe' if os.name == 'nt' else ''))
+    if not cua.is_file():
+        LOG.warning('BANIN_LENH_RUST bật %s nhưng không có %s — chạy bản Python', LENH_RUST, cua)
+        return None
+    try:
+        r = subprocess.run([str(cua), LENH_RUST], stdout=subprocess.PIPE)
+    except OSError as e:
+        LOG.warning('không chạy được %s (%s) — chạy bản Python', cua, type(e).__name__)
+        return None
+    if r.returncode == lenh_rust.MA_NHUONG:
+        return None
+    if r.returncode:
+        LOG.warning('Báo cáo ngày tự động: bản Rust thoát mã %s — bản Python làm các địa bàn nó chưa báo', r.returncode)
+    xong = {}
+    for dong in r.stdout.decode('utf-8', 'replace').splitlines():
+        try:
+            x = json.loads(dong)
+        except ValueError:
+            continue
+        if isinstance(x, dict) and isinstance(x.get('dia_ban_id'), int) and 'so_thon' in x:
+            xong[x['dia_ban_id']] = x['so_thon']
+    return xong
+
+
 def chay_mot_luot(app):
-    """Cập nhật mọi địa bàn đã khai thôn / TDP (theo id). Lỗi của một địa bàn không chặn địa bàn sau. → {id địa bàn: số thôn | None}."""
+    """Cập nhật mọi địa bàn đã khai thôn / TDP (theo id). Lỗi của một địa bàn không chặn địa bàn sau. → {id địa bàn: số thôn | None}.
+    Bản Rust bật (chay_rust): địa bàn nó đã làm chỉ còn đưa lên Google Sheet; địa bàn khác làm như khi tắt."""
     if app.state.kho_tep is None:
         LOG.warning('Báo cáo ngày tự động: máy chủ chưa đặt kho tệp — bỏ qua')
         return {}
+    rust = chay_rust() or {}
     with app.state.nha_may_phien() as phien:
         ds = phien.execute(select(M.Thon.dia_ban_id).distinct().order_by(M.Thon.dia_ban_id)).scalars().all()
     out = {}
     for id_ in ds:
+        if id_ in rust:
+            out[id_] = rust[id_]
+            if out[id_] is not None and R._co_drive(app):
+                R.dong_bo_nen(app, id_)
+            continue
         try:
             out[id_] = cap_nhat_mot(app, id_)
         except Exception:
