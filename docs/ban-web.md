@@ -32,7 +32,7 @@ Mục này tả chương trình **trước khi** làm bản web — cơ sở c�
 | Trang | Trên máy chủ trung tâm | Còn cần máy |
 |---|---|---|
 | Rà soát OCR, Sổ theo dõi, Bản đồ, Tiếp nhận hồ sơ | Đủ | Mở PDF hồ sơ (chế độ trên máy) — trên web thay bằng tải / xem từ kho tệp (Sổ theo dõi: cột *Xem hồ sơ* từ 17/11/2026 — [giao-dien.md](giao-dien.md) mục 5) |
-| Chạy bước Excel (Bước 0, Bước 1) | Máy chủ chạy ngay (Bước 1 từ 18/11/2026 — `trung_tam/buoc_1.py`, không qua máy thợ) | Không |
+| Chạy bước Excel (Bước 1; Bước 0 bỏ khỏi giao diện 28/11/2026) | Máy chủ chạy ngay (Bước 1 từ 18/11/2026 — `trung_tam/buoc_1.py`, không qua máy thợ) | Không |
 | Chạy bước OCR (Bước 4), Đổi tên theo mã GCN | Qua máy thợ | Không |
 | Nhập đơn đăng ký | Lưu đơn lên máy chủ | Dựng tệp Word / PDF của đơn ở 8501 (`/api/nhap-don/dung-don`, ảnh điện thoại) |
 | Quản trị | Bốn mục máy chủ trung tâm (`tt_*`, chỉ hiện trong app), Bộ bản đồ | Tỉnh / xã / thôn / tờ, Đóng gói |
