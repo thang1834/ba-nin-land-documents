@@ -11,7 +11,8 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 Trước khi đổi bản: hỏi máy chủ `banin-van-hanh dang-chay` — còn việc đang làm trong hàng đợi thì dừng (--bat-chap-viec: vẫn đưa lên).
 Kết quả đọc ở dòng `cap_nhat: …` cuối cùng máy chủ in (cap_nhat.sh kiểm khói bản mới, không đạt thì tự lùi): `bản <mới> đang chạy`;
 `ĐÃ TỰ LÙI — bản <cũ> đang chạy lại` (script này in tiếp `Dừng: lệnh ssh thoát mã 41`); `HỎNG, KHÔNG LÙI ĐƯỢC` (mã 42 — máy chủ đang
-không phục vụ, docs/quan-tri-may-chu.md mục 6). Không lên được thì script này thoát mã khác 0.
+không phục vụ đủ, docs/quan-tri-may-chu.md mục 6). Không lên được thì script này thoát mã khác 0. Mất kết nối giữa chừng (ssh thoát
+mã 255): cap_nhat.sh trên máy chủ vẫn chạy tới cùng, kết quả ở dòng cuối của /var/log/banin-cap-nhat.log.
 --chi-van-hanh: chỉ cài lại phần vận hành (cai_van_hanh.sh: sao lưu, tự kiểm…) từ commit đó, KHÔNG đổi bản mã đang chạy.
 --rust-ci: gửi kèm cả bộ Rust cho máy chủ (banin, banin-may-chu, banin-phu-phan-loai, libbanin_loi.so — Linux ARM64) mà CI dựng từ đúng
 cây rust/ của bản đưa lên (.github/workflows/rust.yml, artifact banin-rust-oracle-<12 ký tự mã cây>): tải bằng `gh` (hay lấy THƯ_MỤC đã tải
