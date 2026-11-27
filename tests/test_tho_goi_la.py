@@ -6,6 +6,7 @@ dẫn tuyệt đối hay có "..", sha256 sai dạng — thì việc bị từ c
 import hashlib
 import io
 import json
+import sys
 import zipfile
 
 import pytest
@@ -40,6 +41,25 @@ CA_BUOC = [
     ('tep', [{'duong': '/ngoai/a.dgn', 'sha256': 'ab', 'co': 1}], DUONG + '/ngoai/a.dgn'),
     ('tep', [{'duong': 'a/../../b.dgn', 'sha256': 'ab', 'co': 1}], DUONG + 'a/../../b.dgn'),
     ('tep', [{'duong': 'a.dgn', 'sha256': '..\\..\\x', 'co': 1}], 'gói vùng tạm có sha256 lạ'),
+    # thành phần Win32 đổi nghĩa / không ghi đúng tên: chỉ chấm và khoảng trắng, kết thúc bằng khoảng trắng, tên thiết bị
+    ('thu_muc_dia_ban', '.. /.. /ngoai', DUONG + '.. /.. /ngoai'),
+    ('thu_muc_dia_ban', ' ../x', DUONG + ' ../x'),
+    ('thu_muc_dia_ban', '   ', DUONG + '   '),
+    ('thu_muc_dia_ban', 'data/.../x', DUONG + 'data/.../x'),
+    ('thu_muc_dia_ban', 'data/x /y', DUONG + 'data/x /y'),
+    ('thu_muc_dia_ban', 'data/a\tb', DUONG + 'data/a\tb'),
+    ('thu_muc_dia_ban', 'data/a.txt:x', DUONG + 'data/a.txt:x'),
+    ('day', ['data/NUL'], DUONG + 'data/NUL'),
+    ('day', ['data/nul.txt'], DUONG + 'data/nul.txt'),
+    ('day', ['Com1 .x/a'], DUONG + 'Com1 .x/a'),
+    ('day', ['lpt9'], DUONG + 'lpt9'),
+    ('doi_so', ['--bo', 'NUL'], THAM_SO + 'NUL'),
+    ('doi_so', ['--bo', 'bo_a '], THAM_SO + 'bo_a '),
+    # sai kiểu
+    ('tep', {}, THAM_SO + 'tep'),
+    ('day', 'ket_qua', THAM_SO + 'day'),
+    ('doi_so', '--bo', THAM_SO + 'doi_so'),
+    ('script', 5, SCRIPT + '5'),
 ]
 CA_OCR = [
     ('thu_muc_nguon', '../../Documents', DUONG + '../../Documents'),
@@ -49,7 +69,15 @@ CA_OCR = [
     ('tham_so', {'don_vi': 'Thôn A', 'ma_phien': 'C:\\p'}, DUONG + 'C:\\p'),
     ('tham_so', {'don_vi': 'Thôn A', 'ma_phien': 'p1', 'ocr_lai': ['AB 1', '--source']}, THAM_SO + '--source'),
     ('tham_so', {'don_vi': '--source', 'ma_phien': 'p1'}, THAM_SO + '--source'),
+    ('tham_so', {'don_vi': 'Thôn A ', 'ma_phien': 'p1'}, DUONG + 'Thôn A '),
+    ('tham_so', {'don_vi': 'Thôn A', 'ma_phien': 'p1', 'ocr_lai': 'AB 1'}, THAM_SO + 'ocr_lai'),
+    ('tham_so', ['don_vi'], THAM_SO + 'tham_so'),
 ]
+# tên hợp lệ thật không được từ chối nhầm: dấu tiếng Việt, dấu cách / dấu chấm / ngoặc ở giữa, tên bắt đầu bằng chữ của tên thiết bị,
+# tên kết thúc bằng dấu chấm hay bắt đầu bằng dấu cách (thư mục hồ sơ quét từ máy Mac / ZIP)
+TEN_LANH = ['data/Bá Nin/xã A (1)/Rà soát Thôn A.xlsx', 'data/t/x/dau_vao/ban_do/bo_a/DC81.dgn',
+            'data/t/x/quet/Thôn Đông/AB 123456/AB 123456 - GCN.pdf', 'data/t/x/quet/HS ông A./ a.pdf',
+            'data/console/COM10/LPT/Con dấu.pdf', 'data/v1.2/a..b/x.tar.gz']
 
 
 class MayChuGia:
@@ -122,10 +150,17 @@ def test_goi_doc_cua_viec_ocr_bi_tu_choi(khoa, gia_tri, ly_do, tmp_path):
     assert con_lai == ['dem', 'tam']
 
 
-def test_goi_zip_co_ten_ra_ngoai_bi_tu_choi(tmp_path):
-    kq, vet, so_lan_chay, con_lai = _lam(tmp_path, 'doc_ban_do', GOI_BUOC, muc_zip=['../../ngoai.txt'])
+@pytest.mark.parametrize('ten', ['../../ngoai.txt', 'data/NUL', '.. /x.txt', 'data/a /b.txt'])
+def test_goi_zip_co_ten_ra_ngoai_bi_tu_choi(ten, tmp_path):
+    kq, vet, so_lan_chay, con_lai = _lam(tmp_path, 'doc_ban_do', GOI_BUOC, muc_zip=[ten])
     assert (kq, so_lan_chay, con_lai) == ('loi', 0, ['dem', 'tam'])
-    _tu_choi(vet, DUONG + '../../ngoai.txt')
+    _tu_choi(vet, DUONG + ten)
+
+
+@pytest.mark.parametrize('duong', TEN_LANH)
+def test_ten_hop_le_khong_bi_tu_choi_nham(duong, tmp_path):
+    assert tho.trong_vung(tmp_path, duong) == tmp_path / duong
+    tho.kiem_goi(tmp_path, {**GOI_BUOC, 'thu_muc_dia_ban': duong, 'day': [duong], 'tep': [{'duong': duong, 'sha256': SHA, 'co': 1}]})
 
 
 def test_goi_lanh_cua_ke_hoach_ban_do_van_chay(tmp_path):
@@ -153,16 +188,55 @@ def test_kho_dem_khong_nhan_sha256_la_duong_dan(tmp_path):
     assert mc.vet == []
 
 
-def test_dang_ky_khong_in_khoa_khi_khong_luu_duoc(monkeypatch, capsys):
-    """Không ghi được Windows Credential Manager: báo lỗi, chuỗi khóa vừa cấp không ra màn hình."""
+@pytest.fixture
+def dang_ky(monkeypatch, capsys):
+    """Chạy `dang-ky` với máy chủ giả → (câu SystemExit hay None, chữ in ra, số lần xin máy chủ cấp khóa, mục Credential Manager đã ghi)."""
+    da_cap, da_ghi = [], []
+
     class Mc:
         def goi(self, *a, **kw):
+            da_cap.append(a)
             return {'khoa': 'KHOA-BI-MAT-123', 'thiet_bi': {'id': 9}}
-    monkeypatch.setenv(day_len.BIEN_PHIEN, 'phien-quan-tri')
-    monkeypatch.setattr(tho, 'tao_may_chu', lambda *a: Mc())
-    monkeypatch.setattr(day_len, 'ghi_cred', lambda *a, **kw: False)
-    with pytest.raises(SystemExit) as e:
-        tho.main(['dang-ky', '--may-chu', 'http://may-chu.thu', '--ten', 'Máy thợ thử'])
-    ra = capsys.readouterr()
-    assert 'Không lưu được khóa' in str(e.value) and 'Máy thợ thử' in str(e.value)
-    assert 'KHOA-BI-MAT' not in str(e.value) + ra.out + ra.err
+
+    def chay(*them, thu_ghi=True, ghi=True):
+        monkeypatch.setenv(day_len.BIEN_PHIEN, 'phien-quan-tri')
+        monkeypatch.setattr(tho, 'tao_may_chu', lambda *a: Mc())
+        monkeypatch.setattr(tho, 'thu_ghi_cred', lambda may_chu: thu_ghi)
+        monkeypatch.setattr(day_len, 'ghi_cred', lambda dich, *a, **kw: da_ghi.append(dich) or ghi)
+        loi = None
+        try:
+            assert tho.main(['dang-ky', '--may-chu', 'http://may-chu.thu', '--ten', 'Máy thợ thử', *them]) == 0
+        except SystemExit as e:
+            loi = str(e)
+        ra = capsys.readouterr()
+        return loi, ra.out + ra.err, len(da_cap), da_ghi
+    return chay
+
+
+def test_dang_ky_khong_ghi_duoc_credential_manager_thi_khong_xin_cap_khoa(dang_ky):
+    """Thử ghi Credential Manager TRƯỚC khi gọi máy chủ: không ghi được thì dừng — không tạo thiết bị, câu lỗi nhắc --in-khoa."""
+    loi, ra, so_lan_cap, da_ghi = dang_ky(thu_ghi=False)
+    assert loi.startswith('✗ Tài khoản Windows này không ghi được Windows Credential Manager — chưa cấp khóa nào.')
+    assert '--in-khoa' in loi and tho.BIEN_KHOA in loi and (so_lan_cap, da_ghi, ra) == (0, [], '')
+
+
+def test_dang_ky_in_khoa_chi_khi_them_co(dang_ky):
+    """--in-khoa: không đụng Credential Manager, khóa hiện đúng một lần kèm câu dặn; mặc định khóa không bao giờ ra màn hình."""
+    loi, ra, so_lan_cap, da_ghi = dang_ky('--in-khoa', thu_ghi=False)
+    assert (loi, so_lan_cap, da_ghi) == (None, 1, []) and ra.count('KHOA-BI-MAT-123') == 1
+    assert tho.BIEN_KHOA in ra and 'xóa lịch sử màn hình' in ra
+    loi, ra, so_lan_cap, da_ghi = dang_ky()
+    assert (loi, so_lan_cap, da_ghi) == (None, 2, ['khoa tho http://may-chu.thu.BaNin']) and 'KHOA-BI-MAT' not in ra
+
+
+def test_dang_ky_khong_in_khoa_khi_luu_hong_sau_khi_thu_duoc(dang_ky):
+    """Thử ghi được mà lúc lưu khóa lại hỏng (hiếm): báo lỗi, chuỗi khóa vừa cấp không ra màn hình."""
+    loi, ra, so_lan_cap, _ = dang_ky(ghi=False)
+    assert 'Không lưu được khóa' in loi and 'Máy thợ thử' in loi and '--in-khoa' in loi and so_lan_cap == 1
+    assert 'KHOA-BI-MAT' not in loi + ra
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows Credential Manager')
+def test_thu_ghi_cred_ghi_roi_xoa_muc_thu():
+    assert tho.thu_ghi_cred('http://may-chu.thu') is True
+    assert day_len.doc_cred('thu ghi http://may-chu.thu.BaNin') is None

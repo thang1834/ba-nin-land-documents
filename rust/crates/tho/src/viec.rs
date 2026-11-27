@@ -3,7 +3,7 @@
 //! `trung_tam.tho_phu` (lõi chung với Bước 4, vẫn là Python).
 
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -57,11 +57,25 @@ fn bay_gio() -> f64 {
         .unwrap_or_default()
 }
 
-/// `goc / duong` của đường dẫn tương đối máy chủ gửi (`tho.trong_vung`): tuyệt đối, phần "..", tên có ":" (ổ đĩa, luồng NTFS),
-/// rỗng → [`Loi::GoiLa`], không ra ngoài `goc`.
+/// `tho.thanh_phan_la`: một thành phần đường dẫn (tên thư mục / tệp) máy thợ Windows không nhận — có ":" (ổ đĩa, luồng NTFS) hay ký
+/// tự điều khiển; chỉ gồm dấu chấm / khoảng trắng ("..", ".. ", "...", " "); kết thúc bằng khoảng trắng (Win32 tự bỏ); tên thiết bị
+/// Windows kể cả có đuôi (CON, NUL.txt, COM1…). Tên có chữ mà kết thúc bằng dấu chấm hay bắt đầu bằng dấu cách vẫn nhận (như bản
+/// Python: thư mục hồ sơ quét đưa lên từ máy Mac / ZIP có thể mang tên như vậy).
+fn thanh_phan_la(x: &str) -> bool {
+    let ten = x.split('.').next().unwrap_or_default().trim_end().to_uppercase();
+    let thiet_bi = matches!(ten.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (ten.len() == 4 && (ten.starts_with("COM") || ten.starts_with("LPT")) && ten.ends_with(|c: char| ('1'..='9').contains(&c)));
+    x.chars().any(|c| c == ':' || u32::from(c) < 32)
+        || x.chars().all(|c| c == '.' || c.is_whitespace())
+        || x.ends_with(char::is_whitespace)
+        || thiet_bi
+}
+
+/// `goc / duong` của đường dẫn tương đối máy chủ gửi (`tho.trong_vung`): tuyệt đối, rỗng, có thành phần lạ ([`thanh_phan_la`]) →
+/// [`Loi::GoiLa`], không ra ngoài `goc`.
 fn noi_may_chu(goc: &Path, duong: &str) -> Kq<PathBuf> {
     let mut phan = duong.split(['/', '\\']).filter(|x| !x.is_empty() && *x != ".").peekable();
-    if duong.starts_with(['/', '\\']) || phan.peek().is_none() || phan.any(|x| x == ".." || x.contains(':')) {
+    if duong.starts_with(['/', '\\']) || phan.peek().is_none() || phan.any(thanh_phan_la) {
         return Err(Loi::GoiLa(format!("gói vùng tạm có đường dẫn lạ: {duong}")));
     }
     Ok(noi(goc, duong))
@@ -74,8 +88,12 @@ const SCRIPT_CHO_PHEP: &[(&str, &[&str])] = &[("xuat_ban_do.py", &["--bo", "--dg
 /// tự kiểm, cùng câu với bản Python). `ts`: tham số của việc OCR (None: việc chạy script của kế hoạch).
 fn kiem_goi(goc: &Path, tho: &J, ts: Option<&J>) -> Kq<()> {
     let la = |x: String| Err(Loi::GoiLa(format!("gói vùng tạm có tham số lạ: {x}")));
+    let mang = |x: &'_ J, ten: &str| match x {
+        J::Ds(d) => Ok(d.clone()),
+        _ => Err(Loi::GoiLa(format!("gói vùng tạm có tham số lạ: {ten}"))),
+    };
     noi_may_chu(goc, &lay(tho, "ma_dia_ban")?.str())?;
-    for t in lay(tho, "tep")?.ds().unwrap_or_default() {
+    for t in &mang(lay(tho, "tep")?, "tep")? {
         noi_may_chu(goc, &lay(t, "duong")?.str())?;
         let sha = lay(t, "sha256")?.str();
         if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
@@ -83,6 +101,9 @@ fn kiem_goi(goc: &Path, tho: &J, ts: Option<&J>) -> Kq<()> {
         }
     }
     if let Some(ts) = ts {
+        if !matches!(ts, J::Tu(_)) {
+            return la("tham_so".into());
+        }
         let gia_tri: Vec<String> = ["don_vi", "ma_phien"]
             .iter()
             .filter_map(|k| ts.lay(k).filter(|x| x.co()).map(J::str))
@@ -93,21 +114,29 @@ fn kiem_goi(goc: &Path, tho: &J, ts: Option<&J>) -> Kq<()> {
             noi_may_chu(goc, x)?;
         }
         // giá trị đứng sau cờ của Bước 4 không được thành cờ khác
-        let ocr_lai = ts.lay("ocr_lai").and_then(J::ds).unwrap_or_default().iter().map(J::str);
-        if let Some(x) = gia_tri.iter().cloned().chain(ocr_lai).find(|x| x.starts_with('-')) {
+        let ocr_lai = match ts.lay("ocr_lai").filter(|x| x.co()) {
+            Some(x) => mang(x, "ocr_lai")?,
+            None => Vec::new(),
+        };
+        if let Some(x) = gia_tri
+            .iter()
+            .cloned()
+            .chain(ocr_lai.iter().map(J::str))
+            .find(|x| x.starts_with('-'))
+        {
             return la(x);
         }
         return Ok(());
     }
     noi_may_chu(goc, &lay(tho, "thu_muc_dia_ban")?.str())?;
-    for x in lay(tho, "day")?.ds().unwrap_or_default() {
+    for x in &mang(lay(tho, "day")?, "day")? {
         noi_may_chu(goc, &x.str())?;
     }
     let script = lay(tho, "script")?.str();
     let Some((_, co)) = SCRIPT_CHO_PHEP.iter().find(|(s, _)| *s == script) else {
         return Err(Loi::GoiLa(format!("gói vùng tạm gọi chương trình lạ: {script}")));
     };
-    for a in lay(tho, "doi_so")?.ds().unwrap_or_default().iter().map(J::str) {
+    for a in mang(lay(tho, "doi_so")?, "doi_so")?.iter().map(J::str) {
         if a.starts_with('-') {
             if !co.contains(&a.as_str()) {
                 return la(a);
@@ -117,7 +146,7 @@ fn kiem_goi(goc: &Path, tho: &J, ts: Option<&J>) -> Kq<()> {
                 Some(d) if dau.is_empty() && !duoi.contains(DAT) => noi_may_chu(goc, d)?,
                 _ => return la(a),
             };
-        } else if a.contains(['/', '\\', ':']) || a.trim_matches(['.', ' ']).is_empty() {
+        } else if a.contains(['/', '\\']) || thanh_phan_la(&a) {
             return la(a);
         }
     }
@@ -296,20 +325,7 @@ fn giai_nen(zip_path: &Path, dich: &Path) -> Kq<()> {
             Some(Ok(t)) => t.into_owned(),
             _ => return Err(khac("BadZipFile (tên tệp trong gói)")),
         };
-        let ra_ngoai = Path::new(&ten).is_absolute()
-            || ten.contains(':')
-            || Path::new(&ten.replace('\\', "/"))
-                .components()
-                .try_fold(0i64, |d, c| match c {
-                    Component::ParentDir => (d > 0).then(|| d - 1),
-                    Component::Normal(_) => Some(d + 1),
-                    Component::RootDir | Component::Prefix(_) => None,
-                    Component::CurDir => Some(d),
-                })
-                .is_none();
-        if ra_ngoai {
-            return Err(Loi::GoiLa(format!("gói vùng tạm có đường dẫn lạ: {ten}")));
-        }
+        noi_may_chu(dich, &ten)?;
     }
     for i in 0..z.len() {
         let mut muc = z.by_index(i).map_err(|e| khac(format!("BadZipFile ({e})")))?;
@@ -1183,6 +1199,29 @@ mod tests {
                 r#"[{"duong": "a.dgn", "sha256": "..\\..\\x", "co": 1}]"#,
                 "gói vùng tạm có sha256 lạ",
             ),
+            // thành phần Win32 đổi nghĩa / không ghi đúng tên: chỉ chấm và khoảng trắng, kết thúc bằng khoảng trắng, tên thiết bị
+            (
+                "thu_muc_dia_ban",
+                r#"".. /.. /ngoai""#,
+                "gói vùng tạm có đường dẫn lạ: .. /.. /ngoai",
+            ),
+            ("thu_muc_dia_ban", r#"" ../x""#, "gói vùng tạm có đường dẫn lạ:  ../x"),
+            ("thu_muc_dia_ban", r#""   ""#, "gói vùng tạm có đường dẫn lạ:    "),
+            ("thu_muc_dia_ban", r#""data/.../x""#, "gói vùng tạm có đường dẫn lạ: data/.../x"),
+            ("thu_muc_dia_ban", r#""data/x /y""#, "gói vùng tạm có đường dẫn lạ: data/x /y"),
+            ("thu_muc_dia_ban", r#""data/a\tb""#, "gói vùng tạm có đường dẫn lạ: data/a\tb"),
+            ("thu_muc_dia_ban", r#""data/a.txt:x""#, "gói vùng tạm có đường dẫn lạ: data/a.txt:x"),
+            ("day", r#"["data/NUL"]"#, "gói vùng tạm có đường dẫn lạ: data/NUL"),
+            ("day", r#"["data/nul.txt"]"#, "gói vùng tạm có đường dẫn lạ: data/nul.txt"),
+            ("day", r#"["Com1 .x/a"]"#, "gói vùng tạm có đường dẫn lạ: Com1 .x/a"),
+            ("day", r#"["lpt9"]"#, "gói vùng tạm có đường dẫn lạ: lpt9"),
+            ("doi_so", r#"["--bo", "NUL"]"#, "gói vùng tạm có tham số lạ: NUL"),
+            ("doi_so", r#"["--bo", "bo_a "]"#, "gói vùng tạm có tham số lạ: bo_a "),
+            // sai kiểu
+            ("tep", "{}", "gói vùng tạm có tham số lạ: tep"),
+            ("day", r#""ket_qua""#, "gói vùng tạm có tham số lạ: day"),
+            ("doi_so", r#""--bo""#, "gói vùng tạm có tham số lạ: doi_so"),
+            ("script", "5", "gói vùng tạm gọi chương trình lạ: 5"),
         ] {
             assert_eq!(
                 cau(kiem_goi(g, &doi(&buoc, khoa, gia_tri), None)).as_deref(),
@@ -1226,8 +1265,29 @@ mod tests {
                 r#"{"don_vi": "--source", "ma_phien": "p1"}"#,
                 "gói vùng tạm có tham số lạ: --source",
             ),
+            (
+                r#"{"don_vi": "Thôn A ", "ma_phien": "p1"}"#,
+                "gói vùng tạm có đường dẫn lạ: Thôn A ",
+            ),
+            (
+                r#"{"don_vi": "Thôn A", "ma_phien": "p1", "ocr_lai": "AB 1"}"#,
+                "gói vùng tạm có tham số lạ: ocr_lai",
+            ),
+            (r#"["don_vi"]"#, "gói vùng tạm có tham số lạ: tham_so"),
         ] {
             assert_eq!(cau(kiem_goi(g, &j(&ocr), Some(&j(ts_doc)))).as_deref(), Some(mong), "{ts_doc}");
+        }
+        // tên hợp lệ thật không bị từ chối nhầm: dấu tiếng Việt, dấu cách / dấu chấm / ngoặc ở giữa, tên bắt đầu bằng chữ của tên
+        // thiết bị, tên kết thúc bằng dấu chấm hay bắt đầu bằng dấu cách (thư mục hồ sơ quét từ máy Mac / ZIP)
+        for d in [
+            "data/Bá Nin/xã A (1)/Rà soát Thôn A.xlsx",
+            "data/t/x/dau_vao/ban_do/bo_a/DC81.dgn",
+            "data/t/x/quet/Thôn Đông/AB 123456/AB 123456 - GCN.pdf",
+            "data/t/x/quet/HS ông A./ a.pdf",
+            "data/console/COM10/LPT/Con dấu.pdf",
+            "data/v1.2/a..b/x.tar.gz",
+        ] {
+            assert!(noi_may_chu(g, d).is_ok(), "{d}");
         }
     }
 }

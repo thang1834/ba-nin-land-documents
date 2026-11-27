@@ -115,6 +115,14 @@ GOI_DOC = {
                          'gói vùng tạm có đường dẫn lạ: data/../../a.dgn'),
     'goi_sha_la': ({'tep': [{'duong': 'data/a.dgn', 'sha256': '..\\..\\x', 'co': 1}]}, 'gói vùng tạm có sha256 lạ'),
     'goi_dia_ban_ra_ngoai': ({'ma_dia_ban': '../../x'}, 'gói vùng tạm có đường dẫn lạ: ../../x'),
+    # thành phần Win32 đổi nghĩa (chỉ chấm / khoảng trắng, kết thúc bằng khoảng trắng), tên thiết bị Windows, sai kiểu, mục ZIP lạ
+    'goi_cach_sau_hai_cham': ({'thu_muc_dia_ban': '.. /.. /ngoài'}, 'gói vùng tạm có đường dẫn lạ: .. /.. /ngoài'),
+    'goi_cach_truoc_hai_cham': ({'day': [' ../x']}, 'gói vùng tạm có đường dẫn lạ:  ../x'),
+    'goi_toan_cach': ({'day': ['   ']}, 'gói vùng tạm có đường dẫn lạ:    '),
+    'goi_ten_thiet_bi': ({'tep': [{'duong': 'data/nul.txt', 'sha256': 'ab' * 32, 'co': 1}]}, 'gói vùng tạm có đường dẫn lạ: data/nul.txt'),
+    'goi_day_khong_mang': ({'day': 'ket_qua'}, 'gói vùng tạm có tham số lạ: day'),
+    'goi_doi_so_khong_mang': ({'doi_so': '--bo'}, 'gói vùng tạm có tham số lạ: doi_so'),
+    'goi_zip_nul': ({}, 'gói vùng tạm có đường dẫn lạ: data/NUL', ['data/NUL']),
 }
 # bản Python: `python -m trung_tam.tho` với gốc dự án giả (chỉ đổi hằng GOC_DU_AN, không thay hàm nào)
 CHAY_PY = 'import sys; from pathlib import Path; from trung_tam import tho; tho.GOC_DU_AN = Path(sys.argv[1]); sys.exit(tho.main(sys.argv[2:]))'
@@ -132,7 +140,7 @@ class MayChuGia:
     """Máy chủ giả: /toi, /tho/thong-tin, /viec/nhan (việc ở lần trả lời được đầu tiên, sau đó hàng đợi trống), gói vùng tạm, kho tệp;
     `luat` đè câu trả lời theo hậu tố đường + lần gọi."""
 
-    def __init__(self, tho, viec, luat):
+    def __init__(self, tho, viec, luat, muc_zip=()):
         self.vet, khoa, dem, da_giao = [], threading.Lock(), {}, []
         ms = self
 
@@ -179,6 +187,8 @@ class MayChuGia:
                     b = io.BytesIO()
                     with zipfile.ZipFile(b, 'w') as z:
                         z.writestr('_tho.json', json.dumps(tho, ensure_ascii=False))
+                        for muc in muc_zip:
+                            z.writestr(muc, 'x')
                     return self._tra(200, b.getvalue(), 'application/zip')
                 elif p == '/api/v1/nhap/tep/thieu':
                     tra = {'thieu': (j or {}).get('sha256', [])}
@@ -218,7 +228,8 @@ def _chay(ban, nhi_phan, tmp, ten):
               for k, v in dt[0].items()}
         viec = {'id': 42, 'loai': 'doi_ten_doc', 'lan_nhan': 2, 'tham_so': ts, 'nguoi_tao_id': dt[1]}
         argv = ['--loai', 'doi_ten_doi', '--thu-muc-doi-ten', str(khai)]
-    ms = MayChuGia(tho_, viec, luat)
+    goi_doc = GOI_DOC.get(ten, ())
+    ms = MayChuGia(tho_, viec, luat, goi_doc[2] if len(goi_doc) > 2 else ())      # phần tử thứ ba: mục thêm vào gói ZIP
     tam = tmp / 'Bá Nin tạm' / ban
     tam.mkdir(parents=True)
     env = {**os.environ, 'LOCALAPPDATA': str(d / 'may'), 'TRUNG_TAM_KHOA_THO': 'khoa-thu', 'KC_KB': kb, 'KC_PID': str(d / 'pid.txt'),
