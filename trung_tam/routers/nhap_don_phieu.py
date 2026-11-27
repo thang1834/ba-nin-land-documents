@@ -5,8 +5,9 @@ POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua        quyền xem — {ho_ten,
 POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/word   quyền xem — .docx
 POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf    quyền xem — PDF A4 (Chromium như PDF đơn — nhap_don._pdf)
 POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc    quyền sửa — multipart tep (ảnh / PDF phiếu đã ghi) → {dong, nguon, canh_bao,
-                                                        so_trang}: model OCR theo config.LLM_PROVIDERS của máy chủ (thường không có
-                                                        khóa → bỏ qua ngay), rồi RapidOCR của máy chủ (như đọc mã bìa Tiếp nhận).
+                                                        so_trang}: RapidOCR của máy chủ trước (như đọc mã bìa Tiếp nhận), ô không
+                                                        chắc mới gửi model OCR theo config.LLM_PROVIDERS (27/11/2026 — không có
+                                                        khóa thì giữ kết quả RapidOCR).
                                                         Mỗi lúc tối đa DOC_CUNG_LUC lượt đọc; chờ quá DOC_CHO_GIAY → 503 ban.
 Không ghi gì vào CSDL / kho tệp ngoài một dòng nhật ký mỗi lượt đọc (số trang, số dòng — không nội dung, 27/11/2026), ảnh chỉ trong
 bộ nhớ + thư mục tạm của lần đọc; trả lời no-store.
