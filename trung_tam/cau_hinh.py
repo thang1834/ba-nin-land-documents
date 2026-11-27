@@ -37,7 +37,10 @@ from pathlib import Path
 
 GOC = Path(__file__).resolve().parent.parent
 TEN_FILE = 'trung_tam.env'
-# Trang giao diện trong app Bá Nin: máy chủ giao diện trên máy (cửa sổ giao-dien của vỏ Tauri) và nội dung gói trong app (Windows / Mac)
+# Nguồn gốc (Origin) của trang trong app Bá Nin được gọi máy chủ bằng fetch: nội dung gói trong app (Windows / Mac) và
+# http://127.0.0.1:8501 = cửa sổ giao diện cục bộ của app 0.3.0 – 0.6.x. Giao diện đó gỡ khỏi mã nguồn 24/11/2026, nhưng máy còn app cũ kèm
+# Thư mục Bá Nin vẫn gọi được máy chủ (máy chủ chưa chặn các bản đó) — GIỮ tới khi nâng TRUNG_TAM_BAN_TOI_THIEU lên 700, lúc đó bỏ ở đây
+# và ở rust/crates/may_chu/src/cau_hinh.rs (hai bản phải khớp).
 NGUON_GOC_APP = ('http://127.0.0.1:8501', 'http://tauri.localhost', 'tauri://localhost')
 
 
