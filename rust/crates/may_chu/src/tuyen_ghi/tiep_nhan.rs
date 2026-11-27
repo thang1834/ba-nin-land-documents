@@ -63,9 +63,15 @@ fn loi_422(ma: &str, cau: &str, truong: Option<&str>) -> Loi {
     api(StatusCode::UNPROCESSABLE_ENTITY, ma, cau, truong.map(|t| ("truong", json!(t))))
 }
 
-fn khong_co_thon(thon: &str) -> Loi {
-    let cau = format!("Thôn \"{thon}\" không có trong danh sách thôn của địa bàn.");
-    loi_422("du_lieu_sai", &cau, Some("thon"))
+/// `tiep_nhan.cau_thon_la`: phường → TDP (28/11/2026).
+async fn khong_co_thon(g: &mut Ghi<'_>, dia_ban_id: i64, thon: &str) -> Kq<Loi> {
+    let cap = crate::tuyen::bao_cao_ngay::cap_xa(&mut *g.kn, dia_ban_id).await?.2;
+    let cau = format!(
+        "{} \"{thon}\" không có trong danh sách {} của địa bàn.",
+        loi::thon::chu_thon_dau(cap),
+        loi::thon::chu_thon(cap)
+    );
+    Ok(loi_422("du_lieu_sai", &cau, Some("thon")))
 }
 
 // ------------------------------------------------------------------------------------------------------------ đọc
@@ -371,7 +377,7 @@ pub async fn tao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     }
     let thon = noi_tu(&thon);
     if !co_thon(g, id, &thon).await? {
-        return Err(khong_co_thon(&thon));
+        return Err(khong_co_thon(g, id, &thon).await?);
     }
     let r = sqlx::query(
         "INSERT INTO tn_ho_so (dia_ban_id, ngay, thon, nguoi_dung_id, thiet_bi_id, ten_thiet_bi)
@@ -453,10 +459,15 @@ pub async fn doi_thon(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     };
     let thon = noi_tu(&thon);
     if !co_thon(g, h.dia_ban_id, &thon).await? {
-        return Err(khong_co_thon(&thon));
+        return Err(khong_co_thon(g, h.dia_ban_id, &thon).await?);
     }
     if la_xong(&h.trang_thai) {
-        let cau = format!("Hồ sơ đã {} — không đổi thôn ở đây được.", ten_thuong(&h.trang_thai));
+        let cap = crate::tuyen::bao_cao_ngay::cap_xa(&mut *g.kn, h.dia_ban_id).await?.2;
+        let cau = format!(
+            "Hồ sơ đã {} — không đổi {} ở đây được.",
+            ten_thuong(&h.trang_thai),
+            loi::thon::chu_thon(cap)
+        );
         return Err(loi_409("da_chuyen", &cau));
     }
     let truoc: String = sqlx::query_scalar("SELECT thon FROM tn_ho_so WHERE id = $1")
