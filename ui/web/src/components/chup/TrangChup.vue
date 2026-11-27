@@ -9,14 +9,14 @@
 //   mở của trang Nhập đơn), Ký bù (MucKyBu — đơn đã lưu chưa ký), Tripod (MucTripod — máy tính bấm chụp). Mã của trang Tiếp nhận mở sẵn
 //   mục Hồ sơ (?muc=ho_so), của trang Nhập đơn mục CCCD, ký.
 // Ảnh CCCD / hồ sơ là dữ liệu cá nhân: không ghi log, không nhớ ở trình duyệt (ảnh xem lại chỉ là URL blob trong bộ nhớ của trang).
-import { onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
 import { LoiApi } from '../../api/client'
 import { ganToast } from '../../api/thong-bao'
 import { layPhien } from '../../api/trung-tam'
 import { dangNhapMaGhep, phienWeb, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
-import { CAC_MUC, KHOA_DIA_BAN_CHUP, KHOA_MUC_CHUP, maGhepTuUrl, type MucChup, mucTuUrl } from './chup'
+import { batPhuVungAnToan, CAC_MUC, KHOA_DIA_BAN_CHUP, KHOA_MUC_CHUP, maGhepTuUrl, type MucChup, mucTuUrl } from './chup'
 import MucDon from './MucDon.vue'
 import MucHoSo from './MucHoSo.vue'
 import MucKyBu from './MucKyBu.vue'
@@ -36,7 +36,10 @@ const muc = ref<MucChup>(mucTuUrl(location.search) ?? (doc(KHOA_MUC_CHUP) as Muc
 if (!CAC_MUC.some(m => m.value === muc.value)) muc.value = 'don'
 watch(muc, m => ghi(KHOA_MUC_CHUP, m), { immediate: true })
 
+let boPhuVungAnToan = () => {}
+onBeforeUnmount(() => boPhuVungAnToan())
 onMounted(async () => {
+  boPhuVungAnToan = batPhuVungAnToan()
   document.title = 'Bá Nin · Điện thoại'
   const ma = maGhepTuUrl(location.search)
   if (ma) {
@@ -88,8 +91,13 @@ watch(() => web.canDangNhap, het => { if (het) tinhTrang.value = 'can_ma' })
 </template>
 
 <style scoped>
-.chup { display: flex; flex-direction: column; gap: 12px; max-width: 520px; min-height: 100dvh; margin: 0 auto; padding: 12px 16px 24px;
+/* Đệm cộng vùng an toàn (trang bật viewport-fit=cover lúc mở — chup.ts batPhuVungAnToan): tai thỏ, góc bo, vạch Home không che đầu trang / nút cuối trang */
+.chup { display: flex; flex-direction: column; gap: 12px; max-width: 520px; min-height: 100dvh; margin: 0 auto;
+  padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
   background: var(--ui-bg); }
 .chup__dau { display: flex; align-items: center; gap: 8px; }
 :deep(button) { touch-action: manipulation; user-select: none; }
+/* Ô nhập của trang điện thoại ≥ 16 px: nhỏ hơn thì iOS tự phóng to trang khi chạm vào ô (UInput / USelect cỡ lg là 14 px) */
+:deep(input), :deep(select), :deep(textarea) { font-size: 16px; }
 </style>
