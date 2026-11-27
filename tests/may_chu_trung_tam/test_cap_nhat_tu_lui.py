@@ -21,6 +21,7 @@ from .test_trien_khai_rust import GOC, TK, _bash
 CU, MOI, DO = 'cu11111', 'moi2222', 'do33333'
 DON_VI = ('banin-api.service', 'banin-tho.service', 'banin-cua.service')
 DAU_KIEM = 'DA_KIEM_KHOI'
+KHOA_LUOT = 'flock -n 9'
 # Lệnh giả viết không gọi tiến trình con (đọc file bằng read, không cat / basename): mỗi tiến trình trên Git Bash của Windows tốn ~0,1 giây
 DAU = r"""#!/bin/bash
 co() { case " $1 " in *" $2 "*) return 0 ;; esac; return 1; }
@@ -48,13 +49,17 @@ LENH = {
     'runuser': DAU + 'shift 3\nexec "$@"\n',
     'readlink': DAU + 'doc "$GIA/rust_hien_tai"\n[ -n "$REPLY" ] && echo "$REPLY"\n',
     'sleep': DAU,
+    # flock: Git Bash không có lệnh thật. GIA_FLOCK_MA=1: khóa đang do lượt khác giữ; mã khác: flock hỏng
+    'flock': DAU + 'exit "${GIA_FLOCK_MA:-0}"\n',
     # systemctl: restart = bản ở app/ thành bản đang chạy; is-active / show (NRestarts) theo bản đang chạy. …_SAU_LUI: chỉ từ khi đã lùi
     # (có hong/)
     'systemctl': DAU + r"""doc "$GIA/../opt/app/BAN"; ban=$REPLY
 doc "$GIA/dang_chay"; chay=$REPLY
 case "$1" in
     stop) : > "$GIA/dang_chay" ;;
-    restart) co "${GIA_RESTART_LOI:-}" "$ban" && exit 1
+    restart | start) co "${GIA_RESTART_LOI:-}" "$ban" && exit 1
+        # GIA_GIET_CHA=TERM | INT: có người giết / Ctrl+C script đúng lúc bản mới vừa được chạy
+        [ -z "${GIA_GIET_CHA:-}" ] || [ "$1" != restart ] || kill -s "$GIA_GIET_CHA" "$PPID"
         echo "$ban" > "$GIA/dang_chay" ;;
     try-restart) co "${GIA_CUA_LOI:-}" "$ban" && exit 1 ;;
     is-active) co "${GIA_THO_CHET:-}" "$chay" && exit 3
@@ -151,7 +156,8 @@ class May:
         for cu, moi, lan in (('GOC=/opt/banin\n', f'GOC="{p}/opt"\n', 1), ('. /etc/banin/trung_tam.env\n', f'. "{p}/etc/trung_tam.env"\n', 2),
                              (' /etc/systemd/system/\n', f' "{p}/systemd/"\n', 1), ('HAN_GIAY=40\n', 'HAN_GIAY=1\n', 1),
                              ('KIEM_LAI_GIAY=10\n', 'KIEM_LAI_GIAY=3\n', 1),
-                             ('NHAT_KY=/var/log/banin-cap-nhat.log\n', f'NHAT_KY="{p}/cap-nhat.log"\n', 1)):
+                             ('NHAT_KY=/var/log/banin-cap-nhat.log\n', f'NHAT_KY="{p}/cap-nhat.log"\n', 1),
+                             ('KHOA=/run/lock/banin-cap-nhat.lock\n', f'KHOA="{p}/cap-nhat.lock"\n', 1)):
             assert s.count(cu) == lan, cu
             s = s.replace(cu, moi)
         _ghi(goc / 'cap_nhat.sh', s)
@@ -167,10 +173,11 @@ class May:
         r.dong = [d for d in r.stdout.splitlines() if d.startswith('cap_nhat:')]
         return r
 
-    def nhat_ky(self):
-        """Các lời gọi lệnh giả theo thứ tự, đường dẫn máy giả rút về /opt/… (bỏ `sleep 0.1` của bước chờ tee lúc thoát)"""
+    def nhat_ky(self, bo=('sleep 0.1', KHOA_LUOT)):
+        """Các lời gọi lệnh giả theo thứ tự, đường dẫn máy giả rút về /opt/… (bỏ `sleep 0.1` của bước chờ tee lúc thoát và lời gọi
+        lấy khóa một lượt ở đầu mọi lượt đưa lên — bo=() để xem cả)"""
         nk = (self.gia / 'nhat_ky.txt').read_text(encoding='utf-8').replace(self.goc.as_posix(), '').splitlines()
-        return [d for d in nk if d != 'sleep 0.1']
+        return [d for d in nk if d not in bo]
 
     def ban(self, ten):
         """Mã bản ở opt/<ten>/BAN, None khi không có thư mục đó."""
@@ -519,6 +526,93 @@ def test_doi_thu_muc_hong(tmp_path, mv_loi, ma, trang_thai, cau):
     assert r.returncode == ma, r.stdout + r.stderr
     assert may.trang_thai() == trang_thai and r.dong[-1].startswith(cau)
     assert ('ĐÃ TỰ LÙI' in r.stdout) == (ma == 41)
+
+
+@pytest.mark.parametrize('ma_flock, ma, cau', [
+    ('1', 43, 'cap_nhat: đang có một lượt cập nhật khác chạy — lượt này không làm gì; theo dõi lượt kia: sudo tail -f %s/cap-nhat.log'),
+    ('127', 1, 'cap_nhat: không lấy được khóa một lượt (flock thoát mã 127) — chưa làm gì'),
+])
+def test_dang_co_luot_khac_chay_thi_khong_lam_gi(tmp_path, ma_flock, ma, cau):
+    """Khóa một lượt (flock không chờ) lấy trước mọi thứ: lượt khác đang chạy (người vận hành thấy ssh thoát 255 rồi chạy lại ngay)
+    thì thoát mã riêng 43 — không cài, không dừng dịch vụ, không đụng thư mục, không xoay tệp nhật ký của lượt đang chạy."""
+    may = May(tmp_path)
+    _ghi(may.tep_nhat_ky, 'luot dang chay\n')
+    r = may.chay(GIA_FLOCK_MA=ma_flock)
+    assert r.returncode == ma and r.dong == [cau % tmp_path.as_posix() if '%s' in cau else cau], r.stdout + r.stderr
+    assert may.nhat_ky(bo=()) == [KHOA_LUOT] and may.trang_thai() == (CU, None, None, CU, None) and (may.opt / 'moi').is_dir()
+    assert may.tep_nhat_ky.read_text(encoding='utf-8') == 'luot dang chay\n' and not may.tep_nhat_ky.with_name('cap-nhat.log.truoc').exists()
+
+
+def test_luot_binh_thuong_lay_khoa_truoc_het(tmp_path):
+    may = May(tmp_path)
+    assert may.chay().returncode == 0 and may.nhat_ky(bo=('sleep 0.1',))[:3] == [KHOA_LUOT, *DOC_DAU]
+
+
+APP4 = 'app4444'
+
+
+@pytest.mark.parametrize('app, cu, ma, ve_ban', [
+    ('T', 'T', 41, APP4), ('T', 'D', 41, APP4), ('T', '0', 41, APP4),       # app có dấu: nó là bản cũ
+    ('D', 'T', 41, CU),                                                     # app dở, cu tốt: giữ cu
+    ('D', 'D', 41, APP4), ('D', '0', 41, APP4),                             # chưa bản nào có dấu: như trước
+    ('0', 'T', 41, CU), ('0', 'D', 41, CU),                                 # app không có: KHÔNG được xóa cu
+    ('0', '0', 42, None),                                                   # lần cài đầu
+])
+def test_bang_quyet_dinh_ban_cu(tmp_path, app, cu, ma, ve_ban):
+    """Từng ô của bảng "bản nào làm bản cũ" (T = có tệp dấu, D = thiếu dấu, 0 = không có thư mục) khi bản mới hỏng: lùi về đúng bản
+    — đặc biệt app không có mà cu còn (sau một lượt 42 "không đổi được thư mục", hay script chết giữa hai lần đổi tên) thì cu phải
+    còn nguyên để lùi về, không bị xóa rồi báo "lần đưa lên đầu"."""
+    may = May(tmp_path, co_cu=False)
+    _ghi(may.gia / 'csdl', 'aaa111\n')
+    if app != '0':
+        _ban(may.opt / 'app', APP4, 'aaa111', da_kiem=app == 'T')
+        if app == 'T':
+            _ghi(may.gia / 'dang_chay', APP4 + '\n')
+    if cu != '0':
+        _ban(may.opt / 'cu', CU, 'aaa111', da_kiem=cu == 'T')
+    r = may.chay(GIA_API_CHET=MOI)
+    assert r.returncode == ma, r.stdout + r.stderr
+    if ma == 41:
+        assert may.trang_thai() == (ve_ban, None, MOI, ve_ban, ve_ban) and f'cap_nhat: ĐÃ TỰ LÙI — bản {ve_ban} đang chạy lại' in r.dong[-1]
+    else:
+        assert may.trang_thai()[:3] == (MOI, None, None) and 'chưa có bản cũ' in r.dong[-1]
+    p = tmp_path.as_posix()
+    assert (f'cap_nhat: {p}/opt/app không có (lượt trước dừng giữa lúc đổi thư mục) — giữ bản {CU} ở {p}/opt/cu làm bản cũ để lùi về'
+            in r.dong) == (app == '0' and cu != '0')
+    assert bool([d for d in r.dong if 'chưa từng qua kiểm khói' in d]) == ((app, cu) == ('D', 'T'))
+
+
+def test_app_khong_co_cu_tot_ban_moi_tot_van_giu_cu(tmp_path):
+    may = May(tmp_path, co_cu=False)
+    _ghi(may.gia / 'csdl', 'aaa111\n')
+    _ban(may.opt / 'cu', CU, 'aaa111', da_kiem=True)
+    r = may.chay()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert may.trang_thai() == (MOI, CU, None, MOI, MOI) and may.da_kiem('cu') and may.da_kiem('app')
+
+
+def test_khong_chuyen_duoc_ban_dang_chay_sang_cu_thi_chay_lai_no(tmp_path):
+    """`mv app cu` hỏng ngay sau khi dừng dịch vụ (trước vùng tự lùi): không được thoát im với dịch vụ đang dừng — chạy lại dịch vụ
+    với bản còn nguyên ở app, in câu rõ, thoát 42; bản mới chưa vào app."""
+    may = May(tmp_path, lenh_them={'mv': LENH_MV})
+    r = may.chay(GIA_MV_LOI='app:cu')
+    assert r.returncode == 42, r.stdout + r.stderr
+    assert may.trang_thai() == (CU, None, None, CU, None) and (may.opt / 'moi').is_dir()
+    p = tmp_path.as_posix()
+    assert r.dong[-1].startswith(f'cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — không chuyển được bản đang chạy sang {p}/opt/cu (lệnh ở dòng ')
+    assert r.dong[-1].endswith(f'bản mới CHƯA lên, đã chạy lại dịch vụ với bản đang ở {p}/opt/app — kiểm: bash cap_nhat.sh kiem-khoi; '
+                               f'xem: ls -l {p}/opt')
+    assert may.nhat_ky()[-2:] == ['mv /opt/app /opt/cu', 'systemctl start banin-api banin-tho']
+
+
+def test_bi_giet_sau_khi_dung_dich_vu_van_chay_toi_cung(tmp_path):
+    """Từ lúc dừng dịch vụ, TERM (và INT) gửi tới script bị bỏ qua: lượt đưa lên vẫn đi hết (kiểm khói, ghi dấu, cai_van_hanh.sh) chứ
+    không bỏ lại một bản vừa chạy chưa kiểm, chưa có dấu. Chỉ thử TERM: bash không tương tác vốn không chết vì INT khi lệnh con của
+    nó còn sống, nên ca INT không phân biệt được có bẫy hay không."""
+    may = May(tmp_path)
+    r = may.chay(GIA_GIET_CHA='TERM')
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert may.trang_thai() == (MOI, CU, None, MOI, MOI) and may.da_kiem('app') and may.nhat_ky()[-1] == 'cai_van_hanh.sh'
 
 
 def test_alembic_heads_that_in_mot_dong_khong_can_csdl():

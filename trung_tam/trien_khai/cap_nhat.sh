@@ -14,6 +14,7 @@
 #    0  bản mới đang chạy
 #   41  đã tự lùi, bản cũ đang chạy lại
 #   42  không lùi được (chưa có bản cũ, không đổi được thư mục, hoặc bản cũ cũng không qua kiểm khói) — máy chủ đang KHÔNG phục vụ đủ
+#   43  đang có một lượt cap_nhat.sh khác chạy — lượt này không làm gì
 #   mã khác  hỏng trước khi dừng dịch vụ (mã đang chạy chưa đổi), hoặc cai_van_hanh.sh hỏng sau khi bản mới đã chạy — xem dòng cuối
 # Chỉ kiểm khói bản đang chạy, không đổi gì:  bash cap_nhat.sh kiem-khoi   (0 = đạt, 1 = không đạt)
 set -euo pipefail
@@ -37,10 +38,14 @@ ON_DINH_GIAY=6
 # việc) không phải là bản hỏng — dịch vụ chết rồi sống lại thì đã có NRestarts bắt.
 KIEM_LAI_GIAY=10
 NHAT_KY=/var/log/banin-cap-nhat.log
+# Khóa một lượt: script sống qua mất ssh, nên người vận hành thấy "ssh thoát mã 255" rồi chạy lại ngay sẽ có hai lượt cùng dừng dịch vụ
+# và đổi app / cu / hong chéo nhau
+KHOA=/run/lock/banin-cap-nhat.lock
 # Tệp dấu trong thư mục bản mã: bản này đã qua kiểm khói. Chỉ bản có dấu mới được giữ làm bản cũ để lùi về (xem chỗ đổi thư mục).
 DAU_KIEM=DA_KIEM_KHOI
 MA_DA_LUI=41
 MA_KHONG_LUI=42
+MA_DANG_CHAY=43
 RUST_CU=
 RUST_MOI=
 CSDL_CU=
@@ -225,6 +230,17 @@ lui_ban() {
     exit $MA_KHONG_LUI
 }
 
+# Hỏng lúc chuyển bản đang chạy sang cu (dịch vụ đã dừng, bản mới chưa vào app — chưa tới vùng tự lùi): chạy lại dịch vụ với bản
+# còn ở app rồi thoát 42 — không để máy chủ nằm chết mà không có dòng báo nào.
+hong_luc_chuyen_ban_cu() {
+    trap - ERR
+    set +e
+    systemctl start banin-api banin-tho
+    echo "cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — không chuyển được bản đang chạy sang $CU ($1); bản mới CHƯA lên, đã chạy lại dịch vụ với" \
+        "bản đang ở $APP — kiểm: bash cap_nhat.sh kiem-khoi; xem: ls -l $GOC"
+    exit $MA_KHONG_LUI
+}
+
 # bash cap_nhat.sh kiem-khoi — chỉ chạy kiểm khói trên bản ĐANG chạy ở /opt/banin/app, không đổi gì: thử trên máy thật rằng bốn phép
 # kiểm đạt với một bản tốt, trước khi để một lượt đưa lên tự lùi theo chúng
 if [ "$BAN" = kiem-khoi ]; then
@@ -242,13 +258,25 @@ fi
 
 [ -d "$MOI/trung_tam" ] || { echo "Chưa có bản mới ở $MOI"; exit 1; }
 
+# Một lượt một lúc (flock không chờ, giữ tới khi script thoát) — lấy khóa trước khi đụng bất cứ thứ gì, kể cả tệp nhật ký
+exec 9>"$KHOA"
+MA_KHOA=0
+flock -n 9 || MA_KHOA=$?
+if [ "$MA_KHOA" = 1 ]; then
+    echo "cap_nhat: đang có một lượt cập nhật khác chạy — lượt này không làm gì; theo dõi lượt kia: sudo tail -f $NHAT_KY"
+    exit $MA_DANG_CHAY
+elif [ "$MA_KHOA" != 0 ]; then
+    echo "cap_nhat: không lấy được khóa một lượt (flock thoát mã $MA_KHOA) — chưa làm gì"
+    exit 1
+fi
+
 # Từ đây script không được chết vì mất phiên ssh: bỏ qua HUP / PIPE, mọi đầu ra vào tệp nhật ký (ghi tệp không bao giờ hỏng vì màn
 # hình), tee chép ra màn hình — `tee -p`: màn hình mất thì vẫn ghi tệp. Chỉ `trap '' PIPE` là không đủ: echo ra ống đã đóng báo lỗi
 # và `set -e` giết script giữa lúc dịch vụ đang dừng.
 trap '' HUP PIPE
 [ ! -f "$NHAT_KY" ] || mv -f "$NHAT_KY" "$NHAT_KY.truoc"
 (umask 077 && : > "$NHAT_KY")
-exec > >(tee -p -a "$NHAT_KY") 2>&1
+exec > >(tee -p -a "$NHAT_KY" 9>&-) 2>&1
 TEE=$!
 trap ket_thuc EXIT
 echo "cap_nhat: $(date '+%F %T') đưa bản $BAN — nhật ký lượt này ở $NHAT_KY"
@@ -300,19 +328,30 @@ set -a
 . /etc/banin/trung_tam.env
 set +a
 
-trap - ERR
+# Từ lúc dừng dịch vụ tới khi xong, Ctrl+C / lệnh kill thường (INT, TERM) không được cắt ngang: cắt giữa chừng là máy chủ nằm chết
+# hoặc một bản tốt bị bỏ dở chưa có dấu. (tee bị giết thì chưa chặn được — docs/may-chu-trung-tam.md mục 9, phần chưa làm.)
+trap '' INT TERM
+trap 'hong_luc_chuyen_ban_cu "lệnh ở dòng $LINENO: $BASH_COMMAND"' ERR
 systemctl stop banin-api banin-tho 2>/dev/null || true
-if [ -d "$APP" ] && [ ! -f "$APP/$DAU_KIEM" ] && [ -f "$CU/$DAU_KIEM" ]; then
-    # Lượt trước bị ngắt giữa chừng (mất điện, bị giết): app là bản dở chưa qua kiểm khói, cu mới là bản tốt cuối. Lấy app làm bản
-    # cũ thì bản tốt bị xóa và không còn gì để lùi về.
-    echo "cap_nhat: bản $(cat "$APP/BAN" 2>/dev/null || echo '?') ở $APP chưa từng qua kiểm khói (lượt đưa lên trước bị ngắt) —" \
-        "chuyển sang $HONG; giữ bản $(cat "$CU/BAN" 2>/dev/null || echo '?') ở $CU làm bản cũ để lùi về"
-    rm -rf "$HONG"
-    mv "$APP" "$HONG"
-else
+# Bản nào làm bản cũ (cu) để lùi về. T = thư mục có tệp dấu đã qua kiểm khói, D = có thư mục nhưng thiếu dấu, 0 = không có thư mục:
+#   app T, cu T / D / 0  → app thành cu (bản đang chạy là bản tốt mới nhất; cu trước đó bỏ)
+#   app D, cu T          → GIỮ cu; app (bản dở của một lượt bị ngắt) sang hong
+#   app D, cu D / 0      → app thành cu (chưa bản nào có dấu — như trước khi có tệp dấu)
+#   app 0, cu T / D      → GIỮ cu (lượt trước dừng giữa hai lần đổi thư mục: cu là bản duy nhất còn lại)
+#   app 0, cu 0          → lần cài đầu, không có bản cũ
+# Tức là: cu chỉ bị thay khi app có thật VÀ (app có dấu hoặc cu không có dấu). Không bao giờ xóa cu khi không có gì tốt hơn thế chỗ.
+if [ -d "$APP" ] && { [ -f "$APP/$DAU_KIEM" ] || [ ! -f "$CU/$DAU_KIEM" ]; }; then
     rm -rf "$CU" "$HONG"
+    mv "$APP" "$CU"
+else
+    rm -rf "$HONG"
     if [ -d "$APP" ]; then
-        mv "$APP" "$CU"
+        echo "cap_nhat: bản $(cat "$APP/BAN" 2>/dev/null || echo '?') ở $APP chưa từng qua kiểm khói (lượt đưa lên trước bị ngắt) —" \
+            "chuyển sang $HONG; giữ bản $(cat "$CU/BAN" 2>/dev/null || echo '?') ở $CU làm bản cũ để lùi về"
+        mv "$APP" "$HONG"
+    elif [ -d "$CU" ]; then
+        echo "cap_nhat: $APP không có (lượt trước dừng giữa lúc đổi thư mục) — giữ bản $(cat "$CU/BAN" 2>/dev/null || echo '?') ở $CU" \
+            'làm bản cũ để lùi về'
     fi
 fi
 # Từ đây dịch vụ đã dừng và bản cũ đã nằm ở cu: lệnh nào hỏng cũng tự lùi, không để máy chủ nằm chết
