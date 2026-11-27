@@ -17,6 +17,7 @@ pub mod tep;
 pub mod tra_loi;
 pub mod tuyen;
 pub mod tuyen_ghi;
+pub mod viec_nen;
 pub mod xac_thuc;
 
 use std::net::IpAddr;
