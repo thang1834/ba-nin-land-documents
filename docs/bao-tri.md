@@ -548,6 +548,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 27/11/2026 | Nhập đơn: ô **Có chung quyền** — mọi mẫu đơn in kèm trang Mẫu số 15a đã điền (khổ ngang, sau đơn / Danh sách các thửa, trước CCCD; `du_lieu.chung_quyen` tối đa 50 người — nút Thêm người khóa ở trần, cửa Rust nhường; HTML xem trước dựng tờ ngang + rowspan, băm CSP đổi ở cả Python lẫn Rust — đưa lên cùng một lần) (#769). |
 | 28/11/2026 | Người dùng: "Thay bằng Bá Nin" (chữ cạnh logo thanh bên, trước là thangdz), "bỏ text đi" (nút Về chương trình ở Quản trị → chỉ mũi tên, tên ở tooltip) (#776). |
 | 28/11/2026 | Người dùng: "cái layer openstreetmap bị hỏng rồi, xem có fix được không" — nền OSM trả ảnh "Access blocked" vì trang đặt Referrer-Policy: same-origin (yêu cầu ảnh nền không có Referer): riêng lớp OSM gửi tên miền của trang (`strict-origin-when-cross-origin`) và hiện dòng ghi nguồn © OpenStreetMap contributors (người dùng chốt) (#778). |
+| 28/11/2026 | Người dùng (phiếu kê thửa): bỏ dòng "(Người sử dụng đất tự ghi — nộp kèm đơn đăng ký đất đai)"; "Họ và tên chủ sử dụng:" → "Họ và tên:" gọn một dòng (22 dấu chấm, không tràn); "để 2 mặt luôn nhé để nhà nào nhiều thửa còn điền được" — mặc định 2 trang = một tờ hai mặt, 33 dòng (ô Số trang và API không gửi `so_trang`) (#781). |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
