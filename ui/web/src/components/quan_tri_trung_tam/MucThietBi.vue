@@ -3,7 +3,8 @@
 // loại, bản app, Gmail, lần dùng cuối, lúc thu hồi. Thu hồi (bấm hai lần: lần đầu nút thành "Bấm lần nữa để thu hồi") làm mọi phiên của
 // máy đó hết hiệu lực ngay. Trước app 0.5.0 là phần Thiết bị của thẻ Quản trị trong cửa sổ vỏ (vo_app QuanTri.vue); 16/11/2026 người dùng:
 // "ở ngoài chỉ đăng nhập thôi vào giao diện chính có page của quản trị chứ không để ở màn chờ này nha" → chuyển vào trang Quản trị, gọi
-// thẳng máy chủ trung tâm (quan-tri-trung-tam.ts). Bảng chỉ đọc (BangDuLieu), nút Thu hồi ở cột thao tác.
+// thẳng máy chủ trung tâm (quan-tri-trung-tam.ts). Bảng chỉ đọc (BangDuLieu), nút Thu hồi ở cột thao tác. Tự nạp khi mở mục và sau Thu hồi;
+// 28/11/2026 bỏ nút Tải lại (người dùng: "bỏ cái nút tải lại đi vì đâu cần đâu") — máy mới đăng nhập ở nơi khác hiện khi mở lại mục / F5.
 import { onMounted } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
@@ -26,10 +27,6 @@ const COT: Cot<ThietBi>[] = [
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
 
-async function lamMoi() {
-  haiLan.huy()
-  await napThietBi()
-}
 function bamThuHoi(t: ThietBi) {
   haiLan.bam(`thu_hoi:${t.id}`, async () => {
     if (await thuHoi(t)) thongBao(tt.xong, 'success')
@@ -41,7 +38,6 @@ function bamThuHoi(t: ThietBi) {
   <section class="gtdd-qt-the">
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="min-w-0 flex-1 font-semibold">Thiết bị</h2>
-      <UButton label="Tải lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="sm" :loading="tt.dang" @click="lamMoi" />
     </div>
     <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
 
