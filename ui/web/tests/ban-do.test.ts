@@ -1,7 +1,7 @@
 // MapView của trang Bản đồ — phần thuần (thay TestC4bBanDoJs của tests/test_rs_ban_do.py): escape chữ dữ liệu trong tooltip, cú pháp ô
 // tìm, luật phím (đang gõ / Space thuộc phần tử), lựa chọn lưu localStorage với đúng mặc định (06 D.64, D.69, D.70, D.73).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { caiMacDinh, dangGo, docCai, esc, laTimTen, moTa, PHIM, spaceCuaPhanTu, tachToThua, taoBanDo, type DuLieuTo } from '../src/components/chung/ban-do/ban-do-leaflet'
+import { caiMacDinh, dangGo, docCai, esc, laTimTen, moTa, NEN, PHIM, spaceCuaPhanTu, tachToThua, taoBanDo, type DuLieuTo } from '../src/components/chung/ban-do/ban-do-leaflet'
 
 const BO = { chinh: { ma: 'sau', ten: 'Sau <b>QH</b>', mau: '#333' }, phu: { ma: 'truoc', ten: 'Trước', mau: '#e53935' } }
 
@@ -18,6 +18,14 @@ describe('bản đồ: escape', () => {
     expect(h).toContain('TDP &lt;b&gt;T&lt;/b&gt;')
     expect(h).toContain('<br>Không có ở Trước')
     expect(moTa({ ...p, doi_ung: { so_thua: 5 }, khac: '' }, 'Trước', BO)).toContain('Giống Sau &lt;b&gt;QH&lt;/b&gt;')
+  })
+})
+
+// 28/11/2026: máy chủ ảnh nền OpenStreetMap trả ảnh "Access blocked" khi yêu cầu không có Referer (trang đặt Referrer-Policy:
+// same-origin) → riêng lớp đó gửi tên miền của trang; các nền khác giữ không gửi gì.
+describe('bản đồ: nền', () => {
+  it('chỉ nền OpenStreetMap gửi tên miền của trang cho máy chủ ảnh nền', () => {
+    expect(NEN.filter(n => n.gui_goc).map(n => n.url)).toEqual(['https://tile.openstreetmap.org/{z}/{x}/{y}.png'])
   })
 })
 
