@@ -12,7 +12,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { Cot } from '../chung/bang'
 import PrintFrame from '../chung/PrintFrame.vue'
-import { type DongPhieu, docPhieu, type KetQuaDoc, layPhieu, nghiNgo, SO_TRANG_TOI_DA, soDong, taiPhieu, TIEU_DE_PHIEU } from './phieu-ke-thua'
+import { type DongPhieu, docPhieu, type KetQuaDoc, layPhieu, nghiNgo, SO_TRANG_MAC_DINH, SO_TRANG_TOI_DA, soDong, taiPhieu, TIEU_DE_PHIEU } from './phieu-ke-thua'
 
 // hoiDe: câu hỏi lại khi áp các dòng này sẽ thay / bỏ thửa đơn đang có (phieu-ke-thua.ts: cauDeThua) — '' thì áp ngay
 const props = defineProps<{ diaBan: number | null; hoTen: string; hoiDe?: (dong: DongPhieu[]) => string }>()
@@ -20,11 +20,11 @@ const emit = defineEmits<{ ap: [dong: DongPhieu[]] }>()
 const mo = defineModel<boolean>('open', { default: false })
 
 // ---- in phiếu trắng
-const soTrang = ref(1)
+const soTrang = ref(SO_TRANG_MAC_DINH)
 const ten = ref('')
 const htmlIn = ref('')
 const khungIn = ref<InstanceType<typeof PrintFrame> | null>(null)
-const than = () => ({ ho_ten: ten.value.trim(), so_trang: Math.min(Math.max(1, Math.floor(soTrang.value || 1)), SO_TRANG_TOI_DA) })
+const than = () => ({ ho_ten: ten.value.trim(), so_trang: Math.min(Math.max(1, Math.floor(soTrang.value || SO_TRANG_MAC_DINH)), SO_TRANG_TOI_DA) })
 const inPhieu = useHanhDong(async () => {
   htmlIn.value = (await layPhieu(props.diaBan, than())).html
   await nextTick()
