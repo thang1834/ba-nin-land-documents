@@ -716,6 +716,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     const khoaTv = Object.keys(tvTrong()) as (keyof ThanhVien)[]
     f.cq = f.cq.filter(t => t && typeof t === 'object')
       .map(t => Object.fromEntries(khoaTv.map(k => [k, typeof t[k] === 'string' ? t[k] : ''])) as unknown as ThanhVien)
+    // nháp / đơn đã lưu (bản sửa tay, bản cũ) quá trần máy chủ nhận: bỏ dòng trống trước, vẫn quá thì cắt ở trần — không để form kẹt 422
+    if (f.cq.length > SO_THANH_VIEN_TOI_DA) f.cq = f.cq.filter(tvCoChu).slice(0, SO_THANH_VIEN_TOI_DA)
     for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
       if (!Array.isArray(f.loai[m])) f.loai[m] = []
     }
