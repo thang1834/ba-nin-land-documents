@@ -31,6 +31,10 @@ export const MAT_KET_NOI_WEB = 'Không kết nối được máy chủ — kiể
  *  `dsThon` = thôn của địa bàn đang chọn trên máy chủ, theo thứ tự khai (ô Thôn / TDP — `napThonWeb`). */
 export const web = reactive({ canDangNhap: false, email: '', dsDiaBan: [] as DiaBanTt[], dsThon: [] as string[] })
 
+/** Cấp của địa bàn đang chọn ở ô Địa bàn làm việc ('Xã' / 'Phường' / 'Đặc khu'; '' chưa biết) — chữ Thôn / TDP theo cấp
+ *  (components/chung/cap-don-vi.ts `chuThon`, 27/11/2026). Đọc trạng thái reactive: dùng trong computed / template. */
+export const capXaDangChon = (): string => web.dsDiaBan.find(d => d.ma === trangThai.nguCanh?.dia_ban)?.cap_xa ?? ''
+
 const doc = (s: Storage | undefined, k: string) => { try { return s?.getItem(k) ?? null } catch { return null } }
 const ghi = (s: Storage | undefined, k: string, v: string | null) => {
   try {

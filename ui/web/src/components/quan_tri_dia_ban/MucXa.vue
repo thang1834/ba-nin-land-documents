@@ -20,25 +20,25 @@ import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
-import { chuTinh, chuXa } from '../chung/cap-don-vi'
+import { capXaChung, chuThon, chuTinh, chuXa } from '../chung/cap-don-vi'
 import { tenXa, viecKhai, type DiaBan } from './quan-tri'
 
-defineProps<{ ds: DiaBan[]; loi: string; daNap: boolean }>()
+const props = defineProps<{ ds: DiaBan[]; loi: string; daNap: boolean }>()
 // 18/11/2026: Cất = cất mềm trên máy chủ trung tâm (POST /api/v1/quan-tri-dia-ban/cat) — địa bàn rời mọi danh sách, dữ liệu giữ nguyên;
 // đưa lại bằng Thêm xã / phường cùng tên (nút Đưa lại)
 const emit = defineEmits<{ doi: []; them: [] }>()
 const nc = computed(() => trangThai.nguCanh)
 
 // bảng dùng chung (13/11/2026): STT, sắp xếp, tìm; địa bàn đang làm ghim đầu bảng và tô nền
-const COT: Cot<DiaBan>[] = [
+const COT = computed<Cot<DiaBan>[]>(() => [
   { khoa: 'xa', nhan: 'Xã / phường', giaTri: d => `${d.ten_xa} ${d.ten_tinh}` },
-  { khoa: 'so_thon', nhan: 'Thôn', so: true },
+  { khoa: 'so_thon', nhan: chuThon(capXaChung(props.ds.map(d => d.cap_xa))), so: true },
   { khoa: 'so_to', nhan: 'Tờ đã gán', so: true },
   { khoa: 'so_ho_so', nhan: 'Hồ sơ quét', so: true },
   { khoa: 'so_phien', nhan: 'Phiên', so: true },
   { khoa: 'khai_bao', nhan: 'Khai báo', khongSap: true, giaTri: () => '' },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
-]
+])
 const dangLam = (d: DiaBan) => d.ma === nc.value?.dia_ban
 
 // ---- hộp Sửa xã / phường: tên có dấu + mã xã (trống = giữ mã đang có) + cấp xã và các xã cũ của Địa chỉ 2 cấp

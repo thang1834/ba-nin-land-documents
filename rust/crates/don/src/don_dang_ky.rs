@@ -23,6 +23,10 @@ const THE_RONG_MM: f64 = 85.6;
 /// Điền mẫu `mau` ("dat_o" / "nn1" / "nnN"; nội dung `tep`, tên file `ten_tep` cho câu lỗi) bằng các ô `d`.
 /// `chu_ky`: PNG (None / rỗng = không có); `cccd`: ảnh các mặt thẻ (bỏ mặt rỗng).
 pub fn tao_don(tep: &[u8], ten_tep: &str, mau: &str, d: &Tu, md: &MacDinh, chu_ky: Option<&[u8]>, cccd: &[&[u8]]) -> Kq<TaiLieu> {
+    if d.lay("chung_quyen").is_some_and(|v| !v.rong()) {
+        // trang Mẫu số 15a (`_them_trang_chung_quyen` — chép mẫu khác vào phần khổ ngang mới): chưa làm
+        return Err(Loi::KhongChac("đơn chung quyền"));
+    }
     let mut tl = TaiLieu::doc(tep)?;
     let chu_ky = chu_ky.filter(|b| !b.is_empty());
     let ngay = ngay_hoac(d.lay("ngay"), md.hom_nay)?;

@@ -20,6 +20,7 @@ mod kho;
 mod khoi_phuc;
 mod nguoi;
 mod nhap;
+mod nhap_da_lam;
 mod nhap_don_giay;
 mod nhap_tep;
 mod nhat_ky_xuat;
@@ -35,6 +36,7 @@ mod tien_do_moc;
 mod tiep_nhan;
 mod tra_v;
 mod tripod;
+mod tripod_loi;
 mod ve_tai;
 mod viec;
 
@@ -182,11 +184,12 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(DELETE, "/api/v1/don-mo/{id}/anh/{ma}", don_mo::xoa_anh, false),
     tuyen_ghi!(PUT, "/api/v1/don-mo/{id}/ket-qua", don_mo::ket_qua),
     tuyen_ghi!(POST, "/api/v1/don-mo/{id}/dong", don_mo::dong, false),
-    // Tripod (tuyen_ghi/tripod.rs) — nhận ảnh của lệnh, báo lỗi ở lại Python
+    // Tripod (tuyen_ghi/tripod.rs, báo lỗi tripod_loi.rs) — nhận ảnh của lệnh ở lại Python
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tripod/bat", tripod::bat),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tripod/tat", tripod::tat, false),
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/tripod/lenh", tripod::lenh, false),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tripod/chup", tripod::chup),
+    tuyen_ghi!(POST, "/api/v1/tripod/lenh/{ten}/loi", tripod_loi::bao_loi),
     tuyen_ghi!(PATCH, "/api/v1/ra-soat-dong/{id}", ra_soat::luu),
     tuyen_ghi!(POST, "/api/v1/ra-soat-dong/{id}/chep", ra_soat::them_dong_chep),
     tuyen_ghi!(DELETE, "/api/v1/ra-soat-dong/{id}", ra_soat::xoa_dong, false),
@@ -244,6 +247,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-do/to", nhap::ban_do_to, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ho-so-quet", nhap::ho_so_quet, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/tep", nhap::tep_dia_ban, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/da-lam", nhap_da_lam::da_lam, than TRAN_DAY_LEN),
     // Báo cáo ngày (tuyen_ghi/bao_cao_ngay.rs) — Google Sheet / chia sẻ ở lại Python
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/bao-cao-ngay/tai-file", bao_cao_ngay::tai_file, false),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-ngay/tao-file", bao_cao_ngay::tao_file, false),

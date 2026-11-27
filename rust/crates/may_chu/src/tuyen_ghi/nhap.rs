@@ -39,7 +39,7 @@ const THU_MUC_BAO_CAO_NGAY: &str = "bao_cao_ngay/";
 /// ban_do.NHIEU_TO_TOI_DA
 const NHIEU_TO_TOI_DA: usize = 40;
 
-const fn chu(it: usize, nhieu: usize) -> Chu {
+pub(super) const fn chu(it: usize, nhieu: usize) -> Chu {
     Chu { it, nhieu, mau: None }
 }
 
@@ -51,13 +51,13 @@ const fn chu_mau(mau: &'static std::sync::LazyLock<Option<regex::Regex>>) -> Chu
     }
 }
 
-fn sai(cau: &str, truong: &str) -> Loi {
+pub(super) fn sai(cau: &str, truong: &str) -> Loi {
     api(StatusCode::UNPROCESSABLE_ENTITY, DU_LIEU_SAI, cau, Some(("truong", truong.into())))
 }
 
 // ------------------------------------------------------------------------------------------------------------ dùng chung
 /// Dependency `DAY_LEN`: quản trị viên; lịch sử từng ô / nhật ký mang nguồn `day_len` (thiết bị máy thợ không gọi được tuyến này).
-async fn day_len(g: &mut Ghi<'_>) -> Kq<()> {
+pub(super) async fn day_len(g: &mut Ghi<'_>) -> Kq<()> {
     g.ai.chi_admin()?;
     sqlx::query("SELECT set_config('banin.nguon', 'day_len', true)")
         .execute(&mut *g.kn)
@@ -66,7 +66,7 @@ async fn day_len(g: &mut Ghi<'_>) -> Kq<()> {
 }
 
 /// `_dia_ban`: không có → 404.
-async fn dia_ban(g: &mut Ghi<'_>, id: i64) -> Kq<()> {
+pub(super) async fn dia_ban(g: &mut Ghi<'_>, id: i64) -> Kq<()> {
     let co: Option<i64> = sqlx::query_scalar("SELECT id FROM dia_ban WHERE id = $1")
         .bind(id)
         .fetch_optional(&mut *g.kn)
@@ -226,7 +226,7 @@ fn dict_buoc(t: &mut Than, ten: &'static str) -> Kq<Vec<(Box<str>, J)>> {
 }
 
 /// Dòng nhật ký `day_len` (`_ghi`): người + thiết bị đã đẩy, đối tượng = id địa bàn.
-async fn ghi_day_len<T: Serialize + Sync>(g: &mut Ghi<'_>, doi_tuong: &str, dia_ban_id: i64, sau: &T) -> Kq<()> {
+pub(super) async fn ghi_day_len<T: Serialize + Sync>(g: &mut Ghi<'_>, doi_tuong: &str, dia_ban_id: i64, sau: &T) -> Kq<()> {
     let sau = serde_json::to_string(sau).map_err(|_| Loi::Nhuong("không viết được JSON"))?;
     g.nhat_ky_v(
         "day_len",
@@ -239,7 +239,14 @@ async fn ghi_day_len<T: Serialize + Sync>(g: &mut Ghi<'_>, doi_tuong: &str, dia_
     .await
 }
 
-async fn phat<T: Serialize + Sync>(g: &mut Ghi<'_>, loai: &str, doi_tuong: &str, id: i64, dia_ban_id: i64, du_lieu: &T) -> Kq<()> {
+pub(super) async fn phat<T: Serialize + Sync>(
+    g: &mut Ghi<'_>,
+    loai: &str,
+    doi_tuong: &str,
+    id: i64,
+    dia_ban_id: i64,
+    du_lieu: &T,
+) -> Kq<()> {
     let du_lieu = serde_json::to_string(du_lieu).map_err(|_| Loi::Nhuong("không viết được JSON"))?;
     g.phat_v(loai, doi_tuong, &id.to_string(), dia_ban_id, du_lieu).await
 }
