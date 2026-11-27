@@ -612,7 +612,10 @@ def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
     assert tuple(vh.NHI_PHAN) == dl.BO_RUST
     wf = yaml.safe_load((GOC / '.github' / 'workflows' / 'rust.yml').read_text(encoding='utf-8'))
     tren = wf.get('on') or wf[True]
-    assert tren['push']['branches'] == ['main'] and 'workflow_dispatch' in tren and 'pull_request' in tren
+    assert 'workflow_dispatch' in tren
+    # 25/11/2026 CI chạy theo đợt (tạm, docs/bao-tri.md mục 3b): chỉ chạy tay. Khi trả lại trigger thì phải đủ push main + pull_request
+    if 'push' in tren or 'pull_request' in tren:
+        assert tren['push']['branches'] == ['main'] and 'pull_request' in tren
     assert wf['permissions'] == {'contents': 'read'}
     buoc = wf['jobs']['python-arm64']['steps']
     goi = next(b for b in buoc if b.get('id') == 'goi')['run']
