@@ -398,7 +398,8 @@ pub fn doc(b: &[u8]) -> Kq<The> {
     }
 }
 
-const KHAI_BAO: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+/// Như python-docx (lxml `tostring(…, xml_declaration=True, standalone=True)`): nháy đơn — phần viết lại trùng từng byte bản Python.
+const KHAI_BAO: &str = "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n";
 
 pub fn xuat(t: &The) -> Vec<u8> {
     let mut s = String::from(KHAI_BAO);
