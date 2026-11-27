@@ -615,8 +615,10 @@ function vaoNeo() {
   if (v) vaoO(v.dau.dong, v.dau.cot)
 }
 function batDauVung(i: number, cot: KhoaCotThua, e: PointerEvent) {
-  if (e.button !== 0 || (e.target as Element | null)?.closest('.nd-nam')) return       // ô vuông kéo chép giữ việc của nó
+  if (e.button !== 0 || (e.target as Element | null)?.closest('.nd-nam, .o-chon__ds')) return   // ô vuông kéo chép, danh sách xổ: việc riêng
   const neo = vung.value?.dau ?? oDang.value
+  // bấm lại vào ô neo khi đang có khối (mở danh sách của ô chọn, sửa chữ): giữ khối — giá trị chọn / gõ vào cả khối
+  if (!e.shiftKey && laNhieuO(vung.value) && vung.value.dau.dong === i && vung.value.dau.cot === cot) return
   if (e.shiftKey && neo) {
     e.preventDefault()                                  // giữ tiêu điểm ở ô neo
     vung.value = { dau: neo, cuoi: { dong: i, cot } }
