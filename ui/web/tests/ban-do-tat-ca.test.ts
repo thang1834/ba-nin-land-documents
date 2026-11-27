@@ -7,6 +7,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import ui from '@nuxt/ui/vue-plugin'
 import { trangThai, type KhoiDong, type NguCanh } from '../src/api/trang-thai'
+import { CHO_THU_LAI_MS } from '../src/api/trung-tam'
 import { taoBanDo, type DuLieuTo, type ToTatCa } from '../src/components/chung/ban-do/ban-do-leaflet'
 import BanDoTrang from '../src/pages/ban_do.vue'
 import { boMayChuGia, datMayChuGia, type HamGia } from './may-chu-gia'
@@ -274,7 +275,9 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
       url.endsWith('/nhieu-to') && String(tham.so_to).split(',').includes('45') ? (goi.push({ url, tham }), Promise.reject(new Error('mất kết nối')))
         : goc(url, tham))
     const w = await dung()
-    const lo = nhieuTo().map(g => String(g.tham.so_to).split(','))
+    // lô mất mạng được lớp gọi chung thử lại (trung-tam.ts CHO_THU_LAI_MS) rồi mới tính là hỏng: gộp các lần xin trùng
+    expect(nhieuTo().length).toBe(3 + CHO_THU_LAI_MS.length)
+    const lo = [...new Set(nhieuTo().map(g => String(g.tham.so_to)))].map(s => s.split(','))
     expect(lo.map(x => x.length)).toEqual([20, 20, 5])
     expect(lo[0]!.slice(0, 5)).toEqual(['30', '29', '31', '28', '32'])
     expect(lo.flat().map(Number).sort((a, b) => a - b)).toEqual(Array.from({ length: 45 }, (_, i) => i + 1))

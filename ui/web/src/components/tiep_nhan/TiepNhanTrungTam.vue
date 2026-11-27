@@ -478,7 +478,8 @@ const tripod = computed(() => tripodTuMayChu(tripodMc.value))
 let hoiTripod: ReturnType<typeof setInterval> | undefined
 async function napTripod() {
   if (diaBan.value == null || document.hidden) return
-  try { tripodMc.value = await trungTam.get<TripodTt>(`/api/v1/dia-ban/${diaBan.value}/tripod`) } catch { tripodMc.value = null }
+  // hỏi mỗi 4 giây: lượt sau là lần thử lại (tắt thử lại của lớp gọi chung); lỗi → coi như chưa có điện thoại nào trên giá
+  try { tripodMc.value = await trungTam.get<TripodTt>(`/api/v1/dia-ban/${diaBan.value}/tripod`, undefined, { thuLai: false }) } catch { tripodMc.value = null }
 }
 onMounted(() => {
   void napTripod()
