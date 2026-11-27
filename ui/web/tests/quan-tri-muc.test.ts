@@ -93,11 +93,16 @@ describe('gom theo tỉnh / thành phố', () => {
 
   it('việc khai báo: danh sách đã làm là tùy chọn, không tính là thiếu', () => {
     expect(soThieu(db('a/x'))).toBe(5)
-    const du = db('a/y', { ma_xa: '07519', dia_chi_2_cap: true, so_thon: 9, so_to: 250, quy_doi_to: true })
+    const du = db('a/y', { cap_xa: 'Xã', ma_xa: '07519', dia_chi_2_cap: true, so_thon: 9, so_to: 250, quy_doi_to: true })
     expect(soThieu(du)).toBe(0)
     expect(viecKhai(du).filter(v => !v.co).map(v => v.nhan)).toEqual(['Danh sách đã làm'])
     expect(viecKhai(du).find(v => v.nhan === 'Tờ bản đồ của thôn')).toMatchObject({ muc: 'to', goi_y: '250 tờ đã gán thôn' })
     expect(viecKhai(du).find(v => v.nhan === 'Danh sách đã làm')).toMatchObject({ duong: '/', tuy_chon: true })     // ô của Bước 1 (13/11/2026)
+    // phường có tổ dân phố, không có thôn (27/11/2026); chưa biết cấp → chữ chung
+    const phuong = viecKhai(db('a/p', { cap_xa: 'Phường', so_thon: 4 }))
+    expect(phuong.filter(v => v.muc === 'thon' || v.nhan.startsWith('Tờ bản đồ')).map(v => [v.nhan, v.ngan, v.goi_y]))
+      .toEqual([['Danh sách TDP', 'TDP', '4 TDP'], ['Tờ bản đồ của TDP', 'Tờ', 'Chưa gán tờ cho TDP']])
+    expect(viecKhai(db('a/x')).find(v => v.muc === 'thon')).toMatchObject({ nhan: 'Danh sách thôn / TDP', goi_y: 'Chưa có thôn / TDP nào' })
   })
 })
 

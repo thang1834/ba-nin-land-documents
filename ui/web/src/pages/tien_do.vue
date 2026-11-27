@@ -18,8 +18,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { cauKhaiDiaBan, trangThai } from '../api/trang-thai'
+import { capXaDangChon, web } from '../api/web'
 import BangChiDoc from '../components/chung/BangChiDoc.vue'
 import type { Cot } from '../components/chung/bang'
+import { capXaChung, chuThon, chuThonNho } from '../components/chung/cap-don-vi'
 import BieuDo from '../components/chung/BieuDo.vue'
 import type { DuLieuBieuDo } from '../components/chung/bieu-do'
 import HopThongBao from '../components/chung/HopThongBao.vue'
@@ -56,17 +58,19 @@ const daNap = ref(false)                           // lượt nạp đầu đã 
 const db = ref<DiaBan | null>(null)
 const loiDb = ref('')
 const tq = ref<TongQuan | null>(null)
-const TABS = [
+const thon = computed(() => chuThon(capXaDangChon()))          // 'Thôn' / 'TDP' theo cấp địa bàn đang chọn (27/11/2026)
+const thonNho = computed(() => chuThonNho(capXaDangChon()))
+const TABS = computed(() => [
   { label: 'Quy chủ và phân loại', value: 'quy_chu', slot: 'quy_chu' as const },
   { label: 'Tờ bản đồ', value: 'to_ban_do', slot: 'to_ban_do' as const },
-  { label: 'Hồ sơ OCR theo thôn', value: 'ocr', slot: 'ocr' as const },
+  { label: `Hồ sơ OCR theo ${thonNho.value}`, value: 'ocr', slot: 'ocr' as const },
   { label: 'Theo thời gian', value: 'thoi_gian', slot: 'thoi_gian' as const },
   { label: 'Báo cáo ngày', value: 'bao_cao_ngay', slot: 'bao_cao_ngay' as const },
-]
+])
 // 12/11/2026: tab đang xem nằm ở ?tab= của địa chỉ — đọc đủ mọi tab lúc mở trang (giá trị lạ → tab đầu), đổi tab thì ghi lại bằng
 // router.replace (không thêm mục lịch sử); địa chỉ đổi khi vẫn ở trang (bấm mục Tiến độ ở thanh bên, liên kết ?tab=…) thì tab theo
 // địa chỉ. So route.path: lúc rời trang địa chỉ đã là của trang khác, không ghi ?tab= sang đó.
-const DS_TAB = TABS.map(t => t.value)
+const DS_TAB = TABS.value.map(t => t.value)
 const route = useRoute()
 const router = useRouter()
 const duongTrang = route.path
@@ -162,44 +166,45 @@ watch(tab, () => { if (tab.value === 'bao_cao_ngay') daMoBaoCao.value = true })
 
 const docLai = useHanhDong(() => napLai(true))
 
-const COT_DIA_BAN: Cot[] = [
+const COT_DIA_BAN = computed<Cot[]>(() => [
   { khoa: 'ten', nhan: 'Địa bàn' }, { khoa: 'thua_buoc1', nhan: 'Thửa Bước 1' }, { khoa: 'ho_so', nhan: 'Hồ sơ quét', so: true },
   { khoa: 'da_ocr', nhan: 'Đã OCR', so: true }, { khoa: 'dong_da_kiem', nhan: 'Dòng đã kiểm' },
-  { khoa: 'thon_co_bao_cao', nhan: 'Thôn có báo cáo' }, { khoa: 'da_thu_gcn', nhan: 'Đã thu GCN (sổ)' },
+  { khoa: 'thon_co_bao_cao', nhan: `${chuThon(capXaChung(web.dsDiaBan.map(d => d.cap_xa)))} có báo cáo` }, { khoa: 'da_thu_gcn', nhan: 'Đã thu GCN (sổ)' },
   { khoa: 'ngoai_phan_loai', nhan: 'Ngoài phân loại (HỒ SƠ OCR)' }, { khoa: 'cap_nhat', nhan: 'Cập nhật gần nhất' },
-]
+])
 const COT_PHAN_LOAI: Cot[] = [
   { khoa: 'nhom', nhan: 'Nhóm' }, { khoa: 'so_thua', nhan: 'Thửa', so: true }, { khoa: 'co_chu', nhan: 'Có chủ', so: true },
   { khoa: 'can_quy_chu', nhan: 'Cần quy chủ', so: true }, { khoa: 'da_quy_chu', nhan: 'Đã quy chủ', so: true },
   { khoa: 'chua_quy_chu', nhan: 'Chưa quy chủ', so: true },
 ]
-const COT_THEO_TO: Cot[] = [
-  { khoa: 'thon', nhan: 'Thôn' }, { khoa: 'so_thua', nhan: 'Thửa', so: true }, { khoa: 'con_quy_chu', nhan: 'Chưa quy chủ', so: true },
+const COT_THEO_TO = computed<Cot[]>(() => [
+  { khoa: 'thon', nhan: thon.value }, { khoa: 'so_thua', nhan: 'Thửa', so: true }, { khoa: 'con_quy_chu', nhan: 'Chưa quy chủ', so: true },
   { khoa: 'da_thu_gcn', nhan: 'Đã thu GCN', so: true }, { khoa: 'da_nop_don', nhan: 'Đã nộp đơn ĐKĐĐ', so: true },
   { khoa: 'con_ho_so', nhan: 'Còn thu hồ sơ / đơn', so: true },
-]
+])
 // 18/11/2026 (người dùng: "tờ bản đồ để 1 tab"): cột tờ của từng thôn sang tab Tờ bản đồ, tab Quy chủ chỉ giữ số liệu theo thôn
-const COT_TO: Cot[] = [
-  { khoa: 'thon', nhan: 'Thôn' }, { khoa: 'to_2_cap', nhan: 'Tờ 2 cấp (sau quy đổi)' }, { khoa: 'to_3_cap', nhan: 'Tờ 3 cấp (trước quy đổi)' },
-]
+const COT_TO = computed<Cot[]>(() => [
+  { khoa: 'thon', nhan: thon.value }, { khoa: 'to_2_cap', nhan: 'Tờ 2 cấp (sau quy đổi)' }, { khoa: 'to_3_cap', nhan: 'Tờ 3 cấp (trước quy đổi)' },
+])
 // cột thôn cũ chỉ hiện khi địa bàn có khai thon.json "thon_cu" (11/11/2026)
 const cotTo = computed<Cot[]>(() => db.value?.theo_to?.co_thon_cu
-  ? [...COT_TO, { khoa: 'thon_cu', nhan: 'Thôn cũ gộp vào (tờ trước quy đổi)' }] : COT_TO)
-const COT_THON: Cot[] = [
-  { khoa: 'thon', nhan: 'Thôn' }, { khoa: 'ho_so', nhan: 'Hồ sơ quét', so: true }, { khoa: 'da_ocr', nhan: 'Đã OCR', so: true },
+  ? [...COT_TO.value, { khoa: 'thon_cu', nhan: 'Thôn cũ gộp vào (tờ trước quy đổi)' }] : COT_TO.value)
+const COT_THON = computed<Cot[]>(() => [
+  { khoa: 'thon', nhan: thon.value }, { khoa: 'ho_so', nhan: 'Hồ sơ quét', so: true }, { khoa: 'da_ocr', nhan: 'Đã OCR', so: true },
   { khoa: 'dong', nhan: 'Dòng', so: true }, { khoa: 'da_kiem', nhan: 'Đã kiểm', so: true }, { khoa: 'loai_bo', nhan: 'Loại bỏ', so: true },
   { khoa: 'chua_kiem', nhan: 'Chưa kiểm', so: true }, { khoa: 'don', nhan: 'Đơn ĐKĐĐ' },
   { khoa: 'bao_cao_gan_nhat', nhan: 'Báo cáo gần nhất' }, { khoa: 'ocr_gan_nhat', nhan: 'OCR gần nhất' }, { khoa: 'viec', nhan: 'Việc tiếp theo' },
-]
+])
 // 14/11/2026: địa bàn đã có sổ bàn giao thì thêm hai cột (trước Báo cáo gần nhất)
 const COT_BAN_GIAO: Cot[] = [
   { khoa: 'da_ban_giao', nhan: 'Đã bàn giao', so: true, goiY: 'Hồ sơ đã vào sổ bàn giao' },
   { khoa: 'cho_ban_giao', nhan: 'Chờ bàn giao', so: true, goiY: 'Đã kiểm, chưa bàn giao' },
 ]
 const cotThon = computed<Cot[]>(() => {
-  if (!db.value?.thon?.bang.some(r => r.da_ban_giao !== null && r.da_ban_giao !== undefined)) return COT_THON
-  const i = COT_THON.findIndex(c => c.khoa === 'bao_cao_gan_nhat')
-  return [...COT_THON.slice(0, i), ...COT_BAN_GIAO, ...COT_THON.slice(i)]
+  const cot = COT_THON.value
+  if (!db.value?.thon?.bang.some(r => r.da_ban_giao !== null && r.da_ban_giao !== undefined)) return cot
+  const i = cot.findIndex(c => c.khoa === 'bao_cao_gan_nhat')
+  return [...cot.slice(0, i), ...COT_BAN_GIAO, ...cot.slice(i)]
 })
 function congDon(s: SuKien): DuLieuBieuDo {
   return { truc_so: s.cong_don.truc_so, thu_tu: s.cong_don.thu_tu, loai: [s.cong_don.truc_so], mau: ['#0d0d0d'],
@@ -287,12 +292,12 @@ const raSoat = computed(() => {
               </UEmpty>
 
               <template v-if="db.theo_to">
-                <h3 class="text-lg font-semibold">Theo thôn</h3>
+                <h3 class="text-lg font-semibold">Theo {{ thonNho }}</h3>
                 <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
-                             :cau="`Chưa gán tờ bản đồ cho thôn nào: ${cauKhaiDiaBan('to')}.`" />
+                             :cau="`Chưa gán tờ bản đồ cho ${thonNho} nào: ${cauKhaiDiaBan('to', thonNho)}.`" />
                 <BangTinh :cot="COT_THEO_TO" :dong="db.theo_to.bang" />
                 <p class="text-sm text-[var(--gtdd-chu-phu)]">Còn thu hồ sơ / đơn: thửa đã có chủ mà sổ chưa ghi thu GCN hay nộp đơn.</p>
-                <BieuDo kieu="cot-ngang" :du-lieu="db.theo_to.bieu_do" mo-ta="Theo thôn" />
+                <BieuDo kieu="cot-ngang" :du-lieu="db.theo_to.bieu_do" :mo-ta="`Theo ${thonNho}`" />
               </template>
             </div>
           </template>
@@ -302,11 +307,11 @@ const raSoat = computed(() => {
             <div class="flex flex-col gap-4 pt-3">
               <template v-if="db.theo_to">
                 <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
-                             :cau="`Chưa gán tờ bản đồ cho thôn nào: ${cauKhaiDiaBan('to')}.`" />
+                             :cau="`Chưa gán tờ bản đồ cho ${thonNho} nào: ${cauKhaiDiaBan('to', thonNho)}.`" />
                 <BangTinh :cot="cotTo" :dong="db.theo_to.bang" />
               </template>
               <UEmpty v-else icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
-                      description="Chạy Bước 1 (phân loại) để thấy tờ bản đồ của từng thôn." />
+                      :description="`Chạy Bước 1 (phân loại) để thấy tờ bản đồ của từng ${thonNho}.`" />
             </div>
           </template>
 
@@ -322,12 +327,12 @@ const raSoat = computed(() => {
                 </div>
                 <BangChiDoc :cot="cotThon" :dong="db.thon.bang" ten-csv="ho_so_ocr_theo_thon" />
                 <div v-if="db.thon.bieu_do_ocr && db.thon.bieu_do_ra_soat" class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-                  <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ocr" mo-ta="Hồ sơ quét theo thôn" />
-                  <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ra_soat" mo-ta="Dòng rà soát theo thôn" />
+                  <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ocr" :mo-ta="`Hồ sơ quét theo ${thonNho}`" />
+                  <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ra_soat" :mo-ta="`Dòng rà soát theo ${thonNho}`" />
                 </div>
               </template>
               <UEmpty v-else icon="material-symbols-light:document-scanner-outline" variant="naked" title="Luồng OCR chưa bắt đầu"
-                      description="Địa bàn chưa có thôn / TDP và chưa có hồ sơ quét." />
+                      :description="`Địa bàn chưa có ${thonNho} và chưa có hồ sơ quét.`" />
 
             </div>
           </template>
