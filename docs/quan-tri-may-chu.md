@@ -189,6 +189,24 @@ sudo banin-van-hanh dang-chay
 
 In các việc đang làm trong hàng đợi (xuất báo cáo Bước 5, Bước 2 thêm thửa vào sổ, ghi sổ theo dõi nền sau khi lưu ở Rà soát…) và số kết nối đang mở vào API. Còn việc đang làm thì chờ xong: dừng `banin-tho` giữa chừng thì việc chỉ được nhận lại khi hết hạn thuê. Kết nối mở phần lớn là app đang nghe sự kiện — chúng tự nối lại sau vài giây. `dua_len.py` tự hỏi lệnh này trước khi đổi bản và dừng khi còn việc (`--bat-chap-viec` để vẫn đưa lên). Chỉ cài lại phần vận hành (sao lưu, tự kiểm…) mà không đổi bản mã đang chạy: `dua_len.py … --chi-van-hanh` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9).
 
+Trước khi đưa một bản có migration: `upgrade()` chỉ thêm (bảng, cột cho phép trống / có mặc định, chỉ mục) — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 6. Bản mới không lên thì `cap_nhat.sh` tự lùi mã về bản đang chạy nhưng không hạ cấu trúc, nên bản đang chạy phải dùng được cấu trúc mới.
+
+### Khi đưa lên hỏng
+
+Từ 28/11/2026 `cap_nhat.sh` kiểm khói bản mới (API + CSDL, cấu trúc đúng head, trang `/lam-viec/`, `banin-tho`) và **tự lùi** khi không đạt. Đọc dòng `cap_nhat: …` cuối cùng mà `dua_len.py` in ra (ngay trên dòng `Dừng: lệnh ssh thoát mã …`):
+
+| Dòng cuối (mã thoát) | Việc cần làm |
+|---|---|
+| `cap_nhat: bản <mới> đang chạy — …` (0) | Không. |
+| `cap_nhat: hỏng ở dòng <N> trước khi dừng dịch vụ — bản đang chạy giữ nguyên, chưa đổi bản`, hay `cap_nhat: bản mới phải có đúng một head Alembic …` (1) | Máy chủ chưa bị đụng. Xem lỗi in ngay trên (cài thư viện, file migration), sửa, đưa lại. |
+| `cap_nhat: ĐÃ TỰ LÙI — bản <cũ> đang chạy lại — …` (41) | Máy chủ đã phục vụ lại bằng bản cũ. Lý do ở dòng `cap_nhat: bản <mới> KHÔNG LÊN — …`; xem `journalctl -u banin-api -u banin-tho -n 100` và mã bản hỏng ở `/opt/banin/hong`. Có dòng `CẢNH BÁO — cấu trúc CSDL đã nâng lên bản …`: migration đã chạy, bản cũ đang dùng cấu trúc mới — thử nhanh các trang chính; bản cũ lỗi vì cấu trúc thì sửa gấp bản mới rồi đưa lại (hoặc hạ cấu trúc bằng mã của bản hỏng ở `/opt/banin/hong` — bản cũ không biết revision mới; cách chạy `alembic … downgrade` ở [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9, đoạn *Lùi về bản cũ hơn một migration*, đổi thư mục thành `/opt/banin/hong`). Có dòng `CẢNH BÁO — chưa lùi được bộ Rust …`: chạy `sudo banin-van-hanh rust lui`. |
+| `cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — …` (42) | **Máy chủ đang không phục vụ.** `journalctl -u banin-api -u banin-tho -n 100` để biết vì sao bản đang ở `/opt/banin/app` không lên (bản cũ sau khi lùi; lần đưa lên đầu thì là bản mới). Thường gặp: CSDL không chạy (`systemctl status postgresql`), `/etc/banin/trung_tam.env` sai, thư viện (dòng `CẢNH BÁO — chưa cài lại được thư viện của bản cũ`). Sửa xong `sudo systemctl restart banin-api banin-tho`, rồi `curl -s http://127.0.0.1:8600/api/v1/suc-khoe`. Không sửa được tại chỗ: đưa một bản đã biết chạy tốt lên bằng `dua_len.py` (kèm `--bat-chap-viec` nếu hàng đợi còn việc treo). |
+| `cap_nhat: CẢNH BÁO — bản <mới> đang chạy nhưng cai_van_hanh.sh hỏng …` (1) | Bản mới đang phục vụ; phần vận hành (sao lưu, tự kiểm) còn theo bản trước. Xem lỗi in ngay trên, rồi `dua_len.py … --chi-van-hanh`. |
+
+Chỉ kiểm khói bản đang chạy, không đổi gì: `sudo bash /opt/banin/app/trung_tam/trien_khai/cap_nhat.sh kiem-khoi` (`kiểm khói ĐẠT …` / `kiểm khói KHÔNG ĐẠT …: <lý do>`). **Lần đầu dùng bản có tự lùi** (bản đang chạy trên máy chủ còn `cap_nhat.sh` cũ): chép `cap_nhat.sh` mới lên `/tmp` rồi `sudo bash /tmp/cap_nhat.sh kiem-khoi` — phải ĐẠT trên bản đang chạy tốt rồi mới đưa bản lên; không đạt mà máy chủ vẫn phục vụ bình thường thì phép kiểm sai với máy này, báo lại để sửa script trước (đưa lên lúc đó sẽ bị lùi nhầm).
+
+Tự lùi không trả lại: cấu trúc CSDL, công tắc Rust (vốn không đổi khi đưa bản), phần vận hành (chưa đổi). Nó trả lại mã, đơn vị systemd, thư viện Python (khi bản mới đổi file thư viện) và bộ Rust (khi lượt đó vừa cài bộ mới). Chi tiết từng bước: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9.
+
 ## 7. Phần Rust: bật / tắt / lùi
 
 Các phần Rust ([kế hoạch](ke-hoach-rust.md), mã ở `rust/`) nằm sẵn trên máy chủ ở trạng thái **tắt** — riêng phủ danh sách phân loại bật từ 22/11/2026 (có nhị phân thì dùng, như trước nay). Bật / tắt / lùi từng phần bằng một lệnh `banin-van-hanh rust …`, không phải đưa bản mới. Mã: `trung_tam/trien_khai/van_hanh.py` (phần `rust`), `cap_nhat.sh`, `banin-cua.service`.
