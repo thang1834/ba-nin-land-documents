@@ -12,6 +12,8 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
+import { capXaDangChon } from '../../api/web'
+import { chuThonNho } from '../chung/cap-don-vi'
 import { qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { bangQuyDoi, formQuyDoi, khoangMoi, xaCuMoi, type BangQuyDoi, type FormQuyDoi, type KhoangTo, type KieuQuyDoi, type MucXaCu } from './cau-hinh'
@@ -145,7 +147,7 @@ function luuKhoang() {
         </BangDuLieu>
         <UButton label="Thêm xã cũ" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" class="self-start" @click="suaKhoang(-1)" />
         <div v-if="thon.length && tenXaCu.length" class="flex flex-col gap-2">
-          <h4 class="text-sm font-semibold">Xã cũ mặc định của từng thôn</h4>
+          <h4 class="text-sm font-semibold">Xã cũ mặc định của từng {{ chuThonNho(capXaDangChon()) }}</h4>
           <div class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
             <label v-for="t in thon" :key="t" class="flex items-center gap-2 text-sm">
               <span class="w-32 shrink-0 truncate" :title="t">{{ t }}</span>

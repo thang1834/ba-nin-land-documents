@@ -219,6 +219,17 @@ def test_don_trung_ban_python(m, mau, dia_ban, monkeypatch, loai):
     assert n == 34 and not lech, lech
 
 
+def test_chung_quyen_nhuong_python(m, mau, dia_ban):
+    """Đơn chung quyền (trang Mẫu số 15a — 27/11/2026): bản Rust chưa dựng → KhongChac (bản Python làm); chung_quyen None như không có;
+    HTML của tài liệu nhiều phần → KhongChac."""
+    d = don('nn1', 0)
+    with pytest.raises(m.KhongChac):
+        rust_don(m, mau['git', 'nn1'], 'nn1', {**d, 'chung_quyen': []})
+    assert rust_don(m, mau['git', 'nn1'], 'nn1', {**d, 'chung_quyen': None}).ghi() == rust_don(m, mau['git', 'nn1'], 'nn1', d).ghi()
+    with pytest.raises(m.KhongChac):
+        m.docx_mo(DD.docx_bytes(tao_don('nn1', {**d, 'chung_quyen': [{'ho_ten': 'B'}]}))).html()
+
+
 def cac_thong_bao():
     for ma in DD.MAU:
         for n in (range(0, 46) if ma == 'nnN' else (0,)):

@@ -1,12 +1,13 @@
 (function () {
   var A4 = 210 * 96 / 25.4, A4C = 297 * 96 / 25.4, LAT = 44, k = document.getElementById('khung'), g = document.getElementById('giay'),
       to = [].slice.call(document.querySelectorAll('.to')), z = 1, i = 0, fe = null;
+  function coTo(t) { return t && t.classList.contains('ngang') ? [A4C, A4] : [A4, A4C]; }
   try { fe = __TU_IN__ ? null : window.frameElement; } catch (e) {}
   try { z = parseFloat(localStorage.getItem('gtdd_nd_zoom')) || 1; } catch (e) {}
   try { i = parseInt(sessionStorage.getItem('gtdd_nd_trang'), 10) || 0; } catch (e) {}
   function vuaTrang() {
     [].forEach.call(document.querySelectorAll('.to > .noi'), function (n) {
-      var cs = getComputedStyle(n.parentNode), co = A4C - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
+      var cs = getComputedStyle(n.parentNode), co = coTo(n.parentNode)[1] - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
       n.style.zoom = '';
       var h = n.offsetHeight;
       if (h > co && h < co * 1.18) n.style.zoom = (co / h).toFixed(4);
@@ -26,13 +27,14 @@
     try { sessionStorage.setItem('gtdd_nd_trang', i); } catch (e) {}
   }
   function vua() {
-    var H = caoKhung();
+    var H = caoKhung(), c = fe ? coTo(to[i]) : [to.reduce(function (m, t) { return Math.max(m, coTo(t)[0]); }, A4), A4C];
     var w = document.documentElement.clientWidth, h = H || window.innerHeight,
-        rong = (w - 24) / A4, cao = (h - 24 - (fe && to.length > 1 ? LAT : 0)) / A4C,
+        rong = (w - 24) / c[0], cao = (h - 24 - (fe && to.length > 1 ? LAT : 0)) / c[1],
         s = (H ? Math.min(rong, cao) : Math.min(1, rong)) * z;
+    g.style.width = c[0] === A4 ? '' : c[0] + 'px';
     g.style.transform = 'scale(' + s + ')';
-    g.style.marginLeft = Math.max(12, (w - A4 * s) / 2) + 'px';
-    k.style.width = A4 * s + 24 > w ? Math.ceil(A4 * s + 24) + 'px' : '';
+    g.style.marginLeft = Math.max(12, (w - c[0] * s) / 2) + 'px';
+    k.style.width = c[0] * s + 24 > w ? Math.ceil(c[0] * s + 24) + 'px' : '';
     k.style.height = Math.ceil(g.offsetHeight * s) + 'px';
   }
   window.ndTrang = function (d) { var cu = i; i += d; trang(); if (i !== cu) { vua(); window.scrollTo(0, 0); } };

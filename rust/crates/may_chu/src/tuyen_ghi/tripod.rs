@@ -6,7 +6,7 @@
 //!   đã giao cho kết nối đã chết; nhịp cuối vẫn gửi.
 //! - POST …/tripod/chup (máy tính, ≤ 30 giây): chạy đến cùng dù khách ngắt (bản Python không bị hủy), rồi bỏ lệnh.
 //!
-//! Ở lại Python: nhận ảnh của lệnh (POST /tripod/lenh/{id}/anh — trang hồ sơ qua chuẩn hóa ảnh) và báo lỗi (…/loi), id lệnh là chữ.
+//! Ở lại Python: nhận ảnh của lệnh (POST /tripod/lenh/{id}/anh — trang hồ sơ qua chuẩn hóa ảnh). Báo lỗi (…/loi): tripod_loi.rs.
 
 use std::time::Duration;
 
