@@ -5,8 +5,8 @@ use serde_json::value::RawValue;
 use sqlx::postgres::PgRow;
 use sqlx::{Postgres, QueryBuilder, Row};
 
-use super::YeuCau;
 use super::chung::{Cap, tra};
+use super::{TruyVan, YeuCau};
 use crate::bang_py::{COT_RA_SOAT, NHAT_KY_BANG_CUA, TEN_DOI_TUONG, TEN_HANH_DONG, TEN_O};
 use crate::csdl::{gio, json};
 use crate::json_py::{J, chu_so, ngay_thuong};
@@ -62,14 +62,28 @@ fn ra_dong(r: &PgRow) -> Kq<Dong> {
 
 pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let tv = yc.truy_van();
-    if tv.chu("tu_luc")?.is_some() || tv.chu("den_luc")?.is_some() {
-        return Err(Loi::Nhuong("lọc theo giờ: pydantic nhận nhiều dạng ngày giờ"));
-    }
     let gioi_han = tv.so("gioi_han")?.unwrap_or(100);
     if !(1..=500).contains(&gioi_han) {
         return Err(Loi::Nhuong("gioi_han ngoài 1–500"));
     }
     let mut cau: QueryBuilder<Postgres> = QueryBuilder::new(concat!(chon!(), " WHERE true"));
+    dieu_kien(&tv, &mut cau)?;
+    if let Some(v) = tv.so("truoc_id")? {
+        cau.push(" AND id < ").push_bind(v);
+    }
+    cau.push(" ORDER BY nhat_ky.id DESC LIMIT ").push_bind(gioi_han);
+
+    let (mut kn, ai) = yc.vao().await?;
+    ai.chi_admin()?;
+    let ra = cau.build().fetch_all(&mut *kn).await?.iter().map(ra_dong).collect::<Kq<Vec<_>>>()?;
+    kn.tra(&ra).await
+}
+
+/// nhat_ky_xem.dieu_kien (trừ `truoc_id`): nối các điều kiện của bộ lọc vào `cau` (đã có " WHERE …"). Lọc theo giờ → nhường.
+pub(crate) fn dieu_kien(tv: &TruyVan, cau: &mut QueryBuilder<Postgres>) -> Kq<()> {
+    if tv.chu("tu_luc")?.is_some() || tv.chu("den_luc")?.is_some() {
+        return Err(Loi::Nhuong("lọc theo giờ: pydantic nhận nhiều dạng ngày giờ"));
+    }
     // việc nền, đẩy dữ liệu: dòng chỉ có email của người đó (như nhat_ky_xem.dieu_kien)
     if let Some(v) = tv.so("nguoi_dung_id")? {
         cau.push(" AND (nguoi_dung_id = ")
@@ -78,10 +92,8 @@ pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             .push_bind(v)
             .push(")))");
     }
-    for (ten, dieu_kien) in [("dia_ban_id", " AND dia_ban_id = "), ("truoc_id", " AND id < ")] {
-        if let Some(v) = tv.so(ten)? {
-            cau.push(dieu_kien).push_bind(v);
-        }
+    if let Some(v) = tv.so("dia_ban_id")? {
+        cau.push(" AND dia_ban_id = ").push_bind(v);
     }
     for (ten, dieu_kien) in [
         ("doi_tuong", " AND doi_tuong = "),
@@ -103,17 +115,12 @@ pub async fn nhat_ky(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
                 .push(")) > 0");
         };
         cau.push(" AND id IN (SELECT id FROM nhat_ky WHERE");
-        co(&mut cau, "ma", "doi_tuong_id");
+        co(cau, "ma", "doi_tuong_id");
         cau.push(" UNION SELECT n.id FROM nhat_ky n JOIN (SELECT DISTINCT luot FROM lich_su WHERE");
-        co(&mut cau, "ma", "ma_ho_so");
+        co(cau, "ma", "ma_ho_so");
         cau.push(") k ON k.luot = n.luot)");
     }
-    cau.push(" ORDER BY nhat_ky.id DESC LIMIT ").push_bind(gioi_han);
-
-    let (mut kn, ai) = yc.vao().await?;
-    ai.chi_admin()?;
-    let ra = cau.build().fetch_all(&mut *kn).await?.iter().map(ra_dong).collect::<Kq<Vec<_>>>()?;
-    kn.tra(&ra).await
+    Ok(())
 }
 
 // ------------------------------------------------------------------------------------------------------------ ô lọc, chi tiết
@@ -136,11 +143,11 @@ pub async fn o_loc(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
 const TRAN_CHI_TIET: i64 = 200;
 
 #[derive(Serialize, Debug, PartialEq)]
-struct O {
-    cot: String,
-    ten: String,
-    cu: String,
-    moi: String,
+pub(crate) struct O {
+    pub cot: String,
+    pub ten: String,
+    pub cu: String,
+    pub moi: String,
 }
 
 pub async fn chi_tiet(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
@@ -220,13 +227,13 @@ pub async fn chi_tiet(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
 }
 
 /// nhat_ky_xem.TEN_BANG
-fn ten_bang(bang: &str) -> &str {
+pub(crate) fn ten_bang(bang: &str) -> &str {
     let doi_tuong = NHAT_KY_BANG_CUA.iter().find(|x| x.1 == bang).map(|x| x.0);
     doi_tuong.and_then(|dt| tra(TEN_DOI_TUONG, dt)).unwrap_or(bang)
 }
 
 /// nhat_ky_xem.ten_o
-fn ten_o(cot: &str, bang: &str) -> String {
+pub(crate) fn ten_o(cot: &str, bang: &str) -> String {
     if bang == "ra_soat_dong"
         && let Some(ten) = tra(COT_RA_SOAT, cot)
     {
@@ -243,7 +250,7 @@ fn ten_o(cot: &str, bang: &str) -> String {
 }
 
 /// nhat_ky_xem.chu
-fn chu(v: &J) -> Kq<String> {
+pub(crate) fn chu(v: &J) -> Kq<String> {
     if let Some(n) = v.ngay().and_then(J::chu) {
         if let Some((y, m, d)) = ngay_thuong(n) {
             return Ok(format!("{d}/{m}/{y}"));
@@ -269,7 +276,7 @@ fn chu(v: &J) -> Kq<String> {
 }
 
 /// nhat_ky_xem._trai: dict / danh sách dict lồng nhau → [(đường dẫn, giá trị)].
-fn trai(v: &[(String, J)], dau: &str, ra: &mut Vec<(String, J)>) {
+pub(crate) fn trai(v: &[(String, J)], dau: &str, ra: &mut Vec<(String, J)>) {
     for (k, v) in v {
         let k = format!("{dau}{k}");
         let danh_so;
@@ -291,7 +298,7 @@ fn trai(v: &[(String, J)], dau: &str, ra: &mut Vec<(String, J)>) {
 }
 
 /// nhat_ky_xem.cac_o
-fn cac_o(truoc: &J, sau: &J, bang: &str) -> Kq<Vec<O>> {
+pub(crate) fn cac_o(truoc: &J, sau: &J, bang: &str) -> Kq<Vec<O>> {
     let phang = |v: &J| {
         let mut ra = Vec::new();
         match v {

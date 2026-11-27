@@ -701,7 +701,7 @@ fn ma_loai_dat_mau() -> Kq<Vec<String>> {
 }
 
 /// RS.dia_chi_thon: xã / tỉnh mới theo "dia_chi_2_cap" của địa bàn → config.DIA_CHI_2_CAP → tên có dấu của địa bàn.
-fn xa_tinh(ma: &str, ten_xa: String, ten_tinh: String, cau_hinh: Option<&str>) -> Kq<(String, String)> {
+pub(crate) fn xa_tinh(ma: &str, ten_xa: String, ten_tinh: String, cau_hinh: Option<&str>) -> Kq<(String, String)> {
     let ch = cau_hinh.map(|s| json::doc(s.as_bytes())).transpose()?.unwrap_or(J::Rong);
     let c = lay(dict_hoac_rong(&ch)?, "dia_chi_2_cap");
     if let J::Tu(t) = c {
