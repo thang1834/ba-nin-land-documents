@@ -291,8 +291,10 @@ def test_ky_tu_dieu_khien_nem_loi_nhu_python(m, mau, dia_ban):
             for k in ('ho_ten', 'giay_to', 'kinh_gui', 'ho_ten_khong_dung'):
                 d = don(ma, 1, **{k: [f'a{kt}b'] if k == 'giay_to' else f'a{kt}b'})
                 p = loi_cua(tao_don, ma, d)
-                assert p == loi_cua(rust_don, m, mau['git', ma], ma, d), (ma, kt, k)
                 assert p is None or p[0] == 'ValueError'
+                r = loi_cua(rust_don, m, mau['git', ma], ma, d)
+                # nnN: bản Rust nhường trước khi đọc ô (trang danh sách khổ ngang — 27/11/2026), bản Python làm và báo lỗi của nó
+                assert r == p or (ma == 'nnN' and r[0] == 'KhongChac'), (ma, kt, k)
                 q = loi_cua(tao_thong_bao, ma, d, {'xac_nhan': f'x{kt}y'})
                 assert q == loi_cua(m.tb_tao, ma, d, {'xac_nhan': f'x{kt}y'}, KG, DDANH, NGAY), (ma, kt, k)
 
@@ -379,7 +381,7 @@ def test_mau_le_0_chu_thich(m, mau, dia_ban, monkeypatch, tmp_path):
     """Lề 0 (python-docx coi như thiếu → 1 inch), khoảng trắng trước chú thích trong w:t (python-docx bỏ): nhường, không ra file lệch."""
     import re
     f = tmp_path / 'x.docx'
-    for ma, sua in (('nn1', lambda d: re.sub(rb'w:left="[0-9]+"', b'w:left="0"', d)), ('dat_o', _than('<w:p><w:r><w:t> <!--c-->b</w:t></w:r></w:p>'))):
+    for ma, sua in (('nnN', lambda d: re.sub(rb'w:left="[0-9]+"', b'w:left="0"', d)), ('dat_o', _than('<w:p><w:r><w:t> <!--c-->b</w:t></w:r></w:p>'))):
         f.write_bytes(_sua_mau(mau['git', ma], sua))
         monkeypatch.setattr(config, DD.MAU[ma][1], f)
         tao_don(ma, don(ma, 2))                                   # bản Python chạy được
