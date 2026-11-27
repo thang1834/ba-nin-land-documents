@@ -11,13 +11,20 @@
 // thúc lúc đang ở trang khác → thông báo nổi một lần "<nhãn> — xong / đã dừng / có lỗi".
 // 18/11/2026 — các tín hiệu đó từ hàng việc của máy chủ trung tâm cho địa bàn đang chọn (api/viec-web.ts — việc ở máy thợ / máy chủ;
 // thông báo chỉ cho việc chính người này xếp), nhắc Đọc bản đồ xong qua NhacDocBanDo.
+// 28/11/2026 — việc tồn + máy thợ của địa bàn đang chọn (api/viec-ton.ts, HuyHieuMuc.vue): chấm ở mục Chạy bước OCR (xanh: máy thợ đang
+// chạy, xám: đang tắt), huy hiệu số ở Tiếp nhận hồ sơ (hồ sơ chưa chuyển quá hạn) và Rà soát OCR (dòng chưa kiểm / báo cáo chờ bàn
+// giao); câu đầy đủ ở tooltip + aria-label của mục. Việc của tôi xong lúc đang ở tab khác: thông báo của trình duyệt nếu đã bật Báo khi
+// xong (api/bao-he-thong.ts).
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { baoHeThong } from '../../api/bao-he-thong'
 import { baoViecXong, duongDanCuaViec, tieuDeKhiChay } from '../../api/bao-viec'
 import { trangThai, type Trang } from '../../api/trang-thai'
 import type { TrangThaiViec } from '../../api/viec'
+import { nhacMuc, useViecTon, type NhacMuc } from '../../api/viec-ton'
 import { useViecWeb } from '../../api/viec-web'
 import { bieuTuong } from '../../bieu-tuong'
+import HuyHieuMuc from './HuyHieuMuc.vue'
 import TaiKhoanWeb from './TaiKhoanWeb.vue'
 import NhacDocBanDo from './NhacDocBanDo.vue'
 
@@ -26,7 +33,10 @@ const mo = defineModel<boolean>('mo', { default: false })
 const LOGO = 'favicon.svg'
 const route = useRoute()
 const router = useRouter()
-const bao = (tt: TrangThaiViec) => baoViecXong(tt, route.path, trangThai.khoiDong?.trang ?? [], d => void router.push(d))
+const bao = (tt: TrangThaiViec) => {
+  baoViecXong(tt, route.path, trangThai.khoiDong?.trang ?? [], d => void router.push(d))
+  baoHeThong(tt)
+}
 const v = useViecWeb(bao)
 // 18/11/2026: việc đang chạy → tiêu đề thẻ "⏳ 45% · …" (thấy được tiến độ khi đang ở thẻ khác)
 watchEffect(() => {
@@ -43,6 +53,10 @@ const nhom = computed(() => {
   }
   return out
 })
+const vt = useViecTon()
+const nhac = computed<Record<string, NhacMuc | null>>(() =>
+  Object.fromEntries((trangThai.khoiDong?.trang ?? []).map(t => [t.ma, nhacMuc(t.ma, vt.dl)])))
+const nhanMuc = (t: Trang) => (nhac.value[t.ma] ? `${t.tieu_de} · ${nhac.value[t.ma]!.cau}` : t.tieu_de)
 const motTrang = computed(() => (trangThai.khoiDong?.trang.length ?? 0) <= 1)
 
 const dongViec = computed(() => {
@@ -64,9 +78,9 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 
     <nav v-show="!mo" class="gtdd-tb__dai">
       <template v-if="!motTrang">
-        <UTooltip v-for="t in trangThai.khoiDong?.trang ?? []" :key="t.ma" :text="t.tieu_de" :content="{ side: 'right' }">
-          <RouterLink :to="t.duong_dan" class="gtdd-tb__bieu-tuong" :aria-label="t.tieu_de" active-class="" exact-active-class="dang-mo">
-            <UIcon :name="bieuTuong(t.bieu_tuong)" class="size-5" />
+        <UTooltip v-for="t in trangThai.khoiDong?.trang ?? []" :key="t.ma" :text="nhanMuc(t)" :content="{ side: 'right' }">
+          <RouterLink :to="t.duong_dan" class="gtdd-tb__bieu-tuong" :aria-label="nhanMuc(t)" active-class="" exact-active-class="dang-mo">
+            <HuyHieuMuc :nhac="nhac[t.ma]"><UIcon :name="bieuTuong(t.bieu_tuong)" class="size-5" /></HuyHieuMuc>
           </RouterLink>
         </UTooltip>
       </template>
@@ -93,6 +107,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
           <RouterLink v-for="t in n.trang" :key="t.ma" :to="t.duong_dan" class="gtdd-tb__muc" exact-active-class="dang-mo">
             <UIcon :name="bieuTuong(t.bieu_tuong)" class="size-[18px]" />
             <span>{{ t.tieu_de }}</span>
+            <HuyHieuMuc roi :nhac="nhac[t.ma]" />
           </RouterLink>
         </div>
       </nav>
