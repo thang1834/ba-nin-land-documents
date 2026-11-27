@@ -316,3 +316,24 @@ def test_dang_nhap_drive_token_kho_het_han_dung_truoc_khi_mo_trinh_duyet(monkeyp
     monkeypatch.setattr(gf.InstalledAppFlow, 'from_client_secrets_file', lambda *a: pytest.fail('không được mở trình duyệt'))
     with pytest.raises(SystemExit, match='kho_dang_nhap.py --kho.*--tai-khoan-khac'):
         dn.main(['u@may', '--khoa', 'k', '--client', 'c.json'])
+
+
+def test_dem_dong_trich_dan_ten_bang_la(monkeypatch):
+    """Rà soát bảo mật 28/11/2026: tên bảng (của pg_tables) và tên CSDL trích dẫn như quote_literal / quote_ident — tên có ' " | không ghép
+    ra câu SQL khác; | trong tên vẫn đọc đúng."""
+    vh = _vh()
+    la = ['ho_so', "a'b", 'x"; drop table ho_so; --', 'c|d']
+    cau = []
+
+    def psql(sql, csdl=vh.CSDL):
+        cau.append(sql)
+        if 'from pg_tables' in sql:
+            return [t.split('|') for t in la]
+        return [f'{t}|{i}'.split('|') for i, t in enumerate(la)]
+    monkeypatch.setattr(vh, '_psql', psql)
+    assert vh.dem_dong('banin') == {t: i for i, t in enumerate(la)}
+    assert cau[1] == ("select 'ho_so', count(*) from public.\"ho_so\" union all select 'a''b', count(*) from public.\"a'b\" union all "
+                      "select 'x\"; drop table ho_so; --', count(*) from public.\"x\"\"; drop table ho_so; --\" union all "
+                      "select 'c|d', count(*) from public.\"c|d\"")
+    vh.co_csdl("x' or '1'='1")
+    assert cau[-1] == "select 1 from pg_database where datname = 'x'' or ''1''=''1'"

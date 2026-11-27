@@ -1121,6 +1121,25 @@ def test_so_theo_doi_bao_da_noi_drive_theo_cau_hinh(may):
         assert r.json()['google_sheet'] is mong and r.headers['x-banin-cua'] == 'rust'
 
 
+def test_so_theo_doi_google_sheet_chi_xet_token_ca_khi_chua_dat_kho_tep(may, engine_thu):
+    """Rà soát 28/11/2026: `google_sheet` của sổ theo dõi = `_co_drive` của routers/so_theo_doi.py — chỉ xét token Drive
+    (app.state.drive_kho), không xét kho tệp (khác tab Báo cáo ngày: token VÀ kho tệp — test_cua_rust_bao_cao_ngay_bo.py). So hai bản
+    khi chưa đặt kho tệp: bản Python dựng trong tiến trình với cùng cấu hình, cửa Rust với cùng biến."""
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    from trung_tam.ung_dung import tao_ung_dung
+    duong = f'/api/v1/dia-ban/{_id(may, M.DiaBan)[0]}/so-theo-doi'
+    for token in ('x.json', ''):
+        app = tao_ung_dung(replace(may.cau_hinh, kho_tep='', kho_drive_token=token), engine_thu)
+        with TestClient(app, headers=so_cua.CUNG_HOST) as kh:
+            py = kh.get(duong, headers=_h(may.nguoi['nv']))
+        rs = httpx.get(may.bat_cua(TRUNG_TAM_KHO_DRIVE_TOKEN=token, TRUNG_TAM_KHO_TEP='').goc + duong, headers=_h(may.nguoi['nv']))
+        assert py.status_code == rs.status_code == 200 and rs.headers['x-banin-cua'] == 'rust'
+        assert py.json()['google_sheet'] is rs.json()['google_sheet'] is bool(token)
+
+
 def test_bang_hang_khop_ban_python():
     """src/bang_py.rs sinh từ mã Python; bảng ở Python đổi thì sinh lại: python -X utf8 rust/crates/may_chu/bang_py.py"""
     import importlib.util

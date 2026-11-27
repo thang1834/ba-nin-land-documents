@@ -470,38 +470,53 @@ pub fn psql(sql: &str, csdl: &str) -> Kq<Vec<Vec<String>>> {
         .collect())
 }
 
+/// `_chu_sql`: hằng chuỗi SQL như quote_literal — `'` nhân đôi (standard_conforming_strings mặc định bật: `\` là chữ thường).
+fn chu_sql(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+
+/// `_ten_sql`: tên bảng trong ngoặc kép như quote_ident — `"` nhân đôi.
+fn ten_sql(s: &str) -> String {
+    format!("\"{}\"", s.replace('"', "\"\""))
+}
+
 fn co_csdl(ten_csdl: &str) -> Kq<bool> {
-    Ok(!psql(&format!("select 1 from pg_database where datname = '{ten_csdl}'"), "postgres")?.is_empty())
+    Ok(!psql(
+        &format!("select 1 from pg_database where datname = {}", chu_sql(ten_csdl)),
+        "postgres",
+    )?
+    .is_empty())
+}
+
+/// Câu đếm của `dem_dong`: tên bảng lấy từ pg_tables nhưng vẫn trích dẫn — tên lạ có `'` `"` không ghép ra câu SQL khác.
+fn sql_dem_dong(bang: &[String]) -> String {
+    bang.iter()
+        .map(|b| format!("select {}, count(*) from public.{}", chu_sql(b), ten_sql(b)))
+        .collect::<Vec<_>>()
+        .join(" union all ")
 }
 
 /// `dem_dong`: {bảng: số dòng} mọi bảng của schema public
 fn dem_dong(csdl: &str) -> Kq<Vec<(String, i64)>> {
+    // một cột: `|` trong tên là của tên
     let bang: Vec<String> = psql("select tablename from pg_tables where schemaname = 'public' order by 1", csdl)?
         .into_iter()
-        .filter_map(|d| d.into_iter().next())
+        .map(|d| d.join("|"))
         .collect();
     if bang.is_empty() {
         return Ok(Vec::new());
     }
-    let sql = bang
-        .iter()
-        .map(|b| format!("select '{b}', count(*) from public.\"{b}\""))
-        .collect::<Vec<_>>()
-        .join(" union all ");
     let mut ra: Vec<(String, i64)> = Vec::new();
-    for d in psql(&sql, csdl)? {
-        let [b, n] = &d[..] else {
-            return Err(Loi::nem(
-                "ValueError",
-                format!("too many values to unpack (expected 2, got {})", d.len()),
-            ));
-        };
+    for d in psql(&sql_dem_dong(&bang), csdl)? {
+        // cột cuối là số, phần trước (nối lại bằng `|`) là tên
+        let Some((n, dau)) = d.split_last() else { continue };
+        let b = dau.join("|");
         let n: i64 = py::strip(n)
             .parse()
             .map_err(|_| Loi::nem("ValueError", format!("invalid literal for int() with base 10: {}", py::repr_str(n))))?;
-        match ra.iter_mut().find(|(x, _)| x == b) {
+        match ra.iter_mut().find(|(x, _)| *x == b) {
             Some((_, cu)) => *cu = n,
-            None => ra.push((b.clone(), n)),
+            None => ra.push((b, n)),
         }
     }
     Ok(ra)
@@ -752,6 +767,22 @@ mod tests {
         mong.extend((18..24).map(|h| format!("4_{h:02}")));
         mong.insert("3_23".into());
         assert_eq!(giu, mong);
+    }
+
+    /// Tên bảng lạ (rà soát bảo mật 28/11/2026): `'` / `"` nhân đôi, không thoát ra khỏi hằng chuỗi / tên trích dẫn.
+    #[test]
+    fn sql_dem_dong_trich_dan_ten_la() {
+        let bang: Vec<String> = ["ho_so", "a'b", "x\"; drop table ho_so; --", "c\\d"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert_eq!(
+            sql_dem_dong(&bang),
+            "select 'ho_so', count(*) from public.\"ho_so\" union all select 'a''b', count(*) from public.\"a'b\" union all \
+             select 'x\"; drop table ho_so; --', count(*) from public.\"x\"\"; drop table ho_so; --\" union all \
+             select 'c\\d', count(*) from public.\"c\\d\""
+        );
+        assert_eq!(chu_sql("x' or '1'='1"), "'x'' or ''1''=''1'");
     }
 
     /// Hai bản trùng tên (chạy hai lần trong một phút): `sorted(…, reverse=True)` của Python giữ thứ tự Drive trả về giữa bản

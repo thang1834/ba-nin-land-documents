@@ -378,17 +378,28 @@ def _psql(sql, csdl=CSDL):
     return [d.split('|') for d in r.stdout.splitlines() if d]
 
 
+def _chu_sql(s):
+    """Hằng chuỗi SQL như quote_literal: ' nhân đôi (standard_conforming_strings mặc định bật — \\ là chữ thường)."""
+    return "'" + s.replace("'", "''") + "'"
+
+
+def _ten_sql(s):
+    """Tên bảng trong ngoặc kép như quote_ident: " nhân đôi."""
+    return '"' + s.replace('"', '""') + '"'
+
+
 def co_csdl(ten):
-    return bool(_psql(f"select 1 from pg_database where datname = '{ten}'", 'postgres'))
+    return bool(_psql(f'select 1 from pg_database where datname = {_chu_sql(ten)}', 'postgres'))
 
 
 def dem_dong(csdl):
-    """{bảng: số dòng} mọi bảng của schema public (đếm thật, không ước lượng)."""
-    bang = [d[0] for d in _psql("select tablename from pg_tables where schemaname = 'public' order by 1", csdl)]
+    """{bảng: số dòng} mọi bảng của schema public (đếm thật, không ước lượng). Tên bảng lấy từ pg_tables nhưng vẫn trích dẫn (tên lạ có
+    ' " | không ghép ra câu SQL khác); một cột thì | trong tên là của tên, cột cuối là số."""
+    bang = ['|'.join(d) for d in _psql("select tablename from pg_tables where schemaname = 'public' order by 1", csdl)]
     if not bang:
         return {}
-    sql = ' union all '.join(f"select '{b}', count(*) from public.\"{b}\"" for b in bang)
-    return {b: int(n) for b, n in _psql(sql, csdl)}
+    sql = ' union all '.join(f'select {_chu_sql(b)}, count(*) from public.{_ten_sql(b)}' for b in bang)
+    return {'|'.join(d[:-1]): int(d[-1]) for d in _psql(sql, csdl)}
 
 
 def tai_ban_csdl(dr, ban, dich):
