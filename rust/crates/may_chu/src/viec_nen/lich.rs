@@ -51,4 +51,17 @@ mod test {
             assert_eq!(lan_toi(t).unwrap().to_rfc3339(), mong, "{bay_gio}");
         }
     }
+
+    /// Kiểm chéo #747: sát mốc tới micro giây và giờ vào có múi khác (mốc do lan_toi bản Python tính, 27/11/2026).
+    #[test]
+    fn lan_toi_sat_moc_micro_giay() {
+        for (bay_gio, mong) in [
+            ("2026-11-25T15:59:59.999999+00:00", "2026-11-25T23:00:00+07:00"),
+            ("2026-11-25T16:00:00.000001+00:00", "2026-11-26T23:00:00+07:00"),
+            ("2026-03-01T00:00:00-12:00", "2026-03-01T23:00:00+07:00"),
+        ] {
+            let t = DateTime::parse_from_rfc3339(bay_gio).unwrap().with_timezone(&Utc);
+            assert_eq!(lan_toi(t).unwrap().to_rfc3339(), mong, "{bay_gio}");
+        }
+    }
 }

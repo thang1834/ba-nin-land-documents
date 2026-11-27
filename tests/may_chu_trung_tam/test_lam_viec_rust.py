@@ -158,7 +158,8 @@ def test_python_viec_khong_con_giu_thi_khong_lam(phien, engine_thu, url_thu, tmp
     ('1', False, 0, 'py:-m trung_tam.lam_viec', 0),
     ('1', True, 0, 'rs:lam-viec|PY', 0),
     ('1', True, 1, 'rs:lam-viec|PY', 1),
-    ('1', True, 75, 'rs:lam-viec|PY|py:-m trung_tam.lam_viec', 0)])
+    ('1', True, 75, 'rs:lam-viec|PY|py:-m trung_tam.lam_viec', 0),
+    ('1', True, 'cu', 'rs:lam-viec --help||py:-m trung_tam.lam_viec', 0)])      # bản Rust cũ chưa có lam-viec (thoát 1 mọi tham số)
 def test_vo_banin_lam_viec(tmp_path, bat, co_rust, ma_rust, mong, ma):
     """Vỏ trung_tam/trien_khai/banin-lam-viec (ExecStart của banin-tho.service): BANIN_VIEC_RUST=1 và có nhị phân → vòng bản Rust (biết
     Python của máy qua BANIN_VIEC_PYTHON), giữ mã thoát; 75 → bản Python; mặc định bản Python."""
@@ -170,8 +171,10 @@ def test_vo_banin_lam_viec(tmp_path, bat, co_rust, ma_rust, mong, ma):
         pytest.skip('không có bash')
     vo = (GOC / 'trung_tam' / 'trien_khai' / 'banin-lam-viec').read_text(encoding='utf-8')
     ghi_ra, rs, py = tmp_path / 'ra.txt', tmp_path / 'rs.sh', tmp_path / 'py.sh'
-    rs.write_text(f'#!/bin/sh\nprintf "rs:%s|%s|" "$*" "$BANIN_VIEC_PYTHON" >> "{ghi_ra.as_posix()}"\nexit {ma_rust}\n', encoding='utf-8',
-                  newline='\n')
+    # vỏ hỏi `lam-viec --help` trước: bản biết lệnh trả 75 (không ghi gì ở đây), bản cũ ('cu') thoát 1 với mọi tham số
+    hoi = '' if ma_rust == 'cu' else 'case "$*" in *--help) exit 75;; esac\n'
+    rs.write_text(f'#!/bin/sh\n{hoi}printf "rs:%s|%s|" "$*" "$BANIN_VIEC_PYTHON" >> "{ghi_ra.as_posix()}"\n'
+                  f'exit {1 if ma_rust == "cu" else ma_rust}\n', encoding='utf-8', newline='\n')
     py.write_text(f'#!/bin/sh\nprintf "py:%s|" "$*" >> "{ghi_ra.as_posix()}"\n', encoding='utf-8', newline='\n')
     os.chmod(py, 0o755)
     if co_rust:

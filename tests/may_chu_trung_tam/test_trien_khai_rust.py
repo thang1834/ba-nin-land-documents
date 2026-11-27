@@ -305,6 +305,25 @@ def test_lui_doi_ban_va_khoi_dong_lai_dich_vu_dang_nap_rust(vh, tmp_path, monkey
     assert _lk(vh, 'hien_tai') == 'b' * 12 and vh.goi == [['systemctl', 'restart', 'banin-api', 'banin-tho', 'banin-cua']]
 
 
+def test_lui_khoi_dong_lai_banin_tho_khi_bat_viec(vh, tmp_path, monkeypatch):
+    """Kiểm chéo #745: vòng nhận việc bản Rust chạy suốt trong banin-tho — lùi bản mà không khởi động lại thì nó chạy tiếp bản vừa bỏ."""
+    for c in ('a', 'b'):
+        vh.cai_rust(_bo(tmp_path / c, commit=c * 40), in_ra=lambda *_: None)
+    vh.ghi_env_rust(vh.env_rust({'BANIN_VIEC_RUST': '1'}))
+    monkeypatch.setattr(vh, '_hoat_dong', lambda dv: False)
+    monkeypatch.setattr(vh, 'con_viec', lambda: True)
+    vh.goi.clear()
+    with pytest.raises(SystemExit, match='còn việc'):                  # còn việc đang làm: dừng như khi loi / don bật
+        vh.lui_rust(in_ra=lambda *_: None)
+    assert _lk(vh, 'hien_tai') == 'b' * 12 and not vh.goi
+    vh.lui_rust(bat_chap_viec=True, in_ra=lambda *_: None)
+    assert _lk(vh, 'hien_tai') == 'a' * 12 and vh.goi == [['systemctl', 'restart', 'banin-tho']]
+    vh.ghi_env_rust(vh.env_rust({'BANIN_VIEC_RUST': '1', 'BANIN_DON_RUST': 'so'}))
+    vh.goi.clear()
+    vh.lui_rust(bat_chap_viec=True, in_ra=lambda *_: None)            # banin-tho không lặp
+    assert vh.goi == [['systemctl', 'restart', 'banin-api', 'banin-tho']]
+
+
 def test_bat_tat_tung_phan_ghi_rust_env_khoi_dong_lai_dung_dich_vu(vh, tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match='không có libbanin_loi.so'):
         vh.doi_phan('loi', True, in_ra=lambda *_: None)
