@@ -174,6 +174,7 @@ def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = F
 
 @router.post('/tripod/lenh/{lenh_id}/loi')
 def bao_loi(lenh_id: str, vao: LoiVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/tripod_loi.rs — đổi ở đây thì đổi ở đó."""
     _lenh(phien, lenh_id, ai.thiet_bi.id)
     nha(phien)
     KT.xong(request.app.state.nha_may_phien, lenh_id, loi='Điện thoại tripod không chụp được: ' + ((vao.loi or '').strip()[:200] or 'không rõ lý do'))
