@@ -290,7 +290,7 @@ def dia_ban(vao: DiaBanVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
 
 @router.put('/dia-ban/{id_}/da-lam')
 def da_lam(id_: int, vao: DaLamVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
-    """Danh sách đã làm theo file của máy quản trị. Danh sách đang có là bản MỘT NGƯỜI vừa lưu trên máy chủ (ô Tổng hợp thửa đã xử lý của
+    """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_da_lam.rs (đổi ở đây thì đổi ở đó). Danh sách đã làm theo file của máy quản trị. Danh sách đang có là bản MỘT NGƯỜI vừa lưu trên máy chủ (ô Tổng hợp thửa đã xử lý của
     bản web) mà bản gửi lên khác → KHÔNG ghi, trả 'giu_may_chu' {ten, nguoi, luc} — trừ khi gửi ghi_de. 17/11/2026."""
     db = _dia_ban(phien, id_)
     try:

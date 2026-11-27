@@ -29,9 +29,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
+import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import { chuThonNho } from '../chung/cap-don-vi'
 import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import LogView from '../chung/LogView.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
@@ -54,8 +56,11 @@ const props = defineProps<{ diaBanId: number }>()
 const DIA_BAN = '(danh sách đã làm của địa bàn)'
 const LOC_CHU = [{ value: 'tat_ca', label: 'Tất cả' }, { value: 'co_chu', label: 'Đã có chủ' }, { value: 'can_quy_chu', label: 'Cần quy chủ' }]
 const CHE_DO = Object.entries(NHAN_KIEU_BUOC_1).map(([value, label]) => ({ value, label }))
-const HELP_CHE_DO = 'Phân loại: gộp, lọc, phân loại từ Excel của tổ dân phố. · Tách theo thôn: không đọc lại Excel — tách danh sách phân loại đã '
-  + 'có thành mỗi thôn một file theo tờ bản đồ của thôn. · Tách theo thôn cũ: như Tách theo thôn nhưng mỗi thôn cũ (trước sáp nhập) một file.'
+// chữ thôn theo cấp địa bàn ('thôn' / 'TDP', 27/11/2026); tên chế độ Tách theo thôn giữ nguyên
+const tn = computed(() => chuThonNho(capXaDangChon()))
+const HELP_CHE_DO = computed(() => 'Phân loại: gộp, lọc, phân loại từ Excel của tổ dân phố. · Tách theo thôn: không đọc lại Excel — tách danh sách '
+  + `phân loại đã có thành mỗi ${tn.value} một file theo tờ bản đồ của ${tn.value}. · Tách theo thôn cũ: như Tách theo thôn nhưng mỗi thôn cũ `
+  + '(trước sáp nhập) một file.')
 const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
   + 'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.'
 const HELP_DA_XU_LY = 'Bảng tổng hợp hồ sơ / thửa đã xử lý (Biểu 1): Bước 1 bỏ thửa có trong bảng (theo số tờ / số thửa). Danh sách đã làm của địa '
@@ -360,9 +365,9 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
         </OTruong>
       </div>
       <p v-if="buoc === 1 && ts.kieu === 'tach_thon'" class="text-sm text-[var(--gtdd-chu-phu)]">
-        Tách danh sách phân loại đã có (kể cả tên đã quy chủ) thành mỗi thôn một file Excel đủ các sheet,
-        theo tờ bản đồ của thôn (quản trị viên khai ở trang Quản trị, cột Tờ bản đồ). Chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn để lấy
-        bản mới.
+        Tách danh sách phân loại đã có (kể cả tên đã quy chủ) thành mỗi {{ tn }} một file Excel đủ các sheet,
+        theo tờ bản đồ của {{ tn }} (quản trị viên khai ở trang Quản trị, cột Tờ bản đồ). Chạy lại sau khi quy chủ thêm hoặc sửa tờ của {{ tn }}
+        để lấy bản mới.
       </p>
       <p v-else-if="buoc === 1 && ts.kieu === 'tach_thon_cu'" class="text-sm text-[var(--gtdd-chu-phu)]">
         Tách danh sách phân loại đã có (kể cả tên đã quy chủ) thành mỗi thôn cũ một file Excel đủ các
