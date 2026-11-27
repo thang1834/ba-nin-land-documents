@@ -1,6 +1,7 @@
-//! routers/don_mo.py — đơn đang mở trên trang Nhập đơn, điện thoại gửi ảnh CCCD / chữ ký vào. Chỉ chủ đơn (người mở) thấy / sửa: đơn của
-//! người khác như không có (404). Không nhật ký, không Idempotency-Key, như bản Python. Ảnh gốc giữ nguyên byte trong kho tệp (máy chủ không
-//! xử lý ảnh — app máy tính tải về xử lý).
+//! routers/don_mo.py — đơn đang mở trên trang Nhập đơn, điện thoại gửi ảnh CCCD / chữ ký vào. Từ 27/11/2026 người có quyền sửa ở địa bàn
+//! sửa được đơn đang mở của nhau, Đóng chỉ người mở + quản trị viên (403 khong_du_quyen); mỗi lệnh ghi một dòng nhật ký (đối tượng don_mo,
+//! không số / họ tên CCCD). Không Idempotency-Key, như bản Python. Ảnh gốc giữ nguyên byte trong kho tệp (máy chủ không xử lý ảnh — app
+//! máy tính tải về xử lý).
 
 use axum::body::Bytes;
 use hyper::StatusCode;
@@ -15,7 +16,7 @@ use super::{Ghi, TraLoi, kho, nhieu_phan};
 use crate::ban_web::bam_hex;
 use crate::csdl::json;
 use crate::json_py::J;
-use crate::loi_api::{Kq, Loi, api, khong_co};
+use crate::loi_api::{Kq, Loi, api, cam, khong_co};
 use crate::tuyen::don::{CHON_MO_ID, json_mo};
 
 const DOI_TUONG: &str = "don_mo";
@@ -23,6 +24,15 @@ const LOAI: [&str; 3] = ["truoc", "sau", "chu_ky"];
 /// routers/don_mo.ANH_TOI_DA
 pub const ANH_TOI_DA: usize = 25 * 1024 * 1024;
 const LA: Loi = Loi::Nhuong("đơn đang mở dạng lạ");
+
+/// routers/don_mo.TEN_ANH
+fn ten_anh(loai: &str) -> &'static str {
+    match loai {
+        "truoc" => "Mặt trước CCCD",
+        "sau" => "Mặt sau CCCD",
+        _ => "Chữ ký",
+    }
+}
 
 pub(super) fn tra_tho(status: StatusCode, than: Vec<u8>) -> TraLoi {
     TraLoi {
@@ -63,17 +73,24 @@ async fn doc_don(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
     Ok(Don { r, anh })
 }
 
-/// routers/don_mo._cua_toi(…, khoa=True): đơn của người khác như không có; quyền sửa ở địa bàn của đơn.
-async fn cua_toi(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
-    let r = sqlx::query("SELECT nguoi_dung_id, dia_ban_id FROM don_mo WHERE id = $1 FOR UPDATE")
+/// routers/don_mo._cua(…, khoa=True): đơn đang mở của ai cũng được, quyền sửa ở địa bàn của đơn.
+async fn cua(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
+    let r = sqlx::query("SELECT dia_ban_id FROM don_mo WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_optional(&mut *g.kn)
         .await?;
-    let Some(r) = r.filter(|r| r.try_get::<i64, _>("nguoi_dung_id").ok() == Some(g.ai.nguoi_id)) else {
+    let Some(r) = r else {
         return Err(khong_co("Không có đơn đang mở này."));
     };
     g.kiem_quyen(r.try_get("dia_ban_id")?, true).await?;
     doc_don(g, id).await
+}
+
+/// nhat_ky.ghi(…, DOI_TUONG, id, truoc, sau, dia_ban_id) với trước / sau dựng bằng json!.
+async fn ghi_nk(g: &mut Ghi<'_>, viec: &str, id: i64, truoc: Option<serde_json::Value>, sau: Option<serde_json::Value>, db: i64) -> Kq<()> {
+    let chu = |v: Option<serde_json::Value>| v.map(|v| v.to_string());
+    g.nhat_ky_v(viec, DOI_TUONG, Some(id.to_string()), chu(truoc), chu(sau), Some(db))
+        .await
 }
 
 /// routers/don_mo._con_mo
@@ -113,7 +130,7 @@ fn loai_duong(g: &Ghi<'_>) -> Kq<&'static str> {
         .ok_or(Loi::Nhuong("loại ảnh lạ: FastAPI báo 422"))
 }
 
-/// POST /api/v1/dia-ban/{id}/don-mo {id?}: mở đơn mới, hoặc đặt lại đơn `id` (của mình, chưa đóng) là đơn đang mở → trạng thái đầy đủ.
+/// POST /api/v1/dia-ban/{id}/don-mo {id?}: mở đơn mới, hoặc đặt lại đơn `id` (ở địa bàn này, chưa đóng) là đơn đang mở → trạng thái đầy đủ.
 pub async fn mo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let id = g.id()?;
     let mut t = g.than()?;
@@ -139,20 +156,18 @@ pub async fn mo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     .await?;
     let cu: Option<i64> = match don_id {
         Some(d) => {
-            sqlx::query_scalar(
-                "SELECT id FROM don_mo WHERE id = $1 AND nguoi_dung_id = $2 AND dia_ban_id = $3 AND dong_luc IS NULL FOR UPDATE",
-            )
-            .bind(d)
-            .bind(g.ai.nguoi_id)
-            .bind(id)
-            .fetch_optional(&mut *g.kn)
-            .await?
+            sqlx::query_scalar("SELECT id FROM don_mo WHERE id = $1 AND dia_ban_id = $2 AND dong_luc IS NULL FOR UPDATE")
+                .bind(d)
+                .bind(id)
+                .fetch_optional(&mut *g.kn)
+                .await?
         }
         None => None,
     };
     let don_id = match cu {
         Some(d) => {
             sua(g, d, true).await?;
+            ghi_nk(g, "mo_lai", d, None, None, id).await?;
             d
         }
         None => {
@@ -165,6 +180,7 @@ pub async fn mo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             let d: i64 = r.try_get("id")?;
             let pb: i32 = r.try_get("phien_ban")?;
             g.phat("them", DOI_TUONG, d, id, &json!({ "phien_ban": pb })).await?;
+            ghi_nk(g, "them", d, None, None, id).await?;
             d
         }
     };
@@ -200,7 +216,7 @@ pub async fn gui_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             Some(("truong", json!("anh"))),
         ));
     }
-    let d = cua_toi(g, id).await?;
+    let d = cua(g, id).await?;
     let d = nhan_anh(g, &goc, d, loai, du_lieu).await?;
     Ok(tra_tho(StatusCode::OK, d.json(false)?))
 }
@@ -261,6 +277,7 @@ async fn nhan_anh(g: &mut Ghi<'_>, goc: &std::path::Path, d: Don, loai: &str, du
         .execute(&mut *g.kn)
         .await?;
     sua(g, id, false).await?;
+    ghi_nk(g, "gui_anh", id, None, Some(json!({ "anh": ten_anh(loai) })), dia_ban_id).await?;
     let mut d = doc_don(g, id).await?;
     d.anh = anh;
     Ok(d)
@@ -270,7 +287,7 @@ async fn nhan_anh(g: &mut Ghi<'_>, goc: &std::path::Path, d: Don, loai: &str, du
 pub async fn xoa_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let id = g.id()?;
     let loai = loai_duong(g)?;
-    let d = cua_toi(g, id).await?;
+    let d = cua(g, id).await?;
     con_mo(&d)?;
     if !d.anh.co(loai) {
         return Ok(tra_tho(StatusCode::OK, d.json(false)?));
@@ -294,6 +311,7 @@ pub async fn xoa_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .execute(&mut *g.kn)
         .await?;
     sua(g, id, false).await?;
+    ghi_nk(g, "xoa_anh", id, Some(json!({ "anh": ten_anh(loai) })), None, d.dia_ban_id()?).await?;
     Ok(tra_tho(StatusCode::OK, doc_don(g, id).await?.json(false)?))
 }
 
@@ -361,7 +379,12 @@ pub async fn ket_qua(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let t = g.than()?;
     let (moi, cccd) = doc_ket_qua(&t)?;
     t.xong()?;
-    let d = cua_toi(g, id).await?;
+    let d = cua(g, id).await?;
+    // nhật ký: tên các ảnh đã xử lý theo thứ tự LOAI, có đọc được thẻ không — không số / họ tên CCCD
+    let sau = json!({
+        "anh": LOAI.iter().filter(|l| moi.iter().any(|(k, _)| k == *l)).map(|l| ten_anh(l)).collect::<Vec<_>>(),
+        "doc_the": cccd.is_some(),
+    });
     let kq = J::cot(json(&d.r, "ket_qua")?)?;
     let mut kq = kq.dict_hay_trong()?.to_vec();
     let mut anh = kq
@@ -399,19 +422,24 @@ pub async fn ket_qua(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .execute(&mut *g.kn)
         .await?;
     sua(g, id, false).await?;
+    ghi_nk(g, "ghi_ket_qua", id, None, Some(sau), d.dia_ban_id()?).await?;
     Ok(tra_tho(StatusCode::OK, doc_don(g, id).await?.json(true)?))
 }
 
-/// POST /api/v1/don-mo/{id}/dong → {ok: true}
+/// POST /api/v1/don-mo/{id}/dong → {ok: true}; chỉ người mở + quản trị viên.
 pub async fn dong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let id = g.id()?;
-    let d = cua_toi(g, id).await?;
+    let d = cua(g, id).await?;
+    if !(g.ai.la_admin() || d.r.try_get::<i64, _>("nguoi_dung_id")? == g.ai.nguoi_id) {
+        return Err(cam("Chỉ người mở đơn này hoặc quản trị viên mới đóng được."));
+    }
     if !d.r.try_get::<bool, _>("dong")? {
         sqlx::query("UPDATE don_mo SET dong_luc = now() WHERE id = $1")
             .bind(id)
             .execute(&mut *g.kn)
             .await?;
         sua(g, id, false).await?;
+        ghi_nk(g, "dong", id, None, None, d.dia_ban_id()?).await?;
     }
     Ok(tra_tho(StatusCode::OK, br#"{"ok":true}"#.to_vec()))
 }
