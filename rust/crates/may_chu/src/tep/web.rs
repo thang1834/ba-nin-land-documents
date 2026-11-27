@@ -10,7 +10,7 @@ use crate::loi_api::{KHONG_CO, Kq, Loi, api};
 
 /// bao_mat.CSP_WEB — HTML chưa tự đặt CSP (bản web) mang CSP này (LopBaoMat). Python đổi thì test_cua_rust_tep.py báo.
 pub const CSP_WEB: &str = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client \
-'sha256-Hs+2IPKaNHOc6W8/F/Oiz4AwSKvZquWmNaur7znOu9o=' 'sha256-qeKGMVZgyM+tE5/yBD35VlffyN7X3qV/2HEvH7XVAsk='; \
+'sha256-iDhjr2i8+q3aiCh/tYeY3PmR4x5AZATXrR9OJhrvsdY=' 'sha256-rU03pKndxXdqrNF9E8R9jEmTIJwOWlj7OIw5QGlzrV8='; \
 style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; \
 img-src 'self' data: blob: https://mt1.google.com https://server.arcgisonline.com https://tile.openstreetmap.org; \
 connect-src 'self' https://accounts.google.com/gsi/; frame-src 'self' blob: https://accounts.google.com/gsi/; object-src 'none'; \
