@@ -563,6 +563,24 @@ def test_thu_khoi_phuc_dat_va_khong_dat(nhi_phan, tmp_path):
     so(py, rs)
 
 
+
+def test_thu_khoi_phuc_ten_bang_la_trich_dan(nhi_phan, tmp_path):
+    """Rà soát bảo mật 28/11/2026: tên bảng lạ (' " |) trích dẫn trong câu đếm dòng — hai bản gửi cùng câu psql, đọc đúng số."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, _ = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+    psql = [{'khop': 'datname', 'ra': ''}, {'khop': 'from pg_tables', 'ra': 'a\'b\nx"y|z\n'},
+            {'khop': "select 'a''b', count(*) from public.\"a'b\" union all select 'x\"y|z', count(*) from public.\"x\"\"y|z\"",
+             'ra': 'a\'b|3\nx"y|z|4\n'},
+            {'khop': 'version_num', 'ra': 'x\n'}]
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--thu', '--mau', '0'], {'psql': psql, 'pg_restore': [{'doc_vao': True}]})
+    ra = '\n'.join(py['ra'])
+    assert py['ma'] == 0 and '"so_bang": 2' in ra and '"dong": 7' in ra, (py['stderr'], ra)
+    so(py, rs)
+
+
 def _the_gioi_kiem(goc, port, *, tuoi_sao_luu=1, tuoi_token=1, canh_bao=None, kho_drive=False, caddy=CADDY, **env):
     env_vh(goc, port, **env)
     token(goc, tuoi_token)
