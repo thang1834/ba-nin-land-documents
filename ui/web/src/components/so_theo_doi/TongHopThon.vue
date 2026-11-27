@@ -3,8 +3,10 @@
 // đã nộp đơn ĐKĐĐ, còn thiếu (chưa nộp cả hai), tỷ lệ xong — số của CẢ sheet đang xem, không theo các ô lọc khác. Bấm dòng = chọn /
 // bỏ chọn thôn đó (bảng thửa bên dưới chỉ còn thửa của thôn); bấm số Còn thiếu = chọn thôn + lọc Chưa nộp ở cả hai ô.
 import { computed } from 'vue'
+import { capXaDangChon } from '../../api/web'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import type { NhomThon } from './nguon'
 
 const props = defineProps<{ nhom: NhomThon[]; theo: string; chon: string; dangTai?: boolean }>()
@@ -14,7 +16,9 @@ type Dong = NhomThon & { xong: string }
 const nghin = (n: number) => n.toLocaleString('vi-VN')
 const dong = computed<Dong[]>(() => props.nhom.map(n => ({ ...n, xong: n.tong ? `${Math.round(((n.tong - n.thieu) / n.tong) * 1000) / 10}%` : '—' })))
 const cot = computed<Cot<Dong>[]>(() => [
-  { khoa: 'ten', nhan: props.theo === 'thon_cu' ? 'Thôn cũ' : 'Thôn / TDP', goiY: 'Thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó' },
+  { khoa: 'ten', nhan: props.theo === 'thon_cu' ? 'Thôn cũ' : chuThon(capXaDangChon()),
+    goiY: props.theo === 'thon_cu' ? 'Thửa ở tờ chung của nhiều thôn cũ tính cho mọi thôn cũ có tờ đó'
+      : `Thửa ở tờ chung của nhiều ${chuThonNho(capXaDangChon())} tính cho mọi ${chuThonNho(capXaDangChon())} có tờ đó` },
   { khoa: 'tong', nhan: 'Số thửa', so: true, giaTri: d => d.tong },
   { khoa: 'gcn', nhan: 'Đã nộp GCN/GT', so: true, giaTri: d => d.gcn, goiY: 'Có mã hồ sơ GCN/GT hoặc đã thu GCN' },
   { khoa: 'don', nhan: 'Đã nộp đơn ĐKĐĐ', so: true, giaTri: d => d.don, goiY: 'Có mã đơn ĐKĐĐ hoặc đã thu CCCD' },

@@ -17,6 +17,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import { capXaChung, chuThon, chuThonNho } from '../chung/cap-don-vi'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -45,7 +46,7 @@ async function nap() {
     dsXaThon.value = (await qt.get<{ xa: XaThon[] }>('/thon-moi-xa')).xa
     daNap.value = true
   } catch (e) {
-    loiNap.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách thôn.'
+    loiNap.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách thôn / TDP.'
   }
 }
 onMounted(nap)
@@ -59,17 +60,24 @@ const xaHien = computed(() => dsXaThon.value.filter(x => loc.value === MOI_XA ||
 const dong = computed(() => dongMoiXa(dsXaThon.value, loc.value))
 const xaCua = (ma: string) => dsXaThon.value.find(x => x.ma === ma)
 const nhanXa = (x: XaThon) => (loc.value === MOI_XA ? `${tenXaThon(x)}: ` : '')
+// chữ thôn theo cấp (27/11/2026, người dùng: "phường Việt Yên có tổ dân phố Minh Đức chứ không phải thôn Minh Đức"): xã → Thôn,
+// phường → TDP; bảng lẫn xã với phường → 'Thôn / TDP'. Nút Thêm theo xã mặc định của hộp; hộp Thêm / Sửa / Bỏ theo xã của hộp.
+const nhoCua = (ma: string | undefined) => chuThonNho(ma ? xaCua(ma)?.cap_xa : '')
+// nút Lưu / Bỏ ghi đủ chữ, không ghép chuỗi mẫu: bộ so khớp nhãn của tests/test_tai_lieu_khop_ma.py coi "Lưu + phần tính" là "Lưu <bất kỳ>"
+const NUT_LUU: Record<string, string> = { 'thôn': 'Lưu thôn', 'TDP': 'Lưu TDP', 'thôn / TDP': 'Lưu thôn / TDP' }
+const NUT_BO: Record<string, string> = { 'thôn': 'Bỏ thôn', 'TDP': 'Bỏ TDP', 'thôn / TDP': 'Bỏ thôn / TDP' }
+const capBang = computed(() => capXaChung(xaHien.value.map(x => x.cap_xa)))
 
 // bảng dùng chung (13/11/2026): STT, sắp xếp, tìm, phân trang; bấm vào dòng = Sửa
-const COT: Cot<DongBang>[] = [
+const COT = computed<Cot<DongBang>[]>(() => [
   { khoa: 'xa', nhan: 'Xã / phường' },
-  { khoa: 'ten', nhan: 'Thôn / TDP' },
+  { khoa: 'ten', nhan: chuThon(capBang.value) },
   { khoa: 'to', nhan: 'Tờ bản đồ', giaTri: d => chuoiDayTo(d.to_ban_do), lop: 'whitespace-normal' },
   { khoa: 'thon_cu', nhan: 'Thôn cũ gộp vào', giaTri: d => chuoiThonCu(d.thon_cu), lop: 'whitespace-normal' },
   { khoa: 'ten_cu', nhan: 'Tên cũ trong địa chỉ', giaTri: d => d.ten_cu.join(', '), lop: 'whitespace-normal' },
   { khoa: 'so_ho_so', nhan: 'Hồ sơ', so: true },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
-]
+])
 const dangLam = (d: DongBang) => d.dia_ban === nc.value?.dia_ban && d.ten === nc.value?.tdp
 
 async function ghi(diaBan: string, bang: XaThon['dong']) {
@@ -128,7 +136,7 @@ const luu = useHanhDong(async () => {
   const x = xaForm.value
   const so = await ghi(form.dia_ban, apForm(dsForm.value, form))
   f.value = null
-  thongBao(`Đã lưu ${form.ten.trim()}${x ? ` — ${tenXaThon(x)}` : ''} có ${so} thôn.`, 'success')
+  thongBao(`Đã lưu ${form.ten.trim()}${x ? ` — ${tenXaThon(x)}` : ''} có ${so} ${chuThonNho(x?.cap_xa)}.`, 'success')
 })
 
 // ---- bỏ thôn (hỏi lại; cảnh báo của máy chủ khi thôn đã có hồ sơ)
@@ -148,7 +156,8 @@ const bo = useHanhDong(async () => {
   if (!d) return
   await ghi(d.dia_ban, (xaCua(d.dia_ban)?.dong ?? []).filter(x => x.ten !== d.ten))
   canBo.value = null
-  thongBao(`Đã bỏ ${d.ten} khỏi danh sách thôn của ${d.xa}; hồ sơ của thôn vẫn giữ.`, 'success', 8)
+  const t = nhoCua(d.dia_ban)
+  thongBao(`Đã bỏ ${d.ten} khỏi danh sách ${t} của ${d.xa}; hồ sơ của ${t} vẫn giữ.`, 'success', 8)
 })
 </script>
 
@@ -157,7 +166,7 @@ const bo = useHanhDong(async () => {
     <!-- không có câu giải thích đầu mục (13/11/2026, người dùng chọn đoạn "Mỗi thôn là một đơn vị OCR…" rồi gõ "bỏ") -->
     <div class="flex flex-wrap items-center justify-end gap-3">
       <USelect v-model="loc" :items="lcLoc" size="sm" class="w-56" aria-label="Lọc theo xã / phường" />
-      <UButton label="Thêm thôn" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="!daNap || !lcXa.length"
+      <UButton :label="`Thêm ${nhoCua(xaMacDinh)}`" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="!daNap || !lcXa.length"
                @click="moHop(xaMacDinh, -1)" />
     </div>
     <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
@@ -190,14 +199,15 @@ const bo = useHanhDong(async () => {
         </div>
       </template>
       <template #trong>
-        <UEmpty :icon="bieuTuong('holiday_village')" title="Chưa có thôn nào" description="Bấm Thêm thôn để khai thôn đầu tiên." variant="naked" size="sm" />
+        <UEmpty :icon="bieuTuong('holiday_village')" :title="`Chưa có ${chuThonNho(capBang)} nào`"
+                :description="`Bấm Thêm ${nhoCua(xaMacDinh)} để khai ${nhoCua(xaMacDinh)} đầu tiên.`" variant="naked" size="sm" />
       </template>
     </BangDuLieu>
     <UEmpty v-else-if="daNap" :icon="bieuTuong('holiday_village')" title="Chưa có xã / phường nào"
             description="Thêm xã / phường ở mục Xã / phường trước." variant="naked" />
     <template v-for="x in xaHien" :key="x.ma">
       <div v-if="x.goi_y.length" class="flex flex-wrap items-center gap-1">
-        <span class="mr-1 text-xs font-medium text-[var(--gtdd-chu-phu)]" title="Thôn đã có hồ sơ nhưng chưa có trong danh sách">
+        <span class="mr-1 text-xs font-medium text-[var(--gtdd-chu-phu)]" :title="`${chuThon(x.cap_xa)} đã có hồ sơ nhưng chưa có trong danh sách`">
           Gợi ý {{ tenXaThon(x) }}:</span>
         <UButton v-for="t in x.goi_y" :key="t" :label="t" :icon="bieuTuong('add')" size="xs" color="neutral" variant="outline"
                  @click="moHop(x.ma, -1, t)" />
@@ -205,14 +215,14 @@ const bo = useHanhDong(async () => {
       <p v-for="g in x.ghi_chu" :key="g" class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanXa(x) }}{{ g }}</p>
     </template>
 
-    <UModal v-model:open="mo" :title="f && f.vi_tri >= 0 ? `Sửa ${dsForm[f.vi_tri]?.ten ?? ''}` : 'Thêm thôn'" :ui="{ content: 'max-w-xl' }">
+    <UModal v-model:open="mo" :title="f && f.vi_tri >= 0 ? `Sửa ${dsForm[f.vi_tri]?.ten ?? ''}` : `Thêm ${nhoCua(f?.dia_ban)}`" :ui="{ content: 'max-w-xl' }">
       <template #body>
         <div v-if="f" class="flex flex-col gap-3">
           <UFormField v-if="f.vi_tri < 0" label="Xã / phường">
             <USelect v-model="f.dia_ban" :items="lcXa" placeholder="Chọn xã / phường" class="w-full" />
           </UFormField>
           <p v-else-if="xaForm" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tenXaThon(xaForm) }} ({{ xaForm.ten_tinh }})</p>
-          <UFormField label="Tên thôn"
+          <UFormField :label="`Tên ${nhoCua(f.dia_ban)}`"
                       :help="f.vi_tri >= 0 ? 'Đổi tên không chuyển hồ sơ đã có của tên cũ.' : ''">
             <UInput v-model="f.ten" class="w-full" />
           </UFormField>
@@ -223,7 +233,7 @@ const bo = useHanhDong(async () => {
             <UTextarea v-model="f.thon_cu" :rows="2" autoresize placeholder="Triệu: 26-27, 34; Bưởi: 17" class="w-full" />
           </UFormField>
           <UFormField label="Tên cũ trong địa chỉ"
-                      help="Địa chỉ ghi tên cũ này thì đổi sang thôn này. Gõ tên rồi Enter.">
+                      :help="`Địa chỉ ghi tên cũ này thì đổi sang ${nhoCua(f.dia_ban)} này. Gõ tên rồi Enter.`">
             <UInputMenu v-model="f.ten_cu" :items="f.ten_cu" multiple create-item class="w-full" aria-label="Tên cũ trong địa chỉ" @create="themTenCu" />
           </UFormField>
           <UAlert v-for="l in kq.loi" :key="l" color="error" variant="subtle" :description="l" />
@@ -235,7 +245,7 @@ const bo = useHanhDong(async () => {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Lưu thôn" color="primary" class="flex-1 justify-center"
+          <UButton :label="NUT_LUU[nhoCua(f?.dia_ban)]" color="primary" class="flex-1 justify-center"
                    :disabled="dangKiem || !!kq.loi.length || !f?.ten.trim() || !f?.dia_ban"
                    :loading="luu.dang.value" @click="luu.chay()" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="f = null" />
@@ -243,10 +253,11 @@ const bo = useHanhDong(async () => {
       </template>
     </UModal>
 
-    <UModal v-model:open="moBo" title="Bỏ thôn" :ui="{ content: 'max-w-md' }">
+    <UModal v-model:open="moBo" :title="NUT_BO[nhoCua(canBo?.dia_ban)]" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div v-if="canBo" class="flex flex-col gap-3 text-sm">
-          <p>Bỏ <strong>{{ canBo.ten }}</strong> khỏi danh sách thôn của {{ canBo.xa }}? Tờ bản đồ và thôn cũ đã khai của thôn bị bỏ theo.</p>
+          <p>Bỏ <strong>{{ canBo.ten }}</strong> khỏi danh sách {{ nhoCua(canBo.dia_ban) }} của {{ canBo.xa }}? Tờ bản đồ và thôn cũ đã khai của
+            {{ nhoCua(canBo.dia_ban) }} bị bỏ theo.</p>
           <UAlert v-for="c in canhBaoBo" :key="c" color="warning" variant="subtle">
             <template #description><MarkdownNhe :cau="c" /></template>
           </UAlert>
@@ -254,7 +265,7 @@ const bo = useHanhDong(async () => {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Bỏ thôn" color="primary" class="flex-1 justify-center" :loading="bo.dang.value" @click="bo.chay()" />
+          <UButton :label="NUT_BO[nhoCua(canBo?.dia_ban)]" color="primary" class="flex-1 justify-center" :loading="bo.dang.value" @click="bo.chay()" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="canBo = null" />
         </div>
       </template>
