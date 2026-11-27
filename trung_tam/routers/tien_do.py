@@ -8,6 +8,7 @@ GET  /api/v1/dia-ban/{id}/tien-do                      quyền xem — địa b�
 GET  /api/v1/dia-ban/{id}/tien-do/theo-thoi-gian?ky=   quyền xem — tab Theo thời gian: sự kiện theo tuần / tháng + mốc chụp hàng ngày
 GET  /api/v1/tien-do/tong-quan                         đã đăng nhập — bảng Mọi địa bàn: chỉ địa bàn người này được xem (quản trị viên: tất cả)
 POST /api/v1/tien-do/moc                               đã đăng nhập — chụp mốc hôm nay cho mọi địa bàn người này được xem và đã có dữ liệu
+                                                       (bản Rust: rust/crates/may_chu/src/tuyen_ghi/tien_do_moc.rs)
 
 Không viết lại quy tắc đếm: dữ liệu đọc từ CSDL được đưa về đúng dạng "đã đọc" của ui/core/tien_do.py rồi tính bằng CHÍNH các hàm của
 bản trên máy (dem_dong_so, dong_phan_loai / dem_phan_loai_dong / gop_phan_loai, dien_ocr, theo_thon_tu, theo_to_dia_ban, tong_hop —

@@ -461,8 +461,10 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_ghi_nhap_don import TUYEN as TUYEN_NHAP_DON      # chuỗi riêng (kho tệp, bản đồ, đơn) phủ các tuyến đó
     from .test_cua_rust_tiep_nhan import TUYEN as TIEP_NHAN      # tuyến của trang Tiếp nhận / đơn đang mở / tripod: phủ ở file đó
     from .test_cua_rust_ghi_nhap import TUYEN as NHAP      # máy quản trị đẩy lên (routers/nhap.py): kho tệp, phiên, bản đồ — file đó
+    from .test_cua_rust_lat_vat import TUYEN as LAT_VAT      # xuất Excel nhật ký, mốc Tiến độ: test_cua_rust_lat_vat.py
     from .test_cua_rust_bao_cao_ngay import TUYEN as BAO_CAO_NGAY      # tab Báo cáo ngày: test_cua_rust_bao_cao_ngay.py
-    rieng = TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO_NGAY
+    from .test_cua_rust_nhap_don_giay import TUYEN as GIAY      # Nhập đơn dựng giấy: test_cua_rust_nhap_don_giay.py
+    rieng = TUYEN_NHAP_DON | TIEP_NHAN | NHAP | LAT_VAT | GIAY | BAO_CAO_NGAY
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
