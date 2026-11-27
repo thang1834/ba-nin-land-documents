@@ -192,3 +192,75 @@ export function danKhoi(bang: DongThua[], dong: number, cot: KhoaCotThua, khoi: 
   })
   return ghi
 }
+
+// ---- Lưới nhiều thửa: bôi đen một khối ô để sửa nhiều dòng (27/11/2026, người dùng: "cho phép bôi đen để edit nhiều dòng") — kéo
+// chuột qua các ô, Shift + bấm hay Shift + mũi tên mở rộng khối từ ô đang gõ; gõ / chọn giá trị ở ô đang gõ → mọi ô của khối nhận cùng giá trị,
+// Delete / Backspace xóa cả khối, Ctrl + C chép khối dạng bảng (dán sang Excel được).
+/** Một ô của lưới: dòng + cột (khóa cột). */
+export interface ViTriO { dong: number; cot: KhoaCotThua }
+/** Khối ô: ô neo (`dau` — ô đang gõ, nơi giá trị gõ vào) và ô đối diện (`cuoi`). */
+export interface VungO { dau: ViTriO; cuoi: ViTriO }
+
+/** Khối có từ hai ô trở lên không (một ô = sửa như thường). */
+export const laNhieuO = (v: VungO | null | undefined): v is VungO =>
+  !!v && (v.dau.dong !== v.cuoi.dong || v.dau.cot !== v.cuoi.cot)
+
+/** Biên của khối theo thứ tự cột đang bày: dòng [d0, d1], vị trí cột [c0, c1]. Cột lạ → null. */
+export function bienVung(v: VungO, thuTu: readonly KhoaCotThua[]): { d0: number; d1: number; c0: number; c1: number } | null {
+  const a = thuTu.indexOf(v.dau.cot), b = thuTu.indexOf(v.cuoi.cot)
+  if (a < 0 || b < 0) return null
+  return { d0: Math.min(v.dau.dong, v.cuoi.dong), d1: Math.max(v.dau.dong, v.cuoi.dong), c0: Math.min(a, b), c1: Math.max(a, b) }
+}
+
+/** Ô (dòng, cột) có nằm trong khối không — tô nền. */
+export function trongVung(v: VungO | null | undefined, thuTu: readonly KhoaCotThua[], dong: number, cot: KhoaCotThua): boolean {
+  if (!laNhieuO(v)) return false
+  const b = bienVung(v, thuTu)
+  const c = thuTu.indexOf(cot)
+  return !!b && dong >= b.d0 && dong <= b.d1 && c >= b.c0 && c <= b.c1
+}
+
+/** Các ô sửa được (bỏ cột PL — dấu máy tính) của khối, dòng nằm trong bảng; từng dòng theo thứ tự cột đang bày. */
+export function oCuaVung(v: VungO, thuTu: readonly KhoaCotThua[], soDong: number): ViTriO[] {
+  const b = bienVung(v, thuTu)
+  if (!b) return []
+  const ra: ViTriO[] = []
+  for (let d = b.d0; d <= Math.min(b.d1, soDong - 1); d++) {
+    for (let c = b.c0; c <= b.c1; c++) if (TRUONG_COT[thuTu[c]!].length) ra.push({ dong: d, cot: thuTu[c]! })
+  }
+  return ra
+}
+
+/** Ghi `gt` vào mọi ô sửa được của khối. Sửa tại chỗ, trả chỉ số các dòng đã ghi (không trùng). */
+export function ghiVung(bang: DongThua[], v: VungO, thuTu: readonly KhoaCotThua[], gt: string): number[] {
+  const dong = new Set<number>()
+  for (const o of oCuaVung(v, thuTu, bang.length)) {
+    for (const t of TRUONG_COT[o.cot]) bang[o.dong]![t] = gt
+    dong.add(o.dong)
+  }
+  return [...dong]
+}
+
+/** Một ô cho bảng dán Excel: có Tab / xuống dòng / dấu " thì bọc "…", " thành "". */
+const oTsv = (s: string): string => (/[\t\n\r"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
+/** Chữ của khối dạng bảng (TSV — ô cách Tab, dòng cách xuống dòng, như Excel chép ra): dán sang Excel / lưới này được (tachDan đọc lại). */
+export function chepVung(bang: readonly DongThua[], v: VungO, thuTu: readonly KhoaCotThua[]): string {
+  const b = bienVung(v, thuTu)
+  if (!b) return ''
+  const cot = thuTu.slice(b.c0, b.c1 + 1).filter(k => TRUONG_COT[k].length)
+  const dong: string[] = []
+  for (let d = b.d0; d <= Math.min(b.d1, bang.length - 1); d++) {
+    const r = bang[d]!
+    dong.push(cot.map(k => oTsv(TRUONG_COT[k].map(t => r[t]).join(' '))).join('\t'))
+  }
+  return dong.join('\n')
+}
+
+/** Shift + mũi tên: dời ô đối diện của khối (`v` null → khối bắt đầu ở `neo`) một dòng / một cột có ô (bỏ PL), kẹp trong bảng. */
+export function moRongVung(v: VungO | null, neo: ViTriO, thuTu: readonly KhoaCotThua[], soDong: number, dDong: -1 | 0 | 1,
+  dCot: -1 | 0 | 1): VungO {
+  const g = v ?? { dau: neo, cuoi: neo }
+  const dong = Math.max(0, Math.min(soDong - 1, g.cuoi.dong + dDong))
+  const cot = dCot ? cotKe(thuTu, g.cuoi.cot, dCot) ?? g.cuoi.cot : g.cuoi.cot
+  return { dau: g.dau, cuoi: { dong, cot } }
+}
