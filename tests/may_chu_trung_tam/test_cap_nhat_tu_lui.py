@@ -18,18 +18,23 @@ import pytest
 
 from .test_trien_khai_rust import GOC, TK, _bash
 
-CU, MOI = 'cu11111', 'moi2222'
+CU, MOI, DO = 'cu11111', 'moi2222', 'do33333'
 DON_VI = ('banin-api.service', 'banin-tho.service', 'banin-cua.service')
+DAU_KIEM = 'DA_KIEM_KHOI'
 # Lệnh giả viết không gọi tiến trình con (đọc file bằng read, không cat / basename): mỗi tiến trình trên Git Bash của Windows tốn ~0,1 giây
 DAU = r"""#!/bin/bash
 co() { case " $1 " in *" $2 "*) return 0 ;; esac; return 1; }
 doc() { REPLY=; [ -f "$1" ] && read -r REPLY < "$1"; }
+dem() { doc "$GIA/$1"; REPLY=$((${REPLY:-0} + 1)); echo "$REPLY" > "$GIA/$1"; }
 echo "${0##*/} $*" >> "$GIA/nhat_ky.txt"
 """
 # python của venv và banin-van-hanh: pip / compileall / alembic / van_hanh.py rust … (thư mục đang đứng = bản mã: BAN, trung_tam/dau.txt)
+# GIA_HEADS_LOI=N: N lần `alembic heads` đầu thoát mã 1 (thư viện đang cài chưa nạp nổi migration của bản mới)
 LENH_PY = DAU + r"""case " $* " in
     *' -m pip '*) [ "${GIA_PIP_LOI:-}" != 1 ] || exit 1 ;;
-    *' alembic '*' heads '*) while read -r dong; do echo "$dong"; done < trung_tam/dau.txt ;;
+    *' alembic '*' heads '*) dem so_heads
+        [ "$REPLY" -gt "${GIA_HEADS_LOI:-0}" ] || exit 1
+        while read -r dong; do echo "$dong"; done < trung_tam/dau.txt ;;
     *' alembic '*' upgrade head '*)
         [ "${GIA_ALEMBIC_LOI:-}" != 1 ] || exit 1
         read -r dau _ < trung_tam/dau.txt
@@ -43,7 +48,8 @@ LENH = {
     'runuser': DAU + 'shift 3\nexec "$@"\n',
     'readlink': DAU + 'doc "$GIA/rust_hien_tai"\n[ -n "$REPLY" ] && echo "$REPLY"\n',
     'sleep': DAU,
-    # systemctl: restart = bản ở app/ thành bản đang chạy; is-active / show (NRestarts) theo bản đang chạy
+    # systemctl: restart = bản ở app/ thành bản đang chạy; is-active / show (NRestarts) theo bản đang chạy. …_SAU_LUI: chỉ từ khi đã lùi
+    # (có hong/)
     'systemctl': DAU + r"""doc "$GIA/../opt/app/BAN"; ban=$REPLY
 doc "$GIA/dang_chay"; chay=$REPLY
 case "$1" in
@@ -51,26 +57,37 @@ case "$1" in
     restart) co "${GIA_RESTART_LOI:-}" "$ban" && exit 1
         echo "$ban" > "$GIA/dang_chay" ;;
     try-restart) co "${GIA_CUA_LOI:-}" "$ban" && exit 1 ;;
-    is-active) co "${GIA_THO_CHET:-}" "$chay" && exit 3 ;;
+    is-active) co "${GIA_THO_CHET:-}" "$chay" && exit 3
+        [ -d "$GIA/../opt/hong" ] && co "${GIA_THO_CHET_SAU_LUI:-}" "$chay" && exit 3 ;;
     show) doc "$GIA/so_lan"; lan=${REPLY:-0}
         co "${GIA_CHET_SONG:-}" "$chay" && echo $((lan += 1)) > "$GIA/so_lan"
         echo "$lan" ;;
 esac
 exit 0
 """,
-    # curl: chỉ bản đang chạy (và không nằm trong GIA_API_CHET; GIA_CHET_SAU_LUI: chỉ chết từ khi đã lùi — có hong/) mới trả lời
+    # curl: chỉ bản đang chạy (và không nằm trong GIA_API_CHET; GIA_CHET_SAU_LUI: chỉ chết từ khi đã lùi — có hong/) mới trả lời.
+    # GIA_CHAM_LAN=N: lần hỏi /suc-khoe thứ N quá hạn (máy bận); GIA_CHET_TU_LAN="N": bản GIA_CHET_TU_BAN thôi trả lời từ lần thứ N
     'curl': DAU + r"""doc "$GIA/dang_chay"; chay=$REPLY
 [ -n "$chay" ] || exit 7
 co "${GIA_API_CHET:-}" "$chay" && exit 7
 [ -d "$GIA/../opt/hong" ] && co "${GIA_CHET_SAU_LUI:-}" "$chay" && exit 7
 case "$*" in
-    *suc-khoe*) doc "$GIA/csdl"; echo "{\"ok\":true,\"ban_csdl\":\"$REPLY\"}" ;;
+    *suc-khoe*) dem so_suc_khoe
+        [ "$REPLY" != "${GIA_CHAM_LAN:-}" ] || exit 28
+        [ "$REPLY" -ge "${GIA_CHET_TU_LAN:-999999}" ] && co "${GIA_CHET_TU_BAN:-}" "$chay" && exit 7
+        doc "$GIA/csdl"; echo "{\"ok\":true,\"ban_csdl\":\"$REPLY\"}" ;;
     *lam-viec*) co "${GIA_WEB_HONG:-}" "$chay" && exit 22
         echo '<!doctype html><html lang="vi"></html>' ;;
 esac
 exit 0
 """,
 }
+# Chỉ cài vào bin/ ở ca cần: python3 (lần cài đầu, chưa có venv) và mv hỏng theo GIA_MV_LOI="<tên nguồn>:<tên đích>"
+LENH_PYTHON3 = DAU + 'mkdir -p "$3/bin"\ncp "$GIA/python_gia" "$3/bin/python"\n'
+LENH_MV = DAU + r"""[ "${1##*/}:${2##*/}" != "${GIA_MV_LOI:-}" ] || exit 1
+PATH=${PATH#*:}
+exec mv "$@"
+"""
 
 
 def _ghi(tep, noi_dung):
@@ -79,8 +96,9 @@ def _ghi(tep, noi_dung):
     os.chmod(tep, 0o755)
 
 
-def _ban(d, ban, dau, thu_vien='a==1\n', don_vi=DON_VI, ghi_ban=True):
-    """Một bản mã giả: file thư viện, đơn vị systemd (dòng đầu ghi mã bản), hai script con, head Alembic ở trung_tam/dau.txt."""
+def _ban(d, ban, dau, thu_vien='a==1\n', don_vi=DON_VI, ghi_ban=True, da_kiem=False):
+    """Một bản mã giả: file thư viện, đơn vị systemd (dòng đầu ghi mã bản), hai script con, head Alembic ở trung_tam/dau.txt;
+    da_kiem: có tệp dấu đã qua kiểm khói."""
     tk = d / 'trung_tam' / 'trien_khai'
     for t in ('scripts', 'ui'):
         (d / t).mkdir(parents=True)
@@ -94,19 +112,27 @@ def _ban(d, ban, dau, thu_vien='a==1\n', don_vi=DON_VI, ghi_ban=True):
         _ghi(tk / t, f'echo "{t}" >> "$GIA/nhat_ky.txt"\n[ "${{GIA_SCRIPT_LOI:-}}" != "{t}" ]\n')
     if ghi_ban:
         _ghi(d / 'BAN', ban + '\n')
+    if da_kiem:
+        _ghi(d / DAU_KIEM, '')
 
 
 class May:
-    """Máy chủ giả: opt/ (= /opt/banin), etc/, systemd/ (= /etc/systemd/system), bin/ (lệnh giả), gia/ (trạng thái + nhật ký)."""
+    """Máy chủ giả: opt/ (= /opt/banin), etc/, systemd/ (= /etc/systemd/system), bin/ (lệnh giả), gia/ (trạng thái + nhật ký),
+    cap-nhat.log (= /var/log/banin-cap-nhat.log). Mặc định: bản CU đang chạy ở app/, chưa có tệp dấu (bản đưa lên bằng script cũ)."""
 
-    def __init__(self, goc, co_cu=True, dau_moi='aaa111', rust_cu='', gui_rust=False, vo_rust=False, thu_vien_moi='a==1\n', don_vi_moi=DON_VI):
-        self.goc, self.opt, self.gia = goc, goc / 'opt', goc / 'gia'
+    def __init__(self, goc, co_cu=True, dau_moi='aaa111', rust_cu='', gui_rust=False, vo_rust=False, thu_vien_moi='a==1\n', don_vi_moi=DON_VI,
+                 co_venv=True, lenh_them=()):
+        self.goc, self.opt, self.gia, self.tep_nhat_ky = goc, goc / 'opt', goc / 'gia', goc / 'cap-nhat.log'
         for t in ('gia', 'systemd', 'etc'):
             (goc / t).mkdir()
         _ghi(goc / 'etc' / 'trung_tam.env', 'TRUNG_TAM_WEB_GOC=https://banin.id.vn\n')
-        for ten, ma in LENH.items():
+        for ten, ma in {**LENH, **dict(lenh_them)}.items():
             _ghi(goc / 'bin' / ten, ma)
-        _ghi(self.opt / 'venv' / 'bin' / 'python', LENH_PY)
+        if co_venv:
+            _ghi(self.opt / 'venv' / 'bin' / 'python', LENH_PY)
+        else:
+            _ghi(self.gia / 'python_gia', LENH_PY)
+            _ghi(goc / 'bin' / 'python3', LENH_PYTHON3)
         _ban(self.opt / 'moi', MOI, dau_moi, thu_vien_moi, don_vi_moi, ghi_ban=False)
         if gui_rust:
             (self.opt / 'moi' / 'rust').mkdir()
@@ -121,27 +147,38 @@ class May:
             _ghi(goc / 'bin' / 'banin-van-hanh', LENH_PY)
         s = (TK / 'cap_nhat.sh').read_text(encoding='utf-8')
         p = goc.as_posix()
+        # hạn chờ rút ngắn (đo bằng đồng hồ thật); lượt kiểm lại 3 giây: đủ cho một lần thử lại dù vừa qua ranh giới giây
         for cu, moi, lan in (('GOC=/opt/banin\n', f'GOC="{p}/opt"\n', 1), ('. /etc/banin/trung_tam.env\n', f'. "{p}/etc/trung_tam.env"\n', 2),
-                             (' /etc/systemd/system/\n', f' "{p}/systemd/"\n', 1), ('HAN_GIAY=40\n', 'HAN_GIAY=2\n', 1)):
+                             (' /etc/systemd/system/\n', f' "{p}/systemd/"\n', 1), ('HAN_GIAY=40\n', 'HAN_GIAY=1\n', 1),
+                             ('KIEM_LAI_GIAY=10\n', 'KIEM_LAI_GIAY=3\n', 1),
+                             ('NHAT_KY=/var/log/banin-cap-nhat.log\n', f'NHAT_KY="{p}/cap-nhat.log"\n', 1)):
             assert s.count(cu) == lan, cu
             s = s.replace(cu, moi)
         _ghi(goc / 'cap_nhat.sh', s)
 
-    def chay(self, *tham_so, ban=MOI, **gia):
+    def lenh(self, *tham_so, ban=MOI, **gia):
+        """(dòng lệnh, biến môi trường) chạy cap_nhat.sh của máy giả"""
         env = {**os.environ, **gia, 'GIA': self.gia.as_posix(), 'PATH': f'{self.goc / "bin"}{os.pathsep}{os.environ["PATH"]}'}
-        r = subprocess.run([_bash(), (self.goc / 'cap_nhat.sh').as_posix(), ban, *tham_so], capture_output=True, text=True,
-                           encoding='utf-8', env=env, timeout=300)
+        return [_bash(), (self.goc / 'cap_nhat.sh').as_posix(), ban, *tham_so], env
+
+    def chay(self, *tham_so, ban=MOI, **gia):
+        lenh, env = self.lenh(*tham_so, ban=ban, **gia)
+        r = subprocess.run(lenh, capture_output=True, text=True, encoding='utf-8', env=env, timeout=300)
         r.dong = [d for d in r.stdout.splitlines() if d.startswith('cap_nhat:')]
         return r
 
     def nhat_ky(self):
-        """Các lời gọi lệnh giả theo thứ tự, đường dẫn máy giả rút về /opt/…"""
-        return (self.gia / 'nhat_ky.txt').read_text(encoding='utf-8').replace(self.goc.as_posix(), '').splitlines()
+        """Các lời gọi lệnh giả theo thứ tự, đường dẫn máy giả rút về /opt/… (bỏ `sleep 0.1` của bước chờ tee lúc thoát)"""
+        nk = (self.gia / 'nhat_ky.txt').read_text(encoding='utf-8').replace(self.goc.as_posix(), '').splitlines()
+        return [d for d in nk if d != 'sleep 0.1']
 
     def ban(self, ten):
         """Mã bản ở opt/<ten>/BAN, None khi không có thư mục đó."""
         f = self.opt / ten / 'BAN'
         return f.read_text(encoding='utf-8').strip() if f.is_file() else None
+
+    def da_kiem(self, ten):
+        return (self.opt / ten / DAU_KIEM).is_file()
 
     def trang_thai(self):
         """(bản ở app, cu, hong; bản đang chạy; bản của đơn vị systemd đã cài)"""
@@ -153,60 +190,94 @@ class May:
 
 PIP_MOI = ('python -m pip install -q --disable-pip-version-check -r /opt/moi/requirements.txt -r /opt/moi/trung_tam/requirements.txt '
            '-c /opt/moi/constraints.txt')
-PIP_CU = PIP_MOI.replace('/opt/moi/', '/opt/app/')
+PIP_CU = ('python -m pip install -q --disable-pip-version-check --retries 1 --timeout 15 -r /opt/app/requirements.txt '
+          '-r /opt/app/trung_tam/requirements.txt -c /opt/app/constraints.txt')
+BIEN_DICH = 'python -m compileall -q /opt/moi/trung_tam /opt/moi/scripts /opt/moi/ui'
 ALEMBIC = 'python -m alembic -c trung_tam/alembic.ini '
 RUNUSER = 'runuser -u banin -- /opt/venv/bin/' + ALEMBIC
+DOC_DAU = [RUNUSER + 'heads', ALEMBIC + 'heads']
 SUC_KHOE = 'curl -fsS -m 2 http://127.0.0.1:8600/api/v1/suc-khoe'
 KHOI = [SUC_KHOE, 'curl -fsS -m 5 -H Host: banin.id.vn -H X-Forwarded-Proto: https http://127.0.0.1:8600/lam-viec/',
         'systemctl is-active --quiet banin-tho']
 DEM = 'systemctl show -p NRestarts --value banin-api banin-tho'
-DUNG, CHAY = 'systemctl stop banin-api banin-tho', 'systemctl restart banin-api banin-tho'
+KHOI_DU = [DEM, *KHOI, 'sleep 6', *KHOI, DEM]               # kiem_khoi_du khi đạt ngay
+DUNG, CHAY, CUA = 'systemctl stop banin-api banin-tho', 'systemctl restart banin-api banin-tho', 'systemctl try-restart banin-cua'
 CHUAN_BI = 'python -X utf8 /opt/app/trung_tam/trien_khai/van_hanh.py rust chuan-bi'
 LUI_RUST = 'python -X utf8 /opt/app/trung_tam/trien_khai/van_hanh.py rust lui --bat-chap-viec'
-TRUOC_DUNG = [PIP_MOI, 'python -m compileall -q /opt/moi/trung_tam /opt/moi/scripts /opt/moi/ui', 'cai_trinh_duyet.sh',
-              'readlink /opt/rust/hien_tai', 'readlink /opt/rust/hien_tai', RUNUSER + 'heads', ALEMBIC + 'heads', SUC_KHOE]
+DOC_RUST = ['readlink /opt/rust/hien_tai'] * 2
+# head đọc TRƯỚC mọi thay đổi (cài thư viện, bộ Rust)
+TRUOC_DUNG = [*DOC_DAU, PIP_MOI, BIEN_DICH, 'cai_trinh_duyet.sh', *DOC_RUST, SUC_KHOE]
 LEN = [DUNG, RUNUSER + 'upgrade head', ALEMBIC + 'upgrade head', CHUAN_BI, 'systemctl daemon-reload', 'systemctl enable -q banin-api banin-tho',
-       CHAY, DEM, 'systemctl try-restart banin-cua']
+       CHAY, CUA]
+LUI = [DUNG, 'systemctl daemon-reload', CHAY, CUA, *KHOI_DU]  # bước lùi khi bản cũ đạt ngay (không đổi thư viện, bộ Rust)
+DA_LUI = (f'cap_nhat: ĐÃ TỰ LÙI — bản {CU} đang chạy lại — {{"ok":true,"ban_csdl":"%s"}}. Mã của bản {MOI} giữ ở %s/opt/hong; '
+          'nhật ký: journalctl -u banin-api -u banin-tho -n 100')
 
 
 @pytest.mark.parametrize('dau_moi', ['aaa111', 'bbb222'])
 def test_len_binh_thuong_chuoi_loi_goi_va_kiem_khoi(tmp_path, dau_moi):
-    """Bản tốt: chuỗi lời gọi như trước (cài thư viện → … → dừng → đổi thư mục → alembic → rust chuan-bi → chạy lại), thêm đọc head trước
-    khi dừng, kiểm khói hai lần cách nhau 6 giây, rồi mới cai_van_hanh.sh. Bản cũ ở cu/, không có hong/."""
+    """Bản tốt: đọc head trước mọi thay đổi, rồi chuỗi lời gọi như trước (cài thư viện → … → dừng → đổi thư mục → alembic → rust
+    chuan-bi → chạy lại), kiểm khói hai lượt cách nhau 6 giây, rồi mới cai_van_hanh.sh. Bản cũ ở cu/, không có hong/; cả hai bản mang
+    tệp dấu đã qua kiểm khói (bản cũ đưa lên bằng script trước: đang trả lời /suc-khoe thì được coi là tốt). Mọi dòng in ra có trong
+    tệp nhật ký; nhật ký lượt trước sang .truoc."""
     may = May(tmp_path, dau_moi=dau_moi)
+    _ghi(may.tep_nhat_ky, 'luot truoc\n')
     r = may.chay()
     assert r.returncode == 0, r.stdout + r.stderr
-    assert may.nhat_ky() == [*TRUOC_DUNG, *LEN, *KHOI, 'sleep 6', *KHOI, DEM, 'cai_van_hanh.sh']
-    assert may.trang_thai() == (MOI, CU, None, MOI, MOI)
+    assert may.nhat_ky() == [*TRUOC_DUNG, *LEN, *KHOI_DU, 'cai_van_hanh.sh']
+    assert may.trang_thai() == (MOI, CU, None, MOI, MOI) and may.da_kiem('app') and may.da_kiem('cu')
     assert r.dong[-1] == f'cap_nhat: bản {MOI} đang chạy — {{"ok":true,"ban_csdl":"{dau_moi}"}}'
     assert (f'cap_nhat: lượt này nâng cấu trúc CSDL aaa111 → {dau_moi}' in r.dong) == (dau_moi != 'aaa111')
+    assert may.tep_nhat_ky.read_text(encoding='utf-8') == r.stdout and r.stderr == ''
+    assert r.dong[0].endswith(f'đưa bản {MOI} — nhật ký lượt này ở {tmp_path.as_posix()}/cap-nhat.log')
+    assert may.tep_nhat_ky.with_name('cap-nhat.log.truoc').read_text(encoding='utf-8') == 'luot truoc\n'
 
 
 @pytest.mark.parametrize('gia, ly_do', [
-    ({'GIA_API_CHET': MOI}, 'kiểm khói không đạt sau 2 giây: /api/v1/suc-khoe không trả lời'),
-    ({'GIA_WEB_HONG': MOI}, 'kiểm khói không đạt sau 2 giây: trang /lam-viec/ của bản web không trả 200 kèm HTML'),
-    ({'GIA_THO_CHET': MOI}, 'kiểm khói không đạt sau 2 giây: banin-tho không chạy'),
-    ({'GIA_CSDL_GHI': 'zzz999'}, 'kiểm khói không đạt sau 2 giây: cấu trúc CSDL chưa ở bản bbb222 của bản mã'),
+    ({'GIA_API_CHET': MOI}, 'kiểm khói không đạt sau 1 giây: /api/v1/suc-khoe không trả lời'),
+    ({'GIA_WEB_HONG': MOI}, 'kiểm khói không đạt sau 1 giây: trang /lam-viec/ của bản web không trả 200 kèm HTML'),
+    ({'GIA_THO_CHET': MOI}, 'kiểm khói không đạt sau 1 giây: banin-tho không chạy'),
+    ({'GIA_CSDL_GHI': 'zzz999'}, 'kiểm khói không đạt sau 1 giây: cấu trúc CSDL chưa ở bản bbb222 của bản mã'),
     ({'GIA_CHET_SONG': MOI}, 'banin-api / banin-tho chết rồi được systemd chạy lại trong lúc kiểm khói'),
+    # trả lời lượt đầu rồi thôi hẳn: lượt kiểm lại thử hết hạn của nó mới lùi
+    ({'GIA_CHET_TU_LAN': '3', 'GIA_CHET_TU_BAN': MOI}, 'kiểm khói lần hai (sau 6 giây, thử tới 3 giây) không đạt: /api/v1/suc-khoe không trả lời'),
     ({'GIA_RESTART_LOI': MOI}, 'của cap_nhat.sh hỏng: systemctl restart banin-api banin-tho'),      # lệnh thường hỏng sau khi dừng: bẫy ERR
-    ({'GIA_CUA_LOI': MOI}, 'của cap_nhat.sh hỏng: systemctl try-restart banin-cua'),
 ])
 def test_ban_moi_khong_len_thi_tu_lui_ve_ban_cu(tmp_path, gia, ly_do):
     """Bản mới không qua kiểm khói (hay systemd không chạy được nó): dừng, bản hỏng sang hong/, bản cũ về app/, đơn vị systemd của bản
-    cũ, chạy lại, chờ /suc-khoe của bản cũ — thoát 41. Cấu trúc CSDL đã nâng thì không hạ, chỉ cảnh báo. Không chạy cai_van_hanh.sh."""
+    cũ, chạy lại, bản cũ qua kiểm khói đủ (không so head) — thoát 41. Cấu trúc CSDL đã nâng thì không hạ, chỉ cảnh báo. Không chạy
+    cai_van_hanh.sh; bản hỏng không được đánh dấu đã qua kiểm khói."""
     may = May(tmp_path, dau_moi='bbb222')
     r = may.chay(**gia)
     assert r.returncode == 41, r.stdout + r.stderr
-    assert may.trang_thai() == (CU, None, MOI, CU, CU)
-    assert r.dong[-1] == (f'cap_nhat: ĐÃ TỰ LÙI — bản {CU} đang chạy lại — {{"ok":true,"ban_csdl":"{gia.get("GIA_CSDL_GHI", "bbb222")}"}}. '
-                          f'Mã của bản {MOI} giữ ở {tmp_path.as_posix()}/opt/hong; nhật ký: journalctl -u banin-api -u banin-tho -n 100')
+    assert may.trang_thai() == (CU, None, MOI, CU, CU) and may.da_kiem('app') and not may.da_kiem('hong')
+    assert r.dong[-1] == DA_LUI % (gia.get('GIA_CSDL_GHI', 'bbb222'), tmp_path.as_posix())
     assert [d for d in r.dong if d.startswith(f'cap_nhat: bản {MOI} KHÔNG LÊN — ') and ly_do in d]
     assert ('cap_nhat: CẢNH BÁO — cấu trúc CSDL đã nâng lên bản bbb222 (trước: aaa111) và không hạ lại; bản cũ chạy trên cấu trúc mới'
             in r.dong)
     nk = may.nhat_ky()
-    assert nk[-5:] == [DUNG, 'systemctl daemon-reload', CHAY, 'systemctl try-restart banin-cua', SUC_KHOE]
+    assert nk[-len(LUI):] == LUI
     assert 'cai_van_hanh.sh' not in nk and LUI_RUST not in nk and nk.count(PIP_MOI) == 1 and PIP_CU not in nk
     assert not (may.gia / 'csdl').read_text(encoding='utf-8').startswith('aaa111')          # không hạ cấu trúc
+
+
+def test_kiem_lai_cham_mot_lan_khong_lui_nham(tmp_path):
+    """Lượt kiểm lại sau 6 giây gặp một lần hỏi quá hạn (máy 2 nhân đang bận): thử lại chứ không lùi nhầm bản tốt."""
+    may = May(tmp_path)
+    r = may.chay(GIA_CHAM_LAN='3')                       # lần 1: trước khi dừng, lần 2: lượt đầu, lần 3: lượt kiểm lại
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert may.nhat_ky() == [*TRUOC_DUNG, *LEN, DEM, *KHOI, 'sleep 6', SUC_KHOE, 'sleep 0.5', *KHOI, DEM, 'cai_van_hanh.sh']
+    assert may.trang_thai() == (MOI, CU, None, MOI, MOI)
+
+
+def test_cua_rust_khong_khoi_dong_lai_duoc_chi_canh_bao(tmp_path):
+    """`systemctl try-restart banin-cua` bị từ chối: Caddy tự gửi thẳng sang Python — cảnh báo, không lùi."""
+    may = May(tmp_path)
+    r = may.chay(GIA_CUA_LOI=MOI)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert may.trang_thai() == (MOI, CU, None, MOI, MOI)
+    assert ('cap_nhat: CẢNH BÁO — banin-cua không khởi động lại được, Caddy tự gửi thẳng sang Python (journalctl -u banin-cua -n 50)'
+            in r.dong)
 
 
 def test_alembic_loi_thi_lui_ngay_khong_chay_ban_moi(tmp_path):
@@ -215,12 +286,10 @@ def test_alembic_loi_thi_lui_ngay_khong_chay_ban_moi(tmp_path):
     r = may.chay(GIA_ALEMBIC_LOI='1')
     assert r.returncode == 41, r.stdout + r.stderr
     assert may.trang_thai() == (CU, None, MOI, CU, CU)
-    nk = may.nhat_ky()
-    assert nk[len(TRUOC_DUNG):] == [DUNG, RUNUSER + 'upgrade head', ALEMBIC + 'upgrade head', DUNG, 'systemctl daemon-reload', CHAY,
-                                    'systemctl try-restart banin-cua', SUC_KHOE]
+    assert may.nhat_ky()[len(TRUOC_DUNG):] == [DUNG, RUNUSER + 'upgrade head', ALEMBIC + 'upgrade head', *LUI]
     assert (f'cap_nhat: bản {MOI} KHÔNG LÊN — alembic upgrade head lỗi (cả lượt nâng nằm trong một giao dịch: cấu trúc CSDL giữ như trước)'
             in r.dong)
-    assert not [d for d in r.dong if 'đã nâng lên' in d] and '"ban_csdl":"aaa111"' in r.dong[-1]
+    assert not [d for d in r.dong if 'đã nâng lên' in d] and r.dong[-1] == DA_LUI % ('aaa111', tmp_path.as_posix())
 
 
 @pytest.mark.parametrize('gia', [{'GIA_API_CHET': MOI}, {'GIA_ALEMBIC_LOI': '1'}])
@@ -229,27 +298,38 @@ def test_chua_co_ban_cu_thi_khong_lui(tmp_path, gia):
     may = May(tmp_path, co_cu=False)
     r = may.chay(**gia)
     assert r.returncode == 42, r.stdout + r.stderr
-    assert may.trang_thai()[:3] == (MOI, None, None) and may.nhat_ky().count(DUNG) == 1
+    assert may.trang_thai()[:3] == (MOI, None, None) and may.nhat_ky().count(DUNG) == 1 and not may.da_kiem('app')
     assert r.dong[-1] == (f'cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — chưa có bản cũ ở {tmp_path.as_posix()}/opt/cu (lần đưa lên đầu); '
                           'xem: journalctl -u banin-api -u banin-tho -n 100')
 
 
-def test_lan_dau_ban_tot_van_len(tmp_path):
-    may = May(tmp_path, co_cu=False)
+@pytest.mark.parametrize('co_venv', [True, False])
+def test_lan_dau_ban_tot_van_len(tmp_path, co_venv):
+    """Lần đưa lên đầu. Chưa có venv (máy mới): tạo venv, cài thư viện rồi mới đọc được head — thứ tự cũ; phần Rust vẫn sau head."""
+    may = May(tmp_path, co_cu=False, co_venv=co_venv)
     r = may.chay()
     assert r.returncode == 0, r.stdout + r.stderr
     assert may.trang_thai() == (MOI, None, None, MOI, MOI) and 'cap_nhat: lượt này nâng cấu trúc CSDL (không rõ) → aaa111' in r.dong
+    dau = TRUOC_DUNG if co_venv else ['python3 -m venv /opt/venv', PIP_MOI, BIEN_DICH, *DOC_DAU, 'cai_trinh_duyet.sh', *DOC_RUST, SUC_KHOE]
+    assert may.nhat_ky()[:len(dau) + 1] == [*dau, DUNG] and may.da_kiem('app')
 
 
-def test_ban_cu_cung_khong_len_thi_bao_to(tmp_path):
-    """Đã lùi mà bản cũ cũng không trả lời: dừng ở trạng thái đã lùi (bản cũ ở app/, bản hỏng ở hong/), thoát 42."""
+@pytest.mark.parametrize('gia, ly_do', [
+    ({'GIA_CHET_SAU_LUI': CU}, 'kiểm khói không đạt sau 1 giây: /api/v1/suc-khoe không trả lời'),
+    # API của bản cũ trả lời nhưng máy làm việc không chạy / chết lặp: KHÔNG được báo "đã lùi"
+    ({'GIA_THO_CHET_SAU_LUI': CU}, 'kiểm khói không đạt sau 1 giây: banin-tho không chạy'),
+    ({'GIA_CHET_SONG': CU}, 'banin-api / banin-tho chết rồi được systemd chạy lại trong lúc kiểm khói'),
+])
+def test_ban_cu_cung_khong_qua_kiem_khoi_thi_bao_to(tmp_path, gia, ly_do):
+    """Đã lùi mà bản cũ không qua kiểm khói đủ (API không trả lời, hay API trả lời nhưng banin-tho không chạy / chết lặp): dừng ở
+    trạng thái đã lùi (bản cũ ở app/, bản hỏng ở hong/), thoát 42 — không báo "ĐÃ TỰ LÙI"."""
     may = May(tmp_path)
-    r = may.chay(GIA_API_CHET=MOI, GIA_CHET_SAU_LUI=CU)
+    r = may.chay(GIA_API_CHET=MOI, **gia)
     assert r.returncode == 42, r.stdout + r.stderr
     assert may.trang_thai() == (CU, None, MOI, CU, CU)
-    assert r.dong[-1].startswith(f'cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — đã đổi về bản {CU} nhưng nó cũng không trả lời /api/v1/suc-khoe sau 2 giây; '
-                                 'máy chủ đang KHÔNG phục vụ.')
-    assert not [d for d in r.dong if 'đã nâng lên' in d]                # bản mới cùng head aaa111: cấu trúc không đổi
+    assert r.dong[-1] == (f'cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — đã đổi về bản {CU} nhưng nó cũng không qua kiểm khói ({ly_do}); máy chủ đang '
+                          f'KHÔNG phục vụ đủ. Mã của bản {MOI} ở {tmp_path.as_posix()}/opt/hong; xem: journalctl -u banin-api -u banin-tho -n 100')
+    assert not [d for d in r.dong if 'đã nâng lên' in d or 'ĐÃ TỰ LÙI' in d]                # bản mới cùng head aaa111: cấu trúc không đổi
 
 
 @pytest.mark.parametrize('vo_rust, rust_cu, rust_cai, lui', [
@@ -265,10 +345,10 @@ def test_lui_ca_bo_rust_vua_doi_bang_rust_lui(tmp_path, vo_rust, rust_cu, rust_c
     nk = may.nhat_ky()
     dau = 'banin-van-hanh ' if vo_rust else 'python -X utf8 /opt/moi/trung_tam/trien_khai/van_hanh.py '
     cai, lui_rust = dau + 'rust cai /opt/moi/rust --ma /opt/moi', dau.replace('/opt/moi/', '/opt/app/') + 'rust lui --bat-chap-viec'
-    assert nk.index(cai) < nk.index(DUNG) and nk.count(dau.replace('/opt/moi/', '/opt/app/') + 'rust chuan-bi') == 1
+    assert nk.index(ALEMBIC + 'heads') < nk.index(cai) < nk.index(DUNG) and nk.count(dau.replace('/opt/moi/', '/opt/app/') + 'rust chuan-bi') == 1
     assert (lui_rust in nk) == lui and not (may.opt / 'hong' / 'rust').exists()
     if lui:
-        assert nk[-5:] == [DUNG, 'systemctl daemon-reload', lui_rust, CHAY, 'systemctl try-restart banin-cua', SUC_KHOE][1:]
+        assert nk[-len(LUI):] == ['systemctl daemon-reload', lui_rust, *LUI[2:]]
         assert (may.gia / 'rust_hien_tai').read_text(encoding='utf-8').strip() == 'rust-cu'
     assert (f'cap_nhat: CẢNH BÁO — bộ Rust {rust_cai} cài lần đầu ở lượt này vẫn giữ (chưa có bộ trước để lùi)' in r.dong) == (not rust_cu)
 
@@ -283,12 +363,13 @@ def test_len_binh_thuong_co_bo_rust_gui_kem(tmp_path):
 
 
 def test_lui_cai_lai_thu_vien_khi_ban_moi_doi_file_thu_vien(tmp_path):
-    """Bản mới đổi constraints.txt: venv dùng chung đã lên thư viện mới trước khi dừng → lùi thì cài lại theo file của bản cũ."""
+    """Bản mới đổi constraints.txt: venv dùng chung đã lên thư viện mới trước khi dừng → lùi thì cài lại theo file của bản cũ (pip
+    chỉ thử lại một lần, chờ 15 giây: mất mạng không kéo dài lúc dịch vụ đang dừng)."""
     may = May(tmp_path, thu_vien_moi='a==2\n')
     r = may.chay(GIA_THO_CHET=MOI)
     assert r.returncode == 41, r.stdout + r.stderr
     nk = may.nhat_ky()
-    assert nk.count(PIP_MOI) == 1 and nk.count(PIP_CU) == 1 and nk.index(DUNG) < nk.index(PIP_CU) < len(nk) - 1 - nk[::-1].index(CHAY)
+    assert nk.count(PIP_MOI) == 1 and nk[-len(LUI):][:3] == [PIP_CU, 'systemctl daemon-reload', CHAY] and nk[-len(LUI) - 1] == DUNG
 
 
 def test_thieu_don_vi_systemd_cua_ban_moi_thi_lui(tmp_path):
@@ -299,19 +380,39 @@ def test_thieu_don_vi_systemd_cua_ban_moi_thi_lui(tmp_path):
     assert f'cap_nhat: bản {MOI} KHÔNG LÊN — không chép được đơn vị systemd của bản mới' in r.dong and CHUAN_BI not in may.nhat_ky()
 
 
-@pytest.mark.parametrize('kw, gia, cau', [
-    ({'dau_moi': 'bbb222 ccc333'}, {}, 'cap_nhat: bản mới phải có đúng một head Alembic (đang có: bbb222 ccc333) — chưa dừng dịch vụ, '
-                                       'bản đang chạy giữ nguyên'),
-    ({'dau_moi': ''}, {}, 'cap_nhat: bản mới phải có đúng một head Alembic (đang có: không có) — chưa dừng dịch vụ, bản đang chạy giữ nguyên'),
-    ({}, {'GIA_PIP_LOI': '1'}, 'trước khi dừng dịch vụ — bản đang chạy giữ nguyên, chưa đổi bản'),
+GIU_NGUYEN = 'chưa đổi gì, bản đang chạy giữ nguyên'
+DA_CAI = 'thư viện của bản mới đã cài vào venv chung; dịch vụ chưa dừng, mã đang chạy chưa đổi'
+
+
+@pytest.mark.parametrize('kw, gia, cau, nhat_ky', [
+    # hai head / không có head: dừng TRƯỚC khi cài thư viện và bộ Rust
+    ({'dau_moi': 'bbb222 ccc333'}, {}, f'cap_nhat: bản mới phải có đúng một head Alembic (đang có: bbb222 ccc333) — {GIU_NGUYEN}', DOC_DAU),
+    ({'dau_moi': ''}, {}, f'cap_nhat: bản mới phải có đúng một head Alembic (đang có: không có) — {GIU_NGUYEN}', DOC_DAU),
+    ({}, {'GIA_PIP_LOI': '1'}, 'trước khi dừng dịch vụ — dịch vụ chưa dừng, mã đang chạy chưa đổi (thư viện trong venv chung có thể đã cài dở)',
+     [*DOC_DAU, PIP_MOI]),
+    # thư viện đang cài không đọc nổi head, cài xong vẫn không đọc được / đọc ra hai head: câu báo nói thật là thư viện đã cài
+    ({}, {'GIA_HEADS_LOI': '2'}, f'cap_nhat: không đọc được head Alembic của bản mới (lỗi in ở trên) — {DA_CAI}',
+     [*DOC_DAU, PIP_MOI, BIEN_DICH, *DOC_DAU]),
+    ({'dau_moi': 'bbb222 ccc333'}, {'GIA_HEADS_LOI': '1'}, f'cap_nhat: bản mới phải có đúng một head Alembic (đang có: bbb222 ccc333) — {DA_CAI}',
+     [*DOC_DAU, PIP_MOI, BIEN_DICH, *DOC_DAU]),
 ])
-def test_hong_truoc_khi_dung_thi_ban_dang_chay_giu_nguyen(tmp_path, kw, gia, cau):
-    """Cài thư viện hỏng, bản mới có hai head / không đọc được head: dừng trước khi đụng dịch vụ — không stop, không đổi thư mục."""
-    may = May(tmp_path, **kw)
-    r = may.chay(**gia)
+def test_hong_truoc_khi_dung_thi_ma_dang_chay_giu_nguyen(tmp_path, kw, gia, cau, nhat_ky):
+    """Bản mới có hai head / không đọc được head, cài thư viện hỏng: dừng trước khi đụng dịch vụ — không stop, không đổi thư mục, không
+    cài bộ Rust gửi kèm (lượt đưa lại không coi bộ Rust mới là "cũ"); hai head thì cả venv chung cũng chưa bị đụng."""
+    may = May(tmp_path, gui_rust=True, rust_cu='rust-cu', **kw)
+    r = may.chay(GIA_RUST_CAI='rust-moi', **gia)
     assert r.returncode == 1, r.stdout + r.stderr
-    assert may.trang_thai() == (CU, None, None, CU, None) and not [d for d in may.nhat_ky() if d.startswith('systemctl')]
-    assert cau in r.dong[-1].replace('\n', ' ') and r.dong[-1].startswith('cap_nhat: ')
+    assert may.trang_thai() == (CU, None, None, CU, None) and may.nhat_ky() == nhat_ky and (may.opt / 'moi' / 'rust').is_dir()
+    assert cau in r.dong[-1] and (may.gia / 'rust_hien_tai').read_text(encoding='utf-8').strip() == 'rust-cu'
+
+
+def test_thu_vien_dang_cai_chua_doc_duoc_head_thi_cai_roi_doc_lai(tmp_path):
+    """Migration của bản mới cần thư viện bản mới mới nạp được: lần đọc head đầu lỗi → cài thư viện → đọc lại → đi tiếp như thường."""
+    may = May(tmp_path)
+    r = may.chay(GIA_HEADS_LOI='1')
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert may.nhat_ky()[:10] == [*DOC_DAU, PIP_MOI, BIEN_DICH, *DOC_DAU, 'cai_trinh_duyet.sh', *DOC_RUST, SUC_KHOE]
+    assert may.trang_thai() == (MOI, CU, None, MOI, MOI)
 
 
 def test_cai_van_hanh_hong_sau_khi_ban_moi_da_chay(tmp_path):
@@ -319,7 +420,7 @@ def test_cai_van_hanh_hong_sau_khi_ban_moi_da_chay(tmp_path):
     may = May(tmp_path)
     r = may.chay(GIA_SCRIPT_LOI='cai_van_hanh.sh')
     assert r.returncode == 1, r.stdout + r.stderr
-    assert may.trang_thai() == (MOI, CU, None, MOI, MOI)
+    assert may.trang_thai() == (MOI, CU, None, MOI, MOI) and may.da_kiem('app')
     assert r.dong[-1].startswith(f'cap_nhat: CẢNH BÁO — bản {MOI} đang chạy nhưng cai_van_hanh.sh hỏng') and '--chi-van-hanh' in r.dong[-1]
 
 
@@ -327,6 +428,97 @@ def test_ban_hong_lan_truoc_bi_don_o_lan_dua_len_sau(tmp_path):
     may = May(tmp_path)
     _ban(may.opt / 'hong', 'hong000', 'aaa111')
     assert may.chay().returncode == 0 and may.trang_thai() == (MOI, CU, None, MOI, MOI)
+
+
+# ------------------------------------------------------------------------------------------------ mất phiên ssh, lượt bị ngắt, mv hỏng
+def test_mat_dau_ra_giua_chung_van_lui_xong(tmp_path):
+    """Mất phiên ssh sau dòng đầu (đầu ra của script bị đóng) mà bản mới hỏng: script không được chết vì SIGPIPE / lỗi ghi — vẫn lùi
+    xong, thoát 41, và tệp nhật ký có đủ từ đầu tới dòng kết quả."""
+    may = May(tmp_path, dau_moi='bbb222')
+    lenh, env = may.lenh(GIA_API_CHET=MOI)
+    p = subprocess.Popen(lenh, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    try:
+        dau = p.stdout.readline().decode('utf-8')
+        p.stdout.close()                                    # từ đây mọi lần ghi ra "màn hình" đều hỏng
+        ma = p.wait(300)
+    finally:
+        p.kill()
+    assert ma == 41 and dau.startswith('cap_nhat: ') and f'đưa bản {MOI}' in dau
+    assert may.trang_thai() == (CU, None, MOI, CU, CU) and may.nhat_ky()[-len(LUI):] == LUI
+    nk = may.tep_nhat_ky.read_text(encoding='utf-8').splitlines()
+    assert nk[0] == dau.rstrip('\r\n') and nk[-1] == DA_LUI % ('bbb222', tmp_path.as_posix())
+    assert f'cap_nhat: bản {MOI} KHÔNG LÊN — kiểm khói không đạt sau 1 giây: /api/v1/suc-khoe không trả lời' in nk
+
+
+def test_mat_dau_ra_giua_chung_ban_tot_van_len(tmp_path):
+    may = May(tmp_path)
+    lenh, env = may.lenh()
+    p = subprocess.Popen(lenh, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    try:
+        p.stdout.readline()
+        p.stdout.close()
+        ma = p.wait(300)
+    finally:
+        p.kill()
+    assert ma == 0 and may.trang_thai() == (MOI, CU, None, MOI, MOI) and may.nhat_ky()[-1] == 'cai_van_hanh.sh'
+    assert may.tep_nhat_ky.read_text(encoding='utf-8').splitlines()[-1] == f'cap_nhat: bản {MOI} đang chạy — {{"ok":true,"ban_csdl":"aaa111"}}'
+
+
+def _luot_truoc_bi_ngat(tmp_path, ban_do_song):
+    """Lượt đưa lên trước bị ngắt giữa chừng: app/ = bản dở DO chưa qua kiểm khói (đang chạy, có thể vẫn trả lời /suc-khoe),
+    cu/ = bản tốt CU có tệp dấu."""
+    may = May(tmp_path, co_cu=False)
+    _ban(may.opt / 'cu', CU, 'aaa111', da_kiem=True)
+    _ban(may.opt / 'app', DO, 'aaa111')
+    _ghi(may.gia / 'csdl', 'aaa111\n')
+    if ban_do_song:
+        _ghi(may.gia / 'dang_chay', DO + '\n')
+    return may
+
+
+@pytest.mark.parametrize('ban_do_song', [True, False])
+def test_chay_lai_sau_luot_bi_ngat_khong_xoa_ban_tot(tmp_path, ban_do_song):
+    """Chạy lại sau một lượt bị ngắt mà bản mới lại hỏng: bản dở ở app/ không được thay bản tốt ở cu/ (kể cả khi nó đang trả lời
+    /suc-khoe) — nó sang hong/, cu/ giữ nguyên, và lùi về đúng bản tốt (41) chứ không phải mất hẳn bản tốt (42)."""
+    may = _luot_truoc_bi_ngat(tmp_path, ban_do_song)
+    r = may.chay(GIA_API_CHET=MOI)
+    assert r.returncode == 41, r.stdout + r.stderr
+    assert may.trang_thai() == (CU, None, MOI, CU, CU) and may.da_kiem('app')
+    p = tmp_path.as_posix()
+    assert (f'cap_nhat: bản {DO} ở {p}/opt/app chưa từng qua kiểm khói (lượt đưa lên trước bị ngắt) — chuyển sang {p}/opt/hong; '
+            f'giữ bản {CU} ở {p}/opt/cu làm bản cũ để lùi về') in r.dong
+    assert r.dong[-1] == DA_LUI % ('aaa111', p)
+
+
+def test_chay_lai_sau_luot_bi_ngat_ban_moi_tot(tmp_path):
+    may = _luot_truoc_bi_ngat(tmp_path, True)
+    r = may.chay()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert may.trang_thai() == (MOI, CU, DO, MOI, MOI) and may.da_kiem('app') and may.da_kiem('cu') and not may.da_kiem('hong')
+
+
+def test_ban_dang_chay_chua_co_dau_ma_khong_tra_loi_van_lam_ban_cu(tmp_path):
+    """Chuyển tiếp: bản đưa lên bằng script trước chưa có tệp dấu. Nó không trả lời /suc-khoe trước khi dừng thì không được đánh dấu
+    tốt, nhưng (chưa bản nào có dấu) vẫn là bản cũ như trước nay — có còn hơn không khi cần lùi."""
+    may = May(tmp_path)
+    r = may.chay(GIA_API_CHET=CU)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert may.trang_thai() == (MOI, CU, None, MOI, MOI) and may.da_kiem('app') and not may.da_kiem('cu')
+
+
+@pytest.mark.parametrize('mv_loi, ma, trang_thai, cau', [
+    # đổi bản cũ về app hỏng: KHÔNG được in "ĐÃ TỰ LÙI"
+    ('cu:app', 42, (None, CU, MOI, None, MOI), 'cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — không đổi được thư mục ('),
+    ('app:hong', 42, (MOI, CU, None, None, MOI), 'cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — không đổi được thư mục ('),
+    # đưa bản mới vào app hỏng ngay sau khi dừng: bản cũ đã ở cu → lùi được
+    ('moi:app', 41, (CU, None, None, CU, CU), f'cap_nhat: ĐÃ TỰ LÙI — bản {CU} đang chạy lại'),
+])
+def test_doi_thu_muc_hong(tmp_path, mv_loi, ma, trang_thai, cau):
+    may = May(tmp_path, lenh_them={'mv': LENH_MV})
+    r = may.chay(GIA_API_CHET=MOI, GIA_MV_LOI=mv_loi)
+    assert r.returncode == ma, r.stdout + r.stderr
+    assert may.trang_thai() == trang_thai and r.dong[-1].startswith(cau)
+    assert ('ĐÃ TỰ LÙI' in r.stdout) == (ma == 41)
 
 
 def test_alembic_heads_that_in_mot_dong_khong_can_csdl():
@@ -351,14 +543,15 @@ def test_alembic_heads_that_in_mot_dong_khong_can_csdl():
 ])
 def test_che_do_kiem_khoi_chi_kiem_ban_dang_chay_khong_doi_gi(tmp_path, gia, ma, cau):
     """`cap_nhat.sh kiem-khoi`: bốn phép kiểm khói trên bản đang chạy ở app/ (head đọc từ chính bản đó) — không cài, không dừng, không đổi
-    thư mục. Để thử trên máy chủ thật trước lượt đưa lên đầu có tự lùi."""
+    thư mục, không ghi tệp nhật ký hay tệp dấu. Để thử trên máy chủ thật trước lượt đưa lên đầu có tự lùi."""
     may = May(tmp_path)
     r = may.chay(ban='kiem-khoi', **gia)
     assert r.returncode == ma and r.dong == [cau], r.stdout + r.stderr
     nk = may.nhat_ky()
-    assert nk[:4] == [RUNUSER + 'heads', ALEMBIC + 'heads', *KHOI[:2]] and not [d for d in nk if d.split()[0] in ('python', 'systemctl') and
-                                                                                   d not in (ALEMBIC + 'heads', KHOI[2], DEM)]
+    assert nk[:4] == [*DOC_DAU, *KHOI[:2]] and not [d for d in nk if d.split()[0] in ('python', 'systemctl') and
+                                                    d not in (ALEMBIC + 'heads', KHOI[2], DEM)]
     assert may.trang_thai() == (CU, None, None, CU, None) and may.ban('moi') is None and (may.opt / 'moi').is_dir()
+    assert not may.tep_nhat_ky.exists() and not may.da_kiem('app')
 
 
 # ------------------------------------------------------------------------------------------------ kiểm khói với máy chủ HTTP thật
@@ -424,7 +617,9 @@ DAU_CHO_PHEP = '# cho-phep-bo:'
 
 def bo_trong_upgrade(ma_nguon):
     """Các dòng trong upgrade() của một file migration bỏ / đổi tên bảng hay cột mà không có chú thích `# cho-phep-bo: <lý do>` cùng dòng.
-    Bắt lời gọi op.drop_column / drop_table / rename_table (cả trong batch_alter_table) và alter_column(…, new_column_name=…)."""
+    Bắt lời gọi op.drop_column / drop_table / rename_table (cả trong batch_alter_table) và alter_column(…, new_column_name=…) viết
+    thẳng trong thân upgrade(). KHÔNG bắt được: câu SQL viết tay (op.execute('ALTER TABLE … DROP …')), lệnh bỏ nằm trong hàm phụ mà
+    upgrade() gọi, siết ràng buộc / đổi kiểu cột — những thứ đó người viết và người kiểm chéo tự soát."""
     dong = ma_nguon.splitlines()
     sai = []
     for ham in ast.parse(ma_nguon).body:
@@ -443,7 +638,8 @@ def bo_trong_upgrade(ma_nguon):
 
 def test_migration_moi_chi_them():
     """Tự lùi mã không hạ cấu trúc CSDL — bản cũ phải chạy được trên cấu trúc mới. Migration mới hơn mốc 28/11/2026 không bỏ / đổi tên
-    bảng, cột trong upgrade(); thật sự cần (lần đưa lên thứ hai của việc bỏ cột, mục 6) thì ghi `# cho-phep-bo: <lý do>` cùng dòng."""
+    bảng, cột trong upgrade(); thật sự cần (lần đưa lên thứ hai của việc bỏ cột, mục 6) thì ghi `# cho-phep-bo: <lý do>` cùng dòng.
+    Ca này là lưới thô (xem bo_trong_upgrade: không thấy SQL viết tay, hàm phụ), không thay việc đọc lại migration."""
     thu_muc = GOC / 'trung_tam' / 'migrations' / 'versions'
     co, sai = set(), []
     for f in sorted(thu_muc.glob('*.py')):
