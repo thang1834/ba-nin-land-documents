@@ -113,7 +113,10 @@ def test_html_in_kho_a4_tach_trang_va_thoat_chu():
     h = DD.html_don(doc, 'Don_<x>')
     assert '@page { size: A4; margin: 0; }' in h                          # lề 0: trình duyệt không in đầu / chân trang
     assert 'padding: 20.1mm 20.1mm 20.1mm 30mm' in h                      # lề của mẫu: trái 3 cm, còn lại 2 cm
-    assert h.count('<div class="to">') == 2                               # trang đơn + trang Danh sách các thửa đất (ngắt trang)
+    assert h.count('<div class="to">') == 1                               # trang đơn
+    # trang Danh sách các thửa đất: phần khổ ngang riêng (27/11/2026), lề LE_NGANG_MM
+    le = DD.LE_NGANG_MM
+    assert h.count(f'<div class="to ngang" style="padding:{le}mm {le}mm {le}mm {le}mm">') == 1
     assert '&lt;B&gt;LÊ&lt;/B&gt; &amp; CO' in h and '<B>' not in h      # chữ người gõ không thành thẻ HTML
     assert '<title>Don_&lt;x&gt;</title>' in h
     assert 'window.print()' not in h and 'window.print()' in DD.html_don(doc, tu_in=True)
@@ -440,7 +443,9 @@ def test_bang_thua_tieu_de_giua_o_va_khoi_ky_thang_tam():
     assert ky.vertical_alignment is None
     doan = [p for p in ky.paragraphs if p.text.strip() or p._p.findall('.//' + qn_drawing())]
     assert len(doan) == 3                                               # khối chữ, ảnh chữ ký, họ tên
-    assert all(p.alignment == WD_ALIGN_PARAGRAPH.CENTER and abs(p.paragraph_format.left_indent - Mm(b3.KHOI_KY_THUT_MM)) < Mm(0.1)
+    s = doc.sections[-1]                                                # trang danh sách khổ ngang (27/11/2026): khối ký ở nửa phải trang
+    nua = (s.page_width - s.left_margin - s.right_margin) / 2
+    assert all(p.alignment == WD_ALIGN_PARAGRAPH.CENTER and abs(p.paragraph_format.left_indent - nua) < Mm(0.1)
                for p in doan)                                           # Word lưu thụt lề theo twip nên lệch vài phần nghìn mm
     h = DD.html_don(doc)
     assert h.count('<td style="vertical-align:middle;">') == 8 * 3      # tiêu đề + dòng số cột + một dòng thửa

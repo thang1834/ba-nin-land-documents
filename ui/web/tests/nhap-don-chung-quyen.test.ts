@@ -67,3 +67,17 @@ describe('trần số người', () => {
     expect(themDuocNguoi(Array.from({ length: 50 }, tvTrong))).toBe(false)
   })
 })
+
+describe('nạp đơn quá trần', () => {
+  it('nháp / đơn đã lưu có hơn 50 dòng thành viên: bỏ dòng trống, còn quá thì cắt ở trần', async () => {
+    const d = taoDon(goi, { kho: null })
+    await d.napMacDinh(false)
+    const dong = (n: number) => Array.from({ length: n }, (_, i) => ({ ...tvTrong(), ho_ten: `N${i}` }))
+    const cq = [...dong(10), ...Array.from({ length: 45 }, tvTrong)]
+    d.hoanTacBo({ form: { ...d.chupForm(), chung_quyen: true, cq }, don_id: '', da_dien: '', dien_chu: { ho_ten: '', cccd: '' } })
+    expect(d.f.cq.length).toBe(10)
+    d.hoanTacBo({ form: { ...d.chupForm(), cq: dong(60) }, don_id: '', da_dien: '', dien_chu: { ho_ten: '', cccd: '' } })
+    expect(d.f.cq.length).toBe(SO_THANH_VIEN_TOI_DA)
+    expect(themDuocNguoi(d.f.cq)).toBe(false)
+  })
+})
