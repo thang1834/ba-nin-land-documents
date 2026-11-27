@@ -830,7 +830,10 @@ mod tests {
         ] {
             let mong = mong.replace('~', "\\");
             match ten_sql(ten, "CSDL") {
-                Err(Loi::Thoat(c)) => assert_eq!(c, format!("CSDL tên lạ {mong} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)")),
+                Err(Loi::Thoat(c)) => assert_eq!(
+                    c,
+                    format!("CSDL tên lạ {mong} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)")
+                ),
                 _ => unreachable!("{ten:?} phải bị từ chối"),
             }
         }

@@ -368,3 +368,20 @@ def test_ten_sql_neo_ca_chuoi_chi_ascii_va_moi_bang_that_deu_qua():
     assert len(bang) > 40 and 'ho_so' in bang
     for ten in [*bang, vh.CSDL, vh.CSDL_THU, 'A', '_', '_9', 'Zz_09']:
         assert vh._ten_sql(ten, 'Bảng') == ten
+
+
+def test_tai_kho_tep_ten_sha_khop_ca_chuoi(monkeypatch, tmp_path):
+    """Kiểm chéo #777: tên tệp kho trên Drive thành đường dẫn trên đĩa chỉ khi là đúng 64 chữ số hex — MAU_SHA có `$` mà dùng .match thì
+    tên "<sha256>" + xuống dòng lọt (`$` khớp trước xuống dòng cuối chuỗi; bản Rust la_sha không nhận): nay fullmatch."""
+    vh = _vh()
+    sha = 'ab' * 32
+    tai = []
+
+    class Dr:
+        def tai_ve(self, id_, dich, sha256_mong_doi=None):
+            tai.append((id_, Path(dich).name, sha256_mong_doi))
+    monkeypatch.setattr(vh, 'cac_thu_muc', lambda dr, tao=True: (None, None, 'kho'))
+    monkeypatch.setattr(vh, 'ban_trong', lambda dr, tm: [{'id': 'a', 'name': sha}, {'id': 'b', 'name': sha[:-2] + 'cd' + chr(10)},
+                                                        {'id': 'c', 'name': 'AB' * 32}, {'id': 'd', 'name': sha + '0'}])
+    monkeypatch.setattr(vh, 'drive', Dr)
+    assert vh.tai_kho_tep(Dr(), tmp_path) == (1, 4) and tai == [('a', sha, sha)]
