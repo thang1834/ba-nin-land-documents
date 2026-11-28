@@ -17,6 +17,24 @@ export function tieuDeXem(ho_ten: string, ma: string, loai: 'don' | 'cccd'): str
   return `${ho_ten.trim() || ma} — ${{ don: 'PDF đơn', cccd: 'PDF CCCD' }[loai]}`
 }
 
+// ---- Danh sách của cột theo ngày là UListbox của Nuxt UI v4 (29/11/2026 — DonTrungTam, TiepNhanTrungTam; trước là hàng nút tự dựng).
+/** Lớp `ui` của UListbox trong cột: bỏ khung + cuộn riêng của danh sách (cột đã cuộn ở `.dl-ds`), hàng không đệm (đệm ở `.dl-mo`, nền
+ *  hàng ở `.dl-hang` của CotTheoNgay.vue); `dl-listbox` để phím của trang (← → lật trang, R xoay…) vẫn nhận khi con trỏ ở một hàng. */
+export const UI_DS_COT = {
+  root: 'ring-0 rounded-none overflow-visible', content: 'dl-listbox max-h-none overflow-visible', group: 'p-0',
+  item: 'p-0 gap-1 items-stretch cursor-pointer',
+}
+/** Id của hàng UListbox chứa `el` (UListbox không nhận thuộc tính riêng cho từng hàng → nội dung hàng mang `data-hang="<id>"`); không ở
+ *  hàng nào → null. */
+export function idHang(el: EventTarget | null): number | null {
+  const v = (el as Element | null)?.closest?.('[role="option"]')?.querySelector('[data-hang]')?.getAttribute('data-hang')
+  return v ? Number(v) : null
+}
+/** Hàng (role option) của id `id` trong `khung`; không có → null. */
+export function hangCua(khung: ParentNode | null | undefined, id: number): HTMLElement | null {
+  return khung?.querySelector(`[data-hang="${id}"]`)?.closest<HTMLElement>('[role="option"]') ?? null
+}
+
 // ---- Độ rộng cột Theo ngày (12/11/2026): kéo khe ở mép phải cột để đổi, nhấp đúp về mặc định, nhớ theo trình duyệt — như cột của trang
 // Tiếp nhận. Cột thu gọn (44 px) và bố cục cửa sổ hẹp (cột nằm trên, rộng hết hàng) không dùng độ rộng này.
 export const RONG_COT_MAC_DINH = 250

@@ -1,7 +1,8 @@
 // Phím nhập nhanh của trang Nhập đơn (18/11/2026, người dùng: "gợi ý cải thiện để công việc thực hiện trơn chu hơn" → làm cả ba đợt):
 // - Enter ở một ô gõ của form (Họ và tên, Năm sinh, Số CCCD, Điện thoại, ô của mẫu một thửa…) sang ô kế tiếp, Shift + Enter về ô trước —
 //   như form rà soát; ô chọn (OChon, role combobox) giữ Enter cho danh sách xổ, lưới nhiều thửa có phím riêng (pages/nhap_don.vue: phimO);
-// - ↑ ↓ giữa các hàng đơn của cột đơn đã lưu (DonDaLuu, DonTrungTam), Enter mở đơn (nút của hàng tự nhận Enter); `/` vào ô tìm.
+// - ↑ ↓ giữa ô tìm và các hàng đơn của cột đơn đã lưu (DonTrungTam — UListbox tự đi giữa các hàng và nhận Enter), Enter mở đơn; `/` vào
+//   ô tìm.
 // Phần thuần ở đây để Vitest thử không cần trang.
 
 export interface SuKienEnter {
@@ -50,25 +51,24 @@ export function enterSangO(e: KeyboardEvent, khung: HTMLElement): boolean {
   return true
 }
 
-/** Hàng kế khi bấm ↑ / ↓ trong cột đơn đã lưu: `hang` = các nút mở đơn theo thứ tự, `hien` = phần tử đang có tiêu điểm (ô tìm hoặc một
- *  hàng). Ô tìm + ↓ → hàng đầu; hàng đầu + ↑ → ô tìm (`oTim`); hết danh sách → null (đứng yên). */
-export function hangKe<T>(hang: readonly T[], hien: T, huong: 1 | -1, oTim: T | null = null): T | null {
-  if (hien === oTim) return huong === 1 ? hang[0] ?? null : null
-  const i = hang.indexOf(hien)
-  if (i < 0) return null
-  if (i === 0 && huong === -1) return oTim
-  return hang[i + huong] ?? null
-}
-
-/** Phím ↑ ↓ của cột đơn đã lưu (nghe ở khung cột): chuyển tiêu điểm giữa ô tìm và các hàng (`.dl-mo`). true khi đã chuyển. */
+/** Phím ↑ ↓ của cột đơn đã lưu (nghe ở khung cột). Từ 29/11/2026 các hàng là `UListbox` (role listbox / option): ↑ ↓ giữa các hàng do
+ *  danh sách tự làm (tô + đưa tiêu điểm, hết danh sách đứng yên); ở đây chỉ hai mép — ô tìm + ↓ → hàng đầu (gửi phím Home cho danh sách để
+ *  nó tô đúng hàng đầu, Enter mở đúng hàng đó), hàng đầu + ↑ → ô tìm. true khi đã chuyển. */
 export function phimCotDon(e: KeyboardEvent, khung: HTMLElement): boolean {
   if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return false
-  const hang = [...khung.querySelectorAll<HTMLElement>('.dl-mo')]
   const oTim = khung.querySelector<HTMLElement>('.dl-tim input')
-  const den = hangKe<HTMLElement>(hang, e.target as HTMLElement, e.key === 'ArrowDown' ? 1 : -1, oTim)
-  if (!den) return false
-  e.preventDefault()
-  den.focus()
-  den.scrollIntoView?.({ block: 'nearest' })
-  return true
+  const ds = khung.querySelector<HTMLElement>('[role="listbox"]')
+  const dau = ds?.querySelector<HTMLElement>('[role="option"]')
+  if (!oTim || !ds || !dau) return false
+  if (e.key === 'ArrowDown' && e.target === oTim) {
+    e.preventDefault()
+    ds.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', cancelable: true }))
+    return true
+  }
+  if (e.key === 'ArrowUp' && e.target === dau) {
+    e.preventDefault()
+    oTim.focus()
+    return true
+  }
+  return false
 }

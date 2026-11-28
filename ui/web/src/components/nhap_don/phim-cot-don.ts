@@ -1,5 +1,5 @@
 // Phím của cột đơn đã lưu ở trang Nhập đơn (DonDaLuu — trên máy, DonTrungTam — máy chủ trung tâm), 18/11/2026: ↑ ↓ giữa ô tìm và các
-// hàng đơn (phim-nhap.ts: phimCotDon — trang gắn `phimCot` vào keydown của khung cột), Enter mở đơn (nút của hàng tự nhận); `/` khi không
+// hàng đơn (phim-nhap.ts: phimCotDon — trang gắn `phimCot` vào keydown của khung cột), Enter mở đơn (UListbox tự nhận); `/` khi không
 // đang gõ trong ô → vào ô tìm "Tìm mã, họ tên" (cột đang thu gọn thì mở ra trước). Khai ở hộp Phím tắt nhóm "Đơn đã lưu".
 import type { Ref } from 'vue'
 import { defineShortcuts } from '@nuxt/ui/composables'

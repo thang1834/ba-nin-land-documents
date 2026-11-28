@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   docNhap, docNhapSua, ghiNhapSua, KHOA_NHAP_SUA, NHAP_HAN_MS, quenDonNho, taoDon, xoaNhapSua, type MacDinh, type MoDaLuu, type PhienDon,
 } from '../src/components/nhap_don/don'
-import { enterSangO, hangKe, huongEnter, oKe, phimCotDon } from '../src/components/nhap_don/phim-nhap'
+import { enterSangO, huongEnter, oKe, phimCotDon } from '../src/components/nhap_don/phim-nhap'
 import { hoSoBen, hoSoThieuMaKe, phimTiepNhan, type HoSoTt } from '../src/components/tiep_nhan/trung-tam'
 import { docNhoSua, ghiNhoSua, KHOA_NHO_SUA, oMaKe, phimOMa } from '../src/components/doi_ten/nho-sua'
 
@@ -52,33 +52,28 @@ describe('Enter sang ô kế của form Nhập đơn (phim-nhap.ts)', () => {
 })
 
 describe('↑ ↓ ở cột đơn đã lưu (phim-nhap.ts)', () => {
-  it('hangKe: ô tìm ↓ hàng đầu, hàng đầu ↑ ô tìm, giữa danh sách lên / xuống, hết danh sách đứng yên', () => {
-    const hang = ['a', 'b', 'c']
-    expect(hangKe(hang, 'tim', 1, 'tim')).toBe('a')
-    expect(hangKe(hang, 'tim', -1, 'tim')).toBeNull()
-    expect(hangKe(hang, 'a', -1, 'tim')).toBe('tim')
-    expect(hangKe(hang, 'b', 1, 'tim')).toBe('c')
-    expect(hangKe(hang, 'c', 1, 'tim')).toBeNull()
-    expect(hangKe([], 'tim', 1, 'tim')).toBeNull()
-    expect(hangKe(hang, 'x', 1, 'tim')).toBeNull()                           // phần tử khác (ô chọn Người làm…) không đổi
-  })
-
-  it('phimCotDon: chuyển tiêu điểm giữa ô tìm và nút các hàng; Shift / Ctrl + mũi tên không nhận', () => {
-    document.body.innerHTML = `<div id="cot"><div class="dl-tim"><input id="tim"></div><button class="dl-mo" id="h1"></button>
-      <button class="dl-mo" id="h2"></button></div>`
+  it('phimCotDon (hàng là UListbox): ô tìm ↓ gửi Home cho danh sách, hàng đầu ↑ về ô tìm; giữa danh sách để UListbox; Shift không nhận', () => {
+    document.body.innerHTML = `<div id="cot"><div class="dl-tim"><input id="tim"></div><div role="listbox" id="ds">
+      <div role="option" tabindex="-1" id="h1"></div><div role="option" tabindex="-1" id="h2"></div></div></div>`
     const cot = document.getElementById('cot')!
+    const nhan: string[] = []
+    document.getElementById('ds')!.addEventListener('keydown', e => { if (e.target === e.currentTarget) nhan.push(e.key) })
     cot.addEventListener('keydown', e => phimCotDon(e, cot))
-    const bam = (id: string, key: string, them: KeyboardEventInit = {}) =>
-      document.getElementById(id)!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...them }))
-    bam('tim', 'ArrowDown')
-    expect(document.activeElement?.id).toBe('h1')
-    bam('h1', 'ArrowDown')
-    expect(document.activeElement?.id).toBe('h2')
-    bam('h2', 'ArrowUp', { shiftKey: true })
-    expect(document.activeElement?.id).toBe('h2')
-    bam('h2', 'ArrowUp')
-    bam('h1', 'ArrowUp')
+    const bam = (id: string, key: string, them: KeyboardEventInit = {}) => {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...them })
+      document.getElementById(id)!.dispatchEvent(e)
+      return e.defaultPrevented
+    }
+    expect(bam('tim', 'ArrowDown')).toBe(true)
+    expect(nhan).toEqual(['Home'])                                            // UListbox tô + vào hàng đầu
+    expect(bam('tim', 'ArrowUp')).toBe(false)
+    expect(bam('h2', 'ArrowUp')).toBe(false)                                  // giữa danh sách: UListbox tự làm
+    expect(bam('h1', 'ArrowUp', { shiftKey: true })).toBe(false)
+    document.getElementById('h1')!.focus()
+    expect(bam('h1', 'ArrowUp')).toBe(true)
     expect(document.activeElement?.id).toBe('tim')
+    document.getElementById('ds')!.innerHTML = ''
+    expect(bam('tim', 'ArrowDown')).toBe(false)                              // danh sách trống: đứng yên
   })
 })
 
@@ -223,6 +218,9 @@ describe('phím tắt trang Tiếp nhận (trung-tam.ts)', () => {
     expect([p('r'), p('R', { shiftKey: true }), p('R')]).toEqual(['xoay_phai', 'xoay_trai', 'xoay_phai'])
     expect([p('r', {}, 'o'), p('ArrowDown', {}, 'l'), p('r', { ctrlKey: true }), p('ArrowDown', { shiftKey: true }), p('x')])
       .toEqual(['', '', '', '', ''])
+    // danh sách hồ sơ của cột (UListbox lớp dl-listbox, 29/11/2026): ← → R vẫn của trang; ↑ ↓ danh sách đã nhận (defaultPrevented)
+    document.body.insertAdjacentHTML('beforeend', '<div role="listbox" class="dl-listbox"><div role="option" id="hs"></div></div>')
+    expect([p('ArrowRight', {}, 'hs'), p('r', {}, 'hs'), p('ArrowDown', { defaultPrevented: true }, 'hs')]).toEqual(['trang_sau', 'xoay_phai', ''])
     expect(phimTiepNhan({ ...phim('ArrowDown'), target: t('nen') }, true)).toBe('')
   })
 })
