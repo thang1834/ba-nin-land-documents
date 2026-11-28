@@ -16,8 +16,9 @@ HỢP ĐỒNG (chế độ HTTP thật)
       doc_cccd         {các trường CCCD}                                               rỗng
       doc_ma           {"ma", "can_kiem", "ung_vien", "ly_do"}                         ảnh bìa
       doc_ma_vung      {"ma", "ung_vien"}                                              vùng (JSON)
-- Việc nền của một yêu cầu (chạy sau khi đã trả lời: dò thẻ GT, đọc mã bìa, báo máy tính ảnh tripod…) xong rồi mới gửi nốt khúc cuối
-  của trả lời — như TestClient: test hỏi tiếp là thấy kết quả.
+- Việc nền của một yêu cầu (chạy sau khi đã trả lời: dò thẻ GT, báo máy tính ảnh tripod…) xong rồi mới gửi nốt khúc cuối
+  của trả lời — như TestClient: test hỏi tiếp là thấy kết quả. Đọc mã bìa là việc `doc_bia` trong hàng việc (máy làm việc của máy chủ
+  làm — KT-5): khi có tệp doc_ma, máy chủ thử cũng tự làm hết các việc đó (lam_doc_bia) trước khi gửi khúc cuối.
 - Không chạy lịch nền (Báo cáo ngày 23:00, đồng bộ Sheet), không nối Drive, không đọc .secrets/."""
 
 import base64
@@ -98,6 +99,18 @@ class GiaLap:
         tam = tm / f'{time.monotonic_ns()}.tam'
         tam.write_bytes(du_lieu)
         os.replace(tam, tm / f'{len(list(tm.glob("*.bin"))) + 1:06d}.bin')
+
+
+def lam_doc_bia(app):
+    """Máy làm việc của máy chủ làm hết việc đọc mã bìa đang chờ (trung_tam/lam_viec.py, chỉ loại doc_bia) — máy chủ thử (cả hai chế
+    độ) gọi sau mỗi yêu cầu khi đang đọc mã bìa (app.state.doc_ma_bia), để test hỏi tiếp là thấy mã như khi còn đọc trong tiến trình API.
+    app.state.tu_lam_doc_bia = False (test tự điều khiển máy làm việc) thì thôi."""
+    if not (getattr(app.state, 'doc_ma_bia', False) and getattr(app.state, 'tu_lam_doc_bia', True)):
+        return
+    from trung_tam import lam_viec
+    from trung_tam import tiep_nhan as TN
+    while lam_viec.lam_mot_viec(app.state.nha_may_phien, app.state.kho_tep, cac_loai=(TN.LOAI_VIEC_BIA,)) is not None:
+        pass
 
 
 def cai(gl, dat):
