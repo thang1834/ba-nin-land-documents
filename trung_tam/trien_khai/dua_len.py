@@ -2,7 +2,7 @@
 
 python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban HEAD] [--cai-dat <tên miền>] [--chi-van-hanh]
                                                                     [--bat-chap-viec] [--rust-ci [THƯ_MỤC] | --rust <banin-phu-phan-loai>]
-                                                                    [--chi-in]
+                                                                    [--rust-ci-repo OWNER/REPO] [--chi-in]
 
 Đóng gói đúng phần máy chủ cần từ một commit (`git archive`: trung_tam/, scripts/, ui/ (của ui/web chỉ dist/), data/templates, hai file thư viện)
 — thay đổi chưa commit không đi theo — chép sang bằng scp, giải nén vào /opt/banin/moi rồi gọi cap_nhat.sh trên máy chủ.
@@ -16,11 +16,13 @@ mã 255): cap_nhat.sh trên máy chủ vẫn chạy tới cùng, kết quả ở
 lượt đó chưa xong thì cap_nhat.sh thoát mã 43 (đang có một lượt khác chạy), không đổi gì.
 --chi-van-hanh: chỉ cài lại phần vận hành (cai_van_hanh.sh: sao lưu, tự kiểm…) từ commit đó, KHÔNG đổi bản mã đang chạy.
 --rust-ci: gửi kèm cả bộ Rust cho máy chủ (banin, banin-may-chu, banin-phu-phan-loai, libbanin_loi.so — Linux ARM64) mà CI dựng từ đúng
-cây rust/ của bản đưa lên (.github/workflows/rust.yml, artifact banin-rust-oracle-<12 ký tự mã cây>): tải bằng `gh` (hay lấy THƯ_MỤC đã tải
-sẵn), kiểm nguồn gốc lần chạy (push / chạy tay trên main của chính kho, đúng rust.yml, NGUON đúng commit lần chạy), sha256 và mã
+cây rust/ của bản đưa lên (.github/workflows/arm64.yml, artifact banin-rust-oracle-<12 ký tự mã cây>): tải bằng `gh` (hay lấy THƯ_MỤC đã tải
+sẵn), kiểm nguồn gốc lần chạy (push / chạy tay trên main của chính kho đó, đúng arm64.yml, NGUON đúng commit lần chạy), sha256 và mã
 cây rust/ khớp --ban. Chưa có bộ (CI chưa chạy / đã hết hạn) thì báo rồi vẫn đưa phần Python, máy chủ giữ bộ Rust
 đang có. Trên máy chủ cap_nhat.sh cài vào /opt/banin/rust/<bản>/ sau khi chạy thử; mọi công tắc giữ nguyên (mặc định tắt) — bật / tắt:
 `sudo banin-van-hanh rust bat|tat <phần>` (docs/quan-tri-may-chu.md mục 7).
+--rust-ci-repo OWNER/REPO: tải bộ từ kho GitHub khác (bản sao của main chạy arm64.yml — docs/bao-tri.md mục 3b) thay kho của thư mục
+này; gh dùng tài khoản đang chọn (gh auth switch) hay GH_TOKEN — tài khoản đó phải đọc được kho kia.
 --rust: cách cũ, gửi kèm một nhị phân banin-phu-phan-loai đã dựng (các phần Rust khác mượn của bản đang có).
 --chi-in: chỉ in các bước (lệnh ssh / scp / gh), không gọi máy chủ hay GitHub; git archive và kiểm bộ Rust có sẵn vẫn chạy trên máy này.
 Bản Rust `banin dua-len` cùng tham số (BANIN_LENH_RUST=dua-len + BANIN_LENH_RUST_TEP: main() gọi nó, mã 75 thì bản này chạy)."""
@@ -48,8 +50,10 @@ GOI_RUST = '/tmp/banin-rust.tar.gz'
 MOI = '/opt/banin/moi'
 RUST = 'banin-phu-phan-loai'
 BO_RUST = ('banin', 'banin-may-chu', 'banin-phu-phan-loai', 'libbanin_loi.so')     # = van_hanh.NHI_PHAN
-TEN_BO = 'banin-rust-oracle-{}'                                                       # + 12 ký tự đầu mã cây rust/ — rust.yml đặt
-WORKFLOW_RUST = '.github/workflows/rust.yml'
+TEN_BO = 'banin-rust-oracle-{}'                                                       # + 12 ký tự đầu mã cây rust/ — arm64.yml đặt
+WORKFLOW_RUST = '.github/workflows/rust.yml'                                          # bộ máy thợ Windows (phat_hanh_tho.py)
+WORKFLOW_ARM64 = '.github/workflows/arm64.yml'                                        # bộ Oracle (kho chính hay --rust-ci-repo)
+KHO = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')                                  # --rust-ci-repo OWNER/REPO
 NGOAI = ('ssh', 'scp', 'gh')                                                          # --chi-in: các lệnh này chỉ in
 
 
@@ -97,24 +101,26 @@ def kiem_bo(thu_muc, cay, can=BO_RUST):
     return nguon
 
 
-def kiem_lan_chay(run):
-    """Nguồn gốc của bộ tải về: lần chạy phải là push / chạy tay trên main của chính kho này, đúng workflow rust.yml — không nhận artifact
-    của PR (kể cả PR từ fork có nhánh tên main, workflow do PR sửa). Sai → BoHong."""
+def kiem_lan_chay(run, workflow=WORKFLOW_ARM64):
+    """Nguồn gốc của bộ tải về: lần chạy phải là push / chạy tay trên main của chính kho có artifact, đúng `workflow` (bộ Oracle:
+    arm64.yml; bộ máy thợ: rust.yml) — không nhận artifact của PR (kể cả PR từ fork có nhánh tên main, workflow do PR sửa). Sai → BoHong."""
     kho = (run.get('repository') or {}).get('id')
     cung_kho = kho is not None and (run.get('head_repository') or {}).get('id') == kho
     if not (cung_kho and run.get('event') in ('push', 'workflow_dispatch') and run.get('head_branch') == 'main'
-            and str(run.get('path', '')).split('@')[0] == WORKFLOW_RUST):
-        raise BoHong(f'lần chạy CI {run.get("id")} không phải push / chạy tay trên main của {WORKFLOW_RUST} trong kho này '
+            and str(run.get('path', '')).split('@')[0] == workflow):
+        raise BoHong(f'lần chạy CI {run.get("id")} không phải push / chạy tay trên main của {workflow} trong kho này '
                      f'(event {run.get("event")}, nhánh {run.get("head_branch")}, {run.get("path")}) — không dùng bộ của nó')
 
 
-def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO, kiem=kiem_lan_chay):
-    """Tải artifact của rust.yml dựng từ cây rust/ này (lần chạy mới nhất trên main còn hạn; `mau`: tên artifact — bộ Oracle, hay
-    phat_hanh_tho.TEN_BO_THO) vào dich bằng gh. → (dich, head_sha của lần chạy), hoặc None + in lý do. Lần chạy không đúng nguồn gốc
-    (`kiem`: kiem_lan_chay; phat_hanh_tho đòi thêm lượt chạy đã xong và thành công) → BoHong."""
+def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO, kiem=kiem_lan_chay, kho=None, workflow=WORKFLOW_ARM64):
+    """Tải artifact của `workflow` dựng từ cây rust/ này (lần chạy mới nhất trên main còn hạn; `mau`: tên artifact — bộ Oracle, hay
+    phat_hanh_tho.TEN_BO_THO) vào dich bằng gh. `kho`: OWNER/REPO có artifact (None: kho của thư mục này). → (dich, head_sha của lần
+    chạy), hoặc None + in lý do. Lần chạy không đúng nguồn gốc (`kiem(run, workflow)`: kiem_lan_chay; phat_hanh_tho đòi thêm lượt chạy
+    đã xong và thành công) → BoHong."""
     ten = mau.format(cay[:12])
+    api = f'repos/{kho}' if kho else 'repos/{owner}/{repo}'
     try:
-        r = goi_ngoai(['gh', 'api', '-X', 'GET', 'repos/{owner}/{repo}/actions/artifacts', '-f', f'name={ten}', '-f', 'per_page=30'],
+        r = goi_ngoai(['gh', 'api', '-X', 'GET', f'{api}/actions/artifacts', '-f', f'name={ten}', '-f', 'per_page=30'],
                       cwd=GOC, capture_output=True, text=True, encoding='utf-8')
         if not r.stdout:                     # --chi-in
             print(f'Rust: (--chi-in) lần chạy thật tải bộ {ten} của lần chạy CI mới nhất trên main, kiểm nguồn gốc lần chạy, sha256, '
@@ -124,17 +130,18 @@ def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO, kiem=kiem_lan_chay):
               if not a.get('expired') and (a.get('workflow_run') or {}).get('head_branch') == 'main'
               and (a.get('workflow_run') or {}).get('head_repository_id') == (a.get('workflow_run') or {}).get('repository_id')]
         if not ds:
-            print(f'Rust: chưa có bộ {ten} trên GitHub (CI chưa dựng từ cây rust/ này, hoặc đã hết hạn 90 ngày) — chạy lại: GitHub › Actions › '
-                  'Rust › Run workflow trên main, hoặc đưa --rust-ci <thư mục đã tải>')
+            print(f'Rust: chưa có bộ {ten} trên GitHub (CI chưa dựng từ cây rust/ này, hoặc đã hết hạn 90 ngày) — chạy lại: gh workflow run '
+                  f'{Path(workflow).name} --ref main' + (f' -R {kho}' if kho else '') + ', hoặc đưa --rust-ci <thư mục đã tải>')
             return None
         a = max(ds, key=lambda a: a.get('created_at', ''))
         id_chay = int(a['workflow_run']['id'])
-        run = json.loads(goi_ngoai(['gh', 'api', f'repos/{{owner}}/{{repo}}/actions/runs/{id_chay}'], cwd=GOC, capture_output=True,
+        run = json.loads(goi_ngoai(['gh', 'api', f'{api}/actions/runs/{id_chay}'], cwd=GOC, capture_output=True,
                                    text=True, encoding='utf-8').stdout)
-        kiem(run)
-        goi_ngoai(['gh', 'run', 'download', str(id_chay), '-n', ten, '-D', str(dich)], cwd=GOC)
+        kiem(run, workflow)
+        goi_ngoai(['gh', 'run', 'download', str(id_chay), *(['-R', kho] if kho else []), '-n', ten, '-D', str(dich)], cwd=GOC)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as e:
-        print(f'Rust: không tải được bộ {ten} bằng gh ({type(e).__name__}: {e}) — cần gh đã đăng nhập (gh auth status)')
+        print(f'Rust: không tải được bộ {ten} bằng gh ({type(e).__name__}: {e}) — cần gh đã đăng nhập (gh auth status)'
+              + (f'; kho {kho}: gh auth switch sang tài khoản đọc được kho đó, hoặc đặt GH_TOKEN' if kho else ''))
         return None
     return Path(dich), run.get('head_sha')
 
@@ -181,6 +188,8 @@ def main(argv=None):
     rust.add_argument('--rust-ci', nargs='?', const='', metavar='THƯ_MỤC',
                       help='gửi kèm cả bộ Rust CI dựng từ cây rust/ của bản đưa lên (tải bằng gh, hoặc thư mục đã tải sẵn)')
     rust.add_argument('--rust', metavar='FILE', type=Path, help=f'cách cũ: một nhị phân {RUST} (Linux ARM64) gửi kèm — rust/README.md')
+    p.add_argument('--rust-ci-repo', metavar='OWNER/REPO', help='--rust-ci tải bộ từ kho GitHub này (bản sao của main chạy arm64.yml) thay '
+                                                                'kho của thư mục này; gh dùng tài khoản đang chọn hay GH_TOKEN')
     p.add_argument('--chi-in', action='store_true', help='chỉ in các bước ssh / scp / gh, không gọi máy chủ hay GitHub')
     a = p.parse_args(argv)
     if a.rust and (a.chi_van_hanh or not a.rust.is_file()):
@@ -189,6 +198,9 @@ def main(argv=None):
         p.error('--rust-ci không đi cùng --chi-van-hanh')
     if a.rust_ci and not Path(a.rust_ci).is_dir():
         p.error(f'--rust-ci: không thấy thư mục {a.rust_ci}')
+    if a.rust_ci_repo is not None and (a.rust_ci != '' or not KHO.fullmatch(a.rust_ci_repo)):
+        p.error('--rust-ci-repo chỉ đi cùng --rust-ci không kèm thư mục' if a.rust_ci != '' else
+                f'--rust-ci-repo: cần dạng OWNER/REPO, không phải {a.rust_ci_repo!r}')
 
     def ngoai(lenh, **kw):
         """ssh / scp / gh: --chi-in thì chỉ in."""
@@ -209,7 +221,8 @@ def main(argv=None):
         if a.rust_ci is not None:
             cay = chay(['git', 'rev-parse', f'{a.ban}:rust'], cwd=GOC, capture_output=True, text=True).stdout.strip()
             try:
-                bo, sha_chay = (Path(a.rust_ci), None) if a.rust_ci else (tai_bo(cay, Path(tam) / 'rust', ngoai) or (None, None))
+                bo, sha_chay = (Path(a.rust_ci), None) if a.rust_ci else (tai_bo(cay, Path(tam) / 'rust', ngoai, kho=a.rust_ci_repo)
+                                                                                 or (None, None))
                 if bo is not None:
                     nguon = kiem_bo(bo, cay)
                     if sha_chay is not None and nguon.get('commit') != sha_chay:
