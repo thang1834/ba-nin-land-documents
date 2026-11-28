@@ -1627,6 +1627,9 @@ LLM_PROVIDERS = [
 # Chỉ một mục (22/10/2026, người dùng chốt): combo hết hạn mức thì KHÔNG tự chuyển model khác — Bước 4 đọc tạm bằng Tesseract,
 # in cảnh báo "HẾT HẠN MỨC" đỏ trong log và ghi vào bảng rà soát để người vận hành biết mà OCR lại.
 LLM_MAX_SIDE = 2000                                  # cạnh dài tối đa (px) của ảnh gửi đi
+LLM_MAX_SIDE_GT = 1400                               # file GT (thẻ CCCD) của Bước 4: cạnh dài ảnh gửi đi; 0 = LLM_MAX_SIDE. Đo trên hồ sơ
+                                                     # thật 28/11/2026 (docs/cac-buoc.md mục 5): số CCCD / họ tên / ngày sinh không giảm,
+                                                     # token ảnh trang GT còn ~một nửa; GCN giữ 2000 (1400 chưa chắc cho số phát hành, vào sổ)
 LLM_PAGE_WORKERS = 4                                 # số trang của một file gửi LLM cùng lúc (× --workers = số yêu cầu đồng thời)
 LLM_AUTO_ROTATE = True                               # dò hướng trang và xoay thẳng trước khi gửi LLM: trang quét xoay ngang là chỗ
                                                      # model bịa tên/ngày/số nhiều nhất (22/10/2026)
