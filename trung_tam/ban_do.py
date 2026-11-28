@@ -16,8 +16,9 @@ Thửa không có trong danh sách phân loại (18/11/2026) cũng quy chủ đ�
 dòng nhật ký của máy — quy_chu.NGOAI_DS), ghep_quy_chu bỏ, chỉ bản đồ đọc (ghep_quy_chu(…, ngoai=True) → BD.cap_nhat_may).
 
 Đọc DGN vẫn ở máy quản trị (cần MicroStation): lệnh day_len đọc tờ JSON đã đọc, bỏ khóa trang không dùng (to_gon), nén, chỉ tải tờ có
-sha256 khác. Nhớ đệm trong tiến trình (một tiến trình uvicorn): JSON tờ theo (id, sha256); dữ liệu ghép theo (địa bàn, TDP) + mốc của ba
-bảng; bản gọn đã đóng gói của lớp tất cả tờ theo mốc dữ liệu ghép — F5 không giải nén / ghép / đóng gói lại."""
+sha256 khác. Nhớ đệm trong tiến trình (mỗi tiến trình một bản — đệm đọc thuần, mốc hỏi lại CSDL mỗi lượt: tiến trình khác ghi thì lượt
+sau dựng lại, không đọc bản cũ — docs/may-chu-trung-tam.md mục 11): JSON tờ theo (id, sha256); dữ liệu ghép theo (địa bàn, TDP) + mốc
+của ba bảng; bản gọn đã đóng gói của lớp tất cả tờ theo mốc dữ liệu ghép — F5 không giải nén / ghép / đóng gói lại."""
 
 import gzip
 import hashlib
