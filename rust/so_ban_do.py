@@ -11,10 +11,10 @@ Mỗi bộ (data/<tỉnh>/<xã>/dau_vao/ban_do/<bộ>/*.dgn):
   `banin xuat-ban-do --doc-lai` (crate microstation + ban_do::dxf; gọi thẳng nhị phân: nhường = mã 75, đếm riêng, lý do qua
   BANIN_LENH_NHUONG), lần lượt trên cùng bản chép .dgn; so raw/ từng byte, tờ (như trên), mã thoát, nhật ký (bỏ số giây / MB, giai
   đoạn 2 không theo thứ tự); sau mỗi lượt không còn ustation.exe, không còn DXF tạm gtdd_*.dxf mới. Máy đang có ustation.exe (người
-  dùng, máy thợ `doc_ban_do`) thì dừng, không đụng vào.
+  dùng, máy thợ `doc_ban_do`) thì dừng, không đụng vào. `--them "<tham số>"` thêm tham số cho cả hai bản (vd `--phien-ms 3`).
 
   python -X utf8 rust/so_ban_do.py <data> <thư mục tạm> --banin <banin.exe> --dxf <dxf_sang_raw.exe> [--song-song N] [--raw-cu]
-  python -X utf8 rust/so_ban_do.py <data> <thư mục tạm> --banin <banin.exe> --microstation [--song-song N]
+  python -X utf8 rust/so_ban_do.py <data> <thư mục tạm> --banin <banin.exe> --microstation [--song-song N] [--them "--phien-ms 3"]
 
 Chỉ in số tổng hợp (số file, tờ, thửa, chỗ lệch, giây) — không in tên chủ, số thửa hay tọa độ. Thư mục tạm chứa bản chép dữ liệu thật:
 xóa khi xong (trừ --giu).
@@ -128,6 +128,8 @@ def nhat_ky(chu, out):
         if '…đang ghi DXF' in d:
             continue
         d = re.sub(r'DXF [\d.]+ MB sau \d+ giây', 'DXF _ MB sau _ giây', d)
+        d = re.sub(r' — phiên (\d+), \d+ giây$', r' — phiên \1, _ giây', d)
+        d = re.sub(r'sẵn sàng \(ustation\.exe \d+\)', 'sẵn sàng (ustation.exe _)', d)
         if d.startswith('GIAI ĐOẠN 2/2'):
             gd2 = True
         if gd2 and re.match(r'  \[\d+/\d+\] ', d):
@@ -153,7 +155,7 @@ def cong_microstation(a, tam):
             shutil.copy2(f, tm / 'dgn' / f.name)
             ban.append(tm / 'dgn' / f.name)
         tong['file'] += len(files)
-        argv = ['--dgn', *map(str, ban), '--doc-lai', '--song-song', str(a.song_song)]
+        argv = ['--dgn', *map(str, ban), '--doc-lai', '--song-song', str(a.song_song), *a.them.split()]
         ra_a, ra_b = tm / 'a', tm / 'b'
         truoc = dxf_tam()
         t0 = time.perf_counter()
@@ -220,6 +222,7 @@ def main(argv=None):
     ap.add_argument('--raw-cu', action='store_true')
     ap.add_argument('--microstation', action='store_true')
     ap.add_argument('--giu', action='store_true')
+    ap.add_argument('--them', default='', help='--microstation: tham số thêm cho cả hai bản, vd "--phien-ms 3"')
     a = ap.parse_args(argv)
     tam = Path(a.tam)
     tam.mkdir(parents=True, exist_ok=True)
