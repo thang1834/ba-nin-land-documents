@@ -1,9 +1,11 @@
 """python -m trung_tam.lam_viec [--mot-lan] [--nghi 5] — máy làm việc CỦA MÁY CHỦ: nhận việc trong hàng đợi (trung_tam/viec.py) mà máy
 chủ tự làm được rồi thực hiện: `bao_cao` (Bước 5 — trung_tam/bo_chay.py), `buoc_1` (Bước 1 phân loại / tách theo thôn mà trang Chạy
 bước Excel của bản web xếp — trung_tam/buoc_1.py, 18/11/2026: không qua máy thợ nữa), `buoc_2` (Bước 2: thêm thửa vào sổ theo dõi —
-trung_tam/buoc_2.py — tự xếp khi Bước 1 phân loại xong), `cap_nhat_so` (ghi sổ theo dõi nền sau khi lưu ở Rà soát — trung_tam/so_nen.py). Việc cần máy quản trị (OCR, đọc DGN) do máy "thợ" nhận qua API, không qua tiến trình này.
+trung_tam/buoc_2.py — tự xếp khi Bước 1 phân loại xong), `cap_nhat_so` (ghi sổ theo dõi nền sau khi lưu ở Rà soát — trung_tam/so_nen.py),
+`doc_bia` (đọc mã từ bìa hồ sơ Tiếp nhận bằng RapidOCR — trung_tam/tiep_nhan.lam_doc_bia, KT-5 28/11/2026: trước đó chạy trong tiến
+trình API). Việc cần máy quản trị (OCR, đọc DGN) do máy "thợ" nhận qua API, không qua tiến trình này.
 
-HAI LÀN (KT-4, 28/11/2026): làn dài (LAN_DAI: Bước 5, Bước 1) chạy trong tiến trình này, làn ngắn (LAN_NGAN: Bước 2, ghi sổ nền) trong
+HAI LÀN (KT-4, 28/11/2026): làn dài (LAN_DAI: Bước 5, Bước 1) chạy trong tiến trình này, làn ngắn (LAN_NGAN: Bước 2, ghi sổ nền, đọc bìa) trong
 một tiến trình con (`--chi-viec-ngan`, tự chạy lại khi chết) — ghi sổ nền không phải chờ một báo cáo Bước 5 dài. Mỗi làn làm lần lượt
 từng việc của nó; Bước 5 và Bước 2 / ghi sổ nền của cùng một sổ có thể chạy cùng lúc: mỗi bên chỉ ghi ô nó đổi khi ô đó còn giá trị lúc
 nó đọc (theo_doi.ap_tu_file / ap_so, như người đang sửa sổ), giao dịch cuối ghi sổ đi lần lượt theo địa bàn (theo_doi.khoa_ghi_so).
@@ -31,6 +33,7 @@ import threading
 import time
 
 from trung_tam import bo_chay, buoc_1, buoc_2, so_nen
+from trung_tam import tiep_nhan as TN
 from trung_tam import mo_hinh as M
 from trung_tam import viec as V
 from trung_tam.cau_hinh import CauHinh
@@ -38,9 +41,9 @@ from trung_tam.csdl import tao_engine, tao_nha_may
 from trung_tam import kho_drive
 from trung_tam.loi import LoiApi
 
-CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC, buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC)
+CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC, buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA)
 LAN_DAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC)
-LAN_NGAN = (buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC)
+LAN_NGAN = (buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA)
 QUET_GIAY = 60
 nhat_ky = logging.getLogger('trung_tam.lam_viec')
 
@@ -99,6 +102,8 @@ def lam_da_nhan(nha_may, kho, viec_id, lan_nhan, loai, chay=None):
             kq = buoc_2.lam(nha_may, kho, viec_id, lan_nhan, chay)
         elif loai == so_nen.LOAI_VIEC:
             kq = so_nen.lam(nha_may, kho, viec_id, lan_nhan, chay)
+        elif loai == TN.LOAI_VIEC_BIA:
+            kq = TN.lam_doc_bia(nha_may, kho, viec_id, lan_nhan)
         else:
             kq = bo_chay.lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay or bo_chay.chay_buoc_5)
     except LoiApi as e:                         # việc bị hủy / máy khác đã nhận trong lúc làm: bỏ kết quả
@@ -173,10 +178,10 @@ class LanNgan:
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='python -m trung_tam.lam_viec', description='Máy làm việc của máy chủ trung tâm (Bước 1, Bước 2, Bước 5, ghi sổ theo dõi nền)')
+    p = argparse.ArgumentParser(prog='python -m trung_tam.lam_viec', description='Máy làm việc của máy chủ trung tâm (Bước 1, Bước 2, Bước 5, ghi sổ theo dõi nền, đọc mã bìa)')
     p.add_argument('--mot-lan', action='store_true', help='làm hết việc đang chờ (mọi loại, lần lượt) rồi thoát')
     p.add_argument('--nghi', type=float, default=5, help='số giây nghỉ khi hàng đợi trống (mặc định 5)')
-    p.add_argument('--chi-viec-ngan', action='store_true', help='chỉ làm làn ngắn: Bước 2, ghi sổ nền (tiến trình con của bản chạy thường)')
+    p.add_argument('--chi-viec-ngan', action='store_true', help='chỉ làm làn ngắn: Bước 2, ghi sổ nền, đọc mã bìa (tiến trình con của bản chạy thường)')
     p.add_argument('--viec', type=int, help='chỉ làm việc số này (vòng nhận việc bản Rust đã nhận), đi cùng --lan')
     p.add_argument('--lan', type=int, help='lần nhận của việc --viec')
     a = p.parse_args(argv)
