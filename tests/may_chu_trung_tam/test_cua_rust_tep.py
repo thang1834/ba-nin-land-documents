@@ -65,6 +65,9 @@ def _thu_muc(tm):
     _ghi(ban / 'windows-x86_64' / 'BaNin_0.2.0_x64-setup.exe', exe)
     _ghi(ban / 'windows-x86_64' / 'ban.json', json.dumps({'ban': '0.2.0', 'tep': 'BaNin_0.2.0_x64-setup.exe', 'chu_ky': 'SIG==', 'ghi_chu': 'Ghi "chú" Ấ\n',
                                                           'luc': '2026-11-24T10:00:00+07:00'}, ensure_ascii=False).encode())
+    _ghi(ban / 'windows-x86_64-thu' / 'BaNin_0.3.0_x64-setup.exe', exe)                               # kênh thử (VH-7): bản 0.3.0 chưa lên ổn định
+    _ghi(ban / 'windows-x86_64-thu' / 'ban.json', json.dumps({'ban': '0.3.0', 'tep': 'BaNin_0.3.0_x64-setup.exe', 'chu_ky': 'SIG-THU==',
+                                                              'luc': '2026-11-28T10:00:00+07:00'}).encode())
     _ghi(ban / 'android-apk' / 'BaNinQuet-1.10.apk', apk)
     _ghi(ban / 'android-apk' / 'ban.json', json.dumps({'ban': 'v1.10', 'tep': 'BaNinQuet-1.10.apk', 'sha256': 'ab' * 32, 'co': len(apk), 'ghi_chu': None}).encode())
     _ghi(ban / 'mac-x' / 'ban.json', b'{"ban": "1", "tep": "a.dmg", "co": 5}')                       # cỡ lệch
@@ -155,6 +158,10 @@ KHONG_DANG_NHAP = ['/', '/?ghep=abc', '/lam-viec', '/lam-viec/', '/lam-viec/inde
                    '/api/v1/ban-app/khong-co', '/api/v1/ban-app/SAI', '/api/v1/ban-app/windows-x86_64/tep/BaNin_0.2.0_x64-setup.exe',
                    '/api/v1/ban-app/windows-x86_64/tep/khac.exe', '/api/v1/ban-app/android-apk/tep/BaNinQuet-1.10.apk', '/api/v1/ban-app/mac-x/tep/a.dmg',
                    '/api/v1/ban-app/windows-x86_64/bo-cai', '/api/v1/ban-app/android-apk/bo-cai', '/api/v1/ban-app/khong-co/bo-cai',
+                   '/api/v1/ban-app/windows-x86_64?ban=0.1.9&kenh=thu', '/api/v1/ban-app/windows-x86_64?ban=0.3.0&kenh=thu',
+                   '/api/v1/ban-app/windows-x86_64?ban=0.1.9&kenh=on_dinh', '/api/v1/ban-app/windows-x86_64?kenh=', '/api/v1/ban-app/android-apk?ban=1.9&kenh=thu',
+                   '/api/v1/ban-app/windows-x86_64-thu?ban=0.1.9', '/api/v1/ban-app/windows-x86_64-thu/bo-cai',
+                   '/api/v1/ban-app/windows-x86_64-thu/tep/BaNin_0.3.0_x64-setup.exe',
                    '/api/v1/goi-ma/BaNin', f'/api/v1/tho/tep/{SHA[1]}']
 
 

@@ -167,11 +167,18 @@ Từ bản 0.2.0 (15/11/2026) app tự lấy bản mới từ **máy chủ trung
 2. Chạy script phát hành:
 
    ```text
-   python trung_tam/trien_khai/phat_hanh_app.py <người>@<máy> --khoa <khóa SSH> [--ghi-chu "<một hai câu>"] [--khoa-ky <file>] [--khong-dung]
+   python trung_tam/trien_khai/phat_hanh_app.py <người>@<máy> --khoa <khóa SSH> [--ghi-chu "<một hai câu>"] [--khoa-ky <file>] [--khong-dung] [--kenh thu]
    ```
 
    Script dựng bộ cài (`npm run tauri build` kèm `src-tauri/tauri.phat-hanh.conf.json` — bật tạo file chữ ký), ký, chép bộ cài + `ban.json` vào `/var/lib/banin/ban_app/windows-x86_64/` của máy chủ (bỏ bộ cài cũ), rồi hỏi lại máy chủ xem đã phát đúng bản. `--ghi-chu` hiện cho người dùng cạnh nút Cập nhật; `--khong-dung` dùng lại bộ cài đã dựng của đúng bản đó (khi chỉ bước chép lỗi); `--khoa-ky` khi khóa ký nằm chỗ khác. Bản Rust cùng tham số: `banin phat-hanh-app …` (24/11/2026, mặc định tắt; bật cho chính script bằng `BANIN_LENH_RUST=phat-hanh-app` + `BANIN_LENH_RUST_TEP=<banin.exe>` — [rust/README.md](../rust/README.md) mục *Đưa bản lên, phát hành app*).
 3. Máy đang mở app thấy bản mới khi mở lại app hoặc bấm **Kiểm tra bản mới**.
+
+**Kênh thử** (VH-7, 28/11/2026 — để một hai máy nhận bản mới trước, các máy khác vẫn ở bản ổn định). Bộ cài vẫn **không ký số** (người dùng chốt 28/11/2026: giữ như cũ, SmartScreen vẫn cảnh báo).
+
+- **Phát bản thử:** như bước 2 kèm `--kenh thu` — bộ cài + `ban.json` vào `/var/lib/banin/ban_app/windows-x86_64-thu/`, kênh ổn định không đổi. Số bản ở `Cargo.toml` phải lớn hơn bản đang ổn định.
+- **Chuyển một máy sang kênh thử:** trên máy đó tạo tệp `kenh_cap_nhat.txt` trong thư mục cấu hình của app (`%APPDATA%n.banin.desktop\`) chỉ chứa chữ `thu`, hoặc đặt biến môi trường `BANIN_KENH=thu` (biến thắng tệp); mở lại app. Về ổn định: xóa tệp / biến. Không có gì là kênh ổn định (mặc định). App gửi thêm `&kenh=thu` khi hỏi bản mới, nên máy thử nhận bản lớn hơn trong hai kênh (đưa bản thử lên ổn định xong máy thử không bị kẹt). Cần app có phần này (bản phát sau khi gộp VH-7) — máy chạy app cũ hơn không có kênh thử, phải cài tay bản mới một lần.
+- **Đưa bản thử lên ổn định:** `python trung_tam/trien_khai/phat_hanh_app.py <người>@<máy> --khoa <khóa SSH> --len-on-dinh` — không dựng, không ký: chép bộ cài + `ban.json` của kênh thử sang `windows-x86_64` (`ban.json` sau cùng), bỏ bộ cài ổn định cũ, xóa kênh thử, hỏi lại máy chủ đã phát đúng bản. Kênh thử trống thì dừng. Muốn bỏ bản thử mà không đưa lên: xóa thư mục `windows-x86_64-thu` trên máy chủ.
+- Bản Rust của lệnh (`banin phat-hanh-app`) chưa biết `--kenh` / `--len-on-dinh`: gặp hai cờ này nó nhường (mã 75) và bản Python chạy.
 
 Bộ cài cho máy **chưa cài** app nằm ở `vo_app/src-tauri/target/release/bundle/nsis/BaNin_<bản>_x64-setup.exe` sau bước 2 (chính file các máy khác tự tải). Gửi cho người dùng thì dùng **link cố định** `https://app.banin.id.vn/api/v1/ban-app/windows-x86_64/bo-cai` (link cũ qua sslip.io vẫn chạy) (`GET /api/v1/ban-app/<nền>/bo-cai`, không cần đăng nhập): luôn chuyển tới bộ cài đang phát, không phải đổi link mỗi lần phát bản. Hoặc gửi địa chỉ trang đầu của máy chủ (`https://app.banin.id.vn`): trang có nút *Tải app Windows* trỏ tới đúng link này ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5k). Máy đang cài bản 0.1.0 (chưa có phần này) phải cài tay bản 0.2.0 trở lên **một lần**.
 

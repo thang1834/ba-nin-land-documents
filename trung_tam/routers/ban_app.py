@@ -8,7 +8,10 @@ Thư mục TRUNG_TAM_BAN_APP/<nền>/ gồm bộ cài và ban.json:
 - `android-apk`: APK Bá Nin Quét, do trung_tam/trien_khai/phat_hanh_android.py chép lên; không có `chu_ky` (APK đã ký bằng khóa phát hành
   Android, máy Android tự kiểm khi cài đè) mà có `sha256` + `co` (số byte) của APK: {"ban", "tep", "sha256", "co", "ghi_chu", "luc"}.
 
-GET /api/v1/ban-app/{nen}?ban=<bản đang chạy>   204 khi không có bản nào mới hơn; có thì trả đúng dạng trình cập nhật của Tauri đọc
+Kênh thử (VH-7): bản thử nằm ở thư mục riêng `<nền>-thu/` cùng dạng; máy chọn kênh thử hỏi thêm `&kenh=thu` và nhận bản LỚN HƠN trong
+hai kênh (bản thử chưa lên ổn định thì chỉ máy thử thấy; lên ổn định rồi thì ai cũng thấy). Máy không gửi `kenh` là kênh ổn định như cũ.
+
+GET /api/v1/ban-app/{nen}?ban=<bản đang chạy>[&kenh=thu]   204 khi không có bản nào mới hơn; có thì trả đúng dạng trình cập nhật của Tauri đọc
                                                 (version, notes, pub_date, url, signature); `android-apk` thay `signature` bằng
                                                 `size` (số byte) và `sha256` (ban.json cũ chưa ghi băm thì không có `sha256`)
 GET /api/v1/ban-app/{nen}/tep/{ten}             bộ cài — chỉ đúng tệp ban.json đang ghi
@@ -30,6 +33,7 @@ NEN_WINDOWS = 'windows-x86_64'
 NEN_ANDROID = 'android-apk'
 KIEU_TEP = {'.apk': 'application/vnd.android.package-archive'}
 NEN = re.compile(r'[a-z0-9]+(-[a-z0-9_]+)+')
+HAU_TO_THU = '-thu'
 
 
 def so_ban(ban):
@@ -60,12 +64,16 @@ def doc_ban(request, nen):
 
 
 @router.get('/api/v1/ban-app/{nen}')
-def ban_moi(nen: str, request: Request, ban: str = ''):
-    co = doc_ban(request, nen)
+def ban_moi(nen: str, request: Request, ban: str = '', kenh: str = ''):
+    nen_dang_phat, co = nen, doc_ban(request, nen)
+    if kenh == 'thu':
+        thu = doc_ban(request, nen + HAU_TO_THU)
+        if thu and (not co or so_ban(thu[0]['ban']) > so_ban(co[0]['ban'])):
+            nen_dang_phat, co = nen + HAU_TO_THU, thu
     if not co or so_ban(co[0]['ban']) <= so_ban(ban):
         return Response(status_code=204)
     tt, tep = co
-    tra = {'version': tt['ban'], 'notes': tt.get('ghi_chu') or '', 'url': str(request.url_for('tep_ban_app', nen=nen, ten=tep.name))}
+    tra = {'version': tt['ban'], 'notes': tt.get('ghi_chu') or '', 'url': str(request.url_for('tep_ban_app', nen=nen_dang_phat, ten=tep.name))}
     if nen == NEN_ANDROID:
         # app Bá Nin Quét: cỡ để hiện trước khi tải, băm để so sau khi tải; chữ ký APK do máy Android tự kiểm lúc cài
         tra['size'] = tep.stat().st_size

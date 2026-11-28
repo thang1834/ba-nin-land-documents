@@ -169,6 +169,10 @@ fn nen_dung(nen: &str) -> bool {
 pub async fn ban_moi(yc: &YeuCau<'_>) -> Kq<TraTep> {
     let nen = yc.phan(0)?;
     let hoi = yc.tham_so("ban")?.unwrap_or_default();
+    // Kênh thử (`&kenh=thu`, VH-7): chọn bản lớn hơn giữa hai thư mục — nhường Python; máy kênh ổn định không gửi `kenh` nên không đổi.
+    if yc.tham_so("kenh")?.is_some() {
+        return Err(Loi::Nhuong("kênh thử (kenh=)"));
+    }
     let Some(b) = doc_ban(yc.app, nen)? else {
         return Ok(TraTep::byte(StatusCode::NO_CONTENT, Vec::new()));
     };

@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Url};
+use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::giao_dien::chuan_dia_chi;
@@ -17,17 +17,33 @@ const HAN_TAI: Duration = Duration::from_secs(600);
 const LOI_HOI: &str = "Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.";
 const LOI_CAI: &str = "Không tải hoặc không cài được bản mới — thử lại; vẫn lỗi thì báo quản trị.";
 
+/// Tệp trong thư mục cấu hình của app chọn kênh thử (VH-7): ghi `thu` vào đó, hoặc đặt biến môi trường BANIN_KENH=thu. Không có / ghi
+/// gì khác → kênh ổn định (mặc định). Máy kênh thử nhận bản lớn hơn trong hai kênh, nên đưa bản thử lên ổn định không làm kẹt máy.
+const TEP_KENH: &str = "kenh_cap_nhat.txt";
+
+/// Máy này ở kênh thử không: biến môi trường (nếu có) thắng tệp.
+fn la_kenh_thu(bien: Option<String>, tep: Option<String>) -> bool {
+    bien.or(tep).is_some_and(|k| k.trim().eq_ignore_ascii_case("thu"))
+}
+
+fn may_nay_o_kenh_thu(app: &AppHandle) -> bool {
+    let tep = app.path().app_config_dir().ok().and_then(|d| std::fs::read_to_string(d.join(TEP_KENH)).ok());
+    la_kenh_thu(std::env::var("BANIN_KENH").ok(), tep)
+}
+
 /// Địa chỉ hỏi bản mới ở một máy chủ trung tâm (đã chuẩn hóa). Trình cập nhật tự thay {{target}} (windows), {{arch}} (x86_64) và
 /// {{current_version}}. Máy chủ không phải https (http://127.0.0.1 khi thử trên máy) → None: bản cập nhật chỉ đi đường mã hóa.
-pub fn dia_chi_hoi(may_chu: &str) -> Option<Url> {
+/// `thu` = máy ở kênh thử: thêm `&kenh=thu` (máy ổn định không gửi gì, như trước khi có kênh).
+pub fn dia_chi_hoi(may_chu: &str, thu: bool) -> Option<Url> {
     if !may_chu.starts_with("https://") {
         return None;
     }
-    Url::parse(&format!("{may_chu}/api/v1/ban-app/{{{{target}}}}-{{{{arch}}}}?ban={{{{current_version}}}}")).ok()
+    let kenh = if thu { "&kenh=thu" } else { "" };
+    Url::parse(&format!("{may_chu}/api/v1/ban-app/{{{{target}}}}-{{{{arch}}}}?ban={{{{current_version}}}}{kenh}")).ok()
 }
 
 async fn hoi(app: &AppHandle, may_chu: &str, han: Duration) -> Result<Option<Update>, String> {
-    let Some(dia_chi) = dia_chi_hoi(&chuan_dia_chi(may_chu)?) else {
+    let Some(dia_chi) = dia_chi_hoi(&chuan_dia_chi(may_chu)?, may_nay_o_kenh_thu(app)) else {
         return Ok(None);
     };
     let loi = |e: tauri_plugin_updater::Error| {
@@ -67,12 +83,23 @@ mod tests {
 
     #[test]
     fn hoi_ban_moi_o_dung_tuyen_cua_may_chu_va_chi_qua_https() {
-        let dia_chi = dia_chi_hoi("https://banin.example.vn").unwrap();
+        let dia_chi = dia_chi_hoi("https://banin.example.vn", false).unwrap();
         assert_eq!(dia_chi.host_str(), Some("banin.example.vn"));
         // url tự mã hóa {{…}} trong đường dẫn (trình cập nhật thay được cả hai dạng), còn phần hỏi giữ nguyên
         assert_eq!(dia_chi.path(), "/api/v1/ban-app/%7B%7Btarget%7D%7D-%7B%7Barch%7D%7D");
         assert_eq!(dia_chi.query(), Some("ban={{current_version}}"));
-        assert!(dia_chi_hoi("http://127.0.0.1:8600").is_none());
-        assert!(dia_chi_hoi("").is_none());
+        assert!(dia_chi_hoi("http://127.0.0.1:8600", false).is_none());
+        assert!(dia_chi_hoi("", false).is_none());
+    }
+
+    #[test]
+    fn kenh_thu_chi_them_tham_so_khi_may_chon_kenh_thu() {
+        let thu = dia_chi_hoi("https://banin.example.vn", true).unwrap();
+        assert_eq!(thu.query(), Some("ban={{current_version}}&kenh=thu"));
+        assert!(dia_chi_hoi("http://127.0.0.1:8600", true).is_none());
+        let s = |x: &str| Some(x.to_string());
+        assert!(!la_kenh_thu(None, None) && !la_kenh_thu(s("on_dinh"), s("thu")) && !la_kenh_thu(None, s("khac")));
+        assert!(la_kenh_thu(s("thu"), None) && la_kenh_thu(None, s(" Thu
+")));
     }
 }
