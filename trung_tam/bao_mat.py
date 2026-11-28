@@ -4,9 +4,11 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
 1. IP thật (ip_that): máy chủ nghe 127.0.0.1 sau Caddy, nên chỉ tin X-Forwarded-For khi kết nối đến từ proxy trên chính máy (TIN_PROXY).
    Lấy phần tử CUỐI của header (Caddy ghi IP vừa nối tới nó; phần trước do máy khách tự ghi, giả được). uvicorn chạy mặc định cũng đã
    thay scope['client'] theo cùng quy tắc (proxy_headers, FORWARDED_ALLOW_IPS=127.0.0.1) — khi đó IP trong scope đã là IP thật.
-2. Giới hạn tần suất (GioiHan): TUYEN_GIOI_HAN — các tuyến không cần đăng nhập mà nhận thông tin đăng nhập — mỗi IP tối đa SO_LAN lần
-   trong CUA_SO_GIAY giây mỗi tuyến, quá thì 429 `qua_nhieu_lan` + Retry-After. Đếm trong bộ nhớ (uvicorn một tiến trình — __main__.py),
-   khởi động lại máy chủ là đếm lại. Tính cả lần đúng lẫn lần sai.
+2. Giới hạn tần suất (thu): TUYEN_GIOI_HAN — các tuyến không cần đăng nhập mà nhận thông tin đăng nhập — mỗi IP tối đa SO_LAN lần
+   trong CUA_SO_GIAY giây mỗi tuyến, quá thì 429 `qua_nhieu_lan` + Retry-After. Tính cả lần đúng lẫn lần sai. Đếm ở bảng
+   gioi_han_dang_nhap (UNLOGGED, KT-6 28/11/2026 — trước trong bộ nhớ tiến trình): mọi tiến trình đếm chung, khởi động lại tiến trình
+   không đếm lại. Mỗi lần đếm giữ một chỗ của cổng phiên CSDL (csdl.Cong) như một yêu cầu — dồn đăng nhập không chiếm hết luồng / kết nối.
+   Không tới được CSDL thì lỗi như tuyến đăng nhập (cũng cần CSDL) — không cho qua mà không đếm.
 3. Cỡ thân: Content-Length vượt trần → 413 `qua_lon` trước khi đọc thân; thân không có Content-Length (chunked) thì đếm khi đọc, vượt
    trần cũng trả 413. Trần TRAN_THAN (= tuyến lớn nhất, nhap.py) khi có header Authorization; không có thì TRAN_KHONG_DANG_NHAP — tuyến
    không đăng nhập chỉ nhận JSON nhỏ (đăng nhập), mà FastAPI đọc hết thân TRƯỚC khi kiểm phiên. Mỗi tuyến tải lên vẫn giữ trần riêng.
@@ -21,10 +23,15 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
 import json
 import logging
 import math
-import time
-from collections import deque
+from datetime import timedelta
 
+from sqlalchemy import delete, func, select, tuple_, update
+from sqlalchemy.dialects.postgresql import insert
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
+
+from trung_tam import mo_hinh as M
+from trung_tam.loi import LoiApi
 
 nhat_ky = logging.getLogger('trung_tam')
 
@@ -33,7 +40,7 @@ TRAN_THAN = 300 * 1024 * 1024                 # = trung_tam/routers/nhap.py CO_T
 TRAN_KHONG_DANG_NHAP = 1024 * 1024
 SO_LAN, CUA_SO_GIAY = 10, 60
 TUYEN_GIOI_HAN = frozenset({('POST', '/api/v1/dang-nhap/google'), ('POST', '/api/v1/dang-nhap/ma-ghep')})
-SO_KHOA_TOI_DA = 10_000                       # quá số IP này thì dọn các IP đã hết cửa sổ (bộ nhớ không phình mãi)
+_BAY_GIO = func.clock_timestamp()             # giờ của CSDL, chung mọi tiến trình (now() đứng yên suốt một giao dịch)
 
 # Bản web (docs/ban-web.md mục 2): script ngoài chỉ có Google Identity Services; ảnh nền trang Bản đồ (ui/web/src/components/chung/
 # ban-do/ban-do-leaflet.ts: Google vệ tinh / bản đồ, Esri, OSM); blob: = ảnh trang / PDF tải bằng fetch rồi mở bằng URL blob.
@@ -77,27 +84,38 @@ def ip_that(scope, headers=None):
     return ip
 
 
-class GioiHan:
-    """Cửa sổ trượt: mỗi khóa giữ thời điểm các lần trong CUA_SO_GIAY giây gần nhất. Chỉ chạy trên vòng sự kiện của uvicorn (middleware
-    async) — không cần khóa luồng."""
+def thu(phien, tuyen, ip, so_lan=SO_LAN, cua_so=CUA_SO_GIAY):
+    """Ghi một lần cho (tuyến, IP) → 0 khi được; quá giới hạn → số giây phải chờ (> 0), lần này không được ghi. Cửa sổ trượt: dòng của
+    (tuyến, IP) giữ thời điểm các lần trong `cua_so` giây gần nhất, khóa dòng (FOR UPDATE) tới hết giao dịch — hai lần cùng lúc ở hai
+    tiến trình không cùng lọt quá `so_lan`. Dòng có lần cuối đã ra khỏi cửa sổ được dọn ở mỗi lần gọi (SKIP LOCKED: không chờ nhau)."""
+    B = M.GioiHanDangNhap
+    khoa = (B.tuyen == tuyen, B.ip == ip)
+    # dòng vừa bị lượt dọn của tiến trình khác xóa (FOR UPDATE thấy trống sau khi chờ) thì tạo lại
+    while (dong := phien.execute(select(B.lan, _BAY_GIO).where(*khoa).with_for_update()).first()) is None:
+        phien.execute(insert(B).values(tuyen=tuyen, ip=ip, luc=_BAY_GIO).on_conflict_do_nothing())
+    han = dong[1] - timedelta(seconds=cua_so)
+    lan = [t for t in dong[0] if t > han]
+    cho = (lan[0] - han).total_seconds() if len(lan) >= so_lan else 0
+    if not cho:
+        lan.append(dong[1])
+    phien.execute(update(B).where(*khoa).values(lan=lan, luc=lan[-1]))
+    phien.execute(delete(B).where(tuple_(B.tuyen, B.ip).in_(
+        select(B.tuyen, B.ip).where(B.luc <= han).with_for_update(skip_locked=True))).execution_options(synchronize_session=False))
+    return cho
 
-    def __init__(self, so_lan=SO_LAN, cua_so=CUA_SO_GIAY, dong_ho=time.monotonic):
-        self.so_lan, self.cua_so, self.dong_ho = so_lan, cua_so, dong_ho
-        self._lan = {}
 
-    def thu(self, khoa):
-        """Ghi một lần cho khóa → 0 khi được; quá giới hạn → số giây phải chờ (> 0), lần này không được ghi."""
-        bay_gio = self.dong_ho()
-        q = self._lan.setdefault(khoa, deque())
-        while q and q[0] <= bay_gio - self.cua_so:
-            q.popleft()
-        if len(q) >= self.so_lan:
-            return q[0] + self.cua_so - bay_gio
-        q.append(bay_gio)
-        if len(self._lan) > SO_KHOA_TOI_DA:
-            for k in [k for k, v in self._lan.items() if not v or v[-1] <= bay_gio - self.cua_so]:
-                del self._lan[k]
-        return 0
+def _thu_mot_lan(nha_may, tuyen, ip):
+    with nha_may.begin() as phien:
+        return thu(phien, tuyen, ip)
+
+
+async def _dem(state, tuyen, ip):
+    """Một lần đếm: chỗ của cổng phiên CSDL (hết hạn chờ → LoiApi 503 `qua_tai`), rồi một giao dịch ngắn trong nhóm luồng."""
+    tra = await state.cong.vao(f'POST {tuyen}')
+    try:
+        return await run_in_threadpool(_thu_mot_lan, state.nha_may_phien, tuyen, ip)
+    finally:
+        tra()
 
 
 async def _tra_json(send, status, than, them=()):
@@ -113,9 +131,8 @@ def _qua_lon(tran):
 
 
 class LopBaoMat:
-    def __init__(self, app, gioi_han=None):
+    def __init__(self, app):
         self.app = app
-        self.gioi_han = gioi_han or GioiHan()
 
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http':
@@ -125,7 +142,10 @@ class LopBaoMat:
 
         if (scope['method'], duong) in TUYEN_GIOI_HAN:
             ip = ip_that(scope, headers)
-            cho = self.gioi_han.thu((duong, ip))
+            try:
+                cho = await _dem(scope['app'].state, duong, ip)
+            except LoiApi as e:                                     # cổng phiên CSDL đầy: 503 `qua_tai` như mọi tuyến
+                return await _tra_json(send, e.status, e.than(), [(b'retry-after', str(e.chi_tiet['thu_lai_sau']).encode())])
             if cho:
                 nhat_ky.warning('quá giới hạn tần suất · %s %s · IP %s', scope['method'], duong, ip)
                 giay = max(1, math.ceil(cho))
