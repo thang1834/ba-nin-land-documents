@@ -61,7 +61,8 @@ from urllib.parse import quote
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi import APIRouter, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -70,10 +71,12 @@ from starlette.requests import Request
 
 from trung_tam import don_phien as DPT
 from trung_tam import dong_bo, lich_su, nhat_ky
+from trung_tam import giai_ma as GM
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
+from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
-from trung_tam.csdl import PHIEN
+from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, LoiApi
@@ -559,13 +562,25 @@ def hoi_phien(id_: int, request: Request, id: str = Query(..., max_length=40), a
     return _trang_thai(phien, ai, d, _xu_ly(phien, kho, kd, d))
 
 
+class _NapAnhVao(TL.Form):
+    don_id: str = Field(..., max_length=40)
+    loai: Literal['truoc', 'sau', 'chu_ky']
+    tep: UploadFile
+
+
 @router.post('/dia-ban/{id_}/nhap-don/anh')
-def nap_anh(id_: int, request: Request, don_id: str = Form(..., max_length=40), loai: Literal['truoc', 'sau', 'chu_ky'] = Form(...),
-            tep: UploadFile = File(...), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+async def nap_anh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Ảnh chọn từ file / Ký trên màn hình → ảnh gốc của đơn đang mở (như điện thoại gửi — routers/don_mo.nhan_anh) rồi xử lý ngay.
     Thẻ CCCD (truoc / sau) nhận cả file PDF quét như 8501: lấy trang đầu thành ảnh PNG (core/nhap_don_form.trang_dau_pdf) rồi đi tiếp
-    như ảnh — ảnh gốc giữ trong đơn đang mở là trang PNG đó; chữ ký không nhận PDF."""
-    _dia_ban(phien, ai, id_, 'sua')
+    như ảnh — ảnh gốc giữ trong đơn đang mở là trang PNG đó; chữ ký không nhận PDF. Quyền sửa địa bàn kiểm TRƯỚC khi nhận tệp; PDF
+    giải mã trong tiến trình con có hạn giờ / trần bộ nhớ (BM-11 — trung_tam/tai_len, trung_tam/giai_ma)."""
+    await run_in_threadpool(_dia_ban, phien, ai, id_, 'sua')
+    await run_in_threadpool(nha, phien)
+    async with TL.nhan(request, _NapAnhVao) as vao:
+        return await run_in_threadpool(_nap_anh, phien, ai, request, id_, vao.don_id, vao.loai, vao.tep)
+
+
+def _nap_anh(phien, ai, request, id_, don_id, loai, tep):
     du_lieu = tep.file.read(DM.ANH_TOI_DA + 1)
     if len(du_lieu) > DM.ANH_TOI_DA:
         raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
@@ -573,7 +588,13 @@ def nap_anh(id_: int, request: Request, don_id: str = Form(..., max_length=40), 
         if loai == 'chu_ky':
             raise LoiApi(415, 'anh_sai', 'Chữ ký phải là file ảnh JPG / PNG chỉ có chữ ký (không nhận PDF).', truong='tep')
         try:
-            du_lieu = loi()[1].trang_dau_pdf(du_lieu)
+            du_lieu = GM.trang_dau_pdf(du_lieu)
+        except GM.QuaHan as e:
+            raise LoiApi(422, GM.MA_QUA_HAN, str(e), truong='tep') from None
+        except GM.QuaNang as e:
+            raise LoiApi(413, GM.MA_QUA_NANG, str(e), truong='tep') from None
+        except LoiApi:                                  # 503 qua_tai: đủ tiến trình con giải mã đang chạy
+            raise
         except Exception as e:  # noqa: BLE001 — PDF hỏng / không render được: báo câu, không 500
             raise LoiApi(415, 'anh_sai', f'Không đọc được trang đầu của PDF: {loi()[2].cau_loi(e)}', truong='tep') from None
     elif not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
@@ -604,10 +625,13 @@ def _the_tu_gt(phien, kho, ai, don):
     GT.pdf không còn trong kho / không đọc được → {} (giữ GT.pdf như cũ, form không có ảnh thẻ)."""
     import hashlib
     try:
-        trang = loi()[1].the_tu_gt_pdf(kho.mo(phien.get(M.Tep, don.tep_cccd_id).sha256).read_bytes())
+        # GT.pdf do điện thoại gửi: giải mã trong tiến trình con có hạn giờ / trần bộ nhớ (BM-11, trung_tam/giai_ma)
+        trang = GM.the_tu_gt_pdf(kho.mo(phien.get(M.Tep, don.tep_cccd_id).sha256).read_bytes())
     except KhongCoTep:
         return {}
-    except Exception:  # noqa: BLE001 — PDF hỏng / lạ: không chặn việc mở đơn để sửa
+    except LoiApi:                                      # 503 qua_tai: máy chủ đang giải mã đủ tệp — mở lại sau vài giây
+        raise
+    except Exception:  # noqa: BLE001 — PDF hỏng / lạ / quá hạn: không chặn việc mở đơn để sửa
         return {}
     ra = {}
     for loai, (b, la_the) in zip(('truoc', 'sau'), trang):

@@ -243,6 +243,9 @@ BUOC = [
     B('dm_anh_da_dong', 'nv', 'POST', DM + '/{d2}/anh', **_tep(JPEG, 'sau')),
     B('dm_anh_nguoi_khac', 'nv', 'POST', DM + '/{d3}/anh', **_tep(JPEG, 'sau')),
     B('dm_anh_khong_co', 'nv', 'POST', DM + '/999999/anh', **_tep(JPEG, 'sau')),
+    # quyền / đơn kiểm TRƯỚC ảnh (BM-11, 28/11/2026): ảnh sai mà đơn của địa bàn không quyền / không có → 403 / 404, không 415
+    B('dm_anh_sai_nguoi_khac', 'nv', 'POST', DM + '/{d3}/anh', **_tep(b'GIF89a...', 'sau', 'a.gif', 'image/gif')),
+    B('dm_anh_sai_khong_co', 'nv', 'POST', DM + '/999999/anh', **_tep(b'GIF89a...', 'sau', 'a.gif', 'image/gif')),
     B('dm_anh_chua_dang_nhap', None, 'POST', DM + '/{d1}/anh', **_tep(JPEG, 'sau')),
     B('dm_anh_loai_sai', 'nv', 'POST', DM + '/{d1}/anh', 'python', **_tep(JPEG, 'mat')),
     B('dm_anh_thieu_tep', 'nv', 'POST', DM + '/{d1}/anh', 'python', data={'loai': 'sau'}),

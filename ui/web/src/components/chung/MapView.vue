@@ -11,9 +11,10 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { PHIM, taoBanDo, type BanDo, type DuLieuTo, type KetQuaTimChu, type ThuocTinh, type ToTatCa } from './ban-do/ban-do-leaflet'
 import { usePhimTrang } from '../../api/phim-trang'
+import HopInTo from './HopInTo.vue'
 
 const props = withDefaults(defineProps<{ duLieu: DuLieuTo | null; cao?: number; dangNap?: string; tatCaTo?: ToTatCa[]
-  timChu: (q: string) => Promise<KetQuaTimChu> }>(), { cao: 560, dangNap: '', tatCaTo: () => [] })
+  timChu: (q: string) => Promise<KetQuaTimChu>; tenDiaBan?: string }>(), { cao: 560, dangNap: '', tatCaTo: () => [], tenDiaBan: '' })
 const emit = defineEmits<{ chonThua: [p: ThuocTinh, bo: 'chinh' | 'phu' | 'tat_ca']; doiTo: [to: string]; full: [full: boolean, cot: boolean]
   moThua: [to: string, ma: string] }>()
 
@@ -23,6 +24,7 @@ const khung = ref<HTMLElement | null>(null)
 const KBD: Record<string, string[]> = { 'Space': ['space'], 'Esc': ['escape'], '+ / −': ['+', '-'], '← ↑ → ↓': ['arrowleft', 'arrowup', 'arrowright', 'arrowdown'] }
 usePhimTrang(() => PHIM.map(([k, nhan]) => ({ nhan, kbds: KBD[k] ?? [k.toLowerCase()], nhom: 'Bản đồ' })))
 let bd: BanDo | null = null
+const moIn = ref(false)
 
 onMounted(() => {
   bd = taoBanDo(khung.value!, {
@@ -31,6 +33,7 @@ onMounted(() => {
     full: (f, c) => emit('full', f, c),
     timChu: q => props.timChu(q),
     moThua: (to, ma) => emit('moThua', to, ma),
+    moIn: () => { bd?.thoatFull(); moIn.value = true },
   })
   if (props.duLieu) bd.datDuLieu(props.duLieu)
   bd.datTatCa(props.tatCaTo)
@@ -52,6 +55,7 @@ defineExpose({
 
 <template>
   <div ref="khung" class="gtdd-ban-do" :style="{ height: `${cao}px` }" />
+  <HopInTo v-model:open="moIn" :lay-du-lieu="() => bd?.duLieuIn() ?? null" :ten-dia-ban="tenDiaBan" />
 </template>
 
 <style scoped>
