@@ -6,8 +6,8 @@
 //! - bìa (trang GCN 1) đổi hình mà máy chủ sẽ đọc lại mã từ bìa (`_hen_doc_bia` — RapidOCR chạy nền sau khi trả lời);
 //! - điện thoại xóa trang / lấy GT cho hồ sơ ĐÃ CHUYỂN (`_mo_cho_dien_thoai` tự Thu hồi: gỡ việc OCR, gỡ kết quả OCR khỏi phiên).
 //!
-//! Ở lại Python cả tuyến: gửi trang (chuẩn hóa ảnh, tự dò góc ngay trong tuyến), Chỉnh 4 góc, đọc vùng (RapidOCR), Thu hồi, Chuyển (ghép
-//! PDF), dọn ảnh cũ, xem ảnh trang.
+//! Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ: `tiep_nhan_anh.rs` (dùng chung các hàm `pub(super)` ở đây); xem ảnh trang: `tep/tiep_nhan.rs`. Ở lại
+//! Python cả tuyến: gửi trang (chuẩn hóa ảnh, tự dò góc ngay trong tuyến), đọc vùng (RapidOCR), Chuyển (ghép PDF).
 
 use hyper::StatusCode;
 use loi::ma::{khoa_ma_ho_so, ma_tu_thu_muc};
@@ -24,9 +24,9 @@ use crate::bang_py::{TN_LOI_MA, TN_TEN_TRANG_THAI};
 use crate::loi_api::{Kq, Loi, api, cam, khong_co};
 use crate::tuyen::tiep_nhan::json_mot;
 
-const DOI_TUONG: &str = "tn_ho_so";
+pub(super) const DOI_TUONG: &str = "tn_ho_so";
 const KHONG_CO: &str = "Không có hồ sơ tiếp nhận này (có thể đã bị xóa).";
-const KHONG_CO_TRANG: &str = "Trang này không còn trong hồ sơ.";
+pub(super) const KHONG_CO_TRANG: &str = "Trang này không còn trong hồ sơ.";
 /// tiep_nhan.CHO: đã Hoàn tất, chưa chuyển.
 const CHO: [&str; 3] = ["cho_chuyen", "trung", "loi_chuyen"];
 /// tiep_nhan.XONG
@@ -42,12 +42,12 @@ const CHU_MA: Chu = Chu {
     mau: None,
 };
 
-fn la_xong(tt: &str) -> bool {
+pub(super) fn la_xong(tt: &str) -> bool {
     XONG.contains(&tt)
 }
 
 /// Tên trạng thái viết thường như `TEN_TRANG_THAI[tt].lower()` của câu báo — câu bản Python ghép "Hồ sơ đã {…}" nên ra hai chữ "đã".
-fn ten_thuong(tt: &str) -> String {
+pub(super) fn ten_thuong(tt: &str) -> String {
     TN_TEN_TRANG_THAI
         .iter()
         .find(|(k, _)| *k == tt)
@@ -55,11 +55,11 @@ fn ten_thuong(tt: &str) -> String {
         .to_lowercase()
 }
 
-fn loi_409(ma: &str, cau: &str) -> Loi {
+pub(super) fn loi_409(ma: &str, cau: &str) -> Loi {
     api(StatusCode::CONFLICT, ma, cau, None)
 }
 
-fn loi_422(ma: &str, cau: &str, truong: Option<&str>) -> Loi {
+pub(super) fn loi_422(ma: &str, cau: &str, truong: Option<&str>) -> Loi {
     api(StatusCode::UNPROCESSABLE_ENTITY, ma, cau, truong.map(|t| ("truong", json!(t))))
 }
 
@@ -76,15 +76,15 @@ async fn khong_co_thon(g: &mut Ghi<'_>, dia_ban_id: i64, thon: &str) -> Kq<Loi> 
 
 // ------------------------------------------------------------------------------------------------------------ đọc
 /// Các cột của tn_ho_so bản Rust cần để quyết định (JSON trả về đọc lại bằng `json_mot`).
-struct Hs {
-    id: i64,
-    dia_ban_id: i64,
-    ngay: String,
-    ma: Option<String>,
-    trang_thai: String,
-    phien_ban: i32,
-    nguoi_dung_id: Option<i64>,
-    gt_chep_tu: Option<i64>,
+pub(super) struct Hs {
+    pub(super) id: i64,
+    pub(super) dia_ban_id: i64,
+    pub(super) ngay: String,
+    pub(super) ma: Option<String>,
+    pub(super) trang_thai: String,
+    pub(super) phien_ban: i32,
+    pub(super) nguoi_dung_id: Option<i64>,
+    pub(super) gt_chep_tu: Option<i64>,
 }
 
 macro_rules! cot_hs {
@@ -109,7 +109,7 @@ impl Hs {
 }
 
 /// tiep_nhan.doc (khoa: FOR UPDATE) — không có → 404.
-async fn doc(g: &mut Ghi<'_>, id: i64, khoa: bool) -> Kq<Hs> {
+pub(super) async fn doc(g: &mut Ghi<'_>, id: i64, khoa: bool) -> Kq<Hs> {
     let sql = if khoa {
         concat!("SELECT ", cot_hs!(), " FROM tn_ho_so WHERE id = $1 FOR UPDATE")
     } else {
@@ -122,7 +122,7 @@ async fn doc(g: &mut Ghi<'_>, id: i64, khoa: bool) -> Kq<Hs> {
 }
 
 /// tiep_nhan.kiem_xoa: Hủy / Thu hồi chỉ người gửi + quản trị viên, không thì 403 khong_du_quyen.
-fn kiem_xoa(g: &Ghi<'_>, h: &Hs, viec: &str) -> Kq<()> {
+pub(super) fn kiem_xoa(g: &Ghi<'_>, h: &Hs, viec: &str) -> Kq<()> {
     if g.ai.la_admin() || h.nguoi_dung_id == Some(g.ai.nguoi_id) {
         Ok(())
     } else {
@@ -138,7 +138,7 @@ async fn ho_so_sua(g: &mut Ghi<'_>, id: i64, khoa: bool) -> Kq<Hs> {
 }
 
 /// routers/tiep_nhan._dia_ban(…, 'sua')
-async fn dia_ban_sua(g: &mut Ghi<'_>, id: i64) -> Kq<()> {
+pub(super) async fn dia_ban_sua(g: &mut Ghi<'_>, id: i64) -> Kq<()> {
     let co: Option<i64> = sqlx::query_scalar("SELECT id FROM dia_ban WHERE id = $1")
         .bind(id)
         .fetch_optional(&mut *g.kn)
@@ -161,10 +161,10 @@ async fn co_thon(g: &mut Ghi<'_>, dia_ban_id: i64, ten: &str) -> Kq<bool> {
 
 /// Một trang (id, loại, stt).
 #[derive(Clone)]
-struct Tr {
-    id: i64,
-    loai: String,
-    stt: i32,
+pub(super) struct Tr {
+    pub(super) id: i64,
+    pub(super) loai: String,
+    pub(super) stt: i32,
 }
 
 /// tiep_nhan.cac_trang của một hồ sơ: GCN trước, theo stt (cùng ORDER BY với bản Python).
@@ -185,7 +185,7 @@ async fn cac_trang(g: &mut Ghi<'_>, ho_so_id: i64) -> Kq<Vec<Tr>> {
 }
 
 /// phien.get(M.TnTrang, id) thuộc hồ sơ này, không thì None.
-async fn trang_cua(g: &mut Ghi<'_>, ho_so_id: i64, trang_id: i64) -> Kq<Option<Tr>> {
+pub(super) async fn trang_cua(g: &mut Ghi<'_>, ho_so_id: i64, trang_id: i64) -> Kq<Option<Tr>> {
     sqlx::query("SELECT id, loai, stt, ho_so_id FROM tn_trang WHERE id = $1")
         .bind(trang_id)
         .fetch_optional(&mut *g.kn)
@@ -213,9 +213,9 @@ async fn dem_loai(g: &mut Ghi<'_>, ho_so_id: i64, loai: &str) -> Kq<i64> {
 
 // ------------------------------------------------------------------------------------------------------------ bìa
 /// tiep_nhan._hinh_bia: (id, tệp, góc) của trang GCN 1.
-type HinhBia = Option<(i64, i64, Option<String>)>;
+pub(super) type HinhBia = Option<(i64, i64, Option<String>)>;
 
-async fn hinh_bia(g: &mut Ghi<'_>, ho_so_id: i64) -> Kq<HinhBia> {
+pub(super) async fn hinh_bia(g: &mut Ghi<'_>, ho_so_id: i64) -> Kq<HinhBia> {
     sqlx::query("SELECT id, tep_id, goc::text AS goc FROM tn_trang WHERE ho_so_id = $1 AND loai = 'GCN' ORDER BY stt, id LIMIT 1")
         .bind(ho_so_id)
         .fetch_optional(&mut *g.kn)
@@ -225,7 +225,7 @@ async fn hinh_bia(g: &mut Ghi<'_>, ho_so_id: i64) -> Kq<HinhBia> {
 }
 
 /// tiep_nhan._sau_doi_bia → bìa đổi hình (bia_rev + 1; mã máy chủ đọc thì cần kiểm lại, lý do 'bia_doi').
-async fn sau_doi_bia(g: &mut Ghi<'_>, ho_so_id: i64, truoc: &HinhBia) -> Kq<bool> {
+pub(super) async fn sau_doi_bia(g: &mut Ghi<'_>, ho_so_id: i64, truoc: &HinhBia) -> Kq<bool> {
     if hinh_bia(g, ho_so_id).await? == *truoc {
         return Ok(false);
     }
@@ -243,7 +243,7 @@ async fn sau_doi_bia(g: &mut Ghi<'_>, ho_so_id: i64, truoc: &HinhBia) -> Kq<bool
 
 /// Bìa vừa đổi hình và bản Python sẽ hẹn đọc mã từ bìa (routers/tiep_nhan._hen_doc_bia → tiep_nhan.can_doc_bia): việc nền đó chỉ bản Python
 /// làm — nhường cả yêu cầu.
-async fn nhuong_neu_doc_bia(g: &mut Ghi<'_>, ho_so_id: i64, doi_bia: bool) -> Kq<()> {
+pub(super) async fn nhuong_neu_doc_bia(g: &mut Ghi<'_>, ho_so_id: i64, doi_bia: bool) -> Kq<()> {
     if !doi_bia {
         return Ok(());
     }
@@ -263,7 +263,7 @@ async fn nhuong_neu_doc_bia(g: &mut Ghi<'_>, ho_so_id: i64, doi_bia: bool) -> Kq
 
 // ------------------------------------------------------------------------------------------------------------ ghi chung
 /// tiep_nhan._sua + phat(phien, 'sua', h): rev + 1, sự kiện tn_ho_so.
-async fn sua_va_phat(g: &mut Ghi<'_>, ho_so_id: i64, loai: &str) -> Kq<()> {
+pub(super) async fn sua_va_phat(g: &mut Ghi<'_>, ho_so_id: i64, loai: &str) -> Kq<()> {
     let r = sqlx::query(
         "UPDATE tn_ho_so SET phien_ban = phien_ban + 1, sua_luc = now() WHERE id = $1
          RETURNING dia_ban_id, to_char(ngay, 'YYYY-MM-DD') AS ngay, trang_thai, phien_ban",
@@ -291,7 +291,7 @@ async fn phat(g: &mut Ghi<'_>, r: &PgRow, ho_so_id: i64, loai: &str) -> Kq<()> {
 }
 
 /// nhat_ky.ghi cho hồ sơ tiếp nhận.
-async fn nhat_ky<T: Serialize + Sync, S: Serialize + Sync>(
+pub(super) async fn nhat_ky<T: Serialize + Sync, S: Serialize + Sync>(
     g: &mut Ghi<'_>,
     h: &Hs,
     hanh_dong: &str,
@@ -310,7 +310,7 @@ async fn nhat_ky<T: Serialize + Sync, S: Serialize + Sync>(
 }
 
 /// RevVao.rev (`int | None = None`).
-fn doc_rev(t: &mut Than) -> Option<i64> {
+pub(super) fn doc_rev(t: &mut Than) -> Option<i64> {
     match t.so("rev", i64::MIN, i64::MAX) {
         Co::Gt(v) => Some(v),
         _ => None,
@@ -319,7 +319,7 @@ fn doc_rev(t: &mut Than) -> Option<i64> {
 
 /// routers/tiep_nhan._ghi phần trước việc: hồ sơ (404), quyền sửa (403), của người khác (404), Idempotency-Key (gửi lại → phản hồi đã
 /// lưu), khóa hàng, `rev` lệch → 409 du_lieu_doi kèm hồ sơ hiện tại (không kèm kiểm lô).
-async fn vao_viec(g: &mut Ghi<'_>, id: i64, lap: &mut Lap, rev: Option<i64>) -> Kq<Result<Hs, TraLoi>> {
+pub(super) async fn vao_viec(g: &mut Ghi<'_>, id: i64, lap: &mut Lap, rev: Option<i64>) -> Kq<Result<Hs, TraLoi>> {
     ho_so_sua(g, id, false).await?;
     if let Some(cu) = g.lap_lai(lap).await? {
         return Ok(Err(cu));
@@ -347,13 +347,13 @@ async fn vao_viec(g: &mut Ghi<'_>, id: i64, lap: &mut Lap, rev: Option<i64>) -> 
 }
 
 /// Cuối routers/tiep_nhan._ghi: hồ sơ mới (kèm kiểm lô) → lưu phản hồi cho Idempotency-Key.
-async fn ra_ho_so(g: &mut Ghi<'_>, lap: &Lap, id: i64, status: StatusCode) -> Kq<TraLoi> {
+pub(super) async fn ra_ho_so(g: &mut Ghi<'_>, lap: &Lap, id: i64, status: StatusCode) -> Kq<TraLoi> {
     let than = json_mot(g.kn, &g.ai, id, true).await?;
     g.tra_lap(lap, status, &than).await
 }
 
 /// Tuyến dạng `_ghi` thân RevVao: (id, khóa lặp, rev) theo thứ tự FastAPI kiểm.
-fn dau_rev(g: &Ghi<'_>) -> Kq<(i64, Lap, Option<i64>)> {
+pub(super) fn dau_rev(g: &Ghi<'_>) -> Kq<(i64, Lap, Option<i64>)> {
     let id = g.id()?;
     let lap = g.doc_khoa_lap()?;
     let mut t = g.than()?;
@@ -603,12 +603,12 @@ pub async fn xoay(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     ra_ho_so(g, &lap, id, StatusCode::OK).await
 }
 
-fn trang_id(g: &Ghi<'_>) -> Kq<i64> {
+pub(super) fn trang_id(g: &Ghi<'_>) -> Kq<i64> {
     g.so.get(1).copied().ok_or(Loi::Nhuong("thiếu id trang"))
 }
 
 /// tiep_nhan._phai_sua_duoc
-fn phai_sua_duoc(h: &Hs) -> Kq<()> {
+pub(super) fn phai_sua_duoc(h: &Hs) -> Kq<()> {
     if la_xong(&h.trang_thai) {
         let them = if h.trang_thai == "da_chuyen" {
             " (Thu hồi trước)."
