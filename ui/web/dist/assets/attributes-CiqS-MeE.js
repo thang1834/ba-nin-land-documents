@@ -1,0 +1,1 @@
+import{I as e,P as t,Vt as n}from"./Button-Dt-MBBZW.js";function r(){let e=n()?.vnode?.scopeId;return e?{[e]:``}:{}}var i=[`onPointermove`,`onPointerenter`,`onPointerleave`,`data-grace-area-trigger`];function a(n,r){return r===`root`?e(n,i):t(n,[`data-state`,...i])}export{r as n,a as t};
