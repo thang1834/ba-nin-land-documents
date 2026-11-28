@@ -78,6 +78,8 @@ class MayChuGia:
 
     def tao_drive(self):
         may = self
+        if self.drive == 'thieu_token':                        # = van_hanh.drive() khi máy chủ không có sao_luu_drive.json
+            raise SystemExit('Chưa có token Drive (/etc/banin/sao_luu_drive.json)')
 
         class Dr:
             def tai_ve(self, id_, dich, sha256_mong_doi=None):
@@ -126,10 +128,13 @@ def test_keo_tang_dan_kiem_sha_va_bao_may_chu(vh, kb, tmp_path):
     assert (kq['tep_moi'], kq['bao_may_chu'], kq['tep_o_day'], kq['tren_may_chu']) == (1, 1, 3, 3)
     assert (ban_sao / 'kho_tep' / c[:2] / c[2:4] / c).is_file()
     assert not list((ban_sao / 'kho_tep').rglob('*.tam'))
-    # không có gì mới: không gọi tai / xac-nhan
+    # không có gì mới: không gọi tai; xac-nhan vẫn gọi (danh sách trống) để máy chủ ghi giờ kéo xong
     mc.goi_lan.clear()
+    lan = kho / '.ban_sao' / 'lan_nhan'
+    os.utime(lan, (1, 1))
     kq = kb.keo(mc, ban_sao)
-    assert kq['tep_moi'] == 0 and mc.goi_lan == ['csdl', 'liet-ke']
+    assert kq['tep_moi'] == 0 and mc.goi_lan == ['csdl', 'liet-ke', 'xac-nhan']
+    assert time.time() - lan.stat().st_mtime < 600
 
 
 def test_keo_tep_lech_sha_bo_va_ma_thoat_2(vh, kb, tmp_path, monkeypatch):
@@ -166,6 +171,94 @@ def test_keo_tep_chi_con_tren_drive_va_drive_hong(vh, kb, tmp_path):
     assert (ban_sao / 'kho_tep' / roi[:2] / roi[2:4] / roi).read_bytes() == b'da roi dia'
     assert not list((tmp_path / 'tt').iterdir())                               # tệp tải tạm từ Drive đã dọn
     assert tren_dia
+
+
+def test_thieu_token_drive_systemexit_khong_dut_luong_tar(vh, kb, tmp_path):
+    """Kiểm chéo #843: máy chủ thiếu sao_luu_drive.json mà còn dấu .drive/ → drive() ném SystemExit. Tệp chỉ còn trên Drive đứng ĐẦU
+    danh sách không được làm hỏng cả luồng tar: bỏ tệp đó (chưa lấy, mã thoát 2), các tệp sau vẫn kéo + xác nhận. KeyboardInterrupt
+    thì không nuốt."""
+    kho, ban_sao = tmp_path / 'kho', tmp_path / 'ban_sao'
+    sau = _ghi_kho(kho, b'tep tren dia')
+    i = 0
+    while (roi := _sha(b'roi %d' % i)) > sau:
+        i += 1
+    _ghi_kho(kho, b'roi %d' % i, 'id_roi')
+    (kho / roi[:2] / roi[2:4] / roi).unlink()
+    mc = MayChuGia(vh, kho)
+    mc.drive = 'thieu_token'
+    assert kb.main(['u@m', '--khoa', 'k', '--thu-muc', str(ban_sao)], goi=mc) == 2
+    assert (ban_sao / 'kho_tep' / sau[:2] / sau[2:4] / sau).read_bytes() == b'tep tren dia'
+    assert (kho / '.ban_sao' / sau[:2] / sau[2:4] / sau).is_file() and not (kho / '.ban_sao' / roi[:2] / roi[2:4] / roi).exists()
+    assert 'chưa lấy được 1 (chỉ còn trên Drive 1)' in (ban_sao / 'nhat_ky.txt').read_text(encoding='utf-8')
+
+    def ngat():
+        raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        vh.ban_sao_tai([roi], io.BytesIO(), kho, tao_drive=ngat, in_loi=lambda s: None)
+
+
+def test_keo_tep_het_cho_trong_luc_nhan_dung_som(vh, kb, tmp_path):
+    """Kiểm chéo #843: cỡ tệp chỉ còn trên Drive máy chủ không biết (None) nên kiểm trước "đủ chỗ + 1 GB" lọt — keo_tep kiểm lại trước
+    mỗi tệp, dừng sớm với câu rõ, không để tệp tạm."""
+    kho, ban_sao = tmp_path / 'kho', tmp_path / 'ban_sao'
+    roi = _ghi_kho(kho, b'R' * 5000, 'id_roi')
+    (kho / roi[:2] / roi[2:4] / roi).unlink()
+    mc = MayChuGia(vh, kho)
+    mc.drive = {'id_roi': b'R' * 5000}
+
+    class Dia:
+        free = kb.DU_TRU_BYTE + 1000
+    with pytest.raises(kb.LoiKeo, match=r'sắp hết chỗ: còn .* tệp kế 0\.0 MB \+ 1 GB để trống — dừng, đã giữ 0 tệp'):
+        kb.keo(mc, ban_sao, cho_trong=lambda _: Dia)
+    assert not (ban_sao / 'kho_tep' / roi[:2] / roi[2:4] / roi).exists() and not list(ban_sao.rglob('*.tam'))
+    Dia.free = kb.DU_TRU_BYTE + 6000
+    assert kb.keo(mc, ban_sao, cho_trong=lambda _: Dia)['tep_moi'] == 1
+
+
+def test_keo_tep_luong_dut_giua_tep_xoa_tep_tam(vh, kb, tmp_path):
+    """Kiểm chéo #843: luồng tar đứt giữa một tệp → LoiKeo, không để lại <sha>.tam; tệp chưa đủ không thành tệp kho."""
+    kho, ban_sao = tmp_path / 'kho', tmp_path / 'ban_sao'
+    a = _ghi_kho(kho, b'A' * 5000)
+    mc = MayChuGia(vh, kho)
+
+    def dut(viec, vao=b''):
+        l = mc(viec, vao)
+        if viec == 'tai':
+            l.ra = io.BytesIO(l.ra.getvalue()[:512 + 2000])          # đầu mục tar + nửa tệp
+        return l
+    with pytest.raises(kb.LoiKeo, match='luồng tệp đứt giữa chừng'):
+        kb.keo(dut, ban_sao)
+    assert not list(ban_sao.rglob('*.tam')) and not (ban_sao / 'kho_tep' / a[:2] / a[2:4] / a).exists()
+
+
+def test_giu_0_bao_loi_tham_so(kb, tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        kb.main(['u@m', '--khoa', 'k', '--thu-muc', str(tmp_path / 'b'), '--giu', '0'], goi=lambda *a: pytest.fail('không được kéo'))
+    assert '--giu phải từ 1 trở lên' in capsys.readouterr().err and not (tmp_path / 'b').exists()
+
+
+def test_kiem_tra_bao_may_quan_tri_lau_chua_keo(vh, tmp_path):
+    """`kiem-tra`: có .ban_sao/ mà lần kéo xong gần nhất (.ban_sao/lan_nhan, chưa có thì giờ sửa của .ban_sao/) cũ hơn 3 ngày → báo; chưa
+    dùng bản sao máy quản trị thì không. Bản Rust: test_van_hanh_rust.py::test_kiem_tra_bao_ban_sao_may_quan_tri."""
+    from datetime import datetime, timezone
+    kho = tmp_path / 'kho'
+    luc = datetime.now(timezone.utc)
+    assert vh.danh_gia_ban_sao(kho, luc) is None                                # chưa có .ban_sao/
+    a = _ghi_kho(kho, b'a')
+    vh.ban_sao_xac_nhan([a], kho)
+    lan = kho / '.ban_sao' / 'lan_nhan'
+    assert lan.is_file() and vh.danh_gia_ban_sao(kho, luc) is None
+    cu = time.time() - 4.5 * 86400
+    os.utime(lan, (cu, cu))
+    assert vh.danh_gia_ban_sao(kho, luc).startswith('máy quản trị chưa kéo bản sao 4 ngày — ')
+    vh.ban_sao_xac_nhan([], kho)                                                # lượt kéo không có gì mới vẫn ghi giờ
+    assert vh.danh_gia_ban_sao(kho, luc) is None
+    lan.unlink()
+    os.utime(kho / '.ban_sao', (cu, cu))
+    assert '4 ngày' in vh.danh_gia_ban_sao(kho, luc)
+    trong = tmp_path / 'trong'
+    vh.ban_sao_xac_nhan([], trong)                                              # chưa có .ban_sao/: không tạo
+    assert not (trong / '.ban_sao').exists()
 
 
 def test_keo_giu_n_ban_dump_va_dump_lech_bo(vh, kb, tmp_path, monkeypatch):

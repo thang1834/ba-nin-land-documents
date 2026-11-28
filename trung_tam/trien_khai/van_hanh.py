@@ -83,6 +83,8 @@ MAU_SHA = re.compile(r'^[0-9a-f]{64}$')
 TEP_ENV_TT = Path('/etc/banin/trung_tam.env')
 THU_MUC_DAU = '.drive'             # = trung_tam.kho_tep.THU_MUC_DAU: dấu "tệp kho đã lên Drive" khi Drive giữ bản gốc
 THU_MUC_BAN_SAO = '.ban_sao'       # = trung_tam.kho_tep.THU_MUC_BAN_SAO: dấu "máy quản trị đã kéo tệp này" (ban-sao xac-nhan)
+TEP_LAN_NHAN = 'lan_nhan'          # .ban_sao/lan_nhan: giờ sửa = lần máy quản trị kéo xong gần nhất (ban-sao xac-nhan)
+TUOI_BAN_SAO_NGAY = 3              # có .ban_sao/ mà máy quản trị chưa kéo xong chừng này ngày → kiem-tra báo
 CHAM_DRIVE_GIO = 1                 # = trung_tam.kho_drive.CHAM_GIO
 THU_DRIVE_GIAY = 15 * 60           # gọi thử Drive bằng token tối đa 15 phút một lần (kiem-tra chạy 5 phút / lần)
 THU_DRIVE_LAP = 2                  # lỗi không phải do token (mạng, Google bận): hỏng chừng này lượt gọi thử liền mới báo
@@ -546,7 +548,8 @@ def ban_sao_tai(cac_sha, ra, goc=KHO_TEP, tao_drive=None, in_loi=lambda s: print
                 try:
                     dr = dr or (tao_drive or drive)()
                     dr.tai_ve(id_, p, sha256_mong_doi=sha)
-                except Exception as e:  # noqa: BLE001 — token chết, mạng: bỏ các tệp chỉ còn trên Drive, lượt sau thử lại
+                except (Exception, SystemExit) as e:  # noqa: BLE001 — token chết / thiếu (drive() ném SystemExit), mạng: bỏ các tệp
+                    # chỉ còn trên Drive, lượt sau thử lại — không để lỗi làm đứt luồng tar (các tệp sau không bao giờ kéo được)
                     in_loi(f'ban-sao tai: Drive không tải được {sha[:12]}… ({type(e).__name__}) — bỏ các tệp chỉ còn trên Drive lượt này')
                     drive_hong, bo = True, bo + 1
                     continue
@@ -578,6 +581,10 @@ def ban_sao_xac_nhan(cac_sha, goc=KHO_TEP):
         d.touch()
         os.chmod(d, 0o644)
         moi += 1
+    lan = Path(goc) / THU_MUC_BAN_SAO / TEP_LAN_NHAN       # keo_ban_sao.py gọi xac-nhan cuối MỖI lượt kéo xong, kể cả không có gì mới
+    if lan.parent.is_dir():
+        lan.touch()
+        os.chmod(lan, 0o644)
     return moi
 
 
@@ -695,6 +702,21 @@ def danh_gia_sao_luu(tt, luc, tuoi_gio=TUOI_SAO_LUU_GIO):
     if tuoi > tuoi_gio:
         return f'bản sao lưu mới nhất đã {tuoi:.0f} giờ (lần chạy gần nhất hỏng? journalctl -u banin-sao-luu)'
     return None
+
+
+def danh_gia_ban_sao(goc, luc, tuoi_ngay=TUOI_BAN_SAO_NGAY):
+    """Câu báo khi kho đang giữ tệp chờ máy quản trị kéo (.ban_sao/ có) mà lần kéo xong gần nhất (.ban_sao/lan_nhan, chưa có thì giờ
+    sửa của .ban_sao/) cũ hơn `tuoi_ngay` ngày; None khi ổn hay chưa dùng bản sao máy quản trị."""
+    d = Path(goc) / THU_MUC_BAN_SAO
+    try:
+        moc = (d / TEP_LAN_NHAN if (d / TEP_LAN_NHAN).is_file() else d).stat().st_mtime
+    except OSError:
+        return None
+    ngay = (luc.timestamp() - moc) / 86400
+    if ngay <= tuoi_ngay:
+        return None
+    return (f'máy quản trị chưa kéo bản sao {int(ngay)} ngày — máy chủ giữ trên đĩa mọi tệp kho máy đó chưa nhận, bộ đệm sẽ đầy dần '
+            'tới trần (máy quản trị bật chưa? xem nhat_ky.txt của keo_ban_sao.py, docs/quan-tri-may-chu.md mục 3)')
 
 
 def thu_drive():
@@ -818,6 +840,9 @@ def kiem(env):
         n = chua_len_drive()
         if n:
             vd['kho_drive'] = f'{n} tệp kho chưa lên Drive quá {CHAM_DRIVE_GIO} giờ (journalctl -u banin-kho-drive)'
+    cau = danh_gia_ban_sao(KHO_TEP, bay_gio())
+    if cau:
+        vd['ban_sao'] = cau
     cau = kiem_token_drive(bay_gio())
     if cau:
         vd['token_drive'] = cau

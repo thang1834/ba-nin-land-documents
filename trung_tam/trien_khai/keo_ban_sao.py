@@ -12,7 +12,7 @@ Mỗi lượt đi qua ssh như dua_len.py (cùng khóa, không mở cổng mới
      tạm, kiểm sha256 (lệch thì bỏ), rồi mới đổi tên. Tệp còn trên đĩa máy chủ đi thẳng (không dùng Drive); tệp đã rời đĩa thì máy chủ
      tải từ Drive cho (lượt đầu, hay sau khi máy này nghỉ lâu) — Drive hỏng thì đêm sau xin lại;
   3. báo máy chủ các tệp đã có ở đây (dấu .ban_sao/): từ đó máy chủ không dọn khỏi đĩa tệp nào máy này chưa nhận (trần bộ đệm vẫn là
-     chốt chặn cuối).
+     chốt chặn cuối). Báo cả khi không có gì mới: máy chủ ghi giờ kéo xong, `kiem-tra` báo khi máy này quá 3 ngày chưa kéo xong.
 Một dòng nhật ký mỗi lượt vào <thư mục>/nhat_ky.txt (và in ra). Mã thoát: 0 đủ; 2 thiếu một phần (tệp lệch sha256 / chưa lấy được — đêm
 sau thử lại); 1 hỏng (ssh, bản dump lệch, thiếu chỗ trống, thư mục sai).
 Thư mục mặc định %LOCALAPPDATA%\\BaNin\\ban-sao-may-chu (chỉ người dùng Windows này đọc được); không được nằm trong thư mục dự án (data/,
@@ -142,9 +142,10 @@ def bo_dump_cu(thu, giu):
     return len(cu)
 
 
-def keo_tep(goi, kho, xin):
+def keo_tep(goi, kho, xin, cho_trong=shutil.disk_usage):
     """Xin máy chủ các tệp `xin` (sha256) → (số tệp nhận, số byte, số tệp lệch sha256). Mỗi tệp: tên tạm, kiểm sha256, rồi đổi tên —
-    đứt giữa chừng thì tệp đã nhận vẫn giữ, lượt sau chỉ xin phần còn lại."""
+    đứt giữa chừng thì tệp đã nhận vẫn giữ (tệp tạm đang dở thì xóa), lượt sau chỉ xin phần còn lại. Trước mỗi tệp kiểm chỗ trống (cỡ
+    tệp chỉ còn trên Drive máy chủ không biết trước): ổ không còn đủ tệp đó + DU_TRU_BYTE thì dừng (LoiKeo)."""
     so = byte = lech = 0
     can = set(xin)
     with goi('tai', ''.join(s + '\n' for s in xin).encode('ascii')) as l:
@@ -154,19 +155,24 @@ def keo_tep(goi, kho, xin):
                     sha = m.name
                     if not m.isfile() or not MAU_SHA.fullmatch(sha) or sha not in can:
                         continue
+                    if (con := cho_trong(kho.goc).free) < m.size + DU_TRU_BYTE:
+                        raise LoiKeo(f'ổ của {kho.goc} sắp hết chỗ: còn {con / 1e9:.1f} GB, tệp kế {m.size / 1e6:.1f} MB + '
+                                     f'{DU_TRU_BYTE / 1e9:.0f} GB để trống — dừng, đã giữ {so} tệp nhận đủ; chọn thư mục ở ổ khác (--thu-muc)')
                     dich = kho.duong(sha)
                     dich.parent.mkdir(parents=True, exist_ok=True)
                     tam, h = dich.with_name(sha + '.tam'), hashlib.sha256()
                     nguon = tar.extractfile(m)
-                    with open(tam, 'wb') as f:
-                        while k := nguon.read(KHUC):
-                            h.update(k)
-                            f.write(k)
-                    if h.hexdigest() != sha:
-                        tam.unlink()
-                        lech += 1
-                        continue
-                    os.replace(tam, dich)
+                    try:
+                        with open(tam, 'wb') as f:
+                            while k := nguon.read(KHUC):
+                                h.update(k)
+                                f.write(k)
+                        if h.hexdigest() != sha:
+                            lech += 1
+                            continue
+                        os.replace(tam, dich)
+                    finally:
+                        tam.unlink(missing_ok=True)
                     so, byte = so + 1, byte + m.size
         except (tarfile.TarError, EOFError, OSError) as e:
             _xong(l, 'tai')
@@ -202,13 +208,12 @@ def keo(goi, thu_muc, giu=GIU_DUMP, cho_trong=shutil.disk_usage):
     if cho_trong(tm).free < can_byte + DU_TRU_BYTE:
         raise LoiKeo(f'ổ của {tm} không đủ chỗ: cần {can_byte / 1e9:.1f} GB + {DU_TRU_BYTE / 1e9:.0f} GB để trống, còn '
                      f'{cho_trong(tm).free / 1e9:.1f} GB — chọn thư mục ở ổ khác (--thu-muc)')
-    so, byte, lech = keo_tep(goi, kho, [d[0] for d in xin]) if xin else (0, 0, 0)
+    so, byte, lech = keo_tep(goi, kho, [d[0] for d in xin], cho_trong) if xin else (0, 0, 0)
     co = set(tep_tren_dia(kho))
     bao = [d[0] for d in ds if not d[2] and d[0] in co]
-    if bao:
-        with goi('xac-nhan', ''.join(s + '\n' for s in bao).encode('ascii')) as l:
-            l.ra.read()
-            _xong(l, 'xac-nhan')
+    with goi('xac-nhan', ''.join(s + '\n' for s in bao).encode('ascii')) as l:      # cả khi không có gì mới: máy chủ ghi giờ kéo xong
+        l.ra.read()                                                                  # (kiem-tra báo khi máy này nghỉ quá 3 ngày)
+        _xong(l, 'xac-nhan')
     kq.update(tep_moi=so, byte_moi=byte, lech=lech, chua_lay=len(xin) - so - lech,
               chi_tren_drive=sum(1 for d in xin if d[1] is None and d[0] not in co), bao_may_chu=len(bao), tren_may_chu=len(ds),
               tep_o_day=len(co))
@@ -268,6 +273,8 @@ def main(argv=None, goi=None, chay_lich=chay_ps):
                    help=f'đăng ký Task Scheduler chạy lệnh này mỗi ngày (mặc định {GIO_LICH}), không kéo')
     p.add_argument('--go-lich', action='store_true', help='gỡ lịch Task Scheduler đã đăng ký')
     a = p.parse_args(argv)
+    if a.giu < 1:
+        p.error(f'--giu phải từ 1 trở lên (số bản dump CSDL giữ lại), không phải {a.giu}')
     if a.go_lich:
         chay_lich(lenh_go())
         print(f'Đã gỡ lịch "{TEN_LICH}"')
