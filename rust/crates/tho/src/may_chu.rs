@@ -22,12 +22,14 @@ pub enum Loi {
     MayChu { cau: String, ma: Option<u16> },
     /// Lỗi không lường trước (file, tiến trình con…) — việc báo lỗi thử lại được.
     Khac(String),
+    /// Gói vùng tạm máy chủ gửi có thứ máy thợ không nhận (`tho.GoiLa`) — việc báo lỗi kèm lý do, không chạy gì, không thử lại.
+    GoiLa(String),
 }
 
 impl fmt::Display for Loi {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Loi::Mat(c) | Loi::MayChu { cau: c, .. } | Loi::Khac(c) => f.write_str(c),
+            Loi::Mat(c) | Loi::MayChu { cau: c, .. } | Loi::Khac(c) | Loi::GoiLa(c) => f.write_str(c),
         }
     }
 }
