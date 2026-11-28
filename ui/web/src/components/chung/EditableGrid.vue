@@ -186,9 +186,9 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
         <span class="inline-flex items-center gap-0.5">
           <UTooltip v-if="c.goiY" :text="c.goiY"><span class="cursor-help">{{ c.nhan }}</span></UTooltip>
           <span v-else>{{ c.nhan }}</span>
-          <button v-if="sapDuoc && !c.rieng" type="button" class="inline-flex" :aria-label="`Sắp xếp theo ${c.nhan}`" @click="emit('sap', c.khoa)">
-            <UIcon :name="iconSap(c.khoa)" class="size-4" :class="{ 'opacity-30': sapTheo?.cot !== c.khoa }" />
-          </button>
+          <UButton v-if="sapDuoc && !c.rieng" :icon="iconSap(c.khoa)" color="neutral" variant="ghost" size="xs" square class="p-0"
+                   :ui="{ leadingIcon: sapTheo?.cot !== c.khoa ? 'opacity-30' : '' }" :aria-label="`Sắp xếp theo ${c.nhan}`"
+                   @click="emit('sap', c.khoa)" />
         </span>
       </template>
       <template v-for="c in cot" :key="`o-${c.khoa}`" #[`${c.khoa}-cell`]="{ row }">

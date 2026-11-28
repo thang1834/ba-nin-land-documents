@@ -610,6 +610,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Nuxt UI việc C2 (#829): Sổ theo dõi, Đổi tên theo mã GCN, Quản trị, Lịch sử — 2 nút → UButton, 9 nhãn → UFormField, 11 gợi ý title → UTooltip; nút Xem khóa trong ô lưới giữ title |
 | 28/11/2026 | KT-10: test chuẩn bị (PREPARE) 481 câu SQL của cửa Rust trên CSDL thử đầu migration, thu từ mã nguồn; không câu nào hỏng (#830) |
 | 28/11/2026 | UX-8: có bản mới thì các thẻ tự tải lại lệch nhau ngẫu nhiên tới 60 giây (#828) |
+| 28/11/2026 | Thành phần chung chỉ dùng component Nuxt UI (C1, #831): nút khung ảnh / sắp xếp cột → UButton, khối log → UCollapsible, OTruong → UFormField, vạch thanh bên → USeparator, title → UTooltip; giữ thẻ thuần ở ô lưới EditableGrid, ô chọn tệp ẩn, ô bảng Văn bản, OChon, lớp phủ Leaflet; test mount có UTooltip bọc bằng tests/boc-goi-y.ts |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
