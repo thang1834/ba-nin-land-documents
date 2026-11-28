@@ -16,7 +16,8 @@ use xlsx::{Doi, GiaTri, Phong, So, chu_cot};
 use super::{Ban, LoiSheet, dong_bo_chung, loi_csdl};
 
 pub const KHOA_DIA_BAN: &str = "banin_so_theo_doi";
-const PHIEN_BAN: i64 = 1;
+/// 2: cột thôn của tab Tổng hợp theo cấp xã (28/11/2026)
+const PHIEN_BAN: i64 = 2;
 const TAB: &str = "THEO DÕI";
 const TAB_TONG: &str = "Tổng hợp";
 const COT_TONG: [&str; 5] = ["Số thửa", "Đã thu hồ sơ GCN/GT", "Đã nộp đơn ĐKĐĐ", "Còn thiếu", "Tỷ lệ xong"];
@@ -262,7 +263,8 @@ fn chua_gan(theo_cu: bool) -> &'static str {
 
 // ------------------------------------------------------------------------------------------------------------ dấu
 /// `str(datetime)` của psycopg (giờ theo múi phiên — csdl::ket_noi đặt): to_char rồi bỏ phần giây lẻ khi bằng 0.
-async fn dau(kn: &mut PgConnection, db: i64, ten_xa: &str) -> Result<String, LoiSheet> {
+/// `dau`; `cap_xa`: cấp xã của địa bàn (`cap_dia_ban.cap_xa`) — luôn vào dấu: chữ của Sheet theo cấp, khai / đổi cấp thì dựng lại.
+async fn dau(kn: &mut PgConnection, db: i64, ten_xa: &str, cap_xa: &str) -> Result<String, LoiSheet> {
     let r = sqlx::query(
         "SELECT count(*)::bigint, max(id)::bigint, to_char(max(sua_luc), 'YYYY-MM-DD HH24:MI:SS.USTZH:TZM'),
                 coalesce(sum(phien_ban), 0)::bigint FROM theo_doi_thua WHERE dia_ban_id = $1 AND tab = $2",
@@ -291,6 +293,7 @@ async fn dau(kn: &mut PgConnection, db: i64, ten_xa: &str) -> Result<String, Loi
         J::Chu(ten_xa.to_string()),
         J::Ds(vec![J::Chu(so(0)?), J::Chu(so(1)?), J::Chu(gio), J::Chu(so(3)?)]),
         J::Ds(thon_j),
+        J::Chu(cap_xa.to_string()),
     ]);
     Ok(Sha256::digest(ghi(&goc, None, false).as_bytes())
         .iter()
@@ -327,11 +330,11 @@ fn o_so(v: Option<&str>) -> Result<Option<GiaTri>, LoiSheet> {
     }
 }
 
-/// `str(v or '') or None` gán vào ô như openpyxl.
+/// `str(v or '') or None` gán vào ô qua `excel_io.dong_chu`: chữ "=…" của sổ là ô chữ, không thành công thức trên Sheet.
 fn o_chu(v: Option<&str>) -> Result<Option<GiaTri>, LoiSheet> {
     match v.filter(|s| !s.is_empty()) {
         None => Ok(None),
-        Some(s) => xl(GiaTri::tu_chu(s)).map(Some),
+        Some(s) => xl(GiaTri::chu_thuan(s)).map(Some),
     }
 }
 
@@ -393,7 +396,7 @@ impl Ghi<'_> {
 }
 
 /// `dung_xlsx`; `bay_gio` = "HH:MM dd/mm/YYYY" giờ Việt Nam.
-async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, bay_gio: &str) -> Result<Vec<u8>, LoiSheet> {
+async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, cap_xa: &str, bay_gio: &str) -> Result<Vec<u8>, LoiSheet> {
     let thon = doc_thon(kn, db).await?;
     let mut pt = PhanThon::moi(&thon)?;
     let mut hang: Vec<(String, String, bool, bool)> = Vec::new();
@@ -478,7 +481,7 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, bay_gio: &str) 
             let co_ca_xa = ca_xa.is_some();
             for (t, x) in nhom.iter().cloned().chain(ca_xa) {
                 *h += 1;
-                g.dat(0, *h, 1, Some(xl(GiaTri::tu_chu(&t))?))?;
+                g.dat(0, *h, 1, Some(xl(GiaTri::chu_thuan(&t))?))?; // tên thôn do quản trị viên đặt: `dong_chu`
                 for (i, v) in [x[0], x[1], x[2], x[3]].into_iter().enumerate() {
                     g.dat(0, *h, i as u32 + 2, Some(GiaTri::Nguyen(i128::from(v))))?;
                 }
@@ -499,7 +502,12 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, bay_gio: &str) 
     let thieu = hang.iter().filter(|x| !x.2 && !x.3).count() as i64;
     let ca_xa = ("Cả xã (mỗi thửa một lần)".to_string(), [tong, gcn, don, thieu]);
     let theo_thon = if pt.co(false) { pt.dem(&hang, false)? } else { Vec::new() };
-    bang(&mut g, &mut h, "Thôn / TDP", &theo_thon, Some(ca_xa))?;
+    let cot_thon = match cap_xa {
+        "Xã" => "Thôn",
+        "Phường" => "TDP",
+        _ => "Thôn / TDP",
+    };
+    bang(&mut g, &mut h, cot_thon, &theo_thon, Some(ca_xa))?;
     if pt.co(true) {
         let cu = pt.dem(&hang, true)?;
         bang(&mut g, &mut h, "Thôn cũ", &cu, None)?;
@@ -601,16 +609,17 @@ struct BanSo<'a> {
     kn: &'a mut PgConnection,
     db: i64,
     ten_xa: String,
+    cap_xa: &'static str,
     bay_gio: String,
 }
 
 impl Ban for BanSo<'_> {
     async fn dau(&mut self) -> Result<String, LoiSheet> {
-        dau(self.kn, self.db, &self.ten_xa).await
+        dau(self.kn, self.db, &self.ten_xa, self.cap_xa).await
     }
 
     async fn dung(&mut self) -> Result<Vec<u8>, LoiSheet> {
-        dung_xlsx(self.kn, self.db, &self.ten_xa, &self.bay_gio).await
+        dung_xlsx(self.kn, self.db, &self.ten_xa, self.cap_xa, &self.bay_gio).await
     }
 }
 
@@ -646,11 +655,33 @@ async fn mot<T: NguonToken>(
     if !super::co_sheet(db_url, dr, KHOA_DIA_BAN, db).await? {
         return Ok(None);
     }
-    let ten_xa: Option<String> = sqlx::query_scalar("SELECT ten_xa FROM dia_ban WHERE id = $1")
-        .bind(db)
-        .fetch_optional(&mut *kn)
-        .await
-        .map_err(loi_csdl)?;
+    let r = sqlx::query(
+        "SELECT ten_xa, ma, coalesce(jsonb_typeof(cau_hinh -> 'dia_chi_2_cap') = 'object', false),
+                cau_hinh -> 'dia_chi_2_cap' ->> 'xa_moi' FROM dia_ban WHERE id = $1",
+    )
+    .bind(db)
+    .fetch_optional(&mut *kn)
+    .await
+    .map_err(loi_csdl)?;
+    let (ten_xa, xa_moi): (Option<String>, String) = match r {
+        Some(r) => {
+            let (ma, co_dc): (String, bool) = (r.try_get(1).map_err(loi_csdl)?, r.try_get(2).map_err(loi_csdl)?);
+            let xa: Option<String> = r.try_get(3).map_err(loi_csdl)?;
+            // cap_dia_ban.cap_xa: Địa chỉ 2 cấp của địa bàn → bảng có sẵn (config.DIA_CHI_2_CAP: chỉ Xã Cẩm Lý) → ''
+            let xa = match (co_dc, xa) {
+                (true, x) => x.unwrap_or_default(),
+                (false, _) if ma == "bac_ninh/cam_ly" => "Xã Cẩm Lý".to_string(),
+                _ => String::new(),
+            };
+            (r.try_get(0).map_err(loi_csdl)?, xa)
+        }
+        None => (None, String::new()),
+    };
+    // phường / đặc khu: chữ TDP… — bản Python dựng (28/11/2026)
+    let cap_xa = cau_hinh::khai_bao::cap_dau(&xa_moi, &cau_hinh::khai_bao::CAP_XA);
+    if loi::thon::chu_thon(cap_xa) != "thôn" {
+        return Err(nhuong("địa bàn phường / đặc khu"));
+    }
     let co_so = sqlx::query("SELECT id FROM theo_doi_thua WHERE dia_ban_id = $1 AND tab = $2 LIMIT 1")
         .bind(db)
         .bind(TAB)
@@ -666,6 +697,7 @@ async fn mot<T: NguonToken>(
         kn,
         db,
         ten_xa: ten_xa.clone(),
+        cap_xa,
         bay_gio: bay_gio.to_string(),
     };
     dong_bo_chung(db_url, dr, KHOA_DIA_BAN, db, &ten_xa, &ten_sheet, &mut ban)
@@ -695,5 +727,16 @@ mod tests {
         assert_eq!(o_so(Some("")).ok().flatten(), None);
         assert_eq!(o_so(None).ok().flatten(), None);
         assert!(o_so(Some("٣")).is_err());
+    }
+
+    /// Chữ "=…" của sổ (chủ, địa chỉ, ghi chú…) là ô chữ nguyên văn như `excel_io.dong_chu`, không thành công thức trên Sheet.
+    #[test]
+    fn o_chu_bang_dau_bang_la_chu() {
+        for s in ["=IMPORTXML(\"http://x\",\"//a\")", "=1+1", "="] {
+            assert_eq!(o_chu(Some(s)).ok().flatten(), Some(GiaTri::Chu(s.into())), "{s}");
+            assert_eq!(o_so(Some(s)).ok().flatten(), Some(GiaTri::Chu(s.into())), "{s}");
+        }
+        assert_eq!(o_chu(Some("Nguyễn Văn Á")).ok().flatten(), Some(GiaTri::Chu("Nguyễn Văn Á".into())));
+        assert_eq!(o_chu(Some("")).ok().flatten(), None);
     }
 }

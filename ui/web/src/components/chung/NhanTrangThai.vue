@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Nhãn trạng thái bước ở góc tiêu đề khung tham số (st.badge — 03 mục 3.4), dựng trên UBadge của Nuxt UI: biểu tượng + chữ, màu đi
-// cùng thanh bước (green → xanh, orange → vàng cam, còn lại xám).
+// Nhãn trạng thái bước ở góc tiêu đề khung tham số (st.badge — 03 mục 3.4), dựng trên UBadge của Nuxt UI: biểu tượng + chữ, màu theo
+// máy chủ trả (green → xanh, orange → vàng cam, còn lại xám).
 import { computed } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 

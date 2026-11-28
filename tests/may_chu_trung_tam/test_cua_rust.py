@@ -778,6 +778,9 @@ _BAN_DO_LA = ['to?so_to=+1+', 'to?so_to=%EF%BC%91', 'to?so_to=-1', 'to?so_to=1.0
               'to?so_to=1&tdp=' + 'x' * 201, 'to?so_to=1&tdp=TDP%20M%E1%BB%99t&cach=hai_cap&bo_phu=vu_xa', 'to?so_to=1&bo_phu=bo_cu',
               'to?so_to=1&tdp=TDP%20Mo%CC%A3%CC%82t', 'nhieu-to?so_to=' + ',' * 2000, 'nhieu-to?so_to=' + ',' * 1999 + '1',
               'nhieu-to?so_to=1,1,1', 'nhieu-to?so_to=2&tdp=tdp%20hai', 'nhieu-to?so_to=%EF%BC%91', 'nhieu-to?so_to=1&cach=HAI_CAP',
+              'nhieu-to?so_to=1,2&bo=vu_xa', 'nhieu-to?so_to=1,10&bo=sau_qh', 'nhieu-to?so_to=1&bo=cam_ly', 'nhieu-to?so_to=1&bo=khong',
+              'nhieu-to?so_to=1&bo=bo_cu', 'nhieu-to?so_to=1&bo=%20vu_xa%20', 'nhieu-to?so_to=1&bo=%20', 'nhieu-to?so_to=10&bo=vu_xa',
+              'nhieu-to?so_to=130,131&cach=hai_cap&bo=vu_xa', 'nhieu-to?so_to=1&cach=hai_cap&bo=vu_xa', 'nhieu-to?so_to=1&bo=' + 'x' * 61,
               'thua?so_to=1&ma=1_5a', 'thua?so_to=1&ma=1_5A', 'thua?so_to=1&ma=1%E2%80%8B_1', 'thua?so_to=1&ma=%EF%BC%91_1', 'thua?so_to=1&ma=1_01',
               'thua?so_to=1&ma=1_3', 'thua?so_to=1&ma=1_1&tdp=TDP%20M%E1%BB%99t', 'thua?so_to=10&ma=10_1', 'thua?so_to=1&ma=' + 'x' * 81,
               'tim-chu?q=%C3%9F', 'tim-chu?q=STRASSE', 'tim-chu?q=nguye%CC%82%CC%83n', 'tim-chu?q=%00', 'tim-chu?q=%C4%91', 'tim-chu?q=%25',
@@ -1119,6 +1122,25 @@ def test_so_theo_doi_bao_da_noi_drive_theo_cau_hinh(may):
     for token, mong in (('x.json', True), ('', False)):
         r = httpx.get(may.bat_cua(TRUNG_TAM_KHO_DRIVE_TOKEN=token).goc + duong, headers=_h(may.nguoi['nv']))
         assert r.json()['google_sheet'] is mong and r.headers['x-banin-cua'] == 'rust'
+
+
+def test_so_theo_doi_google_sheet_chi_xet_token_ca_khi_chua_dat_kho_tep(may, engine_thu):
+    """Rà soát 28/11/2026: `google_sheet` của sổ theo dõi = `_co_drive` của routers/so_theo_doi.py — chỉ xét token Drive
+    (app.state.drive_kho), không xét kho tệp (khác tab Báo cáo ngày: token VÀ kho tệp — test_cua_rust_bao_cao_ngay_bo.py). So hai bản
+    khi chưa đặt kho tệp: bản Python dựng trong tiến trình với cùng cấu hình, cửa Rust với cùng biến."""
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    from trung_tam.ung_dung import tao_ung_dung
+    duong = f'/api/v1/dia-ban/{_id(may, M.DiaBan)[0]}/so-theo-doi'
+    for token in ('x.json', ''):
+        app = tao_ung_dung(replace(may.cau_hinh, kho_tep='', kho_drive_token=token), engine_thu)
+        with TestClient(app, headers=so_cua.CUNG_HOST) as kh:
+            py = kh.get(duong, headers=_h(may.nguoi['nv']))
+        rs = httpx.get(may.bat_cua(TRUNG_TAM_KHO_DRIVE_TOKEN=token, TRUNG_TAM_KHO_TEP='').goc + duong, headers=_h(may.nguoi['nv']))
+        assert py.status_code == rs.status_code == 200 and rs.headers['x-banin-cua'] == 'rust'
+        assert py.json()['google_sheet'] is rs.json()['google_sheet'] is bool(token)
 
 
 def test_bang_hang_khop_ban_python():

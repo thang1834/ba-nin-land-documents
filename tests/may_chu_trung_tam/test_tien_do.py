@@ -202,6 +202,14 @@ def test_bao_cao_gom_ca_xa(gia, tren_may_chu, phien, may_khach, vao):
     tg = may_khach.get(f'/api/v1/dia-ban/{tren_may_chu.id}/tien-do/theo-thoi-gian', headers=h).json()
     xuat = tg['su_kien'][1]
     assert (xuat['loai'], xuat['cong_don_cuoi']) == ('bao_cao', 3) and xuat['cot']['loai'] == ['(cả xã)', 'An Đức', 'Chợ Sa']
+    # phường (28/11/2026): "(cả phường)", TDP ở gợi ý / trục biểu đồ; tên TDP là dữ liệu, giữ nguyên
+    tren_may_chu.cau_hinh = {**(tren_may_chu.cau_hinh or {}), 'dia_chi_2_cap': {'xa_moi': 'Phường P', 'tinh_moi': 'Tỉnh T', 'xa_cu': []}}
+    phien.commit()
+    tg = may_khach.get(f'/api/v1/dia-ban/{tren_may_chu.id}/tien-do/theo-thoi-gian', headers=h).json()
+    assert tg['su_kien'][1]['cot']['loai'] == ['(cả phường)', 'An Đức', 'Chợ Sa']
+    a = _doc(may_khach, h, tren_may_chu.id)
+    assert '2/3 TDP đã có báo cáo' in {o['nhan']: o for o in a['o_so']}['Báo cáo Bước 5']['goi_y']
+    assert a['thon']['bieu_do_ocr']['truc_nhom'] == 'TDP' and [r['thon'] for r in a['thon']['bang']] == ['An Đức', 'Chợ Sa', 'Tứ Sơn']
 
 
 def test_theo_thoi_gian_va_moc_chup(gia, tren_may_chu, phien, may_khach, vao):

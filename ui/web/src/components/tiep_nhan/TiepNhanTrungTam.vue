@@ -28,7 +28,7 @@ import type { Diem } from './cham-anh'
 import ChamAnh from './ChamAnh.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
-  cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
+  cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, docTripodTt, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
   maHien, type MaGhep, duongAnhTrang, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, type TrangTt,
   trangChoKhung, trangLa, type TripodTt, tripodTuMayChu,
 } from './trung-tam'
@@ -478,7 +478,8 @@ const tripod = computed(() => tripodTuMayChu(tripodMc.value))
 let hoiTripod: ReturnType<typeof setInterval> | undefined
 async function napTripod() {
   if (diaBan.value == null || document.hidden) return
-  try { tripodMc.value = await trungTam.get<TripodTt>(`/api/v1/dia-ban/${diaBan.value}/tripod`) } catch { tripodMc.value = null }
+  // hỏi mỗi 4 giây: lượt sau là lần thử lại (docTripodTt tắt thử lại của lớp gọi chung); lỗi → coi như chưa có điện thoại nào trên giá
+  try { tripodMc.value = await docTripodTt(diaBan.value) } catch { tripodMc.value = null }
 }
 onMounted(() => {
   void napTripod()
@@ -839,7 +840,7 @@ const nhanTrang = computed(() => {
 .tn-dai__o { position: relative; flex: none; width: 56px; height: 72px; overflow: hidden; border: 2px solid transparent; border-radius: 6px;
   background: var(--ui-bg-muted); }
 .tn-dai__o img { width: 100%; height: 100%; object-fit: cover; }
-.tn-dai__o span { position: absolute; inset: auto 0 0; padding: 1px 0; background: rgb(0 0 0 / .55); color: #fff; font-size: 10px; text-align: center; }
+.tn-dai__o span { position: absolute; inset: auto 0 0; padding: 1px 0; background: rgb(0 0 0 / .55); color: #fff; font-size: 12px; text-align: center; }
 .tn-dai__o.canh-bao { border-color: #f59e0b; }
 .tn-dai__o.chon { border-color: #0d0d0d; }
 </style>

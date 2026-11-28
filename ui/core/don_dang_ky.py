@@ -35,7 +35,8 @@ from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
-from docx.shared import Mm, Pt
+from docx.enum.section import WD_ORIENT
+from docx.shared import Emu, Mm, Pt
 from docx.opc.exceptions import PackageNotFoundError
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
@@ -67,9 +68,12 @@ CHO_TEN = '…' * 16
 CHO_NAM_SINH = '…' * 6
 DONG_CHAM = '.' * 136           # dòng giấy tờ nộp kèm bỏ trống — như dòng (2), (3) của mẫu
 # Gợi ý ô Thời hạn đề nghị theo hướng dẫn (8) của mẫu đơn — Phụ lục 01 (16/11/2026): "đến ngày …/…/…", "Lâu dài" hoặc "-/-" khi không
-# xác định được thời hạn. Gõ ngày (15/10/2043) → đơn in "đến ngày 15/10/2043" (_thoi_han); chữ khác giữ nguyên.
-THOI_HAN = ('Lâu dài', '-/-')
-NGUON_GOC = validate.NGUON_GOC_DANH_SACH      # gợi ý ô Nguồn gốc: danh sách chọn Nguồn gốc của báo cáo BIEU 01 (gõ được chữ khác)
+# xác định được thời hạn. Gõ ngày (15/10/2043) → đơn in "đến ngày 15/10/2043" (_thoi_han); chữ khác giữ nguyên. "50 năm" (27/11/2026, người
+# dùng thêm — đất nông nghiệp giao có thời hạn) in nguyên chữ.
+THOI_HAN = ('Lâu dài', '50 năm', '-/-')
+# gợi ý ô Nguồn gốc: danh sách chọn Nguồn gốc của báo cáo BIEU 01 (gõ được chữ khác) + "-/-" (27/11/2026, người dùng thêm — không xác định
+# được nguồn gốc; chỉ là gợi ý của trang, không vào danh sách kiểm của BIEU 01)
+NGUON_GOC = (*validate.NGUON_GOC_DANH_SACH, '-/-')
 MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 
@@ -312,18 +316,21 @@ def tao_don(mau, d):
                                     'dien_tich': _dien_tich(t.get('dien_tich')), 'loai_dat': _ma(t.get('loai_dat')),
                                     'thoi_han': _thoi_han(t.get('thoi_han')), 'nguon_goc': _gon(t.get('nguon_goc'))} for t in ds],
                              ngay.day, ngay.month, ngay.year, dia_danh=dia_danh, mau_dia_chi=None)
+        _bang_thua_ngang(doc)
     con = b3.remaining_placeholders(doc)
     if con:
         raise ValueError(f'Mẫu "{tep.name}" còn ô chưa điền được: {", ".join(sorted(con))}')
     cq = d.get('chung_quyen')
-    phan_don = _them_trang_chung_quyen(doc, cq, dia_danh, ngay) if cq is not None else None
+    if cq is not None:
+        _them_trang_chung_quyen(doc, cq, dia_danh, ngay)
     if d.get('chu_ky'):
         _dat_chu_ky(doc, d['chu_ky'], _gon(d.get('ho_ten')).upper())
     cccd = [a for a in (d.get('anh_cccd') or ()) if a]
     if cccd:
-        if phan_don is not None:            # sau trang 15a khổ ngang: trang CCCD là phần (section) khổ dọc như đơn, sang trang sẵn
-            _ngat_phan(doc, phan_don)
-        _them_trang_cccd(doc, cccd, ngat=phan_don is None)
+        nhieu = len(doc.sections) > 1       # sau trang khổ ngang (Danh sách các thửa đất, trang 15a): trang CCCD là phần khổ của đơn,
+        if nhieu:                           # phần mới đã sang trang sẵn
+            _ngat_phan(doc, deepcopy(doc.sections[0]._sectPr))
+        _them_trang_cccd(doc, cccd, ngat=not nhieu)
     return doc
 
 
@@ -428,6 +435,62 @@ def _ngat_phan(doc, moi):
     body.append(moi)
 
 
+# Trang DANH SÁCH CÁC THỬA ĐẤT của mẫu nhiều thửa khổ ngang (27/11/2026, người dùng: "Sửa bảng DANH SÁCH CÁC THỬA ĐẤT sang khổ ngang"):
+# đoạn ngắt trang trước tiêu đề thành chỗ ngắt phần (section) — trang đơn giữ khổ của mẫu, trang danh sách là phần riêng cùng cỡ giấy xoay
+# ngang, lề LE_NGANG_MM; bảng giãn hết bề ngang, độ rộng cột theo nội dung (TI_LE_COT_THUA — STT, Thửa, Tờ hẹp; Địa chỉ, Nguồn gốc rộng),
+# tiêu đề cột bỏ các chỗ xuống dòng ép sẵn cho cột hẹp khổ dọc; khối ký vẫn ở nửa phải trang.
+LE_NGANG_MM = 20
+TI_LE_COT_THUA = (5, 8, 8, 24, 9, 9, 12, 25)     # Số thứ tự, Thửa, Tờ, Địa chỉ, Diện tích, Mục đích, Thời hạn, Nguồn gốc (%)
+
+
+def _bang_thua_ngang(doc):
+    """Đưa trang Danh sách các thửa đất (create_land_table) sang phần khổ ngang. Không thấy tiêu đề / bảng (mẫu bị sửa) → để nguyên."""
+    body = doc.element.body
+    tieu_de = next((p for p in body.iterchildren(_P) if ''.join(p.itertext()).strip().startswith('DANH SÁCH CÁC THỬA')), None)
+    bang = body.findall(_TBL)
+    if tieu_de is None or not bang or body.index(bang[-1]) < body.index(tieu_de):
+        return
+    truoc = tieu_de.getprevious()
+    ngat = [br for br in truoc.iter(qn('w:br')) if br.get(qn('w:type')) == 'page'] if truoc is not None and truoc.tag == _P else []
+    if ngat and not ''.join(truoc.itertext()).strip():
+        for br in ngat:                                  # đoạn chỉ có ngắt trang → chính nó mang chỗ ngắt phần
+            r = br.getparent()
+            r.remove(br)
+            if r.tag == _R and not len([x for x in r if x.tag != qn('w:rPr')]):
+                r.getparent().remove(r)
+        p = truoc
+    else:
+        p = OxmlElement('w:p')
+        tieu_de.addprevious(p)
+    goc = body.sectPr
+    p.set_sectPr(deepcopy(goc))
+    s = doc.sections[-1]
+    rong, cao = s.page_width, s.page_height
+    s.orientation = WD_ORIENT.LANDSCAPE
+    s.page_width, s.page_height = max(rong, cao), min(rong, cao)
+    s.left_margin = s.right_margin = s.top_margin = s.bottom_margin = Mm(LE_NGANG_MM)
+    rong_dung = s.page_width - 2 * Mm(LE_NGANG_MM)
+    t = doc.tables[-1]
+    t.autofit = False
+    cot = [int(rong_dung * x / 100) for x in TI_LE_COT_THUA]
+    for c, w in zip(t._tbl.tblGrid.gridCol_lst, cot):
+        c.w = w
+    for hang in t.rows[:-1]:
+        for o, w in zip(hang.cells, cot):
+            o.width = w
+    t.rows[-1].cells[0].width = sum(cot)
+    for o in t.rows[0].cells:                           # tiêu đề cột: bỏ xuống dòng ép sẵn cho cột hẹp khổ dọc
+        for p_ in o.paragraphs:
+            if p_.runs:
+                chu = ' '.join(p_.text.split())
+                for r in p_.runs[1:]:
+                    r._r.getparent().remove(r._r)
+                p_.runs[0].text = chu
+    for p_ in t.rows[-1].cells[0].paragraphs:           # khối ký: nửa phải trang
+        if p_.paragraph_format.left_indent is not None:
+            p_.paragraph_format.left_indent = Emu(int(rong_dung / 2))
+
+
 def _ghi_o_cq(o, chu):
     """Ô bảng 15a: bỏ các run sẵn có (run trống của LibreOffice), ghi `chu` bằng định dạng dấu đoạn của ô (Times New Roman 14 của mẫu)."""
     p = o.paragraphs[0]
@@ -443,7 +506,7 @@ def _ghi_o_cq(o, chu):
 
 def _them_trang_chung_quyen(doc, ds, dia_danh, ngay):
     """Chép trang 15a đã điền vào cuối `doc` (phần khổ ngang mới). ds: [{ho_ten, nam_sinh, loai_giay_to, so_giay_to, ngay_cap, noi_cap,
-    dia_chi}] (dòng trống bỏ qua). → sectPr của phần đơn (bản sao) để trang CCCD sau đó lại là khổ của đơn. Thiếu mẫu → ValueError."""
+    dia_chi}] (dòng trống bỏ qua). Thiếu mẫu → ValueError."""
     tep = tep_chung_quyen()
     if not tep.is_file():
         raise ValueError(f'Thiếu mẫu Word "{tep.name}" trong data/templates/word/')
@@ -496,12 +559,10 @@ def _them_trang_chung_quyen(doc, ds, dia_danh, ngay):
             if ppr.spacing is None:
                 ppr._insert_spacing(deepcopy(khoang))
     body = doc.element.body
-    phan_don = deepcopy(body.sectPr)
     _ngat_phan(doc, deepcopy(m.element.body.sectPr))
     for el in list(m.element.body):
         if el.tag != qn('w:sectPr'):
             body.sectPr.addprevious(el)
-    return phan_don
 
 
 def ten_file(mau, d):

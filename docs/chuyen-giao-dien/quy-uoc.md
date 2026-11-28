@@ -140,6 +140,7 @@ Quy tắc:
 
 - Tên file = url cũ (`so_theo_doi.vue`); trang mặc định `/` = `index.vue`. Trang nhiều phần: `src/components/<mã trang>/…`.
 - Gọi máy chủ **chỉ qua** `api` của `src/api/client.ts` (`api.get/post/put/del/taiFile`): tự gắn header ngữ cảnh, xử lý 409 `ngu_canh_doi` (dải vàng, cập nhật ngữ cảnh, KHÔNG gửi lại), chống bấm đúp, nhắc tải lại khi mã bản đổi.
+- Bản web: lời gọi máy chủ trung tâm đi qua `trungTam` của `src/api/trung-tam.ts` (`get/post/put/patch/del/…`). Lớp này **đã tự thử lại lệnh đọc** khi lỗi tạm thời (mất mạng, 502 / 503 / 504, tôn trọng `Retry-After` — [giao-dien.md](../giao-dien.md) mục 1) → trang **không tự viết vòng thử lại riêng** cho `GET`. Vòng hỏi theo nhịp cố định (lượt sau là lần thử lại) hay nơi đã có vòng riêng thì tắt: `trungTam.get(đường, tham, { thuLai: false })`; cần hủy lời gọi thì truyền `huy` (AbortSignal). Lệnh ghi không được tự thử lại ở lớp chung — nơi cần gửi lại phải có khóa chống trùng của riêng lời gọi đó (vd `op` của ảnh trang). Lỗi không nơi nào bắt đã có một chỗ báo (`src/api/loi-chua-bat.ts`): `catch` nuốt lỗi phải ghi một dòng lý do; lỗi người dùng cần biết thì `baoLoi(e)` hoặc `.catch(baoLoiChuaBat)`.
 - Nút làm việc dùng `useHanhDong(fn)` (`src/api/hanh-dong.ts`): khóa nút trong lúc chờ (`:loading="x.dang.value"`), lỗi tự hiện thông báo nổi (trừ 409 ngữ cảnh — đã có dải vàng).
 - Cổng: lần tải đầu của trang bắt `LoiApi`; `laCong(e)` → `<BlockedPageNotice :loi="e" />` thay thân trang.
 - Nạp lại khi ngữ cảnh đổi: `watch(() => trangThai.lanDoiNguCanh, napLai, { immediate: true })`. Việc vừa xong: `useViec(() => napLai())`. Ô đang gõ / đệm chưa lưu KHÔNG được mất vì nạp lại do nguồn khác (05 mục 5 điểm 21) — trang có form tự giữ bản nháp.
@@ -149,6 +150,7 @@ Quy tắc:
 - Biểu tượng: thêm vào `src/bieu-tuong.ts` (khóa = tên Material như `ui/app.py ICON`, giá trị `material-symbols-light:<tên>`; kiểm tên có trong `node_modules/@iconify-json/material-symbols-light/icons.json`), dùng `bieuTuong('ten')`. Không ghép tên biểu tượng lúc chạy, không dùng bộ biểu tượng chưa cài (build lỗi là đúng).
 - Nhãn: giữ nguyên văn nhãn của trang Streamlit (`▶ …`, `⏹ Dừng`, `Xác nhận dừng`, `⬇ Tải …`, `↻ Đọc lại`…) — nhãn nằm trong template / prop chữ / chuỗi ngắn để bộ quét nhãn thấy (mục 7.3).
 - Kiểu: token ở `src/assets/main.css` (`--gtdd-*`); nút viên thuốc là mặc định của `UButton`; nút chính `color="primary"`, nút phụ `color="neutral" variant="outline"`; không màu nhấn khác.
+- Khả năng truy cập (28/11/2026, test `ui/web/tests/kha-nang-truy-cap.test.ts`): chữ phụ dùng biến chung `gtdd-chu-phu` của `main.css` (hoặc lớp `text-muted` của Nuxt UI — cùng màu), không viết cứng mã xám cho chữ — màu chữ trên nền sáng phải đạt 4,5 : 1; chữ tối thiểu 12 px (trừ nhãn vẽ trên bản đồ); ô nhập dựng bằng HTML thuần phải có `aria-label` hoặc nằm trong `<label>`; ô nhập của trang điện thoại `components/chup/` cỡ chữ ≥ 16 px (đã đặt chung ở `TrangChup.vue`) và phần ghim / phủ kín màn hình phải đệm `env(safe-area-inset-*)` (`viewport-fit=cover` chỉ trang điện thoại tự bật lúc mở — `chup.ts` `batPhuVungAnToan`; không khai trong `index.html`).
 
 ### 3.3 Test bắt buộc của một PR trang
 

@@ -13,6 +13,7 @@
 import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { PhienTrungTam } from '../../api/trung-tam'
+import { khoaGhiNho, moGhiNho } from '../chung/nho-nguoi'
 
 export type MaMau = 'dat_o' | 'nn1' | 'nnN'
 export interface MacDinh {
@@ -138,8 +139,9 @@ const TRE_MS = 250
 // ảnh CCCD / chữ ký vừa chụp không mất (như nd_don_id của trang Streamlit sống qua chuyển trang). Không dùng sessionStorage: F5 là form
 // trống, phải là phiên mới — gắn lại thì ảnh của người trước hiện trên đơn trống. Nhớ kèm địa bàn (soát #163): rời trang, đổi địa bàn ở
 // thanh bên rồi quay lại thì KHÔNG gắn lại (lần nạp đầu không có hộp vàng đổi địa bàn — CCCD của người ở địa bàn cũ có thể bị lưu vào
-// hồ sơ thôn của địa bàn mới) mà mở phiên mới. Thôn / TDP không tính: Lưu vào hồ sơ chọn thôn trong hộp thoại.
-let donNho: { id: string; dia_ban: string } | null = null
+// hồ sơ thôn của địa bàn mới) mà mở phiên mới. Thôn / TDP không tính: Lưu vào hồ sơ chọn thôn trong hộp thoại. Nhớ kèm người đăng nhập
+// (28/11/2026): đăng xuất rồi người khác đăng nhập trên cùng thẻ (trang không tải lại) thì không gắn lại đơn đang mở của người trước.
+let donNho: { id: string; dia_ban: string; nguoi: string } | null = null
 /** Quên phiên đã nhớ (test). */
 export function quenDonNho() { donNho = null }
 
@@ -179,23 +181,28 @@ export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_
 // trình duyệt (localStorage, theo địa bàn) để F5 / đóng nhầm tab mở lại vẫn còn; kèm id phiên đơn điện thoại (ảnh CCCD + chữ ký nằm ở máy
 // chủ, giữ 24 giờ) để gắn lại. Không giữ ảnh. Đơn đã lưu đang sửa ghi nháp riêng theo id đơn (KHOA_NHAP_SUA, 18/11/2026 — bên dưới).
 // Đơn mới / lưu xong / mở đơn đã lưu → xóa nháp. Nháp cũ hơn NHAP_HAN_MS bỏ.
+// 28/11/2026 (chung/nho-nguoi.ts — nháp mang họ tên, số CCCD, địa chỉ mà máy dùng chung nhiều người): nháp kèm Gmail người ghi (`nguoi`),
+// chỉ đúng người đó đọc lại được (nháp của người khác, nháp khuôn cũ không có `nguoi` không bao giờ được nạp); đăng xuất / hết phiên 401
+// thì bỏ cả hai nháp (donNhoNguoi) và trang còn đang mở không ghi lại được. Với đúng người đó nháp vẫn còn qua F5, đóng / mở trình duyệt.
 export const KHOA_NHAP = 'gtdd_nd_nhap'
 export const NHAP_HAN_MS = 24 * 3600 * 1000
-export interface BanNhap { dia_ban: string; form: Record<string, unknown>; don_id: string; luc: number }
+export interface BanNhap { nguoi: string; dia_ban: string; form: Record<string, unknown>; don_id: string; luc: number }
 type KhoNhap = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 function khoNhap(): KhoNhap | null {
   try { return localStorage } catch { return null }
 }
-/** Nháp hợp lệ của địa bàn `diaBan` (còn hạn, đúng dạng) hoặc null. */
-export function docNhap(diaBan: string, bay = Date.now(), kho: KhoNhap | null = khoNhap()): BanNhap | null {
+/** Nháp hợp lệ của người `nguoi` (Gmail đang đăng nhập) ở địa bàn `diaBan` (còn hạn, đúng dạng) hoặc null. */
+export function docNhap(nguoi: string, diaBan: string, bay = Date.now(), kho: KhoNhap | null = khoNhap()): BanNhap | null {
   try {
     const v = JSON.parse(kho?.getItem(KHOA_NHAP) ?? 'null') as Partial<BanNhap> | null
-    if (!v || typeof v !== 'object' || v.dia_ban !== diaBan || typeof v.luc !== 'number' || bay - v.luc > NHAP_HAN_MS || bay < v.luc
-      || !v.form || typeof v.form !== 'object' || Array.isArray(v.form)) return null
-    return { dia_ban: v.dia_ban, form: v.form, don_id: typeof v.don_id === 'string' ? v.don_id : '', luc: v.luc }
+    if (!v || typeof v !== 'object' || v.nguoi !== nguoi || v.dia_ban !== diaBan || typeof v.luc !== 'number' || bay - v.luc > NHAP_HAN_MS
+      || bay < v.luc || !v.form || typeof v.form !== 'object' || Array.isArray(v.form)) return null
+    return { nguoi, dia_ban: v.dia_ban, form: v.form, don_id: typeof v.don_id === 'string' ? v.don_id : '', luc: v.luc }
   } catch { return null }
 }
+/** Ghi nháp; đã đăng xuất / hết phiên (trang sắp bị gỡ) thì không ghi. */
 export function ghiNhap(b: BanNhap, kho: KhoNhap | null = khoNhap()): void {
+  if (khoaGhiNho()) return
   try { kho?.setItem(KHOA_NHAP, JSON.stringify(b)) } catch { /* trình duyệt chặn lưu / đầy: thôi */ }
 }
 export function xoaNhap(kho: KhoNhap | null = khoNhap()): void {
@@ -206,17 +213,19 @@ export function xoaNhap(kho: KhoNhap | null = khoNhap()): void {
 // ảnh (mở lại là phiên đơn mới chép ảnh đã lưu — ảnh / chữ ký vừa thay phải chọn lại). Đơn đã lưu đổi từ lúc đó (đã lưu lại, người khác
 // sửa) hay mở đơn khác → bỏ nháp; Thôi sửa, Đơn mới, lưu xong → xóa.
 export const KHOA_NHAP_SUA = 'gtdd_nd_nhap_sua'
-export interface BanNhapSua { dia_ban: string; id: string; goc: string; form: Record<string, unknown>; luc: number }
-/** Nháp sửa hợp lệ của đơn `id` (đúng địa bàn, đúng bản gốc, còn hạn) hoặc null. */
-export function docNhapSua(diaBan: string, id: string, goc: string, bay = Date.now(), kho: KhoNhap | null = khoNhap()): BanNhapSua | null {
+export interface BanNhapSua { nguoi: string; dia_ban: string; id: string; goc: string; form: Record<string, unknown>; luc: number }
+/** Nháp sửa hợp lệ của đơn `id` (đúng người, đúng địa bàn, đúng bản gốc, còn hạn) hoặc null. */
+export function docNhapSua(nguoi: string, diaBan: string, id: string, goc: string, bay = Date.now(),
+  kho: KhoNhap | null = khoNhap()): BanNhapSua | null {
   try {
     const v = JSON.parse(kho?.getItem(KHOA_NHAP_SUA) ?? 'null') as Partial<BanNhapSua> | null
-    if (!v || typeof v !== 'object' || v.dia_ban !== diaBan || v.id !== id || v.goc !== goc || typeof v.luc !== 'number'
+    if (!v || typeof v !== 'object' || v.nguoi !== nguoi || v.dia_ban !== diaBan || v.id !== id || v.goc !== goc || typeof v.luc !== 'number'
       || bay - v.luc > NHAP_HAN_MS || bay < v.luc || !v.form || typeof v.form !== 'object' || Array.isArray(v.form)) return null
-    return { dia_ban: v.dia_ban, id: v.id, goc: v.goc, form: v.form, luc: v.luc }
+    return { nguoi, dia_ban: v.dia_ban, id: v.id, goc: v.goc, form: v.form, luc: v.luc }
   } catch { return null }
 }
 export function ghiNhapSua(b: BanNhapSua, kho: KhoNhap | null = khoNhap()): void {
+  if (khoaGhiNho()) return
   try { kho?.setItem(KHOA_NHAP_SUA, JSON.stringify(b)) } catch { /* trình duyệt chặn lưu / đầy: thôi */ }
 }
 export function xoaNhapSua(kho: KhoNhap | null = khoNhap()): void {
@@ -241,6 +250,45 @@ export function boDongTrongCuoi(bang: DongThua[]): DongThua[] {
   let n = bang.length
   while (n > 0 && !dongCoChu(bang[n - 1]!)) n--
   return n ? bang.slice(0, n) : [dongTrong()]
+}
+
+// ---- sắp thửa (27/11/2026, người dùng: "khi lưu mặc định sort theo tờ, thửa. Ở table cũng có sort luôn"): lưới nhiều thửa sắp theo Tờ
+// rồi Thửa khi Lưu; bấm tiêu đề cột Thửa / Tờ / Địa chỉ / DT / Mục đích sắp theo cột đó (bấm lại: giảm dần). So như số ("12" < "100",
+// "5" < "5a"); ô trống và dòng chưa nhập luôn xuống cuối.
+export type CotSap = 'to' | 'thua' | 'dia_chi' | 'dien_tich' | 'loai_dat'
+export const COT_SAP: readonly CotSap[] = ['to', 'thua', 'dia_chi', 'dien_tich', 'loai_dat']
+/** Chữ một ô → số để so: tờ / thửa / diện tích ("1436,3", "1.436,3", "5a" → 5); không có số ở đầu → null. */
+export function soCuaO(v: string): number | null {
+  let t = v.trim().replace(/\s+/g, '')
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.')
+  const m = /^\d+(\.\d+)?/.exec(t)
+  return m ? Number(m[0]) : null
+}
+/** So hai ô (tăng dần): ô trống sau ô có chữ; hai số thì so số, bằng nhau thì so phần chữ ("5" < "5a"); số trước chữ; chữ so kiểu tiếng
+ *  Việt có số trong chữ. */
+export function soSanhO(a: string, b: string): number {
+  const x = a.trim(), y = b.trim()
+  if (!x || !y) return (x ? 0 : 1) - (y ? 0 : 1)
+  const nx = soCuaO(x), ny = soCuaO(y)
+  if (nx !== null && ny !== null && nx !== ny) return nx - ny
+  if ((nx === null) !== (ny === null)) return nx === null ? 1 : -1
+  return x.localeCompare(y, 'vi', { numeric: true })
+}
+/** Thứ tự mới của bảng (chỉ số dòng cũ) khi sắp theo cột `cot` (mặc định Tờ, rồi Thửa): dòng chưa nhập (dongCoChu) giữ thứ tự ở cuối;
+ *  ô trống của cột xuống cuối cả khi giảm dần; bằng nhau thì theo Tờ, Thửa, rồi thứ tự cũ. */
+export function thuTuSap(bang: readonly DongThua[], cot: CotSap = 'to', giam = false): number[] {
+  const so = (i: number, j: number): number => {
+    const a = bang[i]!, b = bang[j]!
+    const ca = dongCoChu(a), cb = dongCoChu(b)
+    if (ca !== cb) return ca ? -1 : 1
+    if (!ca) return i - j
+    const trong = (a[cot].trim() ? 0 : 1) - (b[cot].trim() ? 0 : 1)
+    if (trong) return trong
+    const r = soSanhO(a[cot], b[cot])
+    if (r) return giam ? -r : r
+    return soSanhO(a.to, b.to) || soSanhO(a.thua, b.thua) || i - j
+  }
+  return bang.map((_, i) => i).sort(so)
 }
 
 /** Số dòng nhiều nhất một lần bấm ＋ Thêm dòng (12/11/2026, người dùng: "thêm 1 ô input để có thể thêm N dòng. Mặc định là 1"). */
@@ -279,8 +327,13 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   /** 18/11/2026: mở lại một đơn đã lưu mà còn nháp sửa dở (docNhapSua) — trang báo */
   baoNhapSua?: (luc: number) => void;
   /** 16/11/2026: luôn giữ phiên đơn (cả khi dien_thoai false) — trang trên máy chủ trung tâm nạp ảnh điện thoại gửi máy chủ vào phiên */
-  luonPhien?: () => boolean } = {}) {
+  luonPhien?: () => boolean;
+  /** 28/11/2026: Gmail đang đăng nhập — nháp và đơn đang mở đã nhớ chỉ về lại với đúng người này */
+  nguoi?: () => string } = {}) {
   const kho = tuyChon.kho === undefined ? khoNhap() : tuyChon.kho
+  // chụp một lần lúc dựng trang: lượt ghi bắn muộn của trang này (người khác đã đăng nhập) vẫn mang đúng người đã gõ
+  const nguoi = tuyChon.nguoi?.() ?? ''
+  moGhiNho()                                // trang vừa được dựng (đã có phiên đăng nhập): nháp được ghi lại
   const md = ref<MacDinh | null>(null)
   const baoDoi = ref('')
   const loiNap = ref('')                    // lần nạp mặc định lỗi (mất kết nối, 500): hiện cả khi chưa có md
@@ -374,7 +427,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
       tuDienMacDinh()                                                      // thời hạn / nguồn gốc điền sẵn (20/11/2026)
       if (!d.dien_thoai && !tuyChon.luonPhien?.()) boPhien()               // không có điện thoại (trừ máy chủ trung tâm)
       else if (!don.id) {                 // lần nạp đầu: gắn lại phiên đã nhớ khi quay lại trang CÙNG địa bàn, không thì mở mới;
-        const nho = donNho?.dia_ban === d.dia_ban ? donNho.id : nhapId  // phiên đã bị dọn → máy chủ trả phiên mới
+        const nho = donNho?.dia_ban === d.dia_ban && donNho.nguoi === nguoi ? donNho.id : nhapId  // phiên đã bị dọn → máy chủ trả phiên mới
         don.id = nho
         void moPhien(nho)
       }
@@ -552,6 +605,27 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     if (!sua.value) dienDiaChiDong(f.bang[i]!)               // bản reactive của dòng vừa chèn
     return f.bang[i]!
   }
+  /** Sắp lưới nhiều thửa (thuTuSap) → true khi thứ tự đổi. Ghi nhớ theo số dòng (tự điền 'dt|i', 'ld|i', 'ng|i', 'th|i'; daNap[i])
+   *  đi theo dòng như doiSoDong. */
+  function sapBang(cot: CotSap = 'to', giam = false): boolean {
+    const thu = thuTuSap(f.bang, cot, giam)
+    if (thu.every((v, i) => v === i)) return false
+    const moi = new Map(thu.map((cu, j) => [cu, j]))
+    f.bang = thu.map(i => f.bang[i]!)
+    for (const [o, dau] of [[tuDien, 'dt|'], [tuDien, 'ld|'], [tuDien, 'ng|'], [tuDien, 'th|'], [daNap, '']] as const) {
+      const cu = Object.entries(o).filter(([k]) => k.startsWith(dau) && /^\d+$/.test(k.slice(dau.length)))
+      for (const [k] of cu) delete o[k]
+      for (const [k, v] of cu) {
+        const j = moi.get(Number(k.slice(dau.length)))
+        if (j !== undefined) o[dau + j] = v
+      }
+    }
+    return true
+  }
+  /** Khi Lưu: đơn nhiều thửa sắp theo Tờ rồi Thửa (đơn đã in rồi mở lại thì thứ tự như đã lưu). */
+  function sapKhiLuu() {
+    if (f.mau === 'nnN') sapBang()
+  }
   /** Ô "Có chung quyền" vừa bật / tắt: bật lần đầu → dòng 1 là người kê khai (dsChungQuyen); tắt giữ danh sách (bật lại vẫn còn). */
   function batChungQuyen(bat: boolean) {
     f.chung_quyen = bat
@@ -586,7 +660,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     Object.assign(don, { id: r.id, rev: r.rev, tt: r })
     // 17/11/2026: phiên của đơn đã lưu đang sửa KHÔNG nhớ qua lần rời trang — quay lại trang là form trống (không còn `sua`), gắn lại
     // phiên đó thì chữ ký + CCCD của đơn đã lưu hiện trên đơn mới, họ tên tự điền theo thẻ; quay lại → phiên mới
-    donNho = sua.value ? null : { id: r.id, dia_ban: md.value?.dia_ban ?? '' }
+    donNho = sua.value ? null : { id: r.id, dia_ban: md.value?.dia_ban ?? '', nguoi }
     const { so, ho_ten: ten, nguon } = r.cccd
     const khoa = so + '|' + ten
     // năm sinh in sau họ tên (PL01 (2)): mã QR thẻ, hay chữ in mặt trước / dòng MRZ mặt sau (20/11/2026) có ngày sinh
@@ -656,6 +730,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     const khoaTv = Object.keys(tvTrong()) as (keyof ThanhVien)[]
     f.cq = f.cq.filter(t => t && typeof t === 'object')
       .map(t => Object.fromEntries(khoaTv.map(k => [k, typeof t[k] === 'string' ? t[k] : ''])) as unknown as ThanhVien)
+    // nháp / đơn đã lưu (bản sửa tay, bản cũ) quá trần máy chủ nhận: bỏ dòng trống trước, vẫn quá thì cắt ở trần — không để form kẹt 422
+    if (f.cq.length > SO_THANH_VIEN_TOI_DA) f.cq = f.cq.filter(tvCoChu).slice(0, SO_THANH_VIEN_TOI_DA)
     for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
       if (!Array.isArray(f.loai[m])) f.loai[m] = []
     }
@@ -672,7 +748,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   /** Khôi phục nháp của địa bàn (khi form còn trống) → id phiên đơn của nháp ('' khi không có). */
   function khoiPhucNhap(diaBan: string): string {
     coNhap = true
-    const b = docNhap(diaBan, Date.now(), kho)
+    const b = docNhap(nguoi, diaBan, Date.now(), kho)
     if (!b || sua.value || daGo()) return ''
     apForm(b.form)
     f.bang = bangTrong(f.bang)
@@ -685,11 +761,11 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     if (!coNhap || !md.value) return
     if (sua.value) {
       if (!daGo()) xoaNhapSua(kho)
-      else ghiNhapSua({ dia_ban: md.value.dia_ban, id: sua.value.id, goc: gocNap, form: chupForm(), luc: Date.now() }, kho)
+      else ghiNhapSua({ nguoi, dia_ban: md.value.dia_ban, id: sua.value.id, goc: gocNap, form: chupForm(), luc: Date.now() }, kho)
       return
     }
     if (!daGo()) { xoaNhap(kho); return }
-    ghiNhap({ dia_ban: md.value.dia_ban, form: chupForm(), don_id: don.id, luc: Date.now() }, kho)
+    ghiNhap({ nguoi, dia_ban: md.value.dia_ban, form: chupForm(), don_id: don.id, luc: Date.now() }, kho)
   }
 
   // ---- form đã có thứ người dùng nhập chưa (12/11/2026)? Trang hỏi lại trước khi bỏ form: bấm đơn khác ở cột Theo ngày, Đơn mới, Thôi
@@ -730,7 +806,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     gocSua = chupSoSanh()
     // 18/11/2026: còn nháp sửa dở của đúng đơn này, đúng bản đã lưu (F5 / đóng nhầm tab giữa lúc sửa) → các ô về như lúc đó
     gocNap = `${r.luu_luc}|${r.phien_ban ?? ''}`
-    const ns = docNhapSua(md.value?.dia_ban ?? '', r.id, gocNap, Date.now(), kho)
+    const ns = docNhapSua(nguoi, md.value?.dia_ban ?? '', r.id, gocNap, Date.now(), kho)
     if (ns) {
       apForm(ns.form)
       tuyChon.baoNhapSua?.(ns.luc)
@@ -780,5 +856,5 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
 
   return { md, baoDoi, loiNap, f, giay, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
     moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong, chenDong, xoaDong, daGo,
-    canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo, batChungQuyen }
+    canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo, batChungQuyen, sapBang, sapKhiLuu }
 }

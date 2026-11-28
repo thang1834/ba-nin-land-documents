@@ -9,6 +9,11 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 --cai-dat: lần đầu (hay khi đổi tên miền) chạy thêm cai_dat.sh trước đó — nhiều tên miền thì phân cách dấu phẩy, tên đầu là tên chính
 (16/11/2026: --cai-dat app.banin.id.vn,129-221-140-229.sslip.io). Máy chủ không cần quyền đọc kho GitHub.
 Trước khi đổi bản: hỏi máy chủ `banin-van-hanh dang-chay` — còn việc đang làm trong hàng đợi thì dừng (--bat-chap-viec: vẫn đưa lên).
+Kết quả đọc ở dòng `cap_nhat: …` cuối cùng máy chủ in (cap_nhat.sh kiểm khói bản mới, không đạt thì tự lùi): `bản <mới> đang chạy`;
+`ĐÃ TỰ LÙI — bản <cũ> đang chạy lại` (script này in tiếp `Dừng: lệnh ssh thoát mã 41`); `HỎNG, KHÔNG LÙI ĐƯỢC` (mã 42 — máy chủ đang
+không phục vụ đủ, docs/quan-tri-may-chu.md mục 6). Không lên được thì script này thoát mã khác 0. Mất kết nối giữa chừng (ssh thoát
+mã 255): cap_nhat.sh trên máy chủ vẫn chạy tới cùng, kết quả ở dòng cuối của /var/log/banin-cap-nhat.log; chạy lại script này khi
+lượt đó chưa xong thì cap_nhat.sh thoát mã 43 (đang có một lượt khác chạy), không đổi gì.
 --chi-van-hanh: chỉ cài lại phần vận hành (cai_van_hanh.sh: sao lưu, tự kiểm…) từ commit đó, KHÔNG đổi bản mã đang chạy.
 --rust-ci: gửi kèm cả bộ Rust cho máy chủ (banin, banin-may-chu, banin-phu-phan-loai, libbanin_loi.so — Linux ARM64) mà CI dựng từ đúng
 cây rust/ của bản đưa lên (.github/workflows/rust.yml, artifact banin-rust-oracle-<12 ký tự mã cây>): tải bằng `gh` (hay lấy THƯ_MỤC đã tải
@@ -65,9 +70,9 @@ def doc_nguon(tep):
     return out
 
 
-def kiem_bo(thu_muc, cay):
-    """Kiểm bộ Rust trong thu_muc (dạng artifact của rust.yml): đủ nhị phân, SHA256SUMS khớp từng file, NGUON ghi cùng mã cây rust/ với
-    bản đưa lên. → dict NGUON; hỏng → BoHong."""
+def kiem_bo(thu_muc, cay, can=BO_RUST):
+    """Kiểm bộ Rust trong thu_muc (dạng artifact của rust.yml): đủ nhị phân `can` (mặc định bộ Oracle; bộ máy thợ Windows:
+    phat_hanh_tho.BO_THO), SHA256SUMS khớp từng file, NGUON ghi cùng mã cây rust/ với bản đưa lên. → dict NGUON; hỏng → BoHong."""
     d = Path(thu_muc)
     if not (d / 'NGUON').is_file() or not (d / 'SHA256SUMS').is_file():
         raise BoHong(f'{d} không phải bộ Rust của CI (thiếu NGUON / SHA256SUMS)')
@@ -86,7 +91,7 @@ def kiem_bo(thu_muc, cay):
         if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest() != m.group(1):
             raise BoHong(f'{m.group(2)}: ' + ('thiếu' if not p.is_file() else 'lệch sha256'))
         co.add(m.group(2))
-    thieu = [t for t in BO_RUST if t not in co]
+    thieu = [t for t in can if t not in co]
     if thieu:
         raise BoHong(f'bộ Rust thiếu {", ".join(thieu)}')
     return nguon
@@ -103,10 +108,11 @@ def kiem_lan_chay(run):
                      f'(event {run.get("event")}, nhánh {run.get("head_branch")}, {run.get("path")}) — không dùng bộ của nó')
 
 
-def tai_bo(cay, dich, goi_ngoai):
-    """Tải artifact của rust.yml dựng từ cây rust/ này (lần chạy mới nhất trên main còn hạn) vào dich bằng gh. → (dich, head_sha của lần
-    chạy), hoặc None + in lý do. Lần chạy không đúng nguồn gốc (kiem_lan_chay) → BoHong."""
-    ten = TEN_BO.format(cay[:12])
+def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO, kiem=kiem_lan_chay):
+    """Tải artifact của rust.yml dựng từ cây rust/ này (lần chạy mới nhất trên main còn hạn; `mau`: tên artifact — bộ Oracle, hay
+    phat_hanh_tho.TEN_BO_THO) vào dich bằng gh. → (dich, head_sha của lần chạy), hoặc None + in lý do. Lần chạy không đúng nguồn gốc
+    (`kiem`: kiem_lan_chay; phat_hanh_tho đòi thêm lượt chạy đã xong và thành công) → BoHong."""
+    ten = mau.format(cay[:12])
     try:
         r = goi_ngoai(['gh', 'api', '-X', 'GET', 'repos/{owner}/{repo}/actions/artifacts', '-f', f'name={ten}', '-f', 'per_page=30'],
                       cwd=GOC, capture_output=True, text=True, encoding='utf-8')
@@ -125,7 +131,7 @@ def tai_bo(cay, dich, goi_ngoai):
         id_chay = int(a['workflow_run']['id'])
         run = json.loads(goi_ngoai(['gh', 'api', f'repos/{{owner}}/{{repo}}/actions/runs/{id_chay}'], cwd=GOC, capture_output=True,
                                    text=True, encoding='utf-8').stdout)
-        kiem_lan_chay(run)
+        kiem(run)
         goi_ngoai(['gh', 'run', 'download', str(id_chay), '-n', ten, '-D', str(dich)], cwd=GOC)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as e:
         print(f'Rust: không tải được bộ {ten} bằng gh ({type(e).__name__}: {e}) — cần gh đã đăng nhập (gh auth status)')

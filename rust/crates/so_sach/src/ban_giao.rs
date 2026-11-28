@@ -21,7 +21,7 @@ fn o(v: &J) -> Kq<GiaTri> {
             Err(_) => return khong_chac("số quá lớn"),
         },
         J::Thuc(x) if x.is_finite() => GiaTri::Thuc(*x),
-        J::Chu(s) => GiaTri::tu_chu(s)?,
+        J::Chu(s) => GiaTri::chu_thuan(s)?,
         _ => return khong_chac("giá trị sổ lạ"),
     })
 }
