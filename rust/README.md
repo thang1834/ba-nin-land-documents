@@ -31,7 +31,7 @@ Workspace của việc chuyển dần sang Rust ([docs/ke-hoach-rust.md](../docs
 
 ## Quy tắc
 
-- Phiên bản thư viện khai ở `[workspace.dependencies]` của `Cargo.toml`, crate dùng `<tên>.workspace = true`; `Cargo.lock` theo git.
+- Phiên bản thư viện khai ở `[workspace.dependencies]` của `Cargo.toml`, crate dùng `<tên>.workspace = true`; `Cargo.lock` theo git. `deny.toml` (28/11/2026): `cargo deny check` — lỗ hổng, nguồn chỉ crates.io, cấm `ring` / `aws-lc` (mục *TLS*); chạy trong việc *Kiểm phụ thuộc* của `kiem.yml`; nâng bản theo tuổi tối thiểu 7 ngày ([docs/bao-tri.md](../docs/bao-tri.md) mục 3c).
 - Cấm `unsafe`, `unwrap`, `expect`, `panic!` trong mã chạy thật (`[workspace.lints]`); test thì được (`clippy.toml`). Ngoại lệ duy nhất: hai mô-đun gọi Win32 / COM của `crates/microstation` (`com`, `tien_trinh` — crate để `unsafe_code = "deny"` thay `forbid`, hai mô-đun tự `allow`, mỗi chỗ `unsafe` có chú thích `SAFETY`).
 - Ưu tiên crate thuần Rust: có crate dựng mã C thì hết dựng chéo được như dưới.
 - Câu lỗi không mang giá trị ô (họ tên, CCCD): vào nhật ký máy chủ. Riêng `crates/loi` trả `Loi::GiaTri` với đúng câu của bản Python (câu cho người dùng).

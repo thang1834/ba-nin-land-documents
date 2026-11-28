@@ -1,5 +1,6 @@
 # Kiểm mỗi PR trên MÁY CHẠY RIÊNG (self-hosted runner, người dùng chốt 12/11/2026 — gói GitHub Free chỉ có 2.000 phút / tháng,
-# cả bộ pytest mất khoảng 13 phút, kho có ~10 PR mỗi ngày): giao diện Vue (dựng + vue-tsc + Vitest) và cả bộ pytest. Máy chạy riêng làm trong thư mục
+# cả bộ pytest mất khoảng 13 phút, kho có ~10 PR mỗi ngày): giao diện Vue (dựng + vue-tsc + Vitest), cả bộ pytest và kiểm phụ thuộc
+# (crate, pip, npm — 28/11/2026). Máy chạy riêng làm trong thư mục
 # _work của nó — một bản checkout khác hẳn thư mục đang chạy thật, không có data/ của địa bàn nào. Chưa cài máy chạy riêng thì việc
 # nằm chờ (GitHub hủy sau 24 giờ). Cách cài và những điều cần biết: docs/bao-tri.md mục "Kiểm tự động".
 name: Kiểm
@@ -52,3 +53,43 @@ jobs:
           "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt -r trung_tam/requirements.txt -c constraints.txt
       - name: pytest
         run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -q -p no:cacheprovider'
+
+  # Kiểm phụ thuộc (BM-4, 28/11/2026 — docs/bao-tri.md mục 3c): lỗ hổng đã công bố của crate, gói pip, gói npm. Mỗi phần một bước,
+  # bước trước đỏ thì bước sau vẫn chạy (!cancelled()). Chỉ đọc Cargo.lock / constraints.txt / package-lock.json, không cài gói của dự án.
+  # Lỗ hổng tìm thấy: PR nâng đúng gói đó theo tuổi tối thiểu 7 ngày; chưa nâng được thì ghi bỏ qua kèm lý do (mục 3c).
+  phu-thuoc:
+    name: Kiểm phụ thuộc
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Windows]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v7
+      # cargo-deny cài một lần vào thư mục cargo của tài khoản máy chạy (lần đầu dựng vài phút; cùng bản thì cargo install bỏ qua).
+      # Cấu hình rust/deny.toml: lỗ hổng + crate bị rút, nguồn chỉ crates.io, cấm ring / aws-lc (HTTPS = rustls + graviola)
+      - name: crate — lỗ hổng, nguồn, crate cấm (cargo-deny)
+        if: ${{ !cancelled() }}
+        working-directory: rust
+        run: |
+          cargo +stable install cargo-deny --locked --version 0.22.2 || exit /b 1
+          cargo +stable deny --locked check advisories bans sources
+      - name: crate — giấy phép (chỉ cảnh báo)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: rust
+        run: cargo +stable deny --locked check licenses
+      # constraints.txt ghim mọi gói của requirements.txt + trung_tam/requirements.txt và gói chúng kéo theo (đúng bộ việc pytest cài):
+      # pip-audit chỉ đọc bản ghim (không cài, không giải phụ thuộc), công cụ ở môi trường riêng — không lẫn vào gtdd-venv
+      - name: pip — lỗ hổng (pip-audit)
+        if: ${{ !cancelled() }}
+        run: |
+          if not exist "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" python -m venv "%RUNNER_TOOL_CACHE%\pip-audit-venv" || exit /b 1
+          "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check pip-audit==2.10.1 || exit /b 1
+          "%RUNNER_TOOL_CACHE%\pip-audit-venv\Scripts\python.exe" -X utf8 -m pip_audit --disable-pip --no-deps --progress-spinner off -r constraints.txt
+      # Cả devDependencies (công cụ dựng cũng vào bản dựng); chỉ đọc package-lock.json, không cần npm ci
+      - name: npm — lỗ hổng mức cao (npm audit)
+        if: ${{ !cancelled() }}
+        working-directory: ui/web
+        run: npm audit --audit-level=high
