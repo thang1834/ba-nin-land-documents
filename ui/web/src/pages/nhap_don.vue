@@ -1561,7 +1561,8 @@ usePhimTrang(() => [
 }
 /* Lưới thành viên chung quyền (Mẫu số 15a): như lưới nhiều thửa, gọn hơn; khung hẹp → mỗi người một thẻ hai cột */
 .nd-bang-cq { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px; border: solid #d4d4d4;
-  border-width: 1px 0 0 1px; border-radius: 8px; overflow: hidden; }
+  border-width: 1px 0 0 1px; border-radius: 8px; overflow: hidden;
+  flex-shrink: 0; }   /* khung các ô là cột flex tự cuộn: không co thì mẫu nhiều thửa ép bảng về cao 0 (28/11/2026) */
 .nd-bang-cq .nd-col-stt { width: 34px; }
 .nd-bang-cq th, .nd-bang-cq td { border: solid #e0e0e0; border-width: 0 1px 1px 0; }
 .nd-bang-cq th { height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; font-size: 12px;
