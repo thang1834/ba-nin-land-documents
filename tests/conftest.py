@@ -97,6 +97,7 @@ def _kho_tach_biet(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', '')       # kho thật ghi trong config không lọt vào test
     from ocr import toa_do                       # tọa độ ô (RapidOCR, 08/11/2026): test không chạy model thật dù máy có cài —
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)    # test_toa_do.py đặt lại bằng RapidOCR giả
+    monkeypatch.setattr(toa_do, 'ly_do_rapidocr', lambda: toa_do.THIEU_RAPIDOCR)    # câu ⚠ của Bước 4 không tùy máy cài gì (28/11/2026)
     monkeypatch.setattr(toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(RuntimeError('test không chạy RapidOCR thật')))
     monkeypatch.setattr(config, 'RAPIDOCR_GPU', False)          # kết quả test không tùy máy có cài onnxruntime-gpu hay không
 

@@ -11,7 +11,8 @@ mất dấu tiếng Việt nhưng số, mã đọc đúng (số CCCD, mã GCN 10
 - tim_khung(cot, gia_tri, khung) → [x0, y0, x1, y1] (0–1) của ô, thu hẹp theo vị trí chữ trong dòng; None khi không khớp
 - gan_khung(ho_so, anh_cua)   → ghi documents[].pages[].khung và rows[]._fields_src[cột].bbox vào dict JSON hồ sơ (gọi từ Bước 4, --toa-do,
                                trang Rà soát tính lười); anh_cua(file, trang, góc) trả ảnh trang
-- co_rapidocr()               → thư viện có hay không (phụ thuộc TÙY CHỌN: rapidocr + onnxruntime; thiếu thì mọi thứ vẫn chạy với ước lượng)
+- co_rapidocr()               → thư viện có hay không (phụ thuộc TÙY CHỌN: rapidocr + onnxruntime; thiếu thì mọi thứ vẫn chạy với ước lượng);
+                               ly_do_rapidocr() → lý do ngắn khi không (kiểm thật cả cv2 — 28/11/2026), canh_bao_khung → dòng ⚠ của Bước 4
 - co_gpu() / luong_toi_da() / tien_trinh_toi_da() (10/11/2026, người dùng: "chạy bằng cả GPU, không để nhiều luồng tới mức full CPU" —
   Bước 4 --workers 16 dựng 16 RapidOCR × 8 luồng onnxruntime, CPU 95 %, GPU NVIDIA bỏ không): cài gói onnxruntime-gpu (CUDA) thì
   RapidOCR chạy GPU NVIDIA (config.RAPIDOCR_GPU) — đo 30 trang GCN thật 1.400 px trên RTX 3070 Laptop: 1,3 s/trang, 1,2 giây CPU/trang,
@@ -34,6 +35,7 @@ gói Nuitka dong_goi/ chạy ngoại tuyến). Bản latin PP-OCRv3 (Rec.lang_ty
 và bỏ hết dấu; bộ mặc định còn giữ một phần dấu và đọc được cả vài dòng viết tay (ngày ký) — so trên GCN thật 08/11/2026.
 Import rapidocr MUỘN (trong hàm): module này thuần Python, test bằng RapidOCR giả (tests/test_toa_do.py).
 """
+import importlib
 import io
 import re
 import threading
@@ -73,14 +75,64 @@ _loi_dll = ''                        # lỗi preload_dlls (CUDA) để ghi vào 
 _da_bao_cpu = False                  # cảnh báo lùi CPU chỉ in một lần mỗi tiến trình
 
 
-def co_rapidocr():
-    """rapidocr + onnxruntime cài được không (import muộn, không khởi tạo model)."""
+THIEU_RAPIDOCR = 'thiếu rapidocr'   # ly_do_rapidocr khi máy không cài gói rapidocr (tùy chọn): Bước 4 im lặng như trước
+GOI_PIP = {'cv2': 'opencv-python-headless'}
+LOI_TRANG = 'ảnh trang hay RapidOCR lỗi'      # lỗi từng trang của gan_khung không phải lỗi import (bản Rust: mọi trang lỗi)
+
+
+def _ly_do_import(e):
+    """Lỗi import → lý do ngắn không lộ code: 'thiếu cv2 (gói opencv-python-headless)' / 'onnxruntime nạp lỗi'."""
+    ten = (getattr(e, 'name', None) or '').split('.')[0]
+    goi = f' (gói {GOI_PIP[ten]})' if ten in GOI_PIP else ''
+    if isinstance(e, ModuleNotFoundError) and ten:
+        return f'thiếu {ten}{goi}'
+    return f'{ten or "thư viện"}{goi} nạp lỗi'
+
+
+def ly_do_rapidocr():
+    """'' khi RapidOCR dùng được, không thì lý do ngắn (THIEU_RAPIDOCR, 'thiếu onnxruntime', 'thiếu cv2 (gói opencv-python-headless)'…).
+    Kiểm THẬT (28/11/2026): `import rapidocr` nạp lười nên vẫn qua khi gói opencv-python-headless còn metadata mà mất thư mục cv2 —
+    máy chính khi đó OCR Bước 4 xong mà hồ sơ không có khung, không báo gì; nay import cả onnxruntime, cv2 và `from rapidocr import
+    RapidOCR` (bắt ImportError / OSError — DLL hỏng). Không khởi tạo model."""
     try:
-        import onnxruntime  # noqa: F401
         import rapidocr  # noqa: F401
-        return True
-    except ImportError:
-        return False
+    except (ImportError, OSError):
+        return THIEU_RAPIDOCR
+    for ten in ('onnxruntime', 'cv2'):
+        try:
+            importlib.import_module(ten)
+        except (ImportError, OSError) as e:
+            return _ly_do_import(e if getattr(e, 'name', None) else ImportError(name=ten))
+    try:
+        from rapidocr import RapidOCR  # noqa: F401
+    except (ImportError, OSError) as e:
+        return _ly_do_import(e if getattr(e, 'name', None) else ImportError(name='rapidocr'))
+    return ''
+
+
+def co_rapidocr():
+    """RapidOCR dùng được không (ly_do_rapidocr rỗng) — import muộn, không khởi tạo model."""
+    return not ly_do_rapidocr()
+
+
+def cach_sua_rapidocr(ly_do):
+    """Cách sửa ngắn theo lý do của ly_do_rapidocr / lỗi trang."""
+    if 'cv2' in ly_do:
+        return ('cài lại opencv-python-headless đúng bản ghim: pip install --force-reinstall --no-deps opencv-python-headless -c '
+                'constraints.txt (không cài thêm opencv-python — hai gói chung thư mục cv2, gỡ một gói là mất cả hai)')
+    if 'onnxruntime' in ly_do:
+        return 'cài một bản onnxruntime: pip install -r requirements-cpu.txt -c constraints.txt (máy GPU: docs/cai-dat.md)'
+    if ly_do == LOI_TRANG:
+        return 'kiểm PDF của phiên còn mở được không, rồi cài lại thư viện: pip install -r requirements.txt -c constraints.txt'
+    return 'cài lại thư viện: pip install -r requirements.txt -c constraints.txt'
+
+
+def canh_bao_khung(ly_do, tinh=None, thu=None):
+    """Dòng ⚠ khi bật tọa độ ô mà RapidOCR không chạy được (tinh / thu None) hay chỉ tính được tinh/thu trang (≤ một nửa) — lý do ngắn
+    + cách sửa, không traceback. Bản Rust (`banin buoc-4`, rust/crates/banin/src/buoc_4/don_vi.rs) in đúng câu này khi đếm trang."""
+    dem = 'không tính được' if thu is None else f'chỉ tính được {tinh}/{thu} trang'
+    return (f'   ⚠ Tọa độ ô: {dem} — {ly_do}; hồ sơ thiếu khung ô trên ảnh, trang Rà soát chỉ hiện dải ước lượng. Cách sửa: '
+            f'{cach_sua_rapidocr(ly_do)}, rồi chạy Bước 4 --toa-do cho phiên.')
 
 
 def loai_gpu():
@@ -447,21 +499,27 @@ def _hop_le(b):
     return isinstance(b, (list, tuple)) and len(b) == 4 and all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in b)
 
 
-def gan_khung(ho_so, anh_cua, chi_thieu=True, luong=None, cot_bo=COT_KHONG_TIM):
+def gan_khung(ho_so, anh_cua, chi_thieu=True, luong=None, cot_bo=COT_KHONG_TIM, dem=None):
     """Ghi khung dòng + hộp từng ô vào dict JSON hồ sơ (sửa tại chỗ): documents[].pages[].khung = khung_dong(ảnh trang đã xoay theo
     'rotation'); rows[]._fields_src[cột].bbox = tim_khung(...) trên trang đã đọc ô (0–1); cột có giá trị mà không có nguồn (I/J/K/L lấy từ
     thẻ qua merge_cards) → tìm ở mọi trang: GCN trước, GT trước với K / J / I / L; tìm được thì thêm _fields_src[cột] kèm 'tu_khung': True.
     anh_cua(tên file, số trang, góc xoay) → ảnh (PIL / bytes / đường dẫn); ném lỗi → trang đó không có khung (bỏ qua).
-    chi_thieu: trang đã có 'khung' giữ nguyên (chạy lại không tính lại); ô đã có hộp LLM ('hop': 'llm') giữ nguyên. → số trang vừa tính."""
+    chi_thieu: trang đã có 'khung' giữ nguyên (chạy lại không tính lại); ô đã có hộp LLM ('hop': 'llm') giữ nguyên. dem (dict, tùy chọn)
+    cộng dồn 'thu' (số trang thử tính) và 'ly_do' (lý do ngắn của trang lỗi đầu tiên) — Bước 4 báo ⚠ khi tính được ≤ một nửa
+    (canh_bao_khung; 28/11/2026 lỗi từng trang bị nuốt hết, không ai biết). → số trang vừa tính."""
     trang = {}
     tinh = 0
     for doc in ho_so.get('documents', []):
         for pg in doc.get('pages', []):
             if not chi_thieu or not isinstance(pg.get('khung'), list):
+                if dem is not None:
+                    dem['thu'] = dem.get('thu', 0) + 1
                 try:
                     pg['khung'] = khung_dong(anh_cua(doc['file'], pg['page'], int(pg.get('rotation') or 0)), luong)
                     tinh += 1
-                except Exception:  # noqa: BLE001 — ảnh hỏng / không dựng được: trang không có khung, ô của nó giữ ước lượng
+                except Exception as e:  # noqa: BLE001 — ảnh hỏng / không dựng được: trang không có khung, ô của nó giữ ước lượng
+                    if dem is not None and not dem.get('ly_do'):
+                        dem['ly_do'] = _ly_do_import(e) if isinstance(e, ImportError) else LOI_TRANG
                     continue
             if isinstance(pg.get('khung'), list):
                 trang[(doc['file'], pg['page'])] = (doc.get('loai'), pg['khung'])
@@ -534,10 +592,10 @@ def anh_trang_pdf(pdf, trang, goc=0, canh=CANH_ANH):
     return img.rotate(goc, expand=True) if goc else img
 
 
-def tinh_json(json_path, luong=None, chi_thieu=True, pdf_cua=None):
+def tinh_json(json_path, luong=None, chi_thieu=True, pdf_cua=None, dem=None):
     """Tính khung + hộp ô cho một JSON hồ sơ đã OCR (ho_so/<Mã>/<Mã>.json; PDF nằm cùng thư mục, hoặc theo pdf_cua {tên file trong
     JSON: đường dẫn PDF} — Bước 4 đưa đúng file nó vừa OCR) rồi ghi lại qua <tên>.tmp + đổi tên (ngắt giữa chừng không để JSON cụt).
-    → số trang vừa tính (0: đã đủ, không ghi). Lỗi đọc JSON → ném."""
+    dem: như gan_khung. → số trang vừa tính (0: đã đủ, không ghi). Lỗi đọc JSON → ném."""
     import json
     import os
     p = Path(json_path)
@@ -545,7 +603,8 @@ def tinh_json(json_path, luong=None, chi_thieu=True, pdf_cua=None):
         hs = json.load(f)
     if chi_thieu and not thieu_khung(hs):
         return 0
-    n = gan_khung(hs, lambda f, tr, goc: anh_trang_pdf((pdf_cua or {}).get(f) or p.parent / f, tr, goc), chi_thieu=chi_thieu, luong=luong)
+    n = gan_khung(hs, lambda f, tr, goc: anh_trang_pdf((pdf_cua or {}).get(f) or p.parent / f, tr, goc), chi_thieu=chi_thieu, luong=luong,
+                  dem=dem)
     import config
     config.ghi_json(p, hs)                        # tên tạm theo pid + luồng: không trùng file tạm của Bước 4 / lượt --toa-do khác (11/11/2026)
     return n
