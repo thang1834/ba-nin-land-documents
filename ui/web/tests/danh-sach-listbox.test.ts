@@ -64,6 +64,10 @@ describe('cột đơn đã lưu (DonTrungTam) — UListbox', () => {
     expect(ds.classList.contains('dl-listbox')).toBe(true)          // phím trang (← → lật trang xem trước) vẫn nhận ở hàng
     expect(hang().map(x => x.textContent)).toEqual([expect.stringContaining('Người 1'), expect.stringContaining('Người 2'), expect.stringContaining('Người 3')])
     expect(hang().map(x => x.classList.contains('chon'))).toEqual([false, true, false])
+    // Reka tô sẵn hàng đầu lúc dựng: nền tô chỉ hiện khi hàng có con trỏ bàn phím (thử tay 29/11/2026 — trước đó hàng đầu trông như đang chọn)
+    expect(hang()[0]!.className).toContain('data-highlighted:not-data-disabled:before:bg-transparent')
+    expect(hang()[0]!.className).toContain('data-highlighted:not-data-disabled:focus-visible:before:bg-elevated/50')
+    expect(hang()[0]!.className).not.toContain('data-highlighted:not-data-disabled:before:bg-elevated/50')
 
     hang()[2]!.click()
     expect(dt.emitted('mo')).toEqual([['3']])
