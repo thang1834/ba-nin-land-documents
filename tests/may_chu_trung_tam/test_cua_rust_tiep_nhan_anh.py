@@ -220,9 +220,10 @@ BUOC = [
     B('nan_bo', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': None}),
     B('nan_bo_lai', 'nv', 'POST', A1 + '{a1_t2}/nan', json={}),
     B('nan_bo_chua_co', 'nv', 'POST', A1 + '{a1_t5}/nan', json={'rev': None}),
-    # gửi lại đúng góc số nguyên đang có (bằng nhau nên không ghi) / có -0.0: trả lời theo t.goc trong bộ nhớ — 0.0, -0.0 như Python
+    # gửi lại đúng góc số nguyên đang có (bằng nhau nên không ghi) / góc mới có -0.0: bản Python trả góc đọc lại từ JSONB (số nguyên giữ,
+    # -0.0 thành 0.0) — không phải danh sách số thực vừa gán
     B('nan_so_nguyen_cu', 'nv', 'POST', A1 + '{a1_t8}/nan', json={'goc': [[0, 0], [1, 0], [1, 1], [0, 1]]}),
-    B('nan_am_khong', 'nv', 'POST', A1 + '{a1_t8}/nan', json={'goc': [[-0.0, 0.0], [1, 0], [1, 1], [0, 1]]}),
+    B('nan_am_khong', 'nv', 'POST', A1 + '{a1_t8}/nan', json={'goc': [[-0.0, 0.0], [0.9, 0.0], [1, 1], [0, 1]]}),
     B('nan_thieu_diem', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': [[0, 0], [1, 0], [1, 1]]}),
     B('nan_rong', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': []}),
     B('nan_diem_le', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': [[0], [1, 0], [1, 1], [0, 1]]}),
@@ -317,13 +318,13 @@ def test_chuoi_yeu_cau_trung_ban_python(may):
     assert not {sha[i] for i in (6, 7, 8, 9)} & con and {sha[i] for i in (3, 4, 10, 11)} <= con
     assert not any(sha[7] in k for k in kho_rs) and sum(k.startswith('.lam_ro_gt/') for k in kho_rs) == 2
     tra = {b['ten']: r for b, r in zip(BUOC, ra_rs)}
-    # so JSON coi -0.0 == 0.0: so thêm chữ của góc trang vừa sửa (Python dựng từ bộ nhớ, không đọc lại JSONB)
+    # so JSON coi -0.0 == 0.0: so thêm chữ của góc trang vừa sửa
     goc_chu = lambda r: re.findall(r'"goc":(\[\[[^"]*?\]\]),"goc_hien":(\[\[[^"]*?\]\])', r.text.replace(' ', ''))
     for ten in ('nan_so_nguyen_cu', 'nan_am_khong', 'nan_xoay'):
         a = next(r for b, r in zip(BUOC, ra_py) if b['ten'] == ten)
         assert goc_chu(a) == goc_chu(tra[ten]), ten
-    assert '[[-0.0,0.0],[1.0,0.0],[1.0,1.0],[0.0,1.0]]' in tra['nan_am_khong'].text.replace(' ', '')
-    assert '[[0.0,0.0],[1.0,0.0],[1.0,1.0],[0.0,1.0]]' in tra['nan_so_nguyen_cu'].text.replace(' ', '')
+    assert '[[0.0,0.0],[0.9,0.0],[1.0,1.0],[0.0,1.0]]' in tra['nan_am_khong'].text.replace(' ', '')
+    assert '"goc":[[0,0],[1,0],[1,1],[0,1]]' in tra['nan_so_nguyen_cu'].text.replace(' ', '')
     assert tra['anh_gt_lam_ro'].content == LAM_RO[0] and tra['anh_gt_goc_lam_ro'].content == LAM_RO[1]
     assert tra['anh_goc'].content == ANH[0] and tra['anh_khung'].content == ANH[2]
     assert tra['anh_goc'].headers['cache-control'] == 'private, max-age=86400'

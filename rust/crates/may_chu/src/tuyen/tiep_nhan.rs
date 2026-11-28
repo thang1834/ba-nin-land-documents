@@ -183,7 +183,7 @@ async fn kem_trang(kn: &mut PgConnection, hang: &[PgRow]) -> Kq<Vec<HoSo>> {
 }
 
 /// nan.doi_khung(goc, xoay, ve_goc=False): góc theo ảnh đang hiện. Số nguyên giữ là số nguyên như bản Python.
-pub(crate) fn goc_hien(goc: Option<&RawValue>, xoay: i32) -> Kq<Option<J>> {
+fn goc_hien(goc: Option<&RawValue>, xoay: i32) -> Kq<Option<J>> {
     const LA: Loi = Loi::Nhuong("góc nắn dạng lạ");
     let Some(goc) = goc else { return Ok(None) };
     let cac = match J::doc(goc.get())? {
