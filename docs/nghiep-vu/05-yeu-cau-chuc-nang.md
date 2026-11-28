@@ -1147,6 +1147,7 @@ Việc nặng (Bước 4 OCR, đọc mã đổi tên, đọc bản đồ DGN) ch
 - Tiêu chí:
   - Khóa thợ gắn một thiết bị loại `tho`; CSDL chỉ giữ sha256.
   - Thiết bị `tho` gọi tuyến ngoài danh sách thì bị từ chối; thu hồi thiết bị là chặn ngay.
+  - Chiều ngược lại, máy thợ không tin gói việc máy chủ gửi: script ngoài danh sách cho phép, đường dẫn tuyệt đối hay có `..`, sha256 sai dạng thì từ chối việc kèm lý do, không chạy lệnh nào, không ghi gì ngoài vùng tạm (28/11/2026).
 
 ### FR-MT-03 · Việc nhắm đúng máy thợ của quản trị viên
 *Là quản trị viên, tôi muốn việc OCR / đọc mã tôi bấm chạy trên máy thợ của chính máy tôi, để dùng đúng 9router và thư mục trên máy đó.*
