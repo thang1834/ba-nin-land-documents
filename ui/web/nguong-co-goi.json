@@ -1,0 +1,5 @@
+{
+  "ghi_chu": "Ngưỡng cỡ gzip (kB = 1000 byte) cho kiem-co-goi.mjs. Đo 28/11/2026 (Nuxt UI 4.12.0): tệp lớn nhất index-*.js 89,56 kB, tổng 87 tệp .js / .css 857,94 kB; ngưỡng = số đo cộng khoảng 15 %. Nâng ngưỡng phải ghi lý do trong PR (docs/bao-tri.md).",
+  "tep_toi_da_kb": 105,
+  "tong_toi_da_kb": 1000
+}
