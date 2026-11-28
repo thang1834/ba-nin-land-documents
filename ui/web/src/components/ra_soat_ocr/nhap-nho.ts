@@ -7,9 +7,11 @@
 // báo, không tự lưu. Bỏ: Lưu / Xóa / ↻ Đọc lại (trang ghi lại theo kho nháp, hết dòng thì xóa bản nhớ), đăng xuất và hết phiên 401
 // (api/web.ts datPhienWeb, api/ngoai-tuyen.ts xoaNgoaiTuyen), bản cũ hơn 24 giờ, bản của người / địa bàn khác.
 // Trang ghi ngay lần ghi đang chờ khi bị gỡ / pagehide / beforeunload (ô vừa gõ trong 400 ms cuối không mất); sau đăng xuất / hết phiên
-// thì ghi bị khóa (dangXuatNhapNho) tới khi trang được dựng lại với phiên mới (moGhiNhapNho) — lần ghi ép đó không viết lại bản vừa dọn.
+// thì ghi bị khóa (chung/nho-nguoi.ts donNhoNguoi — khóa chung của mọi bản nhớ theo người) tới khi trang được dựng lại với phiên mới
+// (moGhiNhapNho) — lần ghi ép đó không viết lại bản vừa dọn.
 // Mọi lần đụng sessionStorage đi qua chung/nho-phien.ts (bọc try/catch): chế độ riêng tư, bộ nhớ đầy hay trình duyệt chặn thì chỉ mất
 // phần giữ qua tải lại, trang vẫn chạy.
+import { khoaGhiNho, moGhiNho } from '../chung/nho-nguoi'
 import { docPhien, ghiPhien, khoPhien, type KhoPhien } from '../chung/nho-phien'
 import type { NhapSua } from './ra-soat'
 
@@ -34,12 +36,10 @@ function docSua(x: unknown): NhapSua | null {
   return Object.keys(s.o).length || s.tt !== undefined || s.gc !== undefined ? s : null
 }
 
-let daDangXuat = false
-
 /** Ghi nháp của `noi` (`dong` theo ID dòng, `mo` = dòng đang mở); không còn dòng nào → xóa bản nhớ. false = trình duyệt không cho nhớ,
  *  hoặc đã đăng xuất / hết phiên (không ghi gì). */
 export function ghiNhapNho(noi: NoiNhap, dong: Record<string, DongNho>, mo: string, bay = Date.now(), kho: KhoPhien | null = khoPhien()): boolean {
-  if (daDangXuat) return false
+  if (khoaGhiNho()) return false
   const ban: BanNhapNho | null = Object.keys(dong).length ? { ...noi, luc: bay, mo, dong } : null
   return ghiPhien(KHOA_NHAP_NHO, ban, kho)
 }
@@ -63,16 +63,8 @@ export function boNhapNho(kho: KhoPhien | null = khoPhien()): void {
   ghiPhien(KHOA_NHAP_NHO, null, kho)
 }
 
-/** Đăng xuất / hết phiên: bỏ bản nhớ và khóa ghi — trang Rà soát OCR còn đang mở (sắp bị gỡ, sắp rời) không viết lại được. */
-export function dangXuatNhapNho(kho: KhoPhien | null = khoPhien()): void {
-  daDangXuat = true
-  boNhapNho(kho)
-}
-
 /** Trang Rà soát OCR vừa được dựng (vỏ chỉ dựng trang khi đã có phiên đăng nhập): cho ghi lại. */
-export function moGhiNhapNho(): void {
-  daDangXuat = false
-}
+export const moGhiNhapNho = moGhiNho
 
 /** Nháp đọc lại đặt lên bảng vừa nạp. `pbHien(id)` = phiên bản đang có của dòng, null khi dòng không còn trong bảng (đã xóa — bỏ lặng
  *  lẽ). → `dong`: [ID, ô đã gõ] của các dòng còn trong bảng; `doi`: ID các dòng mà phiên bản đã khác lúc ghi (người khác vừa lưu). */
