@@ -67,7 +67,7 @@ Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `te
 - Sau `npm run check` xanh: chạy `npm run dev` (proxy `/api` sang `python -m trung_tam`, cổng 8600) và thử tay các trang có bảng lớn, ô chọn có tìm, Ctrl K, `g`-chữ, thông báo nổi; Playwright 1920 px và cỡ điện thoại (375 px) cho trang Chụp. Đo lại cuộn lưới Sổ theo dõi và Rà soát (PC-10), ghi số trước / sau vào mô tả PR.
 - **Quay về**: `git revert -m 1 <commit gộp>` của PR nâng bản (trả `package.json` + `package-lock.json` về `"@nuxt/ui": "4.12.0"`), `npm ci`; workflow *Dựng dist* dựng lại `dist`. Muốn giữ bản vá mà bỏ 4.13 thì ghim `4.12.2` (cùng dòng 4.12, chỉ có bản vá `as`). Các PR chuyển đổi ở mục 4 không dùng `UToggle` / `UToggleGroup` vẫn chạy được trên 4.12.x; PR dùng hai component đó phải trả về cách cũ nếu lùi bản.
 
-## 3. Bảng rà chỗ tự dựng (28/11/2026, `origin/main` `e8dc07e9`)
+## 3. Bảng rà chỗ tự dựng (28/11/2026, `origin/main` `e8dc07e9`, đối chiếu lại sau #814 ở `d678b452`)
 
 Đếm bằng grep trên `ui/web/src/**/*.vue` (thẻ mở trên một dòng). "Đổi" = nên thay bằng component chuẩn; "Giữ" = ngoại lệ có lý do, ghi vào [giao-dien.md](../giao-dien.md) mục 1. Công sức: S ≤ nửa ngày, M 1–2 ngày, L > 2 ngày.
 
@@ -94,7 +94,7 @@ Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `te
 | D1 | `components/chung/ImageViewer.vue:340-351` | 7 `<button>` thanh công cụ ảnh (◀ ▶ ⟳ 📍 ⛶, loại trang, Văn bản) + `title` | `UButton` (biểu tượng từ `bieu-tuong.ts`, `size="xs"`, `variant="ghost"`) + `UTooltip` kèm `UKbd` (← → R T F) | M | vừa — khung ảnh tự bắt phím khi giữ tiêu điểm; nút không được lấy tiêu điểm khỏi khung (giữ `tabindex`), test `image-viewer*.test.ts` |
 | D2 | `components/chung/bang/BangDuLieu.vue:294` | `<button>` tiêu đề cột để sắp | `UButton variant="ghost" color="neutral"` (đúng mẫu sắp xếp trong tài liệu `UTable`) | S | thấp — giữ mũi tên `sap_tang` / `sap_giam`, `aria-label` |
 | D3 | `components/chung/EditableGrid.vue:189` | `<button>` sắp cột | như D2 | S | thấp |
-| D4 | `components/so_theo_doi/TongHopThon.vue:38` | `<button class="gtdd-o-thieu">` trong ô bảng | `UButton variant="link" size="xs"` | S | thấp |
+| D4 | `components/so_theo_doi/TongHopThon.vue:39` | `<button class="gtdd-o-thieu">` trong ô bảng | `UButton variant="link" size="xs"` | S | thấp |
 | D5 | `pages/so_theo_doi.vue:513` | `<button class="gtdd-o-mo">Xem</button>` trong ô lưới | `UButton size="xs" variant="outline" color="neutral"` | S | thấp — lưới ảo hóa, nút nhẹ |
 | D6 | `pages/nhap_don.vue:1222` | `<button>×</button>` bỏ thẻ loại đất | `UButton` biểu tượng `close`, `size="xs"`, `variant="link"`, giữ `tabindex="-1"` | S | thấp |
 | D7 | `components/ra_soat_ocr/FormDong.vue:94-97` | nhóm `role="radio"` Nam / Nữ tự dựng | `UToggleGroup type="single"` (cần 4.13) | S | vừa — "chưa chọn = giữ giá trị cũ": bấm lại không được xóa giá trị |
