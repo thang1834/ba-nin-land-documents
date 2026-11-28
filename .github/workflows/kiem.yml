@@ -38,8 +38,9 @@ jobs:
     name: pytest
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Windows]
-    # 75 phút (PC-4): lần đầu dựng cả workspace Rust (thư mục dựng trống) khoảng 15–25 phút + cả bộ pytest có CSDL thử 13–18 phút
-    timeout-minutes: 75
+    # 150 phút (28/11/2026): từ khi có nhị phân Rust (PC-4) các ca so hai bản chạy thật — bước pytest một mình 60–90 phút trên máy chạy riêng
+    # (lượt 28/11 bị cắt ở trần 75 phút cũ sau 14 phút dựng Rust + 60 phút pytest) + dựng cả workspace Rust khi thư mục dựng trống 15–25 phút
+    timeout-minutes: 150
     defaults:
       run:
         shell: cmd
