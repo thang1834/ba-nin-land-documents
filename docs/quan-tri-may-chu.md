@@ -69,8 +69,8 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 |---|---|
 | `sao-luu [--giu N]` | Chạy một lượt sao lưu ngay (in tóm tắt; trạng thái ở `/var/lib/banin-van-hanh/sao_luu.json`) |
 | `khoi-phuc --liet-ke` | Các bản CSDL / cấu hình trên Drive và số tệp kho |
-| `khoi-phuc --thu [--mau 20]` | **Chứng minh bản sao lưu dùng được:** tải bản CSDL mới nhất vào CSDL tạm `banin_khoi_phuc_thu`, so bản migration và số dòng từng bảng với CSDL đang chạy, tải thử `--mau` tệp kho ngẫu nhiên và kiểm sha256, rồi xóa CSDL tạm. Kết quả ở `/var/lib/banin-van-hanh/thu_khoi_phuc.json`; không đạt thì báo |
-| `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè |
+| `khoi-phuc --thu [--mau 20]` | **Chứng minh bản sao lưu dùng được:** tải bản CSDL mới nhất vào CSDL tạm `banin_khoi_phuc_thu`, so bản migration và số dòng từng bảng với CSDL đang chạy, tải thử `--mau` tệp kho ngẫu nhiên và kiểm sha256, rồi xóa CSDL tạm. Kết quả ở `/var/lib/banin-van-hanh/thu_khoi_phuc.json`; không đạt thì báo. Bảng tên lạ (không phải chữ ASCII, số, `_`) → dừng `Bảng tên lạ … — không ghép vào câu SQL`, không đếm |
+| `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè. `<tên>` chỉ gồm chữ ASCII, số, `_`, không bắt đầu bằng số (`banin_moi`, không phải `banin-moi`): tên khác thì dừng `CSDL tên lạ …` trước khi tải gì |
 | `khoi-phuc --kho-tep <thư mục>` | Tải mọi tệp kho còn thiếu vào thư mục (cùng sơ đồ `<2>/<2>/<sha256>`), kiểm sha256 từng tệp |
 
 **Đo trên máy Oracle (15/11/2026):** lượt đầu tải 5.004 tệp kho (7,5 GB) + bản CSDL 23 MB lên Drive kho — tải song song 6 tệp khoảng 6 MB/giây (từng tệp một chỉ ~1,1 MB/giây), 18,6 phút; lượt sau không có tệp mới: 18 giây. Thử khôi phục: 35 giây, 32 bảng / 86.223 dòng khớp từng bảng với CSDL đang chạy, cùng bản migration, 50 tệp kho mẫu đúng sha256.
@@ -191,6 +191,50 @@ sudo banin-van-hanh dang-chay
 
 In các việc đang làm trong hàng đợi (xuất báo cáo Bước 5, Bước 2 thêm thửa vào sổ, ghi sổ theo dõi nền sau khi lưu ở Rà soát…) và số kết nối đang mở vào API. Còn việc đang làm thì chờ xong: dừng `banin-tho` giữa chừng thì việc chỉ được nhận lại khi hết hạn thuê. Kết nối mở phần lớn là app đang nghe sự kiện — chúng tự nối lại sau vài giây. `dua_len.py` tự hỏi lệnh này trước khi đổi bản và dừng khi còn việc (`--bat-chap-viec` để vẫn đưa lên). Chỉ cài lại phần vận hành (sao lưu, tự kiểm…) mà không đổi bản mã đang chạy: `dua_len.py … --chi-van-hanh` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9).
 
+**Soát cấu hình** (28/11/2026, `trung_tam/cau_hinh.py`) — chạy trên máy chủ **trước mỗi lần đưa bản lên** và mỗi khi sửa `/etc/banin/trung_tam.env` (sửa xong, trước khi khởi động lại dịch vụ); máy chủ phải đang chạy bản đã có lệnh này:
+
+```text
+sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -X utf8 -m trung_tam.cau_hinh'; echo "mã thoát $?"
+```
+
+In từng biến đang hiệu lực (bí mật che: chuỗi kết nối chỉ hiện máy và tên CSDL, token Drive chỉ hiện đường dẫn + đọc được hay không) rồi hai nhóm:
+
+- `SAI (máy chủ sẽ không khởi động)`, mã thoát `1` — số gõ kèm chữ, thiếu / hỏng chuỗi kết nối. **Không đưa bản lên, không khởi động lại** khi còn dòng nào: `banin-api` sẽ dừng ngay với đúng thông báo đó (`journalctl -u banin-api -n 20`).
+- `ĐÁNG NGỜ (máy chủ vẫn chạy nhưng có chức năng hỏng hoặc chạy khác ý)`, mã thoát `2` — hạn phiên ngoài khoảng, địa chỉ gốc sai dạng, token Drive / thư mục không dùng được, tên biến gõ nhầm… **Sửa mọi dòng ĐÁNG NGỜ** rồi chạy lại lệnh; máy chủ không dừng vì chúng nhưng mỗi dòng ghi rõ chức năng đang hỏng. Lúc `banin-api` khởi động, các dòng nặng của nhóm này cũng vào nhật ký thành một khối mức ERROR (`journalctl -u banin-api -p err -n 20`).
+- Dòng cuối `Cấu hình hợp lệ.`, mã thoát `0` — đưa bản lên / khởi động lại được.
+
+Bảng biến và danh sách từng nhóm: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 2.
+
+Trước khi đưa một bản có migration: `upgrade()` chỉ thêm (bảng, cột cho phép trống / có mặc định, chỉ mục) — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 6. Bản mới không lên thì `cap_nhat.sh` tự lùi mã về bản đang chạy nhưng không hạ cấu trúc, nên bản đang chạy phải dùng được cấu trúc mới.
+
+### Khi đưa lên hỏng
+
+Từ 28/11/2026 `cap_nhat.sh` kiểm khói bản mới (API + CSDL, cấu trúc đúng head, trang `/lam-viec/`, `banin-tho`) và **tự lùi** khi không đạt. Đọc dòng `cap_nhat: …` cuối cùng mà `dua_len.py` in ra (ngay trên dòng `Dừng: lệnh ssh thoát mã …`). **Mất kết nối giữa chừng** (`Dừng: lệnh ssh thoát mã 255`): script trên máy chủ vẫn chạy tới cùng — chờ vài phút rồi vào máy chủ `sudo tail -n 30 /var/log/banin-cap-nhat.log`, dòng `cap_nhat: …` cuối là kết cục; đừng chạy lại `dua_len.py` khi lượt trước chưa in dòng kết cục (chạy lại thì `cap_nhat.sh` bị khóa một lượt chặn — mã 43, không đổi gì — nhưng `dua_len.py` đã kịp xóa và giải nén lại `/opt/banin/moi`, có thể làm lượt trước hỏng nếu nó còn ở đoạn chuẩn bị).
+
+| Dòng cuối (mã thoát) | Việc cần làm |
+|---|---|
+| `cap_nhat: bản <mới> đang chạy — …` (0) | Không. |
+| `cap_nhat: bản mới phải có đúng một head Alembic (đang có: …) — chưa đổi gì, bản đang chạy giữ nguyên` (1) | Máy chủ chưa bị đụng. Sửa migration của bản mới (hai head: thêm một revision nối bằng `alembic merge`), đưa lại. |
+| `cap_nhat: hỏng ở dòng <N> trước khi dừng dịch vụ — dịch vụ chưa dừng, mã đang chạy chưa đổi (thư viện trong venv chung có thể đã cài dở)`, hay câu về head kết thúc bằng `— thư viện của bản mới đã cài vào venv chung; dịch vụ chưa dừng, mã đang chạy chưa đổi` (1) | Dịch vụ vẫn chạy bản cũ (tiến trình đang chạy đã nạp thư viện từ trước), nhưng venv chung có thể đã mang thư viện của bản mới: xem lỗi in ngay trên, sửa, **đưa lại sớm** — đừng khởi động lại dịch vụ trong lúc chờ. |
+| `cap_nhat: ĐÃ TỰ LÙI — bản <cũ> đang chạy lại — …` (41) | Máy chủ đã phục vụ lại bằng bản cũ, bản cũ đã qua kiểm khói. Lý do ở dòng `cap_nhat: bản <mới> KHÔNG LÊN — …`; xem `journalctl -u banin-api -u banin-tho -n 100` và mã bản hỏng ở `/opt/banin/hong`. Có dòng `CẢNH BÁO — cấu trúc CSDL đã nâng lên bản …`: migration đã chạy, bản cũ đang dùng cấu trúc mới — thử nhanh các trang chính; bản cũ lỗi vì cấu trúc thì sửa gấp bản mới rồi đưa lại (hoặc hạ cấu trúc bằng mã của bản hỏng ở `/opt/banin/hong` — bản cũ không biết revision mới; cách chạy `alembic … downgrade` ở [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9, đoạn *Lùi về bản cũ hơn một migration*, đổi thư mục thành `/opt/banin/hong`). Trong lúc đó `cap_nhat.sh kiem-khoi` trên bản cũ báo KHÔNG ĐẠT ở phép so cấu trúc — đúng như vậy, không phải lỗi mới. Có dòng `CẢNH BÁO — chưa lùi được bộ Rust …`: chạy `sudo banin-van-hanh rust lui`. |
+| `cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — …` (42) | **Máy chủ đang không phục vụ đủ.** Bốn dạng: `không chuyển được bản đang chạy sang /opt/banin/cu (…); bản mới CHƯA lên, đã chạy lại dịch vụ với bản đang ở /opt/banin/app` (bản cũ còn nguyên và đã được chạy lại — chạy `cap_nhat.sh kiem-khoi`; đạt thì máy chủ đang phục vụ, chỉ cần tìm vì sao không đổi tên được thư mục: đĩa đầy, quyền); `chưa có bản cũ …` (lần đưa lên đầu — bản mới hỏng nằm ở `/opt/banin/app`); `không đổi được thư mục …` (dịch vụ đang dừng — `ls -l /opt/banin`, đưa tay thư mục `cu` về tên `app` rồi `sudo systemctl restart banin-api banin-tho`); `đã đổi về bản <cũ> nhưng nó cũng không qua kiểm khói (<lý do>)` (bản cũ ở `app`: API không trả lời, hay API trả lời mà `banin-tho` không chạy / chết lặp). `journalctl -u banin-api -u banin-tho -n 100` để biết vì sao. Thường gặp: CSDL không chạy (`systemctl status postgresql`), `/etc/banin/trung_tam.env` sai, thư viện (dòng `CẢNH BÁO — chưa cài lại được thư viện của bản cũ`). Sửa xong `sudo systemctl restart banin-api banin-tho`, rồi `sudo bash /opt/banin/app/trung_tam/trien_khai/cap_nhat.sh kiem-khoi`. Không sửa được tại chỗ: đưa một bản đã biết chạy tốt lên bằng `dua_len.py` (kèm `--bat-chap-viec` nếu hàng đợi còn việc treo). |
+| `cap_nhat: đang có một lượt cập nhật khác chạy — lượt này không làm gì; …` (43) | Lượt trước còn chạy (thường là sau một lần mất kết nối). Không đổi gì. `sudo tail -f /var/log/banin-cap-nhat.log` tới khi thấy dòng kết cục của lượt đó, rồi mới quyết có đưa lại không. Không còn `cap_nhat.sh` nào chạy (`pgrep -af cap_nhat.sh` không ra gì) mà vẫn báo vậy: `sudo lslocks | grep banin-cap-nhat` chỉ ra tiến trình còn giữ khóa. |
+| `cap_nhat: CẢNH BÁO — bản <mới> đang chạy nhưng cai_van_hanh.sh hỏng …` (1) | Bản mới đang phục vụ; phần vận hành (sao lưu, tự kiểm) còn theo bản trước. Xem lỗi in ngay trên, rồi `dua_len.py … --chi-van-hanh`. |
+
+Chỉ kiểm khói bản đang chạy, không đổi gì: `sudo bash /opt/banin/app/trung_tam/trien_khai/cap_nhat.sh kiem-khoi` (`kiểm khói ĐẠT …` / `kiểm khói KHÔNG ĐẠT …: <lý do>`).
+
+Tự lùi không trả lại: cấu trúc CSDL, công tắc Rust (vốn không đổi khi đưa bản), phần vận hành (chưa đổi). Nó trả lại mã, đơn vị systemd, thư viện Python (khi bản mới đổi file thư viện) và bộ Rust (khi lượt đó vừa cài bộ mới). Một lượt bị ngắt hẳn (mất điện, script bị giết) rồi chạy lại: bản dở không thay được bản tốt ở `/opt/banin/cu` (tệp dấu `DA_KIEM_KHOI`). Chi tiết từng bước: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9.
+
+### Trước lượt đưa lên đầu tiên có script tự lùi — kiểm tay trên máy chủ (chỉ đọc)
+
+Bản đang chạy trên máy chủ còn `cap_nhat.sh` cũ, và bốn phép kiểm khói chưa từng chạy trên máy thật. Trước khi đưa bản có script mới lên, vào máy chủ kiểm (không lệnh nào dưới đây đổi gì):
+
+1. Chép `trung_tam/trien_khai/cap_nhat.sh` mới lên `/tmp` rồi `sudo bash /tmp/cap_nhat.sh kiem-khoi` — phải in `kiểm khói ĐẠT` trên bản đang chạy tốt. Không đạt mà máy chủ vẫn phục vụ bình thường thì phép kiểm sai với máy này: báo lại để sửa script trước (đưa lên lúc đó sẽ bị lùi nhầm — vẫn an toàn vì bản cũ chạy lại, nhưng gián đoạn chừng một phút và bản mới không lên).
+2. `systemctl show -p NRestarts banin-api banin-tho` in ra hai dòng `NRestarts=<số>` (systemd của máy có thuộc tính này); số đang tăng dần theo thời gian nghĩa là có dịch vụ đang chết lặp — xử lý trước.
+3. `sudo grep TRUNG_TAM_WEB_GOC /etc/banin/trung_tam.env` — không có dòng nào, hoặc đúng một địa chỉ gốc dạng `https://<tên miền>` (không đường dẫn phía sau). Dạng khác thì phép kiểm trang `/lam-viec/` không gọi đúng tên.
+4. Thời gian khởi động thật so với hạn 40 giây: `journalctl -u banin-api | grep -E "Started|Uvicorn running" | tail -n 10` — khoảng cách giữa hai dòng của mỗi lượt khởi động gần đây phải nhỏ hơn hạn nhiều lần; sát hạn thì nới `HAN_GIAY` trong script trước.
+5. `cat /opt/banin/app/BAN /opt/banin/cu/BAN` — cả hai thư mục có tệp `BAN` (câu báo khi lùi lấy mã bản ở đó); thiếu `cu` thì lượt này hỏng sẽ không có gì để lùi về.
+6. Tránh đưa lên vào phút 05–15 mỗi giờ (sao lưu ra Drive đang chạy, máy 2 nhân bận) và lúc `sudo banin-van-hanh dang-chay` còn việc.
 ## 7. Phần Rust: bật / tắt / lùi
 
 Các phần Rust ([kế hoạch](ke-hoach-rust.md), mã ở `rust/`) nằm sẵn trên máy chủ ở trạng thái **tắt** — riêng phủ danh sách phân loại bật từ 22/11/2026 (có nhị phân thì dùng, như trước nay). Bật / tắt / lùi từng phần bằng một lệnh `banin-van-hanh rust …`, không phải đưa bản mới. Mã: `trung_tam/trien_khai/van_hanh.py` (phần `rust`), `cap_nhat.sh`, `banin-cua.service`.
@@ -220,7 +264,7 @@ Bản Rust của script này (24/11/2026, mặc định tắt): `banin dua-len <
 | Phần | Tệp | Công tắc | Bật (mặc định) | Khởi động lại |
 |---|---|---|---|---|
 | `phu` — phủ danh sách phân loại | `banin-phu-phan-loai` | `TRUNG_TAM_PHU_RUST` (`0` = tắt) | đường dẫn `hien_tai/…` (đang bật) | `banin-api` |
-| `lenh` — lệnh `banin` (Bước 0 của máy làm việc, Bước 1 / 2 / 5 của máy chủ); `kho-drive` — timer `banin-kho-drive` / `banin-muc-luc` chạy `banin-may-chu kho-drive` | `banin` (`kho-drive`: `banin-may-chu`) | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,buoc-1,buoc-2,buoc-5,bao-cao-ngay,tinh-trang,kho-drive,drive-sheet` (`drive-sheet`: luồng nền Sheet của `banin-api` — `systemctl restart banin-api` sau khi đổi) | `banin-tho` (timer kho Drive đọc lại mỗi lượt) |
+| `lenh` — lệnh `banin` (Bước 0 của máy làm việc, Bước 1 / 2 / 5 của máy chủ); `kho-drive` — timer `banin-kho-drive` / `banin-muc-luc` chạy `banin-may-chu kho-drive` | `banin` (`kho-drive`: `banin-may-chu`) | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,buoc-1,buoc-2,buoc-5,bao-cao-ngay,tinh-trang,kho-drive,drive-sheet,lich-bao-cao-ngay` (`drive-sheet`: luồng nền Sheet của `banin-api`; `lich-bao-cao-ngay`: phần cập nhật của lịch Báo cáo ngày 23:00 trong `banin-api` — cả hai `systemctl restart banin-api` sau khi đổi) | `banin-tho` (timer kho Drive đọc lại mỗi lượt) |
 | `loi` — lõi nghiệp vụ | `libbanin_loi.so` | `BANIN_LOI_RUST` | `so` (Python trả lời, Rust chạy kèm ghi chỗ lệch) hay `1` | `banin-api`, `banin-tho` |
 | `don` — đơn / Thông báo Word | `libbanin_loi.so` | `BANIN_DON_RUST` | `so` hay `1` | `banin-api`, `banin-tho` |
 | `cua` — cửa trước API | `banin-may-chu` | Caddyfile + `banin-cua` | — | `banin-cua`, nạp lại Caddy |

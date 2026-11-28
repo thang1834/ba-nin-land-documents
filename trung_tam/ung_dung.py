@@ -15,8 +15,10 @@ CAC_ROUTER = (trang_dau, suc_khoe, ban_app, dang_nhap, quan_tri_nguoi, quan_tri_
               tripod, tho, su_kien, nhat_ky, goi_ma, web)
 
 def tao_ung_dung(cau_hinh=None, engine=None):
-    """cau_hinh mặc định đọc từ môi trường; engine truyền sẵn khi test (dùng chung một kết nối có giao dịch ngoài)."""
-    cau_hinh = cau_hinh or CauHinh.tu_moi_truong()
+    """cau_hinh mặc định đọc từ môi trường — kiểm như lúc khởi động (trung_tam/cau_hinh.py: biến SAI thì dừng với một thông báo; biến
+    ĐÁNG NGỜ, kể cả tệp / thư mục không dùng được, ghi vào nhật ký và vẫn chạy); engine truyền sẵn khi test (dùng chung một kết nối có
+    giao dịch ngoài)."""
+    cau_hinh = cau_hinh or CauHinh.tu_moi_truong(khoi_dong=True)
     engine = engine or csdl.tao_engine(cau_hinh.db_url)
     app = FastAPI(title='Bá Nin — máy chủ trung tâm', docs_url=None, redoc_url=None, openapi_url=None)
     app.state.cau_hinh = cau_hinh

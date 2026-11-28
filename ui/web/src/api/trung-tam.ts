@@ -13,7 +13,7 @@
 //   không (không biết máy chủ đã ghi chưa — nơi gọi tự quyết, vd gửi ảnh ở trang chụp gửi lại cùng `op`).
 import { LoiApi, luuFile } from './client'
 import { goiYBanWeb, HEADER_BAN } from './ban-web'
-import { docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
+import { dauLuu, docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
 import { datPhienWeb, phienWeb } from './web'
 
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
@@ -223,6 +223,7 @@ async function goi<T>(method: string, duong: string, tc: TuyChonGoi = {}): Promi
  *  false: không, ném lỗi như thường — tải sẵn cần biết tờ có thật vừa đọc được không). */
 async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true, tc: TuyChonDoc = {}): Promise<T> {
   let than: string
+  const dau = dauLuu()                                   // thế hệ + người giữ bản lưu lúc GỬI: lời đáp về sau một lượt dọn thì không lưu
   try {
     than = (await goiChu('GET', duong, { ...tc, tham, matMangBaoNgay: docLuu })) ?? ''
   } catch (e) {
@@ -232,7 +233,7 @@ async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true, tc: TuyChon
     return luu.du_lieu as T
   }
   ngoaiTuyen.luc = ''
-  void luuLoiDap(duong, tham, than)
+  void luuLoiDap(duong, tham, than, undefined, dau)
   return JSON.parse(than) as T
 }
 

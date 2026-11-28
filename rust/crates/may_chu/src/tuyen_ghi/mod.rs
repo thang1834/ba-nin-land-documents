@@ -10,7 +10,7 @@
 
 mod ban_giao;
 mod bao_cao;
-mod bao_cao_ngay;
+pub(crate) mod bao_cao_ngay;
 pub(crate) mod chu_don;
 mod dang_nhap;
 mod dia_ban;
@@ -589,7 +589,7 @@ fn ngau_nhien<const N: usize>() -> Kq<[u8; N]> {
 }
 
 /// uuid.uuid4().hex
-fn uuid4_hex() -> Kq<String> {
+pub(crate) fn uuid4_hex() -> Kq<String> {
     let mut b = ngau_nhien::<16>()?;
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
