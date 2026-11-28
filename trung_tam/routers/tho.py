@@ -18,6 +18,11 @@ POST /api/v1/dia-ban/{id}/ocr                  QUẢN TRỊ VIÊN (18/11/2026 �
                                                thợ của người xếp — trả việc lô 1 kèm cac_viec;
                                                phiên đang có việc OCR (cả phiên / một lô) → 409 da_co; đơn vị chưa có hồ sơ quét → 422;
                                                ocr_lai chỉ nhận hồ sơ đã OCR ở phiên của đơn vị (ma_ocr_lai của tinh-trang), khác → 422
+POST /api/v1/dia-ban/{id}/day-len              QUẢN TRỊ VIÊN (28/11/2026) — {ten_may?} → 201 việc `day_len`: máy thợ trên máy quản trị
+                                               (báo nhận loại này — máy có data/) chạy python -m trung_tam.day_len cho địa bàn bằng dữ
+                                               liệu của máy đó (máy cùng tên ten_may trước); không có máy thợ nhận đang chạy → 409
+                                               chua_co_may_tho; địa bàn đang có việc đẩy mở → 409 da_co. Bước 1 phân loại xong máy chủ
+                                               cũng tự xếp (may_tho.xep_day_len_sau_buoc_1)
 GET  /api/v1/dia-ban/{id}/ocr/tinh-trang?don_vi=&loai=&ghi_de=&ke_ca_da_lam=&ocr_lai=   quyền xem — Bước 4 của một đơn vị như trang
                                                trên máy: ô số Hồ sơ / Đã OCR / Chưa OCR xong / Đã làm / Có PDF mới / Chờ OCR + câu "lần này
                                                OCR …", Ép chạy lại hiện được không, hồ sơ OCR lại được (ma_ocr_lai, ma_pdf_moi); ddk: mã xã,
@@ -406,6 +411,21 @@ def xep_ocr(id_: int, vao: OcrVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap 
     if len(ds) > 1:
         tra['cac_viec'] = [V.ra_viec(v) for v in ds]
     return dong_bo.tra_loi(phien, lap, 201, tra)
+
+
+class DayLenVao(BaseModel):
+    ten_may: str = Field(default='', max_length=100)
+
+
+@router.post('/dia-ban/{id_}/day-len')
+def xep_day_len(id_: int, vao: DayLenVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = MT.xep_day_len(phien, ai, db, vao.ten_may)
+    from trung_tam import nhat_ky
+    nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
+    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
 
 
 @router.get('/dia-ban/{id_}/ocr/tinh-trang')
