@@ -44,6 +44,8 @@ pub struct CauHinh {
     pub han_tra_loi: Duration,
     /// Múi giờ của phiên CSDL; trống = theo máy chủ CSDL (csdl.rs).
     pub mui_gio: Option<String>,
+    /// Ngưỡng yêu cầu chậm, mili-giây (TRUNG_TAM_CHAM_MS, quan_sat.py); 0 = không ghi.
+    pub cham_ms: u64,
 }
 
 pub struct ThamSo {
@@ -137,6 +139,7 @@ pub fn doc(tham_so: impl Iterator<Item = String>) -> Result<ThamSo, String> {
             .max(1),
         han_tra_loi: Duration::from_secs(so("BANIN_CUA_HAN_GIAY", 600)?.max(1).unsigned_abs()),
         mui_gio: cua("BANIN_CUA_MUI_GIO"),
+        cham_ms: u64::try_from(so("TRUNG_TAM_CHAM_MS", 500)?).unwrap_or(0),
     };
     Ok(ThamSo { cau_hinh, bat_python })
 }
