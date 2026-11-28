@@ -53,9 +53,26 @@ def popen(monkeypatch):
     return cac
 
 
-def test_ket_qua_trung_giai_ma_trong_tien_trinh(popen):
+@pytest.fixture
+def thu_muc_tam(monkeypatch):
+    """Ghi lại các thư mục tạm _chay tạo cho tiến trình con."""
+    cac, goc = [], GM.tempfile.mkdtemp
+
+    def ghi(*a, **k):
+        d = goc(*a, **k)
+        cac.append(Path(d))
+        return d
+    monkeypatch.setattr(GM.tempfile, 'mkdtemp', ghi)
+    return cac
+
+
+def test_ket_qua_trung_giai_ma_trong_tien_trinh(popen, thu_muc_tam, tmp_path):
     pdf = _pdf_anh()
     assert GM.trang_dau_pdf(pdf) == the_pdf.trang_dau_pdf(pdf)
+    from ocr import extract                              # chỉ dựng trang đầu mà trùng từng byte trang 1 của render_pdf (dựng mọi trang)
+    (tmp_path / 'a.pdf').write_bytes(pdf)
+    assert the_pdf.trang_dau_pdf(pdf) == Path(extract.render_pdf(tmp_path / 'a.pdf', tmp_path / 'anh')[0][1]).read_bytes()
+    assert len(thu_muc_tam) == 1 and not thu_muc_tam[0].exists()
     assert GM.the_tu_gt_pdf(pdf) == the_pdf.the_tu_gt_pdf(pdf)
     con, trong = GM.anh_trang_phieu(pdf), PK.anh_trang(pdf)
     assert [(a.size, a.mode, a.tobytes()) for a in con] == [(a.size, a.mode, a.tobytes()) for a in trong]
@@ -65,16 +82,17 @@ def test_ket_qua_trung_giai_ma_trong_tien_trinh(popen):
     assert GM.anh_trang_phieu(png.getvalue())[0].size == (40, 30) and len(popen) == 3        # ảnh: giải mã trong tiến trình
 
 
-def test_pdf_treo_qua_han_giet_tien_trinh_con(popen, monkeypatch):
-    monkeypatch.setattr(GM, 'HAN_GIAY', 3)
-    with pytest.raises(GM.QuaHan, match='quá 3 giây'):
-        GM.trang_dau_pdf(_pdf_trang(3000))               # dựng 3000 trang 300 dpi: hàng phút
+def test_pdf_treo_qua_han_giet_tien_trinh_con(popen, monkeypatch, thu_muc_tam):
+    monkeypatch.setattr(GM, 'HAN_GIAY', 0.3)                # chưa nạp xong thư viện đã quá hạn: bị giết giữa chừng
+    with pytest.raises(GM.QuaHan, match='quá 0.3 giây'):
+        GM.trang_dau_pdf(_pdf_trang(3000))
     assert len(popen) == 1 and popen[0].returncode is not None and popen[0].returncode != 0
+    assert len(thu_muc_tam) == 1 and not thu_muc_tam[0].exists()      # thư mục tạm của tiến trình con đã xóa dù nó bị giết
     monkeypatch.setattr(GM, 'HAN_GIAY', 0.05)              # phiếu kê thửa: quá hạn thành LoiPhieu 422 cho tuyến
     with pytest.raises(PK.LoiPhieu) as e:
         GM.anh_trang_phieu(_pdf_anh())
     assert (e.value.ma, e.value.trang_thai) == (GM.MA_QUA_HAN, 422)
-    assert all(p.returncode is not None for p in popen)
+    assert all(p.returncode is not None for p in popen) and not any(d.exists() for d in thu_muc_tam)
 
 
 def test_pdf_bom_vuot_tran_bo_nho(monkeypatch):
@@ -94,9 +112,8 @@ def test_don_nhieu_yeu_cau_khong_qua_tran_tien_trinh_con(popen, monkeypatch):
     import time
 
     from trung_tam.loi import LoiApi
-    monkeypatch.setattr(GM, 'HAN_GIAY', 4)
-    monkeypatch.setattr(GM, 'CHO_GIAY', 1)
-    pdf, ket_qua, dinh, xong = _pdf_trang(3000), [], [0], threading.Event()
+    monkeypatch.setattr(GM, 'CHO_GIAY', 0.3)               # ngắn hơn lúc nạp Python + thư viện của một tiến trình con
+    pdf, ket_qua, dinh, xong = _pdf_anh(), [], [0], threading.Event()
 
     def mot():
         try:
@@ -120,7 +137,7 @@ def test_don_nhieu_yeu_cau_khong_qua_tran_tien_trinh_con(popen, monkeypatch):
     assert 1 <= dinh[0] <= GM.CUNG_LUC and len(popen) <= GM.CUNG_LUC * 2
     ban = [e for e in ket_qua if isinstance(e, LoiApi)]
     assert ban and all((e.status, e.ma, e.chi_tiet.get('thu_lai_sau')) == (503, 'qua_tai', 3) for e in ban)
-    assert all(isinstance(e, (LoiApi, GM.QuaHan)) for e in ket_qua) and len(ket_qua) == 8
+    assert all(isinstance(e, LoiApi) for e in ket_qua) and len(ket_qua) == 8 - len(popen)
     assert all(p.returncode is not None for p in popen)
 
 

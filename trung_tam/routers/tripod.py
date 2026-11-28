@@ -151,13 +151,15 @@ async def anh(lenh_id: str, request: Request, bg: BackgroundTasks, ai: NguoiHien
     """Ảnh của một lệnh chụp: ghi vào ĐÍCH ghi trong lệnh (hồ sơ + loại + trang cần thay, hoặc đơn đang mở + mặt thẻ) — không theo gì
     điện thoại gửi. Máy tính đang chờ được báo SAU khi ghi xong vào CSDL (BackgroundTasks), để nó tải lại thấy ngay trang mới. Lệnh
     không phải của điện thoại này / hết hạn → 409 TRƯỚC khi nhận ảnh (BM-11, trung_tam/tai_len)."""
-    l = await run_in_threadpool(_lenh, phien, lenh_id, ai.thiet_bi.id)
+    await run_in_threadpool(_lenh, phien, lenh_id, ai.thiet_bi.id)
     await run_in_threadpool(nha, phien)                     # ảnh tới 25 MB từ điện thoại: không giữ kết nối CSDL trong lúc nhận
     async with TL.nhan(request, _AnhVao) as vao:
-        return await run_in_threadpool(_anh, phien, ai, request, bg, lenh_id, l, vao.anh, vao.kieu)
+        return await run_in_threadpool(_anh, phien, ai, request, bg, lenh_id, vao.anh, vao.kieu)
 
 
-def _anh(phien, ai, request, bg, lenh_id, l, anh, kieu):
+def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
+    # đọc lại lệnh SAU khi nhận xong ảnh: mạng chậm mà máy tính đã bỏ / lệnh hết hạn trong lúc đó → 409 het_han, không ghi theo lệnh cũ
+    l = _lenh(phien, lenh_id, ai.thiet_bi.id)
     nha_may = request.app.state.nha_may_phien
     anh_mod = TN.loi()[2]
     try:

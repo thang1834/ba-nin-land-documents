@@ -6,19 +6,28 @@ TI_LE_THE = (1.45, 1.75)          # rộng / cao của ảnh đã là tấm th�
 
 
 def trang_dau_pdf(pdf):
-    """Trang đầu của PDF quét thẻ CCCD → bytes PNG (ocr/extract.render_pdf, pypdfium2) để KhoDon.luu_anh xử lý như ảnh chụp — thẻ chọn
-    từ file PDF ở hộp Lưu (8501 và máy chủ trung tâm). PDF hỏng / không có trang → ném lỗi (nơi gọi đổi thành câu 415)."""
-    import tempfile
-    from pathlib import Path
+    """Trang đầu của PDF quét thẻ CCCD → bytes PNG để KhoDon.luu_anh xử lý như ảnh chụp — thẻ chọn từ file PDF ở hộp Lưu (8501 và máy
+    chủ trung tâm). Dựng như ocr/extract.render_pdf (pypdfium2, cùng tỉ lệ, cùng trần cạnh dài, PNG) nhưng CHỈ trang đầu, trong bộ nhớ
+    (28/11/2026 — trước đó ghi PDF ra thư mục tạm rồi dựng mọi trang: PDF vài nghìn trang treo hàng phút). PDF hỏng / không có trang →
+    ném lỗi (nơi gọi đổi thành câu 415)."""
+    import io
 
+    import pypdfium2 as pdfium
+
+    import config
     from ocr import extract
-    with tempfile.TemporaryDirectory(prefix='gtdd_cccd_') as tm:
-        p = Path(tm) / 'the.pdf'
-        p.write_bytes(pdf)
-        trang = extract.render_pdf(p, Path(tm) / 'anh')
-        if not trang:
-            raise ValueError('PDF không có trang nào')
-        return Path(trang[0][1]).read_bytes()
+    with config.KHOA_PDFIUM:
+        doc = pdfium.PdfDocument(pdf)
+        try:
+            if not len(doc):
+                raise ValueError('PDF không có trang nào')
+            p = doc[0]
+            sc = min(extract.RENDER_SCALE, extract.MAX_RENDER_SIDE / max(*p.get_size(), 1.0))
+            b = io.BytesIO()
+            p.render(scale=sc).to_pil().save(b, 'PNG')
+            return b.getvalue()
+        finally:
+            doc.close()
 
 
 def the_tu_gt_pdf(pdf, toi_da=2):
