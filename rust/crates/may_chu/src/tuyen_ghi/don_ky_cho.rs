@@ -1,7 +1,7 @@
 //! POST /api/v1/don/{id}/chu-ky-cho (routers/don_dkdd.chu_ky_cho): điện thoại ký bù đơn làm trên máy tính — multipart `anh` (PNG / JPEG
 //! chữ ký, giữ nguyên byte trong kho tệp) thành chữ ký chờ; app máy tính dựng lại đơn kèm chữ ký rồi gọi /ky-bu. Không Idempotency-Key,
-//! như bản Python. Thứ tự kiểm như bản Python: kho tệp chưa đặt 503 → ảnh quá 25 MB 413 → không phải PNG / JPEG 415 → đơn (khóa hàng):
-//! không có 404, không quyền sửa 403 → đã hủy / đã ký / đơn điện thoại 409.
+//! như bản Python. Thứ tự kiểm như bản Python (từ 28/11/2026 kiểm quyền trước khi đọc thân — BM-11): kho tệp chưa đặt 503 → đơn (khóa
+//! hàng): không có 404, không quyền sửa 403 → ảnh quá 25 MB 413 → không phải PNG / JPEG 415 → đã hủy / đã ký / đơn điện thoại 409.
 //!
 //! Nhường Python: thiếu / lặp trường `anh` hay `anh` không phải tệp (FastAPI báo 422), kho tệp là đường dẫn tương đối, form của đơn dạng
 //! lạ (đọc đơn của don.rs).
@@ -51,6 +51,18 @@ pub async fn chu_ky_cho(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .filter(|p| p.la_tep)
         .ok_or(Loi::Nhuong("thiếu tệp anh: FastAPI báo 422"))?;
     let goc = kho(g)?;
+    // _don(phien, ai, id_, 'sua') TRƯỚC khi xét ảnh (BM-11 — bản Python kiểm quyền rồi mới đọc thân); khóa hàng luôn ở đây
+    let r = sqlx::query(
+        "SELECT dia_ban_id, ma, thon, ho_ten, to_char(ngay_luu, 'DD/MM/YYYY') AS ngay_vn, trang_thai, nguon, phien_ban,
+                tep_chu_ky_id IS NOT NULL AS da_ky
+           FROM don_dkdd WHERE id = $1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *g.kn)
+    .await?
+    .ok_or_else(|| khong_co("Không có đơn này (có thể đã bị xóa)."))?;
+    let dia_ban_id: i64 = r.try_get("dia_ban_id")?;
+    g.kiem_quyen(dia_ban_id, true).await?;
     if anh.du_lieu.len() > ANH_TOI_DA {
         return Err(api(StatusCode::PAYLOAD_TOO_LARGE, "qua_lon", "Ảnh chữ ký quá lớn.", None));
     }
@@ -63,18 +75,6 @@ pub async fn chu_ky_cho(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             Some(("truong", json!("anh"))),
         ));
     }
-    // _don(phien, ai, id_, 'sua', khoa=True)
-    let r = sqlx::query(
-        "SELECT dia_ban_id, ma, thon, ho_ten, to_char(ngay_luu, 'DD/MM/YYYY') AS ngay_vn, trang_thai, nguon, phien_ban,
-                tep_chu_ky_id IS NOT NULL AS da_ky
-           FROM don_dkdd WHERE id = $1 FOR UPDATE",
-    )
-    .bind(id)
-    .fetch_optional(&mut *g.kn)
-    .await?
-    .ok_or_else(|| khong_co("Không có đơn này (có thể đã bị xóa)."))?;
-    let dia_ban_id: i64 = r.try_get("dia_ban_id")?;
-    g.kiem_quyen(dia_ban_id, true).await?;
     let trang_thai: String = r.try_get("trang_thai")?;
     if trang_thai == "huy" {
         return Err(api(StatusCode::CONFLICT, "da_huy", "Đơn này đã hủy.", None));

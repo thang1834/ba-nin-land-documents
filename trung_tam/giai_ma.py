@@ -12,8 +12,8 @@ dùng; chữ của thư viện chỉ vào nhật ký (stderr của tiến trình
 Chỉ dùng cho tệp từ người dùng / điện thoại: CCCD dạng PDF ở Nhập đơn (trang_dau_pdf), GT.pdf điện thoại gửi khi mở đơn để sửa
 (the_tu_gt_pdf), phiếu kê thửa đã ghi (anh_trang_phieu). Bước nội bộ đọc tệp kho (Bước 4 trên máy thợ, ảnh trang Rà soát) giữ như cũ.
 Ảnh JPEG / PNG giữ giải mã trong tiến trình (đã có trần điểm ảnh trước khi giải mã — scripts/may_chu/anh.py, phieu_ke_thua.anh_trang).
-Đo 28/11/2026 trên máy Windows i7 (PDF giả một trang A4): giải mã trong tiến trình ~0,1 giây, qua tiến trình con ~0,6 giây (nạp Python +
-thư viện mỗi lần)."""
+Đo 28/11/2026 trên máy Windows đang tải nặng (PDF giả một trang A4): CCCD PDF 0,16 → 0,81 giây, GT.pdf 0,03 → 0,50 giây, phiếu kê thửa
+0,03 → 0,58 giây — thêm ~0,5 giây nạp Python + thư viện mỗi lần (vì vậy hai hàm thẻ nằm ở core/the_pdf nhẹ, không nạp mẫu đơn)."""
 
 import json
 import os
