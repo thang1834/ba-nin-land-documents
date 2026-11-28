@@ -436,7 +436,7 @@ async fn ma_da_ocr(g: &mut Ghi<'_>, db: i64, khoa: &str) -> Kq<Vec<String>> {
     Ok(ra)
 }
 
-/// _the_da_doc: kết quả đọc thẻ của đơn đang mở `don_id` (của chính người gọi) → dict | None.
+/// _the_da_doc: kết quả đọc thẻ của đơn đang mở `don_id` (ở địa bàn — của ai cũng được từ 27/11/2026) → dict | None.
 async fn the_da_doc(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<Option<J>> {
     if don_id.is_empty() || don_id.chars().count() > 18 || !don_id.chars().all(char::is_numeric) {
         return Ok(None);
@@ -445,13 +445,11 @@ async fn the_da_doc(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<Option<J>> {
         return Err(Loi::Nhuong("mã đơn đang mở là chữ số Unicode"));
     }
     let id: i64 = don_id.parse().map_err(|_| Loi::Nhuong("mã đơn đang mở"))?;
-    let kq: Option<Option<String>> =
-        sqlx::query_scalar("SELECT ket_qua::text FROM don_mo WHERE id = $1 AND nguoi_dung_id = $2 AND dia_ban_id = $3")
-            .bind(id)
-            .bind(g.ai.nguoi_id)
-            .bind(db)
-            .fetch_optional(&mut *g.kn)
-            .await?;
+    let kq: Option<Option<String>> = sqlx::query_scalar("SELECT ket_qua::text FROM don_mo WHERE id = $1 AND dia_ban_id = $2")
+        .bind(id)
+        .bind(db)
+        .fetch_optional(&mut *g.kn)
+        .await?;
     let kq = match kq.flatten() {
         Some(s) => json::doc(s.as_bytes())?,
         None => J::Rong,

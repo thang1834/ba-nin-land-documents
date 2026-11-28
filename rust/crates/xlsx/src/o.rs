@@ -176,6 +176,15 @@ impl GiaTri {
         })
     }
 
+    /// Chữ tự do (OCR, người nhập, file nguồn) thành Ô CHỮ: như `tu_chu` nhưng "=…" không thành công thức — `excel_io.chu_thuan` của bản
+    /// Python (`o.value = s` rồi `o.data_type = 's'`). Nội dung không đổi nên đọc lại đúng từng ký tự; công thức cố ý thì dùng `tu_chu`.
+    pub fn chu_thuan(s: &str) -> Kq<GiaTri> {
+        Ok(match GiaTri::tu_chu(s)? {
+            GiaTri::CongThuc(s) => GiaTri::Chu(s),
+            g => g,
+        })
+    }
+
     /// `v in (None, '')`
     pub fn trong(&self) -> bool {
         match self {
@@ -461,6 +470,25 @@ mod tests {
         }
         assert!(GiaTri::tu_chu("a\u{b}").is_err());
         assert_eq!(GiaTri::tu_chu(&"ạ".repeat(40_000)).unwrap().str().chars().count(), DAI_NHAT);
+    }
+
+    /// Chữ tự do bắt đầu bằng = + - @: ô chữ nguyên văn (`excel_io.chu_thuan`), đọc lại vẫn là chữ; phần còn lại như `tu_chu`.
+    #[test]
+    fn chu_thuan_la_o_chu() {
+        let m = mt();
+        for s in ["=1+1", "+84 912", "-x", "@SUM(A1)", "=HYPERLINK(\"http://x\",\"y\")", "=A&B", "="] {
+            let v = GiaTri::chu_thuan(s).unwrap();
+            assert_eq!(v, GiaTri::Chu(s.to_string()), "{s}");
+            let mut x = String::new();
+            ghi(&mut x, "A1", 0, &v, None, MOC_1900);
+            assert!(x.contains("t=\"inlineStr\"") && !x.contains("<f>"), "{x}");
+            assert_eq!(m.doc(&x).unwrap(), Some(v.clone()), "{x}");
+            assert_eq!(m.doc_nho(&x).unwrap(), v, "{x}");
+        }
+        assert_eq!(GiaTri::chu_thuan("#N/A").unwrap(), GiaTri::Loi("#N/A".to_string()));
+        assert_eq!(GiaTri::chu_thuan("a").unwrap(), GiaTri::tu_chu("a").unwrap());
+        assert!(GiaTri::chu_thuan("=a\u{b}").is_err());
+        assert_eq!(GiaTri::chu_thuan(&"=".repeat(40_000)).unwrap().str().chars().count(), DAI_NHAT);
     }
 
     #[test]

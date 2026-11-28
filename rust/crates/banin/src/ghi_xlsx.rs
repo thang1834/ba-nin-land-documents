@@ -34,12 +34,13 @@ fn xong(mut so: So<'_>) -> Kq<Vec<u8>> {
     xl(so.xong())
 }
 
-/// `str` gán vào ô như openpyxl (công thức, mã lỗi); '' không ghi (openpyxl ghi ô trống).
-fn chu(s: &str) -> Kq<Option<GiaTri>> {
+/// `str` gán vào ô dữ liệu (`excel_io.dat_chu`): chữ "=…" giữ là ô chữ, mã lỗi thành ô lỗi; '' không ghi (openpyxl ghi ô trống).
+/// `cong_thuc`: ô công thức cố ý của chương trình, gán như `cell.value` của openpyxl.
+fn chu(s: &str, cong_thuc: bool) -> Kq<Option<GiaTri>> {
     if s.is_empty() {
         return Ok(None);
     }
-    xl(GiaTri::tu_chu(s)).map(Some)
+    xl(if cong_thuc { GiaTri::tu_chu(s) } else { GiaTri::chu_thuan(s) }).map(Some)
 }
 
 fn ngay(nam: i32, thang: u32, ngay: u32) -> Kq<Ngay> {
@@ -87,7 +88,7 @@ fn doc_ngay_gio(s: &str) -> Option<NgayGio> {
 fn gia_tri_1(o: &O1) -> Kq<Option<GiaTri>> {
     Ok(Some(match o {
         O1::Trong => return Ok(None),
-        O1::Chu(s) => return chu(s),
+        O1::Chu(s) => return chu(s, false), // Bước 1 không ghi công thức nào
         O1::Nguyen(n) => GiaTri::Nguyen(i128::from(*n)),
         O1::Thuc(x) if x.is_finite() => GiaTri::Thuc(*x),
         // openpyxl ghi nan / inf thành <v></v>: đọc lại là ô trống
@@ -229,10 +230,10 @@ pub fn so_buoc_1(trang: &[Trang]) -> Kq<Vec<u8>> {
 }
 
 // ---------------------------------------------------------------- Bước 2
-fn gia_tri_2(o: &O2) -> Kq<Option<GiaTri>> {
+fn gia_tri_2(o: &O2, cong_thuc: bool) -> Kq<Option<GiaTri>> {
     Ok(Some(match o {
         O2::Trong => return Ok(None),
-        O2::Chu(s) => return chu(s),
+        O2::Chu(s) => return chu(s, cong_thuc),
         O2::Nguyen(n) => GiaTri::Nguyen(i128::from(*n)),
         O2::Thuc(x) if x.is_finite() => GiaTri::Thuc(*x),
         O2::Thuc(_) => return Ok(None),
@@ -281,7 +282,7 @@ pub fn so_buoc_2(sheets: &[SheetRa]) -> Kq<Vec<u8>> {
         let (ws, k) = xl(so.sua(i))?;
         for (r, dong) in s.o.iter().enumerate() {
             for (c, o) in dong.iter().enumerate() {
-                if let Some(g) = gia_tri_2(o)? {
+                if let Some(g) = gia_tri_2(o, s.cong_thuc.contains(&(r + 1, c + 1)))? {
                     xl(ws.dat(k, so_u32(r + 1)?, so_u32(c + 1)?, g))?;
                 }
             }

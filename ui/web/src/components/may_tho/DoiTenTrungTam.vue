@@ -25,6 +25,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { defineShortcuts } from '@nuxt/ui/composables'
 import { LoiApi } from '../../api/client'
+import { baoLoiChuaBat } from '../../api/loi-chua-bat'
 import { useHanhDong } from '../../api/hanh-dong'
 import { usePhimTrang } from '../../api/phim-trang'
 import { thongBao } from '../../api/thong-bao'
@@ -206,7 +207,7 @@ async function viecDu(id: number): Promise<ViecTho> {
   if (v.trang_thai === 'xong') daDoc.set(id, v)
   return v
 }
-watch(chon, () => { bao.value = []; boSua(); moGapTay.value = null; void napViec().catch(() => {}) }, { immediate: true })
+watch(chon, () => { bao.value = []; boSua(); moGapTay.value = null; void napViec().catch(baoLoiChuaBat) }, { immediate: true })
 // đổi kiểu tên: bỏ dấu tick vừa bấm (tính theo kiểu tên cũ), giữ mã đã gõ — như trang trên máy
 watch(gcn, () => { chiGiuMa(sua); void napKeHoach() })
 
@@ -324,7 +325,7 @@ const doiTen = useHanhDong(async () => {
 })
 async function sauViec(gon: ViecTho) {
   let v = gon                                                   // bảng Việc phát bản gọn: việc đổi tên cần kết quả từng file → đọc đủ
-  if (gon.loai === 'doi_ten_doi') v = await viecDu(gon.id).catch(() => gon)
+  if (gon.loai === 'doi_ten_doi') v = await viecDu(gon.id).catch(() => gon)   // không đọc được bản đủ: báo theo bản gọn
   const k = v.ket_qua ?? {}
   if (v.loai === 'doi_ten_doi') {
     const kq = ((k.ket_qua as unknown[][] | undefined) ?? [])
@@ -343,7 +344,7 @@ async function sauViec(gon: ViecTho) {
       ...canhBao.map(c => ({ muc: 'warning' as const, cau: c }))]
     moNhatKyDoc.value = true                                    // mở sẵn bảng kết quả đọc từng file một lần (như trang trên máy)
   }
-  void napViec().catch(() => {})
+  void napViec().catch(() => {})                                // nạp lại sau khi việc xong: lỗi thì giữ bảng cũ, chọn lại thư mục là nạp lại
 }
 
 // Rời trang / tải lại khi bảng còn dòng đã sửa chưa đổi tên: hỏi lại như trang trên máy (ô sửa không nhớ qua lần rời trang)

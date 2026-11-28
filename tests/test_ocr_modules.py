@@ -292,7 +292,7 @@ def test_write_report_structure(tmp_path):
     assert ws.max_row == 6 and ws['A5'].value == 1 and ws['A6'].value == 2
     assert ws['B5'].value == '07519' and ws['B5'].number_format == '@' and ws['B6'].value is None   # B theo dòng; chưa tra được → trống
     assert ws['I6'].value == '025000020' and ws['I6'].number_format == '@'                          # giữ 0 đầu
-    assert ws['C6'].value == "'=SUM(1)"                                                             # không thành công thức
+    assert ws['C6'].value == '=SUM(1)' and ws['C6'].data_type == 's'                                # nguyên văn trong ô chữ, không thành công thức
     # C, D, E, I, J, T, U, V, W dạng chữ; ngày dd/mm/yyyy; J chỉ có năm → năm
     assert (ws['D5'].value, ws['J5'].value, ws['J6'].value) == ('14/01/2025', '30/05/1990', '1960')
     assert all(ws[f'{c}5'].number_format == '@' for c in ('C', 'D', 'E', 'I', 'J', 'T', 'U', 'V', 'W'))
@@ -1188,8 +1188,8 @@ def test_j_chu_go_tu_do_giu_trong_bang_va_bao_cao(tmp_path):
     ws = openpyxl.Workbook().active
     for o, cot, v in (('J5', 'J', 'khoảng 1960'), ('J6', 'J', '=1+1'), ('J7', 'J', '1965'), ('J8', 'J', date(1965, 3, 15)), ('D5', 'D', 'không rõ')):
         excel_report._set_value(ws[o], cot, v)
-    assert [ws[o].value for o in ('J5', 'J6', 'J7', 'J8', 'D5')] == ['khoảng 1960', "'=1+1", '1965', '15/03/1965', None]
-    assert ws['J5'].number_format == '@'
+    assert [ws[o].value for o in ('J5', 'J6', 'J7', 'J8', 'D5')] == ['khoảng 1960', '=1+1', '1965', '15/03/1965', None]
+    assert ws['J5'].number_format == '@' and ws['J6'].data_type == 's'          # '=1+1' nguyên văn trong ô chữ (excel_io.dat_chu)
 
 
 def test_sach_sau():

@@ -108,7 +108,7 @@ defineExpose({ goc, thu, datThu })
 .dl-ray { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; }
 .dl-so { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #0d0d0d; color: #fff; font-size: 12px; text-align: center;
   font-variant-numeric: tabular-nums; }
-.dl-muc { margin: 6px 0 0 8px; font-size: 12px; font-weight: 600; color: #8f8f8f; }
+.dl-muc { margin: 6px 0 0 8px; font-size: 12px; font-weight: 600; color: var(--gtdd-chu-phu); }
 .dl-ngay-chon { display: flex; flex: none; align-items: center; gap: 8px; }
 .dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .dl-trong-chu { padding: 10px 8px; font-size: 13px; line-height: 1.4; color: var(--gtdd-chu-phu); }
@@ -123,8 +123,8 @@ defineExpose({ goc, thu, datThu })
 .dl-mo .dl-ten { display: flex; align-items: baseline; gap: 8px; color: inherit; }
 .dl-ten strong { flex: 1 1 0; min-width: 0; }
 .dl-ten small { flex: none; }
-.dl-ten .dl-loai { padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 999px; font-size: 11px; color: #5d5d5d; }
-.dl-mo small { font-size: 12px; color: #8f8f8f; }
+.dl-ten .dl-loai { padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 999px; font-size: 12px; color: #5d5d5d; }
+.dl-mo small { font-size: 12px; color: var(--gtdd-chu-phu); }
 .dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
 .dl-cot .thieu { color: #c2410c; }
 .dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 40px; padding: 4px 8px;

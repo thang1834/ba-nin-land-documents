@@ -144,18 +144,19 @@ describe('Hoàn tác khi bỏ đơn mới đang gõ (don.ts: chupBo / hoanTacBo)
 })
 
 describe('bản nháp đơn đã lưu đang sửa (don.ts: KHOA_NHAP_SUA)', () => {
-  it('docNhapSua / ghiNhapSua / xoaNhapSua: đúng địa bàn, đúng đơn, đúng bản gốc, còn hạn', () => {
-    const b = { dia_ban: 't/a', id: 'dl1', goc: 'g', form: { ho_ten: 'A' }, luc: 1000 }
+  it('docNhapSua / ghiNhapSua / xoaNhapSua: đúng người, đúng địa bàn, đúng đơn, đúng bản gốc, còn hạn', () => {
+    const b = { nguoi: '', dia_ban: 't/a', id: 'dl1', goc: 'g', form: { ho_ten: 'A' }, luc: 1000 }
     ghiNhapSua(b)
-    expect(docNhapSua('t/a', 'dl1', 'g', 2000)).toEqual(b)
-    expect(docNhapSua('t/b', 'dl1', 'g', 2000)).toBeNull()
-    expect(docNhapSua('t/a', 'dl2', 'g', 2000)).toBeNull()
-    expect(docNhapSua('t/a', 'dl1', 'g2', 2000)).toBeNull()                 // đơn đã lưu lại / người khác sửa
-    expect(docNhapSua('t/a', 'dl1', 'g', 1000 + NHAP_HAN_MS + 1)).toBeNull()
+    expect(docNhapSua('', 't/a', 'dl1', 'g', 2000)).toEqual(b)
+    expect(docNhapSua('', 't/b', 'dl1', 'g', 2000)).toBeNull()
+    expect(docNhapSua('nguoi-khac@gmail.com', 't/a', 'dl1', 'g', 2000)).toBeNull()
+    expect(docNhapSua('', 't/a', 'dl2', 'g', 2000)).toBeNull()
+    expect(docNhapSua('', 't/a', 'dl1', 'g2', 2000)).toBeNull()             // đơn đã lưu lại / người khác sửa
+    expect(docNhapSua('', 't/a', 'dl1', 'g', 1000 + NHAP_HAN_MS + 1)).toBeNull()
     xoaNhapSua()
-    expect(docNhapSua('t/a', 'dl1', 'g', 2000)).toBeNull()
+    expect(docNhapSua('', 't/a', 'dl1', 'g', 2000)).toBeNull()
     localStorage.setItem(KHOA_NHAP_SUA, '{hỏng')
-    expect(docNhapSua('t/a', 'dl1', 'g', 2000)).toBeNull()
+    expect(docNhapSua('', 't/a', 'dl1', 'g', 2000)).toBeNull()
   })
 
   it('sửa dở → luuNhap ghi nháp sửa (không đụng nháp đơn mới); F5 rồi mở lại đúng đơn → các ô về lại, báo; Thôi sửa → xóa', async () => {
@@ -166,8 +167,8 @@ describe('bản nháp đơn đã lưu đang sửa (don.ts: KHOA_NHAP_SUA)', () =
     expect(localStorage.getItem(KHOA_NHAP_SUA)).toBeNull()
     d.f.ho_ten = 'Trần Thị Lưu Sửa'
     d.luuNhap()
-    expect(docNhapSua('t/a', 'dl1', '18/11 09:00|')?.form.ho_ten).toBe('Trần Thị Lưu Sửa')
-    expect(docNhap('t/a')).toBeNull()
+    expect(docNhapSua('', 't/a', 'dl1', '18/11 09:00|')?.form.ho_ten).toBe('Trần Thị Lưu Sửa')
+    expect(docNhap('', 't/a')).toBeNull()
 
     quenDonNho()                                                      // F5
     const bao: number[] = []
@@ -181,7 +182,7 @@ describe('bản nháp đơn đã lưu đang sửa (don.ts: KHOA_NHAP_SUA)', () =
   })
 
   it('nháp của đơn khác hoặc đơn đã lưu đã đổi (giờ lưu khác): không áp, bỏ nháp', async () => {
-    ghiNhapSua({ dia_ban: 't/a', id: 'dl1', goc: '17/11 08:00|', form: { ho_ten: 'Cũ' }, luc: Date.now() })
+    ghiNhapSua({ nguoi: '', dia_ban: 't/a', id: 'dl1', goc: '17/11 08:00|', form: { ho_ten: 'Cũ' }, luc: Date.now() })
     const d = taoDon(may(macDinh('t/a')).goi)
     await d.napMacDinh(false)
     await d.moDaLuu('dl1')

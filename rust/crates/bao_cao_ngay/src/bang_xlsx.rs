@@ -341,6 +341,16 @@ pub fn ap(so: &mut So<'_>, sua: &[Sua]) -> Kq<()> {
                 let (ws, k) = x(so.sua(i))?;
                 x(ws.dat(k, *dong, *cot, v))?;
             }
+            Sua::DatChu { sheet, dong, cot, gia_tri } => {
+                let i = vi_tri(so, sheet)?;
+                // `excel_io.chu_thuan`: chuỗi "=…" là ô chữ (xlsx::GiaTri::chu_thuan), thứ khác như `cell.value = v`
+                let v = match gia_tri_ghi(gia_tri)? {
+                    GiaTri::CongThuc(s) => GiaTri::Chu(s),
+                    v => v,
+                };
+                let (ws, k) = x(so.sua(i))?;
+                x(ws.dat(k, *dong, *cot, v))?;
+            }
             Sua::Kieu { sheet, dong, cot, doi } => {
                 let i = vi_tri(so, sheet)?;
                 let (ws, k) = x(so.sua(i))?;
@@ -437,5 +447,27 @@ mod tests {
             Some("00EDEDED".to_string())
         );
         assert!(sh.o(3, 2).is_some_and(|o| o.gop));
+    }
+
+    /// `_o(…, chu=True)`: chữ "=…" (tên thôn, ô sheet phụ) ghi là ô chữ — không thẻ `<f>`, đọc lại nguyên văn; `dat` thường vẫn là công thức
+    #[test]
+    fn dat_chu_la_o_chu() {
+        let mut so = So::moi("Sheet").unwrap();
+        let mut m = b::So::openpyxl();
+        m.dat_chu("Sheet", 1, 1, "=IMPORTXML(\"http://x.invalid\",\"//a\")").unwrap();
+        m.dat_chu("Sheet", 2, 1, "Thôn A").unwrap();
+        m.dat_chu("Sheet", 3, 1, G::Nguyen(5)).unwrap();
+        m.dat("Sheet", 4, 1, "=SUM(1,2)").unwrap();
+        ap(&mut so, &m.lay_sua()).unwrap();
+        let nd = so.xong().unwrap();
+        let mut so2 = So::mo(&nd[..]).unwrap();
+        let ws = so2.sheet(0).unwrap();
+        assert_eq!(
+            ws.gia_tri(1, 1).unwrap(),
+            GiaTri::Chu("=IMPORTXML(\"http://x.invalid\",\"//a\")".to_string())
+        );
+        assert_eq!(ws.gia_tri(2, 1).unwrap(), GiaTri::Chu("Thôn A".to_string()));
+        assert_eq!(ws.gia_tri(3, 1).unwrap(), GiaTri::Nguyen(5));
+        assert_eq!(ws.gia_tri(4, 1).unwrap(), GiaTri::CongThuc("=SUM(1,2)".to_string()));
     }
 }
