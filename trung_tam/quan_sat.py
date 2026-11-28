@@ -7,6 +7,8 @@
   MẪU tuyến (`/api/v1/dia-ban/{id_}/viec` — không id, không vé, không truy vấn), mã trả lời, mã yêu cầu.
 - Truy vấn chậm: một câu SQL chạy quá ngưỡng đó → một dòng WARNING: thời gian, mã yêu cầu (`-` khi là luồng nền), câu SQL rút gọn — các
   chuỗi trong câu thay bằng '?', không bao giờ in tham số.
+- Nhật ký truy cập của uvicorn (`uvicorn.access`, máy thật chạy mức info): AnTruyVanTrongNhatKy cắt chuỗi truy vấn `?…` của đường dẫn —
+  `?q=<tên chủ>`, `?tim=`, `?token=` không nằm trong journald.
 Không ghi thân yêu cầu, truy vấn của đường dẫn, header nào khác."""
 
 import contextvars
@@ -65,6 +67,17 @@ class GanMaYeuCau:
             await send(tin)
 
         await self.app(scope, receive, gui)
+
+
+class AnTruyVanTrongNhatKy(logging.Filter):
+    """Bộ lọc cho logger `uvicorn.access` (__main__.py): đối thứ 3 của dòng truy cập là đường dẫn kèm chuỗi truy vấn — bỏ phần từ '?'.
+    Giữ đủ 5 đối (AccessFormatter của uvicorn tách đúng 5): phương thức, đường dẫn, mã trả lời vẫn như cũ."""
+
+    def filter(self, record):
+        a = record.args
+        if isinstance(a, tuple) and len(a) >= 3 and isinstance(a[2], str) and '?' in a[2]:
+            record.args = (*a[:2], a[2].split('?', 1)[0], *a[3:])
+        return True
 
 
 def rut_gon(cau):

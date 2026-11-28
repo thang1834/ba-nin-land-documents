@@ -75,16 +75,54 @@ def test_viec_ton_dem_viec_cho_va_het_thue(monkeypatch):
         sql.append(cau)
         return ra
     monkeypatch.setattr(vh, '_psql', psql)
-    for ra, mong in (([['3', '1']], (3, 1)), ([['0', '0']], (0, 0)), ([['x', '1']], None), ([], None), ([['1', '2'], ['3', '4']], None),
-                     ([['1']], None), ([['²', '1']], None)):
+    for ra, mong in (([['3', '2', '1', 'Máy A']], (3, 2, 1, 'Máy A')), ([['0', '0', '0', '']], (0, 0, 0, '')), ([['x', '1', '0', '']], None),
+                     ([], None), ([['1', '2', '0', ''], ['3', '4', '0', '']], None), ([['1', '2']], None), ([['²', '1', '0', '']], None),
+                     ([['1', '2', '3', 'a', 'b']], None)):
         assert vh.viec_ton() == mong, ra
     assert f"interval '{vh.VIEC_CHO_PHUT} minutes'" in sql[0] and "trang_thai = 'dang_lam' and han_thue < now()" in sql[0]
-    assert "coalesce(khong_truoc, tao_luc)" in sql[0]                    # việc hẹn giờ (ghi sổ nền) tính từ giờ hẹn
+    assert "coalesce(v.khong_truoc, v.tao_luc)" in sql[0]                # việc hẹn giờ (ghi sổ nền) tính từ giờ hẹn
 
     def hong(cau, csdl=vh.CSDL):
         raise subprocess.CalledProcessError(2, 'psql')
     monkeypatch.setattr(vh, '_psql', hong)
     assert vh.viec_ton() is None
+
+
+def test_sql_viec_ton_tren_csdl_thu(phien):
+    """SQL_VIEC_TON chạy trên CSDL thử: việc chờ quá 60 phút chỉ tính khi không máy nhận được nào đang làm (việc `dang_lam` còn hạn thuê)
+    — (a) máy thợ còn sống mà hàng dài: không báo; (b) việc nhắm máy: tính theo đúng máy đó (hay máy của người được nhắm)."""
+    from sqlalchemy import text
+
+    from trung_tam import mo_hinh as M
+    vh = _vh()
+    nay = datetime.now(timezone.utc)
+    db = M.DiaBan(ma='tinh_t/xa_viec_ton', ten_tinh='T', ten_xa='X')
+    a, b = M.NguoiDung(email='ton-a@gmail.com', vai='admin'), M.NguoiDung(email='ton-b@gmail.com', vai='admin')
+    phien.add_all([db, a, b])
+    phien.flush()
+    x, y = M.ThietBi(nguoi_dung_id=a.id, ten='Máy thợ X|1', loai='tho'), M.ThietBi(nguoi_dung_id=a.id, ten='Máy thợ Y', loai='tho')
+    z = M.ThietBi(nguoi_dung_id=b.id, ten='Máy thợ Z', loai='tho')
+    phien.add_all([x, y, z])
+    phien.flush()
+    cu = nay - timedelta(hours=2)
+    viec = lambda **kw: M.Viec(**{'dia_ban_id': db.id, 'loai': 'ocr', 'tao_luc': cu, **kw})          # noqa: E731
+    phien.add_all([viec(), viec(tham_so={'may_tho': x.id}), viec(tham_so={'may_tho_cua': b.id}),
+                   viec(tao_luc=nay - timedelta(minutes=10)), viec(khong_truoc=nay - timedelta(minutes=10)),        # còn mới / hẹn giờ
+                   viec(trang_thai='dang_lam', thiet_bi_nhan_id=y.id, han_thue=nay - timedelta(minutes=1))])       # hết hạn thuê
+    phien.flush()
+
+    def dem():
+        return tuple(phien.execute(text(vh.SQL_VIEC_TON)).one())
+    assert dem() == (1, 2, 1, f'Máy thợ X 1, thợ của người dùng id {b.id}')
+    phien.add(viec(trang_thai='dang_lam', thiet_bi_nhan_id=y.id, han_thue=nay + timedelta(minutes=5)))   # (a) Y đang làm
+    phien.flush()
+    assert dem() == (0, 2, 1, f'Máy thợ X 1, thợ của người dùng id {b.id}')                       # X, máy của B vẫn không ai làm
+    phien.add(viec(trang_thai='dang_lam', thiet_bi_nhan_id=x.id, han_thue=nay + timedelta(minutes=5)))
+    phien.flush()
+    assert dem() == (0, 1, 1, f'thợ của người dùng id {b.id}')
+    phien.add(viec(trang_thai='dang_lam', thiet_bi_nhan_id=z.id, han_thue=nay + timedelta(minutes=5)))
+    phien.flush()
+    assert dem() == (0, 0, 1, '')
 
 
 def test_danh_gia_sao_luu_theo_tuoi_ban_moi_nhat():
