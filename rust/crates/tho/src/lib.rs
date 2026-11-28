@@ -61,7 +61,7 @@ pub fn chinh(argv: &[String]) -> i32 {
     let goc_du_an = chay::goc_du_an();
     let ten_may = vong::hostname();
     if a.lenh == "dang-ky" {
-        return dang_ky(&may_chu, a.ten.as_deref(), &ten_may);
+        return dang_ky(&may_chu, a.ten.as_deref(), &ten_may, a.in_khoa);
     }
     let mut argv_chay: Vec<String> = vec![
         "--may-chu".into(),
@@ -151,7 +151,7 @@ pub fn chinh(argv: &[String]) -> i32 {
     }
 }
 
-fn dang_ky(may_chu: &str, ten: Option<&str>, ten_may: &str) -> i32 {
+fn dang_ky(may_chu: &str, ten: Option<&str>, ten_may: &str, in_khoa: bool) -> i32 {
     let chuoi = std::env::var(khoa::BIEN_PHIEN)
         .ok()
         .filter(|x| !x.is_empty())
@@ -167,6 +167,14 @@ fn dang_ky(may_chu: &str, ten: Option<&str>, ten_may: &str) -> i32 {
     let ten = ten
         .filter(|x| !x.is_empty())
         .map_or_else(|| format!("Máy thợ {ten_may}"), str::to_string);
+    // thử ghi Credential Manager TRƯỚC khi xin cấp khóa: không tạo thiết bị máy thợ rồi mất khóa
+    if !in_khoa && !khoa::thu_ghi_cred(may_chu) {
+        return thoi(&format!(
+            "✗ Tài khoản Windows này không ghi được Windows Credential Manager — chưa cấp khóa nào. Sửa Credential Manager rồi chạy lại \
+             dang-ky; hoặc chạy lại dang-ky kèm --in-khoa để in khóa ra màn hình một lần rồi tự đặt vào biến môi trường {}.",
+            khoa::BIEN_KHOA
+        ));
+    }
     let kq = MayChu::moi(may_chu, &chuoi).and_then(|mc| {
         mc.goi(
             Method::POST,
@@ -181,17 +189,26 @@ fn dang_ky(may_chu: &str, ten: Option<&str>, ten_may: &str) -> i32 {
         Err(e) => return thoi(&format!("✗ Không cấp được khóa thợ: {e}")),
     };
     let khoa_tho = kq.lay("khoa").map(J::str).unwrap_or_default();
-    let dich = khoa::dich_khoa(may_chu);
-    if !khoa::ghi_cred(&dich, &khoa_tho, "tho") {
-        return thoi(&format!(
-            "✗ Không lưu được khóa vào Windows Credential Manager — đặt biến {} bằng khóa sau rồi chạy: {khoa_tho}",
-            khoa::BIEN_KHOA
-        ));
-    }
     let so = kq
         .lay("thiet_bi")
         .and_then(|t| t.lay("id"))
         .map_or_else(|| "None".to_string(), J::str);
+    if in_khoa {
+        println!("✓ Đã cấp khóa cho \"{ten}\" (thiết bị số {so}) — không lưu vào Credential Manager. Khóa chỉ hiện lần này:");
+        println!("  {khoa_tho}");
+        println!(
+            "  Đặt khóa vào biến môi trường {} của tài khoản chạy máy thợ, rồi xóa lịch sử màn hình này.",
+            khoa::BIEN_KHOA
+        );
+        return 0;
+    }
+    let dich = khoa::dich_khoa(may_chu);
+    if !khoa::ghi_cred(&dich, &khoa_tho, "tho") {
+        return thoi(&format!(
+            "✗ Không lưu được khóa vào Windows Credential Manager — khóa vừa cấp cho \"{ten}\" không in ra màn hình và không dùng \
+             được: thu hồi thiết bị đó ở trang quản trị, rồi chạy lại dang-ky (kèm --in-khoa nếu Credential Manager vẫn không ghi được)."
+        ));
+    }
     println!("✓ Đã cấp khóa cho \"{ten}\" (thiết bị số {so}), lưu ở Credential Manager mục \"{dich}\".");
     println!("  Chạy máy thợ: banin-tho chay --may-chu {may_chu}");
     0
