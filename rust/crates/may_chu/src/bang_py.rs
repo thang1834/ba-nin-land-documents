@@ -203,7 +203,8 @@ pub const TEN_VIEC_LICH_SU: &[(&str, &str)] = &[
     ("sua", "Sửa"),
     ("xoa", "Xóa"),
 ];
-pub const CAU_XEM_GIAY_TO: &str = "INSERT INTO nhat_ky (nguoi_dung_id, thiet_bi_id, dia_ban_id, hanh_dong, doi_tuong, doi_tuong_id, truoc, sau) SELECT CAST($1 AS bigint), CAST($2 AS bigint), CAST($3 AS bigint), 'xem_giay_to', CAST($4 AS text), CAST($5 AS text), 'null'::jsonb, CAST($6 AS jsonb) WHERE NOT EXISTS (SELECT 1 FROM nhat_ky WHERE nguoi_dung_id = CAST($1 AS bigint) AND luc >= date_trunc('hour', now()) AND hanh_dong = 'xem_giay_to' AND doi_tuong = CAST($4 AS text) AND doi_tuong_id = CAST($5 AS text) AND sau ->> 'giay' = CAST($7 AS text)) AND pg_try_advisory_xact_lock(hashtextextended(concat_ws(':', 'xem_giay_to', CAST($1 AS bigint), CAST($4 AS text), CAST($5 AS text), CAST($7 AS text)), 0))";
+pub const KHOA_XEM_GIAY_TO: &str = "SELECT pg_advisory_xact_lock(hashtextextended(concat_ws(':', 'xem_giay_to', CAST($1 AS bigint), CAST($2 AS text), CAST($3 AS text), CAST($4 AS text)), 0))";
+pub const CAU_XEM_GIAY_TO: &str = "INSERT INTO nhat_ky (nguoi_dung_id, thiet_bi_id, dia_ban_id, hanh_dong, doi_tuong, doi_tuong_id, truoc, sau) SELECT CAST($1 AS bigint), CAST($2 AS bigint), CAST($3 AS bigint), 'xem_giay_to', CAST($4 AS text), CAST($5 AS text), 'null'::jsonb, CAST($6 AS jsonb) WHERE NOT EXISTS (SELECT 1 FROM nhat_ky WHERE nguoi_dung_id = CAST($1 AS bigint) AND luc >= date_trunc('hour', now()) AND hanh_dong = 'xem_giay_to' AND doi_tuong = CAST($4 AS text) AND doi_tuong_id = CAST($5 AS text) AND sau ->> 'giay' = CAST($7 AS text))";
 pub const NGUON_GOC_DANH_SACH: &[&str] = &[
     "Công nhận QSDĐ như giao đất không thu tiền sử dụng đất",
     "Công nhận QSDĐ như giao đất có thu tiền sử dụng đất",

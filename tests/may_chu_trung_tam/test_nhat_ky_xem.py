@@ -42,23 +42,44 @@ def test_anh_trang_tiep_nhan_gop_theo_ho_so_loai_va_gio(may_khach, vao, nv, dia_
         ('khac@gmail.com', 'tn_ho_so', str(hs['id']), dia_ban.id, 'AB 12345678', None, {'giay': 'Ảnh trang GCN', **s})]
 
 
+def _xoa_dong_thu(engine_thu):
+    """nhat_ky chỉ thêm: CSDL thử mới xóa được, phải bật banin.don_nhat_ky trong giao dịch (lich_su_dang_don)."""
+    with engine_thu.begin() as kn:
+        kn.execute(text("SELECT set_config('banin.don_nhat_ky', 'on', true)"))
+        kn.execute(text('DELETE FROM nhat_ky WHERE nguoi_dung_id = :n'), {'n': NGUOI_GIA})
+
+
 def test_hai_luot_cung_luc_chi_mot_dong(engine_thu):
-    """Lượt thứ hai cùng người + đối tượng + loại giấy trong lúc lượt đầu chưa commit: khóa tư vấn đang bị giữ → bỏ qua, không chờ; loại
-    giấy khác là khóa khác → vẫn ghi."""
-    a, b = engine_thu.connect(), engine_thu.connect()
+    """Lượt B cùng người + đối tượng + loại giấy bắt đầu khi lượt A đã ghi mà chưa commit: B chờ khóa tư vấn, A commit, B thấy dòng của A
+    (câu thêm chạy sau khóa — ảnh dữ liệu mới) → không thêm; loại giấy khác là khóa khác → không chờ, vẫn ghi."""
+    import threading
+    cau = text("SELECT sau ->> 'giay' FROM nhat_ky WHERE nguoi_dung_id = :n AND hanh_dong = 'xem_giay_to' ORDER BY id")
+    _xoa_dong_thu(engine_thu)
     try:
-        ga, gb = a.begin(), b.begin()
-        nhat_ky.ghi_xem(Session(bind=a), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GCN', 1, 'AB 1')
-        nhat_ky.ghi_xem(Session(bind=b), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GCN', 1, 'AB 1')
-        nhat_ky.ghi_xem(Session(bind=b), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GT', 1, 'AB 1')
-        cau = text("SELECT sau ->> 'giay' FROM nhat_ky WHERE nguoi_dung_id = :n AND hanh_dong = 'xem_giay_to' ORDER BY id")
-        assert a.execute(cau, {'n': NGUOI_GIA}).scalars().all() == ['Ảnh trang GCN']
-        assert b.execute(cau, {'n': NGUOI_GIA}).scalars().all() == ['Ảnh trang GT']
+        with engine_thu.connect() as a, engine_thu.connect() as b:
+            ga = a.begin()
+            nhat_ky.ghi_xem(Session(bind=a), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GCN', 1, 'AB 1')
+            loi = []
+
+            def luot_b():
+                try:
+                    with b.begin():
+                        nhat_ky.ghi_xem(Session(bind=b), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GCN', 1, 'AB 1')
+                except Exception as e:          # noqa: BLE001 — báo ở luồng chính
+                    loi.append(e)
+            tb = threading.Thread(target=luot_b)
+            tb.start()
+            tb.join(1.5)
+            assert tb.is_alive()                                # B đang chờ khóa của A
+            ga.commit()
+            tb.join(20)
+            assert not tb.is_alive() and not loi, loi
+            with b.begin():
+                nhat_ky.ghi_xem(Session(bind=b), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GT', 1, 'AB 1')
+            assert a.execute(cau, {'n': NGUOI_GIA}).scalars().all() == ['Ảnh trang GCN', 'Ảnh trang GT']
+            a.rollback()
     finally:
-        ga.rollback()                                   # nhat_ky chỉ thêm: không commit dòng thử
-        gb.rollback()
-        a.close()
-        b.close()
+        _xoa_dong_thu(engine_thu)
 
 
 def test_dong_truoc_dau_gio_khong_gop(engine_thu):

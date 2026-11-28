@@ -116,9 +116,13 @@ def test_sua_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, k
     assert hong == [] and any('không đổi 2' in x for x in da_in), da_in
     phien.expire_all()
     assert phien.get(M.DonDkdd, d.id).trang_thai == 'huy'
+    # người khác chỉ XEM tệp đơn sau lần sửa (nhật ký xem_giay_to, BM-7): câu báo vẫn ghi người sửa thật
+    xem = vao('xem@gmail.com', 'nhan_vien', quyen={d.dia_ban_id: 'xem'})
+    assert may_khach.get(f'/api/v1/don/{d.id}/tep/don', headers=xem).status_code == 200
     s.cap_nhat(id_['b'], {'ho_ten': 'Trần Thị Sửa'}, 'sua')
     hong, da_in = _day(may_khach, admin, goc)
     assert len(hong) == 1 and 'CL 000222' in hong[0] and 'admin@gmail.com' in hong[0] and '--ghi-de-so-don' in hong[0], da_in
+    assert 'xem@gmail.com' not in hong[0]
     phien.expire_all()
     assert phien.get(M.DonDkdd, d.id).trang_thai == 'huy'
     hong, da_in = _day(may_khach, admin, goc, ghi_de_so_don=True)

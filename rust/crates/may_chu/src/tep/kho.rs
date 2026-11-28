@@ -17,7 +17,7 @@ use sqlx::{PgConnection, Row};
 
 use super::bao_cao::{commit, giao_dich};
 use super::{TraTep, YeuCau, file_response, gt, quote, response_tep, xong};
-use crate::bang_py::CAU_XEM_GIAY_TO;
+use crate::bang_py::{CAU_XEM_GIAY_TO, KHOA_XEM_GIAY_TO};
 use crate::csdl::json;
 use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, khong_co};
@@ -69,7 +69,8 @@ fn dau_tep<const N: usize>(f: &mut File) -> Kq<Vec<u8>> {
     Ok(b)
 }
 
-/// nhat_ky.ghi_xem: một dòng `xem_giay_to` cho mỗi (người, đối tượng, loại giấy, giờ) — đúng câu của bản Python (bang_py.rs).
+/// nhat_ky.ghi_xem: một dòng `xem_giay_to` cho mỗi (người, đối tượng, loại giấy, giờ) — đúng hai câu của bản Python (bang_py.rs): khóa tư
+/// vấn trước (chờ lượt cùng bộ commit), câu thêm sau (ảnh dữ liệu mới thấy dòng lượt kia vừa ghi).
 pub(super) async fn ghi_xem(
     kn: &mut PgConnection,
     ai: &Ai,
@@ -84,12 +85,20 @@ pub(super) async fn ghi_xem(
     if let Some(ma) = ma.filter(|m| !m.is_empty()) {
         sau.insert("ma".into(), ma.into());
     }
+    let id = doi_tuong_id.to_string();
+    sqlx::query(KHOA_XEM_GIAY_TO)
+        .bind(ai.nguoi_id)
+        .bind(doi_tuong)
+        .bind(&id)
+        .bind(giay)
+        .execute(&mut *kn)
+        .await?;
     sqlx::query(CAU_XEM_GIAY_TO)
         .bind(ai.nguoi_id)
         .bind(ai.thiet_bi_id)
         .bind(dia_ban_id)
         .bind(doi_tuong)
-        .bind(doi_tuong_id.to_string())
+        .bind(&id)
         .bind(Json(sau))
         .bind(giay)
         .execute(kn)
