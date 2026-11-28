@@ -331,7 +331,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   /** 28/11/2026: Gmail đang đăng nhập — nháp và đơn đang mở đã nhớ chỉ về lại với đúng người này */
   nguoi?: () => string } = {}) {
   const kho = tuyChon.kho === undefined ? khoNhap() : tuyChon.kho
-  const nguoi = tuyChon.nguoi ?? (() => '')
+  // chụp một lần lúc dựng trang: lượt ghi bắn muộn của trang này (người khác đã đăng nhập) vẫn mang đúng người đã gõ
+  const nguoi = tuyChon.nguoi?.() ?? ''
   moGhiNho()                                // trang vừa được dựng (đã có phiên đăng nhập): nháp được ghi lại
   const md = ref<MacDinh | null>(null)
   const baoDoi = ref('')
@@ -426,7 +427,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
       tuDienMacDinh()                                                      // thời hạn / nguồn gốc điền sẵn (20/11/2026)
       if (!d.dien_thoai && !tuyChon.luonPhien?.()) boPhien()               // không có điện thoại (trừ máy chủ trung tâm)
       else if (!don.id) {                 // lần nạp đầu: gắn lại phiên đã nhớ khi quay lại trang CÙNG địa bàn, không thì mở mới;
-        const nho = donNho?.dia_ban === d.dia_ban && donNho.nguoi === nguoi() ? donNho.id : nhapId  // phiên đã bị dọn → máy chủ trả phiên mới
+        const nho = donNho?.dia_ban === d.dia_ban && donNho.nguoi === nguoi ? donNho.id : nhapId  // phiên đã bị dọn → máy chủ trả phiên mới
         don.id = nho
         void moPhien(nho)
       }
@@ -659,7 +660,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     Object.assign(don, { id: r.id, rev: r.rev, tt: r })
     // 17/11/2026: phiên của đơn đã lưu đang sửa KHÔNG nhớ qua lần rời trang — quay lại trang là form trống (không còn `sua`), gắn lại
     // phiên đó thì chữ ký + CCCD của đơn đã lưu hiện trên đơn mới, họ tên tự điền theo thẻ; quay lại → phiên mới
-    donNho = sua.value ? null : { id: r.id, dia_ban: md.value?.dia_ban ?? '', nguoi: nguoi() }
+    donNho = sua.value ? null : { id: r.id, dia_ban: md.value?.dia_ban ?? '', nguoi }
     const { so, ho_ten: ten, nguon } = r.cccd
     const khoa = so + '|' + ten
     // năm sinh in sau họ tên (PL01 (2)): mã QR thẻ, hay chữ in mặt trước / dòng MRZ mặt sau (20/11/2026) có ngày sinh
@@ -747,7 +748,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   /** Khôi phục nháp của địa bàn (khi form còn trống) → id phiên đơn của nháp ('' khi không có). */
   function khoiPhucNhap(diaBan: string): string {
     coNhap = true
-    const b = docNhap(nguoi(), diaBan, Date.now(), kho)
+    const b = docNhap(nguoi, diaBan, Date.now(), kho)
     if (!b || sua.value || daGo()) return ''
     apForm(b.form)
     f.bang = bangTrong(f.bang)
@@ -760,11 +761,11 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     if (!coNhap || !md.value) return
     if (sua.value) {
       if (!daGo()) xoaNhapSua(kho)
-      else ghiNhapSua({ nguoi: nguoi(), dia_ban: md.value.dia_ban, id: sua.value.id, goc: gocNap, form: chupForm(), luc: Date.now() }, kho)
+      else ghiNhapSua({ nguoi, dia_ban: md.value.dia_ban, id: sua.value.id, goc: gocNap, form: chupForm(), luc: Date.now() }, kho)
       return
     }
     if (!daGo()) { xoaNhap(kho); return }
-    ghiNhap({ nguoi: nguoi(), dia_ban: md.value.dia_ban, form: chupForm(), don_id: don.id, luc: Date.now() }, kho)
+    ghiNhap({ nguoi, dia_ban: md.value.dia_ban, form: chupForm(), don_id: don.id, luc: Date.now() }, kho)
   }
 
   // ---- form đã có thứ người dùng nhập chưa (12/11/2026)? Trang hỏi lại trước khi bỏ form: bấm đơn khác ở cột Theo ngày, Đơn mới, Thôi
@@ -805,7 +806,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     gocSua = chupSoSanh()
     // 18/11/2026: còn nháp sửa dở của đúng đơn này, đúng bản đã lưu (F5 / đóng nhầm tab giữa lúc sửa) → các ô về như lúc đó
     gocNap = `${r.luu_luc}|${r.phien_ban ?? ''}`
-    const ns = docNhapSua(nguoi(), md.value?.dia_ban ?? '', r.id, gocNap, Date.now(), kho)
+    const ns = docNhapSua(nguoi, md.value?.dia_ban ?? '', r.id, gocNap, Date.now(), kho)
     if (ns) {
       apForm(ns.form)
       tuyChon.baoNhapSua?.(ns.luc)
