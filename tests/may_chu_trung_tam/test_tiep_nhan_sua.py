@@ -470,7 +470,7 @@ def test_tripod_may_chu_khoi_dong_lai_dien_thoai_dang_cho_van_la_may_tripod(may_
 
 
 @pytest.mark.nhieu_ket_noi
-def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, app_thu, goi_y):
+def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, app_thu, goi_y, phien):
     dt = vao('nv@gmail.com', thiet_bi={'ten': 'Điện thoại giá', 'loai': 'android'})          # cùng tài khoản, máy khác
     hs = _tao(may_khach, nv, dia_ban.id)
     duong = f'/api/v1/dia-ban/{dia_ban.id}/tripod'
@@ -540,3 +540,12 @@ def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, ap
     # hồ sơ đã hủy → không ra lệnh (hồ sơ chưa chuyển nào cũng chụp tiếp được — bỏ bước Hoàn tất 20/11/2026)
     may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv)
     assert may_khach.post(f'{duong}/chup', headers=nv, json={'ho_so_id': hs['id'], 'loai': 'GCN'}).json()['ma'] == 'khong_dang_chup'
+    assert may_khach.post(f'{duong}/tat', headers=dt2).json() == {'ok': True}
+    # nhật ký (27/11/2026): Bật / Ra lệnh chụp / Báo lỗi / Tắt; lệnh bị từ chối không ghi
+    phien.expire_all()
+    nk = phien.execute(select(M.NhatKy.hanh_dong, M.NhatKy.sau).where(M.NhatKy.doi_tuong == 'tripod', M.NhatKy.dia_ban_id == dia_ban.id)
+                       .order_by(M.NhatKy.id)).all()
+    assert [x[0] for x in nk] == ['bat', 'ra_lenh_chup', 'ra_lenh_chup', 'ra_lenh_chup', 'loi', 'ra_lenh_chup', 'bat', 'tat']
+    assert nk[0][1] == {'dien_thoai': 'Điện thoại giá'} and nk[1][1]['chup'].endswith('GCN trang 1')
+    assert nk[4][1] == {'chup': nk[3][1]['chup'], 'loi': 'camera bận'} and nk[5][1] == {'chup': 'CCCD mặt sau'}
+    assert nk[6][1] == {'dien_thoai': 'Điện thoại hai', 'thay': 'Điện thoại giá'} and nk[7][1] == {'dien_thoai': 'Điện thoại hai'}

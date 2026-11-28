@@ -35,10 +35,7 @@ function bamThuHoi(t: ThietBi) {
 </script>
 
 <template>
-  <section class="gtdd-qt-the">
-    <div class="flex flex-wrap items-center gap-2">
-      <h2 class="min-w-0 flex-1 font-semibold">Thiết bị</h2>
-    </div>
+  <section class="gtdd-qt-the" aria-label="Thiết bị">
     <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
 
     <BangDuLieu v-if="tt.thietBi.length || !tt.daNap" :cot="COT" :dong="tt.thietBi" :khoa-dong="t => String(t.id)" :nhan-dong="t => t.ten"
