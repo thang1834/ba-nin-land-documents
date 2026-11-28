@@ -607,12 +607,17 @@ def lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay=chay_buoc_5):
                 v = p.get(M.Viec, viec_id)
                 lich_su.dat_viec(p, v.nguoi_tao_id)
                 bc = luu_bao_cao(p, kho, thong_tin, phien_cua_viec(p, v), v)
+                # Bước 2 / ghi sổ nền ở làn kia có thể đang ghi cùng sổ: khóa sau phần cất tệp (lâu, chỉ đụng dòng mới của tep / bao_cao),
+                # trước khóa dòng sổ và khóa sự kiện. Dòng sổ khóa TRƯỚC khóa sự kiện (cùng thứ tự tuyến sửa Sổ theo dõi — dong_bo.cap_nhat
+                # rồi phat): phát sự kiện bao_cao trước ap_tu_file thì hai bên giữ khóa ngược chiều nhau → khóa chết
+                TD.khoa_ghi_so(p, bc.dia_ban_id)
                 nhat_ky.ghi(p, None, 'them', 'bao_cao', bc.id, sau={'ten': bc.ten, 'phien': ', '.join(cac_ma), 'tham_so': bc.tham_so},
                             dia_ban_id=bc.dia_ban_id)
-                dong_bo.phat(p, 'them', 'bao_cao', bc.id, bc.dia_ban_id, ra_bao_cao(bc))
                 so = None
                 if thong_tin['so_truoc'] is not None and thong_tin['so_theo_doi'].is_file():      # Bước 5 đã đánh dấu lên file sổ của vùng tạm
                     so = TD.ap_tu_file(p, bc.dia_ban_id, thong_tin['so_theo_doi'], thong_tin['so_truoc'])
+                dong_bo.phat(p, 'them', 'bao_cao', bc.id, bc.dia_ban_id, ra_bao_cao(bc))
+                if so is not None:
                     if so['sua'] or so['them']:
                         nhat_ky.ghi(p, None, 'cap_nhat', 'theo_doi', bc.dia_ban_id, sau={**so, 'bao_cao': bc.ten}, dia_ban_id=bc.dia_ban_id)
                         dong_bo.phat(p, 'sua', 'theo_doi', bc.dia_ban_id, bc.dia_ban_id, {**so, 'bao_cao': bc.ten})
