@@ -83,10 +83,12 @@ def test_day_so_don_len_cot_theo_ngay_cua_ban_web(phien, may_khach, vao, goc, kh
     assert b['trang_thai'] == 'da_luu' and not b['co_gt'] and not b['co_chu_ky']
     mo = may_khach.post(f'/api/v1/dia-ban/{db.id}/nhap-don/mo-da-luu', headers=admin, json={'id': str(b['id'])})
     assert mo.status_code == 200 and mo.json()['form'] == O_NHAP and mo.json()['ma_khach'] == f'may_quan_tri:{id_["b"]}', mo.text
-    # người không phải quản trị viên không thấy đơn của máy quản trị
+    # người có quyền địa bàn thấy cả đơn của máy quản trị (xem / sửa chung theo quyền địa bàn, 27/11/2026); không quyền thì không thấy
     nv = vao('nv@gmail.com', 'nhan_vien', quyen={db.id: 'sua'})
-    assert may_khach.get(url, headers=nv, params={'ngay': '2026-11-11'}).json()['ds'] == []
-    assert may_khach.get(f'/api/v1/don/{a["id"]}', headers=nv).status_code == 404
+    assert [x['ma'] for x in may_khach.get(url, headers=nv, params={'ngay': '2026-11-11'}).json()['ds']] == ['CL 000111']
+    assert may_khach.get(f'/api/v1/don/{a["id"]}', headers=nv).status_code == 200
+    la = vao('la@gmail.com', 'nhan_vien')
+    assert may_khach.get(f'/api/v1/don/{a["id"]}', headers=la).status_code in (403, 404)
 
     # đẩy lại không đổi gì: không tạo trùng, không tải lại tệp
     hong, da_in = _day(may_khach, admin, goc)
