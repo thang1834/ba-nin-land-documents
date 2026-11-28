@@ -110,7 +110,7 @@ fn tach_trang(nguon: &Path, dich: &Path, cac: &[J]) -> String {
         if dich.exists() {
             return Err("không cắt được các trang này ra file mới".into());
         }
-        fs::rename(&tam, dich).map_err(|e| {
+        super::doi_file::doi_ten(&tam, dich).map_err(|e| {
             if la_quyen(&e) {
                 "file đang mở ở chương trình khác"
             } else {
@@ -153,7 +153,7 @@ pub struct KqDoi {
 }
 
 /// `doi_ten(thu_muc, cac_dong)`. Err(OSError): không file nào đổi được mà ghi lỗi / thư mục không ghi được — câu `✗` của nơi gọi.
-pub fn doi_ten(thu_muc: &Path, f_kho: &Path, viec: &[&Dong]) -> Result<KqDoi, io::Error> {
+pub fn doi_ten(thu_muc: &Path, f_kho: &Path, kho: Tu, viec: &[&Dong]) -> Result<KqDoi, io::Error> {
     let bay_gio = Local::now();
     // mkstemp(dir=thu_muc, prefix='nhat_ky_doi_ten.', suffix='.tmp'): tạo trước khi đổi — thư mục không ghi được thì chưa đổi gì
     let mut tam: Option<PathBuf> = None;
@@ -175,16 +175,22 @@ pub fn doi_ten(thu_muc: &Path, f_kho: &Path, viec: &[&Dong]) -> Result<KqDoi, io
     let Some(tam) = tam else {
         return Err(loi_tao.unwrap_or_else(|| io::Error::from(io::ErrorKind::AlreadyExists)));
     };
-    let kq = lam_doi(thu_muc, f_kho, viec, bay_gio, &tam);
+    let kq = lam_doi(thu_muc, f_kho, kho, viec, bay_gio, &tam);
     if tam.exists() {
         let _ = fs::remove_file(&tam);
     }
     kq
 }
 
-fn lam_doi(thu_muc: &Path, f_kho: &Path, viec: &[&Dong], bay_gio: chrono::DateTime<Local>, tam: &Path) -> Result<KqDoi, io::Error> {
-    // bộ nhớ đã kiểm dạng lúc lập kế hoạch
-    let mut kho = kho::doc_kho_nho(f_kho).unwrap_or_default();
+fn lam_doi(
+    thu_muc: &Path,
+    f_kho: &Path,
+    mut kho: Tu,
+    viec: &[&Dong],
+    bay_gio: chrono::DateTime<Local>,
+    tam: &Path,
+) -> Result<KqDoi, io::Error> {
+    // `kho`: bộ nhớ nơi gọi đã đọc + kiểm dạng lúc lập kế hoạch (bản Python đọc lại cùng file)
     let luc = bay_gio.format("%Y-%m-%d %H:%M:%S").to_string();
     let may = nhat_ky::ten_may();
     let mut kq: Vec<(String, String, String)> = Vec::new();
@@ -217,7 +223,7 @@ fn lam_doi(thu_muc: &Path, f_kho: &Path, viec: &[&Dong], bay_gio: chrono::DateTi
                 {
                     fs::create_dir(p)?;
                 }
-                fs::rename(&nguon, &dich)
+                super::doi_file::doi_ten(&nguon, &dich)
             })();
             match r {
                 Ok(()) => String::new(),
@@ -310,7 +316,7 @@ fn lam_doi(thu_muc: &Path, f_kho: &Path, viec: &[&Dong], bay_gio: chrono::DateTi
             if !goc_dir.is_dir() {
                 fs::create_dir(&goc_dir)?;
             }
-            fs::rename(thu_muc.join(ten), goc_dir.join(&ten_goc))
+            super::doi_file::doi_ten(&thu_muc.join(ten), &goc_dir.join(&ten_goc))
         })();
         let loi = match r {
             Ok(()) => {

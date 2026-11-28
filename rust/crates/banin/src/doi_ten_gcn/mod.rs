@@ -13,6 +13,8 @@ mod doc;
 #[cfg(windows)]
 mod doi;
 #[cfg(windows)]
+mod doi_file;
+#[cfg(windows)]
 mod ke_hoach;
 #[cfg(windows)]
 mod kho;
@@ -21,7 +23,7 @@ mod may;
 #[cfg(windows)]
 mod nhat_ky;
 
-use crate::nhuong::{MA_NHUONG, ghi_ly_do};
+use crate::nhuong::{MA_NHUONG, MA_NHUONG_TIEP, ghi_ly_do};
 
 const TEN: &str = "doi-ten-gcn";
 
@@ -48,7 +50,7 @@ mod chay {
     use cau_hinh::{CauHinh, Loi, tep};
 
     use super::ke_hoach::{self, Sua};
-    use super::{MA_NHUONG, TEN, doc, doi, ghi_ly_do, kho, may, nhat_ky};
+    use super::{MA_NHUONG, MA_NHUONG_TIEP, TEN, doc, doi, ghi_ly_do, kho, may, nhat_ky};
     use crate::nhuong::{Kq, Ngung, nhuong};
     use crate::tham_so::{GiaTri, Kieu, Lenh, mot};
 
@@ -178,17 +180,34 @@ mod chay {
             .and_then(|s| s.parse::<i64>().ok())
             .filter(|n| *n != 0)
             .unwrap_or(1);
+        // bat_dau của doc_thu_muc: tính cả lúc nạp máy đọc (bản Python nạp RapidOCR trong lượt đọc)
+        let bat_dau = std::time::Instant::now();
         let cb = doc::chuan_bi(&c.goc_du_an, nguon.as_ref(), gpu, &phai_doc, song_song, may::so_luong_cpu())?;
-        // phần trạng thái đọc trước khi ghi gì (dạng lạ → nhường được)
+        // phần trạng thái / số đo đọc trước khi ghi gì (dạng lạ → nhường được)
         let nk = nhat_ky::doc_nhat_ky(&thu_muc)?;
         ke_hoach::ten_trong_trung(&thu_muc)?;
-        // ---- từ đây ghi thật
-        if doc_lai && !kho_dau.0.is_empty() {
-            kho::luu_kho_nho(&f_kho, &kho_sau).map_err(|e| Ngung::Loi(Loi::Tep(f_kho.clone(), e)))?;
+        may::doc_toc_do(&he_thong, gpu)?;
+        // ---- từ đây ghi thật: không nhường (75) nữa — dạng lạ gặp giữa lượt → nhường tiếp (76), bản Python đọc nốt phần còn lại
+        let sau = (|| -> Kq<u8> {
+            if doc_lai && !kho_dau.0.is_empty() {
+                kho::luu_kho_nho(&f_kho, &kho_sau).map_err(|e| Ngung::Loi(Loi::Tep(f_kho.clone(), e)))?;
+            }
+            let tk = doc::doc_thu_muc(&thu_muc, &f_kho, &mut kho_loc, cb, &he_thong, gpu, bat_dau)?;
+            ket_qua_doc(ts, &thu_muc, &f_kho, &he_thong, gpu, &tk, nk)
+        })();
+        match sau {
+            Err(Ngung::Nhuong(l)) => {
+                ghi_ly_do(TEN, &format!("(giữa lượt) {l}"));
+                Ok(MA_NHUONG_TIEP)
+            }
+            r => r,
         }
-        let tk = doc::doc_thu_muc(&thu_muc, &f_kho, &mut kho_loc, cb, &he_thong, gpu)?;
+    }
+
+    /// Phần cuối của `doc`: cấu hình máy, trạng thái, JSON kết quả.
+    fn ket_qua_doc(ts: &GiaTri, thu_muc: &Path, f_kho: &Path, he_thong: &Path, gpu: &str, tk: &doc::ThongKe, nk: Vec<J>) -> Kq<u8> {
         let m = may::cau_hinh_may();
-        let toc_do = may::doc_toc_do(&he_thong, gpu)?;
+        let toc_do = may::doc_toc_do(he_thong, gpu)?;
         let (goi_y, toi_da) = may::goi_y_song_song(&m, gpu, &toc_do);
         let mut ra = Tu::default();
         ra.dat("nhat_ky", J::from(tk.nhat_ky.clone()));
@@ -199,7 +218,7 @@ mod chay {
         ra.dat("so_luong", J::Tu(sl));
         ra.dat("cau_may", may::cau_may(&m, gpu, &toc_do, goi_y, toi_da, "Máy thợ"));
         ra.dat("canh_bao_doc", J::from(may::canh_bao_doc(tk.nhat_ky.as_deref(), tk.so_file)));
-        for (k, v) in trang_thai(&thu_muc, &f_kho, ts.co("--gcn"), nk)? {
+        for (k, v) in trang_thai(thu_muc, f_kho, ts.co("--gcn"), nk)? {
             ra.dat(&k, v);
         }
         let n = ra.lay("ke_hoach").and_then(J::ds).map_or(0, <[J]>::len);
@@ -235,7 +254,7 @@ mod chay {
         nhat_ky::doc_nhat_ky(&thu_muc)?;
         ke_hoach::ten_trong_trung(&thu_muc)?;
         // ---- từ đây đổi thật
-        let k = match doi::doi_ten(&thu_muc, &f_kho, &viec) {
+        let k = match doi::doi_ten(&thu_muc, &f_kho, kho_hien.clone(), &viec) {
             Ok(k) => k,
             Err(e) => {
                 println!("✗ Chưa đổi tên file nào — không ghi được vào thư mục này ({}).", doi::ten_loi(&e));

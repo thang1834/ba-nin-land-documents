@@ -182,6 +182,7 @@ dependencies = [
  "sha2",
  "so_sach",
  "sysinfo",
+ "windows",
  "windows-registry",
  "xlsx",
  "zip",

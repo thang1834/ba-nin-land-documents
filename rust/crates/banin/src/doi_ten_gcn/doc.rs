@@ -4,9 +4,10 @@
 //! ghi file nhật ký đọc mã. `song_song` > 1: chừng ấy LUỒNG, mỗi luồng một máy đọc (bản Python: tiến trình con), file dài hơn
 //! TRANG_MOT_DOAN trang chia đoạn như bản Python.
 //!
-//! Mọi chỗ nhường bản Python nằm TRƯỚC khi ghi gì ([`chuan_bi`]): không có pdfium / rapidocr, máy đọc không dựng được (CUDA thiếu DLL…),
-//! PDF có form, trang quá hẹp (biến thể ảnh nhỏ hơn mức bản Rust cắt như Pillow). RapidOCR bản Rust lỗi giữa lượt (hiếm) → dừng, ghi
-//! nhật ký phần đã đọc, nhường: bản Python đọc tiếp phần còn lại (bộ nhớ đã có các file xong).
+//! Mọi chỗ nhường bản Python (mã 75) nằm TRƯỚC khi ghi gì ([`chuan_bi`]): không có pdfium / rapidocr, máy đọc không dựng được (CUDA
+//! thiếu DLL…), PDF có form, trang quá hẹp (biến thể ảnh nhỏ hơn mức bản Rust cắt như Pillow). RapidOCR bản Rust không chắc / pdfium lỗi
+//! GIỮA lượt (hiếm) → dừng, ghi nhật ký phần đã đọc, thoát mã 76 (`nhuong::MA_NHUONG_TIEP`): `tho_doi_ten` chạy bản Python không
+//! `--doc-lai` — chỉ đọc nốt phần còn lại (bộ nhớ đã có các file xong). Ghi số đo tốc độ lỗi → cảnh báo, bỏ qua.
 //!
 //! Khác đã biết: ảnh JPEG cắt dòng mã / trang đầu mã hóa bằng crate `image` (byte khác Pillow, cùng vùng cắt, cùng cỡ), thời gian đo.
 
@@ -328,6 +329,8 @@ fn muc_moi(p: &Path, cu: Option<&J>, kq: &KqPdf, giay: f64) -> Kq<J> {
 /// Phần đã chuẩn bị trước khi ghi gì: máy đọc, file phải đọc và số trang của chúng.
 pub struct ChuanBi {
     may: Vec<MayDoc>,
+    /// giây nạp từng máy đọc
+    nap: Vec<f64>,
     /// (file, Some(cỡ từng trang) | None khi pdfium không mở được — 'pdf_loi')
     phai_doc: Vec<(PathBuf, Option<usize>)>,
     pub k: usize,
@@ -370,6 +373,7 @@ pub fn chuan_bi(
     if phai_doc.is_empty() {
         return Ok(ChuanBi {
             may: Vec::new(),
+            nap: Vec::new(),
             phai_doc: Vec::new(),
             k: 1,
         });
@@ -412,13 +416,17 @@ pub fn chuan_bi(
         _ => May::Cpu,
     };
     let ch = khung::cau_hinh(nguon, may_ocr, 1).or_else(|_| nhuong::<ocr::CauHinh>("máy đọc GPU thiếu thư viện"))?;
+    let t0 = Instant::now();
     let dau = MayDoc::nap(&ch).or_else(|_| nhuong::<MayDoc>("không dựng được RapidOCR bản Rust"))?;
+    let mut nap = vec![t0.elapsed().as_secs_f64()];
     let mut may = Vec::new();
     for _ in 1..k {
+        let t0 = Instant::now();
         may.push(dau.them(&ch).or_else(|_| nhuong::<MayDoc>("không dựng được RapidOCR bản Rust"))?);
+        nap.push(t0.elapsed().as_secs_f64());
     }
     may.insert(0, dau);
-    Ok(ChuanBi { may, phai_doc: ds, k })
+    Ok(ChuanBi { may, nap, phai_doc: ds, k })
 }
 
 /// `doc_ma_pdf(pdf)` với số trang đã biết (None: pdfium không mở được).
@@ -459,9 +467,8 @@ enum Xong {
 }
 
 /// `doc_thu_muc(thu_muc, llm=False, sau=in [i/N], song_song)` → thống kê. `kho`: bộ nhớ đã lọc file còn trong thư mục.
-pub fn doc_thu_muc(thu_muc: &Path, f_kho: &Path, kho: &mut Tu, cb: ChuanBi, he_thong: &Path, gpu: &str) -> Kq<ThongKe> {
-    let ChuanBi { mut may, phai_doc, k } = cb;
-    let bat_dau = Instant::now();
+pub fn doc_thu_muc(thu_muc: &Path, f_kho: &Path, kho: &mut Tu, cb: ChuanBi, he_thong: &Path, gpu: &str, bat_dau: Instant) -> Kq<ThongKe> {
+    let ChuanBi { mut may, nap, phai_doc, k } = cb;
     let n_can = phai_doc.len();
     let mut moc = bat_dau;
     let mut dem_xong = 0usize;
@@ -489,10 +496,11 @@ pub fn doc_thu_muc(thu_muc: &Path, f_kho: &Path, kho: &mut Tu, cb: ChuanBi, he_t
             Ok(())
         };
         if k > 1 {
-            ket = doc_song_song(&mut may, &phai_doc, kho, &mut xong);
+            ket = doc_song_song(&mut may, &nap, &phai_doc, kho, &mut xong);
         } else if let Some(may) = may.first_mut() {
             for (i, (p, n)) in phai_doc.iter().enumerate() {
                 let t0 = Instant::now();
+                let them = if i == 0 { nap.first().copied().unwrap_or(0.0) } else { 0.0 };
                 let kq = match doc_ma_pdf(may, p, *n) {
                     Ok(kq) => kq,
                     Err(e) => {
@@ -500,7 +508,7 @@ pub fn doc_thu_muc(thu_muc: &Path, f_kho: &Path, kho: &mut Tu, cb: ChuanBi, he_t
                         break;
                     }
                 };
-                if let Err(e) = xong(i, kq, t0.elapsed().as_secs_f64(), kho) {
+                if let Err(e) = xong(i, kq, t0.elapsed().as_secs_f64() + them, kho) {
                     ket = Err(e);
                     break;
                 }
@@ -534,7 +542,10 @@ pub fn doc_thu_muc(thu_muc: &Path, f_kho: &Path, kho: &mut Tu, cb: ChuanBi, he_t
         } else {
             0
         };
-        super::may::ghi_toc_do(he_thong, gpu, k, n_can, giay, tong)?;
+        // bản Python: lỗi ghi ở đây là traceback sau khi đã đọc xong — bản Rust giữ kết quả, chỉ cảnh báo
+        if super::may::ghi_toc_do(he_thong, gpu, k, n_can, giay, tong).is_err() {
+            eprintln!("⚠ Không ghi được số đo tốc độ đọc của máy — bỏ qua lần đo này.");
+        }
     }
     Ok(ThongKe { nhat_ky, so_file: n_can })
 }
@@ -543,6 +554,7 @@ pub fn doc_thu_muc(thu_muc: &Path, f_kho: &Path, kho: &mut Tu, cb: ChuanBi, he_t
 /// đủ đoạn mới ghép. `xong` gọi ở luồng chính theo thứ tự xong.
 fn doc_song_song(
     cac_may: &mut [MayDoc],
+    nap: &[f64],
     phai_doc: &[(PathBuf, Option<usize>)],
     kho: &mut Tu,
     xong: &mut dyn FnMut(usize, KqPdf, f64, &mut Tu) -> Kq<()>,
@@ -570,7 +582,8 @@ fn doc_song_song(
     let (gui, nhan) = mpsc::channel::<Kq<Xong>>();
     let mut ket: Kq<()> = Ok(());
     std::thread::scope(|s| {
-        for may in cac_may.iter_mut() {
+        for (may, nap) in cac_may.iter_mut().zip(nap.iter().copied().chain(std::iter::repeat(0.0))) {
+            let mut them = nap;
             let gui = gui.clone();
             let (hang, dung) = (&hang, &dung);
             s.spawn(move || {
@@ -579,13 +592,13 @@ fn doc_song_song(
                         break;
                     };
                     let t0 = Instant::now();
+                    let nap_them = std::mem::take(&mut them);
+                    let giay = |t0: Instant| t0.elapsed().as_secs_f64() + nap_them;
                     let kq = match v {
-                        Viec::File(i) => {
-                            doc_ma_pdf(may, &phai_doc[i].0, phai_doc[i].1).map(|k| Xong::File(i, k, t0.elapsed().as_secs_f64()))
-                        }
+                        Viec::File(i) => doc_ma_pdf(may, &phai_doc[i].0, phai_doc[i].1).map(|k| Xong::File(i, k, giay(t0))),
                         Viec::Doan(i, tu, den) => {
                             let trang: Vec<usize> = (tu..den).collect();
-                            doc_trang(may, &phai_doc[i].0, &trang).map(|t| Xong::Doan(i, tu, t, t0.elapsed().as_secs_f64()))
+                            doc_trang(may, &phai_doc[i].0, &trang).map(|t| Xong::Doan(i, tu, t, giay(t0)))
                         }
                     };
                     let loi = kq.is_err();

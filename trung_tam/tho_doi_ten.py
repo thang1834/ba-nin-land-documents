@@ -19,7 +19,8 @@ phần đã đọc được giữ, lần Đọc mã sau chỉ đọc phần còn
 
 Bản Rust (28/11/2026, mặc định tắt): BANIN_LENH_RUST có `doi-ten-gcn` + BANIN_LENH_RUST_TEP (scripts/lenh_rust.py) thì main chạy
 `banin doi-ten-gcn <cùng tham số>` (rust/crates/banin/src/doi_ten_gcn/: `doc` không --llm — RapidOCR + pdfium Rust —, `doi`); lệnh
-nhường (mã lenh_rust.MA_NHUONG — --llm, dạng chưa chắc trùng) thì chạy tiếp bản Python này."""
+nhường (mã lenh_rust.MA_NHUONG — --llm, dạng chưa chắc trùng — trước khi ghi gì) thì chạy tiếp bản Python này; mã lenh_rust.MA_NHUONG_TIEP (bản
+Rust đã đọc một phần rồi gặp dạng lạ giữa lượt) thì bản Python đọc nốt phần còn lại — bỏ --doc-lai, phần đã đọc nằm trong bộ nhớ."""
 
 import argparse
 import json
@@ -82,7 +83,9 @@ def main(argv=None):
     _scripts()
     import lenh_rust
     ma = lenh_rust.chay_lenh('doi-ten-gcn', argv, GOC_DU_AN)
-    if ma is not None:
+    if ma == lenh_rust.MA_NHUONG_TIEP:          # bản Rust đã đọc một phần rồi nhường: đọc nốt, không đọc lại từ đầu
+        argv = [x for x in argv if x != '--doc-lai']
+    elif ma is not None:
         return ma
     a = p.parse_args(argv)
     dt = _dt()

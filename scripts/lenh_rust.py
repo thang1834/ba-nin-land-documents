@@ -55,6 +55,7 @@ NHUONG.add('buoc-4')
 LENH['tho_doi_ten.py'] = 'doi-ten-gcn'
 NHUONG.add('doi-ten-gcn')
 MA_NHUONG = 75                          # rust/crates/banin/src/nhuong.rs
+MA_NHUONG_TIEP = 76                     # nhuong.rs: lệnh đã ghi một phần rồi nhường — nơi gọi làm nốt (chỉ trung_tam/tho_doi_ten.py)
 
 
 def nhi_phan(ten):
@@ -73,7 +74,8 @@ def chay_lenh(ten, argv, goc=None):
     """Lệnh `ten` bật và có nhị phân: chạy `banin <ten> <argv>` (vào ra chuẩn chung với tiến trình gọi) → mã thoát; None khi tắt, nhị phân
     không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (MA_NHUONG) — nơi gọi chạy bản Python. goc: gốc dự án của script gọi, đưa
     cho bản Rust qua BANIN_GOC (không thì nó tìm từ thư mục đang chạy — chạy script của kho khác bằng đường dẫn tuyệt đối sẽ lệch kho);
-    BANIN_PYTHON (Python này) để bản Rust tìm đúng site-packages (pdfium, onnxruntime, mô hình rapidocr của gói đang cài)."""
+    BANIN_PYTHON (Python này) để bản Rust tìm đúng site-packages (pdfium, onnxruntime, mô hình rapidocr của gói đang cài). Mã
+    MA_NHUONG_TIEP trả nguyên cho nơi gọi (chỉ nơi biết làm nốt mới gặp)."""
     tep = nhi_phan(ten)
     if not tep:
         return None
