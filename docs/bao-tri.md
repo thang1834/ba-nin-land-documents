@@ -311,6 +311,10 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 28/11/2026 | CN-10: tiền xử lý ảnh trước đọc mã bìa (TIEN_XU_LY_ANH_MA, tắt sẵn — số đo docs/cac-buoc.md 5c), bộ chuẩn ảnh điện thoại scripts/cham_anh_dien_thoai.py (#846) |
 | 28/11/2026 | Kiểm: test so số test README chạy collect với -rs — có file test bị bỏ lúc thu (thiếu thư viện như cv2: test_anh_rust / test_may_chu_cat_giay / test_may_chu_lam_ro importorskip, mất đúng 46 ca → README từng ghi 3261 thay 3307) hay mã thoát khác 0 thì đỏ, liệt kê file bị bỏ (#849) |
 | 28/11/2026 | banin xuat-ban-do hết nhường bản Python ở --phien-ms > 1 (#839: như _doc_song_song; phiên 2…K rút lui vì bản Rust từ chối khi đã có ustation.exe — đúng điều V8i đơn thể hiện gây ra); so hai bản bằng MicroStation giả, chưa chạy MicroStation thật |
+| 28/11/2026 | Bước 4: file GT bỏ lượt đọc lại viết tay, ảnh GT gửi LLM cạnh dài 1400 px (GCN giữ 2000); đo trên hồ sơ thật −27 % token vào mỗi trang, trường thẻ không giảm (BM-10 + PC-8, #850) |
+| 28/11/2026 | Bước 4: `toa_do.ly_do_rapidocr` kiểm thật cv2 / onnxruntime / RapidOCR; log ⚠ khi mất tọa độ ô vì thiếu thư viện hay 0/N trang tính được tọa độ, thay vì mất lặng lẽ (#844) |
+| 28/11/2026 | CN-4: nút Đẩy dữ liệu từ máy quản trị ở Tiến độ (việc day_len cho máy thợ có địa bàn; tự xếp sau Bước 1 không đẩy bản đồ) và nút Thêm tổ dân phố ở Chạy bước Excel thay dòng lệnh --dot / --tdp (#841) |
+| 28/11/2026 | Nhập đơn: cửa Rust cho Chuyển vào OCR, chữ ký chờ, tải tệp đơn lên kho (`tuyen_ghi/don_chuyen.rs`, `don_ky_cho.rs`, `don_tep.rs`; mặc định Python) — `routers/don_dkdd.py` chỉ còn `don/in` chạy Python; gộp việc `ocr` mỗi thôn như Tiếp nhận, dạng lạ nhường trước lệnh ghi đầu; trùng khóa việc lúc thêm (đua) nhường Python thay 409 `da_co` (#848) | rust/README.md mục *Cửa máy chủ*; may-chu-trung-tam.md mục 10 |
 
 ---
 
