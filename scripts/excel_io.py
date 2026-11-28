@@ -15,6 +15,9 @@ riêng của tiến trình (data/_he_thong/libreoffice/p<pid>/) nên không bị
 dùng chung hồ sơ với một LibreOffice đang chạy sẽ chuyển việc cho tiến trình đó và chờ mãi (26/10/2026: Bước 1 đứng ở "Đọc file
 nguồn" không in gì) — và hai bước chạy cùng lúc không giẫm hồ sơ của nhau (rà soát T4-110 / T11-101).
 Từng pha chậm (kiểm công thức, chuyển file) đều in một dòng trước khi làm để log trên giao diện cho thấy đang ở đâu.
+
+Ghi chữ nguyên văn (chu_thuan / dat_chu / dong_chu / sheet_chu): ô nhận chữ tự do (OCR, người nhập, file nguồn) luôn là ô chữ, kể cả khi chữ bắt đầu
+bằng '=' — không thành công thức khi người nhận mở file.
 """
 
 import atexit
@@ -30,6 +33,7 @@ import unicodedata
 from pathlib import Path
 
 import openpyxl
+from openpyxl.cell.cell import Cell
 from openpyxl.utils.cell import column_index_from_string
 from openpyxl.utils.datetime import from_excel
 
@@ -59,6 +63,38 @@ def pham_vi_du_lieu(ws):
             if c > c_max:
                 c_max = c
     return r_max, c_max
+
+
+# ---------- ghi chữ nguyên văn ----------
+# openpyxl coi MỌI chuỗi '=…' gán vào cell.value là công thức. Chữ tự do (OCR, người nhập, file nguồn) mà thành công thức thì: người nhận
+# mở file là Excel tính nó (=HYPERLINK(…), =cmd|…), và ô không có giá trị tính sẵn nên lần đọc lại (data_only) thành trống — mất chữ.
+# Cách chặn: giữ ô là Ô CHỮ (kiểu 's'). Không thêm dấu nháy, không đổi nội dung → đọc lại đúng từng ký tự. Chữ bắt đầu bằng '+', '-', '@'
+# vốn đã là ô chữ trong xlsx (khác CSV) nên không phải làm gì. Công thức CỐ Ý của chương trình / của mẫu thì gán thẳng cell.value.
+# Bản Rust: xlsx::GiaTri::chu_thuan.
+def chu_thuan(o):
+    """Ô `o` vừa nhận chữ tự do: chuỗi '=…' giữ là ô chữ, không thành công thức. → o."""
+    if o.data_type == 'f' and isinstance(o.value, str):
+        o.data_type = 's'
+    return o
+
+
+def dat_chu(o, v):
+    """o.value = v cho ô nhận chữ tự do (v không phải chuỗi thì như gán thường). → o."""
+    o.value = v
+    return chu_thuan(o)
+
+
+def dong_chu(ws, dong):
+    """Dòng cho ws.append(…) khi các ô là dữ liệu (không có công thức cố ý): chuỗi '=…' thành ô chữ, thứ khác để nguyên."""
+    return [chu_thuan(Cell(ws, value=v)) if isinstance(v, str) and v.startswith('=') else v for v in dong]
+
+
+def sheet_chu(ws):
+    """Mọi ô chuỗi '=…' đang có của sheet thành ô chữ — cho sheet vừa dựng chỉ gồm dữ liệu (pandas to_excel, ws.append): gọi TRƯỚC khi
+    chương trình đặt công thức cố ý vào sheet đó. Duyệt bảng ô đã có (như pham_vi_du_lieu), không tạo ô mới."""
+    cells = getattr(ws, '_cells', None)
+    for o in (cells.values() if cells is not None else (o for hang in ws.iter_rows() for o in hang)):
+        chu_thuan(o)
 
 
 @loi_rust.chon('chuan_hoa_ten_cot')

@@ -39,6 +39,8 @@ TUYEN_CUA_THO = frozenset({
     ('POST', '/api/v1/tho/viec/{id_}/tep-xong'), ('PUT', '/api/v1/tho/thong-tin'), ('POST', '/api/v1/tho/viec/{id_}/nhat-ky'),
     ('POST', '/api/v1/nhap/tep/thieu'), ('PUT', '/api/v1/nhap/tep/{sha256}'), ('PUT', '/api/v1/nhap/dia-ban/{id_}/phien-ocr/{ma_phien}'),
     ('PUT', '/api/v1/nhap/phien-ocr/{id_}/ho-so'),
+    # 28/11/2026 (người dùng chốt "cho máy thợ tự cập nhật nhị phân Rust"): bộ nhị phân Rust Windows để banin-tho tự cập nhật
+    ('GET', '/api/v1/tho/ban-rust'), ('GET', '/api/v1/tho/ban-rust/{ban}/tep/{ten}'),
 })
 
 

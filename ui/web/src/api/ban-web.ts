@@ -63,7 +63,7 @@ export function goiYBanWeb(ma: string | null | undefined, kiem: () => Promise<bo
   if (!banWeb.goc || !m || m === banWeb.goc || banWeb.moi || maKhongPhaiMoi.has(m) || dangHoiLai) return
   dangHoiLai = kiem()
     .then(moi => { if (!moi && banWeb.moi !== m) maKhongPhaiMoi.add(m) })
-    .catch(() => {})
+    .catch(() => {})                                     // hỏi lại không được (mất mạng): thôi — trả lời sau còn mang mã lệch thì hỏi lại
     .finally(() => { dangHoiLai = null })
 }
 

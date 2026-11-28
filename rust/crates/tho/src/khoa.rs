@@ -58,6 +58,19 @@ pub fn thu_ghi_cred(may_chu: &str) -> bool {
     true
 }
 
+/// Xóa mục Credential Manager `dich` (gỡ máy thợ — `banin-cai go`) → true khi đã có và xóa được.
+#[cfg(windows)]
+pub fn xoa_cred(dich: &str) -> bool {
+    keyring::Entry::new_with_target(dich, "BaNin", "")
+        .and_then(|e| e.delete_credential())
+        .is_ok()
+}
+
+#[cfg(not(windows))]
+pub fn xoa_cred(_: &str) -> bool {
+    false
+}
+
 /// %LOCALAPPDATA%\BaNin\tho (nhật ký, bộ đệm tệp, khóa một bản) — chung với bản Python.
 pub fn thu_muc_may() -> PathBuf {
     let goc = std::env::var_os("LOCALAPPDATA")

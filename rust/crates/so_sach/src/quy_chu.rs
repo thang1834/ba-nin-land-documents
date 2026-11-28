@@ -9,7 +9,7 @@ use loi::chu::chuan_tdp;
 use loi::gia::{Tu, V};
 use xlsx::{Doi, GiaTri, Phong, So};
 
-use crate::gia::{chu_o, chu_tron, chu_v};
+use crate::gia::{chu_o, chu_v};
 use crate::{Kq, Loi, gia_tri_loi, khong_chac, loi_tep, ten, tep};
 
 pub const SHEET: &str = "NHAT KY";
@@ -122,7 +122,7 @@ pub fn ghi_nhat_ky(path: &Path, ra: Option<&Path>, dong: &[Tu], luc: &str, may: 
                     _ => s,
                 };
                 // ghi chú "=> ..." là chữ, không phải công thức
-                v.push(if s.is_empty() { GiaTri::Rong } else { chu_tron(&s)? });
+                v.push(if s.is_empty() { GiaTri::Rong } else { GiaTri::chu_thuan(&s)? });
             }
             ws.them_dong(k, v)?;
         }
@@ -358,7 +358,7 @@ pub fn ap_file(path: &Path, ra: Option<&Path>, can: &[(String, Tu)], dau: (i128,
         if !sua.is_empty() {
             let (ws, k) = so.sua(i)?;
             for (r, j, moi) in sua {
-                let g = if moi.is_empty() { GiaTri::Rong } else { chu_tron(moi)? };
+                let g = if moi.is_empty() { GiaTri::Rong } else { GiaTri::chu_thuan(moi)? };
                 ws.dat(k, r, j, g)?;
             }
         }

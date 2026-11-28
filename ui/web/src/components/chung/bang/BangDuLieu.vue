@@ -6,7 +6,8 @@
 //   - bấm tiêu đề cột để sắp xếp (tăng → giảm → thứ tự gốc; chữ theo tiếng Việt, số theo giá trị, ô trống luôn xuống cuối);
 //   - ô Tìm trong bảng (khi hơn NGUONG_TIM dòng; không phân biệt dấu) và ô lọc riêng của cột khai `loc` ('chon' / 'chu');
 //   - menu Ẩn / hiện cột (khi hơn NGUONG_AN_COT cột; nhớ theo trình duyệt nếu có `nhoCot`); nút Tải CSV (dòng / cột đang hiện);
-//   - phân trang 20 / 50 / 100 dòng (mặc định CO_TRANG_MAC_DINH; `coTrang` 0 = không chia trang);
+//   - phân trang 20 / 50 / 100 dòng (mặc định CO_TRANG_MAC_DINH; `coTrang` 0 = không chia trang; trang chia ở máy chủ: `coTrang` 0 +
+//     `sttTu` = số dòng của các trang trước để STT đánh tiếp);
 //   - tiêu đề dính khi bảng có chiều cao tối đa (`cao`), dòng tô khi rê chuột, trạng thái đang nạp (`dangTai`), khung trống.
 // Tùy bảng:
 //   - cột chọn dòng sau STT: `v-model:chon` = khóa các dòng đang chọn (`khoaDong`), `chonDuoc` = dòng nào chọn được, ô ở tiêu đề chọn /
@@ -16,6 +17,7 @@
 //   - ghim dòng lên đầu bảng (`ghim`: dòng nào ghim — luôn ở trên, không theo sắp xếp / trang); lớp CSS của dòng (`lopDong`);
 //   - mở rộng dòng: slot `#mo-rong` nhận `{ dong }` → thêm cột mũi tên, `moRongDuoc` = dòng nào mở được;
 //   - bấm vào dòng (ngoài nút / liên kết): `@bam`;
+//   - nút riêng của trang ở thanh công cụ, ngay sau nút Ẩn / hiện cột: slot `#cong-cu` (28/11/2026 — nút ＋ Thêm … của trang Quản trị);
 //   - kéo thả đổi thứ tự dòng (`keoTha` + `@sap-lai` nhận mảng theo thứ tự mới): bảng khi đó không sắp xếp, không tìm, không chia trang
 //     (thứ tự là dữ liệu), không dùng cùng ghim / mở rộng.
 // Ô mặc định là văn bản thuần (không v-html). Logic thuần ở bang-du-lieu.ts.
@@ -53,12 +55,13 @@ const props = withDefaults(defineProps<{
   keoTha?: boolean              // kéo thả đổi thứ tự dòng (phát sap-lai)
   onBam?: (d: T) => void        // @bam: bấm vào dòng
   nhoLoc?: string               // khóa nhớ ô Tìm / lọc cột / trang / cỡ trang trong phiên của tab (sessionStorage, qua F5) — 18/11/2026
+  sttTu?: number                // STT bắt đầu sau số này (bảng một trang của danh sách chia trang ở máy chủ) — 27/11/2026
 }>(), { cao: 0, tenCsv: '', trong: 'Chưa có dữ liệu', dangTai: false, coTrang: CO_TRANG_MAC_DINH, xuongDong: false, nhoCot: '', khoaDong: '',
   chon: undefined, chonDuoc: () => true, nhanDong: () => 'dòng', goiYChon: '', nhanChon: '', khongTim: false, ghim: undefined, lopDong: undefined,
-  moRongDuoc: () => true, keoTha: false, onBam: undefined, nhoLoc: '' })
+  moRongDuoc: () => true, keoTha: false, onBam: undefined, nhoLoc: '', sttTu: 0 })
 const emit = defineEmits<{ 'update:chon': [string[]]; 'sap-lai': [T[]] }>()
 const slots = defineSlots<{ [ten: `o-${string}`]: (p: { dong: T; viTri: number }) => unknown } & {
-  'mo-rong'?: (p: { dong: T }) => unknown; trong?: () => unknown }>()
+  'mo-rong'?: (p: { dong: T }) => unknown; trong?: () => unknown; 'cong-cu'?: () => unknown }>()
 
 const bang = useTemplateRef<{ tableApi?: Table<T>; tableRef?: HTMLTableElement | null }>('bang')
 function khoaCua(d: T, i = -1): string {
@@ -103,10 +106,10 @@ const cotBang = computed<TableColumn<T>[]>(() => [
     cell: ({ row, table }) => {
       const tren = table.getTopRows()
       const iTren = tren.findIndex(r => r.id === row.id)
-      if (iTren >= 0) return String(iTren + 1)
+      if (iTren >= 0) return String(props.sttTu + iTren + 1)
       const p = table.getState().pagination
       const giua = tren.length ? table.getCenterRows() : table.getRowModel().rows
-      return String(tren.length + soThuTu(giua.findIndex(r => r.id === row.id), p?.pageIndex ?? 0, chiaTrang.value ? p?.pageSize ?? 0 : 0))
+      return String(props.sttTu + tren.length + soThuTu(giua.findIndex(r => r.id === row.id), p?.pageIndex ?? 0, chiaTrang.value ? p?.pageSize ?? 0 : 0))
     } },
   ...(coChon.value ? [phu(ID_CHON, 'w-10 whitespace-nowrap', 'w-10')] : []),
   ...(coMoRong.value ? [phu(ID_MO, 'w-8 px-1')] : []),
@@ -204,7 +207,7 @@ const hienPhanTrang = computed(() => chiaTrang.value && props.dong.length > CO_T
 // ---- thanh công cụ
 const coTim = computed(() => !props.khongTim && !props.keoTha && props.dong.length > NGUONG_TIM)
 const coMenuCot = computed(() => cotDuLieu.value.length > NGUONG_AN_COT)
-const coThanh = computed(() => coTim.value || coMenuCot.value || cotLoc.value.length > 0 || (!!props.tenCsv && props.dong.length > 0))
+const coThanh = computed(() => coTim.value || coMenuCot.value || cotLoc.value.length > 0 || (!!props.tenCsv && props.dong.length > 0) || !!slots['cong-cu'])
 
 function taiCsv() {
   const cot = cotDuLieu.value.filter(c => hienCot.value[c.khoa] !== false)
@@ -276,6 +279,7 @@ const UI = computed(() => ({
             <UButton :icon="bieuTuong('view_column')" color="neutral" variant="ghost" size="sm" aria-label="Ẩn / hiện cột" />
           </UTooltip>
         </UDropdownMenu>
+        <slot name="cong-cu" />
       </div>
     </div>
 

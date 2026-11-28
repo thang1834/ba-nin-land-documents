@@ -27,6 +27,7 @@ from pathlib import Path
 import openpyxl
 
 import config
+from excel_io import dong_chu
 from ocr import review
 
 SHEET = 'Bàn giao'
@@ -125,7 +126,7 @@ def noi_dung(dong):
     ws.title = SHEET
     ws.append(COT)
     for d in dong:
-        ws.append([d.get(KHOA[c], '') for c in COT])
+        ws.append(dong_chu(ws, [d.get(KHOA[c], '') for c in COT]))     # mã hồ sơ / ghi chú "=…" là chữ, không thành công thức
     for c, rong in zip('ABCDEFGHIJ', (20, 18, 16, 48, 14, 30, 9, 18, 20, 14)):
         ws.column_dimensions[c].width = rong
     ws.freeze_panes = 'A2'

@@ -7,10 +7,13 @@
 //   capabilities/giao-dien.json) — không đăng nhập Google trên trang, không ghi localStorage / sessionStorage.
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
 // - Header X-BaNin-Ban-Web của mọi trả lời → so với mã bản của trang (ban-web.ts).
-// - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).
+// - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app). Trả lời lỗi không mang
+//   câu (trang HTML của Caddy lúc máy chủ khởi động lại…) → câu theo mã (cauTheoMa).
+// - Lệnh ĐỌC (GET) gặp lỗi tạm thời (mất mạng, 502 / 503 / 504) tự thử lại vài lần có giãn cách (28/11/2026 — choThuLai); lệnh ghi thì
+//   không (không biết máy chủ đã ghi chưa — nơi gọi tự quyết, vd gửi ảnh ở trang chụp gửi lại cùng `op`).
 import { LoiApi, luuFile } from './client'
 import { goiYBanWeb, HEADER_BAN } from './ban-web'
-import { docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
+import { dauLuu, docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
 import { datPhienWeb, phienWeb } from './web'
 
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
@@ -24,15 +27,28 @@ export const MAT_KET_NOI = 'Không kết nối được máy chủ — kiểm m�
 // app chỉ vào giao diện khi đã đăng nhập — hết phiên giữa chừng thì đăng nhập lại ở trang Cài đặt (khối App Bá Nin, nút Đăng nhập lại)
 export const CHUA_DANG_NHAP = 'Chưa đăng nhập hoặc hết phiên — vào trang Cài đặt, bấm Đăng nhập lại.'
 
+/** Chờ `ms` — xong sớm khi `huy` báo hủy. */
+export function nguHuyDuoc(ms: number, huy?: AbortSignal): Promise<void> {
+  return new Promise(xong => {
+    if (huy?.aborted) return xong()
+    const hen = setTimeout(xong, ms)
+    huy?.addEventListener('abort', () => { clearTimeout(hen); xong() }, { once: true })
+  })
+}
+
 let fetchHam: typeof fetch = (...a) => fetch(...a)
+let nguHam = nguHuyDuoc
 let invokeHam: (() => HamInvoke | null) = () =>
   (globalThis as { __TAURI_INTERNALS__?: { invoke?: HamInvoke } }).__TAURI_INTERNALS__?.invoke ?? null
 let nho: Promise<PhienTrungTam | null> | null = null
 
-/** Chỉ cho test: thay fetch và cách gọi lệnh của app; xóa phiên đang nhớ. */
-export function _datMoiTruong(f: typeof fetch, invoke: HamInvoke | null) {
+/** Chỉ cho test: thay fetch và cách gọi lệnh của app; xóa phiên đang nhớ. `ngu`: cách chờ giữa hai lần thử lại lệnh đọc (mặc định
+ *  không chờ — test không phải đợi thật). */
+export function _datMoiTruong(f: typeof fetch, invoke: HamInvoke | null, ngu: typeof nguHuyDuoc = async () => {}) {
   fetchHam = f
   invokeHam = () => invoke
+  nguHam = ngu
+  roiTrang = false
   nho = null
   nguoiNghe.clear()
   dongLuong()
@@ -73,9 +89,97 @@ function dungUrl(goc: string, duong: string, tham?: Tham) {
   return goc + duong + (s ? (duong.includes('?') ? '&' : '?') + s : '')
 }
 
-type TuyChonGoi = { tham?: Tham; than?: unknown; tho?: Uint8Array | Blob; form?: FormData }
+/** Tùy chọn của một lệnh đọc. */
+export interface TuyChonDoc {
+  /** false: không tự thử lại khi lỗi tạm thời — vòng hỏi theo nhịp (lượt sau là lần thử lại), nơi đã có vòng thử lại riêng. */
+  thuLai?: boolean
+  /** Hủy lời gọi và lượt chờ thử lại: lời gọi ném nguyên lỗi hủy (AbortError) của trình duyệt. */
+  huy?: AbortSignal
+}
+type TuyChonGoi = TuyChonDoc & { tham?: Tham; than?: unknown; tho?: Uint8Array | Blob; form?: FormData
+  /** Mất mạng thì báo ngay, không thử lại: nơi gọi có bản đã lưu để trả (goiCoLuu). */
+  matMangBaoNgay?: boolean }
 
-async function goiTho(method: string, duong: string, tc: TuyChonGoi = {}): Promise<Response> {
+// ------------------------------------------------------------------------------------------------ câu theo mã, thử lại lệnh đọc
+export const CAU_KHONG_QUYEN = 'Bạn không có quyền với địa bàn này — hỏi quản trị viên.'
+export const CAU_QUA_LON = 'Tệp hoặc nội dung gửi lên quá lớn.'
+export const CAU_MAY_CHU_BAN = 'Máy chủ đang bận hoặc đang cập nhật — đợi một lát rồi thử lại.'
+export const CAU_LOI_KHAC = 'Máy chủ trung tâm báo lỗi — thử lại.'
+
+/** Câu cho một trả lời lỗi KHÔNG mang câu của máy chủ (thân không phải JSON lỗi chuẩn — trang của Caddy lúc máy chủ khởi động lại,
+ *  máy chủ cũ…); có câu của máy chủ thì hiện nguyên câu đó (đã kèm trần cỡ tệp, số giây đợi, mã lỗi). `doi`: số giây của Retry-After. */
+export function cauTheoMa(status: number, than: Record<string, unknown> = {}, doi: number | null = null): string {
+  if (status === 403) return CAU_KHONG_QUYEN
+  if (status === 413) return CAU_QUA_LON
+  if (status === 429) return `Thao tác quá nhanh — đợi ${doi ? `${doi} giây` : 'một lát'} rồi thử lại.`
+  if (status === 502 || status === 503 || status === 504) return CAU_MAY_CHU_BAN
+  if (status >= 500) return `Máy chủ gặp lỗi (mã lỗi ${String(than.ma_loi || status)}) — thử lại, còn lỗi thì báo quản trị viên.`
+  return CAU_LOI_KHAC
+}
+
+/** Header Retry-After (số giây, hoặc ngày giờ HTTP) → số giây phải đợi; không có / không đọc được → null. */
+export function giayDoi(h: string | null, bay = Date.now()): number | null {
+  const s = (h ?? '').trim()
+  if (!s) return null
+  const giay = /^\d+$/.test(s) ? Number(s) : Math.ceil((Date.parse(s) - bay) / 1000)
+  return Number.isFinite(giay) && giay >= 0 ? giay : null
+}
+
+/** Chờ trước lần thử lại thứ 1, 2, 3 của một lệnh đọc — mỗi lần lệch ngẫu nhiên ±25 % (nhiều tab không dồn về cùng một lúc). */
+export const CHO_THU_LAI_MS = [400, 1200, 3000]
+/** Trần cho số giây máy chủ bảo đợi (Retry-After): bảo đợi lâu hơn cũng chỉ chờ chừng này rồi thử. */
+export const TRAN_DOI_MS = 10_000
+// 503 vì một phần của máy chủ chưa được cài đặt: thử lại cũng vậy
+const MA_KHONG_TAM = new Set(['chua_co_kho_tep', 'chua_co_drive', 'chua_cau_hinh', 'thieu_trinh_duyet'])
+let roiTrang = false                                     // trang đang đóng / tải lại: lời gọi dở hỏng là thường, không thử lại
+if (typeof addEventListener === 'function') {
+  addEventListener('pagehide', () => { roiTrang = true })
+  addEventListener('pageshow', () => { roiTrang = false })  // trở lại từ bộ nhớ đệm lùi / tới
+}
+
+/** Lời gọi vừa lỗi `e` ở lần thứ `lan` (0 = lần đầu) có nên thử lại không → số ms chờ trước khi thử; null: thôi, báo lỗi.
+ *  Chỉ lệnh đọc, lỗi tạm thời: mất mạng (0 — trừ khi trình duyệt biết chắc đang không có mạng), máy chủ đang khởi động lại / quá tải
+ *  (502 / 503 / 504). Chờ = số giây máy chủ bảo đợi (tới TRAN_DOI_MS) + CHO_THU_LAI_MS lệch ngẫu nhiên. */
+export function choThuLai(method: string, tc: TuyChonGoi, e: unknown, lan: number): number | null {
+  if (method !== 'GET' || tc.thuLai === false || roiTrang || lan >= CHO_THU_LAI_MS.length || !(e instanceof LoiApi)) return null
+  if (e.status === 0 ? tc.matMangBaoNgay || navigator.onLine === false : ![502, 503, 504].includes(e.status) || MA_KHONG_TAM.has(e.ma)) return null
+  return Math.round(Math.min((e.doi ?? 0) * 1000, TRAN_DOI_MS) + CHO_THU_LAI_MS[lan]! * (0.75 + Math.random() * 0.5))
+}
+
+/** Làm `motLan` (trọn một lần gọi), lỗi tạm thời thì thử lại theo choThuLai. */
+async function coThuLai<T>(method: string, tc: TuyChonGoi, motLan: () => Promise<T>): Promise<T> {
+  for (let lan = 0; ; lan++) {
+    try {
+      return await motLan()
+    } catch (e) {
+      const cho = choThuLai(method, tc, e, lan)
+      if (cho === null) throw e
+      await nguHam(cho, tc.huy)
+      if (tc.huy?.aborted) throw tc.huy.reason
+      if (roiTrang) throw e
+    }
+  }
+}
+
+/** Trả lời thô (tải tệp, ảnh): nơi gọi tự đọc thân — đứt lúc đọc thân thì không thử lại. */
+const goiTho = (method: string, duong: string, tc: TuyChonGoi = {}): Promise<Response> => coThuLai(method, tc, () => goiMotLan(method, duong, tc))
+
+/** Gọi rồi đọc trọn thân thành chữ trong CÙNG một lần thử (null: 204): nhận xong header mà đứt lúc đọc thân cũng là mất mạng — lệnh đọc
+ *  được thử lại, đường có bản lưu thì ra bản lưu. Thân đọc đủ mà không phải JSON là việc của nơi gọi (lỗi máy chủ, không thử lại). */
+function goiChu(method: string, duong: string, tc: TuyChonGoi): Promise<string | null> {
+  return coThuLai(method, tc, async () => {
+    const r = await goiMotLan(method, duong, tc)
+    if (r.status === 204) return null
+    try {
+      return await r.text()
+    } catch (e) {
+      if (tc.huy?.aborted) throw e
+      throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
+    }
+  })
+}
+
+async function goiMotLan(method: string, duong: string, tc: TuyChonGoi): Promise<Response> {
   const p = await layPhien()
   if (!p) throw new LoiApi(401, 'chua_dang_nhap', CHUA_DANG_NHAP)
   const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, Accept: 'application/json' }
@@ -86,36 +190,42 @@ async function goiTho(method: string, duong: string, tc: TuyChonGoi = {}): Promi
   let r: Response
   try {
     const body = tc.form ?? (tc.tho !== undefined ? (tc.tho as BodyInit) : tc.than !== undefined ? JSON.stringify(tc.than) : undefined)
-    r = await fetchHam(dungUrl(p.may_chu, duong, tc.tham), { method, headers: h, body })
-  } catch {
+    r = await fetchHam(dungUrl(p.may_chu, duong, tc.tham), { method, headers: h, body, signal: tc.huy })
+  } catch (e) {
+    if (tc.huy?.aborted) throw e                         // nơi gọi tự hủy: không phải mất mạng
     throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
   }
   goiYBanWeb(r.headers.get(HEADER_BAN))                  // bản web: mã lệch (có thể từ bộ đệm) → hỏi lại máy chủ, khác thật mới là bản mới
   if (r.ok) return r
   let than: Record<string, unknown> = {}
   try {
-    than = await r.json()
+    const v: unknown = await r.json()
+    if (v && typeof v === 'object') than = v as Record<string, unknown>
   } catch { /* trả lời lỗi không phải JSON */ }
   if (r.status === 401) {
     nho = null                                           // phiên hết / thiết bị bị thu hồi: lần sau hỏi lại
     datPhienWeb(null)                                    // về màn đăng nhập
     throw new LoiApi(401, String(than.ma ?? 'chua_dang_nhap'), CHUA_DANG_NHAP, than)
   }
-  throw new LoiApi(r.status, String(than.ma ?? 'loi_http'), String(than.loi ?? 'Máy chủ trung tâm báo lỗi — thử lại.'), than)
+  const doi = giayDoi(r.headers.get('Retry-After'))
+  const loi = new LoiApi(r.status, String(than.ma ?? 'loi_http'), typeof than.loi === 'string' && than.loi ? than.loi : cauTheoMa(r.status, than, doi), than)
+  loi.doi = doi
+  throw loi
 }
 
 async function goi<T>(method: string, duong: string, tc: TuyChonGoi = {}): Promise<T> {
-  if (method === 'GET' && duongLuu(duong)) return goiCoLuu<T>(duong, tc.tham ?? {})
-  const r = await goiTho(method, duong, tc)
-  return (r.status === 204 ? undefined : await r.json()) as T
+  if (method === 'GET' && duongLuu(duong)) return goiCoLuu<T>(duong, tc.tham ?? {}, true, tc)
+  const than = await goiChu(method, duong, tc)
+  return (than === null ? undefined : JSON.parse(than)) as T
 }
 
 /** GET trang Bản đồ / khung trang trong cửa sổ app (ngoai-tuyen.ts): đọc được thì lưu; mất mạng thì trả bản đã lưu (có thì — `docLuu`
  *  false: không, ném lỗi như thường — tải sẵn cần biết tờ có thật vừa đọc được không). */
-async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true): Promise<T> {
-  let r: Response
+async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true, tc: TuyChonDoc = {}): Promise<T> {
+  let than: string
+  const dau = dauLuu()                                   // thế hệ + người giữ bản lưu lúc GỬI: lời đáp về sau một lượt dọn thì không lưu
   try {
-    r = await goiTho('GET', duong, { tham })
+    than = (await goiChu('GET', duong, { ...tc, tham, matMangBaoNgay: docLuu })) ?? ''
   } catch (e) {
     const luu = docLuu && e instanceof LoiApi && e.status === 0 ? await docBanLuu(duong, tham) : null
     if (!luu) throw e
@@ -123,13 +233,12 @@ async function goiCoLuu<T>(duong: string, tham: Tham, docLuu = true): Promise<T>
     return luu.du_lieu as T
   }
   ngoaiTuyen.luc = ''
-  const than = await r.text()
-  void luuLoiDap(duong, tham, than)
+  void luuLoiDap(duong, tham, than, undefined, dau)
   return JSON.parse(than) as T
 }
 
 export const trungTam = {
-  get: <T>(duong: string, tham?: Tham) => goi<T>('GET', duong, { tham }),
+  get: <T>(duong: string, tham?: Tham, tc?: TuyChonDoc) => goi<T>('GET', duong, { ...tc, tham }),
   /** GET đọc từ máy chủ, không bao giờ trả bản lưu khi mất mạng (vẫn lưu lời đáp nếu là đường được lưu) — tải sẵn bản đồ. */
   getMoi: <T>(duong: string, tham?: Tham) => (duongLuu(duong) ? goiCoLuu<T>(duong, tham ?? {}, false) : goi<T>('GET', duong, { tham })),
   post: <T>(duong: string, than?: unknown) => goi<T>('POST', duong, { than }),
