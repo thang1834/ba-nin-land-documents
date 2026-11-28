@@ -1627,6 +1627,9 @@ LLM_PROVIDERS = [
 # Chỉ một mục (22/10/2026, người dùng chốt): combo hết hạn mức thì KHÔNG tự chuyển model khác — Bước 4 đọc tạm bằng Tesseract,
 # in cảnh báo "HẾT HẠN MỨC" đỏ trong log và ghi vào bảng rà soát để người vận hành biết mà OCR lại.
 LLM_MAX_SIDE = 2000                                  # cạnh dài tối đa (px) của ảnh gửi đi
+LLM_MAX_SIDE_GT = 1400                               # file GT (thẻ CCCD) của Bước 4: cạnh dài ảnh gửi đi; 0 = LLM_MAX_SIDE. Đo trên hồ sơ
+                                                     # thật 28/11/2026 (docs/cac-buoc.md mục 5): số CCCD / họ tên / ngày sinh không giảm,
+                                                     # token ảnh trang GT còn ~một nửa; GCN giữ 2000 (1400 chưa chắc cho số phát hành, vào sổ)
 LLM_PAGE_WORKERS = 4                                 # số trang của một file gửi LLM cùng lúc (× --workers = số yêu cầu đồng thời)
 LLM_AUTO_ROTATE = True                               # dò hướng trang và xoay thẳng trước khi gửi LLM: trang quét xoay ngang là chỗ
                                                      # model bịa tên/ngày/số nhiều nhất (22/10/2026)
@@ -1644,6 +1647,10 @@ RAPIDOCR_GPU_TIEN_TRINH = 2          # số tiến trình cùng đọc trên GPU
 DOI_TEN_GPU_TIEN_TRINH = 4           # trang Đổi tên theo mã GCN: trần số tiến trình cùng đọc trên GPU — số thật tính theo bộ nhớ card của từng máy
                                      # (doi_ten_gcn.tran_gpu: card 8 GB → 4, 6 GB → 3, nhỏ hơn / card tích hợp / không đọc được → RAPIDOCR_GPU_TIEN_TRINH);
                                      # đầy bộ nhớ card thì đọc chậm hẳn (đo 13/11/2026)
+TIEN_XU_LY_ANH_MA = ''               # đọc mã bìa (goi_y_ma.doc_ma — Tiếp nhận, Đổi tên theo mã GCN bản Python): lượt thường chưa chắc → đọc thêm
+                                     # một lượt trên ảnh đã tiền xử lý (ocr/tien_xu_ly, CN-10). '' = tắt; 'khu_nhieu' (lọc trung vị — tốt nhất
+                                     # trên bộ chuẩn 28/11/2026) hay phép khác của tien_xu_ly.PHEP; 'theo_chi_so' = chỉ ảnh xấu theo chỉ số
+                                     # (số đo docs/cac-buoc.md mục 5c)
 # Tesseract: người dùng tắt ngày 22/10/2026 (chất lượng thấp trên giấy tờ này) — không dự phòng, không dò hướng bằng Tesseract;
 # trang LLM không đọc được ghi "chưa OCR" để chạy lại. Mã Tesseract giữ nguyên, bật lại khi đã cải thiện.
 TESSERACT_ENABLED = False

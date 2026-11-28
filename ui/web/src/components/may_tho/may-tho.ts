@@ -20,6 +20,7 @@ export interface MayThoDoiTen { id: number; ten: string; dung_cuoi_luc: string; 
 
 export const NHAN_LOAI: Record<string, string> = {
   ocr: 'OCR Bước 4', buoc_1: 'Bước 1', buoc_2: 'Bước 2 — Sổ theo dõi (tự chạy sau Bước 1)', doc_ban_do: 'Đọc bản đồ DGN', doi_ten_doc: 'Đọc mã GCN', doi_ten_doi: 'Đổi tên theo mã GCN',
+  day_len: 'Đẩy dữ liệu từ máy quản trị',
 }
 export const NHAN_KIEU_BUOC_1: Record<string, string> = {
   phan_loai: 'Phân loại', tach_thon: 'Tách theo thôn', tach_thon_cu: 'Tách theo thôn cũ',
@@ -49,6 +50,7 @@ export function moTa(v: ViecTho): string {
     return `${loai} — bộ ${String(t.bo ?? '')}${dgn ? ` · ${dgn} tờ` : ' · mọi tờ'}`
   }
   if (v.loai === 'doi_ten_doc' || v.loai === 'doi_ten_doi') return `${loai} — ${t.duong_dan ? String(t.duong_dan) : [t.goc, t.thu_muc].filter(Boolean).join('/')}`
+  if (v.loai === 'day_len' && t.tu_dong) return `${loai} (tự chạy sau Bước 1)`
   return loai
 }
 
@@ -129,6 +131,9 @@ export const dsDonViQuet = (diaBanId: number) => trungTam.get<DonViQuet[]>(`/api
 export const xepOcr = (diaBanId: number, ts: { don_vi: string; loai: string; ghi_de: boolean; ke_ca_da_lam: boolean; so_may?: number; ocr_lai?: string[];
   ten_may?: string; workers?: number; sap_xep?: boolean }) =>
   xep(`/api/v1/dia-ban/${diaBanId}/ocr`, ts) as Promise<{ viec: ViecTho & { cac_viec?: ViecTho[] }; daCo: boolean }>
+/** Quản trị viên xếp việc đẩy dữ liệu của địa bàn từ máy quản trị (nút ở trang Tiến độ, 28/11/2026): máy thợ có data/ chạy
+ *  trung_tam/day_len.py; `ten_may` (lệnh ten_may của app) ưu tiên máy thợ cùng tên máy. Chưa có máy thợ nhận → 409 chua_co_may_tho. */
+export const xepDayLen = (diaBanId: number, tenMay = '') => xep(`/api/v1/dia-ban/${diaBanId}/day-len`, { ten_may: tenMay })
 /** Trần ô "Hồ sơ xử lý song song" (= TRAN_WORKERS của trung_tam/may_tho.py). */
 export const WORKERS_TOI_DA = 16
 

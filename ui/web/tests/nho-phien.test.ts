@@ -6,7 +6,7 @@ import { banDem, boDoiGoc, docDem, soO } from '../src/components/chung/dem-nho'
 import { datO, type DemSua } from '../src/components/chung/dem-sua'
 import { cauDan, khopDanhMuc, traiKhoi, type CotDan } from '../src/components/chung/luoi-dan'
 import { cungQuery, docPhien, ghepQuery, ghiPhien, locSangQuery, locTuQuery, type KhoPhien } from '../src/components/chung/nho-phien'
-import { apNhoLuong, banNhoLuong, chonDanhSach, trangThaiLuong, type TrangThaiLuong } from '../src/components/chay_buoc/trang-thai'
+import { apNhoLuong, banNhoLuong, chonDanhSach, dotGoiY, loiTdpMoi, trangThaiLuong, type TrangThaiLuong } from '../src/components/chay_buoc/trang-thai'
 import { tachDan } from '../src/components/nhap_don/bo-cuc'
 
 function khoGia(): KhoPhien & { m: Map<string, string> } {
@@ -172,5 +172,19 @@ describe('trang Excel: danh sách phân loại để làm việc (22/11/2026)', 
     expect(chonDanhSach([a, b], 'Dục Quang')).toBe(b)
     expect(chonDanhSach([], '')).toBeNull()
     expect(chonDanhSach(undefined, 'Bích Động')).toBeNull()
+  })
+
+  it('28/11/2026: tổ dân phố mới — mã phiên gợi ý theo tên, lý do chưa chạy được (thiếu, trùng tên tổ, trùng mã của tổ khác)', () => {
+    expect(dotGoiY('Bích Động')).toBe('buoc_1_bich_dong')
+    expect(dotGoiY('  TDP số 5 / Đông ')).toBe('buoc_1_tdp_so_5_dong')
+    expect(dotGoiY('—')).toBe('')
+    const ds = [{ ...a, co: true }, { ...b, co: true }]
+    expect(loiTdpMoi({ ten: ' ', dot: 'x' }, ds)).toBe('Gõ tên tổ dân phố mới.')
+    expect(loiTdpMoi({ ten: 'Thôn C', dot: '' }, ds)).toBe('Gõ mã phiên của danh sách mới.')
+    expect(loiTdpMoi({ ten: 'bích  động', dot: 'p9' }, ds)).toContain('Tổ "Bích Động" đã có danh sách phân loại')
+    expect(loiTdpMoi({ ten: 'Thôn C', dot: 'p2' }, ds)).toBe('Mã phiên "p2" là danh sách của Dục Quang — đặt mã khác.')
+    expect(loiTdpMoi({ ten: 'Thôn C', dot: 'buoc_1_thon_c' }, ds)).toBe('')
+    // xã chưa có Bước 1 nào: mục mặc định (co false) không chặn tên / mã
+    expect(loiTdpMoi({ ten: 'P', dot: 'buoc_1' }, [{ phien: 'buoc_1', tdp: 'P', co: false }])).toBe('')
   })
 })

@@ -28,6 +28,7 @@ Mục lục
 ## 2. OCR bằng LLM
 
 - **OCR bằng LLM (từ 22/10/2026, người dùng xác nhận):** ảnh từng trang GCN/CCCD đi qua 9router cục bộ tới nhà cung cấp GPT. Việc này cần được đơn vị cho phép theo quy định bảo vệ dữ liệu cá nhân (văn bản ghi ở mục 7); muốn giữ cục bộ hoàn toàn phải bật lại Tesseract (`config.TESSERACT_ENABLED = True`, `OCR_ENGINE = 'tesseract'`), chất lượng thấp hơn nhiều.
+- **Ảnh gửi ra ngoài đã giảm (28/11/2026, theo số đo ở [cac-buoc.md](cac-buoc.md) mục 5, *Giảm ảnh và token gửi model OCR*):** trang thẻ CCCD (file GT) chỉ còn gửi một ảnh đọc trang, cạnh dài 1400 px (`config.LLM_MAX_SIDE_GT`; trước là 2000 px và gửi thêm một lần ảnh đủ cỡ cho lượt đọc lại dòng viết tay), cộng ảnh nhỏ 600 px hỏi hướng trang. Trang GCN giữ như cũ: ảnh 600 px hỏi hướng, ảnh 2000 px đọc trang, và một lần nữa cho lượt đọc lại dòng ngày ký / số vào sổ khi trang có dòng đó. Đọc thẻ bằng mã QR trên máy (không gửi ảnh thẻ) đo được ở 28 % trang GT của một phiên — chưa làm, chờ đo thêm.
 
 ---
 

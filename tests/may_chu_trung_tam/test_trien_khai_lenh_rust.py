@@ -82,7 +82,7 @@ def _tao_kho(goc, mau='mẫu'):
 
 
 def _bo(d, cay, commit='0123456789abcdef0123456789abcdef01234567'):
-    """Bộ Rust giả dạng artifact rust.yml (có thư mục con, tên dài không ASCII → bản ghi path của PAX)."""
+    """Bộ Rust giả dạng artifact arm64.yml (có thư mục con, tên dài không ASCII → bản ghi path của PAX)."""
     for t in ('banin', 'banin-may-chu', 'banin-phu-phan-loai', 'libbanin_loi.so', 'ca/ca.py', 'ca/' + 'tên dài ổ' * 12 + '.txt'):
         (d / t).parent.mkdir(parents=True, exist_ok=True)
         (d / t).write_bytes(f'nhị phân {t} {commit[:4]}'.encode() * 50)
@@ -219,7 +219,7 @@ def _gh(tmp_path, cay, run=None, artifacts=None):
         {'name': ten, 'expired': True, 'created_at': '2026-11-24T00:00:00Z', 'workflow_run': {'id': 43, 'head_branch': 'main'}},
         {'name': ten, 'expired': False, 'created_at': '2026-11-25T00:00:00Z',
          'workflow_run': {'id': 44, 'head_branch': 'main', 'repository_id': 1, 'head_repository_id': 9}}]
-    run = run if run is not None else {'id': 42, 'event': 'push', 'head_branch': 'main', 'path': '.github/workflows/rust.yml@refs/heads/main',
+    run = run if run is not None else {'id': 42, 'event': 'push', 'head_branch': 'main', 'path': '.github/workflows/arm64.yml@refs/heads/main',
                                        'head_sha': '0123456789abcdef0123456789abcdef01234567', 'repository': {'id': 1},
                                        'head_repository': {'id': 1}}
     (tmp_path / 'ds.json').write_text(json.dumps({'total_count': len(ds), 'artifacts': ds}), encoding='utf-8')
@@ -238,6 +238,25 @@ def test_dua_len_rust_ci_tai_bang_gh(kho, tmp_path):
                                                                          ['run', 'download', '42']]
     kq = so(kho, 'dua-len', 'u@m', '--khoa', 'k', '--rust-ci', '--chi-in', env=_gh(tmp_path, cay))
     assert kq['goi'] == [] and '<bộ Rust tải về>' in kq['ra'] and '(--chi-in)' in kq['ra']
+
+
+def test_dua_len_rust_ci_repo_kho_khac(kho, tmp_path):
+    """--rust-ci-repo (28/11/2026): gh api repos/OWNER/REPO/…, gh run download … -R OWNER/REPO — hai bản trùng từng đối số."""
+    cay = _git(kho, 'rev-parse', 'HEAD:rust')
+    kq = so(kho, 'dua-len', 'u@m', '--khoa', 'k', '--rust-ci', '--rust-ci-repo', 'chu-phu/kho.ci', env=_gh(tmp_path, cay))
+    assert kq['ma'] == 0 and 'tmp/banin-rust.tar.gz' in kq['may_chu']
+    assert [g['doi_so'][:6] for g in kq['goi'] if g['ten'] == 'gh'] == [
+        ['api', '-X', 'GET', 'repos/chu-phu/kho.ci/actions/artifacts', '-f', 'name=banin-rust-oracle-' + cay[:12]],
+        ['api', 'repos/chu-phu/kho.ci/actions/runs/42'], ['run', 'download', '42', '-R', 'chu-phu/kho.ci', '-n']]
+    for ds, loi in (([], ''), (None, 'gh:actions/artifacts:1')):
+        kq = so(kho, 'dua-len', 'u@m', '--khoa', 'k', '--rust-ci', '--rust-ci-repo', 'chu-phu/kho.ci',
+                env={**_gh(tmp_path, cay, artifacts=ds), 'LENH_GIA_LOI': loi})
+        assert kq['ma'] == 0 and ('gh auth switch' in kq['ra'] if loi else '--ref main -R chu-phu/kho.ci,' in kq['ra'])
+    # lần chạy của rust.yml (bộ máy thợ / bộ Oracle cũ) không nhận
+    env = _gh(tmp_path, cay, run={'id': 42, 'event': 'push', 'head_branch': 'main', 'path': '.github/workflows/rust.yml',
+                                  'repository': {'id': 1}, 'head_repository': {'id': 1}})
+    kq = so(kho, 'dua-len', 'u@m', '--khoa', 'k', '--rust-ci', '--rust-ci-repo', 'chu-phu/kho.ci', env=env)
+    assert kq['ma'] == 1 and 'arm64.yml' in kq['loi'] and kq['may_chu'] == {}
 
 
 @pytest.mark.parametrize('kieu', ['khong_co', 'gh_hong', 'tai_hong', 'thieu_id', 'rong'])
@@ -265,7 +284,8 @@ def test_dua_len_rust_ci_sai_nguon_goc(kho, tmp_path, sua):
 
 @pytest.mark.parametrize('doi_so', [['u@m', '--kho', 'k'], ['u@m'], ['u@m', '--khoa', 'k', '--rust', 'khong-co'],
                                     ['u@m', '--khoa', 'k', '--rust-ci', 'khong-co'], ['u@m', '--khoa', 'k', '--chi-van-hanh', '--rust-ci'],
-                                    ['-h']])
+                                    ['-h'], ['u@m', '--khoa', 'k', '--rust-ci-repo', 'a/b'], ['u@m', '--khoa', 'k', '--rust-ci', '--rust-ci-repo', 'a'],
+                                    ['u@m', '--khoa', 'k', '--rust-ci', '--rust-ci-repo=á/b'], ['u@m', '--khoa', 'k', '--rust-ci', '--rust-ci-r', 'a/b']])
 def test_dua_len_tham_so_la_thi_nhuong(kho, doi_so):
     rs = chay(kho, 'dua-len', *doi_so)
     assert (rs['ma'], rs['ra'], rs['loi'], rs['goi']) == (75, '', '', [])
