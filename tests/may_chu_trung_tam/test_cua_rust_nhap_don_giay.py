@@ -101,7 +101,7 @@ def _so_word(a, b):
     RS.loi()
     import loi_rust_tep
     lech = [f'mã {a.status_code} / {b.status_code}'] if a.status_code != b.status_code else []
-    bo = {'content-length', 'date', 'server', 'x-banin-cua'}
+    bo = {'content-length', 'date', 'server', 'x-banin-cua', 'x-request-id'}     # mã yêu cầu: so_cua._lech_ma
     h = [{k: v for k, v in t.headers.items() if k not in bo} for t in (a, b)]
     lech += [f'header {k}: {h[0].get(k)!r} / {h[1].get(k)!r}' for k in sorted(set(h[0]) | set(h[1])) if h[0].get(k) != h[1].get(k)]
     return lech + [f'phần {p}' for p in loi_rust_tep.so_docx(a.content, b.content)]

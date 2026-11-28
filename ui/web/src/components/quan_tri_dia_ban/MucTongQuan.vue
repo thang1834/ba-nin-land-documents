@@ -53,7 +53,7 @@ function moViec(k: ViecKhai) {
                    :class="k.co ? 'text-[var(--ui-success)]' : 'text-[var(--gtdd-chu-phu)]'" />
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium">{{ k.nhan }} <span v-if="k.tuy_chon" class="text-xs font-normal text-[var(--gtdd-chu-phu)]">(tùy chọn)</span></div>
-              <div class="truncate text-xs text-[var(--gtdd-chu-phu)]" :title="k.goi_y">{{ k.goi_y }}</div>
+              <UTooltip :text="k.goi_y"><div class="truncate text-xs text-[var(--gtdd-chu-phu)]">{{ k.goi_y }}</div></UTooltip>
             </div>
             <UButton :label="k.co ? 'Sửa' : 'Khai'" color="neutral" :variant="k.co ? 'ghost' : 'outline'" size="xs"
                      :aria-label="`${k.co ? 'Sửa' : 'Khai'} ${k.nhan}`" @click="moViec(k)" />
