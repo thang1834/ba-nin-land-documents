@@ -64,11 +64,13 @@ defineExpose({ goc, thu, datThu })
       <UTooltip :text="nutMo">
         <UButton :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="nutMo" @click="datThu(false)" />
       </UTooltip>
-      <span v-if="soRay != null" class="dl-so" :title="cauRay">{{ soRay }}</span>
+      <UTooltip v-if="soRay != null" :text="cauRay" :disabled="!cauRay" :content="{ side: 'right' }"><span class="dl-so">{{ soRay }}</span></UTooltip>
     </div>
     <div v-else class="dl-trong">
       <div class="flex items-center gap-1">
-        <UInput v-model="tim" :icon="bieuTuong('search')" :placeholder="nhanTim" :aria-label="nhanTimDayDu" :title="cauTim" class="dl-tim min-w-0 flex-1" />
+        <UTooltip :text="cauTim" :disabled="!cauTim" class="dl-tim min-w-0 flex-1">
+          <UInput v-model="tim" :icon="bieuTuong('search')" :placeholder="nhanTim" :aria-label="nhanTimDayDu" />
+        </UTooltip>
         <slot name="canh-tim" />
         <UTooltip :text="nutThu">
           <UButton :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="nutThu" @click="datThu(true)" />
@@ -78,12 +80,14 @@ defineExpose({ goc, thu, datThu })
       <template v-if="cacNgay">
         <!-- 20/11/2026 (người dùng: "phần theo ngày ở đây cho select thay vì scroll area"): các ngày là một ô chọn (ngày · số) thay danh
              sách cuộn tối đa 30 % cột; đang tìm thì ô để trống (chọn ngày nào cũng về ngày đó). Cùng ngày bỏ chữ "Theo ngày" trước ô
-             (người dùng: "bỏ đi") — tên chỉ còn ở aria-label / title -->
-        <div class="dl-ngay-chon" :title="mucNgayTitle ? `${mucNgay} — ${mucNgayTitle}` : mucNgay">
-          <USelect :model-value="tim.trim() ? undefined : ngayChon" :items="mucNgayChon" :icon="bieuTuong('calendar_month')" placeholder="Chọn ngày"
-                   :aria-label="mucNgay" class="min-w-0 flex-1" :ui="{ content: 'max-h-80' }"
-                   @update:model-value="(v: unknown) => { if (typeof v === 'string' && v) emit('chonNgay', v) }" />
-        </div>
+             (người dùng: "bỏ đi") — tên chỉ còn ở aria-label / UTooltip -->
+        <UTooltip :text="mucNgayTitle ? `${mucNgay} — ${mucNgayTitle}` : mucNgay">
+          <div class="dl-ngay-chon">
+            <USelect :model-value="tim.trim() ? undefined : ngayChon" :items="mucNgayChon" :icon="bieuTuong('calendar_month')" placeholder="Chọn ngày"
+                     :aria-label="mucNgay" class="min-w-0 flex-1" :ui="{ content: 'max-h-80' }"
+                     @update:model-value="(v: unknown) => { if (typeof v === 'string' && v) emit('chonNgay', v) }" />
+          </div>
+        </UTooltip>
         <!-- 12/11/2026 (người dùng: "Đơn đã lưu 12.11.26 không cần hiển thị"): danh sách đứng ngay dưới các ngày; chỉ lúc tìm mới có dòng tiêu đề -->
         <p v-if="tim.trim()" class="dl-muc">Kết quả tìm</p>
         <slot name="truoc-ds" />
@@ -92,7 +96,9 @@ defineExpose({ goc, thu, datThu })
       </template>
     </div>
 
-    <div v-if="!thu" class="dl-khe" :title="KEO_RONG" @pointerdown="keo" @dblclick="datRong(rongMacDinh)" />
+    <UTooltip v-if="!thu" :text="KEO_RONG" :content="{ side: 'right' }">
+      <div class="dl-khe" @pointerdown="keo" @dblclick="datRong(rongMacDinh)" />
+    </UTooltip>
     <slot name="sau" />
   </div>
 </template>

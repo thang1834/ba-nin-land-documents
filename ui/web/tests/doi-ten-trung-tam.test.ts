@@ -11,6 +11,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { TooltipProvider } from 'reka-ui'
 import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
+import UTooltip from '@nuxt/ui/components/Tooltip.vue'
 import { _datInvoke } from '../src/api/app-ba-nin'
 import { useHoiDoiDiaBan } from '../src/components/chung/hoi-roi-trang'
 import DoiTenTrungTam from '../src/components/may_tho/DoiTenTrungTam.vue'
@@ -225,7 +226,7 @@ describe('DoiTenTrungTam', () => {
     expect(nut('Đọc mã')).toBeUndefined()                                      // khung tiến độ thay nút (như trang trên máy)
     expect(nut('Đổi tên 1 file')!.disabled).toBe(true)
     const dung_ = nut('⏹ Dừng')!
-    expect(dung_.title).toBe('Dừng đọc, giữ phần đã đọc')
+    expect(w.findAllComponents(UTooltip).some(t => t.props('text') === 'Dừng đọc, giữ phần đã đọc')).toBe(true)   // gợi ý của nút ⏹ Dừng
     dung_.click()
     await cho(() => gia.huyViec.mock.calls.length === 1)
     expect(gia.huyViec).toHaveBeenCalledWith(9)

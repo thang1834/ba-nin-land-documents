@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import SplitPane from '../src/components/chung/SplitPane.vue'
+import { bocGoiY } from './boc-goi-y'
 import {
   COT_THUA, cotKe, cotThuaMacDinh, dienDong, docCotThua, doiCho, dongTaiY, ghiCotThua, huongLat, huongRoiO, KHOA_COT_THUA,
   KHOA_DOI, KHOA_TRAI, laPhimIn, type SuKienPhim, thuTuCotHopLe,
@@ -78,7 +79,7 @@ describe('chuyển phím lật trang sang bản xem trước (huongLat)', () => 
 
 describe('kéo khe / đổi chỗ hai khung (SplitPane — USplitter — với khóa của trang Nhập đơn)', () => {
   function gan() {
-    return mount(SplitPane, { props: { nhoTrai: KHOA_TRAI, nhoDoi: KHOA_DOI, macDinh: 50, xep: true },
+    return mount(bocGoiY(SplitPane), { props: { nhoTrai: KHOA_TRAI, nhoDoi: KHOA_DOI, macDinh: 50, xep: true },
       slots: { trai: '<form>form</form>', phai: '<div class="xem">xem</div>' }, attachTo: document.body })
   }
   // cỡ khối trái (form) theo % — thuộc tính data-panel-size của khối USplitter chứa nó
@@ -127,7 +128,7 @@ describe('kéo khe / đổi chỗ hai khung (SplitPane — USplitter — với k
     let w = gan()
     await nextTick()
     expect(thuTu(w)).toEqual(['FORM', 'DIV'])
-    ;(w.vm as unknown as { doiBen: () => void }).doiBen()
+    ;(w.findComponent(SplitPane).vm as unknown as { doiBen: () => void }).doiBen()
     await nextTick()
     expect(thuTu(w)).toEqual(['DIV', 'FORM'])
     expect(rong(w)).toBe('40.0')
@@ -136,7 +137,7 @@ describe('kéo khe / đổi chỗ hai khung (SplitPane — USplitter — với k
     w = gan()
     await nextTick()
     expect(thuTu(w)).toEqual(['DIV', 'FORM'])
-    ;(w.vm as unknown as { doiBen: () => void }).doiBen()
+    ;(w.findComponent(SplitPane).vm as unknown as { doiBen: () => void }).doiBen()
     await nextTick()
     expect(localStorage.getItem(KHOA_DOI)).toBe('0')
     expect(thuTu(w)).toEqual(['FORM', 'DIV'])

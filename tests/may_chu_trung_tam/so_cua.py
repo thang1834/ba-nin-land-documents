@@ -9,13 +9,17 @@ Thoát 1 khi có chỗ lệch. Test dùng: test_cua_rust.py."""
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 import httpx
 
-# header khác nhau vì mỗi bản tự viết JSON / tự ghi giờ, hoặc chỉ cửa mới có
-BO_HEADER = {'date', 'server', 'content-length', 'connection', 'keep-alive', 'transfer-encoding', 'x-banin-cua'}
+# header khác nhau vì mỗi bản tự viết JSON / tự ghi giờ, hoặc chỉ cửa mới có; mã yêu cầu mỗi bản tự sinh khi người gọi không gửi — so()
+# kiểm riêng (_lech_ma)
+HEADER_MA = 'x-request-id'
+MA_HOP_LE = re.compile(r'[A-Za-z0-9._-]{1,64}')     # = trung_tam/quan_sat.MA_HOP_LE
+BO_HEADER = {'date', 'server', 'content-length', 'connection', 'keep-alive', 'transfer-encoding', 'x-banin-cua', HEADER_MA}
 CUNG_HOST = {'Host': 'so-cua.test'}                  # Python ghi Host vào Location: hai bên phải nhận cùng một tên
 KHOA_CO_THU_TU = {'thon_cu'}
 LOAI_ID = ('phien_ocr', 'don', 'don_mo', 'tiep_nhan', 'theo_doi', 'nhat_ky')
@@ -42,6 +46,7 @@ THEO_DIA_BAN = {
     'tiep-nhan/tim': ['?tu=ab', '?tu=A+b+1', '?tu=%25', '?tu=_', '?tu=', '?tu=%20&nguoi=1', '?tu=' + 'x' * 61],
     'don': ['?ngay=2026-11-03', '?ngay=', '?ngay=2026-11-03&nguoi=1', '?ngay=2026-11-03&nguoi=0', '?ngay=2026-W45-2', '?ngay=hom-nay', '?nguoi=x'],
     'don/tim': ['?tu=chuaco', '?tu=%E1%BA%A4+b', '?tu=%25', '?tu=%5C', '?tu=', '?tu=chuaco&nguoi=0', '?tu=' + 'x' * 61],
+    'tim': ['?q=ab', '?q=AA+1', '?q=1%2F1', '?q=nguy%E1%BB%85n', '?q=%25_', '?q=a', '?q=', '?q=' + 'x' * 101, '?q=a&q=bc'],
     'ho-so-quet': ['?don_vi=Zeta', '?don_vi=Zeta&loai=ddk', '?don_vi=khong&loai=x', '?loai=ddk'],
     'tep': ['?tien_to=dau_vao/', '?tien_to=dau_vao/ban_do/a%25', '?tien_to=_'],
 }
@@ -160,13 +165,24 @@ def _gan_giay(x, y):
         return False
 
 
+def _lech_ma(tl_py, tl_rs):
+    """Header mã yêu cầu: mỗi bên đúng một header hợp lệ; người gọi gửi mã hợp lệ thì cả hai trả lại đúng mã đó."""
+    ma = [t.headers.get_list(HEADER_MA) for t in (tl_py, tl_rs)]
+    if any(len(m) != 1 or not MA_HOP_LE.fullmatch(m[0]) for m in ma):
+        return [f'header {HEADER_MA}']
+    gui = [t.request.headers.get(HEADER_MA) for t in (tl_py, tl_rs)]
+    if gui[0] == gui[1] and gui[0] and MA_HOP_LE.fullmatch(gui[0]) and not ma[0][0] == ma[1][0] == gui[0]:
+        return [f'header {HEADER_MA}']
+    return []
+
+
 def so(tl_py, tl_rs):
     """Chỗ lệch của hai trả lời httpx → danh sách câu ([] = trùng)."""
     lech = [f'mã {tl_py.status_code} / {tl_rs.status_code}'] if tl_py.status_code != tl_rs.status_code else []
     if tl_py.status_code == tl_rs.status_code == 500 and 'x-banin-cua' not in tl_rs.headers:
         return []                                    # lỗi không lường trước của Python, cửa chuyển nguyên: mã lỗi ngẫu nhiên mỗi lần
     h = [{k: v for k, v in t.headers.multi_items() if k not in BO_HEADER} for t in (tl_py, tl_rs)]
-    lech += [f'header {k}' for k in sorted(set(h[0]) | set(h[1])) if h[0].get(k) != h[1].get(k)]
+    lech += [f'header {k}' for k in sorted(set(h[0]) | set(h[1])) if h[0].get(k) != h[1].get(k)] + _lech_ma(tl_py, tl_rs)
     try:
         a, b = json.loads(tl_py.content), json.loads(tl_rs.content)
     except ValueError:

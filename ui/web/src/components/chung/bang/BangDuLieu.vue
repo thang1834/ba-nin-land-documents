@@ -291,10 +291,10 @@ const UI = computed(() => ({
         <template v-if="c.thaoTac" />
         <UTooltip v-else :text="c.goiY" :disabled="!c.goiY">
           <span v-if="c.khongSap || khongSapXep" :class="{ 'cursor-help': c.goiY }">{{ c.nhan }}</span>
-          <button v-else type="button" class="inline-flex items-center gap-0.5 hover:text-[var(--gtdd-chu)]" :class="{ 'flex-row-reverse': c.so }"
-                  :aria-label="`Sắp xếp theo ${c.nhan}`" @click="bamTieuDe(c.khoa)">
-            {{ c.nhan }}<UIcon :name="iconSap(c.khoa)" class="size-4 shrink-0" :class="{ 'opacity-30': !sapTheo(c.khoa) }" />
-          </button>
+          <UButton v-else :label="c.nhan" :icon="c.so ? iconSap(c.khoa) : undefined" :trailing-icon="c.so ? undefined : iconSap(c.khoa)"
+                   color="neutral" variant="ghost" size="xs" class="-mx-2 gap-0.5 text-xs font-medium"
+                   :ui="{ leadingIcon: !sapTheo(c.khoa) ? 'opacity-30' : '', trailingIcon: !sapTheo(c.khoa) ? 'opacity-30' : '' }"
+                   :aria-label="`Sắp xếp theo ${c.nhan}`" @click="bamTieuDe(c.khoa)" />
         </UTooltip>
       </template>
       <template v-for="c in cot" :key="`o-${c.khoa}`" #[`${c.khoa}-cell`]="{ row }">
