@@ -596,7 +596,7 @@ def test_ping_khi_bi_danh_thuc_lien_tuc_ma_khong_co_gi(may):
 def _canh_con_hoi(m):
     """Tác vụ canh của cửa vừa hỏi CSDL trong 1,5 giây qua (câu xac_thuc.con_dung_duoc của su_kien.rs)."""
     return _dem(m, "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'banin-may-chu' AND datname = current_database() "
-                   "AND query LIKE 'SELECT p.bam FROM phien_dang_nhap%' AND query_start > now() - interval '1.5 seconds'")
+                   "AND query LIKE 'SELECT u.b FROM phien_dang_nhap%' AND query_start > now() - interval '1.5 seconds'")
 
 
 def test_khach_ngat_giua_chung_tac_vu_canh_thoi_hoi(may):
