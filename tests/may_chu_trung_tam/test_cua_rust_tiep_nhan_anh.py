@@ -136,7 +136,8 @@ def _gieo_anh(m):
         # xem ảnh / Chỉnh 4 góc
         hs('a1', ma='AA 100001', khoa_ma='AA100001', ma_nguon='dien_thoai', trang=(
             ('GCN', 1, 0, {}), ('GCN', 2, 1, {'xoay': 90}), ('GCN', 3, 2, {'goc': GOC}), ('GT', 1, 3, the), ('GT', 2, 4, {'goc': GOC}),
-            ('GT', 3, 5, the), ('GT', 4, 3, {**the, 'xoay': 180}), ('GCN', 4, None, {})))
+            ('GT', 3, 5, the), ('GT', 4, 3, {**the, 'xoay': 180}), ('GCN', 4, None, {}),
+            ('GCN', 5, 0, {'goc': [[0, 0], [1, 0], [1, 1], [0, 1]]})))                     # góc số nguyên trong JSONB
         hs('a2', trang=(('GCN', 1, None, {}),))                                          # bìa máy chủ đọc mã → đổi góc bìa là nhường
         hs('a3', 'cho_chuyen', ma='AA 100003', khoa_ma='AA100003', ma_nguon='rapidocr', trang=(('GCN', 1, 0, {}), ('GCN', 2, 1, {})))
         # thu hồi
@@ -219,6 +220,9 @@ BUOC = [
     B('nan_bo', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': None}),
     B('nan_bo_lai', 'nv', 'POST', A1 + '{a1_t2}/nan', json={}),
     B('nan_bo_chua_co', 'nv', 'POST', A1 + '{a1_t5}/nan', json={'rev': None}),
+    # gửi lại đúng góc số nguyên đang có (bằng nhau nên không ghi) / có -0.0: trả lời theo t.goc trong bộ nhớ — 0.0, -0.0 như Python
+    B('nan_so_nguyen_cu', 'nv', 'POST', A1 + '{a1_t8}/nan', json={'goc': [[0, 0], [1, 0], [1, 1], [0, 1]]}),
+    B('nan_am_khong', 'nv', 'POST', A1 + '{a1_t8}/nan', json={'goc': [[-0.0, 0.0], [1, 0], [1, 1], [0, 1]]}),
     B('nan_thieu_diem', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': [[0, 0], [1, 0], [1, 1]]}),
     B('nan_rong', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': []}),
     B('nan_diem_le', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': [[0], [1, 0], [1, 1], [0, 1]]}),
@@ -313,6 +317,13 @@ def test_chuoi_yeu_cau_trung_ban_python(may):
     assert not {sha[i] for i in (6, 7, 8, 9)} & con and {sha[i] for i in (3, 4, 10, 11)} <= con
     assert not any(sha[7] in k for k in kho_rs) and sum(k.startswith('.lam_ro_gt/') for k in kho_rs) == 2
     tra = {b['ten']: r for b, r in zip(BUOC, ra_rs)}
+    # so JSON coi -0.0 == 0.0: so thêm chữ của góc trang vừa sửa (Python dựng từ bộ nhớ, không đọc lại JSONB)
+    goc_chu = lambda r: re.findall(r'"goc":(\[\[[^"]*?\]\]),"goc_hien":(\[\[[^"]*?\]\])', r.text.replace(' ', ''))
+    for ten in ('nan_so_nguyen_cu', 'nan_am_khong', 'nan_xoay'):
+        a = next(r for b, r in zip(BUOC, ra_py) if b['ten'] == ten)
+        assert goc_chu(a) == goc_chu(tra[ten]), ten
+    assert '[[-0.0,0.0],[1.0,0.0],[1.0,1.0],[0.0,1.0]]' in tra['nan_am_khong'].text.replace(' ', '')
+    assert '[[0.0,0.0],[1.0,0.0],[1.0,1.0],[0.0,1.0]]' in tra['nan_so_nguyen_cu'].text.replace(' ', '')
     assert tra['anh_gt_lam_ro'].content == LAM_RO[0] and tra['anh_gt_goc_lam_ro'].content == LAM_RO[1]
     assert tra['anh_goc'].content == ANH[0] and tra['anh_khung'].content == ANH[2]
     assert tra['anh_goc'].headers['cache-control'] == 'private, max-age=86400'

@@ -9,10 +9,14 @@
 //!   (`ho_so_quet.ap_doi`): bản Rust chỉ làm khi việc OCR còn chờ (bỏ hồ sơ khỏi việc, hết thì hủy việc) hoặc chưa có gì để gỡ.
 //! - Dọn ảnh: `chuyen` không phải dict, số thực lạ.
 //!
+//! Idempotency-Key: như `tiep_nhan.rs`, `lap_lai` giữ chỗ `khoa_lap` (INSERT) trước các chỗ nhường muộn — bìa đổi, phải gỡ OCR / hồ sơ quét,
+//! JSON cũ dạng lạ: các kiểm đó cần hồ sơ đã khóa hàng (sau `vao_viec`) hay phần đã ghi, không dời lên trước được mà giữ đúng thứ tự lỗi.
+//! Nhường thì rollback bỏ dòng giữ chỗ, Python làm lại từ đầu — chỉ tốn một số của bộ đếm id `khoa_lap`.
+//!
 //! Ảnh (gửi trang, đọc vùng, Chuyển — ghép PDF, ảnh trang đã nắn / xoay / thu nhỏ) ở lại Python: giải nén / ghi JPEG của bản Rust không
 //! trùng từng byte libjpeg-turbo (rust/README.md mục *Ảnh và OCR*).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use hyper::StatusCode;
@@ -26,15 +30,15 @@ use sqlx::Row;
 use super::than::Than;
 use super::tiep_nhan::{
     DOI_TUONG, Hs, dau_rev, dia_ban_sua, doc_rev, hinh_bia, kiem_xoa, loi_409, loi_422, nhat_ky, nhuong_neu_doc_bia, phai_sua_duoc,
-    ra_ho_so, sau_doi_bia, sua_va_phat, ten_thuong, trang_cua, trang_id, vao_viec,
+    sau_doi_bia, sua_va_phat, ten_thuong, trang_cua, trang_id, vao_viec,
 };
 use super::viec::phat_viec;
-use super::{Ghi, NhatKy, TraLoi, vi_pham_rang_buoc};
+use super::{Ghi, Lap, NhatKy, TraLoi};
 use crate::csdl::json;
 use crate::json_py::{J, la_thuc, ngay_thuong, thuc};
 use crate::loi_api::{Kq, Loi, khong_co};
 use crate::tep::tiep_nhan::THU_MUC_LAM_RO;
-use crate::tuyen::tiep_nhan::json_mot;
+use crate::tuyen::tiep_nhan::{goc_hien, json_mot};
 
 /// tiep_nhan.NGAY_GIU_ANH
 const NGAY_GIU_ANH: i32 = 30;
@@ -68,6 +72,18 @@ fn doc_json(r: &sqlx::postgres::PgRow, cot: &str) -> Kq<J> {
     } else {
         Err(Loi::Nhuong("JSONB có số thực Python ghi lại khác chữ"))
     }
+}
+
+/// Cuối routers/tiep_nhan._ghi: hồ sơ mới (kèm kiểm lô) → lưu phản hồi cho Idempotency-Key. Bản Python dựng trả lời từ bản ghi TRONG BỘ NHỚ
+/// (thuộc tính vừa gán: thứ tự khóa của dict, `-0.0`, số thực của list), không đọc lại JSONB — `sua` đặt lại các ô đó trên khuôn `json_mot`.
+async fn tra_ho_so(g: &mut Ghi<'_>, lap: &Lap, id: i64, sua: impl FnOnce(&mut Vec<(String, J)>) -> Kq<()>) -> Kq<TraLoi> {
+    const HONG: Loi = Loi::Nhuong("không viết được JSON");
+    let ho_so = json_mot(g.kn, &g.ai, id, true).await?;
+    let mut ho_so = J::doc(ho_so.get())?;
+    let J::Dict(ds) = &mut ho_so else { return Err(HONG) };
+    sua(ds)?;
+    let ho_so = RawValue::from_string(serde_json::to_string(&ho_so).map_err(|_| HONG)?).map_err(|_| HONG)?;
+    g.tra_lap(lap, StatusCode::OK, &ho_so).await
 }
 
 async fn luc_vn(g: &mut Ghi<'_>) -> Kq<String> {
@@ -216,7 +232,16 @@ pub async fn nan(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     };
     let bia = hinh_bia(g, id).await?;
     // t.goc = goc: SQLAlchemy chỉ ghi khi khác (so ==); None ghi JSON null khi cột đang có giá trị
-    let moi_json = moi.map(|d| serde_json::Value::Array(d.iter().map(|p| json!([p[0], p[1]])).collect()));
+    // chữ như json.dumps của list số thực Python (repr: `-0.0`, `0.0`) — trả lời giữ đúng chữ này như t.goc trong bộ nhớ
+    let moi_chu = moi.map(|d| {
+        let p: Vec<String> = d.iter().map(|p| format!("[{}, {}]", repr(p[0]), repr(p[1]))).collect();
+        format!("[{}]", p.join(", "))
+    });
+    let moi_json: Option<serde_json::Value> = moi_chu
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()
+        .map_err(|_| Loi::Nhuong("không viết được góc"))?;
     match &moi_json {
         Some(v) => {
             sqlx::query("UPDATE tn_trang SET goc = $2 WHERE id = $1 AND goc IS DISTINCT FROM $2")
@@ -238,7 +263,31 @@ pub async fn nan(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let sau = json!({ "trang": trang_id, "goc": moi_json });
     nhat_ky(g, &h, "nan_trang", Some(json!({ "trang": trang_id, "goc": truoc })), Some(sau)).await?;
     sua_va_phat(g, id, "sua").await?;
-    ra_ho_so(g, &lap, id, StatusCode::OK).await
+    // trang của trả lời: `goc` / `goc_hien` theo t.goc trong bộ nhớ của bản Python (góc vừa gán, kể cả khi bằng góc cũ nên không ghi)
+    let goc = moi_chu.as_deref().map_or(Ok(J::Trong), J::doc)?;
+    let tho = moi_chu
+        .map(RawValue::from_string)
+        .transpose()
+        .map_err(|_| Loi::Nhuong("không viết được góc"))?;
+    let hien = goc_hien(tho.as_deref(), xoay)?.unwrap_or(J::Trong);
+    let ma_trang = trang_id.to_string();
+    tra_ho_so(g, &lap, id, |ds| {
+        let Some((_, J::Ds(cac))) = ds.iter_mut().find(|(k, _)| k == "trang") else {
+            return Err(Loi::Nhuong("hồ sơ trả về thiếu trang"));
+        };
+        let Some(J::Dict(t)) = cac.iter_mut().find(|t| matches!(t.lay("id"), J::So(s) if *s == ma_trang)) else {
+            return Err(Loi::Nhuong("hồ sơ trả về thiếu trang vừa sửa"));
+        };
+        for (k, v) in t.iter_mut() {
+            match k.as_str() {
+                "goc" => *v = goc.clone(),
+                "goc_hien" => *v = hien.clone(),
+                _ => {}
+            }
+        }
+        Ok(())
+    })
+    .await
 }
 
 // ------------------------------------------------------------------------------------------------------------ Thu hồi
@@ -430,26 +479,22 @@ pub async fn thu_hoi(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     ]);
     nhat_ky(g, &h, "thu_hoi", Some(truoc), Some(J::Dict(vec![("thu_hoi".to_string(), ket)]))).await?;
     sua_va_phat(g, id, "sua").await?;
-    // trả lời của bản Python dựng từ bản ghi trong bộ nhớ: `chuyen` giữ thứ tự khóa của dict vừa gán, không phải thứ tự của JSONB
-    let ho_so = json_mot(g.kn, &g.ai, id, true).await?;
-    let mut ho_so = J::doc(ho_so.get())?;
-    if let J::Dict(ds) = &mut ho_so
-        && let Some((_, c)) = ds.iter_mut().find(|(k, _)| k == "chuyen")
-    {
-        *c = moi;
-    }
-    let ho_so = RawValue::from_string(serde_json::to_string(&ho_so).map_err(|_| Loi::Nhuong("không viết được JSON"))?)
-        .map_err(|_| Loi::Nhuong("không viết được JSON"))?;
-    g.tra_lap(&lap, StatusCode::OK, &ho_so).await
+    // `chuyen` giữ thứ tự khóa của dict vừa gán (bản ghi trong bộ nhớ của bản Python), không phải thứ tự của JSONB
+    tra_ho_so(g, &lap, id, |ds| {
+        if let Some((_, c)) = ds.iter_mut().find(|(k, _)| k == "chuyen") {
+            *c = moi;
+        }
+        Ok(())
+    })
+    .await
 }
 
 // ------------------------------------------------------------------------------------------------------------ Dọn ảnh cũ
 /// tiep_nhan._duong_lam_ro … glob(f'{sha}_*.jpg') của một ảnh.
 fn xoa_tep_kho(kho: &Path, sha: &str) {
-    if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return;
-    }
-    let _ = std::fs::remove_file(kho.join(&sha[..2]).join(&sha[2..4]).join(sha));
+    // KhoTep.duong: chỉ [0-9a-f]{64}; dạng khác ValueError — việc nền của bản Python dừng ở đó
+    let Ok(p) = super::kho::duong(kho, sha) else { return };
+    let _ = std::fs::remove_file(p);
     let thu_muc = kho.join(THU_MUC_LAM_RO).join(&sha[..2]);
     let dau = format!("{sha}_");
     if let Ok(cac) = std::fs::read_dir(&thu_muc) {
@@ -511,23 +556,28 @@ pub async fn don_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     .fetch_all(&mut *g.kn)
     .await?;
     // (hồ sơ, [(trang, tệp)]) của hồ sơ có trang mà người gọi dọn được (xoa_duoc) — đọc và kiểm hết trước lệnh ghi đầu tiên
-    let mut cac = Vec::new();
+    let mut duoc = Vec::new();
     for r in &hang {
         let nguoi: Option<i64> = r.try_get("nguoi_dung_id")?;
-        if !g.ai.la_admin() && nguoi != Some(g.ai.nguoi_id) {
-            continue;
+        if g.ai.la_admin() || nguoi == Some(g.ai.nguoi_id) {
+            duoc.push((r.try_get::<i64, _>("id")?, r));
         }
-        let hs: i64 = r.try_get("id")?;
-        let trang: Vec<(i64, i64)> = sqlx::query("SELECT id, tep_id FROM tn_trang WHERE ho_so_id = $1 ORDER BY loai, stt")
-            .bind(hs)
-            .fetch_all(&mut *g.kn)
-            .await?
-            .iter()
-            .map(|t| Ok((t.try_get("id")?, t.try_get("tep_id")?)))
-            .collect::<Kq<_>>()?;
-        if trang.is_empty() {
-            continue;
-        }
+    }
+    // tiep_nhan.cac_trang: một câu cho mọi hồ sơ
+    let mut trang_cua: HashMap<i64, Vec<(i64, i64)>> = HashMap::new();
+    for t in sqlx::query("SELECT id, ho_so_id, tep_id FROM tn_trang WHERE ho_so_id = ANY($1) ORDER BY ho_so_id, loai, stt")
+        .bind(duoc.iter().map(|(hs, _)| *hs).collect::<Vec<_>>())
+        .fetch_all(&mut *g.kn)
+        .await?
+    {
+        trang_cua
+            .entry(t.try_get("ho_so_id")?)
+            .or_default()
+            .push((t.try_get("id")?, t.try_get("tep_id")?));
+    }
+    let mut cac = Vec::new();
+    for (hs, r) in duoc {
+        let Some(trang) = trang_cua.remove(&hs) else { continue };
         let chuyen = doc_json(r, "chuyen")?; // {**(h.chuyen or {}), …}
         if chuyen.dung() && !chuyen.la_dict() {
             return Err(Loi::Nhuong("chuyen không phải dict: bản Python lỗi"));
@@ -556,7 +606,7 @@ pub async fn don_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .await?;
         sua_va_phat(g, hs, "sua").await?;
     }
-    // tệp còn chỗ khác dùng (GT chép sang hồ sơ khác, hồ sơ chưa dọn…) thì giữ: xóa trong savepoint, vướng khóa ngoại thì thôi
+    // tệp còn chỗ khác dùng (GT chép sang hồ sơ khác, hồ sơ chưa dọn…) thì giữ: xóa trong savepoint, lỗi (vướng khóa ngoại…) thì thôi
     let mut xoa = Vec::new();
     for tid in tep {
         sqlx::query("SAVEPOINT banin_don_anh").execute(&mut *g.kn).await?;
@@ -569,10 +619,10 @@ pub async fn don_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
                 sqlx::query("RELEASE SAVEPOINT banin_don_anh").execute(&mut *g.kn).await?;
                 xoa.extend(sha);
             }
-            Err(e) if vi_pham_rang_buoc(&e) => {
+            // `except Exception: lop.rollback()` của bản Python: lỗi nào cũng quay lại savepoint, giữ dòng, đi tiếp
+            Err(_) => {
                 sqlx::query("ROLLBACK TO SAVEPOINT banin_don_anh").execute(&mut *g.kn).await?;
             }
-            Err(e) => return Err(e.into()),
         }
     }
     #[derive(Serialize)]
