@@ -470,26 +470,48 @@ pub fn psql(sql: &str, csdl: &str) -> Kq<Vec<Vec<String>>> {
         .collect())
 }
 
+/// `_ten_sql`: tên ghép vào câu SQL (bảng, CSDL) chỉ nhận chữ ASCII, số, `_` (không bắt đầu bằng số) như `TEN_SQL.fullmatch`; tên lạ thì
+/// dừng — không trích dẫn bằng cách nhân đôi dấu nháy (`\` trước `'` lọt qua khi máy chủ đặt standard_conforming_strings=off).
+fn ten_sql<'a>(ten: &'a str, loai: &str) -> Kq<&'a str> {
+    let mut b = ten.bytes();
+    let dau = b.next().is_some_and(|c| c.is_ascii_alphabetic() || c == b'_');
+    if dau && b.all(|c| c.is_ascii_alphanumeric() || c == b'_') {
+        return Ok(ten);
+    }
+    // `{ten!a}`: ascii() chứ không repr() — tên có ký tự ngoài ASCII in trùng bản Python từng ký tự
+    Err(Loi::Thoat(format!(
+        "{loai} tên lạ {} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)",
+        py::ascii_str(ten)
+    )))
+}
+
 fn co_csdl(ten_csdl: &str) -> Kq<bool> {
-    Ok(!psql(&format!("select 1 from pg_database where datname = '{ten_csdl}'"), "postgres")?.is_empty())
+    let ten = ten_sql(ten_csdl, "CSDL")?;
+    Ok(!psql(&format!("select 1 from pg_database where datname = '{ten}'"), "postgres")?.is_empty())
+}
+
+/// Câu đếm của `dem_dong`; tên lạ → dừng trước khi gọi psql.
+fn sql_dem_dong(bang: &[String]) -> Kq<String> {
+    let mut cau = Vec::new();
+    for b in bang {
+        let b = ten_sql(b, "Bảng")?;
+        cau.push(format!("select '{b}', count(*) from public.\"{b}\""));
+    }
+    Ok(cau.join(" union all "))
 }
 
 /// `dem_dong`: {bảng: số dòng} mọi bảng của schema public
 fn dem_dong(csdl: &str) -> Kq<Vec<(String, i64)>> {
+    // một cột: `|` trong tên là của tên (để tên đó bị từ chối nguyên vẹn)
     let bang: Vec<String> = psql("select tablename from pg_tables where schemaname = 'public' order by 1", csdl)?
         .into_iter()
-        .filter_map(|d| d.into_iter().next())
+        .map(|d| d.join("|"))
         .collect();
     if bang.is_empty() {
         return Ok(Vec::new());
     }
-    let sql = bang
-        .iter()
-        .map(|b| format!("select '{b}', count(*) from public.\"{b}\""))
-        .collect::<Vec<_>>()
-        .join(" union all ");
     let mut ra: Vec<(String, i64)> = Vec::new();
-    for d in psql(&sql, csdl)? {
+    for d in psql(&sql_dem_dong(&bang)?, csdl)? {
         let [b, n] = &d[..] else {
             return Err(Loi::nem(
                 "ValueError",
@@ -699,6 +721,10 @@ pub fn liet_ke(moi: &Moi) -> Kq<()> {
 }
 
 pub fn khoi_phuc(moi: &Moi, csdl: Option<&str>, ban: Option<&str>, kho_tep: Option<&str>) -> Kq<()> {
+    // tên lạ: dừng trước khi tải bản sao lưu về (co_csdl xét lại)
+    if let Some(c) = csdl.filter(|c| !c.is_empty()) {
+        ten_sql(c, "CSDL")?;
+    }
     let mut dr = drive::mo(&moi.p(moi::TEP_TOKEN), &moi.google)?;
     if let Some(c) = csdl.filter(|c| !c.is_empty()) {
         let ten_ban = {
@@ -752,6 +778,65 @@ mod tests {
         mong.extend((18..24).map(|h| format!("4_{h:02}")));
         mong.insert("3_23".into());
         assert_eq!(giu, mong);
+    }
+
+    /// Tên bảng / CSDL lạ (rà soát bảo mật 28/11/2026): chỉ chữ ASCII, số, `_` mới ghép vào câu SQL; `'`, `"`, `\'`, `|`, dấu cách,
+    /// chữ có dấu, số đầu → dừng như SystemExit của bản Python.
+    #[test]
+    fn ten_sql_tu_choi_ten_la() {
+        let bang: Vec<String> = ["alembic_version", "HoSo", "_x1"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(
+            sql_dem_dong(&bang).ok().as_deref(),
+            Some(
+                "select 'alembic_version', count(*) from public.\"alembic_version\" union all select 'HoSo', count(*) from \
+                 public.\"HoSo\" union all select '_x1', count(*) from public.\"_x1\""
+            )
+        );
+        for la in [
+            "a'b",
+            "x\"y",
+            r"a\'; drop table ho_so; --",
+            "c|d",
+            "có dấu",
+            "1a",
+            "",
+            "a b",
+            "a\nb",
+        ] {
+            let Err(Loi::Thoat(c)) = ten_sql(la, "Bảng") else {
+                panic!("{la:?} phải bị từ chối")
+            };
+            assert!(
+                c.starts_with("Bảng tên lạ ") && c.ends_with(" — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)"),
+                "{c}"
+            );
+            assert!(sql_dem_dong(&["ho_so".to_string(), la.to_string()]).is_err());
+        }
+        assert!(matches!(ten_sql("x' or '1'='1", "CSDL"), Err(Loi::Thoat(_))));
+    }
+
+    /// Kiểm chéo #777: câu báo in tên bằng `ascii()` của Python — ký tự ngoài ASCII (kể cả thứ `repr` để nguyên: dấu cách không ngắt,
+    /// ký tự không bề rộng, chữ số rộng) thành dãy thoát; xuống dòng cuối tên, chữ số Unicode không lọt.
+    #[test]
+    fn ten_sql_cau_bao_ascii_nhu_python() {
+        // `~` = dấu `\` của dãy thoát
+        for (ten, mong) in [
+            ("a\u{a0}b", "'a~xa0b'"),
+            ("a\u{200b}b", "'a~u200bb'"),
+            ("a\u{ff11}", "'a~uff11'"),
+            ("có", "'c~xf3'"),
+            ("ho_so\n", "'ho_so~n'"),
+            ("x' or '1'='1", r#""x' or '1'='1""#),
+        ] {
+            let mong = mong.replace('~', "\\");
+            match ten_sql(ten, "CSDL") {
+                Err(Loi::Thoat(c)) => assert_eq!(
+                    c,
+                    format!("CSDL tên lạ {mong} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)")
+                ),
+                _ => unreachable!("{ten:?} phải bị từ chối"),
+            }
+        }
     }
 
     /// Hai bản trùng tên (chạy hai lần trong một phút): `sorted(…, reverse=True)` của Python giữ thứ tự Drive trả về giữa bản

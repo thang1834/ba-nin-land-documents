@@ -4,7 +4,9 @@
 //! - `quan-tri …` = `python -m trung_tam.quan_tri` ([`quan_tri`]); vỏ `/usr/local/bin/banin-quan-tri` (trung_tam/trien_khai/banin-quan-tri).
 //! - `lam-viec …` = vòng nhận việc của `python -m trung_tam.lam_viec` ([`lam_viec`]); vỏ trung_tam/trien_khai/banin-lam-viec
 //!   (ExecStart của banin-tho.service).
-//! - Khung chưa dùng: khóa giữa tiến trình [`khoa_chung`] (= khoa_chung.py, MotMinh), giờ của lịch 23:00 báo cáo ngày [`lich`].
+//! - `lich-bao-cao-ngay` = phần cập nhật một lượt của lịch 23:00 Báo cáo ngày (`lich_bao_cao_ngay.chay_mot_luot` trừ Google Sheet) — luồng
+//!   Python trong banin-api gọi khi `BANIN_LENH_RUST` có `lich-bao-cao-ngay` ([`lich`]).
+//! - Khung chưa dùng: khóa giữa tiến trình [`khoa_chung`] (= khoa_chung.py, MotMinh), giờ chạy kế tiếp của lịch 23:00 ([`lich::lan_toi`]).
 
 pub mod khoa_chung;
 pub mod lam_viec;
