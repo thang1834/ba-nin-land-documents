@@ -95,6 +95,12 @@ function apLoc(x: Partial<BoLocSo>) {
   if (x.thon !== undefined) loc.thon = x.thon
 }
 apLoc(locTuQuery(route.query, LOC_MAC_DINH) ?? locTuQuery(docPhien<Record<string, unknown>>(NHO_LOC), LOC_MAC_DINH) ?? {})
+// 28/11/2026 (Ctrl K — tìm toàn cục): đang ở trang mà địa chỉ đổi từ ngoài (chọn một thửa ở bảng lệnh: ?sheet=&tim=) → bộ lọc về mặc
+// định rồi theo địa chỉ; lần trang tự ghi bộ lọc lên địa chỉ thì như nhau, không làm gì
+watch(() => route.query, q => {
+  const moi = route.path === duongTrang ? locTuQuery(q, LOC_MAC_DINH) : null
+  if (moi && !cungQuery(locSangQuery({ ...LOC_MAC_DINH, ...moi }, LOC_MAC_DINH), locSangQuery(locHien(), LOC_MAC_DINH))) apLoc({ ...LOC_MAC_DINH, ...moi })
+})
 watch(() => locSangQuery(locHien(), LOC_MAC_DINH), q => {
   ghiPhien(NHO_LOC, q)
   if (route.path !== duongTrang) return

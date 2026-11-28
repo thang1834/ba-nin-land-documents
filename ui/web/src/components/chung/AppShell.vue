@@ -13,6 +13,8 @@
 // Có bản mới (api/ban-web.ts — máy chủ trung tâm đã lên bản dựng khác trang đang chạy): trang không còn việc dở (conViecDo) thì tự tải
 // lại ngầm (tab vừa hiện lại, hoặc người dùng đang rảnh); chỉ khi chưa tải được (banWeb.bao) mới hiện thông báo nổi "Có bản mới" không tự
 // tắt, nút Tải lại (19/11/2026).
+// 28/11/2026 (tìm toàn cục — tim-toan-cuc.ts): đã chọn địa bàn mà gõ từ 2 ký tự thì Ctrl K hiện thêm nhóm hồ sơ (Tiếp nhận, Nhập đơn, Rà
+// soát OCR, Sổ theo dõi) theo mã GCN / tờ–thửa / tên chủ dưới các nhóm trang; chọn một dòng là sang đúng trang, mở đúng mục.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
@@ -34,6 +36,7 @@ import ChonDiaBanWeb from './ChonDiaBanWeb.vue'
 import DangNhapWeb from './DangNhapWeb.vue'
 import TaiKhoanWeb from './TaiKhoanWeb.vue'
 import { khongDau } from './chu'
+import { gonChu, type KetQuaTim, nhomKetQua, taoBoTim, TIM_TOI_THIEU } from './tim-toan-cuc'
 import { conViecDo } from './hoi-roi-trang'
 import HopPhimTat from './HopPhimTat.vue'
 import KhungCho from './KhungCho.vue'
@@ -79,6 +82,15 @@ const nhomTim = computed(() => {
 })
 const coTim = computed(() => dsTrang.value.length > 1)
 const TIM = { fuseOptions: { keys: ['label', 'khong_dau'], ignoreLocation: true, threshold: 0.3 } }    // gõ không dấu vẫn ra trang
+// tìm hồ sơ của địa bàn đang làm (tim-toan-cuc.ts): mỗi lần ô tìm / địa bàn đổi; đóng bảng thì thôi
+const tuTim = ref('')
+const boTim = taoBoTim((id, q, huy) => trungTam.get<KetQuaTim>(`/api/v1/dia-ban/${id}/tim`, { q }, { huy, thuLai: false }))
+const diaBanTim = computed(() => web.dsDiaBan.find(d => d.ma === trangThai.nguCanh?.dia_ban)?.id ?? null)
+const timHoSo = computed(() => diaBanTim.value != null && gonChu(tuTim.value).length >= TIM_TOI_THIEU)
+watch([tuTim, diaBanTim], ([q, id]) => boTim.dat(id, q))
+watch(moTim, mo => { if (!mo) tuTim.value = '' })
+onBeforeUnmount(boTim.dung)
+const nhomTimDu = computed(() => [...nhomTim.value, ...(timHoSo.value ? nhomKetQua(boTim.tt.ketQua, dsTrang.value, boTim.tt.loi) : [])])
 // g rồi chữ: sang trang (không đang gõ trong ô); Ctrl/⌘ S: Lưu của trang (cả khi đang gõ trong ô). `?` (hộp Phím tắt) bắt riêng ở
 // `hoiPhim` dưới: chạy cả khi đang gõ trong ô một dòng (laPhimHoi)
 const phimVo = computed(() => {
@@ -218,11 +230,16 @@ function taiLai() {
       <RouterView v-else-if="sanSang" />
     </main>
     <HopPhimTat v-if="sanSang" v-model:mo="moHopPhim" :ds-trang="dsTrang" :ten-trang="trang?.tieu_de" />
-    <UModal v-if="coTim" v-model:open="moTim" title="Tìm trang" description="Gõ tên trang rồi Enter"
+    <UModal v-if="coTim" v-model:open="moTim" title="Tìm trang" description="Gõ tên trang, mã GCN, tên chủ hoặc tờ / thửa rồi Enter"
             :ui="{ content: 'sm:max-w-xl' }">
       <template #content>
-        <UCommandPalette :groups="nhomTim" :fuse="TIM" placeholder="Tìm trang…" :icon="bieuTuong('search')" close class="h-96"
-                         @update:model-value="moTim = false" @update:open="moTim = $event" />
+        <UCommandPalette v-model:search-term="tuTim" :groups="nhomTimDu" :fuse="TIM" :loading="timHoSo && boTim.tt.dang"
+                         :placeholder="diaBanTim != null ? 'Tìm trang, mã GCN, tên chủ, tờ / thửa…' : 'Tìm trang…'" :icon="bieuTuong('search')"
+                         close class="h-96" @update:model-value="moTim = false" @update:open="moTim = $event">
+          <template v-if="timHoSo" #empty>
+            <p class="py-6 text-center text-sm text-muted">{{ boTim.tt.dang ? 'Đang tìm…' : `Không thấy gì khớp “${gonChu(tuTim)}”` }}</p>
+          </template>
+        </UCommandPalette>
       </template>
     </UModal>
   </div>
