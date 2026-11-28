@@ -5,7 +5,8 @@
 //! tắc dùng chung (`loi::ui_core::so_theo_doi`). Một dòng nhật ký `nhap` không người làm + sự kiện `nhap`, rồi dòng `day_len`.
 //!
 //! Nhường Python: lỗi lồng trong `theo_tab` (giá trị không phải danh sách dict), ô kiểu danh sách / dict (`str()` của Python), Mã tờ-thửa
-//! dài hơn 80 ký tự / có NUL (Python lỗi CSDL), ô sổ đang có trên máy chủ không phải chữ.
+//! dài hơn 80 ký tự / có NUL, ô có NUL (Python lỗi CSDL) — mọi chỗ nhường đều trước lần ghi đầu (DELETE lô đầu), ô sổ đang có trên máy chủ
+//! không phải chữ.
 
 use std::collections::HashMap;
 
@@ -34,6 +35,8 @@ struct BanGhi {
     ma: String,
     thu_tu: i32,
     gia_tri: J,
+    /// chữ JSONB của `gia_tri`, tính lúc dựng: ô có NUL nhường trước lần ghi đầu (DELETE / UPDATE / INSERT)
+    gia_tri_s: String,
     khoa_tim: String,
     gcn: bool,
     don: bool,
@@ -119,11 +122,13 @@ pub async fn so_theo_doi(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             vua_cot(&khoa, 80)?;
             da_gap.insert(khoa.clone());
             let (gia_tri, khoa_tim, gcn, don) = tu_dong(&dong)?;
+            let gia_tri_s = jsonb(&gia_tri)?;
             ban_ghi.push(BanGhi {
                 tab: tab.to_string(),
                 ma: khoa,
                 thu_tu: i32::try_from(i).map_err(|_| Loi::Nhuong("sổ quá dài"))?,
                 gia_tri,
+                gia_tri_s,
                 khoa_tim,
                 gcn,
                 don,
@@ -186,7 +191,7 @@ pub async fn so_theo_doi(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             )
             .bind(id)
             .bind(b.thu_tu)
-            .bind(jsonb(&b.gia_tri)?)
+            .bind(&b.gia_tri_s)
             .bind(&b.khoa_tim)
             .bind(b.gcn)
             .bind(b.don)
@@ -208,7 +213,7 @@ pub async fn so_theo_doi(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             tab.push(b.tab.as_str());
             ma.push(b.ma.as_str());
             thu_tu.push(b.thu_tu);
-            gt.push(jsonb(&b.gia_tri)?);
+            gt.push(b.gia_tri_s.as_str());
             kt.push(b.khoa_tim.as_str());
             gcn.push(b.gcn);
             don.push(b.don);

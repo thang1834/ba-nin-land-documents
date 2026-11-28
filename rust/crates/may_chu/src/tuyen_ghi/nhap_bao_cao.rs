@@ -6,7 +6,8 @@
 //!
 //! Nhường Python: lỗi lồng trong `bao_cao` (pydantic báo ở loc lồng), giờ xuất viết khác `YYYY-MM-DDTHH:MM:SS` (`datetime.fromisoformat` của
 //! Python 3.11 nhận nhiều cách viết — có múi giờ, phần giây lẻ…; chữ rỗng thì pydantic đã chặn), tệp chỉ còn trên Drive (bản Python tải
-//! về), `tham_so` của báo cáo đang có không phải dict (bản Python lỗi), tên / đường dẫn có NUL.
+//! về), `tham_so` của báo cáo đang có không phải dict (bản Python lỗi), tên / đường dẫn / `kiem` / `cac_phien` có NUL. Mọi chỗ nhường
+//! của mọi báo cáo dồn vào một lượt duyệt trước lần ghi đầu (`tep` / `bao_cao`), để bộ đếm id không bị tiêu trước khi nhường.
 
 use hyper::StatusCode;
 use loi::chu::nfc;
@@ -92,6 +93,18 @@ fn doc_than(g: &Ghi<'_>) -> Kq<Vec<BaoCaoMay>> {
     Ok(ra)
 }
 
+/// Phần ghi của một báo cáo, tính ở lượt duyệt trước (không ghi gì).
+struct Chuan {
+    phien_ocr_id: Option<i64>,
+    cac_phien: J,
+    cac_s: String,
+    co_byte: i64,
+    kiem: J,
+    kiem_s: String,
+    duong: String,
+    luc_vn: String,
+}
+
 /// `kiem` bỏ `tep_id` của `thong_bao` / `xuat_ho_so` (tệp đó không đẩy lên).
 fn kiem_bo_tep(kiem: &[(Box<str>, J)]) -> J {
     J::Tu(
@@ -171,10 +184,12 @@ pub async fn bao_cao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         khong_doi: 0,
         giu_may_chu: Vec::new(),
     };
+    // Lượt duyệt trước, không ghi gì: mọi chỗ nhường của từng báo cáo (giờ xuất, tệp chỉ còn trên Drive, NUL trong JSONB, tên / đường dẫn,
+    // `tham_so` không phải dict) nổ trước lần ghi đầu (`tep` / `bao_cao`) — nhường sau khi ghi thì bộ đếm id đã bị tiêu, bản Python làm lại
+    // ra id khác. Giờ xuất rỗng (422 của bản Python ở đúng báo cáo đó) thì dừng duyệt: bản Python không tới các báo cáo sau.
+    let mut chuan: Vec<Chuan> = Vec::with_capacity(ds.len());
     for b in &ds {
-        let Some(luc) = gio_thuong(&b.luc)? else {
-            return Err(sai(&format!("Giờ xuất của báo cáo {} sai dạng.", b.ten), "bao_cao"));
-        };
+        let Some(luc) = gio_thuong(&b.luc)? else { break };
         let ma_phien = nfc(&b.phien);
         let phien_ocr_id = if ma_phien.is_empty() { None } else { id_phien(&ma_phien) };
         let cac_phien = J::Ds(if ma_phien.is_empty() {
@@ -183,7 +198,6 @@ pub async fn bao_cao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             Vec::new()
         });
         let co_byte = kho_co_byte(&goc, &b.sha)?;
-        let tid = tep_id(g, &b.sha, co_byte).await?;
         let kiem = kiem_bo_tep(&b.kiem);
         let duong = if ma_phien.is_empty() {
             format!("bao_cao_ocr/{}", b.ten)
@@ -193,16 +207,46 @@ pub async fn bao_cao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         vua_cot(&b.ten, 300)?;
         vua_cot(&duong, 500)?;
         let (kiem_s, cac_s) = (jsonb(&kiem)?, jsonb(&cac_phien)?);
-        let luc_vn = format!("{luc}+07:00");
-        let bc = sqlx::query(
-            "SELECT id, jsonb_typeof(tham_so) = 'object' AS la_dict, CASE WHEN jsonb_typeof(tham_so) = 'object' THEN NULL ELSE tham_so::text END AS khac,
-                    (tham_so -> 'nguon')::text AS nguon, phien_ocr_id, cac_phien::text AS cac_phien, tep_id, kiem::text AS kiem,
-                    tao_luc = $3::timestamptz AS cung_luc
+        // (bc.tham_so or {}).get('nguon'): tham_so khác dict mà không rỗng → bản Python lỗi. Khóa dòng sớm (cùng thứ tự gửi như bản Python);
+        // báo cáo trùng đường dẫn trong cùng lần gửi: dòng do lần trước thêm có tham_so là dict, kiểm một lần ở đây là đủ.
+        let ts = sqlx::query(
+            "SELECT jsonb_typeof(tham_so) = 'object' AS la_dict, CASE WHEN jsonb_typeof(tham_so) = 'object' THEN NULL ELSE tham_so::text END AS khac
                FROM bao_cao WHERE dia_ban_id = $1 AND duong_dan = $2 FOR UPDATE",
         )
         .bind(db)
         .bind(&duong)
-        .bind(&luc_vn)
+        .fetch_optional(&mut *g.kn)
+        .await?;
+        if let Some(ts) = ts
+            && !ts.try_get::<Option<bool>, _>("la_dict")?.unwrap_or(false)
+            && !la_rong(cot_j(&ts, "khac")?.as_ref())
+        {
+            return Err(Loi::Nhuong("tham_so của báo cáo không phải dict (Python lỗi)"));
+        }
+        chuan.push(Chuan {
+            phien_ocr_id,
+            cac_phien,
+            cac_s,
+            co_byte,
+            kiem,
+            kiem_s,
+            duong,
+            luc_vn: format!("{luc}+07:00"),
+        });
+    }
+    for (i, b) in ds.iter().enumerate() {
+        let Some(c) = chuan.get(i) else {
+            return Err(sai(&format!("Giờ xuất của báo cáo {} sai dạng.", b.ten), "bao_cao"));
+        };
+        let tid = tep_id(g, &b.sha, c.co_byte).await?;
+        let bc = sqlx::query(
+            "SELECT id, jsonb_typeof(tham_so) = 'object' AS la_dict, (tham_so -> 'nguon')::text AS nguon, phien_ocr_id, cac_phien::text AS cac_phien,
+                    tep_id, kiem::text AS kiem, tao_luc = $3::timestamptz AS cung_luc
+               FROM bao_cao WHERE dia_ban_id = $1 AND duong_dan = $2 FOR UPDATE",
+        )
+        .bind(db)
+        .bind(&c.duong)
+        .bind(&c.luc_vn)
         .fetch_optional(&mut *g.kn)
         .await?;
         let Some(bc) = bc else {
@@ -212,35 +256,32 @@ pub async fn bao_cao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             )
             .bind(db)
             .bind(&b.ten)
-            .bind(&duong)
+            .bind(&c.duong)
             .bind(NGUON_MAY)
-            .bind(phien_ocr_id)
-            .bind(&cac_s)
+            .bind(c.phien_ocr_id)
+            .bind(&c.cac_s)
             .bind(tid)
-            .bind(&kiem_s)
-            .bind(&luc_vn)
+            .bind(&c.kiem_s)
+            .bind(&c.luc_vn)
             .execute(&mut *g.kn)
             .await?;
             kq.them += 1;
             continue;
         };
-        // (bc.tham_so or {}).get('nguon') != NGUON_MAY
+        // (bc.tham_so or {}).get('nguon') != NGUON_MAY — tham_so khác dict đã kiểm ở lượt trước (dòng đã khóa): là rỗng, coi như {}
         let nguon = if bc.try_get::<Option<bool>, _>("la_dict")?.unwrap_or(false) {
             cot_j(&bc, "nguon")?
         } else {
-            match cot_j(&bc, "khac")? {
-                v if la_rong(v.as_ref()) => None,
-                _ => return Err(Loi::Nhuong("tham_so của báo cáo không phải dict (Python lỗi)")),
-            }
+            None
         };
         if nguon.as_ref().and_then(J::chu) != Some(NGUON_MAY) {
-            kq.giu_may_chu.push(duong);
+            kq.giu_may_chu.push(c.duong.clone());
             continue;
         }
-        let khac = bc.try_get::<Option<i64>, _>("phien_ocr_id")? != phien_ocr_id
-            || !bang(&cot_j(&bc, "cac_phien")?.unwrap_or(J::Rong), &cac_phien)?
+        let khac = bc.try_get::<Option<i64>, _>("phien_ocr_id")? != c.phien_ocr_id
+            || !bang(&cot_j(&bc, "cac_phien")?.unwrap_or(J::Rong), &c.cac_phien)?
             || bc.try_get::<i64, _>("tep_id")? != tid
-            || !bang(&cot_j(&bc, "kiem")?.unwrap_or(J::Rong), &kiem)?
+            || !bang(&cot_j(&bc, "kiem")?.unwrap_or(J::Rong), &c.kiem)?
             || !bc.try_get::<bool, _>("cung_luc")?;
         if !khac {
             kq.khong_doi += 1;
@@ -250,11 +291,11 @@ pub async fn bao_cao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             "UPDATE bao_cao SET phien_ocr_id = $2, cac_phien = $3::jsonb, tep_id = $4, kiem = $5::jsonb, tao_luc = $6::timestamptz WHERE id = $1",
         )
         .bind(bc.try_get::<i64, _>("id")?)
-        .bind(phien_ocr_id)
-        .bind(&cac_s)
+        .bind(c.phien_ocr_id)
+        .bind(&c.cac_s)
         .bind(tid)
-        .bind(&kiem_s)
-        .bind(&luc_vn)
+        .bind(&c.kiem_s)
+        .bind(&c.luc_vn)
         .execute(&mut *g.kn)
         .await?;
         kq.sua += 1;
