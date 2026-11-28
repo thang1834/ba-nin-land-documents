@@ -290,14 +290,6 @@ export async function luuVo(ban: string, goc: string, tep: string[]) {
   } catch { /* mất mạng giữa chừng: lần sau lưu tiếp */ }
 }
 
-/** Bỏ khung trang đã lưu (tải lại để dùng bản mới — ban-web.ts taiLaiBanMoi, 28/11/2026 UX-8); dữ liệu đã lưu (KHO_API — bản đồ) giữ.
- *  Trang mở lại có mạng thì lưu khung của bản mới (luuVo). */
-export async function boKhungTrang() {
-  try {
-    await khoHam()?.delete(KHO_VO)
-  } catch { /* bỏ qua: luuVo vẫn bỏ khung cũ khi mã bản đổi */ }
-}
-
 /** assets/* của bản web đã tải trong trang này (theo Resource Timing). */
 export function tepDaTai(goc: string): string[] {
   const tien = goc.replace(/\/?$/, '/') + 'assets/'

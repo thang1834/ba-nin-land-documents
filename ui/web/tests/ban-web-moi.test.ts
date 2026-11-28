@@ -4,8 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { _datMoiTruong, trungTam } from '../src/api/trung-tam'
 import { _quenGoiY, banWeb, CHO_BAO_MS, ganTheoDoiBanWeb, goiYBanWeb, HEADER_BAN, kiemBanWeb, LECH_MS, maBanTrang, META_BAN, NHIP_KIEM_MS,
-  NHIP_THU_MS, RANH_MS, soBanWeb, taiLaiBanMoi, TUYEN_BAN } from '../src/api/ban-web'
-import { _datMoiTruongNgoaiTuyen, boKhungTrang, KHO_API, KHO_VO } from '../src/api/ngoai-tuyen'
+  NHIP_THU_MS, RANH_MS, soBanWeb, TUYEN_BAN } from '../src/api/ban-web'
 
 function trang(ma: string | null) {
   document.head.querySelectorAll(`meta[name="${META_BAN}"]`).forEach(m => m.remove())
@@ -284,27 +283,5 @@ describe('theo dõi bản mới', () => {
     thu()
     expect(taiLai).not.toHaveBeenCalled()
     expect(banWeb.bao).toBe(true)
-  })
-})
-
-describe('UX-8: tải lại để dùng bản mới', () => {
-  it('bỏ khung trang đã lưu rồi mới tải lại; bỏ không được vẫn tải lại', async () => {
-    const thuTu: string[] = []
-    await taiLaiBanMoi(async () => { thuTu.push('bo') }, () => { thuTu.push('tai') })
-    expect(thuTu).toEqual(['bo', 'tai'])
-    const taiLai = vi.fn()
-    await taiLaiBanMoi(async () => { throw new Error('kho hỏng') }, taiLai)
-    expect(taiLai).toHaveBeenCalledTimes(1)
-  })
-
-  it('bỏ khung trang chỉ xóa kho khung (KHO_VO), giữ dữ liệu bản đồ đã lưu (KHO_API)', async () => {
-    const xoa = vi.fn(async (_ten: string) => true)
-    _datMoiTruongNgoaiTuyen({ open: async () => { throw new Error('không mở') }, delete: xoa }, true)
-    await boKhungTrang()
-    expect(xoa.mock.calls.map(c => c[0])).toEqual([KHO_VO])
-    expect(xoa).not.toHaveBeenCalledWith(KHO_API)
-    _datMoiTruongNgoaiTuyen({ open: async () => { throw new Error('x') }, delete: async () => { throw new Error('hỏng') } }, true)
-    await expect(boKhungTrang()).resolves.toBeUndefined()
-    _datMoiTruongNgoaiTuyen(null, false)
   })
 })

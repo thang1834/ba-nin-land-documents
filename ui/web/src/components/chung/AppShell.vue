@@ -18,7 +18,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
 import { LoiApi } from '../../api/client'
 import { baoBanDoNgoaiTuyen } from '../../api/app-ba-nin'
-import { banWeb, ganTheoDoiBanWeb, maBanTrang, taiLaiBanMoi } from '../../api/ban-web'
+import { banWeb, ganTheoDoiBanWeb, maBanTrang } from '../../api/ban-web'
 import { themTrangQuanTri } from '../../api/quan-tri-goi'
 import { coNgoaiTuyen, dangKySw, luuVo, ngoaiTuyen, tepDaTai } from '../../api/ngoai-tuyen'
 import { taiSanBanDo } from '../../api/tai-san-ban-do'
@@ -175,7 +175,7 @@ watch(() => banWeb.bao, bao => {
   if (!bao) return
   toast.add({ id: 'ban-web-moi', title: 'Có bản mới', description: 'Tải lại trang để dùng bản mới (thao tác chưa lưu sẽ mất).',
     icon: 'material-symbols-light:autorenew', duration: 0,
-    actions: [{ label: 'Tải lại', color: 'neutral', variant: 'outline', size: 'sm', onClick: () => { void taiLaiBanMoi() } }] })
+    actions: [{ label: 'Tải lại', color: 'neutral', variant: 'outline', size: 'sm', onClick: () => taiLai() }] })
 })
 
 onMounted(() => { void khoiDongBanWeb() })
