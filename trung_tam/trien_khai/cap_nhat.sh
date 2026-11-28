@@ -1,16 +1,59 @@
 #!/usr/bin/env bash
 # Đổi sang bản mã mới trên máy chủ trung tâm (docs/may-chu-trung-tam.md mục 9). Chạy bằng root, sau khi dua_len.py đã giải nén
 # bản mới vào /opt/banin/moi:  bash cap_nhat.sh <mã bản> [<sha256 của banin-phu-phan-loai gửi một mình — dua_len.py --rust>]
-# Thứ tự: cài thư viện, cài phần Rust nếu gửi kèm (/opt/banin/moi/rust — dịch vụ cũ vẫn chạy) → dừng dịch vụ → đổi thư mục → nâng
-# cấu trúc CSDL → rust.env → chạy lại (cửa Rust chỉ khi đang bật) → phần vận hành (cai_van_hanh.sh) → kiểm sống.
+# Thứ tự: đọc head Alembic của bản mới (trước mọi thay đổi), cài thư viện, cài phần Rust nếu gửi kèm (/opt/banin/moi/rust — dịch vụ cũ
+# vẫn chạy) → dừng dịch vụ → đổi thư mục → nâng cấu trúc CSDL → rust.env → chạy lại (cửa Rust chỉ khi đang bật) → kiểm khói → đánh dấu
+# bản đã qua kiểm khói → phần vận hành (cai_van_hanh.sh).
 # Bản cũ nằm lại /opt/banin/cu tới lần cập nhật sau. Việc đang làm dở của máy làm việc hết hạn thuê thì được nhận lại (mục 5e).
+# Mọi thứ in ra đi vào /var/log/banin-cap-nhat.log (lượt trước: .truoc) và được chép ra màn hình: mất phiên ssh giữa chừng thì script vẫn
+# chạy tới cùng, kết quả đọc lại ở tệp đó.
+#
+# Bản mới không lên (alembic lỗi, systemd không chạy được, kiểm khói không đạt) thì TỰ LÙI — hàm lui_ban: bản cũ về lại /opt/banin/app và
+# chạy lại, bản hỏng giữ ở /opt/banin/hong tới lần đưa lên sau. KHÔNG hạ cấu trúc CSDL: bản cũ chạy trên cấu trúc mới, nên migration
+# chỉ được thêm (mục 6). Mã thoát:
+#    0  bản mới đang chạy
+#   41  đã tự lùi, bản cũ đang chạy lại
+#   42  không lùi được (chưa có bản cũ, không đổi được thư mục, hoặc bản cũ cũng không qua kiểm khói) — máy chủ đang KHÔNG phục vụ đủ
+#   43  đang có một lượt cap_nhat.sh khác chạy — lượt này không làm gì
+#   mã khác  hỏng trước khi dừng dịch vụ (mã đang chạy chưa đổi), hoặc cai_van_hanh.sh hỏng sau khi bản mới đã chạy — xem dòng cuối
+# Chỉ kiểm khói bản đang chạy, không đổi gì:  bash cap_nhat.sh kiem-khoi   (0 = đạt, 1 = không đạt)
 set -euo pipefail
 BAN="${1:-?}"
 GOC=/opt/banin
 MOI=$GOC/moi
 APP=$GOC/app
+CU=$GOC/cu
+HONG=$GOC/hong
 PY=$GOC/venv/bin/python
 VH_RUST=$GOC/van_hanh/banin-van-hanh-rust
+API=http://127.0.0.1:8600
+# Chờ bản mới (và bản cũ khi lùi) trả lời. Trước 28/11/2026 là 20 giây, khi hết hạn chỉ in câu báo. Nay hết hạn là LÙI, mà lùi nhầm một
+# bản tốt (máy 2 nhân đang bận sao lưu / OCR, nạp thêm module Rust khi bật) đắt hơn chờ thêm 20 giây — nên nới gấp đôi. Chưa đo riêng
+# thời gian khởi động trên máy thật; bản tốt thường qua ở vài giây đầu, hạn chỉ chạm tới khi bản hỏng.
+HAN_GIAY=40
+# Đạt lần đầu rồi còn chờ chừng này giây và kiểm lại: banin-tho hỏng lúc nạp mã thì chết sau một hai giây, systemd chạy lại sau 5 giây
+# (RestartSec) — giữa hai lần chết `is-active` vẫn báo đang chạy.
+ON_DINH_GIAY=6
+# Lượt kiểm lại cũng được thử tới chừng này giây: một lần hỏi chậm quá 2 giây lúc máy bận (sao lưu phút 05, máy làm việc vừa nhận lại
+# việc) không phải là bản hỏng — dịch vụ chết rồi sống lại thì đã có NRestarts bắt.
+KIEM_LAI_GIAY=10
+NHAT_KY=/var/log/banin-cap-nhat.log
+# Khóa một lượt: script sống qua mất ssh, nên người vận hành thấy "ssh thoát mã 255" rồi chạy lại ngay sẽ có hai lượt cùng dừng dịch vụ
+# và đổi app / cu / hong chéo nhau
+KHOA=/run/lock/banin-cap-nhat.lock
+# Tệp dấu trong thư mục bản mã: bản này đã qua kiểm khói. Chỉ bản có dấu mới được giữ làm bản cũ để lùi về (xem chỗ đổi thư mục).
+DAU_KIEM=DA_KIEM_KHOI
+MA_DA_LUI=41
+MA_KHONG_LUI=42
+MA_DANG_CHAY=43
+RUST_CU=
+RUST_MOI=
+CSDL_CU=
+DAU=
+DA_NANG=
+LY_DO=
+SUC_KHOE=
+TEE=
 # Lệnh vận hành (rust cai, rust chuan-bi): bản Rust đã bật (cai_van_hanh.sh --rust) → qua lệnh đã cài `banin-van-hanh` (vỏ chạy bản Rust,
 # mã 75 → bản Python). Chưa bật, hay chưa có lệnh (lần cài đầu) → van_hanh.py của BẢN MỚI ($1) như trước — không qua vỏ: bản Python vỏ
 # gọi (/opt/banin/van_hanh/van_hanh.py) là của bản cũ tới khi cai_van_hanh.sh ở cuối script này chép bản mới. Mã thoát giữ nguyên.
@@ -23,17 +66,247 @@ van_hanh() {
         "$PY" -X utf8 "$py" "$@"
     fi
 }
+
+# /api/v1/suc-khoe trả 200 → thân trả lời ở $SUC_KHOE. Tuyến này đọc bảng alembic_version: API sống và tới được CSDL.
+suc_khoe() {
+    SUC_KHOE=$(curl -fsS -m 2 "$API/api/v1/suc-khoe" 2>/dev/null)
+}
+
+# Một lượt kiểm khói, không cần đăng nhập: kiem_khoi <head Alembic của bản mã>. Chưa đạt → trả 1, lý do ở $LY_DO.
+# Head trống = không so cấu trúc (bản cũ sau khi lùi: cấu trúc có thể đã nâng lên bản mới).
+kiem_khoi() {
+    local dau=$1 goc=${TRUNG_TAM_WEB_GOC:-} ten=() trang
+    LY_DO='/api/v1/suc-khoe không trả lời'
+    suc_khoe || return 1
+    if [ -n "$dau" ]; then
+        LY_DO="cấu trúc CSDL chưa ở bản $dau của bản mã — /api/v1/suc-khoe trả $SUC_KHOE"
+        grep -q "\"ban_csdl\": *\"$dau\"" <<<"$SUC_KHOE" || return 1
+    fi
+    # Trang của bản web: gọi như Caddy gọi (tên miền + https của TRUNG_TAM_WEB_GOC) — gọi trần thì máy chủ trả 307 sang tên đó
+    goc=${goc%/}
+    [ -z "$goc" ] || ten=(-H "Host: ${goc#*://}" -H "X-Forwarded-Proto: ${goc%%://*}")
+    LY_DO='trang /lam-viec/ của bản web không trả 200 kèm HTML'
+    trang=$(curl -fsS -m 5 "${ten[@]}" "$API/lam-viec/" 2>/dev/null) || return 1
+    grep -qi '<html' <<<"$trang" || return 1
+    LY_DO='banin-tho không chạy'
+    systemctl is-active --quiet banin-tho || return 1
+    LY_DO=
+}
+
+# cho <số giây> <lệnh kiểm…>: thử lại mỗi nửa giây tới khi lệnh kiểm đạt hoặc hết hạn theo đồng hồ (ít nhất một lần thử; một lần thử
+# của kiem_khoi dài nhất 7 giây — hai lệnh curl có trần 2 và 5 giây)
+cho() {
+    local het=$((SECONDS + $1))
+    shift
+    while :; do
+        if "$@"; then
+            return 0
+        fi
+        [ "$SECONDS" -lt "$het" ] || return 1
+        sleep 0.5
+    done
+}
+
+# Head Alembic của bản mã ở thư mục $1 (không cần CSDL) — nhiều head thì cách nhau dấu cách
+doc_dau() {
+    (cd "$1" && runuser -u banin -- "$PY" -m alembic -c trung_tam/alembic.ini heads) | awk 'NF { printf "%s%s", (n++ ? " " : ""), $1 }'
+}
+
+# Số lần systemd đã phải tự chạy lại hai dịch vụ (đổi giữa hai lần hỏi = có dịch vụ vừa chết rồi sống lại)
+dem_chay_lai() {
+    systemctl show -p NRestarts --value banin-api banin-tho 2>/dev/null | xargs || true
+}
+
+# Kiểm khói đủ, gọi ngay sau `systemctl restart`: kiem_khoi_du <head | trống>. Đạt trong hạn, $ON_DINH_GIAY giây sau còn đạt, và trong
+# lúc đó systemd không phải tự chạy lại dịch vụ nào. Chưa đạt → trả 1, lý do ở $LY_DO.
+kiem_khoi_du() {
+    local dau=$1 chay_lai
+    chay_lai=$(dem_chay_lai)
+    if ! cho "$HAN_GIAY" kiem_khoi "$dau"; then
+        LY_DO="kiểm khói không đạt sau $HAN_GIAY giây: $LY_DO"
+        return 1
+    fi
+    sleep "$ON_DINH_GIAY"
+    if ! cho "$KIEM_LAI_GIAY" kiem_khoi "$dau"; then
+        LY_DO="kiểm khói lần hai (sau $ON_DINH_GIAY giây, thử tới $KIEM_LAI_GIAY giây) không đạt: $LY_DO"
+        return 1
+    fi
+    if [ "$(dem_chay_lai)" != "$chay_lai" ]; then
+        LY_DO='banin-api / banin-tho chết rồi được systemd chạy lại trong lúc kiểm khói'
+        return 1
+    fi
+}
+
+# Đọc + kiểm head Alembic của bản mới: kiem_dau <câu tả máy chủ đang ở trạng thái nào>. Lệnh alembic lỗi → trả 1, $DAU trống.
+# Đọc được mà không đúng một head → in câu rồi thoát 1.
+kiem_dau() {
+    DAU=$(doc_dau "$MOI") || {
+        DAU=
+        return 1
+    }
+    case "$DAU" in
+        '' | *[[:space:]]*)
+            echo "cap_nhat: bản mới phải có đúng một head Alembic (đang có: ${DAU:-không có}) — $1"
+            exit 1
+            ;;
+    esac
+}
+
+# Cửa Rust: chỉ khi đang chạy (đã bật bằng banin-van-hanh rust bat cua) thì nạp nhị phân mới. Không lùi vì lệnh này: unit không chạy
+# hay nhị phân hỏng (Type=simple) nó vẫn trả 0, và cửa chết thì Caddy tự gửi thẳng sang Python — chỉ cảnh báo khi systemd từ chối.
+chay_lai_cua() {
+    systemctl try-restart banin-cua \
+        || echo 'cap_nhat: CẢNH BÁO — banin-cua không khởi động lại được, Caddy tự gửi thẳng sang Python (journalctl -u banin-cua -n 50)'
+}
+
+# Thoát: đóng đầu ra của script rồi chờ tee (tối đa 5 giây) chép nốt dòng cuối ra màn hình / tệp nhật ký
+ket_thuc() {
+    local ma=$?
+    exec >&- 2>&-
+    for _ in $(seq 50); do
+        kill -0 "$TEE" 2>/dev/null || break
+        sleep 0.1
+    done
+    exit "$ma"
+}
+
+# banin-cua.service chép theo nhưng không bật (banin-van-hanh rust bat cua mới bật)
+chep_don_vi() {
+    install -m 644 "$APP"/trung_tam/trien_khai/banin-api.service "$APP"/trung_tam/trien_khai/banin-tho.service \
+        "$APP"/trung_tam/trien_khai/banin-cua.service /etc/systemd/system/
+}
+
+# Tự lùi: lui_ban <vì sao bản mới không lên>. Gọi sau khi đã đổi thư mục (bản mới ở $APP, bản cũ ở $CU); luôn thoát (41 / 42) và chỉ
+# thoát 41 khi bản cũ đã qua kiểm khói đủ.
+# Lùi mã, đơn vị systemd, thư viện Python (khi bản mới đổi file thư viện) và bộ Rust (khi lượt này vừa đổi — bằng `rust lui` sẵn có).
+# Không lùi: cấu trúc CSDL, rust.env (công tắc vốn giữ nguyên), phần vận hành (cai_van_hanh.sh chỉ chạy sau khi kiểm khói đạt).
+lui_ban() {
+    local ly_do=$1 ban_cu
+    trap - ERR
+    set +e
+    echo "cap_nhat: bản $BAN KHÔNG LÊN — $ly_do"
+    if [ ! -d "$CU/trung_tam" ]; then
+        echo "cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — chưa có bản cũ ở $CU (lần đưa lên đầu); xem: journalctl -u banin-api -u banin-tho -n 100"
+        exit $MA_KHONG_LUI
+    fi
+    ban_cu=$(cat "$CU/BAN" 2>/dev/null || echo '?')
+    echo "cap_nhat: tự lùi về bản $ban_cu …"
+    systemctl stop banin-api banin-tho 2>/dev/null
+    rm -rf "$HONG"
+    if { [ -e "$APP" ] && ! mv "$APP" "$HONG"; } || ! mv "$CU" "$APP"; then
+        echo "cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — không đổi được thư mục ($APP sang $HONG, $CU về $APP); dịch vụ đang dừng — xem: ls -l $GOC"
+        exit $MA_KHONG_LUI
+    fi
+    # Thư viện: mất mạng thì bỏ sớm (thử lại 1 lần, mỗi lần chờ 15 giây) — dịch vụ đang dừng, đừng kéo dài
+    if ! cmp -s "$APP/constraints.txt" "$HONG/constraints.txt" || ! cmp -s "$APP/requirements.txt" "$HONG/requirements.txt" \
+            || ! cmp -s "$APP/trung_tam/requirements.txt" "$HONG/trung_tam/requirements.txt"; then
+        "$PY" -m pip install -q --disable-pip-version-check --retries 1 --timeout 15 -r "$APP/requirements.txt" \
+            -r "$APP/trung_tam/requirements.txt" -c "$APP/constraints.txt" \
+            || echo 'cap_nhat: CẢNH BÁO — chưa cài lại được thư viện của bản cũ, bản cũ chạy trên thư viện của bản hỏng'
+    fi
+    chep_don_vi || echo 'cap_nhat: CẢNH BÁO — chưa chép lại được đơn vị systemd của bản cũ'
+    systemctl daemon-reload
+    if [ "$RUST_MOI" != "$RUST_CU" ]; then
+        if [ -n "$RUST_CU" ]; then
+            van_hanh "$APP"/trung_tam/trien_khai/van_hanh.py rust lui --bat-chap-viec \
+                || echo "cap_nhat: CẢNH BÁO — chưa lùi được bộ Rust về $RUST_CU (sudo banin-van-hanh rust lui)"
+        else
+            echo "cap_nhat: CẢNH BÁO — bộ Rust $RUST_MOI cài lần đầu ở lượt này vẫn giữ (chưa có bộ trước để lùi)"
+        fi
+    fi
+    systemctl restart banin-api banin-tho
+    chay_lai_cua
+    if [ -n "$DA_NANG" ] && [ "$DAU" != "$CSDL_CU" ]; then
+        echo "cap_nhat: CẢNH BÁO — cấu trúc CSDL đã nâng lên bản $DAU (trước: ${CSDL_CU:-không rõ}) và không hạ lại; bản cũ chạy trên cấu trúc mới"
+    fi
+    # Bản cũ cũng phải qua kiểm khói đủ (API, trang web, banin-tho không chết lặp) mới được báo là đã lùi — chỉ không so head
+    if kiem_khoi_du ''; then
+        echo "cap_nhat: ĐÃ TỰ LÙI — bản $ban_cu đang chạy lại — $SUC_KHOE." \
+            "Mã của bản $BAN giữ ở $HONG; nhật ký: journalctl -u banin-api -u banin-tho -n 100"
+        exit $MA_DA_LUI
+    fi
+    echo "cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — đã đổi về bản $ban_cu nhưng nó cũng không qua kiểm khói ($LY_DO);" \
+        "máy chủ đang KHÔNG phục vụ đủ. Mã của bản $BAN ở $HONG; xem: journalctl -u banin-api -u banin-tho -n 100"
+    exit $MA_KHONG_LUI
+}
+
+# Hỏng lúc chuyển bản đang chạy sang cu (dịch vụ đã dừng, bản mới chưa vào app — chưa tới vùng tự lùi): chạy lại dịch vụ với bản
+# còn ở app rồi thoát 42 — không để máy chủ nằm chết mà không có dòng báo nào.
+hong_luc_chuyen_ban_cu() {
+    trap - ERR
+    set +e
+    systemctl start banin-api banin-tho
+    echo "cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — không chuyển được bản đang chạy sang $CU ($1); bản mới CHƯA lên, đã chạy lại dịch vụ với" \
+        "bản đang ở $APP — kiểm: bash cap_nhat.sh kiem-khoi; xem: ls -l $GOC"
+    exit $MA_KHONG_LUI
+}
+
+# bash cap_nhat.sh kiem-khoi — chỉ chạy kiểm khói trên bản ĐANG chạy ở /opt/banin/app, không đổi gì: thử trên máy thật rằng bốn phép
+# kiểm đạt với một bản tốt, trước khi để một lượt đưa lên tự lùi theo chúng
+if [ "$BAN" = kiem-khoi ]; then
+    set -a
+    . /etc/banin/trung_tam.env
+    set +a
+    DAU=$(doc_dau "$APP")
+    if kiem_khoi "$DAU"; then
+        echo "cap_nhat: kiểm khói ĐẠT trên bản $(cat "$APP/BAN") đang chạy — $SUC_KHOE; số lần systemd tự chạy lại: $(dem_chay_lai)"
+        exit 0
+    fi
+    echo "cap_nhat: kiểm khói KHÔNG ĐẠT trên bản $(cat "$APP/BAN") đang chạy: $LY_DO"
+    exit 1
+fi
+
 [ -d "$MOI/trung_tam" ] || { echo "Chưa có bản mới ở $MOI"; exit 1; }
 
-[ -x "$PY" ] || python3 -m venv $GOC/venv
+# Một lượt một lúc (flock không chờ, giữ tới khi script thoát) — lấy khóa trước khi đụng bất cứ thứ gì, kể cả tệp nhật ký
+exec 9>"$KHOA"
+MA_KHOA=0
+flock -n 9 || MA_KHOA=$?
+if [ "$MA_KHOA" = 1 ]; then
+    echo "cap_nhat: đang có một lượt cập nhật khác chạy — lượt này không làm gì; theo dõi lượt kia: sudo tail -f $NHAT_KY"
+    exit $MA_DANG_CHAY
+elif [ "$MA_KHOA" != 0 ]; then
+    echo "cap_nhat: không lấy được khóa một lượt (flock thoát mã $MA_KHOA) — chưa làm gì"
+    exit 1
+fi
+
+# Từ đây script không được chết vì mất phiên ssh: bỏ qua HUP / PIPE, mọi đầu ra vào tệp nhật ký (ghi tệp không bao giờ hỏng vì màn
+# hình), tee chép ra màn hình — `tee -p`: màn hình mất thì vẫn ghi tệp. Chỉ `trap '' PIPE` là không đủ: echo ra ống đã đóng báo lỗi
+# và `set -e` giết script giữa lúc dịch vụ đang dừng.
+trap '' HUP PIPE
+[ ! -f "$NHAT_KY" ] || mv -f "$NHAT_KY" "$NHAT_KY.truoc"
+(umask 077 && : > "$NHAT_KY")
+exec > >(tee -p -a "$NHAT_KY" 9>&-) 2>&1
+TEE=$!
+trap ket_thuc EXIT
+echo "cap_nhat: $(date '+%F %T') đưa bản $BAN — nhật ký lượt này ở $NHAT_KY"
+CHUA_DUNG='dịch vụ chưa dừng, mã đang chạy chưa đổi (thư viện trong venv chung có thể đã cài dở)'
+trap 'echo "cap_nhat: hỏng ở dòng $LINENO trước khi dừng dịch vụ — $CHUA_DUNG"' ERR
+
+# Head Alembic của bản mới đọc TRƯỚC mọi thay đổi (venv chung, bộ Rust): file migration hỏng hay hai head thì dừng khi chưa đụng gì.
+# Lần cài đầu chưa có venv, hoặc thư viện đang cài không nạp nổi migration của bản mới: cài thư viện rồi mới đọc (trước phần Rust).
+DA_CAI='thư viện của bản mới đã cài vào venv chung; dịch vụ chưa dừng, mã đang chạy chưa đổi'
+if [ -x "$PY" ]; then
+    kiem_dau 'chưa đổi gì, bản đang chạy giữ nguyên' \
+        || echo 'cap_nhat: thư viện đang cài chưa đọc được head Alembic của bản mới (lỗi in ở trên) — cài thư viện của bản mới rồi đọc lại'
+else
+    python3 -m venv $GOC/venv
+fi
 "$PY" -m pip install -q --disable-pip-version-check -r "$MOI/requirements.txt" -r "$MOI/trung_tam/requirements.txt" -c "$MOI/constraints.txt"
 "$PY" -m compileall -q "$MOI/trung_tam" "$MOI/scripts" "$MOI/ui" >/dev/null   # thư mục mã thuộc root, dịch vụ không ghi .pyc được
+if [ -z "$DAU" ]; then
+    kiem_dau "$DA_CAI" || {
+        echo "cap_nhat: không đọc được head Alembic của bản mới (lỗi in ở trên) — $DA_CAI"
+        exit 1
+    }
+fi
 # Chromium + phông in PDF đơn (trang Nhập đơn trên bản web). Hỏng (mạng, kho gói) thì vẫn cập nhật: tuyến PDF trả 503 thieu_trinh_duyet,
 # lần cập nhật sau cài lại.
 bash "$MOI/trung_tam/trien_khai/cai_trinh_duyet.sh" || echo 'cap_nhat: CẢNH BÁO — chưa cài được trình duyệt in PDF (cai_trinh_duyet.sh)'
 # Phần Rust gửi kèm (dua_len.py --rust-ci: cả bộ CI có SHA256SUMS; --rust: một banin-phu-phan-loai, sha256 ở $2): rust cai
 # kiểm sha256, chạy thử từng nhị phân bằng người dùng banin rồi mới đổi /opt/banin/rust/hien_tai (bản trước giữ ở truoc —
 # banin-van-hanh rust lui). Hỏng thì GIỮ bản Rust đang dùng và vẫn đưa phần Python lên (công tắc Rust mặc định tắt). Không gửi kèm: giữ.
+RUST_CU=$(readlink "$GOC/rust/hien_tai" 2>/dev/null || true)
 CANH_BAO_RUST=
 if [ -d "$MOI/rust" ]; then
     if ! van_hanh "$MOI/trung_tam/trien_khai/van_hanh.py" rust cai "$MOI/rust" --ma "$MOI" ${2:+--sha256 "$2"}; then
@@ -42,36 +315,75 @@ if [ -d "$MOI/rust" ]; then
     fi
 fi
 rm -rf "$MOI/rust"
+RUST_MOI=$(readlink "$GOC/rust/hien_tai" 2>/dev/null || true)
 echo "$BAN" > "$MOI/BAN"
-
-systemctl stop banin-api banin-tho 2>/dev/null || true
-rm -rf $GOC/cu
-[ -d "$APP" ] && mv "$APP" $GOC/cu
-mv "$MOI" "$APP"
-
+CSDL_CU=$(curl -fsS -m 2 "$API/api/v1/suc-khoe" 2>/dev/null | sed -n 's/.*"ban_csdl": *"\([^"]*\)".*/\1/p' || true)
+[ "$DAU" = "$CSDL_CU" ] || echo "cap_nhat: lượt này nâng cấu trúc CSDL ${CSDL_CU:-(không rõ)} → $DAU"
+# Chuyển tiếp: bản đang chạy được đưa lên trước khi có tệp dấu (và chưa bản nào có dấu) — nó đang trả lời /suc-khoe thì coi là bản tốt
+if [ -n "$CSDL_CU" ] && [ -d "$APP" ] && [ ! -f "$APP/$DAU_KIEM" ] && [ ! -f "$CU/$DAU_KIEM" ]; then
+    touch "$APP/$DAU_KIEM"
+fi
+# Biến của dịch vụ (alembic cần chuỗi kết nối, kiểm khói cần TRUNG_TAM_WEB_GOC) — nạp khi dịch vụ còn chạy: hỏng thì chưa đụng gì
 set -a
 . /etc/banin/trung_tam.env
 set +a
-(cd "$APP" && runuser -u banin -- "$PY" -m alembic -c trung_tam/alembic.ini upgrade head)
 
-# banin-cua.service chép theo nhưng không bật (banin-van-hanh rust bat cua mới bật). rust.env: đường dẫn trỏ /opt/banin/rust/hien_tai,
-# công tắc giữ nguyên (lần đầu: trống = Python, phủ phân loại như trước) — hỏng thì chỉ cảnh báo: dịch vụ đã dừng, phải chạy lại.
-install -m 644 "$APP"/trung_tam/trien_khai/banin-api.service "$APP"/trung_tam/trien_khai/banin-tho.service \
-    "$APP"/trung_tam/trien_khai/banin-cua.service /etc/systemd/system/
+# Từ lúc dừng dịch vụ tới khi xong, Ctrl+C / lệnh kill thường (INT, TERM) không được cắt ngang: cắt giữa chừng là máy chủ nằm chết
+# hoặc một bản tốt bị bỏ dở chưa có dấu. (tee bị giết thì chưa chặn được — docs/may-chu-trung-tam.md mục 9, phần chưa làm.)
+trap '' INT TERM
+trap 'hong_luc_chuyen_ban_cu "lệnh ở dòng $LINENO: $BASH_COMMAND"' ERR
+systemctl stop banin-api banin-tho 2>/dev/null || true
+# Bản nào làm bản cũ (cu) để lùi về. T = thư mục có tệp dấu đã qua kiểm khói, D = có thư mục nhưng thiếu dấu, 0 = không có thư mục:
+#   app T, cu T / D / 0  → app thành cu (bản đang chạy là bản tốt mới nhất; cu trước đó bỏ)
+#   app D, cu T          → GIỮ cu; app (bản dở của một lượt bị ngắt) sang hong
+#   app D, cu D / 0      → app thành cu (chưa bản nào có dấu — như trước khi có tệp dấu)
+#   app 0, cu T / D      → GIỮ cu (lượt trước dừng giữa hai lần đổi thư mục: cu là bản duy nhất còn lại)
+#   app 0, cu 0          → lần cài đầu, không có bản cũ
+# Tức là: cu chỉ bị thay khi app có thật VÀ (app có dấu hoặc cu không có dấu). Không bao giờ xóa cu khi không có gì tốt hơn thế chỗ.
+if [ -d "$APP" ] && { [ -f "$APP/$DAU_KIEM" ] || [ ! -f "$CU/$DAU_KIEM" ]; }; then
+    rm -rf "$CU" "$HONG"
+    mv "$APP" "$CU"
+else
+    rm -rf "$HONG"
+    if [ -d "$APP" ]; then
+        echo "cap_nhat: bản $(cat "$APP/BAN" 2>/dev/null || echo '?') ở $APP chưa từng qua kiểm khói (lượt đưa lên trước bị ngắt) —" \
+            "chuyển sang $HONG; giữ bản $(cat "$CU/BAN" 2>/dev/null || echo '?') ở $CU làm bản cũ để lùi về"
+        mv "$APP" "$HONG"
+    elif [ -d "$CU" ]; then
+        echo "cap_nhat: $APP không có (lượt trước dừng giữa lúc đổi thư mục) — giữ bản $(cat "$CU/BAN" 2>/dev/null || echo '?') ở $CU" \
+            'làm bản cũ để lùi về'
+    fi
+fi
+# Từ đây dịch vụ đã dừng và bản cũ đã nằm ở cu: lệnh nào hỏng cũng tự lùi, không để máy chủ nằm chết
+trap 'lui_ban "lệnh ở dòng $LINENO của cap_nhat.sh hỏng: $BASH_COMMAND"' ERR
+mv "$MOI" "$APP"
+
+# Cả lượt nâng chạy trong MỘT giao dịch (migrations/env.py không đặt transaction_per_migration, PostgreSQL có DDL trong giao dịch):
+# lỗi ở bản nào thì cấu trúc về nguyên như trước lượt này
+(cd "$APP" && runuser -u banin -- "$PY" -m alembic -c trung_tam/alembic.ini upgrade head) \
+    || lui_ban 'alembic upgrade head lỗi (cả lượt nâng nằm trong một giao dịch: cấu trúc CSDL giữ như trước)'
+DA_NANG=1
+
+chep_don_vi || lui_ban 'không chép được đơn vị systemd của bản mới'
+# rust.env: đường dẫn trỏ /opt/banin/rust/hien_tai, công tắc giữ nguyên (lần đầu: trống = Python, phủ phân loại như trước) — hỏng thì
+# chỉ cảnh báo: dịch vụ đã dừng, phải chạy lại.
 van_hanh "$APP"/trung_tam/trien_khai/van_hanh.py rust chuan-bi || echo 'cap_nhat: CẢNH BÁO — chưa ghi được /etc/banin/rust.env'
 systemctl daemon-reload
 systemctl enable -q banin-api banin-tho
 systemctl restart banin-api banin-tho
-systemctl try-restart banin-cua      # chỉ khi đang chạy (đã bật bằng banin-van-hanh rust bat cua): nạp nhị phân mới
-bash "$APP"/trung_tam/trien_khai/cai_van_hanh.sh     # sao lưu, tự kiểm… theo bản mới (không đè cấu hình đã có)
+chay_lai_cua
 
-for _ in $(seq 40); do
-    if tra=$(curl -fsS -m 2 http://127.0.0.1:8600/api/v1/suc-khoe 2>/dev/null); then
-        echo "cap_nhat: bản $BAN đang chạy — $tra"
-        [ -z "$CANH_BAO_RUST" ] || echo "$CANH_BAO_RUST"
-        exit 0
-    fi
-    sleep 0.5
-done
-echo 'cap_nhat: API không trả lời sau 20 giây — xem: journalctl -u banin-api -n 50'
-exit 1
+# Kiểm khói: /api/v1/suc-khoe (API + CSDL), cấu trúc CSDL đúng head của bản mã, trang /lam-viec/ của bản web, banin-tho đang chạy
+kiem_khoi_du "$DAU" || lui_ban "$LY_DO"
+trap - ERR
+touch "$APP/$DAU_KIEM" \
+    || echo "cap_nhat: CẢNH BÁO — chưa ghi được tệp dấu $APP/$DAU_KIEM: lượt đưa lên sau sẽ coi bản này là bản dở, lùi thì về bản trước nó"
+
+# Phần vận hành (sao lưu, tự kiểm…) theo bản mới, không đè cấu hình đã có — chỉ sau khi bản mới đã chạy, để lùi thì không phải lùi phần này
+if ! bash "$APP"/trung_tam/trien_khai/cai_van_hanh.sh; then
+    echo "cap_nhat: CẢNH BÁO — bản $BAN đang chạy nhưng cai_van_hanh.sh hỏng: phần vận hành (sao lưu, tự kiểm) còn theo bản trước —" \
+        'chạy lại dua_len.py với --chi-van-hanh'
+    exit 1
+fi
+echo "cap_nhat: bản $BAN đang chạy — $SUC_KHOE"
+[ -z "$CANH_BAO_RUST" ] || echo "$CANH_BAO_RUST"

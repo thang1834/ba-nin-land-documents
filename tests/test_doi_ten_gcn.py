@@ -341,6 +341,21 @@ def test_thu_muc_khong_ghi_duoc_thi_khong_doi_va_nhat_ky_cu_hong_bo_qua(tmp_path
     assert kq == [('2.pdf', 'CI540229.pdf', '')] and len(DT.doc_nhat_ky(tm)) == 3
 
 
+def test_nhat_ky_chu_bang_dau_bang_la_o_chu(tmp_path, DT, monkeypatch):
+    """BM-9: tên file / mã '=…' trong hai file nhật ký (đổi tên, đọc mã) là ô chữ — không thành công thức khi mở, đọc lại đúng chữ."""
+    import openpyxl
+    f = tmp_path / f'{DT.TIEN_TO_NHAT_KY}_20261128_000000.xlsx'
+    DT._luu_nhat_ky(f, [{'Thời điểm': '2026-11-28 08:00:00', 'Tên cũ': '=1+1.pdf', 'Tên mới': '=HYPERLINK("http://x.invalid").pdf',
+                         'Mã GCN': 'CI 540230', 'Kết quả': ''}])
+    (d,) = DT._doc_mot_nhat_ky(f)
+    assert (d['Tên cũ'], d['Tên mới']) == ('=1+1.pdf', '=HYPERLINK("http://x.invalid").pdf')
+    monkeypatch.setattr(DT, 'nhat_ky_doc', lambda tm, kho: ({}, [{'Tên file': '=x.pdf', 'Đọc lúc': None, 'Mã máy đọc': '=1'}]))
+    ws = openpyxl.load_workbook(tmp_path / DT._luu_nhat_ky_doc(tmp_path, {}, ['=x.pdf'])).active
+    for w in (ws, openpyxl.load_workbook(f).active):
+        assert not [c.coordinate for hang in w.iter_rows() for c in hang if c.data_type == 'f']
+    assert (ws.cell(2, 3).value, ws.cell(2, 5).value) == ('=x.pdf', '=1')          # Tên file, Mã máy đọc
+
+
 # Chữ RapidOCR đọc thật trên bản quét (13/11/2026): chữ có dấu hay rụng — mẫu nhận trang phải chịu được
 _BIA = [['CNG HOA XA HI CHU NGHA VIT NAM', 0.5, 0.1, 0.9, 0.12, 0.9], ['GIY CHNG NHN', 0.6, 0.4, 0.8, 0.45, 0.95],
         ['QUYEN SU DUNG DAT', 0.6, 0.46, 0.8, 0.48, 0.9], ['DE 545293', 0.8, 0.9, 0.9, 0.92, 0.99]]

@@ -13,15 +13,16 @@ export function useMayThoCuaToi(cungMay = false) {
   const tenMay = ref('')
   let hen: ReturnType<typeof setInterval> | undefined
   let dung = false
-  async function nap() {
+  /** `theoNhip`: lượt hỏi theo nhịp — lượt sau là lần thử lại, nên tắt thử lại của lớp gọi chung (không dồn yêu cầu khi máy chủ bận). */
+  async function nap(theoNhip = false) {
     try {
-      tt.value = await tinhTrangMayTho(tenMay.value, cungMay)
+      tt.value = await tinhTrangMayTho(tenMay.value, cungMay, theoNhip ? { thuLai: false } : undefined)
     } catch { /* mất mạng: giữ lần trước, lượt sau hỏi lại */ }
   }
   void (async () => {
     tenMay.value = await docTenMay()
     await nap()
-    if (!dung) hen = setInterval(() => { void nap() }, NHIP_MAY_THO_MS)
+    if (!dung) hen = setInterval(() => { void nap(true) }, NHIP_MAY_THO_MS)
   })()
   onBeforeUnmount(() => {
     dung = true

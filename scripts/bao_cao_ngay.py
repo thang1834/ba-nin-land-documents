@@ -184,10 +184,15 @@ def chu_thon(cap_xa):
     return {'Xã': 'Thôn', 'Phường': 'TDP'}.get(cap_xa, '')
 
 
-def _o(ws, o, gia_tri=None, *, dam=False, mau_chu=None, nen=None, dinh_dang=None, canh=None, doc='center', xuong_dong=False, vien=True):
+def _o(ws, o, gia_tri=None, *, dam=False, mau_chu=None, nen=None, dinh_dang=None, canh=None, doc='center', xuong_dong=False, vien=True,
+       chu=False):
+    """chu: ô nhận chữ tự do (tên thôn, ô sheet phụ) — chữ '=…' giữ là ô chữ (excel_io.dat_chu), không thành công thức; công thức của
+    báo cáo (tổng, tham chiếu) gán với chu=False."""
     c = ws[o] if isinstance(o, str) else ws.cell(*o)
     if gia_tri is not None:
         c.value = gia_tri
+        if chu:
+            excel_io.chu_thuan(c)
     c.font = Font(name=FONT, size=11, bold=dam, color=mau_chu)
     if nen:
         c.fill = PatternFill('solid', fgColor=nen)
@@ -241,8 +246,8 @@ def tao_mau(ten_dia_ban, thon, cap_xa='', ky=''):
         r = DONG_THON + i
         ws.row_dimensions[r].height = 24.75
         _o(ws, (r, 1), i + 1, canh='center')
-        _o(ws, (r, 2), t)
-        for c in range(3, SO_COT_GOC + 1):                           # công thức lấy số từ sheet thôn: cap_nhat_khung
+        _o(ws, (r, 2), t, chu=True)
+        for c in range(3, SO_COT_GOC + 1):                          # công thức lấy số từ sheet thôn: cap_nhat_khung
             _o(ws, (r, c), dinh_dang=DD_SO)
     _o(ws, (dong_tong, 1), dam=True)
     _o(ws, (dong_tong, 2), 'TỔNG CỘNG', dam=True)
@@ -580,7 +585,8 @@ def _sheet_phu(wb, ten, tieu_de, chu_thich, cot, nhom, so_cot_gop=0):
     for i, dong in enumerate(nhom, 1):
         for j, d in enumerate(dong):
             for c, v in enumerate((i, *d), 1):
-                _o(ws, (r + j, c), v if j == 0 or c > so_cot_gop + 1 else None, canh='center' if c == 1 else 'left', xuong_dong=True)
+                _o(ws, (r + j, c), v if j == 0 or c > so_cot_gop + 1 else None, canh='center' if c == 1 else 'left', xuong_dong=True,
+                   chu=True)
         if len(dong) > 1:
             for c in range(1, so_cot_gop + 2):
                 ws.merge_cells(start_row=r, start_column=c, end_row=r + len(dong) - 1, end_column=c)

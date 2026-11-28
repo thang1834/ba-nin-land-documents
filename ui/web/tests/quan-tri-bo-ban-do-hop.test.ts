@@ -30,7 +30,8 @@ describe('mục Bộ bản đồ: file .dgn của bộ ở hộp riêng', () => 
     const Vo = defineComponent({ setup: () => () => h(TooltipProvider, null, () => h(MucBoBanDo, { diaBanId: 1 })) })
     const w = mount(Vo, { global: { plugins: [ui], stubs: { ViecMayTho: true } }, attachTo: document.body })
     await flushPromises()
-    expect(w.text()).toContain('Các bộ bản đồ')
+    expect(w.find('section[aria-label="Các bộ bản đồ"]').exists()).toBe(true)        // không tiêu đề h2 (28/11/2026), còn aria-label
+    expect(w.find('button[aria-label="Thêm bộ"]').exists()).toBe(true)                 // nút ＋ ở thanh công cụ bảng
     expect(w.text()).toContain('Hồng Thái')
     expect(document.body.textContent).not.toContain('DC1.dgn')         // mới vào mục: không bảng file nào, không hộp nào mở
     expect(xin).toEqual([])

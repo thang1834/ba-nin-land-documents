@@ -17,6 +17,7 @@
 //   - ghim dòng lên đầu bảng (`ghim`: dòng nào ghim — luôn ở trên, không theo sắp xếp / trang); lớp CSS của dòng (`lopDong`);
 //   - mở rộng dòng: slot `#mo-rong` nhận `{ dong }` → thêm cột mũi tên, `moRongDuoc` = dòng nào mở được;
 //   - bấm vào dòng (ngoài nút / liên kết): `@bam`;
+//   - nút riêng của trang ở thanh công cụ, ngay sau nút Ẩn / hiện cột: slot `#cong-cu` (28/11/2026 — nút ＋ Thêm … của trang Quản trị);
 //   - kéo thả đổi thứ tự dòng (`keoTha` + `@sap-lai` nhận mảng theo thứ tự mới): bảng khi đó không sắp xếp, không tìm, không chia trang
 //     (thứ tự là dữ liệu), không dùng cùng ghim / mở rộng.
 // Ô mặc định là văn bản thuần (không v-html). Logic thuần ở bang-du-lieu.ts.
@@ -60,7 +61,7 @@ const props = withDefaults(defineProps<{
   moRongDuoc: () => true, keoTha: false, onBam: undefined, nhoLoc: '', sttTu: 0 })
 const emit = defineEmits<{ 'update:chon': [string[]]; 'sap-lai': [T[]] }>()
 const slots = defineSlots<{ [ten: `o-${string}`]: (p: { dong: T; viTri: number }) => unknown } & {
-  'mo-rong'?: (p: { dong: T }) => unknown; trong?: () => unknown }>()
+  'mo-rong'?: (p: { dong: T }) => unknown; trong?: () => unknown; 'cong-cu'?: () => unknown }>()
 
 const bang = useTemplateRef<{ tableApi?: Table<T>; tableRef?: HTMLTableElement | null }>('bang')
 function khoaCua(d: T, i = -1): string {
@@ -206,7 +207,7 @@ const hienPhanTrang = computed(() => chiaTrang.value && props.dong.length > CO_T
 // ---- thanh công cụ
 const coTim = computed(() => !props.khongTim && !props.keoTha && props.dong.length > NGUONG_TIM)
 const coMenuCot = computed(() => cotDuLieu.value.length > NGUONG_AN_COT)
-const coThanh = computed(() => coTim.value || coMenuCot.value || cotLoc.value.length > 0 || (!!props.tenCsv && props.dong.length > 0))
+const coThanh = computed(() => coTim.value || coMenuCot.value || cotLoc.value.length > 0 || (!!props.tenCsv && props.dong.length > 0) || !!slots['cong-cu'])
 
 function taiCsv() {
   const cot = cotDuLieu.value.filter(c => hienCot.value[c.khoa] !== false)
@@ -278,6 +279,7 @@ const UI = computed(() => ({
             <UButton :icon="bieuTuong('view_column')" color="neutral" variant="ghost" size="sm" aria-label="Ẩn / hiện cột" />
           </UTooltip>
         </UDropdownMenu>
+        <slot name="cong-cu" />
       </div>
     </div>
 

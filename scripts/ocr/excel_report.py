@@ -30,6 +30,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 import config
 import loi_rust
+from excel_io import dat_chu
 from ocr import validate
 from ocr.review import COT_NGAY_TU_DO, nam_sinh, sach
 
@@ -134,8 +135,8 @@ def chu_ngay(value):
 
 
 def _set_value(cell, col_letter, value):
-    """Đặt giá trị đúng kiểu: cột diện tích là số; còn lại là chữ (giữ 0 đầu, ngày dd/mm/yyyy dạng chữ). Chuỗi bắt đầu '=' không
-    thành công thức."""
+    """Đặt giá trị đúng kiểu: cột diện tích là số; còn lại là chữ (giữ 0 đầu, ngày dd/mm/yyyy dạng chữ). Chuỗi bắt đầu '=' giữ nguyên
+    văn trong một ô chữ, không thành công thức (excel_io.dat_chu — trước 28/11/2026 thêm dấu nháy vào đầu chuỗi)."""
     if value is None or value == '':
         cell.value = None
         return
@@ -147,13 +148,10 @@ def _set_value(cell, col_letter, value):
         try:
             cell.value = float(value) if not isinstance(value, (int, float)) else value
         except (TypeError, ValueError):
-            cell.value = sach(str(value))
+            dat_chu(cell, sach(str(value)))
         cell.number_format = '0.0'
         return
-    s = ILLEGAL_CHARACTERS_RE.sub('', str(value))   # ký tự điều khiển lẫn trong chữ OCR → openpyxl từ chối cả file
-    if s.startswith('='):
-        s = "'" + s    # không để chuỗi nguồn thành công thức
-    cell.value = s
+    dat_chu(cell, ILLEGAL_CHARACTERS_RE.sub('', str(value)))   # ký tự điều khiển lẫn trong chữ OCR → openpyxl từ chối cả file
     cell.number_format = '@'
 
 
@@ -246,7 +244,7 @@ def _dien_bao_cao(out_path, info, rows, chua_dat, stats, batch_id):
                     continue                  # không gõ đè cột công thức
                 _set_value(ws[f'{col_letter}{r}'], col_letter, value)
             ws[f'A{r}'].value = stt
-            ws[f'B{r}'].value = row.get('B') or None       # mã ĐVHC cấp xã (ocr/dia_chi.ma_xa); trống = chưa tra được
+            dat_chu(ws[f'B{r}'], row.get('B') or None)     # mã ĐVHC cấp xã (ocr/dia_chi.ma_xa); trống = chưa tra được
             ws[f'B{r}'].number_format = '@'
             co_cccd = validate.la_cccd(row.get('I'))
             for col_letter, formula in info['formulas'].items():
@@ -270,7 +268,7 @@ def _dien_bao_cao(out_path, info, rows, chua_dat, stats, batch_id):
         n_cd = fill_sheet(ws_cd, [(i, row, validate.ly_do_xem_lai(row)) for i, row in enumerate(chua_dat, 1)])
         for i, row in enumerate(chua_dat):
             cell = ws_cd.cell(DATA_FIRST_ROW + i, ly_do_col)
-            cell.value = sach(' | '.join(dict.fromkeys([row.get('_ly_do_chua_dat', '')] + list(row.get('_issues', [])))))
+            dat_chu(cell, sach(' | '.join(dict.fromkeys([row.get('_ly_do_chua_dat', '')] + list(row.get('_issues', []))))))
             cell.font, cell.alignment = FONT, Alignment(wrap_text=True, vertical='top')
 
     _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd)
@@ -316,7 +314,7 @@ def _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd):
             if col == 8 and v not in ('', None):
                 _set_value(cell, 'AA', v)
             else:
-                cell.value = sach(v) if v not in ('', None) else None
+                dat_chu(cell, sach(v) if v not in ('', None) else None)
                 if col in (2, 4, 5, 6):
                     cell.number_format = '@'
             cell.font, cell.border = FONT, o_vien
@@ -324,11 +322,11 @@ def _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd):
         r += 1
     # File bỏ qua / dòng loại bỏ khi rà soát: STT trống
     for sk in stats.get('bo_qua', []):
-        ws.cell(r, 2).value = sach(sk.get('ma_ho_so', ''))
-        ws.cell(r, 9).value = sach(sk.get('ten_file', '')) if sk.get('loai') == 'GCN' else ''
-        ws.cell(r, 10).value = sach(sk.get('ten_file', '')) if sk.get('loai') != 'GCN' else ''
+        dat_chu(ws.cell(r, 2), sach(sk.get('ma_ho_so', '')))
+        dat_chu(ws.cell(r, 9), sach(sk.get('ten_file', '')) if sk.get('loai') == 'GCN' else '')
+        dat_chu(ws.cell(r, 10), sach(sk.get('ten_file', '')) if sk.get('loai') != 'GCN' else '')
         ws.cell(r, 12).value = 'Bỏ qua / lỗi'
-        ws.cell(r, 13).value = sach(sk.get('ly_do', ''))
+        dat_chu(ws.cell(r, 13), sach(sk.get('ly_do', '')))
         for col in range(1, len(DOI_CHIEU_HEADERS) + 1):
             ws.cell(r, col).font = FONT
             ws.cell(r, col).border = o_vien
