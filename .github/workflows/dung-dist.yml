@@ -1,7 +1,7 @@
 # Dựng lại ui/web/dist sau mỗi lần gộp vào main có đổi nguồn giao diện, rồi tự commit (12/11/2026).
 # PR không kèm dist nữa: nhánh nào cũng chỉ sửa ui/web/src, bản dựng do workflow này ghi — hết xung đột file băm giữa các PR.
 # 24/11/2026: chạy trên máy chạy riêng (self-hosted, miễn phí) thay máy của GitHub — workflow này chạy hơn 200 lượt / tháng, là phần
-# tốn hạn mức Actions của kho riêng tư nhiều nhất; hạn mức để dành cho job ARM64 của rust.yml (chỉ chạy tay khi đưa lên Oracle).
+# tốn hạn mức Actions của kho riêng tư nhiều nhất; hạn mức để dành cho arm64.yml (bộ Oracle, chỉ chạy tay khi đưa lên).
 # Máy chạy riêng là máy chính: dùng thẳng Node / npm đã cài ở đó (không setup-node, không npm install -g — tránh đổi npm của máy),
 # chỉ kiểm đúng bản. Máy chạy riêng tắt thì việc nằm chờ; cần gấp thì dựng tay (docs/bao-tri.md mục 3b). Commit bằng GITHUB_TOKEN
 # nên không kích workflow nào khác.
@@ -24,6 +24,8 @@ permissions:
 
 jobs:
   dist:
+    # 28/11/2026: kho phụ (bản sao main chỉ để chạy arm64.yml, docs/bao-tri.md mục 3b) không có máy chạy riêng — bỏ qua, không treo việc
+    if: github.repository == 'thang1834/ba-nin-land-documents'
     runs-on: [self-hosted, Windows]
     timeout-minutes: 15
     defaults:
