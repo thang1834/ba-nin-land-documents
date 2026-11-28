@@ -152,8 +152,14 @@ class May:
             _ghi(goc / 'bin' / 'banin-van-hanh', LENH_PY)
         s = (TK / 'cap_nhat.sh').read_text(encoding='utf-8')
         p = goc.as_posix()
+        # lệnh giả của bin/ phải đứng đầu PATH ngay trong script (cùng dòng GOC=, không lệch số dòng): bash.exe của Git chèn mingw64/bin
+        # (có curl.exe thật) lên trước khi PATH chưa có nó — máy chạy CI (PATH chỉ có Git/cmd) gọi curl thật, kiểm khói nào cũng hỏng
+        # (lượt CI 28/11/2026, 51 ca đỏ). PATH của bash cần /c/… (chữ ổ đĩa có dấu hai chấm cắt hỏng PATH)
+        bin_ = (goc / 'bin').as_posix()
+        if len(bin_) > 1 and bin_[1] == ':':
+            bin_ = f'/{bin_[0].lower()}{bin_[2:]}'
         # hạn chờ rút ngắn (đo bằng đồng hồ thật); lượt kiểm lại 3 giây: đủ cho một lần thử lại dù vừa qua ranh giới giây
-        for cu, moi, lan in (('GOC=/opt/banin\n', f'GOC="{p}/opt"\n', 1), ('. /etc/banin/trung_tam.env\n', f'. "{p}/etc/trung_tam.env"\n', 2),
+        for cu, moi, lan in (('GOC=/opt/banin\n', f'GOC="{p}/opt"; PATH="{bin_}:$PATH"\n', 1), ('. /etc/banin/trung_tam.env\n', f'. "{p}/etc/trung_tam.env"\n', 2),
                              (' /etc/systemd/system/\n', f' "{p}/systemd/"\n', 1), ('HAN_GIAY=40\n', 'HAN_GIAY=1\n', 1),
                              ('KIEM_LAI_GIAY=10\n', 'KIEM_LAI_GIAY=3\n', 1),
                              ('NHAT_KY=/var/log/banin-cap-nhat.log\n', f'NHAT_KY="{p}/cap-nhat.log"\n', 1),
