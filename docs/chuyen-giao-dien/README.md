@@ -21,6 +21,7 @@ Nhánh tích hợp: `claude/giao-dien-moi`, cắt từ `main` ở `335df54`. M�
 | [06-ban-do.md](06-ban-do.md) | Bản đồ (hai tab) |
 | [07-tien-do-bao-cao-hoi-dap-quan-tri.md](07-tien-do-bao-cao-hoi-dap-quan-tri.md) | Tiến độ, Báo cáo ngày, Hỏi đáp, Quản trị kho |
 | [quy-uoc.md](quy-uoc.md) | **Đọc trước khi làm trang:** bố cục mã, chạy máy chủ thử ở 8502, cách thêm một trang (máy chủ + SPA + test), quy ước API chốt, danh sách kiểm "chốt máy chủ", fixture test, kết quả thử build / Nuitka |
+| [nang-nuxt-ui-4-13.md](nang-nuxt-ui-4-13.md) | Nâng Nuxt UI 4.12.0 → 4.13.1 (từ 30/11/2026) và kế hoạch thay các chỗ tự dựng bằng component Nuxt UI v4 chuẩn: thay đổi của bản mới, bảng rà soát, thứ tự PR, cách kiểm, cách quay về |
 | [thay-doi-trong-khi-chuyen.md](thay-doi-trong-khi-chuyen.md) | Thay đổi thêm vào trang Streamlit trong lúc chuyển, để phiên trang port sang |
 
 Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại ở `87b3579`. **Phần "# Bổ sung sau soát" ở cuối mỗi bản có hiệu lực cao hơn phần thân**: mục A sửa chỗ sai, mục B bổ sung chỗ sót, mục D là danh sách kiểm hành vi phải giữ mà PR trang phải đánh dấu đủ.

@@ -16,6 +16,8 @@ Quy ước: "suy luận" nghĩa là người nghiên cứu hoặc người rà s
 
 ## 1. Giao diện: Vue 3 + Vite + Nuxt UI v4 (plugin Vite, không dùng framework Nuxt)
 
+> **Bản đang dùng và bản đích (28/11/2026).** Đang ghim `@nuxt/ui` **4.12.0** (`ui/web/package.json`). Bản đích **4.13.1** (phát hành 23/11/2026; 4.12.1 / 4.12.2 ngày 16/11 là bản vá bảo mật, 4.13.0 ngày 18/11 thêm `UToggle` / `UToggleGroup`, `useToast().promise`; không có thay đổi phá vỡ, peer chỉ thêm `eslint-plugin-better-tailwindcss` tùy chọn). Nâng từ **30/11/2026** (tuổi tối thiểu 7 ngày — BM-4 của [ke-hoach-cai-thien.md](../ke-hoach-cai-thien.md)): `cd ui/web ; npm ci ; npm install --save-exact @nuxt/ui@4.13.1 ; npm run check`. Quay về: ghim lại `4.12.0`. Kế hoạch nâng và chuyển các chỗ tự dựng sang component chuẩn: [nang-nuxt-ui-4-13.md](nang-nuxt-ui-4-13.md). Phần dưới là ghi chép tra cứu ngày 10/11/2026 — số phiên bản trong đó là của lúc ấy.
+
 ### Đã kiểm chứng
 
 **Phiên bản và môi trường**
@@ -96,7 +98,7 @@ Dựa trên cấu trúc dashboard-vue, đã áp các chỉnh sửa của ngườ
 ```powershell
 cd "C:/Users/x/Desktop/Dự án có dấu/ui/web"
 npm create vite@latest . -- --template vue-ts      # hoặc chép file từ template
-npm i @nuxt/ui@4.12.0 vue@3.5.45 vue-router@5.4.0 tailwindcss@4.3.5 zod@4 @vueuse/core
+npm i @nuxt/ui@4.12.0 vue@3.5.45 vue-router@5.4.0 tailwindcss@4.3.5 zod@4 @vueuse/core   # bản lúc dựng 10/11/2026; nâng: xem đầu mục 1
 npm i -D vite@8 @vitejs/plugin-vue@6 typescript@6.0.3 vue-tsc@3.3.14 vitest@5.1.0 @vue/test-utils@2.5.1 happy-dom @iconify-json/lucide
 ```
 - Ghim TypeScript 6.x (vue-tsc hỏng với TS 7).

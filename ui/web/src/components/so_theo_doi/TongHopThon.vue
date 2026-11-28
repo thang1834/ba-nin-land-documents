@@ -28,6 +28,7 @@ const cot = computed<Cot<Dong>[]>(() => [
 </script>
 
 <template>
+  <!-- không chia trang có chủ đích: mỗi thôn / thôn cũ của xã một dòng (vài chục là nhiều nhất), cuộn trong khung 300 px -->
   <BangDuLieu class="max-w-4xl" :cot="cot" :dong="dong" khoa-dong="ten" :co-trang="0" khong-tim :cao="300" :dang-tai="dangTai"
               :lop-dong="d => (d.ten === chon ? 'gtdd-thon-chon' : 'cursor-pointer')" @bam="d => emit('chon', d.ten === chon ? '' : d.ten)">
     <template #o-xong="{ dong: d }">{{ d.xong }}</template>
