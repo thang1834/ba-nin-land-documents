@@ -21,10 +21,10 @@ use crate::{Kq, Loi, gia_tri_loi, khoa_loi, khong_chac, loi_tep, ten};
 const NEN_META: &str = "D6E4F0";
 const NEN_DU_LIEU: &str = "FFF2CC";
 
-/// Giá trị gán vào ô sau `sach` (chữ bỏ ký tự điều khiển, rồi như gán chuỗi của openpyxl).
+/// Giá trị gán vào ô sau `sach` (chữ bỏ ký tự điều khiển, rồi `dat_chu`: chữ "=…" giữ là ô chữ, không thành công thức).
 fn gan(g: GiaTri) -> Kq<GiaTri> {
     Ok(match g {
-        GiaTri::Chu(s) => GiaTri::tu_chu(&sach(&s))?,
+        GiaTri::Chu(s) => GiaTri::chu_thuan(&sach(&s))?,
         g => g,
     })
 }
@@ -32,7 +32,7 @@ fn gan(g: GiaTri) -> Kq<GiaTri> {
 /// `_sach(v)` rồi gán.
 fn gan_v(v: &V) -> Kq<GiaTri> {
     match v.that() {
-        V::Chu(s) => Ok(GiaTri::tu_chu(&sach(s))?),
+        V::Chu(s) => Ok(GiaTri::chu_thuan(&sach(s))?),
         v => gia_tri_o(v),
     }
 }
@@ -85,7 +85,7 @@ pub fn mo_ghi(path: &Path) -> Kq<So<'static>> {
     }
     for (r, c, nho) in doi {
         let g = match nho {
-            GiaTri::Chu(s) | GiaTri::Loi(s) => GiaTri::tu_chu(&s)?,
+            GiaTri::Chu(s) | GiaTri::Loi(s) => GiaTri::chu_thuan(&s)?,
             g => g,
         };
         ws.dat(k, r, c, g)?;
@@ -327,14 +327,14 @@ pub fn sua(path: &Path, ra: Option<&Path>, doi: &[(String, Tu)], moi: &[Tu], sao
         }
         let id = format!("{ma}#tay{}", lon + 1);
         let r = ws.dong_cuoi() + 1;
-        ws.dat(k, r, id_col, GiaTri::tu_chu(&id)?)?;
-        ws.dat(k, r, cot_bat_buoc(&hm, "Mã hồ sơ")?, GiaTri::tu_chu(&ma)?)?;
+        ws.dat(k, r, id_col, GiaTri::chu_thuan(&id)?)?;
+        ws.dat(k, r, cot_bat_buoc(&hm, "Mã hồ sơ")?, GiaTri::chu_thuan(&ma)?)?;
         if let Some(j) = cot_cua(&hm, "Quan hệ theo tài liệu") {
             ws.dat(k, r, j, GiaTri::Chu("Dòng người kiểm thêm tay".to_string()))?;
         }
         for (khoa, t) in [("_file_gcn", "File GCN"), ("_file_gt", "File GT")] {
             if let (Some(v), Some(j)) = (nr.lay(khoa).filter(|v| v.co()), cot_cua(&hm, t)) {
-                ws.dat(k, r, j, GiaTri::tu_chu(&sach(&v.str()?))?)?;
+                ws.dat(k, r, j, GiaTri::chu_thuan(&sach(&v.str()?))?)?;
             }
         }
         let tt = nr.lay("_trang_thai").filter(|v| v.co()).cloned().unwrap_or_else(|| V::from(DA));
@@ -456,7 +456,7 @@ fn noi_mot(so: &mut So<'_>, n: &Noi<'_>) -> Kq<(bool, usize, usize, Vec<String>)
         cot_bat_buoc(&hm, "Ghi chú người kiểm")?,
     );
     let mut co = dong_theo_id(ws, id_col)?;
-    let ghi_chu = GiaTri::tu_chu(&sach(n.ghi_chu_loai_bo))?;
+    let ghi_chu = GiaTri::chu_thuan(&sach(n.ghi_chu_loai_bo))?;
     let loai = GiaTri::Chu(LOAI.to_string());
     let mut n_loai = 0;
     for ma in n.cho_loai_bo {

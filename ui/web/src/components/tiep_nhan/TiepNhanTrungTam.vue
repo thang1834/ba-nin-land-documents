@@ -29,7 +29,7 @@ import type { Diem } from './cham-anh'
 import ChamAnh from './ChamAnh.vue'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
-  cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
+  cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, docTripodTt, type DsTt, goiYMa, type HoSoTt, hoSoBen, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
   maHien, type MaGhep, duongAnhTrang, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, type TrangTt,
   trangChoKhung, trangLa, type TripodTt, tripodTuMayChu,
 } from './trung-tam'
@@ -506,8 +506,8 @@ const tripod = computed(() => tripodTuMayChu(tripodMc.value))
 let hoiTripod: ReturnType<typeof setInterval> | undefined
 async function napTripod() {
   if (diaBan.value == null || document.hidden) return
-  // hỏi mỗi 4 giây: lượt sau là lần thử lại (tắt thử lại của lớp gọi chung); lỗi → coi như chưa có điện thoại nào trên giá
-  try { tripodMc.value = await trungTam.get<TripodTt>(`/api/v1/dia-ban/${diaBan.value}/tripod`, undefined, { thuLai: false }) } catch { tripodMc.value = null }
+  // hỏi mỗi 4 giây: lượt sau là lần thử lại (docTripodTt tắt thử lại của lớp gọi chung); lỗi → coi như chưa có điện thoại nào trên giá
+  try { tripodMc.value = await docTripodTt(diaBan.value) } catch { tripodMc.value = null }
 }
 onMounted(() => {
   void napTripod()

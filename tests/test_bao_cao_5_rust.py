@@ -159,6 +159,37 @@ def test_khong_dong_khong_chua_dat(m, mau_kho, tmp_path):
             _ghi_hai(m, d, mau, rows, [x | {'_ly_do_chua_dat': 'x'} for x in cd], {})
 
 
+def test_chu_dau_cong_thuc_la_o_chu(m, mau_kho, tmp_path):
+    """BM-9: chữ tự do bắt đầu bằng = + - @ ở mọi cột nhập, DoiChieu, lý do chưa đạt, file bỏ qua — hai bản cùng ghi Ô CHỮ nguyên văn
+    (không thêm dấu nháy, không thành công thức); công thức chỉ còn ở cột công thức của mẫu."""
+    r = random.Random(3)
+    dau = ['=1+1', '+84 912 345 678', '-x', '@SUM(A1)', "=cmd|' /C calc'!A0", '=HYPERLINK("http://vi-du.invalid","y")']
+    cot = ['B', 'C', 'D', 'E', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'T', 'U', 'V', 'W', 'X', 'Z', 'AA', 'AB', 'AE', 'AF', 'AG', 'AJ', 'AK', 'AL',
+           'AY', 'AZ', '_ma_ho_so', '_file_gcn', '_file_gt', '_so_trang', '_thoi_han', '_phan_loai']
+    rows = [_dong(r, i) | dict.fromkeys(cot, s) | {'_issues': [s, 'x']} for i, s in enumerate(dau, 1)]
+    cd = [rows[1] | {'_ly_do_chua_dat': s, '_issues': [s]} for s in dau]
+    stats = {'bo_qua': [{'ma_ho_so': s, 'ten_file': s, 'loai': loai, 'ly_do': s} for s in dau for loai in ('GCN', 'GT')]}
+    for i, mau in enumerate((config.EXCEL_OCR_TEMPLATE, mau_kho)):
+        d = tmp_path / str(i)
+        d.mkdir()
+        cot_ct = set(E.check_template(mau)[0]['formulas'])
+        for f in _ghi_hai(m, d, mau, rows, cd, stats):
+            wb = openpyxl.load_workbook(f)
+            ten_cd = next(t for t in wb.sheetnames if t.startswith(E.SHEET_CHUA_DAT))       # mẫu khó đã có sheet trùng tên khác hoa thường
+            for ten in (E.SHEET_DATA, ten_cd, E.SHEET_DOI_CHIEU):
+                la = [o.coordinate for hang in wb[ten].iter_rows(min_row=E.DATA_FIRST_ROW) for o in hang
+                      if o.data_type == 'f' and (ten == E.SHEET_DOI_CHIEU or o.column_letter not in cot_ct)]
+                assert la == [], (f.name, ten)
+            ws, dc = wb[E.SHEET_DATA], wb[E.SHEET_DOI_CHIEU]
+            for k, s in enumerate(dau):
+                h = E.DATA_FIRST_ROW + k
+                assert [(ws[f'{c}{h}'].value, ws[f'{c}{h}'].data_type) for c in ('B', 'C', 'H', 'J', 'L', 'X', 'AA', 'AB', 'AK')] == [(s, 's')] * 9, (f.name, s)
+                assert ws[f'D{h}'].value is None and ws[f'Y{h}'].data_type == 'f'
+                assert (dc.cell(E.DOI_CHIEU_FIRST_ROW + k, 2).value, dc.cell(E.DOI_CHIEU_FIRST_ROW + k, 3).value) == (s, s)
+            cd_ws = wb[ten_cd]
+            assert [cd_ws.cell(E.DATA_FIRST_ROW + k, cd_ws.max_column).value for k in range(len(dau))] == dau
+
+
 def test_cong_kiem_mau(m, mau_kho, tmp_path):
     assert m.kiem_mau_5(Path(config.EXCEL_OCR_TEMPLATE)) == E.check_template(config.EXCEL_OCR_TEMPLATE)
     assert m.kiem_mau_5(mau_kho) == E.check_template(mau_kho)

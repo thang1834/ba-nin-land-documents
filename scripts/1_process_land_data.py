@@ -596,6 +596,8 @@ def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False, loc_chu=None
             for c in (len(cot) + 1, len(cot) + 2):
                 ws.column_dimensions[get_column_letter(c)].width = 24
         add_sheet_dropdowns(moi, list(moi.worksheets))
+        for ws in moi.worksheets:                   # như _ghi_phan_loai: chữ nguồn '=…' là ô chữ
+            excel_io.sheet_chu(ws)
         dich = out_dir / ten_file_thon(th, loc_chu)
         tam = dich.with_name(f'{dich.stem}.{os.getpid()}.tmp')
         try:
@@ -931,6 +933,8 @@ def _ghi_phan_loai(tam, sheets, df, review_rows, diff_rows, done_rows):
             if ws.title in [s[0] for s in sheets] + ['Cần rà soát']:
                 data_sheets.append(ws)
         add_sheet_dropdowns(writer.book, data_sheets)
+        for ws in writer.book.worksheets:           # Bước 1 không ghi công thức nào: chữ nguồn '=…' (tên chủ, ghi chú, địa chỉ) là ô chữ,
+            excel_io.sheet_chu(ws)                  # không thành công thức khi mở file, không mất khi đọc lại (excel_io.chu_thuan)
 
 
 if __name__ == '__main__':
