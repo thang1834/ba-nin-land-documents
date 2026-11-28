@@ -9,7 +9,7 @@ import { TooltipProvider } from 'reka-ui'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import DonTrungTam from '../src/components/nhap_don/DonTrungTam.vue'
-import { hangCua, idHang } from '../src/components/nhap_don/da-luu'
+import { hangCua, idHang, mucGiu } from '../src/components/nhap_don/da-luu'
 import type { DonTt } from '../src/components/nhap_don/don-tt'
 import TiepNhanTrungTam from '../src/components/tiep_nhan/TiepNhanTrungTam.vue'
 import type { HoSoTt } from '../src/components/tiep_nhan/trung-tam'
@@ -33,6 +33,26 @@ describe('idHang / hangCua (da-luu.ts)', () => {
   })
 })
 
+describe('mucGiu (da-luu.ts)', () => {
+  it('giữ nguyên đối tượng mục khi dữ liệu và lớp của hàng không đổi; chỉ còn nhớ hàng đang có', () => {
+    const nho = new Map()
+    const a = { id: 1 }, b = { id: 2 }
+    let chon = 1
+    const tao = (x: { id: number }, lop: string) => ({ id: x.id, class: lop })
+    const lop = (x: { id: number }) => (x.id === chon ? 'chon' : '')
+    const lan1 = mucGiu([a, b], lop, tao, nho)
+    chon = 2
+    const lan2 = mucGiu([a, b], lop, tao, nho)
+    expect(lan2[0]).not.toBe(lan1[0])                               // đổi lớp → mục mới
+    expect(lan2[1]).not.toBe(lan1[1])
+    const lan3 = mucGiu([a, { id: 2 }], lop, tao, nho)
+    expect(lan3[0]).toBe(lan2[0])                                   // không đổi → cùng đối tượng
+    expect(lan3[1]).not.toBe(lan2[1])                               // dữ liệu hàng mới (nạp lại) → mục mới
+    mucGiu([a], lop, tao, nho)
+    expect([...nho.keys()]).toEqual([1])
+  })
+})
+
 function don(id: number, p: Partial<DonTt> = {}): DonTt {
   return { id, ma: `AB 00${id}`, thon: 'Thôn Một', ho_ten: `Người ${id}`, mau: 'dat_o', so_thua: 1, ngay_luu: '2026-11-29', ky_bu_luc: null,
     trang_thai: 'da_luu', nguon: 'web', phien_ban: 1, gio: '08:0' + id, co_chu_ky: true, co_gt: true, tep: { don: 'don.pdf', cccd: null },
@@ -40,12 +60,12 @@ function don(id: number, p: Partial<DonTt> = {}): DonTt {
 }
 
 describe('cột đơn đã lưu (DonTrungTam) — UListbox', () => {
-  async function gan(dangSua?: string) {
+  async function gan(dangSua?: string, dsGia: DonTt[] = [don(1, { chu_ky_cho: true }), don(2), don(3)]) {
     await datMayChuGia(url => {
       if (url === '/api/don') {
-        return { hom_nay: '2026-11-29', ngay: '2026-11-29', cac_ngay: [{ ngay: '2026-11-29', so: 3 }], su_kien_id: 1, xem_tat_ca: true,
-          nguoi_lam: [], ds: [don(1, { chu_ky_cho: true }), don(2), don(3)],
-          tong: { don: 3, thua: 3, thieu_cccd: 0, thieu_chu_ky: 0, chua_chuyen: 3 } }
+        return { hom_nay: '2026-11-29', ngay: '2026-11-29', cac_ngay: [{ ngay: '2026-11-29', so: dsGia.length }], su_kien_id: 1,
+          xem_tat_ca: true, nguoi_lam: [], ds: [...dsGia],
+          tong: { don: dsGia.length, thua: dsGia.length, thieu_cccd: 0, thieu_chu_ky: 0, chua_chuyen: dsGia.length } }
       }
       return {}
     })
@@ -72,6 +92,13 @@ describe('cột đơn đã lưu (DonTrungTam) — UListbox', () => {
     hang()[2]!.click()
     expect(dt.emitted('mo')).toEqual([['3']])
     const nutGhep = hang()[0]!.querySelector<HTMLElement>('button[aria-label="Ghép chữ ký"]')!
+    expect(nutGhep.getAttribute('tabindex')).toBe('-1')             // không là điểm dừng Tab trong role option (bàn phím: mục menu)
+    const nghe: string[] = []
+    const ngheCuaSo = (e: KeyboardEvent) => nghe.push(e.key)
+    window.addEventListener('keydown', ngheCuaSo)
+    for (const key of ['Escape', 'Enter', ' ']) nutGhep.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    window.removeEventListener('keydown', ngheCuaSo)
+    expect(nghe).toEqual(['Escape'])                                 // chỉ Enter / Space dừng ở nút; phím khác (Esc, Alt + N…) lên trang
     nutGhep.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     nutGhep.click()
     await flushPromises()
@@ -97,6 +124,66 @@ describe('cột đơn đã lưu (DonTrungTam) — UListbox', () => {
     expect(document.activeElement).toBe(hang()[0])
     phim(hang()[0]!, 'ArrowUp')
     expect(document.activeElement).toBe(oTim)
+    w.unmount()
+  })
+
+  it('danh sách đổi giữa chừng (đơn mới lên đầu, danh sách co lại): con trỏ ở lại đúng đơn, Enter mở đúng đơn, Tab vẫn vào được', async () => {
+    const dsGia = [don(1), don(2), don(3), don(4), don(5)]
+    const { w, dt } = await gan(undefined, dsGia)
+    const oTim = document.querySelector<HTMLInputElement>('.dl-tim input')!
+    oTim.focus()
+    phim(oTim, 'ArrowDown')
+    phim(hang()[0]!, 'ArrowDown')
+    phim(hang()[1]!, 'ArrowDown')
+    expect(document.activeElement?.textContent).toContain('Người 3')
+    dsGia.unshift(don(9))                                            // luồng sự kiện: đơn mới lên đầu
+    await (dt.vm as unknown as { nap: () => Promise<void> }).nap()
+    await flushPromises()
+    expect(hang()[0]!.textContent).toContain('Người 9')
+    expect(document.activeElement?.textContent).toContain('Người 3')   // vẫn đơn 3 (khóa hàng theo vị trí thì thành đơn 2)
+    phim(document.activeElement!, 'Enter')
+    expect(dt.emitted('mo')).toEqual([['3']])
+    phim(document.activeElement!, 'ArrowDown')
+    expect(document.activeElement?.textContent).toContain('Người 4')
+
+    dsGia.splice(0, dsGia.length, don(1), don(2))                    // danh sách co lại, hàng đang có con trỏ mất
+    await (dt.vm as unknown as { nap: () => Promise<void> }).nap()
+    await flushPromises()
+    expect(hang().length).toBe(2)
+    const diemTab = [document.querySelector('[role="listbox"]')!, ...hang()].filter(x => x.getAttribute('tabindex') === '0')
+    expect(diemTab.length).toBe(1)                                   // còn đúng một chỗ Tab vào danh sách
+    w.unmount()
+  })
+
+  it('gõ một chữ khi con trỏ ở hàng không nhảy hàng (typeahead của Reka tắt); phím tắt của trang vẫn nhận', async () => {
+    const { w } = await gan(undefined, [don(1, { ho_ten: 'Ánh' }), don(2, { ho_ten: 'Nguyễn Văn A' }), don(3, { ho_ten: 'Nam' })])
+    const oTim = document.querySelector<HTMLInputElement>('.dl-tim input')!
+    oTim.focus()
+    phim(oTim, 'ArrowDown')
+    expect(document.activeElement).toBe(hang()[0])
+    const nghe: string[] = []
+    const ngheCuaSo = (e: KeyboardEvent) => nghe.push(e.key)
+    window.addEventListener('keydown', ngheCuaSo)
+    for (const key of ['n', 'N', 'a']) phim(hang()[0]!, key)
+    window.removeEventListener('keydown', ngheCuaSo)
+    expect(document.activeElement).toBe(hang()[0])
+    expect(nghe).toEqual(['n', 'N', 'a'])
+    phim(hang()[0]!, '/')                                            // `/` vào ô tìm (phím tắt của cột)
+    await flushPromises()
+    expect(document.activeElement).toBe(oTim)
+    w.unmount()
+  })
+
+  it('menu chuột phải đang mở mà đơn biến khỏi danh sách (luồng sự kiện) thì menu đóng', async () => {
+    const dsGia = [don(1), don(2), don(3)]
+    const { w, dt } = await gan(undefined, dsGia)
+    hang()[1]!.querySelector('strong')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }))
+    await flushPromises()
+    expect(document.querySelector('[role="menu"]')).not.toBeNull()
+    dsGia.splice(1, 1)
+    await (dt.vm as unknown as { nap: () => Promise<void> }).nap()
+    await flushPromises()
+    expect(document.querySelector('[role="menu"]')).toBeNull()
     w.unmount()
   })
 
@@ -160,6 +247,14 @@ describe('cột hồ sơ của Tiếp nhận (TiepNhanTrungTam) — UListbox', (
     phim(hang()[2]!, 'ArrowUp')
     await flushPromises()
     expect(chon()).toBe(1)
+
+    phim(hang()[1]!, 'r')                                            // R: phím xoay của trang, không nhảy sang hồ sơ khác
+    phim(hang()[1]!, 'A')
+    await flushPromises()
+    expect(document.activeElement).toBe(hang()[1])
+    phim(hang()[1]!, 'ArrowDown')
+    await flushPromises()
+    expect(chon()).toBe(2)
 
     const nutTrung = [...document.querySelectorAll('button[aria-expanded]')].find(b => b.textContent?.includes('Trùng')) as HTMLElement
     nutTrung.click()

@@ -24,7 +24,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chuThon } from '../chung/cap-don-vi'
 import CotTheoNgay from '../chung/CotTheoNgay.vue'
 import ImageViewer from '../chung/ImageViewer.vue'
-import { hangCua, idHang, UI_DS_COT } from '../nhap_don/da-luu'
+import { hangCua, idHang, KHONG_TYPEAHEAD, khoaDs, mucGiu, UI_DS_COT, veHang } from '../nhap_don/da-luu'
 import { luaChonNguoiLam, MOI_NGUOI, thamNguoiLam } from '../nhap_don/don-tt'
 import type { Diem } from './cham-anh'
 import ChamAnh from './ChamAnh.vue'
@@ -587,10 +587,16 @@ const cot = computed(() => (ketQuaTim.value ? { trung: [], hien: ketQuaTim.value
 const dsHien = computed(() => cot.value.hien)
 // hàng của UListbox; hồ sơ đang chọn tô bằng lớp `chon` (không v-model: Reka dời con trỏ vào hàng được chọn mỗi lần giá trị đổi không do
 // bấm — sẽ kéo con trỏ khỏi ô mã sau Lưu mã / ↑ ↓ trong ô mã)
-const mucHs = computed(() => dsHien.value.map(h => ({
-  id: h.id, hs: h, onSelect: () => { chonHoSo(h.id) },
-  class: ['dl-hang tn-hang', { chon: h.id === chonId.value, 'ms-4 w-auto': cot.value.trung.length > 0 && nhomHoSo(h) === 'trung' }],
-})))
+const nhoMucHs = new Map()
+const mucHs = computed(() => mucGiu(dsHien.value,
+  h => `dl-hang tn-hang${h.id === chonId.value ? ' chon' : ''}${cot.value.trung.length > 0 && nhomHoSo(h) === 'trung' ? ' ms-4 w-auto' : ''}`,
+  (h, lop) => ({ id: h.id, hs: h, ...KHONG_TYPEAHEAD, class: lop, onSelect: () => { chonHoSo(h.id) } }), nhoMucHs))
+// danh sách đổi (luồng sự kiện, lọc, thư mục Trùng) → dựng lại UListbox (khoaDs); con trỏ đang ở một hàng thì về đúng hồ sơ đó
+const khoaHs = computed(() => khoaDs(dsHien.value))
+watch(khoaHs, () => {
+  const id = idHang(document.activeElement)
+  if (id != null) setTimeout(() => veHang(khungCot.value, id), 0)            // sau lượt tô hàng đầu của Reka lúc dựng (da-luu.ts)
+})
 const MUC_THEM = [[{ label: 'Dọn ảnh cũ…', icon: bieuTuong('cleaning_services'), onSelect: () => { hoi.value = 'don_anh' } }]]
 const nhanTrang = computed(() => {
   const t = trangXem.value
@@ -653,7 +659,7 @@ const nhanTrang = computed(() => {
                  variant="ghost" block class="justify-start" :aria-expanded="moTrung" title="Hồ sơ có mã đã OCR hoặc đã chuyển — không chuyển được"
                  @click="moTrung = !moTrung" />
         <!-- hàng hồ sơ = UListbox (29/11/2026): bấm / Enter chọn hồ sơ; ↑ ↓ ở một hàng chọn hồ sơ trên / dưới (phimDs) -->
-        <UListbox v-if="mucHs.length" :items="mucHs" value-key="id" selection-behavior="replace" :highlight-on-hover="false" aria-label="Hồ sơ"
+        <UListbox v-if="mucHs.length" :key="khoaHs" :items="mucHs" by="id" selection-behavior="replace" :highlight-on-hover="false" aria-label="Hồ sơ"
                   :ui="UI_DS_COT" @keydown="phimDs">
           <template #item="{ item: { hs: h } }">
             <div class="dl-mo" :data-hang="h.id" :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map(k => k.cau), h.thiet_bi.ten].filter(Boolean).join('\n')">
