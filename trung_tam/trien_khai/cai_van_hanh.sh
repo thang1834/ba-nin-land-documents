@@ -177,6 +177,37 @@ OnUnitInactiveSec=2min
 [Install]
 WantedBy=timers.target
 EOF
+# Việc nền theo lịch ra khỏi tiến trình API (KT-5, trung_tam/lich_nen.py): Báo cáo ngày 23:00, Sổ theo dõi / Danh sách phân loại lên
+# Google Sheet 5 phút một lượt. CHỈ SINH, KHÔNG BẬT — bật / tắt bằng tay (docs/quan-tri-may-chu.md mục 8): chưa bật thì luồng nền trong
+# API chạy như cũ; bật timer nào thì luồng đó trong API tự thôi (lich_nen.da_bat_timer). Lần chạy sau của script này giữ nguyên bật / tắt.
+for lv in bao-cao-ngay so-theo-doi-sheet phan-loai-sheet; do
+    sed -e "s/kho tep len Drive, don bo dem/lich nen $lv/" -e "s/kho_drive dong-bo/lich_nen $lv/" -e 's/TimeoutStartSec=6h/TimeoutStartSec=1h/' \
+        /etc/systemd/system/banin-kho-drive.service > "/etc/systemd/system/banin-$lv.service"
+done
+cat > /etc/systemd/system/banin-bao-cao-ngay.timer <<'EOF'
+[Unit]
+Description=Ba Nin - lich nen bao-cao-ngay (lich)
+
+[Timer]
+# như luồng cũ trong API: máy tắt đúng 23:00 thì hôm đó không chạy bù (không Persistent)
+OnCalendar=*-*-* 23:00:00 Asia/Ho_Chi_Minh
+
+[Install]
+WantedBy=timers.target
+EOF
+for lv in so-theo-doi-sheet phan-loai-sheet; do
+    cat > "/etc/systemd/system/banin-$lv.timer" <<EOF
+[Unit]
+Description=Ba Nin - lich nen $lv (lich)
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target
+EOF
+done
 KHO_DRIVE=$(sed -n 's/^TRUNG_TAM_KHO_DRIVE_TOKEN=//p' /etc/banin/trung_tam.env 2>/dev/null || true)
 if [ -n "$KHO_DRIVE" ] && [ -f "$KHO_DRIVE" ]; then
     chgrp banin "$KHO_DRIVE"
