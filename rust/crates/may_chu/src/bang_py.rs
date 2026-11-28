@@ -69,6 +69,7 @@ pub const TEN_HANH_DONG: &[(&str, &str)] = &[
     ("tat", "Tắt"),
     ("ra_lenh_chup", "Ra lệnh chụp"),
     ("doc", "Đọc"),
+    ("tim_cccd", "Tìm theo số CCCD"),
 ];
 pub const TEN_DOI_TUONG: &[(&str, &str)] = &[
     ("ra_soat_dong", "dòng rà soát"),
@@ -106,6 +107,7 @@ pub const TEN_DOI_TUONG: &[(&str, &str)] = &[
     ("don_mo", "đơn đang mở"),
     ("tripod", "điện thoại tripod"),
     ("phieu_ke_thua", "phiếu kê thửa"),
+    ("kiem_trung", "kiểm trùng"),
 ];
 pub const NHAT_KY_BANG_CUA: &[(&str, &str)] = &[
     ("ra_soat_dong", "ra_soat_dong"),
