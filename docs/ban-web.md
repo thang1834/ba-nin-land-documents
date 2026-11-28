@@ -79,7 +79,7 @@ Phần máy chủ dưới đây (header, giới hạn đăng nhập, cỡ yêu c
 
 - **Header** trên mọi trả lời HTML: CSP như trên, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` (tắt micro / định vị; camera chỉ cho chính trang — `camera=(self)`, 19/11/2026: mục Tripod của trang Bá Nin · Điện thoại mở camera trực tiếp, `camera=()` làm trình duyệt từ chối không hỏi); mọi trả lời có thêm `Cross-Origin-Opener-Policy: same-origin-allow-popups` và `Cross-Origin-Resource-Policy: same-origin` (28/11/2026). HSTS đặt ở Caddy (`includeSubDomains` từ 28/11/2026).
 - **Đăng nhập:**
-  - giới hạn tần suất `POST /api/v1/dang-nhap/google` theo IP: 10 lần / phút, quá thì `429`. Đếm trong bộ nhớ, vì uvicorn chạy một tiến trình;
+  - giới hạn tần suất `POST /api/v1/dang-nhap/google` theo IP: 10 lần / phút, quá thì `429`. Đếm ở bảng UNLOGGED `gioi_han_dang_nhap`, chung mọi tiến trình (từ 28/11/2026; trước đếm trong bộ nhớ, vì uvicorn chạy một tiến trình); IP đã bị chặn thì tiến trình trả `429` ngay không hỏi CSDL;
   - Gmail chưa được cấp vẫn trả `403` như cũ;
   - nhật ký ghi lần đăng nhập web.
 - **Cỡ yêu cầu:**

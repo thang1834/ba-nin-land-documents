@@ -317,6 +317,9 @@ def may_khach_that(request, monkeypatch):
     monkeypatch.setattr(xac_thuc, 'kiem_google', GL.kiem_google)
     with TestClient(tao_ung_dung(CauHinh(db_url=request.getfixturevalue('url_thu')), engine=engine), raise_server_exceptions=False) as kh:
         yield kh, sessionmaker(bind=engine, expire_on_commit=False)
+    from trung_tam import mo_hinh as M
+    with engine.begin() as kn:              # số lần đăng nhập (bao_mat.thu, commit thật) của test này không tính cho test sau
+        kn.execute(M.GioiHanDangNhap.__table__.delete())
 
 
 @pytest.fixture
