@@ -13,6 +13,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import ClientDisconnect
 from starlette.responses import JSONResponse, Response
 
+from trung_tam import quan_sat
+
 nhat_ky = logging.getLogger('trung_tam')
 
 DU_LIEU_SAI = 'du_lieu_sai'             # 422
@@ -61,7 +63,8 @@ def gan_bo_bat_loi(app):
     @app.exception_handler(HetChoBe)
     async def _het_cho_be(req, _exc):
         # lưới thứ hai sau cổng (csdl.Cong): bể kết nối hết chỗ quá csdl.HAN_CHO_BE_GIAY — trước 28/11/2026 là 500 sau 30 giây
-        nhat_ky.warning('bể kết nối CSDL hết chỗ · %s %s', req.method, getattr(req.scope.get('route'), 'path', '?'))
+        nhat_ky.warning('bể kết nối CSDL hết chỗ · %s %s · mã %s', req.method, getattr(req.scope.get('route'), 'path', '?'),
+                        req.scope.get(quan_sat.KHOA, '-'))
         return _json(503, qua_tai().than())
 
     @app.exception_handler(RequestValidationError)
@@ -87,5 +90,10 @@ def gan_bo_bat_loi(app):
     async def _khac(req, exc):
         ma = ''.join(secrets.choice(_CHU_MA) for _ in range(6))
         route = getattr(req.scope.get('route'), 'path', '?')
-        nhat_ky.error('lỗi %s · %s %s', ma, req.method, route, exc_info=exc)
-        return _json(500, {'loi': f'Máy chủ gặp lỗi không lường trước — mã lỗi {ma}', 'ma': LOI_CHUONG_TRINH, 'ma_loi': ma})
+        # lớp bắt lỗi này nằm NGOÀI mọi middleware (Starlette ServerErrorMiddleware): tự gắn mã yêu cầu (quan_sat.GanMaYeuCau đã đặt vào scope)
+        ma_yc = req.scope.get(quan_sat.KHOA, '')
+        nhat_ky.error('lỗi %s · %s %s · mã %s', ma, req.method, route, ma_yc or '-', exc_info=exc)
+        tl = _json(500, {'loi': f'Máy chủ gặp lỗi không lường trước — mã lỗi {ma}', 'ma': LOI_CHUONG_TRINH, 'ma_loi': ma})
+        if ma_yc:
+            tl.headers[quan_sat.HEADER] = ma_yc
+        return tl
