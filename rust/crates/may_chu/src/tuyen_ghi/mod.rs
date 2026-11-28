@@ -24,8 +24,15 @@ mod kho;
 mod khoi_phuc;
 mod nguoi;
 mod nhap;
+mod nhap_ban_giao;
+mod nhap_bang_ra_soat;
+mod nhap_bao_cao;
+mod nhap_chung;
 mod nhap_da_lam;
 mod nhap_don_giay;
+mod nhap_keo_bang;
+mod nhap_phan_loai;
+mod nhap_so_theo_doi;
 mod nhap_tep;
 mod nhat_ky_xuat;
 mod nhieu_phan;
@@ -38,6 +45,7 @@ mod than;
 mod tho;
 mod tien_do_moc;
 mod tiep_nhan;
+mod tiep_nhan_anh;
 mod tra_v;
 mod tripod;
 mod tripod_loi;
@@ -173,7 +181,7 @@ pub const BANG: &[TuyenGhi] = &[
         chu_don::dung_ten_don
     ),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/giu-nguyen", chu_don::giu_nguyen),
-    // Tiếp nhận (tuyen_ghi/tiep_nhan.rs) — gửi trang, Chỉnh 4 góc, đọc vùng, Thu hồi, Chuyển, dọn ảnh ở lại Python
+    // Tiếp nhận (tuyen_ghi/tiep_nhan.rs, Chỉnh 4 góc / Thu hồi / Dọn ảnh: tiep_nhan_anh.rs) — gửi trang, đọc vùng, Chuyển ở lại Python
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tiep-nhan", tiep_nhan::tao),
     tuyen_ghi!(PUT, "/api/v1/tiep-nhan/{id}/ma", tiep_nhan::dat_ma),
     tuyen_ghi!(PUT, "/api/v1/tiep-nhan/{id}/thon", tiep_nhan::doi_thon),
@@ -185,6 +193,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/doi-nhom", tiep_nhan::doi_nhom),
     tuyen_ghi!(DELETE, "/api/v1/tiep-nhan/{id}/trang/{id}", tiep_nhan::xoa_trang, false),
     tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/gt-tu/{id}", tiep_nhan::gt_tu),
+    tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/trang/{id}/nan", tiep_nhan_anh::nan),
+    tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/thu-hoi", tiep_nhan_anh::thu_hoi),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tiep-nhan/don-anh", tiep_nhan_anh::don_anh),
     // Đơn đang mở (tuyen_ghi/don_mo.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don-mo", don_mo::mo),
     tuyen_ghi!(POST, "/api/v1/don-mo/{id}/anh", don_mo::gui_anh, form TRAN_ANH),
@@ -243,7 +254,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/bao-cao", bao_cao::xuat),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-gom", bao_cao::xuat_gom),
     tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ho-so/ve-tai", ve_tai::cap_ve_ho_so, false),
-    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap.rs, nhap_tep.rs); các tuyến khác của routers/nhap.py ở lại Python
+    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap*.rs); PUT /nhap/dia-ban, …/don ở lại Python
     tuyen_ghi!(POST, "/api/v1/nhap/tep/thieu", nhap::tep_thieu),
     tuyen_ghi!(PUT, "/api/v1/nhap/tep/{ma}", nhap_tep::khong_dung, false),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/phien-ocr/{ten}", nhap::phien_ocr),
@@ -255,6 +266,12 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ho-so-quet", nhap::ho_so_quet, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/tep", nhap::tep_dia_ban, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/da-lam", nhap_da_lam::da_lam, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-giao", nhap_ban_giao::ban_giao, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/phien-ocr/{id}/bang/{ten}", nhap_bang_ra_soat::bang_ra_soat, than TRAN_DAY_LEN),
+    tuyen_ghi!(GET, "/api/v1/nhap/phien-ocr/{id}/bang/{ten}", nhap_keo_bang::keo, false),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-do/phan-loai", nhap_phan_loai::phan_loai, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/so-theo-doi", nhap_so_theo_doi::so_theo_doi, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/bao-cao", nhap_bao_cao::bao_cao, than TRAN_DAY_LEN),
     // Báo cáo ngày (tuyen_ghi/bao_cao_ngay.rs) — Google Sheet / chia sẻ ở tuyen_ghi/google_sheet.rs
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/bao-cao-ngay/tai-file", bao_cao_ngay::tai_file, false),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-ngay/tao-file", bao_cao_ngay::tao_file, false),
