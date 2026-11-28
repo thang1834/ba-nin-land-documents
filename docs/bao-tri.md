@@ -345,6 +345,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Kiểm tra: máy chủ thử (ChoViecNen) gửi ngay trả lời 500 khi app lỗi, không chờ việc đọc bìa — sau KT-5 test HTTP thật có bước 500 báo "Server disconnected" (#876) |
 | 29/11/2026 | BM-7: lượt xem ảnh / PDF giấy tờ (đơn, đơn đang mở, Tiếp nhận, Rà soát OCR, sổ theo dõi) ghi nhật ký `xem_giay_to`, một dòng mỗi người + giấy + giờ (khóa tư vấn rồi INSERT … NOT EXISTS); cửa Rust ghi cùng câu SQL — 4 tuyến tệp nay mặc định Python (#875) |
 | 29/11/2026 | Rà soát OCR: Nam / Nữ và ba nút Trạng thái giữ thanh chia ô (khung viền, vạch ngăn, viền tiêu điểm vẽ vào trong) sau C3; "Chưa kiểm" không xuống dòng ở 1024 px (#878) |
+| 29/11/2026 | Kiểm tra: hai test đỏ ở CI đợt sau #861 / #864 / #875 — đọc bìa giả với app bọc trong lớp đo, ba tuyến tệp ghi nhật ký xem giấy tờ mặc định Python (#880) |
 
 ---
 
