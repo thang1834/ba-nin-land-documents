@@ -104,6 +104,7 @@ const trongNhatKy = computed(() => (nhatKy.value && dangMo(nhatKy.value)
       </div>
     </div>
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
+    <!-- không chia trang có chủ đích: tối đa 30 việc (nhan) — ít hơn một trang mặc định -->
     <BangDuLieu :cot="COT" :dong="ds" khoa-dong="id" :nhan-dong="moTa" :dang-tai="dangTai" :co-trang="0" khong-tim
                 :trong="trong">
       <template #o-trang_thai="{ dong }">

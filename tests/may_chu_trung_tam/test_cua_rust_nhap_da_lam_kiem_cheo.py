@@ -42,7 +42,7 @@ CA = [
     ('moi_trung_dong_va_nfc', 'trong', 'admin', T(dong=[
         {'dong': 9, 'ma': 'A\u0301 \u3000 12', 'to_thua': ''}, {'dong': 4, 'ma': 'UBND xã', 'to_thua': '3_4', 'chu': ''},
         {'dong': 9, 'ma': '', 'to_thua': '3_4', 'dia_chi': 'Đầu'}, {'dong': -1, 'ma': 'Á 12'}, {'dong': 0, 'ma': False, 'to_thua': []},
-        {'dong': 7, 'ma': 'bb 7', 'to_thua': '1_1', 'chu': None, 'khac': {'x': 1}}, {'dong': 7, 'ma': 'BB7', 'dong': 8},
+        {'dong': 7, 'ma': 'bb 7', 'to_thua': '1_1', 'chu': None, 'khac': {'x': 1}}, {'dong': 8, 'ma': 'BB7'},
         {'dong': 11, 'ma': 'Straße ẞ 5 / Ǆ'}, {'dong': 12, 'ma': 'STRASSE SS 5 / ǆ', 'to_thua': '9_9'}]), 200, 'rust'),
     ('rong', 'trong', 'admin', T(), 200, 'rust'),
     ('nguoi_giu', 'nguoi', 'admin', T(ten='web.xlsx', sheet='S1', dong=[{'dong': 2, 'ma': 'AA 1', 'to_thua': '1_1'}]), 200, 'rust'),

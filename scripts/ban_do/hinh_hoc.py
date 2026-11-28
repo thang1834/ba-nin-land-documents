@@ -89,7 +89,6 @@ def noi_dau_mut(doan, dung_sai_noi=DUNG_SAI_NOI, dung_sai=DUNG_SAI):
         if len(duong) >= 2:
             dau_mut.append(tuple(duong[0]))
             dau_mut.append(tuple(duong[-1]))
-    dinh = {_khoa(p, dung_sai) for duong in doan for p in duong}
     # Lưới ô O_LUOI: mỗi đoạn chỉ xét đầu mút trong các ô phủ khung bao của nó (04/11/2026 — trước so mọi đầu mút với mọi đoạn,
     # tờ 15 000 đoạn mất ~15 s mỗi lượt dựng; kết quả không đổi: đầu mút ngoài khung bao đã bị bỏ qua ngay ở phép thử dưới).
     o_dau = defaultdict(list)
