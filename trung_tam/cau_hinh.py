@@ -221,7 +221,7 @@ def _doi(b, tho):
         goc = tho.strip().rstrip('/')
         try:
             u = urlsplit(goc)
-            u.port                                                  # cổng không phải số → ValueError
+            u.port                                                  # noqa: B018 — cổng không phải số → ValueError
             sai = u.scheme not in ('http', 'https') or not u.hostname or u.path or u.query or u.fragment or u.username
         except ValueError:
             sai = True
