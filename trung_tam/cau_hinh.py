@@ -112,7 +112,8 @@ BANG = (
          'mục 5k. Không đặt thì máy chủ luôn trả lời "không có bản mới"', 'ban_app', kiem=True,
          hong='app không tự cập nhật được', vi_du='/var/lib/banin/ban_app'),
     Bien('TRUNG_TAM_GOI_MA', 'thu_muc', 'Thư mục giữ gói mã của thư mục Bá Nin đã phát hành (`<loại>/goi.json` + các tệp ZIP) để app cập '
-         'nhật cả phần trang + bước xử lý — mục 5l. Không đặt thì tuyến gói mã trả "chưa phát hành"', 'goi_ma', kiem=True,
+         'nhật cả phần trang + bước xử lý — mục 5l. Không đặt thì tuyến gói mã trả "chưa phát hành". Thư mục con `ban_tho/`: bộ '
+         'nhị phân Rust Windows để máy thợ tự cập nhật — mục 5n', 'goi_ma', kiem=True,
          hong='app không cập nhật được gói mã', vi_du='/var/lib/banin/goi_ma'),
     Bien('TRUNG_TAM_YEU_CAU_CUNG_LUC', 'nguyen', 'Số yêu cầu được giữ phiên CSDL cùng lúc — cổng `csdl.Cong`, mục 11 (đặt nhỏ hơn 1 thì '
          'tính là 1). Phải thấp hơn 10 kết nối của bể (`csdl.tao_engine`: 5 + 5): phần còn lại dành cho luồng sự kiện, tripod, việc nền, '

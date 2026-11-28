@@ -69,6 +69,30 @@ fn ten_loi_mang(e: &reqwest::Error) -> &'static str {
     }
 }
 
+/// Địa chỉ máy chủ đủ an toàn để gửi mã ghép / nhận khóa thợ và nhị phân: `https://…`, hay `http://` tới chính máy này (localhost,
+/// 127.0.0.0/8, [::1] — máy chủ thử). `http://` tới máy khác thì kẻ đứng giữa đọc được khóa và thay được nhị phân. Địa chỉ có tên người
+/// dùng / mật khẩu, tham số hay `#` → không (tránh dạng `http://127.0.0.1@máy-khác`).
+pub fn kenh_an_toan(dia_chi: &str) -> bool {
+    let Ok(u) = reqwest::Url::parse(dia_chi.trim()) else {
+        return false;
+    };
+    if !u.username().is_empty() || u.password().is_some() || u.query().is_some() || u.fragment().is_some() {
+        return false;
+    }
+    // host_str: tên miền chữ thường, IPv4 đã chuẩn hóa (cả dạng số `2130706433`), IPv6 trong ngoặc vuông
+    match (u.scheme(), u.host_str()) {
+        ("https", Some(h)) => !h.is_empty(),
+        ("http", Some(h)) => {
+            h == "localhost"
+                || h.trim_start_matches('[')
+                    .trim_end_matches(']')
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+        }
+        _ => false,
+    }
+}
+
 pub struct MayChu {
     goc: String,
     chuoi: String,
@@ -104,9 +128,11 @@ impl MayChu {
             .enable_all()
             .build()
             .map_err(|e| Loi::Khac(format!("không dựng được runtime ({e})")))?;
+        // không theo chuyển hướng (như httpx của bản Python): khóa thợ, việc và bộ nhị phân tự cập nhật chỉ đi / đến đúng máy chủ đang nối
         let kh = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(60))
             .read_timeout(Duration::from_secs(900))
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| Loi::Khac(format!("không dựng được máy khách HTTP ({e})")))?;
         Ok(MayChu {
@@ -131,6 +157,11 @@ impl MayChu {
                 std::process::exit(0);
             }
         });
+    }
+
+    /// Kênh tới máy chủ này có đủ an toàn để nhận nhị phân / gửi mã ghép không ([`kenh_an_toan`]).
+    pub fn kenh_an_toan(&self) -> bool {
+        kenh_an_toan(&self.goc)
     }
 
     fn url(&self, duong: &str) -> String {
@@ -375,6 +406,91 @@ pub mod gia {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kenh_an_toan_chi_https_hay_http_toi_chinh_may_nay() {
+        for d in [
+            "https://banin.id.vn",
+            "https://banin.id.vn/",
+            "HTTPS://Banin.Id.Vn:8443",
+            "https://192.168.1.5",
+            "http://127.0.0.1:8600",
+            "http://127.9.9.9",
+            "http://localhost:8600/",
+            "http://LOCALHOST",
+            "http://[::1]:8600",
+            "http://2130706434",
+            " http://127.0.0.1:1 ",
+        ] {
+            assert!(kenh_an_toan(d), "{d}");
+        }
+        for d in [
+            "http://banin.id.vn",
+            "http://192.168.1.5:8600",
+            "http://10.0.0.1",
+            "http://0.0.0.0:8600",
+            "http://[::]:8600",
+            "http://[::ffff:192.168.1.5]",
+            "http://localhost.evil.test",
+            "http://127.0.0.1.evil.test",
+            "http://127.0.0.1@evil.test",
+            "http://localhost:80@evil.test/",
+            "http://evil.test#@127.0.0.1",
+            "https://nguoi:mat@banin.id.vn",
+            "https://banin.id.vn/?x=1",
+            "http://3232235781",
+            "ftp://127.0.0.1",
+            "file:///C:/x",
+            "127.0.0.1:8600",
+            "//127.0.0.1",
+            "https://",
+            "",
+        ] {
+            assert!(!kenh_an_toan(d), "{d}");
+        }
+    }
+
+    /// Máy chủ trả 302 sang máy khác: máy khách không theo (khóa thợ không đi theo, thân không lấy ở máy kia) — như httpx của bản Python.
+    #[test]
+    fn khong_theo_chuyen_huong() {
+        let (kia, da_kia) = gia::bat(vec![(200, r#"{"viec": null, "dau": "x"}"#)]);
+        let l = std::net::TcpListener::bind("127.0.0.1:0");
+        assert!(l.is_ok());
+        let Ok(l) = l else { return };
+        let url = l.local_addr().map(|a| format!("http://{a}")).unwrap_or_default();
+        std::thread::spawn(move || {
+            use std::io::{BufRead, BufReader, Write};
+            for s in l.incoming().flatten() {
+                let Ok(s2) = s.try_clone() else { return };
+                let mut r = BufReader::new(s2);
+                loop {
+                    let mut h = String::new();
+                    if r.read_line(&mut h).is_err() || h.trim().is_empty() {
+                        break;
+                    }
+                }
+                let mut s = s;
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 302 Found\r\nLocation: {kia}/api/v1/tho/ban-rust\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+            }
+        });
+        let Ok(mc) = MayChu::moi(&url, "khoa-bi-mat").map(MayChu::khong_nghi) else {
+            return;
+        };
+        let kq = mc.goi(Method::GET, "/api/v1/tho/ban-rust", None, None, false);
+        assert!(matches!(&kq, Ok(j) if j.lay("dau").is_none()), "{kq:?}");
+        let tam = std::env::temp_dir().join(format!("banin_tho_chuyen_huong_{}", std::process::id()));
+        assert!(mc.tai_ve("/api/v1/tho/ban-rust/x/tep/y", &tam).is_ok());
+        assert_eq!(
+            std::fs::read(&tam).ok().map(|b| b.len()),
+            Some(0),
+            "thân của máy kia không được tải về"
+        );
+        let _ = std::fs::remove_file(&tam);
+        assert!(yc(&da_kia).is_empty(), "không được gọi máy chủ khác: {:?}", yc(&da_kia));
+    }
 
     fn yc(da: &gia::Da) -> Vec<(String, String)> {
         da.lock().map(|g| g.clone()).unwrap_or_default()
