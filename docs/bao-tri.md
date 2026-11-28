@@ -584,6 +584,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Kế hoạch cải thiện KT-8 + KT-9 (#789): số tuyến hai bản máy chủ trung tâm đếm từ mã bằng `scripts/dem_tuyen.py`, test so tài liệu (trước đó đếm tay, tài liệu ghi 68 / 97 / 12 khi mã có 69 / 104 / 17), thêm tiêu chí xong của một tuyến; bỏ hai hằng `config.py` không còn nơi gọi; giữ nguồn gốc CORS 8501 tới khi chặn app trước 0.7.0. |
 | 28/11/2026 | UX-9: bảng Báo cáo đã xuất chia trang; ngoại lệ bảng không chia trang và 5 lưới <table> ghi vào quy ước (giao-dien.md mục 1); biểu tượng Nhập đơn qua bieu-tuong.ts (#814) |
 | 28/11/2026 | PC-7: lint Python bằng ruff (ruff.toml) chỉ bắt lỗi thật, không định dạng lại; bước ruff trong kiem.yml; sửa 8 chỗ, tạm tắt F401 / B023 / BLE001 (#815) |
+| 28/11/2026 | Bộ tài liệu nghiệp vụ `docs/nghiep-vu/` đợt 2 (#821): tổng quan, thuật ngữ, vai trò – phân quyền, quy trình (Mermaid), quy tắc BR-01…BR-26; bản nháp chờ người dùng duyệt các mục "Cần người dùng xác nhận" |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
