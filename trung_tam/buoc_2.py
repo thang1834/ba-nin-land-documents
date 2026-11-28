@@ -142,6 +142,7 @@ def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
                 raise KhongChayDuoc('Bước 2 chạy xong nhưng không thấy sổ theo dõi — báo quản trị viên xem nhật ký của việc.', log_sach)
             xung_dot = doc_xung_dot(so)
             with nha_may.begin() as p:
+                TD.khoa_ghi_so(p, dia_ban_id)                       # Bước 5 / ghi sổ nền ở làn kia có thể đang ghi cùng sổ
                 lich_su.dat_viec(p, nguoi_xep, bo_them=True)         # thửa thêm hàng loạt: không ghi từng dòng thêm vào lịch sử
                 kq = TD.ap_tu_file(p, dia_ban_id, so, so_truoc or {}, chi_cot=T.COT_DIEN)
                 lich_su.dat(p, bo_them=False)
