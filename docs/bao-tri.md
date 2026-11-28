@@ -615,6 +615,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Bước 4 (#832): `banin buoc-4` chọn CUDA / DirectML / CPU theo GetAvailableProviders của onnxruntime như `toa_do.loai_gpu`, không theo file DLL — gói onnxruntime CPU cài chồng onnxruntime-gpu (máy chính 28/11 11:08) để lại onnxruntime_providers_cuda.dll, bản Rust nạp CUDA lỗi và nhường mọi lượt OCR; bản Python chạy CPU |
 | 28/11/2026 | Rà phụ thuộc: hướng dẫn ghi Python 3.13 (máy chủ Oracle 3.12) thay "3.11+" (numpy 2.5.1 / pyproj 3.8.0 đòi ≥ 3.12, banin_loi abi3-py312); rust-version 1.89 → 1.94 (sqlx 0.9.1 đòi 1.94, ort rc.15 đòi 1.92); keyring của crate banin theo workspace (Cargo.lock không đổi); chú thích Cargo.toml về đúng dòng; job ARM64 chỉ chạy tay (#834) |
 | 28/11/2026 | Thư viện: onnxruntime bản CPU tách khỏi requirements.txt sang requirements-cpu.txt — ba bản onnxruntime / -gpu / -directml chung một thư mục, máy GPU chạy lại pip install -r requirements.txt bị bản CPU đè (máy chính 28/11 11:08). Máy CPU (CI kiem.yml, máy chủ cap_nhat.sh, dua_len gói kèm) cài thêm -r requirements-cpu.txt; máy GPU thì không. DirectML (PyPI mới nhất 1.24.x) chỉ cho bản Python — OCR bản Rust (ort api-31) cần onnxruntime CPU hoặc onnxruntime-gpu 1.31.1. Sàn pypdfium2>=5 (#835) |
+| 28/11/2026 | PC-10: npm run check kiểm cỡ gzip gói dựng (mỗi tệp ≤ 105 kB, tổng ≤ 1000 kB, ngưỡng ở ui/web/nguong-co-goi.json); vượt thì tách gói hoặc nâng ngưỡng kèm lý do (#836) |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
