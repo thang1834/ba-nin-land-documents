@@ -182,6 +182,29 @@ describe('nháp trang Nhập đơn (don.ts) theo người đăng nhập', () => 
     d2.luuNhap()
     expect(docNhap(A, 't/a')?.form.ho_ten).toBe('Đơn sau')
   })
+
+  it('lượt ghi có giãn (nháp Nhập đơn 600 ms, đệm Sổ theo dõi) bắn sau lúc dọn: không ghi lại; nháp mang người lúc dựng trang', async () => {
+    let dang = A
+    const d = taoDon(may().goi, { nguoi: () => dang })
+    await d.napMacDinh(false)
+    await xa()
+    vi.useFakeTimers()
+    d.f.ho_ten = 'Nguyễn Văn Nháp'
+    setTimeout(d.luuNhap, 600)                                            // nhap_don.vue: hẹn ghi sau mỗi lần form đổi
+    const dem: Record<string, DemSua> = { 'PHÂN LOẠI': {} }
+    datO(dem['PHÂN LOẠI']!, '1_1', { 'Mã tờ-thửa': '1_1', 'Tên chủ': 'Cũ' }, 'Tên chủ', 'Mới')
+    setTimeout(() => ghiDemNho(A, 'tt:1', dem), 600)
+    datPhienWeb(null)                                                     // đăng xuất / 401 trước khi hai lượt ghi bắn
+    await vi.advanceTimersByTimeAsync(600)
+    expect([localStorage.getItem(KHOA_NHAP), sessionStorage.getItem(khoaDemNho('tt:1'))]).toEqual([null, null])
+
+    moGhiNho()                                                            // người khác đăng nhập, trang mới được dựng
+    dang = B
+    setTimeout(d.luuNhap, 600)                                            // lượt ghi muộn của trang cũ vẫn mang người A
+    await vi.advanceTimersByTimeAsync(600)
+    expect(docNhap(B, 't/a')).toBeNull()
+    expect(docNhap(A, 't/a')?.form.ho_ten).toBe('Nguyễn Văn Nháp')
+  })
 })
 
 // ------------------------------------------------------------------------------------------------ vòng hỏi theo nhịp không tự thử lại
