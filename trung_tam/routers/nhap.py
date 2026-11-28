@@ -558,8 +558,10 @@ def _gio_vn(luc):
 
 
 def _nguoi_sua_don(phien, d):
-    """(Gmail, lúc) của lần đổi đơn `d` gần nhất ngay trên máy chủ (không phải một lượt đẩy) — câu báo giữ bản máy chủ."""
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'don_dkdd', M.NhatKy.doi_tuong_id == str(d.id), M.NhatKy.hanh_dong != 'day_len')
+    """(Gmail, lúc) của lần đổi đơn `d` gần nhất ngay trên máy chủ (không phải một lượt đẩy, lượt tải Word hay lượt xem tệp — BM-7) —
+    câu báo giữ bản máy chủ."""
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'don_dkdd', M.NhatKy.doi_tuong_id == str(d.id),
+                                              M.NhatKy.hanh_dong.notin_(('day_len', 'tai_ve', 'xem_giay_to')))
                        .order_by(M.NhatKy.id.desc()).limit(1)).scalar()
     nd = phien.get(M.NguoiDung, nk.nguoi_dung_id) if nk is not None and nk.nguoi_dung_id else None
     return (nd.email if nd else ''), (nk.luc if nk is not None else d.sua_luc)

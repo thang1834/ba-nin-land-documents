@@ -359,7 +359,9 @@ def test_ban_giao_bao_cao_trung_ban_python(may_bc):
     bang = set(re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)"', (GOC / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text('utf-8')))
     assert TUYEN <= bang
     tep = set(re.findall(r'tuyen_tep!\("([^"]+)",\s*[\w:]+,\s*ghi\)', (GOC / 'rust/crates/may_chu/src/tep/mod.rs').read_text('utf-8')))
-    assert tep == TUYEN_TEP, tep
+    xem = {'/api/v1/don/{id}/tep/{chu}', '/api/v1/don-mo/{id}/anh/{chu}', '/api/v1/so-theo-doi/{id}/ho-so/tep/{id}',
+           '/api/v1/tiep-nhan/{id}/trang/{id}/anh'}       # xem giấy tờ (BM-7): test_cua_rust_tep.py, test_cua_rust_tiep_nhan_anh.py
+    assert tep == TUYEN_TEP | xem, tep
 
 
 def test_tai_bao_cao_mac_dinh_ve_python(may_bc):

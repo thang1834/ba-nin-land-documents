@@ -26,7 +26,7 @@ from trung_tam import tiep_nhan as TN
 from trung_tam import viec as V
 
 NGAY_TON_TIEP_NHAN = 3                  # hồ sơ Tiếp nhận nhận từ chừng này ngày trước mà chưa chuyển vào OCR: tính là tồn
-VIEC_NEN = (so_nen.LOAI_VIEC,)          # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
+VIEC_NEN = (so_nen.LOAI_VIEC, TN.LOAI_VIEC_BIA)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
 SO_VIEC_CUA_TOI = 5
 CHUA_CHUYEN = ('dang_chup', *TN.CHO)
 # Mã hồ sơ của các báo cáo chưa đánh dấu bàn giao (kiem.ho_so {mã: …}); chỉ lấy khóa, không kéo cả `kiem`

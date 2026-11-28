@@ -18,12 +18,15 @@ POST   /api/v1/tiep-nhan/{id}/trang/{trang_id}/doc-vung  quyền xem — {vung: 
 POST   /api/v1/tiep-nhan/{id}/doi-nhom            quyền sửa — {rev?}: mọi trang GCN thành GT và ngược lại
 POST   /api/v1/tiep-nhan/{id}/thu-hoi             quyền sửa + người gửi / quản trị viên — {rev?}: hồ sơ Đã chuyển (kể cả đã OCR) về Chờ chuyển
 GET    /api/v1/tiep-nhan/{id}/trang/{trang_id}/anh?canh=&nan=   quyền xem — JPEG đã nắn + xoay (canh: thu nhỏ 160–2000; nan=false: khung
-                                                  Chỉnh 4 góc, chỉ xoay)
+                                                  Chỉnh 4 góc, chỉ xoay); lượt xem vào nhật ký `xem_giay_to` (gộp theo người + hồ sơ +
+                                                  GCN / GT + giờ — nhat_ky.ghi_xem)
 POST   /api/v1/dia-ban/{id}/tiep-nhan/don-anh     quyền sửa — {truoc_ngay?} (mặc định cách hôm nay 30 ngày): dọn ảnh trang của hồ sơ đã
                                                   chuyển / đã hủy nhận trước ngày đó — PDF đã ghép + kết quả OCR giữ nguyên
 
-Trang GCN 1 (bìa) đổi hình mà mã chưa do người / điện thoại đặt → máy chủ đọc mã từ bìa bằng RapidOCR sau khi ghi (BackgroundTasks,
-tiep_nhan.doc_bia_nen) — mã đọc chắc thì đặt (ma_nguon 'rapidocr'), không chắc thì cần kiểm; mọi lần đều ghi ma_goi_y / ma_ung_vien.
+Trang GCN 1 (bìa) đổi hình mà mã chưa do người / điện thoại đặt → yêu cầu xếp việc `doc_bia` vào hàng việc (tiep_nhan.hen_doc_bia, mỗi
+hồ sơ một việc mở) và máy làm việc của máy chủ đọc mã từ bìa bằng RapidOCR (tiep_nhan.lam_doc_bia — KT-5, 28/11/2026: tiến trình API
+khởi động lại giữa chừng không mất lượt đọc) — mã đọc chắc thì đặt (ma_nguon 'rapidocr'), không chắc thì cần kiểm; mọi lần đều ghi
+ma_goi_y / ma_ung_vien.
 PUT    /api/v1/tiep-nhan/{id}/ma                  quyền sửa — {ma, rev?, boi?} (boi: dien_thoai | tay)
 PUT    /api/v1/tiep-nhan/{id}/thon                quyền sửa — {thon, rev?}
 POST   /api/v1/tiep-nhan/{id}/hoan-tat            quyền sửa — {rev?} (không bắt buộc từ 20/11/2026 — giữ cho app cũ)
@@ -57,12 +60,13 @@ from starlette.requests import Request
 
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
+from trung_tam import nhat_ky
 from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
 from trung_tam.routers.don_dkdd import ten_nguoi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
@@ -127,9 +131,19 @@ def _dia_ban(phien, ai, id_, can):
     kiem_quyen(phien, ai, id_, can)
 
 
+CAU_HO_SO_DIEN_THOAI = 'Điện thoại ghép bằng mã chỉ mở được hồ sơ của mình hoặc hồ sơ hôm nay — hồ sơ khác xem trên máy tính.'
+
+
+def _pham_vi(ai, h):
+    """Phiên điện thoại (BM-5): hồ sơ ngoài TN.thay_duoc → 403 (cửa Rust nhường Python mọi tuyến Tiếp nhận của phiên điện thoại)."""
+    if not TN.thay_duoc(ai, h):
+        raise LoiApi(403, KHONG_DU_QUYEN, CAU_HO_SO_DIEN_THOAI)
+
+
 def _ho_so(phien, ai, id_, can, khoa=False):
     h = TN.doc(phien, id_, khoa=khoa)
     kiem_quyen(phien, ai, h.dia_ban_id, can)
+    _pham_vi(ai, h)
     return h
 
 
@@ -161,6 +175,7 @@ def _ghi(phien, ai, id_, lap, viec, rev=None, bg=None, request=None):
     đổi hình) thì hẹn máy chủ đọc lại mã từ bìa sau khi ghi."""
     h = TN.doc(phien, id_)
     kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
+    _pham_vi(ai, h)
     cu = dong_bo.lap_lai(phien, ai, lap)
     if cu is not None:
         return cu
@@ -177,10 +192,11 @@ def _hen_gt(request, bg, h, t):
 
 
 def _hen_doc_bia(request, bg, phien, h):
-    """app.state.doc_ma_bia = False (test không cần RapidOCR) thì không đọc."""
+    """Xếp việc đọc mã bìa vào hàng việc trong giao dịch của yêu cầu (TN.hen_doc_bia — máy làm việc của máy chủ đọc; `bg` giữ cho chữ
+    ký cũ). app.state.doc_ma_bia = False (test không cần RapidOCR) thì không xếp."""
     kho = request.app.state.kho_tep
     if kho is not None and getattr(request.app.state, 'doc_ma_bia', True) and TN.can_doc_bia(phien, h):
-        bg.add_task(TN.doc_bia_nen, request.app.state.nha_may_phien, kho, h.id, h.bia_rev)
+        TN.hen_doc_bia(phien, h)
 
 
 # ------------------------------------------------------------------------------------------------------------ danh sách
@@ -188,6 +204,7 @@ def _hen_doc_bia(request, bg, phien, h):
 def danh_sach(id_: int, ngay: str = Query('hom-nay', max_length=10), cua_toi: bool = False, nguoi: int | None = None,
               ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_, 'xem')
+    cua_toi = cua_toi or ai.chi_dien_thoai          # phiên điện thoại: chỉ hồ sơ của chính mình (BM-5)
     hom_nay = TN.hom_nay()
     try:
         ngay_d = hom_nay if ngay == 'hom-nay' else date.fromisoformat(ngay)
@@ -350,6 +367,7 @@ def anh_trang(id_: int, trang_id: int, request: Request, canh: int | None = Quer
         jpeg = TN.jpeg_trang(kho, phien, t, canh, nan=nan)
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Ảnh của trang này không còn trong kho tệp của máy chủ.') from None
+    nhat_ky.ghi_xem(phien, ai, 'tn_ho_so', h.id, f'Ảnh trang {t.loai}', h.dia_ban_id, h.ma)
     return Response(jpeg, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
 
 

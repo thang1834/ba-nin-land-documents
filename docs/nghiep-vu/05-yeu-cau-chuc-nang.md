@@ -1163,6 +1163,7 @@ Trang `/lam-viec/quan_tri/<mục>` — giao diện quản trị riêng, **chỉ 
 - Tiêu chí:
   - Mọi tuyến POST / PUT / PATCH / DELETE ghi nhật ký, hoặc có tên trong danh sách miễn kèm lý do; tuyến mới thiếu thì test hỏng.
   - Lượt tải về file tổng hợp có dữ liệu cá nhân ghi `tai_ve` (báo cáo Bước 5, Thông báo kết quả, Báo cáo ngày, danh sách phân loại, in cả ngày).
+  - Lượt xem ảnh / PDF giấy tờ (tệp của đơn, ảnh đơn đang mở, ảnh trang Tiếp nhận / Rà soát OCR, PDF hồ sơ của sổ theo dõi) ghi `xem_giay_to`, một dòng cho mỗi người + đối tượng + loại giấy + giờ (28/11/2026, BM-7).
 
 ### FR-QT-12 · Đẩy dữ liệu từ máy quản trị lên máy chủ
 *Là quản trị viên, tôi muốn đẩy dữ liệu có sẵn trên máy quản trị (địa bàn, phiên OCR, sổ, bản đồ) lên máy chủ, để mọi người làm trên dữ liệu chung.*

@@ -25,19 +25,19 @@
   },
   "dependencies": {
     "@iconify/vue": "5.0.5",
-    "@nuxt/ui": "4.12.0",
+    "@nuxt/ui": "4.13.1",
     "@tanstack/charts": "1.5.0",
     "@tanstack/vue-table": "8.21.3",
     "leaflet": "1.9.4",
     "markdown-it": "15.0.3",
     "sortablejs": "1.15.7",
     "tailwindcss": "4.3.5",
-    "vue": "3.5.45",
+    "vue": "3.5.46",
     "vue-router": "5.4.0"
   },
   "devDependencies": {
-    "@iconify-json/lucide": "1.2.153",
-    "@iconify-json/material-symbols-light": "1.2.100",
+    "@iconify-json/lucide": "1.2.157",
+    "@iconify-json/material-symbols-light": "1.2.102",
     "@types/leaflet": "1.9.22",
     "@types/node": "24.10.1",
     "@types/sortablejs": "1.15.9",
@@ -46,7 +46,7 @@
     "happy-dom": "21.0.4",
     "typescript": "6.0.3",
     "vite": "8.3.7",
-    "vitest": "5.1.0",
+    "vitest": "5.1.1",
     "vue-tsc": "3.3.14"
   },
   "allowScripts": {

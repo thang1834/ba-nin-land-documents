@@ -37,7 +37,9 @@ pub async fn dang_xuat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     tra(StatusCode::OK, &serde_json::json!({"ok": true}))
 }
 
-/// POST /api/v1/ma-ghep {dia_ban_id?, goc?, trang?} → 201 {ma, het_han_luc, giay}. Có `goc` (liên kết + mã QR PNG của segno) → Python.
+/// POST /api/v1/ma-ghep {dia_ban_id?, goc?, trang?, muc_dich?} → 201 {ma, het_han_luc, giay}. Có `goc` (liên kết + mã QR PNG của segno)
+/// hay `muc_dich` 'cai_may_tho' (mã cài máy thợ — kiểm quản trị viên, ghi mục đích vào nhật ký) → Python. Mã của cửa: `muc_dich` mặc định
+/// của cột (dien_thoai).
 pub async fn tao_ma_ghep(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     #[derive(Serialize)]
     struct Ra {
@@ -59,9 +61,14 @@ pub async fn tao_ma_ghep(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let goc = Than::hay_rong(goc).flatten();
     let trang = t.chon("trang", &["chup", "ho_so"]);
     let _ = Than::hay_rong(trang);
+    let muc_dich = t.chon("muc_dich", &["dien_thoai", "cai_may_tho"]);
+    let muc_dich = t.mac_dinh("muc_dich", muc_dich, "dien_thoai");
     t.xong()?;
     if goc.is_some_and(|g| !g.is_empty()) {
         return Err(Loi::Nhuong("có goc: mã QR dựng ở Python"));
+    }
+    if muc_dich == "cai_may_tho" {
+        return Err(Loi::Nhuong("mã cài máy thợ: Python"));
     }
     if let Some(id) = dia_ban_id {
         let co: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM dia_ban WHERE id = $1)")
