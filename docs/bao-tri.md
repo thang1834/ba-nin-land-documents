@@ -322,6 +322,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 28/11/2026 | Cửa Rust: tuyến ảnh Tiếp nhận — Chỉnh 4 góc, Thu hồi (việc OCR còn chờ / chưa có gì để gỡ), Dọn ảnh cũ, xem ảnh trang (chỉ khi Python trả nguyên byte) (#853; ghi 107, tệp 20). Gửi trang, đọc vùng, Chuyển, ảnh lệnh tripod ở lại Python: Pillow / OpenCV / RapidOCR / ghép PDF không trùng từng byte. So hai bản: test_cua_rust_tiep_nhan_anh.py. |
 | 28/11/2026 | Kiểm tra cửa Rust: `test_khach_ngat_giua_chung_tac_vu_canh_thoi_hoi` dò câu SQL kiểm phiên mới của #833 (`SELECT u.b …`) — lượt so hai bản trên main de2b552c đỏ ổn định vì test dò câu cũ, cửa đúng (#854) |
 | 28/11/2026 | KT-7: bản sao thứ hai (dump CSDL + kho tệp) kéo về máy quản trị mỗi đêm (`keo_ban_sao.py`), `khoi-phuc --nguon`, chặn bản dump CSDL trống, Drive hỏng trả 503 `kho_chua_tai_duoc`, `kiem-tra` báo khi máy quản trị quá 3 ngày chưa nhận (#843) |
+| 28/11/2026 | Bước 4: ảnh GCN 1400 px và đọc thẻ bằng QR đã đo trên hồ sơ thật, giảm độ đúng → để sau cờ tắt sẵn (`config.LLM_MAX_SIDE_GCN = 0`, `config.LLM_QR_THE = False`, hằng Rust trùng tên ở `trang.rs`) (#855) |
 
 ---
 
