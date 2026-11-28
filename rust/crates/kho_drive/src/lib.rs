@@ -93,7 +93,8 @@ fn so_nguyen_gon(s: &str) -> bool {
     !b.is_empty() && b.bytes().all(|c| c.is_ascii_digit())
 }
 
-fn goc_google() -> Result<Goc, &'static str> {
+/// Gốc các lời gọi Google: thật, hay máy chủ giả của test ([`BIEN_GOOGLE_THU`]); giá trị lạ → lỗi (người gọi nhường).
+pub fn goc_google() -> Result<Goc, &'static str> {
     match std::env::var(BIEN_GOOGLE_THU) {
         Err(_) => Ok(Goc::google()),
         Ok(g) => {

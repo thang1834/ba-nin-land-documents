@@ -282,6 +282,7 @@ mod test {
             nguon_goc: vec![],
             google_web_client_id: String::new(),
             co_drive: false,
+            kho_drive_token: None,
             kho_tep: None,
             web_dist: "x".into(),
             web_dist_cu: "x".into(),

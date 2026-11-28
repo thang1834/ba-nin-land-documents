@@ -142,7 +142,7 @@ pub async fn xu_ly(app: &UngDung, yeu_cau: Request<Body>, sha: &str) -> Response
     }
 }
 
-enum Nhan {
+pub(super) enum Nhan {
     Xong {
         co: u64,
         moi: bool,
@@ -164,7 +164,7 @@ impl Drop for Tam {
 }
 
 /// KhoTep.nhan theo từng khúc của thân.
-async fn nhan(goc: &Path, sha: &str, mut than: Body) -> Result<Nhan, &'static str> {
+pub(super) async fn nhan(goc: &Path, sha: &str, mut than: Body) -> Result<Nhan, &'static str> {
     const LOI_GHI: &str = "không ghi được vào kho tệp";
     let dich = super::kho::duong(goc, sha).map_err(|_| "sha256 không hợp lệ")?;
     let thu_muc = dich.parent().ok_or(LOI_GHI)?.to_path_buf();

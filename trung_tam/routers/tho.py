@@ -18,6 +18,11 @@ POST /api/v1/dia-ban/{id}/ocr                  QUẢN TRỊ VIÊN (18/11/2026 �
                                                thợ của người xếp — trả việc lô 1 kèm cac_viec;
                                                phiên đang có việc OCR (cả phiên / một lô) → 409 da_co; đơn vị chưa có hồ sơ quét → 422;
                                                ocr_lai chỉ nhận hồ sơ đã OCR ở phiên của đơn vị (ma_ocr_lai của tinh-trang), khác → 422
+POST /api/v1/dia-ban/{id}/day-len              QUẢN TRỊ VIÊN (28/11/2026) — {ten_may?} → 201 việc `day_len`: máy thợ trên máy quản trị
+                                               (báo nhận loại này — máy có data/) chạy python -m trung_tam.day_len cho địa bàn bằng dữ
+                                               liệu của máy đó (máy cùng tên ten_may trước); không có máy thợ nhận đang chạy → 409
+                                               chua_co_may_tho; địa bàn đang có việc đẩy mở → 409 da_co. Bước 1 phân loại xong máy chủ
+                                               cũng tự xếp (may_tho.xep_day_len_sau_buoc_1)
 GET  /api/v1/dia-ban/{id}/ocr/tinh-trang?don_vi=&loai=&ghi_de=&ke_ca_da_lam=&ocr_lai=   quyền xem — Bước 4 của một đơn vị như trang
                                                trên máy: ô số Hồ sơ / Đã OCR / Chưa OCR xong / Đã làm / Có PDF mới / Chờ OCR + câu "lần này
                                                OCR …", Ép chạy lại hiện được không, hồ sơ OCR lại được (ma_ocr_lai, ma_pdf_moi); ddk: mã xã,
@@ -37,8 +42,8 @@ POST /api/v1/tho/viec/{id}/nhat-ky            máy đang giữ việc — {lan_n
 GET  /api/v1/viec/{id}/nhat-ky-truc-tiep?sau=  quyền xem — nhật ký của việc cho LogView của bản web: dòng máy thợ đã gửi dần (số > sau),
                                                hoặc nhật ký cuối trong ket_qua khi việc đã xong (may_tho.doc_nhat_ky_truc_tiep)
 PUT  /api/v1/tho/thong-tin                     máy thợ — {loai: [...], thu_muc_doi_ten: [{goc, con: [{ten, so_pdf}], so_pdf}], ten_may?, ten_may_nb?}
-                                               tự báo lúc chạy
-GET  /api/v1/may-tho/doi-ten                   đã đăng nhập — máy thợ có thư mục đổi tên theo mã GCN + thư mục con
+                                               tự báo lúc chạy; dia_ban? (28/11/2026, máy nhận day_len): mã các địa bàn máy có data/
+GET  /api/v1/may-tho/doi-ten                  đã đăng nhập — máy thợ có thư mục đổi tên theo mã GCN + thư mục con
 GET  /api/v1/may-tho/cua-toi?ten_may=&cung_may= đã đăng nhập — {quan_tri, may: [máy thợ của mình: ten_may, hoat_dong, llm {ok, ly_do}],
                                                dich (máy thợ sẽ nhận việc gọi 9router), cau (vì sao chưa có)}; không phải quản trị viên:
                                                quan_tri false, danh sách rỗng. cung_may=true (trang Chạy bước OCR): không có máy thợ
@@ -86,6 +91,7 @@ import re
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
@@ -221,6 +227,7 @@ class ThongTinTho(BaseModel):
     thu_muc_doi_ten: list[ThuMucDoiTen] = Field(default=[], max_length=50)
     ten_may: str | None = Field(default=None, max_length=100)
     ten_may_nb: str | None = Field(default=None, max_length=100)
+    dia_ban: list[Annotated[str, Field(max_length=100)]] | None = Field(default=None, max_length=200)
 
 
 class DoiTenVao(BaseModel):
@@ -406,6 +413,21 @@ def xep_ocr(id_: int, vao: OcrVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap 
     if len(ds) > 1:
         tra['cac_viec'] = [V.ra_viec(v) for v in ds]
     return dong_bo.tra_loi(phien, lap, 201, tra)
+
+
+class DayLenVao(BaseModel):
+    ten_may: str = Field(default='', max_length=100)
+
+
+@router.post('/dia-ban/{id_}/day-len')
+def xep_day_len(id_: int, vao: DayLenVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = MT.xep_day_len(phien, ai, db, vao.ten_may)
+    from trung_tam import nhat_ky
+    nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
+    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
 
 
 @router.get('/dia-ban/{id_}/ocr/tinh-trang')

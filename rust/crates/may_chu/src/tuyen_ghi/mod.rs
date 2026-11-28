@@ -15,13 +15,24 @@ pub(crate) mod chu_don;
 mod dang_nhap;
 mod dia_ban;
 mod don;
+mod don_chuyen;
+mod don_ky_cho;
 mod don_mo;
+mod don_tep;
+mod google_sheet;
 mod kho;
 mod khoi_phuc;
 mod nguoi;
 mod nhap;
+mod nhap_ban_giao;
+mod nhap_bang_ra_soat;
+mod nhap_bao_cao;
+mod nhap_chung;
 mod nhap_da_lam;
 mod nhap_don_giay;
+mod nhap_keo_bang;
+mod nhap_phan_loai;
+mod nhap_so_theo_doi;
 mod nhap_tep;
 mod nhat_ky_xuat;
 mod nhieu_phan;
@@ -34,6 +45,7 @@ mod than;
 mod tho;
 mod tien_do_moc;
 mod tiep_nhan;
+mod tiep_nhan_anh;
 mod tra_v;
 mod tripod;
 mod tripod_loi;
@@ -159,6 +171,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/don/{id}/ky-bu", don::ky_bu),
     tuyen_ghi!(POST, "/api/v1/don/{id}/bo-sung-cccd", don::bo_sung_cccd),
     tuyen_ghi!(DELETE, "/api/v1/don/{id}", don::huy, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don/chuyen", don_chuyen::chuyen),
+    tuyen_ghi!(POST, "/api/v1/don/{id}/chu-ky-cho", don_ky_cho::chu_ky_cho, form TRAN_ANH),
+    tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/tep/{ten}", don_tep::khong_dung, false),
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/ban-do/quy-chu", quy_chu::luu),
     tuyen_ghi!(
         POST,
@@ -166,7 +181,7 @@ pub const BANG: &[TuyenGhi] = &[
         chu_don::dung_ten_don
     ),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/giu-nguyen", chu_don::giu_nguyen),
-    // Tiếp nhận (tuyen_ghi/tiep_nhan.rs) — gửi trang, Chỉnh 4 góc, đọc vùng, Thu hồi, Chuyển, dọn ảnh ở lại Python
+    // Tiếp nhận (tuyen_ghi/tiep_nhan.rs, Chỉnh 4 góc / Thu hồi / Dọn ảnh: tiep_nhan_anh.rs) — gửi trang, đọc vùng, Chuyển ở lại Python
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tiep-nhan", tiep_nhan::tao),
     tuyen_ghi!(PUT, "/api/v1/tiep-nhan/{id}/ma", tiep_nhan::dat_ma),
     tuyen_ghi!(PUT, "/api/v1/tiep-nhan/{id}/thon", tiep_nhan::doi_thon),
@@ -178,6 +193,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/doi-nhom", tiep_nhan::doi_nhom),
     tuyen_ghi!(DELETE, "/api/v1/tiep-nhan/{id}/trang/{id}", tiep_nhan::xoa_trang, false),
     tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/gt-tu/{id}", tiep_nhan::gt_tu),
+    tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/trang/{id}/nan", tiep_nhan_anh::nan),
+    tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/thu-hoi", tiep_nhan_anh::thu_hoi),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tiep-nhan/don-anh", tiep_nhan_anh::don_anh),
     // Đơn đang mở (tuyen_ghi/don_mo.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don-mo", don_mo::mo),
     tuyen_ghi!(POST, "/api/v1/don-mo/{id}/anh", don_mo::gui_anh, form TRAN_ANH),
@@ -236,7 +254,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/bao-cao", bao_cao::xuat),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-gom", bao_cao::xuat_gom),
     tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ho-so/ve-tai", ve_tai::cap_ve_ho_so, false),
-    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap.rs, nhap_tep.rs); các tuyến khác của routers/nhap.py ở lại Python
+    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap*.rs); PUT /nhap/dia-ban, …/don ở lại Python
     tuyen_ghi!(POST, "/api/v1/nhap/tep/thieu", nhap::tep_thieu),
     tuyen_ghi!(PUT, "/api/v1/nhap/tep/{ma}", nhap_tep::khong_dung, false),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/phien-ocr/{ten}", nhap::phien_ocr),
@@ -248,7 +266,13 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ho-so-quet", nhap::ho_so_quet, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/tep", nhap::tep_dia_ban, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/da-lam", nhap_da_lam::da_lam, than TRAN_DAY_LEN),
-    // Báo cáo ngày (tuyen_ghi/bao_cao_ngay.rs) — Google Sheet / chia sẻ ở lại Python
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-giao", nhap_ban_giao::ban_giao, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/phien-ocr/{id}/bang/{ten}", nhap_bang_ra_soat::bang_ra_soat, than TRAN_DAY_LEN),
+    tuyen_ghi!(GET, "/api/v1/nhap/phien-ocr/{id}/bang/{ten}", nhap_keo_bang::keo, false),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-do/phan-loai", nhap_phan_loai::phan_loai, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/so-theo-doi", nhap_so_theo_doi::so_theo_doi, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/bao-cao", nhap_bao_cao::bao_cao, than TRAN_DAY_LEN),
+    // Báo cáo ngày (tuyen_ghi/bao_cao_ngay.rs) — Google Sheet / chia sẻ ở tuyen_ghi/google_sheet.rs
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/bao-cao-ngay/tai-file", bao_cao_ngay::tai_file, false),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-ngay/tao-file", bao_cao_ngay::tao_file, false),
     tuyen_ghi!(PUT, "/api/v1/dia-ban/{id}/bao-cao-ngay/nhap-tay", bao_cao_ngay::nhap_tay),
@@ -261,6 +285,24 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/xem-truoc", nhap_don_giay::xem_truoc, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/word", nhap_don_giay::word, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/thua", nhap_don_giay::thua, than tep),
+    // Mở trên Google Sheets + Chia sẻ: Sổ theo dõi theo thôn, Báo cáo ngày, Danh sách phân loại (tuyen_ghi/google_sheet.rs)
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/so-theo-doi/google-sheet", google_sheet::so_mo, false),
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/so-theo-doi/chia-se", google_sheet::so_xem, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/so-theo-doi/chia-se", google_sheet::so_them),
+    tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/so-theo-doi/chia-se", google_sheet::so_bo, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-ngay/google-sheet", google_sheet::bcn_mo, false),
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/bao-cao-ngay/chia-se", google_sheet::bcn_xem, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-ngay/chia-se", google_sheet::bcn_them),
+    tuyen_ghi!(DELETE, "/api/v1/dia-ban/{id}/bao-cao-ngay/chia-se", google_sheet::bcn_bo, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/buoc-1/google-sheet", google_sheet::pl_mo),
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/buoc-1/google-sheet/chia-se", google_sheet::pl_xem, false),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/buoc-1/google-sheet/chia-se", google_sheet::pl_them),
+    tuyen_ghi!(
+        DELETE,
+        "/api/v1/dia-ban/{id}/buoc-1/google-sheet/chia-se",
+        google_sheet::pl_bo,
+        false
+    ),
 ];
 
 /// Tuyến GET có trong bảng này (GET có ghi CSDL — lượt chờ lệnh tripod): công tắc coi là tuyến ghi (mặc định Python, `so` → Python).
@@ -323,6 +365,9 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
     }
     if BANG.get(i).is_some_and(|t| t.ten == nhap_tep::TEN) {
         return nhap_tep::xu_ly(&app, yeu_cau, ma.as_deref().unwrap_or_default()).await; // thân dạng luồng, không gom
+    }
+    if BANG.get(i).is_some_and(|t| t.ten == don_tep::TEN) {
+        return don_tep::xu_ly(&app, yeu_cau, so.first().copied(), ma.as_deref().unwrap_or_default()).await;
     }
     let (dau, than) = yeu_cau.into_parts();
     // không có Authorization thì trần của bản Python là 1 MB (bao_mat.TRAN_KHONG_DANG_NHAP): lớn hơn thì chuyển để Python trả 413
@@ -449,7 +494,16 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
         }
         Ok(Ok((gd, tl))) => {
             return Some(match gd.commit().await {
-                Ok(()) if tl.sau.is_some() => sau_commit(app, dau, t.ten, tl.sau).await,
+                Ok(()) if tl.sau.is_some() => match sau_commit(app, dau, t.ten, tl.sau).await {
+                    Some(r) => r,
+                    None => {
+                        ghi!(
+                            "{} nhường Python sau commit (chưa làm lệnh ghi nào Python làm lại thành khác)",
+                            t.ten
+                        );
+                        return None;
+                    }
+                },
                 Ok(()) if t.tep && tl.status.is_success() && !tl.phat_lai => tra_loi_tep(app, dau, tl.status, &tl.than),
                 Ok(()) => {
                     let mut r = tra_loi::cua_tuyen(app, dau, tl.status, tl.than);
@@ -516,17 +570,23 @@ fn tra_tep(dau: Vec<(&'static str, String)>, than: Vec<u8>) -> TraLoi {
     }
 }
 
-/// Chạy phần sau commit của tuyến.
-async fn sau_commit(app: &UngDung, dau: &Parts, ten: &str, sau: Option<Sau>) -> Response<Body> {
+/// Phần sau commit trả `Loi::Nhuong(NHUONG_SAU)`: mọi lệnh ghi đã làm đều là loại bản Python làm lại thì không đổi gì (lệnh ghi của xác
+/// thực; đồng bộ Sheet theo dấu), nên chuyển nguyên yêu cầu sang Python được — tuyến Google Sheet: dạng lạ gặp lúc dựng Sheet hay đọc
+/// danh sách quyền, trước lần cấp / bỏ quyền.
+pub(crate) const NHUONG_SAU: &str = "nhường Python sau commit";
+
+/// Chạy phần sau commit của tuyến → trả lời; None khi phần đó nhường ([`NHUONG_SAU`]).
+async fn sau_commit(app: &UngDung, dau: &Parts, ten: &str, sau: Option<Sau>) -> Option<Response<Body>> {
     let Some(sau) = sau else {
-        return tra_loi::cua_tuyen(app, dau, StatusCode::NO_CONTENT, Vec::new());
+        return Some(tra_loi::cua_tuyen(app, dau, StatusCode::NO_CONTENT, Vec::new()));
     };
-    match sau.await {
+    Some(match sau.await {
         Ok((status, than)) => tra_loi::cua_tuyen(app, dau, status, than),
         Err(Loi::Api { status, than }) => tra_loi::cua_tuyen(app, dau, status, than.to_string().into_bytes()),
         Err(Loi::Csdl(e)) => loi_500(app, dau, ten, &loai_csdl(&e)),
+        Err(Loi::Nhuong(vi)) if vi == NHUONG_SAU => return None,
         Err(Loi::Nhuong(vi)) => loi_500(app, dau, ten, vi),
-    }
+    })
 }
 
 /// Mở giao dịch, làm mọi thứ trừ commit. Lỗi thì rollback ngay (nhả khóa dòng trước khi Python làm lại).
