@@ -658,9 +658,11 @@ pub fn lua_chon(cot: &str, hien: &str, goi_y_x: &[&str]) -> Kq<Vec<String>> {
 }
 
 /// `ra_soat.dia_chi_cac_thon`
+/// — xã mới là phường ("Phường …") thì "TDP <tên>, …" (tổ dân phố, 28/11/2026)
 pub fn dia_chi_cac_thon(thon: &[&str], xa: &str, tinh: &str) -> Vec<String> {
+    let chu = if xa.starts_with("Phường") { "TDP" } else { "Thôn" };
     let co = thon.iter().filter(|t| !t.is_empty());
-    co.map(|t| format!("Thôn {t}, {xa}, {tinh}")).collect()
+    co.map(|t| format!("{chu} {t}, {xa}, {tinh}")).collect()
 }
 
 /// `ra_soat.dia_chi_cua_thon` với `ten` = thôn trong thon.json, `ds` = địa chỉ cùng thứ tự

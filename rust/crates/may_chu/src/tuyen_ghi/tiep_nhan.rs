@@ -3,7 +3,7 @@
 //! gửi + quản trị viên (403).
 //!
 //! Nhường Python (đã rollback, Python làm lại từ đầu) khi việc của bản Python kéo theo phần bản Rust không làm:
-//! - bìa (trang GCN 1) đổi hình mà máy chủ sẽ đọc lại mã từ bìa (`_hen_doc_bia` — RapidOCR chạy nền sau khi trả lời);
+//! - bìa (trang GCN 1) đổi hình mà máy chủ sẽ đọc lại mã từ bìa (`_hen_doc_bia` xếp việc `doc_bia` vào hàng việc — KT-5);
 //! - điện thoại xóa trang / lấy GT cho hồ sơ ĐÃ CHUYỂN (`_mo_cho_dien_thoai` tự Thu hồi: gỡ việc OCR, gỡ kết quả OCR khỏi phiên).
 //!
 //! Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ: `tiep_nhan_anh.rs` (dùng chung các hàm `pub(super)` ở đây); xem ảnh trang: `tep/tiep_nhan.rs`. Ở lại
@@ -241,8 +241,9 @@ pub(super) async fn sau_doi_bia(g: &mut Ghi<'_>, ho_so_id: i64, truoc: &HinhBia)
     Ok(true)
 }
 
-/// Bìa vừa đổi hình và bản Python sẽ hẹn đọc mã từ bìa (routers/tiep_nhan._hen_doc_bia → tiep_nhan.can_doc_bia): việc nền đó chỉ bản Python
-/// làm — nhường cả yêu cầu.
+/// Bìa vừa đổi hình và bản Python sẽ hẹn đọc mã từ bìa (routers/tiep_nhan._hen_doc_bia → tiep_nhan.can_doc_bia): từ KT-5 (28/11/2026)
+/// bản Python xếp việc `doc_bia` vào hàng việc trong giao dịch của yêu cầu (tiep_nhan.hen_doc_bia) — cửa chưa tự xếp việc đó, vẫn nhường
+/// cả yêu cầu để việc xếp đúng một chỗ.
 pub(super) async fn nhuong_neu_doc_bia(g: &mut Ghi<'_>, ho_so_id: i64, doi_bia: bool) -> Kq<()> {
     if !doi_bia {
         return Ok(());

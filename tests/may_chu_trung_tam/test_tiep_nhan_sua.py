@@ -8,7 +8,7 @@ import time
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from tests.may_chu_trung_tam.test_tiep_nhan import _du, _jpeg, _tao, _trang, dia_ban, kho, nv  # noqa: F401 (fixture)
 from trung_tam import mo_hinh as M
@@ -233,6 +233,70 @@ def test_may_chu_doc_ma_bia(may_khach, nv, dia_ban, goi_y, app_thu, kho):
     may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/doi-nhom', headers=nv, json={})
     x = _hs(may_khach, nv, hs['id'])
     assert x['ma'] == 'EF 33333333' and len(goi) == 2
+
+
+def _viec_bia(phien, hs_id):
+    phien.expire_all()
+    return phien.execute(select(M.Viec).where(M.Viec.loai == TN.LOAI_VIEC_BIA, M.Viec.khoa_trung == TN.khoa_doc_bia(hs_id))).scalars().all()
+
+
+@pytest.mark.chi_python('tự điều khiển máy làm việc của máy chủ (trung_tam/lam_viec.py) trong tiến trình test')
+def test_doc_ma_bia_la_viec_trong_hang_khoi_dong_lai_van_doc(may_khach, nv, dia_ban, goi_y, app_thu, kho, phien, khoi_dong_lai):
+    """KT-5: đổi bìa chỉ xếp việc doc_bia (tiến trình API không đọc); API khởi động lại, máy làm việc chết giữa lúc đọc → việc hết hạn
+    thuê về hàng, lượt sau vẫn đọc ra mã; việc xong thì xóa khỏi bảng. Hồ sơ đã có việc mở thì không xếp trùng."""
+    from trung_tam import lam_viec
+    from trung_tam import viec as V
+    goi, _ = goi_y
+    app_thu.state.tu_lam_doc_bia = False
+    nm = app_thu.state.nha_may_phien
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
+    vs = _viec_bia(phien, hs['id'])
+    assert len(goi) == 0 and [(v.trang_thai, v.tham_so, v.nguoi_tao_id) for v in vs] == [('cho', {'ho_so_id': hs['id']}, None)]
+    assert _hs(may_khach, nv, hs['id'])['ma'] is None
+    # thay bìa khi việc còn chờ: không xếp trùng (việc đó đọc bìa mới nhất lúc được nhận)
+    may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang', headers=nv, data={'loai': 'GCN', 'thay': str(t['id']), 'op': 'op-g-0002'},
+                   files={'anh': ('b.jpg', _jpeg((90, 90, 90)), 'image/jpeg')})
+    assert len(_viec_bia(phien, hs['id'])) == 1
+    # máy làm việc nhận việc rồi chết giữa lúc đọc; API khởi động lại
+    with nm.begin() as p:
+        assert V.nhan(p, None, lam_viec.LAN_NGAN).loai == TN.LOAI_VIEC_BIA
+    khoi_dong_lai()
+    with nm.begin() as p:
+        p.execute(update(M.Viec).where(M.Viec.loai == TN.LOAI_VIEC_BIA).values(han_thue=func.now() - timedelta(seconds=1)))
+    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    x = _hs(may_khach, nv, hs['id'])
+    assert len(goi) == 1 and x['ma'] == 'AB 12345678' and x['ma_nguon'] == 'rapidocr' and _viec_bia(phien, hs['id']) == []
+    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) is None
+
+
+@pytest.mark.chi_python('tự điều khiển máy làm việc của máy chủ (trung_tam/lam_viec.py) trong tiến trình test')
+def test_bia_doi_trong_luc_doc_thi_xep_them_luot(may_khach, nv, dia_ban, goi_y, app_thu, kho, phien, monkeypatch):
+    """Bìa đổi trong lúc máy làm việc đang đọc: tuyến đổi bìa không xếp trùng (việc đang làm), kết quả bìa cũ bị bỏ, xong việc thì máy làm
+    việc tự xếp thêm một lượt — lượt đó đọc bìa mới."""
+    from trung_tam import lam_viec
+    goi, gia = goi_y
+    app_thu.state.tu_lam_doc_bia = False
+    nm = app_thu.state.nha_may_phien
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
+    gy = TN.mod('goi_y_ma')
+    doc_cu = gy.doc_ma
+
+    def doc_va_doi_bia(anh, *a, **k):
+        if len(goi) == 0:                              # lần đọc đầu: người dùng thay bìa đúng lúc này
+            r = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang', headers=nv, files={'anh': ('b.jpg', _jpeg((90, 90, 90)), 'image/jpeg')},
+                               data={'loai': 'GCN', 'thay': str(t['id']), 'op': 'op-g-0002'})
+            assert r.status_code == 200, r.text
+            assert [v.trang_thai for v in _viec_bia(phien, hs['id'])] == ['dang_lam']
+        return doc_cu(anh, *a, **k)
+    monkeypatch.setattr(gy, 'doc_ma', doc_va_doi_bia)
+    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert len(goi) == 1 and _hs(may_khach, nv, hs['id'])['ma'] is None        # kết quả của bìa cũ bị bỏ
+    assert [v.trang_thai for v in _viec_bia(phien, hs['id'])] == ['cho']
+    gia.dat('doc_ma', ma='CD 22222222', can_kiem=False, ung_vien=['CD 22222222'], ly_do='')
+    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert len(goi) == 2 and _hs(may_khach, nv, hs['id'])['ma'] == 'CD 22222222' and _viec_bia(phien, hs['id']) == []
 
 
 def test_khoanh_vung_doc_ma(may_khach, nv, dia_ban, goi_y, gia_lap):
