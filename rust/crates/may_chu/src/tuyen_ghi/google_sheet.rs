@@ -18,12 +18,14 @@
 //!   có sigma hoa, phường / đặc khu, file không còn trên đĩa, token đọc hỏng) thì nhường.
 //! - **Sau commit** (ngoài hạn 15 giây — Drive có thể chậm; chạy ở tác vụ riêng nên khách ngắt cũng làm cho xong, như luồng của FastAPI):
 //!   đồng bộ Sheet (`kho_drive::sheet` — khóa chung `sheet:…`, `sheet_nho`, dấu), rồi người xem dưới khóa chung `chia_se:<id Sheet>`, rồi
-//!   nhật ký (+ `phan_loai_da_mo` của Danh sách phân loại) trong một giao dịch mới. Gặp dạng lạ trong lúc đồng bộ (trước mọi lệnh ghi
-//!   Drive) thì nhường cả yêu cầu ([`super::NHUONG_SAU`]): phần đã commit chỉ là lệnh ghi của xác thực, Python ghi lại y như vậy.
+//!   nhật ký (+ `phan_loai_da_mo` của Danh sách phân loại) trong một giao dịch mới. Gặp dạng lạ lúc dựng / phủ Sheet hay lúc đọc danh sách
+//!   quyền (email có sigma hoa, `role` / `emailAddress` dạng lạ, quyền thiếu id) thì nhường cả yêu cầu ([`super::NHUONG_SAU`]) — luôn
+//!   TRƯỚC lần cấp / bỏ quyền. Phần đồng bộ Sheet có thể đã ghi (tải bản mới lên, tạo Sheet / thư mục "0. Bảng theo dõi", `sheet_nho`)
+//!   nhưng bản Python làm lại thì không ghi thêm gì nhờ dấu; lệnh ghi của xác thực đã commit thì Python ghi lại y như vậy.
 //!
-//! Lỗi Drive như `_goi_drive`: token hết hiệu lực → 503 `drive_het_dang_nhap`; lỗi khác (Drive, CSDL của khóa chung) → 502 `loi_drive`.
-//! Khác bản Python: lỗi 502 / 503 xảy ra sau khi lệnh ghi của xác thực (lần dùng cuối thiết bị, hạn phiên web) đã commit — bản Python
-//! rollback cả hai.
+//! Lỗi Drive như `_goi_drive`: token hết hiệu lực → 503 `drive_het_dang_nhap`; lỗi khác (Drive, CSDL của khóa chung, hết kết nối bể) → 502
+//! `loi_drive`. Khác bản Python: lỗi 502 / 503 và 404 của Bỏ (email không có trong danh sách) xảy ra sau khi lệnh ghi của xác thực (lần
+//! dùng cuối thiết bị, hạn phiên web) đã commit — bản Python rollback cả hai.
 
 use std::sync::Arc;
 
@@ -217,7 +219,8 @@ fn json_vec<T: Serialize>(v: &T) -> Kq<Vec<u8>> {
     serde_json::to_vec(v).map_err(|_| Loi::Nhuong("không viết được JSON"))
 }
 
-/// Lỗi của phần Drive → trả lời như `_goi_drive`; nhường → cả yêu cầu sang Python (chưa ghi Drive).
+/// Lỗi của phần Drive → trả lời như `_goi_drive`; nhường → cả yêu cầu sang Python (chưa cấp / bỏ quyền; đồng bộ Sheet có thể đã ghi —
+/// làm lại không đổi gì nhờ dấu).
 fn loi_drive(e: LoiSheet) -> Loi {
     match e {
         LoiSheet::Nhuong(vi) => {
@@ -233,14 +236,19 @@ fn loi_drive(e: LoiSheet) -> Loi {
         LoiSheet::Loi(s) => {
             // chỉ lớp lỗi (phần sau có thể mang thân trả lời của Drive)
             ghi!("Lỗi Drive ở bản Google Sheet: {}", s.split(':').next().unwrap_or_default());
-            api(
-                StatusCode::BAD_GATEWAY,
-                "loi_drive",
-                "Google Drive chưa trả lời — thử lại sau ít phút.",
-                None,
-            )
+            loi_502()
         }
     }
+}
+
+/// `_goi_drive`: lỗi khác (Drive, CSDL trong lúc gọi Drive) → 502.
+fn loi_502() -> Loi {
+    api(
+        StatusCode::BAD_GATEWAY,
+        "loi_drive",
+        "Google Drive chưa trả lời — thử lại sau ít phút.",
+        None,
+    )
 }
 
 // ------------------------------------------------------------------------------------------------------------ sau commit
@@ -251,7 +259,8 @@ type DongNk = (&'static str, Value, Value);
 
 async fn lam_drive(lam: Lam) -> Kq<(StatusCode, Vec<u8>)> {
     let id_sheet = {
-        let mut kn = lam.be.acquire().await?;
+        // bản Python: lỗi CSDL trong hàm gọi Drive cũng là 502 loi_drive
+        let mut kn = lam.be.acquire().await.map_err(|_| loi_502())?;
         let kq = match &lam.loai {
             Loai::So { ten_xa, cap_xa } => so_theo_doi::dong_bo(&lam.db_url, &mut kn, &lam.dr, lam.db, ten_xa, cap_xa, &lam.bay_gio).await,
             Loai::Bcn { ten_xa, sha } => match &lam.kho {

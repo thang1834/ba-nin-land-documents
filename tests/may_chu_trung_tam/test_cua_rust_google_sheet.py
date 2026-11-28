@@ -319,6 +319,79 @@ def test_chuoi_google_sheet_trung_ban_python(may_gs):
     assert da_lam == TUYEN, TUYEN ^ da_lam
 
 
+def _quyen_sigma(m):
+    """Sheet sổ theo dõi có thêm một người xem email có sigma hoa (lower() theo ngữ cảnh — bản Rust nhường lúc đọc danh sách quyền)."""
+    m.dr.them_quyen(next(i for i, f in m.dr.tep.items() if f['name'] == TEN_SO), 'Σ@gmail.com')
+
+
+def _so_doi(m):
+    """Sổ đổi một dòng: dấu Sheet đổi → lần đồng bộ sau tải bản mới lên (bản Rust tải lên rồi mới nhường)."""
+    with m.engine.begin() as kn:
+        kn.execute(text("UPDATE theo_doi_thua SET phien_ban = phien_ban + 1, sua_luc = now() WHERE ma_to_thua = '3_1'"))
+
+
+BUOC_SAU = [
+    B('mo', 'xem', 'POST', S0 + '/google-sheet'),
+    B('xem_sigma', 'nv', 'GET', S0 + '/chia-se', 'python', dat=(_quyen_sigma, _so_doi)),
+    B('them_sigma', 'nv', 'POST', S0 + '/chia-se', 'python', json={'email': 'k@l.vn'}),
+    B('bo_sigma', 'nv', 'DELETE', S0 + '/chia-se?email=k@l.vn', 'python'),
+    B('bo_lai', 'nv', 'DELETE', S0 + '/chia-se?email=k@l.vn', 'python'),
+]
+
+
+def _chay_sau(m, kh):
+    c = _gieo_gs(m)
+    moc = m.ds_cua[0].nhat_ky.stat().st_size
+    ra, than = [], []
+    for b in BUOC_SAU:
+        kw = dict(b['kw'])
+        for dat in kw.pop('dat', ()):
+            dat(m)
+        r = kh.request(b['pt'], _dien(b['duong'], c), headers=c['h'][b['ai']], **{k: _dien(v, c) for k, v in kw.items()})
+        ra.append(r)
+        than.append(m.dr.doi_id(GIO.sub('GIỜ', r.text)))
+    anh = _anh(m)
+    for d in anh['sheet_nho']:
+        d['id_sheet'] = m.dr.doi_id(d['id_sheet'])
+    dau = {d['dau']: f'DAU_SO_{d["dia_ban_id"]}' for d in anh['sheet_nho'] if d['khoa'] == 'banin_so_theo_doi' and d['dau']}
+    # lệnh ghi Drive (tải lên, tạo, cấp / bỏ quyền); dấu của mỗi lần tải lên mang giờ sửa sổ của lượt → bỏ
+    ghi = sorted(re.sub(r'"banin_sha256": "[0-9a-f]{64}"', '"banin_sha256": "DAU"', x) for x in m.dr.yeu_cau() if '"method": "GET"' not in x)
+    dr = {'drive': m.dr.anh(), 'quyen': m.dr.quyen_anh(), 'ghi': ghi, 'sheet': GG.sheet_xlsx(m.dr)}
+    log = m.ds_cua[0].nhat_ky.read_bytes()[moc:].decode('utf-8', 'replace')
+    return ra, than, _doi(anh, dau), _doi(dr, dau), log
+
+
+def test_nhuong_sau_commit_khi_doc_quyen_trung_python(may_gs):
+    """NHUONG_SAU: bản Rust đã commit phần xác thực, đã đồng bộ Sheet (tải bản mới lên), rồi gặp quyền mang email có sigma hoa lúc đọc
+    danh sách người xem (Xem / Thêm / Bỏ) → chuyển nguyên yêu cầu sang Python. Trả lời, CSDL, Drive trùng lượt chỉ có Python; lệnh ghi
+    Drive không trùng (một lần tải lên, một lần cấp, một lần bỏ quyền); mỗi lệnh một dòng nhật ký."""
+    m = may_gs
+    ra_py, than_py, anh_py, dr_py, _ = _chay_sau(m, m.py)
+    ra_rs, than_rs, anh_rs, dr_rs, log = _chay_sau(m, m.rs)
+    lech = []
+    for b, a, r, x, y in zip(BUOC_SAU, ra_py, ra_rs, than_py, than_rs):
+        if (a.status_code, x) != (r.status_code, y):
+            lech.append(f'{b["ten"]}: {a.status_code} / {r.status_code}')
+        if (ai := r.headers.get('x-banin-cua', 'python')) != b['mong']:
+            lech.append(f'{b["ten"]}: {ai} trả lời, mong {b["mong"]}')
+    assert not lech, '\n'.join(lech)
+    assert not (kq := _so_anh(anh_py, anh_rs)), '\n'.join(kq[:30])
+    for k in ('drive', 'quyen', 'ghi', 'sheet'):
+        assert dr_py[k] == dr_rs[k], k
+    j = {b['ten']: r for b, r in zip(BUOC_SAU, ra_rs)}
+    assert [p['email'] for p in j['xem_sigma'].json()['nguoi']] == ['kho@gmail.com', 'xem@gmail.com', 'σ@gmail.com']
+    assert j['them_sigma'].json()['cau'].startswith('Đã chia sẻ') and j['bo_sigma'].status_code == 200 and j['bo_lai'].status_code == 404
+    tai_len = [x for x in dr_rs['ghi'] if '/upload/' in x]
+    assert len(tai_len) == 2, tai_len                    # lần Mở (dấu cũ) + một lần sau khi sổ đổi — bản Python làm lại không tải nữa
+    assert sum('"method": "POST"' in x and '/permissions' in x for x in dr_rs['ghi']) == 2      # xem@ (Mở) + k@l.vn
+    assert sum('"method": "DELETE"' in x for x in dr_rs['ghi']) == 1
+    with sessionmaker_(m) as p:
+        nk = p.execute(text("SELECT hanh_dong, (CASE WHEN hanh_dong = 'xoa' THEN truoc ELSE sau END)->>'email' FROM nhat_ky WHERE doi_tuong = 'so_theo_doi_chia_se' "
+                            'ORDER BY id')).all()
+    assert [tuple(x) for x in nk] == [('them', 'xem@gmail.com'), ('them', 'k@l.vn'), ('xoa', 'k@l.vn')], nk
+    assert log.count('nhường Python sau commit') == 4, log[-2000:]
+
+
 @pytest.mark.parametrize('duong, ma', [
     (S0 + '/google-sheet', 'chua_co_drive'), (BC0 + '/google-sheet', 'chua_co_drive'), (S % 'db1' + '/chia-se', 'chua_co_drive'),
 ])
