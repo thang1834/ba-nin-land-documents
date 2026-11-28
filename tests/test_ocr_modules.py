@@ -106,7 +106,7 @@ def test_folder_with_loose_files_and_zips(tmp_path, monkeypatch):
 # ----------------------------------------------------------------------------
 def page_from_text(text, file='X-GT.pdf', page=1, conf=90.0):
     pr = extract.PageRead(file=file, page=page, status='ok', engine='tesseract')
-    pos, words, offsets, line = 0, [], [], 0
+    pos, words, offsets = 0, [], []
     for ln, row in enumerate(text.split('\n')):
         col = 0
         for tok in row.split(' '):

@@ -29,7 +29,10 @@ from urllib.parse import parse_qs, urlsplit
 LOG = logging.getLogger(__name__)
 GOC = Path(__file__).resolve().parent.parent
 TEN_FILE = 'trung_tam.env'
-# Trang giao diện trong app Bá Nin: máy chủ giao diện trên máy (cửa sổ giao-dien của vỏ Tauri) và nội dung gói trong app (Windows / Mac)
+# Nguồn gốc (Origin) của trang trong app Bá Nin được gọi máy chủ bằng fetch: nội dung gói trong app (Windows / Mac) và
+# http://127.0.0.1:8501 = cửa sổ giao diện cục bộ của app 0.3.0 – 0.6.x. Giao diện đó gỡ khỏi mã nguồn 24/11/2026, nhưng máy còn app cũ kèm
+# Thư mục Bá Nin vẫn gọi được máy chủ (máy chủ chưa chặn các bản đó) — GIỮ tới khi nâng TRUNG_TAM_BAN_TOI_THIEU lên 700, lúc đó bỏ ở đây
+# và ở rust/crates/may_chu/src/cau_hinh.rs (hai bản phải khớp).
 NGUON_GOC_APP = ('http://127.0.0.1:8501', 'http://tauri.localhost', 'tauri://localhost')
 SO_KET_NOI_BE = 10              # csdl.tao_engine: pool_size 5 + max_overflow 5 (tests/may_chu_trung_tam/test_cau_hinh.py so)
 # Nhóm ĐÁNG NGỜ = giá trị mà mã trước 28/11/2026 vẫn nhận và chạy (hạn phiên ngoài khoảng, nan / inf, địa chỉ gốc sai dạng, token Drive hay
@@ -221,7 +224,7 @@ def _doi(b, tho):
         goc = tho.strip().rstrip('/')
         try:
             u = urlsplit(goc)
-            u.port                                                  # cổng không phải số → ValueError
+            u.port                                                  # noqa: B018 — cổng không phải số → ValueError
             sai = u.scheme not in ('http', 'https') or not u.hostname or u.path or u.query or u.fragment or u.username
         except ValueError:
             sai = True

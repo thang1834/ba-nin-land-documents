@@ -382,6 +382,24 @@ def test_so_test_cu_trong_docs_ghi_ro_la_luc_do():
     assert not la, 'Số test không rõ là của lần nào:\n  ' + '\n  '.join(la)
 
 
+def test_so_tuyen_cua_rust_trong_tai_lieu_khop_ma():
+    """Số tuyến của hai bản máy chủ trung tâm ghi trong tài liệu = số scripts/dem_tuyen.py đếm từ mã (28/11/2026 — trước đó đếm tay:
+    tài liệu ghi 68 tuyến đọc / 97 tuyến ghi / 12 tuyến tệp khi mã đã có 69 / 104 / 17). docs/may-chu-trung-tam.md mục 10 chép nguyên
+    bảng `dem_tuyen.py markdown`; mọi cụm in đậm '**<N> tuyến đọc | ghi | tệp**' ở tài liệu đó và rust/README.md phải đúng số, mỗi
+    file nêu đủ ba nhóm. Thêm / bỏ tuyến: chạy `python -X utf8 scripts/dem_tuyen.py markdown` rồi sửa các chỗ đó."""
+    import dem_tuyen                                   # scripts/ đã ở sys.path (tests/conftest.py)
+    kq = dem_tuyen.dem()
+    assert not kq['la'], f'Tuyến của cửa Rust không khớp tuyến Python nào: {kq["la"]}'
+    assert dem_tuyen.markdown(kq) in _doc(ROOT / 'docs' / 'may-chu-trung-tam.md'), \
+        'docs/may-chu-trung-tam.md mục 10: bảng số tuyến khác kết quả `python -X utf8 scripts/dem_tuyen.py markdown`'
+    la = []
+    for p in (ROOT / 'docs' / 'may-chu-trung-tam.md', ROOT / 'rust' / 'README.md'):
+        neu = re.findall(r'\*\*(\d+) tuyến (đọc|ghi|tệp)\*\*', _doc(p))
+        la += [f'{_rel(p)}: ghi {n} tuyến {nhom}, mã có {kq["so"][f"rust_{nhom}"]}' for n, nhom in neu if int(n) != kq['so'][f'rust_{nhom}']]
+        la += [f'{_rel(p)}: không còn cụm in đậm "<N> tuyến {nhom}"' for nhom in ('đọc', 'ghi', 'tệp') if nhom not in {x for _, x in neu}]
+    assert not la, '\n'.join(la)
+
+
 # ===========================================================================================================================
 # (4) Hướng dẫn chi tiết (ui/core/huong_dan.py MUC) ↔ HUONG_DAN_SU_DUNG.md
 # ===========================================================================================================================
