@@ -2,6 +2,7 @@
 khi xác thực, công tắc và đường lùi về Python. Hai máy chủ thật ở tiến trình riêng trên CSDL thử, dữ liệu giả commit thật rồi xóa. Bỏ qua khi
 máy chưa dựng nhị phân (`cargo build` trong rust/). Cả bộ test chạy sau cửa: BANIN_THU_LENH (docs/may-chu-trung-tam.md mục 7)."""
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -95,6 +96,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
         with m.nha_may.begin() as p:
             m.nguoi = _du_lieu(p)
             _bao_cao_ngay(p, tm / 'kho')
+        m.cum = cum
         m.cong_py = cum.cong(m.cau_hinh)
         m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60)
         m.cua = bat_cua()
@@ -1006,6 +1008,31 @@ def test_phuong_thuc_khac_van_la_python(may):
     truoc = {'Origin': NGUON_APP, 'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'authorization'}
     a, b = may.py.options('/api/v1/toi', headers=truoc), may.rs.options('/api/v1/toi', headers=truoc)
     assert a.status_code == 200 and so_cua.so(a, b) == []
+
+
+def test_ma_yeu_cau_cua_chuyen_sang_python(may):
+    """PC-1: tuyến do bản Rust trả lời và tuyến chuyển sang Python mang header X-Request-Id như Python (so_cua._lech_ma: giữ mã hợp lệ
+    người gọi gửi, mã lạ thì sinh); cửa sinh mã rồi chuyển sang Python — dòng `yêu cầu chậm` của cả hai bản cùng một mã, không ghi truy vấn."""
+    dau = _h(may.nguoi['admin'])
+    for gui in ('so-cua.1_A', 'x' * 65, 'a b', None):
+        for d, rust in (('/api/v1/toi', True), ('/api/v1/web/ban', True), ('/api/v1/khong-co', False)):
+            b, kq = _hai(may, d, {**dau, **({'X-Request-Id': gui} if gui else {})})
+            assert kq == [] and (b.headers.get('x-banin-cua') == 'rust') == rust, (d, gui, kq)
+            assert (b.headers['x-request-id'] == gui) == (gui == 'so-cua.1_A'), (d, gui)
+    ch = dataclasses.replace(may.cau_hinh, cham_ms=1)
+    cua = Cua(may.cum.cong(ch), {**http_that.bien_may_chu(ch, may.tm), 'BANIN_CUA_TAT': 'python *'}, may.tm / 'cua_ma_yeu_cau.log')
+    may.ds_cua.append(cua)
+    r = httpx.get(cua.goc + '/api/v1/toi?bi_mat=Nguyen', headers={**dau, **so_cua.CUNG_HOST}, timeout=60)
+    ma = r.headers['x-request-id']
+    assert r.status_code == 200 and 'x-banin-cua' not in r.headers and re.fullmatch('[0-9a-f]{16}', ma), r.headers
+    dong = f'yêu cầu chậm .* ms · GET /api/v1/toi → 200 · mã {ma}'
+    het = time.monotonic() + 10
+    while not any(re.search(dong, p.read_text('utf-8', 'replace')) for p in may.tm.glob('may_chu_*.log')) and time.monotonic() < het:
+        time.sleep(0.1)
+    py = [p.read_text('utf-8', 'replace') for p in may.tm.glob('may_chu_*.log')]
+    assert any(re.search(dong, t) for t in py), 'Python không ghi cùng mã yêu cầu'
+    assert re.search('cửa: ' + dong, cua.nhat_ky.read_text('utf-8'))
+    assert not any('bi_mat' in t or 'Nguyen' in t for t in [*py, cua.nhat_ky.read_text('utf-8')])
 
 
 def test_ma_ban_web_theo_tep_dang_phuc_vu(may):

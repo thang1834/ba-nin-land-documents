@@ -93,6 +93,16 @@ def noi_dung():
     hang('DIA_CHI_XA_CU', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, v.get("xa_cu") or []), 2)})' for k, v in cfg.DIA_CHI_2_CAP.items()))
     cap('DIA_CHI_2_CAP', {k: json.dumps(v, ensure_ascii=False) for k, v in cfg.DIA_CHI_2_CAP.items()})
     hang('CAU_HINH_APP_PHIEN_BAN', 'i64', str(cfg.CAU_HINH_APP_PHIEN_BAN))
+    # tìm toàn cục của bảng lệnh Ctrl K (trung_tam/tim.py): nhóm, nhãn trạng thái, lớp chữ có dấu của từng chữ không dấu (dựng từ
+    # config.khong_dau), mẫu dấu rời, đường JSON tờ / thửa trên đơn
+    from trung_tam import tim as TIM
+    hang('TIM_SO_MOI_NHOM', 'i64', str(TIM.SO_MOI_NHOM))
+    chu('TIM_NHOM', TIM.NHOM)
+    cap('TIM_TT_TIEP_NHAN', TIM.TT_TIEP_NHAN)
+    cap('TIM_TT_DON', TIM.TT_DON)
+    cap('TIM_BO_DAU', TIM.bang_bo_dau())
+    hang('TIM_DAU_ROI', '&str', _chu(TIM._DAU_ROI))
+    hang('TIM_DUONG_THUA', '&str', _chu(str(TIM._DUONG_THUA)))
     # trang Hỏi đáp của bản web (ui/core/huong_dan.py, routers/hoi_dap.py): câu không phải của quản trị kèm chữ để tìm đã bỏ dấu (_khong_dau
     # của câu hỏi + trả lời); thân Hướng dẫn chi tiết viết sẵn như JSONResponse
     from core import huong_dan as HD

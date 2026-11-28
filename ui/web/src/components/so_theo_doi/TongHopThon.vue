@@ -36,14 +36,13 @@ const cot = computed<Cot<Dong>[]>(() => [
     <template #o-gcn="{ dong: d }">{{ nghin(d.gcn) }}</template>
     <template #o-don="{ dong: d }">{{ nghin(d.don) }}</template>
     <template #o-thieu="{ dong: d }">
-      <button v-if="d.thieu" type="button" class="gtdd-o-thieu" :aria-label="`Xem ${d.thieu} thửa còn thiếu của ${d.ten}`"
-              @click.stop="emit('thieu', d.ten)">{{ nghin(d.thieu) }}</button>
+      <UButton v-if="d.thieu" :label="nghin(d.thieu)" color="primary" variant="link" size="xs" class="p-0 font-semibold underline"
+               :aria-label="`Xem ${d.thieu} thửa còn thiếu của ${d.ten}`" @click.stop="emit('thieu', d.ten)" />
       <span v-else>0</span>
     </template>
   </BangDuLieu>
 </template>
 
 <style scoped>
-.gtdd-o-thieu { font-weight: 600; text-decoration: underline; color: var(--gtdd-chinh); cursor: pointer; }
 :deep(.gtdd-thon-chon) { background: var(--gtdd-nen-chon, color-mix(in oklab, var(--gtdd-chinh) 12%, transparent)); cursor: pointer; }
 </style>
