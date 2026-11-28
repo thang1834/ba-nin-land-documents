@@ -27,7 +27,7 @@ NAMING = {
 VAI_NGUOI = ('admin', 'nhan_vien')          # admin: quản người, địa bàn, thiết bị; nhân viên: làm việc theo quyền địa bàn
 VAI_DIA_BAN = ('sua', 'xem')                # quyền của một người trên một địa bàn
 LOAI_THIET_BI = ('windows', 'mac', 'android', 'ios', 'khac', 'tho', 'web')     # tho: máy thợ nhận việc nặng (khóa thợ — trung_tam/may_tho.py);
-# web: trình duyệt của bản web (/lam-viec/ — hạn phiên CauHinh.han_phien_web_gio, tính từ lần dùng cuối)
+# web: trình duyệt của bản web (/lam-viec/ — hạn phiên CauHinh.han_phien_web_gio, tính từ lần dùng cuối, trần xac_thuc.TRAN_PHIEN_WEB)
 
 
 class Base(DeclarativeBase):
@@ -157,6 +157,9 @@ class PhienDangNhap(Base):
     tao_luc: Mapped[datetime] = _luc()
     het_han_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ket_thuc_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))     # đăng xuất
+    # phiên web đổi chuỗi định kỳ (xac_thuc.CHU_KY_XOAY): băm chuỗi trước lần đổi cuối — còn dùng được GIU_CHUOI_CU sau xoay_luc
+    bam_cu: Mapped[str | None] = mapped_column(String(64), index=True)
+    xoay_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class NhatKy(Base):
