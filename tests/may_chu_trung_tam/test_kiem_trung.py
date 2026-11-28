@@ -171,7 +171,7 @@ def test_ket_hop_bo_qua_va_gioi_han(phien, may_khach, vao, hai_dia_ban):
     a, _ = hai_dia_ban
     n = KT.SO_MOI_NHOM
     don = _don(a, 'CS 700001', 'Đơn đang mở')
-    phien.add_all([don] + [_tn(a, 'CS 700001') for _ in range(n + 2)])
+    phien.add_all([don] + [_tn(a, 'CS 700001') for _ in range(n + 1)])
     phien.commit()
     h = vao('xem@gmail.com', quyen={a.id: 'xem'})
     _, nhom = _hoi(may_khach, h, a.id, ma='CS 700001')
