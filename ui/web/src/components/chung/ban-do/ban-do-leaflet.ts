@@ -9,6 +9,7 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import './ban-do.css'
+import type { DuLieuIn } from './in-to'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type ThuocTinh = Record<string, any>
@@ -39,6 +40,8 @@ export interface GoiLai {
   timChu: (q: string) => Promise<KetQuaTimChu>
   /** Bấm một dòng của danh sách tìm theo tên: trang mở tờ, chọn thửa, tô đỏ + phóng tới (như Cần quy chủ). */
   moThua: (to: string, ma: string) => void
+  /** Nút In tờ trên bản đồ: trang mở hộp chọn khổ giấy rồi gọi duLieuIn() + inTo (in-to.ts). */
+  moIn: () => void
 }
 /** GET /api/ban-do/tim-chu: thửa Bước 1 có tên chủ khớp (tối đa 200 dòng theo tờ, thửa; tong = tổng số khớp). */
 export interface KetQuaTimChu {
@@ -76,6 +79,7 @@ const SVG = {
   kinhLup: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
   lop: '<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z M3 13l9 5 9-5 M3 17l9 5 9-5"/></svg>',
   bang: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>',
+  may_in: '<svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2"/><rect x="6" y="14" width="12" height="7"/></svg>',
   lopBo: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="11" height="11" rx="2"/><rect x="10" y="10" width="11" height="11" rx="2"/></svg>',
   mat: '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   matTat: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 10.6A3 3 0 0 0 13.4 13.4M9.9 5.2A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6A17 17 0 0 0 2 12s4 7 10 7a10 10 0 0 0 4.2-.9"/></svg>',
@@ -180,6 +184,8 @@ export interface BanDo {
   datCot: (hien: boolean) => void
   thoatFull: () => void
   cai: () => Cai
+  /** Tờ đang mở để in (in-to.ts): nền đang chọn, thửa bộ chính đang hiện kèm kiểu + nhãn như trên màn hình; null = chưa có tờ. */
+  duLieuIn: () => DuLieuIn | null
   huy: () => void
 }
 
@@ -265,7 +271,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   function dongNhan(p: ThuocTinh): string[] {
     const dong: string[] = []
     if (CAI.nhan && p.so_thua !== '' && p.so_thua !== null) dong.push(esc(p.so_thua))
-    if (CAI.ten && p.chu && p.trang_thai !== 'TDP khác') dong.push('<span style="font-weight:normal;font-size:10px">' + esc(p.chu) + '</span>')
+    if (CAI.ten && p.chu && p.trang_thai !== 'TDP khác') dong.push('<span style="font-weight:normal;font-size:.91em">' + esc(p.chu) + '</span>')
     return dong
   }
   function veLai() {
@@ -784,6 +790,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       nut('cot', SVG.bang, 'Bảng thửa bên phải khi toàn màn hình (P): ẩn để xem trọn bản đồ, bấm thửa thì tự hiện', () => { CAI.cot = !CAI.cot; ghi(); if (CAI.full) datFull(true) })
       nut('to', SVG.to, 'Về trọn tờ đang mở', veTo)
       nut('thua', SVG.thua, 'Về thửa vừa bấm (bấm chỗ trống: thửa gần nhất)', veThuaVuaBam)
+      nut('in', SVG.may_in, 'In tờ đang mở (kèm ảnh nền đang chọn)', () => goi.moIn())
       return bar
     },
   })
@@ -1016,6 +1023,12 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     datCot(hien) { CAI.cot = hien; ghi(); if (CAI.full) datFull(true) },
     thoatFull() { if (CAI.full) datFull(false) },
     cai: () => CAI,
+    duLieuIn() {
+      if (!D) return null
+      const thua: DuLieuIn['thua'] = []
+      lop.eachLayer((l: any) => { if (hienThi(l)) thua.push({ f: l.feature, kieu: { ...kieu(l.feature), stroke: true }, dong: dongNhan(l.feature.properties) }) })
+      return { d: D, nen: NEN.find(x => x.ten === CAI.nen) || NEN[0]!, veTinh: veTinh(), thua }
+    },
     huy() {
       window.clearTimeout(henNap); window.clearTimeout(henTen)
       cancelAnimationFrame(henVeTc)
