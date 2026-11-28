@@ -22,6 +22,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 import config
 import loi_rust
+from excel_io import dat_chu, dong_chu
 from ocr.extract import fold
 from ocr.validate import REL_GT_NGUOI_KHAC, TRANSFER_RE, cot_bat_buoc, ngay
 
@@ -217,7 +218,7 @@ def write_review(path, rows, skipped, ho_so_counts):
         values = [r.get('_id', ''), r.get('_ma_ho_so', ''), STATUS_CHUA, '', r.get('_phan_loai', ''), r.get('_rel', ''),
                   ' | '.join(dict.fromkeys(r.get('_issues', []))), r.get('_file_gcn', ''), r.get('_file_gt', ''), r.get('_so_trang', '')]
         values += [_cell_value(c, r.get(c)) for c, _ in DATA_COLUMNS]
-        ws.append([_sach(v) for v in values])
+        ws.append(dong_chu(ws, [_sach(v) for v in values]))
         row_no = ws.max_row
         row_fill = {'do': ROW_RED, 'xanh': ROW_GREEN, 'vang': ROW_YELLOW}.get(muc_canh_bao(r))
         if row_fill:
@@ -246,11 +247,11 @@ def write_review(path, rows, skipped, ho_so_counts):
     ws2 = wb.create_sheet(TAB_BO_QUA)
     ws2.append(COT_BO_QUA)
     for s in skipped:
-        ws2.append([_sach(s.get(k, '')) for k in KHOA_BO_QUA])
+        ws2.append(dong_chu(ws2, [_sach(s.get(k, '')) for k in KHOA_BO_QUA]))
     ws3 = wb.create_sheet(TAB_HO_SO)
     ws3.append(['Mã hồ sơ', 'GCN', 'GT'])
     for ma, (n_gcn, n_gt) in ho_so_counts.items():
-        ws3.append([ma, n_gcn, n_gt])
+        ws3.append(dong_chu(ws3, [ma, n_gcn, n_gt]))
     ws4 = wb.create_sheet(TAB_HUONG_DAN)
     for line in GUIDE:
         ws4.append([line])
@@ -273,7 +274,7 @@ def _mo_ghi(path):
             v = ws_gt[c.coordinate].value
             if v is None and (m := re.fullmatch(r'=\$?([A-Z]{1,3})\$?(\d+)', str(c.value).strip())):
                 v = ws_gt[f'{m[1]}{m[2]}'].value
-            c.value = v
+            dat_chu(c, v)
     return wb
 
 
@@ -445,7 +446,7 @@ def _ghi_review(path, changes, new_rows, backup_dir):
         if c is None:
             return
         cell = ws.cell(r, c)
-        cell.value = sach((None if value in ('', None) else str(value)) if key.startswith('_') else _cell_value(key, value))
+        dat_chu(cell, sach((None if value in ('', None) else str(value)) if key.startswith('_') else _cell_value(key, value)))
         fmt = _number_format(key)
         if fmt:
             cell.number_format = fmt
@@ -463,13 +464,13 @@ def _ghi_review(path, changes, new_rows, backup_dir):
         n = max((int(m[1]) for k in rows_by_id if (m := re.fullmatch(re.escape(ma) + r'#tay(\d+)', k))), default=0) + 1
         new_id = f'{ma}#tay{n}'
         r = ws.max_row + 1
-        ws.cell(r, id_col).value = new_id
-        ws.cell(r, hm['Mã hồ sơ']).value = ma
+        dat_chu(ws.cell(r, id_col), new_id)
+        dat_chu(ws.cell(r, hm['Mã hồ sơ']), ma)
         if 'Quan hệ theo tài liệu' in hm:
             ws.cell(r, hm['Quan hệ theo tài liệu']).value = 'Dòng người kiểm thêm tay'
         for k in ('_file_gcn', '_file_gt'):            # ảnh hồ sơ của dòng tay (trang Rà soát hiện khung ảnh theo hai cột này)
             if nr.get(k) and _META_DOC[k] in hm:
-                ws.cell(r, hm[_META_DOC[k]]).value = sach(str(nr[k]))
+                dat_chu(ws.cell(r, hm[_META_DOC[k]]), sach(str(nr[k])))
         put(r, '_trang_thai', nr.get('_trang_thai') or STATUS_DA)
         put(r, '_ghi_chu', nr.get('_ghi_chu') or '')
         for c, _ in DATA_COLUMNS:
@@ -590,14 +591,14 @@ def _dong_xlsx(ws, r, hm):
             _META_DOC['_file_gt']: r.get('_file_gt', ''), _META_DOC['_so_trang']: r.get('_so_trang', '')}
     for ten, v in meta.items():
         if ten in hm:
-            ws.cell(row_no, hm[ten]).value = _sach(v)
+            dat_chu(ws.cell(row_no, hm[ten]), _sach(v))
     vang = set(o_vang(r))
     for c, name in DATA_COLUMNS:
         j = hm.get(data_header(c, name))
         if j is None:
             continue
         cell = ws.cell(row_no, j)
-        cell.value = _sach(_cell_value(c, r.get(c)))
+        dat_chu(cell, _sach(_cell_value(c, r.get(c))))
         fmt = _number_format(c)
         if fmt:
             cell.number_format = fmt
@@ -623,7 +624,7 @@ def _thay_tab_xlsx(wb, ten, tieu_de, dong):
     else:
         ws = wb.create_sheet(ten)
     for d in moi:
-        ws.append(d)
+        ws.append(dong_chu(ws, d))
     return True
 
 
@@ -665,7 +666,7 @@ def _noi(path, rows, skipped, ho_so_counts, cho_loai_bo, ghi_chu_loai_bo, backup
             if r and (_chu(ws.cell(r, st_col).value) or STATUS_CHUA) == STATUS_CHUA:
                 ws.cell(r, st_col).value = STATUS_LOAI
                 if not _chu(ws.cell(r, gc_col).value):
-                    ws.cell(r, gc_col).value = _sach(ghi_chu_loai_bo)
+                    dat_chu(ws.cell(r, gc_col), _sach(ghi_chu_loai_bo))
                 n_loai += 1
         giu = []
         for i, may in (dong_cu or {}).items():
@@ -676,7 +677,7 @@ def _noi(path, rows, skipped, ho_so_counts, cho_loai_bo, ghi_chu_loai_bo, backup
             gt = {c: _norm_read(c, ws.cell(r, hm[data_header(c, n)]).value) for c, n in DATA_COLUMNS if data_header(c, n) in hm}
             if not da_ra_soat(tt, _chu(ws.cell(r, gc_col).value), gt, may):
                 ws.cell(r, st_col).value = STATUS_LOAI
-                ws.cell(r, gc_col).value = _sach(ghi_chu_loai_bo)
+                dat_chu(ws.cell(r, gc_col), _sach(ghi_chu_loai_bo))
                 n_loai += 1
             elif tt != STATUS_LOAI:
                 giu.append(i)

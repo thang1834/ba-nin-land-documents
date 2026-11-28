@@ -1,7 +1,7 @@
 //! `write_tracker` / `_ghi_tab`: sổ ghi ra dạng mô tả (giá trị ô như Python gán, định dạng, danh sách chọn, lọc, khóa khung) để nối vào
 //! crate `xlsx`. Không ghi file: file tạm + đổi tên, dấu sổ (`SoDaDoi`) là việc của nơi gọi.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use loi::py;
 
@@ -95,8 +95,11 @@ impl Chon {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SheetRa {
     pub ten: String,
-    /// Giá trị từ dòng 1, như gán vào `cell.value` (chữ bắt đầu "=" là công thức như openpyxl hiểu); dòng có thể ngắn hơn số cột.
+    /// Giá trị từ dòng 1; dòng có thể ngắn hơn số cột. Chữ bắt đầu "=" là Ô CHỮ (dữ liệu: ghi chú, tên chủ — `excel_io.dat_chu`), chỉ ô
+    /// có trong `cong_thuc` mới là công thức.
     pub o: Vec<Vec<O>>,
+    /// Ô (dòng, cột) chương trình cố ý đặt công thức (cột Kiểm tra): nơi ghi file gán như `cell.value` của openpyxl.
+    pub cong_thuc: BTreeSet<(usize, usize)>,
     /// Kiểu ô khác mặc định theo (dòng, cột).
     pub kieu: BTreeMap<(usize, usize), KieuO>,
     /// Độ rộng cột: (chữ cột, độ rộng) theo thứ tự cột.
@@ -118,7 +121,13 @@ impl SheetRa {
         self.kieu.entry((dong, cot)).or_default()
     }
 
-    /// `ws.cell(dong, cot).value = v` (dòng / cột từ 1).
+    /// `ws.cell(dong, cot).value = <công thức>`: công thức cố ý của chương trình.
+    pub fn dat_cong_thuc(&mut self, dong: usize, cot: usize, f: String) {
+        self.dat(dong, cot, O::Chu(f));
+        self.cong_thuc.insert((dong, cot));
+    }
+
+    /// `dat_chu(ws.cell(dong, cot), v)` (dòng / cột từ 1): ô dữ liệu.
     pub fn dat(&mut self, dong: usize, cot: usize, v: O) {
         if self.o.len() < dong {
             self.o.resize(dong, Vec::new());
@@ -207,7 +216,7 @@ pub fn ghi_tab(ten: &str, df: &Khung) -> Kq<SheetRa> {
     let cot_kt = ALL_COLUMNS.len();
     for r in 2..=max_row {
         let ct = cong_thuc_dong(KIEM_TRA_MAU, r, &chu_cua)?;
-        ws.dat(r, cot_kt, O::Chu(ct));
+        ws.dat_cong_thuc(r, cot_kt, ct);
         for c in TEXT_FORMAT_COLS {
             if let Some(j) = ALL_COLUMNS.iter().position(|x| *x == c) {
                 ws.kieu_mut(r, j + 1).dinh_dang = Some("@");

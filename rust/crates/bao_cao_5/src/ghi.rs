@@ -60,14 +60,14 @@ pub(crate) fn lay_hoac_trong(d: &Tu, k: &str) -> V {
     d.lay(k).cloned().unwrap_or_else(|| V::from(""))
 }
 
-/// `cell.value = v`
+/// `dat_chu(cell, v)`: giá trị của dòng dữ liệu — chữ "=…" giữ là ô chữ, không thành công thức.
 pub(crate) fn gia_tri(v: &V) -> Kq<GiaTri> {
     Ok(match v.that() {
         V::Rong => GiaTri::Rong,
         V::Dung(b) => GiaTri::Dung(*b),
         V::So(n) => GiaTri::Nguyen((*n).into()),
         V::Thuc(x) => GiaTri::Thuc(*x),
-        V::Chu(s) => GiaTri::tu_chu(s)?,
+        V::Chu(s) => GiaTri::chu_thuan(s)?,
         V::Ngay(n) => GiaTri::Luc(Luc::Ngay(*n)),
         _ => return khong_chac("giá trị không phải chữ / số / ngày"),
     })
@@ -114,17 +114,14 @@ pub(crate) fn dat_gia_tri(cot: &str, v: &V) -> Kq<(GiaTri, Option<&'static str>)
             V::So(_) | V::Thuc(_) | V::Dung(_) => gia_tri(v)?,
             V::Chu(s) => match py::float(s) {
                 Some(x) => GiaTri::Thuc(x),
-                None => GiaTri::tu_chu(&sach(s))?,
+                None => GiaTri::chu_thuan(&sach(s))?,
             },
-            _ => GiaTri::tu_chu(&sach(&v.str()?))?,
+            _ => GiaTri::chu_thuan(&sach(&v.str()?))?,
         };
         return Ok((g, Some("0.0")));
     }
-    let mut s = sach(&v.str()?);
-    if s.starts_with('=') {
-        s.insert(0, '\''); // không để chuỗi nguồn thành công thức
-    }
-    Ok((GiaTri::tu_chu(&s)?, Some("@")))
+    // chuỗi nguồn bắt đầu bằng "=" giữ nguyên văn trong một ô chữ (trước 28/11/2026 thêm dấu nháy vào đầu)
+    Ok((GiaTri::chu_thuan(&sach(&v.str()?))?, Some("@")))
 }
 
 /// Danh sách chữ của `row.get(k, [])`.
@@ -310,7 +307,7 @@ pub fn ghi(mau: &[u8], rows: &[Tu], chua_dat: &[Tu], stats: &ThongKe, phien: &st
                 return khong_chac("lý do không phải chữ");
             };
             let s = noi_khac([dau].into_iter().chain(cac_chu(row, "_issues")?)).join(" | ");
-            ws.dat(k, h, m.cot_cuoi + 1, GiaTri::tu_chu(&sach(&s))?)?;
+            ws.dat(k, h, m.cot_cuoi + 1, GiaTri::chu_thuan(&sach(&s))?)?;
             ws.doi_kieu(k, h, m.cot_cuoi + 1, &d)?;
         }
     }

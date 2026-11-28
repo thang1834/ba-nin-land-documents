@@ -260,6 +260,89 @@ def test_noi_trung(m, tmp_path):
     assert b.stat().st_mtime_ns == t
 
 
+DAU = ['=1+1', '+84 912 345 678', '-x', '@SUM(A1)', "=cmd|' /C calc'!A0", '=HYPERLINK("http://vi-du.invalid","y")']
+
+
+def _khong_cong_thuc(*tep):
+    for f in tep:
+        la = [f'{ws.title}!{o.coordinate}' for ws in openpyxl.load_workbook(f).worksheets for hang in ws.iter_rows() for o in hang if o.data_type == 'f']
+        assert la == [], f
+
+
+def test_chu_dau_cong_thuc_la_o_chu(m, tmp_path):
+    """BM-9: chữ tự do bắt đầu bằng = + - @ — tạo bảng, sửa ô, thêm dòng tay, nối dòng, chia bảng, sổ bàn giao: hai bản cùng ghi Ô CHỮ
+    nguyên văn (không ô nào thành công thức), đọc lại đúng từng ký tự ở cả hai bản."""
+    r = random.Random(11)
+    cot = ['C', 'E', 'H', 'I', 'J', 'K', 'L', 'T', 'U', 'V', 'W', 'X', 'Z', 'AA', 'AB', 'AZ', '_thoi_han', '_rel', '_phan_loai', '_file_gcn',
+           '_file_gt', '_so_trang']
+    rows = [_dong(r, i, ma=f'{s} HS{i}') | dict.fromkeys(cot, s) | {'_issues': [s, 'x']} for i, s in enumerate(DAU)]
+    sk = [dict.fromkeys(review.KHOA_BO_QUA, s) for s in DAU]
+    ct = {d['_ma_ho_so']: (1, 2) for d in rows}
+    a, b = _hai(tmp_path / 'tao')
+    review.write_review(a, rows, sk, ct)
+    m.tao_ra_soat(b, rows, sk, ct)
+    _so_tep(a, b)
+    _khong_cong_thuc(a, b)
+    doc = review.read_review(a, True)
+    assert doc == m.doc_ra_soat(a, True) == m.doc_ra_soat(b, True) == review.read_review(b, True)
+    for d, s in zip(doc, DAU):
+        assert [d[c] for c in ('H', 'L', 'X', 'AB', 'J', '_rel', '_file_gcn')] == [s] * 7 and d['_ma_ho_so'].startswith(s)
+        assert d['_issues'] == f'{s} | x' and d['AA'] == ''
+    goc = a
+
+    # sửa ô + thêm dòng tay
+    doi = {rows[0]['_id']: {'_ghi_chu': DAU[5], 'H': DAU[4], 'AA': DAU[0], 'J': DAU[1], 'L': DAU[2]}, rows[1]['_id']: {'_ghi_chu': DAU[3], 'X': DAU[0]}}
+    moi = [{'_ma_ho_so': rows[2]['_ma_ho_so'], 'H': DAU[3], '_file_gcn': DAU[0], '_file_gt': DAU[1], '_ghi_chu': DAU[2]}]
+    a, b = _hai(tmp_path / 'sua')
+    shutil.copy2(goc, a)
+    shutil.copy2(goc, b)
+    assert review._ghi_review(a, doi, moi, None) == m.sua_ra_soat(b, doi, moi, None) == (2, 1)
+    _so_tep(a, b)
+    _khong_cong_thuc(a, b)
+    doc = {d['_id']: d for d in review.read_review(a, True)}
+    assert review.read_review(a, True) == m.doc_ra_soat(b, True)
+    assert (doc[rows[0]['_id']]['_ghi_chu_kiem'], doc[rows[0]['_id']]['H'], doc[rows[1]['_id']]['X']) == (DAU[5], DAU[4], DAU[0])
+    assert doc[f'{rows[2]["_ma_ho_so"]}#tay1']['_file_gcn'] == DAU[0]
+    sua = a
+
+    # nối dòng Bước 4: dòng mới, tab phụ, ghi chú Loại bỏ
+    them = [_dong(r, 50 + i, ma=f'{s} MOI{i}') | dict.fromkeys(cot, s) for i, s in enumerate(DAU[:3])]
+    wb = openpyxl.load_workbook(sua)
+    wb[review.SHEET].cell(wb[review.SHEET].max_row + 1, 1).value = review.id_cho_loi('=cho')
+    wb[review.SHEET].cell(wb[review.SHEET].max_row, 1).data_type = 's'
+    wb.save(sua)
+    a, b = _hai(tmp_path / 'noi')
+    shutil.copy2(sua, a)
+    shutil.copy2(sua, b)
+    ct2 = {d['_ma_ho_so']: (2, 1) for d in them}
+    py = review._noi(a, them, sk[:2], ct2, ['=cho'], DAU[0], None, 5, {rows[3]['_id']: dict(rows[3])})
+    assert py == m.noi_ra_soat(b, them, sk[:2], ct2, ['=cho'], DAU[0], None, 5, {rows[3]['_id']: dict(rows[3])}) and py[:2] == (3, 2)
+    _so_tep(a, b)
+    _khong_cong_thuc(a, b)
+    doc = {d['_id']: d for d in review.read_review(a, True)}
+    assert review.read_review(a, True) == m.doc_ra_soat(b, True)
+    assert doc[review.id_cho_loi('=cho')]['_ghi_chu_kiem'] == DAU[0] and doc[rows[3]['_id']]['_ghi_chu_kiem'] == DAU[0]
+    assert doc[rows[0]['_id']]['H'] == DAU[4] and doc[them[0]['_id']]['H'] == DAU[0]
+
+    # chia bảng: mã hồ sơ '=…' ở tab ẩn _CHIA
+    mas = sorted({d['_ma_ho_so'] for d in rows})[:4]
+    c1, c2 = tmp_path / 'c1.xlsx', tmp_path / 'c2.xlsx'
+    dau = {'id': '20261128_101010', 'phien': 'p', 'nguoi': '=Phần 1', 'luc': '2026-11-28T10:10:10', 'bang': 'ra_soat.xlsx'}
+    assert cg.loc_bang(a, c1, mas, dau) == m.loc_bang_ra_soat(a, c2, mas, dau) == 5        # 4 dòng máy đọc + dòng thêm tay
+    _so_tep(c1, c2)
+    _khong_cong_thuc(c1, c2)
+    assert cg.doc_dau_chia(c1) == m.doc_dau_chia(c2) and cg.doc_dau_chia(c1)['ma'] == mas
+
+    # sổ bàn giao
+    dong = [{'ma': s, 'phien': s, 'thon': s, 'bao_cao': s, 'ngay': '2026-11-20', 'ghi_chu': s, 'dong': 3, 'dau': s, 'luc': '2026-11-20T10:00:00',
+             'may': s} for s in DAU]
+    (tmp_path / 'x.xlsx').write_bytes(ban_giao.noi_dung(dong))
+    (tmp_path / 'y.xlsx').write_bytes(m.noi_dung_ban_giao(dong))
+    _so_tep(tmp_path / 'x.xlsx', tmp_path / 'y.xlsx')
+    _khong_cong_thuc(tmp_path / 'x.xlsx', tmp_path / 'y.xlsx')
+    assert ban_giao.doc(tmp_path / 'y.xlsx') == ban_giao.doc(tmp_path / 'x.xlsx') == [{**d, 'dong': '3'} for d in dong]
+
+
 def test_dang_mo_trong_excel(m, tmp_path):
     """File bị chương trình khác giữ (Excel): PermissionError như bản Python, file không đổi, không sót file tạm."""
     if os.name != 'nt':
