@@ -74,6 +74,8 @@ describe('chuyển phím lật trang sang bản xem trước (huongLat)', () => 
     }
     expect(huongLat(phim('ArrowLeft', the('<div contenteditable="false"><button>x</button></div>', 'button')))).toBe(-1)
     expect(huongLat(phim('PageDown', the('<div class="nd-nut"><button>In đơn</button></div>', 'button')))).toBe(1)
+    // danh sách đơn đã lưu (UListbox lớp dl-listbox, 29/11/2026): ← → vẫn lật trang như khi hàng còn là nút
+    expect(huongLat(phim('ArrowLeft', the('<div role="listbox" class="dl-listbox"><div role="option">a</div></div>', '[role=option]')))).toBe(-1)
   })
 })
 

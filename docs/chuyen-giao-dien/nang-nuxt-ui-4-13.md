@@ -118,7 +118,7 @@ Cấu hình ESLint của 4.13 (bắt lớp Tailwind lệch chủ đề, như `te
 | `TheThua.vue:146`, `BaoCaoNgay.vue:292, 383` | `<table>` | khung so ba cột trong thẻ thửa; bản xem trước báo cáo in đúng mẫu |
 | `OChon.vue` | ô chọn gõ được tự viết | Ghi ở đầu file: Combobox của Reka không tô sẵn mục khớp đầu khi lọc bỏ dấu và không nhận giá trị ngoài danh sách; chế độ `luoi` (vào ô bằng phím không xổ). Từ 4.13 `UInputMenu` có `ignore-filter` + `v-model:search-term` (lọc bằng `khongDau`) và `create-item` (giá trị ngoài danh sách) — đáng thử lại (câu hỏi 3, PR T2) |
 | 14 `<input type="file">` ẩn (`Uploader.vue`, `DuaHoSoQuet.vue`, `TiepNhanTrungTam.vue`, `MucDon.vue`, `MucHoSo.vue`, `nhap_don.vue` ×5) | ô chọn tệp ẩn mở bằng `UButton` | `UFileUpload` là vùng thả tệp có danh sách xem trước; không chọn được **thư mục** (`webkitdirectory`) và không mở thẳng máy ảnh điện thoại theo `accept`. Nút chuẩn + ô ẩn là cách thông dụng |
-| `DonTrungTam.vue:300`, `TiepNhanTrungTam.vue:612, 720` | dòng danh sách đơn / hồ sơ, dải ảnh trang | Mỗi dòng có `UContextMenu`, nội dung nhiều dòng, phím riêng của trang. `UListbox` (có `virtualize`, `ignore-filter`) có thể thay, nhưng đụng phím và menu chuột phải — để sau (câu hỏi 4) |
+| `TiepNhanTrungTam.vue` (dải `tn-dai`) | dải ảnh nhỏ các trang của hồ sơ | Nút có ảnh xem trước, bấm sang trang — ngoài T4 (T4 chỉ đổi hai danh sách đơn / hồ sơ sang `UListbox`, 29/11/2026; cách dùng và hai chỗ khác mặc định ở [giao-dien.md](../giao-dien.md) mục 1), chưa xét |
 | thuộc tính `title` trong ô lưới (`LuoiHoSo.vue` 11 chỗ, lưới thửa của `nhap_don.vue`) và dòng danh sách dài | gợi ý trình duyệt | Một `UTooltip` mỗi ô / mỗi dòng (hàng trăm) tốn bộ nhớ và làm chậm cuộn |
 | `ThanhBen.vue` (`RouterLink` + `nav`) | thanh bên tự dựng | Hình dạng đã chốt (dải 60 px, luôn thu gọn khi mở trang). `UDashboardSidebar` / `USlideover` xét cùng UX-6 (màn hẹp, máy tính bảng), không đổi riêng |
 | `ban-do-leaflet.ts` | ô tìm, ô màu dựng bằng DOM trong lớp phủ Leaflet | Nằm ngoài cây Vue; đã có `aria-label` (test `kha-nang-truy-cap.test.ts`) |
@@ -144,7 +144,7 @@ Mỗi PR một nhóm file **không giao nhau** để nhiều tác nhân làm son
 | 3 | **T1** `claude/nuxt-ui-kiem-the-thuan` — chốt quy tắc bằng test | `ui/web/tests/thanh-phan-chuan.test.ts` (mới) | Vitest quét `src/**/*.vue`: không `<button` / `<select` / `<textarea` / `<dialog` / `<details` / `<hr` / `<input` (trừ `type="file"` ẩn) / `role="dialog"` tự dựng ngoài danh sách giữ riêng kèm lý do — cùng kiểu `GIU_RIENG` của `bang-du-lieu.test.ts` | S | — |
 | sau chốt | **T2** `claude/nuxt-ui-o-chon-thu` — thử `UInputMenu` thay `OChon` (câu hỏi 3) | `components/chung/OChon.vue` + nơi dùng ở form (không lưới) | chỉ nhận khi `tests/o-chon.test.ts` qua nguyên vẹn; không đạt thì giữ `OChon`, ghi kết quả vào bảng 3.3 | L | có |
 | sau chốt | **T3** `claude/nuxt-ui-ky-toan-man` (câu hỏi 2) | `components/chup/KyToanMan.vue` | K1 (a) | L | không |
-| sau chốt | **T4** `claude/nuxt-ui-danh-sach-ho-so` (câu hỏi 4) | `components/nhap_don/DonTrungTam.vue`, `components/tiep_nhan/TiepNhanTrungTam.vue` | danh sách → `UListbox` | L | không |
+| sau chốt | **T4** `claude/nuxt-ui-danh-sach-listbox` (câu hỏi 4 — xong 29/11/2026) | `components/nhap_don/DonTrungTam.vue`, `components/tiep_nhan/TiepNhanTrungTam.vue` | danh sách → `UListbox` | L | không |
 
 - C4 và UX-5 (tách `nhap_don.vue` 1.412 dòng) cùng đụng một file: làm C4 **trước** UX-5 hoặc gộp vào UX-5, không chạy song song.
 - T1 để cuối: nếu đặt sớm, mỗi PR chuyển đổi phải sửa cùng một danh sách trong một file test và xung đột lẫn nhau.
