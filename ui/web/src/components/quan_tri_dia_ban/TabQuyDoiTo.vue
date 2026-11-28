@@ -124,8 +124,12 @@ function luuKhoang() {
             </div>
           </template>
           <template #trong><UEmpty :icon="bieuTuong('inbox')" title="Chưa có khoảng tờ nào" variant="naked" size="sm" /></template>
+          <template #cong-cu>
+            <UTooltip text="Thêm khoảng tờ">
+              <UButton :icon="bieuTuong('add')" color="primary" size="sm" aria-label="Thêm khoảng tờ" @click="suaKhoang(-1)" />
+            </UTooltip>
+          </template>
         </BangDuLieu>
-        <UButton label="Thêm khoảng tờ" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" class="self-start" @click="suaKhoang(-1)" />
       </template>
 
       <template v-if="f.kieu === 'xa_cu'">
@@ -144,8 +148,12 @@ function luuKhoang() {
             </div>
           </template>
           <template #trong><UEmpty :icon="bieuTuong('inbox')" title="Chưa có xã cũ nào" variant="naked" size="sm" /></template>
+          <template #cong-cu>
+            <UTooltip text="Thêm xã cũ">
+              <UButton :icon="bieuTuong('add')" color="primary" size="sm" aria-label="Thêm xã cũ" @click="suaKhoang(-1)" />
+            </UTooltip>
+          </template>
         </BangDuLieu>
-        <UButton label="Thêm xã cũ" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" class="self-start" @click="suaKhoang(-1)" />
         <div v-if="thon.length && tenXaCu.length" class="flex flex-col gap-2">
           <h4 class="text-sm font-semibold">Xã cũ mặc định của từng {{ chuThonNho(capXaDangChon()) }}</h4>
           <div class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -179,7 +187,7 @@ function luuKhoang() {
               <UFormField label="Cộng"><UInput v-model="hop.cong" placeholder="0" class="w-full" /></UFormField>
             </div>
             <p class="text-xs text-[var(--gtdd-chu-phu)]">Cộng: số cộng vào tờ trên GCN để ra tờ bản đồ địa chính; 0 = giữ nguyên.</p>
-            <UFormField v-if="laXaCu" label="Tờ đã đổi số thửa" help="Tờ (số mới) đã đánh lại số thửa sau sáp nhập.">
+            <UFormField v-if="laXaCu" label="Tờ đã đổi số thửa">
               <UInput v-model="hop.to_doi_thua" placeholder="226-228, 230" class="w-full" />
             </UFormField>
           </div>
