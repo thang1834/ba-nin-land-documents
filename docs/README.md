@@ -30,7 +30,8 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [giao-dien.md](giao-dien.md) | Giao diện (SPA trên máy chủ trung tâm): khởi động, thanh bên, từng trang | Kỹ thuật |
 | [may-chu-trung-tam.md](may-chu-trung-tam.md) | Máy chủ trung tâm `trung_tam/` (API + PostgreSQL cho app Windows / Mac / Android / iPhone, từ 14/11/2026): chạy trên máy dev, cấu hình, bảng nền, dạng lỗi, đăng nhập, đồng bộ, bảng rà soát OCR trong CSDL (GĐ3), tiếp nhận hồ sơ quét + đơn ĐKĐĐ (GĐ6–7), máy thợ nhận việc OCR (GĐ5), Alembic, test, các giai đoạn, dựng và cập nhật máy chủ thật | Kỹ thuật, Quản trị |
 | [bao-mat-luu-tru.md](bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, khóa API | Kỹ thuật, Quản trị |
-| [bao-tri.md](bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, CI, mốc quyết định nghiệp vụ | Kỹ thuật |
+| [bao-tri.md](bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, CI, mốc quyết định nghiệp vụ (từ 21/11/2026; mốc cũ hơn ở [luu-tru/](luu-tru/moc-quyet-dinh-2026-10-11.md)) | Kỹ thuật |
+| [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md) | Nhật ký thay đổi theo đợt làm việc (22/10/2026 tới nay): mỗi đợt vài gạch nhìn từ phía người dùng / vận hành, số PR, rút từ bảng mốc | Quản trị, Kỹ thuật, Nghiệp vụ |
 | [kho-drive.md](kho-drive.md) | Chế độ kho Drive đã gỡ 22/11/2026: dữ liệu ở đâu, lấy lại thế nào, phần `scripts/kho/` còn dùng | Kỹ thuật |
 | [phan-tich-level-ban-do.md](phan-tich-level-ban-do.md) | Bản đồ DGN các bộ Cẩm Lý: từng level dùng làm gì (ranh, thủy hệ, nhà, đồng mức, ký hiệu, nhãn, khung / bảng) và app dùng hay bỏ level đó | Kỹ thuật |
 | [dong-goi.md](dong-goi.md) | Đóng gói Nuitka phát máy khác — **đã gỡ 24/11/2026** cùng giao diện cục bộ 8501 (ghi lại lý do, phần còn lại liên quan) | Kỹ thuật |
@@ -48,6 +49,14 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) | Kế hoạch cải thiện toàn dự án (đề xuất 28/11/2026, chờ chốt): kiến trúc, chức năng, phi chức năng, UI/UX, bảo mật và kiểm thử bảo mật, vận hành; lộ trình theo đợt hai tuần, việc cần người dùng chốt, nguồn tra cứu 30 ngày | Kỹ thuật, Quản trị |
 | [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch chuyển toàn bộ sang Rust (duyệt 22/11/2026): các giai đoạn, thử nghiệm, số đo, đợt đang làm | Kỹ thuật |
 | [ke-hoach-tiep-nhan-giai-doan-2.md](ke-hoach-tiep-nhan-giai-doan-2.md) | Kế hoạch cải tiến tiếp nhận hồ sơ từ điện thoại (đọc mã chắc hơn, kiểm lô trước khi chuyển, luồng chụp, cắt ảnh) đối chiếu app Bá Nin Quét (khi đó tên SmartDoc Scanner) — ghi chép lịch sử: viết cho máy chủ tiếp nhận 8510, đã bỏ 16/11/2026 | Kỹ thuật |
+
+## Lưu trữ (`luu-tru/`)
+
+Tài liệu đã đóng, giữ nguyên văn để tra; không sửa, mốc mới ghi ở `bao-tri.md`.
+
+| File | Nội dung | Người đọc |
+|---|---|---|
+| [luu-tru/moc-quyet-dinh-2026-10-11.md](luu-tru/moc-quyet-dinh-2026-10-11.md) | Bảng mốc quyết định 22/10 – 20/11/2026 (334 dòng) chuyển từ [bao-tri.md](bao-tri.md) mục 7 ngày 28/11/2026 | Kỹ thuật, Nghiệp vụ |
 
 ## Chuyển giao diện (`chuyen-giao-dien/`)
 
