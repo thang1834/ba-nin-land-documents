@@ -178,6 +178,12 @@ def test_chia_se_theo_gmail_va_quyen(db, phien, may_khach, vao, drive, app_thu):
     assert may_khach.delete(f'{u}/chia-se', headers=sua, params={'email': 'sep@gmail.com'}).status_code == 404
     assert may_khach.delete(f'{u}/chia-se', headers=sua, params={'email': CHU}).status_code == 404
     assert [p['emailAddress'] for p in drive.tep[id_s]['quyen']] == [CHU]
+    # email rỗng không khớp quyền "bất kỳ ai có link" (không mang email) — 404, quyền còn nguyên (28/11/2026)
+    drive.tep[id_s]['quyen'].append({'id': 'p_link', 'type': 'anyone', 'role': 'reader'})
+    for rong in ('', '   '):
+        assert may_khach.delete(f'{u}/chia-se', headers=sua, params={'email': rong}).status_code == 404
+    assert [p['id'] for p in drive.tep[id_s]['quyen']][-1] == 'p_link'
+    drive.tep[id_s]['quyen'].pop()
     nk = phien.query(M.NhatKy).filter_by(doi_tuong='bao_cao_ngay_chia_se').order_by(M.NhatKy.id).all()
     assert [(n.hanh_dong, (n.sau or n.truoc)['email']) for n in nk] == [('them', 'sep@gmail.com'), ('xoa', 'sep@gmail.com')]
     # Drive không trả lời: lệnh ghi file vẫn xong (việc nền chỉ ghi log), nút mở báo câu, không 500
