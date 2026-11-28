@@ -7,7 +7,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import ui from '@nuxt/ui/vue-plugin'
 import { trangThai, type KhoiDong, type NguCanh } from '../src/api/trang-thai'
-import { taoBanDo, type DuLieuTo, type ToTatCa } from '../src/components/chung/ban-do/ban-do-leaflet'
+import { CHO_THU_LAI_MS } from '../src/api/trung-tam'
+import { khoaTo, taoBanDo, type DuLieuTo, type ToTatCa } from '../src/components/chung/ban-do/ban-do-leaflet'
 import BanDoTrang from '../src/pages/ban_do.vue'
 import { boMayChuGia, datMayChuGia, type HamGia } from './may-chu-gia'
 
@@ -186,7 +187,7 @@ function tongQuan(n: number) {
   }
 }
 
-describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
+describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn / bộ)', () => {
   const xemTatCa = vi.fn()
   const MapViewGia = defineComponent({
     name: 'MapView',
@@ -274,7 +275,9 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
       url.endsWith('/nhieu-to') && String(tham.so_to).split(',').includes('45') ? (goi.push({ url, tham }), Promise.reject(new Error('mất kết nối')))
         : goc(url, tham))
     const w = await dung()
-    const lo = nhieuTo().map(g => String(g.tham.so_to).split(','))
+    // lô mất mạng được lớp gọi chung thử lại (trung-tam.ts CHO_THU_LAI_MS) rồi mới tính là hỏng: gộp các lần xin trùng
+    expect(nhieuTo().length).toBe(3 + CHO_THU_LAI_MS.length)
+    const lo = [...new Set(nhieuTo().map(g => String(g.tham.so_to)))].map(s => s.split(','))
     expect(lo.map(x => x.length)).toEqual([20, 20, 5])
     expect(lo[0]!.slice(0, 5)).toEqual(['30', '29', '31', '28', '32'])
     expect(lo.flat().map(Number).sort((a, b) => a - b)).toEqual(Array.from({ length: 45 }, (_, i) => i + 1))
@@ -339,6 +342,82 @@ describe('trang Bản đồ: ô Phạm vi (Không / Cả xã / thôn)', () => {
     ban(w).vm.$emit('doiTo', '1')                    // đổi tờ cách thường (ô tìm "tờ_thửa"): về khung của tờ như cũ
     await flushPromises()
     expect((ban(w).props('duLieu') as DuLieuTo).giu_khung).toBeUndefined()
+    w.unmount()
+  })
+
+  it('Phạm vi theo bộ (từ hai bộ có tờ): mọi tờ của bộ qua nhieu-to?bo=; bộ phụ là bản vẽ — bấm thửa → mở tờ so với bộ đó, chọn ở lớp so sánh', async () => {
+    // theo bộ (không có cách xem 2 cấp): Bộ A (chính) tờ 1–3, Vũ Xá (phụ) tờ 1, 5 — số tờ riêng của bộ đó
+    const tq = { ...tongQuan(3), hai_cap: null, bo: { chinh: 'a', ds: [{ ma: 'a', ten: 'Bộ A', mau: '#000000', so_to: 3, xa_cu: '' },
+      { ma: 'vu_xa', ten: 'Vũ Xá', mau: '#1e88e5', so_to: 2, xa_cu: '' }] },
+      to: [{ to: '1', nhan: '1', co_o_bo: ['a', 'vu_xa'] }, { to: '2', nhan: '2', co_o_bo: ['a'] }, { to: '3', nhan: '3', co_o_bo: ['a'] },
+        { to: '5', nhan: '5', co_o_bo: ['vu_xa'] }] }
+    const goc = hamGet
+    hamGet = (url, tham) => {
+      if (url.endsWith('/tong-quan')) { goi.push({ url, tham }); return Promise.resolve(tq) }
+      if (url.endsWith('/to')) {
+        goi.push({ url, tham })
+        const so = String(tham.so_to), phu = tham.bo_phu === 'vu_xa' && ['1', '5'].includes(so)
+        return Promise.resolve({ ...toGia(so, Number(so) * 100), cach: '', mau_trang_thai: {}, loi: [],
+          bo: { chinh: { ma: 'a', ten: 'Bộ A', mau: '#000000' }, phu: phu ? { ma: 'vu_xa', ten: 'Vũ Xá', mau: '#1e88e5' } : null },
+          phu: phu ? toGia(so, Number(so) * 100).chinh : { type: 'FeatureCollection', features: [] } })
+      }
+      return goc(url, tham)
+    }
+    const w = await dung()
+    expect(oPv(w).props('items')).toEqual([{ value: KHONG, label: 'Không (xem lẻ từng tờ)' }, { value: CA_XA, label: 'Cả xã' },
+      { value: '__bo__:a', label: 'Bộ A · 3 tờ' }, { value: '__bo__:vu_xa', label: 'Bộ Vũ Xá · 2 tờ' }])
+    const oPhu = w.findAllComponents({ name: 'Select' }).find(s => JSON.stringify(s.props('items')).includes('Không so sánh'))!
+    oPhu.vm.$emit('update:modelValue', '__khong__')                 // đang không so sánh
+    await flushPromises()
+    goi = []; xemTatCa.mockClear()
+    await chonPv(w, '__bo__:vu_xa')
+    expect(nhieuTo().map(g => g.tham)).toEqual([{ so_to: '1,5', bo: 'vu_xa' }])
+    expect(xemTatCa).toHaveBeenCalledTimes(1)
+    expect(nho().pham_vi).toBe('__bo__:vu_xa')
+    const ds = ban(w).props('tatCaTo') as ToTatCa[]
+    expect(ds.map(t => [t.to, t.cach])).toEqual([['1', 'bo_vu_xa'], ['5', 'bo_vu_xa']])   // khóa riêng: tờ 1 của Bộ A đang mở không che bản này
+    const p = ds.find(t => t.to === '5')!.chinh.features[0].properties
+    expect(p.ma_to_thua).toBeUndefined()                            // bản vẽ: quy chủ thửa cùng mã ở bộ chính không vá nhầm
+    expect(p.ma_ban_ve).toBe('5_1')
+    goi = []
+    ban(w).vm.$emit('chonThua', p, 'tat_ca')
+    await flushPromises()
+    expect(goi.filter(g => g.url.endsWith('/to')).map(g => g.tham)).toEqual([{ so_to: '5', bo_phu: 'vu_xa' }])
+    const d = ban(w).props('duLieu') as DuLieuTo
+    expect(d.to).toBe('5')
+    expect(d.giu_khung).toBe(true)
+    const the = w.findComponent({ name: 'TheThua' })
+    expect(the.props('p')).toBeNull()
+    expect(the.props('phuRieng')).toMatchObject({ ma_to_thua: '5_1' })   // thửa chỉ có ở bộ so sánh
+    // bộ chính: như Cả xã theo bộ, không đổi thuộc tính
+    goi = []
+    await chonPv(w, '__bo__:a')
+    expect(nhieuTo().map(g => String(g.tham.so_to).split(',').sort())).toEqual([['1', '2', '3']])
+    expect(nhieuTo()[0]!.tham.bo).toBe('a')
+    expect((ban(w).props('tatCaTo') as ToTatCa[]).every(t => t.chinh.features[0].properties.ma_to_thua && t.cach === 'hai_cap')).toBe(true)
+    w.unmount()
+  })
+
+  it('Phạm vi theo bộ, Tờ 2 cấp: bản vẽ của bộ nguồn sau có khóa riêng — tờ cùng số đang mở (lớp chính bộ khác) không che bản đó', async () => {
+    // tờ 2 cấp 1: nguồn Bộ A (đầu) + Bộ B; tờ 2: chỉ Bộ A; tờ 4: chỉ Bộ B (tờ 3 của máy chủ giả là tờ hỏng)
+    const nguon = (...bo: string[]) => bo.map(b => ({ bo: b, ten: `Bộ ${b.toUpperCase()}`, to_cu: '1', xa_cu: 'X' }))
+    const tq = { ...tongQuan(3), bo: { chinh: 'a', ds: [{ ma: 'a', ten: 'Bộ A', mau: '#000000', so_to: 2, xa_cu: 'X' },
+      { ma: 'b', ten: 'Bộ B', mau: '#1e88e5', so_to: 2, xa_cu: 'X' }] },
+      hai_cap: { to: [['1', nguon('a', 'b')], ['2', nguon('a')], ['4', nguon('b')]].map(([t, n]) => ({ to: t, nhan: t, doi_thua: false, nguon: n })) } }
+    const goc = hamGet
+    hamGet = (url, tham) => (url.endsWith('/tong-quan') ? (goi.push({ url, tham }), Promise.resolve(tq)) : goc(url, tham))
+    const w = await dung()
+    expect((ban(w).props('duLieu') as DuLieuTo).to).toBe('1')
+    goi = []
+    await chonPv(w, '__bo__:b')
+    expect(nhieuTo().map(g => g.tham)).toEqual([{ so_to: '1,4', cach: 'hai_cap', bo: 'b' }])
+    const ds = ban(w).props('tatCaTo') as ToTatCa[]
+    const mo = khoaTo(ban(w).props('duLieu') as DuLieuTo)
+    const t1 = ds.find(t => t.to === '1')!, t4 = ds.find(t => t.to === '4')!
+    expect(khoaTo(t1)).not.toBe(mo)                                 // bản Bộ B của tờ 1: không trùng khóa tờ 1 (Bộ A) đang mở
+    expect(t1.chinh.features[0].properties.ma_ban_ve).toBe('1_1')
+    expect(t4.cach).toBe('hai_cap')                                 // tờ 4: Bộ B là lớp chính — như Cả xã
+    expect(t4.chinh.features[0].properties.ma_to_thua).toBe('4_1')
     w.unmount()
   })
 })

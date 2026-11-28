@@ -4,8 +4,9 @@
 //! Ô form: `loi::ui_core::nhap_don::{chuan_bi, thong_bao}`; điền mẫu / thông báo / HTML: crate `don` (cùng HTML từng byte; file Word của
 //! đơn: từng phần giải nén trùng từng byte python-docx khi mẫu ở dạng python-docx lưu — byte nén của gói zip khác; Word của Thông báo và
 //! mẫu do công cụ khác lưu chỉ trùng sau chuẩn hóa XML → nhường). Kính gửi / địa
-//! danh theo địa bàn như `_noi` (`cau_hinh_cua`). Thân mang `don_id` của một đơn đang mở của chính người gọi (ảnh chữ ký / CCCD phải qua
-//! KhoDon của bản Python) → nhường; lỗi của mẫu (422 mau_loi — câu do Python viết) → nhường.
+//! danh theo địa bàn như `_noi` (`cau_hinh_cua`). Thân mang `don_id` của một đơn đang mở ở địa bàn (ảnh chữ ký / CCCD phải qua
+//! KhoDon của bản Python) → nhường; lỗi của mẫu (422 mau_loi — câu do Python viết) → nhường; du_lieu có `chung_quyen` khác null (đơn kèm
+//! trang Mẫu số 15a, 27/11/2026), mẫu nnN (trang Danh sách các thửa đất khổ ngang, 27/11/2026 — crate `don` trả KhongChac) → nhường.
 
 use hyper::StatusCode;
 use loi::gia::{Tu, V};
@@ -100,6 +101,10 @@ fn du_lieu(t: &mut Than, mut c: Than) -> Tu {
             _ => cac_chu(&mut c, &[k], &CHU, &mut d),
         }
     }
+    if c.tho_gt("chung_quyen").is_some_and(|v| v.get().trim() != "null") {
+        // DuLieu.chung_quyen (27/11/2026): đơn kèm trang Mẫu số 15a — crate don chưa dựng
+        c.nhuong_vi("đơn chung quyền: trang Mẫu số 15a do bản Python dựng");
+    }
     let co = c.ds_con("cac_thua");
     let ds = c.mac_dinh("cac_thua", co, Vec::new());
     if ds.len() > 300 {
@@ -175,7 +180,7 @@ fn sai_o(e: &LoiO) -> Loi {
     sai(e.truong, &e.cau)
 }
 
-/// `_anh_cua`: đơn đang mở trong thân. Không có / không quyền sửa / không phải đơn còn mở của chính mình → không ảnh; còn lại ảnh phải
+/// `_anh_cua`: đơn đang mở trong thân. Không có / không quyền sửa / không phải đơn còn mở ở địa bàn này → không ảnh; còn lại ảnh phải
 /// qua KhoDon (cắt thẻ, chuẩn hóa chữ ký trên đĩa) của bản Python → nhường.
 async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<()> {
     if don_id.is_empty() {
@@ -201,13 +206,11 @@ async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<()> {
             return Ok(());
         }
     }
-    let co: Option<i64> =
-        sqlx::query_scalar("SELECT id FROM don_mo WHERE id = $1 AND nguoi_dung_id = $2 AND dia_ban_id = $3 AND dong_luc IS NULL")
-            .bind(id)
-            .bind(g.ai.nguoi_id)
-            .bind(db)
-            .fetch_optional(&mut *g.kn)
-            .await?;
+    let co: Option<i64> = sqlx::query_scalar("SELECT id FROM don_mo WHERE id = $1 AND dia_ban_id = $2 AND dong_luc IS NULL")
+        .bind(id)
+        .bind(db)
+        .fetch_optional(&mut *g.kn)
+        .await?;
     match co {
         None => Ok(()),
         Some(_) => Err(Loi::Nhuong("đơn đang mở: ảnh phải xử lý bằng KhoDon của bản Python")),

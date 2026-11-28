@@ -647,6 +647,10 @@ pub async fn danh_sach(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     if !theo.is_empty() && !pt.co(theo_cu) {
         return Err(Loi::Nhuong("địa bàn chưa khai thôn để xem theo"));
     }
+    // nhóm "Chưa gán thôn" của phường là "Chưa gán TDP" (theo_doi_thon.chua_gan, 28/11/2026): bản Python trả lời
+    if theo == "thon" && loi::thon::chu_thon(super::bao_cao_ngay::cap_xa(&mut kn, id).await?.2) != "thôn" {
+        return Err(Loi::Nhuong("xem theo TDP của phường"));
+    }
     let (su_kien_id, _) = su_kien_hom_nay(&mut kn).await?; // đọc TRƯỚC dòng: sự kiện tới sau con trỏ này app nhận qua SSE
     let cac_tab = cac_tab(&mut kn, id).await?;
     let mut ra = Ra {

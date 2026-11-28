@@ -4,6 +4,7 @@ import { routes } from 'vue-router/auto-routes'
 import ui from '@nuxt/ui/vue-plugin'
 import { addAPIProvider } from '@iconify/vue'
 import App from './App.vue'
+import { ganBatLoi } from './api/loi-chua-bat'
 import { ganTaiLaiChunk } from './api/tai-lai-chunk'
 import './assets/main.css'
 
@@ -24,4 +25,7 @@ const router = createRouter({ history: createWebHistory(new URL(document.baseURI
 router.beforeEach(den => (den.path === '/quan_tri' && den.query.muc !== undefined ? { ...duongQuanTri(den.query.muc), replace: true } : true))
 // Đưa bản mới lên mà tab còn mở bản trước: tải chunk lỗi → tải lại trang một lần (api/tai-lai-chunk.ts)
 ganTaiLaiChunk(router)
-createApp(App).use(router).use(ui).mount('#app')
+const app = createApp(App)
+// Lỗi không nơi nào bắt → một thông báo lỗi có nút Chép lỗi (api/loi-chua-bat.ts)
+ganBatLoi(app)
+app.use(router).use(ui).mount('#app')
