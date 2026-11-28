@@ -3,7 +3,8 @@
 GET /api/v1/ra-soat-dong/{id}/trang-anh       quyền xem — trang của dòng (nhãn, loại, cỡ ảnh, văn bản OCR + `loc` thông tin đưa vào Excel
                                               — core/loc_thong_tin, URL ảnh) + vị trí từng ô
                                               trên ảnh (ra_soat.vi_tri_o: hộp thật khi JSON hồ sơ có, không thì dải ước lượng)
-GET /api/v1/ra-soat-dong/{id}/anh?trang=<n>   quyền xem — JPEG của trang thứ n (từ 0) trong danh sách trên
+GET /api/v1/ra-soat-dong/{id}/anh?trang=<n>   quyền xem — JPEG của trang thứ n (từ 0) trong danh sách trên; lượt xem vào nhật ký
+                                              `xem_giay_to` (gộp theo người + dòng + GCN / GT + giờ — nhat_ky.ghi_xem)
 
 Chỉ nhận (ID dòng, thứ tự trang): file tự tra theo dòng trong CSDL, không nhận tên file / đường dẫn / góc từ app. URL ảnh mang `v`
 (đầu sha256 của tệp + góc) nên app nhớ ảnh lâu được. Ảnh cần header Authorization như mọi tuyến: app tải bằng fetch rồi đưa vào thẻ ảnh,
@@ -16,6 +17,8 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from trung_tam import ho_so as HS
+from trung_tam import mo_hinh as M
+from trung_tam import nhat_ky
 from trung_tam import ra_soat as RS
 from trung_tam.csdl import PHIEN
 from trung_tam.kho_tep import KhongCoTep
@@ -67,7 +70,7 @@ def trang_anh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: S
 @router.get('/ra-soat-dong/{id_}/anh')
 def anh(id_: int, request: Request, trang: int = Query(..., ge=0), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     kho = _kho(request)
-    _, (ds, _, _) = _trang(phien, ai, id_)
+    bg, (ds, _, _) = _trang(phien, ai, id_)
     if trang >= len(ds):
         raise LoiApi(422, DU_LIEU_SAI, 'Không có trang này của dòng — đọc lại bảng.', truong='trang')
     try:
@@ -76,4 +79,6 @@ def anh(id_: int, request: Request, trang: int = Query(..., ge=0), ai: NguoiHien
         raise LoiApi(404, 'chua_co_tep', 'Tệp của trang này chưa có trên máy chủ.') from None
     except Exception:                                       # noqa: BLE001
         raise LoiApi(422, 'loi_anh', 'Không dựng được ảnh trang.') from None
+    nhat_ky.ghi_xem(phien, ai, 'ra_soat_dong', bg.id, f'Ảnh trang {ds[trang]["kind"].upper()}', phien.get(M.PhienOcr, bg.phien_ocr_id).dia_ban_id,
+                    bg.ma_ho_so)
     return Response(du_lieu, media_type='image/jpeg', headers={'Cache-Control': f'private, max-age={NHO_ANH_GIAY}'})

@@ -83,10 +83,11 @@ def test_day_so_don_len_cot_theo_ngay_cua_ban_web(phien, may_khach, vao, goc, kh
     assert b['trang_thai'] == 'da_luu' and not b['co_gt'] and not b['co_chu_ky']
     mo = may_khach.post(f'/api/v1/dia-ban/{db.id}/nhap-don/mo-da-luu', headers=admin, json={'id': str(b['id'])})
     assert mo.status_code == 200 and mo.json()['form'] == O_NHAP and mo.json()['ma_khach'] == f'may_quan_tri:{id_["b"]}', mo.text
-    # người không phải quản trị viên không thấy đơn của máy quản trị
+    # cùng địa bàn thấy / mở đơn của máy quản trị (24/11/2026 — xem và sửa đơn của nhau), hủy chỉ quản trị viên
     nv = vao('nv@gmail.com', 'nhan_vien', quyen={db.id: 'sua'})
-    assert may_khach.get(url, headers=nv, params={'ngay': '2026-11-11'}).json()['ds'] == []
-    assert may_khach.get(f'/api/v1/don/{a["id"]}', headers=nv).status_code == 404
+    (a_nv,) = may_khach.get(url, headers=nv, params={'ngay': '2026-11-11'}).json()['ds']
+    assert (a_nv['ma'], a_nv['nguoi_lam'], a_nv['xoa_duoc']) == ('CL 000111', 'Máy quản trị', False)
+    assert may_khach.get(f'/api/v1/don/{a["id"]}', headers=nv).status_code == 200
 
     # đẩy lại không đổi gì: không tạo trùng, không tải lại tệp
     hong, da_in = _day(may_khach, admin, goc)
@@ -115,9 +116,13 @@ def test_sua_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, k
     assert hong == [] and any('không đổi 2' in x for x in da_in), da_in
     phien.expire_all()
     assert phien.get(M.DonDkdd, d.id).trang_thai == 'huy'
+    # người khác chỉ XEM tệp đơn sau lần sửa (nhật ký xem_giay_to, BM-7): câu báo vẫn ghi người sửa thật
+    xem = vao('xem@gmail.com', 'nhan_vien', quyen={d.dia_ban_id: 'xem'})
+    assert may_khach.get(f'/api/v1/don/{d.id}/tep/don', headers=xem).status_code == 200
     s.cap_nhat(id_['b'], {'ho_ten': 'Trần Thị Sửa'}, 'sua')
     hong, da_in = _day(may_khach, admin, goc)
     assert len(hong) == 1 and 'CL 000222' in hong[0] and 'admin@gmail.com' in hong[0] and '--ghi-de-so-don' in hong[0], da_in
+    assert 'xem@gmail.com' not in hong[0]
     phien.expire_all()
     assert phien.get(M.DonDkdd, d.id).trang_thai == 'huy'
     hong, da_in = _day(may_khach, admin, goc, ghi_de_so_don=True)

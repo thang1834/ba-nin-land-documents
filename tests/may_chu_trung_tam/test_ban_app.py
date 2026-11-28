@@ -181,3 +181,117 @@ def test_phat_hanh_android_hoi_lai_may_chu(may_khach, kho_apk):
     assert not phat_hanh_android.dang_phat_dung('', ban_json)
     assert not phat_hanh_android.dang_phat_dung(tra, {**ban_json, 'sha256': '0' * 64})
     assert not phat_hanh_android.dang_phat_dung('[]', ban_json)
+
+TEP_THU = 'BaNin_0.3.0_x64-setup.exe'
+
+
+@pytest.fixture
+def kho_thu(kho_ban):
+    """Kênh thử (VH-7): bản 0.3.0 ở thư mục windows-x86_64-thu, kênh ổn định vẫn 0.2.0."""
+    thu_muc = kho_ban.parent / f'{NEN}-thu'
+    thu_muc.mkdir()
+    (thu_muc / TEP_THU).write_bytes(b'bo cai thu')
+    (thu_muc / 'ban.json').write_text(json.dumps({'ban': '0.3.0', 'tep': TEP_THU, 'chu_ky': 'CHU-KY-THU', 'ghi_chu': 'Bản thử'}), encoding='utf-8')
+    return thu_muc
+
+
+def test_may_on_dinh_khong_thay_ban_thu(may_khach, kho_thu):
+    """Không gửi kênh (máy cũ, máy mặc định) hay kênh khác `thu` → chỉ thấy bản ổn định."""
+    for tham_so in ({'ban': '0.1.0'}, {'ban': '0.1.0', 'kenh': 'on_dinh'}, {'ban': '0.1.0', 'kenh': ''}):
+        assert may_khach.get(f'/api/v1/ban-app/{NEN}', params=tham_so).json()['version'] == '0.2.0'
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.2.0'}).status_code == 204
+
+
+def test_may_kenh_thu_nhan_ban_thu_va_tai_tu_thu_muc_thu(may_khach, kho_thu):
+    r = may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.2.0', 'kenh': 'thu'})
+    assert r.status_code == 200
+    assert r.json() == {'version': '0.3.0', 'notes': 'Bản thử', 'signature': 'CHU-KY-THU',
+                        'url': f'http://testserver/api/v1/ban-app/{NEN}-thu/tep/{TEP_THU}'}
+    assert may_khach.get(r.json()['url']).content == b'bo cai thu'
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.3.0', 'kenh': 'thu'}).status_code == 204
+
+
+def test_may_kenh_thu_khi_ban_thu_khong_moi_hon_thi_theo_ban_on_dinh(may_khach, kho_thu):
+    """Đưa bản thử lên ổn định xong (hay ổn định đã vượt) thì máy thử nhận bản ổn định, không kẹt ở bản thử cũ."""
+    (kho_thu / 'ban.json').write_text(json.dumps({'ban': '0.1.5', 'tep': TEP_THU, 'chu_ky': 'X'}), encoding='utf-8')
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0', 'kenh': 'thu'}).json()['version'] == '0.2.0'
+    (kho_thu / 'ban.json').write_text(json.dumps({'ban': '0.2.0', 'tep': TEP_THU, 'chu_ky': 'X'}), encoding='utf-8')
+    r = may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0', 'kenh': 'thu'}).json()
+    assert r['signature'] == 'CHU-KY' and r['url'].endswith(f'/{NEN}/tep/{TEP}')           # bằng nhau → bản ổn định
+
+
+def test_kenh_thu_chua_co_ban_thi_nhan_ban_on_dinh(may_khach, kho_ban):
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0', 'kenh': 'thu'}).json()['version'] == '0.2.0'
+
+
+def test_link_bo_cai_cua_kenh_thu_va_on_dinh_tach_nhau(may_khach, kho_thu):
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}-thu/bo-cai').content == b'bo cai thu'
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}/bo-cai').content == b'bo cai gia'
+
+
+def test_len_on_dinh_chep_ban_thu_sang_on_dinh_va_bo_ban_cu():
+    """Lệnh chạy trên máy chủ: ban.json chép sau bộ cài, mỗi tệp chép xong phải khớp sha256 rồi mới xóa gì; bỏ tệp cũ chỉ trong thư mục ổn định."""
+    lenh = phat_hanh_app.lenh_len_on_dinh(TEP_THU)
+    on, thu = '/var/lib/banin/ban_app/windows-x86_64', '/var/lib/banin/ban_app/windows-x86_64-thu'
+    chi = {x: i for i, x in enumerate(lenh)}
+    cai_exe = next(x for x in lenh if TEP_THU in x and 'install -o' in x)
+    cai_json = next(x for x in lenh if x.endswith(f'{thu}/ban.json {on}/'))
+    bam = [i for i, x in enumerate(lenh) if x.startswith('test "$(sudo sha256sum')]
+    xoa_cu = next(i for i, x in enumerate(lenh) if x.startswith(f'sudo find {on} ') and f"! -name '{TEP_THU}'" in x and x.endswith('-delete'))
+    assert len(bam) == 2 and chi[cai_exe] < bam[0] < chi[cai_json] < bam[1] < xoa_cu < len(lenh) - 1
+    assert lenh[-1] == f'sudo rm -rf {thu}'
+
+
+def _may_chu_gia(monkeypatch, thu, on_dinh, tra_hoi=None):
+    """doc_ban_may giả theo nền; chay giả ghi lại các lệnh ssh gửi đi (lượt hỏi cuối trả tra_hoi)."""
+    gui = []
+    monkeypatch.setattr(phat_hanh_app, 'doc_ban_may', lambda may, khoa, nen: thu if nen == phat_hanh_app.NEN_THU else on_dinh)
+
+    class Tra:
+        stdout = json.dumps({'version': tra_hoi}) if tra_hoi else ''
+
+    def chay(lenh, **kw):
+        gui.append(lenh)
+        return Tra()
+    monkeypatch.setattr(phat_hanh_app, 'chay', chay)
+    return gui
+
+
+def test_len_on_dinh_dung_khi_kenh_thu_trong(monkeypatch):
+    gui = _may_chu_gia(monkeypatch, None, None)
+    with pytest.raises(SystemExit, match='kênh thử chưa có bản nào'):
+        phat_hanh_app.len_on_dinh('u@m', 'khoa')
+    _may_chu_gia(monkeypatch, {'ban': '0.3.0', 'tep': '../x'}, None)
+    with pytest.raises(SystemExit, match='kênh thử chưa có bản nào'):
+        phat_hanh_app.len_on_dinh('u@m', 'khoa')
+    assert gui == []
+
+
+def test_len_on_dinh_bao_xong_khi_may_chu_phat_dung_ban(monkeypatch, capsys):
+    gui = _may_chu_gia(monkeypatch, {'ban': '0.3.0', 'tep': TEP_THU}, {'ban': '0.2.0'}, tra_hoi='0.3.0')
+    phat_hanh_app.len_on_dinh('u@m', 'khoa')
+    assert 'đã lên kênh ổn định' in capsys.readouterr().out and len(gui) == 1
+    _may_chu_gia(monkeypatch, {'ban': '0.3.0', 'tep': TEP_THU}, None)                     # máy chủ không phát đúng bản sau khi chép
+    with pytest.raises(SystemExit, match='chưa phát nó'):
+        phat_hanh_app.len_on_dinh('u@m', 'khoa')
+
+
+@pytest.mark.parametrize('ban_on_dinh', ['0.3.0', '0.3.1', 'v1.0.0'])
+def test_len_on_dinh_tu_choi_ha_ban_va_khong_gui_lenh_nao(monkeypatch, ban_on_dinh):
+    """Bản thử không lớn hơn bản ổn định: đưa lên sẽ đè bản ổn định bằng bản thấp hơn và xóa bộ cài của nó → máy đang dùng bản ổn định kẹt."""
+    gui = _may_chu_gia(monkeypatch, {'ban': '0.3.0', 'tep': TEP_THU}, {'ban': ban_on_dinh}, tra_hoi='0.3.0')
+    with pytest.raises(SystemExit, match='HẠ bản'):
+        phat_hanh_app.len_on_dinh('u@m', 'khoa')
+    assert gui == []
+
+
+def test_so_phien_ban_nhu_may_chu():
+    assert phat_hanh_app.so_phien_ban('v0.10.0') > phat_hanh_app.so_phien_ban('0.9.9') and phat_hanh_app.so_phien_ban('x') == ()
+
+
+def test_ban_thu_thieu_chu_ky_thi_roi_ve_ban_on_dinh_moi_hon(may_khach, kho_thu):
+    """Bản thử lớn hơn nhưng không có chu_ky (không dùng được): máy thử nhận bản ổn định nếu nó mới hơn máy, không phải 204."""
+    (kho_thu / 'ban.json').write_text(json.dumps({'ban': '0.3.0', 'tep': TEP_THU}), encoding='utf-8')
+    r = may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0', 'kenh': 'thu'}).json()
+    assert r['version'] == '0.2.0' and r['signature'] == 'CHU-KY'
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.2.0', 'kenh': 'thu'}).status_code == 204

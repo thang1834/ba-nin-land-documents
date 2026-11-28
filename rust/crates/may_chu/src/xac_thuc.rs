@@ -2,6 +2,8 @@
 //! thiết bị tối đa 5 phút một lần, đẩy hạn phiên web tối đa một giờ một lần, không quá trần 30 ngày từ lúc đăng nhập). Chuỗi phiên web vừa
 //! bị đổi (`bam_cu`) còn dùng được 10 phút như Python; tới lượt ĐỔI chuỗi (`GET /api/v1/dia-ban` của phiên web bằng chuỗi đang dùng, đã
 //! 24 giờ — `_xoay`, `TUYEN_XOAY`) thì nhường Python đổi và gắn header chuỗi mới (một lần mỗi ngày mỗi phiên); tuyến khác cửa tự trả lời.
+//! Phiên điện thoại (cột `chi_dien_thoai`, BM-5): tuyến ngoài [`TUYEN_CUA_DIEN_THOAI`] → 403 cùng câu, hạn 72 giờ tính từ lần dùng cuối.
+//! Phiên của mã cài máy thợ (cột `chi_cai_may_tho`): tuyến ngoài [`TUYEN_CUA_CAI_MAY_THO`] → 403 cùng câu (không gia hạn, như Python).
 
 use hyper::header::AUTHORIZATION;
 use hyper::http::request::Parts;
@@ -37,9 +39,11 @@ impl Ai {
 }
 
 const TIM_PHIEN: &str = "\
-SELECT p.id AS phien_id, t.id AS thiet_bi_id, t.loai, n.id AS nguoi_id, n.email, n.ho_ten, n.vai, n.khoa, n.phien_ban,
+SELECT p.id AS phien_id, t.id AS thiet_bi_id, t.loai, n.id AS nguoi_id, n.email, n.ho_ten, n.vai, n.khoa, n.phien_ban, p.chi_dien_thoai,
+       p.chi_cai_may_tho,
        t.dung_cuoi_luc < now() - interval '5 minutes' AS can_ghi,
-       t.loai = 'web' AND p.het_han_luc < least(now() + make_interval(hours => $2), p.tao_luc + interval '30 days') - interval '1 hour'
+       (t.loai = 'web' OR p.chi_dien_thoai) AND NOT p.chi_cai_may_tho AND p.het_han_luc
+         < least(now() + make_interval(hours => CASE WHEN p.chi_dien_thoai THEN 72 ELSE $2 END), p.tao_luc + interval '30 days') - interval '1 hour'
          AS can_gia_han,
        t.loai = 'web' AND p.bam = $1 AND coalesce(p.xoay_luc, p.tao_luc) < now() - interval '24 hours' AS can_xoay
   FROM phien_dang_nhap p JOIN thiet_bi t ON t.id = p.thiet_bi_id JOIN nguoi_dung n ON n.id = t.nguoi_dung_id
@@ -51,10 +55,105 @@ SELECT p.id AS phien_id, t.id AS thiet_bi_id, t.loai, n.id AS nguoi_id, n.email,
 /// giờ. Câu con FOR NO KEY UPDATE SKIP LOCKED như with_for_update(key_share=True, skip_locked=True) của SQLAlchemy.
 const GHI_DUNG_CUOI: &str = "UPDATE thiet_bi SET dung_cuoi_luc = now(), ban_app = coalesce($2, ban_app)
   WHERE id = (SELECT id FROM thiet_bi WHERE id = $1 AND dung_cuoi_luc < now() - interval '5 minutes' FOR NO KEY UPDATE SKIP LOCKED)";
-const GIA_HAN_WEB: &str = "UPDATE phien_dang_nhap SET het_han_luc = least(now() + make_interval(hours => $2), tao_luc + interval '30 days')
+/// Phiên điện thoại: hạn 72 giờ (xac_thuc.HAN_PHIEN_DIEN_THOAI) thay `TRUNG_TAM_HAN_PHIEN_WEB_GIO`.
+const GIA_HAN_WEB: &str = "UPDATE phien_dang_nhap
+   SET het_han_luc = least(now() + make_interval(hours => CASE WHEN chi_dien_thoai THEN 72 ELSE $2 END), tao_luc + interval '30 days')
   WHERE id = (SELECT id FROM phien_dang_nhap
-               WHERE id = $1 AND het_han_luc < least(now() + make_interval(hours => $2), tao_luc + interval '30 days') - interval '1 hour'
+               WHERE id = $1
+                 AND het_han_luc < least(now() + make_interval(hours => CASE WHEN chi_dien_thoai THEN 72 ELSE $2 END),
+                                         tao_luc + interval '30 days') - interval '1 hour'
               FOR NO KEY UPDATE SKIP LOCKED)";
+/// xac_thuc.CAU_DIEN_THOAI
+const CAU_DIEN_THOAI: &str = "Điện thoại ghép bằng mã chỉ dùng để chụp, gửi hồ sơ và ký — việc này làm trên máy tính.";
+/// xac_thuc.TUYEN_CUA_DIEN_THOAI (phương thức, mẫu đường dẫn — `{}` là một đoạn bất kỳ không rỗng); test_phien_dien_thoai.py so với bảng
+/// Python và kiểm mẫu không khớp nhầm tuyến khác. Phương thức viết bằng hằng `Method`: chuỗi "DELETE" đứng riêng thì bộ thu câu SQL của
+/// test (tests/may_chu_trung_tam/cau_sql_rust.py) coi là câu SQL.
+const TUYEN_CUA_DIEN_THOAI: &[(Method, &str)] = &[
+    (Method::GET, "/api/v1/dia-ban"),
+    (Method::GET, "/api/v1/dia-ban/{}/thon"),
+    (Method::GET, "/api/v1/dia-ban/{}/cau-hinh-app"),
+    (Method::POST, "/api/v1/dang-xuat"),
+    (Method::GET, "/api/v1/dia-ban/{}/tiep-nhan"),
+    (Method::POST, "/api/v1/dia-ban/{}/tiep-nhan"),
+    (Method::GET, "/api/v1/dia-ban/{}/tiep-nhan/bo-sung"),
+    (Method::GET, "/api/v1/tiep-nhan/{}"),
+    (Method::DELETE, "/api/v1/tiep-nhan/{}"),
+    (Method::POST, "/api/v1/tiep-nhan/{}/trang"),
+    (Method::GET, "/api/v1/tiep-nhan/{}/trang/{}/anh"),
+    (Method::DELETE, "/api/v1/tiep-nhan/{}/trang/{}"),
+    (Method::PUT, "/api/v1/tiep-nhan/{}/ma"),
+    (Method::PUT, "/api/v1/tiep-nhan/{}/thon"),
+    (Method::POST, "/api/v1/tiep-nhan/{}/hoan-tat"),
+    (Method::POST, "/api/v1/tiep-nhan/{}/mo-lai"),
+    (Method::GET, "/api/v1/tiep-nhan/{}/nguon-gt"),
+    (Method::POST, "/api/v1/tiep-nhan/{}/gt-tu/{}"),
+    (Method::GET, "/api/v1/dia-ban/{}/don-mo"),
+    (Method::POST, "/api/v1/don-mo/{}/anh"),
+    (Method::POST, "/api/v1/dia-ban/{}/nhap-don/anh"),
+    (Method::GET, "/api/v1/dia-ban/{}/don/chua-ky"),
+    (Method::POST, "/api/v1/don/{}/chu-ky-cho"),
+    (Method::POST, "/api/v1/dia-ban/{}/tep/thieu"),
+    (Method::PUT, "/api/v1/dia-ban/{}/tep/{}"),
+    (Method::POST, "/api/v1/dia-ban/{}/don"),
+    (Method::POST, "/api/v1/dia-ban/{}/tripod/bat"),
+    (Method::POST, "/api/v1/dia-ban/{}/tripod/tat"),
+    (Method::GET, "/api/v1/dia-ban/{}/tripod/lenh"),
+    (Method::POST, "/api/v1/tripod/lenh/{}/anh"),
+    (Method::POST, "/api/v1/tripod/lenh/{}/loi"),
+    (Method::GET, "/api/v1/dia-ban/{}/ban-do/dien-thoai"),
+    (Method::GET, "/api/v1/dia-ban/{}/ban-do/dien-thoai/to"),
+];
+
+/// xac_thuc.CAU_CAI_MAY_THO
+const CAU_CAI_MAY_THO: &str = "Mã cài máy thợ chỉ dùng để bộ cài banin-cai cấp khóa thợ.";
+/// xac_thuc.TUYEN_CUA_CAI_MAY_THO — cùng cách viết mẫu với [`TUYEN_CUA_DIEN_THOAI`]; test_phien_dien_thoai.py so.
+const TUYEN_CUA_CAI_MAY_THO: &[(Method, &str)] = &[
+    (Method::POST, "/api/v1/quan-tri/may-tho"),
+    (Method::POST, "/api/v1/quan-tri/thiet-bi/{}/thu-hoi"),
+    (Method::POST, "/api/v1/dang-xuat"),
+];
+
+/// Yêu cầu nằm trong [`TUYEN_CUA_DIEN_THOAI`] (xac_thuc.tuyen_cua_dien_thoai).
+fn tuyen_cua_dien_thoai(dau: &Parts) -> bool {
+    trong_bang(TUYEN_CUA_DIEN_THOAI, dau)
+}
+
+fn trong_bang(bang: &[(Method, &str)], dau: &Parts) -> bool {
+    bang.iter().any(|(pt, mau)| dau.method == pt && khop_mau(mau, dau.uri.path()))
+}
+
+/// Phiên điện thoại / phiên của mã cài máy thợ gọi tuyến ngoài nhóm của nó → 403 (xac_thuc._nguoi). Trong nhóm mà bản Python còn thu
+/// phạm vi theo đối tượng thì nhường Python: hồ sơ Tiếp nhận của phiên điện thoại (chỉ của mình / hôm nay — tiep_nhan.thay_duoc), thu hồi
+/// thiết bị của phiên bộ cài (chỉ máy thợ chính phiên đó vừa cấp — routers/quan_tri_nguoi.thu_hoi).
+fn chan_phien_gioi_han(d: &Dong, dau: &Parts) -> Kq<()> {
+    if d.chi_dien_thoai && !tuyen_cua_dien_thoai(dau) {
+        return Err(cam(CAU_DIEN_THOAI));
+    }
+    if d.chi_dien_thoai && dau.uri.path().contains("/tiep-nhan") {
+        return Err(Loi::Nhuong(NHUONG_DIEN_THOAI));
+    }
+    if d.chi_cai_may_tho && !trong_bang(TUYEN_CUA_CAI_MAY_THO, dau) {
+        return Err(cam(CAU_CAI_MAY_THO));
+    }
+    if d.chi_cai_may_tho && dau.uri.path().ends_with("/thu-hoi") {
+        return Err(Loi::Nhuong(NHUONG_CAI));
+    }
+    Ok(())
+}
+const NHUONG_DIEN_THOAI: &str = "phiên điện thoại: phạm vi hồ sơ Tiếp nhận ở Python";
+const NHUONG_CAI: &str = "phiên mã cài máy thợ: thu hồi thiết bị ở Python";
+
+fn khop_mau(mau: &str, duong: &str) -> bool {
+    let (mut a, mut b) = (mau.split('/'), duong.split('/'));
+    loop {
+        match (a.next(), b.next()) {
+            (None, None) => return true,
+            (Some("{}"), Some(x)) if !x.is_empty() => {}
+            (Some(m), Some(x)) if m == x => {}
+            _ => return false,
+        }
+    }
+}
 const NHUONG_XOAY: &str = "tới lượt đổi chuỗi phiên web (Python đổi, gắn header chuỗi mới)";
 /// xac_thuc.TUYEN_XOAY — tuyến GET duy nhất đổi chuỗi phiên web (test_cua_rust_phien_web.py so).
 const TUYEN_XOAY: &str = "/api/v1/dia-ban";
@@ -69,6 +168,8 @@ struct Dong {
     phien_id: i64,
     loai: String,
     khoa: bool,
+    chi_dien_thoai: bool,
+    chi_cai_may_tho: bool,
     can_ghi: bool,
     can_gia_han: bool,
     can_xoay: bool,
@@ -88,6 +189,8 @@ async fn tim(kn: &mut PgConnection, bam: &str, han_web_gio: i32) -> Kq<Dong> {
         phien_id: r.try_get("phien_id")?,
         loai: r.try_get("loai")?,
         khoa: r.try_get("khoa")?,
+        chi_dien_thoai: r.try_get("chi_dien_thoai")?,
+        chi_cai_may_tho: r.try_get("chi_cai_may_tho")?,
         can_ghi: r.try_get("can_ghi")?,
         can_gia_han: r.try_get("can_gia_han")?,
         can_xoay: r.try_get("can_xoay")?,
@@ -140,6 +243,7 @@ async fn vao_voi_ban(app: &UngDung, dau: &Parts, ban: Option<i32>, cho_tho: bool
     if d.loai == "tho" && !cho_tho {
         return Err(cam("Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi."));
     }
+    chan_phien_gioi_han(&d, dau)?;
     if toi_luot_xoay(&d, dau) {
         return Err(Loi::Nhuong(NHUONG_XOAY));
     }
@@ -149,7 +253,7 @@ async fn vao_voi_ban(app: &UngDung, dau: &Parts, ban: Option<i32>, cho_tho: bool
             .bind(ban)
             .execute(&mut **gd)
             .await?;
-        if d.loai == "web" {
+        if (d.loai == "web" || d.chi_dien_thoai) && !d.chi_cai_may_tho {
             sqlx::query(GIA_HAN_WEB).bind(d.phien_id).bind(han).execute(&mut **gd).await?;
         }
     }
@@ -255,6 +359,7 @@ pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection, cho_tho:
     if tho && !cho_tho {
         return Err(cam("Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi."));
     }
+    chan_phien_gioi_han(&d, dau)?;
     if toi_luot_xoay(&d, dau) {
         return Err(Loi::Nhuong(NHUONG_XOAY));
     }
@@ -263,7 +368,7 @@ pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection, cho_tho:
         .bind(ban)
         .execute(&mut *kn)
         .await?;
-    if d.loai == "web" {
+    if (d.loai == "web" || d.chi_dien_thoai) && !d.chi_cai_may_tho {
         sqlx::query(GIA_HAN_WEB).bind(d.phien_id).bind(han).execute(&mut *kn).await?;
     }
     Ok((d.ai, d.phien_id, tho))
@@ -311,5 +416,50 @@ mod test {
         }
         assert!(matches!(ban("99999999999", 0), Err(Loi::Nhuong(_))));
         assert_eq!(kiem_ban_app(&dau("khac", b"1"), 12).unwrap(), None);
+    }
+
+    #[test]
+    fn tuyen_dien_thoai_khop_dung_mau() {
+        let yc = |pt: &str, duong: &str| Request::builder().method(pt).uri(duong).body(()).unwrap().into_parts().0;
+        for (pt, duong) in [
+            ("GET", "/api/v1/dia-ban"),
+            ("GET", "/api/v1/dia-ban/7/tiep-nhan?cua_toi=1"),
+            ("PUT", "/api/v1/dia-ban/7/tep/abc"),
+            ("GET", "/api/v1/tiep-nhan/3/trang/9/anh?canh=320"),
+            ("POST", "/api/v1/tripod/lenh/lenh-1/anh"),
+        ] {
+            assert!(tuyen_cua_dien_thoai(&yc(pt, duong)), "{pt} {duong}");
+        }
+        for (pt, duong) in [
+            ("GET", "/api/v1/toi"),
+            ("POST", "/api/v1/dia-ban"),
+            ("GET", "/api/v1/dia-ban/7/tiep-nhan/tim"),
+            ("GET", "/api/v1/dia-ban//tiep-nhan"),
+            ("GET", "/api/v1/dia-ban/7"),
+            ("GET", "/api/v1/tiep-nhan/3/trang/9/anh/x"),
+            ("POST", "/api/v1/quan-tri/may-tho"),
+            ("GET", "/api/v1/su-kien"),
+        ] {
+            assert!(!tuyen_cua_dien_thoai(&yc(pt, duong)), "{pt} {duong}");
+        }
+    }
+
+    #[test]
+    fn tuyen_cai_may_tho_chi_dung_ba_tuyen() {
+        let yc = |pt: &str, duong: &str| Request::builder().method(pt).uri(duong).body(()).unwrap().into_parts().0;
+        let co = |pt: &str, duong: &str| trong_bang(TUYEN_CUA_CAI_MAY_THO, &yc(pt, duong));
+        assert!(
+            co("POST", "/api/v1/quan-tri/may-tho") && co("POST", "/api/v1/quan-tri/thiet-bi/11/thu-hoi") && co("POST", "/api/v1/dang-xuat")
+        );
+        for (pt, duong) in [
+            ("GET", "/api/v1/quan-tri/may-tho"),
+            ("GET", "/api/v1/quan-tri/thiet-bi"),
+            ("POST", "/api/v1/quan-tri/nguoi-dung"),
+            ("GET", "/api/v1/toi"),
+            ("GET", "/api/v1/dia-ban"),
+            ("POST", "/api/v1/ma-ghep"),
+        ] {
+            assert!(!co(pt, duong), "{pt} {duong}");
+        }
     }
 }

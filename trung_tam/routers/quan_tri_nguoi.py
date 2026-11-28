@@ -22,7 +22,7 @@ from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky
 from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import cap_nhat
-from trung_tam.loi import DA_CO, DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.loi import DA_CO, DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
 from trung_tam.routers.dang_nhap import ra_nguoi, ra_thiet_bi
 from trung_tam.xac_thuc import ADMIN, NguoiHienTai
 
@@ -130,11 +130,20 @@ def thiet_bi(nguoi_dung_id: int | None = None, ai: NguoiHienTai = ADMIN, phien: 
     return [{**ra_thiet_bi(tb), 'nguoi_dung_id': tb.nguoi_dung_id} for tb in phien.execute(cau).scalars()]
 
 
+CAU_THU_HOI_CAI = 'Mã cài máy thợ chỉ thu hồi được máy thợ vừa cấp bằng chính mã đó — thiết bị khác thu hồi ở trang Quản trị.'
+
+
 @router.post('/thiet-bi/{id_}/thu-hoi')
 def thu_hoi(id_: int, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     tb = phien.get(M.ThietBi, id_, with_for_update=True)
     if tb is None:
         raise LoiApi(404, KHONG_CO, 'Không có thiết bị này.')
+    # phiên bộ cài (BM-5): chỉ máy thợ chính phiên này vừa cấp (khóa không lưu được → bộ cài thu hồi). Thiết bị của phiên bộ cài luôn
+    # mới (xac_thuc.dang_nhap không dùng lại thiet_bi_id) nên dòng nhật ký cap_khoa_tho của thiết bị đó là của chính phiên này.
+    if ai.chi_cai_may_tho and not (tb.loai == 'tho' and phien.execute(select(M.NhatKy.id).where(
+            M.NhatKy.hanh_dong == 'cap_khoa_tho', M.NhatKy.doi_tuong == 'thiet_bi', M.NhatKy.doi_tuong_id == str(tb.id),
+            M.NhatKy.thiet_bi_id == ai.thiet_bi.id).limit(1)).scalar() is not None):
+        raise LoiApi(403, KHONG_DU_QUYEN, CAU_THU_HOI_CAI)
     if tb.thu_hoi_luc is None:
         tb.thu_hoi_luc = func.now()
         nhat_ky.ghi(phien, ai, 'thu_hoi', 'thiet_bi', tb.id, sau={'ten': tb.ten, 'nguoi_dung_id': tb.nguoi_dung_id})

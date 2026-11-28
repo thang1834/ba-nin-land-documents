@@ -1,0 +1,34 @@
+"""Kiểm trùng xuyên trang (28/11/2026 — trung_tam/kiem_trung.py, docs/ke-hoach-cai-thien.md CN-5).
+
+GET /api/v1/dia-ban/{id}/kiem-trung?ma=&to_thua=&cccd=&bo_qua_don=&bo_qua_tn=
+                                    quyền xem — {khoa, nhom: [{ma, ds, con_nua}]} theo thứ tự tiep_nhan, nhap_don, ra_soat_ocr, so_theo_doi, da_lam:
+                                    nơi cùng địa bàn đã có ĐÚNG mã GCN / tờ–thửa / số CCCD đó, mỗi kết quả {nhan, phu, khop: [ma | to_thua | cccd],
+                                    + khóa để mở bản kia}, tối đa tim.SO_MOI_NHOM mỗi nhóm. Phải cho ít nhất một khóa (422 du_lieu_sai kèm tên tham số);
+                                    cccd đủ 9 / 12 số — hỏi theo cccd ghi một dòng nhật ký `tim_cccd` (chỉ bốn số cuối).
+
+Chỉ có bản Python: cửa Rust không có tuyến này nên tự chuyển tiếp sang Python (tuyến mới, chưa viết lại bằng Rust)."""
+
+from fastapi import APIRouter, Query
+from sqlalchemy.orm import Session
+
+from trung_tam import kiem_trung as KT
+from trung_tam import mo_hinh as M
+from trung_tam.csdl import PHIEN
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+
+router = APIRouter(prefix='/api/v1')
+
+
+@router.get('/dia-ban/{id_}/kiem-trung')
+def kiem_trung(id_: int, ma: str = Query('', max_length=100), to_thua: str = Query('', max_length=40), cccd: str = Query('', max_length=40),
+               bo_qua_don: int | None = Query(None, ge=1), bo_qua_tn: int | None = Query(None, ge=1),
+               ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, 'xem')
+    try:
+        khoa = KT.chuan_khoa(ma, to_thua, cccd)
+    except KT.KhoaSai as e:
+        raise LoiApi(422, DU_LIEU_SAI, e.thong_bao, truong=e.truong) from None
+    return KT.kiem_trung(phien, ai, id_, khoa, {'don': bo_qua_don, 'tn': bo_qua_tn})
