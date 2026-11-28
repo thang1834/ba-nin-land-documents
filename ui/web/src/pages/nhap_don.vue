@@ -888,9 +888,9 @@ const moHopLuu = useHanhDong(async () => {
   moLuu.value = true
 })
 // Hồ sơ đã lưu thiếu CCCD và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD (chỉ thêm "<Mã> - GT.pdf" + cập nhật phiên)
-// như boSungTt — đơn đó còn Đã lưu (chưa chuyển vào OCR) và là của mình
+// như boSungTt — đơn đó còn Đã lưu (chưa chuyển vào OCR); của ai trong địa bàn cũng được (24/11/2026)
 const boSung = computed(() => !kiem.value?.sua && !!kiem.value?.da_co && !kiem.value.da_co.co_gt && (kiem.value.anh.truoc || kiem.value.anh.sau)
-  && daCoWeb.value?.trang_thai === 'da_luu' && !daCoWeb.value.cua_nguoi_khac)
+  && daCoWeb.value?.trang_thai === 'da_luu')
 const NHAN_ANH = { chu_ky: 'Chữ ký', truoc: 'Mặt trước CCCD', sau: 'Mặt sau CCCD' } as const
 // nhãn nút hộp thoại (hằng để test khớp nhãn tài liệu quét được — tests/quet_nhan_vue không đọc :label="biểu thức")
 const NUT_BO_SUNG = 'Bổ sung CCCD'
