@@ -5,8 +5,10 @@ defineProps<{ nhan: string; giaTri: string | number; goiY?: string }>()
 </script>
 
 <template>
-  <div class="gtdd-o-so flex-1" :title="goiY">
-    <div class="nhan">{{ nhan }}</div>
-    <div class="gtdd-so-lieu">{{ giaTri }}</div>
-  </div>
+  <UTooltip :text="goiY" :disabled="!goiY">
+    <div class="gtdd-o-so flex-1">
+      <div class="nhan">{{ nhan }}</div>
+      <div class="gtdd-so-lieu">{{ giaTri }}</div>
+    </div>
+  </UTooltip>
 </template>
