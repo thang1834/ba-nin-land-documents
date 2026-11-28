@@ -68,18 +68,19 @@ function may(md: MacDinh, phienTra: (id: string) => PhienDon = id => phien(id ||
 const xa = () => new Promise(r => setTimeout(r, 0))
 
 describe('bản nháp đơn đang nhập (don.ts)', () => {
-  it('docNhap / ghiNhap / xoaNhap: đúng địa bàn, còn hạn, đúng dạng', () => {
-    const b = { dia_ban: 't/a', form: { ho_ten: 'A' }, don_id: 'x', luc: 1000 }
+  it('docNhap / ghiNhap / xoaNhap: đúng người, đúng địa bàn, còn hạn, đúng dạng', () => {
+    const b = { nguoi: '', dia_ban: 't/a', form: { ho_ten: 'A' }, don_id: 'x', luc: 1000 }
     ghiNhap(b)
-    expect(docNhap('t/a', 2000)).toEqual(b)
-    expect(docNhap('t/b', 2000)).toBeNull()
-    expect(docNhap('t/a', 1000 + NHAP_HAN_MS + 1)).toBeNull()
+    expect(docNhap('', 't/a', 2000)).toEqual(b)
+    expect(docNhap('', 't/b', 2000)).toBeNull()
+    expect(docNhap('nguoi-khac@gmail.com', 't/a', 2000)).toBeNull()
+    expect(docNhap('', 't/a', 1000 + NHAP_HAN_MS + 1)).toBeNull()
     xoaNhap()
-    expect(docNhap('t/a', 2000)).toBeNull()
+    expect(docNhap('', 't/a', 2000)).toBeNull()
     localStorage.setItem(KHOA_NHAP, '{hỏng')
-    expect(docNhap('t/a', 2000)).toBeNull()
+    expect(docNhap('', 't/a', 2000)).toBeNull()
     localStorage.setItem(KHOA_NHAP, JSON.stringify({ ...b, form: [] }))
-    expect(docNhap('t/a', 2000)).toBeNull()
+    expect(docNhap('', 't/a', 2000)).toBeNull()
   })
 
   it('gõ dở → luuNhap ghi; dựng lại trang cùng địa bàn → mở lại form, gắn lại phiên đơn, báo; Đơn mới → xóa nháp', async () => {
@@ -91,7 +92,7 @@ describe('bản nháp đơn đang nhập (don.ts)', () => {
     d.f.mau = 'nnN'
     d.f.bang[0]!.thua = '12'
     d.luuNhap()
-    const nhap = docNhap('t/a')
+    const nhap = docNhap('', 't/a')
     expect(nhap?.don_id).toBe(d.don.id)
     expect(nhap?.form.ho_ten).toBe('Nguyễn Văn Nháp')
 
@@ -110,7 +111,7 @@ describe('bản nháp đơn đang nhập (don.ts)', () => {
   })
 
   it('địa bàn khác / form trống / đang sửa đơn đã lưu: không khôi phục, không ghi', async () => {
-    ghiNhap({ dia_ban: 't/a', form: { ho_ten: 'A' }, don_id: '', luc: Date.now() })
+    ghiNhap({ nguoi: '', dia_ban: 't/a', form: { ho_ten: 'A' }, don_id: '', luc: Date.now() })
     const d = taoDon(may(macDinh('t/b')).goi)
     await d.napMacDinh(false)
     expect(d.f.ho_ten).toBe('')
@@ -123,9 +124,9 @@ describe('bản nháp đơn đang nhập (don.ts)', () => {
   })
 
   it('luuNhap trước lần nạp đầu không ghi đè nháp bằng form trống', () => {
-    ghiNhap({ dia_ban: 't/a', form: { ho_ten: 'A' }, don_id: '', luc: Date.now() })
+    ghiNhap({ nguoi: '', dia_ban: 't/a', form: { ho_ten: 'A' }, don_id: '', luc: Date.now() })
     taoDon(may(macDinh('t/a')).goi).luuNhap()
-    expect(docNhap('t/a')?.form.ho_ten).toBe('A')
+    expect(docNhap('', 't/a')?.form.ho_ten).toBe('A')
   })
 })
 

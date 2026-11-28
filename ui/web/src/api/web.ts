@@ -11,9 +11,10 @@
 //   phiên là phiên của app (trung-tam.ts → lệnh phien_trung_tam), đăng nhập / đăng xuất / cập nhật xin trang của app làm (`veVo`).
 //   Có thêm trang Cài đặt (khối App Bá Nin: tài khoản, bản app, Kiểm tra bản mới / Cập nhật).
 import { reactive } from 'vue'
-import { dangXuatNhapNho } from '../components/ra_soat_ocr/nhap-nho'
+import { donNhoNguoi } from '../components/chung/nho-nguoi'
 import { trongApp } from './app-ba-nin'
 import { LoiApi } from './client'
+import { xoaDuLieuNgoaiTuyen } from './ngoai-tuyen'
 import { datNguCanh, trangThai, type KhoiDong, type NguCanh, type Trang } from './trang-thai'
 import { trungTam, type DiaBanTt } from './trung-tam'
 
@@ -52,10 +53,14 @@ export function phienWeb(): string | null {
 }
 
 /** Ghi / bỏ phiên. `nhoMay`: giữ trên máy (localStorage, mọi thẻ) — false: chỉ thẻ này (sessionStorage). Bỏ (hết phiên, đăng xuất)
- *  thì bỏ cả hai nơi → màn đăng nhập, và bỏ luôn ô đang gõ dở của trang Rà soát OCR nhớ trong thẻ (họ tên, số định danh — không để lại
- *  cho người đăng nhập sau). */
+ *  thì bỏ cả hai nơi → màn đăng nhập, và bỏ luôn các bản nhớ mang dữ liệu hồ sơ của người đó (chung/nho-nguoi.ts: ô đang gõ dở của Rà
+ *  soát OCR / Sổ theo dõi, đơn đang nhập dở — họ tên, số định danh) cùng bản đồ đã lưu trong app (ngoai-tuyen.ts) — không để lại cho
+ *  người đăng nhập sau. */
 export function datPhienWeb(phien: string | null, email = '', nhoMayNay = true) {
-  if (phien === null) dangXuatNhapNho()
+  if (phien === null) {
+    donNhoNguoi()
+    void xoaDuLieuNgoaiTuyen()
+  }
   for (const s of [phienTab(), nhoMay()]) {
     const dung = phien !== null && (s === nhoMay()) === nhoMayNay
     ghi(s, KHOA_PHIEN, dung ? phien : null)
