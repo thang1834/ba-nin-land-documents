@@ -11,6 +11,7 @@
 //   phiên là phiên của app (trung-tam.ts → lệnh phien_trung_tam), đăng nhập / đăng xuất / cập nhật xin trang của app làm (`veVo`).
 //   Có thêm trang Cài đặt (khối App Bá Nin: tài khoản, bản app, Kiểm tra bản mới / Cập nhật).
 import { reactive } from 'vue'
+import { donKhiDangNhap } from '../components/chup/hang-doi-gui'
 import { dangXuatNhapNho } from '../components/ra_soat_ocr/nhap-nho'
 import { trongApp } from './app-ba-nin'
 import { LoiApi } from './client'
@@ -63,6 +64,9 @@ export function datPhienWeb(phien: string | null, email = '', nhoMayNay = true) 
   }
   web.email = phien ? email : ''
   web.canDangNhap = !phien
+  // ảnh chờ gửi của trang Điện thoại (IndexedDB): người khác đăng nhập trên trình duyệt này → bỏ ảnh của người trước. Hết phiên (401)
+  // không bỏ — cùng người quét mã mới thì gửi tiếp; Đăng xuất bỏ hết (TaiKhoanWeb.vue).
+  if (phien && email) void donKhiDangNhap(email)
 }
 
 export function napNguoiWeb() {
