@@ -606,7 +606,7 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
     # ảnh trang chỉ để OCR, xóa khi xong hồ sơ; ignore_cleanup_errors: Windows (diệt virus, lập chỉ mục) giữ một PNG đúng lúc dọn thì
     # không được ném PermissionError làm hồ sơ bị ghi "lỗi khi OCR" và mất văn bản LLM đã trả tiền (11/11/2026; như excel_io.load_values)
     with tempfile.TemporaryDirectory(prefix='gtdd_anh_', ignore_cleanup_errors=True) as tam:
-        for loai, e in [(loai, e) for loai in ('GCN', 'GT') for e in docs[loai]]:
+        for loai, e in [(loai, e) for loai in ('GCN', 'GT') for e in docs[loai]]:  # noqa: B020 — danh sách dựng xong trước vòng lặp
             pdf = ho_so_dir / e.duong_dan
             if skip_ocr:
                 rendered = extract.render_pdf(pdf, tam)

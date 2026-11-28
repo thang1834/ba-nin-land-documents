@@ -52,3 +52,8 @@ jobs:
           "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt -r trung_tam/requirements.txt -c constraints.txt
       - name: pytest
         run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -q -p no:cacheprovider'
+      # Lint chỉ bắt lỗi thật (ruff.toml: tên chưa định nghĩa, biến dùng trước khi gán, except trần…), không định dạng lại.
+      # Chạy cả khi pytest đỏ để một lượt thấy đủ hai kết quả
+      - name: ruff
+        if: ${{ !cancelled() }}
+        run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m ruff check . --no-cache'
