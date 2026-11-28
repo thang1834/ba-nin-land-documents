@@ -137,6 +137,7 @@ def test_nhap_ho_so_chay_lai_khong_trung_va_cap_nhat_khi_doi(phien, dia_ban, goc
         nhap_ho_so(phien, 'tinh_t/xa_p', 'phien_khong_co', goc, thu_muc_kho=kho.goc)
 
 
+@pytest.mark.usefixtures('db_url_gia')
 def test_lenh_nhap_ho_so(monkeypatch, phien, dia_ban, goc, tmp_path, capsys):
     import trung_tam.quan_tri as QT
 
