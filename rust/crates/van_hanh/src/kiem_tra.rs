@@ -1,4 +1,4 @@
-//! `kiem-tra` (dịch vụ, việc tồn trong hàng, API trong máy / qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive → ntfy +
+//! `kiem-tra` (dịch vụ, việc tồn trong hàng, API trong máy / qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, máy quản trị lâu chưa kéo bản sao, token Drive → ntfy +
 //! Healthchecks) và `dang-chay`.
 
 use crate::bao;
@@ -21,6 +21,8 @@ const CHAM_DRIVE_GIO: f64 = 1.0;
 const THU_DRIVE_GIAY: f64 = 15.0 * 60.0;
 const THU_DRIVE_LAP: i64 = 2;
 const NHAC_TOKEN_NGAY: f64 = 5.0;
+/// = van_hanh.TUOI_BAN_SAO_NGAY
+const TUOI_BAN_SAO_NGAY: f64 = 3.0;
 /// = van_hanh.VIEC_CHO_PHUT
 const VIEC_CHO_PHUT: u64 = 60;
 pub const CACH_CAP_LAI: &str = "cấp lại ở máy quản trị: python trung_tam/trien_khai/dang_nhap_drive.py <người>@<máy> --khoa <khóa SSH>, \
@@ -134,6 +136,23 @@ pub fn danh_gia_sao_luu(tt: &Gt, luc: Luc) -> Kq<Option<String>> {
         )));
     }
     Ok(None)
+}
+
+/// `danh_gia_ban_sao(goc, luc)`: có `.ban_sao/` (kho giữ tệp chờ máy quản trị kéo) mà lần kéo xong gần nhất (`.ban_sao/lan_nhan`, chưa có
+/// thì giờ sửa của `.ban_sao/`) cũ hơn TUOI_BAN_SAO_NGAY ngày → câu báo.
+pub fn danh_gia_ban_sao(goc: &std::path::Path, luc: f64) -> Option<String> {
+    let d = goc.join(".ban_sao");
+    let lan = d.join("lan_nhan");
+    let moc = gio::mtime(if lan.is_file() { &lan } else { &d }).ok()?;
+    let ngay = (luc - moc) / 86400.0;
+    if ngay <= TUOI_BAN_SAO_NGAY {
+        return None;
+    }
+    Some(format!(
+        "máy quản trị chưa kéo bản sao {} ngày — máy chủ giữ trên đĩa mọi tệp kho máy đó chưa nhận, bộ đệm sẽ đầy dần tới trần (máy \
+         quản trị bật chưa? xem nhat_ky.txt của keo_ban_sao.py, docs/quan-tri-may-chu.md mục 3)",
+        ngay as i64
+    ))
 }
 
 /// `kiem_token_drive(luc)`: câu báo về token Drive (None khi ổn / chưa có token). Gọi thử tối đa 15 phút một lần.
@@ -338,6 +357,9 @@ fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
                 ),
             ));
         }
+    }
+    if let Some(cau) = danh_gia_ban_sao(&moi.p(moi::KHO_TEP), gio::time()) {
+        vd.push(("ban_sao".into(), cau));
     }
     if let Some(cau) = kiem_token_drive(moi, Luc::bay_gio())? {
         vd.push(("token_drive".into(), cau));

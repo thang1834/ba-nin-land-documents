@@ -429,6 +429,11 @@ mod tests {
         ));
         assert_eq!(doc_lenh(&d("rust cai")), None);
         assert_eq!(doc_lenh(&d("kiem-tra x")), None);
+        // KT-7 (28/11/2026): bản sao máy quản trị chỉ có ở bản Python — lệnh `ban-sao`, `khoi-phuc --nguon` nhường
+        assert_eq!(doc_lenh(&d("ban-sao liet-ke")), None);
+        assert_eq!(doc_lenh(&d("ban-sao tai")), None);
+        assert_eq!(doc_lenh(&d("khoi-phuc --csdl moi --nguon /var/lib/banin-khoi-phuc")), None);
+        assert_eq!(doc_lenh(&d("khoi-phuc --liet-ke --nguon=/tmp/x")), None);
         assert_eq!(doc_lenh(&d("")), None);
         assert_eq!(int_py(" +3 "), Some(3));
         assert_eq!(int_py("3__0"), None);

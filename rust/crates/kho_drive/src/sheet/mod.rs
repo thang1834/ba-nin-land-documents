@@ -9,6 +9,7 @@
 //! Lượt chạy lại được bất cứ lúc nào (dấu đúng thì không làm gì), nên gặp dạng chưa chắc làm trùng thì nhường cả lượt (mã 75) — bản Python
 //! chạy lại lượt đó từ đầu.
 
+pub mod mo;
 pub mod phan_loai;
 pub mod so_theo_doi;
 
@@ -33,6 +34,13 @@ const BANG: &str = "0. Bảng theo dõi";
 pub enum LoiSheet {
     Nhuong(String),
     Loi(String),
+}
+
+impl LoiSheet {
+    /// Lỗi là `KhoChuaDangNhap` của Drive (token tài khoản kho hết hiệu lực / Google từ chối token).
+    pub fn la_chua_dang_nhap(&self) -> bool {
+        matches!(self, LoiSheet::Loi(s) if s.starts_with("KhoChuaDangNhap: "))
+    }
 }
 
 impl From<LoiDrive> for LoiSheet {
@@ -129,8 +137,13 @@ async fn da_biet<T: NguonToken>(
 
 /// Kết nối riêng giữ khóa `sheet:<khoa>:<db>`.
 pub async fn giu_khoa(db_url: &str, khoa: &str, db: i64) -> Result<PgConnection, LoiSheet> {
+    giu_khoa_phan(db_url, &["sheet", khoa, &db.to_string()]).await
+}
+
+/// `khoa_chung.giu(engine, *phan)`: kết nối riêng (ngoài bể) giữ khóa chung tới khi đóng.
+pub async fn giu_khoa_phan(db_url: &str, phan: &[&str]) -> Result<PgConnection, LoiSheet> {
     let mut kn = crate::csdl::ket_noi(db_url).await.map_err(LoiSheet::Loi)?;
-    khoa_tren(&mut kn, &["sheet", khoa, &db.to_string()]).await?;
+    khoa_tren(&mut kn, phan).await?;
     Ok(kn)
 }
 
