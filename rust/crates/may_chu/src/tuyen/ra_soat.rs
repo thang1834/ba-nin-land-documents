@@ -87,7 +87,7 @@ pub async fn danh_sach_phien(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
 }
 
 /// config.ten_phien
-fn ten_phien(ma: &str, don_vi: &str) -> String {
+pub(super) fn ten_phien(ma: &str, don_vi: &str) -> String {
     let ma = nfc(ma);
     let sach: String = nfc(don_vi)
         .chars()

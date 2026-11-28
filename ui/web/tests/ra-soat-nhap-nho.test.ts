@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ui from '@nuxt/ui/vue-plugin'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { xoaNgoaiTuyen } from '../src/api/ngoai-tuyen'
 import { ganToast } from '../src/api/thong-bao'
 import { trangThai, type KhoiDong, type NguCanh } from '../src/api/trang-thai'
@@ -121,12 +122,14 @@ async function mayChu() {
 }
 type Vm = { nhap: { o: Record<string, string>; tt: string; gc: string }; phien: string; dong: DongGia | null; khoNhap: Map<string, unknown>
   doiPhien(m: string): void; bamLuu(k: string): void; curId: string | null }
-/** Dựng trang (shallow: thành phần con là bản giả) rồi chờ đọc xong bảng + khôi phục nháp. */
-async function dung() {
-  const w = mount(TrangRaSoat, { shallow: true, global: { plugins: [ui] } })
+/** Dựng trang (shallow: thành phần con là bản giả) ở địa chỉ `duong` rồi chờ đọc xong bảng + khôi phục nháp. */
+async function dung(duong = '/ra_soat_ocr') {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  await router.push(duong)
+  const w = mount(TrangRaSoat, { shallow: true, global: { plugins: [ui, router] } })
   await flushPromises()
   await flushPromises()
-  return { w, vm: w.vm as unknown as Vm }
+  return { w, vm: w.vm as unknown as Vm, router }
 }
 /** Chờ qua khoảng giãn ghi nháp (400 ms). */
 const choGhi = () => new Promise(r => setTimeout(r, 480)).then(flushPromises)
@@ -266,6 +269,23 @@ describe('trang Rà soát OCR — nháp qua lần tải lại', () => {
     await choGhi()
     expect(nho()).toBeNull()
   })
+
+  it('?phien=&bang=&dong= (Ctrl K — tìm toàn cục): mở đúng phiên + dòng kể cả dòng đã kiểm, bỏ tham số khỏi địa chỉ; đang ở trang mà địa chỉ đổi thì sang dòng đó',
+    async () => {
+      dongP[6]![1]!._trang_thai = 'Đã kiểm'                                // bộ lọc mặc định (Chưa kiểm) sẽ giấu dòng này
+      const a = await dung('/ra_soat_ocr?phien=p2&bang=ra_soat.xlsx&dong=HS2%231')
+      expect([a.vm.phien, a.vm.dong?._id, a.vm.nhap.o.H]).toEqual(['p2', 'HS2#1', 'Bình'])
+      expect(a.router.currentRoute.value.query).toEqual({})
+      await a.router.push('/ra_soat_ocr?phien=p1&bang=ra_soat.xlsx&dong=HS0%231')
+      await flushPromises()
+      await flushPromises()
+      expect([a.vm.phien, a.vm.dong?._id, a.vm.nhap.o.H]).toEqual(['p1', 'HS0#1', 'Phiên một'])
+      await a.router.push('/ra_soat_ocr?phien=p1&bang=ra_soat.xlsx&dong=KHONG%231')
+      await flushPromises()
+      expect(cauBao()).toEqual(['Không còn dòng này trong bảng rà soát — có thể đã bị xóa hoặc đã chuyển phiên.'])
+      expect(a.vm.dong?._id).toBe('HS0#1')
+      a.w.unmount()
+    })
 
   it('sessionStorage ném lỗi (chế độ riêng tư, đầy): trang vẫn mở, gõ và lưu được', async () => {
     const nem = () => { throw new DOMException('chặn', 'SecurityError') }
