@@ -706,6 +706,42 @@ def test_ci_kiem_nhi_phan_musl_tinh_arm64(tmp_path, ra, dat):
     assert (r.returncode == 0 and r.stdout.strip() == 'dat') == dat, r.stdout + r.stderr
 
 
+def test_ci_bo_oracle_chep_du_mo_dun_ca_py_nap(tmp_path):
+    """Bộ Oracle chạy `ca/ca.py so` tách khỏi kho (CI và máy chủ): bước gói phải chép mọi mô-đun cạnh ca.py mà nó nạp (đệ quy) — lượt
+    kho phụ 28/11/2026 hỏng vì thiếu ca_ui.py (ModuleNotFoundError). Chép đúng các tệp bước gói chép ra thư mục riêng rồi nạp ca.py
+    và đọc bộ ca bằng Python cô lập (-I) như máy chủ (thiếu module Rust thì chỉ phần so không thử được)."""
+    import ast
+    import glob
+    import shutil
+    ca = GOC / 'rust' / 'crates' / 'loi' / 'ca'
+    can, xet = set(), ['ca']
+    while xet:
+        cay = ast.parse((ca / f'{xet.pop()}.py').read_text(encoding='utf-8'))
+        for nut in ast.walk(cay):
+            ten = [a.name for a in nut.names] if isinstance(nut, ast.Import) else [nut.module] if isinstance(nut, ast.ImportFrom) else []
+            for t in ten:
+                goc = (t or '').split('.')[0]
+                if (ca / f'{goc}.py').is_file() and goc not in can:
+                    can.add(goc)
+                    xet.append(goc)
+    assert 'ca_ui' in can
+    goi = next(b for b in _wf('arm64.yml')['jobs']['python-arm64']['steps'] if b.get('id') == 'goi')['run']
+    dong = next(d for d in goi.splitlines() if 'crates/loi/ca/ca.py' in d and d.strip().startswith('cp '))
+    for t in ['ca', *sorted(can)]:
+        assert f'crates/loi/ca/{t}.py' in dong.split('#')[0], f'bước gói bộ Oracle chưa chép {t}.py'
+    assert 'crates/loi/ca/*.json' in dong
+    d = tmp_path / 'bo' / 'x' / 'y' / 'ca'
+    d.mkdir(parents=True)
+    for mau in dong.split('#')[0].split()[1:-1]:
+        for f in glob.glob(str(GOC / 'rust' / mau)):
+            shutil.copy(f, d)
+    ma = ('import importlib.util as u, sys; s = u.spec_from_file_location("ca", sys.argv[1]); m = u.module_from_spec(s); '
+          's.loader.exec_module(m); print(sum(1 for _ in m.doc_ca()))')
+    r = subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', ma, str(d / 'ca.py')], cwd=tmp_path, capture_output=True, text=True,
+                       encoding='utf-8')
+    assert r.returncode == 0 and int(r.stdout.split()[-1]) > 0, r.stderr[-2000:]
+
+
 def test_goi_bo_tar_duong_dan_tuong_doi_chu_root(tmp_path):
     dl = _nap('dua_len')
     bo = _bo(tmp_path / 'bo')
