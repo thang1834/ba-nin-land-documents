@@ -230,7 +230,7 @@ def _doi(b, tho):
         from sqlalchemy.exc import ArgumentError
         try:
             make_url(tho)
-        except ArgumentError:
+        except (ArgumentError, ValueError):                         # cổng không phải số: make_url ném ValueError
             return tho, 'loi', 'không phải chuỗi kết nối (dạng `loại://…`)'
     return tho, '', ''
 
@@ -245,7 +245,7 @@ def _kiem_duong_dan(b, duong):
             che_do = os.stat(p).st_mode
         except (FileNotFoundError, NotADirectoryError):
             che_do = None
-        except OSError:
+        except (OSError, ValueError):                               # ValueError: đường dẫn có ký tự NUL
             return 'ngo', 'không truy cập được đường dẫn này (thiếu quyền ở thư mục cha?)'
         if b.kieu == 'tep_json':
             if che_do is None or not stat.S_ISREG(che_do):

@@ -95,13 +95,14 @@ def test_thieu_chuoi_ket_noi_thi_dung(mt, monkeypatch):
 
 
 def test_chuoi_ket_noi_hong_thi_dung_nhu_ma_cu(mt):
-    """Chuỗi kết nối mà SQLAlchemy không đọc được: mã cũ nổ ArgumentError lúc dựng engine (csdl.tao_engine — không đổi trong PR này);
+    """Chuỗi kết nối mà SQLAlchemy không đọc được: mã cũ nổ ArgumentError (cổng không phải số: ValueError) lúc dựng engine (csdl.tao_engine — không đổi trong PR này);
     nay dừng với câu báo, không in giá trị. Chuỗi SQLAlchemy đọc được (kể cả qua socket, tên loại lạ) thì không bị chặn."""
     from sqlalchemy.exc import ArgumentError
 
     from trung_tam import csdl
-    for sai in ('MatKhauRatKin khong phai url', 'banin', '://banin', 'postgresql+psycopg:/banin'):
-        with pytest.raises(ArgumentError):
+    for sai in ('MatKhauRatKin khong phai url', 'banin', '://banin', 'postgresql+psycopg:/banin',
+                'postgresql+psycopg://nguoi:MatKhauRatKin@may:cong/banin'):
+        with pytest.raises((ArgumentError, ValueError)):
             csdl.tao_engine(sai)
         mt(DB_URL=sai)
         cau = _dung()
