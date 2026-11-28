@@ -34,7 +34,8 @@ import hashlib
 from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
@@ -45,8 +46,9 @@ from starlette.requests import Request
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky as NK
+from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
-from trung_tam.csdl import PHIEN
+from trung_tam.csdl import PHIEN, nha
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import KHONG_CO, KHONG_DU_QUYEN, LoiApi
 from trung_tam.routers.don_dkdd import _ghi_tai_len, _kho
@@ -168,10 +170,22 @@ def xem(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     return day_du(_cua(phien, ai, id_, quyen='xem'))
 
 
+class _AnhVao(TL.Form):
+    anh: UploadFile
+    loai: Literal['truoc', 'sau', 'chu_ky']
+
+
 @router.post('/don-mo/{id_}/anh')
-def gui_anh(id_: int, request: Request, anh: UploadFile = File(...), loai: Literal['truoc', 'sau', 'chu_ky'] = Form(...),
-            ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+async def gui_anh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Đơn không có / không quyền sửa → 404 / 403 TRƯỚC khi nhận ảnh (BM-11, trung_tam/tai_len)."""
     kho = _kho(request)
+    await run_in_threadpool(_cua, phien, ai, id_)
+    await run_in_threadpool(nha, phien)                     # ảnh tới 25 MB từ điện thoại: không giữ kết nối CSDL trong lúc nhận
+    async with TL.nhan(request, _AnhVao) as vao:
+        return await run_in_threadpool(_gui_anh, phien, ai, kho, id_, vao.anh, vao.loai)
+
+
+def _gui_anh(phien, ai, kho, id_, anh, loai):
     du_lieu = anh.file.read(ANH_TOI_DA + 1)
     if len(du_lieu) > ANH_TOI_DA:
         raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
