@@ -275,6 +275,35 @@ def test_buoc_5_loi_thi_viec_loi_kem_cau_cua_buoc_5(phien, may_khach, app_thu, v
     assert 'chưa có tổng kết Bước 4' in may_khach.get(f'/api/v1/viec/{v2["id"]}', headers=sua).json()['loi']
 
 
+def test_buoc_5_khoa_dong_so_truoc_khi_phat_su_kien(phien, may_khach, app_thu, vao, du_lieu, kho, monkeypatch):
+    """Giao dịch cuối của Bước 5 khóa dòng sổ (theo_doi.ap_tu_file) TRƯỚC khóa sự kiện (dong_bo.phat của báo cáo) — cùng thứ tự tuyến
+    sửa Sổ theo dõi (dong_bo.cap_nhat khóa dòng rồi mới phát); ngược lại thì hai bên giữ khóa ngược chiều nhau → khóa chết."""
+    db, po = du_lieu
+    sua = vao('a@gmail.com', quyen={db.id: 'sua'})
+    thu_tu = []
+
+    def dung_file(_p, _db_id, duong):                     # giả: địa bàn có sổ — Bước 5 (giả) để nguyên file sổ của vùng tạm
+        duong.parent.mkdir(parents=True, exist_ok=True)
+        duong.write_bytes(b'so-gia')
+        return {}
+
+    def ap_tu_file(*_a, **_kw):
+        thu_tu.append('ap_tu_file')
+        return {'sua': 1, 'them': 0, 'giu_cua_nguoi_khac': 0}
+    goc_phat = bo_chay.dong_bo.phat
+
+    def phat(p, loai, doi_tuong, *a, **kw):
+        thu_tu.append(doi_tuong)
+        return goc_phat(p, loai, doi_tuong, *a, **kw)
+    monkeypatch.setattr(bo_chay.TD, 'dung_file', dung_file)
+    monkeypatch.setattr(bo_chay.TD, 'ap_tu_file', ap_tu_file)
+    monkeypatch.setattr(bo_chay.dong_bo, 'phat', phat)
+    may_khach.post(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=sua, json={})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, _chay_gia()) == 'xong'
+    cuoi = thu_tu[thu_tu.index('ap_tu_file'):]
+    assert 'bao_cao' not in thu_tu[:thu_tu.index('ap_tu_file')] and cuoi[:3] == ['ap_tu_file', 'bao_cao', 'theo_doi'], thu_tu
+
+
 def test_bao_cao_quyen_va_du_lieu_sai(may_khach, app_thu, vao, du_lieu, kho):
     db, po = du_lieu
     sua, xem, la = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'}), vao('la@gmail.com')
@@ -979,6 +1008,41 @@ def test_lam_bao_cao_kem_ho_so_bao_tien_do_gia_han_dung_khi_huy(phien, may_khach
     assert lam_viec.lam_mot_viec(nha_may, kho, chay) == 'mat_viec'
     assert len(trong_buoc_5) == 1 and list(thu_muc_tam.iterdir()) == []
     assert may_khach.get(f'/api/v1/viec/{v2["id"]}', headers=sua).json()['trang_thai'] == 'huy'
+
+
+def test_sigterm_giua_buoc_5_tra_viec_ve_hang_nhan_lai_ngay(phien, may_khach, app_thu, vao, du_lieu, kho, thu_muc_tam):
+    """KT-4 (c): SIGTERM (systemd dừng / khởi động lại banin-tho) tới lúc Bước 5 đang chạy — qua đúng bộ nhận tín hiệu của
+    `python -m trung_tam.lam_viec` (dat_tin_hieu): thân việc không bắt nó thành "lỗi", vùng tạm dọn, việc về hàng `cho` NGAY (không treo
+    "đang làm" tới hết thuê 30 phút), lượt nhận kế làm lại từ đầu; tín hiệu thứ hai trong lúc trả việc bị bỏ qua."""
+    import signal
+
+    db, po = du_lieu
+    sua = vao('a@gmail.com', quyen={db.id: 'sua'})
+    nha_may = app_thu.state.nha_may_phien
+    v = may_khach.post(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=sua, json={}).json()
+    ten = [t for t in ('SIGTERM', 'SIGBREAK') if hasattr(signal, t)]
+    cu = {t: signal.getsignal(getattr(signal, t)) for t in ten}
+    trong_luc = []
+
+    def chay(goc, *a):
+        trong_luc.append(any(goc.iterdir()))                    # vùng tạm đã dựng
+        signal.raise_signal(signal.SIGTERM)
+        raise AssertionError('không tới đây')
+    try:
+        lam_viec.dat_tin_hieu()
+        with pytest.raises(lam_viec.Dung):
+            lam_viec.lam_mot_viec(nha_may, kho, chay)
+        assert signal.getsignal(signal.SIGTERM) is signal.SIG_IGN          # tín hiệu thứ hai không cắt ngang lúc trả việc
+    finally:
+        for t, h in cu.items():
+            signal.signal(getattr(signal, t), h)
+    assert trong_luc == [True] and list(thu_muc_tam.iterdir()) == []
+    sau = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()
+    assert (sau['trang_thai'], sau['han_thue'], sau['lan_nhan'], sau['thong_bao'], sau['loi']) == ('cho', None, 1, V.CAU_DUNG, None)
+    chay2 = _chay_gia()
+    assert lam_viec.lam_mot_viec(nha_may, kho, chay2) == 'xong' and len(chay2.goi) == 1
+    xong = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()
+    assert (xong['trang_thai'], xong['lan_nhan']) == ('xong', 2)
 
 
 def test_chay_buoc_5_truyen_co_xuat_ho_so(monkeypatch, tmp_path):
