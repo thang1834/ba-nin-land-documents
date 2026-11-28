@@ -330,6 +330,7 @@ BUOC = [
     B('gia_han_da_huy', 'admin', 'POST', VB + '/gia-han', json={'lan_nhan': 1}),
     B('thong_tin', 'tho', 'PUT', TT, json={'loai': ['ocr', 'doi_ten_doi'], 'thu_muc_doi_ten': THU_MUC, 'ten_may': 'MAY-B'}),
     B('thong_tin_giu', 'tho', 'PUT', TT, json={'loai': ['ocr', 'doi_ten_doi'], 'thu_muc_doi_ten': THU_MUC, 'ten_may': 'MAY-B'}),
+    B('thong_tin_dia_ban', 'tho', 'PUT', TT, 'python', json={'loai': ['day_len'], 'thu_muc_doi_ten': [], 'dia_ban': ['tinh_t/xa_p']}),
     B('thong_tin_null', 'tho', 'PUT', TT, json={'ten_may': None, 'ten_may_nb': 'nb'}),
     B('thong_tin_admin', 'admin', 'PUT', TT, json={}),
     B('thong_tin_long_sai', 'tho', 'PUT', TT, 'python', json={'thu_muc_doi_ten': [{'goc': ''}]}),
