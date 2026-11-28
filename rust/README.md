@@ -98,6 +98,8 @@ BANIN_CA_THU=ui PYTHONPATH=rust/crates/loi/ca python -X utf8 -m pytest tests -q 
 python -X utf8 rust/crates/loi/ca/sinh_ui.py loc
 ```
 
+**Sinh ngẫu nhiên mỗi lượt** (PC-6, 28/11/2026): `tests/test_loi_rust_ngau_nhien.py` không dùng ca đã lưu mà sinh đầu vào mới theo hạt giống cố định cho 85 hàm lõi (chuẩn hóa tên / không dấu, địa chỉ hai cấp, mã GCN / mã hồ sơ, tờ–thửa, ngày, diện tích, nhãn bản đồ TCVN3, ô Rà soát / Nhập đơn một tham số): chuỗi miền làm hỏng, chuỗi có cấu trúc, ký tự bất kỳ — chữ dựng sẵn / tổ hợp NFC-NFD-NFKC, hoa thường, khoảng trắng lạ, chữ số Unicode, ký tự điều khiển, byte TCVN3, surrogate lẻ, chuỗi tới 3.000 ký tự, rỗng, None / số. So từng kết quả theo JSON của `ca.ma_hoa` (phân biệt 1 / 1.0 / True, -0.0, thứ tự khóa), câu ValueError và ô của lỗi; bản Rust được nhường (TypeError, UnicodeEncodeError, KhongChac) nhưng không được hoảng, và mỗi hàm phải so được ít nhất nửa số ca. Ca lệch được thu gọn rồi in kèm hạt + số thứ tự. Bộ sinh tự viết, không dùng hypothesis (không thêm thư viện, ca lặp lại được theo hạt). Mặc định 300 ca mỗi hàm (cả tệp vài giây); chạy dài theo đợt: `BANIN_LOI_NGAU_NHIEN_CA=20000` (1,7 triệu cặp lời gọi, khoảng 1,5 phút trên máy chính), hạt khác: `BANIN_LOI_NGAU_NHIEN_HAT=<chuỗi>`. Lệch tìm được thì sửa bản Rust và thêm ca cố định vào `tests/test_loi_rust.py`; lệch do bản Python sai thì giữ, ghi lại (không sửa Python ở đây).
+
 Chạy lại mọi ca bằng một module đã dựng, chỉ cần Python trần: `python -X utf8 rust/crates/loi/ca/ca.py so <file .dll / .so>`. So hàm `ui/core` trên dữ liệu thật của một địa bàn (chỉ đọc, chỉ in tên hàm và số đếm): `python -X utf8 rust/crates/loi/ca/so_that_ui.py <thư mục data> <tỉnh/xã> <file module>`.
 
 **Bật ở máy** (mặc định tắt): đặt rồi khởi động lại chương trình Python.
