@@ -11,9 +11,12 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
    trần cũng trả 413. Trần TRAN_THAN (= tuyến lớn nhất, nhap.py) khi có header Authorization; không có thì TRAN_KHONG_DANG_NHAP — tuyến
    không đăng nhập chỉ nhận JSON nhỏ (đăng nhập), mà FastAPI đọc hết thân TRƯỚC khi kiểm phiên. Mỗi tuyến tải lên vẫn giữ trần riêng.
    Caddy chặn thêm một lớp (request_body trong cai_dat.sh).
-4. Header: mọi trả lời có X-Content-Type-Options: nosniff + Referrer-Policy; trả lời HTML chưa tự đặt CSP thì gắn CSP_WEB +
+4. Header: mọi trả lời có X-Content-Type-Options: nosniff + Referrer-Policy + COOP + CORP; trả lời HTML chưa tự đặt CSP thì gắn CSP_WEB +
    Permissions-Policy. Không xét đường dẫn hay tên miền: trang HTML duy nhất không tự đặt CSP là bản web (SPA ui/web/dist — đặt ở
-   https://banin.id.vn, đường dẫn do GĐ9-1 chốt), trang đầu / tự đặt CSP chặt hơn và được giữ. HSTS đặt ở Caddy."""
+   https://banin.id.vn, đường dẫn do GĐ9-1 chốt), trang đầu / tự đặt CSP chặt hơn và được giữ. HSTS đặt ở Caddy.
+5. Chuỗi phiên web mới (xac_thuc._xoay — đổi định kỳ): header X-BaNin-Phien-Moi (+ X-BaNin-Phien-Cu: đầu băm chuỗi bị đổi) trên trả lời
+   của yêu cầu vừa đổi, kèm Cache-Control: no-store đè cái tuyến đặt — trình duyệt nhớ trả lời (ảnh `private, max-age`…) là nhớ cả chuỗi
+   mới, phát lại sau khi đăng nhập lại thì giao diện ghi đè phiên đang dùng bằng chuỗi đã chết."""
 
 import json
 import logging
@@ -51,6 +54,16 @@ CSP_WEB = '; '.join((
 # camera=(self) (19/11/2026): mục Tripod của trang Điện thoại (/lam-viec/chup — MucTripod.vue) mở camera trực tiếp bằng getUserMedia;
 # camera=() làm trình duyệt từ chối ngay (NotAllowedError) không hỏi người dùng. Chỉ trang của chính tên miền, không trang nhúng.
 PERMISSIONS_WEB = 'camera=(self), microphone=(), geolocation=()'
+# Cách ly (BM-8, 28/11/2026): COOP — trang lạ mở trang ta (hay được trang ta mở) không giữ được tham chiếu cửa sổ; `allow-popups` vì nút
+# Google (DangNhapWeb.vue, ux_mode popup) cần đọc cửa sổ bật lên của nó. CORP — trang lạ không nhúng được ảnh / PDF / dữ liệu của máy chủ
+# (thẻ img, script…); mọi thứ của bản web đều cùng nguồn gốc (app mở thẳng /lam-viec/; trang ở banin.id.vn chỉ gọi chính nó).
+COOP = 'same-origin-allow-popups'
+CORP = 'same-origin'
+# Chuỗi phiên web mới sau lần đổi định kỳ (xac_thuc._xoay): tuyến ghi (chuỗi mới, 16 ký tự đầu băm chuỗi bị đổi) vào danh sách
+# scope[KHOA_PHIEN_MOI] (lớp này đặt), lớp này gắn hai header — giao diện chỉ nhận chuỗi mới khi đầu băm khớp chuỗi nó vừa gửi.
+KHOA_PHIEN_MOI = 'banin.phien_moi'
+HEADER_PHIEN_MOI = 'X-BaNin-Phien-Moi'
+HEADER_PHIEN_CU = 'X-BaNin-Phien-Cu'
 
 
 def ip_that(scope, headers=None):
@@ -125,6 +138,7 @@ class LopBaoMat:
             return await _tra_json(send, 413, _qua_lon(tran))
 
         da_doc, qua, da_gui = 0, False, False
+        phien_moi = scope[KHOA_PHIEN_MOI] = []
 
         async def nhan():
             nonlocal da_doc, qua
@@ -149,6 +163,11 @@ class LopBaoMat:
                 h = MutableHeaders(scope=tin)
                 h.setdefault('X-Content-Type-Options', 'nosniff')
                 h.setdefault('Referrer-Policy', 'same-origin')
+                h.setdefault('Cross-Origin-Opener-Policy', COOP)
+                h.setdefault('Cross-Origin-Resource-Policy', CORP)
+                if phien_moi:
+                    h[HEADER_PHIEN_MOI], h[HEADER_PHIEN_CU] = phien_moi[-1]
+                    h['Cache-Control'] = 'no-store'
                 if h.get('content-type', '').startswith('text/html') and 'content-security-policy' not in h:
                     h['Content-Security-Policy'] = CSP_WEB
                     h.setdefault('Permissions-Policy', PERMISSIONS_WEB)

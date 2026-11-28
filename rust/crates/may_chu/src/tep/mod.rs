@@ -412,7 +412,7 @@ async fn chay(app: &UngDung, i: usize, phan: Vec<String>, dau: &Parts) -> Option
     None
 }
 
-/// Header của các lớp bản Python bọc mọi trả lời (ung_dung.py): GanMaBanWeb (chỉ /api/v1/*), LopBaoMat (nosniff, Referrer-Policy, CSP của
+/// Header của các lớp bản Python bọc mọi trả lời (ung_dung.py): GanMaBanWeb (chỉ /api/v1/*), LopBaoMat (nosniff, Referrer-Policy, COOP, CORP, CSP của
 /// bản web cho HTML chưa tự đặt CSP), CORS (Vary: Origin; nguồn gốc của app thì Access-Control-Allow-Origin); thêm `x-banin-cua: rust`.
 fn ra(app: &UngDung, dau: &Parts, tl: TraTep) -> Response<Body> {
     let mut r = Response::new(match tl.than {
@@ -434,6 +434,9 @@ fn ra(app: &UngDung, dau: &Parts, tl: TraTep) -> Response<Body> {
     h.entry(header::X_CONTENT_TYPE_OPTIONS)
         .or_insert(HeaderValue::from_static("nosniff"));
     h.entry(header::REFERRER_POLICY).or_insert(HeaderValue::from_static("same-origin"));
+    for (ten, gt) in [crate::tra_loi::COOP, crate::tra_loi::CORP] {
+        h.entry(ten).or_insert(gt);
+    }
     if h.get(header::CONTENT_TYPE).is_some_and(|k| k.as_bytes().starts_with(b"text/html"))
         && !h.contains_key(header::CONTENT_SECURITY_POLICY)
     {
