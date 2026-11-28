@@ -50,6 +50,10 @@ NHUONG.add('phat-hanh-goi')
 # (rust/crates/banin/src/buoc_4/)
 LENH['4_ocr_processor.py'] = 'buoc-4'
 NHUONG.add('buoc-4')
+# Đổi tên theo mã GCN ở máy thợ (python -m trung_tam.tho_doi_ten doc / doi): main() gọi chay_lenh('doi-ten-gcn'), mã 75 → bản Python;
+# bản Rust làm `doc` không --llm và `doi` (rust/crates/banin/src/doi_ten_gcn/)
+LENH['tho_doi_ten.py'] = 'doi-ten-gcn'
+NHUONG.add('doi-ten-gcn')
 MA_NHUONG = 75                          # rust/crates/banin/src/nhuong.rs
 
 
@@ -68,12 +72,13 @@ def nhi_phan(ten):
 def chay_lenh(ten, argv, goc=None):
     """Lệnh `ten` bật và có nhị phân: chạy `banin <ten> <argv>` (vào ra chuẩn chung với tiến trình gọi) → mã thoát; None khi tắt, nhị phân
     không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (MA_NHUONG) — nơi gọi chạy bản Python. goc: gốc dự án của script gọi, đưa
-    cho bản Rust qua BANIN_GOC (không thì nó tìm từ thư mục đang chạy — chạy script của kho khác bằng đường dẫn tuyệt đối sẽ lệch kho)."""
+    cho bản Rust qua BANIN_GOC (không thì nó tìm từ thư mục đang chạy — chạy script của kho khác bằng đường dẫn tuyệt đối sẽ lệch kho);
+    BANIN_PYTHON (Python này) để bản Rust tìm đúng site-packages (pdfium, onnxruntime, mô hình rapidocr của gói đang cài)."""
     tep = nhi_phan(ten)
     if not tep:
         return None
     try:
-        ma = subprocess.run([tep, ten, *argv], env={**os.environ, 'BANIN_GOC': str(goc)} if goc else None).returncode
+        ma = subprocess.run([tep, ten, *argv], env={**os.environ, 'BANIN_PYTHON': sys.executable, **({'BANIN_GOC': str(goc)} if goc else {})}).returncode
     except OSError as e:
         logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', tep, type(e).__name__)
         return None
