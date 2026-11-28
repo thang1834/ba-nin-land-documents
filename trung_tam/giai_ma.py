@@ -6,7 +6,8 @@ bung ra vài GB) treo luồng hay ăn hết RAM của cả máy chủ. Ở đây
 mới: PDF qua stdin; kết quả qua stdout — một dòng JSON rồi các khối byte (không pickle: tiến trình con đọc dữ liệu lạ, không để nó gửi
 đối tượng Python về). Quá HAN_GIAY giây → giết tiến trình con, QuaHan (tuyến trả 422 MA_QUA_HAN). Trần bộ nhớ TRAN_BO_NHO: Linux (máy
 chủ Oracle) resource.setrlimit(RLIMIT_AS) — bộ nhớ ảo; Windows (máy thử) job object giới hạn bộ nhớ cam kết của tiến trình — vượt thì
-MemoryError → QuaNang (413 MA_QUA_NANG). Tiến trình con chết giữa chừng (thư viện C hỏng) → Hong. Câu lỗi là câu cố định cho người
+MemoryError → QuaNang (413 MA_QUA_NANG). Mỗi tiến trình API chạy tối đa CUNG_LUC tiến trình con cùng lúc (lượt khác chờ ≤ CHO_GIAY
+giây, quá thì 503 qua_tai) — nhiều lượt tải PDF dồn một lúc không bật được N × TRAN_BO_NHO. Tiến trình con chết giữa chừng (thư viện C hỏng) → Hong. Câu lỗi là câu cố định cho người
 dùng; chữ của thư viện chỉ vào nhật ký (stderr của tiến trình con chuyển tiếp ra stderr máy chủ khi lỗi).
 
 Chỉ dùng cho tệp từ người dùng / điện thoại: CCCD dạng PDF ở Nhập đơn (trang_dau_pdf), GT.pdf điện thoại gửi khi mở đơn để sửa
@@ -19,11 +20,17 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 GOC = Path(__file__).resolve().parent.parent
 HAN_GIAY = 30
-TRAN_BO_NHO = 2 * 1024 ** 3
+# Đo 28/11/2026 (Windows, bộ nhớ cam kết nhỏ nhất để giải mã xong): CCCD PDF A4 quét 300 dpi ≤ 150 MB, phiếu kê thửa 10 trang A4 ≤ 200 MB,
+# 10 trang A3 ≤ 400 MB, 10 trang khổ cực lớn (cạnh dài chặn ở 2500 px — trường hợp nặng nhất còn hợp lệ) ≤ 500 MB → trần 1 GiB
+TRAN_BO_NHO = 1024 ** 3
+CUNG_LUC = 2                            # tiến trình con giải mã cùng lúc mỗi tiến trình API: CUNG_LUC × TRAN_BO_NHO là phần RAM tối đa
+CHO_GIAY = 10                           # chờ chỗ trống quá lâu → 503 qua_tai (Retry-After)
+_CHO = threading.BoundedSemaphore(CUNG_LUC)
 MA_QUA_HAN, MA_QUA_NANG = 'giai_ma_qua_han', 'giai_ma_qua_nang'
 CAU_QUA_HAN = ('Tệp mở quá lâu (quá {giay} giây) — tệp có thể hỏng hoặc quá nhiều trang; chụp lại thành ảnh JPG rồi chọn lại, hoặc '
                'tách bớt trang của PDF.')
@@ -50,8 +57,18 @@ class Hong(ValueError):
 def chay(viec, du_lieu, han=None, tran=None):
     """Chạy việc `viec` (khóa của VIEC) trên `du_lieu` trong tiến trình con → (các khối byte, meta). Lỗi của việc → ValueError cùng câu
     (LoiPhieu của phiếu kê thửa: dựng lại đúng lớp); quá hạn / quá trần / chết giữa chừng → QuaHan / QuaNang / Hong. han / tran bỏ
-    trống: HAN_GIAY / TRAN_BO_NHO."""
-    han, tran = han or HAN_GIAY, tran or TRAN_BO_NHO
+    trống: HAN_GIAY / TRAN_BO_NHO. Đã có CUNG_LUC tiến trình con đang chạy mà chờ quá CHO_GIAY giây → LoiApi 503 qua_tai (loi.qua_tai,
+    kèm Retry-After) — nơi gọi không được nuốt lỗi này."""
+    if not _CHO.acquire(timeout=CHO_GIAY):
+        from trung_tam.loi import qua_tai
+        raise qua_tai()
+    try:
+        return _chay(viec, du_lieu, han or HAN_GIAY, tran or TRAN_BO_NHO)
+    finally:
+        _CHO.release()
+
+
+def _chay(viec, du_lieu, han, tran):
     moi_truong = {k: v for k, v in os.environ.items() if k.upper() in _GIU_BIEN or k.upper().startswith('GTDD_')}
     moi_truong['PYTHONPATH'] = os.pathsep.join(str(GOC / d) for d in ('ui', 'scripts'))
     p = subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'trung_tam.giai_ma', viec, str(tran)], cwd=GOC, env=moi_truong,

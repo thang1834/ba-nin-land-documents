@@ -88,6 +88,42 @@ def test_pdf_bom_vuot_tran_bo_nho(monkeypatch):
     assert (e.value.ma, e.value.trang_thai) == (GM.MA_QUA_NANG, 413)
 
 
+def test_don_nhieu_yeu_cau_khong_qua_tran_tien_trinh_con(popen, monkeypatch):
+    """Tám lượt giải mã dồn cùng lúc: số tiến trình con sống cùng lúc không quá CUNG_LUC; lượt chờ quá CHO_GIAY → 503 qua_tai + Retry-After."""
+    import threading
+    import time
+
+    from trung_tam.loi import LoiApi
+    monkeypatch.setattr(GM, 'HAN_GIAY', 4)
+    monkeypatch.setattr(GM, 'CHO_GIAY', 1)
+    pdf, ket_qua, dinh, xong = _pdf_trang(3000), [], [0], threading.Event()
+
+    def mot():
+        try:
+            GM.trang_dau_pdf(pdf)
+        except Exception as e:  # noqa: BLE001 — ghi lại lớp lỗi
+            ket_qua.append(e)
+
+    def dem():
+        while not xong.is_set():
+            dinh[0] = max(dinh[0], sum(p.poll() is None for p in list(popen)))
+            time.sleep(0.02)
+    canh = threading.Thread(target=dem)
+    canh.start()
+    luong = [threading.Thread(target=mot) for _ in range(8)]
+    for t in luong:
+        t.start()
+    for t in luong:
+        t.join()
+    xong.set()
+    canh.join()
+    assert 1 <= dinh[0] <= GM.CUNG_LUC and len(popen) <= GM.CUNG_LUC * 2
+    ban = [e for e in ket_qua if isinstance(e, LoiApi)]
+    assert ban and all((e.status, e.ma, e.chi_tiet.get('thu_lai_sau')) == (503, 'qua_tai', 3) for e in ban)
+    assert all(isinstance(e, (LoiApi, GM.QuaHan)) for e in ket_qua) and len(ket_qua) == 8
+    assert all(p.returncode is not None for p in popen)
+
+
 def test_pdf_hong_bao_nhu_truoc():
     with pytest.raises(ValueError) as con:
         GM.trang_dau_pdf(b'%PDF-1.4 hong')

@@ -135,3 +135,17 @@ def test_pdf_qua_han_qua_nang_qua_tuyen(may_khach, vao, dia_ban, kho, monkeypatc
     r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/phieu-ke-thua/doc', headers=nv,
                        files={'tep': ('phieu.pdf', _pdf_trang(10, (14400, 14400)), 'application/pdf')})
     assert r.status_code == 413 and r.json()['ma'] == GM.MA_QUA_NANG and r.json()['loi'] == GM.CAU_QUA_NANG
+    # đủ CUNG_LUC tiến trình con đang chạy (giữ hết chỗ) → 503 qua_tai + Retry-After, không bật thêm tiến trình
+    monkeypatch.setattr(GM, 'CHO_GIAY', 0.2)
+    for _ in range(GM.CUNG_LUC):
+        assert GM._CHO.acquire(timeout=5)
+    try:
+        for duong, kw in ((f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/anh', {'data': {'don_id': '1', 'loai': 'truoc'},
+                                                                          'files': {'tep': ('the.pdf', _pdf_trang(1), 'application/pdf')}}),
+                          (f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/phieu-ke-thua/doc',
+                           {'files': {'tep': ('phieu.pdf', _pdf_trang(1), 'application/pdf')}})):
+            r = may_khach.post(duong, headers=nv, **kw)
+            assert r.status_code == 503 and r.json()['ma'] == 'qua_tai' and r.headers['retry-after'] == '3', r.text
+    finally:
+        for _ in range(GM.CUNG_LUC):
+            GM._CHO.release()
