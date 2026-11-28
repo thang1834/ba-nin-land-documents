@@ -66,6 +66,7 @@ describe('việc của máy chủ trung tâm → khuôn trạng thái của than
     expect(chonViec([viec(12, { loai: 'cap_nhat_so' }), viec(11, { trang_thai: 'cho' })])?.id).toBe(11)
     expect(chonViec([viec(12, { loai: 'cap_nhat_so' }), viec(9, { trang_thai: 'xong' })])?.id).toBe(9)
     expect(chonViec([viec(12, { loai: 'cap_nhat_so' })])).toBeNull()
+    expect(chonViec([viec(13, { loai: 'doc_bia' })])).toBeNull()                // đọc mã bìa Tiếp nhận cũng là việc nền
   })
 })
 

@@ -14,12 +14,15 @@ sys.path[:0] = [str(THU_MUC.parents[1]), str(THU_MUC)]
 
 
 class ChoViecNen:
-    """Giữ khúc cuối của trả lời tới khi app chạy xong cả việc nền (hợp đồng ở gia_lap.py)."""
+    """Giữ khúc cuối của trả lời tới khi app chạy xong cả việc nền và việc đọc mã bìa vừa xếp (hợp đồng ở gia_lap.py)."""
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
+        import asyncio
+
+        import gia_lap
         cuoi = []
 
         async def gui(tin):
@@ -30,6 +33,8 @@ class ChoViecNen:
         try:
             await self.app(scope, receive, gui if scope['type'] == 'http' else send)
         finally:
+            if cuoi:
+                await asyncio.to_thread(gia_lap.lam_doc_bia, self.app)
             for tin in cuoi:
                 await send(tin)
 
