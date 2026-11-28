@@ -128,6 +128,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--no-deps': 'tham số của pip (cài lại opencv-python-headless khi mất thư mục cv2) trong cai-dat / loi-thuong-gap',
     '--basetemp': 'tham số của pytest trong docs/bao-tri.md',
     '--collect-only': 'tham số của pytest (docs/bao-tri.md: cách test này đếm số test)',
+    '--ref': 'tham số của gh workflow run (docs/bao-tri.md mục 3b: chạy arm64.yml trên main, cả ở kho phụ)',
     '--autogenerate': 'tham số của alembic revision (docs/may-chu-trung-tam.md mục 6: sinh migration từ trung_tam/mo_hinh.py)',
     '--rs-cao': 'biến CSS chiều cao khung ảnh / form trang Rà soát OCR (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--rs-trai': 'biến CSS độ rộng cột form trang Rà soát OCR (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
@@ -343,13 +344,18 @@ def _env_con(tmp_path):
 
 def test_so_test_readme_khop_collect_only(tmp_path):
     """README ghi '<N> test, chỉ dữ liệu giả' (CLAUDE.md: README có số test) phải bằng số `pytest --collect-only` của tests/ — thêm
-    hay bỏ test thì sửa README cùng lần."""
+    hay bỏ test thì sửa README cùng lần.
+    Số chỉ tin được khi không file test nào bị bỏ lúc thu (importorskip thiếu thư viện, vd cv2 → thiếu 46 ca test_anh_rust /
+    test_may_chu_cat_giay / test_may_chu_lam_ro) hay lỗi nạp: `-rs` in dòng SKIPPED cho file bị bỏ, mã thoát ≠ 0 khi lỗi nạp."""
     m = re.search(r'^(\d[\d .]*) test, chỉ dữ liệu giả', _doc(ROOT / 'README.md'), re.M)
     assert m, 'README không còn dòng "<N> test, chỉ dữ liệu giả"'
     ghi = int(re.sub(r'\D', '', m.group(1)))
-    r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '--collect-only', '-q', '-p', 'no:cacheprovider'],
+    r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '--collect-only', '-q', '-rs', '-p', 'no:cacheprovider'],
                        cwd=ROOT, env=_env_con(tmp_path), capture_output=True, text=True, encoding='utf-8', errors='replace',
                        timeout=600)
+    bo = [d for d in r.stdout.splitlines() if d.startswith('SKIPPED')]
+    assert r.returncode == 0 and not bo, ('thu test không trọn (thiếu thư viện / lỗi nạp) — cài đủ requirements rồi đếm lại:\n'
+                                          + '\n'.join(bo) + '\n' + r.stdout[-2000:] + r.stderr[-2000:])
     m2 = re.search(r'(\d+) tests? collected', r.stdout)
     assert m2, r.stdout[-2000:] + r.stderr[-2000:]
     assert ghi == int(m2.group(1)), f'README ghi {ghi} test, pytest thu được {m2.group(1)}'
