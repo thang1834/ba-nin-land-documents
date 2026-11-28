@@ -325,6 +325,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 28/11/2026 | KT-7: bản sao thứ hai (dump CSDL + kho tệp) kéo về máy quản trị mỗi đêm (`keo_ban_sao.py`), `khoi-phuc --nguon`, chặn bản dump CSDL trống, Drive hỏng trả 503 `kho_chua_tai_duoc`, `kiem-tra` báo khi máy quản trị quá 3 ngày chưa nhận (#843) |
 | 28/11/2026 | Bước 4: ảnh GCN 1400 px và đọc thẻ bằng QR đã đo trên hồ sơ thật, giảm độ đúng → để sau cờ tắt sẵn (`config.LLM_MAX_SIDE_GCN = 0`, `config.LLM_QR_THE = False`, hằng Rust trùng tên ở `trang.rs`) (#855) |
 | 28/11/2026 | KT-4: hàng việc quét việc quá hạn > 30 phút, máy làm việc của máy chủ hai làn ngắn / dài, SIGTERM trả việc về hàng ngay (Python + Rust) (#842) |
+| 28/11/2026 | PC-6 (b): so ngẫu nhiên bản Python ↔ banin_loi cho 85 hàm lõi (300 ca / hàm trong pytest, 20000 ở bước lượt dài của kiem.yml); ~7,7 triệu cặp, không lệch (#857) |
 
 ---
 
