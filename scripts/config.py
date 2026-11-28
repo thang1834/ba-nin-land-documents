@@ -1630,6 +1630,12 @@ LLM_MAX_SIDE = 2000                                  # cạnh dài tối đa (px
 LLM_MAX_SIDE_GT = 1400                               # file GT (thẻ CCCD) của Bước 4: cạnh dài ảnh gửi đi; 0 = LLM_MAX_SIDE. Đo trên hồ sơ
                                                      # thật 28/11/2026 (docs/cac-buoc.md mục 5): số CCCD / họ tên / ngày sinh không giảm,
                                                      # token ảnh trang GT còn ~một nửa; GCN giữ 2000 (1400 chưa chắc cho số phát hành, vào sổ)
+LLM_MAX_SIDE_GCN = 0                                 # file GCN của Bước 4: cạnh dài ảnh gửi đi; 0 = LLM_MAX_SIDE. Đo 28/11/2026 (cac-buoc.md
+                                                     # mục 5): 1400 bớt 24 % token vào trang GCN nhưng ngày cấp D giảm thật → giữ 0
+LLM_QR_THE = False                                   # file GT của Bước 4: trang có đúng một mã QR CCCD 7 trường đọc được trên máy (zxing-cpp)
+                                                     # thì lấy thẻ từ mã, không gửi model (extract.qr_the_trang). Đo 28/11/2026: bớt ~32 %
+                                                     # lời gọi trang GT nhưng mất 2 / 1.705 người (thẻ không mã cùng trang) → tắt sẵn
+                                                     # (bản Rust: hằng cùng tên ở rust/crates/banin/src/buoc_4/trang.rs)
 LLM_PAGE_WORKERS = 4                                 # số trang của một file gửi LLM cùng lúc (× --workers = số yêu cầu đồng thời)
 LLM_AUTO_ROTATE = True                               # dò hướng trang và xoay thẳng trước khi gửi LLM: trang quét xoay ngang là chỗ
                                                      # model bịa tên/ngày/số nhiều nhất (22/10/2026)
