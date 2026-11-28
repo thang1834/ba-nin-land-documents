@@ -49,7 +49,8 @@ from typing import Literal
 
 from datetime import timedelta
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -58,8 +59,9 @@ from starlette.requests import Request
 
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
+from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
-from trung_tam.csdl import PHIEN
+from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
@@ -263,12 +265,27 @@ def mot(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     return _json(phien, _ho_so(phien, ai, id_, 'xem'), ai)
 
 
+class _TrangVao(TL.Form):
+    anh: UploadFile
+    loai: Literal['GCN', 'GT']
+    op: str | None = Field(None, min_length=8, max_length=80)
+    thay: int | None = None
+    may_tinh: bool = False
+
+
 @router.post('/tiep-nhan/{id_}/trang')
-def gui_trang(id_: int, request: Request, bg: BackgroundTasks, anh: UploadFile = File(...), loai: Literal['GCN', 'GT'] = Form(...),
-              op: str | None = Form(None, min_length=8, max_length=80), thay: int | None = Form(None), may_tinh: bool = Form(False),
-              ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+async def gui_trang(id_: int, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Hồ sơ không có / không quyền sửa → 404 / 403 TRƯỚC khi nhận ảnh (BM-11, trung_tam/tai_len)."""
     kho = _kho(request)
-    du_lieu = anh.file.read(ANH_TOI_DA + 1)    # tuyến đồng bộ: chạy trong luồng riêng, không chặn vòng sự kiện
+    await run_in_threadpool(_ho_so, phien, ai, id_, 'sua')
+    await run_in_threadpool(nha, phien)                     # ảnh tới 25 MB từ điện thoại: không giữ kết nối CSDL trong lúc nhận
+    async with TL.nhan(request, _TrangVao) as vao:
+        return await run_in_threadpool(_gui_trang, phien, ai, kho, request, bg, id_, vao)
+
+
+def _gui_trang(phien, ai, kho, request, bg, id_, vao):
+    anh, loai, op, thay, may_tinh = vao.anh, vao.loai, vao.op, vao.thay, vao.may_tinh
+    du_lieu = anh.file.read(ANH_TOI_DA + 1)
     if len(du_lieu) > ANH_TOI_DA:
         raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
     h = _ho_so(phien, ai, id_, 'sua', khoa=True)

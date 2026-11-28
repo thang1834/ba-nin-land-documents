@@ -84,7 +84,7 @@ BUOC = [
     B('ch_da_chuyen', 'nv', 'POST', CH, json={'ids': ['{a1}', '{d1}']}),
     # --- chữ ký chờ (Ký bù trên điện thoại)
     B('ckc_khong_co', 'nv', 'POST', '/api/v1/don/999999/chu-ky-cho', files=_anh_ky(PNG)),
-    B('ckc_anh_sai_truoc_404', 'nv', 'POST', '/api/v1/don/999999/chu-ky-cho', files=_anh_ky(b'GIF89a...', 'a.gif', 'image/gif')),
+    B('ckc_khong_co_truoc_anh_sai', 'nv', 'POST', '/api/v1/don/999999/chu-ky-cho', files=_anh_ky(b'GIF89a...', 'a.gif', 'image/gif')),
     B('ckc_chi_xem', 'xem', 'POST', CKC % 'k1', files=_anh_ky(PNG)),
     B('ckc_db_khac', 'nv', 'POST', CKC % 'k_db1', files=_anh_ky(PNG)),
     B('ckc_huy', 'nv', 'POST', CKC % 'k_huy', files=_anh_ky(PNG)),
@@ -142,7 +142,7 @@ def test_chuoi_nhap_don_con_lai_trung_ban_python(may_nd):  # noqa: F811
     assert kho_py == kho_rs
     ma = {b['ten']: r.status_code for b, r in zip(BUOC, ra_rs)}
     assert {ma[k] for k in ('ch_chi_xem', 'ch_db_chi_xem', 'ckc_chi_xem', 'ckc_db_khac', 'tep_chi_xem', 'tep_db_chi_xem')} == {403}
-    assert (ma['ch_beta_dang_ocr'], ma['ckc_anh_sai_truoc_404'], ma['ckc_khong_co'], ma['tep_sai_bam'], ma['tep_sha_hoa']) == (409, 415, 404, 422, 422)
+    assert (ma['ch_beta_dang_ocr'], ma['ckc_khong_co_truoc_anh_sai'], ma['ckc_khong_co'], ma['tep_sai_bam'], ma['tep_sha_hoa']) == (409, 404, 404, 422, 422)
     phat_lai = [b['ten'] for b, r in zip(BUOC, ra_rs) if r.headers.get('idempotent-replayed') == 'true']
     assert phat_lai == ['ch_alpha_gop_lai'], phat_lai
     da_lam = {(b['pt'], re.sub(r'\{(db\d|don\w*|a\d|g\d|k\w*)\}|(?<=/)\d+(?=/|$)', '{id}', b['duong'].split('?')[0]))
