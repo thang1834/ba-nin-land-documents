@@ -85,7 +85,7 @@ Số đo đã có trong tài liệu kỹ thuật (để tham khảo, không ph�
 
 | Mã | Ràng buộc | Nguồn |
 |---|---|---|
-| RB-1 | **Dữ liệu cá nhân** (họ tên, CCCD, GCN, ảnh) không vào kho mã, không chép ra ngoài đơn vị; log chỉ ghi tên file, mã hồ sơ, số lượng. | [bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 1 |
+| RB-1 | **Dữ liệu cá nhân** (họ tên, CCCD, GCN, ảnh) không vào kho mã, không chép ra ngoài đơn vị; log chỉ ghi tên file, mã hồ sơ, số lượng. **Ngoại lệ** đang có: gửi ảnh cho model OCR bên ngoài (RB-2) và lưu trên máy chủ Oracle ở Singapore + Google Drive (RB-3) — cả hai **chưa có văn bản cho phép** của đơn vị (bảng [bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 7 chưa điền), cần người dùng xác nhận. | [bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 1 |
 | RB-2 | OCR bằng LLM gửi ảnh trang GCN / CCCD qua 9router tới nhà cung cấp model — cần văn bản cho phép của đơn vị; bảng ghi văn bản **chưa điền**. | [bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 2, 7 |
 | RB-3 | Một **máy chủ trung tâm** trên máy ảo Oracle (ARM 2 nhân / 12 GB), gói miễn phí; dữ liệu thật nằm ở máy thuê nước ngoài (Singapore). Bản gốc kho tệp và bản sao lưu trên Google Drive của tài khoản kho. | [ke-hoach-cai-thien.md](../ke-hoach-cai-thien.md) mục 2, 3; [bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 4 |
 | RB-4 | Việc nặng (OCR, đọc mã khi đổi tên, đọc bản đồ `.dgn` qua MicroStation) chạy ở **máy thợ Windows** của quản trị viên; máy thợ tắt thì việc nằm chờ. | [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 2d |
