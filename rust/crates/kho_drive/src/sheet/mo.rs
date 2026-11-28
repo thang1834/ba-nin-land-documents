@@ -197,7 +197,8 @@ pub async fn bo_nguoi_xem<T: NguonToken>(db_url: &str, dr: &Drive<T>, id_sheet: 
                 Some(e) => thuong(e)?,
                 None => String::new(),
             };
-            if e == email && chu(p, "role") != Some("owner") {
+            // quyền không mang email (`anyone` — ai có link, `domain`) không bao giờ khớp: email rỗng từng bỏ nhầm "bất kỳ ai có link"
+            if !e.is_empty() && e == email && chu(p, "role") != Some("owner") {
                 let Some(id) = chu(p, "id") else {
                     return Err(LoiSheet::Nhuong("quyền không có id".into()));
                 };
