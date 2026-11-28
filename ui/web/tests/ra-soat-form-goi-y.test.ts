@@ -1,13 +1,21 @@
 // Form Rà soát OCR (FormDong.vue): ô có danh sách gợi ý là OChon — 18/11/2026 thay <datalist> của trình duyệt (Chrome cắt chữ mục dài,
 // người dùng: "hiển thị chưa đủ nội dung nên không nhìn được để chọn"). Dữ liệu giả.
 import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
-import { h, nextTick, reactive } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { h, reactive } from 'vue'
 import { TooltipProvider } from 'reka-ui'
 import ui from '@nuxt/ui/vue-plugin'
 import FormDong from '../src/components/ra_soat_ocr/FormDong.vue'
 import OChon from '../src/components/chung/OChon.vue'
 import type { DongRs, NhapForm } from '../src/components/ra_soat_ocr/ra-soat'
+
+// mục danh sách: UInputMenu vẽ ở cuối <body> (29/11/2026); mục của danh sách đang ẩn không tính
+const cho = async () => { await flushPromises(); await new Promise(r => setTimeout(r, 5)); await flushPromises() }
+function hien(el: Element) {
+  for (let p: Element | null = el; p; p = p.parentElement) if ((p as HTMLElement).style?.display === 'none') return false
+  return true
+}
+const muc = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].filter(hien)
 
 const DAI = 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất'
 const DONG = { _id: '1', _ma_ho_so: 'HS1', _trang_thai: 'Chưa kiểm', _ghi_chu_kiem: '', _phan_loai: '', _issues: [], _yellow: [], muc: '',
@@ -39,13 +47,15 @@ describe('FormDong — ô có gợi ý', () => {
     expect(o[0]!.props('items')).toEqual(['LUC', 'ONT'])
     expect(o[0]!.classes()).toContain('hoa')
     await o[1]!.get('input').trigger('focus')
-    const muc = o[1]!.findAll('li').map(li => li.text())
-    expect(muc).toContain(DAI)                                     // nguyên văn, không cắt
+    await cho()
+    expect(muc().map(li => li.textContent!.trim())).toContain(DAI)   // nguyên văn, không cắt
     const vao = o[1]!.get('input')
     await vao.setValue('Nguồn gốc gõ tay')
-    await vao.trigger('input')
+    await cho()
     await vao.trigger('keydown', { key: 'Escape' })
+    await cho()
     await vao.trigger('blur')
+    await cho()
     expect(nhap.o.AL).toBe('Nguồn gốc gõ tay')
     w.unmount()
   })
@@ -56,9 +66,11 @@ describe('FormDong — ô có gợi ý', () => {
     const f = w.findComponent(FormDong)
     const vao = w.findAllComponents(OChon)[1]!.get('input')
     await vao.trigger('focus')
+    await cho()
     await vao.setValue('giao đất có thu')
-    await vao.trigger('input')
+    await cho()
     await vao.trigger('keydown', { key: 'Enter' })
+    await cho()
     expect(nhap.o.AL).toBe(DAI)
     expect(f.emitted('luu')).toBeUndefined()
     await w.get('input:not([role="combobox"])').trigger('keydown', { key: 'Enter' })
@@ -74,24 +86,33 @@ describe('FormDong — ô có gợi ý', () => {
     const o = vao.element as HTMLInputElement
     const boiDen = vi.spyOn(o, 'select')
     await vao.trigger('focus')
-    await nextTick()
+    await cho()
     expect(boiDen).not.toHaveBeenCalled()                             // bấm chuột: giữ con trỏ, sửa được một chữ số
-    expect(w.findComponent(OChon).findAll('li').map(li => li.text())).toEqual(['Chết'])
+    expect(muc().map(li => li.textContent!.trim())).toEqual(['Chết'])
     await vao.setValue('012345678901')
-    expect(w.findComponent(OChon).findAll('li')).toHaveLength(0)      // gõ số: danh sách tự ẩn, không che ô dưới
+    await cho()
+    expect(muc()).toHaveLength(0)                                     // gõ số: danh sách tự ẩn, không che ô dưới
     await vao.trigger('keydown', { key: 'Enter' })
+    await cho()
     expect(nhap.o.I).toBe('012345678901')
     expect(f.emitted('luu')).toEqual([['luu']])
 
     await vao.setValue('chet')
+    await cho()
     await vao.trigger('keydown', { key: 'Enter' })
+    await cho()
     expect(nhap.o.I).toBe('Chết')
     expect(f.emitted('luu')).toHaveLength(1)                          // Enter nhận "Chết": không Lưu
     await vao.setValue('')
+    await cho()
     await vao.trigger('blur')
+    await cho()
     expect(nhap.o.I).toBe('')                                         // xóa trắng: bỏ giá trị
     await vao.trigger('focus')
-    await w.findComponent(OChon).get('li').trigger('mousedown')
+    await cho()
+    muc()[0]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    muc()[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    await cho()
     expect(nhap.o.I).toBe('Chết')
     w.unmount()
   })
