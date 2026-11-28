@@ -42,7 +42,7 @@ Mã chung: `ui/web/src/components/chung/AppShell.vue`, `ui/web/src/components/ch
 | FR-TK-01 | `/lam-viec/` (màn đăng nhập) | `POST /api/v1/dang-nhap/google` | `trung_tam/routers/dang_nhap.py`, `trung_tam/xac_thuc.py`, `ui/web/src/components/chung/DangNhapWeb.vue`, `ui/web/src/api/web.ts` | `tests/may_chu_trung_tam/test_danh_tinh.py`, `tests/may_chu_trung_tam/test_web.py`, `ui/web/tests/ban-web.test.ts` |
 | FR-TK-02 | thanh bên (Đăng xuất), `/lam-viec/cai_dat` | `POST /api/v1/dang-xuat`, `GET /api/v1/toi` | `trung_tam/xac_thuc.py`, `ui/web/src/components/chung/TaiKhoanWeb.vue` | `tests/may_chu_trung_tam/test_danh_tinh.py`, `tests/may_chu_trung_tam/test_web.py` |
 | FR-TK-03 | mọi trang | mọi tuyến theo địa bàn (`kiem_quyen`) | `trung_tam/xac_thuc.py`, `trung_tam/cap_dia_ban.py` | `tests/may_chu_trung_tam/test_danh_tinh.py`, `tests/may_chu_trung_tam/test_chu_don.py`, `tests/may_chu_trung_tam/test_tiep_nhan.py` |
-| FR-TK-04 | màn đăng nhập | `POST /api/v1/dang-nhap/google` (429) | `trung_tam/bao_mat.py` | `tests/may_chu_trung_tam/test_bao_mat.py`, `tests/may_chu_trung_tam/test_nhat_ky_du.py` |
+| FR-TK-04 | màn đăng nhập, `/lam-viec/chup` (mã ghép) | `POST /api/v1/dang-nhap/google`, `POST /api/v1/dang-nhap/ma-ghep` (cả hai giới hạn 429 — `TUYEN_GIOI_HAN`) | `trung_tam/bao_mat.py` | `tests/may_chu_trung_tam/test_bao_mat.py`, `tests/may_chu_trung_tam/test_danh_tinh.py` (`test_dang_nhap_hong_ghi_nhat_ky`) |
 | FR-TK-05 | `/lam-viec/tiep_nhan`, `/lam-viec/nhap_don` | `POST /api/v1/ma-ghep`, `POST /api/v1/dang-nhap/ma-ghep` | `trung_tam/routers/dang_nhap.py`, `scripts/may_chu/mang.py` | `tests/may_chu_trung_tam/test_danh_tinh.py`, `tests/may_chu_trung_tam/test_nhap_don_web.py`, `ui/web/tests/chup.test.ts` |
 
 ## 3. Tiếp nhận hồ sơ (`TN`)
@@ -59,14 +59,15 @@ Trang `/lam-viec/tiep_nhan` — `ui/web/src/pages/tiep_nhan.vue`, thân `ui/web/
 | FR-TN-06 | `GET /api/v1/dia-ban/{id}/tiep-nhan` | `ui/web/src/components/tiep_nhan/trung-tam.ts` | `ui/web/tests/tiep-nhan-trung-tam.test.ts` |
 | FR-TN-07 | `POST /api/v1/dia-ban/{id}/tiep-nhan/chuyen` | `scripts/may_chu/chuyen.py`, `trung_tam/ho_so_quet.py` | `tests/may_chu_trung_tam/test_tiep_nhan.py`, `tests/may_chu_trung_tam/test_tiep_nhan_sua.py` |
 | FR-TN-08 | `POST /api/v1/tiep-nhan/{id}/thu-hoi` | `trung_tam/tiep_nhan.py`, `trung_tam/lich_su.py` | `tests/may_chu_trung_tam/test_tiep_nhan_sua.py`, `tests/may_chu_trung_tam/test_tiep_nhan.py` |
-| FR-TN-09 | `GET /api/v1/tiep-nhan/{id}/nguon-gt`, `POST /api/v1/tiep-nhan/{id}/gt-tu/{nguon_id}` | `trung_tam/tiep_nhan.py` | `tests/may_chu_trung_tam/test_tiep_nhan.py` |
-| FR-TN-10 | `POST /api/v1/dia-ban/{id}/tripod/bat`, `…/tripod/chup`, `GET …/tripod` | `trung_tam/routers/tripod.py`, `trung_tam/tripod.py`, `scripts/may_chu/tripod.py`, `ui/web/src/components/tiep_nhan/tripod.ts` | `tests/test_may_chu_tripod.py`, `tests/may_chu_trung_tam/test_tiep_nhan_sua.py`, `ui/web/tests/tripod.test.ts` |
-| FR-TN-11 | `POST /api/v1/dia-ban/{id}/tiep-nhan/chuyen` | `scripts/may_chu/cat_giay.py`, `scripts/may_chu/lam_ro.py` | `tests/test_may_chu_cat_giay.py`, `tests/test_may_chu_lam_ro.py` |
-| FR-TN-12 | — | — | **Chưa có** (Chưa làm) |
+| FR-TN-09 | `DELETE /api/v1/tiep-nhan/{id}` | `trung_tam/tiep_nhan.py` (`huy`, `xoa_duoc`) | `tests/may_chu_trung_tam/test_tiep_nhan.py` |
+| FR-TN-10 | `POST /api/v1/dia-ban/{id}/tiep-nhan/don-anh` | `trung_tam/tiep_nhan.py` (`don_anh`, `NGAY_GIU_ANH`) | `tests/may_chu_trung_tam/test_tiep_nhan_sua.py` (`test_don_anh_cu`) |
+| FR-TN-11 | `POST /api/v1/dia-ban/{id}/tripod/bat`, `…/tripod/chup`, `GET …/tripod` | `trung_tam/routers/tripod.py`, `trung_tam/tripod.py`, `scripts/may_chu/tripod.py`, `ui/web/src/components/tiep_nhan/tripod.ts` | `tests/test_may_chu_tripod.py`, `tests/may_chu_trung_tam/test_tiep_nhan_sua.py`, `ui/web/tests/tripod.test.ts` |
+| FR-TN-12 | `POST /api/v1/dia-ban/{id}/tiep-nhan/chuyen` | `scripts/may_chu/cat_giay.py`, `scripts/may_chu/lam_ro.py` | `tests/test_may_chu_cat_giay.py`, `tests/test_may_chu_lam_ro.py` |
+| FR-TN-13 | — | — | **Chưa có** (Chưa làm) |
 
 ## 4. Trang điện thoại (`DT`)
 
-Trang `/lam-viec/chup` — `ui/web/src/components/chup/TrangChup.vue` (App.vue rẽ theo đường dẫn), `ui/web/src/components/chup/chup.ts`.
+Trang `/lam-viec/chup` — `ui/web/src/components/chup/TrangChup.vue` (App.vue rẽ theo đường dẫn), `ui/web/src/components/chup/chup.ts`; mục *Hồ sơ* ở `ui/web/src/components/chup/MucHoSo.vue`.
 
 | FR | API chính | Mã chính (thêm) | Test |
 |---|---|---|---|
@@ -76,6 +77,7 @@ Trang `/lam-viec/chup` — `ui/web/src/components/chup/TrangChup.vue` (App.vue r
 | FR-DT-04 | `POST /api/v1/don-mo/{id}/anh`, `GET /api/v1/dia-ban/{id}/don-mo` | `ui/web/src/components/chup/MucDon.vue`, `ui/web/src/components/chup/KyToanMan.vue`, `trung_tam/routers/don_mo.py` | `ui/web/tests/chup.test.ts`, `ui/web/tests/dien-thoai-web.test.ts` |
 | FR-DT-05 | `GET /api/v1/dia-ban/{id}/don/chua-ky`, `POST /api/v1/don/{id}/chu-ky-cho` | `ui/web/src/components/chup/MucKyBu.vue`, `trung_tam/routers/don_dkdd.py` | `ui/web/tests/dien-thoai-web.test.ts`, `tests/may_chu_trung_tam/test_tiep_nhan.py` |
 | FR-DT-06 | `POST /api/v1/dia-ban/{id}/tripod/bat`, `…/tripod/tat`, `GET …/tripod/lenh`, `POST /api/v1/tripod/lenh/{lenh_id}/anh` | `ui/web/src/components/chup/MucTripod.vue` | `ui/web/tests/dien-thoai-web.test.ts`, `tests/test_may_chu_tripod.py` |
+| FR-DT-07 | `GET /api/v1/tiep-nhan/{id}/nguon-gt`, `POST /api/v1/tiep-nhan/{id}/gt-tu/{nguon_id}` | `ui/web/src/components/chup/MucHoSo.vue`, `trung_tam/tiep_nhan.py` (`nguon_gt`, `chep_gt`) | `tests/may_chu_trung_tam/test_tiep_nhan.py`, `tests/may_chu_trung_tam/test_tiep_nhan_sua.py` (nút trên trang điện thoại: **chưa có** Vitest) |
 
 ## 5. Chạy bước Excel (`EX`)
 
@@ -105,7 +107,7 @@ Trang `/lam-viec/luong_ocr` — `ui/web/src/pages/luong_ocr.vue` → `ui/web/src
 | FR-OCR-04 | `POST /api/v1/dia-ban/{id}/ocr` (loại đơn) | `scripts/4_ocr_processor.py` | `tests/test_ocr_ddk.py`, `tests/may_chu_trung_tam/test_may_tho.py` |
 | FR-OCR-05 | `POST /api/v1/dia-ban/{id}/ocr/tao-lai` | `scripts/4_ocr_processor.py` | `tests/may_chu_trung_tam/test_may_tho.py`, `ui/web/tests/may-tho.test.ts` |
 | FR-OCR-06 | `GET /api/v1/may-tho/cua-toi`, `POST /api/v1/dia-ban/{id}/ocr` | `ui/web/src/components/may_tho/MayThoDich.vue`, `ui/web/src/components/may_tho/may-tho-cua-toi.ts` | `tests/may_chu_trung_tam/test_may_tho.py`, `ui/web/tests/may-tho.test.ts` |
-| FR-OCR-07 | `GET /api/v1/dia-ban/{id}/viec`, `POST /api/v1/viec/{id}/huy`, `GET /api/v1/viec/{id}/nhat-ky-truc-tiep` | `ui/web/src/components/may_tho/ViecMayTho.vue`, `ui/web/src/components/chung/nhom-log.ts`, `ui/web/src/api/hang-viec.ts` | `tests/may_chu_trung_tam/test_viec.py`, `ui/web/tests/nhom-log.test.ts`, `ui/web/tests/hang-viec.test.ts`, `ui/web/tests/viec-web.test.ts` |
+| FR-OCR-07 | `GET /api/v1/dia-ban/{id}/viec`, `POST /api/v1/viec/{id}/huy`, `GET /api/v1/viec/{id}/nhat-ky-truc-tiep` | `ui/web/src/components/may_tho/ViecMayTho.vue`, `ui/web/src/components/chung/nhom-log.ts`, `ui/web/src/api/hang-viec.ts` | `tests/may_chu_trung_tam/test_viec.py` (hàng việc, hủy), `tests/may_chu_trung_tam/test_buoc_1.py` + `ui/web/tests/may-tho.test.ts` (`nhat-ky-truc-tiep`), `ui/web/tests/nhom-log.test.ts`, `ui/web/tests/hang-viec.test.ts`, `ui/web/tests/viec-web.test.ts` |
 | FR-OCR-08 | — | — | **Chưa có** (Chưa làm) |
 
 ## 7. Rà soát OCR (`RS`)
@@ -157,6 +159,7 @@ Trang `/lam-viec/so_theo_doi` — `ui/web/src/pages/so_theo_doi.vue`, nguồn `u
 | FR-STD-05 | `GET /api/v1/so-theo-doi/{id}/ho-so`, `GET /api/v1/so-theo-doi/{id}/ho-so/tep/{tep_id}` | `ui/web/src/components/so_theo_doi/XemHoSo.vue` | `ui/web/tests/so-theo-doi-xem-ho-so.test.ts`, `tests/may_chu_trung_tam/test_theo_doi.py` |
 | FR-STD-06 | `GET /api/v1/dia-ban/{id}/so-theo-doi` (xem theo thôn) | `trung_tam/theo_doi_thon.py`, `ui/web/src/components/so_theo_doi/TongHopThon.vue` | `tests/may_chu_trung_tam/test_so_theo_doi_thon.py` |
 | FR-STD-07 | `POST /api/v1/dia-ban/{id}/so-theo-doi/google-sheet`, `GET` / `POST` / `DELETE …/so-theo-doi/chia-se` | `trung_tam/so_theo_doi_sheet.py`, `ui/web/src/components/so_theo_doi/ChiaSeSheet.vue` | `tests/may_chu_trung_tam/test_so_theo_doi_thon.py`, `ui/web/tests/so-theo-doi-nguon.test.ts` |
+| FR-STD-08 | `GET /api/v1/dia-ban/{id}/lich-su?loai=theo_doi&ma=&tab=` | `ui/web/src/pages/so_theo_doi.vue` (cột Lịch sử), `ui/web/src/components/lich_su/LichSu.vue`, `trung_tam/routers/lich_su.py`, `trung_tam/lich_su_doc.py` | `tests/may_chu_trung_tam/test_lich_su_api.py` (`test_so_theo_doi_va_quy_chu`) |
 
 ## 10. Nhập đơn đăng ký (`ND`)
 
@@ -196,6 +199,7 @@ Trang `/lam-viec/ban_do` — `ui/web/src/pages/ban_do.vue`, `ui/web/src/componen
 | FR-BD-06 | `GET …/ban-do/to` (kèm bộ so sánh) | `ui/web/src/components/chung/ban-do/ban-do-leaflet.ts` | `tests/may_chu_trung_tam/test_ban_do.py`, `ui/web/tests/ban-do-nguon.test.ts`, `tests/test_tai_lieu_khop_ma.py` |
 | FR-BD-07 | — (trình duyệt) | `ui/web/src/components/chung/ban-do/ban-do.css`, `ui/web/src/components/chung/MapView.vue` | `tests/test_ban_do_mau_nut.py`, `tests/test_tai_lieu_khop_ma.py`, `ui/web/tests/ban-do.test.ts` |
 | FR-BD-08 | `GET /api/v1/su-kien` (sự kiện bản đồ, quy chủ) | `ui/web/src/components/ban_do/nguon.ts` | `ui/web/tests/ban-do-nguon.test.ts` |
+| FR-BD-09 | `GET /api/v1/dia-ban/{id}/lich-su?loai=quy_chu&ma=` | `ui/web/src/components/chung/TheThua.vue` (nút cuối tab Quy chủ), `ui/web/src/pages/ban_do.vue`, `ui/web/src/components/lich_su/LichSu.vue`, `trung_tam/routers/lich_su.py` | `tests/may_chu_trung_tam/test_lich_su_api.py` (`test_so_theo_doi_va_quy_chu`) |
 
 ## 12. Tiến độ (`TD`)
 
@@ -251,7 +255,7 @@ Trang `/lam-viec/quan_tri/<mục>` — `ui/web/src/pages/quan_tri.vue`. Mục: `
 | FR-QT-08 | `tt_nguoi_dung` | `GET` / `POST /api/v1/quan-tri/nguoi-dung`, `PATCH …/nguoi-dung/{id}`, `PUT` / `DELETE …/nguoi-dung/{id}/quyen/{dia_ban}` | `ui/web/src/components/quan_tri_trung_tam/MucNguoiDung.vue`, `ui/web/src/components/quan_tri_trung_tam/quan-tri-trung-tam.ts` | `tests/may_chu_trung_tam/test_danh_tinh.py`, `ui/web/tests/quan-tri-trung-tam.test.ts` |
 | FR-QT-09 | `tt_thiet_bi` | `GET /api/v1/quan-tri/thiet-bi`, `POST …/thiet-bi/{id}/thu-hoi` | `ui/web/src/components/quan_tri_trung_tam/MucThietBi.vue` | `tests/may_chu_trung_tam/test_danh_tinh.py`, `ui/web/tests/quan-tri-trung-tam.test.ts` |
 | FR-QT-10 | `tt_nhat_ky` | `GET /api/v1/nhat-ky`, `GET /api/v1/nhat-ky/loc`, `GET /api/v1/nhat-ky/{id}/chi-tiet`, `GET /api/v1/nhat-ky/xuat` | `ui/web/src/components/quan_tri_trung_tam/MucNhatKy.vue`, `trung_tam/nhat_ky_xem.py` | `tests/may_chu_trung_tam/test_nhat_ky_trang.py`, `ui/web/tests/quan-tri-trung-tam.test.ts` |
-| FR-QT-11 | — | mọi tuyến ghi | `trung_tam/nhat_ky.py` | `tests/may_chu_trung_tam/test_nhat_ky_du.py` |
+| FR-QT-11 | — | mọi tuyến ghi; lượt tải `tai_ve` | `trung_tam/nhat_ky.py` | `tests/may_chu_trung_tam/test_nhat_ky_du.py` (mọi tuyến ghi có nhật ký hoặc nằm trong `MIEN`); `tai_ve`: `tests/may_chu_trung_tam/test_bao_cao.py` (báo cáo Bước 5), `tests/may_chu_trung_tam/test_tien_do_bao_cao_ngay.py` (Báo cáo ngày), `tests/may_chu_trung_tam/test_nhap_don_theo_ngay_web.py` (Word đơn đã lưu), `tests/may_chu_trung_tam/test_tiep_nhan.py` (xem PDF đơn của người khác, đơn đang mở) |
 | FR-QT-12 | — (dòng lệnh) | `PUT /api/v1/nhap/dia-ban`, `PUT /api/v1/nhap/dia-ban/{id}/phien-ocr/{ma_phien}`, `PUT /api/v1/nhap/tep/{sha256}`… | `trung_tam/day_len.py`, `trung_tam/routers/nhap.py` | `tests/may_chu_trung_tam/test_day_len.py` (nút trên giao diện: **chưa có** — Chưa làm) |
 
 ## 16. Máy thợ và hàng việc (`MT`)
@@ -295,7 +299,7 @@ Trang `/lam-viec/huong_dan` — `ui/web/src/pages/huong_dan.vue`, `ui/web/src/co
 |---|---|---|
 | FR-CHUNG-08 | Tìm toàn cục theo mã GCN / tên chủ / tờ–thửa | Kế hoạch cải thiện CN-2 |
 | FR-CHUNG-09 | Kiểm trùng xuyên trang | CN-5 |
-| FR-TN-12 | Hoàn tác / lịch sử ở Tiếp nhận | CN-11 |
+| FR-TN-13 | Hoàn tác / lịch sử ở Tiếp nhận | CN-11 |
 | FR-EX-09 | Tách theo tổ ngay trên trang | CN-4 |
 | FR-OCR-08 | Tiền xử lý ảnh khi tin cậy thấp | CN-10 |
 | FR-RS-15 | Tô ô cần xem theo độ tin cậy từng trường | CN-8 |
@@ -308,22 +312,25 @@ Viết test cùng lúc làm các FR này (CLAUDE.md: thêm / sửa test đi kèm
 | FR | Phần chưa có test | Đề xuất |
 |---|---|---|
 | FR-CHUNG-02 | Tìm trang (Ctrl K), phím `g` + chữ sang trang. Chỉ phím `?` có test (`ui/web/tests/phim-hoi.test.ts`). | Vitest cho bảng lệnh và bảng phím sang trang. |
+| FR-DT-07 | Nút **Dùng GT của hồ sơ khác** và danh sách chọn ở mục *Hồ sơ* của trang điện thoại (tuyến `nguon-gt`, `gt-tu` có test máy chủ). | Vitest cho `MucHoSo.vue`: hiện nút khi chưa có GT, chọn hồ sơ nguồn. |
 | FR-BD-01 | Khung trống khi chưa có bộ bản đồ / chưa có tờ (nút **Mở Quản trị › Bộ bản đồ** cho quản trị viên, câu nhờ quản trị viên cho người khác). | Vitest dựng trang Bản đồ với tổng quan rỗng, hai vai. |
 | FR-BD-03 | Công tắc *Ẩn đã quy chủ* (tuyến `can-quy-chu` có test, công tắc phía trình duyệt chưa thấy). | Vitest cho thẻ Cần quy chủ. |
 | FR-QT-12 | Nút xếp việc đẩy dữ liệu trên giao diện (chưa làm). | Làm cùng CN-4. |
 
 ### 19.3 FR chỉ kiểm trên dữ liệu giả / thiết bị giả
 
-Có test tự động nhưng chưa nghiệm thu trên dữ liệu hay thiết bị thật (README mục *Trạng thái các phần*). Đây là khoảng trống **nghiệm thu**, không phải thiếu test:
+Có test tự động nhưng chưa nghiệm thu trên dữ liệu hay thiết bị thật (README mục *Trạng thái các phần*). Đây là khoảng trống **nghiệm thu**, không phải thiếu test. Bảng khớp đúng 17 FR *Thí điểm* của [05-yeu-cau-chuc-nang.md](05-yeu-cau-chuc-nang.md) mục 19:
 
 | FR | Còn thiếu |
 |---|---|
-| FR-DT-01, FR-DT-02, FR-DT-05, FR-DT-06 | Thử trên iPhone thật |
+| FR-DT-01, FR-DT-02, FR-DT-05, FR-DT-06, FR-DT-07 | Thử trên iPhone thật |
+| FR-DT-04 | CCCD + ký mới thử trên trình duyệt cỡ điện thoại với dữ liệu giả; thử trên điện thoại thật |
 | FR-RS-13 | Chia / Gộp với phiên thật |
 | FR-ND-02 | In trên máy in thật; Edge trên Windows |
 | FR-ND-13 | Phiếu kê thửa với chữ viết tay thật |
-| FR-TN-11 | Cắt giấy / làm rõ PDF trên ảnh điện thoại thật (đang tắt mặc định) |
+| FR-TN-12 | Cắt giấy / làm rõ PDF trên ảnh điện thoại thật (đang tắt mặc định) |
 | FR-OCR-04 | OCR đơn ĐKĐĐ chưa có GCN trên dữ liệu thật |
+| FR-APP-03 | Bản đồ không cần mạng trong app Bá Nin thật (mới Vitest + `cargo test`); đo dung lượng / thời gian lần tải đầu |
 | FR-DTG-01 … FR-DTG-05 | Thư mục hồ sơ có GCN + GT riêng; quyết định nối vào luồng hay gỡ |
 
 ### 19.4 Không có kiểm đầu-cuối trên trình duyệt

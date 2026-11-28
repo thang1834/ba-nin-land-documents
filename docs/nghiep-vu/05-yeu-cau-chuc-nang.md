@@ -152,7 +152,7 @@ Trong câu chuyện, "nhân viên" là người có quyền sửa ở địa bà
 *Là nhân viên, tôi muốn không phải đăng nhập lại mỗi lần mở, nhưng đăng xuất được trên máy dùng chung, để vừa tiện vừa an toàn.*
 - Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có**
 - Tiêu chí:
-  - Trình duyệt: phiên còn khi mở thẻ mới / mở lại trình duyệt; hết khi **Đăng xuất** hoặc không dùng quá 7 ngày (đang dùng thì tự gia hạn).
+  - Trình duyệt: phiên còn khi mở thẻ mới / mở lại trình duyệt; hết khi **Đăng xuất** hoặc không dùng quá 7 ngày (đang dùng thì tự gia hạn). 7 ngày là mặc định 168 giờ của biến `TRUNG_TAM_HAN_PHIEN_WEB_GIO` (`trung_tam/cau_hinh.py`), quản trị máy chủ đổi được.
   - App Bá Nin: giữ đăng nhập 30 ngày kể từ lần đăng nhập; đăng xuất ở trang Cài đặt.
   - Hết phiên thì trang về màn đăng nhập; đăng nhập lại là làm tiếp.
 
@@ -217,8 +217,8 @@ Trang `/lam-viec/tiep_nhan`. Hồ sơ GCN + giấy tờ tùy thân (GT) do đi�
 - Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có** (24/11/2026)
 - Tiêu chí:
   - Người có quyền sửa ở địa bàn sửa mã, trang, ảnh và chuyển được hồ sơ của mọi người.
-  - **Hủy hồ sơ** và **Thu hồi** chỉ người gửi và quản trị viên; hồ sơ người khác thì nút mờ, rê chuột thấy lý do.
-  - **Dọn ảnh cũ…** chỉ dọn hồ sơ của mình (quản trị viên: mọi hồ sơ).
+  - **Hủy hồ sơ** (FR-TN-09) và **Thu hồi** (FR-TN-08) chỉ người gửi và quản trị viên; hồ sơ người khác thì nút mờ, rê chuột thấy lý do.
+  - **Dọn ảnh cũ…** (FR-TN-10) chỉ dọn hồ sơ của mình (quản trị viên: mọi hồ sơ).
 
 ### FR-TN-05 · Tự coi hồ sơ là chụp xong
 *Là người chụp hồ sơ, tôi muốn không phải bấm Hoàn tất, để chụp nhanh hơn.*
@@ -249,26 +249,39 @@ Trang `/lam-viec/tiep_nhan`. Hồ sơ GCN + giấy tờ tùy thân (GT) do đi�
   - **Thu hồi** đưa hồ sơ về *Chờ chuyển* (hỏi lại trước).
   - Hồ sơ đã OCR thì các dòng rà soát của mã đó được đặt *Loại bỏ*; nhật ký ghi nguồn *Thu hồi*.
 
-### FR-TN-09 · Dùng giấy tờ tùy thân của hồ sơ khác
-*Là người chụp hồ sơ, tôi muốn dùng lại ảnh GT đã chụp ở hồ sơ khác, để không chụp lại thẻ của cùng một người.*
+### FR-TN-09 · Hủy hồ sơ
+*Là người gửi hồ sơ, tôi muốn hủy hồ sơ chụp nhầm hay chụp thừa, để nó không bị chuyển vào OCR.*
+- Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có**
+- Tiêu chí:
+  - Nút **Hủy hồ sơ** ở khung chi tiết hỏi lại trước (*Hủy hồ sơ … (thôn)? Hồ sơ sẽ không được chuyển / OCR.*).
+  - Chỉ người gửi và quản trị viên hủy được (FR-TN-04); người khác bị máy chủ từ chối.
+  - Hồ sơ đã chuyển vào OCR không hủy được (máy chủ báo *Hồ sơ đã chuyển vào OCR — không hủy được.*); muốn bỏ thì **Thu hồi** trước (FR-TN-08).
+  - Hủy không xóa hồ sơ khỏi máy chủ: hồ sơ sang trạng thái đã hủy, nhật ký ghi `huy` kèm trạng thái trước; hồ sơ đã hủy chỉ xoay ảnh để xem (FR-TN-03). Hủy lại hồ sơ đã hủy thì không làm gì.
+
+### FR-TN-10 · Dọn ảnh cũ
+*Là người tiếp nhận, tôi muốn bỏ ảnh từng trang của hồ sơ đã xong từ lâu, để kho ảnh trên máy chủ không đầy.*
 - Ưu tiên: **Nên có** · Trạng thái: **Đã có**
 - Tiêu chí:
-  - Hồ sơ chưa có GT có lựa chọn **Dùng GT của hồ sơ khác**; trang GT của hồ sơ nguồn được chép sang.
+  - Lệnh **Dọn ảnh cũ…** (menu thêm của trang, cần quyền sửa địa bàn) hỏi lại trước: dọn ảnh trang của hồ sơ đã chuyển / đã hủy **hơn 30 ngày**; PDF đã ghép và kết quả OCR vẫn giữ.
+  - Chỉ dọn hồ sơ của chính mình (quản trị viên: mọi hồ sơ của địa bàn) — FR-TN-04.
+  - Hồ sơ vẫn còn trong danh sách (mã, thôn, ngày, lần chuyển); hồ sơ đã dọn ảnh **không thu hồi được nữa**.
+  - Ảnh còn dùng ở chỗ khác (ví dụ GT đã chép sang hồ sơ khác — FR-DT-07) thì giữ; mốc dọn không được là ngày chưa tới.
+  - Mỗi lần dọn ghi một dòng nhật ký `don_anh` kèm số hồ sơ, số trang, số tệp đã xóa.
 
-### FR-TN-10 · Chế độ tripod chụp từ máy tính
+### FR-TN-11 · Chế độ tripod chụp từ máy tính
 *Là người tiếp nhận, tôi muốn đặt điện thoại lên giá và bấm chụp từ bàn phím máy tính, để chụp nhiều hồ sơ liên tục.*
 - Ưu tiên: **Nên có** · Trạng thái: **Đã có**
 - Tiêu chí:
   - Điện thoại cùng tài khoản bật tripod thì đầu trang có dải *Tripod* với ô thôn + **Hồ sơ mới**.
   - Hồ sơ đang chụp có **Chụp GCN** (F8), **Chụp GT** (F9), **Chụp lại**; ảnh về ngay trên trang.
 
-### FR-TN-11 · Cắt giấy và làm rõ màu khi ghép PDF
+### FR-TN-12 · Cắt giấy và làm rõ màu khi ghép PDF
 *Là quản trị viên, tôi muốn máy chủ cắt sát tờ GCN và làm rõ màu khi ghép PDF, để PDF gọn và dễ đọc hơn.*
 - Ưu tiên: **Nên có** · Trạng thái: **Thí điểm** (tắt mặc định — biến `MAY_CHU_CAT_GIAY`, `MAY_CHU_LAM_RO_PDF`; chưa đo trên ảnh điện thoại thật)
 - Tiêu chí:
   - Bật biến thì PDF ghép lúc chuyển dùng trang đã cắt / làm rõ; tắt thì giữ ảnh như cũ.
 
-### FR-TN-12 · Hoàn tác và lịch sử ở Tiếp nhận
+### FR-TN-13 · Hoàn tác và lịch sử ở Tiếp nhận
 *Là người tiếp nhận, tôi muốn xem ai đã sửa mã / trang của hồ sơ và hoàn tác, để sửa nhầm không mất dấu.*
 - Ưu tiên: **Nên có** · Trạng thái: **Chưa làm** (kế hoạch cải thiện CN-11)
 - Tiêu chí (đề xuất): mỗi hồ sơ có lịch sử thao tác (sửa mã, sửa trang, chuyển, thu hồi) kèm người, giờ; hoàn tác được thao tác gần nhất.
@@ -305,7 +318,7 @@ Trang `/lam-viec/chup` của bản web (không thanh bên), mở bằng camera t
 
 ### FR-DT-04 · Chụp CCCD và ký vào đơn đang mở
 *Là người nhập đơn, tôi muốn người dân chụp hai mặt CCCD và ký trên điện thoại, để đơn trên máy tính có ngay ảnh thẻ và chữ ký.*
-- Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có**
+- Ưu tiên: **Bắt buộc** · Trạng thái: **Thí điểm** (mới thử trên trình duyệt cỡ điện thoại với dữ liệu giả, chưa thử trên điện thoại thật)
 - Tiêu chí:
   - Mục *CCCD, ký* ghi *Đơn đang mở* + họ tên; ba thẻ Mặt trước, Mặt sau, Chữ ký kèm nhãn (*Chưa có* / *Đã cắt thẻ* / *Chưa cắt được thẻ* / *Đã ký*).
   - **Ký** mở khung ký toàn màn hình (**Thôi**, Hoàn tác, Xóa hết, **Gửi chữ ký**).
@@ -323,7 +336,15 @@ Trang `/lam-viec/chup` của bản web (không thanh bên), mở bằng camera t
 - Ưu tiên: **Nên có** · Trạng thái: **Thí điểm**
 - Tiêu chí:
   - Mục *Tripod* có khung camera trực tiếp, **Bật tripod** / **Tắt tripod**.
-  - Đang bật thì máy tính bấm chụp được (FR-TN-10, FR-ND-05).
+  - Đang bật thì máy tính bấm chụp được (FR-TN-11, FR-ND-05).
+
+### FR-DT-07 · Dùng giấy tờ tùy thân của hồ sơ khác
+*Là người chụp hồ sơ, tôi muốn dùng lại ảnh GT đã chụp ở hồ sơ khác, để không chụp lại thẻ của cùng một người.*
+- Ưu tiên: **Nên có** · Trạng thái: **Thí điểm** (cùng mục *Hồ sơ* của trang điện thoại, chưa thử trên iPhone thật)
+- Tiêu chí:
+  - Ở mục *Hồ sơ* của trang `/lam-viec/chup`, hồ sơ đang chụp mà chưa có trang GT thì thẻ GT có nút **Dùng GT của hồ sơ khác**; bấm mở danh sách hồ sơ **cùng địa bàn, cùng ngày**, chưa hủy, có trang GT (mới nhất trước).
+  - Chọn một hồ sơ thì mọi trang GT của hồ sơ nguồn được chép sang hồ sơ đang chụp, giữ thứ tự và độ xoay (ảnh dùng chung trong kho, không gửi lại); gửi lại do mất mạng không chép lần hai.
+  - Trang Tiếp nhận trên máy tính không có nút này; app Bá Nin Quét Android dùng cùng tuyến máy chủ (ngoài phạm vi tài liệu này).
 
 ---
 
@@ -395,6 +416,7 @@ Trang mặc định `/lam-viec/`. Bước 1 chạy ngay trên máy chủ trung t
   - Nút **Mở danh sách phân loại** chỉ hiện khi đã có kết quả; mở Google Sheet cố định của phiên, đã phủ quy chủ và đánh dấu thửa đã nộp hồ sơ.
   - Máy chủ tự cập nhật Sheet 5 phút một lần.
   - **Chia sẻ** nhận Gmail người xem; người đó chỉ xem được.
+  - Mở Sheet chỉ cần quyền xem địa bàn (Gmail người bấm được quyền xem Sheet); xem / thêm / bỏ người được chia sẻ cần quyền sửa.
 
 ### FR-EX-09 · Tách theo tổ ngay trên trang
 *Là cán bộ địa chính, tôi muốn chạy tách theo tổ khác ngay trên trang, để không phải nhờ chạy dòng lệnh.*
@@ -434,7 +456,7 @@ Trang `/lam-viec/luong_ocr`. Bước 4 chạy ở máy thợ; chỉ quản trị
 
 ### FR-OCR-04 · OCR đơn đăng ký chưa có GCN
 *Là quản trị viên, tôi muốn OCR đơn đã ký + CCCD của thửa chưa có GCN, để đưa chúng vào rà soát và báo cáo như hồ sơ GCN.*
-- Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có** (mới kiểm trên dữ liệu giả)
+- Ưu tiên: **Bắt buộc** · Trạng thái: **Thí điểm** (mới kiểm trên dữ liệu giả, chưa chạy với đơn ĐKĐĐ thật)
 - Tiêu chí:
   - Chế độ *OCR đơn ĐKĐĐ (chưa có GCN)*: mỗi hồ sơ một thư mục con; phiên đơn riêng của thôn.
   - Địa bàn chưa khai mã xã (5 chữ số) thì khung đỏ kèm cách khai; mã hồ sơ đặt theo mã xã, tờ, thửa (xem 06-quy-tac-nghiep-vu.md).
@@ -496,7 +518,8 @@ Trang `/lam-viec/ra_soat_ocr`. Bắt buộc giữa Bước 4 và Bước 5: máy
 - Tiêu chí:
   - Ô có danh mục (loại đất, nguồn gốc, địa chỉ thửa đất, pháp nhân, vai trò, lý do thay đổi) chọn được và gõ được giá trị khác rồi Enter.
   - Đổi loại đất thì ô nguồn gốc cùng cặp tự chọn theo quy tắc (xem 06-quy-tac-nghiep-vu.md).
-  - Diện tích gõ dấu phẩy thì báo *Chưa lưu — ô diện tích sai* và không ghi.
+  - Ô diện tích nhận `12.5` hay `12,5` như nhau: dấu phẩy tự đổi thành dấu chấm (từ 21/11/2026); có cả hai dấu (`1.234,5`, `1,234.5`) thì dấu đứng sau cùng là phần thập phân, dấu kia là nhóm nghìn.
+  - Diện tích không phải số (hoặc số âm) thì máy chủ báo *Chưa lưu — ô diện tích sai: …* và không ghi; các ô đã gõ còn trên form.
   - Ngày sinh gõ / dán kiểu nào cũng chuẩn hóa thành `dd/mm/yyyy`; ô CCCD chọn được **Chết**; ngày cấp GCN là ô lịch.
 
 ### FR-RS-04 · Đặt trạng thái và lưu
@@ -596,7 +619,9 @@ Hộp **Báo cáo Bước 5** của trang Rà soát OCR (từ 24/11/2026). Quy t
 - Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có**
 - Tiêu chí:
   - Hộp hiện ba số Đã kiểm / Chưa kiểm / Loại bỏ, *Hồ sơ chưa kiểm hết*, *Đã bàn giao*, *Chờ bàn giao*.
-  - Cho còn dòng chưa kiểm và chế độ *Chỉ xuất khi mọi dòng đạt chuẩn*, thì hộp báo trước số dòng theo thôn và việc xuất dừng, không tạo file; chế độ *Tách* xuất phần đạt chuẩn.
+  - Ô *Chế độ xuất* mặc định **Chỉ xuất khi mọi dòng đạt chuẩn** (khác mặc định thì phải chọn *Tách: dòng chưa đạt sang sheet riêng*); máy chủ cũng coi thiếu tham số là chế độ này.
+  - Cho còn dòng chưa đạt chuẩn và chế độ mặc định, thì hộp báo trước số dòng theo thôn và việc xuất dừng, không tạo file; chế độ *Tách* xuất phần đạt chuẩn, dòng chưa đạt sang sheet *Chưa đạt chuẩn*.
+  - Xuất báo cáo cần quyền sửa địa bàn; xem danh sách và tải báo cáo chỉ cần quyền xem.
   - Báo cáo xuất xong có trong bảng báo cáo, tải được; lượt tải ghi nhật ký.
   - Hồ sơ đã làm (Biểu 1) không vào BIEU 01.
 
@@ -626,7 +651,7 @@ Hộp **Báo cáo Bước 5** của trang Rà soát OCR (từ 24/11/2026). Quy t
 *Là cán bộ địa chính, tôi muốn đánh dấu báo cáo đã mang đi bàn giao, để lần sau không bàn giao lại hồ sơ đó.*
 - Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có**
 - Tiêu chí:
-  - Xuất báo cáo **không** tính là bàn giao; phải bấm *Đánh dấu đã bàn giao* (bỏ đánh dấu được).
+  - Xuất báo cáo **không** tính là bàn giao; phải bấm *Đánh dấu đã bàn giao* (bỏ đánh dấu được). Đánh dấu và bỏ đánh dấu cần quyền sửa địa bàn; xem tình trạng bàn giao chỉ cần quyền xem.
   - Đánh dấu thì mọi hồ sơ có dòng trong BIEU 01 của báo cáo vào sổ bàn giao của địa bàn.
   - Bước 5 sau mặc định không xuất lại hồ sơ đã bàn giao (xem 06-quy-tac-nghiep-vu.md).
   - Trang Tiến độ thêm thanh *Bàn giao* khi địa bàn có báo cáo đã bàn giao.
@@ -705,7 +730,15 @@ Trang `/lam-viec/so_theo_doi`. Sổ nằm trong CSDL máy chủ, nhiều ngườ
 - Ưu tiên: **Nên có** · Trạng thái: **Đã có**
 - Tiêu chí:
   - Nút mở **Google Sheet sổ theo thôn** (tab Tổng hợp + mỗi thôn một tab thửa còn thiếu), tự cập nhật vài phút một lần, link không đổi.
-  - Người có quyền sửa địa bàn có nút **Chia sẻ**: nhập Gmail, Google gửi thư, người đó chỉ xem.
+  - Mở Sheet chỉ cần quyền xem địa bàn; người có quyền sửa địa bàn có nút **Chia sẻ**: nhập Gmail, Google gửi thư, người đó chỉ xem.
+
+### FR-STD-08 · Lịch sử một thửa của sổ
+*Là cán bộ địa chính, tôi muốn xem ai đã sửa ô nào của một thửa trong sổ, lúc nào, để truy lại khi số liệu sổ lệch.*
+- Ưu tiên: **Nên có** · Trạng thái: **Đã có** (23/11/2026)
+- Tiêu chí:
+  - Cột **Lịch sử** của bảng sổ: dòng có mã tờ-thửa có nút mở khung *Lịch sử — thửa …* (khung Lịch sử dùng chung với Rà soát OCR, FR-RS-10).
+  - Khung liệt kê các lượt ghi của thửa đó ở sheet đang xem: người (hoặc máy), nguồn, giờ, ô cũ → mới.
+  - **Chỉ xem**: không khôi phục từ đây; cần quyền xem địa bàn.
 
 ---
 
@@ -724,7 +757,7 @@ Trang `/lam-viec/nhap_don`. Gõ thông tin để in đơn đăng ký đất đai
 
 ### FR-ND-02 · Xem trước, in, xuất Word / PDF
 *Là người nhập đơn, tôi muốn thấy đơn đúng như bản in và in ngay từ trình duyệt, để người dân ký tại chỗ.*
-- Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có** (chưa in trên máy in thật)
+- Ưu tiên: **Bắt buộc** · Trạng thái: **Thí điểm** (mới in thử ra PDF A4 trên Chrome; chưa in trên máy in thật, chưa thử Edge trên Windows)
 - Tiêu chí:
   - Bản xem trước cạnh form, lật trang, phóng; đổi chỗ hai khung, kéo khe đổi độ rộng (máy nhớ).
   - **In đơn** (Ctrl+P) in đúng trạng thái form lúc bấm; ô bỏ trống in dòng chấm để viết tay.
@@ -813,7 +846,7 @@ Trang `/lam-viec/nhap_don`. Gõ thông tin để in đơn đăng ký đất đai
 *Là cán bộ địa chính, tôi muốn so tên người khai đơn với tên chủ trong danh sách phân loại, để chốt ai là người đang sử dụng.*
 - Ưu tiên: **Nên có** · Trạng thái: **Đã có**
 - Tiêu chí:
-  - Nút **Đối chiếu chủ** ở đáy cột Theo ngày (cần quyền sửa địa bàn): mọi đơn chưa hủy × thửa có trong danh sách phân loại.
+  - Nút **Đối chiếu chủ** ở đáy cột Theo ngày: mọi đơn chưa hủy × thửa có trong danh sách phân loại. Cả mở bảng lẫn ghi (*Dùng tên đơn*, *Giữ nguyên*) đều cần quyền sửa địa bàn.
   - Mỗi cặp chọn *Dùng tên đơn* hoặc *Giữ nguyên*; quy tắc *Thông tin chủ* = người đang sử dụng: xem 06-quy-tac-nghiep-vu.md.
 
 ### FR-ND-15 · In cả ngày
@@ -900,6 +933,14 @@ Trang `/lam-viec/ban_do`. Chỉ để **xem và quy chủ**; bộ bản đồ, f
 - Tiêu chí:
   - Quản trị viên đẩy bản đồ / Bước 1 mới thì trang đọc lại; có người quy chủ một thửa thì thửa đó cập nhật.
 
+### FR-BD-09 · Lịch sử quy chủ của thửa
+*Là cán bộ địa chính, tôi muốn xem các lần quy chủ trước của một thửa, để biết ai đã đổi tên chủ và đổi từ tên nào.*
+- Ưu tiên: **Nên có** · Trạng thái: **Đã có** (23/11/2026)
+- Tiêu chí:
+  - Cuối tab **Quy chủ** của thẻ thửa có nút *Lịch sử quy chủ của thửa*, mở khung *Lịch sử quy chủ — thửa …* (khung Lịch sử dùng chung, FR-RS-10).
+  - Khung liệt kê các lượt ghi quy chủ của thửa: người, nguồn, giờ, *Chủ sử dụng xác minh* / *Ghi chú* cũ → mới.
+  - **Chỉ xem**, không khôi phục từ đây. Nút nằm ở tab Quy chủ nên chỉ người có quyền sửa địa bàn thấy (FR-BD-04), dù máy chủ chỉ đòi quyền xem.
+
 ---
 
 ## 12. Tiến độ (`TD`)
@@ -976,7 +1017,9 @@ Tab *Báo cáo ngày* của trang Tiến độ (đường dẫn cũ `/lam-viec/b
 *Là cán bộ địa chính, tôi muốn báo cáo tự cập nhật mỗi tối, để quên bấm vẫn có số.*
 - Ưu tiên: **Nên có** · Trạng thái: **Đã có**
 - Tiêu chí:
-  - Máy chủ tự cập nhật báo cáo ngày của mọi địa bàn lúc 23:00 hằng ngày.
+  - Máy chủ tự làm đúng việc của nút **▶ Cập nhật hôm nay** lúc 23:00 giờ Việt Nam hằng ngày cho mọi địa bàn **đã khai thôn / TDP** (chưa có file thì tạo), rồi đưa bản mới lên Google Sheet của địa bàn nếu máy chủ nối Drive; nhật ký ghi lượt cập nhật không người.
+  - Địa bàn không cập nhật được (chưa thôn nào có thửa Bước 1 hay hồ sơ, file hỏng) thì bỏ qua, không tạo file; địa bàn sau vẫn chạy.
+  - Máy chủ tắt đúng lúc 23:00 thì hôm đó **không chạy bù** — người vận hành bấm nút như thường.
 
 ### FR-BCN-04 · Nhập tay số bàn giao và phân khai
 *Là cán bộ địa chính, tôi muốn gõ số đã bàn giao VPĐK và phân khai từng năm, để báo cáo đủ cột.*
@@ -990,6 +1033,7 @@ Tab *Báo cáo ngày* của trang Tiến độ (đường dẫn cũ `/lam-viec/b
 - Ưu tiên: **Nên có** · Trạng thái: **Đã có**
 - Tiêu chí:
   - **⬇ Tải file báo cáo** (lượt tải ghi nhật ký); **Mở trên Google Sheets** (Sheet cố định của địa bàn); **Chia sẻ** cho Gmail chỉ xem.
+  - Tải file và Mở trên Google Sheets chỉ cần quyền xem địa bàn; Chia sẻ (xem / thêm / bỏ người), **▶ Cập nhật hôm nay**, lưu số nhập tay và kỳ theo dõi cần quyền sửa.
 
 ---
 
@@ -1138,6 +1182,8 @@ Việc nặng (Bước 4 OCR, đọc mã đổi tên, đọc bản đồ DGN) ch
 - Tiêu chí:
   - Bấm chạy là việc được xếp; máy thợ đang bật thì nhận; trang tự báo khi xong.
   - Một việc chỉ một máy làm tại một thời điểm; máy chết giữa chừng thì hết hạn thuê, việc tự về hàng; máy cũ tỉnh lại không ghi đè được kết quả.
+  - Hạn thuê mặc định 300 giây (5 phút — `GIAY_THUE_MAC_DINH` ở `trung_tam/viec.py`), máy thợ gia hạn trong lúc làm.
+  - Việc đã bị nhận rồi bỏ dở 3 lần (`SO_LAN_TOI_DA`) thì không giao lại: chuyển sang lỗi kèm câu *Máy làm việc này đã ngừng giữa chừng 3 lần nên không giao lại nữa …*.
   - Đã có việc cùng khóa trùng đang chờ / đang làm ở địa bàn thì không xếp thêm (409).
   - Hủy việc: máy thợ biết ở lần gia hạn kế và dừng cả cây tiến trình.
 
@@ -1173,6 +1219,7 @@ Việc nặng (Bước 4 OCR, đọc mã đổi tên, đọc bản đồ DGN) ch
 ### FR-MT-06 · Tải gói cài máy thợ trên bản web
 *Là quản trị viên, tôi muốn tải `banin-cai.exe` từ bản web, để không phải lấy từ artifact CI.*
 - Ưu tiên: **Nên có** · Trạng thái: **Chưa làm** ("Chưa có nút tải trên bản web" — may-chu-trung-tam.md mục 5n)
+- Tiêu chí (đề xuất): quản trị viên có nút tải `banin-cai.exe` (bản đang phát trên máy chủ) ngay trên bản web, cùng chỗ lấy mã ghép máy thợ; người không phải quản trị viên không thấy nút.
 
 ---
 
@@ -1195,7 +1242,7 @@ Việc nặng (Bước 4 OCR, đọc mã đổi tên, đọc bản đồ DGN) ch
 
 ### FR-APP-03 · Bản đồ không cần mạng
 *Là cán bộ đi thực địa, tôi muốn xem bản đồ khi mất mạng, để tra thửa ngoài đồng.*
-- Ưu tiên: **Nên có** · Trạng thái: **Đã có** (app Bá Nin từ 0.8.0)
+- Ưu tiên: **Nên có** · Trạng thái: **Thí điểm** (app Bá Nin từ 0.8.0; kiểm bằng Vitest + `cargo test`, chưa thử trong app thật — [app-windows.md](../app-windows.md) giai đoạn K)
 - Tiêu chí:
   - Mở app có mạng thì tự lưu bản đồ của địa bàn đang chọn (lần đầu vài phút, sau chỉ tờ đổi).
   - Mất mạng: xem từng tờ / tất cả tờ, bấm thửa xem thông tin; đầu trang ghi **Không có mạng** kèm lúc lưu; mở app lúc mất mạng thì vào thẳng Bản đồ.
@@ -1233,36 +1280,36 @@ Trang `/lam-viec/huong_dan`.
 |---|---:|---:|---:|---:|
 | CHUNG | 9 | 7 | 0 | 2 |
 | TK | 5 | 5 | 0 | 0 |
-| TN | 12 | 10 | 1 | 1 |
-| DT | 6 | 2 | 4 | 0 |
+| TN | 13 | 11 | 1 | 1 |
+| DT | 7 | 1 | 6 | 0 |
 | EX | 9 | 8 | 0 | 1 |
-| OCR | 8 | 7 | 0 | 1 |
+| OCR | 8 | 6 | 1 | 1 |
 | RS | 15 | 13 | 1 | 1 |
 | BC | 7 | 7 | 0 | 0 |
-| STD | 7 | 7 | 0 | 0 |
-| ND | 17 | 16 | 1 | 0 |
-| BD | 8 | 8 | 0 | 0 |
+| STD | 8 | 8 | 0 | 0 |
+| ND | 17 | 15 | 2 | 0 |
+| BD | 9 | 9 | 0 | 0 |
 | TD | 7 | 7 | 0 | 0 |
 | BCN | 5 | 5 | 0 | 0 |
 | DTG | 5 | 0 | 5 | 0 |
 | QT | 12 | 12 | 0 | 0 |
 | MT | 6 | 5 | 0 | 1 |
-| APP | 3 | 3 | 0 | 0 |
+| APP | 3 | 2 | 1 | 0 |
 | HD | 3 | 3 | 0 | 0 |
-| **Tổng** | **144** | **125** | **12** | **7** |
+| **Tổng** | **148** | **124** | **17** | **7** |
 
 FR-QT-12 tính *Đã có* (phần dòng lệnh); phần nút trên giao diện là việc chưa làm, ghi trong chính yêu cầu.
+
+Bản nháp chưa duyệt nên mã còn được đánh lại (28/11/2026, sau kiểm chéo): *Dùng GT của hồ sơ khác* chỉ có ở trang điện thoại nên chuyển từ FR-TN-09 sang FR-DT-07; FR-TN-09, FR-TN-10 nay là Hủy hồ sơ và Dọn ảnh cũ; tripod, cắt giấy, hoàn tác lùi thành FR-TN-11 … FR-TN-13. Từ khi người dùng duyệt, mã giữ nguyên theo mục 0.1.
 
 ## 20. Cần người dùng xác nhận
 
 1. **Ưu tiên Bắt buộc / Nên có** do người viết tự gán theo luồng nghiệp vụ. Cần người dùng duyệt, nhất là: FR-TN-05 (tự coi chụp xong sau 2 phút), FR-RS-09 (ai đang làm), FR-BCN-03 (23:00), FR-STD-06.
 2. **Phạm vi:** app Bá Nin Quét (Android / iPhone / Mac / Windows) để ngoài tài liệu này. Có cần một bộ FR riêng cho app đó không?
-3. **Trạng thái "Thí điểm"** gán cho phần README ghi "chưa thử trên thiết bị / dữ liệu thật": trang điện thoại trên iPhone (FR-DT-01, 02, 05, 06), Chia / Gộp (FR-RS-13), Phiếu kê thửa (FR-ND-13), cắt giấy / làm rõ PDF (FR-TN-11), Đổi tên theo mã GCN (FR-DTG-*). Người dùng đã nghiệm thu phần nào thì đổi thành *Đã có*.
+3. **Trạng thái "Thí điểm"** gán cho phần README / tài liệu ghi "chưa thử trên thiết bị / dữ liệu thật": trang điện thoại (FR-DT-01, 02, 04, 05, 06, 07 — CCCD + ký mới thử trên trình duyệt cỡ điện thoại, còn lại chưa thử trên iPhone thật), OCR đơn ĐKĐĐ chưa có GCN (FR-OCR-04 — dữ liệu giả), in đơn (FR-ND-02 — chưa in máy in thật), bản đồ không cần mạng (FR-APP-03 — chưa thử trong app thật), Chia / Gộp (FR-RS-13), Phiếu kê thửa (FR-ND-13), cắt giấy / làm rõ PDF (FR-TN-12), Đổi tên theo mã GCN (FR-DTG-*). Người dùng đã nghiệm thu phần nào thì đổi thành *Đã có*.
 4. **Đổi tên theo mã GCN:** giữ trang rời, nối vào Tiếp nhận / Bước 4, hay gỡ (kế hoạch cải thiện CN-6)? Chưa chốt thì để Thí điểm.
 5. **Bước 0 — Kiểm tra** đã bỏ khỏi giao diện 28/11/2026, máy chủ vẫn giữ tuyến `POST /api/v1/dia-ban/{id}/buoc-0`. Có cần FR cho Bước 0 dòng lệnh không, hay coi là công cụ bảo trì (ngoài phạm vi)?
 6. **Việc chưa làm** lấy từ kế hoạch cải thiện (CN-2, CN-4, CN-5, CN-8, CN-10, CN-11) và may-chu-trung-tam.md mục 5n (nút tải `banin-cai.exe`). Người dùng có muốn đưa vào đặc tả này không, và ưu tiên nào?
-7. **Báo cáo Bước 5 khi còn dòng chưa kiểm:** tài liệu nêu hai chế độ (*Chỉ xuất khi mọi dòng đạt chuẩn* và *Tách*). Chế độ nào là mặc định trên bản web — cần xác nhận để viết tiêu chí FR-BC-01 chặt hơn.
-8. **Quyền xuất báo cáo, đánh dấu bàn giao, Đối chiếu chủ, chia sẻ Sheet:** tài liệu ghi "cần quyền sửa địa bàn" ở vài chỗ, không ghi ở chỗ khác. Cần chốt bảng quyền đầy đủ theo từng thao tác (có thể làm ở file quy tắc 06).
-9. **Vai "lãnh đạo tổ"** dùng trong câu chuyện trang Tiến độ chưa có trong hệ thống (chỉ có `admin`, `nhan_vien`). Có cần vai chỉ xem tổng hợp nhiều địa bàn không?
-10. **Hàng việc hết hạn thuê** (FR-MT-01): thời hạn thuê và số lần thử lại chưa ghi ở tài liệu người dùng; cần xác nhận số cụ thể nếu muốn đưa vào tiêu chí.
-11. **Hạn phiên bản web** (FR-TK-02): HUONG_DAN ghi 7 ngày không dùng; máy chủ đặt bằng biến `TRUNG_TAM_HAN_PHIEN_WEB_GIO`. Cần xác nhận 7 ngày là yêu cầu nghiệp vụ (không phải chỉ là cấu hình hiện tại).
+7. **Vai "lãnh đạo tổ"** dùng trong câu chuyện trang Tiến độ chưa có trong hệ thống (chỉ có `admin`, `nhan_vien`). Có cần vai chỉ xem tổng hợp nhiều địa bàn không?
+8. **Nút Lịch sử chỉ xem** có ở ba trang: Sổ theo dõi (FR-STD-08), Bản đồ (FR-BD-09), Nhập đơn (menu chuột phải đơn, trong FR-ND-08). Giữ mỗi trang một FR như hiện nay, hay gom thành một FR chung "xem lịch sử một đối tượng" (cùng tuyến `GET /api/v1/dia-ban/{id}/lich-su`, cùng khung Lịch sử)?
+9. **Danh sách tuyến ghi miễn nhật ký** (FR-QT-11): hiện test chỉ đòi tuyến miễn có tên trong danh sách kèm lý do. Người dùng có cần duyệt từng tuyến trong danh sách đó không?
