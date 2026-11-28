@@ -145,11 +145,13 @@ def them_nguoi_xem(engine, dr, id_sheet, email, gui_thu):
 
 
 def bo_nguoi_xem(engine, dr, id_sheet, email):
-    """Bỏ quyền của `email` → True; không có / là chủ → False."""
+    """Bỏ quyền của `email` → True; không có / là chủ → False. Quyền không mang email (`anyone` — ai có link, `domain`) không bao giờ
+    khớp: email rỗng (`?email=`) từng bỏ nhầm quyền "bất kỳ ai có link" (28/11/2026)."""
     email = email.strip().lower()
     with KC.giu(engine, 'chia_se', id_sheet):
         for p in dr.quyen_liet_ke(id_sheet):
-            if (p.get('emailAddress') or '').lower() == email and p.get('role') != 'owner':
+            e = (p.get('emailAddress') or '').lower()
+            if e and e == email and p.get('role') != 'owner':
                 dr.quyen_bo(id_sheet, p['id'])
                 return True
         return False

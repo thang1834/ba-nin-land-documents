@@ -10,7 +10,11 @@ file Drive); chỉ tệp đã có dấu mới được dọn khỏi đĩa khi b�
 về từ Drive (kiểm sha256) rồi đặt đúng chỗ cũ — phần gọi không đổi.
 
 CRC-32 của từng tệp (đầu mục gói ZIP tải tiếp được — trung_tam/goi_zip.py, 24/11/2026) lưu đệm ở <gốc>/.crc/<2>/<2>/<sha256>; thư mục
-chấm không bị dọn bộ đệm / đưa lên Drive như mọi thư mục dấu."""
+chấm không bị dọn bộ đệm / đưa lên Drive như mọi thư mục dấu.
+
+Bản sao thứ hai trên máy quản trị (KT-7, 28/11/2026 — trung_tam/trien_khai/keo_ban_sao.py): máy quản trị nhận đúng sha256 thì máy chủ ghi
+dấu rỗng <gốc>/.ban_sao/<2>/<2>/<sha256>. Có thư mục .ban_sao thì `kho_drive dong-bo` không dọn "việc đã xong" tệp chưa có dấu này (trần
+bộ đệm vẫn là chốt chặn cuối)."""
 
 import hashlib
 import os
@@ -25,7 +29,9 @@ from pathlib import Path
 KHUC = 1024 * 1024
 THU_MUC_DAU = '.drive'
 THU_MUC_CRC = '.crc'            # CRC-32 lưu đệm của từng tệp (crc32) — cho gói ZIP tải tiếp được
+THU_MUC_BAN_SAO = '.ban_sao'    # dấu "máy quản trị đã kéo tệp này về bản sao thứ hai" (= van_hanh.THU_MUC_BAN_SAO)
 CHAM_LAI_GIAY = 3600            # `mo` đặt lại giờ sửa của tệp (thứ tự dọn bộ đệm: lâu không dùng nhất đi trước) tối đa mỗi giờ một lần
+CAU_CHUA_TAI_DUOC = 'Tệp đang ở kho, chưa tải được — thử lại sau.'
 
 
 class KhongCoTep(Exception):
@@ -33,7 +39,11 @@ class KhongCoTep(Exception):
 
 
 class KhongTaiDuocTep(KhongCoTep):
-    """Tệp đã bị dọn khỏi bộ đệm và lúc này không tải về được từ Drive (mất mạng, token hỏng) — phần gọi xử lý như KhongCoTep."""
+    """Tệp đã bị dọn khỏi bộ đệm và lúc này không tải về được từ Drive (mất mạng, token hỏng) — phần gọi xử lý như KhongCoTep; API trả
+    503 `kho_chua_tai_duoc` (trung_tam/loi.py), câu lỗi (str, core/thong_bao.cau_loi) là CAU_CHUA_TAI_DUOC."""
+
+    def __str__(self):
+        return CAU_CHUA_TAI_DUOC
 
 
 def bam_file(duong):
@@ -63,6 +73,14 @@ class KhoTep:
             return self.dau(sha256).read_text(encoding='ascii').strip() or None
         except FileNotFoundError:
             return None
+
+    def giu_cho_ban_sao(self):
+        """Máy quản trị đã kéo bản sao thứ hai ít nhất một lần (có thư mục .ban_sao) → dọn việc đã xong chờ tệp được kéo."""
+        return (self.goc / THU_MUC_BAN_SAO).is_dir()
+
+    def da_keo(self, sha256):
+        """Máy quản trị đã nhận tệp này (dấu .ban_sao)."""
+        return (self.goc / THU_MUC_BAN_SAO / sha256[:2] / sha256[2:4] / self.duong(sha256).name).is_file()
 
     def _duong_crc(self, sha256):
         return self.goc / THU_MUC_CRC / sha256[:2] / sha256[2:4] / self.duong(sha256).name

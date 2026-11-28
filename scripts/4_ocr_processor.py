@@ -273,7 +273,7 @@ def dem_trang_json(hs_list):
             for pg in doc.get('pages', []):
                 status, engine, err = pg.get('status'), pg.get('engine') or '', pg.get('error') or ''
                 st['trang_ok' if status == 'ok' else 'trang_thieu_engine' if status == 'thieu_engine' else 'trang_loi'] += 1
-                if status == 'ok' and engine != 'text-layer':
+                if status == 'ok' and engine not in ('text-layer', 'qr'):          # 'qr': thẻ đọc từ mã QR, không gửi model
                     st['trang_tesseract' if engine.startswith('tesseract') else 'trang_llm'] += 1
                 if engine == 'text-layer':
                     st['trang_text_layer'] += 1
@@ -614,13 +614,14 @@ def process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract', id
                                           status='thieu_engine', engine='none', error='bỏ qua OCR theo tham số')
                          for p, img, w, h in rendered]
             elif loai == 'GCN':
-                pages = extract.read_pdf(pdf, tam, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine)
+                pages = extract.read_pdf(pdf, tam, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine,
+                                         max_side=config.LLM_MAX_SIDE_GCN or None)
             else:
                 pages = extract.read_pdf(pdf, tam, lang=config.TESSERACT_LANG_GT, engine=engine, doc_lai_viet_tay=False,
-                                         max_side=config.LLM_MAX_SIDE_GT or None)
+                                         max_side=config.LLM_MAX_SIDE_GT or None, qr_the=config.LLM_QR_THE)
             for pr in pages:
                 stats['trang_ok' if pr.status == 'ok' else 'trang_thieu_engine' if pr.status == 'thieu_engine' else 'trang_loi'] += 1
-                if pr.status == 'ok' and pr.engine != 'text-layer':
+                if pr.status == 'ok' and pr.engine not in ('text-layer', 'qr'):        # 'qr': thẻ đọc từ mã QR, không gửi model
                     stats['trang_tesseract' if pr.engine.startswith('tesseract') else 'trang_llm'] += 1
                 if pr.engine == 'text-layer':
                     stats['trang_text_layer'] += 1
