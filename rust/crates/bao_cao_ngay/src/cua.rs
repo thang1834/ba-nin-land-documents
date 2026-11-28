@@ -593,6 +593,12 @@ pub fn sua_json(s: &Sua) -> Value {
             x["gia_tri"] = gt_json(gia_tri);
             x
         }
+        Sua::DatChu { sheet, dong, cot, gia_tri } => {
+            let mut x = o(sheet, *dong, *cot);
+            x["lenh"] = json!("dat_chu");
+            x["gia_tri"] = gt_json(gia_tri);
+            x
+        }
         Sua::Kieu { sheet, dong, cot, doi } => {
             let DoiKieu {
                 phong,

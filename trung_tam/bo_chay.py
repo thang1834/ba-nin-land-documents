@@ -108,6 +108,7 @@ def ghi_bieu_1(duong, dl):
     """Danh sách đã làm (da_lam.DaLam dựng từ CSDL) → file BIEU 01 tối giản mà da_lam.doc_file đọc lại ra đúng danh sách đó: tiêu đề
     ở dòng 1, mỗi dòng dữ liệu đặt đúng số dòng `dong` của file gốc (log Bước 5 "dòng N" vẫn dò được trong file thật)."""
     _, _, da_lam = SS.loi()
+    import excel_io                             # scripts/ (SS.loi đặt đường dẫn)
     theo_dong = {}
     for nhom in (dl.ma, dl.to_thua):
         for ds in nhom.values():
@@ -122,8 +123,8 @@ def ghi_bieu_1(duong, dl):
     for dong, d in sorted(theo_dong.items()):
         to, _, thua = (d['to_thua'] or '').partition('_')
         for khoa, v in (('ma', d['ma'] or None), ('chu', d.get('chu')), ('to', to or None), ('thua', thua or None), ('dia_chi', d.get('dia_chi'))):
-            if v not in (None, ''):
-                ws.cell(dong, COT_BIEU_1[khoa]).value = v
+            if v not in (None, ''):                 # mã / chủ / địa chỉ '=…' là ô chữ: da_lam đọc lại đúng chữ, không ra ô trống
+                excel_io.dat_chu(ws.cell(dong, COT_BIEU_1[khoa]), v)
     duong.parent.mkdir(parents=True, exist_ok=True)
     wb.save(duong)
 

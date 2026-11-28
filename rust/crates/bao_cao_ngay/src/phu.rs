@@ -321,6 +321,7 @@ fn sheet_phu(so: &mut So, ten: &str, tieu_de: &str, chu_thich: &str, cot: &[(&st
                     Dang {
                         canh: Some(if c == 1 { "center" } else { "left" }),
                         xuong_dong: true,
+                        chu: true,
                         ..Dang::default()
                     },
                 )?;
