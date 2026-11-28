@@ -29,7 +29,7 @@ Luồng Excel đất đai (Bước 0, 1 — kèm Bước 2 sổ theo dõi) ở m
 
 Người dùng **không phải cài gì**: giao diện là bản web của máy chủ trung tâm — mở `https://banin.id.vn` bằng trình duyệt hoặc app **Bá Nin** (mục 2b, 2d). Phần dưới chỉ dành cho **máy thợ** (máy quản trị nhận việc OCR, đọc mã, đọc bản đồ) và người bảo trì chạy lệnh từ mã nguồn:
 
-1. Cài Python 3.11+ và thư viện: mở PowerShell tại thư mục dự án, chạy `pip install -r requirements.txt -r requirements-cpu.txt -c constraints.txt`. Máy đọc RapidOCR bằng card màn hình (GPU) **bỏ** `-r requirements-cpu.txt` — file đó cài onnxruntime bản CPU, đè mất bản GPU (cách cài bản GPU: `docs/cai-dat.md` mục 1).
+1. Cài Python 3.11+ và thư viện: mở PowerShell tại thư mục dự án, chạy `pip install -r requirements.txt -c constraints.txt`.
 2. Cài **LibreOffice** (xem `docs/cai-dat.md`) để tính lại công thức báo cáo và đọc .xls. Tesseract không cần nữa (đang tắt).
 3. OCR bằng AI (mặc định): máy đang chạy **9router** (`http://localhost:20128`). Vào dashboard → *API Keys* → tạo khóa, rồi nhờ người quản trị đặt một lần trên máy: tạo file `.secrets\khoa_api.env` trong thư mục dự án có dòng `NINE_ROUTER_API_KEY=<khóa>` (hoặc `setx NINE_ROUTER_API_KEY "<khóa>"` rồi mở lại PowerShell). Giao diện web không có chỗ nhập khóa. **OCR chỉ chạy ở máy thợ có 9router** (quyết định 28/10/2026): trang Chạy bước OCR ghi *9router trên máy này: sẵn sàng* / *không kết nối được (…)* của máy thợ nhận việc; người khác vẫn đưa hồ sơ lên và rà soát được; luồng Excel không cần khóa.
 4. Kiểm tra mọi thứ sẵn sàng (không tham số: kiểm cả hai luồng; lệnh kiểm riêng từng luồng ở mục 4 và 5 — giao diện không có bước kiểm riêng (Bước 0 của trang Chạy bước Excel bỏ từ 28/11/2026); Bước 1 và Bước 4 tự kiểm khi chạy):

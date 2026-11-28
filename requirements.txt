@@ -1,6 +1,7 @@
 # Thư viện Python cho dự án Bá Nin Land Documents (đã kiểm thử với Python 3.13 trên Windows 11, 22/10/2026)
-# Cài: pip install -r requirements.txt -r requirements-cpu.txt -c constraints.txt  (máy dùng GPU: thay -r requirements-cpu.txt bằng
-# bản onnxruntime GPU — xem mục RapidOCR dưới)
+# Cài (máy chính / máy thợ, như README và CI):
+#   pip install -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
+# Máy dùng GPU cho RapidOCR: bỏ -r requirements-cpu.txt, cài bản onnxruntime GPU riêng — xem mục RapidOCR dưới.
 # Ngoài pip còn cần: LibreOffice (tính lại công thức, đọc .xls); OCR chạy qua 9router (docs/cai-dat.md).
 # Tesseract OCR 5.x (UB-Mannheim) + tools/tessdata/vie.traineddata: tùy chọn, đang tắt (config.TESSERACT_ENABLED = False, 22/10/2026).
 
@@ -13,7 +14,7 @@ python-docx>=1.1
 
 # Đọc PDF, render trang, OCR cục bộ
 pypdf>=6.21.4
-pypdfium2>=4.30
+pypdfium2>=5          # 28/11/2026: bản Rust (pdfium_7881) dựa pdfium của gói 5.x
 Pillow>=10.0
 pytesseract>=0.3.10
 
@@ -26,7 +27,9 @@ requests>=2.31
 # onnxruntime KHÔNG nằm ở đây (28/11/2026): ba bản onnxruntime / onnxruntime-gpu / onnxruntime-directml dùng chung một thư mục, chỉ
 # cài MỘT — ghi bản CPU ở đây thì máy GPU chạy lại pip install -r requirements.txt bị bản CPU cài đè (RapidOCR lặng lẽ chạy CPU).
 # Máy không dùng GPU: cài kèm -r requirements-cpu.txt. Máy GPU: cài "onnxruntime-gpu[cuda,cudnn]" (chỉ NVIDIA, kèm CUDA / cuDNN
-# ~2 GB) hoặc "onnxruntime-directml" (card bất kỳ có DirectX 12, ~25 MB) — docs/cai-dat.md mục 1. toa_do tự chạy GPU
+# ~2 GB) hoặc "onnxruntime-directml" (card bất kỳ có DirectX 12, ~25 MB) — docs/cai-dat.md mục 1. DirectML CHỈ cho bản Python:
+# onnxruntime-directml mới nhất trên PyPI là 1.24.x, OCR bản Rust (ort api-31 — banin-ocr, BANIN_OCR_RUST, banin buoc-4) không nạp
+# được; máy chạy OCR bản Rust cần onnxruntime CPU hoặc onnxruntime-gpu 1.31.1. toa_do tự chạy GPU
 # (config.RAPIDOCR_GPU); không có thì CPU, tối đa nửa số luồng CPU (config.RAPIDOCR_LUONG_CPU).
 rapidocr>=3.10
 

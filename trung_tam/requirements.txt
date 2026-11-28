@@ -1,6 +1,6 @@
-# Thư viện riêng của máy chủ trung tâm (trung_tam/, docs/may-chu-trung-tam.md) — ngoài requirements.txt chính để gói Windows
-# (dong_goi cài mọi dòng của requirements.txt) không kéo theo thứ chỉ máy chủ dùng. Bản ghim nằm chung constraints.txt.
-# Cài:  pip install -r requirements.txt -r trung_tam/requirements.txt -c constraints.txt
+# Thư viện riêng của máy chủ trung tâm (trung_tam/, docs/may-chu-trung-tam.md). Bản ghim nằm chung constraints.txt.
+# Cài:  pip install -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
+#       (máy GPU: bỏ -r requirements-cpu.txt — docs/cai-dat.md mục 1)
 sqlalchemy>=2.0
 alembic>=1.13
 psycopg[binary]>=3.2

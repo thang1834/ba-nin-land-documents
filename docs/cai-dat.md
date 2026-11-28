@@ -14,16 +14,16 @@ Mục lục
 
 ## 1. Python và thư viện
 
-Máy **không** dùng GPU cho RapidOCR (máy chạy CI, máy chủ trung tâm, máy văn phòng không card rời):
+Một lệnh cho máy chính / máy thợ (như README và CI; `trung_tam/requirements.txt` là thư viện của máy chủ trung tâm, máy thợ chạy bản mã của nó):
 
 ```bash
-pip install -r requirements.txt -r requirements-cpu.txt -c constraints.txt
+pip install -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
 ```
 
-Máy **dùng GPU** (máy chính, máy thợ có card — mục *Chạy bằng GPU* dưới): bỏ `-r requirements-cpu.txt`, bản onnxruntime GPU cài riêng một lần:
+Máy **dùng GPU** cho RapidOCR (mục *Chạy bằng GPU* dưới): cùng lệnh đó nhưng **bỏ** `-r requirements-cpu.txt`; bản onnxruntime GPU cài riêng một lần:
 
 ```bash
-pip install -r requirements.txt -c constraints.txt
+pip install -r requirements.txt -r trung_tam/requirements.txt -c constraints.txt
 ```
 
 **Vì sao tách `requirements-cpu.txt`** (28/11/2026): ba gói `onnxruntime` (CPU), `onnxruntime-gpu` (CUDA), `onnxruntime-directml` cùng ghi vào một thư mục `onnxruntime` — chỉ được cài **một**. Trước đó `requirements.txt` ghi `onnxruntime>=1.20`, nên máy GPU chạy lại `pip install -r requirements.txt` bị bản CPU cài đè lên bản GPU (28/11/2026 máy chính bị như vậy: RapidOCR Python lặng lẽ chạy CPU, bản Rust nạp CUDA lỗi). Nay `requirements.txt` không còn gói onnxruntime nào; máy CPU cài kèm `requirements-cpu.txt` (đúng một dòng `onnxruntime>=1.20`), máy GPU không bao giờ cài file đó. `constraints.txt` vẫn ghim cả `onnxruntime` lẫn `onnxruntime-gpu` (cùng số) — ràng buộc chỉ áp cho gói được cài, không tự cài thêm gói nào.
@@ -36,7 +36,7 @@ Hai gói **tùy chọn** `rapidocr` (trong `requirements.txt`), `onnxruntime` (t
 
 **Chạy bằng GPU** (10–11/2026): RapidOCR (tọa độ ô ở Bước 4, đọc mã ở trang Đổi tên theo mã GCN) chạy được trên card màn hình. Hai cách, chọn **một** (cùng ghi vào thư mục `onnxruntime` — không cài chồng):
 
-- **DirectML** (khuyên dùng, 11/11/2026): gói `onnxruntime-directml` (~25 MB) chạy trên **card bất kỳ có DirectX 12** — NVIDIA, AMD, Intel, cả card tích hợp — không cần CUDA. Đo trên một trang GCN thật: RTX 3070 Laptop 0,40 s/trang, card tích hợp AMD Radeon của Ryzen 9 5900HS 0,79 s/trang, CPU một luồng 2,6–2,9 s/trang; trang Đổi tên đọc mã 2,1 giây/file mà chỉ chiếm khoảng một nhân CPU (CPU: 10 giây/file một luồng, 5,9 giây/file khi chiếm 7 nhân). Máy có cả card rời lẫn card tích hợp: chọn card mạnh nhất (`toa_do.DML_CAU_HINH`). Trên RTX 3070 Laptop đọc mã còn nhanh hơn bản CUDA (1,95 so với 2,96 giây/file, cùng 10 file).
+- **DirectML** (khuyên dùng, 11/11/2026): gói `onnxruntime-directml` (~25 MB) chạy trên **card bất kỳ có DirectX 12** — NVIDIA, AMD, Intel, cả card tích hợp — không cần CUDA. Đo trên một trang GCN thật: RTX 3070 Laptop 0,40 s/trang, card tích hợp AMD Radeon của Ryzen 9 5900HS 0,79 s/trang, CPU một luồng 2,6–2,9 s/trang; trang Đổi tên đọc mã 2,1 giây/file mà chỉ chiếm khoảng một nhân CPU (CPU: 10 giây/file một luồng, 5,9 giây/file khi chiếm 7 nhân). Máy có cả card rời lẫn card tích hợp: chọn card mạnh nhất (`toa_do.DML_CAU_HINH`). Trên RTX 3070 Laptop đọc mã còn nhanh hơn bản CUDA (1,95 so với 2,96 giây/file, cùng 10 file). **Chỉ cho bản Python** (28/11/2026): `onnxruntime-directml` mới nhất trên PyPI là 1.24.x, còn OCR bản Rust (`ort` bật `api-31` — `banin-ocr`, `BANIN_OCR_RUST`, `banin buoc-4`) đòi onnxruntime từ 1.31 nên không nạp được DLL DirectML đó; máy chạy OCR bản Rust cài onnxruntime CPU (`requirements-cpu.txt`) hoặc `onnxruntime-gpu` 1.31.1 (bản CUDA dưới).
 - **CUDA** (10/11/2026, chỉ NVIDIA): `onnxruntime-gpu[cuda,cudnn]` kèm thư viện CUDA / cuDNN qua pip (~2 GB, không cần CUDA Toolkit) — đo trên RTX 3070 Laptop: CPU mỗi trang giảm từ ~15 giây xuống ~1,2 giây.
 
 Cài khi **không có** Bước 4, trang Đổi tên hay giao diện nào đang chạy (Windows khóa file DLL đang dùng, cài dở thì hỏng gói):

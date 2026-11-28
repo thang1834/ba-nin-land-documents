@@ -215,7 +215,7 @@ Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồ
 ## 4. Cài đặt — ghi chú
 
 ```bash
-pip install -r requirements.txt -r requirements-cpu.txt -c constraints.txt   # máy GPU: bỏ requirements-cpu.txt (docs/cai-dat.md mục 1)
+pip install -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt   # máy GPU: bỏ requirements-cpu.txt (docs/cai-dat.md mục 1)
 ```
 
 - Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
