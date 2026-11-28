@@ -41,6 +41,7 @@
 // "Bỏ đơn đang nhập?": bỏ ngay, thông báo có nút Hoàn tác trả lại form + phiên đơn (don.ts: chupBo / hoanTacBo); đơn đã lưu đang sửa
 // vẫn hỏi. Đơn đã lưu đang sửa cũng có bản nháp (don.ts: KHOA_NHAP_SUA) — F5 rồi bấm lại đúng đơn đó thì các ô sửa dở về lại.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts } from '@nuxt/ui/composables'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { LoiApi } from '../api/client'
@@ -167,6 +168,18 @@ const moDon = useHanhDong(async (id: string) => {
     throw e
   }
 })
+// 28/11/2026 (Ctrl K — tìm toàn cục): ?mo=<id đơn> nạp đúng đơn đã lưu vào form như bấm đơn đó ở cột Theo ngày (form đang có chữ thì hỏi
+// / có Hoàn tác như thường) — sau khi trang đã nạp mặc định của địa bàn; đọc xong thì bỏ khỏi địa chỉ.
+const route = useRoute()
+const router = useRouter()
+watch([() => route.query.mo, md], () => {
+  const id = route.query.mo
+  if (!md.value || typeof id !== 'string' || !/^\d+$/.test(id)) return
+  const con = { ...route.query }
+  delete con.mo
+  void router.replace({ query: con })
+  void truocKhiBo(() => moDon.chay(id))
+}, { immediate: true })
 
 const moLuuTt = ref(false)
 // 24/11/2026 — Phiếu kê thửa (components/nhap_don/PhieuKeThua.vue): in phiếu trắng cho bà con tự ghi các thửa, đọc phiếu đã ghi rồi
