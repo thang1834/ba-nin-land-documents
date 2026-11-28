@@ -55,7 +55,7 @@ describe('bản đồ: tìm theo tên chủ', () => {
     document.body.appendChild(el)
     const timChu = vi.fn(async () => ({ co_buoc_1: true, loi: '', tong: 2, ds: DS }))
     const moThua = vi.fn()
-    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu, moThua })
+    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu, moThua, moIn: () => {} })
     bd.datDuLieu(to73)
     const o = el.querySelector<HTMLInputElement>('.bdk-tim')!, ds = el.querySelector<HTMLElement>('.bdk-ds')!
     const tb = el.querySelector<HTMLElement>('.bdk-tb')!
@@ -115,7 +115,7 @@ describe('bản đồ: dòng đang đọc tờ', () => {
   it('hiện câu giữa khung trong lúc chờ máy chủ trả tờ, có tờ thì ẩn (khung không để trắng trơn)', () => {
     const el = document.createElement('div')
     document.body.appendChild(el)
-    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }), moThua: () => {} })
+    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }), moThua: () => {}, moIn: () => {} })
     const d = el.querySelector<HTMLElement>('.bdk-dang-nap')!
     expect(d.hidden).toBe(true)
     vi.useFakeTimers()
