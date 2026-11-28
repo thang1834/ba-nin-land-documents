@@ -16,6 +16,9 @@ Vòng đời:  cho ──nhận──▶ dang_lam ──xong──▶ xong
   không được giao.
 - Việc HẸN GIỜ (`khong_truoc`): đang chờ mà chưa tới giờ đó thì chưa giao; người xếp dời giờ được (ghi sổ nền gom các lần lưu).
 - Việc quá hạn mà đã nhận đủ SO_LAN_TOI_DA lần: không giao nữa, đặt `loi` kèm câu cho người dùng (việc làm sập máy lần nào cũng sập).
+- QUÉT (tra_qua_han — máy làm việc của máy chủ gọi mỗi phút, KT-4 28/11/2026): việc quá hạn thuê hơn TRA_SAU_GIAY giây tự về `cho` (đủ
+  SO_LAN_TOI_DA lần thì `loi`) dù không máy nào hỏi việc — máy thợ ngủ / mất mạng ngắn vẫn kịp gia hạn tiếp như trước.
+- TRẢ LẠI (tra_lai): máy đang giữ dừng giữa chừng (nhận SIGTERM khi khởi động lại dịch vụ) trả việc về `cho` ngay, không chờ hết thuê.
 Mọi chuyển trạng thái phát sự kiện `viec` (SSE) trong cùng giao dịch; thời điểm lấy now() của CSDL."""
 
 from datetime import datetime, timedelta, timezone
@@ -33,6 +36,9 @@ DANG_MO = ('cho', 'dang_lam')
 MAT_VIEC = 'mat_viec'                       # 409 — máy này không còn giữ việc
 DA_KET_THUC = 'viec_da_ket_thuc'            # 409 — hủy một việc đã xong / lỗi / hủy
 CHI_MAY_CHU = ('buoc_1',)                   # 18/11/2026: Bước 1 chạy trên máy chủ (trung_tam/buoc_1.py), không giao máy thợ nữa
+TRA_SAU_GIAY = 1800                         # quét: quá hạn thuê chừng này giây mới trả về hàng (máy còn sống mà chậm báo vẫn giữ được việc)
+CAU_VE_HANG = 'Máy đang làm việc này mất liên lạc quá lâu — việc đã về hàng đợi, sẽ làm lại từ đầu.'
+CAU_DUNG = 'Máy làm việc dừng giữa chừng (khởi động lại dịch vụ) — việc đã về hàng đợi, sẽ làm lại từ đầu.'
 
 
 def _gio(t):
@@ -75,6 +81,29 @@ def tao(phien, nguoi_tao_id, dia_ban_id, loai, tham_so=None, phien_ocr_id=None, 
     return _phat(phien, v, 'them')
 
 
+def _ngung(phien, v):
+    """Việc quá hạn thuê đã nhận đủ SO_LAN_TOI_DA lần (dòng đã khóa) → `loi`, không giao lại."""
+    v.trang_thai, v.xong_luc, v.han_thue = 'loi', func.now(), None
+    v.loi = (f'Máy làm việc này đã ngừng giữa chừng {v.so_lan_nhan} lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại '
+             'việc nếu vẫn cần.')
+    _phat(phien, v)
+
+
+def tra_qua_han(phien, sau_giay=TRA_SAU_GIAY):
+    """Lượt quét: mọi việc đang làm đã quá hạn thuê hơn `sau_giay` giây (máy giữ nó đã chết / mất liên lạc lâu) → về `cho` (bỏ máy
+    nhận, hạn thuê; câu CAU_VE_HANG), đã nhận đủ SO_LAN_TOI_DA lần thì `loi` như nhan(). Theo thứ tự id, dòng đang bị khóa thì bỏ qua
+    (lượt sau). → số việc đã đổi. Máy cũ tỉnh lại sau đó gia hạn / báo xong nhận 409 mat_viec như khi máy khác đã nhận."""
+    cac = phien.execute(select(M.Viec).where(M.Viec.trang_thai == 'dang_lam', M.Viec.han_thue < func.now() - timedelta(seconds=sau_giay))
+                        .order_by(M.Viec.id).with_for_update(skip_locked=True)).scalars().all()
+    for v in cac:
+        if v.so_lan_nhan >= SO_LAN_TOI_DA:
+            _ngung(phien, v)
+        else:
+            v.trang_thai, v.thiet_bi_nhan_id, v.han_thue, v.thong_bao = 'cho', None, None, CAU_VE_HANG
+            _phat(phien, v)
+    return len(cac)
+
+
 def nhan(phien, thiet_bi_id, cac_loai, dia_ban_id=None, giay_thue=GIAY_THUE_MAC_DINH, nguoi_dung_id=None):
     """Máy làm việc xin một việc thuộc `cac_loai` → Viec đã giao cho thiết bị này, hoặc None khi không có gì để làm. nguoi_dung_id: chủ
     của thiết bị (máy thợ) — nhận cả việc nhắm máy thợ của người đó (tham_so.may_tho_cua)."""
@@ -90,10 +119,7 @@ def nhan(phien, thiet_bi_id, cac_loai, dia_ban_id=None, giay_thue=GIAY_THUE_MAC_
     qua_han = (M.Viec.trang_thai == 'dang_lam') & (M.Viec.han_thue < func.now())
     for v in phien.execute(select(M.Viec).where(*loc, qua_han, M.Viec.so_lan_nhan >= SO_LAN_TOI_DA)
                            .with_for_update(skip_locked=True)).scalars().all():
-        v.trang_thai, v.xong_luc, v.han_thue = 'loi', func.now(), None
-        v.loi = (f'Máy làm việc này đã ngừng giữa chừng {v.so_lan_nhan} lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại '
-                 'việc nếu vẫn cần.')
-        _phat(phien, v)
+        _ngung(phien, v)
     den_gio = M.Viec.khong_truoc.is_(None) | (M.Viec.khong_truoc <= func.now())            # việc hẹn giờ chưa tới giờ: chưa giao
     v = phien.execute(select(M.Viec).where(*loc, ((M.Viec.trang_thai == 'cho') & den_gio) | qua_han).order_by(M.Viec.id).limit(1)
                       .with_for_update(skip_locked=True)).scalar()
@@ -155,6 +181,21 @@ def bao_loi(phien, thiet_bi_id, id_, lan_nhan, cau, thu_lai=False, ket_qua=None)
         if ket_qua is not None:
             v.ket_qua = ket_qua
     return _phat(phien, v)
+
+
+def tra_lai(phien, thiet_bi_id, id_, lan_nhan, cau=CAU_DUNG):
+    """Máy đang giữ việc dừng giữa chừng (SIGTERM — trung_tam/lam_viec.py): trả việc về `cho` ngay để lượt nhận sau làm lại, không chờ
+    hết hạn thuê. so_lan_nhan giữ nguyên ở đây nhưng lượt nhận sau vẫn cộng 1 như mọi lần nhận — so_lan_nhan cũng là mã lần nhận chống
+    máy cũ ghi đè, nên không lùi lại được; vì vậy lần dừng êm VẪN tính vào trần SO_LAN_TOI_DA (xét lúc việc quá hạn thuê / báo lỗi thử
+    lại): dừng êm 2 lần rồi máy chết 1 lần thì việc thành `loi`. → True; máy không còn giữ đúng lần nhận đó (đã xong / lỗi / hủy / máy
+    khác nhận) hay không có việc → False, không ghi gì."""
+    try:
+        v = _dang_giu(phien, thiet_bi_id, id_, lan_nhan)
+    except LoiApi:
+        return False
+    v.trang_thai, v.thiet_bi_nhan_id, v.han_thue, v.thong_bao = 'cho', None, None, cau
+    _phat(phien, v)
+    return True
 
 
 def huy(phien, id_):

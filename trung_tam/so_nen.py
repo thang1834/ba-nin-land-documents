@@ -232,6 +232,7 @@ def lam(nha_may, kho, viec_id, lan_nhan, chay=None):
                 p.rollback()
             tom_tat, log_sach, ap = tinh()
             with nha_may.begin() as p:
+                TD.khoa_ghi_so(p, dia_ban_id)                       # Bước 5 ở làn kia có thể đang ghi cùng sổ
                 lich_su.dat_viec(p, nguoi_xep)
                 so = ap(p) if ap else None
                 if so is not None:
