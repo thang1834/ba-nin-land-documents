@@ -204,6 +204,8 @@ pub async fn gui_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .filter(|p| !p.la_tep)
         .and_then(|p| LOAI.iter().copied().find(|l| l.as_bytes() == p.du_lieu))
         .ok_or(Loi::Nhuong("loai lạ: FastAPI báo 422"))?;
+    // đơn (khóa hàng) + quyền sửa TRƯỚC khi xét ảnh (BM-11 — bản Python kiểm quyền rồi mới đọc thân)
+    let d = cua(g, id).await?;
     let du_lieu = Bytes::copy_from_slice(anh.du_lieu);
     if du_lieu.len() > ANH_TOI_DA {
         return Err(Loi::Nhuong("ảnh quá 25 MB: bản Python trả 413"));
@@ -216,7 +218,6 @@ pub async fn gui_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             Some(("truong", json!("anh"))),
         ));
     }
-    let d = cua(g, id).await?;
     let d = nhan_anh(g, &goc, d, loai, du_lieu).await?;
     Ok(tra_tho(StatusCode::OK, d.json(false)?))
 }

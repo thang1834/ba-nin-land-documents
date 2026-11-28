@@ -77,10 +77,10 @@ pub fn doc<'a>(dau: &HeaderMap, than: &'a [u8]) -> Kq<Vec<Phan<'a>>> {
     }
 }
 
-/// Tuyến có tham số form (File / Form): FastAPI đọc form (`request.form()`) TRƯỚC mọi dependency, kể cả xác thực — multipart mà
-/// python-multipart báo lỗi (thiếu ranh giới, thân hỏng, quá nhiều phần…) hay form urlencoded quá nhiều trường là 400 ngay, chưa cần
-/// đăng nhập. Bản Rust không viết lại lỗi đó: thân form mà bản Rust không đọc chắc được → nhường trước khi xác thực. Content-Type khác
-/// (hay không có): Starlette không đọc thân, xác thực chạy trước như thường.
+/// Tuyến nhận tệp: multipart mà python-multipart báo lỗi (thiếu ranh giới, thân hỏng, quá nhiều phần…) hay form urlencoded là việc
+/// của bản Python — từ 28/11/2026 (BM-11, trung_tam/tai_len.py) bản Python xác thực + kiểm quyền rồi mới đọc form (401 / 403 / 404 trước
+/// 400); trước đó FastAPI đọc form trước mọi dependency. Bản Rust không viết lại lỗi đó: thân form mà bản Rust không đọc chắc được →
+/// nhường ngay (Python trả đúng thứ tự của nó). Content-Type khác (hay không có): như thường.
 pub fn hong_truoc_xac_thuc(dau: &HeaderMap, than: &[u8]) -> Kq<()> {
     let Some(loai) = dau.get(header::CONTENT_TYPE) else {
         return Ok(());
