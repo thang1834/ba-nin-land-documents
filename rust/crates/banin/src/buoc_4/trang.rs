@@ -1,7 +1,8 @@
 //! Đọc mọi trang của một PDF như `extract.read_pdf` (engine 'llm', Tesseract tắt): dựng ảnh trang (`pdf.rs`) ghi PNG vào thư mục tạm của
 //! hồ sơ (`<tên>_p<n>.png` — JSON chỉ giữ tên), lớp chữ ≥ 40 ký tự thì 'text-layer', còn lại gửi LLM (`llm_ocr::doc_trang`) —
-//! `config.LLM_PAGE_WORKERS` trang của một file cùng lúc —, mỗi trang: hỏi hướng (PROMPT_GOC, ảnh 600 px), đọc, trang GCN có dòng ngày ký /
-//! vào sổ thì đọc lại dòng viết tay (PROMPT_VIET_TAY). Câu log từng trang như `llm_page`.
+//! `config.LLM_PAGE_WORKERS` trang của một file cùng lúc —, mỗi trang: hỏi hướng (PROMPT_GOC, ảnh 600 px), đọc, trang có dòng ngày ký /
+//! vào sổ thì đọc lại dòng viết tay (PROMPT_VIET_TAY) — chỉ file GCN (`doc_lai_viet_tay`, 28/11/2026: thẻ CCCD có nhãn "Ngày, tháng, năm
+//! sinh", trước đây trang GT nào cũng bị gửi thêm một lần vô ích). Câu log từng trang như `llm_page`.
 //!
 //! Lớp chữ (`text_layer` = pypdf `extract_text`) chưa có bản Rust: PDF mà pdfium thấy có chữ thì hỏi trợ thủ Python
 //! `scripts/ocr/lop_chu.py` (bản Python chính `text_layer`); không chạy được → lỗi của PDF (nơi gọi đã nhường trước khi ghi gì nếu biết
@@ -31,6 +32,8 @@ pub const LLM_PAGE_WORKERS: usize = 4;
 pub const LLM_TIMEOUT: f64 = 75.0;
 /// `config.LLM_RETRY_MAX_SIDE`
 pub const LLM_RETRY_MAX_SIDE: u32 = 1400;
+/// `config.LLM_MAX_SIDE_GT` (0 = `LLM_MAX_SIDE` của crate llm_ocr): cạnh dài ảnh gửi model cho file GT
+pub const LLM_MAX_SIDE_GT: u32 = 1400;
 
 /// Một trang đã đọc: dữ liệu cho đọc trường + mục `pages` của JSON hồ sơ.
 pub struct TrangDoc {
@@ -163,14 +166,22 @@ struct TrangLlm {
 }
 
 /// `extract.llm_page` → (trang | None, lý do)
-fn llm_page(llm: &Llm, anh: &AnhTam, ten_file: &str, so_trang: i64, so: &Mutex<JTu>) -> Result<(Option<TrangLlm>, String), LoiHoSo> {
+fn llm_page(
+    llm: &Llm,
+    anh: &AnhTam,
+    ten_file: &str,
+    so_trang: i64,
+    doc_lai_viet_tay: bool,
+    max_side: Option<u32>,
+    so: &Mutex<JTu>,
+) -> Result<(Option<TrangLlm>, String), LoiHoSo> {
     let t0 = Instant::now();
     // detect_rotation(ROTATE_DETECT='llm'): lỗi bất kỳ → 0
     let rot = match transcribe(llm, anh, 0, Some(PROMPT_GOC), Some(600), so) {
         Ok((Some(t), _)) => goc_tra_loi(t.trim()),
         _ => 0,
     };
-    let (text, how) = transcribe(llm, anh, rot, None, None, so)?;
+    let (text, how) = transcribe(llm, anh, rot, None, max_side, so)?;
     let Some(text) = text else {
         let mo_ta = mo_ta_nguyen_nhan(nguyen_nhan(&how), std::slice::from_ref(&how)).unwrap_or_else(|_| how.clone());
         in_dong(&format!(
@@ -181,8 +192,8 @@ fn llm_page(llm: &Llm, anh: &AnhTam, ten_file: &str, so_trang: i64, so: &Mutex<J
     };
     let text = nfc(&text.replace('\r', ""));
     let mut focus = String::new();
-    if co_dong_viet_tay(&text) {
-        let (t2, _) = transcribe(llm, anh, rot, Some(PROMPT_VIET_TAY), None, so)?;
+    if doc_lai_viet_tay && co_dong_viet_tay(&text) {
+        let (t2, _) = transcribe(llm, anh, rot, Some(PROMPT_VIET_TAY), max_side, so)?;
         focus = nfc(&t2.unwrap_or_default().replace('\r', ""));
     }
     in_dong(&format!(
@@ -243,8 +254,16 @@ fn dai(s: &str) -> usize {
     s.chars().count()
 }
 
-/// `extract.read_pdf(pdf, tam, engine='llm')`. Trang lỗi LLM → status 'loi'. `so`: sổ đếm lời gọi model của hồ sơ.
-pub fn read_pdf(llm: &Llm, pdf_path: &Path, tam: &Path, so: &Mutex<JTu>) -> Result<Vec<TrangDoc>, LoiHoSo> {
+/// `extract.read_pdf(pdf, tam, engine='llm', doc_lai_viet_tay, max_side)`. Trang lỗi LLM → status 'loi'. `max_side`: cạnh dài ảnh của
+/// lượt đọc trang (None = `LLM_MAX_SIDE`). `so`: sổ đếm lời gọi model của hồ sơ.
+pub fn read_pdf(
+    llm: &Llm,
+    pdf_path: &Path,
+    tam: &Path,
+    doc_lai_viet_tay: bool,
+    max_side: Option<u32>,
+    so: &Mutex<JTu>,
+) -> Result<Vec<TrangDoc>, LoiHoSo> {
     let name = pdf_path.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let stem = cau_hinh::tep::than(&name).to_string();
     let anh = pdf::dung_trang(pdf_path).map_err(|e| match e {
@@ -276,7 +295,7 @@ pub fn read_pdf(llm: &Llm, pdf_path: &Path, tam: &Path, so: &Mutex<JTu>) -> Resu
             s.spawn(|| {
                 while let Some(i) = hang.lock().ok().and_then(|mut h| h.next()) {
                     let Some((n, p)) = rendered.get(i) else { break };
-                    let r = llm_page(llm, p, &name, *n, so);
+                    let r = llm_page(llm, p, &name, *n, doc_lai_viet_tay, max_side, so);
                     if let Ok(mut k) = ket.lock() {
                         k.push((i, r));
                     }

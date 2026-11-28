@@ -13,6 +13,7 @@
 // Thành phần Nuxt UI: USkeleton (KhungCho) lúc nạp lần đầu và lúc tính tab Theo thời gian, UBadge ở dòng phụ của ô số, UProgressGroup
 // "Rà soát cả địa bàn" (đã kiểm / loại bỏ / chưa kiểm cộng từ bảng theo thôn), UEmpty cho
 // phần chưa có dữ liệu.
+// 28/11/2026 (CN-4): quản trị viên có nút Đẩy dữ liệu từ máy quản trị cạnh ↻ (components/tien_do/DayDuLieu.vue).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { LoiApi } from '../api/client'
@@ -28,6 +29,7 @@ import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import BangTinh from '../components/tien_do/BangTinh.vue'
 import BaoCaoNgay from '../components/tien_do/BaoCaoNgay.vue'
+import DayDuLieu from '../components/tien_do/DayDuLieu.vue'
 import { boDanhDau, canChupMoc } from '../components/tien_do/moc'
 import { idDiaBan, tienDo, tuNapLai } from '../components/tien_do/nguon'
 import { tabTuUrl } from '../components/tien_do/tab'
@@ -232,6 +234,7 @@ const raSoat = computed(() => {
   <div class="flex flex-col gap-5">
     <div class="flex items-center justify-between gap-3">
       <span class="flex-1" />
+      <DayDuLieu />
       <UTooltip text="Đọc lại">
         <UButton icon="material-symbols-light:refresh" color="neutral" variant="ghost" aria-label="Đọc lại" :loading="docLai.dang.value"
                  @click="docLai.chay()" />
