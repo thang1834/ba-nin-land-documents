@@ -19,10 +19,13 @@ export function tieuDeXem(ho_ten: string, ma: string, loai: 'don' | 'cccd'): str
 
 // ---- Danh sách của cột theo ngày là UListbox của Nuxt UI v4 (29/11/2026 — DonTrungTam, TiepNhanTrungTam; trước là hàng nút tự dựng).
 /** Lớp `ui` của UListbox trong cột: bỏ khung + cuộn riêng của danh sách (cột đã cuộn ở `.dl-ds`), hàng không đệm (đệm ở `.dl-mo`, nền
- *  hàng ở `.dl-hang` của CotTheoNgay.vue); `dl-listbox` để phím của trang (← → lật trang, R xoay…) vẫn nhận khi con trỏ ở một hàng. */
+ *  hàng ở `.dl-hang` của CotTheoNgay.vue); `dl-listbox` để phím của trang (← → lật trang, R xoay…) vẫn nhận khi con trỏ ở một hàng.
+ *  Nền "hàng được tô" của UListbox chỉ hiện khi hàng có con trỏ bàn phím (focus-visible): Reka tô sẵn hàng đầu lúc dựng danh sách, trông
+ *  như đang chọn đơn / hồ sơ đầu dù chưa bấm (thử tay 29/11/2026). */
 export const UI_DS_COT = {
   root: 'ring-0 rounded-none overflow-visible', content: 'dl-listbox max-h-none overflow-visible', group: 'p-0',
-  item: 'p-0 gap-1 items-stretch cursor-pointer',
+  item: 'p-0 gap-1 items-stretch cursor-pointer data-highlighted:not-data-disabled:before:bg-transparent '
+    + 'data-highlighted:not-data-disabled:focus-visible:before:bg-elevated/50',
 }
 /** Id của hàng UListbox chứa `el` (UListbox không nhận thuộc tính riêng cho từng hàng → nội dung hàng mang `data-hang="<id>"`); không ở
  *  hàng nào → null. */
