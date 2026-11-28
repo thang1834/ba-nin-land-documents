@@ -121,7 +121,7 @@ onBeforeUnmount(() => { clearTimeout(henNhap); luuNhap() })
 // nhập?) khi đóng hẳn — sau hiệu ứng, muộn hơn nextTick — còn trả tiêu điểm về nút đang giữ tiêu điểm lúc mở hộp: khiHopDong
 // (closeAutoFocus của hai hộp) chặn việc đó khi form vừa về Đơn mới còn trống; đóng hộp mà form còn chữ (Thôi, Ở lại) thì như thường.
 const ID_HO_TEN = 'nd-ho-ten'
-const vaoHoTen = () => document.getElementById(ID_HO_TEN)?.focus()
+const vaoHoTen = () => document.querySelector<HTMLElement>(`#${ID_HO_TEN} input`)?.focus()
 let banBo: { b: BanBo; so: number } | null = null              // đơn mới vừa bỏ, chờ nút Hoàn tác (truocKhiBo)
 /** Phiên đơn = đơn đang mở trên máy chủ — rời đơn đó (Đơn mới, Thôi sửa, lưu xong, mở một đơn đã lưu) thì đóng nó; trừ đơn
  *  của bản chụp đang chờ Hoàn tác (banBo — đóng khi bản chụp bị bỏ). */
@@ -356,9 +356,11 @@ const mauTab = computed({ get: () => f.mau as string, set: v => { f.mau = v as M
 const CAU_PHAN_LOAI = 'Có trong danh sách phân loại Bước 1? ✓ có (tự điền Diện tích, Mục đích từ danh sách — sửa tay được), ✗ không — thửa còn phải xử lý'
 const NHAN_HOI_TO = 'Cách quy đổi số tờ bản đồ của địa bàn'
 const CAU_CHUA_BUOC1 = 'Địa bàn chưa có kết quả Bước 1 (danh sách phân loại) — không kiểm được thửa có trong danh sách hay không.'
-const ID_THOI_DIEM = 'nd-thoi-diem'
-// hai nấc của nút gạt kiểu thời điểm: chữ ngắn trên nút, tên đầy đủ (giá trị gửi máy chủ) khi rê chuột
-const KIEU_THOI_DIEM = [{ gia_tri: CHI_NAM, nhan: 'Năm' }, { gia_tri: NGAY_THANG_NAM, nhan: 'Ngày' }]
+const GOI_Y_DT_CHUNG = 'Diện tích sử dụng chung (m²) — để trống nếu cả thửa sử dụng riêng; sử dụng riêng = diện tích − sử dụng chung'
+// hai nấc của nút gạt kiểu thời điểm (UToggleGroup): chữ ngắn trên nút, tên đầy đủ (giá trị gửi máy chủ) ở aria-label
+const KIEU_THOI_DIEM = [{ value: CHI_NAM, label: 'Năm', 'aria-label': CHI_NAM }, { value: NGAY_THANG_NAM, label: 'Ngày', 'aria-label': NGAY_THANG_NAM }]
+/** UToggleGroup chọn một cho bấm lại mục đang chọn để bỏ chọn (giá trị null): ở đây luôn phải có một kiểu → bỏ qua null. */
+function doiKieuThoiDiem(v: unknown) { if (typeof v === 'string' && v) f.thoi_diem_kieu = v }
 const cacNam = computed(() => md.value ? dsNam(md.value.hom_nay) : [])
 let lanNguCanh = -1
 watch(() => trangThai.lanDoiNguCanh, n => { void napMacDinh(lanNguCanh >= 0 && n !== lanNguCanh); lanNguCanh = n }, { immediate: true })
@@ -1081,8 +1083,10 @@ usePhimTrang(() => [
           <!-- Ba tab mẫu đơn (11/11/2026 — tab thay ô chọn xổ; chữ "Mẫu đơn" đứng trước đã bỏ, tên chỉ còn ở aria-label), căn giữa hàng
                (người dùng chọn hàng tab: "center đi"); đường gạch chân chỉ dài bằng cụm tab, không kéo hết hàng ("cho phần gạch chân
                fit theo đi") — list rộng theo nội dung, tự căn giữa; hàng hẹp thì không tràn. Hàng cao bằng hàng nút của khung xem trước. -->
-          <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="w-full"
-                 :ui="{ list: 'w-fit max-w-full self-center' }" aria-label="Mẫu đơn" :title="sua ? CAU_KHOA_MAU : undefined" />
+          <UTooltip :text="CAU_KHOA_MAU" :disabled="!sua">
+            <UTabs v-model="mauTab" :items="MAU_CHON" :content="false" variant="link" size="sm" class="w-full"
+                   :ui="{ list: 'w-fit max-w-full self-center' }" aria-label="Mẫu đơn" />
+          </UTooltip>
           <!-- Các ô trong một khung viền, tự cuộn, mép trên / dưới ngang khung xem trước (11/11/2026, người dùng: "đóng khung lại") -->
           <!-- Enter ở ô gõ sang ô kế, Shift + Enter ô trước (18/11/2026 — phim-nhap.ts: ô chọn và lưới nhiều thửa giữ phím của chúng) -->
           <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto" @keydown="khiPhimForm">
@@ -1096,21 +1100,23 @@ usePhimTrang(() => [
 
           <p class="mt-2 font-semibold">1. Người sử dụng đất</p>
           <div class="grid grid-cols-6 gap-3">
-            <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput :id="ID_HO_TEN" v-model="f.ho_ten" class="w-full" :class="{ 'nd-so-lai': canSoLai('ho_ten') }" /></label>
+            <UFormField :id="ID_HO_TEN" label="Họ và tên" class="col-span-3"><UInput v-model="f.ho_ten" class="w-full" :class="{ 'nd-so-lai': canSoLai('ho_ten') }" /></UFormField>
             <!-- Năm sinh (16/11/2026, PL01 (2): "họ và tên bằng chữ in hoa, năm sinh theo giấy tờ nhân thân") — đọc thẻ có mã QR thì tự điền -->
-            <label class="col-span-1 flex flex-col gap-1 text-sm">Năm sinh<UInput v-model="f.nam_sinh" class="w-full" inputmode="numeric" /></label>
-            <label class="col-span-2 flex flex-col gap-1 text-sm">Số CCCD<UInput v-model="f.cccd" class="w-full" :class="{ 'nd-so-lai': canSoLai('cccd') }" /></label>
+            <UFormField label="Năm sinh" class="col-span-1"><UInput v-model="f.nam_sinh" class="w-full" inputmode="numeric" /></UFormField>
+            <UFormField label="Số CCCD" class="col-span-2"><UInput v-model="f.cccd" class="w-full" :class="{ 'nd-so-lai': canSoLai('cccd') }" /></UFormField>
           </div>
           <p v-if="canSoLai('ho_ten') || canSoLai('cccd')" class="flex items-center gap-2 text-sm text-[var(--gtdd-chu-phu)]">
             {{ CAU_SO_LAI }}
             <UButton label="Đã so khớp" color="neutral" variant="outline" size="xs" @click="daSoLai()" />
           </p>
-          <label class="flex flex-col gap-1 text-sm">Địa chỉ<OChon v-model="f.dia_chi" :items="dsThon" aria-label="Địa chỉ" /></label>
+          <UFormField label="Địa chỉ"><OChon v-model="f.dia_chi" :items="dsThon" aria-label="Địa chỉ" /></UFormField>
           <div class="grid grid-cols-2 gap-3">
-            <label class="flex flex-col gap-1 text-sm">Điện thoại<UInput v-model="f.dien_thoai" class="w-full" /></label>
-            <label class="flex flex-col gap-1 text-sm">Hộp thư điện tử<UInput v-model="f.email" class="w-full" /></label>
+            <UFormField label="Điện thoại"><UInput v-model="f.dien_thoai" class="w-full" /></UFormField>
+            <UFormField label="Hộp thư điện tử"><UInput v-model="f.email" class="w-full" /></UFormField>
           </div>
-          <UCheckbox :model-value="f.chung_quyen" :label="NHAN_CHUNG_QUYEN" :title="GOI_Y_CHUNG_QUYEN" @update:model-value="(v: boolean | 'indeterminate') => batChungQuyen(v === true)" />
+          <UTooltip :text="GOI_Y_CHUNG_QUYEN">
+            <UCheckbox :model-value="f.chung_quyen" :label="NHAN_CHUNG_QUYEN" @update:model-value="(v: boolean | 'indeterminate') => batChungQuyen(v === true)" />
+          </UTooltip>
           <template v-if="f.chung_quyen">
             <table class="nd-bang-cq" aria-label="Những người sử dụng chung thửa đất">
               <colgroup><col class="nd-col-stt"><col v-for="c in COT_CQ" :key="c.khoa" :style="c.rong ? { width: c.rong } : undefined"></colgroup>
@@ -1125,7 +1131,7 @@ usePhimTrang(() => [
               </tbody>
             </table>
             <div><UButton :label="themDuocNguoi(f.cq) ? NUT_THEM_NGUOI : CAU_DU_NGUOI" color="neutral" variant="ghost" size="sm"
-                         :disabled="!themDuocNguoi(f.cq)" :title="themDuocNguoi(f.cq) ? undefined : CAU_DU_NGUOI" @click="themNguoiCq" /></div>
+                         :disabled="!themDuocNguoi(f.cq)" @click="themNguoiCq" /></div>
           </template>
 
           <p class="mt-2 font-semibold">2. Thửa đất đăng ký</p>
@@ -1204,59 +1210,68 @@ usePhimTrang(() => [
           </template>
           <template v-else>
             <div class="grid grid-cols-4 gap-3">
-              <label class="flex flex-col gap-1 text-sm">
-                <span class="flex items-center gap-1">Thửa đất số<DauPhanLoai :kq="dauThua(f.to, f.thua)" /></span>
+              <UFormField>
+                <template #label><span class="flex items-center gap-1">Thửa đất số<DauPhanLoai :kq="dauThua(f.to, f.thua)" /></span></template>
                 <UInput v-model="f.thua" class="w-full" />
-              </label>
-              <label class="flex flex-col gap-1 text-sm">
+              </UFormField>
+              <UFormField>
                 <!-- dấu ? (11/11/2026): ô ghi tờ cấp 2 — rê chuột xem cách quy đổi số tờ của địa bàn (md.goi_y_to, nhiều dòng) -->
-                <span class="inline-flex items-center gap-1">Tờ bản đồ số
+                <template #label><span class="inline-flex items-center gap-1">Tờ bản đồ số
                   <!-- :ui content h-auto: hộp tooltip của Nuxt UI cao cố định một dòng (h-6), câu nhiều dòng sẽ tràn ra ngoài -->
                   <UTooltip :content="{ side: 'top' }" :delay-duration="150" :ui="{ content: 'h-auto items-start' }">
                     <template #content><p class="nd-goi-y">{{ md.goi_y_to }}</p></template>
                     <!-- tabindex -1: Chrome coi <svg> có trình nghe focus (của UTooltip) là điểm dừng Tab — Tab từ Thửa đất số phải vào thẳng ô Tờ -->
-                    <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" tabindex="-1" :aria-label="NHAN_HOI_TO" :title="md.goi_y_to" />
+                    <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" tabindex="-1" :aria-label="NHAN_HOI_TO" />
                   </UTooltip>
-                </span>
+                </span></template>
                 <UInput v-model="f.to" class="w-full" />
-              </label>
-              <label class="flex flex-col gap-1 text-sm">Diện tích (m²)<UInput v-model="f.dien_tich" class="w-full" /></label>
+              </UFormField>
+              <UFormField label="Diện tích (m²)"><UInput v-model="f.dien_tich" class="w-full" /></UFormField>
               <!-- PL01: "Diện tích: … m²: sử dụng chung: … m²; sử dụng riêng: … m²" — riêng = tổng − chung, trống: riêng = cả thửa -->
-              <label class="flex flex-col gap-1 text-sm" title="Diện tích sử dụng chung (m²) — để trống nếu cả thửa sử dụng riêng; sử dụng riêng = diện tích − sử dụng chung">Sử dụng chung (m²)<UInput v-model="f.dt_chung" class="w-full" /></label>
+              <UFormField>
+                <template #label><UTooltip :text="GOI_Y_DT_CHUNG"><span>Sử dụng chung (m²)</span></UTooltip></template>
+                <UInput v-model="f.dt_chung" class="w-full" />
+              </UFormField>
             </div>
-            <label class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất<OChon v-model="f.dia_chi_thua" :items="dsThon" aria-label="Địa chỉ thửa đất" /></label>
+            <UFormField label="Địa chỉ thửa đất"><OChon v-model="f.dia_chi_thua" :items="dsThon" aria-label="Địa chỉ thửa đất" /></UFormField>
             <div class="grid grid-cols-2 gap-3">
               <div class="flex flex-col gap-1 text-sm">
                 <!-- Thẻ mã đã chọn nằm TRONG khung ô, chỗ gõ ngay sau thẻ cuối (người dùng 11/11/2026, thấy thẻ rơi xuống dưới ô: "sao cứ
                      cho ra ngoài vậy"); Backspace khi chỗ gõ trống bỏ thẻ cuối. Nhãn không bọc khung: bấm × của thẻ không nhảy vào ô. -->
                 <span class="font-medium">Mục đích sử dụng (loại đất)</span>
                 <div class="nd-nhieu" @keydown="phimLoai" @click="vaoOLoai">
-                  <span v-for="m in f.loai[f.mau]" :key="m" class="nd-the" :title="tenLoai[m] || undefined">{{ m }}
-                    <button type="button" tabindex="-1" :aria-label="`Bỏ ${m}`" @click.stop="boLoai(m)">×</button></span>
+                  <UTooltip v-for="m in f.loai[f.mau]" :key="m" :text="tenLoai[m]" :disabled="!tenLoai[m]">
+                    <span class="nd-the">{{ m }}
+                      <UButton :icon="bieuTuong('dong')" color="neutral" variant="link" size="xs" tabindex="-1" :aria-label="`Bỏ ${m}`"
+                               class="nd-the__bo" @click.stop="boLoai(m)" /></span>
+                  </UTooltip>
                   <OChon v-model="themLoai" :items="dsLoai" aria-label="Mục đích sử dụng (loại đất)" />
                 </div>
               </div>
               <!-- Nút gạt Năm | Ngày ở cuối dòng nhãn (11/11/2026, người dùng: "gộp vào 1 line" — trước là hàng radio riêng dưới ô).
                    Nút gạt đứng SAU ô trong DOM (Tab: ô → nút gạt → ô kế), CSS đặt nó lên góc phải dòng nhãn. -->
-              <div class="nd-thoi-diem flex flex-col gap-1 text-sm">
-                <label :for="ID_THOI_DIEM" class="nd-thoi-diem__nhan">Sử dụng từ thời điểm</label>
+              <div class="nd-thoi-diem">
+                <UFormField label="Sử dụng từ thời điểm" :ui="{ label: 'pr-24' }">
                 <!-- Kiểu Năm là ô chọn năm (12/11/2026, người dùng: "là năm thì cho select năm"): xổ các năm từ năm nay lùi về 1900,
                      gõ vài số để lọc; chữ ngoài danh sách ("trước 1980") vẫn gõ thẳng vào ô như các ô chọn khác của trang. -->
-                <OChon v-if="f.thoi_diem_kieu === CHI_NAM" v-model="f.thoi_diem" :items="cacNam" :id-o="ID_THOI_DIEM" />
-                <UInput v-else :id="ID_THOI_DIEM" v-model="f.thoi_diem_ngay" type="date" min="1900-01-01" :max="md.hom_nay" class="w-full" />
-                <div class="nd-gat" role="radiogroup" aria-label="Kiểu thời điểm">
-                  <label v-for="k in KIEU_THOI_DIEM" :key="k.gia_tri" :title="k.gia_tri">
-                    <input v-model="f.thoi_diem_kieu" type="radio" name="nd-thoi-diem-kieu" :value="k.gia_tri">{{ k.nhan }}
-                  </label>
-                </div>
+                <OChon v-if="f.thoi_diem_kieu === CHI_NAM" v-model="f.thoi_diem" :items="cacNam" aria-label="Sử dụng từ thời điểm (năm)" />
+                <UInput v-else v-model="f.thoi_diem_ngay" type="date" min="1900-01-01" :max="md.hom_nay" class="w-full" />
+                </UFormField>
+                <!-- Nút gạt Năm | Ngày: UToggleGroup chọn một (bấm lại mục đang chọn không bỏ chọn — doiKieuThoiDiem chặn null) -->
+                <UToggleGroup :model-value="f.thoi_diem_kieu" :items="KIEU_THOI_DIEM" type="single" size="xs" color="neutral" variant="ghost"
+                              active-color="neutral" active-variant="solid" class="nd-gat" aria-label="Kiểu thời điểm"
+                              @update:model-value="doiKieuThoiDiem" />
               </div>
             </div>
             <div class="grid grid-cols-5 gap-3">
               <div class="col-span-2 flex flex-col gap-3">
-                <label class="flex flex-col gap-1 text-sm" :title="GOI_Y_THOI_HAN">Thời hạn đề nghị<OChon v-model="f.thoi_han" :items="md.thoi_han" aria-label="Thời hạn đề nghị" /></label>
+                <UFormField>
+                  <template #label><UTooltip :text="GOI_Y_THOI_HAN"><span>Thời hạn đề nghị</span></UTooltip></template>
+                  <OChon v-model="f.thoi_han" :items="md.thoi_han" aria-label="Thời hạn đề nghị" />
+                </UFormField>
               </div>
               <div class="col-span-3 flex flex-col gap-3">
-                <label class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng<OChon v-model="f.nguon_goc" :items="md.nguon_goc" aria-label="Nguồn gốc sử dụng" /></label>
+                <UFormField label="Nguồn gốc sử dụng"><OChon v-model="f.nguon_goc" :items="md.nguon_goc" aria-label="Nguồn gốc sử dụng" /></UFormField>
               </div>
             </div>
           </template>
@@ -1265,20 +1280,21 @@ usePhimTrang(() => [
           <p class="mt-2 font-semibold">3. Giấy tờ nộp kèm</p>
           <!-- Một dòng: nhãn (1) (2) (3) đứng trước ô (PR #158); khung hẹp thì mỗi ô một dòng -->
           <div class="nd-giay-to">
-            <label v-for="i in [0, 1, 2]" :key="i" class="flex min-w-0 items-center gap-2 text-sm">
-              <span class="nd-nhan">({{ i + 1 }})</span><UInput v-model="f.gt[i]" class="min-w-0 flex-1" :aria-label="`(${i + 1})`" />
-            </label>
+            <UFormField v-for="i in [0, 1, 2]" :key="i" :label="`(${i + 1})`" orientation="horizontal" class="min-w-0 items-center"
+                        :ui="{ wrapper: 'shrink-0', container: 'min-w-0 flex-1 mt-0' }">
+              <UInput v-model="f.gt[i]" class="w-full" :aria-label="`(${i + 1})`" />
+            </UFormField>
           </div>
 
           <!-- Ô riêng của Thông báo kết quả đăng ký đất đai (16/11/2026) — chỉ hiện khi khung xem trước đang ở Thông báo kết quả -->
           <template v-if="giay === 'tb'">
             <p class="mt-2 font-semibold">Thông báo kết quả đăng ký</p>
             <div class="grid grid-cols-2 gap-3">
-              <label class="flex flex-col gap-1 text-sm">Số thông báo<UInput v-model="f.tb.so" class="w-full" placeholder="để trống: viết tay" /></label>
-              <label class="flex flex-col gap-1 text-sm">Ngày thông báo<UInput v-model="f.tb.ngay" type="date" class="w-full" /></label>
+              <UFormField label="Số thông báo"><UInput v-model="f.tb.so" class="w-full" placeholder="để trống: viết tay" /></UFormField>
+              <UFormField label="Ngày thông báo"><UInput v-model="f.tb.ngay" type="date" class="w-full" /></UFormField>
             </div>
-            <label class="flex flex-col gap-1 text-sm">Nội dung xác nhận của UBND xã<UTextarea v-model="f.tb.xac_nhan" :rows="3" autoresize class="w-full" :placeholder="GOI_Y_XAC_NHAN" /></label>
-            <label class="flex flex-col gap-1 text-sm">Nơi nhận<UTextarea v-model="f.tb.noi_nhan" :rows="2" autoresize class="w-full" :placeholder="GOI_Y_NOI_NHAN" /></label>
+            <UFormField label="Nội dung xác nhận của UBND xã"><UTextarea v-model="f.tb.xac_nhan" :rows="3" autoresize class="w-full" :placeholder="GOI_Y_XAC_NHAN" /></UFormField>
+            <UFormField label="Nơi nhận"><UTextarea v-model="f.tb.noi_nhan" :rows="2" autoresize class="w-full" :placeholder="GOI_Y_NOI_NHAN" /></UFormField>
           </template>
           </div>
         </form>
@@ -1384,7 +1400,7 @@ usePhimTrang(() => [
           <div v-if="kiemTt" class="flex flex-col gap-3 text-sm">
             <p v-if="suaTt">Thay đơn đã lưu <code>{{ suaTt.ma }}</code> ({{ chuThonNho }} {{ suaTt.thon }})<template v-if="suaTt.ma !== kiemTt.ma || suaTt.thon !== thonTt"> bằng <code>{{ kiemTt.ma }}</code> ở {{ chuThonNho }} {{ thonTt }}</template> — đơn (+ trang CCCD nếu có) dựng lại theo các ô đang hiện, vẫn nằm ở ngày đã lưu trong cột Theo ngày.</p>
             <p v-else>Mã hồ sơ <code>{{ kiemTt.ma }}</code> — đơn (+ trang CCCD nếu có) lưu lên máy chủ trung tâm; người khác thấy ngay ở cột Theo ngày.</p>
-            <label class="flex flex-col gap-1">{{ nhanThon }}<USelect v-model="thonTt" :items="kiemTt.thon_ds" class="w-full" :disabled="boSungTt" /></label>
+            <UFormField :label="nhanThon"><USelect v-model="thonTt" :items="kiemTt.thon_ds" class="w-full" :disabled="boSungTt" /></UFormField>
             <!-- ảnh của phiên đơn (đơn đang mở trên máy chủ) — điện thoại gửi, hoặc chọn file (thẻ: ảnh / PDF quét) / Ký trên màn hình
                  ở đây -->
             <ul class="nd-anh">
@@ -1448,7 +1464,7 @@ usePhimTrang(() => [
             </template>
             <template v-else>
               <p>Mã hồ sơ <code>{{ kiem.ma }}</code></p>
-              <label class="flex flex-col gap-1">{{ nhanThon }}<USelect v-model="thonLuu" :items="kiem.thon" class="w-full" :aria-label="nhanThon" :disabled="boSung" /></label>
+              <UFormField :label="nhanThon"><USelect v-model="thonLuu" :items="kiem.thon" class="w-full" :aria-label="nhanThon" :disabled="boSung" /></UFormField>
               <!-- ảnh của phiên đơn: chọn file máy (mặt thẻ), ảnh điện thoại gửi máy chủ -->
               <ul class="nd-anh">
                 <li v-for="l in (['chu_ky', 'truoc', 'sau'] as const)" :key="l">
@@ -1594,14 +1610,7 @@ usePhimTrang(() => [
 .nd-than label :deep(:is(input, textarea, li)) { font-weight: 400; }
 /* Ô Sử dụng từ thời điểm: nút gạt Năm | Ngày đặt tuyệt đối ở góc phải dòng nhãn; nhãn chừa chỗ (dài thì xuống dòng, không chui dưới nút) */
 .nd-thoi-diem { position: relative; }
-.nd-thoi-diem__nhan { padding-right: 96px; }
-.nd-gat { position: absolute; top: -2px; right: 0; display: flex; gap: 2px; height: 24px; padding: 2px; border-radius: 8px;
-  background: var(--gtdd-nen-phu); }
-.nd-than .nd-gat label { position: relative; display: flex; align-items: center; padding: 0 9px; border-radius: 6px; font-size: 12px;
-  font-weight: 400; color: #6b6b6b; cursor: pointer; white-space: nowrap; }
-.nd-than .nd-gat label:has(input:checked) { background: #fff; color: var(--gtdd-chu); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
-.nd-than .nd-gat label:has(input:focus-visible) { outline: 2px solid var(--gtdd-chinh); outline-offset: -2px; }
-.nd-gat input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.nd-gat { position: absolute; top: -2px; right: 0; gap: 2px; padding: 2px; border-radius: 8px; background: var(--gtdd-nen-phu); }
 /* Ô Mục đích (chọn nhiều): khung trông như một ô nhập, bên trong là các thẻ mã rồi tới chỗ gõ; danh sách xổ và mũi tên ▾ bám theo khung */
 .nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 3px 26px 3px 6px;
   border: 1px solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); cursor: text; }
@@ -1611,13 +1620,12 @@ usePhimTrang(() => [
 .nd-nhieu :deep(.o-chon .o-chon__o:focus) { box-shadow: none; }
 .nd-nhieu .nd-the { font-weight: 500; }
 .nd-the { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--gtdd-nen-phu); font-size: 12px; }
-.nd-the button { color: var(--gtdd-chu-phu); }
+.nd-the .nd-the__bo { padding: 0; color: var(--gtdd-chu-phu); }
 .nd-goi-y { max-width: 420px; margin: 0; white-space: pre-line; font-size: 12px; line-height: 1.35; }
 .nd-anh { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .nd-anh li { display: flex; align-items: center; gap: 8px; }
 .nd-chon-tep { position: relative; display: inline-flex; cursor: pointer; }
 .nd-chon-tep input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.nd-nhan { font-size: 14px; font-weight: 500; }
 /* cột đơn đã lưu + hai khung form / xem trước: cột cao theo hai khung (SplitPane tự tính cao); cửa sổ hẹp thì xếp trên dưới */
 .nd-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
 .nd-khung--chi-cot { height: 60vh; }
