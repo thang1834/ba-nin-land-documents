@@ -87,7 +87,12 @@ pub fn duong_kho(goc: &Path, sha: &str) -> Kq<PathBuf> {
 
 /// `Path(kho.mo(sha)).read_bytes()`: giờ sửa cũ quá một giờ thì đặt lại (thứ tự dọn bộ đệm); không có trên đĩa → nhường.
 pub fn doc_kho(app: &UngDung, sha: &str) -> Kq<Vec<u8>> {
-    let p = duong_kho(&goc_kho(app)?, sha)?;
+    doc_kho_goc(&goc_kho(app)?, sha)
+}
+
+/// [`doc_kho`] với gốc kho tệp có sẵn (lịch 23:00 — viec_nen::lich — chạy ngoài cửa, không có `UngDung`).
+pub fn doc_kho_goc(goc: &Path, sha: &str) -> Kq<Vec<u8>> {
+    let p = duong_kho(goc, sha)?;
     let m = std::fs::metadata(&p).map_err(|_| Loi::Nhuong("tệp không có trên đĩa"))?;
     let bay_gio = SystemTime::now();
     if m.modified().is_ok_and(|t| bay_gio.duration_since(t).is_ok_and(|d| d > CHAM_LAI)) {

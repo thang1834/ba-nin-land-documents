@@ -13,16 +13,17 @@ use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
+use cau_hinh::json::Tu as JTu;
 use llm_ocr::anh::{LoiAnh, anh_gui_rgb};
 use llm_ocr::{
-    GuiHttp, KetQua, LoiDoc, NguonAnh, NhaCoKhoa, PROMPT_GOC, PROMPT_VIET_TAY, TuyChon, doc_trang, mo_ta_nguyen_nhan, nguyen_nhan,
+    GuiHttp, KetQua, LoiDoc, NguonAnh, NhaCoKhoa, PROMPT_GOC, PROMPT_VIET_TAY, TuyChon, doc_trang_dem, mo_ta_nguyen_nhan, nguyen_nhan,
 };
 use loi::chu::{fold, nfc};
 use loi::gia::V;
 use loi::trang::Trang;
 use regex::Regex;
 
-use super::pdf;
+use super::{pdf, so_llm};
 
 /// `config.LLM_PAGE_WORKERS`
 pub const LLM_PAGE_WORKERS: usize = 4;
@@ -114,13 +115,15 @@ fn tuy_chon(prompt: Option<&str>, max_side: Option<u32>) -> TuyChon {
     }
 }
 
-/// `llm_ocr.transcribe(path, rotation, prompt, max_side)` → (chữ | None, nguồn | lý do)
+/// `llm_ocr.transcribe(path, rotation, prompt, max_side)` → (chữ | None, nguồn | lý do). `so`: sổ đếm lời gọi model của hồ sơ
+/// (`so_llm` — mọi yêu cầu đã gửi, ở mọi luồng trang).
 fn transcribe(
     llm: &Llm,
     anh: &AnhTam,
     xoay: i64,
     prompt: Option<&str>,
     max_side: Option<u32>,
+    so: &Mutex<JTu>,
 ) -> Result<(Option<String>, String), LoiHoSo> {
     let mut nguon = NguonTho {
         tep: &anh.tep,
@@ -132,7 +135,12 @@ fn transcribe(
         std::thread::sleep(std::time::Duration::from_secs_f64(s.max(0.0)));
         Ok(())
     };
-    match doc_trang(&llm.ds, &mut nguon, &tuy_chon(prompt, max_side), &GuiHttp, &mut ngu) {
+    let mut ghi = |g| {
+        if let Ok(mut s) = so.lock() {
+            so_llm::ghi_goi(&mut s, &g);
+        }
+    };
+    match doc_trang_dem(&llm.ds, &mut nguon, &tuy_chon(prompt, max_side), &GuiHttp, &mut ngu, &mut ghi) {
         Ok(KetQua::Doc { chu, nguon }) => Ok((Some(chu), nguon)),
         Ok(KetQua::Khong { ly_do, .. }) => Ok((None, ly_do)),
         Err(LoiDoc::Ngoai(e)) => Err(LoiHoSo("OSError".into(), e.to_string())),
@@ -155,14 +163,14 @@ struct TrangLlm {
 }
 
 /// `extract.llm_page` → (trang | None, lý do)
-fn llm_page(llm: &Llm, anh: &AnhTam, ten_file: &str, so_trang: i64) -> Result<(Option<TrangLlm>, String), LoiHoSo> {
+fn llm_page(llm: &Llm, anh: &AnhTam, ten_file: &str, so_trang: i64, so: &Mutex<JTu>) -> Result<(Option<TrangLlm>, String), LoiHoSo> {
     let t0 = Instant::now();
     // detect_rotation(ROTATE_DETECT='llm'): lỗi bất kỳ → 0
-    let rot = match transcribe(llm, anh, 0, Some(PROMPT_GOC), Some(600)) {
+    let rot = match transcribe(llm, anh, 0, Some(PROMPT_GOC), Some(600), so) {
         Ok((Some(t), _)) => goc_tra_loi(t.trim()),
         _ => 0,
     };
-    let (text, how) = transcribe(llm, anh, rot, None, None)?;
+    let (text, how) = transcribe(llm, anh, rot, None, None, so)?;
     let Some(text) = text else {
         let mo_ta = mo_ta_nguyen_nhan(nguyen_nhan(&how), std::slice::from_ref(&how)).unwrap_or_else(|_| how.clone());
         in_dong(&format!(
@@ -174,7 +182,7 @@ fn llm_page(llm: &Llm, anh: &AnhTam, ten_file: &str, so_trang: i64) -> Result<(O
     let text = nfc(&text.replace('\r', ""));
     let mut focus = String::new();
     if co_dong_viet_tay(&text) {
-        let (t2, _) = transcribe(llm, anh, rot, Some(PROMPT_VIET_TAY), None)?;
+        let (t2, _) = transcribe(llm, anh, rot, Some(PROMPT_VIET_TAY), None, so)?;
         focus = nfc(&t2.unwrap_or_default().replace('\r', ""));
     }
     in_dong(&format!(
@@ -235,8 +243,8 @@ fn dai(s: &str) -> usize {
     s.chars().count()
 }
 
-/// `extract.read_pdf(pdf, tam, engine='llm')`. Trang lỗi LLM → status 'loi'.
-pub fn read_pdf(llm: &Llm, pdf_path: &Path, tam: &Path) -> Result<Vec<TrangDoc>, LoiHoSo> {
+/// `extract.read_pdf(pdf, tam, engine='llm')`. Trang lỗi LLM → status 'loi'. `so`: sổ đếm lời gọi model của hồ sơ.
+pub fn read_pdf(llm: &Llm, pdf_path: &Path, tam: &Path, so: &Mutex<JTu>) -> Result<Vec<TrangDoc>, LoiHoSo> {
     let name = pdf_path.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let stem = cau_hinh::tep::than(&name).to_string();
     let anh = pdf::dung_trang(pdf_path).map_err(|e| match e {
@@ -268,7 +276,7 @@ pub fn read_pdf(llm: &Llm, pdf_path: &Path, tam: &Path) -> Result<Vec<TrangDoc>,
             s.spawn(|| {
                 while let Some(i) = hang.lock().ok().and_then(|mut h| h.next()) {
                     let Some((n, p)) = rendered.get(i) else { break };
-                    let r = llm_page(llm, p, &name, *n);
+                    let r = llm_page(llm, p, &name, *n, so);
                     if let Ok(mut k) = ket.lock() {
                         k.push((i, r));
                     }
