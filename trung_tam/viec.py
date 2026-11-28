@@ -19,7 +19,9 @@ Vòng đời:  cho ──nhận──▶ dang_lam ──xong──▶ xong
 - QUÉT (tra_qua_han — máy làm việc của máy chủ gọi mỗi phút, KT-4 28/11/2026): việc quá hạn thuê hơn TRA_SAU_GIAY giây tự về `cho` (đủ
   SO_LAN_TOI_DA lần thì `loi`) dù không máy nào hỏi việc — máy thợ ngủ / mất mạng ngắn vẫn kịp gia hạn tiếp như trước.
 - TRẢ LẠI (tra_lai): máy đang giữ dừng giữa chừng (nhận SIGTERM khi khởi động lại dịch vụ) trả việc về `cho` ngay, không chờ hết thuê.
-Mọi chuyển trạng thái phát sự kiện `viec` (SSE) trong cùng giao dịch; thời điểm lấy now() của CSDL."""
+Mọi chuyển trạng thái phát sự kiện `viec` (SSE) trong cùng giao dịch; thời điểm lấy now() của CSDL.
+Đây là bản chuẩn; bản Rust của quy tắc thuê (nhận / gia hạn / trả về hàng / quét) chỉ ở rust/crates/may_chu/src/viec_chung.rs (KT-3) — đổi
+quy tắc thì sửa cả hai."""
 
 from datetime import datetime, timedelta, timezone
 

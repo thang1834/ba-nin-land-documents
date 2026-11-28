@@ -363,3 +363,19 @@ def test_vo_banin_lam_viec(tmp_path, bat, co_rust, ma_rust, mong, ma):
     r = subprocess.run([bash, str(tep)], capture_output=True, text=True, env={**os.environ, 'BANIN_VIEC_RUST': bat})
     assert r.returncode == ma, r.stderr
     assert ghi_ra.read_text(encoding='utf-8').rstrip('|') == mong.replace('PY', py.as_posix())
+
+
+def test_quy_tac_thue_mot_noi_rust():
+    """KT-3: câu nhận / gia hạn / trả về hàng / quét quá hạn của hàng việc phía Rust chỉ có ở rust/crates/may_chu/src/viec_chung.rs —
+    tuyến ghi của cửa (tuyen_ghi/viec.rs) và máy làm việc của máy chủ (viec_nen/lam_viec.rs) cùng gọi nó. Đổi quy tắc thuê: sửa
+    trung_tam/viec.py (chuẩn) + mô-đun đó; không chép lại câu ở nơi khác."""
+    src = GOC / 'rust' / 'crates' / 'may_chu' / 'src'
+    mau = ('so_lan_nhan = so_lan_nhan + 1', "trang_thai = 'cho', thiet_bi_nhan_id = NULL", 'han_thue = now() + make_interval',
+           "tham_so ->> 'may_tho'", 'so_lan_nhan >= ')
+    for p in sorted((GOC / 'rust' / 'crates').rglob('*.rs')):
+        ma = '\n'.join(d.split('//')[0] for d in p.read_text(encoding='utf-8').splitlines())
+        thay = [m for m in mau if m in ma]
+        assert thay == (list(mau) if p == src / 'viec_chung.rs' else []), p.relative_to(GOC).as_posix()
+    for p, goi in (('tuyen_ghi/viec.rs', ('nhan', 'lui_han', 've_hang')), ('viec_nen/lam_viec.rs', ('nhan', 'tra_lai', 'tra_qua_han'))):
+        ma = (src / p).read_text(encoding='utf-8')
+        assert all(f'viec_chung::{h}(' in ma for h in goi), p

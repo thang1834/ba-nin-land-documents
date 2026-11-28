@@ -1,0 +1,226 @@
+//! Quy tắc thuê việc của hàng đợi (bảng `viec`) phía Rust — MỘT NGUỒN cho hai nơi (KT-3, 28/11/2026): tuyến ghi của cửa
+//! (`tuyen_ghi/viec.rs`, `tuyen_ghi/tho.rs`: máy thợ / quản trị viên hỏi việc, gia hạn, báo lỗi xin thử lại) và máy làm việc của máy chủ
+//! (`viec_nen/lam_viec.rs`: nhận, quét quá hạn, trả việc khi dừng). Ở đây có câu SQL và cách đọc kết quả của NHẬN, GIA HẠN, TRẢ VỀ HÀNG,
+//! QUÉT QUÁ HẠN, đúng như `trung_tam/viec.py` (bản chuẩn: nhan / gia_han / bao_loi / tra_lai / tra_qua_han). Đổi quy tắc thuê thì sửa
+//! `trung_tam/viec.py` rồi sửa ở đây — không viết lại các câu này ở nơi khác (test `test_quy_tac_thue_mot_noi_rust` đọc mã nguồn kiểm).
+//!
+//! Sự kiện `viec` của mỗi chuyển trạng thái do nơi gọi phát qua [`PhatViec`] (cửa dựng từ việc đọc lại, máy làm việc dựng ngay trong
+//! CSDL), cùng thứ tự lệnh như bản Python: ghi một dòng → phát → dòng kế. Giao dịch do nơi gọi mở / chốt.
+
+use sqlx::PgConnection;
+
+/// viec.SO_LAN_TOI_DA
+pub(crate) const SO_LAN_TOI_DA: i32 = 3;
+/// viec.CHI_MAY_CHU — chỉ máy làm việc của máy chủ (không thiết bị) nhận.
+const CHI_MAY_CHU: &[&str] = &["buoc_1"];
+/// viec.TRA_SAU_GIAY
+pub(crate) const TRA_SAU_GIAY: i64 = 1800;
+/// viec.CAU_VE_HANG / CAU_DUNG
+const CAU_VE_HANG: &str = "Máy đang làm việc này mất liên lạc quá lâu — việc đã về hàng đợi, sẽ làm lại từ đầu.";
+const CAU_DUNG: &str = "Máy làm việc dừng giữa chừng (khởi động lại dịch vụ) — việc đã về hàng đợi, sẽ làm lại từ đầu.";
+
+/// Lọc của viec.nhan: đúng loại; việc nhắm một máy thợ (`tham_so.may_tho` = id thiết bị) / máy thợ của một người (`tham_so.may_tho_cua`
+/// = id người) chỉ máy đó / người đó nhận — $2 / $3 NULL (máy làm việc của máy chủ) thì chỉ việc không nhắm ai, như `nham IS NULL` của
+/// bản Python; có địa bàn thì thêm `dia_ban_id = $4`.
+macro_rules! loc_nhan {
+    ($dia_ban:literal) => {
+        concat!(
+            "loai = ANY($1) AND (tham_so ->> 'may_tho' IS NULL OR tham_so ->> 'may_tho' = $2) ",
+            "AND (tham_so ->> 'may_tho_cua' IS NULL OR tham_so ->> 'may_tho_cua' = $3)",
+            $dia_ban
+        )
+    };
+}
+
+macro_rules! hai_cau {
+    ($dau:literal, $cuoi:literal) => {
+        [
+            concat!($dau, loc_nhan!(""), $cuoi),
+            concat!($dau, loc_nhan!(" AND dia_ban_id = $4"), $cuoi),
+        ]
+    };
+}
+
+/// Việc quá hạn thuê đã nhận đủ SO_LAN_TOI_DA lần (thứ tự như câu của bản Python: không ORDER BY). Số 3 = SO_LAN_TOI_DA (test kiểm).
+const HONG_HAN: [&str; 2] = hai_cau!(
+    "SELECT id, so_lan_nhan FROM viec WHERE ",
+    " AND trang_thai = 'dang_lam' AND han_thue < now() AND so_lan_nhan >= 3 FOR UPDATE SKIP LOCKED"
+);
+/// Việc cũ nhất đang chờ (đã tới giờ hẹn) hoặc đang làm mà quá hạn thuê.
+const CHO_NHAN: [&str; 2] = hai_cau!(
+    "SELECT id FROM viec WHERE ",
+    " AND ((trang_thai = 'cho' AND (khong_truoc IS NULL OR khong_truoc <= now())) OR (trang_thai = 'dang_lam' AND han_thue < now()))
+     ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED"
+);
+/// Giao việc cho thiết bị $2 (NULL = máy làm việc của máy chủ), thuê $3 giây. nhat_ky_truc_tiep = None qua ORM: JSON null khi đang có
+/// giá trị, trống thì để trống.
+const GIAO: &str = "UPDATE viec SET trang_thai = 'dang_lam', thiet_bi_nhan_id = $2, so_lan_nhan = so_lan_nhan + 1,
+        han_thue = now() + make_interval(secs => $3::float8), bat_dau_luc = now(), tien_do = 0, thong_bao = '',
+        nhat_ky_truc_tiep = CASE WHEN nhat_ky_truc_tiep IS NULL THEN NULL ELSE 'null'::jsonb END
+  WHERE id = $1 RETURNING so_lan_nhan, loai";
+/// viec._ngung
+const NGUNG: &str = "UPDATE viec SET trang_thai = 'loi', xong_luc = now(), han_thue = NULL, loi = $2 WHERE id = $1";
+/// viec.gia_han: lùi hạn thuê, tiến độ / câu tiến độ khi có.
+const LUI_HAN: &str = "UPDATE viec SET han_thue = now() + make_interval(secs => $2::float8), tien_do = coalesce($3, tien_do),
+                 thong_bao = coalesce($4, thong_bao)
+  WHERE id = $1";
+
+/// Về hàng đợi: bỏ máy nhận, hạn thuê; câu cho người xem.
+macro_rules! ve_hang {
+    () => {
+        "UPDATE viec SET trang_thai = 'cho', thiet_bi_nhan_id = NULL, han_thue = NULL, thong_bao = $2 WHERE id = $1"
+    };
+}
+/// viec.tra_lai(phiên, None, …): chỉ khi máy làm việc của máy chủ còn giữ đúng lần nhận $3 (= viec._dang_giu).
+const TRA_LAI: &str = concat!(
+    ve_hang!(),
+    " AND trang_thai = 'dang_lam' AND thiet_bi_nhan_id IS NULL AND so_lan_nhan = $3 RETURNING id"
+);
+/// viec.tra_qua_han: đang làm, quá hạn thuê hơn $1 giây, theo id, dòng đang bị khóa thì bỏ qua.
+const QUA_HAN_LAU: &str =
+    "SELECT id, so_lan_nhan FROM viec WHERE trang_thai = 'dang_lam' AND han_thue < now() - make_interval(secs => $1::float8)
+  ORDER BY id FOR UPDATE SKIP LOCKED";
+
+/// Nơi gọi: kết nối (đang trong giao dịch của nơi gọi) + cách phát sự kiện `viec` 'sua' của việc vừa ghi (viec._phat).
+pub(crate) trait PhatViec {
+    type Ra;
+    type Loi: From<sqlx::Error>;
+    fn kn(&mut self) -> &mut PgConnection;
+    async fn phat(&mut self, id: i64) -> Result<Self::Ra, Self::Loi>;
+}
+
+/// Ai hỏi việc (tham số của viec.nhan).
+pub(crate) struct Hoi<'a> {
+    pub loai: &'a [String],
+    /// None = máy làm việc của máy chủ.
+    pub thiet_bi: Option<i64>,
+    pub nguoi: Option<i64>,
+    pub dia_ban: Option<i64>,
+}
+
+/// Việc vừa nhận.
+pub struct DaNhan {
+    pub id: i64,
+    pub lan_nhan: i32,
+    pub loai: String,
+}
+
+fn cau_ngung(so_lan: i32) -> String {
+    format!("Máy làm việc này đã ngừng giữa chừng {so_lan} lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại việc nếu vẫn cần.")
+}
+
+/// viec._ngung: việc quá hạn đã nhận đủ SO_LAN_TOI_DA lần → `loi`.
+async fn ngung<P: PhatViec>(p: &mut P, id: i64, so_lan: i32) -> Result<(), P::Loi> {
+    sqlx::query(NGUNG).bind(id).bind(cau_ngung(so_lan)).execute(p.kn()).await?;
+    p.phat(id).await?;
+    Ok(())
+}
+
+/// viec.nhan: việc quá hạn đủ lượt → `loi`; rồi giao việc cũ nhất đủ điều kiện, thuê `giay_thue` giây → việc đã giao + thứ nơi gọi
+/// phát (việc đọc lại), hoặc None khi không có gì để làm.
+pub(crate) async fn nhan<P: PhatViec>(p: &mut P, hoi: &Hoi<'_>, giay_thue: i64) -> Result<Option<(DaNhan, P::Ra)>, P::Loi> {
+    let loai: Vec<&str> = hoi
+        .loai
+        .iter()
+        .map(String::as_str)
+        .filter(|x| hoi.thiet_bi.is_none() || !CHI_MAY_CHU.contains(x))
+        .collect();
+    let i = usize::from(hoi.dia_ban.is_some());
+    let (tb, nd) = (hoi.thiet_bi.map(|x| x.to_string()), hoi.nguoi.map(|x| x.to_string()));
+    let mut cau = sqlx::query_as::<_, (i64, i32)>(HONG_HAN[i]).bind(&loai).bind(&tb).bind(&nd);
+    if let Some(d) = hoi.dia_ban {
+        cau = cau.bind(d); // câu lọc địa bàn chỉ có ở bản thứ hai, như bản Python thêm điều kiện khi có dia_ban_id
+    }
+    let hong = cau.fetch_all(p.kn()).await?;
+    for (id, so_lan) in hong {
+        ngung(p, id, so_lan).await?;
+    }
+    let mut cau = sqlx::query_scalar::<_, i64>(CHO_NHAN[i]).bind(&loai).bind(&tb).bind(&nd);
+    if let Some(d) = hoi.dia_ban {
+        cau = cau.bind(d);
+    }
+    let Some(id) = cau.fetch_optional(p.kn()).await? else {
+        return Ok(None);
+    };
+    let (lan_nhan, loai): (i32, String) = sqlx::query_as(GIAO)
+        .bind(id)
+        .bind(hoi.thiet_bi)
+        .bind(giay_thue)
+        .fetch_one(p.kn())
+        .await?;
+    let ra = p.phat(id).await?;
+    Ok(Some((DaNhan { id, lan_nhan, loai }, ra)))
+}
+
+/// viec.gia_han sau khi đã kiểm máy còn giữ việc (viec._dang_giu — nơi gọi): lùi hạn thuê, ghi tiến độ / câu tiến độ khi có.
+pub(crate) async fn lui_han(
+    kn: &mut PgConnection,
+    id: i64,
+    giay_thue: i64,
+    tien_do: Option<i32>,
+    thong_bao: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(LUI_HAN)
+        .bind(id)
+        .bind(giay_thue)
+        .bind(tien_do)
+        .bind(thong_bao)
+        .execute(kn)
+        .await?;
+    Ok(())
+}
+
+/// viec.bao_loi(thu_lai=True) còn lượt, sau khi đã kiểm máy còn giữ việc: về hàng đợi kèm câu lỗi (chưa phát — nơi gọi phát).
+pub(crate) async fn ve_hang(kn: &mut PgConnection, id: i64, cau: &str) -> Result<(), sqlx::Error> {
+    sqlx::query(ve_hang!()).bind(id).bind(cau).execute(kn).await?;
+    Ok(())
+}
+
+/// viec.tra_lai(phiên, None, id, lần nhận): máy làm việc của máy chủ còn giữ đúng lần nhận đó → về `cho` (câu CAU_DUNG), phát → true.
+pub(crate) async fn tra_lai<P: PhatViec>(p: &mut P, id: i64, lan_nhan: i32) -> Result<bool, P::Loi> {
+    let co: Option<i64> = sqlx::query_scalar(TRA_LAI)
+        .bind(id)
+        .bind(CAU_DUNG)
+        .bind(lan_nhan)
+        .fetch_optional(p.kn())
+        .await?;
+    if co.is_some() {
+        p.phat(id).await?;
+    }
+    Ok(co.is_some())
+}
+
+/// viec.tra_qua_han(phiên, sau_giay): việc quá hạn thuê hơn `sau_giay` giây → về `cho` (câu CAU_VE_HANG), đủ lượt thì `loi` → số việc
+/// đã đổi.
+pub(crate) async fn tra_qua_han<P: PhatViec>(p: &mut P, sau_giay: i64) -> Result<usize, P::Loi> {
+    let cac: Vec<(i64, i32)> = sqlx::query_as(QUA_HAN_LAU).bind(sau_giay).fetch_all(p.kn()).await?;
+    for &(id, so_lan) in &cac {
+        if so_lan >= SO_LAN_TOI_DA {
+            ngung(p, id, so_lan).await?;
+        } else {
+            ve_hang(p.kn(), id, CAU_VE_HANG).await?;
+            p.phat(id).await?;
+        }
+    }
+    Ok(cac.len())
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn so_lan_toi_da_trong_cau_khop_hang() {
+        for c in HONG_HAN {
+            assert!(c.contains(&format!("so_lan_nhan >= {SO_LAN_TOI_DA} ")), "{c}");
+        }
+    }
+
+    #[test]
+    fn hai_ban_cau_nhan_chi_khac_loc_dia_ban() {
+        for [mot, hai] in [HONG_HAN, CHO_NHAN] {
+            assert_eq!(hai.replacen(" AND dia_ban_id = $4", "", 1), mot);
+            assert!(!mot.contains("$4"));
+        }
+    }
+}

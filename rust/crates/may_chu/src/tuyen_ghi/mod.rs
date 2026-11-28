@@ -100,7 +100,7 @@ pub struct TuyenGhi {
     pub cho_tho: bool,
     /// Thân lớn hơn mức này thì chuyển nguyên sang Python (tuyến nhận ảnh: lớn hơn [`TRAN_THAN`]).
     pub tran_than: usize,
-    /// Hàm của tuyến có tham số form (File / Form) — FastAPI đọc form trước khi xác thực (nhieu_phan::hong_truoc_xac_thuc).
+    /// Tuyến nhận tệp (multipart) — form dạng lạ nhường Python trước khi xác thực (nhieu_phan::hong_truoc_xac_thuc).
     pub form: bool,
     /// Trả lời thành công là tệp (thân dựng bằng [`tra_tep`]: header riêng rồi byte), không phải JSON.
     pub tep: bool,
