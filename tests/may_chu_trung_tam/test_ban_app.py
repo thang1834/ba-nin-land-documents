@@ -262,7 +262,7 @@ def test_len_on_dinh_bao_xong_khi_may_chu_phat_dung_ban(monkeypatch, capsys):
     monkeypatch.setattr(phat_hanh_app, 'chay', chay)
     phat_hanh_app.len_on_dinh('u@m', 'khoa')
     assert 'đã lên kênh ổn định' in capsys.readouterr().out and len(cac) == 2
-    monkeypatch.setattr(phat_hanh_app, 'chay', lambda lenh, **kw: Tra(json.dumps({'ban': '0.3.0', 'tep': TEP_THU}) if 'cat' in lenh[-1] else '204'))
+    monkeypatch.setattr(phat_hanh_app, 'chay', lambda lenh, **kw: Tra(json.dumps({'ban': '0.3.0', 'tep': TEP_THU}) if 'cat' in lenh[-1] else ''))
     with pytest.raises(SystemExit, match='chưa phát nó'):
         phat_hanh_app.len_on_dinh('u@m', 'khoa')
 
