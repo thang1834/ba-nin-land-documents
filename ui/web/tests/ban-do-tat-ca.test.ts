@@ -80,7 +80,7 @@ describe('lớp tất cả tờ (ban-do-leaflet)', () => {
     Object.defineProperty(el, 'clientHeight', { value: 600 })
     document.body.appendChild(el)
     const chon = vi.fn()
-    const bd = taoBanDo(el, { chonThua: chon, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }), moThua: () => {} })
+    const bd = taoBanDo(el, { chonThua: chon, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }), moThua: () => {}, moIn: () => {} })
     const chuot = (kieu: string, x: number, y: number) => el.dispatchEvent(new MouseEvent(kieu, { clientX: x, clientY: y, bubbles: true }))
     const bam = (x: number, y: number) => chuot('click', x, y)
     const daBam = () => chon.mock.calls.filter(c => c[1] === 'tat_ca').map(c => c[0].ma_to_thua)
