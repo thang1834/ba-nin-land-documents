@@ -4,7 +4,7 @@
 // sổ theo dõi nền do chính máy chủ chạy ngay (VIEC_MAY_CHU — trung_tam/lam_viec.py). Thuần
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
-import { trungTam } from '../../api/trung-tam'
+import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
@@ -141,8 +141,8 @@ export interface MayThoCuaToi {
 /** quan_tri false: người dùng thường — trang ẩn nút chạy OCR / công tắc model OCR. dich: máy thợ sẽ nhận việc gọi 9router; cau: vì sao chưa có. */
 export interface TinhTrangMayTho { quan_tri: boolean; may: MayThoCuaToi[]; dich: MayThoCuaToi | null; cau: string }
 /** cungMay (trang Chạy bước OCR): không có máy thợ của mình trên máy này thì nhận máy thợ cùng máy của quản trị viên khác (như Bước 4). */
-export const tinhTrangMayTho = (tenMay: string, cungMay = false) =>
-  trungTam.get<TinhTrangMayTho>('/api/v1/may-tho/cua-toi', { ten_may: tenMay || undefined, cung_may: cungMay || undefined })
+export const tinhTrangMayTho = (tenMay: string, cungMay = false, tc?: TuyChonDoc) =>
+  trungTam.get<TinhTrangMayTho>('/api/v1/may-tho/cua-toi', { ten_may: tenMay || undefined, cung_may: cungMay || undefined }, tc)
 /** Dòng "9router trên máy này: …" của máy thợ đích (thay nút Kiểm kết nối OCR của bản trên máy). */
 export function cau9Router(m: MayThoCuaToi | null): string {
   if (!m) return ''
@@ -407,28 +407,17 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
   return out
 }
 
-// ---------------------------------------------------------------------------------------------- Bước 0 — Kiểm tra (luồng Excel)
+// ---------------------------------------------------------------------------------------------- nhật ký, file kết quả Bước 1
 /** Một dòng nhật ký như khối Log của trang trên máy (DongLog của api/viec.ts): số thứ tự, chữ, lớp màu (core.logview.classify). */
 export interface DongNhatKy { so: number; chu: string; lop: string }
-/** Kết quả Bước 0 chạy ngay trên máy chủ (POST /buoc-0 — trung_tam/may_tho.kiem_buoc_0, scripts/0_kiem_tra.py --luong excel). */
-export interface KetQuaBuoc0 {
-  nhan: string; ma_thoat: number; giay: number; nhat_ky: DongNhatKy[]; dong_loi: string[]; dong_ket_qua: string[]; so_loi: number; so_canh_bao: number
-}
-/** Thân lệnh Bước 0: các ô Excel + mã phiên của khung Bước 1 (chế độ Phân loại) — Bước 0 không dùng TDP / chế độ tách. */
-export function thanBuoc0(t: ThamSoBuoc1) {
-  return { dot: t.dot.trim(), moi: t.moi, cu: t.cu, da_xu_ly: t.da_lam_dia_ban ? '' : t.da_xu_ly, da_xu_ly_sheet: t.da_xu_ly_sheet,
-    ...(t.da_lam_dia_ban ? { da_lam_dia_ban: true } : {}) }
-}
-export const kiemTraBuoc0 = (diaBanId: number, t: ThamSoBuoc1) => trungTam.post<KetQuaBuoc0>(`/api/v1/dia-ban/${diaBanId}/buoc-0`, thanBuoc0(t))
-/** Khung kết quả Bước 0 (KetQuaBuoc0.vue) — cùng câu với khung kết quả của trang trên máy (KetQuaChay.vue). */
-export function khungKetQuaBuoc0(k: KetQuaBuoc0): { muc: 'success' | 'error'; cau: string; dongLoi: string[] } {
-  const sau = thoiGian(k.giay)
-  if (k.ma_thoat !== 0) {
-    return { muc: 'error', dongLoi: k.dong_loi.length ? k.dong_loi : ['Bước 0 dừng mà không báo lý do — xem Log bên dưới.'],
-      cau: `${k.nhan} — dừng vì lỗi sau ${sau}. Dòng lỗi dưới đây và khối Log nói nguyên nhân — sửa rồi bấm Chạy Bước 0 lại.` }
-  }
-  const ket = (k.dong_ket_qua[0] ?? '').replace(/^✅\s*/, '')
-  return { muc: 'success', dongLoi: [], cau: `${k.nhan} — xong sau ${sau}.${ket ? ` ${ket}` : ''}` }
+/** Bảng Kết quả Bước 1 của trang Chạy bước Excel (28/11/2026 — không hiện đường dẫn): file trong dot/<phiên>/ → nhóm (thư mục con
+ *  phan_loai/theo_thon/ …) + tên file. */
+export function nhomKetQuaBuoc1(duong: string, dot: string): { nhom: string; ten: string } {
+  const con = duong.startsWith(`dot/${dot}/`) ? duong.slice(`dot/${dot}/`.length) : duong
+  const ten = con.split('/').pop() ?? con
+  const nhom = con.startsWith('phan_loai/theo_thon_cu/') ? 'Theo thôn cũ' : con.startsWith('phan_loai/theo_thon/') ? 'Theo thôn'
+    : con.startsWith('phan_loai/') ? 'Phân loại' : 'Khác'
+  return { nhom, ten }
 }
 /** Lưu các dòng nhật ký thành file .txt (UTF-8 có BOM như ⬇ Tải log của trang trên máy). */
 export function luuNhatKy(dong: { chu: string }[], ten: string) {

@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { _datMoiTruong, trungTam } from '../src/api/trung-tam'
 import {
-  _datMoiTruongNgoaiTuyen, docBanLuu, duongLuu, KHO_API, KHO_VO, khoaLuu, luuLoiDap, ngoaiTuyen, xoaNgoaiTuyen,
+  _datMoiTruongNgoaiTuyen, docBanLuu, duongLuu, HAN_NGOAI_TUYEN_NGAY, HEADER_LUC, KHO_API, KHO_VO, KHOA_MO_LUU, KHOA_NGUOI_LUU, khoaLuu,
+  luuLoiDap, ngoaiTuyen, xoaNgoaiTuyen,
 } from '../src/api/ngoai-tuyen'
 import { taiSanBanDo } from '../src/api/tai-san-ban-do'
 import { LoiApi } from '../src/api/client'
@@ -39,6 +40,7 @@ beforeEach(() => {
   _datMoiTruongNgoaiTuyen(gia.kho, true)
   ngoaiTuyen.luc = ''
   localStorage.clear()
+  localStorage.setItem(KHOA_NGUOI_LUU, 'a@gmail.com')                  // bản lưu chưa có chủ thì không lưu gì (rà soát PR #802)
 })
 afterEach(() => _datMoiTruongNgoaiTuyen(null, false))
 
@@ -121,6 +123,169 @@ describe('lời gọi máy chủ trung tâm (trung-tam.ts)', () => {
     expect(loi).toBeInstanceOf(LoiApi)
     await expect(trungTam.get('/api/v1/dia-ban/3/viec')).rejects.toMatchObject({ status: 0 })
   })
+
+  it('nhận xong header mà đứt lúc đọc thân: coi như mất mạng → trả bản lưu, không thử lại', async () => {
+    expect(await trungTam.get(`${BD}/tong-quan`)).toEqual({ so: 1 })
+    await cho()
+    _datMoiTruong(async () => {
+      lan++
+      return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"so":')); c.error(new TypeError('network error')) } }))
+    }, async () => PHIEN)
+    expect(await trungTam.get(`${BD}/tong-quan`)).toEqual({ so: 1 })
+    expect(ngoaiTuyen.luc).not.toBe('')
+    expect(lan).toBe(2)
+    expect(await trungTam.getMoi(`${BD}/tong-quan`).catch(e => e)).toMatchObject({ status: 0 })    // tải sẵn: không lấy bản lưu
+  })
+})
+
+// 28/11/2026 — kế hoạch cải thiện BM-12: dữ liệu đã lưu là của một người; bỏ khi hết phiên (401), khi người đăng nhập khác người đã lưu,
+// khi quá hạn không mở; đúng người đó thì mất mạng vẫn xem được.
+describe('bản lưu theo người đăng nhập, hết phiên, hạn (BM-12)', () => {
+  const NGAY = 86_400_000
+  let mang = true
+  let nguoi = 'a@gmail.com'
+  let hetPhien = false
+  const mayChu = () => _datMoiTruong(async url => {
+    if (!mang) throw new TypeError('Failed to fetch')
+    if (hetPhien) return new Response(JSON.stringify({ loi: 'Hết phiên', ma: 'het_phien' }), { status: 401 })
+    const duong = new URL(String(url)).pathname
+    return new Response(JSON.stringify(duong === '/api/v1/toi' ? { nguoi: { email: nguoi } } : { cua: nguoi, duong }),
+      { headers: { 'Content-Type': 'application/json' } })
+  }, async () => PHIEN)
+  beforeEach(() => {
+    mang = true
+    nguoi = 'a@gmail.com'
+    hetPhien = false
+    mayChu()
+  })
+  const cho = () => new Promise(r => setTimeout(r, 0))
+  /** Một lần mở app có mạng: hỏi /toi rồi đọc tổng quan + một tờ (trung-tam.ts lưu từng lời đáp). */
+  async function moCoMang() {
+    await trungTam.get('/api/v1/toi')
+    await trungTam.get(`${BD}/tong-quan`)
+    await trungTam.get(`${BD}/to`, { so_to: '7' })
+    await cho()
+  }
+  const coLuu = async () => !!(await docBanLuu(`${BD}/to`, { so_to: '7' }))
+
+  it('đúng người đó: mất mạng vẫn trả bản lưu (cả /toi), mở lại nhiều lần trong hạn vẫn còn', async () => {
+    await moCoMang()
+    expect(localStorage.getItem(KHOA_NGUOI_LUU)).toBe('a@gmail.com')
+    mang = false
+    expect(await trungTam.get('/api/v1/toi')).toEqual({ nguoi: { email: 'a@gmail.com' } })
+    expect(await trungTam.get(`${BD}/to`, { so_to: '7' })).toMatchObject({ cua: 'a@gmail.com' })
+    expect(ngoaiTuyen.luc).not.toBe('')
+    mang = true
+    await moCoMang()                                                    // lần mở sau, vẫn người đó: không xóa gì
+    mang = false
+    expect(await trungTam.get(`${BD}/tong-quan`)).toMatchObject({ cua: 'a@gmail.com' })
+  })
+
+  it('người khác đăng nhập trên cùng máy: /toi vừa đọc từ máy chủ khác người đã lưu → bỏ dữ liệu + phiên bản tờ của người trước, giữ khung trang', async () => {
+    await moCoMang()
+    await (await gia.kho.open(KHO_VO)).put('https://x/lam-viec/', new Response('<html>'))
+    localStorage.setItem('banin_ngoai_tuyen_to_3_hai_cap', '{"7":"v1"}')
+    localStorage.setItem('banin_ngoai_tuyen_ban', 'ban-1')
+    nguoi = 'b@gmail.com'
+    await trungTam.get('/api/v1/toi')
+    await cho()
+    expect(localStorage.getItem(KHOA_NGUOI_LUU)).toBe('b@gmail.com')
+    expect(localStorage.getItem('banin_ngoai_tuyen_to_3_hai_cap')).toBeNull()
+    expect(localStorage.getItem('banin_ngoai_tuyen_ban')).toBe('ban-1')
+    expect(gia.cac.has(KHO_VO)).toBe(true)
+    mang = false
+    await expect(trungTam.get(`${BD}/to`, { so_to: '7' })).rejects.toMatchObject({ status: 0 })     // bản của người A không còn
+    expect(await trungTam.get('/api/v1/toi')).toEqual({ nguoi: { email: 'b@gmail.com' } })
+  })
+
+  it('bản lưu chưa ghi của ai (mục khuôn trước 28/11/2026 không mang Gmail người lưu): không đọc được; chưa có dấu người thì không lưu gì', async () => {
+    await (await gia.kho.open(KHO_API)).put(khoaLuu(`${BD}/to`, { so_to: '7' }),
+      new Response('{"cu":1}', { headers: { 'Content-Type': 'application/json', [HEADER_LUC]: '2026-11-01T00:00:00.000Z' } }))
+    expect(await coLuu()).toBe(false)                                   // có dấu người a, mục không mang người
+    localStorage.removeItem(KHOA_NGUOI_LUU)
+    await luuLoiDap(`${BD}/to`, { so_to: '8' }, '{}')
+    expect(await (await gia.kho.open(KHO_API)).match(khoaLuu(`${BD}/to`, { so_to: '8' }))).toBeUndefined()
+    await trungTam.get('/api/v1/toi')
+    await cho()
+    expect(localStorage.getItem(KHOA_NGUOI_LUU)).toBe('a@gmail.com')
+    expect(await coLuu()).toBe(false)
+  })
+
+  it('lời đáp GET gửi trước lúc dọn (đăng xuất / 401 / đổi người) mà về sau: không ghi lại vào bộ đệm', async () => {
+    const khoa = khoaLuu(`${BD}/to`, { so_to: '7' })
+    const conMuc = async () => !!(await (await gia.kho.open(KHO_API)).match(khoa))
+    for (const don of ['dang_xuat', '401', 'doi_nguoi'] as const) {
+      localStorage.setItem(KHOA_NGUOI_LUU, 'a@gmail.com')
+      nguoi = 'a@gmail.com'
+      let tha!: () => void
+      const cong = new Promise<void>(r => { tha = r })
+      _datMoiTruong(async url => {
+        const duong = new URL(String(url)).pathname
+        if (duong === `${BD}/to`) await cong                            // lời đáp tờ 7 còn đang bay
+        if (hetPhien && duong !== `${BD}/to`) return new Response(JSON.stringify({ loi: 'Hết phiên', ma: 'het_phien' }), { status: 401 })
+        return new Response(JSON.stringify(duong === '/api/v1/toi' ? { nguoi: { email: nguoi } } : { cua: 'a@gmail.com', duong }),
+          { headers: { 'Content-Type': 'application/json' } })
+      }, async () => PHIEN)
+      const bay = trungTam.get(`${BD}/to`, { so_to: '7' })
+      await cho()
+      if (don === 'dang_xuat') await xoaNgoaiTuyen()
+      if (don === '401') {
+        hetPhien = true
+        await expect(trungTam.get(`${BD}/tong-quan`)).rejects.toMatchObject({ status: 401 })
+        hetPhien = false
+      }
+      if (don === 'doi_nguoi') {
+        nguoi = 'b@gmail.com'
+        await trungTam.get('/api/v1/toi')
+      }
+      tha()
+      expect(await bay).toMatchObject({ cua: 'a@gmail.com' })
+      await cho()
+      expect(await conMuc(), don).toBe(false)
+    }
+    expect(localStorage.getItem(KHOA_NGUOI_LUU)).toBe('b@gmail.com')
+    expect(await coLuu()).toBe(false)
+  })
+
+  it('hết phiên / thiết bị bị thu hồi (401): bỏ dữ liệu đã lưu, giữ khung trang; lời đáp đang chờ lưu không viết lại', async () => {
+    await moCoMang()
+    await (await gia.kho.open(KHO_VO)).put('https://x/lam-viec/', new Response('<html>'))
+    localStorage.setItem('banin_ngoai_tuyen_to_3_hai_cap', '{"7":"v1"}')
+    hetPhien = true
+    await expect(trungTam.get(`${BD}/tong-quan`)).rejects.toMatchObject({ status: 401 })
+    await cho()
+    expect(gia.cac.has(KHO_API)).toBe(false)
+    expect(gia.cac.has(KHO_VO)).toBe(true)
+    expect([localStorage.getItem(KHOA_NGUOI_LUU), localStorage.getItem('banin_ngoai_tuyen_to_3_hai_cap')]).toEqual([null, null])
+
+    hetPhien = false                                                    // xếp hàng: lưu → xóa (401) theo đúng thứ tự gọi
+    await moCoMang()
+    void luuLoiDap(`${BD}/to`, { so_to: '8' }, '{}')
+    hetPhien = true
+    await expect(trungTam.get(`${BD}/tong-quan`)).rejects.toMatchObject({ status: 401 })
+    await cho()
+    expect(gia.cac.has(KHO_API)).toBe(false)
+  })
+
+  it('quá hạn không mở (HAN_NGOAI_TUYEN_NGAY ngày) thì bỏ ở lần mở kế; còn trong hạn thì giữ và tính lại từ lần mở đó', async () => {
+    const T0 = Date.UTC(2026, 10, 1)
+    let bay = T0
+    const moLai = (luc: number) => { bay = luc; _datMoiTruongNgoaiTuyen(gia.kho, true, () => bay); mayChu() }
+    moLai(T0)
+    await moCoMang()
+    expect(localStorage.getItem(KHOA_MO_LUU)).toBe(String(T0))
+
+    moLai(T0 + HAN_NGOAI_TUYEN_NGAY * NGAY)                              // đúng hạn: còn, mốc mở tính lại từ đây
+    mang = false
+    expect(await coLuu()).toBe(true)
+    moLai(T0 + (2 * HAN_NGOAI_TUYEN_NGAY - 1) * NGAY)
+    expect(await coLuu()).toBe(true)
+
+    moLai(bay + HAN_NGOAI_TUYEN_NGAY * NGAY + 1)                         // quá hạn: bỏ dữ liệu + dấu người, cả khi đang mất mạng
+    expect(await coLuu()).toBe(false)
+    expect(localStorage.getItem(KHOA_NGUOI_LUU)).toBeNull()
+    await expect(trungTam.get('/api/v1/toi')).rejects.toMatchObject({ status: 0 })
+  })
 })
 
 describe('tải sẵn bản đồ (tai-san-ban-do.ts)', () => {
@@ -162,6 +327,20 @@ describe('tải sẵn bản đồ (tai-san-ban-do.ts)', () => {
     const b = mayChu({ 1: 'v1', 2: 'v1' })
     expect(await taiSanBanDo(3, b.get, async () => true)).toBe(1)
     expect(b.goi).toContain('/to?2&hai_cap')
+  })
+
+  it('bản lưu bị dọn giữa chừng (đăng xuất sau lô tất cả tờ đầu): dừng, không gửi tiếp, không ghi phiên bản tờ', async () => {
+    const ds = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [String(i + 1), 'v1']))
+    const a = mayChu(ds)
+    const don = async <T,>(duong: string, tham: Record<string, string> = {}): Promise<T> => {
+      const r = await a.get<T>(duong, tham)
+      if (duong.endsWith('/nhieu-to')) await xoaNgoaiTuyen()
+      return r
+    }
+    await expect(taiSanBanDo(3, don, async () => false)).rejects.toThrow()
+    expect(a.goi.filter(g => g.startsWith('/nhieu-to')).length).toBe(1)
+    expect(a.goi.filter(g => g.startsWith('/to?')).length).toBe(0)
+    expect(Object.keys(localStorage).filter(k => k.startsWith('banin_ngoai_tuyen_to_'))).toEqual([])
   })
 
   it('ngoài cửa sổ app: không tải gì', async () => {

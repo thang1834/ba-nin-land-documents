@@ -1,6 +1,7 @@
 // Trang Tiếp nhận trên máy chủ trung tâm (TiepNhanTrungTam.vue): kiểu dữ liệu của /api/v1/…/tiep-nhan (trung_tam/routers/
 // tiep_nhan.py — docs/may-chu-trung-tam.md mục 5m) và phần tính thuần (nhãn ngày, dấu hàng, câu khối Chuyển) để Vitest thử không cần
 // máy chủ. Dấu và câu theo đúng chữ trang Tiếp nhận trên máy (tiep_nhan.dau_hieu, kiem_lo) để người kiểm không phải học lại.
+import { trungTam } from '../../api/trung-tam'
 import type { TrangAnh } from '../chung/ImageViewer.vue'
 
 export interface TrangTt {
@@ -153,6 +154,9 @@ export function nhanKetQua(kq: string): string {
 
 /** GET /api/v1/dia-ban/{id}/tripod (trung_tam/routers/tripod.py) — điện thoại tripod của chính tài khoản này. */
 export interface TripodTt { san_sang: boolean; thiet_bi: { id: number; ten: string } | null; anh: { rong?: number; cao?: number; kieu?: string }; dang_chup: boolean }
+/** Đọc trạng thái đó cho vòng hỏi 4 giây một lần của trang Tiếp nhận / Nhập đơn: lượt hỏi kế là lần thử lại, nên tắt thử lại của lớp
+ *  gọi chung (thử lại chồng thử lại làm dồn yêu cầu khi máy chủ bận). */
+export const docTripodTt = (diaBanId: number) => trungTam.get<TripodTt>(`/api/v1/dia-ban/${diaBanId}/tripod`, undefined, { thuLai: false })
 
 /** Điện thoại tripod sẵn sàng theo khuôn components/tiep_nhan/tripod.ts (nhanTripod, cauDaChup) — chưa sẵn sàng → null. */
 export function tripodTuMayChu(d: TripodTt | null | undefined): { san_sang: boolean; ten: string; rong: number; cao: number; kieu: string } | null {

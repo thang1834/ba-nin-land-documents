@@ -48,7 +48,8 @@ THEO_DIA_BAN = {
 
 # tuyến phát tệp (rust/crates/may_chu/src/tep/) không cần id: trang đầu, bản web, bản app, gói mã — test đủ ở test_cua_rust_tep.py
 CAC_TUYEN_TEP = ['/', '/lam-viec', '/lam-viec/', '/lam-viec/ra_soat_ocr', '/lam-viec/assets/khong-co.js', '/api/v1/ban-app/windows-x86_64',
-                 '/api/v1/ban-app/android-apk', '/api/v1/ban-app/windows-x86_64/bo-cai', '/api/v1/ban-app/android-apk/bo-cai', '/api/v1/goi-ma/BaNin']
+                 '/api/v1/ban-app/android-apk', '/api/v1/ban-app/windows-x86_64/bo-cai', '/api/v1/ban-app/android-apk/bo-cai', '/api/v1/goi-ma/BaNin',
+                 '/api/v1/tho/ban-rust']
 
 
 def cac_tuyen(dia_ban, viec, ids=None):
@@ -62,7 +63,10 @@ def cac_tuyen(dia_ban, viec, ids=None):
           '/api/v1/nhat-ky?tu_luc=2020-01-01&den_luc=2099-01-01T00:00:00%2B07:00&gioi_han=5', '/api/v1/nhat-ky?truoc_id=999999999&nguoi_dung_id=1',
           '/api/v1/nhat-ky?hanh_dong=sua&nguon=tay', '/api/v1/nhat-ky?hanh_dong=&nguon=khac', '/api/v1/nhat-ky?luot=khong-co', '/api/v1/nhat-ky?luot=',
           '/api/v1/nhat-ky?tim=', '/api/v1/nhat-ky?tim=hs1%23', '/api/v1/nhat-ky?tim=%25', '/api/v1/nhat-ky?tim=_', '/api/v1/nhat-ky?tim=V%E1%BA%A4I&gioi_han=9',
-          '/api/v1/nhat-ky?tim=a&tim=b', '/api/v1/nhat-ky/loc']
+          '/api/v1/nhat-ky?tim=a&tim=b', '/api/v1/nhat-ky?tim=s%E1%BB%ADa', '/api/v1/nhat-ky?tim=GMAIL', '/api/v1/nhat-ky?tim=M%C3%A1y+th%E1%BB%A3',
+          '/api/v1/nhat-ky?thiet_bi_id=1', '/api/v1/nhat-ky?thiet_bi_id=', '/api/v1/nhat-ky?thiet_bi_id=x', '/api/v1/nhat-ky?trang=1',
+          '/api/v1/nhat-ky?trang=2&gioi_han=3', '/api/v1/nhat-ky?trang=999&gioi_han=500', '/api/v1/nhat-ky?trang=1&tim=a&thiet_bi_id=1&truoc_id=999999999',
+          '/api/v1/nhat-ky?trang=0', '/api/v1/nhat-ky?trang=1000001', '/api/v1/nhat-ky?trang=x', '/api/v1/nhat-ky?trang=', '/api/v1/nhat-ky/loc']
     for i in [*dia_ban, 0, 999999999]:
         ds += [f'/api/v1/dia-ban/{i}/thon', f'/api/v1/dia-ban/{i}/phien-ocr', f'/api/v1/dia-ban/{i}/ban-giao/ho-so',
                f'/api/v1/dia-ban/{i}/ban-giao/ho-so?bao_cao=dot/a/b%C3%A1o%20c%C3%A1o.xlsx', f'/api/v1/dia-ban/{i}/ban-giao/ho-so?bao_cao=',

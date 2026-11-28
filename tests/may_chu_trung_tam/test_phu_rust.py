@@ -155,6 +155,24 @@ def test_rust_trung_python_moi_nhanh(rust):
     _trung(rust, rs, {'can': {}, 'ngoai': {}, 'ho_so': {}})
 
 
+def test_rust_trung_python_chu_dau_cong_thuc(rust):
+    """BM-9: quy chủ / mã hồ sơ bắt đầu bằng = + - @ — hai bản cùng ghi Ô CHỮ nguyên văn ở sheet lẫn tab quy chủ (với xlsx chỉ '=…'
+    phải ép kiểu chữ, '+' '-' '@' vốn đã là chữ)."""
+    dau = ['=1+1', '+84 912 345 678', '-x', '@SUM(A1)', '=HYPERLINK("http://vi-du.invalid","y")']
+    luc = {'Thời điểm': '2026-11-28 09:00:00'}
+    can = {'1_3': {'Tên chủ': dau[0], 'Ghi chú': dau[1], 'Thông tin chủ': dau[2]} | luc, '1_5': {'Tên chủ': dau[3], 'Ghi chú': dau[4]} | luc,
+           '9_9': {'Tên chủ': dau[0], 'Ghi chú': dau[3]} | luc}
+    ngoai = {'5_5': {'Tên chủ': dau[4], 'Ghi chú': dau[1], 'Thông tin chủ': dau[2]} | luc}
+    b = _file_day_du()
+    rs = _trung(rust, b, {'can': can, 'ngoai': ngoai, 'ho_so': {'1_3': dau[0], '1_6': dau[1], '1_9': dau[2], '1_10': dau[3]}})
+    truoc = {(ws.title, o.coordinate) for ws in openpyxl.load_workbook(io.BytesIO(b)).worksheets for hang in ws.iter_rows() for o in hang if o.data_type == 'f'}
+    wb = openpyxl.load_workbook(io.BytesIO(rs))
+    thay = {ws.title: {o.value for hang in ws.iter_rows() for o in hang if o.value in dau and o.data_type == 's'} for ws in wb.worksheets}
+    assert thay[wb.sheetnames[0]] == set(dau) and thay[PLP.TAB_QUY_CHU] == set(dau)
+    # không sinh ô công thức mới: chỉ còn công thức sẵn có của file
+    assert {(ws.title, o.coordinate) for ws in wb.worksheets for hang in ws.iter_rows() for o in hang if o.data_type == 'f'} <= truoc
+
+
 def test_rust_trung_python_tab_cu_o_giua(rust):
     """Tab quy chủ cũ nằm giữa: tên vùng theo sheet và sheet đang mở vẫn như openpyxl."""
     wb = openpyxl.load_workbook(io.BytesIO(_file_day_du()))

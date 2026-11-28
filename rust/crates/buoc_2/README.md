@@ -9,7 +9,7 @@ Bản Rust của phần **tính** trong `scripts/2_gcn_tracker.py` (GĐ3, [docs/
 | `khung` | `pd.read_excel` (engine openpyxl, trình đọc Python), `concat`, `dropna(how='all')`, `nfc_khung` | Đọc trên bảng ô đã đọc (như `iter_rows(values_only=True)` của sổ read_only, ô lỗi là `O::Loi`) |
 | `nguon` | `_doc_sheet`, `_cot_khoa`, `read_source`, `read_dien`, `read_existing`, `chuyen_cau_truc_cu` | Đầu vào `BangSo` = các sheet của một file đã đọc thành bảng ô |
 | `ghep` | `merge`, `_dien_trong` | Xung đột nguồn giữ khóa nguyên giá trị (NaN của dòng thiếu khóa) |
-| `ghi` | `write_tracker`, `_ghi_tab`, `la_dong_ocr`, `_cong_thuc_dong` | Ra `Vec<SheetRa>`: giá trị như Python gán vào ô, kiểu ô (đậm, nền, canh, viền, định dạng "@"), độ rộng cột, chiều cao dòng, khóa khung, lọc, danh sách chọn — để crate `xlsx` ghi file |
+| `ghi` | `write_tracker`, `_ghi_tab`, `la_dong_ocr`, `_cong_thuc_dong` | Ra `Vec<SheetRa>`: giá trị như Python gán vào ô (ô dữ liệu "=…" là ô chữ; ô công thức cố ý — cột Kiểm tra — ghi ở `cong_thuc`), kiểu ô (đậm, nền, canh, viền, định dạng "@"), độ rộng cột, chiều cao dòng, khóa khung, lọc, danh sách chọn — để crate `xlsx` ghi file |
 | `danh_dau` | `danh_dau`, `SoDong`, `_cung_ten`, `_ghi_chu_them`, `_ghi_chu_lech`, `_o_tep`, `_so_m2`, `_m2`, `_so`, `_mot_gia_tri` | Trait `SoDanhDau` là giao tiếp sổ; `SoDong::o_doi()` = ô đổi + dòng thêm để máy chủ áp vào CSDL như `theo_doi.ap_so` |
 | `so_bang` | `SoXlsx`, `mo_so`, `_doc_tab`, `dat_o`, `_them_dong`, phần tính của `danh_dau_da_thu` | Sổ đã nạp (`load_workbook`) dạng bảng ô + ô định dạng "@" + vùng danh sách chọn; `sua` cho biết có phải sao lưu và ghi file |
 | `lenh` | `main()` một lượt | Cùng dòng in ra, câu lỗi (SystemExit → mã 1), số đếm; sổ ghi ra dạng mô tả |

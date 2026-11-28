@@ -26,6 +26,7 @@ from pathlib import Path
 
 import openpyxl
 
+import excel_io
 import loi_rust
 from core import ra_soat
 from ocr import ingest, review
@@ -142,7 +143,7 @@ def loc_bang(nguon, dich, mas, dau):
     ws2 = wb.create_sheet(TAB_CHIA)
     ws2['A1'] = json.dumps(dau, ensure_ascii=False)
     for i, m in enumerate(sorted(mas), 2):
-        ws2.cell(i, 1).value = m
+        excel_io.dat_chu(ws2.cell(i, 1), m)             # mã hồ sơ "=…" là chữ, không thành công thức
         ws2.cell(i, 1).number_format = '@'
     ws2.sheet_state = 'hidden'
     wb.save(dich)

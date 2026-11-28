@@ -1328,6 +1328,25 @@ def cap_xa(dia_ban):
     return _cap_dau((dia_chi_2_cap(dia_ban) or {}).get('xa_moi'), CAP_XA) if dia_ban else ''
 
 
+def chu_thon(cap_xa=''):
+    """Chữ gọi thôn GIỮA CÂU theo cấp của địa bàn (28/11/2026, người dùng: "đơn vị hành chính là phường thì phải là tổ dân phố (TDP)
+    chứ không phải là thôn", "đổi những chỗ như vậy sang tdp, cả phường đối với phường, đối với xã thì để là thôn, cả xã"): 'Phường' →
+    'TDP', 'Đặc khu' → 'thôn / TDP', 'Xã' và chưa biết cấp → 'thôn' (câu cũ giữ nguyên). Giao diện: cap-don-vi.ts chuThonNho; Rust:
+    loi::thon::chu_thon."""
+    return {'Phường': 'TDP', 'Đặc khu': 'thôn / TDP'}.get(cap_xa or '', 'thôn')
+
+
+def chu_thon_dau(cap_xa=''):
+    """Như chu_thon, ĐẦU CÂU / đầu nhãn: 'Thôn' / 'TDP' / 'Thôn / TDP'."""
+    t = chu_thon(cap_xa)
+    return t[:1].upper() + t[1:]
+
+
+def chu_ca_xa(cap_xa=''):
+    """'cả phường' khi địa bàn là phường, còn lại 'cả xã' (như "(cả xã)" của ô Thôn / TDP)."""
+    return 'cả phường' if cap_xa == 'Phường' else 'cả xã'
+
+
 def cap_tinh(dia_ban):
     """'Thành phố' / 'Tỉnh' của tỉnh chứa địa bàn (nhận 'bac_ninh/cam_ly' hoặc mã tỉnh 'bac_ninh'): chữ đầu của 'tinh_moi' của địa bàn đó
     trong DIA_CHI_2_CAP ('Thành phố Bắc Ninh' → 'Thành phố'); địa bàn chưa cấu hình thì theo một địa bàn đã cấu hình cùng tỉnh (cấp là
@@ -1490,12 +1509,13 @@ def nap_cau_hinh_goi(goi_root=None, data_root=None):
     return out
 
 
-def cau_khai_dia_ban(muc):
+def cau_khai_dia_ban(muc, cap_xa=''):
     """Mệnh đề chỉ cách khai một mục cấu hình địa bàn, ghép vào câu thông báo — muc: 'thon' (danh sách thôn), 'to' (tờ bản đồ của từng
     thôn), 'thon_cu' (thôn cũ gộp vào từng thôn), 'ma_xa', 'dia_ban' (tạo địa bàn). Bản của quản trị viên → "… ở trang Quản trị"; bản đóng gói không có trang đó
     (12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm" — cấu hình địa bàn đi kèm gói) → "nhờ quản trị
     viên … rồi gửi lại bản cài". Giao diện có hàm cùng câu: ui/web/src/api/trang-thai.ts cauKhaiDiaBan."""
-    viec = {'thon': 'khai danh sách thôn', 'to': 'gán tờ bản đồ cho từng thôn', 'thon_cu': 'khai thôn cũ cho từng thôn',
+    t = chu_thon(cap_xa)                          # cap_xa: cấp của địa bàn ('Phường' → TDP — chu_thon); '' giữ câu cũ
+    viec = {'thon': f'khai danh sách {t}', 'to': f'gán tờ bản đồ cho từng {t}', 'thon_cu': f'khai thôn cũ cho từng {t}',
             'ma_xa': 'khai mã xã', 'dia_ban': 'tạo địa bàn'}[muc]
     if not BAN_PHAT_HANH:
         return f'{viec} ở trang Quản trị'

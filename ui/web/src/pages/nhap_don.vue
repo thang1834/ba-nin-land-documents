@@ -58,13 +58,14 @@ import {
   napAnhDon, taiTepLen, thanLuuDon, thieuTuLoi, thonChonSan,
 } from '../components/nhap_don/don-tt'
 import { layPhien, type PhienTrungTam, trungTam } from '../api/trung-tam'
+import { web } from '../api/web'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
-import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import {
+  chepVung, ghiVung, laNhieuO, moRongVung, TRUONG_COT, trongVung, type ViTriO, type VungO,
   type CotDien, cotKe, cotThuaMacDinh, COT_THUA, danKhoi, dienDong, docCotThua, laKhoiDan, tachDan, doiCho, dongTaiY, ghiCotThua, huongLat, huongRoiO,
   type KhoaCotThua, KHOA_DOI, KHOA_TRAI, laPhimIn,
 } from '../components/nhap_don/bo-cuc'
@@ -76,11 +77,11 @@ import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
   type BanBo, CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, HOI_DAY_MS, type MaMau, mucMau, NGAY_THANG_NAM,
-  nhipHoiPhien, SO_DONG_THEM_MAX, soDongThem, taoDon, type ThanhVien, tvTrong, SO_THANH_VIEN_TOI_DA, themDuocNguoi,
+  nhipHoiPhien, SO_DONG_THEM_MAX, soDongThem, taoDon, type ThanhVien, tvTrong, SO_THANH_VIEN_TOI_DA, themDuocNguoi, COT_SAP, type CotSap,
 } from '../components/nhap_don/don'
 import { enterSangO } from '../components/nhap_don/phim-nhap'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
-import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
+import { docTripodTt, type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 // 18/11/2026 (người dùng: "hover vào chỉ hiện là lưu thôi", "hover vào thì hiện đơn mới thôi"): tooltip hàng nút chỉ còn tên nút, phím
@@ -102,11 +103,12 @@ const GOI_Y_XAC_NHAN = 'Để trống: thời điểm đăng ký (ngày đơn), 
 const GOI_Y_NOI_NHAN = 'Để trống: - Người sử dụng đất; - Lưu: VT.'
 
 const { md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, hoiPhien, dienDiaChiDong, themDong,
-  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo, batChungQuyen } = taoDon(goiWeb(() => db.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? ''), {
+  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap, chupBo, hoanTacBo, batChungQuyen, sapBang, sapKhiLuu } = taoDon(goiWeb(() => db.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? ''), {
   baoDien: cau => thongBao(cau, 'success'),
   baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
   baoNhapSua: luc => thongBao(`Đã mở lại các ô đang sửa dở của đơn này (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
   luonPhien: () => true,
+  nguoi: () => web.email,
 })
 function gioPhut(luc: number) { return new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }
 // Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — đơn mới đang gõ; đơn đã lưu đang sửa ghi nháp riêng theo id)
@@ -186,6 +188,7 @@ const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao' | 'da_co
 const thonTt = ref('')
 let thanTt: typeof duLieu.value | null = null
 async function kiemTtLai() {
+  sapKhiLuu()                                                      // đơn nhiều thửa: lưu theo Tờ rồi Thửa (27/11/2026)
   thanTt = { ...duLieu.value, giay: 'don' }                       // lưu luôn là đơn, kể cả khi đang xem Thông báo
   const id = db.tt.diaBanId
   if (id == null) return false
@@ -427,12 +430,13 @@ const MAU_CHON = computed(() => mucMau(md.value?.mau ?? [], f.mau, !!sua.value))
 const KEO_COT = ' — kéo tiêu đề để đổi vị trí cột'
 const NUT_COT_MAC_DINH = 'Đưa các cột về thứ tự ban đầu'
 // Hướng dẫn (8) của mẫu đơn PL01: "đến ngày …/…/…", "Lâu dài" hoặc "-/-" — gõ ngày thì đơn in "đến ngày …"
-const GOI_Y_THOI_HAN = 'Thời hạn đề nghị: Lâu dài, -/- (không xác định được), hoặc gõ ngày hết hạn 31/12/2073 — đơn in «đến ngày 31/12/2073»'
+const GOI_Y_THOI_HAN = 'Thời hạn đề nghị: Lâu dài, 50 năm, -/- (không xác định được), hoặc gõ ngày hết hạn 31/12/2073 — đơn in «đến ngày 31/12/2073»'
 const cotThua = computed(() => {
   const dn: Record<KhoaCotThua, { nhan: string; goi_y: string; rong: string }> = {
     thua: { nhan: 'Thửa', goi_y: 'Thửa đất số', rong: '9%' },
     to: { nhan: 'Tờ', goi_y: `Tờ bản đồ số (tờ hiện hành, cấp 2)\n${md.value?.goi_y_to ?? ''}`, rong: '7.5%' },
-    pl: { nhan: 'PL', goi_y: CAU_PHAN_LOAI, rong: '26px' },
+    // 27/11/2026 (người dùng: bỏ chữ xám dưới lưới): ý nghĩa cột PL và câu địa bàn chưa có Bước 1 chỉ còn ở tooltip tiêu đề cột này
+    pl: { nhan: 'PL', goi_y: phanLoai.co_buoc1 ? CAU_PHAN_LOAI : `${CAU_PHAN_LOAI}\n${phanLoai.loi || CAU_CHUA_BUOC1}`, rong: '26px' },
     dia_chi: { nhan: 'Địa chỉ', goi_y: 'Địa chỉ thửa đất (chọn thôn)', rong: '17%' },
     dien_tich: { nhan: 'DT (m²)', goi_y: 'Diện tích (m²)', rong: '11.5%' },
     loai_dat: { nhan: 'Mục đích', goi_y: goiYLoai.value, rong: '13%' },
@@ -464,6 +468,18 @@ function thaVaoCot() {
   if (!tu || !den) return
   thuTuCot.value = doiCho(thuTuCot.value, tu, den.khoa, den.sau)
   ghiCotThua(thuTuCot.value)
+}
+// Bấm tiêu đề cột Thửa / Tờ / Địa chỉ / DT / Mục đích: sắp lưới theo cột đó, bấm lại giảm dần (27/11/2026); kéo tiêu đề vẫn là đổi chỗ cột
+const sapCot = ref<{ khoa: CotSap; giam: boolean } | null>(null)
+const laCotSap = (k: KhoaCotThua): k is CotSap => (COT_SAP as readonly string[]).includes(k)
+const GOI_Y_SAP = 'Bấm để sắp theo cột này (bấm lại: giảm dần) — Lưu tự sắp theo Tờ rồi Thửa'
+function sapTheo(k: KhoaCotThua) {
+  if (!laCotSap(k)) return
+  vung.value = null
+  const giam = sapCot.value?.khoa === k && !sapCot.value.giam
+  sapCot.value = { khoa: k, giam }
+  oDang.value = null
+  sapBang(k, giam)
 }
 function thoiKeoCot() {
   keoCot.value = null
@@ -516,6 +532,7 @@ function batDauDien(i: number, cot: CotDien, e: PointerEvent) {
 }
 function phimO(e: KeyboardEvent, i: number, cot: KhoaCotThua) {
   if (e.isComposing) return                             // đang gõ dấu tiếng Việt: Enter là chốt chữ
+  if (phimVung(e, i, cot)) return
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
     e.preventDefault()                                  // trình duyệt: Ctrl / ⌘ + D = đánh dấu trang
     if (i > 0) chepDong(i - 1, i, cot)
@@ -529,6 +546,7 @@ function phimO(e: KeyboardEvent, i: number, cot: KhoaCotThua) {
     const ke = ngang ? cotKe(thuTuCot.value, cot, ngang) : null
     if (!ke) return
     e.preventDefault()
+    vung.value = null
     vaoO(i, ke)
     return
   }
@@ -537,6 +555,7 @@ function phimO(e: KeyboardEvent, i: number, cot: KhoaCotThua) {
   const j = i + huong
   if (!huong || j < 0) return
   e.preventDefault()
+  vung.value = null                                     // sang ô khác: thôi khối (giá trị gõ đã vào cả khối)
   if (j >= f.bang.length) {
     if (e.key !== 'Enter') return
     themDong()                                          // Enter ở dòng cuối: thêm dòng rồi xuống
@@ -548,7 +567,13 @@ function phimO(e: KeyboardEvent, i: number, cot: KhoaCotThua) {
 const SO_DONG_DAN_MAX = 1000
 function danO(e: ClipboardEvent, i: number, cot: KhoaCotThua) {
   const khoi = tachDan(e.clipboardData?.getData('text/plain') ?? '')
-  if (!laKhoiDan(khoi)) return
+  if (!laKhoiDan(khoi)) {
+    if (laNhieuO(vung.value)) {                         // một ô dán vào khối đang bôi đen: mọi ô của khối nhận giá trị đó
+      e.preventDefault()
+      ghiKhoi(khoi[0]?.[0] ?? '')
+    }
+    return
+  }
   e.preventDefault()
   const can = Math.min(i + khoi.length, SO_DONG_DAN_MAX)
   while (f.bang.length < can) themDong(Math.min(SO_DONG_THEM_MAX, can - f.bang.length))
@@ -556,6 +581,116 @@ function danO(e: ClipboardEvent, i: number, cot: KhoaCotThua) {
   for (const j of ghi) dienDiaChiDong(f.bang[j]!)                                // như khi tự gõ Thửa / Tờ
   if (i + khoi.length > can) thongBao(`Chỉ dán ${can - i} dòng đầu — lưới tối đa ${SO_DONG_DAN_MAX} dòng.`, 'warning')
 }
+// ---- bôi đen khối ô để sửa nhiều dòng (27/11/2026, người dùng: "cho phép bôi đen để edit nhiều dòng" — bo-cuc.ts: VungO, ghiVung,
+// chepVung, moRongVung): kéo chuột từ ô này sang ô khác, Shift + bấm hay Shift + mũi tên mở rộng từ ô đang gõ (ô neo). Gõ / chọn giá trị
+// ở ô neo thì mọi ô của khối nhận ngay giá trị đó (dòng có Thửa / Tờ tự điền địa chỉ như khi gõ tay); Delete / Backspace xóa cả khối; dán
+// một ô → cả khối; Ctrl + C chép khối dạng bảng (dán sang Excel được). Bấm ô khác, mũi tên / Enter không Shift, Esc, bấm ra ngoài lưới →
+// thôi khối. Sắp / chèn / xóa dòng, nạp đơn khác → thôi khối.
+const vung = ref<VungO | null>(null)
+const GOI_Y_VUNG = 'Kéo chuột qua nhiều ô (hoặc Shift + bấm, Shift + mũi tên) để bôi đen, gõ hay chọn giá trị là điền cả vùng'
+function ghiKhoi(gt: string) {
+  const v = vung.value
+  if (!laNhieuO(v)) return
+  const ghi = ghiVung(f.bang, v, thuTuCot.value, gt)
+  for (const j of ghi) dienDiaChiDong(f.bang[j]!)                                // như khi tự gõ Thửa / Tờ
+}
+// giá trị ô neo đổi trong lúc có khối (gõ, chọn ở ô chọn) → cả khối nhận; khối mới / đổi khối thì chưa ghi gì
+const giaTriNeo = computed(() => {
+  const v = vung.value
+  if (!laNhieuO(v)) return null
+  const t = TRUONG_COT[v.dau.cot][0]
+  const r = f.bang[v.dau.dong]
+  return t && r ? { khoa: `${v.dau.dong}|${v.dau.cot}|${v.cuoi.dong}|${v.cuoi.cot}`, gt: r[t] } : null
+})
+watch(giaTriNeo, (moi, cu) => {
+  if (moi && cu && moi.khoa === cu.khoa && moi.gt !== cu.gt) ghiKhoi(moi.gt)
+})
+watch(() => f.bang, () => { vung.value = null })                                // nạp đơn khác, sắp lại
+/** Ô của lưới dưới điểm (x, y) — kéo chuột chọn khối. */
+function oTaiDiem(x: number, y: number): ViTriO | null {
+  const td = document.elementFromPoint(x, y)?.closest<HTMLTableCellElement>('td[data-cot]')
+  if (!td || !bangThua.value?.contains(td)) return null
+  return { dong: (td.parentElement as HTMLTableRowElement).sectionRowIndex, cot: td.dataset.cot as KhoaCotThua }
+}
+function vaoNeo() {
+  const v = vung.value
+  if (v) vaoO(v.dau.dong, v.dau.cot)
+}
+function batDauVung(i: number, cot: KhoaCotThua, e: PointerEvent) {
+  if (e.button !== 0 || (e.target as Element | null)?.closest('.nd-nam, .o-chon__ds')) return   // ô vuông kéo chép, danh sách xổ: việc riêng
+  const neo = vung.value?.dau ?? oDang.value
+  // bấm lại vào ô neo khi đang có khối (mở danh sách của ô chọn, sửa chữ): giữ khối — giá trị chọn / gõ vào cả khối
+  if (!e.shiftKey && laNhieuO(vung.value) && vung.value.dau.dong === i && vung.value.dau.cot === cot) return
+  if (e.shiftKey && neo) {
+    e.preventDefault()                                  // giữ tiêu điểm ở ô neo
+    vung.value = { dau: neo, cuoi: { dong: i, cot } }
+    if (!laNhieuO(vung.value)) vung.value = null
+    vaoNeo()
+    return
+  }
+  vung.value = null
+  if (e.pointerType === 'touch') return                 // cảm ứng: kéo là cuộn
+  const dau = { dong: i, cot }
+  const di = (ev: PointerEvent) => {
+    const o = oTaiDiem(ev.clientX, ev.clientY)
+    if (!o || (!vung.value && o.dong === dau.dong && o.cot === dau.cot)) return
+    vung.value = { dau, cuoi: o }
+    window.getSelection()?.removeAllRanges()
+  }
+  const xong = () => {
+    document.removeEventListener('pointermove', di)
+    document.removeEventListener('pointerup', xong)
+    document.removeEventListener('pointercancel', xong)
+    if (laNhieuO(vung.value)) vaoNeo()
+    else vung.value = null
+  }
+  document.addEventListener('pointermove', di)
+  document.addEventListener('pointerup', xong)
+  document.addEventListener('pointercancel', xong)
+}
+/** Phím khi đang ở ô (dòng i, cột): Shift + mũi tên mở rộng khối; có khối thì Delete / Backspace xóa cả khối, Esc thôi khối. true khi đã xử lý. */
+function phimVung(e: KeyboardEvent, i: number, cot: KhoaCotThua): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false
+  const doc = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+  const ngang = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0
+  if (e.shiftKey && (doc || ngang)) {
+    const o = e.target as HTMLInputElement
+    // Shift + ← → trong ô đang có chữ, chưa có khối: bôi đen chữ trong ô như thường (trừ khi cả ô đã bôi đen)
+    if (ngang && !laNhieuO(vung.value) && o.tagName === 'INPUT' && o.value && !(o.selectionStart === 0 && o.selectionEnd === o.value.length)) {
+      return false
+    }
+    e.preventDefault()
+    vung.value = moRongVung(vung.value, { dong: i, cot }, thuTuCot.value, f.bang.length, doc as -1 | 0 | 1, ngang as -1 | 0 | 1)
+    if (!laNhieuO(vung.value)) vung.value = null
+    return true
+  }
+  if (!laNhieuO(vung.value)) return false
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault()
+    ghiKhoi('')
+    return true
+  }
+  if (e.key === 'Escape') {
+    vung.value = null
+    return true
+  }
+  return false
+}
+/** Ctrl / ⌘ + C khi có khối: chép cả khối dạng bảng thay cho chữ trong ô. */
+function chepKhoi(e: ClipboardEvent) {
+  const v = vung.value
+  if (!laNhieuO(v) || !e.clipboardData) return
+  e.preventDefault()
+  e.clipboardData.setData('text/plain', chepVung(f.bang, v, thuTuCot.value))
+}
+function ngoaiLuoi(e: PointerEvent) {
+  if (!bangThua.value?.contains(e.target as Node | null)) vung.value = null
+}
+watch(() => laNhieuO(vung.value), co => {
+  if (co) document.addEventListener('pointerdown', ngoaiLuoi, true)
+  else document.removeEventListener('pointerdown', ngoaiLuoi, true)
+})
+onBeforeUnmount(() => document.removeEventListener('pointerdown', ngoaiLuoi, true))
 /** Đưa tiêu điểm vào ô (dòng, cột) của lưới và bôi đen cả ô — như Excel: gõ là thay, ← → kế tiếp đi tiếp sang ô bên cạnh. */
 function vaoO(dong: number, cot: KhoaCotThua) {
   void nextTick(() => {
@@ -589,8 +724,8 @@ const CAU_DU_NGUOI = `Tối đa ${SO_THANH_VIEN_TOI_DA} người`
 function themNguoiCq() { if (themDuocNguoi(f.cq)) f.cq.push({ ...tvTrong(), loai_giay_to: 'CCCD' }) }
 
 const mucDong = (i: number) => [
-  { label: MUC_CHEN_DONG, icon: bieuTuong('add'), onSelect: () => { chenDong(i) } },
-  { label: MUC_XOA_DONG, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => xoaDong(i) },
+  { label: MUC_CHEN_DONG, icon: bieuTuong('add'), onSelect: () => { vung.value = null; chenDong(i) } },
+  { label: MUC_XOA_DONG, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { vung.value = null; xoaDong(i) } },
 ]
 // ---- nút ＋ Thêm dòng + ô số dòng cạnh nút (mặc định 1): thêm ngần ấy dòng một lần; số ngoài 1–SO_DONG_THEM_MAX được kẹp lại và hiện lại
 const NHAN_SO_THEM = `Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–${SO_DONG_THEM_MAX})`
@@ -680,7 +815,7 @@ const tripodTt = ref<TripodTt | null>(null)
 let henTripod: ReturnType<typeof setInterval> | undefined
 async function napTripodTt() {
   if (db.tt.diaBanId == null || document.visibilityState === 'hidden') return
-  try { tripodTt.value = await trungTam.get<TripodTt>(`/api/v1/dia-ban/${db.tt.diaBanId}/tripod`) } catch { tripodTt.value = null }
+  try { tripodTt.value = await docTripodTt(db.tt.diaBanId) } catch { tripodTt.value = null }
 }
 onMounted(() => { henTripod = setInterval(() => { void napTripodTt() }, 4000) })
 onBeforeUnmount(() => clearInterval(henTripod))
@@ -743,6 +878,7 @@ async function kiemLai(): Promise<KiemLuu | null> {
   return kiem.value
 }
 const moHopLuu = useHanhDong(async () => {
+  sapKhiLuu()
   thanLuu = { ...duLieu.value, giay: 'don', sua_id: sua.value?.id ?? '', form: chupForm() }      // lưu luôn là đơn
   kiem.value = null
   const k = await kiemLai()
@@ -752,9 +888,9 @@ const moHopLuu = useHanhDong(async () => {
   moLuu.value = true
 })
 // Hồ sơ đã lưu thiếu CCCD và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD (chỉ thêm "<Mã> - GT.pdf" + cập nhật phiên)
-// như boSungTt — đơn đó còn Đã lưu (chưa chuyển vào OCR) và là của mình
+// như boSungTt — đơn đó còn Đã lưu (chưa chuyển vào OCR); của ai trong địa bàn cũng được (24/11/2026)
 const boSung = computed(() => !kiem.value?.sua && !!kiem.value?.da_co && !kiem.value.da_co.co_gt && (kiem.value.anh.truoc || kiem.value.anh.sau)
-  && daCoWeb.value?.trang_thai === 'da_luu' && !daCoWeb.value.cua_nguoi_khac)
+  && daCoWeb.value?.trang_thai === 'da_luu')
 const NHAN_ANH = { chu_ky: 'Chữ ký', truoc: 'Mặt trước CCCD', sau: 'Mặt sau CCCD' } as const
 // nhãn nút hộp thoại (hằng để test khớp nhãn tài liệu quét được — tests/quet_nhan_vue không đọc :label="biểu thức")
 const NUT_BO_SUNG = 'Bổ sung CCCD'
@@ -899,6 +1035,9 @@ usePhimTrang(() => [
   { nhan: 'Chép ô phía trên', kbds: ['meta', 'd'], nhom: 'Lưới thửa' },
   { nhan: 'Dán khối ô chép từ Excel', kbds: ['meta', 'v'], nhom: 'Lưới thửa' },
   { nhan: 'Enter ở dòng cuối: thêm dòng', kbds: ['enter'], nhom: 'Lưới thửa' },
+  { nhan: 'Bôi đen nhiều ô (hoặc kéo chuột, Shift + bấm)', kbds: ['shift', 'arrowdown'], nhom: 'Lưới thửa' },
+  { nhan: 'Xóa cả vùng đang bôi đen', kbds: ['delete'], nhom: 'Lưới thửa' },
+  { nhan: 'Chép vùng đang bôi đen (dán sang Excel được)', kbds: ['meta', 'c'], nhom: 'Lưới thửa' },
   { nhan: 'Trang trước / trang sau', kbds: ['arrowleft', 'arrowright'], nhom: 'Bản xem trước' },
   { nhan: 'Trang trước / trang sau', kbds: ['pageup', 'pagedown'], nhom: 'Bản xem trước' },
 ])
@@ -958,7 +1097,7 @@ usePhimTrang(() => [
             <label class="flex flex-col gap-1 text-sm">Điện thoại<UInput v-model="f.dien_thoai" class="w-full" /></label>
             <label class="flex flex-col gap-1 text-sm">Hộp thư điện tử<UInput v-model="f.email" class="w-full" /></label>
           </div>
-          <UCheckbox :model-value="f.chung_quyen" :label="NHAN_CHUNG_QUYEN" :title="GOI_Y_CHUNG_QUYEN" @update:model-value="v => batChungQuyen(v === true)" />
+          <UCheckbox :model-value="f.chung_quyen" :label="NHAN_CHUNG_QUYEN" :title="GOI_Y_CHUNG_QUYEN" @update:model-value="(v: boolean | 'indeterminate') => batChungQuyen(v === true)" />
           <template v-if="f.chung_quyen">
             <table class="nd-bang-cq" aria-label="Những người sử dụng chung thửa đất">
               <colgroup><col class="nd-col-stt"><col v-for="c in COT_CQ" :key="c.khoa" :style="c.rong ? { width: c.rong } : undefined"></colgroup>
@@ -983,18 +1122,20 @@ usePhimTrang(() => [
                  trình duyệt — "cho phép đổi vị trí cột đi, làm responsive đi"); khung rất hẹp thì mỗi thửa thành một thẻ (CSS).
                  Ô Địa chỉ của mọi dòng điền sẵn theo thôn đang chọn ở thanh bên (don.ts: dienDiaChiMacDinh, themDong; dòng chỉ có
                  địa chỉ máy chủ coi là chưa nhập); gõ Thửa / Tờ của dòng còn trống địa chỉ thì điền nốt (dienDiaChiDong). -->
-            <table ref="bangThua" class="gtdd-bang-thua" :class="{ 'gtdd-bang-thua--keo': keoCot, 'gtdd-bang-thua--dien': dien }" @focusout="roiLuoi">
+            <table ref="bangThua" class="gtdd-bang-thua" :class="{ 'gtdd-bang-thua--keo': keoCot, 'gtdd-bang-thua--dien': dien }" :title="GOI_Y_VUNG"
+                   @focusout="roiLuoi" @copy="chepKhoi">
               <colgroup>
                 <col class="nd-col-stt"><col v-for="c in cotThua" :key="c.khoa" :style="c.rong ? { width: c.rong } : undefined">
               </colgroup>
               <thead>
                 <tr>
                   <th class="nd-stt" title="Số thứ tự dòng">STT</th>
-                  <th v-for="c in cotThua" :key="c.khoa" :title="c.goi_y" draggable="true"
+                  <th v-for="c in cotThua" :key="c.khoa" :title="laCotSap(c.khoa) ? `${c.goi_y ? c.goi_y + ' — ' : ''}${GOI_Y_SAP}` : c.goi_y" draggable="true"
                       :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-dang-keo': keoCot === c.khoa,
                                 'nd-tha-truoc': thaCot?.khoa === c.khoa && !thaCot.sau, 'nd-tha-sau': thaCot?.khoa === c.khoa && thaCot.sau }"
                       @dragstart="batDauKeoCot(c.khoa, $event)" @dragover="keoQuaCot(c.khoa, $event)" @drop.prevent="thaVaoCot"
-                      @dragend="thoiKeoCot">{{ c.nhan }}</th>
+                      @dragend="thoiKeoCot" @click="sapTheo(c.khoa)">{{ c.nhan }}<UIcon v-if="sapCot?.khoa === c.khoa"
+                      :name="sapCot.giam ? 'lucide:arrow-down' : 'lucide:arrow-up'" class="nd-mui-sap" /></th>
                 </tr>
               </thead>
               <tbody>
@@ -1014,8 +1155,10 @@ usePhimTrang(() => [
                                                                                                                 @pointerdown.prevent="batDauDien(i, '*', $event)" /></td>
                   </UContextMenu>
                   <td v-for="c in cotThua" :key="c.khoa" :data-nhan="c.nhan" :data-cot="c.khoa"
-                      :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-se-dien': seDien(i, c.khoa), 'nd-o-dang': oDang?.dong === i && oDang.cot === c.khoa }"
-                      @focusin="oDang = { dong: i, cot: c.khoa }" @keydown="phimO($event, i, c.khoa)" @paste="danO($event, i, c.khoa)">
+                      :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-se-dien': seDien(i, c.khoa), 'nd-o-dang': oDang?.dong === i && oDang.cot === c.khoa,
+                               'nd-vung': trongVung(vung, thuTuCot, i, c.khoa) }"
+                      @focusin="oDang = { dong: i, cot: c.khoa }" @keydown="phimO($event, i, c.khoa)" @paste="danO($event, i, c.khoa)"
+                      @pointerdown="batDauVung(i, c.khoa, $event)">
                     <UInput v-if="c.khoa === 'thua'" v-model="r.thua" variant="none" class="nd-o" aria-label="Thửa đất số" @update:model-value="dienDiaChiDong(r)" />
                     <UInput v-else-if="c.khoa === 'to'" v-model="r.to" variant="none" class="nd-o" aria-label="Tờ bản đồ số" @update:model-value="dienDiaChiDong(r)" />
                     <DauPhanLoai v-else-if="c.khoa === 'pl'" :kq="dauThua(r.to, r.thua)" />
@@ -1045,7 +1188,6 @@ usePhimTrang(() => [
               <UButton v-if="!cotThuaMacDinh(thuTuCot)" label="Thứ tự cột mặc định" :icon="bieuTuong('undo')" color="neutral" variant="ghost" size="sm"
                        :title="NUT_COT_MAC_DINH" @click="cotVeMacDinh" />
             </div>
-            <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Mỗi dòng một thửa; dòng chưa nhập (chỉ có địa chỉ điền sẵn) không vào đơn. Kéo ô vuông ở góc ô đang gõ xuống dưới để chép sang các dòng khác như Excel (ô vuông ở cột số dòng chép cả dòng; Ctrl + D chép ô phía trên). Chép một khối ô trong Excel rồi Ctrl + V vào ô đầu: các ô trải sang phải theo thứ tự cột và xuống dưới, thiếu dòng tự thêm. Thửa ghi ở trang **Danh sách các thửa đất** của đơn, tổng số thửa tự đếm. Cột **PL**: ✓ thửa có trong danh sách phân loại Bước 1 (máy điền sẵn DT, Mục đích từ danh sách — sửa tay được), ✗ không có — còn phải xử lý." /></p>
           </template>
           <template v-else>
             <div class="grid grid-cols-4 gap-3">
@@ -1105,7 +1247,6 @@ usePhimTrang(() => [
               </div>
             </div>
           </template>
-          <p v-if="!phanLoai.co_buoc1" class="text-sm text-[var(--gtdd-chu-phu)]">{{ phanLoai.loi || CAU_CHUA_BUOC1 }}</p>
           <p v-if="!dsThon.length" class="text-sm text-[var(--gtdd-chu-phu)]">Địa bàn chưa có danh sách thôn — {{ cauKhaiDiaBan('thon') }} để chọn địa chỉ theo thôn.</p>
 
           <p class="mt-2 font-semibold">3. Giấy tờ nộp kèm</p>
@@ -1358,6 +1499,7 @@ usePhimTrang(() => [
 .gtdd-bang-thua th { height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; font-size: 12px;
   line-height: 1.2; overflow-wrap: anywhere; cursor: grab; user-select: none; }
 .gtdd-bang-thua th.nd-stt { cursor: default; }
+.gtdd-bang-thua .nd-mui-sap { width: 12px; height: 12px; margin-left: 2px; vertical-align: -1px; }
 .gtdd-bang-thua th.nd-stt { color: inherit; font-weight: 500; line-height: 1.2; }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
 /* kéo đổi vị trí cột: cột đang kéo mờ đi, vạch đậm ở mép cột sẽ thả vào (trước / sau) */
 .gtdd-bang-thua th.nd-dang-keo { opacity: .4; }
@@ -1373,6 +1515,8 @@ usePhimTrang(() => [
 .gtdd-bang-thua--dien, .gtdd-bang-thua--dien :deep(*) { cursor: crosshair !important; user-select: none; }
 .gtdd-bang-thua td.nd-se-dien { background: #ededed; box-shadow: inset 0 0 0 1px #8f8f8f; }
 .gtdd-bang-thua td.nd-o-dang { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); }
+.gtdd-bang-thua td.nd-vung { background: color-mix(in srgb, var(--gtdd-chinh) 12%, #fff); }      /* khối đang bôi đen */
+.gtdd-bang-thua td.nd-vung :deep(input) { background: transparent; }
 .gtdd-bang-thua .nd-stt { padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu); text-align: center; font-size: 12px;
   line-height: 32px; font-variant-numeric: tabular-nums; cursor: default; }
 .gtdd-bang-thua .nd-cot-pl { padding: 0; text-align: center; line-height: 32px; }
@@ -1394,7 +1538,7 @@ usePhimTrang(() => [
     border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: 8px; }
   .gtdd-bang-thua tbody tr:last-child { margin-bottom: 0; }
   .gtdd-bang-thua tbody td { display: block; height: auto; border-color: #e0e0e0 !important; border-radius: 0 !important; }
-  .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 11px; line-height: 1.2;
+  .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 12px; line-height: 1.2;
     color: var(--gtdd-chu-phu); text-align: left; }
   .gtdd-bang-thua tbody td.nd-stt { grid-column: 1 / -1; padding: 0 8px; text-align: left; line-height: 26px; border-radius: 7px 7px 0 0 !important; }
   .gtdd-bang-thua tbody td.nd-stt::before { content: "Thửa thứ "; }
@@ -1422,7 +1566,7 @@ usePhimTrang(() => [
   .nd-bang-cq tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 8px; overflow: hidden;
     border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: 8px; }
   .nd-bang-cq tbody td { display: block; height: auto; }
-  .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 11px; line-height: 1.2;
+  .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: 4px 6px 0; font-size: 12px; line-height: 1.2;
     color: var(--gtdd-chu-phu); }
   .nd-bang-cq tbody td.nd-stt { grid-column: 1 / -1; padding: 0 8px; text-align: left; line-height: 26px; }
   .nd-bang-cq tbody td.nd-stt::before { content: "Người thứ "; }

@@ -44,6 +44,39 @@ jobs:
       # module Python banin_loi: chạy lại mọi ca chuẩn (rust/crates/loi/ca) bằng Python của máy
       - run: python -X utf8 crates/loi/ca/ca.py so "%CARGO_TARGET_DIR%\x86_64-pc-windows-msvc\release\banin_loi.dll"
       - run: cargo +stable build --release --locked --target aarch64-unknown-linux-musl
+      # Bộ máy thợ Windows (28/11/2026 — banin-tho tự cập nhật, trung_tam/ban_tho.py): nhị phân + NGUON + SHA256SUMS (dạng sha256sum, LF),
+      # artifact banin-rust-windows-<12 ký tự mã cây rust/>, giữ 90 ngày; phát lên máy chủ bằng trung_tam/trien_khai/phat_hanh_tho.py.
+      # Danh sách tệp = phat_hanh_tho.BO_THO (tests/may_chu_trung_tam/test_ban_tho.py kiểm).
+      # Bước cuối của job: chỉ có artifact khi mọi bước kiểm / dựng ở trên qua; phat_hanh_tho.py còn đòi CẢ lượt chạy kết luận success.
+      - name: gói bộ máy thợ Windows
+        id: goi_tho
+        if: github.event_name != 'pull_request'
+        # máy chạy riêng đặt ExecutionPolicy chặn script: `shell: powershell` (". '{0}'") hỏng ngay (lượt 28/11/2026) — bỏ qua cho riêng lệnh này
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $B = "$env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release"
+          $D = "$env:RUNNER_TEMP\bo_tho"
+          if (Test-Path $D) { Remove-Item -Recurse -Force $D }
+          New-Item -ItemType Directory $D | Out-Null
+          foreach ($t in 'banin.exe', 'banin-tho.exe', 'banin-tho-nen.exe', 'banin-cai.exe', 'banin-ocr.exe', 'banin_loi.dll') { Copy-Item "$B\$t" $D }
+          $cay = (git rev-parse HEAD:rust).Trim()
+          [IO.File]::WriteAllText("$D\NGUON", "commit=$env:GITHUB_SHA`ncay_rust=$cay`nchay=$env:GITHUB_RUN_ID`n")
+          & "$D\banin-tho.exe" --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'banin-tho --help thoát mã khác 0' }
+          # Get-FileHash (phần .psm1 của module Utility) không nạp được trên máy chạy riêng — tính bằng .NET
+          $sha = [Security.Cryptography.SHA256]::Create()
+          $dong = Get-ChildItem $D -File | Sort-Object Name | ForEach-Object { ([BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($_.FullName))) -replace '-', '').ToLower() + '  ' + $_.Name + "`n" }
+          [IO.File]::WriteAllText("$D\SHA256SUMS", -join $dong)
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "ten=banin-rust-windows-$($cay.Substring(0, 12))`n")
+          Get-Content "$D\SHA256SUMS"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: ${{ steps.goi_tho.outputs.ten }}
+          path: ${{ runner.temp }}/bo_tho/
+          retention-days: 90
+          if-no-files-found: error
 
   # Module Python banin_loi cho máy Oracle (Ubuntu 24.04 ARM64, Python 3.12): phải cùng glibc nên dựng trên đúng hệ đó, không dùng musl.
   # Cùng job dựng nhị phân musl tĩnh rồi gói cả bộ cho máy Oracle, chạy thử ngay trên máy ARM64 này. Chỉ khi bấm Run workflow

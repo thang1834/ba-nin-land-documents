@@ -25,6 +25,42 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
+# --- Siết thêm (28/11/2026): chỉ các chỉ thị không đụng tới việc ghi tệp — bảng lý do ở docs/may-chu-trung-tam.md mục 9. ProtectSystem
+# giữ `full` (chưa `strict`): nơi dịch vụ ghi lấy từ trung_tam.env (kho tệp) và HOME / hồ sơ của LibreOffice ---
+# /proc/sys, /sys chỉ đọc: dịch vụ không có lý do gì chỉnh tham số nhân
+ProtectKernelTunables=true
+# không nạp / gỡ mô-đun nhân
+ProtectKernelModules=true
+# cây cgroup chỉ đọc: trần bộ nhớ dưới đây không nới được từ trong dịch vụ
+ProtectControlGroups=true
+# không tạo được tệp setuid / setgid
+RestrictSUIDSGID=true
+# không đổi kiểu thực thi của nhân (personality)
+LockPersonality=true
+# không xin lịch thời gian thực: một tiến trình xin được thì chiếm trọn hai nhân của máy
+RestrictRealtime=true
+# không tạo không gian tên mới (script các bước và LibreOffice không dùng)
+RestrictNamespaces=true
+# chỉ chạy mã đúng kiến trúc của máy (ARM64), không lệnh gọi hệ thống kiểu 32 bit
+SystemCallArchitectures=native
+# --- Trần tài nguyên (28/11/2026) — CHƯA ĐO trên máy thật: con số rộng, chỉ để một lượt Bước 1 / 2 / 5 chạy hoang (script, LibreOffice
+# tính lại công thức) không kéo PostgreSQL và API vào hết bộ nhớ. Phần trăm tính theo RAM của máy (12 GB: 40 % = 4,8 GB, 50 % = 6 GB);
+# tiến trình con chung cgroup nên tính chung; cần cgroup v2 (mặc định của Ubuntu 22.04 trở lên). Xem đang dùng bao nhiêu, nới tạm mà
+# không sửa file này: docs/quan-tri-may-chu.md mục 4 ---
+# quá mức này nhân thu hồi bộ đệm tệp của dịch vụ và hãm nó lại — chưa giết gì
+MemoryHigh=40%
+# trần cứng: quá thì nhân giết tiến trình ăn nhiều nhất TRONG dịch vụ này (script của bước hoặc LibreOffice)
+MemoryMax=50%
+# số tiến trình + luồng: chặn sinh tiến trình không dứt
+TasksMax=4096
+# script / LibreOffice bị giết vì hết bộ nhớ thì vòng nhận việc vẫn chạy: subprocess trả mã thoát khác 0, việc báo lỗi NGAY, không thử
+# lại ("Bước 5 dừng giữa chừng mà không báo lý do…" — trung_tam/bo_chay.py cau_loi; Bước 1 / 2, ghi sổ nền cũng vậy). Mặc định (stop)
+# systemd dừng cả dịch vụ: việc treo "đang làm" tới hết hạn thuê (Bước 5: 30 phút) rồi chạy lại tới 3 lần — lần nào cũng chạm trần.
+# Chính vòng nhận việc (hay tiến trình Python một việc của vòng bản Rust) bị giết thì việc đó chờ hết hạn thuê như cũ; Restart=on-failure
+# chạy lại dịch vụ
+OOMPolicy=continue
+# cả máy thiếu RAM: tiến trình của dịch vụ này bị chọn TRƯỚC API (banin-api: 100) và PostgreSQL / Caddy (0)
+OOMScoreAdjust=500
 
 [Install]
 WantedBy=multi-user.target

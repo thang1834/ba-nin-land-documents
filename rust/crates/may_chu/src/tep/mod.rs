@@ -7,6 +7,7 @@
 //! Range ở các tuyến đó thì nhường Python.
 
 mod ban_app;
+mod ban_tho;
 mod bao_cao;
 mod chia;
 pub(crate) mod goi_zip;
@@ -85,6 +86,8 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/don-mo/{id}/anh/{chu}", kho::anh_don_mo),
     tuyen_tep!("/api/v1/so-theo-doi/{id}/ho-so/tep/{id}", kho::tep_ho_so),
     tuyen_tep!("/api/v1/tho/tep/{chu}", kho::tep_tho, true),
+    tuyen_tep!("/api/v1/tho/ban-rust", ban_tho::ban_rust, true),
+    tuyen_tep!("/api/v1/tho/ban-rust/{chu}/tep/{chu}", ban_tho::tep, true),
     tuyen_tep!("/api/v1/bao-cao/{id}/tai", bao_cao::tai, ghi),
     tuyen_tep!("/api/v1/bao-cao/{id}/thong-bao", bao_cao::thong_bao, ghi),
     tuyen_tep!("/api/v1/bao-cao/{id}/ho-so", ho_so::tai_ho_so, ghi),

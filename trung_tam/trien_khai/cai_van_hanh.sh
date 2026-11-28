@@ -78,7 +78,9 @@ elif [ -n "$TEN_MIEN_DUA" ]; then
     fi
 fi
 
-# Lịch: sao lưu mỗi giờ (phút 05), thử khôi phục Chủ nhật 03:30 (giờ Việt Nam), tự kiểm mỗi 5 phút
+# Lịch: sao lưu mỗi giờ (phút 05), thử khôi phục Chủ nhật 03:30 (giờ Việt Nam), tự kiểm mỗi 5 phút.
+# MemoryMax=25% (12 GB: 3 GB, 28/11/2026, chưa đo): trần rộng cho mọi lượt chạy theo lịch (cả banin-kho-drive / muc-luc / ban-giao dưới đây) — tải lên Drive theo khúc, pg_dump / pg_restore
+# chỉ là phía khách (tiến trình PostgreSQL nằm ở dịch vụ của nó), nên một lượt hỏng không kéo API / PostgreSQL vào hết bộ nhớ
 don_vi() {   # <tên> <mô tả> <lệnh> <lịch [OnCalendar=…|OnUnitActiveSec=…]> [thêm vào [Service]]
     cat > "/etc/systemd/system/$1.service" <<EOF
 [Unit]
@@ -91,6 +93,7 @@ Type=oneshot
 ExecStart=/usr/local/bin/banin-van-hanh $3
 Nice=10
 IOSchedulingClass=idle
+MemoryMax=25%
 ${5:-}
 EOF
     cat > "/etc/systemd/system/$1.timer" <<EOF
@@ -129,6 +132,7 @@ ExecStart=/opt/banin/venv/bin/python -m trung_tam.kho_drive dong-bo
 TimeoutStartSec=6h
 Nice=10
 IOSchedulingClass=idle
+MemoryMax=25%
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
