@@ -134,7 +134,7 @@ RapidOCR, dò góc, làm rõ, QR thẻ, gọi LLM, chạy nhiều tiến trình,
 
 ### GĐ6 — Máy thợ, gói cài, gỡ Python (2–3 tuần)
 
-Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đóng gói, tự cập nhật. Gỡ Python khỏi Oracle sau 30 ngày chạy ổn, giữ nhánh `python-cuoi` để quay về.
+Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đóng gói, tự cập nhật. Gỡ Python khỏi Oracle sau 30 ngày chạy ổn. Trước PR gỡ mã Python đầu tiên tạo nhánh `python-cuoi` từ commit `main` cuối còn đủ Python và **giữ vĩnh viễn** (người dùng chốt 28/11/2026: "khi convert xong vẫn luôn giữ 1 nhánh python … để khi nào cần lại chạy bằng python") — không xóa, không gộp ngược; PR gỡ Python ghi cách đưa bản Python từ nhánh đó lên lại (`git fetch origin python-cuoi` rồi `dua_len.py --ban origin/python-cuoi` — bản clone mới không có nhánh local tên đó; venv / Alembic theo `requirements.txt`, `constraints.txt` của nhánh). Quy tắc: `.claude/rules/GIT_WORKFLOW_RULES.md` mục 1.
 
 Tiến độ: máy thợ `banin-tho` (`rust/crates/tho`, 24/11/2026) — cùng lệnh, tham số, giao thức với `trung_tam/tho.py`, so hai bản trên cùng kịch bản qua máy chủ thử (`tests/may_chu_trung_tam/test_tho_rust.py`); chưa thay tác vụ Task Scheduler thật (bản Python vẫn chạy). Còn Python trong lượt máy thợ: script của việc (Bước 4, `xuat_ban_do.py` khi chưa bật `banin xuat-ban-do`, đổi tên) và phần đọc bảng rà soát / JSON hồ sơ của việc OCR (`trung_tam/tho_phu.py`) — bỏ khi Bước 4 thành lệnh `banin`.
 
