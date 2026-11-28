@@ -31,6 +31,7 @@ const props = withDefaults(defineProps<{ trang: TrangAnh[]; idDong: string; khoa
 const emit = defineEmits<{ trang: [number]; xoay: [] }>()
 
 const TEN: Record<string, string> = { gcn: 'GCN', gt: 'GT (thẻ)' }
+const GOI_Y = { portal: false, ui: { content: 'z-10' } } as const        // UTooltip của thanh công cụ (vẽ trong khung — xem template)
 const goc = ref<HTMLDivElement | null>(null)
 const san = ref<HTMLDivElement | null>(null)
 const vanBan = ref<HTMLElement | null>(null)
@@ -336,19 +337,35 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 <template>
   <div ref="goc" class="gtdd-anh" :class="{ 'gtdd-anh--mo-rong': moRong }" tabindex="0" @keydown="phim">
     <div class="gtdd-anh__thanh">
+      <!-- 28/11/2026: nút UButton + gợi ý UTooltip (kèm phím UKbd) thay <button title>; gợi ý vẽ trong khung (:portal="false") để vẫn
+           hiện khi khung đang toàn màn hình (requestFullscreen chỉ hiện phần tử con của khung), z-10 để nằm trên vùng ảnh -->
       <span class="flex gap-0.5">
-        <button v-for="x in loai" :key="x.k" type="button" class="loai" :class="{ on: trangHien?.kind === x.k }" :title="`Xem ${TEN[x.k] ?? x.k}`"
-                @click="sangLoai(x.k)">{{ TEN[x.k] ?? x.k.toUpperCase() }} · {{ x.n }} trang</button>
+        <UTooltip v-for="x in loai" :key="x.k" :text="`Xem ${TEN[x.k] ?? x.k}`" v-bind="GOI_Y">
+          <UButton class="loai" :class="{ on: trangHien?.kind === x.k }" size="xs" color="neutral" variant="solid"
+                   @click="sangLoai(x.k)">{{ TEN[x.k] ?? x.k.toUpperCase() }} · {{ x.n }} trang</UButton>
+        </UTooltip>
       </span>
-      <button type="button" title="Trang trước (←)" @click="bam('prev')">◀</button>
+      <UTooltip text="Trang trước" :kbds="['←']" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" aria-label="Trang trước" @click="bam('prev')">◀</UButton>
+      </UTooltip>
       <span class="nhan" :class="{ gt: trangHien?.kind === 'gt' }">{{ trangHien?.label }}</span>
-      <button type="button" title="Trang sau (→)" @click="bam('next')">▶</button>
-      <button v-if="kieuXoay !== 'tat'" type="button" title="Xoay 90° (R)" @click="bam('rot')">⟳</button>
-      <button v-if="coVanBan" type="button" :class="{ on: theoO }"
-              :title="theoO ? 'Theo ô: đang bật — bấm một ô của form / bảng thì ảnh tới chỗ ghi ô đó. Bấm để tắt.' : 'Theo ô: đang tắt — bấm để bật'"
-              @click="bam('theo')">📍</button>
-      <button v-if="coVanBan" type="button" title="Văn bản OCR (T)" @click="bam('txt')">Văn bản</button>
-      <button v-if="toanManDuoc" type="button" title="Toàn màn hình (F)" @click="bam('fs')">⛶</button>
+      <UTooltip text="Trang sau" :kbds="['→']" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" aria-label="Trang sau" @click="bam('next')">▶</UButton>
+      </UTooltip>
+      <UTooltip v-if="kieuXoay !== 'tat'" text="Xoay 90°" :kbds="['R']" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" aria-label="Xoay 90°" @click="bam('rot')">⟳</UButton>
+      </UTooltip>
+      <UTooltip v-if="coVanBan" :text="theoO ? 'Theo ô: đang bật — bấm một ô của form / bảng thì ảnh tới chỗ ghi ô đó. Bấm để tắt.' : 'Theo ô: đang tắt — bấm để bật'"
+                v-bind="GOI_Y">
+        <UButton :class="{ on: theoO }" size="xs" color="neutral" variant="solid" :aria-label="theoO ? 'Theo ô: đang bật' : 'Theo ô: đang tắt'"
+                 @click="bam('theo')">📍</UButton>
+      </UTooltip>
+      <UTooltip v-if="coVanBan" text="Văn bản OCR" :kbds="['T']" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" @click="bam('txt')">Văn bản</UButton>
+      </UTooltip>
+      <UTooltip v-if="toanManDuoc" text="Toàn màn hình" :kbds="['F']" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" aria-label="Toàn màn hình" @click="bam('fs')">⛶</UButton>
+      </UTooltip>
     </div>
     <div v-if="loi" class="gtdd-anh__trong loi">{{ loi }}</div>
     <div v-else-if="!trang.length" class="gtdd-anh__trong">Không có ảnh trang.</div>
@@ -394,7 +411,8 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset 0 -2px #60a5fa; }
 .gtdd-anh--mo-rong { position: fixed; inset: 0; z-index: 1000; border-radius: 0; }
 .gtdd-anh__thanh { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 6px; background: #1f2937; color: #e5e7eb; }
-.gtdd-anh__thanh button { background: #374151; color: #fff; border: 0; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-size: 13px; }
+.gtdd-anh__thanh button { background: #374151; color: #fff; border: 0; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-size: 13px;
+  font-weight: 400; }
 .gtdd-anh__thanh button:hover { background: #4b5563; }
 .gtdd-anh__thanh button.loai { background: #334155; opacity: .75; }
 .gtdd-anh__thanh button.loai.on, .gtdd-anh__thanh button.on { background: #2563eb; opacity: 1; }

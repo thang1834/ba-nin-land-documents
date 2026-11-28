@@ -17,8 +17,10 @@ const mo = reactive(new Set<string>())
 const muc = computed(() => nhomLog(props.dong, chiLoi.value, props.gom))
 const tai = useHanhDong(async () => { await props.taiVe?.() })
 
-function doiMo(khoa: string, e: Event) {
-  if ((e.target as HTMLDetailsElement).open) mo.add(khoa)
+// 28/11/2026: khối gập là UCollapsible (thay <details>): khối đóng không vẽ dòng con — nhẹ với log dài; nút mở là UButton (▸ / ▾ ở CSS)
+const MO = 'gtdd-log__mo block w-full cursor-pointer rounded-none p-0 text-left font-normal text-[length:inherit] leading-[inherit] text-inherit hover:text-inherit active:text-inherit whitespace-pre-wrap'
+function doiMo(khoa: string, dangMo: boolean) {
+  if (dangMo) mo.add(khoa)
   else mo.delete(khoa)
 }
 
@@ -40,24 +42,35 @@ watch(() => props.dong.length, async () => {
       <template v-if="muc.length">
         <template v-for="m in muc" :key="m.loai === 'dong' ? m.d.so : m.khoa">
           <div v-if="m.loai === 'dong'" :class="m.d.lop">{{ m.d.chu || ' ' }}</div>
-          <details v-else-if="m.loai === 'ho_so'" :open="mo.has(m.khoa)" @toggle="doiMo(m.khoa, $event)">
-            <summary>
+          <UCollapsible v-else-if="m.loai === 'ho_so'" :open="mo.has(m.khoa)" @update:open="(v: boolean) => doiMo(m.khoa, v)">
+            <UButton color="neutral" variant="link" :class="MO">
               <template v-if="m.g.xong"><span :class="m.g.xong.lop">{{ m.g.xong.chu.trim() }}</span></template>
               <template v-else>
                 <span class="run">• {{ m.g.ma }}: đang đọc… {{ m.g.trang + m.g.loi }}{{ m.g.tong !== null ? `/${m.g.tong}` : '' }} trang</span>
                 <span v-if="m.g.loi" class="err">, {{ m.g.loi }} trang lỗi</span>
               </template>
               <span v-if="m.g.err" class="err"> ({{ m.g.errTail }})</span>
-            </summary>
-            <span v-for="d in m.g.dong" :key="d.so" class="page" :class="{ err: d.nhom === 'err' || d.nhom === 'page_loi' }">{{ d.chu.trim() }}</span>
-          </details>
-          <details v-else :open="mo.has(m.khoa)" @toggle="doiMo(m.khoa, $event)">
-            <summary><span :class="m.dau.lop">{{ m.dau.chu.trim() }}</span> <span class="dim">({{ m.con.length }} mục)</span></summary>
-            <span v-for="d in m.con" :key="d.so" class="page">{{ d.chu.trim() }}</span>
-          </details>
+            </UButton>
+            <template #content>
+              <span v-for="d in m.g.dong" :key="d.so" class="page" :class="{ err: d.nhom === 'err' || d.nhom === 'page_loi' }">{{ d.chu.trim() }}</span>
+            </template>
+          </UCollapsible>
+          <UCollapsible v-else :open="mo.has(m.khoa)" @update:open="(v: boolean) => doiMo(m.khoa, v)">
+            <UButton color="neutral" variant="link" :class="MO"><span :class="m.dau.lop">{{ m.dau.chu.trim() }}</span> <span class="dim">({{ m.con.length }} mục)</span></UButton>
+            <template #content>
+              <span v-for="d in m.con" :key="d.so" class="page">{{ d.chu.trim() }}</span>
+            </template>
+          </UCollapsible>
         </template>
       </template>
       <div v-else class="dim">{{ trong }}</div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.gtdd-log__mo::before { content: '▸ '; color: #64748b; }
+.gtdd-log__mo[data-state="open"]::before { content: '▾ '; }
+.page { display: block; padding-left: 22px; color: #94a3b8; }
+.page.err { color: #fca5a5; }
+</style>
