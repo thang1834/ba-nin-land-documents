@@ -95,6 +95,12 @@ function apLoc(x: Partial<BoLocSo>) {
   if (x.thon !== undefined) loc.thon = x.thon
 }
 apLoc(locTuQuery(route.query, LOC_MAC_DINH) ?? locTuQuery(docPhien<Record<string, unknown>>(NHO_LOC), LOC_MAC_DINH) ?? {})
+// 28/11/2026 (Ctrl K — tìm toàn cục): đang ở trang mà địa chỉ đổi từ ngoài (chọn một thửa ở bảng lệnh: ?sheet=&tim=) → bộ lọc về mặc
+// định rồi theo địa chỉ; lần trang tự ghi bộ lọc lên địa chỉ thì như nhau, không làm gì
+watch(() => route.query, q => {
+  const moi = route.path === duongTrang ? locTuQuery(q, LOC_MAC_DINH) : null
+  if (moi && !cungQuery(locSangQuery({ ...LOC_MAC_DINH, ...moi }, LOC_MAC_DINH), locSangQuery(locHien(), LOC_MAC_DINH))) apLoc({ ...LOC_MAC_DINH, ...moi })
+})
 watch(() => locSangQuery(locHien(), LOC_MAC_DINH), q => {
   ghiPhien(NHO_LOC, q)
   if (route.path !== duongTrang) return
@@ -430,37 +436,46 @@ const moSheet = useHanhDong(async () => {
 
       <!-- hàng lọc -->
       <div class="flex flex-wrap items-end gap-3">
-        <label v-if="so.sheets.length > 1" class="flex w-56 flex-col gap-1 text-sm">
-          <UTooltip text="Hồ sơ OCR: thửa có hồ sơ mà bảng phân loại không có">
-            <span>Sheet</span>
-          </UTooltip>
+        <UFormField v-if="so.sheets.length > 1" class="w-56">
+          <template #label>
+            <UTooltip text="Hồ sơ OCR: thửa có hồ sơ mà bảng phân loại không có">
+              <span>Sheet</span>
+            </UTooltip>
+          </template>
           <USelect v-model="loc.sheet" :items="luaChonSheet" class="w-full" />
-        </label>
-        <label v-if="so.co_thon" class="flex w-40 flex-col gap-1 text-sm">
-          <UTooltip :text="`Chia thửa theo tờ bản đồ của ${thonNho} như Bước 1 Tách theo thôn`"><span>Xem theo</span></UTooltip>
+        </UFormField>
+        <UFormField v-if="so.co_thon" class="w-40">
+          <template #label>
+            <UTooltip :text="`Chia thửa theo tờ bản đồ của ${thonNho} như Bước 1 Tách theo thôn`"><span>Xem theo</span></UTooltip>
+          </template>
           <USelect v-model="theoChon" :items="luaChonTheo" class="w-full" />
-        </label>
-        <label v-if="loc.theo && so.nhom_thon" class="flex w-56 flex-col gap-1 text-sm">
-          <span>{{ loc.theo === 'thon_cu' ? 'Thôn cũ' : thon }}</span>
+        </UFormField>
+        <UFormField v-if="loc.theo && so.nhom_thon" :label="loc.theo === 'thon_cu' ? 'Thôn cũ' : thon" class="w-56">
           <USelect v-model="thonChon" :items="luaChonThon" class="w-full" />
-        </label>
-        <label class="flex w-56 flex-col gap-1 text-sm">
-          <UTooltip text="Đã nộp: có mã hồ sơ hoặc đã thu GCN"><span>Hồ sơ GCN/GT</span></UTooltip>
+        </UFormField>
+        <UFormField class="w-56">
+          <template #label>
+            <UTooltip text="Đã nộp: có mã hồ sơ hoặc đã thu GCN"><span>Hồ sơ GCN/GT</span></UTooltip>
+          </template>
           <USelect v-model="loc.gcn" :items="LOC_NOP" class="w-full" />
-        </label>
-        <label class="flex w-56 flex-col gap-1 text-sm">
-          <UTooltip text="Đã nộp: có mã đơn hoặc đã thu CCCD"><span>Đơn ĐKĐĐ</span></UTooltip>
+        </UFormField>
+        <UFormField class="w-56">
+          <template #label>
+            <UTooltip text="Đã nộp: có mã đơn hoặc đã thu CCCD"><span>Đơn ĐKĐĐ</span></UTooltip>
+          </template>
           <USelect v-model="loc.don" :items="LOC_NOP" class="w-full" />
-        </label>
+        </UFormField>
         <UTooltip v-if="haiOLoc" text="Khớp ô Hồ sơ GCN/GT hoặc ô Đơn ĐKĐĐ (không cần cả hai)">
           <UCheckbox v-model="loc.hoac" label="Một trong hai" class="pb-2" />
         </UTooltip>
-        <label class="flex min-w-[18rem] flex-1 flex-col gap-1 text-sm">
-          <UTooltip text="Không cần gõ dấu">
-            <span>Tìm Mã tờ-thửa / chủ / mã hồ sơ</span>
-          </UTooltip>
+        <UFormField class="min-w-[18rem] flex-1">
+          <template #label>
+            <UTooltip text="Không cần gõ dấu">
+              <span>Tìm Mã tờ-thửa / chủ / mã hồ sơ</span>
+            </UTooltip>
+          </template>
           <UInput v-model="loc.tim" class="w-full" />
-        </label>
+        </UFormField>
         <UCheckbox v-model="loc.canhBao" label="Chỉ dòng có cảnh báo" class="pb-2" />
         <div class="ml-auto flex items-center gap-1">
           <template v-if="so.google_sheet">
@@ -510,8 +525,10 @@ const moSheet = useHanhDong(async () => {
                     :stt-dau="(so.trang - 1) * so.moi_trang" :sap-theo="sapTheo" trong="Không có dòng nào khớp bộ lọc." @sua="sua" @sap="sap">
         <template #[`o-${MO}`]="{ dong }">
           <template v-if="(dong as Dong)._mo">
-            <button v-if="(dong as Dong)._mo!.co" type="button" class="gtdd-o-mo" @click="xemHoSo = Number((dong as Dong).id)">Xem</button>
-            <span v-else class="gtdd-o-mo khong" :title="`Chưa có hồ sơ ${(dong as Dong)._mo!.ma} (chưa OCR hoặc mã sai)`">Xem</span>
+            <UButton v-if="(dong as Dong)._mo!.co" label="Xem" size="xs" color="neutral" variant="outline" class="mx-auto flex"
+                     @click="xemHoSo = Number((dong as Dong).id)" />
+            <UButton v-else label="Xem" size="xs" color="neutral" variant="outline" disabled class="mx-auto flex"
+                     :title="`Chưa có hồ sơ ${(dong as Dong)._mo!.ma} (chưa OCR hoặc mã sai)`" />
           </template>
         </template>
         <template #[`o-${LS}`]="{ dong }">
@@ -525,9 +542,3 @@ const moSheet = useHanhDong(async () => {
     </template>
   </div>
 </template>
-
-<style scoped>
-.gtdd-o-mo { display: block; padding: 0 10px; line-height: 33px; text-decoration: underline; color: var(--gtdd-chinh); cursor: pointer; }
-.gtdd-o-mo:disabled { opacity: .5; cursor: wait; }
-.gtdd-o-mo.khong { opacity: .4; cursor: not-allowed; }
-</style>

@@ -1,4 +1,4 @@
-//! `kiem-tra` (dịch vụ, API trong máy / qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive → ntfy +
+//! `kiem-tra` (dịch vụ, việc tồn trong hàng, API trong máy / qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive → ntfy +
 //! Healthchecks) và `dang-chay`.
 
 use crate::bao;
@@ -21,6 +21,8 @@ const CHAM_DRIVE_GIO: f64 = 1.0;
 const THU_DRIVE_GIAY: f64 = 15.0 * 60.0;
 const THU_DRIVE_LAP: i64 = 2;
 const NHAC_TOKEN_NGAY: f64 = 5.0;
+/// = van_hanh.VIEC_CHO_PHUT
+const VIEC_CHO_PHUT: u64 = 60;
 pub const CACH_CAP_LAI: &str = "cấp lại ở máy quản trị: python trung_tam/trien_khai/dang_nhap_drive.py <người>@<máy> --khoa <khóa SSH>, \
 chọn Gmail kho (docs/quan-tri-may-chu.md mục 3)";
 
@@ -212,6 +214,42 @@ fn nhac_token(moi: &Moi, env: &[(String, String)], luc: Luc) -> Kq<()> {
     Ok(())
 }
 
+/// `viec_ton()` (= van_hanh.SQL_VIEC_TON, viec_ton): (việc thường, việc nhắm máy chờ quá VIEC_CHO_PHUT phút mà không máy nhận được nào
+/// đang làm, việc đang làm quá hạn thuê, tên các máy được nhắm); không hỏi được CSDL hay câu trả lời lạ → None.
+fn viec_ton() -> Kq<Option<(u64, u64, u64, String)>> {
+    let sql = format!(
+        "with ton as (select v.tham_so->>'may_tho' as may, v.tham_so->>'may_tho_cua' as cua from viec v where v.trang_thai = 'cho' and \
+         coalesce(v.khong_truoc, v.tao_luc) < now() - interval '{VIEC_CHO_PHUT} minutes' and not exists (select 1 from viec d left join \
+         thiet_bi t on t.id = d.thiet_bi_nhan_id where d.trang_thai = 'dang_lam' and d.han_thue >= now() and (v.tham_so->>'may_tho' is null \
+         or d.thiet_bi_nhan_id::text = v.tham_so->>'may_tho') and (v.tham_so->>'may_tho_cua' is null or t.nguoi_dung_id::text = \
+         v.tham_so->>'may_tho_cua'))) select (select count(*) from ton where may is null and cua is null), (select count(*) from ton where \
+         may is not null or cua is not null), (select count(*) from viec where trang_thai = 'dang_lam' and han_thue < now()), \
+         coalesce((select string_agg(distinct x, ', ' order by x) from (select case when may is not null then coalesce((select \
+         regexp_replace(t.ten, '[|[:cntrl:]]', ' ', 'g') from thiet_bi t where t.id::text = may), 'id ' || may) else \
+         'thợ của người dùng id ' || cua end as x from ton where may is not null or cua is not null) n), '')"
+    );
+    let d = match sao_luu::psql(&sql, sao_luu::CSDL) {
+        Ok(d) => d,
+        Err(e) if phan_rust::is_os_hay_lenh(&e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let so = |x: &String| {
+        (!x.is_empty() && x.bytes().all(|c| c.is_ascii_digit()))
+            .then(|| x.parse::<u64>().ok())
+            .flatten()
+    };
+    Ok(match &d[..] {
+        [dong] => match &dong[..] {
+            [a, b, c, ten] => match (so(a), so(b), so(c)) {
+                (Some(a), Some(b), Some(c)) => Some((a, b, c, ten.clone())),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
 /// `kiem(env)`: {khóa: câu} các vấn đề lúc này.
 fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
     let mut vd: Vec<(String, String)> = Vec::new();
@@ -222,6 +260,28 @@ fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
     }
     if lenh::ma(&lenh::ds(&["pg_isready", "-q"]))? != 0 {
         vd.push(("dv:postgresql".into(), "PostgreSQL không nhận kết nối".into()));
+    } else if let Some((cho, nham, het_thue, ten)) = viec_ton()? {
+        if cho > 0 {
+            vd.push((
+                "viec_cho".into(),
+                format!(
+                    "{cho} việc chờ quá {VIEC_CHO_PHUT} phút chưa máy nào nhận, không máy nào đang làm việc — máy thợ / banin-tho có \
+                     đang chạy không? (sudo banin-van-hanh dang-chay)"
+                ),
+            ));
+        }
+        if nham > 0 {
+            vd.push((
+                "viec_cho_nham".into(),
+                format!("{nham} việc chờ quá {VIEC_CHO_PHUT} phút nhắm máy {ten} — chỉ máy đó nhận được, máy đó có đang bật không?"),
+            ));
+        }
+        if het_thue > 0 {
+            vd.push((
+                "viec_het_thue".into(),
+                format!("{het_thue} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; việc chỉ về hàng khi có máy hỏi việc"),
+            ));
+        }
     }
     match lay_json(&format!("http://127.0.0.1:{}/api/v1/suc-khoe", moi.cong_api), 5.0) {
         Ok(v) if !v.la_doi() => vd.push(("api".into(), "API trong máy không trả lời (AttributeError)".into())),

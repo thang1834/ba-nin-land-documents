@@ -45,6 +45,7 @@ fn cau_hinh(python: SocketAddr, han_tra_loi: Duration) -> CauHinh {
         so_ket_noi: 1,
         han_tra_loi,
         mui_gio: None,
+        cham_ms: 0,
     }
 }
 
@@ -287,6 +288,36 @@ async fn yeu_cau_va_tra_loi_nguyen_ven() {
         .unwrap();
     assert!(tl.status() == 200 && tl.headers()["content-length"] != "0");
     assert_eq!(thay.so_lan.load(Ordering::SeqCst), 7);
+}
+
+#[tokio::test]
+async fn ma_yeu_cau_sang_python_va_tra_lai() {
+    let (sau, _) = phia_sau().await;
+    let cua = bat_cua(sau, GIO).await;
+    for (gui, giu) in [
+        (None, false),
+        (Some("ab-1.C_2"), true),
+        (Some("có dấu"), false),
+        (Some("a b"), false),
+    ] {
+        let mut yc = Request::get(format!("http://{}/noi-lai", cua.dia_chi));
+        if let Some(g) = gui {
+            yc = yc.header("x-request-id", g.as_bytes());
+        }
+        let tl = khach().request(yc.body(Body::empty()).unwrap()).await.unwrap();
+        let ma = tl.headers()["x-request-id"].to_str().unwrap().to_string();
+        assert_eq!(tl.headers().get_all("x-request-id").iter().count(), 1);
+        if giu {
+            assert_eq!(Some(ma.as_str()), gui);
+        } else {
+            assert!(ma.len() == 16 && ma.bytes().all(|b| b.is_ascii_hexdigit()), "{ma}");
+        }
+        let t = chu(tl).await;
+        assert!(
+            t.contains(&format!("x-request-id: {ma}\n")),
+            "Python phải nhận đúng mã của cửa: {t}"
+        );
+    }
 }
 
 #[tokio::test]
