@@ -20,7 +20,8 @@
     "build": "vite build",
     "type-check": "vue-tsc -p ./tsconfig.app.json",
     "test": "vitest run",
-    "check": "npm run build && npm run type-check && npm run test"
+    "size": "node kiem-co-goi.mjs",
+    "check": "npm run build && npm run size && npm run type-check && npm run test"
   },
   "dependencies": {
     "@iconify/vue": "5.0.5",
