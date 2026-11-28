@@ -2,8 +2,8 @@
 liệu thô giả (--tu-raw): nhật ký, mã thoát, JSON từng tờ trùng (trừ giờ xuất `xuat_luc`; khóa `bo_level` bản Python thêm theo thứ tự
 duyệt set chuỗi — đổi theo PYTHONHASHSEED — nên so không theo thứ tự). Phải đọc .dgn: bản Rust tự mở MicroStation (crate microstation; test
 dùng ProgID giả, không mở MicroStation thật — đọc thật so ở rust/so_ban_do.py --microstation), cả --phien-ms > 1 (chia file cho các
-phiên như _doc_song_song); nhường bản Python khi --cach com hay dữ liệu thô có kiểu lạ. Phần cần nhị phân bỏ qua khi chưa dựng
-(`cargo build --release -p banin` trong rust/)."""
+phiên như _doc_song_song) và --cach com (quét từng phần tử — phần duyệt phần tử so trên cây giả ở test_ban_do_com.py); nhường bản
+Python khi dữ liệu thô có kiểu lạ. Phần cần nhị phân bỏ qua khi chưa dựng (`cargo build --release -p banin` trong rust/)."""
 
 import json
 import os
@@ -260,12 +260,13 @@ def com_gia(goc):
 
 @can_nhi_phan
 @pytest.mark.skipif(sys.platform != 'win32', reason='đọc .dgn cần Windows')
-@pytest.mark.parametrize('phien, them', [('2', []), ('3', []), ('2', ['--doc-lai']), ('9', ['--doc-lai'])])
+@pytest.mark.parametrize('phien, them', [('2', []), ('3', []), ('2', ['--doc-lai']), ('9', ['--doc-lai']), ('1', ['--cach', 'com']),
+                                         ('3', ['--doc-lai', '--cach', 'com'])])
 def test_nhieu_phien_ms_khong_khoi_dong_duoc(tmp_path, phien, them):
     """`--phien-ms` > 1 và hơn một file cần MicroStation: bản Rust làm như `_doc_song_song` (không nhường) — chia file vòng tròn cho
     min(K, số file) phiên ("K phiên MicroStation ngầm, mỗi phiên … file"), phiên không khởi động được rút lui, file của nó đọc tuần tự sau
     bằng một phiên theo thứ tự phiên rút lui (mỗi file lại "khởi động…" và "✗"); file có raw còn mới dùng lại ngay. MicroStation giả không
-    khởi động được ở cả hai bản: nhật ký, mã thoát, raw, tờ trùng."""
+    khởi động được ở cả hai bản: nhật ký, mã thoát, raw, tờ trùng. `--cach com` (một / nhiều phiên) đi cùng đường phiên."""
     if ustation_dang_chay():
         pytest.skip('máy đang có ustation.exe (bản Rust báo "MicroStation đang mở" trước khi gọi COM)')
     files = bo_du_lieu(tmp_path, ten={'DC9.dgn', 'DC1.dgn', 'DC30.dgn', 'tong.dgn', 'DC82.dgn'})
@@ -277,8 +278,9 @@ def test_nhieu_phien_ms_khong_khoi_dong_duoc(tmp_path, phien, them):
     kr = rs(*argv, '--out', str(tmp_path / 'b'), **KHONG_PROG_ID)
     kp = chay([sys.executable, '-X', 'utf8', str(SCRIPT)], *argv, '--out', str(tmp_path / 'a'), **com_gia(tmp_path))
     assert kr[0] == kp[0] == 1, (kr, kp)
-    k = min(int(phien), 5 if them else 4)
-    assert f'  {k} phiên MicroStation ngầm, mỗi phiên ' in kr[1] and kr[1].count('rút lui: Không khởi động được MicroStation') == k
+    k = min(int(phien), 5 if '--doc-lai' in them else 4)
+    assert kr[1].count('rút lui: Không khởi động được MicroStation') == (k if k > 1 else 0)
+    assert (f'  {k} phiên MicroStation ngầm, mỗi phiên ' in kr[1]) is (k > 1)
     assert chuan_log(bo_loi_com(kr[1]), tmp_path / 'b') == chuan_log(bo_loi_com(kp[1]), tmp_path / 'a'), (kp[1], kr[1])
     assert {p.name: p.read_bytes() for p in (tmp_path / 'b' / 'raw').iterdir()} == cu
     ten = sorted(p.name for p in (tmp_path / 'a').glob('*.json'))
@@ -288,16 +290,11 @@ def test_nhieu_phien_ms_khong_khoi_dong_duoc(tmp_path, phien, them):
 
 
 @can_nhi_phan
-def test_nhuong_khi_cach_com_phien_ms_hay_raw_la(tmp_path):
-    """Cần MicroStation mà `--cach com` (bản Python: quét từng phần tử qua COM) hay dữ liệu thô có số nguyên: mã 75, không in, không ghi
-    gì; lý do vào BANIN_LENH_NHUONG. Lớp bọc lenh_rust khi đó chạy bản Python. `--phien-ms` > 1 không nhường nữa (28/11/2026)."""
+def test_nhuong_khi_raw_la(tmp_path):
+    """Dữ liệu thô có số nguyên: mã 75, không in, không ghi gì; lý do vào BANIN_LENH_NHUONG. Lớp bọc lenh_rust khi đó chạy bản Python.
+    `--phien-ms` > 1 và `--cach com` không nhường nữa (28/11/2026)."""
     files = bo_du_lieu(tmp_path, ten={'DC9.dgn', 'DC1.dgn'})
-    b, ghi = tmp_path / 'b', tmp_path / 'nhuong.txt'
-    for argv in (['--doc-lai', '--cach', 'com'], ['--doc-lai', '--cach', 'com', '--phien-ms', '2']):
-        ma, o, e = rs('--dgn', *files, '--out', str(b), *argv, BANIN_LENH_NHUONG=str(ghi), **KHONG_PROG_ID)
-        assert (ma, o) == (lenh_rust.MA_NHUONG, ''), e
-    assert ghi.read_text(encoding='utf-8').splitlines() == ['xuat-ban-do\t--cach com'] * 2
-    assert sorted(p.name for p in b.iterdir()) == ['raw']
+    b = tmp_path / 'b'
     # --phien-ms 2 mà chỉ một file cần MicroStation: bản Python đọc tuần tự → bản Rust làm (ProgID giả: báo ✗)
     if sys.platform == 'win32' and not ustation_dang_chay():
         ma, o, _ = rs('--dgn', files[0], '--out', str(b), '--doc-lai', '--phien-ms', '2', **KHONG_PROG_ID)
@@ -324,7 +321,7 @@ def test_khong_co_file_va_to_nhieu_file(tmp_path):
 
 
 def test_chon_ban_xuat_ban_do(monkeypatch, tmp_path):
-    """BANIN_LENH_RUST có xuat-ban-do: runner / xuat_ban_do_ngam chạy qua lớp bọc (nhường bản Python khi --cach com, DXF / tờ dạng lạ…)."""
+    """BANIN_LENH_RUST có xuat-ban-do: runner / xuat_ban_do_ngam chạy qua lớp bọc (nhường bản Python khi DXF / tờ dạng lạ…)."""
     tep = tmp_path / 'banin.exe'
     tep.write_bytes(b'')
     monkeypatch.setenv(lenh_rust.BIEN_TEP, str(tep))

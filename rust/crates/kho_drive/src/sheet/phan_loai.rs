@@ -348,6 +348,22 @@ async fn mot<T: NguonToken>(
     let (Some(ten_xa), Some(sha)) = (ten_xa, sha) else {
         return Ok(None);
     };
+    dong_bo(db_url, kn, dr, kho, db, &ten_xa, dot, sha).await.map(Some)
+}
+
+/// `phan_loai_sheet.dong_bo` (cũng là nút Mở danh sách phân loại): Sheet của phiên `dot` mang đúng file `sha256` (tệp trong kho tệp) phủ
+/// quy chủ hiện có → id Sheet. Đã đúng thì không dựng, không tải lại. File không còn trên đĩa / phủ hỏng / dữ liệu dạng lạ: nhường.
+#[allow(clippy::too_many_arguments)]
+pub async fn dong_bo<T: NguonToken>(
+    db_url: &str,
+    kn: &mut PgConnection,
+    dr: &Drive<T>,
+    kho: &Kho,
+    db: i64,
+    ten_xa: &str,
+    dot: &str,
+    sha: String,
+) -> Result<String, LoiSheet> {
     // cac_tdp: {phiên: TDP} (dict từ câu SQL không xếp — trùng phiên thì dòng sau thắng như bản Python)
     let mut tdp: Vec<(String, Option<String>)> = Vec::new();
     for r in sqlx::query("SELECT DISTINCT phien, tdp FROM phan_loai_thua WHERE dia_ban_id = $1")
@@ -365,7 +381,7 @@ async fn mot<T: NguonToken>(
             }
         }
     }
-    let ten_sheet = ten_pl_pub(&ten_xa, dot, &tdp);
+    let ten_sheet = ten_pl_pub(ten_xa, dot, &tdp);
     let khoa = khoa_pl(dot);
     let mut ban = BanPl {
         kn,
@@ -375,7 +391,7 @@ async fn mot<T: NguonToken>(
         sha256: sha,
         du_lieu: None,
     };
-    dong_bo_chung(db_url, dr, &khoa, db, &ten_xa, &ten_sheet, &mut ban).await.map(Some)
+    dong_bo_chung(db_url, dr, &khoa, db, ten_xa, &ten_sheet, &mut ban).await
 }
 
 #[cfg(test)]
