@@ -308,6 +308,7 @@ def da_lam(id_: int, vao: DaLamVao, ai: NguoiHienTai = DAY_LEN, phien: Session =
 
 @router.put('/dia-ban/{id_}/ban-giao')
 def ban_giao(id_: int, vao: DongVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
+    """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_ban_giao.rs (đổi ở đây thì đổi ở đó)."""
     n = _nhap(SS.nhap_so, phien, _dia_ban(phien, id_), vao.dong, ghi_de=vao.ghi_de)
     _ghi(phien, ai, 'ban_giao', id_, {'so_dong': n, 'ghi_de': vao.ghi_de})
     return {'so_dong': n}
@@ -315,6 +316,7 @@ def ban_giao(id_: int, vao: DongVao, ai: NguoiHienTai = DAY_LEN, phien: Session 
 
 @router.put('/dia-ban/{id_}/so-theo-doi')
 def so_theo_doi(id_: int, vao: SoVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
+    """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_so_theo_doi.rs (đổi ở đây thì đổi ở đó)."""
     _, T = TD.loi()
     la = [t for t in vao.theo_tab if t not in T.CAC_SHEET_THUA]
     if la or not vao.theo_tab:
@@ -342,6 +344,7 @@ def phien_ocr(id_: int, ma_phien: str, vao: PhienVao, ai: NguoiHienTai = DAY_LEN
 
 @router.put('/phien-ocr/{id_}/bang/{ten}')
 def bang_ra_soat(id_: int, ten: str, vao: DongVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
+    """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_bang_ra_soat.rs (đổi ở đây thì đổi ở đó)."""
     po = _phien_ocr(phien, id_)
     if not re.fullmatch(MAU_BANG, ten) or len(ten) > 200:
         raise LoiApi(422, DU_LIEU_SAI, 'Tên bảng rà soát phải dạng ra_soat….xlsx.', truong='ten')
@@ -359,7 +362,9 @@ def bang_ra_soat(id_: int, ten: str, vao: DongVao, ai: NguoiHienTai = DAY_LEN, p
 
 @router.get('/phien-ocr/{id_}/bang/{ten}')
 def keo_bang_ra_soat(id_: int, ten: str, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    """Bảng rà soát đang có trên máy chủ (người kiểm sửa ở bản web) để day_len --keo-ra-soat ghi về máy quản trị: dòng đủ cột như file
+    """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_keo_bang.rs (đổi ở đây thì đổi ở đó).
+
+    Bảng rà soát đang có trên máy chủ (người kiểm sửa ở bản web) để day_len --keo-ra-soat ghi về máy quản trị: dòng đủ cột như file
     Bước 5 đọc (bo_chay.dong_de_keo), dạng RS.dong_ra_json (18/11/2026)."""
     po = _phien_ocr(phien, id_)
     dong = bo_chay.dong_de_keo(phien, po, ten)
@@ -372,7 +377,9 @@ def keo_bang_ra_soat(id_: int, ten: str, ai: NguoiHienTai = ADMIN, phien: Sessio
 # ------------------------------------------------------------------------------------------------------------ trang Tiến độ: báo cáo, mốc
 @router.put('/dia-ban/{id_}/bao-cao')
 def bao_cao(id_: int, vao: CacBaoCaoVao, request: Request, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
-    """Báo cáo Bước 5 ĐÃ XUẤT ở máy quản trị (dot/<phiên>/bao_cao/*.xlsx, báo cáo gom bao_cao_ocr/*.xlsx — day_len.bao_cao_may) → bảng
+    """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_bao_cao.rs (đổi ở đây thì đổi ở đó).
+
+    Báo cáo Bước 5 ĐÃ XUẤT ở máy quản trị (dot/<phiên>/bao_cao/*.xlsx, báo cáo gom bao_cao_ocr/*.xlsx — day_len.bao_cao_may) → bảng
     bao_cao, để trang Tiến độ của bản web đếm như bản trên máy và hộp Báo cáo Bước 5 liệt kê / tải được (17/11/2026). `duong_dan` như tên
     báo cáo trong sổ bàn giao của máy; `tao_luc` = giờ xuất trên máy (giờ Việt Nam); `kiem` = file kiểm của máy, bỏ `tep_id` của Thông báo
     / hồ sơ xuất kèm (file đó không đẩy lên — không có nút tải); `tham_so.nguon` đánh dấu báo cáo đẩy lên. Cùng đường dẫn: đã là báo
@@ -751,6 +758,7 @@ def ban_do_to(id_: int, vao: LoToVao, ai: NguoiHienTai = DAY_LEN, phien: Session
 
 @router.put('/dia-ban/{id_}/ban-do/phan-loai')
 def ban_do_phan_loai(id_: int, vao: PhanLoaiVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
+    """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_phan_loai.rs (đổi ở đây thì đổi ở đó)."""
     db = _dia_ban(phien, id_)
     tdp = [t.tdp for t in vao.tdp]
     if len(set(tdp)) != len(tdp):
