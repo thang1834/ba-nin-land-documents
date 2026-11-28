@@ -12,7 +12,7 @@ from datetime import date, datetime
 
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, MetaData, String, Text,
                         UniqueConstraint, func, text)
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
@@ -836,3 +836,14 @@ class PhanLoaiDaMo(Base):
     dia_ban_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
     phien: Mapped[str] = mapped_column(Text, primary_key=True)
     luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GioiHanDangNhap(Base):
+    """Các lần gọi một tuyến đăng nhập từ một IP còn trong cửa sổ giới hạn tần suất (trung_tam/bao_mat.thu; trước 28/11/2026 ở bộ nhớ
+    tiến trình); luc = lần ghi gần nhất (dọn dòng đã ra khỏi cửa sổ — chỉ mục: lượt dọn không quét cả bảng)."""
+    __tablename__ = 'gioi_han_dang_nhap'
+    __table_args__ = {'prefixes': ['UNLOGGED']}
+    tuyen: Mapped[str] = mapped_column(Text, primary_key=True)
+    ip: Mapped[str] = mapped_column(Text, primary_key=True)
+    lan: Mapped[list[datetime]] = mapped_column(ARRAY(DateTime(timezone=True)), nullable=False, server_default='{}')
+    luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
