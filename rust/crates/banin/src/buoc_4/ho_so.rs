@@ -13,7 +13,7 @@ use loi::buoc4::{TaiLieu, doc_ho_so};
 use loi::gia::{Tu, V};
 
 use super::dia_ban::DiaBanOcr;
-use super::trang::{Llm, LoiHoSo, TrangDoc, in_dong, read_pdf};
+use super::trang::{LLM_MAX_SIDE_GT, Llm, LoiHoSo, TrangDoc, in_dong, read_pdf};
 
 /// Một file của hồ sơ (mục manifest đủ cho việc OCR).
 #[derive(Clone, Debug)]
@@ -305,7 +305,14 @@ pub fn process_ho_so(
     {
         let tam = Tam::tao(ch.thu_muc_tam)?;
         for (loai, e) in docs.gcn.iter().map(|e| ("GCN", e)).chain(docs.gt.iter().map(|e| ("GT", e))) {
-            let pages: Vec<TrangDoc> = read_pdf(ch.llm, &ho_so_dir.join(&e.duong_dan), &tam.0, so_llm)?;
+            let pages: Vec<TrangDoc> = read_pdf(
+                ch.llm,
+                &ho_so_dir.join(&e.duong_dan),
+                &tam.0,
+                loai == "GCN",
+                Some(LLM_MAX_SIDE_GT).filter(|v| *v != 0 && loai == "GT"),
+                so_llm,
+            )?;
             let mut ds_trang = Vec::new();
             for p in &pages {
                 dem_trang(&mut dem.so, &p.pr.status, &p.pr.engine, &p.pr.error);
