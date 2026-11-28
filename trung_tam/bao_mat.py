@@ -7,8 +7,11 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
 2. Giới hạn tần suất (thu): TUYEN_GIOI_HAN — các tuyến không cần đăng nhập mà nhận thông tin đăng nhập — mỗi IP tối đa SO_LAN lần
    trong CUA_SO_GIAY giây mỗi tuyến, quá thì 429 `qua_nhieu_lan` + Retry-After. Tính cả lần đúng lẫn lần sai. Đếm ở bảng
    gioi_han_dang_nhap (UNLOGGED, KT-6 28/11/2026 — trước trong bộ nhớ tiến trình): mọi tiến trình đếm chung, khởi động lại tiến trình
-   không đếm lại. Mỗi lần đếm giữ một chỗ của cổng phiên CSDL (csdl.Cong) như một yêu cầu — dồn đăng nhập không chiếm hết luồng / kết nối.
-   Không tới được CSDL thì lỗi như tuyến đăng nhập (cũng cần CSDL) — không cho qua mà không đếm.
+   không đếm lại. Lần đếm đi qua cổng RIÊNG nhỏ (SO_CHO_DEM chỗ — không phải cổng phiên CSDL app.state.cong của các tuyến): dồn đăng nhập
+   không làm 503 tuyến khác. CSDL trả "bị chặn tới T" thì tiến trình nhớ (tuyến, IP) → T (_chan, trần TRAN_NHO_CHAN khóa) và tới T trả
+   429 ngay, không hỏi CSDL, không giữ chỗ cổng nào — đúng vì lần bị chặn không được ghi, các tiến trình khác chỉ thêm lần mới hơn: CSDL
+   chắc chắn còn chặn tới T. Giao dịch đếm có lock_timeout (HAN_KHOA_DEM); quá hạn / bể hết chỗ / không tới được CSDL → 503 (có CORS như
+   429) — không cho qua mà không đếm. Dòng đã ra khỏi cửa sổ dọn thỉnh thoảng (mỗi DON_CACH_GIAY giây một lần mỗi tiến trình — don).
 3. Cỡ thân: Content-Length vượt trần → 413 `qua_lon` trước khi đọc thân; thân không có Content-Length (chunked) thì đếm khi đọc, vượt
    trần cũng trả 413. Trần TRAN_THAN (= tuyến lớn nhất, nhap.py) khi có header Authorization; không có thì TRAN_KHONG_DANG_NHAP — tuyến
    không đăng nhập chỉ nhận JSON nhỏ (đăng nhập), mà FastAPI đọc hết thân TRƯỚC khi kiểm phiên. Mỗi tuyến tải lên vẫn giữ trần riêng.
@@ -23,15 +26,19 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
 import json
 import logging
 import math
+import time
 from datetime import timedelta
 
-from sqlalchemy import delete, func, select, tuple_, update
+from sqlalchemy import DateTime, delete, func, select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as HetChoBe
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 
+from trung_tam import csdl
 from trung_tam import mo_hinh as M
-from trung_tam.loi import LoiApi
+from trung_tam.loi import CSDL_LOI, THU_LAI_SAU_GIAY, LoiApi, qua_tai
 
 nhat_ky = logging.getLogger('trung_tam')
 
@@ -40,7 +47,11 @@ TRAN_THAN = 300 * 1024 * 1024                 # = trung_tam/routers/nhap.py CO_T
 TRAN_KHONG_DANG_NHAP = 1024 * 1024
 SO_LAN, CUA_SO_GIAY = 10, 60
 TUYEN_GIOI_HAN = frozenset({('POST', '/api/v1/dang-nhap/google'), ('POST', '/api/v1/dang-nhap/ma-ghep')})
-_BAY_GIO = func.clock_timestamp()             # giờ của CSDL, chung mọi tiến trình (now() đứng yên suốt một giao dịch)
+_BAY_GIO = func.clock_timestamp(type_=DateTime(timezone=True))   # giờ của CSDL, chung mọi tiến trình (now() đứng yên suốt một giao dịch)
+SO_CHO_DEM, CHO_DEM_GIAY = 2, 5               # cổng riêng của lần đếm: số giao dịch đếm cùng lúc, hạn xếp hàng (giây) rồi 503
+HAN_KHOA_DEM = '2s'                           # lock_timeout của giao dịch đếm (các lần cùng IP chờ nhau trên một dòng)
+TRAN_NHO_CHAN = 10_000                        # số (tuyến, IP) đang bị chặn nhớ trong tiến trình; đầy thì bỏ khóa hết hạn, rồi khóa cũ nhất
+DON_CACH_GIAY = 60                            # mỗi tiến trình dọn dòng đã ra khỏi cửa sổ tối đa một lần mỗi bấy nhiêu giây
 
 # Bản web (docs/ban-web.md mục 2): script ngoài chỉ có Google Identity Services; ảnh nền trang Bản đồ (ui/web/src/components/chung/
 # ban-do/ban-do-leaflet.ts: Google vệ tinh / bản đồ, Esri, OSM); blob: = ảnh trang / PDF tải bằng fetch rồi mở bằng URL blob.
@@ -87,7 +98,7 @@ def ip_that(scope, headers=None):
 def thu(phien, tuyen, ip, so_lan=SO_LAN, cua_so=CUA_SO_GIAY):
     """Ghi một lần cho (tuyến, IP) → 0 khi được; quá giới hạn → số giây phải chờ (> 0), lần này không được ghi. Cửa sổ trượt: dòng của
     (tuyến, IP) giữ thời điểm các lần trong `cua_so` giây gần nhất, khóa dòng (FOR UPDATE) tới hết giao dịch — hai lần cùng lúc ở hai
-    tiến trình không cùng lọt quá `so_lan`. Dòng có lần cuối đã ra khỏi cửa sổ được dọn ở mỗi lần gọi (SKIP LOCKED: không chờ nhau)."""
+    tiến trình không cùng lọt quá `so_lan`. Dòng đã ra khỏi cửa sổ không dọn ở đây (don)."""
     B = M.GioiHanDangNhap
     khoa = (B.tuyen == tuyen, B.ip == ip)
     # dòng vừa bị lượt dọn của tiến trình khác xóa (FOR UPDATE thấy trống sau khi chờ) thì tạo lại
@@ -99,23 +110,22 @@ def thu(phien, tuyen, ip, so_lan=SO_LAN, cua_so=CUA_SO_GIAY):
     if not cho:
         lan.append(dong[1])
     phien.execute(update(B).where(*khoa).values(lan=lan, luc=lan[-1]))
-    phien.execute(delete(B).where(tuple_(B.tuyen, B.ip).in_(
-        select(B.tuyen, B.ip).where(B.luc <= han).with_for_update(skip_locked=True))).execution_options(synchronize_session=False))
     return cho
 
 
-def _thu_mot_lan(nha_may, tuyen, ip):
-    with nha_may.begin() as phien:
-        return thu(phien, tuyen, ip)
+def don(phien, cua_so=CUA_SO_GIAY):
+    """Xóa các dòng có lần cuối đã ra khỏi cửa sổ — theo chỉ mục trên luc; SKIP LOCKED: không chờ dòng đang có lần đếm giữ."""
+    B = M.GioiHanDangNhap
+    phien.execute(delete(B).where(tuple_(B.tuyen, B.ip).in_(
+        select(B.tuyen, B.ip).where(B.luc <= _BAY_GIO - timedelta(seconds=cua_so)).with_for_update(skip_locked=True)))
+        .execution_options(synchronize_session=False))
 
 
-async def _dem(state, tuyen, ip):
-    """Một lần đếm: chỗ của cổng phiên CSDL (hết hạn chờ → LoiApi 503 `qua_tai`), rồi một giao dịch ngắn trong nhóm luồng."""
-    tra = await state.cong.vao(f'POST {tuyen}')
-    try:
-        return await run_in_threadpool(_thu_mot_lan, state.nha_may_phien, tuyen, ip)
-    finally:
-        tra()
+def _loi_dem(e):
+    """Lỗi CSDL lúc đếm → LoiApi 503 như tuyến thường: bể hết chỗ / chờ khóa dòng quá HAN_KHOA_DEM = bận; còn lại = chưa tới được CSDL."""
+    if isinstance(e, HetChoBe) or (isinstance(e, OperationalError) and getattr(e.orig, 'sqlstate', None) == '55P03'):
+        return qua_tai()
+    return LoiApi(503, CSDL_LOI, 'Máy chủ chưa tới được cơ sở dữ liệu — đợi vài giây rồi thử lại.', thu_lai_sau=THU_LAI_SAU_GIAY)
 
 
 async def _tra_json(send, status, than, them=()):
@@ -133,6 +143,53 @@ def _qua_lon(tran):
 class LopBaoMat:
     def __init__(self, app):
         self.app = app
+        self._cong = csdl.Cong(SO_CHO_DEM, CHO_DEM_GIAY)
+        self._chan = {}                     # (tuyến, IP) → time.monotonic() lúc hết bị chặn; chỉ dùng trên vòng sự kiện
+        self._don_luc = float('-inf')
+
+    def _con_chan(self, khoa):
+        """Số giây (tuyến, IP) còn bị chặn theo lần CSDL trả lời gần nhất; 0 = phải hỏi CSDL."""
+        het = self._chan.get(khoa)
+        if het is None:
+            return 0
+        con = het - time.monotonic()
+        if con <= 0:
+            del self._chan[khoa]
+            return 0
+        return con
+
+    def _nho_chan(self, khoa, cho):
+        luc = time.monotonic()
+        if len(self._chan) >= TRAN_NHO_CHAN:
+            for k in [k for k, het in self._chan.items() if het <= luc]:
+                del self._chan[k]
+            while len(self._chan) >= TRAN_NHO_CHAN:
+                del self._chan[next(iter(self._chan))]          # dict giữ thứ tự thêm: khóa nhớ lâu nhất
+        self._chan.pop(khoa, None)
+        self._chan[khoa] = luc + cho
+
+    def _thu_mot_lan(self, nha_may, tuyen, ip):
+        luc = time.monotonic()
+        lam_don = luc - self._don_luc >= DON_CACH_GIAY
+        if lam_don:
+            self._don_luc = luc
+        with nha_may.begin() as phien:
+            phien.execute(text(f"SET LOCAL lock_timeout = '{HAN_KHOA_DEM}'"))
+            cho = thu(phien, tuyen, ip)
+            if lam_don:
+                don(phien)
+        return cho
+
+    async def _dem(self, state, tuyen, ip):
+        """Một lần đếm: chỗ của cổng riêng (hết hạn chờ → LoiApi 503 `qua_tai`), rồi một giao dịch ngắn trong nhóm luồng."""
+        tra = await self._cong.vao(f'đếm POST {tuyen}')
+        try:
+            return await run_in_threadpool(self._thu_mot_lan, state.nha_may_phien, tuyen, ip)
+        except SQLAlchemyError as e:
+            nhat_ky.warning('không đếm được lần đăng nhập · POST %s · %s', tuyen, type(getattr(e, 'orig', None) or e).__name__)
+            raise _loi_dem(e) from None
+        finally:
+            tra()
 
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http':
@@ -142,10 +199,14 @@ class LopBaoMat:
 
         if (scope['method'], duong) in TUYEN_GIOI_HAN:
             ip = ip_that(scope, headers)
-            try:
-                cho = await _dem(scope['app'].state, duong, ip)
-            except LoiApi as e:                                     # cổng phiên CSDL đầy: 503 `qua_tai` như mọi tuyến
-                return await _tra_json(send, e.status, e.than(), [(b'retry-after', str(e.chi_tiet['thu_lai_sau']).encode())])
+            cho = self._con_chan((duong, ip))
+            if not cho:
+                try:
+                    cho = await self._dem(scope['app'].state, duong, ip)
+                except LoiApi as e:                                 # cổng đếm đầy, chờ khóa quá hạn, mất CSDL: 503 như mọi tuyến
+                    return await _tra_json(send, e.status, e.than(), [(b'retry-after', str(e.chi_tiet['thu_lai_sau']).encode())])
+                if cho:
+                    self._nho_chan((duong, ip), cho)
             if cho:
                 nhat_ky.warning('quá giới hạn tần suất · %s %s · IP %s', scope['method'], duong, ip)
                 giay = max(1, math.ceil(cho))
