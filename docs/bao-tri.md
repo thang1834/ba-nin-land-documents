@@ -308,6 +308,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 28/11/2026 | PC-4: việc pytest của kiem.yml dựng nhị phân Rust và đọc CSDL thử từ secret TRUNG_TAM_DB_THU; cuối lượt in bảng ca bỏ qua theo lý do, đỏ khi thiếu CSDL / nhị phân vượt BANIN_TRAN_BO_QUA (#837) |
 | 28/11/2026 | Tài liệu PC-11 (#838): 334 dòng mốc 22/10 – 20/11/2026 chuyển nguyên văn sang docs/luu-tru/moc-quyet-dinh-2026-10-11.md (bao-tri.md giữ từ 21/11, bảng mốc vẫn ở cuối file); thêm docs/nhat-ky-thay-doi.md — nhật ký 12 đợt, mỗi gạch có dòng mốc nguồn |
 | 28/11/2026 | CI: job bộ Oracle ARM64 tách khỏi rust.yml sang arm64.yml (chỉ chạy tay) để chạy ở kho phụ riêng tư của tài khoản GitHub khác còn hạn mức; dua_len.py / banin dua-len --rust-ci --rust-ci-repo OWNER/REPO tải bộ từ kho đó (chỉ nhận lần chạy arm64.yml, vẫn kiểm cây rust/ khớp --ban); dung-dist.yml chỉ chạy ở kho chính; bước gói bộ Oracle chép thêm ca_ui.py (lượt thật đầu ở kho phụ hỏng vì thiếu) (#845) |
+| 28/11/2026 | CN-10: tiền xử lý ảnh trước đọc mã bìa (TIEN_XU_LY_ANH_MA, tắt sẵn — số đo docs/cac-buoc.md 5c), bộ chuẩn ảnh điện thoại scripts/cham_anh_dien_thoai.py (#846) |
 
 ---
 
