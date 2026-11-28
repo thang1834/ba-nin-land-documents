@@ -8,7 +8,8 @@
 //! [`QUET_GIAY`] giây (= `viec.tra_qua_han`: quá hạn thuê hơn [`TRA_SAU_GIAY`] giây → về `cho`, đủ 3 lần → `loi`). Nhận tín hiệu dừng
 //! (SIGTERM / Ctrl+C; Windows: Ctrl+Break / Ctrl+C) thì thôi nhận việc, chờ tiến trình Python đang làm thoát (systemd gửi tín hiệu cho
 //! mọi tiến trình của dịch vụ: nó tự trả việc; quá [`CHO_CON_GIAY`] giây thì giết), rồi trả việc về hàng nếu nó còn giữ (= `viec.tra_lai`)
-//! — một làn hỏng cũng dừng làn kia đúng cách đó.
+//! — làn dài hỏng cũng dừng làn ngắn đúng cách đó; làn ngắn hỏng (lỗi CSDL lúc nhận việc…) thì mở lại sau [`NGHI_MO_LAI`] giây bằng
+//! kết nối mới, làn dài chạy tiếp (= `LanNgan` của bản Python: tiến trình con làn ngắn chết thì mở lại, tiến trình chính chạy tiếp).
 //!
 //! Thân việc (dựng vùng tạm, gọi Bước 1 / 2 / 5, áp kết quả về CSDL và kho tệp) CHƯA có bản Rust: mọi loại giao lại cho bản Python của
 //! đúng việc đó (`python -m trung_tam.lam_viec --viec <id> --lan <lần nhận>` — cùng hàm `lam_da_nhan`, CSDL + kho tệp như khi bản Python
@@ -38,6 +39,10 @@ const QUET_GIAY: u64 = 60;
 const TRA_SAU_GIAY: i64 = 1800;
 /// Dừng: chờ tiến trình Python đang làm thoát chừng này giây (systemd giết cả dịch vụ sau 90 giây) — như LanNgan.thoi của bản Python.
 const CHO_CON_GIAY: u64 = 60;
+/// Tiến trình Python của việc chết vì tín hiệu mà cờ dừng chưa bật: chờ cờ chừng này giây (tín hiệu tới con trước khi tới vòng này).
+const CHO_CO_DUNG_GIAY: u64 = 5;
+/// lam_viec.LanNgan.NGHI_MO_LAI — làn ngắn hỏng thì mở lại sau chừng này giây.
+const NGHI_MO_LAI: u64 = 5;
 /// viec.CAU_VE_HANG / CAU_DUNG
 const CAU_VE_HANG: &str = "Máy đang làm việc này mất liên lạc quá lâu — việc đã về hàng đợi, sẽ làm lại từ đầu.";
 const CAU_DUNG: &str = "Máy làm việc dừng giữa chừng (khởi động lại dịch vụ) — việc đã về hàng đợi, sẽ làm lại từ đầu.";
@@ -171,9 +176,9 @@ async fn lam_vong(args: &[String]) -> Kq<()> {
         tin_hieu.await;
         b.send_replace(true);
     });
-    // một làn thôi (hỏng / dừng) thì báo làn kia dừng đúng cách: chờ việc đang làm, trả việc về hàng
+    // làn chính (mọi loại / làn dài) thôi (hỏng / dừng) thì báo làn ngắn dừng đúng cách: chờ việc đang làm, trả việc về hàng
     let ts = &ts;
-    let lan = |loai: &'static [&'static str], kn: PgConnection| {
+    let chinh = |loai: &'static [&'static str], kn: PgConnection| {
         let (bao, dung) = (bao.clone(), dung.clone());
         async move {
             let kq = vong(loai, ts, dung, kn).await;
@@ -182,10 +187,36 @@ async fn lam_vong(args: &[String]) -> Kq<()> {
         }
     };
     match kn_ngan {
-        None => lan(&CAC_LOAI, kn).await,
+        None => chinh(&CAC_LOAI, kn).await,
         Some(kn_ngan) => {
-            let (dai, ngan) = tokio::join!(lan(&LAN_DAI, kn), lan(&LAN_NGAN, kn_ngan));
+            let (dai, ngan) = tokio::join!(chinh(&LAN_DAI, kn), lan_ngan(ts, dung.clone(), kn_ngan));
             dai.and(ngan)
+        }
+    }
+}
+
+/// Làn ngắn (= lam_viec.LanNgan): vòng hỏng (CSDL vừa khởi động lại…) thì mở lại sau NGHI_MO_LAI giây bằng kết nối mới — kể cả lúc làn
+/// dài đang bận một Bước 5 dài, làn dài không bị dừng theo; thôi khi có tín hiệu dừng (hay làn dài thôi).
+async fn lan_ngan(ts: &ThamSo, mut dung: watch::Receiver<bool>, kn: PgConnection) -> Kq<()> {
+    let cau = |t: Thoat| match t {
+        Thoat::Nhuong(c) => c.to_string(),
+        Thoat::Dung(c) | Thoat::Hong(c) => c,
+    };
+    let mut kn = Some(kn);
+    loop {
+        if let Some(k) = kn.take() {
+            match vong(&LAN_NGAN, ts, dung.clone(), k).await {
+                Ok(()) => return Ok(()),
+                Err(t) => eprintln!("lam-viec: làn việc ngắn hỏng ({}) — mở lại", cau(t)),
+            }
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(Duration::from_secs(NGHI_MO_LAI)) => {}
+            _ = async { let _ = dung.wait_for(|d| *d).await; } => return Ok(()),
+        }
+        match ket_noi().await {
+            Ok(k) => kn = Some(k),
+            Err(t) => eprintln!("lam-viec: làn việc ngắn chưa nối lại được CSDL ({})", cau(t)),
         }
     }
 }
@@ -354,7 +385,7 @@ async fn phat(kn: &mut PgConnection, id: i64) -> Result<(), sqlx::Error> {
 /// Làm một việc đã nhận. Chưa loại nào có bản Rust: giao bản Python của đúng việc đó (BANIN_VIEC_PYTHON, mặc định `python3`), chờ xong.
 /// Bản Python tự kiểm máy còn giữ việc, tự báo xong / lỗi; nó chết giữa chừng thì việc hết hạn thuê rồi được nhận lại như khi bản Python
 /// tự chạy vòng. Tín hiệu dừng tới (trước hay trong lúc làm): chờ nó thoát (tối đa CHO_CON_GIAY giây rồi giết), trả việc về hàng nếu
-/// còn giữ.
+/// còn giữ — kể cả khi nó chết vì tín hiệu trước lúc cờ dừng bật (chờ cờ tối đa CHO_CO_DUNG_GIAY giây).
 async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>) -> Kq<()> {
     eprintln!("lam-viec: nhận việc {} loại {} (lần {})", v.id, v.loai, v.lan_nhan);
     let da_dung = *dung.borrow();
@@ -389,6 +420,14 @@ async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>
             }
         }
         .map_err(|e| Thoat::Hong(format!("chờ {python} hỏng: {:?}", e.kind())))?;
+        if chet_vi_tin_hieu(&ma) {
+            // tín hiệu dừng của dịch vụ có thể tới tiến trình con (chết ngay, chưa kịp tự trả việc) trước khi cờ `dung` bật — chờ cờ một
+            // lúc để còn trả việc ở dưới, không để việc treo tới hết thuê
+            let _ = tokio::time::timeout(Duration::from_secs(CHO_CO_DUNG_GIAY), async {
+                let _ = dung.wait_for(|d| *d).await;
+            })
+            .await;
+        }
         if !ma.success() {
             eprintln!(
                 "lam-viec: việc {}: bản Python thoát {} — việc hết hạn thuê thì được nhận lại",
@@ -406,6 +445,19 @@ async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>
         }
     }
     Ok(())
+}
+
+/// Tiến trình con thoát vì tín hiệu: Unix — không có mã thoát (SIGTERM / SIGKILL… chưa có chỗ bắt); Windows — STATUS_CONTROL_C_EXIT
+/// (Ctrl+C / Ctrl+Break tới trước khi Python đặt bộ bắt tín hiệu).
+fn chet_vi_tin_hieu(ma: &std::process::ExitStatus) -> bool {
+    #[cfg(windows)]
+    {
+        ma.code() == Some(0xC000_013A_u32 as i32)
+    }
+    #[cfg(not(windows))]
+    {
+        ma.code().is_none()
+    }
 }
 
 #[cfg(test)]
@@ -433,6 +485,22 @@ mod test {
         ] {
             assert!(matches!(doc(&ds(x)), Err(Thoat::Nhuong(_))), "{x:?}");
         }
+    }
+
+    #[test]
+    fn nhan_ra_con_chet_vi_tin_hieu() {
+        #[cfg(unix)]
+        use std::os::unix::process::ExitStatusExt;
+        #[cfg(windows)]
+        use std::os::windows::process::ExitStatusExt;
+        use std::process::ExitStatus;
+        #[cfg(windows)]
+        let (tin_hieu, thuong) = (ExitStatus::from_raw(0xC000_013A), ExitStatus::from_raw(1));
+        // trạng thái thô của waitpid: số tín hiệu (15 = SIGTERM) → chết vì tín hiệu; 1 << 8 → thoát mã 1
+        #[cfg(unix)]
+        let (tin_hieu, thuong) = (ExitStatus::from_raw(15), ExitStatus::from_raw(1 << 8));
+        assert!(chet_vi_tin_hieu(&tin_hieu));
+        assert!(!chet_vi_tin_hieu(&thuong) && !chet_vi_tin_hieu(&ExitStatus::from_raw(0)));
     }
 
     #[test]

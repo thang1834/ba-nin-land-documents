@@ -157,8 +157,8 @@ def test_quet_tra_viec_qua_han_lau_ve_hang(phien, may_khach, dia_ban, nguoi):
 
 
 def test_tra_lai_khi_dung_giua_chung(phien, may_khach, dia_ban, nguoi):
-    """KT-4 (c): máy đang giữ dừng giữa chừng (SIGTERM) trả việc về hàng ngay (viec.tra_lai) — không tốn một lần ngừng; sai máy / sai lần
-    nhận / việc đã xong thì không đổi gì."""
+    """KT-4 (c): máy đang giữ dừng giữa chừng (SIGTERM) trả việc về hàng ngay (viec.tra_lai) — lan_nhan giữ nguyên lúc trả; sai máy /
+    sai lần nhận / việc đã xong thì không đổi gì."""
     v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
     n = _nhan(may_khach, nguoi['tho1'])
     tb1 = n['thiet_bi_nhan_id']
@@ -174,6 +174,21 @@ def test_tra_lai_khi_dung_giua_chung(phien, may_khach, dia_ban, nguoi):
     assert _nhan(may_khach, nguoi['tho2'])['lan_nhan'] == 2                                     # nhận lại ngay, không chờ hết thuê
     may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['tho2'], json={'lan_nhan': 2})
     assert not V.tra_lai(phien, None, v['id'], 2) and not V.tra_lai(phien, n['thiet_bi_nhan_id'], v['id'], 2)
+
+
+def test_tra_lai_van_tinh_vao_tran_lan_nhan(phien, may_khach, dia_ban, nguoi):
+    """lan_nhan vừa là số lần nhận vừa là mã chống máy cũ ghi đè nên không lùi khi trả việc: dừng êm 2 lần rồi máy chết 1 lần (quá hạn
+    ở lần nhận thứ 3) → việc thành `loi`, không giao nữa."""
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    for lan in (1, 2):
+        n = _nhan(may_khach, nguoi['tho1'])
+        assert n['lan_nhan'] == lan and V.tra_lai(phien, n['thiet_bi_nhan_id'], v['id'], lan)
+        phien.commit()
+    assert _nhan(may_khach, nguoi['tho1'])['lan_nhan'] == 3
+    _het_han(phien, v['id'])
+    assert _nhan(may_khach, nguoi['tho2']) is None
+    sau = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nguoi['nv']).json()
+    assert sau['trang_thai'] == 'loi' and 'ngừng giữa chừng 3 lần' in sau['loi']
 
 
 def test_bao_loi_thu_lai_va_khong(may_khach, dia_ban, nguoi):
