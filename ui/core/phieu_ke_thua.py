@@ -416,18 +416,19 @@ def doc_tep(cac_file):
     return out
 
 
-def doc_phieu(cac_tep):
+def doc_phieu(cac_tep, mo=None):
     """Các tệp ảnh / PDF phiếu đã ghi (list bytes — một lần tải lên) → {dong: [{trang, stt, to, thua, nghi}], nguon: 'llm' | 'rapidocr' |
     'ca_hai', canh_bao: [câu], so_trang}; trang đánh số nối tiếp qua các tệp. Từng trang: RapidOCR trước, dòng không chắc (hay cả trang
     khi không chắc nhiều / RapidOCR không thấy gì) mới nhờ model OCR — xem đầu file. Chưa chọn tệp / quá lớn / quá SO_ANH_TOI_DA trang /
-    không cách nào đọc được (máy không có RapidOCR và model không trả lời) → LoiPhieu."""
+    không cách nào đọc được (máy không có RapidOCR và model không trả lời) → LoiPhieu. mo: hàm thay anh_trang (máy chủ trung tâm giải mã
+    PDF trong tiến trình con — trung_tam/giai_ma.anh_trang_phieu)."""
     if not cac_tep:
         raise LoiPhieu('Chưa chọn ảnh phiếu.', 'du_lieu_sai')
     if sum(len(b) for b in cac_tep) > TEP_TOI_DA:
         raise LoiPhieu(f'Ảnh quá lớn (tối đa {TEP_TOI_DA // 1024 ** 2} MB mỗi lần đọc).', 'anh_qua_lon', 413)
     anh = []
     for b in cac_tep:
-        anh += anh_trang(b)
+        anh += (mo or anh_trang)(b)
         if len(anh) > SO_ANH_TOI_DA:
             raise LoiPhieu(CAU_NHIEU_TRANG, 'qua_nhieu_trang')
     from ocr import toa_do
