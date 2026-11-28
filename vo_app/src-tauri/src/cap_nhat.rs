@@ -21,9 +21,9 @@ const LOI_CAI: &str = "Không tải hoặc không cài được bản mới — 
 /// gì khác → kênh ổn định (mặc định). Máy kênh thử nhận bản lớn hơn trong hai kênh, nên đưa bản thử lên ổn định không làm kẹt máy.
 const TEP_KENH: &str = "kenh_cap_nhat.txt";
 
-/// Máy này ở kênh thử không: biến môi trường (nếu có) thắng tệp.
+/// Máy này ở kênh thử không: biến môi trường (nếu có và không rỗng) thắng tệp.
 fn la_kenh_thu(bien: Option<String>, tep: Option<String>) -> bool {
-    bien.or(tep).is_some_and(|k| k.trim().eq_ignore_ascii_case("thu"))
+    bien.filter(|b| !b.trim().is_empty()).or(tep).is_some_and(|k| k.trim().eq_ignore_ascii_case("thu"))
 }
 
 fn may_nay_o_kenh_thu(app: &AppHandle) -> bool {
@@ -99,6 +99,7 @@ mod tests {
         assert!(dia_chi_hoi("http://127.0.0.1:8600", true).is_none());
         let s = |x: &str| Some(x.to_string());
         assert!(!la_kenh_thu(None, None) && !la_kenh_thu(s("on_dinh"), s("thu")) && !la_kenh_thu(None, s("khac")));
+        assert!(la_kenh_thu(s(""), s("thu")) && la_kenh_thu(s("  "), s("thu")) && !la_kenh_thu(s(""), None));
         assert!(la_kenh_thu(s("thu"), None) && la_kenh_thu(None, s(" Thu
 ")));
     }

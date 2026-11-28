@@ -230,39 +230,68 @@ def test_link_bo_cai_cua_kenh_thu_va_on_dinh_tach_nhau(may_khach, kho_thu):
 
 
 def test_len_on_dinh_chep_ban_thu_sang_on_dinh_va_bo_ban_cu():
-    """Lệnh chạy trên máy chủ: ban.json chép sau bộ cài, bỏ tệp cũ của kênh ổn định (chỉ trong thư mục ổn định), xóa kênh thử."""
+    """Lệnh chạy trên máy chủ: ban.json chép sau bộ cài, mỗi tệp chép xong phải khớp sha256 rồi mới xóa gì; bỏ tệp cũ chỉ trong thư mục ổn định."""
     lenh = phat_hanh_app.lenh_len_on_dinh(TEP_THU)
     on, thu = '/var/lib/banin/ban_app/windows-x86_64', '/var/lib/banin/ban_app/windows-x86_64-thu'
-    assert lenh.index(next(x for x in lenh if x.endswith(f'{thu}/ban.json {on}/'))) > lenh.index(next(x for x in lenh if TEP_THU in x and 'install' in x))
-    assert any(x.startswith(f'sudo find {on} ') and f"! -name '{TEP_THU}'" in x and x.endswith('-delete') for x in lenh)
+    chi = {x: i for i, x in enumerate(lenh)}
+    cai_exe = next(x for x in lenh if TEP_THU in x and 'install -o' in x)
+    cai_json = next(x for x in lenh if x.endswith(f'{thu}/ban.json {on}/'))
+    bam = [i for i, x in enumerate(lenh) if x.startswith('test "$(sudo sha256sum')]
+    xoa_cu = next(i for i, x in enumerate(lenh) if x.startswith(f'sudo find {on} ') and f"! -name '{TEP_THU}'" in x and x.endswith('-delete'))
+    assert len(bam) == 2 and chi[cai_exe] < bam[0] < chi[cai_json] < bam[1] < xoa_cu < len(lenh) - 1
     assert lenh[-1] == f'sudo rm -rf {thu}'
 
 
-def test_len_on_dinh_dung_khi_kenh_thu_trong(monkeypatch):
+def _may_chu_gia(monkeypatch, thu, on_dinh, tra_hoi=None):
+    """doc_ban_may giả theo nền; chay giả ghi lại các lệnh ssh gửi đi (lượt hỏi cuối trả tra_hoi)."""
+    gui = []
+    monkeypatch.setattr(phat_hanh_app, 'doc_ban_may', lambda may, khoa, nen: thu if nen == phat_hanh_app.NEN_THU else on_dinh)
+
     class Tra:
-        stdout = 'không phải json'
-    monkeypatch.setattr(phat_hanh_app, 'chay', lambda *a, **k: Tra())
+        stdout = json.dumps({'version': tra_hoi}) if tra_hoi else ''
+
+    def chay(lenh, **kw):
+        gui.append(lenh)
+        return Tra()
+    monkeypatch.setattr(phat_hanh_app, 'chay', chay)
+    return gui
+
+
+def test_len_on_dinh_dung_khi_kenh_thu_trong(monkeypatch):
+    gui = _may_chu_gia(monkeypatch, None, None)
     with pytest.raises(SystemExit, match='kênh thử chưa có bản nào'):
         phat_hanh_app.len_on_dinh('u@m', 'khoa')
-    Tra.stdout = json.dumps({'ban': '0.3.0', 'tep': '../x'})
+    _may_chu_gia(monkeypatch, {'ban': '0.3.0', 'tep': '../x'}, None)
     with pytest.raises(SystemExit, match='kênh thử chưa có bản nào'):
         phat_hanh_app.len_on_dinh('u@m', 'khoa')
+    assert gui == []
 
 
 def test_len_on_dinh_bao_xong_khi_may_chu_phat_dung_ban(monkeypatch, capsys):
-    cac = []
-
-    class Tra:
-        def __init__(self, stdout):
-            self.stdout = stdout
-
-    def chay(lenh, **kw):
-        cac.append(lenh)
-        return Tra(json.dumps({'ban': '0.3.0', 'tep': TEP_THU}) if len(cac) == 1 else json.dumps({'version': '0.3.0'}))
-    monkeypatch.setattr(phat_hanh_app, 'chay', chay)
+    gui = _may_chu_gia(monkeypatch, {'ban': '0.3.0', 'tep': TEP_THU}, {'ban': '0.2.0'}, tra_hoi='0.3.0')
     phat_hanh_app.len_on_dinh('u@m', 'khoa')
-    assert 'đã lên kênh ổn định' in capsys.readouterr().out and len(cac) == 2
-    monkeypatch.setattr(phat_hanh_app, 'chay', lambda lenh, **kw: Tra(json.dumps({'ban': '0.3.0', 'tep': TEP_THU}) if 'cat' in lenh[-1] else ''))
+    assert 'đã lên kênh ổn định' in capsys.readouterr().out and len(gui) == 1
+    _may_chu_gia(monkeypatch, {'ban': '0.3.0', 'tep': TEP_THU}, None)                     # máy chủ không phát đúng bản sau khi chép
     with pytest.raises(SystemExit, match='chưa phát nó'):
         phat_hanh_app.len_on_dinh('u@m', 'khoa')
 
+
+@pytest.mark.parametrize('ban_on_dinh', ['0.3.0', '0.3.1', 'v1.0.0'])
+def test_len_on_dinh_tu_choi_ha_ban_va_khong_gui_lenh_nao(monkeypatch, ban_on_dinh):
+    """Bản thử không lớn hơn bản ổn định: đưa lên sẽ đè bản ổn định bằng bản thấp hơn và xóa bộ cài của nó → máy đang dùng bản ổn định kẹt."""
+    gui = _may_chu_gia(monkeypatch, {'ban': '0.3.0', 'tep': TEP_THU}, {'ban': ban_on_dinh}, tra_hoi='0.3.0')
+    with pytest.raises(SystemExit, match='HẠ bản'):
+        phat_hanh_app.len_on_dinh('u@m', 'khoa')
+    assert gui == []
+
+
+def test_so_phien_ban_nhu_may_chu():
+    assert phat_hanh_app.so_phien_ban('v0.10.0') > phat_hanh_app.so_phien_ban('0.9.9') and phat_hanh_app.so_phien_ban('x') == ()
+
+
+def test_ban_thu_thieu_chu_ky_thi_roi_ve_ban_on_dinh_moi_hon(may_khach, kho_thu):
+    """Bản thử lớn hơn nhưng không có chu_ky (không dùng được): máy thử nhận bản ổn định nếu nó mới hơn máy, không phải 204."""
+    (kho_thu / 'ban.json').write_text(json.dumps({'ban': '0.3.0', 'tep': TEP_THU}), encoding='utf-8')
+    r = may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0', 'kenh': 'thu'}).json()
+    assert r['version'] == '0.2.0' and r['signature'] == 'CHU-KY'
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.2.0', 'kenh': 'thu'}).status_code == 204
