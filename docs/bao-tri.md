@@ -300,6 +300,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 28/11/2026 | PC-10: npm run check kiểm cỡ gzip gói dựng (mỗi tệp ≤ 105 kB, tổng ≤ 1000 kB, ngưỡng ở ui/web/nguong-co-goi.json); vượt thì tách gói hoặc nâng ngưỡng kèm lý do (#836) |
 | 28/11/2026 | BM-8 bước một: phiên web trần 30 ngày, đổi chuỗi mỗi 24 giờ ở GET /dia-ban (no-store, chuỗi cũ 10 phút, chỉ phiên web; cửa Rust nhường Python khi đổi), COOP / CORP, HSTS includeSubDomains (#833) |
 | 28/11/2026 | PC-4: việc pytest của kiem.yml dựng nhị phân Rust và đọc CSDL thử từ secret TRUNG_TAM_DB_THU; cuối lượt in bảng ca bỏ qua theo lý do, đỏ khi thiếu CSDL / nhị phân vượt BANIN_TRAN_BO_QUA (#837) |
+| 28/11/2026 | Tài liệu PC-11 (#838): 334 dòng mốc 22/10 – 20/11/2026 chuyển nguyên văn sang docs/luu-tru/moc-quyet-dinh-2026-10-11.md (bao-tri.md giữ từ 21/11, bảng mốc vẫn ở cuối file); thêm docs/nhat-ky-thay-doi.md — nhật ký 12 đợt, mỗi gạch có dòng mốc nguồn |
 
 ---
 
