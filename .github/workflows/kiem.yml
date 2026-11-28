@@ -47,10 +47,11 @@ jobs:
       # Môi trường Python riêng của CI, giữ giữa các lần chạy; mỗi lần cài lại theo constraints.txt (không đổi gì thì vài giây).
       # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thì tự bỏ qua khi máy chạy
       # không có TRUNG_TAM_DB_THU, phần không cần CSDL vẫn chạy
+      # requirements-cpu.txt: onnxruntime bản CPU (28/11/2026 tách khỏi requirements.txt để máy GPU không bị cài đè) — CI chạy CPU
       - name: Thư viện Python theo constraints.txt
         run: |
           if not exist "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" python -m venv "%RUNNER_TOOL_CACHE%\gtdd-venv" || exit /b 1
-          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt -r trung_tam/requirements.txt -c constraints.txt
+          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
       - name: pytest
         run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -q -p no:cacheprovider'
       # Lint chỉ bắt lỗi thật (ruff.toml: tên chưa định nghĩa, biến dùng trước khi gán, except trần…), không định dạng lại.
@@ -87,7 +88,7 @@ jobs:
         continue-on-error: true
         working-directory: rust
         run: cargo +stable deny --locked check licenses
-      # constraints.txt ghim mọi gói của requirements.txt + trung_tam/requirements.txt và gói chúng kéo theo (đúng bộ việc pytest cài):
+      # constraints.txt ghim mọi gói của requirements.txt + requirements-cpu.txt + trung_tam/requirements.txt và gói chúng kéo theo (đúng bộ việc pytest cài):
       # pip-audit chỉ đọc bản ghim (không cài, không giải phụ thuộc), công cụ ở môi trường riêng — không lẫn vào gtdd-venv
       - name: pip — lỗ hổng (pip-audit)
         if: ${{ !cancelled() }}
