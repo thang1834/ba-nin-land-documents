@@ -19,8 +19,8 @@ Mục lục
 
 Mỗi khi sửa code làm thay đổi hành vi, giao diện, tham số, cấu trúc file hay thông báo lỗi, cập nhật tài liệu trong cùng lần sửa (chi tiết ở [CLAUDE.md](../CLAUDE.md)):
 
-- `README.md` — phần cốt lõi: kiến trúc vài dòng, cài đặt / chạy nhanh, bảng trạng thái, số test, mục lục `docs/`.
-- `docs/` — tài liệu kỹ thuật: [kien-truc.md](kien-truc.md) (luồng, cây thư mục, cấu hình, bảng thành phần), [cac-buoc.md](cac-buoc.md) (tham số và quy tắc từng bước, báo cáo ngày, bản đồ DGN), [giao-dien.md](giao-dien.md) (từng trang, thanh bên), [kho-drive.md](kho-drive.md) (kho Google Drive + Sheets), [loi-thuong-gap.md](loi-thuong-gap.md) (bảng lỗi), [bao-mat-luu-tru.md](bao-mat-luu-tru.md), [may-chu-trung-tam.md](may-chu-trung-tam.md) (máy chủ trung tâm), file này.
+- `README.md` — phần cốt lõi, ngắn: hệ thống làm gì, tính năng chính, sơ đồ kiến trúc, bắt đầu nhanh, bảng trạng thái một nhãn mỗi phần, số test, mục lục tài liệu.
+- `docs/` — tài liệu kỹ thuật: [README.md](README.md) (mục lục `docs/`), [trang-thai.md](trang-thai.md) (trạng thái từng phần đầy đủ), [nghiep-vu/](nghiep-vu/README.md) (tài liệu nghiệp vụ), [kien-truc.md](kien-truc.md) (luồng, cây thư mục, cấu hình, bảng thành phần), [cac-buoc.md](cac-buoc.md) (tham số và quy tắc từng bước, báo cáo ngày, bản đồ DGN), [giao-dien.md](giao-dien.md) (từng trang, thanh bên), [kho-drive.md](kho-drive.md) (kho Google Drive + Sheets), [loi-thuong-gap.md](loi-thuong-gap.md) (bảng lỗi), [bao-mat-luu-tru.md](bao-mat-luu-tru.md), [may-chu-trung-tam.md](may-chu-trung-tam.md) (máy chủ trung tâm), file này.
 - `docs/HUONG_DAN_SU_DUNG.md` — hướng dẫn cho người vận hành (ở gốc kho tới 08/11/2026); `ui/core/huong_dan.py` — trang Hỏi đáp trong giao diện: `HOI_DAP` = mục 8 Hỏi đáp của HUONG_DAN, giống từng chữ (test `test_huong_dan_moi_muc_co_dung_mot_tieu_de`); `MUC` (mục gập *Hướng dẫn chi tiết*) phải khớp nội dung HUONG_DAN mục 1–7 — `tests/test_tai_lieu_khop_ma.py` kiểm mục tương ứng, tham chiếu "Hướng dẫn chi tiết mục N", đánh số bước, số liệu (thời gian OCR, số ô form), câu V/W.
 - `--help` của script và docstring đầu file khi thêm/bỏ tham số.
 
@@ -584,6 +584,12 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Kế hoạch cải thiện KT-8 + KT-9 (#789): số tuyến hai bản máy chủ trung tâm đếm từ mã bằng `scripts/dem_tuyen.py`, test so tài liệu (trước đó đếm tay, tài liệu ghi 68 / 97 / 12 khi mã có 69 / 104 / 17), thêm tiêu chí xong của một tuyến; bỏ hai hằng `config.py` không còn nơi gọi; giữ nguồn gốc CORS 8501 tới khi chặn app trước 0.7.0. |
 | 28/11/2026 | UX-9: bảng Báo cáo đã xuất chia trang; ngoại lệ bảng không chia trang và 5 lưới <table> ghi vào quy ước (giao-dien.md mục 1); biểu tượng Nhập đơn qua bieu-tuong.ts (#814) |
 | 28/11/2026 | PC-7: lint Python bằng ruff (ruff.toml) chỉ bắt lỗi thật, không định dạng lại; bước ruff trong kiem.yml; sửa 8 chỗ, tạm tắt F401 / B023 / BLE001 (#815) |
+| 28/11/2026 | Bộ tài liệu nghiệp vụ `docs/nghiep-vu/` đợt 2 (#821): tổng quan, thuật ngữ, vai trò – phân quyền, quy trình (Mermaid), quy tắc BR-01…BR-26; bản nháp chờ người dùng duyệt các mục "Cần người dùng xác nhận" |
+| 28/11/2026 | README viết lại ngắn gọn (156 dòng, 9,9 KB thay 42 KB): sơ đồ kiến trúc, bắt đầu nhanh, bảng trạng thái một nhãn (Ổn định / Thí điểm / Mới / Đã gỡ + ngày); chi tiết trạng thái, bảng các phần, dòng lệnh, cây thư mục cũ chuyển nguyên chữ sang docs/trang-thai.md; thêm mục lục docs/README.md (#820) |
+| 28/11/2026 | Tài liệu nghiệp vụ đợt 3b (#823): 07 yêu cầu phi chức năng (48 NFR, mức hiện tại kèm nguồn), 08 từ điển dữ liệu (27 thực thể, erDiagram, cột 5 biểu mẫu Excel, đánh dấu dữ liệu cá nhân), 10 rủi ro – giả định (28 rủi ro, 12 giả định, 11 phụ thuộc, 11 quyết định chờ); bản nháp chờ người dùng duyệt |
+| 28/11/2026 | Người dùng chốt: chuyển Python sang Rust xong vẫn luôn giữ nhánh `python-cuoi` (tạo từ commit main cuối còn đủ Python, ngay trước PR gỡ Python đầu tiên; không xóa, không gộp ngược) — GIT_WORKFLOW_RULES mục 1, ke-hoach-rust GĐ6 |
+| 28/11/2026 | Tài liệu nghiệp vụ đợt 3a (#824): 05 yêu cầu chức năng — 148 FR theo 18 phân hệ (124 Đã có, 17 Thí điểm, 7 Chưa làm), câu chuyện người dùng + tiêu chí chấp nhận; 09 ma trận truy vết FR ↔ trang ↔ API ↔ mã ↔ test; bản nháp chờ người dùng duyệt |
+| 28/11/2026 | Hướng dẫn (HUONG_DAN_SU_DUNG.md + ui/core/huong_dan.py) sửa hai câu lỗi thời phát hiện khi kiểm chéo tài liệu nghiệp vụ: ô Diện tích của Rà soát OCR nhận dấu phẩy (tự đổi từ 21/11/2026), Tiếp nhận cùng địa bàn thấy / sửa chung hồ sơ (từ 24/11/2026; Hủy / Thu hồi / Dọn ảnh cũ chỉ người gửi + quản trị viên) (#826) |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
