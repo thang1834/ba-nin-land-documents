@@ -113,6 +113,8 @@ def test_xuat_word_don_da_luu_qua_menu_chuot_phai(phien, may_khach, vao, goc, kh
     nv = vao('nv@gmail.com', quyen={db.id: 'sua'})
     assert may_khach.get(url, headers=nv).status_code == 200
     assert may_khach.get(url, headers=vao('la@gmail.com')).status_code == 403
+    nk = phien.execute(select(M.NhatKy.email, M.NhatKy.sau).where(M.NhatKy.hanh_dong == 'tai_ve', M.NhatKy.doi_tuong_id == str(d.id))).all()
+    assert ('nv@gmail.com', {'ma': 'CL 000444', 'tep': 'Word'}) in [tuple(x) for x in nk]           # đơn của người khác: ghi nhật ký
     d.form = {k: v for k, v in d.form.items() if k != 'than'}
     phien.commit()
     r = may_khach.get(url, headers=admin)
