@@ -44,6 +44,34 @@ def kiem_csdl_thu(url):
     return u.database
 
 
+def csdl_cua_tien_trinh(url):
+    """Chạy song song (pytest-xdist: PYTEST_XDIST_WORKER = gw0, gw1…): mỗi tiến trình test một CSDL thử riêng `<tên>_gw0`, `<tên>_gw1`… trên
+    cùng máy PostgreSQL — khóa cho_luot và việc xóa sạch đầu lượt chỉ chạm CSDL của tiến trình đó. Chưa có thì tạo (tài khoản cần quyền
+    CREATEDB; CSDL giữ lại cho lượt sau). Không chạy song song: giữ nguyên url."""
+    gw = os.environ.get('PYTEST_XDIST_WORKER')
+    if not gw:
+        return url
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import ProgrammingError
+    from sqlalchemy.pool import NullPool
+    u = make_url(url)
+    rieng = u.set(database=f'{u.database}_{gw}').render_as_string(hide_password=False)
+    ten = kiem_csdl_thu(rieng)
+    engine = create_engine(url, poolclass=NullPool, isolation_level='AUTOCOMMIT')
+    try:
+        with engine.connect() as kn:
+            if not kn.execute(text('SELECT 1 FROM pg_database WHERE datname = :t'), {'t': ten}).scalar():
+                try:
+                    kn.execute(text(f'CREATE DATABASE "{ten}" ENCODING \'UTF8\' TEMPLATE template0'))
+                except ProgrammingError as e:
+                    if 'already exists' not in str(e):         # lượt song song khác vừa tạo cùng lúc thì thôi
+                        raise SystemExit(f'không tạo được CSDL thử "{ten}" cho tiến trình {gw} (tài khoản cần quyền CREATEDB, hoặc '
+                                         f'tạo sẵn CSDL đó): {e.orig}') from None
+    finally:
+        engine.dispose()
+    return rieng
+
+
 def cho_xoa_nhat_ky(kn):
     """Trong giao dịch này được xóa nhat_ky / lich_su và không ghi lịch sử — CSDL chỉ chịu ở CSDL thử (migration c4f8a1e6d2b7)."""
     kn.execute(text("SET LOCAL banin.don_nhat_ky = 'on'"))
