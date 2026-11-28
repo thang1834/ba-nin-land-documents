@@ -22,8 +22,10 @@ GET    /api/v1/tiep-nhan/{id}/trang/{trang_id}/anh?canh=&nan=   quyền xem — 
 POST   /api/v1/dia-ban/{id}/tiep-nhan/don-anh     quyền sửa — {truoc_ngay?} (mặc định cách hôm nay 30 ngày): dọn ảnh trang của hồ sơ đã
                                                   chuyển / đã hủy nhận trước ngày đó — PDF đã ghép + kết quả OCR giữ nguyên
 
-Trang GCN 1 (bìa) đổi hình mà mã chưa do người / điện thoại đặt → máy chủ đọc mã từ bìa bằng RapidOCR sau khi ghi (BackgroundTasks,
-tiep_nhan.doc_bia_nen) — mã đọc chắc thì đặt (ma_nguon 'rapidocr'), không chắc thì cần kiểm; mọi lần đều ghi ma_goi_y / ma_ung_vien.
+Trang GCN 1 (bìa) đổi hình mà mã chưa do người / điện thoại đặt → yêu cầu xếp việc `doc_bia` vào hàng việc (tiep_nhan.hen_doc_bia, mỗi
+hồ sơ một việc mở) và máy làm việc của máy chủ đọc mã từ bìa bằng RapidOCR (tiep_nhan.lam_doc_bia — KT-5, 28/11/2026: tiến trình API
+khởi động lại giữa chừng không mất lượt đọc) — mã đọc chắc thì đặt (ma_nguon 'rapidocr'), không chắc thì cần kiểm; mọi lần đều ghi
+ma_goi_y / ma_ung_vien.
 PUT    /api/v1/tiep-nhan/{id}/ma                  quyền sửa — {ma, rev?, boi?} (boi: dien_thoai | tay)
 PUT    /api/v1/tiep-nhan/{id}/thon                quyền sửa — {thon, rev?}
 POST   /api/v1/tiep-nhan/{id}/hoan-tat            quyền sửa — {rev?} (không bắt buộc từ 20/11/2026 — giữ cho app cũ)
@@ -175,10 +177,11 @@ def _hen_gt(request, bg, h, t):
 
 
 def _hen_doc_bia(request, bg, phien, h):
-    """app.state.doc_ma_bia = False (test không cần RapidOCR) thì không đọc."""
+    """Xếp việc đọc mã bìa vào hàng việc trong giao dịch của yêu cầu (TN.hen_doc_bia — máy làm việc của máy chủ đọc; `bg` giữ cho chữ
+    ký cũ). app.state.doc_ma_bia = False (test không cần RapidOCR) thì không xếp."""
     kho = request.app.state.kho_tep
     if kho is not None and getattr(request.app.state, 'doc_ma_bia', True) and TN.can_doc_bia(phien, h):
-        bg.add_task(TN.doc_bia_nen, request.app.state.nha_may_phien, kho, h.id, h.bia_rev)
+        TN.hen_doc_bia(phien, h)
 
 
 # ------------------------------------------------------------------------------------------------------------ danh sách

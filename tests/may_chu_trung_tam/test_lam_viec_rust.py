@@ -72,6 +72,8 @@ def _dung(phien, kho, tmp_path):
         'qua_han_nhan_lai': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', trang_thai='dang_lam', so_lan_nhan=1, han_thue=qua,
                                    bat_dau_luc=qua, tien_do=40, thong_bao='đang ghi', nhat_ky_truc_tiep={'tong': 1, 'dong': ['dòng cũ']}),
         'hen_gio': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', khong_truoc=text("now() + interval '1 hour'")),
+        # đọc mã bìa (KT-5) ở làn ngắn: hồ sơ không còn → không đọc gì, việc xong thì xóa khỏi bảng (chỉ còn sự kiện)
+        'doc_bia_khong_ho_so': M.Viec(dia_ban_id=db.id, loai='doc_bia', tham_so={'ho_so_id': 999999}, khoa_trung='doc_bia:999999'),
         'nham_may_tho': M.Viec(dia_ban_id=db.id, loai='buoc_2', tham_so={'dot': 'p1', 'may_tho': 999}),
         'nham_may_tho_cua': M.Viec(dia_ban_id=db.id, loai='bao_cao', tham_so={'may_tho_cua': 999999}),
         'loai_khac': M.Viec(dia_ban_id=db.id, loai='ocr', tham_so={}),
@@ -136,6 +138,7 @@ def test_lam_viec_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     assert {viec[k]['trang_thai'] for k in ('hen_gio', 'nham_may_tho', 'nham_may_tho_cua', 'loai_khac')} == {'cho'}
     assert (viec['tho_qua_han_lau']['trang_thai'], viec['tho_qua_han_lau']['thong_bao']) == ('cho', V.CAU_VE_HANG)
     assert viec['tho_qua_han_moi']['trang_thai'] == 'dang_lam'
+    assert 'doc_bia_khong_ho_so' not in viec and any('"doc_bia_khong_ho_so"' in s for s in py['su_kien'])
     assert len(py['theo_doi']) == 2 and len(py['su_kien']) > 10
     for k in py:
         assert rs[k] == py[k], k

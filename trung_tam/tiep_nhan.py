@@ -16,6 +16,7 @@ thợ (GĐ5) — máy thợ tải hai PDF về dau_vao/ho_so_quet/<thôn>/<Mã>/
 import hashlib
 import io
 import json
+import logging
 import os
 import shutil
 import sys
@@ -29,13 +30,14 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from trung_tam import cap_dia_ban, dong_bo, lich_su, nhat_ky, viec
 from trung_tam import mo_hinh as M
 from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
+from trung_tam.loi import DA_CO, DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
 
 GOC_DU_AN = Path(__file__).resolve().parent.parent
 GIO_VN = timezone(timedelta(hours=7))            # ngày nhận / giờ hiện trên trang theo giờ Việt Nam, không theo múi giờ máy chủ
 DOI_TUONG = 'tn_ho_so'
 LOAI_VIEC_OCR = 'ocr'                            # việc OCR cho máy thợ (GĐ5) — tham_so: nguon, loai_ho_so, thon, ho_so [{id, ma, tep}];
                                                  # khoa_trung 'ocr:<mã phiên>' (khoa_ocr)
+LOAI_VIEC_BIA = 'doc_bia'                        # đọc mã từ bìa — máy làm việc của máy chủ (hen_doc_bia / lam_doc_bia); tham_so: ho_so_id
 TEN_TRANG_THAI = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', 'trung': 'Trùng mã', 'loi_chuyen': 'Lỗi chuyển',
                   'da_chuyen': 'Đã chuyển', 'huy': 'Đã hủy'}
 CHO = ('cho_chuyen', 'trung', 'loi_chuyen')      # đã Hoàn tất, chưa chuyển
@@ -751,9 +753,54 @@ def jpeg_trang(kho, phien, t, canh=None, nan=True):
 
 
 # ------------------------------------------------------------------------------------------------------------ đọc mã bìa (RapidOCR)
+def khoa_doc_bia(ho_so_id):
+    """`khoa_trung` của việc đọc bìa: mỗi hồ sơ một việc mở."""
+    return f'doc_bia:{ho_so_id}'
+
+
+def hen_doc_bia(phien, h):
+    """Xếp việc LOAI_VIEC_BIA cho hồ sơ `h` trong giao dịch của yêu cầu vừa đổi bìa (KT-5, 28/11/2026 — trước đó BackgroundTasks của
+    tiến trình API: tiến trình chết giữa chừng là mất lượt đọc). Máy làm việc của máy chủ làm ở làn ngắn (trung_tam/lam_viec.py →
+    lam_doc_bia). Hồ sơ đã có việc mở thì không xếp trùng: việc đang chờ đọc bìa mới nhất lúc được nhận; việc đang làm thấy bia_rev đổi
+    lúc xong thì tự xếp thêm một lượt."""
+    try:
+        viec.tao(phien, None, h.dia_ban_id, LOAI_VIEC_BIA, {'ho_so_id': h.id}, khoa_trung=khoa_doc_bia(h.id))
+    except LoiApi as e:
+        if e.ma != DA_CO:
+            raise
+
+
+def lam_doc_bia(nha_may, kho, viec_id, lan_nhan):
+    """Làm việc LOAI_VIEC_BIA đã nhận (đúng lần nhận `lan_nhan`): đọc bìa như doc_bia_nen với bia_rev lúc bắt đầu, rồi XÓA việc khỏi
+    bảng (mỗi bìa một việc — để lại thì chen hết danh sách việc của địa bàn); bìa đổi trong lúc đọc mà vẫn cần đọc → xếp lượt mới. Hỏng
+    bất ngờ → báo lỗi, còn lượt thì về hàng. → 'xong' | 'loi'; LoiApi mat_viec khi máy không còn giữ việc."""
+    with nha_may() as p:
+        v = p.get(M.Viec, viec_id)
+        ho_so_id = (v.tham_so or {}).get('ho_so_id') if v is not None else None
+        h = p.get(M.TnHoSo, ho_so_id) if isinstance(ho_so_id, int) else None
+        bia_rev = h.bia_rev if h is not None else None
+    try:
+        if h is not None:
+            doc_bia_nen(nha_may, kho, ho_so_id, bia_rev)
+    except Exception:                                  # noqa: BLE001 — lỗi không lường (CSDL…): việc không được treo ở "đang làm"
+        logging.getLogger(__name__).exception('lỗi khi đọc mã bìa, việc %s', viec_id)
+        with nha_may.begin() as p:
+            viec.bao_loi(p, None, viec_id, lan_nhan, 'Máy chủ gặp lỗi khi đọc mã từ bìa — báo quản trị viên.', thu_lai=True)
+        return 'loi'
+    with nha_may.begin() as p:
+        # khóa hồ sơ TRƯỚC việc, cùng thứ tự với tuyến đổi bìa (khóa hồ sơ rồi mới xếp việc) — ngược lại thì hai bên chờ nhau
+        h = p.execute(select(M.TnHoSo).where(M.TnHoSo.id == ho_so_id).with_for_update()).scalar() if h is not None else None
+        p.delete(viec.xong(p, None, viec_id, lan_nhan))
+        p.flush()
+        if h is not None and h.bia_rev != bia_rev and can_doc_bia(p, h):
+            hen_doc_bia(p, h)
+    return 'xong'
+
+
 def doc_bia_nen(nha_may, kho, ho_so_id, bia_rev):
-    """Đọc mã từ bìa (trang GCN 1, đã nắn + xoay) bằng RapidOCR — chạy SAU khi yêu cầu đã ghi (BackgroundTasks), phiên CSDL riêng, như
-    goi_y_nen của 8510. Bìa đổi trong lúc đọc (bia_rev khác) → bỏ kết quả. Lỗi đọc không làm hỏng hồ sơ: ghi 'bien_the_loi', cần kiểm."""
+    """Đọc mã từ bìa (trang GCN 1, đã nắn + xoay) bằng RapidOCR — máy làm việc chạy SAU khi yêu cầu đã ghi (việc LOAI_VIEC_BIA —
+    lam_doc_bia), phiên CSDL riêng, như goi_y_nen của 8510. Bìa đổi trong lúc đọc (bia_rev khác) → bỏ kết quả. Lỗi đọc không làm hỏng
+    hồ sơ: ghi 'bien_the_loi', cần kiểm."""
     with nha_may() as phien:
         h = phien.get(M.TnHoSo, ho_so_id)
         t = _bia(phien, ho_so_id) if h is not None and h.bia_rev == bia_rev else None
