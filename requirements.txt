@@ -50,6 +50,7 @@ pywin32>=306; sys_platform == "win32"
 pyproj>=3.6
 ezdxf>=1.3
 
-# Kiểm thử (httpx: kiểm thử API hai máy chủ qua TestClient)
+# Kiểm thử (httpx: kiểm thử API hai máy chủ qua TestClient; ruff: lint chỉ bắt lỗi thật theo ruff.toml, không định dạng lại)
 pytest>=8.0
 httpx>=0.27
+ruff>=0.17

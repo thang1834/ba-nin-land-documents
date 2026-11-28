@@ -11,6 +11,8 @@ pub struct ThamSo {
     pub lenh: String,
     pub may_chu: String,
     pub ten: Option<String>,
+    /// dang-ky: không lưu khóa vào Credential Manager mà in ra màn hình một lần
+    pub in_khoa: bool,
     pub loai: Vec<String>,
     pub workers: i64,
     pub mot_lan: bool,
@@ -29,6 +31,7 @@ const TUY_CHON: &[&str] = &[
     "--help",
     "--may-chu",
     "--ten",
+    "--in-khoa",
     "--loai",
     "--workers",
     "--mot-lan",
@@ -38,7 +41,7 @@ const TUY_CHON: &[&str] = &[
 
 pub fn cach_dung() -> String {
     format!(
-        "usage: {PROG} [-h] --may-chu MAY_CHU [--ten TEN] [--loai {{{}}} [{{{}}} ...]] [--workers WORKERS] [--mot-lan] [--nghi NGHI]\n                 [--thu-muc-doi-ten THƯ MỤC [THƯ MỤC ...]]\n                 {{{}}}\n",
+        "usage: {PROG} [-h] --may-chu MAY_CHU [--ten TEN] [--in-khoa] [--loai {{{}}} [{{{}}} ...]] [--workers WORKERS] [--mot-lan]\n                 [--nghi NGHI] [--thu-muc-doi-ten THƯ MỤC [THƯ MỤC ...]]\n                 {{{}}}\n",
         [LAM, BO_LOAI_CU].concat().join(","),
         [LAM, BO_LOAI_CU].concat().join(","),
         LENH.join(",")
@@ -49,7 +52,7 @@ pub fn tro_giup() -> String {
     format!(
         "{}\nMáy thợ: nhận việc nặng từ máy chủ trung tâm và làm (bản Rust của python -m trung_tam.tho)\n\n\
 positional arguments:\n  {{{}}}\n                        dang-ky: cấp khóa thợ cho máy này (một lần); chay: vòng nhận việc; cai-tu-chay / go-tu-chay: đăng ký /\n                        gỡ tác vụ Task Scheduler chạy máy thợ nền khi đăng nhập Windows; giu-chay: vỏ chạy nền mà tác vụ đó gọi\n\n\
-options:\n  -h, --help            show this help message and exit\n  --may-chu MAY_CHU     địa chỉ máy chủ trung tâm, vd https://may-chu.example\n  --ten TEN             dang-ky: tên máy thợ hiện ở trang quản trị (mặc định \"Máy thợ <tên máy>\")\n  --loai L [L ...]      loại việc máy này nhận (mặc định: mọi loại làm được)\n  --workers WORKERS     số hồ sơ Bước 4 OCR song song (mặc định 4)\n  --mot-lan             làm hết việc đang chờ rồi thoát\n  --nghi NGHI           số giây nghỉ khi hàng đợi trống (mặc định 10)\n  --thu-muc-doi-ten THƯ MỤC [THƯ MỤC ...]\n                        thư mục PDF quét trên máy này cho Đổi tên theo mã GCN từ app (app chọn thư mục này hoặc thư mục con một cấp)\n",
+options:\n  -h, --help            show this help message and exit\n  --may-chu MAY_CHU     địa chỉ máy chủ trung tâm, vd https://may-chu.example\n  --ten TEN             dang-ky: tên máy thợ hiện ở trang quản trị (mặc định \"Máy thợ <tên máy>\")\n  --in-khoa             dang-ky: không lưu khóa vào Windows Credential Manager mà in ra màn hình một lần (máy không ghi được Credential\n                        Manager) — tự đặt vào biến TRUNG_TAM_KHOA_THO\n  --loai L [L ...]     loại việc máy này nhận (mặc định: mọi loại làm được)\n  --workers WORKERS     số hồ sơ Bước 4 OCR song song (mặc định 4)\n  --mot-lan             làm hết việc đang chờ rồi thoát\n  --nghi NGHI           số giây nghỉ khi hàng đợi trống (mặc định 10)\n  --thu-muc-doi-ten THƯ MỤC [THƯ MỤC ...]\n                        thư mục PDF quét trên máy này cho Đổi tên theo mã GCN từ app (app chọn thư mục này hoặc thư mục con một cấp)\n",
         cach_dung(),
         LENH.join(",")
     )
@@ -103,6 +106,7 @@ pub fn doc(argv: &[String]) -> Result<ThamSo, Thoat> {
     let mut lenh: Option<String> = None;
     let mut may_chu = None;
     let mut ten = None;
+    let mut in_khoa = false;
     let mut loai: Option<Vec<String>> = None;
     let mut workers = 4i64;
     let mut mot_lan = false;
@@ -168,11 +172,15 @@ pub fn doc(argv: &[String]) -> Result<ThamSo, Thoat> {
                     .parse::<f64>()
                     .map_err(|_| sai(&format!("argument --nghi: invalid float value: '{s}'")))?;
             }
-            "--mot-lan" => {
+            "--mot-lan" | "--in-khoa" => {
                 if gan.is_some() {
-                    return Err(sai("argument --mot-lan: ignored explicit argument"));
+                    return Err(sai(&format!("argument {t}: ignored explicit argument")));
                 }
-                mot_lan = true;
+                if t == "--mot-lan" {
+                    mot_lan = true;
+                } else {
+                    in_khoa = true;
+                }
             }
             "--loai" => {
                 let ds = nhieu(&mut i)?;
@@ -206,6 +214,7 @@ pub fn doc(argv: &[String]) -> Result<ThamSo, Thoat> {
         lenh: lenh.unwrap_or_default(),
         may_chu: may_chu.unwrap_or_default(),
         ten,
+        in_khoa,
         loai: loai.unwrap_or_else(|| LAM.iter().map(|x| x.to_string()).collect()),
         workers,
         mot_lan,
@@ -241,6 +250,8 @@ mod tests {
         assert!(d("chay --may-chu x --workers a").is_err_and(|e| e.chu.contains("invalid int value: 'a'")));
         assert!(d("x --may-chu y").is_err_and(|e| e.chu.contains("argument lenh: invalid choice: 'x'")));
         assert!(d("chay -h").is_err_and(|e| e.ma == 0));
+        assert!(d("dang-ky --may-chu x --in-khoa").is_ok_and(|t| t.in_khoa) && d("dang-ky --may-chu x").is_ok_and(|t| !t.in_khoa));
+        assert!(d("dang-ky --may-chu x --in-khoa=1").is_err_and(|e| e.chu.contains("argument --in-khoa: ignored explicit argument")));
         let t = d("chay --may-chu x").map(|t| t.loai);
         assert!(t.is_ok_and(|l| l == ["ocr", "doc_ban_do", "doi_ten_doc", "doi_ten_doi"]));
     }

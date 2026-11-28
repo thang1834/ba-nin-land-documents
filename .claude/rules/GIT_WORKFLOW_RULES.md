@@ -12,6 +12,7 @@ Quy trình Git cho kho `thang1834/ba-nin-land-documents` — áp dụng cho ngư
 |---|---|---|
 | `main` | Bản chạy thật. Máy chính `git pull` từ đây; đưa lên máy chủ trung tâm (`trung_tam/trien_khai/dua_len.py`) từ đây. | Chỉ qua **gộp PR** — trừ hai ngoại lệ dưới. |
 | `claude/<mô-tả>` | Một việc / một PR. Tách từ `origin/main`, gộp về `main`. | Người hoặc phiên Claude làm việc đó. |
+| `python-cuoi` | Bản Python đầy đủ cuối cùng — **giữ vĩnh viễn** để khi cần chạy lại bằng Python (người dùng chốt 28/11/2026). Tạo từ commit `main` cuối còn đủ Python, ngay **trước** PR gỡ mã Python đầu tiên; chưa tạo khi `main` còn Python. | Không ai ghi sau khi tạo: không xóa, không gộp ngược vào `main`, không force push. |
 
 - **Không có** `develop`, `release/*`, `hotfix/*`, `feature/*`. Sửa gấp cũng là một nhánh `claude/…` + PR như thường.
 - Kho riêng tư gói GitHub Free **không có bảo vệ nhánh**: GitHub không chặn đẩy thẳng `main` hay gộp khi CI đỏ. Các quy tắc dưới là kỷ luật tự giữ.

@@ -299,5 +299,8 @@ def dang_lam(id_: int, vao: DangLamVao, ai: NguoiHienTai = DANG_NHAP, phien: Ses
 
 @router.delete('/dia-ban/{id_}/dang-lam', status_code=204)
 def roi_dang_lam(id_: int, tab: str = Query(min_length=1, max_length=64), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, 'xem')
     DL.dat(phien, id_, ai.nguoi.id, tab, None)
     return Response(status_code=204)

@@ -134,7 +134,7 @@ def test_bo_tho_khop_rust_yml_va_crate():
     m = re.search(r"foreach \(\$t in ([^)]*)\) \{ Copy-Item", yml)
     assert m, 'rust.yml không có bước gói bộ máy thợ'
     assert sorted([*re.findall(r"'([^']+)'", m[1]), 'NGUON']) == sorted(phat_hanh_tho.BO_THO)
-    assert f'banin-rust-windows-$($cay.Substring(0, 12))' in yml and phat_hanh_tho.TEN_BO_THO == 'banin-rust-windows-{}'
+    assert 'banin-rust-windows-$($cay.Substring(0, 12))' in yml and phat_hanh_tho.TEN_BO_THO == 'banin-rust-windows-{}'
     cap_nhat = (ROOT / 'rust/crates/tho/src/cap_nhat.rs').read_text('utf-8')
     assert re.search(r'CAN: \[&str; 2\] = \["banin-tho\.exe", "banin-tho-nen\.exe"\]', cap_nhat) and ban_tho.CAN == ('banin-tho.exe', 'banin-tho-nen.exe')
     assert set(ban_tho.CAN) <= set(phat_hanh_tho.BO_THO)
