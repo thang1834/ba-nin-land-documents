@@ -25,6 +25,7 @@ export const BIEU_TUONG = {
   add_location_alt: 'material-symbols-light:add-location-alt-outline',
   autorenew: 'material-symbols-light:autorenew',
   check_circle: 'material-symbols-light:check-circle-outline',
+  cancel: 'material-symbols-light:cancel-outline',                 // Nhập đơn: dấu ✗ thửa ngoài phân loại, ảnh đơn chưa có (28/11/2026)
   error: 'material-symbols-light:error-outline',
   warning: 'material-symbols-light:warning-outline',
   info: 'material-symbols-light:info-outline',
