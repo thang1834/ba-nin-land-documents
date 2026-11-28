@@ -2,9 +2,9 @@
 //! crate `ban_do`.
 //!
 //! Giai đoạn 1: file có `raw/<tờ>.raw.json` dùng lại được (`--tu-raw`, hay raw mới hơn .dgn và không `--doc-lai`) đọc ngay; còn lại
-//! đọc qua MicroStation (crate `microstation`: một phiên ngầm, xuất DXF; DXF đọc bằng `ban_do::dxf`), ghi raw; `--phien-ms` > 1 chia file
-//! cho các phiên như `_doc_song_song` (phiên không mở được thì rút lui, file của nó đọc tuần tự sau). `--cach com` khi cần MicroStation
-//! thì nhường ([`crate::nhuong::MA_NHUONG`]) trước khi in gì. Không cần MicroStation thì nhật ký gom
+//! đọc qua MicroStation (crate `microstation`: một phiên ngầm, xuất DXF — DXF đọc bằng `ban_do::dxf` — hay `--cach com` quét từng phần tử
+//! qua COM), ghi raw; `--phien-ms` > 1 chia file cho các phiên như `_doc_song_song` (phiên không mở được thì rút lui, file của nó đọc
+//! tuần tự sau). Nhường: [`crate::nhuong::MA_NHUONG`]. Không cần MicroStation thì nhật ký gom
 //! tới khi dựng xong mọi tờ (nhường được mà chưa in / ghi gì); có đọc .dgn thì in ngay từng dòng như bản Python, và nếu sau đó phải nhường
 //! (DXF có dạng chưa trải trùng ezdxf, tờ `KhongChac`) thì dữ liệu thô đã ghi ở lại — bản Python chạy lại dùng nó, không mở MicroStation
 //! lần nữa. Giai đoạn 2 dựng mọi tờ trước (song song `--song-song` luồng), rồi mới in và ghi; in theo thứ tự việc (bản Python theo tờ
@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use ban_do::khung_to::{Khung, KhungTo, tach_theo_khung, tim_khung_to};
-use ban_do::tho::Tho;
+use ban_do::tho::{Chu, Doan, Tho};
 use ban_do::xu_ly::{BAN_DO_KHUNG_WGS84, ThamSo as ThamSoXuLy, To, VN2000_KINH_TUYEN_TRUC, xu_ly};
 use cau_hinh::duong_dan::thu_muc_bo_ban_do;
 use cau_hinh::json::{self, J};
@@ -238,6 +238,7 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri, nk: &mut In) -> Kq<u8> {
         viec: Vec::new(),
         da_dat: Vec::new(),
         to_tay,
+        com: false,
     };
     g.out.dong(format!(
         "GIAI ĐOẠN 1/2: đọc {n} file DGN{}",
@@ -299,10 +300,7 @@ fn chay_kq(c: &mut CauHinh, ts: &GiaTri, nk: &mut In) -> Kq<u8> {
     // ---- 1b. đọc qua MicroStation: --phien-ms > 1 và hơn một file thì các phiên trước (`_doc_song_song`), file còn lại một phiên tuần
     //          tự (mở ở file đầu, thoát ở cuối)
     if !can_ms.is_empty() {
-        // bản Python còn làm: quét từng phần tử qua COM
-        if ts.lay("--cach") == Some("com") {
-            return nhuong::nhuong("--cach com");
-        }
+        g.com = ts.lay("--cach") == Some("com");
         // từ đây in ngay từng dòng (đọc .dgn lâu); còn phải nhường thì dữ liệu thô đã ghi ở lại, bản Python dùng lại
         g.out.in_ngay();
         g.doc_qua_microstation(&can_ms, phien_ms, &out_dir)?;
@@ -470,6 +468,8 @@ struct GiaiDoan1<'a> {
     viec: Vec<Viec>,
     da_dat: Vec<(i64, String)>,
     to_tay: Option<i64>,
+    /// `--cach com`: quét từng phần tử qua COM thay xuất DXF
+    com: bool,
 }
 
 impl GiaiDoan1<'_> {
@@ -600,7 +600,8 @@ impl GiaiDoan1<'_> {
     /// `_doc_song_song`: chia file vòng tròn cho `k` phiên, khởi động lần lượt; phiên không mở được thì rút lui (file của nó vào hàng
     /// đọc tuần tự), phiên mở được đọc hết phần của mình — nhật ký gom theo file, in sau dòng `[i/n] … — phiên p, s giây`, như tiến trình
     /// con của bản Python. Bản này không chạy hai MicroStation cùng lúc: [`Phien::mo`] từ chối khi máy đã có ustation.exe, nên phiên 2…k
-    /// rút lui khi phiên trước còn mở — đúng điều bản Python gặp với V8i (COM đơn thể hiện, `config.BAN_DO_PHIEN_MS`). Thứ tự in là một
+    /// rút lui khi phiên trước còn mở — đúng điều bản Python gặp với V8i (COM đơn thể hiện, `config.BAN_DO_PHIEN_MS`). Phiên chết giữa
+    /// chừng thì file còn lại của nó vào hàng đọc tuần tự (bản Python đọc tiếp bằng phiên chết). Thứ tự in là một
     /// thứ tự bản Python có thể ra: các dòng "sẵn sàng", rồi "rút lui", rồi từng file của các phiên mở được. → (chỉ số file còn lại theo
     /// thứ tự phiên rút lui, file đã đọc xong theo thứ tự đọc kèm dữ liệu thô).
     fn doc_theo_phien(&mut self, can_ms: &[CanMs], k: usize, out_dir: &Path) -> Kq<TheoPhien> {
@@ -633,11 +634,17 @@ impl GiaiDoan1<'_> {
         }
         let mut xong = Vec::new();
         for (i, mut p) in song {
-            for &j in &nhom[i] {
+            for (k, &j) in nhom[i].iter().enumerate() {
+                if p.hong() {
+                    // MicroStation của phiên đã chết (hết giờ, mất kết nối): file còn lại của phiên đọc tuần tự sau bằng phiên mới
+                    // (bản Python: tiến trình con đọc tiếp bằng phiên chết, mỗi file một "✗")
+                    con_lai.extend_from_slice(&nhom[i][k..]);
+                    break;
+                }
                 let c = &can_ms[j];
                 let t0 = Instant::now();
                 let mut dong: Vec<String> = Vec::new();
-                let kq = match doc_dxf(&mut p, &c.f, &mut |s: &str| dong.push(s.to_string()))? {
+                let kq = match doc_file(&mut p, &c.f, self.com, &mut |s: &str| dong.push(s.to_string()))? {
                     Ok(raw) => match tep::ghi_byte(&c.raw_path, json::ghi(&raw.json(), None, false).as_bytes()) {
                         Ok(()) => Ok(raw),
                         Err(e) => Err(e.to_string()),
@@ -662,9 +669,10 @@ impl GiaiDoan1<'_> {
         Ok((con_lai, xong))
     }
 
-    /// `doc_dgn.doc(cach='dxf')` với phiên dùng chung (mở ở lần đầu cần). Lỗi MicroStation → in "✗", None. DXF có dạng bản Rust chưa
+    /// `doc_dgn.doc` với phiên dùng chung (mở ở lần đầu cần). Lỗi MicroStation → in "✗", None. DXF có dạng bản Rust chưa
     /// trải trùng ezdxf → nhường.
     fn doc_mot(&mut self, phien: &mut Option<Phien>, c: &CanMs, out_dir: &Path) -> Kq<Option<Tho>> {
+        let com = self.com;
         let out = &mut *self.out;
         let mut log = |s: &str| out.dong(s.to_string());
         if phien.is_none() {
@@ -680,16 +688,18 @@ impl GiaiDoan1<'_> {
         let Some(p) = phien.as_mut() else {
             return Ok(None);
         };
-        match doc_dxf(p, &c.f, &mut log)? {
+        let kq = doc_file(p, &c.f, com, &mut log)?;
+        // phiên chết (kể cả khi lượt quét COM xong mà có phần tử báo mất kết nối): bỏ, file sau mở phiên mới
+        if p.hong()
+            && let Some(p) = phien.take()
+        {
+            p.dong();
+        }
+        match kq {
             Ok(tho) => Ok(Some(tho)),
             Err(e) => {
                 log(&format!("  ✗ {e}"));
                 self.loi += 1;
-                if p.hong()
-                    && let Some(p) = phien.take()
-                {
-                    p.dong();
-                }
                 Ok(None)
             }
         }
@@ -705,6 +715,35 @@ const RUT_DON_THE_HIEN: &str = "MicroStation không mở thêm được cửa s�
 /// `[can_ms[i::k] for i in range(k)]`: chỉ số file của từng phiên.
 fn chia_vong(n: usize, k: usize) -> Vec<Vec<usize>> {
     (0..k.min(n)).map(|i| (i..n).step_by(k).collect()).collect()
+}
+
+/// `doc_dgn.doc(cach, ms=phien)`: `com` → quét từng phần tử qua COM (`doc_com`), không thì xuất DXF rồi đọc. Lỗi MicroStation →
+/// `Ok(Err(lỗi))`.
+fn doc_file(p: &mut Phien, f: &Path, com: bool, log: &mut dyn FnMut(&str)) -> Kq<Result<Tho, microstation::LoiMs>> {
+    if !com {
+        return doc_dxf(p, f, log);
+    }
+    Ok(p.quet(f, &tep::chu(f), log).map(|t| Tho {
+        doan: t
+            .doan
+            .into_iter()
+            .map(|d| Doan {
+                level: d.level,
+                kind: d.kind.to_string(),
+                pts: d.pts,
+            })
+            .collect(),
+        texts: t
+            .texts
+            .into_iter()
+            .map(|c| Chu {
+                level: c.level,
+                lines: c.lines,
+                x: c.x,
+                y: c.y,
+            })
+            .collect(),
+    }))
 }
 
 /// `doc_dgn.doc(cach='dxf', ms=phien)`: xuất DXF, đọc, xóa DXF tạm. Lỗi MicroStation → `Ok(Err(lỗi))`; DXF tạm không đọc được hay có

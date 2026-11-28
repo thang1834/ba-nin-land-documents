@@ -1,6 +1,7 @@
 """Máy chủ Google giả (HTTP 127.0.0.1) cho các test so bản Python với bản Rust của phần gọi Google (kho_drive dong-bo / muc-luc…):
 OAuth token, Drive v3 (files.list theo các dạng q mà mã gửi — tên, loại, thư mục cha, thuộc tính, thùng rác tính cả thư mục cha; lật trang
-4 file / trang; tạo; sửa: tên, thuộc tính gộp, thùng rác, addParents / removeParents; tải lên multipart / nối tiếp), ghi lại mọi yêu cầu.
+4 file / trang; tạo; sửa: tên, thuộc tính gộp, thùng rác, addParents / removeParents; tải lên multipart / nối tiếp; quyền chia sẻ: liệt kê,
+cấp, bỏ — Google Sheet mới có sẵn quyền chủ của tài khoản kho CHU), ghi lại mọi yêu cầu.
 
 Bản Python chạy qua `chay_python.py` (vá requests đổi https://www.googleapis.com, https://oauth2.googleapis.com sang máy chủ này), bản Rust
 qua biến BANIN_GOOGLE_GOC_THU. Không phải test (pytest không gom)."""
@@ -18,6 +19,7 @@ LOI_TAT = 'application/vnd.google-apps.shortcut'
 SHEET = 'application/vnd.google-apps.spreadsheet'
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 TRANG = 4
+CHU = 'kho@gmail.com'                   # tài khoản kho: chủ mọi Google Sheet tạo ra
 
 
 class Drive:
@@ -27,6 +29,8 @@ class Drive:
         self.khoa = threading.RLock()
         self.loi_tai_len = {}           # tên file → (mã, thân JSON) trả cho mọi lần tải lên file đó
         self.loi_ghi = {}               # id file → (mã, thân JSON) trả cho PATCH file đó
+        self.quyen, self.dem_quyen = {}, 0  # id file → [quyền chia sẻ]
+        self.loi_quyen = {}             # tên file → (mã, thân JSON) trả cho mọi lời gọi quyền của file đó
 
     def them(self, ten, cha='my_drive', noi_dung=None, loai='application/octet-stream', thuoc_tinh=None, dich=None, sha=None):
         with self.khoa:
@@ -38,7 +42,20 @@ class Drive:
         if dich:
             f['shortcutDetails'] = {'targetId': dich}
         self.tep[i] = f
+        if loai == SHEET:
+            self.them_quyen(i, CHU, 'owner')
         return i
+
+    def them_quyen(self, i, email, role='reader', loai='user'):
+        with self.khoa:
+            self.dem_quyen += 1
+            q = {'id': f'q{self.dem_quyen:03d}', 'type': loai, 'role': role, **({'emailAddress': email} if email else {})}
+        self.quyen.setdefault(i, []).append(q)
+        return q
+
+    def quyen_anh(self):
+        """Quyền chia sẻ cuối, không phụ thuộc id: [(đường dẫn theo tên, loại, vai, email)] đã xếp."""
+        return sorted((self.duong(i), q['type'], q['role'], q.get('emailAddress')) for i, ds in self.quyen.items() for q in ds)
 
     def thu_muc(self, ten, cha='my_drive', **tt):
         return self.them(ten, cha, loai=THU_MUC, thuoc_tinh=tt)
@@ -153,6 +170,9 @@ def may_chu(dr):
         def do_PUT(self):
             self.xu('PUT')
 
+        def do_DELETE(self):
+            self.xu('DELETE')
+
         def xu(self, method):
             u = urlsplit(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items()}
@@ -186,6 +206,9 @@ def may_chu(dr):
                 i = dr.them(meta['name'], (meta.get('parents') or ['my_drive'])[0], loai=meta.get('mimeType', 'application/octet-stream'),
                             thuoc_tinh=meta.get('properties'), dich=(meta.get('shortcutDetails') or {}).get('targetId'))
                 return self.gui(200, {'id': i})
+            mq = re.fullmatch(r'/drive/v3/files/(\w+)/permissions(?:/(\w+))?', duong)
+            if mq:
+                return self.quyen(method, duong, q, b, *mq.groups())
             m = re.fullmatch(r'/drive/v3/files/(\w+)', duong)
             if m and method == 'PATCH':
                 meta = json.loads(b or b'{}')
@@ -245,6 +268,27 @@ def may_chu(dr):
                 if len(p['b']) >= tong:
                     return self.tao_tep(p['meta'], p['b'])
                 return self.gui(308, b'', 'text/plain', them=[('Range', f'bytes=0-{len(p["b"]) - 1}')])
+            return self.gui(404, b'{}')
+
+        def quyen(self, method, duong, q, b, i, qid):
+            body = json.loads(b) if b else None
+            dr.nhat_ky.append(dr.doi_id({'method': method, 'duong': duong, 'q': q, **({'json': body} if body is not None else {})}))
+            f = dr.tep.get(i)
+            if f is None or dr.bi_bo(i):
+                return self.gui(404, {'error': {'errors': [{'reason': 'notFound'}], 'code': 404}})
+            if f['name'] in dr.loi_quyen:
+                return self.gui(*dr.loi_quyen[f['name']])
+            ds = dr.quyen.setdefault(i, [])
+            if method == 'GET' and qid is None:
+                return self.gui(200, {'permissions': [dict(x) for x in ds]})
+            if method == 'POST' and qid is None:
+                return self.gui(200, dr.them_quyen(i, body.get('emailAddress'), body.get('role', 'reader'), body.get('type', 'user')))
+            if method == 'DELETE' and qid is not None:
+                for x in ds:
+                    if x['id'] == qid:
+                        ds.remove(x)
+                        return self.gui(204, b'', 'text/plain')
+                return self.gui(404, {'error': {'errors': [{'reason': 'notFound'}], 'code': 404}})
             return self.gui(404, b'{}')
 
         def tao_tep(self, meta, noi):

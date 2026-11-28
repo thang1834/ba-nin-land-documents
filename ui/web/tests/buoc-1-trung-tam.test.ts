@@ -114,6 +114,27 @@ describe('Buoc1TrungTam — Bước 1 chạy trên máy chủ', () => {
     expect(gia.kiemBuoc1.mock.calls.at(-1)![1]).toMatchObject({ dot: 'p1', tdp: 'Thôn A' })
   })
 
+  it('28/11/2026 (CN-4): Thêm tổ dân phố — ô Tổ dân phố mới + Mã phiên tự gợi ý, gửi đúng tdp / dot; tên trùng tổ đã có thì khóa', async () => {
+    gia.xepBuoc1.mockResolvedValue({ viec: b1('cho', { tham_so: { kieu: 'phan_loai', dot: 'buoc_1_bich_dong', tdp: 'Bích Động' } }), daCo: false })
+    const w = await dung()
+    nut('Thêm tổ dân phố')!.click()
+    await cho(() => w.text().includes('Tổ dân phố mới'))
+    const go = async (o: HTMLInputElement, chu: string) => { o.value = chu; o.dispatchEvent(new Event('input')); await flushPromises() }
+    const oTen = document.body.querySelector<HTMLInputElement>('input[placeholder="vd Bích Động"]')!
+    await go(oTen, 'Thôn A')
+    await cho(() => w.text().includes('Tổ "Thôn A" đã có danh sách phân loại'))
+    expect(nut('▶ Chạy')!.disabled).toBe(true)
+    await go(oTen, 'Bích Động')
+    const oMa = [...document.body.querySelectorAll<HTMLInputElement>('input')].find(o => o.value === 'buoc_1_bich_dong')
+    expect(oMa).toBeDefined()
+    await cho(() => !nut('▶ Chạy')!.disabled && gia.kiemBuoc1.mock.calls.at(-1)![1].dot === 'buoc_1_bich_dong')
+    expect(gia.kiemBuoc1.mock.calls.at(-1)![1]).toMatchObject({ kieu: 'phan_loai', dot: 'buoc_1_bich_dong', tdp: 'Bích Động' })
+    nut('▶ Chạy')!.click()
+    await cho(() => gia.xepBuoc1.mock.calls.length === 1)
+    expect(gia.xepBuoc1.mock.calls[0]![1]).toMatchObject({ dot: 'buoc_1_bich_dong', tdp: 'Bích Động', moi: TEP.duong })
+    await cho(() => !w.text().includes('Tổ dân phố mới'))                          // đã gửi: về ô Tổ dân phố (tổ mới chọn sẵn khi chạy xong)
+  })
+
   it('28/11/2026: không còn Bước 0 — Kiểm tra / thanh bước; cảnh báo của máy chủ gom MỘT hộp vàng, mỗi câu một dòng', async () => {
     gia.kiemBuoc1.mockResolvedValue({ loi: '', truong: '', ghi_de: true,
       canh_bao: ['Danh sách phân loại đã có kết quả Bước 1 — sẽ bị ghi đè', 'Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp'] })

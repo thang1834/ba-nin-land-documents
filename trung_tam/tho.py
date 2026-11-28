@@ -22,7 +22,10 @@ quả, không gửi gì thêm.
 Loại việc làm được: `ocr` (Bước 4 — scripts/4_ocr_processor.py --don-vi, cả --loai ddk), `doc_ban_do` (đọc .dgn bằng MicroStation —
 scripts/xuat_ban_do.py trên cây tệp của địa bàn, trung_tam/tep_dia_ban.py; tờ vào bảng bản đồ của máy chủ), `doi_ten_doc` / `doi_ten_doi` (Đổi tên theo mã GCN
 trên thư mục nằm ở máy thợ — khai bằng --thu-muc-doi-ten, hoặc thư mục bất kỳ khi chính chủ máy thợ xếp việc; chỉ máy được nhắm mới nhận;
-trung_tam/tho_doi_ten.py). Tham số: --loai (mặc định mọi loại máy này làm được), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4 —
+trung_tam/tho_doi_ten.py), `day_len` (28/11/2026 — đẩy dữ liệu của một địa bàn từ data/ của chính máy này: chạy python -m trung_tam.day_len
+<mã> --may-chu <máy chủ này> --keo-khai-bao bằng phiên app Bá Nin đã đăng nhập ở máy, việc máy chủ tự xếp sau Bước 1 thêm --bo-qua-ban-do;
+mặc định chỉ nhận khi máy có data/<tỉnh>/<xã>/thon.json — máy quản trị — và báo máy chủ các địa bàn đó). Tham số: --loai (mặc định mọi loại máy này làm được; tác vụ Task Scheduler ghi cứng danh sách lúc cai-tu-chay — thêm loại mới
+thì chạy lại cai-tu-chay), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4 —
 việc mang "Hồ sơ xử lý song song" của trang thì theo việc), --mot-lan (làm hết việc đang chờ rồi thoát), --nghi (mặc định 10).
 OCR gọi 9router (18/11/2026): máy chủ chỉ cho quản trị viên xếp và nhắm máy thợ CỦA người xếp — mỗi lần hỏi việc máy thợ báo tên máy và
 9router của máy này trả lời không (llm_ocr.kiem_ket_noi, đệm 60 giây) để trang của quản trị viên hiện "9router trên máy này: …".
@@ -723,8 +726,11 @@ def liet_ke_doi_ten(cac_goc):
 
 
 def bao_thong_tin(mc, cac_loai):
+    # 28/11/2026: máy nhận day_len báo thêm các địa bàn nó có data/ — máy chủ chỉ giao việc đẩy cho máy có địa bàn đó (may_tho_day_len)
+    them = {'dia_ban': cac_dia_ban_may()[:200]} if LOAI_DAY_LEN in cac_loai else {}
     try:
-        mc.goi('PUT', '/api/v1/tho/thong-tin', json={'loai': list(cac_loai), 'thu_muc_doi_ten': liet_ke_doi_ten(THU_MUC_DOI_TEN), **ten_may()})
+        mc.goi('PUT', '/api/v1/tho/thong-tin', json={'loai': list(cac_loai), 'thu_muc_doi_ten': liet_ke_doi_ten(THU_MUC_DOI_TEN), **ten_may(),
+                                                    **them})
     except LoiMayChu as e:
         nhat_ky.warning('báo thông tin máy thợ không được: %s', e)
 
@@ -814,7 +820,59 @@ def lam_doi_ten(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
         return 'xong'
 
 
-LAM = {'ocr': lam_ocr, 'doc_ban_do': lam_buoc, 'doi_ten_doc': lam_doi_ten, 'doi_ten_doi': lam_doi_ten}
+# ------------------------------------------------------------------------------------------------------------ đẩy dữ liệu (day_len)
+LOAI_DAY_LEN = 'day_len'                # = may_tho.LOAI_DAY_LEN
+MA_DIA_BAN_RE = re.compile(r'[a-z0-9_]+/[a-z0-9_]+')      # = quan_tri.doc_dia_ban_may
+
+
+def cac_dia_ban_may(goc=None):
+    """Mã các địa bàn máy này có dữ liệu (data/<tỉnh>/<xã>/thon.json) → ['tỉnh/xã', …] đã xếp."""
+    return sorted(ma for f in (goc or GOC_DU_AN).glob('data/*/*/thon.json')
+                  if f.is_file() and MA_DIA_BAN_RE.fullmatch(ma := f'{f.parent.parent.name}/{f.parent.name}'))
+
+
+def co_du_lieu_may(goc=None):
+    """Máy này có thư mục data/ với ít nhất một địa bàn (data/<tỉnh>/<xã>/thon.json) — máy quản trị: chỉ khi đó máy thợ mặc định nhận
+    việc `day_len` (máy thợ khác không có gì để đẩy)."""
+    return bool(cac_dia_ban_may(goc))
+
+
+def lam_day_len(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
+    """Việc `day_len` (28/11/2026 — nút Đẩy dữ liệu từ máy quản trị ở trang Tiến độ, hoặc máy chủ tự xếp sau Bước 1): chạy
+    `python -m trung_tam.day_len <mã> --may-chu <máy chủ này> --keo-khai-bao` trên data/ của CHÍNH máy này, bằng phiên app Bá Nin đã đăng
+    nhập ở máy (trung_tam/day_len.py tự đọc) — máy thợ tự dựng lệnh, máy chủ chỉ gửi mã địa bàn. → 'xong' | 'loi'. Lượt đẩy có mục không
+    đẩy được (mã thoát 1 sau dòng "Xong: N mục không đẩy được.") vẫn là xong kèm canh_bao. Chỉ nhận mã có data/<mã>/thon.json (thư mục
+    như data/templates/excel trong git không phải địa bàn — lệnh đẩy sẽ ghi dia_ban.json / thon.json vào đó). tham_so.bo_qua_ban_do (việc
+    máy chủ tự xếp sau Bước 1): thêm --bo-qua-ban-do — không đẩy bản đồ của máy, tránh thay tờ vừa đọc DGN trên web."""
+    ts, bat_dau = v['tham_so'] or {}, time.time()
+    ma = str(ts.get('ma') or '')
+    if not MA_DIA_BAN_RE.fullmatch(ma):
+        raise GoiLa(f'mã địa bàn lạ: {ma}')
+    if not (GOC_DU_AN / 'data' / ma / 'thon.json').is_file():
+        mc.bao_loi(v, f'Máy thợ này ({socket.gethostname()}) không có dữ liệu của địa bàn {ma} (data/{ma}/) — chạy lệnh đẩy ở máy quản trị '
+                      'có dữ liệu đó.')
+        return 'loi'
+    may_chu = CHU.get('may_chu') or str(mc.http.base_url).rstrip('/')
+    giu.bao(5, 'Đang đẩy dữ liệu lên máy chủ')
+    giu.gia_han_ngay()
+    lenh = ['-m', 'trung_tam.day_len', ma, '--may-chu', may_chu, '--keo-khai-bao', *(['--bo-qua-ban-do'] if ts.get('bo_qua_ban_do') else [])]
+    ma_thoat, log = (chay or chay_script)(lenh, None, ma, giu)
+    if giu.mat.is_set():
+        raise MatViec('mất việc lúc đẩy dữ liệu')
+    log_gon = (log or '')[-GIU_NHAT_KY:]
+    dong = [d.strip() for d in (log or '').splitlines() if d.strip()]
+    loi = [d.lstrip('✗ ').strip() for d in dong if d.startswith('✗')]
+    xong = next((d for d in reversed(dong) if d.startswith('Xong:')), '')
+    if ma_thoat != 0 and not xong:
+        cau = (loi or dong or ['Lệnh đẩy dừng giữa chừng mà không báo lý do — xem nhật ký máy thợ.'])[-1]
+        mc.bao_loi(v, f'Đẩy dữ liệu không được: {cau}'[:1000], {'nhat_ky': log_gon, 'ma_thoat': ma_thoat})
+        return 'loi'
+    mc.xong(v, {'ma_thoat': ma_thoat, 'canh_bao': f'{xong} {"; ".join(loi[-3:])}'.strip() if ma_thoat else '', 'nhat_ky': log_gon,
+                'may': socket.gethostname(), 'giay': round(time.time() - bat_dau)})
+    return 'xong'
+
+
+LAM = {'ocr': lam_ocr, 'doc_ban_do': lam_buoc, 'doi_ten_doc': lam_doi_ten, 'doi_ten_doi': lam_doi_ten, LOAI_DAY_LEN: lam_day_len}
 BO_LOAI_CU = ('buoc_1',)                # loại máy thợ từng làm, nay máy chủ làm: --loai của tác vụ cũ còn ghi thì bỏ qua
 
 
@@ -1061,14 +1119,16 @@ def main(argv=None):
     p.add_argument('--in-khoa', action='store_true',
                    help='dang-ky: không lưu khóa vào Windows Credential Manager mà in ra màn hình một lần (máy không ghi được Credential '
                         'Manager) — tự đặt vào biến TRUNG_TAM_KHOA_THO')
-    p.add_argument('--loai', nargs='+', default=list(LAM), choices=[*LAM, *BO_LOAI_CU],
-                   help='loại việc máy này nhận (mặc định: mọi loại làm được)')
+    p.add_argument('--loai', nargs='+', default=None, choices=[*LAM, *BO_LOAI_CU],
+                   help='loại việc máy này nhận (mặc định: mọi loại làm được; day_len chỉ khi máy có thư mục data/ với địa bàn)')
     p.add_argument('--workers', type=int, default=4, help='số hồ sơ Bước 4 OCR song song (mặc định 4)')
     p.add_argument('--mot-lan', action='store_true', help='làm hết việc đang chờ rồi thoát')
     p.add_argument('--nghi', type=float, default=10, help='số giây nghỉ khi hàng đợi trống (mặc định 10)')
     p.add_argument('--thu-muc-doi-ten', nargs='+', default=[], metavar='THƯ MỤC',
                    help='thư mục PDF quét trên máy này cho Đổi tên theo mã GCN từ app (app chọn thư mục này hoặc thư mục con một cấp)')
     a = p.parse_args(argv)
+    if a.loai is None:
+        a.loai = [x for x in LAM if x != LOAI_DAY_LEN or co_du_lieu_may()]
     a.loai = [x for x in a.loai if x in LAM]
     if not a.loai:
         raise SystemExit('--loai không còn loại nào máy thợ làm — Bước 1 nay chạy trên máy chủ; bỏ --loai để nhận mọi loại máy thợ làm được.')
@@ -1123,7 +1183,7 @@ def main(argv=None):
         toi = mc.goi('GET', '/api/v1/toi')
     except LoiMayChu as e:
         raise SystemExit(f'✗ Máy chủ không nhận khóa thợ: {e} (khóa bị thu hồi thì chạy lại dang-ky)') from None
-    CHU.update(thiet_bi_id=toi['thiet_bi']['id'], nguoi_id=toi['nguoi']['id'])
+    CHU.update(thiet_bi_id=toi['thiet_bi']['id'], nguoi_id=toi['nguoi']['id'], may_chu=may_chu)
     nhat_ky.info('máy thợ "%s" nối %s, nhận việc: %s', toi['thiet_bi']['ten'], may_chu, ', '.join(a.loai))
     try:
         return vong(mc, a.loai, KhoDem(_thu_muc_may() / 'tep'), a.workers, a.mot_lan, a.nghi)

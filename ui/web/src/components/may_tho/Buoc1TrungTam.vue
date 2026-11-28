@@ -10,6 +10,7 @@
 // ghi đè…) do máy chủ dựng (POST …/buoc-1/kiem), hộp hỏi khi tải file Excel trùng tên, khung kết quả lần chạy gần nhất.
 // 22/11/2026 — không còn ô Mã phiên đang làm / Mã phiên mới / Tổ dân phố của phiên: phiên và TDP do máy chủ tự chọn (ngu-canh →
 // danh_sach, trung_tam/may_tho.danh_sach_buoc_1); địa bàn có danh sách phân loại của nhiều tổ thì hiện một ô Tổ dân phố.
+// 28/11/2026 (CN-4): nút Thêm tổ dân phố (chế độ Phân loại) — ô Tổ dân phố mới + Mã phiên gửi đúng tdp / dot của Bước 1 (= --tdp / --dot).
 // 17/11/2026 — ô Tổng hợp thửa đã xử lý đang chọn một file Excel: nút "Lưu làm danh sách đã làm của địa bàn" (hộp xác nhận) lưu file đó
 // thành danh sách đã làm của địa bàn trên máy chủ (PUT …/da-lam) — như "chọn là lưu" của trang trên máy (FormExcel.vue), nhưng phải bấm
 // xác nhận vì danh sách trên máy chủ dùng chung cho mọi người; trước đó chỉ quản trị viên đưa lên được bằng lệnh đẩy.
@@ -35,7 +36,7 @@ import LogView from '../chung/LogView.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
 import OTruong from '../chung/OTruong.vue'
 import { useNhatKyViec } from './nhat-ky-viec'
-import { chonDanhSach, CHUA_CHON_TDP, HELP_TDP, NONE } from '../chay_buoc/trang-thai'
+import { chonDanhSach, CHUA_CHON_TDP, dotGoiY, HELP_DOT_MOI, HELP_TDP, HELP_TDP_MOI, loiTdpMoi, NONE, NUT_THEM_TDP } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
 import KetQuaBuoc1 from './KetQuaBuoc1.vue'
 import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, chiaSePhanLoai, luuDaLam, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, nhomKetQuaBuoc1, sheetPhanLoai, taiLenExcel, taiTep,
@@ -79,7 +80,18 @@ let daDatDaLam = false                               // ô Tổng hợp thửa �
 const danhSach = computed(() => chonDanhSach(nc.value?.danh_sach, tdpTheo.value))
 const nhieuTdp = computed(() => (nc.value?.danh_sach.length ?? 0) > 1)
 const tdpChon = computed({ get: () => danhSach.value?.tdp, set: (x: string | undefined) => { tdpTheo.value = x ?? '' } })
-const dot = computed(() => danhSach.value?.phien ?? '')
+// 28/11/2026 (CN-4): danh sách phân loại của một tổ dân phố mới ngay trên trang (trước: dòng lệnh --dot <mã khác> --tdp "<tên tổ>") —
+// nút Thêm tổ dân phố mở hai ô Tổ dân phố mới (--tdp) và Mã phiên (--dot, tự gợi ý theo tên tổ tới khi người dùng sửa).
+const tdpMoi = ref<{ ten: string; dot: string } | null>(null)
+let dotTuSua = false
+watch(() => tdpMoi.value?.ten, (ten) => { if (tdpMoi.value && !dotTuSua) tdpMoi.value.dot = dotGoiY(ten ?? '') })
+const dotMoi = computed({ get: () => tdpMoi.value?.dot ?? '', set: (x: string) => { if (tdpMoi.value) { tdpMoi.value.dot = x; dotTuSua = true } } })
+function moTdpMoi() {
+  dotTuSua = false
+  tdpMoi.value = { ten: '', dot: '' }
+}
+watch(() => ts.value.kieu, (k) => { if (k !== 'phan_loai') tdpMoi.value = null })     // hai chế độ tách làm trên danh sách đã có
+const dot = computed(() => (tdpMoi.value ? tdpMoi.value.dot.trim() : danhSach.value?.phien ?? ''))
 const phanLoai = computed(() => ts.value.kieu === 'phan_loai')
 const tenFile = (d: string) => d.slice(THU_MUC_EXCEL.length)
 const luaChonExcel = computed(() => excel.value.map(t => ({ label: tenFile(t.duong), value: t.duong })))
@@ -92,7 +104,8 @@ const ketQuaPhien = computed(() => ketQua.value.filter(t => t.duong.startsWith(`
 function thamSo(): ThamSoBuoc1 {
   const t = ts.value
   return { kieu: t.kieu, dot: dot.value, moi: t.moi, cu: t.cu === NONE ? '' : t.cu, da_xu_ly: t.da_xu_ly === NONE || t.da_xu_ly === DIA_BAN ? '' : t.da_xu_ly,
-    da_xu_ly_sheet: t.da_xu_ly_sheet || 'BIEU 01', tdp: danhSach.value?.tdp ?? '', loc_chu: t.loc_chu, da_lam_dia_ban: t.da_xu_ly === DIA_BAN }
+    da_xu_ly_sheet: t.da_xu_ly_sheet || 'BIEU 01', tdp: tdpMoi.value ? tdpMoi.value.ten.trim() : danhSach.value?.tdp ?? '', loc_chu: t.loc_chu,
+    da_lam_dia_ban: t.da_xu_ly === DIA_BAN }
 }
 
 // ---------------------------------------------------------------- đọc máy chủ
@@ -148,7 +161,7 @@ let henKiem: ReturnType<typeof setTimeout> | null = null
 let soKiem = 0
 async function kiemLai() {
   const n = ++soKiem
-  if (!danhSach.value || (phanLoai.value && !ts.value.moi)) {
+  if ((tdpMoi.value ? !!loiTdpMoi(tdpMoi.value, nc.value?.danh_sach ?? []) : !danhSach.value) || (phanLoai.value && !ts.value.moi)) {
     kiem.value = null
     return
   }
@@ -211,7 +224,8 @@ async function luuDanhSachDaLam() {
 }
 
 // ---------------------------------------------------------------- xếp việc
-const lyDoChuaCo = computed(() => (danhSach.value ? '' : nhieuTdp.value ? CHUA_CHON_TDP : 'Đang đọc danh sách phân loại trên máy chủ…'))
+const lyDoChuaCo = computed(() => (tdpMoi.value ? loiTdpMoi(tdpMoi.value, nc.value?.danh_sach ?? [])
+  : danhSach.value ? '' : nhieuTdp.value ? CHUA_CHON_TDP : 'Đang đọc danh sách phân loại trên máy chủ…'))
 const lyDoKhoa = computed(() => {
   if (lyDoChuaCo.value) return lyDoChuaCo.value
   if (phanLoai.value && !ts.value.moi) return excel.value.length ? 'Chọn File TDP mới.' : 'Tải file Excel TDP lên trước.'
@@ -225,6 +239,10 @@ const xep = useHanhDong(async () => {
     const r = await xepBuoc1(props.diaBanId, thamSo(), daThay)
     canhBaoChay.value = ''
     thongBao(r.daCo ? `${moTa(r.viec)} đang chạy rồi — theo dõi Log bên dưới` : `Máy chủ bắt đầu chạy ${moTa(r.viec)}`, r.daCo ? 'info' : 'success')
+    if (tdpMoi.value) {                              // tổ mới: chạy xong thì ô Tổ dân phố có tổ này — chọn sẵn nó
+      tdpTheo.value = tdpMoi.value.ten.trim()
+      tdpMoi.value = null
+    }
     dangChay.value = r.viec
     lanNap.value++
   } catch (e) {
@@ -288,7 +306,7 @@ const ttBuoc1 = computed(() => (dangChay.value ? { mau: 'orange', bieu_tuong: 't
   : danhSach.value?.co ? { mau: 'green', bieu_tuong: 'check_circle', chu: 'Đã có kết quả' }
     : { mau: 'gray', bieu_tuong: 'radio_button_unchecked', chu: 'Chưa chạy' }))
 // cảnh báo máy chủ dựng + câu 409 ghi đè + nhắc chọn tổ: MỘT hộp vàng, mỗi câu một dòng (trước: mỗi câu một hộp chồng nhau)
-const canhBao = computed(() => [...(nhieuTdp.value && !danhSach.value ? [CHUA_CHON_TDP] : []), ...(kiem.value?.canh_bao ?? []),
+const canhBao = computed(() => [...(nhieuTdp.value && !danhSach.value && !tdpMoi.value ? [CHUA_CHON_TDP] : []), ...(kiem.value?.canh_bao ?? []),
   ...(canhBaoChay.value ? [canhBaoChay.value] : [])])
 // lỗi đã hiện ở hộp đỏ / câu đã có trong hộp vàng thì không nhắc lại cạnh nút ▶ Chạy
 const lyDoCanhNut = computed(() => (lyDoKhoa.value && lyDoKhoa.value !== kiem.value?.loi && !canhBao.value.includes(lyDoKhoa.value)
@@ -313,10 +331,23 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- ô Tổ dân phố: chỉ khi địa bàn có danh sách phân loại của nhiều tổ (như trang trên máy) -->
-    <OTruong v-if="nhieuTdp" nhan="Tổ dân phố" :goi-y="HELP_TDP" class="w-72">
-      <USelect v-model="tdpChon" :items="(nc?.danh_sach ?? []).map(d => d.tdp)" placeholder="(chưa chọn)" class="w-full" />
-    </OTruong>
+    <!-- ô Tổ dân phố: chỉ khi địa bàn có danh sách phân loại của nhiều tổ (như trang trên máy); Thêm tổ dân phố (chế độ Phân loại) mở
+         hai ô của danh sách mới -->
+    <div v-if="nhieuTdp || (phanLoai && nc)" class="flex flex-wrap items-end gap-3">
+      <OTruong v-if="nhieuTdp && !tdpMoi" nhan="Tổ dân phố" :goi-y="HELP_TDP" class="w-72">
+        <USelect v-model="tdpChon" :items="(nc?.danh_sach ?? []).map(d => d.tdp)" placeholder="(chưa chọn)" class="w-full" />
+      </OTruong>
+      <template v-if="tdpMoi">
+        <OTruong nhan="Tổ dân phố mới" :goi-y="HELP_TDP_MOI" class="w-72">
+          <UInput v-model="tdpMoi.ten" placeholder="vd Bích Động" class="w-full" />
+        </OTruong>
+        <OTruong nhan="Mã phiên" :goi-y="HELP_DOT_MOI" class="w-72">
+          <UInput v-model="dotMoi" class="w-full" />
+        </OTruong>
+        <UButton label="Bỏ" color="neutral" variant="ghost" @click="tdpMoi = null" />
+      </template>
+      <UButton v-else-if="phanLoai" :label="NUT_THEM_TDP" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" @click="moTdpMoi" />
+    </div>
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
 
     <!-- đang chạy (Bước 1 chạy ngay trên máy chủ) -->
