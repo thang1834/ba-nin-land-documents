@@ -61,6 +61,10 @@ const LUONG_TAT_CA = 2                   // số lô xin song song (máy chủ P
 
 const loiTt = ref('')                    // máy chủ trung tâm: chưa đăng nhập / chưa có địa bàn / mất kết nối (khung đỏ + nút Thử lại)
 const db = useDiaBanTt()
+const tenDiaBan = computed(() => {      // dòng phụ của bản in tờ: "Xã Cẩm Lý, Tỉnh Bắc Ninh"
+  const d = db.tt.dsDiaBan.find(x => x.id === db.tt.diaBanId)
+  return d ? `${d.cap_xa || 'Xã'} ${d.ten_xa}, ${d.cap_tinh || 'Tỉnh'} ${d.ten_tinh}` : ''
+})
 const CA_XA = '__ca_xa__'
 const tdpTt = ref('')                    // TDP lọc (máy chủ trung tâm): TDP trong tq.tdp_ds khớp thôn ở khung Địa bàn làm việc, '' = cả xã
 const nguon = taoNguonTrungTam(() => db.tt.diaBanId, () => tdpTt.value)
@@ -515,7 +519,7 @@ const chuaCo = computed(() => {
               <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
               <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''" :tat-ca-to="toTatCa"
-                       :tim-chu="timChu" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
+                       :tim-chu="timChu" :ten-dia-ban="tenDiaBan" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
             </div>
             <div class="bdk-cot-phai col-span-3 flex min-w-0 flex-col gap-3 overflow-y-auto pr-1" style="max-height: 560px">
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
