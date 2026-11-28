@@ -53,7 +53,7 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 
 ## 3. Sao lưu và khôi phục
 
-**Nơi giữ:** Drive của **tài khoản kho** (người dùng chọn 15/11/2026; tài khoản có 5,5 TB), **thư mục hệ thống** ở gốc My Drive — tên **Bá Nin — sao lưu máy chủ**, sau lệnh `doi-ten-he-thong` (dưới) là **Bá Nin — hệ thống (không sửa)** — với hai thư mục con `csdl` và `kho_tep`. Máy chủ nhận ra thư mục hệ thống bằng thuộc tính `banin_sao_luu`, không theo tên: tên cũ, tên mới hay người dùng tự đổi đều dùng đúng thư mục đó, không tạo cái thứ hai; có **hai** thư mục hệ thống, hay `csdl` / `kho_tep` bị đổi tên, thì sao lưu và timer kho tệp dừng và báo, không chọn bừa ([loi-thuong-gap.md](loi-thuong-gap.md)). Máy chủ vào Drive bằng token phạm vi `drive.file`: chỉ thấy và sửa được file chính nó tạo, không đọc được phần còn lại của kho. Token ở `/etc/banin/sao_luu_drive.json` (root, 600) — không nằm trong bản sao lưu.
+**Nơi giữ:** Drive của **tài khoản kho** (người dùng chọn 15/11/2026; tài khoản có 5,5 TB), **thư mục hệ thống** ở gốc My Drive — tên **Bá Nin — sao lưu máy chủ**, sau lệnh `doi-ten-he-thong` (dưới) là **Bá Nin — hệ thống (không sửa)** — với hai thư mục con `csdl` và `kho_tep`. Máy chủ nhận ra thư mục hệ thống bằng thuộc tính `banin_sao_luu`, không theo tên: tên cũ, tên mới hay người dùng tự đổi đều dùng đúng thư mục đó, không tạo cái thứ hai; có **hai** thư mục hệ thống, hay `csdl` / `kho_tep` bị đổi tên, thì sao lưu và timer kho tệp dừng và báo, không chọn bừa ([loi-thuong-gap.md](loi-thuong-gap.md)). Máy chủ vào Drive bằng token phạm vi `drive.file`: chỉ thấy và sửa được file chính nó tạo, không đọc được phần còn lại của kho. Token ở `/etc/banin/sao_luu_drive.json` (root, 600) — không nằm trong bản sao lưu. **Bản sao thứ hai** (bản dump + kho tệp, không dựa vào Drive): ổ của máy quản trị, kéo về mỗi đêm — đoạn *Bản sao thứ hai trên máy quản trị* dưới.
 
 | Thứ | Cách | Giữ |
 |---|---|---|
@@ -70,8 +70,10 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 | `sao-luu [--giu N]` | Chạy một lượt sao lưu ngay (in tóm tắt; trạng thái ở `/var/lib/banin-van-hanh/sao_luu.json`) |
 | `khoi-phuc --liet-ke` | Các bản CSDL / cấu hình trên Drive và số tệp kho |
 | `khoi-phuc --thu [--mau 20]` | **Chứng minh bản sao lưu dùng được:** tải bản CSDL mới nhất vào CSDL tạm `banin_khoi_phuc_thu`, so bản migration và số dòng từng bảng với CSDL đang chạy, tải thử `--mau` tệp kho ngẫu nhiên và kiểm sha256, rồi xóa CSDL tạm. Kết quả ở `/var/lib/banin-van-hanh/thu_khoi_phuc.json`; không đạt thì báo. Bảng tên lạ (không phải chữ ASCII, số, `_`) → dừng `Bảng tên lạ … — không ghép vào câu SQL`, không đếm |
-| `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè. `<tên>` chỉ gồm chữ ASCII, số, `_`, không bắt đầu bằng số (`banin_moi`, không phải `banin-moi`): tên khác thì dừng `CSDL tên lạ …` trước khi tải gì |
+| `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè. `<tên>` chỉ gồm chữ ASCII, số, `_`, không bắt đầu bằng số (`banin_moi`, không phải `banin-moi`): tên khác thì dừng `CSDL tên lạ …` trước khi tải gì. Không đưa `--ban` mà bản mới nhất nhỏ chưa tới **một nửa** bản lớn nhất (28/11/2026) → dừng `Bản CSDL mới nhất … chưa bằng một nửa bản lớn nhất …`, không tải gì: máy mới dựng lại đã chạy `sao-luu` theo lịch thì bản mới nhất trên Drive là của CSDL **trống** — chọn rõ bằng `--ban` (xem `--liet-ke`) |
 | `khoi-phuc --kho-tep <thư mục>` | Tải mọi tệp kho còn thiếu vào thư mục (cùng sơ đồ `<2>/<2>/<sha256>`), kiểm sha256 từng tệp |
+| `khoi-phuc --nguon <thư mục> [--liet-ke \| --csdl <tên> [--ban <file>] \| --kho-tep <thư mục>]` | Như ba dòng trên nhưng lấy từ **bản sao thứ hai của máy quản trị** (dưới) đã chép lên máy này — `<thư mục>/csdl/banin-*.dump`, `<thư mục>/kho_tep/` — không cần token Drive. Bản dump có tệp `.sha256` cạnh nó thì kiểm trước (lệch → dừng); tệp kho kiểm sha256 từng tệp khi chép, tệp lệch bỏ qua rồi báo. Không đi cùng `--thu` |
+| `ban-sao liet-ke \| csdl \| tai \| xac-nhan` | Kênh của lệnh kéo bản sao thứ hai trên máy quản trị (`keo_ban_sao.py`, qua ssh) — không chạy tay. Bản Rust của `banin-van-hanh` không có lệnh này: nhường bản Python |
 
 **Đo trên máy Oracle (15/11/2026):** lượt đầu tải 5.004 tệp kho (7,5 GB) + bản CSDL 23 MB lên Drive kho — tải song song 6 tệp khoảng 6 MB/giây (từng tệp một chỉ ~1,1 MB/giây), 18,6 phút; lượt sau không có tệp mới: 18 giây. Thử khôi phục: 35 giây, 32 bảng / 86.223 dòng khớp từng bảng với CSDL đang chạy, cùng bản migration, 50 tệp kho mẫu đúng sha256.
 
@@ -79,13 +81,49 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 
 1. `sudo systemctl stop banin-api banin-tho`
 2. `sudo -u postgres dropdb banin` (CSDL trống vừa dựng, hay CSDL hỏng — chắc chắn rồi mới xóa)
-3. `sudo banin-van-hanh khoi-phuc --csdl banin --kho-tep /var/lib/banin/kho_tep`
+3. `sudo banin-van-hanh khoi-phuc --liet-ke`, rồi `sudo banin-van-hanh khoi-phuc --csdl banin --kho-tep /var/lib/banin/kho_tep` — lệnh dừng vì bản mới nhất quá nhỏ (bản của CSDL trống máy mới vừa sao lưu) thì thêm `--ban <bản cuối của máy cũ>`
 4. `sudo chown -R banin:banin /var/lib/banin/kho_tep`, rồi lấy lại cấu hình cần thiết từ gói `he_thong-…tar.gz` (tải ở Drive) nếu máy mới thiếu (`TRUNG_TAM_BAN_APP`, `TRUNG_TAM_NGUON_GOC`…)
 5. `sudo systemctl start banin-api banin-tho`, kiểm `/api/v1/suc-khoe`
 
 Khi Drive giữ bản gốc kho tệp: bước 3 bỏ `--kho-tep …`, thay bằng `sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -m trung_tam.kho_drive danh-dau-lai'` — tệp được tải về dần khi có người mở, không phải chờ tải cả kho.
 
+**Khi Drive không dùng được** (token chết, tài khoản kho bị khóa): khôi phục từ bản sao thứ hai của máy quản trị (dưới). Ở máy quản trị, trong cửa sổ **cmd** (Command Prompt — PowerShell 5 đổi luồng nhị phân giữa hai lệnh thành chữ, hỏng gói; `tar` có sẵn trong Windows 10 trở lên), chép bản dump muốn dùng cùng tệp `.sha256` của nó và cả `kho_tep` lên máy chủ:
+
+```text
+cd /d %LOCALAPPDATA%\BaNin\ban-sao-may-chu
+tar -cf - csdl/banin-<ngày>_<giờ>.dump csdl/banin-<ngày>_<giờ>.dump.sha256 kho_tep | ssh -i "<thư mục dự án>\.secrets\oracle_vps" ubuntu@<IP> "sudo mkdir -p /var/lib/banin-khoi-phuc && sudo tar -xf - -C /var/lib/banin-khoi-phuc"
+```
+
+Rồi trên máy chủ làm như trên, bước 3 thay bằng `sudo banin-van-hanh khoi-phuc --nguon /var/lib/banin-khoi-phuc --csdl banin --kho-tep /var/lib/banin/kho_tep`. Xong thì `sudo rm -rf /var/lib/banin-khoi-phuc`. Kho tệp lúc đó chỉ nằm trên đĩa: **không** đặt `TRUNG_TAM_KHO_DRIVE_TOKEN` cho tới khi có token mới (đĩa 45 GB phải đủ cho cả kho — 11 GB ngày 18/11/2026).
+
 Mất tối đa phần làm trong giờ gần nhất (từ lần sao lưu trước). Bản CSDL dump kèm bảng `alembic_version`: đưa bản mã cũ hơn bản dump lên thì `cap_nhat.sh` không hạ cấu trúc — luôn đưa bản `main` mới nhất.
+
+### Bản sao thứ hai trên máy quản trị (kéo về mỗi đêm)
+
+Người dùng chốt 28/11/2026 (KT-7 của [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md)): ngoài Drive, kho tệp và bản dump CSDL có **bản sao thứ hai trên ổ của máy quản trị** (máy chính Windows), kéo về mỗi đêm — không dùng chung tài khoản Google với Drive. Lý do: tệp kho chỉ có một bản trên Drive (vừa bản gốc vừa bản sao lưu), token Drive của máy chủ còn hết hạn 7 ngày (22/11/2026 máy chủ mất quyền Drive: tệp đã rời đĩa không mở được, sao lưu ngừng).
+
+**Lệnh** (chạy ở **máy quản trị**, trong thư mục dự án; mã: `trung_tam/trien_khai/keo_ban_sao.py`, phía máy chủ `sudo banin-van-hanh ban-sao …`):
+
+```text
+python -X utf8 trung_tam/trien_khai/keo_ban_sao.py ubuntu@129.221.140.229 --khoa .secrets/oracle_vps [--thu-muc <thư mục>] [--giu 14]
+```
+
+- Đi qua ssh như `dua_len.py` (cùng khóa, cổng 22 — không mở cổng mới). Một lượt: (1) máy chủ `pg_dump` vào tệp tạm, gửi kèm cỡ + sha256 → `<thư mục>/csdl/banin-<ngày>_<giờ>.dump` và tệp `.sha256` cạnh nó; nhận lệch thì bỏ; giữ `--giu` bản mới nhất (mặc định 14 — hai tuần nếu chạy mỗi đêm), bản cũ hơn xóa. (2) Kho tệp **tăng dần**: máy chủ kể mọi sha256 nó biết, lệnh chỉ xin tệp chưa có trong `<thư mục>/kho_tep/<2>/<2>/<sha256>`; từng tệp nhận vào tên tạm, kiểm sha256 rồi mới đổi tên — tệp lệch bỏ, đứt giữa chừng thì tệp đã nhận vẫn giữ (tệp tạm đang dở xóa). (3) Báo máy chủ các tệp đã có ở đây (dấu `.ban_sao/` trong kho tệp của máy chủ) — mỗi lượt kéo xong đều báo, kể cả không có gì mới: máy chủ ghi giờ vào `.ban_sao/lan_nhan`, và `banin-van-hanh kiem-tra` báo (ntfy) khi có `.ban_sao/` mà máy quản trị quá 3 ngày chưa kéo xong — bộ đệm máy chủ đang giữ mọi tệp máy đó chưa nhận, sẽ đầy dần tới trần.
+- `--thu-muc`: mặc định `%LOCALAPPDATA%\BaNin\ban-sao-may-chu` (ngoài thư mục dự án; chỉ người dùng Windows này và quản trị viên máy đọc được). Ổ C còn ít chỗ thì trỏ sang ổ khác. Lệnh dừng khi thư mục nằm trong thư mục dự án (`data/`, kho git), hay khi ổ không đủ chỗ cho phần sắp tải + 1 GB để trống (cỡ tệp chỉ còn trên Drive máy chủ không biết trước, nên trong lúc nhận lệnh kiểm lại trước mỗi tệp và dừng sớm khi ổ không còn đủ tệp đó + 1 GB — tệp đã nhận giữ nguyên). `--giu` nhỏ hơn 1 thì lệnh báo lỗi tham số. Bản sao chứa dữ liệu cá nhân: [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 1.
+- **Lấy tệp ở đâu** (chọn cách ít dựa vào token Drive nhất): tệp còn trên đĩa máy chủ đi thẳng từ đĩa — không gọi Drive. Từ lượt kéo đầu tiên (có thư mục `.ban_sao/` trên máy chủ), lệnh dọn bộ đệm `kho_drive dong-bo` **không dọn** tệp đã xong mà máy quản trị chưa nhận — máy quản trị tắt vài ngày cũng không sót; trần bộ đệm (`TRUNG_TAM_KHO_TEP_TRAN_GB`) vẫn là chốt chặn cuối để đĩa máy chủ không đầy. Tệp đã rời đĩa từ trước (lượt đầu: phần lớn kho cũ; hay tệp bị dọn vì chạm trần) thì máy chủ tải từ Drive bằng token sao lưu rồi gửi; Drive hỏng thì bỏ các tệp đó lượt này (lệnh báo *chưa lấy được … chỉ còn trên Drive N*), đêm sau xin lại.
+- Lượt đầu tải gần cả kho (11 GB ngày 18/11/2026) — có thể vài giờ; bị dừng thì lượt sau làm tiếp phần còn lại.
+- **Nhật ký**: mỗi lượt một dòng vào `<thư mục>/nhat_ky.txt` (và in ra): `đủ` / `THIẾU` / `HỎNG`, bản dump, số tệp mới, số tệp ở đây / máy chủ biết, lệch sha256, chưa lấy được. **Mã thoát**: 0 đủ; 2 thiếu một phần (tệp lệch sha256 hay chưa lấy được — đêm sau thử lại); 1 hỏng (ssh, bản dump lệch, thiếu chỗ, thư mục sai).
+
+**Bật lịch mỗi đêm** — người dùng tự làm một lần trên máy quản trị (đăng nhập Windows bằng người dùng giữ khóa SSH), sau khi bản có lệnh `ban-sao` đã lên máy chủ (mục 6). Chạy tay một lượt trước để chắc ssh và chỗ trống ổn, rồi đăng ký:
+
+```text
+python -X utf8 trung_tam/trien_khai/keo_ban_sao.py ubuntu@129.221.140.229 --khoa .secrets/oracle_vps
+python -X utf8 trung_tam/trien_khai/keo_ban_sao.py ubuntu@129.221.140.229 --khoa .secrets/oracle_vps --dang-ky-lich 01:30
+```
+
+`--dang-ky-lich [GIỜ:PHÚT]` (mặc định 01:30) gọi PowerShell `Register-ScheduledTask` tạo việc **BaNin - keo ban sao may chu** trong Task Scheduler: chạy đúng lệnh kéo với cùng máy, khóa, thư mục, `--giu` (đường dẫn tuyệt đối) mỗi ngày giờ đó bằng `pythonw` (không bật cửa sổ đen); máy tắt hay ngủ lúc đó thì chạy khi bật lại (*Run task as soon as possible after a scheduled start is missed*); không chạy chồng hai lượt; dừng lượt quá 8 giờ; chạy cả khi dùng pin. Việc chạy bằng người dùng Windows hiện tại, chỉ khi người đó đang đăng nhập. Đổi giờ / thư mục: chạy lại với tham số mới (ghi đè). Xem kết quả: Task Scheduler › Task Scheduler Library › việc đó › *Last Run Result* (0 / 2 / 1 như trên) và `nhat_ky.txt`. **Gỡ**: `python -X utf8 trung_tam/trien_khai/keo_ban_sao.py --go-lich` (bản sao đã kéo giữ nguyên; muốn máy chủ dọn bộ đệm như cũ thì xóa thư mục `/var/lib/banin/kho_tep/.ban_sao` trên máy chủ — không xóa thì tệp đã xong mà máy quản trị chưa nhận nằm lại tới trần).
+
+**Khôi phục từ bản sao này**: mục *Khôi phục thật* ở trên, đoạn *Khi Drive không dùng được* (`khoi-phuc --nguon`).
 
 ### Kho tệp: Drive giữ bản gốc, đĩa là bộ đệm
 
@@ -153,12 +191,13 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 `banin-kiem-tra` chạy mỗi 5 phút (`sudo banin-van-hanh kiem-tra` — `van_hanh.py` — để chạy tay), kiểm:
 
 - ba dịch vụ `banin-api`, `banin-tho`, `caddy` đang chạy; PostgreSQL nhận kết nối; đơn vị systemd nào hỏng (kể cả lượt sao lưu hỏng);
-- việc tồn trong hàng (28/11/2026): có việc chờ quá 60 phút chưa máy nào nhận mà không máy nào đang làm việc (máy thợ Windows tắt, `banin-tho` dừng — hàng dài mà máy thợ vẫn đang làm thì không báo), việc nhắm một máy chờ quá 60 phút mà máy đó không làm gì (báo kèm tên máy — thường là máy đó đang tắt) hoặc việc đang làm đã quá hạn thuê (máy đang làm mất liên lạc) → báo kèm số việc; xem từng việc bằng `sudo banin-van-hanh dang-chay`;
+- việc tồn trong hàng (28/11/2026): có việc chờ quá 60 phút chưa máy nào nhận mà không máy nào đang làm việc (máy thợ Windows tắt, `banin-tho` dừng — hàng dài mà máy thợ vẫn đang làm thì không báo), việc nhắm một máy chờ quá 60 phút mà máy đó không làm gì (báo kèm tên máy — thường là máy đó đang tắt) hoặc việc đang làm đã quá hạn thuê (máy đang làm mất liên lạc — quá 30 phút sau hạn thuê thì `banin-tho` tự trả việc về hàng) → báo kèm số việc; xem từng việc bằng `sudo banin-van-hanh dang-chay`;
 - API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày). Tên miền kiểm là dòng `TEN_MIEN=` của `/etc/banin/van_hanh.env` — chỉ một tên (tên chính); đổi tên chính thì `sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh <tên mới>` (ghi đè đúng dòng đó, các dòng khác giữ) hoặc sửa tay dòng đó;
 - cửa Rust (chỉ khi đã bật — mục 7): `banin-cua` phải đang chạy; không chạy thì báo (Caddy tự gửi thẳng sang Python trong lúc đó);
 - đĩa: ≥ 85 % báo, ≥ 95 % báo "SẮP ĐẦY";
 - bản sao lưu mới nhất không cũ quá 3 giờ;
 - khi Drive giữ bản gốc kho tệp (mục 3): không có tệp nào nằm trên đĩa quá 1 giờ mà chưa lên Drive;
+- bản sao máy quản trị (chỉ khi có `/var/lib/banin/kho_tep/.ban_sao/` — mục 3): máy quản trị kéo xong lần gần nhất (`.ban_sao/lan_nhan`) không cũ quá 3 ngày;
 - token Drive (khi đã có `/etc/banin/sao_luu_drive.json`): gọi thử Drive một lượt, tối đa 15 phút một lần (kết quả giữ ở `/var/lib/banin-van-hanh/token_drive.json`). Google từ chối token → báo ngay kèm cách cấp lại; lỗi mạng hay Google bận → chỉ báo khi hỏng hai lượt liền; token mới thì thử ngay. Token cấp từ 5 ngày (theo giờ sửa file) → một tin nhắc mỗi ngày, không tính là vấn đề nên không gọi Healthchecks; tắt bằng `NHAC_TOKEN_DRIVE=0` (mục 3).
 
 **Báo về đâu** (người dùng chọn 15/11/2026: ntfy + Healthchecks):
@@ -202,7 +241,7 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 sudo banin-van-hanh dang-chay
 ```
 
-In các việc đang làm trong hàng đợi (xuất báo cáo Bước 5, Bước 2 thêm thửa vào sổ, ghi sổ theo dõi nền sau khi lưu ở Rà soát…) và số kết nối đang mở vào API. Còn việc đang làm thì chờ xong: dừng `banin-tho` giữa chừng thì việc chỉ được nhận lại khi hết hạn thuê. Kết nối mở phần lớn là app đang nghe sự kiện — chúng tự nối lại sau vài giây. `dua_len.py` tự hỏi lệnh này trước khi đổi bản và dừng khi còn việc (`--bat-chap-viec` để vẫn đưa lên). Chỉ cài lại phần vận hành (sao lưu, tự kiểm…) mà không đổi bản mã đang chạy: `dua_len.py … --chi-van-hanh` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9).
+In các việc đang làm trong hàng đợi (xuất báo cáo Bước 5, Bước 2 thêm thửa vào sổ, ghi sổ theo dõi nền sau khi lưu ở Rà soát…) và số kết nối đang mở vào API. Còn việc đang làm thì nên chờ xong: dừng / khởi động lại `banin-tho` giữa chừng (từ 28/11/2026, KT-4) thì việc đang làm bị dừng, trả về hàng đợi ngay và được nhận lại vài giây sau khi dịch vụ chạy lại — nhưng làm lại **từ đầu** (báo cáo Bước 5 kèm hồ sơ có thể mất cả giờ). Việc chỉ treo tới hết hạn thuê (Bước 5: 30 phút) khi tiến trình chết đột ngột (bị giết, mất điện); việc quá hạn thuê hơn 30 phút thì `banin-tho` tự trả về hàng ở lượt quét mỗi phút. Kết nối mở phần lớn là app đang nghe sự kiện — chúng tự nối lại sau vài giây. `dua_len.py` tự hỏi lệnh này trước khi đổi bản và dừng khi còn việc (`--bat-chap-viec` để vẫn đưa lên). Chỉ cài lại phần vận hành (sao lưu, tự kiểm…) mà không đổi bản mã đang chạy: `dua_len.py … --chi-van-hanh` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9).
 
 **Soát cấu hình** (28/11/2026, `trung_tam/cau_hinh.py`) — chạy trên máy chủ **trước mỗi lần đưa bản lên** và mỗi khi sửa `/etc/banin/trung_tam.env` (sửa xong, trước khi khởi động lại dịch vụ); máy chủ phải đang chạy bản đã có lệnh này:
 

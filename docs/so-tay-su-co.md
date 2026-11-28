@@ -235,7 +235,7 @@ Máy thợ = tiến trình nền trên máy Windows của quản trị viên, nh
 3. Muốn thấy nhật ký trực tiếp: *End* tác vụ trước (một máy chỉ chạy một bản), rồi `python -X utf8 -m trung_tam.tho chay --may-chu https://<máy chủ>`.
 4. Máy thợ bị máy chủ từ chối (khóa thợ đã thu hồi): `python -X utf8 -m trung_tam.tho dang-ky --may-chu https://<máy chủ>` rồi bước 2.
 5. Việc của `banin-tho` trên máy chủ treo: `journalctl -u banin-tho -n 100`, rồi `sudo systemctl restart banin-tho`.
-- **Việc tự được nhận lại khi nào.** Khi **hết hạn thuê** và có máy hỏi việc (không có tiến trình nền nào quét). Máy thợ thuê 300 giây và gia hạn dần khi còn sống; Bước 5 trên máy chủ 1.800 giây, Bước 1 600 giây. Quá hạn đủ 3 lần nhận thì việc bị đặt lỗi, phải xếp lại. Không muốn chờ: hủy việc trên giao diện rồi xếp lại.
+- **Việc tự được nhận lại khi nào.** Khi **hết hạn thuê** và có máy hỏi việc; quá hạn thuê hơn 30 phút thì `banin-tho` tự trả việc về hàng đợi (lượt quét mỗi phút, 28/11/2026) dù không máy nào hỏi. Máy thợ thuê 300 giây và gia hạn dần khi còn sống; Bước 5 trên máy chủ 1.800 giây, Bước 1 600 giây. Dừng / khởi động lại `banin-tho` giữa một việc thì việc về hàng ngay và chạy lại từ đầu khi dịch vụ lên. Quá hạn đủ 3 lần nhận thì việc bị đặt lỗi, phải xếp lại. Không muốn chờ: hủy việc trên giao diện rồi xếp lại.
 
 **Xác nhận đã ổn.** `sudo banin-van-hanh dang-chay` thấy tiến độ tăng hoặc `0 việc đang làm`; nhật ký máy thợ có dòng nhận việc mới; việc trên giao diện sang *xong*.
 
