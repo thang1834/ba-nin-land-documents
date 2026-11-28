@@ -612,7 +612,10 @@ def gop_ba_chieu(goc, cua_lo, hien):
     so = (int, float)
     if isinstance(cua_lo, so) and not isinstance(cua_lo, bool) and all(x is None or (isinstance(x, so) and not isinstance(x, bool))
                                                                      for x in (goc, hien)):
-        return (hien or 0) + cua_lo - (goc or 0)
+        kq = (hien or 0) + cua_lo - (goc or 0)
+        # số thực của tong_ket chỉ có 'giay' của khối 'llm' (số đếm lời gọi model, Bước 4 ghi 1 chữ số lẻ — llm_ocr.cong_dem): làm tròn
+        # như nơi ghi, không để nhiễu nhị phân (17.900000000000002)
+        return round(kq, 1) if isinstance(kq, float) else kq
     return cua_lo
 
 

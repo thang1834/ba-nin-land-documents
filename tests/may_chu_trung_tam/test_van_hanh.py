@@ -316,3 +316,72 @@ def test_dang_nhap_drive_token_kho_het_han_dung_truoc_khi_mo_trinh_duyet(monkeyp
     monkeypatch.setattr(gf.InstalledAppFlow, 'from_client_secrets_file', lambda *a: pytest.fail('không được mở trình duyệt'))
     with pytest.raises(SystemExit, match='kho_dang_nhap.py --kho.*--tai-khoan-khac'):
         dn.main(['u@may', '--khoa', 'k', '--client', 'c.json'])
+
+
+def test_dem_dong_tu_choi_ten_bang_la(monkeypatch):
+    r"""Rà soát bảo mật 28/11/2026: chỉ tên bảng / tên CSDL chữ ASCII, số, _ mới ghép vào câu SQL — tên lạ (', ", \', |, dấu cách, chữ có
+    dấu…) thì dừng trước khi gọi psql lần nữa (nhân đôi dấu nháy không an toàn khi standard_conforming_strings=off)."""
+    import pytest
+    vh = _vh()
+    cau = []
+
+    def psql(sql, csdl=vh.CSDL):
+        cau.append(sql)
+        if 'from pg_tables' in sql:
+            return [t.split('|') for t in bang]
+        return [f'{t}|{i}'.split('|') for i, t in enumerate(bang)]
+    monkeypatch.setattr(vh, '_psql', psql)
+    bang = ['alembic_version', 'HoSo', '_x1']
+    assert vh.dem_dong('banin') == {t: i for i, t in enumerate(bang)}
+    assert cau[1] == ("select 'alembic_version', count(*) from public.\"alembic_version\" union all select 'HoSo', count(*) from "
+                      "public.\"HoSo\" union all select '_x1', count(*) from public.\"_x1\"")
+    for la in ["a'b", 'x"y', r"a\'; drop table ho_so; --", 'c|d', 'có dấu', '1a', 'a b']:
+        cau.clear()
+        bang = ['ho_so', la]
+        with pytest.raises(SystemExit, match=r"^Bảng tên lạ .* — không ghép vào câu SQL \(chỉ nhận chữ ASCII, số, _\)$"):
+            vh.dem_dong('banin')
+        assert len(cau) == 1                                      # chỉ câu hỏi pg_tables, không câu đếm nào
+    cau.clear()
+    with pytest.raises(SystemExit, match='^CSDL tên lạ'):
+        vh.co_csdl(r"x\' or 1=1 --")
+    assert cau == []
+
+
+def test_ten_sql_neo_ca_chuoi_chi_ascii_va_moi_bang_that_deu_qua():
+    """Kiểm chéo #777. (1) Khớp CẢ chuỗi: xuống dòng / khoảng trắng ở đầu hay cuối không lọt (`$` của re khớp trước \\n cuối — ở đây
+    là fullmatch). (2) Chỉ ASCII: chữ số / chữ cái Unicode mà str.isalnum, \\w, [a-z] kèm IGNORECASE nhận (số Ả Rập – Ấn, chữ rộng, ſ, K
+    Kelvin) đều bị từ chối. (3) Mọi bảng thật (mo_hinh + alembic_version) và hai tên CSDL của lệnh đều qua — bảng mới đặt tên lạ thì
+    hỏng ở đây chứ không phải ở lượt thử khôi phục Chủ nhật trên máy chủ. (4) Câu báo in tên bằng ascii()."""
+    import pytest
+
+    from trung_tam import mo_hinh as M
+    vh = _vh()
+    # ٣ (số Ả Rập – Ấn), １ và ａ (chữ rộng), ſ, K Kelvin, ó, dấu cách không ngắt, ký tự không bề rộng
+    la = [f'a{chr(m)}' for m in (0x663, 0xff11, 0xff41, 0x17f, 0x212a, 0xf3, 0xa0, 0x200b)]
+    for ten in ['ho_so\n', '\nho_so', 'ho_so\r\n', 'ho_so ', ' ho_so', 'ho_so\x00', 'ho\x0bso', *la, '', '9', 'a-b', 'a.b', 'a;b', 'a$b', 'public.ho_so',
+                '"ho_so"', 'a/*b*/']:
+        with pytest.raises(SystemExit) as e:
+            vh._ten_sql(ten, 'Bảng')
+        assert str(e.value) == f'Bảng tên lạ {ascii(ten)} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)'
+        assert str(e.value)[len('Bảng tên lạ '):-len(' — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)')].isascii()
+    bang = sorted(M.Base.metadata.tables) + ['alembic_version']
+    assert len(bang) > 40 and 'ho_so' in bang
+    for ten in [*bang, vh.CSDL, vh.CSDL_THU, 'A', '_', '_9', 'Zz_09']:
+        assert vh._ten_sql(ten, 'Bảng') == ten
+
+
+def test_tai_kho_tep_ten_sha_khop_ca_chuoi(monkeypatch, tmp_path):
+    """Kiểm chéo #777: tên tệp kho trên Drive thành đường dẫn trên đĩa chỉ khi là đúng 64 chữ số hex — MAU_SHA có `$` mà dùng .match thì
+    tên "<sha256>" + xuống dòng lọt (`$` khớp trước xuống dòng cuối chuỗi; bản Rust la_sha không nhận): nay fullmatch."""
+    vh = _vh()
+    sha = 'ab' * 32
+    tai = []
+
+    class Dr:
+        def tai_ve(self, id_, dich, sha256_mong_doi=None):
+            tai.append((id_, Path(dich).name, sha256_mong_doi))
+    monkeypatch.setattr(vh, 'cac_thu_muc', lambda dr, tao=True: (None, None, 'kho'))
+    monkeypatch.setattr(vh, 'ban_trong', lambda dr, tm: [{'id': 'a', 'name': sha}, {'id': 'b', 'name': sha[:-2] + 'cd' + chr(10)},
+                                                        {'id': 'c', 'name': 'AB' * 32}, {'id': 'd', 'name': sha + '0'}])
+    monkeypatch.setattr(vh, 'drive', Dr)
+    assert vh.tai_kho_tep(Dr(), tmp_path) == (1, 4) and tai == [('a', sha, sha)]
