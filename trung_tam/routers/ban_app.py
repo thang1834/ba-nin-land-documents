@@ -65,13 +65,16 @@ def doc_ban(request, nen):
 
 @router.get('/api/v1/ban-app/{nen}')
 def ban_moi(nen: str, request: Request, ban: str = '', kenh: str = ''):
-    nen_dang_phat, co = nen, doc_ban(request, nen)
-    if kenh == 'thu':
-        thu = doc_ban(request, nen + HAU_TO_THU)
-        if thu and (not co or so_ban(thu[0]['ban']) > so_ban(co[0]['ban'])):
-            nen_dang_phat, co = nen + HAU_TO_THU, thu
-    if not co or so_ban(co[0]['ban']) <= so_ban(ban):
+    # ứng viên: bản kênh ổn định và (máy kênh thử) bản kênh thử; chỉ nhận bản MỚI HƠN máy và dùng được (APK không cần chu_ky).
+    # Lấy bản lớn hơn, bằng nhau thì bản ổn định — bản thử thiếu chu_ky thì rơi về bản ổn định (nếu nó mới hơn) thay vì 204
+    tot = []
+    for n in ([nen + HAU_TO_THU] if kenh == 'thu' else []) + [nen]:
+        c = doc_ban(request, n)
+        if c and so_ban(c[0]['ban']) > so_ban(ban) and (nen == NEN_ANDROID or c[0].get('chu_ky')):
+            tot.append((so_ban(c[0]['ban']), n == nen, n, c))
+    if not tot:
         return Response(status_code=204)
+    nen_dang_phat, co = max(tot, key=lambda x: x[:2])[2:]
     tt, tep = co
     tra = {'version': tt['ban'], 'notes': tt.get('ghi_chu') or '', 'url': str(request.url_for('tep_ban_app', nen=nen_dang_phat, ten=tep.name))}
     if nen == NEN_ANDROID:
@@ -79,10 +82,8 @@ def ban_moi(nen: str, request: Request, ban: str = '', kenh: str = ''):
         tra['size'] = tep.stat().st_size
         if tt.get('sha256'):
             tra['sha256'] = tt['sha256']
-    elif tt.get('chu_ky'):
-        tra['signature'] = tt['chu_ky']
     else:
-        return Response(status_code=204)
+        tra['signature'] = tt['chu_ky']
     if tt.get('luc'):
         tra['pub_date'] = tt['luc']
     return tra

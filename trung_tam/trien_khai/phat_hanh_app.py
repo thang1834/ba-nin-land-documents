@@ -89,26 +89,55 @@ def chep_len(may, khoa, nen, bo_cai, ban_json, lenh_hoi):
     return chay(['ssh', *ssh, may, ' && '.join(lenh)], capture_output=True, text=True, encoding='utf-8').stdout
 
 
+def so_phien_ban(ban):
+    """'0.3.0' / 'v0.3.0' → (0, 3, 0) để so (cùng quy tắc routers/ban_app.so_ban); không phải dãy số → ()."""
+    try:
+        return tuple(int(x) for x in str(ban).strip().removeprefix('v').split('.'))
+    except ValueError:
+        return ()
+
+
+def doc_ban_may(may, khoa, nen):
+    """ban.json của một nền trên máy chủ → dict; chưa có / hỏng → None."""
+    tra = subprocess.run(['ssh', '-i', khoa, '-o', 'BatchMode=yes', may, f'sudo cat {THU_MUC_BAN_APP}/{nen}/ban.json'],
+                         capture_output=True, text=True, encoding='utf-8')
+    try:
+        tt = json.loads(tra.stdout)
+    except ValueError:
+        return None
+    return tt if isinstance(tt, dict) else None
+
+
+def _bam_khop(a, b):
+    """Lệnh trên máy chủ: sha256 của hai tệp bằng nhau (khác thì dừng cả chuỗi lệnh — chưa xóa gì)."""
+    return f"test \"$(sudo sha256sum {a} | cut -d' ' -f1)\" = \"$(sudo sha256sum {b} | cut -d' ' -f1)\""
+
+
 def lenh_len_on_dinh(ten):
-    """Các lệnh chạy trên máy chủ: chép bộ cài + ban.json của kênh thử sang kênh ổn định (ban.json sau cùng), bỏ bộ cài cũ của kênh
-    ổn định rồi xóa kênh thử — máy kênh thử từ đó nhận bản như mọi máy."""
+    """Các lệnh chạy trên máy chủ: chép bộ cài rồi ban.json của kênh thử sang kênh ổn định (ban.json sau cùng), mỗi tệp chép xong phải
+    khớp sha256 với bản gốc mới đi tiếp; chỉ khi cả hai khớp mới bỏ bộ cài cũ của kênh ổn định và xóa kênh thử."""
     on, thu = f'{THU_MUC_BAN_APP}/{NEN}', f'{THU_MUC_BAN_APP}/{NEN_THU}'
-    return [f'sudo install -d -o banin -g banin -m 755 {on}', f"sudo install -o banin -g banin -m 644 {thu}/'{ten}' {on}/",
-            f'sudo install -o banin -g banin -m 644 {thu}/ban.json {on}/',
+    cai = 'sudo install -o banin -g banin -m 644'
+    return [f'sudo install -d -o banin -g banin -m 755 {on}', f"{cai} {thu}/'{ten}' {on}/", _bam_khop(f"{thu}/'{ten}'", f"{on}/'{ten}'"),
+            f'{cai} {thu}/ban.json {on}/', _bam_khop(f'{thu}/ban.json', f'{on}/ban.json'),
             f"sudo find {on} -type f ! -name '{ten}' ! -name ban.json -delete", f'sudo rm -rf {thu}']
 
 
 def len_on_dinh(may, khoa):
-    """Đưa bản đang ở kênh thử lên ổn định; in bản đã đưa. Dừng nếu kênh thử trống hoặc máy chủ không phát đúng bản đó sau khi chép."""
+    """Đưa bản đang ở kênh thử lên ổn định; in bản đã đưa. Dừng nếu kênh thử trống, bản thử KHÔNG lớn hơn bản ổn định (không hạ bản:
+    máy đã ở bản ổn định cao hơn sẽ không nhận được bản thấp hơn), hay chép sang rồi máy chủ không phát đúng bản đó."""
     ssh = ['-i', khoa, '-o', 'BatchMode=yes']
-    doc = chay(['ssh', *ssh, may, f'sudo cat {THU_MUC_BAN_APP}/{NEN_THU}/ban.json'], capture_output=True, text=True, encoding='utf-8')
+    tt = doc_ban_may(may, khoa, NEN_THU)
     try:
-        tt = json.loads(doc.stdout)
         ten, ban = tt['tep'], tt['ban']
-        if not re.fullmatch(r'[A-Za-z0-9._+-]+', ten) or ten in ('.', '..'):
+        if not re.fullmatch(r'[A-Za-z0-9._+-]+', ten) or ten in ('.', '..') or not so_phien_ban(ban):
             raise ValueError
     except (ValueError, KeyError, TypeError):
         sys.exit('Dừng: kênh thử chưa có bản nào (hay ban.json hỏng) — phát bản thử trước bằng --kenh thu')
+    on_dinh = doc_ban_may(may, khoa, NEN)
+    if on_dinh and so_phien_ban(ban) <= so_phien_ban(on_dinh.get('ban', '')):
+        sys.exit(f'Dừng: bản thử {ban} không lớn hơn bản ổn định {on_dinh.get("ban")} — đưa lên sẽ HẠ bản (máy đã ở bản ổn định không nhận '
+                 'được). Tăng số bản ở Cargo.toml rồi phát lại bản thử, hay xóa thư mục windows-x86_64-thu trên máy chủ nếu bỏ bản thử')
     hoi = f"curl -s 'http://127.0.0.1:{CONG}/api/v1/ban-app/{NEN}?ban=0.0.0'"
     tra = chay(['ssh', *ssh, may, ' && '.join([*lenh_len_on_dinh(ten), hoi])], capture_output=True, text=True, encoding='utf-8').stdout
     try:
@@ -151,6 +180,11 @@ def main(argv=None):
             sys.exit('Dừng: --len-on-dinh không đi cùng --kenh')
         return len_on_dinh(a.may, a.khoa)
     nen = NEN_THU if a.kenh == 'thu' else NEN
+    if a.kenh == 'thu':
+        on_dinh = doc_ban_may(a.may, a.khoa, NEN)
+        if on_dinh and so_phien_ban(so_ban()) <= so_phien_ban(on_dinh.get('ban', '')):
+            print(f'Cảnh báo: bản thử {so_ban()} không lớn hơn bản ổn định {on_dinh.get("ban")} — máy kênh thử sẽ nhận bản ổn định, '
+                  'không phải bản này; tăng số bản ở Cargo.toml', file=sys.stderr)
     khoa_ky = Path(a.khoa_ky) if a.khoa_ky else khoa_ky_mac_dinh()
     if not a.khong_dung and not khoa_ky.is_file():
         sys.exit(f'Dừng: không có khóa ký bản cập nhật ({khoa_ky}) — docs/app-windows.md mục 5d')

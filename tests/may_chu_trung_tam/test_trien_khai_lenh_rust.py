@@ -293,6 +293,14 @@ def test_dua_len_tham_so_la_thi_nhuong(kho, doi_so):
     assert (boc['ma'], boc['ra'], boc['loi']) == (py['ma'], py['ra'], py['loi']) and boc['nhuong'].startswith('dua-len\t')
 
 
+@pytest.mark.parametrize('doi_so', [['u@m', '--khoa', 'k', '--kenh', 'thu'], ['u@m', '--khoa', 'k', '--len-on-dinh'],
+                                    ['u@m', '--khoa', 'k', '--kenh=thu'], ['u@m', '--khoa', 'k', '--khong-dung', '--kenh', 'on_dinh']])
+def test_phat_hanh_app_co_kenh_thi_ban_rust_nhuong_python(kho, doi_so):
+    """VH-7: bản Rust chưa biết --kenh / --len-on-dinh → không phát (mã 75, không in, không gọi ssh / scp) để khỏi phát nhầm kênh ổn định."""
+    rs = chay(kho, 'phat-hanh-app', *doi_so)
+    assert (rs['ma'], rs['ra'], rs['loi'], rs['goi'], rs['may_chu']) == (75, '', '', [], {})
+
+
 def test_boc_chay_ban_rust_khi_bat(kho):
     """Script Python có BANIN_LENH_RUST bật: bản Rust chạy (stdout LF, không CRLF của print trên Windows), cùng kết quả, không nhường."""
     boc, py = chay(kho, 'dua-len', 'u@m', '--khoa', 'k', ban='boc'), chay(kho, 'dua-len', 'u@m', '--khoa', 'k', ban='python')
