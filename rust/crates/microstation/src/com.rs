@@ -1,5 +1,6 @@
 //! Gọi COM muộn (IDispatch) đủ cho phiên MicroStation: tạo đối tượng ngoài tiến trình (`DispatchEx`), lấy / đặt thuộc tính, gọi hàm, đọc
-//! đối tượng con và chuỗi. Chuyển từ rust/thu-nghiem/dgn (bỏ phần quét phần tử: Point3d, SAFEARRAY).
+//! đối tượng con, chuỗi, số nguyên, `Point3d` (VT_RECORD) và mảng `Point3d` (SAFEARRAY — quét từng phần tử, `--cach com`). Chuyển từ
+//! rust/thu-nghiem/dgn.
 //!
 //! Vì sao `unsafe`: COM chỉ gọi được qua con trỏ giao diện của hệ điều hành (crate `windows` khai các hàm này là `unsafe`), và kết quả
 //! `VARIANT` là union — đọc trường nào phải theo `vt`. Mọi `unsafe` của crate nằm ở đây và ở `tien_trinh`; phần ngoài chỉ thấy kiểu an
@@ -14,10 +15,12 @@ use std::time::Duration;
 use windows::Win32::Foundation::{RPC_E_CALL_REJECTED, RPC_E_DISCONNECTED, RPC_E_SERVERCALL_RETRYLATER, VARIANT_BOOL};
 use windows::Win32::System::Com::{
     CLSCTX, CLSCTX_LOCAL_SERVER, CLSIDFromProgID, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
-    DISPATCH_FLAGS, DISPATCH_METHOD, DISPATCH_PROPERTYGET, DISPATCH_PROPERTYPUT, DISPPARAMS, EXCEPINFO, IDispatch,
+    DISPATCH_FLAGS, DISPATCH_METHOD, DISPATCH_PROPERTYGET, DISPATCH_PROPERTYPUT, DISPPARAMS, EXCEPINFO, IDispatch, SAFEARRAY,
 };
-use windows::Win32::System::Ole::DISPID_PROPERTYPUT;
-use windows::Win32::System::Variant::{VARIANT, VT_BOOL, VT_BSTR, VT_DISPATCH, VT_EMPTY, VT_NULL, VT_UNKNOWN};
+use windows::Win32::System::Ole::{DISPID_PROPERTYPUT, SafeArrayAccessData, SafeArrayGetLBound, SafeArrayGetUBound, SafeArrayUnaccessData};
+use windows::Win32::System::Variant::{
+    VARENUM, VARIANT, VT_ARRAY, VT_BOOL, VT_BSTR, VT_DISPATCH, VT_EMPTY, VT_I2, VT_I4, VT_INT, VT_NULL, VT_RECORD, VT_UI1, VT_UNKNOWN,
+};
 use windows::core::{BSTR, GUID, HSTRING, Interface, PCWSTR};
 
 /// Máy chủ COM đã chết (bị tắt, sập): RPC_S_SERVER_UNAVAILABLE, RPC_S_CALL_FAILED, RPC_S_CALL_FAILED_DNE.
@@ -27,6 +30,8 @@ const LAN_THU_LAI: u32 = 50;
 const NGHI_THU_LAI: Duration = Duration::from_millis(100);
 /// LCID en-US cho GetIDsOfNames / Invoke (pywin32 dùng LOCALE_USER_DEFAULT; tên thành viên MicroStation không đổi theo ngôn ngữ).
 const LCID: u32 = 0x0409;
+/// Cỡ bản ghi `Point3d` (X, Y, Z: f64) của thư viện kiểu MicroStation.
+const CO_DIEM: u32 = 24;
 
 #[derive(Debug, Clone)]
 pub enum LoiCom {
@@ -101,7 +106,7 @@ thread_local! {
     static DISPID: RefCell<HashMap<(&'static str, &'static str), i32>> = RefCell::new(HashMap::new());
 }
 
-/// Đối tượng COM + loại giao diện (chỉ dùng làm khóa nhớ DISPID).
+/// Đối tượng COM + loại giao diện (chỉ dùng làm khóa nhớ DISPID; `""` = không rõ giao diện, không nhớ).
 #[derive(Clone)]
 pub struct DoiTuong {
     d: IDispatch,
@@ -130,7 +135,8 @@ impl DoiTuong {
     }
 
     fn dispid(&self, ten: &'static str) -> Result<i32, LoiCom> {
-        if let Some(id) = DISPID.with(|m| m.borrow().get(&(self.loai, ten)).copied()) {
+        let nho = !self.loai.is_empty();
+        if nho && let Some(id) = DISPID.with(|m| m.borrow().get(&(self.loai, ten)).copied()) {
             return Ok(id);
         }
         let h = HSTRING::from(ten);
@@ -144,7 +150,9 @@ impl DoiTuong {
                 LoiCom::KhongCoTen(ten.to_string(), chu_loi(&e))
             }
         })?;
-        DISPID.with(|m| m.borrow_mut().insert((self.loai, ten), id));
+        if nho {
+            DISPID.with(|m| m.borrow_mut().insert((self.loai, ten), id));
+        }
         Ok(id)
     }
 
@@ -202,6 +210,16 @@ impl DoiTuong {
     pub fn con(&self, ten: &'static str, loai: &'static str) -> Result<DoiTuong, LoiCom> {
         self.lay(ten)?.doi_tuong(loai)
     }
+
+    /// Cùng đối tượng, coi là loại giao diện khác (`""`: không nhớ DISPID — phần tử `_cast` không ép được, kiểu thật không rõ).
+    pub fn voi_loai(&self, loai: &'static str) -> DoiTuong {
+        DoiTuong { d: self.d.clone(), loai }
+    }
+
+    /// Làm tham số (`model.Scan(esc)`)
+    pub fn tham_so(&self) -> VARIANT {
+        VARIANT::from(self.d.clone())
+    }
 }
 
 fn da_chet(e: &windows::core::Error) -> bool {
@@ -249,7 +267,77 @@ impl GiaTri {
         Err(LoiCom::SaiKieu(self.ten.to_string(), "đối tượng"))
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// Số nguyên (`TextLinesCount`)
+    pub fn so_nguyen(&self) -> Result<i64, LoiCom> {
+        let v = &self.v;
+        match v.vt() {
+            // SAFETY: vt = VT_I4 nên trường đang dùng là lVal
+            VT_I4 => Ok(i64::from(unsafe { v.Anonymous.Anonymous.Anonymous.lVal })),
+            // SAFETY: vt = VT_INT nên trường đang dùng là intVal
+            VT_INT => Ok(i64::from(unsafe { v.Anonymous.Anonymous.Anonymous.intVal })),
+            // SAFETY: vt = VT_I2 nên trường đang dùng là iVal
+            VT_I2 => Ok(i64::from(unsafe { v.Anonymous.Anonymous.Anonymous.iVal })),
+            // SAFETY: vt = VT_UI1 nên trường đang dùng là bVal
+            VT_UI1 => Ok(i64::from(unsafe { v.Anonymous.Anonymous.Anonymous.bVal })),
+            _ => Err(LoiCom::SaiKieu(self.ten.to_string(), "số nguyên")),
+        }
+    }
+
+    /// `Point3d` (VT_RECORD, ba f64 X, Y, Z) → (X, Y), như `(p.X, p.Y)` của pywin32.
+    pub fn diem(&self) -> Result<[f64; 2], LoiCom> {
+        if self.v.vt() == VT_RECORD {
+            // SAFETY: vt = VT_RECORD nên trường đang dùng là cặp (pvRecord, pRecInfo); chỉ mượn
+            let r = unsafe { &self.v.Anonymous.Anonymous.Anonymous.Anonymous };
+            // SAFETY: pRecInfo là IRecordInfo do VARIANT giữ; GetSize không đổi gì
+            let co = r.pRecInfo.as_ref().and_then(|ri| unsafe { ri.GetSize() }.ok());
+            if co == Some(CO_DIEM) && !r.pvRecord.is_null() {
+                // SAFETY: bản ghi đúng 24 byte = Point3d {X, Y, Z: f64} (thư viện kiểu MicroStation), VARIANT còn sống; đọc không căn
+                let p = unsafe { r.pvRecord.cast::<[f64; 3]>().read_unaligned() };
+                return Ok([p[0], p[1]]);
+            }
+        }
+        Err(LoiCom::SaiKieu(self.ten.to_string(), "điểm"))
+    }
+
+    /// Mảng `Point3d` (SAFEARRAY một chiều VT_RECORD 24 byte, `GetVertices`) → [(X, Y)].
+    pub fn cac_diem(&self) -> Result<Vec<[f64; 2]>, LoiCom> {
+        let sai = || LoiCom::SaiKieu(self.ten.to_string(), "mảng điểm");
+        if self.v.vt() != VARENUM(VT_ARRAY.0 | VT_RECORD.0) {
+            return Err(sai());
+        }
+        // SAFETY: vt có VT_ARRAY nên trường đang dùng là parray (VARIANT sở hữu, sống tới hết hàm)
+        let sa: *mut SAFEARRAY = unsafe { self.v.Anonymous.Anonymous.Anonymous.parray };
+        if sa.is_null() {
+            return Ok(Vec::new());
+        }
+        // SAFETY: sa khác null, trỏ tới SAFEARRAY hợp lệ; chỉ đọc hai trường đầu
+        let (chieu, co) = unsafe { ((*sa).cDims, (*sa).cbElements) };
+        if chieu != 1 || co != CO_DIEM {
+            return Err(sai());
+        }
+        let loi = |e: windows::core::Error| LoiCom::Goi(self.ten.to_string(), chu_loi(&e));
+        // SAFETY: mảng một chiều, chiều 1 tồn tại
+        let (duoi, tren) = unsafe { (SafeArrayGetLBound(sa, 1), SafeArrayGetUBound(sa, 1)) };
+        let n = usize::try_from(i64::from(tren.map_err(loi)?) - i64::from(duoi.map_err(loi)?) + 1).unwrap_or(0);
+        let mut p: *mut core::ffi::c_void = std::ptr::null_mut();
+        // SAFETY: khóa mảng, `p` nhận con trỏ dữ liệu; mở khóa ngay dưới
+        unsafe { SafeArrayAccessData(sa, &raw mut p) }.map_err(loi)?;
+        let ra = if p.is_null() {
+            Vec::new()
+        } else {
+            (0..n)
+                .map(|i| {
+                    // SAFETY: n phần tử liền nhau, mỗi phần tử 24 byte (đã kiểm cbElements) = ba f64; đọc không căn
+                    let q = unsafe { p.cast::<[f64; 3]>().add(i).read_unaligned() };
+                    [q[0], q[1]]
+                })
+                .collect()
+        };
+        // SAFETY: cân bằng SafeArrayAccessData thành công ở trên
+        unsafe { SafeArrayUnaccessData(sa) }.map_err(loi)?;
+        Ok(ra)
+    }
+
     pub fn chu(&self) -> Result<String, LoiCom> {
         match self.v.vt() {
             // SAFETY: vt = VT_BSTR nên trường đang dùng là bstrVal; chỉ mượn để chép ra String.
@@ -259,7 +347,6 @@ impl GiaTri {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn dung_sai(&self) -> Result<bool, LoiCom> {
         if self.v.vt() == VT_BOOL {
             // SAFETY: vt = VT_BOOL nên trường đang dùng là boolVal.
@@ -298,6 +385,13 @@ mod tests {
         assert_eq!(d.goi("Item", vec![chu("khóa")])?.chu()?, "Nguyễn Văn Đ");
         assert!(matches!(d.lay("KhongCoTen"), Err(LoiCom::KhongCoTen(..))));
         assert!(matches!(d.lay("Count")?.chu(), Err(LoiCom::SaiKieu(..))));
+        assert_eq!(d.lay("Count")?.so_nguyen()?, 1);
+        assert!(matches!(d.lay("Count")?.diem(), Err(LoiCom::SaiKieu(..))));
+        assert!(matches!(d.lay("Count")?.cac_diem(), Err(LoiCom::SaiKieu(..))));
+        assert!(matches!(d.goi("Item", vec![chu("khóa")])?.so_nguyen(), Err(LoiCom::SaiKieu(..))));
+        // không nhớ DISPID ("" ): vẫn gọi được
+        assert!(d.voi_loai("").goi("Exists", vec![chu("khóa")])?.dung_sai()?);
+        assert!(!d.tham_so().is_empty());
         assert!(matches!(d.lay("Count")?.doi_tuong("x"), Err(LoiCom::SaiKieu(..))));
         let f = DoiTuong::tao_voi("Scripting.FileSystemObject", "FSO", CLSCTX_INPROC_SERVER)?;
         let loi = f.goi("GetFile", vec![chu("C:/khong/co/tep.dgn")]).err();

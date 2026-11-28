@@ -655,6 +655,24 @@ async fn mot<T: NguonToken>(
     if !super::co_sheet(db_url, dr, KHOA_DIA_BAN, db).await? {
         return Ok(None);
     }
+    let (ten_xa, cap_xa) = match xa_cua(kn, db).await? {
+        Some((t, c)) => (Some(t), c),
+        None => (None, cau_hinh::khai_bao::cap_dau("", &cau_hinh::khai_bao::CAP_XA)),
+    };
+    // phường / đặc khu: chữ TDP… — bản Python dựng (28/11/2026)
+    if loi::thon::chu_thon(cap_xa) != "thôn" {
+        return Err(nhuong("địa bàn phường / đặc khu"));
+    }
+    let co_so = co_so(kn, db).await?;
+    let Some(ten_xa) = ten_xa.filter(|_| co_so) else {
+        return Ok(None);
+    };
+    dong_bo(db_url, kn, dr, db, &ten_xa, cap_xa, bay_gio).await.map(Some)
+}
+
+/// (tên xã, cấp xã) của địa bàn — cấp như `cap_dia_ban.cap_xa`: Địa chỉ 2 cấp của địa bàn → bảng có sẵn (config.DIA_CHI_2_CAP: chỉ Xã Cẩm
+/// Lý) → ''. Không có địa bàn → None.
+pub async fn xa_cua(kn: &mut PgConnection, db: i64) -> Result<Option<(String, &'static str)>, LoiSheet> {
     let r = sqlx::query(
         "SELECT ten_xa, ma, coalesce(jsonb_typeof(cau_hinh -> 'dia_chi_2_cap') = 'object', false),
                 cau_hinh -> 'dia_chi_2_cap' ->> 'xa_moi' FROM dia_ban WHERE id = $1",
@@ -663,46 +681,54 @@ async fn mot<T: NguonToken>(
     .fetch_optional(&mut *kn)
     .await
     .map_err(loi_csdl)?;
-    let (ten_xa, xa_moi): (Option<String>, String) = match r {
-        Some(r) => {
-            let (ma, co_dc): (String, bool) = (r.try_get(1).map_err(loi_csdl)?, r.try_get(2).map_err(loi_csdl)?);
-            let xa: Option<String> = r.try_get(3).map_err(loi_csdl)?;
-            // cap_dia_ban.cap_xa: Địa chỉ 2 cấp của địa bàn → bảng có sẵn (config.DIA_CHI_2_CAP: chỉ Xã Cẩm Lý) → ''
-            let xa = match (co_dc, xa) {
-                (true, x) => x.unwrap_or_default(),
-                (false, _) if ma == "bac_ninh/cam_ly" => "Xã Cẩm Lý".to_string(),
-                _ => String::new(),
-            };
-            (r.try_get(0).map_err(loi_csdl)?, xa)
-        }
-        None => (None, String::new()),
+    let Some(r) = r else { return Ok(None) };
+    let (ma, co_dc): (String, bool) = (r.try_get(1).map_err(loi_csdl)?, r.try_get(2).map_err(loi_csdl)?);
+    let xa: Option<String> = r.try_get(3).map_err(loi_csdl)?;
+    let xa_moi = match (co_dc, xa) {
+        (true, x) => x.unwrap_or_default(),
+        (false, _) if ma == "bac_ninh/cam_ly" => "Xã Cẩm Lý".to_string(),
+        _ => String::new(),
     };
-    // phường / đặc khu: chữ TDP… — bản Python dựng (28/11/2026)
-    let cap_xa = cau_hinh::khai_bao::cap_dau(&xa_moi, &cau_hinh::khai_bao::CAP_XA);
+    let ten_xa: String = r.try_get(0).map_err(loi_csdl)?;
+    Ok(Some((ten_xa, cau_hinh::khai_bao::cap_dau(&xa_moi, &cau_hinh::khai_bao::CAP_XA))))
+}
+
+/// `so_theo_doi_sheet.co_so`: địa bàn có dòng nào ở sheet THEO DÕI của sổ không.
+pub async fn co_so(kn: &mut PgConnection, db: i64) -> Result<bool, LoiSheet> {
+    Ok(
+        sqlx::query("SELECT id FROM theo_doi_thua WHERE dia_ban_id = $1 AND tab = $2 LIMIT 1")
+            .bind(db)
+            .bind(TAB)
+            .fetch_optional(&mut *kn)
+            .await
+            .map_err(loi_csdl)?
+            .is_some(),
+    )
+}
+
+/// `so_theo_doi_sheet.dong_bo` (cũng là nút Mở trên Google Sheets): Sheet của địa bàn mang đúng sổ hiện có — dựng + tải lên khi dấu đổi,
+/// chưa có thì tạo → id Sheet. Phường / đặc khu (chữ TDP — bản Python dựng): nhường.
+pub async fn dong_bo<T: NguonToken>(
+    db_url: &str,
+    kn: &mut PgConnection,
+    dr: &Drive<T>,
+    db: i64,
+    ten_xa: &str,
+    cap_xa: &'static str,
+    bay_gio: &str,
+) -> Result<String, LoiSheet> {
     if loi::thon::chu_thon(cap_xa) != "thôn" {
         return Err(nhuong("địa bàn phường / đặc khu"));
     }
-    let co_so = sqlx::query("SELECT id FROM theo_doi_thua WHERE dia_ban_id = $1 AND tab = $2 LIMIT 1")
-        .bind(db)
-        .bind(TAB)
-        .fetch_optional(&mut *kn)
-        .await
-        .map_err(loi_csdl)?
-        .is_some();
-    let Some(ten_xa) = ten_xa.filter(|_| co_so) else {
-        return Ok(None);
-    };
-    let ten_sheet = ten(&ten_xa);
+    let ten_sheet = ten(ten_xa);
     let mut ban = BanSo {
         kn,
         db,
-        ten_xa: ten_xa.clone(),
+        ten_xa: ten_xa.to_string(),
         cap_xa,
         bay_gio: bay_gio.to_string(),
     };
-    dong_bo_chung(db_url, dr, KHOA_DIA_BAN, db, &ten_xa, &ten_sheet, &mut ban)
-        .await
-        .map(Some)
+    dong_bo_chung(db_url, dr, KHOA_DIA_BAN, db, ten_xa, &ten_sheet, &mut ban).await
 }
 
 #[cfg(test)]
