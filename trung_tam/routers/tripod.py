@@ -188,8 +188,8 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
     if l['kieu'] != 'don' and d['loai'] == 'GT':
         _hen_gt(request, bg, h, t)                 # dò thẻ / làm rõ / xoay sau khi máy tính đã được báo
     if l['kieu'] != 'don' and doi_bia:
-        # đọc mã bìa (RapidOCR, ~10 giây trên máy chủ ARM) xếp SAU việc báo máy tính: việc nền chạy lần lượt — xếp trước thì máy tính
-        # chờ OCR xong mới thấy ảnh (19/11/2026 thử trên S22: điện thoại gửi ảnh 1,2 giây, máy tính chờ 13 giây)
+        # đọc mã bìa (RapidOCR, ~10 giây trên máy chủ ARM): một việc trong hàng việc, máy làm việc đọc sau — máy tính không chờ OCR
+        # (19/11/2026 thử trên S22 khi còn đọc trong tiến trình API: điện thoại gửi ảnh 1,2 giây, máy tính chờ 13 giây)
         _hen_doc_bia(request, bg, phien, h)
     return {'ok': True, 'nhan': l['nhan'], 'anh_goc': kq['anh_goc']}
 

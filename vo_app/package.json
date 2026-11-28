@@ -26,7 +26,7 @@
   "dependencies": {
     "@iconify/vue": "5.0.5",
     "@nuxt/ui": "4.12.0",
-    "@tauri-apps/api": "2.12.4",
+    "@tauri-apps/api": "2.12.5",
     "@tauri-apps/plugin-store": "2.5.1",
     "tailwindcss": "4.3.5",
     "vue": "3.5.45",
@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@iconify-json/lucide": "1.2.153",
-    "@tauri-apps/cli": "2.12.4",
+    "@tauri-apps/cli": "2.12.6",
     "@types/node": "24.10.1",
     "@vitejs/plugin-vue": "6.0.10",
     "happy-dom": "21.0.4",

@@ -279,7 +279,14 @@ def khach_moi(app_thu, phien):
             kh = http_that.may_khach(app, lambda: phien.commit() if threading.get_ident() == luong else None, headers)
         else:
             from fastapi.testclient import TestClient
-            kh = TestClient(app, raise_server_exceptions=False, headers=headers)
+
+            class Khach(TestClient):
+                """Sau mỗi yêu cầu, máy làm việc làm việc đọc mã bìa vừa xếp (gia_lap.lam_doc_bia) — như máy chủ thử của chế độ HTTP."""
+                def request(self, *a, **k):
+                    r = super().request(*a, **k)
+                    GL.lam_doc_bia(app)
+                    return r
+            kh = Khach(app, raise_server_exceptions=False, headers=headers)
         mo.append(kh.__enter__())
         return kh
     yield tao
