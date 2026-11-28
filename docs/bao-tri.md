@@ -328,6 +328,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 28/11/2026 | PC-6 (b): so ngẫu nhiên bản Python ↔ banin_loi cho 85 hàm lõi (300 ca / hàm trong pytest, 20000 ở bước lượt dài của kiem.yml); ~7,7 triệu cặp, không lệch (#857) |
 | 28/11/2026 | Chia sẻ Google Sheet (Sổ theo dõi, Báo cáo ngày, Danh sách phân loại): Bỏ người xem với email rỗng không còn xóa nhầm quyền "bất kỳ ai có link" — quyền không mang email không khớp; Python + Rust `kho_drive` (#858) |
 | 28/11/2026 | KT-6: giới hạn đăng nhập đếm ở bảng UNLOGGED `gioi_han_dang_nhap` (migration a7d3f1c9e5b2), chung mọi tiến trình; nhớ IP bị chặn trong tiến trình (429 ngay, không hỏi CSDL), cổng đếm riêng 2 chỗ, lỗi CSDL lúc đếm 503; nhớ đệm bản đồ giữ nguyên (đệm đọc, mốc hỏi lại CSDL mỗi lượt) (#856) |
+| 28/11/2026 | Kiểm tra cửa Rust: `test_cua_rust_ghi` loại ba tuyến ảnh Tiếp nhận (Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ — so ở `test_cua_rust_tiep_nhan_anh.py`) khỏi danh sách chuỗi chung phải phủ; main đỏ sau #853 (#860) |
 
 ---
 
