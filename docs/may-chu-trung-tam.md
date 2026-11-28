@@ -639,7 +639,7 @@ Sổ theo dõi của địa bàn nằm trong CSDL thay cho `THEO_DOI_GCN.xlsx` (
 
 ## 5i. Đẩy dữ liệu từ máy quản trị lên máy chủ
 
-Các lệnh `trung_tam.quan_tri nhap-…` (mục 5c–5h) đọc file ngay trên máy chủ — chỉ dùng được khi máy chủ và thư mục `data/` cùng một máy (máy dev). Máy chủ thật không có `data/`: máy quản trị **đẩy lên qua mạng** (`trung_tam/day_len.py` ở máy quản trị, `trung_tam/routers/nhap.py` ở máy chủ).
+Các lệnh `trung_tam.quan_tri nhap-…` (mục 5c–5h) đọc file ngay trên máy chủ — chỉ dùng được khi máy chủ và thư mục `data/` cùng một máy (máy dev). Máy chủ thật không có `data/`: máy quản trị **đẩy lên qua mạng** (`trung_tam/day_len.py` ở máy quản trị, `trung_tam/routers/nhap.py` ở máy chủ). Từ 28/11/2026 quản trị viên còn xếp được lượt đẩy từ xa — nút **Đẩy dữ liệu từ máy quản trị** của trang Tiến độ xếp việc `day_len` cho máy thợ trên máy quản trị, Bước 1 phân loại xong thì máy chủ tự xếp (mục 5n, *Đẩy dữ liệu từ máy quản trị qua máy thợ*).
 
 ```text
 python -X utf8 -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--bo-qua-ban-do]
@@ -996,6 +996,13 @@ Trang chọn **thư mục của một đơn vị** (chứa các thư mục hồ 
 - Kế hoạch: `xuat_ban_do.py --bo <bộ> --dgn …` (`--ghi-de` khi chọn; `--to <tờ>` khi việc mang `so_to` — trang Quản trị đọc lại đúng một file thành tờ N); kéo các `.dgn` + tờ JSON đã đọc lần trước của bộ (không `--ghi-de`: file tổng không đè tờ đọc từ file riêng); đẩy `ban_do/<bộ>/` trừ `raw/` và `*.pid`. Máy chủ ghi các tờ `<tờ>.json` vào `to_ban_do`, `ket_qua.to` = `{them, sua, khong_doi, loi}`.
 - MicroStation chạy ngầm qua COM trên máy thợ như trang Quản trị → Bộ bản đồ (chỉ một lượt đọc một lúc, từ chối khi người dùng đang mở MicroStation — [cac-buoc.md](cac-buoc.md) mục 10).
 - Đo (15/11/2026, máy thợ + máy chủ cục bộ, MicroStation V8i thật, bộ `cam_ly` của Cẩm Lý trên địa bàn giả): tờ 21 (54 KB) 28 giây kể cả khởi động MicroStation, 0 thửa như bản máy quản trị đã đọc; **tờ 30 (4,3 MB) 25 giây, 727 thửa — đúng bằng bản máy quản trị đã đọc**; MicroStation tắt sau khi đọc.
+
+**Đẩy dữ liệu từ máy quản trị qua máy thợ** (việc `day_len`, 28/11/2026 — `docs/ke-hoach-cai-thien.md` CN-4): trang Tiến độ chỉ đủ số khi dữ liệu ở `data/` của máy quản trị đã được đẩy (mục 5i, 5t) — trước phải ngồi ở máy đó chạy lệnh. Nay:
+
+- `POST /api/v1/dia-ban/{id}/day-len` (**quản trị viên**; nút **Đẩy dữ liệu từ máy quản trị** của trang Tiến độ — [giao-dien.md](giao-dien.md) mục 7b) `{ten_may?}` → 201 việc `day_len`, `tham_so` `{ma: <mã địa bàn>, may_tho: <id máy thợ>}`, `khoa_trung` `day_len` (một việc đẩy mở mỗi địa bàn — `409 da_co`). Máy thợ nhận: máy thợ đang chạy (hỏi việc trong 10 phút) có `day_len` trong danh sách loại nó báo (`PUT /tho/thong-tin` → `thiet_bi.thong_tin.loai`) và có mã địa bàn trong danh sách `dia_ban` nó báo cùng lúc (mã các `data/<tỉnh>/<xã>/thon.json` của máy — `tho.cac_dia_ban_may`; trường tùy chọn, máy không nhận `day_len` không gửi; cửa Rust nhường Python khi thân có trường này), máy cùng tên `ten_may` trước, rồi máy thợ của người bấm, rồi máy dùng gần nhất (`may_tho.may_tho_day_len`); không có → `409 chua_co_may_tho` kèm cách bật máy thợ.
+- **Bước 1 Phân loại xong** (trong giao dịch báo xong, sau Bước 2 — `may_tho.xep_day_len_sau_buoc_1`): có máy thợ nhận (có dữ liệu của địa bàn) thì máy chủ tự xếp việc đó (`tham_so.tu_dong` + `bo_qua_ban_do` — máy thợ thêm `--bo-qua-ban-do`: bộ bản đồ gốc từ máy quản trị chưa mang dấu sửa trên web nên lượt đẩy bản đồ có thể xóa tờ vừa đọc DGN trên web / thay tờ đọc lại bằng bản cũ của máy; nút bấm tay vẫn đẩy bản đồ và câu gợi ý của nút nói rõ điều đó; người xếp = người xếp Bước 1, `ket_qua.day_len` = `{viec_id, moi}`; việc đẩy đang mở → dùng việc đó, `moi` false); không có → không xếp gì (không để việc chờ vô hạn khi không ai nhận).
+- Máy thợ (`trung_tam/tho.py` `lam_day_len`) **tự dựng lệnh** — máy chủ chỉ gửi mã địa bàn, máy thợ kiểm dạng `<tỉnh>/<xã>` (sai → từ chối, không chạy gì) và có `data/<mã>/thon.json` của chính nó — thư mục trong git như `data/templates/excel` không phải địa bàn (không có → việc lỗi *Máy thợ này (…) không có dữ liệu của địa bàn …*): `python -m trung_tam.day_len <mã> --may-chu <địa chỉ máy chủ của máy thợ> --keo-khai-bao` (lấy khai báo địa bàn đang có trên máy chủ về trước — trên bản web khai báo sửa ở trang Quản trị — rồi đẩy mặc định: địa bàn, các sổ, sổ đơn, bản đồ (trừ việc tự xếp sau Bước 1), báo cáo gom, mốc chụp; không đẩy phiên OCR nào, không cờ `--ghi-de…`). Lệnh dùng phiên app Bá Nin đã đăng nhập ở máy đó (Credential Manager — như chạy tay; khóa thợ không gọi được tuyến `/nhap`). Mã thoát 0 → xong; mã 1 sau dòng `Xong: N mục không đẩy được.` → xong kèm `canh_bao` (dòng Xong + ≤ 3 dòng ✗ cuối); dừng trước đó (chưa đăng nhập app…) → việc lỗi *Đẩy dữ liệu không được: <câu của lệnh>*. Nhật ký gửi dần như mọi việc của máy thợ.
+- Máy thợ Python mặc định nhận `day_len` chỉ khi máy có `data/<tỉnh>/<xã>/thon.json` (`tho.co_du_lieu_may` — máy quản trị); `--loai` khai tay thì theo đó. Tác vụ Task Scheduler ghi cứng danh sách loại lúc `cai-tu-chay`: máy quản trị đã cài trước 28/11/2026 phải chạy lại `cai-tu-chay` một lần. **Máy thợ bản Rust** (`banin-tho`) chưa có loại này — không báo nhận nên không bao giờ được giao; cửa Rust chuyển tuyến `day-len` sang Python (không có bản Rust tuyến). Test: `tests/may_chu_trung_tam/test_day_len_may_tho.py`.
 
 **Đổi tên theo mã GCN trên máy thợ** (người dùng chốt 15/11/2026: thư mục PDF quét — có khi hàng trăm GB — nằm ở máy thợ, không tải lên máy chủ). Lõi đọc / đổi là `scripts/doi_ten_gcn.py` như trang Đổi tên theo mã GCN trên máy ([cac-buoc.md](cac-buoc.md) mục 5d); bộ nhớ đọc mã nằm ở `data/_he_thong/doi_ten/` của chính máy thợ, nên kế hoạch tính lại lúc đổi khớp đúng lần đọc.
 
@@ -1460,11 +1467,11 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 
 | Nhóm | Số tuyến |
 |---|---:|
-| Máy chủ Python (`trung_tam/routers/`) | 275 |
+| Máy chủ Python (`trung_tam/routers/`) | 276 |
 | Cửa Rust — tuyến đọc (`tuyen::BANG`) | 70 |
 | Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 104 |
 | Cửa Rust — tuyến tệp (`tep::BANG`) | 19 |
-| Tuyến Python chưa có bản Rust | 82 |
+| Tuyến Python chưa có bản Rust | 83 |
 
 **Tuyến GET đã chuyển** — **70 tuyến đọc** (`GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`) và **19 tuyến tệp** (bảng `BANG` ở `src/tep/mod.rs` — hai dòng cuối bảng):
 
