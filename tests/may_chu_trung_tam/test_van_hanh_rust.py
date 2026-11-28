@@ -645,6 +645,24 @@ def test_kiem_tra_on_va_bao_da_on(nhi_phan, tmp_path):
     so(py, rs)
 
 
+@pytest.mark.parametrize('ra, mong', [
+    ('3|0|1|\n', ('3 việc chờ quá 60 phút chưa máy nào nhận, không máy nào đang làm việc', '1 việc đang làm đã hết hạn thuê')),
+    ('0|0|2|\n', ('2 việc đang làm',)),
+    ('0|2|0|Máy thợ Đông, thợ của người dùng id 7\n',
+     ('2 việc chờ quá 60 phút nhắm máy Máy thợ Đông, thợ của người dùng id 7 — chỉ máy đó nhận được',)),
+    ('1|1|0|Máy X\n', ('1 việc chờ quá 60 phút chưa máy nào nhận', '1 việc chờ quá 60 phút nhắm máy Máy X')),
+    ('x|1|0|\n', ()), ('3|1\n', ()), ('1|2|0|\n3|4|0|\n', ()), ('', ())])
+def test_kiem_tra_bao_viec_ton(nhi_phan, tmp_path, ra, mong):
+    """PC-1: việc chờ quá 60 phút (không máy nhận được nào đang làm — việc thường / việc nhắm máy, câu báo riêng) / việc đang làm hết hạn
+    thuê → kiem-tra báo (ntfy); psql trả lạ thì không báo, hai bản như nhau (cả câu SQL)."""
+    py, rs = hai_ban(nhi_phan, tmp_path, lambda goc, dr, port: _the_gioi_kiem(goc, port), ['kiem-tra'],
+                     {'stat': [{'ra': '1000 600 4096\n'}], 'psql': [{'khop': 'from viec', 'ra': ra}]})
+    assert py['ma'] == 0, py['stderr']
+    assert all(m in py['ra'][-1] for m in mong) and (mong or py['ra'][-1] == 'ổn'), py['ra']
+    assert any('from viec' in g for g in py['goi'])
+    so(py, rs)
+
+
 def test_kiem_tra_co_chuyen_nhac_lai_va_token_bi_tu_choi(nhi_phan, tmp_path):
     t = time.time() - 7 * 3600
     cb = {'dia': {'tu': t, 'gui': t, 'cau': 'đĩa cũ'}, 'cu': {'tu': t, 'gui': t, 'cau': 'vấn đề đã hết'}}
