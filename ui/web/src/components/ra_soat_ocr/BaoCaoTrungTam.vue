@@ -309,6 +309,7 @@ const ghiHop = useHanhDong(async () => {
           </div>
           <template v-if="dsGom.length">
             <p class="text-sm font-medium">Phiên đưa vào báo cáo</p>
+            <!-- không chia trang có chủ đích: mỗi thôn chọn một, hai dòng (kèm đơn) — vài chục dòng là nhiều nhất, cuộn trong khung -->
             <BangDuLieu :cot="COT_GOM" :dong="dsGom" khoa-dong="ma" :nhan-dong="p => p.ma" :co-trang="0" :cao="240" khong-tim />
             <UAlert v-for="p in dsGom.filter(x => x.loi)" :key="`loi-${p.ma}`" color="error" variant="subtle"
                     :description="`Bảng rà soát ${p.thon}${p.don ? ' (đơn)' : ''}: ${p.loi} — bỏ ${chuTn} đó khỏi báo cáo gom.`" />
@@ -343,7 +344,7 @@ const ghiHop = useHanhDong(async () => {
         <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
 
         <p class="text-sm font-medium">Báo cáo đã xuất{{ caXa && motPhien === null ? ` (gom nhiều ${chuTn})` : '' }}</p>
-        <BangDuLieu :cot="COT" :dong="dsHien" khoa-dong="id" :nhan-dong="b => b.ten" :dang-tai="dangTai" :co-trang="0" khong-tim
+        <BangDuLieu :cot="COT" :dong="dsHien" khoa-dong="id" :nhan-dong="b => b.ten" :dang-tai="dangTai" khong-tim
                     :trong="caXa && motPhien === null ? 'Chưa xuất báo cáo gom nào' : 'Phiên này chưa xuất báo cáo nào'">
           <template #o-ten="{ dong }">
             <span>{{ dong.ten }}</span>
