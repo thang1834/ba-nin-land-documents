@@ -22,8 +22,11 @@ pub struct CauHinh {
     pub han_phien_web_gio: i32,
     pub nguon_goc: Vec<String>,
     pub google_web_client_id: String,
-    /// Máy chủ nối Google Drive (chỉ để báo trang có nút Google Sheet; cửa không gọi Drive).
+    /// Máy chủ nối Google Drive (TRUNG_TAM_KHO_DRIVE_TOKEN đặt): trang có nút Google Sheet.
     pub co_drive: bool,
+    /// File token Drive của tài khoản kho (TRUNG_TAM_KHO_DRIVE_TOKEN) — tuyến Google Sheet / chia sẻ (tuyen_ghi/google_sheet.rs) đọc mỗi lần
+    /// gọi như `kho_drive.tao_drive`.
+    pub kho_drive_token: Option<PathBuf>,
     /// Thư mục kho tệp (TRUNG_TAM_KHO_TEP, trung_tam/kho_tep.py) — tuyến nhận ảnh ghi vào đây; không đặt thì Python trả 503.
     pub kho_tep: Option<PathBuf>,
     pub web_dist: PathBuf,
@@ -121,6 +124,7 @@ pub fn doc(tham_so: impl Iterator<Item = String>) -> Result<ThamSo, String> {
         },
         google_web_client_id: lay("TRUNG_TAM_GOOGLE_WEB_CLIENT_ID").unwrap_or_default().trim().to_string(),
         co_drive: lay("TRUNG_TAM_KHO_DRIVE_TOKEN").is_some(),
+        kho_drive_token: lay("TRUNG_TAM_KHO_DRIVE_TOKEN").map(PathBuf::from),
         kho_tep: lay("TRUNG_TAM_KHO_TEP").map(PathBuf::from),
         web_dist: lay("TRUNG_TAM_WEB_DIST").map_or_else(|| Path::new("ui").join("web").join("dist"), PathBuf::from),
         web_dist_cu: lay("TRUNG_TAM_WEB_DIST_CU")

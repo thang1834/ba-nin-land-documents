@@ -242,6 +242,36 @@ def test_dung_giua_luc_doc_giu_phan_da_doc(tmp_path, dia_ban_tam, monkeypatch):
     assert json.loads(ra.read_text(encoding='utf-8'))['tom_tat_doc'].startswith('**Nhật ký đọc mã** — đã đọc **3/3** file')
 
 
+def test_ban_rust_nhuong_tiep_thi_doc_not_khong_doc_lai(tmp_path, dia_ban_tam, monkeypatch):
+    """`banin doi-ten-gcn` (BANIN_LENH_RUST) thoát lenh_rust.MA_NHUONG_TIEP (đã đọc một phần, gặp dạng lạ giữa lượt): bản Python chạy
+    tiếp BỎ --doc-lai — chỉ đọc file bộ nhớ chưa có, không đọc lại phần bản Rust đã đọc. Mã khác của bản Rust trả nguyên; None → Python."""
+    import lenh_rust
+    dt = tho_doi_ten._dt()
+    tm = tmp_path / 'quet'
+    tm.mkdir()
+    for ten in ('1.pdf', '2.pdf'):
+        (tm / ten).write_bytes(b'%PDF')
+    da_doc = []
+
+    def doc_ma(p, luong=None, **kw):
+        da_doc.append(p.name)
+        return {'ma': 'CI 540230', 'can_kiem': False, 'ly_do': '', 'ung_vien': ['CI 540230'], 'trang': 1,
+                'phieu': {'CI 540230': {'phieu': 4, 'diem': 0.99, 'sach': True}}, 'khung': None, 'anh': b'jpeg'}
+    monkeypatch.setattr(dt, 'doc_ma_pdf', doc_ma)
+    ra = tmp_path / 'ra.json'
+    argv = ['doc', '--doc-lai', '--thu-muc', str(tm), '--ra', str(ra)]
+    goi = []
+    monkeypatch.setattr(lenh_rust, 'chay_lenh', lambda ten, a, goc=None: goi.append((ten, list(a))) or lenh_rust.MA_NHUONG_TIEP)
+    lai = []
+    monkeypatch.setattr(dt, 'doc_lai_tu_dau', lambda tm: lai.append(tm))
+    assert tho_doi_ten.main(argv) == 0
+    assert goi == [('doi-ten-gcn', argv)] and lai == [] and da_doc == ['1.pdf', '2.pdf'] and ra.is_file()
+    monkeypatch.setattr(lenh_rust, 'chay_lenh', lambda ten, a, goc=None: 0)
+    da_doc.clear()
+    ra.unlink()
+    assert tho_doi_ten.main(argv) == 0 and da_doc == [] and not ra.exists()     # bản Rust làm xong: không chạy Python
+
+
 def test_may_khac_khong_nhan_viec_nham_may_nay(phien, tho_khach, thu_muc):
     _, kh, tb_id = tho_khach
     db = M.DiaBan(ma='t/y', ten_tinh='T', ten_xa='Y')

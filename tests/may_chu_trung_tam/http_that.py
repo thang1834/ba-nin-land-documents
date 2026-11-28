@@ -80,6 +80,8 @@ def bien_may_chu(cau_hinh, thu_muc):
         'TRUNG_TAM_WEB_DIST': cau_hinh.web_dist, 'TRUNG_TAM_WEB_DIST_CU': cau_hinh.web_dist_cu, 'TRUNG_TAM_WEB_GOC': cau_hinh.web_goc,
         'TRUNG_TAM_CHAM_MS': str(cau_hinh.cham_ms),
         'BANIN_THU_GIA_LAP': str(thu_muc / 'gia_lap'), 'GTDD_DATA_ROOT': str(thu_muc / 'du_lieu'), 'PYTHONUTF8': '1'})
+    if cau_hinh.kho_drive_token:            # Drive tài khoản kho: test có máy chủ Google giả (GOOGLE_GIA — may_chu_thu.py), test_cua_rust_tep (Drive hỏng)
+        bien['TRUNG_TAM_KHO_DRIVE_TOKEN'] = cau_hinh.kho_drive_token
     return bien
 
 

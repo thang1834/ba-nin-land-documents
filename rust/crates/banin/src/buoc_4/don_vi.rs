@@ -412,7 +412,7 @@ fn ocr_cac_ho_so(
     };
     // tọa độ ô: một luồng nền, một máy đọc cho cả lượt
     let (gui_khung, nhan_khung) = mpsc::channel::<(String, PathBuf, Vec<(String, PathBuf)>)>();
-    let khung_trang = Arc::new(Mutex::new(0usize));
+    let khung_trang = Arc::new(Mutex::new((0usize, 0usize))); // (số trang tính được, số trang thử tính)
     let khung_xong = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let mut khung_gui = 0usize;
     let n = groups.len();
@@ -430,9 +430,10 @@ fn ocr_cac_ho_so(
                 for (ma, json_p, pdf) in nhan_khung {
                     let _xong = XongKhung(&kx);
                     match khung::tinh_json(may, &json_p, &pdf) {
-                        Ok(t) => {
+                        Ok((t, thu)) => {
                             if let Ok(mut k) = kt.lock() {
-                                *k += t;
+                                k.0 += t;
+                                k.1 += thu;
                             }
                         }
                         Err(loai) => in_dong(&format!("   · {ma}: không tính được tọa độ ô ({loai})")),
@@ -545,9 +546,17 @@ fn ocr_cac_ho_so(
         }
     });
     if let Some(may) = may {
-        let t = khung_trang.lock().map(|x| *x).unwrap_or(0);
+        let (t, thu) = khung_trang.lock().map(|x| *x).unwrap_or((0, 0));
         if t != 0 {
             in_dong(&format!("   · Tọa độ ô: {t} trang, RapidOCR chạy {}", may.ten));
+        }
+        if thu != 0 && 2 * t <= thu {
+            // `toa_do.canh_bao_khung(toa_do.LOI_TRANG, t, thu)` — máy đọc đã nạp trước lượt nên lỗi trang chỉ là ảnh trang / RapidOCR
+            in_dong(&format!(
+                "   ⚠ Tọa độ ô: chỉ tính được {t}/{thu} trang — ảnh trang hay RapidOCR lỗi; hồ sơ thiếu khung ô trên ảnh, trang Rà soát chỉ \
+                 hiện dải ước lượng. Cách sửa: kiểm PDF của phiên còn mở được không, rồi cài lại thư viện: pip install -r requirements.txt \
+                 -c constraints.txt, rồi chạy Bước 4 --toa-do cho phiên."
+            ));
         }
     }
     for ma in &bo {

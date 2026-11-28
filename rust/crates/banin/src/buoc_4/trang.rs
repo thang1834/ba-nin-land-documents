@@ -1,7 +1,8 @@
 //! Đọc mọi trang của một PDF như `extract.read_pdf` (engine 'llm', Tesseract tắt): dựng ảnh trang (`pdf.rs`) ghi PNG vào thư mục tạm của
 //! hồ sơ (`<tên>_p<n>.png` — JSON chỉ giữ tên), lớp chữ ≥ 40 ký tự thì 'text-layer', còn lại gửi LLM (`llm_ocr::doc_trang`) —
-//! `config.LLM_PAGE_WORKERS` trang của một file cùng lúc —, mỗi trang: hỏi hướng (PROMPT_GOC, ảnh 600 px), đọc, trang GCN có dòng ngày ký /
-//! vào sổ thì đọc lại dòng viết tay (PROMPT_VIET_TAY). Câu log từng trang như `llm_page`.
+//! `config.LLM_PAGE_WORKERS` trang của một file cùng lúc —, mỗi trang: hỏi hướng (PROMPT_GOC, ảnh 600 px), đọc, trang có dòng ngày ký /
+//! vào sổ thì đọc lại dòng viết tay (PROMPT_VIET_TAY) — chỉ file GCN (`doc_lai_viet_tay`, 28/11/2026: thẻ CCCD có nhãn "Ngày, tháng, năm
+//! sinh", trước đây trang GT nào cũng bị gửi thêm một lần vô ích). Câu log từng trang như `llm_page`.
 //!
 //! Lớp chữ (`text_layer` = pypdf `extract_text`) chưa có bản Rust: PDF mà pdfium thấy có chữ thì hỏi trợ thủ Python
 //! `scripts/ocr/lop_chu.py` (bản Python chính `text_layer`); không chạy được → lỗi của PDF (nơi gọi đã nhường trước khi ghi gì nếu biết
@@ -31,6 +32,12 @@ pub const LLM_PAGE_WORKERS: usize = 4;
 pub const LLM_TIMEOUT: f64 = 75.0;
 /// `config.LLM_RETRY_MAX_SIDE`
 pub const LLM_RETRY_MAX_SIDE: u32 = 1400;
+/// `config.LLM_MAX_SIDE_GT` (0 = `LLM_MAX_SIDE` của crate llm_ocr): cạnh dài ảnh gửi model cho file GT
+pub const LLM_MAX_SIDE_GT: u32 = 1400;
+/// `config.LLM_MAX_SIDE_GCN` (0 = `LLM_MAX_SIDE` của crate llm_ocr): cạnh dài ảnh gửi model cho file GCN
+pub const LLM_MAX_SIDE_GCN: u32 = 0;
+/// `config.LLM_QR_THE`: trang GT có đúng một mã QR CCCD đọc được trên máy thì lấy thẻ từ mã, không gửi model
+pub const LLM_QR_THE: bool = false;
 
 /// Một trang đã đọc: dữ liệu cho đọc trường + mục `pages` của JSON hồ sơ.
 pub struct TrangDoc {
@@ -163,14 +170,22 @@ struct TrangLlm {
 }
 
 /// `extract.llm_page` → (trang | None, lý do)
-fn llm_page(llm: &Llm, anh: &AnhTam, ten_file: &str, so_trang: i64, so: &Mutex<JTu>) -> Result<(Option<TrangLlm>, String), LoiHoSo> {
+fn llm_page(
+    llm: &Llm,
+    anh: &AnhTam,
+    ten_file: &str,
+    so_trang: i64,
+    doc_lai_viet_tay: bool,
+    max_side: Option<u32>,
+    so: &Mutex<JTu>,
+) -> Result<(Option<TrangLlm>, String), LoiHoSo> {
     let t0 = Instant::now();
     // detect_rotation(ROTATE_DETECT='llm'): lỗi bất kỳ → 0
     let rot = match transcribe(llm, anh, 0, Some(PROMPT_GOC), Some(600), so) {
         Ok((Some(t), _)) => goc_tra_loi(t.trim()),
         _ => 0,
     };
-    let (text, how) = transcribe(llm, anh, rot, None, None, so)?;
+    let (text, how) = transcribe(llm, anh, rot, None, max_side, so)?;
     let Some(text) = text else {
         let mo_ta = mo_ta_nguyen_nhan(nguyen_nhan(&how), std::slice::from_ref(&how)).unwrap_or_else(|_| how.clone());
         in_dong(&format!(
@@ -181,8 +196,8 @@ fn llm_page(llm: &Llm, anh: &AnhTam, ten_file: &str, so_trang: i64, so: &Mutex<J
     };
     let text = nfc(&text.replace('\r', ""));
     let mut focus = String::new();
-    if co_dong_viet_tay(&text) {
-        let (t2, _) = transcribe(llm, anh, rot, Some(PROMPT_VIET_TAY), None, so)?;
+    if doc_lai_viet_tay && co_dong_viet_tay(&text) {
+        let (t2, _) = transcribe(llm, anh, rot, Some(PROMPT_VIET_TAY), max_side, so)?;
         focus = nfc(&t2.unwrap_or_default().replace('\r', ""));
     }
     in_dong(&format!(
@@ -238,13 +253,90 @@ struct AnhTam {
     h: u32,
 }
 
+/// `extract.tach_qr_the` → `extract.van_ban_qr`: văn bản trang thẻ dựng từ chuỗi mã QR CCCD (None: không phải QR CCCD).
+fn van_ban_qr(chuoi: &str) -> Option<(String, String)> {
+    let p: Vec<&str> = chuoi.split('|').map(str::trim).collect();
+    let so = *p.first()?;
+    let ten = p.get(2).copied().unwrap_or_default();
+    if !(so.chars().count() == 12 && so.chars().all(|c| c.is_ascii_digit())) || ten.is_empty() {
+        return None;
+    }
+    let mut ns = p.get(3).copied().unwrap_or_default().to_string();
+    if ns.chars().count() == 8 && ns.chars().all(|c| c.is_ascii_digit()) {
+        ns = format!("{}/{}/{}", &ns[..2], &ns[2..4], &ns[4..]);
+    }
+    let ten = ten.split_whitespace().collect::<Vec<_>>().join(" ");
+    Some((
+        so.to_string(),
+        format!(
+            "CĂN CƯỚC CÔNG DÂN (đọc từ mã QR)
+Số / No.: {so}
+Họ và tên / Full name:
+{}
+Ngày sinh / Date of birth: {ns}
+Giới tính / Sex: {}
+Nơi thường trú / Place of residence: {}",
+            ten.to_uppercase(),
+            p.get(4).copied().unwrap_or_default(),
+            p.get(5).copied().unwrap_or_default()
+        ),
+    ))
+}
+
+/// `extract.qr_the_trang`: ảnh trang (RGB thô) → văn bản thẻ từ mã QR khi trang có đúng một mã QR CCCD giải được (cùng số tính một),
+/// mã 7 trường, và không có mã nào thấy mà không giải được; còn lại None (gửi model). Ảnh xám như `Image.convert('L')` của Pillow.
+fn qr_the_trang(anh: &AnhTam) -> Option<String> {
+    let b = std::fs::read(&anh.tep).ok()?;
+    let d: Vec<u8> = b
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| ((u32::from(p[0]) * 19595 + u32::from(p[1]) * 38470 + u32::from(p[2]) * 7471 + 0x8000) >> 16) as u8)
+        .collect();
+    let xam = anh::Mat {
+        w: anh.w as usize,
+        h: anh.h as usize,
+        c: 1,
+        d,
+    };
+    let (ds, hong) = anh::qr::ma_trang(&xam);
+    if hong > 0 {
+        return None;
+    }
+    // (số, văn bản, số trường của mã)
+    let mut theo: Vec<(String, String, usize)> = Vec::new();
+    for c in &ds {
+        let Some((so, t)) = van_ban_qr(c) else { continue };
+        let n = c.split('|').count();
+        match theo.iter_mut().find(|x| x.0 == so) {
+            Some(x) => (x.1, x.2) = (t, n), // dict Python: cùng số thì mã sau ghi đè
+            None => theo.push((so, t, n)),
+        }
+    }
+    // chỉ mã 7 trường (thẻ gắn chip 2021, mã ở mặt trước cùng địa chỉ); mã 11 trường (căn cước 2024, mặt sau): model đọc
+    match theo.as_slice() {
+        [(_, t, 7)] => Some(t.clone()),
+        _ => None,
+    }
+}
+
 /// Tên số chữ: số ký tự (code point) như `len()` của Python
 fn dai(s: &str) -> usize {
     s.chars().count()
 }
 
-/// `extract.read_pdf(pdf, tam, engine='llm')`. Trang lỗi LLM → status 'loi'. `so`: sổ đếm lời gọi model của hồ sơ.
-pub fn read_pdf(llm: &Llm, pdf_path: &Path, tam: &Path, so: &Mutex<JTu>) -> Result<Vec<TrangDoc>, LoiHoSo> {
+/// `extract.read_pdf(pdf, tam, engine='llm', doc_lai_viet_tay, max_side, qr_the)`. Trang lỗi LLM → status 'loi'. `max_side`: cạnh dài ảnh
+/// của lượt đọc trang (None = `LLM_MAX_SIDE`). `qr_the`: trang có mã QR CCCD đọc được (`qr_the_trang`) thành engine 'qr', không gửi
+/// model. `so`: sổ đếm lời gọi model của hồ sơ.
+pub fn read_pdf(
+    llm: &Llm,
+    pdf_path: &Path,
+    tam: &Path,
+    doc_lai_viet_tay: bool,
+    max_side: Option<u32>,
+    qr_the: bool,
+    so: &Mutex<JTu>,
+) -> Result<Vec<TrangDoc>, LoiHoSo> {
     let name = pdf_path.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let stem = cau_hinh::tep::than(&name).to_string();
     let anh = pdf::dung_trang(pdf_path).map_err(|e| match e {
@@ -265,9 +357,27 @@ pub fn read_pdf(llm: &Llm, pdf_path: &Path, tam: &Path, so: &Mutex<JTu>) -> Resu
     let co_chu = pdf::co_chu(pdf_path).map_err(|_| LoiHoSo("PdfiumError".into(), "không đọc được chữ".into()))?;
     let layers = if co_chu { lop_chu(llm, pdf_path)? } else { Vec::new() };
     let layer = |n: i64| -> &str { usize::try_from(n - 1).ok().and_then(|i| layers.get(i)).map_or("", String::as_str) };
-    let need: Vec<usize> = (0..rendered.len())
+    let mut need: Vec<usize> = (0..rendered.len())
         .filter(|&i| rendered.get(i).is_some_and(|r| dai(layer(r.0)) < 40))
         .collect();
+    // trang thẻ có mã QR CCCD đọc được trên máy: không gửi model
+    let mut qr: Vec<Option<String>> = (0..rendered.len()).map(|_| None).collect();
+    if qr_the {
+        for &i in &need {
+            let Some((n, a)) = rendered.get(i) else { continue };
+            let t0 = Instant::now();
+            if let Some(t) = qr_the_trang(a) {
+                in_dong(&format!(
+                    "   · {name} trang {n}: {:.1}s mã QR thẻ, không gửi model",
+                    t0.elapsed().as_secs_f64()
+                ));
+                if let Some(o) = qr.get_mut(i) {
+                    *o = Some(t);
+                }
+            }
+        }
+        need.retain(|&i| qr.get(i).is_some_and(Option::is_none));
+    }
     // các trang của một file gửi cùng lúc (LLM_PAGE_WORKERS luồng), kết quả ghép đúng thứ tự trang
     let ket: Mutex<Vec<(usize, KqTrang)>> = Mutex::new(Vec::new());
     let hang: Mutex<std::vec::IntoIter<usize>> = Mutex::new(need.clone().into_iter());
@@ -276,7 +386,7 @@ pub fn read_pdf(llm: &Llm, pdf_path: &Path, tam: &Path, so: &Mutex<JTu>) -> Resu
             s.spawn(|| {
                 while let Some(i) = hang.lock().ok().and_then(|mut h| h.next()) {
                     let Some((n, p)) = rendered.get(i) else { break };
-                    let r = llm_page(llm, p, &name, *n, so);
+                    let r = llm_page(llm, p, &name, *n, doc_lai_viet_tay, max_side, so);
                     if let Ok(mut k) = ket.lock() {
                         k.push((i, r));
                     }
@@ -299,6 +409,13 @@ pub fn read_pdf(llm: &Llm, pdf_path: &Path, tam: &Path, so: &Mutex<JTu>) -> Resu
         if dai(l) >= 40 {
             pages.push(TrangDoc {
                 pr: trang_trong(&name, *n, p, "text-layer", "ok", "", l.to_string(), V::Thuc(100.0)),
+                rotation: 0,
+            });
+            continue;
+        }
+        if let Some(t) = qr.get_mut(i).and_then(Option::take) {
+            pages.push(TrangDoc {
+                pr: trang_trong(&name, *n, p, "qr", "ok", "", t, V::Thuc(0.0)),
                 rotation: 0,
             });
             continue;
@@ -345,6 +462,31 @@ mod test {
             ("2700 90", 90),
         ] {
             assert_eq!(goc_tra_loi(s), g, "{s}");
+        }
+    }
+
+    /// Cùng chuỗi với `test_qr_the_khong_gui_model` (tests/test_ocr_modules.py): văn bản trùng `extract.van_ban_qr`.
+    #[test]
+    fn van_ban_qr_nhu_python() {
+        let (so, t) =
+            van_ban_qr("024060009999|123456789|Nguyễn Văn  Thử|01021960|Nam|Thôn Thử, Xã Thử, Bắc Ninh|15082021").unwrap_or_default();
+        assert_eq!(so, "024060009999");
+        assert_eq!(
+            t,
+            "CĂN CƯỚC CÔNG DÂN (đọc từ mã QR)\nSố / No.: 024060009999\nHọ và tên / Full name:\nNGUYỄN VĂN THỬ\nNgày sinh / Date of birth: \
+             01/02/1960\nGiới tính / Sex: Nam\nNơi thường trú / Place of residence: Thôn Thử, Xã Thử, Bắc Ninh"
+        );
+        assert_eq!(
+            van_ban_qr("024060009999|x|Tên|1960").map(|x| x.1.contains("Date of birth: 1960\n")),
+            Some(true)
+        );
+        for s in [
+            "https://vd.vn",
+            "02406000999|x|Tên",
+            "024060009999|x|",
+            "０２４０６０００９９９９|x|Tên",
+        ] {
+            assert!(van_ban_qr(s).is_none(), "{s}");
         }
     }
 }

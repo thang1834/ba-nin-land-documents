@@ -29,9 +29,10 @@ KHONG_DU_QUYEN = 'khong_du_quyen'       # 403 — không phải admin / không c
 CAN_CAP_NHAT = 'can_cap_nhat'           # 426 — app cũ hơn bản tối thiểu
 CSDL_LOI = 'csdl_loi'                   # 503 — không tới được CSDL
 QUA_TAI = 'qua_tai'                     # 503 — quá nhiều yêu cầu cùng lúc (cổng của phiên CSDL — csdl.Cong, hoặc bể kết nối hết chỗ)
+KHO_CHUA_TAI_DUOC = 'kho_chua_tai_duoc'  # 503 — tệp đã rời bộ đệm, Drive lúc này không tải về được (kho_tep.KhongTaiDuocTep)
 LOI_CHUONG_TRINH = 'loi_chuong_trinh'   # 500
 
-THU_LAI_SAU_GIAY = 3                    # Retry-After của 503 `qua_tai`
+THU_LAI_SAU_GIAY = 3                    # Retry-After của 503 `qua_tai`, `kho_chua_tai_duoc`
 _CHU_MA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'   # không 0/O, 1/I/L: đọc từ ảnh chụp màn hình không nhầm
 
 
@@ -55,9 +56,29 @@ def _json(status, than):
     return JSONResponse(than, status_code=status, headers={'Retry-After': str(than['thu_lai_sau'])} if 'thu_lai_sau' in than else None)
 
 
+def _do_drive(exc):
+    """LoiApi `chua_co_tep` mà tuyến ném trong lúc bắt KhongCoTep (`raise LoiApi(...) from None` vẫn giữ __context__) và lỗi gốc là
+    KhongTaiDuocTep: tệp có trong kho, chỉ là Drive lúc này không tải được — không phải "không còn tệp" (KT-7, 28/11/2026)."""
+    from trung_tam.kho_tep import KhongTaiDuocTep
+    goc = exc.__context__
+    for _ in range(3):
+        if isinstance(goc, KhongTaiDuocTep):
+            return True
+        goc = getattr(goc, '__context__', None)
+    return False
+
+
+def chua_tai_duoc():
+    """503 kèm Retry-After: tệp đang ở kho (Drive), lúc này chưa tải về được — giao diện tự thử lại lệnh đọc (api/trung-tam.ts choThuLai)."""
+    from trung_tam.kho_tep import CAU_CHUA_TAI_DUOC
+    return LoiApi(503, KHO_CHUA_TAI_DUOC, CAU_CHUA_TAI_DUOC, thu_lai_sau=THU_LAI_SAU_GIAY)
+
+
 def gan_bo_bat_loi(app):
     @app.exception_handler(LoiApi)
     async def _loi_api(_req, exc):
+        if exc.ma == 'chua_co_tep' and _do_drive(exc):
+            exc = chua_tai_duoc()
         return _json(exc.status, exc.than())
 
     @app.exception_handler(HetChoBe)

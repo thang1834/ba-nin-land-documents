@@ -472,6 +472,105 @@ def test_llm_engine_transcription_feeds_parser_and_falls_back(tmp_path, monkeypa
     assert llm_ocr.is_quota_error(pages[1].error) and not llm_ocr.is_quota_error(pages[0].error)
 
 
+def test_doc_lai_viet_tay_chi_file_gcn(tmp_path, monkeypatch):
+    """Lượt đọc lại dòng viết tay chỉ cho file GCN (28/11/2026): thẻ CCCD có nhãn "Ngày, tháng, năm sinh" — trước đây trang GT nào
+    cũng bị gửi thêm một lần ảnh đủ cỡ mà phần đọc thẻ không dùng text_focus. read_pdf(doc_lai_viet_tay=False) không gọi lượt đó;
+    process_ho_so truyền False cho file GT, True (mặc định) cho file GCN."""
+    from ocr import llm_ocr
+    pdf = tmp_path / 'AB 123456-GT.pdf'
+    _pdf(pdf, pages=2)
+    goi, canh = [], []
+
+    def fake(image_path, rotation=0, prompt=None, max_side=None, **kw):
+        goi.append(prompt)
+        canh.append(max_side)
+        return ('Ngày 01 tháng 02 năm 2020' if prompt == llm_ocr.PROMPT_VIET_TAY
+                else 'CĂN CƯỚC\nNgày, tháng, năm sinh / Date of birth: 01/02/1960'), 'combo:m'
+    monkeypatch.setattr(llm_ocr, 'transcribe', fake)
+    monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', False)
+    monkeypatch.setattr(config, 'LLM_DOC_LAI_VIET_TAY', True)
+    pages = extract.read_pdf(pdf, tmp_path / 'a', engine='llm', doc_lai_viet_tay=False, max_side=1400)
+    assert goi == [None, None] and canh == [1400, 1400] and all(p.status == 'ok' and not p.text_focus for p in pages)
+    goi.clear()
+    canh.clear()
+    pages = extract.read_pdf(pdf, tmp_path / 'b', engine='llm')
+    assert goi.count(llm_ocr.PROMPT_VIET_TAY) == 2 and all(p.text_focus for p in pages) and set(canh) == {None}
+    from conftest import load_script
+    b4 = load_script('4_ocr_processor.py')
+    ban = []
+    monkeypatch.setattr(b4.config, 'LLM_MAX_SIDE_GT', 1400)
+    monkeypatch.setattr(b4.extract, 'read_pdf', lambda p, d, **kw: ban.append(
+        (Path(p).name, kw.get('doc_lai_viet_tay', True), kw.get('max_side'))) or [])
+    (tmp_path / 'n' / 'HS').mkdir(parents=True)
+    docs = {loai: [ingest.ManifestEntry(ten_file=f'HS-{loai}.pdf', duong_dan=f'HS/HS-{loai}.pdf', ma_ho_so='HS', loai=loai, trang_thai='ok',
+                                        sha256='x')] for loai in ('GCN', 'GT')}
+    b4.process_ho_so('HS', docs, tmp_path / 'n', tmp_path / 'ra', False, 'llm')
+    assert ban == [('HS-GCN.pdf', True, config.LLM_MAX_SIDE_GCN or None), ('HS-GT.pdf', False, 1400)]
+
+
+def test_hang_anh_gui_model_khop_ban_rust():
+    """Cờ cỡ ảnh / QR thẻ của Bước 4 (config) trùng hằng của bản Rust `banin buoc-4` (rust/crates/banin/src/buoc_4/trang.rs): đổi một
+    nơi mà quên nơi kia thì hai bản gửi model khác nhau."""
+    import re
+    rs = (Path(__file__).resolve().parents[1] / 'rust' / 'crates' / 'banin' / 'src' / 'buoc_4' / 'trang.rs').read_text(encoding='utf-8')
+    hang = dict(re.findall(r'pub const (LLM_\w+): \w+ = ([\w.]+);', rs))
+    assert (int(hang['LLM_MAX_SIDE_GT']), int(hang['LLM_MAX_SIDE_GCN']), hang['LLM_QR_THE'] == 'true') == \
+        (config.LLM_MAX_SIDE_GT, config.LLM_MAX_SIDE_GCN, config.LLM_QR_THE)
+
+
+QR_THE = '024060009999|123456789|Nguyễn Văn  Thử|01021960|Nam|Thôn Thử, Xã Thử, Bắc Ninh|15082021'
+
+
+def _pdf_qr(path, *trang):
+    """PDF giả: mỗi trang một ảnh trắng có các mã QR (chuỗi) cạnh nhau — () = trang không mã."""
+    zxingcpp = pytest.importorskip('zxingcpp')
+    imgs = []
+    for ds in trang:
+        im = Image.new('L', (620, 420), 255)
+        for i, c in enumerate(ds):
+            q = Image.fromarray(__import__('numpy').array(zxingcpp.write_barcode_to_image(
+                zxingcpp.create_barcode(c, zxingcpp.BarcodeFormat.QRCode), scale=2)))
+            im.paste(q, (20 + 300 * i, 40))
+        imgs.append(im.convert('RGB'))
+    imgs[0].save(path, 'PDF', save_all=True, append_images=imgs[1:], resolution=72)
+
+
+def test_qr_the_khong_gui_model(tmp_path, monkeypatch):
+    """Trang GT có đúng một mã QR CCCD (config.LLM_QR_THE, 28/11/2026): văn bản thẻ dựng từ mã (engine 'qr'), không gọi model; đọc
+    thẻ ra đúng số / họ tên / ngày sinh / giới tính / địa chỉ. Trang không mã, hai mã khác số, mã không phải CCCD, mã 11 trường (căn cước
+    2024, mã ở mặt sau) hay qr_the tắt → model đọc như cũ. process_ho_so chỉ bật cho file GT theo config."""
+    from ocr import llm_ocr
+    pdf = tmp_path / 'HS-GT.pdf'
+    khac = QR_THE.replace('024060009999', '024060008888')
+    _pdf_qr(pdf, (QR_THE,), (), (QR_THE, khac), ('https://vd.vn/khong-phai-the',), (QR_THE, QR_THE), (QR_THE + '|a|b|c|d',))
+    goi = []
+
+    def fake(image_path, rotation=0, prompt=None, max_side=None, **kw):
+        goi.append(Path(image_path).name)
+        return 'CĂN CƯỚC CÔNG DÂN\nSố: 024060007777', 'combo:m'
+    monkeypatch.setattr(llm_ocr, 'transcribe', fake)
+    monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', False)
+    pages = extract.read_pdf(pdf, tmp_path / 'a', engine='llm', doc_lai_viet_tay=False, qr_the=True)
+    assert [p.engine for p in pages] == ['qr', 'combo:m', 'combo:m', 'combo:m', 'qr', 'combo:m']
+    assert sorted(goi) == ['HS-GT_p2.png', 'HS-GT_p3.png', 'HS-GT_p4.png', 'HS-GT_p6.png']
+    the = extract.parse_gt_page(pages[0])
+    assert len(the) == 1 and the[0]['mat'] == 'truoc'
+    assert (the[0]['so_dinh_danh']['value'], the[0]['ho_ten']['value'], the[0]['ngay_sinh']['value'], the[0]['gioi_tinh']['value'],
+            the[0]['thuong_tru']['value']) == ('024060009999', 'NGUYỄN VĂN THỬ', date(1960, 2, 1), 'Nam', 'Thôn Thử, Xã Thử, Bắc Ninh')
+    goi.clear()
+    assert [p.engine for p in extract.read_pdf(pdf, tmp_path / 'b', engine='llm')] == ['combo:m'] * 6 and len(goi) == 6
+    from conftest import load_script
+    b4 = load_script('4_ocr_processor.py')
+    ban = []
+    monkeypatch.setattr(b4.config, 'LLM_QR_THE', True)
+    monkeypatch.setattr(b4.extract, 'read_pdf', lambda p, d, **kw: ban.append((Path(p).name, kw.get('qr_the', False))) or [])
+    (tmp_path / 'n' / 'HS').mkdir(parents=True)
+    docs = {loai: [ingest.ManifestEntry(ten_file=f'HS-{loai}.pdf', duong_dan=f'HS/HS-{loai}.pdf', ma_ho_so='HS', loai=loai, trang_thai='ok',
+                                        sha256='x')] for loai in ('GCN', 'GT')}
+    b4.process_ho_so('HS', docs, tmp_path / 'n', tmp_path / 'ra', False, 'llm')
+    assert ban == [('HS-GCN.pdf', False), ('HS-GT.pdf', True)]
+
+
 
 def test_llm_transcribe_switches_provider_on_quota(monkeypatch, tmp_path):
     """Gemini trả 429 (hết hạn mức) → chuyển OpenAI; khóa lấy từ biến môi trường."""

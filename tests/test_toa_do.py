@@ -265,6 +265,94 @@ def test_buoc4_khung_o_tien_trinh_chinh_va_toa_do_phien(rapid_gia, tmp_path, mon
     assert hs['documents'][0]['pages'][0]['khung'] == GCN1_OK and hs['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88]
 
 
+def test_co_rapidocr_kiem_that_cv2(monkeypatch):
+    """28/11/2026 máy chính: gói opencv-python-headless còn metadata mà mất thư mục cv2 — `import rapidocr` (nạp lười) vẫn qua nên
+    co_rapidocr cũ trả True, Bước 4 OCR xong mà hồ sơ không có khung. Nay kiểm thật cv2 / onnxruntime / `from rapidocr import RapidOCR`
+    (cv2 hỏng giả bằng sys.modules, không đụng thư viện thật); lý do ngắn, không lộ code; cách sửa không bảo cài opencv-python."""
+    import types
+    td = _toa_do_rieng()                                                           # conftest thay co_rapidocr của bản dùng chung
+    rapid = types.ModuleType('rapidocr')
+    rapid.RapidOCR = object
+    monkeypatch.setitem(sys.modules, 'rapidocr', rapid)
+    monkeypatch.setitem(sys.modules, 'onnxruntime', types.ModuleType('onnxruntime'))
+    monkeypatch.setitem(sys.modules, 'cv2', None)                                  # mất thư mục cv2
+    assert td.ly_do_rapidocr() == 'thiếu cv2 (gói opencv-python-headless)' and td.co_rapidocr() is False
+    cau = td.canh_bao_khung(td.ly_do_rapidocr())
+    assert cau.startswith('   ⚠ Tọa độ ô: không tính được — thiếu cv2') and 'opencv-python-headless -c constraints.txt' in cau
+    assert 'không cài thêm opencv-python' in cau and '--toa-do' in cau and 'Error' not in cau
+    that = importlib.import_module
+
+    def dll_hong(ten, *a, **kw):
+        if ten == 'cv2':
+            raise OSError('DLL load failed')
+        return that(ten, *a, **kw)
+    monkeypatch.setattr(td.importlib, 'import_module', dll_hong)
+    assert td.ly_do_rapidocr() == 'cv2 (gói opencv-python-headless) nạp lỗi'
+    monkeypatch.setattr(td.importlib, 'import_module', that)
+    monkeypatch.setitem(sys.modules, 'cv2', types.ModuleType('cv2'))
+    assert td.ly_do_rapidocr() == '' and td.co_rapidocr() is True
+    monkeypatch.setitem(sys.modules, 'onnxruntime', None)
+    assert td.ly_do_rapidocr() == 'thiếu onnxruntime' and 'requirements-cpu.txt' in td.canh_bao_khung('thiếu onnxruntime')
+    monkeypatch.setitem(sys.modules, 'onnxruntime', types.ModuleType('onnxruntime'))
+    del rapid.RapidOCR                                                             # gói rapidocr dở: không có lớp RapidOCR
+    assert td.ly_do_rapidocr() == 'rapidocr nạp lỗi'
+    monkeypatch.setitem(sys.modules, 'rapidocr', None)
+    assert td.ly_do_rapidocr() == td.THIEU_RAPIDOCR
+
+
+def test_gan_khung_dem_trang_loi(rapid_gia, tmp_path):
+    """gan_khung(dem=…): cộng số trang thử tính + lý do trang lỗi đầu tiên (lỗi import → tên thư viện, khác → LOI_TRANG); số trả về
+    như cũ."""
+    hs = {'documents': [{'file': 'g.pdf', 'loai': 'GCN', 'pages': [{'page': 1}, {'page': 2}, {'page': 3, 'khung': []}]}], 'rows': []}
+    dem = {}
+
+    def thieu(*_):
+        raise ModuleNotFoundError("No module named 'pypdfium2'", name='pypdfium2')
+    assert toa_do.gan_khung(hs, thieu, dem=dem) == 0 and dem == {'thu': 2, 'ly_do': 'thiếu pypdfium2'}
+    dem = {}
+    assert toa_do.gan_khung(hs, lambda *_: (_ for _ in ()).throw(RuntimeError('x')), dem=dem) == 0
+    assert dem == {'thu': 2, 'ly_do': toa_do.LOI_TRANG}
+    assert toa_do.gan_khung(hs, lambda *_: _png(tmp_path / 'p.png'), dem=dem) == 2 and dem['thu'] == 4
+
+
+def test_buoc4_bao_khi_khong_tinh_duoc_toa_do(rapid_gia, tmp_path, monkeypatch, capsys):
+    """Bước 4 bật tọa độ ô: rapidocr có mà không chạy được (thiếu cv2) → một dòng ⚠ có lý do + cách sửa, không khung; không cài rapidocr
+    (tùy chọn) → im như trước; RapidOCR lỗi mọi trang (0/N) → ⚠ "chỉ tính được 0/1 trang"; bình thường không có ⚠. Bản Rust
+    (`banin buoc-4`) in đúng câu 0/N đó."""
+    b4 = load_script('4_ocr_processor')
+    pdf_gia(tmp_path / 'nguon' / 'HS1' / 'HS1 - GCN.pdf', pages=1)
+    groups = {'HS1': {'GCN': [ingest.ManifestEntry(ten_file='HS1 - GCN.pdf', duong_dan='HS1/HS1 - GCN.pdf', ma_ho_so='HS1', loai='GCN',
+                                                   trang_thai='ok', sha256='x')], 'GT': []}}
+    monkeypatch.setattr(b4.extract, 'read_pdf', lambda pdf, tam, **kw: [b4.extract.PageRead(
+        file=Path(pdf).name, page=1, image=str(_png(Path(tam) / 'p1.png', 100, 140)), width=100, height=140, engine='fake', status='ok',
+        text='ZZ 99000001', rotation=0)])
+    monkeypatch.setattr(b4.toa_do, 'anh_trang_pdf', lambda pdf, tr, goc=0: _png(tmp_path / 'p.png'))
+    monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: rapid_gia)
+    b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'a', False, 'llm', 1)
+    out = capsys.readouterr().out
+    assert 'Tọa độ ô: 1 trang' in out and '⚠' not in out                                       # bình thường: như cũ
+    monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: False)
+    monkeypatch.setattr(b4.toa_do, 'ly_do_rapidocr', lambda: 'thiếu cv2 (gói opencv-python-headless)')
+    b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'b', False, 'llm', 1)
+    out = capsys.readouterr().out
+    assert out.count('⚠ Tọa độ ô: không tính được — thiếu cv2 (gói opencv-python-headless)') == 1 and 'Traceback' not in out
+    assert 'khung' not in json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))['documents'][0]['pages'][0]
+    with pytest.raises(SystemExit, match='thiếu cv2.*opencv-python-headless'):
+        b4.toa_do_phien(tmp_path / 'b')
+    monkeypatch.setattr(b4.toa_do, 'ly_do_rapidocr', lambda: b4.toa_do.THIEU_RAPIDOCR)
+    b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'c', False, 'llm', 1)
+    assert '⚠' not in capsys.readouterr().out                                                   # không cài rapidocr: im như trước
+    monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
+    monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(RuntimeError('onnxruntime hỏng')))
+    b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'd', False, 'llm', 1)
+    out = capsys.readouterr().out
+    assert b4.toa_do.canh_bao_khung(b4.toa_do.LOI_TRANG, 0, 1) in out and 'Tọa độ ô: 0 trang' not in out
+    # bản Rust in đúng câu 0/N (chuỗi nối dòng bằng "\" ở don_vi.rs)
+    import re
+    rs = (Path(__file__).resolve().parents[1] / 'rust/crates/banin/src/buoc_4/don_vi.rs').read_text(encoding='utf-8')
+    assert b4.toa_do.canh_bao_khung(b4.toa_do.LOI_TRANG, '{t}', '{thu}') in re.sub(r'\\\n\s*', '', rs)
+
+
 # ---------------------------------------------------------------- đường LLM (08/11/2026 tối)
 LLM_TRA = {'H1': [120, 260, 290, 281], 'I1': [300, 260, 500, 281], 'T1': [360, 337, 387, 358], 'U1': [215, 337, 250, 358],
            'C1': [50, 855, 210, 882], 'D1': [600, 612, 790, 632], 'X1': None, 'Z1': [0, 0, 1000, 1000], 'J1': 'xx'}

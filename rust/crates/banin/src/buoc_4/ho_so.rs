@@ -13,7 +13,7 @@ use loi::buoc4::{TaiLieu, doc_ho_so};
 use loi::gia::{Tu, V};
 
 use super::dia_ban::DiaBanOcr;
-use super::trang::{Llm, LoiHoSo, TrangDoc, in_dong, read_pdf};
+use super::trang::{LLM_MAX_SIDE_GCN, LLM_MAX_SIDE_GT, LLM_QR_THE, Llm, LoiHoSo, TrangDoc, in_dong, read_pdf};
 
 /// Một file của hồ sơ (mục manifest đủ cho việc OCR).
 #[derive(Clone, Debug)]
@@ -118,7 +118,8 @@ pub fn dem_trang(d: &mut [i64; 8], status: &str, engine: &str, error: &str) {
         LOI
     };
     d[i] += 1;
-    if status == "ok" && engine != "text-layer" {
+    // "qr": thẻ đọc từ mã QR, không gửi model
+    if status == "ok" && engine != "text-layer" && engine != "qr" {
         d[if engine.starts_with("tesseract") { TESS } else { LLM }] += 1;
     }
     if engine == "text-layer" {
@@ -305,7 +306,15 @@ pub fn process_ho_so(
     {
         let tam = Tam::tao(ch.thu_muc_tam)?;
         for (loai, e) in docs.gcn.iter().map(|e| ("GCN", e)).chain(docs.gt.iter().map(|e| ("GT", e))) {
-            let pages: Vec<TrangDoc> = read_pdf(ch.llm, &ho_so_dir.join(&e.duong_dan), &tam.0, so_llm)?;
+            let pages: Vec<TrangDoc> = read_pdf(
+                ch.llm,
+                &ho_so_dir.join(&e.duong_dan),
+                &tam.0,
+                loai == "GCN",
+                Some(if loai == "GT" { LLM_MAX_SIDE_GT } else { LLM_MAX_SIDE_GCN }).filter(|v| *v != 0),
+                loai == "GT" && LLM_QR_THE,
+                so_llm,
+            )?;
             let mut ds_trang = Vec::new();
             for p in &pages {
                 dem_trang(&mut dem.so, &p.pr.status, &p.pr.engine, &p.pr.error);
