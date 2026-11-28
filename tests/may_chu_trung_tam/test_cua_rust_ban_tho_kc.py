@@ -54,7 +54,7 @@ def test_duong_dan_tho_khong_ra_ngoai_bo(may):
           '/api/v1/tho/ban-rust/..\\ban_tho/tep/bi_mat.txt', f'/api/v1/tho/ban-rust/{BAN_THO}%00/tep/banin.exe',
           f'/api/v1/tho/ban-rust/{BAN_THO}%0A/tep/banin.exe', f'/api/v1/tho/ban-rust/{BAN_THO} /tep/banin.exe'.replace(' ', '%20'),
           f'/api/v1/tho/ban-rust/{BAN_THO}./tep/banin.exe', f'/api/v1/tho/ban-rust/{BAN_THO.upper()}/tep/SHA256SUMS',
-          f'/api/v1/tho/ban-rust/{BAN_THO}/../{BAN_THO}/tep/banin.exe', f'/api/v1/tho/ban-rust//tep/banin.exe', '/api/v1/tho/ban-rust/',
+          f'/api/v1/tho/ban-rust/{BAN_THO}/../{BAN_THO}/tep/banin.exe', '/api/v1/tho/ban-rust//tep/banin.exe', '/api/v1/tho/ban-rust/',
           '/api/v1/tho/ban-rust/HIEN_TAI', f'/api/v1/tho/ban-rust/{BAN_THO}', f'/api/v1/tho/ban-rust/{BAN_THO}/tep',
           f'/api/v1/tho/ban-rust/{BAN_THO}/SHA256SUMS', f'/api/v1/tho//ban-rust/{BAN_THO}/tep/banin.exe', '/api/v1/tho/ban-rust?ban=..',
           f'/api/v1/tho/ban-rust/{BAN_THO_CU}/tep/NGUON', f'/api/v1/tho/ban-rust/{BAN_THO_CU}/tep/banin.exe']

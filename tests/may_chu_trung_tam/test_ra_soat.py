@@ -464,6 +464,10 @@ def test_dang_lam_quyen_va_phien_sai(may_khach, vao, phien, dia_ban, bang):
     r = may_khach.put(f'/api/v1/dia-ban/{db2.id}/dang-lam', headers=h, json={'tab': 't', 'phien_ocr_id': bang, 'ma_ho_so': 'HS1'})
     assert r.status_code == 404
     assert may_khach.put(duong, headers=h, json={'tab': ''}).status_code == 422
+    # rời trang cũng kiểm địa bàn + quyền xem như PUT (28/11/2026 — ma trận phân quyền tìm ra tuyến DELETE không kiểm)
+    assert may_khach.delete(duong, headers=la, params={'tab': 't'}).status_code == 403
+    assert may_khach.delete('/api/v1/dia-ban/999999/dang-lam', headers=h, params={'tab': 't'}).status_code == 404
+    assert may_khach.delete(duong, headers=h, params={'tab': 't'}).status_code == 204
 
 
 def test_dang_lam_het_han(phien):
