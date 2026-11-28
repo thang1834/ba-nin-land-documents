@@ -1,0 +1,27 @@
+# Lint Python: CHỈ quy tắc bắt lỗi thật (PC-7, docs/ke-hoach-cai-thien.md, duyệt 28/11/2026) — không định dạng lại, không kiểu chữ,
+# không thứ tự import (Python sẽ gỡ dần sang Rust; đổi hàng loạt dòng chỉ tạo xung đột với PR đang mở). KHÔNG chạy `ruff format`.
+# Chạy trên máy: python -m ruff check .   (docs/bao-tri.md mục 2). CI: bước "ruff" của kiem.yml.
+# Chỗ cố ý: `# noqa: <mã> — <lý do>` ngay dòng đó, đừng tắt cả quy tắc.
+target-version = "py313"
+extend-exclude = ["ba-nin-quet", "ui/web", "rust", "data", ".venv", ".thu", ".dong_goi", "graphify-out", ".claude"]
+
+[lint]
+select = [
+    "F",        # pyflakes: tên chưa định nghĩa, biến dùng trước khi gán, tên bị định nghĩa lại, khóa dict trùng, `is` với hằng, f-string thiếu chỗ điền…
+    "E9",       # file không đọc / không phân tích được
+    "E722",     # `except:` trần — nuốt cả KeyboardInterrupt / SystemExit
+    "PLE",      # lỗi kiểu pylint: await ngoài async, sai số đối của % / format, return trong __init__…
+    "B002", "B003", "B005", "B006", "B012", "B015", "B016", "B018", "B020", "B021", "B025", "B026", "B029", "B030", "B031", "B032",
+    "B033", "B035",  # bugbear: ++x, tham số mặc định đổi được, return trong finally, so sánh / biểu thức bỏ không, biến vòng lặp đè chính nó…
+    "PLW0120", "PLW0127", "PLW0129", "PLW0131", "PLW0211", "PLW0406", "PLW0602", "PLW0604", "PLW0711", "PLW1501", "PLW1508",
+    "PLW2101",  # else của vòng lặp không break, tự gán chính nó, assert chuỗi, mode open sai, mặc định biến môi trường không phải chuỗi…
+    "RUF006",   # asyncio.create_task không giữ tham chiếu (tác vụ bị thu gom giữa chừng)
+]
+# Tạm tắt (28/11/2026), danh sách chỗ ở PR PC-7: F401 import thừa (không gây lỗi chạy, có chỗ nhập lại cho file khác lấy);
+# B023 hàm trong vòng lặp dùng biến vòng lặp (115 chỗ, các chỗ đã xem đều gọi ngay trong lượt lặp); BLE001 `except Exception`
+# không ghi lỗi (40 chỗ chưa ghi `noqa: BLE001`, đều là dọn dẹp / thử cách khác — kho đã quen ghi noqa này).
+ignore = ["F401"]
+
+[lint.per-file-ignores]
+# Test: fixture nhập từ file khác rồi dùng làm tham số (cách pytest) — F811 báo nhầm "định nghĩa lại"; dữ liệu thử cố ý có ký tự rộng 0
+"tests/**" = ["F811", "PLE2515"]
