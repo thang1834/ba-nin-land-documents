@@ -17,6 +17,7 @@ Một trang để mở **khi đang có sự cố**. Mỗi kịch bản: Dấu hi
 | Mất máy / điện thoại, đăng nhập hỏng dồn dập, lượt tải lạ, nghi lộ khóa thợ / token Drive / khóa SSH | [5](#5-lộ-phiên--mất-thiết-bị--nghi-tài-khoản-bị-dùng-trái-phép) |
 | Mất hoặc lộ `.secrets/cap_nhat_app.key`; `phat_hanh_app.py` báo `Dừng: không có khóa ký bản cập nhật …` | [6](#6-lộ--mất-khóa-ký-cập-nhật-app) |
 | `dua_len.py` kết thúc bằng `cap_nhat: API không trả lời sau 20 giây …` hoặc dừng ở lỗi alembic; web chết ngay sau khi đưa bản | [7](#7-đưa-bản-mới-lên-bị-hỏng) |
+| Xuất báo cáo / Bước 1 lỗi ngay `… dừng giữa chừng mà không báo lý do …`; in PDF đơn hỏng liên tục; `journalctl -k -b \| grep -i oom` có `Memory cgroup out of memory` | dịch vụ chạm trần bộ nhớ (từ 28/11/2026): [quan-tri-may-chu.md mục 4](quan-tri-may-chu.md#4-theo-dõi-và-báo) đoạn *Trần bộ nhớ của dịch vụ* |
 | Việc OCR / đọc mã / đọc bản đồ đứng yên; xếp việc bị từ chối `chua_co_may_tho`; việc lỗi `Máy làm việc này đã ngừng giữa chừng 3 lần …` | [8](#8-máy-thợ-mất-liên-lạc--việc-treo) |
 
 ## Thứ cần có sẵn trước khi có sự cố
