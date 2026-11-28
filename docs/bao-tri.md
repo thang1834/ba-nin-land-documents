@@ -608,6 +608,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | CN-2: bảng lệnh Ctrl K tìm hồ sơ toàn địa bàn theo mã GCN / mã đơn, tờ–thửa, tên chủ (không dấu) ở Tiếp nhận, Nhập đơn, Rà soát OCR, Sổ theo dõi — GET /dia-ban/{id}/tim, bản Python + cửa Rust trùng từng byte (test_cua_rust_tim.py), mở thẳng đúng mục ở từng trang (#811) |
 | 28/11/2026 | Khung ký toàn màn hình trang điện thoại (KyToanMan) chuyển sang UModal fullscreen (người dùng chốt): giữ quay 90° / nút / PNG, thêm khóa cuộn nền + Esc; tắt hiệu ứng mở, không trả tiêu điểm khi đóng (#827) |
 | 28/11/2026 | Nuxt UI việc C2 (#829): Sổ theo dõi, Đổi tên theo mã GCN, Quản trị, Lịch sử — 2 nút → UButton, 9 nhãn → UFormField, 11 gợi ý title → UTooltip; nút Xem khóa trong ô lưới giữ title |
+| 28/11/2026 | KT-10: test chuẩn bị (PREPARE) 481 câu SQL của cửa Rust trên CSDL thử đầu migration, thu từ mã nguồn; không câu nào hỏng (#830) |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
