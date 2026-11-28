@@ -1,6 +1,7 @@
 """Fixture dùng chung: chỉ dữ liệu giả lập, không dùng hồ sơ thật."""
 
 import importlib
+import os
 import shutil
 import sys
 import tempfile
@@ -42,6 +43,37 @@ def pytest_collection_modifyitems(config, items):
                 item.add_marker(bo)
             elif 'ma_nguon' in item.keywords:
                 item.add_marker(bo_nguon)
+
+
+_BO_QUA = pytest.StashKey()
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Ca bỏ qua vì thiếu CSDL thử / nhị phân Rust vượt trần BANIN_TRAN_BO_QUA → lượt pytest đỏ (tests/bo_qua.py)."""
+    import bo_qua
+    tr = session.config.pluginmanager.get_plugin('terminalreporter')
+    if tr is None or session.config.option.collectonly:
+        return
+    tran = bo_qua.tran()
+    kq = session.config.stash[_BO_QUA] = (*bo_qua.tong_hop(tr.stats.get('skipped', []), tran), tran)
+    if kq[2] and session.exitstatus == pytest.ExitCode.OK:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+def pytest_terminal_summary(terminalreporter, config):
+    """Bảng ca bỏ qua theo lý do ở cuối lượt; trên GitHub Actions kèm một dòng chú thích (cảnh báo / lỗi) ở trang lượt chạy."""
+    import bo_qua
+    if _BO_QUA not in config.stash:
+        return
+    dem, thieu, vuot, tran = config.stash[_BO_QUA]
+    dong = bo_qua.dong_bang(dem, thieu, tran, vuot)
+    if not dong:
+        return
+    terminalreporter.write_sep('=', 'ca bỏ qua theo lý do')
+    for d in dong:
+        terminalreporter.write_line(d)
+    if thieu and os.environ.get('GITHUB_ACTIONS') == 'true':
+        terminalreporter.write_line(f'::{"error" if vuot else "warning"} title=Ca bỏ qua::{dong[-1]}')
 
 
 def load_script(name):
