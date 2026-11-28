@@ -314,6 +314,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 28/11/2026 | Bước 4: file GT bỏ lượt đọc lại viết tay, ảnh GT gửi LLM cạnh dài 1400 px (GCN giữ 2000); đo trên hồ sơ thật −27 % token vào mỗi trang, trường thẻ không giảm (BM-10 + PC-8, #850) |
 | 28/11/2026 | Bước 4: `toa_do.ly_do_rapidocr` kiểm thật cv2 / onnxruntime / RapidOCR; log ⚠ khi mất tọa độ ô vì thiếu thư viện hay 0/N trang tính được tọa độ, thay vì mất lặng lẽ (#844) |
 | 28/11/2026 | CN-4: nút Đẩy dữ liệu từ máy quản trị ở Tiến độ (việc day_len cho máy thợ có địa bàn; tự xếp sau Bước 1 không đẩy bản đồ) và nút Thêm tổ dân phố ở Chạy bước Excel thay dòng lệnh --dot / --tdp (#841) |
+| 28/11/2026 | Nhập đơn: cửa Rust cho Chuyển vào OCR, chữ ký chờ, tải tệp đơn lên kho (`tuyen_ghi/don_chuyen.rs`, `don_ky_cho.rs`, `don_tep.rs`; mặc định Python) — `routers/don_dkdd.py` chỉ còn `don/in` chạy Python; gộp việc `ocr` mỗi thôn như Tiếp nhận, dạng lạ nhường trước lệnh ghi đầu; trùng khóa việc lúc thêm (đua) nhường Python thay 409 `da_co` (#848) | rust/README.md mục *Cửa máy chủ*; may-chu-trung-tam.md mục 10 |
 
 ---
 
