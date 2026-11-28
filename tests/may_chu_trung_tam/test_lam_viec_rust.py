@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ from sqlalchemy import text
 from trung_tam import buoc_2 as B2
 from trung_tam import mo_hinh as M
 from trung_tam import tep_dia_ban as TDB
+from trung_tam import viec as V
 from trung_tam.kho_tep import KhoTep
 
 from .http_that import don_bang, kiem_csdl_thu
@@ -75,6 +77,11 @@ def _dung(phien, kho, tmp_path):
         'loai_khac': M.Viec(dia_ban_id=db.id, loai='ocr', tham_so={}),
         'dang_lam_con_han': M.Viec(dia_ban_id=db.id, loai='buoc_2', trang_thai='dang_lam', so_lan_nhan=1,
                                    han_thue=text("now() + interval '1 hour'")),
+        # lượt quét (KT-4): việc máy thợ quá hạn lâu về hàng dù máy làm việc của máy chủ không nhận loại đó; quá hạn chưa lâu thì để nguyên
+        'tho_qua_han_lau': M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', so_lan_nhan=1, han_thue=qua, tien_do=30,
+                                  thong_bao='đang đọc'),
+        'tho_qua_han_moi': M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', so_lan_nhan=2,
+                                  han_thue=text("now() - interval '10 minutes'")),
     }
     for v in viec.values():                                     # thêm lần lượt: id tăng theo thứ tự trên (thứ tự nhận)
         phien.add(v)
@@ -127,9 +134,177 @@ def test_lam_viec_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     assert viec['buoc_2_that']['trang_thai'] == 'xong' and viec['qua_han_3_lan']['trang_thai'] == 'loi'
     assert viec['qua_han_nhan_lai']['so_lan_nhan'] == 2 and viec['qua_han_nhan_lai']['trang_thai'] == 'loi'
     assert {viec[k]['trang_thai'] for k in ('hen_gio', 'nham_may_tho', 'nham_may_tho_cua', 'loai_khac')} == {'cho'}
+    assert (viec['tho_qua_han_lau']['trang_thai'], viec['tho_qua_han_lau']['thong_bao']) == ('cho', V.CAU_VE_HANG)
+    assert viec['tho_qua_han_moi']['trang_thai'] == 'dang_lam'
     assert len(py['theo_doi']) == 2 and len(py['su_kien']) > 10
     for k in py:
         assert rs[k] == py[k], k
+
+
+def _mo(goi, url, kho, cwd=GOC, them=None):
+    """Chạy vòng nhận việc không --mot-lan trong nhóm tiến trình riêng — để gửi tín hiệu dừng cho CẢ nhóm như systemd gửi mọi tiến trình
+    của dịch vụ."""
+    env = {**_env(url, kho), **(them or {})}
+    kw = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == 'win32' else {'start_new_session': True}
+    return subprocess.Popen(goi, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+
+
+def _dung_nhom(p):
+    """systemctl stop: SIGTERM cho cả nhóm (Linux); Windows: Ctrl+Break cho cả nhóm (bản Python nghe SIGBREAK, bản Rust nghe Ctrl+Break)."""
+    import signal
+    if sys.platform == 'win32':
+        p.send_signal(signal.CTRL_BREAK_EVENT)
+    else:
+        os.killpg(p.pid, signal.SIGTERM)
+
+
+def _cho(dieu_kien, giay=120):
+    het = time.monotonic() + giay
+    while time.monotonic() < het:
+        if dieu_kien():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def _trang_thai(phien, ids):
+    phien.rollback()
+    return {i: tuple(r) for i in ids for r in phien.execute(text('SELECT trang_thai, so_lan_nhan, thong_bao FROM viec WHERE id = :i'), {'i': i})}
+
+
+def test_python_hai_lan_chay_that_dung_em(phien, engine_thu, url_thu, tmp_path):
+    """KT-4 (b)(c) chạy thật `python -m trung_tam.lam_viec` như banin-tho (không --mot-lan): việc Bước 2 / ghi sổ nền chỉ tiến trình con
+    làn ngắn nhận được — chúng xong nghĩa là làn ngắn chạy; lượt quét đầu đưa việc quá hạn lâu về hàng; tín hiệu dừng cho cả nhóm → thoát
+    mã 0, việc của máy khác không bị đụng."""
+    phien.rollback()
+    don_bang(engine_thu, kiem_csdl_thu(url_thu))
+    kho = tmp_path / 'kho_tep'
+    nhan, _ = _dung(phien, kho, tmp_path)
+    id_ = {v: k for k, v in nhan.items()}
+    p = _mo([sys.executable, '-X', 'utf8', '-m', 'trung_tam.lam_viec', '--nghi', '0.2'], url_thu, kho)
+    try:
+        xong = ('buoc_2_that', 'so_nen_khong_phien', 'buoc_2_thieu_tep', 'bao_cao_khong_phien', 'qua_han_nhan_lai', 'qua_han_3_lan')
+        assert _cho(lambda: all(t[0] in ('xong', 'loi') for t in _trang_thai(phien, [id_[k] for k in xong]).values())), \
+            _trang_thai(phien, list(nhan))
+    finally:
+        _dung_nhom(p)
+        _, loi = p.communicate(timeout=90)
+    assert p.returncode == 0, loi.decode('utf-8', 'replace')[-3000:]
+    tt = _trang_thai(phien, list(nhan))
+    assert tt[id_['buoc_2_that']][0] == 'xong' and tt[id_['qua_han_nhan_lai']][:2] == ('loi', 2)
+    assert tt[id_['dang_lam_con_han']][0] == 'dang_lam' and tt[id_['hen_gio']][0] == 'cho'
+
+
+def _python_gia(tmp_path, than):
+    """Thư mục chạy có trung_tam/lam_viec.py giả (thân việc mà bản Rust giao Python): `than` chạy với `i` = id việc; ghi(chữ) thêm một
+    dòng vào tệp RIÊNG của việc đó (<GHI_RA>/<id>.txt) — hai tiến trình nối chung một tệp thì trên Windows không nguyên tử (mất dòng)."""
+    gia, ghi = tmp_path / 'gia', tmp_path / 'ghi'
+    (gia / 'trung_tam').mkdir(parents=True)
+    ghi.mkdir()
+    (gia / 'trung_tam' / '__init__.py').write_text('', encoding='utf-8')
+    (gia / 'trung_tam' / 'lam_viec.py').write_text(
+        'import os, signal, sys, time\n'
+        "i = sys.argv[sys.argv.index('--viec') + 1]\n"
+        'def ghi(chu):\n'
+        "    with open(os.path.join(os.environ['GHI_RA'], i + '.txt'), 'a') as f: f.write(chu + '\\n')\n" + than, encoding='utf-8')
+    return gia, ghi
+
+
+def _da_ghi(ghi, id_):
+    f = ghi / f'{id_}.txt'
+    return f.read_text(encoding='utf-8').split('\n') if f.is_file() else []
+
+
+def test_rust_hai_lan_dung_em_tra_viec_ve_hang(rust, phien, engine_thu, url_thu, tmp_path):
+    """KT-4 (b)(c) bản Rust: hai làn cùng lúc — việc ghi sổ nền xếp SAU một Bước 5 đang chạy vẫn được làm trong lúc Bước 5 chạy; dừng
+    dịch vụ giữa Bước 5 (tiến trình Python của việc chết theo tín hiệu) → bản Rust trả việc về hàng `cho` ngay (không chờ hết thuê
+    30 phút), thoát mã 0. Thân việc ở đây là bản Python giả (trung_tam/lam_viec.py giả trong thư mục chạy): ghi lúc bắt đầu / xong."""
+    phien.rollback()
+    don_bang(engine_thu, kiem_csdl_thu(url_thu))
+    db = M.DiaBan(ma='tinh_t/xa_r', ten_tinh='Tỉnh T', ten_xa='Xã R')
+    phien.add(db)
+    phien.flush()
+    dai = M.Viec(dia_ban_id=db.id, loai='bao_cao', tham_so={})
+    phien.add(dai)
+    phien.flush()
+    ngan = M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={})
+    phien.add(ngan)
+    phien.commit()
+    gia, ghi = _python_gia(tmp_path, f"ghi('bat_dau')\ntime.sleep(120 if i == '{dai.id}' else 0)\nghi('xong')\n")
+    (kho := tmp_path / 'kho_tep').mkdir()
+    p = _mo([rust, 'lam-viec', '--nghi', '0.2'], url_thu, kho, cwd=gia, them={'GHI_RA': str(ghi)})
+    try:
+        assert _cho(lambda: 'bat_dau' in _da_ghi(ghi, dai.id) and 'xong' in _da_ghi(ghi, ngan.id), 60), \
+            (_da_ghi(ghi, dai.id), _da_ghi(ghi, ngan.id))
+        assert _trang_thai(phien, [dai.id])[dai.id][:2] == ('dang_lam', 1)
+    finally:
+        _dung_nhom(p)
+        _, loi = p.communicate(timeout=90)
+    assert p.returncode == 0, loi.decode('utf-8', 'replace')[-3000:]
+    assert 'xong' not in _da_ghi(ghi, dai.id)
+    assert _trang_thai(phien, [dai.id])[dai.id] == ('cho', 1, V.CAU_DUNG)
+    assert 'đã trả về hàng đợi' in loi.decode('utf-8', 'replace')
+
+
+def _viec_dai(phien, url_thu, engine_thu, **kw):
+    """CSDL thử trống + một việc Bước 5 đang chờ (+ một việc `kw` xếp sau nếu có) → việc Bước 5."""
+    phien.rollback()
+    don_bang(engine_thu, kiem_csdl_thu(url_thu))
+    db = M.DiaBan(ma='tinh_t/xa_r', ten_tinh='Tỉnh T', ten_xa='Xã R')
+    phien.add(db)
+    phien.flush()
+    dai = M.Viec(dia_ban_id=db.id, loai='bao_cao', tham_so={})
+    phien.add(dai)
+    phien.flush()
+    if kw:
+        phien.add(M.Viec(dia_ban_id=db.id, **kw))
+    phien.commit()
+    return dai
+
+
+def test_rust_con_chet_vi_tin_hieu_truoc_co_dung_van_tra_viec(rust, phien, engine_thu, url_thu, tmp_path):
+    """Tiến trình Python của việc chết vì tín hiệu TRƯỚC khi vòng bản Rust thấy tín hiệu dừng (tín hiệu tới con trước): vòng chờ cờ dừng
+    một lúc rồi vẫn trả việc về hàng — không để việc treo tới hết thuê 30 phút. Con giả bỏ qua tín hiệu dừng, chờ tệp `thoat` rồi tự
+    thoát như bị tín hiệu giết (Windows: mã STATUS_CONTROL_C_EXIT; Unix: SIGKILL); tín hiệu dừng gửi cho nhóm ngay sau đó."""
+    dai = _viec_dai(phien, url_thu, engine_thu)
+    gia, ghi = _python_gia(tmp_path, (
+        "signal.signal(signal.SIGBREAK if sys.platform == 'win32' else signal.SIGTERM, signal.SIG_IGN)\n"
+        "ghi('bat_dau')\n"
+        "while not os.path.exists(os.path.join(os.environ['GHI_RA'], 'thoat')): time.sleep(0.05)\n"
+        "ghi('thoat')\n"
+        "os._exit(-1073741510) if sys.platform == 'win32' else os.kill(os.getpid(), signal.SIGKILL)\n"))
+    (kho := tmp_path / 'kho_tep').mkdir()
+    p = _mo([rust, 'lam-viec', '--nghi', '0.2'], url_thu, kho, cwd=gia, them={'GHI_RA': str(ghi)})
+    try:
+        assert _cho(lambda: 'bat_dau' in _da_ghi(ghi, dai.id), 60), _da_ghi(ghi, dai.id)
+        (ghi / 'thoat').write_text('', encoding='utf-8')
+        assert _cho(lambda: 'thoat' in _da_ghi(ghi, dai.id), 30)
+        time.sleep(0.5)                                         # con đã chết, cờ dừng chưa bật
+        assert p.poll() is None and _trang_thai(phien, [dai.id])[dai.id][:2] == ('dang_lam', 1)
+    finally:
+        _dung_nhom(p)
+        _, loi = p.communicate(timeout=90)
+    assert p.returncode == 0, loi.decode('utf-8', 'replace')[-3000:]
+    assert _trang_thai(phien, [dai.id])[dai.id] == ('cho', 1, V.CAU_DUNG), loi.decode('utf-8', 'replace')[-3000:]
+
+
+def test_rust_lan_ngan_hong_khong_dung_lan_dai(rust, phien, engine_thu, url_thu, tmp_path):
+    """Làn ngắn hỏng (lỗi CSDL lúc nhận việc — ở đây việc ghi sổ nền có so_lan_nhan ở trần int4: nhận là tràn số) thì mở lại sau vài
+    giây; làn dài đang chạy Bước 5 (giả) chạy tiếp tới xong, vòng không thoát — như LanNgan của bản Python. Dừng → mã 0."""
+    dai = _viec_dai(phien, url_thu, engine_thu, loai='cap_nhat_so', tham_so={}, so_lan_nhan=2 ** 31 - 1)
+    gia, ghi = _python_gia(tmp_path, "ghi('bat_dau')\ntime.sleep(8)\nghi('xong')\n")
+    (kho := tmp_path / 'kho_tep').mkdir()
+    p = _mo([rust, 'lam-viec', '--nghi', '0.2'], url_thu, kho, cwd=gia, them={'GHI_RA': str(ghi)})
+    try:
+        assert _cho(lambda: 'xong' in _da_ghi(ghi, dai.id), 60), _da_ghi(ghi, dai.id)
+        time.sleep(1)
+        assert p.poll() is None and _trang_thai(phien, [dai.id])[dai.id][:2] == ('dang_lam', 1)
+    finally:
+        _dung_nhom(p)
+        _, loi = p.communicate(timeout=90)
+    loi = loi.decode('utf-8', 'replace')
+    assert p.returncode == 0, loi[-3000:]
+    assert 'làn việc ngắn hỏng' in loi and 'mở lại' in loi, loi[-3000:]
 
 
 def test_lam_viec_rust_nhuong(rust, tmp_path):
