@@ -189,8 +189,10 @@ export function hoSoThieuMaKe(ds: readonly HoSoTt[], id: number): HoSoTt | null 
   return thu.find(h => h.id !== id && conThieuMa(h)) ?? null
 }
 
-/** Phần tử tự dùng phím mũi tên / chữ (ô gõ, ô chọn, danh sách xổ, menu, hộp thoại): phím của trang không nhận khi con trỏ ở đó. */
-const DANG_GO = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="combobox"], [role="listbox"], '
+/** Phần tử tự dùng phím mũi tên / chữ (ô gõ, ô chọn, danh sách xổ, menu, hộp thoại): phím của trang không nhận khi con trỏ ở đó. Trừ danh
+ *  sách hồ sơ của cột trái (UListbox lớp `dl-listbox`, 29/11/2026): ← → R vẫn của trang như khi hàng còn là nút; ↑ ↓ danh sách đã nhận
+ *  (defaultPrevented) — trang chọn hồ sơ trên / dưới ở keydown của danh sách. */
+const DANG_GO = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="combobox"], [role="listbox"]:not(.dl-listbox), '
   + '[role="slider"], [role="radiogroup"], [role="menu"], [role="dialog"], [role="alertdialog"], [aria-haspopup="menu"]'
 export type PhimTn = '' | 'tren' | 'duoi' | 'trang_truoc' | 'trang_sau' | 'xoay_phai' | 'xoay_trai'
 /** Phím tắt của trang Tiếp nhận khi KHÔNG đang gõ trong ô và không có hộp thoại: ↑ ↓ hồ sơ trên / dưới, ← → trang trước / sau của hồ sơ,

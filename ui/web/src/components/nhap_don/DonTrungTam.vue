@@ -31,6 +31,10 @@
 // dựng trên máy chủ từ dữ liệu đã lưu), Xuất PDF (tải "<Mã> - GCN.pdf").
 // 18/11/2026 — Hủy đơn có cả ở đơn đã chuyển vào OCR (như Xóa đơn trên máy): máy chủ gỡ phần của đơn ở OCR (dòng rà soát Loại bỏ) rồi hủy.
 // 18/11/2026 (phím tắt, như cột đơn đã lưu trên máy — phim-cot-don.ts): ↑ ↓ giữa ô tìm và các hàng đơn, Enter mở đơn; `/` vào ô tìm.
+// 29/11/2026 (người dùng chốt 28/11: chỉ dùng component Nuxt UI v4): các hàng đơn là UListbox (trước là nút tự dựng, mỗi hàng một
+// UContextMenu) — bấm / Enter mở đơn như cũ, ↑ ↓ giữa các hàng do UListbox làm; một UContextMenu chung cho cả danh sách, đơn của menu là
+// hàng vừa chuột phải (hoặc hàng đang có con trỏ khi bấm phím Menu / Shift + F10 — chonDonMenu). Đơn đang sửa tô bằng lớp `chon` chứ
+// không v-model: Reka dời con trỏ vào hàng được chọn mỗi lần giá trị đổi không do bấm (Đơn mới → con trỏ nhảy khỏi form).
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { DiaBanTtDung } from '../../api/dia-ban-tt'
@@ -39,7 +43,8 @@ import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
 import CotTheoNgay from '../chung/CotTheoNgay.vue'
-import { MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, tieuDeXem, type XemPdf } from './da-luu'
+import { idHang, KHONG_TYPEAHEAD, khoaDs, mucGiu, MUC_XEM_CCCD, MUC_XEM_PDF, MUC_XUAT_PDF, MUC_XUAT_WORD, tieuDeXem, UI_DS_COT, veHang,
+  type XemPdf } from './da-luu'
 import LichSu from '../lich_su/LichSu.vue'
 import { phamViDiaBan, type PhamVi } from '../lich_su/lich-su'
 import DoiChieuChu from './DoiChieuChu.vue'
@@ -268,6 +273,32 @@ function mucChuotPhai(d: DonTt) {
       ? [{ label: 'Hủy đơn', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
   ]
 }
+// ---- hàng của UListbox: đơn của ngày hoặc kết quả tìm; bấm / Enter → bamDon
+const dsDon = computed(() => (ds.value ? (tim.value.trim() ? ketQuaTim.value ?? [] : ds.value.ds) : []))
+const nhoMucDon = new Map()
+const mucDon = computed(() => mucGiu(dsDon.value, d => `dl-hang${props.dangSua && String(d.id) === props.dangSua ? ' chon' : ''}`,
+  (d, lop) => ({ id: d.id, don: d, ...KHONG_TYPEAHEAD, class: lop, onSelect: () => { bamDon(d) } }), nhoMucDon))
+// danh sách đổi (luồng sự kiện, đổi ngày, tìm) → dựng lại UListbox (khoaDs); con trỏ đang ở một hàng thì về đúng đơn đó
+const khoaDon = computed(() => khoaDs(dsDon.value))
+watch(khoaDon, () => {
+  const id = idHang(document.activeElement)
+  if (id != null) setTimeout(() => veHang(cot.value?.goc, id), 0)            // sau lượt tô hàng đầu của Reka lúc dựng (da-luu.ts)
+})
+// menu chuột phải: đơn theo id (luồng sự kiện đổi / bỏ đơn khi menu đang mở → mục menu dùng bản mới; đơn mất thì đóng menu)
+const idMenu = ref<number | null>(null)
+const donMenu = computed(() => dsDon.value.find(d => d.id === idMenu.value) ?? null)
+const moMenu = ref(false)
+watch(donMenu, d => {
+  if (d || !moMenu.value) return
+  moMenu.value = false
+  thongBao('Đơn vừa đổi trên máy chủ, không còn trong danh sách — menu đã đóng.', 'warning')
+})
+/** Trước khi menu chuột phải mở: đơn của hàng dưới chuột (phím Menu: hàng đang có con trỏ); ngoài mọi hàng → không mở menu. */
+function chonDonMenu(e: MouseEvent) {
+  const id = idHang(e.target)
+  idMenu.value = dsDon.value.some(d => d.id === id) ? id : null
+  if (idMenu.value == null) e.stopPropagation()
+}
 </script>
 
 <template>
@@ -293,22 +324,31 @@ function mucChuotPhai(d: DonTt) {
     <template v-if="ds">
       <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
       <p v-else-if="!tim.trim() && !ds.ds.length" class="dl-trong-chu">{{ ds.ngay === ds.hom_nay ? 'Hôm nay chưa có đơn nào — Lưu lên máy chủ ở form, hoặc điện thoại gửi lô đơn.' : 'Ngày này không còn đơn nào.' }}</p>
-      <!-- mỗi đơn: bấm → sửa (bản web, đơn còn sửa được) hoặc mở PDF đơn; nút PDF cuối hàng (bản web); chuột phải (phím Menu /
-           Shift + F10): Sửa đơn, mở PDF đơn / CCCD, Ghép chữ ký, Hủy đơn -->
-      <UContextMenu v-for="d in (tim.trim() ? ketQuaTim ?? [] : ds.ds)" :key="d.id" :items="mucChuotPhai(d)">
-        <div class="dl-hang" :class="{ chon: !!dangSua && String(d.id) === dangSua }">
-          <button type="button" class="dl-mo" :class="{ 'con-thieu': !d.co_chu_ky || !d.co_gt }" :title="cauDon(d)" @click="bamDon(d)">
-            <span class="dl-ten">
-              <strong>{{ d.ho_ten || '(chưa có họ tên)' }}</strong>
-              <small class="dl-loai" :title="`Loại đơn: ${TEN_MAU[d.mau] ?? d.mau}`">{{ TEN_MAU[d.mau] ?? d.mau }}</small>
-            </span>
-            <span>{{ d.ma }}</span>
-            <small>{{ nhanPhu(d) }}</small>
-          </button>
-          <UTooltip v-if="d.chu_ky_cho" :text="`Ghép chữ ký ${d.chu_ky_cho_boi || 'điện thoại'} gửi (ký bù) — dựng lại đơn kèm chữ ký, giữ ngày lưu`">
-            <UButton :icon="bieuTuong('edit')" size="xs" class="self-center" :loading="dangGhep === d.id" :disabled="dangGhep != null"
-                     aria-label="Ghép chữ ký" @click="ghepChuKy(d)" />
-          </UTooltip>
+      <!-- mỗi đơn (hàng UListbox): bấm / Enter → sửa (bản web, đơn còn sửa được) hoặc mở PDF đơn; chuột phải (phím Menu / Shift + F10):
+           Sửa đơn, mở PDF đơn / CCCD, Xuất, Ghép chữ ký, Lịch sử, Hủy đơn — một menu chung, đơn của menu chọn ở chonDonMenu -->
+      <UContextMenu v-if="mucDon.length" v-model:open="moMenu" :items="donMenu ? mucChuotPhai(donMenu) : []">
+        <div @contextmenu.capture="chonDonMenu">
+          <UListbox :key="khoaDon" :items="mucDon" by="id" selection-behavior="replace" :highlight-on-hover="false" aria-label="Đơn đã lưu"
+                    :ui="UI_DS_COT">
+            <template #item="{ item: { don: d } }">
+              <div class="dl-mo" :class="{ 'con-thieu': !d.co_chu_ky || !d.co_gt }" :title="cauDon(d)" :data-hang="d.id">
+                <span class="dl-ten">
+                  <strong>{{ d.ho_ten || '(chưa có họ tên)' }}</strong>
+                  <small class="dl-loai" :title="`Loại đơn: ${TEN_MAU[d.mau] ?? d.mau}`">{{ TEN_MAU[d.mau] ?? d.mau }}</small>
+                </span>
+                <span>{{ d.ma }}</span>
+                <small>{{ nhanPhu(d) }}</small>
+              </div>
+              <!-- nút trong hàng: bấm / Enter / Space không đi tiếp lên hàng (không mở đơn); phím khác (Alt + N, Ctrl + S, Esc) như thường.
+                   Không là điểm dừng Tab (nút trong role option): bàn phím dùng mục Ghép chữ ký của menu chuột phải -->
+              <span v-if="d.chu_ky_cho" class="flex self-center" @click.stop @keydown.enter.space.stop>
+                <UTooltip :text="`Ghép chữ ký ${d.chu_ky_cho_boi || 'điện thoại'} gửi (ký bù) — dựng lại đơn kèm chữ ký, giữ ngày lưu`">
+                  <UButton :icon="bieuTuong('edit')" size="xs" :loading="dangGhep === d.id" :disabled="dangGhep != null" tabindex="-1"
+                           aria-label="Ghép chữ ký" @click="ghepChuKy(d)" />
+                </UTooltip>
+              </span>
+            </template>
+          </UListbox>
         </div>
       </UContextMenu>
     </template>
