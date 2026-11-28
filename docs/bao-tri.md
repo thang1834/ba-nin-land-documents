@@ -329,6 +329,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 28/11/2026 | Chia sẻ Google Sheet (Sổ theo dõi, Báo cáo ngày, Danh sách phân loại): Bỏ người xem với email rỗng không còn xóa nhầm quyền "bất kỳ ai có link" — quyền không mang email không khớp; Python + Rust `kho_drive` (#858) |
 | 28/11/2026 | KT-6: giới hạn đăng nhập đếm ở bảng UNLOGGED `gioi_han_dang_nhap` (migration a7d3f1c9e5b2), chung mọi tiến trình; nhớ IP bị chặn trong tiến trình (429 ngay, không hỏi CSDL), cổng đếm riêng 2 chỗ, lỗi CSDL lúc đếm 503; nhớ đệm bản đồ giữ nguyên (đệm đọc, mốc hỏi lại CSDL mỗi lượt) (#856) |
 | 28/11/2026 | Kiểm tra cửa Rust: `test_cua_rust_ghi` loại ba tuyến ảnh Tiếp nhận (Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ — so ở `test_cua_rust_tiep_nhan_anh.py`) khỏi danh sách chuỗi chung phải phủ; main đỏ sau #853 (#860) |
+| 28/11/2026 | BM-11: tuyến nhận tệp kiểm quyền trước khi đọc thân (`tai_len.py`, sáu tuyến multipart + cửa Rust cùng thứ tự lỗi); PDF người dùng gửi giải mã trong tiến trình con hạn 30 giây, trần 1 GiB, tối đa 2 cùng lúc (`giai_ma.py`; 422 / 413 / 503) (#861) |
 
 ---
 
