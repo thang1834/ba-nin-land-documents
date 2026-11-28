@@ -42,7 +42,7 @@ from trung_tam import cau_hinh  # noqa: E402
 
 # ui/web: chỉ bản dựng dist/ (bản web /lam-viec/ — trung_tam/routers/web.py); bỏ mã nguồn Vue, test, tệp cấu hình dựng ở gốc ui/web
 PHAN_MA = ['trung_tam', 'scripts', 'ui', ':(exclude,glob)ui/web/*', ':(exclude)ui/web/src', ':(exclude)ui/web/tests', ':(exclude)ui/web/public',
-           'data/templates', 'requirements.txt', 'constraints.txt']
+           'data/templates', 'requirements.txt', 'requirements-cpu.txt', 'constraints.txt']
 GOI = '/tmp/banin-ma.tar.gz'
 GOI_RUST = '/tmp/banin-rust.tar.gz'
 MOI = '/opt/banin/moi'

@@ -14,15 +14,25 @@ Mục lục
 
 ## 1. Python và thư viện
 
+Máy **không** dùng GPU cho RapidOCR (máy chạy CI, máy chủ trung tâm, máy văn phòng không card rời):
+
+```bash
+pip install -r requirements.txt -r requirements-cpu.txt -c constraints.txt
+```
+
+Máy **dùng GPU** (máy chính, máy thợ có card — mục *Chạy bằng GPU* dưới): bỏ `-r requirements-cpu.txt`, bản onnxruntime GPU cài riêng một lần:
+
 ```bash
 pip install -r requirements.txt -c constraints.txt
 ```
+
+**Vì sao tách `requirements-cpu.txt`** (28/11/2026): ba gói `onnxruntime` (CPU), `onnxruntime-gpu` (CUDA), `onnxruntime-directml` cùng ghi vào một thư mục `onnxruntime` — chỉ được cài **một**. Trước đó `requirements.txt` ghi `onnxruntime>=1.20`, nên máy GPU chạy lại `pip install -r requirements.txt` bị bản CPU cài đè lên bản GPU (28/11/2026 máy chính bị như vậy: RapidOCR Python lặng lẽ chạy CPU, bản Rust nạp CUDA lỗi). Nay `requirements.txt` không còn gói onnxruntime nào; máy CPU cài kèm `requirements-cpu.txt` (đúng một dòng `onnxruntime>=1.20`), máy GPU không bao giờ cài file đó. `constraints.txt` vẫn ghim cả `onnxruntime` lẫn `onnxruntime-gpu` (cùng số) — ràng buộc chỉ áp cho gói được cài, không tự cài thêm gói nào.
 
 Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
 
 **Ghim phiên bản** (12/11/2026): `requirements.txt` chỉ ghi sàn (`>=`), `constraints.txt` ghim bản chính xác của từng gói trong đó và mọi gói chúng kéo theo — đúng các bản đang chạy trên máy chính lúc bộ test xanh. Cài kèm `-c constraints.txt` thì máy cài mới, máy chạy CI ([bao-tri.md](bao-tri.md) mục *Kiểm tự động*) và máy đang chạy dùng cùng một bộ thư viện; bỏ `-c` thì pip lấy bản mới nhất của từng gói (chưa ai thử). Nâng bản một gói: cài bản mới, chạy bộ test, rồi sửa dòng của gói đó (và gói nó kéo theo) trong `constraints.txt` cùng lần sửa.
 
-Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng. Gói **tùy chọn** `zxing-cpp` (10/11/2026) đọc mã QR trên CCCD gắn chip cho trang Nhập đơn đăng ký (họ tên, số CCCD tự điền) — bộ đọc QR của OpenCV thường không đọc được mã dày của thẻ chụp bằng điện thoại; thiếu thì máy đọc chữ in bằng RapidOCR.
+Hai gói **tùy chọn** `rapidocr` (trong `requirements.txt`), `onnxruntime` (trong `requirements-cpu.txt`, hay bản GPU) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng. Gói **tùy chọn** `zxing-cpp` (10/11/2026) đọc mã QR trên CCCD gắn chip cho trang Nhập đơn đăng ký (họ tên, số CCCD tự điền) — bộ đọc QR của OpenCV thường không đọc được mã dày của thẻ chụp bằng điện thoại; thiếu thì máy đọc chữ in bằng RapidOCR.
 
 **Chạy bằng GPU** (10–11/2026): RapidOCR (tọa độ ô ở Bước 4, đọc mã ở trang Đổi tên theo mã GCN) chạy được trên card màn hình. Hai cách, chọn **một** (cùng ghi vào thư mục `onnxruntime` — không cài chồng):
 
@@ -37,7 +47,7 @@ python -m pip install onnxruntime-directml
 python -X utf8 -c "import onnxruntime as o; print(o.get_available_providers())"
 ```
 
-Dòng cuối phải có `DmlExecutionProvider` (bản CUDA: cài `"onnxruntime-gpu[cuda,cudnn]"` ở dòng thứ hai, phải thấy `CUDAExecutionProvider`). Không cần sửa cấu hình: `ocr/toa_do.py` tự dùng GPU (`config.RAPIDOCR_GPU = True`; đặt `False` để ép chạy CPU), log Bước 4 ghi `Tọa độ ô: N trang, RapidOCR chạy GPU (DirectML)` / `GPU (CUDA)` (`--toa-do`: `· RapidOCR đang chạy …` ngay sau trang đầu), trang Đổi tên ghi *đọc mã bằng card màn hình* trên dòng cấu hình máy. **Có gói GPU mà vẫn chạy CPU** (gói `onnxruntime-gpu` luôn liệt kê CUDA dù thiếu DLL CUDA / cuDNN; RapidOCR và onnxruntime chỉ cảnh báo ở mức log đã tắt): từ 11/11/2026 `toa_do._kiem_gpu_that` đọc provider của phiên thật ngay sau khi dựng engine (hoặc sau trang đầu) — lùi CPU thì in một lần `⚠ RapidOCR: máy có gói GPU (CUDA) nhưng onnxruntime đang chạy CPU — nạp DLL lỗi: … Để chạy GPU: cài onnxruntime-gpu kèm thư viện CUDA / cuDNN …`, `co_gpu()` trả False (số tiến trình song song về nhánh CPU), trang Đổi tên ghi *có gói GPU (…) nhưng đang đọc bằng CPU*. Bỏ GPU: gỡ bản GPU rồi cài lại `onnxruntime`. Không có GPU thì RapidOCR chạy CPU, dùng tối đa nửa số luồng CPU (`config.RAPIDOCR_LUONG_CPU`, 0 = nửa số luồng) để máy vẫn làm việc khác được.
+Dòng cuối phải có `DmlExecutionProvider` (bản CUDA: cài `"onnxruntime-gpu[cuda,cudnn]"` ở dòng thứ hai, phải thấy `CUDAExecutionProvider`). Không cần sửa cấu hình: `ocr/toa_do.py` tự dùng GPU (`config.RAPIDOCR_GPU = True`; đặt `False` để ép chạy CPU), log Bước 4 ghi `Tọa độ ô: N trang, RapidOCR chạy GPU (DirectML)` / `GPU (CUDA)` (`--toa-do`: `· RapidOCR đang chạy …` ngay sau trang đầu), trang Đổi tên ghi *đọc mã bằng card màn hình* trên dòng cấu hình máy. **Có gói GPU mà vẫn chạy CPU** (gói `onnxruntime-gpu` luôn liệt kê CUDA dù thiếu DLL CUDA / cuDNN; RapidOCR và onnxruntime chỉ cảnh báo ở mức log đã tắt): từ 11/11/2026 `toa_do._kiem_gpu_that` đọc provider của phiên thật ngay sau khi dựng engine (hoặc sau trang đầu) — lùi CPU thì in một lần `⚠ RapidOCR: máy có gói GPU (CUDA) nhưng onnxruntime đang chạy CPU — nạp DLL lỗi: … Để chạy GPU: cài onnxruntime-gpu kèm thư viện CUDA / cuDNN …`, `co_gpu()` trả False (số tiến trình song song về nhánh CPU), trang Đổi tên ghi *có gói GPU (…) nhưng đang đọc bằng CPU*. Bỏ GPU: gỡ bản GPU rồi cài `pip install -r requirements-cpu.txt -c constraints.txt`. Máy GPU về sau cài lại thư viện thì dùng lệnh không có `-r requirements-cpu.txt` ở đầu mục — có thì bản CPU đè bản GPU ([loi-thuong-gap.md](loi-thuong-gap.md), dòng *Gói onnxruntime (CPU) còn…*). Không có GPU thì RapidOCR chạy CPU, dùng tối đa nửa số luồng CPU (`config.RAPIDOCR_LUONG_CPU`, 0 = nửa số luồng) để máy vẫn làm việc khác được.
 
 **Giao diện web** (11/2026, thay Streamlit): `fastapi`, `uvicorn`, `python-multipart` (trong `requirements.txt`) chạy máy chủ trung tâm (`trung_tam/`, [may-chu-trung-tam.md](may-chu-trung-tam.md)) — máy chủ đó phục vụ giao diện ở `/lam-viec/`; giao diện cục bộ 8501 (`chay_giao_dien.bat`) gỡ 24/11/2026. `segno` vẽ mã QR (mã ghép điện thoại của máy chủ trung tâm — [cac-buoc.md](cac-buoc.md) mục 5c); `httpx` chỉ để chạy test API. Trang web (Vue) là bản dựng sẵn `ui/web/dist/` có trong kho mã — chạy không cần Node. Chỉ khi sửa giao diện (`ui/web/src`) mới cần Node 24 (`ui/web/package.json` khai `devEngines`): `cd ui/web && npm ci && npm run build` ([chuyen-giao-dien/quy-uoc.md](chuyen-giao-dien/quy-uoc.md) mục 2).
 

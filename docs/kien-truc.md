@@ -124,7 +124,7 @@ data/
 ## 5. Cây mã nguồn
 
 ```text
-README.md, CLAUDE.md (quy ước sửa code), docs/ (tài liệu kỹ thuật + HUONG_DAN_SU_DUNG.md cho người vận hành, chuyển vào 08/11/2026), requirements.txt, constraints.txt (ghim phiên bản từng thư viện Python — cài `-r requirements.txt -c constraints.txt`, docs/cai-dat.md mục 1), ruff.toml (lint Python chỉ bắt lỗi thật, không định dạng lại — docs/bao-tri.md mục 3), .gitignore, .gitattributes (chuẩn hóa xuống dòng)
+README.md, CLAUDE.md (quy ước sửa code), docs/ (tài liệu kỹ thuật + HUONG_DAN_SU_DUNG.md cho người vận hành, chuyển vào 08/11/2026), requirements.txt, requirements-cpu.txt (onnxruntime bản CPU — chỉ máy không dùng GPU cho RapidOCR, tách ra 28/11/2026 để máy GPU không bị cài đè), constraints.txt (ghim phiên bản từng thư viện Python — cài `-r requirements.txt -r requirements-cpu.txt -c constraints.txt`, máy GPU bỏ `-r requirements-cpu.txt`, docs/cai-dat.md mục 1), ruff.toml (lint Python chỉ bắt lỗi thật, không định dạng lại — docs/bao-tri.md mục 3), .gitignore, .gitattributes (chuẩn hóa xuống dòng)
 .github/dependabot.yml      # Dependabot chỉ cho action, không mở PR nâng bản (28/11/2026, docs/bao-tri.md mục 3c)
 .github/workflows/          # CI (12/11/2026, docs/bao-tri.md mục 3b): kiem.yml — kiểm trên máy chạy riêng (self-hosted), kèm kiểm phụ thuộc crate / pip / npm (mục 3c, rust/deny.toml); dung-dist.yml — dựng lại ui/web/dist và tự commit sau mỗi lần gộp vào main; rust.yml — fmt, clippy, test, dựng khi đổi rust/** (máy chạy riêng)
 xuat_ban_do_ngam.bat        # đọc bản đồ DGN như tiến trình ngầm tách rời (gọi scripts/xuat_ban_do_ngam.py); việc của quản trị viên — chỉ máy chạy mã nguồn, không vào gói nào (13/11/2026)

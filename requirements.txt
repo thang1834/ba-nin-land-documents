@@ -1,5 +1,6 @@
 # Thư viện Python cho dự án Bá Nin Land Documents (đã kiểm thử với Python 3.13 trên Windows 11, 22/10/2026)
-# Cài: pip install -r requirements.txt -c constraints.txt
+# Cài: pip install -r requirements.txt -r requirements-cpu.txt -c constraints.txt  (máy dùng GPU: thay -r requirements-cpu.txt bằng
+# bản onnxruntime GPU — xem mục RapidOCR dưới)
 # Ngoài pip còn cần: LibreOffice (tính lại công thức, đọc .xls); OCR chạy qua 9router (docs/cai-dat.md).
 # Tesseract OCR 5.x (UB-Mannheim) + tools/tessdata/vie.traineddata: tùy chọn, đang tắt (config.TESSERACT_ENABLED = False, 22/10/2026).
 
@@ -20,13 +21,14 @@ pytesseract>=0.3.10
 requests>=2.31
 
 # TÙY CHỌN — tọa độ ô trên ảnh ở trang Rà soát OCR (scripts/ocr/toa_do.py, 08/11/2026): RapidOCR (model PP-OCR của Paddle, chạy
-# onnxruntime, CPU, model nằm sẵn trong wheel ~32 MB — không tải gì lần đầu). Thiếu hai gói này mọi thứ vẫn chạy, trang Rà soát chỉ
-# có dải ước lượng thay khung đỏ đúng ô; Bước 4 không tính tọa độ, --toa-do báo thiếu thư viện.
-# Chạy GPU (11/11/2026): gỡ onnxruntime rồi cài "onnxruntime-directml" (card bất kỳ có DirectX 12, ~25 MB) hoặc
-# "onnxruntime-gpu[cuda,cudnn]" (chỉ NVIDIA, kèm CUDA / cuDNN ~2 GB) — toa_do tự chạy GPU (config.RAPIDOCR_GPU);
-# không có thì CPU, tối đa nửa số luồng CPU (config.RAPIDOCR_LUONG_CPU). Không cài chồng hai bản: cùng một thư mục onnxruntime.
+# onnxruntime, model nằm sẵn trong wheel ~32 MB — không tải gì lần đầu). Thiếu rapidocr hay onnxruntime mọi thứ vẫn chạy, trang Rà soát
+# chỉ có dải ước lượng thay khung đỏ đúng ô; Bước 4 không tính tọa độ, --toa-do báo thiếu thư viện.
+# onnxruntime KHÔNG nằm ở đây (28/11/2026): ba bản onnxruntime / onnxruntime-gpu / onnxruntime-directml dùng chung một thư mục, chỉ
+# cài MỘT — ghi bản CPU ở đây thì máy GPU chạy lại pip install -r requirements.txt bị bản CPU cài đè (RapidOCR lặng lẽ chạy CPU).
+# Máy không dùng GPU: cài kèm -r requirements-cpu.txt. Máy GPU: cài "onnxruntime-gpu[cuda,cudnn]" (chỉ NVIDIA, kèm CUDA / cuDNN
+# ~2 GB) hoặc "onnxruntime-directml" (card bất kỳ có DirectX 12, ~25 MB) — docs/cai-dat.md mục 1. toa_do tự chạy GPU
+# (config.RAPIDOCR_GPU); không có thì CPU, tối đa nửa số luồng CPU (config.RAPIDOCR_LUONG_CPU).
 rapidocr>=3.10
-onnxruntime>=1.20
 
 # TÙY CHỌN — đọc mã QR trên CCCD gắn chip ở trang Nhập đơn đăng ký (scripts/may_chu/cccd.py, 10/11/2026): zxing-cpp đọc được mã QR dày
 # của thẻ chụp bằng điện thoại (bộ đọc QR của OpenCV thường không). Thiếu gói này vẫn chạy: thử OpenCV rồi đọc chữ in bằng RapidOCR.
