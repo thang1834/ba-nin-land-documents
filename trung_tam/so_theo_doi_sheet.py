@@ -13,7 +13,8 @@ tính banin_so_theo_doi = id địa bàn. Bản trên Drive mang `dau` — dấu
 tổng phiên bản dòng của sheet THEO DÕI + thôn / tờ / thôn cũ đã khai + PHIEN_BAN của cách dựng): dấu không đổi thì không dựng lại.
 
 Khi nào cập nhật: bấm Mở trên Google Sheets (đồng bộ ngay trong lời gọi), và luồng nền bat_dau() mỗi CHU_KY giây đưa bản mới lên cho
-những địa bàn ĐÃ có Sheet (chưa ai bấm Mở thì không tạo) — người xem link thấy sổ chậm nhiều nhất vài phút."""
+những địa bàn ĐÃ có Sheet (chưa ai bấm Mở thì không tạo) — người xem link thấy sổ chậm nhiều nhất vài phút. Lượt nền đó (luot) chạy
+được ngoài API: timer banin-so-theo-doi-sheet (trung_tam/lich_nen.py, KT-5) — timer đã bật thì luồng trong API thôi."""
 
 import hashlib
 import io
@@ -219,12 +220,20 @@ def chay_rust():
     return KD.chay_rust(['sheet', 'so-theo-doi'], lenh='drive-sheet')
 
 
+def luot(app):
+    """Một lượt nền: bản Rust (chay_rust) làm được thì thôi, không thì chay_mot_luot — luồng nền _vong và timer (`python -m
+    trung_tam.lich_nen so-theo-doi-sheet`, KT-5) cùng gọi."""
+    if chay_rust() != 0:
+        chay_mot_luot(app)
+
+
 def _vong(app):
+    from trung_tam import lich_nen
     while True:
         time.sleep(CHU_KY)
         try:
-            if app.state.nen.la_minh() and chay_rust() != 0:
-                chay_mot_luot(app)
+            if app.state.nen.la_minh() and not lich_nen.da_bat_timer('so-theo-doi-sheet'):     # timer đã bật: lượt do nó chạy
+                luot(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
             LOG.exception('Sổ theo dõi theo thôn: lượt đồng bộ Google Sheet hỏng')
 
