@@ -277,8 +277,9 @@ def bo_cai(tmp_path):
 
 @pytest.mark.chi_python('chạy nhị phân banin-cai với máy chủ trong tiến trình, đọc CSDL bằng phien')
 def test_banin_cai_voi_may_chu_python_that(phien, app_thu, may_khach, vao, dia_chi, kho_bo, bo_cai, tmp_path):
-    """Giao thức thật (test của tác giả dùng máy chủ giả): mã ghép của quản trị viên → phiên tạm → khóa thợ → phiên tạm ĐĂNG XUẤT → tải bộ
-    bằng khóa thợ. Mã ghép / khóa / phiên không nằm trong đầu ra, cai_dat.json; mã ghép của nhân viên → không có khóa thợ, phiên tạm đăng xuất."""
+    """Giao thức thật (test của tác giả dùng máy chủ giả): mã cài máy thợ của quản trị viên → phiên tạm → khóa thợ → phiên tạm ĐĂNG XUẤT →
+    tải bộ bằng khóa thợ. Mã ghép / khóa / phiên không nằm trong đầu ra, cai_dat.json; mã ghép điện thoại (của nhân viên, hay của chính quản
+    trị viên — BM-5) → không có khóa thợ, phiên tạm đăng xuất."""
     bin_dir, chay, may_chu = bo_cai
     tep = {t: (bin_dir / t).read_bytes() for t in ('banin-tho.exe', 'banin-tho-nen.exe', 'banin-cai.exe')} | {'NGUON': b'commit=c\ncay_rust=r\n'}
     ban = phat(kho_bo, tep)
@@ -288,8 +289,8 @@ def test_banin_cai_voi_may_chu_python_that(phien, app_thu, may_khach, vao, dia_c
     (tmp_path / 'du_an' / 'data' / 'templates').mkdir(parents=True)
     thu_muc = tmp_path / 'cai'
 
-    def ma_ghep(dau):
-        r = may_khach.post('/api/v1/ma-ghep', json={'goc': url, 'trang': 'ho_so'}, headers=dau)
+    def ma_ghep(dau, muc_dich='cai_may_tho'):
+        r = may_khach.post('/api/v1/ma-ghep', json={'goc': url, 'trang': 'ho_so', 'muc_dich': muc_dich}, headers=dau)
         assert r.status_code == 201, r.text
         return r.json()
 
@@ -302,13 +303,20 @@ def test_banin_cai_voi_may_chu_python_that(phien, app_thu, may_khach, vao, dia_c
                                                                                      M.PhienDangNhap.ket_thuc_luc.is_(None))).scalar()
     # mã ghép của nhân viên: không cấp được khóa thợ, không cài gì, phiên tạm của bộ cài đã đăng xuất
     nv = vao('nv@gmail.com')
-    mg = ma_ghep(nv)
+    mg = ma_ghep(nv, 'dien_thoai')
     ma, ra = chay('cai', '--may-chu', url, '--ma-ghep', mg['lien_ket'], '--goc', str(tmp_path / 'du_an'), '--thu-muc', str(thu_muc), '--khong-tu-chay')
-    assert ma == 1 and 'Mã ghép phải do quản trị viên tạo' in ra, ra
+    assert ma == 1 and 'Mã ghép phải là mã cài máy thợ do quản trị viên tạo' in ra, ra
     assert mg['ma'] not in ra and not thu_muc.exists() and thiet_bi('tho') == []
     tam = [tb for tb in thiet_bi('windows') if tb.ten.startswith('Bộ cài máy thợ')]
     assert len(tam) == 1 and phien_mo(tam[0].id) == 0, 'phiên tạm của bộ cài phải đăng xuất cả khi cấp khóa hỏng'
     admin = vao('admin@gmail.com', 'admin')
+    # mã ghép ĐIỆN THOẠI của quản trị viên (bộ cài khai `windows`): vẫn chỉ là phiên điện thoại — không cấp được khóa thợ
+    mg = ma_ghep(admin, 'dien_thoai')
+    ma, ra = chay('cai', '--may-chu', url, '--ma-ghep', mg['ma'], '--goc', str(tmp_path / 'du_an'), '--thu-muc', str(thu_muc), '--khong-tu-chay')
+    assert ma == 1 and 'Mã ghép phải là mã cài máy thợ do quản trị viên tạo' in ra, ra
+    assert not thu_muc.exists() and thiet_bi('tho') == []
+    tam = [tb for tb in thiet_bi('windows') if tb.ten.startswith('Bộ cài máy thợ')]
+    assert len(tam) == 2 and all(phien_mo(tb.id) == 0 for tb in tam)
     # khóa vừa cấp không lưu được vào Credential Manager (giả lập): không in khóa, thiết bị thợ vừa cấp bị THU HỒI ngay trên máy chủ
     # (không sót khóa mồ côi còn hiệu lực), phiên tạm đăng xuất, không cài gì
     mg = ma_ghep(admin)
@@ -320,7 +328,7 @@ def test_banin_cai_voi_may_chu_python_that(phien, app_thu, may_khach, vao, dia_c
     bam = set(phien.execute(select(M.PhienDangNhap.bam)).scalars())
     assert mg['ma'] not in ra and not [x for x in re.findall(r'[A-Za-z0-9_-]{30,}', ra) if hashlib.sha256(x.encode()).hexdigest() in bam]
     tam = [tb for tb in thiet_bi('windows') if tb.ten.startswith('Bộ cài máy thợ')]
-    assert len(tam) == 2 and all(phien_mo(tb.id) == 0 for tb in tam)
+    assert len(tam) == 3 and all(phien_mo(tb.id) == 0 for tb in tam)
     # Credential Manager hỏng ngay lần thử: mã ghép chưa gửi (vẫn dùng được sau đó)
     mg = ma_ghep(admin)
     ma, ra = chay('cai', '--may-chu', url, '--ma-ghep', mg['ma'], '--goc', str(tmp_path / 'du_an'), '--thu-muc', str(thu_muc), '--khong-tu-chay',
@@ -333,7 +341,7 @@ def test_banin_cai_voi_may_chu_python_that(phien, app_thu, may_khach, vao, dia_c
     tho = [tb for tb in thiet_bi('tho') if tb.thu_hoi_luc is None]
     assert [tb.ten for tb in tho] == ['Máy thợ kiểm chéo cài'] and phien_mo(tho[0].id) == 1
     tam = [tb for tb in thiet_bi('windows') if tb.ten.startswith('Bộ cài máy thợ')]
-    assert len(tam) == 3 and all(phien_mo(tb.id) == 0 for tb in tam), 'phiên tạm của bộ cài phải đăng xuất'
+    assert len(tam) == 4 and all(phien_mo(tb.id) == 0 for tb in tam), 'phiên tạm của bộ cài phải đăng xuất'
     assert {f.name: f.read_bytes() for f in thu_muc.iterdir() if f.name != 'cai_dat.json'} == {**tep, 'SHA256SUMS': ke(tep)}
     cd = (thu_muc / 'cai_dat.json').read_text('utf-8')
     assert json.loads(cd)['ban'] == ban and json.loads(cd)['may_chu'] == url
