@@ -834,10 +834,10 @@ class PhanLoaiDaMo(Base):
 
 class GioiHanDangNhap(Base):
     """Các lần gọi một tuyến đăng nhập từ một IP còn trong cửa sổ giới hạn tần suất (trung_tam/bao_mat.thu; trước 28/11/2026 ở bộ nhớ
-    tiến trình); luc = lần ghi gần nhất (dọn dòng đã ra khỏi cửa sổ)."""
+    tiến trình); luc = lần ghi gần nhất (dọn dòng đã ra khỏi cửa sổ — chỉ mục: lượt dọn không quét cả bảng)."""
     __tablename__ = 'gioi_han_dang_nhap'
     __table_args__ = {'prefixes': ['UNLOGGED']}
     tuyen: Mapped[str] = mapped_column(Text, primary_key=True)
     ip: Mapped[str] = mapped_column(Text, primary_key=True)
     lan: Mapped[list[datetime]] = mapped_column(ARRAY(DateTime(timezone=True)), nullable=False, server_default='{}')
-    luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)

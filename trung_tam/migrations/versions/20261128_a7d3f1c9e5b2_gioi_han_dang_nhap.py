@@ -28,7 +28,9 @@ def upgrade() -> None:
     sa.Column('luc', sa.DateTime(timezone=True), nullable=False),
     sa.PrimaryKeyConstraint('tuyen', 'ip', name=op.f('pk_gioi_han_dang_nhap')),
     prefixes=['UNLOGGED'])
+    op.create_index(op.f('ix_gioi_han_dang_nhap_luc'), 'gioi_han_dang_nhap', ['luc'], unique=False)    # lượt dọn (bao_mat.don)
 
 
 def downgrade() -> None:
+    op.drop_index(op.f('ix_gioi_han_dang_nhap_luc'), table_name='gioi_han_dang_nhap')
     op.drop_table('gioi_han_dang_nhap')
