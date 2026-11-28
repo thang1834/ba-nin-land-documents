@@ -62,7 +62,7 @@ from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
 from trung_tam.routers.don_dkdd import ten_nguoi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
@@ -127,9 +127,19 @@ def _dia_ban(phien, ai, id_, can):
     kiem_quyen(phien, ai, id_, can)
 
 
+CAU_HO_SO_DIEN_THOAI = 'Điện thoại ghép bằng mã chỉ mở được hồ sơ của mình hoặc hồ sơ hôm nay — hồ sơ khác xem trên máy tính.'
+
+
+def _pham_vi(ai, h):
+    """Phiên điện thoại (BM-5): hồ sơ ngoài TN.thay_duoc → 403 (cửa Rust nhường Python mọi tuyến Tiếp nhận của phiên điện thoại)."""
+    if not TN.thay_duoc(ai, h):
+        raise LoiApi(403, KHONG_DU_QUYEN, CAU_HO_SO_DIEN_THOAI)
+
+
 def _ho_so(phien, ai, id_, can, khoa=False):
     h = TN.doc(phien, id_, khoa=khoa)
     kiem_quyen(phien, ai, h.dia_ban_id, can)
+    _pham_vi(ai, h)
     return h
 
 
@@ -161,6 +171,7 @@ def _ghi(phien, ai, id_, lap, viec, rev=None, bg=None, request=None):
     đổi hình) thì hẹn máy chủ đọc lại mã từ bìa sau khi ghi."""
     h = TN.doc(phien, id_)
     kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
+    _pham_vi(ai, h)
     cu = dong_bo.lap_lai(phien, ai, lap)
     if cu is not None:
         return cu
@@ -188,6 +199,7 @@ def _hen_doc_bia(request, bg, phien, h):
 def danh_sach(id_: int, ngay: str = Query('hom-nay', max_length=10), cua_toi: bool = False, nguoi: int | None = None,
               ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_, 'xem')
+    cua_toi = cua_toi or ai.chi_dien_thoai          # phiên điện thoại: chỉ hồ sơ của chính mình (BM-5)
     hom_nay = TN.hom_nay()
     try:
         ngay_d = hom_nay if ngay == 'hom-nay' else date.fromisoformat(ngay)

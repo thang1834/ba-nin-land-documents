@@ -186,7 +186,7 @@ def test_loi_thi_khong_cai_gi(tmp_path, bin_dir, moi_truong, ten):
     finally:
         ms.dong()
     assert ma == 1, ra
-    cau = {'ma_sai': 'Mã ghép sai', 'khong_quan_tri': 'Mã ghép phải do quản trị viên tạo', 'goc_sai': 'không phải thư mục dự án Bá Nin',
+    cau = {'ma_sai': 'Mã ghép sai', 'khong_quan_tri': 'Mã ghép phải là mã cài máy thợ do quản trị viên tạo', 'goc_sai': 'không phải thư mục dự án Bá Nin',
            'sai_sha': 'banin.exe tải về sai mã kiểm'}[ten]
     assert cau in ra, ra
     d = _cai_dat(tmp_path)

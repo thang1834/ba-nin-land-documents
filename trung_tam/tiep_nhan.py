@@ -98,7 +98,10 @@ def thay_duoc(ai, h, nguoi=None):
     """Người dùng thấy / sửa được hồ sơ này không (sau kiem_quyen của địa bàn). 24/11/2026 (người dùng: "Cùng địa bàn xem và sửa hồ sơ
     của nhau ở tiếp nhận và nhập đơn, không xoá"): mọi người có quyền ở địa bàn thấy / sửa mọi hồ sơ của địa bàn (trước đó chỉ hồ sơ
     CHÍNH MÌNH gửi — 19/11/2026); `nguoi` (id) lọc hồ sơ của một người. Hủy / Thu hồi / Dọn ảnh vẫn chỉ người gửi + quản trị viên
-    (xoa_duoc). `ai` giữ trong chữ ký cho các nơi gọi."""
+    (xoa_duoc). Phiên điện thoại ghép bằng mã (ai.chi_dien_thoai, BM-5 — 28/11/2026): chỉ hồ sơ của chính mình hoặc hồ sơ hôm nay (đủ cho
+    Chụp bổ sung, Dùng GT của hồ sơ khác — cùng ngày) — điện thoại bị lấy mất không tải được ảnh GCN / GT của cả địa bàn mọi ngày."""
+    if getattr(ai, 'chi_dien_thoai', False) and h.nguoi_dung_id != ai.nguoi.id and h.ngay != hom_nay():
+        return False
     return nguoi is None or h.nguoi_dung_id == nguoi
 
 
