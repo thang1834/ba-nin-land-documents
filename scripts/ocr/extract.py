@@ -295,6 +295,51 @@ def _co_dong_viet_tay(text):
     return bool(NGAY_KY_LABEL_F.search(ft)) or 'vao so' in ft
 
 
+def tach_qr_the(chuoi):
+    """Chuỗi mã QR của CCCD ('số|CMND cũ|họ tên|ngày sinh ddmmyyyy|giới tính|địa chỉ|…') → dict hoặc None (không phải QR CCCD) — như
+    may_chu.cccd.tach_qr."""
+    p = [x.strip() for x in str(chuoi or '').split('|')]
+    if len(p) < 3 or not re.fullmatch(r'[0-9]{12}', p[0]) or not p[2]:
+        return None
+    ns = p[3] if len(p) > 3 else ''
+    if re.fullmatch(r'[0-9]{8}', ns):
+        ns = f'{ns[:2]}/{ns[2:4]}/{ns[4:]}'
+    return {'so': p[0], 'ho_ten': ' '.join(p[2].split()), 'ngay_sinh': ns, 'gioi_tinh': p[4] if len(p) > 4 else '',
+            'dia_chi': p[5] if len(p) > 5 else ''}
+
+
+def van_ban_qr(q):
+    """Văn bản trang thẻ dựng từ mã QR — cùng nhãn như model chép mặt trước, để parse_gt_page đọc như trang LLM."""
+    return ('CĂN CƯỚC CÔNG DÂN (đọc từ mã QR)\n'
+            f'Số / No.: {q["so"]}\n'
+            'Họ và tên / Full name:\n'
+            f'{q["ho_ten"].upper()}\n'
+            f'Ngày sinh / Date of birth: {q["ngay_sinh"]}\n'
+            f'Giới tính / Sex: {q["gioi_tinh"]}\n'
+            f'Nơi thường trú / Place of residence: {q["dia_chi"]}')
+
+
+def qr_the_trang(image_path):
+    """Trang GT (ảnh trang ~300 dpi) → văn bản thẻ dựng từ mã QR CCCD (van_ban_qr), hoặc None khi phải gửi model: chỉ khi trên trang
+    giải được ĐÚNG MỘT mã QR CCCD (cùng số thì tính một), mã đó 7 trường (thẻ gắn chip 2021: mã in ở mặt trước, cùng địa chỉ thường
+    trú) và không có mã nào thấy mà không giải được (config.LLM_QR_THE, 28/11/2026). Mã 11 trường (thẻ căn cước 2024, mã ở mặt sau)
+    thì model vẫn đọc: dựng thành mặt trước làm thẻ lặp với mặt trước ở trang khác và mất địa chỉ mặt sau (đo trên hồ sơ thật, ô L).
+    zxing-cpp chưa cài / ảnh lỗi → None."""
+    try:
+        import zxingcpp
+        with Image.open(image_path) as im:
+            res = zxingcpp.read_barcodes(im.convert('L'), formats=zxingcpp.BarcodeFormat.QRCode, return_errors=True)
+    except Exception:  # noqa: BLE001 — không có thư viện / ảnh lạ: model đọc như cũ
+        return None
+    if any(not r.valid for r in res):
+        return None
+    qs = {q['so']: (q, r.text.count('|') + 1) for r in res if (q := tach_qr_the(r.text))}
+    if len(qs) != 1:
+        return None
+    q, so_truong = next(iter(qs.values()))
+    return van_ban_qr(q) if so_truong == 7 else None
+
+
 def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=True, max_side=None):
     """OCR một trang bằng LLM (ocr.llm_ocr). Trả PageRead không có tọa độ từ (rotation = góc đã xoay trước khi gửi);
     None nếu mọi nhà cung cấp lỗi. doc_lai_viet_tay=False: không gọi lượt đọc lại dòng viết tay (trang GT — xem read_pdf); max_side:
@@ -328,12 +373,14 @@ def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=T
     return pr, ''
 
 
-def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None, doc_lai_viet_tay=True, max_side=None):
+def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None, doc_lai_viet_tay=True, max_side=None,
+             qr_the=False):
     """Đọc toàn bộ trang: text layer nếu có chữ, còn lại OCR (engine 'llm' → Gemini/OpenAI, lỗi thì Tesseract;
     'tesseract' → Tesseract). Trả danh sách PageRead theo trang. doc_lai_viet_tay=False (file GT của Bước 4, 28/11/2026): không gọi
     lượt đọc lại dòng viết tay — chỉ phần đọc GCN dùng text_focus, mà thẻ CCCD có nhãn "Ngày, tháng, năm sinh" nên trước đây trang
-    GT nào cũng bị gửi thêm một lần ảnh đủ cỡ vô ích. max_side: cạnh dài ảnh gửi model (None = config.LLM_MAX_SIDE; file GT của Bước 4:
-    config.LLM_MAX_SIDE_GT)."""
+    GT nào cũng bị gửi thêm một lần ảnh đủ cỡ vô ích. max_side: cạnh dài ảnh gửi model (None = config.LLM_MAX_SIDE; Bước 4: file GT
+    config.LLM_MAX_SIDE_GT, file GCN config.LLM_MAX_SIDE_GCN). qr_the=True (file GT của Bước 4 khi bật config.LLM_QR_THE): trang có
+    đúng một mã QR CCCD đọc được trên máy thì lấy văn bản thẻ từ mã (engine 'qr'), không gửi model (qr_the_trang)."""
     engine = engine or config.OCR_ENGINE
     name = Path(pdf_path).name
     pages = []
@@ -343,8 +390,15 @@ def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcr
     def _layer(page_no):
         return layers[page_no - 1] if page_no - 1 < len(layers) else ''
 
-    llm_results = {}
+    llm_results, qr = {}, {}
     need = [(page_no, image_path) for page_no, image_path, _, _ in rendered if len(_layer(page_no)) < 40]
+    if engine == 'llm' and qr_the:                     # trang thẻ có mã QR CCCD đọc được trên máy: không gửi model (qr_the_trang)
+        for page_no, image_path in need:
+            t0 = time.time()
+            if (t := qr_the_trang(image_path)) is not None:
+                qr[page_no] = t
+                print(f'   · {name} trang {page_no}: {time.time() - t0:.1f}s mã QR thẻ, không gửi model', flush=True)
+        need = [x for x in need if x[0] not in qr]
     if engine == 'llm' and need:
         # Gọi LLM chủ yếu là chờ mạng → các trang của một file gửi cùng lúc (config.LLM_PAGE_WORKERS luồng),
         # kết quả vẫn ghép theo đúng thứ tự trang
@@ -357,6 +411,10 @@ def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcr
         if len(layer) >= 40:
             pages.append(PageRead(file=name, page=page_no, image=image_path, width=w, height=h,
                                   engine='text-layer', status='ok', text=layer, mean_conf=100.0))
+            continue
+        if page_no in qr:
+            pages.append(PageRead(file=name, page=page_no, image=image_path, width=w, height=h, engine='qr', status='ok',
+                                  text=qr[page_no]))
             continue
         if engine == 'llm':
             pr, why = llm_results[page_no]
