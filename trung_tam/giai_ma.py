@@ -18,8 +18,10 @@ Chỉ dùng cho tệp từ người dùng / điện thoại: CCCD dạng PDF ở
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 
@@ -36,9 +38,12 @@ CAU_QUA_HAN = ('Tệp mở quá lâu (quá {giay} giây) — tệp có thể h�
                'tách bớt trang của PDF.')
 CAU_QUA_NANG = 'Tệp quá nặng để mở (cần quá nhiều bộ nhớ) — chụp lại thành ảnh JPG, hoặc tách bớt trang của PDF rồi chọn lại.'
 CAU_HONG = 'Không mở được tệp (tệp hỏng hoặc không đúng định dạng)'
-# biến môi trường tiến trình con cần (Python, thư mục tạm, ngôn ngữ, cây dữ liệu GTDD_*) — không chuyển khóa / mật khẩu của máy chủ
-_GIU_BIEN = {'PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'LANG',
-             'LC_ALL', 'LC_CTYPE'}
+# biến môi trường tiến trình con cần (Python, ngôn ngữ, cây dữ liệu GTDD_*) — không chuyển khóa / mật khẩu của máy chủ. Máy chủ Oracle chạy
+# thẳng /opt/banin/venv/bin/python (banin-api.service: không VIRTUAL_ENV, không LD_LIBRARY_PATH — thư viện C của pypdfium2 / Pillow nằm
+# trong gói), nên không cần chuyển hai biến đó. Thư mục tạm (TEMP / TMP / TMPDIR) là thư mục riêng mỗi lượt do _chay tạo và xóa.
+_GIU_BIEN = {'PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'LANG', 'LC_ALL', 'LC_CTYPE'}
+# một luồng cho thư viện số (nếu có nạp): OpenBLAS / OpenMP dựng sẵn vùng nhớ mỗi luồng theo số lõi — dưới trần RLIMIT_AS dễ không nạp được
+_MOT_LUONG = {'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
 
 
 class QuaHan(ValueError):
@@ -69,16 +74,23 @@ def chay(viec, du_lieu, han=None, tran=None):
 
 
 def _chay(viec, du_lieu, han, tran):
-    moi_truong = {k: v for k, v in os.environ.items() if k.upper() in _GIU_BIEN or k.upper().startswith('GTDD_')}
-    moi_truong['PYTHONPATH'] = os.pathsep.join(str(GOC / d) for d in ('ui', 'scripts'))
-    p = subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'trung_tam.giai_ma', viec, str(tran)], cwd=GOC, env=moi_truong,
-                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    """Một tiến trình con. Thư mục tạm của nó (TEMP / TMP / TMPDIR) do phía này tạo và xóa ở finally — tiến trình con bị giết / chết
+    giữa chừng thì khối `with tempfile…` của nó không kịp dọn."""
+    tam = tempfile.mkdtemp(prefix='banin_giai_ma_')
     try:
-        ra, loi = p.communicate(du_lieu, timeout=han)
-    except subprocess.TimeoutExpired:
-        p.kill()
-        p.communicate()
-        raise QuaHan(CAU_QUA_HAN.format(giay=han)) from None
+        moi_truong = {k: v for k, v in os.environ.items() if k.upper() in _GIU_BIEN or k.upper().startswith('GTDD_')}
+        moi_truong.update(_MOT_LUONG, TEMP=tam, TMP=tam, TMPDIR=tam,
+                          PYTHONPATH=os.pathsep.join(str(GOC / d) for d in ('ui', 'scripts')))
+        p = subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'trung_tam.giai_ma', viec, str(tran)], cwd=GOC, env=moi_truong,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            ra, loi = p.communicate(du_lieu, timeout=han)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.communicate()
+            raise QuaHan(CAU_QUA_HAN.format(giay=han)) from None
+    finally:
+        shutil.rmtree(tam, ignore_errors=True)
     dong, _, con = ra.partition(b'\n')
     try:
         dau = json.loads(dong)
@@ -96,8 +108,12 @@ def _chay(viec, du_lieu, han, tran):
             from core import phieu_ke_thua as PK
             raise PK.LoiPhieu(dau['cau'], dau['ma'], dau['trang_thai'])
         raise ValueError(dau.get('cau') or CAU_HONG)
+    co = dau.get('co')
+    if not isinstance(co, list) or not all(isinstance(n, int) and n >= 0 for n in co) or sum(co) != len(con):
+        print(f'[giải mã] {viec}: trả lời lệch cỡ ({len(con)} byte)', file=sys.stderr)
+        raise Hong(CAU_HONG)
     khoi, i = [], 0
-    for n in dau['co']:
+    for n in co:
         khoi.append(con[i:i + n])
         i += n
     return khoi, dau.get('meta')
