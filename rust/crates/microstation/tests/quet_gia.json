@@ -1,0 +1,66 @@
+{
+ "cay": [
+  {"la": "Line", "level": "Level 10", "dinh": [[406503.25, 2351807.5], [406513.375, 2351807.5]]},
+  {"la": "Shape", "level": "Level 10", "dinh": [[406503.25, 2351807.5], [406513.25, 2351807.5], [406513.25, 2351817.5], [406503.25, 2351817.5], [406503.25, 2351807.5]]},
+  {"la": "Text", "level": "L1", "chu": "5", "goc": [406508.25, 2351812.5]},
+  {"la": "Text", "level": "L1", "chu": "Nguyễn Văn Đ", "goc": [406508.25, 2351811.0]},
+  {"la": "Text", "level": "L1", "chu": "¸n", "goc": [406504.25, 2351808.5]},
+  {"la": "TextNode", "level": "L2", "dong": ["12", "345.6", "ONT"], "goc": [406510.25, 2351814.5]},
+  {"la": "TextNode", "level": "L2", "dong": [], "goc": [406511.25, 2351815.5]},
+  {"la": "Cell", "level": "CELL", "con": [{"la": "Line", "level": "Level 23", "dinh": [[406523.25, 2351807.5], [406533.25, 2351807.5]]}, {"la": "Text", "level": "L1", "chu": "6", "goc": [406528.25, 2351812.5]}, {"la": "Cell", "level": "CELL", "con": [{"la": "Shape", "level": "Level 31", "dinh": [[406543.25, 2351807.5], [406544.25, 2351807.5], [406544.25, 2351808.5], [406543.25, 2351807.5]]}, {"la": "Cell", "level": "CELL", "con": [{"la": "Line", "level": "Level 32", "dinh": [[406553.25, 2351807.5], [406554.25, 2351808.5]]}, {"la": "Cell", "level": "CELL", "con": [{"la": "Line", "level": "Level 99", "dinh": [[406563.25, 2351807.5], [406564.25, 2351808.5]]}]}]}]}]},
+  {"la": "ComplexShape", "level": "Level 10", "con": [{"la": "Line", "level": "Level 10", "dinh": [[406503.25, 2351827.5], [406508.25, 2351827.5], [406508.25, 2351832.5]]}, {"la": "Arc", "level": "Level 10", "dau": [406508.25, 2351832.5], "cuoi": [406503.25, 2351832.5]}, {"la": "Khac", "level": "x"}, {"la": "Line", "level": "Level 10", "dinh": [[406503.25, 2351832.5], [406503.25, 2351827.5]]}]},
+  {"la": "ComplexString", "level": "Level 23", "con": [{"la": "Arc", "level": "Level 23", "dau": [406503.25, 2351837.5], "cuoi": [406506.25, 2351840.5]}, {"la": "Line", "level": "Level 23", "dinh": [[406506.25, 2351840.5], [406512.25, 2351840.5]]}]},
+  {"la": "ComplexShape", "level": "Level 10", "con": []},
+  {"la": "Line", "level": "Level 10", "dinh": [[406504.25, 2351808.5], [406505.25, 2351809.5]], "loi": {"AsLineElement": "không có AsLineElement"}},
+  {"la": "Line", "level": "Level 7", "dinh": [[406506.25, 2351810.5], [406507.25, 2351811.5]], "loi": {"Level": "Bad element"}},
+  {"la": "Line", "level": "Level 10", "dinh": [[406508.25, 2351812.5], [406509.25, 2351813.5]], "loi": {"GetVertices": "Bad element"}},
+  {"la": "Text", "level": "L1", "chu": "7", "goc": [406504.25, 2351808.5], "loi": {"IsTextElement": "Bad element (IsTextElement)"}},
+  {"la": "Text", "level": "L1", "chu": "8", "goc": [406504.25, 2351808.5], "loi": {"Origin": "Bad element (Origin)"}},
+  {"la": "TextNode", "level": "L2", "dong": ["a", "b"], "goc": [406504.25, 2351808.5], "loi": {"TextLine": "Bad element (TextLine)"}},
+  {"la": "Cell", "level": "CELL", "con": [{"la": "Line", "level": "Level 10", "dinh": [[406573.25, 2351807.5], [406574.25, 2351807.5]]}, {"la": "Line", "level": "Level 10", "dinh": [[406575.25, 2351807.5], [406576.25, 2351807.5]]}], "con_loi": {"tai": 1, "chu": "Bad cell"}},
+  {"la": "ComplexShape", "level": "Level 10", "con": [{"la": "Arc", "level": "Level 10", "dau": [406503.25, 2351807.5], "cuoi": [406504.25, 2351808.5], "loi": {"EndPoint": "Bad arc"}}]},
+  {"la": "Line", "level": "Level 10", "dinh": [[406508.25, 2351812.5], [406509.25, 2351813.5]], "loi": {"GetVertices": "Lỗi thứ bảy (không in)"}},
+  {"la": "Khac", "level": "Level 10"},
+  {"la": "Line", "level": "Level 40", "dinh": [[406503.25, 2351907.5], [406503.75, 2351908.0]], "lap": 2100},
+  {"la": "Text", "level": "L1", "chu": "cuối", "goc": [406512.25, 2351816.5]}
+ ],
+ "ra": {
+  "raw": {
+   "doan": [
+    [1, {"level": "Level 10", "kind": "line", "pts": [[406503.25, 2351807.5], [406513.375, 2351807.5]]}],
+    [1, {"level": "Level 10", "kind": "shape", "pts": [[406503.25, 2351807.5], [406513.25, 2351807.5], [406513.25, 2351817.5], [406503.25, 2351817.5], [406503.25, 2351807.5]]}],
+    [1, {"level": "Level 23", "kind": "line", "pts": [[406523.25, 2351807.5], [406533.25, 2351807.5]]}],
+    [1, {"level": "Level 31", "kind": "shape", "pts": [[406543.25, 2351807.5], [406544.25, 2351807.5], [406544.25, 2351808.5], [406543.25, 2351807.5]]}],
+    [1, {"level": "Level 32", "kind": "line", "pts": [[406553.25, 2351807.5], [406554.25, 2351808.5]]}],
+    [1, {"level": "Level 10", "kind": "shape", "pts": [[406503.25, 2351827.5], [406508.25, 2351827.5], [406508.25, 2351832.5], [406508.25, 2351832.5], [406503.25, 2351832.5], [406503.25, 2351832.5], [406503.25, 2351827.5]]}],
+    [1, {"level": "Level 23", "kind": "line", "pts": [[406503.25, 2351837.5], [406506.25, 2351840.5], [406506.25, 2351840.5], [406512.25, 2351840.5]]}],
+    [1, {"level": "Level 10", "kind": "shape", "pts": []}],
+    [1, {"level": "Level 10", "kind": "line", "pts": [[406504.25, 2351808.5], [406505.25, 2351809.5]]}],
+    [1, {"level": "", "kind": "line", "pts": [[406506.25, 2351810.5], [406507.25, 2351811.5]]}],
+    [1, {"level": "Level 10", "kind": "line", "pts": [[406573.25, 2351807.5], [406574.25, 2351807.5]]}],
+    [2100, {"level": "Level 40", "kind": "line", "pts": [[406503.25, 2351907.5], [406503.75, 2351908.0]]}]
+   ],
+   "texts": [
+    [1, {"level": "L1", "lines": ["5"], "x": 406508.25, "y": 2351812.5}],
+    [1, {"level": "L1", "lines": ["Nguyễn Văn Đ"], "x": 406508.25, "y": 2351811.0}],
+    [1, {"level": "L1", "lines": ["¸n"], "x": 406504.25, "y": 2351808.5}],
+    [1, {"level": "L2", "lines": ["12", "345.6", "ONT"], "x": 406510.25, "y": 2351814.5}],
+    [1, {"level": "L2", "lines": [], "x": 406511.25, "y": 2351815.5}],
+    [1, {"level": "L1", "lines": ["6"], "x": 406528.25, "y": 2351812.5}],
+    [1, {"level": "L1", "lines": ["cuối"], "x": 406512.25, "y": 2351816.5}]
+   ]
+  },
+  "log": [
+   "  MicroStation đã mở file, đang quét phần tử…",
+   "  ! bỏ qua phần tử lỗi: Bad element",
+   "  ! bỏ qua phần tử lỗi: Bad element (IsTextElement)",
+   "  ! bỏ qua phần tử lỗi: Bad element (Origin)",
+   "  ! bỏ qua phần tử lỗi: Bad element (TextLine)",
+   "  ! bỏ qua phần tử lỗi: Bad cell",
+   "  …đã quét 2000 phần tử (1981 đoạn, 6 nhãn)",
+   "  đọc 2111 đoạn/đa giác, 7 nhãn, bỏ qua 7 phần tử lỗi"
+  ]
+ },
+ "cay_loi_ngoai": {"con": [{"la": "Line", "level": "Level 10", "dinh": [[1.0, 2.0], [3.0, 4.0]]}], "con_loi": {"tai": 1, "chu": "mất kết nối giả"}},
+ "loi_ngoai": "mất kết nối giả"
+}

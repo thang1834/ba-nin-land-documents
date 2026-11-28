@@ -330,6 +330,7 @@ BUOC = [
     B('gia_han_da_huy', 'admin', 'POST', VB + '/gia-han', json={'lan_nhan': 1}),
     B('thong_tin', 'tho', 'PUT', TT, json={'loai': ['ocr', 'doi_ten_doi'], 'thu_muc_doi_ten': THU_MUC, 'ten_may': 'MAY-B'}),
     B('thong_tin_giu', 'tho', 'PUT', TT, json={'loai': ['ocr', 'doi_ten_doi'], 'thu_muc_doi_ten': THU_MUC, 'ten_may': 'MAY-B'}),
+    B('thong_tin_dia_ban', 'tho', 'PUT', TT, 'python', json={'loai': ['day_len'], 'thu_muc_doi_ten': [], 'dia_ban': ['tinh_t/xa_p']}),
     B('thong_tin_null', 'tho', 'PUT', TT, json={'ten_may': None, 'ten_may_nb': 'nb'}),
     B('thong_tin_admin', 'admin', 'PUT', TT, json={}),
     B('thong_tin_long_sai', 'tho', 'PUT', TT, 'python', json={'thu_muc_doi_ten': [{'goc': ''}]}),
@@ -465,7 +466,9 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_lat_vat import TUYEN as LAT_VAT      # xuất Excel nhật ký, mốc Tiến độ: test_cua_rust_lat_vat.py
     from .test_cua_rust_bao_cao_ngay import TUYEN as BAO_CAO_NGAY      # tab Báo cáo ngày: test_cua_rust_bao_cao_ngay.py
     from .test_cua_rust_nhap_don_giay import TUYEN as GIAY      # Nhập đơn dựng giấy: test_cua_rust_nhap_don_giay.py
-    rieng = TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY
+    from .test_cua_rust_google_sheet import TUYEN as GOOGLE_SHEET      # Mở trên Google Sheets / Chia sẻ (Drive giả): file đó
+    from .test_cua_rust_nhap_don_con_lai import TUYEN as DON_CON_LAI      # Chuyển vào OCR, chữ ký chờ, tải tệp đơn: file đó
+    rieng = TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
