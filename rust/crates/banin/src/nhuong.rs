@@ -12,6 +12,11 @@ use std::path::{Path, PathBuf};
 /// Mã thoát "nhường bản Python" (EX_TEMPFAIL; script Python không bao giờ thoát mã này).
 pub const MA_NHUONG: u8 = 75;
 
+/// Mã thoát "nhường tiếp": lệnh đã ghi một phần (phần ghi rồi đúng như bản Python sẽ ghi) rồi mới gặp dạng chưa chắc làm trùng; nơi gọi
+/// chạy bản Python làm NỐT phần còn lại, không làm lại phần đã ghi (`banin doi-ten-gcn doc`: bộ nhớ đã có các file đọc xong — bản Python
+/// chạy lại không `--doc-lai`). Chỉ nơi gọi biết cách làm nốt mới dùng (trung_tam/tho_doi_ten.py).
+pub const MA_NHUONG_TIEP: u8 = 76;
+
 /// File (tùy chọn) nhận thêm một dòng `<lệnh>\t<lý do>` mỗi lần nhường — bộ so / người đo đếm được. Lý do không mang giá trị ô.
 pub const BIEN_GHI: &str = "BANIN_LENH_NHUONG";
 

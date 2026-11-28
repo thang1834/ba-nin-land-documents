@@ -191,9 +191,10 @@ def test_moi_tuyen_tep_trung_tung_byte(may):
                 cua.setdefault(re.sub(r'/\d+(?=/|$)', '/{id}', d.partition('?')[0]), set()).add(b.status_code)
     assert not lech, ' ; '.join(map(str, lech[:20]))
     # mọi tuyến trong bảng tuyến tệp thật sự do bản Rust trả lời thành công (200 / 204 / 307) ít nhất một lần
-    # tuyến tải có ghi nhật ký (`, ghi)` — mặc định Python ở công tắc): test_cua_rust_bao_cao.py
+    # tuyến tải có ghi nhật ký (`, ghi)` — mặc định Python ở công tắc): test_cua_rust_bao_cao.py; ảnh trang Tiếp nhận:
+    # test_cua_rust_tiep_nhan_anh.py
     bang = [d for d, cach in re.findall(r'tuyen_tep!\("([^"]+)",\s*[\w:]+\s*(?:,\s*(\w+))?\)', (GOC / 'rust/crates/may_chu/src/tep/mod.rs')
-                                       .read_text('utf-8')) if cach != 'ghi']
+                                       .read_text('utf-8')) if cach != 'ghi' and d != '/api/v1/tiep-nhan/{id}/trang/{id}/anh']
     mau = [re.compile('^' + re.sub(r'\\\{(id|chu)\\\}', '[^/]+', re.escape(t)).replace(r'\{\*\}', '.*') + '$') for t in bang]
     co = {t for t, r in zip(bang, mau) if any(r.match(d.replace('{id}', '1')) and ma & {200, 204, 307} for d, ma in cua.items())}
     assert co == set(bang), set(bang) - co
