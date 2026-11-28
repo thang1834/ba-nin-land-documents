@@ -110,3 +110,21 @@ def test_dich_vu_theo_lich_cua_cai_van_hanh_co_tran_bo_nho():
         assert re.search(r'^MemoryMax=\d+%$', dich_vu, re.M), doan[:60]
     assert 'banin-kho-drive.service > /etc/systemd/system/banin-muc-luc.service' in sh
     assert 'banin-kho-drive.service > /etc/systemd/system/banin-ban-giao.service' in sh
+    assert 'banin-kho-drive.service > "/etc/systemd/system/banin-$lv.service"' in sh
+
+
+def test_timer_viec_nen_cua_api_chi_sinh_khong_bat():
+    """KT-5: cai_van_hanh.sh sinh unit + timer cho ba việc nền của trung_tam/lich_nen.py (cùng tên với lich_nen.TIMER, gọi đúng lệnh) nhưng
+    không bật / tắt chúng — người quản trị bật bằng tay; luồng trong API thôi theo liên kết của timer đã bật."""
+    from trung_tam import lich_nen
+    sh = (TK / 'cai_van_hanh.sh').read_text(encoding='utf-8')
+    vong = sh[sh.index('for lv in bao-cao-ngay so-theo-doi-sheet phan-loai-sheet; do'):]
+    vong = vong[:vong.index('\ndone')]
+    assert "s/kho_drive dong-bo/lich_nen $lv/" in vong
+    assert sorted(lich_nen.TIMER.values()) == sorted(f'banin-{v}' for v in ('bao-cao-ngay', 'so-theo-doi-sheet', 'phan-loai-sheet'))
+    assert set(lich_nen.TIMER) == {'bao-cao-ngay', 'so-theo-doi-sheet', 'phan-loai-sheet'}
+    assert 'cat > /etc/systemd/system/banin-bao-cao-ngay.timer' in sh and 'OnCalendar=*-*-* 23:00:00 Asia/Ho_Chi_Minh' in sh
+    assert 'cat > "/etc/systemd/system/banin-$lv.timer"' in sh and 'OnUnitInactiveSec=5min' in sh
+    for dong in sh.splitlines():
+        if 'systemctl' in dong and ('enable' in dong or 'disable' in dong):
+            assert not any(t in dong for t in lich_nen.TIMER.values()), dong
