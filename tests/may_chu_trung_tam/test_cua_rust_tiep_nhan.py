@@ -3,8 +3,9 @@ ghi CSDL và kho tệp đúng như máy chủ Python.
 
 Cách so như test_cua_rust_ghi.py: cùng dữ liệu gieo, cùng chuỗi yêu cầu chạy lần lượt — lần một gọi thẳng Python, lần hai qua cửa (`rust ghi
 *`) — rồi so từng trả lời, ảnh chụp mọi bảng và các tệp trong kho tệp. Bước bản Rust phải nhường Python (bìa đổi → đọc mã bìa, hồ sơ đã
-chuyển → tự thu hồi, dạng thân lạ, tuyến xử lý ảnh) nằm trong chuỗi với mong = 'python'. Hai lượt chờ của tripod (điện thoại hỏi lệnh, máy
-tính chờ ảnh) so riêng vì phải chạy song song. Bỏ qua khi chưa dựng nhị phân banin-may-chu hay đang chạy ở chế độ HTTP thật."""
+chuyển → tự thu hồi, dạng thân lạ) nằm trong chuỗi với mong = 'python'. Hai lượt chờ của tripod (điện thoại hỏi lệnh, máy tính chờ ảnh)
+so riêng vì phải chạy song song. Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ, xem ảnh trang: test_cua_rust_tiep_nhan_anh.py. Bỏ qua khi chưa dựng
+nhị phân banin-may-chu hay đang chạy ở chế độ HTTP thật."""
 
 import hashlib
 import re
@@ -226,7 +227,6 @@ BUOC = [
     B('tn_huy_lai', 'nv', 'DELETE', HS + '/{h_moi}', khoa='k-huy', bo=GIO_HS),
     B('tn_huy_da_huy', 'nv', 'DELETE', HS + '/{h4}'),
     B('tn_huy_da_chuyen', 'nv', 'DELETE', HS + '/{h3}'),
-    B('tn_nan_python', 'nv', 'POST', HS + '/{h1}/trang/{h1_t0}/nan', 'python', json={'goc': None}),
     # --- đơn đang mở
     B('dm_mo', 'nv', 'POST', '/api/v1/dia-ban/{db0}/don-mo', luu='d_moi', json={}),
     B('dm_mo_lai', 'nv', 'POST', '/api/v1/dia-ban/{db0}/don-mo', json={'id': '{d1}'}),

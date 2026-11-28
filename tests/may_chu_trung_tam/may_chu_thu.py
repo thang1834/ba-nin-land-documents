@@ -1,6 +1,7 @@
 """Máy chủ trung tâm bản Python để thử qua HTTP thật: python -X utf8 tests/may_chu_trung_tam/may_chu_thu.py --cong <cổng> — http_that.py
-tự bật. App dựng đúng như máy chủ thật từ biến môi trường TRUNG_TAM_*, cài phần giả (gia_lap.py), không lịch nền, không Drive, không đọc
-.secrets/. Chỉ chạy trên CSDL thử (http_that.kiem_csdl_thu)."""
+tự bật. App dựng đúng như máy chủ thật từ biến môi trường TRUNG_TAM_*, cài phần giả (gia_lap.py), không lịch nền, không đọc .secrets/.
+Không Drive — trừ khi test đặt GOOGLE_GIA (máy chủ Google giả google_gia.py) cùng TRUNG_TAM_KHO_DRIVE_TOKEN: mọi lời gọi Google đổi sang đó
+(chay_python_google.py). Chỉ chạy trên CSDL thử (http_that.kiem_csdl_thu)."""
 
 import argparse
 import os
@@ -47,6 +48,8 @@ def main(argv=None):
     from trung_tam.ung_dung import tao_ung_dung
 
     kiem_csdl_thu(os.environ['TRUNG_TAM_DB_URL'])
+    if os.environ.get('GOOGLE_GIA'):
+        import chay_python_google  # noqa: F401  — vá requests: Google → máy chủ giả
     # lượt pytest tắt ngang: dừng theo. Canh ở bản sao của stdin, stdin thật trỏ vào rỗng: script con (Bước 0, 1…) thừa kế ống mà luồng
     # canh đang đọc thì treo ngay lúc khởi động trên Windows
     ong = os.dup(0)

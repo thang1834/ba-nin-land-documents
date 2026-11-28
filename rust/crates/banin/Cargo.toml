@@ -6,8 +6,17 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-[lints]
-workspace = true
+# Như [workspace.lints] trừ unsafe_code: "deny" thay "forbid" để riêng mô-đun đổi tên không ghi đè (`doi_ten_gcn/doi_file.rs`,
+# MoveFileExW như os.rename) tự cho phép; phần còn lại của crate vẫn không được dùng unsafe.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
 
 [dependencies]
 base64.workspace = true
@@ -29,6 +38,7 @@ regex.workspace = true
 # day-len: HTTP chặn, không TLS ngoài Windows (máy chủ https:// thì bản Python làm)
 reqwest = { workspace = true, features = ["blocking"] }
 serde_json.workspace = true
+sha1.workspace = true
 sha2.workspace = true
 so_sach = { path = "../so_sach" }
 xlsx = { path = "../xlsx" }
@@ -43,5 +53,10 @@ image.workspace = true
 # buoc-4: mã QR thẻ CCCD trên trang GT (rxing qua crate anh)
 anh = { path = "../anh" }
 ocr = { path = "../ocr" }
+# doi-ten-gcn: số nhân thật, RAM (cau_hinh_may) và tên CPU, bộ nhớ card trong registry (toa_do.bo_nho_gpu_gb) — không unsafe ở crate này
+sysinfo.workspace = true
+windows-registry.workspace = true
+# doi-ten-gcn: MoveFileExW không cờ (đổi tên không ghi đè như os.rename — std::fs::rename đè đích)
+windows.workspace = true
 keyring.workspace = true
 reqwest = { workspace = true, features = ["blocking", "native-tls"] }
