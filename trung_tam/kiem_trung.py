@@ -12,8 +12,9 @@ trang của giao diện: Tiếp nhận hồ sơ (`tiep_nhan`, chỉ theo mã), N
 
 import re
 
-from sqlalchemy import func, literal, literal_column, or_, select
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Text, any_, cast, func, literal, or_, select, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, JSONPATH
+from sqlalchemy.exc import OperationalError
 
 from trung_tam import ban_do as BDT
 from trung_tam import mo_hinh as M
@@ -21,13 +22,14 @@ from trung_tam import nhat_ky
 from trung_tam import so_sach as SS
 from trung_tam import theo_doi as TD
 from trung_tam import tim as TIM
+from trung_tam.loi import qua_tai
 
 NHOM = ('tiep_nhan', 'nhap_don', 'ra_soat_ocr', 'so_theo_doi', 'da_lam')
 SO_MOI_NHOM = TIM.SO_MOI_NHOM
-TRAN_THO = 200       # dòng sổ theo dõi lọc thô theo mã trước khi so đủ mã
+HAN_TRUY_VAN = '3s'  # statement_timeout của giao dịch tuyến (jsonb_path_exists / ô JSON của rà soát không có chỉ mục): quá hạn → 503 qua_tai
 _CCCD = re.compile(r'\d{9}|\d{12}')
 # số CCCD trên đơn: đơn làm ở trang Nhập đơn (form.than.du_lieu.cccd; đơn nhiều người: cac_nguoi[*]) / điện thoại (form.form.idNumber) / kết quả đọc thẻ (form.cccd.so)
-_DUONG_CCCD = tuple(literal_column(f"'{d}'::jsonpath") for d in ('$.**.cccd ? (@ == $c)', '$.**.idNumber ? (@ == $c)', '$.cccd.so ? (@ == $c)'))
+_KHOA_CCCD = ('cccd', 'idNumber')                 # khóa JSON chứa số CCCD ở bất kỳ tầng nào của form
 
 
 class KhoaSai(ValueError):
@@ -99,8 +101,10 @@ def _nhap_don(phien, db_id, khoa, bo_qua):
         bien = {'t': to, 'n': thua, 'tn': int(to) if to.isdigit() else to, 'nn': int(thua) if thua.isdigit() else thua}
         co['to_thua'] = func.jsonb_path_exists(D.form, TIM._DUONG_THUA, literal(bien, JSONB))
     if 'cccd' in khoa:
-        bien = {'c': khoa['cccd']}
-        co['cccd'] = or_(*(func.jsonb_path_exists(D.form, d, literal(bien, JSONB)) for d in _DUONG_CCCD))
+        # số lưu có thể có khoảng trắng / chấm / gạch giữa các chữ số: so bằng like_regex dựng từ chính các chữ số (đã kiểm \d{9}|\d{12})
+        mau = '^\\\\s*' + '[\\\\s.-]*'.join(khoa['cccd']) + '\\\\s*$'
+        co['cccd'] = or_(*(func.jsonb_path_exists(D.form, cast(literal(f'$.**.{k} ? (@ like_regex "{mau}")'), JSONPATH)) for k in _KHOA_CCCD),
+                         func.jsonb_path_exists(D.form, cast(literal(f'$.cccd.so ? (@ like_regex "{mau}")'), JSONPATH)))
     kq = {}
     for kieu, dk in co.items():
         w = [D.dia_ban_id == db_id, D.trang_thai != 'huy', dk]
@@ -123,12 +127,14 @@ def _ra_soat(phien, db_id, khoa, bo_qua):
         to, thua = TIM._so(khoa['to_thua'][0]), TIM._so(khoa['to_thua'][1])
         co['to_thua'] = or_(*((TIM._so_sql(o(a)) == to) & (TIM._so_sql(o(b)) == thua) for a, b in (('V', 'W'), ('T', 'U'))))
     if 'cccd' in khoa:
-        co['cccd'] = (func.length(o('I')) <= 30) & (func.regexp_replace(o('I'), '[^0-9]', '', 'g') == khoa['cccd'])
+        # ô I một số (có thể ngăn bằng khoảng trắng / chấm / gạch) hoặc nhiều số cách nhau bằng dấu không phải số: cả ô bỏ chữ không phải số == số, hoặc số đứng riêng một dãy chữ số
+        co['cccd'] = or_((func.length(o('I')) <= 30) & (func.regexp_replace(o('I'), '[^0-9]', '', 'g') == khoa['cccd']),
+                         o('I').op('~')(f'(^|[^0-9]){khoa["cccd"]}([^0-9]|$)'))
     cfg, kq = TIM._cfg(), {}
     for kieu, dk in co.items():
         hang = phien.execute(select(R.ma_dong, R.bang, R.ma_ho_so, R.trang_thai, o('H').label('h'), o('O').label('o'), P.ma.label('phien'),
                                     P.manifest['don_vi'].astext.label('don_vi'))
-                             .join(P, P.id == R.phien_ocr_id).where(P.dia_ban_id == db_id, dk).order_by(P.id.desc(), R.id).limit(SO_MOI_NHOM + 1)).all()
+                             .join(P, P.id == R.phien_ocr_id).where(P.dia_ban_id == db_id, R.trang_thai != 'Loại bỏ', dk).order_by(P.id.desc(), R.id).limit(SO_MOI_NHOM + 1)).all()
         kq[kieu] = [((r.phien, r.bang, r.ma_dong), {'phien': r.phien, 'bang': r.bang, 'dong': r.ma_dong, 'nhan': r.h or r.o or r.ma_ho_so,
                                                     'phu': TIM._noi(r.ma_ho_so, cfg.ten_phien(r.phien, r.don_vi), r.trang_thai)}) for r in hang]
     return kq
@@ -139,7 +145,11 @@ def _so_theo_doi(phien, db_id, khoa, bo_qua):
     tio, _ = TD.loi()
     co = {}
     if 'ma' in khoa:
-        co['ma'] = TIM._gon(T.khoa_tim).contains(khoa['ma'], autoescape=True)      # khóa tìm là chuỗi gộp: lọc thô trong SQL, so đủ mã ở dưới
+        # ô có thể ghi nhiều mã (ngăn bằng dấu phẩy / chấm phẩy / xuống dòng): tách từng mã, bỏ khoảng trắng, so đủ ngay trong SQL; lọc thô khoa_tim trước cho rẻ
+        def ma_trong(cot):
+            gon = func.regexp_replace(func.regexp_replace(func.lower(T.gia_tri[cot].astext), '[\\n\\r;]+', ',', 'g'), '[ \\t]', '', 'g')
+            return literal(khoa['ma']) == any_(func.regexp_split_to_array(gon, ',', type_=ARRAY(Text)))
+        co['ma'] = (TIM._gon(T.khoa_tim).contains(khoa['ma'], autoescape=True)) & or_(ma_trong('Hồ sơ GCN/GT'), ma_trong('Đơn ĐKĐĐ'))
     if 'to_thua' in khoa:
         k = BDT.loi()[0].ma_to_thua(*khoa['to_thua'])
         if k:
@@ -147,11 +157,8 @@ def _so_theo_doi(phien, db_id, khoa, bo_qua):
     kq = {}
     for kieu, dk in co.items():
         hang = phien.execute(select(T.tab, T.ma_to_thua, T.gia_tri['Số tờ bản đồ'].astext.label('to'), T.gia_tri['Số thứ tự thửa đất'].astext.label('thua'),
-                                    T.gia_tri['Chủ sử dụng xác minh'].astext.label('xm'), T.gia_tri['Thông tin chủ'].astext.label('chu'),
-                                    T.gia_tri['Hồ sơ GCN/GT'].astext.label('gcn'), T.gia_tri['Đơn ĐKĐĐ'].astext.label('don'))
-                             .where(T.dia_ban_id == db_id, dk).order_by(T.tab.desc(), T.thu_tu, T.id).limit(SO_MOI_NHOM + 1 if kieu != 'ma' else TRAN_THO)).all()
-        if kieu == 'ma':
-            hang = [r for r in hang if khoa['ma'] in {TIM._cfg().khoa_ma_ho_so(v or '').replace(' ', '') for v in (r.gcn, r.don)}][:SO_MOI_NHOM + 1]
+                                    T.gia_tri['Chủ sử dụng xác minh'].astext.label('xm'), T.gia_tri['Thông tin chủ'].astext.label('chu'))
+                             .where(T.dia_ban_id == db_id, dk).order_by(T.tab.desc(), T.thu_tu, T.id).limit(SO_MOI_NHOM + 1)).all()
         kq[kieu] = [((r.tab, r.ma_to_thua), {'tab': r.tab, 'ma_to_thua': r.ma_to_thua, 'nhan': f'Tờ {r.to} thửa {r.thua}' if r.to and r.thua else r.ma_to_thua,
                                              'phu': TIM._noi(r.xm or r.chu, tio.TEN_SHEET.get(r.tab, r.tab))}) for r in hang]
     return kq
@@ -179,9 +186,15 @@ _HAM = {'tiep_nhan': _tiep_nhan, 'nhap_don': _nhap_don, 'ra_soat_ocr': _ra_soat,
 def kiem_trung(phien, ai, db_id, khoa, bo_qua=None):
     """→ {'khoa': {…, 'cccd': đã che}, 'nhom': [{'ma', 'ds', 'con_nua'}] theo NHOM}. Hỏi theo CCCD → ghi một dòng nhật ký `tim_cccd` (cùng giao dịch)."""
     nhom = []
-    for ma in NHOM:
-        ds, con = _gop(_HAM[ma](phien, db_id, khoa, bo_qua or {}))
-        nhom.append({'ma': ma, 'ds': ds, 'con_nua': con})
+    phien.execute(text(f"SET LOCAL statement_timeout = '{HAN_TRUY_VAN}'"))     # hết giao dịch của tuyến là hết hiệu lực
+    try:
+        for ma in NHOM:
+            ds, con = _gop(_HAM[ma](phien, db_id, khoa, bo_qua or {}))
+            nhom.append({'ma': ma, 'ds': ds, 'con_nua': con})
+    except OperationalError as e:
+        if getattr(e.orig, 'sqlstate', None) != '57014':        # query_canceled: quá HAN_TRUY_VAN
+            raise
+        raise qua_tai() from None
     hien = {k: v for k, v in khoa.items() if k != 'cccd'}
     if 'cccd' in khoa:
         hien['cccd'] = che_cccd(khoa['cccd'])
