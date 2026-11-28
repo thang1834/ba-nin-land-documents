@@ -50,7 +50,7 @@ Mục lục
 | 16 | GCN | Giấy chứng nhận quyền sử dụng đất. **Không có bảng riêng** — nhận theo mã hồ sơ (số phát hành) và các cột C, D, E của dòng rà soát. | mã đã chuẩn hóa (`config.khoa_ma_ho_so`) | `ra_soat_dong`, `da_lam_dong.khoa_ma`, `ban_giao.khoa_ma` |
 | 17 | CCCD / giấy tờ tùy thân (GT) | Thẻ căn cước / CMND của chủ sử dụng. **Không có bảng riêng** — các cột I, J, K, L của dòng rà soát; ảnh trong kho tệp. | số định danh | `ra_soat_dong.gia_tri`, `don_mo.ket_qua.cccd`, file `<Mã> - GT.pdf` |
 | 18 | Đơn ĐKĐĐ | Đơn đăng ký đất đai đã lưu ở trang Nhập đơn (thửa chưa có GCN), kèm PDF đơn đã ký và PDF căn cước. | (`dia_ban_id`, `ma_khach`); mã đơn `ma` | bảng `don_dkdd`; đơn đang nhập: `don_mo` |
-| 19 | Dòng rà soát | Một dòng người–thửa của bảng rà soát sau OCR; người kiểm sửa và đặt trạng thái. | (`phien_ocr_id`, `bang`, `ma_dong`) | bảng `ra_soat_dong`; file `Rà soát <thôn>.xlsx` |
+| 19 | Dòng rà soát | Một dòng người–thửa của bảng rà soát sau OCR; người kiểm sửa và đặt trạng thái. | (`phien_ocr_id`, `bang`, `ma_dong`) | bảng `ra_soat_dong` (`bang` = `ra_soat.xlsx` cho bảng chính); trên máy: file `Rà soát <thôn>.xlsx` |
 | 20 | Danh sách đã làm (Biểu 1) | Các hồ sơ đã xử lý ở lượt trước, dùng để không làm lại. | (`dia_ban_id`, `khoa_ma`) hoặc `to_thua` | bảng `da_lam_nguon`, `da_lam_dong` |
 | 21 | Báo cáo Bước 5 | Một file BIEU 01 đã xuất (một phiên hoặc gom cả xã). | (`dia_ban_id`, `duong_dan`) | bảng `bao_cao`; file xlsx trong kho tệp |
 | 22 | Bàn giao | Một hồ sơ đã bàn giao trong một báo cáo. | (`dia_ban_id`, `bao_cao`, `khoa_ma`) | bảng `ban_giao`; trên máy: `ban_giao/so_ban_giao.xlsx` |
@@ -60,7 +60,9 @@ Mục lục
 | 26 | Tệp | Một tệp gốc trong kho tệp, nhận bằng sha256 nội dung. | `sha256` | bảng `tep`, `tep_dia_ban`, `tep_tai_len`; nội dung trên đĩa máy chủ + Drive kho |
 | 27 | Nhật ký | Dấu vết kiểm tra: ai, máy nào, lúc nào, trước / sau. | `id`; nối một lần ghi bằng `luot` | bảng `nhat_ky`, `lich_su` |
 
-Bảng phụ không mô tả chi tiết (trạng thái tạm, không mang nghiệp vụ riêng): `khoa_lap` (chống gửi trùng, giữ 48 giờ), `su_kien` (sự kiện cho app), `gop_nap_bang` và `gop_ket_qua_so` (màn hình Gộp bảng rà soát), `doi_chieu_giu` (dòng Đối chiếu chủ đã Giữ nguyên), và các bảng UNLOGGED `dang_lam`, `tripod`, `ve_tai`, `sheet_nho`, `phan_loai_da_mo` ([may-chu-trung-tam.md](../may-chu-trung-tam.md) mục 11).
+Bảng phụ không mô tả chi tiết (trạng thái tạm, không mang nghiệp vụ riêng): `khoa_lap` (chống gửi trùng, giữ 48 giờ), `su_kien` (sự kiện cho app), `gop_nap_bang` (màn hình Gộp bảng rà soát), `doi_chieu_giu` (dòng Đối chiếu chủ đã Giữ nguyên), và các bảng UNLOGGED `gop_ket_qua_so`, `dang_lam`, `tripod`, `ve_tai`, `sheet_nho`, `phan_loai_da_mo` ([may-chu-trung-tam.md](../may-chu-trung-tam.md) mục 11).
+
+Bảng phụ **có dữ liệu cá nhân** dù chỉ tạm: `gop_nap_bang.dong` (dòng của bảng rà soát trả về — họ tên, số định danh…), `gop_ket_qua_so.kq` (kết quả so của lần nạp gộp, cùng các dòng đó), `khoa_lap.than_phan_hoi` (nguyên phản hồi lần đầu, giữ 48 giờ), `su_kien.du_lieu` (dữ liệu kèm sự kiện thay đổi), `dang_lam.ten` (tên người đang mở hồ sơ).
 
 ---
 
@@ -70,12 +72,14 @@ Bảng phụ không mô tả chi tiết (trạng thái tạm, không mang nghi�
 
 ```mermaid
 erDiagram
-    TINH ||--o{ DIA_BAN : "chứa (theo mã)"
+    TINH ||..o{ DIA_BAN : "chứa (phần trước / của mã)"
     DIA_BAN ||--o{ THON : "có"
     DIA_BAN ||--o{ QUYEN_DIA_BAN : "cấp cho"
     NGUOI_DUNG ||--o{ QUYEN_DIA_BAN : "được"
     NGUOI_DUNG ||--o{ THIET_BI : "đăng nhập trên"
     THIET_BI ||--o{ PHIEN_DANG_NHAP : "giữ"
+    NGUOI_DUNG ||--o{ MA_GHEP : "tạo mã ghép"
+    DIA_BAN |o--o{ MA_GHEP : "mã cho địa bàn"
     DIA_BAN ||--o{ PHIEN_OCR : "có"
     PHIEN_OCR ||--o{ HO_SO : "gồm"
     HO_SO ||--o{ HO_SO_TEP : "có file"
@@ -89,9 +93,10 @@ erDiagram
     TEP ||--o{ TN_TRANG : "ảnh"
     TN_HO_SO ||..o{ HO_SO_QUET : "chuyển thành"
     DIA_BAN ||--o{ DON_DKDD : "có đơn"
-    TEP ||--o{ DON_DKDD : "PDF đơn, PDF CCCD, chữ ký"
+    TEP |o--o{ DON_DKDD : "PDF đơn, PDF CCCD, chữ ký"
     DON_DKDD ||..o{ HO_SO_QUET : "chuyển thành (loại ddk)"
     NGUOI_DUNG ||--o{ DON_MO : "đang nhập"
+    DIA_BAN ||--o{ DON_MO : "đơn đang mở"
     DIA_BAN ||--o{ PHAN_LOAI_THUA : "Bước 1"
     DIA_BAN ||--o{ THEO_DOI_THUA : "sổ theo dõi"
     DIA_BAN ||--o{ QUY_CHU_THUA : "quy chủ (máy quản trị)"
@@ -106,6 +111,7 @@ erDiagram
     DIA_BAN ||--o{ BAO_CAO : "báo cáo Bước 5"
     PHIEN_OCR |o--o{ BAO_CAO : "một phiên (trống nếu gom)"
     TEP ||--o{ BAO_CAO : "file xlsx"
+    VIEC |o--o{ BAO_CAO : "việc đã xuất"
     BAO_CAO ||..o{ BAN_GIAO : "theo tên báo cáo"
     DIA_BAN ||--o{ TIEN_DO_MOC : "mốc ngày"
     DIA_BAN ||--o{ VIEC : "hàng đợi"
@@ -153,7 +159,7 @@ Chỉ liệt kê trường chính. Đủ cột và chú thích: `trung_tam/mo_hi
 
 | Trường | Kiểu | Bắt buộc | Ví dụ giả | Nguồn | DLCN |
 |---|---|---|---|---|---|
-| `email` | chữ ≤ 320, chữ thường | Có, duy nhất | `ten@gmail.com` | quản trị thêm (`banin-quan-tri them-nguoi`) | Gián tiếp |
+| `email` | chữ ≤ 320, chữ thường | Có, duy nhất | `ten@gmail.com` | quản trị thêm (`banin-quan-tri them-nguoi`) | Có |
 | `ho_ten` | chữ | Có* | `Nguyễn Văn A` | quản trị | Có |
 | `vai` | `admin` / `nhan_vien` | Có | `nhan_vien` | | |
 | `khoa` | đúng/sai | Có | `false` | khóa thì mọi phiên bị từ chối | |
@@ -235,7 +241,7 @@ Chỉ liệt kê trường chính. Đủ cột và chú thích: `trung_tam/mo_hi
 
 | Trường | Kiểu | Bắt buộc | Ví dụ giả | Nguồn | DLCN |
 |---|---|---|---|---|---|
-| `bang` | chữ | Có | `Rà soát Thôn An Đức.xlsx` | tên bảng trong phiên | |
+| `bang` | chữ | Có | `ra_soat.xlsx` (bảng chính), `ra_soat_moi_20261120_093000.xlsx` (bảng phụ) | khóa bảng trên máy chủ (`config.khoa_bang`): bảng chính luôn `ra_soat.xlsx`, bảng phụ giữ tên `ra_soat_moi_<giờ>.xlsx`; `Rà soát <thôn>.xlsx` chỉ là tên file trên máy | |
 | `ma_dong` | chữ ≤ 300 | Có | `AA 123456#1`, `AA 123456#tay1`, `AA 123456#0` (chờ OCR lại) | máy đọc / thêm tay | Gián tiếp |
 | `ma_ho_so` | chữ | Có | `AA 123456` | | Gián tiếp |
 | `trang_thai` | `Chưa kiểm` / `Đã kiểm` / `Loại bỏ` | Có | `Chưa kiểm` | người kiểm | |
@@ -256,19 +262,20 @@ Mọi lần thêm / sửa / xóa dòng được trigger CSDL chép vào `lich_su
 | `thon` | chữ | Có | `Thôn An Đức` | | |
 | `ho_ten` | chữ | Có* | `Nguyễn Văn A` | người nhập | **Có** |
 | `mau` | chữ ≤ 10 | Có* | — | mẫu đơn: đất ở / NN 1 chủ 1 thửa / NN 1 chủ nhiều thửa / 15a chung quyền (`data/templates/word/`) | |
-| `form` | JSON | Có* | `{"so_cccd": "001090000123", "dien_thoai": "0900000000", "thua": [{"to": "12", "thua": "345"}]}` | ô của trang Nhập đơn | **Có** |
+| `form` | JSON | Có* | `{"o_nhap": {"cccd": "001090000123", "dien_thoai": "0900000000", "email": "ten@example.com", "to": "12", "thua": "345", …}}` | ô của trang Nhập đơn (`o_nhap`); đơn app điện thoại gửi: bản ghi của app (`form.fullName`, `idNumber`, `phone`, `email`…) | **Có** (số định danh, số điện thoại, email) |
 | `so_thua` | số | Có* | `1` | | |
 | `ngay_luu` | ngày | Có | `2026-11-20` | giữ nguyên khi ký bù | |
 | `trang_thai` | `da_luu` / `da_chuyen` / `huy` | Có | `da_luu` | | |
 | `nguon` | `may_tinh` / `dien_thoai` | Có | `may_tinh` | | |
 | `tep_don_id`, `tep_cccd_id`, `tep_chu_ky_id`, `tep_truoc_id`, `tep_sau_id` | số → `tep` | Không | | PDF đơn đã ký, PDF hai mặt thẻ, ảnh chữ ký, ảnh mặt trước / sau | **Có** |
+| `chu_ky_cho_tep_id` | số → `tep` | Không | | ảnh chữ ký điện thoại gửi cho đơn đã lưu chưa ký (Ký bù), chờ app máy tính dựng lại đơn | **Có** |
 | `dien_chu` | JSON | Không | `{"ten": "Nguyễn Văn A", "thua": {"12_345": ""}}` | ô Thông tin chủ đơn đã tự điền vào danh sách phân loại | **Có** |
 
 **`don_mo`** — đơn đang mở trên trang Nhập đơn: `anh` (ảnh gốc mới nhất theo loại), `ket_qua` (thẻ đã cắt, `cccd` {so, ho_ten, ngay_sinh, gioi_tinh, dia_chi}), `mo_luc`, `dong_luc`. **DLCN: Có.** Ảnh đã xử lý của bản web ở `/var/lib/banin/don_web/_don/<id>/`, xóa sau 24 giờ.
 
 ### 3.7 Danh sách đã làm, báo cáo, bàn giao, tiến độ
 
-**`da_lam_nguon`** — một dòng mỗi địa bàn: `ten` (tên file), `sheet` (mặc định `BIEU 01`), `tep_id`, `so_dong`. **`da_lam_dong`** — `dong` (số dòng trong sheet), `ma`, `khoa_ma` (mã GCN chuẩn hóa), `to_thua` (`12_345`), `chu`, `dia_chi`. **DLCN: Có** (`chu`, `dia_chi`).
+**`da_lam_nguon`** — một dòng mỗi địa bàn: `ten` (tên file), `sheet` (tên sheet đã nhập), `tep_id`, `so_dong`. **`da_lam_dong`** — `dong` (số dòng trong sheet), `ma`, `khoa_ma` (mã GCN chuẩn hóa), `to_thua` (`12_345`), `chu`, `dia_chi`. **DLCN: Có** (`chu`, `dia_chi`).
 
 **`bao_cao`**
 
@@ -287,7 +294,7 @@ Mọi lần thêm / sửa / xóa dòng được trigger CSDL chép vào `lich_su
 
 ### 3.8 Bản đồ
 
-**`bo_ban_do`** — `ma`, `ten`, `mau` (màu vẽ), `xa_cu`, `chinh` (bộ gắn Bước 1), `bo_luc` (cất mềm), `sua_web_luc`. **`to_ban_do`** — (`bo_id`, `so_to`) duy nhất; `noi_dung` (nhị phân: JSON tờ nén gzip — ranh thửa, nhãn), `sha256`, `so_thua`, `goc` (file .dgn nguồn). **DLCN: Gián tiếp** — nhãn trên bản đồ có thể mang tên chủ ([bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 1).
+**`bo_ban_do`** — `ma`, `ten`, `mau` (màu vẽ), `xa_cu`, `chinh` (bộ gắn Bước 1), `bo_luc` (cất mềm), `sua_web_luc`. **`to_ban_do`** — (`bo_id`, `so_to`) duy nhất; `noi_dung` (nhị phân: JSON tờ nén gzip — ranh thửa, nhãn), `sha256`, `so_thua`, `goc` (file .dgn nguồn). **DLCN: Có** — nhãn trên bản đồ mang tên chủ ([bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 1).
 
 ### 3.9 Việc máy thợ
 
@@ -296,7 +303,7 @@ Mọi lần thêm / sửa / xóa dòng được trigger CSDL chép vào `lich_su
 | Trường | Kiểu | Bắt buộc | Ví dụ giả | Nguồn | DLCN |
 |---|---|---|---|---|---|
 | `loai` | chữ ≤ 40 | Có | `buoc_2`, `cap_nhat_so` | nơi xếp việc | |
-| `khoa_trung` | chữ | Không | `so_nen:12:Rà soát Thôn An Đức.xlsx` | hai việc cùng khóa không cùng mở | |
+| `khoa_trung` | chữ | Không | `so_nen:12:ra_soat.xlsx` | hai việc cùng khóa không cùng mở | |
 | `tham_so` | JSON | Có* | | | Có thể có |
 | `trang_thai` | `cho` / `dang_lam` / `xong` / `loi` / `huy` | Có | `cho` | | |
 | `han_thue`, `so_lan_nhan` | thời điểm, số | Không / Có* | | máy nhận phải gia hạn; số lần nhận chặn máy cũ ghi đè | |
@@ -333,10 +340,14 @@ Nơi: `dot/<phiên Bước 1>/phan_loai/` trong cây tệp địa bàn; bảng `
 | Thông tin chủ | Tên chủ theo bản đồ địa chính; trang Nhập đơn tự điền | Excel TDP (bắt buộc) | **Có** |
 | Địa chỉ thửa đất chi tiết | Địa chỉ thửa | Excel TDP (bắt buộc) | Gián tiếp |
 | Diện tích | m² | Excel TDP (bắt buộc) | |
-| Mã loại đất, Tên loại đất | vd `ONT`, `CLN`; mã ghép `ODT+CLN` vào *Cần rà soát* | Excel TDP | |
+| Mã loại đất, Tên loại đất | vd `ONT`, `CLN`; mã ghép `ODT+CLN` vào *Cần rà soát*. Tên loại đất do Bước 1 tra từ mã, chèn ngay sau Mã loại đất | Excel TDP / Bước 1 | |
+| Loại đất, Có chủ | Nhóm đất (Đất ở / Đất nông nghiệp / Đất UBND / Đất khác / Chưa phân loại) và `Đã có` / `Chưa có`. Bốn sheet *Đất ở / NN – Có / Chưa có chủ* bỏ cả hai cột; *Đất khác* chỉ có Có chủ | Bước 1 | |
 | Ghi chú | Ghi chú quy chủ | trang Bản đồ | Có thể có |
-| Sheet nguồn, Lý do rà soát, TDP, Đã thu hồi, Nguồn | Cột phụ của Bước 1 | Bước 1 | |
+| Lý do | Lý do đưa thửa vào rà soát — chỉ sheet *Cần rà soát* | Bước 1 | |
+| TDP, Nguồn | Cột phụ của Bước 1 (Nguồn = tên file TDP) | Bước 1 | |
 | Thôn cũ, Tờ chung với / Thôn mới | Chỉ ở file tách theo thôn / thôn cũ | Bước 1 chế độ tách | |
+
+Cột *Đã thu hồi* của Excel TDP chỉ dùng lúc phân loại, bị bỏ khi xuất (`export_land_sheet`, `scripts/1_process_land_data.py`). Khi đọc file vào `phan_loai_thua.gia_tri` (`ui/core/ban_do.nap_gd1`), máy thêm *Sheet nguồn* (tên sheet của dòng) và ghi *Lý do* thành *Lý do rà soát*.
 
 ### 4.2 Sổ theo dõi — `THEO_DOI_GCN.xlsx` (Bước 2, cấu trúc phiên bản 2, chốt 06/11/2026)
 
@@ -376,12 +387,12 @@ Sheet: `BIEU 01`, `TrangThaiXacThucSoGiayTo`, `CachNhap`, `LOAIMUCDICHSUDUNG`, `
 | Người sử dụng đất hiện tại (không phải chủ pháp lý) | O Tên, P Số định danh (CCCD), Q Địa chỉ thường trú (2 cấp), R Lý do thay đổi | **Có** |
 | Thông tin thửa đất | S Mã định danh thửa đất, T Số tờ ghi trên GCN, U Số thứ tự thửa ghi trên GCN, V Số hiệu tờ trên BĐĐC, W Số thứ tự thửa trên BĐĐC, X Địa chỉ thửa đất, Y Diện tích thửa đất; ba nhóm mục đích sử dụng: Z / AE / AJ Loại đất, AA / AF / AK Diện tích, AB / AG / AL Nguồn gốc, AC / AH / AM Hình thức, AD / AI / AN Thời hạn | Gián tiếp |
 | Thông tin nhà ở | AO Loại tài sản gắn liền với đất, AP Khu nhà chung cư / hỗn hợp, AQ Nhà chung cư, AR Số căn hộ, AS Diện tích xây dựng, AT Diện tích sàn, AU Hình thức sở hữu, AV Thời hạn sở hữu, AW Cấp hạng | |
-| Thông tin hồ sơ quét | AX Tên file quét GCN / CCCD | Gián tiếp |
+| Thông tin HSQ | AX Tên file quét GCN / CCCD | Gián tiếp |
 | Phân loại thửa đất | AY Phân loại thửa đất | |
-| Thông tin bổ sung — chủ sử dụng | AZ Số giấy tờ 1, BA Loại giấy tờ 1, BB Trạng thái xác thực số giấy tờ 1, BC Số giấy tờ 2, BD Loại giấy tờ 2, BE Trạng thái xác thực số giấy tờ 2 | **Có** |
-| Hồ sơ quét / Giấy chứng nhận | BF Có file hồ sơ quét, BG Loại giấy chứng nhận | |
+| Thông tin bổ sung (dòng 2: Chủ sử dụng) | AZ Số giấy tờ 1, BA Loại giấy tờ 1, BB Trạng thái xác thực số giấy tờ 1, BC Số giấy tờ 2, BD Loại giấy tờ 2, BE Trạng thái xác thực số giấy tờ 2 | **Có** |
+| Thông tin bổ sung (dòng 2: Hồ sơ quét / Giấy chứng nhận) | BF Có file hồ sơ quét, BG Loại giấy chứng nhận | |
 | Thông tin hệ thống | BH Guid (không được thay đổi) | |
-| Kiểm tra để làm sạch | BI Tình trạng chủ, BJ Tình trạng thửa | |
+| Kiểm tra thông tin để làm sạch | BI Tình trạng chủ, BJ Tình trạng thửa | |
 
 Cột công thức của mẫu, chương trình không gõ đè: Y, AC, AD, AH, AI, AM, AN, AX, BA, BC, BD, BG, BI, BJ (`scripts/ocr/excel_report.py`).
 
@@ -401,13 +412,15 @@ Nơi: `bao_cao_ngay/` của địa bàn; Google Sheet *Báo cáo công việc �
 
 | Nơi | Dữ liệu cá nhân | Ai đọc được | Bảo vệ / hạn |
 |---|---|---|---|
-| CSDL máy chủ (`ra_soat_dong`, `ho_so`, `theo_doi_thua`, `phan_loai_thua`, `quy_chu_*`, `don_dkdd`, `don_mo`, `da_lam_dong`, `nhat_ky`, `lich_su`) | Họ tên, số định danh, ngày sinh, địa chỉ, chữ OCR | Người có quyền địa bàn qua API; quản trị xem nhật ký | Chỉ nghe trong máy; nhật ký chỉ thêm, giữ không hạn |
+| CSDL máy chủ (`ra_soat_dong`, `ho_so`, `theo_doi_thua`, `phan_loai_thua`, `quy_chu_*`, `to_ban_do`, `don_dkdd`, `don_mo`, `da_lam_dong`, `nguoi_dung`, `nhat_ky`, `lich_su`; bảng phụ `gop_nap_bang`, `gop_ket_qua_so`, `khoa_lap`, `su_kien`, `dang_lam` — mục 1) | Họ tên, số định danh, ngày sinh, địa chỉ, số điện thoại / email trong đơn, chữ OCR, Gmail và IP người dùng | Người có quyền địa bàn qua API; quản trị xem nhật ký | Chỉ nghe trong máy; nhật ký chỉ thêm, giữ không hạn |
 | Kho tệp (đĩa máy chủ + Drive kho `kho_tep/`) | PDF GCN, PDF / ảnh CCCD, đơn đã ký, ảnh chữ ký, báo cáo xlsx | Người có quyền xem địa bàn; Gmail kho trên Drive | Drive là bản gốc; đĩa là bộ đệm 24 giờ / trần 20 GB |
 | Bản sao lưu CSDL trên Drive (`csdl/banin-<ngày>_<giờ>.dump`) | Toàn bộ CSDL | Gmail kho | **Chưa mã hóa** (PC-2); 48 bản giờ + 30 bản ngày |
 | Google Sheet cố định (`Bá Nin — Dữ liệu/<xã>/0. Bảng theo dõi`) | Tên chủ, địa chỉ thửa (sổ theo dõi, danh sách phân loại) | Người được chia sẻ Sheet | Chia sẻ do quản trị đặt |
+| Drive kho, thư mục *Bàn giao tự động — <xã>* (gốc My Drive) | Bản chép báo cáo Bước 5, Thông báo, gói hồ sơ GCN / GT của mỗi báo cáo | Gmail kho; người được gửi link (máy chủ không tự đặt quyền chia sẻ) | Bản chép thật; máy chủ không tự xóa — thư mục không cần nữa thì bỏ vào thùng rác Drive bằng tay ([quan-tri-may-chu.md](../quan-tri-may-chu.md) mục 3, *Bàn giao tự động lên Drive*) |
 | Nhà cung cấp mô hình OCR qua 9router | Ảnh từng trang GCN / CCCD / đơn | Nhà cung cấp | Người dùng duyệt 22/10/2026; văn bản của đơn vị chưa ghi |
 | Trình duyệt / app của người dùng | Nháp đơn, ô chưa lưu, ảnh chưa gửi, bộ đệm bản đồ | Đúng Gmail đã ghi | Xóa khi đăng xuất / 24 giờ (bản đồ: 30 ngày) |
 | Máy quản trị / máy thợ (`data/`) | Hồ sơ gốc, bảng rà soát, sổ, `_cu_…` | Người dùng máy | Không vào git; bản cũ dọn tay sau 90 ngày |
+| Máy thợ khi chạy việc (vùng tạm `banin_tho_*`; bộ đệm tệp `%LOCALAPPDATA%\BaNin\tho\tep`) | PDF / ảnh hồ sơ, bảng rà soát của việc đang chạy; tệp đã kéo từ kho | Người dùng máy | Vùng tạm xóa khi xong việc; tệp đệm không dùng quá 14 ngày bị xóa khi máy thợ khởi động (`trung_tam/tho.py`) |
 
 Chi tiết: [bao-mat-luu-tru.md](../bao-mat-luu-tru.md).
 
