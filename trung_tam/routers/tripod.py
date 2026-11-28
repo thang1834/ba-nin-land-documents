@@ -18,7 +18,9 @@ Máy tính:
 GET  /api/v1/dia-ban/{id}/tripod             → {san_sang, thiet_bi, anh, dang_chup}
 POST /api/v1/dia-ban/{id}/tripod/chup        {kieu: ho_so, ho_so_id, loai: GCN | GT, thay?} | {kieu: don, don_mo_id, loai: truoc | sau}
                                              → chờ ảnh về ≤ 30 s: {anh_goc, thiet_bi, trang + ho_so | don}; chưa có điện thoại tripod / đang
-                                             chụp ảnh trước → 409; điện thoại không trả lời → 504; điện thoại / ảnh lỗi → 502."""
+                                             chụp ảnh trước → 409; điện thoại không trả lời → 504; điện thoại / ảnh lỗi → 502.
+Nhật ký (27/11/2026, đối tượng `tripod`): Bật, Tắt, Ra lệnh chụp, Báo lỗi; ảnh về ghi ở hồ sơ / đơn đang mở như ảnh điện thoại gửi.
+Lượt hỏi lệnh (GET …/tripod/lenh, mỗi 25 giây) không ghi."""
 
 import asyncio
 import time
@@ -28,10 +30,12 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, File, Form, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from trung_tam import mo_hinh as M
+from trung_tam import nhat_ky as NK
 from trung_tam import tiep_nhan as TN
 from trung_tam import tripod as KT
 from trung_tam.csdl import PHIEN, nha
@@ -42,6 +46,7 @@ from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
 TP = KT.TP
+DOI_TUONG = 'tripod'
 NGHE_NGAT_GIAY = 1.0            # bao lâu kiểm điện thoại còn nối một lần
 SO_LUONG = 2
 _LUONG = ThreadPoolExecutor(SO_LUONG, thread_name_prefix='tripod')
@@ -87,13 +92,16 @@ def _tb(ai):
 @router.post('/dia-ban/{id_}/tripod/bat')
 def bat(id_: int, vao: BatVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_)
-    return {'ok': True, 'thay': KT.bat(phien, id_, ai.nguoi.id, _tb(ai), vao.model_dump())}
+    thay = KT.bat(phien, id_, ai.nguoi.id, _tb(ai), vao.model_dump())
+    NK.ghi(phien, ai, 'bat', DOI_TUONG, sau={'dien_thoai': ai.thiet_bi.ten or '', **({'thay': thay} if thay else {})}, dia_ban_id=id_)
+    return {'ok': True, 'thay': thay}
 
 
 @router.post('/dia-ban/{id_}/tripod/tat')
 def tat(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_)
     KT.tat(phien, id_, ai.nguoi.id, ai.thiet_bi.id)
+    NK.ghi(phien, ai, 'tat', DOI_TUONG, sau={'dien_thoai': ai.thiet_bi.ten or ''}, dia_ban_id=id_)
     return {'ok': True}
 
 
@@ -148,7 +156,7 @@ def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = F
         kq = {'anh_goc': {**anh_mod.kich_thuoc(du_lieu), 'kieu': 'anh' if kieu == 'anh' else 'khung', 'kb': len(du_lieu) // 1024}}
         d = l['dich']
         if l['kieu'] == 'don':
-            don = DM._cua_toi(phien, ai, d['don_mo_id'], khoa=True)
+            don = DM._cua(phien, ai, d['don_mo_id'], khoa=True)
             if not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
                 raise LoiApi(415, 'anh_sai', 'Chỉ nhận ảnh JPEG hoặc PNG.', truong='anh')
             kq['don'] = DM.day_du(DM.nhan_anh(phien, kho, ai, don, d['loai'], du_lieu))
@@ -175,9 +183,12 @@ def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = F
 @router.post('/tripod/lenh/{lenh_id}/loi')
 def bao_loi(lenh_id: str, vao: LoiVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/tripod_loi.rs — đổi ở đây thì đổi ở đó."""
-    _lenh(phien, lenh_id, ai.thiet_bi.id)
+    l = _lenh(phien, lenh_id, ai.thiet_bi.id)
+    cau = (vao.loi or '').strip()[:200] or 'không rõ lý do'
+    db = phien.execute(select(KT.T.dia_ban_id).where(KT.T.lenh_id == lenh_id)).scalar()
+    NK.ghi(phien, ai, 'loi', DOI_TUONG, sau={'chup': l.get('nhan'), 'loi': cau}, dia_ban_id=db)
     nha(phien)
-    KT.xong(request.app.state.nha_may_phien, lenh_id, loi='Điện thoại tripod không chụp được: ' + ((vao.loi or '').strip()[:200] or 'không rõ lý do'))
+    KT.xong(request.app.state.nha_may_phien, lenh_id, loi='Điện thoại tripod không chụp được: ' + cau)
     return {'ok': True}
 
 
@@ -204,7 +215,7 @@ def _ra_lenh(phien, ai, id_, vao):
             raise LoiApi(422, DU_LIEU_SAI, 'Chế độ tripod chỉ chụp mặt trước hoặc mặt sau của thẻ.', truong='loai')
         if vao.don_mo_id is None:
             raise LoiApi(422, DU_LIEU_SAI, 'Thiếu đơn đang mở.', truong='don_mo_id')
-        d = DM._cua_toi(phien, ai, vao.don_mo_id)
+        d = DM._cua(phien, ai, vao.don_mo_id)
         DM._con_mo(d)
         if d.dia_ban_id != id_:
             raise LoiApi(404, KHONG_CO, 'Không có đơn đang mở này.')
@@ -234,6 +245,7 @@ def _ra_lenh(phien, ai, id_, vao):
         lenh_id = KT.ra_lenh(phien, id_, ai.nguoi.id, vao.kieu, dich, nhan)
     except (TP.ChuaSanSang, TP.DangChup) as e:
         raise LoiApi(409, 'tripod_chua_san_sang' if isinstance(e, TP.ChuaSanSang) else 'dang_chup', str(e)) from None
+    NK.ghi(phien, ai, 'ra_lenh_chup', DOI_TUONG, sau={'chup': nhan}, dia_ban_id=id_)
     nha(phien)
     return lenh_id
 

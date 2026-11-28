@@ -31,11 +31,16 @@ export interface OSua { cot: string; ten: string; cu: string; moi: string }
 export interface DongLichSu { bang: string; ten_bang: string; viec: 'them' | 'sua' | 'xoa'; ma: string | null; nhom: string | null; o: OSua[] }
 /** GET /api/v1/nhat-ky/{id}/chi-tiet: `o` = ô khác nhau của chính dòng nhật ký, `dong` = lịch sử từng ô cùng lượt ghi, `con` = số dòng chưa trả. */
 export interface ChiTietNhatKy extends DongNhatKy { o: OSua[]; dong: DongLichSu[]; con: number }
-/** Bộ lọc nhật ký; trống ('' / null) = không lọc. Ngày dạng yyyy-mm-dd, giờ Việt Nam, kể cả ngày cuối. */
+/** Bộ lọc nhật ký; trống ('' / null) = không lọc. Ngày dạng yyyy-mm-dd, giờ Việt Nam, kể cả ngày cuối. `tim`: mã, tên, Gmail, tên máy,
+ *  tên việc / loại / nguồn, giá trị trước / sau (máy chủ tìm — nhat_ky_xem.dieu_kien). */
 export interface LocNhatKy {
-  nguoi: number | null; diaBan: number | null; loai: string; viec: string; nguon: string; tim: string; tuNgay: string; denNgay: string
+  nguoi: number | null; thietBi: number | null; diaBan: number | null; loai: string; viec: string; nguon: string; tim: string
+  tuNgay: string; denNgay: string
 }
+/** GET /api/v1/nhat-ky?trang=…: một trang + tổng số dòng khớp bộ lọc. */
+export interface TrangNhatKy { dong: DongNhatKy[]; tong: number }
 
+/** Cỡ trang nhật ký lúc đầu (đổi được 20 / 50 / 100 như các bảng khác). */
 export const TRANG_NHAT_KY = 50
 export const TEN_VAI: Record<VaiNguoi, string> = { admin: 'Quản trị viên', nhan_vien: 'Nhân viên' }
 export const TEN_QUYEN: Record<VaiDiaBan, string> = { sua: 'sửa', xem: 'chỉ xem' }
@@ -77,12 +82,13 @@ function ngaySau(ngay: string): string {
   d.setUTCDate(d.getUTCDate() + 1)
   return d.toISOString().slice(0, 10)
 }
-export const locTrong = (): LocNhatKy => ({ nguoi: null, diaBan: null, loai: '', viec: '', nguon: '', tim: '', tuNgay: '', denNgay: '' })
+export const locTrong = (): LocNhatKy => ({ nguoi: null, thietBi: null, diaBan: null, loai: '', viec: '', nguon: '', tim: '', tuNgay: '', denNgay: '' })
 /** Bộ lọc → tham số của GET /api/v1/nhat-ky và …/xuat. */
 export function thamLoc(l: LocNhatKy): Record<string, string | number> {
   const coNgay = (n: string) => /^\d{4}-\d\d-\d\d$/.test(n)
   return {
-    ...(l.nguoi != null && { nguoi_dung_id: l.nguoi }), ...(l.diaBan != null && { dia_ban_id: l.diaBan }),
+    ...(l.nguoi != null && { nguoi_dung_id: l.nguoi }), ...(l.thietBi != null && { thiet_bi_id: l.thietBi }),
+    ...(l.diaBan != null && { dia_ban_id: l.diaBan }),
     ...(l.loai && { doi_tuong: l.loai }), ...(l.viec && { hanh_dong: l.viec }), ...(l.nguon && { nguon: l.nguon }),
     ...(l.tim.trim() && { tim: l.tim.trim() }),
     ...(coNgay(l.tuNgay) && { tu_luc: `${l.tuNgay}T00:00:00+07:00` }), ...(coNgay(l.denNgay) && { den_luc: `${ngaySau(l.denNgay)}T00:00:00+07:00` }),
@@ -95,6 +101,21 @@ export function dongO(ct: ChiTietNhatKy): DongO[] {
   return ct.dong.flatMap((d, i) => d.o.map(o => ({
     khoa: `${i}:${o.cot}`, ma: d.ma ?? '', viec: `${TEN_VIEC_O[d.viec] ?? d.viec} ${d.ten_bang}`, ten: o.ten, cu: o.cu, moi: o.moi })))
 }
+/** Chỗ đổi giữa giá trị cũ và mới để tô: phần đầu và phần cuối chung (theo ký tự người đọc thấy) để nguyên, `cu` / `moi` là phần giữa đã
+ *  đổi. Hai bên giống hệt → cu / moi rỗng. */
+export interface ChoDoi { dau: string; cu: string; moi: string; cuoi: string }
+const tachKyTu = (s: string): string[] => (typeof Intl.Segmenter === 'function'
+  ? Array.from(new Intl.Segmenter('vi', { granularity: 'grapheme' }).segment(s), x => x.segment) : Array.from(s))
+export function choDoi(cu: string, moi: string): ChoDoi {
+  const a = tachKyTu(cu), b = tachKyTu(moi)
+  let dau = 0
+  while (dau < a.length && dau < b.length && a[dau] === b[dau]) dau++
+  let cuoi = 0
+  while (cuoi < a.length - dau && cuoi < b.length - dau && a[a.length - 1 - cuoi] === b[b.length - 1 - cuoi]) cuoi++
+  return { dau: a.slice(0, dau).join(''), cu: a.slice(dau, a.length - cuoi).join(''), moi: b.slice(dau, b.length - cuoi).join(''),
+    cuoi: a.slice(a.length - cuoi).join('') }
+}
+
 /** Có hiện bảng ô của chính dòng nhật ký không: dòng thêm / sửa / xóa đã có lịch sử từng ô thì bảng đó chỉ lặp lại. */
 export const hienTomTat = (ct: ChiTietNhatKy) => ct.o.length > 0 && !(ct.dong.length && ['them', 'sua', 'xoa'].includes(ct.hanh_dong))
 
@@ -124,10 +145,12 @@ export function taoQuanTri() {
     diaBan: [] as DiaBan[],
     thietBi: [] as ThietBi[],
     nhatKy: [] as DongNhatKy[],
+    /** Số dòng nhật ký khớp bộ lọc (mọi trang), trang đang xem (từ 1), cỡ trang. */
+    tongNhatKy: 0,
+    trangNhatKy: 1,
+    coTrangNhatKy: TRANG_NHAT_KY as number,
     /** Gmail đang đăng nhập (GET /api/v1/toi) — chặn tự khóa / tự bỏ quyền quản trị. */
     emailToi: '',
-    /** Còn trang nhật ký cũ hơn để tải. */
-    conNhatKy: false,
     loc: locTrong(),
     nhan: null as NhanNhatKy | null,
     dang: false,
@@ -224,21 +247,21 @@ export function taoQuanTri() {
   }
 
   let luotNap = 0
-  /** Trang nhật ký đầu (them = false) hoặc trang cũ hơn kế tiếp, theo bộ lọc tt.loc. Đổi bộ lọc giữa lúc đang tải thì bỏ lượt cũ. */
-  async function napNhatKy(them = false) {
+  /** Một trang nhật ký (từ 1) theo bộ lọc tt.loc và cỡ trang tt.coTrangNhatKy — máy chủ chia trang, trả kèm tổng số dòng. Đổi bộ lọc /
+   *  trang giữa lúc đang tải thì bỏ lượt cũ. */
+  async function napNhatKy(trang = 1) {
     const luot = ++luotNap
     return lam(async () => {
       if (!tt.nguoi.length) await napNguoiVaDiaBan()
+      // tên máy cho ô lọc Máy; không đọc được thì ô đó chỉ trống
+      if (!tt.thietBi.length) tt.thietBi = xepThietBi(await trungTam.get<ThietBi[]>('/api/v1/quan-tri/thiet-bi').catch(() => []))
       // máy chủ bản cũ chưa có tuyến này: hiện mã thay tên, hai ô lọc Loại / Việc trống
       tt.nhan ??= await trungTam.get<NhanNhatKy>('/api/v1/nhat-ky/loc').catch(() => ({ hanh_dong: {}, doi_tuong: {} }))
-      const ds = await trungTam.get<DongNhatKy[]>('/api/v1/nhat-ky', {
-        gioi_han: TRANG_NHAT_KY,
-        ...thamLoc(tt.loc),
-        truoc_id: them && tt.nhatKy.length ? tt.nhatKy[tt.nhatKy.length - 1]!.id : undefined,
-      })
+      const kq = await trungTam.get<TrangNhatKy>('/api/v1/nhat-ky', { trang, gioi_han: tt.coTrangNhatKy, ...thamLoc(tt.loc) })
       if (luot !== luotNap) return
-      tt.nhatKy = them ? [...tt.nhatKy, ...ds] : ds
-      tt.conNhatKy = ds.length === TRANG_NHAT_KY
+      tt.nhatKy = kq.dong
+      tt.tongNhatKy = kq.tong
+      tt.trangNhatKy = trang
     })
   }
 
