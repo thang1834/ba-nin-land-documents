@@ -261,7 +261,7 @@ Không có trang riêng; trạng thái máy thợ hiện ở thanh bên, trang C
 | FR | API chính | Mã chính (thêm) | Test |
 |---|---|---|---|
 | FR-MT-01 | `POST /api/v1/dia-ban/{id}/viec`, `POST /api/v1/viec/nhan`, `POST /api/v1/viec/{id}/gia-han`, `…/xong`, `…/loi`, `…/huy` | `trung_tam/viec.py` | `tests/may_chu_trung_tam/test_viec.py`, `tests/may_chu_trung_tam/test_kiem_cheo_viec_nen.py` |
-| FR-MT-02 | `POST /api/v1/quan-tri/may-tho`, `GET /api/v1/tho/viec/{id}/goi`, `GET /api/v1/tho/tep/{sha256}`, `POST /api/v1/tho/viec/{id}/ocr-xong` | `trung_tam/xac_thuc.py`, `trung_tam/may_tho.py` | `tests/may_chu_trung_tam/test_may_tho.py`, `tests/may_chu_trung_tam/test_danh_tinh.py` |
+| FR-MT-02 | `POST /api/v1/quan-tri/may-tho`, `GET /api/v1/tho/viec/{id}/goi`, `GET /api/v1/tho/tep/{sha256}`, `POST /api/v1/tho/viec/{id}/ocr-xong` | `trung_tam/xac_thuc.py`, `trung_tam/may_tho.py`, `trung_tam/tho.py` | `tests/may_chu_trung_tam/test_may_tho.py`, `tests/may_chu_trung_tam/test_danh_tinh.py`, `tests/test_tho_goi_la.py` |
 | FR-MT-03 | `GET /api/v1/may-tho/cua-toi`, `PUT /api/v1/tho/thong-tin` | `ui/web/src/components/may_tho/may-tho-cua-toi.ts` | `tests/may_chu_trung_tam/test_may_tho.py`, `ui/web/tests/may-tho.test.ts`, `ui/web/tests/doi-ten-trung-tam.test.ts` |
 | FR-MT-04 | `POST /api/v1/dang-nhap/ma-ghep`, `POST /api/v1/quan-tri/may-tho` | `rust/crates/tho/src/cai.rs` | `tests/test_banin_cai.py` |
 | FR-MT-05 | `GET /api/v1/goi-ma/{loai}`, `GET /api/v1/tho/ban-rust` | `trung_tam/goi_ma.py`, `trung_tam/ban_tho.py`, `trung_tam/routers/goi_ma.py`, `rust/crates/tho/src/cap_nhat.rs` | `tests/may_chu_trung_tam/test_goi_ma.py`, `tests/may_chu_trung_tam/test_ban_tho.py`, `tests/test_tho_tu_cap_nhat.py` |
