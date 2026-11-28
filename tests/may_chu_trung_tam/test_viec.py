@@ -116,6 +116,66 @@ def test_qua_so_lan_nhan_thi_dat_loi_khong_giao_nua(phien, may_khach, dia_ban, n
     assert sau['trang_thai'] == 'loi' and 'ngừng giữa chừng 3 lần' in sau['loi'] and sau['xong_luc']
 
 
+def _lui_han(phien, id_, giay):
+    phien.execute(text("UPDATE viec SET han_thue = now() - make_interval(secs => :g) WHERE id = :i"), {'i': id_, 'g': giay})
+    phien.commit()
+
+
+def test_quet_tra_viec_qua_han_lau_ve_hang(phien, may_khach, dia_ban, nguoi):
+    """KT-4 (a): lượt quét (viec.tra_qua_han, máy làm việc của máy chủ gọi mỗi phút) trả việc quá hạn thuê hơn TRA_SAU_GIAY giây về
+    hàng dù không máy nào hỏi việc; quá hạn ít hơn thì để nguyên (máy thợ ngủ dậy vẫn gia hạn tiếp được); đủ 3 lần nhận → lỗi."""
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    _nhan(may_khach, nguoi['tho1'])
+    _lui_han(phien, v['id'], V.TRA_SAU_GIAY - 60)                                               # quá hạn nhưng chưa lâu
+    assert V.tra_qua_han(phien) == 0
+    phien.commit()
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/gia-han', headers=nguoi['tho1'], json={'lan_nhan': 1}).status_code == 200
+    _lui_han(phien, v['id'], V.TRA_SAU_GIAY + 60)
+    truoc = len(_su_kien(may_khach, nguoi['nv']))
+    assert V.tra_qua_han(phien) == 1
+    phien.commit()
+    sau = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nguoi['nv']).json()
+    assert (sau['trang_thai'], sau['thiet_bi_nhan_id'], sau['han_thue'], sau['lan_nhan'], sau['qua_han'], sau['thong_bao']) == \
+        ('cho', None, None, 1, False, V.CAU_VE_HANG)
+    sk = _su_kien(may_khach, nguoi['nv'])
+    assert len(sk) == truoc + 1 and sk[-1]['du_lieu'] == sau                                     # trang đang mở thấy ngay
+    r = may_khach.post(f'/api/v1/viec/{v["id"]}/gia-han', headers=nguoi['tho1'], json={'lan_nhan': 1})
+    assert r.status_code == 409 and r.json()['ma'] == 'mat_viec'                                # máy cũ tỉnh lại: không ghi đè
+    assert _nhan(may_khach, nguoi['tho2'])['lan_nhan'] == 2
+    # đủ SO_LAN_TOI_DA lần: lượt quét đặt lỗi như lúc nhận
+    v2 = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    for lan in range(1, V.SO_LAN_TOI_DA + 1):
+        assert _nhan(may_khach, nguoi['tho1'])['lan_nhan'] == lan
+        if lan < V.SO_LAN_TOI_DA:
+            _het_han(phien, v2['id'])
+    _lui_han(phien, v2['id'], V.TRA_SAU_GIAY + 1)
+    assert V.tra_qua_han(phien) == 1
+    phien.commit()
+    sau = may_khach.get(f'/api/v1/viec/{v2["id"]}', headers=nguoi['nv']).json()
+    assert sau['trang_thai'] == 'loi' and 'ngừng giữa chừng 3 lần' in sau['loi']
+    assert V.tra_qua_han(phien) == 0                                                            # lượt sau: không còn gì
+
+
+def test_tra_lai_khi_dung_giua_chung(phien, may_khach, dia_ban, nguoi):
+    """KT-4 (c): máy đang giữ dừng giữa chừng (SIGTERM) trả việc về hàng ngay (viec.tra_lai) — không tốn một lần ngừng; sai máy / sai lần
+    nhận / việc đã xong thì không đổi gì."""
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    n = _nhan(may_khach, nguoi['tho1'])
+    tb1 = n['thiet_bi_nhan_id']
+    assert not V.tra_lai(phien, tb1 + 10 ** 6, v['id'], 1) and not V.tra_lai(phien, tb1, v['id'], 2)
+    assert not V.tra_lai(phien, tb1, 10 ** 9, 1)
+    assert V.tra_lai(phien, tb1, v['id'], 1)
+    phien.commit()
+    sau = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nguoi['nv']).json()
+    assert (sau['trang_thai'], sau['thiet_bi_nhan_id'], sau['han_thue'], sau['lan_nhan'], sau['thong_bao']) == \
+        ('cho', None, None, 1, V.CAU_DUNG)
+    assert _su_kien(may_khach, nguoi['nv'])[-1]['du_lieu'] == sau
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['tho1'], json={'lan_nhan': 1}).status_code == 409
+    assert _nhan(may_khach, nguoi['tho2'])['lan_nhan'] == 2                                     # nhận lại ngay, không chờ hết thuê
+    may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['tho2'], json={'lan_nhan': 2})
+    assert not V.tra_lai(phien, None, v['id'], 2) and not V.tra_lai(phien, n['thiet_bi_nhan_id'], v['id'], 2)
+
+
 def test_bao_loi_thu_lai_va_khong(may_khach, dia_ban, nguoi):
     v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
     _nhan(may_khach, nguoi['tho1'])

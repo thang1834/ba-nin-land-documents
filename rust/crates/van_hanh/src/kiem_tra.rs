@@ -279,7 +279,10 @@ fn kiem(moi: &Moi, env: &[(String, String)]) -> Kq<Vec<(String, String)>> {
         if het_thue > 0 {
             vd.push((
                 "viec_het_thue".into(),
-                format!("{het_thue} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; việc chỉ về hàng khi có máy hỏi việc"),
+                format!(
+                    "{het_thue} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; quá 30 phút sau hạn thuê thì banin-tho trả \
+                     việc về hàng đợi (banin-tho có đang chạy không?)"
+                ),
             ));
         }
     }

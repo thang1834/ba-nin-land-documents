@@ -1,26 +1,46 @@
 //! `banin-may-chu lam-viec [--mot-lan] [--nghi N]` = vòng của `python -m trung_tam.lam_viec` (máy làm việc của máy chủ): nhận việc
-//! `bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` trong hàng đợi đúng như `viec.nhan(phiên, None, CAC_LOAI, giay_thue=1800)` — việc quá
-//! hạn đã nhận đủ 3 lần thì đặt `loi`, rồi nhận việc cũ nhất đang chờ (đã tới giờ) hay quá hạn thuê, `FOR UPDATE SKIP LOCKED`, mỗi chuyển
-//! trạng thái một sự kiện `viec` trong cùng giao dịch — rồi làm từng việc một (một việc một lúc như bản Python, nên Bước 2 và Bước 5 của
-//! cùng một sổ không chạy chồng nhau).
+//! `bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` trong hàng đợi đúng như `viec.nhan(phiên, None, <loại của làn>, giay_thue=1800)` —
+//! việc quá hạn đã nhận đủ 3 lần thì đặt `loi`, rồi nhận việc cũ nhất đang chờ (đã tới giờ) hay quá hạn thuê, `FOR UPDATE SKIP LOCKED`,
+//! mỗi chuyển trạng thái một sự kiện `viec` trong cùng giao dịch — rồi làm.
+//!
+//! Như bản Python (KT-4, 28/11/2026): HAI LÀN chạy cùng lúc, mỗi làn một kết nối và làm lần lượt từng việc của nó — làn dài (`bao_cao`,
+//! `buoc_1`) và làn ngắn (`buoc_2`, `cap_nhat_so`); `--mot-lan` thì một vòng mọi loại, lần lượt. Mỗi làn quét hàng đợi mỗi
+//! [`QUET_GIAY`] giây (= `viec.tra_qua_han`: quá hạn thuê hơn [`TRA_SAU_GIAY`] giây → về `cho`, đủ 3 lần → `loi`). Nhận tín hiệu dừng
+//! (SIGTERM / Ctrl+C; Windows: Ctrl+Break / Ctrl+C) thì thôi nhận việc, chờ tiến trình Python đang làm thoát (systemd gửi tín hiệu cho
+//! mọi tiến trình của dịch vụ: nó tự trả việc; quá [`CHO_CON_GIAY`] giây thì giết), rồi trả việc về hàng nếu nó còn giữ (= `viec.tra_lai`)
+//! — một làn hỏng cũng dừng làn kia đúng cách đó.
 //!
 //! Thân việc (dựng vùng tạm, gọi Bước 1 / 2 / 5, áp kết quả về CSDL và kho tệp) CHƯA có bản Rust: mọi loại giao lại cho bản Python của
 //! đúng việc đó (`python -m trung_tam.lam_viec --viec <id> --lan <lần nhận>` — cùng hàm `lam_da_nhan`, CSDL + kho tệp như khi bản Python
 //! tự nhận). Loại nào có bản Rust sau này thì thêm vào [`lam`]; còn dạng chưa chắc thì vẫn giao Python.
 
 use std::process::ExitCode;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use sqlx::{Connection, PgConnection};
+use tokio::sync::watch;
 
 use super::{DongLenh, Kq, NHUONG, Thoat, Tuy, doc_dong_lenh};
 
 /// lam_viec.CAC_LOAI (bo_chay, buoc_1, buoc_2, so_nen .LOAI_VIEC)
 const CAC_LOAI: [&str; 4] = ["bao_cao", "buoc_1", "buoc_2", "cap_nhat_so"];
+/// lam_viec.LAN_DAI / LAN_NGAN
+const LAN_DAI: [&str; 2] = ["bao_cao", "buoc_1"];
+const LAN_NGAN: [&str; 2] = ["buoc_2", "cap_nhat_so"];
 /// bo_chay.GIAY_THUE — thuê lúc nhận
 const GIAY_THUE: i64 = 1800;
 /// viec.SO_LAN_TOI_DA
 const SO_LAN_TOI_DA: i32 = 3;
+/// lam_viec.QUET_GIAY
+const QUET_GIAY: u64 = 60;
+/// viec.TRA_SAU_GIAY
+const TRA_SAU_GIAY: i64 = 1800;
+/// Dừng: chờ tiến trình Python đang làm thoát chừng này giây (systemd giết cả dịch vụ sau 90 giây) — như LanNgan.thoi của bản Python.
+const CHO_CON_GIAY: u64 = 60;
+/// viec.CAU_VE_HANG / CAU_DUNG
+const CAU_VE_HANG: &str = "Máy đang làm việc này mất liên lạc quá lâu — việc đã về hàng đợi, sẽ làm lại từ đầu.";
+const CAU_DUNG: &str = "Máy làm việc dừng giữa chừng (khởi động lại dịch vụ) — việc đã về hàng đợi, sẽ làm lại từ đầu.";
 
 macro_rules! gio {
     ($cot:literal) => {
@@ -108,21 +128,97 @@ fn doc(args: &[String]) -> Kq<ThamSo> {
     })
 }
 
+/// Tín hiệu dừng của dịch vụ (đăng ký ngay, trước khi nhận việc nào) → future xong khi tín hiệu tới.
+#[cfg(unix)]
+fn nghe_dung() -> std::io::Result<impl Future<Output = ()> + Send + 'static> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
+    Ok(async move {
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = int.recv() => {}
+        }
+    })
+}
+
+/// Windows (máy thử): Ctrl+Break (như SIGBREAK mà bản Python cũng nghe) và Ctrl+C.
+#[cfg(windows)]
+fn nghe_dung() -> std::io::Result<impl Future<Output = ()> + Send + 'static> {
+    use tokio::signal::windows::{ctrl_break, ctrl_c};
+    let (mut b, mut c) = (ctrl_break()?, ctrl_c()?);
+    Ok(async move {
+        tokio::select! {
+            _ = b.recv() => {}
+            _ = c.recv() => {}
+        }
+    })
+}
+
 async fn lam_vong(args: &[String]) -> Kq<()> {
     let ts = doc(args)?;
     // bản Python dừng với câu của nó khi thiếu kho tệp / cấu hình CSDL: nhường để câu đó in ra
     if crate::cau_hinh::lay("TRUNG_TAM_KHO_TEP").is_none() {
         return Err(Thoat::Nhuong("thiếu TRUNG_TAM_KHO_TEP"));
     }
-    let mut kn = ket_noi().await?;
+    let tin_hieu = nghe_dung().map_err(|_| Thoat::Nhuong("không nghe được tín hiệu dừng"))?;
+    // mọi kết nối mở trước khi nhận việc nào: không nối được thì còn nhường được
+    let kn = ket_noi().await?;
+    let kn_ngan = if ts.mot_lan { None } else { Some(ket_noi().await?) };
+    let (bao, dung) = watch::channel(false);
+    let bao = Arc::new(bao);
+    let b = bao.clone();
+    tokio::spawn(async move {
+        tin_hieu.await;
+        b.send_replace(true);
+    });
+    // một làn thôi (hỏng / dừng) thì báo làn kia dừng đúng cách: chờ việc đang làm, trả việc về hàng
+    let ts = &ts;
+    let lan = |loai: &'static [&'static str], kn: PgConnection| {
+        let (bao, dung) = (bao.clone(), dung.clone());
+        async move {
+            let kq = vong(loai, ts, dung, kn).await;
+            bao.send_replace(true);
+            kq
+        }
+    };
+    match kn_ngan {
+        None => lan(&CAC_LOAI, kn).await,
+        Some(kn_ngan) => {
+            let (dai, ngan) = tokio::join!(lan(&LAN_DAI, kn), lan(&LAN_NGAN, kn_ngan));
+            dai.and(ngan)
+        }
+    }
+}
+
+/// Vòng của một làn (lam_viec.vong): quét mỗi QUET_GIAY giây (lượt đầu quét ngay), nhận – làm lần lượt; trống thì `--mot-lan` thôi,
+/// không thì nghỉ `--nghi` giây; tín hiệu dừng thì thôi.
+async fn vong(loai: &[&str], ts: &ThamSo, mut dung: watch::Receiver<bool>, mut kn: PgConnection) -> Kq<()> {
+    let mut lan_quet: Option<Instant> = None;
     loop {
-        let nhan = nhan_viec(&mut kn)
+        let da_dung = *dung.borrow();
+        if da_dung {
+            return Ok(());
+        }
+        if lan_quet.is_none_or(|t| t.elapsed() >= Duration::from_secs(QUET_GIAY)) {
+            match quet(&mut kn).await {
+                Ok(0) => {}
+                Ok(n) => eprintln!("lam-viec: quét hàng đợi: {n} việc quá hạn thuê đã về hàng / thôi giao"),
+                Err(e) => eprintln!("lam-viec: quét hàng đợi hỏng: {}", super::loai_loi(&e)),
+            }
+            lan_quet = Some(Instant::now());
+        }
+        let nhan = nhan_viec(&mut kn, loai)
             .await
             .map_err(|e| Thoat::Hong(format!("nhận việc hỏng: {}", super::loai_loi(&e))))?;
         match nhan {
-            Some(v) => lam(&v).await?,
+            Some(v) => lam(&v, &mut kn, &mut dung).await?,
             None if ts.mot_lan => return Ok(()),
-            None => tokio::time::sleep(ts.nghi).await,
+            None => {
+                tokio::select! {
+                    _ = tokio::time::sleep(ts.nghi) => {}
+                    _ = dung.changed() => {}
+                }
+            }
         }
     }
 }
@@ -143,10 +239,49 @@ pub struct DaNhan {
     pub loai: String,
 }
 
-/// viec.nhan(phiên, None, CAC_LOAI, giay_thue=GIAY_THUE) trong một giao dịch → việc đã giao cho máy làm việc của máy chủ, hoặc None.
-pub async fn nhan_viec(kn: &mut PgConnection) -> Result<Option<DaNhan>, sqlx::Error> {
+/// viec._ngung: việc quá hạn đã nhận đủ SO_LAN_TOI_DA lần → `loi`.
+async fn ngung(kn: &mut PgConnection, id: i64, so_lan: i32) -> Result<(), sqlx::Error> {
+    let cau = format!(
+        "Máy làm việc này đã ngừng giữa chừng {so_lan} lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại việc nếu vẫn cần."
+    );
+    sqlx::query("UPDATE viec SET trang_thai = 'loi', xong_luc = now(), han_thue = NULL, loi = $2 WHERE id = $1")
+        .bind(id)
+        .bind(cau)
+        .execute(&mut *kn)
+        .await?;
+    phat(kn, id).await
+}
+
+/// viec.tra_qua_han(phiên) trong một giao dịch → số việc đã đổi.
+async fn quet(kn: &mut PgConnection) -> Result<usize, sqlx::Error> {
     let mut gd = kn.begin().await?;
-    let loai: Vec<String> = CAC_LOAI.iter().map(|x| x.to_string()).collect();
+    let cac: Vec<(i64, i32)> = sqlx::query_as(
+        "SELECT id, so_lan_nhan FROM viec WHERE trang_thai = 'dang_lam' AND han_thue < now() - make_interval(secs => $1::float8)
+          ORDER BY id FOR UPDATE SKIP LOCKED",
+    )
+    .bind(TRA_SAU_GIAY)
+    .fetch_all(&mut *gd)
+    .await?;
+    for &(id, so_lan) in &cac {
+        if so_lan >= SO_LAN_TOI_DA {
+            ngung(&mut gd, id, so_lan).await?;
+        } else {
+            sqlx::query("UPDATE viec SET trang_thai = 'cho', thiet_bi_nhan_id = NULL, han_thue = NULL, thong_bao = $2 WHERE id = $1")
+                .bind(id)
+                .bind(CAU_VE_HANG)
+                .execute(&mut *gd)
+                .await?;
+            phat(&mut gd, id).await?;
+        }
+    }
+    gd.commit().await?;
+    Ok(cac.len())
+}
+
+/// viec.nhan(phiên, None, loai, giay_thue=GIAY_THUE) trong một giao dịch → việc đã giao cho máy làm việc của máy chủ, hoặc None.
+pub async fn nhan_viec(kn: &mut PgConnection, loai: &[&str]) -> Result<Option<DaNhan>, sqlx::Error> {
+    let mut gd = kn.begin().await?;
+    let loai: Vec<String> = loai.iter().map(|x| x.to_string()).collect();
     let hong: Vec<(i64, i32)> = sqlx::query_as(concat!(
         "SELECT id, so_lan_nhan FROM viec WHERE ",
         loc!(),
@@ -157,15 +292,7 @@ pub async fn nhan_viec(kn: &mut PgConnection) -> Result<Option<DaNhan>, sqlx::Er
     .fetch_all(&mut *gd)
     .await?;
     for (id, so_lan) in hong {
-        let cau = format!(
-            "Máy làm việc này đã ngừng giữa chừng {so_lan} lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại việc nếu vẫn cần."
-        );
-        sqlx::query("UPDATE viec SET trang_thai = 'loi', xong_luc = now(), han_thue = NULL, loi = $2 WHERE id = $1")
-            .bind(id)
-            .bind(cau)
-            .execute(&mut *gd)
-            .await?;
-        phat(&mut gd, id).await?;
+        ngung(&mut gd, id, so_lan).await?;
     }
     let chon: Option<i64> = sqlx::query_scalar(concat!(
         "SELECT id FROM viec WHERE ",
@@ -196,6 +323,25 @@ pub async fn nhan_viec(kn: &mut PgConnection) -> Result<Option<DaNhan>, sqlx::Er
     Ok(Some(DaNhan { id, lan_nhan, loai }))
 }
 
+/// viec.tra_lai(phiên, None, id, lần nhận): máy làm việc của máy chủ còn giữ đúng lần nhận đó → về `cho` (câu CAU_DUNG) → true.
+async fn tra_lai(kn: &mut PgConnection, v: &DaNhan) -> Result<bool, sqlx::Error> {
+    let mut gd = kn.begin().await?;
+    let co: Option<i64> = sqlx::query_scalar(
+        "UPDATE viec SET trang_thai = 'cho', thiet_bi_nhan_id = NULL, han_thue = NULL, thong_bao = $3
+          WHERE id = $1 AND trang_thai = 'dang_lam' AND thiet_bi_nhan_id IS NULL AND so_lan_nhan = $2 RETURNING id",
+    )
+    .bind(v.id)
+    .bind(v.lan_nhan)
+    .bind(CAU_DUNG)
+    .fetch_optional(&mut *gd)
+    .await?;
+    if co.is_some() {
+        phat(&mut gd, v.id).await?;
+    }
+    gd.commit().await?;
+    Ok(co.is_some())
+}
+
 async fn phat(kn: &mut PgConnection, id: i64) -> Result<(), sqlx::Error> {
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(crate::tuyen_ghi::KHOA_SU_KIEN)
@@ -207,32 +353,57 @@ async fn phat(kn: &mut PgConnection, id: i64) -> Result<(), sqlx::Error> {
 
 /// Làm một việc đã nhận. Chưa loại nào có bản Rust: giao bản Python của đúng việc đó (BANIN_VIEC_PYTHON, mặc định `python3`), chờ xong.
 /// Bản Python tự kiểm máy còn giữ việc, tự báo xong / lỗi; nó chết giữa chừng thì việc hết hạn thuê rồi được nhận lại như khi bản Python
-/// tự chạy vòng.
-async fn lam(v: &DaNhan) -> Kq<()> {
+/// tự chạy vòng. Tín hiệu dừng tới (trước hay trong lúc làm): chờ nó thoát (tối đa CHO_CON_GIAY giây rồi giết), trả việc về hàng nếu
+/// còn giữ.
+async fn lam(v: &DaNhan, kn: &mut PgConnection, dung: &mut watch::Receiver<bool>) -> Kq<()> {
     eprintln!("lam-viec: nhận việc {} loại {} (lần {})", v.id, v.loai, v.lan_nhan);
-    let python = std::env::var("BANIN_VIEC_PYTHON")
-        .ok()
-        .filter(|p| !p.is_empty())
-        .unwrap_or_else(|| "python3".into());
-    let ma = tokio::process::Command::new(&python)
-        .args([
-            "-m",
-            "trung_tam.lam_viec",
-            "--viec",
-            &v.id.to_string(),
-            "--lan",
-            &v.lan_nhan.to_string(),
-        ])
-        .kill_on_drop(true)
-        .status()
-        .await
-        .map_err(|e| Thoat::Hong(format!("không chạy được {python}: {:?}", e.kind())))?;
-    if !ma.success() {
-        eprintln!(
-            "lam-viec: việc {}: bản Python thoát {} — việc hết hạn thuê thì được nhận lại",
-            v.id,
-            ma.code().map_or_else(|| "do tín hiệu".to_string(), |c| format!("mã {c}"))
-        );
+    let da_dung = *dung.borrow();
+    if !da_dung {
+        let python = std::env::var("BANIN_VIEC_PYTHON")
+            .ok()
+            .filter(|p| !p.is_empty())
+            .unwrap_or_else(|| "python3".into());
+        let mut con = tokio::process::Command::new(&python)
+            .args([
+                "-m",
+                "trung_tam.lam_viec",
+                "--viec",
+                &v.id.to_string(),
+                "--lan",
+                &v.lan_nhan.to_string(),
+            ])
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| Thoat::Hong(format!("không chạy được {python}: {:?}", e.kind())))?;
+        let ma = tokio::select! {
+            ma = con.wait() => ma,
+            // khối async riêng: bỏ Ref của watch ngay (giữ qua lần chờ dưới thì làn kia không báo dừng được)
+            _ = async { let _ = dung.wait_for(|d| *d).await; } => {
+                match tokio::time::timeout(Duration::from_secs(CHO_CON_GIAY), con.wait()).await {
+                    Ok(ma) => ma,
+                    Err(_) => {
+                        let _ = con.start_kill();
+                        con.wait().await
+                    }
+                }
+            }
+        }
+        .map_err(|e| Thoat::Hong(format!("chờ {python} hỏng: {:?}", e.kind())))?;
+        if !ma.success() {
+            eprintln!(
+                "lam-viec: việc {}: bản Python thoát {} — việc hết hạn thuê thì được nhận lại",
+                v.id,
+                ma.code().map_or_else(|| "do tín hiệu".to_string(), |c| format!("mã {c}"))
+            );
+        }
+    }
+    let da_dung = *dung.borrow();
+    if da_dung {
+        match tra_lai(kn, v).await {
+            Ok(true) => eprintln!("lam-viec: việc {}: dừng giữa chừng — đã trả về hàng đợi", v.id),
+            Ok(false) => {}
+            Err(e) => eprintln!("lam-viec: việc {}: không trả được về hàng đợi: {}", v.id, super::loai_loi(&e)),
+        }
     }
     Ok(())
 }
@@ -257,9 +428,19 @@ mod test {
             &["--nghi", "inf"],
             &["-h"],
             &["--viec", "1"],
+            &["--chi-viec-ngan"],
             &["x"],
         ] {
             assert!(matches!(doc(&ds(x)), Err(Thoat::Nhuong(_))), "{x:?}");
         }
+    }
+
+    #[test]
+    fn hai_lan_chia_het_cac_loai() {
+        let mut gop: Vec<&str> = LAN_DAI.iter().chain(LAN_NGAN.iter()).copied().collect();
+        gop.sort_unstable();
+        let mut moi = CAC_LOAI.to_vec();
+        moi.sort_unstable();
+        assert_eq!(gop, moi);
     }
 }

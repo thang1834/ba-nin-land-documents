@@ -981,6 +981,41 @@ def test_lam_bao_cao_kem_ho_so_bao_tien_do_gia_han_dung_khi_huy(phien, may_khach
     assert may_khach.get(f'/api/v1/viec/{v2["id"]}', headers=sua).json()['trang_thai'] == 'huy'
 
 
+def test_sigterm_giua_buoc_5_tra_viec_ve_hang_nhan_lai_ngay(phien, may_khach, app_thu, vao, du_lieu, kho, thu_muc_tam):
+    """KT-4 (c): SIGTERM (systemd dừng / khởi động lại banin-tho) tới lúc Bước 5 đang chạy — qua đúng bộ nhận tín hiệu của
+    `python -m trung_tam.lam_viec` (dat_tin_hieu): thân việc không bắt nó thành "lỗi", vùng tạm dọn, việc về hàng `cho` NGAY (không treo
+    "đang làm" tới hết thuê 30 phút), lượt nhận kế làm lại từ đầu; tín hiệu thứ hai trong lúc trả việc bị bỏ qua."""
+    import signal
+
+    db, po = du_lieu
+    sua = vao('a@gmail.com', quyen={db.id: 'sua'})
+    nha_may = app_thu.state.nha_may_phien
+    v = may_khach.post(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=sua, json={}).json()
+    ten = [t for t in ('SIGTERM', 'SIGBREAK') if hasattr(signal, t)]
+    cu = {t: signal.getsignal(getattr(signal, t)) for t in ten}
+    trong_luc = []
+
+    def chay(goc, *a):
+        trong_luc.append(any(goc.iterdir()))                    # vùng tạm đã dựng
+        signal.raise_signal(signal.SIGTERM)
+        raise AssertionError('không tới đây')
+    try:
+        lam_viec.dat_tin_hieu()
+        with pytest.raises(lam_viec.Dung):
+            lam_viec.lam_mot_viec(nha_may, kho, chay)
+        assert signal.getsignal(signal.SIGTERM) is signal.SIG_IGN          # tín hiệu thứ hai không cắt ngang lúc trả việc
+    finally:
+        for t, h in cu.items():
+            signal.signal(getattr(signal, t), h)
+    assert trong_luc == [True] and list(thu_muc_tam.iterdir()) == []
+    sau = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()
+    assert (sau['trang_thai'], sau['han_thue'], sau['lan_nhan'], sau['thong_bao'], sau['loi']) == ('cho', None, 1, V.CAU_DUNG, None)
+    chay2 = _chay_gia()
+    assert lam_viec.lam_mot_viec(nha_may, kho, chay2) == 'xong' and len(chay2.goi) == 1
+    xong = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()
+    assert (xong['trang_thai'], xong['lan_nhan']) == ('xong', 2)
+
+
 def test_chay_buoc_5_truyen_co_xuat_ho_so(monkeypatch, tmp_path):
     """--xuat-ho-so <cách>: cùng tham số ui/core/commands.py dựng cho ô Xuất kèm hồ sơ GCN/GT của bản trên máy."""
     goi = []

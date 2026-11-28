@@ -636,8 +636,8 @@ def kiem(env):
             vd['viec_cho_nham'] = (f'{ton[1]} việc chờ quá {VIEC_CHO_PHUT} phút nhắm máy {ton[3]} — chỉ máy đó nhận được, máy đó có đang '
                                    'bật không?')
         if ton[2]:
-            vd['viec_het_thue'] = (f'{ton[2]} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; việc chỉ về hàng khi có máy '
-                                   'hỏi việc')
+            vd['viec_het_thue'] = (f'{ton[2]} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; quá 30 phút sau hạn thuê thì '
+                                   'banin-tho trả việc về hàng đợi (banin-tho có đang chạy không?)')
     try:
         if not _lay_json('http://127.0.0.1:8600/api/v1/suc-khoe', 5).get('ok'):
             vd['api'] = 'API trả lời nhưng báo không ổn (CSDL?)'
