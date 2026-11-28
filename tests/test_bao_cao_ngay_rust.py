@@ -62,6 +62,8 @@ def test_ca_ham_con_khop_ban_python(chung):
 
 def _goi():
     ten = 'goi.exe' if os.name == 'nt' else 'goi'
+    if (p := os.environ.get('BANIN_BAO_CAO_NGAY_GOI')) and Path(p).is_file():     # ví dụ goi của cau_hinh cùng tên, cùng thư mục dựng (kiem.yml)
+        return Path(p)
     for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target'):
         if g and (Path(g) / 'release' / 'examples' / ten).is_file():
             return Path(g) / 'release' / 'examples' / ten
