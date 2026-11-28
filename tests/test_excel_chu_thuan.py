@@ -282,3 +282,37 @@ def test_so_theo_doi_giu_nguyen_van(tmp_path):
     assert (rows[0]['Ghi chú'], rows[0]['Chủ sử dụng xác minh']) == ('=> hẹn lại', '=HYPERLINK("x")')
     assert rows[2]['Địa chỉ thửa đất chi tiết'] == '=đc'
     assert ('=2+2', 's') in _o(so, T.CONFLICT_SHEET).values()
+
+
+# ---------------------------------------------------------------- phần hai (BM-9): báo cáo ngày, BIEU 01 máy chủ dựng
+def test_bao_cao_ngay_ten_thon_va_sheet_phu_giu_nguyen_van(tmp_path):
+    """Tên thôn do quản trị viên đặt (cột B TỔNG HỢP, sheet phụ) '=…' là ô chữ; công thức tổng / tham chiếu của báo cáo còn nguyên.
+    Bản Rust: bao_cao_ngay::bang::Sua::DatChu (cargo test -p bao_cao_ngay)."""
+    import bao_cao_ngay as BCN
+    thon = ['=Thôn A', 'Thôn B']
+    wb = BCN.tao_mau('Xã X', thon, 'Xã')
+    BCN.dung_sheet_dia_ban(wb, thon, {}, {}, None)
+    f = tmp_path / 'BAO_CAO_CONG_VIEC.xlsx'
+    wb.save(f)
+    tong = _o(f, BCN.SHEET_TONG)
+    assert tong[f'B{BCN.DONG_THON}'] == ('=Thôn A', 's') and tong[f'B{BCN.DONG_THON + 1}'] == ('Thôn B', 's')
+    assert tong[f'C{BCN.DONG_THON + 2}'][1] == 'f' and tong[f'E{BCN.DONG_THON}'][1] == 'f'          # dòng TỔNG CỘNG, ô lấy số từ sheet thôn
+    assert ('=Thôn A', 's') in _o(f, BCN.SHEET_THON_CU).values() and not _cong_thuc(f, BCN.SHEET_THON_CU)
+    assert '=Thôn A' in openpyxl.load_workbook(f).sheetnames
+    assert BCN.khoa_tdp('=Thôn A') in BCN.dong_tong_hop(openpyxl.load_workbook(f, data_only=True)[BCN.SHEET_TONG])
+
+
+def test_bieu_1_may_chu_dung_doc_lai_dung_chu(tmp_path):
+    """trung_tam/bo_chay.ghi_bieu_1: mã / chủ / địa chỉ '=…' của danh sách đã làm là ô chữ — da_lam đọc lại (data_only) đúng chữ, không ra
+    ô trống."""
+    from types import SimpleNamespace
+
+    import da_lam
+    from trung_tam import bo_chay
+    d = {'dong': 7, 'ma': '=AB 123456', 'to_thua': '12_34', 'chu': '=Nguyễn Văn Giả', 'dia_chi': '=HYPERLINK("http://x.invalid")'}
+    f = tmp_path / 'BIEU_01.xlsx'
+    bo_chay.ghi_bieu_1(f, SimpleNamespace(ma={'k': [d]}, to_thua={'12_34': [d]}, sheet='BIEU 01'))
+    assert not _cong_thuc(f)
+    dl = da_lam.doc_tu_wb(openpyxl.load_workbook(f, data_only=True), 'BIEU 01', f.name)
+    (r,), = dl.to_thua.values()
+    assert (r['dong'], r['ma'], r['chu'], r['dia_chi']) == (7, '=AB 123456', '=Nguyễn Văn Giả', '=HYPERLINK("http://x.invalid")')
