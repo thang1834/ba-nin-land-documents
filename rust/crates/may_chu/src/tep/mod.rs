@@ -15,6 +15,7 @@ pub(crate) mod ho_so;
 mod kho;
 mod kieu;
 mod luong;
+pub(crate) mod tiep_nhan;
 mod web;
 
 use std::pin::Pin;
@@ -93,6 +94,7 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/bao-cao/{id}/ho-so", ho_so::tai_ho_so, ghi),
     tuyen_tep!("/api/v1/tai-zip-ho-so/{chu}", ho_so::tai_bang_ve, ghi),
     tuyen_tep!("/api/v1/tai-zip-chia/{chu}", chia::tai_bang_ve, ghi),
+    tuyen_tep!("/api/v1/tiep-nhan/{id}/trang/{id}/anh", tiep_nhan::anh_trang),
 ];
 
 /// Tuyến tệp có ghi CSDL (công tắc coi là tuyến ghi).
