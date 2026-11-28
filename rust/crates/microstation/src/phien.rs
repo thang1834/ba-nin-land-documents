@@ -1,12 +1,16 @@
-//! `doc_dgn.PhienMicroStation` + `xuat_dxf`: một MicroStation ngầm cho cả lượt, mở từng file chỉ đọc, xuất DXF ra %TEMP%.
+//! `doc_dgn.PhienMicroStation` + `xuat_dxf` / `doc_com`: một MicroStation ngầm cho cả lượt, mở từng file chỉ đọc, xuất DXF ra %TEMP%
+//! hay quét từng phần tử qua COM.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
+use windows::Win32::System::Variant::VARIANT;
+
 use crate::com::{DoiTuong, LoiCom, PhongCom, chu, dung_sai};
 use crate::pid::{self, EXE};
+use crate::quet::{self, DanhSach, Diem, KqPt, LoiPhanTu, PhanTu, ThoCom};
 use crate::tien_trinh::{TienTrinh, pid_theo_ten, tat, ten_ngan};
 use crate::{GIAY_DXF, HAN_KHOI_DONG, LoiMs, don_dxf_sot, dxf_xong, xoa_dxf_tam};
 
@@ -15,6 +19,8 @@ const PROG_ID: &str = "MicroStationDGN.Application";
 const BIEN_PROG_ID: &str = "BANIN_MICROSTATION_PROGID";
 /// Quit xong đợi ustation tự thoát tối đa từng này rồi mới tắt hẳn (Job).
 const CHO_THOAT: Duration = Duration::from_secs(20);
+/// `doc_com`: CELL, LINE, LINESTRING, SHAPE, TEXTNODE, COMPLEXSTRING, COMPLEXSHAPE, TEXT
+const LOAI_QUET: [i32; 8] = [2, 3, 4, 6, 7, 12, 14, 17];
 
 /// `doc_dgn.duong_dan_ansi`: V8i không nhận đường dẫn tương đối hay có ký tự ngoài ANSI → tuyệt đối + tên ngắn 8.3.
 fn duong_dan_ansi(p: &Path) -> String {
@@ -134,7 +140,8 @@ impl Phien {
         kq
     }
 
-    fn xuat(&mut self, dgn: &Path, ten: &str, tmp: &Path, log: &mut dyn FnMut(&str)) -> Result<(), LoiMs> {
+    /// `PhienMicroStation.mo`: đóng file đang mở, mở `dgn` chỉ đọc. → đối tượng Application.
+    fn mo_file(&mut self, dgn: &Path, ten: &str) -> Result<DoiTuong, LoiMs> {
         self.dong_file();
         let Some(app) = self.app.clone() else {
             return Err(LoiMs::HetGio);
@@ -149,6 +156,47 @@ impl Phien {
                 })
             })?;
         self.file = Some(f);
+        Ok(app)
+    }
+
+    /// `doc_dgn.doc_com`: mở `dgn` chỉ đọc, quét từng phần tử qua COM ([`crate::quet`]). Như bản Python không canh giờ (file lớn quét
+    /// hàng giờ). Lỗi COM ở vòng ngoài (lập điều kiện quét, `Scan`, `MoveNext` / `Current` của lượt quét) → [`LoiMs::Quet`] cho file
+    /// này (bản Python: ngoại lệ pywin32 dừng cả lượt).
+    pub fn quet(&mut self, dgn: &Path, ten: &str, log: &mut dyn FnMut(&str)) -> Result<ThoCom, LoiMs> {
+        let app = self.mo_file(dgn, ten)?;
+        let Some(file) = self.file.clone() else {
+            return Err(LoiMs::HetGio);
+        };
+        let ds = (|| -> Result<DsCom, LoiCom> {
+            let model = file.con("DefaultModelReference", "ModelReference")?;
+            let dk = app
+                .goi("CreateObjectInMicroStation", vec![chu("MicroStationDGN.ElementScanCriteria")])?
+                .doi_tuong("ElementScanCriteria")?;
+            dk.goi("ExcludeAllTypes", vec![])?;
+            for t in LOAI_QUET {
+                dk.goi("IncludeType", vec![VARIANT::from(t)])?;
+            }
+            log("  MicroStation đã mở file, đang quét phần tử…");
+            Ok(DsCom(model.goi("Scan", vec![dk.tham_so()])?.doi_tuong("ElementEnumerator")?))
+        })();
+        let mut ds = ds.map_err(|e| self.loi_com(e, LoiMs::Quet))?;
+        match quet::quet::<PtCom>(&mut ds, log) {
+            Ok((tho, chet)) => {
+                self.hong |= chet;
+                Ok(tho)
+            }
+            Err(e) => {
+                if e.chet {
+                    self.hong = true;
+                    self.file = None;
+                }
+                Err(LoiMs::Quet(e.chu))
+            }
+        }
+    }
+
+    fn xuat(&mut self, dgn: &Path, ten: &str, tmp: &Path, log: &mut dyn FnMut(&str)) -> Result<(), LoiMs> {
+        let app = self.mo_file(dgn, ten)?;
         log("  MicroStation đã mở file, đang xuất DXF…");
         let cha = tmp.parent().map(duong_dan_ansi).unwrap_or_default();
         let ten_tmp = tmp.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -243,4 +291,85 @@ fn canh_khoi_dong<R>(truoc: &BTreeSet<u32>, tao: impl FnOnce() -> Result<R, LoiC
         )));
     }
     kq
+}
+
+fn loi_pt(e: LoiCom) -> LoiPhanTu {
+    LoiPhanTu {
+        chet: e.mat_ket_noi(),
+        chu: e.to_string(),
+    }
+}
+
+/// Phần tử MicroStation qua COM gọi muộn: `Element` từ lượt quét / `GetSubElements`, hay kiểu đã ép (`AsXxxElement`).
+struct PtCom(DoiTuong);
+
+/// `ElementEnumerator`
+struct DsCom(DoiTuong);
+
+impl DanhSach<PtCom> for DsCom {
+    fn tiep(&mut self) -> KqPt<Option<PtCom>> {
+        if !self.0.goi("MoveNext", vec![]).and_then(|v| v.dung_sai()).map_err(loi_pt)? {
+            return Ok(None);
+        }
+        self.0.con("Current", "Element").map(|e| Some(PtCom(e))).map_err(loi_pt)
+    }
+}
+
+impl PhanTu for PtCom {
+    type Ds = DsCom;
+
+    fn la(&self, ten: &'static str) -> KqPt<bool> {
+        self.0.lay(ten).and_then(|v| v.dung_sai()).map_err(loi_pt)
+    }
+
+    fn ep(&self, ten: &'static str) -> PtCom {
+        // loại giao diện = tên sau "As" (DISPID nhớ theo giao diện); ép không được thì chính phần tử, không nhớ DISPID (kiểu thật không rõ)
+        let loai = ten.strip_prefix("As").unwrap_or(ten);
+        match self.0.goi(ten, vec![]).and_then(|v| v.doi_tuong(loai)) {
+            Ok(d) => PtCom(d),
+            Err(_) => PtCom(self.0.voi_loai("")),
+        }
+    }
+
+    fn level(&self) -> KqPt<String> {
+        self.0.con("Level", "Level").and_then(|l| l.lay("Name")?.chu()).map_err(loi_pt)
+    }
+
+    fn cac_con(&self) -> KqPt<DsCom> {
+        self.0
+            .goi("GetSubElements", vec![])
+            .and_then(|v| v.doi_tuong("ElementEnumerator"))
+            .map(DsCom)
+            .map_err(loi_pt)
+    }
+
+    fn dinh(&self) -> KqPt<Vec<Diem>> {
+        self.0.goi("GetVertices", vec![]).and_then(|v| v.cac_diem()).map_err(loi_pt)
+    }
+
+    fn chu(&self) -> KqPt<String> {
+        self.0.lay("Text").and_then(|v| v.chu()).map_err(loi_pt)
+    }
+
+    fn goc(&self) -> KqPt<Diem> {
+        self.0.lay("Origin").and_then(|v| v.diem()).map_err(loi_pt)
+    }
+
+    fn so_dong(&self) -> KqPt<i64> {
+        self.0.lay("TextLinesCount").and_then(|v| v.so_nguyen()).map_err(loi_pt)
+    }
+
+    fn dong(&self, i: i64) -> KqPt<String> {
+        let i = i32::try_from(i).map_err(|_| LoiPhanTu {
+            chu: "số dòng chữ quá lớn".to_string(),
+            chet: false,
+        })?;
+        self.0.goi("TextLine", vec![VARIANT::from(i)]).and_then(|v| v.chu()).map_err(loi_pt)
+    }
+
+    fn hai_dau(&self) -> KqPt<(Diem, Diem)> {
+        let dau = self.0.lay("StartPoint").and_then(|v| v.diem()).map_err(loi_pt)?;
+        let cuoi = self.0.lay("EndPoint").and_then(|v| v.diem()).map_err(loi_pt)?;
+        Ok((dau, cuoi))
+    }
 }
