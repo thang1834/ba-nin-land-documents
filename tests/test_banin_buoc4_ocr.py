@@ -61,7 +61,10 @@ GT = ('CĂN CƯỚC CÔNG DÂN\nSố / No.: 024060009999\nHọ và tên / Full n
       'Giới tính / Sex: Nam  Quốc tịch / Nationality: Việt Nam\nQuê quán / Place of origin: Xã Thử, Bắc Ninh\n'
       'Nơi thường trú / Place of residence: Thôn Thử, Xã Thử, Bắc Ninh')
 TIM = (150, 40, 150)
-TRA = {DO: (GCN, '0'), XANH: (GT, '0'), LA: (unicodedata.normalize('NFD', GCN), '90'), TIM: (GCN, '0'),
+# thẻ mẫu 2024: nhãn "Ngày, tháng, năm sinh" khớp mẫu dòng ngày ký — file GT vẫn không được đọc lại dòng viết tay (28/11/2026)
+VANG = (200, 200, 40)
+GT_2024 = GT.replace('Ngày sinh / Date of birth', 'Ngày, tháng, năm sinh / Date of birth')
+TRA = {DO: (GCN, '0'), XANH: (GT, '0'), LA: (unicodedata.normalize('NFD', GCN), '90'), TIM: (GCN, '0'), VANG: (GT_2024, '0'),
        DEN: ('loi', 503, '{"error": {"message": "[cx/gpt-thu] invalidated oauth token"}}'),
        XAM: ('loi', 400, '{"error": {"message": "bad request"}}')}
 # Số đếm lời gọi model (khóa 'llm' ở JSON hồ sơ / tong_ket.json / lan_chay, dòng "· Model OCR: …" — tests/test_llm_so_token.py): màu
@@ -107,6 +110,8 @@ def may_llm():
             t = TRA[m]
             if t[0] == 'loi':
                 return self._tra(t[1], t[2])
+            if prompt == llm_ocr.PROMPT_VIET_TAY:
+                dem[('viet_tay', m)] = dem.get(('viet_tay', m), 0) + 1
             chu = t[1] if prompt == llm_ocr.PROMPT_GOC else VIET_TAY if prompt == llm_ocr.PROMPT_VIET_TAY else t[0]
             return self._tra(200, {'choices': [{'message': {'content': chu}}], **USAGE.get(m, {})})
 
@@ -319,6 +324,22 @@ def test_song_song(tmp_path, llm):
     kq = lam_hai_ben(tmp_path, dung, [*ARGV, '--workers', '3'], moi_truong(tmp_path / 'lam', goc, vá), vá)
     assert kq['py'][0][0] == 0
     assert so_hai_ben(tmp_path, kq, xep=True) == []
+
+
+def test_gt_khong_doc_lai_viet_tay(tmp_path, llm):
+    """Lượt đọc lại dòng viết tay chỉ cho file GCN (28/11/2026): thẻ mẫu 2024 có nhãn "Ngày, tháng, năm sinh" (khớp mẫu dòng ngày ký)
+    mà cả hai bản không gửi lại trang GT với câu lệnh viết tay; trang GCN vẫn được đọc lại. Cùng cây file, cùng số đếm lời gọi."""
+    goc, dem = llm
+    vá = va_llm(tmp_path, goc)
+
+    def dung(r):
+        cay(r)
+        ho_so(r, 'AE 00500001', gcn=(DO,), gt=(VANG, VANG))
+    gt0, gcn0 = dem.get(('viet_tay', VANG), 0), dem.get(('viet_tay', DO), 0)
+    kq = lam_hai_ben(tmp_path, dung, [*ARGV, '--workers', '1'], moi_truong(tmp_path / 'lam', goc, vá), vá)
+    assert kq['py'][0][0] == 0
+    assert dem.get(('viet_tay', VANG), 0) == gt0 and dem.get(('viet_tay', DO), 0) == gcn0 + 2      # mỗi bản một lượt cho trang GCN
+    assert so_hai_ben(tmp_path, kq) == []
 
 
 def test_so_token_model_ocr(tmp_path, llm):
