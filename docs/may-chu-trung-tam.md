@@ -1167,7 +1167,8 @@ Trang **Tiến độ** lấy số liệu từ máy chủ này (17/11/2026 — r�
 - **So tên không dấu trong SQL** bằng biểu thức chính quy (`~`): mỗi chữ của từ đã gõ thành lớp mọi chữ có dấu / hoa của nó, dựng từ chính `config.khong_dau` (`tim.bang_bo_dau`, `tim.mau_tu` — `duc` khớp *Đức*, *ĐỨC*), sau mỗi chữ cho phép dấu tổ hợp rời (tên lưu NFD) — không cần tiện ích `unaccent` của PostgreSQL, không migration. Đã thử `translate()` cột từng dòng với bảng ~600 chữ: chậm ~2,4 giây trên 24.000 dòng rà soát.
 - **Quyền:** quyền xem của địa bàn trong đường dẫn (cùng địa bàn xem hồ sơ / đơn của nhau từ 24/11/2026); mọi câu lọc theo địa bàn đó trước — không lộ dữ liệu địa bàn khác. Chỉ đọc, không ghi nhật ký.
 - **Hiệu năng:** mỗi nhóm một câu SQL có `LIMIT 9`, lọc theo `dia_ban_id` / phiên OCR của địa bàn (chỉ mục sẵn có), khớp một phần trên các dòng của địa bàn. Đo trên CSDL thử 28/11/2026, hai xã giả, mỗi xã 5.000 hồ sơ tiếp nhận, 5.000 đơn, 24.000 dòng rà soát (12 phiên), 30.000 dòng sổ: cả bốn nhóm 53–98 ms một lượt (kể cả khi không có gì khớp), qua API trong tiến trình test 59–100 ms; nhóm nặng nhất là Rà soát OCR (33–72 ms). Sổ / rà soát của xã thật lớn hơn nhiều mà nhóm nào chậm quá ~300 ms thì chuyển nhóm đó sang khớp tiền tố / chính xác hoặc thêm chỉ mục trigram (việc sau, cần migration).
-- Test: `tests/may_chu_trung_tam/test_tim.py` (từng kiểu truy vấn, mã / tên có dấu và chữ NFD, giới hạn + `con_nua`, quyền, không lộ địa bàn khác; chạy được cả chế độ HTTP thật). Tuyến chưa có bản Rust: cửa Rust chuyển tiếp cho Python.
+- Test: `tests/may_chu_trung_tam/test_tim.py` (từng kiểu truy vấn, mã / tên có dấu và chữ NFD, giới hạn + `con_nua`, quyền, không lộ địa bàn khác; chạy được cả chế độ HTTP thật); `tests/may_chu_trung_tam/test_cua_rust_tim.py` (bản Rust ở cửa — mục 10 — trùng từng byte bản Python: ba kiểu truy vấn, ký tự đặc biệt của LIKE / biểu thức chính quy, giới hạn mỗi nhóm, quyền, ca phải nhường Python).
+- **Cửa Rust** có bản riêng của tuyến (`rust/crates/may_chu/src/tuyen/tim.rs`, mục 10): cùng câu SQL, cùng thứ tự; bảng chữ có dấu, nhãn trạng thái, đường JSON tờ / thửa sinh từ `trung_tam/tim.py` vào `bang_py.rs`. Nhường Python khi `q` quá 100 ký tự / lặp / mã hóa lạ / có NUL, có chữ số ngoài ASCII, hay (kiểu tên) còn chữ ngoài ASCII sau khi bỏ dấu. Đổi hành vi tuyến thì sửa cả hai bản.
 
 ## 6. Đổi cấu trúc bảng (Alembic)
 
@@ -1343,7 +1344,7 @@ Caddy ──▶ 127.0.0.1:8602 banin-may-chu ──┬─▶ PostgreSQL         
 
 Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nhat.sh`, `dang-chay`, tự kiểm không đổi, và Caddy (khối `reverse_proxy 127.0.0.1:8602 127.0.0.1:8600` + kiểm sức khỏe do `rust bat cua` ghi) tự gửi thẳng sang Python khi cửa chết.
 
-**Tuyến đã chuyển (68, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
+**Tuyến đã chuyển (69, chỉ đọc)** — `GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`:
 
 | Nhóm | Tuyến |
 |---|---|
@@ -1356,6 +1357,7 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 | Sổ theo dõi | `/dia-ban/{id}/so-theo-doi`, `/so-theo-doi/{id}/ho-so` |
 | Tiếp nhận | `/dia-ban/{id}/tiep-nhan`, `/dia-ban/{id}/tiep-nhan/tim`, `/dia-ban/{id}/tiep-nhan/bo-sung`, `/tiep-nhan/{id}`, `/tiep-nhan/{id}/nguon-gt` |
 | Nhập đơn | `/dia-ban/{id}/don`, `/dia-ban/{id}/don/tim`, `/dia-ban/{id}/don/chua-ky`, `/don/{id}`, `/dia-ban/{id}/don-mo`, `/don-mo/{id}` |
+| Tìm toàn cục (`tim.rs`, mục 5u) | `/dia-ban/{id}/tim` (bảng lệnh Ctrl K: bốn nhóm Tiếp nhận / Nhập đơn / Rà soát OCR / Sổ theo dõi) |
 | Tripod | `/dia-ban/{id}/tripod` (máy tính xem điện thoại tripod) |
 | Bản đồ (`ban_do.rs`) | `/dia-ban/{id}/ban-do/tong-quan`, `…/to`, `…/nhieu-to`, `…/can-quy-chu`, `…/tim-chu`, `…/thua`, `…/dien-thoai`, `…/dien-thoai/to` |
 | Tiến độ (`tien_do.rs`) | `/dia-ban/{id}/tien-do`, `/dia-ban/{id}/tien-do/theo-thoi-gian` (`ky=tuan` / `thang`; kỳ khác để Python trả 422), `/tien-do/tong-quan` |

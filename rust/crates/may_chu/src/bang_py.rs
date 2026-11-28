@@ -600,6 +600,54 @@ pub const DIA_CHI_2_CAP: &[(&str, &str)] = &[
     ("bac_ninh/cam_ly", "{\"ma_xa\": \"07519\", \"xa_moi\": \"Xã Cẩm Lý\", \"tinh_moi\": \"Thành phố Bắc Ninh\", \"xa_cu\": [\"Cẩm Lý\", \"Vũ Xá\", \"Đan Hội\"], \"thon_doi\": {\"Triệu\": \"An Đức\", \"Bưởi\": \"An Đức\"}}"),
 ];
 pub const CAU_HINH_APP_PHIEN_BAN: i64 = 1;
+pub const TIM_SO_MOI_NHOM: i64 = 8;
+pub const TIM_NHOM: &[&str] = &[
+    "tiep_nhan",
+    "nhap_don",
+    "ra_soat_ocr",
+    "so_theo_doi",
+];
+pub const TIM_TT_TIEP_NHAN: &[(&str, &str)] = &[
+    ("dang_chup", "Đang chụp"),
+    ("cho_chuyen", "Chờ chuyển"),
+    ("trung", "Trùng mã"),
+    ("loi_chuyen", "Lỗi chuyển"),
+    ("da_chuyen", "Đã chuyển"),
+];
+pub const TIM_TT_DON: &[(&str, &str)] = &[
+    ("da_luu", "Đã lưu"),
+    ("da_chuyen", "Đã chuyển OCR"),
+];
+pub const TIM_BO_DAU: &[(&str, &str)] = &[
+    ("a", "AÀÁÂÃÄÅàáâãäåĀāĂăĄąǍǎǞǟǠǡǺǻȀȁȂȃȦȧḀḁẠạẢảẤấẦầẨẩẪẫẬậẮắẰằẲẳẴẵẶặ"),
+    ("b", "BḂḃḄḅḆḇ"),
+    ("c", "CÇçĆćĈĉĊċČčḈḉ"),
+    ("d", "DĎďĐđḊḋḌḍḎḏḐḑḒḓ"),
+    ("e", "EÈÉÊËèéêëĒēĔĕĖėĘęĚěȄȅȆȇȨȩḔḕḖḗḘḙḚḛḜḝẸẹẺẻẼẽẾếỀềỂểỄễỆệ"),
+    ("f", "FḞḟ"),
+    ("g", "GĜĝĞğĠġĢģǦǧǴǵḠḡ"),
+    ("h", "HĤĥȞȟḢḣḤḥḦḧḨḩḪḫẖ"),
+    ("i", "IÌÍÎÏìíîïĨĩĪīĬĭĮįİǏǐȈȉȊȋḬḭḮḯỈỉỊị"),
+    ("j", "JĴĵǰ"),
+    ("k", "KĶķǨǩḰḱḲḳḴḵ"),
+    ("l", "LĹĺĻļĽľḶḷḸḹḺḻḼḽ"),
+    ("m", "MḾḿṀṁṂṃ"),
+    ("n", "NÑñŃńŅņŇňǸǹṄṅṆṇṈṉṊṋ"),
+    ("o", "OÒÓÔÕÖòóôõöŌōŎŏŐőƠơǑǒǪǫǬǭȌȍȎȏȪȫȬȭȮȯȰȱṌṍṎṏṐṑṒṓỌọỎỏỐốỒồỔổỖỗỘộỚớỜờỞởỠỡỢợ"),
+    ("p", "PṔṕṖṗ"),
+    ("q", "Q"),
+    ("r", "RŔŕŖŗŘřȐȑȒȓṘṙṚṛṜṝṞṟ"),
+    ("s", "SŚśŜŝŞşŠšſȘșṠṡṢṣṤṥṦṧṨṩẛ"),
+    ("t", "TŢţŤťȚțṪṫṬṭṮṯṰṱẗ"),
+    ("u", "UÙÚÛÜùúûüŨũŪūŬŭŮůŰűŲųƯưǓǔǕǖǗǘǙǚǛǜȔȕȖȗṲṳṴṵṶṷṸṹṺṻỤụỦủỨứỪừỬửỮữỰự"),
+    ("v", "VṼṽṾṿ"),
+    ("w", "WŴŵẀẁẂẃẄẅẆẇẈẉẘ"),
+    ("x", "XẊẋẌẍ"),
+    ("y", "YÝýÿŶŷŸȲȳẎẏẙỲỳỴỵỶỷỸỹ"),
+    ("z", "ZŹźŻżŽžẐẑẒẓẔẕ"),
+];
+pub const TIM_DAU_ROI: &str = "[\\u0300-\\u036f]*";
+pub const TIM_DUONG_THUA: &str = "'$.** ? ((@.to == $t || @.to == $tn || @.sheet == $t || @.sheet == $tn) && (@.thua == $n || @.thua == $nn || @.number == $n || @.number == $nn))'::jsonpath";
 pub const HD_MO_DAU: &str = "Câu hỏi thường gặp, chia theo nhóm. Đường dẫn `data/…` nhắc trong câu trả lời là chỗ dữ liệu nằm trên máy chủ trung tâm — người dùng không phải đặt file vào, chỉ tải lên qua các trang.";
 pub const HD_NHOM: &[&str] = &[
     "Chung",
