@@ -150,17 +150,19 @@ async def luong_su_kien(nha_may_phien, chuong, chuoi, tu, mot_lan, ping=PING_GIA
 
 
 def _mo(request, tu):
-    """Kiểm phiên đăng nhập như mọi tuyến (xac_thuc.nguoi_hien_tai) → con trỏ bắt đầu."""
-    with request.app.state.nha_may_phien.begin() as phien:
+    """Kiểm phiên đăng nhập như mọi tuyến (xac_thuc.nguoi_hien_tai — có thể đổi chuỗi phiên web và commit giữa chừng) → con trỏ bắt đầu."""
+    with request.app.state.nha_may_phien() as phien:
         xac_thuc.nguoi_hien_tai(request, phien)
         if tu is None and request.headers.get('Last-Event-ID', '').isdigit():
             tu = int(request.headers['Last-Event-ID'])
-        return dong_bo.id_su_kien_moi_nhat(phien) if tu is None else tu
+        tu = dong_bo.id_su_kien_moi_nhat(phien) if tu is None else tu
+        phien.commit()
+        return tu
 
 
 @router.get('/su-kien')
 async def su_kien(request: Request, tu: int | None = None, mot_lan: bool = False):
     st = request.app.state
     tu = await _o_luong(_mo, request, tu)
-    return StreamingResponse(luong_su_kien(st.nha_may_phien, st.chuong_su_kien, xac_thuc.chuoi_phien(request), tu, mot_lan),
+    return StreamingResponse(luong_su_kien(st.nha_may_phien, st.chuong_su_kien, xac_thuc.chuoi_dang_dung(request), tu, mot_lan),
                              media_type='text/event-stream', headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})

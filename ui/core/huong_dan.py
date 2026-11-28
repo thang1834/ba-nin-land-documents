@@ -330,7 +330,7 @@ BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ tr
 
 **Phiên đăng nhập:**
 
-- Trình duyệt: máy nhớ đăng nhập — mở thẻ mới hay tắt trình duyệt mở lại vẫn còn; chỉ hết khi bấm **Đăng xuất** hoặc bỏ không dùng quá 7 ngày (đang dùng thì tự gia hạn). Máy dùng chung thì bấm **Đăng xuất** khi xong. Hết phiên thì trang về màn đăng nhập, đăng nhập lại là làm tiếp.
+- Trình duyệt: máy nhớ đăng nhập — mở thẻ mới hay tắt trình duyệt mở lại vẫn còn; chỉ hết khi bấm **Đăng xuất**, bỏ không dùng quá 7 ngày (đang dùng thì tự gia hạn), hoặc đã 30 ngày kể từ lần đăng nhập (dùng đều cũng phải đăng nhập lại mỗi 30 ngày). Máy dùng chung thì bấm **Đăng xuất** khi xong. Hết phiên thì trang về màn đăng nhập, đăng nhập lại là làm tiếp.
 - Máy dùng chung: xong việc mở thanh bên, bấm "Đăng xuất".
 - App Bá Nin: giữ đăng nhập trên máy (30 ngày kể từ lần đăng nhập); đăng xuất ở trang **Cài đặt**.
 - Mất máy hoặc nghi lộ tài khoản: báo quản trị viên thu hồi thiết bị (trang Quản trị → Thiết bị) — thiết bị đó bị từ chối ngay ở lần gọi kế tiếp.
