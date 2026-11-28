@@ -175,6 +175,26 @@ def test_dong_bo_trung_python(cua, tmp_path, phien, url_thu, args):
     assert any('"range": "bytes 0-' in y for y in kq['rs']['yeu_cau'])       # tệp > 5 MB đi đường nối tiếp
 
 
+def test_dong_bo_cho_may_quan_tri_keo_ban_sao(cua, tmp_path, phien, url_thu):
+    """KT-7: có thư mục .ban_sao (máy quản trị đã kéo bản sao thứ hai) → tệp đã xong mà máy quản trị chưa nhận (D) không bị dọn; tệp đã
+    nhận mà vẫn là việc còn dở (E) cũng giữ. Hai bản trùng nhau."""
+    _seed_giu(phien, _sha(NOI['E']))
+    goc_dung = _the_gioi_dong_bo()
+
+    def dung(goc, dr):
+        goc_dung(goc, dr)
+        sha = _sha(NOI['E'])
+        d = goc / 'kho' / '.ban_sao' / sha[:2] / sha[2:4] / sha
+        d.parent.mkdir(parents=True)
+        d.write_bytes(b'')
+    kq = hai_ban(cua, tmp_path, url_thu, dung, ['dong-bo'])
+    so(kq)
+    ra = json.loads(kq['rs']['ra'])
+    assert ra['xoa_da_xong'] == 0, ra
+    sha_d = _sha(NOI['D'])
+    assert any(r == f'{sha_d[:2]}/{sha_d[2:4]}/{sha_d}' for r, _ in kq['rs']['kho'])
+
+
 def test_dong_bo_loi_tung_tep_va_thu_muc_he_thong(cua, tmp_path, phien, url_thu):
     _seed_giu(phien, _sha(NOI['E']))
     kq = hai_ban(cua, tmp_path, url_thu, _the_gioi_dong_bo(loi_tai=True), ['dong-bo'])
