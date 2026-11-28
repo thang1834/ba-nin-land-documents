@@ -240,7 +240,10 @@ def test_xem_giay_to_ghi_nhat_ky_nhu_python(may):
     with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60) as rs:
         ra_py, dong_py = _chay_xem(may, may.py, ds)
         ra_rs, dong_rs = _chay_xem(may, rs, ds)
-    lech = [(d, kq) for (d, _), a, b in zip(ds, ra_py, ra_rs) if (kq := so_cua.so(a, b) or (['byte'] if a.content != b.content else []))]
+    # 500 cả hai phía mà cửa chuyển nguyên (Python lỗi với `anh` dạng lạ của dữ liệu gieo): mã lỗi ngẫu nhiên mỗi lần, như _so
+    lech = [(d, kq) for (d, _), a, b in zip(ds, ra_py, ra_rs)
+            if not (a.status_code == b.status_code == 500 and 'x-banin-cua' not in b.headers)
+            and (kq := so_cua.so(a, b) or (['byte'] if a.content != b.content else []))]
     assert not lech, lech[:10]
     assert dong_py and dong_rs == dong_py, (dong_py, dong_rs)
     assert {x[3] for x in dong_py} == {'don_dkdd', 'don_mo', 'theo_doi_thua'}
