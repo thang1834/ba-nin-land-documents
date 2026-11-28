@@ -203,7 +203,7 @@ Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy
 
 | Mục | Làm được |
 |---|---|
-| **Người dùng** | Bảng (STT, người dùng, vai, địa bàn, trạng thái, cột thao tác). **Thêm người** (Gmail, họ tên — trống thì lấy tên Google, vai) mở hộp; **Sửa** mở hộp: cấp quyền xã (**Sửa** / **Chỉ xem**), bỏ quyền từng xã, đổi vai, **Khóa** (bấm hai lần: lần đầu nút thành *Bấm lần nữa để khóa*) / **Mở khóa**. Không tự khóa / tự bỏ quyền quản trị của chính mình |
+| **Người dùng** | Bảng (STT, người dùng, vai, địa bàn, trạng thái, cột thao tác). Nút **＋** (*Thêm người*, thanh công cụ của bảng — Gmail, họ tên — trống thì lấy tên Google, vai) mở hộp; **Sửa** mở hộp: cấp quyền xã (**Sửa** / **Chỉ xem**), bỏ quyền từng xã, đổi vai, **Khóa** (bấm hai lần: lần đầu nút thành *Bấm lần nữa để khóa*) / **Mở khóa**. Không tự khóa / tự bỏ quyền quản trị của chính mình |
 | **Thiết bị** | Mọi máy đã đăng nhập (còn hiệu lực trước, dùng gần nhất trước): tên máy, số, loại, bản app, Gmail, lần dùng cuối, lúc thu hồi; **Thu hồi** (bấm hai lần) — mọi phiên của máy đó hết hiệu lực ngay |
 | **Nhật ký** | Mới nhất trước, chia trang (giờ Việt Nam, Gmail + số máy, địa bàn, nguồn, việc đã làm); tìm theo mã / tên / Gmail / việc, lọc theo người, máy, địa bàn, loại, việc, nguồn, ngày; bấm dòng xem từng trường cũ → mới; **Xuất Excel** ([giao-dien.md](giao-dien.md) mục 2.6) |
 
