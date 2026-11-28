@@ -8,7 +8,7 @@ default-members = ["crates/anh", "crates/ban_do", "crates/banin", "crates/bao_ca
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.94"
 publish = false
 
 # Phiên bản thư viện khai một chỗ, crate dùng `<tên>.workspace = true`.
@@ -29,9 +29,9 @@ graviola = "0.4"
 http-body = "1"
 # Date của HTTP (Last-Modified như email.utils.formatdate) — cửa máy chủ phát tệp
 httpdate = "1"
-# ảnh: chỉ mở JPEG / PNG (crate `anh`); giải nén JPEG khác libjpeg-turbo nên cầu Python nhận điểm ảnh đã giải nén
-# Credential Manager của Windows (khóa thợ của crate `tho`), không bật kho của hệ khác
+# Credential Manager của Windows (khóa thợ của crate `tho`, phiên app Bá Nin của `banin day-len`), không bật kho của hệ khác
 keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
+# ảnh: chỉ mở JPEG / PNG (crate `anh`); giải nén JPEG khác libjpeg-turbo nên cầu Python nhận điểm ảnh đã giải nén
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # chỉ cần đường viền (cv2.findContours RETR_LIST) cho hậu xử lý phát hiện dòng của crate `ocr`
 imageproc = { version = "0.27", default-features = false }
@@ -40,10 +40,10 @@ hyper-util = { version = "0.1", features = ["client-legacy", "http1", "server", 
 lopdf = { version = "0.47", default-features = false }
 # ETag kiểu FileResponse của Starlette (md5 của "mtime-cỡ") — cửa máy chủ phát tệp
 md-5 = "0.11"
-# onnxruntime nạp động từ đường dẫn tuyệt đối (không tải nhị phân lúc dựng, không mã C); API đổi giữa các bản rc: ghim, mỗi lần nâng
-# onnxruntime đọc lại (rust/thu-nghiem/ocr mục 4). api-31: báo lỗi khi nạp nhầm onnxruntime cũ thay vì hỏng lúc nạp mô hình
 # Bước 4 bản Rust: pdfium nạp động (thư viện của gói pypdfium2_raw), không dựng mã C; bindings của pdfium 7881 (pypdfium2 cài bản 8076)
 pdfium-render = { version = "0.9.6", default-features = false, features = ["pdfium_7881", "thread_safe"] }
+# onnxruntime nạp động từ đường dẫn tuyệt đối (không tải nhị phân lúc dựng, không mã C); API đổi giữa các bản rc: ghim, mỗi lần nâng
+# onnxruntime đọc lại (rust/thu-nghiem/ocr mục 4). api-31: báo lỗi khi nạp nhầm onnxruntime cũ thay vì hỏng lúc nạp mô hình
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-31", "cuda", "directml"] }
 # VN-2000 → WGS84 (bản Rust của proj4js, thuần Rust) cho crate `ban_do`
 proj4rs = { version = "0.3", default-features = false }
