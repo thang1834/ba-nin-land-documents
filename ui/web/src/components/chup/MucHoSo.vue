@@ -227,6 +227,8 @@ async function bom() {
       bomLai = false
       const kq = await guiHangDoi(k, web.email, guiMot, m => { dangGuiId.value = m.id })
       dangGuiId.value = null
+      const quaHan = docQuaHan()                          // trang mở liền quá hạn lưu: ảnh quá hạn bị bỏ ngay trong lượt gửi
+      if (quaHan) thongBao(`Đã bỏ ${quaHan} ảnh chờ quá ${HAN_CHO_MS / 3600_000} giờ chưa gửi được`, 'warning')
       await napCho()
       if (kq.daGui.length) {
         lanTam = 0

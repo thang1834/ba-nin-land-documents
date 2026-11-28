@@ -219,13 +219,21 @@ export function choGuiLai(lan: number, doi: number | null = null): number {
 export interface KetQuaGui { daGui: MucCho[]; tam: LoiApi | null; hetPhien: boolean; dung: { m: MucCho; loi: string }[] }
 
 /** Một lượt gửi: lần lượt từng ảnh chờ của `nguoi` (bỏ qua hồ sơ đang có ảnh dừng) tới khi hết, gặp lỗi tạm hay hết phiên.
- *  `dangGui`: báo ảnh sắp gửi. */
+ *  Trước mỗi ảnh, ảnh của `nguoi` quá HAN_CHO_MS bị bỏ, không gửi (trang mở liền nhiều giờ không mạng thì lượt gửi lại theo hẹn giờ /
+ *  sự kiện online cũng không gửi ảnh quá hạn — rà soát PR #808; số ảnh bỏ đọc bằng docQuaHan như donCho). `dangGui`: báo ảnh sắp gửi.
+ *  `dongHo`: giờ hiện tại (ms) — cho test. */
 export async function guiHangDoi(kho: KhoCho, nguoi: string, gui: (m: MucCho) => Promise<void>,
-  dangGui?: (m: MucCho) => void): Promise<KetQuaGui> {
+  dangGui?: (m: MucCho) => void, dongHo: () => number = Date.now): Promise<KetQuaGui> {
   const kq: KetQuaGui = { daGui: [], tam: null, hetPhien: false, dung: [] }
   const xong = new Set<number>()                          // xóa khỏi kho hỏng cũng không gửi lại trong lượt này
   for (;;) {
-    const ds = (await kho.tatCa()).filter(m => m.nguoi === nguoi)
+    const bay = dongHo()
+    const tat = (await kho.tatCa()).filter(m => m.nguoi === nguoi)
+    for (const m of tat.filter(x => bay - x.tao > HAN_CHO_MS)) {
+      await kho.xoa(m.id)
+      quaHanChuaBao++
+    }
+    const ds = tat.filter(x => bay - x.tao <= HAN_CHO_MS)
     const chan = new Set([...ds.filter(m => m.loi), ...kq.dung.map(d => d.m)].map(m => m.hoSo))
     const m = ds.find(x => !xong.has(x.id) && !chan.has(x.hoSo))
     if (!m) return kq
