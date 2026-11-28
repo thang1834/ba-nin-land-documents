@@ -583,6 +583,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Kế hoạch cải thiện BM-2 (#797): ma trận phân quyền tự động — 271 tuyến khai nhóm quyền ở `test_ma_tran_phan_quyen.py` (người địa bàn khác, người chỉ xem, chưa đăng nhập, thiết bị thu hồi, khóa thợ, id địa bàn khác trộn vào thân), tuyến mới chưa khai thì test đỏ; tìm ra và sửa `DELETE /dia-ban/{id}/dang-lam` không kiểm quyền địa bàn (Python + Rust, mức thấp); ma trận chạy qua cửa Rust không ca nào lệch. |
 | 28/11/2026 | Kế hoạch cải thiện KT-8 + KT-9 (#789): số tuyến hai bản máy chủ trung tâm đếm từ mã bằng `scripts/dem_tuyen.py`, test so tài liệu (trước đó đếm tay, tài liệu ghi 68 / 97 / 12 khi mã có 69 / 104 / 17), thêm tiêu chí xong của một tuyến; bỏ hai hằng `config.py` không còn nơi gọi; giữ nguồn gốc CORS 8501 tới khi chặn app trước 0.7.0. |
 | 28/11/2026 | UX-9: bảng Báo cáo đã xuất chia trang; ngoại lệ bảng không chia trang và 5 lưới <table> ghi vào quy ước (giao-dien.md mục 1); biểu tượng Nhập đơn qua bieu-tuong.ts (#814) |
+| 28/11/2026 | PC-7: lint Python bằng ruff (ruff.toml) chỉ bắt lỗi thật, không định dạng lại; bước ruff trong kiem.yml; sửa 8 chỗ, tạm tắt F401 / B023 / BLE001 (#815) |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
