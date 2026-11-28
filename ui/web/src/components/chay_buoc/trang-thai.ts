@@ -124,3 +124,27 @@ export const CHUA_CHON_TDP = 'Chọn tổ dân phố ở ô Tổ dân phố đ�
 export function chuanTdp(s: string | null | undefined): string {
   return (s ?? '').normalize('NFC').replace(/\s+/g, ' ').trim().toLocaleLowerCase('vi')
 }
+
+// ---- danh sách phân loại của một tổ dân phố mới (28/11/2026 — docs/ke-hoach-cai-thien.md CN-4; trước: dòng lệnh --dot / --tdp)
+export const NUT_THEM_TDP = 'Thêm tổ dân phố'
+export const HELP_TDP_MOI = 'Tên tổ dân phố của danh sách phân loại mới — ghi vào cột TDP và phan_loai.json (tham số --tdp của Bước 1).'
+export const HELP_DOT_MOI = 'Mã phiên của danh sách mới: thư mục kết quả dot/<mã phiên>/phan_loai/ trên máy chủ (tham số --dot của Bước 1) — '
+  + 'mỗi tổ một mã, tự gợi ý theo tên tổ.'
+
+/** Mã phiên gợi ý cho tổ mới: 'buoc_1_' + tên bỏ dấu, chữ thường, ký tự khác chữ / số → '_' ('Bích Động' → 'buoc_1_bich_dong'). */
+export function dotGoiY(ten: string): string {
+  const s = ten.toLowerCase().normalize('NFD').replace(/\p{Mn}/gu, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+  return s ? `buoc_1_${s}` : ''
+}
+
+/** Lý do chưa chạy được Bước 1 cho tổ mới ('' khi được): thiếu tên / mã, tên trùng tổ đã có danh sách, mã trùng phiên của tổ khác. */
+export function loiTdpMoi(moi: { ten: string; dot: string }, ds: { phien: string; tdp: string; co?: boolean }[]): string {
+  const ten = moi.ten.trim(), dot = moi.dot.trim()
+  if (!ten) return 'Gõ tên tổ dân phố mới.'
+  if (!dot) return 'Gõ mã phiên của danh sách mới.'
+  const trungTen = ds.find(d => d.co !== false && chuanTdp(d.tdp) === chuanTdp(ten))
+  if (trungTen) return `Tổ "${trungTen.tdp}" đã có danh sách phân loại — chọn ở ô Tổ dân phố, không cần thêm.`
+  const trungMa = ds.find(d => d.co !== false && d.phien === dot)
+  if (trungMa) return `Mã phiên "${dot}" là danh sách của ${trungMa.tdp} — đặt mã khác.`
+  return ''
+}
