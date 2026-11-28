@@ -8,9 +8,15 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
                                 trong van_hanh.env, 30), bản khác vào thùng rác Drive
   khoi-phuc --liet-ke           các bản CSDL trên Drive
   khoi-phuc --csdl <tên> [--ban <tên file>] [--kho-tep <thư mục>]
-                                tải một bản (mặc định mới nhất) vào CSDL MỚI <tên> (đã có thì dừng; tên chỉ gồm chữ ASCII, số, _ —
-                                tên khác thì dừng trước khi tải); --kho-tep: tải mọi tệp còn thiếu của kho vào thư mục đó (kiểm sha256
-                                từng tệp)
+                                tải một bản (mặc định mới nhất — nhỏ chưa tới một nửa bản lớn nhất thì dừng, bắt chọn --ban: có thể là
+                                bản của CSDL trống) vào CSDL MỚI <tên> (đã có thì dừng; tên chỉ gồm chữ ASCII, số, _ — tên khác thì dừng
+                                trước khi tải); --kho-tep: tải mọi tệp còn thiếu của kho vào thư mục đó (kiểm sha256 từng tệp)
+  khoi-phuc --nguon <thư mục> [--liet-ke | --csdl … | --kho-tep …]
+                                như trên nhưng lấy từ bản sao thứ hai của máy quản trị (keo_ban_sao.py: csdl/*.dump, kho_tep/) đã chép
+                                lên máy chủ — không cần Drive
+  ban-sao liet-ke|csdl|tai|xac-nhan
+                                kênh của keo_ban_sao.py (máy quản trị, qua ssh): danh sách tệp kho, một bản pg_dump, luồng tar các tệp
+                                xin (sha256 ở stdin), ghi dấu .ban_sao/ cho tệp máy quản trị đã nhận đúng sha256
   khoi-phuc --thu               thử khôi phục: bản mới nhất vào CSDL tạm, so số dòng từng bảng với CSDL đang chạy, tải thử --mau tệp
                                 kho rồi kiểm sha256, xóa CSDL tạm — chạy hằng tuần theo lịch
   kiem-tra                      dịch vụ (cả cửa Rust khi đã bật), việc chờ quá VIEC_CHO_PHUT phút mà không máy nhận được nào đang làm
@@ -76,6 +82,9 @@ SO_LUONG_TAI_LEN = 6               # tệp kho tải lên Drive cùng lúc
 MAU_SHA = re.compile(r'^[0-9a-f]{64}$')
 TEP_ENV_TT = Path('/etc/banin/trung_tam.env')
 THU_MUC_DAU = '.drive'             # = trung_tam.kho_tep.THU_MUC_DAU: dấu "tệp kho đã lên Drive" khi Drive giữ bản gốc
+THU_MUC_BAN_SAO = '.ban_sao'       # = trung_tam.kho_tep.THU_MUC_BAN_SAO: dấu "máy quản trị đã kéo tệp này" (ban-sao xac-nhan)
+TEP_LAN_NHAN = 'lan_nhan'          # .ban_sao/lan_nhan: giờ sửa = lần máy quản trị kéo xong gần nhất (ban-sao xac-nhan)
+TUOI_BAN_SAO_NGAY = 3              # có .ban_sao/ mà máy quản trị chưa kéo xong chừng này ngày → kiem-tra báo
 CHAM_DRIVE_GIO = 1                 # = trung_tam.kho_drive.CHAM_GIO
 THU_DRIVE_GIAY = 15 * 60           # gọi thử Drive bằng token tối đa 15 phút một lần (kiem-tra chạy 5 phút / lần)
 THU_DRIVE_LAP = 2                  # lỗi không phải do token (mạng, Google bận): hỏng chừng này lượt gọi thử liền mới báo
@@ -422,18 +431,166 @@ def dem_dong(csdl):
     return {b: int(n) for b, n in _psql(sql, csdl)}
 
 
-def tai_ban_csdl(dr, ban, dich):
+def chon_ban_csdl(ds, ban, kiem_co=False, noi='trên Drive'):
+    """Bản CSDL sẽ khôi phục: đúng tên `ban`, hay bản mới nhất (tên lớn nhất). kiem_co (khoi-phuc --csdl không --ban): bản mới nhất nhỏ
+    chưa tới một nửa bản lớn nhất → dừng, bắt chọn rõ — máy mới dựng lại mà đã chạy sao-luu thì bản mới nhất là của CSDL TRỐNG."""
+    if ban:
+        ds = [b for b in ds if b['name'] == ban]
+    if not ds:
+        raise SystemExit(f'Không có bản CSDL {ban or ""} {noi}')
+    b = max(ds, key=lambda b: b['name'])
+    if kiem_co and not ban:
+        lon = max(ds, key=lambda x: int(x.get('size') or 0))
+        co_b, co_lon = int(b.get('size') or 0), int(lon.get('size') or 0)
+        if co_b * 2 < co_lon:
+            raise SystemExit(f'Bản CSDL mới nhất {b["name"]} ({co_b / 1e6:.1f} MB) chưa bằng một nửa bản lớn nhất {lon["name"]} '
+                             f'({co_lon / 1e6:.1f} MB) — có thể là bản của CSDL trống (máy mới đã chạy sao-luu); chọn rõ bằng --ban <tên> '
+                             '(xem khoi-phuc --liet-ke)')
+    return b
+
+
+def tai_ban_csdl(dr, ban, dich, kiem_co=False):
     _, tm_csdl, _ = cac_thu_muc(dr, tao=False)
     if not tm_csdl:
         raise SystemExit('Drive chưa có bản sao lưu nào (chưa chạy sao-luu lần nào?)')
     ds = [b for b in ban_trong(dr, tm_csdl) if (b.get('properties') or {}).get('loai') == 'csdl']
-    if ban:
-        ds = [b for b in ds if b['name'] == ban]
-    if not ds:
-        raise SystemExit(f'Không có bản CSDL {ban or ""} trên Drive')
-    b = max(ds, key=lambda b: b['name'])
+    b = chon_ban_csdl(ds, ban, kiem_co)
     dr.tai_ve(b['id'], dich, sha256_mong_doi=b.get('sha256Checksum'))
     return b['name']
+
+
+# ---------- bản sao thứ hai trên máy quản trị (KT-7: trung_tam/trien_khai/keo_ban_sao.py kéo qua ssh mỗi đêm) ----------
+
+def ban_csdl_nguon(nguon):
+    """Các bản dump trong <nguon>/csdl (thư mục bản sao máy quản trị kéo về, đã chép lên máy chủ) — dạng như ban_trong của Drive."""
+    return [{'name': p.name, 'size': str(p.stat().st_size), 'p': p} for p in sorted((Path(nguon) / 'csdl').glob('banin-*.dump'))
+            if p.is_file()]
+
+
+def kiem_dump_nguon(p):
+    """<dump>.sha256 (keo_ban_sao.py ghi cạnh bản dump) có thì sha256 của bản dump phải khớp — lệch thì dừng trước khi khôi phục."""
+    tep = Path(p).with_name(Path(p).name + '.sha256')
+    if tep.is_file() and sha256_tep(p) != (tep.read_text(encoding='ascii').split() or [''])[0]:
+        raise SystemExit(f'{Path(p).name}: sha256 không khớp {tep.name} — bản dump hỏng, chọn bản khác bằng --ban')
+
+
+def chep_kho_tep(nguon, dich):
+    """Chép các tệp kho còn thiếu từ <nguon>/kho_tep vào dich (<2>/<2>/<sha256>), kiểm sha256 từng tệp → (số chép, số tệp trong nguồn).
+    Tệp lệch sha256 thì bỏ, chép hết phần còn lại rồi dừng báo."""
+    tren_nguon, so, lech = tep_kho(Path(nguon) / 'kho_tep'), 0, []
+    for sha, p in sorted(tren_nguon.items()):
+        d = Path(dich) / sha[:2] / sha[2:4] / sha
+        if d.is_file():
+            continue
+        if sha256_tep(p) != sha:
+            lech.append(sha[:12])
+            continue
+        d.parent.mkdir(parents=True, exist_ok=True)
+        tam = d.with_name(d.name + '.tam')
+        shutil.copyfile(p, tam)
+        os.replace(tam, d)
+        so += 1
+    if lech:
+        raise SystemExit(f'Kho tệp: đã chép {so} tệp; {len(lech)} tệp trong {nguon} lệch sha256, bỏ qua: {", ".join(lech[:20])}')
+    return so, len(tren_nguon)
+
+
+def _dau_ban_sao(goc, sha):
+    return Path(goc) / THU_MUC_BAN_SAO / sha[:2] / sha[2:4] / sha
+
+
+def liet_ke_ban_sao(goc=KHO_TEP):
+    """Mọi tệp kho máy chủ biết: trên đĩa, hay đã rời đĩa mà có dấu .drive/ (bản gốc trên Drive) → {'tep': [[sha256, số byte | None
+    (chỉ còn trên Drive), máy quản trị đã nhận], …]} xếp theo sha256."""
+    goc, tep = Path(goc), {}
+    for sha, p in tep_kho(goc).items():
+        try:
+            tep[sha] = p.stat().st_size
+        except FileNotFoundError:            # dong-bo vừa dọn
+            pass
+    for p in (goc / THU_MUC_DAU).glob('*/*/*'):
+        if MAU_SHA.fullmatch(p.name) and p.is_file():
+            tep.setdefault(p.name, None)
+    return {'tep': [[sha, co, _dau_ban_sao(goc, sha).is_file()] for sha, co in sorted(tep.items())]}
+
+
+def ban_sao_csdl(ra, ten=CSDL):
+    """pg_dump vào tệp tạm rồi ghi ra `ra` (luồng nhị phân — stdout của ssh): một dòng JSON {ten, byte, sha256}, rồi đúng `byte` byte."""
+    with tempfile.TemporaryDirectory(dir=THU_MUC_TT) as tam:
+        dump = Path(tam) / f'banin-{nhan_gio()}.dump'
+        dump_csdl(dump, ten)
+        dau = {'ten': dump.name, 'byte': dump.stat().st_size, 'sha256': sha256_tep(dump)}
+        ra.write(json.dumps(dau, ensure_ascii=False).encode('utf-8') + b'\n')
+        with open(dump, 'rb') as f:
+            shutil.copyfileobj(f, ra, 1 << 20)
+        ra.flush()
+    return dau
+
+
+def ban_sao_tai(cac_sha, ra, goc=KHO_TEP, tao_drive=None, in_loi=lambda s: print(s, file=sys.stderr)):
+    """Ghi ra `ra` một luồng tar (không nén — PDF / ảnh đã nén) các tệp kho `cac_sha`, tên mục = sha256. Tệp trên đĩa đọc thẳng (không cần
+    Drive); tệp đã rời đĩa (có dấu .drive/) thì tải từ Drive bằng token sao lưu vào thư mục tạm — Drive hỏng một lần thì thôi gọi Drive
+    lượt này. Tệp không lấy được thì bỏ (máy quản trị đếm là chưa nhận, đêm sau xin lại) → (số tệp ghi, số tệp bỏ)."""
+    goc, so, bo, dr, drive_hong = Path(goc), 0, 0, None, False
+    with tempfile.TemporaryDirectory(dir=THU_MUC_TT) as tam, tarfile.open(fileobj=ra, mode='w|') as tar:
+        for sha in cac_sha:
+            if not MAU_SHA.fullmatch(sha):
+                bo += 1
+                continue
+            p = goc / sha[:2] / sha[2:4] / sha
+            if not p.is_file():
+                dau = goc / THU_MUC_DAU / sha[:2] / sha[2:4] / sha
+                id_ = dau.read_text(encoding='ascii').strip() if dau.is_file() else ''
+                if not id_ or drive_hong:
+                    bo += 1
+                    continue
+                p = Path(tam) / sha
+                try:
+                    dr = dr or (tao_drive or drive)()
+                    dr.tai_ve(id_, p, sha256_mong_doi=sha)
+                except (Exception, SystemExit) as e:  # noqa: BLE001 — token chết / thiếu (drive() ném SystemExit), mạng: bỏ các tệp
+                    # chỉ còn trên Drive, lượt sau thử lại — không để lỗi làm đứt luồng tar (các tệp sau không bao giờ kéo được)
+                    in_loi(f'ban-sao tai: Drive không tải được {sha[:12]}… ({type(e).__name__}) — bỏ các tệp chỉ còn trên Drive lượt này')
+                    drive_hong, bo = True, bo + 1
+                    continue
+            try:
+                tar.add(p, arcname=sha, recursive=False)
+                so += 1
+            except FileNotFoundError:                  # dong-bo vừa dọn giữa chừng: đêm sau tải từ Drive
+                bo += 1
+            if p.parent == Path(tam):
+                p.unlink(missing_ok=True)
+    ra.flush()
+    return so, bo
+
+
+def ban_sao_xac_nhan(cac_sha, goc=KHO_TEP):
+    """Ghi dấu rỗng .ban_sao/<2>/<2>/<sha256> cho các tệp máy quản trị đã nhận đúng sha256 → số dấu mới. Thư mục .ban_sao có rồi thì
+    `kho_drive dong-bo` không dọn việc đã xong những tệp chưa có dấu (đọc được bằng người dùng banin: thư mục 755, dấu 644)."""
+    moi = 0
+    for sha in cac_sha:
+        if not MAU_SHA.fullmatch(sha):
+            continue
+        d = _dau_ban_sao(goc, sha)
+        if d.is_file():
+            continue
+        for cha in (d.parents[2], d.parents[1], d.parent):
+            if not cha.is_dir():
+                cha.mkdir(exist_ok=True)
+                os.chmod(cha, 0o755)
+        d.touch()
+        os.chmod(d, 0o644)
+        moi += 1
+    lan = Path(goc) / THU_MUC_BAN_SAO / TEP_LAN_NHAN       # keo_ban_sao.py gọi xac-nhan cuối MỖI lượt kéo xong, kể cả không có gì mới
+    if lan.parent.is_dir():
+        lan.touch()
+        os.chmod(lan, 0o644)
+    return moi
+
+
+def doc_sha_vao(vao):
+    """Các dòng sha256 đọc từ `vao` (stdin của ssh), bỏ dòng trống / dòng lạ."""
+    return [x.strip() for x in vao if MAU_SHA.fullmatch(x.strip())]
 
 
 def khoi_phuc_csdl(dump, ten):
@@ -547,6 +704,21 @@ def danh_gia_sao_luu(tt, luc, tuoi_gio=TUOI_SAO_LUU_GIO):
     return None
 
 
+def danh_gia_ban_sao(goc, luc, tuoi_ngay=TUOI_BAN_SAO_NGAY):
+    """Câu báo khi kho đang giữ tệp chờ máy quản trị kéo (.ban_sao/ có) mà lần kéo xong gần nhất (.ban_sao/lan_nhan, chưa có thì giờ
+    sửa của .ban_sao/) cũ hơn `tuoi_ngay` ngày; None khi ổn hay chưa dùng bản sao máy quản trị."""
+    d = Path(goc) / THU_MUC_BAN_SAO
+    try:
+        moc = (d / TEP_LAN_NHAN if (d / TEP_LAN_NHAN).is_file() else d).stat().st_mtime
+    except OSError:
+        return None
+    ngay = (luc.timestamp() - moc) / 86400
+    if ngay <= tuoi_ngay:
+        return None
+    return (f'máy quản trị chưa kéo bản sao {int(ngay)} ngày — máy chủ giữ trên đĩa mọi tệp kho máy đó chưa nhận, bộ đệm sẽ đầy dần '
+            'tới trần (máy quản trị bật chưa? xem nhat_ky.txt của keo_ban_sao.py, docs/quan-tri-may-chu.md mục 3)')
+
+
 def thu_drive():
     """Gọi thử Drive một lượt (about) bằng token sao lưu → (loại, chi tiết): 'on'; 'token' = Google từ chối token, phải cấp lại;
     'tam' = mạng / Google bận. Không qua DriveRest: nó thử lại tới 8 lần, quá hạn 2 phút của banin-kiem-tra."""
@@ -636,8 +808,8 @@ def kiem(env):
             vd['viec_cho_nham'] = (f'{ton[1]} việc chờ quá {VIEC_CHO_PHUT} phút nhắm máy {ton[3]} — chỉ máy đó nhận được, máy đó có đang '
                                    'bật không?')
         if ton[2]:
-            vd['viec_het_thue'] = (f'{ton[2]} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; việc chỉ về hàng khi có máy '
-                                   'hỏi việc')
+            vd['viec_het_thue'] = (f'{ton[2]} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; quá 30 phút sau hạn thuê thì '
+                                   'banin-tho trả việc về hàng đợi (banin-tho có đang chạy không?)')
     try:
         if not _lay_json('http://127.0.0.1:8600/api/v1/suc-khoe', 5).get('ok'):
             vd['api'] = 'API trả lời nhưng báo không ổn (CSDL?)'
@@ -668,6 +840,9 @@ def kiem(env):
         n = chua_len_drive()
         if n:
             vd['kho_drive'] = f'{n} tệp kho chưa lên Drive quá {CHAM_DRIVE_GIO} giờ (journalctl -u banin-kho-drive)'
+    cau = danh_gia_ban_sao(KHO_TEP, bay_gio())
+    if cau:
+        vd['ban_sao'] = cau
     cau = kiem_token_drive(bay_gio())
     if cau:
         vd['token_drive'] = cau
@@ -1270,6 +1445,12 @@ def main(argv=None):
     k.add_argument('--kho-tep', help='thư mục để tải các tệp kho còn thiếu vào')
     k.add_argument('--thu', action='store_true', help='thử khôi phục vào CSDL tạm, so với CSDL đang chạy rồi xóa')
     k.add_argument('--mau', type=int, default=20, help='--thu: số tệp kho tải thử (mặc định 20)')
+    k.add_argument('--nguon', help='khôi phục từ thư mục bản sao của máy quản trị (csdl/*.dump, kho_tep/) đã chép lên máy này thay vì '
+                                   'Drive — không cần token Drive')
+    bs = con.add_parser('ban-sao', help='máy quản trị kéo bản sao thứ hai qua ssh (keo_ban_sao.py gọi, không chạy tay)')
+    bs.add_argument('viec', choices=['liet-ke', 'csdl', 'tai', 'xac-nhan'],
+                   help='liet-ke: JSON các tệp kho; csdl: một dòng JSON rồi bản pg_dump; tai: luồng tar các tệp (sha256 đọc từ stdin); '
+                        'xac-nhan: ghi dấu đã kéo (sha256 đọc từ stdin)')
     con.add_parser('kiem-tra', help='tự kiểm, báo ntfy / Healthchecks')
     con.add_parser('dang-chay', help='việc đang làm + kết nối đang mở (mã thoát 2 khi còn việc)')
     con.add_parser('bao-thu', help='gửi một tin thử qua ntfy')
@@ -1308,9 +1489,25 @@ def main(argv=None):
             ghi_json(THU_MUC_TT / 'sao_luu.json', tt)
             gui_ntfy(env, 'Bá Nin: sao lưu HỎNG', f'{type(e).__name__}: {e}', muc=4, the=('warning',))
             raise
+    elif a.lenh == 'ban-sao':
+        if a.viec == 'liet-ke':
+            print(json.dumps(liet_ke_ban_sao(), ensure_ascii=False))
+        elif a.viec == 'csdl':
+            ban_sao_csdl(sys.stdout.buffer)
+        elif a.viec == 'tai':
+            so, bo = ban_sao_tai(doc_sha_vao(sys.stdin), sys.stdout.buffer)
+            print(f'ban-sao tai: {so} tệp, bỏ {bo}', file=sys.stderr)
+        else:
+            print(json.dumps({'dau_moi': ban_sao_xac_nhan(doc_sha_vao(sys.stdin))}))
     elif a.lenh == 'khoi-phuc':
+        if a.nguon and a.thu:
+            p.error('--nguon không đi cùng --thu')
         if a.thu:
             thu_khoi_phuc(env, a.mau)
+        elif a.liet_ke and a.nguon:
+            for b in ban_csdl_nguon(a.nguon):
+                print(f'{b["name"]}\t{int(b["size"]) / 1e6:.1f} MB')
+            print(f'kho tệp trong {a.nguon}: {len(tep_kho(Path(a.nguon) / "kho_tep"))} tệp')
         elif a.liet_ke:
             dr = drive()
             _, tm_csdl, tm_kho = cac_thu_muc(dr, tao=False)
@@ -1320,14 +1517,22 @@ def main(argv=None):
         elif a.csdl or a.kho_tep:
             if a.csdl:
                 _ten_sql(a.csdl, 'CSDL')                    # tên lạ: dừng trước khi tải bản sao lưu về (co_csdl xét lại)
-            dr = drive()
-            if a.csdl:
+            dr = None if a.nguon else drive()
+            if a.csdl and a.nguon:
+                b = chon_ban_csdl(ban_csdl_nguon(a.nguon), a.ban, True, f'trong {Path(a.nguon) / "csdl"}')
+                kiem_dump_nguon(b['p'])
+                khoi_phuc_csdl(b['p'], a.csdl)
+                print(f'Đã khôi phục {b["name"]} vào CSDL {a.csdl}: {sum(dem_dong(a.csdl).values())} dòng')
+            elif a.csdl:
                 with tempfile.TemporaryDirectory(dir=THU_MUC_TT) as tam:
                     dump = Path(tam) / 'khoi_phuc.dump'
-                    ten = tai_ban_csdl(dr, a.ban, dump)
+                    ten = tai_ban_csdl(dr, a.ban, dump, kiem_co=True)
                     khoi_phuc_csdl(dump, a.csdl)
                 print(f'Đã khôi phục {ten} vào CSDL {a.csdl}: {sum(dem_dong(a.csdl).values())} dòng')
-            if a.kho_tep:
+            if a.kho_tep and a.nguon:
+                so, tong = chep_kho_tep(a.nguon, a.kho_tep)
+                print(f'Kho tệp: chép {so} tệp mới / {tong} tệp trong {a.nguon} vào {a.kho_tep}')
+            elif a.kho_tep:
                 so, tong = tai_kho_tep(dr, a.kho_tep)
                 print(f'Kho tệp: tải {so} tệp mới / {tong} tệp trên Drive vào {a.kho_tep}')
         else:

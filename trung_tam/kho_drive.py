@@ -29,7 +29,8 @@ thì dừng, báo.
      lúc), Drive nhận đúng sha256 mới ghi dấu — tệp có sẵn từ trước (đã lên Drive qua bản sao lưu đêm) không phải tải lại;
   2. dọn việc đã xong (người dùng chốt 18/11/2026): xóa khỏi đĩa tệp đã có dấu mà không thuộc việc còn dở (tep_can_giu: bản quét chưa
      OCR, PDF hồ sơ còn dòng Chưa kiểm, tiếp nhận / đơn chưa chuyển) và không ai mở trong GIU_GAN_GIAY — không chờ tới trần. Không đọc
-     được CSDL thì bỏ bước này lượt đó;
+     được CSDL thì bỏ bước này lượt đó. Có thư mục .ban_sao (máy quản trị kéo bản sao thứ hai — trien_khai/keo_ban_sao.py) thì tệp
+     máy quản trị chưa nhận cũng giữ;
   3. bộ đệm vẫn quá trần (TRUNG_TAM_KHO_TEP_TRAN_GB, mặc định 20 GB): xóa tiếp tệp đã có dấu, kể cả việc còn dở, lâu không dùng nhất
      trước (giờ sửa — KhoTep.mo đặt lại mỗi lần đọc), tới khi còn 90 % trần; tệp vừa dùng trong GIU_GAN_GIAY không xóa.
 Tệp chưa có dấu không bao giờ bị xóa. Đọc lại tệp đã xóa → KhoTep.mo tải về từ Drive.
@@ -266,11 +267,14 @@ select t.sha256 from tep t where t.id in (
 
 def don_da_xong(kho, tren_dia, giu, giu_gan_giay=GIU_GAN_GIAY, bay_gio=None):
     """Xóa khỏi đĩa tệp đã lên Drive mà không thuộc việc còn dở (`giu` — tep_can_giu) và không ai mở trong `giu_gan_giay` →
-    (số tệp xóa, số byte xóa, {sha256: stat} còn lại). Không phụ thuộc trần: hồ sơ đã kiểm xong rời đĩa ngay khi hết hạn giữ gần."""
+    (số tệp xóa, số byte xóa, {sha256: stat} còn lại). Không phụ thuộc trần: hồ sơ đã kiểm xong rời đĩa ngay khi hết hạn giữ gần.
+    Máy quản trị đã kéo bản sao thứ hai (thư mục .ban_sao — KT-7): tệp máy quản trị chưa nhận cũng giữ, tới lượt kéo đêm sau."""
     bay_gio = time.time() if bay_gio is None else bay_gio
+    cho_keo = kho.giu_cho_ban_sao()
     con, so, byte = {}, 0, 0
     for sha, st in tren_dia.items():
-        if sha in giu or bay_gio - st.st_mtime < giu_gan_giay or not kho.dau(sha).is_file():
+        if (sha in giu or bay_gio - st.st_mtime < giu_gan_giay or not kho.dau(sha).is_file()
+                or (cho_keo and not kho.da_keo(sha))):
             con[sha] = st
             continue
         try:
