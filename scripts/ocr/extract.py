@@ -295,9 +295,10 @@ def _co_dong_viet_tay(text):
     return bool(NGAY_KY_LABEL_F.search(ft)) or 'vao so' in ft
 
 
-def llm_page(image_path, file_name, page_no, transcribe=None):
+def llm_page(image_path, file_name, page_no, transcribe=None, doc_lai_viet_tay=True, max_side=None):
     """OCR một trang bằng LLM (ocr.llm_ocr). Trả PageRead không có tọa độ từ (rotation = góc đã xoay trước khi gửi);
-    None nếu mọi nhà cung cấp lỗi."""
+    None nếu mọi nhà cung cấp lỗi. doc_lai_viet_tay=False: không gọi lượt đọc lại dòng viết tay (trang GT — xem read_pdf); max_side:
+    cạnh dài ảnh của lượt đọc trang (None = config.LLM_MAX_SIDE)."""
     from ocr import llm_ocr   # import muộn: module này không cần khi chỉ dùng Tesseract
     t0 = time.time()
     rot = 0
@@ -305,7 +306,8 @@ def llm_page(image_path, file_name, page_no, transcribe=None):
         # transcribe giả (test) không hỏi hướng được → coi như 0
         rot = detect_rotation(image_path, ask=None if transcribe is None else (lambda _p: None))
     fn = transcribe or llm_ocr.transcribe
-    text, how = fn(image_path, rotation=rot) if rot else fn(image_path)
+    kw = {k: v for k, v in (('rotation', rot), ('max_side', max_side)) if v}
+    text, how = fn(image_path, **kw)
     if text is None:                  # một dòng · như trang đọc được (log gom vào khối hồ sơ); dòng ✗ của hồ sơ in ở Bước 4 (31/10/2026)
         print(f'   · {file_name} trang {page_no}: {time.time() - t0:.1f}s ✗ LLM không đọc được — '
               f'{llm_ocr.mo_ta_nguyen_nhan(llm_ocr.nguyen_nhan(how), [how])}', flush=True)
@@ -318,17 +320,20 @@ def llm_page(image_path, file_name, page_no, transcribe=None):
                   text=text, mean_conf=0.0, rotation=rot)
     pr.offsets = []
     # Lượt đọc lại dòng viết tay (ngày ký, số vào sổ) bằng câu lệnh tập trung — chỉ trang GCN có các nhãn đó
-    if transcribe is None and getattr(config, 'LLM_DOC_LAI_VIET_TAY', False) and _co_dong_viet_tay(text):
-        t2, _ = llm_ocr.transcribe(image_path, rotation=rot, prompt=llm_ocr.PROMPT_VIET_TAY)
+    if transcribe is None and doc_lai_viet_tay and getattr(config, 'LLM_DOC_LAI_VIET_TAY', False) and _co_dong_viet_tay(text):
+        t2, _ = llm_ocr.transcribe(image_path, rotation=rot, prompt=llm_ocr.PROMPT_VIET_TAY, max_side=max_side)
         pr.text_focus = unicodedata.normalize('NFC', (t2 or '').replace('\r', ''))
     print(f'   · {file_name} trang {page_no}: {time.time() - t0:.1f}s {how}' + (f', xoay {rot}°' if rot else '')
           + (' + đọc lại dòng viết tay' if pr.text_focus else ''), flush=True)
     return pr, ''
 
 
-def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None):
+def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None, doc_lai_viet_tay=True, max_side=None):
     """Đọc toàn bộ trang: text layer nếu có chữ, còn lại OCR (engine 'llm' → Gemini/OpenAI, lỗi thì Tesseract;
-    'tesseract' → Tesseract). Trả danh sách PageRead theo trang."""
+    'tesseract' → Tesseract). Trả danh sách PageRead theo trang. doc_lai_viet_tay=False (file GT của Bước 4, 28/11/2026): không gọi
+    lượt đọc lại dòng viết tay — chỉ phần đọc GCN dùng text_focus, mà thẻ CCCD có nhãn "Ngày, tháng, năm sinh" nên trước đây trang
+    GT nào cũng bị gửi thêm một lần ảnh đủ cỡ vô ích. max_side: cạnh dài ảnh gửi model (None = config.LLM_MAX_SIDE; file GT của Bước 4:
+    config.LLM_MAX_SIDE_GT)."""
     engine = engine or config.OCR_ENGINE
     name = Path(pdf_path).name
     pages = []
@@ -346,7 +351,7 @@ def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcr
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=max(1, int(getattr(config, 'LLM_PAGE_WORKERS', 1)))) as ex:
             llm_results = dict(zip([p for p, _ in need],
-                                   ex.map(lambda a: llm_page(a[1], name, a[0], transcribe), need)))
+                                   ex.map(lambda a: llm_page(a[1], name, a[0], transcribe, doc_lai_viet_tay, max_side), need)))
     for page_no, image_path, w, h in rendered:
         layer = _layer(page_no)
         if len(layer) >= 40:
