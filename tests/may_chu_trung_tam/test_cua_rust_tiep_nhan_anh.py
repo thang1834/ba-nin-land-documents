@@ -1,0 +1,357 @@
+"""Các tuyến "ảnh" của trang Tiếp nhận qua cửa Rust (rust/crates/may_chu/src/tuyen_ghi/tiep_nhan_anh.rs, tep/tiep_nhan.rs) ghi CSDL, kho tệp
+và trả lời đúng như máy chủ Python: Chỉnh 4 góc (`…/trang/{id}/nan`), Thu hồi (`…/thu-hoi`), Dọn ảnh cũ (`…/tiep-nhan/don-anh`), xem ảnh
+trang (`GET …/trang/{id}/anh` — chỉ ảnh bản Python trả nguyên byte: ảnh gốc, khung Chỉnh 4 góc, bản làm rõ GT đã có sẵn).
+
+Cách so như test_cua_rust_tiep_nhan.py: cùng dữ liệu gieo (ảnh JPEG thật trong kho tệp, bản làm rõ dựng sẵn), cùng chuỗi yêu cầu chạy lần
+lượt — lần một gọi thẳng Python, lần hai qua cửa (`rust ghi *`) — rồi so từng trả lời (mã, header, thân từng byte), ảnh chụp mọi bảng và
+các tệp trong kho. Bước bản Rust phải nhường Python (ảnh phải nắn / xoay / thu nhỏ / làm rõ, bìa đổi → đọc mã bìa, thu hồi phải gỡ kết quả
+OCR / hồ sơ quét, thân dạng lạ) nằm trong chuỗi với mong = 'python'. Bỏ qua khi chưa dựng nhị phân banin-may-chu hay chế độ HTTP thật."""
+
+import hashlib
+import io
+import re
+from datetime import timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+from PIL import Image
+from sqlalchemy import func
+
+from trung_tam import mo_hinh as M
+from trung_tam import tiep_nhan as TN
+from trung_tam.cau_hinh import CauHinh
+from trung_tam.kho_tep import KhoTep
+
+from . import http_that, so_cua
+from .test_cua_rust import Cua, _nhi_phan
+from .test_cua_rust_ghi import B, _anh, _bo_dem, _dien, _gieo, _so_anh, _so_tra_loi, _tra_bo_dem, sessionmaker_
+
+
+def _jpeg(w, h, mau):
+    b = io.BytesIO()
+    Image.new('RGB', (w, h), mau).save(b, 'JPEG', quality=90)
+    return b.getvalue()
+
+
+ANH = [_jpeg(120 + i, 90 + i, (20 * i, 200 - 15 * i, 60)) for i in range(12)]      # nắn theo GOC còn cạnh ≥ 32 (nan.CANH_TOI_THIEU)
+LAM_RO = [_jpeg(50, 32, (1, 2, 3)), _jpeg(52, 33, (9, 8, 7)), _jpeg(30, 20, (5, 5, 5))]
+MAT = hashlib.sha256(b'tep khong con trong kho').hexdigest()
+GOC = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
+
+
+class May:
+    pass
+
+
+@pytest.fixture(scope='module')
+def may(engine_thu, url_thu, tmp_path_factory):
+    """Máy chủ Python + cửa Rust bật mọi tuyến ghi, cùng CSDL thử và cùng thư mục kho tệp."""
+    if not _nhi_phan():
+        pytest.skip('chưa dựng nhị phân banin-may-chu (cargo build trong rust/)')
+    if http_that.bat():
+        pytest.skip('chế độ HTTP thật dùng máy chủ khác')
+    tm = tmp_path_factory.mktemp('cua_rust_tiep_nhan_anh')
+    dist = tm / 'dist'
+    dist.mkdir()
+    (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
+    m = May()
+    m.tm, m.engine, m.ten, m.kho = tm, engine_thu, http_that.kiem_csdl_thu(url_thu), tm / 'kho'
+    m.kho.mkdir()
+    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho))
+    m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
+    cum = http_that.CumMayChu(tm)
+    m.ds_cua = []
+    bo_dem_dau = _bo_dem(engine_thu)
+    try:
+        m.cong_py = cum.cong(m.cau_hinh)
+        m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60)
+        m.cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *'}, tm / 'cua.log')
+        m.ds_cua.append(m.cua)
+        m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60)
+        yield m
+        m.py.close()
+        m.rs.close()
+    finally:
+        for c in m.ds_cua:
+            c.dong()
+        cum.dong()
+        http_that.don_bang(engine_thu, m.ten)
+        _tra_bo_dem(engine_thu, bo_dem_dau)
+
+
+# ------------------------------------------------------------------------------------------------------------ dữ liệu gieo
+def _ghi_kho(m, sha, du_lieu):
+    p = m.kho / sha[:2] / sha[2:4] / sha
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(du_lieu)
+
+
+def _gieo_anh(m):
+    """_gieo của test_cua_rust_ghi + hồ sơ tiếp nhận có ảnh thật trong kho, bản làm rõ, việc OCR, phiên OCR, hồ sơ quét."""
+    for p in sorted(m.kho.rglob('*'), reverse=True):
+        p.unlink() if p.is_file() else p.rmdir()
+    c = _gieo(m)
+    kho = KhoTep(m.kho)
+    hom_nay = TN.hom_nay()
+    cu = func.now() - timedelta(hours=1)
+    with sessionmaker_(m) as p:
+        tep = []
+        for du_lieu in ANH:
+            sha = hashlib.sha256(du_lieu).hexdigest()
+            _ghi_kho(m, sha, du_lieu)
+            t = M.Tep(sha256=sha, co=len(du_lieu))
+            p.add(t)
+            p.flush()
+            tep.append(t)
+        mat = M.Tep(sha256=MAT, co=9)
+        p.add(mat)
+        p.flush()
+        nv, ad, db = c['id_nv'], c['id_admin'], c['db0']
+
+        def lam_ro(i, goc, du_lieu):
+            d = TN._duong_lam_ro(kho, tep[i].sha256, goc)
+            d.parent.mkdir(parents=True, exist_ok=True)
+            d.write_bytes(du_lieu)
+        lam_ro(3, None, LAM_RO[0])                           # GT ra hình thẻ, không góc
+        lam_ro(4, GOC, LAM_RO[1])                            # GT có góc
+        lam_ro(7, None, LAM_RO[2])                           # bị dọn cùng ảnh gốc
+        lam_ro(7, GOC, LAM_RO[2])
+
+        def hs(ten, trang_thai='dang_chup', nguoi=nv, ngay=hom_nay, trang=(), thon='Alpha', **kw):
+            h = M.TnHoSo(dia_ban_id=db, ngay=ngay, thon=thon, trang_thai=trang_thai, nguoi_dung_id=nguoi, ten_thiet_bi='Máy', tao_luc=cu,
+                         sua_luc=cu, **kw)
+            p.add(h)
+            p.flush()
+            c[ten] = h.id
+            for j, (loai, stt, t, kw_t) in enumerate(trang):
+                tr = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=(mat if t is None else tep[t]).id, rong=kw_t.get('rong', 100),
+                               cao=kw_t.get('cao', 150), xoay=kw_t.get('xoay', 0), goc=kw_t.get('goc'), canh_bao=[], tao_luc=cu)
+                p.add(tr)
+                p.flush()
+                c[f'{ten}_t{j}'] = tr.id
+            return h
+
+        the = {'rong': 856, 'cao': 540}
+        # xem ảnh / Chỉnh 4 góc
+        hs('a1', ma='AA 100001', khoa_ma='AA100001', ma_nguon='dien_thoai', trang=(
+            ('GCN', 1, 0, {}), ('GCN', 2, 1, {'xoay': 90}), ('GCN', 3, 2, {'goc': GOC}), ('GT', 1, 3, the), ('GT', 2, 4, {'goc': GOC}),
+            ('GT', 3, 5, the), ('GT', 4, 3, {**the, 'xoay': 180}), ('GCN', 4, None, {})))
+        hs('a2', trang=(('GCN', 1, None, {}),))                                          # bìa máy chủ đọc mã → đổi góc bìa là nhường
+        hs('a3', 'cho_chuyen', ma='AA 100003', khoa_ma='AA100003', ma_nguon='rapidocr', trang=(('GCN', 1, 0, {}), ('GCN', 2, 1, {})))
+        # thu hồi
+        ho_so_viec = lambda *ten: [{'id': c[t], 'ma': t.upper(), 'tep': [{'ten': 'x.pdf', 'sha256': 'c' * 64}]} for t in ten]
+        chuyen = lambda viec=None, **kw: {'luc': '2026-11-20T10:00:00+07:00', 'ly_do': '', 'tep': [{'ten': 'a.pdf', 'sha256': 'c' * 64,
+                                                                                                    'so_trang': 1}],
+                                          **({'viec_id': viec} if viec else {}), **kw}
+        for i, thon in ((1, 'Alpha'), (2, 'Alpha'), (3, 'Beta'), (4, 'Alpha'), (5, 'Delta'), (6, 'Gamma'), (7, 'Beta'), (10, 'Epsilon')):
+            hs(f'r{i}', 'da_chuyen', thon=thon, ma=f'AB 20000{i}', khoa_ma=f'AB20000{i}')
+        hs('r8', 'da_chuyen', nguoi=ad, thon='Beta', ma='AB 200008', khoa_ma='AB200008', chuyen=chuyen())
+        hs('r9', 'cho_chuyen', ma='AB 200009', khoa_ma='AB200009')
+
+        def viec(trang_thai, khoa, ts=None):
+            v = M.Viec(dia_ban_id=db, loai='ocr', trang_thai=trang_thai, khoa_trung=khoa, tham_so=ts or {})
+            p.add(v)
+            p.flush()
+            return v.id
+        v1 = viec('cho', 'ocr:ocr_alpha', {'nguon': 'tiep_nhan', 'loai_ho_so': 'gcn', 'thon': 'Alpha', 'ho_so': ho_so_viec('r1', 'r2')})
+        v2 = viec('xong', 'ocr:ocr_beta')
+        viec('dang_lam', 'ocr:ocr_gamma#1')
+        v4 = viec('cho', 'ocr:ocr_epsilon', {'don_vi': 'Epsilon', 'ho_so': ho_so_viec('r10')})
+        for ten, ch in (('r1', chuyen(v1)), ('r2', chuyen(v1)), ('r3', chuyen(v2)), ('r4', chuyen()), ('r5', chuyen()), ('r6', chuyen()),
+                        ('r7', chuyen(don_anh='2026-11-21T08:00:00+07:00')), ('r10', chuyen(v4))):
+            p.get(M.TnHoSo, c[ten]).chuyen = ch
+        p.add(M.PhienOcr(dia_ban_id=db, ma='ocr_alpha'))
+        p.add(M.HoSoQuet(dia_ban_id=db, loai='gcn', don_vi='Delta', duong='AB 200005/AB 200005 - GCN.pdf', tep_id=tep[0].id))
+        # dọn ảnh cũ
+        xa, gan = hom_nay - timedelta(days=40), hom_nay - timedelta(days=10)
+        hs('d1', 'da_chuyen', ngay=xa, ma='AC 1', chuyen=chuyen(), trang=(('GCN', 1, 6, {}), ('GT', 1, 7, {})))
+        hs('d3', 'da_chuyen', nguoi=ad, ngay=xa, ma='AC 3', trang=(('GCN', 1, 9, {}),))
+        hs('d4', 'da_chuyen', ngay=xa, ma='AC 4', chuyen=chuyen())
+        hs('d5', 'da_chuyen', ngay=xa, ma='AC 5', chuyen={}, trang=(('GCN', 1, 10, {}), ('GCN', 2, 11, {})))
+        # câu chọn hồ sơ của don_anh không ORDER BY (thứ tự sự kiện theo kế hoạch của PostgreSQL — chỉ mục (dia_ban_id, ngay) hay quét
+        # tuần tự): gieo theo thứ tự ngày để hai kế hoạch ra cùng một thứ tự
+        hs('d2', 'huy', ngay=hom_nay - timedelta(days=35), trang=(('GCN', 1, 8, {}),))
+        hs('d6', 'dang_chup', trang=(('GCN', 1, 10, {}),))                                # còn dùng tệp 10: tệp giữ lại
+        hs('d7', 'cho_chuyen', ngay=xa, ma='AC 7', trang=(('GCN', 1, 11, {}),))
+        hs('d8', 'da_chuyen', ngay=gan, ma='AC 8', trang=(('GCN', 1, 9, {}),))
+        p.commit()
+    c['truoc_5'] = (hom_nay - timedelta(days=5)).isoformat()
+    return c
+
+
+# ------------------------------------------------------------------------------------------------------------ chuỗi yêu cầu
+HS = '/api/v1/tiep-nhan'
+A1 = HS + '/{a1}/trang/'
+GIO_HS = ('gio', 'dang_nhan')
+G_BIA = [[0.05, 0.05], [0.95, 0.04], [0.96, 0.95], [0.04, 0.96]]
+G_XOAY = [[0.1, 0.2], [0.9, 0.1], [0.8, 0.9], [0.2, 0.8]]
+
+BUOC = [
+    # --- xem ảnh trang (trước mọi lệnh ghi: chưa đổi góc, chưa dọn ảnh)
+    B('anh_goc', 'nv', 'GET', A1 + '{a1_t0}/anh'),
+    B('anh_xoay', 'nv', 'GET', A1 + '{a1_t1}/anh', 'python'),
+    B('anh_nan', 'nv', 'GET', A1 + '{a1_t2}/anh', 'python'),
+    B('anh_khung', 'nv', 'GET', A1 + '{a1_t2}/anh?nan=false'),
+    B('anh_khung_0', 'nv', 'GET', A1 + '{a1_t2}/anh?nan=0&x=1'),
+    B('anh_nan_yes', 'nv', 'GET', A1 + '{a1_t2}/anh?nan=yes', 'python'),
+    B('anh_nan_lap', 'nv', 'GET', A1 + '{a1_t0}/anh?nan=1&nan=0', 'python'),
+    B('anh_canh', 'nv', 'GET', A1 + '{a1_t0}/anh?canh=200', 'python'),
+    B('anh_canh_sai', 'nv', 'GET', A1 + '{a1_t0}/anh?canh=5', 'python'),
+    B('anh_gt_lam_ro', 'nv', 'GET', A1 + '{a1_t3}/anh'),
+    B('anh_gt_goc_lam_ro', 'nv', 'GET', A1 + '{a1_t4}/anh'),
+    B('anh_gt_khung', 'nv', 'GET', A1 + '{a1_t4}/anh?nan=false'),
+    B('anh_gt_chua_lam_ro', 'nv', 'GET', A1 + '{a1_t5}/anh', 'python'),
+    B('anh_gt_xoay', 'nv', 'GET', A1 + '{a1_t6}/anh', 'python'),
+    B('anh_mat_tep', 'nv', 'GET', A1 + '{a1_t7}/anh', 'python'),
+    B('anh_trang_khac', 'nv', 'GET', A1 + '{a2_t0}/anh'),
+    B('anh_khong_co', 'nv', 'GET', HS + '/999999/trang/{a1_t0}/anh'),
+    B('anh_khong_quyen', 'nv2', 'GET', A1 + '{a1_t0}/anh'),
+    B('anh_chua_dang_nhap', None, 'GET', A1 + '{a1_t0}/anh'),
+    B('anh_chi_xem', 'xem', 'GET', A1 + '{a1_t3}/anh'),
+    B('anh_admin', 'admin', 'GET', A1 + '{a1_t0}/anh'),
+    # --- Chỉnh 4 góc
+    B('nan_bia', 'nv', 'POST', A1 + '{a1_t0}/nan', khoa='k-nan', json={'goc': G_BIA}),
+    B('nan_bia_lai', 'nv', 'POST', A1 + '{a1_t0}/nan', khoa='k-nan', json={'goc': G_BIA}),
+    B('nan_xoay', 'nv', 'POST', A1 + '{a1_t1}/nan', json={'goc': G_XOAY, 'rev': 2}),
+    B('nan_xoay_cung_goc', 'nv', 'POST', A1 + '{a1_t1}/nan', json={'goc': G_XOAY}),
+    B('nan_so_nguyen', 'nv', 'POST', A1 + '{a1_t4}/nan', json={'goc': [[0, 0], [1, 0], [1, 1], [0, 1]]}),
+    B('nan_bo', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': None}),
+    B('nan_bo_lai', 'nv', 'POST', A1 + '{a1_t2}/nan', json={}),
+    B('nan_bo_chua_co', 'nv', 'POST', A1 + '{a1_t5}/nan', json={'rev': None}),
+    B('nan_thieu_diem', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': [[0, 0], [1, 0], [1, 1]]}),
+    B('nan_rong', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': []}),
+    B('nan_diem_le', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': [[0], [1, 0], [1, 1], [0, 1]]}),
+    B('nan_ngoai_anh', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': [[0, 0], [1.2, 0], [1, 1], [0, 1]]}),
+    B('nan_thu_tu', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': [[0, 0], [0, 1], [1, 1], [1, 0]]}),
+    B('nan_nho', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': [[0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2]]}),
+    B('nan_xoay_vuong', 'nv', 'POST', A1 + '{a1_t1}/nan', json={'goc': GOC}),
+    B('nan_dai', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': [[0, 0]] * 5}),
+    B('nan_chu', 'nv', 'POST', A1 + '{a1_t2}/nan', 'python', json={'goc': [['0.1', 0.1], [1, 0], [1, 1], [0, 1]]}),
+    B('nan_khong_mang', 'nv', 'POST', A1 + '{a1_t2}/nan', 'python', json={'goc': 'abc'}),
+    B('nan_rev_cu', 'nv', 'POST', A1 + '{a1_t2}/nan', json={'goc': None, 'rev': 1}),
+    B('nan_trang_khac', 'nv', 'POST', A1 + '{a2_t0}/nan', json={}),
+    B('nan_da_chuyen', 'nv', 'POST', HS + '/{r3}/trang/{a1_t0}/nan', json={}),
+    B('nan_doc_bia', 'nv', 'POST', HS + '/{a2}/trang/{a2_t0}/nan', 'python', json={'goc': G_BIA}),
+    B('nan_bia_rapidocr_khong_doi', 'nv', 'POST', HS + '/{a3}/trang/{a3_t1}/nan', json={'goc': G_BIA}),
+    B('nan_khong_quyen', 'nv2', 'POST', A1 + '{a1_t2}/nan', json={}),
+    B('nan_chi_xem', 'xem', 'POST', A1 + '{a1_t2}/nan', json={}),
+    B('nan_khong_co', 'nv', 'POST', HS + '/999999/trang/{a1_t2}/nan', json={}),
+    B('nan_chua_dang_nhap', None, 'POST', A1 + '{a1_t2}/nan', json={}),
+    # --- Thu hồi
+    B('th_bo_khoi_viec', 'nv', 'POST', HS + '/{r1}/thu-hoi', khoa='k-th', bo=GIO_HS, json={}),
+    B('th_bo_khoi_viec_lai', 'nv', 'POST', HS + '/{r1}/thu-hoi', khoa='k-th', bo=GIO_HS, json={}),
+    B('th_huy_viec', 'nv', 'POST', HS + '/{r2}/thu-hoi', bo=GIO_HS, json={'rev': 1}),
+    B('th_rev_cu', 'nv', 'POST', HS + '/{r3}/thu-hoi', bo=GIO_HS, json={'rev': 7}),
+    B('th_khong_con_gi', 'nv', 'POST', HS + '/{r3}/thu-hoi', bo=GIO_HS, json={}),
+    B('th_go_phien', 'nv', 'POST', HS + '/{r4}/thu-hoi', 'python', bo=GIO_HS, json={}),
+    B('th_go_ho_so_quet', 'nv', 'POST', HS + '/{r5}/thu-hoi', 'python', bo=GIO_HS, json={}),
+    B('th_dang_ocr', 'nv', 'POST', HS + '/{r6}/thu-hoi', json={}),
+    B('th_da_don_anh', 'nv', 'POST', HS + '/{r7}/thu-hoi', json={}),
+    B('th_nguoi_khac', 'nv', 'POST', HS + '/{r8}/thu-hoi', json={}),
+    B('th_admin', 'admin', 'POST', HS + '/{r8}/thu-hoi', bo=GIO_HS, json={}),
+    B('th_chua_chuyen', 'nv', 'POST', HS + '/{r9}/thu-hoi', json={}),
+    B('th_viec_don_vi', 'nv', 'POST', HS + '/{r10}/thu-hoi', bo=GIO_HS, json={}),
+    B('th_lai_da_thu_hoi', 'nv', 'POST', HS + '/{r1}/thu-hoi', json={}),
+    B('th_khong_quyen', 'nv2', 'POST', HS + '/{r3}/thu-hoi', json={}),
+    B('th_rev_chu', 'nv', 'POST', HS + '/{r3}/thu-hoi', 'python', json={'rev': '1'}),
+    B('th_khong_than', 'nv', 'POST', HS + '/{r3}/thu-hoi', 'python'),
+    # --- Dọn ảnh cũ
+    B('don_mac_dinh', 'nv', 'POST', '/api/v1/dia-ban/{db0}/tiep-nhan/don-anh', khoa='k-don', json={}),
+    B('don_mac_dinh_lai', 'nv', 'POST', '/api/v1/dia-ban/{db0}/tiep-nhan/don-anh', khoa='k-don', json={}),
+    B('don_lan_hai', 'nv', 'POST', '/api/v1/dia-ban/{db0}/tiep-nhan/don-anh', json={'truoc_ngay': None}),
+    B('don_tuong_lai', 'nv', 'POST', '/api/v1/dia-ban/{db0}/tiep-nhan/don-anh', json={'truoc_ngay': '2099-01-01'}),
+    B('don_ngay_sai', 'nv', 'POST', '/api/v1/dia-ban/{db0}/tiep-nhan/don-anh', 'python', json={'truoc_ngay': 'x'}),
+    B('don_ngay_so', 'nv', 'POST', '/api/v1/dia-ban/{db0}/tiep-nhan/don-anh', 'python', json={'truoc_ngay': 20261101}),
+    B('don_chi_xem', 'xem', 'POST', '/api/v1/dia-ban/{db0}/tiep-nhan/don-anh', json={}),
+    B('don_khong_dia_ban', 'nv', 'POST', '/api/v1/dia-ban/999999/tiep-nhan/don-anh', json={}),
+    B('don_admin', 'admin', 'POST', '/api/v1/dia-ban/{db0}/tiep-nhan/don-anh', json={'truoc_ngay': '{truoc_5}'}),
+    B('don_xong_xem_anh', 'admin', 'GET', HS + '/{d6}/trang/{d6_t0}/anh'),
+]
+TUYEN = {('GET', '/api/v1/tiep-nhan/{id}/trang/{id}/anh')}
+
+
+def _kho(m):
+    return {str(p.relative_to(m.kho)).replace('\\', '/'): hashlib.sha256(p.read_bytes()).hexdigest() for p in m.kho.rglob('*') if p.is_file()}
+
+
+def _chay(m, kh):
+    c = _gieo_anh(m)
+    ra = []
+    for b in BUOC:
+        dau = {**c['h'][b['ai']], **b['kw'].get('headers', {})}
+        if b['khoa'] is not None:
+            dau['Idempotency-Key'] = b['khoa']
+        kw = {k: _dien(v, c) for k, v in b['kw'].items() if k != 'headers'}
+        ra.append(kh.request(b['pt'], _dien(b['duong'], c), headers=dau, **kw))
+    return ra, _anh(m), _kho(m)
+
+
+def _tuyen_cua_file():
+    chu = (Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text('utf-8')
+    return {(pt, d) for pt, d in re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)",\s*tiep_nhan_anh::', chu)}
+
+
+def test_chuoi_yeu_cau_trung_ban_python(may):
+    ra_py, anh_py, kho_py = _chay(may, may.py)
+    ra_rs, anh_rs, kho_rs = _chay(may, may.rs)
+    lech = []
+    for b, a, r in zip(BUOC, ra_py, ra_rs):
+        if kq := _so_tra_loi(a, r, b['bo']):
+            lech.append(f'{b["ten"]}: {", ".join(kq[:6])}')
+        if a.headers.get('content-type') == 'image/jpeg' and a.content != r.content:
+            lech.append(f'{b["ten"]}: ảnh khác byte')
+        ai = r.headers.get('x-banin-cua', 'python')
+        if ai != b['mong']:
+            lech.append(f'{b["ten"]}: {ai} trả lời, mong {b["mong"]}')
+    assert not lech, '\n'.join(lech)
+    assert not (kq := _so_anh(anh_py, anh_rs)), '\n'.join(kq[:30])
+    assert kho_py == kho_rs, (sorted(set(kho_py.items()) ^ set(kho_rs.items())))
+    # dọn ảnh: ảnh gốc + bản làm rõ của tệp không còn ai dùng đã xóa khỏi kho; tệp còn dùng (d6) giữ lại
+    sha = [hashlib.sha256(x).hexdigest() for x in ANH]
+    con = {k.rsplit('/', 1)[-1] for k in kho_rs if not k.startswith('.')}
+    assert not {sha[i] for i in (6, 7, 8, 9)} & con and {sha[i] for i in (3, 4, 10, 11)} <= con
+    assert not any(sha[7] in k for k in kho_rs) and sum(k.startswith('.lam_ro_gt/') for k in kho_rs) == 2
+    tra = {b['ten']: r for b, r in zip(BUOC, ra_rs)}
+    assert tra['anh_gt_lam_ro'].content == LAM_RO[0] and tra['anh_gt_goc_lam_ro'].content == LAM_RO[1]
+    assert tra['anh_goc'].content == ANH[0] and tra['anh_khung'].content == ANH[2]
+    assert tra['anh_goc'].headers['cache-control'] == 'private, max-age=86400'
+    assert tra['don_mac_dinh'].json() == {'truoc_ngay': (TN.hom_nay() - timedelta(days=30)).isoformat(), 'ho_so': 3, 'trang': 5,
+                                          'tep_xoa': 3}
+    assert tra['don_admin'].json()['ho_so'] == 2
+    assert tra['th_bo_khoi_viec'].json()['chuyen']['thu_hoi']['bo_khoi_viec'] is True
+    assert list(tra['th_bo_khoi_viec'].json()['chuyen']) == ['ly_do', 'thu_hoi', 'truoc']
+    ma = {r.status_code for r in ra_rs}
+    assert {200, 401, 403, 404, 409, 422} <= ma, ma
+    phat_lai = [b['ten'] for b, r in zip(BUOC, ra_rs) if r.headers.get('idempotent-replayed') == 'true']
+    assert phat_lai == ['nan_bia_lai', 'th_bo_khoi_viec_lai', 'don_mac_dinh_lai'], phat_lai
+    # mọi tuyến của file trong bảng của cửa đều được bản Rust làm thành công ít nhất một lần
+    da_lam = {(b['pt'], re.sub(r'\{\w+\}|(?<=/)\d+(?=/|$)', '{id}', b['duong'].split('?')[0]).replace('/{db0}', '/{id}'))
+              for b, r in zip(BUOC, ra_rs) if r.headers.get('x-banin-cua') == 'rust' and r.status_code < 300}
+    thieu = (_tuyen_cua_file() | TUYEN) - da_lam
+    assert not thieu, thieu
+
+
+def test_bang_tuyen_khai_du():
+    """Ba tuyến ghi + tuyến xem ảnh nằm trong bảng của cửa; các tuyến còn ở Python không lọt vào."""
+    assert _tuyen_cua_file() == {('POST', '/api/v1/tiep-nhan/{id}/trang/{id}/nan'), ('POST', '/api/v1/tiep-nhan/{id}/thu-hoi'),
+                                 ('POST', '/api/v1/dia-ban/{id}/tiep-nhan/don-anh')}
+    goc = Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src'
+    tep = (goc / 'tep/mod.rs').read_text('utf-8')
+    assert 'tuyen_tep!("/api/v1/tiep-nhan/{id}/trang/{id}/anh", tiep_nhan::anh_trang)' in tep
+    ghi = (goc / 'tuyen_ghi/mod.rs').read_text('utf-8')
+    for d in ('/tiep-nhan/{id}/trang"', '/doc-vung"', '/tiep-nhan/chuyen"', '/tripod/lenh/{ten}/anh"'):
+        assert d not in ghi, d
+
+
+def test_hang_so_khop_ban_python():
+    goc = Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src'
+    chu = (goc / 'tuyen_ghi/tiep_nhan_anh.rs').read_text('utf-8') + (goc / 'tep/tiep_nhan.rs').read_text('utf-8')
+    assert f'THU_MUC_LAM_RO: &str = "{TN.THU_MUC_LAM_RO}"' in chu
+    assert f'NGAY_GIU_ANH: i32 = {TN.NGAY_GIU_ANH};' in chu
+    assert f'LECH_THE: f64 = {TN.LECH_THE};' in chu
+    nan = TN.mod('nan')
+    for cau in (nan.CAU_THU_TU, 'Cần đủ 4 góc, mỗi góc hai số', 'Góc nằm ngoài ảnh — chấm lại trong ảnh',
+                'Vùng chọn quá nhỏ — chấm đúng 4 góc tờ giấy'):
+        assert f'"{cau}"' in chu, cau
+    assert nan.DIEN_TICH_TOI_THIEU == 0.05 and '< 0.05' in chu
