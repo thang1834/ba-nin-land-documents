@@ -35,7 +35,7 @@ impl KhoDem {
     pub fn lay(&self, mc: &MayChu, sha256: &str, co: Option<u64>) -> Kq<PathBuf> {
         // tên tệp trong bộ đệm: chỉ nhận đúng dạng sha256 hex (máy chủ không gửi gì khác)
         if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
-            return Err(Loi::may_chu("gói vùng tạm có sha256 lạ"));
+            return Err(Loi::GoiLa("gói vùng tạm có sha256 lạ".into()));
         }
         let dich = self.goc.join(py::dau(sha256, 2)).join(sha256);
         if let Ok(m) = fs::metadata(&dich)
