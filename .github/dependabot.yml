@@ -1,0 +1,12 @@
+# Dependabot (BM-4, docs/bao-tri.md mục 3c): chỉ khai action của GitHub (.github/workflows/*.yml). Không mở PR nâng bản định kỳ
+# (open-pull-requests-limit: 0 — tắt phần "version updates", không đụng tới cảnh báo / PR bảo mật).
+# Cảnh báo lỗ hổng (Dependabot alerts — cả action, crate, pip, npm qua đồ thị phụ thuộc) không khai được ở đây: bật ở
+# Settings → Advanced Security (Code security) của kho. PR vá bảo mật tự động (Dependabot security updates) để TẮT — nâng bản theo
+# quy ước tuổi tối thiểu 7 ngày, qua PR thường.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
