@@ -39,11 +39,12 @@ LUOT_NHANH = frozenset({
     'test_tracker_io.py', 'test_ui_core.py',
     *(f'may_chu_trung_tam/{t}' for t in (
         'test_cau_hinh.py', 'test_chu_don.py', 'test_danh_tinh.py', 'test_ho_so.py', 'test_hoi_dap.py', 'test_lich_su.py',
-        'test_lich_su_api.py', 'test_nen.py', 'test_phien_web.py', 'test_quan_tri_dia_ban.py', 'test_ra_soat.py', 'test_so_sach.py',
+        'test_lich_su_api.py', 'test_nen.py', 'test_phien_web.py', 'test_quan_tri_dia_ban.py', 'test_ra_soat.py', 'test_so_sach.py', 'test_song_song.py',
         'test_tai_len_truoc_quyen.py', 'test_theo_doi.py', 'test_tim.py', 'test_viec_ton.py', 'test_web.py')),
 })
-# ca trong file của lượt nhanh mà vẫn để lượt đủ: thu cả bộ ở tiến trình con (~40 giây)
-NGOAI_LUOT_NHANH = frozenset({'test_tai_lieu_khop_ma.py::test_so_test_readme_khop_collect_only'})
+# ca trong file của lượt nhanh mà vẫn để lượt đủ: thu cả bộ ở tiến trình con (~40 giây), bật pytest-xdist ở tiến trình con
+NGOAI_LUOT_NHANH = frozenset({'test_tai_lieu_khop_ma.py::test_so_test_readme_khop_collect_only',
+                              'test_luot_nhanh.py::test_loadgroup_moi_file_mot_nhom'})
 
 
 def _tu_tests(path):
@@ -71,11 +72,16 @@ def pytest_configure(config):
                                        ' (tests/may_chu_trung_tam/conftest.py)')
     config.addinivalue_line('markers', 'doc_dgn_that: dùng doc_dgn.co_the_doc thật (máy không phải Windows → không đọc được .dgn)')
     config.addinivalue_line('markers', 'nhanh: lượt nhanh mỗi PR (tự gắn theo LUOT_NHANH của tests/conftest.py) — `pytest tests -m nhanh`')
+    # `--dist loadgroup`: ở tiến trình con pytest-xdist đặt option.loadgroup = True rồi đổi option.dist thành "no" (xdist/remote.py)
+    config.stash[_THEO_NHOM] = bool(config.getoption('loadgroup', False)) or config.getoption('dist', 'no') == 'loadgroup'
+
+
+_THEO_NHOM = pytest.StashKey()
 
 
 @pytest.hookimpl(tryfirst=True)          # trước pytest-xdist: nó đọc nhãn xdist_group ngay trong bước này
 def pytest_collection_modifyitems(config, items):
-    theo_file = getattr(config.option, 'dist', 'no') == 'loadgroup'
+    theo_file = config.stash.get(_THEO_NHOM, False)
     for item in items:
         f = _tu_tests(item.path)
         if f in LUOT_NHANH and f'{f}::{getattr(item, "originalname", item.name)}' not in NGOAI_LUOT_NHANH:
