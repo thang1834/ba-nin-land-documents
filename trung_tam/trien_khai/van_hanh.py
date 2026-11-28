@@ -13,7 +13,8 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
                                 từng tệp)
   khoi-phuc --thu               thử khôi phục: bản mới nhất vào CSDL tạm, so số dòng từng bảng với CSDL đang chạy, tải thử --mau tệp
                                 kho rồi kiểm sha256, xóa CSDL tạm — chạy hằng tuần theo lịch
-  kiem-tra                      dịch vụ (cả cửa Rust khi đã bật), API trong máy và qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive
+  kiem-tra                      dịch vụ (cả cửa Rust khi đã bật), việc chờ quá VIEC_CHO_PHUT phút / việc hết hạn thuê, API trong máy và qua
+                                HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive, token Drive
                                 (gọi thử, tối đa 15 phút một lần); báo ntfy khi có chuyện / khi hết chuyện, nhắc lại mỗi NHAC_LAI_GIO; token cấp
                                 từ 5 ngày thì nhắc mỗi ngày; gọi Healthchecks (HC_URL) để biết khi cả máy chết — 5 phút / lần
   dang-chay                     việc đang làm trong hàng đợi + số kết nối đang mở vào API (xem trước khi đưa bản lên / khởi động lại);
@@ -77,6 +78,9 @@ THU_MUC_DAU = '.drive'             # = trung_tam.kho_tep.THU_MUC_DAU: dấu "t�
 CHAM_DRIVE_GIO = 1                 # = trung_tam.kho_drive.CHAM_GIO
 THU_DRIVE_GIAY = 15 * 60           # gọi thử Drive bằng token tối đa 15 phút một lần (kiem-tra chạy 5 phút / lần)
 THU_DRIVE_LAP = 2                  # lỗi không phải do token (mạng, Google bận): hỏng chừng này lượt gọi thử liền mới báo
+VIEC_CHO_PHUT = 60                 # việc chờ quá chừng này phút chưa máy nào nhận → kiem-tra báo (docs/ke-hoach-cai-thien.md PC-1)
+SQL_VIEC_TON = ("select count(*) filter (where trang_thai = 'cho' and coalesce(khong_truoc, tao_luc) < now() - interval "
+                f"'{VIEC_CHO_PHUT} minutes'), count(*) filter (where trang_thai = 'dang_lam' and han_thue < now()) from viec")
 NHAC_TOKEN_NGAY = 5                # app OAuth ở chế độ Testing: Google hủy token sau 7 ngày (22/11/2026 máy chủ mất token mà kiem-tra vẫn báo ổn)
 CACH_CAP_LAI = ('cấp lại ở máy quản trị: python trung_tam/trien_khai/dang_nhap_drive.py <người>@<máy> --khoa <khóa SSH>, chọn Gmail kho '
                 '(docs/quan-tri-may-chu.md mục 3)')
@@ -591,6 +595,18 @@ def nhac_token(env, luc):
              'In production thì đặt NHAC_TOKEN_DRIVE=0 trong /etc/banin/van_hanh.env', muc=3, the=('hourglass',))
 
 
+def viec_ton():
+    """(số việc chờ quá VIEC_CHO_PHUT phút — việc hẹn giờ tính từ giờ hẹn —, số việc đang làm đã quá hạn thuê); không hỏi được CSDL
+    hay câu trả lời lạ → None."""
+    try:
+        d = _psql(SQL_VIEC_TON)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    if len(d) != 1 or len(d[0]) != 2 or not all(x.isascii() and x.isdigit() for x in d[0]):
+        return None
+    return int(d[0][0]), int(d[0][1])
+
+
 def kiem(env):
     """{khóa: câu} các vấn đề lúc này."""
     vd = {}
@@ -599,6 +615,13 @@ def kiem(env):
             vd[f'dv:{dv}'] = f'dịch vụ {dv} không chạy'
     if subprocess.run(['pg_isready', '-q']).returncode != 0:
         vd['dv:postgresql'] = 'PostgreSQL không nhận kết nối'
+    elif ton := viec_ton():
+        if ton[0]:
+            vd['viec_cho'] = (f'{ton[0]} việc chờ quá {VIEC_CHO_PHUT} phút chưa máy nào nhận — máy thợ / banin-tho có đang chạy không? '
+                              '(sudo banin-van-hanh dang-chay)')
+        if ton[1]:
+            vd['viec_het_thue'] = (f'{ton[1]} việc đang làm đã hết hạn thuê — máy đang làm mất liên lạc; việc chỉ về hàng khi có máy '
+                                   'hỏi việc')
     try:
         if not _lay_json('http://127.0.0.1:8600/api/v1/suc-khoe', 5).get('ok'):
             vd['api'] = 'API trả lời nhưng báo không ổn (CSDL?)'

@@ -122,6 +122,9 @@ BANG = (
     Bien('TRUNG_TAM_CHO_CONG_GIAY', 'thuc', 'Một yêu cầu xếp hàng ở cổng tối đa bấy nhiêu giây rồi nhận `503 qua_tai` kèm `Retry-After`. '
          'Người chờ nằm trên vòng sự kiện, không tốn luồng hay kết nối, nên hạn để dài: lệnh ghi của bản web không tự thử lại, chờ được '
          'thì hơn nhận 503', 'cho_cong_giay', 15.0, hong='hạn xếp hàng ở cổng phiên CSDL không còn đúng', vi_du='15'),
+    Bien('TRUNG_TAM_CHAM_MS', 'nguyen', 'Ngưỡng **chậm**, mili-giây: yêu cầu (tới dòng đầu trả lời) hay câu SQL chạy lâu hơn thì ghi một dòng '
+         '`yêu cầu chậm` / `truy vấn chậm` kèm mã yêu cầu vào nhật ký (`trung_tam/quan_sat.py`, mục 11a). `0` hay số âm = không ghi. Cửa '
+         'Rust đọc cùng biến', 'cham_ms', 500, vi_du='500'),
     Bien('TRUNG_TAM_PHU_RUST', 'chuoi', 'Nhị phân Rust phủ danh sách phân loại (mục 5n; có thì dùng). `0` = luôn dùng bản Python. Máy chủ '
          'thật: đặt ở `/etc/banin/rust.env` (trỏ `/opt/banin/rust/hien_tai/…`), đổi bằng `banin-van-hanh rust bat\\|tat phu` — '
          '[quan-tri-may-chu.md](quan-tri-may-chu.md) mục 7; cùng cách cho các biến `BANIN_…_RUST` ở bảng dưới',
@@ -385,6 +388,7 @@ class CauHinh:
     web_goc: str = _MD['web_goc']
     yeu_cau_cung_luc: int = _MD['yeu_cau_cung_luc']
     cho_cong_giay: float = _MD['cho_cong_giay']
+    cham_ms: int = _MD['cham_ms']
 
     @classmethod
     def tu_moi_truong(cls, khoi_dong=False):

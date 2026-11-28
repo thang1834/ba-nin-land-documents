@@ -645,6 +645,18 @@ def test_kiem_tra_on_va_bao_da_on(nhi_phan, tmp_path):
     so(py, rs)
 
 
+@pytest.mark.parametrize('ra, mong', [('3|1\n', ('3 việc chờ quá 60 phút', '1 việc đang làm đã hết hạn thuê')), ('0|2\n', ('2 việc đang làm',)),
+                                      ('x|1\n', ()), ('1|2\n3|4\n', ()), ('', ())])
+def test_kiem_tra_bao_viec_ton(nhi_phan, tmp_path, ra, mong):
+    """PC-1: việc chờ quá 60 phút / việc đang làm hết hạn thuê → kiem-tra báo (ntfy); psql trả lạ thì không báo, hai bản như nhau."""
+    py, rs = hai_ban(nhi_phan, tmp_path, lambda goc, dr, port: _the_gioi_kiem(goc, port), ['kiem-tra'],
+                     {'stat': [{'ra': '1000 600 4096\n'}], 'psql': [{'khop': 'from viec', 'ra': ra}]})
+    assert py['ma'] == 0, py['stderr']
+    assert all(m in py['ra'][-1] for m in mong) and (mong or py['ra'][-1] == 'ổn'), py['ra']
+    assert any('from viec' in g for g in py['goi'])
+    so(py, rs)
+
+
 def test_kiem_tra_co_chuyen_nhac_lai_va_token_bi_tu_choi(nhi_phan, tmp_path):
     t = time.time() - 7 * 3600
     cb = {'dia': {'tu': t, 'gui': t, 'cau': 'đĩa cũ'}, 'cu': {'tu': t, 'gui': t, 'cau': 'vấn đề đã hết'}}

@@ -38,7 +38,8 @@ pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Reques
         }
     };
     let (ma_py, tl_py) = (dau_tl.status, b.clone());
-    tokio::spawn(async move {
+    let ma_yc = crate::ma_yeu_cau::hien_tai();
+    tokio::spawn(crate::ma_yeu_cau::trong(ma_yc, async move {
         let Some(t) = tuyen::BANG.get(i) else { return };
         let lech_1 = rust.await.ok().flatten().map(|r| so_hai(ma_py, &tl_py, r.0, &r.1));
         if lech_1.as_ref().is_some_and(Vec::is_empty) {
@@ -51,7 +52,7 @@ pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Reques
         if !lech.is_empty() {
             ghi!("LỆCH {}: {}", t.ten, lech.join(", "));
         }
-    });
+    }));
     Response::from_parts(dau_tl, Body::from(b))
 }
 
