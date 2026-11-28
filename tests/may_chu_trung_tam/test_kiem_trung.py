@@ -181,3 +181,38 @@ def test_ket_hop_bo_qua_va_gioi_han(phien, may_khach, vao, hai_dia_ban):
     assert nhom['nhap_don']['ds'] == [] and (len(nhom['tiep_nhan']['ds']), nhom['tiep_nhan']['con_nua']) == (n, False)
     khoa, nhom = _hoi(may_khach, h, a.id, ma='CS 700001', to_thua='1/1', cccd=CCCD)        # nhiều khóa một lượt
     assert khoa['to_thua'] == ['1', '1'] and khoa['cccd'].endswith('7890') and khoa['ma'] == 'cs700001'
+
+
+def test_dong_loai_bo_o_nhieu_ma_va_so_cccd_co_dau_ngan(phien, may_khach, vao, hai_dia_ban):
+    a, _ = hai_dia_ban
+    ma = TN.loi()[0].khoa_ma_ho_so('CS 300012')
+    phien.add_all([_so(a, '3_1', 0, **{'Hồ sơ GCN/GT': 'AB 111111, CS 300012'}), _so(a, '3_2', 1, **{'Đơn ĐKĐĐ': 'AB 2222;\nCS 300012 '}),
+                   _so(a, '3_3', 2, **{'Hồ sơ GCN/GT': 'CS 3000123'}),
+                   _don(a, 'D1', 'Số có cách', {'than': {'mau': 'nn1', 'du_lieu': {'cccd': '001 234.567-890'}}}),
+                   _don(a, 'D2', 'Số khác', {'than': {'mau': 'nn1', 'du_lieu': {'cccd': '001 234 567 891'}}}),
+                   M.DaLamDong(dia_ban_id=a.id, dong=1, ma='CS 300012', khoa_ma=ma)])
+    po = _phien_ocr(phien, a)
+    phien.add_all([_rs(po, 'HS1', 1, H='Còn hiệu lực', C='CS 300012'), _rs(po, 'HS2', 1, H='Đã loại', C='CS 300012'),
+                   _rs(po, 'HS3', 1, H='Hai số', I=f'{CCCD} / 009999999999'), _rs(po, 'HS4', 1, H='Số dính', I='9' + CCCD)])
+    phien.flush()
+    phien.scalars(select(M.RaSoatDong).where(M.RaSoatDong.ma_ho_so == 'HS2')).one().trang_thai = 'Loại bỏ'
+    phien.commit()
+    h = vao('xem@gmail.com', quyen={a.id: 'xem'})
+    _, nhom = _hoi(may_khach, h, a.id, ma='CS 300012')
+    assert [x['nhan'] for x in nhom['ra_soat_ocr']['ds']] == ['Còn hiệu lực']        # dòng Loại bỏ không tính
+    assert sorted(x['ma_to_thua'] for x in nhom['so_theo_doi']['ds']) == ['3_1', '3_2']       # ô nhiều mã: tách từng mã, so đủ
+    _, nhom = _hoi(may_khach, h, a.id, cccd=CCCD)
+    assert _nhan(nhom, 'nhap_don') == ['Số có cách']                                  # dấu cách / chấm / gạch trong số lưu
+    assert _nhan(nhom, 'ra_soat_ocr') == ['Hai số']                                   # nhiều số trong ô I; số dính vào số khác không tính
+
+
+def test_truy_van_qua_han_tra_503_qua_tai(phien, may_khach, vao, hai_dia_ban, monkeypatch):
+    from sqlalchemy import text
+    a, _ = hai_dia_ban
+    h = vao('xem@gmail.com', quyen={a.id: 'xem'})
+    monkeypatch.setattr(KT, 'HAN_TRUY_VAN', '200ms')
+    monkeypatch.setitem(KT._HAM, 'ra_soat_ocr', lambda phien, *_: phien.execute(text('select pg_sleep(3)')) and {})
+    r = may_khach.get(f'/api/v1/dia-ban/{a.id}/kiem-trung', params={'cccd': CCCD}, headers=h)
+    assert (r.status_code, r.json()['ma'], r.headers.get('Retry-After')) == (503, 'qua_tai', '3')
+    phien.expire_all()
+    assert phien.scalars(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tim_cccd')).all() == []     # lượt không xong thì không ghi nhật ký
