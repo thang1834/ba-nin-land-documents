@@ -724,6 +724,30 @@ def test_kiem_tra_nhac_token_loi_tam_api(nhi_phan, tmp_path, kieu):
     so(py, rs)
 
 
+@pytest.mark.parametrize('kieu', ['cu', 'moi', 'chi_thu_muc_cu', 'khong_co'])
+def test_kiem_tra_bao_ban_sao_may_quan_tri(nhi_phan, tmp_path, kieu):
+    """Kiểm chéo #843: có .ban_sao/ mà máy quản trị quá 3 ngày chưa kéo xong (.ban_sao/lan_nhan; chưa có thì giờ sửa .ban_sao/) →
+    kiem-tra báo; hai bản cùng câu, cùng chỗ trong dãy vấn đề."""
+    def dung(goc, dr, port):
+        _the_gioi_kiem(goc, port)
+        if kieu == 'khong_co':
+            return
+        d = goc / 'var' / 'lib' / 'banin' / 'kho_tep' / '.ban_sao'
+        cu = time.time() - 4.5 * 86400
+        if kieu == 'chi_thu_muc_cu':
+            d.mkdir(parents=True)
+            os.utime(d, (cu, cu))
+        else:
+            ghi(d / 'lan_nhan', b'', mtime=cu if kieu == 'cu' else None)
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, ['kiem-tra'], {'stat': [{'ra': '1000 600 4096\n'}]})
+    assert py['ma'] == 0, py['stderr']
+    if kieu in ('moi', 'khong_co'):
+        assert py['ra'][-1] == 'ổn', py['ra']
+    else:
+        assert py['ra'][-1].startswith('máy quản trị chưa kéo bản sao 4 ngày — '), py['ra']
+    so(py, rs)
+
+
 @pytest.mark.parametrize('ra, ma', [('7|ocr|40|đang đọc|2026-11-24 10:00\n8|ban_do|5||2026-11-24 10:05\n', 2), ('', 0)])
 def test_dang_chay(nhi_phan, tmp_path, ra, ma):
     lenh = {'psql': [{'ra': ra}], 'ss': [{'ra': 'ESTAB 0 0 127.0.0.1:8600 127.0.0.1:5\nESTAB 0 0 127.0.0.1:8600 127.0.0.1:6\n'}]}
