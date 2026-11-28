@@ -92,6 +92,11 @@ impl Phien {
         self.hong
     }
 
+    /// PID ustation.exe của phiên (`PhienMicroStation.pid`); phiên đã đóng → 0.
+    pub fn pid(&self) -> u32 {
+        self.tt.as_ref().map_or(0, |t| t.pid)
+    }
+
     fn dong_file(&mut self) {
         if let Some(f) = self.file.take() {
             let _ = f.goi("Close", vec![]);
