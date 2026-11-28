@@ -466,9 +466,10 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_lat_vat import TUYEN as LAT_VAT      # xuất Excel nhật ký, mốc Tiến độ: test_cua_rust_lat_vat.py
     from .test_cua_rust_bao_cao_ngay import TUYEN as BAO_CAO_NGAY      # tab Báo cáo ngày: test_cua_rust_bao_cao_ngay.py
     from .test_cua_rust_nhap_don_giay import TUYEN as GIAY      # Nhập đơn dựng giấy: test_cua_rust_nhap_don_giay.py
+    from .test_cua_rust_nhap_con_lai import TUYEN as NHAP_CON_LAI      # sổ / bảng / báo cáo / Bước 1 máy quản trị đẩy: file đó
     from .test_cua_rust_google_sheet import TUYEN as GOOGLE_SHEET      # Mở trên Google Sheets / Chia sẻ (Drive giả): file đó
     from .test_cua_rust_nhap_don_con_lai import TUYEN as DON_CON_LAI      # Chuyển vào OCR, chữ ký chờ, tải tệp đơn: file đó
-    rieng = TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI
+    rieng = TUYEN_NHAP_DON | TIEP_NHAN | NHAP | BAO_CAO | LAT_VAT | GIAY | BAO_CAO_NGAY | GOOGLE_SHEET | DON_CON_LAI | NHAP_CON_LAI
     assert set(bang) - rieng <= da_lam, set(bang) - rieng - da_lam
     print(f'\n{len(BUOC)} yêu cầu: Python {(t1 - t0) * 1000:.0f} ms, qua cửa {(t2 - t1) * 1000:.0f} ms (kể cả gieo)')
 
