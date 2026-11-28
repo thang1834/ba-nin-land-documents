@@ -491,7 +491,7 @@ pub async fn don_anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     }
     let r = sqlx::query(
         "SELECT to_char(n, 'YYYY-MM-DD') AS truoc, n > h AS sau FROM (
-             SELECT coalesce($1::text::date, h - $2) AS n, h FROM (SELECT (clock_timestamp() AT TIME ZONE interval '7 hours')::date AS h) x) y",
+             SELECT coalesce($1::text::date, h - $2::int) AS n, h FROM (SELECT (clock_timestamp() AT TIME ZONE interval '7 hours')::date AS h) x) y",
     )
     .bind(&truoc_ngay)
     .bind(NGAY_GIU_ANH)
