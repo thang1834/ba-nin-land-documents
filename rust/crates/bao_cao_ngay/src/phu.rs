@@ -420,3 +420,25 @@ pub fn dung_sheet_luu_y<S: AsRef<str>>(so: &mut So, ngay: Ngay, tk: &ThongKe, bo
     )?;
     so.ap(Sua::SheetMo { vi_tri: 0 })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ô dữ liệu của sheet phụ đi `dat_chu` như `_o(…, chu=True)`: tên thôn "=…" ở TỜ BẢN ĐỒ THÔN CŨ ghi là ô chữ, không thành công thức
+    #[test]
+    fn ten_thon_sheet_phu_la_o_chu() {
+        let mut so = So::openpyxl();
+        dung_sheet_dia_ban(&mut so, &["=Thôn A"], &Nhom::new(), &ThonCu::new(), None).unwrap();
+        let a = GiaTri::Chu("=Thôn A".to_string());
+        let dong = DONG_COT_PHU + 1;
+        assert!(so.cac_sua().iter().any(
+            |s| matches!(s, Sua::DatChu { sheet, dong: d, cot: 2, gia_tri } if sheet == SHEET_THON_CU && *d == dong && *gia_tri == a)
+        ));
+        assert!(
+            !so.cac_sua()
+                .iter()
+                .any(|s| matches!(s, Sua::Dat { sheet, gia_tri: GiaTri::Chu(f), .. } if sheet == SHEET_THON_CU && f.starts_with('=')))
+        );
+    }
+}
