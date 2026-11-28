@@ -1,6 +1,6 @@
 # Bản web (GĐ9) — kế hoạch
 
-Người dùng chốt ngày 16/11/2026 ([bao-tri.md](bao-tri.md) mục 7, đổi hướng so với 14/11 "không làm bản web"): ngoài app Windows và Bá Nin Quét, có **bản web** — mở trình duyệt vào `https://banin.id.vn`, đăng nhập Google, làm thẳng trên máy chủ trung tâm, không cài gì.
+Người dùng chốt ngày 16/11/2026 (bảng mốc, [luu-tru/moc-quyet-dinh-2026-10-11.md](luu-tru/moc-quyet-dinh-2026-10-11.md), đổi hướng so với 14/11 "không làm bản web"): ngoài app Windows và Bá Nin Quét, có **bản web** — mở trình duyệt vào `https://banin.id.vn`, đăng nhập Google, làm thẳng trên máy chủ trung tâm, không cài gì.
 
 - Phần 1 (trang đầu `/` + tải app) **đã gộp** (PR #417) — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5k.
 - Phần 2, bản web đầy đủ, làm theo các giai đoạn dưới. Mỗi giai đoạn là một PR.

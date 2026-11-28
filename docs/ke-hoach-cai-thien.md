@@ -51,7 +51,7 @@ Cách đọc một mục đề xuất: **mã** (KT kiến trúc, CN chức năng
 
 ## 3. Ràng buộc đã chốt
 
-Các đề xuất dưới đây đã lọc theo những quyết định còn hiệu lực trong [bao-tri.md](bao-tri.md) mục 7 và [ke-hoach-rust.md](ke-hoach-rust.md):
+Các đề xuất dưới đây đã lọc theo những quyết định còn hiệu lực trong [bao-tri.md](bao-tri.md) mục 7 (mốc trước 21/11/2026 ở [luu-tru/moc-quyet-dinh-2026-10-11.md](luu-tru/moc-quyet-dinh-2026-10-11.md)) và [ke-hoach-rust.md](ke-hoach-rust.md):
 
 - Một máy chủ trung tâm trên gói miễn phí; Drive của tài khoản kho giữ bản gốc kho tệp (16/11/2026) và bản sao lưu (15/11/2026, mỗi giờ từ 18/11/2026); báo bằng ntfy + Healthchecks.
 - Thay dần sang Rust sau một cửa, công tắc mặc định tắt, đóng băng tính năng ở phần đang chuyển; không làm Clean Architecture đủ bốn lớp (23/11/2026); HTTPS từ Rust dùng rustls + graviola, không ring / aws-lc (25/11/2026); Alembic là nơi duy nhất đổi cấu trúc CSDL tới hết GĐ6.
@@ -194,7 +194,7 @@ Luồng một ngày hiện nay: điện thoại gửi hồ sơ → **Tiếp nh�
 
 **PC-10 — Hiệu năng giao diện.** Gói dựng 2,9 MB, đã tách theo trang; tệp lớn nhất 287 KB. Đề xuất: ngưỡng cỡ tệp trong `npm run check`; nâng Nuxt UI lên 4.13.1 (bảng ảo hóa không còn vẽ lại mỗi lần cuộn, 18/11/2026) rồi đo lại lưới Rà soát và Sổ theo dõi.
 
-**PC-11 — Tài liệu.** `README.md` dòng 97 và 101 dài hơn 4.000 ký tự mỗi dòng (đã xử lý 28/11/2026 — README viết lại, chi tiết sang `docs/trang-thai.md`, #820); bảng mốc của `bao-tri.md` khoảng 445 dòng; `docs/may-chu-trung-tam.md:3` còn ghi "không làm bản web"; không có nhật ký thay đổi. Đề xuất: bảng trạng thái ngắn một dòng mỗi phần (chi tiết sang file riêng); bảng mốc cũ hơn 30 ngày chuyển sang file theo tháng; một nhật ký thay đổi theo từng lần đưa lên máy chủ. Làm sau khi đợt PR đang mở gộp xong vì các file này đang bị sửa nhiều.
+**PC-11 — Tài liệu.** `README.md` dòng 97 và 101 dài hơn 4.000 ký tự mỗi dòng (đã xử lý 28/11/2026 — README viết lại, chi tiết sang `docs/trang-thai.md`, #820); bảng mốc của `bao-tri.md` khoảng 445 dòng; `docs/may-chu-trung-tam.md:3` còn ghi "không làm bản web"; không có nhật ký thay đổi. Đề xuất: bảng trạng thái ngắn một dòng mỗi phần (chi tiết sang file riêng); bảng mốc cũ hơn 30 ngày chuyển sang file theo tháng; một nhật ký thay đổi theo từng lần đưa lên máy chủ. Làm sau khi đợt PR đang mở gộp xong vì các file này đang bị sửa nhiều. **Đã xử lý 28/11/2026:** bảng mốc trước 21/11/2026 (334 dòng) chuyển nguyên văn sang [luu-tru/moc-quyet-dinh-2026-10-11.md](luu-tru/moc-quyet-dinh-2026-10-11.md) — một file cho cả 22/10 – 20/11, không chia theo tháng; `bao-tri.md` giữ từ 21/11; nhật ký thay đổi [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md) theo **đợt làm việc** (không theo từng lần đưa lên máy chủ — bảng mốc không ghi lần đưa lên); `may-chu-trung-tam.md` dòng 3 đã ghi rõ đổi hướng bản web 16/11 từ trước. Còn lại: chuyển tiếp mốc sang lưu trữ khi bảng lại dài.
 
 ---
 
