@@ -247,4 +247,26 @@ describe('mã nguồn giao diện: bảng', () => {
     const coBang = Object.entries(nguon).filter(([, ma]) => /<UTable[\s>/]|<table[\s>/]/.test(ma)).map(([f]) => f).sort()
     expect(coBang).toEqual([...GIU_RIENG].sort())
   })
+
+  // UX-9 (28/11/2026): bảng dùng chung tắt phân trang (`:co-trang="0"`) chỉ ở bảng luôn ngắn hay đã chia trang ở máy chủ — mỗi chỗ ghi
+  // lý do ngay trên bảng; bảng có thể dài thì để phân trang mặc định. Thêm chỗ tắt mới thì thêm vào đây kèm lý do.
+  const KHONG_CHIA_TRANG = [
+    '../src/components/may_tho/ViecMayTho.vue',               // tối đa 30 việc
+    '../src/components/nhap_don/PhieuKeThua.vue',             // lưới sửa dò với phiếu giấy (≤ 10 trang)
+    '../src/components/quan_tri_trung_tam/MucNhatKy.vue',     // chia trang ở máy chủ (sttTu)
+    '../src/components/ra_soat_ocr/BaoCaoTrungTam.vue',       // Phiên đưa vào báo cáo: mỗi thôn chọn một, hai dòng
+    '../src/components/ra_soat_ocr/GopBang.vue',              // các bảng trả về của một lần chia
+    '../src/components/so_theo_doi/TongHopThon.vue',          // mỗi thôn / thôn cũ một dòng
+  ]
+  it('chỉ tắt phân trang ở các bảng ngắn có chủ đích', () => {
+    const nguon = import.meta.glob('../src/**/*.vue', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    const tat = Object.entries(nguon).filter(([, ma]) => /:co-trang="0"/.test(ma)).map(([f]) => f).sort()
+    expect(tat).toEqual([...KHONG_CHIA_TRANG].sort())
+  })
+
+  it('biểu tượng đi qua bieu-tuong.ts, không gọi thẳng bộ lucide', () => {
+    const nguon = import.meta.glob('../src/**/*.{vue,ts}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    const lucide = Object.entries(nguon).filter(([f, ma]) => f !== '../src/bieu-tuong.ts' && /['"]lucide:/.test(ma)).map(([f]) => f)
+    expect(lucide).toEqual([])
+  })
 })
