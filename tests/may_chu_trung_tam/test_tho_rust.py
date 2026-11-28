@@ -158,9 +158,10 @@ class Ghi:
 
 
 def _bo_bien(j):
-    """Thân yêu cầu bỏ phần đổi theo giờ / lượt (giây chạy)."""
+    """Thân yêu cầu bỏ phần đổi theo giờ / lượt (giây chạy) và kết quả dò 9router thật của máy (may.llm — lượt Python và lượt Rust dò
+    ở hai lúc khác nhau, 9router có thể vừa bật / tắt; chỉ so khóa)."""
     if isinstance(j, dict):
-        return {k: (0 if k == 'giay' else _bo_bien(v)) for k, v in j.items()}
+        return {k: (0 if k == 'giay' else sorted(v) if k == 'llm' and isinstance(v, dict) else _bo_bien(v)) for k, v in j.items()}
     if isinstance(j, list):
         return [_bo_bien(x) for x in j]
     return j
