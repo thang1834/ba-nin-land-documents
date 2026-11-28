@@ -12,6 +12,7 @@ Quy trình Git cho kho `thang1834/ba-nin-land-documents` — áp dụng cho ngư
 |---|---|---|
 | `main` | Bản chạy thật. Máy chính `git pull` từ đây; đưa lên máy chủ trung tâm (`trung_tam/trien_khai/dua_len.py`) từ đây. | Chỉ qua **gộp PR** — trừ hai ngoại lệ dưới. |
 | `claude/<mô-tả>` | Một việc / một PR. Tách từ `origin/main`, gộp về `main`. | Người hoặc phiên Claude làm việc đó. |
+| `python-cuoi` | Bản Python đầy đủ cuối cùng — **giữ vĩnh viễn** để khi cần chạy lại bằng Python (người dùng chốt 28/11/2026). Tạo từ commit `main` cuối còn đủ Python, ngay **trước** PR gỡ mã Python đầu tiên; chưa tạo khi `main` còn Python. | Không ai ghi sau khi tạo: không xóa, không gộp ngược vào `main`, không force push. |
 
 - **Không có** `develop`, `release/*`, `hotfix/*`, `feature/*`. Sửa gấp cũng là một nhánh `claude/…` + PR như thường.
 - Kho riêng tư gói GitHub Free **không có bảo vệ nhánh**: GitHub không chặn đẩy thẳng `main` hay gộp khi CI đỏ. Các quy tắc dưới là kỷ luật tự giữ.
@@ -176,7 +177,7 @@ Bỏ mục nào không có gì để nói; giữ thứ tự:
 
 ### 6.3 CI
 
-- **`Kiểm`** (`kiem.yml`: *Giao diện Vue* `npm run check` + *pytest* cả bộ) và **`Rust`** (`rust.yml`) chạy trên **máy chạy riêng** Windows. Từ 25/11/2026 **chạy theo đợt** (người dùng chốt, tạm thời tới khi hạn mức GitHub Actions sang kỳ mới thì trả lại như cũ): không tự chạy mỗi PR — chạy tay một lượt trên `main` sau mỗi đợt gộp và trước khi đưa lên máy chủ (`gh workflow run kiem.yml --ref main`, `gh workflow run rust.yml --ref main`). Máy chạy riêng tắt → việc nằm chờ (bấm *Re-run* khi bật lại).
+- **`Kiểm`** (`kiem.yml`: *Giao diện Vue* `npm run check` + *pytest* cả bộ + `ruff check` + *Kiểm phụ thuộc* — cargo-deny theo `rust/deny.toml`, pip-audit, npm audit; quy ước tuổi tối thiểu 7 ngày khi nâng bản ở [bao-tri.md](../../docs/bao-tri.md) mục 3c) và **`Rust`** (`rust.yml`) chạy trên **máy chạy riêng** Windows. Từ 25/11/2026 **chạy theo đợt** (người dùng chốt, tạm thời tới khi hạn mức GitHub Actions sang kỳ mới thì trả lại như cũ): không tự chạy mỗi PR — chạy tay một lượt trên `main` sau mỗi đợt gộp và trước khi đưa lên máy chủ (`gh workflow run kiem.yml --ref main`, `gh workflow run rust.yml --ref main`). Máy chạy riêng tắt → việc nằm chờ (bấm *Re-run* khi bật lại).
 - Trước khi gộp: chạy trên máy các test liên quan (kể cả `tests/test_tai_lieu_khop_ma.py`); lượt CI đợt đỏ → sửa trên `main` bằng PR trước khi đưa lên.
 - **`Dựng dist`** (`dung-dist.yml`) chạy sau khi gộp, không chạy trên PR.
 

@@ -19,7 +19,11 @@ const SO_CHO_LECH: usize = 8;
 pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Request<Body>) -> Response<Body> {
     let (dau, than) = yeu_cau.into_parts();
     let (a, d, s) = (app.clone(), dau.clone(), so.clone());
-    let rust = tokio::spawn(async move { doc(chay(&a, i, s, &d, true).await).await });
+    // tác vụ mới không mang mã yêu cầu theo: gắn lại để dòng nhường Python của lần chạy song song cũng có mã
+    let ma_yc = crate::ma_yeu_cau::hien_tai();
+    let rust = tokio::spawn(crate::ma_yeu_cau::trong(ma_yc.clone(), async move {
+        doc(chay(&a, i, s, &d, true).await).await
+    }));
     let (dau_tl, than_tl) = chuyen_tiep::chuyen(&app, Request::from_parts(dau.clone(), than)).await.into_parts();
     let b = match gom(than_tl).await {
         Gom::Du(b) => b,
@@ -38,7 +42,7 @@ pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Reques
         }
     };
     let (ma_py, tl_py) = (dau_tl.status, b.clone());
-    tokio::spawn(async move {
+    tokio::spawn(crate::ma_yeu_cau::trong(ma_yc, async move {
         let Some(t) = tuyen::BANG.get(i) else { return };
         let lech_1 = rust.await.ok().flatten().map(|r| so_hai(ma_py, &tl_py, r.0, &r.1));
         if lech_1.as_ref().is_some_and(Vec::is_empty) {
@@ -51,7 +55,7 @@ pub async fn chay_kem(app: Arc<UngDung>, i: usize, so: Vec<i64>, yeu_cau: Reques
         if !lech.is_empty() {
             ghi!("LỆCH {}: {}", t.ten, lech.join(", "));
         }
-    });
+    }));
     Response::from_parts(dau_tl, Body::from(b))
 }
 
