@@ -150,7 +150,7 @@ macro_rules! tuyen_ghi {
 }
 
 /// Tuyến ghi không cần quy tắc của ui/core. POST /api/v1/dang-nhap/ma-ghep cố ý ở lại Python: bộ đếm lần đăng nhập mỗi IP
-/// (bao_mat.GioiHan) nằm trong tiến trình Python.
+/// (bao_mat.thu, bảng gioi_han_dang_nhap) bản Rust chưa có.
 pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/quan-tri/nguoi-dung", nguoi::them),
     tuyen_ghi!(PATCH, "/api/v1/quan-tri/nguoi-dung/{id}", nguoi::sua),
