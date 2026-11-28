@@ -1135,7 +1135,7 @@ usePhimTrang(() => [
                                 'nd-tha-truoc': thaCot?.khoa === c.khoa && !thaCot.sau, 'nd-tha-sau': thaCot?.khoa === c.khoa && thaCot.sau }"
                       @dragstart="batDauKeoCot(c.khoa, $event)" @dragover="keoQuaCot(c.khoa, $event)" @drop.prevent="thaVaoCot"
                       @dragend="thoiKeoCot" @click="sapTheo(c.khoa)">{{ c.nhan }}<UIcon v-if="sapCot?.khoa === c.khoa"
-                      :name="sapCot.giam ? 'lucide:arrow-down' : 'lucide:arrow-up'" class="nd-mui-sap" /></th>
+                      :name="bieuTuong(sapCot.giam ? 'sap_giam' : 'sap_tang')" class="nd-mui-sap" /></th>
                 </tr>
               </thead>
               <tbody>
@@ -1376,7 +1376,7 @@ usePhimTrang(() => [
                  ở đây -->
             <ul class="nd-anh">
               <li v-for="l in (['chu_ky', 'truoc', 'sau'] as const)" :key="l">
-                <UIcon :name="don.tt?.anh[l] ? 'lucide:circle-check' : 'lucide:circle-x'" :class="don.tt?.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
+                <UIcon :name="bieuTuong(don.tt?.anh[l] ? 'check_circle' : 'cancel')" :class="don.tt?.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
                 <span class="flex-1">{{ NHAN_ANH[l] }}{{ don.tt?.anh[l] ? '' : ' — chưa có' }}</span>
                 <label v-if="l !== 'chu_ky'" class="nd-chon-tep">
                   <UButton :label="don.tt?.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap === l" as="span" />
@@ -1439,7 +1439,7 @@ usePhimTrang(() => [
               <!-- ảnh của phiên đơn: chọn file máy (mặt thẻ), ảnh điện thoại gửi máy chủ -->
               <ul class="nd-anh">
                 <li v-for="l in (['chu_ky', 'truoc', 'sau'] as const)" :key="l">
-                  <UIcon :name="kiem.anh[l] ? 'lucide:circle-check' : 'lucide:circle-x'" :class="kiem.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
+                  <UIcon :name="bieuTuong(kiem.anh[l] ? 'check_circle' : 'cancel')" :class="kiem.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
                   <span class="flex-1">{{ NHAN_ANH[l] }}{{ kiem.anh[l] ? '' : ' — chưa có' }}</span>
                   <label v-if="l !== 'chu_ky'" class="nd-chon-tep">
                     <UButton :label="kiem.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap === l" as="span" />
