@@ -1,7 +1,8 @@
 //! `banin-may-chu lam-viec [--mot-lan] [--nghi N]` = vòng của `python -m trung_tam.lam_viec` (máy làm việc của máy chủ): nhận việc
 //! `bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` / `doc_bia` trong hàng đợi đúng như `viec.nhan(phiên, None, <loại của làn>,
 //! giay_thue=1800)` — việc quá hạn đã nhận đủ 3 lần thì đặt `loi`, rồi nhận việc cũ nhất đang chờ (đã tới giờ) hay quá hạn thuê,
-//! `FOR UPDATE SKIP LOCKED`, mỗi chuyển trạng thái một sự kiện `viec` trong cùng giao dịch — rồi làm.
+//! `FOR UPDATE SKIP LOCKED`, mỗi chuyển trạng thái một sự kiện `viec` trong cùng giao dịch — rồi làm. Câu nhận / quét / trả việc (quy tắc
+//! thuê) ở `crate::viec_chung`, dùng chung với tuyến nhận việc của cửa.
 //!
 //! Như bản Python (KT-4, 28/11/2026): HAI LÀN chạy cùng lúc, mỗi làn một kết nối và làm lần lượt từng việc của nó — làn dài (`bao_cao`,
 //! `buoc_1`) và làn ngắn (`buoc_2`, `cap_nhat_so`, `doc_bia` — đọc mã bìa Tiếp nhận, KT-5); `--mot-lan` thì một vòng mọi loại, lần
@@ -24,6 +25,8 @@ use sqlx::{Connection, PgConnection};
 use tokio::sync::watch;
 
 use super::{DongLenh, Kq, NHUONG, Thoat, Tuy, doc_dong_lenh};
+pub use crate::viec_chung::DaNhan;
+use crate::viec_chung::{self, PhatViec};
 
 /// lam_viec.CAC_LOAI (bo_chay, buoc_1, buoc_2, so_nen .LOAI_VIEC, tiep_nhan.LOAI_VIEC_BIA)
 const CAC_LOAI: [&str; 5] = ["bao_cao", "buoc_1", "buoc_2", "cap_nhat_so", "doc_bia"];
@@ -32,21 +35,14 @@ const LAN_DAI: [&str; 2] = ["bao_cao", "buoc_1"];
 const LAN_NGAN: [&str; 3] = ["buoc_2", "cap_nhat_so", "doc_bia"];
 /// bo_chay.GIAY_THUE — thuê lúc nhận
 const GIAY_THUE: i64 = 1800;
-/// viec.SO_LAN_TOI_DA
-const SO_LAN_TOI_DA: i32 = 3;
 /// lam_viec.QUET_GIAY
 const QUET_GIAY: u64 = 60;
-/// viec.TRA_SAU_GIAY
-const TRA_SAU_GIAY: i64 = 1800;
 /// Dừng: chờ tiến trình Python đang làm thoát chừng này giây (systemd giết cả dịch vụ sau 90 giây) — như LanNgan.thoi của bản Python.
 const CHO_CON_GIAY: u64 = 60;
 /// Tiến trình Python của việc chết vì tín hiệu mà cờ dừng chưa bật: chờ cờ chừng này giây (tín hiệu tới con trước khi tới vòng này).
 const CHO_CO_DUNG_GIAY: u64 = 5;
 /// lam_viec.LanNgan.NGHI_MO_LAI — làn ngắn hỏng thì mở lại sau chừng này giây.
 const NGHI_MO_LAI: u64 = 5;
-/// viec.CAU_VE_HANG / CAU_DUNG
-const CAU_VE_HANG: &str = "Máy đang làm việc này mất liên lạc quá lâu — việc đã về hàng đợi, sẽ làm lại từ đầu.";
-const CAU_DUNG: &str = "Máy làm việc dừng giữa chừng (khởi động lại dịch vụ) — việc đã về hàng đợi, sẽ làm lại từ đầu.";
 
 macro_rules! gio {
     ($cot:literal) => {
@@ -77,13 +73,6 @@ const PHAT_VIEC: &str = concat!(
     ")
        FROM viec WHERE id = $1"
 );
-
-/// Điều kiện chung của viec.nhan khi thiet_bi_id / nguoi_dung_id là None: đúng loại, không nhắm máy thợ nào.
-macro_rules! loc {
-    () => {
-        "loai = ANY($1) AND (tham_so ->> 'may_tho') IS NULL AND (tham_so ->> 'may_tho_cua') IS NULL"
-    };
-}
 
 pub async fn chay(args: &[String]) -> ExitCode {
     match lam_vong(args).await {
@@ -264,114 +253,49 @@ async fn ket_noi() -> Kq<PgConnection> {
     Ok(kn)
 }
 
-/// Việc vừa nhận.
-pub struct DaNhan {
-    pub id: i64,
-    pub lan_nhan: i32,
-    pub loai: String,
-}
+/// Máy làm việc của máy chủ với quy tắc thuê chung (viec_chung): sự kiện `viec` dựng ngay trong CSDL ([`PHAT_VIEC`]).
+struct Nen<'a>(&'a mut PgConnection);
 
-/// viec._ngung: việc quá hạn đã nhận đủ SO_LAN_TOI_DA lần → `loi`.
-async fn ngung(kn: &mut PgConnection, id: i64, so_lan: i32) -> Result<(), sqlx::Error> {
-    let cau = format!(
-        "Máy làm việc này đã ngừng giữa chừng {so_lan} lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại việc nếu vẫn cần."
-    );
-    sqlx::query("UPDATE viec SET trang_thai = 'loi', xong_luc = now(), han_thue = NULL, loi = $2 WHERE id = $1")
-        .bind(id)
-        .bind(cau)
-        .execute(&mut *kn)
-        .await?;
-    phat(kn, id).await
+impl PhatViec for Nen<'_> {
+    type Ra = ();
+    type Loi = sqlx::Error;
+    fn kn(&mut self) -> &mut PgConnection {
+        &mut *self.0
+    }
+    async fn phat(&mut self, id: i64) -> Result<(), sqlx::Error> {
+        phat(&mut *self.0, id).await
+    }
 }
 
 /// viec.tra_qua_han(phiên) trong một giao dịch → số việc đã đổi.
 async fn quet(kn: &mut PgConnection) -> Result<usize, sqlx::Error> {
     let mut gd = kn.begin().await?;
-    let cac: Vec<(i64, i32)> = sqlx::query_as(
-        "SELECT id, so_lan_nhan FROM viec WHERE trang_thai = 'dang_lam' AND han_thue < now() - make_interval(secs => $1::float8)
-          ORDER BY id FOR UPDATE SKIP LOCKED",
-    )
-    .bind(TRA_SAU_GIAY)
-    .fetch_all(&mut *gd)
-    .await?;
-    for &(id, so_lan) in &cac {
-        if so_lan >= SO_LAN_TOI_DA {
-            ngung(&mut gd, id, so_lan).await?;
-        } else {
-            sqlx::query("UPDATE viec SET trang_thai = 'cho', thiet_bi_nhan_id = NULL, han_thue = NULL, thong_bao = $2 WHERE id = $1")
-                .bind(id)
-                .bind(CAU_VE_HANG)
-                .execute(&mut *gd)
-                .await?;
-            phat(&mut gd, id).await?;
-        }
-    }
+    let n = viec_chung::tra_qua_han(&mut Nen(&mut gd), viec_chung::TRA_SAU_GIAY).await?;
     gd.commit().await?;
-    Ok(cac.len())
+    Ok(n)
 }
 
 /// viec.nhan(phiên, None, loai, giay_thue=GIAY_THUE) trong một giao dịch → việc đã giao cho máy làm việc của máy chủ, hoặc None.
 pub async fn nhan_viec(kn: &mut PgConnection, loai: &[&str]) -> Result<Option<DaNhan>, sqlx::Error> {
     let mut gd = kn.begin().await?;
     let loai: Vec<String> = loai.iter().map(|x| x.to_string()).collect();
-    let hong: Vec<(i64, i32)> = sqlx::query_as(concat!(
-        "SELECT id, so_lan_nhan FROM viec WHERE ",
-        loc!(),
-        " AND trang_thai = 'dang_lam' AND han_thue < now() AND so_lan_nhan >= $2 FOR UPDATE SKIP LOCKED"
-    ))
-    .bind(&loai)
-    .bind(SO_LAN_TOI_DA)
-    .fetch_all(&mut *gd)
-    .await?;
-    for (id, so_lan) in hong {
-        ngung(&mut gd, id, so_lan).await?;
-    }
-    let chon: Option<i64> = sqlx::query_scalar(concat!(
-        "SELECT id FROM viec WHERE ",
-        loc!(),
-        " AND ((trang_thai = 'cho' AND (khong_truoc IS NULL OR khong_truoc <= now())) OR (trang_thai = 'dang_lam' AND han_thue < now()))
-         ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED"
-    ))
-    .bind(&loai)
-    .fetch_optional(&mut *gd)
-    .await?;
-    let Some(id) = chon else {
-        gd.commit().await?;
-        return Ok(None);
+    let hoi = viec_chung::Hoi {
+        loai: &loai,
+        thiet_bi: None,
+        nguoi: None,
+        dia_ban: None,
     };
-    // nhat_ky_truc_tiep = None qua ORM: JSON null khi đang có giá trị, trống thì để trống (như tuyến nhận việc của cửa)
-    let (lan_nhan, loai): (i32, String) = sqlx::query_as(
-        "UPDATE viec SET trang_thai = 'dang_lam', thiet_bi_nhan_id = NULL, so_lan_nhan = so_lan_nhan + 1,
-                han_thue = now() + make_interval(secs => $2::float8), bat_dau_luc = now(), tien_do = 0, thong_bao = '',
-                nhat_ky_truc_tiep = CASE WHEN nhat_ky_truc_tiep IS NULL THEN NULL ELSE 'null'::jsonb END
-          WHERE id = $1 RETURNING so_lan_nhan, loai",
-    )
-    .bind(id)
-    .bind(GIAY_THUE)
-    .fetch_one(&mut *gd)
-    .await?;
-    phat(&mut gd, id).await?;
+    let v = viec_chung::nhan(&mut Nen(&mut gd), &hoi, GIAY_THUE).await?;
     gd.commit().await?;
-    Ok(Some(DaNhan { id, lan_nhan, loai }))
+    Ok(v.map(|(v, ())| v))
 }
 
 /// viec.tra_lai(phiên, None, id, lần nhận): máy làm việc của máy chủ còn giữ đúng lần nhận đó → về `cho` (câu CAU_DUNG) → true.
 async fn tra_lai(kn: &mut PgConnection, v: &DaNhan) -> Result<bool, sqlx::Error> {
     let mut gd = kn.begin().await?;
-    let co: Option<i64> = sqlx::query_scalar(
-        "UPDATE viec SET trang_thai = 'cho', thiet_bi_nhan_id = NULL, han_thue = NULL, thong_bao = $3
-          WHERE id = $1 AND trang_thai = 'dang_lam' AND thiet_bi_nhan_id IS NULL AND so_lan_nhan = $2 RETURNING id",
-    )
-    .bind(v.id)
-    .bind(v.lan_nhan)
-    .bind(CAU_DUNG)
-    .fetch_optional(&mut *gd)
-    .await?;
-    if co.is_some() {
-        phat(&mut gd, v.id).await?;
-    }
+    let co = viec_chung::tra_lai(&mut Nen(&mut gd), v.id, v.lan_nhan).await?;
     gd.commit().await?;
-    Ok(co.is_some())
+    Ok(co)
 }
 
 async fn phat(kn: &mut PgConnection, id: i64) -> Result<(), sqlx::Error> {
