@@ -2,6 +2,9 @@
 //! của một dòng sổ theo dõi (routers/so_theo_doi.py), tệp cho máy thợ (routers/tho.py). Quyền và câu lỗi như bản Python, cùng thứ tự kiểm.
 //! Tệp không có trên đĩa (đã dọn khỏi bộ đệm — Python tải về từ Drive — hay mất thật) → nhường; chưa đặt TRUNG_TAM_KHO_TEP (Python 503)
 //! → nhường.
+//!
+//! Tệp / ảnh của đơn, ảnh đơn đang mở, PDF hồ sơ của sổ theo dõi ghi nhật ký lượt xem `xem_giay_to` (BM-7, [`ghi_xem`]): GET có ghi như
+//! tep/bao_cao.rs — một giao dịch, commit xong mới phát; công tắc mặc định về Python.
 
 use std::fs::{File, FileTimes};
 use std::io::{Read, Seek, SeekFrom};
@@ -9,15 +12,18 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use hyper::header::{self, HeaderName, HeaderValue};
-use sqlx::Row;
+use sqlx::types::Json;
+use sqlx::{PgConnection, Row};
 
+use super::bao_cao::{commit, giao_dich};
 use super::{TraTep, YeuCau, file_response, gt, quote, response_tep, xong};
+use crate::bang_py::CAU_XEM_GIAY_TO;
 use crate::csdl::json;
 use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, khong_co};
 use crate::tuyen::don::duoc_xem;
 use crate::tuyen::so_theo_doi as td;
-use crate::xac_thuc::kiem_quyen;
+use crate::xac_thuc::{Ai, kiem_quyen};
 
 /// kho_tep.CHAM_LAI_GIAY: `mo` đặt lại giờ sửa của tệp (thứ tự dọn bộ đệm) tối đa mỗi giờ một lần.
 const CHAM_LAI: Duration = Duration::from_secs(3600);
@@ -63,11 +69,60 @@ fn dau_tep<const N: usize>(f: &mut File) -> Kq<Vec<u8>> {
     Ok(b)
 }
 
+/// nhat_ky.ghi_xem: một dòng `xem_giay_to` cho mỗi (người, đối tượng, loại giấy, giờ) — đúng câu của bản Python (bang_py.rs).
+pub(super) async fn ghi_xem(
+    kn: &mut PgConnection,
+    ai: &Ai,
+    dia_ban_id: i64,
+    doi_tuong: &str,
+    doi_tuong_id: i64,
+    giay: &str,
+    ma: Option<&str>,
+) -> Kq<()> {
+    let mut sau = serde_json::Map::new();
+    sau.insert("giay".into(), giay.into());
+    if let Some(ma) = ma.filter(|m| !m.is_empty()) {
+        sau.insert("ma".into(), ma.into());
+    }
+    sqlx::query(CAU_XEM_GIAY_TO)
+        .bind(ai.nguoi_id)
+        .bind(ai.thiet_bi_id)
+        .bind(dia_ban_id)
+        .bind(doi_tuong)
+        .bind(doi_tuong_id.to_string())
+        .bind(Json(sau))
+        .bind(giay)
+        .execute(kn)
+        .await?;
+    Ok(())
+}
+
+/// routers/don_dkdd.GIAY_TEP
+fn giay_tep(loai: &str) -> &'static str {
+    match loai {
+        "don" => "PDF đơn",
+        "cccd" => "PDF CCCD",
+        "chu_ky" => "Chữ ký",
+        "truoc" => "Mặt trước CCCD",
+        "sau" => "Mặt sau CCCD",
+        _ => "Chữ ký chờ ghép",
+    }
+}
+
+/// routers/don_mo.TEN_ANH
+fn ten_anh(loai: &str) -> &'static str {
+    match loai {
+        "truoc" => "Mặt trước CCCD",
+        "sau" => "Mặt sau CCCD",
+        _ => "Chữ ký",
+    }
+}
+
 /// Câu đọc tệp của đơn theo cột tệp.
 macro_rules! cau_tep {
     ($cot:literal) => {
         concat!(
-            "SELECT d.ma, d.nguoi_dung_id, d.",
+            "SELECT d.ma, d.dia_ban_id, d.nguoi_dung_id, d.",
             $cot,
             " AS tid, t.sha256 FROM don_dkdd d LEFT JOIN tep t ON t.id = d.",
             $cot,
@@ -92,26 +147,22 @@ fn loai_tep(loai: &str) -> Option<(&'static str, &'static str, &'static str)> {
 /// GET /api/v1/don/{id}/tep/{loai} — don_dkdd.tep_don
 pub async fn tep_don(yc: &YeuCau<'_>) -> Kq<TraTep> {
     let id = yc.so(0)?;
-    let (cau, mut kieu, mut duoi) = loai_tep(yc.phan(1)?).ok_or(Loi::Nhuong("loại tệp lạ (FastAPI trả 422)"))?;
-    let (mut kn, ai) = yc.vao().await?;
-    duoc_xem(&mut kn, &ai, id).await?;
+    let loai = yc.phan(1)?;
+    let (cau, mut kieu, mut duoi) = loai_tep(loai).ok_or(Loi::Nhuong("loại tệp lạ (FastAPI trả 422)"))?;
+    let (mut gd, ai) = giao_dich(yc).await?;
+    duoc_xem(&mut gd, &ai, id).await?;
     let goc = goc(yc)?;
     let r = sqlx::query(cau)
         .bind(id)
-        .fetch_optional(&mut *kn)
+        .fetch_optional(&mut *gd)
         .await?
         .ok_or(Loi::Nhuong("đơn vừa bị xóa"))?;
-    // PDF đơn / CCCD của người khác: bản Python ghi nhật ký tai_ve (27/11/2026)
-    if matches!(yc.phan(1)?, "don" | "cccd") && r.try_get::<Option<i64>, _>("nguoi_dung_id")? != Some(ai.nguoi_id) {
-        return Err(Loi::Nhuong("PDF đơn của người khác: Python ghi nhật ký"));
-    }
     if r.try_get::<Option<i64>, _>("tid")?.is_none_or(|t| t == 0) {
         return Err(khong_co("Đơn này chưa có tệp đó."));
     }
     let ma: String = r.try_get("ma")?;
     let sha: Option<String> = r.try_get("sha256")?;
     let mut f = mo(&goc, &sha.ok_or(Loi::Nhuong("tệp của đơn không có trong bảng tep"))?)?;
-    let loai = yc.phan(1)?;
     if loai == "chu_ky_cho" && dau_tep::<3>(&mut f)? == b"\xff\xd8\xff" {
         (kieu, duoi) = ("image/jpeg", "chu_ky_cho.jpg");
     }
@@ -120,14 +171,17 @@ pub async fn tep_don(yc: &YeuCau<'_>) -> Kq<TraTep> {
     } else {
         duoi.to_string()
     };
+    // PDF đơn / CCCD của người khác: không đệm, lần xem lại cũng tới máy chủ (27/11/2026)
+    let khac = matches!(loai, "don" | "cccd") && r.try_get::<Option<i64>, _>("nguoi_dung_id")? != Some(ai.nguoi_id);
+    let luu = if khac { "private, no-store" } else { "private, max-age=600" };
+    ghi_xem(&mut gd, &ai, r.try_get("dia_ban_id")?, "don_dkdd", id, giay_tep(loai), Some(&ma)).await?;
     let tl = response_tep(f, kieu)?
-        .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=600"))
+        .dau(header::CACHE_CONTROL, HeaderValue::from_static(luu))
         .dau(
             header::CONTENT_DISPOSITION,
             gt(&format!("inline; filename*=UTF-8''{}", quote(&ten, b"/")))?,
         );
-    xong(kn).await?;
-    Ok(tl)
+    commit(gd, tl)
 }
 
 /// GET /api/v1/don-mo/{id}/anh/{loai} — don_mo.xem_anh
@@ -137,20 +191,18 @@ pub async fn anh_don_mo(yc: &YeuCau<'_>) -> Kq<TraTep> {
     if !matches!(loai, "truoc" | "sau" | "chu_ky") {
         return Err(Loi::Nhuong("loại ảnh lạ (FastAPI trả 422)"));
     }
-    let (mut kn, ai) = yc.vao().await?;
+    let (mut gd, ai) = giao_dich(yc).await?;
     let goc = goc(yc)?;
-    let r = sqlx::query("SELECT dia_ban_id, nguoi_dung_id, anh FROM don_mo WHERE id = $1")
+    let r = sqlx::query("SELECT dia_ban_id, anh FROM don_mo WHERE id = $1")
         .bind(id)
-        .fetch_optional(&mut *kn)
+        .fetch_optional(&mut *gd)
         .await?;
-    // đơn đang mở của ai cũng được, quyền xem ở địa bàn (27/11/2026); ảnh của người khác: bản Python ghi nhật ký tai_ve
+    // đơn đang mở của ai cũng được, quyền xem ở địa bàn (27/11/2026)
     let Some(r) = r else {
         return Err(khong_co("Không có đơn đang mở này."));
     };
-    kiem_quyen(&mut kn, &ai, r.try_get("dia_ban_id")?, false).await?;
-    if r.try_get::<i64, _>("nguoi_dung_id")? != ai.nguoi_id {
-        return Err(Loi::Nhuong("ảnh đơn đang mở của người khác: Python ghi nhật ký"));
-    }
+    let dia_ban_id: i64 = r.try_get("dia_ban_id")?;
+    kiem_quyen(&mut gd, &ai, dia_ban_id, false).await?;
     let anh = J::cot(json(&r, "anh")?)?;
     let goc_anh = match &anh {
         J::Dict(_) => anh.lay(loai),
@@ -172,27 +224,31 @@ pub async fn anh_don_mo(yc: &YeuCau<'_>) -> Kq<TraTep> {
     } else {
         "image/jpeg"
     };
+    ghi_xem(&mut gd, &ai, dia_ban_id, "don_mo", id, ten_anh(loai), None).await?;
     let tl = response_tep(f, kieu)?
         .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, no-store"))
         .dau(HeaderName::from_static("x-banin-sha256"), gt(sha)?);
-    xong(kn).await?;
-    Ok(tl)
+    commit(gd, tl)
 }
 
 /// GET /api/v1/so-theo-doi/{id}/ho-so/tep/{tep_id} — so_theo_doi.tep_ho_so
 pub async fn tep_ho_so(yc: &YeuCau<'_>) -> Kq<TraTep> {
     yc.khong_range()?;
     let (id, tep_id) = (yc.so(0)?, yc.so(1)?);
-    let (mut kn, ai) = yc.vao().await?;
-    let (_, _, ho_so_id) = td::ho_so_cua_dong(&mut kn, &ai, id).await?;
-    let Some(t) = td::tep_ho_so(&mut kn, ho_so_id).await?.into_iter().find(|t| t.id == tep_id) else {
+    let (mut gd, ai) = giao_dich(yc).await?;
+    let (ma, _, ho_so_id) = td::ho_so_cua_dong(&mut gd, &ai, id).await?;
+    let Some(t) = td::tep_ho_so(&mut gd, ho_so_id).await?.into_iter().find(|t| t.id == tep_id) else {
         return Err(khong_co("Hồ sơ của dòng này không có file đó — mở lại hộp Xem hồ sơ."));
     };
     let f = mo(&goc(yc)?, &t.sha256)?;
+    let dia_ban_id: i64 = sqlx::query_scalar("SELECT dia_ban_id FROM theo_doi_thua WHERE id = $1")
+        .bind(id)
+        .fetch_one(&mut *gd)
+        .await?;
+    ghi_xem(&mut gd, &ai, dia_ban_id, "theo_doi_thua", id, "PDF hồ sơ", Some(&ma)).await?;
     let tl = file_response(f, "application/pdf", Some(("inline", &t.ten)))?
         .dau(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=600"));
-    xong(kn).await?;
-    Ok(tl)
+    commit(gd, tl)
 }
 
 /// GET /api/v1/tho/tep/{sha256} — tho.tai_tep (quản trị viên / máy thợ)
