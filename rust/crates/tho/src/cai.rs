@@ -7,7 +7,8 @@
 //! banin-cai go  [--thu-muc <thư mục cài>] [--may-chu <địa chỉ>] [--giu-khoa]
 //! ```
 //!
-//! `cai`: ghép bằng mã ghép do quản trị viên tạo trên bản web (`POST /api/v1/dang-nhap/ma-ghep` — phiên tạm của bộ cài) → cấp khóa thợ
+//! `cai`: ghép bằng mã cài máy thợ do quản trị viên tạo trên bản web (trang Quản trị → Thiết bị; `POST /api/v1/dang-nhap/ma-ghep` — phiên
+//! tạm của bộ cài, máy chủ chỉ cho gọi đúng các tuyến dưới) → cấp khóa thợ
 //! (`POST /api/v1/quan-tri/may-tho`) → khóa vào Credential Manager mục `khoa tho <máy chủ>.BaNin` → đăng xuất phiên tạm. Mặc định khóa
 //! KHÔNG bao giờ in ra màn hình (cùng chính sách với `banin-tho dang-ky`): thử ghi Credential Manager trước khi ghép (không ghi được
 //! thì dừng, chưa cấp khóa nào), khóa vừa cấp mà không lưu được thì thu hồi thiết bị đó bằng phiên tạm; `--in-khoa`: không lưu mà in
@@ -54,7 +55,7 @@ pub struct ThamSo {
 pub fn tro_giup() -> String {
     format!(
         "Cách dùng:\n  {PROG} cai --may-chu <địa chỉ> [--ma-ghep <mã | liên kết ghép>] [--thu-muc <thư mục cài>] [--goc <thư mục dự án>]\n                [--ten <tên máy thợ>] [--khong-tu-chay] [--in-khoa]\n  {PROG} go [--thu-muc <thư mục cài>] [--may-chu <địa chỉ>] [--giu-khoa]\n\n\
-cai: ghép máy này với máy chủ trung tâm bằng mã ghép quản trị viên tạo trên bản web, cấp khóa thợ, tải bộ nhị phân máy thợ\n     máy chủ đang phát (kiểm sha256), đăng ký tác vụ Task Scheduler \"BaNin\\May tho\" chạy khi đăng nhập Windows.\n     Không có --ma-ghep thì dùng khóa thợ đã lưu ở Credential Manager (cài lại / sửa).\n\
+cai: ghép máy này với máy chủ trung tâm bằng mã cài máy thợ quản trị viên tạo trên bản web, cấp khóa thợ, tải bộ nhị phân máy thợ\n     máy chủ đang phát (kiểm sha256), đăng ký tác vụ Task Scheduler \"BaNin\\May tho\" chạy khi đăng nhập Windows.\n     Không có --ma-ghep thì dùng khóa thợ đã lưu ở Credential Manager (cài lại / sửa).\n\
 go:  gỡ tác vụ, xóa khóa thợ khỏi Credential Manager (trừ --giu-khoa), xóa các tệp đã cài.\n\n  --may-chu   https://… (http:// chỉ nhận tới chính máy này — localhost, 127.0.0.1: mã ghép, khóa thợ, nhị phân không đi kênh không mã hóa)\n  --thu-muc   mặc định {}\n  --goc       thư mục dự án Bá Nin (có scripts\\ và data\\templates\\); mặc định tìm từ thư mục đang đứng\n  --in-khoa   cai: không lưu khóa vừa cấp vào Credential Manager mà in ra màn hình một lần, để tự đặt vào biến môi trường\n              TRUNG_TAM_KHOA_THO (khi tài khoản Windows không ghi được Credential Manager); mặc định khóa không bao giờ in ra\n",
         tep::chu(&thu_muc_mac_dinh())
     )
@@ -216,7 +217,11 @@ fn ghep(may_chu: &str, ma: &str, ten: &str, luu: Option<&str>) -> Result<(String
     // nhật ký) mà thu hồi luôn thiết bị vừa cấp — không để lại khóa mồ côi còn hiệu lực trên máy chủ.
     let kq = (|| {
         let tl = kq.map_err(|e| match e {
-            Loi::MayChu { ma: Some(403), .. } => "Mã ghép phải do quản trị viên tạo — chỉ quản trị viên cấp được khóa thợ.".to_string(),
+            Loi::MayChu { ma: Some(403), .. } => {
+                "Mã ghép phải là mã cài máy thợ do quản trị viên tạo (bản web: Quản trị → Thiết bị → Mã cài \
+                                                  máy thợ) — mã ghép điện thoại không cấp được khóa thợ."
+                    .to_string()
+            }
             e => format!("Không cấp được khóa thợ: {e}"),
         })?;
         let khoa_tho = tl.lay("khoa").and_then(J::chu).unwrap_or_default().to_string();
@@ -331,7 +336,7 @@ fn cai(a: &ThamSo) -> Result<(), String> {
             .filter(|x| !x.is_empty())
             .ok_or_else(|| {
                 format!(
-                    "Máy này chưa có khóa thợ cho {may_chu} — quản trị viên tạo mã ghép trên bản web (trang Tiếp nhận / Nhập đơn) rồi chạy: \
+                    "Máy này chưa có khóa thợ cho {may_chu} — quản trị viên tạo mã cài máy thợ trên bản web (Quản trị → Thiết bị) rồi chạy: \
                      {PROG} cai --may-chu {may_chu} --ma-ghep <mã>"
                 )
             })?,

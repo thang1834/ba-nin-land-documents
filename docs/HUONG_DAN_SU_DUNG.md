@@ -105,6 +105,7 @@ Từ 16/11/2026 các trang làm việc chạy trên **máy chủ trung tâm**, d
 - Máy dùng chung: xong việc mở thanh bên, bấm "Đăng xuất".
 - App Bá Nin: giữ đăng nhập trên máy (30 ngày kể từ lần đăng nhập); đăng xuất ở trang **Cài đặt**.
 - Mất máy hoặc nghi lộ tài khoản: báo quản trị viên thu hồi thiết bị (trang Quản trị → Thiết bị) — thiết bị đó bị từ chối ngay ở lần gọi kế tiếp.
+- Cài máy thợ bằng `banin-cai.exe` (quản trị viên, từ 28/11/2026): trang Quản trị → Thiết bị, nút **＋** (*Mã cài máy thợ*) hiện mã dùng một lần, hạn 10 phút — bấm **Chép** rồi dán vào lệnh cài. Mã QR **Ghép điện thoại** của trang Tiếp nhận / Nhập đơn không cài được máy thợ.
 
 **Bản đồ khi mất mạng (app Bá Nin từ bản 0.8.0):** mỗi lần mở app có mạng, app tự lưu bản đồ của địa bàn đang chọn trên máy (lần đầu vài phút, sau đó chỉ tờ có thay đổi). Mất mạng thì trang **Bản đồ** vẫn xem được từng tờ hay tất cả tờ, bấm thửa xem thông tin, đầu trang có dòng **Không có mạng** ghi lúc lưu; mở app lúc mất mạng thì app vào thẳng trang Bản đồ. Quy chủ, tìm theo tên chủ và các trang khác cần mạng; ảnh nền vệ tinh chỉ có ở chỗ đã xem. Đăng xuất thì bản đồ lưu trên máy bị xóa. Trình duyệt thường không lưu.
 

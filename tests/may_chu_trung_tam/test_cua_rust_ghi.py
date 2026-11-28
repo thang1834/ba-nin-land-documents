@@ -260,6 +260,12 @@ BUOC = [
     B('ma_ghep_goc', 'nv', 'POST', '/api/v1/ma-ghep', 'python', json={'goc': 'http://a.b:8000', 'trang': 'chup'}, bo=MA_GHEP),
     B('ma_ghep_goc_sai', 'nv', 'POST', '/api/v1/ma-ghep', json={'goc': 'ftp://x', 'trang': 'x'}),
     B('ma_ghep_tho', 'tho', 'POST', '/api/v1/ma-ghep', json={}),
+    # mục đích của mã (BM-5): mã điện thoại cửa tự làm; mã cài máy thợ (kiểm quản trị viên, nhật ký ghi mục đích) nhường Python
+    B('ma_ghep_dien_thoai', 'nv', 'POST', '/api/v1/ma-ghep', json={'muc_dich': 'dien_thoai'}, bo=MA_GHEP),
+    B('ma_ghep_cai', 'admin', 'POST', '/api/v1/ma-ghep', 'python', json={'muc_dich': 'cai_may_tho'}, bo=MA_GHEP),
+    B('ma_ghep_cai_nv', 'nv', 'POST', '/api/v1/ma-ghep', 'python', json={'muc_dich': 'cai_may_tho'}),
+    B('ma_ghep_muc_dich_sai', 'nv', 'POST', '/api/v1/ma-ghep', json={'muc_dich': 'quan_tri'}),
+    B('ma_ghep_muc_dich_null', 'nv', 'POST', '/api/v1/ma-ghep', json={'muc_dich': None}),
     B('dang_xuat', 'nv_xuat', 'POST', '/api/v1/dang-xuat', content=b'{', headers=JSON),
     B('dang_xuat_lai', 'nv_xuat', 'POST', '/api/v1/dang-xuat'),
     B('dang_xuat_khoa', 'khoa', 'POST', '/api/v1/dang-xuat'),

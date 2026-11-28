@@ -15,6 +15,8 @@ export interface NguoiDung {
   quyen: { dia_ban: string; vai: VaiDiaBan }[]
 }
 export interface DiaBan { id: number; ma: string; ten_tinh: string; ten_xa: string }
+/** POST /api/v1/ma-ghep {muc_dich: 'cai_may_tho'}: mã một lần cho bộ cài banin-cai (docs/may-chu-trung-tam.md mục 5n). */
+export interface MaCai { ma: string; het_han_luc: string; giay: number }
 export interface ThietBi {
   id: number; nguoi_dung_id: number; ten: string; loai: string; ban_app: number | null
   tao_luc: string; dung_cuoi_luc: string; thu_hoi_luc: string | null
@@ -144,6 +146,8 @@ export function taoQuanTri() {
     nguoi: [] as NguoiDung[],
     diaBan: [] as DiaBan[],
     thietBi: [] as ThietBi[],
+    /** Mã cài máy thợ vừa tạo (mục Thiết bị). */
+    maCai: null as MaCai | null,
     nhatKy: [] as DongNhatKy[],
     /** Số dòng nhật ký khớp bộ lọc (mọi trang), trang đang xem (từ 1), cỡ trang. */
     tongNhatKy: 0,
@@ -246,6 +250,13 @@ export function taoQuanTri() {
     }, `Đã thu hồi máy "${tb.ten}".`)
   }
 
+  /** Mã cài máy thợ: chỉ phiên bộ cài banin-cai đổi được mã này lấy khóa thợ (điện thoại quét mã ghép thường không cấp được khóa). */
+  async function taoMaCai() {
+    return lam(async () => {
+      tt.maCai = await trungTam.post<MaCai>('/api/v1/ma-ghep', { muc_dich: 'cai_may_tho' })
+    })
+  }
+
   let luotNap = 0
   /** Một trang nhật ký (từ 1) theo bộ lọc tt.loc và cỡ trang tt.coTrangNhatKy — máy chủ chia trang, trả kèm tổng số dòng. Đổi bộ lọc /
    *  trang giữa lúc đang tải thì bỏ lượt cũ. */
@@ -272,5 +283,5 @@ export function taoQuanTri() {
     return trungTam.taiFile(`/api/v1/nhat-ky/xuat${q && `?${q}`}`, 'nhat_ky.xlsx')
   }
 
-  return { tt, nap, themNguoi, suaNguoi, datQuyen, napThietBi, thuHoi, napNhatKy, chiTietNhatKy, xuatNhatKy, emailCua, tenXa, laToi }
+  return { tt, nap, themNguoi, suaNguoi, datQuyen, napThietBi, thuHoi, taoMaCai, napNhatKy, chiTietNhatKy, xuatNhatKy, emailCua, tenXa, laToi }
 }

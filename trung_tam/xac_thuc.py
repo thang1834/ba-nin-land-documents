@@ -24,7 +24,9 @@ cả app, không làm.
 Phiên điện thoại (BM-5, 28/11/2026): phiên đăng nhập bằng mã ghép (routers/dang_nhap.py) của điện thoại — trang Bá Nin · Điện thoại của bản
 web, app Bá Nin Quét — mang cờ `chi_dien_thoai` do máy chủ gán lúc đăng nhập: chỉ gọi được TUYEN_CUA_DIEN_THOAI (chụp / gửi hồ sơ, CCCD +
 ký, ký bù, lô đơn, tripod, bản đồ xem không cần mạng), tuyến khác 403; hạn HAN_PHIEN_DIEN_THOAI tính từ lần dùng cuối (gia hạn như phiên
-web), không quá TRAN_PHIEN_WEB từ lúc đăng nhập. Phiên đăng nhập Google không đổi."""
+web), không quá TRAN_PHIEN_WEB từ lúc đăng nhập. Phiên đăng nhập Google không đổi. Mục đích của mã do NGƯỜI TẠO chọn trên máy tính
+(`ma_ghep.muc_dich`), không theo loại thiết bị máy khách tự khai: mã cài máy thợ (chỉ quản trị viên tạo được — trang Quản trị → Thiết bị) cho
+phiên `chi_cai_may_tho` của bộ cài `banin-cai` (rust/crates/tho/src/cai.rs), chỉ gọi được TUYEN_CUA_CAI_MAY_THO, hạn HAN_PHIEN_CAI_MAY_THO."""
 
 import hashlib
 import secrets
@@ -84,6 +86,14 @@ TUYEN_CUA_DIEN_THOAI = frozenset({
 })
 HAN_PHIEN_DIEN_THOAI = timedelta(hours=72)  # phiên điện thoại: hạn tính từ lần dùng cuối (cửa Rust xac_thuc.rs viết cùng số)
 CAU_DIEN_THOAI = 'Điện thoại ghép bằng mã chỉ dùng để chụp, gửi hồ sơ và ký — việc này làm trên máy tính.'
+# Phiên của mã cài máy thợ (cờ chi_cai_may_tho): đúng các tuyến bộ cài gọi — cấp khóa thợ, thu hồi thiết bị vừa cấp khi không lưu được
+# khóa, đăng xuất phiên tạm (cửa Rust xac_thuc.rs TUYEN_CUA_CAI_MAY_THO chép cùng bảng). Tuyến vẫn đòi quản trị viên như thường.
+TUYEN_CUA_CAI_MAY_THO = frozenset({
+    ('POST', '/api/v1/quan-tri/may-tho'), ('POST', '/api/v1/quan-tri/thiet-bi/{id_}/thu-hoi'), ('POST', '/api/v1/dang-xuat'),
+})
+HAN_PHIEN_CAI_MAY_THO = timedelta(hours=1)  # phiên tạm của bộ cài: hạn từ lúc ghép, không gia hạn (bộ cài đăng xuất ngay sau khi cấp khóa)
+CAU_CAI_MAY_THO = 'Mã cài máy thợ chỉ dùng để bộ cài banin-cai cấp khóa thợ.'
+MUC_DICH_MA_GHEP = ('dien_thoai', 'cai_may_tho')
 
 
 def _mau_tuyen(request):
@@ -101,11 +111,9 @@ def tuyen_cua_dien_thoai(request):
     return _mau_tuyen(request) in TUYEN_CUA_DIEN_THOAI
 
 
-def chi_dien_thoai(loai_thiet_bi, nguoi):
-    """Phiên đăng nhập bằng mã ghép có phải phiên điện thoại không — máy chủ gán theo đường đăng nhập (mọi phiên Google: không). Chỉ một
-    ngoại lệ: bộ cài máy thợ `banin-cai` (rust/crates/tho/src/cai.rs — máy Windows, mã ghép của quản trị viên) ghép bằng mã để cấp khóa thợ
-    (POST /api/v1/quan-tri/may-tho), nên máy tính (windows / mac) ghép bằng mã của quản trị viên giữ phiên đầy đủ như trước."""
-    return not (loai_thiet_bi in ('windows', 'mac') and nguoi.vai == 'admin')
+def tuyen_cua_cai_may_tho(request):
+    """Như tuyen_cua_tho, cho phiên của mã cài máy thợ (TUYEN_CUA_CAI_MAY_THO)."""
+    return _mau_tuyen(request) in TUYEN_CUA_CAI_MAY_THO
 
 
 @dataclass
@@ -154,9 +162,11 @@ def kiem_ban_app(request: Request):
     return ban
 
 
-def dang_nhap(phien, cau_hinh, claims, ten_thiet_bi, loai_thiet_bi, thiet_bi_id=None, ban_app=None, ma_ghep=False):
+def dang_nhap(phien, cau_hinh, claims, ten_thiet_bi, loai_thiet_bi, thiet_bi_id=None, ban_app=None, ma_ghep=None):
     """claims đã kiểm → (chuỗi phiên, PhienDangNhap, NguoiDung, ThietBi). thiet_bi_id: app đã có thiết bị từ lần trước (của đúng
-    người này, chưa thu hồi) thì dùng lại, không thì tạo thiết bị mới. ma_ghep: đăng nhập bằng mã ghép → phiên điện thoại (chi_dien_thoai)."""
+    người này, chưa thu hồi) thì dùng lại, không thì tạo thiết bị mới. ma_ghep: đăng nhập bằng mã ghép — mục đích của mã
+    (MUC_DICH_MA_GHEP, người tạo chọn): 'cai_may_tho' → phiên của bộ cài (chi_cai_may_tho), mọi giá trị khác → phiên điện thoại
+    (chi_dien_thoai). Loại thiết bị máy khách khai không đổi quyền của phiên."""
     nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == claims['email'].strip().lower())).scalar()
     if nd is None:
         raise LoiApi(403, CHUA_DUOC_CAP, 'Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.')
@@ -175,10 +185,13 @@ def dang_nhap(phien, cau_hinh, claims, ten_thiet_bi, loai_thiet_bi, thiet_bi_id=
         tb.ten, tb.loai, tb.ban_app, tb.dung_cuoi_luc = ten_thiet_bi, loai_thiet_bi, ban_app, func.now()
     phien.flush()
     chuoi = secrets.token_urlsafe(32)
-    dt = ma_ghep and chi_dien_thoai(loai_thiet_bi, nd)
-    han = (HAN_PHIEN_DIEN_THOAI if dt else min(timedelta(hours=cau_hinh.han_phien_web_gio), TRAN_PHIEN_WEB) if loai_thiet_bi == 'web'
+    cai = ma_ghep == 'cai_may_tho'
+    dt = ma_ghep is not None and not cai
+    han = (HAN_PHIEN_DIEN_THOAI if dt else HAN_PHIEN_CAI_MAY_THO if cai
+           else min(timedelta(hours=cau_hinh.han_phien_web_gio), TRAN_PHIEN_WEB) if loai_thiet_bi == 'web'
            else timedelta(days=cau_hinh.han_phien_ngay))
-    pdn = M.PhienDangNhap(thiet_bi_id=tb.id, bam=bam(chuoi), het_han_luc=func.now() + han, chi_dien_thoai=dt)
+    pdn = M.PhienDangNhap(thiet_bi_id=tb.id, bam=bam(chuoi), het_han_luc=func.now() + han, chi_dien_thoai=dt,
+                          chi_cai_may_tho=cai)
     phien.add(pdn)
     phien.flush()
     phien.refresh(pdn)
@@ -269,12 +282,14 @@ def _nguoi(request, phien, ban):
         raise LoiApi(403, KHONG_DU_QUYEN, 'Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi.')
     if pdn.chi_dien_thoai and not tuyen_cua_dien_thoai(request):
         raise LoiApi(403, KHONG_DU_QUYEN, CAU_DIEN_THOAI)
+    if pdn.chi_cai_may_tho and not tuyen_cua_cai_may_tho(request):
+        raise LoiApi(403, KHONG_DU_QUYEN, CAU_CAI_MAY_THO)
     # dòng đang bị yêu cầu khác của cùng máy giữ (vd Mở trên Google Sheets, hàng chục giây) thì bỏ qua: chỉ là mốc giờ, không đáng chờ
     phien.execute(update(M.ThietBi).where(M.ThietBi.id == select(M.ThietBi.id)
                                           .where(M.ThietBi.id == tb.id, M.ThietBi.dung_cuoi_luc < func.now() - CHAM_DUNG_CUOI)
                                           .with_for_update(key_share=True, skip_locked=True).scalar_subquery())
                   .values(dung_cuoi_luc=func.now(), **({'ban_app': ban} if ban is not None else {})))
-    if tb.loai == 'web' or pdn.chi_dien_thoai:
+    if (tb.loai == 'web' or pdn.chi_dien_thoai) and not pdn.chi_cai_may_tho:     # phiên tạm của bộ cài: không gia hạn
         han = HAN_PHIEN_DIEN_THOAI if pdn.chi_dien_thoai else timedelta(hours=request.app.state.cau_hinh.han_phien_web_gio)
         moi_han = func.least(func.now() + han, M.PhienDangNhap.tao_luc + TRAN_PHIEN_WEB, type_=DateTime(timezone=True))
         phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.id == select(M.PhienDangNhap.id)

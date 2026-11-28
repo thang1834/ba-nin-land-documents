@@ -162,6 +162,8 @@ class PhienDangNhap(Base):
     xoay_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # phiên tạo từ mã ghép cho điện thoại (BM-5): chỉ gọi được xac_thuc.TUYEN_CUA_DIEN_THOAI, hạn xac_thuc.HAN_PHIEN_DIEN_THOAI tính từ lần dùng cuối
     chi_dien_thoai: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
+    # phiên tạo từ mã cài máy thợ (ma_ghep.muc_dich 'cai_may_tho'): chỉ gọi được xac_thuc.TUYEN_CUA_CAI_MAY_THO, hạn HAN_PHIEN_CAI_MAY_THO
+    chi_cai_may_tho: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
 
 
 class NhatKy(Base):
@@ -738,6 +740,8 @@ class MaGhep(Base):
     het_han_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     dung_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))    # thiết bị vừa ghép
+    # người tạo chọn lúc tạo (BM-5): 'dien_thoai' → phiên điện thoại; 'cai_may_tho' (chỉ quản trị viên) → phiên của bộ cài banin-cai
+    muc_dich: Mapped[str] = mapped_column(String(20), nullable=False, server_default='dien_thoai')
 
 
 class TepTaiLen(Base):
