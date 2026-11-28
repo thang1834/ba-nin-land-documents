@@ -631,6 +631,14 @@ def ca_nhap_don(them, rd):
         than = NF.DonForm(mau=rd.choice(['dat_o', 'nn1', 'nnN', 'nnN', 'la']), du_lieu=o, tb={'so': 'a\x03', 'ngay': rd.choice(['', '2026-11-01', 'x', '2026-13-01']), 'xac_nhan': 'ok\n'})
         them('chuan_bi_don', than.model_dump(), CU.HOM_NAY)
         them('chuan_bi_thong_bao', than.model_dump())
+    # DuLieu.chung_quyen (27/11/2026, Mẫu số 15a): None, rỗng, có người (ký tự điều khiển, ô thiếu), "{{" trong một ô, trần 50 dòng —
+    # không dùng rd để ca sau giữ nguyên
+    nguoi = {'ho_ten': 'Trần\x0bB', 'nam_sinh': '1970', 'loai_giay_to': 'CCCD', 'so_giay_to': '024080000001', 'ngay_cap': '01/02/2021',
+             'noi_cap': 'Cục CS', 'dia_chi': 'Thôn A\x7f'}
+    for cq in (None, [], [nguoi], [{'ho_ten': 'C'}, nguoi], [{'dia_chi': 'a {{x}}'}], [{'noi_cap': '}}'}], [nguoi] * NF.SO_THANH_VIEN_TOI_DA):
+        for mau in ('dat_o', 'nn1', 'nnN'):
+            than = NF.DonForm(mau=mau, du_lieu={'ho_ten': 'A\x01', 'thoi_diem_ngay': '1993-05-06', 'chung_quyen': cq})
+            them('chuan_bi_don', than.model_dump(), CU.HOM_NAY)
     gd1 = {'1_2': {'TDP': 'An Đức', 'Sheet nguồn': 'Đất khác', 'Tên chủ': '', 'Thông tin chủ': 'A', 'Diện tích': '1436.3', 'Mã loại đất': 'ONT'}, '3_4': {'Tên chủ': 'B'}, '5_6': {}}
     for co in (True, False):
         them('ket_qua_thua', gd1, co, [{'to': t, 'thua': u} for t, u in (('1', '2'), ('001', '2.0'), ('3', '4'), ('', '2'), ('9', '9'), ('5\x00', '6'), ('5', '6'))])

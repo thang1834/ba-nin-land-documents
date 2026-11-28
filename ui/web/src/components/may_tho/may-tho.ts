@@ -4,7 +4,7 @@
 // sổ theo dõi nền do chính máy chủ chạy ngay (VIEC_MAY_CHU — trung_tam/lam_viec.py). Thuần
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
-import { trungTam } from '../../api/trung-tam'
+import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
@@ -141,8 +141,8 @@ export interface MayThoCuaToi {
 /** quan_tri false: người dùng thường — trang ẩn nút chạy OCR / công tắc model OCR. dich: máy thợ sẽ nhận việc gọi 9router; cau: vì sao chưa có. */
 export interface TinhTrangMayTho { quan_tri: boolean; may: MayThoCuaToi[]; dich: MayThoCuaToi | null; cau: string }
 /** cungMay (trang Chạy bước OCR): không có máy thợ của mình trên máy này thì nhận máy thợ cùng máy của quản trị viên khác (như Bước 4). */
-export const tinhTrangMayTho = (tenMay: string, cungMay = false) =>
-  trungTam.get<TinhTrangMayTho>('/api/v1/may-tho/cua-toi', { ten_may: tenMay || undefined, cung_may: cungMay || undefined })
+export const tinhTrangMayTho = (tenMay: string, cungMay = false, tc?: TuyChonDoc) =>
+  trungTam.get<TinhTrangMayTho>('/api/v1/may-tho/cua-toi', { ten_may: tenMay || undefined, cung_may: cungMay || undefined }, tc)
 /** Dòng "9router trên máy này: …" của máy thợ đích (thay nút Kiểm kết nối OCR của bản trên máy). */
 export function cau9Router(m: MayThoCuaToi | null): string {
   if (!m) return ''
