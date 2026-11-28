@@ -1,7 +1,8 @@
 # Tao CSDL PostgreSQL cho may chu trung tam tren may dev (chay MOT lan; chay lai thi doi mat khau role va ghi lai file env).
 #   powershell -ExecutionPolicy Bypass -File trung_tam\tao_csdl_dev.ps1 [-Cong 5432] [-PsqlExe "C:\Program Files\PostgreSQL\18\bin\psql.exe"]
 # psql se hoi mat khau tai khoan "postgres" ngay trong cua so nay (khong luu, khong ghi vao dau).
-# Tao role banin_dev (mat khau ngau nhien sinh tai cho) + hai CSDL banin_dev (chay thu) va banin_thu (pytest),
+# Tao role banin_dev (mat khau ngau nhien sinh tai cho; quyen CREATEDB tu 29/11/2026 - pytest chay song song tu tao banin_thu_gw0...)
+# + hai CSDL banin_dev (chay thu) va banin_thu (pytest),
 # ghi chuoi ket noi vao .secrets\trung_tam.env (thu muc .secrets khong vao git). docs/may-chu-trung-tam.md muc 2.
 param(
     [int]$Cong = 5432,
@@ -28,6 +29,7 @@ DO `$`$BEGIN
     ALTER ROLE banin_dev LOGIN PASSWORD '$mk';
   END IF;
 END`$`$;
+ALTER ROLE banin_dev CREATEDB;
 SELECT 'CREATE DATABASE banin_dev OWNER banin_dev ENCODING ''UTF8''' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'banin_dev')\gexec
 SELECT 'CREATE DATABASE banin_thu OWNER banin_dev ENCODING ''UTF8''' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'banin_thu')\gexec
 "@

@@ -67,7 +67,10 @@ def url_thu():
     if not url:
         pytest.skip('chưa có CSDL thử TRUNG_TAM_DB_THU (chạy trung_tam/tao_csdl_dev.ps1 một lần)')
     http_that.kiem_csdl_thu(url)
-    return http_that.csdl_cua_tien_trinh(url)       # chạy song song: CSDL riêng mỗi tiến trình
+    try:
+        return http_that.csdl_cua_tien_trinh(url)       # chạy song song: CSDL riêng mỗi tiến trình
+    except http_that.ThieuQuyenTaoCsdl as e:            # lý do có chữ TRUNG_TAM_DB_THU: bảng ca bỏ qua tính "thiếu CSDL thử" (CI đỏ)
+        pytest.skip(str(e))
 
 
 KHOA_LUOT = 20261115            # số của khóa — tùy chọn, chỉ cần mọi lượt pytest dùng cùng một số
