@@ -7,7 +7,7 @@
 | Phiên bản / ngày | 0.1 — 28/11/2026 |
 | Trạng thái | **Bản nháp — chờ người dùng duyệt** |
 
-Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm quy tắc mới — thêm ở cuối). *Nơi thực thi* ghi file và hàm Python; nhiều quy tắc có bản Rust song song đang tắt, không ghi ở đây. *Test kiểm* ghi file test (và tên ca khi đã đối chiếu); "chưa xác định" nghĩa là người viết chưa tìm ra ca test riêng. Ngày trong ngoặc là ngày người dùng chốt theo tài liệu kỹ thuật.
+Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm quy tắc mới — thêm ở cuối). *Nơi thực thi* ghi file và hàm Python; nhiều quy tắc có bản Rust song song đang tắt, không ghi ở đây. *Test kiểm* ghi file test (và tên ca khi đã đối chiếu). Ngày trong ngoặc là ngày người dùng chốt theo tài liệu kỹ thuật.
 
 ## Tóm tắt
 
@@ -19,7 +19,7 @@ Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm qu
 | BR-04 | Phân loại thửa ở Bước 1 theo mã đất chính và chủ | Excel |
 | BR-05 | Thửa về thôn theo tờ bản đồ; tờ chung tính cho mọi thôn | Excel, báo cáo |
 | BR-06 | Đơn vị OCR là thôn; mỗi lần chỉ OCR hồ sơ mới | OCR |
-| BR-07 | Chỉ quản trị viên xếp việc gọi 9router | OCR, quyền |
+| BR-07 | Chỉ quản trị viên bấm chạy OCR Bước 4; hồ sơ Chuyển vào OCR thì máy chủ tự xếp | OCR, quyền |
 | BR-08 | Dòng đạt chuẩn = *Đã kiểm* và đủ C, D, I, J | Báo cáo |
 | BR-09 | O / P / Q ghi theo thẻ GT của người khác khi GCN không chuyển quyền | OCR, rà soát |
 | BR-10 | GCN đã chuyển quyền: người nhận vào H–N, O / P / Q / R để trống | OCR, rà soát |
@@ -90,11 +90,11 @@ Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm qu
 - **Nơi thực thi:** `scripts/config.py` `don_vi_ocr`, `ho_so_da_ocr`; `scripts/4_ocr_processor.py`.
 - **Test kiểm:** `tests/test_ocr_theo_don_vi.py`.
 
-### BR-07 — Chỉ quản trị viên xếp việc gọi 9router
+### BR-07 — Chỉ quản trị viên bấm chạy OCR Bước 4; hồ sơ Chuyển vào OCR thì máy chủ tự xếp
 
-- **Phát biểu:** Việc gọi model OCR qua 9router (Bước 4 *OCR mới*, *OCR đơn ĐKĐĐ*; *Đối chiếu bằng model OCR* ở trang Đổi tên) chỉ quản trị viên xếp, chạy trên máy thợ của chính họ. Người khác vẫn đưa hồ sơ lên, rà soát, *Chỉ tạo lại bảng rà soát* được.
+- **Phát biểu:** Ở trang **Chạy bước OCR**, chỉ quản trị viên bấm **▶ Chạy** của khung *Bước 4 — OCR hồ sơ quét* ở chế độ *OCR mới* / *OCR đơn ĐKĐĐ*; việc chạy trên máy thợ của chính họ. Ở trang Đổi tên, chỉ quản trị viên bật *Đối chiếu bằng model OCR* hay chọn thư mục bất kỳ trên máy. Người khác thấy *Chạy OCR: nhờ quản trị viên*, vẫn đưa hồ sơ lên, rà soát, *Chỉ tạo lại bảng rà soát* được. **Ngoại lệ:** nhân viên có quyền sửa bấm **Chuyển vào OCR** ở **Tiếp nhận hồ sơ** hay **Nhập đơn đăng ký** thì máy chủ **tự xếp** một việc OCR mỗi thôn (gộp vào việc còn chờ của thôn đó nếu có) — không qua bước kiểm quản trị viên, và việc không nhắm máy thợ của ai: máy thợ nào nhận việc OCR cũng lấy được.
 - **Lý do:** Ảnh hồ sơ đi ra nhà cung cấp model và tốn hạn mức tài khoản (chốt 18/11/2026).
-- **Nơi thực thi:** `trung_tam/may_tho.py` `kiem_quyen_llm`; `trung_tam/routers/viec.py`.
+- **Nơi thực thi:** `trung_tam/may_tho.py` `kiem_quyen_llm` (gọi ở `xep_ocr` — nút **▶ Chạy** Bước 4 — và ở `trung_tam/routers/viec.py` `tao_viec`); việc tự xếp: `trung_tam/tiep_nhan.py` `xep_viec_ocr` (gọi từ `chuyen` của Tiếp nhận và từ `trung_tam/routers/don_dkdd.py` khi chuyển đơn).
 - **Test kiểm:** `tests/may_chu_trung_tam/test_may_tho.py`, `tests/may_chu_trung_tam/test_may_tho_doi_ten.py`.
 
 ### BR-08 — Dòng đạt chuẩn
@@ -116,7 +116,7 @@ Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm qu
 - **Phát biểu:** Trang *Những thay đổi* có chuyển nhượng / tặng cho / thừa kế / phân chia… thì **người nhận ở câu cuối** là chủ sử dụng hiện tại: ghi vào H–N; O / P / Q / R **để trống**; chủ cũ không lập dòng. Dòng tô xanh để người rà soát đối chiếu.
 - **Lý do:** Người dùng chốt 10/11/2026 (trước đó người nhận ghi ở O / P / Q / R).
 - **Nơi thực thi:** `scripts/ocr/validate.py`.
-- **Test kiểm:** `tests/test_cachnhap.py`, `tests/test_ocr_modules.py` (chưa xác định ca riêng).
+- **Test kiểm:** `tests/test_cachnhap.py` (`test_chuyen_quyen_nguoi_nhan_vao_h_den_l_o_den_r_trong`).
 
 ### BR-11 — Địa chỉ và tờ bản đồ địa chính
 
@@ -127,14 +127,14 @@ Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm qu
 
 ### BR-12 — Người đã chết
 
-- **Phát biểu:** Người đã chết thì ô I ghi **Chết** (trang Rà soát OCR: chọn **Chết** ở ô đó). Báo cáo ghi "Chết", dòng không tính thiếu I; BC / BD / BE để trống.
+- **Phát biểu:** Người đã chết thì ô I ghi **Chết** (trang Rà soát OCR: chọn **Chết** ở ô đó; máy không bao giờ tự ghi). Báo cáo ghi "Chết", dòng không tính thiếu I; BC / BD / BE trống như mọi dòng có I không phải CCCD 12 số (BC, BD là công thức của mẫu; BE = 2 chỉ khi I là CCCD 12 số).
 - **Lý do:** Người chết không có CCCD nhưng dòng vẫn phải vào báo cáo.
-- **Nơi thực thi:** `scripts/5_export_ocr_report.py`.
+- **Nơi thực thi:** hằng `scripts/ocr/validate.py` `I_CHET`; ô chọn ở `ui/core/ra_soat.py` (`LUA_CHON_CO_DINH`).
 - **Test kiểm:** `tests/test_ocr_modules.py` (`test_write_report_i_chet`).
 
 ### BR-13 — Chia / gộp phiên rà soát
 
-- **Phát biểu:** Chia: máy chia đều hồ sơ theo thứ tự bảng, mỗi phần một khúc liền, cân theo số dòng; mặc định chỉ giao hồ sơ còn dòng *Chưa kiểm*. Gộp: ô chỉ một bên sửa → *Tự gộp*; hai bên sửa khác nhau → *Xung đột*, người dùng **phải chọn** giá trị; dòng thêm / dòng xóa chọn từng dòng. Bảng chính **sao lưu trước** khi ghi, mỗi lần gộp có nhật ký. Gộp lại một bảng đã gộp không nhân đôi dòng.
+- **Phát biểu:** Chia: máy chia đều hồ sơ theo thứ tự bảng, mỗi phần một khúc liền, cân theo số dòng; mặc định chỉ giao hồ sơ còn dòng *Chưa kiểm*. Gộp: ô chỉ một bên sửa → *Tự gộp*; hai bên sửa khác nhau → *Xung đột*, người dùng **phải chọn** giá trị; dòng thêm / dòng xóa chọn từng dòng. Gộp lại một bảng đã gộp không nhân đôi dòng. Bản trên máy chủ trung tâm: lúc ghi kiểm **từng ô** — ô vừa bị người khác sửa sau lúc so thì giữ của người đó và báo lại, dòng đề xuất xóa mà vừa bị sửa thì không xóa; **không sao lưu file**, thay vào đó mỗi dòng đổi có **nhật ký trước / sau** như một lần lưu thường. Bản trên máy (`ui/core/chia_gop_ra_soat.py`): bảng chính sao lưu file trước khi ghi, mỗi lần gộp có nhật ký gộp.
 - **Lý do:** Nhiều người rà soát song song một phiên mà không mất việc của nhau (13/11/2026).
 - **Nơi thực thi:** `ui/core/chia_gop_ra_soat.py`; `trung_tam/chia_gop.py`, `trung_tam/routers/ra_soat_chia_gop.py`.
 - **Test kiểm:** `tests/test_chia_gop_ra_soat.py` (`test_mot_ben_sua_tu_gop_ca_hai_nguoi`, `test_chon_ben_khi_xung_dot`, `test_danh_dau_da_gop_va_nhat_ky`…); `tests/may_chu_trung_tam/test_chia_gop.py`.
@@ -164,9 +164,9 @@ Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm qu
 
 ### BR-25 — Không tự đăng ký; khóa có hiệu lực ngay
 
-- **Phát biểu:** Gmail phải có sẵn trong danh sách người dùng và chưa khóa. Mỗi yêu cầu kiểm lại phiên, thiết bị, người: thu hồi thiết bị hay khóa người bị từ chối **ngay ở yêu cầu kế tiếp**. Không khóa được quản trị viên cuối cùng. Một mạng đăng nhập quá 10 lần / phút bị chặn tạm.
+- **Phát biểu:** Gmail phải có sẵn trong danh sách người dùng và chưa khóa. Mỗi yêu cầu kiểm lại phiên, thiết bị, người: thu hồi thiết bị hay khóa người bị từ chối **ngay ở yêu cầu kế tiếp**. Lệnh dòng lệnh không khóa được quản trị viên cuối cùng còn mở; trên trang **Quản trị**, quản trị viên không tự khóa / tự bỏ vai quản trị của chính mình. Một mạng đăng nhập quá 10 lần / phút bị chặn tạm.
 - **Lý do:** Chỉ người được giao việc mới vào được dữ liệu.
-- **Nơi thực thi:** `trung_tam/xac_thuc.py`; `trung_tam/quan_tri.py` `khoa_nguoi`; `trung_tam/bao_mat.py`.
+- **Nơi thực thi:** `trung_tam/xac_thuc.py`; `trung_tam/quan_tri.py` `khoa_nguoi` (dòng lệnh: chặn khóa quản trị viên cuối cùng); `trung_tam/routers/quan_tri_nguoi.py` `sua` (web: chặn tự khóa / tự bỏ vai); `trung_tam/bao_mat.py`.
 - **Test kiểm:** `tests/may_chu_trung_tam/test_danh_tinh.py`, `tests/may_chu_trung_tam/test_bao_mat.py` (`test_dang_nhap_qua_10_lan_mot_phut_thi_429`), `tests/may_chu_trung_tam/test_ban_tho_kc.py`.
 
 ## Dữ liệu
@@ -234,7 +234,7 @@ Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm qu
 
 ### BR-23 — Báo cáo ngày tính hồ sơ cho thôn của phiên OCR
 
-- **Phát biểu:** *Tổng phải làm* = thửa của danh sách phân loại thuộc thôn theo tờ (BR-05). *Thu thập* / *Hoàn thiện* tính thửa trên hồ sơ cho **thôn của phiên OCR đã thu hồ sơ**, không theo số tờ ghi trên giấy. Thửa trên hồ sơ không khớp danh sách → dòng *Chưa khớp danh sách phân khai*, không trừ vào *Còn phải làm*. Một GCN nhiều người vẫn tính một thửa. *Đã bàn giao VPĐK* tự đếm từ sổ bàn giao; số nhập tay **thắng** số tự đếm. Dòng TỔNG CỘNG ghi số thửa không trùng (không cộng cột).
+- **Phát biểu:** *Tổng phải làm* = thửa của danh sách phân loại thuộc thôn theo tờ (BR-05). *Thu thập* / *Hoàn thiện* tính thửa trên hồ sơ cho **thôn của phiên OCR đã thu hồ sơ**, không theo số tờ ghi trên giấy. Thửa trên hồ sơ không khớp danh sách → dòng *Chưa khớp danh sách phân khai*, không trừ vào *Còn phải làm*. Một GCN nhiều người vẫn tính một thửa. *Đã bàn giao VPĐK* tự đếm từ sổ bàn giao; số nhập tay **thắng** số tự đếm. Dòng TỔNG CỘNG của sheet `TỔNG HỢP` cộng cột, **trừ hai ô**: E (Tổng phân khai) ghi số thửa không trùng của danh sách đã về ít nhất một thôn, N (Còn phải làm) = E − L − M của chính dòng đó.
 - **Lý do:** Số tờ trên GCN cũ nhiều chỗ là tờ xã cũ, trùng số tờ của thôn khác (18/11/2026).
 - **Nơi thực thi:** `scripts/bao_cao_ngay.py`; `trung_tam/lich_bao_cao_ngay.py` (lượt 23:00).
 - **Test kiểm:** `tests/test_bao_cao_ngay.py`.
@@ -248,4 +248,6 @@ Cách đọc: mỗi quy tắc có mã **BR-xx** (không đổi số khi thêm qu
 5. **BR-17:** hạn lưu 90 ngày là mặc định của dự án; đơn vị có quy định lưu trữ riêng chưa.
 6. **BR-19:** đơn nhiều thửa lấy mã theo **thửa dòng đầu** — hai đơn khác người mà trùng thửa dòng đầu sẽ bị từ chối; có cần quy tắc khác không.
 7. **BR-14:** test ma trận ở PR #797 chưa gộp — khi gộp, các *Test kiểm* của BR-14 mới có một ca tập trung.
-8. Các quy tắc ghi "chưa xác định ca riêng" ở *Test kiểm* (BR-10) cần đối chiếu thêm khi viết kịch bản chấp nhận (đợt 3).
+8. **BR-07:** nhân viên bấm **Chuyển vào OCR** (Tiếp nhận / Nhập đơn) thì máy chủ tự xếp việc OCR — tức là việc gọi 9router — không cần quản trị viên. Như vậy có đúng ý "chỉ quản trị viên chạy OCR" chốt 18/11/2026 không, hay phải chặn (ví dụ chỉ xếp việc, chờ quản trị viên bấm chạy).
+9. **BR-07:** việc OCR tự xếp đó không nhắm máy thợ của riêng ai — máy thợ nào đang nhận việc OCR cũng lấy được (khác nút **▶ Chạy** của quản trị viên: chỉ máy thợ của chính họ). Có chấp nhận không.
+10. **BR-13:** gộp Chia / Gộp trên máy chủ trung tâm không sao lưu file, chỉ có nhật ký trước / sau từng dòng — đã đủ yêu cầu sao lưu chưa.

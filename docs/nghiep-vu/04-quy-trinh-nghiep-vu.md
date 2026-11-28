@@ -38,8 +38,8 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    A["Vận hành: tải Excel của tổ lên (TDP mới, TDP cũ, tổng hợp đã xử lý)"] --> B["Chọn phiên, TDP, chế độ Phân loại"]
-    B --> C["Bấm ▶ Chạy Bước 1 — máy chủ chạy ngay"]
+    A["Vận hành: Tải Excel TDP lên (TDP mới, TDP cũ, tổng hợp đã xử lý)"] --> B["Chọn chế độ Phân loại; phiên do máy chủ tự chọn"]
+    B --> C["Bấm ▶ Chạy (khung Bước 1) — máy chủ chạy ngay"]
     C --> D{"Excel đủ cột, đọc được?"}
     D -- "Không" --> E["Log báo file thiếu cột — sửa file, chạy lại"]
     D -- "Có" --> F["Gộp: thửa trùng lấy file mới; loại Đã thu hồi và thửa đã xử lý (BR-03)"]
@@ -56,9 +56,9 @@ flowchart TD
 
 | # | Bước | Ai | Đầu vào | Đầu ra | Trang / nút |
 |---|---|---|---|---|---|
-| a1 | Tải Excel lên, chọn phiên, TDP | Vận hành | Excel TDP mới (bắt buộc), TDP cũ, tổng hợp đã xử lý (tùy chọn) | File trong `dau_vao/excel/` của địa bàn | **Chạy bước Excel**, khung *Bước 1 — Gộp, lọc, phân loại* |
-| a2 | Chạy Bước 1 *Phân loại* | Vận hành | a1 | `PHAN_LOAI_DAT.xlsx` (sheet `TỔNG HỢP`, nhóm đất, `Đất UBND`, `Cần rà soát`) | **▶ Chạy Bước 1**; khung *Đang chạy … trên máy chủ*, **Log**, **⏹ Dừng** |
-| a3 | Bước 2 tự chạy | Máy chủ | a2 | Sổ `THEO_DOI_GCN.xlsx` thêm thửa mới; sheet `Xung đột nguồn`; bản sao lưu cũ | (tự động, cờ `--roi-buoc-2`) |
+| a1 | Tải Excel lên, chọn file | Vận hành | Excel TDP mới (bắt buộc), TDP cũ, tổng hợp đã xử lý (tùy chọn) | File trong `dau_vao/excel/` của địa bàn | **Chạy bước Excel**, khung *Bước 1 — Gộp, lọc, phân loại* → **Tải Excel TDP lên**. Không chọn phiên (từ 22/11/2026): máy chủ tự dùng phiên Bước 1 mới nhất của địa bàn (chưa có thì tạo `buoc_1`); chỉ phường có danh sách phân loại riêng của từ hai tổ mới hiện ô **Tổ dân phố** đầu trang |
+| a2 | Chạy Bước 1 *Phân loại* | Vận hành | a1 | `PHAN_LOAI_DAT.xlsx` (sheet `TỔNG HỢP`, nhóm đất, `Đất UBND`, `Cần rà soát`) | **▶ Chạy**; khung *Đang chạy … trên máy chủ*, **Log**, **⏹ Dừng** |
+| a3 | Bước 2 tự chạy | Máy chủ | a2 | Sổ theo dõi thêm thửa mới (bảng sổ trong CSDL máy chủ); `Xung đột nguồn` (số dòng ở kết quả việc) | (tự động: việc nền `buoc_2` máy chủ tự xếp khi Bước 1 *Phân loại* xong — `trung_tam/buoc_2.py`, `trung_tam/lam_viec.py`; cờ `--roi-buoc-2` chỉ khi chạy dòng lệnh) |
 | a4 | Tách theo thôn / thôn cũ (khi cần giao từng thôn) | Vận hành | a2 + tờ của thôn khai ở **Quản trị** | `<thôn> phân loại đất.xlsx`, `Chưa gán thôn phân loại đất.xlsx` | Ô *Chế độ* → **Tách theo thôn** / **Tách theo thôn cũ**; ô **Lọc theo chủ** |
 | a5 | Nhập kết quả điều tra | Vận hành | Sổ theo dõi | Cột vàng của sổ (xác minh chủ, tình trạng GCN, đã thu…) | **Sổ theo dõi** → **Lưu vào sổ theo dõi** |
 | a6 | Kiểm trước (không bắt buộc) | Người bảo trì | Bộ file a1 | Dòng `✗` / `⚠` | Chỉ dòng lệnh `scripts/0_kiem_tra.py --luong excel` |
@@ -78,7 +78,7 @@ flowchart TD
     S7 --> S8{"Kiểm lô: trùng mã ở địa bàn, thiếu GCN?"}
     S8 -- "Lỗi / trùng" --> S9["Không chuyển — vào thư mục Trùng hoặc báo lỗi"]
     S8 -- "Đạt" --> Q["Hàng đợi: một việc OCR mỗi thôn"]
-    Q --> O1["QTV bấm ▶ Chạy Bước 4 (hồ sơ tiếp nhận: máy chủ tự xếp)"]
+    Q --> O1["QTV bấm ▶ Chạy ở khung Bước 4 (hồ sơ Chuyển vào OCR: máy chủ tự xếp)"]
     O1 --> O2["Máy thợ có 9router OCR hồ sơ mới (BR-06, BR-07)"]
     O2 --> O3{"Mã có trong Biểu 1 (đã làm)?"}
     O3 -- "Có" --> O4["Không OCR (BR-02)"]
@@ -104,9 +104,9 @@ flowchart TD
 | b3 | Kiểm mã, sửa trang | Vận hành | Hồ sơ *cần kiểm*, dòng *Mã đọc từ bìa:* | Mã đúng; trang đúng nhóm, đúng chiều | Ô mã → Enter / **Xác nhận** / **Lưu mã**; **Xoay trái** / **Xoay phải**; **Sửa trang** (*Khoanh vùng mã*, *Chỉnh 4 góc*…) |
 | b4 | Chuyển vào OCR | Vận hành | Hồ sơ đã kiểm (tích **Chuyển cả hồ sơ chưa kiểm mã** nếu cần) | `<Mã> - GCN.pdf`, `<Mã> - GT.pdf`; một việc OCR mỗi thôn | **Chuyển vào OCR** → hộp *Kết quả chuyển vào OCR* → **Xong** |
 | b4' | Hoặc tải PDF quét lên | Vận hành | PDF / ảnh / ZIP | Hồ sơ trong `dau_vao/ho_so_quet/<thôn>/` | **Chạy bước OCR** → **Đưa thư mục hồ sơ lên** / **Chọn file ZIP** |
-| b5 | Chạy Bước 4 | QTV (máy thợ có 9router) | Hồ sơ chưa OCR của thôn | Dòng mới nối vào `Rà soát <thôn>.xlsx` của phiên `ocr_<thôn>` | **Chạy bước OCR** → *OCR mới* → **▶ Chạy**; bảng việc, **Nhật ký** |
+| b5 | Chạy Bước 4 | QTV (máy thợ có 9router); hồ sơ từ b4 thì máy chủ tự xếp, không cần QTV (BR-07) | Hồ sơ chưa OCR của thôn | Dòng mới nối vào `Rà soát <thôn>.xlsx` của phiên `ocr_<thôn>` | **Chạy bước OCR** → khung *Bước 4 — OCR hồ sơ quét* → *OCR mới* → **▶ Chạy**; bảng việc, **Nhật ký** |
 | b6 | Rà soát | Người rà soát | Bảng rà soát + ảnh trang | Dòng *Đã kiểm* / *Loại bỏ*, ô đã sửa; sổ theo dõi tự đánh dấu dần (60 giây sau lần lưu cuối) | **Rà soát OCR**: form một dòng, khung ảnh, **Lưu** |
-| b7 | Chia / gộp (khi nhiều người) | Người rà soát chính | Phiên rà soát | ZIP mỗi phần; bảng chính đã gộp, bản sao lưu, nhật ký gộp | **Chia / Gộp** → **Chia thành các phần**, **Tải ZIP**, **Chọn bảng trả về**, **Ghi vào bảng chính** |
+| b7 | Chia / gộp (khi nhiều người) | Người rà soát chính | Phiên rà soát | ZIP mỗi phần; bảng chính đã gộp; trên máy chủ trung tâm mỗi dòng đổi có nhật ký trước / sau (không sao lưu file — bản trên máy mới sao lưu file) | **Chia / Gộp** → **Chia thành các phần**, **Tải ZIP**, **Chọn bảng trả về**, **Ghi vào bảng chính** |
 | b8 | Xuất Bước 5 | Người rà soát / Vận hành | Bảng rà soát đã kiểm | `BaoCao_ThuThap_OCR_<đơn vị>_<ngày>_<giờ>.xlsx` (BIEU 01, `DoiChieu`, `Chưa đạt chuẩn` nếu tách); gói hồ sơ GCN / GT | **Rà soát OCR** → **Báo cáo Bước 5** → *Chế độ xuất*, *Phạm vi*, *Xuất kèm hồ sơ GCN/GT* → **Xuất báo cáo** |
 | b9 | Bàn giao | Vận hành | Báo cáo đạt kiểm công thức | Hồ sơ vào `ban_giao/so_ban_giao.xlsx`; lần xuất sau mặc định *Chỉ hồ sơ chưa bàn giao* | Bảng *Báo cáo đã xuất* → **Đánh dấu đã bàn giao** (**Bỏ đánh dấu**, **Sửa**) |
 | b10 | Sửa hồ sơ đã chuyển | Người gửi hoặc QTV | Hồ sơ *đã chuyển* | Hồ sơ về *Chờ chuyển*; dòng rà soát cũ *Loại bỏ* | **Tiếp nhận hồ sơ** → **Thu hồi** |
@@ -204,6 +204,6 @@ flowchart TD
 1. Thứ tự thực tế giữa *Nhập đơn* (luồng c) và *Tiếp nhận* (luồng b) ở bàn tiếp dân: làm song song hay theo lượt.
 2. Ai là người bấm **Xuất báo cáo** và **Đánh dấu đã bàn giao** trong thực tế (người rà soát, tổ trưởng hay quản trị viên).
 3. Có ngưỡng nào để coi một phiên là "lớn", phải chia (b7) không — hiện tùy người dùng.
-4. Hồ sơ từ trang **Tiếp nhận hồ sơ** sau khi **Chuyển vào OCR** được máy chủ tự xếp việc; hồ sơ tải PDF lên ở **Chạy bước OCR** thì chờ QTV bấm **▶ Chạy** — đúng như mong muốn không.
+4. Hồ sơ từ trang **Tiếp nhận hồ sơ** sau khi **Chuyển vào OCR** được máy chủ tự xếp việc; hồ sơ tải PDF lên ở **Chạy bước OCR** thì chờ QTV bấm **▶ Chạy** — đúng như mong muốn không (cùng câu hỏi ở [06](06-quy-tac-nghiep-vu.md), mục *Cần người dùng xác nhận*, câu 8–9).
 5. Lịch cập nhật báo cáo ngày 23:00 và "lũy kế đến hôm nay" có khớp kỳ báo cáo của xã / phường không.
 6. Quy trình bàn giao ngoài hệ (biên bản, ký nhận, định dạng nộp — file Excel, gói ZIP hay bản in) chưa có trong tài liệu.
