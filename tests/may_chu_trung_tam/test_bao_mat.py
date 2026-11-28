@@ -6,7 +6,7 @@ import json
 
 import pytest
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 
@@ -193,3 +193,23 @@ def test_html_chua_co_csp_thi_gan_csp_web():
     assert kh.get('/rieng').headers['content-security-policy'] == "default-src 'none'"
     j = kh.get('/api/json').headers
     assert 'content-security-policy' not in j and j['x-content-type-options'] == 'nosniff'
+
+
+def test_tra_loi_mang_chuoi_phien_moi_thi_no_store():
+    """Trả lời mang chuỗi phiên web mới (xac_thuc._xoay): Cache-Control: no-store đè cái tuyến đặt (ảnh `private, max-age=86400`) —
+    trình duyệt không nhớ rồi phát lại chuỗi mới cho phiên sau; trả lời khác giữ Cache-Control của tuyến."""
+    app = FastAPI()
+
+    @app.get('/anh/{doi}')
+    def anh(doi: int, request: Request):
+        if doi:
+            request.scope[bao_mat.KHOA_PHIEN_MOI].append(('chuoi-moi', 'abcdef0123456789'))
+        return Response(b'x', media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
+
+    app.add_middleware(LopBaoMat)
+    kh = TestClient(app)
+    r = kh.get('/anh/1')
+    assert (r.headers['cache-control'], r.headers['x-banin-phien-moi'], r.headers['x-banin-phien-cu']) == \
+        ('no-store', 'chuoi-moi', 'abcdef0123456789')
+    r = kh.get('/anh/0')
+    assert r.headers['cache-control'] == 'private, max-age=86400' and 'x-banin-phien-moi' not in r.headers
