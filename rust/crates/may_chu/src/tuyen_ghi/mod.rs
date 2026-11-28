@@ -471,7 +471,10 @@ async fn chay(app: &UngDung, i: usize, so: Vec<i64>, ma: Option<&str>, dau: &Par
                 Ok(()) if tl.sau.is_some() => match sau_commit(app, dau, t.ten, tl.sau).await {
                     Some(r) => r,
                     None => {
-                        ghi!("{} nhường Python sau commit (phần đã commit chỉ là lệnh ghi của xác thực)", t.ten);
+                        ghi!(
+                            "{} nhường Python sau commit (chưa làm lệnh ghi nào Python làm lại thành khác)",
+                            t.ten
+                        );
                         return None;
                     }
                 },
@@ -541,8 +544,9 @@ fn tra_tep(dau: Vec<(&'static str, String)>, than: Vec<u8>) -> TraLoi {
     }
 }
 
-/// Phần sau commit trả `Loi::Nhuong(NHUONG_SAU)`: chưa làm gì ngoài lệnh ghi của xác thực (đã commit — Python ghi lại y như vậy), nên
-/// chuyển nguyên yêu cầu sang Python được (tuyến Google Sheet: dạng lạ gặp trong lúc đồng bộ, trước mọi lệnh ghi Drive).
+/// Phần sau commit trả `Loi::Nhuong(NHUONG_SAU)`: mọi lệnh ghi đã làm đều là loại bản Python làm lại thì không đổi gì (lệnh ghi của xác
+/// thực; đồng bộ Sheet theo dấu), nên chuyển nguyên yêu cầu sang Python được — tuyến Google Sheet: dạng lạ gặp lúc dựng Sheet hay đọc
+/// danh sách quyền, trước lần cấp / bỏ quyền.
 pub(crate) const NHUONG_SAU: &str = "nhường Python sau commit";
 
 /// Chạy phần sau commit của tuyến → trả lời; None khi phần đó nhường ([`NHUONG_SAU`]).
