@@ -330,11 +330,11 @@ fn o_so(v: Option<&str>) -> Result<Option<GiaTri>, LoiSheet> {
     }
 }
 
-/// `str(v or '') or None` gán vào ô như openpyxl.
+/// `str(v or '') or None` gán vào ô qua `excel_io.dong_chu`: chữ "=…" của sổ là ô chữ, không thành công thức trên Sheet.
 fn o_chu(v: Option<&str>) -> Result<Option<GiaTri>, LoiSheet> {
     match v.filter(|s| !s.is_empty()) {
         None => Ok(None),
-        Some(s) => xl(GiaTri::tu_chu(s)).map(Some),
+        Some(s) => xl(GiaTri::chu_thuan(s)).map(Some),
     }
 }
 
@@ -481,7 +481,7 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, cap_xa: &str, b
             let co_ca_xa = ca_xa.is_some();
             for (t, x) in nhom.iter().cloned().chain(ca_xa) {
                 *h += 1;
-                g.dat(0, *h, 1, Some(xl(GiaTri::tu_chu(&t))?))?;
+                g.dat(0, *h, 1, Some(xl(GiaTri::chu_thuan(&t))?))?; // tên thôn do quản trị viên đặt: `dong_chu`
                 for (i, v) in [x[0], x[1], x[2], x[3]].into_iter().enumerate() {
                     g.dat(0, *h, i as u32 + 2, Some(GiaTri::Nguyen(i128::from(v))))?;
                 }
@@ -727,5 +727,16 @@ mod tests {
         assert_eq!(o_so(Some("")).ok().flatten(), None);
         assert_eq!(o_so(None).ok().flatten(), None);
         assert!(o_so(Some("٣")).is_err());
+    }
+
+    /// Chữ "=…" của sổ (chủ, địa chỉ, ghi chú…) là ô chữ nguyên văn như `excel_io.dong_chu`, không thành công thức trên Sheet.
+    #[test]
+    fn o_chu_bang_dau_bang_la_chu() {
+        for s in ["=IMPORTXML(\"http://x\",\"//a\")", "=1+1", "="] {
+            assert_eq!(o_chu(Some(s)).ok().flatten(), Some(GiaTri::Chu(s.into())), "{s}");
+            assert_eq!(o_so(Some(s)).ok().flatten(), Some(GiaTri::Chu(s.into())), "{s}");
+        }
+        assert_eq!(o_chu(Some("Nguyễn Văn Á")).ok().flatten(), Some(GiaTri::Chu("Nguyễn Văn Á".into())));
+        assert_eq!(o_chu(Some("")).ok().flatten(), None);
     }
 }
