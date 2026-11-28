@@ -14,7 +14,7 @@ sau khi chạy với bản lúc dựng và đưa đúng những ô Bước 5 đ�
 Ghi sổ nền (trung_tam/so_nen.py, 22/11/2026) không qua file: doc_so() đọc sổ thành dòng cho quy tắc đánh dấu của Bước 2
 (2_gcn_tracker.SoDong + danh_dau), ap_so() đưa ô đã đổi vào CSDL bằng cùng phần ghi với ap_tu_file."""
 
-from sqlalchemy import bindparam, delete, func, insert, or_, select, update
+from sqlalchemy import bindparam, delete, func, insert, or_, select, text, update
 
 from trung_tam import dong_bo, lich_su, nhat_ky
 from trung_tam import mo_hinh as M
@@ -305,6 +305,15 @@ def dung_file(phien, dia_ban_id, duong, loc=None):
 
 
 LO_KHOA = 5000                      # số Mã tờ-thửa mỗi câu hỏi IN (…): Bước 2 có thể đổi / thêm cả chục nghìn dòng một lượt
+KHOA_GHI_SO = 731_420_004           # khóa tư vấn (kèm id địa bàn): khoa_ghi_so()
+
+
+def khoa_ghi_so(phien, dia_ban_id):
+    """Giao dịch cuối của việc ghi sổ (Bước 5, Bước 2, ghi sổ nền — gọi ap_tu_file / ap_so) đi lần lượt theo địa bàn: hai làn của máy
+    làm việc (trung_tam/lam_viec.py) chạy cùng lúc. Không khóa thì hai bên cùng thêm một thửa vào HỒ SƠ OCR (cùng thấy "chưa có" → vấp
+    ràng buộc trùng, hai dòng cùng thu_tu), hay khóa dòng sổ / khóa sự kiện theo thứ tự ngược nhau (khóa chết). Gọi ĐẦU giao dịch, trước
+    khi khóa thứ gì khác; giữ tới commit."""
+    phien.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), {'a': KHOA_GHI_SO % 2_000_000_000, 'b': int(dia_ban_id) % 2_000_000_000})
 
 
 def ap_tu_file(phien, dia_ban_id, duong, truoc, chi_cot=None):
