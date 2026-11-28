@@ -3,7 +3,8 @@
 //!
 //! Nhường Python: đơn đã chuyển vào OCR mà lần ghi phải gỡ / thay phần của đơn ở OCR (`_go_ocr`, `_thay_don_ocr` — việc máy thợ, hồ sơ
 //! quét, phiên OCR), tệp đã bị dọn khỏi đĩa mà chỉ còn trên Drive (bản Python tải về), kho tệp đặt bằng đường dẫn tương đối.
-//! Ở lại Python: tải tệp lên (PUT …/tep/{sha256}), chữ ký chờ (multipart), In cả ngày (ghép PDF), Chuyển vào OCR (xếp việc máy thợ).
+//! Tải tệp lên (PUT …/tep/{sha256}) ở don_tep.rs, chữ ký chờ ở don_ky_cho.rs, Chuyển vào OCR ở don_chuyen.rs. Ở lại Python: In cả ngày
+//! (GET …/don/in — ghép PDF bằng pypdf, bản Rust không dựng trùng từng byte được).
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -86,7 +87,7 @@ const CHU_SHA: Chu = Chu {
 
 // ------------------------------------------------------------------------------------------------------------ kho tệp
 /// Kho tệp (trung_tam/kho_tep.KhoTep): chưa đặt → 503; đường dẫn tương đối (hai tiến trình khác thư mục chạy) → nhường.
-fn kho(g: &Ghi<'_>) -> Kq<PathBuf> {
+pub(super) fn kho(g: &Ghi<'_>) -> Kq<PathBuf> {
     match &g.app.cau_hinh.kho_tep {
         None => Err(api(
             StatusCode::SERVICE_UNAVAILABLE,
