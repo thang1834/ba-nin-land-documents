@@ -65,8 +65,8 @@ CHAM_GIO = 1                                     # van_hanh.kiem báo khi có t�
 
 def tao_drive(tep_token):
     """Hàm → DriveRest trên token tài khoản kho (mỗi lần gọi một phiên HTTP riêng — dùng mỗi luồng một cái). Đọc token lúc gọi, không
-    lúc dựng app: token hỏng giữa chừng chỉ làm hỏng việc tải tệp đã bị dọn. (Lúc máy chủ API khởi động, cau_hinh.py đã kiểm tệp token
-    có và đọc được — thiếu thì dừng ngay với câu báo, không để tới lúc mở tệp mới lỗi.)"""
+    lúc dựng app: token đọc không được chỉ làm hỏng việc tải tệp đã bị dọn, không làm API không chạy được. (Lúc máy chủ API khởi động,
+    cau_hinh.py thử đọc tệp token và ghi một khối mức ERROR vào nhật ký khi không đọc được — vẫn không dừng.)"""
     def tao():
         scripts = str(Path(__file__).resolve().parent.parent / 'scripts')     # kho.drive_rest (mã dùng chung với scripts/kho_dang_nhap.py)
         if scripts not in sys.path:

@@ -191,13 +191,19 @@ sudo banin-van-hanh dang-chay
 
 In các việc đang làm trong hàng đợi (xuất báo cáo Bước 5, Bước 2 thêm thửa vào sổ, ghi sổ theo dõi nền sau khi lưu ở Rà soát…) và số kết nối đang mở vào API. Còn việc đang làm thì chờ xong: dừng `banin-tho` giữa chừng thì việc chỉ được nhận lại khi hết hạn thuê. Kết nối mở phần lớn là app đang nghe sự kiện — chúng tự nối lại sau vài giây. `dua_len.py` tự hỏi lệnh này trước khi đổi bản và dừng khi còn việc (`--bat-chap-viec` để vẫn đưa lên). Chỉ cài lại phần vận hành (sao lưu, tự kiểm…) mà không đổi bản mã đang chạy: `dua_len.py … --chi-van-hanh` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9).
 
-**Sửa `/etc/banin/trung_tam.env`** (28/11/2026): sửa xong, **trước khi** khởi động lại dịch vụ, xem cấu hình máy chủ sẽ nhận (`trung_tam/cau_hinh.py`):
+**Soát cấu hình** (28/11/2026, `trung_tam/cau_hinh.py`) — chạy trên máy chủ **trước mỗi lần đưa bản lên** và mỗi khi sửa `/etc/banin/trung_tam.env` (sửa xong, trước khi khởi động lại dịch vụ); máy chủ phải đang chạy bản đã có lệnh này:
 
 ```text
-sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -X utf8 -m trung_tam.cau_hinh'
+sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -X utf8 -m trung_tam.cau_hinh'; echo "mã thoát $?"
 ```
 
-In từng biến đang hiệu lực (bí mật che: chuỗi kết nối chỉ hiện máy và tên CSDL, token Drive chỉ hiện đường dẫn + đọc được hay không), các cảnh báo (tên biến gõ nhầm, giá trị đáng ngờ) và các biến sai. Dòng cuối `Cấu hình hợp lệ.` thì khởi động lại được. Còn biến sai mà vẫn khởi động lại thì `banin-api` **không lên** — nó dừng ngay với đúng thông báo đó (`journalctl -u banin-api -n 20`), không chạy tiếp với giá trị sai. Bảng biến và danh sách thứ làm dừng / chỉ cảnh báo: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 2.
+In từng biến đang hiệu lực (bí mật che: chuỗi kết nối chỉ hiện máy và tên CSDL, token Drive chỉ hiện đường dẫn + đọc được hay không) rồi hai nhóm:
+
+- `SAI (máy chủ sẽ không khởi động)`, mã thoát `1` — số gõ kèm chữ, thiếu / hỏng chuỗi kết nối. **Không đưa bản lên, không khởi động lại** khi còn dòng nào: `banin-api` sẽ dừng ngay với đúng thông báo đó (`journalctl -u banin-api -n 20`).
+- `ĐÁNG NGỜ (máy chủ vẫn chạy nhưng có chức năng hỏng hoặc chạy khác ý)`, mã thoát `2` — hạn phiên ngoài khoảng, địa chỉ gốc sai dạng, token Drive / thư mục không dùng được, tên biến gõ nhầm… **Sửa mọi dòng ĐÁNG NGỜ** rồi chạy lại lệnh; máy chủ không dừng vì chúng nhưng mỗi dòng ghi rõ chức năng đang hỏng. Lúc `banin-api` khởi động, các dòng nặng của nhóm này cũng vào nhật ký thành một khối mức ERROR (`journalctl -u banin-api -p err -n 20`).
+- Dòng cuối `Cấu hình hợp lệ.`, mã thoát `0` — đưa bản lên / khởi động lại được.
+
+Bảng biến và danh sách từng nhóm: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 2.
 
 ## 7. Phần Rust: bật / tắt / lùi
 

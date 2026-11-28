@@ -1,12 +1,15 @@
 """Cấu hình máy chủ trung tâm: biến môi trường trước, rồi file .secrets/trung_tam.env (dòng KHÓA=giá trị, # là chú thích).
 
 Mỗi biến khai MỘT lần ở BANG (tên, kiểu, mặc định, khoảng hợp lệ, mô tả, có phải bí mật). CauHinh.tu_moi_truong dựng cấu hình từ bảng đó
-và kiểm: có biến sai thì dừng với MỘT thông báo liệt kê mọi biến sai (tên, giá trị — che nếu là bí mật, vì sao sai, ví dụ đúng), không
-traceback. Lúc máy chủ khởi động (khoi_dong=True — trung_tam/ung_dung.py) kiểm thêm tệp / thư mục của biến đã đặt và ghi cảnh báo vào
-nhật ký (tên TRUNG_TAM_* lạ, giá trị đáng ngờ). Bảng biến ở docs/may-chu-trung-tam.md mục 2 sinh từ BANG (bang_markdown —
-tests/test_tai_lieu_khop_ma.py so hai bên).
+và kiểm, chia hai nhóm. SAI (số không đọc được, thiếu / hỏng chuỗi kết nối — mã cũ cũng hỏng ngay ở các giá trị này): dừng với MỘT
+thông báo liệt kê mọi biến sai (tên, giá trị — che nếu là bí mật, vì sao sai, ví dụ đúng), không traceback. ĐÁNG NGỜ (hạn phiên ngoài
+khoảng, nan / inf, địa chỉ gốc sai dạng, token Drive / thư mục không dùng được — mã cũ vẫn chạy): máy chủ vẫn chạy với đúng giá trị đã đặt,
+lúc khởi động (khoi_dong=True — trung_tam/ung_dung.py) ghi một khối mức ERROR vào nhật ký; tên TRUNG_TAM_* lạ, cặp biến thiếu, thư mục
+chưa có thì nhắc mức WARNING. Bảng biến ở docs/may-chu-trung-tam.md mục 2 sinh từ BANG (bang_markdown — tests/test_tai_lieu_khop_ma.py
+so hai bên).
 
-python -m trung_tam.cau_hinh                   in cấu hình đang hiệu lực (che bí mật) và kiểm như lúc khởi động; mã thoát 1 khi có biến sai
+python -m trung_tam.cau_hinh                   in cấu hình đang hiệu lực (che bí mật) rồi hai nhóm SAI / ĐÁNG NGỜ như lúc khởi động; mã thoát
+                                               1 có biến SAI, 2 chỉ có dòng ĐÁNG NGỜ, 0 sạch — chạy trước khi đưa bản lên
 python -m trung_tam.cau_hinh --bang-tai-lieu   in bảng biến (Markdown) để chép vào docs/may-chu-trung-tam.md mục 2
 
 File .secrets/trung_tam.env do trung_tam/tao_csdl_dev.ps1 ghi trên máy dev; trên máy chủ thật đặt biến môi trường của dịch vụ.
@@ -18,7 +21,7 @@ import json
 import logging
 import math
 import os
-import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -29,6 +32,10 @@ TEN_FILE = 'trung_tam.env'
 # Trang giao diện trong app Bá Nin: máy chủ giao diện trên máy (cửa sổ giao-dien của vỏ Tauri) và nội dung gói trong app (Windows / Mac)
 NGUON_GOC_APP = ('http://127.0.0.1:8501', 'http://tauri.localhost', 'tauri://localhost')
 SO_KET_NOI_BE = 10              # csdl.tao_engine: pool_size 5 + max_overflow 5 (tests/may_chu_trung_tam/test_cau_hinh.py so)
+# Nhóm ĐÁNG NGỜ = giá trị mà mã trước 28/11/2026 vẫn nhận và chạy (hạn phiên ngoài khoảng, nan / inf, địa chỉ gốc sai dạng, token Drive hay
+# thư mục không dùng được): chỉ báo, KHÔNG dừng — chưa ai soát /etc/banin/trung_tam.env thật, mà Alembic trong cap_nhat.sh đọc cấu hình sau
+# khi dịch vụ đã dừng. True = nhóm này cũng dừng như nhóm SAI; chỉ bật sau khi `python -m trung_tam.cau_hinh` trên máy chủ thật sạch.
+DANG_NGO_LA_DUNG = False
 DAU_BANG = ('<!-- bảng biến: sinh từ BANG của trung_tam/cau_hinh.py, đừng sửa tay — sửa ở BANG rồi chép lại kết quả của '
             '`python -X utf8 -m trung_tam.cau_hinh --bang-tai-lieu` -->')
 CUOI_BANG = '<!-- hết bảng biến -->'
@@ -46,10 +53,11 @@ class Bien:
     mac_dinh: object = ''
     mac_dinh_chu: str = ''      # chữ ở bảng tài liệu khi mặc định không viết thẳng ra được (đường dẫn theo máy…)
     bat_buoc: bool = False
-    toi_thieu: object = None    # ngoài [toi_thieu, toi_da] là lỗi (dừng) — chỉ đặt cho giá trị chắc chắn làm hỏng chức năng
+    toi_thieu: object = None    # ngoài [toi_thieu, toi_da] là ĐÁNG NGỜ — chỉ đặt cho giá trị chắc chắn làm hỏng chức năng
     toi_da: object = None
-    kiem: bool = False          # thư mục của biến ĐÃ ĐẶT được kiểm lúc khởi động: chưa có = cảnh báo; không phải thư mục / thiếu quyền = lỗi
+    kiem: bool = False          # thư mục của biến ĐÃ ĐẶT được kiểm lúc khởi động: chưa có = nhắc; không phải thư mục / thiếu quyền = ĐÁNG NGỜ
     can_ghi: bool = False       # thư mục phải ghi được
+    hong: str = ''              # chức năng hỏng khi giá trị ĐÁNG NGỜ — nối sau "máy chủ vẫn chạy nhưng"
     bi_mat: bool = False        # không bao giờ in giá trị
     vi_du: str = ''
     doc_tai: str = ''
@@ -66,46 +74,53 @@ BANG = (
          'cầu **có** header mà mã thấp hơn / sai — không gửi header (lệnh `day_len`, máy thợ, Bá Nin Quét) thì không chặn',
          'ban_toi_thieu', 0, vi_du='200'),
     Bien('TRUNG_TAM_HAN_PHIEN_NGAY', 'nguyen', 'Số ngày một phiên đăng nhập còn hiệu lực', 'han_phien_ngay', 30, toi_thieu=1, toi_da=36500,
-         vi_du='30'),
+         hong='phiên đăng nhập của app hết hạn ngay lúc tạo hoặc đăng nhập lỗi', vi_du='30'),
     Bien('TRUNG_TAM_GOOGLE_WEB_CLIENT_ID', 'chuoi', 'Client OAuth loại *Web application* cho **bản web** (`/lam-viec/` — mục 5p): trang lấy '
          'qua `/api/v1/web/cau-hinh` để vẽ nút Đăng nhập bằng Google; máy chủ tự nhận ID token của client này (thêm vào '
          '`TRUNG_TAM_GOOGLE_CLIENT_IDS`). Không đặt thì bản web báo chưa bật đăng nhập và nút *Mở bản web* ở trang đầu mờ',
          'google_web_client_id', vi_du='1234-web.apps.googleusercontent.com'),
     Bien('TRUNG_TAM_HAN_PHIEN_WEB_GIO', 'nguyen', 'Số giờ một phiên đăng nhập của bản web (thiết bị loại `web`) còn hiệu lực kể từ lần dùng '
-         'cuối (168 = 7 ngày)', 'han_phien_web_gio', 168, toi_thieu=1, toi_da=876000, vi_du='168'),
+         'cuối (168 = 7 ngày)', 'han_phien_web_gio', 168, toi_thieu=1, toi_da=876000,
+         hong='phiên đăng nhập của bản web hết hạn ngay lúc tạo hoặc đăng nhập lỗi', vi_du='168'),
     Bien('TRUNG_TAM_WEB_GOC', 'dia_chi', 'Địa chỉ gốc của bản web (`https://banin.id.vn`; dấu `/` cuối được bỏ). Đặt thì mở `/` (không truy '
          'vấn) hay `/lam-viec/…` bằng tên khác của cùng máy chủ (`app.banin.id.vn` — tên app gọi API) → `307` sang đây, giữ đường dẫn. '
-         'Không đặt thì không chuyển. Chỉ đặt khi tên đó đã chạy (DNS + Caddy)', 'web_goc', vi_du='https://banin.id.vn'),
+         'Không đặt thì không chuyển. Chỉ đặt khi tên đó đã chạy (DNS + Caddy)', 'web_goc',
+         hong='mở trang đầu và /lam-viec/ bị chuyển hướng tới địa chỉ sai', vi_du='https://banin.id.vn'),
     Bien('TRUNG_TAM_WEB_DIST', 'thu_muc', 'Thư mục bản dựng giao diện phục vụ ở `/lam-viec/` (`dua_len.py` gói kèm `ui/web/dist`)',
-         'web_dist', str(GOC / 'ui' / 'web' / 'dist'), '`ui/web/dist` của bản mã đang chạy', kiem=True, vi_du='/opt/banin/app/ui/web/dist'),
+         'web_dist', str(GOC / 'ui' / 'web' / 'dist'), '`ui/web/dist` của bản mã đang chạy', kiem=True,
+         hong='bản web không mở được (404)', vi_du='/opt/banin/app/ui/web/dist'),
     Bien('TRUNG_TAM_WEB_DIST_CU', 'thu_muc', 'Bản dựng của **bản trước** (`cap_nhat.sh` giữ bản trước ở `/opt/banin/cu` tới lần cập nhật '
          'sau): `assets/*` không có trong bản đang chạy thì lấy ở đây (mục 5p). Chưa có thư mục (lần cài đầu) cũng được',
          'web_dist_cu', str(GOC.parent / 'cu' / 'ui' / 'web' / 'dist'), '`<thư mục mã>/../cu/ui/web/dist`'),
     Bien('TRUNG_TAM_KHO_TEP', 'thu_muc', 'Thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — mục 5d). Không đặt thì máy chủ vẫn chạy; '
-         'ảnh trang trả 503 và lệnh `nhap-ho-so` dừng', 'kho_tep', kiem=True, can_ghi=True, vi_du='/var/lib/banin/kho_tep'),
+         'ảnh trang trả 503 và lệnh `nhap-ho-so` dừng', 'kho_tep', kiem=True, can_ghi=True, hong='không nhận, không mở được tệp hồ sơ',
+         vi_du='/var/lib/banin/kho_tep'),
     Bien('TRUNG_TAM_KHO_DRIVE_TOKEN', 'tep_json', 'Token Drive của tài khoản kho (cùng token sao lưu `/etc/banin/sao_luu_drive.json`). Đặt '
          'thì **Drive giữ bản gốc** của kho tệp, thư mục `TRUNG_TAM_KHO_TEP` chỉ là bộ đệm (mục 5d). Không đặt thì kho tệp chỉ ở trên đĩa '
          '(máy dev). Cũng là tài khoản giữ **bản Google Sheet cố định** của Báo cáo ngày (mục 5t) — không đặt thì tab không có nút Mở trên '
-         'Google Sheets / Chia sẻ', 'kho_drive_token', vi_du='/etc/banin/sao_luu_drive.json'),
+         'Google Sheets / Chia sẻ', 'kho_drive_token',
+         hong='không dùng được Drive: tệp đã dọn khỏi đĩa không tải lại được, Google Sheet không mở được',
+         vi_du='/etc/banin/sao_luu_drive.json'),
     Bien('TRUNG_TAM_KHO_TEP_TRAN_GB', 'thuc', 'Trần bộ đệm kho tệp trên đĩa khi có Drive, GB (`0` hay số âm = không dọn bộ đệm)',
-         'kho_tep_tran_gb', 20.0, vi_du='20'),
+         'kho_tep_tran_gb', 20.0, hong='bộ đệm kho tệp không được dọn', vi_du='20'),
     Bien('TRUNG_TAM_NGUON_GOC', 'danh_sach', 'Các nguồn gốc (Origin) của trang được gọi máy chủ bằng `fetch` từ trong app — máy chủ trả '
          'header CORS cho đúng các nguồn gốc này (`ung_dung.py`, không cookie nên không bật `allow_credentials`). Mặc định '
          '`cau_hinh.NGUON_GOC_APP`: `http://127.0.0.1:8501` (cửa sổ giao diện cục bộ cũ — đã gỡ 24/11/2026, mặc định chưa bỏ), '
          '`http://tauri.localhost`, `tauri://localhost` (nội dung gói trong app)', 'nguon_goc', NGUON_GOC_APP, '`cau_hinh.NGUON_GOC_APP`',
          vi_du='http://tauri.localhost,tauri://localhost'),
     Bien('TRUNG_TAM_BAN_APP', 'thu_muc', 'Thư mục giữ bản app Bá Nin đã phát hành (bộ cài + `ban.json` theo từng nền) để app tự cập nhật — '
-         'mục 5k. Không đặt thì máy chủ luôn trả lời "không có bản mới"', 'ban_app', kiem=True, vi_du='/var/lib/banin/ban_app'),
+         'mục 5k. Không đặt thì máy chủ luôn trả lời "không có bản mới"', 'ban_app', kiem=True,
+         hong='app không tự cập nhật được', vi_du='/var/lib/banin/ban_app'),
     Bien('TRUNG_TAM_GOI_MA', 'thu_muc', 'Thư mục giữ gói mã của thư mục Bá Nin đã phát hành (`<loại>/goi.json` + các tệp ZIP) để app cập '
          'nhật cả phần trang + bước xử lý — mục 5l. Không đặt thì tuyến gói mã trả "chưa phát hành"', 'goi_ma', kiem=True,
-         vi_du='/var/lib/banin/goi_ma'),
+         hong='app không cập nhật được gói mã', vi_du='/var/lib/banin/goi_ma'),
     Bien('TRUNG_TAM_YEU_CAU_CUNG_LUC', 'nguyen', 'Số yêu cầu được giữ phiên CSDL cùng lúc — cổng `csdl.Cong`, mục 11 (đặt nhỏ hơn 1 thì '
          'tính là 1). Phải thấp hơn 10 kết nối của bể (`csdl.tao_engine`: 5 + 5): phần còn lại dành cho luồng sự kiện, tripod, việc nền, '
          '`/suc-khoe` — **đặt bằng hoặc lớn hơn số kết nối của bể là quay lại hiện tượng kẹt cũ** (yêu cầu giữ kết nối chờ luồng, luồng '
          'chờ kết nối; máy chủ vẫn chạy, nhật ký có cảnh báo). Yêu cầu tới sau xếp hàng', 'yeu_cau_cung_luc', 8, vi_du='8'),
     Bien('TRUNG_TAM_CHO_CONG_GIAY', 'thuc', 'Một yêu cầu xếp hàng ở cổng tối đa bấy nhiêu giây rồi nhận `503 qua_tai` kèm `Retry-After`. '
          'Người chờ nằm trên vòng sự kiện, không tốn luồng hay kết nối, nên hạn để dài: lệnh ghi của bản web không tự thử lại, chờ được '
-         'thì hơn nhận 503', 'cho_cong_giay', 15.0, vi_du='15'),
+         'thì hơn nhận 503', 'cho_cong_giay', 15.0, hong='hạn xếp hàng ở cổng phiên CSDL không còn đúng', vi_du='15'),
     Bien('TRUNG_TAM_PHU_RUST', 'chuoi', 'Nhị phân Rust phủ danh sách phân loại (mục 5n; có thì dùng). `0` = luôn dùng bản Python. Máy chủ '
          'thật: đặt ở `/etc/banin/rust.env` (trỏ `/opt/banin/rust/hien_tai/…`), đổi bằng `banin-van-hanh rust bat\\|tat phu` — '
          '[quan-tri-may-chu.md](quan-tri-may-chu.md) mục 7; cùng cách cho các biến `BANIN_…_RUST` ở bảng dưới',
@@ -185,21 +200,22 @@ def _khoang(b):
 
 
 def _doi(b, tho):
-    """Giá trị thô (đã đặt) → (giá trị của thuộc tính, câu vì sao sai hoặc '')."""
+    """Giá trị thô (đã đặt) → (giá trị của thuộc tính, mức '' | 'loi' | 'ngo', câu). 'loi': mã trước 28/11/2026 cũng hỏng ngay ở giá trị này
+    (int() / float() ném ValueError, SQLAlchemy không đọc được chuỗi kết nối). 'ngo': mã cũ vẫn chạy — GIỮ NGUYÊN giá trị người đặt, không kẹp."""
     if b.kieu in ('nguyen', 'thuc'):
         try:
             so = int(tho) if b.kieu == 'nguyen' else float(tho)
         except ValueError:
-            return b.mac_dinh, 'phải là số nguyên, không kèm chữ hay đơn vị' if b.kieu == 'nguyen' else 'phải là số, không kèm chữ hay đơn vị'
-        if not math.isfinite(so):
-            return b.mac_dinh, 'phải là số hữu hạn'
+            return b.mac_dinh, 'loi', f'phải là số{" nguyên" if b.kieu == "nguyen" else ""}, không kèm chữ hay đơn vị'
+        if isinstance(so, float) and not math.isfinite(so):
+            return so, 'ngo', 'không phải số hữu hạn'
         if (b.toi_thieu is not None and so < b.toi_thieu) or (b.toi_da is not None and so > b.toi_da):
-            return b.mac_dinh, f'phải {_khoang(b)}'
-        return so, ''
+            return so, 'ngo', f'ngoài khoảng {_khoang(b)}'
+        return so, '', ''
     if b.kieu == 'danh_sach':
-        return tuple(x.strip() for x in tho.split(',') if x.strip()), ''
+        return tuple(x.strip() for x in tho.split(',') if x.strip()), '', ''
     if b.kieu == 'chuoi':
-        return tho.strip(), ''
+        return tho.strip(), '', ''
     if b.kieu == 'dia_chi':
         goc = tho.strip().rstrip('/')
         try:
@@ -208,40 +224,56 @@ def _doi(b, tho):
             sai = u.scheme not in ('http', 'https') or not u.hostname or u.path or u.query or u.fragment or u.username
         except ValueError:
             sai = True
-        return goc, 'phải là địa chỉ gốc dạng https://tên-miền[:cổng] — có http:// hay https://, không có đường dẫn' if goc and sai else ''
+        return goc, 'ngo' if goc and sai else '', 'không phải địa chỉ gốc dạng https://tên-miền[:cổng] (có http:// hay https://, không có đường dẫn)'
     if b.kieu == 'ket_noi':
-        return tho, '' if re.match(r'[A-Za-z][A-Za-z0-9+.-]*://', tho) else 'không phải chuỗi kết nối (thiếu phần `loại://`)'
-    return tho, ''
+        from sqlalchemy.engine import make_url                      # đúng phép đọc của create_engine (csdl.tao_engine)
+        from sqlalchemy.exc import ArgumentError
+        try:
+            make_url(tho)
+        except ArgumentError:
+            return tho, 'loi', 'không phải chuỗi kết nối (dạng `loại://…`)'
+    return tho, '', ''
 
 
 def _kiem_duong_dan(b, duong):
-    """Tệp / thư mục của một biến đã đặt → (mức 'loi' | 'canh_bao' | '', tình trạng viết ngắn)."""
+    """Tệp / thư mục của một biến đã đặt → (mức 'ngo' | 'canh_bao' | '', tình trạng viết ngắn). "Chưa có" chỉ khi hệ thống nói đúng là
+    không có (FileNotFoundError); stat hỏng vì lý do khác — thường là người dùng dịch vụ không đi qua được thư mục cha — là thiếu quyền,
+    không phải chưa có (Path.exists() trả False cho cả hai)."""
     p = Path(duong)
     try:
+        try:
+            che_do = os.stat(p).st_mode
+        except (FileNotFoundError, NotADirectoryError):
+            che_do = None
+        except OSError:
+            return 'ngo', 'không truy cập được đường dẫn này (thiếu quyền ở thư mục cha?)'
         if b.kieu == 'tep_json':
-            if not p.is_file():
-                return 'loi', 'không có tệp này'
+            if che_do is None or not stat.S_ISREG(che_do):
+                return 'ngo', 'không có tệp này'
             try:
                 du_lieu = json.loads(p.read_text(encoding='utf-8'))
             except ValueError:
-                return 'loi', 'tệp không phải JSON'
-            return ('', 'đọc được') if isinstance(du_lieu, dict) else ('loi', 'tệp không phải JSON của token')
-        if not p.exists():
+                return 'ngo', 'tệp không phải JSON'
+            return ('', 'đọc được') if isinstance(du_lieu, dict) else ('ngo', 'tệp không phải JSON của token')
+        if che_do is None:
             return 'canh_bao', 'chưa có thư mục này'
-        if not p.is_dir():
-            return 'loi', 'không phải thư mục'
+        if not stat.S_ISDIR(che_do):
+            return 'ngo', 'không phải thư mục'
         if not os.access(p, os.R_OK | os.X_OK | (os.W_OK if b.can_ghi else 0)):
-            return 'loi', f'người dùng đang chạy không có quyền đọc{" / ghi" if b.can_ghi else ""}'
+            return 'ngo', f'người dùng đang chạy không có quyền đọc{" / ghi" if b.can_ghi else ""}'
     except OSError:
-        return 'loi', 'người dùng đang chạy không đọc được'
+        return 'ngo', 'người dùng đang chạy không đọc được'
     return '', 'có' + (', ghi được' if b.can_ghi else '')
 
 
 def doc_bang(khoi_dong=False):
-    """Đọc mọi biến của BANG → (gia_tri {thuộc tính: giá trị}, tho {tên biến: (giá trị thô | None, nơi lấy)}, loi, canh_bao).
-    loi: [(Bien, giá trị để in, vì sao sai)] — có phần tử nào thì cấu hình không dùng được. khoi_dong: kiểm cả tệp / thư mục."""
+    """Đọc mọi biến của BANG → (gia_tri {thuộc tính: giá trị}, tho {tên biến: (giá trị thô | None, nơi lấy)}, loi, dang_ngo, canh_bao).
+    loi, dang_ngo: [(Bien, giá trị để in, vì sao)]. loi (SAI): cấu hình không dùng được — máy chủ không khởi động, như mã trước 28/11/2026
+    cũng hỏng ở đúng các giá trị đó. dang_ngo (ĐÁNG NGỜ): giá trị mã cũ vẫn chạy nhưng làm hỏng một chức năng — báo, giữ nguyên giá trị
+    (DANG_NGO_LA_DUNG = True thì chuyển hết sang loi). canh_bao: câu nhắc nhẹ hơn (tên lạ, cặp biến, thư mục chưa có). khoi_dong: kiểm
+    cả tệp / thư mục."""
     tep = doc_env()
-    gia_tri, tho, loi, canh_bao = {}, {}, [], []
+    gia_tri, tho, loi, dang_ngo, canh_bao = {}, {}, [], [], []
     for b in BANG:
         # như lay(): chuỗi trống coi như không đặt
         t, noi = os.environ.get(b.ten) or None, 'biến môi trường'
@@ -255,15 +287,15 @@ def doc_bang(khoi_dong=False):
             if b.bat_buoc:
                 loi.append((b, '', 'chưa đặt — trên máy dev chạy trung_tam/tao_csdl_dev.ps1 một lần'))
             continue
-        gia_tri[b.thuoc_tinh], sai = _doi(b, t)
-        if sai:
-            loi.append((b, _hien(b, t), sai))
-        elif khoi_dong and b.kieu in ('thu_muc', 'tep_json') and (b.kiem or b.kieu == 'tep_json'):
+        gia_tri[b.thuoc_tinh], muc, cau = _doi(b, t)
+        if not muc and khoi_dong and (b.kiem or b.kieu == 'tep_json'):
             muc, cau = _kiem_duong_dan(b, t)
-            if muc == 'loi':
-                loi.append((b, _hien(b, t), cau))
-            elif muc:
-                canh_bao.append(f'{b.ten}={t}: {cau}')
+        if muc == 'loi':
+            loi.append((b, _hien(b, t), cau))
+        elif muc == 'ngo':
+            dang_ngo.append((b, _hien(b, t), f'{cau} — máy chủ vẫn chạy nhưng {b.hong}'))
+        elif muc:
+            canh_bao.append(f'{b.ten}={t}: {cau}')
     dat = {b.ten for b in BANG if tho[b.ten][0] is not None}
     web_id = gia_tri['google_web_client_id']
     ids = gia_tri['google_client_ids'] or client_id_mac_dinh()
@@ -299,23 +331,38 @@ def doc_bang(khoi_dong=False):
     if gia_tri['web_goc'] and not web_id:
         canh_bao.append('Đặt TRUNG_TAM_WEB_GOC mà thiếu TRUNG_TAM_GOOGLE_WEB_CLIENT_ID: chuyển sang tên của bản web nhưng bản web chưa bật '
                         'đăng nhập')
-    dist = Path(gia_tri['web_dist'])
-    if khoi_dong and 'TRUNG_TAM_WEB_DIST' in dat and dist.is_dir() and not (dist / 'index.html').is_file():
+    dist = gia_tri['web_dist']                                  # os.path.*: không ném lỗi khi thiếu quyền (Path.is_dir trước 3.12 thì ném)
+    if khoi_dong and 'TRUNG_TAM_WEB_DIST' in dat and os.path.isdir(dist) and not os.path.isfile(os.path.join(dist, 'index.html')):
         canh_bao.append(f'TRUNG_TAM_WEB_DIST={gia_tri["web_dist"]}: thư mục chưa có index.html — bản web báo chưa có bản dựng')
     # Tên TRUNG_TAM_* không có trong bảng: thường là gõ nhầm tên, máy chủ đang chạy với mặc định
     ten_bang = [b.ten for b in BANG]
     for ten in sorted(k for k in {*os.environ, *tep} if k.startswith('TRUNG_TAM_') and k not in ten_bang):
         gan = difflib.get_close_matches(ten[10:], [t[10:] for t in ten_bang], 1, 0.75)      # so phần sau TRUNG_TAM_
         canh_bao.append(f'{ten}: không có biến nào tên này — máy chủ bỏ qua' + (f' (có phải TRUNG_TAM_{gan[0]}?)' if gan else ''))
-    return gia_tri, tho, loi, canh_bao
+    if DANG_NGO_LA_DUNG:
+        loi, dang_ngo = loi + dang_ngo, []
+    return gia_tri, tho, loi, dang_ngo, canh_bao
+
+
+def _dong(ds):
+    """Mỗi biến của loi / dang_ngo một dòng: tên, giá trị (bí mật đã ẩn), vì sao, ví dụ đúng."""
+    return [f'  - {b.ten}{f"={hien}" if hien else ""}: {vi_sao}.' + (f' Ví dụ: {b.ten}={b.vi_du}' if b.vi_du else '') for b, hien, vi_sao in ds]
+
+
+def _noi_sua():
+    tep = tep_env()
+    return f'biến môi trường hoặc {tep}' if tep.is_file() else 'biến môi trường của dịch vụ — máy chủ thật: /etc/banin/trung_tam.env'
 
 
 def cau_loi(loi):
     """Một thông báo cho mọi biến sai."""
-    dong = [f'  - {b.ten}{f"={hien}" if hien else ""}: {vi_sao}.' + (f' Ví dụ: {b.ten}={b.vi_du}' if b.vi_du else '') for b, hien, vi_sao in loi]
-    tep = tep_env()
-    noi = f'biến môi trường hoặc {tep}' if tep.is_file() else 'biến môi trường của dịch vụ — máy chủ thật: /etc/banin/trung_tam.env'
-    return f'Cấu hình máy chủ trung tâm sai {len(loi)} biến — sửa ({noi}) rồi chạy lại:\n' + '\n'.join(dong)
+    return f'Cấu hình máy chủ trung tâm sai {len(loi)} biến — sửa ({_noi_sua()}) rồi chạy lại:\n' + '\n'.join(_dong(loi))
+
+
+def cau_dang_ngo(dang_ngo):
+    """Một khối cho mọi biến đáng ngờ (nhật ký lúc khởi động, mức ERROR)."""
+    return (f'Cấu hình máy chủ trung tâm ĐÁNG NGỜ {len(dang_ngo)} biến — máy chủ vẫn chạy; sửa ({_noi_sua()}) rồi khởi động lại:\n'
+            + '\n'.join(_dong(dang_ngo)))
 
 
 @dataclass(frozen=True)
@@ -340,12 +387,15 @@ class CauHinh:
 
     @classmethod
     def tu_moi_truong(cls, khoi_dong=False):
-        """Cấu hình từ biến môi trường + file env; có biến sai → SystemExit với một thông báo liệt kê hết (cau_loi). khoi_dong=True
-        (máy chủ API sắp nhận yêu cầu): kiểm cả tệp / thư mục, ghi cảnh báo vào nhật ký."""
-        gia_tri, _, loi, canh_bao = doc_bang(khoi_dong)
+        """Cấu hình từ biến môi trường + file env; có biến SAI → SystemExit với một thông báo liệt kê hết (cau_loi). khoi_dong=True
+        (máy chủ API sắp nhận yêu cầu): kiểm cả tệp / thư mục; biến ĐÁNG NGỜ ghi một khối mức ERROR vào nhật ký (máy chủ vẫn chạy với
+        đúng giá trị đã đặt), câu nhắc nhẹ hơn ghi mức WARNING."""
+        gia_tri, _, loi, dang_ngo, canh_bao = doc_bang(khoi_dong)
         if loi:
             raise SystemExit(cau_loi(loi) + '\nXem cả cấu hình đang hiệu lực: python -X utf8 -m trung_tam.cau_hinh')
         if khoi_dong:
+            if dang_ngo:
+                LOG.error('%s', cau_dang_ngo(dang_ngo))
             for cau in canh_bao:
                 LOG.warning('cấu hình: %s', cau)
         return cls(**gia_tri)
@@ -362,8 +412,8 @@ def bang_markdown():
 
 
 def in_cau_hinh(in_ra=print):
-    """In cấu hình đang hiệu lực (che bí mật), cảnh báo và biến sai → mã thoát (1 khi có biến sai)."""
-    gia_tri, tho, loi, canh_bao = doc_bang(khoi_dong=True)
+    """In cấu hình đang hiệu lực (che bí mật) rồi hai nhóm SAI / ĐÁNG NGỜ → mã thoát: 1 có biến SAI, 2 chỉ có dòng ĐÁNG NGỜ, 0 sạch."""
+    gia_tri, tho, loi, dang_ngo, canh_bao = doc_bang(khoi_dong=True)
     tep, sai = tep_env(), {b.ten for b, _, _ in loi}
     in_ra(f'Cấu hình máy chủ trung tâm đang hiệu lực — biến môi trường trước, rồi {tep} ({"có" if tep.is_file() else "chưa có"}):')
     for b in BANG:
@@ -380,17 +430,22 @@ def in_cau_hinh(in_ra=print):
             hien = _hien(b, t)
         else:
             gt = gia_tri[b.thuoc_tinh]
-            hien = ', '.join(gt) if isinstance(gt, tuple) else f'{gt:g}' if isinstance(gt, (int, float)) else gt
+            hien = ', '.join(gt) if isinstance(gt, tuple) else f'{gt:g}' if isinstance(gt, float) else str(gt)
             hien = hien or '(không đặt)'
             if hien != '(không đặt)' and b.kieu in ('thu_muc', 'tep_json'):
                 hien += f' ({_kiem_duong_dan(b, gt)[1]})'
         in_ra(f'  {b.ten} = {hien}   [{noi or "mặc định"}]' + (f' — đọc tại {b.doc_tai}' if b.doc_tai else ''))
-    if canh_bao:
-        in_ra('Cảnh báo (máy chủ vẫn chạy):')
-        for cau in canh_bao:
-            in_ra(f'  - {cau}')
-    in_ra(cau_loi(loi) if loi else 'Cấu hình hợp lệ.')
-    return 1 if loi else 0
+    if loi:
+        in_ra(f'SAI (máy chủ sẽ không khởi động) — {len(loi)} biến:')
+        for dong in _dong(loi):
+            in_ra(dong)
+    if dang_ngo or canh_bao:
+        in_ra(f'ĐÁNG NGỜ (máy chủ vẫn chạy nhưng có chức năng hỏng hoặc chạy khác ý) — {len(dang_ngo) + len(canh_bao)} dòng:')
+        for dong in _dong(dang_ngo) + [f'  - {cau}' for cau in canh_bao]:
+            in_ra(dong)
+    in_ra('Cấu hình SAI — sửa các dòng SAI rồi chạy lại.' if loi else
+          'Cấu hình dùng được, còn dòng ĐÁNG NGỜ — sửa trước khi đưa bản lên / khởi động lại.' if dang_ngo or canh_bao else 'Cấu hình hợp lệ.')
+    return 1 if loi else 2 if dang_ngo or canh_bao else 0
 
 
 def main(argv=None):
