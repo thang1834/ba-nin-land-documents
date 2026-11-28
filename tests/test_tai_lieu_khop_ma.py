@@ -126,6 +126,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--upgrade': 'tham số của pip (pip install --upgrade …) trong HUONG_DAN / loi-thuong-gap',
     '--basetemp': 'tham số của pytest trong docs/bao-tri.md',
     '--collect-only': 'tham số của pytest (docs/bao-tri.md: cách test này đếm số test)',
+    '--ref': 'tham số của gh workflow run (docs/bao-tri.md mục 3b: chạy arm64.yml trên main, cả ở kho phụ)',
     '--autogenerate': 'tham số của alembic revision (docs/may-chu-trung-tam.md mục 6: sinh migration từ trung_tam/mo_hinh.py)',
     '--rs-cao': 'biến CSS chiều cao khung ảnh / form trang Rà soát OCR (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--rs-trai': 'biến CSS độ rộng cột form trang Rà soát OCR (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',

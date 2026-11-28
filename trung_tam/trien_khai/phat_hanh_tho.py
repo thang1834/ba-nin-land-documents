@@ -32,10 +32,10 @@ GOI = '/tmp/banin-ban-tho.tar.gz'
 GIU = 3
 
 
-def kiem_lan_chay_xong(run):
+def kiem_lan_chay_xong(run, workflow=dua_len.WORKFLOW_RUST):
     """Như dua_len.kiem_lan_chay (push / chạy tay trên main của chính kho, đúng rust.yml), thêm: lượt chạy đã xong và CẢ lượt thành công
     — artifact của job Windows có thể đã tải lên trong một lượt mà job khác hỏng / bị hủy / còn chạy; không phát bộ đó cho máy thợ."""
-    dua_len.kiem_lan_chay(run)
+    dua_len.kiem_lan_chay(run, workflow)
     if run.get('status') != 'completed' or run.get('conclusion') != 'success':
         trang = 'chưa xong' if run.get('status') != 'completed' else f'kết luận {run.get("conclusion")}'
         raise dua_len.BoHong(f'lần chạy CI {run.get("id")} {trang} (cần success) — không phát bộ của nó; chạy lại rust.yml trên main')
@@ -80,7 +80,8 @@ def main(argv=None):
     cay = dua_len.chay(['git', 'rev-parse', f'{a.ban}:rust'], cwd=GOC, capture_output=True, text=True).stdout.strip()
     with tempfile.TemporaryDirectory() as tam:
         try:
-            bo, sha_chay = (Path(a.bo), None) if a.bo else (dua_len.tai_bo(cay, Path(tam) / 'bo', ngoai, TEN_BO_THO, kiem_lan_chay_xong)
+            bo, sha_chay = (Path(a.bo), None) if a.bo else (dua_len.tai_bo(cay, Path(tam) / 'bo', ngoai, TEN_BO_THO, kiem_lan_chay_xong,
+                                                                           workflow=dua_len.WORKFLOW_RUST)
                                                                        or (None, None))
             if bo is None:
                 if a.chi_in:
