@@ -194,7 +194,7 @@ Luồng một ngày hiện nay: điện thoại gửi hồ sơ → **Tiếp nh�
 
 **PC-10 — Hiệu năng giao diện.** Gói dựng 2,9 MB, đã tách theo trang; tệp lớn nhất 287 KB. Đề xuất: ngưỡng cỡ tệp trong `npm run check`; nâng Nuxt UI lên 4.13.1 (bảng ảo hóa không còn vẽ lại mỗi lần cuộn, 18/11/2026) rồi đo lại lưới Rà soát và Sổ theo dõi.
 
-**PC-11 — Tài liệu.** `README.md` dòng 97 và 101 dài hơn 4.000 ký tự mỗi dòng; bảng mốc của `bao-tri.md` khoảng 445 dòng; `docs/may-chu-trung-tam.md:3` còn ghi "không làm bản web"; không có nhật ký thay đổi. Đề xuất: bảng trạng thái ngắn một dòng mỗi phần (chi tiết sang file riêng); bảng mốc cũ hơn 30 ngày chuyển sang file theo tháng; một nhật ký thay đổi theo từng lần đưa lên máy chủ. Làm sau khi đợt PR đang mở gộp xong vì các file này đang bị sửa nhiều.
+**PC-11 — Tài liệu.** `README.md` dòng 97 và 101 dài hơn 4.000 ký tự mỗi dòng (đã xử lý 28/11/2026 — README viết lại, chi tiết sang `docs/trang-thai.md`, #820); bảng mốc của `bao-tri.md` khoảng 445 dòng; `docs/may-chu-trung-tam.md:3` còn ghi "không làm bản web"; không có nhật ký thay đổi. Đề xuất: bảng trạng thái ngắn một dòng mỗi phần (chi tiết sang file riêng); bảng mốc cũ hơn 30 ngày chuyển sang file theo tháng; một nhật ký thay đổi theo từng lần đưa lên máy chủ. Làm sau khi đợt PR đang mở gộp xong vì các file này đang bị sửa nhiều.
 
 ---
 
