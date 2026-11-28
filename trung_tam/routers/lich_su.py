@@ -9,7 +9,7 @@ GET  /api/v1/phien-ocr/{id}/o-da-sua?bang=      quyền xem — {mã dòng: {c�
 GET  /api/v1/phien-ocr/{id}/dong-da-xoa?bang=   quyền xem — {dong: [{lich_su_id, luc, email, ten, nguon, ma_dong, ma_ho_so, ho_ten, o}],
                                           duoc_sua}: dòng đã xóa mà mã dòng đó nay không có trong bảng
 GET  /api/v1/dia-ban/{id}/lich-su?loai=theo_doi|quy_chu|don&ma=&tab=&don_id=&truoc_id=   quyền xem — cùng dạng lượt: một thửa của sổ theo dõi
-                                          (tab: sheet của sổ) / thẻ quy chủ, một đơn (đơn của người khác: 404, như các tuyến đơn). Của
+                                          (tab: sheet của sổ) / thẻ quy chủ, một đơn (cùng địa bàn xem được đơn của nhau). Của
                                           đơn: ô con của form, không trả khóa tệp, chữ ký
 POST /api/v1/ra-soat-dong/{id}/khoi-phuc        quyền sửa — {phien_ban, lich_su_id, o: [cột] | null, dong_y}: đặt ô về giá trị TRƯỚC lần sửa
                                           đó (o null: mọi ô của lần đó). Ô nay khác giá trị của lần đó (đã sửa tiếp) → 409 o_da_sua_tiep

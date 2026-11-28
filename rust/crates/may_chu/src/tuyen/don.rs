@@ -631,12 +631,12 @@ pub async fn xem_mo(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let id = yc.id()?;
     let (mut kn, ai) = yc.vao().await?;
     let r = sqlx::query(chon_mo!("id = $1")).bind(id).fetch_optional(&mut *kn).await?;
-    // đơn của người khác: như không có (không lộ có hay không)
-    let Some(r) = r.filter(|r| r.try_get("nguoi_dung_id").ok() == Some(ai.nguoi_id)) else {
+    // đơn đang mở của ai cũng được, quyền xem ở địa bàn của đơn (27/11/2026)
+    let Some(r) = r else {
         return Err(khong_co("Không có đơn đang mở này."));
     };
     let dia_ban_id = r.try_get("dia_ban_id")?;
-    kiem_quyen(&mut kn, &ai, dia_ban_id, true).await?;
+    kiem_quyen(&mut kn, &ai, dia_ban_id, false).await?;
     let goc = J::cot(json(&r, "anh")?)?;
     kn.tra(&day_du(&r, &goc)?).await
 }
