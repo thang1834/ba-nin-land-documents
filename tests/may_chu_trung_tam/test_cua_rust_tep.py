@@ -338,6 +338,26 @@ def test_kho_cham_lai_gio_sua_nhu_python(may):
     assert kq == [] and b.headers['x-banin-cua'] == 'rust'
 
 
+def test_tep_da_roi_dia_drive_hong_cung_cau_hai_ban(may):
+    """KT-7: tệp đã rời bộ đệm (chỉ còn dấu .drive/) mà Drive không tải được (token hỏng) → 503 `kho_chua_tai_duoc` "Tệp đang ở kho,
+    chưa tải được — thử lại sau." kèm Retry-After, không phải 404; cửa nhường Python nên trả trùng từng byte. Tệp không có ở đâu: vẫn 404."""
+    from trung_tam.kho_tep import CAU_CHUA_TAI_DUOC
+    kho = Path(may.cau_hinh.kho_tep)
+    sha = 'e' * 64
+    dau = kho / '.drive' / sha[:2] / sha[2:4] / sha
+    _ghi(dau, b'id_drive_x')
+    try:
+        py, rs = may.bat(dataclasses.replace(may.cau_hinh, kho_drive_token=str(may.tm / 'token_hong.json')))
+        b, kq = _so(may, f'/api/v1/tho/tep/{sha}', _h(may.nguoi['admin']), py, rs)
+        assert kq == [] and 'x-banin-cua' not in b.headers, kq
+        assert b.status_code == 503 and b.headers['retry-after'] == '3', b.text
+        assert b.json() == {'loi': CAU_CHUA_TAI_DUOC, 'ma': 'kho_chua_tai_duoc', 'thu_lai_sau': 3}
+        b, kq = _so(may, f'/api/v1/tho/tep/{"d" * 64}', _h(may.nguoi['admin']), py, rs)
+        assert kq == [] and b.status_code == 404 and b.json()['ma'] == 'chua_co_tep'
+    finally:
+        dau.unlink()
+
+
 def _con_mo(pid, p):
     """Tiến trình `pid` còn giữ tệp `p` không. Windows: thử mở độc quyền (share mode 0) — xóa được tệp không đủ để biết, vì Rust mở tệp
     với FILE_SHARE_DELETE (kiểm chéo 24/11: bản cố ý giữ tệp vẫn qua bước xóa); Linux: /proc/<pid>/fd."""

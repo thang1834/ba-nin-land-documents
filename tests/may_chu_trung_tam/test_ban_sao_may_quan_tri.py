@@ -1,0 +1,346 @@
+"""KT-7 — kho tệp không phụ thuộc một token: bản sao thứ hai trên máy quản trị (trung_tam/trien_khai/keo_ban_sao.py + `banin-van-hanh
+ban-sao` của van_hanh.py), khôi phục từ thư mục bản sao (`khoi-phuc --nguon`), bản dump mới nhất của CSDL trống, dọn bộ đệm chờ máy quản
+trị kéo, câu báo khi Drive không tải được. Máy chủ giả = các hàm `ban-sao` của van_hanh.py chạy trên thư mục tạm, nối thẳng với lệnh kéo
+(không ssh, không mạng, không Google)."""
+
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+TK = ROOT / 'trung_tam' / 'trien_khai'
+
+
+def _nap(ten, tep):
+    spec = importlib.util.spec_from_file_location(ten, tep)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+@pytest.fixture
+def vh(tmp_path):
+    m = _nap('van_hanh_ban_sao', TK / 'van_hanh.py')
+    m.THU_MUC_TT = tmp_path / 'tt'
+    m.THU_MUC_TT.mkdir()
+    return m
+
+
+@pytest.fixture
+def kb():
+    return _nap('keo_ban_sao_thu', TK / 'keo_ban_sao.py')
+
+
+def _sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def _ghi_kho(kho, noi, dau_drive=None):
+    sha = _sha(noi)
+    p = kho / sha[:2] / sha[2:4] / sha
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(noi)
+    if dau_drive:
+        d = kho / '.drive' / sha[:2] / sha[2:4] / sha
+        d.parent.mkdir(parents=True, exist_ok=True)
+        d.write_text(dau_drive, encoding='ascii')
+    return sha
+
+
+class _Luong:
+    def __init__(self, ra, ma=0):
+        self.ra, self.ma = io.BytesIO(ra), ma
+
+    def xong(self):
+        self.ra.read()
+        return self.ma, ''
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+
+class MayChuGia:
+    """`ssh … sudo banin-van-hanh ban-sao <việc>` chạy thẳng các hàm của van_hanh.py trên kho giả. hong: {sha: bytes} — tệp gửi đi
+    mang nội dung khác (đường truyền hỏng); drive: {id: bytes} — Drive giả cho tệp đã rời đĩa (None: Drive hỏng)."""
+
+    def __init__(self, vh, kho, dump=b'PGDMP du lieu'):
+        self.vh, self.kho, self.dump, self.hong, self.drive, self.goi_lan = vh, kho, dump, {}, {}, []
+        vh.dump_csdl = lambda dich, ten='banin': Path(dich).write_bytes(self.dump)
+
+    def tao_drive(self):
+        may = self
+
+        class Dr:
+            def tai_ve(self, id_, dich, sha256_mong_doi=None):
+                if may.drive is None:
+                    raise OSError('Drive hỏng')
+                Path(dich).write_bytes(may.drive[id_])
+        return Dr()
+
+    def __call__(self, viec, vao=b''):
+        self.goi_lan.append(viec)
+        ra = io.BytesIO()
+        sha = [x for x in vao.decode('ascii').splitlines() if x]
+        if viec == 'liet-ke':
+            ra.write(json.dumps(self.vh.liet_ke_ban_sao(self.kho)).encode())
+        elif viec == 'csdl':
+            self.vh.ban_sao_csdl(ra)
+        elif viec == 'tai':
+            self.vh.ban_sao_tai(sha, ra, self.kho, tao_drive=self.tao_drive, in_loi=lambda s: None)
+            for s, nd in self.hong.items():                      # thay nội dung một mục trong luồng tar (cùng cỡ)
+                b = ra.getvalue()
+                i = b.find(open(self.kho / s[:2] / s[2:4] / s, 'rb').read())
+                ra = io.BytesIO(b[:i] + nd + b[i + len(nd):])
+        elif viec == 'xac-nhan':
+            ra.write(json.dumps({'dau_moi': self.vh.ban_sao_xac_nhan(sha, self.kho)}).encode())
+        return _Luong(ra.getvalue())
+
+
+def test_keo_tang_dan_kiem_sha_va_bao_may_chu(vh, kb, tmp_path):
+    kho, ban_sao = tmp_path / 'may_chu' / 'kho_tep', tmp_path / 'ban_sao'
+    a = _ghi_kho(kho, b'PDF a' * 100, 'id_a')
+    b = _ghi_kho(kho, b'PDF b')
+    mc = MayChuGia(vh, kho)
+    kq = kb.keo(mc, ban_sao)
+    assert (kq['tep_moi'], kq['lech'], kq['chua_lay'], kq['bao_may_chu'], kq['loi_csdl']) == (2, 0, 0, 2, None)
+    for s in (a, b):
+        p = ban_sao / 'kho_tep' / s[:2] / s[2:4] / s
+        assert _sha(p.read_bytes()) == s
+        assert (kho / '.ban_sao' / s[:2] / s[2:4] / s).is_file()          # máy chủ đã ghi dấu đã kéo
+    dump = sorted((ban_sao / 'csdl').glob('banin-*.dump'))
+    assert len(dump) == 1 and dump[0].read_bytes() == b'PGDMP du lieu'
+    assert (ban_sao / 'csdl' / (dump[0].name + '.sha256')).read_text().split()[0] == _sha(b'PGDMP du lieu')
+    # lượt sau: chỉ xin tệp mới, không báo lại tệp đã báo
+    c = _ghi_kho(kho, b'PDF c')
+    mc.goi_lan.clear()
+    kq = kb.keo(mc, ban_sao)
+    assert (kq['tep_moi'], kq['bao_may_chu'], kq['tep_o_day'], kq['tren_may_chu']) == (1, 1, 3, 3)
+    assert (ban_sao / 'kho_tep' / c[:2] / c[2:4] / c).is_file()
+    assert not list((ban_sao / 'kho_tep').rglob('*.tam'))
+    # không có gì mới: không gọi tai / xac-nhan
+    mc.goi_lan.clear()
+    kq = kb.keo(mc, ban_sao)
+    assert kq['tep_moi'] == 0 and mc.goi_lan == ['csdl', 'liet-ke']
+
+
+def test_keo_tep_lech_sha_bo_va_ma_thoat_2(vh, kb, tmp_path, monkeypatch):
+    kho, ban_sao = tmp_path / 'kho', tmp_path / 'ban_sao'
+    tot, hong = _ghi_kho(kho, b'tep tot'), _ghi_kho(kho, b'tep hong')
+    mc = MayChuGia(vh, kho)
+    mc.hong[hong] = b'TEP HONG'
+    ma = kb.main(['ubuntu@may', '--khoa', 'k', '--thu-muc', str(ban_sao)], goi=mc)
+    assert ma == 2
+    assert (ban_sao / 'kho_tep' / tot[:2] / tot[2:4] / tot).is_file()
+    assert not (ban_sao / 'kho_tep' / hong[:2] / hong[2:4] / hong).exists() and not list(ban_sao.rglob('*.tam'))
+    assert not (kho / '.ban_sao' / hong[:2] / hong[2:4] / hong).exists()       # chưa nhận đúng: máy chủ không được dọn
+    dong = (ban_sao / 'nhat_ky.txt').read_text(encoding='utf-8').splitlines()
+    assert len(dong) == 1 and 'THIẾU' in dong[0] and 'lệch sha256 1' in dong[0]
+    mc.hong.clear()
+    assert kb.main(['ubuntu@may', '--khoa', 'k', '--thu-muc', str(ban_sao)], goi=mc) == 0       # đêm sau: lấy nốt
+    assert (ban_sao / 'kho_tep' / hong[:2] / hong[2:4] / hong).read_bytes() == b'tep hong'
+
+
+def test_keo_tep_chi_con_tren_drive_va_drive_hong(vh, kb, tmp_path):
+    kho, ban_sao = tmp_path / 'kho', tmp_path / 'ban_sao'
+    tren_dia = _ghi_kho(kho, b'con tren dia', 'id_1')
+    roi = _ghi_kho(kho, b'da roi dia', 'id_2')
+    roi2 = _ghi_kho(kho, b'da roi dia 2', 'id_3')
+    for s in (roi, roi2):
+        (kho / s[:2] / s[2:4] / s).unlink()                                    # dong-bo đã dọn: chỉ còn dấu .drive/
+    mc = MayChuGia(vh, kho)
+    mc.drive = None                                                             # token chết
+    kq = kb.keo(mc, ban_sao)
+    assert (kq['tep_moi'], kq['chua_lay'], kq['chi_tren_drive'], kq['bao_may_chu']) == (1, 2, 2, 1)
+    mc.drive = {'id_2': b'da roi dia', 'id_3': b'da roi dia 2'}
+    kq = kb.keo(mc, ban_sao)
+    assert (kq['tep_moi'], kq['chua_lay']) == (2, 0)
+    assert (ban_sao / 'kho_tep' / roi[:2] / roi[2:4] / roi).read_bytes() == b'da roi dia'
+    assert not list((tmp_path / 'tt').iterdir())                               # tệp tải tạm từ Drive đã dọn
+    assert tren_dia
+
+
+def test_keo_giu_n_ban_dump_va_dump_lech_bo(vh, kb, tmp_path, monkeypatch):
+    kho, ban_sao = tmp_path / 'kho', tmp_path / 'ban_sao'
+    kho.mkdir()
+    (ban_sao / 'csdl').mkdir(parents=True)
+    for d in range(1, 6):
+        (ban_sao / 'csdl' / f'banin-2026-11-{d:02d}_0130.dump').write_bytes(b'cu')
+        (ban_sao / 'csdl' / f'banin-2026-11-{d:02d}_0130.dump.sha256').write_text('x  y\n')
+    mc = MayChuGia(vh, kho)
+    vh.nhan_gio = lambda luc=None: '2026-11-28_0130'
+    kq = kb.keo(mc, ban_sao, giu=3)
+    ten = sorted(p.name for p in (ban_sao / 'csdl').glob('banin-*.dump'))
+    assert ten == ['banin-2026-11-04_0130.dump', 'banin-2026-11-05_0130.dump', 'banin-2026-11-28_0130.dump'] and kq['bo_dump'] == 3
+    assert not (ban_sao / 'csdl' / 'banin-2026-11-01_0130.dump.sha256').exists()
+    # bản dump đến lệch sha256: bỏ, mã thoát 1, kho tệp vẫn kéo
+    _ghi_kho(kho, b'tep moi')
+    goc = mc.__call__
+
+    def hong(viec, vao=b''):
+        l = goc(viec, vao)
+        if viec == 'csdl':
+            b = l.ra.getvalue()
+            l.ra = io.BytesIO(b[:-1] + bytes([b[-1] ^ 1]))
+        return l
+    vh.nhan_gio = lambda luc=None: '2026-11-29_0130'
+    assert kb.main(['u@m', '--khoa', 'k', '--thu-muc', str(ban_sao)], goi=hong) == 1
+    assert not (ban_sao / 'csdl' / 'banin-2026-11-29_0130.dump').exists() and not list(ban_sao.rglob('*.tam'))
+    assert len(list((ban_sao / 'kho_tep').rglob('*'))) == 3                    # 2 thư mục + tệp mới
+    assert 'HỎNG: CSDL HỎNG' in (ban_sao / 'nhat_ky.txt').read_text(encoding='utf-8')
+
+
+def test_keo_thieu_cho_trong_va_thu_muc_trong_du_an(vh, kb, tmp_path, capsys):
+    kho, ban_sao = tmp_path / 'kho', tmp_path / 'ban_sao'
+    _ghi_kho(kho, b'x' * 1000)
+    mc = MayChuGia(vh, kho)
+
+    class Dia:
+        free = 500 * 1024 * 1024
+    with pytest.raises(kb.LoiKeo, match='không đủ chỗ'):
+        kb.keo(mc, ban_sao, cho_trong=lambda _: Dia)
+    with pytest.raises(SystemExit):
+        kb.main(['u@m', '--khoa', 'k', '--thu-muc', str(ROOT / 'data' / 'ban_sao')], goi=mc)
+    assert 'nằm trong thư mục dự án' in capsys.readouterr().err
+
+
+def test_ssh_hong_ma_thoat_1(vh, kb, tmp_path):
+    def goi(viec, vao=b''):
+        return _Luong(b'', ma=255)
+    ban_sao = tmp_path / 'b'
+    assert kb.main(['u@m', '--khoa', 'k', '--thu-muc', str(ban_sao)], goi=goi) == 1
+    assert 'mã 255' in (ban_sao / 'nhat_ky.txt').read_text(encoding='utf-8')
+
+
+def test_dang_ky_va_go_lich_task_scheduler(kb, tmp_path):
+    goi = []
+    tm = tmp_path / "ban sao's"
+    assert kb.main(['ubuntu@1.2.3.4', '--khoa', str(tmp_path / 'khoa'), '--thu-muc', str(tm), '--dang-ky-lich'], chay_lich=goi.append) == 0
+    lenh = goi[-1]
+    assert 'Register-ScheduledTask' in lenh and "-Daily -At '01:30'" in lenh and '-StartWhenAvailable' in lenh
+    assert '-MultipleInstances IgnoreNew' in lenh and f"-TaskName '{kb.TEN_LICH}'" in lenh
+    assert 'keo_ban_sao.py' in lenh and 'ubuntu@1.2.3.4' in lenh and '--thu-muc' in lenh and "ban sao''s" in lenh   # nháy đơn nhân đôi
+    assert not tm.exists()                                                      # đăng ký lịch không kéo gì
+    kb.main(['u@m', '--khoa', 'k', '--thu-muc', str(tm), '--dang-ky-lich', '23:05'], chay_lich=goi.append)
+    assert "-At '23:05'" in goi[-1]
+    with pytest.raises(SystemExit):
+        kb.main(['u@m', '--khoa', 'k', '--dang-ky-lich', '25:00'], chay_lich=goi.append)
+    kb.main(['--go-lich'], chay_lich=goi.append)
+    assert goi[-1] == f"Unregister-ScheduledTask -TaskName '{kb.TEN_LICH}' -Confirm:$false"
+
+
+def test_xac_nhan_va_liet_ke_may_chu(vh, tmp_path):
+    kho = tmp_path / 'kho'
+    a = _ghi_kho(kho, b'a', 'id_a')
+    b = _ghi_kho(kho, b'b', 'id_b')
+    (kho / b[:2] / b[2:4] / b).unlink()
+    (kho / '.crc' / 'ab').mkdir(parents=True)                                  # thư mục dấu khác không tính
+    assert vh.liet_ke_ban_sao(kho) == {'tep': sorted([[a, 1, False], [b, None, False]])}
+    assert vh.ban_sao_xac_nhan([a, 'khong-phai-sha', a], kho) == 1
+    assert vh.ban_sao_xac_nhan([a], kho) == 0
+    assert {x[0]: x[2] for x in vh.liet_ke_ban_sao(kho)['tep']} == {a: True, b: False}
+    assert vh.doc_sha_vao(io.StringIO(f'{a}\n\n x \n{b}\r\n')) == [a, b]
+    from trung_tam.kho_tep import THU_MUC_BAN_SAO
+    assert vh.THU_MUC_BAN_SAO == THU_MUC_BAN_SAO
+
+
+def test_dong_bo_khong_don_tep_may_quan_tri_chua_keo(tmp_path):
+    from trung_tam import kho_drive as KD
+    from trung_tam.kho_tep import KhoTep
+    kho = KhoTep(tmp_path / 'kho')
+    a, b = _ghi_kho(kho.goc, b'a', 'id_a'), _ghi_kho(kho.goc, b'b', 'id_b')
+    cu = time.time() - 48 * 3600
+    for s in (a, b):
+        os.utime(kho.duong(s), (cu, cu))
+    so, _, con = KD.don_da_xong(kho, KD.tep_tren_dia(kho), set())
+    assert so == 2 and not con                                                  # chưa có .ban_sao: như cũ
+    a, b = _ghi_kho(kho.goc, b'a'), _ghi_kho(kho.goc, b'b')
+    for s in (a, b):
+        os.utime(kho.duong(s), (cu, cu))
+    d = kho.goc / '.ban_sao' / a[:2] / a[2:4] / a
+    d.parent.mkdir(parents=True)
+    d.write_bytes(b'')
+    so, _, con = KD.don_da_xong(kho, KD.tep_tren_dia(kho), set())
+    assert so == 1 and set(con) == {b}                                          # b máy quản trị chưa nhận: giữ
+
+
+def test_chon_ban_csdl_moi_nhat_cua_csdl_trong_bat_chon_ro(vh):
+    ds = [{'name': 'banin-2026-11-01_0205.dump', 'size': '25000000'}, {'name': 'banin-2026-11-02_0205.dump', 'size': '40000'}]
+    assert vh.chon_ban_csdl(ds, None)['name'] == 'banin-2026-11-02_0205.dump'              # --thu: như cũ
+    with pytest.raises(SystemExit, match=r'^Bản CSDL mới nhất banin-2026-11-02_0205.dump \(0.0 MB\) chưa bằng một nửa bản lớn nhất '
+                                         r'banin-2026-11-01_0205.dump \(25.0 MB\) — có thể là bản của CSDL trống'):
+        vh.chon_ban_csdl(ds, None, kiem_co=True)
+    assert vh.chon_ban_csdl(ds, 'banin-2026-11-02_0205.dump', kiem_co=True)['size'] == '40000'
+    ds[1]['size'] = '12500000'
+    assert vh.chon_ban_csdl(ds, '', kiem_co=True)['name'] == 'banin-2026-11-02_0205.dump'
+    with pytest.raises(SystemExit, match='Không có bản CSDL x trong /n'):
+        vh.chon_ban_csdl(ds, 'x', True, 'trong /n')
+
+
+def test_khoi_phuc_tu_thu_muc_ban_sao(vh, tmp_path, monkeypatch, capsys):
+    nguon, dich = tmp_path / 'nguon', tmp_path / 'kho_moi'
+    a, b = _ghi_kho(nguon / 'kho_tep', b'tep a'), _ghi_kho(nguon / 'kho_tep', b'tep b')
+    _ghi_kho(dich, b'tep a')                                                    # đã có: không chép lại
+    (nguon / 'csdl').mkdir()
+    for ten, nd in (('banin-2026-11-27_0130.dump', b'D' * 100), ('banin-2026-11-28_0130.dump', b'D' * 90)):
+        (nguon / 'csdl' / ten).write_bytes(nd)
+        (nguon / 'csdl' / (ten + '.sha256')).write_text(f'{_sha(nd)}  {ten}\n')
+    khoi_phuc = []
+    monkeypatch.setattr(vh, 'khoi_phuc_csdl', lambda dump, ten: khoi_phuc.append((Path(dump).name, ten)))
+    monkeypatch.setattr(vh, 'dem_dong', lambda csdl: {'ho_so': 7})
+    monkeypatch.setattr(vh, 'drive', lambda: pytest.fail('khôi phục từ thư mục không được gọi Drive'))
+    monkeypatch.setattr(vh.os, 'geteuid', lambda: 0, raising=False)
+    vh.main(['khoi-phuc', '--csdl', 'banin_moi', '--kho-tep', str(dich), '--nguon', str(nguon)])
+    assert khoi_phuc == [('banin-2026-11-28_0130.dump', 'banin_moi')]
+    assert (dich / b[:2] / b[2:4] / b).read_bytes() == b'tep b'
+    ra = capsys.readouterr().out
+    assert 'Đã khôi phục banin-2026-11-28_0130.dump vào CSDL banin_moi: 7 dòng' in ra and 'chép 1 tệp mới / 2 tệp' in ra
+    vh.main(['khoi-phuc', '--liet-ke', '--nguon', str(nguon)])
+    assert capsys.readouterr().out.splitlines()[-1] == f'kho tệp trong {nguon}: 2 tệp'
+    # bản dump hỏng (lệch .sha256) → dừng trước khi khôi phục; tệp kho lệch → bỏ, báo
+    (nguon / 'csdl' / 'banin-2026-11-28_0130.dump').write_bytes(b'X' * 90)
+    with pytest.raises(SystemExit, match='sha256 không khớp'):
+        vh.main(['khoi-phuc', '--csdl', 'banin_2', '--nguon', str(nguon)])
+    (nguon / 'kho_tep' / a[:2] / a[2:4] / a).write_bytes(b'hong')
+    with pytest.raises(SystemExit, match='1 tệp .* lệch sha256'):
+        vh.chep_kho_tep(nguon, tmp_path / 'kho_3')
+    assert (tmp_path / 'kho_3' / b[:2] / b[2:4] / b).is_file()
+    with pytest.raises(SystemExit):
+        vh.main(['khoi-phuc', '--thu', '--nguon', str(nguon)])
+
+
+def test_khong_tai_duoc_tep_tra_503_cau_ro_rang():
+    """Tuyến bắt KhongCoTep rồi ném LoiApi 404 `chua_co_tep` (mọi tuyến tệp đang làm vậy): lỗi gốc là KhongTaiDuocTep (Drive không trả lời)
+    → bộ bắt lỗi chung đổi thành 503 `kho_chua_tai_duoc` + Retry-After, câu tiếng Việt; tệp không có thật vẫn 404."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from trung_tam.kho_tep import CAU_CHUA_TAI_DUOC, KhongCoTep, KhongTaiDuocTep
+    from trung_tam.loi import LoiApi, gan_bo_bat_loi
+    from ui.core.thong_bao import cau_loi
+
+    app = FastAPI()
+    gan_bo_bat_loi(app)
+
+    @app.get('/tep/{kieu}')
+    def tep(kieu: str):
+        try:
+            raise (KhongTaiDuocTep if kieu == 'drive' else KhongCoTep)('a' * 64)
+        except KhongCoTep:
+            raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
+
+    kh = TestClient(app)
+    r = kh.get('/tep/drive')
+    assert r.status_code == 503 and r.headers['retry-after'] == '3'
+    assert r.json() == {'loi': CAU_CHUA_TAI_DUOC, 'ma': 'kho_chua_tai_duoc', 'thu_lai_sau': 3}
+    r = kh.get('/tep/khong')
+    assert r.status_code == 404 and r.json()['ma'] == 'chua_co_tep'
+    assert cau_loi(KhongTaiDuocTep('a' * 64)) == CAU_CHUA_TAI_DUOC == 'Tệp đang ở kho, chưa tải được — thử lại sau.'

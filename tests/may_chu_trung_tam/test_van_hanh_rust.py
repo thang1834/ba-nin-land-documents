@@ -543,6 +543,27 @@ def test_khoi_phuc_vao_csdl_moi_va_kho_tep(nhi_phan, tmp_path, args):
     so(py, rs)
 
 
+@pytest.mark.parametrize('args', [['khoi-phuc', '--csdl', 'moi'], ['khoi-phuc', '--csdl', 'moi', '--ban=']])
+def test_khoi_phuc_ban_moi_nhat_qua_nho_bat_chon_ro(nhi_phan, tmp_path, args):
+    """KT-7: máy mới đã chạy sao-luu → bản mới nhất là của CSDL trống, nhỏ chưa tới một nửa bản lớn nhất: dừng cùng câu, chưa tải gì,
+    chưa tạo CSDL; chọn rõ --ban thì khôi phục bản đó."""
+    def dung(goc, dr, port):
+        env_vh(goc, port)
+        token(goc)
+        _, csdl, _ = drive_he_thong(dr)
+        ban_cu(dr, csdl)
+        dr.them('banin-2026-10-06_0205.dump', csdl, b'x', thuoc_tinh={'loai': 'csdl'})
+    py, rs = hai_ban(nhi_phan, tmp_path, dung, args, {'psql': PSQL_KHOI_PHUC, 'pg_restore': [{'doc_vao': True}]})
+    assert py['ma'] == 1 and py['loi'].startswith('Bản CSDL mới nhất banin-2026-10-06_0205.dump (0.0 MB) chưa bằng một nửa'), py['stderr']
+    assert not any('createdb' in x for x in py['goi'])
+    so(py, rs)
+    (tmp_path / 'ro').mkdir()
+    py, rs = hai_ban(nhi_phan, tmp_path / 'ro', dung, [*args[:3], '--ban', 'banin-2026-10-06_0205.dump'],
+                     {'psql': PSQL_KHOI_PHUC, 'pg_restore': [{'doc_vao': True}]})
+    assert py['ma'] == 0 and 'Đã khôi phục banin-2026-10-06_0205.dump' in py['ra'][-1], py['stderr']
+    so(py, rs)
+
+
 def test_thu_khoi_phuc_dat_va_khong_dat(nhi_phan, tmp_path):
     def dung(goc, dr, port):
         env_vh(goc, port)
@@ -937,9 +958,11 @@ def test_sao_luu_bo_ban_cu_vao_thung_rac_ban_trung_ten(nhi_phan, tmp_path):
     so(py, rs)
 
 
-@pytest.mark.parametrize('args', [['khoi-phuc'], ['sao-luu', '--gi', '3'], ['rust', 'bat', 'khong-co'], ['-h'], ['rust']])
+@pytest.mark.parametrize('args', [['khoi-phuc'], ['sao-luu', '--gi', '3'], ['rust', 'bat', 'khong-co'], ['-h'], ['rust'],
+                                  ['ban-sao', 'liet-ke'], ['ban-sao', 'tai'], ['khoi-phuc', '--csdl', 'moi', '--nguon', '/x']])
 def test_dong_lenh_la_thi_nhuong_python(nhi_phan, tmp_path, args):
-    """Dạng argparse tự xử (lỗi, trợ giúp, viết tắt): bản Rust thoát 75, vỏ chạy bản Python."""
+    """Dạng argparse tự xử (lỗi, trợ giúp, viết tắt): bản Rust thoát 75, vỏ chạy bản Python. Bản sao máy quản trị (`ban-sao`,
+    `khoi-phuc --nguon` — KT-7) chỉ có bản Python: cũng nhường."""
     r = subprocess.run([str(nhi_phan[0]), *args], capture_output=True, timeout=30)
     assert r.returncode == 75 and not r.stdout
 
