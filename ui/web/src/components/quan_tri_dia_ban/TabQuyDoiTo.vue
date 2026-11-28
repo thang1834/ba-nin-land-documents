@@ -157,11 +157,12 @@ function luuKhoang() {
         <div v-if="thon.length && tenXaCu.length" class="flex flex-col gap-2">
           <h4 class="text-sm font-semibold">Xã cũ mặc định của từng {{ chuThonNho(capXaDangChon()) }}</h4>
           <div class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
-            <label v-for="t in thon" :key="t" class="flex items-center gap-2 text-sm">
-              <span class="w-32 shrink-0 truncate" :title="t">{{ t }}</span>
-              <USelect :model-value="f.thonXaCu[t] || KHONG_CHON" :items="luaChonXaCu" size="sm" class="min-w-0 flex-1" :aria-label="`Xã cũ mặc định của ${t}`"
+            <UFormField v-for="t in thon" :key="t" orientation="horizontal"
+                        :ui="{ root: 'items-center justify-start', wrapper: 'w-32 shrink-0 min-w-0', label: 'truncate font-normal', container: 'min-w-0 flex-1' }">
+              <template #label><UTooltip :text="t"><span>{{ t }}</span></UTooltip></template>
+              <USelect :model-value="f.thonXaCu[t] || KHONG_CHON" :items="luaChonXaCu" size="sm" class="w-full" :aria-label="`Xã cũ mặc định của ${t}`"
                        @update:model-value="f.thonXaCu[t] = $event === KHONG_CHON ? '' : String($event)" />
-            </label>
+            </UFormField>
           </div>
         </div>
       </template>
