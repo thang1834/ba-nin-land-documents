@@ -33,12 +33,19 @@ fn luong_toi_da() -> usize {
 }
 
 /// Dò rapidocr + onnxruntime trong site-packages (như `toa_do.co_rapidocr`) và dựng máy đọc. → Ok(None): không có rapidocr (Bước 4 bản
-/// Python không tính tọa độ); Err: có mà bản Rust không dựng được máy đọc (nhường).
+/// Python không tính tọa độ, không báo); Err: có mà bản Rust không dựng được máy đọc (nhường) — kể cả có rapidocr mà thiếu onnxruntime:
+/// bản Python in `⚠ Tọa độ ô: không tính được — thiếu onnxruntime …` (28/11/2026). Bản Rust không cần cv2 (opencv): thiếu cv2 thì bản
+/// Python báo ⚠ không tính, bản Rust vẫn tính tọa độ.
 pub fn chuan_bi(goc_du_an: &Path) -> Result<Option<MayKhung>, String> {
-    let Some(sp) = site_packages(goc_du_an)
-        .into_iter()
+    let sps = site_packages(goc_du_an);
+    let Some(sp) = sps
+        .iter()
         .find(|d| d.join("rapidocr").is_dir() && d.join("onnxruntime").is_dir())
+        .cloned()
     else {
+        if sps.iter().any(|d| d.join("rapidocr").is_dir()) {
+            return Err("có rapidocr mà thiếu onnxruntime".into());
+        }
         return Ok(None);
     };
     let capi = sp.join("onnxruntime").join("capi");
@@ -119,8 +126,9 @@ fn khung_trang(may: &MayKhung, pdf_path: &Path, trang: usize, goc: i64) -> Optio
     ))
 }
 
-/// `toa_do.tinh_json(json_path, pdf_cua=…)` → số trang vừa tính; lỗi → tên loại lỗi (nơi gọi in "không tính được tọa độ ô").
-pub fn tinh_json(may: &MayKhung, json_path: &Path, pdf_cua: &[(String, PathBuf)]) -> Result<usize, &'static str> {
+/// `toa_do.tinh_json(json_path, pdf_cua=…, dem=…)` → (số trang vừa tính, số trang thử tính — `dem['thu']`); lỗi → tên loại lỗi (nơi
+/// gọi in "không tính được tọa độ ô").
+pub fn tinh_json(may: &MayKhung, json_path: &Path, pdf_cua: &[(String, PathBuf)]) -> Result<(usize, usize), &'static str> {
     let b = std::fs::read(json_path).map_err(|_| "OSError")?;
     let mut hs = cau_hinh::json::doc_byte(&b).map_err(|_| "JSONDecodeError")?;
     let J::Tu(t) = &mut hs else { return Err("AttributeError") };
@@ -134,9 +142,9 @@ pub fn tinh_json(may: &MayKhung, json_path: &Path, pdf_cua: &[(String, PathBuf)]
             .any(|p| !p.tu().is_some_and(la_khung))
     });
     if !thieu {
-        return Ok(0);
+        return Ok((0, 0));
     }
-    let mut tinh = 0;
+    let (mut tinh, mut thu) = (0, 0);
     let mut trang: Vec<(V, V, V, V)> = Vec::new();
     if let Some((_, J::Ds(docs))) = t.0.iter_mut().find(|(k, _)| k == "documents") {
         for d in docs.iter_mut() {
@@ -153,6 +161,7 @@ pub fn tinh_json(may: &MayKhung, json_path: &Path, pdf_cua: &[(String, PathBuf)]
             for pg in pages.iter_mut() {
                 let J::Tu(pg) = pg else { return Err("AttributeError") };
                 if !la_khung(pg) {
+                    thu += 1;
                     let so = pg
                         .lay("page")
                         .and_then(|p| if let J::Nguyen(n) = p { usize::try_from(*n).ok() } else { None });
@@ -217,5 +226,5 @@ pub fn tinh_json(may: &MayKhung, json_path: &Path, pdf_cua: &[(String, PathBuf)]
         }
     }
     cau_hinh::tep::ghi_json(json_path, &hs, 1).map_err(|_| "OSError")?;
-    Ok(tinh)
+    Ok((tinh, thu))
 }

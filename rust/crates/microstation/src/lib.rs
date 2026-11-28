@@ -96,6 +96,10 @@ impl Phien {
         match *self {}
     }
 
+    pub fn pid(&self) -> u32 {
+        match *self {}
+    }
+
     pub fn dong(self) {}
 }
 
