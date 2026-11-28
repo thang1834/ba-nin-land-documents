@@ -3,7 +3,7 @@
 // từng lời đáp; mất mạng trang Bản đồ đọc lại các bản đó. Chỉ tải tờ có `phien_ban` khác lần trước (danh sách `ban-do/dien-thoai` của app
 // điện thoại — đổi khi bản vẽ, Bước 1 hay quy chủ đổi), nhớ theo địa bàn + cách xem trong localStorage. Xong thì báo app (lệnh
 // `bao_ban_do_ngoai_tuyen`, app cũ chưa có thì thôi) để mất mạng lúc mở app, app mở thẳng trang Bản đồ.
-import { coBanLuu, coNgoaiTuyen } from './ngoai-tuyen'
+import { coBanLuu, coNgoaiTuyen, theHeLuu } from './ngoai-tuyen'
 import { trungTam } from './trung-tam'
 
 type Get = <T>(duong: string, tham?: Record<string, string>) => Promise<T>
@@ -27,7 +27,8 @@ function ghiPhienBan(k: string, v: Record<string, string>) {
 let dang: Promise<number> | null = null
 
 /** Tải sẵn bản đồ địa bàn `id` → số tờ vừa tải (0: không có gì đổi / không trong app). Đang chạy thì trả lượt đang chạy. Lỗi mạng giữa
- *  chừng: tờ đã tải giữ phiên bản, lần sau tải tiếp phần còn lại. */
+ *  chừng: tờ đã tải giữ phiên bản, lần sau tải tiếp phần còn lại. Bản lưu bị dọn giữa chừng (đăng xuất, hết phiên — thế hệ của
+ *  ngoai-tuyen.ts đổi): dừng, không gửi tiếp, không ghi phiên bản tờ, ném lỗi (nơi gọi không báo app "đã tải sẵn xong"). */
 export function taiSanBanDo(id: number, get: Get = trungTam.getMoi, coLuu = coBanLuu): Promise<number> {
   if (!coNgoaiTuyen()) return Promise.resolve(0)
   dang ??= chay(id, get, coLuu).finally(() => { dang = null })
@@ -36,11 +37,16 @@ export function taiSanBanDo(id: number, get: Get = trungTam.getMoi, coLuu = coBa
 
 async function chay(id: number, get: Get, coLuu: typeof coBanLuu): Promise<number> {
   const goc = `/api/v1/dia-ban/${id}/ban-do`
+  const he = theHeLuu()
+  const conHe = () => theHeLuu() === he
+  const kiemHe = () => { if (!conHe()) throw new Error('Bản lưu vừa bị dọn — thôi tải sẵn.') }
   const ds = await get<DsDienThoai>(`${goc}/dien-thoai`)
+  kiemHe()
   const cach = ds.xem?.cach ?? ''
   const tham: Record<string, string> = cach ? { cach } : {}
   const tq = await get<{ co_buoc_1?: boolean }>(`${goc}/tong-quan`)
   if (tq.co_buoc_1) await get(`${goc}/can-quy-chu`, tham)
+  kiemHe()
   const k = khoaPhienBan(id, cach)
   const da = docPhienBan(k)
   const can: { to: string; phien_ban: string }[] = []
@@ -48,15 +54,17 @@ async function chay(id: number, get: Get, coLuu: typeof coBanLuu): Promise<numbe
   // lớp tất cả tờ trước (nhẹ, lô 20 tờ), rồi từng tờ; mỗi tờ xong hai phần mới ghi phiên bản
   const xongTatCa = new Set<string>()
   for (let i = 0; i < can.length; i += LO_NHIEU_TO) {
+    kiemHe()
     const lo = can.slice(i, i + LO_NHIEU_TO).map(t => t.to)
     await get(`${goc}/nhieu-to`, { so_to: lo.join(','), ...tham })
     lo.forEach(t => xongTatCa.add(t))
   }
   let i = 0, so = 0
   async function luong() {
-    while (i < can.length) {
+    while (i < can.length && conHe()) {
       const t = can[i++]!
       await get(`${goc}/to`, { so_to: t.to, ...tham })
+      if (!conHe()) return
       if (xongTatCa.has(t.to)) da[t.to] = t.phien_ban
       so++
       if (so % 10 === 0) ghiPhienBan(k, da)
@@ -68,7 +76,8 @@ async function chay(id: number, get: Get, coLuu: typeof coBanLuu): Promise<numbe
     // tờ không còn trên máy chủ: bỏ khỏi danh sách phiên bản (bản lưu cũ để yên — chỉ dùng khi máy chủ còn tờ đó)
     const con = new Set((ds.to ?? []).map(t => t.to))
     for (const t of Object.keys(da)) if (!con.has(t)) delete da[t]
-    ghiPhienBan(k, da)
+    if (conHe()) ghiPhienBan(k, da)
   }
+  kiemHe()
   return so
 }

@@ -91,13 +91,9 @@ const cat = useHanhDong(async () => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <section class="gtdd-qt-the">
-      <div class="flex flex-wrap items-center gap-2">
-        <h2 class="min-w-0 flex-1 font-semibold">Các địa bàn</h2>
-        <UButton label="Thêm xã / phường" :icon="bieuTuong('add')" color="primary" size="sm" @click="emit('them')" />
-      </div>
+    <section class="gtdd-qt-the" aria-label="Các địa bàn">
       <UAlert v-if="loi" color="warning" variant="subtle" :description="loi" />
-      <BangDuLieu v-if="ds.length" :cot="COT" :dong="ds" khoa-dong="ma" :nhan-dong="d => d.ten_xa" :ghim="dangLam"
+      <BangDuLieu :dang-tai="!daNap" :cot="COT" :dong="ds" khoa-dong="ma" :nhan-dong="d => d.ten_xa" :ghim="dangLam"
                   :lop-dong="d => (dangLam(d) ? 'gtdd-qt-dang-lam' : '')" @bam="d => { if (d.tren_may) moHopSua(d) }">
         <template #o-xa="{ dong }">
           <div>
@@ -130,9 +126,16 @@ const cat = useHanhDong(async () => {
                      :aria-label="`Cất địa bàn ${dong.ten_xa}`" @click="canCat = dong" />
           </div>
         </template>
+        <template #cong-cu>
+          <UTooltip text="Thêm xã / phường">
+            <UButton :icon="bieuTuong('add')" color="primary" size="sm" aria-label="Thêm xã / phường" @click="emit('them')" />
+          </UTooltip>
+        </template>
+        <template #trong>
+          <UEmpty v-if="!loi" :icon="bieuTuong('add_location_alt')" title="Chưa có địa bàn nào" description="Bấm ＋ để tạo địa bàn đầu tiên."
+                  variant="naked" size="sm" />
+        </template>
       </BangDuLieu>
-      <UEmpty v-else-if="daNap && !loi" :icon="bieuTuong('add_location_alt')" title="Chưa có địa bàn nào"
-              description="Bấm Thêm xã / phường để tạo địa bàn đầu tiên." variant="naked" />
     </section>
 
     <UModal v-model:open="moSua" :title="`Sửa ${sua ? tenXa(sua.d) : ''}`" :ui="{ content: 'max-w-md' }">
@@ -142,9 +145,9 @@ const cat = useHanhDong(async () => {
             <UFormField label="Cấp xã" class="w-32"><USelect v-model="sua.cap" :items="CAP_XA" placeholder="chọn" class="w-full" aria-label="Cấp xã" /></UFormField>
             <UFormField label="Tên xã / phường (có dấu)" class="min-w-0 flex-1"><UInput v-model="sua.ten" class="w-full" /></UFormField>
           </div>
-          <UFormField label="Mã xã (5 chữ số)"><UInput v-model="sua.ma" :maxlength="5" placeholder="chưa khai" class="w-full" /></UFormField>
-          <UFormField label="Các xã cũ đã sáp nhập vào" help="Địa chỉ ghi các xã này thì đổi sang địa chỉ mới. Gõ tên rồi Enter.">
-            <UInputMenu v-model="sua.xa_cu" :items="sua.xa_cu" multiple create-item class="w-full" aria-label="Các xã cũ đã sáp nhập vào" @create="themXaCu" />
+          <UFormField label="Mã đơn vị hành chính"><UInput v-model="sua.ma" :maxlength="5" placeholder="5 chữ số" class="w-full" /></UFormField>
+          <UFormField label="Các xã cũ đã sáp nhập vào">
+            <UInputMenu v-model="sua.xa_cu" :items="sua.xa_cu" multiple create-item placeholder="Gõ tên rồi Enter" class="w-full" aria-label="Các xã cũ đã sáp nhập vào" @create="themXaCu" />
           </UFormField>
           <UAlert v-if="loiMa" color="error" variant="subtle" :description="loiMa" />
           <UAlert v-if="loiSua" color="error" variant="subtle" :description="loiSua" />

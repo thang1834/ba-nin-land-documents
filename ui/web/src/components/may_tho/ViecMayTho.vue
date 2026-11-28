@@ -6,7 +6,10 @@
 // 17/11/2026 — nút Nhật ký mở hộp có LogView.vue (như khối Log của trang trên máy: Chỉ cảnh báo & lỗi, ⬇ Tải log): việc máy thợ (hay máy
 // chủ — Bước 1) đang làm thì xem nhật ký chạy trực tiếp (gửi dần — nhat-ky-viec.ts, hỏi lại mỗi NHIP_HOI_MS khi hộp mở, chỉ lấy phần
 // mới); việc xong thì nhật ký cuối. Máy thợ bản cũ không gửi dần: hộp báo chưa có cho tới khi việc xong.
+// 28/11/2026 — công tắc Báo khi xong cạnh nút Đọc lại (api/bao-he-thong.ts): bật thì trình duyệt xin quyền thông báo một lần; việc của
+// chính người này xong / lỗi lúc đang ở tab khác → thông báo của trình duyệt. Trình duyệt không hỗ trợ / đã từ chối: không có công tắc.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { baoKhiXong, datBaoKhiXong } from '../../api/bao-he-thong'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { theoDoiHangViec } from '../../api/hang-viec'
@@ -93,7 +96,12 @@ const trongNhatKy = computed(() => (nhatKy.value && dangMo(nhatKy.value)
   <section class="flex flex-col gap-2">
     <div class="flex items-center justify-between gap-2">
       <p class="text-sm font-medium">{{ tieuDe }}</p>
-      <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" @click="nap()" />
+      <div class="flex items-center gap-3">
+        <UTooltip v-if="baoKhiXong.coThe" text="Trình duyệt báo khi việc của bạn xong hoặc lỗi lúc bạn ở tab khác">
+          <USwitch :model-value="baoKhiXong.bat" label="Báo khi xong" size="xs" @update:model-value="datBaoKhiXong" />
+        </UTooltip>
+        <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" @click="nap()" />
+      </div>
     </div>
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
     <BangDuLieu :cot="COT" :dong="ds" khoa-dong="id" :nhan-dong="moTa" :dang-tai="dangTai" :co-trang="0" khong-tim

@@ -142,3 +142,29 @@ them('kc_b2_input_thu_muc', '2|--input|{db}/dot')
 them('kc_b2_input_khong_xlsx', '2|--input|{db}/dia_ban.json')
 them('kc_b2_input_rong', '2|--input|{db}/rong.xlsx', chuan_bi=xa(hong('rong.xlsx', b'')))
 them('kc_b2_input_khong_phai_zip', '2|--input|{db}/hong.xlsx', chuan_bi=xa(hong('hong.xlsx')))
+
+
+# ---------------------------------------------------------------- chữ bắt đầu bằng = + - @ (BM-9, 28/11/2026)
+CHU_DAU = ['=1+1', '+84 912 345 678', '-x', '@SUM(A1)', '=HYPERLINK("http://vi-du.invalid","y")']
+
+
+def chu_dau(ws, *ten_cot, dong_ten=2):
+    """Ô CHỮ (kiểu 's', như Excel lưu ô dạng Text) bắt đầu bằng = + - @ ở các cột tên `ten_cot`, từ dòng dưới dòng tên cột. Hai bản phải
+    ghi lại là ô chữ nguyên văn, không thành công thức (excel_io.chu_thuan / xlsx::GiaTri::chu_thuan)."""
+    cot = {}
+    for o in ws[dong_ten]:
+        cot.setdefault(str(o.value).strip(), o.column)
+    for t in ten_cot:
+        for r, v in zip(range(dong_ten + 1, ws.max_row + 1), CHU_DAU):
+            ws.cell(r, cot[t]).value = v
+            ws.cell(r, cot[t]).data_type = 's'
+
+
+them('kc_b1_chu_dau_cong_thuc', P1 + '|--roi-buoc-2', '1|--tach-theo-thon|--dot|kc',
+     chuan_bi=xa(tdp(lambda wb: chu_dau(wb.worksheets[0], 'Thông tin chủ', 'Tên chủ', 'Địa chỉ thửa đất chi tiết'))))
+them('kc_b1_tach_chu_dau_cong_thuc', TACH, '1|--tach-theo-thon-cu|--dot|b1_an_phu',
+     chuan_bi=xa(sua_xlsx(PL, lambda wb: [chu_dau(wb[s], 'Thông tin chủ', 'Tên chủ', 'Ghi chú') for s in ('TỔNG HỢP', 'Đất ở - Có chủ', 'NN - Có chủ')])))
+them('kc_b2_nguon_chu_dau_cong_thuc', P2,
+     chuan_bi=xa(sua_xlsx(PL, lambda wb: [chu_dau(wb[s], 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết') for s in ('Đất ở - Có chủ', 'NN - Có chủ')])))
+them('kc_b2_so_chu_dau_cong_thuc', P2,
+     chuan_bi=xa(sua_xlsx(SO, lambda wb: chu_dau(wb['THEO DÕI'], 'Ghi chú', 'Chủ sử dụng xác minh', 'Thông tin chủ', dong_ten=1))))

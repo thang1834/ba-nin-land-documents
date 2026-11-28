@@ -193,6 +193,11 @@ pub fn cai_tu_chay(argv_chay: &[String], goc_du_an: &Path) -> Result<i32, String
     Ok(0)
 }
 
+/// Tác vụ tự chạy ([`ten_tac_vu`]) đang có trong Task Scheduler không (`schtasks /Query` thoát mã 0). Không gọi được schtasks → false.
+pub fn co_tac_vu() -> bool {
+    cfg!(windows) && schtasks(&["/Query".into(), "/TN".into(), ten_tac_vu().into()]).is_ok_and(|o| o.status.success())
+}
+
 pub fn go_tu_chay() -> Result<i32, String> {
     if !cfg!(windows) {
         return Err("Tự chạy bằng Task Scheduler chỉ có trên Windows.".into());

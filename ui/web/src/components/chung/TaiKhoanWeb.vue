@@ -9,8 +9,10 @@ import { xoaNgoaiTuyen } from '../../api/ngoai-tuyen'
 import { layPhien, trungTam } from '../../api/trung-tam'
 import { datPhienWeb, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
+import { xoaHetCho } from '../chup/hang-doi-gui'
 
 const dangXuat = useHanhDong(async () => {
+  await xoaHetCho()                                      // ảnh chờ gửi của trang Điện thoại (IndexedDB) không để lại cho người sau
   if (trongApp()) {
     await xoaNgoaiTuyen()                                // bản đồ đã lưu trên máy (tên chủ, thửa) không để lại cho phiên sau
     await veVo('dang_xuat')

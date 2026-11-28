@@ -4,6 +4,7 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Instant;
 
 use cau_hinh::json::{J, Tu as JTu};
@@ -271,7 +272,10 @@ pub struct Chung<'a> {
     pub nam_nay: i64,
 }
 
-/// `process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr=False, engine='llm', id_dau, theo_don_vi)`
+/// `process_ho_so(ma, docs, ho_so_dir, out_dir, skip_ocr=False, engine='llm', id_dau, theo_don_vi)`. `so_llm`: sổ đếm lời gọi model
+/// của hồ sơ do nơi gọi mở (`_dem_llm` của bản Python) — có lời gọi thì ghi vào JSON hồ sơ ('llm'); hồ sơ lỗi giữa chừng thì nơi gọi
+/// vẫn còn sổ để cộng vào tổng lượt.
+#[allow(clippy::too_many_arguments)]
 pub fn process_ho_so(
     ch: &Chung<'_>,
     ma: &str,
@@ -280,6 +284,7 @@ pub fn process_ho_so(
     out_dir: &Path,
     id_dau: i64,
     theo_don_vi: bool,
+    so_llm: &Mutex<JTu>,
 ) -> Result<KetQua, LoiHoSo> {
     let t_start = Instant::now();
     let mut dem = Dem::default();
@@ -300,7 +305,7 @@ pub fn process_ho_so(
     {
         let tam = Tam::tao(ch.thu_muc_tam)?;
         for (loai, e) in docs.gcn.iter().map(|e| ("GCN", e)).chain(docs.gt.iter().map(|e| ("GT", e))) {
-            let pages: Vec<TrangDoc> = read_pdf(ch.llm, &ho_so_dir.join(&e.duong_dan), &tam.0)?;
+            let pages: Vec<TrangDoc> = read_pdf(ch.llm, &ho_so_dir.join(&e.duong_dan), &tam.0, so_llm)?;
             let mut ds_trang = Vec::new();
             for p in &pages {
                 dem_trang(&mut dem.so, &p.pr.status, &p.pr.engine, &p.pr.error);
@@ -379,7 +384,7 @@ pub fn process_ho_so(
     let mut issues = hs.issues;
     loi_note(&bad, &mut rows, &mut issues, theo_don_vi);
     dem.giay = (t_start.elapsed().as_secs_f64() * 10.0).round() / 10.0;
-    // thứ tự khóa như dict của process_ho_so: ma_ho_so, documents, people, certificate, rows, issues, [id_dau], gt_orphans
+    // thứ tự khóa như dict của process_ho_so: ma_ho_so, documents, people, certificate, rows, issues, [id_dau], gt_orphans, [llm]
     let mut j = JTu::default();
     j.dat("ma_ho_so", sach(ma));
     j.dat("documents", J::Ds(documents));
@@ -391,6 +396,10 @@ pub fn process_ho_so(
         j.dat("id_dau", J::Nguyen(id_dau));
     }
     j.dat("gt_orphans", J::Ds(hs.le.iter().map(json_tu_v).collect()));
+    let llm = so_llm.lock().map(|s| s.clone()).unwrap_or_default();
+    if !llm.0.is_empty() {
+        j.dat("llm", J::Tu(llm));
+    }
     let p = pages_dir.join(format!("{}.json", cau_hinh::nguon::safe_stem(ma)));
     cau_hinh::tep::ghi_json(&p, &J::Tu(j), 1).map_err(|e| LoiHoSo("OSError".into(), e.to_string()))?;
     let mut ra = Vec::new();
