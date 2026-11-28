@@ -57,6 +57,8 @@ def noi_dung():
     cap('TEN_O', NKX.TEN_O)
     cap('TEN_NGUON', NKX.TEN_NGUON)
     cap('TEN_VIEC_LICH_SU', NKX.TEN_VIEC)
+    from trung_tam import nhat_ky as NK
+    hang('CAU_XEM_GIAY_TO', '&str', _chu(NK.CAU_XEM))
     from ocr import validate as VAL
     chu('NGUON_GOC_DANH_SACH', VAL.NGUON_GOC_DANH_SACH)
     chu('DAT_O', VAL.DAT_O)

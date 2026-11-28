@@ -1,6 +1,7 @@
 """Các tuyến "ảnh" của trang Tiếp nhận qua cửa Rust (rust/crates/may_chu/src/tuyen_ghi/tiep_nhan_anh.rs, tep/tiep_nhan.rs) ghi CSDL, kho tệp
 và trả lời đúng như máy chủ Python: Chỉnh 4 góc (`…/trang/{id}/nan`), Thu hồi (`…/thu-hoi`), Dọn ảnh cũ (`…/tiep-nhan/don-anh`), xem ảnh
-trang (`GET …/trang/{id}/anh` — chỉ ảnh bản Python trả nguyên byte: ảnh gốc, khung Chỉnh 4 góc, bản làm rõ GT đã có sẵn).
+trang (`GET …/trang/{id}/anh` — chỉ ảnh bản Python trả nguyên byte: ảnh gốc, khung Chỉnh 4 góc, bản làm rõ GT đã có sẵn; lượt xem ghi
+nhật ký `xem_giay_to` gộp theo giờ — BM-7, so trong ảnh chụp bảng nhat_ky).
 
 Cách so như test_cua_rust_tiep_nhan.py: cùng dữ liệu gieo (ảnh JPEG thật trong kho tệp, bản làm rõ dựng sẵn), cùng chuỗi yêu cầu chạy lần
 lượt — lần một gọi thẳng Python, lần hai qua cửa (`rust ghi *`) — rồi so từng trả lời (mã, header, thân từng byte), ảnh chụp mọi bảng và
@@ -311,6 +312,9 @@ def test_chuoi_yeu_cau_trung_ban_python(may):
             lech.append(f'{b["ten"]}: {ai} trả lời, mong {b["mong"]}')
     assert not lech, '\n'.join(lech)
     assert not (kq := _so_anh(anh_py, anh_rs)), '\n'.join(kq[:30])
+    # lượt xem ảnh trang (BM-7): mỗi người + hồ sơ + GCN / GT một dòng, bản Rust ghi đúng như Python (so ở _so_anh trên)
+    xem = sorted((d['email'], d['doi_tuong_id'], d['sau']) for d in anh_rs['nhat_ky'] if d['hanh_dong'] == 'xem_giay_to')
+    assert len(xem) == len(set(xem)) and {s for _, _, s in xem} >= {'{"ma": "AA 100001", "giay": "Ảnh trang GCN"}', '{"ma": "AA 100001", "giay": "Ảnh trang GT"}'}, xem
     assert kho_py == kho_rs, (sorted(set(kho_py.items()) ^ set(kho_rs.items())))
     # dọn ảnh: ảnh gốc + bản làm rõ của tệp không còn ai dùng đã xóa khỏi kho; tệp còn dùng (d6) giữ lại
     sha = [hashlib.sha256(x).hexdigest() for x in ANH]
@@ -350,7 +354,7 @@ def test_bang_tuyen_khai_du():
                                  ('POST', '/api/v1/dia-ban/{id}/tiep-nhan/don-anh')}
     goc = Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src'
     tep = (goc / 'tep/mod.rs').read_text('utf-8')
-    assert 'tuyen_tep!("/api/v1/tiep-nhan/{id}/trang/{id}/anh", tiep_nhan::anh_trang)' in tep
+    assert 'tuyen_tep!("/api/v1/tiep-nhan/{id}/trang/{id}/anh", tiep_nhan::anh_trang, ghi)' in tep      # ghi nhật ký xem (BM-7)
     ghi = (goc / 'tuyen_ghi/mod.rs').read_text('utf-8')
     for d in ('/tiep-nhan/{id}/trang"', '/doc-vung"', '/tiep-nhan/chuyen"', '/tripod/lenh/{ten}/anh"'):
         assert d not in ghi, d

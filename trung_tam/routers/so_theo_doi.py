@@ -24,7 +24,8 @@ GET   /api/v1/so-theo-doi/{id}/ho-so     quyền xem — hồ sơ của dòng: {
 GET   /api/v1/so-theo-doi/{id}/ho-so/tep/{tep_id}
                                          quyền xem — một file PDF của hồ sơ đó (application/pdf, xem ngay trong trình duyệt). Chỉ nhận
                                          (id dòng, id file trong danh sách trên): file không thuộc hồ sơ của chính dòng đó → 404 — không
-                                         đọc được tệp bất kỳ của kho, cũng không đọc được hồ sơ của địa bàn khác
+                                         đọc được tệp bất kỳ của kho, cũng không đọc được hồ sơ của địa bàn khác. Lượt xem vào nhật ký
+                                         `xem_giay_to` (gộp theo người + dòng + giờ — nhat_ky.ghi_xem)
 
 Tìm khớp cả gõ có dấu lẫn không dấu trên Mã tờ-thửa, Thông tin chủ, Chủ sử dụng xác minh, mã hồ sơ GCN/GT, mã đơn ĐKĐĐ (như ô Tìm trên
 máy). Bước 5 trên máy chủ tự đánh dấu "Đã thu" vào sổ này (trung_tam/bo_chay.py).
@@ -223,7 +224,7 @@ def ho_so_cua_dong(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIE
 
 @router.get('/so-theo-doi/{id_}/ho-so/tep/{tep_id}')
 def tep_ho_so(id_: int, tep_id: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    _, _, hs_id = _ho_so_cua_dong(phien, ai, id_)
+    ma, _, hs_id = _ho_so_cua_dong(phien, ai, id_)
     tep = next((t for t in TD.tep_ho_so(phien, hs_id) if t[0] == tep_id), None)       # chỉ file của hồ sơ của chính dòng này
     if tep is None:
         raise LoiApi(404, KHONG_CO, 'Hồ sơ của dòng này không có file đó — mở lại hộp Xem hồ sơ.')
@@ -234,6 +235,7 @@ def tep_ho_so(id_: int, tep_id: int, request: Request, ai: NguoiHienTai = DANG_N
         duong = kho.mo(tep[4])
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'File này của hồ sơ chưa có trên máy chủ.') from None
+    nhat_ky.ghi_xem(phien, ai, DOI_TUONG, id_, 'PDF hồ sơ', phien.get(M.TheoDoiThua, id_).dia_ban_id, ma)
     return FileResponse(duong, media_type='application/pdf', filename=tep[1], content_disposition_type='inline',
                         headers={'Cache-Control': 'private, max-age=600'})
 

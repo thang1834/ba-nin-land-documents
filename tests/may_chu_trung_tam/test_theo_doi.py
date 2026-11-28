@@ -379,6 +379,12 @@ def test_xem_ho_so_cua_dong_theo_quy_tac_cot_mo_ho_so_tren_may(phien, may_khach,
     assert r.status_code == 404 and r.json()['ma'] == 'chua_co_tep'
     app_thu.state.kho_tep = None
     assert may_khach.get(f'/api/v1/so-theo-doi/{ds["9_9"]["id"]}/ho-so/tep/{tep_don["don a.pdf"]}', headers=xem).status_code == 503
+    # BM-7: chỉ hai lượt đọc được file vào nhật ký `xem_giay_to` (mỗi người + dòng + giờ một dòng); lượt 401 / 403 / 404 / 503 không ghi
+    phien.expire_all()
+    nk = phien.execute(select(M.NhatKy.email, M.NhatKy.doi_tuong, M.NhatKy.doi_tuong_id, M.NhatKy.dia_ban_id, M.NhatKy.sau)
+                       .where(M.NhatKy.hanh_dong == 'xem_giay_to').order_by(M.NhatKy.id)).all()
+    assert [tuple(x) for x in nk] == [('xem@gmail.com', 'theo_doi_thua', str(ds['7_8']['id']), dia_ban.id, {'giay': 'PDF hồ sơ', 'ma': 'AB 000123'}),
+                                      ('q@gmail.com', 'theo_doi_thua', str(dong_q['id']), db_q.id, {'giay': 'PDF hồ sơ', 'ma': 'CD 000001'})]
 
 
 def test_xem_ho_so_thua_phu_cua_don_nhieu_thua(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path, goc_may_chu):
