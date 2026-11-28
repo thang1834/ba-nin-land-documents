@@ -585,6 +585,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | UX-9: bảng Báo cáo đã xuất chia trang; ngoại lệ bảng không chia trang và 5 lưới <table> ghi vào quy ước (giao-dien.md mục 1); biểu tượng Nhập đơn qua bieu-tuong.ts (#814) |
 | 28/11/2026 | PC-7: lint Python bằng ruff (ruff.toml) chỉ bắt lỗi thật, không định dạng lại; bước ruff trong kiem.yml; sửa 8 chỗ, tạm tắt F401 / B023 / BLE001 (#815) |
 | 28/11/2026 | Bộ tài liệu nghiệp vụ `docs/nghiep-vu/` đợt 2 (#821): tổng quan, thuật ngữ, vai trò – phân quyền, quy trình (Mermaid), quy tắc BR-01…BR-26; bản nháp chờ người dùng duyệt các mục "Cần người dùng xác nhận" |
+| 28/11/2026 | README viết lại ngắn gọn (156 dòng, 9,9 KB thay 42 KB): sơ đồ kiến trúc, bắt đầu nhanh, bảng trạng thái một nhãn (Ổn định / Thí điểm / Mới / Đã gỡ + ngày); chi tiết trạng thái, bảng các phần, dòng lệnh, cây thư mục cũ chuyển nguyên chữ sang docs/trang-thai.md; thêm mục lục docs/README.md (#820) |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
