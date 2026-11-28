@@ -111,10 +111,10 @@ const cat = useHanhDong(async () => {
         <template #o-so_phien="{ dong }">{{ dong.so_phien || '' }}</template>
         <template #o-khai_bao="{ dong }">
           <div class="flex min-w-[250px] flex-wrap gap-1">
-            <UBadge v-for="k in viecKhai(dong)" :key="k.nhan" :label="k.ngan"
-                    :title="`${k.nhan}: ${k.co ? 'đã khai' : 'chưa khai'} — ${k.goi_y}`"
-                    :color="k.co ? 'success' : 'neutral'" :variant="k.co ? 'subtle' : 'outline'" size="sm"
-                    :class="{ 'gtdd-qt-chua': !k.co }" />
+            <UTooltip v-for="k in viecKhai(dong)" :key="k.nhan" :text="`${k.nhan}: ${k.co ? 'đã khai' : 'chưa khai'} — ${k.goi_y}`">
+              <UBadge :label="k.ngan" :color="k.co ? 'success' : 'neutral'" :variant="k.co ? 'subtle' : 'outline'" size="sm"
+                      :class="{ 'gtdd-qt-chua': !k.co }" />
+            </UTooltip>
           </div>
         </template>
         <template #o-thao_tac="{ dong }">

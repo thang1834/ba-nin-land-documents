@@ -211,8 +211,9 @@ const bo = useHanhDong(async () => {
             description="Thêm xã / phường ở mục Xã / phường trước." variant="naked" />
     <template v-for="x in xaHien" :key="x.ma">
       <div v-if="x.goi_y.length" class="flex flex-wrap items-center gap-1">
-        <span class="mr-1 text-xs font-medium text-[var(--gtdd-chu-phu)]" :title="`${chuThon(x.cap_xa)} đã có hồ sơ nhưng chưa có trong danh sách`">
-          Gợi ý {{ tenXaThon(x) }}:</span>
+        <UTooltip :text="`${chuThon(x.cap_xa)} đã có hồ sơ nhưng chưa có trong danh sách`">
+          <span class="mr-1 text-xs font-medium text-[var(--gtdd-chu-phu)]">Gợi ý {{ tenXaThon(x) }}:</span>
+        </UTooltip>
         <UButton v-for="t in x.goi_y" :key="t" :label="t" :icon="bieuTuong('add')" size="xs" color="neutral" variant="outline"
                  @click="moHop(x.ma, -1, t)" />
       </div>

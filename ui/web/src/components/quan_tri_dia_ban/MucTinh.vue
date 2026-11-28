@@ -101,8 +101,9 @@ const luu = useHanhDong(async () => {
       </template>
       <template #o-xa="{ dong }">
         <div v-if="dong.xa.length" class="flex flex-wrap gap-1">
-          <UBadge v-for="x in dong.xa" :key="x.ma" :label="tenXa(x)" color="neutral" variant="subtle" size="sm"
-                  :title="`${chuXa(x.cap_xa)} ${x.ten_xa}`" />
+          <UTooltip v-for="x in dong.xa" :key="x.ma" :text="`${chuXa(x.cap_xa)} ${x.ten_xa}`">
+            <UBadge :label="tenXa(x)" color="neutral" variant="subtle" size="sm" />
+          </UTooltip>
         </div>
         <span v-else class="text-[var(--gtdd-chu-phu)]">Chưa có xã / phường</span>
       </template>
