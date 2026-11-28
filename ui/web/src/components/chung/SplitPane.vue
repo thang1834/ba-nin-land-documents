@@ -87,7 +87,9 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
       <template #trai><div class="gtdd-chia__khoi"><slot name="trai" /></div></template>
       <template #phai><div class="gtdd-chia__khoi"><slot name="phai" /></div></template>
       <template #resize-handle>
-        <div class="gtdd-chia__nam" title="Kéo để đổi độ rộng; nhấp đúp để về mặc định" @dblclick="veMacDinh" />
+        <UTooltip text="Kéo để đổi độ rộng; nhấp đúp để về mặc định" :content="{ side: 'right' }">
+          <div class="gtdd-chia__nam" @dblclick="veMacDinh" />
+        </UTooltip>
       </template>
     </USplitter>
   </div>

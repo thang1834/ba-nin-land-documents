@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Khung ký toàn màn hình của trang Chụp CCCD + ký (TrangChup.vue) — như khối ký toàn màn hình của trang điện thoại 8510 cũ (13/11/2026):
-// phủ kín màn hình; điện thoại cầm dọc (hay khóa xoay) thì cả khối quay 90° bằng CSS để khung ký nằm theo chiều dài màn hình, toạ độ chạm
-// đổi theo (chup.ts diemKy). Nét giữ dạng điểm: xoay máy / đổi cỡ thì vẽ lại vừa khung mới (coGianNet). Ngón thứ hai chạm lúc đang ký bị
-// bỏ qua. Gửi chữ ký → PNG nền trong suốt, nét đen (máy chủ cắt sát nét).
+// UModal fullscreen phủ kín màn hình (Esc / Thôi đóng); điện thoại cầm dọc (hay khóa xoay) thì cả khối quay 90° bằng CSS để khung ký
+// nằm theo chiều dài màn hình, toạ độ chạm đổi theo (chup.ts diemKy). Nét giữ dạng điểm: xoay máy / đổi cỡ thì vẽ lại vừa khung mới
+// (coGianNet). Ngón thứ hai chạm lúc đang ký bị bỏ qua. Gửi chữ ký → PNG nền trong suốt, nét đen (máy chủ cắt sát nét).
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import { coGianNet, type Diem, diemKy, doDayNet, type Net } from './chup'
@@ -96,34 +96,42 @@ function xoa() {
   cac.value = []
   veLai()
 }
+const khongTraTieuDiem = (e: Event) => e.preventDefault()
 function gui() {
   if (!co.value) return
   khung.value?.toBlob(b => { if (b) emit('xong', b) }, 'image/png')
 }
 </script>
 
+<!-- UModal fullscreen (28/11/2026, trước là lớp phủ tự dựng): hộp thoại, bẫy tiêu điểm, khóa cuộn nền (Reka khóa ở lớp phủ — giữ lớp
+     phủ), Esc = Thôi. Không hiệu ứng mở: scale-in dùng transform, đè phép quay 90°. Khối .ky-tm trong nội dung hộp tự phủ / quay theo
+     màn hình (nội dung hộp không transform nên position: fixed của khối vẫn tính theo màn hình). Đóng không trả tiêu điểm về nút đã mở hộp:
+     Safari iPhone không đặt tiêu điểm khi chạm nút, trả về phần tử cũ ở xa làm trang nhảy cuộn (như lớp phủ cũ, không đụng tiêu điểm). -->
 <template>
-  <Teleport to="body">
-    <div v-if="mo" class="ky-tm" :class="{ 'ky-tm--xoay': xoay }" role="dialog" aria-label="Ký toàn màn hình">
-      <div class="ky-tm__thanh">
-        <UButton label="Thôi" :icon="bieuTuong('dong')" color="neutral" variant="ghost" @click="mo = false" />
-        <span class="flex-1" />
-        <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" aria-label="Hoàn tác" :disabled="!co || dang" @click="hoanTac" />
-        <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" aria-label="Xóa hết" :disabled="!co || dang" @click="xoa" />
-        <UButton label="Gửi chữ ký" color="primary" :disabled="!co" :loading="dang" @click="gui" />
+  <UModal v-model:open="mo" fullscreen :transition="false" title="Ký toàn màn hình" :ui="{ content: 'z-60' }"
+          :content="{ onCloseAutoFocus: khongTraTieuDiem }">
+    <template #content>
+      <div class="ky-tm" :class="{ 'ky-tm--xoay': xoay }">
+        <div class="ky-tm__thanh">
+          <UButton label="Thôi" :icon="bieuTuong('dong')" color="neutral" variant="ghost" @click="mo = false" />
+          <span class="flex-1" />
+          <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" aria-label="Hoàn tác" :disabled="!co || dang" @click="hoanTac" />
+          <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" aria-label="Xóa hết" :disabled="!co || dang" @click="xoa" />
+          <UButton label="Gửi chữ ký" color="primary" :disabled="!co" :loading="dang" @click="gui" />
+        </div>
+        <div class="ky-tm__khung">
+          <span v-if="!co" class="ky-tm__goi-y">Ký vào đây</span>
+          <canvas ref="khung" class="ky-tm__canvas" aria-label="Khung ký"
+                  @pointerdown="bam" @pointermove="keo" @pointerup="tha" @pointercancel="tha" />
+        </div>
       </div>
-      <div class="ky-tm__khung">
-        <span v-if="!co" class="ky-tm__goi-y">Ký vào đây</span>
-        <canvas ref="khung" class="ky-tm__canvas" aria-label="Khung ký"
-                @pointerdown="bam" @pointermove="keo" @pointerup="tha" @pointercancel="tha" />
-      </div>
-    </div>
-  </Teleport>
+    </template>
+  </UModal>
 </template>
 
 <style scoped>
 /* đệm vùng an toàn (tai thỏ, góc bo, vạch Home — TrangChup bật viewport-fit=cover): thanh nút và khung ký không nằm dưới chúng */
-.ky-tm { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #fff;
+.ky-tm { position: fixed; inset: 0; display: flex; flex-direction: column; background: #fff;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* cầm dọc: quay 90° quanh góc trên trái, đặt ở mép phải → khối rộng bằng chiều cao màn hình; mép của khối đã quay ứng với mép màn hình:
    trên = phải, phải = dưới, dưới = trái, trái = trên */
