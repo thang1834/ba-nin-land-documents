@@ -609,6 +609,9 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Khung ký toàn màn hình trang điện thoại (KyToanMan) chuyển sang UModal fullscreen (người dùng chốt): giữ quay 90° / nút / PNG, thêm khóa cuộn nền + Esc; tắt hiệu ứng mở, không trả tiêu điểm khi đóng (#827) |
 | 28/11/2026 | Nuxt UI việc C2 (#829): Sổ theo dõi, Đổi tên theo mã GCN, Quản trị, Lịch sử — 2 nút → UButton, 9 nhãn → UFormField, 11 gợi ý title → UTooltip; nút Xem khóa trong ô lưới giữ title |
 | 28/11/2026 | KT-10: test chuẩn bị (PREPARE) 481 câu SQL của cửa Rust trên CSDL thử đầu migration, thu từ mã nguồn; không câu nào hỏng (#830) |
+| 28/11/2026 | UX-8: có bản mới thì các thẻ tự tải lại lệch nhau ngẫu nhiên tới 60 giây (#828) |
+| 28/11/2026 | Thành phần chung chỉ dùng component Nuxt UI (C1, #831): nút khung ảnh / sắp xếp cột → UButton, khối log → UCollapsible, OTruong → UFormField, vạch thanh bên → USeparator, title → UTooltip; giữ thẻ thuần ở ô lưới EditableGrid, ô chọn tệp ẩn, ô bảng Văn bản, OChon, lớp phủ Leaflet; test mount có UTooltip bọc bằng tests/boc-goi-y.ts |
+| 28/11/2026 | Bước 4 (#832): `banin buoc-4` chọn CUDA / DirectML / CPU theo GetAvailableProviders của onnxruntime như `toa_do.loai_gpu`, không theo file DLL — gói onnxruntime CPU cài chồng onnxruntime-gpu (máy chính 28/11 11:08) để lại onnxruntime_providers_cuda.dll, bản Rust nạp CUDA lỗi và nhường mọi lượt OCR; bản Python chạy CPU |
 
 ## 8. Gói phát máy khác (đã gỡ)
 

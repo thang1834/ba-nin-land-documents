@@ -111,7 +111,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
           </RouterLink>
         </div>
       </nav>
-      <hr v-if="!motTrang" class="gtdd-tb__vach">
+      <USeparator v-if="!motTrang" class="my-2" :ui="{ border: 'border-[var(--gtdd-thanh-ben-vien)]' }" />
 
       <div v-if="dongViec" class="mt-3 text-sm" :class="dongViec.muc === 'chay' ? 'gtdd-tb__chay' : 'text-[var(--gtdd-chu-phu)]'">
         {{ dongViec.cau }}
@@ -145,6 +145,5 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 .gtdd-tb__muc:hover { background: var(--gtdd-muc-re); }
 .gtdd-tb__muc.dang-mo { background: var(--gtdd-muc-mo); font-weight: 500; }
 .gtdd-tb__muc.dang-mo :deep(svg) { color: var(--gtdd-chu); }
-.gtdd-tb__vach { margin: 8px 0; border-color: var(--gtdd-thanh-ben-vien); }
 .gtdd-tb__chay { background: #fef9c3; border-radius: 8px; padding: 6px 10px; }
 </style>
