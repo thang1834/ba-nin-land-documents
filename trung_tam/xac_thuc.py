@@ -10,7 +10,16 @@ lần, nên thu hồi thiết bị / khóa người có hiệu lực ngay ở y�
 cau_hinh.ban_toi_thieu → 426 can_cap_nhat.
 
 Hạn phiên: app `cau_hinh.han_phien_ngay` ngày tính từ lúc đăng nhập; bản web (thiết bị `web`) `cau_hinh.han_phien_web_gio` giờ tính từ
-lần dùng cuối — mỗi yêu cầu đẩy hạn ra lại (ghi tối đa một lần mỗi CHAM_GIA_HAN), bỏ máy quá hạn đó mới phải đăng nhập lại."""
+lần dùng cuối — mỗi yêu cầu đẩy hạn ra lại (ghi tối đa một lần mỗi CHAM_GIA_HAN), bỏ máy quá hạn đó mới phải đăng nhập lại — nhưng không
+quá TRAN_PHIEN_WEB kể từ lúc đăng nhập (BM-8, 28/11/2026): dùng đều mỗi ngày thì 30 ngày cũng phải đăng nhập lại.
+
+Đổi chuỗi phiên web (BM-8): yêu cầu `GET TUYEN_XOAY` đầu tiên bằng chuỗi đang dùng sau CHU_KY_XOAY (tính từ lúc đăng nhập / lần đổi
+trước) nhận chuỗi mới ở header X-BaNin-Phien-Moi (bao_mat.LopBaoMat gắn); chuỗi cũ còn dùng được GIU_CHUOI_CU — yêu cầu đang bay, thẻ khác
+của cùng máy chưa kịp đọc chuỗi mới (ui/web/src/api/trung-tam.ts đọc lại chuỗi mỗi lời gọi) không bị đứt. Chỉ đổi ở MỘT tuyến nhẹ mà bản
+web gọi mỗi lần mở trang (danh sách địa bàn — AppShell.vue, dia-ban-tt.ts): lần đổi commit trước khi trả lời, yêu cầu bị hủy (F5, đổi
+trang, mạng chập) trước khi header về là mất chuỗi mới — tuyến chậm (ảnh, PDF, luồng sự kiện) bị hủy thường xuyên nên không đổi ở đó.
+Chỉ phiên web: phiên app nằm trong Credential Manager / máy điện thoại, khóa máy thợ trên máy không người trông — đổi chuỗi ở đó phải sửa
+cả app, không làm."""
 
 import hashlib
 import secrets
@@ -18,17 +27,22 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from fastapi import Depends
-from sqlalchemy import func, select, update
+from sqlalchemy import DateTime, and_, case, func, or_, select, update
 from starlette.requests import Request
 
 from trung_tam import mo_hinh as M
 from trung_tam import lich_su, nhat_ky
+from trung_tam.bao_mat import KHOA_PHIEN_MOI
 from trung_tam.csdl import PHIEN
 from trung_tam.loi import CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, KHONG_DU_QUYEN, TOKEN_SAI, LoiApi
 
 HEADER_BAN = 'X-BaNin-Ban'
 CHAM_DUNG_CUOI = timedelta(minutes=5)       # ghi lần dùng cuối của thiết bị tối đa 5 phút một lần, không ghi mỗi yêu cầu
 CHAM_GIA_HAN = timedelta(hours=1)           # phiên web: đẩy hạn ra lại tối đa một lần mỗi giờ
+TRAN_PHIEN_WEB = timedelta(days=30)         # phiên web: trần tuyệt đối tính từ lúc đăng nhập — gia hạn không vượt
+CHU_KY_XOAY = timedelta(hours=24)           # phiên web: đổi chuỗi phiên tối đa một lần mỗi 24 giờ
+GIU_CHUOI_CU = timedelta(minutes=10)        # chuỗi vừa bị đổi còn dùng được bấy lâu (cửa Rust xac_thuc.rs viết cùng số)
+TUYEN_XOAY = '/api/v1/dia-ban'              # tuyến GET duy nhất đổi chuỗi phiên web (cửa Rust xac_thuc.rs viết cùng đường dẫn)
 # Thiết bị `tho` (khóa máy thợ — trung_tam/may_tho.py) chỉ gọi được đúng các tuyến (phương thức, mẫu đường dẫn) máy thợ cần: khóa nằm
 # trên máy chạy không người trông, lộ khóa không được thành lộ quyền quản trị (thêm người, cấp quyền, hủy việc, nhập đè bảng / sổ…).
 TUYEN_CUA_THO = frozenset({
@@ -117,7 +131,7 @@ def dang_nhap(phien, cau_hinh, claims, ten_thiet_bi, loai_thiet_bi, thiet_bi_id=
         tb.ten, tb.loai, tb.ban_app, tb.dung_cuoi_luc = ten_thiet_bi, loai_thiet_bi, ban_app, func.now()
     phien.flush()
     chuoi = secrets.token_urlsafe(32)
-    han = timedelta(hours=cau_hinh.han_phien_web_gio) if loai_thiet_bi == 'web' else timedelta(days=cau_hinh.han_phien_ngay)
+    han = min(timedelta(hours=cau_hinh.han_phien_web_gio), TRAN_PHIEN_WEB) if loai_thiet_bi == 'web' else timedelta(days=cau_hinh.han_phien_ngay)
     pdn = M.PhienDangNhap(thiet_bi_id=tb.id, bam=bam(chuoi), het_han_luc=func.now() + han)
     phien.add(pdn)
     phien.flush()
@@ -133,25 +147,55 @@ def chuoi_phien(request: Request):
 
 
 def _con_hieu_luc():
-    """Điều kiện của phiên còn hiệu lực (PhienDangNhap nối ThietBi): chưa đăng xuất, chưa hết hạn, thiết bị chưa thu hồi."""
-    return M.PhienDangNhap.ket_thuc_luc.is_(None), M.PhienDangNhap.het_han_luc > func.now(), M.ThietBi.thu_hoi_luc.is_(None)
+    """Điều kiện của phiên còn hiệu lực (PhienDangNhap nối ThietBi): chưa đăng xuất, chưa hết hạn, thiết bị chưa thu hồi; phiên web chưa
+    quá trần (phiên tạo trước khi có trần mà hạn đã gia hạn quá trần cũng dừng ở trần)."""
+    return (M.PhienDangNhap.ket_thuc_luc.is_(None), M.PhienDangNhap.het_han_luc > func.now(), M.ThietBi.thu_hoi_luc.is_(None),
+            or_(M.ThietBi.loai != 'web', M.PhienDangNhap.tao_luc > func.now() - TRAN_PHIEN_WEB))
+
+
+def _cu_con_dung():
+    """Chuỗi trước lần đổi cuối của phiên (bam_cu) còn trong GIU_CHUOI_CU."""
+    return M.PhienDangNhap.xoay_luc > func.now() - GIU_CHUOI_CU
 
 
 def con_dung_duoc(phien, cac_bam):
-    """Những băm chuỗi phiên trong `cac_bam` còn hiệu lực và người chưa bị khóa."""
-    return set(phien.execute(select(M.PhienDangNhap.bam).join(M.ThietBi, M.ThietBi.id == M.PhienDangNhap.thiet_bi_id)
-                             .join(M.NguoiDung, M.NguoiDung.id == M.ThietBi.nguoi_dung_id)
-                             .where(M.PhienDangNhap.bam.in_(cac_bam), M.NguoiDung.khoa.is_(False), *_con_hieu_luc())).scalars())
+    """Những băm chuỗi phiên trong `cac_bam` còn hiệu lực (chuỗi đang dùng, hay chuỗi vừa bị đổi còn trong GIU_CHUOI_CU) và người chưa
+    bị khóa."""
+    P = M.PhienDangNhap
+    return {b for dong in phien.execute(
+        select(P.bam, case((_cu_con_dung(), P.bam_cu))).join(M.ThietBi, M.ThietBi.id == P.thiet_bi_id)
+        .join(M.NguoiDung, M.NguoiDung.id == M.ThietBi.nguoi_dung_id)
+        .where(or_(P.bam.in_(cac_bam), P.bam_cu.in_(cac_bam)), M.NguoiDung.khoa.is_(False), *_con_hieu_luc())) for b in dong if b in cac_bam}
 
 
 def tim_phien(phien, chuoi):
-    """(PhienDangNhap, ThietBi, NguoiDung) của chuỗi phiên còn hiệu lực (chưa đăng xuất, chưa hết hạn, thiết bị chưa thu hồi) → None
-    khi không có. Không xét người bị khóa (nơi gọi xét)."""
+    """(PhienDangNhap, ThietBi, NguoiDung) của chuỗi phiên còn hiệu lực (chưa đăng xuất, chưa hết hạn, thiết bị chưa thu hồi; chuỗi
+    đang dùng hay chuỗi vừa bị đổi còn trong GIU_CHUOI_CU) → None khi không có. Không xét người bị khóa (nơi gọi xét)."""
+    if not chuoi:
+        return None
+    b = bam(chuoi)
     return phien.execute(
         select(M.PhienDangNhap, M.ThietBi, M.NguoiDung)
         .join(M.ThietBi, M.ThietBi.id == M.PhienDangNhap.thiet_bi_id)
         .join(M.NguoiDung, M.NguoiDung.id == M.ThietBi.nguoi_dung_id)
-        .where(M.PhienDangNhap.bam == bam(chuoi), *_con_hieu_luc())).first() if chuoi else None
+        .where(or_(M.PhienDangNhap.bam == b, and_(M.PhienDangNhap.bam_cu == b, _cu_con_dung())), *_con_hieu_luc())).first()
+
+
+def _xoay(request, phien, pdn, chuoi):
+    """Phiên web, `GET TUYEN_XOAY` bằng chuỗi đang dùng (không phải chuỗi cũ), đã CHU_KY_XOAY từ lúc đăng nhập / lần đổi trước: đổi chuỗi
+    mới, chuỗi cũ giữ GIU_CHUOI_CU. Commit NGAY (chỉ có các lệnh ghi của xác thực — mốc giờ): yêu cầu lỗi về sau không hoàn lại lần đổi mà
+    máy khách đã nhận. Dòng đang bị yêu cầu khác giữ thì bỏ lượt (yêu cầu sau đổi). Chỉ khi có nơi gắn header (bao_mat.LopBaoMat)."""
+    moi_ve = request.scope.get(KHOA_PHIEN_MOI)
+    if moi_ve is None or request.method != 'GET' or getattr(request.scope.get('route'), 'path', None) != TUYEN_XOAY:
+        return
+    P, moi = M.PhienDangNhap, secrets.token_urlsafe(32)
+    kq = phien.execute(update(P).where(P.id == select(P.id).where(P.id == pdn.id, P.bam == bam(chuoi),
+                                                              func.coalesce(P.xoay_luc, P.tao_luc) < func.now() - CHU_KY_XOAY)
+                                       .with_for_update(skip_locked=True).scalar_subquery())
+                       .values(bam_cu=P.bam, bam=bam(moi), xoay_luc=func.now()))
+    if kq.rowcount:
+        phien.commit()
+        moi_ve.append((moi, bam(chuoi)[:16]))
 
 
 def nguoi_hien_tai(request: Request, phien=PHIEN):
@@ -184,11 +228,13 @@ def _nguoi(request, phien, ban):
                   .values(dung_cuoi_luc=func.now(), **({'ban_app': ban} if ban is not None else {})))
     if tb.loai == 'web':
         han = timedelta(hours=request.app.state.cau_hinh.han_phien_web_gio)
+        moi_han = func.least(func.now() + han, M.PhienDangNhap.tao_luc + TRAN_PHIEN_WEB, type_=DateTime(timezone=True))
         phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.id == select(M.PhienDangNhap.id)
                                                     .where(M.PhienDangNhap.id == pdn.id,
-                                                           M.PhienDangNhap.het_han_luc < func.now() + han - CHAM_GIA_HAN)
+                                                           M.PhienDangNhap.het_han_luc < moi_han - CHAM_GIA_HAN)
                                                     .with_for_update(key_share=True, skip_locked=True).scalar_subquery())
-                      .values(het_han_luc=func.now() + han))
+                      .values(het_han_luc=moi_han))
+        _xoay(request, phien, pdn, chuoi)
     ai = NguoiHienTai(nd, tb, pdn.id)
     if request.method not in ('GET', 'HEAD', 'OPTIONS'):
         lich_su.dat(phien, ai, nguon='ocr' if tb.loai == 'tho' else 'tay')
