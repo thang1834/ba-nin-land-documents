@@ -393,13 +393,16 @@ def test_ban_dung_kem_anh_va_dung_don_tach_cccd(may_khach, nv, dia_ban, kho, the
 
 
 def test_phien_cua_nguoi_khac_dong_hay_sai(may_khach, nv, vao, dia_ban, kho, the_gia):
+    """27/11/2026 (theo quyền địa bàn): người có quyền sửa cùng địa bàn mở / nạp ảnh vào phiên đơn của người khác; khác địa bàn → 403."""
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
     _nap(may_khach, nv, dia_ban, p['id'], 'chu_ky', _chu_ky())
     khac = vao('khac@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
-    assert may_khach.get(_url(dia_ban, 'phien'), headers=khac, params={'id': p['id']}).status_code == 404
-    assert _nap(may_khach, khac, dia_ban, p['id'], 'truoc', _anh()).status_code == 404
+    r = may_khach.get(_url(dia_ban, 'phien'), headers=khac, params={'id': p['id']})
+    assert r.status_code == 200 and r.json()['id'] == p['id']
+    assert _nap(may_khach, khac, dia_ban, p['id'], 'truoc', _anh()).status_code == 200
     xem_anh = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=khac, json={**_don(), 'don_id': p['id']}).json()['html']
-    assert xem_anh == may_khach.post(_url(dia_ban, 'xem-truoc'), headers=khac, json=_don()).json()['html']   # không lộ chữ ký người khác
+    assert xem_anh != may_khach.post(_url(dia_ban, 'xem-truoc'), headers=khac, json=_don()).json()['html']   # có chữ ký của phiên đó
+    assert may_khach.get(_url(dia_ban, 'phien'), headers=vao('la@gmail.com'), params={'id': p['id']}).status_code == 403
     assert may_khach.get(_url(dia_ban, 'phien'), headers=nv, params={'id': 'abc'}).status_code == 422
     assert _nap(may_khach, nv, dia_ban, p['id'], 'truoc', b'khong phai anh').status_code == 415
     assert may_khach.post(f'/api/v1/don-mo/{p["id"]}/dong', headers=nv).status_code == 200

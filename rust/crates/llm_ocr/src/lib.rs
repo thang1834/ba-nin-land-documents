@@ -4,6 +4,7 @@
 //!
 //! Hàm công khai (chuỗi kết quả / lý do trùng từng ký tự bản Python):
 //! - [`doc_trang`] = `transcribe`, [`thu_model`] = `thu_model`, [`kiem_ket_noi`] = `kiem_ket_noi`
+//! - [`doc_trang_dem`] = `transcribe` kèm số đếm từng lời gọi ([`LoiGoi`] = `ghi_goi`: token của khối usage, tên mô hình, thời gian)
 //! - [`co_khoa`] = `available_providers` (khóa: biến môi trường, thiếu thì `.secrets/khoa_api.env` — truyền `CauHinh::bien` của crate
 //!   `cau_hinh`), [`nha_mac_dinh`] = `config.LLM_PROVIDERS`
 //! - [`nguyen_nhan`], [`mo_ta_nguyen_nhan`], [`is_quota_error`], [`is_timeout_error`], [`thong_diep_loi`], [`gon`]
@@ -31,6 +32,7 @@ pub use loi::{
 pub use tra_loi::{PhanHoi, doc_sse};
 
 use loi::Hong;
+use tra_loi::SoThan;
 
 /// Dạng bản Rust không chắc làm trùng bản Python (lý do không mang dữ liệu).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -272,8 +274,26 @@ fn gui1(gui: &dyn Gui, yc: &YeuCau) -> Result<PhanHoi, Hong1> {
     })
 }
 
-/// `CALLERS[kind](prov, b64, key, prompt)`
-fn goi(n: &NhaCoKhoa, b64: &str, prompt: &str, cho: f64, gui: &dyn Gui) -> Result<String, Hong1> {
+/// Số đếm của MỘT lời gọi model (một yêu cầu HTTP, kể cả lần thử lại / lần lỗi) — `ghi_goi` của bản Python: chỉ số đếm, không câu
+/// lệnh, ảnh hay chữ trả lời.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoiGoi {
+    /// Tên mô hình câu trả lời ghi (9router: mô hình thật phía sau combo); không có thì tên trong cấu hình
+    pub model: String,
+    /// Lời gọi không có câu trả lời dùng được (HTTP lỗi, mạng, phản hồi lạ / rỗng)
+    pub loi: bool,
+    /// Có câu trả lời mà không có khối usage ("không rõ", không đoán)
+    pub khong_ro: bool,
+    /// Số ảnh đã gửi
+    pub anh: i64,
+    /// (token vào, ra, tổng, phần vào đã nhớ đệm); None = không có số token
+    pub token: Option<[i64; 4]>,
+    /// Giây chờ lời gọi này
+    pub giay: f64,
+}
+
+/// `CALLERS[kind](prov, b64, key, prompt)` → (chữ, số đếm của thân)
+fn goi(n: &NhaCoKhoa, b64: &str, prompt: &str, cho: f64, gui: &dyn Gui) -> Result<(String, SoThan), Hong1> {
     let ph = gui1(gui, &yeu_cau_doc(n, b64, prompt, cho))?;
     let ten = &n.nha.ten;
     loi::phan_loai(ten, &ph)?;
@@ -292,6 +312,19 @@ pub fn doc_trang<N: NguonAnh>(
     gui: &dyn Gui,
     ngu: &mut dyn FnMut(f64) -> Result<(), N::Loi>,
 ) -> Result<KetQua, LoiDoc<N::Loi>> {
+    doc_trang_dem(ds, nguon, tc, gui, ngu, &mut |_| {})
+}
+
+/// [`doc_trang`] kèm số đếm: `ghi` nhận [`LoiGoi`] của từng yêu cầu đã gửi (đạt, phản hồi rỗng, lỗi nhà cung cấp, lỗi mạng) đúng lúc
+/// bản Python gọi `ghi_goi`. Lượt dừng vì [`KhongChac`] không ghi yêu cầu cuối.
+pub fn doc_trang_dem<N: NguonAnh>(
+    ds: &[NhaCoKhoa],
+    nguon: &mut N,
+    tc: &TuyChon,
+    gui: &dyn Gui,
+    ngu: &mut dyn FnMut(f64) -> Result<(), N::Loi>,
+    ghi: &mut dyn FnMut(LoiGoi),
+) -> Result<KetQua, LoiDoc<N::Loi>> {
     if ds.is_empty() {
         return Ok(KetQua::Khong {
             ly_do: KHONG_KHOA.into(),
@@ -308,7 +341,30 @@ pub fn doc_trang<N: NguonAnh>(
         let (mut dung_nho, mut lan, mut thu_mang) = (false, 0usize, false);
         loop {
             let cur = if dung_nho { nho.as_deref().unwrap_or(&lon) } else { &lon };
-            let kq = goi(n, cur, prompt, tc.cho, gui).and_then(|chu| {
+            let t0 = std::time::Instant::now();
+            let kq = goi(n, cur, prompt, tc.cho, gui);
+            let mut dem = LoiGoi {
+                model: n.nha.model.clone(),
+                loi: true,
+                khong_ro: false,
+                anh: 1,
+                token: None,
+                giay: t0.elapsed().as_secs_f64(),
+            };
+            match &kq {
+                Ok((chu, than)) => {
+                    dem.loi = chu.is_empty();
+                    dem.khong_ro = than.token.is_none();
+                    dem.token = than.token;
+                    if let Some(m) = &than.model {
+                        dem.model.clone_from(m);
+                    }
+                    ghi(dem);
+                }
+                Err(Hong1::Ncc(_) | Hong1::Mang(_)) => ghi(dem),
+                Err(Hong1::KhongChac(_)) => {}
+            }
+            let kq = kq.and_then(|(chu, _)| {
                 if chu.is_empty() {
                     Err(Hong1::Ncc(LoiNhaCungCap {
                         ten: ten.clone(),
