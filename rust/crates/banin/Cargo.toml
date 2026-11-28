@@ -41,5 +41,5 @@ zip.workspace = true
 pdfium-render.workspace = true
 image.workspace = true
 ocr = { path = "../ocr" }
-keyring = { version = "3", default-features = false, features = ["windows-native"] }
+keyring.workspace = true
 reqwest = { workspace = true, features = ["blocking", "native-tls"] }
