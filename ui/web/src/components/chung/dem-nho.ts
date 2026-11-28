@@ -2,7 +2,12 @@
 // địa bàn (khóa `gtdd_so_dem:<ngữ cảnh>`), đọc lại khi trang nạp sổ của đúng ngữ cảnh đó. Lúc đọc lại, ô của dòng đang hiện mà
 // sổ đã đổi khác giá trị gốc (người khác / Bước 5 vừa ghi) thì bỏ — không ghi đè việc người khác bằng giá trị gõ từ trước; dòng không có
 // trên trang đang hiện giữ nguyên (lúc Lưu máy chủ vẫn so giá trị gốc từng ô và báo ô bị ghi ngoài / dòng không còn).
+// 28/11/2026 (chung/nho-nguoi.ts — đệm mang tên chủ, địa chỉ thửa mà máy dùng chung nhiều người): bản nhớ kèm Gmail người ghi + lúc ghi
+// (ghiDemNho / docDemNho) — bản của người khác, bản quá 24 giờ, bản khuôn cũ không bao giờ được nạp; đăng xuất / hết phiên 401 thì bỏ
+// (donNhoNguoi) và trang còn đang mở không ghi lại được.
 import { chuoi, type DemSua, type DongSua, type OSua } from './dem-sua'
+import { khoaGhiNho, NHO_NGUOI_HAN_MS } from './nho-nguoi'
+import { docPhien, ghiPhien, khoPhien, type KhoPhien } from './nho-phien'
 
 export const khoaDemNho = (nguCanh: string) => `gtdd_so_dem:${nguCanh}`
 
@@ -33,6 +38,23 @@ export function docDem(x: unknown): Record<string, DemSua> {
     if (Object.keys(ds).length) out[s] = ds
   }
   return out
+}
+
+/** Ghi đệm của `nguoi` (Gmail đang đăng nhập) ở ngữ cảnh `nguCanh`; không còn ô nào → xóa khóa. false = trình duyệt không cho nhớ,
+ *  hoặc đã đăng xuất / hết phiên (không ghi gì). */
+export function ghiDemNho(nguoi: string, nguCanh: string, theoSheet: Record<string, DemSua>, bay = Date.now(),
+  kho: KhoPhien | null = khoPhien()): boolean {
+  if (khoaGhiNho()) return false
+  const dem = banDem(theoSheet)
+  return ghiPhien(khoaDemNho(nguCanh), dem && { nguoi, luc: bay, dem }, kho)
+}
+
+/** Đệm còn dùng được của đúng người ở ngữ cảnh `nguCanh` (chưa quá 24 giờ từ lần ghi cuối); không thì {} — bản của người khác không
+ *  bao giờ trả về. */
+export function docDemNho(nguoi: string, nguCanh: string, bay = Date.now(), kho: KhoPhien | null = khoPhien()): Record<string, DemSua> {
+  const v = docPhien(khoaDemNho(nguCanh), kho)
+  if (!laVat(v) || v.nguoi !== nguoi || typeof v.luc !== 'number' || bay - v.luc > NHO_NGUOI_HAN_MS || bay < v.luc) return {}
+  return docDem(v.dem)
 }
 
 /** Số ô trong đệm các sheet. */

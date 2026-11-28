@@ -16,7 +16,8 @@ Một trang để mở **khi đang có sự cố**. Mỗi kịch bản: Dấu hi
 | ntfy `đĩa đã dùng N%` (từ 95 % kèm `— SẮP ĐẦY`); xuất báo cáo báo `Máy chủ không đủ chỗ trống để xuất kèm hồ sơ GCN/GT …` | [4](#4-đĩa-đầy) |
 | Mất máy / điện thoại, đăng nhập hỏng dồn dập, lượt tải lạ, nghi lộ khóa thợ / token Drive / khóa SSH | [5](#5-lộ-phiên--mất-thiết-bị--nghi-tài-khoản-bị-dùng-trái-phép) |
 | Mất hoặc lộ `.secrets/cap_nhat_app.key`; `phat_hanh_app.py` báo `Dừng: không có khóa ký bản cập nhật …` | [6](#6-lộ--mất-khóa-ký-cập-nhật-app) |
-| `dua_len.py` kết thúc bằng `cap_nhat: API không trả lời sau 20 giây …` hoặc dừng ở lỗi alembic; web chết ngay sau khi đưa bản | [7](#7-đưa-bản-mới-lên-bị-hỏng) |
+| Xuất báo cáo / Bước 1 lỗi ngay `… dừng giữa chừng mà không báo lý do …`; in PDF đơn hỏng liên tục; `journalctl -k -b \| grep -i oom` có `Memory cgroup out of memory` | dịch vụ chạm trần bộ nhớ (từ 28/11/2026): [quan-tri-may-chu.md mục 4](quan-tri-may-chu.md#4-theo-dõi-và-báo) đoạn *Trần bộ nhớ của dịch vụ* |
+| `dua_len.py` kết thúc bằng `cap_nhat: ĐÃ TỰ LÙI — …` (mã 41), `cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — …` (mã 42) hay `Dừng: lệnh ssh thoát mã 255`; web chết ngay sau khi đưa bản | [7](#7-đưa-bản-mới-lên-bị-hỏng) |
 | Việc OCR / đọc mã / đọc bản đồ đứng yên; xếp việc bị từ chối `chua_co_may_tho`; việc lỗi `Máy làm việc này đã ngừng giữa chừng 3 lần …` | [8](#8-máy-thợ-mất-liên-lạc--việc-treo) |
 
 ## Thứ cần có sẵn trước khi có sự cố
@@ -196,18 +197,20 @@ App OAuth còn ở Testing nên Google hủy token sau 7 ngày (đã xảy ra 22
 
 ## 7. Đưa bản mới lên bị hỏng
 
-Hiện tại `cap_nhat.sh` **không tự lùi**: bản mới không chạy thì dịch vụ nằm chết tới khi có người xử lý. Khi có tự lùi (kế hoạch VH-2) thì mục này chỉ còn dùng cho trường hợp tự lùi không được.
+Từ 28/11/2026 `cap_nhat.sh` kiểm khói bản mới và **tự lùi** về bản cũ khi nó không lên ([quan-tri-may-chu.md](quan-tri-may-chu.md) mục 6, đoạn *Khi đưa lên hỏng* — bảng từng dòng cuối và việc cần làm). Mục này dùng khi tự lùi không được (mã 42), khi bản cũ sau khi lùi vẫn lỗi vì cấu trúc CSDL đã nâng, hoặc khi mất kết nối giữa chừng.
 
-**Dấu hiệu.** `dua_len.py` kết thúc bằng `cap_nhat: API không trả lời sau 20 giây — xem: journalctl -u banin-api -n 50`, hoặc dừng ở lỗi của `alembic upgrade head` (lúc đó dịch vụ đã dừng, thư mục đã đổi); ntfy `dịch vụ banin-api không chạy`. Không phải bản hỏng: ngay sau khi đưa bản, nhiều tab cùng tải lại có thể nhận `Máy chủ đang bận — đợi vài giây rồi thử lại.` (503 `qua_tai`, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 11) — tự hết.
+**Dấu hiệu.** Dòng `cap_nhat: …` cuối cùng `dua_len.py` in ra: `ĐÃ TỰ LÙI — bản <cũ> đang chạy lại` (mã 41: máy chủ đã phục vụ lại bằng bản cũ — không còn là sự cố, chỉ cần sửa bản mới); `HỎNG, KHÔNG LÙI ĐƯỢC — …` (mã 42: **không phục vụ đủ**); `Dừng: lệnh ssh thoát mã 255` (mất kết nối — script trên máy chủ vẫn chạy tới cùng); ntfy `dịch vụ banin-api không chạy`. Không phải bản hỏng: ngay sau khi đưa bản, nhiều tab cùng tải lại có thể nhận `Máy chủ đang bận — đợi vài giây rồi thử lại.` (503 `qua_tai`, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 11) — tự hết.
 
-**Kiểm nhanh.** `journalctl -u banin-api -n 50`; `cat /opt/banin/app/BAN` (bản vừa đưa) và `cat /opt/banin/cu/BAN` (bản trước); ở máy quản trị xem giữa hai bản có file mới trong `trung_tam/migrations/` không.
+**Kiểm nhanh.** `sudo tail -n 30 /var/log/banin-cap-nhat.log` (nhật ký lượt đưa lên gần nhất — dòng `cap_nhat: bản <mới> KHÔNG LÊN — <lý do>` và dòng kết cục); `sudo bash /opt/banin/app/trung_tam/trien_khai/cap_nhat.sh kiem-khoi` (chỉ đọc: bốn phép kiểm khói trên bản đang chạy); `journalctl -u banin-api -u banin-tho -n 100`; `cat /opt/banin/app/BAN` (bản đang ở chỗ chạy), `cat /opt/banin/hong/BAN` (bản hỏng vừa bị lùi), `cat /opt/banin/cu/BAN` (bản trước, nếu còn); ở máy quản trị xem giữa hai bản có file mới trong `trung_tam/migrations/` không.
 
 **Xử lý.**
+- **Mất kết nối (255):** chờ dòng kết cục trong `/var/log/banin-cap-nhat.log` rồi xử lý theo dòng đó; chạy lại `dua_len.py` khi lượt trước chưa xong thì bị khóa một lượt chặn (mã 43, không đổi gì).
+- **Mã 42:** làm theo bảng ở [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 6 (bốn dạng câu, mỗi dạng một cách). Sửa xong mà cần quay về một bản đã biết tốt thì theo B / C dưới đây.
 - **A. Lỗi nhỏ, sửa được ngay:** sửa, commit, đưa bản mới lên như thường.
 - **B. Bản hỏng không có migration:** đưa lại bản trước — `python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> --ban <commit ghi trong /opt/banin/cu/BAN>` (lệnh dừng vì còn việc đang làm thì thêm `--bat-chap-viec`).
-- **C. Bản hỏng có migration — KHÔNG đưa bản cũ lên bằng `dua_len.py`** (bản cũ không biết revision mới, `alembic upgrade head` lỗi, máy chủ vẫn nằm im). Chọn một:
-  1. Migration chỉ thêm bảng / cột: dời thư mục bản hỏng `/opt/banin/app` sang tên khác, đổi tên `/opt/banin/cu` thành `/opt/banin/app`, rồi `sudo systemctl restart banin-api banin-tho` — không chạy alembic. Tài liệu gốc tả bước đổi tên bằng lời; lệnh chép sẵn: **chưa có quy trình — cần bổ sung**.
-  2. Migration đổi / xóa: chạy `sudo banin-van-hanh sao-luu` trước, rồi hạ cấu trúc bằng mã bản **đang ở** `/opt/banin/app` — **PHÁ HỦY** (mất dữ liệu của cột / bảng mới): `sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -m alembic -c trung_tam/alembic.ini downgrade <revision của bản cũ>'` — rồi mới đưa bản cũ lên như B.
+- **C. Bản hỏng có migration — KHÔNG đưa bản cũ lên bằng `dua_len.py`** (bản cũ không biết revision mới, `alembic upgrade head` lỗi; script tự lùi về bản đang chạy, mã 41, bản cũ không lên). Chọn một:
+  1. Migration chỉ thêm bảng / cột: đây chính là việc `cap_nhat.sh` tự làm khi lùi (mã 41: bản cũ chạy trên cấu trúc mới, không chạy alembic). Chỉ làm tay khi script báo mã 42 dạng `không đổi được thư mục …`: dời thư mục bản hỏng `/opt/banin/app` sang tên khác, đổi tên `/opt/banin/cu` thành `/opt/banin/app`, rồi `sudo systemctl restart banin-api banin-tho`.
+  2. Migration đổi / xóa: chạy `sudo banin-van-hanh sao-luu` trước, rồi hạ cấu trúc bằng mã của **bản mới** (bản biết revision mới: `/opt/banin/hong` sau một lượt tự lùi, `/opt/banin/app` khi chưa lùi — đổi thư mục trong lệnh cho đúng) — **PHÁ HỦY** (mất dữ liệu của cột / bảng mới): `sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -m alembic -c trung_tam/alembic.ini downgrade <revision của bản cũ>'` — rồi mới đưa bản cũ lên như B.
 
 **Xác nhận đã ổn.** `/api/v1/suc-khoe` trả `{"ok": true, …}` (trường `ban_csdl` = revision đang chạy); `cat /opt/banin/app/BAN` đúng bản mong muốn; `sudo banin-van-hanh kiem-tra` in `ổn`; mở bản web, lưu thử một dòng.
 

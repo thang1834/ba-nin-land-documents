@@ -8,13 +8,16 @@
 // - Bốn mục (UTabs, nhớ mục đang mở trong thẻ): Hồ sơ (MucHoSo — chụp GCN / GT cho trang Tiếp nhận), CCCD, ký (MucDon — vào đơn đang
 //   mở của trang Nhập đơn), Ký bù (MucKyBu — đơn đã lưu chưa ký), Tripod (MucTripod — máy tính bấm chụp). Mã của trang Tiếp nhận mở sẵn
 //   mục Hồ sơ (?muc=ho_so), của trang Nhập đơn mục CCCD, ký.
-// Ảnh CCCD / hồ sơ là dữ liệu cá nhân: không ghi log, không nhớ ở trình duyệt (ảnh xem lại chỉ là URL blob trong bộ nhớ của trang).
+// Ảnh CCCD / hồ sơ là dữ liệu cá nhân: không ghi log. CCCD, ký, Ký bù, Tripod không nhớ ảnh ở trình duyệt (ảnh xem lại chỉ là URL blob
+// trong bộ nhớ của trang). Riêng ảnh mục Hồ sơ CHƯA GỬI ĐƯỢC (mất mạng) nằm trong IndexedDB của trình duyệt này tới khi gửi xong
+// (28/11/2026, CN-7 — hang-doi-gui.ts): gắn Gmail người chụp, tối đa 24 giờ; xóa khi gửi xong, khi bấm Bỏ, khi người khác đăng nhập,
+// khi Đăng xuất. IndexedDB không dùng được thì giữ trong bộ nhớ như cũ.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useToast } from '@nuxt/ui/composables'
 import { LoiApi } from '../../api/client'
 import { ganToast } from '../../api/thong-bao'
 import { layPhien } from '../../api/trung-tam'
-import { dangNhapMaGhep, phienWeb, web } from '../../api/web'
+import { dangNhapMaGhep, napNguoiWeb, phienWeb, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { batPhuVungAnToan, CAC_MUC, KHOA_DIA_BAN_CHUP, KHOA_MUC_CHUP, maGhepTuUrl, type MucChup, mucTuUrl } from './chup'
 import MucDon from './MucDon.vue'
@@ -55,6 +58,7 @@ onMounted(async () => {
     }
   }
   diaBan.value = Number(doc(KHOA_DIA_BAN_CHUP)) || null
+  napNguoiWeb()                                              // Gmail của phiên (F5 không qua mã): ảnh chờ gửi gắn theo người
   if (!phienWeb() || diaBan.value === null) {
     tinhTrang.value = 'can_ma'
     return
