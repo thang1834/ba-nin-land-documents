@@ -189,9 +189,10 @@ def test_range_va_head_de_python(may):
         assert 'x-banin-cua' not in b.headers and kq in ([], ['header content-type', 'thân']), d   # nhiều khoảng: ranh giới ngẫu nhiên
     a, b = may.py.head('/lam-viec/'), may.rs.head('/lam-viec/')
     assert so_cua.so(a, b) == [] and 'x-banin-cua' not in b.headers
-    # tuyến Response(bytes) của Python không nhận Range: cửa trả cả tệp như Python
+    # tuyến Response(bytes) của Python không nhận Range: cửa trả cả tệp như Python (đơn đầu của nv — PDF đơn của người khác thì cửa
+    # nhường Python để ghi nhật ký tai_ve, 27/11/2026)
     don = _id(may, M.DonDkdd)[0]
-    b, kq = _so(may, f'/api/v1/don/{don}/tep/don', {'Range': 'bytes=0-1', **_h(may.nguoi['admin'])})
+    b, kq = _so(may, f'/api/v1/don/{don}/tep/don', {'Range': 'bytes=0-1', **_h(may.nguoi['nv'])})
     assert kq == [] and b.headers['x-banin-cua'] == 'rust' and b.status_code == 200
 
 

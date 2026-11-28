@@ -22,6 +22,7 @@ from trung_tam import ra_soat as RS
 GIO_VN = timezone(timedelta(hours=7))
 TRAN_CHI_TIET = 200             # dòng lich_su mỗi lần xem chi tiết
 TRAN_EXCEL = 50_000             # dòng (ô) của một file Excel
+TRANG_TOI_DA = 1_000_000        # tham số `trang` của GET /api/v1/nhat-ky (bản Rust nhường ngoài khoảng)
 LO_DOC = 500
 DAI_O = 32_000                  # Excel chỉ chứa 32.767 ký tự một ô
 
@@ -43,6 +44,8 @@ TEN_HANH_DONG = {
     'sua_ma': 'Sửa mã', 'doi_thon': 'Đổi thôn', 'hoan_tat': 'Hoàn tất', 'mo_lai': 'Mở lại', 'chep_gt': 'Chép GT', 'tu_do_gt': 'Tự dò thẻ GT',
     'goi_y_ma': 'Tự đọc mã bìa', 'don_anh': 'Dọn ảnh', 'them_bo': 'Thêm bộ bản đồ', 'sua_bo': 'Sửa bộ bản đồ', 'bo_chinh': 'Đổi bộ chính',
     'sua_thang': 'Sửa thẳng CSDL', 'bo_bo': 'Bỏ bộ bản đồ', 'xoa_to_khong_ro': 'Xóa tờ không rõ nguồn',
+    'gui_anh': 'Gửi ảnh', 'xoa_anh': 'Xóa ảnh', 'ghi_ket_qua': 'Ghi kết quả đọc ảnh', 'dong': 'Đóng', 'bat': 'Bật', 'tat': 'Tắt',
+    'ra_lenh_chup': 'Ra lệnh chụp', 'doc': 'Đọc',
 }
 TEN_DOI_TUONG = {
     'ra_soat_dong': 'dòng rà soát', 'ra_soat_bang': 'bảng rà soát', 'ho_so_phien': 'hồ sơ đã OCR', 'phien_ocr': 'phiên OCR', 'don_dkdd': 'đơn ĐKĐĐ',
@@ -52,7 +55,7 @@ TEN_DOI_TUONG = {
     'nguoi_dung': 'người dùng', 'thiet_bi': 'thiết bị', 'quyen_dia_ban': 'quyền địa bàn', 'ma_ghep': 'mã ghép điện thoại', 'dia_ban': 'địa bàn',
     'thon': 'thôn', 'tinh': 'tỉnh', 'so_theo_doi_chia_se': 'chia sẻ Sheet sổ theo dõi', 'phan_loai_chia_se': 'chia sẻ Sheet phân loại',
     'bao_cao_ngay_chia_se': 'chia sẻ Sheet báo cáo ngày', 'nhat_ky': 'nhật ký',
-    'csdl': 'cơ sở dữ liệu', 'dang_nhap': 'đăng nhập',
+    'csdl': 'cơ sở dữ liệu', 'dang_nhap': 'đăng nhập', 'don_mo': 'đơn đang mở', 'tripod': 'điện thoại tripod', 'phieu_ke_thua': 'phiếu kê thửa',
 }
 # loại của dòng nhat_ky về đúng một bản ghi → bảng của lich_su
 BANG_CUA = {'ra_soat_dong': 'ra_soat_dong', 'theo_doi_thua': 'theo_doi_thua', 'quy_chu': 'quy_chu_sua', 'don_dkdd': 'don_dkdd'}
@@ -70,6 +73,8 @@ TEN_O = {
     'don_vi': 'Đơn vị', 'bang_csdl': 'Bảng', 'role': 'Tài khoản CSDL', 'gia_tri': 'Giá trị', 'may': 'Máy đọc', 'so_tep': 'Số tệp', 'loc': 'Bộ lọc',
     '_phan_loai': 'Phân loại C, D, I, J (OCR)', '_rel': 'Quan hệ theo tài liệu', '_issues': 'Vấn đề tự phát hiện', '_file_gcn': 'File GCN',
     '_file_gt': 'File GT', '_so_trang': 'Trang GCN / GT', '_yellow': 'Ô tô vàng', '_khong_cot': 'Cột bảng không có',
+    'anh': 'Ảnh', 'doc_the': 'Đọc được thẻ', 'dien_thoai': 'Điện thoại', 'thay': 'Thay điện thoại', 'chup': 'Chụp', 'tu_don': 'Từ đơn đã lưu',
+    'tep': 'Tệp', 'so_trang': 'Số trang',
 }
 
 
@@ -138,13 +143,20 @@ def _tom_tat(v):
 
 
 # ------------------------------------------------------------------------------------------------------------ lọc, dòng
-def dieu_kien(nguoi_dung_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=None, nguon=None, luot=None, tim=None, tu_luc=None, den_luc=None,
-              truoc_id=None):
-    """Điều kiện WHERE của bộ lọc. `tim`: mã hồ sơ / đơn / dòng / tờ-thửa có chứa chữ này, không phân biệt hoa thường — cột ma, doi_tuong_id
-    của dòng nhật ký, hoặc dòng lịch sử cùng lượt (việc cả lô: OCR, gộp, đẩy dữ liệu)."""
+def ma_co_ten(ten, tim):
+    """Các mã của bảng tên {mã: tên} mà tên có chứa `tim` (không phân biệt hoa thường) — tìm theo chữ người đọc thấy ở cột Việc / Nguồn."""
+    t = tim.lower()
+    return [k for k, v in ten.items() if t in v.lower()]
+
+
+def dieu_kien(nguoi_dung_id=None, thiet_bi_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=None, nguon=None, luot=None, tim=None,
+              tu_luc=None, den_luc=None, truoc_id=None):
+    """Điều kiện WHERE của bộ lọc. `tim` (không phân biệt hoa thường): mã hồ sơ / đơn / dòng / tờ-thửa có chứa chữ này — cột ma, doi_tuong_id
+    của dòng nhật ký, hoặc dòng lịch sử cùng lượt (việc cả lô: OCR, gộp, đẩy dữ liệu); hoặc chữ trong phần trước / sau (tên, Gmail, giá trị
+    ô), Gmail / họ tên của người làm, tên máy, tên xã của địa bàn, tên việc / loại / nguồn (TEN_HANH_DONG, TEN_DOI_TUONG, TEN_NGUON)."""
     N, L = M.NhatKy, M.LichSu
-    dk = [cot == v for cot, v in ((N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong), (N.hanh_dong, hanh_dong), (N.nguon, nguon),
-                                  (N.luot, luot)) if v is not None]
+    dk = [cot == v for cot, v in ((N.thiet_bi_id, thiet_bi_id), (N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong), (N.hanh_dong, hanh_dong),
+                                  (N.nguon, nguon), (N.luot, luot)) if v is not None]
     if nguoi_dung_id is not None:                        # việc nền, đẩy dữ liệu: dòng chỉ có email của người đó (cột Người của trang)
         email = select(M.NguoiDung.email).where(M.NguoiDung.id == nguoi_dung_id).scalar_subquery()
         dk.append(or_(N.nguoi_dung_id == nguoi_dung_id, and_(N.nguoi_dung_id.is_(None), N.email == email)))
@@ -159,7 +171,14 @@ def dieu_kien(nguoi_dung_id=None, dia_ban_id=None, doi_tuong=None, hanh_dong=Non
             return or_(*(func.strpos(func.lower(c), func.lower(tim)) > 0 for c in cot))
         # không viết "… OR luot IN (…)": lịch sử vài trăm nghìn dòng thì PostgreSQL dò danh sách lượt lại cho từng dòng nhật ký (hàng phút)
         luot_khop = select(L.luot).where(co(L.ma, L.ma_ho_so)).distinct().subquery()
-        dk.append(N.id.in_(select(N.id).where(co(N.ma, N.doi_tuong_id)).union(select(N.id).join(luot_khop, luot_khop.c.luot == N.luot))))
+        ten = [cot.in_(ma) for cot, bang in ((N.hanh_dong, TEN_HANH_DONG), (N.doi_tuong, TEN_DOI_TUONG), (N.nguon, TEN_NGUON))
+               if (ma := ma_co_ten(bang, tim))]
+        nguoi = select(M.NguoiDung.id).where(co(M.NguoiDung.email, M.NguoiDung.ho_ten))
+        may = select(M.ThietBi.id).where(co(M.ThietBi.ten))
+        xa = select(M.DiaBan.id).where(co(M.DiaBan.ten_xa))
+        rieng = or_(co(N.ma, N.doi_tuong_id, N.email, cast(N.truoc, String), cast(N.sau, String)), N.nguoi_dung_id.in_(nguoi),
+                    N.thiet_bi_id.in_(may), N.dia_ban_id.in_(xa), *ten)
+        dk.append(N.id.in_(select(N.id).where(rieng).union(select(N.id).join(luot_khop, luot_khop.c.luot == N.luot))))
     return dk
 
 
