@@ -341,6 +341,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | C3: form dòng Rà soát OCR sang UFormField / UInput / UToggleGroup / UTooltip (#873) |
 | 29/11/2026 | C4: form Nhập đơn sang UFormField / UToggleGroup / UTooltip (#874) |
 | 29/11/2026 | CN-5 (máy chủ): GET …/kiem-trung hỏi mã GCN / tờ–thửa / số CCCD xuyên trang (Tiếp nhận, Nhập đơn, Rà soát, Sổ theo dõi, Biểu 1), trần truy vấn 3 giây trả 503, phiên điện thoại không gọi được, CCCD ghi nhật ký 4 số cuối; giao diện làm sau (#869) |
+| 29/11/2026 | VH-7: app Bá Nin có kênh thử (`windows-x86_64-thu`, chọn máy bằng `kenh_cap_nhat.txt` hoặc `BANIN_KENH=thu`, phát bằng `--kenh thu`, đưa lên ổn định bằng `--len-on-dinh` — từ chối hạ bản, kiểm sha256 trước khi xóa); ký số bộ cài giữ như cũ (#872) |
 
 ---
 
