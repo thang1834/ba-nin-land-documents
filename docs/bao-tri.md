@@ -586,6 +586,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | PC-7: lint Python bằng ruff (ruff.toml) chỉ bắt lỗi thật, không định dạng lại; bước ruff trong kiem.yml; sửa 8 chỗ, tạm tắt F401 / B023 / BLE001 (#815) |
 | 28/11/2026 | Bộ tài liệu nghiệp vụ `docs/nghiep-vu/` đợt 2 (#821): tổng quan, thuật ngữ, vai trò – phân quyền, quy trình (Mermaid), quy tắc BR-01…BR-26; bản nháp chờ người dùng duyệt các mục "Cần người dùng xác nhận" |
 | 28/11/2026 | README viết lại ngắn gọn (156 dòng, 9,9 KB thay 42 KB): sơ đồ kiến trúc, bắt đầu nhanh, bảng trạng thái một nhãn (Ổn định / Thí điểm / Mới / Đã gỡ + ngày); chi tiết trạng thái, bảng các phần, dòng lệnh, cây thư mục cũ chuyển nguyên chữ sang docs/trang-thai.md; thêm mục lục docs/README.md (#820) |
+| 28/11/2026 | Tài liệu nghiệp vụ đợt 3b (#823): 07 yêu cầu phi chức năng (48 NFR, mức hiện tại kèm nguồn), 08 từ điển dữ liệu (27 thực thể, erDiagram, cột 5 biểu mẫu Excel, đánh dấu dữ liệu cá nhân), 10 rủi ro – giả định (28 rủi ro, 12 giả định, 11 phụ thuộc, 11 quyết định chờ); bản nháp chờ người dùng duyệt |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
