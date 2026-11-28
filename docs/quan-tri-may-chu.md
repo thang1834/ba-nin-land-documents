@@ -69,8 +69,8 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 |---|---|
 | `sao-luu [--giu N]` | Chạy một lượt sao lưu ngay (in tóm tắt; trạng thái ở `/var/lib/banin-van-hanh/sao_luu.json`) |
 | `khoi-phuc --liet-ke` | Các bản CSDL / cấu hình trên Drive và số tệp kho |
-| `khoi-phuc --thu [--mau 20]` | **Chứng minh bản sao lưu dùng được:** tải bản CSDL mới nhất vào CSDL tạm `banin_khoi_phuc_thu`, so bản migration và số dòng từng bảng với CSDL đang chạy, tải thử `--mau` tệp kho ngẫu nhiên và kiểm sha256, rồi xóa CSDL tạm. Kết quả ở `/var/lib/banin-van-hanh/thu_khoi_phuc.json`; không đạt thì báo |
-| `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè |
+| `khoi-phuc --thu [--mau 20]` | **Chứng minh bản sao lưu dùng được:** tải bản CSDL mới nhất vào CSDL tạm `banin_khoi_phuc_thu`, so bản migration và số dòng từng bảng với CSDL đang chạy, tải thử `--mau` tệp kho ngẫu nhiên và kiểm sha256, rồi xóa CSDL tạm. Kết quả ở `/var/lib/banin-van-hanh/thu_khoi_phuc.json`; không đạt thì báo. Bảng tên lạ (không phải chữ ASCII, số, `_`) → dừng `Bảng tên lạ … — không ghép vào câu SQL`, không đếm |
+| `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè. `<tên>` chỉ gồm chữ ASCII, số, `_`, không bắt đầu bằng số (`banin_moi`, không phải `banin-moi`): tên khác thì dừng `CSDL tên lạ …` trước khi tải gì |
 | `khoi-phuc --kho-tep <thư mục>` | Tải mọi tệp kho còn thiếu vào thư mục (cùng sơ đồ `<2>/<2>/<sha256>`), kiểm sha256 từng tệp |
 
 **Đo trên máy Oracle (15/11/2026):** lượt đầu tải 5.004 tệp kho (7,5 GB) + bản CSDL 23 MB lên Drive kho — tải song song 6 tệp khoảng 6 MB/giây (từng tệp một chỉ ~1,1 MB/giây), 18,6 phút; lượt sau không có tệp mới: 18 giây. Thử khôi phục: 35 giây, 32 bảng / 86.223 dòng khớp từng bảng với CSDL đang chạy, cùng bản migration, 50 tệp kho mẫu đúng sha256.
@@ -250,7 +250,7 @@ Bản Rust của script này (24/11/2026, mặc định tắt): `banin dua-len <
 | Phần | Tệp | Công tắc | Bật (mặc định) | Khởi động lại |
 |---|---|---|---|---|
 | `phu` — phủ danh sách phân loại | `banin-phu-phan-loai` | `TRUNG_TAM_PHU_RUST` (`0` = tắt) | đường dẫn `hien_tai/…` (đang bật) | `banin-api` |
-| `lenh` — lệnh `banin` (Bước 0 của máy làm việc, Bước 1 / 2 / 5 của máy chủ); `kho-drive` — timer `banin-kho-drive` / `banin-muc-luc` chạy `banin-may-chu kho-drive` | `banin` (`kho-drive`: `banin-may-chu`) | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,buoc-1,buoc-2,buoc-5,bao-cao-ngay,tinh-trang,kho-drive,drive-sheet` (`drive-sheet`: luồng nền Sheet của `banin-api` — `systemctl restart banin-api` sau khi đổi) | `banin-tho` (timer kho Drive đọc lại mỗi lượt) |
+| `lenh` — lệnh `banin` (Bước 0 của máy làm việc, Bước 1 / 2 / 5 của máy chủ); `kho-drive` — timer `banin-kho-drive` / `banin-muc-luc` chạy `banin-may-chu kho-drive` | `banin` (`kho-drive`: `banin-may-chu`) | `BANIN_LENH_RUST` | `buoc-0`, hay danh sách `buoc-0,buoc-1,buoc-2,buoc-5,bao-cao-ngay,tinh-trang,kho-drive,drive-sheet,lich-bao-cao-ngay` (`drive-sheet`: luồng nền Sheet của `banin-api`; `lich-bao-cao-ngay`: phần cập nhật của lịch Báo cáo ngày 23:00 trong `banin-api` — cả hai `systemctl restart banin-api` sau khi đổi) | `banin-tho` (timer kho Drive đọc lại mỗi lượt) |
 | `loi` — lõi nghiệp vụ | `libbanin_loi.so` | `BANIN_LOI_RUST` | `so` (Python trả lời, Rust chạy kèm ghi chỗ lệch) hay `1` | `banin-api`, `banin-tho` |
 | `don` — đơn / Thông báo Word | `libbanin_loi.so` | `BANIN_DON_RUST` | `so` hay `1` | `banin-api`, `banin-tho` |
 | `cua` — cửa trước API | `banin-may-chu` | Caddyfile + `banin-cua` | — | `banin-cua`, nạp lại Caddy |

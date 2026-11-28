@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import {
-  dongO, gio, hienTomTat, KHONG_TU_KHOA, locTrong, moTaNhatKy, taoHaiLan, taoQuanTri, thamLoc, TRANG_NHAT_KY, tenBan,
+  choDoi, dongO, gio, hienTomTat, KHONG_TU_KHOA, locTrong, moTaNhatKy, taoHaiLan, taoQuanTri, thamLoc, TRANG_NHAT_KY, tenBan,
   type ChiTietNhatKy, type NguoiDung,
 } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 
@@ -53,9 +53,11 @@ beforeEach(() => {
     }
     if (duong === '/api/v1/nhat-ky/loc') return json({ hanh_dong: { sua: 'Sửa' }, doi_tuong: { thon: 'thôn' } })
     if (duong.startsWith('/api/v1/nhat-ky')) {
-      const truoc = Number(new URLSearchParams(duong.split('?')[1]).get('truoc_id') ?? 1e9)
-      return json(Array.from({ length: TRANG_NHAT_KY }, (_, i) => truoc - 1 - i).filter(id => id > 0)
-        .map(id => ({ id, luc: '2026-11-15T15:00:00Z', nguoi_dung_id: 1, thiet_bi_id: 11, dia_ban_id: null, hanh_dong: 'dang_nhap', doi_tuong: 'thiet_bi', doi_tuong_id: '11' })))
+      // 120 dòng, id 120 → 1; trang từ 1, cỡ trang gioi_han
+      const q = new URLSearchParams(duong.split('?')[1])
+      const trang = Number(q.get('trang')), co = Number(q.get('gioi_han'))
+      return json({ tong: 120, dong: Array.from({ length: co }, (_, i) => 120 - (trang - 1) * co - i).filter(id => id > 0)
+        .map(id => ({ id, luc: '2026-11-15T15:00:00Z', nguoi_dung_id: 1, thiet_bi_id: 11, dia_ban_id: null, hanh_dong: 'dang_nhap', doi_tuong: 'thiet_bi', doi_tuong_id: '11' })) })
     }
     return loi(404, `chưa giả: ${pt} ${duong}`)
   }, async () => PHIEN)
@@ -135,28 +137,24 @@ describe('thiết bị và nhật ký', () => {
     expect(qt.tt.xong).toContain('THANGDZ')
   })
 
-  it('nhật ký lật trang bằng truoc_id và lọc theo người', async () => {
+  it('nhật ký chia trang ở máy chủ: gửi trang + cỡ trang + bộ lọc, giữ tổng số dòng; nạp sẵn máy cho ô lọc Máy', async () => {
     const qt = taoQuanTri()
+    const hoiCuoi = () => new URLSearchParams(goi.filter(g => g[1].startsWith('/api/v1/nhat-ky?')).at(-1)![1].split('?')[1])
     qt.tt.loc.nguoi = 1
+    qt.tt.loc.thietBi = 11
     await qt.napNhatKy()
     expect(qt.tt.nhan?.hanh_dong.sua).toBe('Sửa')
-    expect(qt.tt.nhatKy).toHaveLength(TRANG_NHAT_KY)
-    expect(qt.tt.conNhatKy).toBe(true)
-    const dau = goi.filter(g => g[1].startsWith('/api/v1/nhat-ky')).at(-1)![1]
-    expect(new URLSearchParams(dau.split('?')[1]).get('truoc_id')).toBeNull()
-    const cuoi = qt.tt.nhatKy.at(-1)!.id
-    await qt.napNhatKy(true)
-    const duong = goi.filter(g => g[1].startsWith('/api/v1/nhat-ky')).at(-1)![1]
-    const hoi = new URLSearchParams(duong.split('?')[1])
-    expect(hoi.get('truoc_id')).toBe(String(cuoi))
-    expect(hoi.get('nguoi_dung_id')).toBe('1')
-    expect(hoi.get('gioi_han')).toBe(String(TRANG_NHAT_KY))
-    expect(qt.tt.nhatKy).toHaveLength(TRANG_NHAT_KY * 2)
-    qt.tt.loc.nguoi = null
+    expect(qt.tt.thietBi.map(t => t.id)).toEqual([11, 9])
+    expect([qt.tt.nhatKy.length, qt.tt.tongNhatKy, qt.tt.trangNhatKy, qt.tt.nhatKy[0]!.id]).toEqual([TRANG_NHAT_KY, 120, 1, 120])
+    expect(Object.fromEntries(hoiCuoi())).toEqual({ trang: '1', gioi_han: String(TRANG_NHAT_KY), nguoi_dung_id: '1', thiet_bi_id: '11' })
+    await qt.napNhatKy(3)
+    expect([qt.tt.nhatKy.length, qt.tt.trangNhatKy, qt.tt.nhatKy[0]!.id]).toEqual([20, 3, 20])
+    expect(hoiCuoi().get('trang')).toBe('3')
+    qt.tt.coTrangNhatKy = 100
+    qt.tt.loc = locTrong()
     await qt.napNhatKy()
-    const moi = goi.filter(g => g[1].startsWith('/api/v1/nhat-ky')).at(-1)![1]
-    expect(new URLSearchParams(moi.split('?')[1]).get('nguoi_dung_id')).toBeNull()
-    expect(qt.tt.nhatKy).toHaveLength(TRANG_NHAT_KY)
+    expect(Object.fromEntries(hoiCuoi())).toEqual({ trang: '1', gioi_han: '100' })
+    expect(goi.filter(g => g[1] === '/api/v1/quan-tri/thiet-bi')).toHaveLength(1)
   })
 
   it('bấm hai lần: lần đầu chỉ chờ, lần hai cùng khóa mới làm, đổi khóa thì chờ lại', () => {
@@ -180,7 +178,7 @@ describe('thiết bị và nhật ký', () => {
     const tra: (() => void)[] = []
     _datMoiTruong((url) => new Promise(r => {
       const ten = new URLSearchParams(String(url).split('?')[1]).get('tim')
-      tra.push(() => r(json([{ id: 1, luc: '', hanh_dong: ten, doi_tuong: 'x', doi_tuong_id: null }])))
+      tra.push(() => r(json({ tong: 1, dong: [{ id: 1, luc: '', hanh_dong: ten, doi_tuong: 'x', doi_tuong_id: null }] })))
     }), async () => PHIEN)
     qt.tt.loc.tim = 'cu'
     const a = qt.napNhatKy()
@@ -195,8 +193,9 @@ describe('thiết bị và nhật ký', () => {
 
   it('bộ lọc thành tham số: bỏ ô trống, ngày theo giờ Việt Nam kể cả ngày cuối', () => {
     expect(thamLoc(locTrong())).toEqual({})
-    expect(thamLoc({ nguoi: 2, diaBan: 5, loai: 'don_dkdd', viec: 'sua', nguon: 'tay', tim: '  AB 1 ', tuNgay: '2026-11-01', denNgay: '2026-11-30' })).toEqual({
-      nguoi_dung_id: 2, dia_ban_id: 5, doi_tuong: 'don_dkdd', hanh_dong: 'sua', nguon: 'tay', tim: 'AB 1',
+    expect(thamLoc({ nguoi: 2, thietBi: 7, diaBan: 5, loai: 'don_dkdd', viec: 'sua', nguon: 'tay', tim: '  AB 1 ', tuNgay: '2026-11-01',
+      denNgay: '2026-11-30' })).toEqual({
+      nguoi_dung_id: 2, thiet_bi_id: 7, dia_ban_id: 5, doi_tuong: 'don_dkdd', hanh_dong: 'sua', nguon: 'tay', tim: 'AB 1',
       tu_luc: '2026-11-01T00:00:00+07:00', den_luc: '2026-12-01T00:00:00+07:00' })
     expect(thamLoc({ ...locTrong(), tim: '  ', tuNgay: '2026' })).toEqual({})
   })
@@ -213,6 +212,17 @@ describe('thiết bị và nhật ký', () => {
     expect(hienTomTat({ ...ct, hanh_dong: 'gop' })).toBe(true)
     expect(hienTomTat({ ...ct, dong: [] })).toBe(true)
     expect(hienTomTat({ ...ct, dong: [], o: [] })).toBe(false)
+  })
+
+  it('chỗ đổi để tô: phần đầu / cuối chung để nguyên, không cắt giữa chữ có dấu', () => {
+    expect(choDoi('Nguyễn Văn A', 'Nguyễn Văn B')).toEqual({ dau: 'Nguyễn Văn ', cu: 'A', moi: 'B', cuoi: '' })
+    expect(choDoi('', 'mới')).toEqual({ dau: '', cu: '', moi: 'mới', cuoi: '' })
+    expect(choDoi('cũ', '')).toEqual({ dau: '', cu: 'cũ', moi: '', cuoi: '' })
+    expect(choDoi('tờ 12 thửa 5', 'tờ 13 thửa 5')).toEqual({ dau: 'tờ 1', cu: '2', moi: '3', cuoi: ' thửa 5' })
+    expect(choDoi('aaa', 'aa')).toEqual({ dau: 'aa', cu: 'a', moi: '', cuoi: '' })
+    expect(choDoi('giống', 'giống')).toEqual({ dau: 'giống', cu: '', moi: '', cuoi: '' })
+    // "ể" viết tổ hợp (e + dấu): đổi dấu thì tô cả chữ, không để dấu lơ lửng
+    expect(choDoi('Hiể', 'Hiề'.normalize('NFD'))).toEqual({ dau: 'Hi', cu: 'ể', moi: 'ề'.normalize('NFD'), cuoi: '' })
   })
 
   it('chữ hiển thị: bản app, giờ Việt Nam, mô tả nhật ký', () => {

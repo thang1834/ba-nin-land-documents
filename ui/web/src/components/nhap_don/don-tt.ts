@@ -21,8 +21,6 @@ export interface DonMoTt {
 /** Đơn đã lưu trên máy chủ (chưa hủy) cùng mã với đơn đang nhập — `da_co` của dung-don chi_kiem trên máy chủ trung tâm (bản web,
  *  17/11/2026): lưu đơn mới trùng mã bị từ chối; đơn đó còn `da_luu` mà thiếu CCCD → nút Bổ sung CCCD. ngay: dd/mm/yyyy. */
 export interface DaCoTt { id: number; thon: string; ho_ten: string; ngay: string; co_gt: boolean; trang_thai: string; phien_ban: number
-  /** Đơn trùng mã là của NGƯỜI KHÁC (người hỏi không phải quản trị viên): máy chủ chỉ cho biết ngày — không sửa / bổ sung được. */
-  cua_nguoi_khac?: boolean
   /** Không có đơn nhưng mã đã OCR ở các phiên này (18/11/2026 — như trên máy): Lưu bị từ chối. */
   phien_ocr?: string[] }
 /** Kết quả /api/nhap-don/dung-don (tệp base64; null = không có). ngay: ngày in trên đơn vừa dựng (yyyy-mm-dd — máy chủ trung tâm trả). */
@@ -270,7 +268,6 @@ export async function luuVaoHoSoTt(diaBan: number, than: { mau: string; du_lieu:
 /** Câu của hộp Lưu lên máy chủ khi mã đang nhập đã có đơn lưu (như dòng "Hồ sơ … đã lưu ở thôn …" của hộp Lưu vào hồ sơ trên máy).
  *  boSung: đơn đó thiếu CCCD, còn sửa được và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD. */
 export function cauDaCo(ma: string, dc: DaCoTt, boSung: boolean): string {
-  if (dc.cua_nguoi_khac) return `Mã ${ma} đã có đơn do người khác lưu ngày ${dc.ngay} — Lưu sẽ bị từ chối, không lưu trùng được; báo quản trị viên.`
   if (dc.phien_ocr?.length) return `Mã ${ma} đã OCR ở phiên ${dc.phien_ocr.join(', ')} — Lưu sẽ bị từ chối, không lưu thành đơn mới được (hồ sơ chụp trùng hoặc đọc sai mã).`
   const dau = `Đơn ${ma} đã lưu ở thôn ${dc.thon} ngày ${dc.ngay}${dc.ho_ten ? ` (${dc.ho_ten})` : ''}`
   if (dc.trang_thai !== 'da_luu') {
