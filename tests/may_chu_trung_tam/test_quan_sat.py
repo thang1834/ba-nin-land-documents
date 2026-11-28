@@ -133,6 +133,43 @@ def test_truy_van_cham_ghi_ma_yeu_cau_che_chuoi(caplog):
     assert all('Nguyễn' not in d and 'Trần' not in d for d in dong)
 
 
+def test_nhat_ky_truy_cap_khong_ghi_chuoi_truy_van(monkeypatch):
+    """Máy thật chạy uvicorn mức info (__main__.py): dòng uvicorn.access có mặt trong journald — đường dẫn không được mang ?q=<tên chủ>,
+    ?token=…; vé tải vẫn bị che. Dựng đúng như main() (bộ lọc gắn ở đó), dòng in qua AccessFormatter của uvicorn."""
+    import io
+
+    import uvicorn
+    from uvicorn.logging import AccessFormatter
+
+    import trung_tam.__main__ as chinh
+    monkeypatch.setattr(chinh, 'tao_ung_dung', lambda: None)
+    for m in (chinh.lich_bao_cao_ngay, chinh.so_theo_doi_sheet, chinh.phan_loai_sheet):
+        monkeypatch.setattr(m, 'bat_dau', lambda _app: None)
+    goi = {}
+    monkeypatch.setattr(uvicorn, 'run', lambda _app, **kw: goi.update(kw))
+    log = logging.getLogger('uvicorn.access')
+    cu = (list(log.filters), list(log.handlers), log.level, log.propagate)
+    ra = io.StringIO()
+    try:
+        chinh.main([])
+        assert goi['log_level'] == 'info'
+        h = logging.StreamHandler(ra)
+        h.setFormatter(AccessFormatter('%(client_addr)s - "%(request_line)s" %(status_code)s', use_colors=False))
+        log.handlers[:], log.propagate = [h], False
+        log.setLevel(logging.INFO)
+        for duong in ('/api/v1/ban-do/tim-chu?q=Nguyễn Văn A', '/api/v1/so-theo-doi?tim=Trần&gcn=CS 123',
+                      '/api/v1/chia-gop/nap?token=bimat', '/api/v1/tai-zip-chia/VeBiMat123?x=1', '/api/v1/viec', '/?'):
+            log.info('%s - "%s %s HTTP/%s" %d', '1.2.3.4:5', 'GET', duong, '1.1', 200)
+    finally:
+        log.filters[:], log.handlers[:] = cu[0], cu[1]
+        log.setLevel(cu[2])
+        log.propagate = cu[3]
+    dong = ra.getvalue().splitlines()
+    assert dong == ['1.2.3.4:5 - "GET /api/v1/ban-do/tim-chu HTTP/1.1" 200 OK', '1.2.3.4:5 - "GET /api/v1/so-theo-doi HTTP/1.1" 200 OK',
+                    '1.2.3.4:5 - "GET /api/v1/chia-gop/nap HTTP/1.1" 200 OK', '1.2.3.4:5 - "GET /api/v1/tai-zip-chia/… HTTP/1.1" 200 OK',
+                    '1.2.3.4:5 - "GET /api/v1/viec HTTP/1.1" 200 OK', '1.2.3.4:5 - "GET / HTTP/1.1" 200 OK'], dong
+
+
 def test_rut_gon_cau_sql():
     assert quan_sat.rut_gon("select  *\n  from x\twhere a = 'b''c' and d = 'e'") == "select * from x where a = '?' and d = '?'"
     dai = quan_sat.rut_gon('select ' + 'a, ' * 200)
