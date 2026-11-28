@@ -45,6 +45,7 @@ mod than;
 mod tho;
 mod tien_do_moc;
 mod tiep_nhan;
+mod tiep_nhan_anh;
 mod tra_v;
 mod tripod;
 mod tripod_loi;
@@ -180,7 +181,7 @@ pub const BANG: &[TuyenGhi] = &[
         chu_don::dung_ten_don
     ),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/giu-nguyen", chu_don::giu_nguyen),
-    // Tiếp nhận (tuyen_ghi/tiep_nhan.rs) — gửi trang, Chỉnh 4 góc, đọc vùng, Thu hồi, Chuyển, dọn ảnh ở lại Python
+    // Tiếp nhận (tuyen_ghi/tiep_nhan.rs, Chỉnh 4 góc / Thu hồi / Dọn ảnh: tiep_nhan_anh.rs) — gửi trang, đọc vùng, Chuyển ở lại Python
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tiep-nhan", tiep_nhan::tao),
     tuyen_ghi!(PUT, "/api/v1/tiep-nhan/{id}/ma", tiep_nhan::dat_ma),
     tuyen_ghi!(PUT, "/api/v1/tiep-nhan/{id}/thon", tiep_nhan::doi_thon),
@@ -192,6 +193,9 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/doi-nhom", tiep_nhan::doi_nhom),
     tuyen_ghi!(DELETE, "/api/v1/tiep-nhan/{id}/trang/{id}", tiep_nhan::xoa_trang, false),
     tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/gt-tu/{id}", tiep_nhan::gt_tu),
+    tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/trang/{id}/nan", tiep_nhan_anh::nan),
+    tuyen_ghi!(POST, "/api/v1/tiep-nhan/{id}/thu-hoi", tiep_nhan_anh::thu_hoi),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/tiep-nhan/don-anh", tiep_nhan_anh::don_anh),
     // Đơn đang mở (tuyen_ghi/don_mo.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/don-mo", don_mo::mo),
     tuyen_ghi!(POST, "/api/v1/don-mo/{id}/anh", don_mo::gui_anh, form TRAN_ANH),
