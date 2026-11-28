@@ -51,7 +51,8 @@ jobs:
       - name: gói bộ máy thợ Windows
         id: goi_tho
         if: github.event_name != 'pull_request'
-        shell: powershell
+        # máy chạy riêng đặt ExecutionPolicy chặn script: `shell: powershell` (". '{0}'") hỏng ngay (lượt 28/11/2026) — bỏ qua cho riêng lệnh này
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
           $ErrorActionPreference = 'Stop'
           $B = "$env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\release"
@@ -63,7 +64,9 @@ jobs:
           [IO.File]::WriteAllText("$D\NGUON", "commit=$env:GITHUB_SHA`ncay_rust=$cay`nchay=$env:GITHUB_RUN_ID`n")
           & "$D\banin-tho.exe" --help | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'banin-tho --help thoát mã khác 0' }
-          $dong = Get-ChildItem $D -File | Sort-Object Name | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $_.Name + "`n" }
+          # Get-FileHash (phần .psm1 của module Utility) không nạp được trên máy chạy riêng — tính bằng .NET
+          $sha = [Security.Cryptography.SHA256]::Create()
+          $dong = Get-ChildItem $D -File | Sort-Object Name | ForEach-Object { ([BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($_.FullName))) -replace '-', '').ToLower() + '  ' + $_.Name + "`n" }
           [IO.File]::WriteAllText("$D\SHA256SUMS", -join $dong)
           [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "ten=banin-rust-windows-$($cay.Substring(0, 12))`n")
           Get-Content "$D\SHA256SUMS"
