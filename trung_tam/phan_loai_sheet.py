@@ -17,7 +17,8 @@ Bước 1 thì bản phủ dựng lại từ file mới, quy chủ vẫn giữ (
 
 Khi nào cập nhật: dấu = sha256 file + quy chủ đang áp + hồ sơ của sổ (dau); dấu đổi mới dựng lại + tải lên (thay nội dung chính Sheet đó, giữ link).
 - Luồng nền bat_dau(): mỗi CHU_KY giây, cho phiên Bước 1 mới nhất của từng TDP (bảng phan_loai_thua) CÓ file trong cây tệp — chưa có
-  Sheet thì tạo luôn — và các phiên có người bấm Mở trong DA_MO_NGAY ngày qua (bảng phan_loai_da_mo).
+  Sheet thì tạo luôn — và các phiên có người bấm Mở trong DA_MO_NGAY ngày qua (bảng phan_loai_da_mo). Lượt đó (luot) chạy được ngoài
+  API: timer banin-phan-loai-sheet (trung_tam/lich_nen.py, KT-5) — timer đã bật thì luồng trong API thôi.
 - Nút Mở danh sách phân loại (POST /dia-ban/{id}/buoc-1/google-sheet): đồng bộ ngay rồi trả link.
 - Nút Tải về của file này ở trang Chạy bước Excel (GET …/tep/tai?phu_quy_chu=true): cùng bản phủ (ban_phu)."""
 
@@ -222,12 +223,20 @@ def chay_rust():
     return KD.chay_rust(['sheet', 'phan-loai'], lenh='drive-sheet')
 
 
+def luot(app):
+    """Một lượt nền: bản Rust (chay_rust) làm được thì thôi, không thì chay_mot_luot — luồng nền _vong và timer (`python -m
+    trung_tam.lich_nen phan-loai-sheet`, KT-5) cùng gọi."""
+    if chay_rust() != 0:
+        chay_mot_luot(app)
+
+
 def _vong(app):
+    from trung_tam import lich_nen
     while True:
         time.sleep(CHU_KY)
         try:
-            if app.state.nen.la_minh() and chay_rust() != 0:
-                chay_mot_luot(app)
+            if app.state.nen.la_minh() and not lich_nen.da_bat_timer('phan-loai-sheet'):     # timer đã bật: lượt do nó chạy
+                luot(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
             LOG.exception('Danh sách phân loại: lượt đồng bộ Google Sheet hỏng')
 

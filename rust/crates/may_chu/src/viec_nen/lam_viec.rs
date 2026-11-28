@@ -1,16 +1,17 @@
 //! `banin-may-chu lam-viec [--mot-lan] [--nghi N]` = vòng của `python -m trung_tam.lam_viec` (máy làm việc của máy chủ): nhận việc
-//! `bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` trong hàng đợi đúng như `viec.nhan(phiên, None, <loại của làn>, giay_thue=1800)` —
-//! việc quá hạn đã nhận đủ 3 lần thì đặt `loi`, rồi nhận việc cũ nhất đang chờ (đã tới giờ) hay quá hạn thuê, `FOR UPDATE SKIP LOCKED`,
-//! mỗi chuyển trạng thái một sự kiện `viec` trong cùng giao dịch — rồi làm. Câu nhận / quét / trả việc (quy tắc thuê) ở `crate::viec_chung`,
-//! dùng chung với tuyến nhận việc của cửa.
+//! `bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` / `doc_bia` trong hàng đợi đúng như `viec.nhan(phiên, None, <loại của làn>,
+//! giay_thue=1800)` — việc quá hạn đã nhận đủ 3 lần thì đặt `loi`, rồi nhận việc cũ nhất đang chờ (đã tới giờ) hay quá hạn thuê,
+//! `FOR UPDATE SKIP LOCKED`, mỗi chuyển trạng thái một sự kiện `viec` trong cùng giao dịch — rồi làm. Câu nhận / quét / trả việc (quy tắc
+//! thuê) ở `crate::viec_chung`, dùng chung với tuyến nhận việc của cửa.
 //!
 //! Như bản Python (KT-4, 28/11/2026): HAI LÀN chạy cùng lúc, mỗi làn một kết nối và làm lần lượt từng việc của nó — làn dài (`bao_cao`,
-//! `buoc_1`) và làn ngắn (`buoc_2`, `cap_nhat_so`); `--mot-lan` thì một vòng mọi loại, lần lượt. Mỗi làn quét hàng đợi mỗi
-//! [`QUET_GIAY`] giây (= `viec.tra_qua_han`: quá hạn thuê hơn [`TRA_SAU_GIAY`] giây → về `cho`, đủ 3 lần → `loi`). Nhận tín hiệu dừng
-//! (SIGTERM / Ctrl+C; Windows: Ctrl+Break / Ctrl+C) thì thôi nhận việc, chờ tiến trình Python đang làm thoát (systemd gửi tín hiệu cho
-//! mọi tiến trình của dịch vụ: nó tự trả việc; quá [`CHO_CON_GIAY`] giây thì giết), rồi trả việc về hàng nếu nó còn giữ (= `viec.tra_lai`)
-//! — làn dài hỏng cũng dừng làn ngắn đúng cách đó; làn ngắn hỏng (lỗi CSDL lúc nhận việc…) thì mở lại sau [`NGHI_MO_LAI`] giây bằng
-//! kết nối mới, làn dài chạy tiếp (= `LanNgan` của bản Python: tiến trình con làn ngắn chết thì mở lại, tiến trình chính chạy tiếp).
+//! `buoc_1`) và làn ngắn (`buoc_2`, `cap_nhat_so`, `doc_bia` — đọc mã bìa Tiếp nhận, KT-5); `--mot-lan` thì một vòng mọi loại, lần
+//! lượt. Mỗi làn quét hàng đợi mỗi [`QUET_GIAY`] giây (= `viec.tra_qua_han`: quá hạn thuê hơn [`TRA_SAU_GIAY`] giây → về `cho`, đủ 3
+//! lần → `loi`). Nhận tín hiệu dừng (SIGTERM / Ctrl+C; Windows: Ctrl+Break / Ctrl+C) thì thôi nhận việc, chờ tiến trình Python
+//! đang làm thoát (systemd gửi tín hiệu cho mọi tiến trình của dịch vụ: nó tự trả việc; quá [`CHO_CON_GIAY`] giây thì giết), rồi trả
+//! việc về hàng nếu nó còn giữ (= `viec.tra_lai`) — làn dài hỏng cũng dừng làn ngắn đúng cách đó; làn ngắn hỏng (lỗi CSDL lúc nhận
+//! việc…) thì mở lại sau [`NGHI_MO_LAI`] giây bằng kết nối mới, làn dài chạy tiếp (= `LanNgan` của bản Python: tiến trình con làn
+//! ngắn chết thì mở lại, tiến trình chính chạy tiếp).
 //!
 //! Thân việc (dựng vùng tạm, gọi Bước 1 / 2 / 5, áp kết quả về CSDL và kho tệp) CHƯA có bản Rust: mọi loại giao lại cho bản Python của
 //! đúng việc đó (`python -m trung_tam.lam_viec --viec <id> --lan <lần nhận>` — cùng hàm `lam_da_nhan`, CSDL + kho tệp như khi bản Python
@@ -27,11 +28,11 @@ use super::{DongLenh, Kq, NHUONG, Thoat, Tuy, doc_dong_lenh};
 pub use crate::viec_chung::DaNhan;
 use crate::viec_chung::{self, PhatViec};
 
-/// lam_viec.CAC_LOAI (bo_chay, buoc_1, buoc_2, so_nen .LOAI_VIEC)
-const CAC_LOAI: [&str; 4] = ["bao_cao", "buoc_1", "buoc_2", "cap_nhat_so"];
+/// lam_viec.CAC_LOAI (bo_chay, buoc_1, buoc_2, so_nen .LOAI_VIEC, tiep_nhan.LOAI_VIEC_BIA)
+const CAC_LOAI: [&str; 5] = ["bao_cao", "buoc_1", "buoc_2", "cap_nhat_so", "doc_bia"];
 /// lam_viec.LAN_DAI / LAN_NGAN
 const LAN_DAI: [&str; 2] = ["bao_cao", "buoc_1"];
-const LAN_NGAN: [&str; 2] = ["buoc_2", "cap_nhat_so"];
+const LAN_NGAN: [&str; 3] = ["buoc_2", "cap_nhat_so", "doc_bia"];
 /// bo_chay.GIAY_THUE — thuê lúc nhận
 const GIAY_THUE: i64 = 1800;
 /// lam_viec.QUET_GIAY

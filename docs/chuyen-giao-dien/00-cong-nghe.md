@@ -16,7 +16,7 @@ Quy ước: "suy luận" nghĩa là người nghiên cứu hoặc người rà s
 
 ## 1. Giao diện: Vue 3 + Vite + Nuxt UI v4 (plugin Vite, không dùng framework Nuxt)
 
-> **Bản đang dùng và bản đích (28/11/2026).** Đang ghim `@nuxt/ui` **4.12.0** (`ui/web/package.json`). Bản đích **4.13.1** (phát hành 23/11/2026; 4.12.1 / 4.12.2 ngày 16/11 là bản vá bảo mật, 4.13.0 ngày 18/11 thêm `UToggle` / `UToggleGroup`, `useToast().promise`; không có thay đổi phá vỡ, peer chỉ thêm `eslint-plugin-better-tailwindcss` tùy chọn). Nâng từ **30/11/2026** (tuổi tối thiểu 7 ngày — BM-4 của [ke-hoach-cai-thien.md](../ke-hoach-cai-thien.md)): `cd ui/web ; npm ci ; npm install --save-exact @nuxt/ui@4.13.1 ; npm run check`. Quay về: ghim lại `4.12.0`. Kế hoạch nâng và chuyển các chỗ tự dựng sang component chuẩn: [nang-nuxt-ui-4-13.md](nang-nuxt-ui-4-13.md). Phần dưới là ghi chép tra cứu ngày 10/11/2026 — số phiên bản trong đó là của lúc ấy.
+> **Bản đang dùng (28/11/2026).** `@nuxt/ui` **4.13.1** (phát hành 23/11/2026; nâng từ 4.12.0 ở PR N0 `claude/nuxt-ui-4-13-1`, ghim chính xác ở `ui/web/package.json`; Vite giữ 8.3.7 vì 4.13.1 không đòi Vite mới). 4.12.1 / 4.12.2 (16/11) là bản vá bảo mật, 4.13.0 (18/11) thêm `UToggle` / `UToggleGroup`, `useToast().promise`; không có thay đổi phá vỡ, peer chỉ thêm `eslint-plugin-better-tailwindcss` tùy chọn. Quay về: `git revert -m 1` commit gộp của PR N0 (trả `package.json` + `package-lock.json` về `4.12.0`), `npm ci`; muốn giữ bản vá thì ghim `4.12.2`. Kế hoạch nâng và chuyển các chỗ tự dựng sang component chuẩn: [nang-nuxt-ui-4-13.md](nang-nuxt-ui-4-13.md). Phần dưới là ghi chép tra cứu ngày 10/11/2026 — số phiên bản trong đó là của lúc ấy (lúc ấy `@nuxt/ui` 4.12.0).
 
 ### Đã kiểm chứng
 
