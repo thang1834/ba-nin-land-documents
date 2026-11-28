@@ -339,3 +339,10 @@ def test_dia_chi_cua_phien(dia_ban_tam):
     assert ra_soat.dia_chi_cua_phien('ocr_cho_sa', thon, ds) == ds[1]
     assert [ra_soat.dia_chi_cua_phien(m, thon, ds) for m in ('phien_2026-11-15', 'ocr_lien_phong', '')] == ['', '', '']
     assert ra_soat.dia_chi_cua_phien('ddk_an_duc', ['An Đức'], ds) == ''                           # lệch số thôn / địa chỉ
+
+
+def test_dia_chi_cac_thon_phuong_goi_tdp():
+    """Địa bàn là phường thì đơn vị dưới là tổ dân phố: gợi ý địa chỉ "TDP <tên>, Phường …"; xã vẫn "Thôn <tên>, Xã …" (28/11/2026)."""
+    assert ra_soat.dia_chi_cac_thon(['Minh Đức', '', 'Đức Liễn'], 'Phường Việt Yên', 'Thành phố Bắc Ninh') == [
+        'TDP Minh Đức, Phường Việt Yên, Thành phố Bắc Ninh', 'TDP Đức Liễn, Phường Việt Yên, Thành phố Bắc Ninh']
+    assert ra_soat.dia_chi_cac_thon(['An Đức'], 'Xã Cẩm Lý', 'Thành phố Bắc Ninh') == ['Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh']

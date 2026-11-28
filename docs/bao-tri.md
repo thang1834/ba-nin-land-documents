@@ -337,6 +337,10 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | CI: job pytest của kiem.yml trần 75 → 150 phút (cả bộ ~90 phút trên máy chạy riêng sau PC-4 dựng nhị phân + CSDL thử) (#866) |
 | 29/11/2026 | N0: nâng @nuxt/ui 4.12.0 → 4.13.1 (Vite giữ 8.3.7; cỡ gói 857,94 → 864,24 kB gzip, trong ngưỡng) (#868) |
 | 29/11/2026 | VH-5: nâng bản vá 10 gói pip, 4 gói ui/web, 2 gói vo_app theo tra cứu 30 ngày (≥ 7 ngày tuổi) (#870) |
+| 29/11/2026 | Nhập đơn: gợi ý địa chỉ thửa ở địa bàn phường ghi "TDP <tên>, Phường …" thay "Thôn" (ra_soat.dia_chi_cac_thon + bản Rust); bảng Có chung quyền không bị co về cao 0 ở mẫu nhiều thửa (#871) |
+| 29/11/2026 | C3: form dòng Rà soát OCR sang UFormField / UInput / UToggleGroup / UTooltip (#873) |
+| 29/11/2026 | C4: form Nhập đơn sang UFormField / UToggleGroup / UTooltip (#874) |
+| 29/11/2026 | CN-5 (máy chủ): GET …/kiem-trung hỏi mã GCN / tờ–thửa / số CCCD xuyên trang (Tiếp nhận, Nhập đơn, Rà soát, Sổ theo dõi, Biểu 1), trần truy vấn 3 giây trả 503, phiên điện thoại không gọi được, CCCD ghi nhật ký 4 số cuối; giao diện làm sau (#869) |
 
 ---
 
