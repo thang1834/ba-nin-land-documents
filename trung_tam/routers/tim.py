@@ -4,7 +4,8 @@ GET /api/v1/dia-ban/{id}/tim?q=     quyền xem — {kieu: ma | to_thua | ten, n
                                     ra_soat_ocr, so_theo_doi; mỗi nhóm tối đa tim.SO_MOI_NHOM kết quả {nhan, phu, + khóa để mở đúng mục}.
                                     q gộp khoảng trắng còn dưới 2 ký tự → 422 du_lieu_sai.
 
-Chỉ dữ liệu của địa bàn trong đường dẫn (cùng địa bàn xem hồ sơ / đơn của nhau — 24/11/2026). Chưa có bản Rust: cửa Rust chuyển tiếp."""
+Chỉ dữ liệu của địa bàn trong đường dẫn (cùng địa bàn xem hồ sơ / đơn của nhau — 24/11/2026). Cửa Rust có bản riêng
+(rust/crates/may_chu/src/tuyen/tim.rs, so với bản này ở tests/may_chu_trung_tam/test_cua_rust_tim.py) — đổi hành vi thì sửa cả hai."""
 
 from fastapi import APIRouter, Query
 from sqlalchemy.orm import Session
