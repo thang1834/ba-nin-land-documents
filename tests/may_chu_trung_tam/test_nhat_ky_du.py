@@ -14,11 +14,9 @@ GOC = Path(__file__).resolve().parents[2] / 'trung_tam'
 GHI = {'POST', 'PUT', 'PATCH', 'DELETE'}
 
 # 'PHƯƠNG THỨC đường dẫn': lý do không cần nhật ký
-_DON_MO = 'đơn đang mở là bản tạm của trang Nhập đơn (bị dọn) — lưu thành đơn mới có nhật ký'
 _XEM = 'chỉ tính / dựng từ dữ liệu gửi lên, không ghi gì vào CSDL'
 _KIEM = 'chỉ kiểm, trả kết quả cho trang — không ghi gì'
 _TEP = 'nội dung vào kho tệp theo sha256, chưa thuộc bản ghi nào — gắn vào đơn / hồ sơ mới có nhật ký'
-_TRIPOD = 'lệnh chụp giữa máy tính và điện thoại (bảng tạm tripod) — ảnh về thành trang hồ sơ / đơn mới có nhật ký'
 _MAY = 'nhịp của máy làm việc (gia hạn, nhật ký đang chạy, thông tin máy), gọi mỗi vài giây'
 _VE = 'chỉ cấp vé tải — lượt tải bằng vé ghi nhật ký tai_zip'
 MIEN = {
@@ -40,14 +38,6 @@ MIEN = {
     'POST /api/v1/dia-ban/{id_}/tep/thieu': _KIEM,
     'PUT /api/v1/dia-ban/{id_}/tep/{sha256}': _TEP,
     'POST /api/v1/tiep-nhan/{id_}/trang/{trang_id}/doc-vung': 'đọc mã trong vùng khoanh, chỉ trả chữ — bấm Xác nhận mã mới ghi',
-    'POST /api/v1/dia-ban/{id_}/don-mo': _DON_MO,
-    'POST /api/v1/don-mo/{id_}/anh': _DON_MO,
-    'DELETE /api/v1/don-mo/{id_}/anh/{loai}': _DON_MO,
-    'PUT /api/v1/don-mo/{id_}/ket-qua': _DON_MO,
-    'POST /api/v1/don-mo/{id_}/dong': _DON_MO,
-    'POST /api/v1/dia-ban/{id_}/nhap-don/phien': _DON_MO,
-    'POST /api/v1/dia-ban/{id_}/nhap-don/anh': _DON_MO,
-    'POST /api/v1/dia-ban/{id_}/nhap-don/mo-da-luu': _DON_MO,
     'POST /api/v1/dia-ban/{id_}/nhap-don/dung-don': _XEM,
     'POST /api/v1/dia-ban/{id_}/nhap-don/xem-truoc': _XEM,
     'POST /api/v1/dia-ban/{id_}/nhap-don/word': _XEM,
@@ -56,12 +46,7 @@ MIEN = {
     'POST /api/v1/dia-ban/{id_}/nhap-don/phieu-ke-thua': _XEM,
     'POST /api/v1/dia-ban/{id_}/nhap-don/phieu-ke-thua/word': _XEM,
     'POST /api/v1/dia-ban/{id_}/nhap-don/phieu-ke-thua/pdf': _XEM,
-    'POST /api/v1/dia-ban/{id_}/nhap-don/phieu-ke-thua/doc': 'đọc Tờ / Thửa trên ảnh phiếu, chỉ trả kết quả cho trang — không ghi gì',
     'POST /api/v1/tien-do/moc': 'mốc số liệu hàng ngày trang tự chụp, không phải dữ liệu người dùng sửa',
-    'POST /api/v1/dia-ban/{id_}/tripod/bat': _TRIPOD,
-    'POST /api/v1/dia-ban/{id_}/tripod/tat': _TRIPOD,
-    'POST /api/v1/dia-ban/{id_}/tripod/chup': _TRIPOD,
-    'POST /api/v1/tripod/lenh/{lenh_id}/loi': _TRIPOD,
     'POST /api/v1/dia-ban/{id_}/buoc-0': _KIEM,
     'POST /api/v1/dia-ban/{id_}/buoc-1/kiem': _KIEM,
     'POST /api/v1/viec/{id_}/doi-ten/ke-hoach': _KIEM,
