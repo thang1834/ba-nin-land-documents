@@ -72,8 +72,10 @@ jobs:
       - name: crate — lỗ hổng, nguồn, crate cấm (cargo-deny)
         if: ${{ !cancelled() }}
         working-directory: rust
+        # --locked không tải CSDL lỗ hổng RustSec → `deny fetch db` tải mới trước, rồi mới kiểm (Cargo.lock vẫn khóa)
         run: |
           cargo +stable install cargo-deny --locked --version 0.22.2 || exit /b 1
+          cargo +stable deny fetch db || exit /b 1
           cargo +stable deny --locked check advisories bans sources
       - name: crate — giấy phép (chỉ cảnh báo)
         if: ${{ !cancelled() }}
