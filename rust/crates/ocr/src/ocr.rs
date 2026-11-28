@@ -77,7 +77,7 @@ pub const CANH_ANH: usize = 1400;
 pub const DIEM_TOI_THIEU: f64 = 0.5;
 
 pub struct MayDoc {
-    _env: ort::environment::Environment,
+    env: ort::environment::Environment,
     det: Session,
     cls: Session,
     rec: Session,
@@ -191,6 +191,16 @@ impl MayDoc {
                 }
             }
         }
+        Self::tren_env(env, ch)
+    }
+
+    /// Máy đọc thứ hai, ba… cùng tiến trình (onnxruntime chỉ cho một môi trường mỗi tiến trình): phiên mới trên môi trường của máy
+    /// này, với máy / số luồng của `ch` — mỗi luồng đọc song song một máy (`banin doi-ten-gcn --song-song`).
+    pub fn them(&self, ch: &CauHinh) -> Result<Self, Loi> {
+        Self::tren_env(self.env.clone(), ch)
+    }
+
+    fn tren_env(env: ort::environment::Environment, ch: &CauHinh) -> Result<Self, Loi> {
         let luong = ch.luong.max(1);
         let [det, cls, rec] = MO_HINH.map(|t| phien(&env, &ch.mo_hinh.join(t), ch.may, luong));
         let (det, cls, rec) = (det?, cls?, rec?);
@@ -202,7 +212,7 @@ impl MayDoc {
         bang_chu.extend(tach_dong(&chu));
         bang_chu.push(" ".to_string());
         Ok(Self {
-            _env: env,
+            env,
             det,
             cls,
             rec,
