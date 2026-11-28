@@ -589,6 +589,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Tài liệu nghiệp vụ đợt 3b (#823): 07 yêu cầu phi chức năng (48 NFR, mức hiện tại kèm nguồn), 08 từ điển dữ liệu (27 thực thể, erDiagram, cột 5 biểu mẫu Excel, đánh dấu dữ liệu cá nhân), 10 rủi ro – giả định (28 rủi ro, 12 giả định, 11 phụ thuộc, 11 quyết định chờ); bản nháp chờ người dùng duyệt |
 | 28/11/2026 | Người dùng chốt: chuyển Python sang Rust xong vẫn luôn giữ nhánh `python-cuoi` (tạo từ commit main cuối còn đủ Python, ngay trước PR gỡ Python đầu tiên; không xóa, không gộp ngược) — GIT_WORKFLOW_RULES mục 1, ke-hoach-rust GĐ6 |
 | 28/11/2026 | Tài liệu nghiệp vụ đợt 3a (#824): 05 yêu cầu chức năng — 148 FR theo 18 phân hệ (124 Đã có, 17 Thí điểm, 7 Chưa làm), câu chuyện người dùng + tiêu chí chấp nhận; 09 ma trận truy vết FR ↔ trang ↔ API ↔ mã ↔ test; bản nháp chờ người dùng duyệt |
+| 28/11/2026 | Hướng dẫn (HUONG_DAN_SU_DUNG.md + ui/core/huong_dan.py) sửa hai câu lỗi thời phát hiện khi kiểm chéo tài liệu nghiệp vụ: ô Diện tích của Rà soát OCR nhận dấu phẩy (tự đổi từ 21/11/2026), Tiếp nhận cùng địa bàn thấy / sửa chung hồ sơ (từ 24/11/2026; Hủy / Thu hồi / Dọn ảnh cũ chỉ người gửi + quản trị viên) (#826) |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
