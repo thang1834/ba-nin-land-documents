@@ -84,10 +84,12 @@ const luu = useHanhDong(async () => {
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="flex justify-end">
-      <UButton label="Thêm tỉnh / thành phố" :icon="bieuTuong('add')" color="primary" size="sm" @click="moHopThem" />
-    </div>
-    <BangDuLieu v-if="bang.length" :cot="COT" :dong="bang" khoa-dong="ma" :nhan-dong="t => t.ten" @bam="t => { sua(t) }">
+    <BangDuLieu :cot="COT" :dong="bang" khoa-dong="ma" :nhan-dong="t => t.ten" @bam="t => { sua(t) }">
+      <template #cong-cu>
+        <UTooltip text="Thêm tỉnh / thành phố">
+          <UButton :icon="bieuTuong('add')" color="primary" size="sm" aria-label="Thêm tỉnh / thành phố" @click="moHopThem" />
+        </UTooltip>
+      </template>
       <template #o-ten="{ dong }">
         <div class="flex items-baseline gap-1.5">
           <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ chuTinh(dong.cap) }}</span>
@@ -114,14 +116,16 @@ const luu = useHanhDong(async () => {
                    :aria-label="`Sửa ${dong.ten}`" @click="sua(dong)" />
         </div>
       </template>
+      <template #trong>
+        <UEmpty :icon="bieuTuong('location_city')" title="Chưa có tỉnh / thành phố nào" description="Bấm ＋ để thêm tỉnh / thành phố đầu tiên."
+                variant="naked" size="sm" />
+      </template>
     </BangDuLieu>
-    <UEmpty v-else :icon="bieuTuong('location_city')" title="Chưa có tỉnh / thành phố nào"
-            description="Bấm Thêm tỉnh / thành phố để bắt đầu." variant="naked" />
 
     <UModal v-model:open="moThem" title="Thêm tỉnh / thành phố" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div class="flex flex-col gap-3">
-          <UFormField label="Tên có dấu">
+          <UFormField label="Tên">
             <UInput v-model="tenMoi" placeholder="Bắc Ninh" class="w-full" />
           </UFormField>
           <UFormField label="Cấp">
@@ -132,7 +136,7 @@ const luu = useHanhDong(async () => {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Thêm tỉnh / thành phố" color="primary" class="flex-1 justify-center" :disabled="!tenMoi.trim()"
+          <UButton label="Lưu" color="primary" class="flex-1 justify-center" :disabled="!tenMoi.trim()"
                    :loading="them.dang.value" @click="them.chay()" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moThem = false" />
         </div>
@@ -142,7 +146,7 @@ const luu = useHanhDong(async () => {
     <UModal v-model:open="mo" :title="`Sửa ${dangSua ? chuTinh(dangSua.cap).toLowerCase() + ' ' + dangSua.ten : ''}`" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div v-if="dangSua" class="flex flex-col gap-3">
-          <UFormField label="Tên có dấu">
+          <UFormField label="Tên">
             <UInput v-model="ten" class="w-full" />
           </UFormField>
           <UFormField label="Cấp">
@@ -156,7 +160,7 @@ const luu = useHanhDong(async () => {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Lưu tỉnh / thành phố" color="primary" class="flex-1 justify-center" :disabled="!daDoi || !ten.trim()"
+          <UButton label="Lưu" color="primary" class="flex-1 justify-center" :disabled="!daDoi || !ten.trim()"
                    :loading="luu.dang.value" @click="luu.chay()" />
           <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="dangSua = null" />
         </div>
