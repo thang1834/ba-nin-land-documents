@@ -6,7 +6,8 @@
 //!
 //! Nhường Python: ngày `{"ngay": …}` viết khác `yyyy-mm-dd` (năm từ 1000 — `date.fromisoformat` của Python 3.11 nhận nhiều cách viết), ô
 //! vàng không phải danh sách chữ (`set(…)` của chuỗi / dict, `sorted` trộn kiểu), ô báo cáo / phần máy ghi / ID / mã hồ sơ / ghi chú kiểu
-//! mà `str()` / cột chữ của Python xử lý theo cách riêng (danh sách, dict), chữ dài hơn cột hay có NUL (Python lỗi CSDL).
+//! mà `str()` / cột chữ của Python xử lý theo cách riêng (danh sách, dict), chữ dài hơn cột hay có NUL, ô có NUL (Python lỗi CSDL) — mọi
+//! chỗ nhường đều trước UPDATE đầu tiên.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -126,6 +127,9 @@ struct GiaTri {
     ghi_chu: String,
     gia_tri: J,
     may: J,
+    /// chữ JSONB của `gia_tri` / `may`, tính lúc dựng: ô có NUL nhường trước UPDATE đầu tiên (trigger `lich_su` chưa chạy)
+    gia_tri_s: String,
+    may_s: String,
 }
 
 /// Bản ghi đang có của bảng.
@@ -331,9 +335,12 @@ pub async fn bang_ra_soat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             Ok(x) => x.clone(),
             Err(_) => return Err(Loi::Nhuong("ô / ghi chú / phần máy ghi dạng bản Rust không ghi trùng Python")),
         };
+        let (gia_tri_s, may_s) = (jsonb(&gia_tri)?, jsonb(&may)?);
         let gt = GiaTri {
             gia_tri,
             may,
+            gia_tri_s,
+            may_s,
             ma_ho_so: ma,
             trang_thai: d.trang_thai.clone(),
             ghi_chu,
@@ -364,8 +371,8 @@ pub async fn bang_ra_soat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .bind(&gt.ma_ho_so)
         .bind(&gt.trang_thai)
         .bind(&gt.ghi_chu)
-        .bind(jsonb(&gt.gia_tri)?)
-        .bind(jsonb(&gt.may)?)
+        .bind(&gt.gia_tri_s)
+        .bind(&gt.may_s)
         .execute(&mut *g.kn)
         .await?;
     }
@@ -380,8 +387,8 @@ pub async fn bang_ra_soat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .bind(&gt.ma_ho_so)
         .bind(&gt.trang_thai)
         .bind(&gt.ghi_chu)
-        .bind(jsonb(&gt.gia_tri)?)
-        .bind(jsonb(&gt.may)?)
+        .bind(&gt.gia_tri_s)
+        .bind(&gt.may_s)
         .execute(&mut *g.kn)
         .await?;
     }

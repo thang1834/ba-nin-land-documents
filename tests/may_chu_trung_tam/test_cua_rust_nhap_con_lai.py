@@ -4,17 +4,21 @@ theo dõi, bảng rà soát (đẩy + kéo về), báo cáo Bước 5 đã xuấ
 
 Mỗi ca gieo lại CSDL + kho tệp (test_cua_rust_ghi_nhap._gieo_nhap, thêm sổ / bảng / Bước 1 / báo cáo khi ca cần "đã có"), gọi một lần thẳng
 Python rồi một lần qua cửa, so mã, header, thân (từng byte khi bỏ giờ) và ảnh chụp mọi bảng giữ id; cột giờ ghi từ thân (ban_giao.tao_luc,
-bao_cao.tao_luc) so riêng. Ca bản Python lỗi 500 (mã lỗi ngẫu nhiên) chỉ so mã + bên trả lời. Bỏ qua khi chưa dựng nhị phân banin-may-chu
+bao_cao.tao_luc) so riêng. Ca bản Python lỗi 500 (mã lỗi ngẫu nhiên) chỉ so mã + bên trả lời. Ca bản Rust nhường giữa chừng (NUL trong ô,
+tệp chỉ còn trên Drive) so thêm bộ đếm id: nhường phải xảy ra trước lần ghi đầu. Bỏ qua khi chưa dựng nhị phân banin-may-chu
 hay đang chạy ở chế độ HTTP thật."""
 
 from datetime import date
 
+import httpx
 import pytest
 from sqlalchemy import select, text
 
 from trung_tam import mo_hinh as M
 
-from .test_cua_rust_ghi import GIO, JSON, _anh, _so_anh, _so_tra_loi, sessionmaker_
+from . import so_cua
+from .test_cua_rust import Cua
+from .test_cua_rust_ghi import GIO, JSON, _anh, _bo_dem, _so_anh, _so_tra_loi, sessionmaker_
 from .test_cua_rust_ghi_nhap import S, _gieo_nhap, may_nhap  # noqa: F401 — fixture máy chủ Python + cửa `rust ghi *`
 
 TUYEN = {('PUT', '/api/v1/nhap/dia-ban/{id}/ban-giao'), ('PUT', '/api/v1/nhap/dia-ban/{id}/so-theo-doi'),
@@ -253,6 +257,55 @@ def test_khong_co_dia_ban_phien(may_nhap):  # noqa: F811
         ra.append(kh.get('/api/v1/nhap/phien-ocr/999999/bang/ra_soat.xlsx', headers=c['h']['admin']))
     assert [r.status_code for r in ra] == [404, 404] and not _so_tra_loi(*ra, ())
 
+@pytest.fixture(scope='module')
+def rs_drive(may_nhap):  # noqa: F811
+    """Cửa coi như nối Drive (cửa chỉ xem biến TRUNG_TAM_KHO_DRIVE_TOKEN có đặt không, không đọc file): tệp chỉ có dấu .drive/ thì bản Rust
+    coi như có trong kho, tới lúc đọc số byte thì nhường. Máy chủ Python của test không nối Drive (bỏ qua dấu → 409 thieu_tep)."""
+    m = may_nhap
+    c = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *', 'TRUNG_TAM_KHO_DRIVE_TOKEN': str(m.tm / 'token_gia.json')}, m.tm / 'cua_drive.log')
+    m.ds_cua.append(c)
+    kh = httpx.Client(base_url=c.goc, headers=so_cua.CUNG_HOST, timeout=60)
+    yield kh
+    kh.close()
+
+
+# Nhường bản Python sau lần ghi đầu thì rollback vẫn sạch nhưng bộ đếm id đã bị tiêu (bản Python làm lại ra id khác): các ca dưới bản Rust
+# phải nhường TRƯỚC lần ghi đầu — so cả bộ đếm (pg_sequences) sau lượt thẳng Python và lượt qua cửa. (tên, trạng thái gieo, đường dẫn,
+# thân, mã mong, sha chỉ còn dấu .drive/)
+CA_NHUONG = [
+    # dòng HS0#1 sửa (UPDATE đầu tiên, trigger lich_su) đứng trước dòng HS0#2 có NUL trong ô → bản Python lỗi CSDL ở dòng sau
+    ('rs_nul_sau_dong_sua', 'co', RS + 'ra_soat.xlsx', {'ghi_de': True, 'dong': [
+        _drs('HS0#1', C='AB 2', D={'ngay': '2026-01-02'}, AA=100.5), _drs('HS0#2', tt='Đã kiểm', H='Ngu\x00yễn')]}, 500, ()),
+    ('rs_nul_dong_them', 'co', RS + 'ra_soat.xlsx', {'ghi_de': True, 'dong': [
+        _drs('HS0#1', C='AB 2'), _drs('HS0#2', tt='Đã kiểm', H='Nguyễn'), _drs('HS0#9', C='a\x00')]}, 500, ()),
+    # thửa 1_3 xóa + 1_1 sửa đứng trước 1_2 có NUL trong ô
+    ('td_nul_sau_dong_sua', 'co', TD, {**_td(THEO_DÕI=[{'Mã tờ-thửa': '1_1', 'Thông tin chủ': 'Hai'},
+                                                       {'Mã tờ-thửa': '1_2', 'Hồ sơ GCN/GT': 'HS\x002'}]), 'ghi_de': True}, 500, ()),
+    ('td_nul_dong_them', 'co', TD, {**_td(THEO_DÕI=[{'Mã tờ-thửa': '1_1', 'Thông tin chủ': 'Hai'}, {'Mã tờ-thửa': '1_2'},
+                                                    {'Mã tờ-thửa': '1_9', 'Ghi chú': '\x00'}]), 'ghi_de': True}, 500, ()),
+    # báo cáo thứ hai chỉ còn trên Drive (báo cáo thứ nhất thêm dòng bao_cao)
+    ('bc_tep_chi_tren_drive', 'trong', BC, {'bao_cao': [_bc(), _bc(ten='b.xlsx', sha='mat')]}, 409, ('mat',)),
+    # báo cáo thứ hai có NUL trong kiem
+    ('bc_nul_bao_cao_sau', 'trong', BC, {'bao_cao': [_bc(), _bc(ten='b.xlsx', kiem={'x': 'a\x00'})]}, 500, ()),
+]
+
+
+@pytest.mark.parametrize('ten, trang_thai, duong, than, ma, drive', CA_NHUONG, ids=[x[0] for x in CA_NHUONG])
+def test_nhuong_truoc_lan_ghi_dau(may_nhap, rs_drive, ten, trang_thai, duong, than, ma, drive):  # noqa: F811
+    m, ra = may_nhap, []
+    for kh in (m.py, rs_drive if drive else m.rs):
+        c = _gieo_cl(m, trang_thai)
+        for k in drive:
+            (f := m.kho / '.drive' / S[k][:2] / S[k][2:4] / S[k]).parent.mkdir(parents=True, exist_ok=True)
+            f.write_text('id_drive_gia', encoding='utf-8')
+        r = kh.put(duong.format(**c), headers=c['h']['admin'], json=than)
+        ra.append((r, _anh(m), _bo_dem(m.engine)))
+    (a, anh_a, dem_a), (b, anh_b, dem_b) = ra
+    assert (a.status_code, b.status_code, b.headers.get('x-banin-cua', 'python')) == (ma, ma, 'python'), b.text[:300]
+    if ma != 500:
+        assert not (kq := _so_tra_loi(a, b, ())), kq
+    assert not (kq := _so_anh(anh_a, anh_b)), kq[:20]
+    assert dem_a == dem_b, {k: (dem_a.get(k), dem_b.get(k)) for k in set(dem_a) | set(dem_b) if dem_a.get(k) != dem_b.get(k)}
 
 
 def test_moi_tuyen_co_trong_bang_va_co_ca_rust_thanh_cong():
