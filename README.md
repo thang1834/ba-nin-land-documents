@@ -33,11 +33,12 @@ Bắt đầu cho phường Việt Yên; mỗi địa bàn, mỗi thôn / tổ d�
 
 ```mermaid
 flowchart LR
-  TD["Trình duyệt<br/>banin.id.vn/lam-viec"] --> CUA
-  APP["App Bá Nin<br/>(Windows)"] --> CUA
-  BNQ["Bá Nin Quét<br/>(Android / iPhone)"] --> CUA
+  WEB["Trình duyệt<br/>banin.id.vn/lam-viec<br/>(cả điện thoại: /lam-viec/chup)"] --> API
+  APP["App Bá Nin<br/>(Windows)"] --> API
+  BNQ["Bá Nin Quét<br/>(Android)"] --> API
   subgraph MC["Máy chủ trung tâm (Oracle)"]
-    CUA["Cửa Rust axum<br/>banin-may-chu"] --> API["FastAPI trung_tam/<br/>+ SPA Vue ui/web/dist"]
+    API["FastAPI trung_tam/<br/>+ SPA Vue ui/web/dist"]
+    CUA["Cửa Rust axum banin-may-chu<br/>(chưa bật)"] -.->|tuyến chưa chuyển| API
   end
   API --> PG[("PostgreSQL")]
   API --> GG["Google Drive / Sheets"]
@@ -60,12 +61,13 @@ flowchart LR
 **Nhà phát triển** (Windows):
 
 ```bash
-pip install -r requirements.txt -c constraints.txt
+pip install -r requirements.txt -r trung_tam/requirements.txt -c constraints.txt
 python -X utf8 -m pytest tests/ -q
-python -m trung_tam                # máy chủ trung tâm thử, cổng 8600
+python -m trung_tam                # máy chủ trung tâm thử, cổng 8600 — cần PostgreSQL + TRUNG_TAM_DB_URL
 cd ui/web ; npm ci ; npm run dev   # Vite, proxy /api sang máy chủ thử (biến GTDD_API)
 ```
 
+- Máy chủ thử cần PostgreSQL, `TRUNG_TAM_DB_URL`, `alembic upgrade head` và một quản trị viên: [docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 2.
 - Luôn chạy Python với `python -X utf8` (console Windows mặc định cp1252).
 - Công cụ ngoài: LibreOffice (tính lại công thức báo cáo), MicroStation V8i (chỉ để đọc .dgn), Node 24 + npm 11 (chỉ khi sửa Vue).
 - OCR cần 9router và khóa trong `.secrets/khoa_api.env`; GPU cho RapidOCR là tùy chọn.
@@ -77,7 +79,7 @@ cd ui/web ; npm ci ; npm run dev   # Vite, proxy /api sang máy chủ thử (bi�
 trung_tam/     máy chủ trung tâm (FastAPI + PostgreSQL), máy thợ, triển khai
 ui/web/        giao diện Vue: src/ nguồn, dist/ bản dựng (CI dựng sau khi gộp)
 ui/core/       logic Python dùng chung với trung_tam/
-scripts/       các bước 0–5, OCR, bản đồ, báo cáo ngày, mô-đun ảnh dùng chung
+scripts/       Bước 0, 1, 2, 4, 5, OCR, bản đồ, báo cáo ngày, mô-đun ảnh dùng chung
 rust/          workspace Rust: lõi nghiệp vụ, cửa máy chủ, máy thợ, lệnh banin
 vo_app/        app Bá Nin trên Windows (Tauri, mở bản web)
 data/          mẫu Word / Excel, bộ chuẩn OCR; dữ liệu thật theo địa bàn (không theo git)
