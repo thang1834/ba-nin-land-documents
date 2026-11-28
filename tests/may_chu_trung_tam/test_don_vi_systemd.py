@@ -1,0 +1,112 @@
+"""Ba dịch vụ systemd của máy chủ trung tâm (trung_tam/trien_khai/banin-api.service, banin-tho.service, banin-cua.service) và các dịch vụ
+chạy theo lịch cai_van_hanh.sh sinh ra: trần bộ nhớ / số tác vụ, siết quyền (28/11/2026 — docs/may-chu-trung-tam.md mục 9). Chỉ đọc file
+trong kho, không cần CSDL, không chạm systemd thật."""
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TK = ROOT / 'trung_tam' / 'trien_khai'
+DON_VI = ('banin-api.service', 'banin-tho.service', 'banin-cua.service')
+CHAY_CHROMIUM = ('banin-api.service',)          # in PDF đơn (trung_tam/routers/nhap_don.py → ui/core/don_dang_ky.pdf_tu_html)
+CHAY_TIEN_TRINH_CON = ('banin-api.service', 'banin-tho.service')   # Chromium, script các bước, LibreOffice
+SIET_THEM = ('ProtectKernelTunables=true', 'ProtectKernelModules=true', 'ProtectControlGroups=true', 'RestrictSUIDSGID=true',
+             'LockPersonality=true', 'RestrictRealtime=true', 'RestrictNamespaces=true', 'SystemCallArchitectures=native')
+
+
+def doc_don_vi(f):
+    """File đơn vị systemd → {mục: {khóa: [giá trị, …]}} — systemd cho phép một khóa lặp (EnvironmentFile, Environment), nên giữ danh sách."""
+    kq, muc = {}, None
+    for dong in Path(f).read_text(encoding='utf-8').splitlines():
+        dong = dong.strip()
+        if not dong or dong.startswith(('#', ';')):
+            continue
+        if dong.startswith('[') and dong.endswith(']'):
+            muc = kq.setdefault(dong[1:-1], {})
+            continue
+        khoa, _, gia_tri = dong.partition('=')
+        muc.setdefault(khoa.strip(), []).append(gia_tri.strip())
+    return kq
+
+
+def _mot(dv, khoa):
+    gt = dv['Service'].get(khoa, [])
+    assert len(gt) == 1, f'{khoa}: cần đúng một dòng, có {gt}'
+    return gt[0]
+
+
+def _so_bo_nho(gt):
+    """'30%' → ('%', 30.0); '512M' / '2G' / '1073741824' → ('B', số byte)."""
+    m = re.fullmatch(r'(\d+(?:\.\d+)?)([KMGT%]?)', gt)
+    assert m, f'giá trị bộ nhớ lạ: {gt}'
+    so, don = float(m.group(1)), m.group(2)
+    if don == '%':
+        assert 0 < so < 100, gt
+        return '%', so
+    return 'B', so * 1024 ** ' KMGT'.index(don or ' ')
+
+
+def test_moi_dich_vu_co_tran_bo_nho_va_so_tac_vu():
+    for f in DON_VI:
+        dv = doc_don_vi(TK / f)
+        cao, tran = _so_bo_nho(_mot(dv, 'MemoryHigh')), _so_bo_nho(_mot(dv, 'MemoryMax'))
+        assert cao[0] == tran[0], f'{f}: MemoryHigh và MemoryMax phải cùng kiểu (phần trăm / byte)'
+        assert cao[1] < tran[1], f'{f}: MemoryHigh phải nhỏ hơn MemoryMax'
+        assert 0 < int(_mot(dv, 'TasksMax')) <= 16384, f
+
+
+def test_chi_thi_cu_van_con_va_siet_them_du():
+    for f in DON_VI:
+        s = doc_don_vi(TK / f)['Service']
+        for chi_thi in ('NoNewPrivileges=true', 'PrivateTmp=true', 'ProtectSystem=full', 'ProtectHome=true', *SIET_THEM):
+            khoa, gt = chi_thi.split('=')
+            assert s.get(khoa) == [gt], f'{f}: thiếu {chi_thi}'
+        assert s.get('Restart'), f'{f}: thiếu Restart='
+        # Chromium cần bộ nhớ vừa ghi vừa chạy (JIT của V8): chỉ thị này làm hỏng in PDF đơn
+        assert 'MemoryDenyWriteExecute' not in s, f
+
+
+def test_dich_vu_co_tien_trinh_con_khong_bi_dung_ca_khi_mot_tien_trinh_het_bo_nho():
+    """OOMPolicy=continue: tiến trình con chạm trần bị giết thì dịch vụ vẫn chạy, lượt đó báo lỗi. Cả máy thiếu RAM: máy làm việc bị
+    chọn trước API, cả hai trước PostgreSQL / Caddy (0)."""
+    diem = {}
+    for f in CHAY_TIEN_TRINH_CON:
+        dv = doc_don_vi(TK / f)
+        assert _mot(dv, 'OOMPolicy') == 'continue', f
+        diem[f] = int(_mot(dv, 'OOMScoreAdjust'))
+    assert diem['banin-tho.service'] > diem['banin-api.service'] > 0
+
+
+def test_restrict_namespaces_o_dich_vu_chay_chromium_di_cung_co_tat_sandbox():
+    """RestrictNamespaces=true chặn không gian tên mà sandbox của Chromium cần: chỉ giữ được khi mã gọi Chromium với cờ tắt sandbox trên
+    Linux. Bỏ cờ đó (ui/core/don_dang_ky.py LINUX_THEM) thì phải bỏ RestrictNamespaces ở dịch vụ chạy Chromium."""
+    nguon = (ROOT / 'ui' / 'core' / 'don_dang_ky.py').read_text(encoding='utf-8')
+    linux = re.search(r"^LINUX_THEM = \[(.*)\] if sys\.platform\.startswith\('linux'\) else \[\]$", nguon, re.M)
+    assert linux and "'--no-sandbox'" in linux.group(1)
+    pdf = nguon[nguon.index('def pdf_tu_html('):]
+    pdf = pdf[:pdf.index('\ndef ')]
+    assert '*LINUX_THEM' in pdf
+    for f in CHAY_CHROMIUM:
+        assert doc_don_vi(TK / f)['Service'].get('RestrictNamespaces') == ['true']
+
+
+def test_dich_vu_khac_khong_chay_chromium():
+    """banin-tho / banin-cua cũng RestrictNamespaces=true vì không chạy Chromium: script các bước và vòng nhận việc không gọi pdf_tu_html."""
+    cac_tep = [*(ROOT / 'scripts').rglob('*.py'), *(ROOT / 'trung_tam' / x for x in ('lam_viec.py', 'bo_chay.py', 'buoc_1.py', 'buoc_2.py', 'so_nen.py'))]
+    goi = [f.relative_to(ROOT).as_posix() for f in cac_tep if 'pdf_tu_html' in f.read_text(encoding='utf-8', errors='replace')]
+    assert goi == []
+
+
+def test_dich_vu_theo_lich_cua_cai_van_hanh_co_tran_bo_nho():
+    """cai_van_hanh.sh: khuôn don_vi (sao lưu, thử khôi phục, tự kiểm) và banin-kho-drive (muc-luc / ban-giao chép từ nó bằng sed) có
+    MemoryMax trong mục [Service]."""
+    sh = (TK / 'cai_van_hanh.sh').read_text(encoding='utf-8')
+    khuon = sh[sh.index('don_vi() {'):]
+    khuon = khuon[:khuon.index('\nEOF')]
+    kho = sh[sh.index('cat > /etc/systemd/system/banin-kho-drive.service'):]
+    kho = kho[:kho.index('\nEOF')]
+    for doan in (khuon, kho):
+        dich_vu = doan[doan.index('[Service]'):]
+        assert re.search(r'^MemoryMax=\d+%$', dich_vu, re.M), doan[:60]
+    assert 'banin-kho-drive.service > /etc/systemd/system/banin-muc-luc.service' in sh
+    assert 'banin-kho-drive.service > /etc/systemd/system/banin-ban-giao.service' in sh

@@ -166,8 +166,6 @@ const bo = useHanhDong(async () => {
     <!-- không có câu giải thích đầu mục (13/11/2026, người dùng chọn đoạn "Mỗi thôn là một đơn vị OCR…" rồi gõ "bỏ") -->
     <div class="flex flex-wrap items-center justify-end gap-3">
       <USelect v-model="loc" :items="lcLoc" size="sm" class="w-56" aria-label="Lọc theo xã / phường" />
-      <UButton :label="`Thêm ${nhoCua(xaMacDinh)}`" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="!daNap || !lcXa.length"
-               @click="moHop(xaMacDinh, -1)" />
     </div>
     <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
     <UAlert v-for="x in xaHien.filter(x => x.loi)" :key="x.ma" color="error" variant="subtle" :description="`${tenXaThon(x)}: ${x.loi}`" />
@@ -198,9 +196,15 @@ const bo = useHanhDong(async () => {
                    :aria-label="`Bỏ ${dong.ten} — ${dong.xa}`" @click="hoiBo(dong)" />
         </div>
       </template>
+      <template #cong-cu>
+        <UTooltip :text="`Thêm ${nhoCua(xaMacDinh)}`">
+          <UButton :icon="bieuTuong('add')" color="primary" size="sm" :aria-label="`Thêm ${nhoCua(xaMacDinh)}`" :disabled="!lcXa.length"
+                   @click="moHop(xaMacDinh, -1)" />
+        </UTooltip>
+      </template>
       <template #trong>
         <UEmpty :icon="bieuTuong('holiday_village')" :title="`Chưa có ${chuThonNho(capBang)} nào`"
-                :description="`Bấm Thêm ${nhoCua(xaMacDinh)} để khai ${nhoCua(xaMacDinh)} đầu tiên.`" variant="naked" size="sm" />
+                :description="`Bấm ＋ để khai ${nhoCua(xaMacDinh)} đầu tiên.`" variant="naked" size="sm" />
       </template>
     </BangDuLieu>
     <UEmpty v-else-if="daNap" :icon="bieuTuong('holiday_village')" title="Chưa có xã / phường nào"
@@ -222,19 +226,17 @@ const bo = useHanhDong(async () => {
             <USelect v-model="f.dia_ban" :items="lcXa" placeholder="Chọn xã / phường" class="w-full" />
           </UFormField>
           <p v-else-if="xaForm" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tenXaThon(xaForm) }} ({{ xaForm.ten_tinh }})</p>
-          <UFormField :label="`Tên ${nhoCua(f.dia_ban)}`"
-                      :help="f.vi_tri >= 0 ? 'Đổi tên không chuyển hồ sơ đã có của tên cũ.' : ''">
+          <UFormField :label="`Tên ${nhoCua(f.dia_ban)}`">
             <UInput v-model="f.ten" class="w-full" />
           </UFormField>
-          <UFormField label="Tờ bản đồ" :help="`Tờ chưa có thì gõ số rồi Enter (dãy ghi 234-236). Đang chọn ${f.to_ban_do.length} tờ.`">
-            <UInputMenu v-model="f.to_ban_do" :items="luaChon" multiple create-item class="w-full" @create="themTo" />
+          <UFormField label="Tờ bản đồ">
+            <UInputMenu v-model="f.to_ban_do" :items="luaChon" multiple create-item placeholder="Số tờ, Enter (234-236)" class="w-full" @create="themTo" />
           </UFormField>
-          <UFormField label="Thôn cũ gộp vào" help="Sau dấu hai chấm là tờ theo số của xã cũ; các thôn cách nhau dấu chấm phẩy.">
+          <UFormField label="Thôn cũ gộp vào">
             <UTextarea v-model="f.thon_cu" :rows="2" autoresize placeholder="Triệu: 26-27, 34; Bưởi: 17" class="w-full" />
           </UFormField>
-          <UFormField label="Tên cũ trong địa chỉ"
-                      :help="`Địa chỉ ghi tên cũ này thì đổi sang ${nhoCua(f.dia_ban)} này. Gõ tên rồi Enter.`">
-            <UInputMenu v-model="f.ten_cu" :items="f.ten_cu" multiple create-item class="w-full" aria-label="Tên cũ trong địa chỉ" @create="themTenCu" />
+          <UFormField label="Tên cũ trong địa chỉ">
+            <UInputMenu v-model="f.ten_cu" :items="f.ten_cu" multiple create-item placeholder="Gõ tên rồi Enter" class="w-full" aria-label="Tên cũ trong địa chỉ" @create="themTenCu" />
           </UFormField>
           <UAlert v-for="l in kq.loi" :key="l" color="error" variant="subtle" :description="l" />
           <UAlert v-for="c in kq.canh_bao" :key="c" color="warning" variant="subtle">
