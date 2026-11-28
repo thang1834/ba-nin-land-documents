@@ -15,6 +15,8 @@ fn tep(p: &Path) -> impl FnOnce(std::io::Error) -> Loi + use<> {
 }
 
 pub const THU_MUC_DAU: &str = ".drive";
+/// `kho_tep.THU_MUC_BAN_SAO`: dấu rỗng "máy quản trị đã kéo tệp này về bản sao thứ hai" (KT-7, `banin-van-hanh ban-sao xac-nhan`)
+pub const THU_MUC_BAN_SAO: &str = ".ban_sao";
 
 /// Một tệp kho trên đĩa (`os.stat_result` phần dùng tới).
 #[derive(Debug, Clone)]
@@ -49,6 +51,16 @@ impl Kho {
 
     pub fn co_dau(&self, sha: &str) -> bool {
         self.dau(sha).is_file()
+    }
+
+    /// `KhoTep.giu_cho_ban_sao`: có thư mục `.ban_sao` → dọn việc đã xong chờ máy quản trị kéo tệp.
+    pub fn giu_cho_ban_sao(&self) -> bool {
+        self.goc.join(THU_MUC_BAN_SAO).is_dir()
+    }
+
+    /// `KhoTep.da_keo`: máy quản trị đã nhận tệp này.
+    pub fn da_keo(&self, sha: &str) -> bool {
+        self.goc.join(THU_MUC_BAN_SAO).join(&sha[..2]).join(&sha[2..4]).join(sha).is_file()
     }
 
     /// `KhoTep.id_drive`: nội dung dấu bỏ khoảng trắng hai đầu, trống → None. `Err` khi dấu không phải ASCII (Python: UnicodeDecodeError)
@@ -160,6 +172,20 @@ mod tests {
         assert!(kho.ghi_dau(&sha, "id_1").is_ok());
         assert_eq!(kho.id_drive(&sha).ok().flatten().as_deref(), Some("id_1"));
         assert!(kho.co_dau(&sha));
+        let _ = fs::remove_dir_all(&tm);
+    }
+
+    #[test]
+    fn dau_ban_sao_may_quan_tri() {
+        let tm = std::env::temp_dir().join(format!("kho_drive_ban_sao_{}", std::process::id()));
+        let kho = Kho::moi(&tm);
+        let sha = "cd".repeat(32);
+        assert!(!kho.giu_cho_ban_sao() && !kho.da_keo(&sha));
+        let d = tm.join(THU_MUC_BAN_SAO).join("cd").join("cd");
+        assert!(fs::create_dir_all(&d).is_ok());
+        assert!(kho.giu_cho_ban_sao() && !kho.da_keo(&sha));
+        assert!(fs::write(d.join(&sha), b"").is_ok());
+        assert!(kho.da_keo(&sha));
         let _ = fs::remove_dir_all(&tm);
     }
 

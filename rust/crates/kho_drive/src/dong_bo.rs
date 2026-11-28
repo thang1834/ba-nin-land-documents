@@ -130,12 +130,14 @@ fn xoa(kho: &Kho, sha: &str) -> Result<bool, LoiBuoc> {
     }
 }
 
-/// Xóa tệp đã lên Drive, không thuộc việc còn dở, không ai mở trong 24 giờ → (số tệp, số byte, còn lại).
+/// Xóa tệp đã lên Drive, không thuộc việc còn dở, không ai mở trong 24 giờ → (số tệp, số byte, còn lại). Có thư mục `.ban_sao`
+/// (máy quản trị kéo bản sao thứ hai — KT-7): tệp máy quản trị chưa nhận cũng giữ.
 fn don_da_xong(kho: &Kho, tren_dia: Vec<TepDia>, giu: &HashSet<String>) -> Result<(u64, u64, Vec<TepDia>), LoiBuoc> {
     let bay_gio = bay_gio();
+    let cho_keo = kho.giu_cho_ban_sao();
     let (mut con, mut so, mut byte) = (Vec::new(), 0, 0);
     for t in tren_dia {
-        if giu.contains(&t.sha) || bay_gio - t.gio < GIU_GAN_GIAY || !kho.co_dau(&t.sha) {
+        if giu.contains(&t.sha) || bay_gio - t.gio < GIU_GAN_GIAY || !kho.co_dau(&t.sha) || (cho_keo && !kho.da_keo(&t.sha)) {
             con.push(t);
             continue;
         }

@@ -529,8 +529,41 @@ fn dem_dong(csdl: &str) -> Kq<Vec<(String, i64)>> {
     Ok(ra)
 }
 
-/// `tai_ban_csdl`: tải một bản (mặc định mới nhất) về `dich` → tên bản
-fn tai_ban_csdl(dr: &mut DriveRest, ban: Option<&str>, dich: &Path) -> Kq<String> {
+/// `int(b.get('size') or 0)` của một bản trên Drive
+fn co_ban(b: &Gt) -> i64 {
+    b.lay("size")
+        .filter(|s| s.dung())
+        .map_or(Ok(0), |s| s.str_py().parse::<i64>())
+        .unwrap_or(0)
+}
+
+/// `chon_ban_csdl(…, kiem_co=True)` khi không `--ban`: bản mới nhất nhỏ chưa tới một nửa bản lớn nhất → dừng, bắt chọn rõ (máy mới
+/// dựng lại đã chạy sao-luu thì bản mới nhất là của CSDL trống — KT-7, 28/11/2026).
+fn kiem_co_ban(ds: &[Gt], b: &Gt) -> Kq<()> {
+    // max(…, key=cỡ): bằng nhau thì lấy bản đầu
+    let mut lon: Option<&Gt> = None;
+    for x in ds {
+        if lon.is_none_or(|l| co_ban(x) > co_ban(l)) {
+            lon = Some(x);
+        }
+    }
+    let Some(lon) = lon else { return Ok(()) };
+    let (co_b, co_lon) = (co_ban(b), co_ban(lon));
+    if co_b * 2 < co_lon {
+        return Err(Loi::Thoat(format!(
+            "Bản CSDL mới nhất {} ({:.1} MB) chưa bằng một nửa bản lớn nhất {} ({:.1} MB) — có thể là bản của CSDL trống (máy mới đã \
+             chạy sao-luu); chọn rõ bằng --ban <tên> (xem khoi-phuc --liet-ke)",
+            ten(b),
+            co_b as f64 / 1e6,
+            ten(lon),
+            co_lon as f64 / 1e6
+        )));
+    }
+    Ok(())
+}
+
+/// `tai_ban_csdl`: tải một bản (mặc định mới nhất; `kiem_co`: xem kiem_co_ban) về `dich` → tên bản
+fn tai_ban_csdl(dr: &mut DriveRest, ban: Option<&str>, dich: &Path, kiem_co: bool) -> Kq<String> {
     let (_, tm_csdl, _) = cac_thu_muc(dr, false)?;
     let Some(tm_csdl) = tm_csdl.filter(|t| !t.is_empty()) else {
         return Err(Loi::Thoat("Drive chưa có bản sao lưu nào (chưa chạy sao-luu lần nào?)".into()));
@@ -552,6 +585,9 @@ fn tai_ban_csdl(dr: &mut DriveRest, ban: Option<&str>, dich: &Path) -> Kq<String
     let Some(b) = chon else {
         return Err(Loi::Thoat(format!("Không có bản CSDL {} trên Drive", ban.unwrap_or(""))));
     };
+    if kiem_co && ban.is_none_or(str::is_empty) {
+        kiem_co_ban(&ds, b)?;
+    }
     let sha = b.lay("sha256Checksum").filter(|s| s.dung()).map(Gt::str_py);
     dr.tai_ve(&id(b), dich, sha.as_deref())?;
     Ok(ten(b))
@@ -638,7 +674,7 @@ pub fn thu_khoi_phuc(moi: &Moi, env: &[(String, String)], mau: i64) -> Kq<()> {
     {
         let tam = moi::ThuMucTam::tao(&moi.p(moi::THU_MUC_TT), "tmp")?;
         let dump = tam.0.join("thu.dump");
-        kq.dat("ban", Gt::chuoi(tai_ban_csdl(&mut dr, None, &dump)?));
+        kq.dat("ban", Gt::chuoi(tai_ban_csdl(&mut dr, None, &dump, false)?));
         let ben_trong = (|| -> Kq<_> {
             khoi_phuc_csdl(&dump, CSDL_THU)?;
             let a = psql("select version_num from alembic_version", CSDL_THU)?;
@@ -730,7 +766,7 @@ pub fn khoi_phuc(moi: &Moi, csdl: Option<&str>, ban: Option<&str>, kho_tep: Opti
         let ten_ban = {
             let tam = moi::ThuMucTam::tao(&moi.p(moi::THU_MUC_TT), "tmp")?;
             let dump = tam.0.join("khoi_phuc.dump");
-            let t = tai_ban_csdl(&mut dr, ban, &dump)?;
+            let t = tai_ban_csdl(&mut dr, ban, &dump, true)?;
             khoi_phuc_csdl(&dump, c)?;
             t
         };
@@ -837,6 +873,33 @@ mod tests {
                 _ => unreachable!("{ten:?} phải bị từ chối"),
             }
         }
+    }
+
+    /// KT-7: máy mới đã chạy sao-luu → bản mới nhất là của CSDL trống; nhỏ chưa tới một nửa bản lớn nhất thì dừng, bắt --ban.
+    #[test]
+    fn ban_moi_nhat_qua_nho_bat_chon_ro() {
+        let co = |ten: &str, n: i64| {
+            let mut b = ban(ten, ten, "csdl");
+            b.dat("size", Gt::chuoi(n.to_string()));
+            b
+        };
+        let ds = vec![
+            co("banin-2026-11-01_0205.dump", 25_000_000),
+            co("banin-2026-11-02_0205.dump", 40_000),
+        ];
+        let Err(Loi::Thoat(c)) = kiem_co_ban(&ds, &ds[1]) else {
+            panic!("phải dừng")
+        };
+        assert_eq!(
+            c,
+            "Bản CSDL mới nhất banin-2026-11-02_0205.dump (0.0 MB) chưa bằng một nửa bản lớn nhất banin-2026-11-01_0205.dump (25.0 MB) \
+             — có thể là bản của CSDL trống (máy mới đã chạy sao-luu); chọn rõ bằng --ban <tên> (xem khoi-phuc --liet-ke)"
+        );
+        let ds = vec![
+            co("banin-2026-11-01_0205.dump", 25_000_000),
+            co("banin-2026-11-02_0205.dump", 12_500_000),
+        ];
+        assert!(kiem_co_ban(&ds, &ds[1]).is_ok());
     }
 
     /// Hai bản trùng tên (chạy hai lần trong một phút): `sorted(…, reverse=True)` của Python giữ thứ tự Drive trả về giữa bản
