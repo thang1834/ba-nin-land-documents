@@ -3,8 +3,8 @@
 // app trên máy (không có meta) không theo dõi gì.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { _datMoiTruong, trungTam } from '../src/api/trung-tam'
-import { _quenGoiY, banWeb, CHO_BAO_MS, ganTheoDoiBanWeb, goiYBanWeb, HEADER_BAN, kiemBanWeb, maBanTrang, META_BAN, NHIP_KIEM_MS, NHIP_THU_MS,
-  RANH_MS, soBanWeb, TUYEN_BAN } from '../src/api/ban-web'
+import { _quenGoiY, banWeb, CHO_BAO_MS, ganTheoDoiBanWeb, goiYBanWeb, HEADER_BAN, kiemBanWeb, LECH_MS, maBanTrang, META_BAN, NHIP_KIEM_MS,
+  NHIP_THU_MS, RANH_MS, soBanWeb, TUYEN_BAN } from '../src/api/ban-web'
 
 function trang(ma: string | null) {
   document.head.querySelectorAll(`meta[name="${META_BAN}"]`).forEach(m => m.remove())
@@ -46,6 +46,7 @@ function moiTruongGia() {
       hen: (f: () => void, ms: number) => { nhip.set(ms, f); return ms },
       bayGio: () => gio.nay,
       ngheThaoTac: (f: () => void) => { thaoTac = f; return () => { thaoTac = () => {} } },
+      ngauNhien: () => 0,                                               // không lệch (ca lệch đặt riêng)
     },
   }
 }
@@ -244,5 +245,43 @@ describe('theo dõi bản mới', () => {
     viecDo = false
     thu()
     expect(taiLai).toHaveBeenCalledTimes(1)
+  })
+
+  it('UX-8: tự tải ngầm lúc tab đang hiện chờ thêm độ lệch ngẫu nhiên của tab (nhiều tab không tải cùng lúc); tab vừa hiện lại thì tải ngay', async () => {
+    const d = docGia('aaa')
+    d.visibilityState = 'visible'
+    const g = moiTruongGia()
+    const taiLai = vi.fn()
+    ganTheoDoiBanWeb({ doc: d, ...g.mt, ngauNhien: () => 0.75, hoi: vi.fn(async () => false), taiLai, conViecDo: () => false })
+    const thu = g.nhip.get(NHIP_THU_MS)!
+    soBanWeb('bbb')
+    thu()                                                             // thấy bản mới lúc này
+    g.gio.nay += RANH_MS
+    thu()
+    expect(taiLai).not.toHaveBeenCalled()                            // đã rảnh nhưng chưa qua 0,75 × LECH_MS
+    g.gio.nay += 0.75 * LECH_MS - RANH_MS
+    thu()
+    expect(taiLai).toHaveBeenCalledTimes(1)
+
+    const d2 = docGia('aaa')                                          // tab khác, lệch tối đa: vừa hiện lại thì tải ngay
+    const taiLai2 = vi.fn()
+    ganTheoDoiBanWeb({ doc: d2, ...moiTruongGia().mt, ngauNhien: () => 0.99, hoi: vi.fn(async () => false), taiLai: taiLai2 })
+    soBanWeb('bbb')
+    await d2.hien()
+    expect(taiLai2).toHaveBeenCalledTimes(1)
+  })
+
+  it('UX-8: đang gõ dở (còn việc chưa lưu) thì dù đã qua độ lệch và rảnh vẫn không tự tải — chỉ báo', () => {
+    const d = docGia('aaa')
+    d.visibilityState = 'visible'
+    const g = moiTruongGia()
+    const taiLai = vi.fn()
+    ganTheoDoiBanWeb({ doc: d, ...g.mt, ngauNhien: () => 0.5, hoi: vi.fn(async () => false), taiLai, conViecDo: () => true })
+    const thu = g.nhip.get(NHIP_THU_MS)!
+    soBanWeb('bbb')
+    g.gio.nay += LECH_MS + RANH_MS
+    thu()
+    expect(taiLai).not.toHaveBeenCalled()
+    expect(banWeb.bao).toBe(true)
   })
 })
