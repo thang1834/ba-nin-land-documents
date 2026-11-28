@@ -19,6 +19,7 @@ def test_hang_so_chep_tay_khop_ban_python():
     assert xt.count("interval '30 days'") == 4 and "interval '24 hours'" in xt and "interval '10 minutes'" in xt
     assert sk.count("interval '30 days'") == 2 and sk.count("interval '10 minutes'") == 2
     assert f'from_static("{bao_mat.COOP}")' in tl and f'from_static("{bao_mat.CORP}")' in tl
+    assert f'const TUYEN_XOAY: &str = "{xac_thuc.TUYEN_XOAY}";' in xt
 
 
 def _sua(m, x, gan):
@@ -52,10 +53,15 @@ def test_doi_chuoi_nhuong_python_chuoi_cu_trung_ban_python(may):
     cu = x['chuoi']
     try:
         _sua(may, x, "tao_luc = now() - interval '25 hours'")
-        r = may.rs.get('/api/v1/toi', headers=_h(x))
-        assert r.status_code == 200 and 'x-banin-cua' not in r.headers              # tới lượt đổi: Python trả lời, đổi chuỗi
+        for d in ('/api/v1/toi', '/api/v1/su-kien?mot_lan=1'):                    # tới lượt nhưng không phải tuyến đổi: cả hai bản không đổi
+            b, kq = _hai(may, d, _h(x))
+            assert kq == [] and b.status_code == 200 and b.headers['x-banin-cua'] == 'rust', d
+            assert 'x-banin-phien-moi' not in b.headers, d
+        r = may.rs.get('/api/v1/dia-ban', headers=_h(x))
+        assert r.status_code == 200 and 'x-banin-cua' not in r.headers              # tuyến đổi: Python trả lời, đổi chuỗi
         moi = r.headers['x-banin-phien-moi']
         assert moi != cu and r.headers['cross-origin-opener-policy'] == 'same-origin-allow-popups'
+        assert r.headers['x-banin-phien-cu'] == xac_thuc.bam(cu)[:16] and r.headers['cache-control'] == 'no-store'
         for c in (cu, moi):                                                         # chuỗi cũ trong 10 phút, chuỗi mới: Rust trả lời
             for d in ('/api/v1/toi', '/api/v1/dia-ban', '/api/v1/su-kien?mot_lan=1'):
                 b, kq = _hai(may, d, {'Authorization': f'Bearer {c}'})

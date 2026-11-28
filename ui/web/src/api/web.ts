@@ -78,6 +78,8 @@ export function datPhienWeb(phien: string | null, email = '', nhoMayNay = true) 
 /** Header máy chủ gửi chuỗi phiên mới khi đổi chuỗi định kỳ (trung_tam/xac_thuc.py — phiên web, mỗi 24 giờ; chuỗi cũ còn dùng được
  *  10 phút). */
 export const HEADER_PHIEN_MOI = 'X-BaNin-Phien-Moi'
+/** Đi kèm HEADER_PHIEN_MOI: 16 ký tự đầu băm SHA-256 của chuỗi bị đổi (trung-tam.ts chỉ nhận chuỗi mới khi khớp chuỗi vừa gửi). */
+export const HEADER_PHIEN_CU = 'X-BaNin-Phien-Cu'
 
 /** Máy chủ vừa đổi chuỗi phiên `cu` thành `moi`: ghi vào đúng nơi đang giữ `cu` (thẻ — mã ghép, hay máy — đăng nhập Google; mọi thẻ của
  *  máy đọc lại ở lời gọi sau). Nơi đó đã giữ chuỗi khác (đăng xuất, đăng nhập lại, thẻ khác đã ghi) thì thôi. */

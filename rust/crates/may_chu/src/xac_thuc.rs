@@ -1,7 +1,7 @@
 //! Phiên đăng nhập và quyền cho tuyến đọc (`trung_tam/xac_thuc.py`): cùng thứ tự kiểm, cùng câu lỗi, cùng hai lệnh ghi (lần dùng cuối của
 //! thiết bị tối đa 5 phút một lần, đẩy hạn phiên web tối đa một giờ một lần, không quá trần 30 ngày từ lúc đăng nhập). Chuỗi phiên web vừa
-//! bị đổi (`bam_cu`) còn dùng được 10 phút như Python; tới lượt ĐỔI chuỗi (GET của phiên web bằng chuỗi đang dùng, đã 24 giờ — `_xoay`)
-//! thì nhường Python đổi và gắn header chuỗi mới (một lần mỗi ngày mỗi phiên).
+//! bị đổi (`bam_cu`) còn dùng được 10 phút như Python; tới lượt ĐỔI chuỗi (`GET /api/v1/dia-ban` của phiên web bằng chuỗi đang dùng, đã
+//! 24 giờ — `_xoay`, `TUYEN_XOAY`) thì nhường Python đổi và gắn header chuỗi mới (một lần mỗi ngày mỗi phiên); tuyến khác cửa tự trả lời.
 
 use hyper::header::AUTHORIZATION;
 use hyper::http::request::Parts;
@@ -56,6 +56,13 @@ const GIA_HAN_WEB: &str = "UPDATE phien_dang_nhap SET het_han_luc = least(now() 
                WHERE id = $1 AND het_han_luc < least(now() + make_interval(hours => $2), tao_luc + interval '30 days') - interval '1 hour'
               FOR NO KEY UPDATE SKIP LOCKED)";
 const NHUONG_XOAY: &str = "tới lượt đổi chuỗi phiên web (Python đổi, gắn header chuỗi mới)";
+/// xac_thuc.TUYEN_XOAY — tuyến GET duy nhất đổi chuỗi phiên web (test_cua_rust_phien_web.py so).
+const TUYEN_XOAY: &str = "/api/v1/dia-ban";
+
+/// Tới lượt đổi chuỗi ở yêu cầu này (xac_thuc._xoay) → cửa nhường Python.
+fn toi_luot_xoay(d: &Dong, dau: &Parts) -> bool {
+    d.can_xoay && dau.method == Method::GET && dau.uri.path() == TUYEN_XOAY
+}
 
 /// Dòng của TIM_PHIEN.
 struct Dong {
@@ -133,7 +140,7 @@ async fn vao_voi_ban(app: &UngDung, dau: &Parts, ban: Option<i32>, cho_tho: bool
     if d.loai == "tho" && !cho_tho {
         return Err(cam("Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi."));
     }
-    if d.can_xoay && dau.method == Method::GET {
+    if toi_luot_xoay(&d, dau) {
         return Err(Loi::Nhuong(NHUONG_XOAY));
     }
     if let KetNoi::GiaoDich(gd) = &mut kn {
@@ -248,7 +255,7 @@ pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection, cho_tho:
     if tho && !cho_tho {
         return Err(cam("Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi."));
     }
-    if d.can_xoay && dau.method == Method::GET {
+    if toi_luot_xoay(&d, dau) {
         return Err(Loi::Nhuong(NHUONG_XOAY));
     }
     sqlx::query(GHI_DUNG_CUOI)

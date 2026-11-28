@@ -14,7 +14,9 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
 4. Header: mọi trả lời có X-Content-Type-Options: nosniff + Referrer-Policy + COOP + CORP; trả lời HTML chưa tự đặt CSP thì gắn CSP_WEB +
    Permissions-Policy. Không xét đường dẫn hay tên miền: trang HTML duy nhất không tự đặt CSP là bản web (SPA ui/web/dist — đặt ở
    https://banin.id.vn, đường dẫn do GĐ9-1 chốt), trang đầu / tự đặt CSP chặt hơn và được giữ. HSTS đặt ở Caddy.
-5. Chuỗi phiên web mới (xac_thuc._xoay — đổi định kỳ): header X-BaNin-Phien-Moi trên trả lời của yêu cầu vừa đổi."""
+5. Chuỗi phiên web mới (xac_thuc._xoay — đổi định kỳ): header X-BaNin-Phien-Moi (+ X-BaNin-Phien-Cu: đầu băm chuỗi bị đổi) trên trả lời
+   của yêu cầu vừa đổi, kèm Cache-Control: no-store đè cái tuyến đặt — trình duyệt nhớ trả lời (ảnh `private, max-age`…) là nhớ cả chuỗi
+   mới, phát lại sau khi đăng nhập lại thì giao diện ghi đè phiên đang dùng bằng chuỗi đã chết."""
 
 import json
 import logging
@@ -57,9 +59,11 @@ PERMISSIONS_WEB = 'camera=(self), microphone=(), geolocation=()'
 # (thẻ img, script…); mọi thứ của bản web đều cùng nguồn gốc (app mở thẳng /lam-viec/; trang ở banin.id.vn chỉ gọi chính nó).
 COOP = 'same-origin-allow-popups'
 CORP = 'same-origin'
-# Chuỗi phiên web mới sau lần đổi định kỳ (xac_thuc._xoay): tuyến ghi vào danh sách scope[KHOA_PHIEN_MOI] (lớp này đặt), lớp này gắn header.
+# Chuỗi phiên web mới sau lần đổi định kỳ (xac_thuc._xoay): tuyến ghi (chuỗi mới, 16 ký tự đầu băm chuỗi bị đổi) vào danh sách
+# scope[KHOA_PHIEN_MOI] (lớp này đặt), lớp này gắn hai header — giao diện chỉ nhận chuỗi mới khi đầu băm khớp chuỗi nó vừa gửi.
 KHOA_PHIEN_MOI = 'banin.phien_moi'
 HEADER_PHIEN_MOI = 'X-BaNin-Phien-Moi'
+HEADER_PHIEN_CU = 'X-BaNin-Phien-Cu'
 
 
 def ip_that(scope, headers=None):
@@ -162,7 +166,8 @@ class LopBaoMat:
                 h.setdefault('Cross-Origin-Opener-Policy', COOP)
                 h.setdefault('Cross-Origin-Resource-Policy', CORP)
                 if phien_moi:
-                    h[HEADER_PHIEN_MOI] = phien_moi[-1]
+                    h[HEADER_PHIEN_MOI], h[HEADER_PHIEN_CU] = phien_moi[-1]
+                    h['Cache-Control'] = 'no-store'
                 if h.get('content-type', '').startswith('text/html') and 'content-security-policy' not in h:
                     h['Content-Security-Policy'] = CSP_WEB
                     h.setdefault('Permissions-Policy', PERMISSIONS_WEB)

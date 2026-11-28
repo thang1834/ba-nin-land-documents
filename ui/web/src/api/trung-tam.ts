@@ -3,7 +3,7 @@
 // CORS); đăng nhập bằng chuỗi phiên trong header Authorization.
 // - Trình duyệt: phiên do trang đăng nhập web ghi (localStorage của máy; mã ghép: sessionStorage của thẻ), đọc lại ở MỖI lời gọi; trả
 //   lời mang chuỗi phiên mới (header X-BaNin-Phien-Moi — máy chủ đổi chuỗi mỗi 24 giờ) → ghi vào đúng nơi đó (web.ts doiPhienWeb), các
-//   thẻ khác dùng theo ở lời gọi sau. 401 → bỏ phiên, vỏ hiện lại màn đăng nhập — trừ khi nơi giữ phiên đã có chuỗi khác (thẻ khác vừa
+//   thẻ khác dùng theo ở lời gọi sau; chỉ nhận khi X-BaNin-Phien-Cu khớp đầu băm chuỗi vừa gửi (trả lời bộ đệm phát lại thì bỏ). 401 → bỏ phiên, vỏ hiện lại màn đăng nhập — trừ khi nơi giữ phiên đã có chuỗi khác (thẻ khác vừa
 //   nhận chuỗi mới / đăng nhập lại): gọi lại một lần bằng chuỗi đó.
 // - Trong cửa sổ app Bá Nin (app 0.7.0 trở đi mở thẳng /lam-viec/): phiên lấy từ app bằng lệnh `phien_trung_tam` (vo_app,
 //   capabilities/giao-dien.json) — không đăng nhập Google trên trang, không ghi localStorage / sessionStorage.
@@ -16,7 +16,7 @@
 import { LoiApi, luuFile } from './client'
 import { goiYBanWeb, HEADER_BAN } from './ban-web'
 import { dauLuu, docBanLuu, duongLuu, luuLoiDap, ngoaiTuyen } from './ngoai-tuyen'
-import { datPhienWeb, doiPhienWeb, HEADER_PHIEN_MOI, phienWeb } from './web'
+import { datPhienWeb, doiPhienWeb, HEADER_PHIEN_CU, HEADER_PHIEN_MOI, phienWeb } from './web'
 
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
 /** Địa bàn của GET /api/v1/dia-ban; cap_tinh / cap_xa: chữ cấp thật ('Thành phố', 'Xã'… — '' chưa biết; máy chủ cũ không trả). */
@@ -84,10 +84,21 @@ export function layPhien(lamMoi = false): Promise<PhienTrungTam | null> {
   return nho
 }
 
-/** Trình duyệt: trả lời `r` của lời gọi bằng chuỗi `cu` mang chuỗi phiên mới → ghi lại (trong app không có: phiên app không đổi chuỗi). */
-function nhanPhienMoi(cu: string, r: Response) {
+/** 16 ký tự đầu băm SHA-256 (hex) của chuỗi phiên — như xac_thuc.bam(chuoi)[:16]; trang không có crypto.subtle (không HTTPS) → null. */
+async function dauBam(chuoi: string): Promise<string | null> {
+  const s = globalThis.crypto?.subtle
+  if (!s) return null
+  const b = new Uint8Array(await s.digest('SHA-256', new TextEncoder().encode(chuoi)))
+  return Array.from(b.subarray(0, 8), x => x.toString(16).padStart(2, '0')).join('')
+}
+
+/** Trình duyệt: trả lời `r` của lời gọi bằng chuỗi `cu` mang chuỗi phiên mới → ghi lại (trong app không có: phiên app không đổi chuỗi).
+ *  X-BaNin-Phien-Cu không khớp chuỗi vừa gửi = trả lời không phải của lời gọi này (bộ đệm trình duyệt phát lại trả lời cũ) → bỏ. */
+async function nhanPhienMoi(cu: string, r: Response) {
   const moi = r.headers.get(HEADER_PHIEN_MOI)
-  if (moi && !invokeHam()) doiPhienWeb(cu, moi)
+  if (!moi || invokeHam()) return
+  const dau = await dauBam(cu)
+  if (dau === null || r.headers.get(HEADER_PHIEN_CU) === dau) doiPhienWeb(cu, moi)
 }
 
 /** Trình duyệt: nơi giữ phiên đã có chuỗi khác `cu` (thẻ khác vừa nhận chuỗi mới / đăng nhập lại) — 401 của chuỗi cũ không phải hết phiên. */
@@ -207,7 +218,7 @@ async function goiMotLan(method: string, duong: string, tc: TuyChonGoi, goiLai =
     throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
   }
   goiYBanWeb(r.headers.get(HEADER_BAN))                  // bản web: mã lệch (có thể từ bộ đệm) → hỏi lại máy chủ, khác thật mới là bản mới
-  nhanPhienMoi(p.phien, r)
+  await nhanPhienMoi(p.phien, r)
   if (r.ok) return r
   if (r.status === 401 && !goiLai && daDoiPhien(p.phien)) return goiMotLan(method, duong, tc, true)
   let than: Record<string, unknown> = {}
@@ -367,7 +378,7 @@ function moLuong(ngu: (ms: number) => Promise<void>) {
         conSong()
         const r = await fetchHam(`${p.may_chu}/api/v1/su-kien${conTroLuong === null ? '' : `?tu=${conTroLuong}`}`, { headers: h, signal: noi.signal })
         if (huy.signal.aborted) return
-        nhanPhienMoi(p.phien, r)
+        await nhanPhienMoi(p.phien, r)
         if (r.status === 401) {
           if (daDoiPhien(p.phien)) continue noi          // chuỗi cũ, thẻ khác đã nhận chuỗi mới: nối lại ngay bằng chuỗi đó
           nho = null
