@@ -58,6 +58,7 @@ import {
   napAnhDon, taiTepLen, thanLuuDon, thieuTuLoi, thonChonSan,
 } from '../components/nhap_don/don-tt'
 import { layPhien, type PhienTrungTam, trungTam } from '../api/trung-tam'
+import { web } from '../api/web'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import OChon, { type MucChon } from '../components/chung/OChon.vue'
@@ -80,7 +81,7 @@ import {
 } from '../components/nhap_don/don'
 import { enterSangO } from '../components/nhap_don/phim-nhap'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
-import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
+import { docTripodTt, type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 // 18/11/2026 (người dùng: "hover vào chỉ hiện là lưu thôi", "hover vào thì hiện đơn mới thôi"): tooltip hàng nút chỉ còn tên nút, phím
@@ -107,6 +108,7 @@ const { md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napM
   baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
   baoNhapSua: luc => thongBao(`Đã mở lại các ô đang sửa dở của đơn này (lưu tạm lúc ${gioPhut(luc)}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
   luonPhien: () => true,
+  nguoi: () => web.email,
 })
 function gioPhut(luc: number) { return new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }
 // Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — đơn mới đang gõ; đơn đã lưu đang sửa ghi nháp riêng theo id)
@@ -813,7 +815,7 @@ const tripodTt = ref<TripodTt | null>(null)
 let henTripod: ReturnType<typeof setInterval> | undefined
 async function napTripodTt() {
   if (db.tt.diaBanId == null || document.visibilityState === 'hidden') return
-  try { tripodTt.value = await trungTam.get<TripodTt>(`/api/v1/dia-ban/${db.tt.diaBanId}/tripod`) } catch { tripodTt.value = null }
+  try { tripodTt.value = await docTripodTt(db.tt.diaBanId) } catch { tripodTt.value = null }
 }
 onMounted(() => { henTripod = setInterval(() => { void napTripodTt() }, 4000) })
 onBeforeUnmount(() => clearInterval(henTripod))
@@ -886,9 +888,9 @@ const moHopLuu = useHanhDong(async () => {
   moLuu.value = true
 })
 // Hồ sơ đã lưu thiếu CCCD và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD (chỉ thêm "<Mã> - GT.pdf" + cập nhật phiên)
-// như boSungTt — đơn đó còn Đã lưu (chưa chuyển vào OCR) và là của mình
+// như boSungTt — đơn đó còn Đã lưu (chưa chuyển vào OCR); của ai trong địa bàn cũng được (24/11/2026)
 const boSung = computed(() => !kiem.value?.sua && !!kiem.value?.da_co && !kiem.value.da_co.co_gt && (kiem.value.anh.truoc || kiem.value.anh.sau)
-  && daCoWeb.value?.trang_thai === 'da_luu' && !daCoWeb.value.cua_nguoi_khac)
+  && daCoWeb.value?.trang_thai === 'da_luu')
 const NHAN_ANH = { chu_ky: 'Chữ ký', truoc: 'Mặt trước CCCD', sau: 'Mặt sau CCCD' } as const
 // nhãn nút hộp thoại (hằng để test khớp nhãn tài liệu quét được — tests/quet_nhan_vue không đọc :label="biểu thức")
 const NUT_BO_SUNG = 'Bổ sung CCCD'

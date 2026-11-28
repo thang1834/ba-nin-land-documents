@@ -7,9 +7,10 @@ import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
 import { TooltipProvider } from 'reka-ui'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { _datFetchWeb, KHOA_PHIEN, web } from '../src/api/web'
+import { _datFetchWeb, KHOA_NGUOI, KHOA_PHIEN, web } from '../src/api/web'
+import { _datKhoCho } from '../src/components/chup/hang-doi-gui'
 import {
-  cauDangGui, coKhung, dongHoSo, guiLaiDuoc, KHOA_DIA_BAN_CHUP, KHOA_MUC_CHUP, KHOA_THON_CHUP, khoaAnh, mucTuUrl, trangNhom,
+  cauDangGui, coKhung, dongHoSo, KHOA_DIA_BAN_CHUP, KHOA_MUC_CHUP, KHOA_THON_CHUP, khoaAnh, mucTuUrl, trangNhom,
 } from '../src/components/chup/chup'
 import KyToanMan from '../src/components/chup/KyToanMan.vue'
 import TrangChup from '../src/components/chup/TrangChup.vue'
@@ -46,6 +47,7 @@ beforeEach(() => {
   sessionStorage.clear()
   localStorage.clear()
   web.canDangNhap = false
+  _datKhoCho(null)
   datBase('/lam-viec/')
   URL.createObjectURL = vi.fn(() => 'blob:xem')
   URL.revokeObjectURL = vi.fn()
@@ -69,8 +71,6 @@ describe('phần thuần', () => {
     expect(khoaAnh(trang(1, 'GCN', 1))).not.toBe(khoaAnh(trang(1, 'GCN', 1, { xoay: 90 })))
     expect(cauDangGui(0, 1)).toBe('Đang gửi ảnh…')
     expect(cauDangGui(1, 3)).toBe('Đang gửi ảnh 2/3…')
-    expect([0, 502, 503, 504].every(guiLaiDuoc)).toBe(true)
-    expect([400, 409, 413, 422, 500].some(guiLaiDuoc)).toBe(false)
     expect(coKhung({ videoWidth: 0, videoHeight: 0 })).toBeNull()
     expect(coKhung({ videoWidth: 3840, videoHeight: 2160 })).toEqual({ rong: 3840, cao: 2160 })
   })
@@ -148,6 +148,47 @@ describe('mục Hồ sơ', () => {
     expect(goi.some(g => g.duong.endsWith('/hoan-tat'))).toBe(false)
     expect(goi.filter(g => g.m === 'POST' && g.duong === '/api/v1/dia-ban/5/tiep-nhan')).toHaveLength(2)
     expect(w.text()).toContain('Chờ GCN')
+    w.unmount()
+  })
+
+  it('mất mạng → ảnh vào hàng đợi, hiện "1 ảnh đang chờ gửi"; có mạng lại → tự gửi tiếp cùng op', async () => {
+    sessionStorage.setItem(KHOA_PHIEN, 'p-dt')
+    sessionStorage.setItem(KHOA_NGUOI, 'a@gmail.com')
+    sessionStorage.setItem(KHOA_DIA_BAN_CHUP, '5')
+    sessionStorage.setItem(KHOA_MUC_CHUP, 'ho_so')
+    sessionStorage.setItem('banin_chup_ho_so', '7')
+    history.replaceState(null, '', '/lam-viec/chup')
+    let mang = false
+    const op: string[] = []
+    let h = hoSo()
+    _datMoiTruong(async (url, init) => {
+      const u = new URL(String(url))
+      if (init?.body instanceof FormData) {
+        op.push(String(init.body.get('op')))
+        if (!mang) throw new TypeError('Failed to fetch')
+        h = hoSo({ trang: [trang(1, 'GCN', 1)] })
+        return json({ trang: h.trang[0], rev: 2, da_co: false })
+      }
+      if (u.pathname === '/api/v1/dia-ban/5/tiep-nhan') return json({ ho_so: [], thon: ['Thôn Một'] })
+      if (u.pathname.endsWith('/anh')) return new Response(new Blob(['x']))
+      return json(h)
+    }, null)
+    const w = gan()
+    await flushPromises()
+    expect(w.text()).toContain('ảnh chưa gửi sẽ mất nếu đóng trang')     // trình duyệt thử không có IndexedDB: lùi về bộ nhớ
+    const o = w.findAll('input[type="file"]')
+    Object.defineProperty(o[0]!.element, 'files', { value: [new File([new Uint8Array([0xff, 0xd8, 0xff])], 'IMG_1.jpg', { type: 'image/jpeg' })], configurable: true })
+    await o[0]!.trigger('change')
+    await flushPromises()
+    expect(op).toHaveLength(1)
+    expect(w.text()).toContain('1 ảnh đang chờ gửi · mất mạng')
+    expect(w.find('[aria-label="GCN: ảnh chờ gửi"]').exists()).toBe(true)
+    mang = true
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+    expect(op).toEqual([op[0], op[0]])                                    // gửi lại đúng op cũ
+    expect(w.text()).not.toContain('đang chờ gửi')
+    expect(w.text()).toContain('GCN · 1 trang')
     w.unmount()
   })
 

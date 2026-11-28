@@ -19,6 +19,7 @@ lớp lỗi — không khóa, không ảnh, không chữ.
 import logging
 import os
 from functools import wraps
+from time import monotonic
 
 import loi_rust
 
@@ -70,6 +71,7 @@ def chon(transcribe, thu_model, kiem_ket_noi, m=None, che_do=None):
         nha = _nha(ds, ns, True) if ds else None
         if not nha:
             return transcribe(image_path, providers, log, rotation, prompt, max_side)
+        t0 = monotonic()
         try:
             chu, ly_do, cac = m.llm_doc_trang(
                 nha, lambda canh: ns['_image_payload'](image_path, rotation, canh), lambda s: ns['time'].sleep(s), prompt, max_side,
@@ -77,6 +79,10 @@ def chon(transcribe, thu_model, kiem_ket_noi, m=None, che_do=None):
         except nhuong as e:
             bao('transcribe', e)
             return transcribe(image_path, providers, log, rotation, prompt, max_side)
+        # Số đếm lời gọi (llm_ocr.ghi_goi): bản Rust chưa trả khối usage và số lần thử lại → mỗi lượt đọc ghi MỘT lời gọi, số token
+        # "không rõ" (đọc được) hoặc lỗi — không đoán
+        p = next((x for x in ds if f"{x['name']}:{x['model']}" == ly_do), ds[0])
+        ns['ghi_goi'](p, monotonic() - t0, None if chu is None else {}, 'khong_doc_duoc' if chu is None else '')
         if chu is not None:
             return chu, ly_do
         if log is not None:
