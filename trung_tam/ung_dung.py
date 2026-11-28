@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
-from trung_tam import bao_mat, csdl, dong_bo, kho_drive, khoa_chung, xac_thuc
+from trung_tam import bao_mat, csdl, dong_bo, kho_drive, khoa_chung, quan_sat, xac_thuc
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
 from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, doi_chieu_chu, don_dkdd, don_mo, goi_ma, hoi_dap, lich_su, nhap, nhap_don, nhap_don_phieu, nhat_ky, quan_tri_ban_do,
@@ -41,6 +41,9 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.add_middleware(CORSMiddleware, allow_origins=list(cau_hinh.nguon_goc), allow_methods=['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
                        allow_headers=['Authorization', 'Content-Type', dong_bo.HEADER_KHOA_LAP, xac_thuc.HEADER_BAN, 'Last-Event-ID'],
                        max_age=600)
+    # Ngoài cùng: mã yêu cầu (header X-Request-Id) trên mọi trả lời, kể cả 429 / 413 / CORS; ghi yêu cầu + truy vấn chậm (trung_tam/quan_sat.py)
+    app.add_middleware(quan_sat.GanMaYeuCau, cham_ms=cau_hinh.cham_ms)
+    quan_sat.gan_truy_van_cham(engine, cau_hinh.cham_ms)
     for mod in CAC_ROUTER:
         app.include_router(mod.router)
     return app

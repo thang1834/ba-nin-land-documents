@@ -9,13 +9,17 @@ Thoát 1 khi có chỗ lệch. Test dùng: test_cua_rust.py."""
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 import httpx
 
-# header khác nhau vì mỗi bản tự viết JSON / tự ghi giờ, hoặc chỉ cửa mới có
-BO_HEADER = {'date', 'server', 'content-length', 'connection', 'keep-alive', 'transfer-encoding', 'x-banin-cua'}
+# header khác nhau vì mỗi bản tự viết JSON / tự ghi giờ, hoặc chỉ cửa mới có; mã yêu cầu mỗi bản tự sinh khi người gọi không gửi — so()
+# kiểm riêng (_lech_ma)
+HEADER_MA = 'x-request-id'
+MA_HOP_LE = re.compile(r'[A-Za-z0-9._-]{1,64}')     # = trung_tam/quan_sat.MA_HOP_LE
+BO_HEADER = {'date', 'server', 'content-length', 'connection', 'keep-alive', 'transfer-encoding', 'x-banin-cua', HEADER_MA}
 CUNG_HOST = {'Host': 'so-cua.test'}                  # Python ghi Host vào Location: hai bên phải nhận cùng một tên
 KHOA_CO_THU_TU = {'thon_cu'}
 LOAI_ID = ('phien_ocr', 'don', 'don_mo', 'tiep_nhan', 'theo_doi', 'nhat_ky')
@@ -161,13 +165,24 @@ def _gan_giay(x, y):
         return False
 
 
+def _lech_ma(tl_py, tl_rs):
+    """Header mã yêu cầu: mỗi bên đúng một header hợp lệ; người gọi gửi mã hợp lệ thì cả hai trả lại đúng mã đó."""
+    ma = [t.headers.get_list(HEADER_MA) for t in (tl_py, tl_rs)]
+    if any(len(m) != 1 or not MA_HOP_LE.fullmatch(m[0]) for m in ma):
+        return [f'header {HEADER_MA}']
+    gui = [t.request.headers.get(HEADER_MA) for t in (tl_py, tl_rs)]
+    if gui[0] == gui[1] and gui[0] and MA_HOP_LE.fullmatch(gui[0]) and not ma[0][0] == ma[1][0] == gui[0]:
+        return [f'header {HEADER_MA}']
+    return []
+
+
 def so(tl_py, tl_rs):
     """Chỗ lệch của hai trả lời httpx → danh sách câu ([] = trùng)."""
     lech = [f'mã {tl_py.status_code} / {tl_rs.status_code}'] if tl_py.status_code != tl_rs.status_code else []
     if tl_py.status_code == tl_rs.status_code == 500 and 'x-banin-cua' not in tl_rs.headers:
         return []                                    # lỗi không lường trước của Python, cửa chuyển nguyên: mã lỗi ngẫu nhiên mỗi lần
     h = [{k: v for k, v in t.headers.multi_items() if k not in BO_HEADER} for t in (tl_py, tl_rs)]
-    lech += [f'header {k}' for k in sorted(set(h[0]) | set(h[1])) if h[0].get(k) != h[1].get(k)]
+    lech += [f'header {k}' for k in sorted(set(h[0]) | set(h[1])) if h[0].get(k) != h[1].get(k)] + _lech_ma(tl_py, tl_rs)
     try:
         a, b = json.loads(tl_py.content), json.loads(tl_rs.content)
     except ValueError:
