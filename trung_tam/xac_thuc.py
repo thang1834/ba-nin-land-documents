@@ -13,10 +13,13 @@ Hạn phiên: app `cau_hinh.han_phien_ngay` ngày tính từ lúc đăng nhập;
 lần dùng cuối — mỗi yêu cầu đẩy hạn ra lại (ghi tối đa một lần mỗi CHAM_GIA_HAN), bỏ máy quá hạn đó mới phải đăng nhập lại — nhưng không
 quá TRAN_PHIEN_WEB kể từ lúc đăng nhập (BM-8, 28/11/2026): dùng đều mỗi ngày thì 30 ngày cũng phải đăng nhập lại.
 
-Đổi chuỗi phiên web (BM-8): yêu cầu GET đầu tiên bằng chuỗi đang dùng sau CHU_KY_XOAY (tính từ lúc đăng nhập / lần đổi trước) nhận chuỗi
-mới ở header X-BaNin-Phien-Moi (bao_mat.LopBaoMat gắn); chuỗi cũ còn dùng được GIU_CHUOI_CU — yêu cầu đang bay, thẻ khác của cùng máy
-chưa kịp đọc chuỗi mới (ui/web/src/api/trung-tam.ts đọc lại chuỗi mỗi lời gọi) không bị đứt. Chỉ phiên web: phiên app nằm trong Credential
-Manager / máy điện thoại, khóa máy thợ trên máy không người trông — đổi chuỗi ở đó phải sửa cả app, không làm."""
+Đổi chuỗi phiên web (BM-8): yêu cầu `GET TUYEN_XOAY` đầu tiên bằng chuỗi đang dùng sau CHU_KY_XOAY (tính từ lúc đăng nhập / lần đổi
+trước) nhận chuỗi mới ở header X-BaNin-Phien-Moi (bao_mat.LopBaoMat gắn); chuỗi cũ còn dùng được GIU_CHUOI_CU — yêu cầu đang bay, thẻ khác
+của cùng máy chưa kịp đọc chuỗi mới (ui/web/src/api/trung-tam.ts đọc lại chuỗi mỗi lời gọi) không bị đứt. Chỉ đổi ở MỘT tuyến nhẹ mà bản
+web gọi mỗi lần mở trang (danh sách địa bàn — AppShell.vue, dia-ban-tt.ts): lần đổi commit trước khi trả lời, yêu cầu bị hủy (F5, đổi
+trang, mạng chập) trước khi header về là mất chuỗi mới — tuyến chậm (ảnh, PDF, luồng sự kiện) bị hủy thường xuyên nên không đổi ở đó.
+Chỉ phiên web: phiên app nằm trong Credential Manager / máy điện thoại, khóa máy thợ trên máy không người trông — đổi chuỗi ở đó phải sửa
+cả app, không làm."""
 
 import hashlib
 import secrets
@@ -39,6 +42,7 @@ CHAM_GIA_HAN = timedelta(hours=1)           # phiên web: đẩy hạn ra lại 
 TRAN_PHIEN_WEB = timedelta(days=30)         # phiên web: trần tuyệt đối tính từ lúc đăng nhập — gia hạn không vượt
 CHU_KY_XOAY = timedelta(hours=24)           # phiên web: đổi chuỗi phiên tối đa một lần mỗi 24 giờ
 GIU_CHUOI_CU = timedelta(minutes=10)        # chuỗi vừa bị đổi còn dùng được bấy lâu (cửa Rust xac_thuc.rs viết cùng số)
+TUYEN_XOAY = '/api/v1/dia-ban'              # tuyến GET duy nhất đổi chuỗi phiên web (cửa Rust xac_thuc.rs viết cùng đường dẫn)
 # Thiết bị `tho` (khóa máy thợ — trung_tam/may_tho.py) chỉ gọi được đúng các tuyến (phương thức, mẫu đường dẫn) máy thợ cần: khóa nằm
 # trên máy chạy không người trông, lộ khóa không được thành lộ quyền quản trị (thêm người, cấp quyền, hủy việc, nhập đè bảng / sổ…).
 TUYEN_CUA_THO = frozenset({
@@ -177,18 +181,12 @@ def tim_phien(phien, chuoi):
         .where(or_(M.PhienDangNhap.bam == b, and_(M.PhienDangNhap.bam_cu == b, _cu_con_dung())), *_con_hieu_luc())).first()
 
 
-def chuoi_dang_dung(request: Request):
-    """Chuỗi phiên của yêu cầu — chuỗi mới nếu yêu cầu này vừa đổi chuỗi (_xoay)."""
-    moi = request.scope.get(KHOA_PHIEN_MOI)
-    return moi[-1] if moi else chuoi_phien(request)
-
-
 def _xoay(request, phien, pdn, chuoi):
-    """Phiên web, yêu cầu GET bằng chuỗi đang dùng (không phải chuỗi cũ), đã CHU_KY_XOAY từ lúc đăng nhập / lần đổi trước: đổi chuỗi mới,
-    chuỗi cũ giữ GIU_CHUOI_CU. Commit NGAY (chỉ có các lệnh ghi của xác thực — mốc giờ): yêu cầu lỗi về sau không hoàn lại lần đổi mà
+    """Phiên web, `GET TUYEN_XOAY` bằng chuỗi đang dùng (không phải chuỗi cũ), đã CHU_KY_XOAY từ lúc đăng nhập / lần đổi trước: đổi chuỗi
+    mới, chuỗi cũ giữ GIU_CHUOI_CU. Commit NGAY (chỉ có các lệnh ghi của xác thực — mốc giờ): yêu cầu lỗi về sau không hoàn lại lần đổi mà
     máy khách đã nhận. Dòng đang bị yêu cầu khác giữ thì bỏ lượt (yêu cầu sau đổi). Chỉ khi có nơi gắn header (bao_mat.LopBaoMat)."""
     moi_ve = request.scope.get(KHOA_PHIEN_MOI)
-    if moi_ve is None or request.method != 'GET':
+    if moi_ve is None or request.method != 'GET' or getattr(request.scope.get('route'), 'path', None) != TUYEN_XOAY:
         return
     P, moi = M.PhienDangNhap, secrets.token_urlsafe(32)
     kq = phien.execute(update(P).where(P.id == select(P.id).where(P.id == pdn.id, P.bam == bam(chuoi),
@@ -197,7 +195,7 @@ def _xoay(request, phien, pdn, chuoi):
                        .values(bam_cu=P.bam, bam=bam(moi), xoay_luc=func.now()))
     if kq.rowcount:
         phien.commit()
-        moi_ve.append(moi)
+        moi_ve.append((moi, bam(chuoi)[:16]))
 
 
 def nguoi_hien_tai(request: Request, phien=PHIEN):
