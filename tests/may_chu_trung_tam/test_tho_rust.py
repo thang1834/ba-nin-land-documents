@@ -534,6 +534,28 @@ def test_rust_dang_ky_cai_go_tu_chay_ten_thu(nhi_phan, phien, may_khach, vao, ma
     assert day_len.doc_cred(dich) is None
 
 
+def test_dang_ky_in_khoa_python_rust_cung_cau(nhi_phan, phien, may_khach, vao, may_chu_that):
+    """dang-ky --in-khoa (28/11/2026): hai bản in khóa đúng một lần kèm cùng câu dặn, không ghi mục khóa thợ vào Credential Manager; khóa
+    in ra dùng được ngay."""
+    admin = _admin(vao)
+    dich = f'khoa tho {may_chu_that}.BaNin'
+    _xoa_cred(dich)
+    bien = {**os.environ, 'TRUNG_TAM_PHIEN': admin['Authorization'].split()[1], 'BANIN_GOC': str(ROOT), 'PYTHONIOENCODING': 'utf-8'}
+    ra = {}
+    for ban, lenh in (('py', [sys.executable, '-X', 'utf8', '-m', 'trung_tam.tho']), ('rs', [nhi_phan])):
+        r = subprocess.run([*lenh, 'dang-ky', '--may-chu', may_chu_that, '--ten', f'Máy thợ in khóa {ban}', '--in-khoa'], env=bien, cwd=ROOT,
+                           capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=120)
+        assert r.returncode == 0, r.stderr
+        dong = r.stdout.splitlines()
+        khoa = dong[1].strip()
+        toi = may_khach.get('/api/v1/toi', headers={'Authorization': f'Bearer {khoa}'}).json()
+        assert toi['thiet_bi']['ten'] == f'Máy thợ in khóa {ban}' and r.stdout.count(khoa) == 1 and khoa not in r.stderr
+        ra[ban] = [d.replace(khoa, '<khóa>').replace(f'in khóa {ban}', 'in khóa').replace(f'số {toi["thiet_bi"]["id"]})', 'số N)')
+                   for d in dong]
+    assert ra['py'] == ra['rs'] and len(ra['py']) == 3 and 'TRUNG_TAM_KHOA_THO' in ra['py'][2]
+    assert day_len.doc_cred(dich) is None
+
+
 def test_rust_khoa_mot_ban_chung_voi_python_va_thieu_khoa(nhi_phan, monkeypatch, tmp_path, phien, may_khach, vao, may_chu_that):
     admin = _admin(vao)
     khoa, _ = _khoa_tho(may_khach, admin)
