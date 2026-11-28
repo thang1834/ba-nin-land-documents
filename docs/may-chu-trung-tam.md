@@ -90,27 +90,36 @@ Công tắc phần Rust của các bước (đọc ở `scripts/*_rust.py`, khô
 | `BANIN_ANH_RUST`, `BANIN_OCR_RUST`, `BANIN_ORT_TEP` | Phần ảnh khi nhận trang (tự dò 4 góc, nắn, chiều thẻ, làm rõ thẻ — `scripts/anh_rust.py`) / RapidOCR đọc mã bìa (`scripts/ocr_rust.py`) bằng module `banin_loi` (`1` / `so`, trống = Python); `BANIN_ORT_TEP` = thư viện `libonnxruntime.so` khi gói onnxruntime của Python không kèm — [cac-buoc.md](cac-buoc.md) mục 5c. Chưa có trong `banin-van-hanh rust bat` |
 | `BANIN_BUOC4_RUST` | Bước 4 của máy thợ: đọc trường hồ sơ từ chữ đã OCR và khớp ô với khung RapidOCR bằng module `banin_loi` (`scripts/buoc4_rust.py`; `1` / `so`, trống = Python) — [cac-buoc.md](cac-buoc.md) mục 5 *Bản Rust của Bước 4* |
 
-**Kiểm lúc khởi động** (28/11/2026, `cau_hinh.doc_bang`). `CauHinh.tu_moi_truong()` — máy chủ, máy làm việc, `quan_tri`, `kho_drive`, Alembic — kiểm kiểu số, khoảng ở cột giữa, dạng của `TRUNG_TAM_WEB_GOC` và `TRUNG_TAM_DB_URL`; `python -m trung_tam` (và mọi nơi gọi `tao_ung_dung()` không truyền cấu hình, kể cả máy chủ thử của test) kiểm thêm tệp / thư mục của biến **đã đặt**. Sai thì dừng với **một** thông báo liệt kê mọi biến sai, không traceback:
+**Kiểm lúc khởi động** (28/11/2026, `cau_hinh.doc_bang`) — chia hai nhóm, theo một nguyên tắc: **chỉ dừng ở giá trị mà mã cũ cũng đã hỏng ngay lúc khởi động**; giá trị mã cũ vẫn chạy thì máy chủ vẫn chạy, với đúng giá trị đã đặt (không kẹp, không về mặc định).
+
+| Nhóm | Gồm | Máy chủ làm gì |
+|---|---|---|
+| **SAI** | Biến số không đọc được thành số (`20GB`, `2.0` cho số nguyên — trước đây `ValueError` kèm traceback); thiếu `TRUNG_TAM_DB_URL`; `TRUNG_TAM_DB_URL` mà SQLAlchemy không đọc được (không có dạng `loại://…` — trước đây `ArgumentError` lúc dựng engine) | **Dừng** với **một** thông báo liệt kê mọi biến sai, không traceback — ở mọi nơi đọc cấu hình (`python -m trung_tam`, máy làm việc, `quan_tri`, `kho_drive`, Alembic) |
+| **ĐÁNG NGỜ** | `TRUNG_TAM_HAN_PHIEN_NGAY`, `TRUNG_TAM_HAN_PHIEN_WEB_GIO` ngoài khoảng ở cột giữa (0 hay số âm = phiên hết hạn ngay lúc tạo); `TRUNG_TAM_KHO_TEP_TRAN_GB`, `TRUNG_TAM_CHO_CONG_GIAY` là `nan` / `inf`; `TRUNG_TAM_WEB_GOC` thiếu `http://` / `https://`, có đường dẫn hay truy vấn. Lúc API khởi động thêm: tệp `TRUNG_TAM_KHO_DRIVE_TOKEN` không có, không đọc được, không phải JSON; `TRUNG_TAM_KHO_TEP`, `TRUNG_TAM_BAN_APP`, `TRUNG_TAM_GOI_MA`, `TRUNG_TAM_WEB_DIST` trỏ vào thứ không phải thư mục hay thư mục không có quyền đọc (kho tệp: cả ghi); đường dẫn của các biến đó không truy cập được vì thiếu quyền ở thư mục cha (khác với *chưa có* ở nhóm Nhắc) | **Vẫn chạy**; lúc API khởi động ghi **một khối mức ERROR** vào nhật ký `trung_tam.cau_hinh` — mỗi biến một dòng: giá trị, vì sao, chức năng nào hỏng, ví dụ đúng |
+| Nhắc | Tên `TRUNG_TAM_*` không có trong bảng (gõ nhầm tên — kèm gợi ý tên gần giống); `TRUNG_TAM_YEU_CAU_CUNG_LUC` nhỏ hơn 1 (tính là 1), bằng / lớn hơn 10 kết nối của bể; `TRUNG_TAM_BAN_TOI_THIEU`, `TRUNG_TAM_CHO_CONG_GIAY` âm (chạy như 0); `TRUNG_TAM_KHO_TEP_TRAN_GB` từ 0 trở xuống khi có Drive; một mục của `TRUNG_TAM_NGUON_GOC` thiếu `://` hay có `/` cuối; không có client ID Google nào; đặt token Drive mà thiếu `TRUNG_TAM_KHO_TEP`, đặt trần bộ đệm mà thiếu token, đặt `TRUNG_TAM_WEB_GOC` mà thiếu `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID`. Lúc API khởi động thêm: thư mục kho tệp / bản app / gói mã chưa có (được tạo khi ghi lần đầu), `TRUNG_TAM_WEB_DIST` chưa có thư mục hay chưa có `index.html` (bản web trả `404 khong_co`) | **Vẫn chạy**; lúc API khởi động mỗi câu một dòng mức WARNING `cấu hình: …` |
+
+Thông báo của nhóm SAI:
 
 ```
 Cấu hình máy chủ trung tâm sai 2 biến — sửa (biến môi trường của dịch vụ — máy chủ thật: /etc/banin/trung_tam.env) rồi chạy lại:
-  - TRUNG_TAM_WEB_GOC=banin.id.vn: phải là địa chỉ gốc dạng https://tên-miền[:cổng] — có http:// hay https://, không có đường dẫn. Ví dụ: TRUNG_TAM_WEB_GOC=https://banin.id.vn
+  - TRUNG_TAM_BAN_TOI_THIEU=2.0: phải là số nguyên, không kèm chữ hay đơn vị. Ví dụ: TRUNG_TAM_BAN_TOI_THIEU=200
   - TRUNG_TAM_KHO_TEP_TRAN_GB=20GB: phải là số, không kèm chữ hay đơn vị. Ví dụ: TRUNG_TAM_KHO_TEP_TRAN_GB=20
 Xem cả cấu hình đang hiệu lực: python -X utf8 -m trung_tam.cau_hinh
 ```
 
-| Dừng (lỗi) | Chỉ cảnh báo ở nhật ký `trung_tam.cau_hinh` (dòng `cấu hình: …`), máy chủ vẫn chạy |
-|---|---|
-| Thiếu `TRUNG_TAM_DB_URL`, hay giá trị không có phần `loại://` | Tên `TRUNG_TAM_*` không có trong bảng (gõ nhầm tên — kèm gợi ý tên gần giống) |
-| Biến số không phải số (`20GB`, `2.0` cho số nguyên), `nan` / `inf` | `TRUNG_TAM_YEU_CAU_CUNG_LUC` nhỏ hơn 1 (tính là 1), bằng / lớn hơn 10 kết nối của bể |
-| `TRUNG_TAM_HAN_PHIEN_NGAY`, `TRUNG_TAM_HAN_PHIEN_WEB_GIO` ngoài khoảng (0 hay số âm = phiên hết hạn ngay lúc tạo) | `TRUNG_TAM_BAN_TOI_THIEU`, `TRUNG_TAM_CHO_CONG_GIAY` âm (chạy như 0); `TRUNG_TAM_KHO_TEP_TRAN_GB` từ 0 trở xuống khi có Drive (không dọn bộ đệm) |
-| `TRUNG_TAM_WEB_GOC` thiếu `http://` / `https://`, có đường dẫn hay truy vấn (mọi lượt mở trang chuyển hướng vòng) | Một mục của `TRUNG_TAM_NGUON_GOC` thiếu `://` hay có `/` cuối; không có client ID Google nào |
-| Lúc khởi động: tệp `TRUNG_TAM_KHO_DRIVE_TOKEN` không có, không đọc được, không phải JSON | Đặt token Drive mà thiếu `TRUNG_TAM_KHO_TEP`; đặt trần bộ đệm mà thiếu token; đặt `TRUNG_TAM_WEB_GOC` mà thiếu `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID` |
-| Lúc khởi động: `TRUNG_TAM_KHO_TEP`, `TRUNG_TAM_BAN_APP`, `TRUNG_TAM_GOI_MA`, `TRUNG_TAM_WEB_DIST` trỏ vào thứ không phải thư mục hay thư mục không có quyền đọc (kho tệp: cả ghi) | Lúc khởi động: thư mục kho tệp / bản app / gói mã chưa có (được tạo khi ghi lần đầu); `TRUNG_TAM_WEB_DIST` chưa có thư mục hay chưa có `index.html` (bản web trả `404 khong_co`) |
+Khối của nhóm ĐÁNG NGỜ trong nhật ký (`journalctl -u banin-api -p err`):
 
-Lệnh quản trị (`khoi_dong=False`) không kiểm tệp / thư mục và không ghi cảnh báo — token Drive vẫn đọc lúc dùng. Cấu hình truyền sẵn cho `tao_ung_dung(cau_hinh)` (test) không qua bảng kiểm.
+```
+Cấu hình máy chủ trung tâm ĐÁNG NGỜ 2 biến — máy chủ vẫn chạy; sửa (biến môi trường của dịch vụ — máy chủ thật: /etc/banin/trung_tam.env) rồi khởi động lại:
+  - TRUNG_TAM_WEB_GOC=banin.id.vn: không phải địa chỉ gốc dạng https://tên-miền[:cổng] (có http:// hay https://, không có đường dẫn) — máy chủ vẫn chạy nhưng mở trang đầu và /lam-viec/ bị chuyển hướng tới địa chỉ sai. Ví dụ: TRUNG_TAM_WEB_GOC=https://banin.id.vn
+  - TRUNG_TAM_KHO_DRIVE_TOKEN=/etc/banin/kho.json: không có tệp này — máy chủ vẫn chạy nhưng không dùng được Drive: tệp đã dọn khỏi đĩa không tải lại được, Google Sheet không mở được. Ví dụ: TRUNG_TAM_KHO_DRIVE_TOKEN=/etc/banin/sao_luu_drive.json
+```
 
-**Xem cấu hình đang hiệu lực:** `python -X utf8 -m trung_tam.cau_hinh` in từng biến của bảng — giá trị, lấy từ đâu (biến môi trường / tệp env / mặc định), tệp và thư mục có đọc được không — rồi cảnh báo và biến sai như lúc khởi động; mã thoát 1 khi có biến sai. Bí mật không in: chuỗi kết nối chỉ hiện loại, máy, tên CSDL; chuỗi phiên / khóa thợ chỉ hiện *đã đặt*; token Drive chỉ hiện đường dẫn. `--bang-tai-lieu` in bảng biến ở trên (Markdown) để chép vào giữa hai dòng chú thích `bảng biến` khi sửa `BANG`. Trên máy chủ thật: [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 6.
+Vì sao nhóm ĐÁNG NGỜ chưa dừng: chưa ai soát `/etc/banin/trung_tam.env` của máy chủ thật theo bảng này, mà Alembic trong `cap_nhat.sh` đọc cấu hình **sau** khi dịch vụ đã dừng — dừng ở một giá trị đang nằm sẵn trên máy là ngừng phục vụ ngay lượt đưa bản lên. Khi lệnh in dưới đây chạy trên máy chủ thật không còn dòng ĐÁNG NGỜ nào thì đổi hằng `DANG_NGO_LA_DUNG` trong `cau_hinh.py` thành `True` (nhóm ĐÁNG NGỜ dừng như nhóm SAI; nhóm Nhắc vẫn không dừng) — hằng trong mã, không phải biến môi trường.
+
+Lệnh dòng lệnh (`khoi_dong=False`: `quan_tri`, `kho_drive`, Alembic, máy làm việc) không kiểm tệp / thư mục và không ghi gì vào nhật ký — token Drive vẫn đọc lúc dùng. Cấu hình truyền sẵn cho `tao_ung_dung(cau_hinh)` (test) không qua bảng kiểm.
+
+**Xem cấu hình đang hiệu lực — chạy trước khi đưa bản lên:** `python -X utf8 -m trung_tam.cau_hinh` in từng biến của bảng — giá trị, lấy từ đâu (biến môi trường / tệp env / mặc định), tệp và thư mục có đọc được không — rồi hai nhóm như lúc API khởi động: `SAI (máy chủ sẽ không khởi động)` và `ĐÁNG NGỜ (máy chủ vẫn chạy nhưng có chức năng hỏng hoặc chạy khác ý)` (gồm cả các dòng Nhắc). Mã thoát: `1` có biến SAI, `2` chỉ có dòng ĐÁNG NGỜ, `0` sạch (dòng cuối `Cấu hình hợp lệ.`). Bí mật không in: chuỗi kết nối chỉ hiện loại, máy, tên CSDL; chuỗi phiên / khóa thợ chỉ hiện *đã đặt*; token Drive chỉ hiện đường dẫn. `--bang-tai-lieu` in bảng biến ở trên (Markdown) để chép vào giữa hai dòng chú thích `bảng biến` khi sửa `BANG`. Trên máy chủ thật: [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 6.
 
 Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, hai dịch vụ systemd đọc file đó (mục 9).
 
