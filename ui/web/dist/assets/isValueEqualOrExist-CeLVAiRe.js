@@ -1,0 +1,1 @@
+import{s as e}from"./useForwardProps-vtypgHKt.js";import{R as t}from"./Button-Dt-MBBZW.js";function n(n,r){return e(n)?!1:Array.isArray(n)?n.some(e=>t(e,r)):t(n,r)}export{n as t};
