@@ -160,6 +160,8 @@ class PhienDangNhap(Base):
     # phiên web đổi chuỗi định kỳ (xac_thuc.CHU_KY_XOAY): băm chuỗi trước lần đổi cuối — còn dùng được GIU_CHUOI_CU sau xoay_luc
     bam_cu: Mapped[str | None] = mapped_column(String(64), index=True)
     xoay_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # phiên tạo từ mã ghép cho điện thoại (BM-5): chỉ gọi được xac_thuc.TUYEN_CUA_DIEN_THOAI, hạn xac_thuc.HAN_PHIEN_DIEN_THOAI tính từ lần dùng cuối
+    chi_dien_thoai: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
 
 
 class NhatKy(Base):

@@ -12,7 +12,9 @@ POST /api/v1/ma-ghep            đã đăng nhập — {dia_ban_id?, goc?, trang
                                 chưa có app) → <goc>/lam-viec/chup?muc=ho_so&ghep=<mã>: cùng trang, mở ở mục Hồ sơ (chụp GCN / GT).
                                 App Bá Nin Quét chỉ lấy scheme://host[:port] + ghep= nên vẫn ghép được bằng mọi liên kết
 POST /api/v1/dang-nhap/ma-ghep  {ma, thiet_bi: {ten, loai}, thiet_bi_id?} → như dang-nhap/google (+ dia_ban_id của mã); mã sai / đã dùng
-                                / hết hạn → 401 token_sai. Điện thoại không cần đăng nhập Google; thu hồi như mọi thiết bị"""
+                                / hết hạn → 401 token_sai. Điện thoại không cần đăng nhập Google; thu hồi như mọi thiết bị. Từ 28/11/2026
+                                (BM-5) là phiên điện thoại: chỉ gọi được xac_thuc.TUYEN_CUA_DIEN_THOAI, hạn 72 giờ tính từ lần dùng cuối
+                                (trừ máy tính ghép bằng mã của quản trị viên — bộ cài máy thợ — xac_thuc.chi_dien_thoai)"""
 
 import secrets
 from contextlib import contextmanager
@@ -151,7 +153,7 @@ def dang_nhap_ma_ghep(vao: DangNhapMaVao, request: Request, phien: Session = PHI
         nd = phien.get(M.NguoiDung, mg.nguoi_dung_id)
         hong['email'] = nd.email
         chuoi, pdn, nd, tb = xac_thuc.dang_nhap(phien, request.app.state.cau_hinh, {'email': nd.email}, vao.thiet_bi.ten,
-                                                vao.thiet_bi.loai, vao.thiet_bi_id, ban)
+                                                vao.thiet_bi.loai, vao.thiet_bi_id, ban, ma_ghep=True)
     mg.dung_luc, mg.thiet_bi_id = func.now(), tb.id
     return {'phien': chuoi, 'het_han_luc': pdn.het_han_luc.isoformat(), 'thiet_bi_id': tb.id, 'nguoi': ra_nguoi(nd),
             'dia_ban_id': mg.dia_ban_id}

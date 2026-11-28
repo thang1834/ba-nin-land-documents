@@ -13,6 +13,8 @@ Thế giới mẫu (fixture `tg`): địa bàn A và địa bàn B; B có đủ 
 tiếp nhận + trang, đơn, đơn đang mở, lệnh tripod…), chữ nào của B cũng mang dấu DAU_B. Người gọi thử:
 - chưa đăng nhập, phiên đã thu hồi → 401 ở mọi tuyến cần đăng nhập;
 - khóa máy thợ → 403 ở mọi tuyến ngoài TUYEN_CUA_THO;
+- phiên điện thoại (ghép bằng mã QR, kể cả của quản trị viên) → 403 ở mọi tuyến ngoài TUYEN_CUA_DIEN_THOAI, CSDL không đổi; tuyến trong
+  bảng qua được lớp đăng nhập (đối chứng);
 - nhân viên (có quyền sửa cả hai địa bàn) → 403 ở tuyến quản trị / máy thợ;
 - người chỉ có quyền ở A gọi id của B → 403 (mã riêng của tuyến thì ghi `cheo=`), CSDL không đổi một dòng;
 - người chỉ có quyền XEM ở B: tuyến S → 403, CSDL không đổi; tuyến X → không bị chặn quyền (đối chứng: mẫu và thân yêu cầu tới được chỗ
@@ -642,6 +644,29 @@ def test_khoa_may_tho_khong_goi_duoc_tuyen_ngoai_tuyen_tho(may_khach, vao, subte
         if tuple(khoa.split(' ', 1)) not in CUA_THO:
             with subtests.test(khoa):
                 _tu_choi(_goi(may_khach, khoa, ID_GIA, tho, kem_than=False))
+
+
+def test_phien_dien_thoai_chi_goi_duoc_tuyen_dien_thoai(may_khach, vao, phien, tg, subtests):
+    """Điện thoại ghép bằng mã QR của quản trị viên (qua được mọi lớp quyền khác): ngoài TUYEN_CUA_DIEN_THOAI thì 403, CSDL không đổi;
+    tuyến trong bảng không bị chặn ở lớp đăng nhập / quyền."""
+    from trung_tam.xac_thuc import CAU_DIEN_THOAI, TUYEN_CUA_DIEN_THOAI
+    admin = vao('qt-dt@thu.vn', vai='admin')
+    ma = may_khach.post('/api/v1/ma-ghep', headers=admin, json={}).json()['ma']
+    r = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma, 'thiet_bi': {'ten': 'Điện thoại thử', 'loai': 'android'}})
+    assert r.status_code == 200, r.text
+    dt = {'Authorization': f'Bearer {r.json()["phien"]}'}
+    truoc = _dau_van(phien)
+    for khoa in CAN_DANG_NHAP:
+        if tuple(khoa.split(' ', 1)) not in TUYEN_CUA_DIEN_THOAI:
+            with subtests.test(khoa):
+                r = _goi(may_khach, khoa, ID_GIA, dt, kem_than=False)
+                _tu_choi(r)
+                assert r.json()['loi'] == CAU_DIEN_THOAI
+    assert _dau_van(phien) == truoc, 'yêu cầu bị từ chối mà CSDL đổi'
+    for khoa in sorted((f'{pt} {d}' for pt, d in TUYEN_CUA_DIEN_THOAI), key=lambda k: (k == 'POST /api/v1/dang-xuat', k)):   # đăng xuất cuối
+        with subtests.test(khoa):
+            r = _goi(may_khach, khoa, tg, dt)
+            assert r.status_code not in (401, 403) and (r.status_code < 500 or r.status_code == 503), f'{r.status_code}: {r.text[:300]}'
 
 
 def test_nhan_vien_khong_goi_duoc_tuyen_quan_tri_va_may_tho(may_khach, vao, tg, subtests):
