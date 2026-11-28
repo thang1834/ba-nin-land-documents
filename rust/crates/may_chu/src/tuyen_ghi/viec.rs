@@ -1,11 +1,13 @@
 //! routers/viec.py — sáu tuyến ghi của hàng đợi việc (trung_tam/viec.py): người dùng tạo / hủy; máy làm việc ("thợ") nhận việc
 //! (`FOR UPDATE SKIP LOCKED`, số lần nhận là "số rào", hạn thuê), gia hạn, báo xong / lỗi. Mỗi chuyển trạng thái phát sự kiện `viec` trong
 //! cùng giao dịch, cùng thứ tự lệnh ghi như bản Python (sự kiện trước, nhật ký sau). Cột JSONB gán None ghi JSON null khi cột đang có giá
-//! trị, giữ nguyên khi đang trống (thuộc tính không đổi thì SQLAlchemy không ghi) — `NULL_JSON`.
+//! trị, giữ nguyên khi đang trống (thuộc tính không đổi thì SQLAlchemy không ghi) — `NULL_JSON`. Câu nhận / gia hạn / trả về hàng (quy
+//! tắc thuê) nằm ở `crate::viec_chung`, dùng chung với máy làm việc của máy chủ.
 
 use hyper::StatusCode;
 use serde::Serialize;
 use serde_json::value::RawValue;
+use sqlx::PgConnection;
 
 use super::than::{CHU_TU_DO, Chu, Co, Than, mau};
 use super::{Ghi, NhatKy, TraLoi, tra, vi_pham_rang_buoc, xung_dot};
@@ -13,15 +15,12 @@ use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::sql_gio;
 use crate::tuyen::viec::{MOT, Viec, chon, ra_viec};
+use crate::viec_chung::{self, PhatViec};
 
 mau!(MAU_LOAI, r"^[a-z0-9_]{1,40}$");
 
-/// viec.SO_LAN_TOI_DA
-pub(super) const SO_LAN_TOI_DA: i32 = 3;
 /// viec.GIAY_THUE_MAC_DINH; GIAY_THUE = Field(ge=30, le=3600)
 const GIAY_THUE: (i64, i64, i64) = (300, 30, 3600);
-/// viec.CHI_MAY_CHU
-const CHI_MAY_CHU: &[&str] = &["buoc_1"];
 const DANG_MO: [&str; 2] = ["cho", "dang_lam"];
 const LO: (i64, i64) = (i64::MIN, i64::MAX);
 
@@ -297,22 +296,11 @@ pub(super) async fn lui_han(
         Giu::Mat(tl) => return Ok(Err(tl)),
     };
     let doi = tien_do.is_some_and(|x| x != i64::from(v.tien_do)) || thong_bao.is_some_and(|x| x != v.thong_bao);
-    sqlx::query(
-        "UPDATE viec SET han_thue = now() + make_interval(secs => $2::float8), tien_do = coalesce($3, tien_do),
-                         thong_bao = coalesce($4, thong_bao)
-          WHERE id = $1",
-    )
-    .bind(id)
-    .bind(giay_thue)
-    .bind(
-        tien_do
-            .map(i32::try_from)
-            .transpose()
-            .map_err(|_| Loi::Nhuong("tiến độ ngoài khoảng"))?,
-    )
-    .bind(thong_bao)
-    .execute(&mut *g.kn)
-    .await?;
+    let tien_do = tien_do
+        .map(i32::try_from)
+        .transpose()
+        .map_err(|_| Loi::Nhuong("tiến độ ngoài khoảng"))?;
+    viec_chung::lui_han(g.kn, id, giay_thue, tien_do, thong_bao).await?;
     Ok(Ok(if doi {
         phat_viec(g, id, "sua").await?
     } else {
@@ -392,35 +380,17 @@ async fn luu_trang_thai(g: &mut Ghi<'_>, may: &MayBao) -> Kq<()> {
     Ok(())
 }
 
-macro_rules! loc_nhan {
-    ($dia_ban:literal) => {
-        concat!(
-            "loai = ANY($1) AND (tham_so ->> 'may_tho' IS NULL OR tham_so ->> 'may_tho' = $2) ",
-            "AND (tham_so ->> 'may_tho_cua' IS NULL OR tham_so ->> 'may_tho_cua' = $3)",
-            $dia_ban
-        )
-    };
+/// viec._phat của cửa: đọc lại việc rồi phát sự kiện `viec` 'sua' (quy tắc thuê ở viec_chung).
+impl PhatViec for Ghi<'_> {
+    type Ra = Viec;
+    type Loi = Loi;
+    fn kn(&mut self) -> &mut PgConnection {
+        &mut *self.kn
+    }
+    async fn phat(&mut self, id: i64) -> Kq<Viec> {
+        phat_viec(self, id, "sua").await
+    }
 }
-
-macro_rules! hai_cau {
-    ($dau:literal, $cuoi:literal) => {
-        [
-            concat!($dau, loc_nhan!(""), $cuoi),
-            concat!($dau, loc_nhan!(" AND dia_ban_id = $4"), $cuoi),
-        ]
-    };
-}
-
-/// Việc quá hạn thuê đã nhận đủ SO_LAN_TOI_DA lần (thứ tự như câu của bản Python: không ORDER BY).
-const HONG_HAN: [&str; 2] = hai_cau!(
-    "SELECT id, so_lan_nhan FROM viec WHERE ",
-    " AND trang_thai = 'dang_lam' AND han_thue < now() AND so_lan_nhan >= 3 FOR UPDATE SKIP LOCKED"
-);
-const CHO_NHAN: [&str; 2] = hai_cau!(
-    "SELECT id FROM viec WHERE ",
-    " AND ((trang_thai = 'cho' AND (khong_truoc IS NULL OR khong_truoc <= now())) OR (trang_thai = 'dang_lam' AND han_thue < now()))
-     ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED"
-);
 
 /// POST /api/v1/viec/nhan {loai: [...], dia_ban_id?, giay_thue?, may?} — quản trị viên / máy thợ → {viec: … | null}.
 pub async fn nhan(g: &mut Ghi<'_>) -> Kq<TraLoi> {
@@ -446,45 +416,15 @@ pub async fn nhan(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     if let (Some(may), true) = (&may, g.tho) {
         luu_trang_thai(g, may).await?;
     }
-    let loai: Vec<String> = loai.into_iter().filter(|x| !CHI_MAY_CHU.contains(&x.as_str())).collect();
-    let i = usize::from(dia_ban_id.is_some());
-    let (tb, nd) = (g.ai.thiet_bi_id.to_string(), g.ai.nguoi_id.to_string());
-    let mut cau = sqlx::query_as::<_, (i64, i32)>(HONG_HAN[i]).bind(&loai).bind(&tb).bind(&nd);
-    if let Some(d) = dia_ban_id {
-        cau = cau.bind(d); // câu lọc địa bàn chỉ có ở bản thứ hai, như bản Python thêm điều kiện khi có dia_ban_id
-    }
-    let hong = cau.fetch_all(&mut *g.kn).await?;
-    for (id, so_lan) in hong {
-        let cau = format!(
-            "Máy làm việc này đã ngừng giữa chừng {so_lan} lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại việc nếu vẫn cần."
-        );
-        sqlx::query("UPDATE viec SET trang_thai = 'loi', xong_luc = now(), han_thue = NULL, loi = $2 WHERE id = $1")
-            .bind(id)
-            .bind(cau)
-            .execute(&mut *g.kn)
-            .await?;
-        phat_viec(g, id, "sua").await?;
-    }
-    let mut cau = sqlx::query_scalar::<_, i64>(CHO_NHAN[i]).bind(&loai).bind(&tb).bind(&nd);
-    if let Some(d) = dia_ban_id {
-        cau = cau.bind(d);
-    }
-    let chon = cau.fetch_optional(&mut *g.kn).await?;
-    let viec = match chon {
+    let hoi = viec_chung::Hoi {
+        loai: &loai,
+        thiet_bi: Some(g.ai.thiet_bi_id),
+        nguoi: Some(g.ai.nguoi_id),
+        dia_ban: dia_ban_id,
+    };
+    let viec = match viec_chung::nhan(g, &hoi, giay).await? {
         None => None,
-        Some(id) => {
-            sqlx::query(concat!(
-                "UPDATE viec SET trang_thai = 'dang_lam', thiet_bi_nhan_id = $2, so_lan_nhan = so_lan_nhan + 1,
-                        han_thue = now() + make_interval(secs => $3::float8), bat_dau_luc = now(), tien_do = 0, thong_bao = '', ",
-                null_json!("nhat_ky_truc_tiep"),
-                " WHERE id = $1"
-            ))
-            .bind(id)
-            .bind(g.ai.thiet_bi_id)
-            .bind(giay)
-            .execute(&mut *g.kn)
-            .await?;
-            let v = phat_viec(g, id, "sua").await?;
+        Some((_, v)) => {
             ghi_nhat_ky(g, "nhan", &v).await?;
             Some(v)
         }
@@ -570,12 +510,8 @@ pub async fn bao_loi(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Giu::Co(v) => v,
         Giu::Mat(tl) => return Ok(tl),
     };
-    if thu_lai && v.lan_nhan < SO_LAN_TOI_DA {
-        sqlx::query("UPDATE viec SET trang_thai = 'cho', thiet_bi_nhan_id = NULL, han_thue = NULL, thong_bao = $2 WHERE id = $1")
-            .bind(id)
-            .bind(&cau)
-            .execute(&mut *g.kn)
-            .await?;
+    if thu_lai && v.lan_nhan < viec_chung::SO_LAN_TOI_DA {
+        viec_chung::ve_hang(g.kn, id, &cau).await?;
     } else {
         sqlx::query(
             "UPDATE viec SET trang_thai = 'loi', loi = $2, xong_luc = now(), han_thue = NULL,
