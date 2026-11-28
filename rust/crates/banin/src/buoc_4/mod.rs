@@ -15,7 +15,7 @@ mod don_vi;
 #[cfg(windows)]
 mod ho_so;
 #[cfg(windows)]
-mod khung;
+pub mod khung;
 #[cfg(windows)]
 pub mod pdf;
 pub mod python;
