@@ -24,8 +24,15 @@ mod kho;
 mod khoi_phuc;
 mod nguoi;
 mod nhap;
+mod nhap_ban_giao;
+mod nhap_bang_ra_soat;
+mod nhap_bao_cao;
+mod nhap_chung;
 mod nhap_da_lam;
 mod nhap_don_giay;
+mod nhap_keo_bang;
+mod nhap_phan_loai;
+mod nhap_so_theo_doi;
 mod nhap_tep;
 mod nhat_ky_xuat;
 mod nhieu_phan;
@@ -243,7 +250,7 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/phien-ocr/{id}/bao-cao", bao_cao::xuat),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-gom", bao_cao::xuat_gom),
     tuyen_ghi!(POST, "/api/v1/bao-cao/{id}/ho-so/ve-tai", ve_tai::cap_ve_ho_so, false),
-    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap.rs, nhap_tep.rs); các tuyến khác của routers/nhap.py ở lại Python
+    // Máy quản trị đẩy dữ liệu lên (tuyen_ghi/nhap*.rs); PUT /nhap/dia-ban, …/don ở lại Python
     tuyen_ghi!(POST, "/api/v1/nhap/tep/thieu", nhap::tep_thieu),
     tuyen_ghi!(PUT, "/api/v1/nhap/tep/{ma}", nhap_tep::khong_dung, false),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/phien-ocr/{ten}", nhap::phien_ocr),
@@ -255,6 +262,12 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ho-so-quet", nhap::ho_so_quet, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/tep", nhap::tep_dia_ban, than TRAN_DAY_LEN),
     tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/da-lam", nhap_da_lam::da_lam, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-giao", nhap_ban_giao::ban_giao, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/phien-ocr/{id}/bang/{ten}", nhap_bang_ra_soat::bang_ra_soat, than TRAN_DAY_LEN),
+    tuyen_ghi!(GET, "/api/v1/nhap/phien-ocr/{id}/bang/{ten}", nhap_keo_bang::keo, false),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/ban-do/phan-loai", nhap_phan_loai::phan_loai, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/so-theo-doi", nhap_so_theo_doi::so_theo_doi, than TRAN_DAY_LEN),
+    tuyen_ghi!(PUT, "/api/v1/nhap/dia-ban/{id}/bao-cao", nhap_bao_cao::bao_cao, than TRAN_DAY_LEN),
     // Báo cáo ngày (tuyen_ghi/bao_cao_ngay.rs) — Google Sheet / chia sẻ ở tuyen_ghi/google_sheet.rs
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/bao-cao-ngay/tai-file", bao_cao_ngay::tai_file, false),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/bao-cao-ngay/tao-file", bao_cao_ngay::tao_file, false),
