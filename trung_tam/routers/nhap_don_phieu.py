@@ -15,14 +15,18 @@ Tuyến mới chưa có ở cửa Rust (rust/crates/may_chu) — cửa chuyển 
 
 import threading
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from starlette.requests import Request
 
+from trung_tam import giai_ma as GM
 from trung_tam import nhat_ky as NK
 from trung_tam import ra_soat as RS
-from trung_tam.csdl import PHIEN
+from trung_tam import tai_len as TL
+from trung_tam.csdl import PHIEN, nha
 from trung_tam.loi import LoiApi
 from trung_tam.routers import nhap_don as ND
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai
@@ -76,15 +80,27 @@ def pdf(id_: int, than: Phieu, ai: NguoiHienTai = DANG_NHAP, phien: Session = PH
     return ND._tai(ND._pdf(_html(doc, ten_pdf)), 'application/pdf', ten_pdf, 'Phieu_ke_thua.pdf')
 
 
+class _DocVao(TL.Form):
+    tep: list[UploadFile]
+
+
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/doc')
-def doc_phieu(id_: int, tep: list[UploadFile] = File(...), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    ND._dia_ban(phien, ai, id_, 'sua')
+async def doc_phieu(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Quyền sửa địa bàn kiểm TRƯỚC khi nhận tệp; PDF giải mã trong tiến trình con có hạn giờ / trần bộ nhớ (BM-11 — trung_tam/tai_len,
+    trung_tam/giai_ma)."""
+    await run_in_threadpool(ND._dia_ban, phien, ai, id_, 'sua')
+    await run_in_threadpool(nha, phien)
+    async with TL.nhan(request, _DocVao) as vao:
+        return await run_in_threadpool(_doc_phieu, phien, ai, id_, vao.tep)
+
+
+def _doc_phieu(phien, ai, id_, tep):
     PK = _pk()
     cac_tep = PK.doc_tep([t.file for t in tep])
     if not _DOC.acquire(timeout=DOC_CHO_GIAY):
         raise LoiApi(503, 'ban', 'Máy chủ đang đọc nhiều phiếu cùng lúc — thử lại sau ít phút.')
     try:
-        kq = PK.doc_phieu(cac_tep)
+        kq = PK.doc_phieu(cac_tep, mo=GM.anh_trang_phieu)
     except PK.LoiPhieu as e:
         raise LoiApi(e.trang_thai, e.ma, str(e), **({'truong': 'tep'} if e.ma == 'du_lieu_sai' else {})) from None
     except Exception as e:  # noqa: BLE001 — lỗi lạ khi đọc: câu tiếng Việt, không 500
