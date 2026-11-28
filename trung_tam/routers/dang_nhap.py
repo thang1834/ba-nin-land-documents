@@ -3,18 +3,21 @@
 POST /api/v1/dang-nhap/google   {id_token, thiet_bi: {ten, loai}, thiet_bi_id?} → {phien, het_han_luc, thiet_bi_id, nguoi}
 POST /api/v1/dang-xuat          kết thúc phiên đang dùng
 GET  /api/v1/toi                người, thiết bị đang dùng, quyền theo địa bàn, các thiết bị còn hiệu lực của mình
-POST /api/v1/ma-ghep            đã đăng nhập — {dia_ban_id?, goc?, trang?} → {ma, het_han_luc, giay, lien_ket?, qr?}: mã ghép MỘT lần,
+POST /api/v1/ma-ghep            đã đăng nhập — {dia_ban_id?, goc?, trang?, muc_dich?} → {ma, het_han_luc, giay, lien_ket?, qr?}: mã ghép MỘT lần,
                                 hạn 10 phút (mã QR trên trang Tiếp nhận / Nhập đơn) để điện thoại vào bằng tài khoản của chính người tạo
                                 mã; `goc` = địa chỉ máy chủ app đang dùng → `lien_ket` + `qr` (PNG data URI, segno). lien_ket:
                                 <goc>/?ghep=<mã> (không `trang`: camera thường mở trang đầu, app Bá Nin Quét quét trong app); trang
                                 'chup' (Nhập đơn, 18/11/2026) → <goc>/lam-viec/chup?ghep=<mã>: camera thường mở trang Điện thoại của
                                 bản web (ui/web/src/components/chup/) ở mục CCCD + ký; trang 'ho_so' (Tiếp nhận, 19/11/2026 — iPhone
                                 chưa có app) → <goc>/lam-viec/chup?muc=ho_so&ghep=<mã>: cùng trang, mở ở mục Hồ sơ (chụp GCN / GT).
-                                App Bá Nin Quét chỉ lấy scheme://host[:port] + ghep= nên vẫn ghép được bằng mọi liên kết
+                                App Bá Nin Quét chỉ lấy scheme://host[:port] + ghep= nên vẫn ghép được bằng mọi liên kết.
+                                muc_dich (28/11/2026, BM-5): 'dien_thoai' (mặc định) hay 'cai_may_tho' — mã cho bộ cài máy thợ banin-cai,
+                                chỉ quản trị viên tạo được (trang Quản trị → Thiết bị), người khác 403
 POST /api/v1/dang-nhap/ma-ghep  {ma, thiet_bi: {ten, loai}, thiet_bi_id?} → như dang-nhap/google (+ dia_ban_id của mã); mã sai / đã dùng
                                 / hết hạn → 401 token_sai. Điện thoại không cần đăng nhập Google; thu hồi như mọi thiết bị. Từ 28/11/2026
-                                (BM-5) là phiên điện thoại: chỉ gọi được xac_thuc.TUYEN_CUA_DIEN_THOAI, hạn 72 giờ tính từ lần dùng cuối
-                                (trừ máy tính ghép bằng mã của quản trị viên — bộ cài máy thợ — xac_thuc.chi_dien_thoai)"""
+                                (BM-5) quyền của phiên theo mục đích của mã (không theo loại thiết bị máy khách khai): mã điện thoại →
+                                phiên điện thoại, chỉ gọi được xac_thuc.TUYEN_CUA_DIEN_THOAI, hạn 72 giờ tính từ lần dùng cuối; mã cài máy
+                                thợ → phiên tạm của bộ cài, chỉ gọi được xac_thuc.TUYEN_CUA_CAI_MAY_THO, hạn 1 giờ"""
 
 import secrets
 from contextlib import contextmanager
@@ -110,6 +113,7 @@ class MaGhepVao(BaseModel):
     dia_ban_id: int | None = None
     goc: str | None = Field(default=None, max_length=200, pattern=r'^https?://[A-Za-z0-9.\-]+(:\d{1,5})?$')
     trang: Literal['chup', 'ho_so'] | None = None
+    muc_dich: Literal[xac_thuc.MUC_DICH_MA_GHEP] = 'dien_thoai'
 
 
 class DangNhapMaVao(BaseModel):
@@ -124,13 +128,16 @@ def tao_ma_ghep(vao: MaGhepVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = P
         if phien.get(M.DiaBan, vao.dia_ban_id) is None:
             raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
         xac_thuc.kiem_quyen(phien, ai, vao.dia_ban_id, 'xem')
+    cai = vao.muc_dich == 'cai_may_tho'
+    if cai:
+        xac_thuc.chi_admin(ai)
     chuoi = secrets.token_urlsafe(24)
     mg = M.MaGhep(bam=xac_thuc.bam(chuoi), nguoi_dung_id=ai.nguoi.id, tao_boi_thiet_bi_id=ai.thiet_bi.id, dia_ban_id=vao.dia_ban_id,
-                  het_han_luc=func.now() + HAN_MA_GHEP)
+                  het_han_luc=func.now() + HAN_MA_GHEP, muc_dich=vao.muc_dich)
     phien.add(mg)
     phien.flush()
     phien.refresh(mg)
-    nhat_ky.ghi(phien, ai, 'tao_ma_ghep', 'ma_ghep', mg.id, dia_ban_id=vao.dia_ban_id)
+    nhat_ky.ghi(phien, ai, 'tao_ma_ghep', 'ma_ghep', mg.id, dia_ban_id=vao.dia_ban_id, sau={'muc_dich': mg.muc_dich} if cai else None)
     kq = {'ma': chuoi, 'het_han_luc': mg.het_han_luc.isoformat(), 'giay': int(HAN_MA_GHEP.total_seconds())}
     if vao.goc:
         import base64
@@ -153,7 +160,7 @@ def dang_nhap_ma_ghep(vao: DangNhapMaVao, request: Request, phien: Session = PHI
         nd = phien.get(M.NguoiDung, mg.nguoi_dung_id)
         hong['email'] = nd.email
         chuoi, pdn, nd, tb = xac_thuc.dang_nhap(phien, request.app.state.cau_hinh, {'email': nd.email}, vao.thiet_bi.ten,
-                                                vao.thiet_bi.loai, vao.thiet_bi_id, ban, ma_ghep=True)
+                                                vao.thiet_bi.loai, vao.thiet_bi_id, ban, ma_ghep=mg.muc_dich)
     mg.dung_luc, mg.thiet_bi_id = func.now(), tb.id
     return {'phien': chuoi, 'het_han_luc': pdn.het_han_luc.isoformat(), 'thiet_bi_id': tb.id, 'nguoi': ra_nguoi(nd),
             'dia_ban_id': mg.dia_ban_id}

@@ -13,8 +13,9 @@ Thế giới mẫu (fixture `tg`): địa bàn A và địa bàn B; B có đủ 
 tiếp nhận + trang, đơn, đơn đang mở, lệnh tripod…), chữ nào của B cũng mang dấu DAU_B. Người gọi thử:
 - chưa đăng nhập, phiên đã thu hồi → 401 ở mọi tuyến cần đăng nhập;
 - khóa máy thợ → 403 ở mọi tuyến ngoài TUYEN_CUA_THO;
-- phiên điện thoại (ghép bằng mã QR, kể cả của quản trị viên) → 403 ở mọi tuyến ngoài TUYEN_CUA_DIEN_THOAI, CSDL không đổi; tuyến trong
-  bảng qua được lớp đăng nhập (đối chứng);
+- phiên điện thoại (ghép bằng mã QR, kể cả của quản trị viên, máy khai loại gì cũng vậy — cả `windows` / `mac`) → 403 ở mọi tuyến ngoài
+  TUYEN_CUA_DIEN_THOAI, CSDL không đổi; tuyến trong bảng qua được lớp đăng nhập (đối chứng); phiên của mã cài máy thợ → như vậy với
+  TUYEN_CUA_CAI_MAY_THO;
 - nhân viên (có quyền sửa cả hai địa bàn) → 403 ở tuyến quản trị / máy thợ;
 - người chỉ có quyền ở A gọi id của B → 403 (mã riêng của tuyến thì ghi `cheo=`), CSDL không đổi một dòng;
 - người chỉ có quyền XEM ở B: tuyến S → 403, CSDL không đổi; tuyến X → không bị chặn quyền (đối chứng: mẫu và thân yêu cầu tới được chỗ
@@ -646,26 +647,30 @@ def test_khoa_may_tho_khong_goi_duoc_tuyen_ngoai_tuyen_tho(may_khach, vao, subte
                 _tu_choi(_goi(may_khach, khoa, ID_GIA, tho, kem_than=False))
 
 
-def test_phien_dien_thoai_chi_goi_duoc_tuyen_dien_thoai(may_khach, vao, phien, tg, subtests):
-    """Điện thoại ghép bằng mã QR của quản trị viên (qua được mọi lớp quyền khác): ngoài TUYEN_CUA_DIEN_THOAI thì 403, CSDL không đổi;
-    tuyến trong bảng không bị chặn ở lớp đăng nhập / quyền."""
-    from trung_tam.xac_thuc import CAU_DIEN_THOAI, TUYEN_CUA_DIEN_THOAI
+@pytest.mark.parametrize('muc_dich, loai', [('dien_thoai', 'android'), ('dien_thoai', 'windows'), ('dien_thoai', 'mac'),
+                                             ('cai_may_tho', 'windows'), ('cai_may_tho', 'android')])
+def test_phien_ma_ghep_chi_goi_duoc_nhom_tuyen_cua_ma(may_khach, vao, phien, tg, subtests, muc_dich, loai):
+    """Máy ghép bằng mã của quản trị viên (qua được mọi lớp quyền khác): quyền theo MỤC ĐÍCH của mã người tạo chọn, không theo loại thiết
+    bị máy khai — mã điện thoại (kể cả máy khai `windows` / `mac` như bộ cài) chỉ TUYEN_CUA_DIEN_THOAI, mã cài máy thợ chỉ
+    TUYEN_CUA_CAI_MAY_THO; ngoài nhóm thì 403, CSDL không đổi; tuyến trong nhóm không bị chặn ở lớp đăng nhập / quyền."""
+    from trung_tam import xac_thuc as X
+    bang, cau = ((X.TUYEN_CUA_DIEN_THOAI, X.CAU_DIEN_THOAI) if muc_dich == 'dien_thoai' else (X.TUYEN_CUA_CAI_MAY_THO, X.CAU_CAI_MAY_THO))
     admin = vao('qt-dt@thu.vn', vai='admin')
-    ma = may_khach.post('/api/v1/ma-ghep', headers=admin, json={}).json()['ma']
-    r = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma, 'thiet_bi': {'ten': 'Điện thoại thử', 'loai': 'android'}})
+    ma = may_khach.post('/api/v1/ma-ghep', headers=admin, json={'muc_dich': muc_dich}).json()['ma']
+    r = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma, 'thiet_bi': {'ten': 'Máy thử', 'loai': loai}})
     assert r.status_code == 200, r.text
     dt = {'Authorization': f'Bearer {r.json()["phien"]}'}
     truoc = _dau_van(phien)
     for khoa in CAN_DANG_NHAP:
-        if tuple(khoa.split(' ', 1)) not in TUYEN_CUA_DIEN_THOAI:
+        if tuple(khoa.split(' ', 1)) not in bang:
             with subtests.test(khoa):
                 r = _goi(may_khach, khoa, ID_GIA, dt, kem_than=False)
                 _tu_choi(r)
-                assert r.json()['loi'] == CAU_DIEN_THOAI
+                assert r.json()['loi'] == cau
     assert _dau_van(phien) == truoc, 'yêu cầu bị từ chối mà CSDL đổi'
-    for khoa in sorted((f'{pt} {d}' for pt, d in TUYEN_CUA_DIEN_THOAI), key=lambda k: (k == 'POST /api/v1/dang-xuat', k)):   # đăng xuất cuối
+    for khoa in sorted((f'{pt} {d}' for pt, d in bang), key=lambda k: (k == 'POST /api/v1/dang-xuat', k)):   # đăng xuất cuối
         with subtests.test(khoa):
-            r = _goi(may_khach, khoa, tg, dt)
+            r = _goi(may_khach, khoa, {**tg, 'id_': 999999999}, dt)     # thu hồi thiết bị: số không có (404), không thu hồi máy nào
             assert r.status_code not in (401, 403) and (r.status_code < 500 or r.status_code == 503), f'{r.status_code}: {r.text[:300]}'
 
 

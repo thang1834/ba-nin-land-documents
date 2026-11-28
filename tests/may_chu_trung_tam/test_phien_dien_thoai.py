@@ -1,6 +1,7 @@
 """Phiên điện thoại (BM-5 của docs/ke-hoach-cai-thien.md, trung_tam/xac_thuc.py): phiên đăng nhập bằng mã ghép chỉ gọi được nhóm tuyến
 chụp / gửi / ký (TUYEN_CUA_DIEN_THOAI) — tuyến khác 403 khong_du_quyen, kể cả mã do quản trị viên tạo; hạn 72 giờ tính từ lần dùng cuối,
-không quá trần 30 ngày; chỉ máy tính ghép bằng mã của quản trị viên (bộ cài máy thợ) giữ phiên đầy đủ. Bảng tuyến của cửa Rust
+không quá trần 30 ngày; quyền theo mục đích của mã người tạo chọn, không theo loại thiết bị máy khai — mã cài máy thợ (chỉ quản trị viên
+tạo) cho phiên của bộ cài banin-cai, chỉ gọi được TUYEN_CUA_CAI_MAY_THO; không đường nào cho phiên đầy đủ. Bảng tuyến của cửa Rust
 (rust/crates/may_chu/src/xac_thuc.rs) chép đúng bảng Python và không khớp nhầm tuyến khác. Dữ liệu giả."""
 
 import re
@@ -12,7 +13,7 @@ from sqlalchemy import select, text
 
 from trung_tam import mo_hinh as M
 from trung_tam import xac_thuc
-from trung_tam.xac_thuc import CAU_DIEN_THOAI, TUYEN_CUA_DIEN_THOAI
+from trung_tam.xac_thuc import CAU_CAI_MAY_THO, CAU_DIEN_THOAI, TUYEN_CUA_CAI_MAY_THO, TUYEN_CUA_DIEN_THOAI
 
 from .test_ma_tran_phan_quyen import BANG
 
@@ -23,9 +24,9 @@ def _mau(duong):
     return re.sub(r'\{[^}]*\}', '{}', duong)
 
 
-def _bang_rust():
+def _bang_rust(ten='TUYEN_CUA_DIEN_THOAI'):
     chu = XT_RS.read_text('utf-8')
-    khoi = re.search(r'const TUYEN_CUA_DIEN_THOAI: &\[\(&str, &str\)\] = &\[(.*?)\];', chu, re.S)
+    khoi = re.search(rf'const {ten}: &\[\(&str, &str\)\] = &\[(.*?)\];', chu, re.S)
     assert khoi, 'mẫu đọc bảng tuyến điện thoại của cửa Rust không còn khớp'
     return re.findall(r'\("(\w+)",\s*"([^"]+)"\)', khoi.group(1))
 
@@ -50,16 +51,30 @@ def test_bang_tuyen_dien_thoai_khop_cua_rust_va_ton_tai():
     assert chu.count('CASE WHEN chi_dien_thoai THEN 72 ELSE $2 END') == 2
 
 
-def test_mau_rust_khong_khop_nham_tuyen_khac():
+def test_bang_tuyen_cai_may_tho_khop_cua_rust():
+    """Phiên của mã cài máy thợ: đúng ba tuyến bộ cài gọi (rust/crates/tho/src/cai.rs — cấp khóa thợ, thu hồi thiết bị vừa cấp, đăng xuất)."""
+    rs = _bang_rust('TUYEN_CUA_CAI_MAY_THO')
+    assert set(TUYEN_CUA_CAI_MAY_THO) == {('POST', '/api/v1/quan-tri/may-tho'), ('POST', '/api/v1/quan-tri/thiet-bi/{id_}/thu-hoi'),
+                                          ('POST', '/api/v1/dang-xuat')}
+    assert len(rs) == len(set(rs)) == 3 and set(rs) == {(pt, _mau(d)) for pt, d in TUYEN_CUA_CAI_MAY_THO}
+    assert set(TUYEN_CUA_CAI_MAY_THO) <= {tuple(k.split(' ', 1)) for k in BANG}
+    assert f'const CAU_CAI_MAY_THO: &str = "{CAU_CAI_MAY_THO}";' in XT_RS.read_text('utf-8')
+    # bộ cài gọi đúng các tuyến đó bằng phiên tạm
+    cai = (XT_RS.parents[2] / 'tho' / 'src' / 'cai.rs').read_text('utf-8')
+    assert '"/api/v1/quan-tri/may-tho"' in cai and '/api/v1/quan-tri/thiet-bi/{i}/thu-hoi' in cai and '"/api/v1/dang-xuat"' in cai
+
+
+@pytest.mark.parametrize('ten, bang', [('TUYEN_CUA_DIEN_THOAI', TUYEN_CUA_DIEN_THOAI), ('TUYEN_CUA_CAI_MAY_THO', TUYEN_CUA_CAI_MAY_THO)])
+def test_mau_rust_khong_khop_nham_tuyen_khac(ten, bang):
     """Cửa Rust so đường dẫn thật với mẫu `{}`, Python so mẫu tuyến FastAPI đã khớp: thay tham số của MỌI tuyến trong app bằng một giá trị
     thì mẫu Rust chỉ khớp đúng những tuyến có trong bảng Python."""
-    rs = _bang_rust()
+    rs = _bang_rust(ten)
     lech = []
     for khoa in BANG:
         pt, mau = khoa.split(' ', 1)
         for gt in ('1', 'abc'):
             duong = re.sub(r'\{[^}]*\}', gt, mau)
-            if any(p == pt and _khop_rust(m, duong) for p, m in rs) != ((pt, mau) in TUYEN_CUA_DIEN_THOAI):
+            if any(p == pt and _khop_rust(m, duong) for p, m in rs) != ((pt, mau) in bang):
                 lech.append((khoa, duong))
     assert not lech, lech
 
@@ -75,8 +90,9 @@ def db_thu(phien):
     return db.id
 
 
-def _ghep(may_khach, nguoi, loai='web', dia_ban_id=None):
-    ma = may_khach.post('/api/v1/ma-ghep', headers=nguoi, json={'dia_ban_id': dia_ban_id}).json()['ma']
+def _ghep(may_khach, nguoi, loai='web', dia_ban_id=None, muc_dich=None):
+    than = {'dia_ban_id': dia_ban_id, **({'muc_dich': muc_dich} if muc_dich else {})}
+    ma = may_khach.post('/api/v1/ma-ghep', headers=nguoi, json=than).json()['ma']
     r = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma, 'thiet_bi': {'ten': f'Điện thoại {loai}', 'loai': loai}})
     assert r.status_code == 200, r.text
     return {'Authorization': f'Bearer {r.json()["phien"]}'}, r.json()
@@ -114,20 +130,62 @@ def test_phien_ma_ghep_chi_goi_duoc_tuyen_dien_thoai(phien, may_khach, vao, db_t
     assert may_khach.get('/api/v1/toi', headers=nv).status_code == 200       # phiên Google của máy tính tạo mã không đổi
 
 
-def test_ma_cua_quan_tri_vien_chi_may_tinh_giu_phien_day_du(phien, may_khach, vao):
-    """Điện thoại của quản trị viên cũng chỉ chụp / gửi / ký; máy tính (bộ cài máy thợ banin-cai, loại windows) ghép bằng mã của quản trị
-    viên thì giữ phiên đầy đủ như trước để cấp khóa thợ. Máy tính ghép bằng mã của nhân viên: phiên điện thoại."""
+def _bi_chan_cai(r):
+    assert (r.status_code, r.json()['ma'], r.json()['loi']) == (403, 'khong_du_quyen', CAU_CAI_MAY_THO), r.text[:300]
+
+
+def test_ma_dien_thoai_cua_quan_tri_vien_khai_may_tinh_van_chi_la_dien_thoai(phien, may_khach, vao):
+    """Loại thiết bị do máy khách tự khai: điện thoại (hay ai cầm mã ghép điện thoại của quản trị viên) khai `windows` / `mac` vẫn chỉ được
+    nhóm tuyến điện thoại — không cấp được khóa thợ, không vào được quản trị."""
+    admin = vao('qt@thu.vn', vai='admin')
+    for loai in ('web', 'windows', 'mac', 'khac'):
+        dt, _ = _ghep(may_khach, admin, loai)
+        pdn = _pdn(phien, dt)
+        assert pdn.chi_dien_thoai and not pdn.chi_cai_may_tho and 71.9 < _con_gio(phien, dt) <= 72, loai
+        _bi_chan(may_khach.post('/api/v1/quan-tri/may-tho', headers=dt, json={'ten': 'Máy thợ'}))
+        for duong in ('/api/v1/quan-tri/nguoi-dung', '/api/v1/quan-tri/may-tho', '/api/v1/quan-tri/thiet-bi', '/api/v1/toi'):
+            _bi_chan(may_khach.get(duong, headers=dt))
+    phien.expire_all()
+    assert phien.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho')).scalars().all() == []
+
+
+def test_ma_cai_may_tho_chi_quan_tri_vien_tao_chi_cap_khoa_tho(phien, may_khach, vao):
+    """Mã cài máy thợ: chỉ quản trị viên tạo được; phiên của nó (máy khai loại gì cũng vậy) chỉ cấp khóa thợ / thu hồi / đăng xuất, hạn
+    1 giờ không gia hạn; mục đích ghi vào nhật ký."""
     admin, nv = vao('qt@thu.vn', vai='admin'), vao('nv@thu.vn')
-    dt, _ = _ghep(may_khach, admin, 'web')
-    _bi_chan(may_khach.post('/api/v1/quan-tri/may-tho', headers=dt, json={'ten': 'Máy thợ'}))
-    _bi_chan(may_khach.get('/api/v1/quan-tri/nguoi-dung', headers=dt))
-    cai, _ = _ghep(may_khach, admin, 'windows')
-    assert not _pdn(phien, cai).chi_dien_thoai
-    assert may_khach.post('/api/v1/quan-tri/may-tho', headers=cai, json={'ten': 'Máy thợ'}).status_code == 200
-    assert may_khach.get('/api/v1/toi', headers=cai).status_code == 200
-    may_nv, _ = _ghep(may_khach, nv, 'windows')
-    assert _pdn(phien, may_nv).chi_dien_thoai
-    _bi_chan(may_khach.get('/api/v1/toi', headers=may_nv))
+    r = may_khach.post('/api/v1/ma-ghep', headers=nv, json={'muc_dich': 'cai_may_tho'})
+    assert (r.status_code, r.json()['ma']) == (403, 'khong_du_quyen'), r.text
+    assert may_khach.post('/api/v1/ma-ghep', headers=admin, json={'muc_dich': 'quan_tri'}).status_code == 422
+    assert may_khach.post('/api/v1/ma-ghep', headers=admin, json={'muc_dich': None}).status_code == 422
+    for loai in ('windows', 'android', 'web'):
+        cai, _ = _ghep(may_khach, admin, loai, muc_dich='cai_may_tho')
+        pdn = _pdn(phien, cai)
+        assert pdn.chi_cai_may_tho and not pdn.chi_dien_thoai and 0.9 < _con_gio(phien, cai) <= 1, loai
+        r = may_khach.post('/api/v1/quan-tri/may-tho', headers=cai, json={'ten': f'Máy thợ {loai}'})
+        assert r.status_code == 200, r.text
+        assert may_khach.post(f'/api/v1/quan-tri/thiet-bi/{r.json()["thiet_bi"]["id"]}/thu-hoi', headers=cai).status_code == 200
+        for duong in ('/api/v1/toi', '/api/v1/dia-ban', '/api/v1/quan-tri/may-tho', '/api/v1/quan-tri/nguoi-dung', '/api/v1/quan-tri/thiet-bi'):
+            _bi_chan_cai(may_khach.get(duong, headers=cai))
+        _bi_chan_cai(may_khach.post('/api/v1/ma-ghep', headers=cai, json={'muc_dich': 'cai_may_tho'}))
+        _bi_chan_cai(may_khach.post('/api/v1/quan-tri/nguoi-dung', headers=cai, json={'email': 'x@thu.vn', 'vai': 'admin'}))
+        assert 0.9 < _con_gio(phien, cai) <= 1, 'không gia hạn'
+        assert may_khach.post('/api/v1/dang-xuat', headers=cai).status_code == 200
+    phien.expire_all()
+    sau = phien.execute(select(M.NhatKy.sau).where(M.NhatKy.hanh_dong == 'tao_ma_ghep').order_by(M.NhatKy.id)).scalars().all()
+    assert sau == [{'muc_dich': 'cai_may_tho'}] * 3
+
+
+def test_muc_dich_la_trong_csdl_thi_van_la_phien_dien_thoai(phien, may_khach, vao):
+    """Không đường nào cho phiên đầy đủ: mục đích lạ (dòng sửa tay, bản sau thêm mục đích) → phiên điện thoại."""
+    admin = vao('qt@thu.vn', vai='admin')
+    ma = may_khach.post('/api/v1/ma-ghep', headers=admin, json={}).json()['ma']
+    phien.execute(text("UPDATE ma_ghep SET muc_dich = 'la' WHERE bam = :b"), {'b': xac_thuc.bam(ma)})
+    phien.commit()
+    r = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma, 'thiet_bi': {'ten': 'Máy', 'loai': 'windows'}})
+    assert r.status_code == 200, r.text
+    dt = {'Authorization': f'Bearer {r.json()["phien"]}'}
+    assert _pdn(phien, dt).chi_dien_thoai
+    _bi_chan(may_khach.get('/api/v1/toi', headers=dt))
 
 
 def test_phien_dien_thoai_gia_han_72_gio_khong_qua_tran(phien, may_khach, vao, db_thu):
