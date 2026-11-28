@@ -1,7 +1,7 @@
 // Trang Chụp CCCD + ký của bản web (components/chup — 18/11/2026): phần thuần, đổi mã ghép lấy phiên, trang đọc đơn đang mở và gửi ảnh.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
 import { TooltipProvider } from 'reka-ui'
@@ -10,6 +10,7 @@ import { _datFetchWeb, dangNhapMaGhep, KHOA_PHIEN, KHOA_THIET_BI, phienWeb, tenT
 import {
   cauDaGui, chuanDon, coGianNet, diemKy, KHOA_DIA_BAN_CHUP, laTrangChup, maGhepTuUrl, trangThaiMuc,
 } from '../src/components/chup/chup'
+import KyToanMan from '../src/components/chup/KyToanMan.vue'
 import TrangChup from '../src/components/chup/TrangChup.vue'
 
 const MA = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345'
@@ -73,6 +74,96 @@ describe('phần thuần', () => {
     const [n] = coGianNet([{ r: 4, d: [[0, 0], [100, 50]] }], [100, 50], [400, 100])
     expect(n).toEqual({ r: 8, d: [[100, 0], [300, 100]] })
     expect(coGianNet([{ r: 4, d: [[1, 1]] }], [0, 0], [10, 10])[0]!.d).toEqual([[1, 1]])
+  })
+})
+
+describe('khung ký toàn màn hình (KyToanMan — UModal fullscreen)', () => {
+  const coMan = { w: window.innerWidth, h: window.innerHeight }
+  function datMan(w: number, h: number) {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: w })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: h })
+  }
+  afterEach(() => {
+    datMan(coMan.w, coMan.h)
+    vi.restoreAllMocks()
+  })
+  function gan(mo = true) {
+    return mount(defineComponent({
+      setup() {
+        const m = ref(mo)
+        return () => h(TooltipProvider, null, () => h(KyToanMan, { open: m.value, 'onUpdate:open': (v: boolean) => { m.value = v } }))
+      },
+    }), { global: { plugins: [ui] }, attachTo: document.body })
+  }
+  const hop = () => document.querySelector<HTMLElement>('[role="dialog"]')
+  const nutKy = (chu: string) => [...hop()!.querySelectorAll('button')].find(b => b.textContent!.trim() === chu || b.getAttribute('aria-label') === chu)!
+  const cham = (c: Element, loai: string, x: number, y: number, id = 1) =>
+    c.dispatchEvent(new PointerEvent(loai, { pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true, pointerType: 'touch' }))
+
+  it('hộp thoại tên "Ký toàn màn hình", khóa cuộn nền; ký bằng chạm → Hoàn tác / Xóa hết / Gửi chữ ký trả PNG; Esc đóng', async () => {
+    datMan(812, 375)                                                     // cầm ngang: không quay
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (cb: BlobCallback) { cb(new Blob(['png'], { type: 'image/png' })) })
+    const w = gan()
+    await flushPromises()
+    const d = hop()!
+    expect(d).not.toBeNull()
+    expect(document.getElementById(d.getAttribute('aria-labelledby')!)!.textContent).toBe('Ký toàn màn hình')
+    expect(document.body.style.overflow).toBe('hidden')
+    expect(d.querySelector('.ky-tm--xoay')).toBeNull()
+    expect(d.textContent).toContain('Ký vào đây')
+    expect(nutKy('Gửi chữ ký').disabled).toBe(true)
+    expect(nutKy('Hoàn tác').disabled).toBe(true)
+    const c = d.querySelector('canvas[aria-label="Khung ký"]')!
+    cham(c, 'pointerdown', 10, 10)
+    cham(c, 'pointerdown', 50, 50, 2)                                    // ngón thứ hai lúc đang ký: bỏ qua
+    cham(c, 'pointermove', 20, 20)
+    cham(c, 'pointerup', 20, 20)
+    await flushPromises()
+    expect(d.textContent).not.toContain('Ký vào đây')
+    expect(nutKy('Gửi chữ ký').disabled).toBe(false)
+    nutKy('Hoàn tác').click()
+    await flushPromises()
+    expect(nutKy('Gửi chữ ký').disabled).toBe(true)
+    cham(c, 'pointerdown', 10, 10)
+    cham(c, 'pointerup', 10, 10)
+    cham(c, 'pointerdown', 30, 30)
+    cham(c, 'pointerup', 30, 30)
+    await flushPromises()
+    nutKy('Xóa hết').click()
+    await flushPromises()
+    expect(nutKy('Gửi chữ ký').disabled).toBe(true)
+    cham(c, 'pointerdown', 10, 10)
+    cham(c, 'pointerup', 10, 10)
+    await flushPromises()
+    nutKy('Gửi chữ ký').click()
+    await flushPromises()
+    const ky = w.findComponent(KyToanMan)
+    expect(ky.emitted('xong')).toHaveLength(1)
+    expect((ky.emitted('xong')![0]![0] as Blob).type).toBe('image/png')
+    d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(ky.emitted('update:open')!.at(-1)).toEqual([false])
+    expect(hop()).toBeNull()
+    w.unmount()
+  })
+
+  it('cầm dọc → khối quay 90°; Thôi đóng; mở lại thì khung trống', async () => {
+    datMan(375, 812)
+    const w = gan()
+    await flushPromises()
+    expect(hop()!.querySelector('.ky-tm--xoay')).not.toBeNull()
+    const c = hop()!.querySelector('canvas')!
+    cham(c, 'pointerdown', 10, 10)
+    cham(c, 'pointerup', 10, 10)
+    await flushPromises()
+    expect(nutKy('Gửi chữ ký').disabled).toBe(false)
+    nutKy('Thôi').click()
+    await flushPromises()
+    expect(hop()).toBeNull()
+    await w.findComponent(KyToanMan).setValue(true, 'open')
+    await flushPromises()
+    expect(nutKy('Gửi chữ ký').disabled).toBe(true)
+    w.unmount()
   })
 })
 
