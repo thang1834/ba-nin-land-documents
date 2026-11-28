@@ -33,7 +33,7 @@ BIEN, BIEN_TEP = 'BANIN_LENH_RUST', 'BANIN_LENH_RUST_TEP'
 LENH = {'0_kiem_tra.py': 'buoc-0', '1_process_land_data.py': 'buoc-1', '2_gcn_tracker.py': 'buoc-2', 'tinh_trang.py': 'tinh-trang',
         '5_export_ocr_report.py': 'buoc-5', 'bao_cao_ngay.py': 'bao-cao-ngay', 'thong_bao_kq.py': 'thong-bao',
         'xuat_ban_do.py': 'xuat-ban-do'}
-# lệnh có thể nhường bản Python (chạy qua lớp bọc); xuat-ban-do nhường khi --cach com cần MicroStation, DXF hay tờ dạng lạ
+# lệnh có thể nhường bản Python (chạy qua lớp bọc); xuat-ban-do nhường khi DXF hay tờ dạng lạ
 NHUONG = {'buoc-1', 'buoc-2', 'buoc-5', 'bao-cao-ngay', 'xuat-ban-do'}
 # trung_tam/day_len.py (python -m trung_tam.day_len, máy quản trị): main() gọi nhi_phan('day-len') trong tiến trình, mã 75 → bản Python
 LENH['day_len.py'] = 'day-len'
