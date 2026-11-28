@@ -72,7 +72,8 @@ macro_rules! tuyen_tep {
     };
 }
 
-/// Chỉ GET. Tuyến `ghi` ghi nhật ký mỗi lượt tải (một giao dịch, commit trước khi phát). Ở lại Python: `/dia-ban/{id}/tep/tai`
+/// Chỉ GET. Tuyến `ghi` ghi nhật ký mỗi lượt tải, hay lượt xem giấy tờ gộp theo giờ (kho::ghi_xem — BM-7), một giao dịch, commit trước
+/// khi phát. Ở lại Python: `/dia-ban/{id}/tep/tai`
 /// (xlsx phủ quy chủ); xem rust/README.md.
 pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/", web::trang_dau),
@@ -83,9 +84,9 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/ban-app/{chu}/bo-cai", ban_app::bo_cai),
     tuyen_tep!("/api/v1/goi-ma/{chu}", ban_app::goi_ma),
     tuyen_tep!("/api/v1/goi-ma/{chu}/tep/{chu}", ban_app::tep_goi_ma),
-    tuyen_tep!("/api/v1/don/{id}/tep/{chu}", kho::tep_don),
-    tuyen_tep!("/api/v1/don-mo/{id}/anh/{chu}", kho::anh_don_mo),
-    tuyen_tep!("/api/v1/so-theo-doi/{id}/ho-so/tep/{id}", kho::tep_ho_so),
+    tuyen_tep!("/api/v1/don/{id}/tep/{chu}", kho::tep_don, ghi),
+    tuyen_tep!("/api/v1/don-mo/{id}/anh/{chu}", kho::anh_don_mo, ghi),
+    tuyen_tep!("/api/v1/so-theo-doi/{id}/ho-so/tep/{id}", kho::tep_ho_so, ghi),
     tuyen_tep!("/api/v1/tho/tep/{chu}", kho::tep_tho, true),
     tuyen_tep!("/api/v1/tho/ban-rust", ban_tho::ban_rust, true),
     tuyen_tep!("/api/v1/tho/ban-rust/{chu}/tep/{chu}", ban_tho::tep, true),
@@ -94,7 +95,7 @@ pub const BANG: &[TuyenTep] = &[
     tuyen_tep!("/api/v1/bao-cao/{id}/ho-so", ho_so::tai_ho_so, ghi),
     tuyen_tep!("/api/v1/tai-zip-ho-so/{chu}", ho_so::tai_bang_ve, ghi),
     tuyen_tep!("/api/v1/tai-zip-chia/{chu}", chia::tai_bang_ve, ghi),
-    tuyen_tep!("/api/v1/tiep-nhan/{id}/trang/{id}/anh", tiep_nhan::anh_trang),
+    tuyen_tep!("/api/v1/tiep-nhan/{id}/trang/{id}/anh", tiep_nhan::anh_trang, ghi),
 ];
 
 /// Tuyến tệp có ghi CSDL (công tắc coi là tuyến ghi).

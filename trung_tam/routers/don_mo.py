@@ -5,8 +5,8 @@ thẻ, nắn phẳng, đọc QR / chữ — may_chu/don.KhoDon.luu_anh, chuẩn 
 số đọc được) để điện thoại hiện như với 8510. Ảnh CCCD là dữ liệu cá nhân. Từ 27/11/2026 (người dùng chốt "mọi người trong địa
 bàn xem hồ sơ của nhau — theo quyền địa bàn", như hồ sơ Tiếp nhận / đơn ĐKĐĐ từ 24/11): đơn đang mở của người khác cùng địa bàn xem được
 với quyền xem, sửa (gửi / xóa ảnh, ghi kết quả, đặt lại là đơn đang mở) với quyền sửa; ĐÓNG chỉ người mở + quản trị viên (như Hủy đơn).
-Mọi lệnh ghi có nhật ký (đối tượng don_mo, không ghi số / họ tên CCCD); xem ảnh gốc đơn của người khác ghi `tai_ve`. Người ở địa bàn khác
-→ 403 (kiem_quyen), đơn không có → 404.
+Mọi lệnh ghi có nhật ký (đối tượng don_mo, không ghi số / họ tên CCCD); mỗi lượt xem ảnh gốc ghi `xem_giay_to` (gộp theo người + đơn +
+loại ảnh + giờ — nhat_ky.ghi_xem, BM-7). Người ở địa bàn khác → 403 (kiem_quyen), đơn không có → 404.
 
 POST   /api/v1/dia-ban/{id}/don-mo            quyền sửa — {id?}: app máy tính mở đơn mới hoặc đặt lại đơn `id` (ở địa bàn này, chưa đóng) là
                                               đơn đang mở → trạng thái đầy đủ
@@ -219,8 +219,7 @@ def xem_anh(id_: int, loai: Literal['truoc', 'sau', 'chu_ky'], request: Request,
         du_lieu = kho.mo(goc['sha256']).read_bytes()
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Ảnh không còn trong kho tệp của máy chủ.') from None
-    if d.nguoi_dung_id != ai.nguoi.id:                     # ảnh CCCD của người khác: ai xem, lúc nào
-        NK.ghi(phien, ai, 'tai_ve', DOI_TUONG, d.id, sau={'anh': TEN_ANH[loai]}, dia_ban_id=d.dia_ban_id)
+    NK.ghi_xem(phien, ai, DOI_TUONG, d.id, TEN_ANH[loai], d.dia_ban_id)        # ai xem ảnh CCCD, giờ nào (BM-7, gộp theo giờ)
     kieu = 'image/png' if du_lieu[:4] == b'\x89PNG' else 'image/jpeg'
     return Response(du_lieu, media_type=kieu, headers={'Cache-Control': 'private, no-store', 'X-BaNin-Sha256': goc['sha256']})
 

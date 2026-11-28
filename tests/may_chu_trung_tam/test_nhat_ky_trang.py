@@ -328,6 +328,9 @@ def test_moi_viec_trong_ma_deu_co_ten():
             if ten == 'nhat_ky.ghi' or ten == 'NK.ghi':
                 them(hd, doi[2])
                 them(dt, doi[3])
+            elif ten in ('nhat_ky.ghi_xem', 'NK.ghi_xem'):                # lượt xem giấy tờ (BM-7): việc xem_giay_to
+                hd.add('xem_giay_to')
+                them(dt, doi[2])
             elif ten == 'BDT.bao_doi':
                 them(hd, doi[3])
             elif ten == '_ghi' and f.name in ('nhap.py', 'viec.py'):

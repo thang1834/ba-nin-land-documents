@@ -2,12 +2,14 @@
 //! những ảnh bản Python trả NGUYÊN BYTE: ảnh trang trong kho tệp khi không xoay, không thu nhỏ (`canh`), không nắn (chưa có góc, hay
 //! `nan=false`), và bản làm rõ đã có sẵn của trang GT ra hình tấm thẻ (`<kho>/.lam_ro_gt/…`, không xoay). Phải nắn / xoay / thu nhỏ / làm
 //! rõ (Pillow / OpenCV — giải nén và ghi JPEG của bản Rust không trùng từng byte) → nhường Python; cùng thứ tự kiểm, cùng câu lỗi.
+//! Lượt xem ghi nhật ký `xem_giay_to` như bản Python (BM-7, kho::ghi_xem): GET có ghi, công tắc mặc định về Python.
 
 use hyper::header::{self, HeaderValue};
 use sqlx::Row;
 
-use super::kho::{goc as goc_kho, mo};
-use super::{TraTep, YeuCau, response_tep, xong};
+use super::bao_cao::{commit, giao_dich};
+use super::kho::{ghi_xem, goc as goc_kho, mo};
+use super::{TraTep, YeuCau, response_tep};
 use crate::ban_web::bam_hex;
 use crate::csdl::json;
 use crate::json_py::J;
@@ -43,15 +45,16 @@ pub async fn anh_trang(yc: &YeuCau<'_>) -> Kq<TraTep> {
         return Err(Loi::Nhuong("canh: ảnh thu nhỏ do Pillow dựng"));
     }
     let nan = doc_nan(yc.tham_so("nan")?.as_deref())?;
-    let (mut kn, ai) = yc.vao().await?;
+    let (mut kn, ai) = giao_dich(yc).await?;
     let kho = goc_kho(yc)?; // _kho trước khi đọc hồ sơ (503 của bản Python)
-    let dia_ban: Option<i64> = sqlx::query_scalar("SELECT dia_ban_id FROM tn_ho_so WHERE id = $1")
+    let hs = sqlx::query("SELECT dia_ban_id, ma FROM tn_ho_so WHERE id = $1")
         .bind(id)
         .fetch_optional(&mut *kn)
         .await?;
-    let Some(dia_ban) = dia_ban else {
+    let Some(hs) = hs else {
         return Err(khong_co("Không có hồ sơ tiếp nhận này (có thể đã bị xóa)."));
     };
+    let dia_ban: i64 = hs.try_get("dia_ban_id")?;
     kiem_quyen(&mut kn, &ai, dia_ban, false).await?;
     let t = sqlx::query(
         "SELECT t.ho_so_id, t.loai, t.rong, t.cao, t.xoay, t.goc, p.sha256 FROM tn_trang t LEFT JOIN tep p ON p.id = t.tep_id WHERE t.id = $1",
@@ -91,9 +94,10 @@ pub async fn anh_trang(yc: &YeuCau<'_>) -> Kq<TraTep> {
     if xoay != 0 || con_goc {
         return Err(Loi::Nhuong("trang phải nắn / xoay: Pillow dựng"));
     }
+    let ma: Option<String> = hs.try_get("ma")?;
+    ghi_xem(&mut kn, &ai, dia_ban, "tn_ho_so", id, &format!("Ảnh trang {loai}"), ma.as_deref()).await?;
     let tl = response_tep(tep, "image/jpeg")?.dau(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
-    xong(kn).await?;
-    Ok(tl)
+    commit(kn, tl)
 }
 
 #[cfg(test)]

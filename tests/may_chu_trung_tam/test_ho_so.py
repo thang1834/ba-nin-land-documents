@@ -200,6 +200,22 @@ def test_anh_jpeg_theo_quyen(may_khach, vao, dia_ban, da_nhap):
     assert may_khach.get('/api/v1/ra-soat-dong/999999/trang-anh', headers=h).status_code == 404
 
 
+def test_xem_anh_vao_nhat_ky_gop_theo_gio(may_khach, vao, dia_ban, da_nhap, phien):
+    """BM-7: lượt xem ảnh trang một dòng → một dòng `xem_giay_to` mỗi người + dòng + GCN / GT + giờ; lượt lỗi không ghi."""
+    h, h2 = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'}), vao('xem2@gmail.com', quyen={dia_ban.id: 'xem'})
+    duong = f'/api/v1/ra-soat-dong/{da_nhap["HS1#1"]}/anh?trang='
+    for kh, n in ((h, 0), (h, 1), (h, 0), (h, 2), (h2, 1), (h, 9), (vao('la@gmail.com'), 0)):
+        may_khach.get(duong + str(n), headers=kh)
+    phien.expire_all()
+    nk = phien.execute(select(M.NhatKy.email, M.NhatKy.doi_tuong, M.NhatKy.doi_tuong_id, M.NhatKy.dia_ban_id, M.NhatKy.ma, M.NhatKy.sau)
+                       .where(M.NhatKy.hanh_dong == 'xem_giay_to').order_by(M.NhatKy.id)).all()
+    id_ = str(da_nhap['HS1#1'])
+    assert [tuple(x) for x in nk] == [
+        ('xem@gmail.com', 'ra_soat_dong', id_, dia_ban.id, 'HS1', {'giay': 'Ảnh trang GCN', 'ma': 'HS1'}),
+        ('xem@gmail.com', 'ra_soat_dong', id_, dia_ban.id, 'HS1', {'giay': 'Ảnh trang GT', 'ma': 'HS1'}),
+        ('xem2@gmail.com', 'ra_soat_dong', id_, dia_ban.id, 'HS1', {'giay': 'Ảnh trang GCN', 'ma': 'HS1'})]
+
+
 def test_tep_thieu_trong_kho_chi_trang_do_bao_loi(may_khach, vao, dia_ban, da_nhap, kho, phien):
     h = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
     sha = phien.execute(select(M.Tep.sha256).join(M.HoSoTep, M.HoSoTep.tep_id == M.Tep.id).where(M.HoSoTep.ten == 'HS1-GT.pdf')).scalar_one()
