@@ -23,8 +23,8 @@ Loại việc làm được: `ocr` (Bước 4 — scripts/4_ocr_processor.py --d
 scripts/xuat_ban_do.py trên cây tệp của địa bàn, trung_tam/tep_dia_ban.py; tờ vào bảng bản đồ của máy chủ), `doi_ten_doc` / `doi_ten_doi` (Đổi tên theo mã GCN
 trên thư mục nằm ở máy thợ — khai bằng --thu-muc-doi-ten, hoặc thư mục bất kỳ khi chính chủ máy thợ xếp việc; chỉ máy được nhắm mới nhận;
 trung_tam/tho_doi_ten.py), `day_len` (28/11/2026 — đẩy dữ liệu của một địa bàn từ data/ của chính máy này: chạy python -m trung_tam.day_len
-<mã> --may-chu <máy chủ này> --keo-khai-bao bằng phiên app Bá Nin đã đăng nhập ở máy; mặc định chỉ nhận khi máy có data/<tỉnh>/<xã>/thon.json
-— máy quản trị). Tham số: --loai (mặc định mọi loại máy này làm được; tác vụ Task Scheduler ghi cứng danh sách lúc cai-tu-chay — thêm loại mới
+<mã> --may-chu <máy chủ này> --keo-khai-bao bằng phiên app Bá Nin đã đăng nhập ở máy, việc máy chủ tự xếp sau Bước 1 thêm --bo-qua-ban-do;
+mặc định chỉ nhận khi máy có data/<tỉnh>/<xã>/thon.json — máy quản trị — và báo máy chủ các địa bàn đó). Tham số: --loai (mặc định mọi loại máy này làm được; tác vụ Task Scheduler ghi cứng danh sách lúc cai-tu-chay — thêm loại mới
 thì chạy lại cai-tu-chay), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4 —
 việc mang "Hồ sơ xử lý song song" của trang thì theo việc), --mot-lan (làm hết việc đang chờ rồi thoát), --nghi (mặc định 10).
 OCR gọi 9router (18/11/2026): máy chủ chỉ cho quản trị viên xếp và nhắm máy thợ CỦA người xếp — mỗi lần hỏi việc máy thợ báo tên máy và
@@ -726,8 +726,11 @@ def liet_ke_doi_ten(cac_goc):
 
 
 def bao_thong_tin(mc, cac_loai):
+    # 28/11/2026: máy nhận day_len báo thêm các địa bàn nó có data/ — máy chủ chỉ giao việc đẩy cho máy có địa bàn đó (may_tho_day_len)
+    them = {'dia_ban': cac_dia_ban_may()[:200]} if LOAI_DAY_LEN in cac_loai else {}
     try:
-        mc.goi('PUT', '/api/v1/tho/thong-tin', json={'loai': list(cac_loai), 'thu_muc_doi_ten': liet_ke_doi_ten(THU_MUC_DOI_TEN), **ten_may()})
+        mc.goi('PUT', '/api/v1/tho/thong-tin', json={'loai': list(cac_loai), 'thu_muc_doi_ten': liet_ke_doi_ten(THU_MUC_DOI_TEN), **ten_may(),
+                                                    **them})
     except LoiMayChu as e:
         nhat_ky.warning('báo thông tin máy thợ không được: %s', e)
 
@@ -822,29 +825,38 @@ LOAI_DAY_LEN = 'day_len'                # = may_tho.LOAI_DAY_LEN
 MA_DIA_BAN_RE = re.compile(r'[a-z0-9_]+/[a-z0-9_]+')      # = quan_tri.doc_dia_ban_may
 
 
+def cac_dia_ban_may(goc=None):
+    """Mã các địa bàn máy này có dữ liệu (data/<tỉnh>/<xã>/thon.json) → ['tỉnh/xã', …] đã xếp."""
+    return sorted(ma for f in (goc or GOC_DU_AN).glob('data/*/*/thon.json')
+                  if f.is_file() and MA_DIA_BAN_RE.fullmatch(ma := f'{f.parent.parent.name}/{f.parent.name}'))
+
+
 def co_du_lieu_may(goc=None):
     """Máy này có thư mục data/ với ít nhất một địa bàn (data/<tỉnh>/<xã>/thon.json) — máy quản trị: chỉ khi đó máy thợ mặc định nhận
     việc `day_len` (máy thợ khác không có gì để đẩy)."""
-    return any((goc or GOC_DU_AN).glob('data/*/*/thon.json'))
+    return bool(cac_dia_ban_may(goc))
 
 
 def lam_day_len(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
     """Việc `day_len` (28/11/2026 — nút Đẩy dữ liệu từ máy quản trị ở trang Tiến độ, hoặc máy chủ tự xếp sau Bước 1): chạy
     `python -m trung_tam.day_len <mã> --may-chu <máy chủ này> --keo-khai-bao` trên data/ của CHÍNH máy này, bằng phiên app Bá Nin đã đăng
     nhập ở máy (trung_tam/day_len.py tự đọc) — máy thợ tự dựng lệnh, máy chủ chỉ gửi mã địa bàn. → 'xong' | 'loi'. Lượt đẩy có mục không
-    đẩy được (mã thoát 1 sau dòng "Xong: N mục không đẩy được.") vẫn là xong kèm canh_bao."""
+    đẩy được (mã thoát 1 sau dòng "Xong: N mục không đẩy được.") vẫn là xong kèm canh_bao. Chỉ nhận mã có data/<mã>/thon.json (thư mục
+    như data/templates/excel trong git không phải địa bàn — lệnh đẩy sẽ ghi dia_ban.json / thon.json vào đó). tham_so.bo_qua_ban_do (việc
+    máy chủ tự xếp sau Bước 1): thêm --bo-qua-ban-do — không đẩy bản đồ của máy, tránh thay tờ vừa đọc DGN trên web."""
     ts, bat_dau = v['tham_so'] or {}, time.time()
     ma = str(ts.get('ma') or '')
     if not MA_DIA_BAN_RE.fullmatch(ma):
         raise GoiLa(f'mã địa bàn lạ: {ma}')
-    if not (GOC_DU_AN / 'data' / ma).is_dir():
+    if not (GOC_DU_AN / 'data' / ma / 'thon.json').is_file():
         mc.bao_loi(v, f'Máy thợ này ({socket.gethostname()}) không có dữ liệu của địa bàn {ma} (data/{ma}/) — chạy lệnh đẩy ở máy quản trị '
                       'có dữ liệu đó.')
         return 'loi'
     may_chu = CHU.get('may_chu') or str(mc.http.base_url).rstrip('/')
     giu.bao(5, 'Đang đẩy dữ liệu lên máy chủ')
     giu.gia_han_ngay()
-    ma_thoat, log = (chay or chay_script)(['-m', 'trung_tam.day_len', ma, '--may-chu', may_chu, '--keo-khai-bao'], None, ma, giu)
+    lenh = ['-m', 'trung_tam.day_len', ma, '--may-chu', may_chu, '--keo-khai-bao', *(['--bo-qua-ban-do'] if ts.get('bo_qua_ban_do') else [])]
+    ma_thoat, log = (chay or chay_script)(lenh, None, ma, giu)
     if giu.mat.is_set():
         raise MatViec('mất việc lúc đẩy dữ liệu')
     log_gon = (log or '')[-GIU_NHAT_KY:]
