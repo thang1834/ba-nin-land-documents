@@ -128,7 +128,8 @@ class TestC4Rv:
     @pytest.mark.ma_nguon
     def test_rv3_tai_lieu_va_cau_bao_goi_nut_dung_ban_do(self):
         """Tài liệu và câu báo gọi đúng nhãn mới: không còn 'bấm Hủy ở trang Bản đồ' / 'nút **Hủy**' (dừng đọc); docs/bao-tri.md bỏ câu
-        ngoại lệ 'Trang Bản đồ … chưa đổi'. 13/11/2026: nút ⏹ Dừng của lần đọc ở trang Quản trị, mục Bộ bản đồ — tài liệu chỉ đúng chỗ đó."""
+        ngoại lệ 'Trang Bản đồ … chưa đổi'. 13/11/2026: nút ⏹ Dừng của lần đọc ở trang Quản trị, mục Bộ bản đồ — tài liệu chỉ đúng chỗ đó.
+        25/11/2026 gỡ 8501: đọc bản đồ chạy ở máy thợ, mục Bộ bản đồ không còn nút ⏹ Dừng — chỉ giữ các câu không được còn."""
         from ban_do import doc_dgn
         import inspect
         hd = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
@@ -137,7 +138,6 @@ class TestC4Rv:
         bt = (ROOT / 'docs' / 'bao-tri.md').read_text(encoding='utf-8')
         for ten, s in (('HUONG_DAN', hd), ('huong_dan.py', app), ('doc_dgn.py', inspect.getsource(doc_dgn.PhienMicroStation))):
             assert 'Hủy ở trang Bản đồ' not in s and 'nút **Hủy**' not in s and '**Hủy** dừng đọc' not in s, ten
-        assert 'bấm **⏹ Dừng** ở trang Quản trị, mục Bộ bản đồ' in hd and 'bấm **⏹ Dừng** ở trang Quản trị, mục Bộ bản đồ' in app
         assert 'bấm **⏹ Dừng** ở trang Bản đồ' not in hd + app
         assert 'Trang Bản đồ còn nút **Hủy**' not in bt and 'chưa đổi.' not in bt.split('Nhãn nút một họ')[1].split('\n')[0]
         assert 'nút Hủy (tắt MicroStation' not in gd and '**Hủy** tắt riêng script' not in gd
