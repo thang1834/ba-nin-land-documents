@@ -9,8 +9,10 @@
 //! — `KhoTep.mo`), ngày mốc viết khác `yyyy-mm-dd`, đường dẫn tệp `chuan_duong` từ chối (câu có `repr` của Python), tờ bản đồ không giải nén
 //! / đọc được, nội dung base64 lạ, cây tệp có file `bao_cao_ngay/` (hẹn đồng bộ Google Sheet nền — `BackgroundTasks`).
 //!
-//! Ở lại Python (không có dòng trong BANG): `PUT /nhap/dia-ban`, `…/da-lam`, `…/ban-giao`, `…/so-theo-doi`, `…/bao-cao`, `…/don`,
-//! `…/ban-do/phan-loai`, `PUT|GET /nhap/phien-ocr/{id}/bang/{tên}` — xem rust/README.md mục Cửa máy chủ.
+//! Tuyến khác của routers/nhap.py ở file riêng: danh sách đã làm `nhap_da_lam.rs`, sổ bàn giao `nhap_ban_giao.rs`, sổ theo dõi
+//! `nhap_so_theo_doi.rs`, bảng rà soát `nhap_bang_ra_soat.rs` (kéo về: `nhap_keo_bang.rs`), báo cáo Bước 5 đã xuất `nhap_bao_cao.rs`, Bước 1
+//! và quy chủ `nhap_phan_loai.rs`. Ở lại Python (không có dòng trong BANG): `PUT /nhap/dia-ban`, `…/don` — xem rust/README.md mục Cửa máy
+//! chủ.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -75,7 +77,7 @@ pub(super) async fn dia_ban(g: &mut Ghi<'_>, id: i64) -> Kq<()> {
 }
 
 /// `_kho`: chưa đặt TRUNG_TAM_KHO_TEP → 503; đường dẫn tương đối (hai tiến trình khác thư mục chạy) → nhường.
-fn kho(g: &Ghi<'_>) -> Kq<PathBuf> {
+pub(super) fn kho(g: &Ghi<'_>) -> Kq<PathBuf> {
     match &g.app.cau_hinh.kho_tep {
         None => Err(api(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -100,13 +102,13 @@ fn duong_kho(goc: &Path, thu_muc: Option<&str>, sha: &str) -> PathBuf {
 }
 
 /// `KhoTep.co`: trên đĩa, hay đã lên Drive (dấu `.drive/`) khi có token Drive. `sha` đã đúng dạng.
-fn kho_co(g: &Ghi<'_>, goc: &Path, sha: &str) -> bool {
+pub(super) fn kho_co(g: &Ghi<'_>, goc: &Path, sha: &str) -> bool {
     duong_kho(goc, None, sha).is_file() || (g.app.cau_hinh.co_drive && duong_kho(goc, Some(".drive"), sha).is_file())
 }
 
 /// `KhoTep.mo(sha).stat().st_size`: số byte của tệp trên đĩa, giờ sửa đặt lại khi đã quá một giờ (thứ tự dọn bộ đệm). Tệp chỉ còn trên
 /// Drive (bản Python tải về) → nhường.
-fn kho_co_byte(goc: &Path, sha: &str) -> Kq<i64> {
+pub(super) fn kho_co_byte(goc: &Path, sha: &str) -> Kq<i64> {
     let p = duong_kho(goc, None, sha);
     let md = std::fs::metadata(&p).map_err(|_| Loi::Nhuong("tệp không còn trên đĩa (chỉ ở Drive)"))?;
     let bay_gio = SystemTime::now();
@@ -125,7 +127,7 @@ fn kho_co_byte(goc: &Path, sha: &str) -> Kq<i64> {
 }
 
 /// Các sha256 (đúng dạng) chưa có trong kho, xếp như `sorted(set(...))`.
-fn thieu(g: &Ghi<'_>, goc: &Path, cac: &[&str]) -> Vec<String> {
+pub(super) fn thieu(g: &Ghi<'_>, goc: &Path, cac: &[&str]) -> Vec<String> {
     let mut ra: Vec<String> = cac.iter().filter(|s| !kho_co(g, goc, s)).map(|s| (*s).to_string()).collect();
     ra.sort_unstable();
     ra.dedup();
@@ -133,7 +135,7 @@ fn thieu(g: &Ghi<'_>, goc: &Path, cac: &[&str]) -> Vec<String> {
 }
 
 /// LoiApi(409, 'thieu_tep', cau, thieu=[…])
-fn loi_thieu(cau: &str, thieu: Vec<String>) -> Loi {
+pub(super) fn loi_thieu(cau: &str, thieu: Vec<String>) -> Loi {
     api(StatusCode::CONFLICT, "thieu_tep", cau, Some(("thieu", thieu.into())))
 }
 
@@ -154,7 +156,7 @@ fn sach_sau(v: &J) -> J {
 }
 
 /// `a == b` của Python với giá trị đọc từ JSON (dict không kể thứ tự khóa, 1 == 1.0 == True).
-fn bang(a: &J, b: &J) -> Kq<bool> {
+pub(super) fn bang(a: &J, b: &J) -> Kq<bool> {
     Ok(match (a, b) {
         (J::Ds(x), J::Ds(y)) => {
             if x.len() != y.len() {
@@ -186,7 +188,7 @@ fn bang(a: &J, b: &J) -> Kq<bool> {
 
 /// Chữ JSON để ghi cột JSONB (`json.dumps` của SQLAlchemy — JSONB tự xếp khóa, số thực theo repr). Còn `\u0000` (khóa có NUL — `sach_sau`
 /// chỉ lọc giá trị): PostgreSQL từ chối, bản Python trả 500 → nhường trước khi ghi gì (lỗi giữa chừng đã tốn số của bộ đếm id).
-fn jsonb(v: &J) -> Kq<String> {
+pub(super) fn jsonb(v: &J) -> Kq<String> {
     let s = in_ra(&v.v())?;
     if s.contains("\\u0000") {
         return Err(Loi::Nhuong("JSON có NUL: PostgreSQL từ chối"));
@@ -195,7 +197,7 @@ fn jsonb(v: &J) -> Kq<String> {
 }
 
 /// Cột JSONB đọc như `json.loads` (câu SQL chọn `cot::text`). NULL → None.
-fn cot_j(r: &sqlx::postgres::PgRow, ten: &str) -> Kq<Option<J>> {
+pub(super) fn cot_j(r: &sqlx::postgres::PgRow, ten: &str) -> Kq<Option<J>> {
     r.try_get::<Option<String>, _>(ten)?.map(|s| bj::doc(s.as_bytes())).transpose()
 }
 
@@ -252,7 +254,7 @@ pub(super) async fn phat<T: Serialize + Sync>(
 }
 
 /// `ho_so_quet.tep_id`: id của tệp trong bảng `tep` (thêm dòng nếu chưa có).
-async fn tep_id(g: &mut Ghi<'_>, sha: &str, co: i64) -> Kq<i64> {
+pub(super) async fn tep_id(g: &mut Ghi<'_>, sha: &str, co: i64) -> Kq<i64> {
     let id: Option<i64> = sqlx::query_scalar("SELECT id FROM tep WHERE sha256 = $1")
         .bind(sha)
         .fetch_optional(&mut *g.kn)

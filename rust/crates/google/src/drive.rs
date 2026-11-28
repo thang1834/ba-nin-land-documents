@@ -21,6 +21,7 @@ use crate::token::NguonToken;
 pub const MIME_THU_MUC: &str = "application/vnd.google-apps.folder";
 pub const TRUONG_FILE: &str = "id,name,mimeType,parents,size,md5Checksum,sha256Checksum,version,createdTime,modifiedTime,trashed,\
                                ownedByMe,owners(emailAddress),properties,capabilities(canEdit,canTrash)";
+pub const TRUONG_QUYEN: &str = "id,type,emailAddress,role,pendingOwner";
 pub const SO_LAN_THU: u32 = 8;
 pub const NGUONG_NOI_TIEP: u64 = 5 * 1024 * 1024;
 pub const KHOI: u64 = 8 * 1024 * 1024;
@@ -355,6 +356,33 @@ impl<T: NguonToken> Drive<T> {
         }
         let y = YeuCau::moi(Method::PATCH, format!("{}/files/{id}", self.goc())).query(p).json(meta);
         json_cua(&self.goi(y, &[200]).await?)
+    }
+
+    /// `quyen_liet_ke`: các quyền chia sẻ của file (một trang — như bản Python, không lật trang).
+    pub async fn quyen_liet_ke(&self, id: &str) -> Result<Vec<Value>, LoiDrive> {
+        let fields = format!("permissions({TRUONG_QUYEN})");
+        let y = YeuCau::get(format!("{}/files/{id}/permissions", self.goc())).query([("fields", fields.as_str())]);
+        Ok(match json_cua(&self.goi(y, &[200]).await?)?.get("permissions") {
+            Some(Value::Array(ds)) => ds.clone(),
+            _ => Vec::new(),
+        })
+    }
+
+    /// `quyen_tao(file_id, body, gui_thu)`: cấp một quyền; `gui_thu` = Google gửi thư báo kèm link.
+    pub async fn quyen_tao(&self, id: &str, body: &Value, gui_thu: bool) -> Result<Value, LoiDrive> {
+        let y = YeuCau::post(format!("{}/files/{id}/permissions", self.goc()))
+            .query([
+                ("fields", TRUONG_QUYEN),
+                ("sendNotificationEmail", if gui_thu { "true" } else { "false" }),
+            ])
+            .json(body);
+        json_cua(&self.goi(y, &[200]).await?)
+    }
+
+    /// `quyen_bo(file_id, quyen_id)`: bỏ một quyền chia sẻ (không đụng tới file).
+    pub async fn quyen_bo(&self, id: &str, quyen_id: &str) -> Result<(), LoiDrive> {
+        let y = YeuCau::moi(Method::DELETE, format!("{}/files/{id}/permissions/{quyen_id}", self.goc()));
+        self.goi(y, &[200, 204]).await.map(|_| ())
     }
 
     /// Cách bỏ file DUY NHẤT (khôi phục được trong 30 ngày).

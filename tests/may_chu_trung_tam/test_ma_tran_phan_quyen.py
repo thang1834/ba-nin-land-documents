@@ -352,6 +352,7 @@ BANG = {
     'PUT /api/v1/dia-ban/{id_}/ho-so-quet': S(json={'don_vi': 'Thôn ' + DAU_B, 'tep': [{'duong': 'AB 111/GCN.pdf', 'sha256': SHA}]}),
     'PUT /api/v1/dia-ban/{id_}/ho-so-quet/zip': S(content=b'khong phai zip', params={'don_vi': 'Thôn ' + DAU_B}),
     'POST /api/v1/dia-ban/{id_}/ocr': S(json={'don_vi': 'Thôn ' + DAU_B}),
+    'POST /api/v1/dia-ban/{id_}/day-len': QT(),
     'GET /api/v1/dia-ban/{id_}/ocr/tinh-trang': X(params={'don_vi': 'Thôn ' + DAU_B}),
     'POST /api/v1/dia-ban/{id_}/ocr/tao-lai': S(json={'phien': 'phien_b'}),
     'GET /api/v1/tho/viec/{id_}/goi': THO(),

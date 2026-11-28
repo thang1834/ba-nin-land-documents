@@ -23,7 +23,7 @@ export interface NhacBanDo { id: number; cau: string; muc: 'success' | 'warning'
 /** Mã trang (Trang.ma) của từng loại việc — vòng quay ở thanh bên và nút "Mở trang" của thông báo dẫn về đó. */
 export const TRANG_CUA_LOAI: Record<string, string> = {
   buoc_1: 'luong_excel', buoc_2: 'luong_excel', ocr: 'luong_ocr', bao_cao: 'ra_soat_ocr', doi_ten_doc: 'doi_ten_gcn', doi_ten_doi: 'doi_ten_gcn',
-  doc_ban_do: 'quan_tri',
+  doc_ban_do: 'quan_tri', day_len: 'tien_do',
 }
 const DUONG_RIENG: Record<string, string> = { doc_ban_do: '/quan_tri/bo_ban_do' }
 const NHAN_RIENG: Record<string, string> = { bao_cao: 'Bước 5 — Báo cáo Excel' }
