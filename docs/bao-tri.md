@@ -339,6 +339,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | VH-5: nâng bản vá 10 gói pip, 4 gói ui/web, 2 gói vo_app theo tra cứu 30 ngày (≥ 7 ngày tuổi) (#870) |
 | 29/11/2026 | Nhập đơn: gợi ý địa chỉ thửa ở địa bàn phường ghi "TDP <tên>, Phường …" thay "Thôn" (ra_soat.dia_chi_cac_thon + bản Rust); bảng Có chung quyền không bị co về cao 0 ở mẫu nhiều thửa (#871) |
 | 29/11/2026 | C3: form dòng Rà soát OCR sang UFormField / UInput / UToggleGroup / UTooltip (#873) |
+| 29/11/2026 | C4: form Nhập đơn sang UFormField / UToggleGroup / UTooltip (#874) |
 
 ---
 
