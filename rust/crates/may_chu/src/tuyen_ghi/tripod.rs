@@ -7,6 +7,7 @@
 //! - POST …/tripod/chup (máy tính, ≤ 30 giây): chạy đến cùng dù khách ngắt (bản Python không bị hủy), rồi bỏ lệnh.
 //!
 //! Ở lại Python: nhận ảnh của lệnh (POST /tripod/lenh/{id}/anh — trang hồ sơ qua chuẩn hóa ảnh). Báo lỗi (…/loi): tripod_loi.rs.
+//! Nhật ký (27/11/2026, đối tượng `tripod`): Bật, Tắt, Ra lệnh chụp — như bản Python; lượt hỏi lệnh không ghi.
 
 use std::time::Duration;
 
@@ -28,6 +29,8 @@ use crate::csdl::json;
 use crate::json_py::{J, chu_so};
 use crate::loi_api::{Kq, Loi, api, khong_co};
 
+/// routers/tripod.DOI_TUONG (nhật ký)
+pub(super) const DOI_TUONG: &str = "tripod";
 /// trung_tam/tripod.BUOC: giây giữa hai lần hỏi CSDL của một lượt chờ.
 const BUOC: Duration = Duration::from_millis(100);
 /// tripod.NHIP_GIAY
@@ -142,6 +145,12 @@ pub async fn bat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         Some(r) if r.try_get::<Option<i64>, _>("thiet_bi_id")?.is_some_and(|x| x != tb) => r.try_get::<String, _>("ten")?,
         _ => String::new(),
     };
+    let sau = if thay.is_empty() {
+        json!({"dien_thoai": ten})
+    } else {
+        json!({"dien_thoai": ten, "thay": thay})
+    };
+    g.nhat_ky_v("bat", DOI_TUONG, None, None, Some(sau.to_string()), Some(id)).await?;
     Ok(tra_tho(
         StatusCode::OK,
         serde_json::to_vec(&json!({"ok": true, "thay": thay})).map_err(|_| Loi::Nhuong("JSON"))?,
@@ -160,6 +169,8 @@ pub async fn tat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     .bind(g.ai.thiet_bi_id)
     .execute(&mut *g.kn)
     .await?;
+    let sau = json!({"dien_thoai": ten_tb(g).await?});
+    g.nhat_ky_v("tat", DOI_TUONG, None, None, Some(sau.to_string()), Some(id)).await?;
     Ok(tra_tho(StatusCode::OK, br#"{"ok":true}"#.to_vec()))
 }
 
@@ -333,14 +344,12 @@ pub async fn chup(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         let Some(don_id) = don_mo_id else {
             return Err(sai("Thiếu đơn đang mở.", "don_mo_id"));
         };
-        let r = sqlx::query("SELECT nguoi_dung_id, dia_ban_id, dong_luc IS NOT NULL AS dong FROM don_mo WHERE id = $1")
+        let r = sqlx::query("SELECT dia_ban_id, dong_luc IS NOT NULL AS dong FROM don_mo WHERE id = $1")
             .bind(don_id)
             .fetch_optional(&mut *g.kn)
             .await?;
         let khong = || khong_co("Không có đơn đang mở này.");
-        let r = r
-            .filter(|r| r.try_get::<i64, _>("nguoi_dung_id").ok() == Some(g.ai.nguoi_id))
-            .ok_or_else(khong)?;
+        let r = r.ok_or_else(khong)?; // đơn đang mở của ai cũng được (27/11/2026)
         let don_dia_ban: i64 = r.try_get("dia_ban_id")?;
         g.kiem_quyen(don_dia_ban, true).await?;
         if r.try_get::<bool, _>("dong")? {
@@ -445,6 +454,15 @@ pub async fn chup(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             api(StatusCode::CONFLICT, "tripod_chua_san_sang", cau("CAU_CHUA_CO"), None)
         });
     }
+    g.nhat_ky_v(
+        "ra_lenh_chup",
+        DOI_TUONG,
+        None,
+        None,
+        Some(json!({"chup": nhan}).to_string()),
+        Some(id),
+    )
+    .await?;
     let be = g.app.be.clone();
     let cua = (id, g.ai.nguoi_id);
     // việc chờ chạy riêng: khách ngắt vẫn chờ đến cùng rồi bỏ lệnh, như bản Python
