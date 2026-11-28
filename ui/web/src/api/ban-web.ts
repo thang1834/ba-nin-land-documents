@@ -13,12 +13,10 @@
 // lần đưa bản giao diện mới, ảnh lấy từ bộ đệm mang mã CŨ, trang tưởng có bản mới, tải lại, rồi lại gặp đúng ảnh đó → lặp mãi. Từ đó
 // header chỉ là GỢI Ý (goiYBanWeb): mã lệch thì hỏi lại GET /api/v1/web/ban (no-store) — máy chủ thật sự phục vụ mã khác mới là bản
 // mới; mã hỏi lại thấy không phải bản đang phục vụ thì nhớ để thôi hỏi.
-// 28/11/2026 (docs/ke-hoach-cai-thien.md UX-8): tải lại vì bản mới (tự tải ngầm + nút Tải lại của thông báo) qua taiLaiBanMoi — bỏ
-// khung trang đã lưu cho lúc mất mạng (KHO_VO của ngoai-tuyen.ts) nhưng giữ dữ liệu bản đồ đã lưu (KHO_API) và các bản nháp; tự tải
-// ngầm lúc tab đang hiện chờ thêm một khoảng lệch ngẫu nhiên 0–LECH_MS riêng mỗi tab (nhiều tab không cùng tải lại một lúc sau lần đưa
-// bản mới — đỡ cho máy chủ, KT-2). Tab vừa hiện lại vẫn tải ngay (lúc an toàn nhất, các tab hiện lại vốn lệch nhau).
+// 28/11/2026 (docs/ke-hoach-cai-thien.md UX-8): tự tải ngầm lúc tab đang hiện chờ thêm một khoảng lệch ngẫu nhiên 0–LECH_MS riêng
+// mỗi tab (nhiều tab không cùng tải lại một lúc sau lần đưa bản mới — đỡ cho máy chủ, KT-2). Tab vừa hiện lại vẫn tải ngay (lúc an
+// toàn nhất, các tab hiện lại vốn lệch nhau). Tải lại không xóa khung trang ngoại tuyến trước: luuVo thay khi trang mới đã tải được.
 import { reactive } from 'vue'
-import { boKhungTrang } from './ngoai-tuyen'
 
 export const META_BAN = 'banin-ban-web'
 export const HEADER_BAN = 'X-BaNin-Ban-Web'
@@ -73,14 +71,6 @@ export function goiYBanWeb(ma: string | null | undefined, kiem: () => Promise<bo
     .finally(() => { dangHoiLai = null })
 }
 
-/** Tải lại để dùng bản mới: bỏ khung trang đã lưu (bộ đệm bản đồ, bản nháp giữ nguyên) rồi tải lại; bỏ không được vẫn tải lại. */
-export async function taiLaiBanMoi(boKhung: () => Promise<void> = boKhungTrang, taiLai: () => void = () => window.location.reload()) {
-  try {
-    await boKhung()
-  } catch { /* bỏ qua: luuVo bỏ khung cũ khi mã bản đổi */ }
-  taiLai()
-}
-
 /** Chỉ cho test: quên các mã đã hỏi lại. */
 export function _quenGoiY() {
   maKhongPhaiMoi.clear()
@@ -116,7 +106,7 @@ function ngheThaoTacCuaSo(f: () => void) {
 export function ganTheoDoiBanWeb(mt: Partial<MoiTruong> = {}): () => void {
   const doc: DocTheoDoi = mt.doc ?? document
   const hoi = mt.hoi ?? (() => kiemBanWeb())
-  const taiLai = mt.taiLai ?? (() => { void taiLaiBanMoi() })
+  const taiLai = mt.taiLai ?? (() => window.location.reload())
   const conViecDo = mt.conViecDo ?? (() => false)
   const hen = mt.hen ?? ((f: () => void, ms: number) => setInterval(f, ms))
   const huyHen = mt.huyHen ?? ((id: unknown) => clearInterval(id as ReturnType<typeof setInterval>))
