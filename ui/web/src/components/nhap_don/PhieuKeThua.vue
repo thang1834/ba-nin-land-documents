@@ -119,6 +119,7 @@ defineExpose({ datLai })
               Đọc bằng {{ CAU_NGUON[kq.nguon] }}: {{ dong.length }} dòng<template v-if="soNghi">, {{ soNghi }} dòng có ô tô vàng cần so với phiếu</template>.
               Sửa thẳng trong bảng; bỏ chọn dòng không muốn đưa vào đơn.
             </p>
+            <!-- không chia trang có chủ đích: lưới sửa Tờ / Thửa dò từng dòng với phiếu giấy (tối đa 10 trang), cuộn trong khung -->
             <BangDuLieu v-if="dong.length" v-model:chon="chon" :cot="cot" :dong="dong" khoa-dong="khoa" :co-trang="0" khong-tim cao="45vh"
                         :nhan-dong="d => `dòng ${d.stt ?? ''}`" nhan-chon="Đưa vào">
               <template #o-phieu="{ dong: d }">

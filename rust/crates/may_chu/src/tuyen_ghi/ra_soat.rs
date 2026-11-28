@@ -790,7 +790,7 @@ pub async fn dang_lam(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     super::tra(StatusCode::OK, &Ra { nguoi })
 }
 
-/// DELETE /api/v1/dia-ban/{id}/dang-lam?tab= — tab rời trang (204). Như bản Python: không kiểm địa bàn / quyền.
+/// DELETE /api/v1/dia-ban/{id}/dang-lam?tab= — tab rời trang (204). Như tuyến PUT: địa bàn phải có, người gọi phải có quyền xem.
 pub async fn roi_dang_lam(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let id = g.id()?;
     let mut t = Than::rong();
@@ -804,6 +804,14 @@ pub async fn roi_dang_lam(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         _ => t.sai("tab"),
     }
     t.xong()?;
+    let co: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM dia_ban WHERE id = $1)")
+        .bind(id)
+        .fetch_one(&mut *g.kn)
+        .await?;
+    if !co {
+        return Err(khong_co("Không có địa bàn này."));
+    }
+    g.kiem_quyen(id, false).await?;
     dat_dang_lam(g, id, tab.as_deref().unwrap_or_default(), None).await?;
     Ok(tra_tho(StatusCode::NO_CONTENT, Vec::new(), false))
 }
