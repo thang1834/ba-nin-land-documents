@@ -406,14 +406,20 @@ pub async fn tim(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         ));
     }
     let (kieu, ts) = doan_kieu(&chu)?;
+    // kiểu tên mà không còn từ nào (chỉ gõ dấu tổ hợp): mọi nhóm rỗng, như bản Python
+    let khong_tu = matches!(&ts, Kieu::Ten(t) if t.is_empty());
     let mut nhom = Vec::new();
     for &ma in TIM_NHOM {
-        let (ds, con_nua) = match ma {
-            "tiep_nhan" => tiep_nhan(&mut kn, id, &ts).await?,
-            "nhap_don" => nhap_don(&mut kn, id, &ts).await?,
-            "ra_soat_ocr" => ra_soat(&mut kn, id, &ts).await?,
-            "so_theo_doi" => so_theo_doi(&mut kn, id, &ts).await?,
-            _ => return Err(Loi::Nhuong("nhóm tìm chưa có bản Rust")),
+        let (ds, con_nua) = if khong_tu {
+            (Vec::new(), false)
+        } else {
+            match ma {
+                "tiep_nhan" => tiep_nhan(&mut kn, id, &ts).await?,
+                "nhap_don" => nhap_don(&mut kn, id, &ts).await?,
+                "ra_soat_ocr" => ra_soat(&mut kn, id, &ts).await?,
+                "so_theo_doi" => so_theo_doi(&mut kn, id, &ts).await?,
+                _ => return Err(Loi::Nhuong("nhóm tìm chưa có bản Rust")),
+            }
         };
         nhom.push(Nhom { ma, ds, con_nua });
     }

@@ -157,6 +157,8 @@ def test_theo_ten_khong_dau(phien, may_khach, vao, hai_dia_ban):
         assert nhom['tiep_nhan']['ds'] == []
     assert len(_tim(may_khach, h, a.id, 'hoa')[1]['nhap_don']['ds']) == 1    # tên lưu NFD vẫn khớp
     assert len(_tim(may_khach, h, a.id, 'van duc')[1]['nhap_don']['ds']) == 2
+    kieu, nhom = _tim(may_khach, h, a.id, '́́')                # chỉ dấu tổ hợp: không còn từ nào → mọi nhóm rỗng
+    assert kieu == 'ten' and all(n['ds'] == [] and n['con_nua'] is False for n in nhom.values())
 
 
 def test_gioi_han_moi_nhom_va_con_nua(phien, may_khach, vao, hai_dia_ban):

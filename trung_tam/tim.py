@@ -197,6 +197,7 @@ def tim(phien, db_id, q):
     kieu, ts = doan_kieu(q)
     nhom = []
     for ma in NHOM:
-        ds, con = _HAM[ma](phien, db_id, kieu, ts)
+        # kiểu tên mà không còn từ nào (chỉ gõ dấu tổ hợp): không có gì để khớp — không trả mọi dòng của địa bàn
+        ds, con = _HAM[ma](phien, db_id, kieu, ts) if kieu != 'ten' or ts else ([], False)
         nhom.append({'ma': ma, 'ds': ds, 'con_nua': con})
     return {'kieu': kieu, 'nhom': nhom}
