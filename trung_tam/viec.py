@@ -185,8 +185,10 @@ def bao_loi(phien, thiet_bi_id, id_, lan_nhan, cau, thu_lai=False, ket_qua=None)
 
 def tra_lai(phien, thiet_bi_id, id_, lan_nhan, cau=CAU_DUNG):
     """Máy đang giữ việc dừng giữa chừng (SIGTERM — trung_tam/lam_viec.py): trả việc về `cho` ngay để lượt nhận sau làm lại, không chờ
-    hết hạn thuê. Không tính là một lần ngừng (so_lan_nhan giữ nguyên, quy tắc SO_LAN_TOI_DA chỉ xét việc quá hạn). → True; máy không
-    còn giữ đúng lần nhận đó (đã xong / lỗi / hủy / máy khác nhận) hay không có việc → False, không ghi gì."""
+    hết hạn thuê. so_lan_nhan giữ nguyên ở đây nhưng lượt nhận sau vẫn cộng 1 như mọi lần nhận — so_lan_nhan cũng là mã lần nhận chống
+    máy cũ ghi đè, nên không lùi lại được; vì vậy lần dừng êm VẪN tính vào trần SO_LAN_TOI_DA (xét lúc việc quá hạn thuê / báo lỗi thử
+    lại): dừng êm 2 lần rồi máy chết 1 lần thì việc thành `loi`. → True; máy không còn giữ đúng lần nhận đó (đã xong / lỗi / hủy / máy
+    khác nhận) hay không có việc → False, không ghi gì."""
     try:
         v = _dang_giu(phien, thiet_bi_id, id_, lan_nhan)
     except LoiApi:
