@@ -220,7 +220,7 @@ git merge --abort              # bỏ nếu gỡ sai
 
 | Chỗ hay xung đột | Cách gỡ |
 |---|---|
-| Số test trong `README.md` | Sau khi trộn, đếm lại: `python -X utf8 -m pytest tests/ --collect-only -q`, ghi số mới (`test_tai_lieu_khop_ma` kiểm số này). |
+| Số test trong `README.md` | Sau khi trộn, đếm lại: `python -X utf8 -m pytest tests/ --collect-only -q -rs`, ghi số mới (`test_tai_lieu_khop_ma` kiểm số này) — có dòng `SKIPPED` (file test bị bỏ vì thiếu thư viện, vd `cv2`) hay mã thoát ≠ 0 thì số sai, cài đủ thư viện rồi đếm lại. |
 | Bảng mốc quyết định `docs/bao-tri.md` mục 7 | Giữ dòng của cả hai phía, xếp theo ngày. |
 | `ui/web/dist/**` (đánh dấu `binary`, không gộp được) | Nhánh không nên có `dist`; lấy bản của main: `git checkout origin/main -- ui/web/dist`. |
 | `ui/web/package-lock.json`, `constraints.txt` | Lấy bản main, rồi cài / ghim lại đúng gói nhánh mình thêm (`npm install <gói>@<bản>`, sửa dòng ghim) — không sửa tay lock. |

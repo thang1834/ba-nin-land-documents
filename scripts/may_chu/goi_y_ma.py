@@ -134,10 +134,8 @@ def _quyet_dinh(phieu, loi, cac_dong):
             'phieu': {m: {'phieu': so_phieu[m], 'diem': round(diem[m], 3), 'sach': sach[m]} for m in xep[:3]}}
 
 
-def doc_ma(anh, luong=2, *, dong=None):
-    """→ {'ma', 'can_kiem', 'ung_vien', 'ly_do', 'phieu'} (+ 'khung': vị trí mã trên ảnh, xem _khung_cua_ma — chỉ khi đọc ảnh thật).
-    anh: bytes JPEG / ảnh PIL trang GCN đầu. dong (test): kết quả khung_dong sẵn — một danh sách dòng (coi là một biến thể) hoặc
-    {tên biến thể: dòng}."""
+def _doc_ma_mot_luot(anh, luong=2, *, dong=None):
+    """Một lượt đọc mã trên một ảnh (các biến thể đứng, rồi xoay) — doc_ma gọi một lần, hoặc hai lần khi tiền xử lý (CN-10)."""
     if dong is not None:
         cac = dong if isinstance(dong, dict) else {'toan': dong}
         return _quyet_dinh({bt: _phieu_cua_bien_the(d) for bt, d in cac.items()}, False, list(cac.values()))
@@ -161,6 +159,50 @@ def doc_ma(anh, luong=2, *, dong=None):
             break
     kq = _quyet_dinh(phieu, loi, list(dong_cua.values()))
     kq['khung'] = _khung_cua_ma(kq['ma'], dong_cua) if kq['ma'] else None
+    return kq
+
+
+# Tiền xử lý có điều kiện (CN-10, 28/11/2026 — ocr/tien_xu_ly.py, số đo docs/cac-buoc.md mục Tiền xử lý ảnh điện thoại trước RapidOCR):
+# chỉ khi lượt thường CHƯA CHẮC (lý do dưới đây) mới đọc thêm một lượt trên ảnh đã tiền xử lý; lấy lượt đó khi nó chắc, hoặc khi lượt
+# thường không ra mã nào. config.TIEN_XU_LY_ANH_MA: '' = tắt (mặc định); 'theo_chi_so' = chỉ khi ảnh xấu theo chỉ số rẻ, áp phép ứng với
+# lý do xấu; tên một phép của tien_xu_ly.PHEP (vd 'khu_nhieu' — tốt nhất trên bộ chuẩn) = áp phép đó mỗi lần lượt thường chưa chắc.
+LY_DO_THU_TIEN_XU_LY = {'khong_doc_duoc', 'mot_phieu', 'diem_thap', 'sua_chu_so', 'nhieu_ung_vien', 'bien_the_loi'}
+
+
+def _doc_lai_tien_xu_ly(anh, kq, luong, che_do):
+    from ocr import tien_xu_ly
+    try:
+        img = toa_do._anh(anh)
+        if che_do == 'theo_chi_so':
+            cs = tien_xu_ly.chi_so(img)
+            ly_do = tien_xu_ly.ly_do_xau(cs)
+            if not ly_do:
+                return kq
+            sua = tien_xu_ly.tien_xu_ly(img, ly_do, cs)
+        elif che_do in tien_xu_ly.PHEP:
+            ly_do = [che_do]
+            sua = tien_xu_ly.ap_dung(img, che_do)
+        else:                                      # giá trị lạ trong config: như tắt
+            return kq
+    except Exception:                              # ảnh lạ: giữ lượt thường
+        return kq
+    kq2 = _doc_ma_mot_luot(sua, luong)
+    if kq2['can_kiem'] and (kq['ma'] or not kq2['ma']):
+        return kq
+    if sua.size != img.size or 'nghieng' in ly_do:    # ảnh đã xoay / phóng: khung theo ảnh mới — trang Đổi tên lấy cả trang
+        kq2['khung'] = None
+    kq2['tien_xu_ly'] = ly_do
+    return kq2
+
+
+def doc_ma(anh, luong=2, *, dong=None):
+    """→ {'ma', 'can_kiem', 'ung_vien', 'ly_do', 'phieu'} (+ 'khung': vị trí mã trên ảnh, xem _khung_cua_ma — chỉ khi đọc ảnh thật;
+    + 'tien_xu_ly': [lý do ảnh xấu | tên phép] khi kết quả lấy từ lượt đọc trên ảnh đã tiền xử lý). anh: bytes JPEG / ảnh PIL trang
+    GCN đầu. dong (test): kết quả khung_dong sẵn — một danh sách dòng (coi là một biến thể) hoặc {tên biến thể: dòng}."""
+    kq = _doc_ma_mot_luot(anh, luong, dong=dong)
+    che_do = getattr(config, 'TIEN_XU_LY_ANH_MA', '')
+    if dong is None and che_do and kq['can_kiem'] and kq['ly_do'] in LY_DO_THU_TIEN_XU_LY:
+        return _doc_lai_tien_xu_ly(anh, kq, luong, che_do)
     return kq
 
 
@@ -221,7 +263,7 @@ def goi_y_ma(anh, luong=2, *, dong=None):
 
 try:                                              # BANIN_MA_RUST=1 / so: đọc mã bìa cả đường bằng Rust (scripts/ocr_rust.py); tắt (mặc định) thì nguyên hàm
     import ocr_rust as _ocr_rust
-    doc_ma = _ocr_rust.chon_doc_ma(doc_ma, td=vars(toa_do))
+    _doc_ma_mot_luot = _ocr_rust.chon_doc_ma(_doc_ma_mot_luot, td=vars(toa_do))   # cả lượt tiền xử lý (ảnh đã sửa) đi cùng đường
     doc_ma_vung = _ocr_rust.chon_doc_ma_vung(doc_ma_vung, td=vars(toa_do))
 except ImportError:
     pass

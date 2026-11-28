@@ -1,5 +1,5 @@
 """Đưa phần Rust lên máy chủ thật, ở trạng thái tắt sẵn (trung_tam/trien_khai: dua_len.py --rust-ci / --chi-in, van_hanh.py rust …,
-cap_nhat.sh, banin-cua.service, .github/workflows/rust.yml). Không chạm máy thật: lệnh ssh / scp / gh / systemctl giả, thư mục máy chủ
+cap_nhat.sh, banin-cua.service, .github/workflows/arm64.yml). Không chạm máy thật: lệnh ssh / scp / gh / systemctl giả, thư mục máy chủ
 dựng dưới tmp_path, đoạn bash chạy bằng bash của máy (Git Bash trên Windows) với chương trình giả. Liên kết mềm hien_tai / truoc: máy
 không tạo được (Windows không quyền) thì thay bằng bảng giả cùng hành vi."""
 
@@ -28,7 +28,7 @@ def _nap(ten):
 
 
 def _bo(d, cay=CAY, commit='0123456789abcdef0123456789abcdef01234567', tep=None):
-    """Bộ Rust giả dạng artifact rust.yml."""
+    """Bộ Rust giả dạng artifact arm64.yml."""
     d.mkdir(parents=True, exist_ok=True)
     for t in tep or ('banin', 'banin-may-chu', 'banin-phu-phan-loai', 'libbanin_loi.so'):
         (d / t).write_bytes(f'nhi phan {t} {commit[:4]}'.encode())
@@ -95,7 +95,7 @@ def test_dua_len_rust_ci_bo_hong_thi_dung_truoc_khi_gui(dl, tmp_path, hong):
 
 
 SHA_CHAY = '0123456789abcdef0123456789abcdef01234567'         # = commit mặc định của _bo
-RUN_TOT = {'id': 4, 'event': 'push', 'head_branch': 'main', 'path': '.github/workflows/rust.yml', 'head_sha': SHA_CHAY,
+RUN_TOT = {'id': 4, 'event': 'push', 'head_branch': 'main', 'path': '.github/workflows/arm64.yml', 'head_sha': SHA_CHAY,
            'repository': {'id': 7}, 'head_repository': {'id': 7}}
 
 
@@ -131,9 +131,10 @@ def test_dua_len_rust_ci_tai_bang_gh_dung_lan_chay_main_moi_nhat(dl, tmp_path):
 
 
 @pytest.mark.parametrize('sua', [{'event': 'pull_request'}, {'head_branch': 'claude/x'}, {'head_repository': {'id': 99}},
-                                 {'path': '.github/workflows/khac.yml'}, {'repository': None}, 'commit'])
+                                 {'path': '.github/workflows/khac.yml'}, {'path': '.github/workflows/rust.yml'}, {'repository': None},
+                                 'commit'])
 def test_dua_len_rust_ci_khong_nhan_bo_sai_nguon_goc(dl, sua):
-    """Artifact phải của lần chạy push / chạy tay trên main của chính kho, đúng rust.yml, NGUON ghi đúng commit lần chạy đó (bản rà soát
+    """Artifact phải của lần chạy push / chạy tay trên main của chính kho, đúng arm64.yml (28/11/2026 — trước ở rust.yml), NGUON ghi đúng commit lần chạy đó (bản rà soát
     bảo mật 23/11/2026: PR từ fork có nhánh tên main, workflow do PR sửa, cũng tạo được artifact cùng tên)."""
     run = {**RUN_TOT, **(sua if isinstance(sua, dict) else {})}
     tai = (lambda d: _bo(d, commit='f' * 40)) if sua == 'commit' else None
@@ -154,9 +155,54 @@ def test_dua_len_rust_ci_thieu_bo_van_dua_python(dl, capsys, kieu):
     dl.gia_gh = gh
     dl.main([*CHUNG, '--rust-ci'])
     ra = capsys.readouterr().out
-    assert 'KHÔNG gửi kèm bộ Rust' in ra and ('Run workflow' in ra if kieu == 'khong_co' else 'gh auth status' in ra)
+    assert 'KHÔNG gửi kèm bộ Rust' in ra and ('gh workflow run arm64.yml --ref main,' in ra if kieu == 'khong_co' else 'gh auth status' in ra)
     assert [c[-1] for c in dl.lenh if c[0] == 'scp'] == ['ubuntu@may:/tmp/banin-ma.tar.gz']
     assert 'banin-rust' not in dl.lenh[-1][-1] and dl.lenh[-1][-1].endswith('cap_nhat.sh abc1234')
+
+
+KHO_PHU = 'chu-phu/kho.ci_1'
+
+
+def test_dua_len_rust_ci_repo_tai_tu_kho_khac(dl, capsys):
+    """--rust-ci-repo OWNER/REPO (28/11/2026, kho phụ chạy arm64.yml): mọi lệnh gh trỏ thẳng kho đó, vẫn kiểm nguồn gốc / cây rust/."""
+    dl.gia_gh = _gh_tai('banin-rust-oracle-abc1234', RUN_TOT)
+    dl.main([*CHUNG, '--rust-ci', '--rust-ci-repo', KHO_PHU])
+    gh = [c for c in dl.lenh if c[0] == 'gh']
+    assert gh[0][:5] == ['gh', 'api', '-X', 'GET', f'repos/{KHO_PHU}/actions/artifacts']
+    assert gh[1] == ['gh', 'api', f'repos/{KHO_PHU}/actions/runs/4']
+    assert gh[2][:6] == ['gh', 'run', 'download', '4', '-R', KHO_PHU]
+    assert 'banin-may-chu' in dl.tar and '-C /opt/banin/moi/rust' in dl.lenh[-1][-1]
+    # lần chạy của kho phụ cũng phải đúng arm64.yml trên main
+    dl.lenh.clear()
+    dl.gia_gh = _gh_tai('banin-rust-oracle-abc1234', {**RUN_TOT, 'event': 'pull_request'})
+    with pytest.raises(SystemExit, match='Dừng'):
+        dl.main([*CHUNG, '--rust-ci', '--rust-ci-repo', KHO_PHU])
+    assert not any(c[0] in ('scp', 'ssh') for c in dl.lenh)
+
+
+@pytest.mark.parametrize('kieu', ['khong_co', 'khong_gh'])
+def test_dua_len_rust_ci_repo_thieu_bo_noi_kho(dl, capsys, kieu):
+    def gh(ds_lenh):
+        if kieu == 'khong_gh':
+            raise FileNotFoundError('gh')
+        return subprocess.CompletedProcess(ds_lenh, 0, '{"artifacts": []}', '')
+    dl.gia_gh = gh
+    dl.main([*CHUNG, '--rust-ci', '--rust-ci-repo', KHO_PHU])
+    ra = capsys.readouterr().out
+    assert 'KHÔNG gửi kèm bộ Rust' in ra
+    assert (f'gh workflow run arm64.yml --ref main -R {KHO_PHU},' in ra if kieu == 'khong_co'
+            else f'kho {KHO_PHU}: gh auth switch' in ra and 'GH_TOKEN' in ra)
+
+
+@pytest.mark.parametrize('sai', [['--rust-ci-repo', KHO_PHU], ['--rust-ci', '--rust-ci-repo', 'khong-gach'],
+                                 ['--rust-ci', '--rust-ci-repo', 'a/b/c'], ['--rust-ci', '--rust-ci-repo', 'á/b'],
+                                 ['--rust-ci', '--rust-ci-repo='], 'thu_muc'])
+def test_dua_len_rust_ci_repo_sai_thi_bao_loi(dl, tmp_path, capsys, sai):
+    if sai == 'thu_muc':
+        sai = ['--rust-ci', str(_bo(tmp_path / 'bo')), '--rust-ci-repo', KHO_PHU]
+    with pytest.raises(SystemExit):
+        dl.main([*CHUNG, *sai])
+    assert '--rust-ci-repo' in capsys.readouterr().err and dl.lenh == []
 
 
 def test_dua_len_chi_in_khong_goi_may_chu_hay_github(dl, capsys):
@@ -607,17 +653,29 @@ def test_cap_nhat_lenh_van_hanh_qua_vo_khi_da_bat_rust(tmp_path, rust, vo, ma_le
         assert (cau in r.stdout) == bool(ma_lenh) and not thang.exists()
 
 
+def _wf(ten):
+    return yaml.safe_load((GOC / '.github' / 'workflows' / ten).read_text(encoding='utf-8'))
+
+
 def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
     vh, dl = _nap('van_hanh'), _nap('dua_len')
     assert tuple(vh.NHI_PHAN) == dl.BO_RUST
-    wf = yaml.safe_load((GOC / '.github' / 'workflows' / 'rust.yml').read_text(encoding='utf-8'))
+    wf = _wf('rust.yml')
     tren = wf.get('on') or wf[True]
     assert 'workflow_dispatch' in tren
     # 25/11/2026 CI chạy theo đợt (tạm, docs/bao-tri.md mục 3b): chỉ chạy tay. Khi trả lại trigger thì phải đủ push main + pull_request
     if 'push' in tren or 'pull_request' in tren:
         assert tren['push']['branches'] == ['main'] and 'pull_request' in tren
     assert wf['permissions'] == {'contents': 'read'}
-    buoc = wf['jobs']['python-arm64']['steps']
+    # 28/11/2026: bộ Oracle ở workflow riêng arm64.yml (chạy được ở kho phụ); rust.yml không còn việc trên máy GitHub
+    assert list(wf['jobs']) == ['may-rieng']
+    a64 = _wf('arm64.yml')
+    assert (a64.get('on') or a64[True]) == {'workflow_dispatch': None} and a64['permissions'] == {'contents': 'read'}
+    assert list(a64['jobs']) == ['python-arm64'] and a64['jobs']['python-arm64']['runs-on'] == 'ubuntu-24.04-arm'
+    assert dl.WORKFLOW_ARM64 == '.github/workflows/arm64.yml'
+    # kho phụ không có máy chạy riêng: dung-dist.yml (tự chạy khi đẩy main) chỉ chạy ở kho chính
+    assert _wf('dung-dist.yml')['jobs']['dist']['if'] == "github.repository == 'thang1834/ba-nin-land-documents'"
+    buoc = a64['jobs']['python-arm64']['steps']
     goi = next(b for b in buoc if b.get('id') == 'goi')['run']
     for t in dl.BO_RUST:
         assert t in goi
@@ -627,7 +685,7 @@ def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
     assert tai['if'] == "github.event_name != 'pull_request'" and tai['with']['retention-days'] == 90
     # 23/11/2026: kiểm chạy trên máy chạy riêng (mọi sự kiện); bộ Oracle cần máy ARM của GitHub (tính phí) nên chỉ khi bấm tay
     assert wf['jobs']['may-rieng']['runs-on'] == ['self-hosted', 'Windows']
-    assert wf['jobs']['python-arm64']['if'] == "github.event_name == 'workflow_dispatch'"
+    assert a64['jobs']['python-arm64']['if'] == "github.event_name == 'workflow_dispatch'"
     # main: mỗi lần chạy một nhóm — cùng nhóm thì GitHub hủy lượt đang chờ, cây rust/ của lần gộp ở giữa không có bộ
     assert 'github.run_id' in wf['concurrency']['group'] and 'github.ref' in wf['concurrency']['group']
 
@@ -640,13 +698,48 @@ def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
 def test_ci_kiem_nhi_phan_musl_tinh_arm64(tmp_path, ra, dat):
     """Vòng kiểm `file` trong bước gói bộ Oracle, chạy bằng bash với `file` giả trả đúng dòng của máy CI."""
     bash = _bash()
-    wf = yaml.safe_load((GOC / '.github' / 'workflows' / 'rust.yml').read_text(encoding='utf-8'))
-    goi = next(b for b in wf['jobs']['python-arm64']['steps'] if b.get('id') == 'goi')['run'].splitlines()
+    goi = next(b for b in _wf('arm64.yml')['jobs']['python-arm64']['steps'] if b.get('id') == 'goi')['run'].splitlines()
     i = next(n for n, d in enumerate(goi) if d.startswith('for f in banin'))
     j = next(n for n in range(i, len(goi)) if goi[n].strip() == 'done')
     ma = f'set -euo pipefail\nD=/khong-co\nfile() {{ echo "{ra}"; }}\n' + '\n'.join(goi[i:j + 1]) + '\necho dat'
     r = subprocess.run([bash, '-c', ma], capture_output=True, text=True, encoding='utf-8')
     assert (r.returncode == 0 and r.stdout.strip() == 'dat') == dat, r.stdout + r.stderr
+
+
+def test_ci_bo_oracle_chep_du_mo_dun_ca_py_nap(tmp_path):
+    """Bộ Oracle chạy `ca/ca.py so` tách khỏi kho (CI và máy chủ): bước gói phải chép mọi mô-đun cạnh ca.py mà nó nạp (đệ quy) — lượt
+    kho phụ 28/11/2026 hỏng vì thiếu ca_ui.py (ModuleNotFoundError). Chép đúng các tệp bước gói chép ra thư mục riêng rồi nạp ca.py
+    và đọc bộ ca bằng Python cô lập (-I) như máy chủ (thiếu module Rust thì chỉ phần so không thử được)."""
+    import ast
+    import glob
+    import shutil
+    ca = GOC / 'rust' / 'crates' / 'loi' / 'ca'
+    can, xet = set(), ['ca']
+    while xet:
+        cay = ast.parse((ca / f'{xet.pop()}.py').read_text(encoding='utf-8'))
+        for nut in ast.walk(cay):
+            ten = [a.name for a in nut.names] if isinstance(nut, ast.Import) else [nut.module] if isinstance(nut, ast.ImportFrom) else []
+            for t in ten:
+                goc = (t or '').split('.')[0]
+                if (ca / f'{goc}.py').is_file() and goc not in can:
+                    can.add(goc)
+                    xet.append(goc)
+    assert 'ca_ui' in can
+    goi = next(b for b in _wf('arm64.yml')['jobs']['python-arm64']['steps'] if b.get('id') == 'goi')['run']
+    dong = next(d for d in goi.splitlines() if 'crates/loi/ca/ca.py' in d and d.strip().startswith('cp '))
+    for t in ['ca', *sorted(can)]:
+        assert f'crates/loi/ca/{t}.py' in dong.split('#')[0], f'bước gói bộ Oracle chưa chép {t}.py'
+    assert 'crates/loi/ca/*.json' in dong
+    d = tmp_path / 'bo' / 'x' / 'y' / 'ca'
+    d.mkdir(parents=True)
+    for mau in dong.split('#')[0].split()[1:-1]:
+        for f in glob.glob(str(GOC / 'rust' / mau)):
+            shutil.copy(f, d)
+    ma = ('import importlib.util as u, sys; s = u.spec_from_file_location("ca", sys.argv[1]); m = u.module_from_spec(s); '
+          's.loader.exec_module(m); print(sum(1 for _ in m.doc_ca()))')
+    r = subprocess.run([sys.executable, '-I', '-X', 'utf8', '-c', ma, str(d / 'ca.py')], cwd=tmp_path, capture_output=True, text=True,
+                       encoding='utf-8')
+    assert r.returncode == 0 and int(r.stdout.split()[-1]) > 0, r.stderr[-2000:]
 
 
 def test_goi_bo_tar_duong_dan_tuong_doi_chu_root(tmp_path):
