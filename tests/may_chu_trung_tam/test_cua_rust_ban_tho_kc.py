@@ -75,13 +75,16 @@ def test_duong_dan_tho_khong_ra_ngoai_bo(may):
 
 
 def test_khoa_tho_o_tuyen_tep_khac_cua_cua_van_403(may):
-    """Khóa thợ chỉ thêm đúng hai tuyến: gói mã, tệp của đơn / sổ theo dõi, tải báo cáo ở cửa Rust vẫn 403 như Python — bản Rust tự trả."""
+    """Khóa thợ chỉ thêm đúng hai tuyến: gói mã, tệp của đơn / sổ theo dõi, tải báo cáo ở cửa Rust vẫn 403 như Python — bản Rust tự trả.
+    Ba tuyến tệp có ghi nhật ký xem giấy tờ (BM-7, #875: tệp đơn, ảnh đơn đang mở, PDF sổ theo dõi) là tuyến ghi — mặc định Python trả."""
     dau = _h(may.nguoi['tho'])
+    ghi = {'/api/v1/don/1/tep/don', '/api/v1/don-mo/1/anh/truoc', '/api/v1/so-theo-doi/1/ho-so/tep/1'}
     for d in ('/api/v1/goi-ma/BaNin', '/api/v1/goi-ma/BaNin/tep/ma-1.zip', '/api/v1/goi-ma/BaNin_RaSoat', '/api/v1/don/1/tep/don',
               '/api/v1/don-mo/1/anh/truoc', '/api/v1/so-theo-doi/1/ho-so/tep/1', '/api/v1/dia-ban', '/api/v1/quan-tri/may-tho',
               '/api/v1/quan-tri/nguoi-dung'):
         b, kq = _so(may, d, dau)
-        assert kq == [] and (b.status_code, b.json()['ma'], b.headers.get('x-banin-cua')) == (403, 'khong_du_quyen', 'rust'), d
+        cua = None if d in ghi else 'rust'
+        assert kq == [] and (b.status_code, b.json()['ma'], b.headers.get('x-banin-cua')) == (403, 'khong_du_quyen', cua), d
     for d in ('/api/v1/tho/ban-rust', f'/api/v1/tho/ban-rust/{BAN_THO}/tep/SHA256SUMS'):
         b, kq = _so(may, d, dau)
         assert kq == [] and (b.status_code, b.headers.get('x-banin-cua')) == (200, 'rust'), d
