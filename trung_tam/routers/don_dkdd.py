@@ -59,7 +59,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, File, Query, UploadFile
+from fastapi import APIRouter, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, text
@@ -73,6 +73,7 @@ from trung_tam import ho_so_quet as HQ
 from trung_tam import mo_hinh as M
 from trung_tam import viec as V
 from trung_tam import ra_soat as RS
+from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN, nha
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
@@ -749,12 +750,23 @@ def chua_ky(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
                     'ngay': d.ngay_luu.strftime('%d/%m/%Y')} for d in cac]}
 
 
+class _KyChoVao(TL.Form):
+    anh: UploadFile
+
+
 @router.post('/don/{id_}/chu-ky-cho')
-def chu_ky_cho(id_: int, request: Request, anh: UploadFile = File(...), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+async def chu_ky_cho(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Ký bù trên điện thoại (như POST /api/ky-bu/{id} của 8510): máy chủ không dựng lại đơn (đơn làm bằng mẫu Word + Edge trên máy
     tính) — giữ chữ ký chờ, app máy tính mở trang Nhập đơn thì dựng lại đơn kèm chữ ký (giữ ngày lưu) rồi gọi /ky-bu. Gửi lại chữ ký
-    khác trước khi ghép → thay chữ ký chờ."""
+    khác trước khi ghép → thay chữ ký chờ. Đơn không có / không quyền sửa → 404 / 403 TRƯỚC khi nhận ảnh (BM-11, trung_tam/tai_len)."""
     kho = _kho(request)
+    await run_in_threadpool(_don, phien, ai, id_, 'sua')
+    await run_in_threadpool(nha, phien)                     # ảnh tới 25 MB từ điện thoại: không giữ kết nối CSDL trong lúc nhận
+    async with TL.nhan(request, _KyChoVao) as vao:
+        return await run_in_threadpool(_chu_ky_cho, phien, ai, kho, id_, vao.anh)
+
+
+def _chu_ky_cho(phien, ai, kho, id_, anh):
     du_lieu = anh.file.read(TN_ANH_TOI_DA + 1)
     if len(du_lieu) > TN_ANH_TOI_DA:
         raise LoiApi(413, 'qua_lon', 'Ảnh chữ ký quá lớn.')
