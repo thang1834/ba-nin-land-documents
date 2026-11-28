@@ -1080,6 +1080,8 @@ const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({
   label: (p.ten || p.ma) + (p.xong ? '' : ' (đang chạy / dở dang)'), value: p.ma, nguoi: nguoiPhienMa(p.ma) })))
 const luaChonBang = computed(() => (ds.value?.phien.find(p => p.ma === phien.value)?.bang ?? []).map(t => ({ label: t, value: t })))
 const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
+/** Nhãn ô chọn của hàng đầu trang: cỡ chữ như trước khi chuyển sang UFormField (text-sm, cách ô 4 px). */
+const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
 </script>
 
 <template>
@@ -1100,25 +1102,25 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
            vẫn một hàng — "đang bị lơ lửng ở 1 chỗ"); màn hẹp hơn thì xuống dòng -->
       <div class="flex flex-wrap items-end gap-3">
         <!-- 20/11/2026: hình tròn người khác đang làm bên phải nhãn Phiên / Hồ sơ (AvatarDangLam), trong danh sách xổ ở cuối mỗi mục -->
-        <label class="flex w-56 max-w-full flex-col gap-1 text-sm">
-          <span class="flex h-5 items-center gap-2">Phiên <AvatarDangLam :nguoi="nguoiPhienXem" :cau="cauPhien" @click.prevent /></span>
+        <UFormField class="w-56 max-w-full" :ui="NHAN_O">
+          <template #label><span class="flex h-5 items-center gap-2">Phiên <AvatarDangLam :nguoi="nguoiPhienXem" :cau="cauPhien" @click.prevent /></span></template>
           <USelect :model-value="phien" :items="luaChonPhien" class="w-full" @update:model-value="(v: string) => doiPhien(v)">
             <template #item-trailing="{ item }"><AvatarDangLam :nguoi="item.nguoi" :cau="cauPhien" size="3xs" /></template>
           </USelect>
-        </label>
-        <label v-if="luaChonBang.length > 1" class="flex w-48 max-w-full flex-col gap-1 text-sm">Bảng rà soát
+        </UFormField>
+        <UFormField v-if="luaChonBang.length > 1" label="Bảng rà soát" class="w-48 max-w-full" :ui="NHAN_O">
           <USelect :model-value="bangTen" :items="luaChonBang" class="w-full" @update:model-value="(v: string) => doiBang(v)" />
-        </label>
-        <label class="flex min-w-0 max-w-[22rem] flex-[1_1_13rem] flex-col gap-1 text-sm">
-          <span class="flex h-5 items-center gap-2">Hồ sơ <AvatarDangLam :nguoi="nguoiHoSoXem" :cau="cauHoSo" @click.prevent /></span>
+        </UFormField>
+        <UFormField class="min-w-0 max-w-[22rem] flex-[1_1_13rem]" :ui="NHAN_O">
+          <template #label><span class="flex h-5 items-center gap-2">Hồ sơ <AvatarDangLam :nguoi="nguoiHoSoXem" :cau="cauHoSo" @click.prevent /></span></template>
           <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :disabled="!dong" class="w-full"
                        @update:model-value="(v: string) => chonHoSo(v)">
             <template #item-trailing="{ item }"><AvatarDangLam :nguoi="item.nguoi" :cau="cauMucHoSo" size="3xs" /></template>
           </USelectMenu>
-        </label>
-        <label class="flex min-w-0 max-w-[28rem] flex-[1_1_15rem] flex-col gap-1 text-sm">Dòng
+        </UFormField>
+        <UFormField label="Dòng" class="min-w-0 max-w-[28rem] flex-[1_1_15rem]" :ui="NHAN_O">
           <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
-        </label>
+        </UFormField>
         <!-- 20/11/2026 người dùng: thanh trạng thái xuống hàng nút "N vấn đề" (ThanhTrangThai.vue) -->
         <!-- nút biểu tượng của trang (19/11/2026 người dùng: "chuyển các button này lên dòng cùng dòng với phiên/Hồ sơ/Dòng"); đứng ngay sau
              ô Dòng — đẩy sát mép phải thì màn rộng nằm tít góc, người dùng tưởng mất ("ủa mất mấy cái nút kia của tôi rồi") -->
@@ -1132,12 +1134,12 @@ const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
             </UTooltip>
             <template #content>
               <div class="flex w-72 flex-col gap-3 p-3">
-                <label class="flex flex-col gap-1 text-sm">Trạng thái
+                <UFormField label="Trạng thái" :ui="NHAN_O">
                   <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple placeholder="Chọn trạng thái" class="w-full" />
-                </label>
-                <label class="flex flex-col gap-1 text-sm">Mã hồ sơ
+                </UFormField>
+                <UFormField label="Mã hồ sơ" :ui="NHAN_O">
                   <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" class="w-full" />
-                </label>
+                </UFormField>
                 <UCheckbox v-model="boLoc.thieu" label="Chỉ dòng thiếu C/D/I/J" />
               </div>
             </template>
