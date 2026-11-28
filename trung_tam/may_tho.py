@@ -1172,7 +1172,8 @@ def dung_goi_buoc(phien, v, goc):
 def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua, kho=None):
     """Máy thợ (ai None: máy làm việc của máy chủ — Bước 1, trung_tam/buoc_1.py) báo xong việc chạy script: kiểm máy còn giữ việc, file nằm trong phạm vi đẩy của kế hoạch, ghi vào cây tệp (xung đột thì
     sang tên khác), nhật ký + sự kiện `tep_dia_ban`, Bước 1 phân loại thì ghi kết quả của phiên vào bảng phan_loai_thua
-    (ghi_phan_loai_sau_buoc_1) và xếp luôn Bước 2 (xep_buoc_2_sau_buoc_1), báo xong — một giao dịch. Việc Bước 1 thêm `dong_thong_ke` /
+    (ghi_phan_loai_sau_buoc_1), xếp luôn Bước 2 (xep_buoc_2_sau_buoc_1) và việc đẩy dữ liệu khi có máy thợ nhận
+    (xep_day_len_sau_buoc_1, 28/11/2026), báo xong — một giao dịch. Việc Bước 1 thêm `dong_thong_ke` /
     `dong_loi` (tom_tat_nhat_ky) vào kết quả cho khung kết quả của trang. cac_tep [(đường dẫn, sha256, số byte, sha256 lúc kéo)]."""
     from trung_tam import tep_dia_ban as TDB
     tb = ai.thiet_bi.id if ai else None
@@ -1193,6 +1194,8 @@ def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua, kho=None):
     if v.loai == LOAI_BUOC_1 and (v.tham_so or {}).get('kieu') == 'phan_loai' and not (ket_qua or {}).get('ma_thoat'):
         tom['phan_loai'] = ghi_phan_loai_sau_buoc_1(phien, ai, v, kho)
         tom['buoc_2'] = xep_buoc_2_sau_buoc_1(phien, ai, v)
+        if (d := xep_day_len_sau_buoc_1(phien, ai, v)) is not None:
+            tom['day_len'] = d
     return V.xong(phien, tb, viec_id, lan_nhan, {**(ket_qua or {}), **tom})
 
 
@@ -1264,6 +1267,54 @@ def xep_buoc_2_sau_buoc_1(phien, ai, v):
     if moi:
         nhat_ky.ghi(phien, ai, 'them', 'viec', b2.id, sau={'loai': b2.loai, 'tham_so': b2.tham_so, 'sau_viec': v.id}, dia_ban_id=v.dia_ban_id)
     return {'viec_id': b2.id, 'moi': moi}
+
+
+# ------------------------------------------------------------------------------------------------------------ đẩy dữ liệu từ máy quản trị
+# 28/11/2026 (docs/ke-hoach-cai-thien.md CN-4): trang Tiến độ chỉ đủ số khi máy quản trị đã chạy lệnh đẩy (trung_tam/day_len.py — sổ bàn
+# giao, sổ đơn, bản đồ, báo cáo đã xuất… nằm ở data/ của máy đó). Việc `day_len` nhắm một MÁY THỢ báo nhận loại này (máy thợ chỉ báo khi
+# máy nó chạy có thư mục data/ với ít nhất một địa bàn — trung_tam/tho.py) — máy thợ chạy `python -m trung_tam.day_len <mã> --may-chu
+# <địa chỉ của nó> --keo-khai-bao` trên dữ liệu của chính máy đó, bằng phiên app Bá Nin đã đăng nhập ở máy (như chạy tay). Quản trị viên
+# xếp bằng nút ở trang Tiến độ; Bước 1 phân loại xong thì máy chủ tự xếp (xep_day_len_sau_buoc_1) khi có máy thợ nhận.
+LOAI_DAY_LEN = 'day_len'
+KHOA_DAY_LEN = 'day_len'                # một việc đẩy dữ liệu mở mỗi địa bàn
+
+
+def may_tho_day_len(phien, nguoi_id=None, ten_may=''):
+    """Máy thợ đang chạy (hỏi việc trong PHUT_HOAT_DONG phút) có báo nhận việc `day_len` → ThietBi | None: cùng tên máy `ten_may` trước,
+    rồi máy thợ của người `nguoi_id`, rồi máy dùng gần nhất."""
+    k = (ten_may or '').strip().casefold()
+    cac = [tb for tb in phien.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho', M.ThietBi.thu_hoi_luc.is_(None))
+                                      .order_by(M.ThietBi.dung_cuoi_luc.desc(), M.ThietBi.id.desc())).scalars()
+           if LOAI_DAY_LEN in ((tb.thong_tin or {}).get('loai') or []) and _hoat_dong(tb)]
+    cac.sort(key=lambda tb: (not (k and k in _ten_cua(tb)), tb.nguoi_dung_id != nguoi_id))
+    return cac[0] if cac else None
+
+
+def xep_day_len(phien, ai, dia_ban, ten_may=''):
+    """Quản trị viên xếp việc đẩy dữ liệu của địa bàn từ máy quản trị (nút ở trang Tiến độ) → Viec. Chưa có máy thợ nhận → 409
+    chua_co_may_tho; đang có việc đẩy mở ở địa bàn → 409 da_co (viec.tao)."""
+    tb = may_tho_day_len(phien, ai.nguoi.id, ten_may)
+    if tb is None:
+        raise LoiApi(409, CHUA_CO_MAY_THO, 'Chưa có máy thợ nào nhận việc đẩy dữ liệu đang chạy — máy thợ trên máy quản trị (máy có thư mục '
+                     f'data/ của địa bàn) tự nhận khi chạy bản mới; bật: {CAU_BAT_MAY_THO}.')
+    return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_DAY_LEN, {'ma': dia_ban.ma, 'may_tho': tb.id}, None, KHOA_DAY_LEN)
+
+
+def xep_day_len_sau_buoc_1(phien, ai, v):
+    """Bước 1 phân loại `v` vừa xong → xếp việc đẩy dữ liệu (người xếp = người đã xếp Bước 1, tham_so.tu_dong) khi có máy thợ nhận,
+    trong cùng giao dịch với báo xong. → {'viec_id', 'moi'} (moi False: dùng việc đẩy đang mở), hoặc None khi không có máy thợ nhận."""
+    tb = may_tho_day_len(phien)
+    if tb is None:
+        return None
+    db = phien.get(M.DiaBan, v.dia_ban_id)
+    try:
+        d = V.tao(phien, v.nguoi_tao_id, db.id, LOAI_DAY_LEN, {'ma': db.ma, 'may_tho': tb.id, 'tu_dong': True}, None, KHOA_DAY_LEN)
+    except LoiApi as e:
+        if e.ma != 'da_co':
+            raise
+        return {'viec_id': e.chi_tiet['hien_tai']['id'], 'moi': False}
+    nhat_ky.ghi(phien, ai, 'them', 'viec', d.id, sau={'loai': d.loai, 'tham_so': d.tham_so, 'sau_viec': v.id}, dia_ban_id=v.dia_ban_id)
+    return {'viec_id': d.id, 'moi': True}
 
 
 # ------------------------------------------------------------------------------------------------------------ đổi tên theo mã GCN
