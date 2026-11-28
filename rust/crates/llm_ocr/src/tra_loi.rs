@@ -173,11 +173,97 @@ pub fn doc_sse(text: &str) -> Result<String, KhongChac> {
     Ok(ra)
 }
 
-/// Phần đọc của `_call_openai` (sau `_classify_http`).
-pub(crate) fn doc_openai(ten: &str, ph: &PhanHoi) -> Result<String, Hong> {
+/// Số đếm lấy từ thân một câu trả lời đạt — phần `ghi_goi` của bản Python đọc từ `data`: khối usage (`doc_usage`; None = "không rõ")
+/// và tên mô hình câu trả lời ghi (None = dùng tên trong cấu hình).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SoThan {
+    /// (token vào, ra, tổng, phần vào đã nhớ đệm)
+    pub(crate) token: Option<[i64; 4]>,
+    pub(crate) model: Option<String>,
+}
+
+/// `_so(d, *khoa)`: số nguyên không âm đầu tiên theo các tên khóa; thiếu / kiểu lạ → 0.
+fn so(d: &J, khoa: &[&str]) -> i64 {
+    khoa.iter()
+        .find_map(|k| match d.get(k) {
+            Some(J::Int(i)) if *i >= 0 => Some(i64::try_from(*i).unwrap_or(i64::MAX)),
+            _ => None,
+        })
+        .unwrap_or(0)
+}
+
+/// `doc_usage(data)`: khối đếm token của một câu trả lời — OpenAI `usage.prompt_tokens / completion_tokens / total_tokens` +
+/// `prompt_tokens_details.cached_tokens`, kiểu Anthropic `input_tokens / output_tokens / cache_read_input_tokens`, Gemini
+/// `usageMetadata.promptTokenCount / candidatesTokenCount / totalTokenCount / cachedContentTokenCount`. Không có / toàn số 0 / kiểu lạ
+/// → None.
+pub(crate) fn doc_usage(data: &J) -> Option<[i64; 4]> {
+    let u = match data.get("usage") {
+        Some(x) if x.that() => x,
+        _ => data.get("usageMetadata")?,
+    };
+    if !matches!(u, J::Obj(_)) {
+        return None;
+    }
+    let vao = so(u, &["prompt_tokens", "input_tokens", "promptTokenCount"]);
+    let ra = so(u, &["completion_tokens", "output_tokens", "candidatesTokenCount"]);
+    let tong = match so(u, &["total_tokens", "totalTokenCount"]) {
+        0 => vao.saturating_add(ra),
+        t => t,
+    };
+    if tong == 0 {
+        return None;
+    }
+    let ct = ["prompt_tokens_details", "input_tokens_details"]
+        .iter()
+        .filter_map(|k| u.get(k))
+        .find(|x| matches!(x, J::Obj(_)));
+    let nho_dem = match ct.map_or(0, |c| so(c, &["cached_tokens"])) {
+        0 => so(u, &["cache_read_input_tokens", "cachedContentTokenCount", "cached_tokens"]),
+        n => n,
+    };
+    Some([vao, ra, tong, nho_dem])
+}
+
+/// Phần `ghi_goi` đọc từ `data` (dict câu trả lời).
+fn so_than(data: &J) -> SoThan {
+    let model = match data.get("model") {
+        Some(x) if x.that() => Some(x),
+        _ => data.get("modelVersion"),
+    };
+    SoThan {
+        token: doc_usage(data),
+        model: match model {
+            Some(J::Str(s)) if !s.is_empty() => Some(s.chars().take(80).collect()),
+            _ => None,
+        },
+    }
+}
+
+/// `_than_dem(raw)`: thân JSON thường hoặc stream SSE (khối usage thường ở mẩu cuối) → dict chỉ gồm khối usage và tên mô hình nếu có;
+/// không đọc được → dict rỗng (có câu trả lời, không rõ số token). Không bao giờ báo lỗi: số đếm chỉ để đo.
+pub(crate) fn than_dem(raw: &str) -> J {
+    let mut out: Vec<(String, J)> = Vec::new();
+    let dong: Vec<&str> = py::cac_dong(raw)
+        .into_iter()
+        .filter_map(|x| py::strip(x).strip_prefix("data:"))
+        .collect();
+    for doan in if dong.is_empty() { vec![raw] } else { dong } {
+        let Ok(Some(d @ J::Obj(_))) = py::json_loads(doan) else { continue };
+        for k in ["usage", "usageMetadata", "model", "modelVersion"] {
+            if let Some(v) = d.get(k).filter(|v| v.that()) {
+                out.retain(|(x, _)| x != k);
+                out.push((k.to_string(), v.clone()));
+            }
+        }
+    }
+    J::Obj(out)
+}
+
+/// Phần đọc của `_call_openai` (sau `_classify_http`) → (chữ, số đếm của thân).
+pub(crate) fn doc_openai(ten: &str, ph: &PhanHoi) -> Result<(String, SoThan), Hong> {
     let raw = ph.van_ban()?;
     if py::lstrip(&raw).starts_with("data:") || ph.la_sse() {
-        return Ok(py::strip(&doc_sse(&raw)?).to_string());
+        return Ok((py::strip(&doc_sse(&raw)?).to_string(), so_than(&than_dem(&raw))));
     }
     let la = || LoiNhaCungCap::moi(ten, "phan_hoi_la", py::dau(&raw, 200));
     let Some(d) = ph.json()? else { return Err(la()) };
@@ -190,14 +276,14 @@ pub(crate) fn doc_openai(ten: &str, ph: &PhanHoi) -> Result<String, Hong> {
         return Err(la());
     };
     match c {
-        J::Str(s) => Ok(py::strip(s).to_string()),
-        c if !c.that() => Ok(String::new()),
+        J::Str(s) => Ok((py::strip(s).to_string(), so_than(&d))),
+        c if !c.that() => Ok((String::new(), so_than(&d))),
         _ => Err(KhongChac("content không phải chuỗi").into()),
     }
 }
 
-/// Phần đọc của `_call_gemini` (sau `_classify_http`).
-pub(crate) fn doc_gemini(ten: &str, ph: &PhanHoi) -> Result<String, Hong> {
+/// Phần đọc của `_call_gemini` (sau `_classify_http`) → (chữ, số đếm của thân).
+pub(crate) fn doc_gemini(ten: &str, ph: &PhanHoi) -> Result<(String, SoThan), Hong> {
     let Some(d) = ph.json()? else {
         return Err(LoiNhaCungCap::moi(ten, "phan_hoi_la", py::dau(&ph.van_ban()?, 200)));
     };
@@ -225,7 +311,7 @@ pub(crate) fn doc_gemini(ten: &str, ph: &PhanHoi) -> Result<String, Hong> {
         J::Obj(o) if o.is_empty() => {}
         _ => return Err(la()),
     }
-    Ok(py::strip(&cac.join("\n")).to_string())
+    Ok((py::strip(&cac.join("\n")).to_string(), so_than(&d)))
 }
 
 #[cfg(test)]
@@ -258,12 +344,12 @@ mod tests {
             Some("application/json"),
             r#"{"choices": [{"message": {"content": "  Số: 12 \n"}}]}"#,
         );
-        assert_eq!(doc_openai("c", &j).ok().as_deref(), Some("Số: 12"));
+        assert_eq!(doc_openai("c", &j).ok().map(|x| x.0).as_deref(), Some("Số: 12"));
         let s = ph(
             Some("text/event-stream; charset=utf-8"),
             "data: {\"choices\": [{\"delta\": {\"content\": \"Xin \"}}]}\n\ndata: {\"choices\": [{\"delta\": {\"content\": \"chào\"}}]}\ndata: [DONE]\n",
         );
-        assert_eq!(doc_openai("c", &s).ok().as_deref(), Some("Xin chào"));
+        assert_eq!(doc_openai("c", &s).ok().map(|x| x.0).as_deref(), Some("Xin chào"));
         assert!(matches!(
             doc_openai("c", &ph(Some("application/json"), "{}")),
             Err(Hong::Ncc(LoiNhaCungCap { loai: "phan_hoi_la", .. }))
@@ -274,6 +360,7 @@ mod tests {
                 &ph(Some("application/json"), r#"{"choices": [{"message": {"content": null}}]}"#)
             )
             .ok()
+            .map(|x| x.0)
             .as_deref(),
             Some("")
         );
@@ -303,7 +390,7 @@ mod tests {
             None,
             r#"{"candidates": [{"content": {"parts": [{"text": "a"}, {}, {"text": "b "}]}}]}"#,
         );
-        assert_eq!(doc_gemini("g", &j).ok().as_deref(), Some("a\n\nb"));
+        assert_eq!(doc_gemini("g", &j).ok().map(|x| x.0).as_deref(), Some("a\n\nb"));
         match doc_gemini("g", &ph(None, r#"{"candidates": []}"#)) {
             Err(Hong::Ncc(e)) => assert_eq!(e.to_string(), "g: phan_hoi_la {'candidates': []}"),
             x => panic!("{x:?}"),
@@ -312,5 +399,64 @@ mod tests {
             doc_gemini("g", &ph(None, r#"{"candidates": [{"content": {"parts": "ab"}}]}"#)),
             Err(Hong::KhongChac(_))
         ));
+    }
+
+    #[test]
+    fn usage_nhu_doc_usage_python() {
+        let u = |s: &str| doc_usage(&py::json_loads(s).ok().flatten().unwrap_or(J::Null));
+        assert_eq!(
+            u(
+                r#"{"usage": {"prompt_tokens": 1000, "completion_tokens": 200, "total_tokens": 1200, "prompt_tokens_details": {"cached_tokens": 300}}}"#
+            ),
+            Some([1000, 200, 1200, 300])
+        );
+        // kiểu Anthropic, không có total
+        assert_eq!(
+            u(r#"{"usage": {"input_tokens": 7, "output_tokens": 3, "cache_read_input_tokens": 5}}"#),
+            Some([7, 3, 10, 5])
+        );
+        assert_eq!(
+            u(
+                r#"{"usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 1, "totalTokenCount": 12, "cachedContentTokenCount": 4}}"#
+            ),
+            Some([9, 1, 12, 4])
+        );
+        // trường thiếu / kiểu lạ → 0
+        assert_eq!(
+            u(r#"{"usage": {"prompt_tokens": 5, "completion_tokens": "x", "prompt_tokens_details": null}}"#),
+            Some([5, 0, 5, 0])
+        );
+        // không có số nào dùng được: "không rõ"
+        for la in [
+            "null",
+            "[]",
+            "\"x\"",
+            "{}",
+            r#"{"usage": null}"#,
+            r#"{"usage": "x"}"#,
+            r#"{"usage": {}}"#,
+            r#"{"usage": {"prompt_tokens": 0, "total_tokens": 0}}"#,
+            r#"{"usage": {"prompt_tokens": -4, "completion_tokens": true, "total_tokens": 1.5}}"#,
+        ] {
+            assert_eq!(u(la), None, "{la}");
+        }
+    }
+
+    #[test]
+    fn than_dem_sse_va_than_la() {
+        let sse = "data: {\"choices\": [], \"model\": \"m-that\"}\n\ndata: {\"usage\": {\"prompt_tokens\": 11, \"completion_tokens\": 2, \"total_tokens\": 13}}\n\ndata: [DONE]\n";
+        let d = than_dem(sse);
+        assert_eq!(doc_usage(&d), Some([11, 2, 13, 0]));
+        assert_eq!(d.get("model"), Some(&J::Str("m-that".into())));
+        for la in ["không phải JSON", "[1]", "", "data: {x"] {
+            assert_eq!(than_dem(la), J::Obj(Vec::new()), "{la}");
+        }
+        // thân lồng rất sâu (bản Python: RecursionError khi đọc để đếm): chỉ là "không rõ", không hỏng lời gọi
+        let sau = "[".repeat(5000);
+        assert_eq!(than_dem(&sau), J::Obj(Vec::new()));
+        assert_eq!(
+            than_dem(&format!("data: {sau}\ndata: {{\"model\": \"m\"}}")).get("model"),
+            Some(&J::Str("m".into()))
+        );
     }
 }

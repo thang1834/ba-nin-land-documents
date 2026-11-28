@@ -260,12 +260,11 @@ def _tep_ids(phien, kho, dia_ban_id, tep):
 
 
 def _the_da_doc(phien, ai, dia_ban_id, don_id):
-    """Kết quả đọc thẻ CCCD của đơn đang mở `don_id` (của chính người gọi) để giữ kèm đơn; chưa đọc được ngày sinh (đơn đã lưu mở lại: chỉ
-    số + họ tên) / không có → None."""
+    """Kết quả đọc thẻ CCCD của đơn đang mở `don_id` (ở địa bàn này — của ai cũng được từ 27/11/2026) để giữ kèm đơn; chưa đọc được ngày
+    sinh (đơn đã lưu mở lại: chỉ số + họ tên) / không có → None."""
     if not don_id.isdigit() or len(don_id) > 18:
         return None
-    c = phien.execute(select(M.DonMo.ket_qua).where(M.DonMo.id == int(don_id), M.DonMo.nguoi_dung_id == ai.nguoi.id,
-                                                    M.DonMo.dia_ban_id == dia_ban_id)).scalar()
+    c = phien.execute(select(M.DonMo.ket_qua).where(M.DonMo.id == int(don_id), M.DonMo.dia_ban_id == dia_ban_id)).scalar()
     c = (c or {}).get('cccd') or {}
     return {k: c.get(k) or '' for k in O_THE} if c.get('so') and c.get('ngay_sinh') else None
 
@@ -679,7 +678,12 @@ def tep_don(id_: int, loai: Literal['don', 'cccd', 'chu_ky', 'truoc', 'sau', 'ch
     if loai == 'chu_ky_cho' and du_lieu[:3] == b'\xff\xd8\xff':
         kieu, duoi = 'image/jpeg', 'chu_ky_cho.jpg'
     ten = f'{d.ma} - {duoi}' if loai in ('don', 'cccd') else duoi
-    return Response(du_lieu, media_type=kieu, headers={'Cache-Control': 'private, max-age=600',
+    luu = 'private, max-age=600'
+    if loai in ('don', 'cccd') and d.nguoi_dung_id != ai.nguoi.id:      # PDF đơn của người khác: ai xem, lúc nào (27/11/2026)
+        nhat_ky.ghi(phien, ai, 'tai_ve', DOI_TUONG, d.id, sau={'ma': d.ma, 'tep': 'PDF đơn' if loai == 'don' else 'PDF CCCD'},
+                    dia_ban_id=d.dia_ban_id)
+        luu = 'private, no-store'                                       # không đệm: lần xem lại cũng tới máy chủ, vào nhật ký
+    return Response(du_lieu, media_type=kieu, headers={'Cache-Control': luu,
                                                       'Content-Disposition': f"inline; filename*=UTF-8''{_ten_url(ten)}"})
 
 

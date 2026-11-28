@@ -67,7 +67,7 @@ fn dau_tep<const N: usize>(f: &mut File) -> Kq<Vec<u8>> {
 macro_rules! cau_tep {
     ($cot:literal) => {
         concat!(
-            "SELECT d.ma, d.",
+            "SELECT d.ma, d.nguoi_dung_id, d.",
             $cot,
             " AS tid, t.sha256 FROM don_dkdd d LEFT JOIN tep t ON t.id = d.",
             $cot,
@@ -101,6 +101,10 @@ pub async fn tep_don(yc: &YeuCau<'_>) -> Kq<TraTep> {
         .fetch_optional(&mut *kn)
         .await?
         .ok_or(Loi::Nhuong("đơn vừa bị xóa"))?;
+    // PDF đơn / CCCD của người khác: bản Python ghi nhật ký tai_ve (27/11/2026)
+    if matches!(yc.phan(1)?, "don" | "cccd") && r.try_get::<Option<i64>, _>("nguoi_dung_id")? != Some(ai.nguoi_id) {
+        return Err(Loi::Nhuong("PDF đơn của người khác: Python ghi nhật ký"));
+    }
     if r.try_get::<Option<i64>, _>("tid")?.is_none_or(|t| t == 0) {
         return Err(khong_co("Đơn này chưa có tệp đó."));
     }
@@ -139,11 +143,14 @@ pub async fn anh_don_mo(yc: &YeuCau<'_>) -> Kq<TraTep> {
         .bind(id)
         .fetch_optional(&mut *kn)
         .await?;
-    // đơn của người khác: như không có (không lộ có hay không)
-    let Some(r) = r.filter(|r| r.try_get::<i64, _>("nguoi_dung_id").ok() == Some(ai.nguoi_id)) else {
+    // đơn đang mở của ai cũng được, quyền xem ở địa bàn (27/11/2026); ảnh của người khác: bản Python ghi nhật ký tai_ve
+    let Some(r) = r else {
         return Err(khong_co("Không có đơn đang mở này."));
     };
-    kiem_quyen(&mut kn, &ai, r.try_get("dia_ban_id")?, true).await?;
+    kiem_quyen(&mut kn, &ai, r.try_get("dia_ban_id")?, false).await?;
+    if r.try_get::<i64, _>("nguoi_dung_id")? != ai.nguoi_id {
+        return Err(Loi::Nhuong("ảnh đơn đang mở của người khác: Python ghi nhật ký"));
+    }
     let anh = J::cot(json(&r, "anh")?)?;
     let goc_anh = match &anh {
         J::Dict(_) => anh.lay(loai),

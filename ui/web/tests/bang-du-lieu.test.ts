@@ -162,6 +162,19 @@ describe('BangDuLieu: cột ghép, cột thao tác, ghim, mở rộng, bấm dò
     expect(doiCho(['a', 'b'], 0, 5)).toEqual(['a', 'b'])
   })
 
+  it('slot #cong-cu: nút của trang ở thanh công cụ (cả khi bảng trống); sttTu đánh STT tiếp', async () => {
+    const nut = { 'cong-cu': () => h('button', { 'aria-label': 'Thêm xã' }, '+') }
+    const w = dung({ dong: [] }, nut)
+    await nextTick()
+    expect(w.find('button[aria-label="Thêm xã"]').exists()).toBe(true)
+    w.unmount()
+    const k = dung({ sttTu: 50 })
+    await nextTick()
+    expect(cotDau(k).map(r => r[0])).toEqual(['51', '52', '53'])
+    expect(k.find('button[aria-label="Thêm xã"]').exists()).toBe(false)          // không có slot: thanh công cụ như cũ
+    k.unmount()
+  })
+
   it('cột ghép hiện và sắp theo giaTri; cột thao tác không tiêu đề, không nút sắp', async () => {
     const w = dung({}, { 'o-thao_tac': ({ dong: d, viTri }: { dong: Xa; viTri: number }) => h('button', { class: 'sua' }, `Sửa ${d.ten} ${viTri}`) })
     await nextTick()

@@ -206,10 +206,9 @@ def _id_don(chuoi, truong='don_id'):
     return int(chuoi)
 
 
-def _don_cua_toi(phien, ai, db_id, id_, khoa=False):
-    """Đơn đang mở `id_` của chính người dùng ở địa bàn db_id (đã kiểm quyền sửa), chưa đóng; không có → None."""
-    cau = select(M.DonMo).where(M.DonMo.id == id_, M.DonMo.nguoi_dung_id == ai.nguoi.id, M.DonMo.dia_ban_id == db_id,
-                                M.DonMo.dong_luc.is_(None))
+def _don_dang_mo(phien, db_id, id_, khoa=False):
+    """Đơn đang mở `id_` ở địa bàn db_id (người gọi đã kiểm quyền sửa — của ai cũng được từ 27/11/2026), chưa đóng; không có → None."""
+    cau = select(M.DonMo).where(M.DonMo.id == id_, M.DonMo.dia_ban_id == db_id, M.DonMo.dong_luc.is_(None))
     return phien.execute(cau.with_for_update() if khoa else cau).scalar()
 
 
@@ -267,9 +266,10 @@ def _xu_ly(phien, kho, kd, d):
 
 
 def _tt(phien, ai, d, p):
-    """Trạng thái phiên cho trang (khuôn /api/nhap-don/dien-thoai/phien của 8501): id = id đơn đang mở, rev = phiên bản của nó."""
+    """Trạng thái phiên cho trang (khuôn /api/nhap-don/dien-thoai/phien của 8501): id = id đơn đang mở, rev = phiên bản của nó. Đơn mới
+    nhất của NGƯỜI MỞ đơn (điện thoại của người đó gửi ảnh vào — routers/don_mo.dang_mo), không phải của người đang xem."""
     g = {**TN.mod('don').gon(p), 'id': str(d.id), 'rev': d.phien_ban}
-    moi_nhat = phien.execute(select(M.DonMo.id).where(M.DonMo.dia_ban_id == d.dia_ban_id, M.DonMo.nguoi_dung_id == ai.nguoi.id,
+    moi_nhat = phien.execute(select(M.DonMo.id).where(M.DonMo.dia_ban_id == d.dia_ban_id, M.DonMo.nguoi_dung_id == d.nguoi_dung_id,
                                                       M.DonMo.dong_luc.is_(None))
                              .order_by(M.DonMo.mo_luc.desc(), M.DonMo.id.desc()).limit(1)).scalar()
     return loi()[1].trang_thai_phien(g, moi_nhat == d.id)
@@ -280,13 +280,13 @@ def _trang_thai(phien, ai, d, p):
 
 
 def _anh_cua(phien, request, ai, db, don_id):
-    """{loại: bytes ảnh đã xử lý} của đơn đang mở trong thân (chưa có / đã đóng / của người khác → {}: bản dựng như đơn chưa có ảnh)."""
+    """{loại: bytes ảnh đã xử lý} của đơn đang mở trong thân (chưa có / đã đóng / không có quyền sửa → {}: bản dựng như đơn chưa có ảnh)."""
     if not don_id:
         return {}
     id_ = _id_don(don_id)
     if not kiem_quyen_sua(phien, ai, db.id):
         return {}
-    d = _don_cua_toi(phien, ai, db.id, id_)
+    d = _don_dang_mo(phien, db.id, id_)
     if d is None:
         return {}
     kho, kd = _kho_don(request)
@@ -372,7 +372,8 @@ def word(id_: int, than: DonWeb, request: Request, ai: NguoiHienTai = DANG_NHAP,
 def word_da_luu(id_: int, don_id: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Xuất Word (.docx) của một đơn đã lưu (18/11/2026 — người dùng: "chuột phải vào từng đơn để xuất file thủ công, bỏ nút xuất file ở
     trên này đi"): dựng lại từ thân đã giữ lúc lưu (form.than) kèm chữ ký + hai mặt thẻ đã lưu, ngày in trên đơn = form.ngay_don (không
-    có → ngày lưu). Đơn của người khác cùng địa bàn xuất được (24/11/2026); đơn điện thoại gửi chưa sửa trên máy tính (không có form.than) → 422 khong_co_form."""
+    có → ngày lưu). Đơn của người khác cùng địa bàn xuất được (24/11/2026 — có nhật ký tai_ve từ 27/11/2026); đơn điện thoại gửi chưa sửa
+    trên máy tính (không có form.than) → 422 khong_co_form."""
     db = _dia_ban(phien, ai, id_, 'xem')
     don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == don_id, M.DonDkdd.dia_ban_id == id_)).scalar()
     if don is None or don.trang_thai == 'huy':
@@ -402,6 +403,8 @@ def word_da_luu(id_: int, don_id: int, request: Request, ai: NguoiHienTai = DANG
             except KhongCoTep:
                 pass
     doc = _dien(mau, F.gan_anh(d, anh))
+    if don.nguoi_dung_id != ai.nguoi.id:                      # đơn của người khác: ai tải, lúc nào (27/11/2026)
+        nhat_ky.ghi(phien, ai, 'tai_ve', DK.DOI_TUONG, don.id, sau={'ma': don.ma, 'tep': 'Word'}, dia_ban_id=id_)
     return _tai(DD.docx_bytes(doc), DD.MIME_DOCX, DD.ten_file(mau, d), 'Don_dang_ky.docx')
 
 
@@ -549,7 +552,7 @@ def mo_phien(id_: int, vao: PhienVao, request: Request, ai: NguoiHienTai = DANG_
 @router.get('/dia-ban/{id_}/nhap-don/phien')
 def hoi_phien(id_: int, request: Request, id: str = Query(..., max_length=40), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_, 'sua')
-    d = _don_cua_toi(phien, ai, id_, _id_don(id, 'id'))
+    d = _don_dang_mo(phien, id_, _id_don(id, 'id'))
     if d is None:
         raise LoiApi(404, KHONG_CO, 'Đơn điện thoại này đã đóng — tải lại trang (F5).')
     kho, kd = _kho_don(request)
@@ -575,7 +578,7 @@ def nap_anh(id_: int, request: Request, don_id: str = Form(..., max_length=40), 
             raise LoiApi(415, 'anh_sai', f'Không đọc được trang đầu của PDF: {loi()[2].cau_loi(e)}', truong='tep') from None
     elif not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
         raise LoiApi(415, 'anh_sai', 'Chỉ nhận ảnh JPEG / PNG, hoặc file PDF quét thẻ CCCD.', truong='tep')
-    d = _don_cua_toi(phien, ai, id_, _id_don(don_id), khoa=True)
+    d = _don_dang_mo(phien, id_, _id_don(don_id), khoa=True)
     if d is None:
         raise LoiApi(404, KHONG_CO, 'Đơn điện thoại này đã đóng — tải lại trang (F5).')
     kho, kd = _kho_don(request)
@@ -667,6 +670,7 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
     phien.flush()
     phien.refresh(d)
     dong_bo.phat(phien, 'them', DM.DOI_TUONG, d.id, id_, {'phien_ban': d.phien_ban})
+    nhat_ky.ghi(phien, ai, 'them', DM.DOI_TUONG, d.id, sau={'tu_don': don.ma}, dia_ban_id=id_)
     kd.don_dep()                                        # ảnh đã xử lý của đơn cũ hơn 24 giờ
     p = _xu_ly(phien, kho, kd, d)
     try:                                                # ngày in trên đơn: trang giữ kèm lúc lưu (form.ngay_don — lần sửa gần nhất), không có → ngày lưu
@@ -691,11 +695,11 @@ CAU_DA_CHUYEN_HS = 'Đơn này đã ở trong phiên OCR đơn ĐKĐĐ (đã chu
 
 
 def _cccd_cua(phien, request, ai, db, don_id):
-    """Kết quả đọc thẻ CCCD của đơn đang mở `don_id` (so, ho_ten, ngay_sinh, gioi_tinh, dia_chi, nguon — như cccd_cua của 8501); đơn của
-    người khác / đã đóng / chưa có thẻ → {} (dòng báo cáo ghi thiếu CCCD như Bước 4)."""
+    """Kết quả đọc thẻ CCCD của đơn đang mở `don_id` (so, ho_ten, ngay_sinh, gioi_tinh, dia_chi, nguon — như cccd_cua của 8501); không có
+    ở địa bàn / đã đóng / chưa có thẻ → {} (dòng báo cáo ghi thiếu CCCD như Bước 4)."""
     if not don_id:
         return {}
-    d = _don_cua_toi(phien, ai, db.id, _id_don(don_id))
+    d = _don_dang_mo(phien, db.id, _id_don(don_id))
     if d is None:
         return {}
     kho, kd = _kho_don(request)
@@ -728,7 +732,7 @@ def luu_ho_so(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai = DA
     """Lưu vào hồ sơ đơn ĐKĐĐ (18/11/2026 — hộp cùng tên của trang trên máy, POST /api/nhap-don/luu-ho-so của 8501): đơn đã lưu `id` (vừa
     Lưu lên máy chủ — có PDF đơn + ô nhập đã giữ ở form.than) ghi THẲNG vào phiên ddk_<thôn>: hồ sơ (JSON + PDF), dòng Biểu 01 "Đã
     kiểm" (không OCR, không rà soát), hồ sơ quét đơn ĐKĐĐ của thôn, hẹn ghi sổ theo dõi nền (trung_tam/don_phien.ghi_phien) — rồi đơn
-    thành Đã chuyển như lúc Chuyển vào OCR xong (chuyen.nguon 'nhap_don', không việc máy thợ). Đơn của người khác / không có → 404; đã
+    thành Đã chuyển như lúc Chuyển vào OCR xong (chuyen.nguon 'nhap_don', không việc máy thợ). Đơn không có ở địa bàn này → 404; đã
     hủy → 409 da_huy; đã chuyển → 409 da_chuyen; phien_ban lệch → 409 du_lieu_doi; mã đã OCR / đã có trong hồ sơ quét → 409 trung_ma;
     máy thợ đang OCR phiên đó → 409 dang_ocr; chưa ghi gì khi bị từ chối. → đơn (ra_don) + 'phien' {phien, so_dong}."""
     db = _dia_ban(phien, ai, id_, 'sua')
