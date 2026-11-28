@@ -50,6 +50,8 @@ zip.workspace = true
 # buoc-4: dựng trang PDF (pdfium nạp động) — Bước 4 chỉ chạy ở máy thợ Windows
 pdfium-render.workspace = true
 image.workspace = true
+# buoc-4: mã QR thẻ CCCD trên trang GT (rxing qua crate anh)
+anh = { path = "../anh" }
 ocr = { path = "../ocr" }
 # doi-ten-gcn: số nhân thật, RAM (cau_hinh_may) và tên CPU, bộ nhớ card trong registry (toa_do.bo_nho_gpu_gb) — không unsafe ở crate này
 sysinfo.workspace = true

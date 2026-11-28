@@ -156,6 +156,7 @@ dependencies = [
 name = "banin"
 version = "0.1.0"
 dependencies = [
+ "anh",
  "ban_do",
  "bao_cao_5",
  "bao_cao_ngay",

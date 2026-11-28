@@ -54,7 +54,8 @@ def test_cors_va_413_cung_co_ma(app_that):
     kh = _khach(app_that)
     tl = kh.options('/api/v1/toi', headers={'Origin': 'http://tauri.localhost', 'Access-Control-Request-Method': 'GET', 'X-Request-Id': 'cors-1'})
     assert tl.status_code == 200 and tl.headers['x-request-id'] == 'cors-1'
-    tl = kh.post('/api/v1/dang-nhap/google', content=b'x' * (2 * 1024 * 1024), headers={'X-Request-Id': 'lon-1'})
+    # không dùng tuyến đăng nhập: nó đếm số lần ở CSDL trước khi xét cỡ thân (bao_mat.thu), app ở đây không có CSDL
+    tl = kh.post('/api/v1/khong-co', content=b'x' * (2 * 1024 * 1024), headers={'X-Request-Id': 'lon-1'})
     assert tl.status_code == 413 and tl.headers['x-request-id'] == 'lon-1'
 
 
