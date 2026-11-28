@@ -86,6 +86,19 @@ pub struct MayDoc {
     luong: usize,
 }
 
+/// Máy `may` có trong `onnxruntime.get_available_providers()` của thư viện `ort` không (CPU luôn có) — `toa_do.loai_gpu` chọn máy theo
+/// danh sách này, không theo file DLL: gói onnxruntime CPU cài chồng lên onnxruntime-gpu thay `onnxruntime.dll` mà để lại
+/// `onnxruntime_providers_cuda.dll`, bản Python khi đó chạy CPU. Nạp thư viện (một lần mỗi tiến trình), chưa dựng môi trường.
+pub fn co_may(ort: &Path, may: May) -> Result<bool, Loi> {
+    use ort::ep::ExecutionProvider;
+    ort::init_from(ort)?;
+    Ok(match may {
+        May::Cpu => true,
+        May::Cuda => ep::CUDA::is_available()?,
+        May::Dml => ep::DirectML::is_available()?,
+    })
+}
+
 fn phien(env: &ort::environment::Environment, tep: &Path, may: May, luong: usize) -> ort::Result<Session> {
     let mut eps = vec![];
     match may {

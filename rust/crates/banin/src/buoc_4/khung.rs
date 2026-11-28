@@ -1,8 +1,8 @@
 //! Tọa độ ô của Bước 4 (`_tinh_khung` → `toa_do.tinh_json`): khung dòng RapidOCR từng trang (ảnh `anh_trang_pdf`: cạnh 1.400 px, xoay
 //! theo 'rotation') + hộp từng ô (`loi::toa_do::gan_o`), ghi lại JSON hồ sơ. Máy đọc là `crates/ocr` (RapidOCR Rust, đã qua cổng GĐ5) với
-//! thư viện onnxruntime và mô hình của gói Python đang cài; chọn máy như `toa_do.loai_gpu` (`config.RAPIDOCR_GPU`): gói có
-//! `onnxruntime_providers_cuda.dll` → CUDA (DLL CUDA / cuDNN của các gói pip `nvidia-*`), `DirectML.dll` → DirectML, không thì CPU
-//! `luong_toi_da()` luồng. Có rapidocr mà không dựng được máy đọc → nơi gọi nhường trước khi ghi gì.
+//! thư viện onnxruntime và mô hình của gói Python đang cài; chọn máy như `toa_do.loai_gpu` (`config.RAPIDOCR_GPU`) theo
+//! `onnxruntime.get_available_providers()` ([`ocr::ocr::co_may`]): có CUDA → CUDA (DLL CUDA / cuDNN của các gói pip `nvidia-*`), có
+//! DirectML → DirectML, không thì CPU `luong_toi_da()` luồng. Có rapidocr mà không dựng được máy đọc → nơi gọi nhường trước khi ghi gì.
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -50,7 +50,8 @@ pub fn chuan_bi(goc_du_an: &Path) -> Result<Option<MayKhung>, String> {
     if ocr::ocr::MO_HINH.iter().any(|t| !mo_hinh.join(t).is_file()) {
         return Err("thiếu mô hình rapidocr".into());
     }
-    let (may, cuda, cudnn) = if capi.join("onnxruntime_providers_cuda.dll").is_file() {
+    let co = |m| ocr::ocr::co_may(&ort, m).map_err(|e| format!("không nạp được RapidOCR bản Rust ({})", e.0));
+    let (may, cuda, cudnn) = if co(May::Cuda)? {
         let nv = sp.join("nvidia");
         let cuda = [
             nv.join("cu13").join("bin").join("x86_64"),
@@ -64,7 +65,7 @@ pub fn chuan_bi(goc_du_an: &Path) -> Result<Option<MayKhung>, String> {
             return Err("gói onnxruntime-gpu mà thiếu DLL CUDA / cuDNN (bản Python lùi CPU)".into());
         }
         (May::Cuda, cuda, cudnn)
-    } else if capi.join("DirectML.dll").is_file() {
+    } else if co(May::Dml)? {
         (May::Dml, None, None)
     } else {
         (May::Cpu, None, None)
