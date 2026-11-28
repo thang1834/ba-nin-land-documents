@@ -31,7 +31,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from sqlalchemy import func, select, text, update
 
-from trung_tam import bo_chay, dong_bo, lich_su, nhat_ky
+from trung_tam import bo_chay, csdl, dong_bo, lich_su, nhat_ky
 from trung_tam import ho_so_quet as HQ
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
@@ -797,7 +797,8 @@ def tham_so_buoc_1(phien, dia_ban, kho=None, kieu='phan_loai', dot='', moi='', c
     tham_so = {'kieu': kieu, 'dot': dot}
     if kieu == 'phan_loai':
         if loc_chu != 'tat_ca':
-            raise LoiApi(422, DU_LIEU_SAI, 'Lọc theo chủ chỉ dùng khi tách theo thôn.', truong='loc_chu')
+            from trung_tam import cap_dia_ban
+            raise LoiApi(422, DU_LIEU_SAI, f'Lọc theo chủ chỉ dùng khi tách theo {cap_dia_ban.thon(dia_ban)}.', truong='loc_chu')
         if da_lam_dia_ban and da_xu_ly:
             raise LoiApi(422, DU_LIEU_SAI, 'Chọn một trong hai: danh sách đã làm của địa bàn hoặc một file Tổng hợp thửa đã xử lý.',
                          truong='da_xu_ly')
@@ -843,13 +844,14 @@ def canh_bao_buoc_1(phien, dia_ban, ts):
     from core import commands
     pl = f'dot/{ts["dot"]}/phan_loai/'
     if ts['kieu'] != 'phan_loai':
-        cu = ts['kieu'] == 'tach_thon_cu'
-        ten, loc = ('thôn cũ' if cu else 'thôn'), LOC_CHU_BUOC_1.get(ts.get('loc_chu'))
+        from trung_tam import cap_dia_ban
+        cu, t = ts['kieu'] == 'tach_thon_cu', cap_dia_ban.thon(dia_ban)              # phường: TDP (28/11/2026)
+        ten, loc = ('thôn cũ' if cu else t), LOC_CHU_BUOC_1.get(ts.get('loc_chu'))
         thon = phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == dia_ban.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
         warn = []
         thieu = [t.ten for t in thon if not t.to_ban_do]
         if thieu:
-            warn.append(f'Thôn chưa khai tờ bản đồ (không có file): {", ".join(thieu)}')
+            warn.append(f'{cap_dia_ban.thon_dau(dia_ban)} chưa khai tờ bản đồ (không có file): {", ".join(thieu)}')
         duoi = f' phân loại đất - {loc}.xlsx' if loc else ' phân loại đất.xlsx'
         if any(d.endswith(duoi) for d in TDB.doc(phien, dia_ban.id, pl + (cfg.PHAN_LOAI_THEO_THON_CU if cu else cfg.PHAN_LOAI_THEO_THON) + '/')):
             warn.append(f'Đã có file tách theo {ten}' + (f' (chỉ thửa {loc})' if loc else '') + f' — chạy lại ghi đè file của từng {ten}')
@@ -1002,6 +1004,7 @@ def kiem_buoc_0(phien, dia_ban, kho, chay=chay_buoc_0, **vao):
             doi_so, thu_muc = dung_vung_buoc_0(phien, kho, goc, dia_ban, ts)
             tong = _dung_luong(phien, dia_ban_id)
             phien.rollback()                                    # nhả kết nối CSDL trong lúc script chạy
+            csdl.tra_cho(phien)                                 # … và chỗ của cổng: script chạy lâu không chiếm chỗ của yêu cầu khác
             bat_dau = time.monotonic()
             ma, log = chay(goc, ma_dia_ban, doi_so)
             giay = round(time.monotonic() - bat_dau)

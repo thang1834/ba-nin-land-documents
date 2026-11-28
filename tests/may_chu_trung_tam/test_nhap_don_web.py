@@ -124,6 +124,20 @@ def test_word_nhieu_thua(may_khach, xem, dia_ban):
     assert 'NGUYỄN VĂN THỬ' in xml and 'Ủy ban nhân dân xã Quế Thử' in xml and '{{' not in xml
 
 
+def test_chung_quyen_kem_trang_15a(may_khach, xem, dia_ban):
+    """Ô "Có chung quyền" (27/11/2026): du_lieu.chung_quyen → xem trước có tờ khổ ngang Mẫu số 15a đã điền, Word có phần khổ ngang."""
+    than = _don(chung_quyen=[{'ho_ten': 'Trần Thị Thử', 'nam_sinh': '1975', 'loai_giay_to': 'CCCD', 'so_giay_to': '001075000002'}])
+    r = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=xem, json=than)
+    assert r.status_code == 200, r.text
+    h = r.json()['html']
+    assert h.count('<div class="to ngang"') == 1 and 'TRẦN THỊ THỬ' in h and '001075000002' in h and 'Quế Thử, ngày' in h
+    r = may_khach.post(_url(dia_ban, 'word'), headers=xem, json=than)
+    xml = zipfile.ZipFile(io.BytesIO(r.content)).read('word/document.xml').decode('utf-8')
+    assert 'w:orient="landscape"' in xml and 'TRẦN THỊ THỬ' in xml
+    r = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=xem, json=_don(chung_quyen=[{'ho_ten': 'x' * 501}]))
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
+
+
 @pytest.mark.chi_python('monkeypatch tao_don cho hỏng')
 def test_mau_hong_422_khong_lo_loi(may_khach, xem, dia_ban, monkeypatch):
     DD = ND.loi()[0]
@@ -379,13 +393,16 @@ def test_ban_dung_kem_anh_va_dung_don_tach_cccd(may_khach, nv, dia_ban, kho, the
 
 
 def test_phien_cua_nguoi_khac_dong_hay_sai(may_khach, nv, vao, dia_ban, kho, the_gia):
+    """27/11/2026 (theo quyền địa bàn): người có quyền sửa cùng địa bàn mở / nạp ảnh vào phiên đơn của người khác; khác địa bàn → 403."""
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
     _nap(may_khach, nv, dia_ban, p['id'], 'chu_ky', _chu_ky())
     khac = vao('khac@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
-    assert may_khach.get(_url(dia_ban, 'phien'), headers=khac, params={'id': p['id']}).status_code == 404
-    assert _nap(may_khach, khac, dia_ban, p['id'], 'truoc', _anh()).status_code == 404
+    r = may_khach.get(_url(dia_ban, 'phien'), headers=khac, params={'id': p['id']})
+    assert r.status_code == 200 and r.json()['id'] == p['id']
+    assert _nap(may_khach, khac, dia_ban, p['id'], 'truoc', _anh()).status_code == 200
     xem_anh = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=khac, json={**_don(), 'don_id': p['id']}).json()['html']
-    assert xem_anh == may_khach.post(_url(dia_ban, 'xem-truoc'), headers=khac, json=_don()).json()['html']   # không lộ chữ ký người khác
+    assert xem_anh != may_khach.post(_url(dia_ban, 'xem-truoc'), headers=khac, json=_don()).json()['html']   # có chữ ký của phiên đó
+    assert may_khach.get(_url(dia_ban, 'phien'), headers=vao('la@gmail.com'), params={'id': p['id']}).status_code == 403
     assert may_khach.get(_url(dia_ban, 'phien'), headers=nv, params={'id': 'abc'}).status_code == 422
     assert _nap(may_khach, nv, dia_ban, p['id'], 'truoc', b'khong phai anh').status_code == 415
     assert may_khach.post(f'/api/v1/don-mo/{p["id"]}/dong', headers=nv).status_code == 200

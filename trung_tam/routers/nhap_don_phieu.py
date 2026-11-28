@@ -9,7 +9,8 @@ POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc    quyền sửa — multip
                                                         chắc mới gửi model OCR theo config.LLM_PROVIDERS (27/11/2026 — không có
                                                         khóa thì giữ kết quả RapidOCR).
                                                         Mỗi lúc tối đa DOC_CUNG_LUC lượt đọc; chờ quá DOC_CHO_GIAY → 503 ban.
-Không ghi gì vào CSDL / kho tệp, không ghi nhật ký nội dung, ảnh chỉ trong bộ nhớ + thư mục tạm của lần đọc; trả lời no-store.
+Không ghi gì vào CSDL / kho tệp ngoài một dòng nhật ký mỗi lượt đọc (số trang, số dòng — không nội dung, 27/11/2026), ảnh chỉ trong
+bộ nhớ + thư mục tạm của lần đọc; trả lời no-store.
 Tuyến mới chưa có ở cửa Rust (rust/crates/may_chu) — cửa chuyển tiếp tuyến lạ sang bản Python này."""
 
 import threading
@@ -19,6 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from trung_tam import nhat_ky as NK
 from trung_tam import ra_soat as RS
 from trung_tam.csdl import PHIEN
 from trung_tam.loi import LoiApi
@@ -39,7 +41,7 @@ def _pk():
 
 class Phieu(BaseModel):
     ho_ten: str = Field('', max_length=200)
-    so_trang: int = Field(1, ge=1, le=10)
+    so_trang: int | None = Field(None, ge=1, le=10)         # bỏ trống → phieu_ke_thua.SO_TRANG_MAC_DINH (một tờ hai mặt)
 
 
 def _doc(than):
@@ -89,4 +91,5 @@ def doc_phieu(id_: int, tep: list[UploadFile] = File(...), ai: NguoiHienTai = DA
         raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.loi()[2].cau_loi(e)}') from None
     finally:
         _DOC.release()
+    NK.ghi(phien, ai, 'doc', 'phieu_ke_thua', sau={'so_trang': kq.get('so_trang'), 'so_dong': len(kq.get('dong') or [])}, dia_ban_id=id_)
     return JSONResponse(kq, headers=ND.KHONG_LUU)
