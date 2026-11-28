@@ -15,7 +15,11 @@ trang_thai(): {ke_hoach (dòng ke_hoach() theo thứ tự tên — mang đủ kh
 không cần thư mục), thu_tu (khóa dòng theo thứ tự hiện trên bảng — dt.thu_tu_bang: dòng cần xem lên trên), trung_da_co (tên đang có
 trong _trung), nhat_ky_doc (kết quả đọc từng file), tom_tat_doc (dt.tom_tat_nhat_ky_doc), nhat_ky_doi_ten {dong (NHAT_KY_TOI_DA dòng
 mới nhất), so_dong, so_lan}}. Dừng giữa lúc đọc (việc bị hủy → máy thợ dừng cả cây tiến trình): bộ nhớ đọc mã ghi sau TỪNG file nên
-phần đã đọc được giữ, lần Đọc mã sau chỉ đọc phần còn lại."""
+phần đã đọc được giữ, lần Đọc mã sau chỉ đọc phần còn lại.
+
+Bản Rust (28/11/2026, mặc định tắt): BANIN_LENH_RUST có `doi-ten-gcn` + BANIN_LENH_RUST_TEP (scripts/lenh_rust.py) thì main chạy
+`banin doi-ten-gcn <cùng tham số>` (rust/crates/banin/src/doi_ten_gcn/: `doc` không --llm — RapidOCR + pdfium Rust —, `doi`); lệnh
+nhường (mã lenh_rust.MA_NHUONG — --llm, dạng chưa chắc trùng) thì chạy tiếp bản Python này."""
 
 import argparse
 import json
@@ -26,10 +30,14 @@ GOC_DU_AN = Path(__file__).resolve().parent.parent
 NHAT_KY_TOI_DA = 500                    # số dòng nhật ký đổi tên gửi lên máy chủ (mới nhất trước) — cả nhật ký vẫn nằm trong thư mục
 
 
-def _dt():
+def _scripts():
     duong = str(GOC_DU_AN / 'scripts')
     if duong not in sys.path:
         sys.path.insert(0, duong)
+
+
+def _dt():
+    _scripts()
     import doi_ten_gcn
     return doi_ten_gcn
 
@@ -70,6 +78,12 @@ def main(argv=None):
     p.add_argument('--gcn', action='store_true')
     p.add_argument('--song-song', type=int, default=1)
     p.add_argument('--doc-lai', action='store_true')
+    argv = sys.argv[1:] if argv is None else list(argv)
+    _scripts()
+    import lenh_rust
+    ma = lenh_rust.chay_lenh('doi-ten-gcn', argv, GOC_DU_AN)
+    if ma is not None:
+        return ma
     a = p.parse_args(argv)
     dt = _dt()
     thu_muc = Path(a.thu_muc)

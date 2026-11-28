@@ -32,17 +32,22 @@ fn luong_toi_da() -> usize {
     (std::thread::available_parallelism().map_or(2, usize::from) / 2).max(1)
 }
 
-/// Dò rapidocr + onnxruntime trong site-packages (như `toa_do.co_rapidocr`) và dựng máy đọc. → Ok(None): không có rapidocr (Bước 4 bản
-/// Python không tính tọa độ); Err: có mà bản Rust không dựng được máy đọc (nhường).
-pub fn chuan_bi(goc_du_an: &Path) -> Result<Option<MayKhung>, String> {
+/// Thư viện onnxruntime và thư mục mô hình rapidocr của gói Python đang cài.
+pub struct NguonOcr {
+    sp: PathBuf,
+    pub ort: PathBuf,
+    mo_hinh: PathBuf,
+}
+
+/// Dò rapidocr + onnxruntime trong site-packages (như `toa_do.co_rapidocr`). → Ok(None): không có; Err: có mà thiếu DLL / mô hình.
+pub fn tim_nguon(goc_du_an: &Path) -> Result<Option<NguonOcr>, String> {
     let Some(sp) = site_packages(goc_du_an)
         .into_iter()
         .find(|d| d.join("rapidocr").is_dir() && d.join("onnxruntime").is_dir())
     else {
         return Ok(None);
     };
-    let capi = sp.join("onnxruntime").join("capi");
-    let ort = capi.join("onnxruntime.dll");
+    let ort = sp.join("onnxruntime").join("capi").join("onnxruntime.dll");
     if !ort.is_file() {
         return Err("không thấy onnxruntime.dll".into());
     }
@@ -50,9 +55,25 @@ pub fn chuan_bi(goc_du_an: &Path) -> Result<Option<MayKhung>, String> {
     if ocr::ocr::MO_HINH.iter().any(|t| !mo_hinh.join(t).is_file()) {
         return Err("thiếu mô hình rapidocr".into());
     }
-    let co = |m| ocr::ocr::co_may(&ort, m).map_err(|e| format!("không nạp được RapidOCR bản Rust ({})", e.0));
-    let (may, cuda, cudnn) = if co(May::Cuda)? {
-        let nv = sp.join("nvidia");
+    Ok(Some(NguonOcr { sp, ort, mo_hinh }))
+}
+
+/// Máy như `toa_do.loai_gpu`: CUDA / DirectML theo `get_available_providers`, không thì CPU.
+pub fn chon_may(n: &NguonOcr) -> Result<May, String> {
+    let co = |m| ocr::ocr::co_may(&n.ort, m).map_err(|e| format!("không nạp được RapidOCR bản Rust ({})", e.0));
+    Ok(if co(May::Cuda)? {
+        May::Cuda
+    } else if co(May::Dml)? {
+        May::Dml
+    } else {
+        May::Cpu
+    })
+}
+
+/// Cấu hình máy đọc `may` với `luong` luồng CPU; CUDA mà thiếu DLL CUDA / cuDNN của các gói pip `nvidia-*` → Err (bản Python lùi CPU).
+pub fn cau_hinh(n: &NguonOcr, may: May, luong: usize) -> Result<CauHinhOcr, String> {
+    let (cuda, cudnn) = if may == May::Cuda {
+        let nv = n.sp.join("nvidia");
         let cuda = [
             nv.join("cu13").join("bin").join("x86_64"),
             nv.join("cu12").join("bin"),
@@ -64,20 +85,27 @@ pub fn chuan_bi(goc_du_an: &Path) -> Result<Option<MayKhung>, String> {
         if cuda.is_none() || cudnn.is_none() {
             return Err("gói onnxruntime-gpu mà thiếu DLL CUDA / cuDNN (bản Python lùi CPU)".into());
         }
-        (May::Cuda, cuda, cudnn)
-    } else if co(May::Dml)? {
-        (May::Dml, None, None)
+        (cuda, cudnn)
     } else {
-        (May::Cpu, None, None)
+        (None, None)
     };
-    let ch = CauHinhOcr {
-        ort,
-        mo_hinh,
+    Ok(CauHinhOcr {
+        ort: n.ort.clone(),
+        mo_hinh: n.mo_hinh.clone(),
         may,
-        luong: luong_toi_da(),
+        luong,
         cuda,
         cudnn,
+    })
+}
+
+/// Dò rapidocr + onnxruntime trong site-packages (như `toa_do.co_rapidocr`) và dựng máy đọc. → Ok(None): không có rapidocr (Bước 4 bản
+/// Python không tính tọa độ); Err: có mà bản Rust không dựng được máy đọc (nhường).
+pub fn chuan_bi(goc_du_an: &Path) -> Result<Option<MayKhung>, String> {
+    let Some(n) = tim_nguon(goc_du_an)? else {
+        return Ok(None);
     };
+    let ch = cau_hinh(&n, chon_may(&n)?, luong_toi_da())?;
     let m = MayDoc::nap(&ch).map_err(|e| format!("không nạp được RapidOCR bản Rust ({})", e.0))?;
     let ten = m.may_doc();
     Ok(Some(MayKhung { may: Mutex::new(m), ten }))

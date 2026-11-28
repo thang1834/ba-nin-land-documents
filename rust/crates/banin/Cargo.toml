@@ -29,6 +29,7 @@ regex.workspace = true
 # day-len: HTTP chặn, không TLS ngoài Windows (máy chủ https:// thì bản Python làm)
 reqwest = { workspace = true, features = ["blocking"] }
 serde_json.workspace = true
+sha1.workspace = true
 sha2.workspace = true
 so_sach = { path = "../so_sach" }
 xlsx = { path = "../xlsx" }
@@ -41,5 +42,8 @@ zip.workspace = true
 pdfium-render.workspace = true
 image.workspace = true
 ocr = { path = "../ocr" }
+# doi-ten-gcn: số nhân thật, RAM (cau_hinh_may) và tên CPU, bộ nhớ card trong registry (toa_do.bo_nho_gpu_gb) — không unsafe ở crate này
+sysinfo.workspace = true
+windows-registry.workspace = true
 keyring.workspace = true
 reqwest = { workspace = true, features = ["blocking", "native-tls"] }
