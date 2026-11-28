@@ -1271,44 +1271,50 @@ def xep_buoc_2_sau_buoc_1(phien, ai, v):
 
 # ------------------------------------------------------------------------------------------------------------ đẩy dữ liệu từ máy quản trị
 # 28/11/2026 (docs/ke-hoach-cai-thien.md CN-4): trang Tiến độ chỉ đủ số khi máy quản trị đã chạy lệnh đẩy (trung_tam/day_len.py — sổ bàn
-# giao, sổ đơn, bản đồ, báo cáo đã xuất… nằm ở data/ của máy đó). Việc `day_len` nhắm một MÁY THỢ báo nhận loại này (máy thợ chỉ báo khi
-# máy nó chạy có thư mục data/ với ít nhất một địa bàn — trung_tam/tho.py) — máy thợ chạy `python -m trung_tam.day_len <mã> --may-chu
-# <địa chỉ của nó> --keo-khai-bao` trên dữ liệu của chính máy đó, bằng phiên app Bá Nin đã đăng nhập ở máy (như chạy tay). Quản trị viên
-# xếp bằng nút ở trang Tiến độ; Bước 1 phân loại xong thì máy chủ tự xếp (xep_day_len_sau_buoc_1) khi có máy thợ nhận.
+# giao, sổ đơn, bản đồ, báo cáo đã xuất… nằm ở data/ của máy đó). Việc `day_len` nhắm một MÁY THỢ báo nhận loại này và có dữ liệu của
+# địa bàn (máy thợ chỉ báo khi máy nó chạy có data/<tỉnh>/<xã>/thon.json, kèm danh sách mã đó — trung_tam/tho.py) — máy thợ chạy
+# `python -m trung_tam.day_len <mã> --may-chu <địa chỉ của nó> --keo-khai-bao` trên dữ liệu của chính máy đó, bằng phiên app Bá Nin đã
+# đăng nhập ở máy (như chạy tay). Quản trị viên xếp bằng nút ở trang Tiến độ (đẩy cả bản đồ); Bước 1 phân loại xong thì máy chủ tự xếp
+# (xep_day_len_sau_buoc_1, không đẩy bản đồ) khi có máy thợ nhận.
 LOAI_DAY_LEN = 'day_len'
 KHOA_DAY_LEN = 'day_len'                # một việc đẩy dữ liệu mở mỗi địa bàn
 
 
-def may_tho_day_len(phien, nguoi_id=None, ten_may=''):
-    """Máy thợ đang chạy (hỏi việc trong PHUT_HOAT_DONG phút) có báo nhận việc `day_len` → ThietBi | None: cùng tên máy `ten_may` trước,
-    rồi máy thợ của người `nguoi_id`, rồi máy dùng gần nhất."""
+def may_tho_day_len(phien, ma, nguoi_id=None, ten_may=''):
+    """Máy thợ đang chạy (hỏi việc trong PHUT_HOAT_DONG phút) có báo nhận việc `day_len` và có dữ liệu của địa bàn `ma` (thong_tin.dia_ban —
+    máy thợ báo các data/<tỉnh>/<xã>/thon.json của nó) → ThietBi | None: cùng tên máy `ten_may` trước, rồi máy thợ của người `nguoi_id`,
+    rồi máy dùng gần nhất."""
     k = (ten_may or '').strip().casefold()
     cac = [tb for tb in phien.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho', M.ThietBi.thu_hoi_luc.is_(None))
                                       .order_by(M.ThietBi.dung_cuoi_luc.desc(), M.ThietBi.id.desc())).scalars()
-           if LOAI_DAY_LEN in ((tb.thong_tin or {}).get('loai') or []) and _hoat_dong(tb)]
+           if isinstance(tt := tb.thong_tin or {}, dict) and LOAI_DAY_LEN in (tt.get('loai') or []) and ma in (tt.get('dia_ban') or [])
+           and _hoat_dong(tb)]
     cac.sort(key=lambda tb: (not (k and k in _ten_cua(tb)), tb.nguoi_dung_id != nguoi_id))
     return cac[0] if cac else None
 
 
 def xep_day_len(phien, ai, dia_ban, ten_may=''):
-    """Quản trị viên xếp việc đẩy dữ liệu của địa bàn từ máy quản trị (nút ở trang Tiến độ) → Viec. Chưa có máy thợ nhận → 409
-    chua_co_may_tho; đang có việc đẩy mở ở địa bàn → 409 da_co (viec.tao)."""
-    tb = may_tho_day_len(phien, ai.nguoi.id, ten_may)
+    """Quản trị viên xếp việc đẩy dữ liệu của địa bàn từ máy quản trị (nút ở trang Tiến độ) → Viec — đẩy cả bản đồ của máy. Chưa có máy
+    thợ nhận (có dữ liệu của địa bàn) → 409 chua_co_may_tho; đang có việc đẩy mở ở địa bàn → 409 da_co (viec.tao)."""
+    tb = may_tho_day_len(phien, dia_ban.ma, ai.nguoi.id, ten_may)
     if tb is None:
         raise LoiApi(409, CHUA_CO_MAY_THO, 'Chưa có máy thợ nào nhận việc đẩy dữ liệu đang chạy — máy thợ trên máy quản trị (máy có thư mục '
-                     f'data/ của địa bàn) tự nhận khi chạy bản mới; bật: {CAU_BAT_MAY_THO}.')
+                     f'data/{dia_ban.ma}/) tự nhận khi chạy bản mới; bật: {CAU_BAT_MAY_THO}.')
     return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_DAY_LEN, {'ma': dia_ban.ma, 'may_tho': tb.id}, None, KHOA_DAY_LEN)
 
 
 def xep_day_len_sau_buoc_1(phien, ai, v):
-    """Bước 1 phân loại `v` vừa xong → xếp việc đẩy dữ liệu (người xếp = người đã xếp Bước 1, tham_so.tu_dong) khi có máy thợ nhận,
-    trong cùng giao dịch với báo xong. → {'viec_id', 'moi'} (moi False: dùng việc đẩy đang mở), hoặc None khi không có máy thợ nhận."""
-    tb = may_tho_day_len(phien)
+    """Bước 1 phân loại `v` vừa xong → xếp việc đẩy dữ liệu (người xếp = người đã xếp Bước 1, tham_so.tu_dong) khi có máy thợ nhận
+    có dữ liệu của địa bàn, trong cùng giao dịch với báo xong. → {'viec_id', 'moi'} (moi False: dùng việc đẩy đang mở), hoặc None khi
+    không có máy thợ nhận. Việc tự xếp KHÔNG đẩy bản đồ (tham_so.bo_qua_ban_do → day_len --bo-qua-ban-do): bộ bản đồ gốc từ máy quản trị
+    chưa mang dấu sửa trên web, đẩy lên có thể bỏ tờ vừa đọc DGN trên web / thay tờ đọc lại bằng bản cũ của máy (ban_do.py)."""
+    db = phien.get(M.DiaBan, v.dia_ban_id)
+    tb = may_tho_day_len(phien, db.ma)
     if tb is None:
         return None
-    db = phien.get(M.DiaBan, v.dia_ban_id)
     try:
-        d = V.tao(phien, v.nguoi_tao_id, db.id, LOAI_DAY_LEN, {'ma': db.ma, 'may_tho': tb.id, 'tu_dong': True}, None, KHOA_DAY_LEN)
+        d = V.tao(phien, v.nguoi_tao_id, db.id, LOAI_DAY_LEN, {'ma': db.ma, 'may_tho': tb.id, 'tu_dong': True, 'bo_qua_ban_do': True},
+                  None, KHOA_DAY_LEN)
     except LoiApi as e:
         if e.ma != 'da_co':
             raise

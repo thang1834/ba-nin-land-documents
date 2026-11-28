@@ -1,6 +1,7 @@
 """Đẩy dữ liệu từ máy quản trị qua máy thợ (28/11/2026 — docs/ke-hoach-cai-thien.md CN-4): quản trị viên xếp việc `day_len` (nút ở trang
-Tiến độ, POST /api/v1/dia-ban/{id}/day-len) cho máy thợ báo nhận loại này; máy thợ tự dựng lệnh `python -m trung_tam.day_len <mã>
---may-chu <máy chủ của nó> --keo-khai-bao` trên data/ của chính máy; Bước 1 phân loại xong thì máy chủ tự xếp việc đó."""
+Tiến độ, POST /api/v1/dia-ban/{id}/day-len) cho máy thợ báo nhận loại này và có dữ liệu của địa bàn; máy thợ tự dựng lệnh `python -m
+trung_tam.day_len <mã> --may-chu <máy chủ của nó> --keo-khai-bao` trên data/ của chính máy; Bước 1 phân loại xong thì máy chủ tự xếp việc
+đó (không đẩy bản đồ)."""
 
 from trung_tam import day_len, tho
 from trung_tam import may_tho as MT
@@ -29,7 +30,16 @@ def test_xep_day_len_chi_quan_tri_va_may_tho_nhan_loai_nay(phien, may_khach, vao
     r = may_khach.post(url, json={}, headers=admin)
     assert (r.status_code, r.json()['ma']) == (409, 'chua_co_may_tho') and 'cai-tu-chay' in r.json()['loi']
     assert phien.query(M.Viec).filter_by(dia_ban_id=db_id, loai='day_len').count() == 0
-    assert kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr', 'day_len'], 'thu_muc_doi_ten': []}).status_code == 200
+    # nhận day_len mà không báo có dữ liệu của địa bàn này (không báo dia_ban / chỉ địa bàn khác) → 409, không giao bừa
+    for dia_ban in (None, ['tinh_t/xa_khac']):
+        than = {'loai': ['ocr', 'day_len'], 'thu_muc_doi_ten': [], **({'dia_ban': dia_ban} if dia_ban else {})}
+        assert kh.put('/api/v1/tho/thong-tin', json=than).status_code == 200
+        r = may_khach.post(url, json={}, headers=admin)
+        assert (r.status_code, r.json()['ma']) == (409, 'chua_co_may_tho') and f'data/{MA_DB}/' in r.json()['loi']
+    assert kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr'], 'dia_ban': ['x' * 101]}).status_code == 422
+    assert kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr', 'day_len'], 'thu_muc_doi_ten': [],
+                                                 'dia_ban': ['tinh_t/xa_khac', MA_DB]}).status_code == 200
+    assert phien.query(M.Viec).filter_by(dia_ban_id=db_id, loai='day_len').count() == 0
     r = may_khach.post(url, json={'ten_may': 'may-khac'}, headers=admin)
     assert r.status_code == 201, r.text
     v = r.json()
@@ -56,7 +66,7 @@ def _lam_day(kh, v, monkeypatch, goc, tmp_path, ma, log):
 def test_may_tho_chay_lenh_day_tren_data_cua_may(phien, may_khach, vao, goc, kho, tho_khach, tmp_path, monkeypatch):
     admin, kh, _ = tho_khach
     db_id = _db_id(may_khach, admin, goc)
-    kh.put('/api/v1/tho/thong-tin', json={'loai': ['day_len'], 'thu_muc_doi_ten': []})
+    kh.put('/api/v1/tho/thong-tin', json={'loai': ['day_len'], 'thu_muc_doi_ten': [], 'dia_ban': [MA_DB]})
 
     def mot(ma, log):
         assert may_khach.post(f'/api/v1/dia-ban/{db_id}/day-len', json={}, headers=admin).status_code == 201
@@ -87,6 +97,25 @@ def test_may_tho_chay_lenh_day_tren_data_cua_may(phien, may_khach, vao, goc, kho
     assert 'Máy thợ từ chối việc này (mã địa bàn lạ: ../x)' in may_khach.get(f'/api/v1/viec/{v["id"]}', headers=admin).json()['loi']
 
 
+def test_may_tho_chi_day_ma_co_thon_json_va_viec_tu_dong_bo_qua_ban_do(phien, may_khach, vao, goc, kho, tho_khach, tmp_path, monkeypatch):
+    """Mã đúng dạng tỉnh/xã mà không phải địa bàn (thư mục git theo dõi như data/templates/excel, data/_he_thong/…) → từ chối, không chạy
+    lệnh đẩy (lệnh đó ghi dia_ban.json / thon.json vào thư mục); việc mang bo_qua_ban_do (máy chủ tự xếp sau Bước 1) → --bo-qua-ban-do."""
+    admin, kh, _ = tho_khach
+    db_id = _db_id(may_khach, admin, goc)
+    kh.put('/api/v1/tho/thong-tin', json={'loai': ['day_len'], 'thu_muc_doi_ten': [], 'dia_ban': [MA_DB]})
+    for ma in ('templates/excel', '_he_thong/sao_luu_khai_bao'):
+        (goc / 'data' / ma).mkdir(parents=True)
+        assert may_khach.post(f'/api/v1/dia-ban/{db_id}/day-len', json={}, headers=admin).status_code == 201
+        v = kh.post('/api/v1/viec/nhan', json={'loai': ['day_len']}).json()['viec']
+        kq, da = _lam_day(kh, {**v, 'tham_so': {'ma': ma}}, monkeypatch, goc, tmp_path, 0, '')
+        assert kq == 'loi' and da == [] and sorted(p.name for p in (goc / 'data' / ma).iterdir()) == []
+        assert f'không có dữ liệu của địa bàn {ma}' in may_khach.get(f'/api/v1/viec/{v["id"]}', headers=admin).json()['loi']
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/day-len', json={}, headers=admin).status_code == 201
+    v = kh.post('/api/v1/viec/nhan', json={'loai': ['day_len']}).json()['viec']
+    kq, da = _lam_day(kh, {**v, 'tham_so': {**v['tham_so'], 'tu_dong': True, 'bo_qua_ban_do': True}}, monkeypatch, goc, tmp_path, 0, 'Xong: đã đẩy hết.')
+    assert kq == 'xong' and da == [(['-m', 'trung_tam.day_len', MA_DB, '--may-chu', MAY_CHU, '--keo-khai-bao', '--bo-qua-ban-do'], None)]
+
+
 def test_mac_dinh_nhan_day_len_chi_khi_may_co_data(tmp_path):
     assert not tho.co_du_lieu_may(tmp_path)
     (tmp_path / 'data' / 'templates' / 'excel').mkdir(parents=True)
@@ -95,6 +124,28 @@ def test_mac_dinh_nhan_day_len_chi_khi_may_co_data(tmp_path):
     (tmp_path / 'data' / 'tinh_t' / 'xa_p' / 'thon.json').write_text('{}', encoding='utf-8')
     assert tho.co_du_lieu_may(tmp_path)
     assert tho.LOAI_DAY_LEN == MT.LOAI_DAY_LEN and tho.LOAI_DAY_LEN in tho.LAM
+
+
+def test_bao_thong_tin_kem_dia_ban_khi_nhan_day_len(tmp_path, monkeypatch):
+    """Máy nhận day_len báo mã các data/<tỉnh>/<xã>/thon.json của nó (dia_ban) — máy chủ chỉ giao việc đẩy của địa bàn máy có; máy không
+    nhận day_len không gửi trường này (thân như bản Rust banin-tho)."""
+    for ma in ('tinh_t/xa_p', 'tinh_a/xa_b', 'Tinh/Hoa'):
+        (tmp_path / 'data' / ma).mkdir(parents=True)
+        (tmp_path / 'data' / ma / 'thon.json').write_text('{}', encoding='utf-8')
+    (tmp_path / 'data' / 'templates' / 'excel').mkdir(parents=True)
+    assert tho.cac_dia_ban_may(tmp_path) == ['tinh_a/xa_b', 'tinh_t/xa_p']          # mã lạ (chữ hoa) không phải địa bàn
+    monkeypatch.setattr(tho, 'GOC_DU_AN', tmp_path)
+    monkeypatch.setattr(tho, 'THU_MUC_DOI_TEN', {})
+    gui = []
+
+    class Mc:
+        def goi(self, pt, duong, json=None):
+            gui.append((pt, duong, json))
+    tho.bao_thong_tin(Mc(), ['ocr', 'day_len'])
+    tho.bao_thong_tin(Mc(), ['ocr'])
+    assert [x[:2] for x in gui] == [('PUT', '/api/v1/tho/thong-tin')] * 2
+    assert gui[0][2]['dia_ban'] == ['tinh_a/xa_b', 'tinh_t/xa_p'] and gui[0][2]['loai'] == ['ocr', 'day_len']
+    assert 'dia_ban' not in gui[1][2]
 
 
 def test_buoc_1_phan_loai_xong_tu_xep_day_len(phien, may_khach, vao, goc, kho, tho_khach, app_thu):
@@ -115,10 +166,15 @@ def test_buoc_1_phan_loai_xong_tu_xep_day_len(phien, may_khach, vao, goc, kho, t
         return may_khach.get(f'/api/v1/viec/{_lam.viec_id}', headers=nv).json()['ket_qua']
     # chưa có máy thợ nhận day_len → Bước 1 xong như cũ, không xếp gì thêm
     assert 'day_len' not in buoc_1('p1')
-    kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr', 'day_len'], 'thu_muc_doi_ten': []})
+    # máy thợ nhận day_len nhưng không có dữ liệu của địa bàn này → không xếp
+    kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr', 'day_len'], 'thu_muc_doi_ten': [], 'dia_ban': ['tinh_t/xa_khac']})
+    assert 'day_len' not in buoc_1('p1b')
+    kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr', 'day_len'], 'thu_muc_doi_ten': [], 'dia_ban': [MA_DB]})
     kq = buoc_1('p2')
     d = phien.get(M.Viec, kq['day_len']['viec_id'])
-    assert kq['day_len']['moi'] is True and (d.loai, d.tham_so, d.trang_thai) == ('day_len', {'ma': MA_DB, 'may_tho': tb_id, 'tu_dong': True}, 'cho')
+    # việc tự xếp không đẩy bản đồ (bo_qua_ban_do → máy thợ thêm --bo-qua-ban-do): không xóa / thay tờ vừa đọc DGN trên web
+    assert kq['day_len']['moi'] is True and (d.loai, d.tham_so, d.trang_thai) == (
+        'day_len', {'ma': MA_DB, 'may_tho': tb_id, 'tu_dong': True, 'bo_qua_ban_do': True}, 'cho')
     assert d.nguoi_tao_id == phien.get(M.Viec, _lam.viec_id).nguoi_tao_id                 # người xếp = người đã xếp Bước 1
     # việc đẩy còn đang chờ → dùng việc đó, không xếp thêm
     assert buoc_1('p3')['day_len'] == {'viec_id': d.id, 'moi': False}

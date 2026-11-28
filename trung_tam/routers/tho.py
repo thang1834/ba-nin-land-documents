@@ -42,8 +42,8 @@ POST /api/v1/tho/viec/{id}/nhat-ky            máy đang giữ việc — {lan_n
 GET  /api/v1/viec/{id}/nhat-ky-truc-tiep?sau=  quyền xem — nhật ký của việc cho LogView của bản web: dòng máy thợ đã gửi dần (số > sau),
                                                hoặc nhật ký cuối trong ket_qua khi việc đã xong (may_tho.doc_nhat_ky_truc_tiep)
 PUT  /api/v1/tho/thong-tin                     máy thợ — {loai: [...], thu_muc_doi_ten: [{goc, con: [{ten, so_pdf}], so_pdf}], ten_may?, ten_may_nb?}
-                                               tự báo lúc chạy
-GET  /api/v1/may-tho/doi-ten                   đã đăng nhập — máy thợ có thư mục đổi tên theo mã GCN + thư mục con
+                                               tự báo lúc chạy; dia_ban? (28/11/2026, máy nhận day_len): mã các địa bàn máy có data/
+GET  /api/v1/may-tho/doi-ten                  đã đăng nhập — máy thợ có thư mục đổi tên theo mã GCN + thư mục con
 GET  /api/v1/may-tho/cua-toi?ten_may=&cung_may= đã đăng nhập — {quan_tri, may: [máy thợ của mình: ten_may, hoat_dong, llm {ok, ly_do}],
                                                dich (máy thợ sẽ nhận việc gọi 9router), cau (vì sao chưa có)}; không phải quản trị viên:
                                                quan_tri false, danh sách rỗng. cung_may=true (trang Chạy bước OCR): không có máy thợ
@@ -91,6 +91,7 @@ import re
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
@@ -226,6 +227,7 @@ class ThongTinTho(BaseModel):
     thu_muc_doi_ten: list[ThuMucDoiTen] = Field(default=[], max_length=50)
     ten_may: str | None = Field(default=None, max_length=100)
     ten_may_nb: str | None = Field(default=None, max_length=100)
+    dia_ban: list[Annotated[str, Field(max_length=100)]] | None = Field(default=None, max_length=200)
 
 
 class DoiTenVao(BaseModel):

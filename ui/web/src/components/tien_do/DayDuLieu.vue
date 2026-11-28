@@ -2,7 +2,7 @@
 // Nút "Đẩy dữ liệu từ máy quản trị" ở đầu trang Tiến độ (28/11/2026 — docs/ke-hoach-cai-thien.md CN-4): trang chỉ đủ số khi dữ liệu nằm ở
 // data/ của máy quản trị (sổ bàn giao, sổ đơn, bản đồ, báo cáo đã xuất…) đã được đẩy lên. Chỉ quản trị viên thấy nút (GET /api/v1/toi);
 // bấm là xếp việc `day_len` cho máy thợ trên máy quản trị (POST …/day-len — máy thợ chạy trung_tam/day_len.py trên dữ liệu của chính máy
-// đó). Việc hiện ở thanh bên như mọi việc; xong thì trang tự nạp lại (sự kiện `viec` của địa bàn). Chưa có máy thợ nhận → thông báo lỗi
+// đó, đẩy cả bản đồ; việc máy chủ tự xếp sau Bước 1 thì không — may_tho.xep_day_len_sau_buoc_1). Việc hiện ở thanh bên như mọi việc; xong thì trang tự nạp lại (sự kiện `viec` của địa bàn). Chưa có máy thợ nhận → thông báo lỗi
 // của máy chủ (cách bật máy thợ).
 import { onMounted, ref } from 'vue'
 import { tenMay } from '../../api/app-ba-nin'
@@ -15,7 +15,9 @@ import { idDiaBan } from './nguon'
 
 const NUT_DAY_DU_LIEU ='Đẩy dữ liệu từ máy quản trị'
 const GOI_Y = 'Máy thợ trên máy quản trị đẩy dữ liệu của địa bàn từ thư mục data/ của máy đó lên máy chủ (sổ bàn giao, sổ đơn, bản đồ, '
-  + 'báo cáo đã xuất, mốc chụp) — như lệnh đẩy chạy tay. Thứ đã sửa trên máy chủ không bị thay. Bước 1 phân loại xong thì máy chủ tự xếp.'
+  + 'báo cáo đã xuất, mốc chụp) — như lệnh đẩy chạy tay. Sổ, đơn, khai báo đã sửa trên máy chủ không bị thay; riêng bản đồ, tờ của máy '
+  + 'quản trị thay tờ trên máy chủ — tờ vừa đọc DGN trên web mà máy đó chưa có có thể bị xóa. Bước 1 phân loại xong thì máy chủ tự xếp, '
+  + 'lượt đó không đẩy bản đồ.'
 
 const quanTri = ref(false)
 onMounted(async () => {

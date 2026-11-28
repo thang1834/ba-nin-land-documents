@@ -114,7 +114,7 @@ fn noi_nhat_ky(cu: &J, dau: i64, dong: &[String]) -> Kq<Option<serde_json::Value
     Ok(Some(serde_json::json!({"tong": tong, "dong": ds.get(bo..).unwrap_or_default()})))
 }
 
-/// PUT /api/v1/tho/thong-tin {loai, thu_muc_doi_ten, ten_may?, ten_may_nb?} — may_tho.luu_thong_tin.
+/// PUT /api/v1/tho/thong-tin {loai, thu_muc_doi_ten, ten_may?, ten_may_nb?} — may_tho.luu_thong_tin. Thân có `dia_ban` → nhường Python.
 pub async fn thong_tin(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     g.ai.chi_admin()?;
     let mut t = g.than()?;
@@ -143,6 +143,10 @@ pub async fn thong_tin(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let ten_may = Than::hay_rong(ten_may).flatten();
     let ten_may_nb = t.chu("ten_may_nb", &chu(0, 100));
     let ten_may_nb = Than::hay_rong(ten_may_nb).flatten();
+    // dia_ban (28/11/2026 — máy thợ Python nhận day_len báo các địa bàn nó có data/): bản Rust chưa lưu trường này — nhường Python
+    if t.tho_gt("dia_ban").is_some() {
+        t.nhuong_vi("dia_ban của máy thợ nhận day_len chỉ bản Python lưu");
+    }
     t.xong()?;
     // model_dump(exclude_none=True)
     let mut moi = serde_json::Map::new();
