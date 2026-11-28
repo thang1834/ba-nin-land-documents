@@ -20,3 +20,7 @@ unimplemented = "deny"
 
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
+
+[dev-dependencies]
+# test mô-đun quet: cây phần tử giả tests/quet_gia.json (chung với tests/test_ban_do_com.py)
+serde_json.workspace = true
