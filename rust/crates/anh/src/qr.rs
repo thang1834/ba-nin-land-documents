@@ -126,6 +126,48 @@ pub fn doc_qr(img: &M8) -> Option<String> {
     kq
 }
 
+/// Mã trên một ảnh xám (bộ nhị phân hóa lai): (chuỗi giải được, số mã lấy mẫu được mà không giải được). Bộ ba ô định vị không lấy
+/// mẫu được không tính (zxing-cpp `return_errors` cũng không báo).
+fn mot_trang(a: &M8) -> (Vec<String>, usize) {
+    let lam = || {
+        let mut ra = (vec![], 0);
+        let Ok(s) = Luma8Source::new_with_slice(&a.d, a.w as u32, a.h as u32) else {
+            return ra;
+        };
+        let b = HybridBinarizer::new(s);
+        let Ok(m) = b.get_black_matrix() else {
+            return ra;
+        };
+        let mut fp = FindFinderPatterns(m, true, 0);
+        for bo in GenerateFinderPatternSets(&mut fp) {
+            if let Ok(d) = SampleQR(m, &bo) {
+                match Decode(d.getBits()).ok().filter(|r| r.isValid()) {
+                    Some(r) => ra.0.push(r.text()),
+                    None => ra.1 += 1,
+                }
+            }
+        }
+        ra
+    };
+    catch_unwind(AssertUnwindSafe(lam)).unwrap_or_default()
+}
+
+/// Phần giải mã của `extract.qr_the_trang` (`zxingcpp.read_barcodes(ảnh trang xám, QRCode, return_errors=True)`): (chuỗi giải được,
+/// số mã thấy mà không giải được) ở bậc ảnh đầu tiên thấy mã — ảnh gốc, rồi thu 3 lần khi cạnh dài còn quá 500 px.
+pub fn ma_trang(xam: &M8) -> (Vec<String>, usize) {
+    let mut kq = mot_trang(xam);
+    let mut bac = None;
+    loop {
+        let a = bac.as_ref().unwrap_or(xam);
+        if !kq.0.is_empty() || kq.1 > 0 || a.w.max(a.h) <= 500 || a.w.min(a.h) < 9 {
+            return kq;
+        }
+        let nho = thu_3(a);
+        kq = mot_trang(&nho);
+        bac = Some(nho);
+    }
+}
+
 /// `_vi_tri_qr`: tâm mã QR 0–1 trên ảnh thẻ xám, không cần giải mã được (gồm cả bộ ba ô định vị không lấy mẫu được).
 pub fn vi_tri(xam: &M8) -> Option<D2> {
     tim_vi_tri(xam, false)
@@ -151,4 +193,70 @@ fn tim_vi_tri(xam: &M8, giai_duoc: bool) -> Option<D2> {
         kq.is_some()
     });
     kq.or_else(|| chon(mot_anh(&lon, true)))
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    /// QR của "024060009999|123456789|Nguyen Van Thu|01021960|Nam|Thon Thu" (zxing-cpp, mức sửa lỗi M, không lề)
+    const MA: [&str; 33] = [
+        "111111101011101110010010001111111",
+        "100000101100001111010011101000001",
+        "101110100110111010111100101011101",
+        "101110101101100100100010101011101",
+        "101110100100000010100001001011101",
+        "100000100110111110000010101000001",
+        "111111101010101010101010101111111",
+        "000000001000010110010001100000000",
+        "101101110111001110001001001001011",
+        "010000011101011001100000011010101",
+        "101111100101010110110010000101001",
+        "100110011001000011011100000111110",
+        "111001110011101110000111111101000",
+        "010100001000011001001001001011101",
+        "110001110000011000010011010100011",
+        "010101011100110100000011100011010",
+        "110101110011100011101110011000001",
+        "100110001011010000101000110010010",
+        "011001110100110110111111011100101",
+        "110101010110001001100001101001001",
+        "001110101111101010010011010000010",
+        "101101001000111111010100101110000",
+        "001011111000011101011000101100101",
+        "011000001101010101101001110011001",
+        "101000110010011000111001111111000",
+        "000000001111101000000111100011101",
+        "111111101101111111101111101011000",
+        "100000101010110101101001100011000",
+        "101110100100010111111000111110101",
+        "101110101000000010010111011110110",
+        "101110101001011110001100110010100",
+        "100000100001001000100111110101111",
+        "111111101100001001001010100000010",
+    ];
+
+    /// Trang trắng 1200 × 900 có `so` bản mã `MA` (mỗi ô 4 px) cạnh nhau.
+    fn trang(so: usize) -> M8 {
+        let (w, h) = (1200usize, 900usize);
+        let mut d = vec![255u8; w * h];
+        for k in 0..so {
+            for (y, dong) in MA.iter().enumerate().flat_map(|(y, r)| (0..4).map(move |i| (y * 4 + i, r))) {
+                for (x, o) in dong.bytes().enumerate().flat_map(|(x, o)| (0..4).map(move |i| (x * 4 + i, o))) {
+                    if o == b'1' {
+                        d[(60 + y) * w + 60 + 560 * k + x] = 0;
+                    }
+                }
+            }
+        }
+        Mat { w, h, c: 1, d }
+    }
+
+    #[test]
+    fn ma_tren_trang() {
+        let a = "024060009999|123456789|Nguyen Van Thu|01021960|Nam|Thon Thu".to_string();
+        assert_eq!(ma_trang(&trang(1)), (vec![a.clone()], 0));
+        assert_eq!(ma_trang(&trang(2)), (vec![a.clone(), a], 0));
+        assert_eq!(ma_trang(&trang(0)), (vec![], 0));
+    }
 }

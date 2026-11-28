@@ -704,7 +704,7 @@ fn dem_trang_json(hs_list: &[J]) -> Kq<Vec<(&'static str, i64)>> {
                 } else {
                     "trang_loi"
                 });
-                if la("ok") && engine != "text-layer" {
+                if la("ok") && engine != "text-layer" && engine != "qr" {
                     cong(if engine.starts_with("tesseract") {
                         "trang_tesseract"
                     } else {
