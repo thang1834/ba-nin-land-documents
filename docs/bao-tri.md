@@ -348,6 +348,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Kiểm tra: hai test đỏ ở CI đợt sau #861 / #864 / #875 — đọc bìa giả với app bọc trong lớp đo, ba tuyến tệp ghi nhật ký xem giấy tờ mặc định Python (#880) |
 | 29/11/2026 | Nhập đơn, Tiếp nhận: danh sách đơn đã lưu và danh sách hồ sơ chuyển sang UListbox (T4): dựng lại khi dãy id đổi để Enter không mở nhầm đơn, tắt nhảy hàng theo chữ đầu, hàng đang chọn tô bằng lớp riêng thay vì v-model (#879) |
 | 29/11/2026 | Ô chọn gõ được OChon (form Nhập đơn, lưới thửa, form Rà soát) dựng trên UInputMenu kiểu autocomplete, giữ hành vi gõ (Tab / bấm ra ngoài nhận gợi ý tô); Tab sau ô có danh sách dài sang thẳng ô kế, nhãn trỏ vào ô; lưới thửa chỉ dựng ô chọn ở ô đang gõ; lưới Bảng Rà soát giữ OChonLuoi (T2, #881) |
+| 29/11/2026 | Cửa máy chủ: tệp công tắc `cua_tuyen.txt` bỏ chú thích `#` của cả dòng trước khi tách dấu phẩy — dòng chú thích mặc định không còn thành "tuyến" lạ trong nhật ký cửa (#882) |
 
 ---
 
