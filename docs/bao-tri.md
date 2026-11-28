@@ -340,6 +340,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Nhập đơn: gợi ý địa chỉ thửa ở địa bàn phường ghi "TDP <tên>, Phường …" thay "Thôn" (ra_soat.dia_chi_cac_thon + bản Rust); bảng Có chung quyền không bị co về cao 0 ở mẫu nhiều thửa (#871) |
 | 29/11/2026 | C3: form dòng Rà soát OCR sang UFormField / UInput / UToggleGroup / UTooltip (#873) |
 | 29/11/2026 | C4: form Nhập đơn sang UFormField / UToggleGroup / UTooltip (#874) |
+| 29/11/2026 | CN-5 (máy chủ): GET …/kiem-trung hỏi mã GCN / tờ–thửa / số CCCD xuyên trang (Tiếp nhận, Nhập đơn, Rà soát, Sổ theo dõi, Biểu 1), trần truy vấn 3 giây trả 503, phiên điện thoại không gọi được, CCCD ghi nhật ký 4 số cuối; giao diện làm sau (#869) |
 
 ---
 
