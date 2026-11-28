@@ -38,10 +38,6 @@ export function dongHoSo(h: Pick<HoSoTt, 'thon' | 'so_trang' | 'ten_trang_thai' 
 /** Khóa ảnh xem trước của một trang: đổi khi trang được xoay / nắn lại ở máy tính → tải lại ảnh. */
 export const khoaAnh = (t: TrangTt): string => `${t.id}:${t.xoay}:${JSON.stringify(t.goc ?? null)}`
 
-/** Gửi ảnh lỗi mà nên tự gửi lại một lần (cùng `op`): mất mạng (0), hoặc máy chủ đang khởi động lại khi đưa bản mới (502 / 503 / 504
- *  của Caddy — 19/11/2026 thử trên S22: ảnh đã ghi nhưng trả lời bị cắt, trang báo lỗi gây hiểu nhầm). */
-export const guiLaiDuoc = (status: number): boolean => status === 0 || status === 502 || status === 503 || status === 504
-
 /** Câu trên thanh gửi ảnh khi chọn nhiều ảnh một lượt; `cat`: đang cắt ảnh trên máy trước khi gửi (cat_anh/gui_anh.ts). */
 export function cauDangGui(xong: number, tong: number, cat = false): string {
   const viec = cat ? 'cắt' : 'gửi'

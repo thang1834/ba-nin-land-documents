@@ -134,6 +134,10 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--print-to-pdf': 'tham số Edge / Chrome không giao diện tạo PDF của trang Nhập đơn (don_dang_ky.pdf_tu_html, 10/11/2026)',
     '--python': 'tham số của banin-may-chu (Rust, docs/may-chu-trung-tam.md mục 10) và tests/may_chu_trung_tam/so_cua.py',
     '--bat-python': 'tham số của banin-may-chu (Rust, chỉ để thử — docs/may-chu-trung-tam.md mục 7)',
+    '--ma-ghep': 'tham số của gói cài banin-cai (Rust, không có bản Python — rust/crates/tho/src/cai.rs, docs/may-chu-trung-tam.md mục 5n)',
+    '--khong-tu-chay': 'tham số của gói cài banin-cai (Rust — rust/crates/tho/src/cai.rs)',
+    '--giu-khoa': 'tham số của gói cài banin-cai (Rust — rust/crates/tho/src/cai.rs)',
+    '--in-khoa': 'tham số của gói cài banin-cai (Rust — rust/crates/tho/src/cai.rs; cùng tên với cờ của dang-ky ở #791)',
     '--nd-cao': 'biến CSS chiều cao hai khung trang Nhập đơn đăng ký (docs/giao-dien.md), không phải cờ dòng lệnh',
     '--nd-trai': 'biến CSS độ rộng khung đầu trang Nhập đơn đăng ký (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
 }
@@ -376,6 +380,24 @@ def test_so_test_cu_trong_docs_ghi_ro_la_luc_do():
             if re.search(r'\b\d+ test\b', bo) and not (re.search(r'\d{1,2}/\d{1,2}/\d{4}', bo) or 'lúc đó' in bo):
                 la.append(f'{_rel(p)}:{i} {line.strip()[:100]}')
     assert not la, 'Số test không rõ là của lần nào:\n  ' + '\n  '.join(la)
+
+
+def test_so_tuyen_cua_rust_trong_tai_lieu_khop_ma():
+    """Số tuyến của hai bản máy chủ trung tâm ghi trong tài liệu = số scripts/dem_tuyen.py đếm từ mã (28/11/2026 — trước đó đếm tay:
+    tài liệu ghi 68 tuyến đọc / 97 tuyến ghi / 12 tuyến tệp khi mã đã có 69 / 104 / 17). docs/may-chu-trung-tam.md mục 10 chép nguyên
+    bảng `dem_tuyen.py markdown`; mọi cụm in đậm '**<N> tuyến đọc | ghi | tệp**' ở tài liệu đó và rust/README.md phải đúng số, mỗi
+    file nêu đủ ba nhóm. Thêm / bỏ tuyến: chạy `python -X utf8 scripts/dem_tuyen.py markdown` rồi sửa các chỗ đó."""
+    import dem_tuyen                                   # scripts/ đã ở sys.path (tests/conftest.py)
+    kq = dem_tuyen.dem()
+    assert not kq['la'], f'Tuyến của cửa Rust không khớp tuyến Python nào: {kq["la"]}'
+    assert dem_tuyen.markdown(kq) in _doc(ROOT / 'docs' / 'may-chu-trung-tam.md'), \
+        'docs/may-chu-trung-tam.md mục 10: bảng số tuyến khác kết quả `python -X utf8 scripts/dem_tuyen.py markdown`'
+    la = []
+    for p in (ROOT / 'docs' / 'may-chu-trung-tam.md', ROOT / 'rust' / 'README.md'):
+        neu = re.findall(r'\*\*(\d+) tuyến (đọc|ghi|tệp)\*\*', _doc(p))
+        la += [f'{_rel(p)}: ghi {n} tuyến {nhom}, mã có {kq["so"][f"rust_{nhom}"]}' for n, nhom in neu if int(n) != kq['so'][f'rust_{nhom}']]
+        la += [f'{_rel(p)}: không còn cụm in đậm "<N> tuyến {nhom}"' for nhom in ('đọc', 'ghi', 'tệp') if nhom not in {x for _, x in neu}]
+    assert not la, '\n'.join(la)
 
 
 # ===========================================================================================================================
@@ -699,3 +721,16 @@ def test_chu_thich_gitignore_khong_nhac_thu_da_bo():
     assert len(ten) >= 3, f'scripts/config.py không còn nêu file .secrets/ như trước: {ten}'
     thieu = [t for t in ten if not any(fnmatch(t, m) for m in mau)]
     assert not thieu, f'chú thích .secrets/ trong .gitignore không nêu: {thieu} ("{chu_thich}")'
+
+
+def test_bang_bien_cau_hinh_may_chu_trong_tai_lieu_khop_ma():
+    """Bảng biến TRUNG_TAM_* ở docs/may-chu-trung-tam.md mục 2 = bảng sinh từ BANG của trung_tam/cau_hinh.py (28/11/2026): thêm / đổi
+    biến, mặc định hay khoảng hợp lệ mà quên tài liệu là đỏ."""
+    sys.path.insert(0, str(ROOT))
+    from trung_tam import cau_hinh
+    text = _doc(ROOT / 'docs' / 'may-chu-trung-tam.md')
+    assert text.count(cau_hinh.DAU_BANG) == 1 and text.count(cau_hinh.CUOI_BANG) == 1, 'thiếu hai dòng chú thích bao quanh bảng biến'
+    trong = text.split(cau_hinh.DAU_BANG)[1].split(cau_hinh.CUOI_BANG)[0].strip()
+    assert trong == unicodedata.normalize('NFC', cau_hinh.bang_markdown()), (
+        'Bảng biến ở docs/may-chu-trung-tam.md mục 2 lệch BANG của trung_tam/cau_hinh.py — chạy `python -X utf8 -m trung_tam.cau_hinh '
+        '--bang-tai-lieu` rồi chép kết quả vào giữa hai dòng chú thích "bảng biến"')

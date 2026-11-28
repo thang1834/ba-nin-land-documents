@@ -1,5 +1,6 @@
 //! Vòng nhận việc (`tho.vong`): báo thông tin máy thợ, hỏi việc kèm tên máy + 9router, làm, hỏi tiếp; hàng đợi trống thì nghỉ; mã
-//! nguồn đổi lúc rảnh → mã thoát 3 để vỏ giu-chay chạy lại bản mới.
+//! nguồn đổi lúc rảnh → mã thoát 3 để vỏ giu-chay chạy lại bản mới; chạy dưới vỏ từ thư mục cài thì lúc rảnh hỏi máy chủ bộ nhị phân Rust
+//! mới và tự thay (cap_nhat.rs), xong cũng thoát mã 3.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -201,6 +202,7 @@ fn cho(dung: &AtomicBool, giay: f64) {
 /// dừng máy thợ như bản Python (thân trả lời lạ, loại việc lạ).
 pub fn vong(mt: &MoiTruong, mc: &Arc<MayChu>, cac_loai: &[String], kho: &KhoDem, mot_lan: bool, nghi: f64, dung: &AtomicBool) -> Kq<i32> {
     let dau = dau_ma_nguon(&mt.goc_du_an);
+    let mut cap_nhat = crate::cap_nhat::CapNhat::moi();
     bao_thong_tin(mt, mc, cac_loai);
     let mut lan_bao = Instant::now();
     while !dung.load(Ordering::SeqCst) {
@@ -224,6 +226,10 @@ pub fn vong(mt: &MoiTruong, mc: &Arc<MayChu>, cac_loai: &[String], kho: &KhoDem,
         if v == J::Rong {
             if mot_lan {
                 return Ok(0);
+            }
+            // tự cập nhật nhị phân Rust chỉ lúc rảnh: đang làm việc thì chờ việc xong (cap_nhat.rs)
+            if cap_nhat.as_mut().is_some_and(|c| c.luc_ranh(mc)) {
+                return Ok(MA_THOAT_DOI_MA);
             }
             if dau_ma_nguon(&mt.goc_du_an) != dau {
                 nhat_ky::info("mã nguồn đã đổi — thoát để nạp bản mới");

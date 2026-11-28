@@ -52,6 +52,7 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill
 
 import config
+import excel_io
 from may_chu import goi_y_ma
 from ocr import toa_do
 from quy_chu import ten_may
@@ -1090,7 +1091,8 @@ def _luu_nhat_ky_doc(thu_muc, kho, cac_ten):
     ws.freeze_panes = 'A2'
     for d in nhat_ky_doc(thu_muc, kho)[1]:
         if d['Tên file'] in cac_ten:
-            ws.append([{'Thời điểm': d['Đọc lúc'] or f'{bay_gio:%Y-%m-%d %H:%M:%S}', 'Máy': may, **d}.get(c, '') for c in COT_NHAT_KY_DOC])
+            ws.append(excel_io.dong_chu(ws, [{'Thời điểm': d['Đọc lúc'] or f'{bay_gio:%Y-%m-%d %H:%M:%S}', 'Máy': may, **d}.get(c, '')
+                                             for c in COT_NHAT_KY_DOC]))          # tên file / mã '=…' là ô chữ, không thành công thức
     goc_ten, so = f'{TIEN_TO_NHAT_KY_DOC}_{bay_gio:%Y%m%d_%H%M%S}', 1
     while (thu_muc / (ten := f'{goc_ten}{"" if so == 1 else f"_{so}"}.xlsx')).exists():          # hai lượt đọc trong cùng một giây
         so += 1
@@ -1145,7 +1147,7 @@ def _luu_nhat_ky(tam, dong):
         ws.column_dimensions[chu_cot].width = rong
     ws.freeze_panes = 'A2'
     for d in dong:
-        ws.append([d.get(c, '') for c in COT])
+        ws.append(excel_io.dong_chu(ws, [d.get(c, '') for c in COT]))     # tên file / mã '=…' là ô chữ: đọc lại không thành ô trống
     wb.save(tam)
 
 

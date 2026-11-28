@@ -56,11 +56,11 @@ fn o_cua(v: GiaTri) -> Result<O, LoiSo> {
     })
 }
 
-/// `cell.value = v`
-fn gia_tri_cua(v: &O) -> Result<GiaTri, LoiSo> {
+/// `dat_chu(cell, v)` — ô dữ liệu, chữ "=…" giữ là ô chữ; `cong_thuc`: ô công thức cố ý (cột Kiểm tra), gán như `cell.value = v`.
+fn gia_tri_cua(v: &O, cong_thuc: bool) -> Result<GiaTri, LoiSo> {
     Ok(match v {
         O::Trong => GiaTri::Rong,
-        O::Chu(s) => GiaTri::tu_chu(s).or_else(|_| khong_chac("chữ có ký tự điều khiển"))?,
+        O::Chu(s) => if cong_thuc { GiaTri::tu_chu(s) } else { GiaTri::chu_thuan(s) }.or_else(|_| khong_chac("chữ có ký tự điều khiển"))?,
         O::Nguyen(n) => GiaTri::Nguyen(i128::from(*n)),
         O::Thuc(x) => GiaTri::Thuc(*x),
         O::Bool(b) => GiaTri::Dung(*b),
@@ -116,7 +116,7 @@ fn ap_sheet(so: &mut So<'_>, i: usize, truoc: &SheetRa, sau: &SheetRa) -> Result
             let (a, b) = (truoc.doc(r, c), sau.doc(r, c));
             if a != b {
                 let (h, cot) = (u32::try_from(r).unwrap_or(u32::MAX), u32::try_from(c).unwrap_or(u32::MAX));
-                ws.dat(k, h, cot, gia_tri_cua(b)?)
+                ws.dat(k, h, cot, gia_tri_cua(b, sau.cong_thuc.contains(&(r, c)))?)
                     .or_else(|e| khong_chac(format!("ghi ô sổ: {e}")))?;
             }
         }
