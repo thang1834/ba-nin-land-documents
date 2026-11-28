@@ -38,7 +38,7 @@ use crate::csdl::json;
 use crate::json_py::{J, la_thuc, ngay_thuong, thuc};
 use crate::loi_api::{Kq, Loi, khong_co};
 use crate::tep::tiep_nhan::THU_MUC_LAM_RO;
-use crate::tuyen::tiep_nhan::{goc_hien, json_mot};
+use crate::tuyen::tiep_nhan::json_mot;
 
 /// tiep_nhan.NGAY_GIU_ANH
 const NGAY_GIU_ANH: i32 = 30;
@@ -74,8 +74,8 @@ fn doc_json(r: &sqlx::postgres::PgRow, cot: &str) -> Kq<J> {
     }
 }
 
-/// Cuối routers/tiep_nhan._ghi: hồ sơ mới (kèm kiểm lô) → lưu phản hồi cho Idempotency-Key. Bản Python dựng trả lời từ bản ghi TRONG BỘ NHỚ
-/// (thuộc tính vừa gán: thứ tự khóa của dict, `-0.0`, số thực của list), không đọc lại JSONB — `sua` đặt lại các ô đó trên khuôn `json_mot`.
+/// Cuối routers/tiep_nhan._ghi: hồ sơ mới (kèm kiểm lô) → lưu phản hồi cho Idempotency-Key. Bản ghi bản Python còn giữ trong bộ nhớ thì trả
+/// lời theo thuộc tính vừa gán (thứ tự khóa của dict), không theo JSONB — `sua` đặt lại các ô đó trên khuôn `json_mot`.
 async fn tra_ho_so(g: &mut Ghi<'_>, lap: &Lap, id: i64, sua: impl FnOnce(&mut Vec<(String, J)>) -> Kq<()>) -> Kq<TraLoi> {
     const HONG: Loi = Loi::Nhuong("không viết được JSON");
     let ho_so = json_mot(g.kn, &g.ai, id, true).await?;
@@ -232,7 +232,7 @@ pub async fn nan(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     };
     let bia = hinh_bia(g, id).await?;
     // t.goc = goc: SQLAlchemy chỉ ghi khi khác (so ==); None ghi JSON null khi cột đang có giá trị
-    // chữ như json.dumps của list số thực Python (repr: `-0.0`, `0.0`) — trả lời giữ đúng chữ này như t.goc trong bộ nhớ
+    // chữ như json.dumps của list số thực Python (repr: `-0.0`, `0.0`)
     let moi_chu = moi.map(|d| {
         let p: Vec<String> = d.iter().map(|p| format!("[{}, {}]", repr(p[0]), repr(p[1]))).collect();
         format!("[{}]", p.join(", "))
@@ -263,31 +263,10 @@ pub async fn nan(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let sau = json!({ "trang": trang_id, "goc": moi_json });
     nhat_ky(g, &h, "nan_trang", Some(json!({ "trang": trang_id, "goc": truoc })), Some(sau)).await?;
     sua_va_phat(g, id, "sua").await?;
-    // trang của trả lời: `goc` / `goc_hien` theo t.goc trong bộ nhớ của bản Python (góc vừa gán, kể cả khi bằng góc cũ nên không ghi)
-    let goc = moi_chu.as_deref().map_or(Ok(J::Trong), J::doc)?;
-    let tho = moi_chu
-        .map(RawValue::from_string)
-        .transpose()
-        .map_err(|_| Loi::Nhuong("không viết được góc"))?;
-    let hien = goc_hien(tho.as_deref(), xoay)?.unwrap_or(J::Trong);
-    let ma_trang = trang_id.to_string();
-    tra_ho_so(g, &lap, id, |ds| {
-        let Some((_, J::Ds(cac))) = ds.iter_mut().find(|(k, _)| k == "trang") else {
-            return Err(Loi::Nhuong("hồ sơ trả về thiếu trang"));
-        };
-        let Some(J::Dict(t)) = cac.iter_mut().find(|t| matches!(t.lay("id"), J::So(s) if *s == ma_trang)) else {
-            return Err(Loi::Nhuong("hồ sơ trả về thiếu trang vừa sửa"));
-        };
-        for (k, v) in t.iter_mut() {
-            match k.as_str() {
-                "goc" => *v = goc.clone(),
-                "goc_hien" => *v = hien.clone(),
-                _ => {}
-            }
-        }
-        Ok(())
-    })
-    .await
+    // trả lời đọc lại từ CSDL như bản Python: đối tượng TnTrang của nan_trang không còn ai giữ sau khi hàm trả về (bản đồ định danh của
+    // phiên chỉ giữ tham chiếu yếu khi đối tượng đã sạch) nên `cac_trang` nạp lại từ JSONB — số nguyên giữ nguyên, `-0.0` thành `0.0`
+    // (test_cua_rust_tiep_nhan_anh: nan_so_nguyen_cu, nan_am_khong). Khác thu_hoi: hồ sơ `h` còn được `_ghi` giữ, `chuyen` theo bộ nhớ.
+    tra_ho_so(g, &lap, id, |_| Ok(())).await
 }
 
 // ------------------------------------------------------------------------------------------------------------ Thu hồi
