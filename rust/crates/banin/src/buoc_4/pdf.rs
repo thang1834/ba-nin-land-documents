@@ -62,6 +62,12 @@ enum YeuCau {
     Dung(PathBuf, Option<usize>, Co, Sender<Result<Vec<Anh>, Loi>>),
     MoDuoc(PathBuf, Sender<Result<(), Loi>>),
     CoChu(PathBuf, Sender<Result<bool, Loi>>),
+    /// Đổi tên theo mã GCN: cỡ từng trang
+    CoTrang(PathBuf, Sender<Result<Vec<(f64, f64)>, Loi>>),
+    /// Đổi tên theo mã GCN: dựng các trang (chỉ số từ 0) với cạnh dài ≈ canh
+    CacTrang(PathBuf, Vec<usize>, f64, Sender<Result<Vec<Anh>, Loi>>),
+    /// Đổi tên theo mã GCN: chép các trang liền nhau [đầu, cuối] (từ 0) sang file PDF mới
+    Tach(PathBuf, usize, usize, PathBuf, Sender<Result<(), Loi>>),
 }
 
 static KENH: OnceLock<Result<Mutex<Sender<YeuCau>>, String>> = OnceLock::new();
@@ -88,6 +94,9 @@ pub fn nap(tep: &Path) -> Result<(), String> {
                         YeuCau::Dung(f, chi, co, tra) => drop(tra.send(dung(&p, &f, chi, co))),
                         YeuCau::MoDuoc(f, tra) => drop(tra.send(mo_duoc_trong(&p, &f))),
                         YeuCau::CoChu(f, tra) => drop(tra.send(co_chu_trong(&p, &f))),
+                        YeuCau::CoTrang(f, tra) => drop(tra.send(co_trang_trong(&p, &f))),
+                        YeuCau::CacTrang(f, cac, canh, tra) => drop(tra.send(cac_trang_trong(&p, &f, &cac, canh))),
+                        YeuCau::Tach(f, dau, cuoi, ra, tra) => drop(tra.send(tach_trong(&p, &f, dau, cuoi, &ra))),
                     }
                 }
             })
@@ -184,40 +193,103 @@ fn dung(p: &Pdfium, pdf: &Path, chi: Option<usize>, co: Co) -> Result<Vec<Anh>, 
         if chi.is_some_and(|t| t != i + 1) {
             continue;
         }
-        let page = pages
-            .get(i32::try_from(i).map_err(|_| Loi::Nhuong("quá nhiều trang"))?)
-            .map_err(loi_pdf)?;
-        let (w, h) = (f64::from(page.width().value), f64::from(page.height().value));
-        let sc = match co {
-            Co::Ocr => RENDER_SCALE.min(MAX_RENDER_SIDE / w.max(h).max(1.0)),
-            Co::Canh(c) => c / w.max(h).max(1.0),
-        };
-        let (bw, bh) = (ceil(w * sc)?, ceil(h * sc)?);
-        let cfg = PdfRenderConfig::new()
-            .set_fixed_size(i32::from(bw), i32::from(bh))
-            .set_format(PdfBitmapFormat::BGRA)
-            .render_form_data(true)
-            .render_annotations(true)
-            .set_reverse_byte_order(true);
-        let bm = page.render_with_config(&cfg).map_err(loi_pdf)?;
-        let raw = bm.as_raw_bytes();
-        let (w, h) = (usize::from(bw), usize::from(bh));
-        let buoc = raw.len().checked_div(h).unwrap_or(0);
-        if buoc < w * 4 {
-            return Err(Loi::Nhuong("bitmap lạ"));
-        }
-        let mut rgb = Vec::with_capacity(w * h * 3);
-        for y in 0..h {
-            let dong = raw.get(y * buoc..y * buoc + w * 4).ok_or(Loi::Nhuong("bitmap lạ"))?;
-            for px in dong.as_chunks::<4>().0 {
-                rgb.extend_from_slice(&px[..3]);
-            }
-        }
-        ra.push(Anh {
-            w: u32::from(bw),
-            h: u32::from(bh),
-            rgb,
-        });
+        ra.push(dung_mot(pages, i, co)?);
     }
     Ok(ra)
+}
+
+/// Dựng trang `i` (từ 0) của tài liệu đã mở.
+fn dung_mot(pages: &pdfium_render::prelude::PdfPages, i: usize, co: Co) -> Result<Anh, Loi> {
+    let page = pages
+        .get(i32::try_from(i).map_err(|_| Loi::Nhuong("quá nhiều trang"))?)
+        .map_err(loi_pdf)?;
+    let (w, h) = (f64::from(page.width().value), f64::from(page.height().value));
+    let sc = match co {
+        Co::Ocr => RENDER_SCALE.min(MAX_RENDER_SIDE / w.max(h).max(1.0)),
+        Co::Canh(c) => c / w.max(h).max(1.0),
+    };
+    let (bw, bh) = (ceil(w * sc)?, ceil(h * sc)?);
+    let cfg = PdfRenderConfig::new()
+        .set_fixed_size(i32::from(bw), i32::from(bh))
+        .set_format(PdfBitmapFormat::BGRA)
+        .render_form_data(true)
+        .render_annotations(true)
+        .set_reverse_byte_order(true);
+    let bm = page.render_with_config(&cfg).map_err(loi_pdf)?;
+    let raw = bm.as_raw_bytes();
+    let (w, h) = (usize::from(bw), usize::from(bh));
+    let buoc = raw.len().checked_div(h).unwrap_or(0);
+    if buoc < w * 4 {
+        return Err(Loi::Nhuong("bitmap lạ"));
+    }
+    let mut rgb = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        let dong = raw.get(y * buoc..y * buoc + w * 4).ok_or(Loi::Nhuong("bitmap lạ"))?;
+        for px in dong.as_chunks::<4>().0 {
+            rgb.extend_from_slice(&px[..3]);
+        }
+    }
+    Ok(Anh {
+        w: u32::from(bw),
+        h: u32::from(bh),
+        rgb,
+    })
+}
+
+/// Cỡ (rộng, cao) từng trang như `doc[i].get_size()` của pypdfium2 — Đổi tên theo mã GCN kiểm trước khi đọc. Không mở được →
+/// `Loi::Pdf` (bản Python: 'pdf_loi'); PDF có form → `Loi::Nhuong`.
+pub fn co_trang(pdf: &Path) -> Result<Vec<(f64, f64)>, Loi> {
+    hoi(|t| YeuCau::CoTrang(pdf.to_path_buf(), t))
+}
+
+fn co_trang_trong(p: &Pdfium, pdf: &Path) -> Result<Vec<(f64, f64)>, Loi> {
+    let doc = p.load_pdf_from_file(pdf, None).map_err(loi_pdf)?;
+    if doc.form().is_some() {
+        return Err(Loi::Nhuong("PDF có form"));
+    }
+    Ok(doc
+        .pages()
+        .iter()
+        .map(|t| (f64::from(t.width().value), f64::from(t.height().value)))
+        .collect())
+}
+
+/// Dựng các trang `cac` (chỉ số từ 0) với cạnh dài ≈ `canh` (`doi_ten_gcn._dung_trang`: scale = canh / max(rộng, cao, 1)), một lần mở file.
+pub fn dung_cac_trang(pdf: &Path, cac: &[usize], canh: f64) -> Result<Vec<Anh>, Loi> {
+    hoi(|t| YeuCau::CacTrang(pdf.to_path_buf(), cac.to_vec(), canh, t))
+}
+
+fn cac_trang_trong(p: &Pdfium, pdf: &Path, cac: &[usize], canh: f64) -> Result<Vec<Anh>, Loi> {
+    let doc = p.load_pdf_from_file(pdf, None).map_err(loi_pdf)?;
+    if doc.form().is_some() {
+        return Err(Loi::Nhuong("PDF có form"));
+    }
+    let pages = doc.pages();
+    let n = usize::try_from(pages.len()).unwrap_or(0);
+    cac.iter()
+        .map(|&i| {
+            if i >= n {
+                return Err(Loi::Pdf("list index out of range".into()));
+            }
+            dung_mot(pages, i, Co::Canh(canh))
+        })
+        .collect()
+}
+
+/// `doi_ten_gcn._tach_trang`: chép nguyên các trang [dau, cuoi] (từ 0, liền nhau) của `nguon` sang PDF mới ghi vào `ra` — như pypdfium2
+/// `PdfDocument.new()` + `import_pages` (FPDF_ImportPagesByIndex) + `save` (FPDF_SaveAsCopy, cờ 0). Chép thiếu trang → `Loi::Pdf`.
+pub fn tach(nguon: &Path, dau: usize, cuoi: usize, ra: &Path) -> Result<(), Loi> {
+    hoi(|t| YeuCau::Tach(nguon.to_path_buf(), dau, cuoi, ra.to_path_buf(), t))
+}
+
+fn tach_trong(p: &Pdfium, nguon: &Path, dau: usize, cuoi: usize, ra: &Path) -> Result<(), Loi> {
+    let goc = p.load_pdf_from_file(nguon, None).map_err(loi_pdf)?;
+    let mut moi = p.create_new_pdf().map_err(loi_pdf)?;
+    let chi_so = |i: usize| i32::try_from(i).map_err(|_| Loi::Pdf("quá nhiều trang".into()));
+    let (d, c) = (chi_so(dau)?, chi_so(cuoi)?);
+    moi.pages_mut().copy_page_range_from_document(&goc, d..=c, 0).map_err(loi_pdf)?;
+    if usize::try_from(moi.pages().len()).ok() != Some(cuoi + 1 - dau) {
+        return Err(Loi::Pdf("không chép đủ trang".into()));
+    }
+    moi.save_to_file(ra).map_err(loi_pdf)
 }
