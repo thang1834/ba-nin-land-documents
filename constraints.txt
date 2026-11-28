@@ -1,10 +1,13 @@
 # Ghim phiên bản thư viện Python của dự án (12/11/2026): đúng các bản đang chạy trên máy chính (Python 3.13, Windows 11) lúc bộ test xanh.
 # requirements.txt chỉ ghi sàn (>=); file này ghim bản chính xác của từng gói trong đó VÀ mọi gói chúng kéo theo, để máy cài mới,
 # máy chạy CI và máy đang chạy dùng cùng một bộ thư viện.
-# Cài:        pip install -r requirements.txt -c constraints.txt
+# Cài:        pip install -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
+#             (máy GPU: bỏ -r requirements-cpu.txt)
 # Nâng bản:   cài bản mới của gói cần nâng, chạy bộ test, rồi sửa đúng dòng của gói đó (và gói nó kéo theo) ở đây trong cùng lần sửa.
 # Gói không cài trên một hệ điều hành (pywin32, colorama ngoài Windows) nằm ở đây không sao: pip chỉ áp ràng buộc cho gói được cài.
-# onnxruntime: ba bản dùng chung thư mục, chỉ cài MỘT (docs/cai-dat.md) — bản CPU và bản NVIDIA ghim cùng số; bản DirectML không ghim.
+# onnxruntime: ba bản dùng chung thư mục, chỉ cài MỘT (docs/cai-dat.md) — bản CPU và bản NVIDIA ghim cùng số; bản DirectML không ghim
+# (PyPI mới nhất 1.24.x: chỉ bản Python dùng được — OCR bản Rust, ort api-31, cần bản CPU hoặc onnxruntime-gpu 1.31.1).
+# Ghim ở đây không tự cài gói nào: bản CPU chỉ vào máy cài kèm requirements-cpu.txt (28/11/2026, requirements.txt không còn onnxruntime).
 alembic==1.20.1
 annotated-doc==0.0.5
 annotated-types==0.8.0

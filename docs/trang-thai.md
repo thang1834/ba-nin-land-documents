@@ -215,7 +215,7 @@ Dữ liệu tổ chức theo **địa bàn** (`data/<tỉnh>/<phường>/`) rồ
 ## 4. Cài đặt — ghi chú
 
 ```bash
-pip install -r requirements.txt -c constraints.txt
+pip install -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt   # máy GPU: bỏ requirements-cpu.txt (docs/cai-dat.md mục 1)
 ```
 
 - Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
@@ -262,7 +262,7 @@ Giữa Bước 4 và Bước 5 người kiểm rà soát `Rà soát <thôn>.xlsx
 ## 6. Cây thư mục chính
 
 ```text
-README.md  CLAUDE.md  docs/ (kèm HUONG_DAN_SU_DUNG.md)  requirements.txt  constraints.txt (ghim phiên bản thư viện)  .github/workflows/ (CI)
+README.md  CLAUDE.md  docs/ (kèm HUONG_DAN_SU_DUNG.md)  requirements.txt  requirements-cpu.txt (onnxruntime CPU)  constraints.txt (ghim phiên bản thư viện)  .github/workflows/ (CI)
 xuat_ban_do_ngam.bat
 ui/          web/ (SPA Vue: src/, dist/ bản dựng — máy chủ trung tâm phục vụ), core/ (logic thuần Python dùng chung với trung_tam/, có test)
 scripts/     config.py, excel_io.py, da_lam.py (danh sách hồ sơ đã làm — Biểu 1), 0_kiem_tra.py … 5_export_ocr_report.py, tinh_trang.py, bao_cao_ngay.py, danh_gia_ocr.py, don_anh_trang.py, don_cu.py (dọn bản cũ quá hạn lưu),

@@ -489,6 +489,7 @@ def test_va_dml_rapidocr_tra_dict_thuong(monkeypatch):
     """RapidOCR 3.10 đưa dml_ep_cfg cho onnxruntime dạng DictConfig → onnxruntime từ chối, lặng lẽ lùi về CPU (đo 11/11/2026: đó là lý do
     PR #140 tưởng DirectML không chạy). _va_dml_rapidocr thay ProviderConfig.dml_ep_cfg của bản RapidOCR ĐANG CÀI bằng dict thường chọn
     card mạnh nhất; RapidOCR khác cấu trúc thì để nguyên, không lỗi."""
+    pytest.importorskip('onnxruntime', reason='máy chưa cài onnxruntime (requirements-cpu.txt hay bản GPU)')   # provider_config import nó
     pc = importlib.import_module('rapidocr.inference_engine.onnxruntime.provider_config')
     monkeypatch.setattr(pc.ProviderConfig, 'dml_ep_cfg', pc.ProviderConfig.dml_ep_cfg)   # trả lại hàm gốc sau test
     m = _toa_do_rieng()

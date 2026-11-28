@@ -108,6 +108,7 @@ def _ban(d, ban, dau, thu_vien='a==1\n', don_vi=DON_VI, ghi_ban=True, da_kiem=Fa
     for t in ('scripts', 'ui'):
         (d / t).mkdir(parents=True)
     _ghi(d / 'requirements.txt', 'a\n')
+    _ghi(d / 'requirements-cpu.txt', 'onnxruntime\n')
     _ghi(d / 'trung_tam' / 'requirements.txt', 'a\n')
     _ghi(d / 'constraints.txt', thu_vien)
     _ghi(d / 'trung_tam' / 'dau.txt', ''.join(f'{x} (head)\n' for x in dau.split()))
@@ -201,10 +202,10 @@ class May:
                 dv.read_text(encoding='utf-8').split()[1] if dv.is_file() else None)
 
 
-PIP_MOI = ('python -m pip install -q --disable-pip-version-check -r /opt/moi/requirements.txt -r /opt/moi/trung_tam/requirements.txt '
-           '-c /opt/moi/constraints.txt')
+PIP_MOI = ('python -m pip install -q --disable-pip-version-check -r /opt/moi/requirements.txt -r /opt/moi/requirements-cpu.txt '
+           '-r /opt/moi/trung_tam/requirements.txt -c /opt/moi/constraints.txt')
 PIP_CU = ('python -m pip install -q --disable-pip-version-check --retries 1 --timeout 15 -r /opt/app/requirements.txt '
-          '-r /opt/app/trung_tam/requirements.txt -c /opt/app/constraints.txt')
+          '-r /opt/app/requirements-cpu.txt -r /opt/app/trung_tam/requirements.txt -c /opt/app/constraints.txt')
 BIEN_DICH = 'python -m compileall -q /opt/moi/trung_tam /opt/moi/scripts /opt/moi/ui'
 ALEMBIC = 'python -m alembic -c trung_tam/alembic.ini '
 RUNUSER = 'runuser -u banin -- /opt/venv/bin/' + ALEMBIC
@@ -383,6 +384,17 @@ def test_lui_cai_lai_thu_vien_khi_ban_moi_doi_file_thu_vien(tmp_path):
     assert r.returncode == 41, r.stdout + r.stderr
     nk = may.nhat_ky()
     assert nk.count(PIP_MOI) == 1 and nk[-len(LUI):][:3] == [PIP_CU, 'systemctl daemon-reload', CHAY] and nk[-len(LUI) - 1] == DUNG
+
+
+def test_lui_ve_ban_chua_co_requirements_cpu(tmp_path):
+    """Bản cũ đưa lên trước 28/11/2026 chưa có requirements-cpu.txt (onnxruntime còn nằm trong requirements.txt): lùi thì cài lại
+    thư viện (file thư viện hai bản khác nhau) mà không đòi -r requirements-cpu.txt của bản cũ."""
+    may = May(tmp_path)
+    (may.opt / 'app' / 'requirements-cpu.txt').unlink()
+    r = may.chay(GIA_THO_CHET=MOI)
+    assert r.returncode == 41, r.stdout + r.stderr
+    nk = may.nhat_ky()
+    assert nk[-len(LUI):][:3] == [PIP_CU.replace(' -r /opt/app/requirements-cpu.txt', ''), 'systemctl daemon-reload', CHAY]
 
 
 def test_thieu_don_vi_systemd_cua_ban_moi_thi_lui(tmp_path):
