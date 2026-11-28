@@ -25,7 +25,8 @@ GET    /api/v1/dia-ban/{id}/don/tim?tu=&nguoi=  quyền xem — tìm theo mã / 
 GET    /api/v1/dia-ban/{id}/don/in?ngay=&nguoi=  quyền xem — In cả ngày: một PDF in hai mặt (đơn rồi CCCD từng đơn)
 POST   /api/v1/dia-ban/{id}/don/chuyen         quyền sửa — {ngay?, ids?, nguoi?} → đơn đã lưu vào OCR đơn ĐKĐĐ (việc OCR mỗi thôn cho máy thợ)
 GET    /api/v1/don/{id}                        quyền xem — một đơn kèm form
-GET    /api/v1/don/{id}/tep/{loai}             quyền xem — don | cccd (PDF), chu_ky (PNG), truoc | sau (JPEG)
+GET    /api/v1/don/{id}/tep/{loai}             quyền xem — don | cccd (PDF), chu_ky (PNG), truoc | sau (JPEG); lượt xem vào nhật ký
+                                               `xem_giay_to` (gộp theo người + đơn + loại + giờ — nhat_ky.ghi_xem)
 POST   /api/v1/don/{id}/ky-bu                  quyền sửa — {phien_ban, chu_ky, don}: chữ ký + đơn dựng lại, giữ ngày lưu (xóa chữ ký chờ);
                                                đơn đã chuyển: GCN.pdf mới thay ở việc OCR / hồ sơ quét / phiên, dòng rà soát giữ nguyên
 POST   /api/v1/don/{id}/bo-sung-cccd           quyền sửa — {phien_ban, cccd, truoc?, sau?}: thêm "<Mã> - GT.pdf" + ảnh thẻ vào đơn đã lưu
@@ -90,6 +91,9 @@ KHOA_DON = 731_420_003                  # khóa tư vấn (kèm id địa bàn) 
 LOAI_TEP = {'don': ('tep_don_id', 'application/pdf', 'GCN.pdf'), 'cccd': ('tep_cccd_id', 'application/pdf', 'GT.pdf'),
             'chu_ky': ('tep_chu_ky_id', 'image/png', 'chu_ky.png'), 'truoc': ('tep_truoc_id', 'image/jpeg', 'cccd_truoc.jpg'),
             'sau': ('tep_sau_id', 'image/jpeg', 'cccd_sau.jpg')}
+# loại giấy trong nhật ký lượt xem tệp của đơn (nhat_ky.ghi_xem)
+GIAY_TEP = {'don': 'PDF đơn', 'cccd': 'PDF CCCD', 'chu_ky': 'Chữ ký', 'truoc': 'Mặt trước CCCD', 'sau': 'Mặt sau CCCD',
+            'chu_ky_cho': 'Chữ ký chờ ghép'}
 # Đơn của sổ đơn trên máy quản trị đẩy lên bằng day_len (PUT /api/v1/nhap/dia-ban/{id}/don, 18/11/2026): ma_khach = tiền tố + id đơn
 # trên máy, không có người lưu (nguoi_dung_id NULL — sổ trên máy không ghi Gmail). Quản trị viên thấy người làm là "Máy quản trị" và lọc
 # được bằng nguoi=0; từ 24/11/2026 mọi người cùng địa bàn thấy (như đơn của người khác).
@@ -680,10 +684,9 @@ def tep_don(id_: int, loai: Literal['don', 'cccd', 'chu_ky', 'truoc', 'sau', 'ch
         kieu, duoi = 'image/jpeg', 'chu_ky_cho.jpg'
     ten = f'{d.ma} - {duoi}' if loai in ('don', 'cccd') else duoi
     luu = 'private, max-age=600'
-    if loai in ('don', 'cccd') and d.nguoi_dung_id != ai.nguoi.id:      # PDF đơn của người khác: ai xem, lúc nào (27/11/2026)
-        nhat_ky.ghi(phien, ai, 'tai_ve', DOI_TUONG, d.id, sau={'ma': d.ma, 'tep': 'PDF đơn' if loai == 'don' else 'PDF CCCD'},
-                    dia_ban_id=d.dia_ban_id)
+    if loai in ('don', 'cccd') and d.nguoi_dung_id != ai.nguoi.id:      # PDF đơn của người khác (27/11/2026)
         luu = 'private, no-store'                                       # không đệm: lần xem lại cũng tới máy chủ, vào nhật ký
+    nhat_ky.ghi_xem(phien, ai, DOI_TUONG, d.id, GIAY_TEP[loai], d.dia_ban_id, d.ma)      # mọi lượt xem, gộp theo giờ (BM-7)
     return Response(du_lieu, media_type=kieu, headers={'Cache-Control': luu,
                                                       'Content-Disposition': f"inline; filename*=UTF-8''{_ten_url(ten)}"})
 

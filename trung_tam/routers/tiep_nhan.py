@@ -18,7 +18,8 @@ POST   /api/v1/tiep-nhan/{id}/trang/{trang_id}/doc-vung  quyền xem — {vung: 
 POST   /api/v1/tiep-nhan/{id}/doi-nhom            quyền sửa — {rev?}: mọi trang GCN thành GT và ngược lại
 POST   /api/v1/tiep-nhan/{id}/thu-hoi             quyền sửa + người gửi / quản trị viên — {rev?}: hồ sơ Đã chuyển (kể cả đã OCR) về Chờ chuyển
 GET    /api/v1/tiep-nhan/{id}/trang/{trang_id}/anh?canh=&nan=   quyền xem — JPEG đã nắn + xoay (canh: thu nhỏ 160–2000; nan=false: khung
-                                                  Chỉnh 4 góc, chỉ xoay)
+                                                  Chỉnh 4 góc, chỉ xoay); lượt xem vào nhật ký `xem_giay_to` (gộp theo người + hồ sơ +
+                                                  GCN / GT + giờ — nhat_ky.ghi_xem)
 POST   /api/v1/dia-ban/{id}/tiep-nhan/don-anh     quyền sửa — {truoc_ngay?} (mặc định cách hôm nay 30 ngày): dọn ảnh trang của hồ sơ đã
                                                   chuyển / đã hủy nhận trước ngày đó — PDF đã ghép + kết quả OCR giữ nguyên
 
@@ -59,6 +60,7 @@ from starlette.requests import Request
 
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
+from trung_tam import nhat_ky
 from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN, nha
@@ -365,6 +367,7 @@ def anh_trang(id_: int, trang_id: int, request: Request, canh: int | None = Quer
         jpeg = TN.jpeg_trang(kho, phien, t, canh, nan=nan)
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Ảnh của trang này không còn trong kho tệp của máy chủ.') from None
+    nhat_ky.ghi_xem(phien, ai, 'tn_ho_so', h.id, f'Ảnh trang {t.loai}', h.dia_ban_id, h.ma)
     return Response(jpeg, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
 
 

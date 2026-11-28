@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import sessionmaker
 
 from trung_tam import mo_hinh as M
@@ -198,8 +198,8 @@ def test_moi_tuyen_tep_trung_tung_byte(may):
                 cua.setdefault(re.sub(r'/\d+(?=/|$)', '/{id}', d.partition('?')[0]), set()).add(b.status_code)
     assert not lech, ' ; '.join(map(str, lech[:20]))
     # mọi tuyến trong bảng tuyến tệp thật sự do bản Rust trả lời thành công (200 / 204 / 307) ít nhất một lần
-    # tuyến tải có ghi nhật ký (`, ghi)` — mặc định Python ở công tắc): test_cua_rust_bao_cao.py; ảnh trang Tiếp nhận:
-    # test_cua_rust_tiep_nhan_anh.py
+    # tuyến có ghi nhật ký (`, ghi)` — mặc định Python ở công tắc): tải báo cáo ở test_cua_rust_bao_cao.py; xem giấy tờ (BM-7) ở
+    # test_xem_giay_to_ghi_nhat_ky_nhu_python dưới và test_cua_rust_tiep_nhan_anh.py
     bang = [d for d, cach in re.findall(r'tuyen_tep!\("([^"]+)",\s*[\w:]+\s*(?:,\s*(\w+))?\)', (GOC / 'rust/crates/may_chu/src/tep/mod.rs')
                                        .read_text('utf-8')) if cach != 'ghi' and d != '/api/v1/tiep-nhan/{id}/trang/{id}/anh']
     mau = [re.compile('^' + re.sub(r'\\\{(id|chu)\\\}', '[^/]+', re.escape(t)).replace(r'\{\*\}', '.*') + '$') for t in bang]
@@ -217,11 +217,46 @@ def test_range_va_head_de_python(may):
         assert 'x-banin-cua' not in b.headers and kq in ([], ['header content-type', 'thân']), d   # nhiều khoảng: ranh giới ngẫu nhiên
     a, b = may.py.head('/lam-viec/'), may.rs.head('/lam-viec/')
     assert so_cua.so(a, b) == [] and 'x-banin-cua' not in b.headers
-    # tuyến Response(bytes) của Python không nhận Range: cửa trả cả tệp như Python (đơn đầu của nv — PDF đơn của người khác thì cửa
-    # nhường Python để ghi nhật ký tai_ve, 27/11/2026)
-    don = _id(may, M.DonDkdd)[0]
-    b, kq = _so(may, f'/api/v1/don/{don}/tep/don', {'Range': 'bytes=0-1', **_h(may.nguoi['nv'])})
-    assert kq == [] and b.headers['x-banin-cua'] == 'rust' and b.status_code == 200
+    # tuyến Response(bytes) của Python không nhận Range: cửa (bật tuyến ghi) trả cả tệp như Python — test_xem_giay_to_ghi_nhat_ky_nhu_python
+
+
+XEM = ('/api/v1/don/{id}/tep/{chu}', '/api/v1/don-mo/{id}/anh/{chu}', '/api/v1/so-theo-doi/{id}/ho-so/tep/{id}')
+DONG_XEM = text("SELECT nguoi_dung_id, thiet_bi_id, dia_ban_id, doi_tuong, doi_tuong_id, truoc::text, sau::text, email, nguon, ma FROM nhat_ky "
+                "WHERE hanh_dong = 'xem_giay_to' ORDER BY id")
+
+
+def _chay_xem(m, kh, ds):
+    """Xóa dòng xem_giay_to (CSDL thử mới xóa được — lich_su_dang_don), gọi lần lượt `ds` → (trả lời, các dòng xem_giay_to mới)."""
+    with m.nha_may.begin() as p:
+        p.execute(text("SELECT set_config('banin.don_nhat_ky', 'on', true)"))
+        p.execute(text("DELETE FROM nhat_ky WHERE hanh_dong = 'xem_giay_to'"))
+    ra = [kh.get(d, headers=dau) for d, dau in ds]
+    with m.nha_may() as p:
+        return ra, [tuple(r) for r in p.execute(DONG_XEM)]
+
+
+def test_xem_giay_to_ghi_nhat_ky_nhu_python(may):
+    """BM-7: cửa bật tuyến ghi (`rust ghi *`) — tệp của đơn, ảnh đơn đang mở, PDF hồ sơ của sổ theo dõi: cùng trả lời từng byte và cùng
+    các dòng nhật ký `xem_giay_to` (gộp theo người + đối tượng + loại giấy + giờ) như bản Python; cả PDF / ảnh của người khác."""
+    cua = Cua(may.cum.cong(may.cau_hinh), {**http_that.bien_may_chu(may.cau_hinh, may.tm), 'BANIN_CUA_TAT': 'rust ghi *'}, may.tm / 'cua_xem.log')
+    may.ds_cua.append(cua)
+    mau = [re.compile('^' + re.sub(r'\\\{(id|chu)\\\}', '[^/]+', re.escape(t)) + '$') for t in XEM]
+    duong = [d for d in _dang_nhap(may) if any(r.match(d) for r in mau)]
+    ds = [(d, _h(may.nguoi[ten]) if ten else {}) for _ in range(2) for ten in ('nv', 'admin', 'nv2', 'khoa', None) for d in duong]
+    ds += [(f'/api/v1/don/{_id(may, M.DonDkdd)[0]}/tep/don', {'Range': 'bytes=0-1', **_h(may.nguoi['nv'])})]
+    with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60) as rs:
+        ra_py, dong_py = _chay_xem(may, may.py, ds)
+        ra_rs, dong_rs = _chay_xem(may, rs, ds)
+    # 500 cả hai phía mà cửa chuyển nguyên (Python lỗi với `anh` dạng lạ của dữ liệu gieo): mã lỗi ngẫu nhiên mỗi lần, như _so
+    lech = [(d, kq) for (d, _), a, b in zip(ds, ra_py, ra_rs)
+            if not (a.status_code == b.status_code == 500 and 'x-banin-cua' not in b.headers)
+            and (kq := so_cua.so(a, b) or (['byte'] if a.content != b.content else []))]
+    assert not lech, lech[:10]
+    assert dong_py and dong_rs == dong_py, (dong_py, dong_rs)
+    assert {x[3] for x in dong_py} == {'don_dkdd', 'don_mo', 'theo_doi_thua'}
+    co = {t for t, r in zip(XEM, mau) for (d, _), b in zip(ds, ra_rs) if r.match(d) and b.status_code == 200 and b.headers.get('x-banin-cua') == 'rust'}
+    assert co == set(XEM), set(XEM) - co                 # cả ba tuyến bản Rust tự trả lời (và tự ghi) ít nhất một lần
+    assert len(dong_py) < sum(b.status_code == 200 for b in ra_py)    # lượt lặp lại trong giờ không thêm dòng
 
 
 def _tho(kh, duong):
