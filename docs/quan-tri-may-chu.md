@@ -153,6 +153,7 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 `banin-kiem-tra` chạy mỗi 5 phút (`sudo banin-van-hanh kiem-tra` — `van_hanh.py` — để chạy tay), kiểm:
 
 - ba dịch vụ `banin-api`, `banin-tho`, `caddy` đang chạy; PostgreSQL nhận kết nối; đơn vị systemd nào hỏng (kể cả lượt sao lưu hỏng);
+- việc tồn trong hàng (28/11/2026): có việc chờ quá 60 phút chưa máy nào nhận mà không máy nào đang làm việc (máy thợ Windows tắt, `banin-tho` dừng — hàng dài mà máy thợ vẫn đang làm thì không báo), việc nhắm một máy chờ quá 60 phút mà máy đó không làm gì (báo kèm tên máy — thường là máy đó đang tắt) hoặc việc đang làm đã quá hạn thuê (máy đang làm mất liên lạc) → báo kèm số việc; xem từng việc bằng `sudo banin-van-hanh dang-chay`;
 - API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày). Tên miền kiểm là dòng `TEN_MIEN=` của `/etc/banin/van_hanh.env` — chỉ một tên (tên chính); đổi tên chính thì `sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh <tên mới>` (ghi đè đúng dòng đó, các dòng khác giữ) hoặc sửa tay dòng đó;
 - cửa Rust (chỉ khi đã bật — mục 7): `banin-cua` phải đang chạy; không chạy thì báo (Caddy tự gửi thẳng sang Python trong lúc đó);
 - đĩa: ≥ 85 % báo, ≥ 95 % báo "SẮP ĐẦY";
@@ -169,6 +170,12 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 
 - `banin-api`, `banin-tho`: `Restart=on-failure`, `StartLimitIntervalSec=0` (không bao giờ thôi thử); PostgreSQL và Caddy: thêm `Restart=on-failure` bằng tệp `banin.conf` trong `/etc/systemd/system/<dịch vụ>.d/`.
 - Nhật ký systemd (cả hai dịch vụ, Caddy, các lượt sao lưu / tự kiểm) trần 1 GB (`/etc/systemd/journald.conf.d/banin.conf`), tự xoay vòng; PostgreSQL ghi `/var/log/postgresql` do logrotate của gói xoay. Xem: `journalctl -u banin-api -n 100`, `journalctl -u banin-sao-luu`, `systemctl list-timers 'banin-*'`.
+
+**Đọc nhật ký theo mã yêu cầu** (28/11/2026 — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 11a). Mỗi trả lời của máy chủ có header `X-Request-Id` (16 chữ số hex); dòng nhật ký lỗi 500, yêu cầu chậm, truy vấn chậm của yêu cầu đó kết thúc bằng `· mã <mã>`:
+
+- Lấy mã: trong trình duyệt mở công cụ nhà phát triển (`F12`) → *Network* → bấm yêu cầu hỏng → *Response Headers* → `x-request-id`. Người vận hành chỉ có ảnh chụp câu "… mã lỗi ABC123" thì tìm theo mã lỗi 6 ký tự đó — cùng dòng có mã yêu cầu.
+- Tìm (`-S today`: từ đầu ngày): `journalctl -u banin-api -S today | grep '<mã>'` (cửa Rust đã bật thì thêm `journalctl -u banin-cua -S today | grep '<mã>'` — cửa đặt mã rồi chuyển sang Python, hai dịch vụ cùng một mã); từ mã lỗi: `journalctl -u banin-api -S today | grep -A40 'lỗi ABC123'` (traceback ngay sau dòng đó).
+- Yêu cầu / truy vấn chậm hơn `TRUNG_TAM_CHAM_MS` (mặc định 500 ms, đặt ở `/etc/banin/trung_tam.env`, `0` = tắt; đổi thì khởi động lại `banin-api`): `journalctl -u banin-api -S '-1h' | grep -E 'yêu cầu chậm|truy vấn chậm'`. Dòng chỉ có mẫu tuyến, mã trả lời, thời gian, câu SQL đã che chuỗi — không có tham số, thân hay dữ liệu hồ sơ. Truy vấn chậm có `mã -` là của luồng nền (Google Sheet 5 phút, Báo cáo ngày 23:00).
 
 **Trần bộ nhớ của dịch vụ** (28/11/2026, chưa thử trên máy thật; bảng con số và lý do: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9). `banin-api` 30 % / 40 % RAM, `banin-tho` 40 % / 50 %, `banin-cua` 10 % / 15 %, các lượt theo lịch 25 %. Chạm trần cứng thì nhân giết tiến trình lớn nhất **trong** dịch vụ đó (thường là Chromium in PDF, script Bước 5, LibreOffice); dịch vụ vẫn chạy, lượt đó báo lỗi ([loi-thuong-gap.md](loi-thuong-gap.md) mục 5).
 
