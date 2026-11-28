@@ -61,7 +61,7 @@ flowchart LR
 **Nhà phát triển** (Windows):
 
 ```bash
-pip install -r requirements.txt -r trung_tam/requirements.txt -c constraints.txt
+pip install -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt   # máy GPU: bỏ requirements-cpu.txt
 python -X utf8 -m pytest tests/ -q
 python -m trung_tam                # máy chủ trung tâm thử, cổng 8600 — cần PostgreSQL + TRUNG_TAM_DB_URL
 cd ui/web ; npm ci ; npm run dev   # Vite, proxy /api sang máy chủ thử (biến GTDD_API)
@@ -70,7 +70,7 @@ cd ui/web ; npm ci ; npm run dev   # Vite, proxy /api sang máy chủ thử (bi�
 - Máy chủ thử cần PostgreSQL, `TRUNG_TAM_DB_URL`, `alembic upgrade head` và một quản trị viên: [docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 2.
 - Luôn chạy Python với `python -X utf8` (console Windows mặc định cp1252).
 - Công cụ ngoài: LibreOffice (tính lại công thức báo cáo), MicroStation V8i (chỉ để đọc .dgn), Node 24 + npm 11 (chỉ khi sửa Vue).
-- OCR cần 9router và khóa trong `.secrets/khoa_api.env`; GPU cho RapidOCR là tùy chọn.
+- OCR cần 9router và khóa trong `.secrets/khoa_api.env`; GPU cho RapidOCR là tùy chọn — máy GPU không cài `requirements-cpu.txt` (onnxruntime bản CPU, đè mất bản GPU), cài bản GPU theo [docs/cai-dat.md](docs/cai-dat.md) mục 1.
 - Cài đặt đầy đủ: [docs/cai-dat.md](docs/cai-dat.md). Lệnh từng bước: [docs/cac-buoc.md](docs/cac-buoc.md).
 
 ## Cây thư mục

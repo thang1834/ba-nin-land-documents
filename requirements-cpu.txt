@@ -1,0 +1,6 @@
+# onnxruntime bản CPU cho RapidOCR (requirements.txt mục RapidOCR) — CHỈ máy KHÔNG dùng GPU (28/11/2026).
+# Cài: pip install -r requirements.txt -r requirements-cpu.txt -c constraints.txt
+# Máy dùng GPU KHÔNG cài file này: cài "onnxruntime-gpu[cuda,cudnn]" (NVIDIA) hoặc "onnxruntime-directml" (DirectX 12) thay vào.
+# Ba bản onnxruntime / onnxruntime-gpu / onnxruntime-directml dùng chung thư mục onnxruntime — không bao giờ cài hai bản cùng lúc
+# (bản cài sau đè bản trước; docs/cai-dat.md mục 1, docs/loi-thuong-gap.md).
+onnxruntime>=1.20

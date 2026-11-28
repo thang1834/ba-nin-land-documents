@@ -197,10 +197,14 @@ lui_ban() {
         echo "cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — không đổi được thư mục ($APP sang $HONG, $CU về $APP); dịch vụ đang dừng — xem: ls -l $GOC"
         exit $MA_KHONG_LUI
     fi
-    # Thư viện: mất mạng thì bỏ sớm (thử lại 1 lần, mỗi lần chờ 15 giây) — dịch vụ đang dừng, đừng kéo dài
+    # Thư viện: mất mạng thì bỏ sớm (thử lại 1 lần, mỗi lần chờ 15 giây) — dịch vụ đang dừng, đừng kéo dài.
+    # requirements-cpu.txt (onnxruntime bản CPU) có từ 28/11/2026; bản cũ hơn ghi onnxruntime ngay trong requirements.txt
+    local cpu_cu=()
+    [ -f "$APP/requirements-cpu.txt" ] && cpu_cu=(-r "$APP/requirements-cpu.txt")
     if ! cmp -s "$APP/constraints.txt" "$HONG/constraints.txt" || ! cmp -s "$APP/requirements.txt" "$HONG/requirements.txt" \
+            || ! cmp -s "$APP/requirements-cpu.txt" "$HONG/requirements-cpu.txt" \
             || ! cmp -s "$APP/trung_tam/requirements.txt" "$HONG/trung_tam/requirements.txt"; then
-        "$PY" -m pip install -q --disable-pip-version-check --retries 1 --timeout 15 -r "$APP/requirements.txt" \
+        "$PY" -m pip install -q --disable-pip-version-check --retries 1 --timeout 15 -r "$APP/requirements.txt" "${cpu_cu[@]}" \
             -r "$APP/trung_tam/requirements.txt" -c "$APP/constraints.txt" \
             || echo 'cap_nhat: CẢNH BÁO — chưa cài lại được thư viện của bản cũ, bản cũ chạy trên thư viện của bản hỏng'
     fi
@@ -292,7 +296,9 @@ if [ -x "$PY" ]; then
 else
     python3 -m venv $GOC/venv
 fi
-"$PY" -m pip install -q --disable-pip-version-check -r "$MOI/requirements.txt" -r "$MOI/trung_tam/requirements.txt" -c "$MOI/constraints.txt"
+# requirements-cpu.txt: onnxruntime bản CPU (máy chủ ARM chạy RapidOCR bằng CPU) — tách khỏi requirements.txt 28/11/2026 cho máy GPU
+"$PY" -m pip install -q --disable-pip-version-check -r "$MOI/requirements.txt" -r "$MOI/requirements-cpu.txt" \
+    -r "$MOI/trung_tam/requirements.txt" -c "$MOI/constraints.txt"
 "$PY" -m compileall -q "$MOI/trung_tam" "$MOI/scripts" "$MOI/ui" >/dev/null   # thư mục mã thuộc root, dịch vụ không ghi .pyc được
 if [ -z "$DAU" ]; then
     kiem_dau "$DA_CAI" || {

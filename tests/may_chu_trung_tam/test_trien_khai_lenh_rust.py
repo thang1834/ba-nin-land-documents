@@ -60,7 +60,7 @@ def _tao_kho(goc, mau='mẫu'):
         (goc / t).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(GOC / t, goc / t)
     for t, chu in {'data/templates/mau.txt': mau,'ui/web/dist/index.html': '<p>', 'ui/web/src/A.vue': 'x', 'ui/web/package.json': '{}',
-                   'ui/core/a.py': 'a = 1\n', 'requirements.txt': 'x\n', 'constraints.txt': 'x==1\n', 'rust/Cargo.toml': '[workspace]\n',
+                   'ui/core/a.py': 'a = 1\n', 'requirements.txt': 'x\n', 'requirements-cpu.txt': 'y\n', 'constraints.txt': 'x==1\n', 'rust/Cargo.toml': '[workspace]\n',
                    'vo_app/src-tauri/Cargo.toml': '[package]\nname = "banin"\nversion = "0.3.1"\n\n[dependencies]\nversion = "9"\n',
                    'ba-nin-quet/App/Android/app/build.gradle.kts': 'android {\n  defaultConfig {\n    versionName = "0.4.2"\n  }\n}\n',
                    'ba-nin-quet/App/Android/gradlew.bat': '@"%LENH_GIA_GRADLEW%" %*\r\n', 'ba-nin-quet/App/Android/gradlew':

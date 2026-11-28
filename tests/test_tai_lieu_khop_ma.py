@@ -632,6 +632,12 @@ def test_help_buoc4_khong_con_tesseract_du_phong():
     assert 'Tesseract dự phòng' not in dong_engine, dong_engine
     req = (ROOT / 'requirements.txt').read_text(encoding='utf-8')
     assert not re.search(r'còn cần: Tesseract', req), 'requirements.txt: Tesseract là tùy chọn (đang tắt), không phải bắt buộc'
+    # 28/11/2026: ba bản onnxruntime chung một thư mục — requirements.txt ghi bản nào thì máy dùng bản khác bị cài đè khi cài lại
+    goi = [ln.split(';')[0].strip() for ln in req.splitlines() if ln.strip() and not ln.lstrip().startswith('#')]
+    assert not [g for g in goi if g.lower().startswith('onnxruntime')], 'requirements.txt không ghi onnxruntime (requirements-cpu.txt)'
+    cpu = [ln.strip() for ln in (ROOT / 'requirements-cpu.txt').read_text(encoding='utf-8').splitlines()
+           if ln.strip() and not ln.lstrip().startswith('#')]
+    assert cpu == ['onnxruntime>=1.20'], cpu
 
 
 def test_docstring_script_khop_cau_truc_va_quy_tac_hien_tai():
