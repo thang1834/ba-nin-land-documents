@@ -46,6 +46,7 @@ THEO_DIA_BAN = {
     'tiep-nhan/tim': ['?tu=ab', '?tu=A+b+1', '?tu=%25', '?tu=_', '?tu=', '?tu=%20&nguoi=1', '?tu=' + 'x' * 61],
     'don': ['?ngay=2026-11-03', '?ngay=', '?ngay=2026-11-03&nguoi=1', '?ngay=2026-11-03&nguoi=0', '?ngay=2026-W45-2', '?ngay=hom-nay', '?nguoi=x'],
     'don/tim': ['?tu=chuaco', '?tu=%E1%BA%A4+b', '?tu=%25', '?tu=%5C', '?tu=', '?tu=chuaco&nguoi=0', '?tu=' + 'x' * 61],
+    'tim': ['?q=ab', '?q=AA+1', '?q=1%2F1', '?q=nguy%E1%BB%85n', '?q=%25_', '?q=a', '?q=', '?q=' + 'x' * 101, '?q=a&q=bc'],
     'ho-so-quet': ['?don_vi=Zeta', '?don_vi=Zeta&loai=ddk', '?don_vi=khong&loai=x', '?loai=ddk'],
     'tep': ['?tien_to=dau_vao/', '?tien_to=dau_vao/ban_do/a%25', '?tien_to=_'],
 }

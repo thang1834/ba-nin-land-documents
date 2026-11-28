@@ -140,7 +140,7 @@ async function themLai(id: number, maDong: string) {
       <template v-if="pv?.nap">
         <article v-for="l in hien" :key="l.luot" class="ls-luot" data-luot>
           <header class="ls-dau">
-            <strong class="truncate" :title="l.email || undefined">{{ tenNguoi(l) }}</strong>
+            <UTooltip ignore-non-keyboard-focus :text="l.email || undefined" :disabled="!l.email"><strong class="truncate">{{ tenNguoi(l) }}</strong></UTooltip>
             <UTooltip ignore-non-keyboard-focus :text="l.thiet_bi || tenNguon(l.nguon)"><UBadge :label="tenNguon(l.nguon)" :color="mauNguon(l.nguon)" variant="subtle" size="sm" /></UTooltip>
             <time class="ls-phu ml-auto" :datetime="l.luc">{{ gioLs(l.luc) }}</time>
             <UTooltip ignore-non-keyboard-focus v-if="kpLuot(l)" text="Khôi phục cả lượt">
