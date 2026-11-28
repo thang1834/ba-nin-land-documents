@@ -3,7 +3,8 @@
 // - danh sách trang cố định (TRANG_WEB), ô Địa bàn lấy danh sách địa bàn được cấp trên máy chủ trung tâm, ô Thôn / TDP lấy thôn của
 //   địa bàn đang chọn ở đó (17/11/2026 — nhớ thôn mở lần trước theo từng địa bàn trên máy này);
 // - đăng nhập bằng Google Identity Services trên trang (DangNhapWeb.vue) → ID token → POST /api/v1/dang-nhap/google (thiết bị loại
-//   `web`, hạn 7 ngày tính từ lần dùng cuối — máy chủ tự gia hạn). Chuỗi phiên giữ trong localStorage của máy (19/11/2026, người dùng:
+//   `web`, hạn 7 ngày tính từ lần dùng cuối — máy chủ tự gia hạn, tối đa 30 ngày từ lúc đăng nhập; mỗi 24 giờ máy chủ đổi chuỗi phiên,
+//   chuỗi mới về ở header X-BaNin-Phien-Moi — doiPhienWeb). Chuỗi phiên giữ trong localStorage của máy (19/11/2026, người dùng:
 //   "Nhớ máy, 7 ngày tự gia hạn"): mọi thẻ dùng chung, đóng trình duyệt vẫn còn; Đăng xuất / hết phiên thì bỏ. Đăng nhập bằng mã ghép
 //   (trang Điện thoại) vẫn chỉ giữ trong sessionStorage của thẻ. Mọi lời gọi gửi bằng header Authorization (không cookie → không CSRF).
 //   Hết phiên (401) → về màn đăng nhập.
@@ -72,6 +73,18 @@ export function datPhienWeb(phien: string | null, email = '', nhoMayNay = true) 
   // ảnh chờ gửi của trang Điện thoại (IndexedDB): người khác đăng nhập trên trình duyệt này → bỏ ảnh của người trước. Hết phiên (401)
   // không bỏ — cùng người quét mã mới thì gửi tiếp; Đăng xuất bỏ hết (TaiKhoanWeb.vue).
   if (phien && email) void donKhiDangNhap(email)
+}
+
+/** Header máy chủ gửi chuỗi phiên mới khi đổi chuỗi định kỳ (trung_tam/xac_thuc.py — phiên web, mỗi 24 giờ; chuỗi cũ còn dùng được
+ *  10 phút). */
+export const HEADER_PHIEN_MOI = 'X-BaNin-Phien-Moi'
+/** Đi kèm HEADER_PHIEN_MOI: 16 ký tự đầu băm SHA-256 của chuỗi bị đổi (trung-tam.ts chỉ nhận chuỗi mới khi khớp chuỗi vừa gửi). */
+export const HEADER_PHIEN_CU = 'X-BaNin-Phien-Cu'
+
+/** Máy chủ vừa đổi chuỗi phiên `cu` thành `moi`: ghi vào đúng nơi đang giữ `cu` (thẻ — mã ghép, hay máy — đăng nhập Google; mọi thẻ của
+ *  máy đọc lại ở lời gọi sau). Nơi đó đã giữ chuỗi khác (đăng xuất, đăng nhập lại, thẻ khác đã ghi) thì thôi. */
+export function doiPhienWeb(cu: string, moi: string) {
+  for (const s of [phienTab(), nhoMay()]) if (doc(s, KHOA_PHIEN) === cu) ghi(s, KHOA_PHIEN, moi)
 }
 
 export function napNguoiWeb() {
