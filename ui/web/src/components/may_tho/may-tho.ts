@@ -28,7 +28,7 @@ export const NHAN_KIEU_BUOC_1: Record<string, string> = {
 export const NHIP_HOI_MS = 3000
 /** Loại việc do máy làm việc CỦA MÁY CHỦ làm (= CAC_LOAI của trung_tam/lam_viec.py), không phải máy thợ — quá hạn thuê thì "Máy chủ
  *  ngừng giữa chừng" chứ không "Máy thợ mất liên lạc" (24/11/2026: Bước 5 kéo hồ sơ lâu bị gọi nhầm là máy thợ). */
-export const VIEC_MAY_CHU = new Set(['buoc_1', 'buoc_2', 'bao_cao', 'cap_nhat_so'])
+export const VIEC_MAY_CHU = new Set(['buoc_1', 'buoc_2', 'bao_cao', 'cap_nhat_so', 'doc_bia'])
 /** Việc của máy chủ có nhật ký gửi dần trong lúc chạy (trung_tam/buoc_1.py) — như việc ở máy thợ. */
 const MAY_CHU_GUI_NHAT_KY = new Set(['buoc_1'])
 
