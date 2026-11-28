@@ -158,8 +158,11 @@ async fn hoi(be: &PgPool, cac_bam: &[&str]) -> Result<(i64, HashSet<String>), sq
         .fetch_one(&mut *kn)
         .await?;
     let con: Vec<String> = sqlx::query_scalar(
-        "SELECT p.bam FROM phien_dang_nhap p JOIN thiet_bi t ON t.id = p.thiet_bi_id JOIN nguoi_dung n ON n.id = t.nguoi_dung_id
-          WHERE p.bam = ANY($1) AND n.khoa IS false AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now() AND t.thu_hoi_luc IS NULL",
+        "SELECT u.b FROM phien_dang_nhap p JOIN thiet_bi t ON t.id = p.thiet_bi_id JOIN nguoi_dung n ON n.id = t.nguoi_dung_id,
+                unnest(ARRAY[p.bam, CASE WHEN p.xoay_luc > now() - interval '10 minutes' THEN p.bam_cu END]) AS u(b)
+          WHERE (p.bam = ANY($1) OR p.bam_cu = ANY($1)) AND u.b = ANY($1)
+            AND n.khoa IS false AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now() AND t.thu_hoi_luc IS NULL
+            AND (t.loai <> 'web' OR p.tao_luc > now() - interval '30 days')",
     )
     .bind(cac_bam)
     .fetch_all(&mut *kn)
@@ -394,7 +397,9 @@ async fn mot_vong(app: &UngDung, chuoi: &str, con_tro: i64) -> Result<Option<Vec
         sqlx::query(
             "SELECT n.id, n.vai, n.khoa FROM phien_dang_nhap p JOIN thiet_bi t ON t.id = p.thiet_bi_id
                JOIN nguoi_dung n ON n.id = t.nguoi_dung_id
-              WHERE p.bam = $1 AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now() AND t.thu_hoi_luc IS NULL",
+              WHERE (p.bam = $1 OR (p.bam_cu = $1 AND p.xoay_luc > now() - interval '10 minutes'))
+                AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now() AND t.thu_hoi_luc IS NULL
+                AND (t.loai <> 'web' OR p.tao_luc > now() - interval '30 days')",
         )
         .bind(bam_hex(chuoi.as_bytes()))
         .fetch_optional(&mut *kn)

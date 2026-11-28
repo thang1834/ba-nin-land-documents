@@ -1,0 +1,149 @@
+# Nhật ký thay đổi theo đợt
+
+Tóm tắt cho người đọc nhanh: mỗi đợt làm việc một mục, vài gạch nhìn từ phía người dùng / vận hành. Mỗi gạch rút từ một dòng của bảng mốc quyết định — mốc từ 21/11/2026 ở [bao-tri.md](bao-tri.md) mục 7, mốc 22/10 – 20/11/2026 ở [luu-tru/moc-quyet-dinh-2026-10-11.md](luu-tru/moc-quyet-dinh-2026-10-11.md); cần chi tiết thì tìm dòng theo ngày ghi trong ngoặc. Số PR ghi khi dòng mốc có nêu; dòng "PR gộp" của mỗi đợt lấy theo các commit gộp PR ("Merge pull request #N") trên `main`.
+
+Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc ghi các dòng mốc của đợt vào `bao-tri.md`). Không ghi gì không có dòng mốc nguồn.
+
+## Đợt 12 — 27–28/11/2026: kiểm chéo Rust, loạt yêu cầu 27/11, kế hoạch cải thiện, tài liệu nghiệp vụ
+
+PR gộp: #757 – #835.
+
+- Kiểm chéo các phần Rust đã gộp (kho Drive, cửa Rust Nhập đơn / sổ bàn giao, việc nền, tripod, danh sách đã làm) — khớp bản Python, sửa các chỗ lệch (mốc 27/11; #741 – #754).
+- Giao diện gọi theo cấp địa bàn: phường → tổ dân phố, xã → thôn ở nhãn, cột, nút, thông báo và câu máy chủ (mốc 27/11, 28/11; #765, #773).
+- Quản trị › Bộ bản đồ chỉ còn bảng bộ, bấm một bộ mở hộp danh sách tờ; trang Bản đồ xem được mọi tờ của một bộ; nền OpenStreetMap hết "Access blocked" (mốc 27/11, 28/11; #763, #767, #778).
+- Nhập đơn: ô **Có chung quyền** in kèm Mẫu số 15a; Phiếu kê thửa đọc bằng RapidOCR trước, LLM chỉ khi không chắc; lưới nhiều thửa tự sắp Tờ rồi Thửa, bôi đen sửa nhiều ô (mốc 27/11, 28/11; #769, #772, #770, #779).
+- Kế hoạch cải thiện ([ke-hoach-cai-thien.md](ke-hoach-cai-thien.md)): chữ phụ đậm hơn, giao diện tự thử lại khi máy chủ bận, bảng lệnh Ctrl K tìm hồ sơ cả địa bàn, chấm trạng thái máy thợ ở thanh bên, ảnh điện thoại chưa gửi không mất khi mất mạng, máy chủ tự lùi bản khi cập nhật hỏng, sổ tay sự cố (mốc 28/11; #788, #792, #811, #799, #808, #798, #800).
+- Nhật ký Quản trị tìm theo tên / Gmail / máy / giá trị, chia trang ở máy chủ; cùng địa bàn xem hồ sơ của nhau theo quyền địa bàn (mốc 28/11; #766, #774).
+- Máy thợ tự cập nhật nhị phân Rust, gói cài một file bằng Rust; giữ nhánh `python-cuoi` khi chuyển xong sang Rust (mốc 28/11; #782, #787).
+- Tài liệu: README viết lại ngắn, bộ tài liệu nghiệp vụ `docs/nghiep-vu/` (quy trình, quy tắc, yêu cầu chức năng / phi chức năng, từ điển dữ liệu); giao diện chốt dùng component chuẩn Nuxt UI v4 (mốc 28/11; #820, #821, #823, #824, #825).
+
+## Đợt 11 — 24–25/11/2026: gỡ 8501, Rust phần máy thợ / bản đồ, CI theo đợt
+
+PR gộp: #691 – #755.
+
+- Gỡ giao diện cục bộ 8501 và chế độ "Trên máy này": chỉ còn bản web trên máy chủ trung tâm (trình duyệt hoặc app Bá Nin) (mốc 25/11).
+- Trang Nhập đơn có **Phiếu kê thửa**: bà con tự ghi Tờ / Thửa, hệ thống đọc lại để đỡ gõ (mốc 24/11; #713).
+- Tiếp nhận và Nhập đơn: mọi người cùng địa bàn xem và sửa hồ sơ, đơn của nhau, không xóa (mốc 24/11; #714).
+- Tải gói hồ sơ báo cáo lớn đứt giữa chừng thì tải tiếp được (mốc 24/11; #724).
+- Phần Rust: đọc bản đồ DGN (`banin xuat-ban-do`), máy thợ `banin-tho`, `banin day-len` — bản đồ kiểm chéo lại đủ 211 file .dgn thật, kết quả trùng bản Python (mốc 24/11; #696, #702, #703, #704).
+- HTTPS từ Rust tới Google dùng rustls + graviola (người dùng chốt) (mốc 25/11; #734, #737).
+- GitHub Actions bị chặn hạn mức → `ui/web/dist` dựng tay; từ 25/11 CI **chạy theo đợt**, chạy tay trên `main` (mốc 24/11, 25/11).
+
+## Đợt 10 — 21–23/11/2026: bắt đầu chuyển sang Rust, gỡ kho Drive, nhật ký sửa
+
+PR gộp: #599 – #690.
+
+- Dò 4 góc GCN chịu bóng, ảnh GT hết bị cắt nửa thẻ (mốc 21/11).
+- Danh sách phân loại tô vàng cả dòng thửa đã có hồ sơ GCN/GT hoặc đơn ĐKĐĐ, cột *Tên hồ sơ* ghi mã (mốc 21/11).
+- Rà soát OCR: ô Diện tích tự đổi dấu phẩy; ô I gõ CCCD hoặc chọn **Chết** (mốc 21/11, 22/11).
+- Nhập đơn: đổi địa chỉ thửa sang thôn khác thì đổi luôn phiên (mốc 22/11).
+- Gỡ hẳn chế độ kho Drive (`KHO_BACKEND=drive`); dữ liệu trên Drive giữ nguyên (mốc 22/11).
+- Máy chủ kiểm thử token Drive định kỳ, báo ngay khi token hết hạn (mốc 22/11).
+- Nhật ký sửa: lịch sử từng ô, nút Lịch sử và khôi phục ở Rà soát OCR, trang Quản trị › Nhật ký (mốc 23/11; #638 – #641).
+- Kế hoạch Rust ([ke-hoach-rust.md](ke-hoach-rust.md)): khung `rust/`, lõi nghiệp vụ, cửa Rust trước máy chủ Python, lệnh `banin buoc-1/2/5` — mặc định tắt, đưa lên Oracle ở trạng thái tắt (mốc 22/11, 23/11; #649, #651, #659, #680, #681).
+
+## Đợt 9 — 18–20/11/2026: báo cáo ngày, lưới kiểu Excel, bản đồ không cần mạng
+
+PR gộp: #471 – #598.
+
+- Báo cáo ngày trên bản web: kiểm lại số liệu, sheet **LƯU Ý** cho thửa ở tờ chưa gán thôn, ghi chú dưới bảng TỔNG HỢP, báo cáo chia theo ngày (mốc 18/11; #473).
+- Thông báo kết quả co chữ cho vừa trang, mỗi thông báo bắt đầu trang lẻ để in hai mặt (mốc 18/11).
+- Bản đồ: thửa không có trong danh sách phân loại vẫn quy chủ được (mốc 18/11).
+- Rà soát OCR chế độ Bảng gõ như Excel (dán khối, chuột phải thêm / xóa dòng, chọn nhiều dòng); phím tắt chung cho Sổ theo dõi, Nhập đơn, Tiếp nhận (mốc 18/11).
+- Rút chữ toàn giao diện cho ngắn gọn (mốc 18/11).
+- Bản web nhớ đăng nhập 7 ngày; bản đồ tải sẵn để tra không cần mạng; logo chung chữ T (mốc 19/11).
+- Trang Chạy bước OCR / Excel, Đổi tên theo mã GCN trên bản web dựng lại giống bản trên máy (mốc 19/11).
+- Tiếp nhận bỏ bước Hoàn tất; ảnh GT gửi nhanh hơn; Sổ theo dõi xem theo thôn / thôn cũ; báo cáo ngày tự cập nhật lúc 23:00 (mốc 20/11).
+
+## Đợt 8 — 16–17/11/2026: bỏ 8510, bỏ Bước 3, bản web
+
+PR gộp: #361 – #470.
+
+- Bỏ hẳn máy chủ tiếp nhận 8510: mọi việc điện thoại (tiếp nhận, chụp CCCD / ký, ký bù, tripod) qua máy chủ trung tâm + Bá Nin Quét (mốc 16/11).
+- Gỡ Bước 3 (in đơn Word hàng loạt từ sổ); đơn chỉ làm ở trang Nhập đơn. Bước 5 xuất thêm **Thông báo kết quả đăng ký đất đai** (mốc 16/11).
+- Đổi hướng so với 14/11: có **bản web** ở `/lam-viec/` của máy chủ trung tâm, trang đầu có nút tải app Windows và APK; tên miền banin.id.vn (mốc 16/11).
+- App Windows chỉ mở bản web, không chạy máy chủ giao diện trên máy (mốc 16/11).
+- Trang Quản trị trên bản web đủ các mục như bản trên máy (mốc 16/11).
+- Rà soát tính năng giữa các bản, ba lượt: Tiến độ, Báo cáo ngày, Chạy bước Excel / OCR, Bước 0, Đổi tên theo mã GCN, Nhập đơn trên bản web ngang bản trên máy; nhật ký chạy trực tiếp từ máy thợ (mốc 17/11; #426, #439, #467).
+- Nhập đơn trên bản web: người làm đơn chỉ thấy đơn của mình, quản trị viên xem tổng hợp (mốc 17/11 — từ 24/11 cùng địa bàn xem được của nhau).
+
+## Đợt 7 — 14–15/11/2026: máy chủ trung tâm, máy thợ, app tự cập nhật
+
+PR gộp: #270 – #360.
+
+- Học từ CamScan_v2 cho trang Tiếp nhận, Nhập đơn và trang điện thoại (mốc 14/11).
+- Sửa lỗi tách tên trên GCN làm nhiều hồ sơ bị coi nhầm "GT là người khác" khi điền O/P/Q (mốc 14/11).
+- Bàn giao: thanh *Bàn giao* ở Tiến độ, sổ bàn giao để báo cáo đã bàn giao không bàn giao lại (mốc 14/11).
+- Thông tin chủ của danh sách phân loại ghi **người đang sử dụng** (người khai đơn) (mốc 14/11).
+- Chốt hướng nhiều người: app + một **máy chủ trung tâm** (API + PostgreSQL trên Oracle A1 free) (mốc 14/11).
+- Bảng rà soát, hồ sơ, sổ theo dõi, Bước 5 vào CSDL máy chủ trung tâm; dựng máy chủ thật trên Oracle, sao lưu lên Drive (mốc 15/11; #329).
+- Máy thợ: máy Windows nhận việc nặng (Bước 4, Đổi tên theo mã GCN) từ hàng đợi máy chủ; app tự cập nhật cả vỏ lẫn thư mục (mốc 15/11 — từ 16/11 app chỉ mở bản web).
+
+## Đợt 6 — 13/11/2026: Bá Nin Quét, trang Quản trị, Hiện tất cả tờ
+
+PR gộp: #222 – #269.
+
+- App quét Mac / iPhone / Windows nhập vào kho, đổi tên **SmartDoc Scanner → Bá Nin Quét** (mốc 13/11).
+- Hộp hỏi / báo dùng component Nuxt UI thay `alert` / `confirm` của trình duyệt; mọi bảng có cột STT (mốc 13/11).
+- Trang điện thoại xoay ngang thì ký toàn màn hình (mốc 13/11).
+- Bước 1 tách theo thôn cũ, ô **Lọc theo chủ** (mốc 13/11).
+- Trang **Quản trị** (`/quan_tri`) gom quản trị địa bàn, kho và quản lý bản đồ, chỉ quản trị viên (mốc 13/11).
+- Bản đồ: công tắc **Hiện tất cả tờ**, rồi tăng tốc khi bật (mốc 13/11).
+- Chia / Gộp bảng rà soát cho nhiều người cùng làm (mốc 13/11).
+- Cách làm của trang Rà soát OCR chuyển sang Hỏi đáp (mốc 13/11; #263).
+
+## Đợt 5 — 11–12/11/2026: giao diện mới FastAPI + Vue
+
+PR gộp: #137 – #221.
+
+- Chuyển hẳn giao diện sang FastAPI + Vue 3 / Nuxt UI, gỡ Streamlit không giữ bản cũ (mốc 11/11; #166).
+- Đổi tên theo mã GCN không còn chiếm hết CPU, đọc được bằng GPU; Nhập đơn sửa lỗi xuất PDF, lưới nhiều thửa kiểu Excel (mốc 11/11).
+- Thôn cũ gộp vào thôn mới của Cẩm Lý, hiện số tờ 2 / 3 cấp (mốc 11/11).
+- Rà soát UI/UX 24 mục (Nhập đơn hỏi lại trước khi bỏ form, …) (mốc 12/11; #216, #218).
+- Chế độ tripod bấm chụp từ máy tính; ký bù cho đơn đã lưu; báo cáo công việc theo mẫu mới (mốc 12/11).
+- Lỗi không lường trước kèm **mã lỗi** để hỗ trợ từ xa; sao lưu và ghi file an toàn hơn; rà soát bảo mật (mốc 12/11).
+- Trang Quản trị địa bàn riêng cho quản trị viên; CI kiểm mỗi PR trên máy chạy riêng, `dist` do CI dựng (mốc 11/11, 12/11; #189).
+
+## Đợt 4 — 08–10/11/2026: tọa độ ô, tiếp nhận từ điện thoại, Đổi tên theo mã GCN, Nhập đơn
+
+PR gộp: #108 – #135.
+
+- Bấm ô rà soát hiện đúng vị trí trên ảnh: tọa độ ô bằng RapidOCR (mốc 08/11).
+- Máy tính làm máy chủ cho nhiều điện thoại chụp hồ sơ gửi về (cổng 8510 — gỡ 16/11) (mốc 09/11).
+- Trang **Đổi tên theo mã GCN** thí điểm: đổi tên hồ sơ quét theo mã GCN, có nhật ký (mốc 10/11).
+- Trang **Nhập đơn đăng ký**: nhập nhanh rồi in đơn, chụp CCCD bằng điện thoại, ký trên điện thoại (mốc 10/11).
+- Sửa lỗi lõi trước khi chuyển giao diện mới (mốc 10/11).
+- RapidOCR (tọa độ ô) chạy bằng GPU, giới hạn luồng CPU cho khỏi chạy kín (mốc 10/11).
+
+## Đợt 3 — 02–07/11/2026: form Rà soát OCR, OCR theo thôn, sổ theo dõi mới
+
+PR gộp: #48 – #107.
+
+- OCR theo thôn (Cẩm Lý 9 thôn), danh sách thôn sửa trên giao diện; quy đổi tờ BĐĐC theo từng địa bàn (mốc 02/11).
+- Rà soát OCR: xóa / thêm dòng ngay trong bảng, bố cục form gọn, ô loại đất chọn mã, thanh trạng thái tiến độ; H/I/J luôn lấy từ GCN (mốc 02/11, 03/11).
+- Giao diện kiểu ChatGPT: biểu tượng đơn sắc, thanh bên xám nhạt, thông báo không lộ tên file mã (mốc 03/11).
+- Bước 5 theo mẫu báo cáo mới `BaoCao_ThuThap_OCR.xlsx`, xuất kèm thư mục hồ sơ; OCR đơn ĐKĐĐ chưa có GCN (mốc 05/11).
+- Quy chủ trên trang Bản đồ ghi thẳng vào file phân loại Bước 1, có nhật ký (mốc 05/11).
+- Sổ theo dõi đổi cấu trúc (xã / tờ / thửa 2 và 3 cấp, sheet `HỒ SƠ OCR` riêng) (mốc 06/11).
+- Bỏ lưu ảnh trang PNG (tiết kiệm ~54 GB cho 4 phiên); trang **Tiến độ**; Biểu 1 hồ sơ đã làm thì không làm lại (mốc 07/11).
+
+## Đợt 2 — 29–31/10/2026: rà soát dự án, OCR theo tổ
+
+PR gộp: #28 – #47.
+
+- Rà soát khóa / điều phối của chế độ kho Drive (kho ≥ 95 % chặn thật) và hiệu năng chế độ kho (mốc 29/10 — chế độ kho gỡ 22/11).
+- Rà soát dự án: ô nhập tay chưa lưu không mất khi lọc / đổi trang; ghi sổ an toàn khi nhiều nơi cùng ghi (mốc 29/10).
+- OCR theo đơn vị tổ, tự động; "OCR mới" tự OCR lại hồ sơ chưa xong vào cùng phiên (mốc 29/10, 30/10).
+- Tên kết quả Bước 1 theo cú pháp "<phường/xã> phân loại đất" (mốc 30/10).
+- 9router gọi qua `127.0.0.1` thay `localhost`, hết báo nhầm "không gọi được model OCR" (mốc 30/10).
+
+## Đợt 1 — 22–28/10/2026: khởi đầu
+
+PR gộp: #1 – #27.
+
+- OCR bằng LLM qua 9router thay Tesseract (mốc 22/10).
+- Cây dữ liệu theo địa bàn và phiên ("phiên" thay "đợt") (mốc 24/10).
+- Tạo kho mã git (mốc 25/10).
+- Kế hoạch kho Google Drive được duyệt, chuyển `data/` lên kho chạy thật (mốc 26/10, 27/10 — chế độ kho gỡ 22/11).
+- Báo cáo ngày theo mẫu của phường; phát máy khác bằng gói ZIP Nuitka (mốc 28/10 — gói gỡ 24/11).
+- Chuẩn hóa chữ có dấu (NFC) ở mọi chỗ đọc dữ liệu (mốc 28/10).
