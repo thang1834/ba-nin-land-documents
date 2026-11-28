@@ -1,6 +1,6 @@
 # Kiểm mỗi PR trên MÁY CHẠY RIÊNG (self-hosted runner, người dùng chốt 12/11/2026 — gói GitHub Free chỉ có 2.000 phút / tháng,
-# cả bộ pytest mất khoảng 13 phút, kho có ~10 PR mỗi ngày): giao diện Vue (dựng + vue-tsc + Vitest), cả bộ pytest và kiểm phụ thuộc
-# (crate, pip, npm — 28/11/2026). Máy chạy riêng làm trong thư mục
+# cả bộ pytest mất khoảng 13 phút, kho có ~10 PR mỗi ngày): giao diện Vue (dựng + vue-tsc + Vitest), cả bộ pytest (kèm CSDL thử và
+# nhị phân Rust cho test so hai bản — PC-4) và kiểm phụ thuộc (crate, pip, npm — 28/11/2026). Máy chạy riêng làm trong thư mục
 # _work của nó — một bản checkout khác hẳn thư mục đang chạy thật, không có data/ của địa bàn nào. Chưa cài máy chạy riêng thì việc
 # nằm chờ (GitHub hủy sau 24 giờ). Cách cài và những điều cần biết: docs/bao-tri.md mục "Kiểm tự động".
 name: Kiểm
@@ -38,21 +38,57 @@ jobs:
     name: pytest
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, Windows]
-    timeout-minutes: 45
+    # 75 phút (PC-4): lần đầu dựng cả workspace Rust (thư mục dựng trống) khoảng 15–25 phút + cả bộ pytest có CSDL thử 13–18 phút
+    timeout-minutes: 75
     defaults:
       run:
         shell: cmd
     steps:
       - uses: actions/checkout@v7
       # Môi trường Python riêng của CI, giữ giữa các lần chạy; mỗi lần cài lại theo constraints.txt (không đổi gì thì vài giây).
-      # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thì tự bỏ qua khi máy chạy
-      # không có TRUNG_TAM_DB_THU, phần không cần CSDL vẫn chạy
+      # Kèm thư viện của máy chủ trung tâm (trung_tam/requirements.txt): test tests/may_chu_trung_tam/ cần CSDL thử TRUNG_TAM_DB_THU
+      # (secret của kho, docs/bao-tri.md mục 3b) — kho chưa có secret thì các ca đó bỏ qua, phần không cần CSDL vẫn chạy
       # requirements-cpu.txt: onnxruntime bản CPU (28/11/2026 tách khỏi requirements.txt để máy GPU không bị cài đè) — CI chạy CPU
       - name: Thư viện Python theo constraints.txt
+        id: py
         run: |
           if not exist "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" python -m venv "%RUNNER_TOOL_CACHE%\gtdd-venv" || exit /b 1
           "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
+      # PC-4 (28/11/2026): nhị phân Rust cho các test so hai bản (tests/*rust*.py, tests/may_chu_trung_tam/*rust*.py, tests/so_buoc/) —
+      # không có thì các ca đó bỏ qua. Cùng lệnh dựng Windows của rust.yml, cùng thư mục dựng (máy chạy riêng mỗi lúc một việc): rust.yml
+      # vừa dựng cùng cây rust/ thì gần như không dựng lại; đổi vài crate thì vài phút. Ví dụ (examples) trùng tên giữa hai crate —
+      # goi (bao_cao_ngay, cau_hinh), lenh_gia (banin, van_hanh) — dựng từng crate, bản của crate trước chép ra %RUNNER_TEMP%\banin-vi-du
+      # trước khi crate sau ghi đè. Cuối bước ghi biến môi trường trỏ test vào đúng tệp (GITHUB_ENV — bước pytest đọc); dựng hỏng thì
+      # pytest vẫn chạy, ca Rust bỏ qua và hiện ở bảng ca bỏ qua.
+      - name: Nhị phân Rust cho test so hai bản
+        working-directory: rust
+        run: |
+          set CARGO_TARGET_DIR=%RUNNER_TOOL_CACHE%\banin-rust-target
+          set R=%RUNNER_TOOL_CACHE%\banin-rust-target\x86_64-pc-windows-msvc\release
+          set V=%RUNNER_TEMP%\banin-vi-du
+          rustup toolchain install stable --profile minimal --no-self-update || exit /b 1
+          cargo +stable build --workspace --release --locked --target x86_64-pc-windows-msvc || exit /b 1
+          cargo +stable build --release --locked --target x86_64-pc-windows-msvc -p bao_cao_ngay --example goi || exit /b 1
+          cargo +stable build --release --locked --target x86_64-pc-windows-msvc -p banin --example lenh_gia || exit /b 1
+          if exist "%V%" rmdir /s /q "%V%"
+          mkdir "%V%" || exit /b 1
+          copy /y "%R%\examples\goi.exe" "%V%\goi.exe" || exit /b 1
+          copy /y "%R%\examples\lenh_gia.exe" "%V%\lenh_gia.exe" || exit /b 1
+          cargo +stable build --release --locked --target x86_64-pc-windows-msvc -p cau_hinh -p van_hanh -p xlsx --examples || exit /b 1
+          >>"%GITHUB_ENV%" echo CARGO_TARGET_DIR=%RUNNER_TOOL_CACHE%\banin-rust-target\x86_64-pc-windows-msvc
+          >>"%GITHUB_ENV%" echo BANIN_THO_RUST=%R%\banin-tho.exe
+          >>"%GITHUB_ENV%" echo BANIN_VAN_HANH_RUST=%R%\banin-van-hanh.exe
+          >>"%GITHUB_ENV%" echo BANIN_LENH_RUST_TEP=%R%\banin.exe
+          >>"%GITHUB_ENV%" echo BANIN_LENH_GIA=%V%\lenh_gia.exe
+          >>"%GITHUB_ENV%" echo BANIN_BAO_CAO_NGAY_GOI=%V%\goi.exe
+      # CSDL thử: secret TRUNG_TAM_DB_THU của kho (vắng thì rỗng — ca cần CSDL bỏ qua). Cuối lượt tests/conftest.py in bảng ca bỏ qua theo
+      # lý do; BANIN_TRAN_BO_QUA = số ca được phép bỏ qua vì thiếu CSDL thử / thiếu nhị phân Rust, vượt thì bước này đỏ: biến của kho
+      # (Settings → Variables) cùng tên nếu có, không thì 0 khi kho đã có secret; chưa có secret thì rỗng = chỉ cảnh báo.
       - name: pytest
+        if: ${{ !cancelled() && steps.py.outcome == 'success' }}
+        env:
+          TRUNG_TAM_DB_THU: ${{ secrets.TRUNG_TAM_DB_THU }}
+          BANIN_TRAN_BO_QUA: ${{ vars.BANIN_TRAN_BO_QUA || (secrets.TRUNG_TAM_DB_THU != '' && '0' || '') }}
         run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -q -p no:cacheprovider'
       # Lint chỉ bắt lỗi thật (ruff.toml: tên chưa định nghĩa, biến dùng trước khi gán, except trần…), không định dạng lại.
       # Chạy cả khi pytest đỏ để một lượt thấy đủ hai kết quả

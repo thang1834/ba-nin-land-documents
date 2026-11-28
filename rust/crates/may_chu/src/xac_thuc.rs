@@ -1,9 +1,11 @@
 //! Phiên đăng nhập và quyền cho tuyến đọc (`trung_tam/xac_thuc.py`): cùng thứ tự kiểm, cùng câu lỗi, cùng hai lệnh ghi (lần dùng cuối của
-//! thiết bị tối đa 5 phút một lần, đẩy hạn phiên web tối đa một giờ một lần).
+//! thiết bị tối đa 5 phút một lần, đẩy hạn phiên web tối đa một giờ một lần, không quá trần 30 ngày từ lúc đăng nhập). Chuỗi phiên web vừa
+//! bị đổi (`bam_cu`) còn dùng được 10 phút như Python; tới lượt ĐỔI chuỗi (`GET /api/v1/dia-ban` của phiên web bằng chuỗi đang dùng, đã
+//! 24 giờ — `_xoay`, `TUYEN_XOAY`) thì nhường Python đổi và gắn header chuỗi mới (một lần mỗi ngày mỗi phiên); tuyến khác cửa tự trả lời.
 
-use hyper::StatusCode;
 use hyper::header::AUTHORIZATION;
 use hyper::http::request::Parts;
+use hyper::{Method, StatusCode};
 use sqlx::{PgConnection, Row};
 
 use crate::UngDung;
@@ -37,17 +39,30 @@ impl Ai {
 const TIM_PHIEN: &str = "\
 SELECT p.id AS phien_id, t.id AS thiet_bi_id, t.loai, n.id AS nguoi_id, n.email, n.ho_ten, n.vai, n.khoa, n.phien_ban,
        t.dung_cuoi_luc < now() - interval '5 minutes' AS can_ghi,
-       t.loai = 'web' AND p.het_han_luc < now() + make_interval(hours => $2) - interval '1 hour' AS can_gia_han
+       t.loai = 'web' AND p.het_han_luc < least(now() + make_interval(hours => $2), p.tao_luc + interval '30 days') - interval '1 hour'
+         AS can_gia_han,
+       t.loai = 'web' AND p.bam = $1 AND coalesce(p.xoay_luc, p.tao_luc) < now() - interval '24 hours' AS can_xoay
   FROM phien_dang_nhap p JOIN thiet_bi t ON t.id = p.thiet_bi_id JOIN nguoi_dung n ON n.id = t.nguoi_dung_id
- WHERE p.bam = $1 AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now() AND t.thu_hoi_luc IS NULL";
+ WHERE (p.bam = $1 OR (p.bam_cu = $1 AND p.xoay_luc > now() - interval '10 minutes'))
+   AND p.ket_thuc_luc IS NULL AND p.het_han_luc > now() AND t.thu_hoi_luc IS NULL
+   AND (t.loai <> 'web' OR p.tao_luc > now() - interval '30 days')";
 
 /// Hai lệnh ghi khi xác thực (xac_thuc._nguoi): dòng đang bị yêu cầu khác của cùng máy giữ thì bỏ qua (SKIP LOCKED), không chờ — chỉ là mốc
 /// giờ. Câu con FOR NO KEY UPDATE SKIP LOCKED như with_for_update(key_share=True, skip_locked=True) của SQLAlchemy.
 const GHI_DUNG_CUOI: &str = "UPDATE thiet_bi SET dung_cuoi_luc = now(), ban_app = coalesce($2, ban_app)
   WHERE id = (SELECT id FROM thiet_bi WHERE id = $1 AND dung_cuoi_luc < now() - interval '5 minutes' FOR NO KEY UPDATE SKIP LOCKED)";
-const GIA_HAN_WEB: &str = "UPDATE phien_dang_nhap SET het_han_luc = now() + make_interval(hours => $2)
-  WHERE id = (SELECT id FROM phien_dang_nhap WHERE id = $1 AND het_han_luc < now() + make_interval(hours => $2) - interval '1 hour'
+const GIA_HAN_WEB: &str = "UPDATE phien_dang_nhap SET het_han_luc = least(now() + make_interval(hours => $2), tao_luc + interval '30 days')
+  WHERE id = (SELECT id FROM phien_dang_nhap
+               WHERE id = $1 AND het_han_luc < least(now() + make_interval(hours => $2), tao_luc + interval '30 days') - interval '1 hour'
               FOR NO KEY UPDATE SKIP LOCKED)";
+const NHUONG_XOAY: &str = "tới lượt đổi chuỗi phiên web (Python đổi, gắn header chuỗi mới)";
+/// xac_thuc.TUYEN_XOAY — tuyến GET duy nhất đổi chuỗi phiên web (test_cua_rust_phien_web.py so).
+const TUYEN_XOAY: &str = "/api/v1/dia-ban";
+
+/// Tới lượt đổi chuỗi ở yêu cầu này (xac_thuc._xoay) → cửa nhường Python.
+fn toi_luot_xoay(d: &Dong, dau: &Parts) -> bool {
+    d.can_xoay && dau.method == Method::GET && dau.uri.path() == TUYEN_XOAY
+}
 
 /// Dòng của TIM_PHIEN.
 struct Dong {
@@ -56,6 +71,7 @@ struct Dong {
     khoa: bool,
     can_ghi: bool,
     can_gia_han: bool,
+    can_xoay: bool,
     ai: Ai,
 }
 
@@ -74,6 +90,7 @@ async fn tim(kn: &mut PgConnection, bam: &str, han_web_gio: i32) -> Kq<Dong> {
         khoa: r.try_get("khoa")?,
         can_ghi: r.try_get("can_ghi")?,
         can_gia_han: r.try_get("can_gia_han")?,
+        can_xoay: r.try_get("can_xoay")?,
         ai: Ai {
             nguoi_id: r.try_get("nguoi_id")?,
             email: r.try_get("email")?,
@@ -122,6 +139,9 @@ async fn vao_voi_ban(app: &UngDung, dau: &Parts, ban: Option<i32>, cho_tho: bool
     }
     if d.loai == "tho" && !cho_tho {
         return Err(cam("Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi."));
+    }
+    if toi_luot_xoay(&d, dau) {
+        return Err(Loi::Nhuong(NHUONG_XOAY));
     }
     if let KetNoi::GiaoDich(gd) = &mut kn {
         sqlx::query(GHI_DUNG_CUOI)
@@ -234,6 +254,9 @@ pub async fn vao_ghi(app: &UngDung, dau: &Parts, kn: &mut PgConnection, cho_tho:
     let tho = d.loai == "tho";
     if tho && !cho_tho {
         return Err(cam("Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi."));
+    }
+    if toi_luot_xoay(&d, dau) {
+        return Err(Loi::Nhuong(NHUONG_XOAY));
     }
     sqlx::query(GHI_DUNG_CUOI)
         .bind(d.ai.thiet_bi_id)
