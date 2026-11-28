@@ -66,7 +66,7 @@ describe('khả năng truy cập: lớp phủ bản đồ', () => {
     const el = document.createElement('div')
     document.body.appendChild(el)
     const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }),
-      moThua: () => {} })
+      moThua: () => {}, moIn: () => {} })
     const to: DuLieuTo = { to: '73', dia_ban: 't/p', khung: null, tam: [21.27, 106.1], mau_trang_thai: {}, ds_to: ['73'],
       bo: { chinh: { ma: 'a', ten: 'A', mau: '#000000' }, phu: { ma: 'b', ten: 'B', mau: '#e53935' } },
       chinh: { type: 'FeatureCollection', features: [] }, phu: { type: 'FeatureCollection', features: [] } }

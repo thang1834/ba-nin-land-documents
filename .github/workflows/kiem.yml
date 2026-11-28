@@ -90,6 +90,15 @@ jobs:
           TRUNG_TAM_DB_THU: ${{ secrets.TRUNG_TAM_DB_THU }}
           BANIN_TRAN_BO_QUA: ${{ vars.BANIN_TRAN_BO_QUA || (secrets.TRUNG_TAM_DB_THU != '' && '0' || '') }}
         run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -q -p no:cacheprovider'
+      # PC-6 (28/11/2026): lượt dài của phép so ngẫu nhiên lõi `loi` (bản Python ↔ module banin_loi vừa dựng) — lượt pytest trên chỉ 300 ca mỗi
+      # hàm; ở đây 20000 ca mỗi hàm (85 hàm, khoảng 1,5 phút trên máy chính), hạt giống theo lượt chạy để mỗi lượt thử đầu vào khác (ca lệch in kèm hạt)
+      - name: So ngẫu nhiên lõi loi (lượt dài)
+        if: ${{ !cancelled() && steps.py.outcome == 'success' }}
+        timeout-minutes: 15
+        env:
+          BANIN_LOI_NGAU_NHIEN_CA: '20000'
+          BANIN_LOI_NGAU_NHIEN_HAT: ci-${{ github.run_id }}
+        run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/test_loi_rust_ngau_nhien.py -q -p no:cacheprovider'
       # Lint chỉ bắt lỗi thật (ruff.toml: tên chưa định nghĩa, biến dùng trước khi gán, except trần…), không định dạng lại.
       # Chạy cả khi pytest đỏ để một lượt thấy đủ hai kết quả
       - name: ruff
