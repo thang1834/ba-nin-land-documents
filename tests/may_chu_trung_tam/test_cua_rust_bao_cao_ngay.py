@@ -196,9 +196,9 @@ BUOC = [
     B('tai_db4', 'admin', 'GET', D4 + '/tai-file', 'python'),
     B('cn_db4', 'admin', 'POST', D4 + '/cap-nhat', 'python'),
     B('tt_db4', 'admin', 'GET', D4 + '/trang-thai', 'python'),          # chưa khai thôn: phải đọc tên sheet của tệp đã mất
-    # Google Sheet / chia sẻ ở lại Python
-    B('sheet', 'nv', 'POST', D0 + '/google-sheet', 'python'),
-    B('chia_se', 'nv', 'GET', D0 + '/chia-se', 'python'),
+    # Google Sheet / chia sẻ: máy chủ chưa nối Drive → 503 (bản Rust — tuyen_ghi/google_sheet.rs, đủ ca ở test_cua_rust_google_sheet.py)
+    B('sheet', 'nv', 'POST', D0 + '/google-sheet'),
+    B('chia_se', 'nv', 'GET', D0 + '/chia-se'),
 ]
 
 TUYEN = {('GET', '/api/v1/dia-ban/{id}/bao-cao-ngay/trang-thai'), ('GET', '/api/v1/dia-ban/{id}/bao-cao-ngay/bao-cao'),
