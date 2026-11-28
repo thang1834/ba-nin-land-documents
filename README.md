@@ -24,7 +24,7 @@ Bắt đầu cho phường Việt Yên; mỗi địa bàn, mỗi thôn / tổ d�
 - **Rà soát OCR**: nhiều người cùng rà một bảng theo ảnh, khóa theo dòng; chia / gộp bảng.
 - **Báo cáo** (Bước 5): BIEU 01 theo mẫu Excel, Thông báo kết quả, sổ bàn giao, gói hồ sơ lên Drive.
 - **Nhập đơn đăng ký**: điền mẫu Word, in kèm CCCD và chữ ký; phiếu kê thửa cho đơn nhiều thửa.
-- **Bản đồ**: tờ địa chính đọc từ .dgn, tô màu theo phân loại, quy chủ thửa, xem được khi mất mạng.
+- **Bản đồ**: tờ địa chính đọc từ .dgn, tô màu theo phân loại, quy chủ thửa; trong app Bá Nin (Windows) và Bá Nin Quét (Android) xem được khi mất mạng — trình duyệt thường cần mạng.
 - **Sổ theo dõi**: sửa theo dòng, xem PDF hồ sơ, Google Sheet theo thôn để chia sẻ.
 - **Tiến độ và báo cáo ngày**: số liệu từng thôn, file BÁO CÁO CÔNG VIỆC, bản Google Sheet cố định.
 - **Quản trị**: tỉnh / xã / thôn, bộ bản đồ, người dùng, thiết bị, nhật ký.
