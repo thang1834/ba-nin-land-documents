@@ -94,7 +94,7 @@ Giao diện là trang Vue 3 + Nuxt UI (mã ở `ui/web/src`, dựng ra `ui/web/d
 
 ## 6. Thay mẫu Excel, mẫu Word
 
-- Thay mẫu Excel: cập nhật hằng số sheet/cột trong `scripts/ocr/excel_report.py`, chạy test `test_write_report_structure` (mẫu hiện tại và cách thay xem `data/templates/excel/README.md`).
+- Thay mẫu Excel: cập nhật hằng số sheet/cột trong `scripts/ocr/excel_report.py`, chạy test `test_write_report_structure` (mẫu hiện tại và cách thay xem `data/templates/excel/README.md`). Công thức của báo cáo chỉ là các cột có công thức ở dòng 5 của mẫu; mọi ô khác chương trình ghi là ô chữ nguyên văn (`excel_io.dat_chu`) — thêm nơi ghi chữ tự do vào file Excel thì dùng `dat_chu` / `dong_chu`, không gán thẳng `cell.value` ([bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 9).
 - Thay mẫu Word: giữ placeholder `{{...}}`, sao lưu bản cũ cạnh mẫu (ví dụ `data/templates/word/_cu/`). Trang Nhập đơn đăng ký còn tìm đoạn bắt đầu bằng `Kính gửi` để thay theo địa bàn (`don_word.dat_kinh_gui`; trước 16/11/2026 cả Bước 3 dùng), trang (`ui/core/don_dang_ky.py`) còn tìm các dòng `(1)`, `(2)`, `(3)` ngay dưới đoạn `3. Những giấy tờ nộp kèm theo` — đổi các chữ đó trong mẫu thì sửa `dat_kinh_gui` / `_dat_giay_to`; thêm ô `{{…}}` mới thì trang báo *Không điền được mẫu đơn* tới khi `tao_don` điền ô đó.
 
 ---
@@ -573,6 +573,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Kế hoạch cải thiện BM-12 (#802): ô chưa lưu Sổ theo dõi, nháp Nhập đơn và bản đồ lưu trong app gắn người đăng nhập — đăng xuất / hết phiên 401 thì dọn, bản đồ lưu bỏ khi đổi người hoặc quá 30 ngày không mở, lời đáp về sau lúc dọn không ghi lại (thế hệ bộ đệm), bản lưu chỉ trả cho đúng người; vòng hỏi tripod của Nhập đơn và máy thợ của tôi không tự thử lại. |
 | 28/11/2026 | Kế hoạch cải thiện CN-7 (#808): trang Điện thoại mục Hồ sơ giữ ảnh chưa gửi trong IndexedDB (theo người, tối đa 24 giờ), mất mạng / tải lại trang không mất ảnh, có mạng lại tự gửi tiếp đúng thứ tự cùng `op` (máy chủ không ghi trùng); CCCD + ký giữ như cũ. |
 | 28/11/2026 | Kế hoạch cải thiện VH-4 (#805): dịch vụ systemd của máy chủ trung tâm có trần bộ nhớ / số tác vụ (api 40 %, máy làm việc 50 %, cửa Rust 15 %, lượt theo lịch 25 % — chưa đo, để rộng), `OOMPolicy=continue`, thứ tự OOM ưu tiên giữ PostgreSQL / API, thêm 8 chỉ thị siết quyền; `ProtectSystem` giữ full. |
+| 28/11/2026 | Kế hoạch cải thiện BM-9 (#803): chữ tự do bắt đầu bằng `=` ghi nguyên văn trong ô kiểu chữ (không thành công thức) ở báo cáo Bước 5 (bỏ dấu nháy cũ), bảng rà soát, sổ bàn giao, danh sách phân loại, sổ theo dõi — cả bản Python lẫn Rust (`excel_io.chu_thuan` / `GiaTri::chu_thuan`); file xuất với dữ liệu thường không đổi byte nào. Còn: Google Sheet theo thôn, báo cáo ngày, BIEU 01 tối giản của máy chủ. |
 
 ## 8. Gói phát máy khác (đã gỡ)
 

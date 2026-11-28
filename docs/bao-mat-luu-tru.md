@@ -12,6 +12,7 @@ Mục lục
 6. [Tiếp nhận từ điện thoại và trang Nhập đơn](#6-tiếp-nhận-từ-điện-thoại-và-trang-nhập-đơn)
 7. [Văn bản cho phép của đơn vị](#7-văn-bản-cho-phép-của-đơn-vị)
 8. [Máy chủ trung tâm mở ra Internet](#8-máy-chủ-trung-tâm-mở-ra-internet)
+9. [Chữ trong ô Excel / Sheet](#9-chữ-trong-ô-excel--sheet)
 
 ---
 
@@ -103,4 +104,17 @@ Máy chủ trung tâm nghe Internet qua Caddy ở ba tên miền cùng trỏ v�
 - Loại thiết bị (`thiet_bi.loai`) do máy khách tự khai khi đăng nhập: hạn phiên riêng cho web (7 ngày tính từ lần dùng cuối — từ 19/11/2026; trước đó 12 giờ, GĐ9-1) chỉ có tác dụng nếu trang web khai đúng `web` — muốn ép thì máy chủ phải tự nhận ra trang web (ví dụ client ID Google của ID token).
 - Khung in đơn (`PrintFrame.vue`, `srcdoc` chạy script trong HTML đơn) kế thừa CSP của trang — **đã xử lý ở GĐ9-3** (16/11/2026): `CSP_WEB` thêm băm `'sha256-…'` của đúng hai biến thể script của `html_don` (`bao_mat.SCRIPT_XEM_TRUOC`, test so băm với script thật), không mở `'unsafe-inline'`.
 - Giới hạn đăng nhập tính theo IP: nhiều người sau cùng một mạng (một IP công cộng) đăng nhập dồn trong một phút có thể chạm giới hạn; máy chủ báo số giây phải đợi.
+
+---
+
+## 9. Chữ trong ô Excel / Sheet
+
+Thư viện ghi Excel coi mọi chuỗi bắt đầu bằng `=` gán vào ô là công thức. Chữ từ OCR, người nhập hay file nguồn (họ tên, địa chỉ, ghi chú, mã hồ sơ) mà thành công thức thì có hai hại: người nhận mở file là Excel tính nó (liên kết, lệnh gọi chương trình ngoài — "tiêm công thức"), và ô đó không có giá trị tính sẵn nên bước sau đọc lại thành ô trống — mất chữ người đã gõ.
+
+- **Cách chặn (28/11/2026):** ô nhận chữ tự do luôn ghi là **ô kiểu chữ** — `scripts/excel_io.py` (`chu_thuan`, `dat_chu`, `dong_chu`, `sheet_chu`), bản Rust `xlsx::GiaTri::chu_thuan`. Không thêm dấu nháy, không đổi nội dung, nên đọc lại đúng từng ký tự và so khớp mã không lệch. Chữ bắt đầu bằng `+` `-` `@` trong file xlsx vốn đã là ô chữ (khác file CSV) nên không phải xử lý.
+- **Công thức cố ý** của chương trình / của mẫu đi đường riêng, gán thẳng vào ô: các cột công thức của mẫu BIEU 01, cột *Kiểm tra* của sổ theo dõi, dòng tổng của báo cáo ngày.
+- **Đã áp:** báo cáo Bước 5 (BIEU 01, *Chưa đạt chuẩn*, DoiChieu — trước đó các cột chữ thêm dấu nháy `'` vào đầu chuỗi, các ô khác thành công thức), bảng rà soát (tạo, sửa ô, thêm dòng tay, nối dòng, chia bảng), sổ bàn giao, danh sách phân loại Bước 1 và file tách theo thôn, sổ theo dõi (Bước 2 ghi cả sổ, trang Sổ theo dõi sửa ô, Bước 5 đánh dấu). Nhật ký quy chủ, bản phủ quy chủ của danh sách phân loại và file xuất nhật ký đã chặn từ trước.
+- **Chưa áp** (ô vẫn gán thường, làm ở đợt sau): Google Sheet *Sổ theo dõi theo thôn* (`trung_tam/so_theo_doi_sheet.py`), báo cáo ngày (tên thôn do quản trị viên đặt), nhật ký đổi tên theo mã GCN, file BIEU 01 tối giản máy chủ dựng cho Bước 5 (`trung_tam/bo_chay.ghi_bieu_1`).
+- **Giới hạn:** ô kiểu chữ không bị tính khi mở file; người nhận tự bấm sửa đúng ô đó rồi Enter ở cột không phải dạng Text thì Excel hiểu lại chữ vừa gõ như mọi ô khác. File đã ghi trước 28/11/2026 không được sửa lại.
+- Thêm nơi ghi ô mới: chữ tự do thì dùng `dat_chu` / `dong_chu` (Rust: `GiaTri::chu_thuan`), chỉ công thức do chương trình tự dựng mới gán thẳng `cell.value` (Rust: `GiaTri::tu_chu`). Hai bản phải cùng cách: các bộ so (`tests/test_bao_cao_5_rust.py`, `tests/test_so_sach_rust.py`, `tests/so_buoc/`) so cả kiểu ô.
 
