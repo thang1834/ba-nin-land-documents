@@ -29,7 +29,9 @@ const dangXuat = useHanhDong(async () => {
 
 <template>
   <div class="flex flex-col items-start gap-2 text-sm">
-    <span v-if="web.email" class="max-w-full truncate text-[var(--gtdd-chu-phu)]" :title="web.email">{{ web.email }}</span>
+    <UTooltip v-if="web.email" :text="web.email">
+      <span class="max-w-full truncate text-[var(--gtdd-chu-phu)]">{{ web.email }}</span>
+    </UTooltip>
     <UButton label="Đăng xuất" :icon="bieuTuong('logout')" color="neutral" variant="outline" size="sm" :loading="dangXuat.dang.value"
              @click="dangXuat.chay()" />
   </div>

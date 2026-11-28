@@ -80,14 +80,14 @@ function chonThon(gt: unknown) {
         </div>
         <!-- 27/11/2026, người dùng "cải thiện ui phần này": nhãn cấp nhỏ, xám, một cột thẳng hàng; ô chọn cùng cỡ, có viền, rộng hết khung -->
         <div v-if="web.dsDiaBan.length" class="gtdd-db grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
-          <span class="gtdd-db__cap truncate text-xs text-muted" :title="NHAN_TINH">{{ chuTinh(capTinh) }}</span>
+          <UTooltip :text="NHAN_TINH"><span class="gtdd-db__cap truncate text-xs text-muted">{{ chuTinh(capTinh) }}</span></UTooltip>
           <USelect :model-value="tinh" :items="dsTinh" size="sm" class="gtdd-db__o w-full" :ui="{ content: 'min-w-44' }"
                    :aria-label="NHAN_TINH" @update:model-value="chonTinh" />
-          <span class="gtdd-db__cap truncate text-xs text-muted" :title="NHAN_XA">{{ chuXa(capXa) }}</span>
+          <UTooltip :text="NHAN_XA"><span class="gtdd-db__cap truncate text-xs text-muted">{{ chuXa(capXa) }}</span></UTooltip>
           <USelect :model-value="nc?.dia_ban ?? undefined" :items="dsXa" size="sm" class="gtdd-db__o w-full"
                    :ui="{ content: 'min-w-44' }" :aria-label="NHAN_XA" @update:model-value="chon" />
           <template v-if="dangChon && dsThon.length">
-            <span class="gtdd-db__cap truncate text-xs text-muted" :title="NHAN_THON">{{ chuThon(capXa) }}</span>
+            <UTooltip :text="NHAN_THON"><span class="gtdd-db__cap truncate text-xs text-muted">{{ chuThon(capXa) }}</span></UTooltip>
             <USelect :model-value="tdp || GIA_TRI_CA_XA" :items="luaChonThon" size="sm" class="gtdd-db__o w-full"
                      :ui="{ content: 'min-w-44' }" :aria-label="NHAN_THON" @update:model-value="chonThon" />
           </template>
