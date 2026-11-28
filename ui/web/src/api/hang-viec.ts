@@ -11,8 +11,9 @@ import { dangMo, dsViec, type ViecTho } from '../components/may_tho/may-tho'
 import { ngheSuKien, type SuKien } from './trung-tam'
 
 export type ViecWeb = ViecTho & { nguoi_tao_id?: number | null; lan_nhan?: number }
-/** Việc nền máy chủ tự xếp, người dùng không bấm — không hiện, không báo, không tính là "có việc đang chạy". */
-export const BO_QUA = new Set(['cap_nhat_so'])
+/** Việc nền máy chủ tự xếp, người dùng không bấm (ghi sổ nền, đọc mã bìa Tiếp nhận) — không hiện, không báo, không tính là "có việc
+ *  đang chạy". */
+export const BO_QUA = new Set(['cap_nhat_so', 'doc_bia'])
 /** Nhịp hỏi khi KHÔNG có luồng sự kiện. */
 export const NHIP_CO_VIEC = 3000
 export const NHIP_RANH = 6000
