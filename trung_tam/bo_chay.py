@@ -607,6 +607,9 @@ def lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay=chay_buoc_5):
                 v = p.get(M.Viec, viec_id)
                 lich_su.dat_viec(p, v.nguoi_tao_id)
                 bc = luu_bao_cao(p, kho, thong_tin, phien_cua_viec(p, v), v)
+                # Bước 2 / ghi sổ nền ở làn kia có thể đang ghi cùng sổ: khóa sau phần cất tệp (lâu, chỉ đụng dòng mới của tep / bao_cao),
+                # trước mọi khóa khác (sự kiện, dòng sổ)
+                TD.khoa_ghi_so(p, bc.dia_ban_id)
                 nhat_ky.ghi(p, None, 'them', 'bao_cao', bc.id, sau={'ten': bc.ten, 'phien': ', '.join(cac_ma), 'tham_so': bc.tham_so},
                             dia_ban_id=bc.dia_ban_id)
                 dong_bo.phat(p, 'them', 'bao_cao', bc.id, bc.dia_ban_id, ra_bao_cao(bc))
