@@ -121,6 +121,8 @@ class NguoiHienTai:
     nguoi: M.NguoiDung
     thiet_bi: M.ThietBi
     phien_id: int
+    chi_dien_thoai: bool = False        # phiên điện thoại (BM-5): tiep_nhan.thay_duoc thu phạm vi hồ sơ
+    chi_cai_may_tho: bool = False       # phiên của mã cài máy thợ: chỉ thu hồi được máy thợ chính phiên này vừa cấp
 
     @property
     def la_admin(self):
@@ -164,9 +166,10 @@ def kiem_ban_app(request: Request):
 
 def dang_nhap(phien, cau_hinh, claims, ten_thiet_bi, loai_thiet_bi, thiet_bi_id=None, ban_app=None, ma_ghep=None):
     """claims đã kiểm → (chuỗi phiên, PhienDangNhap, NguoiDung, ThietBi). thiet_bi_id: app đã có thiết bị từ lần trước (của đúng
-    người này, chưa thu hồi) thì dùng lại, không thì tạo thiết bị mới. ma_ghep: đăng nhập bằng mã ghép — mục đích của mã
-    (MUC_DICH_MA_GHEP, người tạo chọn): 'cai_may_tho' → phiên của bộ cài (chi_cai_may_tho), mọi giá trị khác → phiên điện thoại
-    (chi_dien_thoai). Loại thiết bị máy khách khai không đổi quyền của phiên."""
+    người này, chưa thu hồi, CÙNG loại vừa khai, không phải máy thợ) thì dùng lại, không thì tạo thiết bị mới — loại của một thiết bị
+    không bao giờ đổi (trước 28/11/2026 dùng lại thì ghi đè loại: khóa thợ đổi được thành máy `windows` có phiên đầy đủ). ma_ghep: đăng
+    nhập bằng mã ghép — mục đích của mã (MUC_DICH_MA_GHEP, người tạo chọn): 'cai_may_tho' → phiên của bộ cài (chi_cai_may_tho), mọi giá
+    trị khác → phiên điện thoại (chi_dien_thoai); giới hạn đó theo mục đích của mã, không theo loại máy khách khai."""
     nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == claims['email'].strip().lower())).scalar()
     if nd is None:
         raise LoiApi(403, CHUA_DUOC_CAP, 'Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.')
@@ -175,14 +178,15 @@ def dang_nhap(phien, cau_hinh, claims, ten_thiet_bi, loai_thiet_bi, thiet_bi_id=
     if not nd.ho_ten and claims.get('name'):
         nd.ho_ten = str(claims['name'])[:200]
     tb = None
-    if thiet_bi_id is not None:
+    if thiet_bi_id is not None and ma_ghep != 'cai_may_tho':       # bộ cài: luôn thiết bị mới (routers/quan_tri_nguoi.thu_hoi dựa vào)
         tb = phien.execute(select(M.ThietBi).where(M.ThietBi.id == thiet_bi_id, M.ThietBi.nguoi_dung_id == nd.id,
+                                                    M.ThietBi.loai == loai_thiet_bi, M.ThietBi.loai != 'tho',
                                                     M.ThietBi.thu_hoi_luc.is_(None))).scalar()
     if tb is None:
         tb = M.ThietBi(nguoi_dung_id=nd.id, ten=ten_thiet_bi, loai=loai_thiet_bi, ban_app=ban_app)
         phien.add(tb)
     else:
-        tb.ten, tb.loai, tb.ban_app, tb.dung_cuoi_luc = ten_thiet_bi, loai_thiet_bi, ban_app, func.now()
+        tb.ten, tb.ban_app, tb.dung_cuoi_luc = ten_thiet_bi, ban_app, func.now()
     phien.flush()
     chuoi = secrets.token_urlsafe(32)
     cai = ma_ghep == 'cai_may_tho'
@@ -299,7 +303,7 @@ def _nguoi(request, phien, ban):
                       .values(het_han_luc=moi_han))
     if tb.loai == 'web':
         _xoay(request, phien, pdn, chuoi)
-    ai = NguoiHienTai(nd, tb, pdn.id)
+    ai = NguoiHienTai(nd, tb, pdn.id, pdn.chi_dien_thoai, pdn.chi_cai_may_tho)
     if request.method not in ('GET', 'HEAD', 'OPTIONS'):
         lich_su.dat(phien, ai, nguon='ocr' if tb.loai == 'tho' else 'tay')
     return ai

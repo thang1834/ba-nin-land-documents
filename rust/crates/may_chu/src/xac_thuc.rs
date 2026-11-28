@@ -66,50 +66,51 @@ const GIA_HAN_WEB: &str = "UPDATE phien_dang_nhap
 /// xac_thuc.CAU_DIEN_THOAI
 const CAU_DIEN_THOAI: &str = "Điện thoại ghép bằng mã chỉ dùng để chụp, gửi hồ sơ và ký — việc này làm trên máy tính.";
 /// xac_thuc.TUYEN_CUA_DIEN_THOAI (phương thức, mẫu đường dẫn — `{}` là một đoạn bất kỳ không rỗng); test_phien_dien_thoai.py so với bảng
-/// Python và kiểm mẫu không khớp nhầm tuyến khác.
-const TUYEN_CUA_DIEN_THOAI: &[(&str, &str)] = &[
-    ("GET", "/api/v1/dia-ban"),
-    ("GET", "/api/v1/dia-ban/{}/thon"),
-    ("GET", "/api/v1/dia-ban/{}/cau-hinh-app"),
-    ("POST", "/api/v1/dang-xuat"),
-    ("GET", "/api/v1/dia-ban/{}/tiep-nhan"),
-    ("POST", "/api/v1/dia-ban/{}/tiep-nhan"),
-    ("GET", "/api/v1/dia-ban/{}/tiep-nhan/bo-sung"),
-    ("GET", "/api/v1/tiep-nhan/{}"),
-    ("DELETE", "/api/v1/tiep-nhan/{}"),
-    ("POST", "/api/v1/tiep-nhan/{}/trang"),
-    ("GET", "/api/v1/tiep-nhan/{}/trang/{}/anh"),
-    ("DELETE", "/api/v1/tiep-nhan/{}/trang/{}"),
-    ("PUT", "/api/v1/tiep-nhan/{}/ma"),
-    ("PUT", "/api/v1/tiep-nhan/{}/thon"),
-    ("POST", "/api/v1/tiep-nhan/{}/hoan-tat"),
-    ("POST", "/api/v1/tiep-nhan/{}/mo-lai"),
-    ("GET", "/api/v1/tiep-nhan/{}/nguon-gt"),
-    ("POST", "/api/v1/tiep-nhan/{}/gt-tu/{}"),
-    ("GET", "/api/v1/dia-ban/{}/don-mo"),
-    ("POST", "/api/v1/don-mo/{}/anh"),
-    ("POST", "/api/v1/dia-ban/{}/nhap-don/anh"),
-    ("GET", "/api/v1/dia-ban/{}/don/chua-ky"),
-    ("POST", "/api/v1/don/{}/chu-ky-cho"),
-    ("POST", "/api/v1/dia-ban/{}/tep/thieu"),
-    ("PUT", "/api/v1/dia-ban/{}/tep/{}"),
-    ("POST", "/api/v1/dia-ban/{}/don"),
-    ("POST", "/api/v1/dia-ban/{}/tripod/bat"),
-    ("POST", "/api/v1/dia-ban/{}/tripod/tat"),
-    ("GET", "/api/v1/dia-ban/{}/tripod/lenh"),
-    ("POST", "/api/v1/tripod/lenh/{}/anh"),
-    ("POST", "/api/v1/tripod/lenh/{}/loi"),
-    ("GET", "/api/v1/dia-ban/{}/ban-do/dien-thoai"),
-    ("GET", "/api/v1/dia-ban/{}/ban-do/dien-thoai/to"),
+/// Python và kiểm mẫu không khớp nhầm tuyến khác. Phương thức viết bằng hằng `Method`: chuỗi "DELETE" đứng riêng thì bộ thu câu SQL của
+/// test (tests/may_chu_trung_tam/cau_sql_rust.py) coi là câu SQL.
+const TUYEN_CUA_DIEN_THOAI: &[(Method, &str)] = &[
+    (Method::GET, "/api/v1/dia-ban"),
+    (Method::GET, "/api/v1/dia-ban/{}/thon"),
+    (Method::GET, "/api/v1/dia-ban/{}/cau-hinh-app"),
+    (Method::POST, "/api/v1/dang-xuat"),
+    (Method::GET, "/api/v1/dia-ban/{}/tiep-nhan"),
+    (Method::POST, "/api/v1/dia-ban/{}/tiep-nhan"),
+    (Method::GET, "/api/v1/dia-ban/{}/tiep-nhan/bo-sung"),
+    (Method::GET, "/api/v1/tiep-nhan/{}"),
+    (Method::DELETE, "/api/v1/tiep-nhan/{}"),
+    (Method::POST, "/api/v1/tiep-nhan/{}/trang"),
+    (Method::GET, "/api/v1/tiep-nhan/{}/trang/{}/anh"),
+    (Method::DELETE, "/api/v1/tiep-nhan/{}/trang/{}"),
+    (Method::PUT, "/api/v1/tiep-nhan/{}/ma"),
+    (Method::PUT, "/api/v1/tiep-nhan/{}/thon"),
+    (Method::POST, "/api/v1/tiep-nhan/{}/hoan-tat"),
+    (Method::POST, "/api/v1/tiep-nhan/{}/mo-lai"),
+    (Method::GET, "/api/v1/tiep-nhan/{}/nguon-gt"),
+    (Method::POST, "/api/v1/tiep-nhan/{}/gt-tu/{}"),
+    (Method::GET, "/api/v1/dia-ban/{}/don-mo"),
+    (Method::POST, "/api/v1/don-mo/{}/anh"),
+    (Method::POST, "/api/v1/dia-ban/{}/nhap-don/anh"),
+    (Method::GET, "/api/v1/dia-ban/{}/don/chua-ky"),
+    (Method::POST, "/api/v1/don/{}/chu-ky-cho"),
+    (Method::POST, "/api/v1/dia-ban/{}/tep/thieu"),
+    (Method::PUT, "/api/v1/dia-ban/{}/tep/{}"),
+    (Method::POST, "/api/v1/dia-ban/{}/don"),
+    (Method::POST, "/api/v1/dia-ban/{}/tripod/bat"),
+    (Method::POST, "/api/v1/dia-ban/{}/tripod/tat"),
+    (Method::GET, "/api/v1/dia-ban/{}/tripod/lenh"),
+    (Method::POST, "/api/v1/tripod/lenh/{}/anh"),
+    (Method::POST, "/api/v1/tripod/lenh/{}/loi"),
+    (Method::GET, "/api/v1/dia-ban/{}/ban-do/dien-thoai"),
+    (Method::GET, "/api/v1/dia-ban/{}/ban-do/dien-thoai/to"),
 ];
 
 /// xac_thuc.CAU_CAI_MAY_THO
 const CAU_CAI_MAY_THO: &str = "Mã cài máy thợ chỉ dùng để bộ cài banin-cai cấp khóa thợ.";
 /// xac_thuc.TUYEN_CUA_CAI_MAY_THO — cùng cách viết mẫu với [`TUYEN_CUA_DIEN_THOAI`]; test_phien_dien_thoai.py so.
-const TUYEN_CUA_CAI_MAY_THO: &[(&str, &str)] = &[
-    ("POST", "/api/v1/quan-tri/may-tho"),
-    ("POST", "/api/v1/quan-tri/thiet-bi/{}/thu-hoi"),
-    ("POST", "/api/v1/dang-xuat"),
+const TUYEN_CUA_CAI_MAY_THO: &[(Method, &str)] = &[
+    (Method::POST, "/api/v1/quan-tri/may-tho"),
+    (Method::POST, "/api/v1/quan-tri/thiet-bi/{}/thu-hoi"),
+    (Method::POST, "/api/v1/dang-xuat"),
 ];
 
 /// Yêu cầu nằm trong [`TUYEN_CUA_DIEN_THOAI`] (xac_thuc.tuyen_cua_dien_thoai).
@@ -117,21 +118,30 @@ fn tuyen_cua_dien_thoai(dau: &Parts) -> bool {
     trong_bang(TUYEN_CUA_DIEN_THOAI, dau)
 }
 
-fn trong_bang(bang: &[(&str, &str)], dau: &Parts) -> bool {
-    bang.iter()
-        .any(|(pt, mau)| dau.method.as_str() == *pt && khop_mau(mau, dau.uri.path()))
+fn trong_bang(bang: &[(Method, &str)], dau: &Parts) -> bool {
+    bang.iter().any(|(pt, mau)| dau.method == pt && khop_mau(mau, dau.uri.path()))
 }
 
-/// Phiên điện thoại / phiên của mã cài máy thợ gọi tuyến ngoài nhóm của nó → 403 (xac_thuc._nguoi).
+/// Phiên điện thoại / phiên của mã cài máy thợ gọi tuyến ngoài nhóm của nó → 403 (xac_thuc._nguoi). Trong nhóm mà bản Python còn thu
+/// phạm vi theo đối tượng thì nhường Python: hồ sơ Tiếp nhận của phiên điện thoại (chỉ của mình / hôm nay — tiep_nhan.thay_duoc), thu hồi
+/// thiết bị của phiên bộ cài (chỉ máy thợ chính phiên đó vừa cấp — routers/quan_tri_nguoi.thu_hoi).
 fn chan_phien_gioi_han(d: &Dong, dau: &Parts) -> Kq<()> {
     if d.chi_dien_thoai && !tuyen_cua_dien_thoai(dau) {
         return Err(cam(CAU_DIEN_THOAI));
     }
+    if d.chi_dien_thoai && dau.uri.path().contains("/tiep-nhan") {
+        return Err(Loi::Nhuong(NHUONG_DIEN_THOAI));
+    }
     if d.chi_cai_may_tho && !trong_bang(TUYEN_CUA_CAI_MAY_THO, dau) {
         return Err(cam(CAU_CAI_MAY_THO));
     }
+    if d.chi_cai_may_tho && dau.uri.path().ends_with("/thu-hoi") {
+        return Err(Loi::Nhuong(NHUONG_CAI));
+    }
     Ok(())
 }
+const NHUONG_DIEN_THOAI: &str = "phiên điện thoại: phạm vi hồ sơ Tiếp nhận ở Python";
+const NHUONG_CAI: &str = "phiên mã cài máy thợ: thu hồi thiết bị ở Python";
 
 fn khop_mau(mau: &str, duong: &str) -> bool {
     let (mut a, mut b) = (mau.split('/'), duong.split('/'));
