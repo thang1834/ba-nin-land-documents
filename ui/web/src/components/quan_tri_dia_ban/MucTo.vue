@@ -125,7 +125,6 @@ function sauQuyDoi() {
             <UFormField label="Tìm" class="min-w-48 flex-1">
               <UInput v-model="tim" :icon="bieuTuong('search')" :placeholder="`Số tờ, tên ${tn}, tờ cũ`" class="w-full" />
             </UFormField>
-            <UButton label="Thêm tờ" :icon="bieuTuong('add')" color="primary" :disabled="!thon.length" @click="moThem" />
           </div>
           <BangDuLieu :cot="COT" :dong="dongHien" khoa-dong="to" :nhan-dong="d => `tờ ${d.to}`" khong-tim nho-loc="quan_tri_to" cao="max(320px, calc(100vh - 430px))">
             <template #o-to="{ dong }"><span class="font-medium tabular-nums">{{ dong.to }}</span></template>
@@ -147,6 +146,11 @@ function sauQuyDoi() {
               </div>
             </template>
             <template #trong><UEmpty :icon="bieuTuong('inbox')" title="Không có tờ nào khớp." variant="naked" size="sm" /></template>
+            <template #cong-cu>
+              <UTooltip text="Thêm tờ">
+                <UButton :icon="bieuTuong('add')" color="primary" size="sm" aria-label="Thêm tờ" :disabled="!thon.length" @click="moThem" />
+              </UTooltip>
+            </template>
           </BangDuLieu>
           <p class="text-sm text-[var(--gtdd-chu-phu)]">
             Đang hiện {{ dongHien.length }} / {{ dem.tat_ca }} tờ.
@@ -156,11 +160,11 @@ function sauQuyDoi() {
         <UModal v-model:open="mo" :title="hop?.to != null ? `Gán ${tn} cho tờ ${hop.to}` : 'Thêm tờ'" :ui="{ content: 'max-w-md' }">
           <template #body>
             <div v-if="hop" class="flex flex-col gap-3">
-              <UFormField v-if="hop.to === null" label="Số tờ" help="Cách nhau dấu phẩy, dãy ghi 260-262."
+              <UFormField v-if="hop.to === null" label="Số tờ"
                           :error="toCuaHop.loi.length ? `Không đọc được: ${toCuaHop.loi.join(', ')}` : undefined">
                 <UInput v-model="hop.chuoi" placeholder="251, 260-262" class="w-full" />
               </UFormField>
-              <UFormField :label="`${chuThon(capXa)} có tờ này`" :help="`Tờ chung thì tích mọi ${tn} có tờ đó.`">
+              <UFormField :label="`${chuThon(capXa)} có tờ này`">
                 <UCheckboxGroup v-model="hop.thon" :items="thon" class="gtdd-qt-o-tich" />
               </UFormField>
               <UAlert v-if="loiHop" color="error" variant="subtle" :description="loiHop" />
