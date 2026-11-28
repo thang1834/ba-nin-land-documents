@@ -13,7 +13,12 @@
 // lần đưa bản giao diện mới, ảnh lấy từ bộ đệm mang mã CŨ, trang tưởng có bản mới, tải lại, rồi lại gặp đúng ảnh đó → lặp mãi. Từ đó
 // header chỉ là GỢI Ý (goiYBanWeb): mã lệch thì hỏi lại GET /api/v1/web/ban (no-store) — máy chủ thật sự phục vụ mã khác mới là bản
 // mới; mã hỏi lại thấy không phải bản đang phục vụ thì nhớ để thôi hỏi.
+// 28/11/2026 (docs/ke-hoach-cai-thien.md UX-8): tải lại vì bản mới (tự tải ngầm + nút Tải lại của thông báo) qua taiLaiBanMoi — bỏ
+// khung trang đã lưu cho lúc mất mạng (KHO_VO của ngoai-tuyen.ts) nhưng giữ dữ liệu bản đồ đã lưu (KHO_API) và các bản nháp; tự tải
+// ngầm lúc tab đang hiện chờ thêm một khoảng lệch ngẫu nhiên 0–LECH_MS riêng mỗi tab (nhiều tab không cùng tải lại một lúc sau lần đưa
+// bản mới — đỡ cho máy chủ, KT-2). Tab vừa hiện lại vẫn tải ngay (lúc an toàn nhất, các tab hiện lại vốn lệch nhau).
 import { reactive } from 'vue'
+import { boKhungTrang } from './ngoai-tuyen'
 
 export const META_BAN = 'banin-ban-web'
 export const HEADER_BAN = 'X-BaNin-Ban-Web'
@@ -22,6 +27,7 @@ export const NHIP_KIEM_MS = 5 * 60_000
 export const NHIP_THU_MS = 10_000                        // đã biết bản mới: mỗi nhịp này xem tải lại được chưa (không gọi mạng)
 export const RANH_MS = 30_000                            // không bấm / gõ / cuộn chừng này thì coi là rảnh → tải lại được
 export const CHO_BAO_MS = 2 * 60_000                     // thao tác liên tục quá chừng này kể từ lúc thấy bản mới → hiện thông báo
+export const LECH_MS = 60_000                            // tự tải ngầm (tab đang hiện) chờ thêm ngẫu nhiên tới chừng này kể từ lúc thấy bản mới
 const THAO_TAC = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
 
 /** goc: mã của trang đang chạy ('' = không phải bản web có mã — không so); moi: mã mới thấy trên máy chủ ('' = chưa có bản mới);
@@ -67,6 +73,14 @@ export function goiYBanWeb(ma: string | null | undefined, kiem: () => Promise<bo
     .finally(() => { dangHoiLai = null })
 }
 
+/** Tải lại để dùng bản mới: bỏ khung trang đã lưu (bộ đệm bản đồ, bản nháp giữ nguyên) rồi tải lại; bỏ không được vẫn tải lại. */
+export async function taiLaiBanMoi(boKhung: () => Promise<void> = boKhungTrang, taiLai: () => void = () => window.location.reload()) {
+  try {
+    await boKhung()
+  } catch { /* bỏ qua: luuVo bỏ khung cũ khi mã bản đổi */ }
+  taiLai()
+}
+
 /** Chỉ cho test: quên các mã đã hỏi lại. */
 export function _quenGoiY() {
   maKhongPhaiMoi.clear()
@@ -90,6 +104,7 @@ type MoiTruong = {
   huyHen: (id: unknown) => void
   bayGio: () => number
   ngheThaoTac: (f: () => void) => () => void     // gọi f mỗi lần người dùng bấm / gõ / cuộn → hàm thôi nghe
+  ngauNhien: () => number                        // Math.random — độ lệch tự tải ngầm của tab này
 }
 
 function ngheThaoTacCuaSo(f: () => void) {
@@ -101,7 +116,7 @@ function ngheThaoTacCuaSo(f: () => void) {
 export function ganTheoDoiBanWeb(mt: Partial<MoiTruong> = {}): () => void {
   const doc: DocTheoDoi = mt.doc ?? document
   const hoi = mt.hoi ?? (() => kiemBanWeb())
-  const taiLai = mt.taiLai ?? (() => window.location.reload())
+  const taiLai = mt.taiLai ?? (() => { void taiLaiBanMoi() })
   const conViecDo = mt.conViecDo ?? (() => false)
   const hen = mt.hen ?? ((f: () => void, ms: number) => setInterval(f, ms))
   const huyHen = mt.huyHen ?? ((id: unknown) => clearInterval(id as ReturnType<typeof setInterval>))
@@ -113,13 +128,15 @@ export function ganTheoDoiBanWeb(mt: Partial<MoiTruong> = {}): () => void {
   let lanThaoTac = bayGio()
   let thayMoi = ''                                         // mã bản mới đã tính giờ chờ
   let lucThay = 0
-  // có bản mới: tải lại ngay khi được (vuaHien: tab vừa được hiện lại — người dùng chưa kịp thao tác), không thì báo khi cần
+  const lech = Math.max(0, Math.min(1, (mt.ngauNhien ?? Math.random)())) * LECH_MS
+  // có bản mới: tải lại ngay khi được (vuaHien: tab vừa được hiện lại — người dùng chưa kịp thao tác; không thì khi rảnh và đã qua độ
+  // lệch của tab), không thì báo khi cần
   const thu = (vuaHien = false) => {
     if (!banWeb.moi || doc.visibilityState !== 'visible') return
     const nay = bayGio()
     if (thayMoi !== banWeb.moi) { thayMoi = banWeb.moi; lucThay = nay }
     if (conViecDo()) { banWeb.bao = true; return }
-    if (vuaHien || nay - lanThaoTac >= RANH_MS) { taiLai(); return }
+    if (vuaHien || (nay - lanThaoTac >= RANH_MS && nay - lucThay >= lech)) { taiLai(); return }
     if (nay - lucThay >= CHO_BAO_MS) banWeb.bao = true
   }
   const khiHien = async () => {

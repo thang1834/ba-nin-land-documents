@@ -3,8 +3,9 @@
 // app trên máy (không có meta) không theo dõi gì.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { _datMoiTruong, trungTam } from '../src/api/trung-tam'
-import { _quenGoiY, banWeb, CHO_BAO_MS, ganTheoDoiBanWeb, goiYBanWeb, HEADER_BAN, kiemBanWeb, maBanTrang, META_BAN, NHIP_KIEM_MS, NHIP_THU_MS,
-  RANH_MS, soBanWeb, TUYEN_BAN } from '../src/api/ban-web'
+import { _quenGoiY, banWeb, CHO_BAO_MS, ganTheoDoiBanWeb, goiYBanWeb, HEADER_BAN, kiemBanWeb, LECH_MS, maBanTrang, META_BAN, NHIP_KIEM_MS,
+  NHIP_THU_MS, RANH_MS, soBanWeb, taiLaiBanMoi, TUYEN_BAN } from '../src/api/ban-web'
+import { _datMoiTruongNgoaiTuyen, boKhungTrang, KHO_API, KHO_VO } from '../src/api/ngoai-tuyen'
 
 function trang(ma: string | null) {
   document.head.querySelectorAll(`meta[name="${META_BAN}"]`).forEach(m => m.remove())
@@ -46,6 +47,7 @@ function moiTruongGia() {
       hen: (f: () => void, ms: number) => { nhip.set(ms, f); return ms },
       bayGio: () => gio.nay,
       ngheThaoTac: (f: () => void) => { thaoTac = f; return () => { thaoTac = () => {} } },
+      ngauNhien: () => 0,                                               // không lệch (ca lệch đặt riêng)
     },
   }
 }
@@ -244,5 +246,65 @@ describe('theo dõi bản mới', () => {
     viecDo = false
     thu()
     expect(taiLai).toHaveBeenCalledTimes(1)
+  })
+
+  it('UX-8: tự tải ngầm lúc tab đang hiện chờ thêm độ lệch ngẫu nhiên của tab (nhiều tab không tải cùng lúc); tab vừa hiện lại thì tải ngay', async () => {
+    const d = docGia('aaa')
+    d.visibilityState = 'visible'
+    const g = moiTruongGia()
+    const taiLai = vi.fn()
+    ganTheoDoiBanWeb({ doc: d, ...g.mt, ngauNhien: () => 0.75, hoi: vi.fn(async () => false), taiLai, conViecDo: () => false })
+    const thu = g.nhip.get(NHIP_THU_MS)!
+    soBanWeb('bbb')
+    thu()                                                             // thấy bản mới lúc này
+    g.gio.nay += RANH_MS
+    thu()
+    expect(taiLai).not.toHaveBeenCalled()                            // đã rảnh nhưng chưa qua 0,75 × LECH_MS
+    g.gio.nay += 0.75 * LECH_MS - RANH_MS
+    thu()
+    expect(taiLai).toHaveBeenCalledTimes(1)
+
+    const d2 = docGia('aaa')                                          // tab khác, lệch tối đa: vừa hiện lại thì tải ngay
+    const taiLai2 = vi.fn()
+    ganTheoDoiBanWeb({ doc: d2, ...moiTruongGia().mt, ngauNhien: () => 0.99, hoi: vi.fn(async () => false), taiLai: taiLai2 })
+    soBanWeb('bbb')
+    await d2.hien()
+    expect(taiLai2).toHaveBeenCalledTimes(1)
+  })
+
+  it('UX-8: đang gõ dở (còn việc chưa lưu) thì dù đã qua độ lệch và rảnh vẫn không tự tải — chỉ báo', () => {
+    const d = docGia('aaa')
+    d.visibilityState = 'visible'
+    const g = moiTruongGia()
+    const taiLai = vi.fn()
+    ganTheoDoiBanWeb({ doc: d, ...g.mt, ngauNhien: () => 0.5, hoi: vi.fn(async () => false), taiLai, conViecDo: () => true })
+    const thu = g.nhip.get(NHIP_THU_MS)!
+    soBanWeb('bbb')
+    g.gio.nay += LECH_MS + RANH_MS
+    thu()
+    expect(taiLai).not.toHaveBeenCalled()
+    expect(banWeb.bao).toBe(true)
+  })
+})
+
+describe('UX-8: tải lại để dùng bản mới', () => {
+  it('bỏ khung trang đã lưu rồi mới tải lại; bỏ không được vẫn tải lại', async () => {
+    const thuTu: string[] = []
+    await taiLaiBanMoi(async () => { thuTu.push('bo') }, () => { thuTu.push('tai') })
+    expect(thuTu).toEqual(['bo', 'tai'])
+    const taiLai = vi.fn()
+    await taiLaiBanMoi(async () => { throw new Error('kho hỏng') }, taiLai)
+    expect(taiLai).toHaveBeenCalledTimes(1)
+  })
+
+  it('bỏ khung trang chỉ xóa kho khung (KHO_VO), giữ dữ liệu bản đồ đã lưu (KHO_API)', async () => {
+    const xoa = vi.fn(async (_ten: string) => true)
+    _datMoiTruongNgoaiTuyen({ open: async () => { throw new Error('không mở') }, delete: xoa }, true)
+    await boKhungTrang()
+    expect(xoa.mock.calls.map(c => c[0])).toEqual([KHO_VO])
+    expect(xoa).not.toHaveBeenCalledWith(KHO_API)
+    _datMoiTruongNgoaiTuyen({ open: async () => { throw new Error('x') }, delete: async () => { throw new Error('hỏng') } }, true)
+    await expect(boKhungTrang()).resolves.toBeUndefined()
+    _datMoiTruongNgoaiTuyen(null, false)
   })
 })
