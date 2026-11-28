@@ -155,6 +155,13 @@ def gia_lap(request, tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def db_url_gia(monkeypatch):
+    """Lệnh quản trị (nhap-…) đọc CauHinh.tu_moi_truong() dù test đã thay tao_engine: đặt TRUNG_TAM_DB_URL giả để không phụ thuộc
+    .secrets/trung_tam.env của máy (máy chạy CI không có file đó)."""
+    monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://gia:gia@127.0.0.1:1/gia')
+
+
+@pytest.fixture
 def ket_noi(engine_thu):
     if HTTP:
         pytest.fail('ket_noi là giao dịch ngoài của chế độ trong tiến trình — test dùng thẳng nó thì đánh dấu chi_python', pytrace=False)

@@ -82,6 +82,7 @@ def _su_kien(kh, h):
 
 
 # ------------------------------------------------------------------------------------------------------------ danh sách đã làm
+@pytest.mark.usefixtures('db_url_gia')
 def test_nhap_da_lam_tra_cuu_nhu_ban_doc_tu_file(phien, may_khach, vao, dia_ban, goc, tmp_path):
     cfg, _, da_lam = SS.loi()
     h = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
@@ -118,6 +119,7 @@ def test_nhap_da_lam_chua_khai_hoac_mat_file(phien, dia_ban, goc):
         nhap_da_lam(phien, 'tinh_t/xa_khac', goc)
 
 
+@pytest.mark.usefixtures('db_url_gia')
 def test_bang_ra_soat_bao_ho_so_da_lam(phien, may_khach, vao, dia_ban, goc):
     """Như khung "hồ sơ đã có trong danh sách đã làm" của trang Rà soát trên máy: khớp theo C rồi mã hồ sơ; tờ / thửa trùng dưới mã
     khác chỉ báo; dòng Loại bỏ không xét."""
@@ -225,6 +227,7 @@ def test_ban_giao_quyen_du_lieu_sai_gui_lai(phien, may_khach, vao, dia_ban):
     assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.hanh_dong == 'danh_dau')).scalar() == 1
 
 
+@pytest.mark.usefixtures('db_url_gia')
 def test_lenh_nhap_hai_so(monkeypatch, phien, dia_ban, goc, capsys):
     import trung_tam.quan_tri as QT
 
