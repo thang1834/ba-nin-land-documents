@@ -1,5 +1,5 @@
 //! `banin-may-chu` — cửa Rust trước máy chủ trung tâm (rust/README.md mục "Cửa máy chủ"). Chưa bật ở máy nào.
-//! `banin-may-chu quan-tri …`, `banin-may-chu lam-viec …`: việc nền của máy chủ (may_chu::viec_nen) — cùng nhị phân để bộ Rust trên máy chủ không thêm tệp.
+//! `banin-may-chu quan-tri …`, `banin-may-chu lam-viec …`, `banin-may-chu lich-bao-cao-ngay`: việc nền của máy chủ (may_chu::viec_nen) — cùng nhị phân để bộ Rust trên máy chủ không thêm tệp.
 
 use std::process::{ExitCode, Stdio};
 
@@ -14,7 +14,11 @@ async fn main() -> ExitCode {
     // args_os: `std::env::args()` panic khi tham số không phải UTF-8; kho-drive nhận chữ lạ thành U+FFFD → không nhận ra → nhường
     let args: Vec<String> = match std::env::args_os().skip(1).map(|a| a.into_string()).collect() {
         Ok(a) => a,
-        Err(_) if std::env::args_os().nth(1).is_some_and(|a| a == "quan-tri" || a == "lam-viec") => {
+        Err(_)
+            if std::env::args_os()
+                .nth(1)
+                .is_some_and(|a| a == "quan-tri" || a == "lam-viec" || a == "lich-bao-cao-ngay") =>
+        {
             return ExitCode::from(viec_nen::NHUONG);
         }
         Err(_) if std::env::args_os().nth(1).is_some_and(|a| a == "kho-drive") => {
@@ -26,6 +30,7 @@ async fn main() -> ExitCode {
     match args.split_first().map(|(l, s)| (l.as_str(), s)) {
         Some(("quan-tri", sau)) => return viec_nen::quan_tri::chay(sau).await,
         Some(("lam-viec", sau)) => return viec_nen::lam_viec::chay(sau).await,
+        Some(("lich-bao-cao-ngay", sau)) => return viec_nen::lich::chay(sau).await,
         Some(("kho-drive", sau)) => return ExitCode::from(kho_drive::chay(sau).await),
         _ => {}
     }

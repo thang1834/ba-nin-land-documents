@@ -10,6 +10,7 @@ test, docstring và mốc ngày của file đó (docstring của lớp = docstri
 
 import json
 import os
+import re
 import sys
 import threading
 from pathlib import Path
@@ -274,12 +275,21 @@ class TestC4aRaSoatSo:
     @pytest.mark.ma_nguon
     def test_t2_310_cau_nhac_nut_dung_nhan_that(self):
         """T2-310: câu báo ở Rà soát OCR / Sổ theo dõi (và lớp ui/core của hai trang) nhắc nút 'Làm mới' / 'Làm mới từ file' không còn trên
-        trang. ĐÚNG: không còn chữ 'Làm mới' — câu nhắc nút đọc lại dùng đúng nhãn '↻ Đọc lại' (máy chủ giao diện: ui/api/routers)."""
+        trang. ĐÚNG: không còn chữ 'Làm mới' — câu nhắc nút đọc lại dùng đúng nhãn '↻ Đọc lại', và hai trang bản web có thật nút đó
+        (biểu tượng doc_lai = mũi tên vòng ↻, aria-label 'Đọc lại bảng' / 'Đọc lại sổ')."""
         # 13/11/2026: cách làm của nút ? (nhắc ↻ Đọc lại) chuyển từ ui/core/ra_soat.py sang Hỏi đáp (ui/core/huong_dan.py)
-        for f in ('ui/api/routers/ra_soat_ocr.py', 'ui/api/routers/so_theo_doi.py', 'ui/core/tracker_io.py', 'ui/core/huong_dan.py'):
+        # 28/11/2026: ui/api/routers/{ra_soat_ocr,so_theo_doi}.py gỡ cùng giao diện 8501 (24/11/2026) — câu nhắc của hai trang nay nằm ở
+        # trang Vue (ui/web/src/pages); router máy chủ trung tâm chỉ nói 'đọc lại bảng', không nêu tên nút
+        trang = ('ui/web/src/pages/ra_soat_ocr.vue', 'ui/web/src/pages/so_theo_doi.vue')
+        for f in trang + ('ui/core/tracker_io.py', 'ui/core/huong_dan.py'):
             nd = (ROOT / f).read_text(encoding='utf-8')
             assert 'Làm mới' not in nd, f
             assert NUT_DOC_LAI in nd, f
+        for f in trang:                                   # nút thật trên trang: biểu tượng ↻ + nhãn đọc màn hình bắt đầu bằng 'Đọc lại'
+            nd = (ROOT / f).read_text(encoding='utf-8')
+            assert re.search(r"""<UButton :icon="bieuTuong\('doc_lai'\)"[^>]*aria-label="Đọc lại """, nd), f
+        for f in ('trung_tam/routers/ra_soat.py', 'trung_tam/routers/so_theo_doi.py'):
+            assert 'Làm mới' not in (ROOT / f).read_text(encoding='utf-8'), f
 
     # ---------------------------------------------------------------- tài liệu đi cùng nhãn mới
     def test_t6_103_hai_ban_huong_dan_cung_nhan_nut_moi(self):

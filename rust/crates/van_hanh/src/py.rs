@@ -2,6 +2,16 @@
 
 /// `repr(str)` của CPython: nháy đơn, trừ khi chuỗi có `'` mà không có `"`.
 pub fn repr_str(s: &str) -> String {
+    repr_voi(s, in_duoc)
+}
+
+/// `ascii(str)` của CPython (`f'{x!a}'`): như `repr` nhưng MỌI ký tự ngoài ASCII thành `\x..` / `\u....` / `\U........` — không tùy bảng
+/// Unicode nên trùng Python với chuỗi bất kỳ ([`repr_str`] chỉ gần đúng `str.isprintable`: U+00A0, U+200B, vùng dùng riêng… in lệch).
+pub fn ascii_str(s: &str) -> String {
+    repr_voi(s, |c| c.is_ascii())
+}
+
+fn repr_voi(s: &str, in_duoc: fn(char) -> bool) -> String {
     let nhay = if s.contains('\'') && !s.contains('"') { '"' } else { '\'' };
     let mut ra = String::with_capacity(s.len() + 2);
     ra.push(nhay);
@@ -179,6 +189,13 @@ mod tests {
         assert_eq!(repr_str("a'b"), "\"a'b\"");
         assert_eq!(repr_str("đĩa"), "'đĩa'");
         assert_eq!(repr_ds(&["runuser".into(), "-u".into()]), "['runuser', '-u']");
+        // ascii() của Python 3.13 (kiểm chéo #777): ascii("đĩa\xa0​😀'\x7f\t\\")
+        assert_eq!(
+            ascii_str("đĩa\u{a0}\u{200b}\u{e000}😀'\u{7f}\t\\"),
+            "\"\\u0111\\u0129a\\xa0\\u200b\\ue000\\U0001f600'\\x7f\\t\\\\\""
+        );
+        assert_eq!(ascii_str("a'\"b"), "'a\\'\"b'");
+        assert_eq!(ascii_str("ho_so"), "'ho_so'");
     }
 
     #[test]
