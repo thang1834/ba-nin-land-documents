@@ -632,7 +632,7 @@ function vaoNeo() {
   if (v) vaoO(v.dau.dong, v.dau.cot)
 }
 function batDauVung(i: number, cot: KhoaCotThua, e: PointerEvent) {
-  if (e.button !== 0 || (e.target as Element | null)?.closest('.nd-nam, .o-chon__ds')) return   // ô vuông kéo chép, danh sách xổ: việc riêng
+  if (e.button !== 0 || (e.target as Element | null)?.closest('.nd-nam')) return   // ô vuông kéo chép: việc riêng (danh sách xổ vẽ ở cuối trang)
   const neo = vung.value?.dau ?? oDang.value
   // bấm lại vào ô neo khi đang có khối (mở danh sách của ô chọn, sửa chữ): giữ khối — giá trị chọn / gõ vào cả khối
   if (!e.shiftKey && laNhieuO(vung.value) && vung.value.dau.dong === i && vung.value.dau.cot === cot) return
@@ -1182,17 +1182,17 @@ usePhimTrang(() => [
                     <UInput v-else-if="c.khoa === 'to'" v-model="r.to" variant="none" class="nd-o" aria-label="Tờ bản đồ số" @update:model-value="dienDiaChiDong(r)" />
                     <DauPhanLoai v-else-if="c.khoa === 'pl'" :kq="dauThua(r.to, r.thua)" />
                     <template v-else-if="c.khoa === 'dia_chi'">
-                      <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" khong-tab aria-label="Địa chỉ thửa đất (chọn thôn)" />
+                      <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" khong-tab nhe variant="none" aria-label="Địa chỉ thửa đất (chọn thôn)" />
                       <UInput v-else v-model="r.dia_chi" variant="none" class="nd-o" tabindex="-1" aria-label="Địa chỉ thửa đất" />
                     </template>
                     <UInput v-else-if="c.khoa === 'dien_tich'" v-model="r.dien_tich" variant="none" class="nd-o" aria-label="Diện tích (m²)" />
-                    <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai" khong-tab aria-label="Mục đích" />
+                    <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai" khong-tab nhe variant="none" aria-label="Mục đích" />
                     <!-- Thời hạn / Nguồn gốc: ô chọn gõ được như mẫu một thửa — chữ ngoài danh sách gõ thẳng vào ô -->
                     <template v-else-if="c.khoa === 'thoi_han'">
-                      <OChon v-model="r.thoi_han" :items="md.thoi_han" khong-tab aria-label="Thời hạn đề nghị" />
+                      <OChon v-model="r.thoi_han" :items="md.thoi_han" khong-tab nhe variant="none" aria-label="Thời hạn đề nghị" />
                     </template>
                     <template v-else>
-                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" khong-tab aria-label="Nguồn gốc sử dụng" />
+                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" khong-tab nhe variant="none" aria-label="Nguồn gốc sử dụng" />
                     </template>
                     <span v-if="oDang?.dong === i && oDang.cot === c.khoa && c.khoa !== 'pl'" class="nd-nam" :title="NAM_O"
                           @pointerdown.prevent="batDauDien(i, c.khoa, $event)" />
@@ -1245,7 +1245,7 @@ usePhimTrang(() => [
                       <UButton :icon="bieuTuong('dong')" color="neutral" variant="link" size="xs" tabindex="-1" :aria-label="`Bỏ ${m}`"
                                class="nd-the__bo" @click.stop="boLoai(m)" /></span>
                   </UTooltip>
-                  <OChon v-model="themLoai" :items="dsLoai" aria-label="Mục đích sử dụng (loại đất)" />
+                  <OChon v-model="themLoai" :items="dsLoai" variant="none" aria-label="Mục đích sử dụng (loại đất)" />
                 </div>
               </div>
               <!-- Nút gạt Năm | Ngày ở cuối dòng nhãn (11/11/2026, người dùng: "gộp vào 1 line" — trước là hàng radio riêng dưới ô).
@@ -1553,10 +1553,10 @@ usePhimTrang(() => [
 .gtdd-bang-thua :deep(.nd-o) { width: 100%; }
 .gtdd-bang-thua :deep(.nd-o input) { height: 31px; padding: 0 5px; border-radius: 0; font-size: 13px; }
 /* ô chọn trong lưới: không viền riêng; mũi tên ▾ chỉ hiện ở ô đang gõ (như ô danh sách của Excel) để cột hẹp không mất chỗ */
-.gtdd-bang-thua :deep(.o-chon .o-chon__o) { height: 31px; border: 0; border-radius: 0; padding: 0 5px; font-size: 13px; }
-.gtdd-bang-thua :deep(.o-chon .o-chon__o:focus) { box-shadow: none; padding-right: 16px; }
-.gtdd-bang-thua :deep(.o-chon__mui) { display: none; right: 4px; }
-.gtdd-bang-thua td.nd-o-dang :deep(.o-chon__mui) { display: block; }
+.gtdd-bang-thua :deep(.o-chon input) { height: 31px; padding: 0 5px; border-radius: 0; font-size: 13px; }
+.gtdd-bang-thua td.nd-o-dang :deep(.o-chon input) { padding-right: 20px; }
+.gtdd-bang-thua :deep(.o-chon [data-slot="trailing"]) { display: none; padding-inline: 4px; }
+.gtdd-bang-thua td.nd-o-dang :deep(.o-chon [data-slot="trailing"]) { display: flex; }
 /* Khung form hẹp (cửa sổ nhỏ, hai khung xếp trên dưới, kéo khe sát mép): tám cột không còn đủ chỗ gõ → mỗi thửa thành một thẻ hai cột,
    nhãn cột hiện trên từng ô (data-nhan), số dòng làm tiêu đề thẻ (bấm chuột phải / nhấn giữ vào đó để chèn / xóa dòng — 12/11/2026 bỏ
    nút × ở góc thẻ). Thứ tự ô trong thẻ theo thứ tự cột đã kéo. */
@@ -1615,9 +1615,10 @@ usePhimTrang(() => [
 .nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; padding: 3px 26px 3px 6px;
   border: 1px solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); cursor: text; }
 .nd-nhieu:focus-within { border-color: #0d0d0d; box-shadow: 0 0 0 1px #0d0d0d; }
-.nd-nhieu :deep(.o-chon) { position: static; flex: 1 1 56px; width: auto; min-width: 56px; }
-.nd-nhieu :deep(.o-chon .o-chon__o) { height: 24px; padding: 0 4px; border: 0; border-radius: 0; }
-.nd-nhieu :deep(.o-chon .o-chon__o:focus) { box-shadow: none; }
+.nd-nhieu :deep(.o-chon) { flex: 1 1 56px; width: auto; min-width: 56px; }
+.nd-nhieu :deep(.o-chon [data-slot="root"]) { position: static; }   /* mũi tên ▾ bám góc phải của khung, không của chỗ gõ */
+.nd-nhieu :deep(.o-chon input) { height: 24px; padding: 0 4px; border-radius: 0; }
+.nd-nhieu :deep(.o-chon [data-slot="trailing"]) { padding-inline: 9px; }
 .nd-nhieu .nd-the { font-weight: 500; }
 .nd-the { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: var(--gtdd-nen-phu); font-size: 12px; }
 .nd-the .nd-the__bo { padding: 0; color: var(--gtdd-chu-phu); }

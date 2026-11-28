@@ -151,12 +151,9 @@ const TOOLTIP_J = 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/m
 .nhan--sua { align-self: flex-start; max-width: 100%; }
 .nhan--sua::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: #3b82f6;
   vertical-align: 1px; }
-/* ô nhập (UInput) cao 34 px như ô chọn OChon và nút ở hàng cuối */
+/* ô nhập (UInput, ô có gợi ý OChon — UInputMenu) cao 34 px như nút ở hàng cuối */
 .o :deep(input), .ghi-chu :deep(input) { height: 34px; font-size: 14px; }
-/* ô có gợi ý (OChon): cùng cỡ, cùng viền với các ô chữ của form */
-.o :deep(.o-chon__o) { height: 34px; border-radius: 8px; padding: 0 26px 0 8px; background: #fff; }
-.o :deep(.o-chon__o:focus) { outline: 2px solid var(--gtdd-chinh); outline-offset: -1px; border-color: var(--gtdd-vien); box-shadow: none; }
-.o .hoa :deep(.o-chon__o) { text-transform: uppercase; }
+.o .hoa :deep(input) { text-transform: uppercase; }
 /* Nam / Nữ và ba nút Trạng thái: giữ hình thanh chia ô như trước UToggleGroup (khung viền, vạch ngăn, góc vuông bên trong) — không có
    khung thì nút chưa chọn trông như chữ thường; chữ một dòng (máy tính bảng 1024 px: "Chưa kiểm" không xuống dòng) */
 .gioi-tinh { display: grid; grid-template-columns: 1fr 1fr; height: 34px; border: 1px solid var(--gtdd-vien); border-radius: 8px; overflow: hidden; }

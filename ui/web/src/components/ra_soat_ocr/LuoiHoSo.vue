@@ -3,7 +3,7 @@
 // ấy") — cùng kiểu lưới nhiều thửa của trang Nhập đơn (pages/nhap_don.vue): ô liền nhau viền mảnh, tiêu đề + cột STT nền xám, ô nhập
 // không viền riêng, ô đang gõ viền đậm; Enter / ↓ sang dòng kế cùng cột, Shift+Enter / ↑ dòng trước; ← → sang ô bên cạnh khi con trỏ
 // chữ đã ở mép ô hoặc cả ô đang bôi đen (vào ô bằng phím thì bôi đen cả ô); Ctrl + D chép ô phía trên; ô vuông ở góc ô đang gõ kéo
-// xuống / lên để chép giá trị ô đó sang các dòng khác. Ô có danh mục là ô chọn gõ được (OChon), ô D gõ dd/mm/yyyy (xem dưới).
+// xuống / lên để chép giá trị ô đó sang các dòng khác. Ô có danh mục là ô chọn gõ được (OChonLuoi), ô D gõ dd/mm/yyyy (xem dưới).
 // Khác lưới Nhập đơn: hồ sơ có ~30 cột nên lưới cuộn ngang (cột rộng theo px, cột STT + ID ghim trái, tiêu đề ghim trên). Lưới chỉ phát
 // `sua(ID, cột, giá trị)` mỗi lần gõ và `chon(ID, cột)` khi vào ô; bản nháp do trang giữ. Chuột phải vào ô STT / ID của dòng: menu Thêm
 // dòng / Xóa dòng như Excel (phát `them(ID)` / `xoa([ID…])` — trang gọi máy chủ; dòng mới vào cuối hồ sơ). Chọn nhiều dòng để xóa cùng
@@ -11,7 +11,7 @@
 // một đoạn, Ctrl / ⌘ + bấm thêm / bỏ một dòng (bang-ho-so.chonKhiBam); dòng chọn tô xanh; chuột phải → Xóa n dòng đã chọn, hoặc phím
 // Delete khi không gõ trong ô. Vào một ô để gõ thì bỏ chọn.
 // Gõ như Excel thêm (18/11/2026, người dùng: "cải thiện phần nhập dạng grid này như excel" → "Làm cả 3 đợt"): Ctrl + V một khối ô chép
-// từ Excel trải sang phải / xuống (chỉ các dòng đang có, bỏ ô khóa — bang-ho-so.danVaoLuoi); ô chọn (OChon `luoi`) không tự xổ khi vào
+// từ Excel trải sang phải / xuống (chỉ các dòng đang có, bỏ ô khóa — bang-ho-so.danVaoLuoi); ô chọn (OChonLuoi) không tự xổ khi vào
 // ô bằng phím, Enter / ↑ ↓ đổi dòng như ô thường, bấm chuột vào ô hoặc Alt + ↓ xổ danh sách; ô D gõ 30072003 / 30/7/2003 (ô chữ, hiện dd/mm/yyyy, lưu yyyy-mm-dd khi rời
 // ô); ô J dán ngày kiểu khác thành dd/mm/yyyy như form; Esc trả ô về giá trị lúc vào; Ctrl + Z hoàn tác (ô vừa gõ, Ctrl + D, kéo ô vuông,
 // dán khối, Đồng bộ thửa — trang gọi `ghiHoanTac`); Shift + Space chọn dòng đang gõ, Ctrl + C chép các dòng đã chọn (TSV dán vào Excel);
@@ -34,7 +34,7 @@
 // ô của dòng hồ sơ trước (ô bên trái); khối dán / chép vùng theo đúng hướng nhìn thấy (đổi chiều khi qua lại Excel).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
-import OChon from '../chung/OChon.vue'
+import OChonLuoi from './OChonLuoi.vue'
 import { thongBao } from '../../api/thong-bao'
 import { dongTaiY, huongRoiO, laKhoiDan, tachDan } from '../nhap_don/bo-cuc'
 import { bienVung, chonKhiBam, danVaoLuoi, doiChoCot, sapCot, laNhieuO, moRongVung, ngayHien, ngayLuu, oCuaVung, tsvDong, type DongBang, type VungO } from './bang-ho-so'
@@ -653,7 +653,7 @@ const mucDong = (d: DongBang) => {
             <span v-if="khoaCot(d, c.khoa)" class="rs-chu">{{ c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa) }}</span>
             <input v-else-if="c.ngay" :value="chuNgay(d, c.khoa)" :aria-label="c.nhan" placeholder="dd/mm/yyyy" inputmode="numeric"
                    @input="goNgay = { id: d.id, cot: c.khoa, v: ($event.target as HTMLInputElement).value }" @blur="chotNgay">
-            <OChon v-else-if="c.luaChon" luoi :model-value="gt(d, c.khoa)" :items="c.luaChon" :aria-label="c.nhan" :giu-con-tro="c.khoa === 'I'"
+            <OChonLuoi v-else-if="c.luaChon" :model-value="gt(d, c.khoa)" :items="c.luaChon" :aria-label="c.nhan" :giu-con-tro="c.khoa === 'I'"
                    @update:model-value="(v: string) => emit('sua', d.id, c.khoa, v)" />
             <input v-else :value="gt(d, c.khoa)" :aria-label="c.nhan" :inputmode="c.so ? 'decimal' : undefined"
                    @input="emit('sua', d.id, c.khoa, ($event.target as HTMLInputElement).value)">
@@ -700,7 +700,7 @@ const mucDong = (d: DongBang) => {
             <span v-if="khoaCot(d, c.khoa)" class="rs-chu">{{ c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa) }}</span>
             <input v-else-if="c.ngay" :value="chuNgay(d, c.khoa)" :aria-label="c.nhan" placeholder="dd/mm/yyyy" inputmode="numeric"
                    @input="goNgay = { id: d.id, cot: c.khoa, v: ($event.target as HTMLInputElement).value }" @blur="chotNgay">
-            <OChon v-else-if="c.luaChon" luoi :model-value="gt(d, c.khoa)" :items="c.luaChon" :aria-label="c.nhan" :giu-con-tro="c.khoa === 'I'"
+            <OChonLuoi v-else-if="c.luaChon" :model-value="gt(d, c.khoa)" :items="c.luaChon" :aria-label="c.nhan" :giu-con-tro="c.khoa === 'I'"
                    @update:model-value="(v: string) => emit('sua', d.id, c.khoa, v)" />
             <input v-else :value="gt(d, c.khoa)" :aria-label="c.nhan" :inputmode="c.so ? 'decimal' : undefined"
                    @input="emit('sua', d.id, c.khoa, ($event.target as HTMLInputElement).value)">
