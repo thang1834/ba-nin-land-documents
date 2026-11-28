@@ -4,7 +4,8 @@ không gọi 9router / dịch vụ thật. Dùng: `from llm_gia import llm_gia, 
 - khong_llm (autouse trong file test nhập nó): config.LLM_PROVIDERS = [] — máy dev có khóa NINE_ROUTER_API_KEY và 9router đang chạy thì
   mã đọc phiếu cũng không gửi ảnh giả lên đó.
 - llm_gia: trỏ config.LLM_PROVIDERS vào máy chủ giả (khóa giả qua biến môi trường), bỏ ngủ chờ thử lại; .tra(chu) / .tra_loi(status)
-  đặt trả lời cho các lần gọi sau; .lan: các thân yêu cầu đã nhận (dict)."""
+  đặt trả lời cho các lần gọi sau; .lan: các thân yêu cầu đã nhận (dict); .them: khóa thêm vào thân trả lời đạt (khối 'usage' giả,
+  'model' — số đếm token của llm_ocr.ghi_goi)."""
 
 import json
 import threading
@@ -17,7 +18,7 @@ KHOA_ENV = 'BANIN_LLM_GIA_KHOA'
 
 class MayChuLlmGia:
     def __init__(self):
-        self.lan, self._tra = [], (200, '[]')
+        self.lan, self._tra, self.them = [], (200, '[]'), {}
         gia = self
 
         class XuLy(BaseHTTPRequestHandler):
@@ -25,7 +26,7 @@ class MayChuLlmGia:
                 n = int(self.headers.get('Content-Length') or 0)
                 gia.lan.append(json.loads(self.rfile.read(n) or b'{}'))
                 status, chu = gia._tra
-                than = json.dumps({'choices': [{'message': {'content': chu}}]} if status == 200 else {'error': {'message': chu}})
+                than = json.dumps({'choices': [{'message': {'content': chu}}], **gia.them} if status == 200 else {'error': {'message': chu}})
                 self.send_response(status)
                 self.send_header('Content-Type', 'application/json')
                 self.end_headers()
