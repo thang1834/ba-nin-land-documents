@@ -612,6 +612,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | UX-8: có bản mới thì các thẻ tự tải lại lệch nhau ngẫu nhiên tới 60 giây (#828) |
 | 28/11/2026 | Thành phần chung chỉ dùng component Nuxt UI (C1, #831): nút khung ảnh / sắp xếp cột → UButton, khối log → UCollapsible, OTruong → UFormField, vạch thanh bên → USeparator, title → UTooltip; giữ thẻ thuần ở ô lưới EditableGrid, ô chọn tệp ẩn, ô bảng Văn bản, OChon, lớp phủ Leaflet; test mount có UTooltip bọc bằng tests/boc-goi-y.ts |
 | 28/11/2026 | Bước 4 (#832): `banin buoc-4` chọn CUDA / DirectML / CPU theo GetAvailableProviders của onnxruntime như `toa_do.loai_gpu`, không theo file DLL — gói onnxruntime CPU cài chồng onnxruntime-gpu (máy chính 28/11 11:08) để lại onnxruntime_providers_cuda.dll, bản Rust nạp CUDA lỗi và nhường mọi lượt OCR; bản Python chạy CPU |
+| 28/11/2026 | Rà phụ thuộc: hướng dẫn ghi Python 3.13 (máy chủ Oracle 3.12) thay "3.11+" (numpy 2.5.1 / pyproj 3.8.0 đòi ≥ 3.12, banin_loi abi3-py312); rust-version 1.89 → 1.94 (sqlx 0.9.1 đòi 1.94, ort rc.15 đòi 1.92); keyring của crate banin theo workspace (Cargo.lock không đổi); chú thích Cargo.toml về đúng dòng; job ARM64 chỉ chạy tay (#834) |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
