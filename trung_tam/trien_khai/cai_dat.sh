@@ -56,13 +56,14 @@ fi
 # Caddy: nhận HTTPS ở các tên miền, chuyển vào API đang nghe 127.0.0.1:8600. KHÔNG nén luồng sự kiện (/api/v1/su-kien): bộ nén giữ các
 # khối nhỏ (một sự kiện, dòng ": ping") trong bộ đệm, app nối được mà không nhận được gì (đo 15/11/2026 với Caddy 2.6.2).
 # request_body: chặn thân yêu cầu lớn ngay ở Caddy (cả thân không có Content-Length) — trên trần 300 MB của máy chủ (trung_tam/bao_mat.py)
-# một chút để thân vừa quá trần vẫn tới máy chủ và nhận câu báo tiếng Việt. HSTS: trình duyệt đã vào bằng HTTPS thì không bao giờ thử HTTP.
+# một chút để thân vừa quá trần vẫn tới máy chủ và nhận câu báo tiếng Việt. HSTS: trình duyệt đã vào bằng HTTPS thì không bao giờ thử HTTP,
+# kể cả các tên miền con (includeSubDomains — BM-8, 28/11/2026).
 cat > /etc/caddy/Caddyfile <<EOF
 ${DIA_CHI_CADDY} {
 	request_body {
 		max_size 320MiB
 	}
-	header Strict-Transport-Security "max-age=31536000"
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	@nen not path /api/v1/su-kien
 	encode @nen zstd gzip
 	reverse_proxy 127.0.0.1:8600
