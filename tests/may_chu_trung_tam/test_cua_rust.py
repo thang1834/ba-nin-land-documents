@@ -207,6 +207,7 @@ def _du_lieu(p):
     nv3 = them(M.NguoiDung(email='khong.quyen@gmail.com'))                              # không quyền địa bàn nào
     return {'admin': _phien(p, admin), 'nv': _phien(p, nv), 'nv2': _phien(p, nv2), 'nv3': _phien(p, nv3), 'web': _phien(p, nv, 'web'),
             'tho': tho, 'khoa': _phien(p, khoa),
+            'dt': _phien(p, nv, 'android', chi_dien_thoai=True), 'dt_web': _phien(p, nv, 'web', chi_dien_thoai=True),   # mã ghép (BM-5)
             'het_han': _phien(p, nv, het_han_luc=func.now() - timedelta(seconds=1)), 'dang_xuat': _phien(p, nv, ket_thuc_luc=func.now()),
             'thu_hoi': _thu_hoi(p, _phien(p, nv))}
 
@@ -489,8 +490,8 @@ def test_moi_tuyen_trung_ban_python_voi_moi_nguoi(may):
     lech, cua = [], {}
     ids = {k: _id(may, m) for k, m in (('phien_ocr', M.PhienOcr), ('don', M.DonDkdd), ('don_mo', M.DonMo), ('tiep_nhan', M.TnHoSo),
                                        ('theo_doi', M.TheoDoiThua), ('nhat_ky', M.NhatKy))}
-    for ten in ('admin', 'nv', 'nv2', 'nv3', 'web', 'tho', 'khoa', 'het_han', 'dang_xuat', 'thu_hoi'):
-        du = ten in ('admin', 'nv', 'nv2', 'nv3', 'web')
+    for ten in ('admin', 'nv', 'nv2', 'nv3', 'web', 'dt', 'dt_web', 'tho', 'khoa', 'het_han', 'dang_xuat', 'thu_hoi'):
+        du = ten in ('admin', 'nv', 'nv2', 'nv3', 'web', 'dt')
         for d in so_cua.cac_tuyen(db if du else db[:1], viec if du else viec[:1], ids if du else {k: v[:1] for k, v in ids.items()}):
             b, kq = _hai(may, d, _h(may.nguoi[ten]))
             lech += [(ten, d, kq)] if kq else []
@@ -1074,6 +1075,8 @@ def _doc(m, x):
     ('khoa', '/api/v1/toi', 3600, 5000),                                                # người bị khóa: không ghi
     ('web', '/api/v1/viec/999999999', 3600, 5000), ('web', '/api/v1/quan-tri/nguoi-dung', 3600, 5000),    # 404, 403: hủy cả lệnh ghi
     ('web', '/api/v1/dia-ban/999999999/viec', 3600, 5000),
+    ('dt', '/api/v1/dia-ban', 3600, 5000), ('dt_web', '/api/v1/dia-ban', 240, 5000),    # phiên điện thoại: gia hạn 72 giờ (cả app)
+    ('dt', '/api/v1/dia-ban', 3600, 72 * 3600 - 1800), ('dt', '/api/v1/toi', 3600, 5000),   # chưa tới một giờ: thôi; ngoài bảng: 403, không ghi
 ])
 @pytest.mark.parametrize('dau', [{}, {'X-BaNin-Ban': '107'}], ids=['', 'co_ban'])
 def test_ghi_csdl_khi_xac_thuc_trung_ban_python(may, ten, duong, dung_cuoi, het_han, dau):
@@ -1083,7 +1086,7 @@ def test_ghi_csdl_khi_xac_thuc_trung_ban_python(may, ten, duong, dung_cuoi, het_
         _dat(may, x, dung_cuoi, het_han)
         tl = kh.get(duong, headers={**_h(x), **dau})
         ra.append((tl.status_code, _doc(may, x)))
-        if tl.status_code == 200:                    # trả lời mang giá trị SAU khi ghi
+        if tl.status_code == 200 and duong == '/api/v1/toi':        # trả lời mang giá trị SAU khi ghi
             assert tl.json()['thiet_bi']['ban_app'] == ra[-1][1][1]
     assert ra[0] == ra[1]
     _dat(may, x, 0, 5000)
