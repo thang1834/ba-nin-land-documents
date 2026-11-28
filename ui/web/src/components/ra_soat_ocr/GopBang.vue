@@ -207,6 +207,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
               <Uploader :gui="guiBang" accept=".xlsx" kieu="mot_nut" nhan-nut="Chọn bảng khác" cau-dang="Đang nạp {n} bảng…" @xong="daNap"
                         @loi="(e: LoiApi) => baoLoi(e)" />
             </div>
+            <!-- không chia trang có chủ đích: các bảng trả về của một lần chia (mỗi phần một bảng), cuộn trong khung -->
             <BangDuLieu :cot="COT_BAN" :dong="nap.ban" :cao="168" :co-trang="0" khong-tim>
               <template #o-ten_tep="{ dong }"><span class="font-medium">{{ dong.ten_tep }}</span></template>
               <template #o-nguoi="{ dong }">

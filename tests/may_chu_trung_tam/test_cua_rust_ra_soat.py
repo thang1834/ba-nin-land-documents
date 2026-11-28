@@ -158,6 +158,10 @@ BUOC = [
     B('roi_thieu', 'nv', 'DELETE', DL + '/{db0}/dang-lam'),
     B('roi_rong', 'nv', 'DELETE', DL + '/{db0}/dang-lam?tab=&tab='),
     B('roi_khong_quyen', 'nv2', 'DELETE', DL + '/999999/dang-lam?tab=x&tab=t1'),
+    # 28/11/2026: rời trang cũng kiểm địa bàn + quyền xem như PUT — người ngoài địa bàn 403 (khuôn tab sai vẫn 422 trước), người chỉ xem 204
+    B('roi_dia_ban_khac', 'nv2', 'DELETE', DL + '/{db0}/dang-lam?tab=t1'),
+    B('roi_dia_ban_khac_thieu_tab', 'nv2', 'DELETE', DL + '/{db0}/dang-lam'),
+    B('roi_xem', 'xem', 'DELETE', DL + '/{db0}/dang-lam?tab=t9'),
     B('dang_lam_sau', 'admin', 'PUT', DL + '/{db0}/dang-lam', json={'tab': 't3'}),
     # --- bảng sau mọi lần ghi
     *[{**b, 'ten': b['ten'] + '_sau'} for b in GET_BANG],
@@ -213,6 +217,9 @@ def test_ra_soat_trung_ban_python(may):
     phat_lai = [b['ten'] for b, r in zip(BUOC, ra) if r.headers.get('idempotent-replayed') == 'true']
     # xóa xong rồi gửi lại cùng khóa: 404 — bản Python tìm dòng (_dong) TRƯỚC lap_lai, bản Rust giữ đúng thứ tự đó
     assert phat_lai == ['luu_lai', 'chep_lai'] and ra[[b['ten'] for b in BUOC].index('xoa_lai')].status_code == 404, phat_lai
+    ma_roi = {b['ten']: r.status_code for b, r in zip(BUOC, ra) if b['ten'].startswith('roi')}
+    assert ma_roi == {'roi': 204, 'roi_thieu': 422, 'roi_rong': 422, 'roi_khong_quyen': 404, 'roi_dia_ban_khac': 403,
+                      'roi_dia_ban_khac_thieu_tab': 422, 'roi_xem': 204}, ma_roi
     # câu sổ nền đủ các trạng thái: kết quả lần ghi trước, chờ (việc vừa hẹn), đang ghi
     cau = {b['ten']: r.json().get('so_nen') for b, r in zip(BUOC, ra) if b['pt'] == 'PATCH' and r.status_code == 200}
     assert cau['luu_khong_doi'].startswith('Sổ theo dõi 08:09: 3 thửa') and 'ghi sau 60 giây' in cau['luu'] and cau['luu_dang_ghi_so'].endswith('đang ghi…')
