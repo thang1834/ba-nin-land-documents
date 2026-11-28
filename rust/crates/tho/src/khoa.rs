@@ -47,6 +47,17 @@ pub fn ghi_cred(_: &str, _: &str, _: &str) -> bool {
     false
 }
 
+/// `tho.thu_ghi_cred`: Credential Manager của tài khoản này ghi được không — ghi rồi xóa một mục thử (không đụng mục khóa thợ đang có).
+pub fn thu_ghi_cred(may_chu: &str) -> bool {
+    let dich = format!("thu ghi {may_chu}.BaNin");
+    if !ghi_cred(&dich, "thu", "tho") {
+        return false;
+    }
+    #[cfg(windows)]
+    let _ = keyring::Entry::new_with_target(&dich, "BaNin", "tho").and_then(|e| e.delete_credential());
+    true
+}
+
 /// Xóa mục Credential Manager `dich` (gỡ máy thợ — `banin-cai go`) → true khi đã có và xóa được.
 #[cfg(windows)]
 pub fn xoa_cred(dich: &str) -> bool {
