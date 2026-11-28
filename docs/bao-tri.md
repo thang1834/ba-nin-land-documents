@@ -343,6 +343,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | CN-5 (máy chủ): GET …/kiem-trung hỏi mã GCN / tờ–thửa / số CCCD xuyên trang (Tiếp nhận, Nhập đơn, Rà soát, Sổ theo dõi, Biểu 1), trần truy vấn 3 giây trả 503, phiên điện thoại không gọi được, CCCD ghi nhật ký 4 số cuối; giao diện làm sau (#869) |
 | 29/11/2026 | VH-7: app Bá Nin có kênh thử (`windows-x86_64-thu`, chọn máy bằng `kenh_cap_nhat.txt` hoặc `BANIN_KENH=thu`, phát bằng `--kenh thu`, đưa lên ổn định bằng `--len-on-dinh` — từ chối hạ bản, kiểm sha256 trước khi xóa); ký số bộ cài giữ như cũ (#872) |
 | 29/11/2026 | Kiểm tra: máy chủ thử (ChoViecNen) gửi ngay trả lời 500 khi app lỗi, không chờ việc đọc bìa — sau KT-5 test HTTP thật có bước 500 báo "Server disconnected" (#876) |
+| 29/11/2026 | BM-7: lượt xem ảnh / PDF giấy tờ (đơn, đơn đang mở, Tiếp nhận, Rà soát OCR, sổ theo dõi) ghi nhật ký `xem_giay_to`, một dòng mỗi người + giấy + giờ (khóa tư vấn rồi INSERT … NOT EXISTS); cửa Rust ghi cùng câu SQL — 4 tuyến tệp nay mặc định Python (#875) |
 
 ---
 
