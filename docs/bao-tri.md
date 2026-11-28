@@ -350,6 +350,7 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 29/11/2026 | Ô chọn gõ được OChon (form Nhập đơn, lưới thửa, form Rà soát) dựng trên UInputMenu kiểu autocomplete, giữ hành vi gõ (Tab / bấm ra ngoài nhận gợi ý tô); Tab sau ô có danh sách dài sang thẳng ô kế, nhãn trỏ vào ô; lưới thửa chỉ dựng ô chọn ở ô đang gõ; lưới Bảng Rà soát giữ OChonLuoi (T2, #881) |
 | 29/11/2026 | Cửa máy chủ: tệp công tắc `cua_tuyen.txt` bỏ chú thích `#` của cả dòng trước khi tách dấu phẩy — dòng chú thích mặc định không còn thành "tuyến" lạ trong nhật ký cửa (#882) |
 | 29/11/2026 | Máy thợ: ca CI "bản mới không chạy được" treo vì tiến trình con thừa chế độ lỗi của runner (Windows hiện hộp thoại khi chạy tệp PE lạ) — chay_thu chỉ chạy bản mới khi là PE cùng kiểu máy (Windows), tối đa 30 giây (#883) |
+| 29/11/2026 | Kiểm: so nhịp tiến độ máy thợ Python / Rust độc lập thời điểm (bỏ nhịp 'OCR hồ sơ i/n', gộp nhịp lặp; #884) |
 
 ---
 
