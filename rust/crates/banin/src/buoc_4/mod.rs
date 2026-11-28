@@ -20,6 +20,8 @@ mod khung;
 pub mod pdf;
 pub mod python;
 #[cfg(windows)]
+mod so_llm;
+#[cfg(windows)]
 mod tiep_nhan;
 #[cfg(windows)]
 mod trang;
