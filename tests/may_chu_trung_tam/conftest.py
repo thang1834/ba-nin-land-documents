@@ -155,6 +155,13 @@ def gia_lap(request, tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def db_url_gia(monkeypatch):
+    """Lệnh quản trị (nhap-…) đọc CauHinh.tu_moi_truong() dù test đã thay tao_engine: đặt TRUNG_TAM_DB_URL giả để không phụ thuộc
+    .secrets/trung_tam.env của máy (máy chạy CI không có file đó)."""
+    monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://gia:gia@127.0.0.1:1/gia')
+
+
+@pytest.fixture
 def ket_noi(engine_thu):
     if HTTP:
         pytest.fail('ket_noi là giao dịch ngoài của chế độ trong tiến trình — test dùng thẳng nó thì đánh dấu chi_python', pytrace=False)
@@ -272,7 +279,14 @@ def khach_moi(app_thu, phien):
             kh = http_that.may_khach(app, lambda: phien.commit() if threading.get_ident() == luong else None, headers)
         else:
             from fastapi.testclient import TestClient
-            kh = TestClient(app, raise_server_exceptions=False, headers=headers)
+
+            class Khach(TestClient):
+                """Sau mỗi yêu cầu, máy làm việc làm việc đọc mã bìa vừa xếp (gia_lap.lam_doc_bia) — như máy chủ thử của chế độ HTTP."""
+                def request(self, *a, **k):
+                    r = super().request(*a, **k)
+                    GL.lam_doc_bia(app)
+                    return r
+            kh = Khach(app, raise_server_exceptions=False, headers=headers)
         mo.append(kh.__enter__())
         return kh
     yield tao

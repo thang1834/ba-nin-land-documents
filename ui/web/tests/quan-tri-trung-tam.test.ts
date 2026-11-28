@@ -51,6 +51,7 @@ beforeEach(() => {
         { id: 11, nguoi_dung_id: 1, ten: 'THANGDZ', loai: 'windows', ban_app: 200, tao_luc: '2026-11-15T16:28:00Z', dung_cuoi_luc: '2026-11-15T16:28:00Z', thu_hoi_luc: null },
       ])
     }
+    if (pt === 'POST' && duong === '/api/v1/ma-ghep') return json({ ma: 'ma-cai-thu', het_han_luc: '2026-11-28T10:10:00Z', giay: 600 }, 201)
     if (duong === '/api/v1/nhat-ky/loc') return json({ hanh_dong: { sua: 'Sửa' }, doi_tuong: { thon: 'thôn' } })
     if (duong.startsWith('/api/v1/nhat-ky')) {
       // 120 dòng, id 120 → 1; trang từ 1, cỡ trang gioi_han
@@ -135,6 +136,13 @@ describe('thiết bị và nhật ký', () => {
     await qt.thuHoi(qt.tt.thietBi[0]!)
     expect(goi.some(g => g[0] === 'POST' && g[1] === '/api/v1/quan-tri/thiet-bi/11/thu-hoi')).toBe(true)
     expect(qt.tt.xong).toContain('THANGDZ')
+  })
+
+  it('mã cài máy thợ: gửi đúng mục đích, giữ mã để chép', async () => {
+    const qt = taoQuanTri()
+    expect(await qt.taoMaCai()).toBe(true)
+    expect(goi.at(-1)).toEqual(['POST', '/api/v1/ma-ghep', { muc_dich: 'cai_may_tho' }])
+    expect(qt.tt.maCai).toMatchObject({ ma: 'ma-cai-thu', giay: 600 })
   })
 
   it('nhật ký chia trang ở máy chủ: gửi trang + cỡ trang + bộ lọc, giữ tổng số dòng; nạp sẵn máy cho ô lọc Máy', async () => {

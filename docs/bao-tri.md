@@ -332,6 +332,8 @@ Mốc 22/10 – 20/11/2026 (334 dòng) đã chuyển nguyên văn sang [luu-tru/
 | 28/11/2026 | Kiểm tra cửa Rust: `test_cua_rust_ghi` loại ba tuyến ảnh Tiếp nhận (Chỉnh 4 góc, Thu hồi, Dọn ảnh cũ — so ở `test_cua_rust_tiep_nhan_anh.py`) khỏi danh sách chuỗi chung phải phủ; main đỏ sau #853 (#860) |
 | 28/11/2026 | BM-11: tuyến nhận tệp kiểm quyền trước khi đọc thân (`tai_len.py`, sáu tuyến multipart + cửa Rust cùng thứ tự lỗi); PDF người dùng gửi giải mã trong tiến trình con hạn 30 giây, trần 1 GiB, tối đa 2 cùng lúc (`giai_ma.py`; 422 / 413 / 503) (#861) |
 | 28/11/2026 | KT-3: quy tắc thuê việc phía Rust về một mô-đun `viec_chung.rs` (cửa + lam-viec cùng gọi), đổi quy tắc chỉ sửa `viec.py` + mô-đun đó (#862) |
+| 28/11/2026 | BM-5: điện thoại ghép bằng mã chỉ gọi 33 tuyến chụp / gửi / ký, hạn 72 giờ trượt (trần 30 ngày); mã ghép mang mục đích do người tạo chọn, mã cài máy thợ chỉ quản trị viên tạo, phiên bộ cài 3 tuyến / 1 giờ (migration b8e4d2a6f9c3) (#859) |
+| 28/11/2026 | KT-5: đọc mã bìa thành việc `doc_bia` của máy làm việc (làn ngắn, xong thì xóa); Báo cáo ngày 23:00 và hai lượt Sheet 5 phút có lệnh `trung_tam.lich_nen` + timer (sinh, chưa bật; timer bật thì luồng trong API thôi). Đưa bộ Rust mới cùng lượt (bản Rust cũ không nhận `doc_bia`) (#864) |
 
 ---
 
