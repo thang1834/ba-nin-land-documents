@@ -157,6 +157,21 @@ describe('hàng đợi gửi ảnh', () => {
     expect(await kho.tatCa()).toHaveLength(3)
   })
 
+  it('trang mở liền quá hạn lưu: lượt gửi lại (hẹn giờ / online) bỏ ảnh quá hạn, không gửi; ảnh còn hạn vẫn gửi', async () => {
+    const kho = await moKhoCho(idbGia())
+    await themCho(kho, muc({ op: 'cu', tao: BAY }), BAY)
+    await themCho(kho, muc({ op: 'moi', tao: BAY + HAN_CHO_MS }), BAY + HAN_CHO_MS)
+    await themCho(kho, muc({ op: 'b', nguoi: 'b@gmail.com', tao: BAY }), BAY)
+    docQuaHan()
+    const gui: string[] = []
+    // một ngày sau lúc chụp ảnh đầu (+1 ms): lần mở trang đã qua, chỉ còn lượt gửi lại theo hẹn giờ
+    const kq = await guiHangDoi(kho, 'a@gmail.com', async m => { gui.push(m.op) }, undefined, () => BAY + HAN_CHO_MS + 1)
+    expect(gui).toEqual(['moi'])
+    expect(kq.daGui.map(m => m.op)).toEqual(['moi'])
+    expect(docQuaHan()).toBe(1)
+    expect((await kho.tatCa()).map(m => m.op)).toEqual(['b'])            // ảnh của người khác không do lượt gửi này dọn
+  })
+
   it('dọn: ảnh người khác, ảnh quá hạn (đếm để báo), đăng nhập người khác, đăng xuất xóa hết', async () => {
     const idb = idbGia()
     const kho = await moKhoCho(idb)
