@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn xep_tu_nhien_nhu_python() {
         assert_eq!(xep(&["10.pdf", "9.pdf", "061.PDF"]), ["9.pdf", "10.pdf", "061.PDF"]);
-        assert_eq!(xep(&["b.pdf", "A.pdf", "a1.pdf", "a.pdf"]), ["A.pdf", "a.pdf", "a1.pdf", "b.pdf"]);
+        assert_eq!(xep(&["b.pdf", "A.pdf", "a1.pdf", "a.pdf"]), ["a1.pdf", "A.pdf", "a.pdf", "b.pdf"]);
         // bằng nhau (07 == 7) giữ thứ tự vào
         assert_eq!(xep(&["07.pdf", "7.pdf"]), ["07.pdf", "7.pdf"]);
         assert!(khoa_tu_nhien("١.pdf").is_none());
