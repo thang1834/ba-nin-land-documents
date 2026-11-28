@@ -60,7 +60,7 @@ Mục lục
 | 26 | Tệp | Một tệp gốc trong kho tệp, nhận bằng sha256 nội dung. | `sha256` | bảng `tep`, `tep_dia_ban`, `tep_tai_len`; nội dung trên đĩa máy chủ + Drive kho |
 | 27 | Nhật ký | Dấu vết kiểm tra: ai, máy nào, lúc nào, trước / sau. | `id`; nối một lần ghi bằng `luot` | bảng `nhat_ky`, `lich_su` |
 
-Bảng phụ không mô tả chi tiết (trạng thái tạm, không mang nghiệp vụ riêng): `khoa_lap` (chống gửi trùng, giữ 48 giờ), `su_kien` (sự kiện cho app), `gop_nap_bang` (màn hình Gộp bảng rà soát), `doi_chieu_giu` (dòng Đối chiếu chủ đã Giữ nguyên), và các bảng UNLOGGED `gop_ket_qua_so`, `dang_lam`, `tripod`, `ve_tai`, `sheet_nho`, `phan_loai_da_mo` ([may-chu-trung-tam.md](../may-chu-trung-tam.md) mục 11).
+Bảng phụ không mô tả chi tiết (trạng thái tạm, không mang nghiệp vụ riêng): `khoa_lap` (chống gửi trùng, giữ 48 giờ), `su_kien` (sự kiện cho app), `gop_nap_bang` (màn hình Gộp bảng rà soát), `doi_chieu_giu` (dòng Đối chiếu chủ đã Giữ nguyên), và các bảng UNLOGGED `gop_ket_qua_so`, `dang_lam`, `tripod`, `ve_tai`, `sheet_nho`, `phan_loai_da_mo`, `gioi_han_dang_nhap` ([may-chu-trung-tam.md](../may-chu-trung-tam.md) mục 11).
 
 Bảng phụ **có dữ liệu cá nhân** dù chỉ tạm: `gop_nap_bang.dong` (dòng của bảng rà soát trả về — họ tên, số định danh…), `gop_ket_qua_so.kq` (kết quả so của lần nạp gộp, cùng các dòng đó), `khoa_lap.than_phan_hoi` (nguyên phản hồi lần đầu, giữ 48 giờ), `su_kien.du_lieu` (dữ liệu kèm sự kiện thay đổi), `dang_lam.ten` (tên người đang mở hồ sơ).
 
