@@ -246,10 +246,11 @@ async function xoaKhongRo() {
         <BangDuLieu :cot="COT_BO" :dong="dsBo" khoa-dong="ma" :nhan-dong="b => b.ten" :ghim="b => b.ma === chinh">
           <template #o-bo="{ dong }">
             <div class="flex items-center gap-2">
-              <span class="gtdd-bbd-mau" :style="{ background: dong.mau }" :title="`Màu viền: ${dong.mau}`" />
+              <UTooltip :text="`Màu viền: ${dong.mau}`"><span class="gtdd-bbd-mau" :style="{ background: dong.mau }" /></UTooltip>
               <span class="font-medium">{{ dong.ten }}</span>
-              <UBadge v-if="dong.ma === chinh" label="Bộ chính" color="neutral" variant="subtle" size="sm"
-                      title="Bộ tô màu và quy chủ trên trang Bản đồ" />
+              <UTooltip v-if="dong.ma === chinh" text="Bộ tô màu và quy chủ trên trang Bản đồ">
+                <UBadge label="Bộ chính" color="neutral" variant="subtle" size="sm" />
+              </UTooltip>
             </div>
           </template>
           <template #o-xa_cu="{ dong }">

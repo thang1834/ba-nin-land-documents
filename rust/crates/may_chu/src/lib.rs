@@ -10,6 +10,7 @@ pub mod cong_tac;
 pub mod csdl;
 pub mod json_py;
 pub mod loi_api;
+pub mod ma_yeu_cau;
 pub mod may;
 pub mod so;
 pub mod su_kien;
@@ -36,10 +37,10 @@ use cong_tac::CheDo;
 use loi_api::{Loi, loai_csdl};
 use tuyen::{BANG, YeuCau};
 
-/// Một dòng nhật ký (journald tự ghi giờ). Không in chuỗi phiên, truy vấn, giá trị dữ liệu.
+/// Một dòng nhật ký (journald tự ghi giờ). Không in chuỗi phiên, truy vấn, giá trị dữ liệu. Trong lúc xử lý một yêu cầu: đuôi ` · mã <mã yêu cầu>`.
 #[macro_export]
 macro_rules! ghi {
-    ($($x:tt)*) => { eprintln!("cửa: {}", format_args!($($x)*)) };
+    ($($x:tt)*) => { eprintln!("cửa: {}{}", format_args!($($x)*), $crate::ma_yeu_cau::duoi()) };
 }
 
 /// Tuyến Rust chậm quá mức này thì bỏ, nhường Python. Cũng là statement_timeout của mọi kết nối CSDL của cửa (csdl.rs).
@@ -84,7 +85,35 @@ pub fn router(app: Arc<UngDung>) -> Router {
     Router::new().fallback(xu_ly).with_state(app)
 }
 
-async fn xu_ly(State(app): State<Arc<UngDung>>, yeu_cau: Request<Body>) -> Response<Body> {
+/// Mã yêu cầu (ma_yeu_cau.rs): đặt vào yêu cầu — phần chuyển sang Python mang theo — và vào trả lời; yêu cầu chậm quá TRUNG_TAM_CHAM_MS
+/// (tới dòng đầu trả lời, như quan_sat.GanMaYeuCau) thì ghi một dòng.
+async fn xu_ly(State(app): State<Arc<UngDung>>, mut yeu_cau: Request<Body>) -> Response<Body> {
+    let ma = ma_yeu_cau::nhan(yeu_cau.headers());
+    let gia_tri = hyper::header::HeaderValue::from_str(&ma).ok();
+    if let Some(v) = &gia_tri {
+        yeu_cau.headers_mut().insert(ma_yeu_cau::HEADER, v.clone());
+    }
+    let (pt, duong) = (yeu_cau.method().clone(), yeu_cau.uri().path().to_string());
+    let bat_dau = tokio::time::Instant::now();
+    ma_yeu_cau::trong(ma, async move {
+        let mut tl = xu_ly_trong(app.clone(), yeu_cau).await;
+        if let Some(v) = gia_tri {
+            tl.headers_mut().insert(ma_yeu_cau::HEADER, v);
+        }
+        let ms = bat_dau.elapsed().as_millis();
+        if app.cau_hinh.cham_ms > 0 && ms >= u128::from(app.cau_hinh.cham_ms) {
+            ghi!(
+                "yêu cầu chậm {ms} ms · {pt} {} → {}",
+                chuyen_tiep::an_ve(&duong),
+                tl.status().as_u16()
+            );
+        }
+        tl
+    })
+    .await
+}
+
+async fn xu_ly_trong(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> {
     if *yeu_cau.method() != Method::GET || tuyen_ghi::tim(&Method::GET, yeu_cau.uri().path()).is_some() {
         return tuyen_ghi::xu_ly(app, yeu_cau).await; // tuyến ghi đã chuyển (cả GET có ghi); HEAD, OPTIONS (CORS), lệnh ghi khác → Python
     }

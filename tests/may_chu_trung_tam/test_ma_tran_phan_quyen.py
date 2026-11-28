@@ -196,6 +196,7 @@ BANG = {
     'POST /api/v1/dia-ban/{id_}/viec': S(json={'loai': 'thu'}),
     'GET /api/v1/dia-ban/{id_}/viec': X(),
     'GET /api/v1/dia-ban/{id_}/viec-ton': X(),
+    'GET /api/v1/dia-ban/{id_}/tim': X(params={'q': 'AB'}),                # tìm toàn cục Ctrl K (#811)
     'POST /api/v1/viec/nhan': THO(),
     'GET /api/v1/viec/{id_}': X(),
     'POST /api/v1/viec/{id_}/huy': S(),
@@ -436,6 +437,8 @@ TRON = {
     'tim-ho-so-tiep-nhan': ('GET', '/api/v1/dia-ban/{a}/tiep-nhan/tim', {'params': {'tu': DAU_B}}, (200,)),
     'tim-so-theo-doi': ('GET', '/api/v1/dia-ban/{a}/so-theo-doi', {'params': {'tim': DAU_B}}, (200,)),
     'tim-chu-ban-do': ('GET', '/api/v1/dia-ban/{a}/ban-do/tim-chu', {'params': {'q': DAU_B}}, (200,)),
+    'tim-toan-cuc': ('GET', '/api/v1/dia-ban/{a}/tim', {'params': {'q': DAU_B}}, (200,)),
+    'tim-toan-cuc-ma-cua-B': ('GET', '/api/v1/dia-ban/{a}/tim', {'params': {'q': DAU_B + ' 1'}}, (200,)),
     'danh-sach-viec': ('GET', '/api/v1/dia-ban/{a}/viec', {}, (200,)),
 }
 

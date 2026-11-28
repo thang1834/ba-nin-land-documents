@@ -1,0 +1,56 @@
+# cargo-deny (BM-4, docs/bao-tri.md mục 3c): việc "Kiểm phụ thuộc" của .github/workflows/kiem.yml chạy trong thư mục rust/
+# (lượt chạy tay theo đợt). Trên máy: cd rust ; cargo deny check — lỗ hổng, nguồn, crate cấm chặn; giấy phép chỉ cảnh báo
+# (workflow chạy riêng một bước, đỏ không làm việc đỏ).
+
+[graph]
+# Chỉ các đích thật sự dựng: Windows x64 (app, máy thợ, máy quản trị), Linux ARM64 musl tĩnh (nhị phân Oracle) và glibc (module
+# Python banin_loi trên Oracle).
+targets = ["x86_64-pc-windows-msvc", "aarch64-unknown-linux-musl", "aarch64-unknown-linux-gnu"]
+
+[advisories]
+# Lỗ hổng (RustSec) và crate bị rút khỏi crates.io: chặn. Chưa nâng được thì thêm { id = "RUSTSEC-…", reason = "… (dd/mm/yyyy)" } vào ignore.
+yanked = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono hết người bảo trì (không phải lỗ hổng), mọi bản đều dính, chưa có bản thay — chuyển sang jiff / time là việc riêng (28/11/2026)" },
+]
+
+[licenses]
+# Chỉ cảnh báo (bước riêng của workflow): giấy phép ngoài danh sách thì xem lại, không tự thêm cho xanh.
+# Crate của chính workspace (publish = false, không khai giấy phép) bỏ qua.
+private = { ignore = true }
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[bans]
+# Nhiều bản cùng một crate: không kiểm (đồ thị đã có vài cặp như windows-sys, base64 — chỉ làm nhiễu nhật ký).
+multiple-versions = "allow"
+# Quy tắc HTTPS Rust = rustls + rustls-graviola + webpki-roots (người dùng chốt 25/11/2026, rust/README.md mục TLS): không ring / aws-lc
+# (dựng mã C, hỏng dựng chéo musl ARM64 trên Windows). Không cấm openssl-sys: máy thợ / day-len trên Windows dùng native-tls (SChannel),
+# cargo không kéo openssl cho đích Linux, nhưng cargo-deny gộp tính năng của reqwest qua mọi đích nên vẫn thấy native-tls → openssl ở
+# đích Linux — cấm thì đỏ oan.
+deny = [
+    { crate = "ring", reason = "HTTPS Rust = rustls + graviola: ring dựng mã C (rust/README.md mục TLS)" },
+    { crate = "aws-lc-rs", reason = "HTTPS Rust = rustls + graviola: aws-lc dựng mã C (rust/README.md mục TLS)" },
+    { crate = "aws-lc-sys", reason = "HTTPS Rust = rustls + graviola: aws-lc dựng mã C (rust/README.md mục TLS)" },
+    { crate = "aws-lc-fips-sys", reason = "HTTPS Rust = rustls + graviola: aws-lc dựng mã C (rust/README.md mục TLS)" },
+]
+
+[sources]
+# Chỉ crates.io; kho chưa dùng crate lấy từ git (Cargo.lock 28/11/2026) — cần thì thêm đúng địa chỉ vào allow-git.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
