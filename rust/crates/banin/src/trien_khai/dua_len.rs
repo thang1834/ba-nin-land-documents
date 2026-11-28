@@ -1,5 +1,5 @@
 //! `banin dua-len <người>@<máy> --khoa <khóa SSH> [--ban HEAD] [--cai-dat <tên miền>] [--chi-van-hanh] [--bat-chap-viec]
-//! [--rust-ci [THƯ_MỤC] | --rust <banin-phu-phan-loai>] [--chi-in]` = `python trung_tam/trien_khai/dua_len.py` (docs/may-chu-trung-tam.md
+//! [--rust-ci [THƯ_MỤC] | --rust <banin-phu-phan-loai>] [--rust-ci-repo OWNER/REPO] [--chi-in]` = `python trung_tam/trien_khai/dua_len.py` (docs/may-chu-trung-tam.md
 //! mục 9, docs/quan-tri-may-chu.md mục 7): hỏi máy chủ còn việc không, `git archive` phần mã máy chủ cần, (tải bằng gh và) kiểm bộ Rust
 //! của CI, chép bằng scp, giải nén vào /opt/banin/moi rồi gọi cap_nhat.sh (hay cai_dat.sh / cai_van_hanh.sh) qua ssh.
 
@@ -34,10 +34,11 @@ const MOI: &str = "/opt/banin/moi";
 const RUST: &str = "banin-phu-phan-loai";
 /// = van_hanh.NHI_PHAN = dua_len.BO_RUST
 const BO_RUST: [&str; 4] = ["banin", "banin-may-chu", "banin-phu-phan-loai", "libbanin_loi.so"];
-const WORKFLOW_RUST: &str = ".github/workflows/rust.yml";
+/// Bộ Oracle: dua_len.WORKFLOW_ARM64 (kho chính hay `--rust-ci-repo`)
+const WORKFLOW_ARM64: &str = ".github/workflows/arm64.yml";
 const HOI: &str = "if command -v banin-van-hanh >/dev/null; then sudo banin-van-hanh dang-chay; fi";
 
-const KHAI: [(&str, Kieu); 8] = [
+const KHAI: [(&str, Kieu); 9] = [
     ("--khoa", Kieu::Mot),
     ("--ban", Kieu::Mot),
     ("--cai-dat", Kieu::Mot),
@@ -45,6 +46,7 @@ const KHAI: [(&str, Kieu); 8] = [
     ("--bat-chap-viec", Kieu::Co),
     ("--rust-ci", Kieu::TuyChon),
     ("--rust", Kieu::Mot),
+    ("--rust-ci-repo", Kieu::Mot),
     ("--chi-in", Kieu::Co),
 ];
 
@@ -225,12 +227,12 @@ fn kiem_lan_chay(run: &J) -> Kq<Result<(), String>> {
     if cung_kho
         && (la(su_kien, "push") || la(su_kien, "workflow_dispatch"))
         && la(nhanh, "main")
-        && duong.split('@').next() == Some(WORKFLOW_RUST)
+        && duong.split('@').next() == Some(WORKFLOW_ARM64)
     {
         return Ok(Ok(()));
     }
     Ok(Err(format!(
-        "lần chạy CI {} không phải push / chạy tay trên main của {WORKFLOW_RUST} trong kho này (event {}, nhánh {}, {}) — không dùng bộ của nó",
+        "lần chạy CI {} không phải push / chạy tay trên main của {WORKFLOW_ARM64} trong kho này (event {}, nhánh {}, {}) — không dùng bộ của nó",
         chu_j(get(run, "id")?),
         chu_j(su_kien),
         chu_j(nhanh),
@@ -248,11 +250,22 @@ fn so_nguyen(v: &J) -> Kq<i64> {
     }
 }
 
-/// `tai_bo(cay, dich, ngoai)` → (thư mục, head_sha) hay None (đã in lý do). Lần chạy sai nguồn gốc → Dừng.
-fn tai_bo(cay: &str, dich: &Path, ra: &mut Ra, goc: &Path) -> Kq<Option<(PathBuf, Option<String>)>> {
+/// `--rust-ci-repo` đúng dạng `dua_len.KHO` (OWNER/REPO, chữ ASCII, số, `_.-`)
+fn la_kho(k: &str) -> bool {
+    let phan = |p: &str| !p.is_empty() && p.bytes().all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c));
+    k.split_once('/').is_some_and(|(a, b)| phan(a) && phan(b))
+}
+
+/// `tai_bo(cay, dich, ngoai, kho=kho)` → (thư mục, head_sha) hay None (đã in lý do). Lần chạy sai nguồn gốc → Dừng.
+fn tai_bo(cay: &str, dich: &Path, ra: &mut Ra, goc: &Path, kho: Option<&str>) -> Kq<Option<(PathBuf, Option<String>)>> {
     let ten = format!("banin-rust-oracle-{}", dau(cay, 12));
+    let api = kho.map_or_else(|| "repos/{owner}/{repo}".to_string(), |k| format!("repos/{k}"));
     let khong_tai = |loai: &str, e: &str| {
-        println!("Rust: không tải được bộ {ten} bằng gh ({loai}: {e}) — cần gh đã đăng nhập (gh auth status)");
+        let them = kho.map(|k| format!("; kho {k}: gh auth switch sang tài khoản đọc được kho đó, hoặc đặt GH_TOKEN"));
+        println!(
+            "Rust: không tải được bộ {ten} bằng gh ({loai}: {e}) — cần gh đã đăng nhập (gh auth status){}",
+            them.unwrap_or_default()
+        );
         Ok(None)
     };
     let gh = |ra: &mut Ra, lenh: &[String]| -> Kq<Result<String, String>> {
@@ -271,7 +284,7 @@ fn tai_bo(cay: &str, dich: &Path, ra: &mut Ra, goc: &Path) -> Kq<Option<(PathBuf
         "api",
         "-X",
         "GET",
-        "repos/{owner}/{repo}/actions/artifacts",
+        &format!("{api}/actions/artifacts"),
         "-f",
         &format!("name={ten}"),
         "-f",
@@ -307,8 +320,10 @@ fn tai_bo(cay: &str, dich: &Path, ra: &mut Ra, goc: &Path) -> Kq<Option<(PathBuf
         }
     }
     if ds.is_empty() {
+        let wf = WORKFLOW_ARM64.rsplit('/').next().unwrap_or(WORKFLOW_ARM64);
         println!(
-            "Rust: chưa có bộ {ten} trên GitHub (CI chưa dựng từ cây rust/ này, hoặc đã hết hạn 90 ngày) — chạy lại: GitHub › Actions › Rust › Run workflow trên main, hoặc đưa --rust-ci <thư mục đã tải>"
+            "Rust: chưa có bộ {ten} trên GitHub (CI chưa dựng từ cây rust/ này, hoặc đã hết hạn 90 ngày) — chạy lại: gh workflow run {wf} --ref main{}, hoặc đưa --rust-ci <thư mục đã tải>",
+            kho.map(|k| format!(" -R {k}")).unwrap_or_default()
         );
         return Ok(None);
     }
@@ -330,7 +345,7 @@ fn tai_bo(cay: &str, dich: &Path, ra: &mut Ra, goc: &Path) -> Kq<Option<(PathBuf
         return khong_tai("KeyError", "'id'");
     };
     let id_chay = so_nguyen(id)?;
-    let chay_lenh = s(&["gh", "api", &format!("repos/{{owner}}/{{repo}}/actions/runs/{id_chay}")]);
+    let chay_lenh = s(&["gh", "api", &format!("{api}/actions/runs/{id_chay}")]);
     let r = match gh(ra, &chay_lenh)? {
         Ok(r) => r,
         Err(e) => return khong_tai("CalledProcessError", &e),
@@ -341,7 +356,11 @@ fn tai_bo(cay: &str, dich: &Path, ra: &mut Ra, goc: &Path) -> Kq<Option<(PathBuf
     if let Err(m) = kiem_lan_chay(&run)? {
         return Err(bo_hong(&m));
     }
-    let tai = s(&["gh", "run", "download", &id_chay.to_string(), "-n", &ten, "-D", &tep::chu(dich)]);
+    let mut tai = s(&["gh", "run", "download", &id_chay.to_string()]);
+    if let Some(k) = kho {
+        tai.extend(s(&["-R", k]));
+    }
+    tai.extend(s(&["-n", &ten, "-D", &tep::chu(dich)]));
     if ra.chi_in {
         Ra::in_lenh(&tai);
     } else if let Err(ma) = ra.nx.chay(&tai, Some(goc), &[], false)? {
@@ -421,10 +440,12 @@ pub fn chay(argv: &[String], nx: &mut Ngoai) -> Kq<()> {
     let (chi_van_hanh, bat_chap_viec, chi_in) = (ts.co("--chi-van-hanh"), ts.co("--bat-chap-viec"), ts.co("--chi-in"));
     let rust_ci = ts.mot("--rust-ci").map(str::to_string);
     let rust = ts.mot("--rust").map(tep::path);
+    let kho = ts.mot("--rust-ci-repo").map(str::to_string);
     // p.error của bản Python (in kèm cách dùng của argparse)
     if rust.as_ref().is_some_and(|r| chi_van_hanh || !r.is_file())
         || rust_ci.is_some() && chi_van_hanh
         || rust_ci.as_deref().is_some_and(|d| !d.is_empty() && !Path::new(d).is_dir())
+        || kho.as_deref().is_some_and(|k| rust_ci.as_deref() != Some("") || !la_kho(k))
     {
         return nhuong("tham số bản Python báo lỗi");
     }
@@ -475,7 +496,7 @@ pub fn chay(argv: &[String], nx: &mut Ngoai) -> Kq<()> {
         if let Some(rc) = &rust_ci {
             let cay = git(ra.nx, &goc, &["rev-parse", &format!("{ban_arg}:rust")])?;
             let (b, sha_chay) = if rc.is_empty() {
-                match tai_bo(&cay, &tam.0.join("rust"), &mut ra, &goc)? {
+                match tai_bo(&cay, &tam.0.join("rust"), &mut ra, &goc, kho.as_deref())? {
                     Some((d, sha)) => (Some(d), sha),
                     None => (None, None),
                 }
@@ -634,7 +655,7 @@ mod tests {
     #[test]
     fn lan_chay_dung_nguon_goc() {
         let ok = json::doc(
-            r#"{"id": 7, "event": "push", "head_branch": "main", "path": ".github/workflows/rust.yml@refs/heads/main",
+            r#"{"id": 7, "event": "push", "head_branch": "main", "path": ".github/workflows/arm64.yml@refs/heads/main",
                 "repository": {"id": 1}, "head_repository": {"id": 1.0}}"#,
         )
         .unwrap_or_default();
@@ -646,10 +667,27 @@ mod tests {
         assert_eq!(
             kiem_lan_chay(&pr).ok(),
             Some(Err(
-                "lần chạy CI 8 không phải push / chạy tay trên main của .github/workflows/rust.yml trong kho này (event pull_request, \
+                "lần chạy CI 8 không phải push / chạy tay trên main của .github/workflows/arm64.yml trong kho này (event pull_request, \
                  nhánh main, None) — không dùng bộ của nó"
                     .to_string()
             ))
         );
+        // bộ máy thợ Windows (rust.yml) không phải bộ Oracle
+        let wf_khac = json::doc(
+            r#"{"id": 9, "event": "push", "head_branch": "main", "path": ".github/workflows/rust.yml@refs/heads/main",
+                "repository": {"id": 1}, "head_repository": {"id": 1}}"#,
+        )
+        .unwrap_or_default();
+        assert!(matches!(kiem_lan_chay(&wf_khac), Ok(Err(_))));
+    }
+
+    #[test]
+    fn kho_dung_dang() {
+        for k in ["a/b", "Chu-1/kho.phu_2"] {
+            assert!(la_kho(k), "{k}");
+        }
+        for k in ["", "a", "a/", "/b", "a/b/c", "a b/c", "á/b", "a/b\n"] {
+            assert!(!la_kho(k), "{k}");
+        }
     }
 }
