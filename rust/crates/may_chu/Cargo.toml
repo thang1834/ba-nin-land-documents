@@ -23,6 +23,8 @@ don = { path = "../don" }
 flate2.workspace = true
 form_urlencoded.workspace = true
 getrandom.workspace = true
+# tuyến Google Sheet / chia sẻ (tuyen_ghi/google_sheet.rs): Drive của tài khoản kho
+google = { path = "../google" }
 http-body.workspace = true
 httpdate.workspace = true
 # `banin-may-chu kho-drive …`: kho tệp lên Drive (timer banin-kho-drive / banin-muc-luc) — HTTPS tới Google qua crate google

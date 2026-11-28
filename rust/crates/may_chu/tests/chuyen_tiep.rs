@@ -34,6 +34,7 @@ fn cau_hinh(python: SocketAddr, han_tra_loi: Duration) -> CauHinh {
         nguon_goc: vec!["http://tauri.localhost".into()],
         google_web_client_id: String::new(),
         co_drive: false,
+        kho_drive_token: None,
         kho_tep: None,
         web_dist: PathBuf::from("khong-co"),
         web_dist_cu: "x".into(),
