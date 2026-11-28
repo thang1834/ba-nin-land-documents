@@ -322,7 +322,7 @@ def _giet(engine, kn):
 def test_khoa_nha_khi_loi_va_khi_tien_trinh_giu_chet(engine_thu):
     with pytest.raises(ZeroDivisionError):
         with KC.giu(engine_thu, 'thu', 1):
-            1 / 0
+            1 / 0  # noqa: B018 — cố ý ném lỗi trong khối giữ khóa
     vao_duoc = threading.Event()
 
     def ke_tiep():
