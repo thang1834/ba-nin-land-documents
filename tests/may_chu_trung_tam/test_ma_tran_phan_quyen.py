@@ -6,7 +6,7 @@ Sáu nhóm:
 - QT     `quan_tri`  chỉ quản trị viên (xac_thuc.ADMIN);
 - THO    `tho`       quản trị viên hoặc khóa máy thợ (xac_thuc.TUYEN_CUA_THO);
 - CK     `cong_khai` không cần đăng nhập, có chủ đích — kèm lý do;
-- TOI    `cua_toi`   chỉ đối tượng của chính người gọi (đơn đang mở, lệnh chụp của điện thoại mình) — kèm lý do;
+- TOI    `cua_toi`   chỉ đối tượng của chính người gọi (lệnh chụp của điện thoại mình) — kèm lý do;
 - CHUNG  `chung`     đã đăng nhập, không nhận id đối tượng nào (tự lọc theo quyền của người gọi) — kèm lý do.
 
 Thế giới mẫu (fixture `tg`): địa bàn A và địa bàn B; B có đủ đối tượng (thôn, phiên OCR + dòng rà soát, thửa sổ theo dõi, việc, báo cáo, hồ sơ
@@ -89,7 +89,6 @@ _VE = 'trình duyệt tải thẳng bằng vé 256 bit cấp cho người có qu
 _WEB = 'bản dựng tĩnh của bản web và cấu hình đăng nhập của nó'
 _CUA_MINH = 'chỉ người gọi và thứ của chính họ'
 _LOC = 'danh sách tự lọc theo địa bàn người gọi có quyền'
-_DON_MO = 'đơn đang mở của chính người gọi — của người khác coi như không có (404), kể cả cùng địa bàn'
 _LENH = 'lệnh chụp của đúng điện thoại đang giữ lệnh — máy khác coi như lệnh đã hết (409)'
 _CHI_CHU = 'cùng địa bàn sửa được của nhau nhưng không xóa (24/11/2026)'
 _DON_WEB = {'mau': 'x', 'du_lieu': {}}
@@ -196,6 +195,7 @@ BANG = {
     # ---- viec
     'POST /api/v1/dia-ban/{id_}/viec': S(json={'loai': 'thu'}),
     'GET /api/v1/dia-ban/{id_}/viec': X(),
+    'GET /api/v1/dia-ban/{id_}/viec-ton': X(),
     'POST /api/v1/viec/nhan': THO(),
     'GET /api/v1/viec/{id_}': X(),
     'POST /api/v1/viec/{id_}/huy': S(),
@@ -291,12 +291,12 @@ BANG = {
     # ---- don_mo
     'POST /api/v1/dia-ban/{id_}/don-mo': S(json={}),
     'GET /api/v1/dia-ban/{id_}/don-mo': S(),
-    'GET /api/v1/don-mo/{id_}': TOI(_DON_MO, 404),
-    'POST /api/v1/don-mo/{id_}/anh': TOI(_DON_MO, 404, files={'anh': ANH}, data={'loai': 'truoc'}),
-    'GET /api/v1/don-mo/{id_}/anh/{loai}': TOI(_DON_MO, 404),
-    'DELETE /api/v1/don-mo/{id_}/anh/{loai}': TOI(_DON_MO, 404),
-    'PUT /api/v1/don-mo/{id_}/ket-qua': TOI(_DON_MO, 404, json={}),
-    'POST /api/v1/don-mo/{id_}/dong': TOI(_DON_MO, 404),
+    'GET /api/v1/don-mo/{id_}': X(),
+    'POST /api/v1/don-mo/{id_}/anh': S(files={'anh': ANH}, data={'loai': 'truoc'}),
+    'GET /api/v1/don-mo/{id_}/anh/{loai}': X(),
+    'DELETE /api/v1/don-mo/{id_}/anh/{loai}': S(),
+    'PUT /api/v1/don-mo/{id_}/ket-qua': S(json={}),
+    'POST /api/v1/don-mo/{id_}/dong': S(chi_chu=True),
     # ---- nhap_don, nhap_don_phieu, doi_chieu_chu
     'GET /api/v1/dia-ban/{id_}/nhap-don/mac-dinh': X(),
     'POST /api/v1/dia-ban/{id_}/nhap-don/xem-truoc': X(json=_DON_WEB),
@@ -387,6 +387,8 @@ BANG = {
     'GET /api/v1/nhat-ky/{id_}/chi-tiet': QT(),
     'GET /api/v1/goi-ma/{loai}': CHUNG('gói mã của thư mục Bá Nin cho app đã đăng nhập — {loai} là loại gói, không phải id đối tượng'),
     'GET /api/v1/goi-ma/{loai}/tep/{ten}': CHUNG('gói mã của thư mục Bá Nin cho app đã đăng nhập — {loai} là loại gói, không phải id đối tượng'),
+    'GET /api/v1/tho/ban-rust': THO(),
+    'GET /api/v1/tho/ban-rust/{ban}/tep/{ten}': THO(),
     'GET /lam-viec': CK(_WEB),
     'GET /lam-viec/{duong:path}': CK(_WEB),
     'GET /api/v1/web/cau-hinh': CK(_WEB),
@@ -401,7 +403,7 @@ TRON = {
     'tripod-chup-vao-ho-so-B': ('POST', '/api/v1/dia-ban/{a}/tripod/chup',
                                 {'json': lambda tg: {'kieu': 'ho_so', 'ho_so_id': tg['ho_so'], 'loai': 'GCN'}}, (404,)),
     'tripod-chup-vao-don-mo-B': ('POST', '/api/v1/dia-ban/{a}/tripod/chup',
-                                 {'json': lambda tg: {'kieu': 'don', 'don_mo_id': tg['don_mo'], 'loai': 'truoc'}}, (404,)),
+                                 {'json': lambda tg: {'kieu': 'don', 'don_mo_id': tg['don_mo'], 'loai': 'truoc'}}, (403,)),
     'viec-tren-phien-ocr-B': ('POST', '/api/v1/dia-ban/{a}/viec', {'json': lambda tg: {'loai': 'thu', 'phien_ocr_id': tg['phien_ocr']}}, (422,)),
     'dang-lam-o-phien-ocr-B': ('PUT', '/api/v1/dia-ban/{a}/dang-lam',
                                {'json': lambda tg: {'tab': 't1', 'phien_ocr_id': tg['phien_ocr'], 'ma_ho_so': 'AB 111'}}, (404,)),
