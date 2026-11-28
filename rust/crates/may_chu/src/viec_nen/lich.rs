@@ -1,18 +1,38 @@
-//! Lịch 23:00 tự cập nhật Báo cáo ngày (`trung_tam/lich_bao_cao_ngay.py`) — KHUNG, chưa chạy ở đâu.
+//! Lịch 23:00 tự cập nhật Báo cáo ngày (`trung_tam/lich_bao_cao_ngay.py`): `banin-may-chu lich-bao-cao-ngay` = phần cập nhật của MỘT lượt
+//! (`chay_mot_luot` trừ đưa lên Google Sheet).
 //!
-//! Bản Python là một luồng trong `banin-api`, chỉ tiến trình giữ khóa `nen` ([`super::khoa_chung::MotMinh`]) chạy: mỗi ngày 23:00 giờ Việt
-//! Nam, với mọi địa bàn đã khai thôn (theo id), làm đúng việc của nút ▶ Cập nhật hôm nay dưới khóa của nút, nhật ký `bao_cao_ngay`
-//! không người (`tu_dong`), rồi đưa bản mới lên Google Sheet của địa bàn khi máy chủ nối Drive.
+//! Bản Python là một luồng trong `banin-api`, chỉ tiến trình giữ khóa `nen` (`khoa_chung.MotMinh`) chạy: mỗi ngày 23:00 giờ Việt Nam, với
+//! mọi địa bàn đã khai thôn (theo id), làm đúng việc của nút ▶ Cập nhật hôm nay dưới khóa của nút, nhật ký `bao_cao_ngay` không người
+//! (`tu_dong`), rồi đưa bản mới lên Google Sheet của địa bàn khi máy chủ nối Drive. Giờ chạy, khóa `nen`, "một lần mỗi ngày" và "không
+//! chạy bù" vẫn là của luồng Python đó: khi `BANIN_LENH_RUST` có `lich-bao-cao-ngay`, tới giờ luồng gọi lệnh này thay vì tự cập nhật
+//! (`lich_bao_cao_ngay.chay_rust`), rồi tự làm phần còn lại — địa bàn bản Rust nhường, địa bàn chưa báo (lệnh chết giữa chừng), đưa lên
+//! Google Sheet (cửa chưa gọi Drive). Lệnh nhường cả lượt (mã 75, chưa ghi gì) → luồng Python làm cả lượt như khi tắt.
 //!
-//! Còn thiếu để chạy độc lập bằng Rust (systemd timer / dịch vụ):
-//! - thân "Cập nhật hôm nay" trong cửa Rust (`tuyen_ghi/bao_cao_ngay.rs`, PR #735 — chưa gộp 25/11/2026);
-//! - đưa file lên Google Sheet (`dong_bo_nen`) — cần HTTPS tới Google từ Rust (crate google đang làm); trên Oracle máy chủ nối Drive nên
-//!   lệnh ghi thành công của tab Báo cáo ngày ở cửa vẫn nhường Python;
-//! - công tắc để luồng Python thôi chạy khi bản Rust bật (không thì hai bên cùng cập nhật lúc 23:00).
+//! Mỗi địa bàn một giao dịch: `lich_su.dat(nguon='tu_dong')` (biến `banin.*`, người / email / thiết bị trống), khóa của nút
+//! (`pg_advisory_xact_lock(731420021, id)`), thân "Cập nhật hôm nay" của cửa (`tuyen_ghi::bao_cao_ngay::chay`, email "tự động lúc
+//! 23:00"), tệp vào kho + cây tệp (người sửa trống), nhật ký `sua` / `bao_cao_ngay` `{cap_nhat, thon, tu_dong: true}`, commit. Không cập
+//! nhật được (chưa thôn nào có số liệu, file hỏng) → bỏ giao dịch, một dòng stderr như `LOG.info` / `LOG.warning` của bản Python. Dạng cửa
+//! nhường (tệp không còn trên đĩa, sổ hỏng kiểu lạ…) hay lỗi CSDL trước commit → bỏ giao dịch, báo nhường địa bàn đó.
 //!
-//! Có sẵn ở đây: giờ chạy kế tiếp như `lan_toi` và khóa giữa tiến trình như `khoa_chung` — đủ trùng bản Python để dùng khi có ba phần trên.
+//! stdout: mỗi địa bàn một dòng JSON ngay khi xong — `{"dia_ban_id": 3, "so_thon": 2}` (đã cập nhật), `{"dia_ban_id": 3, "so_thon":
+//! null}` (không cập nhật được — như `cap_nhat_mot` trả None), `{"dia_ban_id": 3, "nhuong": "<lý do>"}` (bản Python làm địa bàn này).
+//!
+//! Khung cho lúc `banin-api` thôi chạy (luồng giờ bằng Rust): giờ chạy kế tiếp như `lan_toi` ([`lan_toi`]) và khóa giữa tiến trình như
+//! `khoa_chung` ([`super::khoa_chung`]).
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use chrono::{DateTime, Days, FixedOffset, TimeZone, Utc};
+use serde_json::{Value, json};
+use sqlx::{Connection, PgConnection};
+
+use super::{Kq, NHUONG, Thoat};
+use crate::loi_api::Loi;
+use crate::tuyen::bao_cao_ngay::nguon::{self, NguonCsdl};
+use crate::tuyen::bao_cao_ngay::{DUONG, DUONG_TOM_TAT, FILE_HONG, cap_xa, doc_kho_goc, sha_tep};
+use crate::tuyen_ghi::bao_cao_ngay::{self as bcn, ghi_het, hom_nay, khoa};
 
 /// lich_bao_cao_ngay.GIO_CHAY — giờ Việt Nam
 pub const GIO_CHAY: u32 = 23;
@@ -33,9 +53,146 @@ pub fn lan_toi(bay_gio: DateTime<Utc>) -> Option<DateTime<FixedOffset>> {
     if moc > vn { Some(moc) } else { moc.checked_add_days(Days::new(1)) }
 }
 
+/// Kết quả một địa bàn.
+#[derive(Debug, PartialEq)]
+enum Mot {
+    /// Đã cập nhật: số thôn có số liệu.
+    Xong(usize),
+    /// Không cập nhật được (cap_nhat_mot → None).
+    KhongDuoc,
+    /// Bản Python làm địa bàn này.
+    Nhuong(&'static str),
+}
+
+/// Dòng stdout của một địa bàn.
+fn dong(id: i64, mot: &Mot) -> Value {
+    match mot {
+        Mot::Xong(n) => json!({"dia_ban_id": id, "so_thon": n}),
+        Mot::KhongDuoc => json!({"dia_ban_id": id, "so_thon": null}),
+        Mot::Nhuong(vi) => json!({"dia_ban_id": id, "nhuong": vi}),
+    }
+}
+
+/// `banin-may-chu lich-bao-cao-ngay` (không tham số; có tham số → nhường).
+pub async fn chay(args: &[String]) -> ExitCode {
+    if !args.is_empty() {
+        return ExitCode::from(NHUONG);
+    }
+    super::ma_thoat(mot_luot().await)
+}
+
+async fn mot_luot() -> Kq<()> {
+    // bản Python: chưa đặt kho tệp thì cảnh báo, không làm gì (luồng Python xét trước khi gọi); KhoTep nhận cả đường dẫn tương đối
+    let goc = crate::cau_hinh::lay("TRUNG_TAM_KHO_TEP")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .ok_or(Thoat::Nhuong("kho tệp chưa đặt hay là đường dẫn tương đối"))?;
+    let mut kn = super::ket_noi().await?;
+    // múi giờ của phiên theo máy chủ CSDL như psycopg (như lam_viec.rs)
+    sqlx::query("SELECT set_config('TimeZone', current_setting('log_timezone'), false)")
+        .execute(&mut kn)
+        .await?;
+    let ds: Vec<i64> = sqlx::query_scalar("SELECT DISTINCT dia_ban_id::bigint FROM thon ORDER BY 1")
+        .fetch_all(&mut kn)
+        .await?;
+    let mut ra = std::io::stdout();
+    for id in ds {
+        let mot = mot_dia_ban(&mut kn, &goc, id).await;
+        if let Mot::Nhuong(vi) = mot {
+            eprintln!("Báo cáo ngày tự động: địa bàn id {id} để bản Python làm ({vi})");
+        }
+        let _ = writeln!(ra, "{}", dong(id, &mot)).and_then(|()| ra.flush());
+    }
+    Ok(())
+}
+
+/// `cap_nhat_mot(app, id_)` trừ phần đưa lên Google Sheet.
+async fn mot_dia_ban(kn: &mut PgConnection, goc: &Path, id: i64) -> Mot {
+    let Ok(mut gd) = kn.begin().await else {
+        return Mot::Nhuong("không mở được giao dịch");
+    };
+    match lam(&mut gd, goc, id).await {
+        Ok(Some(n)) => match gd.commit().await {
+            Ok(()) => Mot::Xong(n),
+            // có thể đã ghi: không nhường nữa — như ngoại lệ ở bản Python (LOG.exception, None)
+            Err(e) => {
+                eprintln!(
+                    "Báo cáo ngày tự động: lỗi ở địa bàn id {id} (ghi CSDL hỏng: {})",
+                    super::loai_loi(&e)
+                );
+                Mot::KhongDuoc
+            }
+        },
+        Ok(None) => {
+            let _ = gd.rollback().await;
+            Mot::KhongDuoc
+        }
+        Err(e) => {
+            let _ = gd.rollback().await;
+            Mot::Nhuong(match e {
+                Loi::Nhuong(vi) => vi,
+                Loi::Csdl(_) => "lỗi CSDL",
+                Loi::Api { .. } => "lỗi của tuyến",
+            })
+        }
+    }
+}
+
+/// Thân trong giao dịch → số thôn có số liệu; None = không cập nhật được (đã ghi một dòng stderr).
+async fn lam(kn: &mut PgConnection, goc: &Path, id: i64) -> crate::loi_api::Kq<Option<usize>> {
+    // lich_su.dat(phien, nguon='tu_dong'): người / email / thiết bị trống, lượt mới
+    sqlx::query(
+        "SELECT set_config('banin.nguoi_dung_id', '', true), set_config('banin.email', '', true),
+                set_config('banin.thiet_bi_id', '', true), set_config('banin.nguon', 'tu_dong', true), set_config('banin.luot', $1, true),
+                set_config('banin.bo_them', '', true)",
+    )
+    .bind(crate::tuyen_ghi::uuid4_hex()?)
+    .execute(&mut *kn)
+    .await?;
+    khoa(&mut *kn, id).await?;
+    let tho = nguon::doc(&mut *kn, id).await?;
+    let (ma, ten_xa, cap) = cap_xa(&mut *kn, id).await?;
+    let sha = sha_tep(&mut *kn, id, DUONG).await?;
+    let sha_tt = sha_tep(&mut *kn, id, DUONG_TOM_TAT).await?;
+    let (ngay, luc) = hom_nay(&mut *kn).await?;
+    let kq = tokio::task::block_in_place(|| {
+        let file = sha.as_deref().map(|s| doc_kho_goc(goc, s)).transpose()?;
+        let tom = sha_tt.as_deref().map(|s| doc_kho_goc(goc, s)).transpose()?;
+        let mut ng = NguonCsdl::dung(&tho)?;
+        bcn::chay(&mut ng, file, tom.as_deref(), &ten_xa, cap, ngay, &luc, EMAIL)
+    })?;
+    let kq = match kq {
+        Ok(kq) => kq,
+        Err((loai, _)) if loai == FILE_HONG => {
+            eprintln!("Báo cáo ngày tự động: không đọc được file của địa bàn {ma}");
+            return Ok(None);
+        }
+        Err((_, cau)) => {
+            eprintln!("Báo cáo ngày tự động: bỏ qua địa bàn {ma} — {cau}");
+            return Ok(None);
+        }
+    };
+    let so_thon = kq.tdp.len();
+    let sau = json!({"cap_nhat": ngay.iso(), "thon": kq.tdp, "tu_dong": true});
+    ghi_het(&mut *kn, None, goc, id, kq.tep).await?;
+    super::nhat_ky(&mut *kn, "sua", "bao_cao_ngay", &id.to_string(), None, Some(sau), Some(id))
+        .await
+        .map_err(|_| Loi::Nhuong("ghi nhật ký"))?;
+    Ok(Some(so_thon))
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
+
+    /// Dòng stdout luồng Python đọc (lich_bao_cao_ngay.chay_rust): so_thon số / null, nhường không có so_thon.
+    #[test]
+    fn dong_stdout_cho_luong_python() {
+        assert_eq!(dong(3, &Mot::Xong(2)), json!({"dia_ban_id": 3, "so_thon": 2}));
+        assert_eq!(dong(4, &Mot::KhongDuoc), json!({"dia_ban_id": 4, "so_thon": null}));
+        let n = dong(5, &Mot::Nhuong("x"));
+        assert!(n.get("so_thon").is_none() && n["nhuong"] == "x" && n["dia_ban_id"] == 5);
+    }
 
     /// Cùng các mốc đã chạy bằng lan_toi của bản Python (25/11/2026).
     #[test]
