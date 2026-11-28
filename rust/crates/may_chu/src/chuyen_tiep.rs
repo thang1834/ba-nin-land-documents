@@ -293,6 +293,7 @@ mod test {
             so_ket_noi: 1,
             han_tra_loi: Duration::from_secs(1),
             mui_gio: None,
+            cham_ms: 0,
         };
         let app = UngDung::moi(ch).unwrap();
         let gui = |tu: &str| {

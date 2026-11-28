@@ -603,6 +603,8 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Người dùng: "nuxt UI ra v4.13.1 rồi, chúng ta dùng các component chuẩn nuxt 4 nhé không dùng nuxt 3 đâu" — chốt "chuẩn Nuxt 4" = component / API Nuxt UI v4 bản mới nhất (plugin Vite, không framework Nuxt); quy tắc chỉ dùng component Nuxt UI v4, tự dựng phải ghi ngoại lệ (quy-uoc.md mục 3.2, giao-dien.md mục 1); nâng 4.12.0 → 4.13.1 từ 30/11/2026 (tuổi 7 ngày, BM-4); kế hoạch 9 PR ở docs/chuyen-giao-dien/nang-nuxt-ui-4-13.md (#825) |
 | 28/11/2026 | Thư viện: nâng pypdf 6.21.4, urllib3 2.8.0, oauthlib 4.0.1, pyasn1 0.6.5, certifi 2026.10.18 (lỗ hổng pip-audit báo ở #816); sàn pypdf 6.21.4 (#818) |
 | 28/11/2026 | BM-4: việc Kiểm phụ thuộc trong kiem.yml (cargo-deny theo rust/deny.toml — lỗ hổng, nguồn chỉ crates.io, cấm ring / aws-lc; pip-audit trên constraints.txt; npm audit mức cao), Dependabot chỉ cho action, quy ước tuổi tối thiểu 7 ngày khi nâng bản (bao-tri.md mục 3c) (#816) |
+| 28/11/2026 | PC-1 tối thiểu: header X-Request-Id (Python + cửa Rust cùng mã), ghi yêu cầu / truy vấn chậm TRUNG_TAM_CHAM_MS, nhật ký truy cập không ghi chuỗi truy vấn, kiem-tra báo việc chờ quá 60 phút khi không máy nhận được nào đang làm / hết hạn thuê (#819) |
+| 28/11/2026 | CN-2: bảng lệnh Ctrl K tìm hồ sơ toàn địa bàn theo mã GCN / mã đơn, tờ–thửa, tên chủ (không dấu) ở Tiếp nhận, Nhập đơn, Rà soát OCR, Sổ theo dõi — GET /dia-ban/{id}/tim, bản Python + cửa Rust trùng từng byte (test_cua_rust_tim.py), mở thẳng đúng mục ở từng trang (#811) |
 
 ## 8. Gói phát máy khác (đã gỡ)
 

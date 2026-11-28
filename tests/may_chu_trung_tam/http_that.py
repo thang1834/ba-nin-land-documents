@@ -78,6 +78,7 @@ def bien_may_chu(cau_hinh, thu_muc):
         'TRUNG_TAM_KHO_TEP': cau_hinh.kho_tep, 'TRUNG_TAM_BAN_APP': cau_hinh.ban_app, 'TRUNG_TAM_GOI_MA': cau_hinh.goi_ma,
         'TRUNG_TAM_GOOGLE_CLIENT_IDS': 'thu', 'TRUNG_TAM_GOOGLE_WEB_CLIENT_ID': cau_hinh.google_web_client_id,
         'TRUNG_TAM_WEB_DIST': cau_hinh.web_dist, 'TRUNG_TAM_WEB_DIST_CU': cau_hinh.web_dist_cu, 'TRUNG_TAM_WEB_GOC': cau_hinh.web_goc,
+        'TRUNG_TAM_CHAM_MS': str(cau_hinh.cham_ms),
         'BANIN_THU_GIA_LAP': str(thu_muc / 'gia_lap'), 'GTDD_DATA_ROOT': str(thu_muc / 'du_lieu'), 'PYTHONUTF8': '1'})
     return bien
 

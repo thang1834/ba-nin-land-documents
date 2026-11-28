@@ -882,7 +882,7 @@ impl<'a> Rust<'a> {
     }
 }
 
-fn is_os_hay_lenh(e: &Loi) -> bool {
+pub(crate) fn is_os_hay_lenh(e: &Loi) -> bool {
     matches!(
         e.kieu(),
         "CalledProcessError"
