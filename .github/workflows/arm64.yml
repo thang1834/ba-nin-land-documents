@@ -45,7 +45,7 @@ jobs:
           D="$RUNNER_TEMP/bo"
           rm -rf "$D" && mkdir -p "$D/ca"
           cp "$B/banin" "$B/banin-may-chu" "$B/banin-phu-phan-loai" target/release/libbanin_loi.so "$D/"
-          cp crates/loi/ca/ca.py crates/loi/ca/*.json "$D/ca/"
+          cp crates/loi/ca/ca.py crates/loi/ca/ca_ui.py crates/loi/ca/*.json "$D/ca/"   # ca.py + mô-đun nó nạp + bộ ca (máy chủ: ca.py so)
           CAY=$(git rev-parse HEAD:rust)
           printf 'commit=%s\ncay_rust=%s\nchay=%s\n' "$GITHUB_SHA" "$CAY" "$GITHUB_RUN_ID" > "$D/NGUON"
           file "$D/banin" "$D/banin-may-chu" "$D/banin-phu-phan-loai" "$D/libbanin_loi.so"
