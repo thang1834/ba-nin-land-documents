@@ -273,7 +273,8 @@ describe('ô Thôn / TDP ở đầu trang của bản web', () => {
 
   async function dung() {
     datNguCanh(nguCanhWeb(chonDiaBanDau(DB)), false)               // như AppShell lúc khởi động
-    const w = mount(ChonDiaBanWeb, { global: { plugins: [ui] }, attachTo: document.body })
+    // nhãn cấp có UTooltip (28/11/2026) — cần TooltipProvider (trong ứng dụng do UApp cấp)
+    const w = mount(defineComponent({ render: () => h(TooltipProvider, null, () => h(ChonDiaBanWeb)) }), { global: { plugins: [ui] }, attachTo: document.body })
     await flushPromises()
     await moKhung(w, true)
     return w
@@ -296,7 +297,7 @@ describe('ô Thôn / TDP ở đầu trang của bản web', () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: Trang }] })
     void router.push('/')
     await router.isReady()
-    const w = mount(defineComponent({ render: () => [h(RouterView), h(ChonDiaBanWeb), h(OverlayProvider)] }),
+    const w = mount(defineComponent({ render: () => h(TooltipProvider, null, () => [h(RouterView), h(ChonDiaBanWeb), h(OverlayProvider)]) }),
       { global: { plugins: [router, ui] }, attachTo: document.body })
     await flushPromises()
     await moKhung(w, true)

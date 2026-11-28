@@ -2,7 +2,14 @@
 // là chép, mục của ô đang chọn tô vàng, trang không có `loc` thì giữ văn bản gốc) và nút 📍 Theo ô bật / tắt (nhớ localStorage).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import ui from '@nuxt/ui/vue-plugin'
 import ImageViewer, { type TrangAnh } from '../src/components/chung/ImageViewer.vue'
+import { bocGoiY } from './boc-goi-y'
+
+// 28/11/2026: nút thanh công cụ có UTooltip — cần plugin Nuxt UI và TooltipProvider (bocGoiY); sự kiện / hàm của khung qua kv(w)
+const Vo = bocGoiY(ImageViewer)
+const global = { plugins: [ui] }
+const kv = (w: ReturnType<typeof mount>) => w.findComponent(ImageViewer)
 
 const thongBao = vi.fn()
 vi.mock('../src/api/thong-bao', () => ({ thongBao: (...a: unknown[]) => thongBao(...a) }))
@@ -16,7 +23,7 @@ const TRANG: TrangAnh[] = [
 const VI_TRI = { H: { k: 'a.pdf#1', bbox: [0.1, 0.2, 0.5, 0.3] } }
 
 function gan() {
-  return mount(ImageViewer, { attachTo: document.body,
+  return mount(Vo, { global, attachTo: document.body,
     props: { trang: TRANG, idDong: 'HS1#1', khoaNho: 'gtdd_viewer:thu', viTri: VI_TRI, coVanBan: true } })
 }
 const nut = (w: ReturnType<typeof gan>, chu: string) => w.findAll('.gtdd-anh__thanh button').find(b => b.text() === chu)!
@@ -61,7 +68,7 @@ describe('ImageViewer — bảng Văn bản gọn', () => {
     const w = gan()
     await flushPromises()
     await nut(w, 'Văn bản').trigger('click')
-    ;(w.vm as unknown as { toiO: (c: string) => void }).toiO('H')
+    ;(kv(w).vm as unknown as { toiO: (c: string) => void }).toiO('H')
     await flushPromises()
     expect(w.find('.o').exists()).toBe(true)
     expect(w.find('.vb-to').text()).toContain('NGUYỄN VĂN AN')
@@ -71,7 +78,7 @@ describe('ImageViewer — bảng Văn bản gọn', () => {
     w.unmount()
     const w2 = gan()
     await flushPromises()
-    ;(w2.vm as unknown as { toiO: (c: string) => void }).toiO('H')
+    ;(kv(w2).vm as unknown as { toiO: (c: string) => void }).toiO('H')
     await flushPromises()
     expect(w2.find('.o').exists()).toBe(false)
     expect(nut(w2, '📍').classes()).not.toContain('on')
@@ -90,14 +97,14 @@ describe('ImageViewer — sang dòng khác', () => {
 
   /** Mở dòng 1, sang trang 2, xoay, phóng, mở bảng Văn bản — rồi đổi dòng như trang làm: ID đổi trước, danh sách trang (mảng mới) về sau. */
   async function xemDo(tat: boolean) {
-    const w = mount(ImageViewer, { attachTo: document.body,
+    const w = mount(Vo, { global, attachTo: document.body,
       props: { trang: TRANG, idDong: 'HS1#1', idHoSo: 'HS1', khoaNho: 'gtdd_viewer:thu', viTri: VI_TRI } })
     await flushPromises()
     if (tat) await nut(w, '📍').trigger('click')
     await nut(w, '▶').trigger('click')
     await nut(w, '⟳').trigger('click')
     await flushPromises()
-    ;(w.vm as unknown as { lam: (a: string) => void }).lam('in')
+    ;(kv(w).vm as unknown as { lam: (a: string) => void }).lam('in')
     await nut(w, 'Văn bản').trigger('click')
     await flushPromises()
     return w
@@ -124,7 +131,7 @@ describe('ImageViewer — sang dòng khác', () => {
   it('📍 tắt, phóng ảnh trong lúc trang của dòng mới chưa về: giữ chỗ vừa phóng', async () => {
     const w = await xemDo(true)
     await w.setProps({ idDong: 'HS1#2', idHoSo: 'HS1' })
-    ;(w.vm as unknown as { lam: (a: string) => void }).lam('in')
+    ;(kv(w).vm as unknown as { lam: (a: string) => void }).lam('in')
     await flushPromises()
     const truoc = kieu(w)
     await w.setProps({ trang: TRANG.map(t => ({ ...t })) })
@@ -145,7 +152,7 @@ describe('ImageViewer — sang dòng khác', () => {
   })
 
   // 22/11/2026: bấm ô của dòng KHÁC — toiO gọi ngay khi dòng đổi, lúc ảnh + vị trí ô của dòng đó chưa về (trước đó ảnh về trang đầu, bấm lần hai mới tới)
-  const toiO = (w: ReturnType<typeof gan>, c: string) => (w.vm as unknown as { toiO: (c: string) => void }).toiO(c)
+  const toiO = (w: ReturnType<typeof gan>, c: string) => (kv(w).vm as unknown as { toiO: (c: string) => void }).toiO(c)
   const khung = (w: ReturnType<typeof gan>) => { const o = w.find('.o'); return o.exists() ? (o.element as HTMLElement).style.top : '' }
   const VI_TRI_2 = { H: { k: 'a.pdf#2', bbox: [0.1, 0.5, 0.5, 0.6] }, E: { k: 'a.pdf#1', bbox: [0.1, 0.7, 0.5, 0.8] } }
   const trangVe = (w: ReturnType<typeof gan>, viTri: Record<string, unknown>) => w.setProps({ trang: TRANG.map(t => ({ ...t })), viTri } as never)
