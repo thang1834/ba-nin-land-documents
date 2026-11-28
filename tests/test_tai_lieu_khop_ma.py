@@ -124,6 +124,8 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--ngay': 'docs/cac-buoc.md nói rõ bao_cao_ngay KHÔNG có --ngay',
     '--tao-chuan-tu-': 'viết tắt --tao-chuan-tu-{ra-soat,dot} trong docs',
     '--upgrade': 'tham số của pip (pip install --upgrade …) trong HUONG_DAN / loi-thuong-gap',
+    '--force-reinstall': 'tham số của pip (cài lại opencv-python-headless khi mất thư mục cv2) trong cai-dat / loi-thuong-gap',
+    '--no-deps': 'tham số của pip (cài lại opencv-python-headless khi mất thư mục cv2) trong cai-dat / loi-thuong-gap',
     '--basetemp': 'tham số của pytest trong docs/bao-tri.md',
     '--collect-only': 'tham số của pytest (docs/bao-tri.md: cách test này đếm số test)',
     '--autogenerate': 'tham số của alembic revision (docs/may-chu-trung-tam.md mục 6: sinh migration từ trung_tam/mo_hinh.py)',
