@@ -22,9 +22,9 @@ Ngoài mức xem / sửa còn ba quy tắc riêng:
 
 | Quy tắc | Phát biểu | Nơi thực thi |
 |---|---|---|
-| Chỉ quản trị viên gọi 9router | Xếp việc OCR (Bước 4 *OCR mới*, *OCR đơn ĐKĐĐ*), bật *Đối chiếu bằng model OCR* hay chọn thư mục bất kỳ ở trang Đổi tên: chỉ quản trị viên, chạy trên máy thợ của chính họ. Người khác thấy *Chạy OCR: nhờ quản trị viên*. | `trung_tam/may_tho.py` `kiem_quyen_llm`; `trung_tam/routers/viec.py` |
+| Chỉ quản trị viên bấm chạy OCR | Bấm **▶ Chạy** khung Bước 4 (*OCR mới*, *OCR đơn ĐKĐĐ*), bật *Đối chiếu bằng model OCR* hay chọn thư mục bất kỳ ở trang Đổi tên: chỉ quản trị viên, chạy trên máy thợ của chính họ. Người khác thấy *Chạy OCR: nhờ quản trị viên*. **Ngoại lệ:** nhân viên quyền sửa bấm **Chuyển vào OCR** ở Tiếp nhận / Nhập đơn thì máy chủ tự xếp việc OCR (gọi 9router) cho máy thợ — không qua kiểm quản trị viên, không nhắm máy thợ riêng ai ([06](06-quy-tac-nghiep-vu.md) BR-07). | `trung_tam/may_tho.py` `kiem_quyen_llm`; `trung_tam/routers/viec.py`; việc tự xếp: `trung_tam/tiep_nhan.py` `xep_viec_ocr` |
 | Cùng địa bàn sửa của nhau, không xóa của nhau | Người có quyền sửa địa bàn xem / sửa hồ sơ tiếp nhận và đơn của người khác cùng địa bàn; **Hủy hồ sơ**, **Thu hồi**, **Dọn ảnh cũ…**, **Hủy đơn**, đóng đơn đang mở, gỡ kết quả OCR của đơn đã chuyển của người khác: chỉ người tạo và quản trị viên (24/11/2026). | `trung_tam/tiep_nhan.py` `xoa_duoc`; `trung_tam/routers/don_dkdd.py` `xoa_duoc`; `trung_tam/routers/don_mo.py` |
-| Không khóa quản trị viên cuối cùng | Không khóa được quản trị viên cuối cùng còn mở; quản trị viên không tự khóa / tự bỏ vai của mình. | `trung_tam/quan_tri.py` `khoa_nguoi`; [may-chu-trung-tam.md](../may-chu-trung-tam.md) mục 5b |
+| Không khóa quản trị viên cuối cùng | Lệnh dòng lệnh không khóa được quản trị viên cuối cùng còn mở; trên trang **Quản trị**, quản trị viên không tự khóa / tự bỏ vai của mình. | `trung_tam/quan_tri.py` `khoa_nguoi` (dòng lệnh); `trung_tam/routers/quan_tri_nguoi.py` `sua` (web); [may-chu-trung-tam.md](../may-chu-trung-tam.md) mục 5b |
 
 ## 2. Chân dung người dùng (persona)
 
@@ -44,7 +44,7 @@ Ngoài mức xem / sửa còn ba quy tắc riêng:
 ## 3. Ma trận vai trò × chức năng
 
 Ký hiệu: **X** xem / tải · **S** sửa / chạy · **—** không được · **QT** chỉ quản trị viên · **S\*** được sửa, riêng việc xóa / hủy chỉ người tạo và quản trị viên · **T** khóa máy thợ (và quản trị viên).
-Cột *Quản trị viên* luôn được mọi việc (trừ khi ghi khác); cột *Chưa đăng nhập* là **—** trừ chỗ ghi.
+Cột *Quản trị viên* luôn được mọi việc (trừ khi ghi khác). Người chưa đăng nhập không làm được việc nào trong bảng (xem đoạn dưới bảng).
 
 | Nhóm | Chức năng (trên giao diện) | Nhân viên — xem | Nhân viên — sửa | Quản trị viên | Máy thợ |
 |---|---|---|---|---|---|
@@ -53,15 +53,15 @@ Cột *Quản trị viên* luôn được mọi việc (trừ khi ghi khác); c�
 | Tiến độ | Xem **Tiến độ**, tab *Báo cáo ngày*, **⬇ Tải file báo cáo**, **Mở trên Google Sheets** | X | X | X | — |
 | Tiến độ | **▶ Cập nhật hôm nay**, **💾 Lưu số nhập tay**, **Lưu kỳ**, **Chia sẻ** báo cáo ngày | — | S | S | — |
 | Excel | Xem kết quả Bước 1, mở danh sách phân loại | X | X | X | — |
-| Excel | Tải Excel lên, **▶ Chạy Bước 1** (cả *Tách theo thôn*, *Tách theo thôn cũ*), khai danh sách đã làm (Biểu 1) | — | S | S | — |
-| Sổ theo dõi | Xem sổ, mở **Google Sheet sổ theo thôn** | X | X | X | — |
+| Excel | **Tải Excel TDP lên**, **▶ Chạy** ở khung *Bước 1 — Gộp, lọc, phân loại* (cả *Tách theo thôn*, *Tách theo thôn cũ*), khai danh sách đã làm (Biểu 1) | — | S | S | — |
+| Sổ theo dõi | Xem sổ, nút biểu tượng *Mở sổ theo thôn trên Google Sheets* | X | X | X | — |
 | Sổ theo dõi | Sửa ô, **Lưu vào sổ theo dõi**, **Chia sẻ** Google Sheet | — | S | S | — |
 | Bản đồ | Xem tờ, thẻ thửa, *Cần quy chủ*, tìm theo tên | X | X | X | — |
 | Bản đồ | Tab **Quy chủ** của thẻ thửa (tự lưu) | — | S | S | — |
 | Bản đồ | **Quản trị** → *Bộ bản đồ*: thêm bộ, tải `.dgn`, đọc bản đồ | — | — | QT | T (làm việc đọc) |
 | Tiếp nhận | Xem hồ sơ, ảnh trang, *Khoanh vùng mã* (máy đọc lại trong vùng) | X | X | X | — |
 | Tiếp nhận | **Ghép điện thoại** (tạo mã QR) | X | X | X | — |
-| Tiếp nhận | Sửa mã, thôn, trang (xoay, nắn, đổi nhóm, thay, thêm, xóa trang), **Chuyển vào OCR** | — | S | S | — |
+| Tiếp nhận | Sửa mã, thôn, trang (xoay, nắn, đổi nhóm, thay, thêm, xóa trang), **Chuyển vào OCR** (máy chủ tự xếp việc OCR) | — | S | S | — |
 | Tiếp nhận | **Hủy hồ sơ**, **Thu hồi**, **Dọn ảnh cũ…** | — | S\* | S | — |
 | Tiếp nhận | Chế độ tripod (bật, **Chụp GCN** / **Chụp GT**) | — | S | S | — |
 | Nhập đơn | Bản xem trước, **In đơn**, **Xuất Word (.docx)**, **Xuất PDF**, in phiếu kê thửa trắng, **In cả ngày** | X | X | X | — |
@@ -69,7 +69,7 @@ Cột *Quản trị viên* luôn được mọi việc (trừ khi ghi khác); c�
 | Nhập đơn | **Hủy đơn**; gỡ kết quả OCR của đơn đã chuyển của người khác | — | S\* | S | — |
 | OCR | Xem số hồ sơ, tình trạng OCR, bảng việc, **Nhật ký** việc | X | X | X | — |
 | OCR | **Đưa thư mục hồ sơ lên**, **Chọn file ZIP**, *Chỉ tạo lại bảng rà soát*, hủy việc | — | S | S | — |
-| OCR | **▶ Chạy Bước 4** *OCR mới* / *OCR đơn ĐKĐĐ* (gọi 9router) | — | — | QT | T (làm việc OCR) |
+| OCR | **▶ Chạy** ở khung *Bước 4 — OCR hồ sơ quét*, chế độ *OCR mới* / *OCR đơn ĐKĐĐ* (gọi 9router) | — | — | QT | T (làm việc OCR) |
 | Rà soát | Xem phiên, dòng, ảnh, lịch sử ô đã sửa, *Chia / Gộp* (xem) | X | X | X | — |
 | Rà soát | Sửa dòng, thêm dòng chép, xóa dòng, khôi phục | — | S | S | — |
 | Rà soát | **Chia thành các phần**, **Tải ZIP**, **Chọn bảng trả về**, **Ghi vào bảng chính** | — | S | S | — |
@@ -102,7 +102,7 @@ Các ca trên là đúng những gì test ma trận (PR #797) gọi thử. Luồ
 ## 5. Khác biệt giữa giao diện và API cần lưu ý
 
 - Thêm / sửa / bỏ thôn: trang **Quản trị** chỉ quản trị viên thấy, nhưng API `POST /api/v1/dia-ban/{id}/thon`, `PATCH /api/v1/thon/{id}`, `DELETE /api/v1/thon/{id}` cho người có quyền **sửa** địa bàn (nhóm S trong test ma trận).
-- **Ghép điện thoại** chỉ cần quyền **xem**; các việc điện thoại làm sau đó (gửi ảnh, gửi chữ ký) vẫn kiểm quyền sửa của tài khoản.
+- **Ghép điện thoại** chỉ cần quyền **xem**; các việc điện thoại làm sau đó (gửi ảnh, gửi chữ ký) vẫn kiểm quyền sửa của tài khoản. Ảnh của lệnh chụp tripod (`POST /api/v1/tripod/lenh/{id}/anh`) kiểm trước hết điện thoại gửi có đúng là thiết bị giữ lệnh (sai → 409, coi như lệnh đã hết), rồi mới kiểm quyền sửa ở địa bàn của hồ sơ / đơn đích ghi trong lệnh.
 - Bản xem trước, Word, PDF của đơn và phiếu kê thửa trắng chỉ cần quyền xem (không ghi dữ liệu).
 
 ## Cần người dùng xác nhận

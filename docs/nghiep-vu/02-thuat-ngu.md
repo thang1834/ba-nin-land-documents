@@ -92,8 +92,8 @@ Xếp theo bảng chữ cái tiếng Việt; số và ký hiệu đứng đầu.
 | Thuật ngữ | Nghĩa | Nơi xuất hiện |
 |---|---|---|
 | **Phân khai (danh sách, Tổng phân khai)** | Danh sách thửa giao cho tổ / thôn phải làm — trong hệ là danh sách phân loại Bước 1 chia theo tờ của thôn. *Tổng phân khai 2026–2027* tự tính từ đó. Thửa trên hồ sơ không khớp danh sách thì vào dòng *Chưa khớp danh sách phân khai*. | Tab *Báo cáo ngày*; sheet *LƯU Ý* |
-| **Phân loại (danh sách phân loại)** | Kết quả Bước 1: thửa còn phải làm, chia *Đất ở / NN – Có chủ / Chưa có chủ*, *Đất UBND*, *Cần rà soát*. | `dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx`; dấu ✓ / ✗ cột *PL* trang **Nhập đơn** |
-| **Phiên** | Một mã chạy chung các bước (thư mục `dot/<mã phiên>/`, cờ `--dot`; trước 24/10/2026 gọi là *đợt*). Bước 1: mỗi TDP một phiên. OCR: phiên lâu dài `ocr_<thôn>` (GCN) và `ddk_<thôn>` (đơn ĐKĐĐ). | **Chạy bước Excel**, **Chạy bước OCR**, **Rà soát OCR** |
+| **Phân loại (danh sách phân loại)** | Kết quả Bước 1: thửa còn phải làm, chia *Đất ở / NN – Có chủ / Chưa có chủ*, *Đất khác*, *Đất UBND*, *Cần rà soát*. | `dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx`; dấu ✓ / ✗ cột *PL* trang **Nhập đơn** |
+| **Phiên** | Một mã chạy chung các bước (thư mục `dot/<mã phiên>/`, cờ `--dot`; trước 24/10/2026 gọi là *đợt*). Bước 1: máy chủ **tự chọn** phiên (từ 22/11/2026 không có ô mã phiên) — phiên Bước 1 mới nhất của địa bàn, mỗi TDP một phiên; địa bàn chưa chạy Bước 1 thì tạo `buoc_1`. OCR: phiên lâu dài `ocr_<thôn>` (GCN) và `ddk_<thôn>` (đơn ĐKĐĐ). | **Chạy bước Excel**, **Chạy bước OCR**, **Rà soát OCR** |
 | **Phiếu kê thửa** | Phiếu A4 in trắng để người dân tự ghi tờ / thửa; chụp lại cho máy đọc và điền vào đơn nhiều thửa. | **Nhập đơn đăng ký** → nút **Phiếu kê thửa** |
 | **PL01 (Phụ lục 01)** | Mẫu đơn đăng ký và Thông báo kết quả đăng ký đất đai hệ đang in (từ 16/11/2026). | **Nhập đơn đăng ký** |
 | **Quy chủ** | Ghi tên chủ sử dụng cho thửa chưa có chủ (từ thực địa, từ đơn). Ghi phủ lên Bước 1 theo từng cột, không sửa file nguồn. | Thẻ thửa → tab **Quy chủ** trang **Bản đồ**; tự điền khi lưu đơn |

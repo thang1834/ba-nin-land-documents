@@ -76,10 +76,10 @@ Các chỉ số dưới đây là **đề xuất**; mục tiêu cụ thể chưa
 | KPI-4 | Thời gian từ lúc nhận hồ sơ tới lúc vào báo cáo | Giờ nhận ở Tiếp nhận → giờ xuất Bước 5 | Có giờ chạy Bước 4, giờ xuất Bước 5; giờ từng hồ sơ chưa gom thành chỉ số | chưa đo |
 | KPI-5 | Tỷ lệ dòng OCR người rà soát phải sửa | Số ô sửa ở sheet `DoiChieu` ÷ số dòng | Sheet `DoiChieu` của báo cáo; nhật ký nguồn *Sửa tay* | chưa đo |
 | KPI-6 | Thửa còn cần quy chủ | Thẻ *Cần quy chủ · còn/tổng* | Trang **Bản đồ**, **Tiến độ** | chưa chốt |
-| KPI-7 | Hồ sơ chưa chuyển vào OCR quá 3 ngày | Số nhỏ cạnh mục *Tiếp nhận hồ sơ* ở thanh bên | Thanh bên (28/11/2026) | 0 (đề xuất) |
+| KPI-7 | Hồ sơ chưa chuyển vào OCR đã nằm từ 3 ngày trở lên | Số nhỏ cạnh mục *Tiếp nhận hồ sơ* ở thanh bên | Thanh bên (28/11/2026) | 0 (đề xuất) |
 | KPI-8 | Báo cáo đạt kiểm công thức | Dòng cuối Bước 5 *BÁO CÁO ĐẠT KIỂM CÔNG THỨC* | Log Bước 5 | 100 % lần bàn giao (đề xuất) |
 
-Số đo đã có trong tài liệu kỹ thuật (để tham khảo, không phải mục tiêu): một phiên OCR khoảng 3 800 trang mất khoảng 2–3 giờ ([HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 5, *Bước 4*).
+Số đo đã có trong tài liệu kỹ thuật (để tham khảo, không phải mục tiêu): một phiên OCR khoảng 3 800 trang mất khoảng 2–3 giờ ([HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 8 *Hỏi đáp*, câu *OCR mất bao lâu?*).
 
 ## 6. Ràng buộc
 
@@ -89,7 +89,7 @@ Số đo đã có trong tài liệu kỹ thuật (để tham khảo, không ph�
 | RB-2 | OCR bằng LLM gửi ảnh trang GCN / CCCD qua 9router tới nhà cung cấp model — cần văn bản cho phép của đơn vị; bảng ghi văn bản **chưa điền**. | [bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 2, 7 |
 | RB-3 | Một **máy chủ trung tâm** trên máy ảo Oracle (ARM 2 nhân / 12 GB), gói miễn phí; dữ liệu thật nằm ở máy thuê nước ngoài (Singapore). Bản gốc kho tệp và bản sao lưu trên Google Drive của tài khoản kho. | [ke-hoach-cai-thien.md](../ke-hoach-cai-thien.md) mục 2, 3; [bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 4 |
 | RB-4 | Việc nặng (OCR, đọc mã khi đổi tên, đọc bản đồ `.dgn` qua MicroStation) chạy ở **máy thợ Windows** của quản trị viên; máy thợ tắt thì việc nằm chờ. | [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) mục 2d |
-| RB-5 | OCR chỉ chạy ở máy thợ có 9router; chỉ quản trị viên xếp việc OCR. | `trung_tam/may_tho.py` (`kiem_quyen_llm`) |
+| RB-5 | OCR chỉ chạy ở máy thợ có 9router. Chỉ quản trị viên bấm **▶ Chạy** Bước 4 và bật *Đối chiếu bằng model OCR*; hồ sơ nhân viên **Chuyển vào OCR** (Tiếp nhận / Nhập đơn) thì máy chủ tự xếp việc OCR cho máy thợ ([06](06-quy-tac-nghiep-vu.md) BR-07). | `trung_tam/may_tho.py` (`kiem_quyen_llm`); `trung_tam/tiep_nhan.py` (`xep_viec_ocr`) |
 | RB-6 | Không tự đăng ký: Gmail phải được quản trị viên thêm trước. | [may-chu-trung-tam.md](../may-chu-trung-tam.md) mục 5b |
 | RB-7 | Không xóa, không ghi đè: bản cũ dời sang `_cu_<giờ>/`; dọn bản cũ quá 90 ngày bằng lệnh chạy tay. | [bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 5 |
 | RB-8 | Giao diện chỉ dùng thành phần Nuxt UI; mọi bảng có cột STT, sắp / lọc / phân trang; gọi theo cấp *thôn* (xã) / *TDP* (phường). | [ke-hoach-cai-thien.md](../ke-hoach-cai-thien.md) mục 3 |
@@ -100,6 +100,6 @@ Số đo đã có trong tài liệu kỹ thuật (để tham khảo, không ph�
 1. Tên chính thức của đề án / kế hoạch đo đạc, đăng ký, cấp GCN mà hệ phục vụ; giai đoạn *2026–2027* (lấy từ cột *Tổng phân khai 2026–2027* của báo cáo ngày) có đúng là thời hạn đề án không.
 2. Đơn vị nhận bàn giao là VPĐK (cấp nào — chi nhánh VPĐK hay VPĐK tỉnh) — tài liệu chỉ ghi "Văn phòng đăng ký" / "VPĐK".
 3. Danh sách bên liên quan: lãnh đạo xã / phường có tài khoản chỉ xem không, hay chỉ xem qua Google Sheet được chia sẻ.
-4. Các chỉ số KPI-1…KPI-8 có dùng không, và mục tiêu số cho từng chỉ số.
+4. Các chỉ số KPI-1…KPI-8 có dùng không, và mục tiêu số cho từng chỉ số. Riêng KPI-7: ngưỡng hồ sơ tồn 3 ngày (hằng `NGAY_TON_TIEP_NHAN` của huy hiệu thanh bên) có là chỉ số chính thức không, hay chỉ là mốc nhắc trên giao diện.
 5. Ngoài Việt Yên và Cẩm Lý còn địa bàn nào sắp đưa vào (ảnh hưởng ràng buộc RB-2: phạm vi văn bản cho phép).
 6. Văn bản cho phép OCR bằng LLM và lưu trên Google Drive (RB-2) đã có chưa.
