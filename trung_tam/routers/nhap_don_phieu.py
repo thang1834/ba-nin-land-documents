@@ -103,6 +103,8 @@ def _doc_phieu(phien, ai, id_, tep):
         kq = PK.doc_phieu(cac_tep, mo=GM.anh_trang_phieu)
     except PK.LoiPhieu as e:
         raise LoiApi(e.trang_thai, e.ma, str(e), **({'truong': 'tep'} if e.ma == 'du_lieu_sai' else {})) from None
+    except LoiApi:                                      # 503 qua_tai: đủ tiến trình con giải mã PDF đang chạy
+        raise
     except Exception as e:  # noqa: BLE001 — lỗi lạ khi đọc: câu tiếng Việt, không 500
         raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.loi()[2].cau_loi(e)}') from None
     finally:

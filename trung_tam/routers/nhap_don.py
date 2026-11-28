@@ -593,6 +593,8 @@ def _nap_anh(phien, ai, request, id_, don_id, loai, tep):
             raise LoiApi(422, GM.MA_QUA_HAN, str(e), truong='tep') from None
         except GM.QuaNang as e:
             raise LoiApi(413, GM.MA_QUA_NANG, str(e), truong='tep') from None
+        except LoiApi:                                  # 503 qua_tai: đủ tiến trình con giải mã đang chạy
+            raise
         except Exception as e:  # noqa: BLE001 — PDF hỏng / không render được: báo câu, không 500
             raise LoiApi(415, 'anh_sai', f'Không đọc được trang đầu của PDF: {loi()[2].cau_loi(e)}', truong='tep') from None
     elif not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
@@ -627,6 +629,8 @@ def _the_tu_gt(phien, kho, ai, don):
         trang = GM.the_tu_gt_pdf(kho.mo(phien.get(M.Tep, don.tep_cccd_id).sha256).read_bytes())
     except KhongCoTep:
         return {}
+    except LoiApi:                                      # 503 qua_tai: máy chủ đang giải mã đủ tệp — mở lại sau vài giây
+        raise
     except Exception:  # noqa: BLE001 — PDF hỏng / lạ / quá hạn: không chặn việc mở đơn để sửa
         return {}
     ra = {}
