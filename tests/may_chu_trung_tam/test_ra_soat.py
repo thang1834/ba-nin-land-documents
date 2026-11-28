@@ -203,6 +203,7 @@ def test_nhap_dong_khong_id_va_id_trung(phien, dia_ban):
         RS.nhap_bang(phien, dia_ban, 'p3', 'ra_soat.xlsx', [{**dong[0], '_ma_ho_so': ''}])
 
 
+@pytest.mark.usefixtures('db_url_gia')
 def test_lenh_nhap_ra_soat(monkeypatch, phien, dia_ban, goc, capsys):
     """Lệnh dòng lệnh: chạy trong giao dịch riêng của nó — ở đây thay engine bằng phiên của test để không đụng CSDL thật."""
     import trung_tam.quan_tri as QT
