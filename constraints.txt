@@ -67,6 +67,7 @@ PyYAML==6.0.3
 rapidocr==3.10.0
 requests==2.34.2
 requests-oauthlib==2.0.0
+ruff==0.17.6
 segno==1.6.6
 shapely==2.2.0
 six==1.17.0
