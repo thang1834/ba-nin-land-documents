@@ -16,6 +16,7 @@ Một trang để mở **khi đang có sự cố**. Mỗi kịch bản: Dấu hi
 | ntfy `đĩa đã dùng N%` (từ 95 % kèm `— SẮP ĐẦY`); xuất báo cáo báo `Máy chủ không đủ chỗ trống để xuất kèm hồ sơ GCN/GT …` | [4](#4-đĩa-đầy) |
 | Mất máy / điện thoại, đăng nhập hỏng dồn dập, lượt tải lạ, nghi lộ khóa thợ / token Drive / khóa SSH | [5](#5-lộ-phiên--mất-thiết-bị--nghi-tài-khoản-bị-dùng-trái-phép) |
 | Mất hoặc lộ `.secrets/cap_nhat_app.key`; `phat_hanh_app.py` báo `Dừng: không có khóa ký bản cập nhật …` | [6](#6-lộ--mất-khóa-ký-cập-nhật-app) |
+| Xuất báo cáo / Bước 1 lỗi ngay `… dừng giữa chừng mà không báo lý do …`; in PDF đơn hỏng liên tục; `journalctl -k -b \| grep -i oom` có `Memory cgroup out of memory` | dịch vụ chạm trần bộ nhớ (từ 28/11/2026): [quan-tri-may-chu.md mục 4](quan-tri-may-chu.md#4-theo-dõi-và-báo) đoạn *Trần bộ nhớ của dịch vụ* |
 | `dua_len.py` kết thúc bằng `cap_nhat: ĐÃ TỰ LÙI — …` (mã 41), `cap_nhat: HỎNG, KHÔNG LÙI ĐƯỢC — …` (mã 42) hay `Dừng: lệnh ssh thoát mã 255`; web chết ngay sau khi đưa bản | [7](#7-đưa-bản-mới-lên-bị-hỏng) |
 | Việc OCR / đọc mã / đọc bản đồ đứng yên; xếp việc bị từ chối `chua_co_may_tho`; việc lỗi `Máy làm việc này đã ngừng giữa chừng 3 lần …` | [8](#8-máy-thợ-mất-liên-lạc--việc-treo) |
 

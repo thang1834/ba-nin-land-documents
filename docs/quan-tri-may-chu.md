@@ -170,6 +170,12 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 - `banin-api`, `banin-tho`: `Restart=on-failure`, `StartLimitIntervalSec=0` (không bao giờ thôi thử); PostgreSQL và Caddy: thêm `Restart=on-failure` bằng tệp `banin.conf` trong `/etc/systemd/system/<dịch vụ>.d/`.
 - Nhật ký systemd (cả hai dịch vụ, Caddy, các lượt sao lưu / tự kiểm) trần 1 GB (`/etc/systemd/journald.conf.d/banin.conf`), tự xoay vòng; PostgreSQL ghi `/var/log/postgresql` do logrotate của gói xoay. Xem: `journalctl -u banin-api -n 100`, `journalctl -u banin-sao-luu`, `systemctl list-timers 'banin-*'`.
 
+**Trần bộ nhớ của dịch vụ** (28/11/2026, chưa thử trên máy thật; bảng con số và lý do: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9). `banin-api` 30 % / 40 % RAM, `banin-tho` 40 % / 50 %, `banin-cua` 10 % / 15 %, các lượt theo lịch 25 %. Chạm trần cứng thì nhân giết tiến trình lớn nhất **trong** dịch vụ đó (thường là Chromium in PDF, script Bước 5, LibreOffice); dịch vụ vẫn chạy, lượt đó báo lỗi ([loi-thuong-gap.md](loi-thuong-gap.md) mục 5).
+
+- Đang dùng bao nhiêu: `systemctl status banin-api banin-tho` (dòng `Memory:` kèm mức `high` / `max`), `systemd-cgtop` (xếp theo bộ nhớ: phím `m`), `systemctl show banin-tho -p MemoryCurrent -p MemoryHigh -p MemoryMax`.
+- Có bị giết vì chạm trần không: `journalctl -k -b | grep -i oom` (dòng `Memory cgroup out of memory: Killed process … (soffice.bin)`, dòng `oom-kill:` trước nó có `oom_memcg=/system.slice/<dịch vụ>`) và `journalctl -u banin-tho | grep -i oom` (systemd ghi tiến trình con bị giết, dịch vụ chạy tiếp).
+- Nới tạm mà không sửa file trong kho (`cap_nhat.sh` chép đè `.service` mỗi lần đổi bản, tệp ghi đè thì giữ): `sudo mkdir -p /etc/systemd/system/banin-tho.service.d`, `printf '[Service]\nMemoryHigh=60%%\nMemoryMax=70%%\n' | sudo tee /etc/systemd/system/banin-tho.service.d/tran-tam.conf`, `sudo systemctl daemon-reload` — trần mới áp cho dịch vụ đang chạy; xem lại bằng lệnh `systemctl show` trên. Xong việc thì `sudo rm` tệp đó rồi `daemon-reload` lại. Phải nới thường xuyên thì sửa con số trong `trung_tam/trien_khai/<dịch vụ>.service` bằng PR, ghi số đo.
+
 ## 5. Bảo mật của máy
 
 | Lớp | Hiện trạng (15/11/2026) |
