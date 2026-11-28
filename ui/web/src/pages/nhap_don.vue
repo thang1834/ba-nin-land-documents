@@ -1182,17 +1182,17 @@ usePhimTrang(() => [
                     <UInput v-else-if="c.khoa === 'to'" v-model="r.to" variant="none" class="nd-o" aria-label="Tờ bản đồ số" @update:model-value="dienDiaChiDong(r)" />
                     <DauPhanLoai v-else-if="c.khoa === 'pl'" :kq="dauThua(r.to, r.thua)" />
                     <template v-else-if="c.khoa === 'dia_chi'">
-                      <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" khong-tab variant="none" aria-label="Địa chỉ thửa đất (chọn thôn)" />
+                      <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" khong-tab nhe variant="none" aria-label="Địa chỉ thửa đất (chọn thôn)" />
                       <UInput v-else v-model="r.dia_chi" variant="none" class="nd-o" tabindex="-1" aria-label="Địa chỉ thửa đất" />
                     </template>
                     <UInput v-else-if="c.khoa === 'dien_tich'" v-model="r.dien_tich" variant="none" class="nd-o" aria-label="Diện tích (m²)" />
-                    <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai" khong-tab variant="none" aria-label="Mục đích" />
+                    <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai" khong-tab nhe variant="none" aria-label="Mục đích" />
                     <!-- Thời hạn / Nguồn gốc: ô chọn gõ được như mẫu một thửa — chữ ngoài danh sách gõ thẳng vào ô -->
                     <template v-else-if="c.khoa === 'thoi_han'">
-                      <OChon v-model="r.thoi_han" :items="md.thoi_han" khong-tab variant="none" aria-label="Thời hạn đề nghị" />
+                      <OChon v-model="r.thoi_han" :items="md.thoi_han" khong-tab nhe variant="none" aria-label="Thời hạn đề nghị" />
                     </template>
                     <template v-else>
-                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" khong-tab variant="none" aria-label="Nguồn gốc sử dụng" />
+                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" khong-tab nhe variant="none" aria-label="Nguồn gốc sử dụng" />
                     </template>
                     <span v-if="oDang?.dong === i && oDang.cot === c.khoa && c.khoa !== 'pl'" class="nd-nam" :title="NAM_O"
                           @pointerdown.prevent="batDauDien(i, c.khoa, $event)" />

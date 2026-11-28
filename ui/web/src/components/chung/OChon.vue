@@ -25,7 +25,10 @@ const props = withDefaults(defineProps<{
   items: (string | MucChon)[]; placeholder?: string; ariaLabel?: string; tuDo?: boolean
   khongTab?: boolean               // ô không là điểm dừng phím Tab (vẫn bấm chuột / ↑ ↓ vào được) — cột ít gõ của lưới nhiều thửa
   giuConTro?: boolean              // vào ô: con trỏ ở đúng chỗ bấm, không bôi đen cả ô — ô thường gõ số (CCCD), hay sửa một chữ số
-}>(), { placeholder: '', ariaLabel: '', tuDo: true, khongTab: false, giuConTro: false })
+  // chỉ dựng UInputMenu khi ô có tiêu điểm, lúc khác là UInput chỉ đọc hiện chữ — lưới nhiều thửa của Nhập đơn (tới 1.000 dòng × 4 ô
+  // chọn: dán 1.000 dòng 7,2 giây khi mọi ô là UInputMenu, so với 3,3 giây của ô tự dựng cũ — đo 29/11/2026, Vite dev)
+  nhe?: boolean
+}>(), { placeholder: '', ariaLabel: '', tuDo: true, khongTab: false, giuConTro: false, nhe: false })
 const giaTri = defineModel<string>({ default: '' })
 
 // lớp / kiểu của nơi dùng đặt lên khung ngoài (CSS có phạm vi của trang bám vào đó); thuộc tính khác (variant, phím…) vào UInputMenu
@@ -40,7 +43,8 @@ const muc = computed<MucChon[]>(() => props.items.map(x => typeof x === 'string'
 const nhanHien = computed(() => muc.value.find(x => x.value === giaTri.value)?.label ?? giaTri.value)
 
 const goc = ref<HTMLElement | null>(null)
-const chu = ref('')                  // chữ trong ô (giá trị của UInputMenu): nhãn của mục đã chọn, giá trị gõ tay, hoặc chữ đang gõ
+const dung = ref(!props.nhe)         // đã dựng UInputMenu (luôn, trừ ô `nhe` chưa có tiêu điểm)
+const chu = ref('')                 // chữ trong ô (giá trị của UInputMenu): nhãn của mục đã chọn, giá trị gõ tay, hoặc chữ đang gõ
 const dangGo = ref(false)
 const mo = ref(false)
 const to = ref<string>()             // nhãn của gợi ý đang tô (undefined = không tô gì: Enter / Tab giữ chữ đang gõ)
@@ -82,7 +86,9 @@ function doiChu(v: unknown) {
  *  còn lại giữ nguyên chữ (`tuDo`), hoặc trả ô về giá trị cũ khi ô không cho gõ tự do. */
 function chot() {
   if (!dangGo.value) { chu.value = nhanHien.value; return }
-  const dangTo = mo.value && to.value !== undefined ? loc.value.find(m => m.label === to.value) : undefined
+  // không đòi danh sách còn mở: bấm chuột ra ngoài thì Reka đóng danh sách (pointerdown) TRƯỚC khi ô mất tiêu điểm — gợi ý đang tô vẫn
+  // được nhận; Esc / chọn mục / rời ô mới bỏ `to`; mục không còn trong danh sách đang lọc thì không nhận
+  const dangTo = to.value !== undefined ? loc.value.find(m => m.label === to.value) : undefined
   if (dangTo) { chon(dangTo); return }
   const t = chu.value.trim()
   const k = khongDau(t)
@@ -94,10 +100,11 @@ function chot() {
 }
 function doiMo(v: boolean) {
   mo.value = v
-  if (!v) to.value = undefined
 }
 /** Reka tô mục đầu khi mở danh sách lúc ô chưa có mục nào được chọn, và khi ô bị xóa trắng — ô cũ không tô gì (Enter / Tab không nhận
- *  mục đầu): bỏ tô bằng sự kiện rời chuột của danh sách (Reka thôi tô khi chuột rời đi). ↑ ↓ của người dùng thì giữ. */
+ *  mục đầu): bỏ tô bằng sự kiện rời chuột của danh sách (Reka thôi tô khi chuột rời đi). ↑ ↓ của người dùng thì giữ.
+ *  Gắn với Nuxt UI 4.13.1 / reka-ui 2.11: gốc ListboxRoot là phần tử `[data-slot="root"]` của UInputMenu và nghe `pointerleave` để
+ *  thôi tô — nâng bản thì chạy lại tests/o-chon.test.ts (ca "không tô mục nào", "↓ tô mục đầu"). */
 function doiTo(p?: { value?: unknown }) {
   const nhan = typeof p?.value === 'string' ? p.value : undefined
   const tuTo = !diChuyen && (dangGo.value ? !chu.value.trim() : !muc.value.some(m => m.label === chu.value))
@@ -113,6 +120,7 @@ function ghiPhim(e: KeyboardEvent) {
 }
 function phim(e: KeyboardEvent) {
   diChuyen = false
+  if (e.key === 'Escape') to.value = undefined                       // thôi gợi ý: Tab / Enter sau đó nhận đúng chữ đang gõ
   if (e.key === 'Enter' && !e.defaultPrevented && !e.isComposing && dangGo.value) {    // Reka đã nhận gợi ý đang tô thì chặn phím sẵn
     e.preventDefault()
     chot()
@@ -128,18 +136,29 @@ function roi(e: FocusEvent) {
   if ((e.relatedTarget as Element | null)?.closest?.(`.${lopDs}`)) return
   chot()
   doiMo(false)
+  to.value = undefined
+  if (props.nhe) dung.value = false
+}
+/** Ô `nhe`: ô chữ chỉ đọc vừa nhận tiêu điểm (chuột, ← → / Enter của lưới) → dựng UInputMenu rồi chuyển tiêu điểm sang ô gõ của nó
+ *  (xổ danh sách như mọi ô chọn); phím gõ kế tiếp tới sau lượt vẽ lại nên rơi vào ô mới. */
+function batDau() {
+  if (dung.value) return
+  dung.value = true
+  void nextTick(() => goc.value?.querySelector<HTMLInputElement>('input[role="combobox"]')?.focus())
 }
 </script>
 
 <template>
-  <div ref="goc" class="o-chon" :class="$attrs.class" :style="$attrs.style as never" @keydown.capture="ghiPhim">
+  <div ref="goc" class="o-chon" :class="$attrs.class" :style="$attrs.style as never" @keydown.capture="ghiPhim" @focusin="batDau">
     <!-- highlight-on-hover false: rê chuột không đổi gợi ý đang tô (Enter / Tab chỉ nhận gợi ý chọn bằng phím) -->
-    <UInputMenu :model-value="chu" :open="mo" mode="autocomplete" :items="mucMenu" value-key="label" ignore-filter loop open-on-focus
-                :highlight-on-hover="false" :placeholder="placeholder || undefined" :aria-label="ariaLabel || undefined" :tabindex="khongTab ? -1 : undefined"
-                :content="NOI_DUNG" :ui="UI" class="w-full"
+    <UInputMenu v-if="dung" :model-value="chu" :open="mo" mode="autocomplete" :items="mucMenu" value-key="label" ignore-filter loop
+                open-on-focus :highlight-on-hover="false" :placeholder="placeholder || undefined" :aria-label="ariaLabel || undefined"
+                :tabindex="khongTab ? -1 : undefined" :content="NOI_DUNG" :ui="UI" class="w-full"
                 @update:model-value="doiChu" @update:open="doiMo" @highlight="doiTo" @focus="vao" @blur="roi" @keydown="phim" v-bind="conLai">
       <template #item-label="{ item }">{{ item.label }}<span v-if="item.phu" class="ms-2 text-muted">{{ item.phu }}</span></template>
     </UInputMenu>
+    <UInput v-else :model-value="nhanHien" readonly :aria-label="ariaLabel || undefined" :tabindex="khongTab ? -1 : undefined" class="w-full"
+            v-bind="conLai" />
   </div>
 </template>
 
