@@ -213,7 +213,7 @@ impl SoDanhDau for SoBang {
         if let Some(&c) = t.hm.get(CHECK_COLUMN) {
             let hm = &t.hm;
             let ct = cong_thuc_dong(KIEM_TRA_MAU, r, &|ten: &str| hm.get(ten).map(|&i| chu_cot(i)))?;
-            ws.dat(r, c, O::Chu(ct));
+            ws.dat_cong_thuc(r, c, ct);
         }
         for dv in &mut ws.chon {
             let mut v = dv.vung.clone();

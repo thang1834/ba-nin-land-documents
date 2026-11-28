@@ -366,6 +366,14 @@ pub enum Sua {
         cot: u32,
         gia_tri: GiaTri,
     },
+    /// `cell.value = gia_tri` rồi `excel_io.chu_thuan(cell)`: ô nhận chữ tự do (tên thôn, ô sheet phụ) — chữ "=…" ghi là ô chữ, không
+    /// thành công thức (mô hình như `Dat`, chỉ khác khi ghi file)
+    DatChu {
+        sheet: String,
+        dong: u32,
+        cot: u32,
+        gia_tri: GiaTri,
+    },
     /// Thay nguyên các thành phần kiểu có giá trị (`cell.font = …`, `cell.fill = …`, `cell.number_format = …`, `cell.alignment = …`,
     /// `cell.border = …`); thành phần None giữ nguyên
     Kieu {
@@ -469,7 +477,7 @@ impl So {
                 self.sheet.remove(i);
             }
             Sua::DoiTenSheet { cu, moi } => self.sh_mut(cu)?.ten = moi.clone(),
-            Sua::Dat { sheet, dong, cot, gia_tri } => {
+            Sua::Dat { sheet, dong, cot, gia_tri } | Sua::DatChu { sheet, dong, cot, gia_tri } => {
                 let gia_tri = kiem_chu(gia_tri)?;
                 let sh = self.sh_mut(sheet)?;
                 let o = sh.o.entry((*dong, *cot)).or_insert(O {
@@ -537,6 +545,16 @@ impl So {
     // ---------------------------------------------------------------- lệnh tắt
     pub fn dat(&mut self, sheet: &str, dong: u32, cot: u32, gia_tri: impl Into<GiaTri>) -> Kq<()> {
         self.ap(Sua::Dat {
+            sheet: sheet.to_string(),
+            dong,
+            cot,
+            gia_tri: gia_tri.into(),
+        })
+    }
+
+    /// `_o(…, chu=True)`: như `dat`, chữ "=…" ghi là ô chữ
+    pub fn dat_chu(&mut self, sheet: &str, dong: u32, cot: u32, gia_tri: impl Into<GiaTri>) -> Kq<()> {
+        self.ap(Sua::DatChu {
             sheet: sheet.to_string(),
             dong,
             cot,

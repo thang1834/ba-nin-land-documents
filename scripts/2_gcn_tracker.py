@@ -42,6 +42,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
+import excel_io  # noqa: E402
 
 SOURCE_SHEETS = {
     'Đất ở - Có chủ': 'Đất ở',
@@ -345,7 +346,7 @@ def write_tracker(df, conflicts, path, dau=False):
     ws2 = wb.create_sheet(CONFLICT_SHEET)
     ws2.append(CONFLICT_COLUMNS)
     for cf in conflicts:
-        ws2.append([cf[k] for k in CONFLICT_COLUMNS])
+        ws2.append(excel_io.dong_chu(ws2, [cf[k] for k in CONFLICT_COLUMNS]))
     for c in range(1, 6):
         ws2.cell(1, c).font = Font(bold=True)
         ws2.column_dimensions[get_column_letter(c)].width = 28
@@ -385,7 +386,7 @@ def _ghi_tab(ws, df):
             elif c in SO_COLUMNS and isinstance(v, str) and SO_RE.match(v.strip()):
                 v = float(v) if '.' in v else int(v)       # sổ cũ đọc lại bằng dtype=str: ghi lại là số, không thành ô chữ
             values.append(v)
-        ws.append(values)
+        ws.append(excel_io.dong_chu(ws, values))            # ô dữ liệu '=…' (ghi chú, tên chủ) là chữ; công thức chỉ ở cột Kiểm tra bên dưới
     # Công thức kiểm tra quy tắc nghiệp vụ, không ghi đè nhập tay
     L = {name: get_column_letter(i) for name, i in col.items()}
     for r in range(2, ws.max_row + 1):
@@ -452,8 +453,7 @@ def mo_so(path, sheet=TRACKER_SHEET):
 
 
 def dat_o(ws, hm, r, cot, v):
-    cell = ws.cell(r, hm[cot])
-    cell.value = v if v != '' else None
+    cell = excel_io.dat_chu(ws.cell(r, hm[cot]), v if v != '' else None)     # ô dữ liệu: chữ '=…' giữ là chữ (công thức Kiểm tra gán thẳng .value)
     if cot in TEXT_FORMAT_COLS:
         cell.number_format = '@'
 

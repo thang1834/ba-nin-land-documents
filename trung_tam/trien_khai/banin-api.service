@@ -26,6 +26,40 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
+# --- Siết thêm (28/11/2026): chỉ các chỉ thị không đụng tới việc ghi tệp — bảng lý do ở docs/may-chu-trung-tam.md mục 9. ProtectSystem
+# giữ `full` (chưa `strict`): nơi dịch vụ ghi lấy từ trung_tam.env (kho tệp, bản app, gói mã) và HOME của Chromium / LibreOffice ---
+# /proc/sys, /sys chỉ đọc: dịch vụ không có lý do gì chỉnh tham số nhân
+ProtectKernelTunables=true
+# không nạp / gỡ mô-đun nhân
+ProtectKernelModules=true
+# cây cgroup chỉ đọc: trần bộ nhớ dưới đây không nới được từ trong dịch vụ
+ProtectControlGroups=true
+# không tạo được tệp setuid / setgid
+RestrictSUIDSGID=true
+# không đổi kiểu thực thi của nhân (personality)
+LockPersonality=true
+# không xin lịch thời gian thực: một tiến trình xin được thì chiếm trọn hai nhân của máy
+RestrictRealtime=true
+# không tạo không gian tên mới. Chromium in PDF vẫn chạy vì mã gọi nó với cờ tắt sandbox trên Linux (ui/core/don_dang_ky.py
+# LINUX_THEM) — bỏ cờ đó thì phải bỏ dòng này (tests/may_chu_trung_tam/test_don_vi_systemd.py giữ hai chỗ đi cùng nhau)
+RestrictNamespaces=true
+# chỉ chạy mã đúng kiến trúc của máy (ARM64), không lệnh gọi hệ thống kiểu 32 bit
+SystemCallArchitectures=native
+# --- Trần tài nguyên (28/11/2026) — CHƯA ĐO trên máy thật: con số rộng, chỉ để một lượt chạy hoang (Chromium in PDF, xử lý ảnh, đọc
+# phiếu) không kéo PostgreSQL và cả máy vào hết bộ nhớ. Phần trăm tính theo RAM của máy (12 GB: 30 % = 3,6 GB, 40 % = 4,8 GB); tiến
+# trình con chung cgroup nên tính chung; cần cgroup v2 (mặc định của Ubuntu 22.04 trở lên). Xem đang dùng bao nhiêu, nới tạm mà không
+# sửa file này: docs/quan-tri-may-chu.md mục 4 ---
+# quá mức này nhân thu hồi bộ đệm tệp của dịch vụ và hãm nó lại — chưa giết gì
+MemoryHigh=30%
+# trần cứng: quá thì nhân giết tiến trình ăn nhiều nhất TRONG dịch vụ này (thường là tiến trình con)
+MemoryMax=40%
+# số tiến trình + luồng (uvicorn vài chục luồng, hai Chromium vài trăm): chặn sinh tiến trình không dứt
+TasksMax=4096
+# tiến trình con bị giết vì hết bộ nhớ thì API vẫn chạy, lượt in PDF đó báo lỗi (mặc định systemd dừng cả dịch vụ); chính tiến trình
+# API bị giết thì Restart=on-failure chạy lại
+OOMPolicy=continue
+# cả máy thiếu RAM: tiến trình của dịch vụ này bị chọn trước PostgreSQL / Caddy (0), sau máy làm việc (banin-tho: 500)
+OOMScoreAdjust=100
 
 [Install]
 WantedBy=multi-user.target

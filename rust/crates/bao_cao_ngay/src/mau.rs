@@ -20,6 +20,8 @@ pub(crate) struct Dang {
     pub doc: &'static str,
     pub xuong_dong: bool,
     pub vien: bool,
+    /// `chu=True`: ô nhận chữ tự do — chữ "=…" ghi là ô chữ (`So::dat_chu`)
+    pub chu: bool,
 }
 
 impl Default for Dang {
@@ -33,14 +35,17 @@ impl Default for Dang {
             doc: "center",
             xuong_dong: false,
             vien: true,
+            chu: false,
         }
     }
 }
 
 /// `_o(ws, (dong, cot), gia_tri, …)`: ghi giá trị (khi có) rồi đặt phông, nền, dạng số, canh lề, viền
 pub(crate) fn o(so: &mut So, sheet: &str, dong: u32, cot: u32, gia_tri: Option<GiaTri>, d: Dang) -> Kq<()> {
-    if let Some(v) = gia_tri {
-        so.dat(sheet, dong, cot, v)?;
+    match gia_tri {
+        Some(v) if d.chu => so.dat_chu(sheet, dong, cot, v)?,
+        Some(v) => so.dat(sheet, dong, cot, v)?,
+        None => {}
     }
     let mong = || Some("thin".to_string());
     so.ap(Sua::Kieu {
@@ -198,7 +203,17 @@ pub fn tao_mau<S: AsRef<str>>(ten_dia_ban: &str, thon: &[S], cap_xa: &str, ky: &
                 ..Dang::default()
             },
         )?;
-        o(&mut so, &ws, r, 2, Some((*t).into()), Dang::default())?;
+        o(
+            &mut so,
+            &ws,
+            r,
+            2,
+            Some((*t).into()),
+            Dang {
+                chu: true,
+                ..Dang::default()
+            },
+        )?;
         for c in 3..=SO_COT_GOC {
             o(
                 &mut so,
@@ -407,4 +422,39 @@ pub(crate) fn cong_thuc_tong_thon(so: &mut So, ws: &str) -> Kq<()> {
         so.dat(ws, DONG_TONG, c, format!("=SUM({cot}{DONG_LOAI}:{cot}{DONG_NGOAI})"))?;
     }
     so.dat(ws, DONG_TONG, COT_CON, format!("=SUM(J{DONG_LOAI}:J{})", DONG_NGOAI - 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Cau;
+
+    impl CauKhai for Cau {
+        fn cau_khai_dia_ban(&self, _: &str) -> String {
+            String::new()
+        }
+    }
+
+    /// Tên thôn (quản trị viên đặt) ở cột B của TỔNG HỢP đi `dat_chu` như `_o(…, chu=True)`: "=…" ghi là ô chữ; dòng tổng vẫn là công thức
+    #[test]
+    fn ten_thon_la_o_chu() {
+        let so = tao_mau("X", &["=Thôn A", "Thôn B"], "Xã", "", &Cau).unwrap();
+        let chu: Vec<(u32, u32, &GiaTri)> = so
+            .cac_sua()
+            .iter()
+            .filter_map(|s| match s {
+                Sua::DatChu { sheet, dong, cot, gia_tri } if sheet == SHEET_TONG => Some((*dong, *cot, gia_tri)),
+                _ => None,
+            })
+            .collect();
+        let a = GiaTri::Chu("=Thôn A".to_string());
+        let b = GiaTri::Chu("Thôn B".to_string());
+        assert_eq!(chu, vec![(DONG_THON, 2, &a), (DONG_THON + 1, 2, &b)]);
+        assert!(
+            so.cac_sua()
+                .iter()
+                .any(|s| matches!(s, Sua::Dat { gia_tri: GiaTri::Chu(f), .. } if f.starts_with("=SUM(")))
+        );
+    }
 }

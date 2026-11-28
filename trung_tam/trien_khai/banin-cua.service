@@ -24,6 +24,32 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
+# --- Siết thêm (28/11/2026): như banin-api — bảng lý do ở docs/may-chu-trung-tam.md mục 9. ProtectSystem giữ `full` (chưa `strict`): cửa
+# có tuyến ghi vào kho tệp, đường dẫn lấy từ trung_tam.env ---
+# /proc/sys, /sys chỉ đọc: dịch vụ không có lý do gì chỉnh tham số nhân
+ProtectKernelTunables=true
+# không nạp / gỡ mô-đun nhân
+ProtectKernelModules=true
+# cây cgroup chỉ đọc: trần bộ nhớ dưới đây không nới được từ trong dịch vụ
+ProtectControlGroups=true
+# không tạo được tệp setuid / setgid
+RestrictSUIDSGID=true
+# không đổi kiểu thực thi của nhân (personality)
+LockPersonality=true
+# không xin lịch thời gian thực: một tiến trình xin được thì chiếm trọn hai nhân của máy
+RestrictRealtime=true
+# không tạo không gian tên mới (cửa không sinh tiến trình con)
+RestrictNamespaces=true
+# chỉ chạy mã đúng kiến trúc của máy (ARM64), không lệnh gọi hệ thống kiểu 32 bit
+SystemCallArchitectures=native
+# --- Trần tài nguyên (28/11/2026) — CHƯA ĐO (cửa chưa bật ở máy nào). Phần trăm tính theo RAM của máy (12 GB: 10 % = 1,2 GB,
+# 15 % = 1,8 GB); cần cgroup v2. Chạm trần cứng: cửa bị giết, Restart=always chạy lại, trong lúc đó Caddy gửi thẳng sang Python ---
+# quá mức này nhân thu hồi bộ đệm tệp của dịch vụ và hãm nó lại — chưa giết gì
+MemoryHigh=10%
+# trần cứng
+MemoryMax=15%
+# số luồng (tokio: luồng chính + tối đa 512 luồng việc chặn)
+TasksMax=1024
 
 [Install]
 WantedBy=multi-user.target
