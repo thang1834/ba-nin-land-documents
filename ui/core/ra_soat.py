@@ -304,8 +304,11 @@ def dia_chi_thon():
 
 
 def dia_chi_cac_thon(thon, xa, tinh):
-    """Danh sách thôn + xã mới + tỉnh mới → "Thôn <thôn>, <xã mới>, <tỉnh mới>" từng thôn (máy chủ trung tâm gọi với thôn trong CSDL)."""
-    return [f'Thôn {t}, {xa}, {tinh}' for t in thon if t]
+    """Danh sách thôn + xã mới + tỉnh mới → "Thôn <thôn>, <xã mới>, <tỉnh mới>" từng thôn (máy chủ trung tâm gọi với thôn trong CSDL).
+    Xã mới là phường ("Phường …") thì đơn vị dưới là tổ dân phố: "TDP <tên>, Phường …" (28/11/2026, người dùng: phường Việt Yên có TDP
+    Minh Đức chứ không phải thôn Minh Đức). Rust: loi::ui_core::ra_soat::dia_chi_cac_thon."""
+    chu = 'TDP' if str(xa or '').startswith('Phường') else 'Thôn'
+    return [f'{chu} {t}, {xa}, {tinh}' for t in thon if t]
 
 
 def dia_chi_cua_thon(thon, ds=None):

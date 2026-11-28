@@ -200,6 +200,7 @@ BANG = {
     'GET /api/v1/dia-ban/{id_}/viec': X(),
     'GET /api/v1/dia-ban/{id_}/viec-ton': X(),
     'GET /api/v1/dia-ban/{id_}/tim': X(params={'q': 'AB'}),                # tìm toàn cục Ctrl K (#811)
+    'GET /api/v1/dia-ban/{id_}/kiem-trung': X(params={'ma': 'AB 111'}),    # kiểm trùng xuyên trang (CN-5): quyền xem
     'POST /api/v1/viec/nhan': THO(),
     'GET /api/v1/viec/{id_}': X(),
     'POST /api/v1/viec/{id_}/huy': S(),
@@ -443,6 +444,10 @@ TRON = {
     'tim-chu-ban-do': ('GET', '/api/v1/dia-ban/{a}/ban-do/tim-chu', {'params': {'q': DAU_B}}, (200,)),
     'tim-toan-cuc': ('GET', '/api/v1/dia-ban/{a}/tim', {'params': {'q': DAU_B}}, (200,)),
     'tim-toan-cuc-ma-cua-B': ('GET', '/api/v1/dia-ban/{a}/tim', {'params': {'q': DAU_B + ' 1'}}, (200,)),
+    'kiem-trung-ma-hoso-cua-B': ('GET', '/api/v1/dia-ban/{a}/kiem-trung', {'params': {'ma': 'AB 111'}}, (200,)),      # mã hồ sơ tiếp nhận / rà soát của B
+    'kiem-trung-ma-don-cua-B': ('GET', '/api/v1/dia-ban/{a}/kiem-trung', {'params': {'ma': 'AB 222'}}, (200,)),
+    'kiem-trung-to-thua-cua-B': ('GET', '/api/v1/dia-ban/{a}/kiem-trung', {'params': {'to_thua': '1/1'}}, (200,)),
+    'kiem-trung-cccd': ('GET', '/api/v1/dia-ban/{a}/kiem-trung', {'params': {'cccd': '001234567890'}}, (200,)),
     'danh-sach-viec': ('GET', '/api/v1/dia-ban/{a}/viec', {}, (200,)),
 }
 
