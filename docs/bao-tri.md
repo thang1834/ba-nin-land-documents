@@ -572,6 +572,7 @@ Quyết định nghiệp vụ đã chốt với người dùng được ghi ngay
 | 28/11/2026 | Kế hoạch cải thiện VH-3 (#801): máy chủ trung tâm kiểm 22 biến `TRUNG_TAM_*` lúc khởi động — chỉ dừng ở ca mã cũ cũng hỏng (nay có câu rõ thay traceback), còn lại ĐÁNG NGỜ ghi nhật ký ERROR; lệnh `python -m trung_tam.cau_hinh` in cấu hình che bí mật, mã thoát 1 / 2 / 0; bảng biến tài liệu sinh từ mã. |
 | 28/11/2026 | Kế hoạch cải thiện BM-12 (#802): ô chưa lưu Sổ theo dõi, nháp Nhập đơn và bản đồ lưu trong app gắn người đăng nhập — đăng xuất / hết phiên 401 thì dọn, bản đồ lưu bỏ khi đổi người hoặc quá 30 ngày không mở, lời đáp về sau lúc dọn không ghi lại (thế hệ bộ đệm), bản lưu chỉ trả cho đúng người; vòng hỏi tripod của Nhập đơn và máy thợ của tôi không tự thử lại. |
 | 28/11/2026 | Kế hoạch cải thiện CN-7 (#808): trang Điện thoại mục Hồ sơ giữ ảnh chưa gửi trong IndexedDB (theo người, tối đa 24 giờ), mất mạng / tải lại trang không mất ảnh, có mạng lại tự gửi tiếp đúng thứ tự cùng `op` (máy chủ không ghi trùng); CCCD + ký giữ như cũ. |
+| 28/11/2026 | Kế hoạch cải thiện VH-4 (#805): dịch vụ systemd của máy chủ trung tâm có trần bộ nhớ / số tác vụ (api 40 %, máy làm việc 50 %, cửa Rust 15 %, lượt theo lịch 25 % — chưa đo, để rộng), `OOMPolicy=continue`, thứ tự OOM ưu tiên giữ PostgreSQL / API, thêm 8 chỉ thị siết quyền; `ProtectSystem` giữ full. |
 
 ## 8. Gói phát máy khác (đã gỡ)
 
