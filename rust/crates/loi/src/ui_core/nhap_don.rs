@@ -48,8 +48,18 @@ pub fn chuan_bi(mau: &str, du_lieu: &Tu, hom_nay: Ngay) -> Kq<Result<(String, Tu
     for t in lay_o(&d, "cac_thua")?.ds()? {
         cac_thua.push(sach_tu(tu(t)?));
     }
+    // DuLieu.chung_quyen (27/11/2026): None (cả khi thiếu khóa — mặc định của pydantic) hay danh sách dòng Mẫu số 15a
+    let mut chung_quyen = None;
+    if !get(&d, "chung_quyen").rong() {
+        let mut ds = Vec::new();
+        for t in lay_o(&d, "chung_quyen")?.ds()? {
+            ds.push(sach_tu(tu(t)?));
+        }
+        chung_quyen = Some(ds);
+    }
     let chu = d.0.iter().map(|x| &x.1).chain(&giay_to);
     let chu = chu.chain(cac_thua.iter().flat_map(|t| t.0.iter().map(|x| &x.1)));
+    let chu = chu.chain(chung_quyen.iter().flatten().flat_map(|t| t.0.iter().map(|x| &x.1)));
     if chu.filter_map(V::chu).any(|v| v.contains("{{") || v.contains("}}")) {
         return Ok(Err(LoiO::moi(
             "du_lieu",
@@ -58,6 +68,8 @@ pub fn chuan_bi(mau: &str, du_lieu: &Tu, hom_nay: Ngay) -> Kq<Result<(String, Tu
     }
     dat(&mut d, "giay_to", giay_to);
     dat(&mut d, "cac_thua", cac_thua.into_iter().map(V::Tu).collect::<Vec<V>>());
+    let chung_quyen = chung_quyen.map_or(V::Rong, |ds| V::Ds(ds.into_iter().map(V::Tu).collect()));
+    dat(&mut d, "chung_quyen", chung_quyen);
     let ngay_dung = o_chu(&d, "thoi_diem_ngay")?.to_string();
     let mut bo = |ds: &[&str]| d.0.retain(|x| !ds.contains(&x.0.as_ref()));
     bo(&["thoi_diem_ngay"]);
