@@ -13,6 +13,7 @@
 // 19/11/2026 bỏ ô chọn thôn cạnh Lưu mã (người dùng: "địa bàn đã có ở trên góc phải, thì không cần cái chỗ an đức kia nữa"); thôn của
 // hồ sơ vẫn ghi ở hàng danh sách, API PUT /tiep-nhan/{id}/thon giữ nguyên.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { LoiApi } from '../../api/client'
 import type { DiaBanTtDung } from '../../api/dia-ban-tt'
 import { usePhimTrang } from '../../api/phim-trang'
@@ -124,6 +125,8 @@ async function nap() {
     if (l !== lan) return
     ds.value = d
     emit('loi', '')
+    if (choMo != null && d.ho_so.some(h => h.id === choMo)) chonId.value = choMo
+    choMo = null
     if (chonId.value == null || !d.ho_so.some(h => h.id === chonId.value) && !ketQuaTim.value) {
       const ngoai = d.ho_so.filter(h => nhomHoSo(h) !== 'trung')             // thư mục Trùng đóng sẵn: chọn hồ sơ ngoài thư mục trước
       chonId.value = (ngoai.find(h => h.muc === 'kiem' || h.muc === 'loi') ?? ngoai[0] ?? d.ho_so[0])?.id ?? null
@@ -152,6 +155,30 @@ function boNghe() {
   dung = null
 }
 
+// 28/11/2026 (Ctrl K — tìm toàn cục): ?ngay=yyyy-mm-dd&mo=<id> mở đúng ngày + hồ sơ (lúc mở trang và khi địa chỉ đổi lúc đang ở trang);
+// đọc xong thì bỏ khỏi địa chỉ. `choMo`: hồ sơ cần chọn khi danh sách của ngày đó về.
+const route = useRoute()
+const router = useRouter()
+let choMo: number | null = null
+function docDiaChi(): boolean {
+  const mo = Number(route.query.mo), n = route.query.ngay
+  if (!Number.isInteger(mo) || mo <= 0 || typeof n !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(n)) return false
+  const con = { ...route.query }
+  delete con.mo
+  delete con.ngay
+  void router.replace({ query: con })
+  choMo = mo
+  ngay.value = n
+  loc.value = ''
+  tim.value = ''
+  ketQuaTim.value = null
+  return true
+}
+watch(() => route.query.mo, () => {
+  if (!docDiaChi()) return
+  if (nguoi.value !== MOI_NGUOI) nguoi.value = MOI_NGUOI          // watch(nguoi) đọc lại danh sách
+  else void nap()
+})
 watch(diaBan, () => {
   boNghe()
   ds.value = null
@@ -160,6 +187,7 @@ watch(diaBan, () => {
   ngay.value = 'hom-nay'
   nguoi.value = MOI_NGUOI
   loc.value = ''
+  docDiaChi()
   void nap()
 }, { immediate: true })
 watch(nguoi, () => {

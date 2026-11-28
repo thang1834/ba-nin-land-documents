@@ -10,6 +10,7 @@
 // ghi cả hồ sơ và đặt Đã kiểm (dòng Loại bỏ giữ), ⇅ Đồng bộ thửa — components/ra_soat_ocr/bang-ho-so.ts. Ô sửa trong bảng dùng chung kho
 // nháp theo dòng với form: chuyển qua lại không mất gì; Ctrl+Enter = Lưu bảng.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { usePhimTrang, type PhimTrang } from '../api/phim-trang'
 import { LoiApi } from '../api/client'
@@ -106,8 +107,9 @@ async function napPhien() {
   }
   const p = ds.value.phien
   // mở trang lần đầu mà thẻ còn nháp giữ từ trước lần tải lại: mở đúng phiên + bảng của nháp (không còn thì về phiên đầu như thường)
-  const nho = daKhoiPhuc || phien.value ? null : docNhapNho(web.email, String(diaBanTt.value ?? ''))
+  const nho = daKhoiPhuc || phien.value || toiDong ? null : docNhapNho(web.email, String(diaBanTt.value ?? ''))
   if (nho) { phien.value = nho.phien; bangTen.value = nho.bang }
+  if (toiDong) { phien.value = toiDong.phien; bangTen.value = toiDong.bang }
   if (!p.some(x => x.ma === phien.value)) phien.value = p[0]?.ma ?? ''          // nhớ theo MÃ phiên (D.77)
   const bs = p.find(x => x.ma === phien.value)?.bang ?? []
   if (!bs.includes(bangTen.value)) bangTen.value = bs[0] ?? ''
@@ -143,6 +145,46 @@ async function napLai() {
   await napPhien()
   await napBang()
 }
+// 28/11/2026 (Ctrl K — tìm toàn cục): ?phien=<mã>&bang=<bảng>&dong=<ID dòng> mở đúng phiên + bảng + dòng, bộ lọc về mọi trạng thái của
+// đúng hồ sơ đó (dòng đã kiểm vẫn hiện) — lúc mở trang và khi địa chỉ đổi lúc đang ở trang; đọc xong thì bỏ khỏi địa chỉ. Đổi sang
+// phiên / bảng khác thì như chọn ở ô Phiên (bỏ nháp của bảng cũ).
+const route = useRoute()
+const router = useRouter()
+let toiDong: { phien: string; bang: string; dong: string } | null = null
+function docDiaChi(): boolean {
+  const q = route.query
+  const [p, b, d] = (['phien', 'bang', 'dong'] as const).map(k => (typeof q[k] === 'string' ? q[k] as string : ''))
+  if (!p || !d) return false
+  toiDong = { phien: p, bang: b!, dong: d }
+  const con = { ...q }
+  delete con.phien
+  delete con.bang
+  delete con.dong
+  void router.replace({ query: con })
+  return true
+}
+function apToiDong() {
+  const t = toiDong, b = bang.value
+  toiDong = null
+  if (!t || !b) return
+  const r = b.phien === t.phien ? b.dong.find(x => x._id === t.dong) : undefined
+  if (!r) { thongBao('Không còn dòng này trong bảng rà soát — có thể đã bị xóa hoặc đã chuyển phiên.', 'warning'); return }
+  Object.assign(boLoc, { tt: [], ma: r._ma_ho_so, thieu: false })
+  curId.value = r._id
+}
+docDiaChi()
+watch(() => route.query.dong, () => {
+  if (!docDiaChi()) return
+  const t = toiDong!, bs = ds.value?.phien.find(x => x.ma === t.phien)?.bang
+  if (bang.value?.phien === t.phien && (!t.bang || bang.value.bang === t.bang)) apToiDong()
+  else if (bs) {
+    phien.value = t.phien
+    bangTen.value = bs.includes(t.bang) ? t.bang : bs[0] ?? ''
+    curId.value = null
+    boMoiNhap()
+    void napBang()                                     // watch(bang) mở dòng khi bảng về
+  } else void napLai()
+})
 watch(() => trangThai.lanDoiNguCanh, async () => {
   curId.value = null
   canhBao.value = []
@@ -555,7 +597,10 @@ function khoiPhucNhap() {
     napLaiNhap()
   } }])
 }
-watch(bang, b => { if (b && !daKhoiPhuc) void nextTick(khoiPhucNhap) })
+watch(bang, b => {
+  if (b && !daKhoiPhuc) void nextTick(khoiPhucNhap)
+  if (b && toiDong) void nextTick(apToiDong)          // sau khôi phục nháp: dòng chọn ở bảng lệnh thắng dòng của nháp
+})
 
 // ---------------------------------------------------------------- chế độ Bảng: cả hồ sơ một lần (18/11/2026)
 const NHO_CHE_DO = 'gtdd_rs_che_do'
