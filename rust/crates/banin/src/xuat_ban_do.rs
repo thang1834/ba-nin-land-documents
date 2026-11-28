@@ -600,7 +600,8 @@ impl GiaiDoan1<'_> {
     /// `_doc_song_song`: chia file vòng tròn cho `k` phiên, khởi động lần lượt; phiên không mở được thì rút lui (file của nó vào hàng
     /// đọc tuần tự), phiên mở được đọc hết phần của mình — nhật ký gom theo file, in sau dòng `[i/n] … — phiên p, s giây`, như tiến trình
     /// con của bản Python. Bản này không chạy hai MicroStation cùng lúc: [`Phien::mo`] từ chối khi máy đã có ustation.exe, nên phiên 2…k
-    /// rút lui khi phiên trước còn mở — đúng điều bản Python gặp với V8i (COM đơn thể hiện, `config.BAN_DO_PHIEN_MS`). Thứ tự in là một
+    /// rút lui khi phiên trước còn mở — đúng điều bản Python gặp với V8i (COM đơn thể hiện, `config.BAN_DO_PHIEN_MS`). Phiên chết giữa
+    /// chừng thì file còn lại của nó vào hàng đọc tuần tự (bản Python đọc tiếp bằng phiên chết). Thứ tự in là một
     /// thứ tự bản Python có thể ra: các dòng "sẵn sàng", rồi "rút lui", rồi từng file của các phiên mở được. → (chỉ số file còn lại theo
     /// thứ tự phiên rút lui, file đã đọc xong theo thứ tự đọc kèm dữ liệu thô).
     fn doc_theo_phien(&mut self, can_ms: &[CanMs], k: usize, out_dir: &Path) -> Kq<TheoPhien> {
@@ -633,7 +634,13 @@ impl GiaiDoan1<'_> {
         }
         let mut xong = Vec::new();
         for (i, mut p) in song {
-            for &j in &nhom[i] {
+            for (k, &j) in nhom[i].iter().enumerate() {
+                if p.hong() {
+                    // MicroStation của phiên đã chết (hết giờ, mất kết nối): file còn lại của phiên đọc tuần tự sau bằng phiên mới
+                    // (bản Python: tiến trình con đọc tiếp bằng phiên chết, mỗi file một "✗")
+                    con_lai.extend_from_slice(&nhom[i][k..]);
+                    break;
+                }
                 let c = &can_ms[j];
                 let t0 = Instant::now();
                 let mut dong: Vec<String> = Vec::new();
@@ -681,16 +688,18 @@ impl GiaiDoan1<'_> {
         let Some(p) = phien.as_mut() else {
             return Ok(None);
         };
-        match doc_file(p, &c.f, com, &mut log)? {
+        let kq = doc_file(p, &c.f, com, &mut log)?;
+        // phiên chết (kể cả khi lượt quét COM xong mà có phần tử báo mất kết nối): bỏ, file sau mở phiên mới
+        if p.hong()
+            && let Some(p) = phien.take()
+        {
+            p.dong();
+        }
+        match kq {
             Ok(tho) => Ok(Some(tho)),
             Err(e) => {
                 log(&format!("  ✗ {e}"));
                 self.loi += 1;
-                if p.hong()
-                    && let Some(p) = phien.take()
-                {
-                    p.dong();
-                }
                 Ok(None)
             }
         }
